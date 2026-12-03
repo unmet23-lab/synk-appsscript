@@ -946,13 +946,8 @@ test('금융 낱말이 든 제목도 결과 통보·인증번호·로그인·영
 
 test('공백 10만 자가 든 본문 줄도 1초 안에 판정을 마친다', { timeout: 60000 }, t => {
   // 해독기 결과는 메일마다 한 번 받아 두고, 시간은 그 뒤의 본문 판정에만 잰다.
-  const childProcess = require('node:child_process');
-  const decode = childProcess.spawnSync, decoded = new Map();
-  t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
-    if (!Buffer.isBuffer(options?.input)) return decode(command, args, options);
-    if (!decoded.has(options.input)) decoded.set(options.input, decode(command, args, options));
-    return decoded.get(options.input);
-  });
+  const { mailDecoder } = require('../tools/수집/공고메일해독세션.cjs');
+  const read = t.mock.method(mailDecoder, 'read');
   const spaces = ' '.repeat(100000);
   for (const [title, body, expected] of [
     ['2026 영상 공모전', ['주최: 시험재단', spaces + '쌍점 없는 줄', '   개요: 지역의 내일을 담는 영상'],
@@ -964,6 +959,8 @@ test('공백 10만 자가 든 본문 줄도 1초 안에 판정을 마친다', { 
   ]) {
     const raw = mail(title, body.join('\n'));
     prepareNotice(raw);
+    const decoded = read.mock.calls.at(-1).result;
+    read.mock.mockImplementationOnce(() => decoded);
     const started = process.hrtime.bigint();
     const result = prepareNotice(raw);
     const elapsed = Number(process.hrtime.bigint() - started) / 1e6;

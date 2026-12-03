@@ -314,26 +314,33 @@ test('손상되거나 모호한 MIME을 평문으로 복구하지 않는다', ()
   for (const input of cases) assert.throws(() => readMail(input), { code: 'INVALID_MAIL' });
 });
 
-test('해독기 시작 실패와 시간 초과는 정상 메일을 제외 처리하지 않고 실행 오류로 알린다', t => {
-  const spawn = t.mock.method(require('node:child_process'), 'spawnSync');
-  for (const result of [{ status: null, error: { code: 'ETIMEDOUT' } }, { status: 2 }]) {
-    spawn.mock.mockImplementation(() => result);
-    assert.throws(() => prepareNotice(eml('text/plain', '주최: 예시재단')), { code: 'MAIL_RUNTIME' });
-  }
+test('해독기를 쓸 수 없으면 정상 메일을 제외 처리하지 않고 실행 오류로 알린다', t => {
+  const { mailDecoder, decoderFailure } = require('../tools/수집/공고메일해독세션.cjs');
+  t.mock.method(mailDecoder, 'read', () => { throw decoderFailure(); });
+  assert.throws(() => prepareNotice(eml('text/plain', '주최: 예시재단')), { code: 'MAIL_RUNTIME' });
+});
+
+test('워커 모듈이 빠진 설치본은 해독 시간 한도까지 기다리지 않고 실패를 알린다', t => {
+  const fs = require('node:fs'), path = require('node:path'), os = require('node:os');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'notice-missing-worker-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const isolated = path.join(dir, 'session.cjs');
+  fs.copyFileSync(require.resolve('../tools/수집/공고메일해독세션.cjs'), isolated);
+  const { mailDecoder } = require(isolated);
+  const wait = t.mock.method(Atomics, 'wait');
+  assert.throws(() => mailDecoder.read(Buffer.from('mail'), 1, 1024), { code: 'MAIL_RUNTIME' });
+  assert.ok(wait.mock.calls.every(call => call.result !== 'timed-out'));
 });
 
 test('CSS 값 속 공백 10만 자도 1초 안에 해석을 마친다', { timeout: 60000 }, t => {
   // 해독기 결과는 한 번 받아 두고, 시간은 그 뒤의 HTML·CSS 해석에만 잰다.
-  const childProcess = require('node:child_process');
-  const decode = childProcess.spawnSync, decoded = new Map();
-  t.mock.method(childProcess, 'spawnSync', (command, args, options) => {
-    if (!Buffer.isBuffer(options?.input)) return decode(command, args, options);
-    if (!decoded.has(options.input)) decoded.set(options.input, decode(command, args, options));
-    return decoded.get(options.input);
-  });
+  const { mailDecoder } = require('../tools/수집/공고메일해독세션.cjs');
+  const read = t.mock.method(mailDecoder, 'read');
   const css = 'p{font-family:"a' + ' '.repeat(100000) + 'b";font-size:12px}';
   const input = eml('text/html; charset=utf-8', '<head><style>' + css + '</style></head><body><p>주최: 예시재단</p></body>');
   readMail(input);
+  const decoded = read.mock.calls.at(-1).result;
+  read.mock.mockImplementationOnce(() => decoded);
   const started = process.hrtime.bigint();
   const parsed = readMail(input);
   const elapsed = Number(process.hrtime.bigint() - started) / 1e6;

@@ -8,6 +8,7 @@ const { spawnSync } = require('node:child_process');
 const { test } = require('node:test');
 const { prepareNotice, dispatchNotice, scan } = require('../tools/수집/공고메일.js');
 const { MAX_MAIL_BYTES, MAX_BATCH_BYTES, MAX_BATCH_MAILS } = require('../tools/수집/공고메일MIME.js');
+const { mailDecoder, decoderFailure, MAX_DECODER_OUTPUT, BATCH_FRAME_BYTES } = require('../tools/수집/공고메일해독세션.cjs');
 
 const folder = path.join(__dirname, 'fixtures', 'notice-mail');
 
@@ -104,19 +105,14 @@ test('폴더 CLI에서 메일 원문, 경로, 첨부와 비공개 정보가 출�
   assert.ok(!result.stdout.includes(folder));
 });
 
-test('개별 파일과 폴더의 25개 결과는 바이트·순서가 같고 폴더의 Python은 한 번 기동한다', async t => {
-  const child = require('node:child_process');
-  const calls = [];
-  t.mock.method(child, 'spawnSync', (cmd, args, options) => {
-    if (args.some(arg => arg.endsWith('공고메일해독.py'))) calls.push(args.includes('--batch') ? 'batch' : 'single');
-    return spawnSync(cmd, args, options);
-  });
+test('개별 파일과 폴더의 25개 결과는 바이트와 순서가 같고 폴더는 해독기에 한 번 요청한다', async t => {
+  const read = t.mock.method(mailDecoder, 'read');
   const names = fs.readdirSync(folder).filter(name => /\.eml$/i.test(name)).sort();
   const singleResults = [];
   for (const name of names) singleResults.push(...(await scan(path.join(folder, name))).results);
-  assert.deepEqual(calls, Array(names.length).fill('single'));
   const batched = await scan(folder);
-  assert.deepEqual(calls.slice(names.length), ['batch']);
+  assert.deepEqual(read.mock.calls.map(call => call.arguments[1]), [...Array(names.length).fill(1), names.length]);
+  for (const { arguments: [input, count] } of read.mock.calls) assert.equal(input.readUInt32BE(0), count);
   assert.deepEqual(Buffer.from(JSON.stringify(batched)), Buffer.from(JSON.stringify({ results: singleResults })));
 });
 
@@ -131,10 +127,10 @@ test('폴더 묶음은 원문 크기와 통 수를 제한하고 읽지 못한 �
   for (let n = 0; n <= MAX_BATCH_MAILS; n++) fs.writeFileSync(path.join(dir, '03-' + n + '.eml'), header);
   fs.writeFileSync(path.join(dir, '04.eml'), Buffer.alloc(MAX_MAIL_BYTES + 1, 98));
   const calls = [];
-  t.mock.method(require('node:child_process'), 'spawnSync', (cmd, args, { input, timeout }) => {
-    assert.ok(args.includes('--batch'));
+  t.mock.method(mailDecoder, 'read', (input, requestedCount, perMailOutput) => {
     const count = input.readUInt32BE(0);
-    assert.equal(timeout, 30000 * count);
+    assert.equal(requestedCount, count);
+    assert.equal(perMailOutput, MAX_DECODER_OUTPUT + BATCH_FRAME_BYTES);
     calls.push(count);
     assert.ok(count <= MAX_BATCH_MAILS && input.length - (count + 1) * 4 <= MAX_BATCH_BYTES);
     let offset = 4;
@@ -146,7 +142,7 @@ test('폴더 묶음은 원문 크기와 통 수를 제한하고 읽지 못한 �
       lines.push(JSON.stringify([i, { subject: '공모전', kind: 'text/plain', text: '주최: 시험재단' }]));
     }
     assert.equal(offset, input.length);
-    return { status: 0, stdout: Buffer.from(lines.join('\n') + '\n') };
+    return Buffer.from(lines.join('\n') + '\n');
   });
   const { results } = await scan(dir);
   assert.deepEqual(calls, [2, MAX_BATCH_MAILS, 1]);
@@ -154,28 +150,23 @@ test('폴더 묶음은 원문 크기와 통 수를 제한하고 읽지 못한 �
   assert.deepEqual(results.map((r, i) => r.status === 'skipped' ? i : -1).filter(i => i >= 0), [2, results.length - 1]);
 });
 
-test('해독기 기동·시간 초과·개수·순서·틀 손상은 고정 오류로 끝나고 일부 메일을 반환하지 않는다', async t => {
+test('해독기 실행 오류와 응답의 개수, 순서, 형식 오류는 일부 메일을 반환하지 않는다', async t => {
   const count = fs.readdirSync(folder).filter(name => /\.eml$/i.test(name)).length;
   const lines = Array.from({ length: count }, (_, i) => JSON.stringify([i, null]));
   const swap = lines.slice();
   [swap[0], swap[1]] = [swap[1], swap[0]];
   const privateError = 'NOT-A-PUBLIC-NOTICE';
-  const mocked = t.mock.method(require('node:child_process'), 'spawnSync');
-  mocked.mock.mockImplementation(() => ({ status: 0, stdout: Buffer.from(lines.join('\n') + '\n') }));
+  const mocked = t.mock.method(mailDecoder, 'read', () => Buffer.from(lines.join('\n') + '\n'));
   assert.deepEqual((await scan(folder)).results, Array.from({ length: count }, () => ({ status: 'skipped', reason: 'unreadable' })));
+  const expectedError = { code: 'MAIL_RUNTIME', message: 'PC의 Python 3 메일 해독기를 실행할 수 없습니다.' };
+  mocked.mock.mockImplementation(() => { throw decoderFailure(); });
+  await assert.rejects(scan(folder), expectedError);
   for (const bad of [
-    { error: Error(privateError), status: null },
-    { error: Object.assign(Error(privateError), { code: 'ETIMEDOUT' }), status: null },
-    { status: 65, stdout: Buffer.from(lines.join('\n') + '\n') },
-    { status: 0, stdout: Buffer.from(lines.slice(1).join('\n') + '\n') },
-    { status: 0, stdout: Buffer.from(swap.join('\n') + '\n') },
-    { status: 0, stdout: Buffer.from(lines.join('\n')) },
-    { status: 0, stdout: Buffer.from([privateError, ...lines.slice(1)].join('\n') + '\n') },
-    { status: 0, stdout: Buffer.from(['[0,{}]', ...lines.slice(1)].join('\n') + '\n') },
+    lines.slice(1).join('\n') + '\n', swap.join('\n') + '\n', lines.join('\n'),
+    [privateError, ...lines.slice(1)].join('\n') + '\n', ['[0,{}]', ...lines.slice(1)].join('\n') + '\n',
   ]) {
-    mocked.mock.mockImplementation(() => bad);
-    await assert.rejects(scan(folder), error => error.code === 'MAIL_RUNTIME' &&
-      error.message === 'PC의 Python 3 메일 해독기를 실행할 수 없습니다.');
+    mocked.mock.mockImplementation(() => Buffer.from(bad));
+    await assert.rejects(scan(folder), expectedError);
   }
 });
 
@@ -198,11 +189,11 @@ test('묶음의 번호와 줄바꿈은 개별 해독 응답의 크기 한도와 
   const record = { subject: '공모전', kind: 'text/plain', text: '' };
   record.text = 'a'.repeat(outputLimit - Buffer.byteLength(JSON.stringify(record)));
   const raws = Array.from({ length: 11 }, () => Buffer.from('a'));
-  const mock = t.mock.method(require('node:child_process'), 'spawnSync');
+  const mock = t.mock.method(mailDecoder, 'read');
   for (const index of [0, 10]) {
     const entries = raws.map((_, i) => i === index ? record : null);
-    mock.mock.mockImplementation(() => ({ status: 0, stdout: Buffer.from(
-      entries.map((entry, i) => '[' + i + ', ' + JSON.stringify(entry) + ']\n').join('')) }));
+    mock.mock.mockImplementation(() => Buffer.from(
+      entries.map((entry, i) => '[' + i + ', ' + JSON.stringify(entry) + ']\n').join('')));
     assert.equal(readMailBatch(raws)[index].body.length, record.text.length);
     entries[index] = { ...record, text: record.text + 'a' };
     assert.throws(() => readMailBatch(raws), { code: 'MAIL_RUNTIME' });

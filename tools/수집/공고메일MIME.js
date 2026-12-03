@@ -1,16 +1,8 @@
 'use strict';
 
-const childProcess = require('node:child_process');
-const path = require('node:path');
 const { parse } = require('parse5');
-
-const MAX_MAIL_BYTES = 2 * 1024 * 1024;
-const MAX_BATCH_MAILS = 32;
-const MAX_BATCH_BYTES = 4 * 1024 * 1024;
-const MAX_DECODER_OUTPUT = 1024 * 1024;
-// Python의 JSON 행에는 최대 두 자리 인덱스, 괄호, 쉼표, 공백, 줄바꿈이 붙는다.
-const BATCH_FRAME_BYTES = 7;
-const decoder = path.join(__dirname, '공고메일해독.py');
+const { mailDecoder, decoderFailure, MAX_MAIL_BYTES, MAX_BATCH_MAILS, MAX_BATCH_BYTES,
+  MAX_DECODER_OUTPUT, BATCH_FRAME_BYTES } = require('./공고메일해독세션.cjs');
 const excluded = new Set(('head script style template noscript iframe object embed svg math img picture audio video ' +
   'canvas form input textarea button select dialog').split(' '));
 const blocks = new Set(('address article aside br caption dd div dl dt footer h1 h2 h3 h4 h5 h6 header hr li main ' +
@@ -454,23 +446,6 @@ function htmlText(html, subject) {
   return pieces.join('');
 }
 
-function decoderFailure() {
-  return Object.assign(new Error('PC의 Python 3 메일 해독기를 실행할 수 없습니다.'), { code: 'MAIL_RUNTIME' });
-}
-
-function runDecoder(input, count, batch) {
-  const args = ['-I', '-B', '-X', 'utf8', decoder];
-  if (batch) args.push('--batch');
-  const result = childProcess.spawnSync(process.platform === 'win32' ? 'python' : 'python3',
-    args, {
-      input, windowsHide: true, timeout: count * 30000,
-      maxBuffer: count * (MAX_DECODER_OUTPUT + (batch ? BATCH_FRAME_BYTES : 0)),
-    });
-  if (!batch && !result.error && result.status === 65) throw invalidMail();
-  if (result.error || result.status !== 0) throw decoderFailure();
-  return result.stdout;
-}
-
 function visibleMail({ subject, kind, text }) {
   const body = kind === 'text/html' ? htmlText(text, subject) : text;
   if (!body.trim()) throw invalidMail();
@@ -480,10 +455,12 @@ function visibleMail({ subject, kind, text }) {
 /** 이 반환값은 아직 로컬의 비공개 평문이다. 모델 호출에는 공고메일.js의 dispatchNotice를 쓴다. */
 function readMail(raw) {
   if (!Buffer.isBuffer(raw) || !raw.length || raw.length > MAX_MAIL_BYTES) throw invalidMail();
-  return visibleMail(JSON.parse(runDecoder(raw, 1, false).toString('utf8')));
+  const [mail] = readMailBatch([raw]);
+  if (!mail) throw invalidMail();
+  return mail;
 }
 
-/** 폴더 전용. 메일 손상은 그 자리에 null, 실행기나 응답 손상은 묶음 전체 오류다. */
+/** 메일 손상은 그 자리에 null, 실행기나 응답 손상은 묶음 전체 오류다. */
 function readMailBatch(raws) {
   if (!raws.length || raws.length > MAX_BATCH_MAILS) throw decoderFailure();
   let total = 0;
@@ -499,7 +476,7 @@ function readMailBatch(raws) {
     offset += raw.copy(frame, offset);
   }
 
-  const stdout = runDecoder(frame, raws.length, true);
+  const stdout = mailDecoder.read(frame, raws.length, MAX_DECODER_OUTPUT + BATCH_FRAME_BYTES);
   let entries;
   try {
     const lines = new TextDecoder('utf-8', { fatal: true }).decode(stdout).split('\n');
@@ -521,6 +498,7 @@ function readMailBatch(raws) {
     });
   } catch {
     // JSON 오류 글에는 메일 일부가 포함될 수 있다. 실행 환경 오류 코드만 전달한다.
+    mailDecoder.close();
     throw decoderFailure();
   }
   return entries.map(item => {

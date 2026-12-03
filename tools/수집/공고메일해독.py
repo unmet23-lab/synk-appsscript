@@ -4,7 +4,9 @@ from email import policy
 from email.errors import MessageError
 from email.message import Message
 from email.parser import BytesParser
+from io import BytesIO
 import json
+import os
 import re
 import struct
 import sys
@@ -15,6 +17,8 @@ MAX_MAIL = 2 * 1024 * 1024
 MAX_BODY = 128 * 1024
 MAX_BATCH_MAILS = 32
 MAX_BATCH_BYTES = 4 * 1024 * 1024
+MAX_REQUEST_FRAME = 4 + 4 * MAX_BATCH_MAILS + MAX_BATCH_BYTES
+MAX_RESPONSE_FRAME = MAX_BATCH_MAILS * (1024 * 1024 + 7)
 CHARSETS = {"ascii", "utf-8", "euc_kr", "cp949", "iso2022_kr", "iso8859-1", "cp1252"}
 DATA_ERRORS = (ValueError, TypeError, LookupError, RecursionError, IndexError, MessageError)
 
@@ -139,7 +143,43 @@ def decode_batch(source, destination):
         raise ValueError()
 
 
+def respond_to_batch(source, destination, request_id, size):
+    if not 0 < size <= MAX_REQUEST_FRAME:
+        raise ValueError()
+    request = source.read(size)
+    if len(request) != size:
+        raise ValueError()
+    response = BytesIO()
+    decode_batch(BytesIO(request), response)
+    if response.tell() > MAX_RESPONSE_FRAME:
+        raise ValueError()
+    destination.write(struct.pack(">II", request_id, response.tell()))
+    destination.write(response.getbuffer())
+    destination.flush()
+
+
+def decode_stream(source, destination):
+    destination.write(b"R")
+    destination.flush()
+    while True:
+        header = source.read(8)
+        if not header:
+            return
+        if len(header) != 8:
+            raise ValueError()
+        # 한 요청을 함수 안에서 끝내 다음 프레임 대기 중에는 메일 원문과 결과를 보관하지 않는다.
+        request_id, size = struct.unpack(">II", header)
+        respond_to_batch(source, destination, request_id, size)
+
+
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--stream"]:
+        try:
+            decode_stream(sys.stdin.buffer, sys.stdout.buffer)
+        except Exception:
+            # 끊어진 파이프를 종료 중에 다시 flush하면 다른 종료 코드와 stderr가 생긴다.
+            os._exit(70)
+        sys.exit(0)
     if sys.argv[1:] == ["--batch"]:
         try:
             decode_batch(sys.stdin.buffer, sys.stdout.buffer)
