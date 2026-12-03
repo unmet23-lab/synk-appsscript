@@ -1,0 +1,128 @@
+{
+  "s1e01-1": {
+    "kind": "scene",
+    "장면": "장면 1 — 교수님 연구실 · 국제학부 연구동 512호, 오전",
+    "앞대사": "교수: 네, 들어오세요.",
+    "상황": "",
+    "뜻": "Hello, Professor. I'm a new international student this semester."
+  },
+  "s1e01-2": {
+    "kind": "scene",
+    "장면": "장면 1 — 교수님 연구실 · 국제학부 연구동 512호, 오전",
+    "앞대사": "교수: 아, 학생이 그 신입생이군요. 학과 사무실에서 얘기 들었어요. 한국 생활은 좀 어때요?",
+    "상황": "",
+    "뜻": "It's still unfamiliar, but I'm getting used to it little by little."
+  },
+  "s1e01-3": {
+    "kind": "scene",
+    "장면": "장면 1 — 교수님 연구실 · 국제학부 연구동 512호, 오전",
+    "앞대사": "교수: 처음엔 다 그래요. 우리 연구동도 미로 같죠? 그런데 오늘은 무슨 일로 왔어요?",
+    "상황": "",
+    "뜻": "I came to ask you something about the assignment."
+  },
+  "s1e01-4": {
+    "kind": "scene",
+    "장면": "장면 1 — 교수님 연구실 · 국제학부 연구동 512호, 오전",
+    "앞대사": "교수: 그래요? 뭐든지 물어봐요.",
+    "상황": "",
+    "뜻": "I was wondering when the deadline is."
+  },
+  "s1e01-5": {
+    "kind": "scene",
+    "장면": "장면 1 — 교수님 연구실 · 국제학부 연구동 512호, 오전",
+    "앞대사": "교수: 다음 주 금요일 오후 여섯 시까지예요. 늦게 내면 안 돼요.",
+    "상황": "",
+    "뜻": "Yes, I understand. Thank you, Professor."
+  },
+  "s1e01-6": {
+    "kind": "scene",
+    "장면": "장면 2 — 학생 식당 · 학생 식당, 점심",
+    "앞대사": "선배: 저기, 혹시 신입생이에요? 아까 정문 안내 지도 앞에서 빙빙 돌고 있었죠?",
+    "상황": "",
+    "뜻": "Yes, that's right. I got lost and wandered around for a long time."
+  },
+  "s1e01-7": {
+    "kind": "scene",
+    "장면": "장면 2 — 학생 식당 · 학생 식당, 점심",
+    "앞대사": "선배: 하하, 여기 처음 오면 다 헤매요. 나는 3학년 권태오예요. 편하게 선배라고 불러요.",
+    "상황": "",
+    "뜻": "Yes, sunbae-nim! By the way, do you happen to know where the library is?"
+  },
+  "s1e01-8": {
+    "kind": "scene",
+    "장면": "장면 2 — 학생 식당 · 학생 식당, 점심",
+    "앞대사": "선배: 선배님은 좀 부담스러운데… 뭐, 편한 대로 해요. 도서관? 밥 먹고 같이 가요. 내가 데려다줄게요.",
+    "상황": "",
+    "뜻": "Really? You're a lifesaver, sunbae-nim."
+  },
+  "s1e01-9": {
+    "kind": "scene",
+    "장면": "장면 2 — 학생 식당 · 학생 식당, 점심",
+    "앞대사": "선배: 에이, 뭘요. 대신 다음 주 동아리 박람회 때 커피 한 잔 사요. 내가 데려갈게요.",
+    "상황": "",
+    "뜻": "Yes, I promise I'll buy you one!"
+  },
+  "s1e01-t1": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "학과 사무실, 조교 선생님께",
+    "뜻": "I came to ask about course registration."
+  },
+  "s1e01-t2": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "도서관 안내 데스크, 직원이 「무엇을 도와드릴까요?」라고 물을 때",
+    "뜻": "I was wondering when this book is due."
+  },
+  "s1e01-t3": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "기숙사 사감 선생님이 지낼 만하냐고 물으실 때",
+    "뜻": "It was hard at first, but I'm getting used to it little by little."
+  },
+  "s1e01-t4": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "복사실을 못 찾아, 처음 본 교직원께",
+    "뜻": "Excuse me, do you happen to know where the copy room is?"
+  },
+  "s1e01-t5": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "오리엔테이션 자기소개 차례에",
+    "뜻": "I'm a new international student this semester. Please take good care of me."
+  },
+  "s1e01-t6": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "학교 앞 버스 정류장에서, 지나가는 어른께",
+    "뜻": "I'm lost. Do you know where the main gate of Saesol University is?"
+  },
+  "s1e01-t7": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "도와준 조교 선생님께 고마움을 전할 때",
+    "뜻": "You're a lifesaver. Thank you so much."
+  },
+  "s1e01-t8": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "교수님 연구실 앞, 과제를 낼 곳을 모를 때",
+    "뜻": "Professor, may I ask where I should hand in the assignment?"
+  },
+  "s1e01-t9": {
+    "kind": "unseen",
+    "장면": "",
+    "앞대사": "",
+    "상황": "다음 수업 전에 마실 것을 사려는데 편의점을 못 찾아, 오늘 처음 인사한 같은 과의 다른 선배께",
+    "뜻": "Sunbae-nim, do you happen to know where the convenience store is?"
+  }
+}

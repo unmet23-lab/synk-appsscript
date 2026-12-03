@@ -8,7 +8,8 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const UNIT_LINE_FILES = Object.freeze([path.join(root, 'experiences/topik-units/u14.json')]);
+export const UNIT_LINE_FILES = Object.freeze(['u13', 'u14', 'u15', 'u16'].map(id =>
+  path.join(root, 'experiences/topik-units', id + '.json')));
 const SKILL = 'ko.speaking.explain';
 
 // 층의 대표 꼴이 대사에 없고 관련형(층 셋째 칸)이 있으면 그 꼴로 적는다 — S460 「에 따라」 줄은 「에 따르면」을 쓴다(r17 검수 지적).
@@ -24,9 +25,36 @@ export function dataText(content, key) {
   const d = content.data?.[key];
   if (key === 'menu') return '메뉴판: ' + (content.data?.menu || []).map(m => `${m.name} ${m.price}원(${m.note})`).join(' · ');
   if (!d) return null;
-  if (d.tables) return `${d.title} — 학생 ${d.survey?.n}명 · ` + d.tables.map(t => `${t.q}: ` + t.rows.map(([k, v]) => `${k} ${v}${t.unit ?? '%'}`).join(' · ')).join(' / ');
-  const cols = d.columns || [];
-  return `${d.title} — ` + d.rows.map(r => `${r[0]} ${cols[1]} ${r[1]}명 → ${cols[2]} ${r[2]}명`).join(' · ') + (d.causes ? ' / 까닭: ' + d.causes.map(c => c.join(' — ')).join(' · ') : '');
+  const sections = [];
+  if (d.tables) {
+    if (d.survey) {
+      const { by, who, n } = d.survey;
+      const participants = [who, n == null ? null : n + '명'].filter(Boolean).join(' ');
+      sections.push([by && by + ' 조사', participants].filter(Boolean).join(', '));
+    }
+    for (const table of d.tables) {
+      sections.push(`${table.q}: ` + table.rows.map(([label, value]) => `${label} ${value}${table.unit ?? '%'}`).join(' · '));
+    }
+  } else {
+    // U14의 옛 B·C 인원 표에는 unit이 없다. 새 표는 명시한 단위 또는 열 제목 안의 표기를 쓴다.
+    const unit = d.unit ?? (content.unit === 'U14' && ['B', 'C'].includes(key) ? '명' : '');
+    for (const [label, ...values] of d.rows || []) {
+      const cells = values.map((value, i) => {
+        const rendered = typeof value === 'number' ? value + unit : value;
+        return [d.columns?.[i + 1], rendered].filter(part => part != null && part !== '').join(' ');
+      });
+      sections.push(label + ' ' + cells.join(' → '));
+    }
+  }
+  if (d.notice) {
+    const n = d.notice;
+    const details = [n.condition, n.budget, n.documents?.length && '제출 서류: ' + n.documents.join(', '),
+      n.deadline && '마감: ' + n.deadline, n.announcement && '안내 방송: ' + n.announcement];
+    sections.push((n.by ? n.by + ' 공지: ' : '공지: ') + details.filter(Boolean).join(' / '));
+  }
+  if (d.causes) sections.push('까닭: ' + d.causes.map(c => c.join(' — ')).join(' · '));
+  sections.push(d.history, d.agenda, ...(d.decisions || []), d.application, d.outlook, ...(d.notes || []));
+  return d.title + ' — ' + sections.filter(Boolean).join(' / ');
 }
 const reviewOf = row => (row.검수 ? {검수: row.검수, 검수지문: row.검수지문} : {});
 /** 원고 JSON 하나를 드라마 대본 꼴({id, 인물, 촬영일, 처음보는대사})로 바꾼다. */
@@ -36,15 +64,20 @@ export function unitEpisode(content, layer = defaultLayer()) {
   const frames = content.cafe?.frames || [];
   const 줄 = frames.flatMap(frame => [
     {누가: frame.손님, 말: frame.손님말},
-    {누가: '학생', id: frame.id, ...reviewOf(frame), 능력: SKILL, 상황: `카페 카운터 연습 — 화면 자료: ${dataText(content, frame.data)}`, 말: frame.말, 뜻: frame.모범뜻 ?? null, 문법: [g(frame.grammar, frame.말)], 명세: frame.명세},
+    {누가: '학생', id: frame.id, ...reviewOf(frame), 능력: SKILL, 상황: `카페와 동아리 대화 연습 — 화면 자료: ${dataText(content, frame.data)}`, 말: frame.말, 뜻: frame.모범뜻 ?? null, 문법: [g(frame.grammar, frame.말)], 명세: frame.명세},
   ]);
   const measures = ['B', 'C'].map(key => content.measure?.[key]).filter(Boolean);
-  const 처음보는대사 = measures.map(card => ({id: card.id, ...reviewOf(card), 능력: card.능력, 상황: `${card.상황?.ko ?? ''} — 화면 자료: ${dataText(content, card.data)}`,
-    말: card.말, 뜻: card.모범뜻 ?? null, 문법: (card.grammar || []).map(id => g(id, card.말)), 명세: card.명세}));
+  const 처음보는대사 = measures.map(card => {
+    const data = dataText(content, card.data);
+    const question = [card.손님, card.손님말].filter(Boolean).join(': ');
+    const situation = [card.상황?.ko, question, data && '화면 자료: ' + data].filter(Boolean).join(' — ');
+    return {id: card.id, ...reviewOf(card), 능력: card.능력, 상황: situation,
+      말: card.말, 뜻: card.모범뜻 ?? null, 문법: (card.grammar || []).map(id => g(id, card.말)), 명세: card.명세};
+  });
   return {
     id: content.unit.toLowerCase(),
     인물: Object.fromEntries(Object.entries(cast).map(([name, who]) => [name, {이름: name, 소개: who.소개, 말투: who.말투}])),
-    촬영일: [{이름: `${content.unit} ${content.title} · 동아리 카페 카운터`, 장소: '캠퍼스 창업 동아리 카페', 줄}],
+    촬영일: [{이름: `${content.unit} ${content.title}`, 장소: '동아리 카페와 모임 장소', 줄}],
     처음보는대사,
   };
 }

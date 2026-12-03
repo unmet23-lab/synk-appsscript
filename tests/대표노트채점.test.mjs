@@ -4,10 +4,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 import { 코치결정, 채점결정, 같은빠진말, 맞대기, 세기, 합격선 } from '../tools/lib/대표노트비교.mjs';
 import os from 'node:os';
-import { 입력읽기, 은행읽기, 줄글, 답꼴, 저장소안, 카본요청글, 카본답읽기, 확인글, 섞기, 보고글 } from '../tools/대표노트채점.mjs';
-import { judgeLine } from '../tools/lib/드라마판정.mjs';
+import { 입력읽기, 은행읽기, 채점할대사, 줄글, 답꼴, 저장소안, 카본요청글, 카본답읽기, 확인글, 섞기, 보고글 } from '../tools/대표노트채점.mjs';
+import { judgeLine, DRAMA_JUDGE_VERSION } from '../tools/lib/드라마판정.mjs';
 
 const 뿌리 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const 합성경로 = path.join(뿌리, 'tests/fixtures/대표노트_합성50.jsonl');
@@ -129,18 +130,55 @@ test('입력읽기 — 동의녹음은 동의 확인과 국외 처리 동의가 
 });
 
 test('합성 50개 — 모두 검수를 통과한 대사이고, 보낼 글에 의도와 코치 판정이 들어가지 않는다', async () => {
-  const { 메타, 항목 } = 입력읽기(fs.readFileSync(합성경로, 'utf8'));
+  const 원문 = fs.readFileSync(합성경로, 'utf8');
+  const { 메타, 항목 } = 입력읽기(원문);
   assert.equal(메타.출처, '합성'); assert.equal(항목.length, 50);
-  const { 은행, 맥락 } = await 은행읽기();
+  const { 은행, 맥락, 지문, 맥락지문, 대사검수판 } = await 은행읽기(원문);
+  assert.equal(지문, 'cf6cf8b2039fe364');
+  assert.equal(맥락지문, 'd5d83d53287aa3c06709096cb3b9a96cb5c6cfd5128a0bf2a62de32a9d76c2c5');
+  assert.equal(대사검수판, 'drama-judge-7');
+  assert.deepEqual([...맥락.keys()].sort(), 은행.map((줄) => 줄.id).sort());
   for (const h of 항목) {
     const 줄 = 은행.find((l) => l.id === h.줄);
     assert.ok(줄, `${h.id} 대사 ${h.줄}`);
     assert.equal(줄.review.status, 'passed', `${h.id} 대사 ${h.줄}`);
     assert.ok(['없음', '끝맺음', '길이', '빠진말'].includes(h.의도), h.id);
-    const 글 = 줄글(줄.spec, 맥락.get(h.줄), h.받아적은글);
+    const 장면 = 맥락.get(h.줄), 글 = 줄글(줄.spec, 장면, h.받아적은글);
+    for (const 문맥 of [장면.장면, 장면.앞대사 || 장면.상황, 장면.뜻].filter(Boolean)) assert.ok(글.includes(문맥), h.줄);
     assert.ok(글.includes(h.받아적은글));
     assert.ok(!/의도|코치|노트/.test(글), `${h.id} 보낼 글에 의도와 코치 판정이 새지 않는다(눈가림)`);
   }
+});
+
+test('수집 원문만 7판으로 재채점하고 같은 이름이나 7판 지문을 적은 새 표본에는 현재 승인을 요구한다', async () => {
+  const 원문 = fs.readFileSync(합성경로, 'utf8');
+  const 줄바꿈 = '\uFEFF' + 원문.replace(/\r?\n/g, '\r\n');
+  assert.equal((await 은행읽기(줄바꿈)).대사검수판, 'drama-judge-7');
+  const 새표본 = 원문.replace('"출처":"합성"', '"출처":"합성","대사판":"cf6cf8b2039fe364"').replace('안녕하세요 교수님', '안녕 교수님');
+  const 현재 = await 은행읽기(새표본);
+  assert.equal(현재.대사검수판, DRAMA_JUDGE_VERSION);
+  assert.deepEqual(현재, await 은행읽기());
+  const 첫째 = 입력읽기(새표본).항목[0], 후보줄 = 현재.은행.find((줄) => 줄.id === 첫째.줄);
+  assert.throws(() => 채점할대사([{ id: 첫째.줄, review: { status: 'draft' } }], 첫째), /검수를 통과하지 않은 대사/);
+  assert.equal(채점할대사([{ id: 첫째.줄, review: { status: 'passed' } }], 첫째).id, 첫째.줄);
+
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), '대표노트-수집판-'));
+  try {
+    const 입력 = path.join(임시, path.basename(합성경로));
+    const 미리 = (...추가) => spawnSync(process.execPath, [path.join(뿌리, 'tools/대표노트채점.mjs'), 입력, '--밖', 임시, '--미리', ...추가], { encoding: 'utf8' });
+    fs.writeFileSync(입력, 줄바꿈);
+    const 과거 = 미리();
+    assert.equal(과거.status, 0, 과거.stderr);
+    const 미리결과 = JSON.parse(fs.readFileSync(path.join(임시, '미리.json'), 'utf8'));
+    assert.deepEqual(미리결과.map((줄) => 줄.id), 입력읽기(원문).항목.map((항목) => 항목.id));
+    fs.writeFileSync(입력, 새표본);
+    const 후보 = 미리('--몇', '1');
+    if (후보줄?.review.status === 'passed') assert.equal(후보.status, 0, 후보.stderr);
+    else {
+      assert.equal(후보.status, 1);
+      assert.match(후보.stderr, 후보줄 ? /검수를 통과하지 않은 대사 s1e01-1/ : /대사 은행에 없는 대사 s1e01-1/);
+    }
+  } finally { fs.rmSync(임시, { recursive: true, force: true }); }
 });
 
 test('기준글 — 빠진말 예시는 3음절 이상, 둘 이상 빠졌을 때의 약속은 코치 순서와 같다', async () => {

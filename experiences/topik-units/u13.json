@@ -1,0 +1,744 @@
+{
+  "schema": "topik-unit-content-1",
+  "unit": "U13",
+  "title": "운영진 첫 회의",
+  "status": "ai_draft",
+  "reviewed": false,
+  "note": "가을 학기 첫 운영진 회의에서 아침 샌드위치 시범 판매를 정한다. 회의 메모와 운영 기록은 모두 가상 자료다. 문을 여는 시각이 적힌 공지는 측정 C에서 처음 공개한다.",
+  "cast": {
+    "권태오": {
+      "to": "senior",
+      "소개": "동아리 운영진 회의를 진행하는 선배. 카페에 들러 준비 상황을 확인한다.",
+      "말투": "후배에게 해요체"
+    },
+    "하린": {
+      "to": "senior",
+      "소개": "수업 전 카페에 들르는 단골 선배. 이번 학기에는 카운터 업무도 맡았다.",
+      "말투": "카운터에서는 해요체"
+    },
+    "문지영 교수": {
+      "to": "professor",
+      "소개": "첫 회의가 끝난 뒤 샌드위치를 사러 오는 지도 교수.",
+      "말투": "학생에게 해요체"
+    },
+    "정민": {
+      "to": "stranger",
+      "소개": "학생회에서 아침 모임을 준비하는 학생. 카페 앞 공지를 보고 처음 말을 건다.",
+      "말투": "처음 만난 사람에게 해요체"
+    }
+  },
+  "data": {
+    "A": {
+      "title": "가을 학기 첫 회의 자료와 회의 메모(가상 자료)",
+      "columns": [
+        "요일",
+        "지난 학기 하루 준비 수량(개)",
+        "이번 학기 시범 수량(개)"
+      ],
+      "rows": [
+        [
+          "월요일",
+          10,
+          30
+        ],
+        [
+          "금요일",
+          10,
+          20
+        ]
+      ],
+      "history": "지난 학기 회의록에는 아침 손님이 샌드위치를 사지 못하고 돌아간 날이 있었다고 적혀 있다. 월요일과 금요일 모두 첫 수업이 시작되기 전에 준비한 샌드위치가 다 팔렸다. 수량 조정은 다음 학기 안건으로 남겼다.",
+      "decisions": [
+        "다음 주부터 두 주 동안 월요일과 금요일에 아침 샌드위치 준비 수량을 늘린다. 두 요일의 판매 기록을 비교한 뒤 계속할지 결정한다.",
+        "홍보 담당은 회의가 끝나는 대로 단체 채팅방에 일정을 공지한다. 수량을 확인하면 카페 게시판에 안내문을 붙인다.",
+        "카운터 담당은 주문표가 도착하면 카운터에서 예약 주문을 받는다. 포장한 샌드위치는 창가에서 건넨다."
+      ],
+      "agenda": "학생회관 회의실에서 운영진이 지난 학기 판매 기록을 확인하고 홍보 업무의 진행 상황을 듣는다."
+    },
+    "B": {
+      "title": "둘째 주 운영 점검 회의 자료(가상 자료)",
+      "columns": [
+        "예약 주문에서 빠진 내용",
+        "첫째 주(건)",
+        "둘째 주(건)"
+      ],
+      "rows": [
+        [
+          "손님 이름",
+          8,
+          2
+        ],
+        [
+          "주문 수량",
+          6,
+          1
+        ]
+      ],
+      "causes": [
+        [
+          "첫째 주",
+          "담당자가 각자 다른 종이에 주문을 적었다."
+        ],
+        [
+          "둘째 주",
+          "이름과 수량을 적는 칸이 있는 주문표를 쓰고 마감 때 담당자 둘이 함께 확인했다."
+        ]
+      ],
+      "outlook": "같은 주문표를 다음 달에도 쓰기로 했다. 다음 회의에서 카운터 담당의 보고를 듣고 손님의 의견도 논의한다.",
+      "decisions": [
+        "운영진은 금요일에 판매 기록을 읽는다. 홍보 담당은 회의에서 나온 제안을 모아 회의록에 적는다."
+      ]
+    },
+    "C": {
+      "title": "카페 앞에 붙은 다음 달 영업 공지(가상 자료)",
+      "columns": [
+        "요일",
+        "문 여는 시각",
+        "문 닫는 시각"
+      ],
+      "rows": [
+        [
+          "평일",
+          "오전 8시",
+          "오후 5시"
+        ],
+        [
+          "토요일",
+          "오전 10시",
+          "오후 3시"
+        ]
+      ],
+      "firstExposure": "측정 C"
+    },
+    "menu": [
+      {
+        "name": "달걀 샌드위치",
+        "price": 3000,
+        "note": "월요일과 금요일 아침에 예약할 수 있다"
+      }
+    ]
+  },
+  "cafe": {
+    "open": {
+      "shows": "A",
+      "choice": {
+        "kind": "reading",
+        "ask": "지난 학기 회의록을 읽었습니다. 첫 회의에서 이어서 논의할 안건은 무엇인가요?",
+        "options": [
+          {
+            "label": "일찍 다 팔린 샌드위치의 준비 수량",
+            "reads": "월요일과 금요일 모두 수업 전에 다 팔림",
+            "result": "more"
+          },
+          {
+            "label": "샌드위치 값을 내리는 방안",
+            "reads": "지난 학기 회의록에 가격에 관한 의견은 없음",
+            "result": "same"
+          }
+        ],
+        "resultText": {
+          "more": "지난 학기의 질문이 이번 학기 첫 안건으로 이어졌어요.",
+          "same": "태오 선배가 지난 학기에 남겨 둔 안건을 짚어 줬어요."
+        },
+        "rule": "어느 쪽을 골라도 회의에 참석하고 카페를 열 수 있어요."
+      },
+      "taste": {
+        "kind": "taste",
+        "ask": "회의 때 카운터 옆에 무엇을 놓아둘까요?",
+        "options": [
+          {
+            "label": "회의록 사본",
+            "next": "태오 선배가 지난 결정을 찾아 읽는다."
+          },
+          {
+            "label": "빈 메모지",
+            "next": "하린이 손님에게 들은 의견을 적어 둔다."
+          }
+        ]
+      }
+    },
+    "frames": [
+      {
+        "id": "u13-f01",
+        "grammar": "S416",
+        "손님": "권태오",
+        "data": "A",
+        "손님말": "첫 안건으로 뭘 올리고 싶어요?",
+        "뜻": "What would you like to put first on the agenda?",
+        "말": "첫 수업 전에 오는 손님을 위해 아침 샌드위치를 더 준비하고자 합니다.",
+        "모범뜻": "We would like to prepare more breakfast sandwiches for customers who come in before their first class.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "아침 샌드위치"
+            },
+            {
+              "word": "더 준비하고자"
+            }
+          ],
+          "variants": [
+            "아침 샌드위치를 더 준비하고자 합니다."
+          ]
+        },
+        "반응": "좋아요. 지난 학기에 일찍 다 팔린 날부터 살펴보죠."
+      },
+      {
+        "id": "u13-f02",
+        "grammar": "S416",
+        "손님": "하린",
+        "data": "A",
+        "손님말": "수량을 정하기 전에 어떤 자료를 볼 건가요?",
+        "뜻": "What material will you look at before deciding how many to make?",
+        "말": "지난 학기 판매 기록을 먼저 살펴보고자 합니다.",
+        "모범뜻": "I would like to look at last semester’s sales records first.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "지난 학기"
+            },
+            {
+              "word": "판매 기록"
+            },
+            {
+              "word": "살펴보고자"
+            }
+          ],
+          "variants": [
+            "먼저 지난 학기 판매 기록을 살펴보고자 합니다."
+          ]
+        },
+        "반응": "그럼 회의실에 보관해 둔 판매 기록을 가져올게요."
+      },
+      {
+        "id": "u13-f03",
+        "grammar": "S416",
+        "손님": "권태오",
+        "data": "A",
+        "손님말": "다음은 홍보 담당 차례예요. 어떤 이야기를 준비했어요?",
+        "뜻": "It is the publicity coordinator’s turn. What have you prepared?",
+        "말": "제가 맡은 홍보 업무의 진행 상황을 보고하고자 합니다.",
+        "모범뜻": "I would like to report on the progress of the publicity work I am responsible for.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "홍보 업무"
+            },
+            {
+              "word": "진행 상황"
+            },
+            {
+              "word": "보고하고자"
+            }
+          ],
+          "variants": [
+            "홍보 업무의 진행 상황을 간단히 보고하고자 합니다."
+          ]
+        },
+        "반응": "네, 손님들이 새 일정을 어디서 볼 수 있는지 알려 주세요."
+      },
+      {
+        "id": "u13-f04",
+        "grammar": "S447",
+        "손님": "권태오",
+        "data": "A",
+        "손님말": "오늘 참석하지 못한 부원들은 새 일정을 어디서 보죠?",
+        "뜻": "Where can members who missed today’s meeting find the new schedule?",
+        "말": "회의가 끝나는 대로 단체 채팅방에 일정을 공지하겠습니다.",
+        "모범뜻": "I will post the schedule in the group chat as soon as the meeting ends.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "끝나는 대로"
+            },
+            {
+              "word": "단체 채팅방"
+            },
+            {
+              "word": "일정을 공지"
+            }
+          ],
+          "variants": [
+            "회의가 끝나는 대로 단체 채팅방에 일정을 공지할게요."
+          ]
+        },
+        "반응": "그럼 오늘 못 온 부원한테도 채팅방을 보라고 할게요.",
+        "앞줄": {
+          "when": "회의록 사본",
+          "text": "여기 둔 회의록 덕분에 지난 학기에 남겨 둔 안건을 찾았어요."
+        }
+      },
+      {
+        "id": "u13-f05",
+        "grammar": "S447",
+        "손님": "하린",
+        "data": "A",
+        "손님말": "손님들은 준비 수량이 바뀐 걸 어떻게 알 수 있어요?",
+        "뜻": "How can customers find out that the number of sandwiches is changing?",
+        "말": "수량을 확인하는 대로 카페 게시판에 안내문을 붙일게요.",
+        "모범뜻": "As soon as I confirm the quantities, I will put a notice on the cafe bulletin board.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "확인하는 대로"
+            },
+            {
+              "word": "게시판"
+            },
+            {
+              "word": "안내문을 붙일"
+            }
+          ],
+          "variants": [
+            "수량을 확인하는 대로 게시판에 안내문을 붙일게요."
+          ]
+        },
+        "반응": "게시판은 문 옆에 있어서 들어오면서 볼 수 있겠네요.",
+        "앞줄": {
+          "when": "빈 메모지",
+          "text": "아까 손님한테 들은 의견을 여기 메모지에 적어 뒀어요."
+        }
+      },
+      {
+        "id": "u13-f06",
+        "grammar": "S447",
+        "손님": "하린",
+        "data": "A",
+        "손님말": "예약 주문표를 가져다주면 어디에 둘까요?",
+        "뜻": "Where will you put the preorder forms when I bring them?",
+        "말": "주문표가 도착하는 대로 카운터에 두겠습니다.",
+        "모범뜻": "I will put the order forms at the counter as soon as they arrive.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "주문표"
+            },
+            {
+              "word": "도착하는 대로"
+            },
+            {
+              "word": "카운터"
+            }
+          ],
+          "variants": [
+            "주문표가 도착하는 대로 카운터에 둘게요."
+          ]
+        },
+        "반응": "그러면 손님이 주문할 때 바로 꺼낼 수 있겠어요."
+      },
+      {
+        "id": "u13-f07",
+        "grammar": "S430",
+        "손님": "권태오",
+        "data": "A",
+        "손님말": "역할을 나눈 부분을 회의록에 쓴 그대로 읽어 줄래요?",
+        "뜻": "Could you read out the assignment of roles exactly as it appears in the minutes?",
+        "말": "홍보 담당은 안내문 작성을 맡으며, 카운터 담당은 예약 주문을 받는다.",
+        "모범뜻": "The publicity coordinator is responsible for writing the notice, and the counter staff take preorders.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "안내문 작성"
+            },
+            {
+              "word": "맡으며"
+            },
+            {
+              "word": "예약 주문"
+            }
+          ],
+          "variants": [
+            "홍보 담당은 안내문 작성을 맡으며, 카운터에서는 예약 주문을 받는다."
+          ],
+          "orderedPairs": [
+            ["홍보 담당", "안내문 작성"],
+            [["카운터 담당", "카운터"], "예약 주문"]
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "누가 안내문을 쓰는지 분명하네요."
+      },
+      {
+        "id": "u13-f08",
+        "grammar": "S430",
+        "손님": "하린",
+        "data": "A",
+        "손님말": "손님이 주문하고 찾아가는 곳은 어떻게 적었어요? 그 문장을 읽어 주세요.",
+        "뜻": "How did you record the ordering and pickup locations? Please read that sentence aloud.",
+        "말": "카운터에서 예약 주문을 받으며, 포장한 샌드위치는 창가에서 건넨다.",
+        "모범뜻": "Preorders are taken at the counter, and the wrapped sandwiches are handed over by the window.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "카운터"
+            },
+            {
+              "word": "주문을 받으며"
+            },
+            {
+              "word": "창가"
+            }
+          ],
+          "variants": [
+            "카운터에서 주문을 받으며, 샌드위치는 창가에서 건넨다."
+          ],
+          "orderedPairs": [
+            ["카운터", "주문"],
+            ["창가", "건넨다"]
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "찾으러 온 손님은 창가로 안내하면 되겠군요."
+      },
+      {
+        "id": "u13-f09",
+        "grammar": "S430",
+        "손님": "권태오",
+        "data": "B",
+        "손님말": "점검 일정은 회의록에 어떻게 남겼어요? 그대로 읽어 봐요.",
+        "뜻": "How did you record the follow-up schedule in the minutes? Please read it out.",
+        "말": "운영진은 금요일에 판매 기록을 읽으며, 다음 회의에서 손님의 의견을 논의한다.",
+        "모범뜻": "The committee reads the sales records on Friday and discusses customer feedback at its next meeting.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "금요일"
+            },
+            {
+              "word": "기록을 읽으며"
+            },
+            {
+              "word": "의견을 논의한다"
+            }
+          ],
+          "variants": [
+            "금요일에 판매 기록을 읽으며, 다음 회의에서 손님의 의견을 논의한다."
+          ],
+          "orderedPairs": [
+            ["금요일", "판매 기록"],
+            ["다음 회의", "손님의 의견"]
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "금요일 전에 기록을 한데 모아 둘게요."
+      },
+      {
+        "id": "u13-f10",
+        "grammar": "S330",
+        "손님": "하린",
+        "data": "B",
+        "손님말": "새 주문표에 관한 결정을 회의록에서 한 줄 읽어 줄래요?",
+        "뜻": "Could you read me a line from the minutes about the new order form?",
+        "말": "카운터 담당은 손님의 이름과 주문 수량을 주문표에 적는다.",
+        "모범뜻": "Counter staff enter each customer’s name and order quantity on the form.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "이름"
+            },
+            {
+              "word": "주문 수량"
+            },
+            {
+              "word": "주문표에 적는다"
+            }
+          ],
+          "variants": [
+            "손님의 이름과 주문 수량을 주문표에 적는다."
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "손님 이름부터 적어 두면 서로 주문이 바뀌는 일도 줄겠네요."
+      },
+      {
+        "id": "u13-f11",
+        "grammar": "S330",
+        "손님": "권태오",
+        "data": "B",
+        "손님말": "제안을 기록하는 사람은 누구죠? 회의록에 쓴 문장을 읽어 주세요.",
+        "뜻": "Who writes down the suggestions? Please read the sentence from the minutes.",
+        "말": "홍보 담당은 회의에서 나온 제안을 모아 회의록에 적는다.",
+        "모범뜻": "The publicity coordinator gathers suggestions made at the meeting and writes them in the minutes.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "홍보 담당"
+            },
+            {
+              "word": "제안"
+            },
+            {
+              "word": "회의록에 적는다"
+            }
+          ],
+          "variants": [
+            "홍보 담당은 부원들의 제안을 모아 회의록에 적는다."
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "좋아요. 다음 회의 때 어떤 제안이 있었는지 다시 볼 수 있겠어요."
+      },
+      {
+        "id": "u13-f12",
+        "grammar": "S330",
+        "손님": "하린",
+        "data": "B",
+        "손님말": "다음 회의 안건도 기록했나요? 마지막 문장을 읽어 주세요.",
+        "뜻": "Did you record the agenda for the next meeting too? Please read the last sentence.",
+        "말": "운영진은 다음 회의에서 카운터 담당의 보고를 듣는다.",
+        "모범뜻": "The committee will hear the counter staff’s report at its next meeting.",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 8,
+          "keys": [
+            {
+              "word": "다음 회의"
+            },
+            {
+              "word": "카운터 담당"
+            },
+            {
+              "word": "보고를 듣는다"
+            }
+          ],
+          "variants": [
+            "다음 회의에서는 카운터 담당의 보고를 듣는다."
+          ],
+          "ending": [
+            "plain"
+          ]
+        },
+        "반응": "어떤 주문이 많이 들어왔는지 제가 정리해 갈게요."
+      }
+    ],
+    "close": {
+      "kind": "writing",
+      "ask": "회의에서 다섯 사람이 한 말을 회의록 다섯 문장으로 바꿔 보세요. 누가 무엇을 하기로 했는지 남기세요.",
+      "before": "“우선 아침 샌드위치를 더 준비해 봐요.”\n“그럼 홍보는 제가 맡을게요.”\n“회의가 끝나면 일정을 채팅방에 올릴게요.”\n“예약 주문은 카운터에서 받을게요.”\n“두 주 뒤에 판매 기록을 다시 봅시다.”",
+      "model": "아침 샌드위치의 준비 수량을 늘린다. 홍보 담당을 정한다. 홍보 담당은 회의가 끝나는 대로 일정을 단체 채팅방에 공지한다. 카운터 담당은 예약 주문을 받는다. 운영진은 두 주 뒤에 판매 기록을 확인한다.",
+      "why": "회의록에서는 ‘제가’ 대신 맡은 사람이나 담당 업무를 적고, 결정한 일은 ‘받는다’, ‘확인한다’처럼 문어체로 기록해요."
+    }
+  },
+  "measure": {
+    "B": {
+      "id": "u13-mb",
+      "회차": "첫 회의가 끝난 날의 짧은 카페 교대",
+      "grammar": [
+        "S416"
+      ],
+      "손님": "문지영 교수",
+      "data": "A",
+      "능력": "ko.speaking.explain",
+      "상황": {
+        "ko": "교수님이 첫 회의에서 정한 시범 판매 계획을 물으십니다. 표에 나온 요일 순서대로 무엇을 얼마나 준비하기로 했는지 말씀드리세요.",
+        "en": "Your professor asks about the trial sales plan from the first meeting. Follow the order of the days in the table and explain what will be prepared and in what quantities.",
+        "mn": "Багш анхны хурлаар шийдсэн туршилтын худалдааны төлөвлөгөөг асууж байна. Хүснэгтэд үзүүлсэн өдрүүдийн дарааллаар юу, ямар хэмжээгээр бэлтгэхээр болсныг тайлбарлаарай."
+      },
+      "손님말": "첫 회의에서 아침 샌드위치는 월요일과 금요일에 각각 얼마나 준비하기로 했어요?",
+      "말": "월요일에는 30개, 금요일에는 20개로 아침 샌드위치 수량을 늘립니다.",
+      "모범뜻": "We are increasing the number of breakfast sandwiches to thirty on Mondays and twenty on Fridays.",
+      "명세": {
+        "to": "professor",
+        "minSyllables": 9,
+        "keys": [
+          {
+            "word": "아침 샌드위치",
+            "alts": [
+              "샌드위치"
+            ]
+          },
+          {
+            "word": "수량을 늘립니다",
+            "alts": [
+              "수량을 늘리기로 했습니다",
+              "더 준비해요"
+            ]
+          }
+        ],
+        "orderedPairs": [
+          [
+            "월요일",
+            "30개"
+          ],
+          [
+            "금요일",
+            "20개"
+          ]
+        ],
+        "variants": [
+          "월요일에는 30개, 금요일에는 20개로 샌드위치 수량을 늘리기로 했습니다."
+        ]
+      },
+      "formChecked": false
+    },
+    "C": {
+      "id": "u13-mc",
+      "회차": "6~9일 뒤 학생회 학생의 첫 방문",
+      "grammar": [
+        "S430"
+      ],
+      "손님": "정민",
+      "data": "C",
+      "능력": "ko.speaking.explain",
+      "상황": {
+        "ko": "학생회 학생이 다음 달 모임 장소를 알아보려고 카페에 왔습니다. 공지에 적힌 요일 순서대로 언제부터 카페를 이용할 수 있는지 알려 주세요.",
+        "en": "A student council member is checking possible meeting venues for next month. Follow the order of the days on the notice and say when the cafe opens.",
+        "mn": "Оюутны зөвлөлийн гишүүн ирэх сарын уулзалтаа хаана хийхээ судалж байна. Зарт бичсэн өдрүүдийн дарааллаар кафе хэдэн цагт нээгдэхийг хэлж өгөөрэй."
+      },
+      "손님말": "다음 달에는 평일과 토요일에 각각 몇 시에 문을 열어요?",
+      "말": "평일에는 오전 8시, 토요일에는 오전 10시에 문을 열어요.",
+      "모범뜻": "We open at eight in the morning on weekdays and at ten in the morning on Saturdays.",
+      "명세": {
+        "to": "stranger",
+        "minSyllables": 8,
+        "keys": [
+          {
+            "word": "오전",
+            "alts": [
+              "아침"
+            ]
+          },
+          {
+            "word": "문을 열어요",
+            "alts": [
+              "문을 엽니다",
+              "영업을 시작해요"
+            ]
+          }
+        ],
+        "orderedPairs": [
+          [
+            "평일",
+            [
+              "오전 8시",
+              "아침 8시"
+            ]
+          ],
+          [
+            "토요일",
+            [
+              "오전 10시",
+              "아침 10시"
+            ]
+          ]
+        ],
+        "variants": [
+          "평일에는 오전 8시, 토요일에는 오전 10시에 문을 엽니다."
+        ]
+      },
+      "formChecked": false
+    }
+  },
+  "club": [
+    {
+      "id": "u13-c1",
+      "주": 1,
+      "자료": "A",
+      "topik": "TII-W-51",
+      "skill": "ko2.writing.sentence",
+      "ask": "첫 회의에 참석하지 못한 부원들에게 시범 판매 결정을 세 문장으로 알려 주세요.",
+      "must": [
+        "아침 샌드위치의 지난 학기 준비 수량과 새 수량",
+        "시범 판매가 시작되는 때와 기간",
+        "부탁할 일과 전달할 사람"
+      ],
+      "ending": "해요체",
+      "model": "지난 학기에 월요일과 금요일 모두 10개씩 준비하던 아침 샌드위치를 이번에는 월요일에 30개, 금요일에 20개 준비해요. 시범 판매는 다음 주부터 두 주 동안 진행해요. 카운터에 오는 손님에게 새 일정을 알려 주세요.",
+      "reactions": [
+        {
+          "who": "하린",
+          "text": "금요일 수량은 스무 개군요. 주문표에도 적어 둘게요."
+        },
+        {
+          "who": "권태오",
+          "text": "두 주 뒤에는 판매 기록을 보고 다시 이야기해요."
+        },
+        {
+          "who": "하린",
+          "text": "공지 사진을 찍어 두면 손님이 물을 때 보여 드릴 수 있겠어요."
+        }
+      ]
+    },
+    {
+      "id": "u13-c2",
+      "주": 2,
+      "자료": "B",
+      "topik": "TII-W-51",
+      "skill": "ko2.writing.sentence",
+      "ask": "주문표를 바꾼 뒤 확인한 점과 다음 회의 준비 사항을 단체 채팅방에 세 문장으로 올려 주세요.",
+      "must": [
+        "주문 수량이 빠진 건수의 변화",
+        "다음 달 주문표 사용 계획",
+        "다음 회의를 위한 의견 요청"
+      ],
+      "ending": "해요체",
+      "model": "주문표에서 수량이 빠진 경우가 첫째 주 여섯 건에서 둘째 주 한 건으로 줄었어요. 다음 달에도 지금 쓰는 주문표를 계속 쓸 거예요. 다음 회의에서 함께 논의할 수 있도록 손님에게 들은 의견을 남겨 주세요.",
+      "reactions": [
+        {
+          "who": "권태오",
+          "text": "이름이 빠진 경우도 함께 정리해 볼게요."
+        },
+        {
+          "who": "하린",
+          "text": "손님이 말씀해 주시면 주문표 옆에 따로 메모할게요."
+        },
+        {
+          "who": "권태오",
+          "text": "다음 회의 안건에 손님 의견을 올려 뒀어요."
+        }
+      ]
+    }
+  ],
+  "writing": [
+    {
+      "id": "u13-w1",
+      "주": 1,
+      "자료": "A",
+      "topik": "TII-W-53",
+      "course": "W3",
+      "ask": "표와 지난 학기 회의록을 보고 아침 샌드위치의 준비 수량이 어떻게 달라지는지, 운영진이 왜 이런 결정을 했는지 200~300자로 쓰십시오. 제목은 쓰지 마십시오.",
+      "model": "지난 학기에 동아리 카페는 월요일과 금요일 아침에 샌드위치를 열 개씩 준비했다. 그러나 두 요일 모두 첫 수업이 시작되기 전에 샌드위치가 다 팔려 빈손으로 돌아가는 학생들이 있었다. 이에 운영진은 가을 학기 첫 회의에서 월요일에는 서른 개, 금요일에는 스무 개로 준비 수량을 늘리기로 했다. 다음 주부터 두 주 동안 이 계획에 따라 판매하며, 시범 판매가 끝나면 두 요일의 판매 기록을 비교해 새 수량을 유지할지 결정한다."
+    },
+    {
+      "id": "u13-w2",
+      "주": 2,
+      "자료": "B",
+      "topik": "TII-W-53",
+      "course": "W4",
+      "ask": "둘째 주 점검 자료를 보고 예약 주문에서 빠진 내용과 건수가 어떻게 변했는지 설명하십시오. 변화의 이유와 앞으로의 계획을 포함하여 200~300자로 쓰고 제목은 쓰지 마십시오.",
+      "model": "동아리 카페 운영진은 두 주 동안 예약 주문에서 어떤 내용이 빠졌는지 확인했다. 손님 이름이 빠진 경우는 첫째 주 여덟 건에서 둘째 주 두 건으로, 수량이 빠진 경우는 여섯 건에서 한 건으로 줄었다. 첫째 주에는 담당자마다 다른 종이에 주문을 적었지만 둘째 주부터는 이름과 수량을 적는 칸이 있는 주문표를 썼다. 또한 마감 때 두 사람이 기록을 함께 확인했다. 운영진은 다음 달에도 같은 주문표를 쓰기로 했다."
+    }
+  ],
+  "items": []
+}

@@ -10,7 +10,8 @@ import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { newAttemptState, resetAttempts, beginTake, talkObservation, nextCount, settleTake, TAKE_COUNT_MAX, planRevisit } from '../experiences/drama/pilot/takes.mjs';
 import PILOT from '../experiences/drama/pilot/content.mjs';
-import { buildWorldLesson, serialize, DESTINATION } from '../tools/build-drama-world.mjs';
+import { buildWorldLesson, buildCandidateWorldLesson, verifyWorldRelease, serialize, DESTINATION } from '../tools/build-drama-world.mjs';
+import releasedBank from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
 import { dramaLines, readEpisodes, linesHash } from '../tools/build-world-speaking-talk.mjs';
 import { findIn, HIT } from '../tools/lib/드라마판정.mjs';
 
@@ -81,10 +82,10 @@ test('강의의 미디어 주소는 커밋한 목록에서만 온다 — 로컬 
 test('화면용 강의는 원천에서 다시 만든 것과 같고, 지문 · 녹음 상한이 talk 대사 은행과 같다', async () => {
   const built = await buildWorldLesson();
   assert.equal(fs.readFileSync(DESTINATION, 'utf8').replace(/\r\n/g, '\n'), serialize(built), 'node tools/build-drama-world.mjs');
-  // 강의 지문은 원천 대사 은행(talk world-drama-lines를 만드는 같은 셈)과 같다. 운영 talk가 이 지문과 다르면 WORLD 화면은 받아쓰기를 켜지 않는다(스스로 확인) —
-  // 11-03: 새 상황 t4 → t9. 운영 talk 대사 은행을 t9가 든 판(1b1afc801764882a)으로 배포한 뒤 이 강의를 공개한다 — 순서가 거꾸로면 받아쓰기가 꺼진다.
-  assert.equal(built.linesVersion, linesHash(dramaLines(await readEpisodes())));
-  const lines = new Map(dramaLines(await readEpisodes()).map((l) => [l.id, l]));
+  assert.equal(releasedBank.JUDGE_VERSION, 'drama-judge-7');
+  assert.equal(linesHash(releasedBank.LINES), 'cf6cf8b2039fe364');
+  assert.equal(built.linesVersion, releasedBank.LINES_HASH);
+  const lines = new Map(releasedBank.LINES.map((l) => [l.id, l]));
   for (const item of built.lesson.scene.filter((x) => x.type === 'student')) {
     assert.equal(item.answerSec, lines.get(item.id).answerSec, item.id); assert.equal(item.reviewed, true, item.id);
   }
@@ -96,6 +97,69 @@ test('화면용 강의는 원천에서 다시 만든 것과 같고, 지문 · �
   assert.ok(!text.includes(PILOT.transfer.text));
   assert.equal(built.reveal.text, PILOT.transfer.text);
   assert.doesNotMatch(JSON.stringify(built), /"\/media\//, '미디어는 상대 주소');
+});
+
+test('후보 강의의 지문·녹음 상한·검수 상태는 현재 talk 생성 원천에서 온다', async () => {
+  const lines = dramaLines(await readEpisodes());
+  const candidate = await buildCandidateWorldLesson();
+  assert.equal(candidate.linesVersion, linesHash(lines));
+  for (const item of [...candidate.lesson.scene.filter((line) => line.type === 'student'), candidate.lesson.transfer, candidate.lesson.delayed]) {
+    const line = lines.find((l) => l.id === item.id);
+    assert.equal(item.answerSec, line.answerSec, item.id);
+    assert.equal(item.reviewed, line.review.status === 'passed', item.id);
+  }
+  const before = fs.readFileSync(DESTINATION);
+  const cli = spawnSync(process.execPath, ['tools/build-drama-world.mjs', '--candidate'], { cwd: REPO, encoding: 'utf8' });
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.deepEqual(JSON.parse(cli.stdout), candidate);
+  assert.deepEqual(fs.readFileSync(DESTINATION), before);
+});
+
+test('강의 원천의 명세가 공개 은행과 달라지면 과거의 통과를 붙이지 않는다', async () => {
+  const transfer = { ...PILOT.transfer, spec: { ...PILOT.transfer.spec, keys: [] } };
+  await assert.rejects(buildWorldLesson({ ...PILOT, transfer }), /판정 명세/);
+  const lines = dramaLines(await readEpisodes());
+  const reviewed = lines.find((line) => line.id === PILOT.transfer.id).review.status === 'passed';
+  const mismatch = { ...PILOT.transfer, spec: { ...PILOT.transfer.spec, reviewed: !reviewed } };
+  await assert.rejects(buildCandidateWorldLesson({ ...PILOT, transfer: mismatch }), /검수 여부/);
+});
+
+test('공개판의 능력 또는 학습자에게 보이는 상황을 바꾸면 이전 통과를 붙이지 않는다', async () => {
+  const scene = PILOT.scene.map((row) => row.id === 's1e01-6' ? { ...row, skill: 'ko.speaking.ask' } : row);
+  await assert.rejects(buildWorldLesson({ ...PILOT, scene }), /강의 원천/);
+  const transfer = { ...PILOT.transfer, promptKo: '다른 부탁을 해 보세요.' };
+  await assert.rejects(buildWorldLesson({ ...PILOT, transfer }), /강의 원천/);
+});
+
+test('공개 은행에 없는 뜻·문법·어휘·앞말·상황도 당시의 실제 검수 기록에 묶인다', async () => {
+  const [episode] = await readEpisodes();
+  for (const [key, value] of [['뜻', 'different meaning'], ['문법', []], ['어휘', []], ['능력', 'ko.speaking.ask']]) {
+    const source = structuredClone(episode);
+    const row = source.촬영일.flatMap((day) => day.줄 || []).find((line) => line.id === 's1e01-6');
+    assert.notDeepEqual(row[key], value);
+    row[key] = value;
+    await assert.rejects(buildWorldLesson(PILOT, [source]), /검수 기록과 대본.*s1e01-6/, key);
+  }
+  const source = structuredClone(episode);
+  const day = source.촬영일.find((item) => item.줄?.some((line) => line.id === 's1e01-6'));
+  day.줄[day.줄.findIndex((line) => line.id === 's1e01-6') - 1].말 += ' 다른 질문이에요.';
+  await assert.rejects(buildWorldLesson(PILOT, [source]), /검수 기록과 대본.*s1e01-6/);
+  const unseen = structuredClone(episode);
+  unseen.처음보는대사.find((line) => line.id === 's1e01-t9').상황 = '동아리 회의에서';
+  await assert.rejects(buildWorldLesson(PILOT, [unseen]), /검수 기록과 대본.*s1e01-t9/);
+});
+
+test('공개 은행과 내부 지문을 함께 바꾸거나 원 검수 기록을 빠뜨리면 재생성하지 못한다', () => {
+  const source = JSON.parse(read('experiences/drama/pilot/releases/drama-judge-7/source.json'));
+  const bank = structuredClone(releasedBank);
+  bank.LINES.find((line) => line.id === 's1e01-6').answerSec++;
+  bank.LINES_HASH = linesHash(bank.LINES);
+  assert.throws(() => verifyWorldRelease(bank, source), /대사 은행/);
+  const incomplete = structuredClone(source);
+  delete incomplete.reviews['s1e01-t5'].verdict;
+  assert.throws(() => verifyWorldRelease(releasedBank, incomplete), /검수 결과.*s1e01-t5/);
+  incomplete.reviews['s1e01-t5'].verdict = 'pass';
+  assert.throws(() => verifyWorldRelease(releasedBank, incomplete), /원천 기록 지문/);
 });
 
 test('상황 카드(한 · 영)에 새 상황의 핵심 말 · 허용 표현이 없다(기획 §3-5 B)', () => {
@@ -204,7 +268,7 @@ test('C: 상황 카드(한 · 영)에 t6 핵심 말 · 허용 표현이 없고, 
   const words = PILOT.delayed.spec.keys.flatMap((k) => [k.word, ...(k.alts || [])]);
   for (const card of [PILOT.delayed.prompt, PILOT.delayed.promptKo]) for (const w of words) assert.ok(findIn(w, card) < HIT, `「${w}」가 카드에 있다: ${card}`);
   const built = await buildWorldLesson();
-  const line = dramaLines(await readEpisodes()).find((l) => l.id === 's1e01-t6');
+  const line = releasedBank.LINES.find((l) => l.id === 's1e01-t6');
   assert.deepEqual([built.lesson.delayed.id, built.lesson.delayed.reviewed, built.lesson.delayed.answerSec, line.kind], ['s1e01-t6', true, line.answerSec, 'unseen']);
   assert.ok(!JSON.stringify(built.lesson).includes(PILOT.delayed.text), '모범 글은 delayedReveal에만');
   assert.equal(built.delayedReveal.text, PILOT.delayed.text);

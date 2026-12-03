@@ -28,6 +28,7 @@ import { fileURLToPath } from 'node:url';
 import { judgeLine, minSyllablesOf, allowedEndings, DRAMA_JUDGE_VERSION } from './lib/드라마판정.mjs';
 import { dramaLines, linesHash, readEpisodes } from './build-world-speaking-talk.mjs';
 import { dramaReviewRows } from './lib/drama-spec-review-unit.mjs';
+import 공개7판 from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
 import { 코치결정, 채점결정, 맞대기, 세기, 합격선 } from './lib/대표노트비교.mjs';
 
 const 여기 = path.dirname(fileURLToPath(import.meta.url));
@@ -148,15 +149,36 @@ export function 입력읽기(글) {
   return { 메타, 항목 };
 }
 
-/** 대사 은행(talk 빌더와 같은 함수)과 장면 맥락(앞 대사 · 촬영일 · 상황). 검수를 통과한(passed) 줄만 채점한다. */
-export async function 은행읽기() {
+// 2026-11-17에 수집한 합성 50줄의 전체 입력. 파일 이름이나 메타의 자기 신고로 옛 승인을 선택하지 않는다.
+const 합성50지문 = '79159007449388a67ed1b5a2c200c163ba8fc94f4f9e40e18ee43cd0b8059b5f';
+const 합성맥락지문 = 'd5d83d53287aa3c06709096cb3b9a96cb5c6cfd5128a0bf2a62de32a9d76c2c5';
+const 문서지문 = (글) => createHash('sha256').update(글.replace(/^\uFEFF/, '').replace(/\r\n/g, '\n')).digest('hex');
+/** 수집 당시 은행과 눈가림 문맥. 새 표본은 현재 은행의 검수 상태로 채점한다. */
+export async function 은행읽기(입력원문 = '') {
+  if (입력원문 && 문서지문(입력원문) === 합성50지문) {
+    // 대사 지문은 qa/대표노트-20261117/합성50_보고.md, 장면·앞 대사는 수집 커밋 89ad9f2의 ep01.mjs에서 옮겼다.
+    const 지문 = linesHash(공개7판.LINES);
+    if (공개7판.JUDGE_VERSION !== 'drama-judge-7' || 지문 !== 'cf6cf8b2039fe364' || 공개7판.LINES_HASH !== 지문)
+      throw new Error('합성 50줄을 수집한 대사 은행의 판이나 지문이 다르다');
+    const 맥락원문 = fs.readFileSync(new URL('../tests/fixtures/대표노트_합성50_맥락.json', import.meta.url), 'utf8');
+    if (문서지문(맥락원문) !== 합성맥락지문) throw new Error('합성 50줄을 수집한 장면 맥락의 지문이 다르다');
+    const 맥락 = new Map(Object.entries(JSON.parse(맥락원문.trim())));
+    return { 은행: 공개7판.LINES, 맥락, 지문, 맥락지문: 합성맥락지문, 대사검수판: 공개7판.JUDGE_VERSION };
+  }
   const 에피소드 = await readEpisodes();
   const 은행 = dramaLines(에피소드);
   const 맥락 = new Map();
   for (const ep of 에피소드) for (const { row, kind, day, before } of dramaReviewRows(ep)) {
     맥락.set(row.id, { kind, 장면: day ? [day.이름, day.장소].filter(Boolean).join(' · ') : '', 앞대사: before ? `${before.누가}: ${before.말}` : '', 상황: row.상황 ?? '', 뜻: row.뜻 ?? '' });
   }
-  return { 은행, 맥락, 지문: linesHash(은행) };
+  return { 은행, 맥락, 지문: linesHash(은행), 대사검수판: DRAMA_JUDGE_VERSION };
+}
+
+export function 채점할대사(은행, 항목) {
+  const 줄 = 은행.find((l) => l.id === 항목.줄);
+  if (!줄) throw new Error(`대사 은행에 없는 대사 ${항목.줄}(${항목.id})`);
+  if (줄.review?.status !== 'passed') throw new Error(`검수를 통과하지 않은 대사 ${항목.줄}(${항목.id}) — 채점하지 않는다`);
+  return 줄;
 }
 
 export function 줄글(spec, 맥, 받아적은글) {
@@ -323,7 +345,7 @@ export function 보고글(결과) {
   const 줄 = [];
   줄.push(`# 대표 노트 채점 보고 — ${결과.메타.출처} ${s.표본}개`, '');
   if (결과.메타.출처 === '합성') 줄.push('> 합성 말은 채점기가 제대로 도는지 보는 시험이다. 합성 말과 채점 AI가 같은 회사 AI라 숫자가 부풀 수 있어, 아래 합격선은 실제 학생 말의 합격으로 읽지 않는다.', '');
-  줄.push(`- 만든 때: ${결과.만든때}. 채점 AI: ${결과.판.채점모델}(노력 ${결과.판.노력}), 둘째 채점: ${결과.판.둘째}. 코치 판정 ${결과.판.판정판}, 대사 판 ${결과.판.대사판}.`);
+  줄.push(`- 만든 때: ${결과.만든때}. 채점 AI: ${결과.판.채점모델}(노력 ${결과.판.노력}), 둘째 채점: ${결과.판.둘째}. 코치 판정 ${결과.판.판정판}, 대사 판 ${결과.판.대사판}${결과.판.대사검수판 ? ' (검수 당시 ' + 결과.판.대사검수판 + ')' : ''}.`);
   줄.push(`- 세는 표본은 ${s.센표본}개다(소리 관문 ${s.관문}개, 채점하지 못한 줄 ${s.채점없음}개는 뺐다).`);
   줄.push(`- 일치: ${s.일치}개(${퍼(s.일치율)}). 합격선은 80%(50개 중 40개)이고 ${h.일치 ? '넘었다' : '넘지 못했다'}. 일치 가운데 ${s.둘다없음}개는 둘 다 노트 없음이고, ${s.노트일치}개는 같은 노트(끝맺음은 높임 · 반말 갈래까지, 빠진 말은 같은 핵심 말까지)다.`);
   줄.push(`- 노트 쪽으로 보면: 채점이 노트를 준 ${s.채점노트수}개 가운데 코치도 같은 노트를 준 줄은 ${s.노트일치}개(${퍼(s.채점노트중코치같음)})다. 코치가 준 노트 ${s.코치노트수}개 가운데 채점과 같은 것은 ${s.노트일치}개(${퍼(s.코치노트중일치)})다.`);
@@ -353,7 +375,8 @@ export function 보고글(결과) {
 
 async function main() {
   const o = 인자(process.argv.slice(2));
-  const { 메타, 항목: 전체 } = 입력읽기(fs.readFileSync(o.입력, 'utf8'));
+  const 입력원문 = fs.readFileSync(o.입력, 'utf8');
+  const { 메타, 항목: 전체 } = 입력읽기(입력원문);
   const 항목 = o.몇 ? 전체.slice(0, o.몇) : 전체;
   if (메타.출처 === '동의녹음') {
     if (저장소안(o.입력)) throw new Error('동의녹음 입력은 git 작업본 밖(비공개 보관함)에 둔다');
@@ -365,11 +388,9 @@ async function main() {
   const 밖 = path.resolve(o.밖 || path.join(뿌리, '.tmp', `대표노트-${지금.toISOString().slice(0, 16).replace(/[-:T]/g, '')}`));
   fs.mkdirSync(밖, { recursive: true });
 
-  const { 은행, 맥락, 지문 } = await 은행읽기();
+  const { 은행, 맥락, 지문, 대사검수판, 맥락지문 } = await 은행읽기(입력원문);
   const 줄들 = 항목.map((h) => {
-    const 줄 = 은행.find((l) => l.id === h.줄);
-    if (!줄) throw new Error(`대사 은행에 없는 대사 ${h.줄}(${h.id})`);
-    if (줄.review?.status !== 'passed') throw new Error(`검수를 통과하지 않은 대사 ${h.줄}(${h.id}) — 채점하지 않는다`);
+    const 줄 = 채점할대사(은행, h);
     const 코치판정 = judgeLine(줄.spec, { transcript: h.받아적은글, seconds: h.초, speechSeconds: h.말한초 });
     const 코치 = 코치결정(코치판정);
     return { id: h.id, 줄: h.줄, 받아적은글: h.받아적은글, 의도: h.의도 ?? null, spec: 줄.spec, 코치, 코치노트: 코치.노트, 코치판정: { status: 코치판정.status, verdict: 코치판정.verdict, note: 코치판정.note, sure: 코치판정.sure }, 글: 줄글(줄.spec, 맥락.get(h.줄) ?? {}, h.받아적은글) };
@@ -417,7 +438,7 @@ async function main() {
   const 어림USD = Math.round(토큰.어림USD * 100) / 100;
   const 결과 = {
     만든때: 지금.toISOString(), 메타: { ...메타, 입력: path.basename(o.입력) },
-    판: { 채점모델: o.모델, 노력: o.노력, 둘째: o.둘째, 판정판: DRAMA_JUDGE_VERSION, 대사판: 지문 },
+    판: { 채점모델: o.모델, 노력: o.노력, 둘째: o.둘째, 판정판: DRAMA_JUDGE_VERSION, 대사판: 지문, 대사검수판, 맥락지문 },
     셈, 합격선: 합격선(셈), 토큰, 어림USD,
     카본: 카본판 && { 보낸수: 카본판.보낸수, 받은수: 카본판.받은수, 쓸수있음: 카본판.쓸수있음, 겹침: 카본판.겹침, 빠짐: 카본판.빠짐, 실패묶음: 카본판.실패묶음 },
     줄들: 줄들.map(({ spec, 글, ...r }) => r),

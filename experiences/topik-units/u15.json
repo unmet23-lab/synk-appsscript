@@ -1,0 +1,782 @@
+{
+  "schema": "topik-unit-content-1",
+  "unit": "U15",
+  "title": "지원금 신청서",
+  "status": "ai_draft",
+  "reviewed": false,
+  "note": "학교 창업 지원 사업과 수치는 모두 가상이다. 측정 C의 축제 안내는 6~9일 뒤 처음 보여 준다. 마감 쓰기와 측정 카드는 신청서 연습이고, 두 편의 53번 글은 수요 조사표를 설명하는 추가 연습이다.",
+  "cast": {
+    "하린": {
+      "to": "senior",
+      "소개": "첫 수업 전에 카페에 들르는 단골손님. 아침마다 샌드위치를 포장해 간다.",
+      "말투": "카운터에서는 해요체"
+    },
+    "수빈": {
+      "to": "friend",
+      "소개": "카페의 재료 주문을 맡은 동아리 부원. 시식 행사 준비를 돕는다.",
+      "말투": "일을 의논할 때는 해요체"
+    },
+    "박 조교": {
+      "to": "staff",
+      "소개": "오전 수업 사이에 카페를 찾는 단골손님. 학과 행사에서 시식을 진행한 경험이 있다.",
+      "말투": "해요체"
+    },
+    "지원팀 선생님": {
+      "to": "staff",
+      "소개": "창업 지원 사업을 안내하고 신청서를 접수한다.",
+      "말투": "해요체"
+    },
+    "축제 담당자": {
+      "to": "staff",
+      "소개": "축제에서 동아리가 맡을 부스의 운영 계획을 확인한다.",
+      "말투": "해요체"
+    },
+    "권태오": {
+      "소개": "운영진 선배. 단톡방에서 서류 준비 상황을 확인하고 아침 시식을 돕는다.",
+      "말투": "해요체"
+    }
+  },
+  "data": {
+    "A": {
+      "title": "학생 창업 지원 사업 안내와 카페 시식 수요 조사(가상 자료)",
+      "survey": {
+        "by": "동아리 카페 운영진",
+        "who": "시식 행사에 관심 있는 학생",
+        "n": 60
+      },
+      "tables": [
+        {
+          "q": "어느 시간에 시식하고 싶습니까? (하나만 선택)",
+          "rows": [
+            [
+              "아침",
+              40
+            ],
+            [
+              "저녁",
+              20
+            ]
+          ],
+          "unit": "명"
+        },
+        {
+          "q": "시식할 아침 메뉴에서 무엇이 가장 중요합니까? (하나만 선택)",
+          "rows": [
+            [
+              "빨리 나오는 음식",
+              36
+            ],
+            [
+              "들고 가기 편한 음식",
+              24
+            ]
+          ],
+          "unit": "명"
+        }
+      ],
+      "notice": {
+        "by": "학생지원팀",
+        "condition": "학생이 직접 운영하는 교내 동아리라면 신청할 수 있다.",
+        "budget": "동아리 한 곳당 최대 50만 원. 시식 재료비와 메뉴 안내판 제작비를 지원한다.",
+        "documents": [
+          "신청서",
+          "예산 계획서"
+        ],
+        "deadline": "이번 주 금요일에서 다음 주 월요일 오후 5시로 연장",
+        "announcement": "창업 지원 사업 신청 마감을 다음 주 월요일 오후 다섯 시로 연장합니다. 신청서와 예산 계획서를 학생지원팀에 함께 제출해 주십시오."
+      }
+    },
+    "B": {
+      "title": "시식 희망 인원 변화와 신청서 작성 메모(가상 자료)",
+      "rows": [
+        [
+          "아침",
+          25,
+          40
+        ],
+        [
+          "저녁",
+          25,
+          20
+        ]
+      ],
+      "columns": [
+        "희망 시간",
+        "지난 학기",
+        "이번 학기"
+      ],
+      "causes": [
+        [
+          "아침",
+          "첫 수업 전에 식사하려는 학생이 늘었다."
+        ],
+        [
+          "저녁",
+          "저녁에 수업을 듣는 학생이 줄었다."
+        ]
+      ],
+      "outlook": "다음 학기에도 아침 시식 수요가 저녁보다 많을 것으로 예상한다.",
+      "application": "올해 신청서에는 이번 학기의 희망 인원을 그대로 모집 인원으로 적는다. 첫째 칸에는 아침과 저녁 순서로 인원을 쓰고, 둘째 칸에는 모집 인원을 다르게 정한 목적을 적는다.",
+      "unit": "명"
+    },
+    "C": {
+      "title": "축제 부스 신청 안내와 참여 희망 인원(가상 자료)",
+      "rows": [
+        [
+          "배부대",
+          20,
+          30
+        ],
+        [
+          "체험대",
+          20,
+          10
+        ]
+      ],
+      "columns": [
+        "활동 장소",
+        "지난 축제",
+        "이번 축제"
+      ],
+      "firstExposure": "측정 C",
+      "application": "배부대에서는 도시락을 나누고 체험대에서는 김밥을 만든다. 이번 축제의 희망 인원에 맞춰 참가자를 모집한다. 첫째 칸에는 배부대와 체험대 순서로 인원을 쓰고, 둘째 칸에는 수요가 높은 곳에 안내 인력을 더 배치한다는 계획을 적는다.",
+      "unit": "명"
+    },
+    "menu": [
+      {
+        "name": "달걀 샌드위치",
+        "price": 3000,
+        "note": "미리 포장해서 수업 전에 바로 가져갈 수 있다."
+      },
+      {
+        "name": "채소 컵",
+        "price": 2000,
+        "note": "뚜껑을 덮어 들고 다니기 편하다."
+      }
+    ]
+  },
+  "cafe": {
+    "open": {
+      "shows": "A",
+      "choice": {
+        "kind": "reading",
+        "ask": "신청할 때 어떤 서류를 함께 낼까요?",
+        "options": [
+          {
+            "label": "신청서와 예산 계획서를 낸다",
+            "reads": "사업 안내의 제출 서류 두 가지",
+            "result": "more"
+          },
+          {
+            "label": "신청서와 지난 행사 사진을 낸다",
+            "reads": "사업 안내에서 요구하는 예산 계획서가 빠졌다.",
+            "result": "same"
+          }
+        ],
+        "resultText": {
+          "more": "서류가 갖춰져 바로 신청할 수 있어요.",
+          "same": "사업 안내에서 준비할 서류를 한 번 더 확인해 보세요."
+        },
+        "rule": "두 선택 모두 다음 연습으로 이어진다."
+      },
+      "taste": {
+        "kind": "taste",
+        "ask": "손님의 의견은 어떻게 받아 볼까요?",
+        "options": [
+          {
+            "label": "카운터에서 묻기",
+            "next": "하린이 계산하면서 아침 메뉴를 찾는 이유를 들려준다."
+          },
+          {
+            "label": "의견 카드 놓기",
+            "next": "박 조교가 메뉴 옆에 놓인 의견 카드를 집어 든다."
+          }
+        ]
+      }
+    },
+    "frames": [
+      {
+        "id": "u15-f01",
+        "grammar": "S416",
+        "손님": "하린",
+        "data": "A",
+        "앞줄": {
+          "when": "카운터에서 묻기",
+          "text": "계산은 끝났어요. 수업 전까지 잠깐 시간 있어요."
+        },
+        "손님말": "또 설문하세요? 오늘은 뭐가 궁금하세요?",
+        "뜻": "Another survey? What would you like to know today?",
+        "말": "새 아침 메뉴를 기획하고자 합니다. 수업 전에는 어떤 음식이 편하세요?",
+        "모범뜻": "We would like to plan a new breakfast menu. What food works for you before class?",
+        "명세": {
+          "to": "senior",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "아침 메뉴"
+            },
+            {
+              "word": "기획하고자"
+            },
+            {
+              "word": "수업 전"
+            }
+          ],
+          "variants": [
+            "새 아침 메뉴를 기획하고자 합니다. 수업 전에 어떤 음식을 찾으세요?"
+          ]
+        },
+        "반응": "첫 수업에 늦을까 봐 빨리 나오는 걸 골라요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f02",
+        "grammar": "S416",
+        "손님": "박 조교",
+        "data": "A",
+        "앞줄": {
+          "when": "의견 카드 놓기",
+          "text": "메뉴 옆에 카드가 있네요. 하나 써도 돼요?"
+        },
+        "손님말": "이 카드에는 뭘 적으면 돼요?",
+        "뜻": "What should I write on this card?",
+        "말": "손님 의견을 듣고자 합니다. 아침 메뉴를 찾는 이유를 적어 주세요.",
+        "모범뜻": "We would like to hear from customers. Please write down why you come for breakfast.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "손님 의견"
+            },
+            {
+              "word": "듣고자"
+            },
+            {
+              "word": "찾는 이유"
+            }
+          ],
+          "variants": [
+            "손님 의견을 듣고자 합니다. 아침 메뉴를 찾는 이유를 써 주세요."
+          ]
+        },
+        "반응": "이동하면서 먹을 수 있는 메뉴가 필요하다고 쓸게요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f03",
+        "grammar": "S416",
+        "손님": "지원팀 선생님",
+        "data": "A",
+        "손님말": "신청서에 이번 활동의 목적을 어떻게 쓰시겠어요?",
+        "뜻": "How will you describe the purpose of this project on the application?",
+        "말": "첫 수업 전에 식사를 거르는 학생들을 돕고자 합니다.",
+        "모범뜻": "We intend to help students who skip breakfast before their first class.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "첫 수업"
+            },
+            {
+              "word": "식사를 거르는"
+            },
+            {
+              "word": "돕고자"
+            }
+          ],
+          "variants": [
+            "첫 수업 전에 식사를 거르는 학생들을 저희가 돕고자 합니다."
+          ]
+        },
+        "반응": "좋아요. 어떤 학생을 위한 사업인지 알겠네요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f04",
+        "grammar": "S422",
+        "손님": "수빈",
+        "data": "A",
+        "손님말": "지원금으로 어떤 재료를 먼저 사야 할까요?",
+        "뜻": "Which ingredients should we buy first with the grant?",
+        "말": "빨리 나오는 음식을 고른 학생이 많으므로 샌드위치 재료부터 주문하겠습니다.",
+        "모범뜻": "Since many students chose food that is ready quickly, I will order sandwich ingredients first.",
+        "명세": {
+          "to": "friend",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "빨리 나오는"
+            },
+            {
+              "word": "많으므로"
+            },
+            {
+              "word": "샌드위치 재료"
+            }
+          ],
+          "variants": [
+            "빨리 나오는 음식을 고른 학생이 많으므로 샌드위치 재료를 먼저 주문하겠습니다."
+          ]
+        },
+        "반응": "그럼 빵과 달걀 가격부터 알아볼게요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f05",
+        "grammar": "S422",
+        "손님": "수빈",
+        "data": "B",
+        "손님말": "신청서에는 왜 아침 시식 자리를 늘린다고 써요?",
+        "뜻": "What reason should we give for adding more breakfast tasting spots?",
+        "말": "아침 시식 희망자가 늘었으므로 아침에 준비하는 양을 늘리겠습니다.",
+        "모범뜻": "Since interest in the breakfast tasting has grown, we will prepare more food in the morning.",
+        "명세": {
+          "to": "friend",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "아침 시식"
+            },
+            {
+              "word": "희망자가 늘었으므로"
+            },
+            {
+              "word": "준비하는 양"
+            }
+          ],
+          "variants": [
+            "아침 시식 희망자가 늘었으므로 준비하는 양을 늘리겠습니다."
+          ]
+        },
+        "반응": "지난 학기 표도 옆에 붙이면 변화가 보이겠어요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f06",
+        "grammar": "S422",
+        "손님": "지원팀 선생님",
+        "data": "A",
+        "손님말": "마감이 바뀌었는데 서류는 언제 내실 건가요?",
+        "뜻": "The deadline has changed. When will you turn in the documents?",
+        "말": "마감이 연장되었으므로 월요일에 서류를 제출하겠습니다.",
+        "모범뜻": "Since the deadline was extended, we will submit the documents on Monday.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "연장되었으므로"
+            },
+            {
+              "word": "월요일"
+            },
+            {
+              "word": "서류를 제출"
+            }
+          ],
+          "variants": [
+            "마감이 연장되었으므로 월요일에 서류를 함께 제출하겠습니다."
+          ]
+        },
+        "반응": "네, 월요일 오후 다섯 시까지 오세요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f07",
+        "grammar": "S411",
+        "손님": "지원팀 선생님",
+        "data": "A",
+        "손님말": "동아리 이름으로 누가 신청하는지 밝혀 주시겠어요?",
+        "뜻": "Could you say who is applying on behalf of the club?",
+        "말": "동아리 대표로서 창업 지원 사업에 신청합니다.",
+        "모범뜻": "As the club representative, I am applying for the student entrepreneurship grant.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "동아리 대표로서"
+            },
+            {
+              "word": "창업 지원"
+            },
+            {
+              "word": "신청합니다"
+            }
+          ],
+          "variants": [
+            "동아리 대표로서 이번 창업 지원 사업에 신청합니다."
+          ]
+        },
+        "반응": "신청서에 대표자 이름도 적어 주세요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f08",
+        "grammar": "S411",
+        "손님": "수빈",
+        "data": "A",
+        "손님말": "홍보 문구에는 실제 경험을 좀 넣고 싶어요. 무엇을 소개하시겠어요?",
+        "뜻": "I want the publicity text to include some real experience. What could you share?",
+        "말": "카페 운영자로서 손님들이 남긴 의견을 소개하겠습니다.",
+        "모범뜻": "As the café operator, I will share the comments left by customers.",
+        "명세": {
+          "to": "friend",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "카페 운영자로서"
+            },
+            {
+              "word": "남긴 의견"
+            },
+            {
+              "word": "소개하겠습니다"
+            }
+          ],
+          "variants": [
+            "카페 운영자로서 손님들이 남긴 의견을 먼저 소개하겠습니다."
+          ]
+        },
+        "반응": "그럼 저는 메뉴 안내판에 들어갈 사진을 준비할게요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f09",
+        "grammar": "S411",
+        "손님": "박 조교",
+        "data": "A",
+        "손님말": "학생이 신청서를 직접 쓴다고요? 학생이라서 보이는 점이 있나요?",
+        "뜻": "A student is writing the application? What perspective can you bring as a student?",
+        "말": "같은 학교 학생으로서 수업 전에 식사할 곳이 필요한 이유를 설명하겠습니다.",
+        "모범뜻": "As a fellow student, I will explain why we need somewhere to eat before class.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "학생으로서"
+            },
+            {
+              "word": "식사할 곳"
+            },
+            {
+              "word": "필요한 이유"
+            }
+          ],
+          "variants": [
+            "이 학교 학생으로서 수업 전에 식사할 곳이 필요한 이유를 설명하겠습니다."
+          ]
+        },
+        "반응": "저도 오전 수업 전에 카페에 들르는 학생을 자주 봐요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f10",
+        "grammar": "S346",
+        "손님": "박 조교",
+        "data": "menu",
+        "손님말": "포장해 둔 샌드위치도 시식 메뉴에 넣을 건가요?",
+        "뜻": "Will you include the prepacked sandwich in the tasting?",
+        "말": "기다리는 시간을 줄이기 위해 미리 포장한 샌드위치를 내놓겠습니다.",
+        "모범뜻": "To reduce waiting time, we will serve sandwiches packed in advance.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "시간을 줄이기 위해"
+            },
+            {
+              "word": "미리 포장한"
+            },
+            {
+              "word": "샌드위치"
+            }
+          ],
+          "variants": [
+            "기다리는 시간을 줄이기 위해 미리 포장한 샌드위치를 준비하겠습니다."
+          ]
+        },
+        "반응": "그러면 수업 사이 쉬는 시간에도 사 갈 수 있겠어요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f11",
+        "grammar": "S346",
+        "손님": "수빈",
+        "data": "A",
+        "손님말": "예산 계획서에는 왜 가격표까지 붙여요?",
+        "뜻": "Why attach price lists to the budget plan?",
+        "말": "신청 금액의 근거를 밝히기 위해 재료 가격표를 첨부합니다.",
+        "모범뜻": "We attach ingredient price lists to show how we determined the amount requested.",
+        "명세": {
+          "to": "friend",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "금액의 근거"
+            },
+            {
+              "word": "밝히기 위해"
+            },
+            {
+              "word": "재료 가격표"
+            }
+          ],
+          "variants": [
+            "신청 금액의 근거를 밝히기 위해 재료 가격표도 함께 첨부합니다."
+          ]
+        },
+        "반응": "영수증과 헷갈리지 않도록 가게 이름도 써 둘게요.",
+        "검수": "draft"
+      },
+      {
+        "id": "u15-f12",
+        "grammar": "S346",
+        "손님": "지원팀 선생님",
+        "data": "B",
+        "손님말": "활동을 마친 뒤에는 무엇을 확인하실 건가요?",
+        "뜻": "What will you check when the project is over?",
+        "말": "시식 행사의 효과를 확인하기 위해 참가자에게 다시 먹고 싶은 메뉴를 묻겠습니다.",
+        "모범뜻": "To assess the tasting event, we will ask participants which dish they would like to eat again.",
+        "명세": {
+          "to": "staff",
+          "minSyllables": 10,
+          "keys": [
+            {
+              "word": "행사의 효과"
+            },
+            {
+              "word": "확인하기 위해"
+            },
+            {
+              "word": "다시 먹고 싶은"
+            }
+          ],
+          "variants": [
+            "시식 행사의 효과를 확인하기 위해 어떤 메뉴를 다시 먹고 싶은지 참가자에게 묻겠습니다."
+          ]
+        },
+        "반응": "좋습니다. 그 응답을 다음 메뉴 계획에도 쓸 수 있겠네요.",
+        "검수": "draft"
+      }
+    ],
+    "close": {
+      "kind": "writing",
+      "ask": "51번 연습입니다. 두 빈칸에 들어갈 말을 넣어 신청 목적과 실행 계획을 격식체 두 문장으로 써 보세요.",
+      "before": "저희는 수업 전 식사를 ( ㉠ ). 봄 학기보다 아침 시식 희망자가 ( ㉡ ).",
+      "model": "저희는 수업 전 식사를 돕고자 합니다. 봄 학기보다 아침 시식 희망자가 늘었으므로 아침 시식 자리를 더 마련하겠습니다.",
+      "why": "신청 목적은 「-고자 합니다」로 밝히고, 조사 결과와 앞으로 할 일은 「-으므로 … -겠습니다」로 이어 보세요."
+    }
+  },
+  "measure": {
+    "B": {
+      "id": "u15-mb",
+      "회차": "지원 사업 신청서를 내는 날",
+      "grammar": [
+        "S416"
+      ],
+      "손님": "지원팀 선생님",
+      "data": "B",
+      "능력": "ko.speaking.explain",
+      "상황": {
+        "ko": "학교에 낼 신청서의 두 칸이 비었습니다. 화면의 표와 작성 메모를 보고 두 칸에 적을 내용을 차례로 말씀해 주세요. 인원을 고쳐 말할 때는 아침인지 저녁인지와 최종 모집 인원을 함께 알려 주세요.",
+        "en": "Two fields on the school application are blank. Use the table and instructions on the screen to say what you would write in each field, in order. If you correct a number, say whether it is for the morning or the evening and give the final number.",
+        "mn": "Сургуульд өгөх өргөдлийн хоёр нүд хоосон байна. Дэлгэц дээрх хүснэгт, зааврыг хараад нүд бүрд юу бичихээ дарааллаар нь хэлнэ үү. Хэлсэн тоогоо засах бол өглөөнийх үү, оройнх уу гэдгийг тодруулж, эцсийн тоог хэлнэ үү."
+      },
+      "손님말": "신청서에 적을 모집 인원과 그 인원을 정한 목적을 차례로 들려주시겠어요?",
+      "말": "아침에는 40명, 저녁에는 20명을 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.",
+      "모범뜻": "We will recruit 40 participants for the morning and 20 for the evening. We want to offer more tasting spots when more students want to attend.",
+      "명세": {
+        "to": "staff",
+        "ending": [
+          "formal"
+        ],
+        "minSyllables": 12,
+        "keys": [
+          {
+            "word": "모집"
+          },
+          {
+            "word": "신청자가 많은"
+          },
+          {
+            "word": "더 마련",
+            "alts": [
+              "더 확보"
+            ]
+          },
+          {
+            "word": "시식 자리"
+          }
+        ],
+        "orderedPairs": [
+          [
+            "아침",
+            "40명"
+          ],
+          [
+            "저녁",
+            "20명"
+          ]
+        ],
+        "pairColumn": {
+          "target": "이번 학기",
+          "answerDocument": "신청서",
+          "answerDocumentAliases": ["지원금 신청서"],
+          "subjectEvents": ["시식", "시식회"],
+          "subjects": [
+            "시식 희망 인원", "희망 인원", "희망자", "신청자", "신청 인원",
+            "지원자", "지원 인원", "모집 인원", "수요"
+          ],
+          "others": [{"name": "지난 학기", "values": ["25명", "25명"]}]
+        },
+        "variants": [
+          "아침에는 40명, 저녁에는 20명을 모집하겠습니다. 신청자가 많은 시간에 시식 자리를 더 마련하려고 합니다.",
+          "아침에는 지난 학기 25명에서 이번 학기 40명으로 늘어난 희망 인원에 맞춰 모집합니다. 저녁에는 20명을 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다."
+        ]
+      },
+      "formChecked": false,
+      "검수": "draft"
+    },
+    "C": {
+      "id": "u15-mc",
+      "회차": "6~9일 뒤 축제 부스 신청",
+      "grammar": [
+        "S346"
+      ],
+      "손님": "축제 담당자",
+      "data": "C",
+      "능력": "ko.speaking.explain",
+      "상황": {
+        "ko": "다음 주에 열릴 축제에 참가하려고 합니다. 처음 보는 안내를 읽고 신청서의 두 칸에 들어갈 내용을 순서대로 말씀해 주세요.",
+        "en": "You would like to take part in next week’s festival. Read the new notice and say what you would write in the two fields on the application, in order.",
+        "mn": "Та ирэх долоо хоногийн баярт оролцох гэж байна. Шинэ зарыг уншаад өргөдлийн хоёр нүдэнд юу бичихээ дарааллаар нь хэлнэ үү."
+      },
+      "손님말": "장소별로 몇 명을 모집하시겠어요? 안내 인력을 어디에 더 배치할지도 알려 주세요.",
+      "말": "배부대에는 30명, 체험대에는 10명을 모집합니다. 수요가 높은 배부대에 안내 인력을 더 배치하겠습니다.",
+      "모범뜻": "We will recruit 30 participants for the distribution stand and 10 for the activity stand. We will assign more guides to the distribution stand because demand is higher there.",
+      "명세": {
+        "to": "staff",
+        "ending": [
+          "formal"
+        ],
+        "minSyllables": 12,
+        "keys": [
+          {
+            "word": "모집"
+          },
+          {
+            "word": "수요가 높은"
+          },
+          {
+            "word": "배부대에 안내"
+          },
+          {
+            "word": "더 배치"
+          }
+        ],
+        "orderedPairs": [
+          [
+            "배부대",
+            "30명"
+          ],
+          [
+            "체험대",
+            "10명"
+          ]
+        ],
+        "variants": [
+          "배부대에는 30명, 체험대에는 10명을 모집하겠습니다. 수요가 높은 배부대에 안내 인력을 더 배치할 계획입니다.",
+          "배부대에는 30명, 체험대에는 10명을 모집합니다. 참가자 안내를 돕기 위해 수요가 높은 배부대에 안내 인력을 더 배치하겠습니다."
+        ]
+      },
+      "formChecked": false,
+      "검수": "draft"
+    }
+  },
+  "club": [
+    {
+      "id": "u15-c1",
+      "주": 1,
+      "자료": "A",
+      "topik": "TII-W-51",
+      "skill": "ko2.writing.sentence",
+      "ask": "새 마감 시간을 확인했어요. 제출 서류와 역할도 포함해 단톡방에 세 문장으로 알려 주세요.",
+      "must": [
+        "새 마감은 다음 주 월요일 오후 다섯 시",
+        "신청서와 예산 계획서 제출",
+        "수빈은 재료 가격을 확인하고 대표는 신청서를 검토"
+      ],
+      "ending": "해요체",
+      "model": "창업 지원 사업 신청 마감이 다음 주 월요일 오후 다섯 시로 바뀌었어요. 신청서와 예산 계획서를 함께 내야 해요. 수빈 씨는 재료 가격을 확인해 주시고 대표인 저는 신청서를 검토할게요.",
+      "reactions": [
+        {
+          "who": "수빈",
+          "text": "빵과 달걀 가격을 오늘 확인해 둘게요."
+        },
+        {
+          "who": "권태오",
+          "text": "기한이 늘어서 다행이네요."
+        },
+        {
+          "who": "수빈",
+          "text": "가격표는 오늘 저녁에 보내 드릴게요."
+        }
+      ]
+    },
+    {
+      "id": "u15-c2",
+      "주": 2,
+      "자료": "B",
+      "topik": "TII-W-51",
+      "skill": "ko2.writing.sentence",
+      "ask": "신청서에 넣을 모집 계획을 세 문장으로 공유하고 부원에게 부탁할 일도 한 가지 알려 주세요.",
+      "must": [
+        "아침 희망자 40명과 저녁 희망자 20명",
+        "희망 인원에 맞춰 시식 참가자 모집",
+        "아침 준비를 도울 부원 신청"
+      ],
+      "ending": "해요체",
+      "model": "이번 학기 시식 희망자는 아침에 40명, 저녁에 20명이에요. 희망 인원에 맞춰 시간대별 시식 참가자를 모집할 계획이에요. 아침 준비를 도울 수 있는 분은 댓글을 달아 주세요.",
+      "reactions": [
+        {
+          "who": "수빈",
+          "text": "저는 아침에 샌드위치를 포장할게요."
+        },
+        {
+          "who": "권태오",
+          "text": "저도 첫 수업 전까지 도울 수 있어요."
+        },
+        {
+          "who": "수빈",
+          "text": "포장할 때 필요한 재료부터 챙겨 둘게요."
+        }
+      ]
+    }
+  ],
+  "writing": [
+    {
+      "id": "u15-w1",
+      "주": 1,
+      "자료": "A",
+      "topik": "TII-W-53",
+      "course": "W3",
+      "ask": "다음은 동아리 카페의 시식 수요 조사 결과이다. 희망 시간과 메뉴 선택 기준을 비교하여 200~300자로 쓰십시오. 제목은 쓰지 마십시오.",
+      "model": "동아리 카페 운영진은 시식 행사에 관심이 있는 학생 60명을 대상으로 희망 시간과 메뉴 선택 기준을 조사하였다. 아침에 참여하고 싶다는 학생은 40명으로 저녁을 선택한 학생 20명의 두 배였다. 메뉴를 고를 때는 빨리 나오는 음식을 선호하는 학생이 36명이었으며, 들고 가기 편한 음식을 선호하는 학생은 24명이었다. 이를 보면 시식 자리는 아침에 더 많이 마련하고 메뉴를 정할 때는 음식을 준비하는 시간도 고려할 필요가 있다."
+    },
+    {
+      "id": "u15-w2",
+      "주": 2,
+      "자료": "B",
+      "topik": "TII-W-53",
+      "course": "W4",
+      "ask": "다음은 지난 학기와 이번 학기의 시식 희망 인원에 대한 자료이다. 변화와 그 원인, 다음 학기 전망을 200~300자로 쓰십시오. 제목은 쓰지 마십시오.",
+      "model": "동아리 카페에서 시식 희망 인원의 변화를 조사하였다. 지난 학기에는 아침과 저녁의 희망자가 각각 25명으로 같았다. 이번 학기에는 아침 희망자가 40명으로 15명 늘었고 저녁 희망자는 20명으로 5명 줄었다. 아침에는 첫 수업 전에 식사하려는 학생이 늘어난 반면 저녁에는 수업을 듣는 학생이 줄었기 때문이다. 운영진은 다음 학기에도 아침 시식을 원하는 학생이 저녁보다 많을 것으로 예상하고 있다."
+    }
+  ],
+  "items": []
+}

@@ -7,7 +7,7 @@
 // · 점수·등급·감정 판정을 만들지 않는다. 받아 적은 글만으로 발음 오류를 단정하지 않는다. 노트 문구는 제품 글 표에 두고 여기는 종류만 돌려준다.
 import {syllables} from './말하기피드백.mjs';
 
-export const DRAMA_JUDGE_VERSION='drama-judge-7';
+export const DRAMA_JUDGE_VERSION='drama-judge-8';
 // 받아 적은 말이 핵심 말과 HIT만큼 닮으면 말한 것, MISS보다 덜 닮으면 빠진 것으로 본다. 그 사이는 애매라 노트를 주지 않는다(시범값).
 export const HIT=0.8,MISS=0.5;
 // 통째로 이만큼 닮으면 모범 대사나 허용 변형을 그대로 말한 것으로 본다.
@@ -42,7 +42,13 @@ function distance(a,b){
  }
  return row[b.length];
 }
-const near=(a,b)=>{const n=Math.max(a.length,b.length);return n?1-distance(a,b)/n:1;};
+const near=(a,b)=>a===b?1:1-distance(a,b)/Math.max(a.length,b.length);
+// 짧은 쪽을 긴 쪽 길이로 맞추는 데만 필요한 편집 수가 한도를 넘으면 행렬을 만들 필요가 없다.
+function similarEnough(a,b,threshold){
+ if(a===b)return true;
+ const length=Math.max(a.length,b.length);
+ return 1-Math.abs(a.length-b.length)/length>=threshold&&near(a,b)>=threshold;
+}
 /** 두 말의 자모 닮음(0~1). */
 export function similarity(a,b){return near(jamo(a),jamo(b));}
 /**
@@ -51,14 +57,19 @@ export function similarity(a,b){return near(jamo(a),jamo(b));}
  */
 export function findIn(word,heard){
  const w=jamo(word),t=jamo(heard);
- if(!w.length)return 1;
- let row=new Array(t.length+1).fill(0);
+ if(t.includes(w))return 1;
+ // 앞줄의 대각선 한 칸을 따로 보관하면 같은 배열에서 다음 줄을 채울 수 있다.
+ const row=new Array(t.length+1).fill(0);
  for(let i=1;i<=w.length;i++){
-  const next=[i];
-  for(let j=1;j<=t.length;j++)next[j]=Math.min(row[j]+1,next[j-1]+1,row[j-1]+(w[i-1]===t[j-1]?0:1));
-  row=next;
+  let diagonal=row[0];
+  row[0]=i;
+  for(let j=1;j<=t.length;j++){
+   const above=row[j];
+   row[j]=Math.min(above+1,row[j-1]+1,diagonal+(w[i-1]===t[j-1]?0:1));
+   diagonal=above;
+  }
  }
- return Math.max(0,1-Math.min(...row)/w.length);
+ return Math.max(0,1-row.reduce((best,value)=>Math.min(best,value),w.length)/w.length);
 }
 const chunks=phrase=>String(phrase).split(/\s+/).filter(Boolean);
 
@@ -114,12 +125,12 @@ function endingCheck(spec,heard){
  const forms=sentences.map(s=>{
   const word=lastWord(s,names),own=endingOf(word),w=word.replace(/[^가-힣]/g,'');
   // 모범 대사의 끝말을 끝 음절까지 그대로 말했으면 그 대사의 끝맺음으로 확신한다(반말 대사 「내일 봐」의 「봐」).
-  if(!own.sure&&lineEnd&&w.slice(-1)===lineEnd.slice(-1)&&near(jamo(w),jamo(lineEnd))>=HIT)return {form:lineForm,sure:lineForm!=='unclear',at:word};
+  if(!own.sure&&lineEnd&&w.slice(-1)===lineEnd.slice(-1)&&similarEnough(jamo(w),jamo(lineEnd),HIT))return {form:lineForm,sure:lineForm!=='unclear',at:word};
   // 대사의 끝말에서 「요」만 뺀 꼴(「있어요」 → 「있어」, 「궁금해서요」 → 「궁금해서」)이면 반말로 확신한다 — 가장 흔한 실수다.
   // 반말 꼴 목록에 없는 끝(「-서」·「-이에」)도 잡도록 꼴은 묻지 않고, 이미 높임으로 확실한 말만 뺀다.
-  if(!own.sure&&dropped!==lineEnd&&dropped.length&&near(jamo(w),jamo(dropped))>=HIT)return {form:'plain',sure:true,at:word};
+  if(!own.sure&&dropped!==lineEnd&&dropped.length&&similarEnough(jamo(w),jamo(dropped),HIT))return {form:'plain',sure:true,at:word};
   // 허용 변형 · 다른 문장 · 허용 표현의 끝말에서 「요」만 뺀 꼴도 같다(「어디에 있어요」 → 「있어」).
-  if(!own.sure&&w&&plainForms.some(d=>near(jamo(w),jamo(d))>=HIT))return {form:'plain',sure:true,at:word};
+  if(!own.sure&&w&&plainForms.some(d=>similarEnough(jamo(w),jamo(d),HIT)))return {form:'plain',sure:true,at:word};
   return {...own,at:word};
  });
  const chunk=heard.match(PLAIN_CHUNK);
@@ -136,39 +147,1227 @@ export function minSyllablesOf(spec){
  return Number.isInteger(spec?.minSyllables)&&spec.minSyllables>0?spec.minSyllables:Math.max(2,Math.ceil(own/2));
 }
 // 숫자는 자모 한 글자라 「14퍼센트」 ↔ 「24퍼센트」 · 「300명」 ↔ 「200명」이 0.8을 넘어 같은 말로 잡혔다(drama-judge-7, 11-03 U14).
-// 숫자가 든 핵심 말 · 허용 표현은 그 숫자가 받아 적은 글에 그대로 있을 때만 들린 것으로 본다.
-const digitsOf=value=>String(value??'').match(/\d+/g)||[];
-// 숫자 뒤 퍼센트 꼴 셋(퍼센트 · % · 프로)은 하나로 본다 — 「54%」로 받아 적혀도 핵심 말 「54퍼센트」가 들린 것이다.
-const percentAs=value=>String(value??'').replace(/(\d)\s*(퍼\s?센트|%|프로)/g,'$1퍼센트');
-const said=(word,heard)=>findIn(percentAs(word),percentAs(heard))>=HIT&&digitsOf(word).every(d=>digitsOf(heard).includes(d));
+// 수사만 바꾼다. 단위와 뒤에 붙은 조사는 남겨 「삼십 명에서」와 「삼십 명으로」를 구별한다.
+const sinoDigits='영일이삼사오육칠팔구';
+const smallUnits={십:10,백:100,천:1000};
+// 십진 소수에 자리 단위를 붙일 때 1.13만이 11299.999…로 굳는 일을 피한다.
+const scaleBy=(value,unit)=>Number.isInteger(value)?value*unit:Number(value+'e'+Math.log10(unit));
+function sinoNumber(word){
+ if(word==='영'||word==='공')return 0;
+ let total=0,group=0,digit=null,lastSmall=10000,lastLarge=Infinity;
+ // 한글과 아라비아 숫자 모두 같은 자리 규칙으로 앞에서부터 누적한다.
+ for(const token of word.match(/\d+(?:\.\d+)?|./gu)||[]){
+  const n=/^\d/.test(token)?Number(token):sinoDigits.indexOf(token);
+  if(n>=0){
+   if(digit!==null)return null;
+   digit=n;
+  }else if(smallUnits[token]){
+   const unit=smallUnits[token];
+   if(unit>=lastSmall)return null;
+   group+=scaleBy(digit??1,unit);
+   lastSmall=unit;
+   digit=null;
+  }else if(token==='만'||token==='억'){
+   const unit=token==='만'?10000:100000000;
+   if(unit>=lastLarge)return null;
+   const coefficient=lastSmall===10000?(digit??1):group+(digit??0);
+   total+=scaleBy(coefficient,unit);
+   group=0;digit=null;lastSmall=10000;lastLarge=unit;
+  }else return null;
+ }
+ return total+group+(digit??0);
+}
+const nativeOnes={한:1,하나:1,두:2,둘:2,세:3,셋:3,네:4,넷:4,다섯:5,여섯:6,일곱:7,여덟:8,아홉:9};
+const nativeTens={열:10,스물:20,스무:20,서른:30,마흔:40,쉰:50,예순:60,일흔:70,여든:80,아흔:90};
+function koreanNumber(word){
+ if(nativeOnes[word])return nativeOnes[word];
+ for(const [stem,tens] of Object.entries(nativeTens)){
+  if(word===stem)return tens;
+  if(stem!=='스무'&&word.startsWith(stem)&&nativeOnes[word.slice(stem.length)])return tens+nativeOnes[word.slice(stem.length)];
+ }
+ return sinoNumber(word);
+}
+// 단위 다음은 어절 경계, 조사 또는 서술격이어야 한다. 「열 명단」「두 배추」의 앞쪽만 세지 않는다.
+const counters='퍼\\s?센트|시간|개월|사람|가지|프로|차례|명|배|개|시|분|초|원|회|번|위|년|월|일|주|권|장|잔|대|팀|곳|마리|살|점|쪽|봉지|그릇|%';
+const particle='(?:에서|이서|에게|한테|부터|까지|으로|이나|나|밖에|처럼|보다|마다|씩|쯤|당|만|뿐|께|로|과|와|하고|이랑|랑|에|엔|은|는|을|를|의|도|이|가)';
+// 현재·과거 서술격에 공통으로 붙는 어미와 어간에 따라 달라지는 꼴을 나눈다.
+// ‘명인데요’, ‘명이었는데요’, ‘아메리카노였고’의 끝까지 한 번에 읽는다.
+const commonEnding='다|고|지만|지|죠|네|거든|더니|더라도|거나|다면|다는|다고';
+const presentCopula='이?(?:'+commonEnding+'|라서|라고|라는|라면|니까|니|면|야|며|므로)|이어서|여서|인(?:데|가)?';
+const pastCopula='(?:이었|였)(?:'+commonEnding+'|는데|어|어서|으면|으니(?:까)?|으며|으므로|던|습니다|습니까)';
+const copula='(?:(?:'+presentCopula+'|'+pastCopula+')요?|입니다|입니까|이에요|예요|요)';
+const nominalTail='들?'+particle+'{0,3}'+copula+'?';
+const nounSuffix=nominalTail+'(?![\\p{L}\\p{N}])';
+// 순서쌍의 ‘3개’는 ‘3개짜리로’의 값이고, ‘커피’는 ‘커피잔’의 값이 아니다.
+const nounEnd='(?=(?:(?<=\\d(?:'+counters+'))짜리)?'+nounSuffix+')';
+const nativeWords=Object.keys(nativeOnes).join('|');
+// 「십만 삼천」「백 십」처럼 자리 단위 뒤에서 띄어 읽을 수도 있다.
+const sinoLetters='[영공일이삼사오육칠팔구십백천만억]';
+const sinoWords='(?:'+sinoLetters+'*[십백천만억]\\s+)*'+sinoLetters+'+';
+const numeral='(?:'+Object.keys(nativeTens).join('|')+')(?:\\s*(?:'+nativeWords+'))?|'+nativeWords+'|'+sinoWords;
+// ‘세 개짜리를’의 접미사는 수량 다음에 남겨 둔다. 일반 명사의 경계(nounEnd)와 구별한다.
+const counterEnd='(?=(?:짜리)?'+nounSuffix+')';
+const countedNumber=new RegExp('(?<![\\p{L}\\p{N}])('+numeral+')(\\s*)('+counters+')'+counterEnd,'gu');
+const arabicNumber='\\d+(?:\\.\\d+)?';
+const place='[십백천만억]';
+const coefficient='(?:'+arabicNumber+'|[영공일이삼사오육칠팔구])';
+const mixedNumber='(?:(?:'+coefficient+'\\s*)?'+place+'\\s*)+'+coefficient+'?';
+const scaledDigits=new RegExp('(?<![\\p{L}\\p{N}.])('+mixedNumber+')\\s*('+counters+')'+counterEnd,'gu');
+const spacedCounter=new RegExp('(\\d)\\s+('+counters+')'+counterEnd,'gu');
+const halfHour=new RegExp('(\\d+)(시간|시)\\s*반'+nounEnd,'gu');
+// 붙여 쓴 일반 명사와 지시어 ‘이’, ‘하다’의 관형형 ‘한’을 수량의 증거로 쓰지 않는다.
+// ‘천 장·만 점·세 대’처럼 단위를 띄어 쓴 수량과 ‘삼 명·일 분’은 그대로 읽는다.
+const lexicalCompounds=new Set(['한번','한일','공원','세대','세일','세월','만일','만점','천장']);
+const demonstrativeUnits=new Set(['사람','분','일','시간','점','쪽','곳','번','잔','팀','봉지','그릇','차례']);
+// ‘네 차례예요’는 차례의 주인을, ‘총 네 차례예요’는 횟수를 말한다.
+const turnPredicate=new RegExp('^(?:'+copula+'|(?:가|는|에|에는|에도)?\\s*(?:왔|돌아왔|돌아옵|됐|되었)[가-힣]*)(?=[\\s.!?…，,]|$)|^[\\s.!?…，,]*$', 'u');
+const countedTurns=/(?:^|\s)(?:총|모두|도합|합계|딱|정확히|무려|횟수[는가])\s*$/u;
+// 기간 안에 일어나는 사건이 주어인 ‘이번 달 회의는 네 차례’도 횟수다.
+const relativePeriod='(?:(?:이번|지난|다음|매|한)\\s*(?:달|주|학기|분기|해)|올해|작년|내년|매월|매주|매년)';
+// 달력에 직접 적은 기간은 발화에 나온 값만 쓴다. 현재 날짜를 이용한 추측은 하지 않는다.
+const namedMonth='(?:1[012]|0?[1-9]|십[일이]?|유|시|[일이삼사오육칠팔구])\\s*월';
+const namedYear='(?:\\d{4}|[일이삼사오육칠팔구]?천[일이삼사오육칠팔구십백]*)\\s*년';
+const numberedPeriod='(?:(?:제\\s*)?[1-4일이삼사]\\s*(?:분기|학기))';
+const calendarPeriod='(?:'+relativePeriod+'|(?:'+namedYear+'\\s*)?'+namedMonth+'|'+namedYear+'|'+numberedPeriod+')';
+const eventFrequency=new RegExp('(?:^|\\s)('+calendarPeriod+')(?:에는|에도|에|의)?\\s+(?:[가-힣]+\\s+)*[가-힣]+[은는이가]\\s*$','u');
+const activityTotal=new RegExp('(?:^|[\\s.!…])('+calendarPeriod+'|같은\\s*(?:달|주|학기|분기|해))(?:에는|에도|에|의)?\\s+(?:전체|모든)\\s+([가-힣]+?)[은는이가을를]\\s+(?:(?:총|딱|단)\\s+)?(한|두|세|네|\\d+)\\s*(?:번|차례|회)(?:만?\\s+(?:합니다|해요|한다|있습니다|있어요)|\\s*뿐(?:입니다|이에요|이다))(?=[.!…]|$)','gu');
+const mentionedPeriod=new RegExp('(?<![가-힣\\d])'+calendarPeriod+'(?=은|는|이|가|에|의|도|부터|까지|입니다|예요|인|[\\s.!?,…，]|$)','gu');
+const periodAlias={올해:'이번해',작년:'지난해',내년:'다음해',매월:'매달',매년:'매해'};
+function periodKey(text){
+ // 띄어 쓴 '이 학기'는 가리키는 말이다. 명시한 번호 '2학기' 또는 '제2학기'와 구분한다.
+ const demonstrative=/^이\s+(학기|분기)$/u.exec(text);
+ if(demonstrative)return '이번'+demonstrative[1];
+ const compact=text.replace(/\s+/gu,'').replace(/^제(?=[1-4일이삼사])/u,'');
+ if(periodAlias[compact])return periodAlias[compact];
+ return compact.replace(/([\d일이삼사오육칠팔구십백천유시]+)(년|월|분기|학기)/gu,(_,word,unit)=>{
+  const n=word==='유'?6:word==='시'?10:koreanNumber(word);
+  return (n??word)+(unit==='월'?'달':unit==='년'?'해':unit);
+ });
+}
+const periodKind=key=>key.match(/(?:학기|분기|주|달|해)$/u)?.[0];
+const periodCopula=new RegExp('^(?:'+copula+'|였던|이었던|이니)(?=[\\s.!?,…，]|$)','u');
+// 정정한 등식에서는 철회한 기간을 먼저 지운다. 비교·일정 변경·부정문은 등식으로 만들지 않는다.
+const deniedPeriod=new RegExp('(?<![가-힣\\d])(?:'+calendarPeriod+')(?:이|가|은|는|을|를)?\\s*(?:아니라|아니고|아닌|말고|대신(?:에)?)\\s*[,，]?\\s*(?='+calendarPeriod+')','gu');
+function refersToPeriod(name,period,earlier){
+ const target=periodKey(period),unit=periodKind(target);
+ const same=name.startsWith('같은');
+ if(same&&periodKey(name).slice(2)!==unit)return false;
+ if(!same&&periodKey(name)===target)return true;
+ // ‘한 달 동안’은 길이이고 ‘매달’은 반복 주기다. 한 시점을 다시 가리키지 않는다.
+ const context=earlier.replace(deniedPeriod,'');
+ const mentions=[...context.matchAll(mentionedPeriod)].filter(m=>{
+  const key=periodKey(m[0]);
+  return periodKind(key)===unit&&!/^(?:한|매)/u.test(key);
+ });
+ const names=new Map();
+ // 「이번 달은 5월이고」처럼 두 표현을 같은 기간으로 명시했을 때만 연결한다.
+ for(let i=1;i<mentions.length;i++){
+  const prev=mentions[i-1],now=mentions[i];
+  const between=context.slice(prev.index+prev[0].length,now.index).trim();
+  const tail=context.slice(now.index+now[0].length);
+  if(!(/^(?:은|는|이|가)$/u.test(between)&&periodCopula.test(tail)||between==='인'))continue;
+  const a=periodKey(prev[0]),b=periodKey(now[0]);
+  const explicitA=/^\d/u.test(a),explicitB=/^\d/u.test(b);
+  if(explicitA!==explicitB)names.set(explicitA?b:a,explicitA?a:b);
+ }
+ const reference=same?(mentions.length?periodKey(mentions.at(-1)[0]):target):periodKey(name);
+ return (names.get(reference)??reference)===(names.get(target)??target);
+}
+const turnHolder=/(?:^|\s)(?:[가-힣]*(?:순서|차례|당번|담당)|너|나|저|당신|우리|저희)[은는이가]\s*$/u;
+const turnInSequence=/(?:^|\s)(?:첫(?:째|\s*번째)?|(?:두|세|네|\d+)\s*번째|마지막)\s+(?:[가-힣]+\s+)*[가-힣]+[은는이가]\s*$/u;
+// 발화에서 문장 경계는 서술격 어미로 찾는다. STT는 마침표를 자주 생략한다.
+const afterTurn=new RegExp('^'+copula+'[\\s.,!?…，]*','u');
+const callForward=/^(?:[가-힣]+\s+)*(?:(?:나오|나서)(?:십시오|세요)|나와\s*주(?:십시오|세요))(?=[\s.!?…，,]|$)/u;
+const requestActivity=/(?:^|\s)([가-힣]+?)(?:을|를)?\s*(?:해\s*주(?:세요|십시오)|하(?:세요|십시오))(?=[\s.!?…，,]|$)/u;
+const assignedToListener=/^(?:(?:네|니)가|당신[이은]|여러분[이은])\s+(?:[가-힣]+\s+)*?([가-힣]+?)(?:을|를)?\s*하(?:시)?(?:면\s+(?:됩니다|돼요|된다)|(기로)\s+(?:했습니다|했어요|했다|하셨습니다))(?=[\s.!?…，,]|$)/u;
+const scheduledEvent=/(?:^|\s)(?:[가-힣]*(?:회의|행사)|(?:잡힌|정해진|예정된|편성된|열리는|열릴)\s+[가-힣]+)[은는이가]\s*$/u;
+const describesFrequency=prefix=>countedTurns.test(prefix)||(eventFrequency.test(prefix)&&!turnHolder.test(prefix));
+// 서로 다른 네 요일에 한 번씩 한다는 일정은 네 차례의 구체적인 근거다.
+const weeklySlots=/^((?:(?:[월화수목금토일]요일)(?:에는|에도|에|과|와|하고)?[\s,，]*)+)\s*(?:한|1)\s*(?:번|회|차례)씩\s+(?:해야|합니다|하기로|진행하|실시하)/u;
+function turnReading(before,after){
+ if(countedTurns.test(before))return 'count';
+ const period=eventFrequency.exec(before)?.[1];
+ if(!period||turnHolder.test(before))return 'owner';
+ const next=after.replace(afterTurn,'').split(/[.!?…]/u,1)[0].replace(/[,，]+/gu,' ').trim();
+ const topic=before.match(/([가-힣]+?)[은는이가]\s*$/u)?.[1];
+ const scheduled=scheduledEvent.test(before);
+ const days=weeklySlots.exec(next);
+ if(days&&new Set(days[1].match(/[월화수목금토일]요일/gu)).size===4)return 'count';
+ const sequence=turnInSequence.test(before);
+ const assigned=assignedToListener.exec(next);
+ if(topic&&assigned?.[1]===topic&&(!assigned[2]||sequence||/(?:^|\s)(?:먼저|첫\s*번째로)\s/u.test(next))){
+  if(!scheduled||sequence)return 'owner';
+  // 발표를 맡을 사람과 같은 기간의 전체 발표 횟수를 함께 확인한다. 다른 활동이나 다른 달의 수는 이 차례를 정하지 않는다.
+  const totals=[...after.matchAll(activityTotal)].filter(m=>m[2]===topic&&
+   refersToPeriod(m[1],period,after.slice(0,m.index)));
+  if(totals.length&&totals.every(m=>koreanNumber(m[3])===1))return 'owner';
+ }
+ // 구체적으로 잡힌 여러 점검을 모두 하라는 지시는 첫 순번을 한 사람에게 주는 말과 다르다.
+ if((!scheduled||sequence)&&(callForward.test(next)||topic&&requestActivity.exec(next)?.[1]===topic))return 'owner';
+ if(scheduled||/(?:^|\s)일정(?:을|은|표)/u.test(next))return 'count';
+ return 'open';
+}
+const possibleTurn=/(?<![가-힣])네\s*차례/gu;
+function openTurn(line,mark){
+ if(!line.includes('차례'))return line;
+ return line.replace(possibleTurn,(word,at)=>{
+  const after=line.slice(at+word.length);
+  return turnPredicate.test(after)&&turnReading(line.slice(0,at),after)==='open'?mark:word;
+ });
+}
+const meetingSuffix=new RegExp('^의'+particle+'{1,3}(?![가-힣])','u');
+const againOnce=/(?<![가-힣])((?:또\s*)?다시)\s+한\s+번(?=만?요?(?![가-힣]))/g;
+const repeatDecision=/(?<![가-힣])한\s+(?:번|차례)(?=(?:만(?:\s+더)?|\s+더)\s+(?:[가-힣]+(?:적으로|히|하게)\s+)*(?:확정|결정|정)(?:하|합|했|할|한다))/gu;
+function writtenQuantity(expression,unit){
+ // ‘만 20살·만 3년’의 만은 만 단위가 아니라 채운 나이·기간의 관형사다.
+ const full=/^(?:살|세|년|개월|주|일|시간)$/.test(unit)&&expression.match(/^만\s+(\d+|[일이삼사오육칠팔구십]+)$/);
+ const number=koreanNumber((full?full[1]:expression).replace(/\s+/g,''));
+ return Number.isSafeInteger(number)?(full?'만 ':'')+number+unit:null;
+}
+function numberText(value){
+ return String(value??'').normalize('NFC')
+ .replace(againOnce,'$1 한번')
+ .replace(repeatDecision,'한번')
+ .replace(/(?<![가-힣])이\s+분(?=\s+동안(?:에는|은|만|에|도)?(?![가-힣]))/g,'2분')
+ .replace(/(?<![\d,])\d{1,3}(?:,\d{3})+(?![\d,])/g,number=>number.replaceAll(',',''))
+ .replace(scaledDigits,(raw,expression,unit)=>{
+  if(!/\d/.test(expression))return raw; // 붙여 쓴 한글 동음 명사는 아래 countedNumber에서 가른다.
+  return writtenQuantity(expression,unit)??raw;
+ })
+ .replace(countedNumber,(raw,word,space,unit,offset,line)=>{
+  // ‘일시·이명’은 동음 명사다. 비율 단위는 붙여 쓴 ‘오퍼센트’도 뚜렷하다.
+  const isPercent=/^(?:퍼\s?센트|프로|%)$/.test(unit);
+  if(!space&&(lexicalCompounds.has(raw)||word.length===1&&sinoDigits.includes(word)&&!isPercent))return raw;
+  // ‘행사를 한대요’와 달리 ‘택시 한대가·한대만’의 조사는 수량 뒤에 붙는다.
+  if(raw==='한대'&&/^요?(?![가-힣])/.test(line.slice(offset+raw.length)))return raw;
+  // '이 회의에서'는 이 모임에서라는 뜻이다. '두 회의 수업'처럼 횟수를 꾸미는 '의'와 구분한다.
+  if(word==='이'&&unit==='회'&&meetingSuffix.test(line.slice(offset+raw.length)))return raw;
+  if(word==='네'&&unit==='차례'&&turnPredicate.test(line.slice(offset+raw.length))){
+   const before=line.slice(0,offset);
+   if(turnReading(before,line.slice(offset+raw.length))!=='count')return raw;
+  }
+  if(word==='이'&&demonstrativeUnits.has(unit)||word==='한'&&unit==='일')return raw;
+  return writtenQuantity(word,unit)??raw;
+ }).replace(spacedCounter,'$1$2').replace(/(\d+)차례/gu,'$1번')
+  .replace(/(\d+)회/gu,(word,count,at,line)=>turnPredicate.test(line.slice(at+word.length))&&describesFrequency(line.slice(0,at))?count+'번':word)
+  .replace(halfHour,(_,hours,unit)=>hours+unit+'30분')
+  .replace(/(\d+(?:시간|시))\s+(\d+분)/g,'$1$2')
+  .replace(/(\d)\s*(퍼\s?센트|%|프로)/g,'$1퍼센트')
+  .replace(/(?<![가-힣])절반(?:\s*\(\s*50퍼센트\s*\))?/g,'50퍼센트');
+}
+const explicitCounter=new RegExp('(?<![\\d.])\\d+(?:\\.\\d+)?(번|대)'+counterEnd,'gu');
+// ‘20대 학생’은 연령대이고 ‘차량 20대’는 사물의 수량이다. 연령대만으로 ‘공연을 한대’를 1대로 해석하지 않는다.
+const ageDescription=new RegExp('^(?:[\\s,，]*(초반|중반|후반)|[\\s,，]+(학생|청년|성인|남성|여성|남녀|직장인|사람|연령|나이)'+nounSuffix+')','u');
+const vehicleParticle=new RegExp('(?<=[가-힣])'+particle+'{1,3}$','u');
+const parallelCases=[/[을를]$/u,/[은는]$/u,/[이가]$/u];
+const peopleCount=new RegExp('^\\s*'+arabicNumber+'(?:명|사람|분)'+counterEnd,'u');
+function ageRole(tail,before,knownOwners){
+ const age=tail.match(ageDescription);
+ if(!age)return null;
+ const human=age[2];
+ const rest=tail.slice(age[0].length),comma=/^\s*[,，]/u.test(tail);
+ // ‘학생 수송에’처럼 뒤의 목적을 꾸미는 명사구도 쉼표 앞의 차량에서 나이를 가져오지 않는다.
+ if(human&&(peopleCount.test(rest)||comma&&/^\s+[가-힣]+(?:으로|로|에|을|를)(?=\s|$)/u.test(rest))){
+  const head=before.match(/(?:^|[\s,，])([가-힣]+)\s*$/u)?.[1];
+  const owner=head?.replace(vehicleParticle,'');
+  // ‘버스를 20대, 학생을 30명’에서 학생은 뒤의 인원수와 결합한다.
+  // ‘학교에서 20대 학생을 30명’의 장소나 ‘20대와 30대 학생’의 나열은 앞 대수의 주인이 아니다.
+  const parallel=head&&(parallelCases.some(p=>p.test(head)&&p.test(age[0]))||
+   comma&&(head===owner||/[을를은는이가]$/u.test(head)));
+  if(owner&&owner!==human&&(parallel||knownOwners?.has(owner)))return null;
+ }
+ return age[1]||human;
+}
+const authoredOnce=/(?<![가-힣])(?:(?:딱|단|정확히|오직)\s+한\s*(?:번|차례)(?:만)?|한\s+(?:번|차례)만)(?![가-힣])/u;
+// 서두에서 말하기 행위를 다시 소개하는 조건절은 본문의 출구 번호·나이·횟수와 별개다.
+const restatingLead='^\\s*(?:(?:다시\\s*)?(?:한|1)\\s*번만?\\s+더|다시\\s*(?:한|1)\\s*번만?)\\s+';
+const restating=new RegExp(restatingLead+'(?:말씀드리면|말하자면|설명드리면|설명하자면)(?=[\\s,，])','u');
+const restatingCondition=new RegExp(restatingLead+'말하면(?=[\\s,，]|$)','u');
+const speechCondition=/(?<![가-힣\d])(?:한|두|세|네|\d+)\s*(?:번|차례|회)만?(?:\s+더)?\s+말하면(?=[\s,，]|$)/u;
+const explicitSpeechCount=line=>speechCondition.test(line)&&!restatingCondition.test(line);
+const bareVehicle=/(?<![가-힣\d])한대(?=[\s,.!?…，]|$)/gu;
+const quantityWithUnit=new RegExp('(?<![\\d.])'+arabicNumber+'('+counters+')'+counterEnd,'gu');
+const vehicleClause=/[.!?…]|[가-힣]+(?:했고|했으며|했지만|하며|하고서)\s+/u;
+const roleWords=s=>(s.match(/[\p{L}\p{N}]+/gu)||[]).filter(w=>!slotSuffix.test(w)).map(w=>w.replace(vehicleParticle,''));
+// 시각·지점·승강장의 위치 표지는 독립 수량을 하나 더 세어도 같은 행을 가리킨다.
+const rowLocation=/(?<![\p{L}\p{N}])(?:([\p{L}\p{N}]+?)(?:에(?:서)?(?:는|도|만)?|마다|별로)|(\d+(?:시(?:\d+분)?|번))(?=\s+\p{L}))(?![\p{L}\p{N}])/gu;
+function vehicleMentions(line,listen,knownOwners){
+ const text=numberText(line);
+ const quantities=[...text.matchAll(quantityWithUnit)].map((m,i)=>({at:m.index,word:m[0],unit:m[1],i}));
+ const amounts=quantities.filter(item=>item.unit==='대');
+ const frames=[...text.matchAll(rowLocation)].map(m=>{
+  const qualifier=text.slice(0,m.index).match(/(?:^|\s)(\d+[가-힣]*|오전|오후|아침|저녁|새벽|밤|낮)\s+$/u)?.[1];
+  const label=m[1]??m[2];
+  return {end:m.index+m[0].length,words:qualifier?[qualifier,label]:[label]};
+ });
+ // ‘20대와 30대 학생’은 뒤의 사람 명사를 함께 꾸민다. 연령대 목록을 차량 대수의 자리로 쓰지 않는다.
+ for(let i=amounts.length-1;i>=0;i--){
+  const item=amounts[i],end=item.at+item.word.length,next=amounts[i+1];
+  item.age=/^\d+0대$/u.test(item.word)&&(ageRole(text.slice(end),text.slice(0,item.at),knownOwners)||
+   next?.age&&/^\s*(?:와|과|하고|및|또는|[,，])\s*$/u.test(text.slice(end,next.at)));
+ }
+ // 대수가 확실한 두 자리 사이의 ‘한대’는 아직 수량이 아니다. 행 이름과 확실한 대수의 연결을 끊지 않는다.
+ function mention(at,word,bare,previous,next){
+  const end=at+word.length;
+  let before=text.slice(previous,at).split(vehicleClause).at(-1);
+  const following=text.slice(end,next).split(vehicleClause)[0];
+  const rightPhrase=following.split(/[,，]/u)[0];
+  const leftPhrase=before.split(/[,，]/u).at(-1);
+  const roleAfter=/^(?:은|는|이|가|의)(?=\s)/u.test(following)||!roleWords(leftPhrase).length&&/(?:^|\s)[가-힣]+(?:으로|로|에서|에)(?=\s|$)/u.test(rightPhrase);
+  // ‘두 대는 아침 셔틀버스로, 세 대는 저녁 셔틀버스로’에서는 뒤에 붙은 대상이 각 수의 역할이다.
+  if(roleAfter)before=leftPhrase;
+  const left=roleWords(before),right=roleAfter||!left.length?roleWords(rightPhrase):[];
+  const words=new Set([...left,...right]);
+  const frame=frames.findLast(f=>f.end<=at);
+  if(frame&&!vehicleClause.test(text.slice(frame.end,at))&&!amounts.some(v=>!v.age&&v.at>=frame.end&&v.at<at)){
+   for(const label of frame.words)words.add(label);
+  }
+  return {at,amount:bare===undefined?word:'1대',bare,nearest:left.at(-1),words,person:ageRole(text.slice(end),text.slice(0,at),knownOwners)};
+ }
+ const endOf=i=>i<0?0:quantities[i].at+quantities[i].word.length;
+ const heard=amounts.flatMap(({at,word,age,i})=>age?[]:[mention(at,word,undefined,endOf(i-1),quantities[i+1]?.at)]);
+ if(listen){
+  let i=0,number=0;
+  for(const m of text.matchAll(bareVehicle)){
+   while(i<quantities.length&&quantities[i].at<m.index)i++;
+   heard.push(mention(m.index,m[0],number++,endOf(i-1),quantities[i]?.at));
+  }
+ }
+ return heard.sort((a,b)=>a.at-b.at);
+}
+// 같은 숫자가 두 번 나오는 모범에서는 앞서 말한 수를 다른 자리에 또 쓸 수 없다.
+// 다른 자리의 이름이 들리면 어절 순서를 바꿔도 그 이름끼리 연결하고, 겹치는 이름은 약한 근거로 쓴다.
+function repeatedVehicleEvidence(models,transcript){
+ if(!models.every(s=>typeof s==='string'&&s.indexOf('대')!==s.lastIndexOf('대')))return null;
+ const options=models.map(l=>vehicleMentions(l,false));
+ if(options.some(slots=>slots.length<2))return null;
+ const owners=new Set(options.flatMap(slots=>slots.map(slot=>slot.nearest).filter(Boolean)));
+ const heard=vehicleMentions(transcript,true,owners);
+ let best;
+ for(const slots of options){
+  const frequency=new Map();
+  for(const slot of slots)for(const word of slot.words)frequency.set(word,(frequency.get(word)||0)+1);
+  const candidates=[];
+  for(const [i,slot] of slots.entries())for(const [j,actual] of heard.entries()){
+   const person=slot.person&&slot.person===actual.person;
+   let score=person?1:0;
+   let named=false,ownsName=false;
+   for(const term of actual.words){
+    if(frequency.get(term)===1){named=true;if(slot.words.has(term))ownsName=true;}
+    if(slot.words.has(term))score+=1/frequency.get(term);
+   }
+   if(named&&!ownsName)continue;
+   if(actual.bare!==undefined&&!person&&!slot.words.has(actual.nearest)&&slot.words.size)continue;
+   candidates.push({i,j,score,ownsName,explicit:actual.bare===undefined,equal:actual.amount===slot.amount});
+  }
+  candidates.sort((a,b)=>Number(b.explicit)-Number(a.explicit)||b.score-a.score||Number(b.equal)-Number(a.equal)||Math.abs(a.i-a.j)-Math.abs(b.i-b.j));
+  const matched=new Set(),used=new Set(),bare=new Set(),unlabelledValues=new Set();
+  let wrong=false;
+  for(const {i,j,ownsName} of candidates){
+   if(matched.has(i)||used.has(j))continue;
+   matched.add(i);used.add(j);
+   if(heard[j].bare!==undefined)bare.add(heard[j].bare);
+   if(!ownsName&&[...slots[i].words].some(word=>frequency.get(word)===1))unlabelledValues.add(slots[i].amount);
+   if(slots[i].amount!==heard[j].amount)wrong=true;
+  }
+  // 서로 다른 두 값을 가를 행 이름이 전부 빠졌다면, 정답과 같은 수를 골라 붙인 것만으로 확신할 수 없다.
+  const missing=matched.size<slots.length||unlabelledValues.size>1,rank=wrong?2:missing?1:0;
+  if(!best||rank<best.rank)best={wrong,missing,bare,rank};
+  if(!rank)break;
+ }
+ return best;
+}
+function numberReader(spec,transcript=''){
+ let units,onlyOnce,ageFollowers,counts;
+ const models=[spec.line,...(spec.variants||[])];
+ const vehicles=transcript&&repeatedVehicleEvidence(models,transcript);
+ const hasOpen=line=>typeof line==='string'&&line.includes('차례')&&openTurn(line,'')!==line;
+ // 같은 발화에 명시적으로 허용한 대체 모범이 있다면 모호한 다른 모범이 그 답을 무효화하지 않는다.
+ const ambiguousTurn=hasOpen(transcript)||models.every(hasOpen);
+ const spelledFour=ambiguousTurn&&[...models,transcript].some(line=>/(?<![\d가-힣])(?:4\s*(?:회|차례|번)|네\s*번)(?!째)/u.test(line));
+ // 한 답 안에서 같은 모범과 핵심 말이 여러 검사에 쓰인다. 다음 학생의 답과는 공유하지 않는다.
+ const readings=new Map();
+ function interpret(source){
+  if(spelledFour)source=openTurn(source,'4차례');
+  const condition=source.match(restatingCondition)?.[0];
+  // 모범과 전사 중 실제 발화 횟수 조건이 있으면 보존한다. 공통 재진술의 1번은 출구 번호로 쓸 수 없다.
+  const preface=source.match(restating)?.[0]||(condition&&!models.some(explicitSpeechCount)&&!explicitSpeechCount(transcript)?condition:'');
+  if(!preface&&!/한\s*(?:번|차례)|한대/.test(source))return numberText(source);
+  // 모범·키·순서쌍에서 단위가 분명할 때만 붙여 쓴 받아쓰기를 수량으로 읽는다.
+  if(!units){
+   const terms=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]);
+   const pairs=Array.isArray(spec.orderedPairs)?spec.orderedPairs.flat(2):[];
+   units=new Set();
+   ageFollowers=new Map();
+   counts=new Set();
+   for(const term of [...models,...terms,...pairs]){
+    if(authoredOnce.test(term)||speechCondition.test(term))units.add('번');
+    // 모범까지 ‘한대’로 붙어 있으면 같은 문장의 명시적 ‘한 대/1대’ 표기도 수량 독해를 뒷받침한다.
+    if(typeof term==='string'&&term.includes('한대')&&/(?:한\s+대|1\s*대)/u.test(transcript)&&
+     term.replace(/한대/gu,'1대')===transcript.replace(/(?:한\s+대|1\s*대)/gu,'1대'))counts.add('1대');
+    const text=numberText(term);
+    for(const match of text.matchAll(explicitCounter)){
+     const age=/^\d+0대$/u.test(match[0])&&ageRole(text.slice(match.index+match[0].length),text.slice(0,match.index));
+     if(age){
+      // ‘20대 학생들에게’를 ‘한대 학생들에게’로 바꾸면 대수와 연령대 어느 쪽으로도 값이 맞지 않는다.
+      if(!ageFollowers.has(age))ageFollowers.set(age,new Set());
+      ageFollowers.get(age).add(match[0]+' '+age);
+      continue;
+     }
+     if(match[1]==='대')counts.add(match[0]);else units.add(match[1]);
+    }
+   }
+   onlyOnce=models.every(line=>/(?<![가-힣\d])(?:한|1)\s*(?:번|차례)만/.test(line));
+  }
+  let interpreted=source.slice(preface.length);
+  if(units.has('번')){
+   // ‘한 번만’이 조건이면 ‘다시 한번 해 보세요’의 관용 부사가 횟수 증거가 될 수 없다.
+   interpreted=interpreted.replace(/(?<![가-힣])한\s*(?:번|차례)(만?)(?=요?(?![가-힣]))/g,
+    (word,only)=>onlyOnce&&!only&&word==='한번'?word:'1번'+only);
+  }
+  // 모범에 대수가 없으면 차량명 뒤에서도 ‘셔틀버스 한대 그래서’라는 인용이 가능하다.
+  if(vehicles&&source===transcript&&interpreted.includes('한대')){
+   let index=0;
+   interpreted=interpreted.replace(bareVehicle,word=>vehicles.bare.has(index++)?'1대':word);
+  }else if(interpreted.includes('한대')&&(counts.size||ageFollowers.size)){
+   // 이미 ‘20대 학생이’라고 했다면 뒤의 ‘공연을 한대 학생이…’는 같은 수의 다른 표기가 아니다.
+   const filled=new Set(),spoken=numberText(interpreted);
+   for(const match of spoken.matchAll(explicitCounter)){
+    if(match[1]!=='대')continue;
+    const age=/^\d+0대$/u.test(match[0])&&ageRole(spoken.slice(match.index+match[0].length),spoken.slice(0,match.index));
+    filled.add(age?match[0]+' '+age:match[0]);
+   }
+   const needsCount=[...counts].some(count=>!filled.has(count));
+   interpreted=interpreted.replace(/(?<![가-힣])한대(?=\s+[가-힣])/g,(word,at,line)=>{
+    const follower=ageRole(line.slice(at+word.length),line.slice(0,at));
+    const possible=ageFollowers.get(follower);
+    return needsCount||possible&&[...possible].some(age=>!filled.has(age))?'1대':word;
+   });
+  }
+  return numberText(preface.replace(/(?:한|1)\s*번/u,'한번')+interpreted);
+ }
+ const reader=value=>{
+  const source=String(value??'');
+  let result=readings.get(source);
+  if(result===undefined){
+   result=interpret(source);
+   readings.set(source,result);
+  }
+  return result;
+ };
+ reader.ambiguousTurn=ambiguousTurn;
+ reader.vehicles=vehicles;
+ return reader;
+}
+const digitsOf=value=>String(value??'').match(/\d+(?:\.\d+)?/g)||[];
+const said=(word,heard,read=numberText)=>{
+ const normalized=read(word);
+ return digitsOf(normalized).every(d=>digitsOf(heard).includes(d))&&findIn(normalized,heard)>=HIT;
+};
 // 숫자는 「숫자+붙은 꼬리」 덩이로 견준다(Fable 설계 검토 A′, experiences/drama/review/설계검토_숫자판정_20261103.md). 숫자의 역할은 바로 붙은 꼬리가 든다 —
 // 「30명에서 · 110명으로 · 110명이나 · 80명」. 퍼센트 꼴 셋은 하나로, 숫자와 꼬리 사이 띄움은 붙이고, 격조사 · 서술 끝만 뗀다(뜻을 바꾸는 꼬리 에서 · 으로 · 이나 · 부터 · 까지 · 쯤은 남긴다).
 // 그래서 변형에 숫자를 넣을 때는 역할 조사가 붙은 꼴을 우선한다 — 맨 숫자(「110명이에요」) 변형 하나가 그 숫자의 틀린 자리(「110명 더 많아요」)를 모두 연다.
 // 모음으로 끝나는 단위(시 · 위 · 퍼센트) 뒤의 서술격 끝(라서 · 니까 · 고 · 면)과 겹조사(에는 · 에도)도 뗀다(아르곤 drama-judge-7d).
-const STRIP=/(이에요|예요|이었어요|이었습니다|였어요|였습니다|입니다|이고|인데|이라서|이라고|이니까|이면|이야|이지요|이죠|라서|라고|니까|지요|죠|에는|에도|이|가|은|는|을|를|의|도|한테|에게|께|에|고|면|야)$/;
-const chunksOf=value=>(percentAs(value).replace(/(\d)\s+(?=[가-힣])/g,'$1').match(/\d+[가-힣]*/g)||[]).map(chunk=>chunk.replace(STRIP,''));
+// 번호·단위·조사 뒤의 서술격을 떼되 ‘12시까지’의 ‘까지’는 숫자의 역할로 남긴다.
+const STRIP=new RegExp('(?<=\\d|'+counters+'|층|호|세|'+particle+')'+copula+'$|(?:에는|에도|이|가|은|는|을|를|의|도|한테|에게|께|에)$');
+const slotSuffix=new RegExp('^(?:짜리)?'+nominalTail+'$');
+const countedTurnPredicate=new RegExp('\\d+번(?='+copula+'(?=[\\s.!?…，,]|$))','u');
+const ownedTurnPredicate=new RegExp('(?:^|\\s)(?:네|니|너의|내|나의|제|저의|당신(?:의)?)\\s+차례(?='+copula+'(?=[\\s.!?…，,]|$))','u');
+// 같은 단위를 쓰더라도 '오전 학생'과 '오후 학생'은 서로 다른 수량의 대상이다.
+// 숫자 앞뒤의 구에서 모범의 대상을 식별할 수 있을 때만 그 대상의 수를 대조한다.
+// 점수·가격·인원처럼 대상에 붙는 단위다. 연령대·차량, 순번과 횟수는 각각 문맥 판정이 있다.
+const objectCounters=new Set(['명','사람','개','잔','권','장','팀','곳','마리','봉지','그릇','가지','원','점','쪽','시간','분','초','퍼센트','배']);
+const labelParticle=/(?:에서는|에서도|에게는|한테는|에는|에도|에선|에서|으로는|으로|에게|한테|은|는|을|를|이|가|에|엔|도|로)$/u;
+const countClause=/[,.!?…，]|[가-힣]+(?:했고|했으며|했지만|하고서|였고|왔고|었고|았고)(?=\s|$)/u;
+const modelOwnerTail='으로|로|에서|에|입니다|입니까|이에요|예요|이다|이고|이며|이지만|이었(?:습니다|어요|다)|였(?:습니다|어요|다)';
+const namedAfterCount=new RegExp('^(?:은|는|이|가)\\s+(?<owner>[\\p{L}\\p{N}]+?(?:\\s+[\\p{L}\\p{N}]+?)*?)(?:'+modelOwnerTail+')(?=[\\s.,，!?…]|$)','u');
+const countListEnd=/^(?:에서|부터|까지|보다|당|짜리|만큼)|^\s+(?:더|덜|늘|줄|많|적|증가|감소|차이)/u;
+// '커피와 차를 각각 두 잔, 세 잔'은 명사 목록과 바로 뒤의 수량 목록을 같은 위치끼리 짝짓는다.
+const ownerListSeparator=/(?<=[\p{L}\p{N}])(?:이랑|하고|와|과|랑)\s+|\s*[,，]\s*|\s+및\s+/u;
+const amountListSeparator=/^(?:씩)?(?:\s*[,，]\s*|(?:과|와|하고|이랑|랑)\s+|\s+및\s+|\s+)$/u;
+// 하나의 숫자가 문법상 병렬 품목 전부에 적용되는지 확인한다. '두 잔, 세 잔'은 기존의 위치별 짝이다.
+const recipientListEnd=/(?:에게|한테|께|마다|별로)(?:는|만|도)?$/u;
+// '형이랑'을 '형+이랑'과 '형이+랑' 두 가지로 읽으면 단어마다 계산이 두 배가 된다. '랑' 앞의 '이'는 앞 글자에 포함되므로 '랑'만 본다.
+// 낱말 중간에서는 시작하지 않는다.
+const sharedList=/(?<![\p{L}\p{N}])([\p{L}\p{N}]+(?:(?:와|과|랑|하고)\s+[\p{L}\p{N}]+|\s+및\s+[\p{L}\p{N}]+)+)\s+(?:각각|각)\s*$/u;
+function sharedAmounts(line,hits){
+ const shared=new Map();
+ if(!line.includes('각'))return shared;
+ for(const [i,hit] of hits.entries()){
+  if(!itemCounters.has(hit[1]))continue;
+  const next=hits[i+1],end=hit.index+hit[0].length;
+  if(next&&amountListSeparator.test(line.slice(end,next.index)))continue;
+  const previous=hits[i-1],from=previous?previous.index+previous[0].length:0;
+  const list=sharedList.exec(line.slice(from,hit.index))?.[1];
+  if(list)shared.set(hit.index,list.split(ownerListSeparator).map(word=>word.replace(/(?<=[\p{L}\p{N}])[을를은는]$/u,'')));
+ }
+ return shared;
+}
+// '커피와 차는 각각 두 잔씩'에서 씩은 각 품목에 같은 수가 적용된다는 뜻이다.
+// 수령인 목록인 '민수와 지수에게 각각'과 별도로 명시한 '한 명당'은 배분 근거로 남긴다.
+function itemReadings(line){
+ let items=line,allocated=line,group=false;
+ if(!line.includes('각'))return {items,allocated,group};
+ const hits=[...line.matchAll(quantityWithUnit)],shared=sharedAmounts(line,hits);
+ for(const hit of hits.reverse()){
+  const end=hit.index+hit[0].length,names=shared.get(hit.index);
+  if(!names||recipientListEnd.test(names.at(-1)))continue;
+  const before=line.slice(0,hit.index),start=sharedList.exec(before).index;
+  const prefix=before.slice(0,start).split(countClause).at(-1).split(speechBoundary).at(-1).trimEnd();
+  const recipient=[...(prefix+' ').matchAll(recipientDative)].at(-1);
+  const lead=recipient&&prefix.slice(0,recipient.index).trimEnd();
+  const individual=recipient&&(/(?:^|\s)(?:각|각각의|매)$/u.test(lead)||/^(?:개개인|각자)$/u.test(recipient[1]));
+  const each=line.startsWith('씩',end);
+  if(individual){
+   // 각 학생에게 준다고 밝혔으면 공통 수량에 '씩'을 다시 붙이지 않아도 학생 한 명의 몫이다.
+   if(!each){items=items.slice(0,end)+'씩'+items.slice(end);allocated=allocated.slice(0,end)+'씩'+allocated.slice(end);}
+  }else if(each){
+   items=items.slice(0,end)+items.slice(end+1);
+   const counted=prefix.match(/(?:^|\s)(\d+)\s*(?:명|분|사람|팀|학급|반|조)(?:에게|한테|께)(?:는|만|도)?(?=\s|$)/u);
+   const determiner=lead?.split(/\s+/u).at(-1);
+   // '학생 세 명에게', '세 학생에게', '학생들에게'는 여럿의 몫과 전체 몫을 구별해야 한다.
+   if(counted?Number(counted[1])>1:recipient&&(/들(?:에게|한테|께)/u.test(recipient[0])||collectiveRecipient.test(recipient[1])||/^(?:여러|모든)$/u.test(determiner)||koreanNumber(determiner)>1))group=true;
+   if(!recipient&&!counted)allocated=allocated.slice(0,end)+allocated.slice(end+1);
+  }
+ }
+ return {items,allocated,group};
+}
+function respectiveOwners(line,hits){
+ const owners=new Map();
+ if(!line.includes('각각'))return owners;
+ for(const [i,hit] of hits.entries()){
+  const before=line.slice(i?hits[i-1].index+hits[i-1][0].length:0,hit.index);
+  const phrase=before.split(/[.!?…]/u).at(-1).trimEnd();
+  if(!/\s각각$/u.test(phrase))continue;
+  const names=phrase.slice(0,-2).trim().split(ownerListSeparator).map(name=>name.trim());
+  if(names.length<2||names.some(name=>!name)||i+names.length>hits.length)continue;
+  const counts=hits.slice(i,i+names.length);
+  if(!counts.slice(1).every((next,j)=>amountListSeparator.test(line.slice(counts[j].index+counts[j][0].length,next.index))))continue;
+  for(const [j,name] of names.entries())owners.set(counts[j].index,name);
+ }
+ return owners;
+}
+// '오전에는 20명, 오후에는 30명이 목표입니다'에서는 문장 끝 술어가 나열 전체를 설명한다.
+// 반대로 '두 잔은 커피입니다. 세 잔은 차입니다'는 두 수의 대상을 각각 밝힌다.
+const joinedCountRow=/^(?:씩)?(?:만|은|는|이|가|을|를|도)?(?:\s*[,，]\s*|(?:와|과|하고|및)\s+|\s+(?=[\p{L}\p{N}]+(?:에는|에서는|엔|은|는)\s))[^,.!?…，]*$/u;
+// 배분 표지는 수량의 분모를 지정한다. '각 학급은 각자'에서는 '학급'이 분모로 남는다.
+const allocationHead=/(?<![\p{L}\p{N}.])(?:(?<count>\d+(?:\.\d+)?)\s*(?<unit>명|사람|인|팀|학급|반|조)당|(?<member>[\p{L}]+?)마다|(?<each>각자|각각)(?:에게|한테)?)(?=[\s,，]|$)/gu;
+function receiverWord(line,at,count,settings){
+ // '참가자는 모두 각자'에서 모두·다는 수령인을 가리키는 명사가 아니다.
+ const prefix=line.slice(0,at).split(speechBoundary).at(-1).trimEnd();
+ // 방식 부사구가 길어도 앞에서 직접 밝힌 '참가자는'이 각자의 수령인이다.
+ const topic=!count&&prefix.match(/^(.*[가-힣][은는])\s+[^,.!?…，]+\s없이$/u)?.[1];
+ const before=topic||prefix.replace(/(?:^|\s)(?:(?:모두|전부|다|함께|같이|[가-힣]+(?:\s*없이|하게|히))(?:\s+|$))+$/u,'').trimEnd()
+  ||(/(?:^|\s)(?:모두|전부|다|예외\s*없이)(?:\s|$)/u.test(prefix)?'모두':'');
+ const last=before.match(/(?:^|\s)([\p{L}]+)$/u)?.[1];
+ // '어린이 한 명당'에서 수식 명사의 '이'는 주격 조사가 아니다.
+ const name=last?.replace(count?/(?:들)?(?:에게는|한테는|에게|한테|께|은|는)$|들$/u:/(?:들)?(?:에게는|한테는|께서는|에게|한테|께서|께|은|는|이|가)$|들$/u,'');
+ return last?qualifiedRecipient(name,before.slice(0,-last.length).trimEnd(),settings):name;
+}
+const distributedNext=/^(?:씩)?(?:을|를|은|는|이|가|도)?\s*(?:[,，]|(?:와|과|하고|이랑|랑|및)\s+)\s*/u;
+// 동반을 나타내는 부사 함께에는 여격 조사가 붙어 있지 않다.
+const recipientDative=/(?:^|\s)(?!함께(?:는|도|만)?(?=\s))([\p{L}]+?)(?:들)?(?:에게|한테|께)(?:는|도|만)?(?=\s)/gu;
+const collectiveRecipient=/^(?:개개인|모두|전원|여러분)$/u;
+// '수강생마다', '학생에게', '회원 한 명당'처럼 실제로 수령인을 밝힌 명사는 다른 구절에서도 집단 이름이 될 수 있다.
+// 받는 사람 앞뒤에서 같은 시간·방식어가 이동했는지, 같은 품목에 연결된 두 구절에서 확인한다.
+const countSetting=/^(?:([^,.!?，…\d]+?)\s+)?([가-힣]+)\s+(?=\d)/u;
+function distributionManner(phrase){
+ const words=phrase.split(/\s+/u),last=words.pop();
+ // 수령인·품목이 같은 두 구절에서 이동을 대조할 시간/장소 표현이다. '입구 앞에서 온'은 여기에 해당하지 않는다.
+ if(words.length&&/^[가-힣]+(?:에서|에)(?:는|도|만)?$/u.test(last))return true;
+ if(words.length&&words.every(w=>timeAdjunct.test(w)||recipientContext.test(w)||w==='지난'||w==='매')&&/^(?:년|달|월|주|학기|분기|요일|날|오전|오후|새벽|아침|점심|저녁|밤)(?:에|마다|부터|까지|에는)?$/u.test(last))return true;
+ return (words.length===0||words.every(w=>timeAdjunct.test(w)||recipientContext.test(w)||/^(?:아주|좀|더|조금|훨씬|[가-힣]+보다)$/u.test(w)))
+  &&(last.match(eventAdverb)?.[0]===last||/^(?:일찍|빨리|늦게|천천히|곧|자주|벌써|이미|얼른|한꺼번에|따로|고루|골고루)$/u.test(last)||/(?:히|하게|도록|대로|으로|마다|에서|에)$/u.test(last));
+}
+function recipientEvidence(lines){
+ const roles=new Set(),collectives=new Map(),settings=new Map(),postposed=new Map(),preposed=[],collectiveContexts=new Set(),namedContexts=new Set();
+ for(const line of new Set(lines)){
+  for(const hit of line.matchAll(recipientDative)){
+   let name=hit[1].replace(/들$/u,''),before=line.slice(0,hit.index).split(countClause).at(-1).trim();
+   if(collectiveRecipient.test(name)){
+    const member=before.match(/(?:^|\s)([가-힣]+)$/u)?.[1];
+    if(member){
+     const previous=collectives.get(member);
+     if(previous&&previous!==line)roles.add(member);
+     collectives.set(member,line);
+     if(!distributionManner(before)&&!allocationAdjunct(before)&&!issuerSubject(member)){
+      name=member;
+      before=before.slice(0,-member.length).trimEnd();
+     }
+    }
+   }else roles.add(name);
+   const counted=countSetting.exec(line.slice(hit.index+hit[0].length).trimStart());
+   if(!counted)continue;
+   const [,setting,item]=counted,key=name+' '+item;
+   if(setting){
+    if(!distributionManner(setting)&&!allocationAdjunct(setting))continue;
+    if(!postposed.has(key))postposed.set(key,new Set());
+    postposed.get(key).add(setting);
+   }else if(before){
+    const context=item+' '+before;
+    if(distributionManner(before))(collectiveRecipient.test(name)?collectiveContexts:namedContexts).add(context);
+    preposed.push({name,key,before,context});
+   }
+  }
+  for(const head of line.matchAll(allocationHead)){
+   const name=head.groups.member||receiverWord(line,head.index,head.groups.count);
+   if(name&&!collectiveRecipient.test(name))roles.add(name.split(' ').at(-1));
+  }
+ }
+ for(const {name,key,before,context} of preposed){
+  const phrases=postposed.get(key)||[];
+  // 같은 품목 앞의 같은 시점·방식을 밝히고 '학생'만 '모두'로 바꾼 답도 양쪽의 문맥을 쓴다.
+  if(collectiveContexts.has(context)&&namedContexts.has(context)){
+   if(!settings.has(name))settings.set(name,new Set());
+   settings.get(name).add(before);
+  }
+  for(const phrase of phrases){
+   if(before!==phrase&&!before.endsWith(' '+phrase))continue;
+   if(!settings.has(name))settings.set(name,new Set());
+   settings.get(name).add(phrase);
+  }
+ }
+ return {roles,settings};
+}
+function lastDative(phrase,{roles,settings}){
+ const dative=[...phrase.matchAll(recipientDative)].at(-1);
+ if(!dative)return undefined;
+ const at=dative.index,end=at+dative[0].length,word=dative[1],exclusive=dative[0].endsWith('만');
+ const before=phrase.slice(0,at).split(countClause).at(-1).trim();
+ if(collectiveRecipient.test(word)){
+  const member=before.match(/(?:^|\s)([가-힣]+)$/u)?.[1]||'';
+  const noun=member.replace(/(?:들)?(?:은|는)$|들$/u,'');
+  const prefix=before.slice(0,before.length-member.length).trim();
+  const named=noun&&qualifiedRecipient(noun,prefix,settings);
+  const context=!member||issuerSubject(member)||settings.get(word)?.has(before)||allocationAdjunct(before)||recipientContext.test(member)||timeAdjunct.test(member)||/(?:없이|대로|순으로|하게|히|에게|한테)$/u.test(member);
+  const role=!context&&!!named&&(roles.has(noun)||personalRole.test(noun)||groupUnits.has(noun));
+  // 전체 집단 앞의 말이 시간이나 장소라면 배분의 기준은 '모두'다. 실제 역할인지 알 수 없으면 보류한다.
+  return {name:role?named:word==='개개인'?'사람':word==='여러분'?'여러분':'모두',unit:word==='개개인'||!role?'명':undefined,unresolved:!role&&!context,exclusive,at,end};
+ }
+ return {name:qualifiedRecipient(word,before,settings),exclusive,at,end};
+}
+// 매·격의 반복 단위나 달력상의 날·때는 사람 명사를 꾸며 집단을 좁히는 관형절이 아니다.
+const timeAdjunct=/^(?:(?:매|격)(?:일|번|회|주|월|년|달|시간)|(?:평|당|익|휴)일|(?:주|연|월)말|주중|오[전후]|[월화수목금토일]요일)(?:마다|에|은|는|도)?$/u;
+function issuerSubject(token){
+ if(/^(?:저는|제가|나는|내가|저희(?:들)?(?:는|가)|우리(?:들)?(?:는|가))$/u.test(token))return true;
+ const nominal=token?.match(/^([가-힣]+?)(?:은|는|이|가)$/u)?.[1];
+ return Boolean(nominal&&(personalRole.test(nominal)||/^(?:담당자|운영진|교사|주최자)$/u.test(nominal)));
+}
+function qualifiedRecipient(word,before,settings){
+ const words=(before?.split(countClause).at(-1).trim()||'').split(/\s+/u);
+ while(words.length&&(recipientConnector.test(words[0])||sameRecipientLead.test(words[0])))words.shift();
+ const [first,...rest]=words;
+ // '제가 학생에게'의 주어와 '제가 뽑은 학생에게'의 관형절 주어를 구분한다.
+ if(issuerSubject(first)&&(!rest.length||allocationAdjunct(rest.join(' '))||settings?.get(word)?.has(rest.join(' '))))return word;
+ const phrase=words.join(' ');
+ if(!phrase)return word;
+ if(word==='분'&&words.length===1){
+  const role=phrase.match(/^(.+?)(?:하신|하는|한)$/u);
+  if(role&&personalRole.test(role[1]+'자'))return role[1]+'자';
+ }
+ // 시간·장소·확인된 방식어만 따로 읽는다. 뒤에 다른 말이 남으면 '아침에 온 학생'처럼 구 전체를 보존한다.
+ if(allocationAdjunct(phrase)||settings?.get(word)?.has(phrase))return word;
+ return phrase+' '+word;
+}
+const recipientConnector=/^(?:그리고|그리하여|또(?:한)?|아울러|게다가|더불어|그러면|이어서|및)$/u;
+// 독립적인 시간·방식 표현의 전체 형태를 확인한다. '아침에 온'처럼 수신인의 관형절이 남으면 보존한다.
+function allocationAdjunct(phrase){
+ if(/^(?:매\s+(?:시간|학기|수업|기간|주|달|해)|[가-힣]+\s+(?:전|후|중|직후|이후|직전|이전))(?:마다|에는|에도|에|은|는|도)?$/u.test(phrase))return true;
+ return phrase.split(/\s+/u).every(word=>timeAdjunct.test(word)||recipientContext.test(word)||/^(?:골고루|고루|함께|따로)$/u.test(word));
+}
+// 시간·장소를 밝힌 주제어는 바로 뒤 수령인 명사구에 넣지 않는다.
+const recipientContext=/^(?:(?:오늘|내일|어제|지금|평소|이번|다음|여기|거기|저기)(?:부터|까지|에는|에도|에|은|는|도)?|.+(?:에서는|에선|에서|에는|에도|부터|까지))$/u;
+// 반복해서 지칭하거나 전체를 뜻하는 말만으로는 지급 범위가 달라지지 않는다.
+const sameRecipientLead=/^(?:(?:바로|다시|그|해당|같은|동일한|모든|각)\s*)+$/u;
+const allocationMarker=/당|마다|각자|각각|씩|(?:^|\s)각\s/u;
+const allocatedList=/^\s*(?:(?:(?:나누어|나눠)\s*)?(?:드리(?:는|던)|드[린릴]|주(?:는|던)|[준줄])|나누(?:는|던)|나[눈눌]|(?:지급|배부|제공)(?:하는|되는|한|된|할|될))\s+(?:물품|물건|품목|준비물)(?:은|는|이|가|으로는|로는)(?:\s|$)/u;
+const distributionSubject=/(?:^|\s)[\p{L}\p{N}]+(?:은|는|이|가)(?=\s|$)/u;
+const givingPredicate=/^(?:씩|(?:[을를])?\s+(?:(?:각각|함께|따로|나누어|나눠)\s+)*(?:드리|드립|드려|주겠|줍|줄|줬|줘|제공|지급|배부|배분|나눠|나누|준비|배정))/u;
+const distributionTotal=/(?:^|[\s,，])(?:총|(?:총액|합계|전체)(?:[은는이가]|의|로)?|(?:(?:모두|전부)\s+)?(?:합쳐(?:서)?|합해(?:서)?|합하여))(?=\s|$)/u;
+// 남은 품목의 재고를 서술하는 절은 앞선 개인당 지급과 별개이다. '남은 컵을 두 개씩 줍니다'는 지급이다.
+const inventorySubject=/(?:^|\s)(?:남은|남아\s*있는|남겨\s*둔|여분의|잔여|(?:재고|잔량|여분)(?:[은는이가]|의)?)(?=\s|$)/u;
+const needsCountEvidence=line=>allocationMarker.test(line)||/(?:뿐|밖에)/u.test(line)&&inventorySubject.test(line);
+
+const stockDayMark=/(?:^|\s)(어제|그제|오늘|지금|현재)(?:의|은|는|도)?\s*$/u;
+const stockChange=/^\s*(?:남아\s+)?[가-힣]*?(?:지만|는데|고|으며|[.,!?…，])[,，]?\s*(?:(?:하지만|그런데)\s+)?(?:지금|현재|이제|오늘)(?:은|는|도|에도)?\s+([^,.!?…，]+)/u;
+const stockHead=/^(?:(?:그|해당|남은)\s+)*(?<field>재고|잔량|수량|숫자|수)(?:은|는|이|가|을|를|도|만)?(?=\s|$)\s*/u;
+const stockTotal=/^(?:(?:모두|전부|전량|다)\s*)+/u;
+const usedStock=/^(?:썼|써\s*버렸|사용했|(?:소진|폐기)(?:했|됐|되었))(?:습니다|어요|다|죠|네요)(?=\s|$)/u;
+const emptyStock=/^(?:(?:하나도|1[가-힣]+도|전혀)\s*(?:없(?:습니다|었(?:습니다|어요|다)|어요|다)|(?:남아\s*있|남)지\s*않(?:습니다|았(?:습니다|어요|다)|아요|다))|남은\s*(?:건|게|것이)\s*없(?:습니다|었(?:습니다|어요|다)|어요|다))(?=\s|$)/u;
+// 수가 같다는 진술만 이전 수를 다른 날짜로 잇는다. 같은 물건을 확인·점검했다는 행위에는 수치가 없다.
+const keptStock=/^(?:(?:(?<day>어제|그제)와|이전과|그때와|전과)\s+)?(?:그대로(?:입니다|예요|다)|(?:그대로\s+)?유지(?:합니다|했습니다|해요|했어요)|같(?:습니다|아요|다)|변함(?:이)?\s*없(?:습니다|어요|다))(?=\s|$)/u;
+// 기록의 본용언과 결과를 보존하는 보조 용언(-어 두다, -어 놓다)을 따로 읽는다.
+// 수량을 옮겨 적는 연결 구성은 한 기록 행위다. 앞의 미정·부정·다른 값은 그 구성에 포함되지 않는다.
+const stockAuxiliary=/\s*(?:(?:두었|뒀|놓았|놨)(?:습니다|어요|다|죠|네요)?|둡니다|둬요|놓습니다|놓아요)/u;
+const stockHadaEnding=new RegExp('^(?:합니다|했습니다|해요|했어요|했|하였습니다|하였어요|했다|한다|(?:해|하여)'+stockAuxiliary.source+')$','u');
+const stockPenEnding=new RegExp('^(?:었(?:습니다|어요|다|죠|네요)?|습니다|어요|는다|어'+stockAuxiliary.source+')$','u');
+const stockWriteForm=new RegExp('^(?:썼(?:습니다|어요|다|죠|네요)?|씁니다|써요|써'+stockAuxiliary.source+')$','u');
+function stockObservation(phrase,field,onPaper){
+ const verb=/^(?:(?<copy>옮겨|베껴|받아)\s*)?(?<stem>확인|점검|기록|기재|기입|적|썼|써|씁)(?<ending>[가-힣\s]*)$/u.exec(phrase);
+ if(!verb)return false;
+ const {stem,ending,copy}=verb.groups;
+ if(stem==='적')return Boolean(field)&&stockPenEnding.test(ending);
+ if(/^(?:썼|써|씁)$/u.test(stem))return Boolean(field)&&(onPaper||field==='수'||field==='숫자')&&stockWriteForm.test(stem+ending);
+ return (!copy||/^(?:기록|기재|기입)$/u.test(stem))&&stockHadaEnding.test(ending);
+}
+const stockWritingPlace=/(?:^|\s)[가-힣]*(?:장부|대장|기록지|기록표|문서|보고서|메모장)에(?:다(?:가)?|는|도)?(?=\s|$)/u;
+const laterStockTime=/(?:지만|는데|고|으며)[,，]?\s*(?:(?:하지만|그런데)\s+)?(?:지금|현재|이제|오늘)(?:은|는|도|에도)?(?=\s)/u;
+const separateStockTopic=/^(?:(?:그|남은|다른)\s+)*[가-힣]+(?:의|에게|에서|을|를|은|는|이|가)\s+/u;
+// 시점 뒤의 말이 같은 품목의 수량을 새로 밝히는지, 소진·유지하는지, 아직 모르는지를 구별한다.
+function stockUpdate(text,name,unit,prior,days,continuation){
+ let item=new RegExp('^(?:(?:그|남은)\\s+)?'+name+'(?:의|은|는|이|가|을|를|도|만)?(?=\\s|$)\\s*','u').exec(text);
+ if(!item){
+  // '정확한 종이컵 수'의 수량은 바로 앞의 종이컵에 속한다. 다른 품목의 수는 별도 화제로 둔다.
+  const named=new RegExp('(?:^|\\s)'+name+'(?:의)?\\s+','u').exec(text);
+  if(named&&stockHead.test(text.slice(named.index+named[0].length)))item=named;
+ }
+ let rest=item?text.slice(item.index+item[0].length):text;
+ const head=stockHead.exec(rest);
+ if(head)rest=rest.slice(head[0].length);
+ // 날짜 없는 다음 문장은 방금 확인한 품목이나 그 수량을 직접 가리킬 때만 잇는다.
+ if(continuation&&!item&&!head&&!new RegExp('^(?:몇\\s*'+unit+'|얼마(?:나)?\\s+남)','u').test(rest))return null;
+ const value=rest.match(/^(?:(?:어제와|이전과|전과)\s+)?(?:(?:같은|똑같은|동일한)\s+)?(\d+(?:\.\d+)?)([가-힣]+)/u);
+ if(value&&value[2].startsWith(unit)&&inventoryPredicate.test(rest.slice(value[0].indexOf(value[1])+value[1].length+unit.length))){
+  return {quantity:Number(value[1]),offset:text.length-rest.length+value[0].indexOf(value[1]),width:value[1].length+unit.length};
+ }
+ const place=stockWritingPlace.exec(text);
+ const onPaper=place&&(!item||place.index>=item.index||!text.slice(place.index+place[0].length,item.index).trim());
+ const predicateText=onPaper?rest.replace(stockWritingPlace,' ').trim():rest;
+ const total=stockTotal.exec(predicateText),action=total?predicateText.slice(total[0].length):predicateText;
+ // '그대로 기록했다'의 방식 부사와 '모른다고 기록했다'의 인용절을 구별한다.
+ const observation=predicateText.replace(stockObservationModifier,'');
+ // 수를 기록·점검하는 행위에는 현재 수량이 들어 있지 않다. '종이컵을 다 썼다'와 '그 수를 다 썼다'도 구별한다.
+ // 수량을 목적어로 말하거나 전달한 행위는 새 값을 확정하지 않는다. 수령인 여격은 목적어 앞뒤에 올 수 있다.
+ if(head&&/[을를]\s*$/u.test(head[0])){
+  const recipient=observation.matchAll(recipientDative).next().value;
+  const predicate=recipient?.index===0?observation.slice(recipient[0].length).trimStart().replace(stockObservationModifier,''):observation;
+  if(reportingVerb.test(predicate)&&/^[가-힣]+(?:\s+(?:[주줘줬][가-힣]*|드[가-힣]+))?(?:습니다|니다|어요|다|죠|네요)$/u.test(predicate))return {observed:true};
+ }
+ // 물자 재고·잔량을 다 썼다면 소진이다. 숫자를 쓰거나 장부에 재고를 썼다면 기록이다.
+ if(stockObservation(observation,head?.groups.field,onPaper))return {observed:true};
+ if((total||action.startsWith('소진'))&&usedStock.test(action)||emptyStock.test(rest))return {quantity:0};
+ // '그대로'의 기준은 바로 앞 재고 상태다. 수를 모른다고 한 뒤에는 날짜를 다시 밝혀야 그날 값을 참조한다.
+ const kept=keptStock.exec(action);
+ if(kept)return {quantity:kept.groups.day?days.get(kept.groups.day):prior};
+ // 다른 품목·화제는 이 재고를 바꾸지 않는다. 현재 같은 재고를 언급했는데 수가 확정되지 않으면 보류한다.
+ if(item||head||/^(?:몇\s|얼마|아직|모르|확인|파악)/u.test(rest))return {quantity:undefined};
+ return separateStockTopic.test(rest)?null:{observed:true};
+}
+function stockFacts(line){
+ const facts=new Map(),handled=new Set();
+ if(!inventorySubject.test(line))return facts;
+ for(const hit of line.matchAll(quantityWithUnit)){
+  if(handled.has(hit.index))continue;
+  const before=line.slice(0,hit.index).split(countClause).at(-1).trim(),subject=inventorySubject.exec(before);
+  if(!subject)continue;
+  const name=before.slice(subject.index+subject[0].length).trim().match(/^([가-힣]+?)(?:은|는|이|가|도|만)?$/u)?.[1];
+  const end=hit.index+hit[0].length,tail=line.slice(end);
+  if(!name||!inventoryPredicate.test(tail)&&!restrictedStock.test(tail)&&!/^(?:뿐)?(?:이었|였|이)(?:지만|고|며|으며|는데)/u.test(tail))continue;
+  const key=name+' '+hit[1],entry=facts.get(key)||{days:new Map(),spans:[]};
+  const marker=stockDayMark.exec(before.slice(0,subject.index))?.[1];
+  const day=marker==='지금'||marker==='현재'?'오늘':marker;
+  let quantity=Number.parseFloat(hit[0]);
+  entry.days.set(day,quantity);entry.spans.push([hit.index,end]);
+  const limit=restrictedStock.exec(tail);let at=end+(limit?.[0].length||0);
+  let active=false;
+  while(at<line.length){
+   const after=line.slice(at),timed=stockChange.exec(after);
+   const change=timed||(active&&/^[.!?…]\s*(?:(?:그런데|하지만)\s+)?([^,.!?…，]+)/u.exec(after));
+   if(!change)break;
+   const statement=change[1],next=laterStockTime.exec(statement);
+   const end=next?.index??statement.length;
+   const update=stockUpdate(statement.slice(0,end).trim(),name,hit[1],quantity,entry.days,!timed);
+   if(!update)break;
+   if(update.width){
+    const start=at+change[0].lastIndexOf(change[1])+update.offset;
+    entry.spans.push([start,start+update.width]);handled.add(start);
+   }
+   at+=change[0].length-(statement.length-end);active=true;
+   if(update.observed){
+    // 같은 날 이미 밝힌 수량은 유지하지만, 어제의 수를 오늘 확인된 값으로 복사하지 않는다.
+    if(day&&day!=='오늘'&&!entry.days.has('오늘'))quantity=undefined;
+    continue;
+   }
+   quantity=update.quantity;entry.days.set('오늘',quantity);
+  }
+  entry.latest=quantity;facts.set(key,entry);
+ }
+ return facts;
+}
+function stockState(model,answer){
+ let state=countMatch;
+ for(const [day,quantity] of model.days){
+  let actual=answer.latest;
+  if(day!==undefined)actual=answer.days.has(day)?answer.days.get(day):answer.days.get(undefined);
+  else if(model.days.size>1){
+   const initial=[...answer.days.keys()].find(d=>d!=='오늘');
+   actual=answer.days.get(initial);
+  }
+  if(quantity===undefined||actual===undefined)state=countIncomplete;
+  else if(quantity!==actual)return countConflict;
+ }
+ return state;
+}
+// 이미 품목·단위·시점별로 비교한 숫자만 일반 수량 검사에서 뺀다. 음료 수 등 다른 수량은 그대로 대조한다.
+function withoutStock(line,spans){
+ for(const [start,end] of spans.sort((a,b)=>b[0]-a[0]))line=line.slice(0,start)+' '+line.slice(end);
+ return line;
+}
+// 밖에와 호응하는 잔량 술어의 부정만 흡수한다. '남아 있다'의 상태 보조 용언도 같은 재고를 가리킨다.
+const restrictedStock=/^밖에(?:는)?\s*(?:없(?=습|었|어|다|네|죠|지요|고|음)|(?:안\s+남|남(?:아\s*있)?(?:지(?:는|도)?|진)\s*않)(?=았|습|아|다|네|죠|지요|고|음))/u;
+const inventoryPredicate=new RegExp('^(?:[은는이가]|만|도|뿐)?\\s*(?:'+copula+'(?=[\\s.,!?…，]|$)|있|남(?:았|아|습|는|게|을)|[.,!?…，]|$)','u');
+const itemCounters=new Set(['개','잔','권','장','마리','봉지','그릇','가지']);
+const groupUnits=new Set(['팀','학급','반','조','테이블','책상','좌석','객실','교실']);
+const generalPerson=/^(?:모두|여러분|사람|분|저|나|우리|저희)$/u;
+const personalRole=/^(?:참가자|참석자|신청자|학생|회원|직원|고객|손님|선생|교수|성인|어린이|봉사자|방문객)(?:분|님)?$/u;
+function distributionRecipient(raw,count='1',unit){
+ const name=raw?.replace(/들$/u,'');
+ const human=generalPerson.test(name)||personalRole.test(name)||/^[가-힣]{2,}생(?:분|님)?$/u.test(name);
+ const basis=unit||(human?'명':groupUnits.has(name)?name:undefined);
+ return {name,count,unit:/^(?:명|사람|인)$/u.test(basis)?'명':basis};
+}
+// 품목의 수·단위와 누구의 몫인지 따로 기록한다. 전체 금액이나 접수 시간에는 배분 근거가 없다.
+function allocationEvidence(line,aliases,evidence){
+ const quantities=new Map(),parts=[],denominators=new Set();
+ if(!needsCountEvidence(line))return {quantities,parts,denominators};
+ const hits=[...line.matchAll(quantityWithUnit)];
+ const heads=[...line.matchAll(allocationHead)].filter(head=>{
+  if(head.groups.each!=='각각')return true;
+  const prefix=line.slice(0,head.index).split(speechBoundary).at(-1).trim();
+  return !ownerListSeparator.test(prefix)&&!/[을를]$/u.test(prefix);
+ });
+ for(const [i,head] of heads.entries()){
+  const start=head.index+head[0].length,limit=heads[i+1]?.index??line.length;
+  const clause=line.slice(start,limit).split(speechBoundary,1)[0],{count,unit,member}=head.groups;
+  const groupMember=member==='개개인';
+  const name=groupMember?receiverWord(line,head.index,true,evidence.settings):member?qualifiedRecipient(member,line.slice(0,head.index).trimEnd(),evidence.settings):receiverWord(line,head.index,count,evidence.settings);
+  const recipient=distributionRecipient(name,count,groupMember?'명':unit);
+  const itemList=allocatedList.test(clause);
+  let end=0,previousUnit,previousTopic=false;
+  for(const hit of clause.matchAll(quantityWithUnit)){
+   const gap=clause.slice(end,hit.index),after=clause.slice(hit.index+hit[0].length);
+   if(!objectCounters.has(hit[1])||after.startsWith('당')||distributionTotal.test(gap))break;
+   const join=end&&distributedNext.exec(gap);
+   const nextRecipient=join&&lastDative(gap.slice(join[0].length),evidence);
+   if(end&&!join)break;
+   if(nextRecipient&&recipientName(nextRecipient.name)!==recipientName(recipient.name))break;
+   const topic=distributionSubject.test(join?gap.slice(join[0].length):gap);
+   if(end&&(!itemList||topic)&&inventorySubject.test(gap)&&(inventoryPredicate.test(after)||restrictedStock.test(after)))break;
+   const parallel=previousTopic&&previousUnit===hit[1];
+   let needsItem=false;
+   if(end&&topic&&!parallel&&!givingPredicate.test(after)&&!(previousUnit===hit[1]&&/^(?:[을를])?\s+받/u.test(after))){
+    if(!itemCounters.has(hit[1]))break;
+    // '쿠폰은 세 장'은 품목일 수도 있다. 반대쪽 발화에서 같은 품목이 대응될 때만 배분 근거로 쓴다.
+    needsItem=true;
+   }
+   if(!end&&count){
+    denominators.add(head.index);
+    parts.push({at:head.index,end:start});
+   }
+   quantities.set(start+hit.index,{recipient,needsItem});
+   previousUnit=hit[1];previousTopic=topic;end=hit.index+hit[0].length;
+  }
+ }
+ for(const hit of hits){
+  const end=hit.index+hit[0].length;
+  const explicitEach=line.startsWith('씩',end);
+  if(!quantities.has(hit.index)&&objectCounters.has(hit[1])&&(explicitEach||/(?:^|\s)각\s*$/u.test(line.slice(0,hit.index)))){
+   const prefix=line.slice(0,hit.index).split(speechBoundary).at(-1);
+   const dative=lastDative(prefix,evidence);
+   // 수령인 없이 '사과와 배를 각 한 개'라고 하면 각은 두 품목을 가리킨다.
+   if(!explicitEach&&(!dative||ownerListSeparator.test(prefix.slice(dative.end))))continue;
+   const topic=prefix.match(/^\s*(?:각\s+)?([\p{L}]+?)(?:들)?(?:은|는|이|가)\s+[\p{L}]/u);
+   const place=[...prefix.matchAll(/(?:^|\s)각\s+([\p{L}]+?)에(?:는|도)?(?=\s)/gu)].at(-1);
+   const target=place&&(!dative||place.index>dative.at)?{name:place[1],unit:place[1]}:dative;
+   quantities.set(hit.index,{recipient:distributionRecipient(target?.name||topic?.[1],undefined,target?.unit),unresolved:target?.unresolved,exclusive:target?.exclusive});
+  }
+  // 재고 '세 개뿐입니다'에서 뿐은 남은 수를 한정하고 수량 자체는 그대로다.
+  const stockOnly=(line.startsWith('뿐',end)&&inventoryPredicate.test(line.slice(end))||restrictedStock.test(line.slice(end)))
+   &&inventorySubject.test(line.slice(0,hit.index).split(countClause).at(-1));
+  if(quantities.has(hit.index)||stockOnly)parts.push({at:hit.index,end,amount:hit[0]});
+ }
+ if(aliases.size)for(const {recipient} of quantities.values()){
+  const name=aliases.get(recipient.name);
+  if(!name)continue;
+  if(!recipient.unit||recipient.unit===recipient.name)recipient.unit=groupUnits.has(name)?name:undefined;
+  recipient.name=name;
+ }
+ return {quantities,denominators,parts:parts.sort((a,b)=>a.at-b.at)};
+}
+function allocationChunks(line,view){
+ if(!view?.parts.length)return chunksOf(line);
+ const chunks=[];
+ let at=0;
+ for(const part of view.parts){
+  chunks.push(...chunksOf(line.slice(at,part.at)));
+  if(part.amount)chunks.push(part.amount);
+  at=part.end;
+ }
+ chunks.push(...chunksOf(line.slice(at)));
+ return chunks;
+}
+// 수치 또는 분모가 명시적으로 어긋날 때와 지시한 대상만으로 결론을 내릴 수 없을 때를 구별한다.
+const countMatch=0,countIncomplete=1,countUnclear=2,countConflict=3;
+const recipientName=name=>name?.replace(/(?:분|님)$/u,'');
+function compareRecipient(expected,heard,identified,roles,heardRoles){
+ if(!expected||!heard)return expected||heard?countConflict:countMatch;
+ const a=expected.recipient,b=heard.recipient;
+ if(a.count!==b.count)return countConflict;
+ if(expected.unresolved||heard.unresolved)return countUnclear;
+ if(a.unit&&b.unit&&a.unit!==b.unit)return countConflict;
+ const onlyPart=(part,all)=>part&&all&&recipientName(part).endsWith(' '+recipientName(all));
+ if(heard.exclusive&&onlyPart(b.name,a.name)||expected.exclusive&&onlyPart(a.name,b.name))return countConflict;
+ if(a.name!==b.name&&(roles.size>1&&b.name==='모두'||heardRoles.size>1&&a.name==='모두'))return countConflict;
+ if(a.name&&b.name&&a.name!==b.name){
+  if(recipientName(a.name)!==recipientName(b.name)){
+   // 한 집단의 몫은 '여러분께'나 '저는 … 받습니다'로 말할 수 있다. 역할이 둘이면 어느 쪽인지 확인한다.
+   if(groupUnits.has(a.name)||groupUnits.has(b.name))return a.unit&&b.unit?countConflict:countUnclear;
+   // '마다'만으로는 사람이 분모인지 알 수 없다. 일반 사람말은 개인 배분 근거가 있을 때 일치한다.
+   if(a.unit!=='명'||b.unit!=='명'||roles.size>1||!generalPerson.test(a.name)&&!generalPerson.test(b.name)){
+    return roles.has(a.name)&&roles.has(b.name)?countConflict:countUnclear;
+   }
+  }
+ }
+ return (expected.needsItem||heard.needsItem)&&!identified?countUnclear:countMatch;
+}
+function objectCounts(line,aliases,view){
+ const hits=[...line.matchAll(quantityWithUnit)];
+ const listed=respectiveOwners(line,hits),shared=sharedAmounts(line,hits);
+ return hits.flatMap((hit,i)=>{
+  const [amount,unit]=hit;
+  if(!objectCounters.has(unit)||view?.denominators.has(hit.index))return [];
+  const start=hit.index,end=start+amount.length;
+  const after=line.slice(end,hits[i+1]?.index);
+  // 한 사람당 주는 수('두 잔씩')와 전체 수('두 잔')를 구분한다. 증감의 크기는 별개다.
+  const perPerson=after.startsWith('씩');
+  const tail=perPerson?after.slice(1):after;
+  if(countListEnd.test(tail))return [];
+  const prior=hits[i-1];
+  const between=line.slice(prior?prior.index+prior[0].length:0,start);
+  let before=between.split(speechBoundary).at(-1).split(countClause).at(-1);
+  // '공책과 교재를 총 두 권씩'의 두 권은 각 품목의 수가 아니라 한 사람이 받는 두 품목의 합계다.
+  const total=perPerson&&distributionTotal.exec(before.trimEnd());
+  const combined=total&&!before.slice(total.index+total[0].length).trim()&&sharedList.exec(before.slice(0,total.index)+' 각각');
+  const summedItems=combined&&!recipientListEnd.test(combined[1]);
+  if(summedItems)before=before.slice(0,total.index)+' 총';
+  // 두 잔은 커피로 정했고 / 두 잔은 커피예요. 두 경우 모두 조사나 서술격 앞 명사구가 대상이다.
+  const sharedPredicate=prior&&/^[이가]\s/u.test(tail)&&joinedCountRow.test(between)&&before.trim();
+  const following=sharedPredicate?undefined:namedAfterCount.exec(tail)?.groups.owner;
+  // '오전에 학생 두 명이 발표자다'의 시간대·학생과 발표자라는 속성은 같은 수의 근거다.
+  // 각각의 두 목록을 이미 짝지었다면 그 위치에서 밝힌 대상만 쓴다.
+  const sources=listed.has(start)?[listed.get(start)]:[before,following].filter(Boolean);
+  const heads=new Set();
+  const groups=sources.map(source=>{
+   const labels=new Set();
+   const named=source.trim().replace(/(?:^|\s)(?:각|각각|총)$/u,'').trimEnd().replace(/\s+(?:재고|잔량|여분)[은는이가]?$/u,'');
+   const head=named.match(/[\p{L}\p{N}]+$/u)?.[0];
+   if(head&&!slotSuffix.test(head)&&!/(?:에서|에|에는|에서는)$/u.test(head)){
+    for(const word of [head,head.replace(labelParticle,'')])heads.add(aliases.get(word)||word);
+   }
+   if(source===before&&prior&&/^(?:시|분|번)$/u.test(prior[1])&&between===before)labels.add(prior[0]);
+   for(const word of source.match(/[\p{L}\p{N}]+/gu)||[]){
+    if(slotSuffix.test(word))continue;
+    for(const form of [word,word.replace(labelParticle,'')]){
+     if(form)labels.add(aliases.get(form)||form);
+    }
+   }
+   return [...labels];
+  });
+  // ‘3명이 발표합니다’의 주어역은 ‘발표자 3명’과 같다. 목적어나 서술어가 다른 문장은 별도다.
+  const acting=/^(?:이|가|은|는)\s+([가-힣]{2,}?)(?:합니다|했습니다|해요|했어요|한다|했다|하겠|하시|할\s)/u.exec(tail);
+  if((unit==='명'||unit==='사람')&&acting&&!sharedPredicate){
+   const role=acting[1]+'자';
+   groups.push([role]);heads.add(role);
+  }
+  const allocation=view?.quantities.get(start);
+  const recipient=allocation?.recipient.name;
+  if(recipient){
+   for(let j=0;j<groups.length;j++)groups[j]=groups[j].filter(word=>word.replace(labelParticle,'')!==recipient);
+   groups.push([recipient]);
+  }
+  if(unit==='원'&&/(?:총액|총비용|전체\s*비용)/u.test(before)){groups.push(['총액']);heads.add('총액');}
+  const fact={amount:(summedItems?'총':'')+amount+(perPerson&&!allocation?'씩':''),groups,heads,allocation,action:tail.match(/^(?:[은는이가을를])?\s+([가-힣]+)/u)?.[1]};
+  if(!shared.has(start))return [fact];
+  return shared.get(start).map(name=>{
+   const owner=aliases.get(name)||name;
+   return {...fact,groups:recipient?[[owner],[recipient]]:[[owner]],heads:new Set([owner])};
+  });
+ });
+}
+function countAliases(spec){
+ const aliases=new Map();
+ for(const key of spec.keys||[])for(const alt of key.alts||[]){
+  if(/^[가-힣]+$/u.test(key.word)&&/^[가-힣]+$/u.test(alt))aliases.set(alt,key.word);
+ }
+ return aliases;
+}
+function objectCountMismatch(spec,models,line,views,verifyOwners=false,aliases=countAliases(spec)){
+ // 명시된 수량 쌍은 모집 대상과 그중 참석 인원, 학기별 수량까지 구별하는 짝 판정기가 검산했다.
+ const scoredRows=(spec.orderedPairs||[]).map(([owner,value])=>({names:choices(owner),values:choices(value).map(numberText)}));
+ const inTable=item=>scoredRows.some(row=>row.values.includes(item.amount)&&item.groups.some(labels=>row.names.some(name=>labels.includes(name))));
+ const heard=objectCounts(line,aliases,views?.get(line));
+ const heardRoles=views?new Set(heard.map(item=>item.allocation?.recipient.name).filter(Boolean)):null;
+ if(!heard.length)return countMatch;
+ let bestCoverage=0,result=verifyOwners?countIncomplete:countMatch;
+ for(const model of models){
+  const expected=objectCounts(model,aliases,views?.get(model)).filter(item=>!inTable(item));
+  if(!verifyOwners&&expected.length<2&&!expected.some(item=>item.allocation)&&!heard.some(item=>item.allocation))continue;
+  const ownersByWord=new Map();
+  const roles=views?new Set(expected.map(item=>item.allocation?.recipient.name).filter(Boolean)):null;
+  for(const item of expected){
+   // 공통말 '학생'은 두 행 모두와 일치하므로 오전·오후를 가르는 근거가 되지 않는다.
+   for(const word of new Set(item.groups.flat()))ownersByWord.set(word,ownersByWord.has(word)?null:item);
+  }
+  let coverage=0,state=countMatch;
+  const filled=new Set();
+  for(const actual of heard){
+   const owners=new Set();
+   for(const labels of actual.groups){
+    const matches=new Set(labels.map(word=>ownersByWord.get(word)).filter(Boolean));
+    if(matches.size>1&&actual.allocation){
+     // '오늘은 학생에게'가 다른 행에도 걸려도 고유한 품목이 있으면 그 지급 수량을 확인한다.
+     const byItem=[...matches].filter(item=>item.allocation&&[...actual.heads].some(head=>item.heads.has(head)));
+     if(byItem.length===1)owners.add(byItem[0]);
+    }else if(matches.size===1)owners.add(matches.values().next().value);
+   }
+   const identified=owners.size>0;
+   if(!identified&&actual.allocation&&expected.length===1)owners.add(expected[0]);
+   if(!owners.size){
+    const unlabelled=verifyOwners&&!actual.groups.flat().length&&actual.action;
+    const same=expected.filter(item=>item.amount===actual.amount&&(actual.allocation||item.allocation||unlabelled&&item.action===actual.action));
+    if(unlabelled&&same.length===1&&same[0].action===actual.action)filled.add(same[0]);
+    if(same.length===1)owners.add(same[0]);
+   }
+   if(!owners.size)continue;
+   if(identified)for(const owner of owners){
+    // 같은 수령인이나 '오늘'이 겹쳐도 서로 다른 품목을 같은 것으로 보지 않는다.
+    if(!owner.heads.size||!actual.heads.size||[...actual.heads].some(head=>owner.heads.has(head)))filled.add(owner);
+   }
+   // 공통 직무는 어느 행인지를 정하지 않는다. 서로 다른 대상이 앞뒤에서 특정되면 두 근거를 모두 확인한다.
+   coverage++;
+   for(const owner of owners){
+    const match=owner.amount===actual.amount?compareRecipient(owner.allocation,actual.allocation,identified,roles,heardRoles):countConflict;
+    state=Math.max(state,match);
+   }
+  }
+  if(verifyOwners&&state===countMatch&&expected.some(item=>!filled.has(item)&&item.groups.some(labels=>labels.length)))state=countIncomplete;
+  // 두 대상을 모두 밝힌 답에 대해 한 대상만 우연히 겹치는 다른 허용 문장은 근거가 될 수 없다.
+  if(coverage>bestCoverage){bestCoverage=coverage;result=state;}
+  else if(coverage===bestCoverage)result=Math.min(result,state);
+ }
+ return result;
+}
+const listedCounterParticle=new RegExp('(?<=\\d(?:'+counters+')(?:씩)?)(?:와|과|하고|이랑|랑)$','u');
+const chunksOf=value=>(numberText(value).replace(/(\d)\s+(?=[가-힣])/g,'$1').match(/\d+(?:\.\d+)?[가-힣]*/g)||[]).map(chunk=>chunk.replace(STRIP,'').replace(listedCounterParticle,''));
 /** 들은 말의 숫자 덩이(들린 허용 표현의 덩이는 뺌)가 모범 · 허용 변형에 없으면 어긋난다 — 노트 없이 통과하되 확실한 통과로 세지 않는다.
  *  들린 허용 표현의 덩이는 맞춘 것이고, 숫자 없는 꼴로 들렸으면(「300명」 대신 「삼백 명」) 그 칸 대표 말의 덩이도 맞춘 것이다.
  *  들린 칸의 덩이는 모범 · 변형 쪽에서도 뺀다(「밤」이 들렸다고 같은 칸 「8시」를 다른 자리 「8명」의 근거로 쓰지 않는다). */
-function numberOff(spec,heard){
- const heardChunks=chunksOf(heard);
- if(!heardChunks.length)return false;
- const heardSlots=(spec.keys||[]).map(key=>({key,words:[key.word,...(key.alts||[])]})).map(slot=>({...slot,heard:slot.words.filter(word=>said(word,heard))})).filter(slot=>slot.heard.length);
- const spoken=new Set(heardSlots.flatMap(({key,heard:words})=>[...words,...(words.some(word=>!digitsOf(word).length)?[key.word]:[])].flatMap(chunksOf)));
- // 들린 칸과는 앞부분으로 견준다 — 허용 표현 「8시부터 10시」가 들렸으면 받아 적은 「10시까지」도 그 칸의 덩이다.
- const inSlot=(chunk,set)=>set.has(chunk)||[...set].some(head=>chunk.startsWith(head)&&/^[가-힣]/.test(chunk.slice(head.length)));
- const rest=heardChunks.filter(chunk=>!inSlot(chunk,spoken));
- if(!rest.length)return false;
- const slotChunks=new Set(heardSlots.flatMap(slot=>slot.words.flatMap(chunksOf)));
- const covered=new Set([spec.line,...(spec.variants||[])].flatMap(chunksOf).filter(chunk=>!inSlot(chunk,slotChunks)));
- return rest.some(chunk=>!covered.has(chunk));
+
+const predicateAmount=new RegExp('(?<![\\p{L}\\p{N}])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉)('+copula+')(?![\\p{L}\\p{N}])','gu');
+function positiveChunks(line,view){
+ const value=allocationChunks(line,view);
+ if(line.includes('각')){
+  const hits=[...line.matchAll(quantityWithUnit)],shared=sharedAmounts(line,hits);
+  for(const hit of hits){
+   const owners=shared.get(hit.index);
+   if(owners)for(let i=1;i<owners.length;i++)value.push(hit[0]);
+  }
+ }
+ for(const m of line.matchAll(predicateAmount))value.push(String(nativeOnes[m[1]]));
+ return value;
 }
-function keyCheck(spec,heard){
+const countedCopula=new RegExp('^'+copula+'(?=[\\s,.!?…，]|$)','u');
+const countablePredicate=new Set(['명','사람','개','마리','팀','곳','권','장','봉지','그릇','잔','가지']);
+// '참가자는 둘입니다'의 주어와 '참가자는 2명입니다'의 주어를 직접 대조한다.
+// 시각·기간·비율의 단위는 생략된 사람/물건 수로 확정할 수 없다.
+function predicateFacts(line,aliases){
+ const facts=[];
+ function record(at,length,value,unit){
+  const before=line.slice(0,at).split(speechBoundary).at(-1).split(/[,，]/u).at(-1).trim();
+  const subject=before.match(/(?:^|\s)([\p{L}\p{N}]+?)(?:은|는|이|가)$/u);
+  const place=subject&&before.slice(0,subject.index).match(/(?:^|\s)([\p{L}\p{N}]+?)(?:에서는|에는|에서|에)(?:\s|$)/u)?.[1];
+  const name=subject&&[place,aliases.get(subject[1])||subject[1]].filter(Boolean).join(' ');
+  facts.push({at,length,value,unit,name});
+ }
+ for(const m of line.matchAll(predicateAmount))record(m.index,m[1].length,String(nativeOnes[m[1]]));
+ for(const m of line.matchAll(quantityWithUnit)){
+  if(countedCopula.test(line.slice(m.index+m[0].length)))record(m.index,m[0].length,m[0].slice(0,-m[1].length),m[1]);
+ }
+ return facts;
+}
+function resolvePredicateUnits(line,facts,other){
+ let state=countMatch;
+ // 원문의 수치는 그대로 두고, 숫자 비교용 문장에서만 생략한 단위를 상대 문장의 같은 주어에 붙인다.
+ for(const fact of facts.filter(item=>!item.unit).reverse()){
+  const exact=fact.name?other.filter(item=>item.name===fact.name):[];
+  const possible=exact.length?exact:other.filter(item=>item.value===fact.value);
+  if(!possible.length)continue;
+  const match=possible.find(item=>item.value===fact.value);
+  if(exact.length&&!match)return {line,state:countConflict};
+  const peer=match||possible[0];
+  if(!exact.length||peer.unit&&!countablePredicate.has(peer.unit))state=countIncomplete;
+  if(peer.unit)line=line.slice(0,fact.at)+fact.value+peer.unit+line.slice(fact.at+fact.length);
+ }
+ return {line,state};
+}
+// 같은 품목에 대해 '각각 세 권이 아니라 두 권'이라고 하면 앞 수를 철회한다.
+// '총 두 권'은 수뿐 아니라 그 수가 적용되는 대상도 바꾼다.
+const replacingCount=/^(?:씩)?[은는이가]?\s*(?:아니라|아니고|아닌|말고|대신(?:에)?)\s*[,，]?\s*/u;
+function replacedItemCounts(line){
+ const hits=[...line.matchAll(quantityWithUnit)],shared=sharedAmounts(line,hits);
+ for(let i=hits.length-2;i>=0;i--){
+  const hit=hits[i],next=hits[i+1],names=shared.get(hit.index);
+  if(!names||recipientListEnd.test(names.at(-1)))continue;
+  const end=hit.index+hit[0].length,between=line.slice(end,next.index),link=replacingCount.exec(between);
+  if(!link)continue;
+  const bridge=between.slice(link[0].length).trim();
+  if(speechBoundary.test(bridge))continue;
+  const list=sharedList.exec(line.slice(0,hit.index));
+  const total=distributionTotal.exec(bridge)?.[0]===bridge&&bridge!=='';
+  // 새 품목을 열거하면 그 이름을 쓴다. 품목이 생략된 새 수는 앞의 '각각'을 이어받는다.
+  const keep=total||/^(?:각|각각)$/u.test(bridge)?list.index+list[1].length+1:bridge?list.index:hit.index;
+  line=line.slice(0,keep)+(bridge?bridge+' ':'')+line.slice(next.index);
+ }
+ return line;
+}
+function numberComparison(spec,heard,models,read,pairMissing){
+ if(spec.orderedPairs?.length||![heard,...models].some(line=>inventorySubject.test(line)&&/어제|그제|오늘|현재|지금|이제/u.test(line)))return ordinaryNumbers(spec,heard,models,read,pairMissing);
+ if(models.includes(heard))return countMatch;
+ const actual=stockFacts(heard);
+ if(!actual.size)return ordinaryNumbers(spec,heard,models,read,pairMissing);
+ let best=countConflict;
+ for(const model of models){
+  const sourceSpans=[],answerSpans=[];let state=countMatch;
+  for(const [item,expected] of stockFacts(model)){
+   const answer=actual.get(item);
+   if(!answer)continue;
+   state=Math.max(state,stockState(expected,answer));
+   sourceSpans.push(...expected.spans);answerSpans.push(...answer.spans);
+  }
+  if(state===countConflict)continue;
+  const other=ordinaryNumbers(spec,withoutStock(heard,answerSpans),[withoutStock(model,sourceSpans)],read,pairMissing);
+  best=Math.min(best,Math.max(state,other));
+  if(best===countMatch)break;
+ }
+ return best;
+}
+function ordinaryNumbers(spec,heard,models,read,pairMissing){
+ if(!spec.orderedPairs?.length){
+  const corrected=line=>line.includes('각')&&/아니[라고]|아닌|말고|대신/u.test(line);
+  if(corrected(heard))heard=replacedItemCounts(heard);
+  if(models.some(corrected))models=models.map(line=>corrected(line)?replacedItemCounts(line):line);
+ }
+ if(spec.orderedPairs?.length||![heard,...models].some(line=>line.includes('각')&&/각각|각\s/u.test(line)))return compareNumberReadings(spec,heard,models,read,pairMissing);
+ const answer=itemReadings(heard),targets=models.map(itemReadings);
+ if(answer.items===heard&&targets.every((m,i)=>m.items===models[i])&&answer.allocated===heard&&targets.every((m,i)=>m.allocated===models[i]))return compareNumberReadings(spec,heard,models,read,pairMissing);
+ let best=countConflict;
+ for(const target of targets){
+  const items=compareNumberReadings(spec,answer.items,[target.items],read,pairMissing);
+  let result=items;
+  if(answer.items!==answer.allocated||target.items!==target.allocated){
+   const allocated=compareNumberReadings(spec,answer.allocated,[target.allocated],read,pairMissing);
+   // 여러 명에게 각각 두 개씩인 경우 품목별 수와 한 사람의 몫이 모두 가능하다.
+   // 한쪽만 '씩'을 생략하여 두 해석의 판정이 갈리면 독립 성공을 보류한다.
+   result=(answer.group||target.group)&&items===countMatch&&allocated!==countMatch?countUnclear:Math.min(items,allocated);
+  }
+  best=Math.min(best,result);
+  if(best===countMatch)break;
+ }
+ return best;
+}
+function compareNumberReadings(spec,heard,models,read,pairMissing){
+ if(spec.orderedPairs?.length||![heard,...models].some(line=>line.search(predicateAmount)!==-1))return compareNumberChunks(spec,heard,models,read,pairMissing);
+ if(models.includes(heard))return countMatch;
+ const aliases=countAliases(spec),said=predicateFacts(heard,aliases);
+ let best=countConflict;
+ for(const model of models){
+  const expected=predicateFacts(model,aliases);
+  const answer=resolvePredicateUnits(heard,said,expected),target=resolvePredicateUnits(model,expected,said);
+  const paired=Math.max(answer.state,target.state);
+  if(paired===countConflict)continue;
+  const checked=compareNumberChunks(spec,answer.line,[target.line],read,pairMissing);
+  best=Math.min(best,Math.max(paired,checked));
+  if(best===countMatch)break;
+ }
+ return best;
+}
+function compareNumberChunks(spec,heard,models,read,pairMissing){
+ if(ownedTurnPredicate.test(heard)&&!countedTurnPredicate.test(heard)&&models.every(line=>countedTurnPredicate.test(line)&&!ownedTurnPredicate.test(line)))return countConflict;
+ if(models.includes(heard))return countMatch;
+ const lines=[heard,...models];
+ const aliases=countAliases(spec);
+ const evidence=lines.some(needsCountEvidence)?recipientEvidence(lines):null;
+ const views=evidence?new Map(lines.map(line=>[line,allocationEvidence(line,aliases,evidence)])):null;
+
+ const table=Boolean(spec.orderedPairs?.length);
+ const heardChunks=table?allocationChunks(heard,views?.get(heard)):positiveChunks(heard,views?.get(heard));
+ const chunksFor=m=>table?allocationChunks(m,views?.get(m)):positiveChunks(m,views?.get(m));
+ const rows=models.map(m=>({m,chunks:chunksFor(m)}));
+ if(!heardChunks.length&&(table||rows.some(row=>!row.chunks.length)))return countMatch;
+ const heardSlots=(spec.keys||[]).map(key=>({key,words:[key.word,...(key.alts||[])]})).map(slot=>({...slot,heard:slot.words.filter(word=>said(word,heard,read))})).filter(slot=>slot.heard.length);
+ const spoken=new Set(heardSlots.flatMap(({key,heard:words})=>[...words,...(words.some(word=>!digitsOf(read(word)).length)?[key.word]:[])].flatMap(word=>chunksOf(read(word)))));
+ // 들린 칸과는 앞부분으로 견준다 — 허용 표현 「8시부터 10시」가 들렸으면 받아 적은 「10시까지」도 그 칸의 덩이다.
+ const inSlot=(chunk,set)=>set.has(chunk)||[...set].some(head=>chunk.startsWith(head)&&slotSuffix.test(chunk.slice(head.length)));
+ const rest=heardChunks.filter(chunk=>!inSlot(chunk,spoken));
+
+ const slotChunks=new Set(heardSlots.flatMap(slot=>slot.words.flatMap(word=>chunksOf(read(word)))));
+ const withoutSlots=chunks=>chunks.filter(chunk=>!inSlot(chunk,slotChunks));
+ if(table){
+  const objects=pairMissing?countMatch:objectCountMismatch(spec,models,heard,views,false,aliases);
+  const covered=new Set(rows.flatMap(row=>withoutSlots(row.chunks)));
+  return rest.some(chunk=>!covered.has(chunk))?countConflict:objects;
+ }
+ // 한 모범의 각 수량을 한 번씩만 대조한다. 승인 변형끼리 값을 합쳐 답을 만들 수 없다.
+ if(models.length>1&&objectCountMismatch(spec,models,heard,views,false,aliases)===countConflict)return countConflict;
+ // 같은 수가 두 대상에 나오면 한 번 들린 허용 키는 한 자리만 채운다.
+ const afterKeys=(chunks,heardSide)=>{
+  let left=chunks.slice();
+  for(const slot of heardSlots){
+   const forms=heardSide?slot.heard:slot.words;
+   const groups=forms.map(word=>chunksOf(read(word))).filter(values=>values.length).sort((a,b)=>b.length-a.length);
+   for(const group of groups){
+    const next=left.slice();
+    let matched=true;
+    for(const head of group){
+     const at=next.findIndex(chunk=>chunk===head||chunk.startsWith(head)&&slotSuffix.test(chunk.slice(head.length)));
+     if(at===-1){matched=false;break;}
+     next.splice(at,1);
+    }
+    if(matched){left=next;break;}
+   }
+  }
+  return left;
+ };
+ const spokenValues=afterKeys(heardChunks,true);
+ let best=countConflict;
+ for(const {m,chunks} of rows){
+  const remaining=afterKeys(chunks,false);
+  const covered=new Set(remaining);
+  if(spokenValues.some(chunk=>!covered.has(chunk)))continue;
+  const checkOwners=remaining.length>0||spokenValues.length>0;
+  const objects=objectCountMismatch(spec,[m],heard,views,checkOwners,aliases);
+  if(objects===countConflict)continue;
+  for(const chunk of spokenValues){
+   const at=remaining.indexOf(chunk);
+   if(at!==-1)remaining.splice(at,1);
+  }
+  const state=Math.max(remaining.length?countIncomplete:countMatch,objects);
+  if(state===countMatch)return state;
+  best=Math.min(best,state);
+ }
+ // 적힌 변형들이 각각 보증한 사실이라도 어느 한 변형도 모두 설명하지 못하면 확신만 보류한다.
+ if(best===countConflict&&models.length>1){
+  const allowed=new Set(rows.flatMap(row=>withoutSlots(row.chunks)));
+  if(rest.every(chunk=>allowed.has(chunk)))return countIncomplete;
+ }
+ return best;
+}
+function keyCheck(spec,heard,read){
  const missing=[],unsure=[],names=spec.names||[];
  for(const key of spec.keys||[]){
   const words=[key.word,...(key.alts||[])].filter(Boolean);
   if(!words.length||names.some(n=>n&&words.some(w=>w.includes(n))))continue;
-  if(words.some(w=>said(w,heard)))continue;
+  if(words.some(w=>said(w,heard,read)))continue;
   // 없다고 보는 것: 한 어절이면 덜 닮았을 때. 여러 어절이면 세 음절 이상 어절 하나가 없거나 어절이 모두 없을 때 — 「있어요」 같은 끝말이 닮아
   // 「질문이 있어요」가 남아 보이는 일을 막고, 「제출 기한」에서 짧은 「제출」만 빠진 것은 단정하지 않는다.
   const absent=w=>{
@@ -192,7 +1391,20 @@ const NEGATIONS=Object.freeze([
  ['없',/없(어|습|는|다|으|었|네|죠|음)/],
  ['아니',/아니(에|예|었)|아닙니|아닌/],
 ]);
-const negationsIn=value=>NEGATIONS.filter(([,re])=>re.test(String(value??''))).map(([name])=>name);
+function negationsIn(value){
+ let line=String(value??'');
+ // '세 개밖에 없습니다'는 재고가 세 개라는 서술이다. 같은 답의 다른 부정은 그대로 확인한다.
+ if(line.includes('밖에')){
+  line=numberText(line);
+  for(const hit of [...line.matchAll(quantityWithUnit)].reverse()){
+   const end=hit.index+hit[0].length,limit=restrictedStock.exec(line.slice(end));
+   if(limit&&inventorySubject.test(line.slice(0,hit.index).split(countClause).at(-1))){
+    line=line.slice(0,end)+line.slice(end+limit[0].length);
+   }
+  }
+ }
+ return NEGATIONS.filter(([,re])=>re.test(line)).map(([name])=>name);
+}
 /**
  * 들은 말과 모범의 부정이 어긋나는가. 들은 말의 부정이 모범 · 허용 변형에도, 들은 말 안에서 찾은 허용 표현에도 없거나, 모범과 허용 변형이 모두 부정인데 들은 말에 부정이 없으면 어긋난다.
  * 허용 표현의 부정은 그 표현을 실제로 말했을 때만 받는다 — 「선생님이 아니었으면」을 허용했다고 「덕분이 아니에요」의 「아니」까지 받지 않는다(11-03 아르곤 drama-ep01-r14).
@@ -204,6 +1416,2683 @@ function negationOff(spec,heard){
  const spoken=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]).filter(word=>negationsIn(word).length&&findIn(word,heard)>=HIT);
  const allowed=new Set([...models,...spoken].flatMap(negationsIn));
  return said.some(name=>!allowed.has(name))||(!said.length&&models.every(model=>negationsIn(model).length));
+}
+// 자모가 닮은 활용형을 뜻까지 같다고 보지 않는다. 어절 전체를 읽어 「닫다」와 「깨닫다」,
+// 「작은」과 「작년」을 가르고, 「열 명」의 열은 수사 정규화 뒤에 대조한다.
+const predicateTail='(?:다|요|니다|습니다|습니까|니까|니까요|니다만|는|은|을|게|게요|게도|지|진|지는|지도|고|고요|고자|으며|며|으?면서|으?므로|으면|면|어서|아서|서|어|아|어요|아요|세요|으세요|었다|았다|었다고|았다고|다고|다고요|더니|더라고요|던|지만|더라도|도록|기|기를|기로|네요|군요|나|는데|는데요|은데|죠|지요|거나|다가|자|라|라서|음)';
+// 이미 활용이 끝난 관형형에는 어미를 한 번 더 붙이지 않는다(연+어 → 연어).
+const predicate=(stems,complete=stems)=>new RegExp('^(?:(?:'+stems+')'+predicateTail+'|(?:'+complete+'))$');
+const change='(?:지|진|질|집|져|졌)?'; // 높아지다, 낮아졌어요, 커집니다
+const timeWord=stem=>new RegExp('^'+stem+'(?:밥|때|시간|식사)?'+particle+'{0,3}'+copula+'?$');
+const opposites=[
+ [predicate('늘|늘었|늘어|늘어난|늘어나|늘어났|늘어납|늘어날|늘어남|느는|늘어난다|는다|늡|늘린|늘리|늘렸|늘립|늘릴|증가(?:했|합|한|할|하|해|했었)?'),predicate('줄|줄었|줄어|줄어든|줄어들|줄어들었|줄어듭|줄어드는|줄어든다|주는|준다|줍|줄인|줄이|줄였|줄입|줄일|감소(?:했|합|한|할|하|해|했었)?')],
+ [predicate('많|많이|많았|많아|많아지|많아진|많아졌|많아집'),predicate('적|적었|적어|적어지|적어진|적어졌|적어집')],
+ [timeWord('아침'),timeWord('저녁')],
+ [predicate('오르|올라|올랐|오른|오른다|오릅|오를|오름'),predicate('내리|내려|내렸|내린|내린다|내립|내릴|내림')],
+ [predicate('크|컸|큰|큰다|큽|클|큼|커'+change),predicate('작|작았|작을|작아'+change)],
+ [predicate('높|높았|높아'+change,'높이|높아|높아져|높아진|높아질'),predicate('낮|낮았|낮아'+change,'낮아|낮아져|낮아진|낮아질')],
+ [predicate('빠르|빨랐|빠른|빠릅|빠를|빨라'+change),predicate('느리|느렸|느린|느립|느릴|느려'+change)],
+ [predicate('들어가|들어갔|들어간|들어갈|들어갑|들어간다'),predicate('나오|나와|나왔|나온|나올|나옵|나온다')],
+ [predicate('켜|켰|켠|켤|켭|켠다'),predicate('끄|꺼|껐|끈|끌|끕|끈다')],
+ [predicate('열|열었|열어|열리|열려|열렸|열립|열린다|연다|엽','열어|여는|연|열린|열린다|열려|연다'),predicate('닫|닫았|닫아|닫힌|닫힌다|닫히|닫혀|닫혔|닫힙|닫는다')],
+];
+// 「열을 재다」「줄이 길다」「가 본 적이 있다」의 조사는 활용 어미가 아니다.
+const ambiguousStems=new Set(['늘','줄','적','열','열을','열은','줄이','줄을','줄은','줄게','줄게요','연을','연은','끈을','끈은']);
+const countSubject=/^(?:수|양|값|[가-힣]*(?:인원|인구|개수|건수|횟수|인원수|수량|규모|매출|예산|비용|시간|금액|비율|가격|속도|빈도))(?:[이가은는도]|만)$/;
+const degreeAdverb=/^(?:점점|점차|차츰|계속|조금씩|꾸준히|크게|많이|매년|갈수록|더)$/;
+function hasCountSubject(tokens,index){
+ const verbIndex=index;
+ while(index>0&&degreeAdverb.test(tokens[index-1]))index--;
+ if(index===0)return false;
+ const subject=tokens[index-1];
+ if(countSubject.test(subject))return true;
+ // 「팁은 손님이 계속 줍니다」의 팁은 건네는 물건이다. 사람 수가 줄었다는 말이 아니다.
+ if(index===verbIndex||!/^(?:손님|신청자|방문객|회원|참가자|이용자|고객)(?:들)?[이가은는도]$/.test(subject))return false;
+ // 단골 같은 꾸밈말이 사이에 있어도 '팁은'은 같은 절의 화제다. '이번 주는' 등 시간 화제는 제외한다.
+ for(let i=index-2;i>=0;i--){
+  const word=tokens[i];
+  if(!/^[가-힣]+$/.test(word)||/(?:지만|는데|으며|고)$/.test(word))break;
+  if(!/[을를은는]$/.test(word))continue;
+  if(/(?:에는|에서는|부터는|까지는)$/.test(word)||/^(?:주|달|해|날|학기|오늘|어제|내일|요즘|올해|이번|지난주|다음주|아침|저녁)[은는]$/.test(word))continue;
+  if(!opposites.some(axis=>axis.some(re=>re.test(word))))return false;
+ }
+ return true;
+}
+const amountComplement=new RegExp('^편'+copula+'$');
+const negationAdverb=/^(?:전혀|결코|절대|그리|그다지|별로|거의|도무지)$/u;
+// 모든 반의어 표면형을 한 번에 확인한다. 각 정규식에 이미 어절의 시작과 끝 경계가 있다.
+const oppositeForm=new RegExp(opposites.flat().map(pattern=>pattern.source).join('|'));
+function polarityTerms(value){
+ // 비교 기준과 기록 동사를 제외한다. 「보여 주는」「선생님이 준다」의 주다는
+ // 감소와 같은 꼴이므로, 「회원 수가 준다」처럼 수량 주어가 있을 때만 감소로 본다.
+ const words=value.replace(/(?<![가-힣])(아침|저녁)에\s*비(?:하면|해서?|하여)(?=\s)/g,'$1보다')
+  // ‘신청서에 적었습니다’는 목적어가 생략된 기록 동사다. ‘신청서에 적은 인원이 필요하다’의 관형형은 두 뜻이 가능하다.
+  .replace(writingPhrases,(_,destination)=>destination+' 기록')
+  .replace(/([가-힣]+[을를])\s+((?:[가-힣]+에(?:도|는|다(?:가)?)?\s+)?)적(?:어|었|고|는|기|지|으)[가-힣]*/g,'$1 $2');
+ const tokens=words.match(/[가-힣0-9]+|[^가-힣0-9\s]+/g)||[];
+ const terms=[];
+ let subject='',setting='',comparedTime='';
+ for(const [i,word] of tokens.entries()){
+  if(!/^[가-힣0-9]+$/.test(word)){
+   if(word!==','){subject='';setting='';comparedTime='';}
+   continue;
+  }
+  const timeBase=word.match(/^(아침|저녁)보다(?:는|도)?$/);
+  if(timeBase){comparedTime=timeBase[1];continue;}
+  // 「아침에는 손님이 많고 저녁에는 적어요」는 한 주어를 공유한다.
+  // 뒤 절에서 때나 장소만 바꾸면, 앞 절의 주어가 그대로 이어진다.
+  const placeOrTime=word.match(/^(.+?)(?:에서는|에는|에선|엔|에서|에)$/)||word.match(/^(아침|저녁)은$/);
+  const topic=word.match(/^(.+?)(?:이|가|은|는|도)$/);
+  const contrast=oppositeForm.test(word);
+  if(placeOrTime)setting=placeOrTime[1];
+  else if(topic&&!contrast)subject=topic[1];
+  if(ambiguousStems.has(word))continue;
+  const next=tokens[i+1]||'';
+  if(/^(?:씨|님)(?:이|가|은|는|을|를|과|와|께서)?$/.test(next))continue;
+  if(/^적[은을]$/.test(word)&&/^(?:있|없|기억|떠올|잊)/.test(next))continue;
+  if(/^(?:주는|준다|줍)/.test(word)&&!hasCountSubject(tokens,i))continue;
+  let aux=i+1;
+  while(negationAdverb.test(tokens[aux]))aux++;
+  const negated=/^(?:안|못)$/.test(tokens[i-1])||(/(?:지|진)(?:는|도|만)?$/.test(word)&&/^(?:않|못)/.test(tokens[aux]));
+  // 관형형은 뒤의 명사를 꾸민다. 「들어간 커피 나왔습니다」에서 나왔다는 본래의 서술이다.
+  const final=(word.charCodeAt(word.length-1)-0xac00)%28;
+  const describesAmount=amountComplement.test(next)||(next==='편'&&/^같/.test(tokens[i+2]));
+  const modifies=/^[가-힣]/.test(next)&&(final===4||final===8)&&!/(?:지만|면|진)$/.test(word)&&!describesAmount?next:'';
+  // 「적었던 지난주와 달리」의 적었던은 이번 주가 아니라 비교 기준인 지난주를 꾸민다.
+  const contrastBase=modifies&&tokens[i+2]==='달리'&&/[과와]$/.test(next)?next.slice(0,-1):'';
+  // 모든 어절로 주어와 시점은 갱신하되, 방향을 비교할 수 있는 말만 다음 단계에 보낸다.
+  if(contrast)terms.push({word,negated,modifies,subject:placeOrTime?'':subject,setting,comparedTime,contrastBase,before:tokens[i-1]||''});
+  if(/(?:지만|는데|으며|고)$/.test(word))comparedTime='';
+ }
+ return terms;
+}
+function sameHead(a,b){
+ if(a===b)return true;
+ if(!a||!b)return false;
+ const nounTail=/(?:이에요|예요|입니다|이었다|였다|[이가은는을를도])$/;
+ const x=a.replace(nounTail,''),y=b.replace(nounTail,'');
+ return Boolean(x&&y&&(x===b||y===a||x===y));
+}
+function addsContext(term,wanted,reference,heard,same){
+ // 모범의 술어가 그대로 있어야 수식어 또는 다른 주어의 서술을 부연으로 인정한다.
+ const retained=heard.find(t=>!t.negated&&t.word===wanted.word&&sameHead(t.modifies,wanted.modifies));
+ if(!retained)return false;
+ if(term.modifies)return !reference.some(t=>same(t)&&sameHead(t.modifies,term.modifies));
+ if(wanted.modifies&&sameHead(retained.modifies,term.before))return true;
+ return Boolean(wanted.subject&&retained.subject===wanted.subject&&term.subject&&term.subject!==wanted.subject);
+}
+function comparisonTimeClaims(terms){
+ return terms.filter(t=>t.comparedTime);
+}
+function coversTimes(required,actual){
+ return required.every(a=>actual.some(b=>a.comparedTime===b.comparedTime&&(!a.subject||!b.subject||a.subject===b.subject)));
+}
+function polarityMismatch(expected,heard,alternatives=[]){
+ const words=polarityTerms(heard),model=polarityTerms(expected);
+ const variants=alternatives.map(polarityTerms),fallback=variants.flat();
+ const required=comparisonTimeClaims(model),observed=comparisonTimeClaims(words);
+ if(required.length&&!coversTimes(observed,required)){
+  // 각 주어가 원래의 기준을 유지할 때에만 허용 변형에 나온 추가 비교를 받는다.
+  if(!coversTimes(required,observed)||!variants.some(v=>coversTimes(observed,comparisonTimeClaims(v))))
+   return {word:required[0].comparedTime+'보다',negated:false};
+ }
+ const base=comparisonFocus(comparisonTokens(expected));
+ let denied=null;
+ for(const pair of opposites){
+  // 모범에서 밝힌 방향을 우선한다. 「줄지 않고 늘었다」의 줄지는 감소를 허용하는 말이 아니다.
+  const related=t=>pair.some(re=>re.test(t.word));
+  const reference=model.some(related)?model:fallback;
+  const licensedBase=base&&comparisonAxes.includes(pair)&&fallback.some(t=>t.contrastBase===base&&related(t));
+  const heardSide=(t,i)=>pair[licensedBase&&t.contrastBase===base?1-i:i].test(t.word);
+  for(const side of [0,1]){
+   const same=t=>pair[side].test(t.word),opposite=t=>pair[1-side].test(t.word)&&!t.negated;
+   const wanted=reference.find(t=>same(t)&&!t.negated);
+   const negative=reference.find(t=>same(t)&&t.negated);
+   if(!wanted){
+    if(negative&&words.some(t=>heardSide(t,side)&&!t.negated))denied={word:negative.word,negated:true};
+    continue;
+   }
+   for(const term of words){
+    if(term.negated||!heardSide(term,1-side))continue;
+    // 명시한 같은 주어를 먼저 확인한다. 지출의 증가가 수입의 감소를 대신하지 않는다.
+    const scoped=term.subject?reference.filter(t=>t.subject===term.subject&&related(t)):[];
+    const candidates=scoped.length?scoped:reference;
+    const situated=term.setting?candidates.filter(t=>t.setting===term.setting&&related(t)):[];
+    const claims=situated.length?situated:candidates;
+    const target=claims.find(t=>same(t)&&!t.negated);
+    if(target&&!claims.some(opposite)&&!addsContext(term,target,reference,words,same))
+     return {word:target.word,negated:false};
+   }
+   if(!negative&&words.some(t=>heardSide(t,side)&&t.negated))denied={word:wanted.word,negated:true};
+  }
+ }
+ return denied;
+}
+const contraryWord=(expected,heard,alternatives)=>polarityMismatch(expected,heard,alternatives)?.word;
+
+// 같은 내용을 시점을 바꿔 설명할 수 있다. 허용 변형에 두 비교 대상이 서로 바뀌고
+// 나머지 내용이 같으며 서술의 방향도 뒤집혔을 때만 그 변형을 판정의 근거로 쓴다.
+const comparisonAxes=[opposites[1],opposites[4],opposites[5],opposites[6]]; // 수량, 크기, 높이, 속도
+function comparisonTokens(line){
+ return (line.match(/[\p{L}\p{N}%]+/gu)||[]).filter(w=>!/^(?:좀|조금|훨씬|더|다소|아주|꽤|상당히|무척|한결)$/.test(w));
+}
+function comparisonFocus(words){
+ const bases=words.filter(w=>/^.+보다(?:는|도)?$/.test(w));
+ return bases.length===1?bases[0].replace(/보다(?:는|도)?$/,''):'';
+}
+function comparisonBody(words,base,other){
+ const target=words.find(w=>w.startsWith(other)&&/^(?:은|는|이|가|에|엔|에는|에서|에서는)$/.test(w.slice(other.length)));
+ if(!target)return null;
+ return words.slice(0,-1).filter(w=>w!==target&&!w.startsWith(base+'보다')).join(' ');
+}
+function reversedComparison(model,variants,transcript){
+ if(!model.includes('보다')||!transcript.includes('보다'))return null;
+ const original=comparisonTokens(model),heard=comparisonTokens(transcript);
+ const base=comparisonFocus(original),other=comparisonFocus(heard);
+ if(!base||!other||base===other)return null;
+ const body=comparisonBody(original,base,other);
+ if(body===null||comparisonBody(heard,other,base)!==body)return null;
+ for(const line of variants){
+  const words=comparisonTokens(line);
+  if(comparisonFocus(words)!==other||comparisonBody(words,other,base)!==body)continue;
+  const reversed=comparisonAxes.some(axis=>axis.some((re,i)=>re.test(original.at(-1))&&axis[1-i].test(words.at(-1))));
+  if(reversed)return {line,matched:words.join(' ')===heard.join(' ')};
+ }
+ return null;
+}
+
+// 순서쌍 하나는 [기준, 값]이다. 같은 뜻의 표기는 각 자리에 문자열 배열로 적을 수 있다.
+// 명시한 기준이 시작하는 절 안에서만 값을 찾는다. 같은 숫자의 뒷자리(10명/110명)는 일치하지 않는다.
+const choices=value=>Array.isArray(value)?value:[value];
+const validTerm=term=>choices(term).length>0&&choices(term).every(w=>typeof w==='string'&&/[\p{L}\p{N}]/u.test(w));
+const validPairs=pairs=>Array.isArray(pairs)&&pairs.every(p=>Array.isArray(p)&&p.length===2&&p.every(validTerm));
+const columnName=other=>typeof other==='string'?other:other?.name;
+const columnTerms=list=>Array.isArray(list)&&list.length>0&&list.every(term=>typeof term==='string'&&validTerm(term));
+const documentNames=column=>column?.answerDocument&&[column.answerDocument,...(column.answerDocumentAliases||[])];
+const validPairColumn=(column,pairs)=>Array.isArray(pairs)&&pairs.length>0&&
+ typeof column?.target==='string'&&validTerm(column.target)&&Array.isArray(column.others)&&column.others.length>0&&
+ (column.answerDocument===undefined||typeof column.answerDocument==='string'&&validTerm(column.answerDocument))&&
+ (column.answerDocumentAliases===undefined||Boolean(column.answerDocument)&&columnTerms(column.answerDocumentAliases))&&
+ (column.subjects===undefined||columnTerms(column.subjects))&&
+ (column.subjectEvents===undefined||column.subjects!==undefined&&columnTerms(column.subjectEvents))&&
+ column.others.every(other=>typeof columnName(other)==='string'&&validTerm(columnName(other))&&columnName(other)!==column.target&&
+  (typeof other==='string'||(Array.isArray(other.values)&&other.values.length===pairs.length&&
+   other.values.every(value=>typeof value==='string'&&simpleQuantity.test(numberText(value))))));
+const columnError='pairColumn은 순서쌍, 대상 열(target), 비교 열(others)이 필요하며, 지표 표현(subjects)과 이를 꾸미는 행사명(subjectEvents)은 문자열 목록, 답을 작성할 문서명(answerDocument)은 문자열, 같은 문서의 다른 이름(answerDocumentAliases)은 문자열 목록으로 적어야 함';
+// 같은 명세의 기준·값은 모범과 받아쓰기에서 같은 정규식을 쓴다. 캐시에는 짧은 명세 문구만 둔다.
+const termPatterns=new Map();
+function termPattern(phrase){
+ const cached=termPatterns.get(phrase);
+ if(cached)return cached;
+ const pattern=numberText(phrase).trim().split(/\s+/).map(part=>part.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')).join('\\s*');
+ const match=new RegExp('(?<![\\p{L}\\p{N}])(?<!\\d\\.)'+pattern+'(?!\\.\\d)'+nounEnd,'gu');
+ if(phrase.length<=100){
+  if(termPatterns.size>=128)termPatterns.delete(termPatterns.keys().next().value);
+  termPatterns.set(phrase,match);
+ }
+ return match;
+}
+function termHits(term,line){
+ const hits=[];
+ for(const phrase of choices(term)){
+  for(const m of line.matchAll(termPattern(phrase)))hits.push({at:m.index,end:m.index+m[0].length});
+ }
+ return hits.sort((a,b)=>a.at-b.at||b.end-a.end);
+}
+// 「커피 말고」「커피 대신」처럼 답에서 제외한 값은 맞힌 값으로 세지 않는다.
+function pairValues(term,clause,comparison,label,columnAllows,start){
+ const values=[];
+ for(const hit of termHits(term,clause)){
+  if(columnAllows&&!columnAllows(start+hit.at))continue;
+  const before=clause.slice(0,hit.at);
+  if(choices(label).some(word=>isTimeName.test(word))){
+   // '낮은 가격의 시식권으로 점심에는 40명'처럼 수량 바로 앞에 다시 붙인 시점을 우선한다.
+   const time=valueTime(before,label);
+   if(time&&!choices(label).includes(time))continue;
+  }
+  const after=clause.slice(hit.end);
+  if(/^(?:[을를은는이가도]?\s*(?:말고|아니라|아닌|아니고|대신)|보다)/.test(after))continue;
+  // 20명 중 10명이 왔다면 20명은 전체, 10명은 실제 참석 인원이다.
+  const population=/^(?:의\s*)?\s*(?:중(?:에서|에)?(?=\s|$)|가운데)/.test(after);
+  const predicate=after.replace(/^(?:이나|[이가은는도만씩])?\s*(?:(?:정도|가량|쯤|만큼)[이가은는도]?\s*)?/, '');
+  const change=comparison&&/^(?:더\s+|늘|줄|증가|감소|많|적|올[랐라]|내[렸려])/.test(predicate);
+  const subset=/\d+(?:명|개|팀|건)?\s*(?:중(?:에서|에)?|가운데)\s/.test(before);
+  values.push(population?'population':change?'difference':subset?'subset':'amount');
+ }
+ return values;
+}
+// 수의 소수점·천 단위 쉼표는 절을 끝내지 않는다. 연결어미 뒤 새 화제가 나오면
+// 앞 절의 서술어까지 보존한다. 그래야 「늘었고 낮에는 줄었다」의 증감을 따로 볼 수 있다.
+const clauseBreak=/(?<!\d)[.,]|[.,](?!\d)|[;!?…\n]|\s+(?=(?:반면에?|하지만|그리고|그런데)(?:\s|$))|(?<=지만|는데|으면서)\s+/u;
+// 자료의 다음 시점이 새 화제로 나오면 절이 끝난다. 「문을 열었고 가게에」의 장소나
+// 「광고 예산에는」의 명사는 새 시점이 아니다. 명세에 적힌 다른 기준은 anchors에서 이미 나눈다.
+const timeName='(?:아침|저녁|낮|밤|새벽|점심|정오|자정|오전|오후|평일|주말|[월화수목금토일]요일|오늘|내일|어제|올해|작년|내년|이번\\s*(?:주|달|학기)|지난\\s*(?:주|달|학기))';
+const isTimeName=new RegExp('^'+timeName+'$','u');
+// '아침 손님'의 인원과 '이번 학기'는 표의 행과 열로 함께 쓰일 수 있다.
+const timeOfDay=/^(?:아침|저녁|낮|밤|새벽|점심|정오|자정|오전|오후)$/u;
+const surveyPeriod=/^(?:올해|작년|내년|(?:이번|지난)\s*(?:주|달|학기))$/u;
+function separatePeriods(label,time){
+ return choices(label).every(name=>(timeOfDay.test(name)&&surveyPeriod.test(time))||
+  (surveyPeriod.test(name)&&timeOfDay.test(time)));
+}
+const timeEnding='(?:\\s*(?:시간대?|기간|때))?(?:에(?:서)?(?:는|만|도)?|은|는|엔)(?=\\s|$)';
+const timeTopic=new RegExp('(?<=[가-힣][고며])(?<!다고|라고|말고)\\s+(?=(?!낮은\\s)'+timeName+timeEnding+')','gu');
+const statedTime=new RegExp('(?:^|\\s)(?!낮은\\s)('+timeName+')'+timeEnding,'gu');
+// '점심에만 선착순 40명'은 점심 모집이다. '점심에 쓸 수 있는 시식권을 원하는 손님을
+// 40명'에서 점심은 시식권의 조건이다. 사람이나 물건을 꾸미는 관형절은 측정 시점에서 제외한다.
+const modifiesNoun=/(?:^|\s)(?:[가-힣]*(?:하는|되는|하던|했던|가능한|받은|받을|쓰는|오는|가는|방문한|신청한)|[가-힣]+\s*수\s+(?:있|없)는)\s+(?:[가-힣]+\s+){0,2}[가-힣]+(?:을|를|이|가|에게|께)(?:\s+(?:총|모두|약|각각))?\s*$/u;
+function qualifiesNoun(time,following){
+ // ‘점심에만 모집을 시작해 … 신청한 학생을’에는 학생을 꾸미는 말 앞에 따로 모집 사실이 있다.
+ return !/[은는엔]$/.test(time)&&!connectedPredicate.test(following)&&modifiesNoun.test(following);
+}
+function valueTime(before,label){
+ let time=null;
+ for(const match of before.matchAll(statedTime)){
+  if(separatePeriods(label,match[1]))continue;
+  if(!qualifiesNoun(match[0],before.slice(match.index+match[0].length)))time=match[1];
+ }
+ return time;
+}
+// ‘낮은’ 뒤의 인원이 아침에 속하려면 모범 또는 허용 표현의 같은 짝에
+// ‘낮은 연령대가 40명’처럼 같은 수식 대상과 값이 있어야 한다. 직업·사람 이름 목록에 의존하지 않는다.
+const daytimeCount=/(?<=[가-힣][고며])(?<!다고|라고)\s+(?=낮은\s+(?:\d|(?<prefix>(?:[가-힣]+\s+){0,2}?)(?<subject>[가-힣]+)[이가은는]\s+(?<modifiers>(?:[가-힣]+\s+)*?)(?<count>\d+(?:\.\d+)?명)))/gu;
+// '가격이 적용돼 40명이 신청했다'에서 가격의 서술은 '적용돼'에서 끝난다.
+// '지원자가 신청 당시 총 40명'처럼 연결 서술어가 없으면 뒤의 인원은 같은 주어의 값이다.
+const connectedPredicate=/(?:아서|어서|여서|라서|해서|돼서|므로|으니|으니까|기에|덕분에|때문에|되어|돼|해|되니|됐고|되었고|면서)\s/;
+const scalarNoun=/(?:가격|물가|비용|요금|금액|학비|식비|참가비|등록금|임금|기온|온도|비율|수준|할인율)$/;
+function untilDaytime(clause,referenceParts){
+ for(const hit of clause.matchAll(daytimeCount)){
+  const {prefix,subject,modifiers,count}=hit.groups;
+  if(!subject)return clause.slice(0,hit.index);
+  const first=prefix.trim().split(/\s+/)[0];
+  if((first.endsWith('의')&&scalarNoun.test(first.slice(0,-1)))||
+   (scalarNoun.test(subject)&&connectedPredicate.test(modifiers)))continue;
+  if(referenceParts&&!referenceParts.some(part=>[...part.matchAll(daytimeCount)].some(ref=>
+   ref.groups.subject===subject&&ref.groups.count===count)))return clause.slice(0,hit.index);
+ }
+ return clause;
+}
+// 확실한 서술어 뒤의 '대전에는', '오후 3시에는' 등은 새 화제를 연다.
+// '광고 예산에는'의 명사와 '가게에'처럼 화제로 올리지 않은 장소는 그대로 둔다.
+const placeTopic=/(?<=(?:[았었였했됐왔갔]|많|적|높|낮|늘|줄)[고며])\s+(?=(?:오전\s*|오후\s*)?[가-힣\d]+(?:에는|에서는|엔)\s)/gu;
+function untilNextTopic(tail,value,label){
+ const clause=tail.split(clauseBreak,1)[0];
+ const boundaries=[...clause.matchAll(timeTopic),...clause.matchAll(placeTopic)].sort((a,b)=>a.index-b.index);
+ for(const boundary of boundaries){
+  const rest=clause.slice(boundary.index);
+  const time=rest.matchAll(statedTime).next().value;
+  if(time?.index===0){
+   if(separatePeriods(label,time[1]))continue;
+   const hit=termHits(value,rest)[0];
+   if(hit&&qualifiesNoun(time[0],rest.slice(time[0].length,hit.at)))continue;
+  }
+  return clause.slice(0,boundary.index);
+ }
+ return clause;
+}
+const compareEnding=/(?:해서?|하여|하면)(?:는|도)?/u;
+const comparedTo='에\\s*비'+compareEnding.source;
+const comparisonTail=new RegExp('^\\s*(?:보다|대비(?=\\s|$)|'+comparedTo+'|[과와](?:는|도)?\\s*(?:비교|달리|다르게))','u');
+const pairLabel=([label,value])=>choices(label)[0]+' … '+choices(value)[0];
+// 열을 말하지 않으면 질문에서 정한 열이다. '지난 학기에 비해'는 비교의 출발점이고,
+// '지난 학기에는'은 뒤에 나오는 수량의 열이다. 문장이 끝나거나 새 열을 말하면 범위가 바뀐다.
+function columnScope(column,line,otherNames=[],transitions=[]){
+ if(!column)return null;
+ // '지난 학기 신청서를 활용해서'는 자료의 시점이다. 뒤에 '그 학기'를 말해야 모집 수의 열도 바뀐다.
+ const labels=(names,source)=>termHits(names,line)
+  .filter(hit=>!comparisonTail.test(line.slice(hit.end)))
+  .map(hit=>({at:hit.at,source,qualifiesDocument:datedProcedure.test(line.slice(hit.end))}));
+ const named=[...column.others,...otherNames].flatMap(source=>labels(columnName(source),source));
+ if(!named.length)return null;
+ named.push(...labels(currentNames(column.target),column.target));
+ for(const transition of transitions)named.push({at:transition.at-1,source:column.target});
+ const mentions=named.filter(m=>!m.qualifiesDocument);
+ // '같은 학기 저녁은'에서 '같은'은 문장 앞에 명시한 열을 다시 가리킨다.
+ const period=column.target.match(/^이번\s+(.+)$/)?.[1];
+ if(period&&(line.includes('같은')||line.includes('그'))){
+  named.sort((a,b)=>a.at-b.at);
+  for(const hit of labels(['같은 '+period,'그 '+period],column.target)){
+   if(hit.qualifiesDocument)continue;
+   const last=named.findLast(m=>m.at<hit.at);
+   if(last)mentions.push({at:hit.at,source:last.source});
+  }
+ }
+ if(!mentions.length)return null;
+ for(const boundary of line.matchAll(/(?<!\d)\.|\.(?!\d)|[!?…\n]/gu))mentions.push({at:boundary.index,source:column.target});
+ mentions.sort((a,b)=>b.at-a.at);
+ const sourceAt=at=>mentions.find(m=>m.at<at)?.source??column.target;
+ return {sourceAt,allows:at=>sourceAt(at)===column.target};
+}
+function rowAnchors(pairs,line){
+ const mentions=pairs.flatMap(([label],index)=>termHits(label,line).map(hit=>({...hit,index})))
+  .sort((a,b)=>a.at-b.at||b.end-a.end);
+ // 같은 기준의 두 허용 표현이 겹치면 긴 것 하나만 사용한다.
+ const anchors=[];
+ for(const mention of mentions){
+  if(!anchors.length||anchors.at(-1).end<=mention.at)anchors.push(mention);
+ }
+ return anchors;
+}
+function pairParts(pairs,line,references,column){
+ const columnAllows=columnScope(column,line)?.allows,anchors=rowAnchors(pairs,line);
+ const parts=[],relative=[],roles=[];
+ for(const [i,anchor] of anchors.entries()){
+  const pair=pairs[anchor.index],value=pair[1];
+  const tail=line.slice(anchor.end,anchors[i+1]?.at??line.length);
+  const firstClause=untilNextTopic(tail,value,pair[0]);
+  const clause=untilDaytime(firstClause,references?.map(ref=>ref.parts[anchor.index]));
+  const comparison=comparisonTail.test(tail);
+  const values=pairValues(value,clause,comparison,pair[0],columnAllows,anchor.end);
+  const allowed=choices(value).map(numberText);
+  for(const [,other] of pairs){
+   const rival=choices(other).filter(w=>!allowed.includes(numberText(w)));
+   if(!rival.length)continue;
+   const competing=pairValues(rival,clause,comparison,pair[0],columnAllows,anchor.end);
+   if(competing.some(role=>values.length?values.includes(role):role!=='population'))return {missing:pairLabel(pair)};
+  }
+  // 「아침과 저녁을 비교하면」처럼 값 없이 기준만 먼저 말한 부분은 뛰어넘는다.
+  if(!values.length)continue;
+  if(anchor.index>parts.length)return {missing:pairLabel(pairs[parts.length])};
+  const statement=line.slice(anchor.at,anchor.end)+clause;
+  if(anchor.index===parts.length){
+   parts.push(statement);
+   relative.push(comparison);
+   roles.push(values);
+  }else{
+   if(relative[anchor.index]!==comparison||!values.some(role=>roles[anchor.index].includes(role)))return {missing:pairLabel(pair)};
+   parts[anchor.index]+=' '+statement;
+  }
+ }
+ return parts.length===pairs.length?{parts,relative,roles}:{missing:pairLabel(pairs[parts.length])};
+}
+const quantityStatementEnd=new RegExp('^(?:'+copula+')?(?=[.,!?]|$)');
+// ‘버튼 1번을’은 선택할 번호이고, ‘버튼을 다시 1번 눌러’는 횟수다.
+// 두 사실을 모두 말하거나 조사가 모호할 때는 이 구분만으로 오답을 단정하지 않는다.
+function buttonRole(part){
+ const identifier=/^버튼\s+1번을(?=\s|$)/.test(part);
+ const count=/(?:^버튼을\s+|(?:^|\s)다시\s+)1번(?:만|씩)?\s+(?:눌|누르|누릅)/.test(part);
+ return identifier===count?null:identifier?'identifier':'count';
+}
+function pairProblem(pairs,heard,models,column){
+ if(column!==undefined&&!validPairColumn(column,pairs))throw new TypeError(columnError);
+ if(pairs===undefined||Array.isArray(pairs)&&!pairs.length)return null;
+ if(!validPairs(pairs))throw new TypeError('orderedPairs는 [기준, 값]으로 이루어진 배열이어야 함');
+ const references=models.map(line=>pairParts(pairs,line,undefined,column)).filter(m=>m.parts);
+ const match=pairParts(pairs,heard,references,column);
+ if(match.missing)return match.missing;
+ for(const [i,part] of match.parts.entries()){
+  if(choices(pairs[i][0]).includes('버튼')&&choices(pairs[i][1]).some(term=>numberText(term)==='1번')){
+   const role=buttonRole(part);
+   const oppositeRole=role==='count'?'identifier':'count';
+   if(role&&references.length&&references.every(ref=>buttonRole(ref.parts[i])===oppositeRole))return pairLabel(pairs[i]);
+  }
+  // '예약자는 20명입니다'는 예약 총원을 말한다. '예약자는 20명이 왔습니다'는 참석 수다.
+  const statesTotal=termHits(pairs[i][1],part).some(hit=>quantityStatementEnd.test(part.slice(hit.end).trim()));
+  const sameRole=references.filter(ref=>ref.relative[i]===match.relative[i]&&match.roles[i].some(role=>
+   ref.roles[i].includes(role)||(role==='subset'&&ref.roles[i].includes('amount'))||
+   (role==='amount'&&(ref.roles[i].includes('subset')||(statesTotal&&ref.roles[i].includes('population'))))));
+  if(!sameRole.length)return pairLabel(pairs[i]);
+  const word=contraryWord(sameRole[0].parts[i],part,sameRole.slice(1).map(m=>m.parts[i]));
+  if(word)return word;
+ }
+ return null;
+}
+// 두 수량을 이미 답한 뒤 한 문장으로 그 차이를 설명한 경우다. 기준·대상·단위가
+// 확정되면 차이를 계산한다. 이 문장의 '적다'가 본문 속 다른 주어의 '많다'를 뒤집지 않는다.
+const simpleQuantity=new RegExp('^(\\d+(?:\\.\\d+)?)('+counters+')$');
+const measuredQuantity='\\d+(?:\\.\\d+)?(?:'+counters+')';
+const pastCountSubject='(?:이(?:었)?던|였던)\\s+(?:[가-힣]+\\s+)?(?:인원|수량|규모|수)[이가은는]';
+const sourceToTarget=new RegExp('^(?<topic>에는|엔|에|은|는)?\\s*(?<source>'+measuredQuantity+')'+
+ '(?<link>에서|이었지만|였지만|이었는데|였는데|(?<pastSubject>'+pastCountSubject+'))\\s*(?<current>이번에는|이번엔|올해는)?\\s*'+
+ '(?<direction>늘어난|줄어든)?\\s*(?<total>'+measuredQuantity+')'+nounEnd,'u');
+const deltaToTarget=new RegExp('^\\s*(?:대비|보다|에\\s*비(?:해|하여))\\s*(?<delta>'+measuredQuantity+')'+
+ '(?:이|가)?\\s*(?:더\\s*)?(?<direction>늘어난|줄어든)\\s*(?<total>'+measuredQuantity+')'+nounEnd,'u');
+const destinationChange=/^(?:(?:으)?로|[이가]\s*되(?:게|도록))\s*(늘|증가|줄|감소)(?:(어난|어든|어|려|해|한|(?:었|했)(?:습니다|어요|다))(?=[\s.,!?]|$))?/;
+const changeAfterNumber=/^(?:[이가]\s*(?:(?:[가-힣]+(?:로|히|게)|더|만큼|씩)\s+)*|\s*(?:(?:더|만큼|씩)\s*)?)(?:늘|줄|증가|감소)/;
+const columnObject=new RegExp('^(?:에는|엔|에|은|는)?\\s*(?:(?<total>총|모두)\\s*)?'+
+ '(?:(?<amount>'+measuredQuantity+')|(?<reference>그\\s*(?:인원|수량|수)))(?:만[을를]?|[을를]|(?<resultCase>(?:으)?로)|(?=[\\s,，]|$))\\s*(?:그대로\\s*)?(?<verb>[가-힣]+)?','u');
+const nominalCount=new RegExp('^(?:에는|엔|은|는|의)?\\s*(?:(?:최종\\s*)?(?:모집\\s*)?인원(?:수)?[은는이가]\\s*)?(?<amount>'+measuredQuantity+')(?:입니다|이에요|예요|이다)(?=[\\s.!?,，]|$)','u');
+const currentChange=new RegExp('^(?:에는|엔|에|은|는)?\\s*(?<delta>'+measuredQuantity+')(?:[을를])?\\s*(?:더\\s+)?(?<verb>늘려|줄여|증가시켜|감소시켜)\\s+','u');
+const objectActions=new RegExp(measuredQuantity+'[을를]\\s+([가-힣]+(?:\\s+[가-힣]+){0,2})','gu');
+function actionStem(verb){
+ return verb?.match(/^([가-힣]+?)(?:합|하|했|해|할|한|함)[가-힣]*$/)?.[1]||
+  verb?.match(/^([가-힣]+?)(?:겠|았|었)?(?:습니다|습니까|어요|아요|는다|다|는|고요?|지|기로|을(?:게요)?|지만|는데)$/)?.[1];
+}
+function modelActions(models){
+ // 모범에서 수량을 목적어로 취하는 동사만 뽑아 원고와 받아쓰기에 같은 기준을 쓴다.
+ return new Set(models.flatMap(model=>[...model.matchAll(objectActions)]
+  .map(hit=>hit[1].split(/\s+/).map(actionStem).find(Boolean)).filter(Boolean)));
+}
+// 목적 표현은 이 칸의 모범·허용 대사에서 의도 동사로 쓰인 핵심 말과 그 별칭이다.
+function modelGoals(spec,models){
+ return (spec.keys||[]).filter(key=>models.some(model=>model.includes(key.word+'하고자')||model.includes(key.word+'하려고')))
+  .flatMap(key=>[key.word,...(key.alts||[])]);
+}
+function columnAction(actions,amount,verb){
+ const stem=actionStem(verb);
+ return actions.has(stem)||amount?.endsWith('명')&&actions.has('모집')&&['뽑','선발','받','확정','결정','정'].includes(stem);
+}
+// '모집할지도' 같은 미완결 술어는 실제 정정의 근거가 아니다. 선택한 모집 동사의 활용을 확인한다.
+const statedEnding=/^(?:합니다|했습니다|하였습니다|하겠습니다|해요|했어요|하겠어요|한다|했다|하겠다|습니다|았습니다|었습니다|겠습니다|아요|어요|았어요|었어요|겠어요|는다|다|았다|었다|겠다|(?:할|을)게요|(?:하)?지만|(?:하)?는데)$/u;
+const linkedEnding=/^(?:하고|하며|했으며|하였으며|고|으며|았으며|었으며|하고요|고요|(?:하)?지만|(?:하)?는데)$/u;
+// 같은 모집 동사라도 '할 것이다'는 서술이고 '할 것 같다'는 추측이다. 결정 동사도 평서로 끝나야 한다.
+const declaredFuture=/^\s*(?:(?:예정|계획|것)(?:입니다|이에요|이다|이고|이며)|겁니다|거예요|거다|거고요?)(?=[\s.!?,，…]|$)/u;
+const declaredDecision=/^\s*(?<when>(?:[가-힣\d]+\s+)*?)(?:정|결정|확정)?(?:(?:했|하였|됐|되었)(?:습니다|어요|다|고요?|으며)|합니다|한다|하고|하며|하겠(?:습니다|어요|다)|할\s+(?:예정|계획)(?:입니다|이에요|이다))(?=[\s.!?,，…]|$)/u;
+const declaredResult=/^\s*(?:됐|되었)(?:습니다|어요|다|고요?|으며)(?=[\s.!?,，…]|$)/u;
+const guessBefore=/(?:^|[\s,，])(?:아마(?:도)?|어쩌면)(?=[\s,，]|$)/u;
+// 인용·추정의 내용절 또는 수요가 변했다는 서술이 있어야 '아마'를 그 절에 귀속한다.
+// 장소·시기·수단에 붙은 '…기에/…해서'만으로 뒤 모집 수의 추측을 해제하지 않는다.
+const endOfReason=/(?:[가-힣]+\s+(?:(?:것(?:으로)?|거라고|것이라고)\s+(?:같(?:아(?:서)?|기에|으니(?:까)?)|보(?:이(?:기에|므로|니까)|여(?:서)?)|(?:생각|예상|판단)(?:해(?:서)?|돼서|되(?:고|며|기에|므로)|되어(?:서)?))|듯(?:해(?:서)?|\s+보여(?:서)?)|테니(?:까)?)|(?:많|적|늘|줄|높|낮)(?:[아어](?:서)?|으니(?:까)?|기에|으므로))(?=[\s,，]|$)/u;
+// 국립국어원 한국어 학습용 어휘 목록의 기초 부사(strata/topik-i.words.json)와 일반 정도 표현.
+// '행사장 크기'의 행사장은 명사이고 '예상보다 크기'의 예상보다는 비교 부사어다.
+// 학습 어휘에서 -로 자체로 등재된 부사와 정도 부사의 -로형. '통로'처럼 통째로 명사인 말과 구별한다.
+const sizeAdverbs=new Set('바로 서로 똑바로 그대로 스스로 제대로 주로 별로 새로 따로 정말로 절대로 함부로 실제로 대체로 의외로 참으로 진짜로'.split(' '));
+const degreeWords=new Set('더 덜 좀 조금 약간 매우 꽤 제법 몹시 훨씬 비교적 상당히 다소 무척 정말 아주 너무 가장 더욱 더더욱 점점 점차 유독 도통 한층 한결 워낙 유달리 거의 크게 조금씩 너무나 엄청 한참 그만큼 그다지 제일 다소간 참 단연 진짜'.split(' '));
+const guessAfter=new RegExp(String.raw`^[ \t,，]*(?:[.…]+\s*)?(?:아마(?:도)?|어쩌면)(?:요|\s+(그렇습니다|그럴\s+수(?:도)?\s+있(?:겠?(?:습니다|어요|다)|다고\s+(?:(?:생각|예상|추측|추정|짐작|판단)[가-힣]+|봅니다|봐요|본다|보[가-힣]+|여(?:깁니다|겨요|긴다|기[가-힣]+))|을\s+(?:듯(?:합|하|해|했|싶)[가-힣]+|것\s+같[가-힣]+(?:\s+(?:하|합|해)[가-힣]*)?))|그럴\s+(?:가능성|여지|개연성)(?:이|은|도)?\s+(?:(?:${[...degreeWords].join('|')}|[가-힣]+(?:적으로|하게|히|스레)|(?:어느|일정|상당|그|이|저|얼마)\s*정도)(?:는|도|나|쯤)?\s+)*(?:있|남|높|큽|크)[가-힣]+|그럴지(?:도)?\s*모(?:릅니다|르겠습니다|르겠어요|른다)|그럴\s+(?:겁니다|것입니다|거예요|것이에요)|그[런럴]\s*것\s*같[가-힣]+(?:\s+(?:하|합|해)[가-힣]*)?))?[ \t]*([.!?…]|$)`,'u');
+const nextRowLead=/^[\s,，]*(?:(?<subject>(?:(?:실제|전체)\s+)?(?:[가-힣]+\s+){0,2}[가-힣]+(?:\s+(?:인원|수)){0,2})[이가]\s+(?:(?<period>(?:[가-힣]+\s+){0,2}[가-힣]+)보다\s+)?(?:(?:더|훨씬|비교적)\s+)?(?:(?<direction>많|적)은|[가-힣]+(?:은|는|던|한))\s*)?$/u;
+// ‘희망 인원’은 행사명을 붙여도 같은 지표다. 특정 행사의 참석 인원은 이미 온 사람을 센다.
+const participantCount=/^(?:전체|실제)?(?:(?:시식(?:회)?(?:의)?|모집)?(?:신청|지원|희망|모집)(?:자|인원)?|(?:시식(?:회)?(?:의)?|모집)?(?:학생|수강생|사람|인원)|수요)(?:수)?$|^(?:모집)?(?:참가|참여|참석)(?:자|인원)?$/u;
+// 연결절 뒤에서 다시 가리킨 대상이 바로 앞의 모집 수 또는 결정이어야 해당 행의 상태를 바꾼다.
+const countReference=/^(?:그|이|해당)\s*(?:모집\s*)?(수치|인원|숫자|수|결정|계획)(?:은|는|이|가|을|를)?(?=[\s,.!?，…]|$)\s*/u;
+const repeatedCount=new RegExp('(?:^|[\\s,，])'+countReference.source.slice(1),'gu');
+const comparedColumn=/^(?<period>[가-힣]+(?:\s+[가-힣]+)*)보다(?:는|도)?\s*(?:더\s*)?(?<direction>많|적)(?:습니다|다|아요|어요)(?=[\s.,!?，…]|$)/u;
+const omittedDecision=/^(?:(?:모집\s*)?(?:결정|계획)(?:은|는|이|가|을|를)\s+)?/u;
+// 시간 표현만 건너뛴다. '지난주 금요일 밤에'와 달리 '지난주 운영진 회의는'에는 새 대상이 있다.
+const periodEnding=/(?:마지막\s*날|말일|하순|말)/u;
+const timePosition=new RegExp('(?:'+periodEnding.source+'|이전|이후|직전|직후|초순|중순|초|중|안|내|때)','u');
+const timeParticle=/(?:(?:쯤|무렵|경|께)?(?:에서|에|엔|으?론|으?로|부터|까지)?)(?:은|는|도|만|야)?/u;
+const endOfPeriod=new RegExp('^\\s*'+periodEnding.source+timeParticle.source+'(?=$|\\s)','u');
+const datedWord=/(?:(?:지난(?:번)?|저번|이번|직전|다음)\s*(?:주말|주|달|해|학기)|오늘|어제|그저께|그제|엊그제|내일(?:모레)?|모레|이따(?:가)?|[월화수목금토일]요일|오전|오후|새벽|밤|저녁|낮|아침|\d{1,2}\s*시(?:\s*(?:반|\d{1,2}\s*분))?|(?:하루|이틀|사흘|나흘|닷새|\d+\s*일)\s*전)/u;
+const meetingPlaceOrTime=/(?:(?![가-힣]+[은는이가을를]\s)[가-힣]+\s+){0,2}(?:회의|모임|상담)(?:에서(?:는|도)?|\s+때(?:에(?:는|도)?|는|도)?)/u;
+const meetingAt=new RegExp('(?:(?:지난(?:번)?|저번|이번|직전|(?:다다음|다음)(?:\\s*번)?)(?:에)?\\s+(?:(?:있을|열릴|예정된|있었던|열린)\\s+)?)?'+meetingPlaceOrTime.source,'u');
+const previousMeetingAt=new RegExp('(?:^|\\s)(?:지난(?:번)?|저번|직전)\\s+'+meetingPlaceOrTime.source,'u');
+// '이번 주 안'은 하나의 시간구다. 날짜 없는 '안 정했습니다'의 안은 부정 부사다.
+const datedPosition=new RegExp(datedWord.source+timeParticle.source+'\\s*'+timePosition.source+timeParticle.source,'u');
+const datePart=new RegExp(datedPosition.source+'|'+datedWord.source+timeParticle.source+'|'+meetingAt.source,'u');
+const dateInModifiers=new RegExp('(?:^|\\s)(?:'+datePart.source+')(?=\\s)','gu');
+const commentPrefix=new RegExp('^[\\s,，]*(?:(?:'+datePart.source+'|(?:지금|이제|현재|이미|방금|결국|계속|이\\s*자리에서|(?:여기|이곳)(?:에)?서)(?:은|는|도)?)\\s+)*','u');
+const agentPhrase=/^(?:(?![가-힣]+(?:[은는이가을를]|에서|에)\s)[가-힣]+\s+){0,2}[가-힣]+[이가]\s+/u;
+// 주격 명사구 뒤 첫 처분 동사의 태를 본다. 뒤 사건의 능동 동사가 앞 피동 동사의 주어를 지울 수 없다.
+const dispositionVoice=/(?:확정|결정|취소|철회|보류|유보|정)(?:(?<active>하|할|합|했)|되|됐|된|될|됩)|(?<transitive>(?:결정|확정)을\s*내리)|(?:결정|확정)이\s*(?:나|내려지)/u;
+const relativeTimeClause=/(?:^|\s)[가-힣]+[이가을를]\s+(?:(?![가-힣]+[은는을를]\s)[가-힣]+\s+)*?[가-힣]+(?:는|은|던|한|할|될|릴)\s+(?=다음|이번|날|때|후|뒤|시간|예정|회의|주|달)/u;
+// 미정 술어가 평서로 끝나거나 상태를 꾸미는 경우만 센다. '미정인 장소'에서 장소의 상태를 모집에 옮기지 않는다.
+const stateEnding=/(?:입니다|이에요|예요|이다|이?라(?:서)?|여서|이므로|이기\s+때문에|인데|이지만|이고|이며)/u;
+const decisionState=/(?:(?:검토|논의)(?:하는)?\s*중|미(?:정|확정|결정)|(?:확정|결정)(?:[하되]기)?\s*전)/u;
+const notYet=/(?:(?:(?:아직(?:까지)?|(?:지금|이제)(?:까지|껏)|여태(?:까지|껏)?)(?:도|는|은)?|여전히)\s*)?(?:(?:단\s+)?(?:한|1)\s*번도\s+)?/u;
+const pendingPredicate=new RegExp('(?:'+/확실하|정하|확정[되하]|정해지|결정[되하]/u.source+'|(?:결정|확정)이\\s*'+
+ notYet.source+'(?:나|내려지)|(?:결정|확정)을\\s*'+notYet.source+'내리)지(?:는|도)?\\s*'+notYet.source,'u');
+const continuedState='(?:(?:상태|상황)'+stateEnding.source+'|채(?:로)?(?=\\s))';
+const pendingContinuation=new RegExp('^(?:'+notYet.source+'(?:최종(?:적으로)?\\s+)?(?:'+
+ decisionState.source+'(?:'+stateEnding.source+'|인\\s+'+continuedState+')|'+
+ /(?:검토|논의)하고\s*있(?:습니다|어요|다)|(?:결정|확정)(?:이|을)?\s*안\s*(?:됐|되었|했|하였)(?:습니다|어요|다)/u.source+'|'+
+ pendingPredicate.source+'(?:'+/않(?:았(?:습니다|어요|다|지만|으나|는데|으므로|기(?:에|\s+때문에))|습니다|으나|지만|아서|으므로|기\s+때문에)|못(?:했(?:습니다|어요|다|지만|으나|는데|으므로|기(?:에|\s+때문에))|합니다|하나|하지만|해서|하여(?:서)?|하므로|하기\s+때문에)/u.source+'|(?:않은|못한)\\s*'+continuedState+'))|'+
+ /(?:아직(?:도|은)?\s*초안에(?:만)?|초안에만)\s*(?:적[힌은]|(?:적어|써)\s*(?:둔|놓은)|쓴|기재된)\s*(?:수치|인원|숫자|수)(?:입니다|이에요|이다)/u.source+')(?=[\\s.!?,，…]|$)','u');
+const cancelledDecision=/^(?:취소|철회|보류|유보)(?:했|하였|됐|되었)(?:습니다|어요|다)(?=[\s.!?,，…]|$)/u;
+const revisedDecision=/^(?:변경|수정|조정)(?:했|하였|됐|되었)(?:습니다|어요|다)(?=[\s.!?,，…]|$)/u;
+const deniedCancellation=/^(?:취소|철회|보류|유보|변경|수정|조정)하지\s*않았(?:습니다|어요|다)(?=[\s.!?,，…]|$)/u;
+const reconsidering=/^(?:(?:아직|다시|조금|한번|더|좀)\s+)*(?:(?:살펴보|재?검토하|논의하|고민하)겠(?:습니다|어요|다)|(?:살펴볼|(?:재?검토|논의|고민)할)\s+(?:예정|계획|겁니다|거예요|것입니다|거다)|(?:취소|철회|확정|결정)할지)/u;
+// '다음 상담에서 확정합니다'의 일정은 결정하기로 한 때다. 같은 때를 붙인 완료형은 이미 정했다는 진술이다.
+const confirmationTense=/(?:^|\s)(?<verb>확정|결정|정)?(?<ending>합니다|한다|하고|하며|하겠(?:습니다|어요|다)|할\s+(?:예정|계획)(?:입니다|이에요|이다))$/u;
+// ‘바로’는 확정 동사뿐 아니라 ‘일주일 뒤’를 꾸밀 수도 있다. 실제 장소나 현재 진행 중인 회의라는 근거가 필요하다.
+const placeOwner=/(?:이|우리|저희|교내|중앙|시립|구립|국립|[가-힣]*(?:학교|대학|학과|운영진|동아리|학생회|위원회|연구소|도서관|센터|팀))(?:의)?\s+/u;
+const placeName=/(?:여기|이곳|자리|현장|집|[가-힣]*(?:실|관|당|카페|로비|부스|센터|학교|대학|기관|회사|사무소|연구소|학원|건물|회의장|행사장|운동장))/u;
+const currentSite=new RegExp('(?:'+placeOwner.source+')*(?:(?:옆|앞)\\s+)?'+placeName.source+'|'+
+ /(?:[가-힣]+[이가]\s+)?(?:있는|머무는|앉은)\s+[가-힣]+/u.source,'u');
+// ‘차기 운영진의’는 회의를 여는 사람을 가리키고, ‘이번에 열린’은 이미 열린 회의를 가리킨다.
+const ownerTerm=/(?:차기|신임|전임|후임|현임)\s+/u;
+const roleNoun=/(?![가-힣]+(?:에서|부터|까지|하는|되는|했던|하던)\s)[가-힣]+\s+/u;
+const ownerEnd=/(?:(?!(?:회의|강의)\s)[가-힣]+의|[가-힣]+[이가]\s+(?:주관|주최|진행|소집|운영|개최)하(?:는|던))\s+(?=[가-힣])/u;
+const meetingOwner=new RegExp(ownerTerm.source+'(?:'+roleNoun.source+')*?'+ownerEnd.source,'u');
+const underwayMeeting=/(?:진행\s+중인|(?:이번에|이미|막|방금)\s+(?:열린|연|시작된|개최된|소집된))\s+/u;
+// '바로 이 (꾸밈말)* 회의에서'. '차기 가의 차기 가의'는 소유자 둘로도 하나로도 읽히므로 정규식 반복으로 맞추면 계산이 지수로 는다.
+// 낱말 위치와 상태(소유자 밖·안)를 한 번씩만 지나며 같은 표현을 맞춘다.
+const currentMeetingStart=/^바로\s+(?:이|진행\s+중인)\s+/u;
+const [stickyOwnerTerm,stickyRoleNoun,stickyOwnerEnd,stickyPlaceOwner,stickyUnderway,stickyMeetingEnd]=
+ [ownerTerm,roleNoun,ownerEnd,placeOwner,underwayMeeting,/(?:회의|모임|상담|수업)에서(?:는|도)?$/u].map(part=>new RegExp(part.source,'uy'));
+const meetingSteps=[
+ [[stickyPlaceOwner,0],[stickyUnderway,0],[stickyOwnerTerm,1]],
+ [[stickyRoleNoun,1],[stickyOwnerEnd,0]],
+];
+function inCurrentMeeting(timing){
+ const start=currentMeetingStart.exec(timing);
+ if(!start)return false;
+ const queue=[[0,start[0].length]],seen=[new Set([start[0].length]),new Set()];
+ for(const [state,at] of queue){
+  if(state===0){
+   stickyMeetingEnd.lastIndex=at;
+   if(stickyMeetingEnd.test(timing))return true;
+  }
+  for(const [step,next] of meetingSteps[state]){
+   step.lastIndex=at;
+   if(!step.test(timing)||seen[next].has(step.lastIndex))continue;
+   seen[next].add(step.lastIndex);
+   queue.push([next,step.lastIndex]);
+  }
+ }
+ return false;
+}
+const immediatePlace=new RegExp(/^(?:(?:지금|즉시|바로|이제|현재|(?:여기|이곳)(?:에)?서|이\s*자리에서|그대로)(?:은|는)?\s*)+$/.source+
+ '|^바로\\s+(?:'+currentSite.source+')에서(?:는|도)?$','u');
+const explicitPresentPlace=/^(?:바로\s+)?(?:지금|현재)(?:은|는)?\s+([가-힣\d]+(?:\s+[가-힣\d]+)*)에서(?:는|도|만)?$/u;
+const displacedDate=new RegExp(/(?:^|\s)(?:(?:다다음|다음|지난|저번|직전|이번)(?:\s*(?:번|날|주말|주|달|해|학기))?|차기|차후|추후|향후|이따(?:가)?|나중|곧|어제|내일(?:모레)?|모레|내주|내달|내년|[월화수목금토일]요일)/u.source+
+ timeParticle.source+'(?:의)?(?=\\s|$)','u');
+const relativeInterval=/(?:^|\s)(?:[가-힣\d]+\s*(?:일|주일|주|달|개월|년|학기|시간|분)|하루|이틀|사흘|나흘|닷새|며칠|얼마|잠시|조금)\s*(?:뒤|후|전|이후|이전)(?:에|의|부터|까지)?(?=\s|$)/u;
+const eventNotPresent=/(?:^|\s)(?:[가-힣]+(?:될|릴)|재?(?:참석|개최|주최|주관|주재|진행|소집|방문|시작|개회|속개|재개|폐회|종료|중단|연기|취소)할|갈|있을|끝날|모일|예정된|예정인|끝난|종료된|취소된|폐회한|폐회된)(?=\s|$)/u;
+// 날짜와 관형절을 소유자에게 붙이려면 사람의 동작이라는 근거가 있어야 한다.
+// '내일 출국할 선배의 회의'는 선배가 출국하고 '곧 열릴 운영진의 회의'는 회의가 열린다.
+const personalOwner=/(?:선배|후배|친구|동료|교수|선생|학생|직원|담당자|참가자|지원자|신청자|발표자|운영진|임원|회원|위원(?:장)?|조장|회장|팀장|실장|학과장|부장|[가-힣]+(?:님|씨))(?:들)?(?:님)?의/u;
+// ‘설명회장’에 포함된 ‘회장’만으로 사람이라 단정할 수 없다. 독립 직함이나 기관 이름에 붙은 ‘장’을 본다.
+const meetingPerson=new RegExp('^(?:'+personalOwner.source+')$','u');
+const chairTitle=/^(?:(?:부)?(?:총|원|교|학|이사)장|교감|[가-힣]*(?:기관|본부|지부|부서|센터|위원회|협회|연구소|병원|대학|도서관)장)$/u;
+const personalAction=/(?:(?:다시|또다시|또)\s+)?(?:떠날|맡은|재?(?:부임|취임|퇴임|이임|은퇴|출근|퇴근|출퇴근|출국|입국|귀국|복귀|이사|입학|졸업)할)/u;
+// '퇴임할 교장의'에서 퇴임 날짜는 교장의 일정이다. 소유자의 직함을 미리 열거할 필요가 없다.
+const timeHead=/(?:날|날짜|이튿날|당일|때|시간|시간대|무렵|시점|시기|순간|즈음|직후|직전)/u;
+// 소유자 앞의 '시식 행사'는 명사구다. '선배를 위해 열릴'과 '귀국할 날'은 회의를 꾸미는 별개의 절이다.
+const futureEventDate=/(?:내일(?:모레)?|모레|(?:다다음|다음)\s*(?:주말|주|달|학기)|곧)/u;
+const ownerModifier='(?:(?!(?:'+timeHead.source+'|'+futureEventDate.source+timeParticle.source+'|위해(?:서)?|[가-힣]+(?:의|에서|에게|으로|할|될|릴|하는|되는|하던|열린))\\s)[가-힣]+\\s+)*?';
+const ownerTitle='(?:'+ownerModifier+personalOwner.source+'|[가-힣]+의)';
+const ownedLocation=new RegExp('^'+ownerTitle+'\\s+(?:[가-힣]+\\s+)*[가-힣]+에서(?:는|도|만)?(?=\\s|$)','u');
+const relativeOwner=new RegExp('(?<![가-힣0-9])(?:'+displacedDate.source+'\\s+)?'+personalAction.source+'\\s+(?!'+timeHead.source+'의\\s)'+ownerTitle+'\\s+(?=[가-힣])','u');
+const meetingOfOwner=new RegExp('(?:^|\\s)(?:(?<object>[가-힣]+)[을를]\\s+)?[가-힣]*(?:할|하실)\\s+'+ownerModifier+personalOwner.source+'\\s+(?<event>회의|모임|상담|수업|강의)(?=\\s|$)','u');
+const scheduledMeeting=new RegExp(eventNotPresent.source+'\\s+(?:'+ownerTitle+'\\s+)?(?:회의|모임|상담|수업|강의)\\s*$','u');
+// '다음 주에 열리는 운영진의 회의'의 날짜는 회의의 일정이다. 앞서 나온 사람의 동작과 따로 읽는다.
+// 조사로 표시한 방식·장소와 부사는 주관 대상에 영향을 주지 않는다. '마치고' 같은 연결 술어에서 끊는다.
+const eventAdverb=/(?:[가-힣]+(?:로|에서|하게|히)(?:만|도|는)?|먼저|다시|미리|함께|직접)/u;
+const stockObservationModifier=new RegExp('^(?:(?:'+eventAdverb.source+'|모두|전부|전량|다)\\s+)+','u');
+const eventObject=new RegExp(/(?:^|\s)(?<other>다른\s+)?(?<name>[가-힣]+?)(?<particle>만(?:은|을|이)?|[을를은는도])/u.source+'(?:\\s+'+eventAdverb.source+')*\\s*$','u');
+const datedMeeting=new RegExp('(?:^|\\s)'+futureEventDate.source+timeParticle.source+'(?:\\s+'+eventAdverb.source+')*'+
+ '\\s+(?:열리(?:는|게\\s+될)|열릴|(?:재?개최|개회|시작|소집|진행)(?:되는|될)|(?<active>(?:재?개최|주재|주최|주관|소집|개회)(?:할|하실)))\\s+(?:(?<owner>'+ownerTitle+')\\s+)?(?:회의|모임|상담|수업|강의)$','u');
+// 관형절이 끝난 뒤의 '시식 행사 담당자'는 한 사람이다. 담당자의 업무에 '시식 행사'를 더하지 않는다.
+const datedOwnerSite=new RegExp('^(?:'+displacedDate.source+'|'+relativeInterval.source+')\\s+(?<activity>(?:[가-힣\\d]+\\s+)*[가-힣]*(?:할|하실|될|지을|설|샐|새울|허물|세울|열|을))\\s+(?:(?<owner>'+ownerTitle+')\\s+)?(?:(?:개인|기존|공동|작은|큰|새)\\s+)?(?<site>'+placeName.source+')$','u');
+const physicalSite=new RegExp('^'+placeName.source+'$','u');
+const workAtSite=/(?:^|\s)(?:(?:[가-힣]*(?:근무|야근|숙직|당직|밤샘)|일)(?:[을를]\s+)?(?:할|하실)|밤(?:을\s+)?(?:샐|새울)|당직(?:을\s+)?설)$/u;
+const futureSiteChange=/(?:^|\s)(?:[가-힣]*(?:개관|공사|신축|건설|철거|보수|수리|증축|준공|폐관|폐쇄)(?:할|될)|지을|허물|세울|문을\s+열)$/u;
+function physicalOwnerTiming(place){
+ const owned=place.trim().match(datedOwnerSite);
+ if(!owned)return null;
+ const {activity,owner,site}=owned.groups;
+ if(displacedDate.test(activity)||relativeInterval.test(activity)||otherClause.test(activity))return null;
+ if(!owner)return futureSiteChange.test(activity)?'scheduled':null;
+ if(workAtSite.test(activity))return 'current';
+ if(!personalOwner.test(owner))return null;
+ const object=activity.match(/(?:^|\s)([가-힣]+)[을를]\s+(?:[가-힣]+\s+)*[가-힣]+$/u)?.[1];
+ // '식당 문을 열 담당자의 사무실'에서 내일 여는 곳은 식당이고 지금 확정하는 곳은 사무실이다.
+ const doorOf=activity.match(/(?:^|\s)([가-힣]+?)(?:의)?\s+문을\s+열$/u)?.[1];
+ if(doorOf&&physicalSite.test(doorOf)&&doorOf!==site)return 'current';
+ // '행사를 준비할 담당자의 연구실'에서 준비의 목적어는 이미 행사다.
+ if(object&&object!==site&&!physicalSite.test(object)&&!futureSiteChange.test(activity))return 'current';
+ if(futureSiteChange.test(activity))return object&&object!=='문'&&object!==site?'ambiguousOwner':'scheduled';
+ if(eventNotPresent.test(activity))return null;
+ // '준비할 담당자의 연구실'만으로 연구실 자체의 준비가 끝났는지는 확인하기 어렵다.
+ return /(?:할|하실|을)$/u.test(activity)?'ambiguousOwner':null;
+}
+const meetingAttribution=new RegExp(meetingOwner.source+'|'+underwayMeeting.source+'|'+relativeOwner.source,'gu');
+const otherClause=/(?:^|\s)[가-힣]+(?:했고|했으며|했지만|하면|하고서|하더라도|했습니다|합니다)(?=\s|$)/u;
+function distinctPlaceObject(place){
+ let other=false;
+ for(const word of place.trim().split(/\s+/u)){
+  const marked=word.match(/^([가-힣]+)([을를])$/u);
+  // ‘마을’의 을은 조사가 아니다. 목적격 뒤 관형절은 그 목적어와 함께 장소를 꾸민다.
+  if(marked&&Boolean((marked[1].charCodeAt(marked[1].length-1)-0xac00)%28)===(marked[2]==='을')){
+   other=!countArgument.test(word);
+  }else if(other&&/(?:는|던|한|된|받은|지은|만든)$/u.test(word))other=false;
+  else if(/[은는]$/u.test(word)&&reviewTarget.test(word.slice(0,-1)))other=true;
+ }
+ return other;
+}
+function presentDecisionPlace(timing){
+ if(immediatePlace.test(timing)||inCurrentMeeting(timing))return 'current';
+ const located=timing.match(explicitPresentPlace);
+ if(!located)return null;
+ const meetingDate=located[1].match(datedMeeting);
+ if(meetingDate){
+  // '다른 수업을 다음 주에 주관하실 교수님의 회의'에서는 주관하는 대상이 이미 수업이다.
+  const object=meetingDate.groups.active&&located[1].slice(0,meetingDate.index).match(eventObject);
+  if(object){
+   // '만/도'로는 주어와 목적어를 확정할 수 없다. 같은 행사나 존칭 주어가 명백한 경우만 그 회의의 일정이다.
+   const {name,particle,other}=object.groups;
+   const sameEvent=!other&&name===located[1].split(/\s+/u).at(-1);
+   const accusative=/[을를]$/u.test(particle);
+   // '만이'는 주격을 드러낸다. '만'만 쓰면 주재할 사람이라는 근거가 있어야 한다.
+   // '설명회만 주재할 운영진의 회의'에서는 설명회가 주재의 목적어일 수 있다.
+   const chair=meetingDate.groups.active.startsWith('주재')&&!other&&
+    (particle==='만이'||chairTitle.test(name));
+   const markedPerson=!accusative&&(chair||meetingPerson.test(name+'의'));
+   // 소유자가 없으면 '위원장만 주재할 회의'의 회의가 바로 주재할 대상이다.
+   // '다른 워크숍만 주재할 교수님의 회의'에서는 주재가 교수님의 다른 일정일 수 있다.
+   if(!sameEvent&&!markedPerson&&(other||accusative||meetingDate.groups.owner))return 'ambiguousOwner';
+  }
+  return 'scheduled';
+ }
+ // ‘지금 …에서’는 임의의 기관·장소·회의 이름을 받는다. 그 이름에 딸린 소유격과 완료된 개회는 일정이 아니다.
+ const place=(located[1]+' ').replace(meetingAttribution,' ');
+ const ownerTiming=physicalOwnerTiming(place);
+ if(ownerTiming)return ownerTiming;
+ const meeting=place.match(meetingOfOwner);
+ // '발표를 할 선배의 회의'에서 발표는 선배가 한다. 회의 자체를 진행한다고 밝혀야 행사 일정이다.
+ if(meeting?.groups.object&&meeting.groups.object!==meeting.groups.event&&!otherClause.test(place))return 'ambiguousOwner';
+ if(scheduledMeeting.test(place)&&!otherClause.test(place))return 'scheduled';
+ if(eventNotPresent.test(place)||otherClause.test(place)||distinctPlaceObject(place))return null;
+ // '내일 발표할 선배의 회의'에서 발표 시점만으로 그 회의가 언제 열리는지는 단정하기 어렵다.
+ if(meeting)return 'ambiguousOwner';
+ return displacedDate.test(place)||relativeInterval.test(place)?null:'current';
+}
+// 일정에 붙는 부사격 조사와 미래 시제를 본다. 목적어나 주제가 새로 나온 절은 앞 인원의 확정 일정이 아니다.
+const scheduledTime=new RegExp(/(?:에(?:서)?|쯤|까지|후|뒤|때|안으로)(?:야|는|도)?$|[가-힣]+(?:서야|어야|아야)$|(?:^|\s)(?:곧|추후|차후|나중|내일|모레|이따|다음\s+[가-힣]+)$/u.source+
+ '|(?:^|\\s)'+datedPosition.source+'$','u');
+const futureDisposition=/(?:^|[\s,，])(?:확정|결정|정)(?:하겠(?:다고|다며)|할\s+(?:예정|계획|것|거)(?=$|[이입라]))/gu;
+const conditionalRecord=/(?:^|\s)(?:확정|결정|정)(?:되면|하면)(?=[\s,，]|$)/gu;
+const afterReview=/(?:^|\s)(?:검토|논의|확정|결정)\s+(?:후|뒤)(?:에)?(?=[\s,，]|$)/u;
+const completedResult=/(?:했|하였|됐|되었|었|았|쳤|썼|뒀|놨)(?:습니다|어요|다)[\s,，]*$/u;
+const finishedDecision=/(?:확정|결정)(?:(?:을)?\s+(?:(?:이미|벌써|드디어|마침내)\s+)?(?:마쳤|마무리했|끝냈|내렸)|이\s+(?:(?:이미|벌써|드디어|마침내)\s+)?(?:났|내려졌))(?:습니다|어요|다)/u;
+const reportedDecision=new RegExp('(?:^|\\s)(?:'+
+ /(?:기록|기재|기입|작성|제출|보고|공지|준비|반영|유지)(?:합니다|한다)|(?:기록|기재|기입|작성|제출|보고|공지|준비|반영|유지|확정|결정)(?:했|하였|됐|되었)(?:습니다|어요|다)|(?:적었|썼)(?:습니다|어요|다)/u.source+
+ '|'+finishedDecision.source+')(?=[.!?,，…]|$)','u');
+const recordPhrase=/((?:신청서|지원서|보고서|문서|서류|명단)에(?:도|는)?)\s+(?:(?:그대로|옮겨|미리|이렇게|다음과\s+같이)\s+)*(?:(?:적어|써)\s*(?:두었|뒀|놓았|놨)|적었|썼|적겠|쓰겠|적)(?:습니다|어요|다)/u;
+const writtenRecord=new RegExp(recordPhrase.source+'(?=[.!?,，…]|$)','u');
+const writingPhrases=new RegExp(recordPhrase.source+'(?=[\\s.!?,，…]|$)','gu');
+const participantActivity=/^(?:(?:모두|다|함께)\s+)*(?:시식|참가|참여)(?:합니다|할\s*수\s*있(?:습니다|어요|다))(?=[.!?,，…]|$)/u;
+function guessOnCount(prefix,pairs){
+ if(!guessBefore.test(prefix))return false;
+ const parts=prefix.split(speechBoundary).at(-1).split(guessBefore);
+ if(parts.length===1)return false;
+ // ‘행사를 시작하기에 앞서’는 한 덩어리의 시간 표현이다. 그 안의 ‘기에’를 이유 어미로 읽지 않는다.
+ const tail=parts.at(-1)
+  .replace(/(?:^|[\s,，])(?:그니[까깐]|그러니깐)(?=[\s,，]|$)/gu,' 그러니까')
+  .replace(/[가-힣]+기에\s+앞(?:서(?:서)?|선|서는|섰던)(?=[\s,，]|$)/gu,' ');
+ // 양보·대조 어미는 그 앞의 술어가 끝났다는 증거다. ‘신청 자료 때문에’와 달리 명사화한 용언도 이유를 진술한다.
+ const contrast=/[가-힣]+(?:지만|더라도|는데|은데|으나|니까|므로|[했됐었았였]기에)(?=[\s,，]|$)/u;
+ // ‘늘어나기/줄어들기’처럼 수요가 변하는 복합 동사를 인정하되 ‘학기에’ 같은 명사는 남겨 둔다.
+ const demand=/[가-힣]*(?:하|되|많|적|있|없|늘|줄|높|낮|몰리|붐비|오|찾|모이|[아어여져려](?:나|들|가|오|지)|[했됐었았였])기(?:\s+때문에|에(?=[\s,，]|$))|(?:선호|증가|감소|집중|신청|참여)(?:해|돼)서(?=[\s,，]|$)/u;
+ // '가능성이 크기 때문에' 뒤의 결론은 '모집 인원을', '저희 동아리는' 등으로도 시작한다.
+ // 명사 '크기'가 조사 '에'를 취하면 맞추거나 비교하는 다음 술어까지 한 구가 된다.
+ const sizePredicate=[...tail.matchAll(/(?:^|[\s,，])(?:(커서|작아서)|(?:크|작)기(\s+때문에|에))(?=[\s,，]|$)/gu)].some(match=>{
+  const words=tail.slice(0,match.index).trim().split(/\s+/u);
+  const subject=words.findLastIndex(word=>/[가-힣][이가은는]$/u.test(word));
+  const last=words.at(-1);
+  // '저희의 예상보다'에서 비교 기준 전체를 받는 조사는 마지막 어절에 있다.
+  const adverb=last?.replace(/(?:도|는|만)$/u,'');
+  const manner=sizeAdverbs.has(adverb)||adverb?.endsWith('로')&&degreeWords.has(adverb.slice(0,-1))||
+   /^(?:예상|기대|예정|계획|전망|예측|계산|생각|짐작|우려|추측)대로$/u.test(adverb);
+  const degree=degreeWords.has(last)||degreeWords.has(adverb)||manner||/(?:(?:보다|만큼|(?:이상|이하|외|밖|안팎|정도|수준|배|갑절|곱절|적)(?:으)?로)(?:도|는|만|이나)?|하게|히|스레)$/u.test(last)||
+   /^(?:비해|비하여|견줘|견주어)$/u.test(last);
+  if(subject<0)return Boolean(match[1]&&degree); // '신청 규모 더 커서'처럼 조사를 생략한 구어
+  // '모집 인원은 행사장 크기'에서 행사장은 크기를 꾸미는 명사다.
+  if(!match[1]&&subject<words.length-1&&!degree)return false;
+  if(match[1]||match[2].trim()==='때문에')return true;
+  const after=tail.slice(match.index+match[0].length);
+  const row=rowAnchors(pairs,after)[0];
+  if(!row)return false;
+  // '크기에 맞춰'와 '크기에 이번 행사에 대해'의 '맞춰/대해'가 받는 명사는 다르다.
+  for(const word of after.slice(0,row.at).trim().split(/[\s,，]+/u)){
+   if(/^(?:[가-힣]*(?:맞[춰추게는지]|걸맞|알맞|적합|비례|의존|상관|근거|기초|준하)|따(?:라|른|르)|비(?:해|하)|대(?:해|한)|관(?:해|한))/u.test(word))return false;
+   // '대략 맞춰'에서는 부사가 사이에 들어가도 크기가 기준이다. 새 조사구나 절이 시작되면 거기서 멈춘다.
+   if(/(?:에서|에게|한테|보다|에|에는|에도|에서의|으로|로|은|는|께|을|를|과|와|지만|면서|므로|기에)$/u.test(word))break;
+  }
+  return true;
+ });
+ // 독립 술어 뒤의 결론 접속어는 '상황에 따라서'와 달리 새 진술을 연다.
+ const conclusion=/(?:^|[\s,，])(?!(?:그리고|그러니까|따라서|그러므로|그래서)(?=[\s,，]))[가-힣]+(?:고|며|므로|기에|지만|니까|[아어해]서)[\s,，]+(?:따라서|그러므로|그래서|그러니까)(?=[\s,，]|$)/u;
+ const predicates=tail.replace(/(?:^|\s)(?:그러니까|그러므로)(?=[\s,，]|$)/gu,' ');
+ const tendency=/(?:^|\s)(?:편|셈)이(?:기\s+때문에|기에|므로)(?=[\s,，]|$)/u;
+ return !(contrast.test(predicates)||demand.test(tail)||sizePredicate||tendency.test(tail)||endOfReason.test(tail)||conclusion.test(tail));
+}
+function decisionTiming(modifiers){
+ // 확정 방법이나 정도를 말하는 부사는 시점과 독립적이다.
+ return modifiers.replace(/(?:^|\s)(?:최종|정식으로|새로|새롭게|재차|거듭|다시금|(?:또\s*)?다시(?:\s+(?:한|1)\s*(?:번|차례)(?:만(?:\s+더)?|\s+더)?)?|(?:(?:딱|단|정확히|오직)\s+)?(?:한|1)\s*(?:번|차례)(?:만(?:\s+더)?|\s+더)|[가-힣]+(?:적으로|히|하게))(?=\s|$)/gu,' ').trim();
+}
+// 목적격 명사구에 직접 이어지는 검토·열람·경유 동사까지 한 절이다. 뒤에 다시 나온 목적어와 지속되는 주제는 남긴다.
+const afterProcedure=/(?:직후|뒤|후|다음)(?:에(?:야|는|도)?|엔|부터|까지)?/u;
+// '장소를 정했고'의 장소는 다음 행의 결정 대상이다. '비용을 정한 직후'의 비용은 앞서 끝난 결정의 목적어다.
+const directDecisionStem=/(?:(?:확정|결정|정|취소|철회|보류|유보|변경|수정|조정)(?:하|한|할|했|해|되|됐)|잡(?:았|고|은|으며))/u;
+const completedProcedure='[가-힣]*(?:은|한|낸|친|본|들은|살핀|거친|난)\\s+'+afterProcedure.source;
+const procedureVerb=new RegExp('(?!'+directDecisionStem.source+')(?:'+
+ /(?:바탕|토대|근거|기준|참고)(?:으)?로|[가-힣]+고\s+나서|거쳐(?:서)?|통해(?:서)?|살펴(?:서)?|[가-힣]*(?:보|읽|받|듣|찾|살피|거치|마치|끝내)(?:고(?:서)?|며|면서)/u.source+
+ '|'+completedProcedure+'|'+
+ // '신청서를 활용해서', '학생 의견을 모으고'에서 연결 어미로 끝난 술어는 앞 목적어를 이미 취했다.
+ /[가-힣]+(?:해서|하여|하며|하면서|고(?:서)?)/u.source+'|'+
+ /(?:검토|논의|확인|참고|점검|검사|열람|대조|작성|반영)해/u.source+')','u');
+const procedureObject=new RegExp('(?:^|[\\s,，])[가-힣]+[을를]\\s+(?:(?:먼저|다시|미리|함께|직접|[가-힣]+(?:히|하게|에서|대로))\\s+)*'+procedureVerb.source+'(?=[\\s,，]|$)','gu');
+const datedProcedure=new RegExp('^(?=\\s+[가-힣]*(?:서|표|자료|기록|메모|명단|현황|통계)[을를]\\s)'+procedureObject.source,'u');
+const quoteLink=/(?<=지만|면서|했고|했으며|이며|이고)[\s,，]+/u;
+const reviewTarget=/^(?:[가-힣]*(?:장소|후보지|예정지|일정|예산|메뉴|방식|안건|계획|날짜|비용|금액)|시간|시간대|품목|회의실|강의실)$/u;
+const reviewPhrase=new RegExp('(?:^|[\\s,，])([가-힣]+)[을를]\\s+(?:(?:먼저|다시|미리|함께|직접|[가-힣]+(?:히|하게|에서|대로))\\s+)*'+
+ '((?:검토|논의|심사|점검|조정)(?:(?:하는|하고\\s*있는)?\\s*중(?:이며|이고)|하고\\s+있(?:으며|고))|'+completedProcedure+'|'+procedureVerb.source+')(?=[\\s,，]|$)','gu');
+const countArgument=/^(?:(?:모집|최종)\s*)?(?:인원|수치|숫자|정원|수)[은는을를](?=[\s,，]|$)/u;
+const recruitmentPlan=/(?:모집|인원)(?:(?:의|을|를)?\s*재?(?:조정|변경|배정|확정|증원|감원)(?:할)?)?\s*계획$/u;
+function namesRecruitmentPlan(text){
+ // '모집 인원 확대 계획'은 '인원'이 뒤의 계획을 꾸미는 명사구다. '인원을 검토하고 시식 장소 계획'은 두 절이다.
+ if(recruitmentPlan.test(text))return true;
+ const compound=text.match(/(?:^|\s)(?:모집\s*)?인원(?:수)?(?:의)?\s*([가-힣\s]+)계획$/u);
+ if(!compound)return false;
+ return compound[1].trim().split(/\s+/u).every(word=>!reviewTarget.test(word)&&
+  !/^(?:이|가|은|는|을|를|과|와)$|(?:[을를]|에서|하고|했고|해서|하면서|지만|위한|거친)$/u.test(word));
+}
+function quotedDecisionFrame(text,independentEntry){
+ // 별도로 모집 수를 기입한 경우, 검토하던 장소·일정은 미래 결정의 대상이 될 수 있다.
+ // '신청 현황을 검토 중이며'처럼 판단 자료만 밝힌 절은 인원과 별개의 결정을 증명하지 않는다.
+ let reviewedTarget=false,reviewEnd=0;
+ const reviewed=text.replace(reviewPhrase,(match,noun,action,at)=>{
+  // 비용·예산을 살핀 과정이나 모집 계획 자체는 '그 인원'과 독립된 확정 대상의 증거가 아니다.
+  const before=text.slice(0,at).trimEnd();
+  const plan=(before+' '+noun).trim();
+  const countPlan=noun==='계획'&&(!before||/(?:^|\s)(?:그|이|해당)$/u.test(before))||namesRecruitmentPlan(plan);
+  const reference=countPlan||/(?:비용|금액|예산)$/u.test(noun);
+  reviewedTarget=Boolean(independentEntry&&!reference&&reviewTarget.test(noun)&&/^(?:검토|논의|심사|점검|조정|살펴)/u.test(action));
+  reviewEnd=at+match.length;
+  return ' 거쳐 ';
+ });
+ const parts=reviewed.split(quoteLink);
+ const local=(parts.pop()+' ').replace(dateInModifiers,' ').trimStart();
+ const target=local.replace(repeatedCount,' ').replace(countArgument,' ');
+ // '장소를 검토하면서 그 인원을 확정'처럼 목적어를 다시 말하면 새 대상이 우선한다.
+ const nextArgument=reviewedTarget&&(text.slice(reviewEnd)+' ').replace(dateInModifiers,' ').trimStart();
+ if(nextArgument&&countArgument.test(nextArgument))return {text:nextArgument.replace(countArgument,' '),other:false};
+ return {text:target,other:reviewedTarget&&target===local};
+}
+// 결정하는 사람(이/가)이나 일정의 관형절은 결정할 대상이 아니다. 새 목적어·화제가 나온 경우만 분리한다.
+function differentDecisionObject(timing,{nominal=false,quoted=false,independentEntry=false}={}){
+ // '회의를 거쳐 확정'의 회의는 경과를, '회의를 확정'의 회의는 결정 대상을 가리킨다.
+ const quotedFrame=quoted&&quotedDecisionFrame(timing,independentEntry);
+ if(quotedFrame.other)return true;
+ const frame=quoted?quotedFrame.text:timing.replace(procedureObject,' 거쳐 ');
+ const direct=(frame+' ').replace(relativeTimeClause,' ').replace(dateInModifiers,' ')
+  .replace(/(?:^|\s)[가-힣]+(?:에서|에|으로|로|까지|부터)는(?=\s)/gu,' ');
+ if(/(?:^|\s)[가-힣]+[을를은는](?=\s)/u.test(direct))return true;
+ if(!nominal)return false;
+ // '시식 장소 확정을 마쳤다'의 장소는 조사가 없어도 대상이다. 모집 수 자체와 경과·수단은 남긴다.
+ // 명사형 ‘확정’의 꾸밈말을 걷어 낸 뒤 목적 대상을 찾는다. ‘장소 공식 확정’에는 장소가 남는다.
+ const nominalModifiers=/(?:^|\s)(?:이미|벌써|함께|같이|다|모두|먼저|우선|직접|바로|방금|공식|정식|공동|일단|마침내|드디어|(?:논의|검토|협의|상의|심의|토의|확인)(?:해|하여|해서))(?=\s|$)/gu;
+ const head=decisionTiming(direct).replace(nominalModifiers,' ').trim().split(/\s+/u).at(-1);
+ return Boolean(head&&!/^(?:수|인원|숫자|수치|정원|모집|후|뒤|끝|다음)$|(?:에서|에|로|과|와|거쳐|통해|보고|고|며|해서|하여)$/u.test(head));
+}
+const relativeDays=new Map([['오늘',0],['현재',0],['지금',0],['방금',0],['어제',-1],['그제',-2],['그저께',-2]]);
+const elapsedDays=new Map([['하루',1],['이틀',2],['사흘',3],['나흘',4],['닷새',5]]);
+const clockInDate=new RegExp('(?:^|\\s)(\\d{1,2})\\s*시(?:\\s*(반|\\d{1,2}\\s*분))?(?<range>\\s*(?:이전|이후|직전|직후)|부터|까지)?'+timeParticle.source+'(?=\\s|$)','u');
+// '9시'만으로는 오전 9시와 오후 9시 중 하나를 고를 수 없다. 가능한 시각을 분 단위 구간으로 보관한다.
+function decisionClock(text){
+ const part=text.match(/(?:^|\s)(새벽|오전|아침|오후|저녁|밤)(?=$|[에도은는\s])/u)?.[1];
+ const half=part&&(/^(?:새벽|오전|아침)$/u.test(part)?0:720);
+ const clock=text.match(clockInDate);
+ if(!clock)return half===undefined?null:[half,half+719];
+ const hour=Number(clock[1]),minute=clock[2]==='반'?30:parseInt(clock[2]||'0',10);
+ if(hour>23||minute>59||half!==undefined&&(hour===0||hour>12)||part==='밤'&&hour===12)return null;
+ const total=hour*60+minute;
+ const lower=(hour%12)*60+minute;
+ const times=hour===0||hour>12?[total,total]:half===undefined?[lower,lower+720]:[lower+half,lower+half];
+ // ‘9시 20분까지 미정’의 끝은 9시 20분이고, ‘이후에도 미정’이면 그보다 늦을 수 있다.
+ const range=clock.groups.range?.trim();
+ if(range==='까지'||range==='이전'||range==='직전')times[0]=0;
+ if(range==='부터'||range==='이후'||range==='직후')times[1]=1439;
+ return times;
+}
+function decisionDate(text){
+ const day=text.match(/(?:^|\s)(오늘|현재|지금|방금|어제|그저께|그제)(?=$|[에도은는\s])/u);
+ const period=text.match(/(?:^|\s)(이번|지난|저번|직전)\s*(주\s*말|주|달|학기|해)/u);
+ const before=text.match(/(?:^|\s)(하루|이틀|사흘|나흘|닷새|\d+\s*일)\s*전/u);
+ const clock=decisionClock(text);
+ if(before&&(day||!period))return {day:(day?relativeDays.get(day[1]):0)-(elapsedDays.get(before[1])??parseInt(before[1],10)),clock};
+ if(day)return {day:relativeDays.get(day[1]),clock};
+ if(period&&!before){
+  if(/^주\s*말$/u.test(period[2]))return {unit:'주',current:period[1]==='이번',weekday:5,lastWeekday:6,clock};
+  const rest=text.slice(period.index+period[0].length);
+  const weekday=period[2]==='주'&&rest.match(/^\s*([월화수목금토일])요일/u);
+  const periodEnd=endOfPeriod.test(rest);
+  return {unit:period[2],current:period[1]==='이번',weekday:weekday?'월화수목금토일'.indexOf(weekday[1]):undefined,periodEnd,clock};
+ }
+ if(previousMeetingAt.test(text))return {pastMeeting:true};
+ const weekday=text.match(/(?:^|\s)([월화수목금토일])요일(?=$|[에도은는\s])/u);
+ if(weekday)return {unit:'주',current:true,weekday:'월화수목금토일'.indexOf(weekday[1]),clock};
+ return null;
+}
+// 같은 달력 단위의 전후 또는 발화 시점에 상대적인 날짜를 비교한다. 겹칠 수 있는 두 기간의 순서는 추정하지 않는다.
+function decisionLater(when,earlier){
+ const a=decisionDate(when),b=decisionDate(earlier);
+ if(!a||!b)return false;
+ if(b.pastMeeting)return a.day===0;
+ const laterClock=Boolean(a.clock&&b.clock&&a.clock[0]>b.clock[1]);
+ if(a.day!==undefined&&b.day!==undefined)return a.day>b.day||a.day===b.day&&laterClock;
+ if(a.unit&&b.unit){
+  if(a.unit!==b.unit||a.current!==b.current)return a.unit===b.unit&&a.current;
+  const last=b.lastWeekday??b.weekday;
+  return a.weekday!==undefined&&last!==undefined&&(a.weekday>last||a.weekday===last&&laterClock);
+ }
+ // 발화한 요일을 모른다. '어제'와 '지난주 일요일'은 같은 날일 수 있다.
+ if(a.day!==undefined&&b.weekday!==undefined&&!b.current){
+  const latest=(b.lastWeekday??b.weekday)-7;
+  return a.day>latest||a.day===latest&&laterClock;
+ }
+ // 지난달 말이 어제였을 수 있다. 오늘의 결정 또는 그날의 더 늦은 시각만 미정을 갱신한다.
+ if(a.day!==undefined&&b.periodEnd&&!b.current)return a.day>-1||a.day===-1&&laterClock;
+ // 지난 기간은 늦어도 어제 끝났다. 오늘/어제로 시점을 좁혀 밝힌 결정은 지난 기간의 미정 이력을 갱신한다.
+ return a.day>=-1&&b.unit&&!b.current;
+}
+// 같은 '결정합니다'를 모집 동사의 보어와 그 인원을 가리키는 다음 절에서 같은 시제 기준으로 읽는다.
+const notYetOpen=/(?:(?:지금|현재)(?:도|는)?\s+)?(?:아직(?:까지)?(?:도|는|은)?|여전히)\s+(?:(?:열리|시작되|개최되|개회되)지\s*(?:않았|못했)|(?:안|못)\s*(?:열렸|시작됐|개최됐|개회됐))(?:습니다|어요|다)/u;
+const opensLater=/(?:내일(?:모레)?|모레|다음\s*(?:주말|주|달|학기)|곧)(?:쯤|에|부터)?\s+(?:열립|시작(?:합|됩)|개최됩|개회됩)니다/u;
+const unopenedMeeting=new RegExp(/^[\s.!…]*(?:그|해당)\s*(회의|모임|수업|강의|상담)[은는이가]\s+/u.source+
+ '(?:'+notYetOpen.source+'|'+opensLater.source+')'+
+ /(?=[.!…]|\s*$|\s+(?:그래서|따라서|그러므로|그러니|그런데|하지만|그리고)(?=[\s,，]))/u.source,'u');
+function nonpastDecision(clause,context,complement=false,following='',nextActionStated=false){
+ const aspect=clause.match(confirmationTense);
+ if(!aspect||!aspect.groups.verb&&!complement)return null;
+ const modifiers=(context+clause.slice(0,aspect.index)).trim();
+ const timing=decisionTiming(modifiers);
+ if(temporaryDecision.test(modifiers+' '))return 'uncertain';
+ if(/^(?:합니다|한다|하고|하며)$/u.test(aspect.groups.ending)){
+  const present=timing?presentDecisionPlace(timing):'current';
+  if(present){
+   // 바로 이어지는 '그 회의는 아직 열리지 않았습니다'는 방금 확정 장소로 지목한 회의의 상태다.
+   const unopened=following.match(unopenedMeeting);
+   if(unopened&&explicitPresentPlace.exec(timing)?.[1].split(/\s+/u).at(-1)===unopened[1])return 'scheduled';
+   return present;
+  }
+ }
+ if(differentDecisionObject(timing))return 'unrelated';
+ // ‘확정하고 … 기입했습니다’의 결정도 과거인지 살핀다. 더 이른 기입이나 임시 기록은 이후 결정의 완료 근거가 되지 않는다.
+ if(complement&&/^(?:하고|하며)$/u.test(aspect.groups.ending)){
+  const record=following.split(speechBoundary,1)[0].trim();
+  const date=decisionDate(timing);
+  const future=/(?:다음|내일|모레|예정)/u.test(timing);
+  const past=date&&!future&&(date.day<0||date.unit&&!date.current||date.pastMeeting);
+  if(past&&nextActionStated)return 'current';
+  const provisional=temporaryDecision.test(record+' ')||/(?:초안|가안)(?:에(?:만)?|으로)(?=\s)/u.test(record);
+  if(date&&!future&&completedResult.test(record)&&
+   (past||reportedDecision.test(record)||writtenRecord.test(record))&&!decisionLater(timing,record)&&(past||!provisional))return 'current';
+ }
+ return scheduledTime.test(timing)||/^(?:하겠|할\s)/u.test(aspect.groups.ending)?'scheduled':'uncertain';
+}
+function decisionComplement(text){
+ const match=text.match(declaredDecision);
+ if(!match)return null;
+ const when=match.groups.when;
+ const timing=decisionTiming(when);
+ if(/(?:^|\s)(?:안|못)$/u.test(timing))return null;
+ if(!timing||presentDecisionPlace(timing)||!(timing+' ').replace(commentPrefix,'').trim())return match;
+ // '-기로' 뒤의 다른 행동이나 그 목적어까지 모집 확정의 보어로 삼지 않는다.
+ if(differentDecisionObject(timing)||/(?:^|\s)[가-힣]+(?:하고|했고|하면|지만|려고|다고)(?=\s)/u.test(when.replace(procedureObject,' ')))return null;
+ return scheduledTime.test(timing)||temporaryDecision.test(when)?match:null;
+}
+// 후행절은 그 술어가 속한 행에서 한 번만 읽는다. 인원은 공유 서술어의 앞 행에도 있지만 이후의 설명까지 공유하지 않는다.
+function countFollowup(tail,decision){
+ let offset=tail.match(commentPrefix)[0].length;
+ const beforeName=tail.slice(0,offset);
+ const named=tail.slice(offset).match(countReference);
+ const ref=named||decision&&tail.slice(offset).match(omittedDecision);
+ offset+=ref?ref[0].length:0;
+ const afterName=tail.slice(offset).match(commentPrefix)[0];
+ let context=beforeName+afterName;
+ offset+=afterName.length;
+ // 능동인 '운영진이 정하지 못했다'는 인원의 상태다. 피동인 '행사가 취소됐다'는 그 행사의 상태다.
+ const firstClause=tail.slice(offset).split(/[.!?…\n]|(?<=니다|어요|아요|예요|이다|했다|됐다|한다|된다)[\s,，]/u,1)[0];
+ // '모집 인원 추가 확대 계획을'은 하나의 목적어다. '추가'의 '가'를 결정 주체의 조사로 떼지 않는다.
+ const planObject=ref&&firstClause.match(/^((?:모집\s*)?인원[가-힣\s]*?계획)[을를](?=\s)/u);
+ const actor=ref&&!(planObject&&namesRecruitmentPlan(planObject[1]))&&firstClause.match(agentPhrase);
+ const voice=actor&&firstClause.slice(actor[0].length).match(dispositionVoice)?.groups;
+ // '근무할 작가 선배의 연구실에서'의 작가는 역할 이름의 일부다. 명사구 중간을 결정 주어로 떼지 않는다.
+ const title=actor&&ownedLocation.test(firstClause.slice(actor[0].length))&&actor[0].trim().split(/\s+/u).slice(0,-1).some(word=>
+  JONG[(word.charCodeAt(word.length-1)-0xac00)%28]==='ㄹ');
+ if(voice&&(voice.active||voice.transitive)&&!title&&!relativeTimeClause.test(firstClause)){
+  offset+=actor[0].length;
+  const afterActor=tail.slice(offset).match(commentPrefix)[0];
+  offset+=afterActor.length;
+  context+=afterActor;
+ }
+ const detail=tail.slice(offset);
+ // 부연에서 새 절의 별개 대상에 붙은 보고·완료 술어를 앞 인원의 확정 근거로 쓰지 않는다.
+ const clause=detail.split(/[.!?…\n]/u,1)[0].trimEnd();
+ context=context.replace(/^[\s,，]+/u,'');
+ const status=nonpastDecision(clause,context,false,detail.slice(clause.length));
+ const comparison=named&&!/^(?:결정|계획)$/.test(named[1])&&detail.match(comparedColumn);
+ const pending=detail.match(pendingContinuation);
+ // 별도 장소·행사가 피동 술어의 주어라면 그 부정은 이전 모집 행동을 뒤집지 않는다.
+ const otherPending=actor&&voice&&!voice.active&&!voice.transitive&&!/(?:인원|수치|숫자|수|정원|결정|계획)[이가]\s*$/u.test(actor[0])&&
+  firstClause.slice(actor[0].length).match(pendingContinuation);
+ const denied=ref&&detail.match(deniedCancellation);
+ const historical=decision&&pending&&completedResult.test(pending[0])&&decisionLater(decision.groups.when,context);
+ const inactive=Boolean(pending&&!historical||ref&&(cancelledDecision.test(detail)||status==='scheduled'));
+ const entireDecision=inactive&&(named?/^(?:결정|계획)$/.test(named[1]):Boolean(ref&&decision));
+ const record=clause.match(reportedDecision);
+ const sameRecord=record&&(!/(?:확정|결정)/u.test(record[0])||!differentDecisionObject(clause.slice(0,record.index),{nominal:finishedDecision.test(record[0])}));
+ const settled=status==='current'||denied||comparison||sameRecord||writtenRecord.test(clause)||participantActivity.test(clause)||confirmDraft.test(detail);
+ // 보고·기입의 완료와 인용한 결정의 시제를 분리한다. 인원 외의 직접 목적어를 가진 인용은 그 대상의 일정이다.
+ // 인원 자체의 기입과 '확정 예정이라고 기입'은 다르다. 인용을 닫는 술어 뒤 기입한 대상까지 확인한다.
+ const entry=record&&/(?:기입|기재|기록|적었|썼)/u.test(record[0])&&clause.slice(0,record.index)
+  .split(/(?:라고|다고)\s+(?:[가-힣]+(?:에|게|께)\s+)*[가-힣]+(?:고|며|면서|지만)[\s,，]+/u);
+ const independentEntry=entry&&entry.length>1&&!differentDecisionObject(entry.at(-1),{quoted:true});
+ const sameTargetAt=index=>!differentDecisionObject(clause.slice(0,index),{quoted:true,independentEntry});
+ const awaitsDecision=ref&&[...clause.matchAll(futureDisposition),...clause.matchAll(conditionalRecord)].some(m=>sameTargetAt(m.index));
+ const review=ref&&clause.match(afterReview);
+ const awaitsResult=awaitsDecision||review&&sameTargetAt(review.index)&&!(settled&&completedResult.test(clause));
+ const uncertain=!inactive&&!historical&&(Boolean(named&&!settled)||Boolean(ref&&(awaitsResult||reconsidering.test(detail)||revisedDecision.test(detail))));
+ return {inactive,entireDecision,uncertain,comparison,offset:offset+(otherPending?actor[0].length:0),negation:denied||pending||otherPending};
+}
+const unfinishedPlan=/(?:[가-힣]+려(?:고)?\s*했|계획했)(?:지만|으나)[,，]?\s*/gu;
+// 새 계획 앞에 이미 확정한 수량이 있으면 받아쓰기의 종결점·쉼표가 빠져도 보존한다.
+const completedAction=new RegExp('('+measuredQuantity+')(?:만[을를]?|[을를]|(?:으)?로)?\\s+([가-힣]+(?:다|요|는데|지만))(?=[\\s.,，!?]|$)','gu');
+const draftNotice=/^[\s.,，!?]*(?:이건|이것은|이는|이\s*(?:내용|인원|수치)(?:은|는))\s*초안(?:에|이|입|으로)/;
+const speechBoundary=/[.!?…\n]|(?<=니다|어요|아요|예요|이다|한다|된다|있다|없다)\s/u;
+const countHead=new RegExp('(?<![\\p{L}\\p{N}])'+measuredQuantity,'gu');
+const statedOrigin=new RegExp('^(?:에는|엔|에|은|는)?\\s*('+measuredQuantity+')에서','u');
+const currentNames=target=>/^이번\s/.test(target)?[target,'이번',...(target==='이번 학기'?['올해']:[])]:target;
+const undecidedCount=/(?<qualified>최종\s*(?:모집\s*)?|모집\s*)?인원(?:수)?(?:은|는|이|가)?\s*(?:(?:아직|당시|한때)(?:은|도)?\s*)?(?:(?:미(?:정|확정|결정)|논의\s*중|(?:결정|확정)\s*전)(?=입니다|이에요|이다|이었|이지만|[이가은는]\s*아[닌니닙]|[\s.!?,，]|$)|(?:(?:[가-힣]+(?:에는|에|엔)|추후|차후|곧)\s+){0,2}(?:정|결정|확정)(?:하겠(?:습니다|어요|다)|할\s+예정(?:입니다|이에요|이다))(?=[\s.!?,，]|$))/gu;
+// 주어가 행 인원을 정하지 못했다고 완결한 경우도 같은 행의 미정 진술이다.
+const unsettledObject=new RegExp('(?<qualified>최종\\s*(?:모집\\s*)?|모집\\s*)?인원(?:수)?(?<active>[을를])\\s*(?='+notYet.source+pendingPredicate.source+')','gu');
+// 관형절이 꾸민 명사구가 실제로 수신·전달된 것이면 앞의 미정 진술도 그 안에 들어갈 수 있다.
+// 이름을 특정하지 않는다. '카메라는 준비하고 신청서는 받았다'처럼 다른 절에서 받은 대상은 제외한다.
+const modifierWords=/(?:(?![가-힣]+(?:고|며|면서|지만|해서|을|를|은|는|이|가)\s)[가-힣]+\s+)*/u;
+const receivedClaim=new RegExp('^'+modifierWords.source+'[가-힣]+(?<particle>[은는이가을를]|만)\\s+'+
+ modifierWords.source+/(?<transfer>(?<active>[가-힣]*(?:받|들었|듣))|(?:전송|전달|접수|수신|발송|도착)(?:됐|되|되었|했|하)|전해(?:졌|지|듣|들)|보냈)/u.source,'u');
+// 관형절은 뒤 명사구가 전달물인지, 화자 자신의 판단·계획인지 본다. '계획을 전달받았다'에서는 수신 동사가 우선한다.
+const claimHead=new RegExp('^'+modifierWords.source+'?(?<noun>[가-힣]+?)(?:에서|으로|이며|입니다|이에요|이다|[은는이가을를에도로만]|(?=\\s+때문에))(?=\\s|$)','u');
+// 기초 어휘 층(strata/topik-i.words.json)에서 '다/라'로 끝나는 명사다. 뒤의 '는'은 화제 조사다.
+const topicNouns=new Set(['바다','우리나라','나라','카메라','콜라']);
+const messageNoun=/(?:공지(?:문|사항)?|안내(?:문|사항)?|연락|문자|메시지|소식|통지(?:문)?|알림|보도|소문|전언|답변|회신|얘기|이야기)$/u;
+const speakerNoun=/^(?:계획|예정|방침|판단|생각|의견|점|사실|것|이유|근거)$/u;
+const reportingVerb=/^(?:말(?:씀|하|한|했|해|합)|알(?:리|렸|려|립)|전(?:하|했|해|합)|(?:공지|보도|전달|설명|주장)(?:하|했|해|합)|듣|들(?:었|어|은|렸)|하(?:셨|십)|했(?:다|습니다|어요)|합니다$)/u;
+// 활용 때 어간에 붙는 받침을 분리하면 '판단하며/판단합니다', '느끼고/느낍니다'를 같은 동작으로 읽는다.
+const thinkingStem=new RegExp('^(?:(?:생각|판단|예상|고려|정|(?:재)?(?:검토|논의|확정|결정))(?:하|해)|느(?:끼|껴)|여(?:기|겨))'.normalize('NFD'),'u');
+const adnominalThinking=new RegExp('^(?:ᆫ|ᆯ|는|던|ᆻ던|신|실|시던|셨던)$'.normalize('NFD'),'u');
+const honorificStem=/^(?:시|셔)/u;
+const independentPredicate=new RegExp('^(?:(?:'+eventAdverb.source+'|이미|벌써)\\s+)*[가-힣]+(?:습니다|니다|했어요|한다|했다)$','u');
+const shortFact=new Map([['걸','것을'],['건','것은'],['게','것이'],['거','것'],['거를','것을'],['거로','것으로'],['걸로','것으로']]);
+const thinkingSee=/^(?:보(?:고$|고서$|아|았|겠|니|면|기|는|지)|봐|봤|봅니|본다)/u;
+const ownClaimOwner=/^(?:제|내|(?:저|나|저희|우리)의)$/u;
+const ownsTableEntry=word=>ownClaimOwner.test(word)||word==='우리'||word==='저희';
+const opinionHead=/^(?:판단|의견|생각|결론|평가|추정)(?:입니다|이다|이에요|으로|에|을|를|은|는|이|가)(?:서|는|도)?$/u;
+const speakerSubject=/^(?:제가|내가|저희가|우리가)$/u;
+function anotherClaimActor(word){
+ if(speakerSubject.test(word))return false;
+ const topic=word.match(/^(.+)[은는]$/u);
+ return /(?:[가-힣]+[이가]|[가-힣]+께서(?:는|도)?)$/u.test(word)||Boolean(topic&&personalOwner.test(topic[1]+'의'));
+}
+const opinionAdverb=new RegExp('^(?:'+eventAdverb.source+'|몸소)$','u');
+const pendingAdverb=new RegExp('^'+notYet.source+'$','u');
+// 판단을 내린 주어와 확인의 부정은 같은 절 안에서 찾는다. '오늘/끝내'처럼 조사가 없는 말은
+// 주어·목적어·외부 출처·서술어를 새로 밝히지 않는다. 종속절과 독립된 서술에서는 탐색을 멈춘다.
+const claimNegator=/^(?:아니|아닌|아닙|못$|안$|하지(?:는|도)?$)/u;
+const claimWordBoundary=/(?:[은는이가을를의과와]|께서|에게|한테|[고며]|면서|지만|해서|하여|다고|[다요])$/u;
+function claimArgumentAt(words,at,step){
+ while(words[at]){
+  const word=words[at];
+  if(claimNegator.test(word)||ownClaimOwner.test(word)||messageNoun.test(word))break;
+  const adjunct=negationAdverb.test(word)||pendingAdverb.test(word)||opinionAdverb.test(word)||word.endsWith('없이');
+  if(!adjunct&&(!/^[가-힣]+$/u.test(word)||claimWordBoundary.test(word)))break;
+  at+=step;
+ }
+ return at;
+}
+const verificationActivity=/^(?:테스트|시험|실험|시도|시연|시행|체험|점검|검사|실습|실측)[을를]$/u;
+const verificationVia=/^통(?:해(?:서)?|하여(?:서)?)$/u;
+const completedSwitch='ᆻ다가'.normalize('NFD');
+const performedDirectly=/^(?:직접|몸소)$/u;
+const questionEnding=/(?:는지|은지|을지|[한된할될]지)$/u;
+const excludedAlternative=/^(?:아닌|아니라|말고)$/u;
+function outsideQuestion(words){
+ // ‘신청서가 열리는지 테스트’에서 신청서는 확인할 내용의 주어다. 수행자는 내포절 바깥에서 찾는다.
+ const modifiers=[],subjects=[];
+ for(const word of words){
+  // '다른 모임이 아닌 우리 모임'의 앞 명사는 부정된 대조항이고 뒤 서술의 주어가 아니다.
+  if(excludedAlternative.test(word)&&subjects.length&&subjects.at(-1)===modifiers.length-1){
+   modifiers.pop();subjects.pop();continue;
+  }
+  if(questionEnding.test(word)){
+   if(subjects.length){
+    const subject=subjects.at(-1);
+    // '제가 직접 신청할 수 있는지'는 주어 하나가 두 행동을 잇는다. 두 번째 주어가 있으면 그 내포절만 덜어 낸다.
+    const shared=subjects.length===1&&speakerSubject.test(modifiers[subject])&&modifiers.some(token=>performedDirectly.test(token));
+    if(!shared){modifiers.length=subject;subjects.pop();}
+   }
+  }else if(!(word.endsWith('다가')&&word.normalize('NFD').endsWith(completedSwitch))){
+   if(speakerSubject.test(word)||anotherClaimActor(word))subjects.push(modifiers.length);
+   modifiers.push(word);
+  }
+ }
+ return modifiers;
+}
+function directVerification(words,i){
+ if(!verificationActivity.test(words[i]))return false;
+ const activityClause=/는$/u.test(words[i-1]??'');
+ const modifiers=outsideQuestion(words.slice(0,i));
+ return modifiers.some(word=>speakerSubject.test(word)||performedDirectly.test(word))&&
+  !modifiers.some(word=>anotherClaimActor(word)||/(?:의|했지만|했고|했으며)$/u.test(word)||!activityClause&&word.endsWith('하고'));
+}
+// '것을 공지에서 읽었다'의 것은 읽은 내용이다. '것을 알고 공지를 읽었다'에서 공지는 별개 행동의 목적어다.
+function learnedFactSource(predicate,ownDocuments){
+ const words=predicate.trim().split(/[\s,，]+/u);
+ let source=false,via=false,location='',document=false,deniedOpinion=false;
+ // '신청하고 취소하는 테스트를 통해'는 앞선 두 행동까지 포함하는 수단이다.
+ // 그 안의 '-고'에서 독립된 서술이 끝났다고 판단하기 전에 수행 주체를 확인한다.
+ const trial=words.findIndex((word,i)=>verificationActivity.test(word)&&verificationVia.test(words[i+1]??'')&&/는$/u.test(words[i-1]??''));
+ for(let i=0;i<words.length;i++){
+  const word=words[i];
+  // '제 개인적인 판단'에서 꾸밈말은 소유자를 바꾸지 않는다. '제 판단이 아닌 공지'에서는 부정 뒤까지 읽는다.
+  if(opinionHead.test(word)){
+   let owner=i-1;
+   while(owner>=0&&/(?:적인|한|운)$/u.test(words[owner]))owner--;
+   const byActor=/^(?:내린|밝힌|한)$/u.test(words[i-1]??'');
+   const actor=byActor?words[claimArgumentAt(words,i-2,-1)]??'':'';
+   const mine=ownClaimOwner.test(words[owner]??'')||speakerSubject.test(actor);
+   if(mine||byActor&&anotherClaimActor(actor)){
+    if(!/^아(?:닌|니|닙)/u.test(words[claimArgumentAt(words,i+1,1)]??''))return mine?'speaker':'external';
+    deniedOpinion=true;
+    document=false;
+    continue;
+   }
+  }
+  // '게시판을 통해'는 뒤의 확인 행위를 매개한다. ‘책을 사고’와 달리 새 독립 목적어가 아니다.
+  if(/[을를]$/u.test(word)&&verificationVia.test(words[i+1]??'')){
+   source||=messageNoun.test(word.slice(0,-1));
+   via||=!directVerification(words,i);
+   i++;
+   continue;
+  }
+  const origin=word.match(/^(.+?)(에서|에게서|한테서|(?:으)?로부터|으로|로)(?:는|도|만)?$/u);
+  if(origin){
+   source||=/^(?:에게서|한테서|(?:으)?로부터)$/u.test(origin[2])||messageNoun.test(origin[1]);
+   const ownDocument=ownDocuments?.has(i);
+   if(origin[2]==='에서'&&!ownDocument)location=origin[1];
+   continue;
+  }
+  // '공지 내용입니다'에서는 무엇을 읽었는지 밝히는 동사 없이도 출처가 서술어가 된다.
+  if(/^아(?:니라|니고|니었|닙)/u.test(word))document=false;
+  document||=messageNoun.test(word.replace(/의$/u,''));
+  if(document&&/^[가-힣]+(?:입니다|예요|이에요|이다)$/u.test(word))return 'external';
+  const read=/^(?:읽|열람[하했해합])/u.test(word);
+  if(read||/^(?:알(?![리려렸립린릴])|확인|파악|보[았아고니는]|봤|봅|봐|듣|들[었어])/u.test(word)){
+   // '공지에서 읽은 게 아니라'는 부정된 출처다. 이후 절의 근거를 처음부터 다시 본다.
+   const deniedFact=/^(?:게|건|것(?:은|이)?)$/u.test(words[i+1]??'')&&/^아(?:니|닌|닙)/u.test(words[i+2]??'');
+   const deniedAction=/[지진](?:는|도)?$/u.test(word)&&/^(?:않|못)/u.test(words[i+1]??'');
+   // '확인을 못 했다'에서 부정은 명사형 '확인'과 서술어 '했다' 전체에 걸린다.
+   const nominal=/^(?:확인|파악|열람)[을를은는도]$/u.test(word);
+   const helper=nominal?claimArgumentAt(words,i+1,1):i+1;
+   const negativeHelper=nominal&&(/^(?:못|안)$/u.test(words[helper]??'')&&/^[하했해합한]/u.test(words[helper+1]??'')||
+    /^하지(?:는|도)?$/u.test(words[helper]??'')&&/^(?:않|못)/u.test(words[helper+1]??''));
+   if(deniedFact||deniedAction||negativeHelper||/^(?:안|못)$/u.test(words[i-1]??'')){
+    if(negativeHelper)i=helper+1;
+    else if(deniedFact||deniedAction)i+=deniedFact?2:1;
+    source=false;
+    via=false;
+    document=false;
+    location='';
+    continue;
+   }
+   if(read||source)return 'external';
+   return via||location&&!physicalSite.test(location)?'uncertain':'speaker';
+  }
+  if(i>=trial&&(/[을를]$|(?:고|며|면서|지만|해서|하여|해|합니다|했습니다|[았었했]습니다)$/u.test(word)))break;
+ }
+ return deniedOpinion?'uncertain':'speaker';
+}
+function makesOwnResult(predicate){
+ for(const word of predicate.split(/\s+/u)){
+  if(/^(?:내리|내려|내렸|내립|세우|세워|세웠|세웁|정[하해했합])/u.test(word))return true;
+  if(/^(?:제가|내가|우리가|저희가)$/u.test(word))continue;
+  // 중간 부사에는 제약을 두지 않는다. 새 주체·목적어 또는 다른 동작이 나오면 연결을 끊는다.
+  if(/(?:[이가을를]|께서(?:는|도)?|하고|해서|했으며|했고|습니다|니다)$/u.test(word))break;
+ }
+ return false;
+}
+function nominalClaimSource(marker,tail){
+ // '카메라는 준비 안내를 받았다'의 수신 대상은 준비 안내다. 화제 명사는 안내 내용을 인용하지 않는다.
+ if(topicNouns.has(marker.slice(0,-1)))return 'speaker';
+ // '걸 알고'와 '것을 알고'는 같은 근거다. '걸 전해 들었다'에서는 수신 여부까지 확인한다.
+ tail=tail.replace(/^\S+(?=\s|$)/u,word=>shortFact.get(word)??word);
+ const phrase=tail.match(claimHead);
+ const head=phrase?.groups.noun??(/^것(?=\s|$)/u.test(tail)?'것':undefined);
+ const delivery=tail.match(receivedClaim)?.groups;
+ if(delivery&&!(delivery.active&&/[이가]/u.test(delivery.particle))||head&&(head==='말'||messageNoun.test(head)))return 'external';
+ const after=tail.slice(phrase?phrase[0].length:1).trim();
+ // '빠르다는 평가를 홈페이지에서 읽었다'는 평가의 출처가 명확하다. 평가를 직접 내린 경우는 아래에서 판단한다.
+ if(head){
+  const source=learnedFactSource(after);
+  if(source!=='speaker')return source;
+ }
+ // '결론을 내리다/계획을 세우다'는 화자가 결과를 만든다. '결론을 공지에서 읽다'는 남의 결과를 전한다.
+ const basis=/^(?:바탕|토대|근거|기준)(?:으)?로(?=\s|$)/u.test(after);
+ const makesResult=phrase&&(/[을를]$/u.test(phrase[0])&&(basis||makesOwnResult(after))||
+  /에(?:서)?$/u.test(phrase[0])&&/^(?:(?:근거|기초|기반)(?:하|해)|따라)/u.test(after));
+ if(head&&(speakerNoun.test(head)||makesResult)){
+  // 누가 세운 계획인지 명시한 소유격은 막연히 화자 몫으로 돌리지 않는다.
+  return /^(?!(?:저|나|저희|우리)의\s)[가-힣]+의\s/u.test(tail)?'uncertain':'speaker';
+ }
+ if(/^[가-힣]+(?:에\s+따라(?:서)?|\s+때문에)(?=\s|$)/u.test(tail))return 'speaker';
+ // 서술어·인용 근거가 없고 뒤가 완결된 독립문이면 '사이다는'은 화제다. 뒤 주어의 직업이나 부사는 무관하다.
+ const stem=marker.slice(0,-2);
+ const predicative=(stem.charCodeAt(stem.length-1)-0xac00)%28!==0||/(?:[하되]다는|이라는|아니라는|[하으]라는)$/u.test(marker);
+ const assessesContent=/(?:틀렸|사실이\s+아[니닙]|잘못\s+(?:전달|전송))/u.test(tail);
+ if(!head&&independentPredicate.test(tail)||!predicative&&!assessesContent&&/[가-힣]+(?:습니다|니다|해요|했어요|한다|했다)$/u.test(tail))return 'speaker';
+ return 'uncertain';
+}
+const judgmentTime=new RegExp('^(?:'+afterProcedure.source+'|'+timeHead.source+'(?:에|엔)?|결과(?:로)?)$','u');
+function modifiesTime(words){
+ for(const word of words){
+  if(judgmentTime.test(word))return true;
+  // 다른 사람이나 전달물에 붙은 조사를 넘겨 그 뒷절의 날짜까지 소급하지 않는다.
+  if(/(?:에게|한테|께서?|의|[이가은는을를]|고|며|서)$/u.test(word))break;
+ }
+ return false;
+}
+function verbalClaimSource(tail){
+ if(/^(?:해도|하여도|하더라도)(?=[\s,，]|$)/u.test(tail))return 'speaker';
+ if(/^(?:해서|하여서)(?:는)?(?=[\s,，])/u.test(tail)){
+  return /(?:것(?:은|이)?|건|게)\s+아(?:닌|니|닙)|지는\s+않/u.test(tail)?'speaker':'uncertain';
+ }
+ // 첫 서술어가 어떤 행위인지를 본다. '생각해서 … 전했다'에서 뒤의 전했다가 이유절까지 소급하지 않는다.
+ const delivery=tail.match(receivedClaim);
+ // '판단해 신청서를 받았다'에서는 판단이 인용절을 먼저 받는다. '공지를 받고 판단했다'에서는 수신이 먼저다.
+ const beforeDelivery=delivery?tail.slice(0,delivery[0].length-delivery.groups.transfer.length):tail;
+ let otherActor=false;
+ const words=beforeDelivery.trim().split(/[\s,，]+/u);
+ for(const [i,word] of words.entries()){
+  if(reportingVerb.test(word))return 'external';
+  const form=word.normalize('NFD'),thinking=form.match(thinkingStem);
+  if(thinking||thinkingSee.test(word)){
+   const ending=thinking&&form.slice(thinking[0].length);
+   // '생각한 담당자의 연락'은 담당자가 생각했다. '생각한 뒤 연락을 받았다'는 앞서 마친 자기 판단이다.
+   const relative=thinking&&adnominalThinking.test(ending)||/^(?:본|볼|보는|봤던)$/u.test(word);
+   if(relative&&!modifiesTime(words.slice(i+1))&&
+    (delivery||receivedClaim.test(words.slice(i+1).join(' '))))return 'external';
+   const honored=thinking&&honorificStem.test(ending);
+   return otherActor||honored?'uncertain':'speaker';
+  }
+  if(/[가-힣]+(?:습니다|합니다|했다|한다|한다면|하니|하여|해서|하고|하며|지만)$/u.test(word))return 'uncertain';
+  if(anotherClaimActor(word)&&!/^(?:자기가|스스로가)$/u.test(word))otherActor=true;
+ }
+ return delivery?'external':'uncertain';
+}
+function recalledClaimSource(text){
+ let source='speaker';
+ for(const match of text.matchAll(/[가-힣]+(?:다|라)(는|고|며)(?=\s)/gu)){
+  const tail=text.slice(match.index+match[0].length).trimStart();
+  const claim=match[1]==='는'?nominalClaimSource(match[0],tail):verbalClaimSource(tail);
+  if(claim==='external')return claim;
+  if(claim==='uncertain')source=claim;
+ }
+ return source;
+}
+const recalledQuantity=/(?<![가-힣])(?:아까|앞서|전에|앞에서|그때)\s+(?:(?:제가|저희가|다시|이미)\s+)*(?:말한|말씀드린|언급한)\s+(?<label>(?:[가-힣]+\s+){0,3}?)(?:모집\s*)?(?:인원수?|수치|숫자|정원|수)[은는이가]\s+/gu;
+const draftEntry=new RegExp('(?:('+measuredQuantity+')[을를]?|(?:이|그)\\s*(?:인원|숫자|수치|수)[은는을를])\\s*초안에만\\s*(?:(?:적|써|썼|기재|기록)[가-힣]*(?:\\s+(?:두|둔|뒀|놓|놨)[가-힣]*)?|있(?:는|던)\\s*(?:숫자|인원|수치|수)(?:(?:이었|였|이)(?:지만|다가))?)','gu');
+const pastFrame=/(?:처음|당시|한때|예전|이전|어제|그제|작년|지난\s*[가-힣]+?)(?:에는|엔|에|은|는)?\s*$/u;
+const previousRecord=/(?:초안|예전|당시|한때|어제|그제|작년|지난\s*[가-힣]+?)(?:에는|에만|엔|에|은|는)?\s*$/u;
+const referenceBridge=/^[\s.,，!?…]*(?:[아앗][\s.,，!?…]+)?(?:(?:죄송|미안)(?:합니다|해요|하다|해)[\s.,，!?…]*)?$/u;
+const correctStatement=/(?:^|[.!?…]\s*|(?<=니다|어요|예요|이다)\s+)(?:아니(?:\s*[,，]|(?=\s))|(?:(?:제가|다시)\s+)?(?:정정|수정)(?:하겠습니다|합니다|할게요)(?=[\s.!?…]|$))/gu;
+const withdrawnCount=/(?:(?:모집\s*)?(?:인원|숫자|수치)(?:은|는|이|가)|(?<reference>(?:이|그)(?:건|게|것은|것이)))\s*(?:잘못(?:됐|되었)|틀렸)(?:습니다|어요|다)(?=[\s.!?…]|$)/gu;
+const tentative='(?:잠정|임시|일시|한시)';
+const temporaryDecision=new RegExp('(?:^|\\s)(?:'+tentative+'|[대개]략)(?:적(?:으로)?|로)?\\s','u');
+const uncertainResult=new RegExp('^[\\s,，]*(?:(?:이|그|모집|최종)\\s*)?(?:(?:인원|수치|숫자)(?:은|는|이|가)?\\s*)?(?:(?:아직|여전히|다시)\\s+)*'+
+ '(?:'+tentative+'(?:적인|적)?\\s*(?:모집\\s*)?(?:인원|수치|숫자|수)(?:입니다|이에요|이다)|(?:바뀔|달라질|변경될|조정될)\\s*수(?:도|는)?\\s*있|(?:확정|결정)하지\\s*않)','u');
+// 확정 대상이 같은 수량인 경우만 받는다. '줄이기로 결정', '나머지는 확정'은 별개의 결정이다.
+const confirmDraft=/^[\s,，]*((?:(?:(?:지금|이제|현재|방금|오늘|나중)(?:은|는|에|에는)?|[가-힣]+(?:적으로|식으로|히|하게|스럽게)|최종|그대로|실제로|결국)\s+){0,3})(?:(?:확정|결정)(?:한\s*(?:수|인원)(?:입니다|이에요|이다)|했(?:습니다|어요|다))|(?:실제|확정된)\s*모집\s*인원(?:입니다|이에요|이다))(?=[\s.!?,，]|$)/u;
+function externalTopic(prefix){
+ const clause=prefix.split(speechBoundary).at(-1);
+ const other=clause.match(/(?:^|\s)(?:다른|별도(?:의)?|옆|타)\s+([가-힣]+(?:\s+[가-힣]+)*?)(?:에서는|에는|은|는|이|가|의)\s*$/);
+ if(!other)return false;
+ const phrase=other[1],own=[...phrase.matchAll(/(?:^|\s)(?:저희|우리|저|나)(?:의)?(?=\s|$)/g)].at(-1);
+ // '저희 동아리는'이 주체지만 '우리 동아리를 초대한 행사'에서 동아리는 목적어다.
+ const relative=/[가-힣]+(?:는|은|한|할|된|될|던)\s/;
+ const dependent=own?phrase.slice(own.index+own[0].length).trim():'';
+ const application=dependent.match(/[가-힣]+에\s+(?:신청|지원)(?:하는|한)\s+(.+)/);
+ if(application&&!relative.test(application[1]))return false;
+ const otherActs=own&&/[이가]$/.test(phrase.slice(0,own.index))&&relative.test(dependent);
+ if(own&&!otherActs&&!/(?:^|\s)[가-힣]+(?:(?:을|를|에게|한테)\s|[과와]\s+(?:별도|별개|함께|같이|달리))/.test(dependent))return false;
+ const link=[...phrase.matchAll(/(?:^|\s)[가-힣]+(?:해|해서|하여|하고|하며|해도|으니|지만|는데|(?:한|은)\s+(?:결과|뒤|[이직]?후|다음)(?:에|에는)?)\s+/g)].at(-1);
+ // '일정도 참고해서 운영진은'에서 다음 주체가 시작한다. '주최해서 여는 행사'에서는 관형절이 행사를 꾸민다.
+ if(link&&!relative.test(phrase.slice(link.index+link[0].length)))return false;
+ return !/(?:^|\s)(?:달리|비해|비하여|대신|비교[가-힣]*)\s/.test(phrase);
+}
+// 같은 행에서 목표 열의 수를 다시 말하면 그 문장의 실제 목적어를 확인한다.
+// 행과 열 제목으로 범위를 정하므로 쉼표나 문장 끝의 유무에 영향을 받지 않는다.
+function targetObjects(spec,actions,row,start,nextRow,lead,undecided,goals){
+ const column=spec.pairColumn;
+ const names=currentNames(column.target);
+ const heads=[{at:0,end:0},...termHits(names,row)],plans=[],drafts=[];
+ const completed=[...row.matchAll(completedAction)].filter(m=>columnAction(actions,m[1],m[2]));
+ for(const statement of completed){
+  if(undecided<=start+statement.index&&!heads.some(h=>h.end<=statement.index&&/^(?:에는|엔|에|은|는)?\s*$/.test(row.slice(h.end,statement.index)))){
+   heads.push({at:statement.index,end:statement.index});
+  }
+ }
+ for(const statement of completed){
+  const at=statement.index,end=at+statement[0].length;
+  const description=row.slice(end).replace(/^[\s.,，!?]+/,'').split(speechBoundary,1)[0];
+  if(draftNotice.test(description)&&!/(?:같|동일|일치|아니|않)/.test(description))drafts.push({at,end,draft:true});
+ }
+ for(const plan of row.matchAll(unfinishedPlan)){
+  const end=plan.index+plan[0].length;
+  const before=row.slice(0,plan.index);
+  let at=before.search(/[^.!?…\n]*$/);
+  const prior=completed.findLast(statement=>statement.index+statement[0].length<=plan.index);
+  if(prior){
+   const end=prior.index+prior[0].length;
+   at=Math.max(at,end);
+  }
+  const outcome=row.slice(end).split(/[.!?…\n]/,1)[0];
+  plans.push({at,end,prior:prior?.index});
+  // '신청자가 늘어 40명을 모집한다'처럼 계획과 실제 모집 사이에 까닭이 올 수 있다.
+  for(const count of outcome.matchAll(countHead)){
+   const pos=end+count.index;
+   if(!heads.some(h=>h.end<=pos&&/^(?:에는|엔|에|은|는)?\s*$/.test(row.slice(h.end,pos))))heads.push({at:pos,end:pos});
+  }
+ }
+ const claims=heads.flatMap(hit=>{
+  const change=row.slice(hit.end).match(currentChange);
+  let offset=hit.end+(change?.[0].length||0);
+  const statement=row.slice(offset),nominal=actions.has('모집')&&statement.match(nominalCount);
+  let claim=nominal||statement.match(columnObject);
+  if(!claim)return [];
+  // '다른 동아리에서는'은 별개 주체다. '저희는'과 '학교에서는'은 같은 행의 모집 인원을 설명할 수 있다.
+  const subject=row.slice(0,hit.at);
+  if(externalTopic(subject))return [];
+  const tail=row.slice(offset+claim[0].length),first=claim.groups;
+  // '25명을 모집하는 대신 40명을 모집한다'에서 실제 선택한 목적어는 40명이다.
+  const instead=tail.match(/^\s*(?:대신(?:에)?|않고|말고)\s*[,，]?\s+/);
+  const bareChoice=/^(?:대신|대신에|말고)$/.test(first.verb||'');
+  let excluded;
+  if(first.amount&&(bareChoice||instead&&columnAction(actions,first.amount,first.verb))){
+   const marker=instead?.[0]||tail.match(/^\s*[,，]?\s*/)[0];
+   const chosen=tail.slice(marker.length).match(columnObject);
+   if(!chosen?.groups.amount)return [];
+   const at=start+offset+claim[0].indexOf(first.amount);
+   offset+=claim[0].length+marker.length;
+   excluded={at,end:start+offset,text:'',negated:/않고/.test(marker)};
+   claim=chosen;
+  }
+  const {amount,reference,verb,total,resultCase}=claim.groups;
+  const rest=row.slice(offset+claim[0].length);
+  if(/지(?:는)?$/.test(verb||'')&&/^\s*(?:않|못)/.test(rest))return [];
+  // '아침에는 40명을, 저녁에는 20명을 모집한다'에서 두 행은 마지막 동사를 공유한다.
+  let shared,sharedRest;
+  if(!nominal&&!verb&&nextRow&&/^[\s,，]*$/.test(rest)){
+   const header=termHits(names,nextRow).find(h=>/^(?:에는|엔|은|는|에)?\s*$/.test(nextRow.slice(0,h.at)));
+   const right=nextRow.slice(header?.end||0),match=right.match(columnObject);
+   shared=match?.groups.verb;
+   if(shared)sharedRest=right.slice(match[0].length);
+  }
+  if(shared&&/지(?:는)?$/.test(shared))return [];
+  if(!nominal&&!columnAction(actions,amount,verb||shared))return [];
+  const valueAt=offset+claim[0].indexOf(amount||reference);
+  if(plans.some(plan=>plan.at<=valueAt&&valueAt<plan.end))return [];
+  const difference=change&&{...change.groups,at:start+hit.end+change[0].indexOf(change.groups.delta),end:start+hit.end+change[0].length};
+  const resultClause=(sharedRest??rest).split(speechBoundary,1)[0];
+  const objectVerb=verb||shared||'';
+  const proposed=/(?:면|다면)$/.test(objectVerb);
+  const stem=actionStem(objectVerb),ending=stem?objectVerb.slice(stem.length):'';
+  const remainder=sharedRest??rest;
+  const decisionClause=/^(?:하)?기로$/.test(ending);
+  const complement=/^(?:할|을)$/.test(ending)?remainder.match(declaredFuture):
+   decisionClause?decisionComplement(remainder):/^(?:하)?게$/.test(ending)?remainder.match(declaredResult):null;
+  const afterPredicate=remainder.slice(complement?.[0].length||0);
+  const hedge=afterPredicate.match(guessAfter);
+  const guess=guessOnCount(lead+row.slice(0,hit.at),spec.orderedPairs)||Boolean(hedge&&(hedge[1]||hedge[2]||!nextRow));
+  const nextAction=decisionClause&&complement&&nextRow&&/^[\s,，]*$/u.test(afterPredicate)&&nextRow.match(columnObject)?.groups;
+ const nextStem=nextAction&&actionStem(nextAction.verb);
+ const nextActionStated=nextStem&&columnAction(actions,nextAction.amount,nextAction.verb)&&statedEnding.test(nextAction.verb.slice(nextStem.length));
+ const directStatus=decisionClause&&complement&&nonpastDecision(complement[0].trim(),'',true,afterPredicate,nextActionStated);
+  const decided=complement&&!temporaryDecision.test(complement[0])&&(!directStatus||directStatus==='current');
+  const stated=!guess&&(Boolean(nominal)||statedEnding.test(ending)||Boolean(decided));
+  const linkedComplement=decided&&/(?:고요?|며)$/.test(complement[0]);
+  const linked=Boolean(verb&&(linkedEnding.test(ending)||linkedComplement));
+  const nextLead=nextRow&&linked&&afterPredicate.match(nextRowLead);
+  const linksRow=Boolean(nextLead);
+  const followup=linked&&countFollowup(afterPredicate,linkedComplement&&decisionClause&&complement);
+  const adjuncts=[];
+  const disposition=followup?.negation;
+  if(disposition&&/(?:지(?:는|도)?\s*(?:(?:아직(?:도|은)?|여전히)\s+)?(?:않|못)|안\s)/.test(disposition[0])){
+   const at=start+offset+claim[0].length+(complement?.[0].length||0)+followup.offset;
+   adjuncts.push({at,end:at+disposition[0].length,text:' '});
+  }
+  // '다른 대학이 아닌 저희 동아리는'에서 부정하는 대상은 모집 행동이 아니라 다른 주체다.
+  const own=subject.match(/[이가]\s+아닌\s+(?:저희|우리)(?:의)?(?:\s+[가-힣]+)*(?:은|는|이|가)\s*$/);
+  if(own){
+   const at=start+own.index+own[0].indexOf('아닌');
+   adjuncts.push({at,end:at+2,text:' '});
+  }
+  let conditional=guess||/(?:할지|는지)(?:도|는)?$|(?:습니까|합니까|입니까|나요|까요)$/.test(objectVerb)||/^\s*[?？]/.test(afterPredicate)||
+   /(?:할|을)$/.test(objectVerb)&&/^\s*(?:것\s*같|듯|지도\s*모)/.test(sharedRest??rest);
+  let statedPurpose=resultClause.search(/(?:^|\s)(?:[가-힣]+\s+)?(?:계획|목적|목표)(?:은|는|이|가)\s/);
+  if(proposed){
+   const premise=(lead+row.slice(0,hit.at)).split(speechBoundary).at(-1);
+   const example=/(?:^|\s)(?:만약(?:에)?|예를\s+들(?:어|면|자면)|가령)\s/.test(premise);
+   // 가능·불가능과 의문은 이 원고의 목적 동사에 연결된 것만 읽는다. 전제나 별도 부연은 다른 술어다.
+   const goal=goals.map(word=>({word,at:resultClause.indexOf(word)})).find(hit=>hit.at>=0);
+   const predicate=goal&&resultClause.slice(goal.at+goal.word.length);
+   // '…하려고 이 인원을 정한 것'의 긍정·부정은 앞의 가정이 아니라 실제 모집 목적에 걸린다.
+   if(statedPurpose<0&&/^(?:하려고|하고자|하기\s*위해)\s+(?:(?:이|그)\s*(?:인원|수)(?:을|를|로)\s*(?:정|결정|확정)|(?:정|결정|확정)한\s*(?:인원|수|것|건|게))/.test(predicate||''))statedPurpose=goal.at;
+   const ability=predicate?.match(/^(?:(?:할|해\s*(?:드릴|줄|둘|놓을|볼))\s+수\s+있|하는\s+(?:게|것(?:이|도)?)\s+가능)/);
+   const uncertain=ability&&/^(?:을지|할지|하지\s*않|한지)/.test(predicate.slice(ability[0].length));
+   const proposal=/^\s*(?:됩니다|돼요|좋겠습니다|좋겠어요)(?:\s|$)/.test(resultClause)||ability&&!uncertain;
+   conditional=example||!proposal;
+   if(!conditional&&!shared&&goal){
+    // '모자라지 않게 더 마련'의 부정은 앞의 꾸밈말에만 걸린다. 목적 자체의 부정은 남긴다.
+    const before=resultClause.slice(0,goal.at),base=start+offset+claim[0].length;
+    for(const m of before.matchAll(/(?:^|\s)([가-힣]+)지\s*않(?:게|도록)(?=\s)/gu)){
+     if(!goals.some(word=>m[1].startsWith(word.split(/\s+/).at(-1))))adjuncts.push({at:base+m.index,end:base+m.index+m[0].length,text:' '});
+    }
+   }
+  }
+  const previous=/(?:던|한)$/.test(verb||'')&&column.others.find(other=>termHits(columnName(other),rest).some(h=>!rest.slice(0,h.at).trim()));
+  const onlyAt=amount?claim[0].indexOf(amount)+amount.length:-1;
+  const only=onlyAt>=0&&claim[0][onlyAt]==='만'?start+offset+onlyAt:null;
+  const end=start+offset+claim[0].length;
+  // ‘모집하기로 한 번 더 확정합니다’의 1번은 결정을 반복한 횟수다. 이 보어 안에서만 인원표의 수량과 분리한다.
+  const repetition=verb&&decided&&decisionClause&&complement[0].match(/(?<!\S)1번\s+더(?=\s)/u);
+  const repeatedDecision=repetition?{at:end+repetition.index,end:end+repetition.index+repetition[0].length,text:'다시'}:null;
+  return [{amount,reference,total,excluded,difference,proposed,conditional,adjuncts,resultCase,only,previous,repeatedDecision,stated,underReview:followup?.inactive||directStatus==='scheduled',
+   entireDecision:followup?.entireDecision,undecidedComment:followup?.uncertain||decisionClause&&!decided,ambiguousOwner:directStatus==='ambiguousOwner',comparison:followup?.comparison?.groups,
+   nextComparison:nextLead?.groups,sharesNext:Boolean(shared),
+   nextCorrectionRow:shared||linksRow?start+row.length:undefined,start:start+hit.at,end,assertionEnd:end+(complement?.[0].length||0),valueAt:start+valueAt,
+   conditionEnd:end+(shared?0:statedPurpose<0?resultClause.length:statedPurpose),
+   at:start+offset+(reference?claim[0].indexOf(reference):0)}];
+ });
+ // 초안과 같다고 한 인원은 그대로 유효하다. 초안을 폐기하는 근거는 뒤에서 독립적으로 확정한 모집 진술이다.
+ const assertions=claims.filter(c=>c.amount&&!c.conditional&&!c.previous);
+ for(const draft of drafts){
+  if(!assertions.some(c=>c.valueAt>=start+draft.end))continue;
+  const linked=plans.filter(p=>p.prior===draft.at);
+  plans.push({...draft,end:Math.max(draft.end,...linked.map(p=>p.end))});
+ }
+ const retained=claims.filter(c=>!plans.some(p=>p.draft&&start+p.at<=c.valueAt&&c.valueAt<start+p.end));
+ for(const claim of retained){
+  if(!claim.conditional)continue;
+  // 같은 문장의 주절에 명시한 실제 인원은 앞 조건을 지울 때 보존한다.
+  for(const other of retained)if(!other.conditional&&!other.previous&&other.start>=claim.end){
+   claim.conditionEnd=Math.min(claim.conditionEnd,other.start);
+  }
+ }
+ return {claims:retained,plans:plans.map(p=>({...p,at:start+p.at,end:start+p.end}))};
+}
+const listedAmount=new RegExp('^(?:에는|엔|에|은|는)?\\s*('+measuredQuantity+')'+nounEnd,'u');
+// 총원이라고 한 뒤 모든 행과 그 수를 순서대로 열거했을 때만 합계를 계산한다.
+function listedTotal(pairs,after,total){
+ if(!total||pairs.length<2)return null;
+ const stated=total.match(simpleQuantity),rows=rowAnchors(pairs,after);
+ if(!stated||rows.length<pairs.length)return null;
+ let end=0,sum=0,correct=true;
+ for(const [i,pair] of pairs.entries()){
+  const row=rows[i];
+  if(row.index!==i||!/^\s*(?:(?:이고|이며|과|와)\s*)?[,，·:]?\s*$/.test(after.slice(end,row.at)))return null;
+  const value=after.slice(row.end).match(listedAmount);
+  if(!value)return null;
+  const quantity=value[1].match(simpleQuantity);
+  if(quantity[2]!==stated[2]||!choices(pair[1]).some(v=>numberText(v)===value[1]))correct=false;
+  sum+=Number(quantity[1]);
+  end=row.end+value[0].length;
+ }
+ const remainder=after.slice(end).trimStart();
+ if(!quantityStatementEnd.test(remainder)&&!/^(?:입니다|이에요|예요|이다)(?=\s)/.test(remainder))return null;
+ return correct&&Math.abs(sum-Number(stated[1]))<1e-8;
+}
+// 이미 '아침 40명, 저녁 20명을 모집합니다'라고 한 뒤 표의 총원만 덧붙일 수도 있다.
+function precedingTotal(pairs,column,before,total){
+ const stated=total?.match(simpleQuantity);
+ if(!stated||pairs.length<2||!pairParts(pairs,before,undefined,column).parts)return null;
+ let sum=0;
+ for(const [,value] of pairs){
+  const allowed=[...new Set(choices(value).map(numberText))];
+  const quantity=allowed.length===1&&allowed[0].match(simpleQuantity);
+  if(!quantity)return null;
+  if(quantity[2]!==stated[2])return false;
+  sum+=Number(quantity[1]);
+ }
+ return Math.abs(sum-Number(stated[1]))<1e-8;
+}
+function planEvidence(column,index,line,span){
+ const plan=line.slice(span.at,span.end);
+ let cut=plan.search(countHead),text=' ';
+ if(cut<0)return {};
+ // 실현되지 않은 목표를 제외할 때에도 실제 과거 수는 그 행의 출발값과 비교한다.
+ for(const other of column.others){
+  for(const past of termHits(columnName(other),plan)){
+   const origin=plan.slice(past.end).match(statedOrigin);
+   if(!origin)continue;
+   if(typeof other==='object'&&origin[1]!==numberText(other.values[index]))return {wrong:true};
+   cut=Math.max(cut,past.end+origin[0].length);
+   text=' '+column.target+' ';
+  }
+ }
+ return {edit:{at:span.at+cut,end:span.end,text}};
+}
+function contradictsColumn(column,index,amount,comparison){
+ if(!comparison?.period||!comparison.direction)return false;
+ const name=comparison.period.replace(/\s/g,'');
+ const previous=column.others.find(o=>typeof o==='object'&&o.name.replace(/\s/g,'')===name);
+ const from=previous&&numberText(previous.values[index]).match(simpleQuantity),to=amount?.match(simpleQuantity);
+ return Boolean(from&&to&&from[2]===to[2]&&Math.sign(Number(to[1])-Number(from[1]))!==(comparison.direction==='많'?1:-1));
+}
+function applyEvidence(line,edits){
+ // 모든 범위는 최초 받아쓰기의 좌표다. 겹친 계획·조건절을 두 번 잘라내지 않는다.
+ const spans=[];
+ for(const edit of edits.sort((a,b)=>a.at-b.at||b.end-a.end)){
+  const last=spans.at(-1);
+  if(!last||edit.at>=last.end)spans.push({...edit});
+  else if(edit.end>last.end){
+   last.end=edit.end;
+   if(!last.text.trim())last.text=edit.text;
+  }
+ }
+ let result='',cursor=0;
+ for(const span of spans){
+  result+=line.slice(cursor,span.at)+span.text;
+  cursor=span.end;
+ }
+ return result+line.slice(cursor);
+}
+// 행마다 이미 말한 실제 수량을 기억하고, 철회·재확정은 원문에서 나온 순서로 적용한다.
+// '아침 40명, 저녁 20명' 뒤의 '40명은 초안에만'은 마지막 행이 아닌 40명을 말했던 행의 정정이다.
+function resolveCountStates(sections,pairs,line,scope){
+ if(!sections.some(section=>section.rowStates.length||section.claims.some(c=>c.undecidedComment)))return {};
+ const history=pairs.map(()=>[]),current=pairs.map(()=>null),pending=new Set(),ambiguous=new Set(),changed=new Set();
+ const lastMention=pairs.map(()=>-1);
+ const events=[];
+ // 연결어미만 있는 수량은 바로 다음 행이 긍정 평서로 끝날 때 그 진술과 함께 확정된다.
+ for(let i=sections.length-2;i>=0;i--){
+  const next=sections[i+1],first=next.claims[0];
+  for(const claim of sections[i].claims)if(claim.nextCorrectionRow!==undefined){
+   // '아침 40명을 모집하기로 했고 저녁은 아직 미정'의 첫 결정은 자체 술어로 이미 끝났다.
+   if(claim.stated&&!claim.sharesNext&&(!first||next.rowStates.some(state=>state.rowPending))){
+    claim.nextCorrectionRow=undefined;
+    continue;
+   }
+   claim.stated=claim.nextCorrectionRow===next.anchor?.at&&Boolean(first?.stated&&!first.conditional&&!first.proposed);
+  }
+ }
+ for(const {anchor,claims,rowStates} of sections){
+  for(const state of rowStates)events.push({at:state.at,anchor,state});
+  if(anchor)for(const claim of claims){
+   if(!claim.amount||claim.previous||claim.total||scope&&!scope(claim.valueAt))continue;
+   lastMention[anchor.index]=Math.max(lastMention[anchor.index],claim.valueAt);
+   if(!claim.conditional)events.push({at:claim.valueAt,anchor,claim});
+  }
+ }
+ let uncertain=false,statement=[],shared=false,assertionEnd,correction;
+ for(const {anchor,claim,state} of events.sort((a,b)=>a.at-b.at)){
+  const row=anchor?.index;
+  if(claim){
+   // 독립된 정정 선언 바로 뒤의 실제 수량만 같은 행·단위의 마지막 진술을 고친다.
+   if(correction){
+    const previous=history[row].at(-1),between=line.slice(correction.end,claim.valueAt).replace(/^[\s.!?…]+/u,'');
+    const adjacent=correction.nextRow===undefined||correction.nextRow===anchor.at;
+    // 명시적으로 고쳐 부른 수에서 회의 날짜만 애매하면 앞 수를 다시 요구하지 않고 확신을 보류한다.
+    if(adjacent&&!claim.proposed&&!speechBoundary.test(between)&&(claim.stated||claim.ambiguousOwner||claim.nextCorrectionRow!==undefined)){
+     if(previous&&previous.amount.match(simpleQuantity)?.[2]===claim.amount.match(simpleQuantity)?.[2])correction.pairs.push([previous,claim]);
+     if(claim.nextCorrectionRow===undefined){
+      for(const [prior,currentClaim] of correction.pairs){prior.withdrawn=true;prior.replacedBy=currentClaim;}
+      correction=undefined;
+     }else{
+      correction.end=claim.assertionEnd;
+      correction.nextRow=claim.nextCorrectionRow;
+     }
+    }else{
+     // 이미 밝힌 올바른 수와 같더라도 확인하지 못하는 정정 표현만으로 확신도를 올리지 않는다.
+     if(adjacent&&!claim.stated&&previous?.amount===claim.amount&&!speechBoundary.test(between))uncertain=true;
+     correction=undefined;
+    }
+   }
+   // 철회된 수는 질문·추측·근거 없는 표현을 다시 말해도 확정된 값으로 복구되지 않는다.
+   if(pending.has(row)&&(!claim.stated||claim.outside))continue;
+   history[row].push(claim);
+   current[row]=claim.amount;
+   statement=shared?[...new Set([...statement,row])]:[row];
+   shared=claim.sharesNext;
+   assertionEnd=claim.stated?claim.assertionEnd:undefined;
+   if(claim.undecidedComment)ambiguous.add(row);
+   else if(!claim.proposed)ambiguous.delete(row);
+   if(claim.stated&&changed.has(row)){
+    pending.delete(row);
+    claim.reasserted=true;
+   }
+   continue;
+  }
+  let targets=state.entireDecision&&statement.length?statement:row===undefined?[...pairs.keys()]:[row];
+  if(state.authoredAmount){
+   current[row]=state.authoredAmount;
+   pending.delete(row);
+   ambiguous.delete(row);
+   continue;
+  }
+  if(state.correctionEnd){correction={end:state.correctionEnd,pairs:[]};continue;}
+  if(state.reference){
+   const end=correction?.end??assertionEnd;
+   if(end===undefined||!referenceBridge.test(line.slice(end,state.at))){state.end=undefined;continue;}
+  }
+  correction=undefined;
+  if(Object.hasOwn(state,'recalled')){
+   // '아까 말한 수'는 마지막으로 말한 행이라고 단정할 수 없다. 한 행에서도 숫자를 고쳐 말했을 수 있다.
+   const candidates=state.recalled===null?current.flatMap((value,i)=>value===null?[]:[i]):[state.recalled];
+   if(state.claimSource!=='speaker'||candidates.length!==1||new Set(history[candidates[0]].map(claim=>claim.amount)).size!==1){
+    for(const i of candidates)ambiguous.add(i);
+    continue;
+   }
+   targets=candidates;
+  }
+  if(state.end){
+   if(state.past&&!state.confirmed||state.denied)continue;
+   const explicit=anchor&&!speechBoundary.test(line.slice(anchor.end,state.at))&&
+    !anchor.claims.some(c=>c.end<=state.at&&!c.conditional&&!c.previous);
+   if(!explicit){
+    const active=current.flatMap((amount,i)=>amount===null?[]:[i]);
+    // 숫자 없는 '이 인원'은 직전 진술을 가리킨다. 두 행이 한 동사를 공유하면 둘을 함께 가리킨다.
+    const matches=state.amount?active.filter(i=>current[i]===state.amount):statement;
+    if(state.amount&&matches.length>1){for(const i of matches)ambiguous.add(i);continue;}
+    if(matches.length)targets=matches;
+    else if(!state.confirmed)continue;
+    else if(row===undefined&&!active.length){uncertain=true;continue;}
+    else if(active.length>1){for(const i of active)ambiguous.add(i);continue;}
+   }
+   if(state.earlier){
+    // '이전에 말한'만으로 앞선 답과 이번 답을 구별할 수 없다. 같은 행을 이어 말한 경우에만 철회한다.
+    const resumed=targets.filter(i=>lastMention[i]>state.end);
+    if(!resumed.length){for(const i of targets)ambiguous.add(i);continue;}
+    targets=resumed;
+   }
+   if(state.unspecified){for(const i of targets)ambiguous.add(i);continue;}
+   for(const target of targets){
+    const quantity=state.amount??current[target];
+    if(quantity===null){uncertain=true;continue;}
+    changed.add(target);
+    if(state.confirmed){
+     if(!choices(pairs[target][1]).some(value=>numberText(value)===quantity))return {missing:pairLabel(pairs[target])};
+     state.text=(state.text||'')+' '+choices(pairs[target][0])[0]+' '+quantity+' ';
+     current[target]=quantity;
+     pending.delete(target);
+     ambiguous.delete(target);
+    }
+   }
+   if(state.confirmed){statement=targets;shared=false;assertionEnd=state.end;continue;}
+   targets=targets.filter(i=>!state.amount||state.amount===current[i]);
+  }
+  for(const index of targets){
+   for(const past of history[index])if(!state.amount||past.amount===state.amount)past.withdrawn=true;
+   pending.add(index);
+   changed.add(index);
+  }
+ }
+ if(pending.size)return {missing:pairLabel(pairs[pending.values().next().value])};
+ // 여러 번 정정해도 각 자리는 마지막 확정 수를 가리킨다. 뒤에서부터 한 번만 연결한다.
+ for(const [i,claims] of history.entries())for(let j=claims.length-1;j>=0;j--){
+  const claim=claims[j];
+  if(claim.replacedBy?.replacedBy)claim.replacedBy=claim.replacedBy.replacedBy;
+  if(claim.amount===current[i])claim.withdrawn=false;
+ }
+ return {uncertain:uncertain||ambiguous.size>0};
+}
+// '지난 학기 25명에서 40명'은 두 셀과 단위가 맞아야 40명부터 이번 학기로 읽는다.
+function tableTransitions(column,pairs,rows,line){
+ const transitions=[];
+ for(const previous of column.others){
+  if(typeof previous==='string')continue;
+  for(const label of termHits(previous.name,line)){
+   const tail=line.slice(label.end),change=sourceToTarget.exec(tail)||deltaToTarget.exec(tail);
+   if(!change)continue;
+   const {topic,source,link,pastSubject,current,total}=change.groups;
+   if(current&&!/^이번|^올/.test(column.target))continue;
+   if(!current&&(topic&&/[는엔]$/.test(topic)||link&&link!=='에서'&&!pastSubject))continue;
+   const lastRow=rows.findLast(anchor=>anchor.end<=label.at);
+   if(!lastRow||!choices(pairs[lastRow.index][1]).some(w=>numberText(w)===total))continue;
+   const origin=numberText(previous.values[lastRow.index]),a=origin.match(simpleQuantity),b=total.match(simpleQuantity);
+   if(!a||!b||a[2]!==b[2]||source&&source!==origin)continue;
+   const after=tail.slice(change[0].length),reached=after.match(destinationChange);
+   if(pastSubject&&!reached)continue;
+   transitions.push({at:label.end+change[0].lastIndexOf(total),label,change,lastRow,a,b,after,reached});
+  }
+ }
+ return transitions;
+}
+// '장소는 아침에는 정했지만 저녁에는 아직…'에서 시간대는 장소를 나눈다.
+// 직전 모집 진술 뒤에 새로 밝힌 화제·목적어를 따르고, 별도 대상이 없으면 행의 모집 수를 가리킨다.
+const rowPendingLead=new RegExp('^(?:에는|엔|은|는|에)?\\s+(?:(?<choice>'+measuredQuantity+')'+
+ '(?:(?:(?:\\s*(?:정도|쯤))?으?로\\s+(?:(?:확정|결정|정|모집)?할지|(?:확정|결정)될지|정해질지)|[을를]\\s+(?<candidateVerb>[가-힣]+지))'+
+ '(?:\\s+(?<questionForm>여부(?:를|가)?|말지(?:를)?))?|'+
+ '(?:이나|나|\\s+(?:또는|혹은))\\s+'+measuredQuantity+'\\s+중(?:에서)?)(?<choiceParticle>[은는도]|(?:만|조차|마저|까지|라도)(?:[은는도])?)?\\s+)?','u');
+const parallelRow=/^[\s,，]*(?:(?:한편|반면(?:에)?|반대로|다만|그러나|하지만|그리고|그런데)[\s,，]*)?$/u;
+// 이미 완료한 '확정한 뒤'의 목적어는 다음 행에서 확인한 대상까지 지배하지 않는다.
+const precedingDecision=new RegExp('(?:^|[\\s,，])(?![가-힣]+\\s+(?:'+afterProcedure.source+'|나서)(?=[\\s,，]|$))'+directDecisionStem.source,'u');
+const consultsMaterial=/^(?:(?:참고|참조|고려|검토|대조|열람|분석|점검|확인|활용|반영)(?:하|해|했)|살펴|읽)/u;
+const fieldDisposition=/(?:^|\s)(확정|결정|정|취소|철회|보류|유보)(?:(?<negative>(?:하|되|해지)지(?:는|도)?\s*(?:않은|못한|않았던|못했던))|한|된|했던|됐던|해진|해\s*(?:둔|놓은))(?=\s|$)/gu;
+function fieldIsSettled(description){
+ const events=[...description.matchAll(fieldDisposition)];
+ let settled=false;
+ for(const [i,event] of events.entries()){
+  const before=description.slice(0,event.index);
+  const after=description.slice(event.index+event[0].length,events[i+1]?.index);
+  // '확정한 적 없는'의 '없다'는 확정 경험을 부정한다. '취소한 적 없는'은 새 확정 사실을 만들지 않는다.
+  const experience=after.match(/^\s+(?:적|사실|바)(?:[이은는도]|조차(?:도)?|마저(?:도)?)?(?=\s|$)/u);
+  const exists=experience&&after.slice(experience[0].length).match(/(?:^|\s)(있|없)(?:는|던|었던)(?=\s|$)/u);
+  const denied=event.groups.negative||/(?:^|\s)(?:안|못)\s*$/u.test(before)||experience&&exists?.[1]!=='있';
+  const cancels=/^(?:취소|철회|보류|유보)$/u.test(event[1]);
+  if(!denied)settled=!cancels;
+  else if(!cancels)settled=false;
+ }
+ return settled;
+}
+function rowDecisionIsQuantity(before,pairs,predicate,choiceUnit,isTableMetric,following){
+ const parts=before.trimEnd().split(speechBoundary);
+ let topic=parts.pop().trim();
+ const prior=parts.map(p=>p.trim()).filter(Boolean);
+ // '장소는 정했습니다. 저녁에는 아직…'은 바로 앞 문장에서 말한 결정의 대상을 이어받는다.
+ const previous=prior.at(-1);
+ if(!topic&&previous&&(/(?:정했|결정했|확정했|정해졌)(?:습니다|어요|다)$/u.test(previous)||
+  completedResult.test(previous)&&pairs.some(([label])=>termHits(label,previous).length)))topic=prior.pop();
+ // 화제를 소개한 뒤 문장을 끊어도 바로 이어지는 결정의 대상은 같다.
+ if(/(?:\s말인데(?:요)?|에\s+(?:대해|관해)(?:서)?(?:는)?\s+(?:말씀드릴게요|말씀드리겠습니다))$/u.test(prior.at(-1)))topic=prior.at(-1)+' '+topic;
+ // '다만 사람이 적은 저녁에는'의 관형절은 시간대를 꾸민다. '몰리는'의 는도 새 화제가 아니다.
+ for(const subject of topic.matchAll(/(?:^|[\s,，])[가-힣]+[이가](?=\s)/gu)){
+  if(nextRowLead.exec(topic.slice(subject.index))?.groups.subject){topic=topic.slice(0,subject.index);break;}
+ }
+ // '장소를 예약하며 저녁에는…'은 장소의 결정을 이어 간다. 정하면서 참고한 자료는 앞서 밝힌 대상과 구분한다.
+ const original=(topic+' ').replace(procedureObject,(phrase,at,text)=>{
+  if(!/(?:고|며)$/u.test(phrase)||!parallelRow.test(text.slice(at+phrase.length)))return ' ';
+  const verb=phrase.trimEnd().split(/\s+/u).at(-1);
+  return precedingDecision.test(text.slice(0,at))&&consultsMaterial.test(verb)?' ':phrase;
+ });
+ const clause=original.replace(dateInModifiers,m=>' '.repeat(m.length));
+ let quantity;
+ for(const mention of clause.matchAll(/(?:^|[\s,，])([가-힣]+)([은는을를이가도]|부터|\s+말인데(?:요)?|에\s+(?:대해|관해)(?:서)?(?:는)?)(?=[\s,，]|$)/gu)){
+  const noun=mention[1];
+  if(mention[2].startsWith('에')){
+   const rest=original.slice(mention.index+mention[0].length).trimStart();
+   // '장소에 대해 논의한 뒤'에서는 장소가 논의의 대상이고, 뒤의 결정에는 별도의 목적어가 있다.
+   if(rest&&!/^(?:[,，]|말씀드릴게요|말씀드리겠습니다)/u.test(rest)&&!pairs.some(([label])=>termHits(label,rest)[0]?.at===0))continue;
+  }
+  const modifier=original.slice(0,mention.index).trimEnd().split(/\s+/u).at(-1);
+  const group=modifier?.replace(/의$/u,'');
+  const otherGroup=isTableMetric&&/(?:자|진|팀|학생회|위원회)$/u.test(group)&&!isTableMetric(group)&&!isTableMetric(group+noun);
+  const countNoun=/^(?:인원수?|수|수치|숫자|정원|모집)$/u.test(noun)&&!otherGroup;
+  if(mention[2]==='부터'&&!countNoun&&!reviewTarget.test(noun))continue;
+  if(/(?:에|에서|부터|까지|으로|로)$/u.test(noun)||pairs.some(([label])=>choices(label).includes(noun)))continue;
+  // '아침 시간대는', '신청자가 많은 아침에는'에서 기준을 꾸미는 말은 모집 인원을 대체하지 않는다.
+  if(/^(?:시간대|회차|타임|것|쪽|편)$/u.test(noun)&&
+   (pairs.some(([label])=>choices(label).includes(modifier))||/^(?:첫|둘째|마지막|다음|같은|다른)$/u.test(modifier)))continue;
+  if(/[은는]/u.test(mention[2])&&opposites.some(axis=>axis.some(re=>re.test(noun+mention[2]))))continue;
+  // '운영진이 정했다'의 주어는 사람이다. '장소가 정해졌다'의 주어는 결정의 대상이다.
+  if(/[이가]/u.test(mention[2])&&!/(?:정해[지졌]|(?:확정|결정)[되됐])/u.test(clause.slice(mention.index)+predicate))continue;
+  // '장소는 … 20명으로 할지'는 사람 수로 화제가 바뀌지만 '담당자는 … 2명으로 할지'는 담당자의 수다.
+  quantity=countNoun||Boolean(choiceUnit&&(choiceUnit!=='명'||reviewTarget.test(noun)));
+ }
+ if(quantity!==undefined)return quantity;
+ if(!choiceUnit&&/(?:서|므로|때문에)$/u.test(predicate)){
+  // '못해서 비워 둔 시식 장소 칸'에서 빈칸이 무엇인지 뒤에 명시한다. 명사구의 첫 목적격을 넘지 않는다.
+  const field=following.split(speechBoundary,1)[0].match(/^\s*((?:(?![가-힣]+[을를]\s)[가-힣\d]+\s+)+?)([가-힣]+)\s+(?:칸|항목|(?:입력|작성|기입|기재)란)(?:[은는을를이가]|에(?:는|도)?)?(?=[\s,.!?，]|$)/u);
+  // 따로 확정한 장소는 앞의 '미정' 대상일 수 없다. 다른 칸을 꾸미는 설명만으로 모집 인원 노트를 내지는 않는다.
+  if(field&&reviewTarget.test(field[2])&&!fieldIsSettled(field[1])&&!namesRecruitmentPlan(field[1]+field[2])){
+   const modifiesField=field[1].trim().split(/\s+/u).some(word=>{
+    const final=JONG[(word.charCodeAt(word.length-1)-0xac00)%28];
+    return final==='ㄴ'||final==='ㄹ';
+   });
+   if(modifiesField)return false;
+  }
+ }
+ return true;
+}
+const quoteLead=/인용|이렇게|다음과\s*같이/u;
+const quotePairs=new Map([['“','”'],['‘','’'],['「','」'],['『','』'],['"','"'],["'","'"]]);
+const quoteWriting=/(?:이렇게|다음과\s*같이)\s+(?:(?:쓰여|써|적혀|기재되어)\s*있(?:습니다|어요|다)|(?<active>썼|적었|안내했)(?:습니다|어요|다))$/u;
+const applicationTeam=/^(?:동아리|팀|조)$/u;
+function deliveryToLearner(words,verb){
+ // '학교에'는 보내는 곳, '학교에서'는 출발점이다. 시간·수단의 부사어로 수령자를 추측하지 않는다.
+ for(let i=words.length-1;i>=0;i--){
+  const word=words[i];
+  if(/^(?:제게|내게)(?:는|도|만)?$/u.test(word))return true;
+  const to=word.match(/^(.+?)(에게|한테|께|에|(?:으)?로)(?:는|도|만)?$/u);
+  if(!to)continue;
+  const [,name,particle]=to;
+  if(/^(?:저|나|저희|우리)$/u.test(name)||applicationTeam.test(name)&&ownsTableEntry(words[i-1]))return true;
+  if(/^(?:에게|한테|께)$/u.test(particle)||physicalSite.test(name)||applicationTeam.test(name))return false;
+ }
+ // 이미 받아 쓴 양식과 달리, 수령자를 밝히지 않은 미래 발송은 제출 주체를 보증하지 않는다.
+ return !verb.normalize('NFD').endsWith('ᆯ');
+}
+function applicationRole(word){
+ if(/^(?:[쓴쓸낸낼]|(?:쓰|내)는|적[은을]|(?:작성|완성|기재|제출)(?:한|할|하는|하신|하실))$/u.test(word))return 'applicant';
+ // ‘보내 주신’과 ‘보내주신’은 같은 전달 동작이다. 본용언이 없으면 ‘양식을 준’ 꼴이다.
+ if(/^(?:(?:보내|나눠|나누어|건네|전해|(?:전달|배부|제공)(?:해|하여))?(?:[준줄]|주[는신실])|보[낸낼]|건[넨넬]|(?:전달|배부|제공)(?:한|할|하는|하신|하실))$/u.test(word))return 'supplier';
+}
+// 원고의 현재·최종 답을 직접 밝히는 표지는 인용한 답과 서류의 소유 표현에 공통이다.
+const currentAnswerLabels=['이번','현재','최종'];
+const ownedAnswerHead=new RegExp('(?:^|\\s)(?:제|내|(?:저|나|저희|우리)의)\\s+(?:(?:'+currentAnswerLabels.join('|')+')\\s+)*(?:답변?|대답)(?:은|는|을|입니다)(?=\\s|$)','u');
+function quotationSource(sentence,answerDocument){
+ if(!quoteLead.test(sentence))return;
+ const cites=/(?:다음|이어지는)\s*(?:문장|말|내용)[은는을를]?.*인용(?:합니다|하겠습니다|하겠어요|한다)$/u.test(sentence);
+ const writing=sentence.match(quoteWriting);
+ if(!cites&&!writing)return;
+ const lead=(writing?sentence.slice(0,writing.index):sentence).trim(),words=lead.split(/\s+/u);
+ const heads=answerDocument?.map(name=>name.trim().split(/\s+/u).at(-1));
+ const source=words.findLastIndex(word=>/(?:에|에서)(?:는|도|만)?$/u.test(word)||
+  messageNoun.test(word.replace(/[을를은는의]$/u,''))||heads?.some(head=>word===head+'을'||word===head+'를'));
+ if(source===-1)return cites?'external':undefined;
+ const head=words.slice(0,source+1).join(' ');
+ const document=answerDocument&&termHits(answerDocument,head).find(hit=>/^(?:에(?:서)?|[을를])(?:는|도|만)?$/u.test(head.slice(hit.end)));
+ // ‘지난 학기 자료를 참고해서’는 이미 끝난 절이다. 작성 시점은 실제 답을 적는 문서에 붙은 말을 따른다.
+ const procedure=[...head.matchAll(procedureObject)].at(-1);
+ const record=words.slice(procedure?head.slice(0,procedure.index+procedure[0].length).trim().split(/\s+/u).length:0,source);
+ const past=record.some((word,i)=>previousRecord.test((record[i-1]??'')+' '+word.replace(/의$/u,'')));
+ if(past)return 'external';
+ const ownedAnswer=ownedAnswerHead.test(head);
+ const statedWriter=ownedAnswer||words.slice(source+1).some(word=>speakerSubject.test(word));
+ const actors=[];
+ const roles=words.slice(0,source).map(applicationRole),lastAction=roles.findLastIndex(Boolean);
+ let author,modifierStart=0,actorAt=-1;
+ for(const [i,word] of words.entries()){
+  if(i===source)continue;
+  if(speakerSubject.test(word)||/^(?:저는|나는|저희는|우리는)$/u.test(word)){
+   actors.push('speaker');
+   actorAt=i;
+  }else if(anotherClaimActor(word)){
+   // 우리 동아리/팀/조가 제출하는 답은 자신이 속한 모임의 답이다.
+   // '우리 선생님이'는 다른 개인, '선생님께'는 제출을 받는 사람이다.
+   const belongs=/^(?:속한|소속된|가입한)$/u.test(words[i-1])&&actors.at(-1)==='speaker'&&
+    !words.slice(actorAt+1,i-1).some(token=>/(?:[을를에]|에서|에게|한테|의)$/u.test(token));
+   const member=ownsTableEntry(words[i-1])||belongs,subject=word.replace(/[이가]$/u,'');
+   const team=applicationTeam.test(subject);
+   actorAt=i;
+   const role=member&&!personalOwner.test(subject+'의')?'uncertain':'other';
+   actors.push(member&&team?'speaker':role);
+  }
+  else if(i<source&&/[ᆫᆯ]$/u.test(word.normalize('NFD'))){
+   // '선생님이 보내 주신 학교 지원서'에서 선생님은 양식을 보낸 사람이다. 그 뒤의 '썼습니다'는 화자의 행동이다.
+   // 신청서를 작성·제출할 사람은 답의 주체다. 양식을 보내 준 사람은 답을 낼 사람과 다를 수 있다.
+   const role=roles[i];
+   // '오늘 보내주신'에서 '오늘'의 받침과 '대신 제출할'의 '대신'은 동작의 끝이 아니다.
+   if(document&&!role&&i<lastAction)continue;
+   if(role==='applicant')author=words[i-1]==='대신'?'proxy':actors.at(-1);
+   else if(role==='supplier'&&actors.at(-1)!=='speaker'&&!deliveryToLearner(words.slice(actorAt+1,i),word))author??='uncertain';
+   else if(!role&&actors.at(-1)==='other'&&actors.length>1&&word!=='다른')author??='uncertain';
+   if(actors.length>1||actors.length&&statedWriter&&role==='supplier'){
+    // '다른 선생님이 보내 주신'까지는 양식을 보낸 주체의 절이다.
+    // 그 뒤 '다른 신청서'라고 했을 때만 '다른'이 제출 문서를 꾸민다.
+    actors.pop();
+    modifierStart=i+1;
+   }
+  }
+ }
+ const writer=actors.at(-1);
+ if(document){
+  if(author==='other'||writer==='other')return 'external';
+  // '선생님의 안내에 따라 신청서에 썼다'에서 선생님이 소유하는 것은 안내다.
+  // '우리 동아리의 신청서'처럼 문서 바로 앞 소유격이 학습자 쪽을 가리킬 수도 있다.
+  const modifier=head.slice(0,document.at).trim().split(/\s+/u).slice(modifierStart);
+  // 처소격·목적격 뒤에 오는 도움이나 작성 과정은 소유격과 답 문서를 연결하지 않는다.
+  const ownerAt=modifier.findLastIndex(word=>ownsTableEntry(word)||word.endsWith('의')||word==='다른');
+  const attached=ownerAt>=0&&modifier.slice(ownerAt+1).every(word=>!/(?:[을를에]|에서|에게|한테|으로|로)$/u.test(word));
+  const owner=attached?modifier[ownerAt]:undefined;
+  const ours=ownsTableEntry(owner)||owner?.endsWith('의')&&ownsTableEntry(modifier[ownerAt-1])&&!personalOwner.test(owner);
+  if(owner==='남의'||owner==='다른')return 'external';
+  if(owner?.endsWith('의')&&!ours){
+   if(modifier[ownerAt-1]==='다른'||!writing?.groups.active||writer!=='speaker')return 'external';
+   // 화자가 쓴 것만으로 어느 단체가 제출할 문서인지는 정해지지 않는다.
+   if(!ownedAnswer)return 'uncertain';
+  }
+  if((author==='uncertain'||writer==='uncertain'||author==='proxy')&&!ours&&!ownedAnswer)return 'uncertain';
+  if(!cites||ours||ownedAnswer||author==='speaker')return;
+  return 'uncertain';
+ }
+ if(cites)return 'external';
+ if(writing.groups.active)return writer==='other'?'external':undefined;
+ const documentName=words[source].replace(/(?:에(?:서)?(?:는)?|[을를은는의])$/u,'');
+ return answerDocument&&!messageNoun.test(documentName)?'uncertain':'external';
+}
+function quotationEnd(line,start){
+ const closing=quotePairs.get(line[start]);
+ if(!closing)return -1;
+ const stack=[closing];
+ for(let i=start+1;i<line.length;i++){
+  const char=line[i];
+  if(char===stack.at(-1)){
+   stack.pop();
+   if(!stack.length)return i+1;
+  }else if(quotePairs.has(char))stack.push(quotePairs.get(char));
+ }
+ return -1;
+}
+const tableValueRef=/(?:^|[\s,，])(?:이|그)\s*(?:두\s*)?(?:수치|숫자|값|인원)(?:[가이은는을를])?(?=\s|$)/u;
+function planOwnerSize(words){
+ const last=words.at(-1),team=applicationTeam.test(last?.replace(/의$/u,''));
+ if(ownsTableEntry(words.at(team?-2:-1)))return team?2:1;
+ if(!/^(?:정한|확정한)$/u.test(last))return 0;
+ const size=words.at(-2)==='직접'?3:2;
+ return speakerSubject.test(words.at(-size))?size:0;
+}
+const learnerPlanOwner=lead=>planOwnerSize(lead.trim().split(/\s+/u))>0;
+// 완료형 '하였-'과 준말 '했-'은 같은 결정이다. 주절 끝의 평서형만 현재 답으로 쓴다.
+const assertedHada=/(?:했|하였)(?:습니다|어요|다|죠|지요|고요|네요|는데요)|합니다|해요|한다/u;
+const currentTableDecision=new RegExp('기로\\s+(?:정|결정|확정)?(?:'+assertedHada.source+')\\s*$','u');
+const speechAct=new RegExp('^(?:말씀드(?:리|려)|말(?:하|해)|알(?:리|려)|밝(?:히|혀)|(?:보고|설명|전달|전)(?:하|해))'.normalize('NFD'),'u');
+function teamOwnedBySpeaker(name,owner){
+ return applicationTeam.test(name)&&ownsTableEntry(owner);
+}
+const recruitingGroup=name=>applicationTeam.test(name)||/(?:학생회|위원회|운영진|팀|동아리)$/u.test(name);
+// 장소·기관으로 모두 쓰이는 이름은 단독으로 모집 주체를 밝히지 못한다. 강당·회의실 등은 앞서 쓰는 장소 판별을 공유한다.
+const institutionSite=/(?:센터|학교|대학|기관|회사|사무소|연구소|학원)$/u;
+const spatialPosition=/^(?:이쪽|그쪽|저쪽|왼쪽|오른쪽|앞|뒤|옆|안|밖|바깥|근처|맞은편)$/u;
+const recruitmentVenue=word=>word==='캠퍼스'||spatialPosition.test(word)||physicalSite.test(word)&&!institutionSite.test(word);
+const recruitmentChannel=/^(?:온라인|오프라인)$/u;
+const separateEvent=/^(?:다른|별도|별개|옆|타|외부|남|다음|지난|이전|다다음|저번|차기)$/u;
+const eventNoun=(word,events)=>word==='행사'||events?.includes(word);
+// '다른 한국어학과'의 학과는 이름이고, '다른 대학과 공동으로'의 과는 대학에 붙인 조사다.
+const eventGroup=name=>recruitingGroup(name)||institutionSite.test(name)||name==='반'||name==='과'||
+ name.endsWith('학과')&&!institutionSite.test(name.slice(0,-1));
+function ambiguousClubName(word){
+ const part=word.match(/^([가-힣]+)[이가을를로]$/u);
+ return part&&!word.endsWith('으로')&&!eventGroup(part[1])&&!personalRole.test(part[1])&&!personalOwner.test(part[1]+'의');
+}
+const eventPhraseBreak=word=>excludedAlternative.test(word)||!/^\p{L}+$/u.test(word)||/^(?:달리|함께|같이|대신)$/u.test(word)||
+ /(?:[은는이가을를와과]|보다|처럼|에서|에게|한테|로|에|하고|지만|해서)$/u.test(word);
+function clubNameAt(words,at){
+ if(!ambiguousClubName(words[at]))return false;
+ for(let i=at+1;i<words.length;i++){
+  const word=words[i];
+  if(word.endsWith('의'))return applicationTeam.test(word.slice(0,-1));
+  if(ownsTableEntry(word)||separateEvent.test(word)||/[가-힣](?:한|할|된|될|던)$/u.test(word)||eventPhraseBreak(word)&&!ambiguousClubName(word))break;
+ }
+ return false;
+}
+function recruitmentEventOwner(words,at,events,target){
+ // ‘다른 교내 시식 행사’는 별개지만 ‘이번 학교 시식 행사’에서 학교는 행사 이름을 꾸민다.
+ const current=target==='올해'||target?.startsWith('이번 ');
+ let owned=false,groupNeedsOwner=false;
+ while(at>0){
+  const word=words[--at],name=word.replace(/의$/u,'');
+  if(ownsTableEntry(word)){owned=true;continue;}
+  if(separateEvent.test(name))return 'other';
+  if(current&&/^(?:내년|내후년|작년|재작년|지난해)$/u.test(name))return 'other';
+  // '다음 주 시식 행사'의 다음은 주를, '다음 시식 행사'의 다음은 행사를 가리킨다.
+  const previous=words[at-1];
+  if(/^(?:주|달|날|해|학기)$/u.test(name)&&/^(?:이번|다음|다다음)$/u.test(previous)){
+   if(previous!=='이번'&&(target==='이번 '+name||current&&name==='해'))return 'other';
+   at--;continue;
+  }
+  const group=eventGroup(name);
+  if(word.endsWith('의')){
+   if(name==='올해'||events?.includes(name))continue;
+   // '저희 한국어 동아리의'는 단체 이름 전체의 소유자를 같은 명사구 안에서 찾는다.
+   if(group){
+    if(groupNeedsOwner&&!owned)return 'other'; // ‘우리 학교의 학생회의 행사’에서 학교의 소유자는 학생회의 소유자가 아니다.
+    if(ownsTableEntry(previous)){owned=true;at--;continue;}
+    if(!applicationTeam.test(name)&&!owned)return 'other'; // '우리 학교 학생회의'에서 우리 학교와 신청 동아리는 별개다.
+    groupNeedsOwner=true;continue;
+   }
+   if(!owned)return 'other'; // '친구의 행사'는 단체 이름의 수식어가 아니다.
+   break;
+  }
+  if(events?.includes(name)||group)continue;
+  if(groupNeedsOwner&&/[가-힣](?:한|할|된|될|던)$/u.test(word))break;
+  // 동아리 이름의 '놀이·요가·마을·진로' 끝 글자만으로는 조사라고 단정할 수 없다.
+  if(groupNeedsOwner&&ambiguousClubName(word))continue;
+  if(eventPhraseBreak(word))break;
+ }
+ return owned?'speaker':groupNeedsOwner?'other':undefined;
+}
+const rowSideTopic=new RegExp('\\s+쪽(?:은|에서는|에서도|에서만)(?=\\s*'+measuredQuantity+')','gu');
+const targetQuantity=new RegExp('^'+measuredQuantity+'(?:씩)?(?:[을를]|만|정도)?$','u');
+const recruitmentAdjunct=/^(?:에서|에는|에선|은|는|에|쪽(?:은|에서는|에서도|에서만)|각각|모두|총|약)$/u;
+const participantNoun=/^(참가자|참석자|참여자|지원자|신청자|사람|분|학생|회원|인원)(?:들)?(?:[을를]|(?:으)?로)$/u;
+const recruitmentPeriod=new RegExp('(?:^|\\s)'+calendarPeriod+timeParticle.source+'$','u');
+const recruitmentTerm='(?:'+calendarPeriod+'|(?:다다음|저번|이전|차기)\\s*(?:학기|분기|주|달|해))';
+const comparedRecruitmentTime=new RegExp('(?<![가-힣\\d])'+recruitmentTerm+
+ '(?:'+comparedTo+'|보다(?:는|도)?|[과와](?:는|도)?\\s+(?:달리|다르게|비교'+compareEnding.source+')|(?:[이가은는을를])?\\s+(?:아닌|아니라|아니고|말고|대신(?:에)?))(?=[\\s,，]|$)','gu');
+const statedRecruitmentTime=new RegExp('(?<![가-힣\\d])('+recruitmentTerm+')(에(?:는|도|만)?|엔|부터|까지)?(?=[\\s,，]|$)','gu');
+const periodDetail=/^[\s,，]*(?:(?:동안|초|말|중)(?:에(?:는|도|만)?|엔|부터|까지)?(?=[\s,，]|$)[\s,，]*)?/u;
+function hasOtherRecruitmentTime(clause,rows,target){
+ const wanted=periodKey(target),unit=periodKind(wanted);
+ if(!unit||!wanted.startsWith('이번'))return false;
+ let outsideSince;
+ for(const time of clause.matchAll(statedRecruitmentTime)){
+  const key=periodKey(time[1]);
+  const otherYear=unit==='학기'&&/^(?:다음|다다음|지난)해$/u.test(key);
+  if(!otherYear&&(periodKind(key)!==unit||!/^(?:이번|다음|다다음|지난|저번|이전|차기)/u.test(key)))continue;
+  const end=time.index+time[0].length,nextRow=rows.find(row=>row.at>=end);
+  // 무조사 시점은 수량 행이나 끝의 모집 동사에 붙는다. '다음 학기 신청서'의 문서 시점과 구별한다.
+  if(!time[2]){
+   const tail=clause.slice(end,nextRow?.at).replace(periodDetail,'');
+   if(nextRow?tail.length>0:!rows.length||!/^\p{L}+\s*$/u.test(tail))continue;
+  }
+  // '지난 학기에 공지를 읽은 뒤 … 모집'에서 앞선 열람 날짜는 모집 시점이 아니다.
+  if(clause.slice(end,nextRow?.at).search(procedureObject)>=0)continue;
+  if(outsideSince!==undefined&&rows.some(row=>row.at>=outsideSince&&row.at<time.index))return true;
+  outsideSince=key!==wanted?end:undefined;
+ }
+ return outsideSince!==undefined;
+}
+function recruitmentPlaceStart(words,end,events){
+ let start=end;
+ for(let i=end-1;i>=0;i--){
+  const word=words[i],name=word.replace(/의$/u,'');
+  if(participantNoun.test(word)||excludedAlternative.test(name))break;
+  // '다른 동아리 행사에서'는 여기서 시작한다. 그 앞의 '참가자를 만나서'까지 장소가 되지 않는다.
+  if(separateEvent.test(name)||ownsTableEntry(word)){
+   start=i;
+   if(!words[i-1]?.endsWith('의'))break;
+   continue;
+  }
+  if(word.endsWith('의')||physicalSite.test(name)||recruitingGroup(name)||eventNoun(name,events)||name==='학과'){
+   if(start===i+1)start=i;
+   continue;
+  }
+  // 종류를 모르는 꾸밈말은 왼쪽에서 '다른/우리' 등 명사구의 시작을 확인한 경우에만 포함한다.
+  if(!/^[가-힣]+$/u.test(name)||claimWordBoundary.test(name)||/(?:에서|에|로|엔|부터|까지)$/u.test(word))break;
+ }
+ return start;
+}
+function ownRecruitmentTarget(clause,rows,events,target){
+ // 모집 동사 바로 앞에서 표의 행·수량을 걷어 내면 '누구를/누구로'가 남는다.
+ // ‘우리 시식회 참가자를 만난 뒤 …’에서 만난 목적어가 뒤의 모집 대상으로 넘어가지 않는다.
+ const edits=rows.filter(row=>row.end<=clause.length).map(row=>({...row,text:' '}));
+ const words=applyEvidence(clause,edits).trim().split(/[\s,，]+/u);
+ let at=words.length-2;
+ while(at>=0&&!participantNoun.test(words[at])){
+  const word=words[at];
+  if(/에서(?:는|도|만)?$/u.test(word)){
+   at=recruitmentPlaceStart(words,at,events);
+  }else if(!targetQuantity.test(word)&&!recruitmentAdjunct.test(word)&&!opinionAdverb.test(word)&&word!=='지금'&&word!=='현재'){
+   // calendarPeriod의 가장 긴 표기는 '2026 년 10 월' 네 어절이다.
+   const period=recruitmentPeriod.exec(words.slice(Math.max(0,at-3),at+1).join(' '));
+   if(!period)break;
+   at-=period[0].trim().split(/\s+/u).length-1;
+  }
+  at--;
+ }
+ const person=words[at]?.match(participantNoun)?.[1];
+ if(!person)return false;
+ let event=at-1;
+ if(/^(?:참가|참여|참석)(?:할|하는|하려는)$/u.test(words[event]))event--;
+ else if(/^(?:사람|분|학생|회원|인원)$/u.test(person))return false;
+ return eventNoun(words[event]?.replace(/(?:의|에)$/u,''),events)&&recruitmentEventOwner(words,event,events,target)==='speaker';
+}
+function speakerRecruits(clause,rows,column){
+ let speaker=false,recruiter=false,unresolved=false,otherEvent=false;
+ // 비교·부정한 학기는 모집일이 아니다. 행 위치는 원문 좌표를 유지한다.
+ clause=clause.replace(comparedRecruitmentTime,match=>' '.repeat(match.length));
+ if(hasOtherRecruitmentTime(clause,rows,column.target))return false;
+ // 명세의 행 이름 바로 뒤 '쪽은 40명'은 수량의 대상이다. '학교 쪽에서'는 모집 주체일 수도 있다.
+ const roles=clause.includes('쪽')?clause.replace(rowSideTopic,(topic,at)=>rows.some(row=>row.end===at)?' ':topic):clause;
+ const words=roles.trim().split(/[\s,，]+/u);
+ for(const [i,word] of words.entries()){
+  const role=word.match(/^(.+?)(에서(?:는|도|만|가)?|[이가은는])$/u);
+  if(role&&excludedAlternative.test(words[i+1]))continue;
+  if(rowSpeaker(word)){
+   // 첫 '저는'은 보고한 사람, 그 뒤의 '제가'는 누가 모집하기로 했는지 밝힌 주어다.
+   if(speaker&&speakerSubject.test(word))recruiter=true;
+   speaker=true;continue;
+  }
+  if(role&&/^[이가]$/u.test(role[2])&&clubNameAt(words,i))continue; // '놀이 동아리의'에서 '놀이'는 모집 주어가 아니다.
+  const head=role?.[1],side=head?.match(/^(.*?)(쪽|측)$/u);
+  const name=side?side[1]||words[i-1]:head,owner=words[side&&!side[1]?i-2:i-1];
+  if(role&&teamOwnedBySpeaker(name,owner)){
+   if(/^[이가]$/u.test(role[2]))recruiter=true;
+   speaker=true;continue;
+  }
+  if(role?.[2].startsWith('에서')){
+   if(!side&&recruitmentChannel.test(head))continue;
+   if(!side&&eventNoun(head,column.subjectEvents)){
+    if(recruitmentEventOwner(words,i,column.subjectEvents,column.target)==='other')otherEvent=true;
+    continue;
+   }
+   // ‘학교 쪽에서 자체적으로’의 보고자는 알지만 모집 주체는 모른다. ‘강당 쪽에서’는 방향이다.
+   if(side?.[2]==='측'||!spatialPosition.test(head)&&!recruitmentVenue(name))unresolved=true;
+  }else if(side||recruitingGroup(name)||role&&owner==='다른'||anotherClaimActor(word))return false;
+ }
+ if(!speaker||unresolved&&!recruiter)return false;
+ if(!otherEvent)return true;
+ // '다른 행사에서 우리 시식회 참가자를 모집'은 장소만 다르며 누구를 모집하는지 밝혔다.
+ return ownRecruitmentTarget(clause,rows,column.subjectEvents,column.target);
+}
+function ownsDecisionReport(tail,answerDocument){
+ // '했다고 말씀드립니다/신청서에 적었습니다'에서 주절의 행위가 화자 자신의 보고·기록이어야 한다.
+ const words=tail.trim().split(/\s+/u);
+ const nominal=/^(?:겁니다|것입니다|거예요|것이에요|것이다)$/u.test(words.at(-1));
+ if(nominal)words.pop();
+ const verb=words.pop()||'';
+ const recording=/^(?:적었|썼|(?:기록|기재|기입)(?:했|하였))(?:습니다|어요|다)$/u.test(verb);
+ const reporting=speechAct.test(verb.normalize('NFD'))&&(nominal?verb.endsWith('는'):/(?:니다|어요|아요|했다|한다|드린다|밝힌다)$/u.test(verb));
+ if(!reporting&&!recording)return false;
+ const phrase=words.join(' '),hit=termHits(answerDocument,phrase).find(m=>/^에(?:는|도)?(?=\s|$)/u.test(phrase.slice(m.end)));
+ const first=hit?phrase.slice(0,hit.at).trim().split(/\s+/u).filter(Boolean).length:-1;
+ const target=hit?first+phrase.slice(hit.at,hit.end).trim().split(/\s+/u).length-1:-1;
+ for(const [i,word] of words.entries()){
+  if(i>=first&&i<=target||i+1===first&&teamOwnedBySpeaker(word.replace(/의$/u,''),words[i-1]))continue;
+  if(rowSpeaker(word)||ownsTableEntry(word)||/^(?:직접|지금|방금|공식적으로)$/u.test(word))continue;
+  if(reporting&&/(?:에게|께|한테)(?:는|도)?$/u.test(word))continue;
+  return false;
+ }
+ return !recording||target>=0;
+}
+const adoptedCountStatement=new RegExp('(?:^|[\\s,，])(?:(?:이번\\s+학기|최종|모집)\\s+)*(?:계획|인원|값|수치)'+
+ '(?:(?:으)?로\\s+(?:정|확정|결정|채택)(?:'+assertedHada.source+')|(?<declared>입니다|이에요|예요|이다))[\\s.!…]*$','u');
+function adoptedTableValues(part,column){
+ const statement=part.match(adoptedCountStatement);
+ if(!statement)return false;
+ const period=column.target.match(/^이번\s+(.+)$/u)?.[1];
+ if(columnScope(column,part,period?['다음 '+period]:[])?.allows(statement.index)===false)return false;
+ const prefix=part.slice(0,statement.index);
+ if(!learnerPlanOwner(prefix)||rowStatementSource(prefix,false)?.reportedAt!==undefined)return false;
+ // '두 수치가'는 선언문의 주어이며 결정을 내린 사람이 아니다.
+ const referenced=tableValueRef.exec(prefix);
+ if(statement.groups.declared&&!referenced)return false;
+ const actors=prefix.replace(tableValueRef,' ').trim().split(/\s+/u);
+ const actor=actors.findLastIndex(word=>speakerSubject.test(word)||anotherClaimActor(word));
+ return actor<0||speakerSubject.test(actors[actor])||applicationTeam.test(actors[actor].replace(/[이가]$/u,''))&&ownsTableEntry(actors[actor-1]);
+}
+function instructionSources(line,spec){
+ const column=spec.pairColumn;
+ if(!column.answerDocument||!line.includes('대로')||!validPairs(spec.orderedPairs))return [];
+ const edits=[];
+ for(const form of line.matchAll(/(?:^|\s)(?:([가-힣]+?)에(?:서)?\s+([가-힣]+?)(?:\s+(있[는던을]))?|([가-힣]+?))\s*대로(?=[\s,，]|$)/gu)){
+  const source=form[1]||form[4];
+  if(!messageNoun.test(source)||form[2]&&!form[3]&&!/[ᆫᆯ]$/u.test(form[2].normalize('NFD')))continue;
+  if(documentNames(column).includes(source)&&learnerPlanOwner(line.slice(0,form.index)))continue;
+  const start=form.index+form[0].length,rest=line.slice(start),clause=rest.split(speechBoundary,1)[0];
+  const rows=rowAnchors(spec.orderedPairs,clause),first=rows[0];
+  if(!first)continue; // '안내에 적힌 대로 신청서를 열었다' 뒤 별도 문장은 독립된 답이다.
+  const lead=clause.slice(0,first.at);
+  const plan=lead.match(/(?:^|[\s,，])(?:(?:이번\s+학기|최종|모집)\s+)*(?:계획|답|인원)(?:[은는이가]|(?:으)?로(?:는)?|에(?:는)?)\s*$/u);
+  const ownDocument=termHits(documentNames(column),lead).some(hit=>
+   /^(?:에(?:는)?|[은는])\s*$/u.test(lead.slice(hit.end))&&learnerPlanOwner(lead.slice(0,hit.at)));
+  const speaker=/(?:^|[\s,，])(?:저는|나는|우리는|저희는|제가|내가|우리가|저희가)\s*$/u.test(lead);
+  const ownPlan=ownDocument||Boolean(plan&&learnerPlanOwner(lead.slice(0,plan.index)));
+  // '결정했다'는 종결과 '결정했다는 공지/결정했던 안' 안의 수는 역할이 다르다.
+  const decided=rest[clause.length]!=='?'&&clause.match(currentTableDecision);
+  const proposal=clause.match(/기로\s+(?:정|결정|확정)?(?:했|하였|한)(?:던|다는|다고|다던|는지)(?=[\s,，]|$)/u);
+  if(proposal?.[0].endsWith('다고')&&rest[clause.length]!=='?'&&speakerRecruits(clause.slice(0,proposal.index),rows,column)&&
+   ownsDecisionReport(clause.slice(proposal.index+proposal[0].length),documentNames(column))){
+   // 한 문장에 표 전체를 직접 보고했다면, '했다고 신청서에 적었다'가 꾸민 두 수를 함께 확정한다.
+   if(new Set(rows.filter(row=>row.end<=proposal.index).map(row=>row.index)).size===spec.orderedPairs.length){
+    edits.push({at:start+proposal.index,end:start+clause.length,text:'기로 했습니다',source:'direct'});
+   }
+   continue;
+  }
+  if((speaker||ownPlan)&&proposal&&decided){
+   const after=proposal.index+proposal[0].length,between=clause.slice(after,decided.index);
+   const next=rowAnchors(spec.orderedPairs,between)[0];
+   if(next){
+    edits.push({at:start,end:start+after+next.at,text:' ',source:'uncertain'});
+    continue;
+   }
+   // '저녁에는 25명을 … 취소하고 20명을 모집하기로 했다'에서 생략한 행은 하나여야 한다.
+   const rows=rowAnchors(spec.orderedPairs,clause.slice(0,proposal.index));
+   const amounts=[...between.matchAll(new RegExp(measuredQuantity,'gu'))];
+   const oldAmount=clause.slice(first.end,proposal.index).match(new RegExp(measuredQuantity,'u'));
+   if(rows.every(row=>row.index===first.index)&&oldAmount&&amounts.length===1){
+    edits.push({at:start+first.end+oldAmount.index,end:start+after+amounts[0].index,text:' ',source:'uncertain'});
+    continue;
+   }
+  }
+  if(!proposal&&(ownPlan||speaker&&decided)||adoptedTableValues(clause,column))continue;
+  // 다음에 다른 행을 다시 말하기 전까지, 방금 제시한 두 값의 직접 채택을 확인한다.
+  const next=rest.slice(clause.length),nextRow=rowAnchors(spec.orderedPairs,next)[0];
+  if(next.slice(0,nextRow?.at).split(speechBoundary).some(part=>tableValueRef.test(part)&&adoptedTableValues(part,column)))continue;
+  edits.push({at:start,end:start+clause.length,text:' ',source:'uncertain'});
+ }
+ return edits;
+}
+function quotedTableText(line,spec){
+ const answerDocument=documentNames(spec.pairColumn),edits=instructionSources(line,spec);
+ if(!edits.length&&!quoteLead.test(line))return {line};
+ const breaks=new RegExp(speechBoundary.source+'|[:：](?=\\s*["“‘「『])','gu');
+ let start=0;
+ while(start<line.length){
+  breaks.lastIndex=start;
+  const stop=breaks.exec(line);
+  if(!stop)break;
+  const sentence=line.slice(start,stop.index).trim();
+  start=breaks.lastIndex;
+  const source=quotationSource(sentence,answerDocument);
+  if(!source)continue;
+  const first=line.slice(start).search(/[^\s.!?…]/u);
+  if(first<0)break;
+  start+=first;
+  let end=quotationEnd(line,start);
+  if(end<0){
+   // 받아쓰기에 따옴표가 없으면 예고 직후 한 문장만 인용한다.
+   breaks.lastIndex=start;
+   end=breaks.exec(line)?.index??line.length;
+  }else{
+   // ‘…”는 공지와 달리’ 뒤의 새 화제와 수량은 학습자가 직접 밝힌 답이다.
+   const link=line.slice(end).match(/^(?:[은는]|(?:이)?라는)\s+(?:[가-힣]+\s+)?([가-힣]+?)[과와](?:는)?\s+달리[,，]?\s*/u);
+   if(link&&messageNoun.test(link[1]))end+=link[0].length;
+  }
+  if(end>start)edits.push({at:start,end,text:' ',source});
+  start=end;
+ }
+ if(!edits.length)return {line};
+ const uncertain=edits.some(edit=>edit.source==='uncertain');
+ return {line:applyEvidence(line,edits),quoted:edits.some(edit=>edit.source!=='direct'),possible:uncertain?applyEvidence(line,edits.filter(edit=>edit.source!=='uncertain')):undefined};
+}
+// 1인칭은 확인한 사람을 나타낸다. 같은 절에서 확인한 내용이 전언이면 모집값의 단언자는 별개다.
+const rowSpeaker=word=>speakerSubject.test(word)||/^(?:저는|나는|저희는|우리는)$/u.test(word);
+const rowActor=word=>rowSpeaker(word)||anotherClaimActor(word);
+const observesRow=/^(?:확인|파악|점검|검산|계산|조사|검토|접수|살펴[보본봤])/u;
+// ‘봤지만’과 ‘보고’는 자료 열람이 될 수 있다. ‘보고했지만’은 화자 자신의 보고다.
+const readsRowMaterial=/^(?:읽|열람|듣|들(?:었|은)|확인|파악|봤|보았|보(?:고|며|지만|는데)$)/u;
+const completedRowProcedure=new RegExp('^'+procedureObject.source,'u');
+function readsRowSource(words,i,source){
+ const verb=words[i],prior=words[i-1];
+ if(!readsRowMaterial.test(verb))return false;
+ if(!/^(?:보|봤)/u.test(verb))return true;
+ // '확인해 봤다/조사해 봤다'에서 무엇을 했는지는 본동사로 결정한다.
+ if(observesRow.test(prior)&&/[아어여해]$/u.test(prior))return readsRowMaterial.test(prior);
+ // ‘공지를 읽은 뒤에 ~해야 한다고 보다’의 공지는 이미 마친 행동의 목적어다.
+ // ‘공지에서 ~해야 한다고 보다’라면 그 문서가 현재 수의 출처다.
+ const obligation=(prior==='한다고'||prior==='된다고')&&words[i-2]?.endsWith('야');
+ return !(obligation&&completedRowProcedure.test(words.slice(source,i-2).join(' ')));
+}
+function rowMaterial(word){
+ const mark=word.match(/^(.+?)(?:[을를]|에(?:서)?(?:는|도|만)?)$/u);
+ return Boolean(mark&&messageNoun.test(mark[1]));
+}
+function externalRowMaterialIndex(words,documents){
+ // 앞서 읽은 공지보다 지금 확인한 신청서가 우선한다. ‘공지를 바탕으로/공지에 따라’는 판단 방법이다.
+ const at=words.findLastIndex((word,i)=>rowMaterial(word)||documents.own.has(i)||documents.outside.has(i));
+ if(documents.own.has(at)||/^(?:(?:바탕|토대|근거|기준)(?:으)?로|따라(?:서)?)$/u.test(words[at+1]))return -1;
+ return at;
+}
+// 시점은 문서명에 바로 붙거나 소유 표현 앞에 온다. 다른 절의 날짜를 이 문서의 학기로 옮기지 않는다.
+function assessmentDocuments(words,column){
+ const names=documentNames(column),own=new Set(),outside=new Set();
+ if(!names)return {own,outside};
+ const phrase=words.join(' '),hits=termHits(names,phrase);
+ if(!hits.length)return {own,outside};
+ const period=column.target.match(/^이번\s+(.+)$/u)?.[1];
+ const earlier=column.others.map(columnName);
+ if(period)earlier.push('다음 '+period);
+ const active=new Set([...choices(currentNames(column.target)),...currentAnswerLabels]);
+ const terms=[...earlier.map(name=>[name,false]),...[...active].map(name=>[name,true])];
+ const seen=new Set();
+ for(const hit of hits){
+  if(seen.has(hit.end)||!/^(?:[을를]|에(?:서)?(?:는|도|만)?)(?=\s|$)/u.test(phrase.slice(hit.end)))continue;
+  seen.add(hit.end); // '지원금 신청서'와 그 끝의 '신청서'가 같은 자리에서 끝난다.
+  const index=phrase.slice(0,hit.end).trim().split(/\s+/u).length-1;
+  let lead=phrase.slice(0,hit.at).trim(),ownerKnown=false,otherPeriod=false;
+  // 문서명에 이어 붙은 시점·판본·소유자만 소비한다. 다른 명사나 새 절을 건너 소유자를 찾지 않는다.
+  const markers=terms.flatMap(([label,current])=>termHits(label,lead).map(part=>({...part,current})));
+  while(lead){
+   const marker=markers.find(part=>part.end<=lead.length&&/^(?:의)?$/u.test(lead.slice(part.end)));
+   if(marker){
+    if(!marker.current){otherPeriod=true;break;}
+    lead=lead.slice(0,marker.at).trimEnd();
+    continue;
+   }
+   const words=lead.split(/\s+/u),size=planOwnerSize(words);
+   if(!size)break;
+   ownerKnown=true;
+   lead=words.slice(0,-size).join(' ');
+  }
+  const parts=lead.split(/\s+/u),last=parts.at(-1);
+  if(otherPeriod||previousRecord.test(lead)){outside.add(index);continue;}
+  if(ownerKnown){own.add(index);continue;}
+  if(last==='다른'||last==='남의'||last==='아닌'||last.endsWith('의')){outside.add(index);continue;}
+  const owner=parts.findLastIndex(ownsTableEntry);
+  const unnamed=owner>=0&&parts.slice(owner+1).every(word=>!/(?:[은는이가을를의에]|까지|부터|에서|에게|한테|지만|라고)$/u.test(word));
+  if(unnamed)outside.add(index);
+ }
+ return {own,outside};
+}
+function rowAssessmentSource(clause,ownRow,column){
+ // 완료된 선행 행동('공지를 읽은 뒤에')의 목적어는 뒤 주절의 판단 근거가 아니다.
+ const transitions=clause.matchAll(/(?:^|\s)(?:([가-힣]+)\s+(?:뒤|후|다음)(?:에(?:는|도)?)?|[가-힣]+고\s+나(?:서|니))\s+/gu);
+ const completed=[...transitions].findLast(match=>!match[1]||match[1].normalize('NFD').endsWith('ᆫ'));
+ const earlier=completed?clause.slice(0,completed.index+completed[0].length).trim().split(/\s+/u):[];
+ const segment=completed?clause.slice(completed.index+completed[0].length):clause;
+ const words=segment.match(/[^\s,，]+/gu)||[];
+ const question=words.findLastIndex(word=>questionEnding.test(word));
+ const asks=question>=0&&words.slice(question+1).some(word=>observesRow.test(word));
+ // 행위자는 주절에서 찾지만, 확인한 내용에 표시된 자료 출처는 내포절 안에 있어도 보존한다.
+ const main=asks?[...outsideQuestion(words.slice(0,question+1)),...words.slice(question+1)]:words;
+ const actor=main.findLast(rowActor)||outsideQuestion(earlier).findLast(rowActor);
+ const self=rowSpeaker(actor),last=words.at(-1);
+ if((completed||asks)&&actor&&!self)return 'uncertain';
+ const modifiers=words.filter(word=>!rowSpeaker(word));
+ if(!last||self&&modifiers.every(word=>pendingAdverb.test(word)||relativeDays.has(word)||/(?:히|하게)$/u.test(word)))return 'speaker';
+ const matrix=main.join(' ');
+ if(/^듣기로(?:는|도)?$/u.test(last)||/들은\s+(?:바|말)(?:로|에)(?:는|도)?$/u.test(matrix))return 'external';
+ const documents=assessmentDocuments(words,column);
+ const material=externalRowMaterialIndex(words,documents);
+ if(material===words.length-1)return 'external';
+ if(material>=0&&words.some((word,i)=>i>material&&readsRowSource(words,i,material)))return 'external';
+ const source=learnedFactSource(segment,documents.own);
+ if(source!=='speaker')return source;
+ // 공지를 읽고 무엇을 확인했는지 생략하면 그 공지인지 다른 자료인지 정해지지 않는다.
+ if(completed&&!asks&&earlier.some(rowMaterial)&&words.some(word=>observesRow.test(word))&&
+  !words.some(word=>/[을를]$/u.test(word)||physicalSite.test(word.replace(/에서$/u,''))))return 'uncertain';
+ if(self&&/^(?:말한|말씀드린|언급한)$/u.test(last)&&!main.some(anotherClaimActor))return material<0?'speaker':'external';
+ if(main.some(word=>thinkingStem.test(word.normalize('NFD'))||observesRow.test(word)))return 'speaker';
+ return ownRow?'speaker':'uncertain';
+}
+function rowStatementSource(frame,ownRow,column){
+ const report=[...frame.matchAll(/(?:^|\s)([가-힣]+)에\s+(?:따르면|의하면)(?=$|[\s,，])/gu)].at(-1);
+ if(!report){
+  const words=frame.match(/[^\s,，]+/gu)||[];
+  if(!/(?:니|니까)$/u.test(words.at(-1))||!words.some(word=>observesRow.test(word)))return;
+  // 실제 출처를 밝힌 확인절만 떼어 낸다. '20명을 모집한다고'의 -다고는 아직 앞 동사의 내용이다.
+  const pieces=[...frame.matchAll(/(?<![가-힣])([가-힣]+(?:지만|으나|는데|은데|으며|며|고))(?:[,，]?\s+|[,，])/gu)]
+   .filter(hit=>!/(?:다고|라고|냐고|자고)$/u.test(hit[1]));
+  const names=documentNames(column);
+  const hasSource=part=>(part.match(/[^\s,，]+/gu)||[]).some(rowMaterial)||Boolean(names&&termHits(names,part).length);
+  const split=pieces.findLastIndex(hit=>hasSource(frame.slice(hit.index+hit[0].length)));
+  let at=split<0?0:pieces[split].index+pieces[split][0].length;
+  const clause=frame.slice(at);
+  if(!hasSource(clause))return;
+  const local=clause.match(/[^\s,，]+/gu)||[];
+  if(!local.some(word=>observesRow.test(word)))return;
+  const source=rowAssessmentSource(clause,ownRow,column),actor=outsideQuestion(local).findLast(rowActor);
+  if(source==='speaker'&&(!actor||rowSpeaker(actor)))return {direct:true};
+  // 바로 앞 절도 타인의 자료에서 수를 읽었다고 명시한 경우에만 그 절까지 전언으로 묶는다.
+  for(let i=split;i>=0;i--){
+   if(!readsRowMaterial.test(pieces[i][1]))break;
+   const start=i?pieces[i-1].index+pieces[i-1][0].length:0;
+   const prior=frame.slice(start,at),args=prior.match(/[^\s,，]+/gu)||[];
+   const source=externalRowMaterialIndex(args,assessmentDocuments(args,column));
+   if(source<0||!readsRowSource(args,args.length-1,source))break;
+   at=start;
+  }
+  return {reportedAt:at};
+ }
+ const own=personalAssessment(report[1],frame.slice(0,report.index));
+ const end=report.index+report[0].length,tail=frame.slice(end);
+ // ‘확정됐지만 공지에 적힌 저녁 인원은’은 여전히 공지의 주장이다. 자신의 판단을 먼저 밝혔으면 그 부분은 남긴다.
+ const attributed=tail.match(/(?:^|\s)([가-힣]+?)(?:의|에(?:서)?\s+([가-힣]+)(?:\s+(있[는던을]))?)$/u);
+ if(attributed&&messageNoun.test(attributed[1])&&(!attributed[2]||attributed[3]||/[ᆫᆯ]$/u.test(attributed[2].normalize('NFD')))){
+  return {reportedAt:own?end+attributed.index:report.index};
+ }
+ const contrast=/(?:[가-힣]+(?:지만|으나)|(?:^|[\s,，])(?:그러나|하지만|반면(?:에)?|다만|달리))(?=[\s,，]|$)/gu;
+ const speakerChanges=/(?:[가-힣]+(?:지만|으나|는데|은데)[,，]?\s+|[,，]\s*)(?<actor>저는|나는|저희는|우리는|제가|내가|저희가|우리가)(?=\s|$)/gu;
+ const speaker=[...tail.matchAll(speakerChanges)].at(-1);
+ const change=speaker||[...tail.matchAll(contrast)].at(-1);
+ if(change){
+  const clause=(speaker?.groups.actor??'')+' '+tail.slice(change.index+change[0].length).replace(/^[\s,，]+/u,'');
+  // 소유어는 행의 주인이다. 판단을 새로 밝힌 화자가 있는지와 그가 확인한 경로는 따로 읽는다.
+  if(speaker||ownRow||clause.trim().split(/\s+/u).some(rowSpeaker)){
+   return rowAssessmentSource(clause,ownRow,column)==='speaker'?{direct:true}:{reportedAt:own?end+change.index:report.index};
+  }
+ }
+ return own?{direct:true}:{reportedAt:report.index};
+}
+function personalAssessment(noun,prefix){
+ const words=prefix.trim().split(/\s+/u);
+ const assessment=speakerNoun.test(noun)||opinionHead.test(noun+'은')||noun==='계산'||noun==='결과';
+ if(assessment&&ownsTableEntry(words.at(-1)))return true;
+ // ‘제가 확인한 결과’는 자기 판단, ‘학교 공지에서 확인한 결과’는 외부 경로다.
+ if(assessment&&/^(?:확인|계산|검산|점검|판단|조사|검토|신청|접수)한$/u.test(words.at(-1))){
+  const actor=words.findLastIndex(word=>speakerSubject.test(word)||anotherClaimActor(word));
+  const via=words.slice(actor+1,-1).some(word=>{
+   const object=word.match(/^(.+?)[을를]$/u);
+   return object&&messageNoun.test(object[1])||/(?:에서|에게서|한테서|로부터)(?:는|도|만)?$/u.test(word)||verificationVia.test(word);
+  });
+  if(speakerSubject.test(words[actor])&&!via)return true;
+ }
+ return false;
+}
+function outsideRow(prefix){
+ const lead=prefix.split(speechBoundary).at(-1).trim();
+ const from=lead.match(/([가-힣]+?)(?:에(?:서)?(?:는)?|[은는의])$/u);
+ return pastFrame.test(lead)||externalTopic(prefix)||/["“‘「]$/u.test(lead)||Boolean(from&&messageNoun.test(from[1]));
+}
+function columnEvidence(spec,line,actions,goals,isTableMetric,models){
+ const column=spec.pairColumn,pairs=spec.orderedPairs;
+ if(!column||!validPairColumn(column,pairs))return {line};
+ // '저녁 신청자가 … 적은 저녁에는'의 첫 저녁은 비교 주어의 꾸밈말이고, 둘째 저녁이 수량의 행이다.
+ const edits=[],negationEdits=[],rows=rowAnchors(pairs,line).filter((row,i,all)=>{
+  const next=all[i+1];
+  const modifier=next&&next.index===row.index&&line.slice(row.end,next.at).match(nextRowLead)?.groups?.subject;
+  if(modifier)edits.push({at:row.at,end:row.end,text:' '});
+  return !modifier;
+ });
+ const reports=[];
+ const states=[...line.matchAll(undecidedCount),...line.matchAll(unsettledObject)].flatMap(m=>{
+  const before=line.slice(0,m.index),after=line.slice(m.index+m[0].length);
+  const row=rows.findLast(anchor=>anchor.end<=m.index);
+  const namedRow=row&&/^\s*(?:의\s*)?$/u.test(before.slice(row.end));
+  const standalone=m.groups.active?after.match(pendingContinuation):
+   after.match(/^(?:입니다|이에요|예요|이다)(?=\s*["”’」]?\s*(?:[.!…]|$))/u);
+  if(m.groups.active&&(!standalone||!/^\s*(?:[.!…]|$)/u.test(after.slice(standalone[0].length))))return [];
+  const state={at:m.index};
+  if(namedRow&&standalone){
+   const prefix=before.slice(0,row.at),lead=prefix.split(speechBoundary).at(-1).trim();
+   const possessive=lead.match(/(?:^|\s)(\S+)$/u);
+   const ownRow=possessive&&ownsTableEntry(possessive[1]);
+   const frame=ownRow?lead.slice(0,possessive.index).trim():lead;
+   const source=rowStatementSource(frame,ownRow,column);
+   if(source?.reportedAt!==undefined){
+    reports.push({at:prefix.lastIndexOf(lead)+source.reportedAt,end:m.index+m[0].length+standalone[0].length,text:' '});
+    return [];
+   }
+   if(outsideRow(frame))return [];
+   if(!m.groups.qualified&&!ownRow&&!source?.direct&&!parallelRow.test(lead)&&!choices(currentNames(column.target)).some(name=>
+    ['','의','에','에는','은','는'].some(particle=>lead===name+particle)))return [];
+   state.withdrawal={at:row.at,end:m.index+m[0].length+standalone[0].length,text:' '};
+  }else if(!m.groups.qualified)return [];
+  const present=!/^이었/.test(after)&&!pastFrame.test(before)&&!/(?:당시|한때)/.test(m[0]);
+  const denial=after.match(/^\s*(?:상태)?[이가은는]?\s*(?:아닌|아닙니다|아니(?:라|고|지만|다|에요|었(?:습니다|어요|다)))(?=[\s,.!?]|$)/u);
+  if(denial){
+   if(/(?:아니라|아니고|아니지만)$/.test(denial[0])&&uncertainResult.test(after.slice(denial[0].length)))return present?[state]:[];
+   negationEdits.push({at:m.index,end:m.index+m[0].length+denial[0].length,text:' '});
+   return [];
+  }
+  return present?[state]:[];
+ });
+ if(reports.length){
+  // 전언의 미정과 그 안의 배경 수치를 함께 제외한 뒤, 남은 직접 답만 한 번 판정한다.
+  const direct=columnEvidence(spec,applyEvidence(line,reports),actions,goals,isTableMetric,models);
+  return {...direct,uncertain:true};
+ }
+ for(const ref of line.matchAll(recalledQuantity)){
+  const label=ref.groups.label.trim();
+  const index=label?pairs.findIndex(([term])=>choices(term).some(name=>label===name||label===name+'의')):null;
+  if(index===-1)continue;
+  const at=ref.index+ref[0].length,tail=line.slice(at),clause=tail.split(speechBoundary,1)[0].trimEnd();
+  if(/^[?？]/u.test(tail.slice(clause.length)))continue;
+  // '학교에서 정합니다'는 현재 결정일 수도 있다. 미래 시점 또는 미래 어미를 직접 밝힌 경우만 센다.
+  const aspect=clause.match(confirmationTense),when=aspect&&decisionTiming(clause.slice(0,aspect.index));
+  const scheduled=aspect?.groups.verb&&(/^(?:내일|모레|나중|추후|차후|다음\s*(?:주말|주|달|학기))(?:에(?:는|야)?|쯤)?$/u.test(when)||
+   !when&&/^(?:하겠|할\s)/u.test(aspect.groups.ending));
+  const pending=clause.match(pendingContinuation)?.[0];
+  // ‘미정이고 신청서를 작성합니다’가 두 서술을 이어도 첫 번째 서술은 모집 수를 직접 유보한다.
+  if(scheduled||pending&&(pending===clause||/(?:이고|이며|이지만|인데)$/u.test(pending))){
+   // 뒤 절에서 남의 말로 인용한 복문은 모집값을 직접 철회했다는 근거가 아니다.
+   const claimSource=pending?recalledClaimSource(clause.slice(pending.length)):'speaker';
+   states.push({at,recalled:index,claimSource});
+  }
+ }
+ for(const m of line.matchAll(withdrawnCount)){
+  const qualifier=line.slice(0,m.index).split(speechBoundary).at(-1).match(/^(.*?)(?:말한|말씀드린|적[힌은]|(?:적어|써)\s*(?:둔|놓은)|쓴|기록[한된]|기재[한된])\s*(?:[가-힣]+\s+)?$/u);
+  const timing=qualifier&&qualifier[1].replace(/(?<![가-힣])(?:(?:제가|저희가|우리가|저는|저희는|직접)\s+)+/gu,m=>' '.repeat(m.length));
+  const record=timing&&timing.match(previousRecord);
+  if(record){
+   // '초안에 적어 둔 인원'의 적다는 수량이 작다는 말이 아니다.
+   edits.push({at:m.index-qualifier[0].length+record.index,end:m.index+m[0].length,text:' '});
+   continue;
+  }
+  const earlierWord=timing&&timing.match(/(?:처음|이전)(?:에|엔|에는)?\s*$/u);
+  const earlier=Boolean(earlierWord&&!/(?:방금|지금|이(?:번)?\s*답(?:변)?에서)\s*$/u.test(timing.slice(0,earlierWord.index)));
+  states.push({at:m.index,end:m.index+m[0].length,reference:m.groups.reference,earlier});
+ }
+ for(const m of line.matchAll(correctStatement))states.push({at:m.index+m[0].length-1,correctionEnd:m.index+m[0].length});
+ // '초안에만'이라고 한 수에는 독립된 확정 근거가 필요하다. '초안과 같다'는 여기에 포함되지 않는다.
+ for(const m of line.matchAll(draftEntry)){
+  const end=m.index+m[0].length;
+  const rest=line.slice(end);
+  // 명시적으로 같은 인원을 다시 가리키면 다음 문장에 나온 확정도 같은 수량에 속한다.
+  const refer=rest.match(/^(?:입니다|이에요|이다)?[.!?]\s*(?:이|그)\s*(?:인원|숫자|수치|수)(?:(?:으)?로|[을를])\s*/u);
+  const contrast=rest.match(/^\s*(?:(?:것[은이]|건|게|[이가])\s*아니라\s*|(?:것[은이]|건|게)\s*(?:아닙니다|아니에요|아니다)(?=[\s.!?]|$))/u),link=refer||contrast;
+  const next=(link||/(?:다가|지만|고서)$/.test(m[0]))&&rest.slice(link?.[0].length||0).match(confirmDraft);
+  const confirmation=next&&!pastFrame.test(next[1])&&!temporaryDecision.test(next[1])&&
+   !rows.some(row=>row.at>=end&&row.at<end+(link?.[0].length||0)+next[0].length)&&next;
+  const past=pastFrame.test(line.slice(0,m.index));
+  const correction=contrast&&rest.slice(contrast[0].length).match(/^(?:(?:제가|저희가|우리가)\s+)?(?:(?:잘못|틀리게)\s*(?:말한|적은|쓴|기록한)|잘못된|틀린)\s*(?:수치|숫자|인원|수)(?:입니다|이에요|이다)(?=[\s.!?]|$)/u);
+  const unspecified=Boolean(contrast&&/아니라/.test(contrast[0])&&!confirmation&&!correction);
+  states.push({at:m.index,end:end+(link?.[0].length||0)+(confirmation?.[0]?.length||correction?.[0]?.length||0),amount:m[1],past,
+   denied:Boolean(contrast&&!confirmation&&!correction&&!unspecified),unspecified,confirmed:Boolean(confirmation)});
+ }
+ states.sort((a,b)=>a.at-b.at);
+ const period=column.target.match(/^이번\s+(.+)$/)?.[1];
+ const transitions=tableTransitions(column,pairs,rows,line);
+ const selected=columnScope(column,line,period?['다음 '+period]:[],transitions),scope=selected?.allows;
+ // 별도 동아리나 지난 학기의 초안에 적힌 수도 모집 수량에서 제외하되, 현재 행을 철회하지 않는다.
+ const unresolved=states.filter(s=>(!scope||scope(s.at))&&
+  !externalTopic(line.slice(0,s.at).replace(/(?:^|\s)(?:사실(?:은)?|아니)[\s,，]*$/u,'')));
+ const sections=[];
+ let cursor=0,otherRowQuestion=false;
+ // 첫 행보다 앞에 나온 전체 모집 인원도 뒤에 이어지는 명시적 분해로 확인한다.
+ for(let i=-1;i<rows.length;i++){
+  const anchor=rows[i],start=anchor?.end||0,tail=line.slice(start,rows[i+1]?.at);
+  const pair=anchor&&pairs[anchor.index],allowed=pair&&choices(pair[1]).map(numberText);
+  if(comparisonTail.test(tail)||allowed&&!allowed.every(value=>simpleQuantity.test(value)))continue;
+  const next=rows[i+1],rowStates=[];
+  while(cursor<unresolved.length&&unresolved[cursor].at<start+tail.length){
+   if(unresolved[cursor].at>=start)rowStates.push(unresolved[cursor]);
+   cursor++;
+  }
+  const {claims,plans}=targetObjects(spec,actions,tail,start,next&&line.slice(next.end,rows[i+2]?.at),line.slice(0,start),unresolved[0]?.at,goals);
+  if(anchor){
+   // 앞에서 미정이라고 한 행만 뒤의 실제 결정으로 복구한다. 지난 열이나 별개 행사·인용은 확정 근거가 아니다.
+   const earlierWithdrawal=unresolved.some(s=>s.withdrawal&&s.at<anchor.at);
+   if(earlierWithdrawal){
+    const prefix=line.slice(0,anchor.at);
+    if(outsideRow(prefix)){
+     for(const claim of claims)claim.outside=true;
+    }else if(!claims.length){
+     // 등재 변형이 지난 학기에서 이번 학기로의 변화까지 담아 그 행 전체를 확정하는 경우다.
+     const utterance=line.slice(anchor.at).split(speechBoundary,1)[0];
+     const end=anchor.at+utterance.length;
+     if((!next||next.at>=end)&&!/[?？]/u.test(line[end]??'')&&
+      models.some(model=>model.split(speechBoundary).some(part=>part.trim()===utterance.trim()))){
+      const value=allowed.find(amount=>termHits(amount,utterance).some(hit=>!scope||scope(anchor.at+hit.at)));
+      if(value)rowStates.push({at:end,authoredAmount:value});
+     }
+    }
+   }
+   anchor.claims=claims;
+   // '저녁에는 아직 정하지 못했습니다'는 저녁 행의 미정 진술이다. 같은 행의 다음 확정이 이를 갱신한다.
+   const topic=tail.match(rowPendingLead);
+   const candidate=topic?.groups.candidateVerb;
+   // '뽑을지+만'은 아직 열린 선택이다. 평서 대조 '뽑지만'에는 관형형 받침 ㄹ이 없다.
+   const openChoice=!candidate||((!topic.groups.choiceParticle&&!topic.groups.questionForm||JONG[(candidate.charCodeAt(candidate.length-2)-0xac00)%28]==='ㄹ')&&
+    columnAction(actions,topic.groups.choice,candidate.replace(/을지$/u,'을')));
+   const pending=topic&&openChoice&&tail.slice(topic[0].length).match(pendingContinuation);
+   const priorAssertion=sections.at(-1)?.claims.at(-1)?.assertionEnd||0;
+   const explicitUnit=topic?.groups.choice?.match(simpleQuantity)?.[2];
+   const countChoice=explicitUnit&&allowed.some(value=>value.match(simpleQuantity)?.[2]===explicitUnit);
+   if(pending&&(!scope||scope(start))){
+    const at=start+topic[0].length;
+    if(rowDecisionIsQuantity(line.slice(priorAssertion,anchor.at),pairs,pending[0],countChoice&&explicitUnit,isTableMetric,tail.slice(topic[0].length+pending[0].length))){
+     rowStates.push({at,rowPending:true});
+     negationEdits.push({at,end:at+pending[0].length,text:' '});
+     if(topic.groups.choice)edits.push({at:start+topic[0].indexOf(topic.groups.choice),end:at+pending[0].length,text:' '});
+    }else if(topic.groups.choice){
+     // 별도로 정하는 담당자 수는 모집 표의 시간·인원 짝을 추가하지 않는다.
+     edits.push({at:anchor.at,end:at,text:' '});
+     otherRowQuestion=true;
+    }
+   }
+   const link=sections.at(-1)?.claims.find(c=>c.nextCorrectionRow===anchor.at&&c.nextComparison?.period);
+   if(link&&claims.length){
+    const subject=link.nextComparison.subject;
+    const label=choices(pair[0]).find(word=>subject.startsWith(word));
+    const head=label?subject.slice(label.length).trimStart():subject;
+    // 명세가 지표를 지정한 표에서는 같은 지표에 대한 비교만 모집 인원 노트의 근거가 된다.
+    if(isTableMetric(head))claims[0].rowComparison=link.nextComparison;
+   }
+   for(const claim of claims)if(claim.underReview&&!claim.previous&&(!scope||scope(claim.valueAt)))rowStates.push({at:claim.assertionEnd,entireDecision:claim.entireDecision});
+  }
+  sections.push({anchor,pair,allowed,claims,plans,rowStates});
+ }
+ const resolution=resolveCountStates(sections,pairs,line,scope);
+ if(resolution.missing)return {line,missing:resolution.missing};
+ for(const {anchor,pair,allowed,claims,plans,rowStates} of sections){
+  // 여기까지 왔으면 철회 뒤에 같은 행을 확정했다. 지워진 첫 저녁을 답의 첫 번째 행으로 세지 않는다.
+  for(const state of rowStates)if(state.withdrawal)edits.push(state.withdrawal);
+  if(anchor)for(const plan of plans){
+   const result=planEvidence(column,anchor.index,line,plan);
+   if(result.wrong)return {line,missing:pairLabel(pair)};
+   if(result.edit)edits.push(result.edit);
+  }
+  for(const claim of claims){
+   negationEdits.push(...claim.adjuncts);
+   if(claim.repeatedDecision)edits.push(claim.repeatedDecision);
+   if(claim.previous&&anchor){
+    if(typeof claim.previous==='object'&&claim.amount!==numberText(claim.previous.values[anchor.index]))return {line,missing:pairLabel(pair)};
+    edits.push({at:claim.start,end:claim.end,text:' '});
+    continue;
+   }
+   if(claim.conditional){
+    // 조건절은 실제 모집의 진술이 아니다. 다른 열의 값과 같다고 명시한 경우에는 그 열로 검산한다.
+    const rest=line.slice(claim.end);
+    const base=anchor&&column.others.find(o=>typeof o==='object'&&termHits(o.name,rest).some(h=>
+     /^[\s,，]*$/.test(rest.slice(0,h.at))&&/^[과와]\s*같은\s*(?:수|인원|규모)/.test(rest.slice(h.end))));
+    if(base&&claim.amount!==numberText(base.values[anchor.index]))return {line,missing:pairLabel(pair)};
+    edits.push({at:claim.start,end:claim.conditionEnd,text:' ',negated:true});
+    continue;
+   }
+   const source=selected?.sourceAt(claim.valueAt);
+   if(source&&source!==column.target){
+    // '지난 학기 아침 모집 인원은 25명입니다'는 그 행의 과거 셀에 귀속한다.
+    if(anchor&&claim.amount&&typeof source==='object'){
+     if(claim.amount!==numberText(source.values[anchor.index]))return {line,missing:pairLabel(pair)};
+     edits.push({at:claim.start,end:claim.end,text:' '});
+    }
+    continue;
+   }
+   if(claim.withdrawn){
+    // 실제 정정은 수만 바꾼다. 다른 행과 공유하는 모집 동사와 두 행을 말한 순서는 남긴다.
+    const final=claim.replacedBy;
+    if(final&&!final.withdrawn)edits.push({at:claim.valueAt,end:claim.valueAt+claim.amount.length,text:final.amount});
+    else edits.push({at:claim.start,end:claim.end,text:' '});
+    continue;
+   }
+   if(anchor&&(contradictsColumn(column,anchor.index,claim.amount,claim.comparison)||
+    contradictsColumn(column,anchor.index,claim.amount,claim.rowComparison)))return {line,missing:pairLabel(pair)};
+   const total=claim.total?(listedTotal(pairs,line.slice(claim.end),claim.amount)??
+    precedingTotal(pairs,column,line.slice(0,claim.start),claim.amount)):null;
+   if(total===false||total===null&&allowed&&claim.amount&&!allowed.includes(claim.amount))return {line,missing:pairLabel(pair||pairs[0])};
+   if(claim.resultCase&&allowed?.includes(claim.amount)){
+    const at=claim.valueAt+claim.amount.length;
+    edits.push({at,end:at+claim.resultCase.length,text:''});
+   }
+   if(claim.reasserted&&claim.start>anchor.end){
+    // 미정이던 수를 다음 절에서 확정하면 그 진술에서 같은 행을 다시 읽는다.
+    edits.push({at:claim.start,end:claim.start,text:' '+choices(pair[0])[0]+' '});
+   }
+   // 초안을 별도 문장으로 철회한 뒤 밝힌 실제 값에도 같은 행 이름을 이어 준다.
+   if(pair&&claim.amount&&!total&&plans.some(p=>p.draft&&p.end<claim.start&&speechBoundary.test(line.slice(p.end,claim.start)))){
+    edits.push({at:claim.start,end:claim.start,text:' '+choices(pair[0])[0]+' '});
+   }
+   if(claim.difference&&anchor&&claim.amount&&column.others.length===1&&column.others[0].values){
+    const from=numberText(column.others[0].values[anchor.index]).match(simpleQuantity);
+    const to=claim.amount.match(simpleQuantity),delta=claim.difference.delta.match(simpleQuantity);
+    const sign=/^(?:늘|증가)/.test(claim.difference.verb)?1:-1;
+    if(from[2]!==to[2]||delta[2]!==to[2]||Math.abs(Number(to[1])-Number(from[1])-sign*Number(delta[1]))>1e-8)return {line,missing:pairLabel(pair)};
+    edits.push({at:claim.difference.at,end:claim.difference.end,text:''});
+   }
+   if(total===true)edits.push({at:claim.start,end:claim.end,text:''});
+   else{
+    if(claim.excluded)edits.push(claim.excluded);
+    if(claim.only!==null&&allowed?.includes(claim.amount))edits.push({at:claim.only,end:claim.only+1,text:''});
+   }
+  }
+ }
+ for(const state of states)if(state.end)edits.push({at:state.at,end:state.end,text:state.text||' ',negated:state.denied});
+ for(const {label,change,lastRow,a,b,after,reached} of transitions){
+   if(edits.some(edit=>edit.at<=label.at&&edit.end>=label.end))continue;
+   if(edits.some(edit=>edit.at<label.end+change[0].length&&edit.end>label.end))continue;
+   const {source,pastSubject,delta,direction,total}=change.groups,row=lastRow.index;
+   const distance=Number(b[1])-Number(a[1]);
+   const switchedRow=pastSubject&&pairs.some(([name],i)=>i!==row&&termHits(name,pastSubject).length);
+   const wrongDirection=[direction,reached?.[1]].some(word=>word&&Math.sign(distance)!==(/^(?:늘|증가)/.test(word)?1:-1));
+   const amount=delta?.match(simpleQuantity);
+   const wrongDelta=delta&&(!amount||amount[2]!==a[2]||Math.abs(Math.abs(distance)-Number(amount[1]))>1e-8);
+   // '40명이 늘었다'와 '40명으로 늘었다'는 증가 폭과 도착 수량으로 구분한다.
+   if(switchedRow||(!reached&&changeAfterNumber.test(after))||wrongDirection||wrongDelta){
+    // '아침 시식에는'도 원고의 시식을 가리킨다. 새 주어가 끼면 자료의 증가분인지 단정하지 않는다.
+    const topic=line.slice(lastRow.end,label.at);
+    const noun=topic.match(/^\s+([가-힣 ]+?)(?:에는|엔|에|은|는|이|가)\s*$/)?.[1];
+    const namesRow=/^\s*(?:에는|엔|에|은|는|이|가)?\s*$/.test(topic)||
+     noun&&[spec.line,...(spec.variants||[])].some(model=>termHits(noun,model).length);
+    if(namesRow)return {line,missing:pairLabel(pairs[row])};
+    continue;
+   }
+   if(reached){
+    const offset=label.end+change[0].length;
+    for(const claim of lastRow.claims||[]){
+     if(!claim.reference||claim.at<offset||termHits(column.others.map(columnName),line.slice(offset,claim.at)).length)continue;
+     edits.push({at:claim.at,end:claim.at+claim.reference.length,text:total});
+    }
+   }
+   const start=source?' '+source+'에서 ':'보다 ';
+   // 이미 표로 검산한 증감은 다른 행의 반의어와 다시 대조하지 않는다.
+   const end=label.end+change[0].length+(reached?.[2]?reached[0].length:0);
+   // 받아쓰기에서 생략된 마침표는 검산한 변화 문장의 종결 어미 자리에서 보존한다.
+   const stop=reached?.[2]&&/(?:습니다|어요|다)$/.test(reached[2])&&!/^[.!?]/.test(after.slice(reached[0].length))?'.':'';
+   edits.push({at:label.end,end,text:start+column.target+' '+total+stop});
+ }
+ const negationLine=negationEdits.length?applyEvidence(line,[...edits,...negationEdits]):undefined;
+ line=applyEvidence(line,edits);
+ return {line,uncertain:resolution.uncertain||otherRowQuestion,negationLine:negationLine??(edits.some(edit=>edit.negated)?line:undefined)};
+}
+const differenceStatement=new RegExp('(?<![\\p{L}\\p{N}.])(\\d+(?:\\.\\d+)?)('+counters+')'+
+ '(?:이|가|이나|나|만큼)?\\s*(?:더\\s*)?(많|적|늘|줄|증가|감소)[가-힣]*(?:[.!?])?$', 'u');
+const comparisonParticles=new Set(['보다','에서','에서는','에는','에','은','는','이','가','엔','비해','비하여','비하면']);
+function columnMetricMatcher(column){
+ if(!Array.isArray(column?.subjects))return head=>participantCount.test(head.replace(/\s/g,''));
+ const events=(Array.isArray(column.subjectEvents)?column.subjectEvents:[]).filter(s=>typeof s==='string').map(s=>s.trim().replace(/\s+/g,' ')).sort((a,b)=>b.length-a.length);
+ function metricKey(text){
+  let key=text.trim().replace(/\s+/g,' ').replace(/^(?:전체|실제)\s*/u,'');
+  const event=events.find(name=>key.startsWith(name));
+  // ‘시식회의 신청자’는 시식회의 인원이고 ‘시식 회의 신청자’는 별도 회의의 인원이다.
+  if(event)key=key.slice(event.length).replace(/^(?:의|\s+의(?=\s))/u,'').trimStart().replace(/^(?:전체|실제)\s*/u,'');
+  return key.replace(/\s/g,'');
+ }
+ const names=new Set(column.subjects.filter(s=>typeof s==='string').map(metricKey));
+ return head=>{
+  const key=metricKey(head);
+  return names.has(key)||key.endsWith('수')&&names.has(key.slice(0,-1));
+ };
+}
+const priorRowDescription=new RegExp('^(?:에(?:는|도)?|엔)?\\s*('+measuredQuantity+')(?:이었던|였던)\\s+','u');
+function withoutKnownPriorCount(spec,line){
+ const column=spec.pairColumn,pairs=spec.orderedPairs;
+ if(!/(?:이었던|였던)\s/u.test(line)||!validPairColumn(column,pairs))return line;
+ const rows=rowAnchors(pairs,line),edits=[];
+ for(const prior of column.others){
+  if(typeof prior==='string')continue;
+  for(const period of termHits(prior.name,line)){
+   const value=priorRowDescription.exec(line.slice(period.end));
+   if(!value)continue;
+   const end=period.end+value[0].length,row=rows.find(row=>row.at===end);
+   // '지난 학기에 25명이었던 아침'의 수가 실제 지난 학기 아침 칸과 같을 때만 현재 답에서 떼어 낸다.
+   if(row&&value[1]===numberText(prior.values[row.index]))edits.push({at:period.at,end,text:' '});
+  }
+ }
+ return edits.length?applyEvidence(line,edits):line;
+}
+function tableReader(spec,models){
+ const actions=spec.pairColumn&&modelActions(models),goals=spec.pairColumn&&modelGoals(spec,models);
+ const isTableMetric=columnMetricMatcher(spec.pairColumn);
+ return (heard,references=models)=>{
+  const source=spec.pairColumn?quotedTableText(withoutKnownPriorCount(spec,heard),spec):{line:heard};
+  let column=columnEvidence(spec,source.line,actions,goals,isTableMetric,models);
+  if(column.missing)return column;
+  // 출처가 모호해 그 말까지 제외하면 행이 비는 경우, 학습자가 말한 값으로도 대조한다.
+  // 생략했을 때의 첫 빈 행보다 그 값에서 실제로 틀린 행을 먼저 물어본다.
+  if(source.possible&&pairProblem(spec.orderedPairs,column.line,references,spec.pairColumn)){
+   column=columnEvidence(spec,source.possible,actions,goals,isTableMetric,models);
+   if(column.missing)return column;
+  }
+  const evidence=numericPostscript(spec.orderedPairs,column.line,references);
+  if(column.negationLine)evidence.negationLine=column.negationLine;
+  if(column.uncertain||source.quoted)evidence.uncertain=true;
+  return evidence;
+ };
+}
+function numericPostscript(pairs,line,models){
+ if(!validPairs(pairs)||pairs.length<2)return {line};
+ // 받아쓰기에서는 문장 부호가 빠진다. 확실한 문장 종결 뒤에 같은 두 기준이 다시 나오는지도 본다.
+ const end=line.match(/^([\s\S]*(?:[.!?…]|니다|니까|[가-힣][요죠]|[왔했됐았었였이]다))\s+([^\n]+)$/);
+ if(!end)return {line};
+ const [,body,last]=end,amount=last.match(differenceStatement);
+ if(!amount)return {line};
+ const lead=last.slice(0,amount.index);
+ const mentions=pairs.flatMap(([label],i)=>termHits(label,lead).map(hit=>({...hit,i,base:comparisonTail.test(lead.slice(hit.end))})));
+ let rest=lead;
+ for(const hit of [...mentions].sort((a,b)=>b.at-a.at))rest=rest.slice(0,hit.at)+' '+rest.slice(hit.end);
+ // 다른 사실이나 부정이 함께 있는 문장을 계산한 한 문장으로 축약하지 않는다.
+ const subjects=rest.trim().split(/\s+/).filter(word=>word&&!comparisonParticles.has(word));
+ if(subjects.length){
+  // '신청자가 20명 더 적다'에서 원고에 나온 주어 하나만 다시 말할 수 있다.
+  if(subjects.length!==1||!/^.+[이가]$/.test(subjects[0])||
+   !models.some(model=>model.split(/[\s.,!?]+/).includes(subjects[0])))return {line};
+ }
+ const bases=mentions.filter(m=>m.base);
+ if(bases.length!==1)return {line};
+ const base=bases[0].i,targets=mentions.filter(m=>!m.base);
+ // 기준만 말했을 때는 두 수량 중 나머지 하나로 대상을 확정할 수 있다.
+ const target=targets.length===1?targets[0].i:(!targets.length&&pairs.length===2?1-base:null);
+ if(target===null||!pairParts(pairs,body).parts)return {line};
+ const quantities=[base,target].map(i=>choices(pairs[i][1]).map(numberText).map(s=>s.match(simpleQuantity)));
+ if(quantities.some(options=>!options.length||options.some(q=>!q||q[2]!==amount[2]||q[1]!==options[0][1])))return {line};
+ const [from,to]=quantities.map(options=>Number(options[0][1]));
+ const sign=/^(?:적|줄|감소)$/.test(amount[3])?-1:1;
+ const correct=Math.abs((to-from)-sign*Number(amount[1]))<1e-8;
+ return {line:body,missing:correct?null:pairLabel(pairs[target])};
 }
 // 한글 밖의 글자 — 어느 문자권이든(로마자·키릴·가나·한자·버마·타이…) 글자면 센다(GPT 2차 검수 GA2: 몇 문자권만 세면 버마어가 0으로 빠졌다).
 const OTHER_LETTERS=/(?!\p{Script=Hangul})\p{L}/gu;
@@ -223,35 +4112,58 @@ export function gate({transcript,seconds=0,language=''}={}){
 
 /**
  * 대사 한 줄의 판정. spec: 칸 명세 {id, line, to, ending?, keys:[{word, alts?}], names?(장면에 나오는 사람 이름 모두 — 학습자 배역 포함), variants?, minSyllables?,
- * free?(학습자가 스스로 만드는 말 — 처음 보는 대사: 빠진 말 노트를 주지 않는다)}.
+ * orderedPairs?(절 순서대로 [기준, 값]. 각 자리는 표면형 문자열 또는 같은 뜻의 문자열 배열),
+ * pairColumn?(순서쌍을 읽을 표의 열 이름 {target, others:[다른 열 이름], subjects?:[행의 비교 지표 표현], subjectEvents?:[지표 앞에 붙는 행사명], answerDocument?:학습자가 답을 적는 문서 이름, answerDocumentAliases?:같은 문서의 다른 이름들}),
+ * free?(학습자가 스스로 만드는 말 — 일반 핵심 말의 누락만으로 노트를 주지 않는다)}.
  * heard: {transcript, seconds?(녹음 길이), speechSeconds?(실제로 말한 시간), language?}.
  * 돌려주는 것: {status:'ok'|'no_speech'|'not_korean'|'too_fast'|'unclear', verdict:'pass'|'note'|null, note:null|{kind:'ending'|'length'|'missing',…}, sure, checks}
  * — sure는 노트 없이 통과했고 모든 칸이 확실할 때만 true다(혼자 해냄으로 셀 수 있는 통과).
  * — unclear는 오래 말했는데 받아 적은 말이 짧아 받아 적기가 놓친 것으로 보이는 경우다(「잘 안 들렸어요」, 세지 않음).
  */
 export function judgeLine(spec,heard={},{whole=true}={}){
+ heard??={};
  const transcript=text(heard.transcript,1200),status=gate({...heard,transcript});
  if(status!=='ok')return {status,verdict:null,note:null,sure:false,checks:null};
  const n=syllables(transcript),min=minSyllablesOf(spec),speech=Number(heard.speechSeconds)||0;
  if(n<min&&speech>0&&n/speech<MIN_SYLLABLES_PER_SPEECH_SECOND)return {status:'unclear',verdict:null,note:null,sure:false,checks:null};
  const ending=endingCheck(spec,transcript);
- const keys=keyCheck(spec,transcript),numbers=numberOff(spec,transcript),flipped=negationOff(spec,transcript)||numbers;
+ const read=numberReader(spec,transcript),normalized=read(transcript);
+ const models=[spec.line,...(spec.variants||[])].map(read);
+ const table=tableReader(spec,models),evidence=table(normalized);
+ const modelBodies=models.map(line=>line===normalized?evidence.line:table(line).line);
+ const keys=keyCheck(spec,normalized,read);
+ const vocabulary=(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]).map(read);
+ const comparison=reversedComparison(models[0],models.slice(1),normalized);
+ const polarity=polarityMismatch(comparison?.line||modelBodies[0],evidence.line,[...modelBodies.slice(1),...vocabulary]);
+ // 부정만 어긋난 경우 기존처럼 노트 없이 확신을 보류한다.
+ const contrary=polarity&&!polarity.negated?polarity.word:null;
+ const pair=evidence.missing||pairProblem(spec.orderedPairs,evidence.line,modelBodies,spec.pairColumn);
+ // 순서쌍이 이미 어느 행의 수가 틀렸는지 밝혔으면 일반 수량 추론을 덧씌우지 않는다.
+ const counts=numberComparison(spec,evidence.line,modelBodies,read,pair);
+ const numbers=counts===countConflict||Boolean(read.vehicles?.wrong);
+ const flipped=Boolean(counts===countUnclear||read.ambiguousTurn||read.vehicles?.missing||evidence.uncertain||polarity||pair||numbers||negationOff(spec,evidence.negationLine||transcript));
  // 명시한 허용 변형을 그대로 말한 경우는 원문과 다른 핵심 어휘도 허용한다.
  // 근사 일치는 이 예외가 아니다 — 「정문」을 「후문」으로 바꾸는 오통과를 다시 열지 않는다.
  const literal=value=>String(value??'').normalize('NFC').replace(/[\s\p{P}]/gu,'');
- const exactVariant=(spec.variants||[]).some(v=>literal(v)&&literal(v)===literal(transcript));
+ const exactVariant=models.slice(1).some(v=>literal(v)&&literal(v)===literal(normalized));
  // 통째로 닮아도 끝맺음은 먼저 본다 — 긴 대사에서 「요」 하나 빠진 것은 자모 한두 개 차이라 통째 닮음에 묻힌다.
  // 끝맺음이 애매하면(「…아세요」 대신 「…알아?」) 노트 없이 통과하되 혼자 해냄으로 세지 않는다(10-30 Fable 실측).
  // 핵심 말도 먼저 본다 — 긴 대사에서 짧은 핵심 말 하나를 바꾼 것(「정문」 → 「후문」)도 통째 닮음 0.9를 넘는다(GPT 2차 검수 GA2).
  // 빠진 핵심 말이 있으면 통째 통과가 아니고(아래에서 노트), 확신 없는 핵심 말이 있으면 통과하되 혼자 해냄으로 세지 않는다.
- if(whole&&ending.state!=='off'&&!flipped&&(!keys.missing.length||exactVariant)&&[spec.line,...(spec.variants||[])].some(v=>similarity(v,transcript)>=WHOLE))
-  return {status,verdict:'pass',note:null,sure:ending.state==='ok'&&(exactVariant||!keys.unsure.length),checks:{whole:true,ending,keys,exactVariant,flipped,numbers}};
+ // 비교 관점을 뒤집어도 두 문장이 함께 요구한 핵심 말(예: '훨씬')은 남아야 한다.
+ const omitted=new Set([...keys.missing,...keys.unsure]);
+ const lostSharedKey=comparison?.matched&&(spec.keys||[]).some(key=>omitted.has(key.word)
+  &&[key.word,...(key.alts||[])].some(w=>said(w,comparison.line,read)));
+ const matchedVariant=exactVariant||(comparison?.matched===true&&!lostSharedKey);
+ if(whole&&ending.state!=='off'&&!flipped&&(!keys.missing.length||matchedVariant)&&(matchedVariant||models.some(v=>similarEnough(jamo(v),jamo(normalized),WHOLE))))
+  return {status,verdict:'pass',note:null,sure:counts!==countIncomplete&&ending.state==='ok'&&(matchedVariant||!keys.unsure.length),checks:{whole:true,ending,keys,exactVariant,flipped,numbers}};
  const length={state:n>=min?'ok':'short',min,got:n};
  let note=null;
  if(ending.state==='off')note={kind:'ending',want:ending.want,got:ending.got,at:ending.at};
  else if(length.state==='short')note={kind:'length',min};
+ else if(pair||contrary)note={kind:'missing',word:pair||contrary};
  else if(keys.missing.length)note={kind:'missing',word:keys.missing[0]};
- const sure=!note&&ending.state==='ok'&&length.state==='ok'&&!keys.unsure.length&&!flipped;
+ const sure=!note&&counts!==countIncomplete&&ending.state==='ok'&&length.state==='ok'&&!keys.unsure.length&&!flipped;
  return {status,verdict:note?'note':'pass',note,sure,checks:{whole:false,ending,length,keys,flipped,numbers}};
 }
 
@@ -276,10 +4188,22 @@ export function checkSpec(spec){
  const problems=[];
  if(!spec?.id)problems.push('id 없음');
  if(!syllables(spec?.line))return [...problems,'대사 없음'];
+ const read=numberReader(spec);
  const names=spec.names||[];
+ if(spec.pairColumn!==undefined&&!validPairColumn(spec.pairColumn,spec.orderedPairs))return [...problems,columnError];
+ if(spec.orderedPairs!==undefined){
+  if(!validPairs(spec.orderedPairs))return [...problems,'orderedPairs는 [기준, 값]으로 이루어진 배열이어야 함'];
+  const models=[spec.line,...(spec.variants||[])],normalizedModels=models.map(read);
+  const table=tableReader(spec,normalizedModels);
+  for(const [i,model] of models.entries()){
+   const normalized=normalizedModels[i],evidence=table(normalized,[normalized]);
+   const missing=evidence.missing||pairParts(spec.orderedPairs,evidence.line,undefined,spec.pairColumn).missing;
+   if(missing)problems.push(`순서쌍이 대사와 맞지 않음: ${missing} (${model})`);
+  }
+ }
  for(const key of spec.keys||[]){
   const words=[key.word,...(key.alts||[])].filter(Boolean);
-  if(!words.some(w=>findIn(w,spec.line)===1))problems.push(`핵심 말이 대사에 없음: ${key.word}`);
+  if(!words.some(w=>findIn(read(w),read(spec.line))===1))problems.push(`핵심 말이 대사에 없음: ${key.word}`);
   if(names.some(n=>n&&words.some(w=>w.includes(n))))problems.push(`이름이 핵심 말에 섞임: ${key.word}`);
  }
  if(Number.isInteger(spec.minSyllables)&&spec.minSyllables>syllables(spec.line))problems.push('최소 길이가 대사보다 김');

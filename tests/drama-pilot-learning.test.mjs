@@ -11,6 +11,7 @@ import {createRequire} from 'node:module';
 import {fileURLToPath} from 'node:url';
 import {trailOf,publicLesson} from '../tools/lib/drama-pilot-service.mjs';
 import {createPilotServer} from '../tools/drama-pilot.mjs';
+import {dramaLines, readEpisodes} from '../tools/build-world-speaking-talk.mjs';
 import PILOT from '../experiences/drama/pilot/content.mjs';
 
 const require=createRequire(import.meta.url);
@@ -136,12 +137,22 @@ test('서버: 테이크 응답의 trail이 판정 · 검수 · 첫 노출을 따
   const {bootstrap,take,learn}=await serve(t);
   assert.equal(bootstrap.learning,null);
   assert.deepEqual((await take('s1e01-7','scene')).trail,{correct:false,assessable:false});
-  // 새 상황은 검수를 통과한 처음 보는 대사 s1e01-t9(편의점 · 11-03에 t4 복사실에서 옮김 — talk 대사 은행 1b1afc801764882a · WORLD 공개판과 같다).
-  assert.equal(PILOT.transfer.id,'s1e01-t9');assert.equal(PILOT.transfer.spec.reviewed,true);assert.equal(PILOT.transfer.spec.free,true);
+  // 이 서버는 현재 작업본의 판정기와 명세로 동작한다. 검수 전 대사의 정답은 연습 기록으로만 남는다.
+  const row=dramaLines(await readEpisodes()).find((line)=>line.id==='s1e01-t9');
+  const reviewed=row.review.status==='passed';
+  assert.equal(PILOT.transfer.id,row.id);assert.equal(PILOT.transfer.spec.reviewed,reviewed);assert.equal(PILOT.transfer.spec.free,true);
   const first=await take(PILOT.transfer.id,'transfer');
-  assert.equal(first.observation.kind,'pass');assert.deepEqual(first.trail,{correct:true,assessable:true});
+  assert.equal(first.observation.kind,'pass');assert.deepEqual(first.trail,{correct:true,assessable:reviewed});
   assert.deepEqual((await take(PILOT.transfer.id,'transfer')).trail,{correct:true,assessable:false},'두 번째는 첫 응답이 아니다');
   assert.equal((await learn({op:'get',after:0,revision:1})).status,404);
+});
+
+test('서버: 검수된 문항을 모의한 리허설에서 첫 정답만 혼자 해낸 것으로 센다',async t=>{
+  const id='fixture-reviewed-transfer';
+  const transfer={...PILOT.transfer,id,spec:{...PILOT.transfer.spec,id,reviewed:true}};
+  const {take}=await serve(t,{lesson:{...PILOT,transfer}});
+  assert.deepEqual((await take(id,'transfer')).trail,{correct:true,assessable:true});
+  assert.deepEqual((await take(id,'transfer')).trail,{correct:true,assessable:false});
 });
 
 test('서버: 리허설 계정의 학습 기록 길은 CSRF를 지키고 몸통을 그대로 넘긴다',async t=>{

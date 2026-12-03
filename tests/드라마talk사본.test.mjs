@@ -89,9 +89,23 @@ test('칸 명세를 통과하지 못하는 대사가 하나라도 있으면 사�
  assert.throws(()=>dramaLines([ep,ep]),/겹친다/);
 });
 
-test('talk 작업본을 주면(SYNK_TALK_ROOT) 드라마 두 사본이 지금 원본에서 만든 것과 바이트까지 같다', async()=>{
+test('8판 사본도 한글 수사, 반대 방향, 절의 순서를 정본과 똑같이 판정한다',()=>{
+ const copy=load(judgeModule());
+ const spec={line:'아침에는 30명으로 늘었고 저녁에는 10명으로 줄었어요.',keys:[],orderedPairs:[['아침','30명'],['저녁','10명']]};
+ for(const [transcript,sure] of [
+  ['아침에는 삼십 명으로 늘었고 저녁에는 열 명으로 줄었어요.',true],
+  ['아침에는 삼십 명으로 줄었고 저녁에는 열 명으로 늘었어요.',false],
+  ['아침에는 열 명으로 늘었고 저녁에는 삼십 명으로 줄었어요.',false],
+  ['저녁에는 열 명으로 줄었고 아침에는 삼십 명으로 늘었어요.',false],
+ ]){
+  const result=copy.judgeLine(spec,{transcript});
+  assert.equal(result.sure,sure,transcript);
+  assert.deepEqual(JSON.parse(JSON.stringify(result)),judge.judgeLine(spec,{transcript}));
+ }
+});
+
+test('talk 작업본을 주면(SYNK_TALK_ROOT) 드라마 두 사본이 지금 원본에서 만든 것과 바이트까지 같다', {skip:!process.env.SYNK_TALK_ROOT}, async()=>{
  const talk=process.env.SYNK_TALK_ROOT;
- if(!talk)return;
  const want={[TALK_FILES.judge]:judgeModule(),[TALK_FILES.lines]:linesModule(dramaLines(await readEpisodes()))};
  for(const [rel,content] of Object.entries(want))assert.equal(fs.readFileSync(path.join(talk,rel),'utf8').replace(/\r\n/g,'\n'),content,`${rel} — node tools/build-world-speaking-talk.mjs --talk ${talk}`);
 });

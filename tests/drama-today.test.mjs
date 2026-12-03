@@ -8,6 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import releasedBank from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
 import { world, read, doToday } from '../experiences/drama/qa/오늘한장-20261114/뽑기.mjs';
 import { buildToday, buildAfter, readTurns, revisitPlan, TAEO_LINES, dayKey, dayStart, dayParts } from '../experiences/drama/pilot/today/plan.mjs';
 import { POOL, NEW_ORDER, YO_LINES, TAEO_CALL, TAEO_MEDIA, TAEO_SAY_AT, SCENES, VENUE_IDS, sceneFor, nameFor, quoteFor } from '../experiences/drama/pilot/today/content.mjs';
@@ -17,7 +18,9 @@ import { STR } from '../experiences/drama/pilot/strings.mjs';
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
 const D = require(path.join(ROOT, 'experiences/drama/pilot/learning-entry.cjs'));
-const lesson = JSON.parse(fs.readFileSync(path.join(ROOT, 'experiences/drama/pilot/world-lesson.json'), 'utf8')).lesson;
+const published = JSON.parse(fs.readFileSync(path.join(ROOT, 'experiences/drama/pilot/world-lesson.json'), 'utf8'));
+const lesson = published.lesson;
+const lines = new Map(releasedBank.LINES.map((line) => [line.id, line]));
 const DAYS = lesson.revisit?.days || REVISIT_DAYS;
 // 오늘 학습일 아침 9시(기기 시각) — 심는 기록은 이보다 앞서고, 엔진 시계(지금)보다도 앞선다. 학습일이 막 바뀐 때(새벽 4시 뒤 40분 안)면
 // 그 앞 학습일 끝으로 물러난다(끝 화면 시험은 31분 전에 누른 것으로 짓는다 — 둘이 한 학습일에 들게).
@@ -382,8 +385,6 @@ test('끝 화면: 3일째 복습을 빈칸 카드로 첫 시도에 해내면 닫
 });
 
 test('태오가 떠올리는 말에는 그 장면 대사의 답 낱말이 없고, 말하는 길이가 6초 안이다', async () => {
- const { dramaLines, readEpisodes } = await import('../tools/build-world-speaking-talk.mjs');
- const lines = new Map(dramaLines(await readEpisodes()).map((l) => [l.id, l]));
  for (const [id, call] of Object.entries(TAEO_CALL)) {
   assert.ok(lesson.scene.some((x) => x.id === id && x.type === 'student'), `${id}: 1화 학생 줄이 아니다`);
   // 복습은 그 대사를 빈칸 카드로 다시 하는 일이다 — 태오가 답 낱말을 먼저 말하면 빈칸이 뜻을 잃는다.
@@ -396,9 +397,8 @@ test('태오가 떠올리는 말에는 그 장면 대사의 답 낱말이 없고
  }
 });
 
-test('처음 보는 대사 표는 원고와 같고, 제목 · 한국어 상황 글에 답 낱말이 없다', async () => {
- const { dramaLines, readEpisodes } = await import('../tools/build-world-speaking-talk.mjs');
- const lines = new Map(dramaLines(await readEpisodes()).map((l) => [l.id, l]));
+test('처음 보는 대사 표는 공개 강의의 은행과 같고, 제목 · 한국어 상황 글에 답 낱말이 없다', () => {
+ assert.equal(published.linesVersion, releasedBank.LINES_HASH);
  for (const item of POOL) {
   const l = lines.get(item.id);
   assert.ok(l, item.id);
@@ -469,8 +469,6 @@ test('태오 한마디의 줄바꿈 덩이 — 문장마다 새 줄, 12자 이�
 });
 
 test('장면 판(11-18 유호님 「앱에 옮겨」): 할 일마다 장면 그림 · 곳 · 사람 · 할 일 · 한 줄이 서고, 촬영장 말과 답 낱말이 없다', async () => {
- const { dramaLines, readEpisodes } = await import('../tools/build-world-speaking-talk.mjs');
- const lines = new Map(dramaLines(await readEpisodes()).map((l) => [l.id, l]));
  const keys = (id) => (lines.get(id)?.spec?.keys || []).flatMap((k) => [k.word, ...(k.alts || [])]).filter((w) => w && w.length >= 2);
  // 기록 A · B가 내는 여섯 줄(복습 둘 · 전이 · 오늘 공부 · 입장 검사 · 나중 확인)과 오늘 공부 표의 모든 줄, 첫날의 1화 이어서 하기.
  const items = [];
@@ -529,8 +527,6 @@ test('메신저 판(11-19 유호님 「C가 가장 좋을것같네」): 태오�
  for (const it of [...A.items, ...B.items].filter((x) => x.kind !== 'again')) assert.equal(quoteFor(it, lesson), null);
  for (const q of [qa, qb]) for (const t of Object.values(q)) assert.ok(!STUDIO.test(t), t);
  // 오늘 장: 단추와 장면 칸은 처음부터 DOM에 있다(흐름 시험이 읽는다). 칸마다 data-kind · data-title, 화면 글에 촬영장 말과 새 상황의 답 낱말이 없다.
- const { dramaLines, readEpisodes } = await import('../tools/build-world-speaking-talk.mjs');
- const lines = new Map(dramaLines(await readEpisodes()).map((l) => [l.id, l]));
  const keys = (id) => (lines.get(id)?.spec?.keys || []).flatMap((k) => [k.word, ...(k.alts || [])]).filter((w) => w && w.length >= 2);
  for (const t of [A, B]) {
   const html = msgView({ t, lesson, line: t.line, assets });
