@@ -108,9 +108,15 @@ function parsePayload(p) {
   if (p.jobs.length > 3000 || p.sources.length > 2) throw fail('invalid');
   const sources = p.sources.map(normalizeSource);
   if (new Set(sources.map((s) => s.board)).size !== sources.length) throw fail('invalid');
-  const jobs = p.jobs.map(normalizeJob);
+  // Keep public change dates separate from the exact bookmark document schema.
+  const updatedAtByJob = {};
+  const jobs = p.jobs.map((raw) => {
+    const job = normalizeJob(raw);
+    if (raw.updatedAt) updatedAtByJob[job.id] = new Date(raw.updatedAt).toISOString();
+    return job;
+  });
   if (new Set(jobs.map((j) => j.id)).size !== jobs.length) throw fail('invalid');
-  return { jobs, sources };
+  return { jobs, sources, updatedAtByJob: Object.freeze(updatedAtByJob) };
 }
 
 export const JOBS_REFRESH_MS = 15 * 60_000;
@@ -147,7 +153,7 @@ export function createJobsFeed({ fetcher = fetch, configUrl = './config.json', o
         method: 'GET', headers: { apikey: config.supabasePublishableKey },
       }, ctl.signal));
       if (data.disabled) return set({ status: 'disabled', jobs: [], sources: [], error: null, stale: false });
-      set({ status: 'ready', jobs: data.jobs, sources: data.sources, error: null, stale: false });
+      set({ status: 'ready', jobs: data.jobs, sources: data.sources, updatedAtByJob: data.updatedAtByJob, error: null, stale: false });
     } catch (e) {
       if (e?.code === 'aborted') return;
       set({ ...state, status: 'error', error: e?.code || 'unknown', stale: state.jobs.length > 0 });
@@ -218,12 +224,12 @@ const T = {
 const OFFICIAL = [['Moloco', 'https://www.moloco.com/careers'], ['Coupang', 'https://www.coupang.jobs/kr/']];
 const fmt = (iso, lang) => { const d = new Date(iso); return Number.isNaN(+d) ? '' : d.toLocaleString(lang === 'ko' ? 'ko-KR' : 'en-US'); };
 
-function card(job, t, lang, { saved, live, freshness, canEdit }) {
+function card(job, t, lang, { saved, updatedAt, freshness, canEdit }) {
   const s = job.snapshot, dis = canEdit ? '' : ' disabled';
   const id = esc(job.id);
   return `<li class="opportunity jobs-card" data-id="${id}"><h3>${esc(s.title)}</h3>
 <p class="meta">${esc(s.company)} · ${esc(s.location)}${s.employmentType ? ` · ${esc(s.employmentType)}` : ''}</p>
-<p class="meta">${esc(t.fetched)}: <time datetime="${esc(s.observedAt)}">${esc(fmt(s.observedAt, lang))}</time>${live?.updatedAt ? ` · ${esc(t.updated)}: <time datetime="${esc(live.updatedAt)}">${esc(fmt(live.updatedAt, lang))}</time>` : ''}</p>
+<p class="meta">${esc(t.fetched)}: <time datetime="${esc(s.observedAt)}">${esc(fmt(s.observedAt, lang))}</time>${updatedAt ? ` · ${esc(t.updated)}: <time datetime="${esc(updatedAt)}">${esc(fmt(updatedAt, lang))}</time>` : ''}</p>
 ${freshness ? `<p class="chip jobs-freshness">${esc(freshness)}</p>` : ''}
 <div class="actions"><button id="job-prepare-${id}" type="button" class="primary" data-action="prepareJob" data-id="${id}"${dis}>${esc(t.prepare)}</button>
 ${saved ? `<button id="job-save-${id}" type="button" class="secondary" data-action="removeJob" data-id="${id}" title="${esc(t.inUse)}"${dis}>${esc(t.remove)}</button>`
@@ -239,7 +245,7 @@ export function renderJobs({ feed, lang = 'ko', savedJobs = [], query = '', quer
   const savedMap = new Map();
   for (const j of savedJobs) { try { const v = validateSavedJob(j); savedMap.set(v.id, v); } catch {} }
   if (st.status === 'disabled') {
-    const savedItems = [...savedMap.values()].map((j) => card(j, t, lang, { saved: true, live: null, freshness: null, canEdit })).join('');
+    const savedItems = [...savedMap.values()].map((j) => card(j, t, lang, { saved: true, freshness: null, canEdit })).join('');
     const links = OFFICIAL.map(([n, u]) => `<li><a class="secondary" href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(n)}</a></li>`).join('');
     return `<section class="jobs" aria-labelledby="jobs-heading">
 <div class="section-heading"><h2 id="jobs-heading" tabindex="-1">${esc(t.h)}</h2></div>
@@ -247,7 +253,7 @@ export function renderJobs({ feed, lang = 'ko', savedJobs = [], query = '', quer
 <ul class="jobs-official">${links}</ul>
 ${savedItems ? `<h3>${esc(t.savedH)}</h3>${canEdit ? '' : `<p class="notice">${esc(t.readonly)}</p>`}<ul class="opportunity-list">${savedItems}</ul>` : ''}</section>`;
   }
-  const liveMap = new Map(st.jobs.map((j) => [j.id, j]));
+  const liveIds = new Set(st.jobs.map((j) => j.id));
   const srcMap = new Map(st.sources.map((s) => [s.board, s]));
   const busy = st.status === 'loading';
   const q = String(query).trim().toLowerCase();
@@ -257,7 +263,7 @@ ${savedItems ? `<h3>${esc(t.savedH)}</h3>${canEdit ? '' : `<p class="notice">${e
   const pages = Math.max(1, Math.ceil(list.length / PAGE_SIZE));
   const p = Math.min(Math.max(0, Math.floor(Number(page) || 0)), pages - 1);
   const freshnessOf = (j) => {
-    if (liveMap.has(j.id)) return null;
+    if (liveIds.has(j.id)) return null;
     if (st.status === 'error' || st.stale || busy || st.status === 'idle') return t.unconfirmed;
     const src = srcMap.get(j.board);
     if (!src) return t.unavailable;
@@ -280,7 +286,7 @@ ${savedItems ? `<h3>${esc(t.savedH)}</h3>${canEdit ? '' : `<p class="notice">${e
       : st.status === 'ready' && st.sources.length && st.sources.every((s) => s.status === 'fresh' && s.complete) ? t.zero : t.unknownEmpty;
   }
   const items = list.slice(p * PAGE_SIZE, (p + 1) * PAGE_SIZE)
-    .map((j) => card(j, t, lang, { saved: savedMap.has(j.id), live: liveMap.get(j.id), freshness: onlySaved ? freshnessOf(j) : null, canEdit })).join('');
+    .map((j) => card(j, t, lang, { saved: savedMap.has(j.id), updatedAt: st.updatedAtByJob?.[j.id], freshness: onlySaved ? freshnessOf(j) : null, canEdit })).join('');
   const opt = (v, l) => `<option value="${v}"${boardSel === v ? ' selected' : ''}>${esc(l)}</option>`;
   const companyName = (b) => b === 'moloco' ? 'Moloco' : 'Coupang';
   const pager = pages > 1 ? `<nav class="jobs-pager" aria-label="${esc(t.page)}">
@@ -306,6 +312,35 @@ ${sources ? `<ul class="jobs-sources" aria-label="${esc(t.company)}">${sources}<
 ${list.length ? `<p class="meta">${esc(t.count(list.length))}</p>` : ''}
 ${empty ? `<p class="notice">${esc(empty)}</p>` : ''}
 <ul class="opportunity-list">${items}</ul>${pager}</div></section>`;
+}
+
+export function updateJobSections(current, replacement) {
+  const status = current.querySelector('.jobs-status');
+  const nextStatus = replacement.querySelector('.jobs-status');
+  // Keep the live region mounted so assistive technology can announce changes.
+  if (!status.isEqualNode(nextStatus)) status.innerHTML = nextStatus.innerHTML;
+  const sources = current.querySelector('.jobs-sources');
+  const nextSources = replacement.querySelector('.jobs-sources');
+  if (nextSources) {
+    if (!sources) status.before(nextSources);
+    else if (!sources.isEqualNode(nextSources)) sources.replaceWith(nextSources);
+  } else sources?.remove();
+
+  const results = current.querySelector('.jobs-results');
+  const nextResults = replacement.querySelector('.jobs-results');
+  const dates = [...results.querySelectorAll('time')];
+  const nextDates = [...nextResults.querySelectorAll('time')];
+  // Match each displayed date to its job before updating the existing card.
+  if (dates.length === nextDates.length && dates.every((date, index) =>
+    date.closest('.jobs-card').dataset.id === nextDates[index].closest('.jobs-card').dataset.id)) {
+    for (const [index, date] of dates.entries()) {
+      const nextDate = nextDates[index];
+      if (date.isEqualNode(nextDate)) continue;
+      date.setAttribute('datetime', nextDate.getAttribute('datetime'));
+      date.textContent = nextDate.textContent;
+    }
+  }
+  if (!results.isEqualNode(nextResults)) results.replaceWith(nextResults);
 }
 
 export function jobOpportunity(savedJob) {
