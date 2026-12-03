@@ -148,9 +148,66 @@ async function stopLingeringGroup(pid, signalGroup) {
   }
 }
 
-function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : process.kill) {
+function windowsTool(...parts) {
+  const systemRoot = process.env.SystemRoot || process.env.WINDIR;
+  if (!systemRoot || !path.isAbsolute(systemRoot)) throw new Error('Windows system directory unavailable');
+  return path.join(systemRoot, 'System32', ...parts);
+}
+
+function execTool(file, args) {
+  return new Promise((resolve, reject) => {
+    execFile(file, args, { shell: false, windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+      if (error) reject(error);
+      else resolve(String(stdout));
+    });
+  });
+}
+
+// Windows keeps an orphan's ParentProcessId after its parent exits, but taskkill /T cannot walk from a
+// PID that no longer exists. The creation time guards against an unrelated process that reused the PID.
+async function windowsChildren(pid, sinceMs) {
+  const script = "Get-CimInstance Win32_Process -Filter 'ParentProcessId=" + Number(pid) + "' | " +
+    "ForEach-Object { if ($_.CreationDate) { '{0} {1}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToFileTimeUtc() } }";
+  const output = await execTool(windowsTool('WindowsPowerShell', 'v1.0', 'powershell.exe'),
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]);
+  const since = (BigInt(Math.floor(sinceMs)) + 11644473600000n) * 10000n;
+  const children = [];
+  for (const line of output.split(/\r?\n/)) {
+    const match = /^(\d+) (\d+)$/.exec(line.trim());
+    if (match && BigInt(match[2]) >= since) children.push(Number(match[1]));
+  }
+  return children;
+}
+
+async function taskkillTree(pids) {
+  if (!pids.length) return;
+  try {
+    await execTool(windowsTool('taskkill.exe'), ['/T', '/F', ...pids.flatMap(pid => ['/PID', String(pid)])]);
+  } catch (error) {
+    // An exit status (128: the process already ended) is checked by the next listing; a missing tool is not.
+    if (typeof error.code !== 'number') throw error;
+  }
+}
+
+async function stopWindowsDescendants(pid, sinceMs, tools = { list: windowsChildren, kill: taskkillTree }) {
+  await tools.kill([pid]);
+  let children = await tools.list(pid, sinceMs);
+  if (!children.length) return false;
+  // Same grace as the Unix path: a helper may still be draining work as its parent exits.
+  await new Promise(resolve => setTimeout(resolve, 250));
+  children = await tools.list(pid, sinceMs);
+  if (!children.length) return false;
+  await tools.kill(children);
+  const remaining = await tools.list(pid, sinceMs);
+  if (remaining.length) throw new Error('Windows descendants survived cleanup: ' + remaining.join(', '));
+  return true;
+}
+
+function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : process.kill,
+  stopRemainingTree = WINDOWS ? stopWindowsDescendants : null) {
   const { phase, index, cwd, env, timeoutMs } = options;
   return new Promise(resolve => {
+    const spawnedAt = Date.now() - 1000;
     const child = spawn(command.file, command.args, {
       cwd, env, shell: false, windowsHide: true, detached: !WINDOWS, stdio: ['ignore', 'pipe', 'pipe'],
     });
@@ -168,7 +225,13 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
     };
     const timer = setTimeout(() => {
       timedOut = true;
-      stopping = stopTree(child).finally(closeOutput);
+      stopping = stopTree(child).then(async stopped => {
+        // A descendant orphaned before taskkill reached it is no longer in the tree.
+        if (stopRemainingTree && !signalRemainingGroup) {
+          await stopRemainingTree(child.pid, spawnedAt).catch(err => { error = err.message; });
+        }
+        return stopped;
+      }).finally(closeOutput);
     }, timeoutMs);
     child.once('error', err => { error = err.message; });
     child.once('exit', () => {
@@ -177,6 +240,15 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
       // including ones that closed every pipe. ESRCH means the group finished normally.
       if (signalRemainingGroup && !timedOut) {
         stopping = stopLingeringGroup(child.pid, signalRemainingGroup).then(stopped => {
+          leakedGroup = stopped;
+          return stopped || null;
+        }).catch(err => {
+          error = err.message;
+          return false;
+        });
+      } else if (stopRemainingTree && child.pid && !timedOut) {
+        // Normal, failing and pipe-leaking exits all reclaim what the command left behind.
+        stopping = stopRemainingTree(child.pid, spawnedAt).then(stopped => {
           leakedGroup = stopped;
           return stopped || null;
         }).catch(err => {
@@ -199,4 +271,4 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
   });
 }
 
-module.exports = { installedCommand, isWithin, runCommand, stageEnvironment, toolPath };
+module.exports = { installedCommand, isWithin, runCommand, stageEnvironment, stopWindowsDescendants, toolPath };

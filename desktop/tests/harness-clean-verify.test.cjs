@@ -8,7 +8,7 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { verifyCleanup } = require('../src/harness-clean-verify.cjs');
-const { installedCommand, runCommand } = require('../src/harness-clean-verify-command.cjs');
+const { installedCommand, runCommand, stopWindowsDescendants } = require('../src/harness-clean-verify-command.cjs');
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const node = source => ({ file: process.execPath, args: ['-e', source] });
@@ -395,6 +395,81 @@ test('Unix group cleanup detects a descendant after its parent exits even when e
   const ended = await runCommand(command, options, () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); });
   assert.equal(ended.leakedGroup, false);
   assert.equal(ended.passed, true);
+});
+
+test('Windows descendant cleanup ignores an already-ended root and reclaims surviving children', async () => {
+  const fake = lists => {
+    const calls = [];
+    return {
+      calls,
+      tools: {
+        kill: async pids => { calls.push(['kill', pids]); },
+        list: async (pid, since) => { calls.push(['list', pid, since]); return lists.shift() ?? []; },
+      },
+    };
+  };
+  // Normal exit: taskkill on the ended root is a quiet no-op and nothing else remains.
+  const clean = fake([[]]);
+  assert.equal(await stopWindowsDescendants(42, 1000, clean.tools), false);
+  assert.deepEqual(clean.calls, [['kill', [42]], ['list', 42, 1000]]);
+  // A helper that finishes during the grace period is not treated as a leak.
+  const helper = fake([[7], []]);
+  assert.equal(await stopWindowsDescendants(42, 1000, helper.tools), false);
+  assert.deepEqual(helper.calls.filter(x => x[0] === 'kill'), [['kill', [42]]]);
+  // An orphan that outlives its parent is killed with its own tree and reported.
+  const orphan = fake([[7, 8], [7, 8], []]);
+  assert.equal(await stopWindowsDescendants(42, 1000, orphan.tools), true);
+  assert.deepEqual(orphan.calls.filter(x => x[0] === 'kill'), [['kill', [42]], ['kill', [7, 8]]]);
+  // A survivor cannot be hidden behind a successful exit status.
+  const stubborn = fake([[7], [7], [7]]);
+  await assert.rejects(stopWindowsDescendants(42, 1000, stubborn.tools), /survived cleanup: 7/);
+});
+
+test('Windows exits reclaim a detached descendant on success, failure and leaked pipes', { skip: process.platform !== 'win32' }, async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 20000 };
+  const alive = pid => {
+    try { process.kill(pid, 0); return true; } catch (error) { if (error.code === 'ESRCH') return false; throw error; }
+  };
+  const cases = [
+    ['success', "'ignore'", 0],
+    ['failure', "'ignore'", 3],
+    ['leaked pipes', "['ignore','inherit','inherit']", 0],
+  ];
+  for (const [name, stdio, code] of cases) {
+    const result = await runCommand(node(
+      "const p=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},30000)']," +
+      "{stdio:" + stdio + ",detached:true,windowsHide:true}); p.unref(); console.log(p.pid); process.exitCode=" + code
+    ), options);
+    const pid = Number(result.stdout.trim().split(/\s+/)[0]);
+    try {
+      assert.ok(Number.isSafeInteger(pid) && pid > 0, name + ': descendant PID must be reported');
+      assert.equal(result.code, code, name);
+      assert.equal(result.error, null, name + ': ' + result.error);
+      assert.equal(result.leakedGroup, true, name);
+      assert.equal(result.stoppedTree, true, name);
+      assert.equal(result.passed, false, name);
+      assert.equal(alive(pid), false, name + ': the orphaned descendant should have stopped');
+    } finally {
+      if (pid > 0 && alive(pid)) process.kill(pid, 'SIGKILL');
+    }
+  }
+  const quiet = await runCommand(node('process.exitCode=0'), options);
+  assert.equal(quiet.passed, true, quiet.error);
+  assert.equal(quiet.leakedGroup, false);
+  assert.equal(quiet.stoppedTree, null);
+});
+
+test('Windows verification removes its temporary copies after a descendant outlives the command', { skip: process.platform !== 'win32' }, async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node(
+    "const p=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},30000)']," +
+    "{stdio:'ignore',detached:true,windowsHide:true,cwd:process.cwd()}); p.unref(); console.log(process.cwd())"
+  )] });
+  noArtifact(result);
+  assert.doesNotMatch(result.reason, /Temporary cleanup failed/);
+  assert.equal(result.checks[0].leakedGroup, true);
+  assert.equal(fs.existsSync(result.checks[0].stdout.trim()), false);
 });
 
 test('a helper completing shortly after its parent is allowed to finish without a kill signal', async t => {
