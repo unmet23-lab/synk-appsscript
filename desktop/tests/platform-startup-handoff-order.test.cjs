@@ -92,7 +92,7 @@ test('a failed quiet handoff restores the app to the state written in the handof
     ['front',true,['show','focus','end-when-shown']],['behind',false,['create:null','end-when-shown']],
   ]){
     const events=[];const app=new EventEmitter();
-    const context={app,handoffVisibility:was,waitingForFirstWindow,arrivalShow:null,quittingRequested:true,curtain:null,startupGate:null,startupWindow:null,
+    const context={app,handoffVisibility:was,waitingForFirstWindow,arrivalShow:null,quittingRequested:true,curtain:null,startupGate:null,startupWindow:null,ideaOffice:null,ideaClosing:null,
       window:hasWindow?{isDestroyed:()=>false,show:()=>events.push('show'),focus:()=>events.push('focus')}:null,
       platformTray:{cancelQuit(){},isActive:()=>trayActive},platformUpdate:{needsInstallHandoff:()=>true,isBusy:()=>false,completeInstall:async()=>({ok:false})},
       createWindow:()=>events.push('create:'+context.arrivalShow),endHandoff:()=>events.push('end'),endHandoffWhenShown:()=>events.push('end-when-shown'),showStartupWindow:()=>events.push('startup'),Promise};

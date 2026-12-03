@@ -308,7 +308,11 @@ test('updater preload exposes fixed no-argument IPC only and a removable status 
 test('main updater is platform-packaged only, uses existing trusted sender checks, and installs only after will-quit',()=>{
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8');
   assert.match(main,/if\(runtime\.clientId==='platform'\)\{[\s\S]*?platformUpdate=createPlatformUpdater\(\{enabled:packaged&&!smoke,config:runtime\.update/);
-  assert.match(main,/app\.on\('will-quit',event=>\{[\s\S]*?event\.preventDefault\(\);[\s\S]*?platformUpdate\.completeInstall\(\)/);
+  // will-quit 블록과 그 안의 넘김 분기 블록을 먼저 잘라 낸 뒤 분기 안에서만 본다. completeInstall()이 분기나 will-quit 밖으로 빠지면 실패한다
+  const willQuit=main.replace(/\r\n/g,'\n').match(/app\.on\('will-quit',event=>\{\n[\s\S]*?\n\}\);\n/);assert.ok(willQuit,'will-quit handler moved');
+  const branch=willQuit[0].match(/\n  (if\(platformUpdate\?\.needsInstallHandoff\(\)\)\{\n[\s\S]*?\n  \}\n)/);assert.ok(branch,'install handoff branch moved out of will-quit');
+  assert.match(branch[1],/^if\(platformUpdate\?\.needsInstallHandoff\(\)\)\{\n(?:[ \t]*(?:\/\/[^\n]*)?\n)*[ \t]*event\.preventDefault\(\);/);
+  assert.match(branch[1],/platformUpdate\.completeInstall\(\)/);
   assert.match(main,/launchWindowsUpdate\(\{spawn,file,pid:process\.pid,automatic:options\.automatic,nonce\}\)/);
   assert.match(main,/contents\.on\('will-prevent-unload',event=>\{if\(!event\.defaultPrevented\)\{quittingRequested=false;if\(isPlatform\)\{startupWindow\?\.cancelQuit\(\);platformUpdate\?\.cancelInstall\(\);startupGate\?\.cancelInstall\(\);\}\}\}\)/);
   assert.match(main,/ipcMain\.handle\(channel,async\(event,\.\.\.args\)=>\{assertSender\(event,window,entry,runtime\.clientId\)/);
@@ -388,12 +392,21 @@ test('a curtain handle that throws while the last window closes still hands the 
   const main=fs.readFileSync(path.join(__dirname,'../src/main.cjs'),'utf8').replace(/\r\n/g,'\n');
   const found=main.match(/app\.on\('will-quit',event=>\{\n[\s\S]*?\n\}\);\n/);assert.ok(found,'will-quit handler moved');
   const handlers={},calls=[];
-  const context={app:{on:(name,fn)=>{handlers[name]=fn;},quit:()=>calls.push('quit')},curtain:{closing(){throw Error('synthetic closing');}},
+  const context={app:{on:(name,fn)=>{handlers[name]=fn;},quit:()=>calls.push('quit')},curtain:{closing(){throw Error('synthetic closing');}},ideaOffice:null,ideaClosing:null,
     platformUpdate:{needsInstallHandoff:()=>calls.filter(c=>c==='complete').length===0,isBusy:()=>false,waitForIdle:async()=>{},completeInstall:async()=>{calls.push('complete');return {ok:true};}},Promise};
   vm.createContext(context);vm.runInContext(found[0],context);
   let prevented=false;handlers['will-quit']({preventDefault(){prevented=true;}});
   await settled();
   assert.equal(prevented,true);assert.deepEqual(calls,['complete','quit']);
+  // 넘길 업데이트가 없으면 끝내기를 붙잡지 않고 설치기도 열지 않는다(정리만 하고 그대로 끝난다)
+  const idle={};for(const name of ['startupGate','startupWindow','companyEntry','companyDestinations','pulseApp','workspaceApp','workspaceFollower','workspaceAuth','workspaceTeacher','careNotifications','desktopPreferences','unbindTeacher','teacherService','suiteFollower','suitePublisher','auth','installations','connectionRecovery','trayAppsTick','trayAppsTimer','hiddenAuthRetry'])idle[name]=null;
+  const idleHandlers={},idleCalls=[];
+  Object.assign(idle,{app:{on:(name,fn)=>{idleHandlers[name]=fn;},quit:()=>idleCalls.push('quit')},curtain:null,ideaOffice:null,ideaClosing:null,
+    platformUpdate:{needsInstallHandoff:()=>false,isBusy:()=>false,waitForIdle:async()=>{},completeInstall:async()=>{idleCalls.push('complete');return {ok:true};},dispose:()=>{}},Promise});
+  vm.createContext(idle);vm.runInContext(found[0],idle);
+  let idlePrevented=false;idleHandlers['will-quit']({preventDefault(){idlePrevented=true;}});
+  await settled();
+  assert.equal(idlePrevented,false);assert.deepEqual(idleCalls,[]);
 });
 // 시작 관문 단계(앱 창이 아직 없음)에서 새 판을 받아 넘길 때: 시작 창은 앱 창 자리이고 쓸 초안이 없다(0.4.96 카본 D1, Fable F1).
 // 숨은 채 시작한 길(시작 창이 없음)은 조용히 바뀌고, 사람이 시작 창을 최소화해 두었으면 새 앱도 최소화로 켜진다. 다른 창이 있거나,
