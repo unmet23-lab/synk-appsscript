@@ -10,6 +10,7 @@
 import { officeCapacity, countWord } from './office-model.mjs';
 import { josa } from './solio-today.mjs';
 import { sizeWords } from './pc-fit-model.mjs';
+import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, PREFS_CHANGE_NOTE, PREFS_DEFAULT, reportWord, isReportStyle, isPermissionMode } from './solio-feature-tour.mjs';
 
 /* 이 PC에 계정마다 적는 자리. { v, at, plan, team, backup } */
 export const FIRSTRUN_KEY = 'synk.solio.firstrun.';
@@ -143,7 +144,32 @@ function planStep(plan, reading = false) {
   return { ...base, value: '계획서를 이 카드에 놓으면 심사위원 둘이 읽고 고칠 곳을 짚어 줍니다.', note: `${free}지금 없으면 넘어가도 됩니다. 첫 화면 할 일 카드로 남겨 둡니다.`, act: { id: 'plan-pick', label: '파일 고르기' }, drop: true };
 }
 
+/* ── 보고 스타일 · 실행 권한(솔리오 기본 6, 12-04) ──
+   PC 앱 본체가 회원 설정(solioPrefs)을 줄 때만 선다. 고르는 줄은 「바꾸기」 안에 숨기지 않고 늘 보인다. 보고 스타일을 고를 때마다 실제 보고 예시 한 줄이 바로 바뀐다 */
+export function firstrunPrefsSteps(prefs, choice = {}) {
+  if (!isObj(prefs)) return { steps: [], reportStyle: null, permissionMode: null };
+  const style = isReportStyle(choice.reportStyle) ? choice.reportStyle : isReportStyle(prefs.reportStyle) ? prefs.reportStyle : PREFS_DEFAULT.reportStyle;
+  const mode = isPermissionMode(choice.permissionMode) ? choice.permissionMode : isPermissionMode(prefs.permissionMode) ? prefs.permissionMode : PREFS_DEFAULT.permissionMode;
+  return { reportStyle: style, permissionMode: mode, steps: [
+    { id: 'style', name: '보고 스타일', value: `${reportWord(style)} 보고합니다.`, note: '예시: ' + REPORT_EXAMPLES[style],
+      pick: { label: '보고 스타일', options: REPORT_STYLES.map(([k, w]) => ({ id: 'style:' + k, label: w, on: k === style, rec: k === PREFS_DEFAULT.reportStyle })) } },
+    { id: 'perm', name: '실행 권한', value: { readonly: '보고만 받습니다.', confirm: '실행하기 전에 먼저 확인합니다.', auto_scoped: '정한 범위 안에서는 바로 실행합니다.' }[mode], note: `${PERMISSION_NOTES[mode]} ${PREFS_CHANGE_NOTE}`,
+      pick: { label: '실행 권한', options: PERMISSION_MODES.map(([k, w]) => ({ id: 'perm:' + k, label: w, on: k === mode, rec: k === PREFS_DEFAULT.permissionMode })) } },
+  ] };
+}
+
+/* 회원 설정을 아직 읽는 중이거나 읽지 못했을 때 그 자리에 서는 단계. 이 단계가 서 있으면 「이대로 시작」을 누를 수 없다(설정이 늦게 와서 카드가 두 번 서지 않게) */
+export const FIRSTRUN_PREFS_LOADING = '설정을 불러오는 중입니다.';
+export const FIRSTRUN_PREFS_FAILED = '설정을 불러오지 못했습니다.';
+export const FIRSTRUN_SAVE_FAILED = '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+function prefsWaitStep(state) {
+  const base = { id: 'prefs', name: '보고 스타일과 실행 권한' };
+  return state === 'error' ? { ...base, value: FIRSTRUN_PREFS_FAILED, note: '「다시 불러오기」를 눌러 주세요. 불러오면 이어서 고를 수 있습니다.', act: { id: 'prefs-retry', label: '다시 불러오기' } }
+    : { ...base, value: FIRSTRUN_PREFS_LOADING, note: '불러오면 바로 고를 수 있습니다.', busy: true };
+}
+
 /* ── 카드 한 장 ──
+   prefsState: 회원 설정 다리가 있는데 아직 값이 없을 때 'loading' · 'error'. saving: 「이대로 시작」의 저장을 기다리는 중. error: 저장하지 못한 까닭(고른 값은 그대로 둔다)
    input: { reopen: 설정에서 다시 열었다, plan: 사업계획서 판, planReading: 놓거나 고른 계획서를 본체가 읽는 중, tasking: 사무실 일 맡기기가 도는가, pc: 진단 답, pcReading, pcOn: 진단 다리가 있는가, features: { backup, office, officeCap },
             backup: 원클릭 장면, backupRaw: 원클릭 판, choice: { team, backup }, change: 바꾸기가 열렸나, memo: 앞서 적은 값, next: 뒤에 겹칠 일 }
    돌려주는 것: 화면이 그릴 장면과 「이대로 시작」이 적고 할 일(apply) */
@@ -151,6 +177,12 @@ export function firstrunScene(input = {}) {
   const { reopen = false, planReading = false, tasking = false, pc = null, pcReading = false, pcOn = true, features = {}, choice = {}, change = false, memo = null } = input;
   const plan = firstrunPlanOf(input.plan);
   const steps = [];
+  // 보고 스타일 · 실행 권한은 맨 앞에 선다(회원 설정 다리가 있는 PC 앱에서만). 처음 이용자가 반드시 보고 고른다
+  const prefsPart = firstrunPrefsSteps(input.prefs, choice);
+  const prefsWait = !prefsPart.steps.length && ['loading', 'error'].includes(input.prefsState) ? input.prefsState : '';
+  const saving = input.saving === true;
+  steps.push(...prefsPart.steps);
+  if (prefsWait) steps.push(prefsWaitStep(prefsWait));
   if (plan) steps.push(planStep(plan, planReading));
   let team = null;
   if (tasking) {
@@ -172,21 +204,27 @@ export function firstrunScene(input = {}) {
   }
   steps.forEach((s, i) => { s.no = String(i + 1).padStart(2, '0'); });
   const choosable = steps.some(s => s.id === 'team' || s.id === 'turn');
+  const prefsOn = prefsPart.steps.length > 0;
   return {
     // 설정에서 다시 연 카드는 꼬리표와 첫 문장이 다르고, 적지도 켜지도 않고 내리는 「닫기」가 있다(Fable F4)
     meta: '처음 안내', tag: reopen ? '설정에서 다시 열었습니다' : '처음 한 번만 나옵니다',
     say: reopen ? '맞춰 둔 값을 다시 봅니다.' : '처음 한 번만 맞춰 두면 다음부터 묻지 않습니다.',
-    then: reopen ? (choosable ? '바꾸고 싶은 것만 「바꾸기」에서 고르고 「이대로 시작」을 누르세요.' : '「이대로 시작」을 누르면 이대로 씁니다. 보기만 하셨다면 「닫기」를 누르세요.')
+    then: prefsWait === 'loading' ? FIRSTRUN_PREFS_LOADING : prefsWait === 'error' ? FIRSTRUN_PREFS_FAILED + ' 「다시 불러오기」를 눌러 주세요.'
+      : reopen ? (choosable ? '바꾸고 싶은 것만 「바꾸기」에서 고르고 「이대로 시작」을 누르세요.' : '「이대로 시작」을 누르면 이대로 씁니다. 보기만 하셨다면 「닫기」를 누르세요.')
+      : prefsOn ? (choosable ? '보고 스타일과 실행 권한을 고른 뒤 「이대로 시작」을 누르세요. 나머지는 추천대로 채워 두었고 「바꾸기」에서 바꿀 수 있습니다.' : '보고 스타일과 실행 권한을 고른 뒤 「이대로 시작」을 누르세요.')
       : choosable ? '추천대로 채워 두었습니다. 다르게 고르고 싶은 것만 「바꾸기」에서 바꾸세요.' : '추천대로 채워 두었습니다. 「이대로 시작」을 누르면 이대로 씁니다.',
     steps,
-    main: { id: 'start', label: '이대로 시작' },
+    main: { id: 'start', label: saving ? '저장하는 중' : '이대로 시작', ...(saving || prefsWait ? { off: true } : {}) },
+    ...(saving ? { saving: true } : {}),
+    error: String(input.error || ''),
     change: choosable ? { id: 'change', label: change ? '접기' : '바꾸기', open: !!change } : null,
     close: reopen ? { id: 'close', label: '닫기' } : null,
     // 「이대로 시작」이 보호를 켜면 단추 옆 작은 글이 먼저 말한다(창이 낮아 켤 기능 단계가 아래로 밀려도 보인다, 원클릭 기준 4)
     fine: backup === 'on' && can ? '업무 폴더 보호도 함께 시작합니다. Windows가 한 번 물으면 「예」를 눌러 주세요. 이 PC의 값은 밖으로 보내지 않습니다.' : '이 PC의 값은 밖으로 보내지 않습니다. 설정의 「처음 안내」에서 다시 열 수 있습니다.',
     drop: steps.some(s => s.drop),
     next: Array.isArray(input.next) ? input.next.slice(0, 3).map(n => ({ key: String(n.key), say: n.say || '', where: n.where || '' })) : [],
-    apply: { plan: plan ? (plan.state === 'none' ? 'skip' : 'given') : null, team, backup, backupArg: can && backup === 'on' ? can.arg : null },
+    apply: { plan: plan ? (plan.state === 'none' ? 'skip' : 'given') : null, team, backup, backupArg: can && backup === 'on' ? can.arg : null,
+      ...(prefsOn ? { reportStyle: prefsPart.reportStyle, permissionMode: prefsPart.permissionMode } : {}) },
   };
 }
 

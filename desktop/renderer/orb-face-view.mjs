@@ -15,6 +15,10 @@ import { createOssView } from './office-oss-view.mjs';
 import { createCompetitorsView } from './office-competitors-view.mjs';
 import { createMarketDemandView } from './office-market-demand-view.mjs';
 import { createHarnessCleanView } from './office-harness-clean-view.mjs';
+import { createContestsView } from './office-contests-view.mjs';
+import { createEmployeeRulesView } from './office-employee-rules-view.mjs';
+import { mountFeatureTour } from './solio-feature-tour.mjs';
+import { mountWorkflowMap } from './solio-workflow-map-view.mjs';
 import { FINISHED_SHOWN } from './solio-finished.mjs';
 import { mountBillingAssistant } from './billing-assistant-view.mjs';
 import { mountSolioBizplan } from './solio-bizplan-view.mjs';
@@ -84,6 +88,12 @@ export function workflowBoardBounds({ room = null, band = [], bar = null, height
   const low = !!b && b.top >= top && Number.isFinite(height) && height > b.top;
   return { top, bottom: low ? Math.max(0, Math.min(160, Math.ceil(height - b.top + 12))) : 0 };
 }
+export const BOARD_TOP_MAX = 160;
+/* 협업 지도의 두 탭이 서 있으면 계기판의 위끝을 그 탭 줄의 실제 아래끝(tabsBottom, 없으면 0)까지 내린다. 본체가 받는 160px을 넘지 않는다 */
+export function workflowBoardTopUnder(top, tabsBottom = 0) {
+  if (!Number.isFinite(top)) return null;
+  return Math.min(BOARD_TOP_MAX, Math.max(top, Number.isFinite(tabsBottom) ? Math.ceil(tabsBottom) : 0));
+}
 const CHEVRON = '<svg viewBox="0 0 8 5" aria-hidden="true"><path fill="none" stroke="currentColor" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round" d="M1 1l3 3 3-3"/></svg>';
 
 /* 펼침이나 구독 방에서 여는 방(2단계 둘째 조각 설계 1.3절, 시안 data-room="manage" · "account" · "settings"). 맨 위 「돌아가기」, 결론 문장, 줄 묶음, 맨 아래 줄과 글 단추 하나다 */
@@ -94,7 +104,7 @@ function asideMarkup(name) {
       <div class="aside-top"><button class="quiet up" type="button" data-orb-act="aside-back">돌아가기</button><button class="aside-go" type="button" data-room-act="" data-aside-go hidden></button></div>
       <p class="say" tabindex="-1" data-aside-say><span data-aside-text></span><span class="then" data-aside-then></span></p>
       <div class="rows vis" role="group" aria-label="${ASIDE_LABEL[name]}" data-aside-rows></div>
-      <p class="read"><span role="status" aria-live="polite" data-aside-foot></span><button class="reread" type="button" data-room-act="" hidden></button></p>${name === 'pc' ? '<section data-pc-audit="pc" hidden></section>' : ''}
+      <p class="read"><span role="status" aria-live="polite" data-aside-foot></span><button class="reread" type="button" data-room-act="" hidden></button></p>${name === 'pc' ? '<div class="ftour-host" data-pc-tour hidden></div><section data-pc-audit="pc" hidden></section>' : ''}
     </div>`;
 }
 
@@ -217,6 +227,7 @@ function markup() {
       <p class="read rise" style="--i:5"><span data-hea-when></span><span data-hea-scope></span></p>
     </div>
     <div class="room room-top" data-room="solio-workflows" hidden>
+      <section data-solio-workflow-map hidden></section>
       <p class="say rise" style="--i:1"><span data-wf-say></span><span class="then" data-wf-then></span></p>
       <div class="rows vis rise" style="--i:3" role="group" aria-label="워크플로우" data-wf-rows hidden></div>
       <p class="read rise" style="--i:5"><span data-wf-when></span><span data-wf-scope></span></p>
@@ -263,6 +274,9 @@ function markup() {
       <div class="biz-host oss-host fx-host" data-off-cmp hidden></div>
       <div class="biz-host oss-host fx-host" data-off-mkt hidden></div>
       <div class="biz-host oss-host fx-host" data-off-hcl hidden></div>
+      <div class="biz-host oss-host fx-host" data-off-contests hidden></div>
+      <div class="biz-host oss-host fx-host" data-off-rules hidden></div>
+      <div class="biz-host oss-host fx-host ftour-host" data-off-tour hidden></div>
     </div>
     <section class="room room-bizplan" data-room="solio-bizplan" aria-label="사업계획서" hidden><div data-bizplan-host></div></section>
     <div class="todo-wrap" data-todo-wrap>
@@ -377,6 +391,23 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     rsi: { room: app.rsi, say: app.rsiSay, then: app.rsiThen, rows: app.rsiRows, when: app.rsiWhen, scope: app.rsiScope, acts: app.rsiActs, note: app.rsiNote, key: '' },
   };
   const readBoxes = Object.values(readRooms).map(r => r.rows);
+  /* 솔리오 유료 9(12-04): 워크플로우 방의 AI 협업 흐름 지도. 지도 탭이면 방의 예전 글(계기판 안내)을 가리고 지도를 보인다 */
+  const wfMapView = mountWorkflowMap($('[data-solio-workflow-map]'), { doc, send: payload => onAction('workflow-map', payload) });
+  function renderWorkflowMap(v) {
+    const on = !!(v && v.visible && v.map);
+    app.workflows.classList.toggle('wf-map-on', on && v.tab === 'map');
+    app.workflows.classList.toggle('wf-tabs-on', on && !!v.tabs);
+    // 계기판 탭에서는 방을 내린 채로 두지 않는다(탭 줄이 제자리에 있어야 계기판이 그 아래에 선다)
+    if (on && v.tabs && v.tab === 'board' && app.workflows.scrollTop > 0) app.workflows.scrollTop = 0;
+    wfMapView.render(on ? { tabs: !!v.tabs, tab: v.tab, map: v.map, tour: v.tour || null } : null);
+    placeWfTabs();
+  }
+  /* 두 탭의 위끝. 머리 줄 아래에 두되, 탭 줄 아래끝이 본체가 받는 160px 안에 들게 한다 */
+  function placeWfTabs() {
+    if (!app.workflows.classList.contains('wf-tabs-on')) return;
+    const t = boardBounds()?.top, high = wfMapView.tabsHeight();
+    if (Number.isFinite(t)) app.workflows.style.setProperty?.('--wf-top', Math.max(0, Math.min(t, BOARD_TOP_MAX - 4 - (high || 40))) + 'px');
+  }
   /* 솔리오 「사업계획서 원클릭」 방(솔리오_사업계획서_원클릭_20261201 가 한 장). 처음 보일 때 solio-bizplan-view.mjs로 세우고, 보이면 열고 숨으면 닫는다.
      계정이 바뀌거나 회원이 아니게 되면 세운 방을 버린다(앞 계정의 판이 다음 계정의 첫 장에 남지 않게). 「‹ 솔리오」는 첫 화면(카드)으로 간다 */
   const bizRoom = $('[data-room="solio-bizplan"]'), bizHost = $('[data-bizplan-host]'), todoWrap = $('[data-todo-wrap]');
@@ -436,6 +467,23 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     try { storage = win.localStorage || null; } catch { storage = null; }
     if (!fbView) fbView = mountSolioFeedback({ doc, api: options.solioFeedback, storage, reduced: () => reduced(), onClose: () => onAction('feedback-closed') });
     return fbView.open();
+  }
+  /* 기능별 첫 진입 안내: 내 PC 진단 판 위와 작업 지침 내보내기 창 앞. 누르면 컨트롤러(feature-tour)가 저장한다 */
+  const pcTourView = mountFeatureTour($('[data-pc-tour]'), { doc, send: p => onAction('feature-tour', p) });
+  let exTourDlg = null, exTourView = null;
+  function renderExportTour(sc) {
+    if (!sc) { if (exTourDlg?.open) exTourDlg.close(); exTourView?.render(null); return; }
+    if (!exTourDlg) {
+      exTourDlg = doc.createElement('dialog'); exTourDlg.className = 'ftour-dlg';
+      const box = doc.createElement('div'); box.className = 'ftour-host'; exTourDlg.append(box);
+      // Esc는 저장하지 않고 닫는다(다음에 열 때 다시 선다). 건너뛰기 단추는 두지 않는다
+      exTourDlg.addEventListener('cancel', e => { e.preventDefault(); onAction('feature-tour', { act: 'tour-close' }); });
+      root.append(exTourDlg);
+      exTourView = mountFeatureTour(box, { doc, send: p => onAction('feature-tour', p) });
+      exTourDlg.setAttribute('aria-labelledby', exTourView.titleId);
+    }
+    exTourView.render(sc);
+    if (!exTourDlg.open) { try { exTourDlg.showModal(); } catch { exTourDlg.setAttribute('open', ''); } exTourView.focusHead(); }
   }
   /* 「솔리오 없이 이어 하기」 창(solio-export-view.mjs). 여닫는 차례는 피드백 창과 같다 */
   let exView = null;
@@ -1174,6 +1222,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     renderInbox(solio && s.layer === 'app' && s.mode === 'app' ? room.inbox || null : null);
     placeTodoBar();
     for (const [name, r] of Object.entries(readRooms)) renderRead(r, solio ? room[name] : null);
+    renderWorkflowMap(solio ? room.workflows : null);
     // 가려진 방에서 그린 판은 줄 위치가 0이다. 원클릭 방이 보이면 작은 구를 그 자리에서 다시 놓는다(Fable F3)
     if (!app.backup.hidden) placeHelper(board.at);
     renderOffice(solio ? room.office : null, solio && prog === 'office' && !asideName && !todoOpen && s.layer === 'app' && s.mode === 'app');
@@ -1386,9 +1435,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 화면 연결 12-03: 경쟁사 · 시장 수요 · 안 쓰는 코드 정리(부서 기능). 오픈소스와 같이 제 자리에 그린다
   const fxHost = sel => { const h = $(sel); return { host: h, send: payload => onAction('room', { room: 'solio-office', key: 'd:' + (h.dataset.dept || ''), ...payload }) }; };
   const featureViews = [['competitors', '[data-off-cmp]', createCompetitorsView], ['market-demand', '[data-off-mkt]', createMarketDemandView],
-    ['harness-clean', '[data-off-hcl]', createHarnessCleanView]]
+    ['harness-clean', '[data-off-hcl]', createHarnessCleanView], ['contests', '[data-off-contests]', createContestsView], ['employee-rules', '[data-off-rules]', createEmployeeRulesView]]
     .map(([kind, sel, make]) => { const { host, send } = fxHost(sel); return { kind, host, view: make(host, send, doc) }; });
   let featureWas = '';
+  // 기능별 첫 진입 안내(solio-feature-tour.mjs): 처음 여는 기능이면 그 기능 화면 대신 이 자리에 안내 한 장이 선다
+  const tourHost = $('[data-off-tour]');
+  const tourView = mountFeatureTour(tourHost, { doc, send: payload => onAction('room', { room: 'solio-office', key: 'd:' + (tourHost.dataset.dept || ''), ...payload }) });
   const ideaView = createIdeaView(taskHost, win);
   const officeTasks = createOfficeTaskView(taskHost, payload => onAction('room', { room: 'solio-office', ...payload }), { formHost: app.offCompose });
   const pickChat = (key, extra = {}) => onAction('room', { room: 'solio-office', act: 'chat-pick', arg: key, ...extra });
@@ -1614,8 +1666,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const feature = on && v.feature ? v.feature : null;
     // 기능 화면: 오픈소스(kind 'oss')와 화면 연결 12-03의 셋(경쟁사 · 시장 수요 · 안 쓰는 코드 정리)은 제 자리에, 그 밖은 사업계획서 자리에 그린다.
     // 하나가 열리면 사무실 방은 닫지 않고 가린다. 로그아웃 · 계정 바뀜 · 방 떠남은 office-room이 장면에서 기능을 빼므로 여기서 모두 비워진다
-    const isOss = feature?.kind === 'oss', fx = feature ? featureViews.find(f => f.kind === feature.kind) || null : null;
-    const isBiz = !!feature && !isOss && !fx;
+    const touring = !!feature?.tour;
+    const isOss = !touring && feature?.kind === 'oss', fx = feature && !touring ? featureViews.find(f => f.kind === feature.kind) || null : null;
+    const isBiz = !!feature && !touring && !isOss && !fx;
+    tourHost.dataset.dept = touring ? feature.departmentId || '' : '';
+    tourView.render(touring ? feature.tour : null);
     featureHost.dataset.dept = isBiz ? feature.departmentId || '' : '';
     ossHost.dataset.dept = isOss ? feature.departmentId || '' : '';
     for (const f of featureViews) f.host.dataset.dept = f === fx ? feature.departmentId || '' : '';
@@ -1623,8 +1678,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     bizView.render(isBiz ? feature : null);
     ossView.render(isOss ? feature : null);
     for (const f of featureViews) f.view.render(f === fx ? feature : null);
-    const fkey = feature ? (isOss ? 'oss:' : fx ? fx.kind + ':' : 'biz:') + (feature.departmentId || '') : '';
-    if (fkey !== featureWas) { featureWas = fkey; if (feature) (isOss ? ossView : fx ? fx.view : bizView).focusHead(); }
+    const fkey = feature ? (touring ? 'tour:' + feature.kind + ':' : isOss ? 'oss:' : fx ? fx.kind + ':' : 'biz:') + (feature.departmentId || '') : '';
+    if (fkey !== featureWas) { featureWas = fkey; if (feature) (touring ? tourView : isOss ? ossView : fx ? fx.view : bizView).focusHead(); }
     greets = on ? v.greets || null : null;
     if (feature || !shown) hush({ now: true });
     if (feature) { officeFloor.show(false); placeHandoff([]); return; }
@@ -1779,7 +1834,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   /* 워크플로우 방에서 솔리오 머리 줄(작은 구 · 이름 · 오브제 줄) 아래 높이(CSS px, 76~160). 방이 보이지 않으면 null이다.
      본체는 이 아래에 계기판을 붙인다. 머리 줄의 구와 단추는 그대로 보이고 눌린다 */
   const boardBounds = () => workflowBoardBounds({ room: app.workflows, band: [app.here, app.rail], bar: app.todoBar, height: win.innerHeight });
-  function workflowBoardTop() { return boardBounds()?.top ?? null; }
+  // 협업 지도의 두 탭이 서 있으면 계기판은 그 탭 줄 아래에 선다(탭을 가리지 않는다)
+  function workflowBoardTop() { placeWfTabs(); return workflowBoardTopUnder(boardBounds()?.top ?? null, wfMapView.tabsBottom()); }
   /* 계기판 자리 아래에 비워 둘 높이(CSS px, 0~160). 창 아래로 내려간 「다음 일」 줄이 있을 때만 0보다 크다(GPT 검수 GA5) */
   function workflowBoardBottom() { return boardBounds()?.bottom ?? 0; }
   /* 백업 방의 할 일 단추. 다시 그려도 누르던 단추(같은 동작과 낱말)에 초점을 되돌린다 */
@@ -2831,7 +2887,13 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const backupRoomOpen = s.mode === 'app' && s.layer === 'app' && s.space === 'solio' &&
       s.room?.prog === 'backup' && !s.aside && !s.room.todo?.open && !s.room.backup?.door;
     auditViews.backup.show(backupRoomOpen ? s.billingOwner : null);
-    auditViews.pc.show(asideOn('pc') ? s.billingOwner : null);
+    // 내 PC 진단을 처음 여는 회원에게는 안내 한 장이 진단 판 대신 먼저 선다
+    const pcTour = asideOn('pc') ? s.featureTours?.pc || null : null;
+    const pcTourLeft = pcTourView.render(pcTour) === true && asideOn('pc');
+    app.asides.pc?.room.classList.toggle('tour-on', !!pcTour);
+    placeWfTabs();
+    auditViews.pc.show(asideOn('pc') && !pcTour ? s.billingOwner : null);
+    renderExportTour(s.mode === 'app' ? s.featureTours?.export || null : null);
     // 옛 화면으로 바뀌는 그리기에서 지금 초점의 자리를 적어 둔다. 옛 런처가 제 제목으로 초점을 옮기기 전이다
     if (s.mode === 'legacy' && lastModeSeen !== 'legacy') { const a = doc.activeElement; legacyReturn = a && a !== doc.body && root.contains(a) ? a : null; }
     lastModeSeen = s.mode;
@@ -2885,6 +2947,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if ((s.mode === 'app' || s.mode === 'legacy') && layer === 'app') syncDragGap(s.mode === 'legacy');
     setText(heading, headingFor(s));
     applyFocus(s);
+    // 키보드로 안내를 마치면 사라진 안내 제목 대신 진단 판의 제목으로 초점을 옮긴다
+    if (pcTourLeft) { const pcRoom = app.asides.pc?.room; focusEl(pcRoom?.querySelector('[data-aside-say]')) || focusEl(pcRoom?.querySelector('[data-pc-audit] [data-fx-head]')); }
   }
 
   let settleTimer = 0;
@@ -3322,7 +3386,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const onPageShow = event => { onAction('pageshow', event?.persisted === true); };
   const onPageHide = () => { if (ask.input) ask.input.value = ''; stage.pause(); };
   const onQaGuest = () => { onAction('qa-guest'); };
-  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
+  const resizeObserver = typeof win.ResizeObserver === 'function' ? new win.ResizeObserver(() => { if (!app.backup.hidden) placeHelper(board.at); placeTodoBar(); if (app.workflows && !app.workflows.hidden) onAction('workflow-board-place'); placeWfTabs(); if (scene?.layer === 'switch') layoutSwitch(); if (fanShown()) layoutFan(); if (scene?.mode === 'app' || scene?.mode === 'legacy') syncDragGap(scene.mode === 'legacy'); }) : null;
 
   root.addEventListener('click', onClick);
   root.addEventListener('scroll', onRoomScroll, true);
@@ -3447,6 +3511,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       frView.dispose();
       fbView?.dispose();
       exView?.dispose();
+      tourView.dispose();
+      wfMapView.dispose();
+      pcTourView.dispose();
+      exTourView?.dispose(); exTourDlg?.remove();
+      for (const f of featureViews) f.view.dispose?.();
       for (const box of [app.offChats, app.offRows, app.offCenter]) { box.removeEventListener('pointerover', onOfficeOver); box.removeEventListener('pointerleave', onOfficeLeave); }
       app.office.removeEventListener('click', onOfficeClick, true);
       app.offChats.removeEventListener('keydown', onChatsKey);

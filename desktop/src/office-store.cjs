@@ -37,6 +37,9 @@ const VIEWS = Object.freeze(['tilted', 'top']);
 const TOOLS = Object.freeze(['claude', 'codex']);
 const NAME_MAX = 20;
 const ROLE_MAX = 1000;
+/* 부서의 금지 사항(직원 특징 12-04): 줄마다 200자, 20줄까지, 제어 글자 없이 */
+const PROHIBITION_MAX = 200;
+const MAX_PROHIBITIONS = 20;
 const PATH_MAX = 1024;
 const MAX_DEPARTMENTS = 24;
 const MAX_ROOTS = 8;
@@ -61,6 +64,18 @@ const CONTROL = /[\u0000-\u001f\u007f]/;
 const SUBSCRIPTION_ACCOUNTS = /[\\/]aisubscriptions[\\/]accounts([\\/]|$)/i; // 구독 방의 계정 폴더는 보는 폴더가 아니다(3.4의 5)
 
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
+/* 금지 사항 목록을 받을 수 있는 꼴로. 꼴이 어긋나면 null */
+function cleanProhibitions(value) {
+  if (!Array.isArray(value) || value.length > MAX_PROHIBITIONS) return null;
+  const out = [];
+  for (const v of value) {
+    if (typeof v !== 'string') return null;
+    const line = v.normalize('NFC').trim();
+    if (!line || [...line].length > PROHIBITION_MAX || HIDDEN.test(line)) return null;
+    if (!out.includes(line)) out.push(line);
+  }
+  return out;
+}
 const own = (o, k) => isObject(o) && Object.prototype.hasOwnProperty.call(o, k);
 const defaults = () => ({ view: 'tilted', manualCap: null, departments: [], assignments: {}, roots: { claude: [] } });
 /* 폴더 글자: 절대 경로이고 보이지 않는 글자가 없어야 한다. 끝 빗금은 뗀다(드라이브 뿌리와 / 는 둔다) */
@@ -118,8 +133,9 @@ function normalise(raw, cores, isSub = f => SUBSCRIPTION_ACCOUNTS.test(path.reso
     const name = cleanName(d.name), folder = cleanFolder(d.folder);
     if (!goodName(name) || names.has(nameKey(name)) || !folder) continue;
     const dept = { ...d, id: d.id, name, folder };
-    if (!(typeof d.role === 'string' && d.role.length <= ROLE_MAX)) delete dept.role;
+    if (!(typeof d.role === 'string' && [...d.role].length <= ROLE_MAX)) delete dept.role;
     if (!TOOLS.includes(d.tool)) delete dept.tool;
+    if (own(d, 'prohibitions')) { const list = cleanProhibitions(d.prohibitions); if (list && list.length) dept.prohibitions = list; else delete dept.prohibitions; }
     ids.add(d.id); names.add(nameKey(name));
     data.departments.push(dept);
   }
@@ -190,7 +206,7 @@ function publicData(data) {
     view: data.view, manualCap: data.manualCap,
     skin: SKINS.includes(data.skinRaw) ? data.skinRaw : 'black',
     looks: viewLooks(data.looksRaw, new Set(data.departments.map(d => d.id))),
-    departments: data.departments.map(d => { const desk = viewDesk(d.desk); return { id: d.id, name: d.name, folder: d.folder, ...(d.role != null ? { role: d.role } : {}), ...(d.tool != null ? { tool: d.tool } : {}), ...(desk ? { desk } : {}) }; }),
+    departments: data.departments.map(d => { const desk = viewDesk(d.desk); return { id: d.id, name: d.name, folder: d.folder, ...(d.role != null ? { role: d.role } : {}), ...(d.tool != null ? { tool: d.tool } : {}), ...(Array.isArray(d.prohibitions) && d.prohibitions.length ? { prohibitions: [...d.prohibitions] } : {}), ...(desk ? { desk } : {}) }; }),
     assignments: { ...data.assignments },
     roots: { claude: [...data.roots.claude] },
   };
@@ -276,7 +292,7 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
     return { ok: true, data: publicData((await load(accountId)).data) };
   }
 
-  /** 부서 더하기(id 없음)와 고치기(id). input: { id?, name?, folder?, role?, tool? } — role · tool을 빼면 그대로, null이면 지운다.
+  /** 부서 더하기(id 없음)와 고치기(id). input: { id?, name?, folder?, role?, tool?, prohibitions? } — role · tool · prohibitions를 빼면 그대로, null(금지 사항은 빈 배열도)이면 지운다.
       name과 folder는 새 부서에는 꼭 있어야 한다. 번호가 있는 부서에서 빼면 차례 안에서 읽은 저장된 값 그대로다(이름만 · 폴더만 고칠 때, GA3).
       저장된 폴더는 지금 없어도 된다(GA4) */
   async function saveDepartment(accountId, input, { guard } = {}) {
@@ -288,11 +304,13 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
     const name = keepName ? null : cleanName(input.name);
     if (!keepName && !goodName(name)) return { ok: false, code: 'NAME' };
     const keepFolder = input.folder === undefined && id !== null;
-    if (keepName && keepFolder && input.role === undefined && input.tool === undefined) return { ok: false, code: 'VALUE' }; // 고칠 것이 없다
+    if (keepName && keepFolder && input.role === undefined && input.tool === undefined && input.prohibitions === undefined) return { ok: false, code: 'VALUE' }; // 고칠 것이 없다
     const folder = keepFolder ? null : cleanFolder(input.folder);
     if (!keepFolder && !folder) return { ok: false, code: 'FOLDER' };
-    if (input.role !== undefined && input.role !== null && !(typeof input.role === 'string' && input.role.length <= ROLE_MAX)) return { ok: false, code: 'VALUE' };
+    if (input.role !== undefined && input.role !== null && !(typeof input.role === 'string' && [...input.role].length <= ROLE_MAX)) return { ok: false, code: 'VALUE' };
     if (input.tool !== undefined && input.tool !== null && !TOOLS.includes(input.tool)) return { ok: false, code: 'VALUE' };
+    const prohibitions = input.prohibitions === undefined || input.prohibitions === null ? input.prohibitions : cleanProhibitions(input.prohibitions);
+    if (input.prohibitions !== undefined && input.prohibitions !== null && !prohibitions) return { ok: false, code: 'VALUE' };
     return mutate(accountId, async data => {
       const at = id === null ? -1 : data.departments.findIndex(d => d.id === id);
       if (id !== null && at < 0) return { ok: false, code: 'NOT_FOUND' };
@@ -308,6 +326,8 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
         if (input[key] === null) delete dept[key];
         else if (input[key] !== undefined) dept[key] = input[key];
       }
+      if (prohibitions === null || (Array.isArray(prohibitions) && !prohibitions.length)) delete dept.prohibitions;
+      else if (prohibitions !== undefined) dept.prohibitions = prohibitions;
       if (at >= 0) data.departments[at] = dept; else data.departments.push(dept);
       return { ok: true };
     }, guard);
@@ -497,4 +517,4 @@ function createOfficeStore({ userData, fsImpl = fs, cores = () => (os.cpus() || 
   return { read, saveDepartment, removeDepartment, assign, forgetSessions, saveSettings, saveRoots, addRoot, removeRoot, isSubscriptionDir, base, fileOf: id => (goodAccount(id) ? fileOf(id) : null) };
 }
 
-module.exports = { createOfficeStore, subscriptionCheck, VIEWS, SKINS, HATS, LOOK_NAME_MAX, MAX_LOOKS, DESK_SIZES, DESK_COUNT_MAX, DESK_FINISHES, NAME_MAX, MAX_DEPARTMENTS, MAX_ROOTS, MAX_ASSIGNMENTS, MAX_BYTES, SESSION_ID, SUBSCRIPTION_ACCOUNTS };
+module.exports = { createOfficeStore, subscriptionCheck, cleanProhibitions, PROHIBITION_MAX, MAX_PROHIBITIONS, VIEWS, SKINS, HATS, LOOK_NAME_MAX, MAX_LOOKS, DESK_SIZES, DESK_COUNT_MAX, DESK_FINISHES, NAME_MAX, MAX_DEPARTMENTS, MAX_ROOTS, MAX_ASSIGNMENTS, MAX_BYTES, SESSION_ID, SUBSCRIPTION_ACCOUNTS };

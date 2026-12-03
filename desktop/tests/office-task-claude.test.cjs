@@ -810,3 +810,12 @@ test('the office accepts only the current native helper reply, once, and confirm
   assert.equal(await confirm(),true);
 });
 
+test('the chosen permission becomes the Claude permission mode',async t=>{
+  for(const [permissionMode,flag] of [['readonly','plan'],['auto_scoped','acceptEdits'],['confirm','default'],[undefined,'default']]){
+    const f=await fixture(t);
+    f.start('검토',{permissionMode});
+    const opened=await f.opening(0);
+    assert.equal(opened.args[opened.args.indexOf('--permission-mode')+1],flag,String(permissionMode));
+    f.controller.abort();
+  }
+});

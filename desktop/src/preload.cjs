@@ -163,7 +163,71 @@ function officeHarnessCleanArgs(action,a){
     typeof a.rootId==='string'&&/^[a-f0-9]{16}$/.test(a.rootId)?{paths:[...a.paths],rootId:a.rootId}:null;
   return null;
 }
-const OFFICE_FEATURE_ARGS={competitors:officeCompetitorArgs,'market-demand':officeMarketDemandArgs,'harness-clean':officeHarnessCleanArgs};
+// 기획부 「공모전 조사관」(12-04): 동작마다 정해진 칸만, 글은 길이와 제어 글자를 보고, 공고 출처는 HTTPS 주소 글만 건너간다(본체가 사설 주소 · 비밀 물음 값을 다시 거른다)
+const OFFICE_CONTEST_ID=/^[a-f0-9]{16}$/,OFFICE_CONTEST_SOURCE=/^[a-f0-9]{12}$/,OFFICE_CONTEST_READ=/^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
+const officeContestText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(v);
+function officeContestsArgs(action,a){
+  if(a==null)a={};
+  if(typeof a!=='object'||Array.isArray(a))return null;
+  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k));
+  if(action==='about-save')return keys.length&&only(['work','target','strength'])&&keys.every(k=>officeContestText(a[k],400))?Object.fromEntries(keys.map(k=>[k,a[k]])):null;
+  if(action==='level')return keys.length===1&&[1,2,3].includes(a.level)?{level:a.level}:null;
+  if(action==='source-add')return only(['url','label'])&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeContestText(a.label,80))
+    ?{url:a.url,...(a.label===undefined?{}:{label:a.label})}:null;
+  if(action==='source-remove')return keys.length===1&&typeof a.id==='string'&&OFFICE_CONTEST_SOURCE.test(a.id)?{id:a.id}:null;
+  if(action==='scan')return only(['provider'])&&(a.provider===undefined||['claude','codex'].includes(a.provider))?(a.provider===undefined?{}:{provider:a.provider}):null;
+  if(action==='hide'||action==='unhide')return keys.length===1&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{contestId:a.contestId}:null;
+  if(action==='seen')return keys.length===1&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)?{readId:a.readId}:null;
+  if(action==='prepare')return keys.length===2&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{readId:a.readId,contestId:a.contestId}:null;
+  return null;
+}
+const OFFICE_FEATURE_ARGS={competitors:officeCompetitorArgs,'market-demand':officeMarketDemandArgs,'harness-clean':officeHarnessCleanArgs,contests:officeContestsArgs};
+// 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
+const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
+const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules'];
+const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
+const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
+const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];
+const solioInvalid=()=>Promise.resolve({ok:false,code:'VALUE'});
+const solioPlain=v=>!!v&&typeof v==='object'&&!Array.isArray(v);
+function solioPrefsPatch(input){
+  if(!solioPlain(input))return null;
+  const keys=Object.keys(input);
+  if(!keys.length||keys.some(k=>!['reportStyle','permissionMode'].includes(k)))return null;
+  if(input.reportStyle!==undefined&&!SOLIO_REPORT_STYLES.includes(input.reportStyle))return null;
+  if(input.permissionMode!==undefined&&!SOLIO_PERMISSION_MODES.includes(input.permissionMode))return null;
+  return {...(input.reportStyle!==undefined?{reportStyle:input.reportStyle}:{}),...(input.permissionMode!==undefined?{permissionMode:input.permissionMode}:{})};
+}
+function solioPrefsTutorial(input){
+  return solioPlain(input)&&Object.keys(input).length===2&&SOLIO_REPORT_STYLES.includes(input.reportStyle)&&SOLIO_PERMISSION_MODES.includes(input.permissionMode)
+    ?{reportStyle:input.reportStyle,permissionMode:input.permissionMode}:null;
+}
+// 글자 수는 본체와 같이 유니코드 글자(코드 포인트)로 센다. 이모지 하나가 두 글자로 세어지지 않는다
+const officeRulesText=(v,max)=>typeof v==='string'&&v.length<=max*2&&[...v].length<=max&&!/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2060-\u2069\ufeff]/.test(v);
+function officeRulesDept(input){
+  if(!solioPlain(input)||!officeId(input.departmentId))return null;
+  const keys=Object.keys(input);
+  if(keys.some(k=>!['departmentId','role','prohibitions'].includes(k))||(input.role===undefined&&input.prohibitions===undefined))return null;
+  // 저장소와 같은 글자 수로 세도록 먼저 NFC로 모은다(풀어 쓴 한글은 한 글자가 두세 개로 나뉜다)
+  const nfc=(v,max)=>typeof v==='string'&&v.length<=max*8?v.normalize('NFC'):null;
+  const role=typeof input.role==='string'?nfc(input.role,1000):input.role;
+  if(role!==undefined&&(input.role!==null&&!officeRulesText(role,1000)))return null;
+  let prohibitions;
+  if(input.prohibitions!==undefined){
+    if(!Array.isArray(input.prohibitions)||input.prohibitions.length>20)return null;
+    prohibitions=[...input.prohibitions].map(v=>nfc(v,200));
+    if(!prohibitions.every(v=>v!==null&&[...v].length<=200&&officeContestText(v,400)))return null;
+  }
+  return {departmentId:input.departmentId,...(role!==undefined?{role}:{}),...(prohibitions?{prohibitions}:{})};
+}
+function officeRulesMd(input){
+  if(!solioPlain(input)||Object.keys(input).some(k=>!['departmentId','fileName','content','expectedSha256','expectedFolderToken'].includes(k))||!officeId(input.departmentId)||!['CLAUDE.md','AGENTS.md'].includes(input.fileName))return null;
+  if(typeof input.content!=='string'||input.content.length>65536||input.content.includes('\u0000'))return null;
+  if(!(input.expectedSha256===null||(typeof input.expectedSha256==='string'&&/^[a-f0-9]{64}$/.test(input.expectedSha256))))return null;
+  // 화면이 글을 읽은 폴더의 지문(반드시 있어야 한다). 그사이 부서 폴더가 바뀌었으면 본체가 저장하지 않는다
+  if(!(typeof input.expectedFolderToken==='string'&&/^[a-f0-9]{64}$/.test(input.expectedFolderToken)))return null;
+  return {departmentId:input.departmentId,fileName:input.fileName,content:input.content,expectedSha256:input.expectedSha256,expectedFolderToken:input.expectedFolderToken};
+}
 // 책상 정리(문맥 이어받기): 세션 번호 · 도구 · 요약 · 남은 일 · 바뀐 파일(프로젝트 안 상대 경로)만 건너간다
 function officeHandoffInput(input){
   if(!input||typeof input!=='object'||Array.isArray(input))return null;
@@ -467,6 +531,31 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     handoffStatus:()=>ipcRenderer.invoke('synk:office-handoff-status'),
     triggerHandoff:input=>{const value=officeHandoffInput(input);return value?ipcRenderer.invoke('synk:office-handoff-trigger',value):officeInvalid();},
     onChanged:callback=>subscribe('synk:office-changed',callback),
+  }),
+  // 솔리오 기본 6(12-04): 보고 스타일 · 실행 권한 · 처음 안내 · 기능별 첫 진입 안내
+  solioPrefs:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-prefs-snapshot'),
+    update:patch=>{const value=solioPrefsPatch(patch);return value?ipcRenderer.invoke('synk:solio-prefs-update',value):solioInvalid();},
+    completeTutorial:input=>{const value=solioPrefsTutorial(input);return value?ipcRenderer.invoke('synk:solio-prefs-complete-tutorial',value):solioInvalid();},
+    markFeatureSeen:featureId=>typeof featureId==='string'&&SOLIO_FEATURE_TUTORIALS.includes(featureId)?ipcRenderer.invoke('synk:solio-prefs-mark-feature',featureId):solioInvalid(),
+    resetTutorials:()=>ipcRenderer.invoke('synk:solio-prefs-reset-tutorials'),
+    onChanged:callback=>subscribe('synk:solio-prefs-changed',callback),
+  }),
+  // 솔리오 유료 9(12-04): 워크플로우 지도. 자리와 모델은 정해진 이름만 건너간다
+  solioWorkflow:Object.freeze({
+    snapshot:()=>ipcRenderer.invoke('synk:solio-workflow-snapshot'),
+    setAssignment:input=>solioPlain(input)&&Object.keys(input).length===2&&SOLIO_WORKFLOW_NODES.includes(input.nodeId)&&SOLIO_WORKFLOW_MODELS.includes(input.modelId)
+      ?ipcRenderer.invoke('synk:solio-workflow-set',{nodeId:input.nodeId,modelId:input.modelId}):solioInvalid(),
+    applyPreset:presetId=>typeof presetId==='string'&&SOLIO_WORKFLOW_PRESETS.includes(presetId)?ipcRenderer.invoke('synk:solio-workflow-preset',presetId):solioInvalid(),
+    reset:()=>ipcRenderer.invoke('synk:solio-workflow-reset'),
+    onChanged:callback=>subscribe('synk:solio-workflow-changed',callback),
+  }),
+  // 솔리오 유료 3(12-04): 직원 특징. 부서 번호, 역할 · 금지 사항 글, MD 이름(CLAUDE.md · AGENTS.md)과 내용 · 본 지문만 건너간다. 경로는 오가지 않는다
+  officeRules:Object.freeze({
+    snapshot:departmentId=>officeId(departmentId)?ipcRenderer.invoke('synk:office-rules-snapshot',departmentId):solioInvalid(),
+    saveDepartmentRules:input=>{const value=officeRulesDept(input);return value?ipcRenderer.invoke('synk:office-rules-save-dept',value):solioInvalid();},
+    saveMarkdown:input=>{const value=officeRulesMd(input);return value?ipcRenderer.invoke('synk:office-rules-save-md',value):solioInvalid();},
+    onChanged:callback=>subscribe('synk:office-rules-changed',callback),
   }),
   // 솔리오 「작업 지침 내보내기」: 미리보기와 내보내기, 마지막 폴더 열기. 폴더 경로는 오가지 않는다
   solioExport:Object.freeze({

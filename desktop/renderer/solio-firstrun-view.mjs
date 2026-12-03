@@ -15,22 +15,25 @@ function h(doc, tag, attrs = {}, ...kids) {
 }
 const act = (doc, id, label, cls, extra = {}) => h(doc, 'button', { type: 'button', class: cls, 'data-orb-act': 'firstrun', 'data-orb-arg': id, ...extra }, label);
 
-function pickOf(doc, p) {
+/* 저장하는 동안 눌러도 듣지 않는 단추는 눌리지 않게 잠근다 */
+const lock = on => (on ? { disabled: true, 'aria-disabled': 'true' } : {});
+
+function pickOf(doc, p, saving = false) {
   const on = p.options.find(o => o.on) || p.options[0];
   return h(doc, 'div', { class: 'fr-pick', role: 'radiogroup', 'aria-label': p.label, 'data-fr-pick': p.label },
     h(doc, 'span', { class: 'fr-jelly', 'aria-hidden': 'true' }),
-    ...p.options.map(o => h(doc, 'button', { type: 'button', role: 'radio', 'aria-checked': String(o === on), tabindex: o === on ? '0' : '-1', 'data-orb-act': 'firstrun', 'data-orb-arg': o.id },
+    ...p.options.map(o => h(doc, 'button', { type: 'button', role: 'radio', 'aria-checked': String(o === on), tabindex: o === on ? '0' : '-1', 'data-orb-act': 'firstrun', 'data-orb-arg': o.id, ...lock(saving) },
       o.label, o.rec ? [' ', h(doc, 'small', {}, '추천')] : null)));
 }
 
-function stepOf(doc, s) {
+function stepOf(doc, s, saving = false) {
   return h(doc, 'li', { class: 'fr-step' + (s.img ? ' has-img' : '') + (s.busy ? ' busy' : ''), 'data-step': s.id },
     h(doc, 'span', { class: 'fr-no', 'aria-hidden': 'true' }, s.no),
     h(doc, 'div', { class: 'fr-body' },
       h(doc, 'p', { class: 'fr-name' }, s.name),
       h(doc, 'p', { class: 'fr-value' }, s.value),
       s.note ? h(doc, 'p', { class: 'fr-note' }, s.note) : null,
-      s.pick ? pickOf(doc, s.pick) : null),
+      s.pick ? pickOf(doc, s.pick, saving) : null),
     s.img ? h(doc, 'img', { class: 'fr-img', src: s.img.src, alt: s.img.alt, width: '120', height: '80', decoding: 'async', draggable: 'false' }) : null,
     // 단추 이름이 이미 단계 이름으로 시작하면(「사업계획서 열기」) 겹쳐 읽지 않는다(검수 A6). 읽는 동안은 자리와 초점을 지키고 누름만 막는다
     s.act ? act(doc, s.act.id, s.act.label, 'fr-link', { 'aria-label': s.act.label.startsWith(s.name) ? s.act.label : s.name + ' ' + s.act.label, 'aria-disabled': s.act.off ? 'true' : null }) : null);
@@ -40,13 +43,14 @@ function stepOf(doc, s) {
    마치는 줄은 카드 아래 끝에 붙어 있다가, 창이 낮아 카드가 길면 창 아래에 남는다(solio-firstrun.css의 sticky) */
 export function firstrunNodes(doc, sc) {
   return [
-    h(doc, 'p', { class: 'fr-meta' }, h(doc, 'b', {}, sc.meta), h(doc, 'span', {}, sc.tag), sc.close ? act(doc, sc.close.id, sc.close.label, 'fr-close', { 'aria-label': '처음 안내 ' + sc.close.label }) : null),
+    h(doc, 'p', { class: 'fr-meta' }, h(doc, 'b', {}, sc.meta), h(doc, 'span', {}, sc.tag), sc.close ? act(doc, sc.close.id, sc.close.label, 'fr-close', { 'aria-label': '처음 안내 ' + sc.close.label, ...lock(sc.saving) }) : null),
     h(doc, 'p', { class: 'say fr-say', id: 'orb-fr-say', tabindex: '-1', 'data-fr-head': '' }, h(doc, 'span', {}, sc.say), h(doc, 'span', { class: 'then' }, sc.then)),
-    h(doc, 'ol', { class: 'fr-steps', 'aria-label': '처음 안내의 단계' }, ...sc.steps.map(s => stepOf(doc, s))),
+    h(doc, 'ol', { class: 'fr-steps', 'aria-label': '처음 안내의 단계' }, ...sc.steps.map(s => stepOf(doc, s, !!sc.saving))),
     h(doc, 'div', { class: 'fr-acts' },
       h(doc, 'p', { class: 'fr-btns', role: 'group', 'aria-label': '처음 안내 마치기' },
-        act(doc, sc.main.id, sc.main.label, 'todo-main fr-main', { 'data-fr-main': '', 'aria-describedby': 'orb-fr-say' }),
-        sc.change ? act(doc, sc.change.id, sc.change.label, 'todo-alt fr-change', { 'aria-expanded': String(!!sc.change.open) }) : null),
+        act(doc, sc.main.id, sc.main.label, 'todo-main fr-main', { 'data-fr-main': '', 'aria-describedby': 'orb-fr-say', 'aria-disabled': sc.main.off ? 'true' : null }),
+        sc.change ? act(doc, sc.change.id, sc.change.label, 'todo-alt fr-change', { 'aria-expanded': String(!!sc.change.open), ...lock(sc.saving) }) : null),
+      sc.error ? h(doc, 'p', { class: 'fr-err', role: 'alert' }, sc.error) : null,
       h(doc, 'p', { class: 'fr-fine' }, sc.fine)),
   ];
 }
@@ -84,10 +88,11 @@ export function mountSolioFirstrun(host, { doc = host.ownerDocument || globalThi
     // 다시 그려도 초점은 같은 단추(없어졌으면 맨 위 문장)에 둔다. 「바꾸기」를 누르면 그 단추가 「접기」로 남는다
     const a = doc.activeElement, inside = a && host.contains(a) ? (a.dataset?.orbArg || (a.hasAttribute?.('data-fr-head') ? '*head' : '')) : null;
     host.classList.toggle('changing', !!sc.change?.open);
+    host.classList.toggle('saving', !!sc.saving);
     host.replaceChildren(...firstrunNodes(doc, sc));
     if (inside !== null) {
       const back = inside === '*head' ? null : [...host.querySelectorAll('[data-orb-arg]')].find(b => b.dataset.orbArg === inside);
-      try { (back || host.querySelector('[data-fr-head]'))?.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
+      try { (back && !back.disabled ? back : host.querySelector('[data-fr-head]'))?.focus({ preventScroll: true }); } catch { /* 초점은 사람이 옮길 수 있다 */ }
     }
     placeJellies();
     // 처음 그릴 때는 글꼴이 아직 자리를 잡지 않았을 수 있어 다음 장에서 한 번 더 놓는다
@@ -97,7 +102,7 @@ export function mountSolioFirstrun(host, { doc = host.ownerDocument || globalThi
   /* 젤리 알약 줄은 방향키로 옮긴다(라디오 묶음의 약속). 옮기면 바로 고른다 */
   const onKey = e => {
     const r = e.target?.closest?.('[role="radio"]');
-    if (!r || !host.contains(r) || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
+    if (!r || !host.contains(r) || r.disabled || !['ArrowLeft', 'ArrowRight', 'ArrowUp', 'ArrowDown', 'Home', 'End'].includes(e.key)) return;
     const all = [...r.parentElement.querySelectorAll('[role="radio"]')], i = all.indexOf(r);
     const j = e.key === 'Home' ? 0 : e.key === 'End' ? all.length - 1 : (i + (e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 1) + all.length) % all.length;
     e.preventDefault();

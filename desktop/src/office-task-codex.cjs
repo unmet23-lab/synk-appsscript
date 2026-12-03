@@ -10,6 +10,12 @@ const MAX_FRAME = 12 * 1024 * 1024;
 const POLL_MS = 900;
 const TURN_IDLE_MS = 10 * 60_000;
 const reviewer = { approvalPolicy: 'on-request', approvalsReviewer: 'user' };
+// 회원이 고른 실행 권한(12-04)을 샌드박스로 옮긴다. 「실행 전 확인」이거나 고르지 않았으면 읽기 전용에서 시작해 승인을 묻는다
+function permissions(spec) {
+  if (spec.permissionMode==='readonly') return {ask:{...reviewer,approvalPolicy:'never'},sandbox:'read-only',policy:{type:'readOnly',networkAccess:false}};
+  if (spec.permissionMode==='auto_scoped') return {ask:reviewer,sandbox:'workspace-write',policy:{type:'workspaceWrite',writableRoots:[spec.cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}};
+  return {ask:reviewer,sandbox:'read-only',policy:{type:'readOnly',networkAccess:false}};
+}
 const error = code => Object.assign(new Error(code), {code});
 
 function providerError(raw, fallback = 'PROVIDER') {
@@ -228,7 +234,7 @@ function nativePrompt(taskId) {
 
 async function nativeContinuation(spec,hooks,tools,threadId,identity,salt) {
   // A positional prompt submits it immediately. The operator enters the continuation in the official terminal.
-  const args=['resume','--no-daemon','--sandbox','read-only','--ask-for-approval','on-request','-c','approvals_reviewer="user"','-c','model_provider="openai"',threadId];
+  const args=['resume','--no-daemon','--sandbox',permissions(spec).sandbox,'--ask-for-approval','on-request','-c','approvals_reviewer="user"','-c','model_provider="openai"',threadId];
   let active=true,opening=null,handle=null,closed=null,ended=false,closeFailed=false,stopIssued=false;
   async function verify(client) {
     if (!sameAccount(identity,await readAccount(client,salt))) throw error('LOGIN');
@@ -312,7 +318,8 @@ async function runCodex(spec,hooks,tools) {
     identity=await openAccount(client,salt);
     if (spec.sessionId && !sameAccount(spec.providerTag,identity)) throw error('LOGIN');
     await checkpoint(hooks);
-    const options={cwd:spec.cwd,modelProvider:'openai',...reviewer,sandbox:'read-only'};
+    const power=permissions(spec);
+    const options={cwd:spec.cwd,modelProvider:'openai',...power.ask,sandbox:power.sandbox};
     if (spec.sessionId) {
       const saved=await client.rpc('thread/read',{threadId:spec.sessionId,includeTurns:false});
       if (saved?.thread?.id!==spec.sessionId || saved.thread.modelProvider!=='openai' || !sameDirectory(saved.thread.cwd,spec.cwd) || saved.thread.status?.type==='active') throw error('SESSION');
@@ -328,7 +335,7 @@ async function runCodex(spec,hooks,tools) {
     const content=[];
     if (spec.role) content.push({type:'text',text:'담당 역할\n'+spec.role,text_elements:[]});
     content.push({type:'text',text:spec.prompt,text_elements:[]});
-    const started=await client.rpc('turn/start',{threadId,clientUserMessageId:spec.id,input:content,...reviewer,sandboxPolicy:{type:'readOnly',networkAccess:false}});
+    const started=await client.rpc('turn/start',{threadId,clientUserMessageId:spec.id,input:content,...power.ask,sandboxPolicy:power.policy});
     turnId=started?.turn?.id;
     if (!goodId(turnId)) throw error('SESSION');
     live.turn(turnId);
@@ -365,6 +372,8 @@ async function runCodex(spec,hooks,tools) {
     if (handOff && !closed) throw error('NATIVE');
   }
   await checkpoint(hooks);
+  // 보고만 받기로 한 업무는 승인을 받을 수 있는 터미널로 넘기지 않는다
+  if (spec.permissionMode==='readonly') throw error('PERMISSION');
   return nativeContinuation(spec,hooks,tools,threadId,identity,salt);
 }
 async function withMailPlannerAccount(spec,hooks,tools,work) {

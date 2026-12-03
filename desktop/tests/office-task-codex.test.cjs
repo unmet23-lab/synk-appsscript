@@ -344,4 +344,16 @@ test('a live server with no own turn activity is interrupted once, and an unconf
   assert.equal(second.closed[0],true);assert.equal(second.opens.length,0);
 });
 
-
+test('the chosen permission sets the Codex sandbox, and a read-only task never reaches a terminal that can be approved',async()=>{
+  const shape=async permissionMode=>{
+    const f=fixture({spec:{...spec(),permissionMode}});await f.run();
+    const t=f.requests.find(r=>r.method==='thread/start').params,u=f.requests.find(r=>r.method==='turn/start').params;
+    return [t.sandbox,t.approvalPolicy,u.approvalPolicy,u.sandboxPolicy];
+  };
+  assert.deepEqual(await shape('readonly'),['read-only','never','never',{type:'readOnly',networkAccess:false}]);
+  assert.deepEqual(await shape('auto_scoped'),['workspace-write','on-request','on-request',{type:'workspaceWrite',writableRoots:[cwd],networkAccess:false,excludeTmpdirEnvVar:true,excludeSlashTmp:true}]);
+  for(const mode of ['confirm',undefined])assert.deepEqual(await shape(mode),['read-only','on-request','on-request',{type:'readOnly',networkAccess:false}]);
+  const f=fixture({spec:{...spec(),permissionMode:'readonly'},protected:true,chooseTerminal:true});
+  await assert.rejects(f.run(),code('PERMISSION'));
+  assert.equal(f.opens.length,0);
+});

@@ -1,0 +1,65 @@
+/* 솔리오 유료 3(12-04) 「직원 특징과 규칙」. 솔리오 검정 방 정본 위에 zed · cursor의 차분한 편집기 결: 1px 헤어라인, 번호 목차, 어두운 편집 칸.
+   금빛은 적용 중인 파일과 수정됨, 붉은빛은 비밀값 경고 · 충돌 · 읽지 않는 파일이다. 흰 종이 판과 이중 둥근 상자를 쓰지 않는다 */
+#portal-entry .er .er-grid{display:grid;grid-template-columns:340px minmax(0,1fr);align-items:start;margin-top:clamp(16px,2.6vh,26px);border-top:1px solid var(--hair)}
+#portal-entry .er .er-side{padding:14px 20px 8px 0}
+#portal-entry .er .er-cap{margin:0 0 4px;font:400 12.5px/1.4 var(--orb-sans);color:var(--dim)}
+#portal-entry .er .er-layers{list-style:none;margin:0;padding:0}
+#portal-entry .er .er-layer{padding:14px 0;border-top:1px solid var(--hair)}
+#portal-entry .er .er-layer:first-child{border-top:0}
+#portal-entry .er .er-lh{display:flex;align-items:baseline;gap:12px;font:500 15px/1.3 var(--orb-sans);color:var(--paper)}
+#portal-entry .er .er-no{font-size:12.5px;color:var(--gold)}
+#portal-entry .er .er-lines{list-style:none;margin:8px 0 0 30px;padding:0;display:grid;gap:4px;font:400 13.5px/1.5 var(--orb-sans);color:rgba(243,241,236,.8);overflow-wrap:anywhere}
+#portal-entry .er .er-files{list-style:none;margin:8px 0 0 30px;padding:0;display:grid;gap:6px}
+#portal-entry .er .er-files li{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 12px;font:400 13.5px/1.4 var(--orb-sans)}
+#portal-entry .er .er-fname{font-family:var(--num);color:var(--paper)}
+#portal-entry .er .er-fstate{color:var(--dim)}
+#portal-entry .er .er-fstate.gold{color:var(--gold)}
+#portal-entry .er .er-fstate.block{color:var(--block)}
+#portal-entry .er .er-lnote{margin:8px 0 0 30px}
+#portal-entry .er .er-layer .oss-link{margin:6px 0 0 30px}
+#portal-entry .er .er-main{min-width:0;padding:14px 0 8px 24px;border-left:1px solid var(--hair)}
+#portal-entry .er .oss-track button{color:rgba(243,241,236,.74)}
+#portal-entry .er .oss-track button[aria-pressed="true"]{background:rgba(243,241,236,.16);color:var(--paper);box-shadow:inset 0 0 0 1px rgba(243,241,236,.32)}
+/* 큰 갈래는 밑줄 탭, 파일 고르기만 작은 알약 */
+#portal-entry .er .oss-track.er-tabs{display:flex;width:100%;padding:0;gap:20px;border-radius:0;border-bottom:1px solid var(--hair);background:none;box-shadow:none}
+#portal-entry .er .oss-track.er-tabs button{margin-bottom:-1px;padding:10px 0;border-radius:0;border-bottom:2px solid transparent;background:none}
+#portal-entry .er .oss-track.er-tabs button[aria-pressed="true"]{border-bottom:2px solid var(--paper);color:var(--paper);background:none;box-shadow:none}
+#portal-entry .er .oss-track.er-switch{padding:3px}
+#portal-entry .er .oss-track.er-switch button{padding:7px 12px;font-size:12.5px}
+/* 누를 수 없는 저장 단추도 글자가 읽힌다 */
+#portal-entry .er .oss-pill[disabled],#portal-entry .er .oss-pill[disabled]:hover{background:rgba(243,241,236,.12);color:rgba(243,241,236,.52)!important;border:1px solid rgba(243,241,236,.18);opacity:1}
+#portal-entry .er .er-pane{display:grid;gap:10px;margin-top:16px}
+#portal-entry .er .er-label{margin:6px 0 0;font:500 14px/1.3 var(--orb-sans);color:var(--paper)}
+#portal-entry .er .er-role{min-height:110px}
+#portal-entry .er .er-count{margin:0;justify-self:end;font-size:12.5px;color:var(--dim)}
+#portal-entry .er .er-bans{list-style:none;margin:0;padding:0;border-top:1px solid var(--hair)}
+#portal-entry .er .er-bans li{display:grid;grid-template-columns:28px minmax(0,1fr) auto;align-items:center;gap:10px;padding:8px 0;border-bottom:1px solid var(--hair)}
+#portal-entry .er .er-bans li.fx-empty{display:block;padding:12px 0}
+#portal-entry .er .er-bno{font-size:12.5px;color:var(--dim)}
+/* 금지 사항은 평소에는 글줄로 보이고, 손을 대면 고칠 수 있는 칸의 테두리가 선다 */
+#portal-entry .er .er-ban{width:100%;box-sizing:border-box;background:transparent;border-color:transparent;padding-left:4px;transition:border-color .2s ease}
+#portal-entry .er .er-ban:hover{border-color:var(--hair2)}
+#portal-entry .er .er-ban:focus{border-color:rgba(243,241,236,.4)}
+#portal-entry .er .er-remove{appearance:none;padding:5px 12px;border:1px solid var(--hair);border-radius:999px;background:none;color:rgba(243,241,236,.72);font:500 12.5px/1.4 var(--orb-sans);white-space:nowrap;cursor:pointer}
+#portal-entry .er .er-remove:hover,#portal-entry .er .er-remove:focus-visible{border-color:var(--block);color:var(--block)}
+#portal-entry .er .er-remove[disabled]{opacity:.5;cursor:default}
+#portal-entry .er .er-add{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;align-items:center}
+#portal-entry .er .er-mdmeta{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin:4px 0 0;font:400 12.5px/1.4 var(--orb-sans);color:var(--dim)}
+#portal-entry .er .er-dirty.on{color:var(--gold)}
+#portal-entry .er .er-size{color:rgba(243,241,236,.74)}
+#portal-entry .er .er-md{width:100%;min-height:clamp(260px,46vh,520px);box-sizing:border-box;resize:none;padding:16px 18px;border:1px solid var(--hair2);border-radius:12px;background:#0b0b0a;
+  font:400 14px/1.65 'DM Mono','Inter Tight',ui-monospace,monospace;color:var(--paper);tab-size:2;outline:none;white-space:pre-wrap;overflow-wrap:anywhere}
+#portal-entry .er .er-md:focus{border-color:rgba(243,241,236,.55)}
+#portal-entry .er .er-md[readonly]{color:var(--dim)}
+#portal-entry .er .er-warn{margin:0;padding:2px 0 2px 12px;border-left:1px solid var(--block);font:400 13.5px/1.5 var(--orb-sans);color:var(--block)}
+#portal-entry .er .er-err{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0;padding:2px 0 2px 12px;border-left:1px solid var(--block);font:400 13.5px/1.5 var(--orb-sans);color:var(--block)}
+#portal-entry .er .er-save{margin-top:6px}
+#portal-entry .er .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+@media (max-width:820px){
+  #portal-entry .er .er-grid{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .er .er-side{padding-right:0}
+  #portal-entry .er .er-main{padding-left:0;border-left:0;border-top:1px solid var(--hair)}
+}
+@media (max-width:520px){#portal-entry .er .er-add{grid-template-columns:minmax(0,1fr)}#portal-entry .er .er-add .oss-ghost{justify-self:start}}
+@media (max-width:620px){#portal-entry .er .oss-track:not(.er-tabs){flex-wrap:wrap;border-radius:18px;overflow:visible}}
+#portal-entry .er .er-pane > .oss-track{justify-self:start}

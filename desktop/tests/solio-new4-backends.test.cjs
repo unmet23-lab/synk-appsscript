@@ -1,0 +1,1294 @@
+'use strict';
+// 솔리오 신규 4기능 백엔드(12-04): 보고 스타일 · 실행 권한(기본 6), 공모전 조사관(유료 1), 워크플로우 지도(유료 9), 직원 규칙 · MD(유료 3).
+// 정상 경로, 계정 전환 경합(AUTH_CHANGED), 로그아웃 차단, 링크 · 경로 이탈 차단, 비밀값 차단, 동시성 충돌, 단계 분기, 동종 회사 경고, 크로스 OS 이름 자르기를 본다.
+// 실제 사용자 폴더, 공급자, 네트워크는 쓰지 않는다. 모두 임시 폴더와 가짜 값이다.
+const test = require('node:test');
+const {after} = test;
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const vm = require('node:vm');
+const crypto = require('node:crypto');
+
+const {createSolioUserPrefs, guidanceLines, FEATURE_TUTORIALS} = require('../src/solio-user-prefs.cjs');
+const {createSolioWorkflowConfig, WORKFLOW_MODELS, WORKFLOW_NODES, WORKFLOW_PRESETS, DEFAULT_ASSIGNMENTS} = require('../src/solio-workflow-config.cjs');
+const {createOfficeEmployeeRules, nameOnly, segmentsOf, modeToKeep} = require('../src/office-employee-rules.cjs');
+const {createOfficeStore} = require('../src/office-store.cjs');
+const {createOfficeFeatures, createFeatureStore, features, attached} = require('../src/office-features.cjs');
+const contests = require('../src/office-feature-contests.cjs');
+const {roleWithRules} = require('../src/office-task-runtime.cjs');
+const {hasSecret, readRegularSync} = require('../src/solio-member-file.cjs');
+
+const YUHO = {synk_user_id: 'owner-1234567890', display_name: '유호'};
+const OTHER = {synk_user_id: 'tester-1234567890', display_name: '시험 계정'};
+const plain = v => JSON.parse(JSON.stringify(v));
+const sha = v => crypto.createHash('sha256').update(v).digest('hex');
+const made = [];
+after(() => { for (const dir of made) fs.rmSync(dir, {recursive: true, force: true, maxRetries: 5}); });
+function temp(name = 'solio-new4-') {
+  const dir = fs.mkdtempSync(path.join(fs.realpathSync.native(os.tmpdir()), name));
+  made.push(dir);
+  return dir;
+}
+function auth(account = YUHO, generation = 1) {
+  const state = {value: {signedIn: true, sessionGeneration: generation, account}};
+  return {state, get: () => state.value, as(a, g = 1) { state.value = a ? {signedIn: true, sessionGeneration: g, account: a} : {signedIn: false, sessionGeneration: g, account: null}; }};
+}
+const held = (a = YUHO, g = 1) => ({...a, sessionGeneration: g});
+const memberFile = (root, id) => path.join(root, 'm-' + sha(id) + '.json');
+const tokenOf = f => sha(path.resolve(fs.realpathSync.native(f.folder))); // 화면이 본 folderToken
+const leftovers = dir => (fs.existsSync(dir) ? fs.readdirSync(dir).filter(n => n.endsWith('.tmp')) : []);
+
+/* ── 1. 보고 스타일 · 실행 권한 · 처음 안내(기본 6) ── */
+test('prefs: defaults, update, tutorial, feature tutorials and reset are saved per member under a hashed file', async () => {
+  const userData = temp(), a = auth(); let changes = 0;
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 1000, onChanged: () => { changes++; }});
+  assert.deepEqual(plain(await prefs.snapshot()), {ok: true, preferences: {reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], updatedAt: null}});
+  assert.deepEqual(await prefs.update({reportStyle: 'loud'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await prefs.update({permissionMode: 'confirm', other: 1}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await prefs.update({synk_user_id: OTHER.synk_user_id}), {ok: false, code: 'VALUE'}, 'the member never comes from the screen');
+  assert.equal((await prefs.update({reportStyle: 'ultrabrief'})).preferences.reportStyle, 'ultrabrief');
+  assert.deepEqual(await prefs.completeTutorial({reportStyle: 'detailed'}), {ok: false, code: 'VALUE'});
+  const done = await prefs.completeTutorial({reportStyle: 'detailed', permissionMode: 'readonly'});
+  assert.deepEqual([done.preferences.reportStyle, done.preferences.permissionMode, done.preferences.tutorialCompletedAt], ['detailed', 'readonly', 1000]);
+  assert.deepEqual(await prefs.markFeatureSeen('unknown-feature'), {ok: false, code: 'VALUE'});
+  await prefs.markFeatureSeen('contests');
+  await prefs.markFeatureSeen('contests');
+  await prefs.markFeatureSeen('workflows');
+  assert.deepEqual((await prefs.snapshot()).preferences.featureTutorialsSeen, ['contests', 'workflows'], 'no duplicates');
+  const file = memberFile(prefs.root, YUHO.synk_user_id);
+  assert.ok(fs.existsSync(file), 'the file name is the SHA-256 of the member');
+  assert.doesNotMatch(fs.readdirSync(prefs.root).join(','), /owner-1234567890/);
+  const reset = await prefs.resetTutorials();
+  assert.deepEqual([reset.preferences.tutorialCompletedAt, reset.preferences.featureTutorialsSeen, reset.preferences.reportStyle], [null, [], 'detailed']);
+  assert.ok(changes >= 5);
+  assert.deepEqual(leftovers(prefs.root), [], 'no temp file is left');
+  // 다른 회원은 자기 기본값을 본다. 로그아웃하면 아무것도 읽거나 쓰지 않는다
+  a.as(OTHER);
+  assert.equal((await prefs.snapshot()).preferences.reportStyle, 'brief');
+  a.as(null);
+  assert.deepEqual(await prefs.snapshot(), {ok: false, code: 'SIGN_IN_REQUIRED'});
+  assert.deepEqual(await prefs.update({reportStyle: 'brief'}), {ok: false, code: 'SIGN_IN_REQUIRED'});
+  assert.equal(await prefs.promptGuidance(held()), null, 'after logout no guidance from the old member');
+  assert.deepEqual(FEATURE_TUTORIALS, ['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules']);
+});
+
+test('prefs: an account change while writing never renames the old member file into place and leaves no temp file', async () => {
+  const userData = temp(), a = auth();
+  let flip = false;
+  const io = {...fs.promises, open: async (...args) => { const h = await fs.promises.open(...args); if (flip) a.as(OTHER); return h; }};
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get, fsImpl: io});
+  await prefs.snapshot();
+  flip = true;
+  assert.deepEqual(await prefs.update({reportStyle: 'detailed'}), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(fs.existsSync(memberFile(prefs.root, YUHO.synk_user_id)), false, 'nothing written for the old member');
+  assert.deepEqual(leftovers(prefs.root), []);
+  flip = false;
+  assert.equal((await prefs.snapshot()).preferences.reportStyle, 'brief', 'the new member sees only their own defaults (no cached old values)');
+  // 같은 사람이 다시 로그인한 새 회차도 다른 묶음이다
+  const b = auth();
+  let late = false;
+  const io2 = {...fs.promises, realpath: async (...args) => { const r = await fs.promises.realpath(...args); if (late) b.as(YUHO, 2); return r; }};
+  const p2 = createSolioUserPrefs({userData, getAuthState: b.get, fsImpl: io2});
+  await p2.update({reportStyle: 'ultrabrief'});
+  p2.accountChanged();
+  late = true;
+  assert.deepEqual(await p2.snapshot(), {ok: false, code: 'AUTH_CHANGED'}, 'a read that finishes after a new sign-in is dropped');
+});
+
+test('prefs: prompt guidance follows the chosen style and permission and is silent until the member chooses', async () => {
+  const userData = temp(), a = auth();
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get});
+  assert.equal(await prefs.promptGuidance(held()), null, 'nothing chosen yet: the employee prompt stays as it was');
+  await prefs.update({reportStyle: 'ultrabrief', permissionMode: 'readonly'});
+  const text = await prefs.promptGuidance(held());
+  assert.match(text, /보고는 결론과 핵심 숫자 한두 줄로 가장 짧게 적는다\./);
+  assert.match(text, /파일 수정이나 외부 전송은 직접 실행하지 말고 제안과 보고만 적는다\./);
+  assert.equal(await prefs.promptGuidance(held(OTHER)), null, 'a stale or foreign account gets nothing');
+  assert.equal(await prefs.promptGuidance(held(YUHO, 7)), null, 'another login generation gets nothing');
+  assert.deepEqual(guidanceLines({reportStyle: 'detailed', permissionMode: 'auto_scoped'}).length, 2);
+  // 직원 업무 역할: 덧붙일 것이 없으면 그대로, 있으면 역할 아래에 붙는다
+  assert.equal(await roleWithRules(held(), {role: '계약서를 검토한다'}, null), '계약서를 검토한다');
+  assert.equal(await roleWithRules(held(), {role: '계약서를 검토한다'}, async () => null), '계약서를 검토한다');
+  const role = await roleWithRules(held(), {role: '계약서를 검토한다', prohibitions: ['고객 개인정보를 밖으로 보내지 않는다']}, acct => prefs.promptGuidance(acct));
+  assert.match(role, /^계약서를 검토한다\n\n금지 사항\n- 고객 개인정보를 밖으로 보내지 않는다\n\n회원이 정한 보고와 실행 방식\n보고는 결론과 핵심 숫자/);
+});
+
+/* ── 2. 워크플로우 지도(유료 9) ── */
+test('workflow: the catalog, six nodes and four presets are frozen, and the defaults are the recommended preset', async () => {
+  assert.ok(Object.isFrozen(WORKFLOW_MODELS) && WORKFLOW_MODELS.every(Object.isFrozen));
+  assert.ok(Object.isFrozen(WORKFLOW_NODES) && Object.isFrozen(WORKFLOW_PRESETS));
+  assert.deepEqual(WORKFLOW_MODELS.map(m => [m.id, m.vendor, m.tier]), [
+    ['claude-opus-5-5', 'claude', 'high'], ['claude-fable-5-2', 'claude', 'high'], ['claude-haiku-5-5', 'claude', 'light'],
+    ['gpt-6.2-sol-max', 'gpt', 'high'], ['gpt-6.2-astra', 'gpt', 'high'], ['gpt-6-luna', 'gpt', 'light'],
+    ['gemini-4-neon', 'gemini', 'high'], ['gemini-4-carbon-high', 'gemini', 'high']]);
+  assert.deepEqual(WORKFLOW_NODES.map(n => [n.id, n.group, n.defaultModel, n.fallback]), [
+    ['writer', 'work', 'claude-opus-5-5', 'gpt-6.2-astra'], ['reviewPrimary', 'review', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'],
+    ['reviewFinal', 'review', 'claude-fable-5-2', 'claude-opus-5-5'], ['collectDesign', 'collect', 'gpt-6.2-sol-max', 'gemini-4-carbon-high'],
+    ['collectOss', 'collect', 'gemini-4-carbon-high', 'gpt-6.2-sol-max'], ['collectContests', 'collect', 'gpt-6.2-sol-max', 'gemini-4-neon']]);
+  assert.deepEqual(WORKFLOW_PRESETS.map(p => p.id), ['solio_recommended', 'speed_saving', 'gpt_lead', 'claude_lead']);
+  const byId = Object.fromEntries(WORKFLOW_PRESETS.map(p => [p.id, p.assignments]));
+  assert.deepEqual([byId.gpt_lead.writer, byId.gpt_lead.reviewPrimary, byId.gpt_lead.reviewFinal], ['gpt-6.2-astra', 'claude-fable-5-2', 'gemini-4-carbon-high']);
+  assert.deepEqual([byId.claude_lead.writer, byId.claude_lead.reviewPrimary, byId.claude_lead.reviewFinal], ['claude-opus-5-5', 'gpt-6.2-sol-max', 'gemini-4-carbon-high']);
+  assert.ok(Object.values(byId.speed_saving).every(m => WORKFLOW_MODELS.find(x => x.id === m).tier === 'light'), 'the saving preset uses light models');
+  const userData = temp(), a = auth();
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, getSubscriptions: async () => ({claude: true, gpt: true, gemini: true, email: 'x@example.com'})});
+  const snap = await wf.snapshot();
+  assert.deepEqual([snap.ok, snap.preset, snap.warnings, snap.assignments], [true, 'solio_recommended', [], {...DEFAULT_ASSIGNMENTS}]);
+  assert.deepEqual(snap.connected, {claude: true, gpt: true, gemini: true}, 'only the three booleans come through');
+});
+
+test('workflow: same-vendor review and unconnected vendors are warned, presets and resets apply in one click', async () => {
+  const userData = temp(), a = auth();
+  let connected = {claude: true, gpt: true, gemini: false};
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, getSubscriptions: async () => connected});
+  const first = await wf.snapshot();
+  assert.deepEqual(first.warnings.map(w => [w.code, w.node || w.nodes.join('+')]), [['UNCONNECTED_VENDOR', 'collectOss']]);
+  const same = await wf.setAssignment({nodeId: 'reviewPrimary', modelId: 'claude-fable-5-2'});
+  assert.equal(same.ok, true);
+  assert.equal(same.preset, null, 'a custom map has no preset');
+  assert.deepEqual(same.warnings.find(w => w.code === 'SAME_VENDOR_REVIEW'), {code: 'SAME_VENDOR_REVIEW', nodes: ['writer', 'reviewPrimary'], vendor: 'claude',
+    message: '작성과 1차 검수를 같은 회사 모델이 맡고 있어요. 다른 회사 모델로 검수하면 놓친 문제를 더 잘 찾습니다.'});
+  assert.deepEqual(await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-7'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await wf.setAssignment({nodeId: 'boss', modelId: 'gpt-6-luna'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-6-luna', member: OTHER.synk_user_id}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await wf.applyPreset('free_lunch'), {ok: false, code: 'VALUE'});
+  const gpt = await wf.applyPreset('gpt_lead');
+  assert.deepEqual([gpt.preset, gpt.assignments.writer, gpt.warnings.some(w => w.code === 'SAME_VENDOR_REVIEW')], ['gpt_lead', 'gpt-6.2-astra', false]);
+  assert.deepEqual(gpt.warnings.filter(w => w.code === 'UNCONNECTED_VENDOR').map(w => w.node), ['reviewFinal'], 'Gemini 4 Carbon has no subscription');
+  connected = null;
+  assert.deepEqual((await wf.snapshot()).warnings, [], 'unknown connections raise no warning');
+  const back = await wf.reset();
+  assert.deepEqual([back.preset, back.assignments], ['solio_recommended', {...DEFAULT_ASSIGNMENTS}]);
+  // 다른 회원은 자기 지도를 본다
+  await wf.applyPreset('speed_saving');
+  a.as(OTHER);
+  assert.equal((await wf.snapshot()).preset, 'solio_recommended');
+  a.as(null);
+  assert.deepEqual(await wf.applyPreset('claude_lead'), {ok: false, code: 'SIGN_IN_REQUIRED'});
+});
+
+test('workflow: an account change right before the rename writes nothing for the old member', async () => {
+  const userData = temp(), a = auth();
+  let flip = false;
+  const io = {...fs.promises, open: async (...args) => { const h = await fs.promises.open(...args); if (flip) a.as(OTHER); return h; }};
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, fsImpl: io});
+  await wf.snapshot();
+  flip = true;
+  assert.deepEqual(await wf.applyPreset('gpt_lead'), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(fs.existsSync(memberFile(wf.root, YUHO.synk_user_id)), false);
+  assert.deepEqual(leftovers(wf.root), []);
+  flip = false;
+  assert.equal((await wf.snapshot()).preset, 'solio_recommended', 'the new member does not inherit the cached map');
+});
+
+/* ── 3. 공모전 조사관(유료 1) ── */
+const PLAN = ['업종: 교육 서비스', '대상 고객: 직장인', '차별점: 1:1 맞춤 코칭', '상품: 온라인 강의'];
+function seedPlan(userData, member, deptId, {lines = PLAN, at = 1} = {}) {
+  const store = createFeatureStore(userData);
+  const dir = store.dir(member, 'bizplan', deptId);
+  const reads = path.join(dir, 'reads');
+  fs.mkdirSync(reads, {recursive: true});
+  const planFile = path.join(userData, 'plan-' + deptId + '.md');
+  fs.writeFileSync(planFile, lines.join('\n'));
+  const stat = fs.statSync(planFile);
+  fs.writeFileSync(path.join(dir, 'list.json'), JSON.stringify({plan: {path: planFile, outline: []}, data: [], criteria: {mode: 'default', text: ''}}));
+  const id = '20261203T000000Z-00000000-0000-4000-8000-000000000001';
+  fs.writeFileSync(path.join(reads, id + '.json'), JSON.stringify({id, at, status: 'ok', provider: 'claude',
+    plan: {name: 'plan.md', kind: 'md', path: planFile, stat: {size: stat.size, mtimeMs: Math.round(stat.mtimeMs)}}, data: [],
+    paragraphs: lines.map(text => ({text, level: null, toc: false, inTable: false})), sections: [], items: [], notes: []}));
+}
+const CONTESTS = [
+  {title: '2027 예비창업패키지', url: 'https://k-startup.example.kr/notice/101', deadline: '2027-01-20', organizer: '창업진흥원', amount: '최대 1억 원', summary: '예비 창업자 지원'},
+  {title: '에듀테크 혁신 공모전', url: 'https://edutech.example.org/contest?id=7', deadline: '2026.12.30', organizer: '교육청'},
+  {title: '이미 끝난 공모', url: 'https://old.example.com/closed', deadline: '2026-11-01'},
+  {title: '내부망 공고', url: 'https://192.168.0.10/notice'},
+  {title: '평문 공고', url: 'http://plain.example.com/notice'},
+];
+const CID = url => sha(new URL(url).href).slice(0, 16);
+function contestFixture({fetchContests, fetchPage, turn, fetcher, departments, workflowModel, now = () => Date.UTC(2026, 11, 4)} = {}) {
+  const userData = temp();
+  let live = held();
+  const depts = departments || [{id: 'plan01', name: '기획부', folder: path.join(userData, 'plan')}, {id: 'mkt001', name: '마케팅부', folder: path.join(userData, 'mkt')}];
+  const submitted = [];
+  const f = createOfficeFeatures({userData, departments: async () => depts, now,
+    tasks: {featureRows: async () => ({ok: true, tasks: []}), submitFeature: (_a, spec) => { submitted.push(spec); return {ok: true, id: spec.id}; }},
+    isCurrent: x => x.synk_user_id === live?.synk_user_id && x.sessionGeneration === live.sessionGeneration,
+    fetchContests, fetchPage, contestsTurn: turn, fetcher, workflowModel});
+  const a = held();
+  return {userData, f, a, submitted, switchTo: next => { live = next; },
+    act: (action, args, dept = 'plan01') => f.act(a, {feature: 'contests', departmentId: dept, action, args}),
+    snap: (dept = 'plan01') => f.snapshot(a, {feature: 'contests', departmentId: dept})};
+}
+function turnFor(calls, pickAll = true) {
+  return async (prompt, schema, opts) => {
+    calls.push({prompt, schema, opts});
+    const ids = schema.properties.picks.items.properties.id.enum;
+    const base = id => ({id, fit: 80, why: '직장인 교육 사업과 맞습니다.'});
+    const level = opts.level;
+    const picks = (pickAll ? ids : ids.slice(0, 1)).map(id => ({...base(id),
+      ...(level === 1 ? {scale: '최대 1억 원'} : {}),
+      ...(level >= 2 ? {eligibility: ['예비 창업자'], checklist: ['사업계획서'], pros: ['지원금이 큼'], cons: ['경쟁이 셈']} : {}),
+      ...(level === 3 ? {criteria: [{name: '시장성', tip: '직장인 수요 숫자를 앞에 둔다'}], strategy: '1:1 코칭 성과를 앞세운다.', schedule: [{when: '12월 셋째 주', task: '초안 완성'}], draft: '직장인 맞춤 교육 플랫폼.'} : {})}));
+    // 조사관이 지어낸 번호와 주소는 버려져야 한다
+    picks.push({...base('ffffffffffffffff'), url: 'https://evil.example.com/phish'});
+    return {picks};
+  };
+}
+
+test('contests: registered as a paid planning feature next to bizplan and market-demand', () => {
+  assert.equal(features().contests.name, '공모전 조사관');
+  assert.equal(features().contests.tier, 'paid');
+  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests']);
+  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors']);
+});
+
+test('contests: without sources or an injected collector the scan honestly answers NO_SOURCES', async () => {
+  const o = contestFixture();
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  const snap = await o.snap();
+  assert.equal(snap.ok, true, JSON.stringify(snap));
+  assert.deepEqual([snap.sourcesReady, snap.list.level, snap.read], [false, 2, null]);
+  assert.deepEqual(snap.plan.industry, ['교육 서비스'], 'the newest business plan fills the industry');
+  assert.deepEqual(snap.plan.targetCustomers, ['직장인']);
+  assert.ok(snap.list.effective.work.includes('교육 서비스'));
+  assert.deepEqual(await o.act('scan', {}), {ok: false, code: 'NO_SOURCES'});
+  assert.deepEqual(o.submitted, [], 'nothing is queued');
+});
+
+test('contests: level 1, 2 and 3 use their own models and depth, and only verified titles, URLs and deadlines are kept', async () => {
+  const calls = [], asked = [];
+  const o = contestFixture({fetchContests: async brief => { asked.push(brief); return CONTESTS; }, turn: turnFor(calls)});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  const kept = [CID(CONTESTS[0].url), CID(CONTESTS[1].url)];
+  for (const [level, provider, model] of [[1, 'claude', {model: 'haiku'}], [2, 'codex', {effort: 'medium'}], [3, 'codex', {model: 'gpt-6.2-sol', effort: 'max'}], [3, 'claude', {model: 'claude-opus-5-5'}]]) {
+    assert.deepEqual(await o.act('level', {level}), {ok: true, level});
+    const r = await o.act('scan', {provider});
+    assert.equal(r.ok, true, JSON.stringify(r));
+    assert.deepEqual([r.level, r.candidates, r.picks], [level, 2, 2]);
+    const call = calls.at(-1);
+    assert.deepEqual({...call.opts, timeoutMs: undefined}, {...model, level, timeoutMs: undefined}, `level ${level} ${provider} model`);
+    assert.deepEqual(call.schema.properties.picks.items.properties.id.enum.sort(), [...kept].sort(), 'past, private and plain-http notices never reach the AI');
+    const fields = Object.keys(call.schema.properties.picks.items.properties);
+    assert.equal(fields.includes('scale'), level === 1);
+    assert.equal(fields.includes('checklist'), level >= 2);
+    assert.equal(fields.includes('strategy'), level === 3);
+    assert.match(call.prompt, new RegExp(`${level}단계`));
+    const snap = await o.snap();
+    assert.equal(snap.read.level, level);
+    assert.deepEqual(snap.read.picks.map(p => p.url).sort(), [CONTESTS[0].url, new URL(CONTESTS[1].url).href].sort(), 'the made-up URL is dropped');
+    const first = snap.read.picks.find(p => p.id === CID(CONTESTS[0].url));
+    assert.deepEqual([first.title, first.deadline, first.organizer], ['2027 예비창업패키지', '2027-01-20', '창업진흥원'], 'title and deadline come from the notice, not the AI');
+    if (level === 3) assert.deepEqual([first.strategy, first.criteria[0].name, first.schedule.length], ['1:1 코칭 성과를 앞세운다.', '시장성', 1]);
+    if (level === 1) assert.equal(first.checklist, undefined);
+  }
+  assert.equal(asked[0].plan.industry[0], '교육 서비스', 'the collector gets the plan profile');
+  assert.equal(asked[0].about.target, '직장인');
+  assert.equal(calls.at(-1).prompt.includes('owner-1234567890'), false, 'the member number never reaches the AI');
+  // 최신 12개만 남긴다
+  for (let i = 0; i < 12; i++) await o.act('scan', {});
+  const reads = fs.readdirSync(path.join(createFeatureStore(o.userData).dir(YUHO.synk_user_id, 'contests', 'plan01'), 'reads'));
+  assert.equal(reads.length, 12);
+});
+
+test('contests: about, sources, hide and seen are validated, and sources must be public HTTPS without secrets', async () => {
+  const o = contestFixture();
+  assert.deepEqual(await o.act('about-save', {work: '교육', target: '직장인', strength: '코칭'}), {ok: true, about: {work: '교육', target: '직장인', strength: '코칭'}});
+  assert.deepEqual(await o.act('about-save', {work: 'x'.repeat(401)}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('about-save', {work: '줄\n바꿈'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('about-save', {member: OTHER.synk_user_id}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('level', {level: 4}), {ok: false, code: 'VALUE'});
+  for (const bad of ['http://contest.example.com/feed', 'https://localhost/feed', 'https://127.0.0.1/feed', 'https://10.0.0.5/rss', 'https://[::1]/rss',
+    'https://user:pw@contest.example.com/rss', 'https://contest.example.com/rss?token=abc', 'https://contest.example.com/rss?api_key=1', 'https://intranet/rss',
+    'https://printer.local/rss', 'javascript:alert(1)', 'https://contest.example.com:8443/rss']) {
+    assert.deepEqual(await o.act('source-add', {url: bad, label: '나쁜 출처'}), {ok: false, code: 'VALUE'}, bad);
+  }
+  const added = await o.act('source-add', {url: 'https://www.k-startup.example.kr/rss?page=1', label: 'K-스타트업'});
+  assert.equal(added.ok, true);
+  assert.match(added.source.id, /^[a-f0-9]{12}$/);
+  assert.deepEqual(await o.act('source-add', {url: 'https://www.k-startup.example.kr/rss?page=1'}), {ok: true, unchanged: true});
+  for (let i = 1; i < 10; i++) assert.equal((await o.act('source-add', {url: `https://feed${i}.example.com/rss`})).ok, true);
+  assert.deepEqual(await o.act('source-add', {url: 'https://feed11.example.com/rss'}), {ok: false, code: 'LIMIT'}, 'ten sources at most');
+  assert.deepEqual(await o.act('source-remove', {id: added.source.id}), {ok: true});
+  assert.deepEqual(await o.act('source-remove', {id: added.source.id}), {ok: false, code: 'NOT_FOUND'});
+  const cid = CID(CONTESTS[0].url);
+  assert.deepEqual(await o.act('hide', {contestId: cid}), {ok: true});
+  assert.deepEqual((await o.snap()).list.hidden, [cid]);
+  assert.deepEqual(await o.act('unhide', {contestId: cid}), {ok: true});
+  assert.deepEqual(await o.act('hide', {contestId: 'not-an-id'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('seen', {readId: '../../x'}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await o.act('seen', {readId: '20261204T000000Z-00000000-0000-4000-8000-000000000009'}), {ok: false, code: 'NOT_FOUND'}, 'only a real finished read can be seen');
+  assert.deepEqual(await o.act('explode', {}), {ok: false, code: 'VALUE'});
+});
+
+test('contests: public RSS and page sources are read through the safe fetcher, and the scan can also go through the task line', async () => {
+  const rss = `<?xml version="1.0"?><rss version="2.0"><channel><title>공고</title>
+    <item><title>청년 창업 지원사업</title><link>https://www.k-startup.example.kr/n/1</link><description><![CDATA[<b>지원</b> 내용]]></description></item>
+    <item><title>링크 없는 글</title></item></channel></rss>`;
+  const page = '<html><body><a href="/notice/9">2027 교육 혁신 공모전 모집</a> 마감 2027-02-01<a href="https://other.example.com/x">다른 사이트 공고 링크</a></body></html>';
+  const reads = [];
+  const fetcher = {newRun: () => ({read: async url => { reads.push(url); return url.includes('rss') ? {status: 'ok', text: rss, finalUrl: url} : url.includes('blocked') ? {status: 'robots', text: ''} : {status: 'ok', text: page, finalUrl: url}; }})};
+  const calls = [];
+  const o = contestFixture({fetcher, turn: turnFor(calls)});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  await o.act('source-add', {url: 'https://www.k-startup.example.kr/rss'});
+  await o.act('source-add', {url: 'https://contest.example.org/list'});
+  await o.act('source-add', {url: 'https://blocked.example.org/list'});
+  const r = await o.act('scan', {});
+  assert.equal(r.ok, true, JSON.stringify(r));
+  assert.deepEqual(reads.slice(0, 3), ['https://www.k-startup.example.kr/rss', 'https://contest.example.org/list', 'https://blocked.example.org/list']);
+  assert.equal(reads.length, 5, 'level 2 also reads the two thin notices');
+  const snap = await o.snap();
+  assert.deepEqual(snap.read.picks.map(p => p.title).sort(), ['2027 교육 혁신 공모전 모집', '청년 창업 지원사업']);
+  assert.equal(snap.read.picks.find(p => p.title.startsWith('2027')).deadline, '2027-02-01');
+  assert.deepEqual(snap.read.missed.map(m => m.reason), ['robots']);
+  assert.equal(contests.feedCandidates('<!DOCTYPE x [<!ENTITY a "b">]><rss><channel><item><title>&a;</title></item></channel></rss>', 'https://a.example.com/'), null, 'a DOCTYPE feed is refused');
+  // 주입한 차례가 없으면 업무 줄에 맡기고, 업무 줄의 run이 같은 조사를 한다
+  const queued = contestFixture({fetcher});
+  seedPlan(queued.userData, YUHO.synk_user_id, 'plan01');
+  await queued.act('source-add', {url: 'https://www.k-startup.example.kr/rss'});
+  const q = await queued.act('scan', {provider: 'codex'});
+  assert.equal(q.ok, true);
+  assert.deepEqual([queued.submitted[0].feature, queued.submitted[0].provider, queued.submitted[0].departmentId], ['contests', 'codex', 'plan01']);
+  const runCalls = [];
+  const out = await queued.f.run({id: '00000000-0000-4000-8000-0000000000aa', feature: 'contests', provider: 'codex', departmentId: 'plan01', member: YUHO.synk_user_id},
+    {checkpoint: async () => true, signal: new AbortController().signal, progress() {}, changed() {}}, {turn: turnFor(runCalls)});
+  assert.equal(out.alert, true, JSON.stringify(out));
+  assert.deepEqual(runCalls[0].opts.effort, 'medium');
+  assert.equal(runCalls[0].prompt.includes('교육 서비스'), true, 'the task-line run also finds the business plan');
+});
+
+test('contests: an account change during collecting or before saving drops the result and writes nothing', async () => {
+  let o;
+  o = contestFixture({fetchContests: async () => { o.switchTo(held(OTHER)); return CONTESTS; }, turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  assert.deepEqual(await o.act('scan', {}), {ok: false, code: 'AUTH_CHANGED'});
+  const readsDir = path.join(createFeatureStore(o.userData).dir(YUHO.synk_user_id, 'contests', 'plan01'), 'reads');
+  assert.equal(fs.existsSync(readsDir) && fs.readdirSync(readsDir).length, false, 'no read was saved for the old member');
+  // AI 차례 중에 다시 로그인(새 회차)해도 남기지 않는다
+  let p;
+  p = contestFixture({fetchContests: async () => CONTESTS, turn: async (...a) => { const r = await turnFor([])(...a); p.switchTo(held(YUHO, 2)); return r; }});
+  seedPlan(p.userData, YUHO.synk_user_id, 'plan01');
+  assert.deepEqual(await p.act('scan', {}), {ok: false, code: 'AUTH_CHANGED'});
+  const pReads = path.join(createFeatureStore(p.userData).dir(YUHO.synk_user_id, 'contests', 'plan01'), 'reads');
+  assert.equal(fs.existsSync(pReads) && fs.readdirSync(pReads).length, false);
+  // 로그아웃 뒤의 요청은 기능 틀에서 막힌다
+  p.switchTo(null);
+  assert.deepEqual(await p.act('level', {level: 1}), {ok: false, code: 'NOT_ALLOWED'});
+});
+
+test('contests: prepare gives a draft from the verified notice and a token bound to member, department, read and notice', async () => {
+  const o = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  await o.act('level', {level: 3});
+  const r = await o.act('scan', {});
+  const cid = CID(CONTESTS[0].url);
+  const prep = await o.act('prepare', {readId: r.readId, contestId: cid});
+  assert.equal(prep.ok, true, JSON.stringify(prep));
+  assert.deepEqual([prep.draft.title, prep.draft.url, prep.draft.deadline], ['2027 예비창업패키지', CONTESTS[0].url, '2027-01-20']);
+  assert.match(prep.draft.text, /차별화 전략: 1:1 코칭 성과를 앞세운다\./);
+  assert.equal(prep.draftToken, sha([YUHO.synk_user_id, 'plan01', r.readId, cid].join('\n')));
+  assert.notEqual(contests.draftTokenOf(OTHER.synk_user_id, 'plan01', r.readId, cid), prep.draftToken);
+  assert.notEqual(contests.draftTokenOf(YUHO.synk_user_id, 'plan02', r.readId, cid), prep.draftToken);
+  assert.deepEqual(await o.act('prepare', {readId: r.readId, contestId: 'ffffffffffffffff'}), {ok: false, code: 'NOT_FOUND'}, 'a notice the AI made up cannot be prepared');
+  // 기록 파일의 주소를 바꿔 써도 번호와 맞지 않으면 맡기지 않는다
+  const file = path.join(createFeatureStore(o.userData).dir(YUHO.synk_user_id, 'contests', 'plan01'), 'reads', r.readId + '.json');
+  const rec = JSON.parse(fs.readFileSync(file, 'utf8'));
+  rec.picks.find(p => p.id === cid).url = 'https://evil.example.com/phish';
+  fs.writeFileSync(file, JSON.stringify(rec));
+  assert.deepEqual(await o.act('prepare', {readId: r.readId, contestId: cid}), {ok: false, code: 'NOT_FOUND'});
+});
+
+/* ── 4. 직원 특징: 규칙 · MD(유료 3) ── */
+function rulesFixture({io, prefs = true} = {}) {
+  const userData = temp(), a = auth();
+  const folder = path.join(userData, '내 부서 폴더');
+  fs.mkdirSync(folder, {recursive: true});
+  const store = createOfficeStore({userData});
+  const userPrefs = prefs ? createSolioUserPrefs({userData, getAuthState: a.get}) : null;
+  let changes = 0;
+  const rules = createOfficeEmployeeRules({getAuthState: a.get, officeStore: store, solioUserPrefs: userPrefs, fsImpl: io || fs.promises, onChanged: () => { changes++; }});
+  return {userData, a, folder, store, rules, userPrefs, changes: () => changes};
+}
+async function addDept(f, extra = {}) {
+  const r = await f.store.saveDepartment(YUHO.synk_user_id, {name: '법무부', folder: f.folder, role: '계약서를 검토한다', tool: 'claude', ...extra});
+  assert.equal(r.ok, true, JSON.stringify(r));
+  return r.data.departments.at(-1).id;
+}
+
+test('rules: the snapshot shows the effective order, live global rules and the two MD files, with folder names only', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  fs.writeFileSync(path.join(f.folder, 'CLAUDE.md'), '# 법무부 규칙\n계약서는 원본을 고치지 않는다.\n');
+  await f.userPrefs.update({reportStyle: 'ultrabrief', permissionMode: 'readonly'});
+  const s = await f.rules.snapshot(held(), id);
+  assert.equal(s.ok, true, JSON.stringify(s));
+  assert.deepEqual(s.department, {id, name: '법무부', tool: 'claude', role: '계약서를 검토한다', prohibitions: [], kind: 'folder', folderName: '내 부서 폴더'});
+  assert.deepEqual([s.globalRules.reportStyle, s.globalRules.permissionMode, s.globalRules.chosen], ['ultrabrief', 'readonly', true]);
+  assert.match(s.globalRules.guidanceLines[0], /가장 짧게/);
+  assert.deepEqual(s.effectiveOrder.map(e => [e.step, e.kind, e.applied]), [[1, 'global', true], [2, 'department', true], [3, 'markdown', true]]);
+  const claude = s.markdownFiles.find(m => m.fileName === 'CLAUDE.md'), agents = s.markdownFiles.find(m => m.fileName === 'AGENTS.md');
+  assert.deepEqual([claude.exists, claude.readable, claude.sha256, claude.symlinkBlocked, claude.tooLarge], [true, true, sha(fs.readFileSync(path.join(f.folder, 'CLAUDE.md'))), false, false]);
+  assert.deepEqual([agents.exists, agents.readable, agents.content], [false, false, null]);
+  const text = JSON.stringify(s);
+  assert.equal(text.includes(f.userData), false, 'no absolute path reaches the screen');
+  assert.equal(text.includes(f.folder.replace(/\\/g, '\\\\')), false);
+  assert.deepEqual(await f.rules.snapshot(held(), 'nope-404'), {ok: false, code: 'NOT_FOUND'});
+  assert.deepEqual(await f.rules.snapshot(held(), '../x'), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.snapshot(held(OTHER), id), {ok: false, code: 'AUTH_CHANGED'}, 'an account the main process did not hold is refused');
+  f.a.as(null);
+  assert.deepEqual(await f.rules.snapshot(held(), id), {ok: false, code: 'SIGN_IN_REQUIRED'});
+});
+
+test('rules: Windows and POSIX folders are cut to the folder name on every OS', () => {
+  assert.equal(nameOnly('C:\\Users\\유호\\Documents\\법무 부서'), '법무 부서');
+  assert.equal(nameOnly('C:\\Users\\유호\\Documents\\법무 부서\\'), '법무 부서');
+  assert.equal(nameOnly('\\\\server\\share\\팀 폴더'), '팀 폴더');
+  assert.equal(nameOnly('/home/yuho/work/legal'), 'legal');
+  assert.equal(nameOnly('/Users/yuho/Desktop/디자인/'), '디자인');
+  assert.equal(nameOnly(''), '');
+});
+
+test('rules: role and prohibitions are saved atomically, other department fields stay, and secrets are refused', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const before = (await f.store.read(YUHO.synk_user_id)).data.departments[0];
+  const saved = await f.rules.saveDepartmentRules(held(), {departmentId: id, role: '계약서와 약관을 검토한다', prohibitions: ['원본 계약서를 고치지 않는다', '  ', '고객 이름을 밖으로 보내지 않는다']});
+  assert.deepEqual(plain(saved), {ok: true, department: {id, role: '계약서와 약관을 검토한다', prohibitions: ['원본 계약서를 고치지 않는다', '고객 이름을 밖으로 보내지 않는다']}});
+  const after = (await f.store.read(YUHO.synk_user_id)).data.departments[0];
+  assert.deepEqual([after.name, after.folder, after.tool], [before.name, before.folder, before.tool], 'name, folder and tool are kept');
+  assert.deepEqual(after.prohibitions, ['원본 계약서를 고치지 않는다', '고객 이름을 밖으로 보내지 않는다']);
+  const raw = JSON.parse(fs.readFileSync(f.store.fileOf(YUHO.synk_user_id), 'utf8'));
+  assert.deepEqual(raw.departments[0].prohibitions, after.prohibitions, 'stored in office.json');
+  assert.equal((await f.rules.snapshot(held(), id)).effectiveOrder[1].lines.at(-1), '금지: 고객 이름을 밖으로 보내지 않는다');
+  for (const secret of ['키는 sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUV 이다', 'AIzaSyA1234567890abcdefghijklmnopqrstuv', 'ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456', '-----BEGIN PRIVATE KEY-----']) {
+    assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, prohibitions: [secret.slice(0, 200)]}), {ok: false, code: 'SECRET_DETECTED'}, secret);
+    assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, role: secret}), {ok: false, code: 'SECRET_DETECTED'});
+  }
+  assert.equal(hasSecret('sk-하나 둘'), false, 'a short sk- word is not a key');
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, prohibitions: Array(21).fill('하지 않는다')}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, prohibitions: ['가'.repeat(201)]}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, prohibitions: ['제어\u0007글자']}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, role: 'x'.repeat(1001)}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, name: '바꾼 이름'}), {ok: false, code: 'VALUE'});
+  // 비우기
+  const cleared = await f.rules.saveDepartmentRules(held(), {departmentId: id, role: '', prohibitions: []});
+  assert.deepEqual(plain(cleared.department), {id, role: '', prohibitions: []});
+  // 쓰기 직전에 로그인이 바뀌면 쓰지 않는다
+  let flip = true;
+  const guarded = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: {read: (...x) => f.store.read(...x),
+    saveDepartment: (m, input, o) => { if (flip) f.a.as(OTHER); return f.store.saveDepartment(m, input, o); }}});
+  assert.deepEqual(await guarded.saveDepartmentRules(held(), {departmentId: id, role: '바뀌면 안 되는 역할'}), {ok: false, code: 'AUTH_CHANGED'});
+  flip = false;
+  f.a.as(YUHO);
+  assert.equal((await f.store.read(YUHO.synk_user_id)).data.departments[0].role, undefined, 'the role was not written');
+  // 기존 office-store 호환: 꼴이 틀린 금지 사항은 읽을 때 버린다
+  const file = f.store.fileOf(YUHO.synk_user_id);
+  const data = JSON.parse(fs.readFileSync(file, 'utf8'));
+  data.departments[0].prohibitions = ['좋은 줄', 7];
+  fs.writeFileSync(file, JSON.stringify(data));
+  assert.equal((await f.store.read(YUHO.synk_user_id)).data.departments[0].prohibitions, undefined);
+});
+
+test('rules: MD saves need the exact file name, the seen SHA-256, no secrets, and stay inside the department folder', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const md = name => path.join(f.folder, name);
+  for (const fileName of ['README.md', 'claude.md', '../CLAUDE.md', 'sub/CLAUDE.md', 'CLAUDE.md\u0000', '..\\AGENTS.md', 'CLAUDE.MD']) {
+    assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName, content: 'x', expectedSha256: null}), {ok: false, code: 'VALUE'}, fileName);
+  }
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: 'a\u0000b', expectedSha256: null}), {ok: false, code: 'VALUE'});
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: 'x'.repeat(64 * 1024 + 1), expectedSha256: null}), {ok: false, code: 'TOO_LARGE'});
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: 'token: ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ123456', expectedSha256: null}), {ok: false, code: 'SECRET_DETECTED'});
+  assert.equal(fs.existsSync(md('CLAUDE.md')), false);
+  // 새로 만들기(없던 파일은 null), 고치기(본 지문), 낡은 지문은 CONFLICT
+  const created = await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 첫 규칙\n', expectedSha256: null});
+  assert.equal(created.ok, true, JSON.stringify(created));
+  assert.equal(created.file.sha256, sha('# 첫 규칙\n'));
+  assert.equal(fs.readFileSync(md('CLAUDE.md'), 'utf8'), '# 첫 규칙\n');
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 다시', expectedSha256: null}), {ok: false, code: 'CONFLICT'}, 'the file appeared since the screen looked');
+  fs.writeFileSync(md('CLAUDE.md'), '# 편집기에서 고친 글\n');
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 덮어쓰기', expectedSha256: created.file.sha256}), {ok: false, code: 'CONFLICT'});
+  assert.equal(fs.readFileSync(md('CLAUDE.md'), 'utf8'), '# 편집기에서 고친 글\n', 'the other edit is kept');
+  const fresh = (await f.rules.snapshot(held(), id)).markdownFiles[0];
+  const updated = await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 합친 글\n', expectedSha256: fresh.sha256});
+  assert.equal(updated.ok, true);
+  assert.equal(fs.readFileSync(md('CLAUDE.md'), 'utf8'), '# 합친 글\n');
+  assert.ok(f.changes() >= 2);
+  assert.deepEqual(fs.readdirSync(f.folder).filter(n => n.endsWith('.tmp')), [], 'no temp file is left');
+  // 64KB가 넘는 파일은 보이지 않고 고치지 않는다
+  fs.writeFileSync(md('AGENTS.md'), 'y'.repeat(64 * 1024 + 10));
+  const big = (await f.rules.snapshot(held(), id)).markdownFiles.find(m => m.fileName === 'AGENTS.md');
+  assert.deepEqual([big.exists, big.readable, big.tooLarge, big.content], [true, false, true, null]);
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'AGENTS.md', content: '작은 글', expectedSha256: null}), {ok: false, code: 'TOO_LARGE'});
+});
+
+test('rules: a symlinked MD file or a department folder swapped for a junction is refused and the outside file is untouched', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const outside = path.join(f.userData, '바깥');
+  fs.mkdirSync(outside);
+  const victim = path.join(outside, 'secret.md');
+  fs.writeFileSync(victim, '바깥 파일');
+  let fileLink = true;
+  try { fs.symlinkSync(victim, path.join(f.folder, 'CLAUDE.md'), 'file'); } catch (e) { if (!['EPERM', 'EACCES'].includes(e.code)) throw e; fileLink = false; }
+  if (fileLink) {
+    const s = await f.rules.snapshot(held(), id);
+    const claude = s.markdownFiles.find(m => m.fileName === 'CLAUDE.md');
+    assert.deepEqual([claude.symlinkBlocked, claude.readable, claude.content], [true, false, null]);
+    assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '덮어쓰기', expectedSha256: sha('바깥 파일')}), {ok: false, code: 'SYMLINK'});
+    assert.equal(fs.readFileSync(victim, 'utf8'), '바깥 파일');
+    fs.unlinkSync(path.join(f.folder, 'CLAUDE.md'));
+  }
+  // 하드 링크도 다른 곳의 파일이라 거부한다
+  fs.linkSync(victim, path.join(f.folder, 'AGENTS.md'));
+  assert.equal((await f.rules.snapshot(held(), id)).markdownFiles.find(m => m.fileName === 'AGENTS.md').symlinkBlocked, true);
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'AGENTS.md', content: '덮어쓰기', expectedSha256: sha('바깥 파일')}), {ok: false, code: 'SYMLINK'});
+  assert.equal(fs.readFileSync(victim, 'utf8'), '바깥 파일');
+  fs.unlinkSync(path.join(f.folder, 'AGENTS.md'));
+  // 부서 폴더를 정션(Linux · macOS는 심볼릭 링크)으로 바꾼다
+  fs.renameSync(f.folder, f.folder + '-old');
+  fs.symlinkSync(outside, f.folder, 'junction');
+  const s2 = await f.rules.snapshot(held(), id);
+  assert.equal(s2.ok, true);
+  assert.equal(s2.folderState, 'symlink');
+  assert.ok(s2.markdownFiles.every(m => m.content === null));
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '바깥에 쓰기', expectedSha256: null}), {ok: false, code: 'SYMLINK'});
+  assert.equal(fs.existsSync(path.join(outside, 'CLAUDE.md')), false, 'nothing is written behind the junction');
+});
+
+test('rules: an account change before the swap writes nothing, and one after it answers AUTH_CHANGED without rolling back over other edits', async () => {
+  let flipOn = null;
+  const box = {};
+  const io = {...fs.promises,
+    open: async (...args) => { const h = await fs.promises.open(...args); if (flipOn === 'open' && String(args[0]).endsWith('.tmp')) box.f.a.as(OTHER); return h; },
+    renameSync: (from, to) => { fs.renameSync(from, to); if (flipOn === 'rename') box.f.a.as(YUHO, 2); }};
+  const f = box.f = rulesFixture({io});
+  const id = await addDept(f);
+  const file = path.join(f.folder, 'CLAUDE.md');
+  fs.writeFileSync(file, '# 원래 손님 글\n');
+  const seen = sha('# 원래 손님 글\n');
+  flipOn = 'open';
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 옛 회원 글', expectedSha256: seen}), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(fs.readFileSync(file, 'utf8'), '# 원래 손님 글\n');
+  assert.deepEqual(fs.readdirSync(f.folder).filter(n => n.endsWith('.tmp')), []);
+  f.a.as(YUHO);
+  flipOn = 'rename';
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 제때 저장한 글', expectedSha256: seen}), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(fs.readFileSync(file, 'utf8'), '# 제때 저장한 글', 'the save landed while the member was still signed in and is never undone');
+  // N1-P1-11: 답을 만들려고 파일을 다시 본 뒤에 로그인이 바뀌어도 AUTH_CHANGED다
+  f.a.as(YUHO); flipOn = null;
+  const late = {...fs.promises, lstat: async (p, o) => { const r = await fs.promises.lstat(p, o); if (p === file && !o) f.a.as(OTHER); return r; }};
+  const r2 = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: f.store, fsImpl: late});
+  assert.deepEqual(await r2.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 세 번째', expectedSha256: sha('# 제때 저장한 글')}), {ok: false, code: 'AUTH_CHANGED'});
+  // 계정 전환 신호가 오면 같은 로그인 값이어도 시작해 둔 저장은 파일을 바꾸지 않는다
+  f.a.as(YUHO);
+  let r3;
+  const signal = {...fs.promises, open: async (...args) => { const h = await fs.promises.open(...args); if (String(args[0]).endsWith('.tmp')) r3.accountChanged(); return h; }};
+  r3 = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: f.store, fsImpl: signal});
+  assert.deepEqual(await r3.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 네 번째', expectedSha256: sha('# 세 번째')}), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(fs.readFileSync(file, 'utf8'), '# 세 번째');
+  f.a.as(null);
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '# 로그아웃 뒤', expectedSha256: seen}), {ok: false, code: 'SIGN_IN_REQUIRED'});
+});
+
+/* ── 교차 검수 N1 회귀(12-04) ── */
+const junction = (to, at) => fs.symlinkSync(to, at, 'junction');
+
+test('N1-P0-1: a junction above the department folder is refused, and a file swapped between the check and the open is not read', async () => {
+  const f = rulesFixture();
+  const outer = path.join(f.userData, 'real', 'team');
+  fs.mkdirSync(outer, {recursive: true});
+  fs.writeFileSync(path.join(outer, 'CLAUDE.md'), '바깥 글');
+  junction(path.join(f.userData, 'real'), path.join(f.userData, 'linked'));
+  const r = await f.store.saveDepartment(YUHO.synk_user_id, {name: '링크부', folder: path.join(f.userData, 'linked', 'team')});
+  const id = r.data.departments.at(-1).id;
+  const s = await f.rules.snapshot(held(), id);
+  assert.deepEqual([s.folderState, s.folderToken, s.markdownFiles.every(m => m.content === null)], ['symlink', null, true]);
+  assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'AGENTS.md', content: 'x', expectedSha256: null}), {ok: false, code: 'SYMLINK'});
+  // 이름을 확인한 뒤 열기 전에 다른 파일로 바뀐 경우
+  const g = rulesFixture({io: {...fs.promises, open: async (p, ...rest) => {
+    if (String(p).endsWith('CLAUDE.md')) { fs.renameSync(p, p + '.old'); fs.writeFileSync(p, '바꿔치기한 글'); }
+    return fs.promises.open(p, ...rest);
+  }}});
+  const gid = await addDept(g);
+  fs.writeFileSync(path.join(g.folder, 'CLAUDE.md'), '원래 글');
+  const m = (await g.rules.snapshot(held(), gid)).markdownFiles[0];
+  assert.deepEqual([m.symlinkBlocked, m.content], [true, null]);
+});
+
+test('N1-P0-2: linked preference folders and hard-linked member files are neither read nor written', async () => {
+  for (const make of [createSolioUserPrefs, createSolioWorkflowConfig]) {
+    const userData = temp(), a = auth(), svc = make({userData, getAuthState: a.get});
+    const write = () => (svc.update ? svc.update({reportStyle: 'detailed'}) : svc.applyPreset('gpt_lead'));
+    const outside = path.join(userData, 'outside');
+    fs.mkdirSync(outside);
+    junction(outside, svc.root);
+    assert.deepEqual(await svc.snapshot(), {ok: false, code: 'STORAGE'});
+    assert.deepEqual(await write(), {ok: false, code: 'STORAGE'});
+    assert.deepEqual(fs.readdirSync(outside), []);
+    fs.unlinkSync(svc.root);
+    fs.mkdirSync(svc.root);
+    const other = memberFile(svc.root, OTHER.synk_user_id);
+    fs.writeFileSync(other, '{"reportStyle":"detailed"}');
+    fs.linkSync(other, memberFile(svc.root, YUHO.synk_user_id));
+    assert.deepEqual(await svc.snapshot(), {ok: false, code: 'STORAGE'});
+    assert.deepEqual(await write(), {ok: false, code: 'STORAGE'});
+    assert.equal(fs.readFileSync(other, 'utf8'), '{"reportStyle":"detailed"}');
+    assert.deepEqual(leftovers(svc.root), []);
+  }
+});
+
+test('N1-P0-2: a member file that appears as a link while saving is not replaced', async () => {
+  const userData = temp(), a = auth();
+  const victim = path.join(userData, 'victim.json');
+  fs.writeFileSync(victim, '원본');
+  let svc;
+  const io = {...fs.promises, open: async (p, ...rest) => { if (String(p).endsWith('.tmp')) fs.linkSync(victim, memberFile(svc.root, YUHO.synk_user_id)); return fs.promises.open(p, ...rest); }};
+  svc = createSolioUserPrefs({userData, getAuthState: a.get, fsImpl: io});
+  assert.deepEqual(await svc.update({reportStyle: 'detailed'}), {ok: false, code: 'STORAGE'});
+  assert.equal(fs.readFileSync(victim, 'utf8'), '원본');
+  assert.deepEqual(leftovers(svc.root), []);
+});
+
+test('N1-P0-3: the sign-in check and the swap are one synchronous step, and accountChanged stops a started save', async () => {
+  for (const make of [createSolioUserPrefs, createSolioWorkflowConfig]) {
+    const userData = temp(), a = auth();
+    let svc, signal = false, checks = 0, turns = 0, checksAtRename = null, pending = false;
+    const io = {...fs.promises,
+      open: async (p, ...rest) => { const h = await fs.promises.open(p, ...rest); if (signal && String(p).endsWith('.tmp')) svc.accountChanged(); return h; },
+      renameSync: (from, to) => { checksAtRename = {checks, turns, pending}; fs.renameSync(from, to); },
+      rename: async () => { throw Error('the async rename must not be used'); }};
+    // 로그인을 볼 때마다 마이크로태스크를 하나 건다. 마지막 확인과 rename 사이에 기다림이 있으면 그것이 먼저 돌아 pending이 풀린다
+    const getAuthState = () => { checks++; pending = true; queueMicrotask(() => { turns++; pending = false; }); return a.get(); };
+    svc = make({userData, getAuthState, fsImpl: io});
+    const write = () => (svc.update ? svc.update({reportStyle: 'detailed'}) : svc.applyPreset('gpt_lead'));
+    signal = true;
+    assert.deepEqual(await write(), {ok: false, code: 'AUTH_CHANGED'});
+    assert.deepEqual(fs.readdirSync(svc.root), [], 'nothing was written');
+    signal = false;
+    assert.equal((await write()).ok, true);
+    assert.equal(checksAtRename.pending, true, 'no turn of the event loop ran after the last sign-in check');
+  }
+});
+
+test('N1-P0-4: an already seen feature still answers AUTH_CHANGED when the sign-in moved meanwhile', async () => {
+  const userData = temp(), a = auth();
+  const svc = createSolioUserPrefs({userData, getAuthState: a.get});
+  await svc.markFeatureSeen('contests');
+  const job = svc.markFeatureSeen('contests'), snap = svc.snapshot();
+  Promise.resolve().then(() => {}).then(() => a.as(YUHO, 2));
+  assert.deepEqual(await job, {ok: false, code: 'AUTH_CHANGED'});
+  assert.deepEqual(await snap, {ok: false, code: 'AUTH_CHANGED'});
+});
+
+test('N1-P0-5: a file another editor creates or changes at the last moment is a CONFLICT and is kept', async () => {
+  const hook = {at: null};
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const file = path.join(f.folder, 'CLAUDE.md');
+  let n = 0;
+  const store = {saveDepartment: (...x) => f.store.saveDepartment(...x), read: async (...x) => { const r = await f.store.read(...x); if (++n === 2) hook.at?.(); return r; }};
+  const rules = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: store});
+  hook.at = () => fs.writeFileSync(file, '편집기가 만든 글');
+  assert.deepEqual(await rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '새 글', expectedSha256: null}), {ok: false, code: 'CONFLICT'});
+  assert.equal(fs.readFileSync(file, 'utf8'), '편집기가 만든 글');
+  n = 0;
+  hook.at = () => fs.writeFileSync(file, '편집기가 고친 글');
+  assert.deepEqual(await rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '새 글', expectedSha256: sha('편집기가 만든 글')}), {ok: false, code: 'CONFLICT'});
+  assert.equal(fs.readFileSync(file, 'utf8'), '편집기가 고친 글');
+  assert.deepEqual(fs.readdirSync(f.folder), ['CLAUDE.md'], 'no temp file is left');
+});
+
+test('N1-P0-6: the folder token blocks a save after the department moved to another project', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const s = await f.rules.snapshot(held(), id);
+  assert.equal(s.folderToken, sha(fs.realpathSync.native(f.folder)));
+  const other = path.join(f.userData, '다른 프로젝트');
+  fs.mkdirSync(other);
+  const save = token => f.rules.saveMarkdown(held(), {departmentId: id, fileName: 'CLAUDE.md', content: '새 글', expectedSha256: null, ...(token === undefined ? {} : {expectedFolderToken: token})});
+  for (const bad of ['abc', undefined, null, 'A'.repeat(64)]) assert.deepEqual(await save(bad), {ok: false, code: 'VALUE'});
+  await f.store.saveDepartment(YUHO.synk_user_id, {id, folder: other});
+  assert.deepEqual(await save(s.folderToken), {ok: false, code: 'CONFLICT'});
+  assert.deepEqual(fs.readdirSync(other), []);
+  assert.equal((await save((await f.rules.snapshot(held(), id)).folderToken)).ok, true);
+  // 저장하는 도중에 폴더가 바뀌어도 쓰지 않는다
+  let n = 0;
+  const store = {saveDepartment: (...x) => f.store.saveDepartment(...x), read: async (...x) => { if (++n === 2) await f.store.saveDepartment(YUHO.synk_user_id, {id, folder: f.folder}); return f.store.read(...x); }};
+  const rules = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: store});
+  assert.deepEqual(await rules.saveMarkdown(held(), {expectedFolderToken: sha(fs.realpathSync.native(other)), departmentId: id, fileName: 'AGENTS.md', content: '새 글', expectedSha256: null}), {ok: false, code: 'CONFLICT'});
+  assert.equal(fs.existsSync(path.join(other, 'AGENTS.md')) || fs.existsSync(path.join(f.folder, 'AGENTS.md')), false);
+});
+
+test('N1-P0-8: a CP949 MD file is reported as unreadable and never overwritten, and a UTF-8 BOM is kept', async () => {
+  const f = rulesFixture();
+  const id = await addDept(f);
+  const file = path.join(f.folder, 'CLAUDE.md'), cp949 = Buffer.from([0xb0, 0xa1, 0xb3, 0xaa]);
+  fs.writeFileSync(file, cp949);
+  const m = (await f.rules.snapshot(held(), id)).markdownFiles[0];
+  assert.deepEqual([m.exists, m.readable, m.encodingBlocked, m.content, m.sha256], [true, false, true, null, null]);
+  for (const expectedSha256 of [null, sha(cp949)]) assert.deepEqual(await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '새 글', expectedSha256}), {ok: false, code: 'ENCODING_UNSUPPORTED'});
+  assert.deepEqual(fs.readFileSync(file), cp949);
+  fs.writeFileSync(file, '\ufeff# 글');
+  assert.equal((await f.rules.snapshot(held(), id)).markdownFiles[0].content, '\ufeff# 글');
+});
+
+test('N1-P1-12 and P1-13: the file mode survives a save, and a POSIX folder name keeps its backslash', async () => {
+  assert.equal(nameOnly('/projects/round\\2026'), 'round\\2026');
+  assert.equal(nameOnly('/projects/round\\2026/'), 'round\\2026');
+  assert.equal(nameOnly('D:/work/legal/'), 'legal');
+  // 실제 mode는 POSIX에서만 남는다. Windows에서는 chmod를 부르지 않는 것까지만 본다
+  const modes = [];
+  const f = rulesFixture({io: {...fs.promises, chmodSync: () => { throw Error('the mode is never set by path'); }, fchmodSync: (fd, mode) => { modes.push([typeof fd, mode]); fs.fchmodSync(fd, mode); }}});
+  const id = await addDept(f), file = path.join(f.folder, 'CLAUDE.md');
+  fs.writeFileSync(file, '글');
+  if (process.platform !== 'win32') fs.chmodSync(file, 0o664);
+  assert.equal((await f.rules.saveMarkdown(held(), {expectedFolderToken: tokenOf(f), departmentId: id, fileName: 'CLAUDE.md', content: '새 글', expectedSha256: sha('글')})).ok, true);
+  assert.deepEqual(modes, process.platform === 'win32' ? [] : [['number', 0o664]]);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(file).mode & 0o777, 0o664);
+});
+
+test('N1-P1-1: the chosen permission and guidance come together, and nothing is sent before the member chooses', async () => {
+  const userData = temp(), a = auth();
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get});
+  assert.equal(await prefs.executionPolicy(held()), null);
+  await prefs.update({permissionMode: 'readonly'});
+  const policy = await prefs.executionPolicy(held());
+  assert.deepEqual([policy.permissionMode, policy.guidance], ['readonly', await prefs.promptGuidance(held())]);
+  assert.equal(await prefs.executionPolicy(held(OTHER)), null);
+  assert.match(await roleWithRules(held(), {role: '검토'}, async () => policy), /^검토\n\n회원이 정한 보고와 실행 방식\n/);
+});
+
+test('N1-P1-4: seeing or resetting a tutorial is not choosing, while a finished tutorial from an older file is', async () => {
+  const userData = temp(), a = auth();
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get, now: () => 5000});
+  const chosen = async () => (await prefs.rulesFor(held())).chosen;
+  await prefs.markFeatureSeen('contests');
+  await prefs.resetTutorials();
+  assert.deepEqual([await chosen(), await prefs.promptGuidance(held())], [false, null]);
+  await prefs.update({reportStyle: 'brief'});
+  assert.equal(await chosen(), true);
+  await prefs.resetTutorials();
+  assert.equal(await chosen(), true, 'resetting tutorials keeps the choice');
+  assert.equal(JSON.parse(fs.readFileSync(memberFile(prefs.root, YUHO.synk_user_id), 'utf8')).prefsChosenAt, 5000);
+  fs.writeFileSync(memberFile(prefs.root, OTHER.synk_user_id), JSON.stringify({v: 1, reportStyle: 'detailed', permissionMode: 'readonly', tutorialCompletedAt: 77, featureTutorialsSeen: [], updatedAt: 99}));
+  a.as(OTHER);
+  assert.equal((await prefs.executionPolicy(held(OTHER))).permissionMode, 'readonly');
+});
+
+test('N1-P1-3: a member without access cannot read or change the workflow map', async () => {
+  const userData = temp(), a = auth();
+  let ok = false;
+  const asked = [];
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, allowed: async account => { asked.push(account); return ok; }});
+  const no = {ok: false, code: 'NOT_ALLOWED'};
+  assert.deepEqual([await wf.snapshot(), await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-6-luna'}), await wf.applyPreset('gpt_lead'), await wf.reset()], [no, no, no, no]);
+  assert.deepEqual(asked[0], {synk_user_id: YUHO.synk_user_id, sessionGeneration: 1});
+  assert.equal(fs.existsSync(wf.root), false);
+  ok = true;
+  assert.equal((await wf.applyPreset('gpt_lead')).ok, true);
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.2-sol-max');
+  ok = false;
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
+  const broken = createSolioWorkflowConfig({userData, getAuthState: a.get, allowed: async () => { throw Error('x'); }});
+  assert.deepEqual(await broken.snapshot(), no, 'an unknown answer is a refusal');
+  const moved = createSolioWorkflowConfig({userData, getAuthState: a.get, allowed: async () => { a.as(OTHER); return true; }});
+  assert.deepEqual(await moved.snapshot(), {ok: false, code: 'AUTH_CHANGED'});
+});
+
+test('N1-P1-2: only a model the member picked for contests changes the scan, and another vendor keeps the level model', async () => {
+  const userData = temp(), a = auth();
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get});
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), null, 'the recommended default is not a choice');
+  await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-6-luna'});
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
+  await wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6.2-sol-max'});
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), 'gpt-6.2-sol-max');
+  assert.equal(await wf.assignedModel(held(OTHER), 'collectContests'), null);
+  await wf.reset();
+  assert.equal(await wf.assignedModel(held(), 'collectContests'), null);
+  for (const [model, provider, want] of [['claude-opus-5-5', 'claude', {model: 'claude-opus-5-5'}], ['claude-fable-5-2', 'claude', {model: 'claude-fable-5-2'}], ['claude-haiku-5-5', 'claude', {model: 'haiku'}],
+    ['gpt-6.2-sol-max', 'codex', {model: 'gpt-6.2-sol', effort: 'max'}], ['gpt-6.2-astra', 'codex', {model: 'gpt-6.2-astra', effort: 'high'}], ['gpt-6-luna', 'codex', {model: 'gpt-6-luna', effort: 'low'}],
+    ['gemini-4-neon', 'codex', {effort: 'medium'}], ['claude-opus-5-5', 'codex', {effort: 'medium'}], ['gpt-6-luna', 'claude', {}], [null, 'codex', {effort: 'medium'}]]) {
+    const calls = [], asked = [];
+    const o = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor(calls), workflowModel: async (account, node) => { asked.push([account.synk_user_id, node]); return model; }});
+    seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+    assert.equal((await o.act('scan', {provider})).ok, true);
+    const {timeoutMs, level, ...opts} = calls[0].opts;
+    assert.deepEqual([opts, asked], [want, [[YUHO.synk_user_id, 'collectContests']]], `${model} on ${provider}`);
+    await o.f.run({id: '00000000-0000-4000-8000-0000000000ab', feature: 'contests', provider, departmentId: 'plan01', member: YUHO.synk_user_id},
+      {checkpoint: async () => true, signal: new AbortController().signal, progress() {}, changed() {}}, {turn: turnFor(calls)});
+    assert.deepEqual([calls[1].opts.model, calls[1].opts.effort], [want.model, want.effort], 'the task line uses it too');
+  }
+});
+
+const readsDirOf = o => path.join(createFeatureStore(o.userData).dir(YUHO.synk_user_id, 'contests', 'plan01'), 'reads');
+test('N1-P0-7: pruning never deletes files behind a linked reads folder', async () => {
+  const o = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  const dir = readsDirOf(o), outside = path.join(o.userData, 'outside');
+  fs.mkdirSync(outside);
+  fs.mkdirSync(path.dirname(dir), {recursive: true});
+  const names = Array.from({length: 15}, (_, i) => `202612${String(i + 1).padStart(2, '0')}T000000Z-00000000-0000-4000-8000-000000000001.json`);
+  for (const n of names) fs.writeFileSync(path.join(outside, n), '{}');
+  junction(outside, dir);
+  const store = createFeatureStore(o.userData), f = {d: path.dirname(dir), reads: dir};
+  await contests.pruneReads(store, f, fs.promises);
+  assert.deepEqual(await o.act('scan', {}), {ok: false, code: 'STORAGE'});
+  assert.deepEqual(fs.readdirSync(outside), names, 'nothing is deleted or written outside');
+  // 부서 폴더까지 가는 길이 정션이어도 같다
+  fs.unlinkSync(dir);
+  fs.rmSync(path.dirname(path.dirname(dir)), {recursive: true, force: true});
+  const away = path.join(o.userData, 'away');
+  fs.mkdirSync(path.join(away, 'plan01'), {recursive: true});
+  fs.renameSync(outside, path.join(away, 'plan01', 'reads'));
+  junction(away, path.dirname(path.dirname(dir)));
+  await contests.pruneReads(store, f, fs.promises);
+  assert.equal(fs.readdirSync(path.join(away, 'plan01', 'reads')).length, 15);
+});
+
+test('N1-P1-5: each HTML notice keeps its own link and date', () => {
+  const rows = html => contests.pageCandidates(html, 'https://c.example.org/').map(r => [r.url.slice(-2), r.deadline]);
+  assert.deepEqual(rows('<li><a href="/1">첫 번째 공모전 모집</a></li><li><a href="/2">두 번째 공모전 모집</a> 2027-01-02</li><li><a href="/3">세 번째 공모전 모집</a><a href="/4">네 번째 공모전 모집</a><b>2027-03-04</b></li>'),
+    [['/1', null], ['/2', '2027-01-02'], ['/3', null], ['/4', '2027-03-04']]);
+  for (const end of ['</li>', '</tr>', '</article>', '</div>']) assert.deepEqual(rows(`<a href="/1">첫 번째 공모전 모집</a>${end}2027-05-05`), [['/1', null]], end);
+  assert.deepEqual(rows('<a href="/0">닫지 않은 링크 <a href="/1">첫 번째 공모전 모집</a>'), [['/1', null]]);
+  assert.deepEqual(rows('<a href="/1">첫 번째 공모전 모집</a>' + ' '.repeat(191) + '2027-01-29'), [['/1', null]], 'a date cut at 200 characters is dropped');
+});
+
+test('N1-P1-6: feeds with a BOM, comments and namespace prefixes are found and read', () => {
+  const atom = '﻿<!-- 만든 곳 --><?xml version="1.0"?>\n<!-- a --><!-- b -->\n<atom:feed xmlns:atom="http://www.w3.org/2005/Atom"><atom:entry><atom:title>접두사 공고</atom:title><atom:link href="/n/7"/><atom:summary>요약</atom:summary></atom:entry></atom:feed>';
+  assert.equal(contests.isFeed(atom), true);
+  assert.deepEqual(contests.feedCandidates(atom, 'https://a.example.org/feed').map(r => [r.title, r.url, r.summary]), [['접두사 공고', 'https://a.example.org/n/7', '요약']]);
+  assert.equal(contests.isFeed('<rdf:RDF xmlns:rdf="x">'), true);
+  assert.equal(contests.isFeed('<!-- <rss> --><html><body>'), false);
+  assert.equal(contests.isFeed('<!DOCTYPE html><html>'), false);
+});
+
+test('N1-P1-7: levels 2 and 3 read the notice pages of thin candidates, mark the unread ones and tell the AI not to invent', async () => {
+  for (const [level, max] of [[1, 0], [2, 6], [3, 10]]) {
+    const read = [], calls = [];
+    const html = Array.from({length: 12}, (_, i) => `<li><a href="/n/${i}">공모전 공고 번호 ${i} 모집</a></li>`).join('');
+    const fetcher = {newRun: () => ({read: async url => {
+      read.push(url);
+      if (url.endsWith('/list')) return {status: 'ok', text: html, finalUrl: url};
+      if (url.endsWith('/n/1')) return {status: 'login'};
+      if (url.endsWith('/n/2')) return {status: 'ok', text: '<p>' + '내부망 글입니다. '.repeat(20), finalUrl: 'https://10.0.0.1/x'};
+      return {status: 'ok', text: '<script>bad()</script><p>지원 자격은 예비 창업자이며 심사는 발표 평가로 합니다. ' + '가'.repeat(2000), finalUrl: url};
+    }})};
+    const o = contestFixture({fetcher, turn: turnFor(calls)});
+    seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+    await o.act('level', {level});
+    await o.act('source-add', {url: 'https://c.example.org/list'});
+    assert.equal((await o.act('scan', {})).ok, true);
+    assert.equal(read.length - 1, max, 'level ' + level);
+    const prompt = calls[0].prompt, unread = prompt.split('(상세 원문을 읽지 못함)').length - 1;
+    assert.equal(prompt.includes('예비 창업자이며 심사는'), level >= 2);
+    assert.equal(prompt.includes('bad()') || prompt.includes('내부망 글'), false);
+    assert.equal(unread, level === 1 ? 0 : 12 - max + 2);
+    assert.equal(/지어내지 말고 「공고 원문 확인 필요」/.test(prompt), level >= 2);
+    if (level === 2) assert.ok(Math.max(...prompt.split('\n').map(l => l.length)) < 1700, 'a notice is cut to 1,200 characters');
+    const picks = (await o.snap()).read.picks;
+    assert.equal(picks.some(p => p.detailUnavailable), level >= 2);
+  }
+  // 어댑터가 상세 글을 주면 그대로 쓴다
+  const calls = [];
+  const o = contestFixture({fetchContests: async () => [{...CONTESTS[0], detail: '어댑터가 준 상세 공고'}], turn: turnFor(calls)});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  assert.equal((await o.act('scan', {})).ok, true);
+  assert.match(calls[0].prompt, /상세 공고: 어댑터가 준 상세 공고/);
+  assert.doesNotMatch(calls[0].prompt, /읽지 못함/);
+});
+
+test('N1-P1-8, P2-1 and P2-3: failed sources keep the last good result, broken history is skipped, and only a good read can be seen', async () => {
+  let down = false;
+  const fetcher = {newRun: () => ({read: async url => down ? {status: 'timeout'} : {status: 'ok', text: '<a href="/n/1">2027 교육 공모전 모집</a>', finalUrl: url}})};
+  const o = contestFixture({fetcher, turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  await o.act('source-add', {url: 'https://c.example.org/list'});
+  const good = await o.act('scan', {});
+  down = true;
+  for (let i = 0; i < 14; i++) {
+    const r = await o.act('scan', {});
+    assert.deepEqual([r.ok, r.code], [false, 'SOURCES_FAILED']);
+  }
+  let s = await o.snap();
+  assert.deepEqual([s.read.id, s.last.status, s.last.reason], [good.readId, 'failed', 'SOURCES_FAILED']);
+  assert.equal(fs.readdirSync(readsDirOf(o)).length, 13, 'the newest twelve and the last good one');
+  // 더 새로운 이력이 깨져 있어도 앞의 정상 이력을 찾는다
+  const id = day => `203001${day}T000000Z-00000000-0000-4000-8000-000000000001`;
+  const broken = (day, doc) => fs.writeFileSync(path.join(readsDirOf(o), id(day) + '.json'), JSON.stringify(doc));
+  broken('01', {v: 1, id: id('01'), at: 1, status: 'ok', picks: 'x'});
+  broken('02', {v: 1, id: id('02'), at: 1, status: 'ok', picks: [null]});
+  broken('03', {v: 1, id: id('03'), at: 1, status: 'ok', picks: [{id: 'a'.repeat(16), title: 't', url: 'u', checklist: 'x'}]});
+  broken('04', 'x');
+  s = await o.snap();
+  assert.deepEqual([s.ok, s.read.id, s.last.reason], [true, good.readId, 'SOURCES_FAILED']);
+  assert.deepEqual(await o.act('prepare', {readId: id('02'), contestId: 'a'.repeat(16)}), {ok: false, code: 'NOT_FOUND'});
+  for (const bad of [id('02'), id('09'), s.last.id]) assert.deepEqual(await o.act('seen', {readId: bad}), {ok: false, code: 'NOT_FOUND'});
+  assert.equal((await o.snap()).unseen, true);
+  assert.deepEqual(await o.act('seen', {readId: good.readId}), {ok: true});
+  assert.equal((await o.snap()).unseen, false);
+});
+
+test('N1-P1-9: a deadline with a time zone becomes the Seoul day, and a plain date stays', async () => {
+  for (const [raw, want] of [['2026-12-03T18:00:00Z', '2026-12-04'], ['2026-12-03T14:59:59Z', '2026-12-03'], ['2026-12-03T18:00:00+00:00', '2026-12-04'], ['2026-12-03T18:00:00+0900', '2026-12-03'],
+    ['2026-12-03 18:00:00Z', '2026-12-04'], ['Thu, 03 Dec 2026 18:00:00 GMT', '2026-12-04'], ['Thu, 03 Dec 2026 18:00:00 +0000', '2026-12-04'], ['2026-12-09', '2026-12-09'], ['2026.12.09', '2026-12-09'],
+    ['2026년 12월 9일', '2026-12-09'], ['2026-12-09 10:00-12:00', '2026-12-09'], ['2026-12-09T23:00:00', '2026-12-09'], ['2026-02-31', null], ['모름', null]]) assert.equal(contests.dayOf(raw), want, raw);
+  const o = contestFixture({fetchContests: async () => [{title: '오늘 새벽 마감 공모', url: 'https://c.example.org/1', deadline: '2026-12-03T18:00:00Z'}], turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  assert.equal((await o.act('scan', {})).candidates, 1, 'still open on the Seoul day');
+});
+
+test('N1-P1-10: a very long draft keeps the confirmation sentence', () => {
+  const long = Array.from({length: 8}, () => '가'.repeat(200));
+  const text = contests.draftText({title: '공모', url: 'https://c.example.org/1', deadline: null, why: '나'.repeat(400), eligibility: long, checklist: long, strategy: '다'.repeat(600),
+    criteria: Array.from({length: 8}, () => ({name: '라'.repeat(100), tip: '마'.repeat(300)})), schedule: Array.from({length: 5}, () => ({when: '바'.repeat(60), task: '사'.repeat(200)})), draft: '아'.repeat(1200)});
+  assert.equal(text.length, 7900);
+  assert.ok(text.endsWith('외부 사이트에 직접 제출하거나 신청서를 보내기 전에 반드시 회원에게 확인을 받으세요.'));
+});
+
+test('N1-P2-2: emoji are counted as one character from the bridge to the store', async () => {
+  const {api, calls} = loadPreload();
+  const role = '😀'.repeat(1000), ban = '🚫'.repeat(200);
+  await api.officeRules.saveDepartmentRules({departmentId: 'dept01', role, prohibitions: [ban]});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:office-rules-save-dept', {departmentId: 'dept01', role, prohibitions: [ban]}]);
+  for (const bad of [{role: role + 'x'}, {prohibitions: [ban + 'x']}]) assert.deepEqual(plain(await api.officeRules.saveDepartmentRules({departmentId: 'dept01', ...bad})), {ok: false, code: 'VALUE'});
+  const f = rulesFixture(), id = await addDept(f);
+  const r = await f.rules.saveDepartmentRules(held(), {departmentId: id, role, prohibitions: [ban]});
+  assert.deepEqual([r.ok, r.department?.role === role, r.department?.prohibitions[0] === ban], [true, true, true]);
+  assert.deepEqual(await f.rules.saveDepartmentRules(held(), {departmentId: id, role: role + 'x'}), {ok: false, code: 'VALUE'});
+});
+
+test('N1-P2-4: labels that reach the screen carry no middle dot or dash, and progress reads naturally', async () => {
+  const texts = [...WORKFLOW_MODELS.flatMap(m => [m.name, m.description]), ...WORKFLOW_NODES.map(n => n.name), ...WORKFLOW_PRESETS.flatMap(p => [p.name, p.description])];
+  const f = rulesFixture(), id = await addDept(f);
+  const s = await f.rules.snapshot(held(), id);
+  texts.push(...s.effectiveOrder.map(e => e.title), ...s.globalRules.guidanceLines);
+  for (const t of texts) assert.doesNotMatch(t, /[·—]/, t);
+  for (const [level, want] of [[1, '1단계: 공고 2건을 빠르게 훑는 중'], [2, '2단계: 공고 2건을 꼼꼼히 비교하는 중'], [3, '3단계: 공고 2건의 심사 공략을 정리하는 중']]) {
+    const seen = [], o = contestFixture({fetchContests: async () => CONTESTS});
+    seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+    await o.act('level', {level});
+    await o.f.run({id: crypto.randomUUID(), feature: 'contests', provider: 'claude', departmentId: 'plan01', member: YUHO.synk_user_id},
+      {checkpoint: async () => true, signal: new AbortController().signal, progress: p => seen.push(p.title), changed() {}}, {turn: turnFor([])});
+    assert.ok(seen.includes(want), seen.join());
+  }
+});
+
+/* ── 5. preload 다리와 main 배선 ── */
+function loadPreload() {
+  const exposed = [], calls = [];
+  const ipcRenderer = {invoke: async (...a) => { calls.push(a); return {ok: true}; }, send() {}, on() {}, removeListener() {}};
+  vm.runInNewContext(fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8'),
+    {require: () => ({contextBridge: {exposeInMainWorld: (name, value) => exposed.push([name, value])}, ipcRenderer, webUtils: {getPathForFile: () => ''}}), process: {argv: []}});
+  return {api: exposed[0][1], calls};
+}
+
+test('preload: the three new bridges are frozen and pass only rebuilt, allowed values', async () => {
+  const {api, calls} = loadPreload();
+  for (const name of ['solioPrefs', 'solioWorkflow', 'officeRules']) assert.ok(Object.isFrozen(api[name]), name);
+  assert.deepEqual(Object.keys(api.solioPrefs), ['snapshot', 'update', 'completeTutorial', 'markFeatureSeen', 'resetTutorials', 'onChanged']);
+  assert.deepEqual(Object.keys(api.solioWorkflow), ['snapshot', 'setAssignment', 'applyPreset', 'reset', 'onChanged']);
+  assert.deepEqual(Object.keys(api.officeRules), ['snapshot', 'saveDepartmentRules', 'saveMarkdown', 'onChanged']);
+  const refused = async (p, why) => { const n = calls.length; assert.deepEqual(plain(await p), {ok: false, code: 'VALUE'}, why); assert.equal(calls.length, n, why); };
+  const patch = {reportStyle: 'brief', permissionMode: 'readonly'};
+  await api.solioPrefs.update(patch);
+  assert.deepEqual(plain(calls.at(-1)), ['synk:solio-prefs-update', patch]);
+  assert.notEqual(calls.at(-1)[1], patch, 'a new object crosses');
+  await refused(api.solioPrefs.update({reportStyle: 'brief', synk_user_id: OTHER.synk_user_id}), 'an account id');
+  await refused(api.solioPrefs.update({reportStyle: 'loud'}), 'an unknown style');
+  await refused(api.solioPrefs.completeTutorial({reportStyle: 'brief'}), 'half a tutorial');
+  await refused(api.solioPrefs.markFeatureSeen('__proto__'), 'an unknown feature');
+  await api.solioPrefs.markFeatureSeen('contests');
+  assert.deepEqual(plain(calls.at(-1)), ['synk:solio-prefs-mark-feature', 'contests']);
+  await api.solioWorkflow.setAssignment({nodeId: 'reviewPrimary', modelId: 'gemini-4-neon'});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:solio-workflow-set', {nodeId: 'reviewPrimary', modelId: 'gemini-4-neon'}]);
+  await refused(api.solioWorkflow.setAssignment({nodeId: 'reviewPrimary', modelId: 'gpt-9'}), 'an unknown model');
+  await refused(api.solioWorkflow.applyPreset('everything'), 'an unknown preset');
+  await api.officeRules.saveMarkdown({departmentId: 'dept01', fileName: 'AGENTS.md', content: '# 규칙', expectedSha256: null, expectedFolderToken: 'a'.repeat(64)});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:office-rules-save-md', {departmentId: 'dept01', fileName: 'AGENTS.md', content: '# 규칙', expectedSha256: null, expectedFolderToken: 'a'.repeat(64)}]);
+  await refused(api.officeRules.saveMarkdown({departmentId: 'dept01', fileName: '../AGENTS.md', content: 'x', expectedSha256: null, expectedFolderToken: 'a'.repeat(64)}), 'a path');
+  await refused(api.officeRules.saveMarkdown({departmentId: 'dept01', fileName: 'AGENTS.md', content: 'x', expectedSha256: null, folder: 'C:\\x', expectedFolderToken: 'a'.repeat(64)}), 'an extra folder');
+  await refused(api.officeRules.saveMarkdown({departmentId: 'dept01', fileName: 'AGENTS.md', content: 'x', expectedSha256: 'abc', expectedFolderToken: 'a'.repeat(64)}), 'a bad sha');
+  await refused(api.officeRules.saveMarkdown({departmentId: 'dept01', fileName: 'AGENTS.md', content: 'x', expectedSha256: null}), 'no folder token');
+  await refused(api.officeRules.saveDepartmentRules({departmentId: 'dept01', prohibitions: ['a\u0001']}), 'a control character');
+  await refused(api.officeRules.snapshot('../../etc'), 'a bad department');
+  // 공모전 조사관의 동작 인자
+  await api.office.featureAction('contests', 'plan01', 'level', {level: 3});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:office-feature-action', 'contests', 'plan01', 'level', {level: 3}]);
+  await api.office.featureAction('contests', 'plan01', 'source-add', {url: 'https://contest.example.com/rss', label: '공고'});
+  assert.deepEqual(plain(calls.at(-1)[4]), {url: 'https://contest.example.com/rss', label: '공고'});
+  await refused(api.office.featureAction('contests', 'plan01', 'source-add', {url: 'http://contest.example.com/rss'}), 'plain http');
+  await refused(api.office.featureAction('contests', 'plan01', 'level', {level: 4}), 'level 4');
+  await refused(api.office.featureAction('contests', 'plan01', 'scan', {provider: 'gemini'}), 'an unknown provider');
+  await refused(api.office.featureAction('contests', 'plan01', 'prepare', {readId: 'x', contestId: 'y'}), 'bad ids');
+});
+
+test('main: the new channels are handled, go through the signed-in gates, and every new host hears account changes', () => {
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  for (const channel of ['solio-prefs-snapshot', 'solio-prefs-update', 'solio-prefs-complete-tutorial', 'solio-prefs-mark-feature', 'solio-prefs-reset-tutorials',
+    'solio-workflow-snapshot', 'solio-workflow-set', 'solio-workflow-preset', 'solio-workflow-reset']) {
+    assert.match(main, new RegExp(`^ {4}'synk:${channel}':[^\\n]*=>solioHostCall\\(`, 'm'), channel);
+  }
+  for (const channel of ['office-rules-snapshot', 'office-rules-save-dept', 'office-rules-save-md']) assert.match(main, new RegExp(`^ {4}'synk:${channel}':[^\\n]*=>officeCall\\(`, 'm'), channel);
+  for (const event of ['solio-prefs-changed', 'solio-workflow-changed', 'office-rules-changed']) assert.ok(main.includes(`sendDesktop('synk:${event}')`), event);
+  const hosts = main.split(/\r?\n/).find(l => l.startsWith('function solioHostsAccountChanged('));
+  for (const service of ['solioUserPrefsService', 'solioWorkflowService', 'officeRulesService']) assert.ok(hosts.includes(service + '?.accountChanged()'), service);
+  assert.match(main, /getAuthState:accountStatus,onChanged:\(\)=>sendDesktop\('synk:solio-prefs-changed'\)/);
+  assert.match(main, /getUserPolicy:account=>solioUserPrefs\(\)\.executionPolicy\(account\)/);
+  assert.match(main, /workflowModel:\(account,nodeId\)=>solioWorkflow\(\)\.assignedModel\(account,nodeId\)/);
+});
+
+test('N1-P1-1: the task runtime puts the member policy into the task context, and drops it when the sign-in moved', async () => {
+  const tasksPath = require.resolve('../src/office-tasks.cjs'), runtimePath = require.resolve('../src/office-task-runtime.cjs');
+  const realTasks = require.cache[tasksPath], realRuntime = require.cache[runtimePath];
+  let options;
+  require.cache[tasksPath] = {...realTasks, exports: {...realTasks.exports, createOfficeTasks: o => { options = o; return {close() {}}; }}};
+  delete require.cache[runtimePath];
+  try {
+    const userData = temp(), folder = temp('solio-new4-dept-');
+    let live = held(), policy = {guidance: '보고만 한다', permissionMode: 'readonly'}, onRead = () => {};
+    const runtime = require(runtimePath).createTaskRuntime({userData, current: () => live, changed() {},
+      office: async () => ({allowed: async () => true, snapshot: async () => ({available: true, departments: [{id: 'dept01', name: '법무부', folder, role: '검토'}], pc: {}, settings: {}})}),
+      model: async () => ({officeCapacity: () => ({cap: 1, toolCaps: {}})}), getUserPolicy: async () => { onRead(); return policy; }});
+    try {
+      const ctx = await options.context(held(), 'dept01');
+      assert.deepEqual([ctx.ok, ctx.permissionMode, ctx.role], [true, 'readonly', '검토\n\n회원이 정한 보고와 실행 방식\n보고만 한다']);
+      policy = null;
+      const none = await options.context(held(), 'dept01');
+      assert.deepEqual(['permissionMode' in none, none.role], [false, '검토']);
+      // R2-N1a P1-1: 권한을 읽지 못하면 일을 시작하지 않는다
+      policy = {ok: false, code: 'STORAGE'};
+      assert.deepEqual(await options.context(held(), 'dept01'), {ok: false, code: 'STORAGE'});
+      onRead = () => { throw Error('EACCES'); };
+      assert.deepEqual(await options.context(held(), 'dept01'), {ok: false, code: 'STORAGE'});
+      assert.equal((await options.context(held(), 'dept01', {folder: false})).ok, true, 'feature tasks use no tools and keep running');
+      onRead = () => { live = held(OTHER); };
+      assert.deepEqual(await options.context(held(), 'dept01'), {ok: false, code: 'NOT_ALLOWED'});
+    } finally { runtime.close(); }
+  } finally { require.cache[tasksPath] = realTasks; require.cache[runtimePath] = realRuntime; }
+});
+
+/* ── 교차 검수 R2 회귀(12-04) ── */
+test('R2-N1a P0-1: the service folder must be exactly where it was when the service was made', async () => {
+  for (const [make, name] of [[createSolioUserPrefs, 'SolioPrefs'], [createSolioWorkflowConfig, 'SolioWorkflowConfig']]) {
+    const base = temp(), userData = path.join(base, 'user'), away = path.join(base, 'away'), a = auth();
+    fs.mkdirSync(userData);
+    fs.mkdirSync(path.join(away, name), {recursive: true});
+    const write = svc => (svc.update ? svc.update({reportStyle: 'detailed'}) : svc.applyPreset('gpt_lead'));
+    const svc = make({userData, getAuthState: a.get});
+    // userData 자체가 다른 곳을 가리키게 바뀌면 그 아래의 서비스 폴더는 링크가 아니어도 거부한다
+    fs.renameSync(userData, userData + '-old');
+    junction(away, userData);
+    assert.deepEqual(await svc.snapshot(), {ok: false, code: 'STORAGE'});
+    assert.deepEqual(await write(svc), {ok: false, code: 'STORAGE'});
+    assert.deepEqual(fs.readdirSync(path.join(away, name)), []);
+    // 임시 파일을 쓰기 직전과 이름을 바꾸기 직전에도 자리를 본다
+    fs.unlinkSync(userData);
+    fs.renameSync(userData + '-old', userData);
+    for (const moment of ['before-temp', 'before-rename']) {
+      let moved = false;
+      const io = {...fs.promises,
+        realpath: async p => { const r = await fs.promises.realpath(p); if (moment === 'before-temp') moved = true; return r; },
+        open: async (p, ...rest) => { const h = await fs.promises.open(p, ...rest); if (moment === 'before-rename' && String(p).endsWith('.tmp')) moved = true; else if (String(p).endsWith('.tmp')) throw Error('a temp file was made'); return h; },
+        realpathSync: p => (moved && String(p).endsWith(name) ? path.join(away, name) : fs.realpathSync.native(p))};
+      const s2 = make({userData, getAuthState: a.get, fsImpl: io});
+      assert.deepEqual(await write(s2), {ok: false, code: 'STORAGE'}, moment);
+      assert.deepEqual(fs.readdirSync(s2.root), [], moment);
+    }
+    assert.equal((await write(make({userData, getAuthState: a.get}))).ok, true);
+    // userData가 아직 없는 첫 실행도 저장된다
+    const fresh = make({userData: path.join(base, 'new', 'user'), getAuthState: a.get});
+    assert.equal((await write(fresh)).ok, true);
+  }
+});
+
+test('R2-N1a P2-2: a file that grows between the size check and the sync read is never returned', () => {
+  const dir = temp(), file = path.join(dir, 'a.md');
+  fs.writeFileSync(file, 'x');
+  const io = {readFileSync: fd => { fs.appendFileSync(file, 'y'.repeat(50)); return fs.readFileSync(fd); }};
+  assert.throws(() => readRegularSync(io, file, 10), {code: 'TOO_LARGE'});
+  fs.writeFileSync(file, 'x');
+  assert.equal(readRegularSync({}, file, 10).bytes.toString(), 'x');
+});
+
+test('R2-N1a P1-1: an unreadable or broken preference file never loosens the saved permission', async () => {
+  const userData = temp(), a = auth();
+  const good = createSolioUserPrefs({userData, getAuthState: a.get});
+  await good.update({permissionMode: 'readonly'});
+  const file = memberFile(good.root, YUHO.synk_user_id), closed = {ok: false, code: 'STORAGE'};
+  for (const code of ['EACCES', 'EPERM', 'EIO']) {
+    const io = {...fs.promises, open: async () => { throw Object.assign(Error(code), {code}); }};
+    const prefs = createSolioUserPrefs({userData, getAuthState: a.get, fsImpl: io});
+    assert.deepEqual(await prefs.executionPolicy(held()), closed, code);
+    assert.equal(await prefs.promptGuidance(held()), null);
+  }
+  for (const text of ['{"permissionMode":"read', '', 'null', '[]', '"x"', '{"permissionMode":"root","prefsChosenAt":5}', '{"prefsChosenAt":5}', 'x'.repeat(70 * 1024)]) {
+    fs.writeFileSync(file, text);
+    const prefs = createSolioUserPrefs({userData, getAuthState: a.get});
+    assert.deepEqual(await prefs.executionPolicy(held()), closed, text.slice(0, 30));
+    await prefs.snapshot();
+    // 실행 권한을 다시 고르지 않는 저장은 깨진 파일을 덮지 않는다
+    for (const r of [await prefs.markFeatureSeen('contests'), await prefs.resetTutorials(), await prefs.update({reportStyle: 'brief'})]) assert.deepEqual(r, closed);
+    assert.equal(fs.readFileSync(file, 'utf8'), text);
+    assert.deepEqual(await prefs.executionPolicy(held()), closed, 'reading it once does not hide the damage');
+  }
+  const prefs = createSolioUserPrefs({userData, getAuthState: a.get});
+  assert.equal((await prefs.update({permissionMode: 'confirm'})).ok, true, 'choosing again repairs the file');
+  assert.equal((await prefs.executionPolicy(held())).permissionMode, 'confirm');
+  fs.unlinkSync(file);
+  assert.equal(await createSolioUserPrefs({userData, getAuthState: a.get}).executionPolicy(held()), null, 'no file is simply not chosen yet');
+});
+
+test('R2-N1a P1-2 and P1-3: access taken away while the temp file is written stops the save, and the snapshot tells an override from a reset', async () => {
+  const userData = temp(), a = auth();
+  let ok = true, revoke = false;
+  const io = {...fs.promises, open: async (p, ...rest) => { const h = await fs.promises.open(p, ...rest); if (revoke && String(p).endsWith('.tmp')) ok = false; return h; }};
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, allowed: async () => ok, fsImpl: io});
+  const both = async service => [(await service.snapshot()).overrideActive, await service.assignedModel(held(), 'collectContests')];
+  assert.deepEqual(await both(wf), [false, null]);
+  revoke = true;
+  assert.deepEqual(await wf.applyPreset('gpt_lead'), {ok: false, code: 'NOT_ALLOWED'});
+  assert.deepEqual(fs.readdirSync(wf.root), []);
+  revoke = false; ok = true;
+  const applied = await wf.applyPreset('solio_recommended');
+  assert.deepEqual([applied.preset, applied.overrideActive], ['solio_recommended', true]);
+  const again = () => createSolioWorkflowConfig({userData, getAuthState: a.get});
+  assert.deepEqual([await both(wf), await both(again())], [[true, 'gpt-6.2-sol-max'], [true, 'gpt-6.2-sol-max']]);
+  assert.equal((await wf.reset()).overrideActive, false);
+  assert.deepEqual([await both(wf), await both(again())], [[false, null], [false, null]]);
+});
+
+test('R2-N1a P2-1: decomposed Hangul is counted like composed Hangul from the bridge to the store', async () => {
+  const {api, calls} = loadPreload();
+  const role = '각'.repeat(1000), ban = '각'.repeat(200), nfd = t => t.normalize('NFD');
+  await api.officeRules.saveDepartmentRules({departmentId: 'dept01', role: nfd(role), prohibitions: [nfd(ban)]});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:office-rules-save-dept', {departmentId: 'dept01', role, prohibitions: [ban]}]);
+  for (const bad of [{role: nfd(role + '각')}, {prohibitions: [nfd(ban + '각')]}]) assert.deepEqual(plain(await api.officeRules.saveDepartmentRules({departmentId: 'dept01', ...bad})), {ok: false, code: 'VALUE'});
+  const f = rulesFixture(), id = await addDept(f);
+  const r = await f.rules.saveDepartmentRules(held(), {departmentId: id, role: nfd(role), prohibitions: [nfd(ban)]});
+  assert.deepEqual([r.ok, r.department?.role === role, r.department?.prohibitions[0] === ban], [true, true, true]);
+});
+
+test('R2-N1b P1-1: the group bits are not handed to another group', () => {
+  assert.equal(modeToKeep(0o100664n, 1000n, 1000), 0o664);
+  assert.equal(modeToKeep(0o100664n, 2000n, 1000), 0o604);
+  assert.equal(modeToKeep(0o100660n, 2000n, 1000), 0o600);
+  assert.equal(modeToKeep(0o100664n, 0n, null), 0o664, 'no process group (Windows)');
+});
+
+test('R2-N1b P1-2: a drive root, a UNC share root and / are checked as the folder itself', async () => {
+  assert.deepEqual(segmentsOf('D:\\', path.win32), ['D:\\']);
+  assert.deepEqual(segmentsOf('\\\\server\\share', path.win32), ['\\\\server\\share\\']);
+  assert.deepEqual(segmentsOf('/', path.posix), ['/']);
+  assert.deepEqual(segmentsOf('\\\\server\\share\\team', path.win32), ['\\\\server\\share\\team']);
+  assert.equal(nameOnly('D:\\'), 'D:');
+  // 이 PC의 실제 루트를 읽기만 한다
+  const f = rulesFixture(), root = path.parse(f.folder).root;
+  const rules = createOfficeEmployeeRules({getAuthState: f.a.get, officeStore: {saveDepartment: async () => ({ok: false}), read: async () => ({ok: true, data: {departments: [{id: 'root01', name: '루트부', folder: root}]}})}});
+  const s = await rules.snapshot(held(), 'root01');
+  assert.deepEqual([s.folderState, s.folderToken], ['ok', sha(root)]);
+});
+
+test('R2-N1b P1-1 to P1-3: only a real href counts, entities are decoded, menus are dropped and notices come first', () => {
+  const rows = html => contests.pageCandidates(html, 'https://c.example.org/list').map(r => [r.url.replace('https://c.example.org', ''), r.deadline]);
+  assert.deepEqual(rows('<a data-href="/bad" title="x > href=\'/no\'" href="/v?a=1&amp;b=2">창업 공모전 모집</a><a href="/w?a=1&#38;b=2">두 번째 공모전</a><a href=\'/x?a=1&#x26;b=2\'>세 번째 공모전</a><a data-href="/y">네 번째 공모전</a>'),
+    [['/v?a=1&b=2', null], ['/w?a=1&b=2', null], ['/x?a=1&b=2', null]]);
+  const menu = ['nav', 'header', 'footer', 'aside'].map(t => `<${t}><a href="/${t}">지원사업 공고 메뉴</a></${t}>`).join('');
+  assert.deepEqual(rows(menu + '<script>var x = \'<a href="/s">지원사업 공고 링크</a>\'</script><style>a{}</style><a href="/about">회사 소개 페이지</a><a href="/d">가을 글쓰기 대회</a> 2027-01-02<li><a href="/k">2027 창업 지원사업</a></li>'),
+    [['/d', '2027-01-02'], ['/k', null], ['/about', null]]);
+  assert.deepEqual(rows('<nav><a href="/1">첫 번째 공모전 모집</a>'), [['/1', null]], 'an unclosed menu does not swallow the page');
+  assert.deepEqual(rows('<article><header><a href="/1">첫 번째 공모전 모집</a></header></article>'), [['/1', null]], 'the heading of an article is not a menu');
+  for (const [text, want] of [['게시일 2026-12-01 마감일 2026-12-20', '2026-12-20'], ['마감일: 2026-12-20 게시일 2026-12-25', '2026-12-20'], ['접수기간 2026-12-01 ~ 2026-12-20', '2026-12-20'],
+    ['마감: 2026-12-01 ~ 2026-12-20 발표 2027-01-05', '2026-12-20'], ['접수 2026-12-20까지 행사 2027-01-03', '2026-12-20'], ['deadline 2026.12.20, event 2027.02.01', '2026-12-20'], ['종료 2026-12-20 시상 2027-02-01', '2026-12-20'],
+    ['2026.12.01 2026.12.09', '2026-12-09'], ['2026-12-20 마감 2026-02-30', '2026-12-20'], ['2026-12-20 ~ 01-10', '2027-01-10'], ['등록일 2026-12-01', null], ['2026-02-30', null]]) {
+    assert.deepEqual(rows(`<a href="/1">첫 번째 공모전 모집</a> ${text}`), [['/1', want]], text);
+  }
+});
+
+test('R2-N1b P1-4: an XML feed with a DOCTYPE is a failed source, and the last good result stays', async () => {
+  let reply = {text: '<a href="/n/1">2027 교육 공모전 모집</a>'};
+  const o = contestFixture({fetcher: {newRun: () => ({read: async url => ({status: 'ok', finalUrl: url, ...reply})})}, turn: turnFor([])});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  await o.act('source-add', {url: 'https://c.example.org/rss'});
+  const good = await o.act('scan', {});
+  const feed = '<channel><item><title>공고</title><link>https://c.example.org/1</link></item></channel></rss>';
+  for (reply of [{text: '<!DOCTYPE rss PUBLIC "-//N//DTD RSS 0.91//EN" "http://x/rss.dtd"><rss>' + feed}, {text: '<?xml version="1.0"?><!-- a --><!DOCTYPE x [<!ENTITY a "b">]><rss>' + feed},
+    {text: '<!DOCTYPE html><feed xmlns="http://www.w3.org/2005/Atom"></feed>'}, {text: '<x><a href="/n">지원사업 공고 링크</a></x>', contentType: 'application/rss+xml'}, {text: '<x/>', contentType: 'application/xml'}]) {
+    assert.equal((await o.act('scan', {})).code, 'SOURCES_FAILED', reply.text.slice(0, 40));
+    const s = await o.snap();
+    assert.deepEqual([s.read.id, s.last.status], [good.readId, 'failed']);
+  }
+  for (const [text, type] of [['<!DOCTYPE html><html>', 'text/html'], ['<?xml version="1.0"?><!DOCTYPE html PUBLIC "x" "y"><html>', 'application/xml'], ['<div>', undefined]]) assert.equal(contests.xmlNotPage(text, type), false, text);
+});
+
+test('R2-N1b P1-5: notices from the adapter are read in depth through fetchPage', async () => {
+  for (const [level, want] of [[1, 0], [2, 2], [3, 2]]) {
+    const read = [], calls = [];
+    const fetchPage = async (url, {signal}) => { read.push([url, signal instanceof AbortSignal]); return {status: 'ok', finalUrl: url, text: '<p>지원 자격은 예비 창업자이며 심사는 발표 평가로 진행합니다.</p>'}; };
+    const o = contestFixture({fetchContests: async () => CONTESTS, fetchPage, turn: turnFor(calls)});
+    seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+    await o.act('level', {level});
+    assert.equal((await o.act('scan', {})).ok, true);
+    assert.deepEqual([read.length, read.every(r => r[1]), calls[0].prompt.includes('심사는 발표 평가로')], [want, true, level > 1]);
+    await o.f.run({id: crypto.randomUUID(), feature: 'contests', provider: 'claude', departmentId: 'plan01', member: YUHO.synk_user_id},
+      {checkpoint: async () => true, signal: new AbortController().signal, progress() {}, changed() {}}, {turn: turnFor([])});
+    assert.equal(read.length, want * 2, 'the task line too');
+  }
+});
+
+test('R2-N1b P1-6: a scan without a provider uses the tool of the department', async () => {
+  for (const [tool, want] of [['codex', 'codex'], ['claude', 'claude'], [undefined, 'claude']]) {
+    const depts = [{id: 'plan01', name: '기획부', folder: 'x', tool}], calls = [];
+    const direct = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor(calls), departments: depts});
+    seedPlan(direct.userData, YUHO.synk_user_id, 'plan01');
+    assert.equal((await direct.act('scan', {})).ok, true);
+    assert.deepEqual(calls[0].opts.effort, want === 'codex' ? 'medium' : undefined);
+    const queued = contestFixture({fetchContests: async () => CONTESTS, departments: depts});
+    await queued.act('scan', {});
+    await queued.act('scan', {provider: 'claude'});
+    assert.deepEqual(queued.submitted.map(s => s.provider), [want, 'claude']);
+  }
+});
+
+test('R2-N1b P1-7: a cancelled scan is CANCELLED, not an account change', async () => {
+  for (const moment of ['collect', 'source', 'detail', 'turn']) {
+    const stop = new AbortController();
+    const at = name => { if (name === moment) stop.abort(); };
+    const o = contestFixture(moment === 'collect' || moment === 'turn' ? {fetchContests: async () => { at('collect'); return CONTESTS; }}
+      : {fetcher: {newRun: () => ({read: async url => { at(url.endsWith('/list') ? 'source' : 'detail'); return {status: 'ok', finalUrl: url, text: '<a href="/n/1">2027 교육 공모전 모집</a>'}; }})}});
+    seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+    await o.act('source-add', {url: 'https://c.example.org/list'});
+    await assert.rejects(o.f.run({id: crypto.randomUUID(), feature: 'contests', provider: 'claude', departmentId: 'plan01', member: YUHO.synk_user_id},
+      {checkpoint: async () => true, signal: stop.signal, progress() {}, changed() {}}, {turn: async (...a) => { at('turn'); return turnFor([])(...a); }}), {code: 'CANCELLED'}, moment);
+    assert.equal(fs.existsSync(readsDirOf(o)), false, moment);
+  }
+});
+
+test('R2-N1b P2-2: a zoned time without seconds moves to the Seoul day, and days that do not exist are refused', () => {
+  for (const [raw, want] of [['2026-12-03 18:00 +00:00', '2026-12-04'], ['2026-12-03 18:00+00:00', '2026-12-04'], ['2026-12-03T18:00+00:00', '2026-12-04'], ['2026-12-03T18:00Z', '2026-12-04'], ['2026-12-03 18:00 +0900', '2026-12-03'],
+    ['2026-12-09 10:00-12:00', '2026-12-09'], ['2026-02-30T09:00:00Z', null], ['2026-02-30T09:00:00+09:00', null], ['2026-02-30 09:00 +00:00', null], ['Mon, 30 Feb 2026 10:00:00 GMT', null], ['30 Feb 2026', null], ['2026-13-03', null],
+    ['2028-02-29T09:00:00Z', '2028-02-29']]) assert.equal(contests.dayOf(raw), want, raw);
+});
+
+test('R2-N1b P2-3: a clock that went back still makes a newer read id', async () => {
+  let t = Date.UTC(2026, 11, 4, 12);
+  const o = contestFixture({fetchContests: async () => CONTESTS, turn: turnFor([]), now: () => t});
+  seedPlan(o.userData, YUHO.synk_user_id, 'plan01');
+  const first = await o.act('scan', {});
+  t = Date.UTC(2026, 11, 4, 3);
+  // 앱을 다시 켠 것처럼 모듈을 새로 읽는다
+  const at = require.resolve('../src/office-feature-contests.cjs'), old = require.cache[at];
+  delete require.cache[at];
+  try {
+    const fresh = require(at);
+    const second = await fresh.scanNow({store: createFeatureStore(o.userData), io: fs.promises, member: YUHO.synk_user_id, dept: {id: 'plan01'}, now: () => t, fetchContests: async () => CONTESTS,
+      departments: async () => [{id: 'plan01', name: '기획부'}], turn: turnFor([])});
+    assert.equal(second.ok, true, JSON.stringify(second));
+    assert.ok(second.readId > first.readId);
+    assert.equal((await o.snap()).read.id, second.readId);
+  } finally { require.cache[at] = old; }
+});

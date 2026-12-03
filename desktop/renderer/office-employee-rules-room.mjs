@@ -1,0 +1,245 @@
+/* 솔리오 유료 3(12-04) 「직원 특징과 규칙」 화면의 상태와 동작. DOM이 없다.
+   api: window.synkDesktop.officeRules(snapshot, saveDepartmentRules, saveMarkdown). 부서 번호, 역할 · 금지 사항 글, MD 이름과 내용 · 본 파일 확인 번호만 보낸다.
+   방을 열고 닫거나 계정이 바뀔 때마다 세대(gen)가, 보낸 요청마다 요청 번호(reqSeq)가 올라 늦게 온 답이 다른 부서나 다른 계정의 화면을 덮지 못한다.
+   쓰던 글(역할 · 금지 사항 · MD)은 손님이 저장하거나 「최신 내용 다시 불러오기」를 누르기 전까지 지킨다. MD는 처음 읽은 파일 확인 번호로 저장해 그사이 바뀐 파일을 덮지 않는다 */
+import { RULES_KIND, RULES_MD_FILES, RULES_ROLE_MAX, RULES_BAN_MAX, rulesLayers, rulesHeadline, roleDirty, bansDirty, rulesCodeSay, addBan, mdFileOf, mdState, mdBlock, mdBytes, mdOver, roleOver, banOver, mergeBans, normText, eolOf, withEol, looksSecret, sizeWord } from './office-employee-rules-model.mjs';
+import { safeCall } from './office-feature-kit.mjs';
+
+/* 판을 다시 읽지 못했을 때, 앞 판을 계속 보이지 않고 곧바로 거두는 답 */
+const REFUSED = ['NOT_FOUND'];
+/* 로그인이나 권한이 거절된 답. 앞 회원의 지침을 화면에 남기지 않는다 */
+const AUTH = ['AUTH_CHANGED', 'NOT_ALLOWED', 'SIGN_IN_REQUIRED', 'FORBIDDEN'];
+
+export function createEmployeeRulesRoom({ api = null, changed = () => {}, departmentName = () => '' } = {}) {
+  // errors: 칸마다의 오류('rules' 또는 파일 이름). banSrc: 쓰던 금지 사항 줄마다 출발한 글 { src }(새 줄이면 null)
+  // draft: { role, bans } 쓰던 글. base: 그 글이 출발한 기준값. rulesRev: 손님이 고칠 때마다 오른다
+  // md: 파일마다 { text, orig, eol, base(파일 확인 번호), token(폴더 확인 번호), rev, needBase }. 처음 읽은 때 기준을 고정하고, 손댄 파일의 기준은 다시 읽어도 바꾸지 않는다
+  const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'role', file: RULES_MD_FILES[0], draft: null, base: null, banSrc: [], rulesRev: 0, newBan: '', md: new Map(), errors: new Map(), fieldSeq: 0, outside: false });
+  let st = fresh(), gen = 0, loadSeq = 0, reqSeq = 0;
+  const call = (name, ...a) => safeCall(api, name, ...a);
+
+  const rulesOf = d => ({ role: normText(d?.role || ''), bans: Array.isArray(d?.prohibitions) ? [...d.prohibitions] : [] });
+  const isDirty = e => e.text !== e.orig;
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  const setBans = list => { st.draft.bans = [...list]; st.banSrc = list.map(src => ({ src })); };
+  /* 거절됐다. 앞 회원의 판과 쓰던 글을 모두 비우고, 먼저 떠난 조회의 늦은 답도 버린다 */
+  function wipe(code) {
+    loadSeq += 1;
+    st.snap = { ok: false, code }; st.draft = null; st.base = null; st.banSrc = []; st.newBan = ''; st.live = ''; st.outside = false;
+    st.md.clear(); st.errors.clear();
+    changed();
+  }
+  /* 좋은 판을 받았다. 손대지 않은 칸은 새 값과 새 기준으로, 손댄 칸은 쓰던 글을 그대로 둔다. 화면 칸의 글이 달라지면 fieldSeq를 올려 새 값으로 그린다 */
+  function adopt(snap, { keepDraft = true } = {}) {
+    const next = rulesOf(snap.department);
+    const shown = () => JSON.stringify([st.draft, [...st.md].map(([n, e]) => [n, e.text])]), before = shown();
+    if (!st.draft || !st.base || !keepDraft) { st.draft = { role: next.role, bans: [] }; setBans(next.bans); }
+    else {
+      if (!roleDirty(st.base.role, st.draft.role)) st.draft.role = next.role;
+      if (!same(st.base.bans, next.bans)) {
+        if (!bansDirty(st.base.bans, st.draft.bans)) setBans(next.bans);
+        else {
+          const rows = mergeBans(st.draft.bans.map((text, i) => ({ text, src: st.banSrc[i]?.src ?? null })), st.base.bans, next.bans);
+          st.draft.bans = rows.map(r => r.text); st.banSrc = rows.map(r => ({ src: r.src })); st.rulesRev += 1;
+          st.live = '다른 곳에서 바뀐 금지 사항을 함께 반영했습니다. 확인한 뒤 저장해 주세요.';
+        }
+      }
+    }
+    st.base = next;
+    for (const name of RULES_MD_FILES) adoptFile(snap, name);
+    if (shown() !== before) st.fieldSeq += 1;
+  }
+  function adoptFile(snap, name, { force = false } = {}) {
+    const f = mdFileOf(snap, name), was = st.md.get(name), raw = f.readable ? String(f.content ?? '') : '', orig = normText(raw);
+    if (was && !force && isDirty(was)) {
+      // 방금 저장한 글 위에 더 쓴 경우: 파일이 내가 저장한 글 그대로일 때만 새 확인 번호를 기준으로 삼는다
+      if (was.needBase && f.readable && orig === was.orig) { was.base = f.sha256; was.needBase = false; }
+      return;
+    }
+    st.md.set(name, { text: orig, orig, eol: eolOf(raw), base: f.readable ? f.sha256 : null, token: snap.folderToken || null, rev: was ? was.rev : 0, needBase: false });
+  }
+  async function load({ keepDraft = true } = {}) {
+    if (!st.departmentId) return null;
+    const my = gen, dept = st.departmentId, seq = ++loadSeq;
+    const res = await call('snapshot', dept);
+    if (my !== gen || st.departmentId !== dept || seq !== loadSeq) return null;
+    const next = res && typeof res === 'object' ? res : { ok: false };
+    if (next.ok === false && AUTH.includes(next.code)) { wipe(next.code); return next; }
+    // 저장하는 동안 온 판은 저장 전의 것일 수 있다. 쓰지 않고, 저장이 끝난 뒤 다시 읽는다
+    if (st.busy) { st.outside = true; return null; }
+    if (next.ok !== false) { st.snap = next; adopt(next, { keepDraft }); }
+    // 잠깐의 실패로 쓰던 화면을 닫지 않는다. 부서가 없어졌으면 앞 판을 거둔다
+    else if (!st.snap || st.snap.ok === false || REFUSED.includes(next.code)) st.snap = next;
+    changed();
+    return next;
+  }
+  /* 화면 칸에서 쓰던 글을 받아 둔다. 쓰는 동안(er-input)과 단추를 누를 때 함께 온다 */
+  function takeFields(f, file = st.file) {
+    if (!st.draft) return;
+    let touched = false;
+    if (typeof f['er-role'] === 'string') { const role = normText(f['er-role']); if (role !== st.draft.role) { st.draft.role = role; touched = true; } }
+    const bans = Object.keys(f).filter(k => /^er-ban-\d+$/.test(k)).sort((a, b) => Number(a.slice(7)) - Number(b.slice(7))).map(k => String(f[k]));
+    if (bans.length && !same(bans, st.draft.bans)) { st.draft.bans = bans; st.banSrc = bans.map((_, i) => st.banSrc[i] || { src: null }); touched = true; }
+    if (touched) st.rulesRev += 1;
+    if (typeof f['er-ban-new'] === 'string') st.newBan = f['er-ban-new'];
+    if (typeof f['er-md'] === 'string' && file === st.file) mdTake(file, f['er-md']);
+  }
+  function mdTake(name, text) {
+    const e = st.md.get(name), t = normText(text);
+    if (!e || mdBlock(st.snap, mdFileOf(st.snap, name)) || e.text === t) return;
+    e.text = t; e.rev += 1;
+  }
+  const RULES = 'rules';
+  const errorKey = () => (st.tab === 'md' ? st.file : RULES);
+  const setError = (key, code, conflict = false) => st.errors.set(key, { code, text: rulesCodeSay(code), conflict, ...(key === RULES ? {} : { file: key }) });
+  const refuse = (key, code) => { setError(key, code); changed(); return true; };
+  /* 다른 칸으로 옮긴다. 충돌은 풀 때까지 그 파일에 남고, 나머지 오류 글은 옮길 때 지운다 */
+  const leave = () => { if (!st.errors.get(errorKey())?.conflict) st.errors.delete(errorKey()); st.live = ''; };
+  async function request(name, input, okText, key) {
+    if (st.busy) { st.live = '앞의 일을 하는 중입니다.'; changed(); return null; }
+    const my = gen, dept = st.departmentId, seq = ++reqSeq;
+    st.busy = name; st.live = ''; st.errors.delete(key); changed();
+    const res = await call(name, input);
+    if (my !== gen || st.departmentId !== dept || seq !== reqSeq) return null;
+    st.busy = null;
+    const outside = st.outside;
+    st.outside = false;
+    if (!res || res.ok === false) {
+      const code = res?.code || 'STORAGE';
+      if (AUTH.includes(code)) { wipe(code); return res; }
+      setError(key, code, code === 'CONFLICT' && key !== RULES);
+      changed();
+      if (outside) void load();
+      return res || { ok: false };
+    }
+    st.live = okText;
+    return res;
+  }
+  const close = () => { gen += 1; st = fresh(); };
+
+  return {
+    get departmentId() { return st.departmentId; },
+    open(departmentId) { gen += 1; st = { ...fresh(), departmentId }; void load({ keepDraft: false }); changed(); },
+    close, reset: close, dispose: close,
+    reload: () => load(),
+    /* 다른 곳에서 바뀌었다는 알림: 쓰던 글은 그대로 두고 판만 다시 읽는다. 저장하는 중이면 저장이 끝난 뒤에 읽는다 */
+    changedOutside() { if (!st.departmentId) return; if (st.busy) st.outside = true; else void load(); },
+    async handle(p) {
+      const a = String(p?.act || ''), arg = p?.arg == null ? '' : String(p.arg), f = p?.fields && typeof p.fields === 'object' ? p.fields : {};
+      if (!st.departmentId) return false;
+      const my = gen;
+      switch (a) {
+        // 쓰는 동안: 글만 받아 두고 다시 그리지 않는다(입력 중 글자 자리를 지킨다). 그래서 바깥 변경이 와도 손댄 칸을 안다
+        case 'er-input': takeFields(f, arg || st.file); return true;
+        case 'er-tab': takeFields(f); if (arg === 'role' || arg === 'md') { leave(); st.tab = arg; st.fieldSeq += 1; changed(); } return true;
+        case 'er-file': takeFields(f); if (RULES_MD_FILES.includes(arg) && arg !== st.file) { leave(); st.file = arg; st.fieldSeq += 1; changed(); } return true;
+        // 앱 설정을 여는 단추는 얼굴 화면이 연다(data-orb-act). 이 방은 할 일이 없다
+        case 'er-settings-go': return true;
+        case 'er-ban-add': {
+          if (!st.draft) return true;
+          takeFields(f);
+          const r = addBan(st.draft.bans, f['er-ban-new']);
+          if (!r.ok) { st.live = rulesCodeSay(r.code); changed(); return true; }
+          if (!r.same) st.rulesRev += 1;
+          st.draft.bans = r.list; st.banSrc = r.list.map((_, i) => st.banSrc[i] || { src: null }); st.newBan = ''; st.live = r.same ? '이미 있는 금지 사항입니다.' : '금지 사항을 더했습니다. 「부서 규칙 저장」을 눌러야 적용됩니다.';
+          st.fieldSeq += 1; changed();
+          return true;
+        }
+        case 'er-ban-remove': {
+          takeFields(f);
+          const i = Number(arg);
+          if (Number.isInteger(i) && i >= 0 && i < (st.draft?.bans.length || 0)) { st.draft.bans.splice(i, 1); st.banSrc.splice(i, 1); st.rulesRev += 1; st.live = '금지 사항을 뺐습니다. 「부서 규칙 저장」을 눌러야 적용됩니다.'; st.fieldSeq += 1; changed(); }
+          return true;
+        }
+        case 'er-save-rules': {
+          takeFields(f);
+          if (!st.draft || !st.base) return true;
+          // 고친 칸만 보낸다. 손대지 않은 칸은 그사이 다른 곳에서 바뀌었어도 덮지 않는다
+          const sendRole = roleDirty(st.base.role, st.draft.role), sendBans = bansDirty(st.base.bans, st.draft.bans);
+          if (!sendRole && !sendBans) return true;
+          const role = st.draft.role, rows = st.draft.bans.map((s, i) => ({ text: s.trim(), meta: st.banSrc[i] })).filter(r => r.text), bans = rows.map(r => r.text);
+          if (sendRole && roleOver(role)) return refuse(RULES, 'ROLE_TOO_LONG');
+          if (sendBans && bans.length > RULES_BAN_MAX) return refuse(RULES, 'LIMIT');
+          if (sendBans && bans.some(banOver)) return refuse(RULES, 'BAN_TOO_LONG');
+          if ((sendRole && looksSecret(role)) || (sendBans && bans.some(looksSecret))) return refuse(RULES, 'SECRET_DETECTED');
+          const sentRev = st.rulesRev;
+          const res = await request('saveDepartmentRules', { departmentId: st.departmentId, ...(sendRole ? { role } : {}), ...(sendBans ? { prohibitions: bans } : {}) }, '부서 규칙을 저장했습니다. 다음 일부터 적용합니다.', RULES);
+          if (my !== gen || !res || res.ok === false) return true;
+          // 저장을 기다리는 동안 더 쓰지 않았을 때만 저장한 값으로 바꾼다. 더 썼으면 기준값만 새로 하고 쓴 글은 둔다
+          if (sendRole) st.base.role = role;
+          if (sendBans) { st.base.bans = [...bans]; for (const r of rows) if (r.meta) r.meta.src = r.text; }
+          if (st.rulesRev === sentRev) { if (sendBans) setBans(bans); }
+          else st.live = '부서 규칙을 저장했습니다. 그 뒤에 고친 글은 아직 저장하지 않았습니다.';
+          await load();
+          if (my === gen) changed();
+          return true;
+        }
+        case 'er-save-md': {
+          takeFields(f);
+          const name = st.file, e = st.md.get(name);
+          if (!e) return true;
+          const block = mdBlock(st.snap, mdFileOf(st.snap, name));
+          if (block) return refuse(name, block);
+          if (!isDirty(e)) return true;
+          if (mdOver(e.text, e.eol)) return refuse(name, 'TOO_LARGE');
+          if (looksSecret(e.text)) return refuse(name, 'SECRET_DETECTED');
+          const sentRev = e.rev, sent = e.text;
+          const res = await request('saveMarkdown', { departmentId: st.departmentId, fileName: name, content: withEol(sent, e.eol), expectedSha256: e.base ?? null, ...(e.token ? { expectedFolderToken: e.token } : {}) }, `${name}를 저장했습니다. 다음 일부터 적용합니다.`, name);
+          if (my !== gen || !res || res.ok === false) return true;
+          e.orig = sent;
+          e.base = typeof res.file?.sha256 === 'string' ? res.file.sha256 : e.base;
+          e.needBase = typeof res.file?.sha256 !== 'string';
+          if (e.rev !== sentRev) st.live = `${name}를 저장했습니다. 그 뒤에 쓴 글은 아직 저장하지 않았습니다.`;
+          await load();
+          if (my === gen) changed();
+          return true;
+        }
+        // 충돌 뒤: 지금 파일을 먼저 읽고, 읽은 뒤에만 쓰던 글을 바꾼다. 읽지 못하면 쓰던 글을 그대로 둔다
+        case 'er-reload-md': {
+          takeFields(f);
+          if (st.busy) { st.live = '앞의 일을 하는 중입니다.'; changed(); return true; }
+          const name = RULES_MD_FILES.includes(arg) ? arg : st.file, rev = st.md.get(name)?.rev;
+          // 충돌이 난 그 파일만 다시 불러온다
+          if (!st.errors.get(name)?.conflict) return true;
+          const res = await load({ keepDraft: true });
+          if (my !== gen) return true;
+          if (res && res.ok === false && AUTH.includes(res.code)) return true;
+          const now = mdFileOf(res, name), e = st.md.get(name);
+          if (res?.ok !== true || !e || e.rev !== rev) { setError(name, 'RELOAD', true); changed(); return true; }
+          if (now.readable === true) {
+            adoptFile(res, name, { force: true });
+            st.errors.delete(name); st.live = name === st.file ? '최신 내용을 다시 불러왔습니다.' : `${name}의 최신 내용을 다시 불러왔습니다.`;
+          } else {
+            // 그사이 읽을 수 없게 됐다. 쓰던 글을 빈 글로 덮지 않고 까닭을 알린다
+            const block = mdBlock(res, now);
+            if (block) { setError(name, block, true); changed(); return true; }
+            // 그사이 파일이 지워졌다. 쓰던 글을 두고, 저장하면 새 파일로 만든다
+            Object.assign(e, { orig: '', base: null, token: res.folderToken || null, needBase: false });
+            st.errors.delete(name); st.live = `${name} 파일이 지워졌습니다. 쓰던 글은 그대로이고, 저장하면 새 파일로 만듭니다.`;
+          }
+          st.fieldSeq += 1; changed();
+          return true;
+        }
+        default: return false;
+      }
+    },
+    scene(_task, { deptName = '' } = {}) {
+      const s = st.snap;
+      const name = s?.department?.name || deptName || departmentName(st.departmentId) || '이 부서';
+      const base = { kind: RULES_KIND, departmentId: st.departmentId, deptName: name, busy: st.busy, live: st.live, fieldSeq: st.fieldSeq };
+      if (!s) return { ...base, stage: 'loading', say: rulesHeadline(null) };
+      if (s.ok === false) return { ...base, stage: 'error', say: rulesHeadline(s) };
+      const { draft, base: rules } = st;
+      const files = RULES_MD_FILES.map(n => ({ name: n, ...mdState(mdFileOf(s, n)), on: n === st.file, edited: isDirty(st.md.get(n)) }));
+      const f = mdFileOf(s, st.file), e = st.md.get(st.file), exists = !!f.exists || !!e.base, block = mdBlock(s, f), dirty = isDirty(e);
+      return { ...base, stage: 'ready', say: rulesHeadline(s), folderName: s.department?.folderName || '', layers: rulesLayers(s), tab: st.tab,
+        role: { value: draft.role, max: RULES_ROLE_MAX, base: rules.role, over: roleOver(draft.role) }, bans: draft.bans.slice(), baseBans: rules.bans.slice(), newBan: st.newBan,
+        banMax: RULES_BAN_MAX, canAddBan: draft.bans.length < RULES_BAN_MAX, dirtyRules: roleDirty(rules.role, draft.role) || bansDirty(rules.bans, draft.bans),
+        files, md: { name: st.file, text: e.text, orig: e.orig, eol: e.eol, dirty, sha8: e.base ? e.base.slice(0, 8) : '', exists, blocked: !!block, over: mdOver(e.text, e.eol),
+          size: dirty ? sizeWord(mdBytes(e.text, e.eol)) : f.readable ? sizeWord(f.bytes) : '', cleanSize: f.readable ? sizeWord(f.bytes) : '',
+          note: block ? (['FOLDER_MISSING', 'ENCODING_UNSUPPORTED'].includes(block) ? rulesCodeSay(block) : mdState(f).word + '. 이 화면에서는 고치지 않습니다.') : !exists ? '아직 없는 파일입니다. 적고 저장하면 부서 폴더에 새로 만듭니다.' : '' },
+        error: st.errors.get(errorKey()) || null };
+    },
+    busy: () => st.busy,
+  };
+}

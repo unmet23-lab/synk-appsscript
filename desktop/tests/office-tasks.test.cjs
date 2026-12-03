@@ -1131,3 +1131,14 @@ test('기능 채널의 수동 읽기와 주간 틱이 같은 업무 줄과 기�
   assert.equal((await features.snapshot(memberA,args)).state.weekly.state,'failed');
   assert.equal(mailReads,0);
 });
+
+test('the permission in the task context reaches the runner spec, and is absent when the member has not chosen',async t=>{
+  for(const permissionMode of ['readonly','auto_scoped',undefined]){
+    const f=await setup(t,{context:async()=>({ok:true,cwd:path.join(os.tmpdir(),'office'),name:'사무실',role:'',cap:2,toolCaps:{claude:1,codex:1},...(permissionMode?{permissionMode}:{})})});
+    const input=request('claude','검토');
+    assert.equal((await f.service.submit(memberA,input)).ok,true);
+    const {spec}=await f.call(input.id);
+    assert.equal(spec.permissionMode,permissionMode);
+    assert.equal('permissionMode' in spec,permissionMode!==undefined);
+  }
+});

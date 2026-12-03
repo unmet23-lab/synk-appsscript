@@ -4159,3 +4159,70 @@ test('한 번에 처리: 사무실 판 읽기가 실패하면 조사관 카드�
   assert.notEqual(todo().card?.key, 'oss:ddev:read:r-oss1');
   assert.equal(todo().flash, flash);
 });
+
+/* 12-04 1차 검수 N2-P1-1: 첫 안내를 마치면 부탁한 작업 지침 내보내기 창이 이어서 열린다 */
+function exportTourHarness(t, mark) {
+  const prefs = { reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: 1, featureTutorialsSeen: [] };
+  const solioPrefs = { snapshot: async () => ({ ok: true, preferences: { ...prefs } }), update: async () => ({ ok: true }), completeTutorial: async () => ({ ok: true }),
+    markFeatureSeen: mark || (async id => ({ ok: true, preferences: { ...prefs, featureTutorialsSeen: [id] } })), onChanged: () => () => {} };
+  const h = harness(t, { options: { solioPrefs, solioExport: { preview: async () => ({ ok: true }) } } });
+  return h;
+}
+test('N2-P1-1: finishing the export tour opens the export window; closing the tour does not', async t => {
+  let opened = 0;
+  const h = exportTourHarness(t);
+  h.view.openExport = () => { opened += 1; };
+  await settle();
+  h.face.setState(signedIn()); await settle();
+  h.face.handle('room-go', 'export'); await settle();
+  assert.equal(h.view.last().featureTours?.export?.title, '작업 지침 내보내기');
+  assert.equal(opened, 0);
+  h.face.handle('feature-tour', { act: 'tour-close' }); await settle();
+  assert.equal(h.view.last().featureTours, null);
+  assert.equal(opened, 0, '취소하면 열지 않는다');
+  h.face.handle('room-go', 'export'); await settle();
+  h.face.handle('feature-tour', { act: 'tour-done', arg: 'export' }); await settle();
+  assert.equal(opened, 1);
+  assert.equal(h.view.last().featureTours, null);
+});
+test('N2-P1-1: an account switch while the export tour is being saved opens nothing for the next member', async t => {
+  let opened = 0, give;
+  const h = exportTourHarness(t, () => new Promise(r => { give = r; }));
+  h.view.openExport = () => { opened += 1; };
+  await settle();
+  h.face.setState(signedIn()); await settle();
+  h.face.handle('room-go', 'export'); await settle();
+  h.face.handle('feature-tour', { act: 'tour-done', arg: 'export' }); await settle();
+  h.face.setState(signedIn('60000000-0000-4000-8000-000000000006', 2)); await settle(40);
+  give({ ok: true, preferences: { featureTutorialsSeen: ['export'] } }); await settle();
+  assert.equal(opened, 0);
+  assert.equal(h.view.last().featureTours ?? null, null);
+});
+
+/* 12-04 2차 검수 회귀 */
+test('R2-N2-P1-1: a signed-in member sees the report style and feature tour rows in the settings room', async t => {
+  const h = exportTourHarness(t);
+  await settle();
+  h.face.setState(signedIn()); await settle();
+  h.face.handle('foot', 'settings'); await settle();
+  const rows = h.view.last().rooms.settings.rows;
+  assert.equal(rows.find(r => r.nm === '보고 스타일과 실행 권한')?.mid, '간략하게 보고, 실행 전 확인');
+  assert.ok(rows.some(r => r.nm === '기능별 처음 안내'));
+});
+test('R2-N2-P1-2: opening export before the member prefs arrive still shows the first tour', async t => {
+  for (const [seen, want] of [[[], 0], [['export'], 1]]) {
+    let give, opened = 0;
+    const snap = new Promise(r => { give = r; });
+    const solioPrefs = { snapshot: () => snap, update: async () => ({ ok: true }), completeTutorial: async () => ({ ok: true }), markFeatureSeen: async id => ({ ok: true, preferences: { featureTutorialsSeen: [id] } }), onChanged: () => () => {} };
+    const h = harness(t, { options: { solioPrefs, solioExport: { preview: async () => ({ ok: true }) } } });
+    h.view.openExport = () => { opened += 1; };
+    await settle();
+    h.face.setState(signedIn()); await settle();
+    h.face.handle('room-go', 'export'); h.face.handle('room-go', 'export'); await settle();
+    assert.equal(opened, 0);
+    give({ ok: true, preferences: { reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: 1, featureTutorialsSeen: seen } }); await settle();
+    assert.equal(opened, want);
+    assert.equal(!!h.view.last().featureTours?.export, !want);
+    if (!want) { h.face.handle('feature-tour', { act: 'tour-done', arg: 'export' }); await settle(); assert.equal(opened, 1); }
+  }
+});

@@ -5,6 +5,8 @@ const {randomUUID,createHmac,createHash}=require('node:crypto');
 const {setTimeout:delay}=require('node:timers/promises');
 const {hashPrompt}=require('./office-task-claude-hook.cjs');
 const exec=require('node:util').promisify(require('node:child_process').execFile);
+// 회원이 고른 실행 권한(12-04). 「실행 전 확인」이거나 고르지 않았으면 기본값으로 묻는다
+const PERMISSION_FLAG=Object.freeze({readonly:'plan',auto_scoped:'acceptEdits'});
 const fail = code=>Object.assign(new Error(code),{code});
 
 async function runClaude(spec,hooks,tools) {
@@ -52,7 +54,7 @@ async function runClaude(spec,hooks,tools) {
     const proof=await fs.readFile(path.join(dir,'probe-ready.json'),'utf8').then(JSON.parse).catch(()=>null);
     if(proof?.id!==probeId || proof?.nonce!==nonce)throw fail('HOOKS_OFF');
     if(proof.privateProfile!==true)throw fail('LOGIN');
-    const args=[spec.sessionId?'--resume':'--session-id',sessionId,'--setting-sources','user','--settings',dest,'--permission-mode','default'];
+    const args=[spec.sessionId?'--resume':'--session-id',sessionId,'--setting-sources','user','--settings',dest,'--permission-mode',PERMISSION_FLAG[spec.permissionMode]||'default'];
     args.push('--',prompt);
     if(!await hooks.session(sessionId,providerTag) || !await hooks.checkpoint()) throw fail('CANCELLED');
     if(spec.sessionId && await tools.auth(file,hooks.signal,dest)!==subscriber)throw fail('LOGIN');

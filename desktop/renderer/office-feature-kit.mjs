@@ -78,12 +78,14 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     const spots = [...host.querySelectorAll('[data-fx-live]')];
     spots.forEach((p, i) => { const t = i === spots.length - 1 ? text || '' : ''; if (p.textContent !== t) p.textContent = t; p.hidden = !t; });
   }
-  /* build(sc): 몸통 안을 짓는 함수. sc.fieldSeq가 바뀌면 칸의 글을 지키지 않는다(보낸 뒤 비우기 등) */
+  /* build(sc): 몸통 안을 짓는 함수. sc.fieldSeq가 바뀌면 칸의 글을 지키지 않는다(보낸 뒤 비우기 등).
+     sc.clear({ seq, names })의 seq가 바뀌면 그 이름의 칸만 비우고 나머지 칸에 쓰던 글은 지킨다 */
   function render(sc, build, cls) {
     if (!sc) { cur = null; lastSig = ''; host.hidden = true; host.replaceChildren(); liveEl.textContent = ''; return; }
     host.hidden = false;
     const { live, ...rest } = sc, sig = JSON.stringify(rest);
     const keepFields = cur && cur.fieldSeq === sc.fieldSeq;
+    const clear = cur && sc.clear && sc.clear.seq !== cur.clear?.seq ? sc.clear.names || [] : [];
     cur = sc;
     if (liveEl.textContent !== (live || '')) liveEl.textContent = live || '';
     if (sig === lastSig && body.parentNode === host) { showLive(live); return; }
@@ -94,6 +96,7 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     body.replaceChildren(...build(sc).filter(Boolean));
     if (body.parentNode !== host || liveEl.parentNode !== host) host.replaceChildren(body, liveEl);
     for (const [k, v] of Object.entries(kept)) {
+      if (clear.includes(k)) continue;
       const n = host.querySelector(`[data-fx-f="${k}"]`);
       if (n && n.type !== 'checkbox' && n.dataset.fxFresh == null && n.value !== v) n.value = v;
     }

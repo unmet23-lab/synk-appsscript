@@ -17,6 +17,7 @@ import { SOLIO_TODAY_NAMES, josa, joinNames, whenWords, korDate, benefitInfo } f
 import { TOKEN_RANGES, hasTokenError, modelLabel, tokenSummary, tokenText } from './subscriptions-tokens.mjs';
 import { NAME_MAX, nameProblem, pendingDeletion, membershipLines, sessionRows, signInMethods } from './account-page.mjs';
 import { pcSettingsRow } from './pc-fit-model.mjs';
+import { REPORT_STYLES, PERMISSION_MODES, REPORT_EXAMPLES, PERMISSION_NOTES, TOUR_FEATURES, reportWord, permissionWord, isReportStyle, isPermissionMode, PREFS_DEFAULT } from './solio-feature-tour.mjs';
 
 /* ── 오류 코드의 글. 옛 구독 판의 CODE_TEXT를 합니다체로 다시 썼다. 표에 없으면 DEFAULT_SAY다 ── */
 export const CODE_SAY = Object.freeze({
@@ -1250,7 +1251,8 @@ export function settingsRoom(s = {}, st = {}, now = Date.now()) {
   // 업데이트 상태를 아직 받지 못한 동안(다리는 있음)에는 「받을 수 없다」고 하지 않는다. 방을 열면 낭독기가 맨 위 문장을 먼저 읽는다(검수)
   const loading = s.loading === true && !s.update;
   const desk = s.desktop?.ok === true ? s.desktop : null, p = desk?.preferences || {}, cap = desk?.capabilities || {};
-  const rows = [loading ? null : updateRow(u, env, st), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
+  const rows = [loading ? null : updateRow(u, env, st), s.pc === undefined ? null : pcSettingsRow(s.pc, st, s.pcFeatures), ...(s.solioPrefs === undefined ? [] : solioPrefsRows(s.solioPrefs, st)),
+    startRow(p, cap, st), keyRow(desk, env, st), viewRow(desk, st), noticeRow(s, st, now), chatgptRow(s, st, now), draftRow(s, st)].filter(Boolean);
   // 둘째 줄은 켜지는 방식이다(시안 세 갈래). 자동 시작을 바꿀 수 없는 판이면 비운다
   const then = cap.launchAtLogin ? (!p.launchAtLogin ? '컴퓨터를 켤 때 함께 켜지 않습니다.' : p.startHidden && cap.tray ? '컴퓨터를 켜면 창 없이 함께 켜집니다.' : '컴퓨터를 켜면 창과 함께 켜집니다.') : '';
   const version = verOf(u.currentVersion) || verOf(env.version);
@@ -1400,6 +1402,34 @@ function keyRow(desk, env, st) {
 }
 /* 화면. 움직임 줄이기는 저장할 길이 없어 두지 않는다(설계 검토 D6) */
 /* 화면 크기와 효과음(효과음은 2026-11-20 검정 구 지도). 효과음 칸을 모르는 본체 판이면 켜고 끄기를 세우지 않는다 */
+/* 솔리오 기본 6(12-04): 「보고 스타일과 실행 권한」과 「기능별 처음 안내」 두 줄. PC 앱 본체가 회원 설정(solioPrefs)을 줄 때만 선다.
+   고르면 바로 저장한다(orb-rooms.mjs prefs-style · prefs-perm · prefs-tours-reset) */
+export function solioPrefsRows(prefs, st = {}) {
+  const ready = prefs && prefs.ok === true && prefs.preferences ? prefs.preferences : null;
+  const busy = typeof st.busy === 'string' && (st.busy.startsWith('prefs:') || st.busy.startsWith('tours:')) ? 'off' : '';
+  if (!ready) {
+    const mid = prefs && prefs.ok === false ? '불러오지 못했습니다' : '불러오는 중입니다';
+    return [{ key: 'prefs', nm: '보고 스타일과 실행 권한', mid, val: '', when: '', label: rowLabel(['보고 스타일과 실행 권한', mid]), more: [['note', '설정 방을 다시 열면 다시 읽습니다.'], ['live', st.notes?.get?.('prefs') || '']] }];
+  }
+  const style = isReportStyle(ready.reportStyle) ? ready.reportStyle : PREFS_DEFAULT.reportStyle, mode = isPermissionMode(ready.permissionMode) ? ready.permissionMode : PREFS_DEFAULT.permissionMode;
+  const mid = `${reportWord(style)} 보고, ${permissionWord(mode)}`;
+  const seen = Array.isArray(ready.featureTutorialsSeen) ? ready.featureTutorialsSeen.filter(f => TOUR_FEATURES.includes(f)).length : 0;
+  const tourMid = seen ? `기능 ${seen}개의 안내를 봤습니다` : '아직 본 기능 안내가 없습니다';
+  return [
+    { key: 'prefs', nm: '보고 스타일과 실행 권한', mid, val: '', when: '', label: rowLabel(['보고 스타일과 실행 권한', mid]), more: [
+      ['pick', '보고 스타일', REPORT_STYLES.map(([k, w]) => [w, k]), style, '', 'prefs-style'],
+      ['note', '예시: ' + REPORT_EXAMPLES[style]],
+      ['pick', '실행 권한', PERMISSION_MODES.map(([k, w]) => [w, k]), mode, '', 'prefs-perm'],
+      ['note', PERMISSION_NOTES[mode] + ' 모든 부서 직원이 이 기준을 먼저 따릅니다.'],
+      ['live', st.notes?.get?.('prefs') || ''],
+    ] },
+    { key: 'tours', nm: '기능별 처음 안내', mid: tourMid, val: '', when: '', label: rowLabel(['기능별 처음 안내', tourMid]), more: [
+      ['note', '기능을 처음 열 때 무엇을 하는지 한 장으로 먼저 보여 드립니다. 다시 보면 모든 기능의 안내와 첫 화면의 처음 안내 카드가 다시 섭니다.'],
+      ['acts', [['기능별 처음 안내 다시 보기', 'prefs-tours-reset', '', busy]]],
+      ['live', st.notes?.get?.('tours') || ''],
+    ] },
+  ];
+}
 function viewRow(desk, st) {
   if (!desk) return null;
   const z = Number(desk.preferences?.zoomFactor) || 1, list = ZOOMS.includes(z) ? ZOOMS : [...ZOOMS, z].sort((a, b) => a - b);

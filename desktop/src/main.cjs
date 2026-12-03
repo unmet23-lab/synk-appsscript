@@ -598,7 +598,7 @@ function officeQuota(provider,at){
 }
 function officeTasks(){
   if(!officeTaskSource)return null;
-  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url)},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader()}});
+  if(!officeEmployeeTasks)officeEmployeeTasks=createTaskRuntime({userData:app.getPath('userData'),current:()=>officeLoginOf(accountStatus()),office,model:loadOfficeModel,changed:()=>sendDesktop('synk:office-changed'),mailOptions:{secrets:subscriptionSecrets,openExternal:url=>shell.openExternal(url)},featureOptions:{pick:officePickFiles,reveal:officeReveal,quota:officeQuota,chooseFolder:officeChooseFeatureFolder,saveFile:officeSaveFeatureFile,readCountry:createMarketDemandReader(),workflowModel:(account,nodeId)=>solioWorkflow().assignedModel(account,nodeId)},getUserPolicy:account=>solioUserPrefs().executionPolicy(account)});
   return officeEmployeeTasks;
 }
 // 기능(사업계획서 등)의 파일은 본체가 고르기 창으로 받는다. 화면은 경로를 보내지 않는다(사업계획서_설계.md 2절)
@@ -643,6 +643,25 @@ async function solioBizplanView(){
 }
 function solioExport(){return solioExportService??=require('./solio-export-desktop.cjs').createDesktopSolioExport({userData:app.getPath('userData'),getAuthState:accountStatus,getWindow:()=>window,dialog,shell,getOfficeSnapshot:solioOfficeView,getBizplanSnapshot:solioBizplanView});}
 function pcAudit(){return pcAuditService??=require('./pc-audit-desktop.cjs').createDesktopPcAudit({getAuthState:accountStatus,shell,platform:process.platform,onChanged:()=>sendDesktop('synk:pc-audit-changed')});}
+// 솔리오 신규 4기능(12-04): 보고 스타일 · 실행 권한(기본 6), 워크플로우 지도(유료 9), 직원 규칙 · MD(유료 3). 회원은 각 호스트가 getAuthState(accountStatus)에서 다시 읽는다
+let solioUserPrefsService=null,solioWorkflowService=null,officeRulesService=null;
+function solioUserPrefs(){return solioUserPrefsService??=require('./solio-user-prefs.cjs').createSolioUserPrefs({userData:app.getPath('userData'),getAuthState:accountStatus,onChanged:()=>sendDesktop('synk:solio-prefs-changed')});}
+// 워크플로우 지도가 보는 구독 연결: 회사별로 지금 읽기가 정상인 줄이 있는지 참 · 거짓만 넘긴다(이메일 · 비밀값은 넘기지 않는다). 판을 못 읽으면 모름(null)이다
+async function solioWorkflowConnected(){
+  const service=subscriptions();if(!service)return null;
+  let snap=null;try{snap=await service.snapshot({});}catch{snap=null;}
+  const rows=snap?.ok!==false&&Array.isArray(snap?.rows)?snap.rows:null;if(!rows)return null;
+  return Object.fromEntries(['claude','gpt','gemini'].map(v=>[v,rows.some(r=>r&&r.service===v&&r.state==='ok')]));
+}
+// 유료 기능: 사무실 · 계기판과 같은 이용 허용 목록(viewers.json)을 본다
+async function solioWorkflowAllowed(account){if(officeOff())return false;const service=await office();return await service.allowed(account);}
+function solioWorkflow(){return solioWorkflowService??=require('./solio-workflow-config.cjs').createSolioWorkflowConfig({userData:app.getPath('userData'),getAuthState:accountStatus,getSubscriptions:solioWorkflowConnected,allowed:solioWorkflowAllowed,onChanged:()=>sendDesktop('synk:solio-workflow-changed')});}
+// 직원 규칙은 사무실 서비스의 저장소 차례(office.cjs → office-store)로만 부서를 읽고 고친다. 같은 office.json을 다른 줄에서 덮지 않게 한다
+function officeRules(){return officeRulesService??=require('./office-employee-rules.cjs').createOfficeEmployeeRules({getAuthState:accountStatus,solioUserPrefs:solioUserPrefs(),onChanged:()=>sendDesktop('synk:office-rules-changed'),
+  officeStore:{
+    read:async(_memberId,{account})=>{const view=await (await office()).snapshot(account);if(view?.ok===false)return view;return view?.available?{ok:true,data:{departments:view.departments}}:{ok:false,code:'NOT_ALLOWED'};},
+    saveDepartment:async(_memberId,input,{account})=>{const r=await (await office()).saveDepartment(input,account);if(r?.ok)sendDesktop('synk:office-changed');return r;},
+  }});}
 // 만들 때 지금 로그인으로 초기화하고 isCurrent로 매번 다시 본다. 로그아웃(로그인 없음) 뒤에는 이전 회원의 기계를 돌리지 않는다(R2A-P0-1)
 function officeHandoff(){if(runtime.clientId!=='platform'||smoke)return null;if(!officeHandoffService){officeHandoffService=require('./office-context-handoff-host.cjs').createOfficeContextHandoffHost({userData:app.getPath('userData'),onChanged:()=>sendDesktop('synk:office-changed'),spawnNext:officeHandoffSpawn,isCurrent:account=>officeSameLogin(account)});officeHandoffService.accountChanged(officeLoginOf(accountStatus()));}return officeHandoffService;}
 // 책상 정리의 다음 세션 어댑터(office-context-handoff.cjs run 계약). 검증된 인계 꾸러미로 사무실 일 맡기기에 새 일을 하나 시작하고,
@@ -704,7 +723,7 @@ async function officeHandoffInto(view,account){
   return {...rest,handoff:host.map(account)};
 }
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return Promise.resolve().then(()=>work(make())).catch(()=>({ok:false,code:'NOT_AVAILABLE'}));}
-function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();solioUserPrefsService?.accountChanged();solioWorkflowService?.accountChanged();officeRulesService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
@@ -1541,6 +1560,16 @@ function createWindow(){
     'synk:pc-audit-snapshot':()=>solioHostCall(pcAudit,service=>service.snapshot()),
     'synk:pc-audit-run':input=>solioHostCall(pcAudit,service=>service.run(input)),
     'synk:pc-audit-open-setting':key=>solioHostCall(pcAudit,service=>service.openSetting(key)),
+    // 솔리오 신규 4기능(12-04): 화면은 값만 넘기고 회원은 호스트가 로그인에서 읽는다. 직원 규칙은 사무실 묶음(officeCall)을 거친다
+    'synk:solio-prefs-snapshot':()=>solioHostCall(solioUserPrefs,service=>service.snapshot()),
+    'synk:solio-prefs-update':patch=>solioHostCall(solioUserPrefs,service=>service.update(patch)),
+    'synk:solio-prefs-complete-tutorial':input=>solioHostCall(solioUserPrefs,service=>service.completeTutorial(input)),
+    'synk:solio-prefs-mark-feature':featureId=>solioHostCall(solioUserPrefs,service=>service.markFeatureSeen(featureId)),
+    'synk:solio-prefs-reset-tutorials':()=>solioHostCall(solioUserPrefs,service=>service.resetTutorials()),
+    'synk:solio-workflow-snapshot':()=>solioHostCall(solioWorkflow,service=>service.snapshot()),
+    'synk:solio-workflow-set':input=>solioHostCall(solioWorkflow,service=>service.setAssignment(input)),
+    'synk:solio-workflow-preset':presetId=>solioHostCall(solioWorkflow,service=>service.applyPreset(presetId)),
+    'synk:solio-workflow-reset':()=>solioHostCall(solioWorkflow,service=>service.reset()),
     'synk:pc-profile':()=>pcProfileCall(service=>pcProfileRead(service)),
     'synk:pc-profile-again':()=>pcProfileCall(service=>pcProfileRead(service,{full:true})),
     'synk:pc-profile-seen':()=>pcProfileCall(service=>service.seen()),
@@ -1573,6 +1602,9 @@ function createWindow(){
     'synk:office-seen':departmentId=>officeCall((service,account)=>service.seen(departmentId,account)),
     'synk:office-handoff-status':()=>officeCall((_service,account)=>officeHandoff()?.snapshot(account)??{ok:false,code:'NOT_AVAILABLE'}),
     'synk:office-handoff-trigger':input=>officeCall((_service,account)=>officeHandoff()?.triggerHandoff(account,input)??{ok:false,code:'NOT_AVAILABLE'}),
+    'synk:office-rules-snapshot':departmentId=>officeCall((_service,account)=>officeRules().snapshot(account,departmentId)),
+    'synk:office-rules-save-dept':input=>officeCall((_service,account)=>officeRules().saveDepartmentRules(account,input)),
+    'synk:office-rules-save-md':input=>officeCall((_service,account)=>officeRules().saveMarkdown(account,input)),
   };
   for(const [channel,handler]of Object.entries(handlers)){ipcMain.removeHandler(channel);ipcMain.handle(channel,async(event,...args)=>{assertSender(event,window,entry,runtime.clientId);try{return await handler(...args);}catch(error){return {ok:false,error:publicError(error)};}});}
   unbindTeacher?.();unbindTeacher=bindMessengerTeacherIPC({ipcMain,getWindow:()=>window,service:teacherService,entry,clientId:runtime.clientId,environment:{mode:runtime.mode,platform:process.platform,arch:process.arch,version:app.getVersion()}});

@@ -619,7 +619,8 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
       const spec = t.feature ? {id:t.id,provider:t.provider,feature:t.feature,kind:FEATURE_KINDS.includes(t.featureKind)?t.featureKind:'read',
         alsoProviders:t.others===true?[t.provider==='claude'?'codex':'claude']:[],trigger:t.trigger||'manual',departmentId:t.departmentId,member,cwd:''} :
         {id:t.id,provider:t.provider,cwd:ctx.cwd,role:ctx.role,prompt:t.prompt,sessionId:t.sessionId,
-        previousId:sharesHistory?t.previousId:null,providerTag:t.providerTag,providerSalt:t.providerSalt ?? t.id};
+        previousId:sharesHistory?t.previousId:null,providerTag:t.providerTag,providerSalt:t.providerSalt ?? t.id,
+        ...(ctx.permissionMode?{permissionMode:ctx.permissionMode}:{})};
       if(t.feature)hooks.changed=notify;
       if(t.feature==='competitors'){
         if(t.trigger==='weekly')spec.slot=t.slot;

@@ -59,6 +59,11 @@
 #portal-entry .orb-stage[data-lobby] .fr button.todo-main:focus-visible,#portal-entry .orb-stage[data-lobby] .fr button.todo-alt:focus-visible{outline:2px solid var(--lobby-ink);outline-offset:4px}
 #portal-entry .fr-fine{flex:1 1 15em;margin:0;max-width:26em;margin-left:auto;font:500 12.5px/1.55 var(--orb-sans);color:var(--lobby-label3);text-align:right;word-break:keep-all}
 
+/* 저장하지 못한 까닭은 단추 바로 아래 한 줄을 다 쓴다. 설정을 읽거나 저장하는 동안 「이대로 시작」은 흐리고 눌리지 않는다 */
+#portal-entry .fr-err{flex:1 0 100%;margin:0;padding-left:12px;border-left:2px solid #A3301A;font:600 13.5px/1.5 var(--orb-sans);color:#A3301A;word-break:keep-all}
+#portal-entry .orb-stage[data-lobby="todo"] .fr .todo-main[aria-disabled="true"],#portal-entry .orb-stage[data-lobby="todo"] .fr .todo-main[aria-disabled="true"]:hover{background:rgba(20,20,20,.12);border-color:rgba(20,20,20,.12);color:rgba(20,20,20,.62);cursor:default}
+#portal-entry .fr.saving .fr-pick{opacity:.6;pointer-events:none}
+
 @media (prefers-reduced-motion:reduce){#portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){animation:none}}
 html[data-motion="reduced"] #portal-entry .orb-stage[data-lobby="todo"] .fr:not([hidden]){animation:none}
 
@@ -72,4 +77,11 @@ html[data-motion="reduced"] #portal-entry .orb-stage[data-lobby="todo"] .fr:not(
   #portal-entry .fr-link{grid-column:2;justify-self:start;margin-top:12px}
   #portal-entry .fr-value{font-size:16px}
   #portal-entry .fr-acts .todo-main,#portal-entry .fr-acts .todo-alt{height:50px;padding:0 24px}
+}
+/* 아주 좁은 창: 고르는 줄이 한 줄에 다 들어가지 않아 두 줄로 접는다. 옮겨 다니는 알약 대신 고른 칸이 스스로 흰 알약이 된다 */
+@media (max-width:560px){
+  #portal-entry .fr-pick{display:flex;flex-wrap:wrap;border-radius:16px;gap:4px;width:100%;box-sizing:border-box}
+  #portal-entry .fr-jelly{display:none}
+  #portal-entry .fr-pick button{height:34px;padding:0 12px;font-size:13px;line-height:34px}
+  #portal-entry .fr-pick button[aria-checked="true"]{background:linear-gradient(180deg,#fff 0%,#fdfcfa 48%,#f2f0eb 100%);box-shadow:0 1px 1px rgba(17,17,19,.07),0 6px 12px -7px rgba(90,64,0,.45);color:var(--lobby-ink)}
 }

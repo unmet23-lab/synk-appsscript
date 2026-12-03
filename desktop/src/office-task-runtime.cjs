@@ -11,6 +11,7 @@ const {openTaskConsole}=require('./office-task-console.cjs');
 const {runClaude}=require('./office-task-claude.cjs');
 const {claudeSubscriber,readSubscriber}=require('./office-task-claude-hook.cjs');
 const {createOfficeTasks}=require('./office-tasks.cjs');
+const {PERMISSION_MODES}=require('./solio-user-prefs.cjs');
 const fail=code=>Object.assign(new Error(code),{code});
 const inside=(child,parent)=>{const rel=path.relative(parent,child);return !path.isAbsolute(rel) && rel!=='..' && !rel.startsWith('..'+path.sep);};
 
@@ -190,12 +191,28 @@ async function featureRun({spec,hooks,file,env,cwd,run},deps={}){
     return go(null);
   }
 }
-function createTaskRuntime({userData,current,office,model,changed,mailOptions,featureOptions={}}){
+/* 직원 업무의 부서 역할에 부서의 금지 사항과 회원이 정한 보고 스타일 · 실행 권한 지시(12-04 기본 6 · 유료 3)를 조용히 덧붙인다.
+   둘 다 없으면 부서 역할 그대로다(기존 업무 글이 바뀌지 않는다). getUserGuidance는 지금 로그인과 다른 묶음이면 null을 준다 */
+async function roleWithRules(a,dept,getUserGuidance){
+  // 회원의 방식은 글 하나이거나 {guidance, permissionMode} 묶음이다
+  const base=typeof dept?.role==='string'?dept.role:'';
+  const extra=[];
+  const bans=Array.isArray(dept?.prohibitions)?dept.prohibitions.filter(x=>typeof x==='string'&&x.trim()).slice(0,20):[];
+  if(bans.length)extra.push('금지 사항\n'+bans.map(x=>'- '+x.trim()).join('\n'));
+  if(typeof getUserGuidance==='function'){
+    let g=null;
+    try{g=await getUserGuidance(a);}catch{g=null;}
+    if(g&&typeof g==='object')g=g.guidance;
+    if(typeof g==='string'&&g.trim())extra.push('회원이 정한 보고와 실행 방식\n'+g.trim().slice(0,1000));
+  }
+  return extra.length?[base,...extra].filter(Boolean).join('\n\n'):base;
+}
+function createTaskRuntime({userData,current,office,model,changed,mailOptions,featureOptions={},getUserGuidance=null,getUserPolicy=getUserGuidance}){
   let tasks=null;
   const authorized=async a=>{const service=await office();return await service.allowed(a)&&await ownsWorkers(userData,service,a.synk_user_id);};
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
-  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,authorized,isCurrent,quota,
+  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,authorized,isCurrent,quota,
     departments:async a=>{const s=await (await office()).snapshot(a);return s?.available&&Array.isArray(s.departments)?s.departments:[];}});
   async function context(a,departmentId,{folder=true}={}){
     const s=await (await office()).snapshot(a);
@@ -211,7 +228,17 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
     let cwd;
     try {cwd=await taskDirectory(userData,a.synk_user_id,dept);}catch{return {ok:false,code:'FOLDER'};}
     const {cap,toolCaps}=(await model()).officeCapacity({...s.pc,manual:s.settings?.manualCap});
-    return {ok:true,cwd,name:dept?.name||'사무실',role:dept?.role||'',cap,toolCaps};
+    // 지시 문장과 실행 권한은 한 번에 읽는다. 따로 읽으면 사이에 바뀐 값이 섞인다
+    let policy=null;
+    if(typeof getUserPolicy==='function'){
+      try{policy=await getUserPolicy(a);}catch{policy={ok:false,code:'STORAGE'};}
+      if(!isCurrent(a))return {ok:false,code:'NOT_ALLOWED'};
+      // 저장된 실행 권한을 읽지 못하면 시작하지 않는다. 「보고만 받기」를 모른 채 더 넓은 권한으로 돌지 않게 한다
+      if(policy?.ok===false)return {ok:false,code:'STORAGE'};
+    }
+    const role=await roleWithRules(a,dept,()=>policy);
+    const mode=policy&&typeof policy==='object'&&PERMISSION_MODES.includes(policy.permissionMode)?policy.permissionMode:null;
+    return {ok:true,cwd,name:dept?.name||'사무실',role,cap,toolCaps,...(mode?{permissionMode:mode}:{})};
   }
   async function run(spec,hooks){
     const env=employeeEnv(process.env), base=path.join(userData,'OfficeTaskRuns');
@@ -248,4 +275,4 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   const close=tasks.close;
   return Object.assign(tasks,{features,close(){clock.close();close();}});
 }
-module.exports={enabled,createTaskRuntime,featureRun,employeeEnv,claudeSubscriber,native,taskDirectory,ownsWorkers,supportsPromptGuard,supportsSchema};
+module.exports={enabled,createTaskRuntime,roleWithRules,featureRun,employeeEnv,claudeSubscriber,native,taskDirectory,ownsWorkers,supportsPromptGuard,supportsSchema};

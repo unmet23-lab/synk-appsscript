@@ -23,7 +23,9 @@ function source(start) {
 }
 
 const IDEA_ACTIONS = ['snapshot', 'start', 'resume', 'cancel'];
-const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen', 'handoff-status', 'handoff-trigger'].map(c => `synk:office-${c}`);
+const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen', 'handoff-status', 'handoff-trigger',
+  // 직원 특징(12-04): 적용된 규칙 · 부서 역할과 금지 사항 · 부서 폴더 MD
+  'rules-snapshot', 'rules-save-dept', 'rules-save-md'].map(c => `synk:office-${c}`);
 const YUHO = { synk_user_id: 'owner-1234567890', display_name: '유호' };
 const OTHER = { synk_user_id: 'tester-1234567890', display_name: '시험 계정' };
 const S1 = '00000001-0000-4000-8000-000000000001';
@@ -52,7 +54,7 @@ test('every synk:office-* channel is in handlers, on one line, and goes through 
     assert.match(line, /^ {4}'synk:office-[a-z-]+':(\(\)|[A-Za-z]+|\([A-Za-z,]+\))=>officeCall\(.*\),$/, `${channel} goes through officeCall on one line`);
   }
   const literals = [...main.matchAll(/'synk:office-[a-z-]+'/g)].map(m => m[0].slice(1, -1));
-  assert.deepEqual([...new Set(literals.filter(c => !CHANNELS.includes(c)))], ['synk:office-changed'], 'no other office channel, besides office-changed that main sends for the office');
+  assert.deepEqual([...new Set(literals.filter(c => !CHANNELS.includes(c)))], ['synk:office-changed', 'synk:office-rules-changed'], 'no other office channel, besides office-changed and office-rules-changed that main sends');
   assert.equal(literals.filter(c => CHANNELS.includes(c)).length, CHANNELS.length);
   assert.match(main, /onChange:\(\)=>sendDesktop\('synk:office-changed'\)/);
   assert.match(main, /for\(const \[channel,handler\]of Object\.entries\(handlers\)\)\{ipcMain\.removeHandler\(channel\);ipcMain\.handle\(channel,async\(event,\.\.\.args\)=>\{assertSender\(event,window,entry,runtime\.clientId\);/);
@@ -519,6 +521,8 @@ test('the running app opens no window for an --office-unhook second instance and
 function wired({ packaged, shipped }) {
   const ctx = {
     officeTasks:()=>null, officeHandoff:()=>null, officeHandoffInto: view => view,
+    // 직원 규칙(12-04)은 이 가짜 판에서 서지 않는다(일 맡기기 · 기능처럼 ok:false)
+    officeRules: () => new Proxy({}, { get: () => () => ({ ok: false, code: 'NOT_AVAILABLE' }) }),
     officeTaskSource: false,
     packaged, officeShipped: shipped, smoke: false, runtime: { clientId: 'platform', mode: 'release' }, status: signedIn(YUHO),
     paths: [], loads: 0, offices: [], calls: [],
@@ -563,7 +567,7 @@ test('the office ships on (officeShipped), and a packaged build with the switch 
   assert.equal(room.scene({ ok: false, code: 'NOT_AVAILABLE' }, Date.now(), null).visible, false);
   for (const [label, options] of [['source run', { packaged: false, shipped: false }], ['packaged, office shipped', { packaged: true, shipped: true }]]) {
     const on = wired(options);
-    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea|handoff)-/.test(channel), `${label}: ${channel}`);
+    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea|handoff|rules)-/.test(channel), `${label}: ${channel}`);
     assert.deepEqual([on.loads, on.offices.length], [1, 1], `${label}: one office`);
     assert.deepEqual(on.calls, ['snapshot', 'watch', 'officeSaveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'officeAddRoot', 'officeRemoveRoot', 'seen'], label);
   }
@@ -637,4 +641,29 @@ test('the office snapshot carries the features a department has used, so a renam
   // 기능 틀이 없는 판(옛 런타임)도 빈 목록이다
   delete fakeTasks.features;
   assert.deepEqual(plain(await withTasks(service, YUHO)).tasking.used, []);
+});
+
+test('the workflow map asks the same viewer list as the office, and a closed office refuses everyone', async () => {
+  const run = (off, answer) => {
+    const asked = [], made = [];
+    const ctx = { officeOff: () => off, office: async () => ({ allowed: async a => { asked.push(a); return answer; } }), accountStatus: () => signedIn(YUHO), solioWorkflowConnected: async () => null, sendDesktop() {},
+      app: { getPath: () => 'D:/nowhere' }, require: () => ({ createSolioWorkflowConfig: o => { made.push(o); return o; } }), solioWorkflowService: null };
+    vm.runInNewContext([source('async function solioWorkflowAllowed('), source('function solioWorkflow(){')].join('\n') + '\nsolioWorkflow();', ctx);
+    return { asked, allowed: made[0].allowed };
+  };
+  const account = { synk_user_id: YUHO.synk_user_id, sessionGeneration: 1 };
+  let w = run(false, true);
+  assert.equal(await w.allowed(account), true);
+  assert.deepEqual(w.asked, [account]);
+  assert.equal(await run(false, false).allowed(account), false);
+  w = run(true, true);
+  assert.equal(await w.allowed(account), false);
+  assert.deepEqual(w.asked, []);
+});
+
+test('a member outside the viewer list gets NOT_ALLOWED from every workflow host call', async () => {
+  const { createRequire } = await import('node:module');
+  const { createSolioWorkflowConfig } = createRequire(import.meta.url)('../src/solio-workflow-config.cjs');
+  const wf = createSolioWorkflowConfig({ userData: 'D:/nowhere-' + Date.now(), getAuthState: () => signedIn(YUHO), allowed: async () => false });
+  for (const r of [await wf.snapshot(), await wf.setAssignment({ nodeId: 'writer', modelId: 'gpt-6-luna' }), await wf.applyPreset('gpt_lead'), await wf.reset()]) assert.deepEqual(r, { ok: false, code: 'NOT_ALLOWED' });
 });

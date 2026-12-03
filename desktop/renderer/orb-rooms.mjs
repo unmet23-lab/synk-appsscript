@@ -47,9 +47,11 @@ const hasRows = res => !!res && res.ok !== false && Array.isArray(res.rows);
    confirmLeave: 모든 곳에서 로그아웃 전 쓰던 글 확인(런처의 confirmDraftExit). signOut: 이 PC 로그아웃. openOld: 옛 내 계정 화면을 연다(마을 기록 · 내려받기)
    pc: 설정 방의 어댑터 { desktop{get, update, onChange}, drafts{status, set, onChange}, notices{get, set}, care{status, configure, onChange}, updates{status, check, download, install, confirmInstall, onChange}, environment(), copyDiagnostics() }.
        없는 칸은 그 줄을 세우지 않는다 */
-export function createOrbRooms({ subs = null, account = null, pc = {}, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
+// tour: 기능별 첫 진입 안내의 문지기(solio-feature-tour.mjs). accountKey(): 지금 보이는 회원의 계정 열쇠
+export function createOrbRooms({ subs = null, account = null, pc = {}, tour = null, accountKey = () => tour?.account?.() ?? null, now = () => Date.now(), setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout, setTick = globalThis.setInterval, clearTick = globalThis.clearInterval, getOwner = () => null, snapshot = () => null, accept = () => {}, reread = () => {}, copyText = null, changed = () => {}, sentence = s => s, confirmLeave = null, signOut = null, openOld = null, randomId = () => globalThis.crypto?.randomUUID?.() || Date.now().toString(16) + Math.random().toString(16).slice(2) } = {}) {
   const st = { armed: null, grps: new Set(), add: { svc: '' }, relogin: null, kinds: {}, installing: new Set(), busy: null, notes: new Map(), ended: null, roomNote: '', tokRange: 'week', tokAll: false, tokLegacyAll: false, tipDone: new Map(), restChoice: '' };
   const dev = pc && typeof pc === 'object' ? pc : {};
+  const prefsAccount = () => accountKey() || null;
   const card = createCardReconciliationView({ getOwner, changed });
   let gen = 0, armTimer = null, lastLogin, loginEmail;
   let focusReq = null, openReq = null, closeReq = null, seq = 0, current = null;
@@ -63,7 +65,7 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
   /* 설정(설계 6.4). 방이 열릴 때 데스크톱 설정 · 쓰던 글 되살리기 · 업데이트 상태를 읽고, 열린 동안 바뀜 알림을 듣고, 닫으면 듣기를 뗀다.
      rev는 업데이트 판이 들어온 차례다. 동작을 보낸 뒤 알림으로 새 판이 먼저 오면 늦게 온 답으로 덮지 않는다(update-view.mjs와 같다).
      member는 방을 그릴 때 받은 「회원으로 보이는가」다. 손님에게 잠긴 칸(쓰던 글 되살리기, 구독 팁)은 동작도 받지 않는다 */
-  const freshSet = () => ({ desktop: null, drafts: null, care: null, chatgpt: null, chatgptRead: 0, chatgptAction: null, closed: false, update: null, rev: 0, unsubs: [], member: false });
+  const freshSet = () => ({ desktop: null, drafts: null, care: null, prefs: null, prefsRead: 0, prefsAsk: false, chatgpt: null, chatgptRead: 0, chatgptAction: null, closed: false, update: null, rev: 0, unsubs: [], member: false });
   let sets = freshSet();
   /* 「이 PC에 이렇게 맞췄습니다」(PC 진단 설계 5.2). 설정 방과 이 판을 열 때 본체가 잰 값을 읽는다(10분 넘은 값은 본체가 다시 잰다).
      판을 열어 「이 PC가 바뀌었습니다」를 보였으면 본체에 본 것으로 알리고, 판이 열린 동안은 그 글을 그대로 둔다(changedShown) */
@@ -326,7 +328,11 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     if (current === 'account') void accLoad();
     // 쓰던 글 되살리기는 계정마다 따로다. 설정 방이 열려 있으면 새 계정의 상태를 다시 읽는다
     // 플레저 PC 알림도 계정마다다(본체가 계정마다 따로 저장한다)
-    if (current === 'settings') { sets.drafts = null; sets.care = null; sets.chatgpt = null; sets.chatgptRead++; readDrafts(); readCare(); void readChatGPT(); }
+    if (typeof st.busy === 'string' && (st.busy.startsWith('prefs:') || st.busy.startsWith('tours:'))) st.busy = null;
+    st.notes.delete('prefs'); st.notes.delete('tours');
+    // 앞 계정의 값과 오는 중인 답을 버리고, 다음 그리기가 새 회원의 설정을 다시 묻게 한다(로그아웃했다가 다시 로그인한 때도)
+    sets.prefs = null; sets.prefsRead++; sets.prefsAsk = false;
+    if (current === 'settings') { sets.drafts = null; sets.care = null; sets.chatgpt = null; sets.chatgptRead++; readDrafts(); readCare(); void readChatGPT(); void readPrefs(); }
     changed();
   }
 
@@ -450,6 +456,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     readDrafts();
     readCare();
     void readChatGPT();
+    void readPrefs();
+    if (typeof dev.solioPrefs?.onChanged === 'function') { try { const off = dev.solioPrefs.onChanged(() => { if (my === gen && s === sets && !s.closed) void readPrefs(); }); if (typeof off === 'function') s.unsubs.push(off); } catch { /* 열 때 읽은 값으로 둔다 */ } }
     if (typeof dev.updates?.status === 'function') {
       const start = s.rev;
       Promise.resolve().then(() => dev.updates.status()).then(v => { if (my === gen && s === sets && s.rev === start && !takeUpdate(v, s)) takeUpdate({ ...(s.update || {}), state: 'error', code: 'UPDATE_UNAVAILABLE' }, s); },
@@ -461,6 +469,32 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
     if (typeof dev.drafts?.onChange === 'function') listen(dev.drafts.onChange, () => { if (s === sets) readDrafts(); });
     if (typeof dev.care?.onChange === 'function') listen(dev.care.onChange, () => { if (s === sets) readCare(); });
     if (typeof dev.updates?.onChange === 'function') listen(dev.updates.onChange, v => { takeUpdate(v, s); });
+  }
+  /* 솔리오 기본 6(12-04): 보고 스타일 · 실행 권한 · 기능별 처음 안내. 회원마다 본체가 저장한다. 계정이 바뀌거나 방을 닫으면 늦은 답을 버린다 */
+  async function readPrefs() {
+    if (typeof dev.solioPrefs?.snapshot !== 'function' || !sets.member) return;
+    const my = gen, owner = accGen, s = sets, n = ++s.prefsRead;
+    let res;
+    try { res = await dev.solioPrefs.snapshot(); } catch { res = null; }
+    if (my !== gen || owner !== accGen || s !== sets || s.closed || n !== s.prefsRead) return;
+    if (res?.ok === true && res.preferences) s.prefs = res; else if (!s.prefs) s.prefs = { ok: false, code: res?.code || '' };
+    changed();
+  }
+  async function prefsAct(key, act, call, okText) {
+    if (typeof dev.solioPrefs?.[call.name] !== 'function' || !sets.member) return;
+    if (st.busy) { refuseBusy(key); return; }
+    const my = gen, owner = accGen, s = sets, n = ++s.prefsRead, mine = prefsAccount();
+    st.busy = key + ':' + act;
+    changed();
+    let res;
+    try { res = await dev.solioPrefs[call.name](...call.args); } catch { res = null; }
+    // 첫 진입 안내 문지기에 바로 알린다(방을 닫았어도). 안내를 되돌렸으면 진행 중이던 「이해하고 시작하기」의 답도 무효다
+    if (owner === accGen && res?.ok === true && mine !== null && mine === prefsAccount()) tour?.accept?.(res, mine, { reset: call.name === 'resetTutorials' });
+    if (my !== gen || owner !== accGen) return;
+    st.busy = null;
+    if (res?.ok === true && res.preferences) { if (s === sets && n === s.prefsRead) s.prefs = res; note(key, okText); }
+    else { note(key, res?.code === 'AUTH_CHANGED' ? '로그인이 바뀌어 저장하지 않았습니다.' : '저장하지 못했습니다. 잠시 뒤 다시 해 주세요.'); if (s === sets) void readPrefs(); }
+    changed();
   }
   function setStop() { for (const off of sets.unsubs) { try { off(); } catch { /* 무시 */ } } sets = freshSet(); }
   /* 업데이트 동작(update-view.mjs run과 같은 규칙). 설치는 쓰던 글 확인(런처의 confirmUpdateInstall)을 먼저 거치고, 그사이 판이 바뀌었으면 보내지 않는다 */
@@ -781,6 +815,10 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
       }
       /* ── 설정(설계 6.4, 설계 검토 D7 · D9) ── */
       case 'chatgpt-connect': case 'chatgpt-cancel': case 'chatgpt-disconnect': await actChatGPT(key, act); return true;
+      // 보고 스타일 · 실행 권한은 누르면 바로 저장한다. 「기능별 처음 안내 다시 보기」는 처음 안내와 기능 안내를 모두 다시 세운다
+      case 'prefs-style': if (['detailed', 'brief', 'ultrabrief'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ reportStyle: arg }] }, '보고 스타일을 바꿨습니다. 다음 일부터 이렇게 보고합니다.'); return true;
+      case 'prefs-perm': if (['readonly', 'confirm', 'auto_scoped'].includes(arg)) await prefsAct(key, act, { name: 'update', args: [{ permissionMode: arg }] }, '실행 권한을 바꿨습니다. 다음 일부터 적용합니다.'); return true;
+      case 'prefs-tours-reset': await prefsAct(key, act, { name: 'resetTutorials', args: [] }, '기능을 처음 열 때 안내가 다시 섭니다. 첫 화면에 처음 안내 카드도 다시 섭니다.'); return true;
       case 'update-check': case 'update-download': case 'update-install': await updateRun(act); return true;
       case 'pref': {
         const p = sets.desktop?.preferences;
@@ -1142,7 +1180,12 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         // 구독 팁 켜고 끄기는 회원의 구독 자료가 있을 때만 둔다(저장 자리가 구독 판의 settings.tipsOff다, 설계 검토 D7)
         const snap = snapshot(), tipsOff = member && snap && snap.ok !== false && snap.settings ? snap.settings.tipsOff === true : null;
         sets.member = !!member;
-        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: sets.desktop, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt, notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {} }, view(), now());
+        // 손님에게는 회원 설정을 남기지 않는다. 다시 로그인하면 처음부터 묻는다
+        if (!sets.member && (sets.prefs || sets.prefsAsk)) { sets.prefs = null; sets.prefsRead++; sets.prefsAsk = false; }
+        // 회원 설정은 회원일 때만 읽는다. 방을 연 뒤 처음 그릴 때 한 번 읽는다(계정이 바뀌면 accountChanged가 다시 읽는다)
+        if (sets.member && !sets.prefs && !sets.prefsAsk && typeof dev.solioPrefs?.snapshot === 'function') { sets.prefsAsk = true; void readPrefs(); }
+        const room = settingsRoom({ update: sets.update, loading: typeof dev.updates?.status === 'function', desktop: sets.desktop, drafts: sets.drafts, care: sets.care, chatgpt: sets.chatgpt,
+          ...(member && typeof dev.solioPrefs?.snapshot === 'function' ? { solioPrefs: sets.prefs || { loading: true } } : {}), notices: noticesNow(), env: envNow(), member: !!member, tipsOff, pc: dev.pcProfile ? pcs.snap : undefined, pcFeatures: features || {} }, view(), now());
         return { settings: { ...room, ...req } };
       }
       if (aside === 'pc') return { pc: { ...pcRoom(pcs.snap, { ...view(), changedShown: pcs.changedShown, features: features || {} }, now()), ...req } };

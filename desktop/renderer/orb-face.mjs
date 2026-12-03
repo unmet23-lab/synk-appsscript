@@ -27,7 +27,9 @@ import { bizplanTodoItems } from './office-bizplan-model.mjs';
 import { ossTodoItems, attachesOss } from './office-oss-model.mjs';
 import { competitorsTodoItems, attachesCompetitors, COMPETITORS_FEATURE } from './office-competitors-model.mjs';
 import { INBOX_KEY, inboxMemoRead, inboxFacts, inboxStep, inboxRead, inboxRows, inboxScene } from './solio-inbox.mjs';
-import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
+import { createFeatureTourGate } from './solio-feature-tour.mjs';
+import { createWorkflowMap } from './solio-workflow-map-model.mjs';
+import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, FIRSTRUN_SAVE_FAILED, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 import { exportSettingsRow } from './solio-export-model.mjs';
 
 /* 구 위의 자리(places)와 점 로고(signature)를 켜고 끄는 값. 하나를 false로 바꾸면 그 모양이 빠진다(설계 12절) */
@@ -211,7 +213,16 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const rsi = { busy: '', target: '', armed: null, notice: null, timer: null };
   /* 솔리오 「사무실」(사무실 구현설계 11절). 판은 읽기 프로그램처럼 읽고(reads.office), 방의 동작과 화면 상태는 office-room.mjs가 가진다.
    * 방이 보이는 동안 기록 살피기를 켜고(watch), 분 글은 15초마다 다시 쓴다. 솔리오가 보이는 동안은 1분마다와 바뀜 알림 때 다시 읽어 오브제의 느낌표를 맞춘다 */
-  const office = createOfficeRoom({ api: readApi.office, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
+  /* 솔리오 신규 4기능(12-04): 회원 설정(보고 스타일 · 실행 권한 · 기능별 첫 진입 안내)의 문지기와 AI 협업 흐름 지도. 계정은 readScenes가 맞춘다 */
+  const prefsApi = options.solioPrefs && typeof options.solioPrefs.snapshot === 'function' ? options.solioPrefs : null;
+  const tour = createFeatureTourGate({ api: prefsApi, changed: () => { if (!disposed) render(); } });
+  const wfMap = createWorkflowMap({ api: options.solioWorkflow && typeof options.solioWorkflow.snapshot === 'function' ? options.solioWorkflow : null, changed: () => { if (!disposed) render(); } });
+  // 워크플로우 방의 두 탭(협업 지도 · 예약 작업 계기판). 고르지 않았으면 지도가 먼저다
+  let wfTab = null;
+  const rulesApi = options.officeRules && typeof options.officeRules.snapshot === 'function' ? options.officeRules : null;
+  const office = createOfficeRoom({ api: readApi.office, rulesApi, tour, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
+  let rulesOff = null;
+  try { const o = rulesApi?.onChanged?.(() => { if (!disposed) office.rulesChanged(); }); rulesOff = typeof o === 'function' ? o : null; } catch { rulesOff = null; }
   let officeWatching = false, officeKept = false, officeClock = null, officePoll = null, officeChange = null, officeOff = null;
   /* 사무실 기능 줄(오픈소스 조사관)의 할 일. 사무실 판을 받으면 그 기능 줄이 서는 부서마다 기능 판을 한 번 읽어 「한 번에 처리」에 세운다.
      기능 줄은 일 맡기기가 켜진 판(개발판)에서만 서므로 그 판이 아니면 읽지 않는다(office-room.mjs departmentRow와 같은 조건).
@@ -353,8 +364,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   const pcBridge = roomPart('pcProfile', ['snapshot']);
   const rooms = createOrbRooms({
     subs,
+    tour,
+    accountKey: () => { const s = machine.read(); return memberShown(s) ? s.accountKey || null : null; },
     account: accountAdapter,
     pc: {
+      // 설정 방의 「보고 스타일과 실행 권한」과 「기능별 처음 안내」 줄
+      solioPrefs: prefsApi,
       desktop: roomPart('desktop', ['get', 'update']),
       drafts: roomPart('drafts', ['status', 'set']),
       chatgpt: roomPart('chatgpt', ['status', 'connect', 'cancel', 'disconnect']),
@@ -505,9 +520,26 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     return clientMode() === 'app' && space === 'solio' && !legacyKind && memberShown(state) && Boolean(state.accountKey);
   }
   /* 펼침과 알림함을 먼저 닫고 창을 연다. 뒤의 방은 그대로다 */
-  function openTalk(kind = 'feedback') {
+  function openTalk(kind = 'feedback', { checked = false } = {}) {
     const state = machine.read();
     if (talkAs || !(kind === 'export' ? exportable(state) : talkable(state))) return;
+    // 「작업 지침 내보내기」를 처음 여는 회원에게는 안내 한 장이 먼저 선다(solio-feature-tour.mjs). 「이해하고 시작하기」가 저장되면 이어서 연다
+    // 회원 설정을 아직 모르면 다 읽은 뒤에 정한다. 그사이 계정이 바뀌거나 취소하면 아무것도 열지 않는다
+    if (kind === 'export') prefsSync(state);
+    if (kind === 'export' && !checked && tour.available && !tour.loaded()) {
+      if (exportTourWant) return;
+      const ask = exportTourWant = {};
+      void tour.ensureLoaded().then(ok => {
+        if (disposed || exportTourWant !== ask) return;
+        if (!ok) { exportTourWant = false; return; }
+        if (tour.needs('export')) { render(); return; }
+        exportTourWant = false;
+        openTalk('export', { checked: true });
+      });
+      return;
+    }
+    if (kind === 'export' && tour.needs('export')) { exportTourWant = true; render(); return; }
+    if (kind === 'export') exportTourWant = false;
     inboxShut();
     talkAs = state.accountKey;
     if (switchOpen) closeSwitch({ focusHere: true }); else render();
@@ -582,6 +614,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
 
   /* 이 계정이 볼 수 있는 읽기 프로그램(방문자 분석, 계정 건강). 그 계정이 받은 답만 쓴다. 다른 계정의 답이나 회원이 아닐 때는 보이지 않는다 */
   function readScene(key, state) {
+    if (key === 'workflows') return workflowsScene(state);
     const r = reads[key];
     if (!readApi[key] || !memberShown(state) || !state.accountKey || r.account !== state.accountKey) return { visible: false };
     // 사무실의 장면은 방의 화면 상태(열어 둔 묶음, 알림 줄)와 구독 방의 남은 양까지 쓴다
@@ -590,7 +623,57 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (key === 'backup' && scene.visible && backupNotice && now() - backupNotice.at < 10000) return { ...scene, then: `${backupNotice.text} ${scene.then || ''}`.trim() };
     return scene;
   }
-  function readScenes(state) { return Object.fromEntries(READ_PROGRAMS.map(key => [key, readScene(key, state)])); }
+  function readScenes(state) { prefsSync(state); return Object.fromEntries(READ_PROGRAMS.map(key => [key, readScene(key, state)])); }
+  /* 회원 설정 문지기와 협업 지도는 지금 보이는 회원의 것만 든다. 로그아웃이나 계정이 바뀌면 앞 계정의 값과 늦은 답을 버린다 */
+  function prefsSync(state) {
+    const account = memberShown(state) && state.accountKey ? state.accountKey : null;
+    tour.sync(account); wfMap.sync(account);
+    if (account === prevPrefsAccount) return;
+    // 로그아웃뿐 아니라 다른 계정으로 바로 바뀐 때도 앞 계정이 고른 탭, 부탁한 내보내기, 기다리던 저장을 잊는다
+    prevPrefsAccount = account;
+    wfTab = null; exportTourWant = false;
+    fr.saving = null; fr.error = '';
+  }
+  /* 워크플로우 방: 이 PC의 예약 작업 계기판(본체가 볼 계정에만 available)과 AI 협업 흐름 지도(로그인한 모든 회원).
+     둘 다 있으면 두 탭이고 지도가 먼저다. 계기판만 있으면 예전 그대로다 */
+  function workflowsScene(state) {
+    const r = reads.workflows;
+    const board = readApi.workflows && memberShown(state) && state.accountKey && r.account === state.accountKey ? workflowBoardView(r.result, now()) : { visible: false };
+    // 지도는 본체가 허용한 계정에만 선다. 첫 답이 오기 전에는 세우지 않아, 쓸 수 없는 계정에 빈 오브제가 잠깐이라도 서지 않는다(계기판이 있는 계정은 먼저 연다)
+    const mapOn = wfMap.available && memberShown(state) && !!state.accountKey && !wfMap.denied() && (wfMap.loaded() || board.visible);
+    if (!mapOn) return board.visible ? { ...board, tab: 'board' } : board;
+    const tab = board.visible && wfTab === 'board' ? 'board' : 'map';
+    const map = wfMap.scene(), tourScene = tour.scene('workflows');
+    return { ...(board.visible ? board : { say: '', then: '', when: '', scope: '', rows: [] }), visible: true, board: board.visible, tab, tabs: !!board.visible, map, ...(tourScene ? { tour: tourScene } : {}) };
+  }
+  /* 기능별 첫 진입 안내를 그 방 밖에서 세우는 둘: 내 PC 진단(설정의 이 PC 판)과 작업 지침 내보내기 창 */
+  let exportTourWant = false, prevPrefsAccount = null;
+  function featureTours(state) {
+    prefsSync(state);
+    if (!memberShown(state) || !state.accountKey) { exportTourWant = false; return null; }
+    const pc = aside === 'pc' ? tour.scene('pc-audit') : null;
+    const ex = exportTourWant ? tour.scene('export') : null;
+    return pc || ex ? { pc, export: ex } : null;
+  }
+  function featureTourAct(p) {
+    const id = String(p?.arg || ''), state = machine.read();
+    if (disposed || !memberShown(state)) return false;
+    if (p?.act === 'tour-close') { if (exportTourWant) { exportTourWant = false; render(); } return true; }
+    if (id !== 'pc-audit' && id !== 'export') return false;
+    const account = state.accountKey;
+    void tour.complete(id).then(ok => { if (disposed || machine.read().accountKey !== account) return; if (ok && id === 'export' && exportTourWant) { exportTourWant = false; openTalk('export'); } else render(); });
+    return true;
+  }
+  /* 지도 화면의 동작: 탭 바꾸기, 단계 고르기, 1클릭 모델 바꾸기, 프리셋, 기본값 되돌리기, 첫 진입 안내 마치기 */
+  function workflowMapAct(p) {
+    const state = machine.read();
+    if (disposed || clientMode() !== 'app' || space !== 'solio' || prog !== 'workflows' || !memberShown(state) || !p || typeof p !== 'object') return false;
+    const act = String(p.act || ''), arg = String(p.arg ?? '');
+    if (act === 'wf-tab') { if (arg === 'map' || arg === 'board') { wfTab = arg; render(); } return true; }
+    if (act === 'tour-done') { void tour.complete('workflows'); return true; }
+    void wfMap.handle(act, arg);
+    return true;
+  }
   /* 「내 PC 진단」 판이 말해도 되는 기능. 원클릭 · 사무실은 본체가 볼 계정에만 available:true로 답한다(Fable 최종 P1).
      답이 오기 전에는 「볼 계정 아님」과 같이 둔다. 답이 오면 그 계정의 문장으로 한 번 바뀐다(r3 FA3, 받아들임).
      사무실에서 직접 정한 수가 있으면 판도 그 수를 쓴다(P2-3) */
@@ -741,8 +824,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
      memo: 이 PC에 계정마다 적은 값(마친 때 · 고른 것). 없으면 아직 마치지 않았고, 첫 화면 카드 더미 맨 앞에 선다.
      open: 설정 방의 「처음 안내 다시 열기」로 다시 세웠다. change: 「바꾸기」가 열렸다. choice: 바꾸기에서 고른 것(마치기 전까지 화면에만 있다).
      pc: 내 PC 진단 값(본체 pc-profile.cjs). 카드가 서야 할 때 읽고, 다시 열거나 「자세히」에서 돌아오면 다시 읽는다(pcStale, 검수 A3). pcAside: 「자세히」로 진단 판을 열었다.
+     saving: 「이대로 시작」의 저장을 기다리는 표(계정이 바뀌면 지워 늦은 답을 버린다). error: 저장하지 못한 까닭.
      planWait: 계획서를 놓거나 고른 때. 본체가 답할 때까지 그 단계는 「읽고 있습니다」다 */
-  const freshFirstrun = () => ({ account: null, memo: null, open: false, change: false, choice: { team: null, backup: null }, pc: null, pcLoading: false, pcSeq: 0, pcStale: false, pcAside: false, planWait: 0 });
+  const freshFirstrun = () => ({ account: null, memo: null, open: false, change: false, choice: { team: null, backup: null }, pc: null, pcLoading: false, pcSeq: 0, pcStale: false, pcAside: false, planWait: 0, saving: null, error: '' });
   const frPlanReading = () => fr.planWait > 0 && now() - fr.planWait < FIRSTRUN_PLAN_WAIT;
   let fr = freshFirstrun();
   function frMemo(accountKey) {
@@ -772,13 +856,16 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function firstrunOf(state, scenes, ahead) {
     if (!memberShown(state) || !state.accountKey) return null;
     const memo = frMemo(state.accountKey);
-    if (memo && !fr.open) return null;
+    // 회원 설정에 처음 안내를 마친 때가 없으면(새 회원, 또는 설정에서 안내를 다시 보기로 했을 때) 보고 스타일과 실행 권한을 고르도록 카드를 다시 세운다
+    // 마친 때를 적는 길(completeTutorial)이 없는 본체에서는 이 PC에 적은 값만 본다. 안 그러면 마쳐도 카드가 끝없이 다시 선다
+    const prefs = tour.prefs(), prefsDue = !!prefs && !prefs.tutorialCompletedAt && typeof prefsApi?.completeTutorial === 'function';
+    if (memo && !fr.open && !prefsDue) return null;
     // 「자세히」(내 PC 진단 판)에서 다시 재고 돌아왔을 수 있다
     if (fr.pcAside && aside !== 'pc') { fr.pcAside = false; fr.pcStale = true; }
     frPcRead(state.accountKey);
     const res = key => (readApi[key] && reads[key].account === state.accountKey ? reads[key].result : null);
     const off = res('office');
-    return firstrunScene({ reopen: !!memo, plan: res('bizplan'), planReading: frPlanReading(), tasking: off?.available === true && Array.isArray(off?.tasking?.tasks), pc: fr.pc, pcReading: fr.pcLoading, pcOn: !!pcBridge,
+    return firstrunScene({ reopen: !!memo && fr.open, prefs, prefsState: !tour.available || prefs ? null : tour.failed() ? 'error' : 'loading', saving: !!fr.saving, error: fr.error, plan: res('bizplan'), planReading: frPlanReading(), tasking: off?.available === true && Array.isArray(off?.tasking?.tasks), pc: fr.pc, pcReading: fr.pcLoading, pcOn: !!pcBridge,
       features: pcFeatures(state), backup: scenes.backup, backupRaw: res('backup'), choice: fr.choice, change: fr.change, memo, next: ahead });
   }
   /* 「이대로 시작」. 추천값과 바꾸기에서 고른 것을 이 PC에 적고, 켤 기능을 켠 뒤 줄의 앞 카드로 간다(놓은 계획서를 본체가 읽는 중이면 넣은 것으로 적는다).
@@ -786,13 +873,33 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   function firstrunStart() {
     const state = machine.read();
     if (disposed || !todo.open || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || !state.accountKey) return false;
+    if (fr.saving) return true;
     const sc = firstrunOf(state, readScenes(state), []);
-    if (!sc) return false;
-    const memo = firstrunMemoAfter(sc.apply, fr.memo, now(), { given: frPlanReading() });
-    fr.memo = memo; fr.open = false; fr.change = false; fr.choice = { team: null, backup: null };
-    writeStorage(storage, FIRSTRUN_KEY + state.accountKey, JSON.stringify(memo));
+    // 회원 설정을 읽는 중이거나 읽지 못했으면 마치지 않는다(늦게 온 설정이 카드를 한 번 더 세우지 않게)
+    if (!sc || sc.main.off) return false;
+    const { reportStyle, permissionMode } = sc.apply;
+    if (!reportStyle || !permissionMode || (typeof prefsApi?.completeTutorial !== 'function' && typeof prefsApi?.update !== 'function')) return firstrunFinish(state.accountKey, sc);
+    // 고른 보고 스타일과 실행 권한을 먼저 저장한다. 저장이 된 뒤에만 카드를 닫고, 안 되면 고른 값 그대로 까닭을 보인다
+    const picked = { reportStyle, permissionMode }, account = state.accountKey, ticket = fr.saving = {}, given = frPlanReading();
+    fr.error = '';
+    fr.choice = { ...fr.choice, ...picked };
+    render();
+    void Promise.resolve().then(() => (typeof prefsApi.completeTutorial === 'function' ? prefsApi.completeTutorial(picked) : prefsApi.update(picked))).catch(() => null).then(res => {
+      // 그사이 계정이 바뀌었으면 앞 회원의 답이다. 지금 화면에 쓰지 않는다
+      if (disposed || fr.saving !== ticket || fr.account !== account || machine.read().accountKey !== account) return;
+      fr.saving = null;
+      if (!res || res.ok === false) { fr.error = FIRSTRUN_SAVE_FAILED; render(); return; }
+      firstrunFinish(account, sc, { given, saved: res.preferences ? res : { ok: true, preferences: { ...(tour.prefs() || {}), ...picked, tutorialCompletedAt: now() } } });
+    });
+    return true;
+  }
+  function firstrunFinish(account, sc, { given = false, saved = null } = {}) {
+    const memo = firstrunMemoAfter(sc.apply, fr.memo, now(), { given: given || frPlanReading() });
+    fr.memo = memo; fr.open = false; fr.change = false; fr.choice = { team: null, backup: null }; fr.error = '';
+    writeStorage(storage, FIRSTRUN_KEY + account, JSON.stringify(memo));
+    if (saved) tour.accept(saved, account);
     if (sc.apply.backupArg) {
-      const startAsk = backupStartAsk = { account: state.accountKey, at: now(), seq: null };
+      const startAsk = backupStartAsk = { account, at: now(), seq: null };
       const call = backupAction('backup-start', sc.apply.backupArg, { anywhere: true });
       void Promise.resolve(call || { ok: false }).catch(() => ({ ok: false })).then(res => {
         if (disposed || startAsk !== backupStartAsk) return;
@@ -801,12 +908,12 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       });
     }
     // 끝낸 일 칸에 한 줄 남기고, 구가 한 번 웃는다
-    todoMemo(state.accountKey);
+    todoMemo(account);
     todo.memo = { ...todo.memo, fin: [...(Array.isArray(todo.memo.fin) ? todo.memo.fin : []), { key: 'firstrun:' + memo.at, at: memo.at, where: '처음 안내', say: '솔리오를 이 PC에 맞춰 두었습니다.' }] };
     todoSave();
     todo.flash += 1;
     // 초점은 앞 카드의 문장에 둔다. 꽉 찬 단추로 보내면 「이대로 시작」을 누른 Enter가 다음 일까지 해 버릴 수 있다
-    focus('todo-head');
+    if (todo.open) focus('todo-head');
     render();
     return true;
   }
@@ -834,6 +941,10 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (disposed || !todo.open || clientMode() !== 'app' || space !== 'solio' || !memberShown(state) || busyAction !== null) return false;
     const arg = typeof id === 'string' ? id : '';
     if (arg === 'start') return firstrunStart();
+    if (arg === 'prefs-retry') { if (tour.loading()) return true; void tour.reload(); render(); return true; }
+    // 저장을 기다리는 동안에는 고르거나 닫지 않는다(저장하는 값과 화면이 어긋나지 않게)
+    if (fr.saving && !['plan-pick', 'plan-open', 'pc-more'].includes(arg)) return true;
+    if (/^(?:style|perm):/.test(arg)) fr.error = '';
     if (arg === 'change') { fr.change = !fr.change; render(); return true; }
     if (arg === 'close') return firstrunClose();
     if (arg === 'plan-pick') return firstrunPlan();
@@ -843,6 +954,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     const [what, value] = arg.split(':');
     if (what === 'team' && ['claude', 'gpt'].includes(value)) { fr.choice = { ...fr.choice, team: value }; render(); return true; }
     if (what === 'backup' && ['on', 'later'].includes(value)) { fr.choice = { ...fr.choice, backup: value }; render(); return true; }
+    if (what === 'style' && ['detailed', 'brief', 'ultrabrief'].includes(value)) { fr.choice = { ...fr.choice, reportStyle: value }; render(); return true; }
+    if (what === 'perm' && ['readonly', 'confirm', 'auto_scoped'].includes(value)) { fr.choice = { ...fr.choice, permissionMode: value }; render(); return true; }
     return false;
   }
   /* 설정 방의 「처음 안내 다시 열기」: 방을 닫고 첫 화면 맨 앞에 카드를 다시 세운다. 고른 값은 앞서 적은 것에서 시작한다 */
@@ -851,7 +964,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (!memberShown(state) || !state.accountKey || space !== 'solio') return false;
     frMemo(state.accountKey);
     closeAside({ focusBack: false });
-    fr.open = true; fr.change = false; fr.choice = { team: null, backup: null }; fr.pcStale = true;
+    if (!fr.saving) { fr.change = false; fr.choice = { team: null, backup: null }; fr.error = ''; }
+    fr.open = true; fr.pcStale = true;
     if (!todoStart({ keepFocus: true })) { fr.open = false; return false; }
     focus('firstrun');
     render();
@@ -860,6 +974,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
   /* 다시 연 카드의 「닫기」(와 Esc): 적지도 켜지도 않고 내린다. 앞 카드가 다시 서고 초점은 그 문장에 둔다. 처음 들어온 회원의 카드에는 없다 */
   function firstrunClose() {
     if (!fr.open || !fr.memo) return false;
+    if (fr.saving) return true;
+    fr.error = '';
     fr.open = false; fr.change = false; fr.choice = { team: null, backup: null };
     focus('todo-head');
     render();
@@ -1135,6 +1251,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (key === 'todo') return todoStart({ keepFocus });
     if (key === 'bizplan') return openBizplan();
     if (key === 'export') { if (!exportable(state)) return false; openTalk('export'); return true; }
+    // 「직원 특징과 규칙」의 「앱 설정에서 바꾸기」: 설정 방의 보고 스타일과 실행 권한 줄로 간다
+    if (key === 'settings') { openAside('settings'); return true; }
     if (key !== 'subs' && !programsFor(state, readScenes(state)).some(p => p.key === key)) return false;
     inboxShut();
     if (switchOpen) { switchOpen = false; fanPin = false; feedback.switch = ''; }
@@ -1143,6 +1261,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     asideBack = null;
     prog = key;
     if (READ_PROGRAMS.includes(key)) syncRead(key, { again: true });
+    if (key === 'workflows') wfMap.reloadIfFailed?.();
     if (!keepFocus) focus(key === 'office' ? 'office-head' : 'here');
     render();
     return true;
@@ -1252,6 +1371,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       phase: state.phase,
       authStatus: state.authStatus,
       billingOwner: state.authStatus === 'signed-in' ? state.accountKey : null,
+      featureTours: featureTours(state),
       active: state.active || holding,
       blockShortcuts: state.blockShortcuts || holding,
       workspaceStatus: state.phase === 'workspace' && state.workspace ? state.workspace.status : null,
@@ -1682,7 +1802,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (!api || typeof api.place !== 'function') return;
     boardScene = scene || null;
     const roomOn = !!scene && !disposed && scene.mode === 'app' && scene.layer === 'app' && space === 'solio' && scene.room?.prog === 'workflows' && !aside && !switchOpen && !legacyKind && !todo.open && !inbox.open && !talkAs
-      && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.workflows?.visible;
+      && busyAction === null && !isHidden() && orbAt === 'home' && orbTarget === 'home' && !!scene.room?.workflows?.visible && scene.room.workflows.tab !== 'map';
     let top = 0, bottom = 0;
     if (roomOn) { let at = null; try { at = view.workflowBoardTop?.(); } catch { at = null; } if (Number.isFinite(at)) top = Math.max(0, Math.min(160, Math.round(at))); }
     if (top > 0) { let low = 0; try { low = view.workflowBoardBottom?.(); } catch { low = 0; } if (Number.isFinite(low)) bottom = Math.max(0, Math.min(160, Math.round(low))); }
@@ -2942,6 +3062,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (hadAside) { aside = null; rooms.close(); }
     if (prog !== name || hadAside) { prog = name; render(); }
     if (READ_PROGRAMS.includes(name)) syncRead(name, { again: true });
+    if (name === 'workflows') wfMap.reloadIfFailed?.();
     return true;
   }
 
@@ -3153,6 +3274,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       case 'inbox': return inboxAct(typeof payload === 'string' ? payload : '');
       // 「SOLIO ⌄」 펼침의 방 목록과 머리의 「일감 · 사무실」 젤리 홈(솔리오_첫화면_20261201)
       case 'room-go': return roomGo(typeof payload === 'string' ? payload : '');
+      case 'workflow-map': return workflowMapAct(payload);
+      case 'feature-tour': return featureTourAct(payload);
       case 'seg': return payload === 'office' ? roomGo('office', { keepFocus: true }) : payload === 'work' ? todoStart({ keepFocus: true }) : false;
       case 'backup-start': case 'backup-open': case 'backup-dismiss': case 'backup-oneclick': case 'backup-update': case 'backup-window': case 'backup-view-close': return backupAction(action, typeof payload === 'string' ? payload : '');
       case 'backup-alone': return backupAlone();
@@ -3310,6 +3433,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       if (officeChange !== null) { clearTimer(officeChange); officeChange = null; }
       try { officeOff?.(); } catch { /* 무시 */ }
       officeOff = null;
+      try { rulesOff?.(); } catch { /* 무시 */ }
+      rulesOff = null;
+      tour.dispose(); wfMap.dispose();
       if (hadBusyInvite) options.onCancelInvite?.();
       // 얼굴이 없어지면 PULSE 뷰를 숨긴다(본체도 화면 문서가 바뀌면 숨긴다). 뷰와 쓰던 글은 본체에 그대로 산다
       for (const slot of Object.values(embeds)) { try { void Promise.resolve(slot.embed.place({ visible: false, top: PULSE_BAND })).catch(() => {}); } catch { /* 본체의 일이다 */ } }

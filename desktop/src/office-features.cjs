@@ -51,10 +51,12 @@ function createFeatureStore(userData,io=fs){
 }
 
 /* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md)
-   market-demand는 기획부의 「시장 수요 조사관」(기능줄_시장수요_설계.md), harness-clean은 개발부의 「안 쓰는 코드 정리」(하네스_비우기_설계.md) */
+   market-demand는 기획부의 「시장 수요 조사관」(기능줄_시장수요_설계.md), harness-clean은 개발부의 「안 쓰는 코드 정리」(하네스_비우기_설계.md),
+   contests는 기획부의 「공모전 조사관」(유료 1, 12-04) */
 function features(){
   return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs'),
-    'market-demand':require('./office-feature-market-demand-host.cjs'),'harness-clean':require('./office-feature-harness-clean-host.cjs')};
+    'market-demand':require('./office-feature-market-demand-host.cjs'),'harness-clean':require('./office-feature-harness-clean-host.cjs'),
+    contests:require('./office-feature-contests.cjs')};
 }
 /* 한 번 쓴 기능(설정 파일이 있는 부서)을 'oss/<부서>' 꼴로 모은다. 부서 이름을 바꿔도 줄이 남게 attached()의 used로 넘긴다(오픈소스 설계 2절) */
 async function usedFeatures(userData,member,io=fs){
@@ -89,9 +91,10 @@ function attached(department,used=new Set()){
 }
 
 const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}});
-/* chooseFolder · saveFile은 본체의 고르기 · 저장 창(경로는 본체에만), readCountry는 시장 수요의 나라별 조사 어댑터다. 없으면 그 기능이 NOT_AVAILABLE · NOT_CONFIGURED로 답한다 */
+/* chooseFolder · saveFile은 본체의 고르기 · 저장 창(경로는 본체에만), readCountry는 시장 수요의 나라별 조사 어댑터다. 없으면 그 기능이 NOT_AVAILABLE · NOT_CONFIGURED로 답한다.
+   fetchContests는 공모전 조사관의 공고 수집 어댑터, fetchPage는 그 어댑터의 후보 상세 공고를 읽는 함수(url, {signal}) → {status, text, finalUrl}, contestsTurn은 업무 줄을 거치지 않고 바로 부르는 조사관 차례다(시험 · 확장용). 없으면 출처 읽기와 업무 줄을 쓴다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
-  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null}){
+  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, workflowModel=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
@@ -104,7 +107,8 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
   }
   function context(a,dept,feature,current){
     const member=a.synk_user_id, departmentId=dept.id;
-    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,
+    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
+      contestsFetcher:feature==='contests'&&!fetchContests?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       quota:provider=>quota(provider,now()),departments:()=>departments(a),
       taskRows:async()=>{
         const tasks=T(), result=await (tasks?.featureRows?tasks.featureRows(a):tasks?.snapshot(a));
@@ -155,6 +159,13 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
       if(spec.feature==='competitors'){
         fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
         return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,model:LIGHT_MODELS[spec.provider]});
+      }
+      if(spec.feature==='contests'){
+        if(!fetchContests)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
+        // 업무 줄에는 로그인 묶음이 없다. 사업계획서를 읽은 부서는 그 회원의 기능 폴더(features/bizplan/<부서>)에서 찾는다
+        const departmentsOf=async()=>{try{return (await io.readdir(path.join(userData,'Office',spec.member,'features','bizplan'))).filter(d=>DEPT_ID.test(d)).slice(0,40).map(d=>({id:d}));}catch{return [];}};
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchContests,fetchPage,departments:departmentsOf,
+          workflowModel:nodeId=>workflowModel?workflowModel({synk_user_id:spec.member},nodeId):null});
       }
       return await f.run(spec,withProgress,{...tools,store,io,gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}

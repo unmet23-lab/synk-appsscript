@@ -112,3 +112,16 @@ test('office feature actions are whitelisted per feature; unknown features fall 
   assert.equal(await crosses('oss', 'dev001', 'scan', {provider: 'claude', path: 'C:\\x'}), false);
   assert.equal(await crosses('__proto__', 'dev001', 'scan', {}), false);
 });
+
+test('officeRules.saveMarkdown needs the folder token and refuses a malformed one', async () => {
+  const {exposed, calls} = load();
+  const api = exposed[0][1], base = {departmentId: 'dept01', fileName: 'CLAUDE.md', content: '글', expectedSha256: null}, token = 'a'.repeat(64);
+  await api.officeRules.saveMarkdown({...base, expectedFolderToken: token});
+  assert.deepEqual(plain(calls.at(-1)), ['synk:office-rules-save-md', {...base, expectedFolderToken: token}]);
+  const n = calls.length;
+  assert.deepEqual(plain(await api.officeRules.saveMarkdown(base)), {ok: false, code: 'VALUE'}, 'no token');
+  for (const bad of ['a', null, 'A'.repeat(64), 5]) assert.deepEqual(plain(await api.officeRules.saveMarkdown({...base, expectedFolderToken: bad})), {ok: false, code: 'VALUE'});
+  const {expectedSha256, ...noSha} = base;
+  assert.deepEqual(plain(await api.officeRules.saveMarkdown({...noSha, expectedFolderToken: token})), {ok: false, code: 'VALUE'});
+  assert.equal(calls.length, n);
+});

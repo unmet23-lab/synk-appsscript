@@ -1,0 +1,78 @@
+/* 솔리오 유료 9(12-04) 「AI 협업 흐름」 지도. 순검정 바탕에 1px 헤어라인 카드, 고른 단계는 금빛 1px 테두리와 은은한 밝기, 같은 회사 검수와 미연결은 붉은 표시.
+   꽉 찬 흰 알약은 쓰지 않는다(모델은 한 번 누르면 바로 바뀐다). 고른 탭 · 프리셋 · 모델은 은은한 밝은 어둠 표면이다 */
+#portal-entry [data-solio-workflow-map]{--gold:#D9C29A;--block:#E0705A;--num:'Inter Tight',var(--orb-sans);--soft:rgba(243,241,236,.74);display:block;width:min(1180px,100%);margin:0 auto;box-sizing:border-box;color:var(--paper);word-break:keep-all;overflow-wrap:break-word}
+#portal-entry [data-solio-workflow-map][hidden]{display:none}
+#portal-entry .room.wf-map-on > .say,#portal-entry .room.wf-map-on > [data-wf-rows],#portal-entry .room.wf-map-on > .read{display:none!important}
+#portal-entry .wfm-tabs,#portal-entry .wfm-track{display:inline-flex;gap:2px;max-width:100%;padding:4px;border-radius:999px;background:rgba(243,241,236,.07);box-shadow:inset 0 0 0 1px rgba(243,241,236,.06);overflow-x:auto;scrollbar-width:none}
+#portal-entry .wfm-tabs[hidden]{display:none}
+/* 두 탭은 좁은 창에서도 늘 한 줄이다(넘치면 옆으로 민다). 계기판은 이 줄 아래에서 시작하고 본체가 받는 위끝은 160px까지라, 두 탭이 서면 방을 머리 줄 바로 아래로 올린다 */
+#portal-entry .wfm-tabs{display:flex;width:fit-content;flex-wrap:nowrap;overflow-x:auto;margin:0 0 clamp(14px,2.4vh,22px)}
+#portal-entry .room.room-top.wf-tabs-on{top:var(--wf-top,76px);max-height:calc(100% - var(--wf-top,76px) - 24px)}
+#portal-entry .room.room-top.wf-tabs-on:not(.scrolled){-webkit-mask-image:linear-gradient(#000 calc(100% - 30px),transparent);mask-image:linear-gradient(#000 calc(100% - 30px),transparent)}
+#portal-entry .wfm-tabs button,#portal-entry .wfm-track button{appearance:none;flex:none;padding:9px 14px;border:0;border-radius:999px;background:transparent;font:500 13px/1 var(--orb-sans);color:var(--soft);cursor:pointer;white-space:nowrap}
+#portal-entry .wfm-tabs button:hover,#portal-entry .wfm-track button:hover{color:var(--paper)}
+#portal-entry .wfm-tabs button[aria-pressed="true"],#portal-entry .wfm-track button[aria-pressed="true"]{background:rgba(243,241,236,.16);color:var(--paper);box-shadow:inset 0 0 0 1px rgba(243,241,236,.32)}
+#portal-entry .wfm-track button[disabled]{opacity:.5;cursor:default}
+#portal-entry .wfm-say{margin:0;font:300 clamp(22px,3vw,34px)/1.28 'SUIT',var(--orb-sans);letter-spacing:-.018em;max-width:30em;text-wrap:balance;outline:none}
+#portal-entry .wfm-then{display:block;margin-top:6px;font:400 15px/1.55 var(--orb-sans);color:var(--soft);letter-spacing:0}
+#portal-entry .wfm-presets{display:flex;flex-wrap:wrap;align-items:center;gap:10px 16px;margin-top:clamp(16px,2.6vh,24px)}
+#portal-entry .wfm-presay{margin:10px 0 0;font:400 13.5px/1.5 var(--orb-sans);color:var(--soft);max-width:44em}
+#portal-entry .wfm-retry{margin-top:clamp(16px,2.6vh,24px)}
+#portal-entry .wfm-quiet{appearance:none;border:0;background:none;padding:6px 0;font:500 13px/1 var(--orb-sans);color:var(--soft);cursor:pointer}
+#portal-entry .wfm-quiet:hover,#portal-entry .wfm-quiet:focus-visible{color:var(--paper)}
+/* 3열 흐름 지도 */
+#portal-entry .wfm-flow{display:grid;grid-template-columns:minmax(0,1fr) 34px minmax(0,1fr) 34px minmax(0,1fr);align-items:start;margin-top:clamp(18px,3vh,28px);padding-top:16px;border-top:1px solid var(--hair)}
+#portal-entry .wfm-col{min-width:0}
+#portal-entry .wfm-coltitle{margin:0 0 10px;font:500 12.5px/1.3 var(--num);font-variant-numeric:tabular-nums;color:var(--dim);white-space:pre}
+#portal-entry .wfm-cards{display:grid;gap:8px}
+#portal-entry .wfm-arrow{position:relative;align-self:start;height:1px;margin:80px 6px 0;background:var(--hair-strong,rgba(243,241,236,.22))}
+#portal-entry .wfm-arrow::after{content:'';position:absolute;right:-1px;top:-3px;width:6px;height:6px;border-top:1px solid rgba(243,241,236,.4);border-right:1px solid rgba(243,241,236,.4);transform:rotate(45deg)}
+#portal-entry .wfm-card{appearance:none;display:grid;gap:5px;width:100%;padding:13px 14px;border:1px solid var(--hair);border-radius:12px;background:#000;text-align:left;cursor:pointer;color:var(--paper);font:inherit;transition:border-color .2s ease,background-color .2s ease}
+#portal-entry .wfm-card:hover{border-color:rgba(243,241,236,.32)}
+#portal-entry .wfm-card:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:2px}
+#portal-entry .wfm-card.sel{border-color:var(--gold);background:rgba(243,241,236,.06)}
+#portal-entry .wfm-card.warn{box-shadow:inset 2px 0 0 var(--block)}
+#portal-entry .wfm-ctop{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;font:400 12.5px/1.3 var(--orb-sans);color:var(--soft)}
+#portal-entry .wfm-cwarn{color:var(--block)}
+#portal-entry .wfm-cmodel{font:700 15.5px/1.3 var(--orb-sans);color:var(--paper);overflow-wrap:anywhere}
+#portal-entry .wfm-cmeta{display:flex;flex-wrap:wrap;gap:4px 12px;font:400 12.5px/1.3 var(--orb-sans);color:var(--dim)}
+#portal-entry .wfm-conn{color:var(--gold)}
+#portal-entry .wfm-conn.off{color:var(--block)}
+#portal-entry .wfm-cfb{font:400 12px/1.3 var(--orb-sans);color:var(--dim)}
+#portal-entry .wfm-warns{list-style:none;margin:14px 0 0;padding:0}
+#portal-entry .wfm-warns li{padding:2px 0 2px 12px;border-left:1px solid var(--block);font:400 13.5px/1.5 var(--orb-sans);color:var(--block)}
+#portal-entry .wfm-warns li + li{margin-top:6px}
+#portal-entry .wfm-subs{appearance:none;margin:0 0 0 12px;padding:0;border:0;background:none;font:500 13.5px/1.5 var(--orb-sans);color:var(--paper);text-decoration:underline;text-underline-offset:3px;text-decoration-color:rgba(243,241,236,.32);cursor:pointer;white-space:nowrap}
+#portal-entry .wfm-subs:hover{text-decoration-color:var(--paper)}
+#portal-entry .wfm-subs:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:3px}
+/* 모델 고르기 판: 위쪽 흐름의 카드와 헷갈리지 않게 한 장의 표로 깐다. 고른 칸만 금빛 세로줄이다 */
+#portal-entry .wfm-pick{margin-top:clamp(20px,3.4vh,32px);padding-top:16px;border-top:1px solid var(--hair)}
+#portal-entry .wfm-ph{margin:0 0 12px;font:500 16px/1.3 var(--orb-sans)}
+#portal-entry .wfm-models{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:1px;border:1px solid var(--hair);border-radius:12px;overflow:hidden;background:var(--hair)}
+#portal-entry .wfm-model{appearance:none;display:grid;align-content:start;gap:5px;min-width:0;padding:13px 14px;border:0;border-radius:0;background:#080807;text-align:left;cursor:pointer;color:var(--paper);font:inherit}
+#portal-entry .wfm-model:not([disabled]):hover{background:#12110f}
+#portal-entry .wfm-model:focus-visible{outline:1px solid rgba(243,241,236,.6);outline-offset:-3px}
+#portal-entry .wfm-model.on,#portal-entry .wfm-model.on:hover{background:linear-gradient(rgba(217,194,154,.08),rgba(217,194,154,.08)),#080807;box-shadow:inset 3px 0 0 var(--gold)}
+#portal-entry .wfm-model[disabled]{cursor:default}
+#portal-entry .wfm-model[disabled] > *{opacity:.6}
+#portal-entry .wfm-mtop{display:flex;align-items:baseline;justify-content:space-between;gap:8px;font:400 12px/1.3 var(--orb-sans);color:var(--dim)}
+#portal-entry .wfm-tier{color:var(--soft)}
+#portal-entry .wfm-mname{font:600 14.5px/1.3 var(--orb-sans);overflow-wrap:anywhere}
+#portal-entry .wfm-mstr{font:400 12.5px/1.45 var(--orb-sans);color:var(--soft)}
+#portal-entry .wfm-model .wfm-conn{font:400 12px/1.3 var(--orb-sans)}
+#portal-entry .wfm-fb{display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 12px;margin-top:14px;padding-top:12px;border-top:1px solid var(--hair);font:400 13px/1.45 var(--orb-sans);color:var(--soft)}
+#portal-entry .wfm-fbk{color:var(--dim)}
+#portal-entry .wfm-fb b{font-weight:500;color:var(--paper)}
+#portal-entry .wfm-fbnote{flex-basis:100%;color:var(--dim);font-size:12.5px}
+#portal-entry .wfm-live{min-height:1.4em;margin:12px 0 0;font:400 13.5px/1.5 var(--orb-sans);color:var(--paper)}
+#portal-entry .wfm-live.bad{color:var(--block)}
+#portal-entry .wfm-live:empty{display:none}
+@media (max-width:1100px){#portal-entry .wfm-models{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:820px){
+  #portal-entry .wfm-flow{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .wfm-arrow{justify-self:start;width:1px;height:18px;margin:8px 0 8px 18px}
+  #portal-entry .wfm-arrow::after{right:auto;left:-3px;top:auto;bottom:-1px;transform:rotate(135deg)}
+}
+@media (prefers-reduced-motion:reduce){#portal-entry .wfm-card{transition:none}}
+/* 좁은 창: 프리셋 줄이 옆으로 밀려 숨지 않게 접는다. 두 탭은 접지 않는다 */
+@media (max-width:620px){#portal-entry .wfm-tabs button{padding:9px 11px;font-size:12.5px}#portal-entry .wfm-track{flex-wrap:wrap;border-radius:18px;overflow:visible}}

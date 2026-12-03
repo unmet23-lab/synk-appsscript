@@ -190,9 +190,10 @@ function bizFake(answer, { take = 'ok', hold = null } = {}) {
   return { calls, set: v => { current = v; for (const fn of listeners) fn({ type: 'changed' }); },
     api: { snapshot: async () => { calls.push('snapshot'); return current; }, act: async a => { calls.push('act:' + a); return a === 'pick' ? reply('고른 계획.docx') : { ok: true }; }, dropFiles: async files => { calls.push('drop:' + files.length); return reply(files[0].name); }, onChanged: fn => { listeners.add(fn); return () => listeners.delete(fn); } } };
 }
-async function enter(t, { storage = memoryStorage(), office = null, backup = null, biz = bizFake(bizEmpty()), pc = pcOf(), rooms = {} } = {}) {
+async function enter(t, { storage = memoryStorage(), office = null, backup = null, biz = bizFake(bizEmpty()), pc = pcOf(), rooms = {}, prefs = null, extra = {} } = {}) {
   const view = fakeView(), pcCalls = [];
   const opts = {
+    ...(prefs ? { solioPrefs: prefs } : {}), ...extra,
     initialState: { status: 'restoring' }, onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }), onEnterDefault: () => ({ ok: true }), onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
     solioBizplan: biz.api, office: office ? { snapshot: async () => office, watch: async () => ({ ok: true }), seen: async () => ({ ok: true }), onChanged: () => () => {} } : undefined,
     solioBackup: backup ? { snapshot: async () => backup.snap, start: async arg => { backup.started.push(arg); return { ok: true }; }, open: async () => ({ ok: true }), onChanged: () => () => {} } : undefined,
@@ -460,4 +461,117 @@ test('another account on the same PC gets its own card', async t => {
   const h = await enter(t, { storage });
   assert.ok(h.todo().firstrun, '다른 계정이 마친 것은 이 계정의 것이 아니다');
   assert.equal(storage.getItem(SOLIO_TODO_KEY + ACCOUNT), null);
+});
+
+/* ── 12-04 1차 검수 회귀: 회원 설정과 「이대로 시작」 ── */
+const PREFS = (patch = {}) => ({ reportStyle: 'brief', permissionMode: 'confirm', tutorialCompletedAt: null, featureTutorialsSeen: [], updatedAt: null, ...patch });
+const later = () => { let give; const p = new Promise(r => { give = r; }); return { p, give }; };
+function prefsFake(over = {}) {
+  const calls = [];
+  return { calls, snapshot: async () => { calls.push('snapshot'); return { ok: true, preferences: PREFS() }; },
+    completeTutorial: async picked => { calls.push(['completeTutorial', picked]); return { ok: true, preferences: PREFS({ ...picked, tutorialCompletedAt: 9 }) }; },
+    markFeatureSeen: async id => { calls.push(['mark', id]); return { ok: true, preferences: PREFS({ tutorialCompletedAt: 9, featureTutorialsSeen: [id] }) }; }, onChanged: () => () => {}, ...over };
+}
+
+test('N2-P1-2: 회원 설정을 읽는 동안 「이대로 시작」을 막고, 도착하면 한 번만 마친다', async t => {
+  const d = later(), prefs = prefsFake({ snapshot: () => d.p });
+  const h = await enter(t, { prefs });
+  let fr = h.todo().firstrun;
+  assert.deepEqual([fr.main.off, fr.then, fr.steps[0].value], [true, '설정을 불러오는 중입니다.', '설정을 불러오는 중입니다.']);
+  clean(fr);
+  h.face.handle('firstrun', 'start'); await settle();
+  assert.ok(h.todo().firstrun, '아직 닫히지 않는다');
+  assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null);
+  d.give({ ok: true, preferences: PREFS() }); await settle();
+  fr = h.todo().firstrun;
+  assert.equal(fr.main.off, undefined);
+  assert.deepEqual(fr.steps.slice(0, 2).map(s => s.id), ['style', 'perm']);
+  h.face.handle('firstrun', 'start'); await settle();
+  assert.equal(h.todo().firstrun, null);
+  assert.equal(prefs.calls.filter(c => c[0] === 'completeTutorial').length, 1);
+});
+
+test('N2-P1-2: 회원 설정을 읽지 못하면 카드 안에서 다시 불러온다', async t => {
+  let ok = false;
+  const prefs = prefsFake({ snapshot: async () => (ok ? { ok: true, preferences: PREFS() } : { ok: false, code: 'STORAGE' }) });
+  const h = await enter(t, { prefs });
+  assert.deepEqual([h.todo().firstrun.steps[0].act.label, h.todo().firstrun.main.off], ['다시 불러오기', true]);
+  ok = true;
+  assert.equal(h.face.handle('firstrun', 'prefs-retry'), true); await settle();
+  assert.equal(h.todo().firstrun.steps[0].id, 'style');
+});
+
+test('N2-P1-3: 저장을 먼저 기다리고, 실패하면 고른 값과 까닭을 남긴 채 카드를 닫지 않는다', async t => {
+  const answers = [{ ok: false, code: 'STORAGE' }];
+  const prefs = prefsFake();
+  const good = prefs.completeTutorial;
+  prefs.completeTutorial = async p => (answers.length ? (prefs.calls.push(['completeTutorial', p]), answers.shift()) : good(p));
+  const h = await enter(t, { prefs });
+  h.face.handle('firstrun', 'style:detailed'); h.face.handle('firstrun', 'perm:readonly'); await settle();
+  h.face.handle('firstrun', 'start');
+  assert.deepEqual([h.todo().firstrun.main.label, h.todo().firstrun.main.off], ['저장하는 중', true]);
+  await settle();
+  const fr = h.todo().firstrun;
+  assert.equal(fr.error, '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
+  assert.deepEqual([fr.apply.reportStyle, fr.apply.permissionMode], ['detailed', 'readonly']);
+  assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null, '저장이 안 됐으면 마친 것으로 적지 않는다');
+  h.face.handle('firstrun', 'start'); await settle();
+  assert.equal(h.todo().firstrun, null);
+  assert.ok(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT));
+  assert.deepEqual(prefs.calls.filter(c => c[0] === 'completeTutorial').map(c => c[1]), [1, 2].map(() => ({ reportStyle: 'detailed', permissionMode: 'readonly' })));
+});
+
+test('N2-P1-3: 카드 화면에 오류 한 줄이 서고 막힌 단추는 aria-disabled다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { firstrunNodes } = await import('../renderer/solio-firstrun-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  host.append(...firstrunNodes(document, firstrunScene({ pcOn: false, prefs: PREFS(), error: '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.', saving: true })));
+  assert.equal(host.querySelector('.fr-err').getAttribute('role'), 'alert');
+  assert.equal(host.querySelector('[data-fr-main]').getAttribute('aria-disabled'), 'true');
+});
+
+test('N2-P0-1: 「이대로 시작」을 누른 뒤 계정이 바뀌면 앞 회원의 저장 답이 새 회원의 카드와 설정을 건드리지 않는다', async t => {
+  const d = later(), OTHER = '60000000-0000-4000-8000-000000000006';
+  const prefs = prefsFake({ completeTutorial: () => d.p });
+  const h = await enter(t, { prefs });
+  h.face.handle('firstrun', 'style:detailed');
+  h.face.handle('firstrun', 'start'); await settle(3);
+  h.face.setState({ status: 'signed-in', accountKey: OTHER, generation: 2 }); await settle(40);
+  d.give({ ok: true, preferences: PREFS({ reportStyle: 'detailed', tutorialCompletedAt: 9 }) }); await settle();
+  assert.equal(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT), null);
+  assert.equal(h.storage.getItem(FIRSTRUN_KEY + OTHER), null);
+  const fr = h.todo()?.firstrun;
+  assert.ok(fr, '새 회원의 카드는 그대로 선다');
+  assert.deepEqual([fr.apply.reportStyle, fr.main.off], ['brief', undefined]);
+});
+
+test('390px: 고르는 줄은 560px 아래에서 두 줄로 접히고 옮겨 다니는 알약을 숨긴다', () => {
+  const css = fs.readFileSync(new URL('../renderer/solio-firstrun.css', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+  const part = css.slice(css.indexOf('@media (max-width:560px)'));
+  assert.match(part, /\.fr-pick\{display:flex;flex-wrap:wrap;border-radius:16px;gap:4px;width:100%;box-sizing:border-box\}/);
+  assert.match(part, /\.fr-jelly\{display:none\}/);
+});
+
+/* ── 12-04 2차 검수 회귀 ── */
+test('R2-N2-P2-1: 마친 때를 적는 길이 없는 본체에서도 마친 카드가 다시 서지 않는다', async t => {
+  const prefs = prefsFake({ completeTutorial: undefined, update: async p => ({ ok: true, preferences: PREFS(p) }) });
+  const h = await enter(t, { prefs });
+  h.face.handle('firstrun', 'start'); await settle();
+  assert.ok(h.storage.getItem(FIRSTRUN_KEY + ACCOUNT));
+  assert.equal(h.todo()?.firstrun ?? null, null);
+  const again = await enter(t, { prefs, storage: h.storage });
+  assert.equal(again.todo()?.firstrun ?? null, null, '앱을 다시 켜도 서지 않는다');
+});
+
+test('R2-N2-P2-2: 저장하는 동안 고르는 칸과 「바꾸기」를 잠근다', async () => {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { firstrunNodes } = await import('../renderer/solio-firstrun-view.mjs');
+  const { document } = createMiniWindow();
+  for (const saving of [true, false]) {
+    const host = document.createElement('div');
+    host.append(...firstrunNodes(document, firstrunScene({ pcOn: false, tasking: true, reopen: true, prefs: PREFS(), saving })));
+    const all = [...host.querySelectorAll('[role="radio"]'), host.querySelector('.fr-change'), host.querySelector('.fr-close')];
+    assert.ok(all.length > 6);
+    for (const b of all) assert.deepEqual([b.disabled, b.getAttribute('aria-disabled')], saving ? [true, 'true'] : [false, null]);
+  }
 });
