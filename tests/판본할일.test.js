@@ -290,3 +290,181 @@ test('새 원본이 필요한 계정(11-23) — 「고칠 것」에서 멈춘 �
   // received를 모르는 옛 출력에서는 세지 않는다
   assert.deepEqual(할일({ 표: { cells: [], versions: 표.versions }, 원장, 원본들 }).재고모자람, []);
 });
+
+// 12-03 인사 카드 — 인사 나라 키(MX …)인데 인사 기능이 있는 편에 public/greet/<키>.jpg · .wav가 없으면 표시하고 tools/인사카드자동.js 명령을 앞에 붙인다
+test('인사 카드 — 그림 · 목소리가 없는 MX 판본은 「인사카드없음」과 인사카드자동.js 안내, 있는 판본 · 인사 없는 편 · 다른 키는 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '판본할일-인사-'));
+  try {
+    const 편 = (name, { greeting = true, greet = [] } = {}) => {
+      if (greeting) { fs.mkdirSync(path.join(dir, name, 'remotion', 'src', 'film'), { recursive: true }); fs.writeFileSync(path.join(dir, name, 'remotion', 'src', 'film', 'Greeting.tsx'), '// 인사\n'); }
+      fs.mkdirSync(path.join(dir, name, 'remotion', 'public', 'greet'), { recursive: true });
+      for (const f of greet) fs.writeFileSync(path.join(dir, name, 'remotion', 'public', 'greet', f), f);
+    };
+    편('LAB_가_mn_20261031');
+    편('LAB_나_mn_20261101', { greet: ['MX.jpg', 'MX.wav', 'pop.wav'] });
+    편('LAB_다_mn_20261102', { greeting: false });
+    const 원장3 = { accounts: { ...원장.accounts, 'lab-mx-youtube': { countryCode: 'MX', language: 'es-MX' } } };
+    const v = (ready, why) => ({ ready, why });
+    const t = {
+      from: '2026-11-14', days: 5,
+      versions: {
+        'LAB_가_mn_20261031': { MX: v(false, '뜻 검수 전'), BR: v(false, '뜻 검수 전') },
+        'LAB_나_mn_20261101': { BR: v(false, '뜻 검수 전') },
+        'LAB_다_mn_20261102': {},
+      },
+      cells: [
+        cell('lab-mx-youtube', '2026-11-14T13:00:00-06:00', 못듦('MX', 3)),
+        cell('lab-br-youtube', '2026-11-14T13:00:00-03:00', 못듦('BR', 3)),
+      ],
+    };
+    const 원본3 = new Map([...원본들].filter(([p]) => ['LAB_가_mn_20261031', 'LAB_나_mn_20261101', 'LAB_다_mn_20261102'].includes(p)));
+    const out = 할일({ 표: t, 원장: 원장3, 원본들: 원본3, 상한: 10, 폴더: dir });
+    const of = (편이름, 키) => out.줄.find((r) => r.편 === 편이름 && r.키 === 키);
+
+    const 없음 = of('LAB_가_mn_20261031', 'MX');
+    assert.equal(없음.인사카드없음, true);
+    assert.deepEqual(없음.빠진인사파일, ['MX.jpg', 'MX.wav', 'pop.wav']);
+    assert.match(없음.다음, /^인사 카드 없음 → node tools\/인사카드자동\.js --편 \S*LAB_가_mn_20261031 --키 MX --말 "<낱말>" --로마자 "<로마자>" --실행 뒤 확인부터/);
+    const 있음 = of('LAB_나_mn_20261101', 'MX');
+    assert.equal(있음.인사카드없음, undefined, '그림 · 목소리가 있으면 붙이지 않는다');
+    assert.match(있음.다음, /^글부터/);
+    assert.equal(of('LAB_다_mn_20261102', 'MX').인사카드없음, undefined, '인사 기능이 없는 옛 편은 보지 않는다');
+    assert.ok(out.줄.filter((r) => r.키 === 'BR').every((r) => r.인사카드없음 === undefined && !/인사 카드/.test(r.다음)), '인사 나라가 아닌 키는 그대로');
+    // 줄 차례 · 상한 · 반환 키는 그대로(브라질 칸 UTC 16시가 멕시코 칸 UTC 19시보다 이르다)
+    assert.deepEqual(out.줄.map((r) => `${r.편.split('_')[1]}/${r.키}`), ['가/BR', '가/MX', '나/BR', '나/MX', '다/BR', '다/MX']);
+    assert.deepEqual(Object.keys(out).sort(), ['기다림', '남은', '원본없음', '재고모자람', '줄', '첫판전', '키없음'].sort());
+    // 시험용 점검기를 바꿔 끼울 수 있다 — 그림이 있다고 하면 붙이지 않는다
+    const 다있음 = 할일({ 표: t, 원장: 원장3, 원본들: 원본3, 상한: 10, 폴더: dir, 인사점검: () => ({ runtimeReady: true, missingFiles: [] }) });
+    assert.ok(다있음.줄.every((r) => !r.인사카드없음));
+
+    // 명령줄 — 글 출력에 [인사카드없음]이 보인다
+    for (const [piece, r] of 원본3) {
+      fs.mkdirSync(path.join(dir, piece, '게시'), { recursive: true });
+      fs.writeFileSync(path.join(dir, piece, '게시', '준비.json'), JSON.stringify({ 돌림: { 형식: r.형식, 쓸날: r.쓸날 } }));
+    }
+    const 표파일 = path.join(dir, '표.json');
+    const 원장파일 = path.join(dir, '원장.json');
+    fs.writeFileSync(표파일, JSON.stringify(t));
+    fs.writeFileSync(원장파일, JSON.stringify(원장3));
+    const text = spawnSync(process.execPath, [TOOL, '--표', 표파일, '--원장', 원장파일, '--폴더', dir], { encoding: 'utf8' });
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /\n2\. LAB_가_mn_20261031 {2}MX\(es-MX\) {2}lab-mx-youtube .*뜻 검수 전 {2}\[인사카드없음\] 빠진 MX\.jpg · MX\.wav · pop\.wav\n {3}→ 인사 카드 없음 → node tools\/인사카드자동\.js/);
+    assert.match(text.stdout, /\[인사카드없음\] 1줄/);
+    const json = spawnSync(process.execPath, [TOOL, '--표', 표파일, '--원장', 원장파일, '--폴더', dir, '--json'], { encoding: 'utf8' });
+    assert.equal(json.status, 0, json.stderr);
+    const parsed = JSON.parse(json.stdout);
+    assert.equal(parsed.줄.filter((r) => r.인사카드없음).length, 1);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 12-03 교차 검수 GB9 — MX.jpg · MX.wav는 있는데 pop.wav만 빠진 편도 렌더에서 효과음이 빈다. 「인사카드없음」으로 알리되 다시 굽지 않고 정본 복사를 안내한다
+test('인사 카드 pop.wav만 빠짐(GB9) — 「인사카드없음: true」 · 빠진인사파일 [pop.wav] · 정본 복사 안내(제작 명령 아님)', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '판본할일-팝-'));
+  try {
+    const piece = 'LAB_가_mn_20261031';
+    fs.mkdirSync(path.join(dir, piece, 'remotion', 'src', 'film'), { recursive: true });
+    fs.writeFileSync(path.join(dir, piece, 'remotion', 'src', 'film', 'Greeting.tsx'), '// 인사\n');
+    fs.mkdirSync(path.join(dir, piece, 'remotion', 'public', 'greet'), { recursive: true });
+    for (const f of ['MX.jpg', 'MX.wav']) fs.writeFileSync(path.join(dir, piece, 'remotion', 'public', 'greet', f), f);
+    const 원장5 = { accounts: { 'lab-mx-youtube': { countryCode: 'MX', language: 'es-MX' } } };
+    const t = { from: '2026-11-14', days: 5, versions: { [piece]: { MX: { ready: false, why: '뜻 검수 전' } } }, cells: [cell('lab-mx-youtube', '2026-11-14T13:00:00-06:00', 못듦('MX', 1))] };
+    const 원본5 = new Map([[piece, 원본들.get(piece)]]);
+    const out = 할일({ 표: t, 원장: 원장5, 원본들: 원본5, 폴더: dir });
+    assert.equal(out.줄.length, 1);
+    const 줄 = out.줄[0];
+    assert.equal(줄.인사카드없음, true, 'pop.wav만 빠져도 알린다');
+    assert.deepEqual(줄.빠진인사파일, ['pop.wav']);
+    assert.match(줄.다음, /^인사 카드 없음 → pop\.wav를 \S*인사카드\/정본\/pop\.wav에서 \S*LAB_가_mn_20261031\/remotion\/public\/greet\/로 복사\(그림 · 목소리는 있다 — 다시 굽지 않는다\) 뒤 확인부터/);
+    assert.doesNotMatch(줄.다음, /인사카드자동\.js --편/, '그림 · 목소리가 있으면 다시 굽는 명령을 내지 않는다');
+
+    // pop.wav까지 있으면 붙이지 않는다
+    fs.writeFileSync(path.join(dir, piece, 'remotion', 'public', 'greet', 'pop.wav'), 'pop');
+    assert.equal(할일({ 표: t, 원장: 원장5, 원본들: 원본5, 폴더: dir }).줄[0].인사카드없음, undefined);
+    fs.rmSync(path.join(dir, piece, 'remotion', 'public', 'greet', 'pop.wav'));
+
+    // 명령줄 글 — [인사카드없음] 빠진 pop.wav
+    fs.mkdirSync(path.join(dir, piece, '게시'), { recursive: true });
+    fs.writeFileSync(path.join(dir, piece, '게시', '준비.json'), JSON.stringify({ 돌림: { 형식: '이야기', 쓸날: '2026-11-11' } }));
+    const 표파일 = path.join(dir, '표.json');
+    const 원장파일 = path.join(dir, '원장.json');
+    fs.writeFileSync(표파일, JSON.stringify(t));
+    fs.writeFileSync(원장파일, JSON.stringify(원장5));
+    const text = spawnSync(process.execPath, [TOOL, '--표', 표파일, '--원장', 원장파일, '--폴더', dir], { encoding: 'utf8' });
+    assert.equal(text.status, 0, text.stderr);
+    assert.match(text.stdout, /\[인사카드없음\] 빠진 pop\.wav\n {3}→ 인사 카드 없음 → pop\.wav를 /);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+// 12-03 — 페이스북 · 인스타 원고만 있는 NP · UZ 판본이 「든다」(ready)로만 보여, 새로 연 lab-np-youtube · lab-uz-youtube가 못 받는 편을 할 일에서 놓쳤다.
+// 돌림표 --json versions의 platforms(원고 파일이 있는 플랫폼)로 계정마다 「든다」를 본다.
+test('원고가 없는 플랫폼(12-03) — NP 판본에 페이스북 원고만 있으면 lab-np-youtube 줄에 그 편이 들고 「원고가 없는 플랫폼: youtube」 · 확인부터로 선다', () => {
+  const 와요 = 'LAB_와요한낱말_mn_20261030';
+  const 가 = 'LAB_가_mn_20261031';
+  const 나 = 'LAB_나_mn_20261101';
+  const 원장4 = { accounts: {
+    'lab-np-facebook': { countryCode: 'NP', language: 'ne', platform: 'facebook' },
+    'lab-np-youtube': { countryCode: 'NP', language: 'ne', platform: 'youtube' },
+    'lab-uz-youtube': { countryCode: 'UZ', language: 'uz', platform: 'youtube' },
+    'lab-youtube': { countryCode: 'MN', language: 'mn', platform: 'youtube', rotationSeed: true },
+  } };
+  const 원본4 = new Map([
+    [와요, { 형식: '이야기', 쓸날: '2026-10-30', 멈춤: false, 예비: false }],
+    [가, { 형식: '이야기', 쓸날: '2026-11-11', 멈춤: false, 예비: false }],
+    [나, { 형식: '이야기', 쓸날: '2026-11-12', 멈춤: false, 예비: false }],
+  ]);
+  const t = {
+    from: '2026-12-04', days: 5,
+    versions: {
+      [와요]: { NP: { ready: true, why: null, platforms: ['facebook'] }, UZ: { ready: true, why: null, platforms: ['instagram'] }, MN: { ready: true, why: null, platforms: ['instagram'] } },
+      [가]: { NP: { ready: true, why: null, platforms: ['facebook', 'youtube'] }, UZ: { ready: true, why: null, platforms: ['instagram', 'youtube'] } },
+      [나]: { NP: { ready: false, why: '뜻 검수 전', platforms: ['facebook', 'youtube'] } },
+    },
+    received: { 'lab-np-facebook': [가], 'lab-np-youtube': [가], 'lab-uz-youtube': [가], 'lab-youtube': [] },
+    cells: [
+      // 돌림이 「판본」 까닭을 낸 칸(versionReadyFor — youtube 원고 없음 · 뜻 검수 전)
+      cell('lab-np-youtube', '2026-12-04T13:00:00+05:45', 'NP 판본이 검수를 넘긴 이야기 원본 없음 — NP 판본이 아직 못 듦 2편(youtube 원고 없음 · 뜻 검수 전)', { whyCode: 'version' }),
+      cell('lab-np-facebook', '2026-12-05T13:00:00+05:45', '안 받은 이야기 원본 1편이 아직 못 나간다 — NP 판본이 아직 못 듦 1편(뜻 검수 전)', { whyCode: 'version' }),
+      // 판본과 상관없어 보이는 까닭(겹침)이어도 안 받은 원본의 그 플랫폼 원고가 없으면 「판본」 줄로 넣는다(① 못든)
+      cell('lab-uz-youtube', '2026-12-04T13:00:00+05:00', '같은 플랫폼 20시간(같은 언어 묶음은 24시간) 겹침', { whyCode: 'overlap' }),
+      // 씨앗(MN lab-youtube)은 줄 편이 채운다 — 세지 않는다
+      cell('lab-youtube', '2026-12-04T13:00:00+09:00', 'MN 판본이 검수를 넘긴 이야기 원본 없음 — MN 판본이 아직 못 듦 1편(youtube 원고 없음)', { whyCode: 'version' }),
+    ],
+  };
+  const out = 할일({ 표: t, 원장: 원장4, 원본들: 원본4, 상한: 10 });
+  const of = (편, 키) => out.줄.find((r) => r.편 === 편 && r.키 === 키);
+
+  const np = of(와요, 'NP');
+  assert.ok(np, JSON.stringify(out.줄));
+  assert.deepEqual(np.계정들, ['lab-np-youtube', 'lab-np-facebook']);
+  assert.equal(np.갈래, '판본');
+  assert.equal(np.상태, '원고가 없는 플랫폼: youtube', '페이스북은 원고가 있어 빠진 플랫폼에 안 든다');
+  assert.match(np.다음, /^확인부터 — node tools\/판본글잇기\.js 확인/);
+  // 원고는 다 있는데 검수 전인 판본도 그대로 후보다
+  assert.equal(of(나, 'NP').상태, '뜻 검수 전');
+  // 받은 편(가)은 후보가 아니다
+  assert.equal(of(가, 'NP'), undefined);
+
+  const uz = of(와요, 'UZ');
+  assert.ok(uz, '겹침 칸이어도 안 받은 편의 유튜브 원고가 없으면 「판본」 줄');
+  assert.equal(uz.갈래, '판본');
+  assert.equal(uz.상태, '원고가 없는 플랫폼: youtube');
+  assert.match(uz.다음, /^확인부터/);
+  assert.equal(out.기다림.length, 0);
+
+  // 씨앗 계정(MN lab-youtube)은 그대로 빠진다
+  assert.ok(!out.줄.some((r) => r.키 === 'MN' || r.계정들.includes('lab-youtube')));
+  // 같은 키 안에서는 원고만 빠진 판본(확인부터)이 판본 없는 편(글부터)보다 앞
+  const uzLane = out.줄.filter((r) => r.키 === 'UZ').map((r) => `${r.편.split('_')[1]} ${r.다음.split(' ')[0]}`);
+  assert.deepEqual(uzLane, ['와요한낱말 확인부터', '나 글부터']);
+
+  // platforms를 모르는 옛 출력 — 든 판본은 후보가 아니다(옛 셈 그대로)
+  const 옛 = JSON.parse(JSON.stringify(t));
+  for (const vs of Object.values(옛.versions)) for (const v of Object.values(vs)) delete v.platforms;
+  const old = 할일({ 표: 옛, 원장: 원장4, 원본들: 원본4, 상한: 10 });
+  assert.equal(old.줄.some((r) => r.편 === 와요), false);
+  assert.deepEqual(old.줄.filter((r) => r.키 === 'UZ').map((r) => r.편), [나], 'UZ는 판본이 아예 없는 편(나)만 남는다');
+});

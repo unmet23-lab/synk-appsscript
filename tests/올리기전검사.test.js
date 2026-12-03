@@ -1004,3 +1004,159 @@ test('⑭ 목소리 감속 — 일레븐.py의 파이썬 숫자 리터럴 전체
   쓰기("x = 'atempo=.5'", "y = 'atempo=5E-1'", "z = 'atempo=0.66'");
   assert.deepEqual(검사.scanVoiceScriptSlowdown(bundle.dir), ['일레븐.py:atempo=.5', '일레븐.py:atempo=5E-1', '일레븐.py:atempo=0.66']);
 });
+
+// ── 같은 영상을 함께 쓰는 돌림 아닌 판과 돌림 판(12-03) ──
+// lab-cn-xiaohongshu(돌림 아닌 판)와 돌림 판 lab-cn-douyin이 게시/판본/CN/video.mp4 하나를 쓴다. 고치기 전에는 무거운 검사가 돌림 아닌 판만
+// 보고 「판」에 돌림 판을 빠뜨려 예약큐가 방금 검사한 판을 「검사 뒤 판이 더해짐」으로 헛막았고, 돌림 아닌 판만 나갔으면 두 쪽이 서로 미뤄
+// 그 영상이 검사에서 아예 빠졌다. 영상 · 글자 인식은 부르지 않고 run과 같은 차례(videoGroups → videoChecks)만 본다.
+const 공유지금 = Date.parse('2026-12-03T12:00:00+09:00');
+function 공유편(t, { 지난판 = [] } = {}) {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-공유-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
+  const cn = { brand: 'LAB', language: 'zh-Hans', timeZone: 'Asia/Shanghai', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'] };
+  fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-cn-xiaohongshu': { ...cn, platform: 'xiaohongshu', dailyLine: 'LAB 두 채널', rotationSeed: true },
+    'lab-cn-douyin': { ...cn, platform: 'douyin', dailyLine: 'LAB 나라별' } } }));
+  // 나간 판은 지난 시각 · 게시됨, 나머지는 아직 안 온 시각
+  const 시각 = (account) => (지난판.includes(account) ? '2026-12-01T13:00:00+08:00' : '2026-12-05T13:00:00+08:00');
+  const dir = 편만들기(root, 'LAB_공유_cn_20261201', { 브랜드: 'LAB', 슬롯: '2026-12-01', 판: [
+    { 계정: 'lab-cn-xiaohongshu', 파일: '게시/판본/CN/video.mp4', 시각: 시각('lab-cn-xiaohongshu') },
+    { 계정: 'lab-cn-douyin', 파일: '게시/판본/CN/video.mp4', 시각: 시각('lab-cn-douyin'), 돌림: true },
+  ] }, { '게시/판본/CN/video.mp4': 'cn-video' });
+  if (지난판.length) fs.writeFileSync(path.join(dir, '게시', '게시결과.json'), JSON.stringify({ 판: 지난판.map((계정) => ({ 계정, 상태: '게시됨' })) }));
+  const bundle = 묶음.load(dir);
+  const posted = new Map(지난판.map((계정) => [계정, '게시됨']));
+  return { root, dir, bundle, video: path.join(dir, '게시', '판본', 'CN', 'video.mp4'),
+    jobs: 검사.videoChecks(검사.videoGroups(묶음.plates(bundle)), { posted, now: 공유지금 }) };
+}
+// run이 「검사」.파일에 남기는 꼴(경로 · 판 · 크기 · 수정 · 지문 · 오디오 실측)
+const 공유기록 = (bundle, jobs) => jobs.map((job) => {
+  const st = fs.statSync(job.file);
+  return { 경로: 묶음.rel(bundle, job.file), 판: job.판, 바이트: st.size, 수정: new Date(st.mtimeMs).toISOString(),
+    sha256: require('node:crypto').createHash('sha256').update(fs.readFileSync(job.file)).digest('hex'), 오디오비트레이트: [{ channels: 2, actualBps: 333421 }] };
+});
+// 그 기록을 준비.json 「검사」에 적고 tools/예약큐.js가 이 편에서 「검사 뒤 판이 더해짐」으로 본 계정을 돌려준다
+function 예약큐더해짐(root, dir, 파일) {
+  const file = path.join(dir, '게시', '준비.json');
+  fs.writeFileSync(file, JSON.stringify({ ...JSON.parse(fs.readFileSync(file, 'utf8')), 검사: { 결과: '통과', 파일 } }));
+  const r = require('node:child_process').spawnSync(process.execPath, [path.resolve(__dirname, '..', 'tools', '예약큐.js'),
+    '--폴더', path.join(root, 'docs', '마케팅'), '--지금', '2026-12-03T12:00+09:00', '--json'],
+  { encoding: 'utf8', env: { ...process.env, SYNK_QUEUE_DIR: path.join(root, '큐상태'), SYNK_HERMES_EXE: 'file:' + path.join(root, '보낸글.txt') } });
+  assert.equal(r.status, 0, r.stderr);
+  const rows = [];
+  const walk = (v) => { if (Array.isArray(v)) v.forEach(walk); else if (v && typeof v === 'object') { if (v.folder === path.basename(dir)) rows.push(v); Object.values(v).forEach(walk); } };
+  walk(JSON.parse(r.stdout));
+  assert.ok(rows.length, '예약큐 결과에 이 편 줄이 있다');
+  assert.ok(rows.every((x) => !x.added === !/검사 뒤 .*판이 더해짐/.test(x.checkWhy || '')));
+  return [...new Set(rows.flatMap((x) => x.added || []))];
+}
+
+test('같은 영상을 쓰는 돌림 아닌 판과 돌림 판 ① — 파일은 한 번만 재고 「판」에 두 계정을 다 남겨, 예약큐가 방금 검사한 돌림 판을 「검사 뒤 판이 더해짐」으로 헛막지 않는다', (t) => {
+  const { root, dir, bundle, video, jobs } = 공유편(t);
+  assert.deepEqual(jobs.map((j) => [j.file, j.light, j.allowHan, j.판]), [[video, false, true, ['lab-cn-xiaohongshu', 'lab-cn-douyin']]]);
+  assert.deepEqual(예약큐더해짐(root, dir, 공유기록(bundle, jobs)), []);
+  assert.deepEqual(예약큐더해짐(root, dir, 공유기록(bundle, jobs.map((j) => ({ ...j, 판: ['lab-cn-xiaohongshu'] })))), ['lab-cn-douyin'], '고치기 전 기록(돌림 아닌 판만)은 헛막혔다');
+  // 한자 허용도 두 쪽 판을 합쳐 본다 — 돌림 아닌 판이 한자 판이 아니어도 같은 파일을 쓰는 돌림 판이 중국어면 화면 한자를 글자로 읽는다
+  const hand = (account, language, 돌림) => ({ account, platform: 'youtube', language, time: '2026-12-05T13:00:00+08:00', raw: { 돌림 }, video: { path: video, exists: true } });
+  const mixed = 검사.videoChecks(검사.videoGroups([hand('lab-th-youtube', 'th', false), hand('lab-tw-youtube', 'zh-Hant', true)]), { now: 공유지금 });
+  assert.deepEqual(mixed.map((j) => [j.light, j.allowHan, j.판]), [[false, true, ['lab-th-youtube', 'lab-tw-youtube']]]);
+});
+
+test('같은 영상을 쓰는 돌림 아닌 판과 돌림 판 ② — 돌림 아닌 판은 이미 나갔고 돌림 판은 아직이면 그 영상을 건너뛰지 않고 재며 「판」에 돌림 판이 든다', (t) => {
+  const { root, dir, bundle, video, jobs } = 공유편(t, { 지난판: ['lab-cn-xiaohongshu'] });
+  assert.deepEqual(jobs.map((j) => [j.file, j.light, j.판]), [[video, false, ['lab-cn-xiaohongshu', 'lab-cn-douyin']]]);
+  assert.deepEqual(예약큐더해짐(root, dir, 공유기록(bundle, jobs)), []);
+  assert.deepEqual(예약큐더해짐(root, dir, []), ['lab-cn-douyin'], '고치기 전에는 두 쪽이 서로 미뤄 기록이 비었고 아직 걸 돌림 판이 검사 밖이었다');
+  // 거꾸로 돌림 판만 나갔어도 아직 걸 돌림 아닌 판이 있으니 잰다
+  assert.deepEqual(공유편(t, { 지난판: ['lab-cn-douyin'] }).jobs.map((j) => j.판), [['lab-cn-xiaohongshu', 'lab-cn-douyin']]);
+});
+
+test('같은 영상을 쓰는 돌림 아닌 판과 돌림 판 ③ — 두 판이 다 나갔으면 전처럼 다시 재지 않는다', (t) => {
+  assert.deepEqual(공유편(t, { 지난판: ['lab-cn-xiaohongshu', 'lab-cn-douyin'] }).jobs, []);
+});
+
+// ── 12-03 교차 검수(lab-automation-4tracks-20261203) GB1 · GB5 — 두 채널 자동 판(「두채널자동」) ──
+// 두 채널 자동 판은 「돌림」이 없는 나라 판본 판이다(tools/두채널편성.js). LAB 두 채널 계정은 이야기 원본을 21:00 칸(원장 칸 형식은 노래)에 건다.
+const 두채널계정 = { brand: 'LAB', platform: 'xiaohongshu', countryCode: 'CN', language: 'zh-Hans', timeZone: 'Asia/Shanghai', dailyTimes: ['13:00', '21:00'],
+  dailyFormats: ['이야기', '노래'], dailyTimesFrom: '미정', dailyLine: 'LAB 두 채널', rotationSeed: true, postRouteVerified: true };
+
+test('⑩ 두 채널 자동 판(GB1) — 영상 지문은 그대로인데 CN 판본 뜻 검수가 고칠 것이면 rotation-version-check, 통과면 21:00 이야기 판도 rotation-slot 없이 넘긴다', (t) => {
+  const crypto = require('node:crypto');
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-두채널-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  const dir = path.join(root, 'docs', '마케팅', 'LAB_물고기_mn_20261101');
+  fs.mkdirSync(path.join(dir, '게시', '판본', 'CN'), { recursive: true });
+  const video = path.join(dir, '게시', '판본', 'CN', 'video.mp4');
+  const text = path.join(dir, '게시', '판본', 'CN', '글.json');
+  fs.writeFileSync(video, 'cn-video');
+  fs.writeFileSync(text, '{"줄":["鱼"]}');
+  const sha = (f) => crypto.createHash('sha256').update(fs.readFileSync(f)).digest('hex');
+  const known = { 'lab-cn-xiaohongshu': { ...두채널계정 } };
+  const 판본 = { CN: { 언어: 'zh-Hans', 파일: '게시/판본/CN/video.mp4', 글: '게시/판본/CN/글.json',
+    검수: { 뜻: { 결과: '통과', 지문: sha(text) }, 글자: { 결과: '통과', 지문: sha(video) }, 현지어: { 결과: '통과', 지문: sha(text) } } } };
+  const prep = { 브랜드: 'LAB', 돌림: { 형식: '이야기', 쓸날: '2026-11-01', 판본 } };
+  const bundle = { dir, repo: root, prep, accounts: known };
+  const time = '2026-12-10T21:00:00+08:00';
+  const plate = (raw = {}) => ({ account: 'lab-cn-xiaohongshu', platform: 'xiaohongshu', time,
+    raw: { 계정: 'lab-cn-xiaohongshu', 파일: '게시/판본/CN/video.mp4', 시각: time, 지문: sha(video), 두채널자동: true, ...raw } });
+  const ledger = { labRotation: { 판본검수: ['뜻', '글자'] } };
+  const find = (list, results = []) => 검사.rotationFindings(bundle, list, { ledger, results });
+
+  // 통과 상태 — 21:00 이야기 판이어도 칸 형식(노래)으로 막지 않는다. 같은 자리의 돌림 판은 전처럼 rotation-slot이다
+  assert.deepEqual(find([plate()]), [], '통과한 두 채널 자동 판은 조용하다');
+  assert.deepEqual(codes(find([plate({ 두채널자동: undefined, 돌림: true })])), ['고칠 것:rotation-slot'], '돌림 판의 칸 셈은 그대로');
+
+  // 영상 지문은 그대로인데 CN 판본 뜻 검수를 「고칠 것」으로 바꿨다
+  판본.CN.검수.뜻 = { 결과: '고칠 것', 지문: sha(text) };
+  const fix = find([plate()]);
+  assert.deepEqual(codes(fix), ['고칠 것:rotation-version-check']);
+  assert.match(fix[0].message, /판본 CN: 뜻 검수 고칠 것/);
+  // 걸린 판이면 확인할 것(걸린 뒤 판본 무효) — 다시 다는 길은 두 채널 편성이다
+  const booked = find([plate()], [{ 계정: 'lab-cn-xiaohongshu', 상태: '예약됨', 지문: sha(video) }]);
+  assert.deepEqual(codes(booked), ['확인할 것:rotation-version-booked']);
+  assert.match(booked[0].message, /판에서 빼고 node tools\/두채널편성\.js --쓰기/);
+  assert.doesNotMatch(booked[0].message, /돌림표\.js/);
+  assert.deepEqual(find([plate()], [{ 계정: 'lab-cn-xiaohongshu', 상태: '게시됨', 지문: sha(video) }]), [], '이미 나간 판은 안 본다');
+  판본.CN.검수.뜻 = { 결과: '통과', 지문: sha(text) };
+
+  // 걸린 뒤 다시 구운 판 · 쓸날 전 판도 돌림 판과 같이 본다
+  assert.deepEqual(codes(find([plate()], [{ 계정: 'lab-cn-xiaohongshu', 상태: '예약됨', 지문: 'old-sha' }])), ['확인할 것:rotation-version-booked']);
+  prep.돌림.쓸날 = '2026-12-11';
+  const early = find([plate()]);
+  assert.deepEqual(codes(early), ['고칠 것:rotation-ready-day']);
+  assert.match(early[0].message, /두채널편성\.js --쓰기로 다시 짠다/);
+  prep.돌림.쓸날 = '2026-11-01';
+  // 판본 파일이 아닌 판 · 판본이 없는 편도 막는다
+  assert.deepEqual(codes(find([plate({ 파일: '게시/다른.mp4' })])), ['고칠 것:rotation-version-file']);
+  // 두채널자동도 돌림도 아닌 판은 이 검사가 보지 않는다
+  assert.deepEqual(find([plate({ 두채널자동: undefined })]), []);
+});
+
+test('영상 검사 차례(GB5) — 이미 나간 씨앗 판 + 안 나간 두채널자동 CN 판만 있으면 새 CN 파일만 재고 옛 씨앗 파일은 건너뛴다', (t) => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-씨앗-'));
+  t.after(() => fs.rmSync(root, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(root, 'tools'));
+  fs.mkdirSync(path.join(root, 'docs', '마케팅'), { recursive: true });
+  fs.writeFileSync(path.join(root, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: {
+    'lab-instagram': { brand: 'LAB', platform: 'instagram', language: 'mn', timeZone: 'Asia/Ulaanbaatar', dailyLine: 'LAB 몽골', dailyTimes: ['12:00', '20:00'], dailyFormats: ['이야기', '노래'], rotationSeed: true },
+    'lab-cn-xiaohongshu': { ...두채널계정 } } }));
+  const 판 = [
+    { 계정: 'lab-instagram', 파일: '01-ig-fb-mn/video.mp4', 시각: '2026-11-01T20:00:00+08:00' },
+    { 계정: 'lab-cn-xiaohongshu', 파일: '게시/판본/CN/video.mp4', 시각: '2026-12-05T21:00:00+08:00', 두채널자동: true },
+  ];
+  const dir = 편만들기(root, 'LAB_물고기_mn_20261101', { 브랜드: 'LAB', 슬롯: '2026-11-01', 판 }, { '01-ig-fb-mn/video.mp4': 'seed-video', '게시/판본/CN/video.mp4': 'cn-video' });
+  fs.writeFileSync(path.join(dir, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }] }));
+  const bundle = 묶음.load(dir);
+  const groups = 검사.videoGroups(묶음.plates(bundle));
+  assert.equal(groups.versionVideos.size, 0, '두채널자동 판은 돌림 판이 아니라 videos에 든다');
+  const jobs = 검사.videoChecks(groups, { posted: new Map([['lab-instagram', '게시됨']]), now: 공유지금 });
+  assert.deepEqual(jobs.map((j) => [j.file, j.light, j.판]), [[path.join(dir, '게시', '판본', 'CN', 'video.mp4'), false, ['lab-cn-xiaohongshu']]]);
+
+  // 두 판이 다 나갔으면(검사할 새 영상이 없다) 전처럼 둘 다 잰다 — 단일 영상 편을 다시 볼 때의 기존 동작
+  const all = 검사.videoChecks(groups, { posted: new Map([['lab-instagram', '게시됨'], ['lab-cn-xiaohongshu', '게시됨']]), now: Date.parse('2026-12-06T00:00:00+09:00') });
+  assert.deepEqual(all.map((j) => j.판), [['lab-instagram'], ['lab-cn-xiaohongshu']]);
+  // 씨앗 판이 아직 안 나갔으면 씨앗 파일도 잰다
+  assert.equal(검사.videoChecks(groups, { posted: new Map(), now: 공유지금 }).length, 2);
+});

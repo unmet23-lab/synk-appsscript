@@ -6,6 +6,7 @@
  *       계정마다(현지 날짜 · 칸) 어느 원본의 어느 판본이 나갈지 셈해 보인다. --쓰기면 빈 칸의 판을 그 원본 편 게시/준비.json 「판」에
  *       더한다(판에 「돌림」: true). 이미 있는 판(예약 · 게시 · 만든 사람이 단 판 · 안 건 돌림 판)은 그대로 둔다. --다시면 아직 안 건 돌림 판 가운데
  *       지난 판 · 무효 판만 빼고 다시 셈한다(11-12 P2-모2 — staleWhy: 판 시각이 지났다 · 그 계정 · 칸이 닫혔다 · 판본 검수가 안 서 있다 ·
+ *       그 계정 플랫폼의 원고가 판본에 없거나 판에 달린 원고가 판본 원고와 다르다(12-03) ·
  *       판 영상 · 파일이 판본과 다르다 · 그 칸을 다른 편이 표에 잡았다 · 같은 칸에 다른 편의 나가는 판이 있다 — --장부의 「같은 칸 두 번」).
  *       시각이 남은 유효한 안 건 판은 제자리에 둔다 — 지난 판 하나 때문에 돌린
  *       --다시가 남은 판까지 지우고 내일부터 다시 짜서 하루~사흘씩 밀던 것(11-12 뉴질랜드 판 하나에 캐나다 · 미국 하루, 호주 사흘).
@@ -176,8 +177,9 @@ function localCheckState(dir, v) {
 // → null(문제 없음 · 판본을 모름) 또는 { key, why, changed(걸린 영상이 지금 판본 영상과 다름), text?(걸린 뒤 게시글이 바뀜) }. 예약큐 경고 · 올리기 전 검사 ⑩이 쓴다.
 // 게시글(11-11 밤 Fable 5.2 다시 검수 P1-팔1): 걸린 뒤 제목 · 본문 · 댓글만 고치고 뜻 검사를 다시 통과하면 판본 상태는 「든다」로 돌아오고 영상 지문도
 // 그대로라 위 둘이 다 조용한데, 플랫폼 예약에는 떨어졌던 옛 글이 걸려 있다. 걸 때 줄에 적은 「게시글지문」(tools/게시장부.js postTextSha)과 지금 글을 견준다.
+// 두 채널 자동 판(「두채널자동」 — tools/두채널편성.js가 단 나라 판본 판)도 같은 판본 파일을 걸므로 같이 본다(12-03 교차 검수 GB1).
 function bookedVersionProblem(dir, prep, plate, row, { required = ['뜻', '글자'], accounts = null } = {}) {
-  if (!plate || !plate.돌림 || !row) return null;
+  if (!plate || (!plate.돌림 && !plate.두채널자동) || !row) return null;
   const a = accounts?.[plate.계정];
   const key = a ? a.rotationVersion || a.countryCode : null;
   const v = key ? prep?.돌림?.판본?.[key] : null;
@@ -236,8 +238,24 @@ function 뜻기록들(뿌리) {
 /** 들고 있던 뜻 검사 기록을 버린다(시험 — 같은 프로세스에서 준비.json을 고치고 곧바로 다시 볼 때) */
 function 뜻기록비우기() { 뜻기록곳간.clear(); }
 
+// 판본 원고 파일이 실제로 있는 플랫폼(12-03 — 원고가 없는 플랫폼 계정에 판을 달지 않게). 「원고」 칸이 객체가 아니면 null(모른다 — 옛 꼴 · 시험 목).
+// 12-03에 lab-np-youtube · lab-uz-youtube가 열리자 페이스북 · 인스타 원고만 있는 NP · UZ 판본이 「든다」로 셈해져 원고 없는 유튜브 판이 달렸고,
+// 올리기 전 검사가 게시글 · 제목 · 아동용 칸 없음으로 그 편 전체를 막았다. 돌림(tools/lib/돌림.js versionReadyFor) · staleWhy · 판본할일이 이 목록을 본다.
+function 원고플랫폼(dir, v) {
+  if (!v || !v.원고 || typeof v.원고 !== 'object' || Array.isArray(v.원고)) return null;
+  return Object.entries(v.원고).filter(([, rel]) => { const f = typeof rel === 'string' ? resolveIn(dir, rel) : null; return Boolean(f && fs.existsSync(f)); }).map(([plat]) => plat);
+}
+
+// 판본 상태 — 검수 · 지문 · 원고(아래 판본상태본문)에 「원고」 파일이 있는 플랫폼(platforms)을 붙인다. 「든다」(ready)는 판본 하나의 상태이고,
+// 계정이 받을 수 있는지는 그 계정 플랫폼이 platforms에 있는지까지 본다(platforms가 없으면 옛 셈 그대로 — ready만).
+function versionState(dir, v, required, key = null, opts = {}) {
+  const st = 판본상태본문(dir, v, required, key, opts);
+  const platforms = 원고플랫폼(dir, v);
+  return platforms ? { ...st, platforms } : st;
+}
+
 // 뜻기록(지난 뜻 검사 기록 배열)을 주면 편 폴더들을 읽지 않고 그것으로 시험관 수를 본다 — 안 주면 dir의 윗 폴더(docs/마케팅)에서 읽는다.
-function versionState(dir, v, required, key = null, { accounts = null, 뜻기록 = null } = {}) {
+function 판본상태본문(dir, v, required, key = null, { accounts = null, 뜻기록 = null } = {}) {
   if (!v) return { ready: false, why: '판본 없음' };
   const file = resolveIn(dir, v.파일);
   if (!file || !fs.existsSync(file)) return { ready: false, why: `영상 없음(${v.파일 || '파일 칸 없음'})` };
@@ -393,9 +411,18 @@ function staleWhy(piece, plate, { rotation = {}, now = null, cells = new Map(), 
   const v = piece.versions?.[a.versionKey];
   if (!v) return `판본 ${a.versionKey || '(키 없음)'}이 없다`;
   if (!v.ready) return `판본 ${a.versionKey}: ${v.why || '검수가 서 있지 않다'}`;
+  // 그 계정 플랫폼의 원고가 없는 판본(12-03 — NP · UZ 판본에 유튜브 원고가 없는데 lab-np-youtube · lab-uz-youtube 판이 달렸다).
+  // 플랫폼을 모르는 계정은 이 셈을 하지 않는다(tools/lib/돌림.js versionReadyFor와 같은 셈 — 12-03 교차 검수 CA2)
+  if (Array.isArray(v.platforms) && a.platform && !v.platforms.includes(a.platform)) return `판본 ${a.versionKey}에 ${a.platform} 원고가 없다`;
   const file = piece.original.판본?.[a.versionKey]?.파일;
   if (file && slashed(file) !== slashed(plate.파일)) return `판 파일이 판본 ${a.versionKey}의 파일과 다르다`;
   if (plate.지문 && v.sha && plate.지문 !== v.sha) return `판 영상이 바뀌었다(판본 ${a.versionKey} 지문 다름)`;
+  // 판에 달린 원고가 지금 판본의 그 플랫폼 원고와 다르다(12-03 교차 검수 GA1) — 원고 없이 달린 판에 뒤에 판본 「원고_<플랫폼>.json」을 더하면
+  // 판본은 들고 플랫폼도 맞아 위 셈이 다 조용한데, 판에는 원고 · 게시글이 비어 올리기 전 검사가 편 전체를 막는다. --다시 --쓰기가 새 원고로 다시 단다.
+  const wantManuscript = piece.original.판본?.[a.versionKey]?.원고?.[a.platform];
+  if (typeof wantManuscript === 'string' && wantManuscript && slashed(plate.원고 || plate.게시글) !== slashed(wantManuscript)) {
+    return `판 원고가 판본 ${a.versionKey}의 ${a.platform} 원고와 다르다`;
+  }
   const other = cells.get(`${plate.계정}|${day}|${slot.time}`);
   if (other && other !== piece.name) return `그 칸을 ${other}가 잡고 있다`;
   // 같은 칸 두 번 — 칸 표에 줄이 없는 상대(손으로 단 안 건 판 · 작업실 판 · 칸 표 전에 걸린 판)도 --장부와 같은 기준으로 본다(cellOwners)
@@ -870,7 +897,7 @@ function main() {
   }
   if (has('--json')) {
     console.log(JSON.stringify({ from, days, cells: run.result.cells.map(({ ms, ...c }) => c), received: run.result.received || {}, notReady: run.notReady, closedStory: run.closedStory, waiting: run.waiting, sameLanguage: sameLanguageReport(run),
-      versions: Object.fromEntries(run.originals.map((o) => [o.id, Object.fromEntries(Object.entries(o.versions).map(([k, v]) => [k, { ready: v.ready, why: v.why || null }]))])) }, null, 2));
+      versions: Object.fromEntries(run.originals.map((o) => [o.id, Object.fromEntries(Object.entries(o.versions).map(([k, v]) => [k, { ready: v.ready, why: v.why || null, ...(Array.isArray(v.platforms) ? { platforms: v.platforms } : {}) }]))])) }, null, 2));
   } else printPlan(run, opts);
   if (has('--쓰기')) {
     const { written, skipped, dropped } = writePlates(run, opts);

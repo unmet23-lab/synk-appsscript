@@ -54,6 +54,16 @@ const sameGroup = (x, y, platform) => { const g = groupOf(x); return g === group
 // 계정이 그 원본에서 올릴 파일 — 판본 지문, 없으면 판본 키(같은 키면 같은 파일이다).
 const fileOf = (o, a) => o?.versions?.[a.versionKey]?.sha || (a.versionKey ? `판본:${a.versionKey}` : null);
 
+// 계정 a가 원본 o의 자기 판본을 받을 수 있는지 — 판본이 들고(ready), 판본에 원고가 있는 플랫폼 목록(platforms — tools/돌림표.js versionState)을
+// 알면 그 계정 플랫폼이 거기 있어야 한다(12-03: 페이스북 원고만 있는 NP 판본이 lab-np-youtube에 달려 올리기 전 검사가 편 전체를 막았다).
+// platforms가 없으면(옛 꼴 · 시험 목) ready만 본다.
+function versionReadyFor(o, a) {
+  const v = o?.versions?.[a.versionKey];
+  if (!v?.ready) return false;
+  if (Array.isArray(v.platforms) && a.platform && !v.platforms.includes(a.platform)) return false;
+  return true;
+}
+
 function addDays(day, n) {
   const d = new Date(day + 'T00:00:00Z');
   d.setUTCDate(d.getUTCDate() + n);
@@ -131,7 +141,8 @@ function bundlesOf(accounts) {
 /**
  * plan({ accounts, originals, existing, from, days, cfg, useSpares })
  *   accounts: { key: { platform, language, group, versionKey, timeZone, dailyTimes, dailyFormats, dailyFrom, dailyTimesFrom, seed, trial, blocked } }
- *   originals: [{ id, format, stopped, spare, readyFrom, series?: { id, order }, versions: { <versionKey>: { ready: true, sha } } }]
+ *   originals: [{ id, format, stopped, spare, readyFrom, series?: { id, order }, versions: { <versionKey>: { ready: true, sha, platforms?: [원고가 있는 플랫폼…] } } }]
+ *     platforms를 주면 그 계정 플랫폼이 거기 있어야 받는다(versionReadyFor — 12-03), 안 주면 ready만 본다
  *   existing: [{ original, account, time(ISO), file, fixed, gone, seenAt? }] — 이미 있는 판(예약 · 게시 · 만든 사람이 단 판 · 지난 돌림 판). file은 그 판 파일 지문.
  *     gone인 줄의 seenAt(ISO)은 그 계정이 그 원본을 다른 길로 이미 올린 때(「같은이야기」 · 「이미받음」) — 씨앗 계정이면 씨앗 첫 판 시각으로 세고(②),
  *     그 판은 이 원본의 판으로 ① · ⑥(같은 플랫폼 20시간 · 같은 언어 묶음 24시간 · 유튜브 24시간 다섯 채널)에 든다. 칸은 차지하지 않는다
@@ -275,7 +286,7 @@ function plan({ accounts, originals, existing = [], from, days = 5, cfg: given =
         const a = accounts[cell.account];
         const ok = originals.filter((o) => {
           if (o.format !== cell.format || o.stopped || (o.spare && !useSpares)) return false;
-          if (!o.versions?.[a.versionKey]?.ready) return false;
+          if (!versionReadyFor(o, a)) return false;
           if (o.readyFrom && cell.day < o.readyFrom) return false;
           if (posted.get(cell.account).has(o.id)) return false;
           if (!a.seed) {
@@ -372,14 +383,19 @@ function whyEmpty(cell, a, originals, mine, seeds, cfg, useSpares, platesOf = ne
   // (11-11 Fable 검수: 지마를 받은 채널 가운데 화날때 판본이 검수 전인 곳). 「다 올림」은 정말 안 받은 원본이 없을 때만이다.
   const unseen = live.filter((o) => !mine.has(o.id) && !tookOrder(o, cell.account));
   if (!unseen.length) return { code: WHY_CODES.EXHAUSTED, text: `이 계정이 ${cell.format} 원본을 다 올림` };
-  const notReady = unseen.filter((o) => !o.versions?.[a.versionKey]?.ready);
-  const early = unseen.filter((o) => o.versions?.[a.versionKey]?.ready && o.readyFrom && cell.day < o.readyFrom);
+  const notReady = unseen.filter((o) => !versionReadyFor(o, a));
+  const early = unseen.filter((o) => versionReadyFor(o, a) && o.readyFrom && cell.day < o.readyFrom);
   const fresh = unseen.filter((o) => !notReady.includes(o) && !early.includes(o));
   if (!fresh.length) {
     const bits = [];
     const next = notReady.filter((o) => o.series?.id && Number.isFinite(o.series.order)).sort((x, y) => x.series.id.localeCompare(y.series.id) || x.series.order - y.series.order)[0];
     // 판본이 못 드는 까닭(뜻 검수 전 · 글자 검수 뒤 영상이 바뀜 · 원고 고칠 것 …)은 그 판본 상태의 why 그대로 — 14시 보고에서 무엇을 하면 칸이 차는지 보이게
-    const whyNot = (o) => o.versions?.[a.versionKey]?.why || '판본 없음';
+    // 판본은 들었는데 이 계정 플랫폼의 원고만 없으면 그것을 말한다(12-03 — 판본할일이 「원고가 없는 플랫폼」 줄로 올린다)
+    const whyNot = (o) => {
+      const v = o.versions?.[a.versionKey];
+      if (v?.ready && Array.isArray(v.platforms) && a.platform && !v.platforms.includes(a.platform)) return `${a.platform} 원고 없음`;
+      return v?.why || '판본 없음';
+    };
     const reasons = [...new Set(notReady.map(whyNot))];
     if (next) bits.push(`연재 「${next.series.id}」 ${next.series.order}번째 판본부터`);
     if (notReady.length) bits.push(`${a.versionKey} 판본이 아직 못 듦 ${notReady.length}편(${reasons.slice(0, 2).join(' · ')}${reasons.length > 2 ? ' …' : ''})`);
@@ -400,4 +416,4 @@ function whyEmpty(cell, a, originals, mine, seeds, cfg, useSpares, platesOf = ne
   return { code: WHY_CODES.OVERLAP, text: '같은 플랫폼 20시간(같은 언어 묶음은 24시간) 겹침' };
 }
 
-module.exports = { DEFAULTS, FORMATS, WHY_CODES, plan, checkpointOf, clashes, crowded, addDays, hashOf, groupOf, sameGroup, sameFile, overlaps, bundlesOf };
+module.exports = { DEFAULTS, FORMATS, WHY_CODES, plan, checkpointOf, clashes, crowded, addDays, hashOf, groupOf, sameGroup, sameFile, overlaps, bundlesOf, versionReadyFor };

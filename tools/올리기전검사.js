@@ -993,10 +993,14 @@ function closedFindings(bundle, plates, { posted = null } = {}) {
 // results = 게시결과 줄(「판」 — 안 주면 그 편 게시결과.json을 읽는다): 이미 나간 판은 보지 않고, 이미 걸린 판(예약됨 · 거는 중 …)의 판본이
 // 걸린 뒤 무효가 됐으면 고칠 것이 아니라 확인할 것(rotation-version-booked)이다(11-11) — 고칠 것은 그 편의 다른 계정 판까지 막는데 걸린 판은
 // 다시 걸 수 없고(플랫폼 예약부터 내려야 한다), 알리는 일은 예약큐 경고 「걸린 돌림 판의 판본이 걸린 뒤 바뀜」이 맡는다.
+// 두 채널 자동 판(「두채널자동」 — tools/두채널편성.js가 단 나라 판본 판)도 같은 판본 파일을 거는 판이라 쓸날 · 판본 검수 · 걸린 뒤 바뀜을 똑같이 본다
+// (12-03 교차 검수 GB1 — 영상 지문은 그대로인데 CN 판본 뜻 검수를 「고칠 것」으로 바꿔도 두 채널 판이 검사를 지났다). 칸 셈(rotation-slot)만은 돌림 판만이다:
+// LAB 두 채널 계정은 이야기 원본을 21:00 칸(원장 칸 형식은 노래)에 건다.
 function rotationFindings(bundle, plates, { ledger = null, results = undefined } = {}) {
   const out = [];
-  const gen = plates.filter((p) => p.raw?.돌림);
+  const gen = plates.filter((p) => p.raw?.돌림 || p.raw?.두채널자동);
   if (!gen.length) return out;
+  const redo = (p) => (p.raw?.돌림 ? 'node tools/돌림표.js --다시 --쓰기' : '판에서 빼고 node tools/두채널편성.js --쓰기');
   const add = (level, code, where, message) => out.push({ level, code, where, message });
   const format = bundle.prep.돌림?.형식;
   if (!FORMATS.includes(format)) { add(FIX, 'rotation-format', '준비.json', `돌림 판이 있는데 「돌림」.형식(${FORMATS.join(' · ')})이 없다`); return out; }
@@ -1012,7 +1016,7 @@ function rotationFindings(bundle, plates, { ledger = null, results = undefined }
     const a = bundle.accounts[p.account];
     if (!a || !Array.isArray(a.dailyFormats)) { add(FIX, 'rotation-account', p.account, '돌림 계정이 아니다(sns-계정.json dailyFormats 없음) — 판을 빼고 node tools/돌림표.js로 다시 셈한다'); continue; }
     const at = Date.parse(p.time || '');
-    if (Number.isFinite(at)) {
+    if (p.raw?.돌림 && Number.isFinite(at)) {
       const local = T.localTime(at, T.tzOf(a));
       const slot = T.slotFor(p.time, a);
       if (slot.format !== format || slot.time !== local) add(FIX, 'rotation-slot', p.account, `현지 ${local}(${a.timeZone || 'Asia/Seoul'})은 이 계정의 ${format} 칸이 아니다(칸: ${T.allSlots(a).map((s) => `${s.time} ${s.format || ''}`.trim()).join(' · ')}) — node tools/돌림표.js --다시`);
@@ -1020,7 +1024,7 @@ function rotationFindings(bundle, plates, { ledger = null, results = undefined }
     // 쓸날(11-12) — 쓸날 없는(「미정」) 노래 원본의 판 · 쓸날 전 날짜의 판. 걸기도 같은 셈으로 거절한다(tools/게시장부.js readyDayWhy). 걸린 판은 확인할 것.
     const early = 장부.readyDayWhy(bundle.prep, p.raw, a);
     if (early && booked) add(LOOK, 'rotation-ready-day-booked', p.account, `${early} — 그런데 이 판은 이미 「${row.상태}」 상태다. 스스로 거두지 않고 보고 맨 위에 계정 · 편 · 공개 시각을 적는다(쓸날을 미룬 까닭을 아는 조율 세션이 정한다)`);
-    else if (early) add(FIX, 'rotation-ready-day', p.account, `${early} — node tools/돌림표.js --다시 --쓰기로 다시 짠다`);
+    else if (early) add(FIX, 'rotation-ready-day', p.account, `${early} — ${redo(p)}로 다시 짠다`);
     // postRouteVerified 「첫판」(첫 판 시험)은 판 하나만 — 그 한도는 돌림 셈(tools/lib/돌림.js)과 게시 장부 「걸기」가 지킨다
     if (!a.rotationSeed && (a.publicProfileComplete !== true || (a.postRouteVerified !== true && a.postRouteVerified !== '첫판'))) {
       add(FIX, 'rotation-ready', p.account, `프로필(publicProfileComplete) · 예약 경로(postRouteVerified — true, 또는 첫 판 시험 「첫판」)가 확인되기 전 계정이다 — 채운 뒤에만 건다(설계 4 · 5)`);
@@ -1036,16 +1040,16 @@ function rotationFindings(bundle, plates, { ledger = null, results = undefined }
       // 판본 상태를 못 읽은 것(깨진 원고 · 지도 · 렌더 기록)은 「걸린 뒤 바뀜」과 다른 코드다(11-12 P1-지1) — 내리라고 하지 않는다
       add(LOOK, 'rotation-booked-unreadable', p.account, `판본 ${key}: ${st.why} — 이 판은 이미 「${row.상태}」 상태다. 예약은 내리지 않는다 — 그 파일을 읽히게 고친 뒤 다시 검사한다(읽힌 뒤에도 판본이 못 들면 그때 내린다)`);
     } else if (!st.ready && booked) {
-      add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: ${st.why} — 그런데 이 판은 이미 「${row.상태}」 상태다(걸린 뒤 판본 검수가 무효가 됐다). 그대로 두면 검수 안 된 영상이 예약대로 공개된다 — 공개 전이면 그 플랫폼 예약을 내리고(node tools/게시장부.js 끝 … --상태 실패 --확인 …) node tools/돌림표.js --다시 --쓰기 뒤 고친 판으로 다시 건다`);
+      add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: ${st.why} — 그런데 이 판은 이미 「${row.상태}」 상태다(걸린 뒤 판본 검수가 무효가 됐다). 그대로 두면 검수 안 된 영상이 예약대로 공개된다 — 공개 전이면 그 플랫폼 예약을 내리고(node tools/게시장부.js 끝 … --상태 실패 --확인 …) ${redo(p)} 뒤 고친 판으로 다시 건다`);
     } else if (!st.ready) add(FIX, 'rotation-version-check', p.account, `판본 ${key}: ${st.why} — 그 판본 검수를 다시 받는다(설계 22)`);
     else if (booked && bookedSha && st.sha && bookedSha !== st.sha) {
-      add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: 건 뒤에 판본 영상을 다시 구웠다(걸린 영상은 옛 판) — 공개 전이면 그 플랫폼 예약을 내리고 새 판으로 다시 건다(node tools/게시장부.js 끝 … --상태 실패 --확인 … → node tools/돌림표.js --다시 --쓰기)`);
+      add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: 건 뒤에 판본 영상을 다시 구웠다(걸린 영상은 옛 판) — 공개 전이면 그 플랫폼 예약을 내리고 새 판으로 다시 건다(node tools/게시장부.js 끝 … --상태 실패 --확인 … → ${redo(p)})`);
     } else if (booked) {
       // 걸린 뒤 게시글만 고친 판(11-11 밤 P1-팔1) — 판본 검수가 다시 서고 영상도 그대로라 위 둘이 조용한데, 예약에는 걸 때의 옛 글이 걸려 있다
       const text = 돌림표.bookedTextProblem(bundle.dir, p.raw, row);
       // 못 읽어 견줄 수 없는 것은 「바뀜」과 다른 코드다(11-12 P1-지1) — 내리라고 하지 않는다
       if (text && text.unreadable) add(LOOK, 'rotation-booked-unreadable', p.account, `판본 ${key}: ${text.why} — 예약은 내리지 않는다. ${text.file ? `${text.file}을(를)` : '그 파일을'} 읽히게 고친 뒤 다시 검사한다(읽힌 뒤에도 글이 걸 때와 다르면 그때 내린다)`);
-      else if (text) add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: ${text.why} — 공개 전이면 그 플랫폼 예약을 내리고 고친 글로 다시 건다(node tools/게시장부.js 끝 … --상태 실패 --확인 … → node tools/돌림표.js --다시 --쓰기)`);
+      else if (text) add(LOOK, 'rotation-version-booked', p.account, `판본 ${key}: ${text.why} — 공개 전이면 그 플랫폼 예약을 내리고 고친 글로 다시 건다(node tools/게시장부.js 끝 … --상태 실패 --확인 … → ${redo(p)})`);
     }
     // 뜻 검사에서 둘 이상이 같이 짚은 줄을 판정(원본 박자 · 한국어를 못 읽는 시험 전제)으로 내린 판본은 그 줄을 보이게 한다 — 판본에서 못 고치는
     // 줄이라 통과시켰지만(설계 20 「동결 뒤 고침은 P0만」), 다음 원본에서 고칠 거리이고 검수자가 판정을 다시 볼 수 있어야 한다(11-10).
@@ -1211,6 +1215,48 @@ function slotDayProblem(plate, prep, accounts = {}) {
   return T.localDate(at, T.tzOf(a)) === prep.슬롯 ? null : `시각 ${plate.time}이 슬롯 ${prep.슬롯} 날이 아니다`;
 }
 
+// 한자가 화면 글자로 나와도 되는 판(중국어 · 일본어 판, 샤오훙수) — 영상 · 표지 글자 인식이 한자 줄을 글자로 읽는다
+const hanLanguage = (plate) => /^(zh|ja)/.test(plate.language || '') || plate.platform === 'xiaohongshu';
+
+// 판 영상 묶기 — 돌림 아닌 판의 영상(videos: 무거운 검사 · 맹검 · 소리 검사)과 돌림 판(나라 판본)의 영상(versionVideos: 가벼운 검사만).
+// 블로그 판 · 영상이 없는 판은 run이 따로 짚으니 넣지 않는다.
+function videoGroups(plates) {
+  const videos = new Map();
+  const versionVideos = new Map();
+  for (const plate of plates) {
+    if (plate.blog || !plate.video?.exists) continue;
+    const into = plate.raw?.돌림 ? versionVideos : videos;
+    if (!into.has(plate.video.path)) into.set(plate.video.path, []);
+    into.get(plate.video.path).push(plate);
+  }
+  return { videos, versionVideos };
+}
+
+// 영상 검사 차례 — 파일마다 한 번: 돌림 판만 쓰는 파일은 가벼운 검사, 돌림 아닌 판이 쓰는 파일은 무거운 검사. 같은 파일을 돌림 아닌 판과
+// 돌림 판이 함께 쓰면(12-03 — lab-cn-xiaohongshu와 돌림 판 lab-cn-douyin이 게시/판본/CN/video.mp4) 무거운 검사 한 번이 두 쪽 판을 다
+// 맡는다: 「판」(검사 기록에 남는 계정) · 건너뛰기 · 한자 허용을 두 쪽 판을 합쳐 본다. 돌림 판을 빼면 예약큐가 방금 검사한 판을
+// 「검사 뒤 판이 더해짐」으로 헛막고, 돌림 아닌 판만 나갔을 때는 두 쪽이 서로 미뤄 아직 안 나간 돌림 판의 영상이 검사에서 빠졌다.
+// 이미 나간 판만 쓰는 파일(예약 · 게시됐고 시각이 지남)은 다시 재지 않는다 — 올릴 것이 없고, 그때 기준으로 이미 본 파일이다. 돌림 원본은
+// 씨앗 판이 나간 뒤에 나라 판본이 붙으므로, 다시 재면 뒤에 생긴 규격(오디오 320kbps 등)으로 옛 씨앗 파일이 걸려 새 판본까지 막힌다(11-10 모의).
+function videoChecks({ videos, versionVideos }, { posted = new Map(), now = Date.now() } = {}) {
+  const outAlready = (p) => DONE.has(posted.get(p.account)) && Date.parse(p.time || '') < now;
+  const jobs = [];
+  for (const [file, users] of versionVideos) {
+    if (videos.has(file) || users.every(outAlready)) continue; // 돌림 아닌 판도 쓰는 파일은 아래 무거운 검사가 함께 본다
+    jobs.push({ file, users, light: true, allowHan: true });
+  }
+  // 아직 안 나간 다른 영상이 있을 때만 이미 나간 파일을 건너뛴다(12-03 교차 검수 GB5) — 나라 판본은 돌림 판(versionVideos)만이 아니라 두 채널 자동 판
+  // (「두채널자동」 — 돌림이 아니라 videos에 든다)으로도 붙는다. versionVideos만 보던 동안에는 나간 씨앗 판 + 안 나간 두채널자동 CN 판만 있는 편에서
+  // 옛 씨앗 파일을 다시 재 새 CN 판까지 막았다. 모든 판이 이미 나간 편(검사할 새 영상이 없다)은 전처럼 다 잰다.
+  const hasPendingOther = versionVideos.size > 0 || [...videos.values()].some((vs) => !vs.every(outAlready));
+  for (const [file, own] of videos) {
+    const users = [...own, ...(versionVideos.get(file) || [])];
+    if (hasPendingOther && users.every(outAlready)) continue;
+    jobs.push({ file, users, light: false, allowHan: users.some(hanLanguage) });
+  }
+  return jobs.map((job) => ({ ...job, 판: [...new Set(job.users.map((p) => p.account))] }));
+}
+
 async function run(dir, opts = {}) {
   const bundle = 묶음.load(dir);
   const prep = bundle.prep;
@@ -1235,8 +1281,6 @@ async function run(dir, opts = {}) {
   if (!(prep.판 || []).length) add(FIX, 'plates', '준비.json', '「판」이 비었다');
 
   const plates = 묶음.plates(bundle);
-  const videos = new Map();
-  const versionVideos = new Map(); // 돌림 판(나라 판본) 영상 — 가벼운 검사만
   const links = new Set();
   const texts = [];
   for (const plate of plates) {
@@ -1260,9 +1304,6 @@ async function run(dir, opts = {}) {
       if (plate.video.reduced) add(API_PLATFORMS.has(plate.platform) ? FIX : LOOK, 'reduced-copy', where,
         `화질을 낮춘 사본(${path.basename(plate.video.path)})만 적혀 있다 — 「원본」에 마감 원본을 적는다(v2 §2-4, 서버·API는 원본으로 올린다)`);
       if (plate.video.from === '추정') add(LOOK, 'original-guessed', where, `원본을 이름으로 짐작했다(${path.basename(plate.video.path)}) — 판에 「원본」을 적는다`);
-      const into = plate.raw?.돌림 ? versionVideos : videos;
-      if (!into.has(plate.video.path)) into.set(plate.video.path, []);
-      into.get(plate.video.path).push(plate);
     }
     if (!plate.texts.source.length) add(FIX, 'no-text', where, '게시글을 찾지 못했다 — 판에 「원고」(원고.json) 또는 「게시글」을 적는다');
     for (const f of 규칙.checkPlate(plate.texts, { brand: prep.브랜드, language: plate.language, platform: plate.platform })) add(f.level, f.code, `${where} ${f.where}`, f.message);
@@ -1277,6 +1318,8 @@ async function run(dir, opts = {}) {
     if (plate.ai === null) add(API_PLATFORMS.has(plate.platform) ? FIX : LOOK, 'ai-label', where, '「AI표시」 칸이 없다(AI 목소리·AI 그림이 있으면 true)');
     if (!plate.cover && ['youtube', 'instagram', 'tiktok', 'xiaohongshu'].includes(plate.platform)) add(LOOK, 'cover', where, '표지 파일이 없다 — 첫 화면이 표지가 된다');
   }
+  const groups = videoGroups(plates);
+  const { videos } = groups;
 
   findings.push(...tiktokFindings(plates, prep, bundle.accounts));
   findings.push(...dailyFindings(plates, prep, bundle.accounts));
@@ -1320,35 +1363,24 @@ async function run(dir, opts = {}) {
   const fileSummaries = [];
   const ocrFindings = [];
   const screenTexts = [];
-  const hanLanguage = (plate) => /^(zh|ja)/.test(plate.language || '') || plate.platform === 'xiaohongshu';
   const shots = shotRanges(bundle.prep);
   if (shots.error) add(LOOK, 'shot-ranges', '준비.json', shots.error);
   const framing = { 가로: landscapeReason(bundle.prep), 한구성: compositionRanges(bundle.prep) };
   if (framing.한구성.error) add(LOOK, 'composition-ranges', '준비.json', framing.한구성.error);
-  // 이미 나간 판만 쓰는 파일(예약 · 게시됐고 시각이 지남)은 다시 재지 않는다 — 올릴 것이 없고, 그때 기준으로 이미 본 파일이다. 돌림 원본은
-  // 씨앗 판이 나간 뒤에 나라 판본이 붙으므로, 다시 재면 뒤에 생긴 규격(오디오 320kbps 등)으로 옛 씨앗 파일이 걸려 새 판본까지 막힌다(11-10 모의).
-  const outAlready = (p) => DONE.has(posted.get(p.account)) && Date.parse(p.time || '') < Date.now();
-  for (const [file, users] of versionVideos) {
-    if (videos.has(file) || users.every(outAlready)) continue;
+  // 파일마다 한 번 — 건너뛸 파일 · 가벼운 검사 · 두 쪽 판을 합친 「판」은 videoChecks가 정한다
+  for (const { file, light, allowHan, 판 } of videoChecks(groups, { posted })) {
     try {
       const label = labelOf(bundle, file);
-      const r = await checkVideo(file, out, { skipOcr: true, repo: bundle.repo, allowHan: true, label, light: true });
+      let r;
+      if (light) r = await checkVideo(file, out, { skipOcr: true, repo: bundle.repo, allowHan, label, light: true });
+      else {
+        const h = homage.per.get(file);
+        r = await checkVideo(file, out, { skipOcr: opts.skipOcr, repo: bundle.repo, allowHan, label, homage: h && h.그대로 ? h : null, shots, framing });
+        ocrFindings.push(...r.ocrFindings);
+        screenTexts.push(r.ocrText);
+      }
       findings.push(...r.findings);
-      fileSummaries.push({ 경로: 묶음.rel(bundle, file), 판: users.map((p) => p.account), ...r.summary });
-    } catch (error) {
-      add(FIX, 'video-check', path.basename(file), `영상 검사 실패: ${error.message}`);
-    }
-  }
-  for (const [file, users] of videos) {
-    if (versionVideos.size && users.every(outAlready)) continue;
-    try {
-      const label = labelOf(bundle, file);
-      const h = homage.per.get(file);
-      const r = await checkVideo(file, out, { skipOcr: opts.skipOcr, repo: bundle.repo, allowHan: users.some(hanLanguage), label, homage: h && h.그대로 ? h : null, shots, framing });
-      findings.push(...r.findings);
-      ocrFindings.push(...r.ocrFindings);
-      screenTexts.push(r.ocrText);
-      fileSummaries.push({ 경로: 묶음.rel(bundle, file), 판: users.map((p) => p.account), ...r.summary });
+      fileSummaries.push({ 경로: 묶음.rel(bundle, file), 판, ...r.summary });
     } catch (error) {
       add(FIX, 'video-check', path.basename(file), `영상 검사 실패: ${error.message}`);
     }
@@ -1460,6 +1492,6 @@ async function main() {
 
 if (require.main === module) main().catch((error) => { console.error(error.stack || error.message); process.exitCode = 2; });
 
-module.exports = { run, landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
+module.exports = { run, videoGroups, videoChecks, landscapeReason, compositionRanges, inComposition, isLandscape, linesOf, problemsOf, promptFindings, tiktokFindings, dailyFindings, tiktokDayFindings, samePlatformFindings, sameLanguageFindings, slotTimeFindings, slotDayProblem, rotationFindings, closedFindings, labelOf, plainWhite, shotRanges, inShot, voiceFiles, voiceFindings, parseTangle, tangledVoices,
   scanVoiceScriptSlowdown, stripPythonComments, planSlowdown, audioAuditFindings,
   homageFindings, aestheticFindings, AESTHETIC_FROM, compositionLikeOriginal, stillLikeOriginal, gapFinding, SAFE };

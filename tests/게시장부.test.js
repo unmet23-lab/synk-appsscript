@@ -1340,3 +1340,50 @@ test('쓸날 — 쓸날 없는(「미정」) 노래 원본의 돌림 판 · 쓸�
   assert.equal(걸기(c).ok, true);
   assert.equal(장부.readyDayWhy({ 돌림: { 형식: '노래', 쓸날: '2026-11-20' } }, { 시각: '2026-11-19T23:30:00+09:00' }, { timeZone: 'Pacific/Auckland' }), null, '현지 날짜로 센다(오클랜드는 이미 11-20)');
 });
+
+// 12-03 교차 검수(lab-automation-4tracks-20261203) GB1 — 두 채널 자동 판(「두채널자동」 — tools/두채널편성.js가 단 나라 판본 판)도 걸 때 판본 검수를 본다.
+// 고치기 전에는 「돌림」 판만 판본을 봐서, 영상 지문이 그대로면 CN 판본 뜻 검수가 「고칠 것」이어도 걸렸다.
+test('걸기는 두 채널 자동 판도 판본 검수가 서 있어야 건다 — 영상 지문은 그대로인데 CN 뜻 검수가 고칠 것이면 거절, 통과면 21:00 이야기 판도 건다(GB1)', (t) => {
+  const m = 마당();
+  t.after(m.cleanup);
+  const CN = 'lab-cn-xiaohongshu';
+  const acc = { [CN]: { brand: 'LAB', platform: 'xiaohongshu', countryCode: 'CN', language: 'zh-Hans', timeZone: 'Asia/Shanghai', dailyTimes: ['13:00', '21:00'],
+    dailyFormats: ['이야기', '노래'], dailyTimesFrom: '미정', dailyLine: 'LAB 두 채널', rotationSeed: true, postRouteVerified: true } };
+  fs.writeFileSync(path.join(m.root, 'sns-계정.json'), JSON.stringify({ accounts: acc }));
+  const dir = path.join(m.root, 'LAB_물고기_mn_20261101');
+  fs.mkdirSync(path.join(dir, '게시', '판본', 'CN'), { recursive: true });
+  const body = 'cn-video';
+  const 글 = JSON.stringify({ 줄: ['鱼'] });
+  fs.writeFileSync(path.join(dir, '게시', '판본', 'CN', 'video.mp4'), body);
+  fs.writeFileSync(path.join(dir, '게시', '판본', 'CN', '글.json'), 글);
+  const plate = { 계정: CN, 파일: '게시/판본/CN/video.mp4', 시각: '2026-11-20T21:00:00+08:00', 언어: 'zh-Hans', 지문: 지문(body), 두채널자동: true };
+  fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify({ 브랜드: 'LAB',
+    돌림: { 형식: '이야기', 쓸날: '2026-11-01', 판본: { CN: { 언어: 'zh-Hans', 파일: '게시/판본/CN/video.mp4', 글: '게시/판본/CN/글.json',
+      검수: { 뜻: { 결과: '고칠 것', 지문: 지문(글) }, 글자: { 결과: '통과', 지문: 지문(body) } } } } }, 판: [plate] }));
+  const 걸기 = () => 장부.claim({ dir, account: CN, root: m.root, accounts: acc, now: NOW });
+
+  const 떨어짐 = 걸기();
+  assert.equal(떨어짐.ok, false, '뜻 검수가 고칠 것인 판본의 두 채널 자동 판이 걸렸다');
+  assert.match(떨어짐.why, /판본 CN: 뜻 검수 고칠 것 — 검수가 서지 않은 판본은 걸지 않는다/);
+  assert.match(떨어짐.why, /판에서 빼고 node tools\/두채널편성\.js --쓰기로 다시 채운다/);
+  assert.equal(fs.existsSync(path.join(dir, '게시', '게시결과.json')), false, '거절된 걸기는 줄을 남기지 않는다');
+  // 쓸날 전 날짜의 판도 거절한다
+  준비고침(dir, (p) => { p.돌림.판본.CN.검수.뜻.결과 = '통과'; p.돌림.쓸날 = '2026-11-21'; });
+  assert.match(걸기().why, /판의 현지 날짜\(2026-11-20\)가 이 원본의 쓸날\(2026-11-21\) 전이다 — 걸지 않는다\(판에서 빼고 node tools\/두채널편성\.js --쓰기로 다시 채운다\)/);
+  // 검수가 다 서 있으면 21:00 이야기 판(원장 칸 형식은 노래)도 걸린다 — 닫힌 칸 · 칸 형식 셈은 돌림 판만이다
+  준비고침(dir, (p) => { p.돌림.쓸날 = '2026-11-01'; });
+  const ok = 걸기();
+  assert.equal(ok.ok, true, ok.why);
+  assert.equal(결과(dir).판[0].지문, 지문(body));
+
+  // 걸린 뒤 판본 뜻 검수가 떨어지면 bookedVersionProblem(예약큐 · 올리기 전 검사가 부른다)이 두 채널 자동 판도 잡는다
+  const 돌림표 = require('../tools/돌림표.js');
+  const row = { 계정: CN, 상태: '예약됨', 지문: 지문(body) };
+  const read = () => JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8'));
+  assert.equal(돌림표.bookedVersionProblem(dir, read(), plate, row, { accounts: acc }), null, '통과면 조용하다');
+  준비고침(dir, (p) => { p.돌림.판본.CN.검수.뜻.결과 = '고칠 것'; });
+  const stale = 돌림표.bookedVersionProblem(dir, read(), plate, row, { accounts: acc });
+  assert.equal(stale && stale.key, 'CN');
+  assert.match(stale.why, /뜻 검수 고칠 것/);
+  assert.equal(돌림표.bookedVersionProblem(dir, read(), { ...plate, 두채널자동: undefined }, row, { accounts: acc }), null, '손으로 단 판은 보지 않는다');
+});

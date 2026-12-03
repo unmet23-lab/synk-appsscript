@@ -359,12 +359,14 @@ function textShaOf(texts) {
 
 // 돌림 판을 못 거는 까닭(걸 수 있으면 null) — 그 계정 판본(rotationVersion, 없으면 countryCode)의 검수가 지금도 서 있어야 한다.
 // 판본을 못 찾으면 닫는다: 검수를 볼 수 없는 돌림 판은 걸지 않는다(올리기 전 검사 ⑩ rotation-version과 같은 판단).
+// 두 채널 자동 판(「두채널자동」 — tools/두채널편성.js)도 나라 판본 파일을 거는 판이라 같은 관문을 지난다(12-03 교차 검수 GB1). 다시 다는 길만 다르다.
+const againOf = (plate) => (plate && plate.돌림 ? 'node tools/돌림표.js --다시 --쓰기로 다시 짠다' : '판에서 빼고 node tools/두채널편성.js --쓰기로 다시 채운다');
 function versionBlock(dir, prep, plate, account, accounts, required) {
   const a = accounts[account];
   const key = a.rotationVersion || a.countryCode || null;
   const v = key ? prep?.돌림?.판본?.[key] : null;
-  const again = 'node tools/돌림표.js --다시 --쓰기로 다시 짠다';
-  if (!v) return `이 편에 ${account}의 판본 ${key || '(키 없음)'}이 없어 판본 검수를 볼 수 없다 — 돌림 판은 그 판본의 검수가 서 있어야 건다(${again})`;
+  const again = againOf(plate);
+  if (!v) return `이 편에 ${account}의 판본 ${key || '(키 없음)'}이 없어 판본 검수를 볼 수 없다 — 나라 판본 판은 그 판본의 검수가 서 있어야 건다(${again})`;
   const slash = (p) => String(p || '').replace(/\\/g, '/');
   if (slash(v.파일) !== slash(plate.파일)) return `판 파일(${plate.파일})이 판본 ${key}의 파일(${v.파일})과 다르다 — ${again}`;
   let st;
@@ -454,17 +456,19 @@ function claim({ dir, account, method = null, root = path.dirname(dir), repo = R
       if (plate.돌림 && Number.isFinite(plateAt) && plateAt <= now) {
         return `판 시각이 이미 지났다(${plate.시각}) — 지난 칸의 돌림 판은 걸지 않는다. node tools/돌림표.js --다시 --쓰기로 다시 짠 뒤 건다`;
       }
-      if (plate.돌림) {
+      // 두 채널 자동 판(「두채널자동」)도 나라 판본 판이라 쓸날 · 판본 검수 · 게시글 읽기를 똑같이 본다(12-03 교차 검수 GB1 — 걸 때 판본 뜻 검수가
+      // 「고칠 것」이어도 영상 지문이 그대로면 위 지문 대조를 지나 걸렸다). 닫힌 칸 · 지난 시각 셈은 돌림 판만이다(두 채널 판은 바로 올리기도 한다).
+      if (plate.돌림 || plate.두채널자동) {
         // 쓸날(11-12) — 쓸날 없는(「미정」) 노래 원본의 판 · 쓸날 전 날짜의 판은 걸지 않는다(돌림표는 그런 칸에 판을 달지 않는다 — 판을 받은 뒤 쓸날을 지우거나 미룬 꼴)
         const early = readyDayWhy(prep, plate, accounts[account]);
-        if (early) return `${early} — 걸지 않는다(node tools/돌림표.js --다시 --쓰기로 다시 짠다)`;
+        if (early) return `${early} — 걸지 않는다(${againOf(plate)})`;
         const cfg = Array.isArray(required) && required.length ? required : readJson(path.join(root, 'sns-계정.json'))?.labRotation?.판본검수;
         const unfit = versionBlock(dir, prep, plate, account, accounts, Array.isArray(cfg) && cfg.length ? cfg : ['뜻', '글자']);
         if (unfit) return unfit;
       }
       // 걸 때의 게시글 지문 — 돌림 판은 글을 못 읽으면 걸지 않는다(11-12 A-2): 지문 없이 걸린 판은 그 뒤 글을 고쳐도 「걸린 뒤 바뀜」이 영영 조용하다.
       // 손으로 단 판은 전처럼 지문 없이 건다(견주는 쪽이 돌림 판만 본다 — 못 읽는 원고는 올리기 전 검사가 막는다). 글이 하나도 없는 판은 지문이 null이다.
-      if (textErr && plate.돌림) return `이 판의 게시글을 읽지 못했다(${String(textErr.message).slice(0, 160)}) — 걸 때의 글 지문을 적을 수 없어 걸지 않는다. 그 파일을 읽히게 고친 뒤 다시 건다`;
+      if (textErr && (plate.돌림 || plate.두채널자동)) return `이 판의 게시글을 읽지 못했다(${String(textErr.message).slice(0, 160)}) — 걸 때의 글 지문을 적을 수 없어 걸지 않는다. 그 파일을 읽히게 고친 뒤 다시 건다`;
       return null;
     })();
     if (gate && !revive) {

@@ -218,7 +218,7 @@ test('멈춘 원본은 안 쓰고, 예비편은 useSpares일 때만, 판본이 �
 const tool = path.resolve(__dirname, '..', 'tools', '돌림표.js');
 const sha = (file) => crypto.createHash('sha256').update(fs.readFileSync(file)).digest('hex');
 // 판본 원고 — 파일이 없거나 게시글 고칠 것이 있으면 그 판본은 돌림에 안 든다(11-11 versionState)
-const 원고쓰기 = (dir, key, language = key.toLowerCase(), extra = {}) => fs.writeFileSync(path.join(dir, '게시', '판본', key, '원고.json'),
+const 원고쓰기 = (dir, key, language = key.toLowerCase(), extra = {}, name = '원고.json') => fs.writeFileSync(path.join(dir, '게시', '판본', key, name),
   JSON.stringify({ brand: 'LAB', platform: 'youtube', language, title: 'One Korean phrase', caption: 'A short Korean phrase for friends only.', ...extra }));
 
 function 마당() {
@@ -1245,6 +1245,9 @@ test('돌림표 명령 — 쓸날 없는 노래 원본은 셈에서 빠져 씨�
   // 씨앗 계정(몽골)의 판본도 서 있다 — 쓸날만 있으면 씨앗의 빈 노래 칸에 바로 달릴 수 있는 원본이다(11-11 P3-4가 막으려던 꼴)
   fs.cpSync(path.join(m.root, 노래, '게시', '판본', 'TH'), path.join(m.root, 노래, '게시', '판본', 'MN'), { recursive: true });
   prep.돌림.판본.MN = JSON.parse(JSON.stringify(prep.돌림.판본.TH).split('/판본/TH/').join('/판본/MN/'));
+  // 씨앗 계정(인스타)이 받으려면 그 플랫폼 원고가 판본에 있어야 한다(12-03 versionReadyFor)
+  원고쓰기(path.join(m.root, 노래), 'MN', 'mn', { platform: 'instagram' }, '원고_instagram.json');
+  prep.돌림.판본.MN.원고.instagram = '게시/판본/MN/원고_instagram.json';
   적기(m, 노래, '준비.json', prep);
   적기(m, 노래, '게시결과.json', { 판: [] });
   const 판수 = () => 읽기(m, 노래).판.length;
@@ -1296,6 +1299,9 @@ function 노래마당(t) {
     prep.판 = [];
     fs.cpSync(path.join(m.root, name, '게시', '판본', 'TH'), path.join(m.root, name, '게시', '판본', 'MN'), { recursive: true });
     prep.돌림.판본.MN = JSON.parse(JSON.stringify(prep.돌림.판본.TH).split('/판본/TH/').join('/판본/MN/'));
+    // 씨앗 계정(인스타)이 받으려면 그 플랫폼 원고가 판본에 있어야 한다(12-03 versionReadyFor)
+    원고쓰기(path.join(m.root, name), 'MN', 'mn', { platform: 'instagram' }, '원고_instagram.json');
+    prep.돌림.판본.MN.원고.instagram = '게시/판본/MN/원고_instagram.json';
     고침(prep);
     적기(m, name, '준비.json', prep);
     적기(m, name, '게시결과.json', { 판: [] });
@@ -1392,4 +1398,142 @@ test('끝 줄 겹침(⑧ · 11-23) — 끝 줄이 같은 두 원본은 한 계�
   // endClash를 안 주면 옛 셈 그대로 — b가 바로 다음 칸에 올 수 있다
   const old = 돌림.plan({ accounts, originals: originals.slice(0, 2), existing: [existing[0], existing[1], existing[4]], from: '2026-11-20', days: 1 });
   assert.equal(old.cells.find((c) => c.account === 'tt' && c.format === '이야기').original, 'b');
+});
+
+// 12-03 — lab-np-youtube · lab-uz-youtube가 열리자 페이스북 · 인스타 원고만 있는 NP · UZ 판본이 「든다」로 셈해져 원고 없는 유튜브 판이 달렸고,
+// 올리기 전 검사가 게시글 · 제목 · 아동용 칸 없음으로 그 편 전체를 막았다. 판본이 들어도 그 계정 플랫폼의 원고가 있어야 받는다(versionReadyFor).
+test('판본 원고가 없는 플랫폼(12-03) — NP 판본에 페이스북 원고만 있으면 lab-np-facebook은 받고 lab-np-youtube는 「youtube 원고 없음」(판본 코드)으로 빈다', () => {
+  const accounts = {
+    'lab-np-facebook': acct('facebook', 'NP', 'Asia/Kathmandu'),
+    'lab-np-youtube': acct('youtube', 'NP', 'Asia/Kathmandu'),
+    'seed-ig': acct('instagram', 'MN', 'Asia/Ulaanbaatar', { seed: true, dailyFrom: '2099-01-01' }),
+  };
+  const originals = [{ id: 'w', format: '이야기', versions: { NP: { ready: true, platforms: ['facebook'] } } }];
+  const existing = [{ original: 'w', account: 'seed-ig', time: '2026-10-10T21:00:00+09:00' }];
+  const story = (r, k) => r.cells.find((c) => c.account === k && c.format === '이야기');
+  const r = 돌림.plan({ accounts, originals, existing, from: '2026-12-04', days: 1 });
+  assert.equal(story(r, 'lab-np-facebook').original, 'w', '원고가 있는 페이스북은 받는다');
+  const yt = story(r, 'lab-np-youtube');
+  assert.equal(yt.original, null, '원고가 없는 유튜브는 받지 않는다');
+  assert.equal(yt.whyCode, 돌림.WHY_CODES.VERSION);
+  assert.match(yt.why, /youtube 원고 없음/);
+  assert.equal(yt.why, 'NP 판본이 검수를 넘긴 이야기 원본 없음 — NP 판본이 아직 못 듦 1편(youtube 원고 없음)');
+  assert.ok(!r.received['lab-np-youtube'].includes('w'), '받지 않은 원본은 received에 없다 — 판본할일이 후보로 본다');
+
+  // versionReadyFor — platforms를 모르면(옛 꼴 · 시험 목) ready만 본다
+  assert.equal(돌림.versionReadyFor(originals[0], { versionKey: 'NP', platform: 'facebook' }), true);
+  assert.equal(돌림.versionReadyFor(originals[0], { versionKey: 'NP', platform: 'youtube' }), false);
+  assert.equal(돌림.versionReadyFor({ versions: { NP: { ready: true } } }, { versionKey: 'NP', platform: 'youtube' }), true);
+  assert.equal(돌림.versionReadyFor({ versions: { NP: { ready: false, platforms: ['youtube'] } } }, { versionKey: 'NP', platform: 'youtube' }), false);
+
+  // 유튜브 원고를 채우면 유튜브도 받는다
+  const filled = [{ ...originals[0], versions: { NP: { ready: true, platforms: ['facebook', 'youtube'] } } }];
+  assert.equal(story(돌림.plan({ accounts, originals: filled, existing, from: '2026-12-04', days: 1 }), 'lab-np-youtube').original, 'w');
+});
+
+test('staleWhy(12-03) — 이미 달려 있던 원고 없는 안 건 돌림 판(lab-np-youtube)은 무효, 원고가 있는 플랫폼 판 · platforms를 모르는 옛 꼴은 그대로', () => {
+  const { staleWhy } = require('../tools/돌림표.js');
+  const L = (platform) => ({ platform, versionKey: 'NP', timeZone: 'Asia/Kathmandu', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'], blocked: null });
+  const rotation = { 'lab-np-youtube': L('youtube'), 'lab-np-facebook': L('facebook') };
+  const piece = (v) => ({ name: 'LAB_와요한낱말_mn_20261030', dead: false, waiting: null, prep: { 돌림: { 형식: '이야기', 쓸날: '2026-10-30' } },
+    original: { 형식: '이야기', 판본: { NP: { 파일: '게시/판본/NP/video.mp4' } } }, versions: { NP: v } });
+  const plate = (계정) => ({ 계정, 파일: '게시/판본/NP/video.mp4', 시각: '2026-12-04T13:00:00+05:45', 돌림: true, 지문: 'abc' });
+  const now = Date.parse('2026-12-03T12:00:00+09:00');
+  const 페북만 = piece({ ready: true, sha: 'abc', platforms: ['facebook'] });
+  assert.equal(staleWhy(페북만, plate('lab-np-youtube'), { rotation, now }), '판본 NP에 youtube 원고가 없다');
+  assert.equal(staleWhy(페북만, plate('lab-np-facebook'), { rotation, now }), null, '원고가 있는 플랫폼 판은 제자리');
+  assert.equal(staleWhy(piece({ ready: true, sha: 'abc' }), plate('lab-np-youtube'), { rotation, now }), null, 'platforms를 모르면 옛 셈 그대로');
+  assert.equal(staleWhy(piece({ ready: true, sha: 'abc', platforms: [] }), plate('lab-np-youtube'), { rotation, now }), '판본 NP에 youtube 원고가 없다', '원고가 하나도 없으면 막는다');
+});
+
+test('돌림표 명령(12-03) — 판본에 그 플랫폼 원고가 없으면 칸을 안 받고(--json platforms), 이미 달린 판은 --다시 --쓰기가 빼며, 원고를 채우면 받는다', (t) => {
+  const m = 마당();
+  t.after(m.cleanup);
+  원장고침(m, (acc) => { acc['lab-th-facebook'] = { ...acc['lab-th-youtube'], platform: 'facebook', postRoute: 'meta' }; });
+  const 셈 = () => { const r = m.run('--부터', '2026-11-20', '--일수', '2', '--json'); assert.equal(r.status, 0, r.stderr); return JSON.parse(r.stdout); };
+  const j = 셈();
+  assert.deepEqual(j.versions[G].TH.platforms, ['youtube'], '원고 파일이 있는 플랫폼만');
+  const fb = j.cells.filter((c) => c.account === 'lab-th-facebook' && c.format === '이야기');
+  assert.equal(fb.length, 2);
+  assert.ok(fb.every((c) => !c.original && c.whyCode === 'version' && /facebook 원고 없음/.test(c.why)), JSON.stringify(fb));
+  assert.ok(j.cells.some((c) => c.account === 'lab-th-youtube' && c.original), '원고가 있는 유튜브는 그대로 받는다');
+
+  // 고치기 전에 달린 원고 없는 안 건 돌림 판 — --다시 --쓰기가 까닭과 함께 뺀다(다시 달지 않는다)
+  const prep = 읽기(m, G);
+  prep.판.push({ 계정: 'lab-th-facebook', 파일: '게시/판본/TH/video.mp4', 시각: '2026-11-21T13:00:00+07:00', 언어: 'th', 돌림: true, 지문: sha(path.join(m.root, G, '게시', '판본', 'TH', 'video.mp4')) });
+  적기(m, G, '준비.json', prep);
+  const re = m.run('--부터', '2026-11-20', '--일수', '2', '--다시', '--쓰기');
+  assert.equal(re.status, 0, re.stderr);
+  assert.match(re.stdout, new RegExp(`뺀 안 건 돌림 판 \\d+: .*${G} lab-th-facebook 2026-11-21T13:00\\(판본 TH에 facebook 원고가 없다\\)`));
+  assert.equal(읽기(m, G).판.some((p) => p.계정 === 'lab-th-facebook'), false);
+  assert.equal(읽기(m, N).판.some((p) => p.계정 === 'lab-th-facebook'), false);
+
+  // 페이스북 원고를 채우면 그 판본을 받는다
+  for (const name of [G, N]) {
+    원고쓰기(path.join(m.root, name), 'TH', 'th', { platform: 'facebook' }, '원고_facebook.json');
+    const p = 읽기(m, name);
+    p.돌림.판본.TH.원고.facebook = '게시/판본/TH/원고_facebook.json';
+    적기(m, name, '준비.json', p);
+  }
+  const after = 셈();
+  assert.deepEqual(after.versions[G].TH.platforms, ['youtube', 'facebook']);
+  assert.ok(after.cells.some((c) => c.account === 'lab-th-facebook' && c.original), JSON.stringify(after.cells.filter((c) => c.account === 'lab-th-facebook')));
+});
+
+
+// 12-03 교차 검수(lab-automation-4tracks-20261203) GA1 · CA2 — 원고 없이 달린 안 건 돌림 판에 뒤에 판본 원고가 더해져도 무효로 잡고,
+// 플랫폼을 모르는 계정은 원고 플랫폼 셈으로 빼지 않는다(tools/lib/돌림.js versionReadyFor와 같은 셈).
+test('staleWhy(GA1 · CA2) — 판에 달린 원고가 판본의 그 플랫폼 원고와 다르면 무효, 플랫폼을 모르는 계정은 원고 플랫폼 셈으로 빼지 않는다', () => {
+  const { staleWhy } = require('../tools/돌림표.js');
+  const L = (platform) => ({ ...(platform ? { platform } : {}), versionKey: 'NP', timeZone: 'Asia/Kathmandu', dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'], blocked: null });
+  const rotation = { 'lab-np-youtube': L('youtube'), 'lab-np-facebook': L('facebook'), 'lab-np-x': L(null) };
+  const piece = (v, 원고) => ({ name: 'LAB_와요한낱말_mn_20261030', dead: false, waiting: null, prep: { 돌림: { 형식: '이야기', 쓸날: '2026-10-30' } },
+    original: { 형식: '이야기', 판본: { NP: { 파일: '게시/판본/NP/video.mp4', ...(원고 ? { 원고 } : {}) } } }, versions: { NP: v } });
+  const plate = (계정, extra = {}) => ({ 계정, 파일: '게시/판본/NP/video.mp4', 시각: '2026-12-04T13:00:00+05:45', 돌림: true, 지문: 'abc', ...extra });
+  const now = Date.parse('2026-12-03T12:00:00+09:00');
+  const 둘다 = piece({ ready: true, sha: 'abc', platforms: ['facebook', 'youtube'] }, { facebook: '게시/판본/NP/원고_facebook.json', youtube: '게시/판본/NP/원고_youtube.json' });
+
+  // 원고 없이 달렸던 유튜브 판 — 뒤에 원고_youtube.json이 판본에 더해졌다
+  assert.equal(staleWhy(둘다, plate('lab-np-youtube'), { rotation, now }), '판 원고가 판본 NP의 youtube 원고와 다르다');
+  assert.equal(staleWhy(둘다, plate('lab-np-youtube', { 원고: '게시/판본/NP/원고.json' }), { rotation, now }), '판 원고가 판본 NP의 youtube 원고와 다르다', '옛 원고를 단 판도 무효');
+  assert.equal(staleWhy(둘다, plate('lab-np-youtube', { 원고: '게시/판본/NP/원고_youtube.json' }), { rotation, now }), null, '같은 원고면 제자리');
+  assert.equal(staleWhy(둘다, plate('lab-np-youtube', { 원고: '게시\\판본\\NP\\원고_youtube.json' }), { rotation, now }), null, '역슬래시 꼴도 같은 원고');
+  assert.equal(staleWhy(둘다, plate('lab-np-facebook', { 원고: '게시/판본/NP/원고_facebook.json' }), { rotation, now }), null);
+  // 게시글(.txt) 원고는 판의 「게시글」 칸으로 단다
+  const 글판본 = piece({ ready: true, sha: 'abc', platforms: ['youtube'] }, { youtube: '게시/판본/NP/게시글_youtube.txt' });
+  assert.equal(staleWhy(글판본, plate('lab-np-youtube', { 게시글: '게시/판본/NP/게시글_youtube.txt' }), { rotation, now }), null);
+  assert.equal(staleWhy(글판본, plate('lab-np-youtube'), { rotation, now }), '판 원고가 판본 NP의 youtube 원고와 다르다');
+  // 판본에 그 플랫폼 원고 칸이 없으면(옛 꼴) 원고를 견주지 않는다
+  assert.equal(staleWhy(piece({ ready: true, sha: 'abc' }), plate('lab-np-youtube'), { rotation, now }), null);
+
+  // CA2 — 플랫폼을 모르는 계정은 platforms로 빼지 않는다(「판본 NP에 undefined 원고가 없다」로 지우던 것)
+  assert.equal(staleWhy(piece({ ready: true, sha: 'abc', platforms: ['facebook'] }), plate('lab-np-x'), { rotation, now }), null);
+  assert.equal(staleWhy(둘다, plate('lab-np-x'), { rotation, now }), null, '플랫폼을 모르면 원고도 견주지 않는다');
+  assert.equal(돌림.versionReadyFor({ versions: { NP: { ready: true, platforms: ['facebook'] } } }, { versionKey: 'NP' }), true, 'versionReadyFor와 같은 셈');
+});
+
+test('돌림표 명령(GA1) — 원고 없이 달렸던 안 건 유튜브 판은 판본에 원고_youtube.json을 더하면 --다시 --쓰기가 빼고 원고가 달린 판으로 다시 단다', (t) => {
+  const m = 마당();
+  t.after(m.cleanup);
+  const video = path.join(m.root, G, '게시', '판본', 'TH', 'video.mp4');
+  // 원고 플랫폼 셈이 생기기 전에 원고 없이 달렸던 판(원고 · 게시글 칸 없음)
+  const prep = 읽기(m, G);
+  prep.판.push({ 계정: 'lab-th-youtube', 파일: '게시/판본/TH/video.mp4', 시각: '2026-11-21T13:00:00+07:00', 언어: 'th', 돌림: true, 지문: sha(video) });
+  // 그 뒤 판본에 유튜브 원고를 따로 더했다
+  원고쓰기(path.join(m.root, G), 'TH', 'th', {}, '원고_youtube.json');
+  prep.돌림.판본.TH.원고 = { youtube: '게시/판본/TH/원고_youtube.json' };
+  적기(m, G, '준비.json', prep);
+
+  const re = m.run('--부터', '2026-11-20', '--일수', '2', '--다시', '--쓰기');
+  assert.equal(re.status, 0, re.stderr);
+  assert.match(re.stdout, new RegExp(`뺀 안 건 돌림 판 \\d+: .*${G} lab-th-youtube 2026-11-21T13:00\\(판 원고가 판본 TH의 youtube 원고와 다르다\\)`));
+  const th = [G, N].flatMap((name) => 읽기(m, name).판.filter((p) => p.계정 === 'lab-th-youtube' && p.돌림).map((p) => ({ name, p })));
+  assert.ok(th.length >= 1, '태국 유튜브 판이 다시 달려야 한다');
+  for (const { name, p } of th) assert.equal(p.원고, name === G ? '게시/판본/TH/원고_youtube.json' : '게시/판본/TH/원고.json', `${name} 판에 판본 원고가 달려야 한다`);
+  assert.ok(th.some(({ name }) => name === G), `${G}의 태국 유튜브 판이 원고와 함께 다시 달린다`);
+
+  // 다시 돌려도 원고가 맞는 판은 빼지 않는다
+  const again = m.run('--부터', '2026-11-20', '--일수', '2', '--다시', '--쓰기');
+  assert.equal(again.status, 0, again.stderr);
+  assert.doesNotMatch(again.stdout, /판 원고가 판본/);
 });

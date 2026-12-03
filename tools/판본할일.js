@@ -20,9 +20,14 @@
  *   ③ 계정의 후보 = 돌림에 오른 이야기 원본(형식 이야기 · 쓸날이 날짜 · 멈춤 · 예비 아님) 가운데 그 키 판본이 아직 못 드는 것. 그 줄의 계정이
  *      모두 이미 받은 원본(돌림표 received)은 뺀다 — 받은 원본의 판본이 뒤에 낡아도 그 계정의 빈 칸은 못 채운다(지적 4, 돌림.js의 unseen 거름과 같다).
  *      이미 구워 검수만 남은 판본(「뜻 검수 전」 …)을 글부터 써야 하는 판본(「판본 없음」)보다 앞에 둔다 — 덜 들고 칸을 먼저 채운다.
+ *      판본은 들었는데 그 줄 계정의 플랫폼 원고가 없는 것(돌림표 versions의 platforms — 12-03 NP · UZ 유튜브)도 못 드는 판본이다 —
+ *      「원고가 없는 플랫폼: …」 상태로 「확인부터」에 선다.
  *   ④ 같은 키를 기다리는 계정은 한 줄로 묶고(가장 앞선 계정의 갈래 · 빈 칸), 한 키가 상한을 다 쓰지 않게 키 차례로 하나씩 돌아가며 고른다.
  *   ⑤ 새 원본이 필요한 계정(11-23): 안 받은 이야기 원본 가운데 그 키 판본이 「고칠 것」에서 멈추지 않은 것이 세 편 아래인 나라 계정 —
  *      「돌 원본이 없는 계정」과 함께 밤 판본 회차가 새 원본을 옮기는 신호다(제작 절차 「새 원본 올리기」).
+ *   ⑥ 인사 카드(12-03): 줄의 키가 인사 나라(tools/인사카드자동.js GREETING_KEYS — AU · CA · NZ · US · MX · PY)이고 그 편이 인사 기능이 있는 편인데
+ *      remotion/public/greet/<키>.jpg · .wav · pop.wav 가운데 하나라도 없으면 「인사카드없음: true」 · 「빠진인사파일」을 달고, 「다음」 앞에
+ *      인사카드자동.js 제작 명령(pop.wav만 빠졌으면 정본 pop.wav 복사 안내)을 붙인다(인사 칸을 채운 판본이 그림 · 소리 없이 렌더되지 않게 — 상한 안의 줄만 본다).
  * 씨앗 계정(rotationSeed)의 빈 칸은 줄 편(영어 · 몽골 · 두 채널)이 채우는 칸이라 세지 않는다.
  * 종료 코드: 0 = 셈함(할 일이 없어도 0) · 2 = 사용법 · 실행 오류.  시험: node --test tests/판본할일.test.js
  */
@@ -36,6 +41,7 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 const readJson = (file) => JSON.parse(fs.readFileSync(file, 'utf8').replace(/^﻿/, ''));
 
 const { WHY_CODES } = require('./lib/돌림.js');
+const 인사카드 = require('./인사카드자동.js');
 const 코드갈래 = { [WHY_CODES.VERSION]: '판본', [WHY_CODES.TRIAL]: '첫판', [WHY_CODES.EXHAUSTED]: '원본' };
 
 /** 빈 칸의 갈래 — 칸(whyCode가 있으면 그것)이나 까닭 글을 받는다 */
@@ -50,6 +56,13 @@ function 갈래(칸) {
   if (w.includes('첫 판 확인 전')) return '첫판';
   if (w.includes('원본을 다 올림')) return '원본';
   return '그밖';
+}
+
+/** 판본이 그 플랫폼 계정에 드는지 — 든 판본(ready)이고, 원고가 있는 플랫폼 목록(platforms — 돌림표 --json)을 알면 그 플랫폼이 거기 있어야 한다.
+ *  12-03: 페이스북 · 인스타 원고만 있는 NP · UZ 판본이 「든다」로만 보여, 새로 연 lab-np-youtube · lab-uz-youtube가 못 받는 편을 할 일에서 놓쳤다.
+ *  platforms를 모르는 옛 출력 · 플랫폼을 모르는 계정은 ready만 본다(tools/lib/돌림.js versionReadyFor와 같은 셈). */
+function 판본준비됨(v, platform) {
+  return Boolean(v && v.ready && (!Array.isArray(v.platforms) || !platform || v.platforms.includes(platform)));
 }
 
 /** 한국 시각 「MM-DD HH:mm」 — 보고에 적는 꼴 */
@@ -73,11 +86,26 @@ function 원본읽기(root, pieces) {
   return out;
 }
 
+/** ⑥ 인사 카드 — 인사 나라 키이고 인사 기능이 있는 편인데 렌더에 드는 파일(그림 · 목소리 · pop.wav)이 하나라도 없으면 표시하고 「다음」 앞에
+ *  할 일을 붙인다 — 그림 · 목소리가 없으면 인사카드자동.js 제작 명령, pop.wav만 없으면 정본 복사(다시 굽지 않는다 — 12-03 교차 검수 GB9) */
+function 인사카드붙이기(항목, 폴더, 인사점검) {
+  if (!인사카드.GREETING_KEYS.includes(항목.키)) return 항목;
+  const dir = path.join(폴더, 항목.편);
+  if (!인사카드.supportsGreeting(dir)) return 항목;
+  const g = 인사점검(dir, 항목.키);
+  if (g.runtimeReady) return 항목;
+  const 빠진 = Array.isArray(g.missingFiles) ? g.missingFiles : [];
+  const 소리만 = 빠진.length > 0 && 빠진.every((f) => f === 'pop.wav');
+  const 할것 = 소리만 ? `${인사카드.pop복사안내(dir)}(그림 · 목소리는 있다 — 다시 굽지 않는다)` : 인사카드.제작명령(dir, 항목.키);
+  return { ...항목, 인사카드없음: true, 빠진인사파일: 빠진, 다음: `인사 카드 없음 → ${할것} 뒤 ${항목.다음}` };
+}
+
 /**
- * @param {{ 표: object, 원장: object, 원본들: Map<string, object>, 상한?: number }} 입력
+ * @param {{ 표: object, 원장: object, 원본들: Map<string, object>, 상한?: number, 폴더?: string, 인사점검?: Function }} 입력
+ *   폴더 = 편 폴더들이 있는 곳(기본 docs/마케팅 — 인사 카드 점검에 쓴다) · 인사점검 = 시험용(기본 tools/인사카드자동.js inspectGreeting)
  * @returns {{ 줄: object[], 남은: number, 원본없음: object[], 첫판전: string[], 키없음: string[], 기다림: object[] }}
  */
-function 할일({ 표, 원장, 원본들, 상한 = 6 }) {
+function 할일({ 표, 원장, 원본들, 상한 = 6, 폴더 = path.join(REPO, 'docs', '마케팅'), 인사점검 = 인사카드.inspectGreeting }) {
   const accounts = (원장 && 원장.accounts) || {};
   const versions = (표 && 표.versions) || {};
   const story = Object.keys(versions)
@@ -108,7 +136,7 @@ function 할일({ 표, 원장, 원본들, 상한 = 6 }) {
     // 판본이 못 든 다른 안 받은 원본이 있으면 그 판본을 만들어 칸을 채울 수 있다(11-15 Opus 5.5 대체 검수 P2-1). 받은 원본(received)을 아는
     // 출력에서만 이렇게 본다(옛 출력은 받은 원본을 몰라 모든 원본이 안 받은 것으로 보인다).
     if (!cell && key && 표 && 표.received && !cells.some((c) => 갈래(c) === '원본')) {
-      const 못든 = story.some((p) => !(received[account] || []).includes(p) && !(versions[p][key] && versions[p][key].ready));
+      const 못든 = story.some((p) => !(received[account] || []).includes(p) && !판본준비됨(versions[p][key], row.platform));
       if (못든) { cell = cells[0]; 이갈래 = '판본'; }
     }
     if (!cell) {
@@ -132,12 +160,21 @@ function 할일({ 표, 원장, 원본들, 상한 = 6 }) {
     if (lane) lane.계정들.push(w.계정);
     else lanes.push({ 키: w.키, 계정들: [w.계정], 갈래: w.갈래, 빈칸: w.빈칸, 언어: w.언어 });
   }
-  // ③ 그 키 판본이 아직 못 드는 이야기 원본 가운데 그 줄 계정이 모두 받은 것은 빼고 — 검수만 남은 것을 앞에
+  // ③ 그 키 판본이 아직 못 드는 이야기 원본 가운데 그 줄 계정이 모두 받은 것은 빼고 — 검수만 남은 것을 앞에.
+  //    「못 드는」은 계정마다 — 판본은 들었어도 그 계정 플랫폼의 원고가 없으면 못 든다(12-03 NP · UZ 유튜브). 그런 판본은 「원고가 없는 플랫폼」으로
+  //    보이고 있는 판본이라 「확인부터」에 선다(node tools/판본글잇기.js 확인이 같은 말로 빠진 원고를 보인다).
   for (const lane of lanes) {
+    const 기다리는 = (p) => lane.계정들.filter((a) => !(received[a] || []).includes(p) && !판본준비됨(versions[p][lane.키], (accounts[a] || {}).platform));
     lane.후보 = story
-      .filter((p) => !(versions[p][lane.키] && versions[p][lane.키].ready))
-      .filter((p) => lane.계정들.some((a) => !(received[a] || []).includes(p)))
-      .map((p) => ({ 편: p, 상태: versions[p][lane.키] ? (versions[p][lane.키].why || '검수 전') : '판본 없음', 있는판본: Boolean(versions[p][lane.키]) }))
+      .filter((p) => 기다리는(p).length)
+      .map((p) => {
+        const v = versions[p][lane.키];
+        if (v && v.ready) {
+          const 빠진플랫폼 = [...new Set(기다리는(p).map((a) => (accounts[a] || {}).platform).filter(Boolean))].sort();
+          return { 편: p, 상태: `원고가 없는 플랫폼: ${빠진플랫폼.join(' · ')}`, 있는판본: true };
+        }
+        return { 편: p, 상태: v ? (v.why || '검수 전') : '판본 없음', 있는판본: Boolean(v) };
+      })
       .sort((a, b) => Number(b.있는판본) - Number(a.있는판본));
   }
 
@@ -156,7 +193,7 @@ function 할일({ 표, 원장, 원본들, 상한 = 6 }) {
   }
   const cap = Math.max(0, Number(상한) || 0);
   return {
-    줄: order.slice(0, cap),
+    줄: order.slice(0, cap).map((r) => 인사카드붙이기(r, 폴더, 인사점검)),
     남은: Math.max(0, order.length - cap),
     원본없음,
     재고모자람: 재고셈({ 표, 원장, story }),
@@ -220,14 +257,16 @@ function main(argv) {
     console.error(`판본 할 일을 셈하지 못했다 — ${e.message}`);
     return 2;
   }
-  const out = 할일({ 표, 원장, 원본들: 원본읽기(root, Object.keys(표.versions || {})), 상한 });
+  const out = 할일({ 표, 원장, 원본들: 원본읽기(root, Object.keys(표.versions || {})), 상한, 폴더: root });
   if (argv.includes('--json')) { console.log(JSON.stringify({ from: 표.from, days: 표.days, 상한, ...out }, null, 2)); return 0; }
 
   console.log(`LAB 판본 할 일 · ${표.from || '?'}부터 ${표.days || 일수}일 · 상한 ${상한}`);
   if (!out.줄.length) console.log('만들 판본 없음 — 판본이 없어 비는 이야기 칸이 없다');
   out.줄.forEach((r, i) => {
-    console.log(`${i + 1}. ${r.편}  ${r.키}${r.언어 ? `(${r.언어})` : ''}  ${r.계정들.join(' · ')}  빈 칸 ${r.한국}(한국)${r.갈래 === '첫판' ? ' · 첫 판 확인 뒤' : ''}  ${r.상태}\n   → ${r.다음}`);
+    console.log(`${i + 1}. ${r.편}  ${r.키}${r.언어 ? `(${r.언어})` : ''}  ${r.계정들.join(' · ')}  빈 칸 ${r.한국}(한국)${r.갈래 === '첫판' ? ' · 첫 판 확인 뒤' : ''}  ${r.상태}${r.인사카드없음 ? `  [인사카드없음] 빠진 ${r.빠진인사파일.join(' · ')}` : ''}\n   → ${r.다음}`);
   });
+  const 인사없음 = out.줄.filter((r) => r.인사카드없음).length;
+  if (인사없음) console.log(`[인사카드없음] ${인사없음}줄 — 인사 그림 · 목소리 · pop.wav가 빠진 판본이다. 판본 글보다 먼저 줄마다 → 안내대로 채운다(그림 · 목소리는 node tools/인사카드자동.js — --실행 없이 치면 미리보기, pop.wav만 빠졌으면 정본 복사)`);
   if (out.남은) console.log(`상한 밖에 남은 줄 ${out.남은}`);
   if (out.첫판전.length) console.log(`첫 판 확인 전 계정 ${out.첫판전.length}(14시 회차가 공개를 확인하면 열린다): ${out.첫판전.join(' · ')}`);
   if (out.원본없음.length) console.log(`돌 원본이 없는 계정 ${out.원본없음.length}(판본으로는 못 푼다 — 판본 틀이 든 새 원본이 있어야 한다): ${out.원본없음.map((r) => `${r.계정} ${r.한국}`).join(' · ')}`);
