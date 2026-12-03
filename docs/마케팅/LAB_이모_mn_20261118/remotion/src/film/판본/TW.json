@@ -147,24 +147,24 @@
     }
   },
   "lang": "zh-Hant",
-  "font": "'Inter Tight', 'Microsoft JhengHei', 'SUIT', sans-serif",
+  "font": "'Microsoft JhengHei', 'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.2,
-  "hook": "",
-  "localCall": "",
+  "hook": "小菜都吃光了！",
+  "localCall": "阿姨！",
   "cardRead": "imo",
-  "cardMean": "",
-  "cardLeft": "",
-  "cardRight": "",
+  "cardMean": "原本是指媽媽的姊妹",
+  "cardLeft": "在台灣",
+  "cardRight": "在韓國",
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "（小聲）不好意思……",
+    "蛤？聽不懂",
+    "「이모」！\n再來點小菜！",
+    "來囉～！",
+    "「이모」？是你親戚喔？",
+    "不是啦～",
+    "「이모」！",
+    "哎唷～叫我「이모」？\n蒸蛋免費招待～！",
+    "「이모」最讚了～！"
   ],
   "meanSize": 48,
   "reads": [
@@ -184,5 +184,21 @@
   "helloName": "",
   "helloRead": "",
   "helloVo": "",
-  "helloSec": 1
+  "helloSec": 1,
+  "_원문": {
+    "hook": "반찬을 다 먹어 버렸다!",
+    "localCall": "아주머니!(대만 식당에서 나이 있는 여자 직원을 부르는 흔한 말 — 원래 「엄마의 자매」를 부르는 말이지만 친척이 아니어도 쓴다)",
+    "cardMean": "원래는 엄마의 자매를 가리키는 말",
+    "cardLeft": "대만에서",
+    "cardRight": "한국에서",
+    "means.0": "(작은 소리로) 저기요, 실례합니다……",
+    "means.1": "에? 못 알아듣겠어",
+    "means.2": "「이모」!\n반찬 좀 더 주세요!",
+    "means.3": "가요~!",
+    "means.4": "「이모」? 네 친척이야?",
+    "means.5": "아니야~",
+    "means.6": "「이모」!",
+    "means.7": "어머~ 나를 「이모」라고 불렀어?\n계란찜은 공짜로 대접할게~!",
+    "means.8": "「이모」 최고야~!"
+  }
 }

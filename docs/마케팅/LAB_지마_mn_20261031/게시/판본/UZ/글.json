@@ -515,6 +515,12 @@
       "칸": "게시글",
       "글": "Sizga 먹지 마 deb eng koʻp kim aytadi?",
       "원문": "당신에게 먹지 마라고 제일 많이 하는 사람은 누구예요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "U doim “qilma” derdi… oxirgi ish kunigacha 🥲 #koreystili",
+      "원문": "그는 늘 “하지 마”라고 했다… 마지막 출근날까지 🥲 #koreystili"
     }
   ],
   "원천": {
@@ -522,7 +528,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

@@ -487,25 +487,25 @@
       }
     },
     {
-      "id": "게시글.tiktok.본문.1",
+      "id": "게시글.instagram.본문.1",
       "칸": "게시글",
       "글": "Muốn nói “đừng…” với bạn bè bằng tiếng Hàn, chỉ cần thêm -지 마 (-ji ma) vào sau gốc động từ.",
       "원문": "친구에게 한국어로 “하지 마”라고 하고 싶으면 동사 어간 뒤에 -지 마를 붙이기만 하면 된다."
     },
     {
-      "id": "게시글.tiktok.본문.2",
+      "id": "게시글.instagram.본문.2",
       "칸": "예문",
       "글": "Ổ bánh mì cuối cùng? 먹지 마! (meok-ji ma) = Đừng ăn!",
       "원문": "마지막 남은 반미? 먹지 마! = 먹지 마!"
     },
     {
-      "id": "게시글.tiktok.본문.3",
+      "id": "게시글.instagram.본문.3",
       "칸": "게시글",
       "글": "-지 마 chỉ dùng với bạn bè và người thân. Muốn lịch sự thì nói 먹지 마세요 (meok-ji ma-se-yo).",
       "원문": "-지 마는 친구와 가까운 사람에게만 쓴다. 공손하게 하려면 먹지 마세요라고 한다."
     },
     {
-      "id": "게시글.tiktok.본문.4",
+      "id": "게시글.instagram.본문.4",
       "칸": "게시글",
       "글": "Ai hay nói 먹지 마 với bạn nhất? 👇",
       "원문": "누가 너에게 먹지 마라고 제일 자주 해? 👇"
@@ -521,6 +521,7 @@
     "글": "remotion/src/m22/판본/VN.json",
     "지도": "판본지도.json",
     "원고": {
+      "instagram": "게시/판본/VN/원고_instagram.json",
       "tiktok": "게시/판본/VN/원고_tiktok.json",
       "youtube": "게시/판본/VN/원고_youtube.json"
     },

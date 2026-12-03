@@ -594,6 +594,12 @@
       "칸": "게시글",
       "글": "Siz kimga 미안, kimga 죄송합니다 deysiz?",
       "원문": "당신은 누구한테 미안, 누구한테 죄송합니다라고 해요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Koreys tilida «uzr»ning ham darajalari bor… 99-darajasi esa butunlay boshqacha 🙇 #koreystili",
+      "원문": "한국어에는 「사과」에도 단계가 있다… 그런데 그 99단계는 완전히 다르다 🙇 #koreystili"
     }
   ],
   "원천": {
@@ -601,7 +607,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

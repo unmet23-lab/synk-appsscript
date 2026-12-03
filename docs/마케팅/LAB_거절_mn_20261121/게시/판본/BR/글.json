@@ -67,8 +67,8 @@
     {
       "id": "hook",
       "칸": "머리",
-      "글": "“Não” educado\nem coreano",
-      "원문": "공손한 「아니요」\n한국어로",
+      "글": "Um “não” gentil\nem coreano",
+      "원문": "부드러운 「아니요」 하나\n한국어로",
       "초": [
         0,
         1.55
@@ -522,8 +522,8 @@
     {
       "id": "means.4",
       "칸": "뜻",
-      "글": "Obrigada, a intenção já vale",
-      "원문": "고마워요, 마음만으로도 충분해요",
+      "글": "A intenção já vale!",
+      "원문": "마음만으로 충분해요!",
       "초": [
         15.15,
         16.9
@@ -804,8 +804,8 @@
     {
       "id": "게시글.youtube.본문.6",
       "칸": "게시글",
-      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = Obrigada, a intenção já vale (quando querem te dar um presente ou dinheiro e você não quer aceitar)",
-      "원문": "마음만 받을게요(ma-eum-man ba-deul-ge-yo) = 고마워요, 마음만으로도 충분해요(선물이나 돈을 주려는데 받고 싶지 않을 때)"
+      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = A intenção já vale (quando querem te dar um presente ou dinheiro e você não quer aceitar)",
+      "원문": "마음만 받을게요(ma-eum-man ba-deul-ge-yo) = 마음만으로 충분해요(선물이나 돈을 주려는데 받고 싶지 않을 때)"
     },
     {
       "id": "게시글.youtube.본문.7",
