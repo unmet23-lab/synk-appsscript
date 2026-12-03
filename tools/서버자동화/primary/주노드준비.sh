@@ -114,6 +114,7 @@ case "$cmd" in
            # 서비스의 ConditionPathExists와 같은 것을 먼저 본다 — 조건 불충족으로 건너뛴 시작도 systemctl은 0을 줄 수 있다(GPT GB13).
            [ -e "$ETC/off" ] && die "꺼짐 표시가 있어 돌리지 않았다($ETC/off) — enable 먼저"
            rc=0
+           before_sec=$(date +%s)
            systemctl start "$UNIT.service" || rc=$?
            show=$(systemctl show -p ConditionResult -p Result -p ExecMainStatus "$UNIT.service" 2>/dev/null) || show=""
            cond=$(printf '%s\n' "$show" | sed -n 's/^ConditionResult=//p' | head -1)
@@ -121,10 +122,11 @@ case "$cmd" in
            st=$(printf '%s\n' "$show" | sed -n 's/^ExecMainStatus=//p' | head -1)
            say "== $UNIT.service (start 끝 코드 $rc · ConditionResult=${cond:-?} · Result=${res:-?} · ExecMainStatus=${st:-?})"
            systemctl --no-pager --lines=0 status "$UNIT.service" 2>/dev/null | head -5 || true
+           recent=$(journalctl -u "$UNIT.service" --since "@$before_sec" --no-pager -n 20 -o cat 2>/dev/null || true)
            journalctl -u "$UNIT.service" --no-pager -n 20 -o cat 2>/dev/null | tail -20 || true
-           # 정말 돌아 성공했을 때만 0이다. 시작 실패는 그 끝 코드, 조건 불충족 · 결과 실패는 3으로 끝낸다.
+           # 정말 돌아 성공했을 때만 0이다. Debian 12 systemd는 oneshot 종료 직후 ConditionResult를 no로 비울 수 있어 이번 실행의 sent OK 기록도 함께 본다.
            [ "$rc" != 0 ] && exit "$rc"
-           if [ "$cond" = yes ] && [ "$res" = success ] && [ "$st" = 0 ]; then exit 0; fi
+           if [ "$res" = success ] && [ "$st" = 0 ] && { [ "$cond" = yes ] || printf '%s\n' "$recent" | grep -q '^sent OK '; }; then exit 0; fi
            printf 'ERROR 시험 실행이 성공하지 않았다(ConditionResult=%s Result=%s ExecMainStatus=%s)\n' "${cond:-?}" "${res:-?}" "${st:-?}" >&2
            exit 3 ;;
   status)  stat -c '%A %U:%G %n' "$OPT/post-perf-export.py" "$ETC" "$ETC/standby_ingest_key" "$ETC/known_hosts" 2>/dev/null || true
