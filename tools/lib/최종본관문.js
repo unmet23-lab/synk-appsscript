@@ -16,7 +16,7 @@
 // 잰 값은 게시/최종본검사.json에 영상 바이트 · 수정 시각과 함께 둔다 — 같은 영상이면 다시 재지 않는다(한 편 2~4분).
 const fs = require('node:fs');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const childProcess = require('node:child_process');
 const crypto = require('node:crypto');
 const { FIX, LOOK } = require('./게시글규칙.js');
 const 묶음 = require('./게시묶음.js');
@@ -52,16 +52,26 @@ function applies(prep) {
   return inWindow(prep, FINAL_FROM);
 }
 
-function runTool(file) {
+const runtimeFiles = Symbol('VAD files');
+const runtimePrefix = 'SYNK_VAD_CACHE_INPUTS=';
+
+function runTool(file, stampOnly = false) {
   const py = process.env.SYNK_PYTHON || 'python';
   // 검사이력은 올리기 전 검사가 이 결과까지 한 줄로 남긴다 — 여기서 부른 최종본 검사는 따로 줄을 쓰지 않게 끈다(흠 장부 설계 1단계)
-  const r = spawnSync(py, ['-I', '-X', 'utf8', TOOL, file, '--json'], { encoding: 'utf8', windowsHide: true, timeout: 30 * 60 * 1000, maxBuffer: 32 * 1024 * 1024,
-    env: { ...process.env, SYNK_검사이력: '끔' } });
+  const flag = stampOnly ? '--말입력지문' : '--json';
+  const r = childProcess.spawnSync(py, ['-I', '-X', 'utf8', TOOL, file, flag], { encoding: 'utf8', windowsHide: true, timeout: stampOnly ? 60000 : 30 * 60 * 1000, maxBuffer: 32 * 1024 * 1024,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_VAD_CACHE_INPUTS: '1' } });
   if (r.error) throw r.error;
+  const errors = (r.stderr || '').trim().split(/\r?\n/);
+  const runtime = errors.find((l) => l.startsWith(runtimePrefix));
+  let files;
+  try { if (runtime) files = JSON.parse(runtime.slice(runtimePrefix.length)); } catch { /* 로컬 캐시만 건너뛴다. */ }
+  if (stampOnly) return { 말입력지문: r.status === 0 ? r.stdout.trim() : null, [runtimeFiles]: files };
   const line = String(r.stdout || '').trim().split(/\r?\n/).filter((l) => l.startsWith('{')).pop();
-  if (!line) throw Error((r.stderr || '').trim().split(/\r?\n/).pop() || `끝 코드 ${r.status}`);
+  if (!line) throw Error(errors.filter((l) => !l.startsWith(runtimePrefix)).pop() || `끝 코드 ${r.status}`);
   const j = JSON.parse(line);
   if (j.오류) throw Error(j.오류);
+  j[runtimeFiles] = files;
   return j;   // 「못잼」(항목 몇이 죽음)이 있어도 잰 것은 쓴다
 }
 
@@ -77,16 +87,61 @@ function stamp() {
 
 function cacheKey(bundle, file) { return 묶음.rel(bundle, file) || path.basename(file); }   // 폴더만 다른 같은 이름 둘이 서로 덮지 않게(Fable 검수 9)
 
-function cached(cacheFile, key, file) {
+function digest(value) {
+  return crypto.createHash('sha256').update(JSON.stringify(value)).digest('hex');
+}
+
+function fileStat(file) {
+  const stat = fs.statSync(file, { bigint: true, throwIfNoEntry: false });
+  return stat ? [stat.size, stat.mtimeNs, stat.ctimeNs, stat.ino].map(String) : null;
+}
+
+function speechInputs(file) {
+  try {
+    const { dir, name } = path.parse(file);
+    // 최종본검사.py의 transcript_timing이 찾는 순서와 같다.
+    const candidates = [path.join(dir, name + '.words.json'), file + '.words.json', path.join(dir, 'final-asr.json')];
+    if (path.basename(dir) === 'out') candidates.push(path.join(dir, '..', 'final-asr.json'));
+    return digest([fileStat(file), candidates.map(fileStat), process.env.SYNK_말시각 || '',
+      process.env.SYNK_PYTHON || 'python', process.env.PATH, process.env.PATHEXT]);
+  } catch { return null; }
+}
+
+// 공개 검사 기록에는 Python 설치 경로를 쓰지 않는다. 이 PC에서 확인한 파일 상태만 로컬 캐시에 둔다.
+function observationFile(file) {
+  return path.join(__dirname, '..', '..', '.tmp', '최종본검사캐시', '말입력-' + digest(path.resolve(file)) + '.json');
+}
+
+function observe(file, result, inputs) {
+  const files = process.env.SYNK_말시각 === '끔' ? [] : result[runtimeFiles];
+  if (!inputs || !Array.isArray(files) || !result.말입력지문 || speechInputs(file) !== inputs) return;
+  try {
+    const paths = files.map(([name]) => name);
+    const stats = paths.map(fileStat);
+    if (files.some(([, size, mtime], i) => stats[i]?.[0] !== size || stats[i]?.[1] !== mtime)) return;
+    const state = { stamp: result.말입력지문, inputs, video: digest(fileStat(file)), files: paths, runtime: digest(stats) };
+    const dest = observationFile(file);
+    fs.mkdirSync(path.dirname(dest), { recursive: true });
+    fs.writeFileSync(dest, JSON.stringify(state));
+  } catch { /* 로컬 상태를 기록할 수 없으면 다음에는 Python에서 지문을 확인한다. */ }
+}
+
+function cached(cacheFile, key, file, inputs, save) {
   try {
     const stat = fs.statSync(file);
     const row = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))[key];
     if (row && row.바이트 === stat.size && row.수정 === new Date(stat.mtimeMs).toISOString() && row.도구 === stamp()) {
-      // 낱말 파일이나 VAD 환경만 바뀌어도 다시 잰다. 판별과 파일 선택은 측정 도구 한 곳에서 한다.
       if (row.결과.말입력지문) {
-        const r = spawnSync(process.env.SYNK_PYTHON || 'python', ['-I', '-X', 'utf8', TOOL, file, '--말입력지문'],
-          { encoding: 'utf8', windowsHide: true, timeout: 60000 });
-        if (r.status !== 0 || r.stdout.trim() !== row.결과.말입력지문) return null;
+        let previous;
+        try { previous = JSON.parse(fs.readFileSync(observationFile(file), 'utf8')); } catch { /* 처음 또는 다른 PC */ }
+        if (previous?.stamp === row.결과.말입력지문) {
+          if (previous.video !== digest(fileStat(file))) return null;
+          if (inputs && previous.inputs === inputs && previous.runtime === digest(previous.files.map(fileStat))) return row.결과;
+        }
+        // 후보 파일이 바뀌어도 실제로 선택한 낱말과 모델이 같으면 측정 결과를 그대로 쓴다.
+        const current = runTool(file, true);
+        if (current.말입력지문 !== row.결과.말입력지문 || speechInputs(file) !== inputs) return null;
+        if (save) observe(file, current, inputs);
       }
       return row.결과;
     }
@@ -226,7 +281,8 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
   for (const file of targets(bundle, videoFiles)) {
     const where = `최종본 ${path.basename(file)}`;
     const key = cacheKey(bundle, file);
-    let result = cached(cacheFile, key, file);
+    const inputs = speechInputs(file);
+    let result = cached(cacheFile, key, file, inputs, save);
     if (!result) {
       try {
         result = run(file);
@@ -235,7 +291,10 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
         continue;
       }
       const 다시잴말 = result.말입력지문 === null;
-      if (save && !(result.못잼 || []).length && !다시잴말) remember(cacheFile, key, file, result);
+      if (save && !(result.못잼 || []).length && !다시잴말 && (!result.말입력지문 || (inputs && speechInputs(file) === inputs))) {
+        remember(cacheFile, key, file, result);
+        observe(file, result, inputs);
+      }
     }
     for (const hit of result.걸림 || []) {
       const why = reasonFor(prep, hit);

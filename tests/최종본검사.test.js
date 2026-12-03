@@ -275,6 +275,59 @@ test('작은 줄 실측 — 필라테스예약 24.1~26.1초 「되돌려 놔」�
   assert.match(fs.readFileSync(tool, 'utf8'), /LINE_QUIET_DB = 13\.0/);
 });
 
+test('오디오 트랙이 없는 영상은 ffmpeg 오류 문구가 달라도 두 번째 검사에서 캐시를 쓴다', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-no-audio-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'silent.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-f', 'lavfi', '-i', 'color=s=96x64:r=24:d=1', '-an', video]);
+  const code = `
+import importlib.util, json, subprocess, sys
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+spec = importlib.util.spec_from_file_location("checker", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+video = sys.argv[2]
+m.HERE = str(Path(video).parent / "tools")
+model = SimpleNamespace(session=SimpleNamespace(_model_path=m.__file__))
+run = subprocess.run
+def changed_diagnostic(args, **kwargs):
+    result = run(args, **kwargs)
+    if args[0] == "ffmpeg" and "-vn" in args and result.returncode:
+        result.stderr = b"cannot select output audio"
+    return result
+with patch.object(m, "load_vad", return_value=(model, None)), patch.object(subprocess, "run", changed_diagnostic):
+    args = [video, "--항목", "말,말넘김", "--컷초", "0.25"]
+    assert m.main(args + ["--json"]) == 0
+    assert m.main(args) == 0
+    # 보완 VAD가 필요한 전사에서도 확인된 트랙 부재는 캐시할 수 있다.
+    word = {"word": "가", "start": 0.1, "end": 0.9, "source_sha256": m.file_sha256(video)}
+    data = {"source_sha256": word["source_sha256"], "words": [dict(word, timebase="video")],
+            "segments": [{"words": [dict(word, timebase="pcm")]}]}
+    Path(video).with_suffix(".words.json").write_text(json.dumps(data), encoding="utf-8")
+    runs, reason, compare = m.transcript_timing(video, None, 1)
+    assert runs and compare, (runs, reason, compare)
+    assert m.main(args + ["--json"]) == 0
+    assert m.main(args) == 0
+# ffprobe까지 실패하면 같은 파일도 재시도해야 한다.
+with patch.object(subprocess, "run", return_value=subprocess.CompletedProcess([], 1, b"", b"does not contain any stream")):
+    _, reason = m.vad_probs(video, model)
+    assert reason and reason != "소리 줄기 없음", reason
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], {
+    encoding: 'utf8', timeout: 120000, env: { ...process.env, SYNK_최종본캐시: '', SYNK_검사이력: '끔' },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const [bare, supplemented] = r.stdout.split(/\r?\n/).filter((line) => line.startsWith('{')).map((line) => JSON.parse(line));
+  assert.deepEqual(bare.걸림, []);
+  assert.match(bare.알림[0].못잼, /소리 줄기 없음/);
+  assert.deepEqual(supplemented.걸림.map((hit) => hit.값.근거), ['받아쓰기 낱말 시각']);
+  assert.match(supplemented.알림.find((n) => n.항목 === '말넘김').못잼, /보완 검사.*소리 줄기 없음/);
+  for (const result of [bare, supplemented]) assert.match(result.말입력지문, /^[a-f0-9]{64}$/);
+  assert.equal(r.stdout.match(/같은 영상의 앞 결과/g)?.length, 2);
+});
+
 // faster-whisper(VAD 모델)가 있는 PC에서는 사인파가 말이 아니라고 낸다. 없는 PC(CI)에서는 그 항목만 「못 잼」으로 적고 끝 코드는 0이다.
 // 건너뛰지 않고 두 길을 나눠 보는 까닭: 등록부(tools/conditional-qa/cases.json)에 없는 조건부 제외는 syntax-check를 빨갛게 한다(11-16 970d2a219).
 const VAD있음 = spawnSync(py, ['-I', '-X', 'utf8', '-c', 'from faster_whisper.vad import get_vad_model'], { encoding: 'utf8', timeout: 120000 }).status === 0;
@@ -456,6 +509,40 @@ with patch.object(m.subprocess, "run", side_effect=decoded):
   assert.deepEqual(positions, [[1], []]);
 });
 
+test('유효한 낱말만으로 말넘김을 재고 VAD 보완이나 말 표가 실패해도 그 판정을 보존한다', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const code = `
+import contextlib, importlib.util, io, json, sys
+from unittest.mock import Mock
+spec = importlib.util.spec_from_file_location("check", sys.argv[1])
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+m.load_vad = lambda: (object(), None)
+m.speech_input_stamp = lambda *_: "stamp"
+for items, compare, expected_calls in [
+    ("말넘김", False, []), ("말넘김", True, [True]),
+    ("말,말넘김", False, [False]), ("말,말넘김", True, [False, True]),
+]:
+    m.transcript_timing = lambda *_: ([(0.3, 2.0)], None, compare)
+    m.vad_probs = Mock(side_effect=RuntimeError("decode failed"))
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert m.main([sys.argv[2], "--항목", items, "--json"]) == 0
+    result = json.loads(output.getvalue())
+    assert [call.kwargs["timeline"] for call in m.vad_probs.call_args_list] == expected_calls
+    assert [(h["초"], h["값"]["근거"]) for h in result["걸림"]] == [(1, "받아쓰기 낱말 시각")]
+    notes = {n["항목"]: n for n in result["알림"]}
+    assert list(notes) == items.split(",")
+    if "말" in notes:
+        assert "decode failed" in notes["말"]["못잼"] and "건너뛰었다" not in notes["말"]["못잼"]
+    assert ("decode failed" in notes["말넘김"].get("못잼", "")) == compare
+    assert result["말입력지문"] == (None if expected_calls else "stamp")
+`;
+  execFileSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], {
+    encoding: 'utf8', env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔' },
+  });
+});
+
 test('받아쓰기 줄의 실제 낱말 끝을 우선하며 같은 영상에서 낱말을 바꿔도 새 판정이 나온다', { skip: 없음 }, (t) => {
   const video = 말영상(t);
   const transcript = path.join(path.dirname(video), 'speech.words.json');
@@ -546,6 +633,37 @@ test('받아쓰기 줄의 실제 낱말 끝을 우선하며 같은 영상에서 
   assert.deepEqual(말넘김자리(skipped), []);
   assert.deepEqual(skipped.알림.map((n) => n.항목), ['말']);
   assert.match(skipped.알림[0].못잼, /faster-whisper VAD.*말넘김/);
+});
+
+test('전사 파서는 같은 이름의 영상과 낱말 필드를 형식에 따라 고르고 구간 전체 시각을 제외한다', { skip: !그림라이브러리 }, () => {
+  const code = `
+import json, runpy, sys, tempfile
+from pathlib import Path
+
+read = runpy.run_path(sys.argv[1])["transcript_runs"]
+first = {"w": "첫째", "s": 0.2, "e": 0.6}
+second = {"text": "둘째", "tokens": [1], "start": 1, "end": 1.5}
+section = {"text": "구간", "id": 2, "seek": 0, "start": 0, "end": 4}
+fields = {"timebase": "video", "words": [section, second]}
+named = {**fields, "words.mp4": [first]}
+cases = [
+    ("전체 파일명 우선", "자동", named, [[0.2, 0.6]]),
+    ("모음에서도 전체 파일명 우선", "모음", named, [[0.2, 0.6]]),
+    ("단일 전사에서는 words 필드 사용", "단일", named, [[1, 1.5]]),
+    ("모음의 동명 words 배열", "모음", fields, [[1, 1.5]]),
+    ("설정 객체는 동명 영상 후보에서 제외", "자동",
+     {**fields, "words.mp4": {"type": "config", "words": [first]}}, [[1, 1.5]]),
+    ("이름으로 고른 일반 배열의 구간 시각 제외", "자동", {**fields, "words.mp4": [section, first]}, [[0.2, 0.6]]),
+]
+with tempfile.TemporaryDirectory() as folder:
+    video, transcript = Path(folder) / "words.mp4", Path(folder) / "sample.json"
+    for label, layout, payload, expected in cases:
+        transcript.write_text(json.dumps(payload), encoding="utf-8")
+        actual, reason = read(video, transcript, 5, layout)
+        assert actual == expected, (label, actual, expected, reason)
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test('여러 판의 낱말을 모은 파일에서 영상 이름, 개별 낱말 기록, 실제 영상 바이트로 대응을 확인한다', { skip: 없음 }, (t) => {

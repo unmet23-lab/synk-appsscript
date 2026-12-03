@@ -7,6 +7,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { execFileSync } = require('node:child_process');
 const { finalCutFindings, applies, FINAL_FROM } = require('../tools/lib/최종본관문.js');
 const { FIX, LOOK } = require('../tools/lib/게시글규칙.js');
 
@@ -46,6 +47,80 @@ test('굳음 · 같은판은 고칠 것, 나머지는 확인할 것 — 「최�
   fs.appendFileSync(video, 'x');
   finalCutFindings(bundle, [video], { run });
   assert.equal(runs, 2);
+});
+
+test('새 관문 프로세스도 같은 입력은 Python 없이 읽고, 전사 후보나 VAD 환경이 달라지면 실제 지문을 확인한다', (t) => {
+  const { bundle } = fixture(t);
+  const out = path.join(bundle.dir, 'out');
+  fs.mkdirSync(out);
+  const video = path.join(out, 'clip.mp4');
+  const model = path.join(bundle.dir, 'model.onnx');
+  fs.writeFileSync(video, 'video');
+  fs.writeFileSync(model, 'model');
+  const previousSpeech = process.env.SYNK_말시각;
+  t.after(() => {
+    if (previousSpeech === undefined) delete process.env.SYNK_말시각;
+    else process.env.SYNK_말시각 = previousSpeech;
+  });
+  let resultStamp;
+  let changeModelDuringMeasurement = false;
+  const calls = [];
+  t.mock.method(require('node:child_process'), 'spawnSync', (_py, args) => {
+    const mode = args.at(-1);
+    calls.push(mode);
+    const stdout = mode === '--말입력지문' ? resultStamp : JSON.stringify({ 걸림: [], 말입력지문: resultStamp });
+    const stat = fs.statSync(model, { bigint: true });
+    const observed = [[model, String(stat.size), String(stat.mtimeNs)]];
+    if (changeModelDuringMeasurement && mode === '--json') fs.appendFileSync(model, '3');
+    return { status: 0, stdout, stderr: 'SYNK_VAD_CACHE_INPUTS=' + JSON.stringify(observed) };
+  });
+  const run = (nextStamp, speech = '') => {
+    process.env.SYNK_말시각 = speech;
+    resultStamp = nextStamp;
+    calls.length = 0;
+    assert.deepEqual(finalCutFindings(bundle, [video]), []);
+    return [...calls];
+  };
+  const measure = ['--json'];
+  const check = ['--말입력지문'];
+  const remeasure = [...check, ...measure];
+  assert.deepEqual(run('a'), measure);
+  const freshProcess = `
+    const [entry, bundle, video] = process.argv.slice(1);
+    let calls = 0;
+    require('node:child_process').spawnSync = () => { calls++; throw Error('예상 밖 Python 호출'); };
+    const findings = require(entry).finalCutFindings(JSON.parse(bundle), [video]);
+    require('node:assert/strict').deepEqual([findings, calls], [[], 0]);
+  `;
+  execFileSync(process.execPath, ['-e', freshProcess, require.resolve('../tools/lib/최종본관문.js'), JSON.stringify(bundle), video]);
+  assert.deepEqual(run('a'), []);
+  let stamp = 'a';
+  for (const candidate of [path.join(out, 'clip.words.json'), video + '.words.json',
+    path.join(out, 'final-asr.json'), path.join(bundle.dir, 'final-asr.json')]) {
+    fs.writeFileSync(candidate, '[]');
+    assert.deepEqual(run(stamp), check, '사용하지 않는 후보의 추가는 정밀 지문만 확인한다');
+    assert.deepEqual(run(stamp), []);
+    fs.writeFileSync(candidate, '{}');
+    fs.utimesSync(candidate, 1700000000, 1700000000);
+    stamp += 'x';
+    assert.deepEqual(run(stamp), remeasure, '크기가 같아도 수정 시각이 달라지면 지문을 대조한다');
+    fs.unlinkSync(candidate);
+    stamp += 'x';
+    assert.deepEqual(run(stamp), remeasure, '후보를 지우면 남은 전사로 다시 판정한다');
+  }
+  fs.appendFileSync(model, '2');
+  assert.deepEqual(run('new-model'), remeasure);
+  fs.appendFileSync(video, '2');
+  changeModelDuringMeasurement = true;
+  assert.deepEqual(run('in-flight'), measure);
+  changeModelDuringMeasurement = false;
+  assert.deepEqual(run('in-flight'), check, '측정 중 모델이 바뀐 기록은 한 번 더 정밀 대조한다');
+  assert.deepEqual(run('in-flight'), []);
+  assert.deepEqual(run('off', '끔'), remeasure);
+  assert.deepEqual(run('off', '끔'), []);
+  fs.appendFileSync(video, '2');
+  assert.deepEqual(run('off', '끔'), measure);
+  assert.ok(!fs.readFileSync(path.join(bundle.dir, '게시', '최종본검사.json'), 'utf8').includes('model.onnx'));
 });
 
 test('yuhobuilds는 캡처 · 캐릭터를 일부러 멈추는 편이 많아 모두 확인할 것 — 「사람편」: true면 실사로 보고 고칠 것', (t) => {

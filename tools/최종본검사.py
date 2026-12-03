@@ -874,6 +874,10 @@ def load_vad():
         return None, f"faster-whisper VAD를 못 불렀다({type(e).__name__}: {e})"[:200]
 
 
+NO_AUDIO_TRACK = "소리 줄기 없음"
+SHORT_VAD_AUDIO = "VAD로 잴 소리 줄기 없음(32ms 미만)"
+
+
 def vad_probs(path, model=None, *, timeline=False, previous=None):
     """영상 소리 → silero VAD v6의 32ms 칸별 말 확률. 모델은 한 번만 연다."""
     if model is None:
@@ -887,12 +891,12 @@ def vad_probs(path, model=None, *, timeline=False, previous=None):
     except OSError as e:
         return None, f"ffmpeg로 소리를 풀지 못했다({type(e).__name__})"
     if result.returncode:
-        if b"does not contain any stream" in result.stderr:
-            return None, "소리 줄기 없음"
+        if audio_indices(path) == []:
+            return None, NO_AUDIO_TRACK
         return None, f"ffmpeg로 소리를 풀지 못했다(종료 {result.returncode})"
     x = np.frombuffer(result.stdout, np.float32)
     if len(x) < 512:
-        return None, "소리 줄기 없음"
+        return None, SHORT_VAD_AUDIO
     # 같은 실행의 두 시계에서 디코딩한 PCM이 일치할 때만 먼저 얻은 확률을 재사용한다.
     if previous is not None:
         pcm_digest = hashlib.sha256(result.stdout).digest()
@@ -916,16 +920,22 @@ def file_sha256(path):
 
 
 def audio_indices(video):
-    probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
-                            "-of", "json", str(video)], capture_output=True)
-    if probe.returncode:
-        return []
-    return [track["index"] for track in json.loads(probe.stdout).get("streams", [])]
+    """빈 목록은 오디오 트랙이 없음을 확인한 경우다. 조회 실패는 다시 잴 수 있게 구별한다."""
+    try:
+        probe = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index",
+                                "-of", "json", str(video)], capture_output=True)
+        if not probe.returncode:
+            streams = json.loads(probe.stdout)["streams"]
+            if isinstance(streams, list):
+                return [track["index"] for track in streams]
+    except (OSError, ValueError, KeyError, TypeError):
+        pass
+    return None
 
 
 def audio_matches_video_clock(video, stream_index=None):
     """PCM 시각의 원본 트랙을 확인한다. 어느 트랙인지 알 수 없으면 모든 음성 트랙의 시각이 맞아야 한다."""
-    indices = audio_indices(video)
+    indices = audio_indices(video) or []
     if stream_index is not None:
         if type(stream_index) is not int or stream_index not in indices:
             return False
@@ -980,12 +990,16 @@ def segment_row(row):
 
 def word_interval(row):
     # words 안의 text 어절도 tokens를 가질 수 있다. 구간의 id/seek 또는 하위 어절 목록은 구간 전체 시각이다.
-    if not lexical_row(row) or ("words" in row and not (marked_word(row) and row["words"] in (None, []))) or (
-        not marked_word(row) and "id" in row and "seek" in row
-    ):
+    if not lexical_row(row):
         return None
-    if not marked_word(row) and not isinstance(row.get("text"), str) and not row.keys() <= TIMING_FIELDS:
+    explicit_word = marked_word(row)
+    if "words" in row and not (explicit_word and row["words"] in (None, [])):
         return None
+    if not explicit_word:
+        if "id" in row and "seek" in row:
+            return None
+        if not isinstance(row.get("text"), str) and not row.keys() <= TIMING_FIELDS:
+            return None
     try:
         start, end = row.get("start", row.get("s")), row.get("end", row.get("e"))
         if isinstance(start, bool) or isinstance(end, bool):
@@ -1013,12 +1027,17 @@ def flat_word_shape(row):
 TRANSCRIPT_SCALARS = {*TRANSCRIPT_BINDING, "text", "language", "duration", "task"}
 TRANSCRIPT_TABLES = {"chapters", "pauses", "speakers", "speaker_segments", "tokens", "language_probs",
                      "audio", "cuts", "scenes", "metadata", "prompt", "nonspeech_sections", "silences", "diarization", "warnings"}
+TRANSCRIPT_RESERVED = {*TRANSCRIPT_FIELDS, *TRANSCRIPT_SCALARS, *TRANSCRIPT_TABLES}
 MEDIA_SUFFIXES = (".mp4", ".mov", ".mkv", ".webm", ".m4v")
 
 
 def media_name(name):
     """JSON 안의 경로 구분자를 받아들이고 파일 이름은 실행 환경의 파일 시스템과 같은 기준으로 비교한다."""
     return os.path.normcase(name.replace("\\", "/").rsplit("/", 1)[-1])
+
+
+def valid_digest(value):
+    return isinstance(value, str) and re.fullmatch(r"[0-9a-fA-F]{64}", value) is not None
 
 
 def rebind_transcript_name(record, old_name, current_name):
@@ -1047,6 +1066,8 @@ class TranscriptSource:
 
     def __init__(self, video):
         self.video = video
+        self.name = media_name(video.name)
+        self.media_suffixes = {*MEDIA_SUFFIXES, video.suffix.lower()} - {""}
         self.sha256 = None
         self.pcm_clocks = {}
         self.tracks = None
@@ -1056,9 +1077,17 @@ class TranscriptSource:
             self.sha256 = file_sha256(self.video)
         return self.sha256
 
+    def previous_name(self, record):
+        declared = record.get("source")
+        if isinstance(declared, str):
+            name = media_name(declared)
+            if name != self.name and Path(name).suffix.lower() in self.media_suffixes:
+                return name
+        return None
+
     def problem(self, record, *, check_default=False, allow_track_choice=False):
         name, digest = record.get("source"), record.get("source_sha256")
-        if name not in (None, "") and (not isinstance(name, str) or media_name(name) != media_name(self.video.name)):
+        if name not in (None, "") and (not isinstance(name, str) or media_name(name) != self.name):
             return "낱말 자료의 원본 이름이 영상과 다르다"
         if digest is not None and str(digest).lower() != self.digest():
             return "낱말 자료의 원본 지문이 영상과 다르다"
@@ -1068,7 +1097,7 @@ class TranscriptSource:
         if base == "video":
             if track is not None:
                 if self.tracks is None:
-                    self.tracks = audio_indices(self.video)
+                    self.tracks = audio_indices(self.video) or []
                 if track not in self.tracks:
                     return "낱말 자료가 가리키는 음성 트랙이 영상에 없다"
             return None
@@ -1091,9 +1120,9 @@ class TranscriptSource:
         if name not in (None, ""):
             if not isinstance(name, str) or not Path(name).suffix:
                 return False
-            matches.append(media_name(name) == media_name(self.video.name))
+            matches.append(media_name(name) == self.name)
         if digest is not None:
-            if not isinstance(digest, str) or not re.fullmatch(r"[a-fA-F0-9]{64}", digest):
+            if not valid_digest(digest):
                 return False
             matches.append(digest.lower() == self.digest())
         return bool(matches) and not any(matches)
@@ -1177,11 +1206,11 @@ def segment_document(data, source, dur, automatic):
     return any(word_group(row) and any((span := word_interval(w)) and span[0] < dur for w in row["words"]) for row in rows)
 
 
-def transcript_array(rows, *, segments=False, words=False):
+def transcript_array(rows, field=None, *, structured=False):
     """구간 전체의 시각과 구간 안의 어절을 구별한다. 명시된 어절 필드에서는 text·tokens 어절도 허용한다."""
-    if segments:
+    if field == "segments" and structured and not any(marked_word(row) for row in rows):
         return {"segments": rows}
-    if not words:
+    if field not in ("words", "word_segments"):
         rows = [None if segment_row(row) and not word_group(row) else row for row in rows]
     return {"words": rows}
 
@@ -1190,46 +1219,83 @@ def transcript_setting(item):
     return isinstance(item, dict) and item.get("type") in ("prompt", "config", "configuration", "metadata", "provenance")
 
 
+def collection_word_shape(key, row, structured):
+    """모음의 낱말 배열인지 판별한다. 예약 키에는 부가 정보와 구분할 수 있는 낱말 표식이 필요하다."""
+    if key not in TRANSCRIPT_SCALARS and has_nested_words(row):
+        return True
+    if not lexical_row(row):
+        return False
+    if key in TRANSCRIPT_SCALARS:
+        return marked_word(row) or ("text" in row and word_interval(row) is not None)
+    if key in TRANSCRIPT_TABLES:
+        return marked_word(row) or (key == "audio" and "title" not in row
+                                    and isinstance(row.get("text"), str) and word_interval(row) is not None)
+    if "word" in row or "w" in row:
+        return True
+    if "text" in row and "title" not in row:
+        return not structured or word_interval(row) is not None
+    return row.keys() <= TIMING_FIELDS and word_interval(row) is not None
+
+
 def transcript_title(key, item, *, structured):
     """일반 영상 이름과 구조가 확인되는 이름별 전사만 찾는다. 화자 이름표와 장면 설명도 사전이나 목록일 수 있다."""
-    if transcript_setting(item):
-        return False
     if key.lower().endswith(MEDIA_SUFFIXES):
         return True
     if isinstance(item, dict):
         declared = item.get("source")
         media_ref = isinstance(declared, str) and Path(declared).suffix.lower() in MEDIA_SUFFIXES
         digest = item.get("source_sha256")
-        has_digest = isinstance(digest, str) and re.fullmatch(r"[0-9a-fA-F]{64}", digest)
+        has_digest = valid_digest(digest)
         has_origin = media_ref or has_digest
         # 원본·지문만 있는 설정은 이름이 다른 전사로 취급하지 않는다. 이름을 밝힌 경우에는 키와 대조한다.
         owner_declaration = (os.path.normcase(key) == Path(media_name(declared)).stem if media_ref
                              else has_digest and not declared)
         if owner_declaration and (key not in TRANSCRIPT_TABLES or key == "prompt"):
             return True
-        if (isinstance(item.get("text"), str) and item.get("type") in
-                (None, "transcript", "transcription", "speech", "segment", "utterance", "sentence")
-                and (key not in TRANSCRIPT_TABLES or has_origin)):
-            return True
         fields = [k for k in TRANSCRIPT_FIELDS if k in item]
         if key not in TRANSCRIPT_TABLES or has_origin:
-            return bool(fields)
+            return bool(fields) or (isinstance(item.get("text"), str) and item.get("type") in
+                                    (None, "transcript", "transcription", "speech", "segment", "utterance", "sentence"))
         return any(isinstance(item[k], list) and any(
             marked_word(r) or word_interval(r) or has_nested_words(r) for r in item[k]
         ) for k in fields)
     if not isinstance(item, list) or key in TRANSCRIPT_FIELDS:
         return False
-    if key in TRANSCRIPT_TABLES:
-        return any(marked_word(row) or has_nested_words(row) or
-                   (key == "audio" and lexical_row(row) and isinstance(row.get("text"), str)
-                    and "title" not in row and word_interval(row)) for row in item)
-    if key in TRANSCRIPT_SCALARS:
-        return any(marked_word(row) or (isinstance(row, dict) and "text" in row and word_interval(row)) for row in item)
-    return any(has_nested_words(row) or (lexical_row(row) and (
-        "word" in row or "w" in row or
-        ("text" in row and "title" not in row and (not structured or word_interval(row))) or
-        (row.keys() <= TIMING_FIELDS and word_interval(row))
-    )) for row in item)
+    return any(collection_word_shape(key, row, structured) for row in item)
+
+
+def named_transcript_entry(key, value, binding, source_info, structured):
+    """영상 이름으로 고른 전사의 형식을 풀고, 같은 영상에 속하는 상위 선언을 돌려준다."""
+    if not isinstance(value, (list, dict)) or transcript_setting(value):
+        return None, {}
+    if isinstance(value, list):
+        value = transcript_array(value, key, structured=structured)
+        if key in TRANSCRIPT_FIELDS:
+            # 예약 필드에 붙은 출처와 시각 선언은 그 목록과 한 벌이다.
+            return {**value, **binding}, {}
+
+    parent = binding
+    source, digest = binding.get("source"), binding.get("source_sha256")
+    old_name = source_info.previous_name(value)
+    child_digest = value.get("source_sha256")
+    if old_name and isinstance(child_digest, str) and child_digest.lower() == source_info.digest():
+        video = source_info.video
+        value = rebind_transcript_name(value, old_name, video.name)
+        # 부모도 같은 옛 이름과 자기 지문을 가질 때만 그 시계를 물려준다.
+        if (isinstance(source, str) and media_name(source) == old_name
+                and isinstance(digest, str) and digest.lower() == source_info.digest()):
+            parent = {**binding, "source": video.name}
+
+    # 새 지문이 있는 자식에는 같은 이름으로 다시 렌더한 이전 판의 시계를 물려주지 않는다.
+    digest_matches = digest.lower() == source_info.digest() if valid_digest(digest) else None
+    if child_digest is not None and digest_matches is False:
+        return value, {}
+    parent_name = parent.get("source")
+    matches = [] if digest_matches is None else [digest_matches]
+    if isinstance(parent_name, str) and Path(parent_name).suffix:
+        matches.append(media_name(parent_name) == source_info.name)
+    # 검사할 수 있는 출처가 모두 다른 영상인 경우에만 부모를 제외한다.
+    return value, {} if matches and not any(matches) else parent
 
 
 def select_transcript_entry(data, source_info, layout, dur, automatic):
@@ -1242,83 +1308,41 @@ def select_transcript_entry(data, source_info, layout, dur, automatic):
     if layout == "단일":
         return data, {}
 
-    video_name = media_name(video.name)
     video_stem = os.path.normcase(video.stem)
-    video_suffixes = {*MEDIA_SUFFIXES, video.suffix.lower()} - {""}
     document = segment_document(data, source_info, dur, automatic)
-    titles = {key for key, item in data.items() if transcript_title(key, item, structured=document)}
-    # 요청한 파일명의 항목이 옛 원본을 선언해도 먼저 선택한다. 지문이 잘못되거나 시각이 없으면 그 자리에서 VAD로 넘긴다.
+    names, stems, titles = [], [], set()
     for key, item in data.items():
-        if (os.path.normcase(key) != video_stem or not isinstance(item, dict)
-                or transcript_setting(item) or not isinstance(item.get("source"), str)):
+        if transcript_setting(item):
             continue
-        old_name = media_name(item["source"])
-        if (Path(old_name).suffix.lower() in video_suffixes and old_name != video_name
-                and (key not in TRANSCRIPT_TABLES or item.keys() <= TRANSCRIPT_SCALARS)):
+        normalized = os.path.normcase(key)
+        if normalized == source_info.name:
+            names.append(key)
+        if normalized == video_stem:
+            stems.append(key)
+        if transcript_title(key, item, structured=document):
+            titles.add(key)
+        elif (normalized == video_stem and isinstance(item, dict)
+              and (key not in TRANSCRIPT_TABLES or item.keys() <= TRANSCRIPT_SCALARS) and source_info.previous_name(item)):
+            # 현재 편 키가 이전 파일명을 가리켜도 이 항목부터 검증한다.
             titles.add(key)
     root = {key: value for key, value in data.items() if key not in titles}
     binding = {key: root[key] for key in TRANSCRIPT_BINDING if key in root}
     source, digest = binding.get("source"), binding.get("source_sha256")
     identified = source not in (None, "") or digest is not None
-    stem = video.stem
     if not identified and not document:
-        titles.update(key for key, item in data.items() if item == [] and
-                      key not in TRANSCRIPT_FIELDS and key not in TRANSCRIPT_TABLES and key not in TRANSCRIPT_SCALARS)
+        titles.update(key for key, item in data.items() if item == [] and key not in TRANSCRIPT_RESERVED)
 
-    def named(key):
-        value = data.get(key)
-        if not isinstance(value, (list, dict)) or transcript_setting(value):
-            return None, {}
-        field = key in TRANSCRIPT_FIELDS and isinstance(value, list)
-        if isinstance(value, list):
-            sections = key == "segments" and document and not any(marked_word(row) for row in value)
-            value = transcript_array(value, segments=sections, words=key in ("words", "word_segments"))
-        if field:
-            # 예약 필드를 목록으로 선택해도, 그 필드에 붙은 출처·시각은 한 벌로 유지한다.
-            return {**value, **binding}, {}
-        # 이름만 달라진 자료는 해당 편 키와 그 객체 자체의 지문이 함께 일치해야 쓴다.
-        declared = value.get("source")
-        old_name = media_name(declared) if isinstance(declared, str) else ""
-        child_digest = value.get("source_sha256")
-        parent = binding
-        if (Path(old_name).suffix.lower() in video_suffixes and old_name != video_name
-                and isinstance(child_digest, str) and child_digest.lower() == source_info.digest()):
-            value = rebind_transcript_name(value, old_name, video.name)
-            # 루트는 독립된 선언이다. 같은 옛 이름이라도 루트 자체의 지문을 확인한 시계만 물려준다.
-            if (isinstance(source, str) and media_name(source) == old_name
-                    and isinstance(digest, str) and digest.lower() == source_info.digest()):
-                parent = {**binding, "source": video.name}
-        # 명확히 다른 원본의 선언만 제외한다. 빈 표시나 잘못된 지문은 상위 시간 기준을 버릴 근거가 아니다.
-        matches = []
-        parent_name = parent.get("source")
-        if isinstance(parent_name, str) and Path(parent_name).suffix:
-            matches.append(media_name(parent_name) == media_name(video.name))
-        digest_matches = None
-        if isinstance(digest, str) and re.fullmatch(r"[a-fA-F0-9]{64}", digest):
-            digest_matches = digest.lower() == source_info.digest()
-            matches.append(digest_matches)
-        foreign = bool(matches) and not any(matches)
-        if value.get("source_sha256") is not None and digest_matches is False:
-            foreign = True  # 같은 파일명을 다시 렌더한 이전 판의 시계는 새 지문에 얹지 않는다.
-        return value, {} if foreign else parent
-
-    names = [key for key in data if os.path.normcase(key) == video_name and not transcript_setting(data[key])]
-    if names:
-        return named(names[0]) if len(names) == 1 else (None, {})
-    stems = [key for key in data if os.path.normcase(key) == video_stem and not transcript_setting(data[key])]
-    if len(stems) > 1:
+    # 전체 파일명이 우선이다. 같은 우선순위에 후보가 여럿이면 어느 편인지 정하지 않는다.
+    matches = names or stems
+    if len(matches) > 1:
         return None, {}
-    if stems:
-        stem = stems[0]
-    if stem in titles or layout == "모음":
-        return named(stem)
-    if stems and (
-        (stem in TRANSCRIPT_SCALARS and isinstance(data[stem], (list, dict))) or
-        (stem in TRANSCRIPT_FIELDS and isinstance(data[stem], dict))
-    ):
-        return named(stem)
-    reserved = stem in TRANSCRIPT_FIELDS or stem in TRANSCRIPT_TABLES or stem in TRANSCRIPT_SCALARS
-    if stem in data and not reserved and (data[stem] is None or data[stem] == [] or data[stem] == {}):
+    stem = matches[0] if matches else video.stem
+    value = data.get(stem)
+    named_field = ((stem in TRANSCRIPT_SCALARS and isinstance(value, (list, dict)))
+                   or (stem in TRANSCRIPT_FIELDS and isinstance(value, dict)))
+    if names or layout == "모음" or stem in titles or (matches and named_field):
+        return named_transcript_entry(stem, value, binding, source_info, document)
+    if stem in data and stem not in TRANSCRIPT_RESERVED and value in (None, [], {}):
         return None, {}
     if titles and not identified:
         return None, {}
@@ -1329,7 +1353,7 @@ def select_transcript_entry(data, source_info, layout, dur, automatic):
     populated = [key for key in TRANSCRIPT_FIELDS if isinstance(root.get(key), list) and root[key]]
     if len(populated) > 1 or (stem in TRANSCRIPT_FIELDS and stem in root and stem not in populated):
         return None, {}
-    if populated == ["segments"] and not document:
+    if populated == ["segments"]:
         # 어절이 없는 단일 구간도, segments 편의 어절 배열도 명시한 형식으로 읽을 수 있다.
         return None, {}
     return root, {}
@@ -1466,6 +1490,24 @@ def transcript_runs(mp4, explicit, dur, layout="자동"):
     return runs, reason
 
 
+def report_vad_files(model_path):
+    """올리기 전 검사가 측정 중 바뀐 모델이나 실행 환경을 재사용하지 않게 한다."""
+    modules = ("faster_whisper.vad", "onnxruntime", "onnxruntime.capi.onnxruntime_pybind11_state")
+    paths = [sys.executable, model_path]
+    for name in modules:
+        path = getattr(sys.modules.get(name), "__file__", None)
+        if path:
+            paths.append(path)
+    files = []
+    try:
+        for path in paths:
+            stat = os.stat(path)
+            files.append([str(path), str(stat.st_size), str(stat.st_mtime_ns)])
+    except OSError:
+        return
+    print("SYNK_VAD_CACHE_INPUTS=" + json.dumps(files), file=sys.stderr)
+
+
 def speech_input_stamp(model, error, words):
     """두 캐시에서 같은 VAD 판과 낱말 시각만 재사용한다. 모델 파일을 식별할 수 없어도 측정은 진행한다."""
     h = hashlib.sha256(json.dumps([error, words]).encode())
@@ -1473,6 +1515,8 @@ def speech_input_stamp(model, error, words):
         model_path = getattr(getattr(model, "session", None), "_model_path", None)
         if not model_path:
             return None
+        if os.environ.get("SYNK_VAD_CACHE_INPUTS") == "1":
+            report_vad_files(model_path)
         try:
             h.update(Path(model_path).read_bytes())
         except OSError:
@@ -1741,38 +1785,32 @@ def main(argv=None):
             except Exception as e:
                 return None, f"{type(e).__name__}: {str(e)[:160]}"
 
-        supplement_error = None
-        try:
-            timeline_first = "말" not in want and (not words or compare_vad)
-            probs, why = read_vad(timeline_first)
-            if probs is None and timeline_first and compare_vad:
-                # 단독 실행은 영상 시계를 먼저 쓴다. 기본 VAD가 살아 있으면 낱말로 확인한 컷은 유효하다.
-                supplement_error = why
-                probs, why = read_vad(False)
-            if probs is None:
-                notes.append({"항목": "말", "못잼": why + skip})
-                if model is not None and (why != "소리 줄기 없음" or (supplement_error and supplement_error != "소리 줄기 없음")):
-                    speech_stamp = None  # 실행 중 실패. 같은 입력으로도 복구될 수 있다.
-                return
-            if "말" in want:
-                db = audio()
-                if db is None:
-                    notes.append({"항목": "말", "못잼": "소리를 못 풀었다" + skip})
+        if "말" in want or not words:
+            probs, why = read_vad(timeline="말" not in want)
+            if probs is not None and "말" in want:
+                try:
+                    db = audio()
+                    if db is None:
+                        why = "소리를 못 풀었다"
+                    else:
+                        table = speech_table(speech_runs(probs), db, dur)
+                        notes.append({"항목": "말", "모델": "silero VAD v6", **(table or {"말dB": None, "말없는자리": [], "첫말초": None, "꼬리": None})})
+                except Exception as e:
+                    why = f"{type(e).__name__}: {str(e)[:160]}"
+            if why:
+                notes.append({"항목": "말", "못잼": why + ("" if words else skip)})
+                if model is not None and why not in (NO_AUDIO_TRACK, SHORT_VAD_AUDIO):
                     speech_stamp = None
+                if not words:
                     return
-                table = speech_table(speech_runs(probs), db, dur)
-                notes.append({"항목": "말", "모델": "silero VAD v6", **(table or {"말dB": None, "말없는자리": [], "첫말초": None, "꼬리": None})})
-        except Exception as e:  # noqa: BLE001 — 말 시각이 깨져도 끝 코드 · 다른 항목은 그대로(guard에 맡기면 못잼에 들어 끝 코드가 2가 된다)
-            notes.append({"항목": "말", "못잼": f"{type(e).__name__}: {str(e)[:160]}{skip}"})
-            speech_stamp = None
-            return
         if "말넘김" not in want:
             return
+        supplement_error = None
         try:
             source = "받아쓰기 낱말 시각" if words else "silero VAD v6"
             spans = msegs()
             found = speech_cut_hits(spans, fps, words, source) if words else []
-            if not timeline_first and (not words or compare_vad):
+            if compare_vad or paired_vad:
                 probs, why = read_vad(True)
                 if probs is None and not words:
                     # 기본 「말」 표는 이미 냈다. 영상 시각을 얻지 못한 검사는 「말넘김」뿐이다.
@@ -1799,7 +1837,8 @@ def main(argv=None):
             note = {"항목": "말넘김", "근거": source, "문턱초": SPEECH_CUT_SEC, "잰경계": len(spans) - 1}
             if supplement_error:
                 note["못잼"] = f"영상 시각 VAD 보완 검사: {supplement_error}"
-                speech_stamp = None
+                if supplement_error != NO_AUDIO_TRACK:
+                    speech_stamp = None
             if word_error:
                 note["낱말제외사유"] = word_error
             notes.append(note)
