@@ -289,12 +289,6 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: 생성 사본(`collection.js`·`kit/` 등)은 가져오지 말고 정본 생성기(`node experiences/play-common/build-kit.mjs`, `build-collection.mjs`)로 다시 만든다.
 - 다시 확인: `git ls-files --eol experiences/word-magic/kit | grep -c 'i/crlf'`가 0이다.
 
-### 적용된 SQL의 체크섬이 CRLF 원문을 포함한 경우 (2026-10-18)
-- 증상: `SYNK-talk`의 `20261009150000_synkbrief_unattended_c16.sql`을 새 작업본에서 받으면 `checksum 불일치`로 DB 시험 준비가 멈췄다.
-- 원인: 운영에 적용된 원문·체크섬은 CRLF인데 저장소의 `* text=auto eol=lf`가 체크아웃 원문을 LF로 바꿨다. 내용이 같아도 이력 검사는 바이트를 비교한다.
-- 고침: 이 파일만 `.gitattributes`에 `-text`로 지정하고 기록된 체크섬과 일치하는 원래 CRLF 바이트를 복구했다. 기존 판번호·체크섬이나 공통 검사기를 느슨하게 바꾸지 않았다.
-- 다시 확인: 체크섬 `2ce40e198ae8cc6dfc78625596696f7f119af4982bcc38f45003337600cec6de` 일치와 새 세션 이력 시험을 포함한 store·queue·safety 66개가 통과했다. 다른 SQL 파일에 이 예외를 일괄 적용하지 않는다.
-
 ### 파이썬으로 읽고 `newline=''`로 쓰면 CRLF 파일이 LF로 바뀐다 (2026-10-19 Claude)
 - 증상: 고침 작업본에서 패치 스크립트를 돌린 파일 여섯(`client-projects.mjs` 등)이 몇 줄만 바꿨는데 기준과의 diff가 파일 전체로 나왔다. CSS 끝에 덧붙인 줄은 LF라 한 파일에 CRLF와 LF가 섞였다.
 - 원인: `open(p, encoding='utf-8').read()`는 기본 줄바꿈 변환으로 `\r\n`을 `\n`으로 읽고, `open(p, 'w', newline='')`는 `\n`을 그대로 쓴다.
@@ -657,12 +651,6 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 내 커밋은 L1이 없는 바탕에 L1·L2를 더했고, 원격은 같은 자리에 L1만 더했다. 줄 단위 3방향이 겹침으로 멈추면 자리 맞춤은 내 조각 전체를 「원격에도 있는 다음 줄」 앞(원격만 더한 줄 뒤)에 붙였는데, 조각 안에 원격이 같은 자리에 더한 줄과 똑같은 줄이 있어도 빼지 않았다. 줄 셈 검사(`줄셈검사`·올릴 판 검사)도 양쪽이 더한 줄은 두 번까지 받아 걸리지 않았다. 처음에 「L2만 고르면 L2가 L1 앞에 붙는다」고 적었으나 그 파일로 다시 재 보니 L1 다음에 붙는다(10-20).
 - 고침: 10-20 도구를 고쳤다(`tools/내커밋.js` `더한줄자리`·`고친줄걷기`). 자리 맞춤이 원격이 같은 자리(앞뒤 공통 줄 사이)에 더한 줄과 내 조각을 맞대어, 내 조각의 앞이나 끝이 원격의 이어진 줄과 같으면 그 줄은 원격에 이미 있는 것으로 보고 걷은 뒤 나머지 내 줄만 붙인다 — 앞을 걷으면 원격 줄 다음(그새 원격이 L1 아래에 줄을 더했으면 그 뒤), 끝을 걷으면 그 바로 앞. 같은 줄로 보는 것은 글자·숫자가 있고 바탕에 없으며 원격·내 판에 한 번씩만 있는 줄이다(빈 줄·코드 울타리·태그만 있는 줄·`- **방법:**` 같은 되풀이 틀 줄만 같으면 걷지 않는다). 그렇게 걷지 못해 같은 줄이 결과에 두 번 남으면 「두 번 들어간다 — 그 파일은 손으로 합친다」로 멈춘다 — 원격 줄을 내 줄 사이에 넣었을 때, 원격은 「빈 줄 + 줄」로 새 문단을 더했는데 나는 그 줄을 빈 줄 없이 앞 문단에 붙여 git 차이가 이웃 틈으로 볼 때(둘의 자리가 실제로 다르다), 새 문서에서 처음 나오는 틀 줄을 양쪽이 다른 곳에 더했을 때다(전에는 모두 말없이 두 번 들어갔다). 그때는 그날 한 손 길로 올린다 — origin/master 판 파일에 내 줄만 끼운 판을 만들어 별도 인덱스 `read-tree origin/master` → `hash-object -w --no-filters` → `update-index --cacheinfo` → `commit-tree -p origin/master`로 커밋하고 `올리기`가 「그대로」 올리게 한다(origin `814eecc01`, 저장 용량·내 줄 검사도 그대로 돈다). 미리 보기의 자리 줄 끝에는 「(원격에 이미 있는 내 줄 n개는 한 번만)」이 붙는다.
 - 다시 확인: `node --test --test-reporter=tap tests/내커밋.test.js`의 「자리 맞춰 붙이기: 원격에만 있던 줄을 내 조각에도 …」(L1+L2 · 그새 원격이 L1 아래·위에 더함 · 내 줄을 위에 둠 · L2만 · 다 있음 · 코드 덩어리에 한 줄 끼움 · 틀 줄 · 가운데 끼움과 이웃 틈은 멈춤 · 고친 줄)과 「올리기: 로컬 바탕에 없는 원격 줄을 … (10-20 재현)」(임시 저장소: 원격 판에 L1 한 번·L2 그 아래, 미리 보기가 쓴 커밋의 +줄은 L2뿐)이 통과한다. 옛 도구로는 둘 다 실패한다. 무작위 P·O·C 10만 판(틈마다 원격·내 줄, 원격 줄 일부를 앞·뒤·가운데에 베낌)에서 줄 셈 검사·같은 줄 두 번 없음·원격 줄 차례와 빠짐 없음·내 줄 빠짐 없음이 모두 지켜졌고 멈춤은 5%였다(10-20). 실제 사례 원래 커밋 `7699a773b`를 당시 origin `bc38c2b20` 위에 다시 쌓으면(`_시험.쌓기`) 옛 도구는 잘못 쌓인 `a5c99e576`과 같은 `배포_공개.md` blob(`94d368fd6`)을, 고친 도구는 손으로 올린 `814eecc01`과 같은 blob(`e9bfecf64`)을 낸다(10-20, 시험 전체 31/31). 올리기 전에는 여전히 미리 보기가 적은 다시 쌓은 커밋을 `git diff <커밋>^ <커밋> -- <문서>`로 보고 +줄이 내 줄뿐인지 본다.
-
-### GitHub deploy key의 응답에는 공개키 주석이 없다 (2026-10-18)
-- 증상: 읽기 전용 CI 키를 등록한 뒤 공개키 원문 전체를 대조하자 검증에 실패했다. 첫 키를 회수하고 임시 개인키 파일을 삭제한 뒤 원인을 확인했다.
-- 원인: `ssh-keygen`의 `.pub`에는 끝 주석이 있지만 GitHub API의 `key`는 알고리즘과 키 재료만 반환한다. 주석 차이는 키 불일치가 아니다.
-- 고침: 알고리즘·키 재료 두 필드를 대조하고 키 ID·제목·`read_only=true`를 별도로 확인한다. 개인키는 암호화된 Actions secret에 표준입력으로 등록하며 로그나 저장소에 넣지 않는다.
-- 다시 확인: Talk 전용 키 등록에서 키 재료·제목·읽기 권한 대조가 통과했다. API 응답의 주석 부재와 임시 개인키 파일 삭제도 확인했다. 실제 CI 결과는 [백엔드 검증 기록](../_ops/qa/backend-upgrade-20261018/result.json)의 `integration.ciSkipAudit`를 본다.
 
 ### GitHub 비밀값 경보 API는 탐지한 값을 그대로 돌려준다 (2026-10-20 Claude)
 - 증상: `gh api repos/<저장소>/secret-scanning/alerts`와 `/alerts/<번호>` 응답에 `secret` 필드가 있고, 탐지된 토큰 원문이 들어 있다. 그대로 찍으면 대화·로그에 값이 남는다.
@@ -1044,12 +1032,6 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: `sync_with_base_branch`를 `abort: true`로 되돌린다. `git log origin/master..HEAD`의 커밋이 모두 로컬 master의 조상인지(`git merge-base --is-ancestor <커밋> master`) 보고, 작업본이 깨끗하고 보호 경로 차이가 없으면(`git diff --stat HEAD origin/master -- .claude .mcp.json`가 빔) `git reset --hard origin/master`로 가지만 옮긴다. 내 커밋이 있으면 이 길을 쓰지 않는다.
 - 다시 확인: `git rev-parse HEAD origin/master`가 같고 `git status --short`가 비어 있다.
 
-### `worktree --no-checkout` 뒤 희소 경로만 설정하면 인덱스가 비어 있다 (2026-10-18)
-- 증상: 새 공개 작업본에 sparse-checkout 경로를 설정했지만 `status`가 기존 파일 전체의 스테이징 삭제를 표시했다.
-- 원인: `--no-checkout`으로 만든 비어 있는 인덱스에 HEAD를 읽지 않은 상태였다. 파일을 실제로 지운 결과가 아니었다.
-- 고침: 이 작업에서 새로 만든 빈 전용 작업본임을 확인한 뒤 `git read-tree --reset -u HEAD`로 HEAD와 희소 범위를 구체화했다. 공용 작업본이나 변경이 있는 폴더에는 이 복구를 쓰지 않는다.
-- 다시 확인: 공개 전 status가 비어 있고, `b45319c`의 변경 범위와 실제 공개 응답86개가 검토한 목록과 일치했다.
-
 ### 일부 경로만 꺼낸 사본에서 `git stash`를 쓰면 고친 파일이 stash에 갇힌다 (2026-10-19)
 - 증상: `clone --no-checkout` 뒤 `git checkout <rev> -- site-v10 qa …`로 꺼낸 사본에서 기준 판 시험을 돌리려고 `git stash` → `git stash pop`을 했더니 「The stash entry is kept」로 끝나고, 고친 원고가 모두 원래 판으로 돌아가 있었다.
 - 원인: 꺼내지 않은 나머지 경로가 인덱스에 「지움」으로 잡혀 있어 stash가 그것까지 담았고, 되돌릴 때 충돌했다.
@@ -1062,12 +1044,6 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 연결 워크트리에서 범위 없이 쓴 값은 메인과 같이 쓰는 `.git/config`에 들어간다.
 - 고침: 워크트리는 `git -c core.autocrlf=false worktree add …`로 만들고, 계속 필요한 값은 `git -C <워크트리> config --worktree <키> <값>`으로 쓴다.
 - 다시 확인: 메인에서 `git config --show-origin --get-all core.autocrlf`가 시스템 gitconfig의 `true` 하나뿐이다.
-
-### 희소 작업본 바깥에 새 QA 파일을 쓰면 일반 git add가 거절한다 (2026-10-18)
-- 증상: 전용 작업본의 새 `qa/synkbrief-natural-20261018/result.json`이 `outside of your sparse-checkout definition`으로 스테이징되지 않았다.
-- 원인: 파일은 디스크에 있지만 새 QA 폴더가 기존 희소 경로에 포함되지 않았다. 같은 명령의 다른 파일은 먼저 스테이징될 수 있다.
-- 고침: 의도한 새 파일임을 확인하고 `git add --sparse -- <정확한 파일>`로 그 파일만 올린 뒤 전체 staged 목록을 확인했다.
-- 다시 확인: `786d358`에는 요청한 QA·장부·자료표 안내 3파일만 들어갔고 전용 작업본의 status는 비었다.
 
 ### 앱 바탕 맞추기가 보호 파일 차이로 거절되고 자동 모드는 옮기기도 막는다 — origin 희소 사본에서 올린다 (2026-10-20 Claude)
 - 증상: 워크트리 머리(`defdf7de7`)가 origin/master의 조상이고 작업본도 깨끗한데 `sync_with_base_branch`가 「Merging `master` would change sandbox-protected files … the app takes those only from an origin the user has confirmed; this repository's (…) was pinned before the app asked them」로 아무것도 합치지 않았다. 차이는 `.claude/skills/synk-content/references/` 문서 한 줄뿐이었다. 그 파일만 빼고 옮기려던 `git reset --soft origin/master` + `git restore --source=origin/master --staged --worktree -- . ':(exclude).claude/skills'`는 자동 모드 판정기가 「Irreversible Local Destruction」으로 거절했고, 그 뒤 몇 분은 읽기만 하는 Bash(`grep`, `git show … > 파일`)까지 같은 이유로 거절됐다(Read·Grep 도구는 됐다).
