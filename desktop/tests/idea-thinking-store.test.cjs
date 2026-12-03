@@ -26,7 +26,10 @@ async function fixture(t) {
 
 test('a new session has no committed state', async t => {
   const {open} = await fixture(t);
-  assert.equal(await open(tx => tx.load()), null);
+  await open(async tx => {
+    assert.equal(tx.initialState, null);
+    assert.equal(await tx.load(), null);
+  });
 });
 
 test('a separate instance resumes the exact saved JSON', async t => {
@@ -36,6 +39,28 @@ test('a separate instance resumes the exact saved JSON', async t => {
   const resumed = await createIdeaStore(root).withSession(member, session, tx => tx.load());
   assert.deepEqual(resumed, state);
   assert.notEqual(resumed.answers, state.answers);
+});
+
+test('resuming from initialState reads the snapshot body once', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({answer: 'saved'}));
+  const readFile = t.mock.method(fs, 'readFile');
+  assert.deepEqual(await open(tx => tx.initialState), {answer: 'saved'});
+  assert.equal(readFile.mock.calls.filter(call => call.arguments[0] === file).length, 1);
+});
+
+test('mutating opened or loaded state cannot alter the committed bytes', async t => {
+  const {open} = await fixture(t);
+  await open(tx => tx.save({answers: ['saved']}));
+  await open(async tx => {
+    tx.initialState.answers[0] = 'edited';
+    const copy = await tx.load();
+    assert.deepEqual(copy.answers, ['saved']);
+    copy.answers[0] = 'discarded';
+    assert.deepEqual((await tx.load()).answers, ['saved']);
+    await tx.save(tx.initialState);
+  });
+  assert.deepEqual(await open(tx => tx.initialState), {answers: ['edited']});
 });
 
 test('members sharing a session ID never share answers', async t => {
@@ -154,6 +179,38 @@ test('a snapshot that becomes unreadable before save is preserved', async t => {
   assert.equal(await fs.readFile(file, 'utf8'), 'broken');
 });
 
+test('removal of an existing snapshot blocks publication of a replacement', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({phase: 'collecting'}));
+  await assert.rejects(open(async tx => {
+    await fs.unlink(file);
+    await tx.save({phase: 'complete'});
+  }), {code: 'STORE_CORRUPT'});
+  await assert.rejects(fs.stat(file), {code: 'ENOENT'});
+});
+
+test('a valid but unexpectedly replaced snapshot survives a queued save', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({step: 1}));
+  const original = await fs.readFile(file);
+  await open(tx => tx.save({step: 2}));
+  await assert.rejects(open(async tx => {
+    await fs.writeFile(file, original);
+    await tx.save({step: 3});
+  }), {code: 'STORE_CORRUPT'});
+  assert.deepEqual(await open(tx => tx.initialState), {step: 1});
+});
+
+test('an explicit load detects changes after the initial state was read', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({step: 1}));
+  await assert.rejects(open(async tx => {
+    assert.equal(tx.initialState.step, 1);
+    await fs.writeFile(file, '{}');
+    await tx.load();
+  }), {code: 'STORE_CORRUPT'});
+});
+
 test('oversize stored snapshots are rejected before parsing', async t => {
   const {open, file} = await fixture(t);
   await open(tx => tx.save({phase: 'collecting'}));
@@ -185,6 +242,72 @@ test('a hard-linked snapshot cannot cross a member boundary', async t => {
   await open(tx => tx.save({answer: 'saved'}));
   await fs.link(file, path.join(root, 'copy'));
   await assert.rejects(open(tx => tx.load()), {code: 'STORE_PATH'});
+});
+
+test('publishing a checkpoint tolerates a Windows status reader finishing during rename', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({n: 1}));
+  const reader = await fs.open(file, 'r');
+  const originalRename = fs.rename.bind(fs);
+  let first = true;
+  t.mock.method(fs, 'rename', async (...args) => {
+    try { return await originalRename(...args); }
+    finally {
+      if (first) { first = false; await reader.close(); }
+    }
+  });
+  try {
+    await open(tx => tx.save({n: 2}));
+    assert.deepEqual(await open(tx => tx.initialState), {n: 2});
+  } finally {
+    if (first) await reader.close();
+  }
+});
+
+test('a single injected share collision retries exactly once on every platform', async t => {
+  const {open} = await fixture(t);
+  await open(tx => tx.save({n: 1}));
+  let attempts = 0;
+  const rename = fs.rename.bind(fs);
+  t.mock.method(fs, 'rename', (...args) => {
+    if (++attempts === 1) throw Object.assign(new Error('reading'), {code: 'EBUSY'});
+    return rename(...args);
+  });
+  await open(tx => tx.save({n: 2}));
+  assert.equal(attempts, 2);
+  assert.deepEqual(await open(tx => tx.initialState), {n: 2});
+});
+
+test('a share collision cannot retry over externally changed snapshot bytes', async t => {
+  const {open, file} = await fixture(t);
+  await open(tx => tx.save({n: 1}));
+  let attempts = 0;
+  t.mock.method(fs, 'rename', async () => {
+    attempts++;
+    await fs.writeFile(file, 'changed after validation');
+    throw Object.assign(new Error('reading'), {code: 'EPERM'});
+  });
+  await assert.rejects(open(tx => tx.save({n: 2})), {code: 'STORE_CORRUPT'});
+  assert.equal(attempts, 1);
+  assert.equal(await fs.readFile(file, 'utf8'), 'changed after validation');
+});
+
+test('rename retries stop at a finite bound and never retry storage exhaustion', async t => {
+  const {open} = await fixture(t);
+  await open(tx => tx.save({n: 1}));
+  let code = 'EACCES';
+  let attempts = 0;
+  t.mock.method(fs, 'rename', () => {
+    attempts++;
+    throw Object.assign(new Error('cannot publish'), {code});
+  });
+  await assert.rejects(open(tx => tx.save({n: 2})), {code});
+  assert.equal(attempts, 9); // The first try and eight scheduled retries.
+  code = 'ENOSPC';
+  attempts = 0;
+  await assert.rejects(open(tx => tx.save({n: 3})), {code});
+  assert.equal(attempts, 1);
+  assert.deepEqual(await open(tx => tx.initialState), {n: 1});
 });
 
 test('a member directory junction cannot redirect reads or writes', async t => {

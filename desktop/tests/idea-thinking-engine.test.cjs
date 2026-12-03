@@ -45,19 +45,21 @@ function memoryStore() {
   return store;
 }
 
-function fixture({worker, boss, store = memoryStore(), timers} = {}) {
+function fixture({worker, boss, selectEmployee, selectLeader, store = memoryStore(), timers} = {}) {
   let login = new AbortController();
   let current = {...account, signal: login.signal};
   const staffCalls = [], leaderCalls = [];
   const engine = createIdeaThinking({
     store, timers, currentAccount: () => current, createSeed: () => '01'.repeat(32),
     resolveEmployee(owner, employee) {
+      selectEmployee?.(employee);
       return request => {
         staffCalls.push({owner, employee, prompt: structuredClone(request.prompt)});
         return worker ? worker(employee, request) : reply('제안 ' + employee.name.length + ' ' + employee.id.slice(-1));
       };
     },
     resolveLeader(owner) {
+      selectLeader?.();
       return request => {
         leaderCalls.push({owner, prompt: structuredClone(request.prompt)});
         return boss ? boss(request) : reply(recommend(request.prompt));
@@ -132,8 +134,8 @@ test('individual deadline leaves an ignored adapter behind without delaying the 
   assert.deepEqual(await f.resume(), result);
 });
 
-test('below quorum yields no leader call and no source-bearing output', async () => {
-  const f = fixture({worker: e => reply(e.id === employees[0].id ? '한 표' : e.name)});
+test('self-introductions without proposals leave the team below quorum', async () => {
+  const f = fixture({worker: e => reply(e.id === employees[0].id ? '한 표' : '저는 ' + e.name + '입니다.')});
   const result = await f.start();
   assert.equal(result.failure, 'NO_QUORUM');
   assert.equal(result.result, null);
@@ -142,6 +144,26 @@ test('below quorum yields no leader call and no source-bearing output', async ()
   await f.resume();
   assert.equal(f.staffCalls.length, 3);
 });
+
+for (const good of [1, 2]) {
+  test('resume rechecks an older synthesizing snapshot with ' + good + ' substantive responses', async () => {
+    const f = fixture();
+    f.store.snapshots.set('member-alpha/session-one', {
+      version: 1, phase: 'synthesizing', spec: {topic, employees, policy: {...POLICY_DEFAULTS}},
+      seed: '0a'.repeat(32), reserved: {tokens: 15_360, costMicros: 30_000},
+      schemaFailures: 0, failure: null, result: null,
+      rows: employees.map((e, index) => ({status: 'answered',
+        text: index < good ? '실제 의견 ' + index : '저는 ' + e.name + '입니다.'})),
+    });
+    const result = await f.resume();
+    assert.equal(result.phase, good === 1 ? 'failed' : 'completed');
+    assert.equal(result.failure, good === 1 ? 'NO_QUORUM' : null);
+    assert.deepEqual(result.warnings, [{code: 'EMPTY_ANSWER', count: employees.length - good}]);
+    assert.equal(result.reserved.costMicros, 3 * staffCost + (good === 1 ? 0 : leaderCost));
+    assert.equal(f.leaderCalls.length, good === 1 ? 0 : 1);
+    assert.equal(f.staffCalls.length, 0);
+  });
+}
 
 test('cancel while a worker runs, return no sources, and resume only unfinished slots', async () => {
   const ctrl = new AbortController(), entered = Promise.withResolvers();
@@ -175,17 +197,142 @@ test('a signal already cancelled persists a resumable session with zero spend', 
   assert.equal((await f.resume()).phase, 'completed');
 });
 
-test('cancel during a queued reservation does not poison the final cancellation checkpoint', async () => {
+test('cancelling after reservation but before dispatch restores both caps and permits an exact-budget resume', async () => {
   const ctrl = new AbortController();
   const f = fixture();
   f.store.afterSave = snap => {
     if (snap.rows.some(row => row.status === 'running')) ctrl.abort();
   };
+  const policy = {totalTokens: 3 * staffTokens + leaderTokens, totalCostMicros: 3 * staffCost + leaderCost};
+  const result = await f.start({signal: ctrl.signal, policy});
+  assert.equal(result.phase, 'cancelled');
+  assert.deepEqual(result.reserved, {costMicros: 0, tokens: 0});
+  assert.equal(f.staffCalls.length, 0);
+  const resumed = await f.resume();
+  assert.equal(resumed.phase, 'completed');
+  assert.deepEqual(resumed.warnings, []);
+  assert.deepEqual(resumed.reserved, {costMicros: policy.totalCostMicros, tokens: policy.totalTokens});
+});
+
+for (const n of [3, 26]) {
+  test(n + ' simultaneous workers publish their reservations and answers in two atomic writes', async () => {
+    const snapshots = [];
+    const f = fixture();
+    const team = Array.from({length: n}, (_, i) => ({id: 'staff-' + i, name: '이름' + i, model: 'model-' + i}));
+    f.store.afterSave = snap => snapshots.push(snap.rows.map(row => row.status));
+    const result = await f.start({employees: team, policy: {concurrency: n}});
+    assert.equal(result.phase, 'completed');
+    assert.deepEqual(snapshots[1], Array(n).fill('running'));
+    assert.deepEqual(snapshots[2], Array(n).fill('answered'));
+    assert.equal(snapshots.length, 6);
+    assert.equal(result.result.candidates.reduce((sum, c) => sum + c.count, 0), n);
+  });
+}
+
+test('a completed worker is checkpointed before a slower member of its batch returns', async () => {
+  const waiting = Promise.withResolvers(), saved = Promise.withResolvers();
+  const f = fixture({worker: e => e.id === employees[0].id ? waiting.promise : reply('완료된 제안')});
+  f.store.afterSave = snap => {
+    if (snap.rows[0].status === 'running' && snap.rows[1].status === 'answered') saved.resolve(snap);
+  };
+  const pending = f.start();
+  const snap = await saved.promise;
+  assert.equal(snap.rows[1].text, '완료된 제안');
+  waiting.resolve(reply('오래 걸린 제안'));
+  assert.equal((await pending).phase, 'completed');
+});
+
+test('clean cancellation refunds only slots whose adapters have never started', async () => {
+  const ctrl = new AbortController();
+  const f = fixture({
+    selectEmployee(e) { if (e.id === employees[1].id) ctrl.abort(); },
+    worker: () => new Promise(() => {}),
+  });
   const result = await f.start({signal: ctrl.signal});
   assert.equal(result.phase, 'cancelled');
-  assert.equal(result.reserved.costMicros, POLICY_DEFAULTS.employeeCostMicros);
-  assert.equal(f.staffCalls.length, 0);
-  assert.equal((await f.resume()).phase, 'completed');
+  assert.deepEqual(f.staffCalls.map(call => call.employee.id), [employees[0].id]);
+  assert.deepEqual(result.reserved, {tokens: 5120, costMicros: 10_000});
+  assert.deepEqual(f.store.snapshots.get('member-alpha/session-one').rows.map(row => row.status),
+    ['running', 'pending', 'pending']);
+});
+
+for (const stage of ['employee', 'leader']) {
+  test('account change inside the ' + stage + ' factory stops dispatch and restores unused allowance', async () => {
+    const other = {memberId: 'member-beta', generation: 2};
+    const select = () => f.switchTo(other);
+    const f = fixture(stage === 'employee' ? {selectEmployee: select} : {selectLeader: select});
+    await assert.rejects(f.start(), {code: 'ACCOUNT_CHANGED'});
+    assert.equal(f.staffCalls.length, stage === 'employee' ? 0 : 3);
+    assert.equal(f.leaderCalls.length, 0);
+    const saved = f.store.snapshots.get('member-alpha/session-one');
+    assert.equal(saved.phase, 'cancelled');
+    assert.equal(saved.reserved.costMicros, stage === 'employee' ? 0 : 30_000);
+    await assert.rejects(f.resume({account: other}), {code: 'SESSION_NOT_FOUND'});
+  });
+}
+
+test('an unused reservation funds a previously skipped employee in the same session', async () => {
+  const selected = [];
+  const f = fixture({selectEmployee(e) {
+    selected.push(e.id);
+    if (e.id === employees[0].id) throw Error('no adapter');
+  }});
+  const policy = {totalCostMicros: 2 * staffCost + leaderCost, totalTokens: 2 * staffTokens + leaderTokens};
+  const result = await f.start({policy});
+  assert.equal(result.phase, 'completed');
+  assert.deepEqual(selected, employees.map(e => e.id));
+  assert.deepEqual(f.staffCalls.map(c => c.employee.id), employees.slice(1).map(e => e.id));
+  assert.deepEqual(result.reserved, {costMicros: policy.totalCostMicros, tokens: policy.totalTokens});
+  assert.deepEqual(result.warnings, [{code: 'ADAPTER_ERROR', count: 1}]);
+});
+
+test('a leader that reaches its deadline during adapter selection consumes no leader allowance', async () => {
+  let now = 0;
+  const timers = {now: () => now, setTimeout: () => 1, clearTimeout() {}};
+  const f = fixture({timers, selectLeader() { now += 10; }});
+  const result = await f.start({policy: {leaderTimeoutMs: 10}});
+  assert.equal(result.failure, 'LEADER_TIMEOUT');
+  assert.equal(f.leaderCalls.length, 0);
+  assert.deepEqual(result.reserved, {costMicros: 30_000, tokens: 15_360});
+});
+
+test('quorum, budget and completed-session replay agree with the expected outcome across 1,536 combinations', async () => {
+  const outcomes = ['idea', 'blank', 'turn-error', 'unbound'];
+  let teams = [[]];
+  for (let i = 0; i < employees.length; i++) {
+    teams = teams.flatMap(team => outcomes.map(outcome => [...team, outcome]));
+  }
+  for (const team of teams) {
+    const outcome = new Map(employees.map((e, i) => [e.id, team[i]]));
+    for (const capacity of [0, 1, 2, 3]) {
+      const attempted = team.filter(value => value !== 'unbound').slice(0, capacity);
+      const votes = attempted.filter(value => value === 'idea').length;
+      for (const concurrency of [1, 3]) {
+        for (const quorum of [1, 2, 3]) {
+          const description = JSON.stringify({team, capacity, concurrency, quorum});
+          const f = fixture({
+            timers: {setTimeout: () => 1, clearTimeout() {}},
+            selectEmployee(e) { if (outcome.get(e.id) === 'unbound') throw Error('unavailable'); },
+            worker(e) {
+              if (outcome.get(e.id) === 'turn-error') throw Error('failed turn');
+              return reply(outcome.get(e.id) === 'idea' ? '작게 시험한다.' : '');
+            },
+          });
+          const result = await f.start({policy: {quorum, concurrency,
+            totalCostMicros: leaderCost + capacity * staffCost, totalTokens: leaderTokens + capacity * staffTokens}});
+          const leaderTurns = votes >= quorum ? 1 : 0;
+          assert.equal(result.phase, leaderTurns ? 'completed' : 'failed', description);
+          assert.deepEqual(result.reserved, {
+            tokens: attempted.length * staffTokens + leaderTurns * leaderTokens,
+            costMicros: attempted.length * staffCost + leaderTurns * leaderCost,
+          }, description);
+          assert.deepEqual(await f.resume(), result, description);
+          assert.equal(f.staffCalls.length, attempted.length, description);
+          assert.equal(f.leaderCalls.length, leaderTurns, description);
+        }
+      }
+    }
+  }
 });
 
 test('cancel a pending team leader and repeat only its blind turn', async () => {
@@ -549,4 +696,23 @@ test('numeric IDs and everyday Hangul names keep steps and compounds, and the ow
     assert.equal(byId[id].sources[0].text, said[id]);
   }
   assert.deepEqual(result.result.candidates.map(c => c.blindText).sort(), blindTexts);
+});
+
+test('a snapshot saved before answer shares resumes with the share its spec implies', async () => {
+  const f = fixture();
+  const current = makeSpec({topic, employees});
+  f.store.snapshots.set('member-alpha/session-one', {
+    version: 1, phase: 'collecting', spec: {topic: current.topic, employees: current.employees, policy: current.policy},
+    seed: '0a'.repeat(32), reserved: {tokens: 0, costMicros: 0},
+    schemaFailures: 0, failure: null, result: null, rows: employees.map(() => ({status: 'pending'})),
+  });
+  const result = await f.resume();
+  assert.equal(result.phase, 'completed');
+  for (const call of f.staffCalls) {
+    assert.doesNotMatch(call.prompt.instructions, /undefined/);
+    assert.match(call.prompt.instructions, new RegExp(current.employeeAnswerChars.toLocaleString('en-US') + '자 이내'));
+  }
+  const saved = f.store.snapshots.get('member-alpha/session-one').spec;
+  assert.equal(saved.employeeAnswerMaxBytes, current.employeeAnswerMaxBytes);
+  assert.equal(saved.employeeAnswerChars, current.employeeAnswerChars);
 });

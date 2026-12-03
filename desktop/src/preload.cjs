@@ -362,6 +362,11 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
   }),
   office:Object.freeze({
     snapshot:()=>ipcRenderer.invoke('synk:office-snapshot'),
+    ideaSnapshot:()=>ipcRenderer.invoke('synk:office-idea-snapshot'),
+    ideaStart:topic=>typeof topic==='string' && topic.trim() && topic.length<=8192
+      ? ipcRenderer.invoke('synk:office-idea-start',topic.trim()) : officeInvalid(),
+    ideaResume:()=>ipcRenderer.invoke('synk:office-idea-resume'),
+    ideaCancel:()=>ipcRenderer.invoke('synk:office-idea-cancel'),
     connectMail:p=>['gmail','outlook'].includes(p)?ipcRenderer.invoke('synk:office-mail-connect',p):officeInvalid(),
     disconnectMail:p=>['gmail','outlook'].includes(p)?ipcRenderer.invoke('synk:office-mail-disconnect',p):officeInvalid(),
     openMailResult:(task,item)=>officeTaskId(task)&&officeTaskId(item)?ipcRenderer.invoke('synk:office-mail-open',task,item):officeInvalid(),

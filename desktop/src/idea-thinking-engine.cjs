@@ -4,15 +4,17 @@ const {randomBytes} = require('node:crypto');
 const {buildBlind, createRedactor, leaderPrompt, validateRecommendation} = require('./idea-thinking-blind.cjs');
 const {runTurn, collectParallel} = require('./idea-thinking-collector.cjs');
 const {
-  error, makeSpec, turnLimits, fitsPrompt, jsonTextBytes, reserve, ANSWER_MAX_BYTES,
+  error, makeSpec, turnLimits, fitsPrompt, jsonTextBytes, answerShare, canReserve, reserve, ANSWER_MAX_BYTES,
 } = require('./idea-thinking-policy.cjs');
 
+// The same words go to every employee, and an adapter checks its request size
+// against them before the session starts.
 function workerInstructions(chars) {
   return '주제에 대한 제안과 근거를 독립적으로 작성하세요. '
     + `답변은 공백을 포함해 ${String(chars).replace(/\B(?=(\d{3})+$)/g, ',')}자 이내로 쓰세요. `
     + '답변에는 본인, 직원, 모델의 이름이나 서명을 넣지 마세요.';
 }
-const turnErrors = new Set(['TIMEOUT', 'ADAPTER_ERROR', 'USAGE_INVALID', 'LIMIT_EXCEEDED']);
+const turnErrors = new Set(['TIMEOUT', 'ADAPTER_ERROR', 'USAGE_INVALID', 'LIMIT_EXCEEDED', 'PROMPT_LIMIT']);
 const terminal = state => state.phase === 'completed' || state.phase === 'failed';
 
 function freshSession(spec, seed) {
@@ -42,25 +44,72 @@ function publicResult(state) {
   });
 }
 
-// Distinct visits share this queue. Advance memory and replace the durable snapshot
-// in the same order. A failed write poisons the queue until a fresh resume/load.
+// Publish changes already waiting together. Every caller waits for its own
+// batch to reach disk before dispatching or acknowledging a finished turn.
 function checkpoints(state, save) {
   let tail = Promise.resolve();
+  let pending;
   return change => {
-    tail = tail.then(async () => {
-      const value = change(state);
-      await save(state);
-      return value;
-    });
-    return tail;
+    if (!pending) {
+      const changes = [];
+      tail = tail.then(async () => {
+        pending = null;
+        const results = changes.map(apply => apply());
+        await save(state);
+        return results;
+      });
+      pending = {changes, saved: tail};
+    }
+    const {changes, saved} = pending;
+    const index = changes.push(change) - 1;
+    return saved.then(results => results[index]);
   };
 }
 
-async function runSession({state, checkpoint, signal, guard, employeeAdapter, leaderAdapter, timers}) {
+async function runSession({state, checkpoint, signal, guard, employeeAdapter, leaderAdapter, timers, explicitDispatch}) {
   const {topic, employees, policy, employeeAnswerMaxBytes, employeeAnswerChars} = state.spec;
+  // Process-local proof that the adapter has not yet been called. After a
+  // process death every reservation in the snapshot remains fully charged.
+  const undispatched = new Map();
   function active() {
     guard();
     if (signal.aborted) throw error('CANCELLED');
+  }
+  function reserveTurn(slot, limits) {
+    if (!reserve(state, limits, slot !== 'leader')) return false;
+    undispatched.set(slot, limits);
+    return true;
+  }
+  function releaseUnused(slot) {
+    const limits = undispatched.get(slot);
+    if (!limits) return;
+    state.reserved.tokens -= limits.maxInputTokens + limits.maxOutputTokens;
+    state.reserved.costMicros -= limits.maxCostMicros;
+    undispatched.delete(slot);
+  }
+  function selectAdapter(slot, resolve) {
+    active();
+    const adapter = resolve();
+    if (typeof adapter !== 'function') throw error('ADAPTER_ERROR');
+    return request => {
+      active(); // Provider selection can synchronously change or end a login.
+      request.signal.throwIfAborted();
+      const markDispatched = () => {
+        active();
+        request.signal.throwIfAborted();
+        undispatched.delete(slot);
+      };
+      if (!explicitDispatch) {
+        markDispatched();
+        return adapter(request);
+      }
+      // Trusted two-stage adapters perform permission/availability checks before
+      // marking the exact inference call. A returned answer is always charged.
+      return Promise.resolve(adapter({...request, markDispatched})).then(result => {
+        undispatched.delete(slot);
+        return result;
+      });
+    };
   }
   async function collect() {
     const prompt = {instructions: workerInstructions(employeeAnswerChars), topic};
@@ -68,39 +117,46 @@ async function runSession({state, checkpoint, signal, guard, employeeAdapter, le
     // The leader receives the masked text, so its size decides the share. Makers
     // and models count at the widest tag, which no session tag outgrows.
     const redact = createRedactor(employees);
-    const todo = state.rows.flatMap((row, index) =>
-      row.status === 'pending' || row.status === 'running' ? [index] : []);
-    await collectParallel({items: todo, concurrency: policy.concurrency, signal,
-      visit: async (index, visitSignal) => {
-        active();
-        const ready = await checkpoint(() => {
-          if (visitSignal.aborted) return false;
-          const code = !fitsPrompt(prompt, limits) ? 'PROMPT_LIMIT'
-            : !reserve(state, limits, true) ? 'BUDGET' : null;
-          state.rows[index] = code ? {status: 'failed', code} : {status: 'running'};
-          return !code;
+    const promptFits = fitsPrompt(prompt, limits);
+    async function visit(index, visitSignal) {
+      active();
+      const ready = await checkpoint(() => {
+        if (visitSignal.aborted) return false;
+        const code = !promptFits ? 'PROMPT_LIMIT' : !reserveTurn(index, limits) ? 'BUDGET' : null;
+        state.rows[index] = code ? {status: 'failed', code} : {status: 'running'};
+        return !code;
+      });
+      if (!ready) return;
+      active();
+      const employee = employees[index];
+      let row;
+      try {
+        const text = await runTurn({
+          resolveAdapter: () => selectAdapter(index, () => employeeAdapter(employee)), prompt,
+          limits, signal: visitSignal, timeoutMs: employee.timeoutMs ?? policy.employeeTimeoutMs, timers,
         });
-        if (!ready) return;
-        active();
-        const employee = employees[index];
-        let row;
-        try {
-          const text = await runTurn({
-            adapter: request => employeeAdapter(employee)(request), prompt,
-            limits, signal: visitSignal, timeoutMs: employee.timeoutMs ?? policy.employeeTimeoutMs, timers,
-          });
-          if (typeof text !== 'string') row = {status: 'failed', code: 'INVALID_ANSWER'};
-          else if (Buffer.byteLength(text) > ANSWER_MAX_BYTES
-              || jsonTextBytes(redact(text)) > employeeAnswerMaxBytes) row = {status: 'failed', code: 'ANSWER_LIMIT'};
-          else row = {status: 'answered', text};
-        } catch (e) {
-          if (!turnErrors.has(e.code)) throw e;
-          row = {status: 'failed', code: e.code};
-        }
-        active();
-        await checkpoint(() => { state.rows[index] = row; });
-      },
-    });
+        if (typeof text !== 'string') row = {status: 'failed', code: 'INVALID_ANSWER'};
+        else if (Buffer.byteLength(text) > ANSWER_MAX_BYTES
+            || jsonTextBytes(redact(text)) > employeeAnswerMaxBytes) row = {status: 'failed', code: 'ANSWER_LIMIT'};
+        else row = {status: 'answered', text};
+      } catch (e) {
+        if (!turnErrors.has(e.code)) throw e;
+        row = {status: 'failed', code: e.code};
+      }
+      active();
+      await checkpoint(() => {
+        releaseUnused(index);
+        state.rows[index] = row;
+      });
+    }
+    let todo = state.rows.flatMap((row, index) =>
+      row.status === 'pending' || row.status === 'running' || row.code === 'BUDGET' ? [index] : []);
+    while (todo.length) {
+      await collectParallel({items: todo, concurrency: policy.concurrency, signal, visit});
+      // A factory failure may have freed room for a worker that had no turn.
+      if (!canReserve(state, limits, true)) break;
+      todo = state.rows.flatMap((row, index) => row.code === 'BUDGET' ? [index] : []);
+    }
   }
 
   try {
@@ -110,10 +166,11 @@ async function runSession({state, checkpoint, signal, guard, employeeAdapter, le
     active();
     const blind = buildBlind({topic, employees, seed: state.seed,
       answers: state.rows.map(row => row.status === 'answered' ? row.text : null)});
-    if (state.phase === 'collecting') {
+    const votes = blind.input.candidates.reduce((count, idea) => count + idea.count, 0);
+    // An older synthesizing snapshot may have counted a signature as an idea.
+    if (state.phase === 'collecting' || blind.emptyIndexes.length || votes < policy.quorum) {
       await checkpoint(() => {
         for (const index of blind.emptyIndexes) state.rows[index] = {status: 'failed', code: 'EMPTY_ANSWER'};
-        const votes = blind.input.candidates.reduce((count, idea) => count + idea.count, 0);
         if (votes < policy.quorum) finishFailed(state, 'NO_QUORUM');
         else state.phase = 'synthesizing';
       });
@@ -126,19 +183,22 @@ async function runSession({state, checkpoint, signal, guard, employeeAdapter, le
       const ready = await checkpoint(() => {
         if (signal.aborted) return false;
         if (!fitsPrompt(prompt, limits)) finishFailed(state, 'LEADER_PROMPT_LIMIT');
-        else if (!reserve(state, limits, false)) finishFailed(state, 'LEADER_BUDGET');
+        else if (!reserveTurn('leader', limits)) finishFailed(state, 'LEADER_BUDGET');
         return !terminal(state);
       });
       if (!ready) { active(); break; }
       active();
       let output;
       try {
-        output = await runTurn({adapter: request => leaderAdapter()(request), prompt,
+        output = await runTurn({resolveAdapter: () => selectAdapter('leader', leaderAdapter), prompt,
           limits, signal, timeoutMs: policy.leaderTimeoutMs, timers});
       } catch (e) {
         if (!turnErrors.has(e.code)) throw e;
         active();
-        await checkpoint(() => finishFailed(state, 'LEADER_' + e.code));
+        await checkpoint(() => {
+          releaseUnused('leader');
+          finishFailed(state, 'LEADER_' + e.code);
+        });
         break;
       }
       active();
@@ -162,13 +222,21 @@ async function runSession({state, checkpoint, signal, guard, employeeAdapter, le
       });
     }
   } catch (e) {
-    if (e.code !== 'CANCELLED' && e.code !== 'ACCOUNT_CHANGED') throw e;
-    if (!terminal(state)) await checkpoint(() => { state.phase = 'cancelled'; });
+    const modelChanged = e.code === 'LOCAL_MODEL_CHANGED';
+    if (!modelChanged && e.code !== 'CANCELLED' && e.code !== 'ACCOUNT_CHANGED') throw e;
+    if (!terminal(state) && state.phase !== 'cancelled') await checkpoint(() => {
+      for (const slot of undispatched.keys()) {
+        releaseUnused(slot);
+        if (slot !== 'leader') state.rows[slot] = {status: 'pending'};
+      }
+      state.phase = 'cancelled';
+    });
     guard();
+    if (modelChanged) throw e;
   }
 }
 
-function createIdeaThinking({store, currentAccount, resolveEmployee, resolveLeader, timers,
+function createIdeaThinking({store, currentAccount, resolveEmployee, resolveLeader, timers, explicitDispatch = false,
   createSeed = () => randomBytes(32).toString('hex')}) {
   async function execute(args, start) {
     const memberId = args.account?.memberId;
@@ -184,20 +252,27 @@ function createIdeaThinking({store, currentAccount, resolveEmployee, resolveLead
     guard();
     const signal = args.signal === undefined ? loginSignal : AbortSignal.any([loginSignal, args.signal]);
     const spec = start ? makeSpec(args) : null;
-    const result = await store.withSession(memberId, args.sessionId, async ({load, save}) => {
-      const existing = await load();
+    const result = await store.withSession(memberId, args.sessionId, async tx => {
+      const {save} = tx;
+      const existing = Object.hasOwn(tx, 'initialState') ? tx.initialState : await tx.load();
       guard();
       if (start && existing) throw error('ALREADY_EXISTS');
       if (!start && !existing) throw error('SESSION_NOT_FOUND');
       const state = existing ?? freshSession(spec, createSeed());
       if (state.version !== 1) throw error('STATE_VERSION');
       if (!['collecting', 'synthesizing', 'cancelled', 'completed', 'failed'].includes(state.phase)) throw error('INVALID_STATE');
+      // A snapshot saved before answer shares existed resumes with the share its
+      // spec implies, so the length request and the leader-size check still hold.
+      if (!terminal(state) && !(Number.isSafeInteger(state.spec.employeeAnswerMaxBytes)
+          && Number.isSafeInteger(state.spec.employeeAnswerChars))) {
+        Object.assign(state.spec, answerShare(state.spec.topic, state.spec.employees, state.spec.policy));
+      }
       const checkpoint = checkpoints(state, save);
       if (start) await save(state);
       if (!terminal(state)) {
-        await runSession({state, checkpoint, signal, guard, timers,
-          employeeAdapter: employee => { guard(); return resolveEmployee(account, structuredClone(employee)); },
-          leaderAdapter: () => { guard(); return resolveLeader(account); }});
+        await runSession({state, checkpoint, signal, guard, timers, explicitDispatch,
+          employeeAdapter: employee => resolveEmployee(account, structuredClone(employee)),
+          leaderAdapter: () => resolveLeader(account)});
       }
       guard();
       return publicResult(state);
@@ -208,4 +283,4 @@ function createIdeaThinking({store, currentAccount, resolveEmployee, resolveLead
   return {start: args => execute(args, true), resume: args => execute(args, false)};
 }
 
-module.exports = {createIdeaThinking};
+module.exports = {createIdeaThinking, publicResult, workerInstructions};

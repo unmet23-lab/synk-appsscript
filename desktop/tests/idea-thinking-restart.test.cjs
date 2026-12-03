@@ -16,7 +16,15 @@ const employees = [
   { id: 'east', name: '소담', model: '동쪽모델' },
   { id: 'west', name: '단비', model: '서쪽모델' },
 ];
-const answers = { east: '수요를 조사합니다.', west: '소규모 시제품을 만듭니다.' };
+const parallelEmployees = [
+  ...employees,
+  { id: 'north', name: '소리', model: '북쪽모델' },
+  { id: 'south', name: '다정', model: '남쪽모델' },
+];
+const answers = {
+  east: '수요를 조사합니다.', west: '소규모 시제품을 만듭니다.',
+  north: '고객과 인터뷰합니다.', south: '예상 비용을 비교합니다.',
+};
 const policy = {
   concurrency: 1, quorum: 2,
   employeeInputTokens: 1024, employeeOutputTokens: 32, employeeCostMicros: 5,
@@ -40,6 +48,10 @@ function fakeEngine(root, pauseAt) {
     if (id === 'leader') leaderInputs.push(prompt);
     if (id === pauseAt) {
       process.send({ entered: id, calls, leaderInputs });
+      await new Promise(() => {});
+    }
+    if (pauseAt === 'south' && (id === 'west' || id === 'north')) {
+      // The fourth employee can only enter after the first employee's answer is durable.
       await new Promise(() => {});
     }
   }
@@ -68,9 +80,10 @@ async function childMain(root, pauseAt, cost) {
   process.on('message', () => {}); // Keep IPC alive while a fake turn is parked.
   try {
     const { engine } = fakeEngine(root, pauseAt);
+    const parallel = pauseAt === 'south';
     await engine.start({
-      ...session, topic: '첫 실험을 제안해 주세요.', employees,
-      policy: { ...policy, totalCostMicros: Number(cost) },
+      ...session, topic: '첫 실험을 제안해 주세요.', employees: parallel ? parallelEmployees : employees,
+      policy: { ...policy, concurrency: parallel ? 3 : policy.concurrency, totalCostMicros: Number(cost) },
     });
     process.send({ error: 'Session ended before the intended crash point' });
   } catch (err) {
@@ -152,6 +165,21 @@ if (process.argv[2] === '--idea-crash-child') {
         const text = answers[employee.id];
         assert.deepEqual(restored, { ...blind, text, blindText: blind.text, sources: [{ ...employee, text }] });
       }
+    });
+  });
+
+  test('hard kill with three active employees resumes only the three uncertain calls, preserving the batch reservation', async () => {
+    await crashDuring('south', 100, ({ saved, handshake, resumed, outcome }) => {
+      assert.deepEqual(handshake.calls.slice().sort(), ['east', 'north', 'south', 'west']);
+      assert.equal(saved.spec.policy.concurrency, 3);
+      assert.deepEqual(saved.rows.map(row => row.status), ['answered', 'running', 'running', 'running']);
+      assert.equal(saved.rows[0].text, answers.east);
+      assert.deepEqual(saved.reserved, expectedReservation(4, 0));
+      assert.deepEqual(resumed.calls.slice(0, -1).sort(), ['north', 'south', 'west']);
+      assert.equal(resumed.calls.at(-1), 'leader');
+      assert.equal(outcome.phase, 'completed');
+      assert.deepEqual(outcome.reserved, expectedReservation(7, 1));
+      assert.equal(outcome.result.candidates.length, parallelEmployees.length);
     });
   });
 

@@ -114,6 +114,35 @@ test('가릴 내용을 제거한 후 기호만 있는 답과 숫자 의견을 �
   assert.equal(isEmptyAnswer('👍', redact), false);
 });
 
+test('자기소개, 서명, 보낸이만 적은 세 답변은 모두 정족수에서 빠진다', () => {
+  const { input, emptyIndexes } = blind({ answers: [
+    '안녕하세요. 저는 김푸름입니다.', '작성자: **Billie** (Claude Sonnet)', '정서윤 드림',
+  ] });
+  assert.deepEqual(emptyIndexes, [0, 1, 2]);
+  assert.deepEqual(input.candidates, []);
+  assert.equal(isEmptyAnswer("I'm Billie.", createRedactor(employees)), true);
+});
+
+test('저자 메일 링크의 별칭, 주소, 제목과 질의는 팀장에게 전달되지 않는다', () => {
+  const person = { id: 'desk-one', name: '이솔', model: 'Gemini' };
+  const { input, emptyIndexes } = blind({ employees: [person, employees[1]], answers: [
+    '작성자: 이솔 <이솔@office.test>',
+    '오전 창구를 연다. [동쪽 디자인 담당](mailto:billie@office.test?subject=내서명 "고유 호칭")',
+  ] });
+  assert.deepEqual(emptyIndexes, [0]);
+  assert.deepEqual(input.candidates, [{ label: 'A', text: '오전 창구를 연다. …', count: 1 }]);
+  assert.equal(createRedactor([person])('[문의](mailto:help@service.test?subject=예약)'), '[문의](mailto:help@service.test?subject=예약)');
+});
+
+test('별도 줄의 서명을 빼고 동일 제안을 묶으며, 같은 줄의 구체적인 의견은 보존한다', () => {
+  const { input } = blind({ answers: [
+    '저는 김푸름입니다.\n모바일 창구를 연다.', '모바일 창구를 연다.\n— Billie',
+    '저는 정서윤입니다. 야간 접수를 우선합니다.',
+  ] });
+  assert.ok(input.candidates.some(c => c.count === 2 && c.text === '모바일 창구를 연다.'));
+  assert.ok(input.candidates.some(c => c.count === 1 && c.text.endsWith('야간 접수를 우선합니다.')));
+});
+
 test('출처 매핑에는 각 후보 작성자의 실제 아이디, 이름, 모델과 쓴 그대로의 답만 복원된다', () => {
   const { input, sources, originals } = blind();
   for (const { label, text } of input.candidates) {

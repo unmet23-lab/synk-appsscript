@@ -27,11 +27,13 @@ async function regularFile(file) {
   return stat;
 }
 
-async function checkedDirectory(dir, recursive = false) {
-  try {
-    await fs.mkdir(dir, {recursive, mode: 0o700});
-  } catch (e) {
-    if (e.code !== 'EEXIST') throw e;
+async function checkedDirectory(dir, create, recursive = false) {
+  if (create) {
+    try {
+      await fs.mkdir(dir, {recursive, mode: 0o700});
+    } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+    }
   }
   if (!(await fs.lstat(dir)).isDirectory()) throw error('STORE_PATH');
   return fs.realpath(dir);
@@ -40,7 +42,9 @@ async function checkedDirectory(dir, recursive = false) {
 // This database stores no application data. SQLite holds a nonblocking OS file
 // lock until close or process exit. No stale owner file ever has to be removed.
 function acquire(file) {
-  const db = new DatabaseSync(file);
+  // SQLite also reserves space for its journal suffix. A normal Windows path
+  // near MAX_PATH can fail even though Node can create the snapshot directory.
+  const db = new DatabaseSync(path.toNamespacedPath(file));
   try {
     db.exec('BEGIN IMMEDIATE');
     return db;
@@ -58,23 +62,27 @@ function encode(memberId, sessionId, state) {
         ['undefined', 'function', 'symbol', 'bigint'].includes(typeof value)) throw error('STORE_STATE');
     return value;
   });
-  const saved = JSON.parse(json);
-  if (!record(saved)) throw error('STORE_STATE');
-  const bytes = Buffer.from(JSON.stringify({
-    version: 1, memberId, sessionId, checksum: digest(json), state: saved,
-  }));
+  if (!json.startsWith('{')) throw error('STORE_STATE'); // e.g. a root toJSON returning a scalar
+  // Both fragments are already valid JSON. Embed the serialized state directly
+  // to retain the v1 envelope and avoid parsing and re-encoding every answer.
+  const header = JSON.stringify({version: 1, memberId, sessionId, checksum: digest(json)});
+  const bytes = Buffer.from(header.slice(0, -1) + ',"state":' + json + '}');
   if (bytes.length > MAX_SNAPSHOT_BYTES) throw error('STORE_SIZE');
   return bytes;
 }
 
-async function readSnapshot(file, memberId, sessionId) {
+async function readBytes(file) {
   const stat = await regularFile(file);
   if (!stat) return null;
   if (stat.size > MAX_SNAPSHOT_BYTES) throw error('STORE_SIZE');
+  return fs.readFile(file);
+}
+
+function decode(bytes, memberId, sessionId) {
+  if (bytes === null) return null;
   let envelope;
-  const text = await fs.readFile(file, 'utf8');
   try {
-    envelope = JSON.parse(text);
+    envelope = JSON.parse(bytes.toString('utf8'));
   } catch {
     throw error('STORE_CORRUPT');
   }
@@ -94,8 +102,11 @@ async function removeStagingFile(file) {
 const RENAME_RETRY_MS = [10, 20, 40, 80, 160, 320, 640, 640];
 const transientRename = new Set(['EPERM', 'EACCES', 'EBUSY']);
 
-async function renameWithRetry(from, to) {
+// Every attempt first proves the committed file is still the one this lock
+// owner wrote, so a retry never replaces bytes someone else changed.
+async function renameWithRetry(from, to, verifyCurrent) {
   for (let attempt = 0; ; attempt++) {
+    await verifyCurrent();
     try {
       return await fs.rename(from, to);
     } catch (e) {
@@ -105,7 +116,7 @@ async function renameWithRetry(from, to) {
   }
 }
 
-async function replaceSnapshot(dir, temp, file, bytes) {
+async function replaceSnapshot(dir, temp, file, bytes, verifyCurrent) {
   const handle = await fs.open(temp, 'wx', 0o600);
   try {
     try {
@@ -114,15 +125,18 @@ async function replaceSnapshot(dir, temp, file, bytes) {
     } finally {
       await handle.close();
     }
-    await renameWithRetry(temp, file);
+    // A status reader holding the old file open can also deny the replacement.
+    // Never unlink the old snapshot.
+    await renameWithRetry(temp, file, verifyCurrent);
     // Windows cannot open a directory as a FileHandle. The old or new complete
     // file is visible after a process exit on either platform.
     if (process.platform !== 'win32') {
       const directory = await fs.open(dir, 'r');
       try { await directory.sync(); } finally { await directory.close(); }
     }
-  } finally {
+  } catch (e) {
     await fs.rm(temp, {force: true});
+    throw e;
   }
 }
 
@@ -130,18 +144,35 @@ function createIdeaStore(root) {
   if (typeof root !== 'string' || !path.isAbsolute(root)) throw error('STORE_PATH');
   const location = path.resolve(root);
 
-  async function withSession(memberId, sessionId, work) {
+  async function sessionDirectory(memberId, sessionId, create) {
     checkId(memberId);
     checkId(sessionId);
-    if (typeof work !== 'function') throw error('STORE_CALLBACK');
-    const base = await checkedDirectory(location, true);
+    const base = await checkedDirectory(location, create, true);
     // Hash the exact IDs separately: Windows filenames fold case and reserve
     // device names. Two accounts differing only in case still get distinct files.
     const member = path.join(base, 'm-' + digest(memberId));
     const dir = path.join(member, 's-' + digest(sessionId));
-    if (await checkedDirectory(member) !== member || await checkedDirectory(dir) !== dir) {
+    if (await checkedDirectory(member, create) !== member || await checkedDirectory(dir, create) !== dir) {
       throw error('STORE_PATH');
     }
+    return dir;
+  }
+
+  // A status reader sees one complete rename, even while the engine holds the
+  // writer lock. It neither creates folders nor cleans the writer's staging file.
+  async function readSession(memberId, sessionId) {
+    try {
+      const dir = await sessionDirectory(memberId, sessionId, false);
+      return decode(await readBytes(path.join(dir, 'snapshot.json')), memberId, sessionId);
+    } catch (e) {
+      if (e.code === 'ENOENT') return null;
+      throw e;
+    }
+  }
+
+  async function withSession(memberId, sessionId, work) {
+    if (typeof work !== 'function') throw error('STORE_CALLBACK');
+    const dir = await sessionDirectory(memberId, sessionId, true);
     const file = path.join(dir, 'snapshot.json');
     const temp = path.join(dir, 'snapshot.next');
     const lock = path.join(dir, 'writer.sqlite');
@@ -164,12 +195,24 @@ function createIdeaStore(root) {
     };
     try {
       await verifyDirectory();
-      await readSnapshot(file, memberId, sessionId);
+      let committed = await readBytes(file);
+      const initialState = decode(committed, memberId, sessionId);
+      async function verifyCurrent() {
+        await verifyDirectory();
+        const current = await readBytes(file);
+        // Only this lock owner may replace the file. Compare all bytes, even
+        // for a valid foreign replacement or a same-length change on coarse clocks.
+        if (current === null ? committed !== null : committed === null || !current.equals(committed)) {
+          throw error('STORE_CORRUPT');
+        }
+      }
       await removeStagingFile(temp);
       return await work({
+        initialState,
         load: () => enqueue(async () => {
-          await verifyDirectory();
-          return readSnapshot(file, memberId, sessionId);
+          await verifyCurrent();
+          // The bytes have already been validated. Give each caller its own object.
+          return committed === null ? null : JSON.parse(committed.toString('utf8')).state;
         }),
         save(state) {
           if (!active) return Promise.reject(error('STORE_CLOSED'));
@@ -177,8 +220,8 @@ function createIdeaStore(root) {
           const bytes = encode(memberId, sessionId, state);
           return enqueue(async () => {
             await verifyDirectory();
-            await readSnapshot(file, memberId, sessionId);
-            await replaceSnapshot(dir, temp, file, bytes);
+            await replaceSnapshot(dir, temp, file, bytes, verifyCurrent);
+            committed = bytes;
           });
         },
       });
@@ -187,7 +230,7 @@ function createIdeaStore(root) {
       try { await tail; } finally { db.close(); }
     }
   }
-  return {withSession};
+  return {withSession, readSession};
 }
 
 module.exports = {createIdeaStore};

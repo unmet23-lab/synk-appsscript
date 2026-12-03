@@ -1,5 +1,6 @@
 'use strict';
 
+const systemTimers = { setTimeout, clearTimeout, now: () => performance.now() };
 const usageFields = [
   ['inputTokens', 'maxInputTokens'],
   ['outputTokens', 'maxOutputTokens'],
@@ -26,10 +27,10 @@ function turnValue(response, limits) {
   return response.value;
 }
 
-async function runTurn({ adapter, prompt, limits, signal, timeoutMs, timers = globalThis }) {
+async function runTurn({ adapter, resolveAdapter, prompt, limits, signal, timeoutMs, timers = systemTimers }) {
   if (signal?.aborted) throw error('CANCELLED');
-  if (typeof adapter !== 'function' || !prompt || typeof prompt !== 'object' || Array.isArray(prompt)) {
-    throw new TypeError('A turn needs an adapter and a prompt object');
+  if (typeof (resolveAdapter ?? adapter) !== 'function' || !prompt || typeof prompt !== 'object' || Array.isArray(prompt)) {
+    throw new TypeError('A turn needs an adapter or adapter factory and a prompt object');
   }
   if (!Number.isInteger(timeoutMs) || timeoutMs < 1 || timeoutMs > 2_147_483_647) {
     throw new RangeError('timeoutMs must fit a positive Node.js timer');
@@ -42,6 +43,13 @@ async function runTurn({ adapter, prompt, limits, signal, timeoutMs, timers = gl
   const stop = new AbortController();
   const request = { prompt: structuredClone(prompt), signal: stop.signal, limits: Object.freeze(caps) };
   const cancelled = () => stop.abort(error('CANCELLED'));
+  const expired = () => stop.abort(error('TIMEOUT'));
+  // Manual schedulers without a clock advance only when their timer callback runs.
+  const deadline = timers.now ? timers.now() + timeoutMs : null;
+  function checkActive() {
+    if (!stop.signal.aborted && deadline !== null && timers.now() >= deadline) expired();
+    if (stop.signal.aborted) throw stop.signal.reason;
+  }
   let interrupt;
   const interrupted = new Promise((_, reject) => {
     interrupt = () => reject(stop.signal.reason);
@@ -50,19 +58,26 @@ async function runTurn({ adapter, prompt, limits, signal, timeoutMs, timers = gl
   signal?.addEventListener('abort', cancelled, { once: true });
   let timer;
   try {
-    timer = timers.setTimeout(() => stop.abort(error('TIMEOUT')), timeoutMs);
+    timer = timers.setTimeout(expired, timeoutMs);
     const call = Promise.resolve().then(() => {
-      if (stop.signal.aborted) throw stop.signal.reason;
-      return adapter(request);
+      checkActive();
+      const run = resolveAdapter ? resolveAdapter() : adapter;
+      // The synchronous host lookup can outlive the deadline or invalidate the login.
+      checkActive();
+      return run(request);
     }).then(response => {
-      if (stop.signal.aborted) throw stop.signal.reason;
+      checkActive();
       return turnValue(response, caps);
-    }, () => {
+    }, cause => {
       // Never forward a provider error containing private prompt or account text.
-      throw stop.signal.reason ?? error('ADAPTER_ERROR');
+      checkActive();
+      const code = cause?.code;
+      throw error(code === 'PROMPT_LIMIT' || code === 'LOCAL_MODEL_CHANGED' ? code : 'ADAPTER_ERROR');
     });
     // Attach handlers even when an adapter ignores the signal and rejects later.
-    return await Promise.race([interrupted, call]);
+    const value = await Promise.race([interrupted, call]);
+    checkActive();
+    return value;
   } finally {
     timers.clearTimeout(timer);
     stop.signal.removeEventListener('abort', interrupt);

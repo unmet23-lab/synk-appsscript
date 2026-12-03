@@ -1,0 +1,35 @@
+#portal-entry .idea-panel {
+  box-sizing: border-box; width: min(100%, 46rem); padding: 14px 16px;
+  border: 1px solid var(--hair, rgba(244, 243, 239, 0.16)); border-radius: 10px;
+  background: #0a0b0e; color: var(--paper, #f4f3ef); overflow-wrap: anywhere;
+}
+#portal-entry .idea-panel > * + * { margin-top: 10px; }
+#portal-entry .idea-panel section { margin-top: 14px; }
+#portal-entry .idea-panel details {
+  margin-top: 12px; padding: 10px 12px; border-radius: 8px;
+  border: 1px solid var(--hair, rgba(244, 243, 239, 0.16)); background: rgba(255, 255, 255, 0.03);
+}
+#portal-entry :is(.idea-panel, .idea-panel details)[open] { border-color: var(--hair-strong, rgba(244, 243, 239, 0.32)); }
+#portal-entry .idea-panel summary { padding: 4px 0; cursor: pointer; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--paper, #f4f3ef); }
+#portal-entry :is(.idea-panel, .idea-panel details)[open] > summary { padding-bottom: 8px; border-bottom: 1px solid var(--hair, rgba(244, 243, 239, 0.14)); }
+#portal-entry .idea-panel :is(h3, h4) { margin: 14px 0 6px; font-size: 12px; font-weight: 600; line-height: 1.4; color: var(--dim, rgba(244, 243, 239, 0.76)); }
+#portal-entry .idea-panel p { margin: 8px 0 0; font-size: 13.5px; line-height: 1.6; color: var(--paper, #f4f3ef); }
+#portal-entry .idea-panel :is(ul, ol) {
+  margin: 8px 0 12px; padding-left: 20px; display: grid; gap: 8px;
+  font-size: 13.5px; line-height: 1.55; color: var(--dim, rgba(244, 243, 239, 0.86));
+}
+#portal-entry .idea-panel textarea {
+  box-sizing: border-box; width: 100%; min-height: 84px; margin-top: 10px; padding: 10px 12px;
+  border: 1px solid var(--hair-strong, rgba(244, 243, 239, 0.24)); border-radius: 8px;
+  background: #050608; color: var(--paper, #f4f3ef); font: inherit; font-size: 13.5px; line-height: 1.5; resize: vertical;
+}
+#portal-entry .idea-panel button {
+  min-height: 36px; padding: 6px 14px; border: 1px solid var(--hair-strong, rgba(244, 243, 239, 0.3));
+  border-radius: 8px; background: rgba(255, 255, 255, 0.07); color: var(--paper, #f4f3ef); font: inherit; font-size: 13px; font-weight: 500; cursor: pointer;
+}
+#portal-entry .idea-panel [data-idea-role='first-choice'] {
+  padding: 8px 12px; border: 1px solid var(--hair-strong, rgba(244, 243, 239, 0.28)); border-left: 3px solid var(--paper, #f4f3ef);
+  border-radius: 6px; background: rgba(244, 243, 239, 0.09); color: var(--paper, #f4f3ef); font-weight: 600;
+}
+#portal-entry .idea-panel button[data-idea-role='first-choice'] { padding: 6px 14px; border: 1px solid var(--paper, #f4f3ef); border-radius: 8px; background: var(--paper, #f4f3ef); color: #0a0b0e; }
+#portal-entry .idea-panel :is(summary, textarea, button):focus-visible { outline: 2px solid var(--paper, #f4f3ef); outline-offset: 2px; }

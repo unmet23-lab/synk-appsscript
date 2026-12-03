@@ -22,7 +22,8 @@ function source(start) {
   return lines.slice(i, end + 1).join('\n');
 }
 
-const CHANNELS = ['snapshot', 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen'].map(c => `synk:office-${c}`);
+const IDEA_ACTIONS = ['snapshot', 'start', 'resume', 'cancel'];
+const CHANNELS = ['snapshot', ...IDEA_ACTIONS.map(action => 'idea-' + action), 'task-submit', 'mail-connect', 'mail-disconnect', 'mail-open', 'mail-more', 'task-action', 'feature-snapshot', 'feature-action', 'watch', 'department-save', 'department-remove', 'session-assign', 'settings-save', 'roots-add', 'roots-remove', 'seen'].map(c => `synk:office-${c}`);
 const YUHO = { synk_user_id: 'owner-1234567890', display_name: '유호' };
 const OTHER = { synk_user_id: 'tester-1234567890', display_name: '시험 계정' };
 const S1 = '00000001-0000-4000-8000-000000000001';
@@ -41,6 +42,13 @@ test('every synk:office-* channel is in handlers, on one line, and goes through 
   assert.deepEqual(found, CHANNELS, 'exactly the agreed channels, in the handlers object');
   for (const channel of CHANNELS) {
     const line = block.find(l => l.startsWith(`    '${channel}':`));
+    if (channel.startsWith('synk:office-idea-')) {
+      const action = channel.slice('synk:office-idea-'.length);
+      const call = action === 'start' ? "topic=>officeIdeaCall('start',topic)" : `()=>officeIdeaCall('${action}')`;
+      assert.equal(line.trim(), `'${channel}':${call},`);
+      assert.match(source('function officeIdeaCall('), /return officeCall\(\(_office, account\) => \{/);
+      continue;
+    }
     assert.match(line, /^ {4}'synk:office-[a-z-]+':(\(\)|[A-Za-z]+|\([A-Za-z,]+\))=>officeCall\(.*\),$/, `${channel} goes through officeCall on one line`);
   }
   const literals = [...main.matchAll(/'synk:office-[a-z-]+'/g)].map(m => m[0].slice(1, -1));
@@ -260,11 +268,11 @@ test('roots: adding opens the chooser and hands over the one chosen folder; remo
 
 test('an account change or sign-out reaches the office, a same-account renewal does not clear it, and quitting closes it', () => {
   const changed = [];
-  let identityRefreshes = 0, cardRefreshes = 0;
+  let identityRefreshes = 0, cardRefreshes = 0, ideaRefreshes = 0;
   const ctx = {
     careNotifications: null, pulseApp: null, workspaceApp: null, followWorkspaceNow() {}, syncCompanyEntry() {}, scheduleHiddenAuthRetry() {}, syncTrayApps: async () => {},
     window: null, trustedEntry: () => false, entry: '', runtime: { clientId: 'platform' },
-    renewing: null, renewingAccount: () => ctx.renewing,
+    renewing: null, renewingAccount: () => ctx.renewing, ideaOffice: null,
     estimateWindow: null, billingAssistant: null, officeService: null, officeEmployeeTasks:null, cardReconciliation:null, chatgptConnection: null, solioBackupService: null, solioBizplanService: null, solioBackupSweep: () => {}, pcProfileWarm: () => {}, workflowBoardSweep: () => {},
   };
   vm.runInNewContext([source('const officeAccountOf='), source('const officeLoginOf='), source('function publishAuthState(state){')].join('\n'), ctx);
@@ -272,6 +280,7 @@ test('an account change or sign-out reaches the office, a same-account renewal d
   assert.deepEqual(changed, [], 'nothing to tell before the office exists');
   ctx.officeService = { accountChanged: a => changed.push(a === null ? null : plain(a)) };
   ctx.cardReconciliation = { sync: () => { cardRefreshes++; } };
+  ctx.ideaOffice = { loginChanged: () => { ideaRefreshes++; } };
   ctx.chatgptConnection = { accountChanged: () => { identityRefreshes++; } };
   ctx.publishAuthState(signedIn(YUHO));
   ctx.publishAuthState(signedIn(OTHER));
@@ -286,6 +295,7 @@ test('an account change or sign-out reaches the office, a same-account renewal d
   assert.deepEqual(changed, [{ ...YUHO, sessionGeneration: 1 }, { ...OTHER, sessionGeneration: 1 }, { synk_user_id: OTHER.synk_user_id, sessionGeneration: 1 }, null, null, { ...YUHO, sessionGeneration: 2 }]);
   assert.equal(cardRefreshes, changed.length, 'each published account transition reaches card reconciliation');
   assert.equal(identityRefreshes, changed.length, 'each published account transition reaches the identity connection');
+  assert.equal(ideaRefreshes, changed.length, 'each published account transition reaches the idea session');
 
   const quit = [];
   const closed = [];
@@ -315,7 +325,7 @@ function bridge() {
 test('preload exposes exactly the office bridge, frozen, and rebuilds every argument', async () => {
   const { office, calls, listeners } = bridge();
   assert.ok(Object.isFrozen(office));
-  assert.deepEqual(Object.keys(office), ['snapshot','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'onChanged']);
+  assert.deepEqual(Object.keys(office), ['snapshot','ideaSnapshot','ideaStart','ideaResume','ideaCancel','connectMail','disconnectMail','openMailResult','moreMail','submitTask', 'taskAction', 'featureSnapshot', 'featureAction', 'watch', 'saveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'addRoot', 'removeRoot', 'seen', 'onChanged']);
   const last = () => calls.at(-1);
   const refused = async (p, why) => { const before = calls.length; assert.deepEqual(plain(await p), { ok: false, code: 'VALUE' }, why); assert.equal(calls.length, before, `${why}: nothing crosses`); };
 
@@ -509,6 +519,7 @@ test('the running app opens no window for an --office-unhook second instance and
 function wired({ packaged, shipped }) {
   const ctx = {
     officeTasks:()=>null,
+    officeTaskSource: false,
     packaged, officeShipped: shipped, smoke: false, runtime: { clientId: 'platform', mode: 'release' }, status: signedIn(YUHO),
     paths: [], loads: 0, offices: [], calls: [],
     accountStatus: () => ctx.status, renewingAccount: () => null,
@@ -528,7 +539,7 @@ function wired({ packaged, shipped }) {
   const handlerLines = lines.slice(start).filter(l => /^ {4}'synk:office-/.test(l));
   vm.runInNewContext([
     source('const officeOff='), source('let officeService=null,officeLoading=null;'), source('const officeAccountOf='), source('const officeLoginOf='), source('function office(){'),
-    source('async function officeWithTasks('),source('async function officeCall(work){'), `globalThis.handlers=({\n${handlerLines.join('\n')}\n});`,
+    source('async function officeWithTasks('), source('async function officeCall(work){'), source('function officeIdeaCall('), `globalThis.handlers=({\n${handlerLines.join('\n')}\n});`,
   ].join('\n'), ctx);
   return ctx;
 }
@@ -552,7 +563,7 @@ test('the office ships on (officeShipped), and a packaged build with the switch 
   assert.equal(room.scene({ ok: false, code: 'NOT_AVAILABLE' }, Date.now(), null).visible, false);
   for (const [label, options] of [['source run', { packaged: false, shipped: false }], ['packaged, office shipped', { packaged: true, shipped: true }]]) {
     const on = wired(options);
-    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature)-/.test(channel), `${label}: ${channel}`);
+    for (const channel of CHANNELS) assert.equal((await ask(on, channel)).ok, !/^synk:office-(task|mail|feature|idea)-/.test(channel), `${label}: ${channel}`);
     assert.deepEqual([on.loads, on.offices.length], [1, 1], `${label}: one office`);
     assert.deepEqual(on.calls, ['snapshot', 'watch', 'officeSaveDepartment', 'removeDepartment', 'assign', 'saveSettings', 'officeAddRoot', 'officeRemoveRoot', 'seen'], label);
   }

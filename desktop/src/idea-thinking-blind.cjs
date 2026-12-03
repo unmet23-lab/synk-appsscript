@@ -162,8 +162,14 @@ function createRedactor(employees) {
     if (normalized.includes('@')) {
       normalized = normalized.replace(email, address => {
         const folded = address.toLowerCase();
-        return mailboxNames.some(name => folded.includes(name)) ? '…' : address;
+        const matches = mailboxNames.some(name => folded.includes(name)) || (re && address.search(re) !== -1);
+        return matches ? '…' : address;
       });
+      // A mailto signature can put another alias in its caption, title or query.
+      // Only links to a mailbox masked above contain the replacement marker.
+      normalized = normalized.replace(/mailto:…(?:[?#][^\s()<>]*)?/giu, '…')
+        .replace(/\[[^\[\]\r\n]*\]\(<?…>?(?:[ \t]+(?:"[^"\r\n]*"|'[^'\r\n]*'))?\)/gu, '…')
+        .replace(/<…>/gu, '…');
     }
     let masked = '';
     let last = 0;
@@ -186,9 +192,34 @@ function hasContent(text) {
   return /[\p{L}\p{N}\p{S}]/u.test(text);
 }
 
-// An answer that is only names, people or makers alike, says nothing.
+// A tag the redactor wrote ("[회사1]", widest "[회사99999]"). Tags typed into an
+// answer were already turned into "(회사1)", so only real ones match.
+const SHOWN_TAG = /\[(?:회사|모델)\d+\]/gu;
+const SIGN_INTRO = /^(?:안녕하세요[.!]?\s*)?(?:저는\s*)?(?:AI\s*직원\s*)?…(?:\s+…)*\s*(?:입니다|이에요|예요|드림|올림)[.!]?$/iu;
+const SIGN_BYLINE = /^(?:작성자|서명|직원|모델|author|model|by|from|I am|I['’]m)\s+…(?:\s+…)*[.!]?$/iu;
+
+// A masked line that only introduces or signs for its writer. Makers and
+// models count as masked whatever tag they carry. A sentence that also makes a
+// proposal stays, even when it starts with the worker's introduction.
+function isByline(masked) {
+  const line = masked.replace(SHOWN_TAG, '…');
+  if (!line.includes('…')) return false;
+  const signature = line.replace(/[*_`#<>()[\]:—–-]+/gu, ' ').trim().replace(/\s+/gu, ' ');
+  return !hasContent(signature) || SIGN_INTRO.test(signature) || SIGN_BYLINE.test(signature);
+}
+
+// Drops whole attribution lines, judged on each line as `redact` masks it. The
+// kept lines are returned unmasked, so every later pass masks the same text.
+function withoutBylines(text, redact = cleanText) {
+  const lines = cleanText(text).split(/\r?\n/u);
+  const kept = lines.filter(line => !isByline(redact(line)));
+  return kept.length === lines.length ? text : kept.join('\n');
+}
+
+// An answer that is only names, people or makers alike, or only signs for its
+// writer, says nothing.
 function isEmptyAnswer(value, redact = cleanText) {
-  return typeof value !== 'string' || !hasContent(redact(value, blankTag));
+  return typeof value !== 'string' || !hasContent(redact(withoutBylines(value, redact), blankTag));
 }
 
 function labelAt(index) {
@@ -221,7 +252,7 @@ function buildBlind({ topic, employees, answers, seed }) {
   const found = new Map();
   const note = (kind, key) => { found.set(key, kind); return ''; };
   redact(topic, note);
-  for (const index of said) redact(answers[index], note);
+  for (const index of said) redact(withoutBylines(answers[index], redact), note);
   const tags = new Map();
   const counts = { company: 0, model: 0 };
   [...found].map(([key, kind]) => ({ key, kind, rank: createHmac('sha256', seed).update('name\0' + key).digest('hex') }))
@@ -232,7 +263,7 @@ function buildBlind({ topic, employees, answers, seed }) {
   const groups = new Map();
   for (const index of said) {
     const answer = answers[index];
-    const text = redact(answer, tag);
+    const text = redact(withoutBylines(answer, redact), tag);
     // Compare conservative text equivalence. "C++" and "C#" must stay separate.
     const key = text.toLowerCase().replace(/\s+/gu, ' ').replace(/[.。]+$/u, '').trimEnd();
     const original = answer.trim();

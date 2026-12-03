@@ -104,6 +104,86 @@ test('timeout aborts only its own signal and releases an unresponsive turn', asy
   assert.equal(getEventListeners(ctrl.signal, 'abort').length, 0);
 });
 
+for (const elapsed of [99, 100, 101]) {
+  test('uses the elapsed deadline for a response at ' + elapsed + 'ms before the timer runs', async () => {
+    const timers = clock();
+    let now = 700, child;
+    timers.now = () => now;
+    const job = turn({ timers, timeoutMs: 100, adapter({ signal }) {
+      child = signal;
+      now += elapsed; // Synchronous work returns before the event loop serves its overdue timer.
+      return { value: '응답', usage };
+    } });
+    if (elapsed < 100) {
+      assert.equal(await job, '응답');
+      assert.equal(child.aborted, false);
+    } else {
+      await assert.rejects(job, { code: 'TIMEOUT' });
+      assert.equal(child.reason.code, 'TIMEOUT');
+    }
+    assert.equal(timers.pending.size, 0);
+  });
+}
+
+test('a late adapter error before the timer callback counts as a timeout', async () => {
+  const timers = clock();
+  let now = 0;
+  timers.now = () => now;
+  await assert.rejects(turn({ timers, adapter() { now = 101; throw new Error('too late'); } }),
+    { code: 'TIMEOUT' });
+});
+
+test('does not dispatch a turn whose deadline expired in the microtask queue', async () => {
+  const timers = clock();
+  let now = 0, calls = 0;
+  timers.now = () => now;
+  const job = turn({ timers, adapter() { calls++; } });
+  now = 101;
+  await assert.rejects(job, { code: 'TIMEOUT' });
+  assert.equal(calls, 0);
+});
+
+test('a synchronous adapter factory resolves once and receives no private prompt arguments', async () => {
+  let selections = 0;
+  const value = await turn({
+    adapter: undefined,
+    resolveAdapter(...args) {
+      assert.equal(args.length, 0);
+      selections++;
+      return ({ prompt }) => ({ value: prompt.topic, usage });
+    },
+  });
+  assert.equal(value, '기획');
+  assert.equal(selections, 1);
+});
+
+test('a deadline reached while selecting the employee prevents the actual dispatch', async () => {
+  const timers = clock();
+  let now = 0, dispatches = 0;
+  timers.now = () => now;
+  await assert.rejects(turn({
+    timers, adapter: undefined,
+    resolveAdapter() {
+      now = 100;
+      return () => { dispatches++; };
+    },
+  }), { code: 'TIMEOUT' });
+  assert.equal(dispatches, 0);
+});
+
+test('an account cancellation while selecting the leader prevents the actual dispatch', async () => {
+  const account = new AbortController();
+  let dispatches = 0;
+  await assert.rejects(turn({
+    signal: account.signal, adapter: undefined,
+    resolveAdapter() {
+      account.abort();
+      return () => { dispatches++; };
+    },
+  }), { code: 'CANCELLED' });
+  assert.equal(dispatches, 0);
+});
+
 test('late rejection from a cancelled adapter is consumed', async () => {
   const entered = deferred(), late = deferred();
   const ctrl = new AbortController();
@@ -288,4 +368,10 @@ test('empty input starts no workers and invalid concurrency fails before a visit
   }
   await assert.rejects(collectParallel({ items: [1], concurrency: 1, signal: AbortSignal.abort(), visit }),
     { code: 'CANCELLED' });
+});
+test('adapter prompt ceilings and model changes expose only fixed error codes', async () => {
+  for (const code of ['PROMPT_LIMIT', 'LOCAL_MODEL_CHANGED']) {
+    const failure = Object.assign(new Error('private prompt text'), {code});
+    await assert.rejects(turn({adapter: () => Promise.reject(failure)}), {code, message: code});
+  }
 });

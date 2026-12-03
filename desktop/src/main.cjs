@@ -138,7 +138,7 @@ const suiteBindingKey=authConfig?suiteKey(authConfig,runtime.mode):null;
 // Workspace 로그인의 Suite 따라가기를 500ms 틈 없이 지금 플랫폼 기록에 묶는다. 묶지 않으면 계정을 바꾼 직후 새 계정의 뷰가 앞 계정의 로그인 상태와 계정 정보를 받는다(4단계 설계 검토 R2).
 // 따라가기를 아직 만들지 않았거나 닫은 뒤에 불려도 다음 따라가기가 다시 본다
 function followWorkspaceNow(){try{void workspaceFollower?.refresh();}catch{}}
-function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();workflowBoardSweep();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
+function publishAuthState(state){cardReconciliation?.sync();chatgptConnection?.accountChanged();careNotifications?.syncAccount();pulseApp?.syncContext(state);followWorkspaceNow();workspaceApp?.syncContext(state);syncCompanyEntry();estimateWindow?.sync();billingAssistant?.accountChanged();officeService?.accountChanged(officeLoginOf(state));officeEmployeeTasks?.accountChanged(officeLoginOf(state));ideaOffice?.loginChanged();solioBizplanService?.accountChanged(officeLoginOf(state));solioBackupSweep();pcProfileWarm();workflowBoardSweep();scheduleHiddenAuthRetry(state);void syncTrayApps();if(window&&!window.isDestroyed()&&trustedEntry(window.webContents.getURL(),entry,runtime.clientId))window.webContents.send('synk:auth-changed',state);}
 // 설치 생명주기는 창 밖에서 만든다. 숨은 시작의 트레이 메뉴도 설치 여부를 본다(PC 0.5.0 설계 1.5)
 function ensureInstallations(){
   if(installations)return installations;
@@ -563,6 +563,33 @@ function chatgptCall(op) {
 let officeService=null,officeLoading=null;
 const officeTaskSource=officeTasksEnabled({packaged,mode:runtime.mode,clientId:runtime.clientId,platform:process.platform,smoke});
 let officeEmployeeTasks=null;
+let ideaOffice=null, ideaClosing=null;
+function officeIdeaCall(action, topic) {
+  if (!officeTaskSource || ideaClosing) return {ok:false, code:'NOT_AVAILABLE'};
+  if (action === 'start' && (typeof topic !== 'string' || !topic.trim() || Buffer.byteLength(topic) > 8192)) {
+    return {ok:false, code:'VALUE'};
+  }
+  return officeCall((_office, account) => {
+    if (!ideaOffice) {
+      const userData = app.getPath('userData');
+      const current = () => officeLoginOf(accountStatus());
+      const authorized = async owner => {
+        const sameLogin = () => {
+          const live = current();
+          return !!live && live.synk_user_id === owner.synk_user_id && live.sessionGeneration === owner.sessionGeneration;
+        };
+        if (!sameLogin()) return false;
+        const service = await office();
+        return await service.allowed(owner) &&
+          await require('./office-task-runtime.cjs').ownsWorkers(userData, service, owner.synk_user_id) && sameLogin();
+      };
+      const providers = require('./idea-thinking-office-adapters.cjs').createIdeaOfficeAdapters({userData, authorize:authorized});
+      ideaOffice = require('./idea-thinking-office.cjs').createIdeaOffice({userData, current, authorized, providers,
+        changed:() => sendDesktop('synk:office-changed')});
+    }
+    return ideaOffice[action](account, topic);
+  });
+}
 // 경쟁사 매주 읽기가 보는 구독 남은 양. 판이 없거나 잠깐 못 읽으면(BOARD_BUSY) 「모름」({})으로 답해 미루게 한다
 function officeQuota(provider,at){
   try{return fs.existsSync(subscriptionBoardFile())&&subscriptions()?.officeQuota(provider,at)||{};}
@@ -684,6 +711,25 @@ app.on('before-quit',()=>{try{solioDoorService?.dispose();}catch{}});
 app.on('before-quit',()=>{try{workflowBoardDoorService?.dispose();}catch{}});
 app.on('browser-window-focus',(_event,focused)=>{if(officeTaskSource&&focused===window)sendDesktop('synk:office-changed');});
 app.on('will-quit',event=>{
+  if (ideaOffice || ideaClosing) {
+    event.preventDefault();
+    if (!ideaClosing) {
+      const closing = ideaOffice;
+      ideaOffice = null;
+      // 시작 준비가 권한 확인이나 모델 확인에 오래 묶여도 창 없는 프로세스로 남지 않게 5초까지만 기다린다.
+      // 저장은 바꿔 쓰기 한 번이라, 그 사이에 끊겨도 다음 실행은 마지막으로 다 쓴 상태를 읽는다
+      let limit;
+      const expired = new Promise((_, reject) => {
+        limit = setTimeout(() => reject(Object.assign(new Error('IDEA_CLOSE_TIMEOUT'), {code:'IDEA_CLOSE_TIMEOUT'})), 5000);
+      });
+      ideaClosing = Promise.race([Promise.resolve().then(() => closing.close()), expired]).catch(e => {
+        console.warn(e?.code === 'IDEA_CLOSE_TIMEOUT'
+          ? '아이디어 띵킹 종료가 5초 안에 끝나지 않아 그대로 끝냅니다. 다음 실행에서 마지막 저장 상태를 읽습니다.'
+          : '아이디어 띵킹 종료 중 저장 오류. 다음 실행에서 마지막 저장 상태를 읽습니다.');
+      }).finally(() => { clearTimeout(limit); setImmediate(() => { ideaClosing = null; app.quit(); }); });
+    }
+    return;
+  }
   if(platformUpdate?.needsInstallHandoff()){
     // will-quit runs only after the normal window/draft guards accepted. Hold
     // this quit until the wrapper starts; it waits for our PID before installing.
@@ -1409,6 +1455,10 @@ function createWindow(){
     'synk:pc-open-storage':()=>pcProfileCall(()=>process.platform!=='win32'?{ok:false,code:'NOT_AVAILABLE'}:Promise.resolve().then(()=>shell.openExternal('ms-settings:savelocations')).then(()=>({ok:true}),()=>({ok:false,code:'OPEN_FAILED'}))),
     // 솔리오 「사무실」(구현설계.md 13절): 모두 officeCall을 거친다. 폴더는 본체가 고르기 창이나 지금 선 세션에서 받는다
     'synk:office-snapshot':()=>officeCall(officeWithTasks),
+    'synk:office-idea-snapshot':()=>officeIdeaCall('snapshot'),
+    'synk:office-idea-start':topic=>officeIdeaCall('start',topic),
+    'synk:office-idea-resume':()=>officeIdeaCall('resume'),
+    'synk:office-idea-cancel':()=>officeIdeaCall('cancel'),
     'synk:chatgpt-status':()=>chatgptCall('status'),
     'synk:chatgpt-connect':()=>chatgptCall('connect'),
     'synk:chatgpt-cancel':()=>chatgptCall('cancel'),

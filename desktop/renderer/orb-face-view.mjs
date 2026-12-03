@@ -8,6 +8,7 @@ import { createOrbSound, followSoundPreference } from './orb-sound.mjs';
 import { createOrbSignature } from './orb-signature.mjs';
 import { rowSpeech } from './site-visits-model.mjs';
 import { createOfficeFloor, floorSeatCount } from './office-floor.mjs';
+import { createIdeaView } from './office-idea-view.mjs';
 import { createOfficeTaskView } from './office-task-view.mjs';
 import { createBizplanView } from './office-bizplan-view.mjs';
 import { createOssView } from './office-oss-view.mjs';
@@ -1363,6 +1364,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const ossHost = $('[data-off-oss]');
   const ossView = createOssView(ossHost, payload => onAction('room', { room: 'solio-office', key: 'd:' + (ossHost.dataset.dept || ''), ...payload }), doc);
   let featureWas = '';
+  const ideaView = createIdeaView(taskHost, win);
   const officeTasks = createOfficeTaskView(taskHost, payload => onAction('room', { room: 'solio-office', ...payload }), { formHost: app.offCompose });
   const pickChat = (key, extra = {}) => onAction('room', { room: 'solio-office', act: 'chat-pick', arg: key, ...extra });
   /* ── 눌린 직원의 한마디와 방 옮기기(솔리오_사무실한마디_20261126) ──
@@ -1562,6 +1564,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     items[Math.max(0, Math.min(items.length - 1, i + (event.key === 'ArrowDown' ? 1 : -1)))].focus();
   };
   function renderOffice(v, shown) {
+    ideaView?.render(v, shown);
     const on = !!(v && v.visible);
     const feature = on && v.feature ? v.feature : null;
     // 기능 화면은 둘이다. 오픈소스(kind 'oss')는 제 자리에, 그 밖은 사업계획서 자리에 그린다
@@ -3289,6 +3292,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       clearTimeout(fanLeave);
       clearTimeout(swapTimer); clearTimeout(talkTimer); clearTimeout(talkGone);
       officeFloor.dispose();
+      ideaView?.dispose();
       officeTasks.dispose();
       dropBizplan();
       frView.dispose();

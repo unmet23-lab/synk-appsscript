@@ -117,18 +117,23 @@ function fitsPrompt(prompt, limits) {
   return promptBytes(prompt) <= limits.maxInputTokens;
 }
 
-function reserve(state, limits, keepForLeader) {
+function canReserve(state, limits, keepForLeader) {
   const {policy} = state.spec;
   const tokens = limits.maxInputTokens + limits.maxOutputTokens;
   const heldTokens = keepForLeader ? policy.leaderInputTokens + policy.leaderOutputTokens : 0;
   const heldCost = keepForLeader ? policy.leaderCostMicros : 0;
-  if (state.reserved.tokens + tokens + heldTokens > policy.totalTokens
-      || state.reserved.costMicros + limits.maxCostMicros + heldCost > policy.totalCostMicros) return false;
-  state.reserved.tokens += tokens;
+  return state.reserved.tokens + tokens + heldTokens <= policy.totalTokens
+    && state.reserved.costMicros + limits.maxCostMicros + heldCost <= policy.totalCostMicros;
+}
+
+function reserve(state, limits, keepForLeader) {
+  if (!canReserve(state, limits, keepForLeader)) return false;
+  state.reserved.tokens += limits.maxInputTokens + limits.maxOutputTokens;
   state.reserved.costMicros += limits.maxCostMicros;
   return true;
 }
 
 module.exports = {
-  error, makeSpec, POLICY_DEFAULTS, ANSWER_MAX_BYTES, ANSWER_MIN_BYTES, turnLimits, fitsPrompt, promptBytes, jsonTextBytes, reserve,
+  error, makeSpec, POLICY_DEFAULTS, ANSWER_MAX_BYTES, ANSWER_MIN_BYTES, turnLimits, fitsPrompt, promptBytes, jsonTextBytes,
+  answerShare, canReserve, reserve,
 };
