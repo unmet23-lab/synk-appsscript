@@ -1,0 +1,643 @@
+#!/usr/bin/env node
+'use strict';
+/* 서버 운영 자동화 받기(PC, 2026-12-04). 예비 노드(synk-company-2)의 /srv/synk-ops/exports/에서 서버가 만든 결과를 읽어
+ * 지금 PC 일이 읽는 자리에 안전하게 둔다. 「SYNK 서버 자동화 받기」 예약(받기예약.ps1)이 PC가 켜져 있는 동안 30분마다 부른다.
+ *
+ * 읽기 전용: GCE에서 예비 노드 주소를 읽고(argon-schedules/scan-read.cjs), 고정 호스트 키로 synk 사용자에 붙어 python3 -I -로
+ * 정한 칸의 목록과 본문만 읽는다. sudo를 쓰지 않고 서버에는 아무것도 쓰지 않는다. exports/는 synk-ops-export 그룹(synk만 든다)만 읽는다.
+ *
+ *   node tools/서버자동화/받기.cjs                받기
+ *   node tools/서버자동화/받기.cjs --미리보기      무엇을 어디에 둘지만 보인다(아무것도 쓰지 않는다)
+ *
+ * 자리:
+ *   site-visits/summary.json   → %LOCALAPPDATA%\synk\site-visits\summary.json   (서버 「만든때」가 더 새로울 때만 바꾼다)
+ *   sns-health/summary.json    → %LOCALAPPDATA%\synk\sns-health\summary.json    (같음)
+ *   reaction-report/<p>.jsonl  → <공용 작업본>/.tmp/반응리포트/_clarity/<p>.jsonl (있는 줄과 겹치지 않게 합친다)
+ *   path/<날짜>/원문대조_*.json|md → <공용 작업본>/.tmp/path자료/<날짜>/   (없을 때만 둔다 — 링크로 걸어 그새 생긴 PC 파일도 덮지 않는다)
+ *   contest/자격판정.json      → ~/Documents/SYNK-보관함/지원사업/자격판정.json   (by: 수동은 늘 PC 것, 그 밖은 checkedAt이 새것)
+ *   contest/공모지도.html      → ~/Documents/SYNK-보관함/지원사업/공모지도.html   (서버 파일이 더 새로울 때만)
+ *   opensource/<날짜>/*        → ~/Documents/SYNK-보관함/오픈소스조사/<날짜>/    (없으면 두고, 같은 날 재수집으로 본문이 바뀌었으면 최신 보고로 바꾼다)
+ *   post-perf/delta.jsonl · delta-NNN.jsonl(4MB 조각, 이름 순서대로)
+ *                              → <공용 작업본>/docs/_ops/게시성과.jsonl (시각 순서로 끼워 합치고, 새 줄이 있으면 게시성과.js --요약 --실행으로
+ *                                docs/마케팅/게시성과.md를 다시 만든다. 게시성과.js와 같은 잠금 output/게시성과/잠금을 잡는다)
+ *   post-perf/게시성과.md      → <공용 작업본>/.tmp/서버자동화/게시성과_서버.md (서버가 만든 요약 참고본)
+ * 받는 순서: 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저, 그다음 path/ · opensource/를 최근 날짜부터. 이미 같은 크기로 받은
+ * path/ · opensource/ 보관 파일은 다시 받지 않는다. 한 번에 24MB까지라 남은 것은 다음 회차에 받고, 그런 누락이 있으면 끝 코드 1이다.
+ * 쓰기는 모두 임시 파일 → 이름 바꾸기다. 잠금: <공용 작업본>/.tmp/서버자동화/받기.lock. 자격판정.json은 contest-eligibility.cjs와 같은
+ * <지원사업>/자격판정.lock을 잡고 그 안에서 다시 읽어 합친다.
+ * 끝 코드: 0 성공(받을 것 없음 포함) · 2 서버에 못 붙음 · 1 그 밖(누락 포함). 시험: node --test tests/서버자동화.test.js
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { acquireLock } = require('../lib/backup-primitives.cjs');
+const { 공용작업본 } = require('../lib/공용작업본.js');
+const { 글병합 } = require('./lib/장부병합.cjs');
+
+const 저장소 = path.resolve(__dirname, '..', '..');
+const 기본 = Object.freeze({ 원격뿌리: '/srv/synk-ops/exports', 사용자: 'synk', 원격명령: 'python3 -I -', 상한바이트: 24 * 1024 * 1024, 파일상한: 8 * 1024 * 1024, 파일수상한: 2000, 시한ms: 240000 });
+
+class 받기오류 extends Error { constructor(code, 연결 = false) { super(code); this.연결 = 연결; } }
+const need = (ok, code, 연결 = false) => { if (!ok) throw new 받기오류(code, 연결); };
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+
+// 받을 칸(서버 exports/ 아래 상대 경로)의 꼴. 이 밖의 것은 목록에도 올리지 않는다.
+const 칸꼴 = [
+  /^site-visits\/summary\.json$/,
+  /^sns-health\/summary\.json$/,
+  /^reaction-report\/[A-Za-z0-9_-]{1,80}\.jsonl$/,
+  /^path\/\d{4}-\d{2}-\d{2}\/원문대조_\d{4}\.(json|md)$/,
+  /^contest\/자격판정\.json$/,
+  /^contest\/공모지도\.html$/,
+  /^opensource\/\d{4}-\d{2}-\d{2}\/(보고\.md|합침\.json|후보\.json)$/,
+  /^post-perf\/(delta(?:-\d{3})?\.jsonl|게시성과\.md)$/,
+];
+const 받을칸인가 = (rel) => typeof rel === 'string' && 칸꼴.some((r) => r.test(rel));
+
+// 서버에서 도는 읽기 전용 원문. 목록은 정한 폴더만(두 겹까지) 이름 · 크기 · 바뀐 때, 본문은 고른 파일만 base64. 링크는 따라가지 않는다.
+const 원격틀 = String.raw`import base64, hashlib, json, os, stat, sys
+P = json.loads(base64.b64decode('__PAYLOAD__').decode('utf-8'))
+ROOT = P['root']
+DIRS = {'site-visits': 1, 'sns-health': 1, 'reaction-report': 1, 'path': 2, 'contest': 1, 'opensource': 2, 'post-perf': 1}
+NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
+DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | NOFOLLOW
+FLAGS = os.O_RDONLY | NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)
+
+def hidden(n):
+    return n.startswith('.') or n.endswith(('.tmp', '.part', '~'))
+
+def listing():
+    try:
+        s = os.lstat(ROOT)
+    except FileNotFoundError:
+        return {'present': False, 'entries': []}
+    if not stat.S_ISDIR(s.st_mode):
+        raise RuntimeError('EXPORTS_NOT_FOLDER')
+    out = []
+    def walk(parts, depth):
+        here = os.path.join(ROOT, *parts)
+        try:
+            names = sorted(os.listdir(here))
+        except (FileNotFoundError, PermissionError):
+            return
+        for n in names:
+            if hidden(n):
+                continue
+            p = os.path.join(here, n)
+            try:
+                st = os.lstat(p)
+            except FileNotFoundError:
+                continue
+            if stat.S_ISDIR(st.st_mode) and depth > 1:
+                walk(parts + [n], depth - 1)
+            elif stat.S_ISREG(st.st_mode):
+                out.append({'rel': '/'.join(parts + [n]), 'size': st.st_size, 'mtime': int(st.st_mtime * 1000)})
+            if len(out) > 20000:
+                raise RuntimeError('TOO_MANY_ENTRIES')
+    for d in sorted(DIRS):
+        try:
+            st = os.lstat(os.path.join(ROOT, d))
+        except FileNotFoundError:
+            continue
+        if stat.S_ISDIR(st.st_mode):
+            walk([d], DIRS[d])
+    return {'present': True, 'entries': out}
+
+def read_one(rel, budget):
+    # 경로 문자열로 열지 않는다: exports 뿌리를 dir_fd로 열고 조각마다 O_DIRECTORY|O_NOFOLLOW로 한 단계씩 내려간 뒤
+    # 마지막 파일만 O_NOFOLLOW로 연다. 중간 폴더가 그새 심볼릭 링크로 바뀌어도 밖으로 나가지 않는다(GPT GB8).
+    parts = rel.split('/') if isinstance(rel, str) else []
+    if not parts or parts[0] not in DIRS or len(parts) != DIRS[parts[0]] + 1 or any(x in ('', '.', '..') or '/' in x or '\\' in x or '\x00' in x or hidden(x) for x in parts):
+        return {'rel': rel, 'error': 'BAD_PATH'}
+    try:
+        cur = os.open(ROOT, DIRFLAGS)
+    except FileNotFoundError:
+        return {'rel': rel, 'error': 'GONE'}
+    except OSError:
+        return {'rel': rel, 'error': 'UNREADABLE'}
+    fd = None
+    try:
+        for x in parts[:-1]:
+            try:
+                nxt = os.open(x, DIRFLAGS, dir_fd=cur)
+            except FileNotFoundError:
+                return {'rel': rel, 'error': 'GONE'}
+            except OSError:
+                return {'rel': rel, 'error': 'NOT_FOLDER'}
+            os.close(cur)
+            cur = nxt
+        try:
+            fd = os.open(parts[-1], FLAGS, dir_fd=cur)
+        except FileNotFoundError:
+            return {'rel': rel, 'error': 'GONE'}
+        except OSError:
+            return {'rel': rel, 'error': 'UNREADABLE'}
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode):
+            return {'rel': rel, 'error': 'NOT_REGULAR'}
+        if st.st_size > P['fileLimit'] or st.st_size > budget:
+            return {'rel': rel, 'error': 'TOO_LARGE'}
+        blocks, n = [], 0
+        while True:
+            b = os.read(fd, 1 << 20)
+            if not b:
+                break
+            n += len(b)
+            if n > P['fileLimit']:
+                return {'rel': rel, 'error': 'CHANGED'}
+            blocks.append(b)
+    finally:
+        if fd is not None:
+            os.close(fd)
+        os.close(cur)
+    data = b''.join(blocks)
+    return {'rel': rel, 'size': len(data), 'mtime': int(st.st_mtime * 1000), 'sha256': hashlib.sha256(data).hexdigest(), 'body': base64.b64encode(data).decode('ascii')}
+
+def main():
+    if P.get('mode') == 'list':
+        out = listing()
+    elif P.get('mode') == 'read':
+        budget, files = int(P['cap']), []
+        for rel in P['rels'][:P.get('maxFiles', 2000)]:
+            row = read_one(rel, budget)
+            budget -= row.get('size', 0)
+            files.append(row)
+        out = {'files': files}
+    else:
+        raise RuntimeError('USAGE')
+    sys.stdout.write(json.dumps(out))
+
+try:
+    main()
+except Exception as error:
+    t = str(error)
+    sys.stdout.write(json.dumps({'error': t if t.replace('_', '').isalnum() and t.isupper() else 'REMOTE_FAILED'}))
+`;
+
+function 원격원문(짐) { return 원격틀.replace('__PAYLOAD__', Buffer.from(JSON.stringify(짐), 'utf8').toString('base64')); }
+
+function 설정(옵션 = {}) {
+  const 작업본 = 옵션.작업본 || 공용작업본(저장소);
+  const 집 = 옵션.집 || os.homedir();
+  const 로컬 = 옵션.로컬 || process.env.LOCALAPPDATA || path.join(집, 'AppData', 'Local');
+  const 보관함 = path.join(집, 'Documents', 'SYNK-보관함');
+  const 신원 = () => require('../argon-schedules/scan-read.cjs');
+  return {
+    미리보기: 옵션.미리보기 === true,
+    잠금: 옵션.잠금 || path.join(작업본, '.tmp', '서버자동화', '받기.lock'),
+    작업본,
+    // 게시 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }
+    요약다시: 옵션.요약다시 || ((root) => 게시성과요약(root)),
+    // 장부 · 요약을 origin에 올리기(공용 작업본 · 운영 사본에서만 실제로 올린다 — tools/lib/장부올리기.js). 시험이 바꿔 끼운다.
+    올리기: 옵션.올리기 || ((root, 경로들, 메시지) => require('../lib/장부올리기.js').장부올리기(경로들, 메시지, { 저장소: root })),
+    자리: {
+      방문요약: path.join(로컬, 'synk', 'site-visits', 'summary.json'),
+      건강요약: path.join(로컬, 'synk', 'sns-health', 'summary.json'),
+      반응: path.join(작업본, '.tmp', '반응리포트', '_clarity'),
+      path: path.join(작업본, '.tmp', 'path자료'),
+      지원사업: 옵션.지원사업 || process.env.SYNK_GRANTS_DIR || path.join(보관함, '지원사업'),
+      오픈소스: path.join(보관함, '오픈소스조사'),
+      게시장부: path.join(작업본, 'docs', '_ops', '게시성과.jsonl'),
+      게시잠금: path.join(작업본, 'output', '게시성과', '잠금'),
+      서버요약: path.join(작업본, '.tmp', '서버자동화', '게시성과_서버.md'),
+      // 장부에 서버 줄을 쓴 뒤 남은 요약 · 올리기 표시(GPT GC10). 다음 회차가 이어서 한다.
+      게시대기: path.join(작업본, '.tmp', '서버자동화', 'post-perf-pending.json'),
+    },
+    원격뿌리: 옵션.원격뿌리 || 기본.원격뿌리,
+    읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
+    주소: 옵션.주소 || (() => 신원().currentAddress()),
+    열쇠: 옵션.열쇠 || (() => 신원().KEY),
+    알려진: 옵션.알려진 || (() => 신원().KNOWN),
+    별칭: 옵션.별칭 || (() => 신원().ALIAS),
+  };
+}
+
+function 원격(c, 주소, 짐) {
+  if (c.읽기) return c.읽기(짐);
+  const [열쇠, 알려진, 별칭] = [c.열쇠(), c.알려진(), c.별칭()];
+  for (const f of [열쇠, 알려진]) need(fs.existsSync(f), 'SSH_FILE_MISSING', true);
+  const p = spawnSync('ssh', ['-i', 열쇠, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + 알려진.replaceAll('\\', '/'),
+    '-o', 'HostKeyAlias=' + 별칭, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=10', `${기본.사용자}@${주소}`, 기본.원격명령],
+  { input: 원격원문(짐), encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024 });
+  need(!p.error, 'SSH_START_FAILED', true);
+  need(p.status === 0, p.status === 255 ? 'SSH_FAILED' : 'REMOTE_EXIT', true);
+  let v;
+  try { v = JSON.parse(p.stdout); } catch { throw new 받기오류('REMOTE_OUTPUT_INVALID', true); }
+  need(v && typeof v === 'object' && v.error === undefined, /^[A-Z][A-Z0-9_]{1,60}$/.test(String(v?.error)) ? v.error : 'REMOTE_FAILED');
+  return v;
+}
+
+// ---------- 쓰기 ----------
+
+function 원자쓰기(file, buf) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = path.join(path.dirname(file), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try { fs.writeFileSync(tmp, buf, { flag: 'wx' }); fs.renameSync(tmp, file); } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/**
+ * 보존 쓰기: 그 자리에 파일이 없을 때만 둔다 → 두었나(GPT GB6). 다 쓴 임시 파일을 linkSync로 걸므로 계획과 저장 사이에 PC가 만든 파일을
+ * 덮지 않는다(EEXIST면 기존 것을 둔다). 하드 링크를 못 거는 파일 시스템이면 O_EXCL(wx)로 만든다.
+ */
+function 보존쓰기(file, buf) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = path.join(path.dirname(file), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, buf, { flag: 'wx' });
+    try { fs.linkSync(tmp, file); return true; } catch (e) {
+      if (e.code === 'EEXIST') return false;
+      if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK', 'EACCES'].includes(e.code)) throw e;
+    }
+    try { fs.writeFileSync(file, buf, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+const JSON풀기 = (buf) => { try { return JSON.parse(Buffer.isBuffer(buf) ? buf.toString('utf8').replace(/^﻿/, '') : buf); } catch { return null; } };
+const 때 = (v) => { const t = Date.parse(v?.만든때 || v?.generatedAt || ''); return Number.isFinite(t) ? t : null; };
+
+/** 요약 둘(site-visits · sns-health): 서버 것이 더 새로울 때만 바꾼다. → '바꿈' | '그대로' | '꼴틀림' */
+function 요약판정(서버buf, 로컬buf) {
+  const s = JSON풀기(서버buf);
+  if (!s || 때(s) === null) return '꼴틀림';
+  const l = 로컬buf ? JSON풀기(로컬buf) : null;
+  if (!l || 때(l) === null) return '바꿈';
+  return 때(s) > 때(l) ? '바꿈' : '그대로';
+}
+
+/** JSONL 합치기: 로컬 줄 순서를 지키고 서버에만 있는 줄을 뒤에 붙인다. → { 글, 더함 } */
+function 줄합치기(로컬글, 서버글) {
+  const 줄 = (t) => String(t || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean);
+  const 로컬 = 줄(로컬글);
+  const 본 = new Set(로컬);
+  const 더할 = 줄(서버글).filter((l) => !본.has(l) && 본.add(l));
+  return { 글: [...로컬, ...더할].join('\n') + ((로컬.length || 더할.length) ? '\n' : ''), 더함: 더할.length };
+}
+
+/**
+ * 자격판정 합치기: PC가 손으로 넣은 판정(by: 수동)은 무엇이 와도 그대로 둔다. 그 밖은 checkedAt이 더 새것이 이긴다.
+ * PC에만 있는 항목은 남긴다. → { 값, 바뀜 }
+ */
+function 자격합치기(로컬, 서버) {
+  const base = 로컬 && typeof 로컬 === 'object' && 로컬.items && typeof 로컬.items === 'object' ? 로컬 : { schema: 'synk-contest-eligibility-v1', items: {} };
+  if (!서버 || 서버.schema !== 'synk-contest-eligibility-v1' || !서버.items || typeof 서버.items !== 'object') return { 값: base, 바뀜: 0, 꼴틀림: true };
+  const items = { ...base.items };
+  let 바뀜 = 0;
+  for (const [k, sv] of Object.entries(서버.items)) {
+    if (!sv || typeof sv !== 'object') continue;
+    const lv = items[k];
+    if (lv && lv.by === '수동') continue;
+    const st = Date.parse(sv.checkedAt || ''), lt = Date.parse(lv?.checkedAt || '');
+    if (!lv || (Number.isFinite(st) && (!Number.isFinite(lt) || st > lt))) {
+      if (JSON.stringify(lv) !== JSON.stringify(sv)) { items[k] = sv; 바뀜 += 1; }
+    }
+  }
+  return { 값: { ...base, schema: 'synk-contest-eligibility-v1', items }, 바뀜 };
+}
+
+// 없을 때(ENOENT)만 null이다. 권한 오류 등은 던진다 — 빈 파일로 오인해 PC에만 있던 수동 판정 · 줄을 덮지 않게(GPT GC9).
+const 있으면 = (f) => { try { return fs.readFileSync(f); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
+const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return null; } };
+
+/**
+ * PC의 기존 JSON(자격판정.json) 읽기 → 값 | null(없음 · 빈 파일). 공백이 아닌 본문이 있는데 JSON 객체로 읽히지 않으면 LOCAL_JSON_CORRUPT로 던진다 —
+ * 깨진 파일을 빈 장부로 보고 손으로 넣은 판정 원문을 덮지 않게(GPT GB5).
+ */
+function 로컬JSON(file) {
+  const b = 있으면(file);
+  if (!b || !b.toString('utf8').replace(/^\uFEFF/, '').trim()) return null;
+  const v = JSON풀기(b);
+  if (!v || typeof v !== 'object' || Array.isArray(v)) { const e = new Error('LOCAL_JSON_CORRUPT'); e.code = 'LOCAL_JSON_CORRUPT'; throw e; }
+  return v;
+}
+
+const 델타꼴 = /^post-perf\/delta(?:-\d{3})?\.jsonl$/;
+
+/** 서버 파일 하나 → 할 일 { 자리, 할일: '둠'|'합침'|'바꿈'|'그대로'|'꼴틀림', 글?(Buffer) } */
+function 계획(rel, f, c) {
+  const z = c.자리;
+  const buf = f.buf;
+  let m;
+  if (rel === 'site-visits/summary.json' || rel === 'sns-health/summary.json') {
+    const 자리 = rel.startsWith('site-visits') ? z.방문요약 : z.건강요약;
+    const 할일 = 요약판정(buf, 있으면(자리));
+    return { 자리, 할일, 글: buf };
+  }
+  if ((m = /^reaction-report\/(.+\.jsonl)$/.exec(rel))) {
+    const 자리 = path.join(z.반응, m[1]);
+    const r = 줄합치기(있으면(자리)?.toString('utf8'), buf.toString('utf8'));
+    return { 자리, 할일: r.더함 ? '합침' : '그대로', 글: Buffer.from(r.글), 더함: r.더함 };
+  }
+  if ((m = /^path\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) {
+    const 자리 = path.join(z.path, m[1], m[2]);
+    return { 자리, 할일: fs.existsSync(자리) ? '그대로' : '둠', 글: buf, 보존: true };
+  }
+  if (rel === 'contest/자격판정.json') {
+    const 자리 = path.join(z.지원사업, '자격판정.json');
+    const r = 자격합치기(로컬JSON(자리), JSON풀기(buf));
+    if (r.꼴틀림) return { 자리, 할일: '꼴틀림' };
+    return { 자리, 할일: r.바뀜 ? '합침' : '그대로', 글: Buffer.from(JSON.stringify(r.값, null, 2) + '\n'), 더함: r.바뀜 };
+  }
+  if (rel === 'contest/공모지도.html') {
+    const 자리 = path.join(z.지원사업, '공모지도.html');
+    const 로컬때 = mtime(자리);
+    return { 자리, 할일: 로컬때 === null || f.mtime > 로컬때 ? '바꿈' : '그대로', 글: buf, 때: f.mtime };
+  }
+  if ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) {
+    // 같은 날 다시 모은 보고는 서버 본문이 바뀐다(GPT GA7) — 본문이 다르면 최신 보고로 바꾸고, 같으면 시각만 서버에 맞춘다(다음 회차가 다시 받지 않게).
+    const 자리 = path.join(z.오픈소스, m[1], m[2]);
+    const 지금 = 있으면(자리);
+    if (!지금) return { 자리, 할일: '둠', 글: buf, 때: f.mtime };
+    return 지금.equals(buf) ? { 자리, 할일: '그대로', 때: f.mtime, 시각만: true } : { 자리, 할일: '바꿈', 글: buf, 때: f.mtime };
+  }
+  if (델타꼴.test(rel)) {
+    const 자리 = z.게시장부;
+    const r = 글병합(있으면(자리)?.toString('utf8'), buf.toString('utf8'));
+    return { 자리, 할일: r.더함 ? '합침' : '그대로', 글: Buffer.from(r.글), 더함: r.더함, 장부: true };
+  }
+  if (rel === 'post-perf/게시성과.md') {
+    const 자리 = z.서버요약;
+    const 로컬때 = mtime(자리);
+    return { 자리, 할일: 로컬때 === null || f.mtime > 로컬때 ? '바꿈' : '그대로', 글: buf, 때: f.mtime };
+  }
+  return { 자리: null, 할일: '꼴틀림' };
+}
+
+/** 서버 rel → PC 자리(보관 파일 건너뛰기 판단용). */
+function 보관자리(rel, c) {
+  let m;
+  if ((m = /^path\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) return path.join(c.자리.path, m[1], m[2]);
+  if ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) return path.join(c.자리.오픈소스, m[1], m[2]);
+  return null;
+}
+
+const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^reaction-report\//];
+
+/**
+ * 받을 순서와 고르기(GPT GB9): 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저, 그다음 path/ · opensource/를 최근 날짜부터.
+ * PC에 같은 크기 · 같거나 더 새로운 시각으로 이미 있는 path/ · opensource/ 보관 파일은 빼고, 파일 상한 · 한 회차 예산을 넘는 것은 누락으로 적는다.
+ * → { 받을: [entry], 이미: n, 누락: ['rel(까닭)'] }
+ */
+function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
+  const 순위 = (rel) => { const i = 먼저.findIndex((r) => r.test(rel)); return i < 0 ? 먼저.length : i; };
+  const 날 = (rel) => (/\/(\d{4}-\d{2}-\d{2})\//.exec(rel) || [])[1] || '';
+  const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
+    .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (날(b.rel) < 날(a.rel) ? -1 : 날(b.rel) > 날(a.rel) ? 1 : 0) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
+  const 받을 = [], 누락 = [];
+  let 이미 = 0, 쓴 = 0;
+  for (const e of list) {
+    const 자리 = 보관자리(e.rel, c);
+    if (자리) {
+      let st = null;
+      try { st = fs.statSync(자리); } catch { /* 없음 */ }
+      if (st && st.isFile() && st.size === e.size && st.mtimeMs >= (Number(e.mtime) || 0)) { 이미 += 1; continue; }
+    }
+    if (e.size > 파일상한) { 누락.push(`${e.rel}(TOO_LARGE)`); continue; }
+    if (쓴 + e.size > 예산) { 누락.push(`${e.rel}(BUDGET)`); continue; }
+    // 서버는 한 번에 파일수상한(2000)개까지만 읽는다 — 넘는 것은 처음부터 누락으로 적는다(GPT GC13).
+    if (받을.length >= 파일수상한) { 누락.push(`${e.rel}(COUNT)`); continue; }
+    쓴 += e.size;
+    받을.push(e);
+  }
+  return { 받을, 이미, 누락 };
+}
+
+/** contest-eligibility.cjs 자격확인()과 같은 잠금(<지원사업>/자격판정.lock, { pid, at }, 60분 넘으면 낡음). → 풀기 | null */
+function 자격잠금(folder, 지금 = Date.now()) {
+  const 잠금 = path.join(folder, '자격판정.lock');
+  fs.mkdirSync(folder, { recursive: true });
+  const body = JSON.stringify({ pid: process.pid, at: new Date(지금).toISOString(), startedAt: new Date(지금).toISOString(), by: '서버자동화 받기' });
+  const take = () => { try { fs.writeFileSync(잠금, body, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } };
+  let held = take();
+  if (!held) {
+    let at = 0;
+    try { at = Date.parse(JSON.parse(fs.readFileSync(잠금, 'utf8')).at) || 0; } catch { at = 0; }
+    // 막 만든(본문 쓰기 전) 잠금은 mtime으로 본다
+    if (!at) { try { at = fs.statSync(잠금).mtimeMs; } catch { at = 0; } }
+    if (지금 - at < 60 * 60_000) return null;
+    try { fs.rmSync(잠금, { force: true }); held = take(); } catch { held = false; }
+  }
+  if (!held) return null;
+  return () => { try { if (fs.readFileSync(잠금, 'utf8') === body) fs.rmSync(잠금, { force: true }); } catch { /* 이미 없음 */ } };
+}
+
+/** 자격판정 쓰기: 잠금 안에서 PC 파일을 다시 읽어 합친 뒤 원자적으로 바꾼다(그사이 저장한 by: 수동 판정을 덮지 않게, GPT GB7). → '합침'|'그대로'|'잠김'|'꼴틀림'
+ * PC 파일이 깨져 있으면 LOCAL_JSON_CORRUPT로 던지고 바꾸지 않는다(GPT GB5). */
+function 자격쓰기(자리, 서버buf) {
+  const 풀기 = 자격잠금(path.dirname(자리));
+  if (!풀기) return '잠김';
+  try {
+    const r = 자격합치기(로컬JSON(자리), JSON풀기(서버buf));
+    if (r.꼴틀림) return '꼴틀림';
+    if (!r.바뀜) return '그대로';
+    원자쓰기(자리, Buffer.from(JSON.stringify(r.값, null, 2) + '\n'));
+    return '합침';
+  } finally { 풀기(); }
+}
+
+/** 게시성과.js와 같은 잠금(output/게시성과/잠금, 두 시간 넘으면 낡음). → 풀기 | null */
+function 게시잠금(file, 지금 = Date.now()) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const token = `${process.pid}:${지금}:받기`;
+  const take = () => { try { fs.writeFileSync(file, token, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; } };
+  let held = take();
+  if (!held) {
+    try { if (지금 - fs.statSync(file).mtimeMs >= 2 * 3_600_000) { fs.unlinkSync(file); held = take(); } } catch { held = false; }
+  }
+  if (!held) return null;
+  return () => { try { if (fs.readFileSync(file, 'utf8') === token) fs.unlinkSync(file); } catch { /* 이미 없음 */ } };
+}
+
+/**
+ * 장부 쓰기: 게시성과.js 잠금 안에서 다시 읽어 합친다(줄끝은 기존 파일을 따른다). → { 할일: '합침'|'그대로'|'잠김', 더함 }
+ * 장부를 바꾸기 「직전에」 post-perf-pending.json에 요약 · 올리기 남음을 먼저 원자 기록한다(GPT GB4) — 장부 교체 직후 멈춰도 다음 회차가 잇는다.
+ */
+function 장부쓰기(c, 서버buf) {
+  const 풀기 = 게시잠금(c.자리.게시잠금);
+  if (!풀기) return { 할일: '잠김', 더함: 0 };
+  try {
+    const 기존 = 있으면(c.자리.게시장부)?.toString('utf8') || '';
+    const r = 글병합(기존, 서버buf.toString('utf8'));
+    if (!r.더함) return { 할일: '그대로', 더함: 0 };
+    const 글 = 기존.includes('\r\n') ? r.글.replace(/\n/g, '\r\n') : r.글;
+    const 앞 = 대기읽기(c.자리.게시대기);
+    대기쓰기(c.자리.게시대기, { summaryPending: true, pushPending: true, at: new Date().toISOString(), lines: (Number(앞?.lines) || 0) + r.더함 });
+    원자쓰기(c.자리.게시장부, Buffer.from(글));
+    return { 할일: '합침', 더함: r.더함 };
+  } finally { 풀기(); }
+}
+
+/** 공용 작업본에서 node tools/게시성과.js --요약 --실행 --저장소 <작업본> → { ok, error } */
+function 게시성과요약(root) {
+  const tool = [path.join(root, 'tools', '게시성과.js'), path.join(저장소, 'tools', '게시성과.js')].find((f) => fs.existsSync(f));
+  if (!tool) return { ok: false, error: 'TOOL_MISSING' };
+  const r = spawnSync(process.execPath, [tool, '--요약', '--실행', '--저장소', root], { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024 });
+  return r.status === 0 ? { ok: true } : { ok: false, error: `EXIT_${r.status ?? 'SPAWN'}` };
+}
+
+/** 남은 게시 성과 일 표시 읽기. 없으면 null, 깨졌으면 둘 다 남은 것으로 본다(읽기 권한 오류 등은 던진다). */
+function 대기읽기(file) {
+  const b = 있으면(file);
+  if (!b) return null;
+  const v = JSON풀기(b);
+  if (!v || typeof v !== 'object') return { summaryPending: true, pushPending: true };
+  return { ...v, summaryPending: v.summaryPending !== false, pushPending: v.pushPending !== false };
+}
+
+const 대기쓰기 = (file, v) => 원자쓰기(file, Buffer.from(JSON.stringify(v, null, 1) + '\n'));
+
+/**
+ * 장부에 서버 줄을 쓴 뒤의 요약 다시 만들기 · origin 올리기를 끝까지 한다(GPT GC10).
+ * 장부를 쓴 직후 post-perf-pending.json에 { summaryPending, pushPending }을 적어 두므로, 이번 회차에 요약이나 올리기가 실패해도
+ * 다음 회차가 새 줄이 없어도(장부더함 0) 남은 단계를 다시 한다. 요약이 되면 summaryPending: false, 올리기가 되면 표시를 지운다.
+ * → 남은 일 없이 끝났나(true) · 실패가 남았나(false)
+ */
+async function 남은일(c, 요약, 알림, 장부더함) {
+  const file = c.자리.게시대기;
+  let v = 대기읽기(file);
+  if (!v) return true;
+  if (v.summaryPending) {
+    const r = c.요약다시(c.작업본);
+    요약.게시성과요약 = r.ok ? '다시 만듦' : `못 만듦(${r.error || '까닭 모름'})`;
+    if (!r.ok) { 알림.push(`게시 성과 요약을 다시 만들지 못했습니다(${r.error || '까닭 모름'}) — 다음 회차에 다시 합니다.`); return false; }
+    v = { ...v, summaryPending: false, summaryAt: new Date().toISOString() };
+    대기쓰기(file, v);
+  }
+  if (v.pushPending) {
+    // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 두 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
+    let u;
+    try {
+      u = await c.올리기(c.작업본, ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'], `chore(게시 성과): 서버 판정 ${장부더함 || Number(v.lines) || 0}줄 받음(서버자동화 받기)`);
+    } catch (e) { u = { 결과: '실패', 이유: String(e?.message || '').split(/\s/)[0] }; }
+    const 결과 = u?.결과 || '모름';
+    요약.장부올리기 = ['올림', '올릴 것 없음'].includes(결과) ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
+    if (!['올림', '올릴 것 없음'].includes(결과)) {
+      알림.push(`게시 성과 장부 · 요약을 origin에 올리지 못했습니다(${요약.장부올리기}) — 다음 회차에 다시 올립니다.`);
+      return false;
+    }
+  }
+  fs.rmSync(file, { force: true });
+  return true;
+}
+
+/** 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다(작업본 · 집 · 로컬 · 지원사업 · 읽기 · 주소 · 미리보기 · 잠금). */
+async function 받기(옵션 = {}) {
+  const c = 설정(옵션);
+  const 요약 = { 미리보기: c.미리보기, 바꿈: [], 그대로: 0, 꼴틀림: [], 미룸: [], 누락: [], 실패: [] };
+  const 알림 = [];
+  const 끝 = (코드) => ({ 코드, 요약, 알림 });
+  let 풀기 = null;
+  if (!c.미리보기) {
+    fs.mkdirSync(path.dirname(c.잠금), { recursive: true });
+    풀기 = acquireLock(c.잠금);
+    if (!풀기) { 알림.push('다른 받기가 돌고 있어 이번에는 받지 않았습니다.'); return 끝(1); }
+  }
+  try {
+    const 받음 = await 받기본체(c, 요약, 알림);
+    // 서버에 붙지 못했거나 받을 것이 없어도, 앞 회차에 남은 요약 · 올리기는 이어서 한다(GPT GC10).
+    if (c.미리보기) { if (대기읽기(c.자리.게시대기)) 요약.남은게시일 = '있음(미리 보기라 하지 않음)'; return 끝(받음.코드); }
+    const 다함 = await 남은일(c, 요약, 알림, 받음.장부더함);
+    return 끝(Math.max(받음.코드, 다함 ? 0 : 1));
+  } finally { if (풀기) 풀기(); }
+}
+
+/** 받기의 본체: 목록 → 고르기 → 본문 → 자리마다 쓰기. → { 코드, 장부더함 } */
+async function 받기본체(c, 요약, 알림) {
+  const 끝 = (코드, 장부더함 = 0) => ({ 코드, 장부더함 });
+  let 주소 = null;
+  if (!c.읽기) {
+    try { 주소 = await c.주소(); need(/^\d{1,3}(\.\d{1,3}){3}$/.test(String(주소)), 'ADDRESS_INVALID', true); }
+    catch (e) { 알림.push(`예비 노드 주소를 읽지 못했습니다(${String(e.message || '').split(/\s/)[0]}).`); return 끝(2); }
+  }
+  let 목록;
+  try { 목록 = 원격(c, 주소, { mode: 'list', root: c.원격뿌리 }); } catch (e) {
+    if (!(e instanceof 받기오류)) throw e;
+    알림.push(e.연결 ? `예비 노드에 붙지 못했습니다(${e.message}).` : `서버 자동화 내보내기를 읽지 못했습니다(${e.message}).`);
+    return 끝(e.연결 ? 2 : 1);
+  }
+  if (!목록.present) { 요약.없음 = true; return 끝(0); }
+  const 고름 = 받을목록(목록.entries || [], c);
+  요약.이미받음 = 고름.이미;
+  요약.누락 = [...고름.누락];
+  if (!고름.받을.length) {
+    if (요약.누락.length) { 알림.push(`이번 회차에 받지 못한 파일 ${요약.누락.length}개(다음 회차에 이어 받음): ${요약.누락.join(', ')}`); return 끝(1); }
+    return 끝(0);
+  }
+  let 본문;
+  try { 본문 = 원격(c, 주소, { mode: 'read', root: c.원격뿌리, rels: 고름.받을.map((e) => e.rel), fileLimit: 기본.파일상한, cap: 기본.상한바이트, maxFiles: 기본.파일수상한 }); } catch (e) {
+    if (!(e instanceof 받기오류)) throw e;
+    알림.push(`예비 노드에서 본문을 읽지 못했습니다(${e.message}).`);
+    return 끝(e.연결 ? 2 : 1);
+  }
+  // 요청한 경로가 응답에 모두 왔는지 대조한다 — 서버 상한 · 그 밖의 까닭으로 빠진 것은 누락으로 적고 1로 끝낸다(GPT GC13).
+  const 온 = new Set((Array.isArray(본문.files) ? 본문.files : []).map((f) => f && f.rel).filter((x) => typeof x === 'string'));
+  for (const e of 고름.받을) if (!온.has(e.rel)) 요약.누락.push(`${e.rel}(NOT_RETURNED)`);
+  let 장부더함 = 0;
+  for (const f of 본문.files || []) {
+    if (!f || !받을칸인가(f.rel) || f.error) {
+      if (f?.error === 'TOO_LARGE') 요약.누락.push(`${f.rel}(TOO_LARGE)`);
+      else if (f?.error && f.error !== 'GONE') 요약.꼴틀림.push(`${f.rel}(${f.error})`);
+      continue;
+    }
+    const buf = Buffer.from(String(f.body || ''), 'base64');
+    if (buf.length !== f.size || sha256(buf) !== f.sha256) { 요약.꼴틀림.push(`${f.rel}(CHANGED)`); continue; }
+    try {
+      const p = 계획(f.rel, { buf, mtime: f.mtime }, c);
+      if (p.할일 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(SHAPE)`); continue; }
+      if (p.할일 === '그대로') {
+        요약.그대로 += 1;
+        if (p.시각만 && !c.미리보기 && p.때) { const t = new Date(p.때); try { fs.utimesSync(p.자리, t, t); } catch { /* 그대로 */ } }
+        continue;
+      }
+      if (c.미리보기) { 요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: p.할일, ...(p.더함 ? { 더함: p.더함 } : {}) }); continue; }
+      if (f.rel === 'contest/자격판정.json') {
+        const 됨 = 자격쓰기(p.자리, buf);
+        if (됨 === '잠김') { 요약.미룸.push(`${f.rel}(자격 확인이 돌고 있음)`); continue; }
+        if (됨 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(SHAPE)`); continue; }
+        if (됨 === '그대로') { 요약.그대로 += 1; continue; }
+        요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: '합침' });
+        continue;
+      }
+      if (p.장부) {
+        const 됨 = 장부쓰기(c, buf);
+        if (됨.할일 === '잠김') { 요약.미룸.push(`${f.rel}(게시 성과 판정이 돌고 있음)`); continue; }
+        if (됨.할일 === '그대로') { 요약.그대로 += 1; continue; }
+        // 남은 일 표시는 장부쓰기가 장부를 바꾸기 직전에 이미 적었다(GPT GB4 · GC10).
+        장부더함 += 됨.더함;
+        요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: '합침', 더함: 됨.더함 });
+        continue;
+      }
+      if (p.보존) {
+        // 계획 뒤에 PC가 같은 자리에 만든 파일은 덮지 않는다(GPT GB6).
+        if (!보존쓰기(p.자리, p.글)) { 요약.그대로 += 1; continue; }
+        요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: p.할일 });
+      } else {
+        요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: p.할일, ...(p.더함 ? { 더함: p.더함 } : {}) });
+        원자쓰기(p.자리, p.글);
+      }
+      if (p.때) { const t = new Date(p.때); try { fs.utimesSync(p.자리, t, t); } catch { /* 그대로 */ } }
+    } catch (e) {
+      // PC 쪽 파일을 읽거나 쓰지 못함(권한 등) — 그 파일은 건드리지 않고 실패로 남긴다(GPT GC9).
+      요약.실패.push(`${f.rel}(${e?.code || String(e?.message || 'ERROR').split(/\s/)[0]})`);
+    }
+  }
+  if (요약.꼴틀림.length) 알림.push(`꼴이 틀린 파일 ${요약.꼴틀림.length}개는 두지 않았습니다: ${요약.꼴틀림.join(', ')}`);
+  if (요약.미룸.length) 알림.push(`잠금 때문에 다음 회차로 미룬 파일: ${요약.미룸.join(', ')}`);
+  if (요약.실패.length) 알림.push(`PC 쪽 파일을 읽거나 쓰지 못해 그대로 둔 파일 ${요약.실패.length}개: ${요약.실패.join(', ')}`);
+  if (요약.누락.length) 알림.push(`이번 회차에 받지 못한 파일 ${요약.누락.length}개(다음 회차에 이어 받음): ${요약.누락.join(', ')}`);
+  return 끝(요약.누락.length || 요약.실패.length ? 1 : 0, 장부더함);
+}
+
+async function main(argv = process.argv.slice(2)) {
+  if (argv.some((a) => a !== '--미리보기')) { console.error('쓰임: node tools/서버자동화/받기.cjs [--미리보기]'); return 1; }
+  const r = await 받기({ 미리보기: argv.includes('--미리보기') });
+  console.log(JSON.stringify(r.요약, null, 2));
+  for (const line of r.알림) console.error(line);
+  return r.코드;
+}
+
+module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 요약판정, 줄합치기, 자격합치기, 계획, 받을목록, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
+if (require.main === module) {
+  main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
+}

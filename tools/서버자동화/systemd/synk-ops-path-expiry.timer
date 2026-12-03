@@ -1,0 +1,12 @@
+# PATH 공식 원문 대조 · 90일 유학 자료 만료 알림 — 모드 만료확인: KST 10:40 = UTC 01:40:00
+[Unit]
+Description=SYNK ops path-expiry timer
+
+[Timer]
+OnCalendar=*-*-* 01:40:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-path-expiry.service
+
+[Install]
+WantedBy=timers.target

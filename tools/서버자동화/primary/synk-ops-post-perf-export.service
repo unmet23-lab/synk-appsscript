@@ -1,0 +1,21 @@
+# 주 노드(synk-company-1): 게시 성과 스냅샷을 만들어 예비 노드 synk-ops-ingest로 보낸다(tools/서버자동화/primary/post-perf-export.py).
+# 회사 DB는 읽기 전용으로만 연다. 예비 노드의 게시 성과 판정(synk-ops-post-perf, KST 매 3시간 :34)이 이 스냅샷을 쓴다.
+[Unit]
+Description=SYNK ops post-performance snapshot export (primary -> standby)
+Wants=network-online.target
+After=network-online.target docker.service
+ConditionPathExists=/etc/synk-ops-primary/standby_ingest_key
+ConditionPathExists=/etc/synk-ops-primary/known_hosts
+ConditionPathExists=!/etc/synk-ops-primary/off
+
+[Service]
+Type=oneshot
+Environment=LANG=C.UTF-8
+ExecStart=/usr/bin/python3 -I /opt/synk-ops-primary/post-perf-export.py
+TimeoutStartSec=5min
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=full
+ProtectHome=yes
+# 회사 DB는 WAL이라 읽기 전용 열기에도 -shm 쓰기가 필요할 수 있어 strict 대신 full로 둔다(/usr · /boot · /etc만 읽기 전용).

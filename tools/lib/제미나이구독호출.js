@@ -25,6 +25,8 @@ const agy계정 = require('./agy계정.js');
 /* 이번 호출의 agy 계정(12-01 unmet23 더함 — tools/lib/agy계정.js). 가짜 agy(SYNK_AGY_BIN)로 시험할 때는
  * 시험이 계정 폴더를 따로 주지 않는 한 기본 계정만 쓴다 — 이 PC의 실제 계정 폴더를 시험이 읽지 않게. */
 function 계정고르기(고르기 = () => agy계정.고르기()) {
+  // 리눅스 서버(tools/서버자동화 · synk-argon-ultra)는 다중 계정 장부 없이 지금 HOME의 agy 로그인 하나만 쓴다.
+  if (process.env.SYNK_AGY_SINGLE_ACCOUNT === '1') return agy계정.단일계정();
   // 계정을 지정했으면 늘 고르기를 거친다 — 없는 계정이면 멈추고, 기본 계정으로 조용히 넘어가지 않는다(GPT GA3).
   // 시험 길은 가짜 agy(.js)일 때뿐이다 — 실제 agy 경로를 SYNK_AGY_BIN에 줘도 고르기를 거친다(GPT agy-unmet23-e GA1)
   if (agy계정.가짜agy() && !process.env.SYNK_AGY_ACCOUNTS_DIR && !process.env.SYNK_AGY_ACCOUNT) return { 이름: '기본', 집: null, 몫: null, 까닭: '시험' };

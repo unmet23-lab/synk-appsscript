@@ -1,0 +1,12 @@
+# 운영 자동화 건강 점검(문제 있을 때만 텔레그램 한 통): KST 09:05 = UTC 00:05:00
+[Unit]
+Description=SYNK ops health timer
+
+[Timer]
+OnCalendar=*-*-* 00:05:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-health.service
+
+[Install]
+WantedBy=timers.target

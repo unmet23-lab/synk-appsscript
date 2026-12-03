@@ -1,0 +1,12 @@
+# 허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로) — 모드 수집: KST 07:35(3일 간격) = UTC 22:35:00
+[Unit]
+Description=SYNK ops opensource-collect timer
+
+[Timer]
+OnCalendar=*-*-* 22:35:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-opensource-collect.service
+
+[Install]
+WantedBy=timers.target

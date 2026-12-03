@@ -1,0 +1,90 @@
+{
+  "schema": "synk-ops-units/v1",
+  "about": "예비 노드(synk-company-2, UTC 시간대)의 24시간 운영 자동화. 유닛마다 한 줄. calendarUtc는 systemd OnCalendar(UTC), kst는 사람이 읽는 한국 시각이다. maxAgeHours는 health가 마지막 성공 뒤 이만큼 지나면 알리는 기한이다.",
+  "jobs": {
+    "account-metrics": { "title": "SNS 공개 성과 수집(텔레그램 · RUTUBE → 워크스페이스)", "tool": "tools/계정통계루틴.cjs --실행" },
+    "analytics": { "title": "Clarity 랜딩 받기 · synk.im 방문자 분석", "tool": "tools/반응리포트/리포트.js 랜딩받기 --전부 · tools/사이트방문/모으기.js 돌리기 --건너뛰기 AI" },
+    "post-perf": { "title": "게시 성과 판정 · 계정 건강 요약(주 노드 스냅샷 기반, 올리지 않음)", "tool": "tools/게시성과.js --캐시 <스냅샷> --실행 --안올림 · tools/계정건강.js --요약쓰기" },
+    "media-gc": { "title": "작업실 영상 클라우드 정리(미리 보기만)", "tool": "tools/작업실영상정리.js --설정 <config> --json" },
+    "path-watch": { "title": "PATH 공식 원문 대조 · 90일 유학 자료 만료 알림", "tool": "tools/path자료/원문대조.mjs 받기 --브라우저안함 · tools/path유학자료만료.mjs" },
+    "contest-alert": { "title": "급한 공고 · 접수 여유 텔레그램", "tool": "tools/공모멈춤감시.js --알림회차" },
+    "contest-elig": { "title": "공모 응모 자격 확인(카본)", "tool": "tools/공모자격.js --분 25" },
+    "contest-map": { "title": "공모 지도 HTML", "tool": "tools/공모지도.js --출력 <html>" },
+    "opensource": { "title": "허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로)", "tool": "tools/수집/오픈소스조사.js 모으기 · 조사 carbon · 보고 · 올리기" },
+    "health": { "title": "운영 자동화 건강 점검(문제 있을 때만 텔레그램 한 통)", "tool": "tools/서버자동화/bin/실행.mjs health" }
+  },
+  "units": [
+    {
+      "id": "account-metrics", "unit": "synk-ops-account-metrics", "job": "account-metrics", "mode": null,
+      "user": "synk-ops", "kst": "09:20 · 21:20", "calendarUtc": ["*-*-* 00:20:00", "*-*-* 12:20:00"],
+      "credentials": ["workspace.json"], "timeoutMin": 30, "maxAgeHours": 36,
+      "exports": [], "replaces": ["SYNK 계정 통계 수집"]
+    },
+    {
+      "id": "analytics", "unit": "synk-ops-analytics", "job": "analytics", "mode": null,
+      "user": "synk-ops", "kst": "매 3시간 :15(00:15 · 03:15 · …)", "calendarUtc": ["*-*-* 00,03,06,09,12,15,18,21:15:00"],
+      "credentials": ["clarity_z67ez8kfp3.txt", "google-site-visits.json"], "timeoutMin": 30, "maxAgeHours": 12,
+      "exports": ["reaction-report/", "site-visits/summary.json"], "replaces": ["SYNK 반응 리포트 랜딩 받기"]
+    },
+    {
+      "id": "post-perf", "unit": "synk-ops-post-perf", "job": "post-perf", "mode": null,
+      "user": "synk-ops", "kst": "매 3시간 :34(00:34 · 03:34 · …)", "calendarUtc": ["*-*-* 00,03,06,09,12,15,18,21:34:00"],
+      "credentials": [], "timeoutMin": 25, "maxAgeHours": 12,
+      "exports": ["post-perf/delta.jsonl", "post-perf/delta-NNN.jsonl", "post-perf/게시성과.md", "sns-health/summary.json"], "replaces": ["SYNK 게시 성과 판정"]
+    },
+    {
+      "id": "media-gc", "unit": "synk-ops-media-gc", "job": "media-gc", "mode": null,
+      "user": "synk-ops", "kst": "11:20", "calendarUtc": ["*-*-* 02:20:00"],
+      "credentials": [], "timeoutMin": 20, "maxAgeHours": 36,
+      "exports": ["media-gc/latest.json"], "replaces": ["SYNK 작업실 영상 정리"]
+    },
+    {
+      "id": "path-diff", "unit": "synk-ops-path-diff", "job": "path-watch", "mode": "원문대조",
+      "user": "synk-ops", "kst": "03:20 · 15:20", "calendarUtc": ["*-*-* 18:20:00", "*-*-* 06:20:00"],
+      "credentials": ["telegram.env"], "timeoutMin": 40, "maxAgeHours": 36,
+      "exports": ["path/"], "replaces": ["SYNK PATH 원문 대조"]
+    },
+    {
+      "id": "path-expiry", "unit": "synk-ops-path-expiry", "job": "path-watch", "mode": "만료확인",
+      "user": "synk-ops", "kst": "10:40", "calendarUtc": ["*-*-* 01:40:00"],
+      "credentials": ["telegram.env"], "timeoutMin": 10, "maxAgeHours": 36,
+      "exports": [], "replaces": ["SYNK PATH 유학 자료 확인"]
+    },
+    {
+      "id": "contest-alert", "unit": "synk-ops-contest-alert", "job": "contest-alert", "mode": null,
+      "user": "synk-ops", "kst": "매시 :05 · :35", "calendarUtc": ["*-*-* *:05:00", "*-*-* *:35:00"],
+      "credentials": ["telegram.env"], "timeoutMin": 10, "maxAgeHours": 3,
+      "exports": ["contest/자격판정.json"], "replaces": ["SYNK 공모 알림 회차"]
+    },
+    {
+      "id": "contest-elig", "unit": "synk-ops-contest-elig", "job": "contest-elig", "mode": null,
+      "user": "synk-argon-ultra", "kst": "06:15 · 13:10", "calendarUtc": ["*-*-* 21:15:00", "*-*-* 04:10:00"],
+      "credentials": [], "timeoutMin": 40, "maxAgeHours": 36,
+      "exports": [], "replaces": ["SYNK 공모 자격 확인"]
+    },
+    {
+      "id": "contest-map", "unit": "synk-ops-contest-map", "job": "contest-map", "mode": null,
+      "user": "synk-ops", "kst": "09:30 · 15:30 · 21:00", "calendarUtc": ["*-*-* 00:30:00", "*-*-* 06:30:00", "*-*-* 12:00:00"],
+      "credentials": [], "timeoutMin": 10, "maxAgeHours": 36,
+      "exports": ["contest/공모지도.html", "contest/자격판정.json"], "replaces": ["SYNK 공모 지도"]
+    },
+    {
+      "id": "opensource-collect", "unit": "synk-ops-opensource-collect", "job": "opensource", "mode": "수집",
+      "user": "synk-argon-ultra", "kst": "07:35(3일 간격)", "calendarUtc": ["*-*-* 22:35:00"],
+      "credentials": [], "timeoutMin": 60, "maxAgeHours": 96,
+      "exports": [], "replaces": ["SYNK 오픈소스 조사"]
+    },
+    {
+      "id": "opensource-upload", "unit": "synk-ops-opensource-upload", "job": "opensource", "mode": "올리기",
+      "user": "synk-ops", "kst": "08:30 · 09:00", "calendarUtc": ["*-*-* 23:30:00", "*-*-* 00:00:00"],
+      "credentials": ["workspace.json", "telegram.env"], "timeoutMin": 10, "maxAgeHours": 96,
+      "exports": ["opensource/"], "replaces": []
+    },
+    {
+      "id": "health", "unit": "synk-ops-health", "job": "health", "mode": null,
+      "user": "synk-ops", "kst": "09:05", "calendarUtc": ["*-*-* 00:05:00"],
+      "credentials": ["telegram.env"], "timeoutMin": 5, "maxAgeHours": null,
+      "exports": [], "replaces": []
+    }
+  ]
+}

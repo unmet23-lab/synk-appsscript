@@ -51,7 +51,8 @@ const 오늘서울 = () => new Date(Date.now() + 9 * 3600 * 1000).toISOString().
 const 서울자정 = (날) => new Date(Date.parse(`${날}T00:00:00+09:00`)).toISOString();
 const 읽기 = (p, 기본 = null) => { try { return JSON.parse(fs.readFileSync(p, 'utf8')); } catch { return 기본; } };
 const 쓰기 = (p, x) => { fs.mkdirSync(path.dirname(p), { recursive: true }); fs.writeFileSync(`${p}.tmp`, JSON.stringify(x, null, 1)); fs.renameSync(`${p}.tmp`, p); };
-const 바탕폴더 = () => path.join(공용작업본(저장소), '.tmp', '반응리포트');
+// 서버(tools/서버자동화)는 SYNK_REACTION_REPORT_ROOT로 데이터 자리를 따로 둔다.
+const 바탕폴더 = () => (process.env.SYNK_REACTION_REPORT_ROOT ? path.resolve(process.env.SYNK_REACTION_REPORT_ROOT) : path.join(공용작업본(저장소), '.tmp', '반응리포트'));
 
 function 설정읽기(이름) {
   if (!이름 || /[\\/]|\.\./.test(이름)) throw new Error('캠페인 이름을 주세요(.tmp/반응리포트/<이름>/설정.json 또는 tools/반응리포트/설정/<이름>.json)');
@@ -325,4 +326,4 @@ async function main() {
 
 if (require.main === module) main().catch((e) => { console.error(`멈춤: ${e.message}`); process.exit(1); });
 
-module.exports = { 인자, 설정읽기, 랜딩기간, 단계들, 검사, 그리기입력 };
+module.exports = { 바탕폴더, 하루장부경로, 인자, 설정읽기, 랜딩기간, 단계들, 검사, 그리기입력 };

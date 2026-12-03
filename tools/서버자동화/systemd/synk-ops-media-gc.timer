@@ -1,0 +1,12 @@
+# 작업실 영상 클라우드 정리(미리 보기만): KST 11:20 = UTC 02:20:00
+[Unit]
+Description=SYNK ops media-gc timer
+
+[Timer]
+OnCalendar=*-*-* 02:20:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-media-gc.service
+
+[Install]
+WantedBy=timers.target

@@ -187,7 +187,14 @@ function 덮음꼴(g) {
 }
 
 // ── 받기(네트워크) ─────────────────────────────────────────────────
-const 열쇠자리 = (프로젝트) => path.join(os.homedir(), 'SYNK_보안', `clarity_${String(프로젝트).replace(/[^\w-]/g, '')}.txt`);
+// 서버(systemd LoadCredential)는 SYNK_CLARITY_TOKEN_DIR 또는 $CREDENTIALS_DIRECTORY 아래의 같은 이름 파일을 먼저 본다. 없으면 PC 자리.
+function 열쇠자리(프로젝트, env = process.env) {
+  const 이름 = `clarity_${String(프로젝트).replace(/[^\w-]/g, '')}.txt`;
+  for (const 폴더 of [env.SYNK_CLARITY_TOKEN_DIR, env.CREDENTIALS_DIRECTORY]) {
+    if (폴더 && fs.existsSync(path.join(폴더, 이름))) return path.join(폴더, 이름);
+  }
+  return path.join(os.homedir(), 'SYNK_보안', 이름);
+}
 
 function 열쇠읽기(프로젝트) {
   try { const t = fs.readFileSync(열쇠자리(프로젝트), 'utf8').trim(); return t || null; } catch { return null; }

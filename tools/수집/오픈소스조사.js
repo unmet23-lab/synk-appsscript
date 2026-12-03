@@ -24,6 +24,10 @@
  *     같은 것을 빼는지 보는 시험이 함께 돈다. 공개 저장소의 tests/fixtures/oss-filter-fixture.json은 손으로 지은 합성 자료다(설계 1절 성공 기준 3).
  *   node tools/수집/오픈소스조사.js 조사 <carbon|sol> [--답 <파일>] [--지시문만] [--다시]
  *   node tools/수집/오픈소스조사.js 보고
+ *   node tools/수집/오픈소스조사.js 올리기 [--워크스페이스] [--알림]
+ *     이미 만든 <보관함>/<날짜>/합침.json · 보고.md를 읽어 워크스페이스 올리기와 텔레그램 알림만 한다(AI 호출 없음).
+ *     서버(tools/서버자동화)가 조사(AI 계정)와 올리기(작업실 · 텔레그램 자격)를 다른 사용자로 나눠 돌릴 때 쓴다.
+ *     끝 코드: 0 다 됨 · 2 파일 없음 · 3 올리기나 알림이 안 됨.
  *     공통: [--보관함 <폴더>] [--날짜 YYYY-MM-DD]
  *
  * 결과(git 밖): <보관함>/<날짜>/후보.json · 답_<조사관>.json · 합침.json · 보고.md, <보관함>/본것.json(처음 본 날 · 추천한 날).
@@ -56,6 +60,8 @@ const 천 = (n) => (Number.isFinite(n) ? Number(n).toLocaleString('en-US') : '?'
 const 수 = (s) => { const n = Number(String(s ?? '').replace(/[^\d]/g, '')); return Number.isFinite(n) ? n : 0; };
 const 날만 = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s.slice(0, 10) : '');
 
+const 명령들 = Object.freeze(['전부', '모으기', '조사', '보고', '올리기']);
+
 function 인자(argv) {
   const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false, 시험자료: false, 워크스페이스: false };
   for (let i = 0; i < argv.length; i += 1) {
@@ -70,12 +76,12 @@ function 인자(argv) {
     else if (a === '--알림') o.알림 = true;
     else if (a === '--워크스페이스') o.워크스페이스 = true;
     // 경로를 받지 않는다. 뒤에 경로가 오면 넘기지 않고 멈춘다(Fable 설계 검토 C)
-    else if (a === '--시험자료') { o.시험자료 = true; const v = argv[i + 1]; if (v !== undefined && !/^--/.test(v) && !['전부', '모으기', '조사', '보고'].includes(v)) throw new Error(`--시험자료는 값을 받지 않는다. 쓰는 자리는 보관함의 ${시험자료이름}이다: ${v}`); }
-    else if (!o.명령 && ['전부', '모으기', '조사', '보고'].includes(a)) o.명령 = a;
+    else if (a === '--시험자료') { o.시험자료 = true; const v = argv[i + 1]; if (v !== undefined && !/^--/.test(v) && !명령들.includes(v)) throw new Error(`--시험자료는 값을 받지 않는다. 쓰는 자리는 보관함의 ${시험자료이름}이다: ${v}`); }
+    else if (!o.명령 && 명령들.includes(a)) o.명령 = a;
     else if (o.명령 === '조사' && !o.누가 && 조사관들[a]) o.누가 = a;
     else throw new Error(`모르는 인자: ${a}`);
   }
-  if (!o.명령) throw new Error('무엇을 할지 적어 주세요: 전부 | 모으기 | 조사 <carbon|sol> | 보고');
+  if (!o.명령) throw new Error('무엇을 할지 적어 주세요: 전부 | 모으기 | 조사 <carbon|sol> | 보고 | 올리기');
   if (o.명령 === '조사' && !o.누가) throw new Error(`조사관을 적어 주세요: ${Object.keys(조사관들).join(' | ')}`);
   if (o.날짜 && !/^\d{4}-\d{2}-\d{2}$/.test(o.날짜)) throw new Error(`--날짜 꼴이 아니다: ${o.날짜}`);
   o.날짜 = o.날짜 || 서울().slice(0, 10);
@@ -332,14 +338,15 @@ function 답고르기(답, 후보맵) {
 function 돌리기(파일, 인자들, { 입력 = '', cwd, env, 시간ms }) {
   const 시작 = Date.now();
   return new Promise((resolve) => {
-    const c = spawn(파일, 인자들, { cwd, env, windowsHide: true });
+    // POSIX(서버의 리눅스 agy)는 새 프로세스 묶음으로 띄워 시간을 넘기면 묶음째 끈다. Windows는 taskkill /T가 묶음을 닫는다.
+    const c = spawn(파일, 인자들, { cwd, env, windowsHide: true, detached: process.platform !== 'win32' });
     let out = '', err = '', 끝남 = false;
     c.stdout.on('data', (d) => { out = (out + d).slice(-4_000_000); });
     c.stderr.on('data', (d) => { err = (err + d).slice(-64_000); });
     const 타이머 = setTimeout(() => {
       err += '\n[오픈소스조사] 시간 넘김 — 끔';
       if (process.platform === 'win32') spawnSync('taskkill', ['/pid', String(c.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
-      else c.kill('SIGKILL');
+      else { try { process.kill(-c.pid, 'SIGKILL'); } catch { try { c.kill('SIGKILL'); } catch { /* 이미 끝남 */ } } }
     }, 시간ms);
     const 끝 = (code) => { if (끝남) return; 끝남 = true; clearTimeout(타이머); resolve({ code, out, err, 초: Math.round((Date.now() - 시작) / 1000) }); };
     c.on('error', (e) => { err += `\n${e.message}`; 끝(127); });
@@ -732,7 +739,54 @@ function 알리기(o, r, 모은) {
   return `못 보냄: ${글(String(j?.error || s.error?.message || s.stderr || `종료 ${s.status}`), 160)}`;
 }
 
-async function main(argv) {
+/** 워크스페이스 「수집 → 오픈소스」 칸 올리기. 실패해도 던지지 않는다 → { ok, 글 } */
+async function 워크스페이스올리기(o, 모듈 = null) {
+  try {
+    const 올 = 모듈 || require('./워크스페이스올리기.js');
+    const { rows } = 올.오픈소스판(o.보관함, { 오늘: o.날짜 });
+    const 답 = await 올.올리기('opensource', rows);
+    올.판단쓰기(o.보관함, 'opensource', 답.decisions);
+    const 줄 = `워크스페이스: 오픈소스 줄 ${rows.length} · ${답.changed ? '바뀜' : '같음'} · 판단 ${(답.decisions || []).length}`;
+    console.log(줄);
+    return { ok: true, 글: 줄 };
+  } catch (e) {
+    const 줄 = `워크스페이스: 올리지 못함 — ${글(e.message, 200)}`;
+    console.log(줄);
+    return { ok: false, 글: 줄 };
+  }
+}
+
+/** 올리기: 이미 만든 보고(합침.json · 보고.md)로 워크스페이스와 알림만 한다. AI를 부르지 않는다. */
+async function 명령_올리기(o, 딸린 = {}) {
+  // 할 일(--워크스페이스 · --알림)이 하나도 없으면 아무것도 안 하고 「됨」으로 끝내지 않는다 — 인자 오류 2(GPT GB13).
+  if (!o.워크스페이스 && !o.알림) {
+    console.error('올리기에는 --워크스페이스나 --알림 가운데 하나 이상이 필요하다(둘 다 없으면 할 일이 없다).');
+    console.log(JSON.stringify({ 때: new Date().toISOString(), 날짜: o.날짜, 명령: '올리기', 결과: '오류', 까닭: '--워크스페이스 · --알림 없음' }));
+    return 2;
+  }
+  const 합침 = 읽기(path.join(날폴더(o), '합침.json'));
+  const 보고파일 = path.join(날폴더(o), '보고.md');
+  const 요약 = { 때: new Date().toISOString(), 날짜: o.날짜, 명령: '올리기' };
+  if (!합침 || !Array.isArray(합침.fit) || !fs.existsSync(보고파일)) {
+    console.log(JSON.stringify({ ...요약, 결과: '오류', 까닭: `보고가 없다 — 먼저 보고: ${날폴더(o)}` }));
+    return 2;
+  }
+  합침.hot = Array.isArray(합침.hot) ? 합침.hot : [];
+  const 조사 = Object.fromEntries(Object.keys(조사관들).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
+  const 모은 = 읽기(path.join(날폴더(o), '후보.json')) || { 후보: [] };
+  const 결과 = {};
+  if (o.워크스페이스) 결과.워크스페이스 = (await 워크스페이스올리기(o, 딸린.워크스페이스)).ok ? '올림' : '못 올림';
+  if (o.알림) {
+    const 알림 = (딸린.알리기 || 알리기)(o, { 합침, 조사, 보고파일 }, 모은);
+    console.log(`알림: ${알림}`);
+    결과.알림 = 알림;
+  }
+  const 실패 = 결과.워크스페이스 === '못 올림' || /^못 보냄/.test(결과.알림 || '');
+  console.log(JSON.stringify({ ...요약, 결과: 실패 ? '일부 못함' : '됨', ...결과, 쓸만한것: 합침.fit.length, 보고: 보고파일 }));
+  return 실패 ? 3 : 0;
+}
+
+async function main(argv, 딸린 = {}) {
   const o = 인자(argv);
   const 요약 = { 때: new Date().toISOString(), 날짜: o.날짜 };
   if (o.명령 === '모으기') {
@@ -751,19 +805,12 @@ async function main(argv) {
     if (!읽기(path.join(날폴더(o), '후보.json')) || o.다시) await 명령_모으기(o);
     await Promise.all(Object.keys(조사관들).map((k) => 명령_조사(o, k)));
   }
+  if (o.명령 === '올리기') return 명령_올리기(o, 딸린);
   const r = await 명령_보고(o);
   // --워크스페이스: 지난 30일 추천을 워크스페이스 「수집 → 오픈소스」 칸에 올리고, 사람이 남긴 판단을 받아 적는다(12-01).
   // 올리기가 실패해도 조사 결과와 알림은 그대로 둔다.
-  if (o.워크스페이스) {
-    try {
-      const 올 = require('./워크스페이스올리기.js');
-      const { rows } = 올.오픈소스판(o.보관함, { 오늘: o.날짜 });
-      const 답 = await 올.올리기('opensource', rows);
-      올.판단쓰기(o.보관함, 'opensource', 답.decisions);
-      console.log(`워크스페이스: 오픈소스 줄 ${rows.length} · ${답.changed ? '바뀜' : '같음'} · 판단 ${(답.decisions || []).length}`);
-    } catch (e) { console.log(`워크스페이스: 올리지 못함 — ${글(e.message, 200)}`); }
-  }
-  if (o.알림) console.log(`알림: ${알리기(o, r, 읽기(path.join(날폴더(o), '후보.json')))}`);
+  if (o.워크스페이스) await 워크스페이스올리기(o, 딸린.워크스페이스);
+  if (o.알림) console.log(`알림: ${(딸린.알리기 || 알리기)(o, r, 읽기(path.join(날폴더(o), '후보.json')))}`);
   const 결과들 = Object.fromEntries(Object.entries(r.조사).map(([k, v]) => [k, v?.결과 || '없음']));
   console.log(JSON.stringify({ ...요약, 결과: r.답한 ? '받음' : Object.values(결과들).includes('꼴 아님') ? '꼴 아님' : '못 부름', 조사관: 결과들, 쓸만한것: r.합침.fit.length, 뜨는것: r.합침.hot.length, 보고: r.보고파일 }));
   return r.답한 ? 0 : Object.values(결과들).includes('꼴 아님') ? 1 : 3;
@@ -771,4 +818,4 @@ async function main(argv) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들, 부르기 };
+module.exports = { main, 명령_올리기, 명령들, 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들, 부르기 };

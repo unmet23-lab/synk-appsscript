@@ -1,0 +1,13 @@
+# PATH 공식 원문 대조 · 90일 유학 자료 만료 알림 — 모드 원문대조: KST 03:20 · 15:20 = UTC 18:20:00 · 06:20:00
+[Unit]
+Description=SYNK ops path-diff timer
+
+[Timer]
+OnCalendar=*-*-* 18:20:00 UTC
+OnCalendar=*-*-* 06:20:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-path-diff.service
+
+[Install]
+WantedBy=timers.target

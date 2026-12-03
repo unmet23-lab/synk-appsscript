@@ -1,0 +1,14 @@
+# 공모 지도 HTML: KST 09:30 · 15:30 · 21:00 = UTC 00:30:00 · 06:30:00 · 12:00:00
+[Unit]
+Description=SYNK ops contest-map timer
+
+[Timer]
+OnCalendar=*-*-* 00:30:00 UTC
+OnCalendar=*-*-* 06:30:00 UTC
+OnCalendar=*-*-* 12:00:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-contest-map.service
+
+[Install]
+WantedBy=timers.target

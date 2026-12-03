@@ -1,0 +1,653 @@
+// 서버 운영 자동화의 작업들(tools/서버자동화/bin/실행.mjs가 부른다). 작업마다 { status, code, detail, error }를 돌려준다.
+// 실제 도구는 얇은 리포 사본(/srv/synk-ops/repo)의 tools/에서 돌린다. 자격은 systemd LoadCredential 자리($CREDENTIALS_DIRECTORY)에서만 읽는다.
+// 시험은 맥락(c)의 run · sync · send · importExpiry를 가짜로 바꿔 끼운다.
+import fs from 'node:fs';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import path from 'node:path';
+import { pathToFileURL } from 'node:url';
+import { createRequire } from 'node:module';
+import {
+  경로, 목록읽기, 꺼짐, 가리기, 가린끝, JSON읽기, 원자JSON, 원자쓰기, 원자복사, 줄읽기, 잠그기, 상태기록, 상태들, 자식환경, 돌리기,
+  리포맞추기, 리포되돌리기, 공모보고서합치기, 서울날,
+} from './공통.mjs';
+import { 스냅샷글검사 } from './스냅샷.mjs';
+
+const { 시간순병합 } = createRequire(import.meta.url)('./장부병합.cjs');
+
+const 시간 = 3600_000;
+export const 기본AGY = '/opt/synk-argon-77yuhbs/bin/agy';
+export const 미디어설정기본 = Object.freeze({
+  projectNumber: '931078180935',
+  // 서버 자동화가 준비한 Node만 쓴다(수집 서버 /opt/synk-collect와 의존을 끊는다, GPT GA11).
+  tokenCommand: ['/opt/synk-ops/bin/node', '/opt/synk-ops/app/tools/서버자동화/bin/gcs토큰.mjs'],
+  지우기: false,
+});
+const 오픈소스간격일 = 3;
+
+class 작업오류 extends Error {
+  constructor(code, message = code) { super(message); this.code = code; }
+}
+
+// ---------- 맥락 ----------
+
+/** 실행 맥락. deps로 무엇이든 바꿔 끼울 수 있다(시험). */
+export function 맥락(deps = {}) {
+  const env = deps.env || process.env;
+  const p = deps.p || 경로(env);
+  const c = {
+    p, env,
+    force: !!deps.force,
+    now: deps.now || (() => Date.now()),
+    node: deps.node || process.execPath,
+    log: deps.log || ((s) => process.stdout.write(`${가리기(s)}\n`)),
+    run: deps.run || 돌리기,
+    sync: deps.sync || ((opts = {}) => 리포맞추기(p, opts)),
+    revert: deps.revert || (() => 리포되돌리기(p)),
+    importExpiry: deps.importExpiry || ((repo) => import(pathToFileURL(path.join(repo, 'tools', 'path유학자료만료.mjs')).href)),
+    childEnv: (더할 = {}) => 자식환경({ LANG: 'C.UTF-8', ...더할 }, env),
+    agyBin: env.SYNK_OPS_AGY_BIN || 기본AGY,
+    agySettings: env.SYNK_OPS_AGY_SETTINGS || path.join(env.HOME || os.homedir(), '.gemini', 'antigravity-cli', 'settings.json'),
+  };
+  c.send = deps.send || ((text) => 텔레그램보내기(c, text));
+  return c;
+}
+
+const 도구 = (c, rel) => path.join(c.p.repo, ...rel.split('/'));
+
+function 자격(c, name) {
+  if (!c.p.cred) throw new 작업오류('CREDENTIALS_DIRECTORY_MISSING', '자격 자리가 없다(systemd LoadCredential)');
+  const file = path.join(c.p.cred, name);
+  if (!fs.existsSync(file)) throw new 작업오류('CREDENTIAL_MISSING', `자격 파일이 없다: ${name}`);
+  return file;
+}
+
+// 자식 출력은 늘 「전체를 가린 뒤」 끝을 자른다(가린끝). 먼저 자르면 `password=`만 잘리고 값이 남는다(GPT GA9).
+const 끝줄 = 가린끝;
+
+/** 자식 결과 → 상태. 출력을 가린 뒤 끝을 남긴다. */
+export function 결과로(r, extra = {}) {
+  const ok = r.code === 0;
+  return {
+    status: ok ? 'ok' : 'failed',
+    code: r.timedOut ? 'TIMEOUT' : ok ? null : `EXIT_${r.code}`,
+    error: ok ? null : (끝줄(r.err, 300) || 끝줄(r.out, 300)),
+    detail: { tail: 끝줄(r.out, 400), ...extra },
+  };
+}
+
+async function 노드(c, rel, args, { env = {}, timeoutMs = 30 * 60_000 } = {}) {
+  const r = await c.run(c.node, [도구(c, rel), ...args], { env: c.childEnv(env), cwd: c.p.repo, timeoutMs });
+  c.log(자식기록글(rel, args, r));
+  return r;
+}
+
+/** 자식 한 번의 기록 글(가린 뒤 자른다). */
+export function 자식기록글(rel, args, r) {
+  return `[${rel} ${args.slice(0, 2).join(' ')}] 끝 코드 ${r.code}${r.timedOut ? ' (시간 넘김)' : ''}\n${끝줄(r.out, 1500)}${r.err ? `\n${끝줄(r.err, 800)}` : ''}`;
+}
+
+/** 텔레그램 무음 한 통(tools/lib/텔레그램보내기.js, 설정은 LoadCredential의 telegram.env). → { ok, error } */
+export async function 텔레그램보내기(c, text) {
+  const envFile = 자격(c, 'telegram.env');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ops-tg-'));
+  const file = path.join(dir, '글.txt');
+  try {
+    // 어느 경로로 온 글이든(PATH 대조의 까닭 속 URL `token=` 등) 비밀값을 가린 뒤에만 보낸다(GPT GA11).
+    fs.writeFileSync(file, 가리기(text), { mode: 0o600 });
+    const r = await c.run(c.node, [도구(c, 'tools/lib/텔레그램보내기.js'), '--파일', file, '--무음'], { env: c.childEnv({ SYNK_TELEGRAM_ENV: envFile }), cwd: c.p.repo, timeoutMs: 90_000 });
+    let j = null;
+    try { j = JSON.parse(String(r.out).trim().split(/\r?\n/).pop()); } catch { /* 아래 */ }
+    return r.code === 0 && j?.ok === true ? { ok: true } : { ok: false, error: 가리기(j?.error || 끝줄(r.err, 200) || `EXIT_${r.code}`, 200) };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// ---------- 작업들 ----------
+
+async function accountMetrics(c) {
+  const sync = c.sync();
+  const cred = 자격(c, 'workspace.json');
+  const r = await 노드(c, 'tools/계정통계루틴.cjs', ['--실행'], { env: { HOME: c.p.homeMetrics, SYNK_WORKSPACE_CREDENTIAL_FILE: cred }, timeoutMs: 25 * 60_000 });
+  return 결과로(r, { repo: sync.head || null, syncWarning: sync.warning || null });
+}
+
+function 랜딩내보내기(c) {
+  const src = path.join(c.p.data, 'reaction-report', '_clarity');
+  const dest = path.join(c.p.exports, 'reaction-report');
+  let n = 0;
+  let names = [];
+  try { names = fs.readdirSync(src).filter((f) => /^[A-Za-z0-9_-]{1,80}\.jsonl$/.test(f)); } catch { return 0; }
+  for (const f of names) if (원자복사(path.join(src, f), path.join(dest, f), 0o640)) n += 1;
+  return n;
+}
+
+async function analytics(c) {
+  const sync = c.sync();
+  const r1 = await 노드(c, 'tools/반응리포트/리포트.js', ['랜딩받기', '--전부'], {
+    env: { SYNK_CLARITY_TOKEN_DIR: c.p.cred || '', SYNK_REACTION_REPORT_ROOT: path.join(c.p.data, 'reaction-report') }, timeoutMs: 10 * 60_000,
+  });
+  const 랜딩 = 랜딩내보내기(c);
+  const key = c.p.cred ? path.join(c.p.cred, 'google-site-visits.json') : '';
+  const r2 = await 노드(c, 'tools/사이트방문/모으기.js', ['돌리기', '--건너뛰기', 'AI'], {
+    env: {
+      SYNK_SITE_VISITS_GOOGLE_KEY: key,
+      SYNK_SITE_VISITS_LEDGER: path.join(c.p.data, 'site-visits'),
+      SYNK_SITE_VISITS_SUMMARY: path.join(c.p.exports, 'site-visits', 'summary.json'),
+    }, timeoutMs: 15 * 60_000,
+  });
+  const a = 결과로(r1), b = 결과로(r2);
+  const failed = a.status === 'failed' || b.status === 'failed';
+  return {
+    status: failed ? 'failed' : 'ok',
+    code: failed ? `LANDING_${a.code || 'OK'}/VISITS_${b.code || 'OK'}` : null,
+    error: [a.error, b.error].filter(Boolean).join(' | ') || null,
+    detail: { landing: a.code || 'ok', visits: b.code || 'ok', landingFiles: 랜딩, repo: sync.head || null, syncWarning: sync.warning || null },
+  };
+}
+
+/** inbox 스냅샷을 검사한다 → { ok, code, buf } (24시간 넘은 것은 낡음). */
+export function 스냅샷확인(file, now) {
+  let buf;
+  try { buf = fs.readFileSync(file); } catch { return { ok: false, code: 'SNAPSHOT_MISSING' }; }
+  const r = 스냅샷글검사(buf);
+  if (!r.ok) return r;
+  const age = now - Date.parse(r.value.checkedAt);
+  if (age > 24 * 시간) return { ok: false, code: 'SNAPSHOT_STALE' };
+  if (age < -10 * 60_000) return { ok: false, code: 'SNAPSHOT_FUTURE' };
+  return { ok: true, code: null, buf };
+}
+
+/** 줄 목록을 겹치지 않게 덧붙인다. 기존 파일 읽기가 ENOENT 밖의 오류면 던진다(빈 장부로 덮지 않음, GPT GB8). → 새로 더한 수 */
+function 줄더하기(file, lines) {
+  if (!lines.length) return 0;
+  const old = 줄읽기(file);
+  const seen = new Set(old);
+  const add = lines.filter((l) => !seen.has(l) && seen.add(l));
+  if (!add.length) return 0;
+  원자쓰기(file, [...old, ...add].join('\n') + '\n', 0o640);
+  return add.length;
+}
+
+export const 델타조각상한 = 4 * 1024 * 1024;
+
+/**
+ * exports/post-perf/delta.jsonl = 지금 extra.jsonl 전체(아직 origin/master에 들지 않은 서버 판정 줄 모두)를 원자적으로 쓴다(GPT GA1 · GB6).
+ * 이번 회차 새 줄만 내보내면 PC가 여러 회차 꺼져 있거나 앞 회차의 delta 쓰기가 실패했을 때 그 줄을 영영 받지 못한다.
+ * 매 회차 미반영 줄 전부를 다시 내므로 누락이 생기지 않고, PC 받기는 같은 줄을 한 번만 합친다. extra가 비면 delta도 빈 파일이 된다.
+ * → 내보낸 줄 수
+ */
+export function 델타내보내기(extraFile, deltaFile, 상한 = 델타조각상한) {
+  const lines = [...new Set(줄읽기(extraFile))];
+  // PC 받기는 8MB 넘는 파일을 건너뛴다(GPT GA1). 4MB 이하면 delta.jsonl 하나, 넘으면 delta-001.jsonl …로 조각마다 4MB 이하로 나눈다.
+  const 조각 = [];
+  let cur = [], size = 0;
+  for (const l of lines) {
+    const n = Buffer.byteLength(l) + 1;
+    if (cur.length && size + n > 상한) { 조각.push(cur); cur = []; size = 0; }
+    cur.push(l); size += n;
+  }
+  if (cur.length) 조각.push(cur);
+  const dir = path.dirname(deltaFile);
+  const 글 = (ls) => (ls.length ? ls.join('\n') + '\n' : '');
+  const 쓸 = 조각.length <= 1
+    ? [[path.basename(deltaFile), 글(조각[0] || [])]]
+    : 조각.map((ls, i) => [`delta-${String(i + 1).padStart(3, '0')}.jsonl`, 글(ls)]);
+  for (const [name, body] of 쓸) 원자쓰기(path.join(dir, name), body, 0o640);
+  // 이번에 쓰지 않은 delta · delta-NNN 조각은 치운다(남으면 PC가 이미 걷힌 줄을 다시 합친다).
+  const 남길 = new Set(쓸.map(([name]) => name));
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch { /* 없음 */ }
+  for (const f of names) if (/^delta(?:-\d{3})?\.jsonl$/.test(f) && !남길.has(f)) fs.rmSync(path.join(dir, f), { force: true });
+  return lines.length;
+}
+
+/**
+ * 장부 합치기: 리포 장부에 서버만 가진 줄(extra.jsonl)을 시각 순서에 맞게 끼워 넣는다(GPT GA5 — 과거 판정이 뒤에 붙어 최신 판정을 덮지 않게).
+ * extra에서 원격에 이미 들어간 줄을 걷는 일은 리포를 origin/master에 막 맞춘 경우(synced: true)에만 한다(GPT GA4).
+ * 맞추기가 실패했으면 작업 사본에 남은 줄(지난 회차가 합친 줄)을 원격 줄로 오판할 수 있으므로 extra.jsonl을 그대로 둔다.
+ * → { before: Set(합친 뒤 모든 줄), extra: 남은 서버 줄 수, pruned: 걷은 줄 수 }
+ */
+export function 장부합치기(ledgerFile, extraFile, { synced = false } = {}) {
+  const origin = 줄읽기(ledgerFile);
+  const originSet = new Set(origin);
+  const 모든extra = [...new Set(줄읽기(extraFile))];
+  const extra = 모든extra.filter((l) => !originSet.has(l));
+  let pruned = 0;
+  if (synced && extra.length !== 모든extra.length) {
+    pruned = 모든extra.length - extra.length;
+    원자쓰기(extraFile, extra.length ? extra.join('\n') + '\n' : '', 0o640);
+  }
+  if (extra.length) {
+    const merged = 시간순병합(origin, extra).줄;
+    fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
+    fs.writeFileSync(ledgerFile, merged.join('\n') + '\n');
+  }
+  return { before: new Set([...origin, ...extra]), extra: extra.length, pruned };
+}
+
+async function postPerf(c) {
+  const snapFile = path.join(c.p.inbox, 'post-perf-snapshot.json');
+  const snap = 스냅샷확인(snapFile, c.now());
+  if (!snap.ok) return { status: 'skipped', code: snap.code, detail: { why: '주 노드 스냅샷을 쓸 수 없어 이번 회차는 건너뜀' } };
+  // 리포 잠금을 이 작업 동안 쥔다 — 다른 작업의 리포 맞추기가 합친 장부를 되돌리지 않게.
+  let 풀기 = null;
+  for (let i = 0; i < 60 && !풀기; i += 1) {
+    풀기 = 잠그기(path.join(c.p.state, 'repo.lock'), { maxAgeMs: 2 * 시간 });
+    if (!풀기) await new Promise((r) => setTimeout(r, c.env.SYNK_OPS_TEST_FAST ? 1 : 5000));
+  }
+  if (!풀기) return { status: 'skipped', code: 'REPO_BUSY' };
+  const work = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ops-post-perf-'));
+  try {
+    const sync = c.sync({ 잠금쥠: true });
+    // fetch · reset이 모두 된 깨끗한 원격 장부일 때만 extra를 걷는다(GPT GA4).
+    const synced = !!(sync && sync.ok && !sync.warning);
+    const cache = path.join(work, 'snapshot.json');
+    fs.writeFileSync(cache, snap.buf, { mode: 0o600 });
+    const ledger = path.join(c.p.repo, 'docs', '_ops', '게시성과.jsonl');
+    const extraFile = path.join(c.p.data, 'post-perf', 'extra.jsonl');
+    const merged = 장부합치기(ledger, extraFile, { synced });
+    const r = await 노드(c, 'tools/게시성과.js', ['--캐시', cache, '--실행', '--안올림', '--저장소', c.p.repo], { env: { SYNK_POST_PERF_NO_PUSH: '1' }, timeoutMs: 15 * 60_000 });
+    const 새줄 = 줄읽기(ledger).filter((l) => !merged.before.has(l));
+    const 더함 = 줄더하기(extraFile, 새줄);
+    const 내보낸줄 = 델타내보내기(extraFile, path.join(c.p.exports, 'post-perf', 'delta.jsonl'));
+    // 07시 제작 등이 읽는 요약도 내보낸다 — PC 받기가 delta를 공용 작업본 장부에 합친 뒤 요약을 다시 만든다(GPT GA6).
+    // 판정 명령이 성공했을 때만 베낀다: 실패 회차의 리포 요약은 원격의 낡은 판일 수 있어 앞 회차가 낸 새 요약을 덮는다(GPT GB7).
+    const 요약내보냄 = r.code === 0 && !r.timedOut
+      ? 원자복사(path.join(c.p.repo, 'docs', '마케팅', '게시성과.md'), path.join(c.p.exports, 'post-perf', '게시성과.md'), 0o640)
+      : false;
+    const r2 = await 노드(c, 'tools/계정건강.js', ['--요약쓰기', '--자리', path.join(c.p.exports, 'sns-health', 'summary.json'), '--저장소', c.p.repo], { timeoutMs: 5 * 60_000 });
+    const a = 결과로(r), b = 결과로(r2);
+    const failed = a.status === 'failed' || b.status === 'failed';
+    return {
+      status: failed ? 'failed' : 'ok',
+      code: failed ? `JUDGE_${a.code || 'OK'}/HEALTH_${b.code || 'OK'}` : null,
+      error: [a.error, b.error].filter(Boolean).join(' | ') || null,
+      detail: { newLines: 새줄.length, extraAdded: 더함, deltaLines: 내보낸줄, extraCarried: merged.extra, extraPruned: merged.pruned, synced, summaryExported: 요약내보냄, repo: sync.head || null, syncWarning: sync.warning || null },
+    };
+  } finally {
+    try { c.revert(); } finally { fs.rmSync(work, { recursive: true, force: true }); 풀기(); }
+  }
+}
+
+/** media-gc 설정: 없으면 만들고, 있으면 "지우기": false를 강제한다. → 쓴 설정 */
+export function 미디어설정맞추기(file) {
+  const old = JSON읽기(file, null);
+  const cfg = old && typeof old === 'object' && !Array.isArray(old) ? old : {};
+  const next = {
+    ...cfg,
+    projectNumber: typeof cfg.projectNumber === 'string' && /^\d{6,20}$/.test(cfg.projectNumber) ? cfg.projectNumber : 미디어설정기본.projectNumber,
+    tokenCommand: Array.isArray(cfg.tokenCommand) && cfg.tokenCommand.length && cfg.tokenCommand.every((x) => typeof x === 'string' && x) ? cfg.tokenCommand : [...미디어설정기본.tokenCommand],
+    지우기: false,
+  };
+  if (JSON.stringify(old) !== JSON.stringify(next)) 원자JSON(file, next, 0o640);
+  return next;
+}
+
+async function mediaGc(c) {
+  c.sync();
+  const cfgFile = path.join(c.p.data, 'media-gc', 'config.json');
+  미디어설정맞추기(cfgFile);
+  // --실행은 절대 붙이지 않는다(미리 보기만). 지우기는 PC에서 유호님 승인 뒤에만.
+  const r = await 노드(c, 'tools/작업실영상정리.js', ['--설정', cfgFile, '--json'], { timeoutMs: 15 * 60_000 });
+  let report = null;
+  try { report = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop()); } catch { /* 아래 */ }
+  const 코드 = (String(r.err).match(/SYNK_MEDIA_GC ([A-Z_]+)/) || [])[1] || null;
+  원자JSON(path.join(c.p.exports, 'media-gc', 'latest.json'), { at: new Date(c.now()).toISOString(), exitCode: r.code, status: report?.status || null, code: 코드, report: report || null }, 0o640);
+  if (r.code === 0) return { status: 'ok', code: null, detail: { status: report?.status || null } };
+  if (r.code === 3) return { status: 'ok', code: 'GC_STOPPED', detail: { status: report?.status || 'stopped' } };
+  return { status: 'failed', code: 코드 || `EXIT_${r.code}`, error: 끝줄(r.err, 300) };
+}
+
+function JSON꺼내기(out) {
+  const t = String(out || '').trim();
+  try { return JSON.parse(t); } catch { /* 아래 */ }
+  const i = t.indexOf('{');
+  if (i < 0) return null;
+  try { return JSON.parse(t.slice(i)); } catch { return null; }
+}
+
+/** 원문대조 알림 글. 볼 것이 없으면 null. */
+export function 원문대조글(r, 날짜) {
+  const 볼것 = (r?.판정 || []).filter((x) => x && !x.같음);
+  if (!볼것.length) return null;
+  const 파일 = r.파일 ? path.basename(r.파일).replace(/\.json$/, '.md') : '원문대조_*.md';
+  const 줄 = 볼것.slice(0, 10).map((x) => `· ${x.id}(${x.종류 || '항목'}) ${Array.isArray(x.까닭) && x.까닭[0] ? `— ${String(x.까닭[0]).slice(0, 80)}` : ''}`.trim());
+  return [
+    `[PATH 원문 대조] 공식 원문을 다시 볼 항목이 ${볼것.length}건 있어요.`,
+    ...줄,
+    ...(볼것.length > 10 ? [`그 밖에 ${볼것.length - 10}건이 더 있어요.`] : []),
+    `PC가 받은 뒤 .tmp/path자료/${날짜}/${파일}에서 읽고 확정하시면 돼요.`,
+  ].join('\n');
+}
+
+async function pathDiff(c) {
+  const sync = c.sync();
+  const r = await 노드(c, 'tools/path자료/원문대조.mjs', ['받기', '--브라우저안함', '--json'], { env: { SYNK_PATH_REFRESH_ROOT: path.join(c.p.exports, 'path') }, timeoutMs: 35 * 60_000 });
+  if (r.code !== 0) return 결과로(r);
+  const j = JSON꺼내기(r.out);
+  if (!j || !Array.isArray(j.판정)) return { status: 'failed', code: 'DIFF_OUTPUT', error: '원문대조 결과 JSON을 읽지 못했다' };
+  const 날짜 = 서울날(c.now());
+  const 볼것 = j.판정.filter((x) => x && !x.같음).map((x) => String(x.id)).sort();
+  const detail = { items: j.판정.length, review: 볼것.length, repo: sync.head || null };
+  const 글 = 원문대조글(j, 날짜);
+  if (!글) return { status: 'ok', code: null, detail };
+  // 같은 날 같은 항목 묶음은 한 번만 알린다.
+  const 기록파일 = path.join(c.p.state, 'path-diff-notified.json');
+  const 열쇠 = `${날짜}:${볼것.join(',')}`;
+  if (JSON읽기(기록파일, {})?.열쇠 === 열쇠) return { status: 'ok', code: 'ALREADY_NOTIFIED', detail };
+  const s = await c.send(글);
+  if (!s.ok) return { status: 'failed', code: 'SEND_FAILED', error: s.error || null, detail };
+  원자JSON(기록파일, { 열쇠, at: new Date(c.now()).toISOString() }, 0o660);
+  return { status: 'ok', code: 'NOTIFIED', detail };
+}
+
+/** 만료 알림 중복 막기: 지금 걸린 것 가운데 아직 안 알린 것만. 풀린 항목의 기록은 지운다. */
+export function 만료새것(걸림, 알린 = {}) {
+  const 지금열쇠 = new Set(걸림.map((x) => x.열쇠));
+  const 남은 = Object.fromEntries(Object.entries(알린 || {}).filter(([k]) => 지금열쇠.has(k)));
+  return { 새것: 걸림.filter((x) => !남은[x.열쇠]), 알린: 남은 };
+}
+
+async function pathExpiry(c) {
+  const sync = c.sync();
+  const m = await c.importExpiry(c.p.repo);
+  const 지금 = new Date(c.now());
+  const 잰 = await m.만료확인({ 뿌리들: [c.p.repo], 오늘: m.오늘KST(지금), 문턱: m.기본문턱, 지금: +지금 });
+  const 기록파일 = path.join(c.p.state, 'path-expiry-notified.json');
+  const 기록 = JSON읽기(기록파일, {}) || {};
+  const { 새것, 알린 } = 만료새것(잰.걸림 || [], 기록.알린);
+  let 보냄 = null;
+  if (새것.length) {
+    const s = await c.send(m.알림글(잰, 새것));
+    보냄 = s.ok;
+    if (s.ok) for (const x of 새것) 알린[x.열쇠] = 지금.toISOString();
+  }
+  원자JSON(기록파일, { 오늘: 잰.오늘, 시각: 지금.toISOString(), 알린, 걸림: (잰.걸림 || []).map((x) => x.열쇠) }, 0o660);
+  const detail = { caught: (잰.걸림 || []).length, fresh: 새것.length, repo: sync.head || null };
+  if (보냄 === false) return { status: 'failed', code: 'SEND_FAILED', detail };
+  return { status: 'ok', code: 새것.length ? 'NOTIFIED' : null, detail };
+}
+
+function 보고서합침(c) {
+  const m = 공모보고서합치기(c.p.collectContest, c.p.contest);
+  c.log(`수집 서버 공모 보고서: 받음 ${m.받음} · 이미있음 ${m.이미있음} · 건너뜀 ${m.건너뜀}${m.없음 ? ' (내보내기 없음)' : ''}`);
+  return m;
+}
+
+const 헤르메스없음 = (c) => path.join(c.p.state, 'no-hermes');
+
+/**
+ * 자격판정 내보내기: contest/자격판정.json(synk-argon-ultra가 쓴다)을 exports/contest/로 0640 사본을 둔다.
+ * exports/는 synk-ops 주인 · synk-ops-export 그룹(PC 받기의 synk만 든다)이고 다른 사용자는 읽지 못한다(GPT GA1).
+ * 자격 확인(synk-argon-ultra)은 exports에 직접 쓰지 않고, synk-ops인 contest-map · contest-alert가 베낀다.
+ */
+function 자격내보내기(c) {
+  return 원자복사(path.join(c.p.contest, '자격판정.json'), path.join(c.p.exports, 'contest', '자격판정.json'), 0o640);
+}
+
+async function contestAlert(c) {
+  const m = 보고서합침(c);
+  const r = await 노드(c, 'tools/공모멈춤감시.js', ['--알림회차', '--보관함', c.p.contest], {
+    env: { SYNK_TELEGRAM_ENV: 자격(c, 'telegram.env'), SYNK_HERMES_HOME: 헤르메스없음(c) }, timeoutMs: 8 * 60_000,
+  });
+  const exported = 자격내보내기(c);
+  return 결과로(r, { reports: m, exported });
+}
+
+async function contestElig(c) {
+  // 리포는 읽기만 한다(synk-argon-ultra는 /srv/synk-ops/repo에 쓰지 못한다, GPT GB5). 최신화는 synk-ops 작업들이 한다.
+  const m = 보고서합침(c);
+  const r = await 노드(c, 'tools/공모자격.js', ['--보관함', c.p.contest, '--분', '25'], {
+    env: { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() }, timeoutMs: 35 * 60_000,
+  });
+  return 결과로(r, { reports: m });
+}
+
+async function contestMap(c) {
+  const m = 보고서합침(c);
+  const out = path.join(c.p.exports, 'contest', '공모지도.html');
+  const r = await 노드(c, 'tools/공모지도.js', ['--보관함', c.p.contest, '--출력', out], { timeoutMs: 8 * 60_000 });
+  try { fs.chmodSync(out, 0o640); } catch { /* 없음 */ }
+  const exported = 자격내보내기(c);
+  return 결과로(r, { reports: m, exported });
+}
+
+const 날차 = (a, b) => Math.round((Date.parse(`${b}T00:00:00Z`) - Date.parse(`${a}T00:00:00Z`)) / 86_400_000);
+// 상태 파일을 쓰는 사용자마다 나눈다(GPT GA8): 수집(synk-argon-ultra)만 collected를, 올리기(synk-ops)만 uploaded를 쓴다.
+// 서로 상대 파일은 읽기만 하므로, 겹쳐 돌아도 한쪽이 다른 쪽의 날짜를 되돌리지 않는다. opensource-last.json은 옛 판(읽기만).
+const 수집상태 = (c) => path.join(c.p.state, 'opensource-collected.json');
+const 올림상태 = (c) => path.join(c.p.state, 'opensource-uploaded.json');
+const 옛상태 = (c) => JSON읽기(path.join(c.p.state, 'opensource-last.json'), {}) || {};
+const 날짜꼴 = /^\d{4}-\d{2}-\d{2}$/;
+const 오픈소스파일 = ['보고.md', '합침.json', '후보.json'];
+
+/** 수집 상태 → { date, runId } 또는 null. runId가 없는 옛 판은 날짜만 준다. */
+export function 수집본(c) {
+  const v = JSON읽기(수집상태(c), null);
+  if (v && 날짜꼴.test(v.collectedDate || '')) return { date: v.collectedDate, runId: typeof v.runId === 'string' && v.runId ? v.runId : null };
+  const old = 옛상태(c).collectedDate;
+  return 날짜꼴.test(old || '') ? { date: old, runId: null } : null;
+}
+
+export function 수집날(c) { return 수집본(c)?.date || null; }
+
+/** 올림 상태 → { date, runId } 또는 null. */
+export function 올린본(c) {
+  const v = JSON읽기(올림상태(c), null);
+  if (v && 날짜꼴.test(v.uploadedDate || '')) return { date: v.uploadedDate, runId: typeof v.uploadedRunId === 'string' && v.uploadedRunId ? v.uploadedRunId : null };
+  const old = 옛상태(c).uploadedDate;
+  return 날짜꼴.test(old || '') ? { date: old, runId: null } : null;
+}
+
+export function 올린날(c) { return 올린본(c)?.date || null; }
+
+/**
+ * 이미 올린 수집 회차인가. 수집에 runId가 있으면 회차로 견준다(같은 날 다시 모은 보고도 올라가게, GPT GB11).
+ * runId가 없는 옛 수집 상태만 날짜로 견준다.
+ */
+export function 이미올림(collected, uploaded) {
+  if (!collected || !uploaded) return false;
+  if (collected.runId) return collected.runId === uploaded.runId;
+  return collected.date === uploaded.date;
+}
+
+/** 수집 회차 표지: <날짜>@<수집 시각>@<보고.md · 합침.json 본문 sha256 앞 12자>. */
+export function 수집회차(날폴더, 날짜, collectedAt) {
+  const h = crypto.createHash('sha256');
+  for (const f of ['보고.md', '합침.json']) { h.update(`${f}\0`); h.update(fs.readFileSync(path.join(날폴더, f))); h.update('\0'); }
+  return `${날짜}@${collectedAt}@${h.digest('hex').slice(0, 12)}`;
+}
+
+const 바뀐때 = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return null; } };
+
+async function opensourceCollect(c) {
+  const 오늘 = 서울날(c.now());
+  const last = 수집날(c);
+  if (!c.force && last && 날차(last, 오늘) < 오픈소스간격일) {
+    return { status: 'skipped', code: 'NOT_DUE', detail: { collectedDate: last } };
+  }
+  // 리포 맞추기(git fetch · reset)를 부르지 않는다 — 이 사용자(synk-argon-ultra)는 리포를 읽기만 한다(GPT GB5).
+  const 보관함 = path.join(c.p.data, 'opensource');
+  const 날폴더 = path.join(보관함, 오늘);
+  // 같은 날 다시 모을 때 지난 보고가 남아 있어도 「새로 쓰였는지」를 가릴 수 있게, 돌기 전 상태를 적어 둔다(GPT GA7).
+  const 전 = Object.fromEntries(['보고.md', '합침.json'].map((f) => [f, 바뀐때(path.join(날폴더, f))]));
+  const agy = { SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir() };
+  const r1 = await 노드(c, 'tools/수집/오픈소스조사.js', ['모으기', '--보관함', 보관함, '--날짜', 오늘], { timeoutMs: 10 * 60_000 });
+  if (r1.code !== 0) return 결과로(r1, { step: '모으기' });
+  const r2 = await 노드(c, 'tools/수집/오픈소스조사.js', ['조사', 'carbon', '--보관함', 보관함, '--날짜', 오늘, '--시간분', '40'], { env: agy, timeoutMs: 45 * 60_000 });
+  if (r2.code !== 0) return { ...결과로(r2, { step: '조사 carbon' }), status: 'failed' };
+  const r3 = await 노드(c, 'tools/수집/오픈소스조사.js', ['보고', '--보관함', 보관함, '--날짜', 오늘], { timeoutMs: 10 * 60_000 });
+  if (r3.code !== 0) return { ...결과로(r3, { step: '보고' }), status: 'failed' };
+  const 새것 = ['보고.md', '합침.json'].every((f) => {
+    const t = 바뀐때(path.join(날폴더, f));
+    return t !== null && (전[f] === null || t > 전[f]);
+  });
+  if (!새것) return { status: 'failed', code: 'REPORT_NOT_WRITTEN', error: '보고 명령이 0으로 끝났지만 보고.md · 합침.json을 새로 쓰지 않았다', detail: { step: '보고' } };
+  // 성공을 확인한 뒤에만 수집 상태를 적는다. 내보내기(exports/opensource)는 synk-ops인 올리기가 이 날짜를 확인하고 베낀다(GPT GA1).
+  const collectedAt = new Date(c.now()).toISOString();
+  const runId = 수집회차(날폴더, 오늘, collectedAt);
+  원자JSON(수집상태(c), { collectedDate: 오늘, collectedAt, runId }, 0o660);
+  return { status: 'ok', code: null, detail: { collectedDate: 오늘, runId } };
+}
+
+/**
+ * 수집 회차의 보고 본문을 한 번만 읽는다 → { ok, code, bufs }. runId가 있으면 보고.md · 합침.json 본문 해시가 runId의 해시 부분과
+ * 같을 때만 ok다(GPT GA7). 같은 날 재수집이 보고를 새로 쓴 뒤 수집 상태를 갱신하기 전이면 엇갈림(RUN_MISMATCH)이라 다음 회차로 미룬다.
+ */
+export function 오픈소스본문(c, 본) {
+  const 날폴더 = path.join(c.p.data, 'opensource', 본.date);
+  const bufs = {};
+  for (const f of 오픈소스파일) {
+    try { bufs[f] = fs.readFileSync(path.join(날폴더, f)); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  }
+  if (!bufs['보고.md'] || !bufs['합침.json']) return { ok: false, code: 'REPORT_MISSING', bufs };
+  if (본.runId) {
+    const h = crypto.createHash('sha256');
+    for (const f of ['보고.md', '합침.json']) { h.update(`${f}\0`); h.update(bufs[f]); h.update('\0'); }
+    if (h.digest('hex').slice(0, 12) !== 본.runId.split('@').pop()) return { ok: false, code: 'RUN_MISMATCH', bufs };
+  }
+  return { ok: true, code: null, bufs };
+}
+
+/**
+ * 확인한 보고 본문(bufs)을 exports/opensource/<날짜>/에 0640으로 둔다. 본문이 같으면 다시 쓰지 않는다 → 새로 쓴 수.
+ * 수집(synk-argon-ultra)은 exports에 쓸 권한이 없어(GPT GB5 · GA1) synk-ops인 올리기가 같은 바이트를 내보낸다. 같은 날 재수집이면 바뀐 본문으로
+ * 바꿔 두고, PC 받기는 opensource/ 파일의 크기 · 시각이 다르면 최신 보고로 바꾼다.
+ */
+export function 오픈소스내보내기(c, 날짜, bufs) {
+  let n = 0;
+  for (const f of 오픈소스파일) {
+    if (!bufs[f]) continue;
+    const dest = path.join(c.p.exports, 'opensource', 날짜, f);
+    let 지금 = null;
+    try { 지금 = fs.readFileSync(dest); } catch { /* 없음 */ }
+    if (지금 && 지금.equals(bufs[f])) continue;
+    원자쓰기(dest, bufs[f], 0o640);
+    n += 1;
+  }
+  return n;
+}
+
+async function opensourceUpload(c) {
+  // 상태는 한 번만 읽고 그 값으로 올림 상태를 적는다(그사이 수집이 새 회차를 적어도 되돌리지 않는다, GPT GA8).
+  const 본 = 수집본(c);
+  if (!본) return { status: 'skipped', code: 'NOTHING_COLLECTED' };
+  const collected = 본.date;
+  const uploaded = 올린본(c);
+  // 파일 본문을 runId와 대조한 뒤, 그 같은 바이트만 내보낸다(옛 회차를 고른 실행이 새 보고를 섞어 내보내지 않게, GPT GA7).
+  const 확인 = 오픈소스본문(c, 본);
+  if (!확인.ok) return { status: 'skipped', code: 확인.code, detail: { collectedDate: collected, runId: 본.runId, why: '수집 회차와 보고 파일이 맞지 않아 다음 회차에 다시 본다' } };
+  const 내보냄 = 오픈소스내보내기(c, collected, 확인.bufs);
+  if (!c.force && 이미올림(본, uploaded)) return { status: 'skipped', code: 'ALREADY_UPLOADED', detail: { uploadedDate: uploaded.date, uploadedRunId: uploaded.runId, exported: 내보냄 } };
+  const r = await 노드(c, 'tools/수집/오픈소스조사.js', ['올리기', '--날짜', collected, '--보관함', path.join(c.p.data, 'opensource'), '--워크스페이스', '--알림'], {
+    env: { SYNK_WORKSPACE_CREDENTIAL_FILE: 자격(c, 'workspace.json'), SYNK_TELEGRAM_ENV: 자격(c, 'telegram.env'), SYNK_HERMES_HOME: 헤르메스없음(c) }, timeoutMs: 8 * 60_000,
+  });
+  if (r.code !== 0) return 결과로(r, { exported: 내보냄 });
+  원자JSON(올림상태(c), { uploadedDate: collected, uploadedRunId: 본.runId, uploadedAt: new Date(c.now()).toISOString() }, 0o660);
+  return { status: 'ok', code: null, detail: { uploadedDate: collected, uploadedRunId: 본.runId, exported: 내보냄 } };
+}
+
+/**
+ * 건강 점검 판정(순수): 연속 2회 이상 실패 · 마지막 성공이 기한을 넘음 · 한 번도 성공 못 함(처음 본 뒤 max(24시간, 기한) 유예).
+ * → { 걸림: [{ id, 까닭 }], firstSeen }
+ */
+export function 건강판정(units, runs, firstSeen = {}, now = Date.now()) {
+  const 걸림 = [];
+  const seen = { ...firstSeen };
+  for (const u of units) {
+    if (u.id === 'health' || !u.maxAgeHours) continue;
+    if (!seen[u.id]) seen[u.id] = new Date(now).toISOString();
+    const r = runs[u.id] || null;
+    if (r && r.consecutiveFailures >= 2) {
+      걸림.push({ id: u.id, 까닭: `${r.consecutiveFailures}번 잇달아 실패했어요(${r.lastCode || '까닭 코드 없음'})${r.lastError ? `: ${String(r.lastError).slice(0, 120)}` : ''}` });
+      continue;
+    }
+    if (r?.lastSuccessAt) {
+      const h = (now - Date.parse(r.lastSuccessAt)) / 시간;
+      if (h > u.maxAgeHours) 걸림.push({ id: u.id, 까닭: `마지막 성공이 ${Math.floor(h)}시간 전이에요(기한 ${u.maxAgeHours}시간${r.lastStatus === 'skipped' ? `, 최근은 건너뜀 ${r.lastCode || ''}` : ''})` });
+      continue;
+    }
+    const since = Date.parse(r?.firstRunAt || seen[u.id]);
+    const 유예 = Math.max(24, u.maxAgeHours) * 시간;
+    if (now - since > 유예) 걸림.push({ id: u.id, 까닭: r ? `아직 한 번도 성공하지 못했어요(최근 ${r.lastStatus} ${r.lastCode || ''})`.trim() : '한 번도 돌지 않았어요(타이머를 확인하세요)' });
+  }
+  return { 걸림, firstSeen: seen };
+}
+
+export function 건강글(걸림) {
+  return [
+    `[SYNK 서버 자동화] 예비 노드 점검에서 ${걸림.length}건이 걸렸어요.`,
+    ...걸림.map((x) => `· ${x.id}: ${x.까닭}`),
+    '자세한 상태는 PC에서 node tools/서버자동화/설치.mjs --확인 으로 볼 수 있어요.',
+  ].join('\n');
+}
+
+async function health(c) {
+  const units = 목록읽기().units;
+  const file = path.join(c.p.state, 'health.json');
+  const old = JSON읽기(file, {}) || {};
+  const { 걸림, firstSeen } = 건강판정(units, 상태들(c.p), old.firstSeen || {}, c.now());
+  let sent = null;
+  if (걸림.length) sent = await c.send(건강글(걸림));
+  원자JSON(file, { firstSeen, checkedAt: new Date(c.now()).toISOString(), issues: 걸림 }, 0o660);
+  if (sent && !sent.ok) return { status: 'failed', code: 'SEND_FAILED', error: sent.error || null, detail: { issues: 걸림.length } };
+  return { status: 'ok', code: 걸림.length ? 'NOTIFIED' : null, detail: { issues: 걸림.length } };
+}
+
+const 작업표 = {
+  'account-metrics': accountMetrics,
+  analytics,
+  'post-perf': postPerf,
+  'media-gc': mediaGc,
+  'path-diff': pathDiff,
+  'path-expiry': pathExpiry,
+  'contest-alert': contestAlert,
+  'contest-elig': contestElig,
+  'contest-map': contestMap,
+  'opensource-collect': opensourceCollect,
+  'opensource-upload': opensourceUpload,
+  health,
+};
+
+/** (작업id, 모드) → 유닛. 유닛 id를 바로 줘도 된다. */
+export function 유닛찾기(units, job, mode = null) {
+  const byId = units.find((u) => u.id === job);
+  if (byId && (!mode || byId.mode === mode)) return byId;
+  const list = units.filter((u) => u.job === job);
+  if (!list.length) throw new 작업오류('UNKNOWN_JOB', `모르는 작업: ${job}`);
+  if (mode) {
+    const u = list.find((x) => x.mode === mode);
+    if (!u) throw new 작업오류('UNKNOWN_MODE', `${job}에 모드 ${mode}가 없다: ${list.map((x) => x.mode).join(' | ')}`);
+    return u;
+  }
+  if (list.length > 1) throw new 작업오류('MODE_REQUIRED', `${job}은 --모드가 필요하다: ${list.map((x) => x.mode).join(' | ')}`);
+  return list[0];
+}
+
+/**
+ * 작업 하나를 잠금 · 꺼짐 확인 · 상태 기록과 함께 돌린다 → { 끝코드, 결과 }.
+ * 꺼짐이면 아무것도 하지 않고 0. 잠겨 있으면 기록 없이 0(겹친 타이머).
+ */
+export async function 실행(job, { mode = null, force = false } = {}, deps = {}) {
+  const c = 맥락({ ...deps, force });
+  const u = 유닛찾기(목록읽기().units, job, mode);
+  const off = 꺼짐(c.p);
+  if (off === 'etc-unreadable') {
+    // /etc/synk-ops를 읽지 못하면 끔 · 설치 중인지 알 수 없다 — 돌지 않고 실패로 끝낸다(GPT GA2, fail-closed).
+    c.log('꺼짐 표시(/etc/synk-ops/off · off.install)를 읽지 못해 돌지 않음(etc-unreadable)');
+    return { 끝코드: 1, 결과: { status: 'off', code: off } };
+  }
+  if (off) { c.log(`꺼져 있어 돌지 않음(${off})`); return { 끝코드: 0, 결과: { status: 'off', code: off } }; }
+  const 풀기 = 잠그기(path.join(c.p.state, `${u.id}.lock`), { maxAgeMs: (u.timeoutMin + 10) * 60_000 });
+  if (!풀기) { c.log(`${u.id}: 다른 실행이 돌고 있어 건너뜀`); return { 끝코드: 0, 결과: { status: 'locked', code: 'LOCKED' } }; }
+  const startedAt = new Date(c.now()).toISOString();
+  let 결과;
+  try {
+    결과 = await 작업표[u.id](c);
+  } catch (e) {
+    결과 = { status: 'failed', code: e instanceof 작업오류 ? e.code : 'EXCEPTION', error: 가리기(e?.message || e, 300) };
+  } finally { 풀기(); }
+  상태기록(c.p, u.id, { ...결과, job: u.job, mode: u.mode, startedAt, endedAt: new Date(c.now()).toISOString() });
+  c.log(JSON.stringify({ id: u.id, status: 결과.status, code: 결과.code || null, ...(결과.error ? { error: 가리기(결과.error, 300) } : {}), ...(결과.detail ? { detail: 결과.detail } : {}) }));
+  return { 끝코드: 결과.status === 'failed' ? 1 : 0, 결과 };
+}

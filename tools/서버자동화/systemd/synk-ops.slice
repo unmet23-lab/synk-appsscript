@@ -1,0 +1,8 @@
+# SYNK 서버 운영 자동화(tools/서버자동화) 전체 상한. 수집 서버(synk-collect.slice)와 따로 둔다.
+[Unit]
+Description=SYNK ops automation
+
+[Slice]
+MemoryHigh=2G
+MemoryMax=3G
+TasksMax=512

@@ -75,7 +75,38 @@ function credentialScript(mode, input) {
   return String(r.stdout || '');
 }
 
+// 서버(systemd LoadCredential)는 파일로 자격을 받는다: SYNK_WORKSPACE_CREDENTIAL_FILE 또는 $CREDENTIALS_DIRECTORY/workspace.json.
+// 값은 오류 글에 넣지 않는다.
+function credentialFile(env = process.env) {
+  if (env.SYNK_WORKSPACE_CREDENTIAL_FILE) return env.SYNK_WORKSPACE_CREDENTIAL_FILE;
+  if (env.CREDENTIALS_DIRECTORY) {
+    const file = path.join(env.CREDENTIALS_DIRECTORY, 'workspace.json');
+    if (fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
+function readCredentialFile(file) {
+  // 읽기 오류(없음 · 권한 없음 · 그 밖)와 형식 오류(JSON 아님)를 나눠 알린다 — 권한 문제를 형식 문제로 오인하지 않게(GPT GC16).
+  let text;
+  try { text = fs.readFileSync(file, 'utf8'); } catch (error) {
+    const code = error && error.code;
+    const why = code === 'ENOENT' ? '파일 없음' : code === 'EACCES' || code === 'EPERM' ? `읽기 권한 없음 ${code}` : `읽기 오류 ${code || '까닭 모름'}`;
+    throw new Error(`작업실 자동화 자격 파일을 읽지 못했습니다(${why}): ${file}`);
+  }
+  let value;
+  try { value = JSON.parse(text.replace(/^﻿/, '')); } catch {
+    throw new Error(`작업실 자동화 자격 파일을 읽지 못했습니다(JSON 아님): ${file}`);
+  }
+  if (!value || typeof value !== 'object' || typeof value.email !== 'string' || typeof value.password !== 'string' || !value.email.trim() || !value.password) {
+    throw new Error(`작업실 자동화 자격 파일에 이메일·비밀번호가 없습니다: ${file}`);
+  }
+  return { email: value.email.trim(), password: value.password };
+}
+
 function readCredential() {
+  const file = credentialFile();
+  if (file) return readCredentialFile(file);
   if (process.platform !== 'win32') return null;
   const raw = credentialScript('get');
   if (!raw) return null;
@@ -1100,4 +1131,4 @@ if (require.main === module) main().then(() => {
   }
 }).catch((error) => { console.error(error.message); process.exitCode = error.code === 'NO_CREDENTIAL' ? 3 : error.code === 'USAGE' ? 2 : 1; });
 
-module.exports = { Workspace, connect, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리 };
+module.exports = { Workspace, connect, readCredential, credentialFile, planBundle, register, handleOne, status, cancel, matchChannel, checkedFile, readyFolders, queueFolders, 다른자리등록, sharedBundle, cachedJobs, sendLink, resendPending, notifyFailureOnce, resendFailureNotices, clearFailureNotice, checkFailureTelegram: () => 텔레그램한번.check(TELEGRAM), companions, 명령이름, STATUS, LOCAL_DIR, FAILURE_DIR, mergeResults, jobOf, publishedPlan, applyPublished, fillPublished, 게시주소쓰기자리 };

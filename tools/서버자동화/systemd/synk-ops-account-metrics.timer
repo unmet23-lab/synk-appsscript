@@ -1,0 +1,13 @@
+# SNS 공개 성과 수집(텔레그램 · RUTUBE → 워크스페이스): KST 09:20 · 21:20 = UTC 00:20:00 · 12:20:00
+[Unit]
+Description=SYNK ops account-metrics timer
+
+[Timer]
+OnCalendar=*-*-* 00:20:00 UTC
+OnCalendar=*-*-* 12:20:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-account-metrics.service
+
+[Install]
+WantedBy=timers.target

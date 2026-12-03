@@ -20,6 +20,7 @@
  *     — 그 번호 줄 하나에만 적고(없거나 여럿이면 멈춘다) 그 번호는 「처음게시물ID」로 남는다
  *   (늘) 주소 없이 건 판의 게시물은 계정 · 게시글지문 · 서버 글 = 판 글이 맞으면 스스로 잇는다(캡션 연결 — lib/게시성과캡션.js, 장부 「게시연결」 how 캡션)
  *   공통: --json · --캐시 <서버 읽기 JSON>(시험·다시 보기) · --저장소 <폴더>(기본: 이 도구가 든 저장소) · --쇼츠안읽음
+ *   --안올림(또는 SYNK_POST_PERF_NO_PUSH=1): --실행이라도 장부·요약·편 성과.json만 쓰고 git push(장부올리기)는 하지 않는다(서버 자동화)
  *
  * 장부 = docs/_ops/게시성과.jsonl (한 줄 = 판정 하나 또는 화면 읽기 하나 · 바뀐 판정만 덧붙인다 · 고치지 않는다)
  * 요약 = docs/마케팅/게시성과.md (07시 제작·월요일 스캔·금요일 판정이 읽는다 · 이 도구가 다시 만든다)
@@ -544,7 +545,7 @@ function unregisteredOf(index, registeredKeys, now, connections = new Map()) {
 // ── 실행 ──────────────────────────────────────────────────────────────────
 
 function 인자(argv) {
-  const o = { 실행: false, json: false, 캐시: null, 저장소: null, 적기: null, 값들: [], 화면목록: false, 요약: false, 쇼츠안읽음: false, 나이: null };
+  const o = { 실행: false, json: false, 캐시: null, 저장소: null, 적기: null, 값들: [], 화면목록: false, 요약: false, 쇼츠안읽음: false, 나이: null, 안올림: process.env.SYNK_POST_PERF_NO_PUSH === '1' };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     if (a === '--실행') o.실행 = true;
@@ -557,6 +558,7 @@ function 인자(argv) {
     else if (a === '--화면목록') o.화면목록 = true;
     else if (a === '--요약') o.요약 = true;
     else if (a === '--쇼츠안읽음') o.쇼츠안읽음 = true;
+    else if (a === '--안올림') o.안올림 = true;
     else if (a === '--나이') o.나이 = Number(argv[++i]);
     else if (/^[^=\s-][^=\s]*=/.test(a)) o.값들.push(a);
     else if (a === '-h' || a === '--help') o.도움 = true;
@@ -754,7 +756,8 @@ async function run(o, { now = Date.now(), shorts = null, data = null } = {}) {
   if (writeSummary(summaryFile, summarize({ ledger, now, unregistered, unmapped, index, accounts, labAccounts: loadLedgerAccounts(repo) }) + '\n')) written.add(SUMMARY);
   report.결과 = written.size ? '씀' : '바뀐 것 없음';
   report.쓴파일 = [...written];
-  if (written.size) {
+  if (written.size && (o.안올림 || process.env.SYNK_POST_PERF_NO_PUSH === '1')) report.올리기 = '올리지 않음(--안올림): 로컬에만 씀';
+  else if (written.size) {
     const { 장부올리기, 장부올리기글 } = require('./lib/장부올리기.js');
     const r = await 장부올리기([...written], `chore(게시 성과): 판정 ${newLines.length}줄${autoLines.length ? ` · 캡션 연결 ${autoLines.length}건` : ''}${o.적기 ? ' · 화면 값 적음' : ''}${report.화면줄들 ? ` · 화면 값 ${report.화면줄들.length}칸 적음` : ''} — ${[...new Set(newLines.map(l => l.folder).filter(Boolean))].slice(0, 4).join(', ') || '요약'}`, { 저장소: repo });
     report.올리기 = 장부올리기글(r, '게시 성과') || r.결과;
