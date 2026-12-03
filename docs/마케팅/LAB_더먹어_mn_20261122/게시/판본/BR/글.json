@@ -184,8 +184,8 @@
     {
       "id": "pills.0",
       "칸": "뜻",
-      "글": "✗ Parece só educação",
-      "원문": "✗ 그냥 예의로 하는 말 같다",
+      "글": "✗ Pra tia, é timidez",
+      "원문": "✗ 아주머니에겐 (그 말이) 수줍어서 하는 말",
       "초": [
         3.2,
         5.05
@@ -396,8 +396,8 @@
     {
       "id": "pills.1",
       "칸": "뜻",
-      "글": "✓ Depois de comer",
-      "원문": "✓ 다 먹은 뒤에(하는 말)",
+      "글": "✓ Fim da refeição",
+      "원문": "✓ 식사 끝(을 알리는 말)",
       "초": [
         10.4,
         12.35
@@ -620,8 +620,8 @@
     {
       "id": "게시글.youtube.본문.2",
       "칸": "게시글",
-      "글": "Pra ela parar, larga os hashis e fala: 잘 먹었습니다! (jal meo-geot-seum-ni-da)",
-      "원문": "멈추게 하려면 젓가락을 내려놓고 말해: 잘 먹었습니다!(jal meo-geot-seum-ni-da)"
+      "글": "Pra ela parar de te servir, deixa o hashi na mesa e fala: 잘 먹었습니다! (jal meo-geot-seum-ni-da)",
+      "원문": "더 주는 걸 멈추게 하려면 젓가락을 상에 내려놓고 말해: 잘 먹었습니다!(jal meo-geot-seum-ni-da)"
     },
     {
       "id": "게시글.youtube.본문.3",

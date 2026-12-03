@@ -151,16 +151,16 @@
     "tags.3": "1년 뒤\n3초도 못 기다린다",
     "tags.4": "1초 아꼈다!",
     "tags.5": "1년 뒤…",
-    "recall": "첫날로 돌아가서",
+    "recall": "첫날",
     "newHead": "새로 온 학생",
-    "means.0": "천천히 해~",
+    "means.0": "천천히 해, 급할 것 없어~",
     "means.1": "빨리빨리!",
     "means.2": "천천히 해~",
-    "means.3": "천천히 해~",
+    "means.3": "나도 천천히라고 했었지",
     "means.4": "나도 닫힘 버튼을 마구 누르는\n사람이 되어 버렸네",
     "means.5": "미안해~",
     "means.6": "빨리빨리!",
-    "endLine": "새 친구도 똑같아!"
+    "endLine": "새 친구도 1초도 못 기다린다!"
   },
   "lang": "zh-Hant",
   "font": "'Inter Tight', 'Microsoft JhengHei', 'SUIT', sans-serif",
@@ -183,18 +183,18 @@
     60,
     60
   ],
-  "recall": "回到第一天",
+  "recall": "第一天",
   "recallSize": 68,
   "reads": [
-    "cheon-cheon-hi~",
+    "cheoncheonhi",
     "ppal-li ppal-li!"
   ],
   "newHead": "新來的學生",
   "means": [
-    "慢慢來～",
+    "慢慢來，不用急～",
     "快點快點！",
     "慢慢來～",
-    "慢慢來～",
+    "我也說過慢慢來",
     "我也變成\n狂按關門鍵的人了",
     "抱歉啦～",
     "快點快點！"
@@ -203,12 +203,12 @@
     62,
     62,
     62,
-    62,
+    54,
     64,
     64,
     62
   ],
-  "endLine": "新朋友也一樣！",
+  "endLine": "新朋友也一秒都等不了！",
   "endSize": 56,
   "coverAt": 11.8,
   "hello": "",

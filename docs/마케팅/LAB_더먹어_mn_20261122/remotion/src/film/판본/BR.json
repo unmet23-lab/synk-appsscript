@@ -156,8 +156,8 @@
   "head": "Falei “배불러요”…\ne a tia pôs mais arroz!",
   "headSize": 60,
   "pills": [
-    "✗ Parece só educação",
-    "✓ Depois de comer"
+    "✗ Pra tia, é timidez",
+    "✓ Fim da refeição"
   ],
   "reads": [
     "deo meo-geo~",
@@ -219,8 +219,8 @@
   "helloSec": 1,
   "_원문": {
     "head": "「배불러요」라고 했는데…\n아주머니가 밥을 더 얹어 줬다!",
-    "pills.0": "✗ 그냥 예의로 하는 말 같다",
-    "pills.1": "✓ 다 먹은 뒤에(하는 말)",
+    "pills.0": "✗ 아주머니에겐 (그 말이) 수줍어서 하는 말",
+    "pills.1": "✓ 식사 끝(을 알리는 말)",
     "means.0": "더 먹어~",
     "means.1": "충분히 먹었어요, 아주머니~",
     "means.2": "무슨 소리~ 더 먹어!",

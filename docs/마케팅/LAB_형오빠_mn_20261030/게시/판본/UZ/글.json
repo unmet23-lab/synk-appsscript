@@ -624,6 +624,12 @@
       "칸": "게시글",
       "글": "Oʻgʻil bola opasini 누나 (nuna) deydimi yoki 언니 (eonni)?",
       "원문": "남자아이는 손위 여자 형제를 누나라고 할까, 언니라고 할까?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Koreys qizlari akasini nega «oppa» deydi? 👀 #learnkorean",
+      "원문": "한국 여자아이들은 왜 손위 남자 형제를 「오빠」라고 할까? 👀 #learnkorean"
     }
   ],
   "원천": {
@@ -631,7 +637,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }
