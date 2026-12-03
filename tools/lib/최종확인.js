@@ -75,9 +75,14 @@ function 판본파일들(bundle) {
 //   절대 경로 → 그대로 정리 · 「docs/」로 시작하고 편 폴더 위에 docs가 있으면 → 저장소 기준 · 그 밖에 편 폴더가 있으면 → 편 폴더 기준 ·
 //   편 폴더를 모르면 → 글로만 정리(`..` · `./` · 역슬래시를 푼다). 끝부분만 같은 「원본.mp4」와 「VN/원본.mp4」는 다른 파일이다
 const win경로인가 = (...xs) => process.platform === 'win32' || xs.some((x) => /^[A-Za-z]:[\\/]/.test(String(x || '').trim()));
+// POSIX 갈래에서는 역슬래시를 슬래시로 먼저 바꾼다. 안 바꾸면 Linux에서 「.\게시\VN.mp4」가 파일 이름 한 덩어리로 붙어
+// 「/tmp/…/.\게시\VN.mp4」가 되고, 비교 때 슬래시로 바꿔도 「/./」가 남아 같은 파일을 놓친다(12-04 Ubuntu CI 빨간불).
+// 갈래는 실행 OS의 path 대신 path.win32 · path.posix로 고정해 Windows에서도 POSIX 갈래를 그대로 시험할 수 있게 한다.
+const posix글 = (s) => String(s).replace(/\\/g, '/');
 function repoRoot(dir) {
-  const P = win경로인가(dir) ? path.win32 : path;
-  const 글 = P.resolve(String(dir));
+  const win = win경로인가(dir);
+  const P = win ? path.win32 : path.posix;
+  const 글 = P.resolve(win ? String(dir) : posix글(dir));
   const re = /[/\\]docs(?=[/\\]|$)/gi;
   let m, 끝 = -1;
   while ((m = re.exec(글))) 끝 = m.index;
@@ -85,9 +90,11 @@ function repoRoot(dir) {
   return 글.slice(0, 끝) || P.sep;
 }
 function 단일정규경로(p, dir = null) {
-  const 글 = String(p || '').trim();
-  const win = win경로인가(글, dir);
-  const P = win ? path.win32 : path;
+  const 원글 = String(p || '').trim();
+  const win = win경로인가(원글, dir);
+  const P = win ? path.win32 : path.posix;
+  const 글 = win ? 원글 : posix글(원글);
+  if (!win && dir) dir = posix글(dir);
   // 드라이브 글자가 없는 Windows 루트 경로(\repo\docs\…)는 편 폴더의 드라이브(없으면 지금 드라이브)에 붙여 표준 경로로 푼다(r4 GPT P1)
   if (/^[A-Za-z]:[\\/]/.test(글)) return P.normalize(글);
   if (P.isAbsolute(글)) return dir ? P.resolve(P.parse(P.resolve(String(dir))).root, 글) : P.resolve(글);

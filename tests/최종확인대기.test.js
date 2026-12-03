@@ -457,6 +457,48 @@ test('r4 GPT P1: 드라이브 없는 루트 경로 「\\repo\\docs\\…\\게시\
   assert.equal(확인.isRotationPlate({ prep, dir }, { 파일: '게시/vn.mp4' }), true);
 });
 
+// ── 12-04 Ubuntu CI 빨간불: Linux(POSIX) 갈래도 역슬래시 · ./ · .. 를 풀어 같은 파일로 본다 ──
+// 실행 OS와 상관없이 POSIX 갈래를 타도록 process.platform을 잠시 linux로 바꾼다(모듈은 path.posix를 직접 쓴다)
+function linux처럼(t) {
+  const 원래 = Object.getOwnPropertyDescriptor(process, 'platform');
+  Object.defineProperty(process, 'platform', { ...원래, value: 'linux' });
+  t.after(() => Object.defineProperty(process, 'platform', 원래));
+}
+test('Linux 갈래: 「.\\게시\\VN.mp4」 · 「게시/임시/../VN.mp4」는 편 폴더 기준 「게시/VN.mp4」와 같다', (t) => {
+  linux처럼(t);
+  const dir = '/tmp/ci/docs/마케팅/LAB_예시_20261204';
+  assert.equal(확인.단일정규경로('.\\게시\\VN.mp4', dir), '/tmp/ci/docs/마케팅/LAB_예시_20261204/게시/VN.mp4');
+  assert.equal(확인.단일정규경로('게시/임시/../VN.mp4', dir), '/tmp/ci/docs/마케팅/LAB_예시_20261204/게시/VN.mp4');
+  assert.equal(확인.단일정규경로('.\\게시\\임시\\..\\VN.mp4'), '게시/VN.mp4', 'dir 없이 글로만');
+  assert.equal(확인.경로같음('.\\게시\\VN.mp4', '게시/VN.mp4', dir), true);
+  const 판본prep = (판) => ({ 브랜드: 'LAB', 돌림: { 판본: { VN: { 언어: 'vi', 파일: '게시/VN.mp4' } } }, 판 });
+  const p = { 계정: 'lab-vn-tiktok', 파일: '게시/임시/../VN.mp4' };
+  assert.equal(확인.isRotationPlate({ prep: 판본prep([p]), dir }, p), true);
+  assert.equal(확인.isRotationPlate({ prep: 판본prep([p]), dir }, { 파일: '.\\게시\\VN.mp4' }), true, 'CI 409줄과 같은 경우');
+  // 역슬래시 편 폴더도 POSIX로 풀린다
+  assert.equal(확인.단일정규경로('.\\게시\\VN.mp4', '\\tmp\\ci\\docs\\마케팅\\LAB_예시_20261204'), '/tmp/ci/docs/마케팅/LAB_예시_20261204/게시/VN.mp4');
+});
+test('Linux 갈래: 편 폴더 기준과 저장소 뿌리 기준 · 대문자 Docs · 역슬래시 루트 불변식은 그대로다', (t) => {
+  linux처럼(t);
+  const dir = '/repo/docs/LAB_원본_20261204';
+  assert.equal(확인.repoRoot(dir), '/repo');
+  assert.equal(확인.repoRoot('\\repo\\Docs\\LAB_원본_20261204'), '/repo', '역슬래시 · 대문자 Docs');
+  assert.equal(확인.repoRoot('/tmp/x'), null);
+  assert.equal(확인.단일정규경로('docs\\LAB_원본_20261204\\VN\\원본.mp4', dir), '/repo/docs/LAB_원본_20261204/VN/원본.mp4', '「docs\\」는 저장소 뿌리 기준');
+  assert.equal(확인.단일정규경로('.\\docs\\a.mp4', dir), '/repo/docs/a.mp4');
+  assert.equal(확인.경로같음('./게시/원본.mp4', '/repo/게시/원본.mp4', dir), false, '저장소 바로 아래 게시/와는 다르다');
+  assert.equal(확인.경로같음('./게시/원본.mp4', '/repo/docs/LAB_원본_20261204/게시/원본.mp4', dir), true);
+  assert.equal(확인.경로같음('원본.mp4', 'docs/LAB_원본_20261204/VN/원본.mp4', dir), false, '끝부분만 같은 다른 파일');
+  const 대문자 = '/repo/Docs/LAB_원본_20261204';
+  assert.equal(확인.경로같음('VN/원본.mp4', 'Docs/LAB_원본_20261204/VN/원본.mp4', 대문자), true);
+  const 루트 = '\\repo\\docs\\LAB_원본_20261204\\게시\\vn.mp4';
+  assert.equal(확인.단일정규경로(루트, dir), '/repo/docs/LAB_원본_20261204/게시/vn.mp4');
+  assert.equal(확인.경로같음(루트, '게시/vn.mp4', dir), true);
+  assert.equal(확인.경로같음(루트, '게시/원본.mp4', dir), false);
+  // 드라이브 글자가 섞이면 Windows 갈래로 간다(r4 불변식)
+  assert.equal(확인.경로같음('\\repo\\docs\\LAB_예_20261204\\게시\\vn.mp4', '게시/vn.mp4', 'C:/repo/docs/LAB_예_20261204'), true);
+});
+
 // ── 12-04 r3 GPT P1 #3: 나라 판본 예약이 원본의 「등록 기다림」을 「열림」으로 덮지 않는다 ──
 test('r3 GPT P1 #3: LAB — 판본(vn)만 예약됨이고 원본은 중지 표식에 막혔으면 「등록 기다림」', (t) => {
   const root = repo(t);

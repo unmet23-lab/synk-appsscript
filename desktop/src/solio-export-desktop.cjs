@@ -240,12 +240,16 @@ function createDesktopSolioExport({userData, getAuthState, getWindow, dialog, sh
       if (!same(held)) { await rollback(dir, before, stamps); return fail('AUTH_CHANGED'); }
       // 검증 직후에도 쓰기 전에 고정한 그 폴더인지 본다(3차 P1-2). 바뀌었으면 기억하지 않고 멈춘다
       const folderSame = await sameFolder(dir, before);
+      // 이번 내보내기가 남긴 표지(export-manifest.json)의 지문도 기억한다. Linux(ext4)는 지운 폴더의 번호(ino)를 같은 자리의 새 폴더에
+      // 곧바로 다시 주므로 장치 · 번호만으로는 바꿔치기를 못 알아본다. 표지가 디스크에 없으면(null) 이 확인은 건너뛴다
+      let manifestStamp = null;
+      try { manifestStamp = stamps?.get('export-manifest.json') || await stampOf(path.join(dir, 'export-manifest.json')); } catch { manifestStamp = null; }
       // 모든 기다림이 끝난 뒤, 돌려주기 바로 앞에서 회원을 다시 본다(3차 P1-3)
       if (!same(held)) { await rollback(dir, before, stamps); return fail('AUTH_CHANGED'); }
       if (!folderSame) return fail('FOLDER_CHANGED');
       const files = [...(written?.manifest?.files || []).map(f => f.path), 'export-manifest.json'].filter(f => typeof f === 'string');
       // 마지막 폴더는 쓰기 전에 고정하고 검증 뒤에도 같았던 진짜 위치 · 장치 · 번호로 기억한다(R2A-P0-7). 이 사이에는 기다림이 없다
-      if (check?.ok === true) last = {id: held.id, generation: held.generation, dir, real: before.real, dev: before.dev, ino: before.ino};
+      if (check?.ok === true) last = {id: held.id, generation: held.generation, dir, real: before.real, dev: before.dev, ino: before.ino, manifestStamp, changed: false};
       return {ok: true, folderName: path.win32.basename(dir), files, verified: check?.ok === true, maskedCount: written?.report?.redactedCount || 0};
     } finally { busy = false; }
   }
@@ -255,10 +259,16 @@ function createDesktopSolioExport({userData, getAuthState, getWindow, dialog, sh
     if (!held) return fail('SIGN_IN_REQUIRED');
     if (!last || last.id !== held.id || last.generation !== held.generation) return fail('NOT_FOUND');
     const remembered = last;
-    // 기억한 뒤 폴더가 링크(정션)로 바뀌었거나 다른 곳을 가리키면 열지 않는다(R2A-P0-7)
+    // 기억한 뒤 폴더가 링크(정션)로 바뀌었거나 다른 곳을 가리키면 열지 않는다(R2A-P0-7).
+    // 한 번이라도 바뀐 것을 본 기억은 같은 자리에 같은 장치 · 번호의 폴더가 다시 생겨도 이 로그인 회차에서는 다시 열지 않는다
+    // (Linux가 지운 폴더의 번호를 새 폴더에 다시 준다). 계정이 바뀌면 accountChanged()가 기억을 비운다
+    const changed = () => { remembered.changed = true; return fail('FOLDER_CHANGED'); };
+    if (remembered.changed) return fail('FOLDER_CHANGED');
     let st = null; try { st = await fs.lstat(remembered.dir); } catch { st = null; }
-    if (!st || st.isSymbolicLink() || !st.isDirectory() || st.dev !== remembered.dev || st.ino !== remembered.ino) return fail('FOLDER_CHANGED');
-    if (await realOf(remembered.dir) !== remembered.real) return fail('FOLDER_CHANGED');
+    if (!st || st.isSymbolicLink() || !st.isDirectory() || st.dev !== remembered.dev || st.ino !== remembered.ino) return changed();
+    if (await realOf(remembered.dir) !== remembered.real) return changed();
+    // 내보내기가 쓴 표지가 그대로 있어야 그 폴더다. 폴더를 지우고 새로 만들면 장치 · 번호가 같아도 표지가 없거나 다른 파일이다
+    if (remembered.manifestStamp && !sameStamp(await stampOf(path.join(remembered.dir, 'export-manifest.json')), remembered.manifestStamp)) return changed();
     if (!same(held) || last !== remembered) return fail('NOT_FOUND');
     const error = await shell.openPath(remembered.dir);
     return error ? fail('OPEN_FAILED') : {ok: true};

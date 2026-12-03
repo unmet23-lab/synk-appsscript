@@ -179,6 +179,52 @@ test('export: the last folder does not open after it was swapped for a link to s
   assert.deepEqual(f.opened, []);
 });
 
+// Linux(ext4)는 지운 폴더의 번호(ino)를 같은 자리의 새 폴더에 곧바로 다시 준다. 어느 OS에서든 그 상황을 재현하도록
+// 편 폴더 자리의 lstat이 늘 같은 dev · ino를 돌려주는 가짜 fs를 쓴다(tampered일 때만 다른 번호)
+function inodeReuseFs(folder, state) {
+  const real = require('node:fs/promises');
+  return {...real, lstat: async p => {
+    const st = await real.lstat(p);
+    if (p !== folder) return st;
+    return {isSymbolicLink: () => st.isSymbolicLink(), isDirectory: () => st.isDirectory(), isFile: () => st.isFile(), dev: 7, ino: state.tampered ? 999 : 42};
+  }};
+}
+
+test('export: once a folder change is seen, the same path with the same dev/ino never opens again in this login (R2A-P0-7, Linux inode reuse)', async t => {
+  const state = {tampered: false};
+  const f = exportFixture(t, {fsOf: (_a, folder) => inodeReuseFs(folder, state)});
+  assert.equal((await f.host.exportBundle({targets: ['claude']})).ok, true);
+  state.tampered = true;
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'FOLDER_CHANGED'});
+  state.tampered = false; // 같은 자리에 같은 dev · ino 폴더가 다시 생겼다
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'FOLDER_CHANGED'}, 'a seen change sticks even when dev/ino match again');
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'FOLDER_CHANGED'});
+  assert.deepEqual(f.opened, []);
+  // 계정이 바뀌면 기억이 비워진다(기존 계약)
+  f.a.as(OTHER); f.host.accountChanged(); f.a.as(YUHO);
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'NOT_FOUND'});
+});
+
+test('export: a folder deleted and recreated empty with the same dev/ino is caught by the export-manifest stamp on the first open (R2A-P0-7)', async t => {
+  const state = {tampered: false};
+  const realWrite = async dir => { fs.writeFileSync(path.join(dir, 'CLAUDE.md'), '# 지침'); fs.writeFileSync(path.join(dir, 'export-manifest.json'), '{"files":[]}'); };
+  // 손대지 않은 폴더는 표지가 그대로라 열린다
+  const kept = exportFixture(t, {realWrite, fsOf: (_a, folder) => inodeReuseFs(folder, state)});
+  assert.equal((await kept.host.exportBundle({targets: ['claude']})).ok, true);
+  assert.deepEqual(await kept.host.openLastFolder(), {ok: true});
+  assert.deepEqual(kept.opened, [kept.folder]);
+
+  const f = exportFixture(t, {realWrite, fsOf: (_a, folder) => inodeReuseFs(folder, state)});
+  assert.equal((await f.host.exportBundle({targets: ['claude']})).ok, true);
+  fs.rmSync(f.folder, {recursive: true, force: true});
+  fs.mkdirSync(f.folder);
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'FOLDER_CHANGED'}, 'same dev/ino but the manifest we wrote is gone');
+  // 같은 내용의 표지를 다시 놓아도 우리가 쓴 그 파일(장치 · 번호)이 아니고, 이미 바뀐 것을 본 기억은 다시 열리지 않는다
+  fs.writeFileSync(path.join(f.folder, 'export-manifest.json'), '{"files":[]}');
+  assert.deepEqual(await f.host.openLastFolder(), {ok: false, code: 'FOLDER_CHANGED'});
+  assert.deepEqual(f.opened, []);
+});
+
 /* ── 3. PC 점검 ── */
 test('PC audit: results are cached per login, only fixed ms-settings pages open, and nothing changes OS settings', async t => {
   const a = auth();
