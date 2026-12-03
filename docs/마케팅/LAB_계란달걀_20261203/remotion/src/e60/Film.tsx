@@ -75,28 +75,15 @@ const Label: React.FC<{ w: (typeof LABELS)[number] }> = ({ w }) => {
   );
 };
 
-// 끝 카드 — 위 빈 벽에 세 이름이 한 칸씩(0.8초 간격) 차고, 셋째와 함께 아랫줄 「All three = EGG」
+// 끝 줄 — 위 빈 벽에 한 줄(세 낱말은 몽글 말풍선이 맡는다)
 const End: React.FC = () => {
   const frame = useCurrentFrame();
-  if (frame < fr(END.at) || frame >= fr(END.to)) return null;
-  const last = END.at + END.step * (END.rows.length - 1);
-  const pl = pop(frame, last);
+  if (!END.line || frame < fr(END.at) || frame >= fr(END.to)) return null;
+  const p = pop(frame, END.at);
   return (
-    <div style={{ position: 'absolute', left: 60, right: 60, top: 300, display: 'flex', justifyContent: 'center' }}>
-      <div style={{ background: PAPER, border: `6px solid ${INK}`, borderRadius: 32, padding: '10px 34px 16px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', textAlign: 'center' }}>
-        <div style={{ display: 'flex', gap: 34, justifyContent: 'center' }}>
-          {END.rows.map(([ko, read], i) => {
-            const at = END.at + END.step * i;
-            const p = pop(frame, at);
-            return (
-              <div key={ko} style={{ minWidth: 190, opacity: frame < fr(at) ? 0 : Math.min(1, p * 1.5), transform: `scale(${0.85 + 0.15 * p})` }}>
-                <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 96, color: INK, lineHeight: 1.1 }}>{ko}</div>
-                <div style={{ fontFamily: EN, fontWeight: 700, fontSize: 48, color: '#4A3A30', lineHeight: 1.1 }}>{read}</div>
-              </div>
-            );
-          })}
-        </div>
-        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 64, color: MEAN, lineHeight: 1.2, marginTop: 6, opacity: frame < fr(last) ? 0 : Math.min(1, pl * 1.5) }}>{END.line}</div>
+    <div style={{ position: 'absolute', left: 60, right: 60, top: 300, textAlign: 'center', opacity: Math.min(1, p * 1.5), transform: `scale(${0.88 + 0.12 * p})` }}>
+      <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '12px 38px 16px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)' }}>
+        <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 76, color: MEAN, lineHeight: 1.16 }}>{END.line}</div>
       </div>
     </div>
   );

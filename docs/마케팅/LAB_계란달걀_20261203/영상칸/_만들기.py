@@ -50,6 +50,37 @@ B = {
   's9': ('lies flattened and woozy between the frying pan and the egg tart plate', 'stays squashed flat and dizzy between the frying pan and the egg tart plate'),
 }
 
+# 셋째 판(c) — python -I -X utf8 _만들기.py c 칸… : 시작 그림과 글을 통째로 바꾼다
+# s4: 첫 판은 1.5초부터 몽글이 팬에 올라가 왼쪽 알을 가렸고(받음 s4_a), 둘째 판은 노른자에 검은 점이 생겨 눈처럼 보이고 몽글 눈에 흰 테가 났다(s4_b).
+# 몽글 몸은 움직이지 않고 눈만 커지게, 노른자는 아무것도 없는 매끈한 판으로 적는다. 12-03 09:10 첫 접수(s4r3)는 「비정상적인 활동」으로 실패해 낱말을 바꿔 다시 낸다.
+C = {
+  's4': ('s4', 'only its two glossy bead eyes slowly grow a little bigger and rounder',
+         "Extreme close-up of the frying pan from the start frame. ACTION: the whole picture stays almost still; the two fried eggs stay exactly the same the whole time — each yolk stays one plain smooth golden felt dome with nothing on it, no dots, no marks, no faces; "
+         "from 0 to 1.0 s Mongle at the bottom-left corner looks from the left egg to the right egg; from 1.0 to 1.6 s only its two glossy bead eyes slowly grow a little bigger and rounder in astonishment while its body stays exactly where it is; from 1.6 s to the end a small round felt mouth opens in surprise. "
+         f"Mongle's body never moves up or forward, never climbs into the pan and never covers either egg. Its eyes stay solid glossy black beads with no white rims, no whites and no highlights drawn as white circles. MONGLE is the only character in this shot. {MBODY} {STILL}"),
+  # s6: 첫 판(s6_a)은 0.5초부터 몽글 옆구리에 작은 팔이 돋았다 — 「통통 튄다」가 몸을 띄우며 팔을 불렀다. 제자리에서 몸만 부풀었다 가라앉는다
+  's6': ('s6', 'swells up a little taller with pride and settles back down',
+         "Close shot of Mongle from the start frame. ACTION: from 0 to 0.6 s Mongle's eyes stay curved into happy arcs; from 0.6 to 1.8 s its whole round dome swells up a little taller with pride and settles back down while its small open smiling felt mouth opens and closes as if saying something cheerful; from 1.8 s to the end it stays still and proud with bright pink blush. "
+         f"Mongle stays seated on the counter the whole time and never leaves it. Its sides stay perfectly smooth and round: nothing sticks out of them, no arms, no hands, no stubs, no flippers. MONGLE is alone in this shot; nobody else comes in. {MBODY} {STILL}"),
+}
+
+if len(sys.argv) > 1 and sys.argv[1] == 'c':
+    지 = json.loads((HERE / '지시문.json').read_text(encoding='utf-8'))
+    계 = json.loads((HERE / '계획.json').read_text(encoding='utf-8'))
+    for c in 지['클립']:
+        if c['id'] in sys.argv[2:]:
+            start, key, text = C[c['id']]
+            assert key in text and text.count(key) == 1, c['id']
+            for bad in ('tremble', 'shake', 'shudder'):
+                assert bad not in text, (c['id'], bad)
+            c['prompt'] = text
+            계[c['id']]['key'] = key
+            계[c['id']]['start'] = start
+    (HERE / '지시문.json').write_text(json.dumps(지, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    (HERE / '계획.json').write_text(json.dumps(계, ensure_ascii=False, indent=2) + '\n', encoding='utf-8')
+    print('셋째 판(c) 글로 바꿈', sys.argv[2:])
+    sys.exit(0)
+
 LEARN = [
   {'말': '계란, 달걀, 같은 거야', '한글': '계란 = 달걀', '읽기': 'gye-ran = dal-gyal', '뜻': 'Same egg, two names!', '초': 3.8, '칸': ['s5'], '음성': ['r2', 'r2b']},
 ]
