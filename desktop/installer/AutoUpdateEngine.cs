@@ -392,10 +392,11 @@ namespace Synk.SignalInstaller
             progress(new InstallProgress(InstallStage.Restoring, "이전 버전으로 되돌려요","앱 파일과 설치 정보를 되돌려요.",null));
             var old = new HashSet<string>(backup.Files.Select(item=>item.RelativePath),StringComparer.OrdinalIgnoreCase);
             var permittedNew = new HashSet<string>(spec.Files.Select(item=>item.Path),StringComparer.OrdinalIgnoreCase); permittedNew.Add("Uninstall "+Path.GetFileNameWithoutExtension(spec.ExecutableName)+".exe");
-            if (Directory.Exists(backup.OriginalDirectory)) foreach (var item in Inventory(backup.OriginalDirectory)) if (!old.Contains(item.RelativePath)) { if (!permittedNew.Contains(item.RelativePath)) throw new IOException("설치 폴더에 모르는 파일이 있어 되돌릴 원본을 남겨 뒀어요."); File.Delete(Inside(backup.OriginalDirectory,item.RelativePath)); }
-            foreach (var file in backup.Files) { string target=Inside(backup.OriginalDirectory,file.RelativePath);Directory.CreateDirectory(Path.GetDirectoryName(target));if(File.Exists(target))File.SetAttributes(target,FileAttributes.Normal);File.Copy(Inside(Path.Combine(backup.Directory,"application"),file.RelativePath),target,true);File.SetLastWriteTimeUtc(target,new DateTime(file.LastWriteTicks,DateTimeKind.Utc));File.SetAttributes(target,(FileAttributes)file.Attributes); }
+            if (Directory.Exists(backup.OriginalDirectory)) foreach (var item in Inventory(backup.OriginalDirectory)) if (!old.Contains(item.RelativePath)) { if (!permittedNew.Contains(item.RelativePath)) throw new IOException("설치 폴더에 모르는 파일이 있어 되돌릴 원본을 남겨 뒀어요."); string added=Inside(backup.OriginalDirectory,item.RelativePath); RetryWhileHeld(delegate { File.Delete(added); }); }
+            // 막 꺼진 앱의 실행 파일이나 막 쓴 파일을 백신 검사가 잠깐 쥐면 덮어쓰기가 실패한다. 파일 하나를 되돌리는 일을 통째로 짧게 다시 한다(RetryWhileHeld)
+            foreach (var file in backup.Files) { string target=Inside(backup.OriginalDirectory,file.RelativePath),source=Inside(Path.Combine(backup.Directory,"application"),file.RelativePath);Directory.CreateDirectory(Path.GetDirectoryName(target));RetryWhileHeld(delegate { if(File.Exists(target))File.SetAttributes(target,FileAttributes.Normal);File.Copy(source,target,true);File.SetLastWriteTimeUtc(target,new DateTime(file.LastWriteTicks,DateTimeKind.Utc));File.SetAttributes(target,(FileAttributes)file.Attributes); }); }
             using (var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64)) foreach (var key in backup.Registry) { hive.DeleteSubKeyTree(key.Name,false); if(key.Exists)WriteRegistryTree(hive,key); }
-            foreach(var shortcut in backup.Shortcuts) { ValidateShortcutPath(shortcut.Path);if(shortcut.Exists) { if(HashFile(shortcut.BackupPath)!=shortcut.SHA256)throw new IOException("바로가기를 되돌릴 원본을 확인하지 못했어요.");Directory.CreateDirectory(Path.GetDirectoryName(shortcut.Path));File.Copy(shortcut.BackupPath,shortcut.Path,true); } else if(File.Exists(shortcut.Path)) File.Delete(shortcut.Path); }
+            foreach(var shortcut in backup.Shortcuts) { ValidateShortcutPath(shortcut.Path);if(shortcut.Exists) { if(HashFile(shortcut.BackupPath)!=shortcut.SHA256)throw new IOException("바로가기를 되돌릴 원본을 확인하지 못했어요.");Directory.CreateDirectory(Path.GetDirectoryName(shortcut.Path));RetryWhileHeld(delegate { File.Copy(shortcut.BackupPath,shortcut.Path,true); }); } else if(File.Exists(shortcut.Path)) RetryWhileHeld(delegate { File.Delete(shortcut.Path); }); }
             if(!backup.DirectoryExisted&&Directory.Exists(backup.OriginalDirectory))RemoveEmptyDirectories(backup.OriginalDirectory);
             string difference=DifferenceFromBefore(backup);
             if(difference!=null)throw new IOException(difference);
@@ -501,7 +502,7 @@ namespace Synk.SignalInstaller
                 string destination=Path.Combine(root,spec.AppId+".last-update-failure.json"),detail=(first==null?"":first+"\n--\n")+failure;
                 temporary=Path.Combine(root,System.Guid.NewGuid().ToString("N")+".tmp");
                 WriteJson(temporary,new UpdateFailureRecord { At=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture),AppId=spec.AppId,FromVersion=fromVersion,ToVersion=spec.Version,Stage=stage,Outcome=outcome,ErrorType=failure.GetType().FullName,Message=failure.Message,Detail=detail.Length>6000?detail.Substring(0,6000):detail,RunningProcesses=RunningApplicationProcesses() });
-                if(File.Exists(destination))File.Replace(temporary,destination,null);else File.Move(temporary,destination);
+                ReplaceWith(temporary,destination);
                 temporary=null;
             }
             catch(Exception) { }
@@ -512,8 +513,14 @@ namespace Synk.SignalInstaller
             string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Recovery");EnsurePrivateDirectory(root);
             string destination=Path.Combine(root,spec.AppId+".json"),temporary=Path.Combine(root,session.Nonce+".tmp");DateTime now=DateTime.UtcNow;
             if(File.Exists(temporary))throw new IOException("되돌리기 실행 정보를 이미 썼어요.");
+            // 바꿔 끼우기가 실패하면 옆 파일을 지운다. 남겨 두면 같은 세션의 다시 열기가 위의 「이미 썼어요」로 계속 막힌다
+            try
+            {
             WriteJson(temporary,new RecoveryMarker { AppId=spec.AppId,Nonce=session.Nonce,FromVersion=session.Version,ToVersion=spec.Version,ExecutablePath=Path.Combine(session.Directory,spec.ExecutableName),ExecutableSHA256=session.ExecutableSHA256,AsarSHA256=session.AsarSHA256,InstallerSHA256=session.InstallerSHA256,CreatedAt=now.ToString("o",CultureInfo.InvariantCulture),ExpiresAt=now.AddMinutes(10).ToString("o",CultureInfo.InvariantCulture),Status=status });
-            if(File.Exists(destination))File.Replace(temporary,destination,null);else File.Move(temporary,destination);return destination;
+            ReplaceWith(temporary,destination);
+            }
+            catch(Exception) { try { File.Delete(temporary); } catch(Exception) { } throw; }
+            return destination;
         }
         void StartVerifiedProcess(string executable,string arguments,string expectedHash)
         {

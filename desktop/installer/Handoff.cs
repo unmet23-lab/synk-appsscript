@@ -111,13 +111,13 @@ namespace Synk.SignalInstaller
                 temporary = file + "." + Guid.NewGuid().ToString("N") + ".partial";
                 string text = "{\"pid\":" + pid + ",\"product\":\"" + Regex.Replace(product ?? "", "[^a-z]", "") + "\",\"at\":\"" + DateTime.UtcNow.ToString("o", System.Globalization.CultureInfo.InvariantCulture) + "\"}";
                 using (FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { byte[] bytes = Encoding.UTF8.GetBytes(text); stream.Write(bytes, 0, bytes.Length); stream.Flush(true); }
-                if (System.IO.File.Exists(file)) System.IO.File.Replace(temporary, file, null, true); else System.IO.File.Move(temporary, file);
+                InstallerEngine.ReplaceWith(temporary, file);
                 temporary = null;
                 UpdatingMarker marker = new UpdatingMarker(file, pid);
                 marker.beat = new System.Threading.Timer(marker.Beat, null, BeatMilliseconds, BeatMilliseconds);
                 return marker;
             }
-            catch (Exception) { return null; }
+            catch (Exception error) { Handoff.Report("marker-hold", error); return null; }
             finally { if (temporary != null) try { System.IO.File.Delete(temporary); } catch (Exception) { } }
         }
         /// <summary>표시에 적힌 설치기 번호(둘째 설치기가 창 보이기 요청에 적는다). 없거나 못 읽으면 0</summary>
@@ -138,7 +138,7 @@ namespace Synk.SignalInstaller
             {
                 if (released) return;
                 try { if (!Owned()) { StopBeat(); return; } System.IO.File.SetLastWriteTimeUtc(file, DateTime.UtcNow); }
-                catch (Exception) { }
+                catch (Exception error) { Handoff.Report("marker-beat", error); }
             }
         }
         void StopBeat() { try { if (beat != null) beat.Dispose(); } catch (Exception) { } beat = null; }
@@ -261,6 +261,14 @@ namespace Synk.SignalInstaller
         /// <summary>가림막 캐시 폴더의 이름 꼴. 주인 없는 것을 지울 때 이 꼴과 꼭 맞는 것만 지운다(2절 가림막 8번)</summary>
         static readonly Regex CurtainCachePattern = new Regex("^curtain-([1-9][0-9]{0,9})-[a-f0-9]{32}$");
 
+        /// <summary>쪽지 · 단계 시각 · 「바꾸는 중」 표시가 삼킨 실패를 시험이 듣는 자리. 제품은 비워 둔다. 듣는 쪽의 예외도 삼킨다</summary>
+        internal static Action<string, Exception> Swallowed;
+        internal static void Report(string where, Exception error)
+        {
+            Action<string, Exception> listener = Swallowed;
+            if (listener != null) try { listener(where, error); } catch (Exception) { }
+        }
+
         /// <summary>시험이 바꿔 끼운다. 지정하지 않으면 %LOCALAPPDATA%\SYNK\Installer</summary>
         public static string InstallerRoot;
         static string Root { get { return InstallerRoot ?? Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "SYNK", "Installer"); } }
@@ -317,11 +325,11 @@ namespace Synk.SignalInstaller
                     if (buffer.Length > MaxBytes) return false;
                     using (FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { buffer.WriteTo(stream); stream.Flush(true); }
                 }
-                if (File.Exists(file)) File.Replace(temporary, file, null, true); else File.Move(temporary, file);
+                InstallerEngine.ReplaceWith(temporary, file);
                 temporary = null;
                 return true;
             }
-            catch (Exception) { return false; }
+            catch (Exception error) { Report("arrival", error); return false; }
             finally { if (temporary != null) try { File.Delete(temporary); } catch (Exception) { } }
         }
 
@@ -352,11 +360,11 @@ namespace Synk.SignalInstaller
                 while (rows.Count > 20) rows.RemoveAt(0);
                 temporary = file + "." + Guid.NewGuid().ToString("N") + ".partial";
                 using (FileStream stream = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None)) { serializer.WriteObject(stream, rows); stream.Flush(true); }
-                if (File.Exists(file)) File.Replace(temporary, file, null, true); else File.Move(temporary, file);
+                InstallerEngine.ReplaceWith(temporary, file);
                 temporary = null;
                 return true;
             }
-            catch (Exception) { return false; }
+            catch (Exception error) { Report("stage-timing", error); return false; }
             finally { if (temporary != null) try { File.Delete(temporary); } catch (Exception) { } }
         }
 

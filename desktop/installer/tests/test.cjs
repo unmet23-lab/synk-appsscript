@@ -84,7 +84,7 @@ class Fixture { [STAThread] static int Main(string[] args) {
   const timeoutSource=path.join(directory,'TimeoutBackend.cs'),timeoutBackend=path.join(directory,'timeout-backend.exe');
   fs.writeFileSync(timeoutSource,`using System;using System.IO;using System.Diagnostics;using System.Threading;using Microsoft.Win32;
 class TimeoutBackend { static void Main(string[] args) {
-  string root=${JSON.stringify(manifest.installDirectory)},pulse=${JSON.stringify(path.join(directory,'timeout-pulse.txt'))};
+  string root=${JSON.stringify(manifest.installDirectory)},pulse=Environment.GetEnvironmentVariable("SYNK_TIMEOUT_PULSE")??${JSON.stringify(path.join(directory,'timeout-pulse.txt'))};
   Directory.CreateDirectory(Path.Combine(root,"resources"));
   if(args.Length==1&&args[0]=="--child") {
     while(true) { File.WriteAllText(Path.Combine(root,"resources","app.asar"),"unfinished child write");File.AppendAllText(pulse,".");Thread.Sleep(40); }
@@ -131,8 +131,9 @@ async function main() {
   const testExe = path.join(fixture.directory, 'SignalInstallerTests.exe');
   execute(fixture.csc, ['/nologo', '/target:exe', '/platform:x64', '/out:' + testExe,
     '/r:System.Web.Extensions.dll', '/r:System.Core.dll', '/r:System.Runtime.Serialization.dll', engineSource, path.join(installerRoot, 'AutoUpdateEngine.cs'), path.join(installerRoot, 'BackendProcess.cs'), path.join(installerRoot, 'InstallTransaction.cs'), path.join(installerRoot, 'Handoff.cs'), path.join(__dirname, 'Tests.cs')]);
-  // 자동 업데이트를 끝까지 도는 회차가 늘어(11-17 실패 주입 둘), CPU가 바쁜 PC에서 3분을 넘겼다. 검사마다 걸린 시간은 test-progress.txt에 남는다
-  const stdout = execute(testExe, [fixtureFile], { timeout: 420000 });
+  // 자동 업데이트를 끝까지 도는 회차가 늘어(11-17 실패 주입 둘), CPU가 바쁜 PC에서 3분을 넘겼다. 검사마다 걸린 시간은 test-progress.txt에 남는다.
+  // 12-04 CPU를 일부러 100%로 채운 회차에서는 되돌리기 실기 검사 하나가 112초, 시험 전체가 7분 가까이 걸려 15분으로 늘렸다
+  const stdout = execute(testExe, [fixtureFile], { timeout: 900000 });
   fs.writeFileSync(path.join(fixture.directory, 'test-output.txt'), stdout);
   console.log(stdout.trim());
   console.log(JSON.stringify({ fixtureFile, report: path.join(fixture.directory, 'test-results.json') }));

@@ -29,6 +29,10 @@ internal static class SignalInstallerTests
     private static InstallSpec Spec;
     private static int ProductionRegistryFields;
     private static Dictionary<string, object> Fixture;
+    // 바쁜 PC(다른 일로 CPU 100%)에서도 픽스처 프로세스가 뜨고 끝나기를 기다리는 한도. 제품의 판정 잣대가 아니라 시험 준비의 기다림이다
+    private const int Patience = 60000;
+    // 제품이 삼킨 실패(쪽지 · 단계 시각 · 「바꾸는 중」 표시). 실패한 검사의 글과 진행 파일에 그 예외와 파일을 쥔 프로세스를 남긴다
+    private static readonly List<string> SwallowedErrors = new List<string>();
 
     [STAThread]
     private static int Main(string[] args)
@@ -45,6 +49,12 @@ internal static class SignalInstallerTests
             Root = Path.GetFullPath((string)metadata["directory"]);
             Backend = Path.GetFullPath((string)metadata["backend"]);
             Spec = ReadSpec();
+            Handoff.Swallowed = delegate(string where, Exception error)
+            {
+                string line = where + ": " + error.GetType().Name + " 0x" + error.HResult.ToString("X8") + " " + OneLine(error.Message) + " | holders: " + Holders(HandoffFiles());
+                lock (SwallowedErrors) SwallowedErrors.Add(line);
+                Note("swallowed " + line);
+            };
             Assert(metadata.ContainsKey("fixture") && (bool)metadata["fixture"], "Fixture flag required.");
             Assert(Spec.AppId.StartsWith("im.synk.signal.fixture.", StringComparison.Ordinal), "Production AppId prohibited.");
             Assert(Spec.ExecutableName.StartsWith("SYNKSignalFixture", StringComparison.Ordinal), "Production executable prohibited.");
@@ -108,6 +118,13 @@ internal static class SignalInstallerTests
                 string text = File.ReadAllText(Handoff.ArrivalFile(appId));
                 Assert(text.Contains("\"kind\":\"updated\"") && text.Contains("\"installerPid\":" + Process.GetCurrentProcess().Id) && text.Contains("\"writtenAt\""), "Arrival note content: " + text);
                 Assert(Directory.GetFiles(Handoff.Folder, "*.partial").Length == 0, "Arrival note left a temporary file.");
+                // 앱(Node)은 파일을 FILE_SHARE_DELETE로 연다. 앱이 앞 쪽지를 읽는 중에도 새 쪽지로 바꿔 끼워야 한다
+                using (var reading = new FileStream(Handoff.ArrivalFile(appId), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                {
+                    Assert(Handoff.WriteArrival(appId, new ArrivalNote { Kind = "updated", Version = "0.4.98", Visibility = "front" }), "Arrival note was not replaced while the app was reading it: " + LastSwallowed());
+                    using (var old = new StreamReader(reading)) Assert(old.ReadToEnd().Contains("\"0.4.97\""), "The open reader lost the previous note.");
+                }
+                Assert(File.ReadAllText(Handoff.ArrivalFile(appId)).Contains("\"0.4.98\""), "The replaced arrival note does not hold the new version.");
                 File.Delete(Handoff.ArrivalFile(appId));
                 Directory.CreateDirectory(Handoff.ArrivalFile(appId));
                 try { Assert(!Handoff.WriteArrival(appId, new ArrivalNote { Kind = "updated", Version = "0.4.97", Visibility = "front" }), "An unwritable arrival note reported success."); }
@@ -129,7 +146,7 @@ internal static class SignalInstallerTests
                 Assert(!Directory.Exists(orphan) && Directory.Exists(live) && Directory.Exists(transaction) && Directory.Exists(lookalike), "Curtain cache cleanup touched the wrong folders.");
                 // 성공한 설치의 단계 시각: 최근 20회만 남기고, 쓰지 못해도 삼킨다(1-가 구현 설계 3절)
                 string timingApp = "im.synk.signal.fixture.timing";
-                for (int i = 0; i < 21; i++) Assert(Handoff.WriteStageTiming(timingApp, new StageTiming { Kind = "update", Version = "0.0." + i, TotalMs = i, Stages = { new StageMark { Stage = "BackingUp", Ms = i } } }), "Stage timing was not written.");
+                for (int i = 0; i < 21; i++) Assert(Handoff.WriteStageTiming(timingApp, new StageTiming { Kind = "update", Version = "0.0." + i, TotalMs = i, Stages = { new StageMark { Stage = "BackingUp", Ms = i } } }), "Stage timing was not written: " + LastSwallowed());
                 string timings = File.ReadAllText(Handoff.TimingFile(timingApp));
                 Assert(!timings.Contains("\"0.0.0\"") && timings.Contains("\"0.0.20\"") && timings.Contains("\"stage\":\"BackingUp\""), "Stage timing kept the wrong runs: " + timings);
                 File.Delete(Handoff.TimingFile(timingApp)); Directory.CreateDirectory(Handoff.TimingFile(timingApp));
@@ -137,11 +154,25 @@ internal static class SignalInstallerTests
                 Directory.Delete(Handoff.TimingFile(timingApp));
                 // 「바꾸는 중」 표시(장치 1): 자기 번호를 적고, 박동으로 시각을 고치고, 놓을 때 지운다. 남의 표시는 지우지 않는다
                 string markerApp = "im.synk.signal.fixture.marker";
+                var holding = Stopwatch.StartNew(); DateTime heldAt = DateTime.UtcNow;
                 UpdatingMarker heldMarker = UpdatingMarker.Hold(markerApp, "platform");
-                Assert(heldMarker != null && File.Exists(Handoff.MarkerFile(markerApp)) && UpdatingMarker.ReadPid(markerApp) == Process.GetCurrentProcess().Id, "Updating marker was not written with this process.");
-                File.SetLastWriteTimeUtc(Handoff.MarkerFile(markerApp), DateTime.UtcNow.AddSeconds(-30));
-                Thread.Sleep(UpdatingMarker.BeatMilliseconds + 600);
-                Assert(DateTime.UtcNow - File.GetLastWriteTimeUtc(Handoff.MarkerFile(markerApp)) < TimeSpan.FromSeconds(5), "Heartbeat did not refresh the marker time.");
+                Assert(heldMarker != null && File.Exists(Handoff.MarkerFile(markerApp)) && UpdatingMarker.ReadPid(markerApp) == Process.GetCurrentProcess().Id, "Updating marker was not written with this process: " + LastSwallowed());
+                File.SetLastWriteTimeUtc(Handoff.MarkerFile(markerApp), heldAt.AddSeconds(-30));
+                // 앱은 10초(StaleMilliseconds) 넘은 표시를 낡은 것으로 본다. 표시를 쓴 때부터 그 안에 박동이 시각을 고치는지 본다.
+                // 박동 주기(2초)에 0.6초만 얹어 한 번 보면, CPU가 바쁜 PC에서 타이머가 늦게 돌 때 떨어졌다(2026-12-04)
+                // 판정은 처음 본 박동의 파일 시각 그 자체로 한다(늦게 들여다봐서 통과하거나, 다시 읽어 다음 박동으로 떨어지지 않게)
+                DateTime beat = DateTime.MinValue;
+                while (true)
+                {
+                    DateTime written = File.GetLastWriteTimeUtc(Handoff.MarkerFile(markerApp));
+                    if (written >= heldAt) { beat = written; break; }
+                    if (holding.ElapsedMilliseconds >= UpdatingMarker.StaleMilliseconds) break;
+                    Thread.Sleep(50);
+                }
+                long beatSeen = holding.ElapsedMilliseconds;
+                double beatAt = (beat - heldAt).TotalMilliseconds;
+                Assert(beat != DateTime.MinValue && beatAt <= UpdatingMarker.StaleMilliseconds, "Heartbeat did not refresh the marker time within " + UpdatingMarker.StaleMilliseconds + "ms (beat at " + (beat == DateTime.MinValue ? "never" : ((long)beatAt).ToString()) + "ms, seen at " + beatSeen + "ms): " + LastSwallowed());
+                if (beatSeen > UpdatingMarker.BeatMilliseconds + 600) Note("late heartbeat " + beatSeen + "ms after the hold");
                 heldMarker.Release();
                 Assert(!File.Exists(Handoff.MarkerFile(markerApp)), "Released marker was not removed.");
                 Thread.Sleep(UpdatingMarker.BeatMilliseconds + 300);
@@ -354,7 +385,7 @@ internal static class SignalInstallerTests
                 engine.VerifyInstalled();
             });
             File.WriteAllText(Path.Combine(holdDirectory, "stop"), "stop only our fixture");
-            Assert(held.WaitForExit(5000), "Fixture did not exit voluntarily.");
+            Assert(held.WaitForExit(Patience), "Fixture did not exit voluntarily.");
             held.Dispose(); held = null;
             Check("real reinstall preserves external synthetic account data", delegate
             {
@@ -374,21 +405,38 @@ internal static class SignalInstallerTests
             {
                 Check("deadline stops descendants after parent exit then restores files registry shortcuts and preserves external data",delegate
                 {
-                    ProgressStages.Clear();
-                    string backend=(string)Fixture["timeoutBackend"],pulse=Path.Combine(Root,"timeout-pulse.txt");
+                    string backend=(string)Fixture["timeoutBackend"];
                     var limited=ReadSpec();limited.BackendSHA256=Hash(backend);limited.BackendBytes=new FileInfo(backend).Length;
                     limited.Files.Add(new InstallFile { Path="update-only.txt",Bytes=0,SHA256=new string('0',64) });
                     var timed=new InstallerEngine(limited,delegate { return File.OpenRead(backend); });
-                    InstallFailure failure=null;var elapsed=Stopwatch.StartNew();
-                    try { Task.Run(delegate { return timed.InstallWithDeadline(Progress,1500); }).GetAwaiter().GetResult(); }
-                    catch(InstallFailure error) { failure=error; }
-                    Assert(failure!=null&&failure.CanRetry&&failure.BackendStopped,"Timed-out partial install was not safely retryable.");
-                    AssertRollbackStages(false);
-                    Assert(failure.Message.Contains("되돌렸어요"),"Failure did not disclose rollback status.");
-                    Assert(elapsed.ElapsedMilliseconds<20000,"Timeout did not return within the bounded stop grace.");
-                    Assert(File.Exists(pulse),"Fixture descendant did not run.");
-                    string prior=File.ReadAllText(pulse);Thread.Sleep(400);
-                    Assert(prior==File.ReadAllText(pulse),"Descendant continued writing after rollback.");
+                    // 부모가 끝난 뒤에도 도는 자식을 제한 시간이 멈추는지 보려면, 이번 회차의 자식이 제한 시간 안에 떠서 맥박 파일에 적어야 한다.
+                    // CPU가 바쁜 PC에서는 부모와 자식이 1.5초 안에 다 뜨지 못해 떨어졌다(2026-12-04). 자식이 뜨지 못한 회차는 되돌리기만 확인하고
+                    // 더 긴 제한 시간으로 다시 한다. 멈춤 여유(제한 시간 + 18.5초)는 회차마다 그대로 본다.
+                    // 회차마다 맥박 파일을 따로 줘서(SYNK_TIMEOUT_PULSE) 앞 회차에 남은 자식이 다음 회차의 기동으로 잡히지 않게 한다
+                    InstallFailure failure=null;bool descendantRan=false;var pulses=new List<string>();
+                    foreach(int deadline in new[] { 1500,6000,20000 })
+                    {
+                        ProgressStages.Clear();
+                        string pulse=Path.Combine(Root,"timeout-pulse-"+deadline+".txt");pulses.Add(pulse);
+                        if(File.Exists(pulse))File.Delete(pulse);
+                        failure=null;var elapsed=Stopwatch.StartNew();
+                        Environment.SetEnvironmentVariable("SYNK_TIMEOUT_PULSE",pulse);
+                        try { Task.Run(delegate { return timed.InstallWithDeadline(Progress,deadline); }).GetAwaiter().GetResult(); }
+                        catch(InstallFailure error) { failure=error; }
+                        finally { Environment.SetEnvironmentVariable("SYNK_TIMEOUT_PULSE",null); }
+                        Assert(failure!=null&&failure.CanRetry&&failure.BackendStopped,"Timed-out partial install was not safely retryable.");
+                        AssertRollbackStages(false);
+                        Assert(failure.Message.Contains("되돌렸어요"),"Failure did not disclose rollback status.");
+                        Assert(elapsed.ElapsedMilliseconds<deadline+18500,"Timeout did not return within the bounded stop grace.");
+                        descendantRan=File.Exists(pulse)&&new FileInfo(pulse).Length>0;
+                        if(descendantRan)break;
+                        Note("timeout backend descendant did not start within a "+deadline+"ms deadline; trying a longer one");
+                    }
+                    Assert(descendantRan,"Fixture descendant did not run.");
+                    // 모든 회차의 자식이 멈췄는지: 자식은 0.04초마다 적으므로 1초 동안 어느 맥박 파일도 자라지 않아야 한다
+                    Func<long[]> pulseLengths=delegate { return pulses.Select(file=>File.Exists(file)?new FileInfo(file).Length:-1).ToArray(); };
+                    long[] prior=pulseLengths();Thread.Sleep(1000);
+                    Assert(prior.SequenceEqual(pulseLengths()),"Descendant continued writing after rollback.");
                     Assert(!File.Exists(Path.Combine(Spec.InstallDirectory,"update-only.txt")),"Partial new payload remains.");
                     engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
                     Assert(Hash(sentinel)==sentinelHash,"Timeout rollback changed external account data.");
@@ -401,7 +449,7 @@ internal static class SignalInstallerTests
                         // A terminated disposable process satisfies the same parent-exit precondition.
                         using(var exited=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)){UseShellExecute=false,CreateNoWindow=true}))
                         {
-                            Assert(exited.WaitForExit(5000),"Fixture parent did not exit.");
+                            Assert(exited.WaitForExit(Patience),"Fixture parent did not exit.");
                             var session=new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=new string('a',64),InstallerSHA256=new string('b',64) };
                             bool relaunched=false;var blocked=Engine(ReadSpec());
                             var result=Task.Run(delegate { return blocked.InstallAutomaticUpdateCore(session,Progress,delegate(Action<InstallProgress> progress) { throw new InstallFailure("Synthetic stop confirmation failure",false,false); },delegate(string executable,string arguments){relaunched=true;}); }).GetAwaiter().GetResult();
@@ -433,7 +481,7 @@ internal static class SignalInstallerTests
                     var timed=new InstallerEngine(limited,delegate { return File.OpenRead(backend); });
                     using(var exited=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)){UseShellExecute=false,CreateNoWindow=true}))
                     {
-                        Assert(exited.WaitForExit(5000),"Automatic timeout fixture parent did not exit.");
+                        Assert(exited.WaitForExit(Patience),"Automatic timeout fixture parent did not exit.");
                         string nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N");
                         var session=new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=nonce,InstallerSHA256=new string('b',64) };
                         int launches=0;
@@ -447,15 +495,17 @@ internal static class SignalInstallerTests
                 });
                 Func<Process> exitedParent=delegate
                 {
+                    var started=Stopwatch.StartNew();
                     var exited=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)){UseShellExecute=false,CreateNoWindow=true});
-                    Assert(exited.WaitForExit(5000),"Failure-record fixture parent did not exit.");
+                    Assert(exited.WaitForExit(Patience),"Failure-record fixture parent did not exit.");
+                    if(started.ElapsedMilliseconds>5000)Note("slow fixture parent "+started.ElapsedMilliseconds+"ms");
                     return exited;
                 };
                 Func<string,Process> holdingProcess=delegate(string name)
                 {
                     string folder=Path.Combine(Root,name);
                     var holder=Process.Start(new ProcessStartInfo(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName),"--hold \""+folder+"\""){UseShellExecute=false,CreateNoWindow=true});
-                    for(var clock=Stopwatch.StartNew();!File.Exists(Path.Combine(folder,"ready"));Thread.Sleep(20))Assert(clock.ElapsedMilliseconds<5000,"Held fixture did not start.");
+                    for(var clock=Stopwatch.StartNew();!File.Exists(Path.Combine(folder,"ready"));Thread.Sleep(20))Assert(clock.ElapsedMilliseconds<Patience,"Held fixture did not start.");
                     return holder;
                 };
                 Func<Process,AutomaticUpdateSession> sessionFor=delegate(Process exited)
@@ -492,7 +542,7 @@ internal static class SignalInstallerTests
                         string record=File.ReadAllText(failureRecord);
                         Assert(record.Contains("\"stage\":\"preflight\"")&&record.Contains("\"outcome\":\"unchanged\"")&&record.Contains("\"runningProcesses\":[\""+holder.Id+" "),"Failure record did not name the running process: "+record);
                         Assert(!holder.HasExited,"The installer stopped a running app process.");
-                        File.WriteAllText(Path.Combine(Root,"linger-long","stop"),"stop");Assert(holder.WaitForExit(5000),"Held fixture did not stop.");
+                        File.WriteAllText(Path.Combine(Root,"linger-long","stop"),"stop");Assert(holder.WaitForExit(Patience),"Held fixture did not stop.");
                         File.Delete(failureRecord);File.Delete(result.RecoveryFile);
                     }
                 });
@@ -751,7 +801,7 @@ internal static class SignalInstallerTests
                         File.Delete(result.RecoveryFile);
                         string launched=Path.Combine(Spec.InstallDirectory,"fixture-launched");if(File.Exists(launched))File.Delete(launched);
                         reopening.RelaunchPrevious(session,result.RestoredStatus);
-                        for(var clock=Stopwatch.StartNew();!File.Exists(launched)&&clock.ElapsedMilliseconds<5000;Thread.Sleep(40)){}
+                        for(var clock=Stopwatch.StartNew();!File.Exists(launched)&&clock.ElapsedMilliseconds<Patience;Thread.Sleep(40)){}
                         Assert(File.Exists(launched)&&File.ReadAllText(launched)=="--synk-update-recovery="+session.Nonce,"Previous version was not opened with its recovery nonce.");
                         Assert(File.Exists(result.RecoveryFile)&&File.ReadAllText(result.RecoveryFile).Contains(session.Nonce),"Recovery marker was not written again.");
                         Assert(heard.Count==2&&heard[1]=="restored","Arrival note hook was not called before reopening: "+String.Join(",",heard));
@@ -795,9 +845,13 @@ internal static class SignalInstallerTests
                             string nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N");
                             using(var child=Process.Start(new ProcessStartInfo(wrapper,"--auto-update --wait-pid="+Process.GetCurrentProcess().Id+" --handoff-token="+nonce){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true}))
                             {
-                                bool ended=child.WaitForExit(30000);
+                                // 설치기는 뮤텍스를 10초 기다린 뒤 끝난다(평소 14초 안팎). 바쁜 PC에서는 큰 설치기 파일이 뜨는 데만 그만큼 걸려, 30초 한도에서 떨어졌다(2026-12-04).
+                                // 대화 상자는 창으로 보이므로 창이 생기면 바로 떨어뜨리고, 창 없이 도는 동안은 넉넉히 기다린다
+                                var waiting=Stopwatch.StartNew();bool ended=false,window=false;
+                                while(!(ended=child.WaitForExit(200))&&waiting.ElapsedMilliseconds<2*Patience){try{child.Refresh();if(child.MainWindowHandle!=IntPtr.Zero){window=true;break;}}catch(InvalidOperationException){}}
                                 if(!ended){try{child.Kill();child.WaitForExit(5000);}catch(Exception){}}
-                                Assert(ended,"The automatic installer stayed open (a dialog) instead of ending.");
+                                if(waiting.ElapsedMilliseconds>30000)Note("slow lock-less automatic installer "+waiting.ElapsedMilliseconds+"ms");
+                                Assert(ended&&!window,"The automatic installer stayed open"+(window?" with a window (a dialog)":"")+" instead of ending ("+waiting.ElapsedMilliseconds+"ms).");
                                 Assert(child.ExitCode!=0,"The automatic installer reported success without the installer lock.");
                                 Assert(!File.Exists(request),"The automatic installer asked the running installer to show its window.");
                             }
@@ -925,10 +979,12 @@ internal static class SignalInstallerTests
                     Assert(ready.Wait(30000)&&ready.Result=="SYNK_UPDATE_READY "+nonce,"Production installer did not acknowledge the live verified parent.");
                     Assert(!parent.HasExited,"Installer terminated the parent before normal exit.");
                     File.WriteAllText(Path.Combine(hold,"stop"),"fixture parent exits normally after READY");
-                    Assert(parent.WaitForExit(5000),"Parent did not exit normally.");
+                    Assert(parent.WaitForExit(Patience),"Parent did not exit normally.");
                     string arguments=null;
-                    WaitFor(delegate{try { if(!File.Exists(launched))return false;arguments=File.ReadAllText(launched);return true; }catch(IOException){return false;}},"Automatic installer did not finish its fixture launch receipt.",30000);
-                    if(success) { Assert(arguments=="","Successful update used a startup bypass.");Assert(child.WaitForExit(10000),"Successful installer did not close itself.");Assert(child.ExitCode==0,"Successful installer failed.");
+                    // READY까지 30초는 앱이 정한 한도라 위에서 그대로 본다. 그 뒤 실제 NSIS 설치와 되돌리기, 다시 켜기까지는 설치기 제한 시간(10분) 안이면 된다.
+                    // CPU가 바쁜 PC에서 이 길이 70초를 넘겨 30초 기다림에서 떨어졌다(2026-12-04)
+                    WaitFor(delegate{try { if(!File.Exists(launched))return false;arguments=File.ReadAllText(launched);return true; }catch(IOException){return false;}},"Automatic installer did not finish its fixture launch receipt.",3*Patience);
+                    if(success) { Assert(arguments=="","Successful update used a startup bypass.");Assert(child.WaitForExit(Patience),"Successful installer did not close itself.");Assert(child.ExitCode==0,"Successful installer failed.");
                         Assert(!File.Exists(updating),"The updating marker was left after the update.");
                         // 새 판을 켜기 전에 다 깎는다(0.4.96 검수 B1). 고치기 전에는 엔진이 끝나기 전에 쪽지를 써서 0.99 아래로 적혔다
                         double cut=ArrivalCut(arrival);Assert(cut>=0.999,"The arrival note was written before the carving finished: "+cut);
@@ -943,7 +999,7 @@ internal static class SignalInstallerTests
                         Assert((string)data["installerSHA256"]==Hash(wrapper),"Recovery marker used another installer.");
                         Assert((string)data["executableSHA256"]==Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName))&&(string)data["asarSHA256"]==Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),"Recovery marker does not bind restored bytes.");
                         File.Delete(marker);
-                        Assert(child.WaitForExit(10000),"Restored installer did not close itself and release the retry mutex.");
+                        Assert(child.WaitForExit(Patience),"Restored installer did not close itself and release the retry mutex.");
                         Assert(child.ExitCode==0,"Restored installer failed to close normally.");
                         Assert(!File.Exists(updating),"The updating marker was left after the restore.");
                         if(quiet){watching=false;Assert(!sawWindow,"Quiet restore showed an installer window.");string text=File.ReadAllText(arrival);Assert(text.Contains("\"visibility\":\"hidden\"")&&text.Contains("\"kind\":\"restored\"")&&text.Contains("\"version\":\"0.0.1\""),"Quiet restore arrival note: "+text);}
@@ -967,7 +1023,14 @@ internal static class SignalInstallerTests
     }
     private static void Progress(InstallProgress progress)
     {
+        bool entering = ProgressStages.Count == 0 || ProgressStages[ProgressStages.Count - 1] != progress.Stage;
         ProgressStages.Add(progress.Stage);
+        // 되돌리기에 들어설 때 설치본 실행 파일을 쥔 다른 프로세스가 있으면 남긴다(되돌리기가 「다른 프로세스가 쓰는 중」으로 떨어진 까닭을 가르려고)
+        if (entering && progress.Stage == InstallStage.Restoring && Spec != null)
+        {
+            string holders = Holders(Path.Combine(Spec.InstallDirectory, Spec.ExecutableName));
+            if (holders != "(none now)" && holders != "(no files)") Note("restoring while held: " + holders);
+        }
         Assert(Thread.CurrentThread.GetApartmentState() == ApartmentState.MTA, "Installation must use the same MTA worker context as Program.cs.");
     }
     private static string InstallKey() { return "Software\\" + Spec.Guid; }
@@ -1024,15 +1087,68 @@ internal static class SignalInstallerTests
     {
         // 검사마다 걸린 시간을 진행 파일에 적는다. 실행기가 시간 제한으로 이 시험을 끊어도 어디까지 왔는지 남는다
         var watch = Stopwatch.StartNew();
+        int swallowedBefore; lock (SwallowedErrors) swallowedBefore = SwallowedErrors.Count;
         try { action(); Checks.Add(new { name = name, ok = true, ms = watch.ElapsedMilliseconds }); }
-        catch (Exception error) { Checks.Add(new { name = name, ok = false, ms = watch.ElapsedMilliseconds, error = error.Message }); Progress(name, watch, "FAIL"); throw; }
+        catch (Exception error)
+        {
+            // 실패한 검사의 글에 그사이 제품이 삼킨 실패와, 설치본 실행 파일을 지금 쥔 프로세스를 붙인다(바쁜 PC의 실패를 다시 돌리지 않고 가르려고)
+            string detail = "";
+            lock (SwallowedErrors) if (SwallowedErrors.Count > swallowedBefore) detail += " | swallowed: " + String.Join(" || ", SwallowedErrors.Skip(swallowedBefore));
+            if (Spec != null) detail += " | app holders: " + Holders(Path.Combine(Spec.InstallDirectory, Spec.ExecutableName), Path.Combine(Spec.InstallDirectory, "resources", "app.asar"));
+            Checks.Add(new { name = name, ok = false, ms = watch.ElapsedMilliseconds, error = error.Message + detail });
+            Progress(name, watch, "FAIL " + OneLine(error.Message) + detail);
+            throw;
+        }
         Progress(name, watch, "ok");
     }
     private static void Progress(string name, Stopwatch watch, string result)
     {
         try { File.AppendAllText(Path.Combine(Root, "test-progress.txt"), result + "\t" + watch.ElapsedMilliseconds + "ms\t" + name + Environment.NewLine); } catch (Exception) { }
     }
-    private static void WaitFor(Func<bool> ready, string error, int timeout = 7000)
+    private static void Note(string text)
+    {
+        try { File.AppendAllText(Path.Combine(Root, "test-progress.txt"), "note\t" + DateTime.UtcNow.ToString("HH:mm:ss.fff") + "\t" + text + Environment.NewLine); } catch (Exception) { }
+    }
+    private static string OneLine(string text) { return (text ?? "").Replace("\r", " ").Replace("\n", " "); }
+    private static string LastSwallowed() { lock (SwallowedErrors) return SwallowedErrors.Count == 0 ? "(nothing swallowed)" : SwallowedErrors[SwallowedErrors.Count - 1]; }
+    // 넘김 폴더와 단계 시각 폴더의 파일(쓰다 만 .partial 포함)
+    private static string[] HandoffFiles()
+    {
+        var files = new List<string>();
+        foreach (string folder in new[] { Handoff.Folder, Path.GetDirectoryName(Handoff.TimingFile("im.synk.signal.fixture.any")) })
+            try { if (Directory.Exists(folder)) files.AddRange(Directory.GetFiles(folder)); } catch (Exception) { }
+        return files.ToArray();
+    }
+    [StructLayout(LayoutKind.Sequential)] private struct RmUniqueProcess { public int ProcessId; public System.Runtime.InteropServices.ComTypes.FILETIME StartTime; }
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] private struct RmProcessInfo { public RmUniqueProcess Process; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 256)] public string AppName; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string ServiceShortName; public int ApplicationType; public uint AppStatus; public uint SessionId; [MarshalAs(UnmanagedType.Bool)] public bool Restartable; }
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmStartSession(out uint session, int flags, StringBuilder key);
+    [DllImport("rstrtmgr.dll")] private static extern int RmEndSession(uint session);
+    [DllImport("rstrtmgr.dll", CharSet = CharSet.Unicode)] private static extern int RmRegisterResources(uint session, uint files, string[] names, uint applications, IntPtr unique, uint services, string[] serviceNames);
+    [DllImport("rstrtmgr.dll")] private static extern int RmGetList(uint session, out uint needed, ref uint count, [In, Out] RmProcessInfo[] info, ref uint reasons);
+    // 파일을 지금 연 프로세스(이 시험 프로세스는 뺀다). Restart Manager로 묻고, 묻지 못하면 그 까닭을 돌려준다
+    private static string Holders(params string[] files)
+    {
+        try
+        {
+            string[] existing = files.Where(File.Exists).ToArray();
+            if (existing.Length == 0) return "(no files)";
+            uint session; if (RmStartSession(out session, 0, new StringBuilder(64)) != 0) return "(restart manager unavailable)";
+            try
+            {
+                if (RmRegisterResources(session, (uint)existing.Length, existing, 0, IntPtr.Zero, 0, null) != 0) return "(restart manager refused the files)";
+                uint needed, count = 0, reasons = 0; RmProcessInfo[] info = new RmProcessInfo[0];
+                int code = RmGetList(session, out needed, ref count, null, ref reasons);
+                if (code == 234) { info = new RmProcessInfo[needed]; count = needed; code = RmGetList(session, out needed, ref count, info, ref reasons); }
+                if (code != 0) return "(restart manager list " + code + ")";
+                int self = Process.GetCurrentProcess().Id;
+                var names = info.Take((int)count).Where(item => item.Process.ProcessId != self).Select(item => item.AppName + "#" + item.Process.ProcessId).ToArray();
+                return names.Length == 0 ? "(none now)" : String.Join(", ", names);
+            }
+            finally { RmEndSession(session); }
+        }
+        catch (Exception error) { return "(holders unknown: " + error.GetType().Name + ")"; }
+    }
+    private static void WaitFor(Func<bool> ready, string error, int timeout = Patience)
     {
         var watch = Stopwatch.StartNew();
         while (!ready()) { Assert(watch.ElapsedMilliseconds < timeout, error); Thread.Sleep(40); }

@@ -117,7 +117,7 @@ namespace Synk.SignalInstaller
             try
             {
                 WriteJson(temporary,backup);
-                if(File.Exists(journal))File.Replace(temporary,journal,null,true);else File.Move(temporary,journal);
+                ReplaceWith(temporary,journal);
                 temporary=null;
             }
             finally { if(temporary!=null)try { File.Delete(temporary); } catch(Exception) { } }
@@ -161,7 +161,7 @@ namespace Synk.SignalInstaller
         }
         InstallFailure RecoveryRequired(UpdateBackup backup,Exception error)
         {
-            if(backup!=null) { backup.State="recovery-required";try { WriteJournal(backup); }catch(IOException){} }
+            if(backup!=null) { backup.State="recovery-required";try { WriteJournal(backup); }catch(IOException){}catch(UnauthorizedAccessException){} }
             if(backup!=null&&!File.Exists(PendingPath))
                 try { using(var writer=new StreamWriter(new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read)))writer.Write(backup.Directory); }catch(IOException){}
             activeTransaction=null;

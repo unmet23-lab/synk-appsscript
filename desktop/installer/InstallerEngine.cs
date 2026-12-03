@@ -173,6 +173,79 @@ namespace Synk.SignalInstaller
                 return BitConverter.ToString(sha.ComputeHash(input)).Replace("-", "").ToLowerInvariant();
         }
 
+        /// <summary>
+        /// 다 쓴 옆 파일을 제자리에 바꿔 끼운다(대상이 없으면 그냥 옮긴다). 백신 검사나 폴더를 지켜보는 프로그램이 막 쓴 파일을 잠깐 쥐면
+        /// 바꿔 끼우기가 실패한다(2026-12-04 설치기 시험, CPU가 바쁜 PC에서 `File.Replace`가 1175 · 32로 실패했다).
+        /// 그런 잠깐의 실패만 짧게 다시 한다. 바꿔 끼우기는 이름 바꾸기 한 번이라 어느 순간에 꺼져도 대상 이름에는 앞 파일이나 새 파일 가운데 하나가
+        /// 온전히 남는다(`File.Replace`는 백업 없이 1176 · 1177로 실패하면 대상 이름을 비운 채 끝나 쓰지 않는다). POSIX 방식 덮어쓰기라 앱(Node)이
+        /// 대상을 FILE_SHARE_DELETE로 열어 읽는 중에도 바꾼다(`MoveFileEx`는 그때 접근 거부로 실패한다). 그 방식을 못 쓰는 드라이브에서만 `MoveFileEx`로 한다
+        /// </summary>
+        internal static void ReplaceWith(string temporary, string destination)
+        {
+            RetryWhileHeld(delegate
+            {
+                int code = RenameReplacing(temporary, destination);
+                if (code == 1 || code == 50 || code == 87) code = MoveFileEx(temporary, destination, MoveFileReplaceExisting | MoveFileWriteThrough) ? 0 : Marshal.GetLastWin32Error();
+                if (code == 0) return;
+                string message = new System.ComponentModel.Win32Exception(code).Message + " (" + destination + ")";
+                if (code == 5) throw new UnauthorizedAccessException(message);
+                throw new IOException(message, unchecked((int)0x80070000) | code);
+            });
+        }
+        /// <summary>옆 파일을 대상 이름으로 바꾼다(FileRenameInfoEx, 덮어쓰기 · POSIX 방식). 성공이면 0, 아니면 Win32 오류 번호</summary>
+        static int RenameReplacing(string temporary, string destination)
+        {
+            using (Microsoft.Win32.SafeHandles.SafeFileHandle handle = CreateFile(temporary, AccessDelete | AccessSynchronize, ShareAll, IntPtr.Zero, OpenExisting, 0, IntPtr.Zero))
+            {
+                if (handle.IsInvalid) return Marshal.GetLastWin32Error();
+                byte[] name = System.Text.Encoding.Unicode.GetBytes(Path.GetFullPath(destination));
+                // FILE_RENAME_INFO: 깃발(4바이트, 64비트에서는 뒤에 4바이트 채움) · 뿌리 폴더 핸들 · 이름 길이(4바이트) · 이름
+                int nameAt = 2 * IntPtr.Size + 4, size = nameAt + name.Length + 2;
+                IntPtr buffer = Marshal.AllocHGlobal(size);
+                try
+                {
+                    for (int i = 0; i < size; i++) Marshal.WriteByte(buffer, i, 0);
+                    Marshal.WriteInt32(buffer, 0, RenameReplaceIfExists | RenamePosixSemantics);
+                    Marshal.WriteInt32(buffer, 2 * IntPtr.Size, name.Length);
+                    Marshal.Copy(name, 0, buffer + nameAt, name.Length);
+                    return SetFileInformationByHandle(handle, FileRenameInfoEx, buffer, size) ? 0 : Marshal.GetLastWin32Error();
+                }
+                finally { Marshal.FreeHGlobal(buffer); }
+            }
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern bool MoveFileEx(string existing, string replacement, int flags);
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+        static extern Microsoft.Win32.SafeHandles.SafeFileHandle CreateFile(string name, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
+        [DllImport("kernel32.dll", SetLastError = true)]
+        static extern bool SetFileInformationByHandle(Microsoft.Win32.SafeHandles.SafeFileHandle file, int kind, IntPtr information, int size);
+        const int MoveFileReplaceExisting = 1, MoveFileWriteThrough = 8, FileRenameInfoEx = 22, RenameReplaceIfExists = 1, RenamePosixSemantics = 2;
+        const uint AccessDelete = 0x00010000, AccessSynchronize = 0x00100000, ShareAll = 7, OpenExisting = 3;
+
+        /// <summary>
+        /// 다른 프로그램이 파일을 잠깐 쥐어 난 실패(공유 위반 32, 잠금 위반 33, 접근 거부)만 0.05초부터 늘려 가며 모두 여섯 번까지(기다림 합 0.75초) 다시 한다.
+        /// 그 밖의 실패와 마지막 실패는 그대로 던진다. 같은 일을 다시 해도 결과가 같은 동작에만 쓴다.
+        /// 대상을 누가 FILE_SHARE_DELETE 없이 열고 있으면 이름 바꾸기는 공유 위반이나 접근 거부로 실패하므로 둘 다 다시 한다
+        /// </summary>
+        internal static void RetryWhileHeld(Action action)
+        {
+            for (int attempt = 1; ; attempt++)
+            {
+                try { action(); return; }
+                catch (IOException error) { if (attempt >= HeldAttempts || !Held(error)) throw; }
+                catch (UnauthorizedAccessException) { if (attempt >= HeldAttempts) throw; }
+                System.Threading.Thread.Sleep(50 * attempt);
+            }
+        }
+        const int HeldAttempts = 6;
+        static bool Held(IOException error)
+        {
+            int result = error.HResult;
+            if ((result & unchecked((int)0xFFFF0000)) != unchecked((int)0x80070000)) return false;
+            int code = result & 0xFFFF;
+            return code == 32 || code == 33;
+        }
+
         string InstallPayload(Action<InstallProgress> progress) { return InstallPayload(progress,BackendProcess.DeadlineMilliseconds); }
         internal string InstallPayload(Action<InstallProgress> progress,int deadline)
         {
