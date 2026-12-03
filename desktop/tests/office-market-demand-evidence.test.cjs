@@ -2,7 +2,7 @@
 
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { normalizeEvidence, isEvidenceRow, decimalDifference } = require('../src/office-market-demand-evidence.cjs');
+const { normalizeEvidence, isEvidenceRow, decimalDifference, roundForCitation } = require('../src/office-market-demand-evidence.cjs');
 
 // All addresses and measurements are fixtures. No network or credentials.
 const report = 'https://statistics.example/market';
@@ -43,6 +43,11 @@ test('publicly read market size preserves canonical citation and reference year'
 test('strict decimal scanner accepts grouped thousands and a fraction', () => {
   const row = normalizeEvidence({ ...fact, value: '1,234,567.89' });
   assert.equal(row.value, 1234567.89);
+});
+
+test('decimal point and zeros in later thousands groups retain their meaning', () => {
+  assert.equal(normalizeEvidence({ ...fact, value: '0.125' }).value, 0.125);
+  assert.equal(normalizeEvidence({ ...fact, value: '1,005,001' }).value, 1005001);
 });
 
 test('zero demand is a cited observation', () => {
@@ -88,6 +93,12 @@ for (const [name, fields, reason] of [
   ['rounded unsafe integer', { value: '9007199254740993' }, 'invalid_value'],
   ['fraction too precise to quote', { value: '0.123456789123456789' }, 'invalid_value'],
   ['partial thousands group', { value: '12,34' }, 'invalid_value'],
+  ['ambiguous decimal comma after zero', { value: '0,125' }, 'invalid_value'],
+  ['noncanonical leading zero in a whole number', { value: '0123' }, 'invalid_value'],
+  ['redundant leading zero before a decimal point', { kind: 'growthRate', unit: '%', value: '-00.5' }, 'invalid_value'],
+  ['leading zero before a thousands group', { value: '01,234' }, 'invalid_value'],
+  ['negative ambiguous decimal comma', { kind: 'growthRate', unit: '%', value: '-0,025' }, 'invalid_value'],
+  ['leading zeros in a negative first group', { kind: 'growthRate', unit: '%', value: '-001,000.5' }, 'invalid_value'],
   ['excess thousands group', { value: '1234,000' }, 'invalid_value'],
   ['last thousands group before fraction', { value: '1,23.50' }, 'invalid_value'],
   ['comma in a fraction', { value: '1.5,000' }, 'invalid_value'],
@@ -96,9 +107,46 @@ for (const [name, fields, reason] of [
   ['exponent notation as provider text', { value: '1e3' }, 'invalid_value'],
   ['request to label an undocumented estimate', { label: '추정' }, 'missing_calculation'],
   ['estimated flag without operands', { estimated: true }, 'missing_calculation'],
+  ['scale in thousands on a standalone value', { scale: 1000 }, 'scaled_value'],
+  ['locale string scale', { scale: '1' }, 'scaled_value'],
+  ['null scale', { scale: null }, 'scaled_value'],
 ]) {
   test('holds ' + name, () => rejected({ ...fact, ...fields }, 'held', reason));
 }
+
+test('unit scale 1 is explicit and canonical', () => {
+  assert.deepEqual(normalizeEvidence({ ...fact, scale: 1 }), normalizeEvidence(fact));
+});
+
+test('scale checks follow access and citation metadata checks', () => {
+  rejected({ ...fact, scale: 1000, access: 'paywall' }, 'unverified', 'paywall');
+  rejected({ ...fact, scale: 1000, sourceUrl: null }, 'held', 'missing_source');
+  rejected({ ...fact, scale: 1000, year: null }, 'held', 'missing_year');
+});
+
+test('an independently supplied scaled operand cannot pass as an unscaled base', () => {
+  rejected(equation('sum', [primary, { ...second, scale: 1000000 }]), 'held', 'scaled_value');
+});
+
+test('document rounding resolves positive and negative decimal ties away from zero', () => {
+  assert.equal(roundForCitation(1.005, 2), 1.01);
+  assert.equal(roundForCitation(-1.005, 2), -1.01);
+  assert.equal(roundForCitation(2.5, 0), 3);
+  assert.equal(roundForCitation(-2.5, 0), -3);
+  assert.equal(roundForCitation(-0.0049, 2), 0);
+});
+
+test('document rounding supports scientific notation and both precision endpoints', () => {
+  assert.equal(roundForCitation(5e-13, 12), 1e-12);
+  assert.equal(roundForCitation(-4.99e-13, 12), 0);
+  assert.equal(roundForCitation(Number.MAX_SAFE_INTEGER, 12), Number.MAX_SAFE_INTEGER);
+  assert.equal(roundForCitation(0.125, 12), 0.125);
+});
+
+test('document rounding rejects values and display places outside the supported ranges', () => {
+  for (const invalid of [-1, 13, 1.5, '2', null, undefined]) assert.equal(roundForCitation(1.25, invalid), null);
+  for (const invalid of [NaN, Infinity, Number.MAX_SAFE_INTEGER + 1, '1.25']) assert.equal(roundForCitation(invalid, 2), null);
+});
 
 for (const [name, fields, reason] of [
   ['paywall', { access: 'paywall' }, 'paywall'],

@@ -4,7 +4,7 @@ const { isDeepStrictEqual } = require('node:util');
 const { createHash } = require('node:crypto');
 const { ID } = require('./site-visits.cjs');
 const { isPlan } = require('./office-market-demand-plan.cjs');
-const { normalizeEvidence, isEvidenceRow, decimalDifference, publicAccess } = require('./office-market-demand-evidence.cjs');
+const { normalizeEvidence, isEvidenceRow, decimalDifference, publicAccess, roundForCitation } = require('./office-market-demand-evidence.cjs');
 
 const MAX_ROWS = 96; // per country, including rate inputs and calculated rows
 const operations = ['sum', 'growth', 'convert'];
@@ -84,8 +84,8 @@ function countryRows(country, result) {
         metricId = obs.metricId ?? null;
         if (metricId !== null && !validId(metricId)) throw fail('INVALID_SERIES');
         raw.year = obs.year;
-        raw.unit = (page.scale === undefined || page.scale === 1) &&
-          (obs.scale === undefined || obs.scale === 1) ? obs.unit : null;
+        raw.unit = obs.unit;
+        raw.scale = page.scale !== undefined && page.scale !== 1 ? page.scale : obs.scale;
         raw.value = obs.value;
         raw.estimated = (obs.estimated !== undefined && obs.estimated !== false) ||
           obs.calculation != null || (obs.label !== undefined && obs.label !== '원문');
@@ -187,6 +187,13 @@ const unitText = new Map(Object.entries({ KRW: '원', USD: '달러', JPY: '엔',
   units: '개', requests: '건', '%': '%' }));
 const kindText = { marketSize: '시장 규모', growthRate: '성장률', demand: '수요' };
 
+function decimalText(value) {
+  const text = String(value);
+  if (!text.includes('e')) return text;
+  const [mantissa, exponent] = text.split('e-');
+  return (value < 0 ? '-' : '') + '0.' + '0'.repeat(Number(exponent) - 1) + mantissa.replace(/[-.]/g, '');
+}
+
 // The document composer assigns file numbers and validates src and quote
 // against the same material. The caller supplies an unused n and the field.
 function sourceForGap(snapshot, slot) {
@@ -199,7 +206,7 @@ function sourceForGap(snapshot, slot) {
   const row = snapshot.rows.find(r => r.country === slot.country && r.seriesId === slot.seriesId);
   const e = row?.evidence;
   if (e?.status !== 'accepted' || e.kind === 'exchangeRate' || e.kind !== slot.kind ||
-      e.year !== slot.year || e.value !== slot.value || e.unit !== slot.unit ||
+      e.year !== slot.year || e.unit !== slot.unit ||
       e.label !== (slot.label ?? '원문')) return null;
   // Compose's number parser does not distinguish arbitrary ISO currency codes.
   // Hand it only units it can independently match against the document claim.
@@ -207,13 +214,17 @@ function sourceForGap(snapshot, slot) {
   const firstYear = row.operation === 'growth' ? e.calculation.operands[0].year : null;
   if (firstYear !== null && slot.startYear !== firstYear) return null;
   const period = firstYear === null ? e.year + '년' : firstYear + '년부터 ' + e.year + '년까지';
-  let amount = String(e.value);
-  if (amount.includes('e')) {
-    const [mantissa, exponent] = amount.split('e-');
-    amount = (e.value < 0 ? '-' : '') + '0.' + '0'.repeat(Number(exponent) - 1) + mantissa.replace(/[-.]/g, '');
-  }
-  const quote = period + ' ' + row.country + ' ' + kindText[e.kind] + ' ' + amount + unitText.get(e.unit) +
-    (e.label === '추정' ? ' (추정)' : '');
+  const exact = decimalText(e.value) + unitText.get(e.unit);
+  let display = exact;
+  if (slot.displayDecimals !== undefined) {
+    if (e.label !== '추정') return null;
+    const rounded = roundForCitation(e.value, slot.displayDecimals);
+    if (rounded === null || rounded !== slot.value) return null;
+    const [whole, fraction = ''] = decimalText(rounded).split('.');
+    display = whole + (slot.displayDecimals ? '.' + fraction.padEnd(slot.displayDecimals, '0') : '') + unitText.get(e.unit);
+  } else if (slot.value !== e.value) return null;
+  let quote = period + ' ' + row.country + ' ' + kindText[e.kind] + ' ' + display;
+  if (e.label === '추정') quote += display === exact ? ' (추정)' : ' (추정, 계산값 ' + exact + ')';
   if (quote.length > 160) return null;
   // The DOCX exporter deduplicates by src. Two reports on one host need
   // distinct source names; keep the complete link alongside any short name.

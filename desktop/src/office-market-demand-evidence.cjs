@@ -10,6 +10,7 @@ const heldReasons = new Set([
   'invalid_kind', 'missing_source', 'missing_year', 'invalid_unit', 'invalid_value',
   'missing_calculation', 'invalid_calculation', 'invalid_operand', 'incompatible_units',
   'incompatible_years', 'incompatible_series', 'incompatible_source', 'invalid_result', 'result_mismatch',
+  'scaled_value',
 ]);
 const blockedAccess = new Set(['paywall', 'login', 'unknown']);
 const rowKeys = ['status', 'kind', 'access', 'sourceUrl', 'year', 'value', 'unit', 'label', 'reason', 'calculation'];
@@ -155,9 +156,10 @@ function finiteAmount(value) {
 function amount(value) {
   if (typeof value === 'number') return finiteAmount(value) ? value || 0 : null;
   if (typeof value !== 'string' || !value.length || value.length > 48) return null;
-  let at = value[0] === '-' ? 1 : 0;
+  const firstDigit = value[0] === '-' ? 1 : 0;
+  if (value[firstDigit] === '0' && value.length > firstDigit + 1 && value[firstDigit + 1] !== '.') return null;
   let digits = 0, group = 0, commas = false, decimal = false;
-  for (; at < value.length; at++) {
+  for (let at = firstDigit; at < value.length; at++) {
     const c = value.charCodeAt(at);
     if (c >= 48 && c <= 57) {
       digits++;
@@ -241,6 +243,20 @@ function decimalDifference(now, before) {
   return decimalResult(digits, exponent);
 }
 
+// Quantize the stored decimal directly. The binary approximation used by
+// Math.round(value * 10 ** places) can turn a decimal tie into a smaller value.
+function roundForCitation(value, decimals) {
+  if (!finiteAmount(value) || !Number.isInteger(decimals) || decimals < 0 || decimals > 12) return null;
+  const { digits, exponent } = decimalParts(value);
+  const discarded = -exponent - decimals;
+  if (discarded <= 0) return value || 0;
+  const sign = digits < 0n ? -1n : 1n;
+  const divisor = 10n ** BigInt(discarded);
+  const magnitude = (2n * digits * sign + divisor) / (2n * divisor);
+  const rounded = Number(String(sign * magnitude) + 'e' + String(-decimals));
+  return finiteAmount(rounded) ? rounded : null;
+}
+
 function held(base, reason) {
   return { ...base, status: 'held', reason };
 }
@@ -273,6 +289,7 @@ function calculate(base, raw) {
     if (operand.sourceUrl === null || operand.year === null || operand.value === null ||
         typeof operand.unit !== 'string' || operand.unit.length > 12 || input.calculation != null ||
         input.label === '추정' || input.estimated === true) return held(base, 'invalid_operand');
+    if (input.scale !== undefined && input.scale !== 1) return held(base, 'scaled_value');
     if (operation === 'growth') {
       // Both ends of a period name their series so the rate cannot join two populations.
       if (input.metricId != null && !metricKey(input.metricId)) return held(base, 'invalid_operand');
@@ -334,6 +351,7 @@ function normalizeEvidence(input) {
   if (!base.kind) return held(base, 'invalid_kind');
   if (!base.sourceUrl) return held(base, 'missing_source');
   if (!base.year) return held(base, 'missing_year');
+  if (raw.scale !== undefined && raw.scale !== 1) return held(base, 'scaled_value');
   if (raw.calculation != null) return calculate(base, raw);
   if (raw.label === '추정' || raw.estimated === true) return held(base, 'missing_calculation');
   if (!compatible(base.kind, raw.unit)) return held(base, 'invalid_unit');
@@ -362,4 +380,4 @@ function isEvidenceRow(row) {
   return blockedAccess.has(row.access) && row.reason === row.access;
 }
 
-module.exports = { normalizeEvidence, isEvidenceRow, decimalDifference, publicAccess };
+module.exports = { normalizeEvidence, isEvidenceRow, decimalDifference, publicAccess, roundForCitation };

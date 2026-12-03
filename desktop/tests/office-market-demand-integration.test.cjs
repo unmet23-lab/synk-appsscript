@@ -138,7 +138,11 @@ test('recovery rejects old citation slots even if the new research reports the s
   tampered.researchedAt = '2025-01-01T00:00:00.000Z'; // still structurally valid
   assert.ok(isSnapshot(tampered));
   await fs.writeFile(path.join(folder,'snapshot.json'), JSON.stringify(tampered));
+  await fs.writeFile(path.join(folder,'backup.json'), 'damaged replica');
   assert.equal((await api.latest(request)).revision,1);
+  const rollback = await api.latestWithDiff(request);
+  assert.deepEqual(rollback.recovery,{storedRevision:2,returnedRevision:1});
+  assert.equal(rollback.snapshot.revision,1);
   const recovered = await api.run(request);
   assert.deepEqual([recovered.snapshot.revision,recovered.diff.baseline],[3,1]);
   assert.equal(feature.sourceForGap(recovered.snapshot,gap({revision:2})),null);
@@ -173,7 +177,7 @@ test('a table in millions cannot be misread as a table in base currency', () => 
     const answers = result(), page = answers.pages[1];
     (owner === 'page' ? page : page.observations[0]).scale = 1_000_000;
     const s = snap(answers);
-    assert.equal(s.rows.find(r => r.seriesId === 'size').evidence.reason,'invalid_unit');
+    assert.equal(s.rows.find(r => r.seriesId === 'size').evidence.reason,'scaled_value');
     assert.equal(s.rows.find(r => r.seriesId === 'won').evidence.status,'held');
   }
 });
@@ -324,6 +328,28 @@ test('a blocked report with no visible metrics is saved without invented figures
   assert.deepEqual([only.status,only.access,only.kind,only.year,only.value],['unverified','login',null,null,null]);
   assert.equal(only.sourceUrl,'https://statistics.example/locked');
 });
+
+test('explicit recovery opens a new research baseline and expires slots from the damaged revision', async t => {
+  let reads = 0;
+  const { api, root } = await engine(t, ({country}) => { reads++; return result(country); });
+  const original = await api.run(request);
+  const folder = path.join(root, createHash('sha256').update(member).digest('hex'), 'revision-0000000000000001');
+  for (const file of ['snapshot.json','backup.json']) await fs.writeFile(path.join(folder,file), 'damaged');
+  await assert.rejects(api.latest(request), {code:'SNAPSHOT_CORRUPT'});
+  await assert.rejects(api.run({...request,selectedCountries:['KR','JP']}), {code:'SNAPSHOT_CORRUPT'});
+  assert.equal(reads,1,'ordinary research must detect total loss before reading any country');
+  await assert.rejects(api.run({...request,recoverCorrupt:'true'}), TypeError);
+  const reopened = await api.run({...request,recoverCorrupt:true});
+  assert.equal(reads,2);
+  assert.deepEqual(reopened.diff, {baseline:null,status:'recovered',changes:[]});
+  assert.equal(reopened.snapshot.revision,original.snapshot.revision + 1);
+  assert.deepEqual(await api.latest(request), reopened.snapshot);
+  assert.deepEqual(await api.latestWithDiff(request),reopened);
+  assert.equal(feature.sourceForGap(reopened.snapshot,gap({revision:original.snapshot.revision})),null);
+  const healthy = await api.run({...request,recoverCorrupt:true});
+  assert.equal(healthy.diff.baseline,reopened.snapshot.revision);
+  assert.equal(healthy.diff.status,'compared');
+});
 test('an accessible page with an empty table has no market observation', () => {
   const s = snap({country:'KR',pages:[page('KR','empty',[])]});
   assert.ok(isSnapshot(s));
@@ -373,6 +399,67 @@ test('growth rate changes in percentage points; demand changes carry both source
   assert.equal(growth.operands[1].sourceUrl,'https://statistics.example/annual');
   assert.match(growth.formula,/25 % − 20 %/);
   assert.equal(diff.changes.find(c => c.seriesId === 'buyers').delta.unit,'households');
+});
+
+test('annual source roles keep their identity when the research rolls forward and after restart', async t => {
+  let cycle = 0;
+  const { root, api } = await engine(t, ({country}) => {
+    const answers = result(country);
+    const [past, latest] = answers.pages[0].observations;
+    if (cycle++) {
+      Object.assign(past,{year:2025,value:120});
+      Object.assign(latest,{year:2026,value:150});
+    }
+    return answers;
+  });
+  assert.equal(await api.latestWithDiff(request),null);
+  const first = await api.run(request);
+  assert.deepEqual(await api.latestWithDiff(request),first);
+  const second = await api.run(request);
+  const growth = second.diff.changes.find(c => c.seriesId === 'change');
+  assert.deepEqual([growth.before.value,growth.after.value,growth.delta.value,growth.delta.unit],[20,25,5,'pp']);
+  const reopened = feature.createMarketDemand({root,readCountry:() => assert.fail('unexpected new research')});
+  assert.deepEqual(await reopened.latestWithDiff(request),second);
+});
+test('an explicit estimated display precision matches the real composer without changing the evidence', () => {
+  const answers = result();
+  answers.pages[0].observations[0].value = 300;
+  answers.pages[0].observations[1].value = 400;
+  const s = snap(answers);
+  const slot = gap({seriesId:'change',kind:'growthRate',year:2025,startYear:2024,unit:'%',label:'추정',value:33.3});
+  assert.equal(feature.sourceForGap(s,slot),null);
+  const item = feature.sourceForGap(s,{...slot, displayDecimals:1});
+  assert.equal(item.evidence.value,33.3333333333333);
+  assert.ok(item.cite.quote.includes('33.3%'));
+  assert.ok(item.cite.quote.includes('계산값 33.3333333333333%'));
+  const claim = '기간 성장률은 33.3%로 추정됩니다.';
+  assert.equal(composeWith(item,claim).lead,claim);
+  for (const extra of [{value:33.4},{displayDecimals:18},{unit:'people'},{label:'원문'}]) {
+    assert.equal(feature.sourceForGap(s,{...slot,displayDecimals:1,...extra}),null);
+  }
+  assert.equal(feature.sourceForGap(s,gap({value:400,displayDecimals:0})),null);
+});
+test('oversized research stops collecting later countries and preserves the last complete snapshot', async t => {
+  const calls = [];
+  const {api} = await engine(t, ({country}) => {
+    calls.push(country);
+    if (calls.length === 1) return result(country);
+    const ids = Array.from({length:16},(_,i) => 'component-' + i);
+    const pages = ids.map(id => page(country, 'x'.repeat(1900) + id, [reading(id,'demand',2025,1,'people')]));
+    return {country,pages,estimates:Array.from({length:80},(_,i) => ({
+      seriesId:'sum-' + i,kind:'demand',operation:'sum',inputs:ids,
+    }))};
+  });
+  const first = await api.run(request);
+  await assert.rejects(api.run({...request,selectedCountries:['KR','JP','US','GB','FR']}),{code:'SNAPSHOT_TOO_LARGE'});
+  assert.deepEqual(calls,['KR','KR','JP']);
+  assert.deepEqual(await api.latest(request),first.snapshot);
+});
+test('a profile containing only the privacy mask cannot call the country adapter', async t => {
+  const masked = structuredClone(profile);
+  Object.assign(masked.fields.industry[0],{value:'[가림]',sourceSnippet:'[가림]'});
+  const {api} = await engine(t, () => assert.fail('unexpected call with masked profile'));
+  await assert.rejects(api.run({...request,profile:masked}),{code:'INVALID_PROFILE'});
 });
 test('reordering the components of a sum preserves its identity and comparable delta', () => {
   const answers = result(); answers.pages[0].observations[0].year = 2025;
@@ -520,11 +607,37 @@ test('when every copy is damaged, recovery quarantines it and the next research 
   assert.equal(await fs.readFile(path.join(kept, 'snapshot.json'), 'utf8'), '{');
   assert.equal(await fs.readFile(path.join(kept, 'backup.json'), 'utf8'), 'null');
   assert.equal(await api.latest(request), null);
+  assert.equal(await api.latestWithDiff(request), null);
   const fresh = await api.run(request);
   assert.deepEqual([fresh.snapshot.revision, fresh.diff.status], [2, 'first']);
   assert.deepEqual(fresh.snapshot.rows, first.snapshot.rows);
   assert.deepEqual(await api.latest(request), fresh.snapshot);
+  // 병합 검수 #8: 저장 때 알린 상태와 다시 읽은 상태가 같아야 한다.
+  assert.deepEqual(await api.latestWithDiff(request), fresh);
   assert.equal(feature.sourceForGap(fresh.snapshot, gap()), null);
   assert.ok(feature.sourceForGap(fresh.snapshot, gap({ revision:2 })));
   assert.deepEqual(await api.recoverCorrupt(request), { recovered:false, quarantine:null });
+});
+
+// 병합 검수 #8: 격리 뒤에는 어느 복구 요청으로 조사해도 first, 손상본을 품고 이어 쓴 조사는 recovered로 양쪽이 같다.
+test('both recovery paths report the same status on run() and on latestWithDiff()', async t => {
+  const { root, api } = await engine(t);
+  const damageAll = async n => {
+    const folder = path.join(accountFolder(root), 'revision-' + String(n).padStart(16, '0'));
+    for (const file of ['snapshot.json','backup.json','previous.json']) await fs.writeFile(path.join(folder, file), '{');
+  };
+  await api.run(request);
+  await damageAll(1);
+  assert.equal((await api.recoverCorrupt(request)).recovered, true);
+  const afterReset = await api.run({ ...request, recoverCorrupt:true });
+  assert.deepEqual([afterReset.snapshot.revision, afterReset.diff], [2, { baseline:null, status:'first', changes:[] }]);
+  assert.deepEqual(await api.latestWithDiff(request), afterReset);
+  await damageAll(2);
+  await assert.rejects(api.run(request), { code:'SNAPSHOT_CORRUPT' });
+  const archived = await api.run({ ...request, recoverCorrupt:true });
+  assert.deepEqual([archived.snapshot.revision, archived.diff], [3, { baseline:null, status:'recovered', changes:[] }]);
+  assert.deepEqual(await api.latestWithDiff(request), archived);
+  const next = await api.run(request);
+  assert.deepEqual([next.diff.baseline, next.diff.status], [3, 'compared']);
+  assert.deepEqual(await api.latestWithDiff(request), next);
 });
