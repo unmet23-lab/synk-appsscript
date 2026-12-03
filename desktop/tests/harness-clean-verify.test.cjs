@@ -1,0 +1,461 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const os = require('node:os');
+const { createHash } = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { verifyCleanup } = require('../src/harness-clean-verify.cjs');
+const { installedCommand, runCommand } = require('../src/harness-clean-verify-command.cjs');
+
+const digest = bytes => createHash('sha256').update(bytes).digest('hex');
+const node = source => ({ file: process.execPath, args: ['-e', source] });
+const smoke = node("if (require('./app.cjs') !== 7) process.exit(2)");
+
+function put(root, file, contents) {
+  const full = path.join(root, file);
+  fs.mkdirSync(path.dirname(full), { recursive: true });
+  fs.writeFileSync(full, contents);
+}
+
+function fakeProject(t, files = {}) {
+  const parent = fs.realpathSync.native(os.tmpdir());
+  const scratch = fs.mkdtempSync(path.join(parent, 'solio-harness-fixture-'));
+  const root = path.join(scratch, '가짜 저장소');
+  const data = { 'app.cjs': 'module.exports = 7;\n', 'old.cjs': 'module.exports = 1;\n', ...files };
+  for (const [file, contents] of Object.entries(data)) put(root, file, contents);
+  t.after(() => {
+    assert.equal(path.dirname(scratch), parent);
+    assert.ok(path.basename(scratch).startsWith('solio-harness-fixture-'));
+    assert.equal(fs.realpathSync.native(scratch), scratch);
+    fs.rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  });
+  const approve = file => ({ path: file, sha256: digest(fs.readFileSync(path.join(root, file))) });
+  const run = (options = {}) => verifyCleanup(root, {
+    approved: [approve('old.cjs')], entryPoints: ['app.cjs'], commands: [smoke], ...options,
+  });
+  return { root, scratch, run, approve };
+}
+
+function noArtifact(result) {
+  assert.equal(result.passed, false);
+  assert.equal(result.patch, null);
+  assert.equal(result.rollback, null);
+  assert.equal(typeof result.reason, 'string');
+}
+
+function git(cwd, args, input) {
+  const result = spawnSync('git', args, { cwd, input, encoding: 'utf8', windowsHide: true });
+  assert.equal(result.status, 0, result.stderr);
+}
+
+test('test and build run in order in two clean copies', async t => {
+  const { run, root } = fakeProject(t);
+  const build = node("const fs = require('node:fs'); fs.writeFileSync('built', 'ok', {flag:'wx'})");
+  const checkBuild = node("if(require('node:fs').readFileSync('built','utf8') !== 'ok') process.exit(3)");
+  const result = await run({ commands: [build, checkBuild] });
+  assert.equal(result.passed, true, result.reason);
+  assert.deepEqual(result.checks.map(x => [x.phase, x.index]), [
+    ['baseline', 0], ['baseline', 1], ['cleaned', 0], ['cleaned', 1],
+  ]);
+  assert.equal(fs.existsSync(path.join(root, 'built')), false);
+  assert.equal(fs.readFileSync(path.join(root, 'old.cjs'), 'utf8'), 'module.exports = 1;\n');
+});
+
+test('candidate is absent only in the cleaned stage', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node("console.log(require('node:fs').existsSync('old.cjs'))")] });
+  assert.equal(result.passed, true, result.reason);
+  assert.deepEqual(result.checks.map(x => x.stdout.trim()), ['true', 'false']);
+});
+
+test('rollback includes exactly approved bytes, mode, path and checksums', async t => {
+  const { run, root } = fakeProject(t, { 'keep.cjs': '// not approved' });
+  const result = await run();
+  assert.equal(result.passed, true, result.reason);
+  const bytes = fs.readFileSync(path.join(root, 'old.cjs'));
+  assert.deepEqual(result.rollback, {
+    version: 1, patchSha256: digest(result.patch), files: [{
+      path: 'old.cjs', mode: fs.statSync(path.join(root, 'old.cjs')).mode & 0o777,
+      size: bytes.length, sha256: digest(bytes), expected: 'absent', encoding: 'base64',
+      content: bytes.toString('base64'),
+    }],
+  });
+  assert.doesNotMatch(result.patch, /keep\.cjs/);
+});
+
+test('git applies and reverses a batch containing a Korean path, CRLF, BOM, and an empty file', async t => {
+  const names = ['자료/이전 파일.js', 'empty.js', '마지막줄.cjs'];
+  const { run, root, approve, scratch } = fakeProject(t, {
+    [names[0]]: '\uFEFF// 첫째\r\n// 둘째\r\n',
+    [names[1]]: '', [names[2]]: '// newline 없음',
+  });
+  const result = await run({ approved: names.map(approve) });
+  assert.equal(result.passed, true, result.reason);
+  const rehearsal = path.join(scratch, 'patch rehearsal');
+  fs.cpSync(root, rehearsal, { recursive: true });
+  git(rehearsal, ['init', '-q']);
+  git(rehearsal, ['config', 'core.autocrlf', 'false']);
+  git(rehearsal, ['add', '.']);
+  git(rehearsal, ['apply', '--check', '-'], result.patch);
+  git(rehearsal, ['apply', '-'], result.patch);
+  for (const name of names) assert.equal(fs.existsSync(path.join(rehearsal, name)), false);
+  git(rehearsal, ['apply', '-R', '-'], result.patch);
+  for (const file of result.rollback.files) {
+    assert.deepEqual(fs.readFileSync(path.join(rehearsal, file.path)), Buffer.from(file.content, 'base64'));
+    assert.equal(digest(Buffer.from(file.content, 'base64')), file.sha256);
+  }
+});
+
+test('verification of a read-only candidate preserves its source permissions in the manifest', async t => {
+  const { root, run } = fakeProject(t);
+  const file = path.join(root, 'old.cjs');
+  fs.chmodSync(file, 0o444);
+  try {
+    const mode = fs.statSync(file).mode & 0o777;
+    const result = await run();
+    assert.equal(result.passed, true, result.reason);
+    assert.equal(result.rollback.files[0].mode, mode);
+    assert.equal(fs.statSync(file).mode & 0o777, mode);
+  } finally {
+    fs.chmodSync(file, 0o644);
+  }
+});
+
+test('baseline failure returns the failing code and stderr without starting cleaned tests', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node("console.error('not ready'); process.exitCode=12"), smoke] });
+  noArtifact(result);
+  assert.equal(result.checks.length, 1);
+  assert.equal(result.checks[0].phase, 'baseline');
+  assert.equal(result.checks[0].code, 12);
+  assert.match(result.checks[0].stderr, /not ready/);
+});
+
+test('failure only after deletion rejects the full batch and retains the original', async t => {
+  const { run, root } = fakeProject(t);
+  const result = await run({ commands: [node("if (!require('node:fs').existsSync('old.cjs')) process.exit(9)")] });
+  noArtifact(result);
+  assert.deepEqual(result.checks.map(x => x.code), [0, 9]);
+  assert.ok(fs.statSync(path.join(root, 'old.cjs')).isFile());
+});
+
+test('passing build that regenerates the removed file still rejects the patch', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node("require('node:fs').writeFileSync('old.cjs', '// regenerated')")] });
+  noArtifact(result);
+  assert.match(result.reason, /regenerated/);
+});
+
+test('a later cleanup command cannot hide a candidate regenerated by an earlier build', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [
+    node("require('node:fs').writeFileSync('old.cjs', '// new')"),
+    node("require('node:fs').rmSync('old.cjs')"),
+  ] });
+  noArtifact(result);
+  assert.match(result.reason, /regenerated/);
+  assert.deepEqual(result.checks.map(x => [x.phase, x.index]), [
+    ['baseline', 0], ['baseline', 1], ['cleaned', 0],
+  ]);
+});
+
+test('regeneration under a different case follows the filesystem lookup rules', async t => {
+  const { run, root } = fakeProject(t);
+  const sameFile = fs.existsSync(path.join(root, 'OLD.CJS'));
+  const result = await run({ commands: [node("require('node:fs').writeFileSync('OLD.CJS', '// rebuilt')")] });
+  if (sameFile) {
+    noArtifact(result);
+    assert.match(result.reason, /regenerated/);
+  } else {
+    assert.equal(result.passed, true, result.reason);
+  }
+});
+
+test('one orphan cannot be removed while another orphan imports it', async t => {
+  const { run } = fakeProject(t, { 'dependent.js': "require('./old.cjs')" });
+  const result = await run();
+  noArtifact(result);
+  assert.match(result.reason, /dependent\.js/);
+  assert.equal(result.checks.length, 0);
+});
+
+test('an approved whole orphan cycle can be verified together', async t => {
+  const { run, approve } = fakeProject(t, {
+    'old.cjs': "require('./other.cjs')", 'other.cjs': "require('./old.cjs')",
+  });
+  const result = await run({ approved: ['old.cjs', 'other.cjs'].map(approve) });
+  assert.equal(result.passed, true, result.reason);
+  assert.equal(result.rollback.files.length, 2);
+});
+
+test('the scanner rechecks a newly reachable file even with its original digest', async t => {
+  const { root, run, approve } = fakeProject(t);
+  const approved = [approve('old.cjs')];
+  put(root, 'app.cjs', "require('./old.cjs'); module.exports=7;");
+  const result = await run({ approved });
+  noArtifact(result);
+  assert.equal(result.checks.length, 0);
+});
+
+test('editing approved bytes expires the approval', async t => {
+  const { root, run, approve } = fakeProject(t);
+  const approved = [approve('old.cjs')];
+  put(root, 'old.cjs', 'module.exports = 400;');
+  noArtifact(await run({ approved }));
+});
+
+test('source changes after the snapshot expire an in-flight approval', async t => {
+  const { root, run } = fakeProject(t);
+  const pending = run({ commands: [node('setTimeout(() => {}, 100)')] });
+  put(root, 'app.cjs', "require('./old.cjs'); module.exports=7;");
+  const result = await pending;
+  noArtifact(result);
+  assert.match(result.reason, /protected|referenc/i);
+});
+
+test('a change only to the source test program invalidates success from older copies', async t => {
+  const { root, run } = fakeProject(t, { 'suite.test.cjs': 'setTimeout(() => {}, 100);' });
+  const pending = run({ commands: [{ file: 'node', args: ['suite.test.cjs'] }] });
+  put(root, 'suite.test.cjs', "throw new Error('new version fails');");
+  const result = await pending;
+  noArtifact(result);
+  assert.deepEqual(result.checks.map(check => check.passed), [true, true]);
+});
+
+test('forged orphan labels cannot authorize a live entry point', async t => {
+  const { run, approve } = fakeProject(t);
+  const result = await run({ approved: [{ ...approve('app.cjs'), category: 'orphan' }] });
+  noArtifact(result);
+  assert.equal(result.checks.length, 0);
+});
+
+test('test-only files are never accepted as orphan candidates', async t => {
+  const { run, approve } = fakeProject(t, { 'tests/suite.test.cjs': 'module.exports = 9;' });
+  noArtifact(await run({ approved: [approve('tests/suite.test.cjs')] }));
+});
+
+test('unknown dynamic requires block approval of a possible target', async t => {
+  const { run } = fakeProject(t, { 'app.cjs': "module.exports = require(process.argv[2]);" });
+  noArtifact(await run());
+});
+
+test('an outside directory junction refuses verification without touching the outside file', async t => {
+  const { root, scratch, run } = fakeProject(t);
+  const outside = path.join(scratch, 'outside');
+  put(outside, 'saved', 'untouched');
+  fs.symlinkSync(outside, path.join(root, 'bridge'), process.platform === 'win32' ? 'junction' : 'dir');
+  const result = await run();
+  noArtifact(result);
+  assert.equal(result.checks.length, 0);
+  assert.equal(fs.readFileSync(path.join(outside, 'saved'), 'utf8'), 'untouched');
+});
+
+test('Git metadata and ambient credentials stay outside the verification environment', async t => {
+  const { root, run } = fakeProject(t);
+  put(root, '.git/config', '[private]');
+  const envKey = 'SOLIO_HARNESS_FIXTURE_PRIVATE';
+  const previous = process.env[envKey];
+  process.env[envKey] = 'synthetic';
+  try {
+    const result = await run({ commands: [node(
+      "const p=require('node:path'), fs=require('node:fs'); " +
+      "if(fs.existsSync('.git') || process.env.SOLIO_HARNESS_FIXTURE_PRIVATE) process.exit(1); " +
+      "if(process.env.GIT_CEILING_DIRECTORIES !== p.dirname(process.cwd())) process.exit(2); " +
+      "if(process.env.HOME !== process.env.TEMP) process.exit(3);"
+    )] });
+    assert.equal(result.passed, true, result.reason);
+  } finally {
+    if (previous === undefined) delete process.env[envKey];
+    else process.env[envKey] = previous;
+  }
+});
+
+test('P2-5: a script run only by a local Git hook cannot be approved even though the copy has no .git', async t => {
+  for (const [hook, config] of [
+    ['.git/hooks/pre-commit', null],
+    ['tools/git-hooks/pre-push', '[core]\n\thooksPath = tools/git-hooks\n'],
+  ]) {
+    const { root, run } = fakeProject(t);
+    put(root, hook, '#!/bin/sh\nnode old.cjs\n');
+    if (config) put(root, '.git/config', config);
+    const result = await run();
+    noArtifact(result);
+    assert.equal(result.checks.length, 0, hook);
+    assert.match(result.reason, /protected candidate: old\.cjs/, hook);
+    assert.equal(fs.readFileSync(path.join(root, hook), 'utf8'), '#!/bin/sh\nnode old.cjs\n');
+  }
+});
+
+test('bare node resolves to the host installation with literal arguments', async t => {
+  const { run, root } = fakeProject(t);
+  const result = await run({ commands: [{
+    file: 'node', args: ['-e', 'console.log(process.argv[1])', '값 & echo > surprise'],
+  }] });
+  assert.equal(result.passed, true, result.reason);
+  assert.equal(result.checks[0].stdout.trim(), '값 & echo > surprise');
+  assert.equal(fs.existsSync(path.join(root, 'surprise')), false);
+});
+
+test('relative arguments that normalize inside the copy stay usable', async t => {
+  const { run } = fakeProject(t, { 'sub/data.json': '{}' });
+  const result = await run({ commands: [{ file: 'node', args: ['./sub/../app.cjs'] }] });
+  assert.equal(result.passed, true, result.reason);
+});
+
+test('installed npm can run a package script without passing its launcher through a shell', async t => {
+  const { run } = fakeProject(t, {
+    'package.json': JSON.stringify({ private: true, scripts: { test: 'node app.cjs' } }),
+  });
+  const result = await run({ commands: [{ file: 'npm', args: ['test', '--silent'] }] });
+  assert.equal(result.passed, true, result.reason + ': ' + result.checks[0]?.stderr);
+  assert.equal(result.checks.length, 2);
+});
+
+test('an Electron host resolves Node from PATH and rejects its own executable', t => {
+  const { root, scratch } = fakeProject(t);
+  const app = path.join(scratch, process.platform === 'win32' ? 'Solio.exe' : 'Solio');
+  fs.writeFileSync(app, 'mock desktop host', { mode: 0o755 });
+  const runtime = { execPath: app, versions: { electron: 'mock' } };
+  const nodeDir = path.dirname(process.execPath);
+  const command = installedCommand('node', ['-p', 'process.release.name'], [nodeDir], root, runtime);
+  assert.equal(command.file, fs.realpathSync.native(process.execPath));
+  assert.equal(spawnSync(command.file, command.args, { cwd: root, encoding: 'utf8' }).stdout.trim(), 'node');
+  assert.throws(() => installedCommand(app, [], [nodeDir], root, runtime), /Electron/);
+  assert.throws(() => installedCommand('node', [], [], root, runtime), /not found/);
+  if (process.platform === 'win32') {
+    const npm = installedCommand('npm.cmd', ['test'], [nodeDir], root, runtime);
+    assert.equal(npm.file, command.file);
+    assert.equal(npm.args[0], path.join(path.dirname(command.file), 'node_modules', 'npm', 'bin', 'npm-cli.js'));
+  }
+});
+
+test('a command timeout rejects the bundle', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node('setTimeout(() => {}, 10000)')], timeoutMs: 60 });
+  noArtifact(result);
+  assert.equal(result.checks[0].timedOut, true);
+});
+
+test('timeout also terminates a long-running child launched by the check', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node(
+    "const p=require('node:child_process').spawn(process.execPath, ['-e','setTimeout(()=>{},30000)'],{stdio:'ignore'});" +
+    "console.log(p.pid); setTimeout(()=>{},30000);"
+  )], timeoutMs: 1800 });
+  noArtifact(result);
+  const check = result.checks[0];
+  const pid = Number(check.stdout.trim());
+  assert.ok(Number.isSafeInteger(pid) && pid > 0, 'child PID must be reported before timeout');
+  const alive = () => {
+    try {
+      process.kill(pid, 0);
+      if (process.platform === 'linux') return !/^State:\s*Z/m.test(fs.readFileSync('/proc/' + pid + '/status', 'utf8'));
+      return true;
+    } catch (error) {
+      if (error.code === 'ESRCH' || error.code === 'ENOENT') return false;
+      throw error;
+    }
+  };
+  try {
+    assert.equal(check.timedOut, true);
+    assert.equal(check.stoppedTree, true);
+    assert.equal(alive(), false, 'the timed-out descendant should have stopped');
+  } finally {
+    if (alive()) process.kill(pid, 'SIGKILL');
+  }
+});
+
+test('Unix group cleanup detects a descendant after its parent exits even when every pipe is closed', async t => {
+  const { run, root } = fakeProject(t);
+  if (process.platform !== 'win32') {
+    const result = await run({ commands: [node(
+      "const p=require('node:child_process').spawn(process.execPath,['-e','setTimeout(()=>{},5000)'],{stdio:'ignore'});" +
+      "p.unref();"
+    )] });
+    noArtifact(result);
+    assert.equal(result.checks[0].code, 0);
+    assert.equal(result.checks[0].leakedGroup, true);
+    assert.equal(result.checks[0].stoppedTree, true);
+    return;
+  }
+  // Drive the Unix signal contract on a host without POSIX process groups.
+  const calls = [];
+  const command = node('console.log(process.pid)');
+  const options = { phase: 'baseline', index: 0, cwd: root, env: { SystemRoot: process.env.SystemRoot }, timeoutMs: 5000 };
+  const leaked = await runCommand(command, options, (id, signal) => calls.push([id, signal]));
+  const group = -Number(leaked.stdout.trim());
+  assert.deepEqual(calls, [[group, 0], [group, 0], [group, 'SIGKILL']]);
+  assert.equal(leaked.code, 0);
+  assert.equal(leaked.leakedGroup, true);
+  assert.equal(leaked.passed, false);
+  assert.equal(leaked.stoppedTree, true);
+  const ended = await runCommand(command, options, () => { throw Object.assign(new Error('gone'), { code: 'ESRCH' }); });
+  assert.equal(ended.leakedGroup, false);
+  assert.equal(ended.passed, true);
+});
+
+test('a helper completing shortly after its parent is allowed to finish without a kill signal', async t => {
+  const { root } = fakeProject(t);
+  const options = { phase: 'baseline', index: 0, cwd: root, env: {}, timeoutMs: 5000 };
+  if (process.platform === 'win32') options.env.SystemRoot = process.env.SystemRoot;
+  const signals = [];
+  let firstProbe;
+  const result = await runCommand(node('process.exitCode=0'), options, (group, signal) => {
+    signals.push([group, signal]);
+    if (firstProbe === undefined) firstProbe = performance.now();
+    if (performance.now() - firstProbe >= 25) throw Object.assign(new Error('helper finished'), { code: 'ESRCH' });
+  });
+  assert.equal(result.passed, true, result.error);
+  assert.equal(result.leakedGroup, false);
+  assert.equal(result.stoppedTree, null);
+  assert.deepEqual(signals.map(x => x[1]), [0, 0]);
+  assert.equal(signals[0][0], signals[1][0]);
+});
+
+test('verbose output is drained and capped without dropping test status', async t => {
+  const { run } = fakeProject(t);
+  const result = await run({ commands: [node("process.stdout.write('x'.repeat(100000))")] });
+  assert.equal(result.passed, true, result.reason);
+  assert.match(result.checks[0].stdout, /output truncated/);
+  assert.ok(result.checks[0].stdout.length < 34000);
+});
+
+test('temporary generation directories are removed on both success and failure', async t => {
+  const { run } = fakeProject(t);
+  for (const code of [0, 1]) {
+    const result = await run({ commands: [node('console.log(process.cwd()); process.exitCode=' + code)] });
+    assert.equal(result.passed, code === 0, result.reason);
+    for (const check of result.checks) assert.equal(fs.existsSync(check.stdout.trim()), false);
+  }
+});
+
+const invalidOptions = [
+  ['empty approval', () => ({ approved: [] })],
+  ['duplicate approval', ({ approve }) => ({ approved: [approve('old.cjs'), approve('old.cjs')] })],
+  ['unknown path in a mixed bundle', ({ approve }) => ({ approved: [approve('old.cjs'), { path: 'absent.js', sha256: '0'.repeat(64) }] })],
+  ['invalid digest', () => ({ approved: [{ path: 'old.cjs', sha256: 'x' }] })],
+  ['relative parent escape', () => ({ approved: [{ path: '../old.cjs', sha256: '0'.repeat(64) }] })],
+  ['absolute file name', ({ root }) => ({ approved: [{ path: path.join(root, 'old.cjs'), sha256: '0'.repeat(64) }] })],
+  ['empty command list', () => ({ commands: [] })],
+  ['shell command in the executable field', () => ({ commands: [{ file: 'node app.cjs', args: [] }] })],
+  ['command with non-array arguments', () => ({ commands: [{ file: 'node', args: '-e noop' }] })],
+  ['missing executable', () => ({ commands: [{ file: 'solio-no-such-fixture-tool-1234', args: [] }] })],
+  ['escape in executable path', () => ({ commands: [{ file: '../node', args: [] }] })],
+  ['absolute source argument', ({ root }) => ({ commands: [{ file: 'node', args: [path.join(root, 'app.cjs')] }] })],
+  ['source path in a flag', ({ root }) => ({ commands: [{ file: 'node', args: ['--require=' + path.join(root, 'app.cjs')] }] })],
+  ['parent escape in command argument', () => ({ commands: [{ file: 'node', args: ['../old.cjs'] }] })],
+  ['normalized parent escape in command argument', () => ({ commands: [{ file: 'node', args: ['a/../../old.cjs'] }] })],
+  ['sibling baseline in output flag', () => ({ commands: [{ file: 'node', args: ['--output=./../baseline/result'] }] })],
+  ['invalid timeout', () => ({ timeoutMs: 0 })],
+];
+for (const [name, options] of invalidOptions) {
+  test(name + ' refuses a patch before commands run', async t => {
+    const project = fakeProject(t);
+    const result = await project.run(options(project));
+    noArtifact(result);
+    assert.equal(result.checks.length, 0);
+  });
+}
