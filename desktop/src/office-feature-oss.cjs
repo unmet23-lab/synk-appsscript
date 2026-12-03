@@ -9,6 +9,7 @@
 const path = require('node:path');
 const C = require('./oss-collect.cjs');
 const { heavyFor } = require('./oss-filter.cjs');
+const P = require('./oss-plan.cjs');
 
 const fail = (code, detail) => Object.assign(new Error(code), { code, ...(detail ? { detail } : {}) });
 const RUN_MS = 20 * 60_000, TURN_MS = 5 * 60_000;
@@ -36,8 +37,29 @@ function validList(v) {
     // 관심 없음의 GitHub 번호(이름을 바꾼 저장소도 잇는다, GPT 다시 검수 GA14). 없던 판의 설정도 받는다
     (v.hiddenGh === undefined || (v.hiddenGh && typeof v.hiddenGh === 'object' && !Array.isArray(v.hiddenGh) && Object.keys(v.hiddenGh).length <= LIMIT.hidden &&
       Object.entries(v.hiddenGh).every(([k, n]) => C.ID.test(k) && Number.isInteger(n) && n > 0))) &&
+    // 칸마다 손님이 직접 적은 글인지(둘째 판). 없던 판의 설정도 받는다
+    (v.own === undefined || (v.own && typeof v.own === 'object' && !Array.isArray(v.own) && P.KEYS.every(k => typeof v.own[k] === 'boolean'))) &&
     typeof v.noticed === 'boolean';
 }
+
+// ───────────── 우리 일과 사업계획서(둘째 판, 설계 8.1절) ─────────────
+
+/* 칸마다 손님이 직접 적은 글이면 참이다. 첫 판의 설정(own 없음)은 적힌 칸을 손님의 글로 본다 */
+function ownOf(list) {
+  if (list.own) return { ...list.own };
+  return Object.fromEntries(P.KEYS.map(k => [k, list.about[k].trim() !== '']));
+}
+/* 조사에 쓰는 우리 일: 손님이 적은 칸은 그 글, 아닌 칸은 가장 새 계획서의 글이다. 그 계획서에서 못 찾았거나(empty) 계획서가
+   없거나(none) 읽지 못하면(failed) 빈칸이고, 옛 계획서에서 저장해 둔 글을 다시 쓰지 않는다(카본 A1, 12-03). 그때 화면의 한 줄은 「세 칸을 직접 적어 주세요」다 */
+function aboutNow(list, plan) {
+  const own = ownOf(list);
+  return Object.fromEntries(P.KEYS.map(k => [k, own[k] ? list.about[k] : plan?.state === 'ok' ? cleanLine(plan.about[k], LIMIT.about) : '']));
+}
+/* 계획서 읽은 결과를 못 열어도 오픈소스 줄은 선다(손님이 직접 적는다) */
+async function planOf(store, member, dept, io) {
+  try { return await P.planFor({ store, member, dept, io }); } catch { return P.noPlan('failed'); }
+}
+const anyAbout = about => Object.values(about).some(v => v.trim());
 /* 깨진 list.json은 빈 목록으로 갈아 쓰지 않는다(12절). BROKEN을 던져 줄이 말하게 한다 */
 async function loadList(store, f) {
   const v = await store.readJson(f.list, { missing: emptyList() });
@@ -172,10 +194,14 @@ async function snapshot({ store, member, dept, io }) {
   try { list = await loadList(store, f); } catch (e) { if (e.code !== 'BROKEN') throw e; list = emptyList(); broken = true; }
   const { state, reset } = await loadState(store, f);
   const { last, ok } = await latestReads(store, f, io);
+  const plan = await planOf(store, member, dept, io);
   return {
     broken,
     notice: reset || state.reset ? 'state-reset' : null,
-    list: { about: list.about, level: list.level, hidden: list.hidden.slice(), noticed: list.noticed },
+    // about은 조사에 쓰는 글(손님 글과 계획서 글을 합친 것), own은 칸마다 손님이 직접 적었는지다
+    list: { about: aboutNow(list, plan), own: ownOf(list), level: list.level, hidden: list.hidden.slice(), noticed: list.noticed },
+    // 가장 새 사업계획서에서 가져온 세 칸과 어디서 왔는지. 계획서 파일 경로는 내보내지 않는다(이름만)
+    plan: { state: plan.state, readId: plan.readId, at: plan.at, name: plan.name, place: plan.place, about: { ...plan.about }, from: { ...plan.from } },
     read: ok ? readView(ok, list.hidden) : null,
     // 가장 새 기록이 실패면 그 까닭(모으지 못함, 시간 넘김, 조사관 답 없음)
     last: last && last !== ok && (!ok || last.at > ok.at) ? { id: last.id, at: last.at, status: last.status, reason: last.reason || null, proxy: !!last.proxy } : null,
@@ -199,12 +225,22 @@ async function act(ctx) {
   const withList = work => store.line(member, async () => { const list = await loadList(store, f); return work(list); });
   switch (action) {
     case 'about-save': {
-      const about = {};
-      for (const k of ['work', 'make', 'tools']) {
-        if (args[k] !== undefined && typeof args[k] !== 'string') return { ok: false, code: 'VALUE' };
-        about[k] = cleanLine(args[k] ?? '', LIMIT.about);
-      }
-      return withList(async list => { list.about = about; await saveList(list); return { ok: true }; });
+      for (const k of P.KEYS) if (args[k] !== undefined && typeof args[k] !== 'string') return { ok: false, code: 'VALUE' };
+      // 계획서 글과 똑같은 칸은 「계획서를 따름」으로 적어 계획서가 바뀌면 함께 바뀌게 하고, 다른 칸은 손님의 글로 지킨다.
+      // 견주는 계획서는 손님이 화면에서 본 판(args.id)이다. 그사이 새 계획서를 읽었어도 옛 글을 손님의 글로 잘못 굳히지 않는다
+      const now = await planOf(store, member, dept, io);
+      const seen = (typeof args.id === 'string' && args.id !== now.readId ? await P.planById({ store, member, dept, io, id: args.id }).catch(() => null) : null) || now;
+      const planText = k => (seen.state === 'ok' ? cleanLine(seen.about[k], LIMIT.about) : '');
+      return withList(async list => {
+        const own = ownOf(list);
+        for (const k of P.KEYS) {
+          if (args[k] === undefined) continue;
+          list.about[k] = cleanLine(args[k], LIMIT.about);
+          own[k] = list.about[k] !== planText(k);
+        }
+        list.own = own;
+        await saveList(list); return { ok: true };
+      });
     }
     case 'level':
       if (args.level !== 1 && args.level !== 2) return { ok: false, code: 'VALUE' };
@@ -248,9 +284,10 @@ async function act(ctx) {
       });
     case 'scan': {
       if (!['claude', 'codex'].includes(args.provider)) return { ok: false, code: 'VALUE' };
+      const plan = await planOf(store, member, dept, io);
       const go = await store.line(member, async () => {
         const list = await loadList(store, f);
-        if (!Object.values(list.about).some(v => v.trim())) return { ok: false, code: 'ABOUT_EMPTY' };
+        if (!anyAbout(aboutNow(list, plan))) return { ok: false, code: 'ABOUT_EMPTY' };
         // 첫 조사 전에 「이 글은 내 구독으로 AI 서비스에 보내집니다」를 한 번 보인다(8절)
         if (!list.noticed) { if (args.confirm !== true) return { ok: false, code: 'NOTICE' }; list.noticed = true; await saveList(list); }
         return { ok: true };
@@ -451,7 +488,9 @@ async function run(spec, hooks, tools) {
   hooks.progress?.({ part: 1, total: 5, title: '후보를 모으는 중' });
   let list;
   try { list = await loadList(store, f); } catch (e) { if (e.code === 'BROKEN') return failed('BROKEN'); throw e; }
-  if (!Object.values(list.about).some(v => v.trim())) return failed('ABOUT_EMPTY');
+  // 우리 일은 손님이 적은 칸과 가장 새 사업계획서의 칸을 합친 것이다(계획서는 다시 보내지 않고, 이 세 줄만 프롬프트에 든다)
+  const about = aboutNow(list, await planOf(store, spec.member, dept, io));
+  if (!anyAbout(about)) return failed('ABOUT_EMPTY');
   const level = list.level;
   base.level = level;
   const cache = await loadCache(store, f);
@@ -493,7 +532,7 @@ async function run(spec, hooks, tools) {
   hooks.progress?.({ part: 3, total: 5, title: '조사관이 고르는 중' });
   let picked;
   try {
-    picked = await tools.turn(pickPrompt({ about: list.about, lines: kept.map(c => C.candidateLine(c)), today: seoulDay(clock()), canShort: shortIds.length > 0 }),
+    picked = await tools.turn(pickPrompt({ about, lines: kept.map(c => C.candidateLine(c)), today: seoulDay(clock()), canShort: shortIds.length > 0 }),
       pickSchema(kept.map(c => c.id), shortIds), { ...opts, timeoutMs: turnMs() });
   } catch (e) { await saveCache(); if (STOP.has(e.code)) throw e; return failed('AI'); }
   const allSet = new Set(kept.map(c => c.id)), shortSet = new Set(shortIds);
@@ -539,7 +578,7 @@ async function run(spec, hooks, tools) {
       hooks.progress?.({ part: 5, total: 5, title: '조사관이 쓰는 중' });
       let written;
       try {
-        written = await tools.turn(writePrompt({ about: list.about, lines: readable.map(s => C.candidateLine(byId.get(s.id))),
+        written = await tools.turn(writePrompt({ about, lines: readable.map(s => C.candidateLine(byId.get(s.id))),
           readmes: readable.map(s => ({ id: s.id, readme: C.shrinkReadme(readmes.get(s.id).text) })) }), writeSchema(readable.map(s => s.id)), { ...opts, timeoutMs: turnMs() });
       } catch (e) { await saveCache(); if (STOP.has(e.code)) throw e; return failed('AI'); }
       if (late()) { await saveCache(); return failed('TIMEOUT'); }
@@ -587,4 +626,4 @@ module.exports = { id: 'oss', name: '오픈소스',
   attach: dept => /개발/.test(String(dept?.name || '')),
   snapshot, act, run,
   // 시험용
-  pickPrompt, pickSchema, writePrompt, writeSchema, takeHot, takeShort, takeFit, planPrompt, summaryOf, emptyList, validList, claimFree, LIGHT, LIMIT, RUN_MS };
+  pickPrompt, pickSchema, writePrompt, writeSchema, takeHot, takeShort, takeFit, planPrompt, summaryOf, emptyList, validList, ownOf, aboutNow, claimFree, LIGHT, LIMIT, RUN_MS };

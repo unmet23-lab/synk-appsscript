@@ -1,12 +1,13 @@
 /* 개발부 「오픈소스」 작업 화면의 상태와 동작(조사관_오픈소스_설계.md 9 · 10 · 13절, 「나 받은편지함」 유호님 12-01).
    api: window.synkDesktop.office(featureSnapshot, featureAction). 이 방은 칸의 글과 후보 id만 보낸다.
    한 번에 한 동작만 보낸다. 방을 닫거나 계정이 바뀌면 늦게 온 답을 버린다(사업계획서 방과 같은 틀) */
-import { OSS_FEATURE, OSS_SOURCE, ossCodeSay, ossCollectLine, ossFailLine, ossNoticeLine, ossHotNumber, ossNumbers, ossPick, ossShortName, ossStage, ossStatus, ossStep, ossSteps, ossSummary, ossTags } from './office-oss-model.mjs';
+import { OSS_FEATURE, OSS_SOURCE, ossCodeSay, ossCollectLine, ossFailLine, ossFieldNote, ossNoticeLine, ossHotNumber, ossNumbers, ossPick, ossPlanLine, ossShortName, ossStage, ossStatus, ossStep, ossSteps, ossSummary, ossTags } from './office-oss-model.mjs';
 
 const ABOUT_KEYS = ['work', 'make', 'tools'];
 const ABOUT_MAX = 400, WHERE_MAX = 200;
 const clip = (v, n) => String(v ?? '').slice(0, n);
-const LOCAL_ACTS = new Set(['oss-pick', 'oss-next', 'oss-prev', 'oss-tab', 'oss-risks', 'oss-filt', 'oss-settings', 'oss-provider', 'oss-plan-open', 'oss-plan-close', 'oss-reset-ask']);
+const LOCAL_ACTS = new Set(['oss-pick', 'oss-next', 'oss-prev', 'oss-tab', 'oss-risks', 'oss-filt', 'oss-settings', 'oss-provider', 'oss-plan-open', 'oss-plan-close', 'oss-reset-ask', 'oss-from-plan']);
+const READ_ID = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
 
 // hidden(): 앱 창이 가려져 있는가. 가려진 동안은 진행을 다시 묻지 않고, 봤음도 적지 않는다
 export function createOssRoom({ api = null, changed = () => {}, hidden = () => false, setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
@@ -26,7 +27,11 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
     // 세 번 이어지면 읽지 못했다는 화면으로 간다. 옛 판의 「조사 중」이 끝없이 서지 않는다(Fable FA3)
     if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return; }
     if (next.ok !== false) st.misses = 0;
-    const before = st.snap?.read?.id ?? null;
+    const before = st.snap?.read?.id ?? null, prev = st.snap;
+    // 그사이 새 사업계획서를 읽었으면, 손님이 손대지 않은 칸(앞 판의 글 그대로)만 새 글로 바꾼다. 고친 칸은 그대로 둔다
+    if (st.about && prev?.list?.about && next.list?.about && next.plan && (prev.plan?.readId ?? null) !== (next.plan.readId ?? null)) {
+      for (const k of ABOUT_KEYS) if ((st.about[k] || '') === (prev.list.about[k] || '')) st.about[k] = next.list.about[k] || '';
+    }
     st.snap = next;
     // 새 결과가 오면 고른 카드와 펼친 걸림돌을 비운다. 맡긴 표시는 이번 결과 안에서만 둔다
     if ((st.snap.read?.id ?? null) !== before && before !== null) st.live = '';
@@ -67,6 +72,8 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
     return out;
   };
   const aboutChanged = a => ABOUT_KEYS.some(k => (a[k] || '') !== (st.snap?.list?.about?.[k] || ''));
+  // 저장에 화면이 본 계획서의 읽은 결과 id를 붙인다. 본체가 「계획서 글 그대로」인 칸을 그 판과 견주어 계획서를 따르게 둔다
+  const withPlan = about => (READ_ID.test(String(st.snap?.plan?.readId || '')) ? { ...about, id: st.snap.plan.readId } : about);
   const provider = () => st.provider || st.snap?.read?.providers?.[0] || 'claude';
 
   return {
@@ -89,12 +96,27 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
         case 'oss-settings': st.about = fieldsAbout(fields); st.settings = !st.settings; changed(); return true;
         case 'oss-provider': st.about = fieldsAbout(fields); st.provider = arg === 'codex' ? 'codex' : 'claude'; changed(); return true;
         case 'oss-level': { const level = arg === '1' ? 1 : 2; st.about = fieldsAbout(fields); if (level !== (s?.list?.level || 2)) await act('level', { level }); else changed(); return true; }
-        case 'oss-about-save': { const about = fieldsAbout(fields); st.about = about; await act('about-save', about, '우리 일을 저장했습니다.'); return true; }
+        case 'oss-about-save': { const about = fieldsAbout(fields); st.about = about; await act('about-save', withPlan(about), '우리 일을 저장했습니다.'); return true; }
+        // 「계획서 글로 되돌리기」: 그 칸만 계획서의 글로 바꾼다. 저장하거나 조사하면 그 칸은 다시 계획서를 따른다
+        case 'oss-from-plan': {
+          st.about = fieldsAbout(fields);
+          if (s?.plan?.state === 'ok' && ABOUT_KEYS.includes(arg)) st.about[arg] = clip(s.plan.about?.[arg] || '', ABOUT_MAX);
+          // 칸을 칠 때는 화면을 다시 짓지 않으므로, 친 칸 하나만 되돌리면 장면이 마지막 그림과 같아 되돌린 글이 보이지 않는다(카본 A2). 셈을 올려 다시 그린다
+          st.fromPlan = (st.fromPlan || 0) + 1;
+          changed(); return true;
+        }
+        // 「사업계획서 넣기」: 같은 단추가 사업계획서 방을 연다(data-orb-act). 이 화면은 닫히므로 적던 칸만 먼저 저장한다.
+        // 화면을 다시 그리지 않는다(장면을 바꾸지 않고 바로 보낸다). 다시 그리면 누른 단추가 문서에서 떨어져 솔리오가 방을 열지 않는다
+        case 'oss-plan-go': {
+          const about = fieldsAbout(fields);
+          if (aboutChanged(about)) void call('featureAction', OSS_FEATURE, st.departmentId, 'about-save', withPlan(about));
+          return true;
+        }
         case 'oss-scan': {
           // 시작 화면은 보내기 안내를 늘 보인다. 그 화면에서 누른 「지금 조사」가 동의다(8절)
           const about = fieldsAbout(fields); st.about = about;
           if (!ABOUT_KEYS.some(k => String(about[k] || '').trim())) { st.live = ossCodeSay('ABOUT_EMPTY'); changed(); return true; }
-          if (aboutChanged(about)) { const saved = await act('about-save', about); if (!saved || saved.ok === false) return true; }
+          if (aboutChanged(about)) { const saved = await act('about-save', withPlan(about)); if (!saved || saved.ok === false) return true; }
           const noticeShown = !s?.list?.noticed && arg === 'notice';
           const res = await act('scan', { provider: provider(), ...(noticeShown ? { confirm: true } : {}) }, '조사를 맡겼습니다.');
           if (res?.code === 'NOTICE') st.settings = true;
@@ -136,8 +158,15 @@ export function createOssRoom({ api = null, changed = () => {}, hidden = () => f
       if (stage === 'broken') return { ...base, say: ['설정 파일을 읽지 못했습니다.', '지우고 처음부터 하면 우리 일과 관심 없음을 다시 적어야 합니다.'], resetAsk: st.resetAsk };
       if (stage === 'start') {
         const about = st.about || list.about || { work: '', make: '', tools: '' };
-        return { ...base, about, noticed: !!list.noticed, back: !!read,
-          say: read ? ['우리 일과 단계를 고칩니다.', '고친 뒤 「지금 조사」를 누르면 그 기준으로 다시 고릅니다.'] : ['우리 일을 적으면 쓸 만한 오픈소스를 골라 드립니다.', '이번 주 GitHub와 허깅페이스에서 뜨는 것 가운데 맞는 것만 남깁니다.'] };
+        // 계획서에서 가져온 세 칸(둘째 판). 칸 아래 한 줄은 화면이 글을 고칠 때마다 다시 셈하므로 계획서의 글과 어디서 왔는지를 함께 넘긴다
+        const p = s.plan && typeof s.plan === 'object' ? s.plan : null;
+        const plan = p ? { state: p.state, name: p.name || '', at: p.at ?? null, about: { ...(p.about || {}) }, from: { ...(p.from || {}) } } : null;
+        const fromPlan = plan?.state === 'ok' && ABOUT_KEYS.some(k => ossFieldNote(k, about[k], plan)?.kind === 'plan');
+        return { ...base, about, noticed: !!list.noticed, back: !!read, plan, planLine: p ? ossPlanLine(p) : null, redraw: st.fromPlan || 0,
+          fieldNotes: Object.fromEntries(ABOUT_KEYS.map(k => [k, ossFieldNote(k, about[k], plan)])),
+          say: read ? ['우리 일과 단계를 고칩니다.', '고친 뒤 「지금 조사」를 누르면 그 기준으로 다시 고릅니다.']
+            : fromPlan ? ['사업계획서에서 우리 일을 채웠습니다.', '맞는지 보고 「지금 조사」를 누르면 쓸 만한 오픈소스를 골라 드립니다.']
+              : ['우리 일을 적으면 쓸 만한 오픈소스를 골라 드립니다.', '이번 주 GitHub와 허깅페이스에서 뜨는 것 가운데 맞는 것만 남깁니다.'] };
       }
       if (stage === 'run') {
         const p = s.progress;

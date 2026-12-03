@@ -721,3 +721,158 @@ test('6차 GA3: 건너뛴 앞 결과를 뒤에 옮겨도 처음 본 날은 더 �
   assert.equal(st.seen['gh:acme/pdf-tool'].first, '2026-11-20');
   assert.equal(st.seen['gh:acme/pdf-tool'].rec, '2026-11-25');
 });
+
+/* ── 둘째 판: 사업계획서에서 우리 일 가져오기(설계 8.1절). 계획서 읽은 결과는 지어낸 것이다 ── */
+const PLAN_UUID = n => `7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d${String(n).padStart(4, '0')}`;
+/* 사업계획서 읽은 결과 하나. 「## 」로 시작하는 줄은 제목 줄이다 */
+function planRead(id, lines, { name = '꽃배달_사업계획서.hwpx', status = 'ok' } = {}) {
+  const paragraphs = lines.map(t => ({ text: t.replace(/^## /, ''), heading: t.startsWith('## ') || t.startsWith('# '), toc: false, inTable: false, role: 'body' }));
+  const sections = [];
+  paragraphs.forEach((p, i) => { if (p.heading) sections.push({ id: 's' + sections.length, title: p.text, head: i, paras: [], chars: 0 }); else if (sections.length) sections[sections.length - 1].paras.push(i); });
+  return { id, taskId: id.slice(17), at: NOW, provider: 'claude', status, reason: null, plan: { path: 'C:/지어낸/자리/' + name, name, kind: 'hwpx', sha256: 'a'.repeat(64) }, paragraphs, sections, items: [], notes: [] };
+}
+async function putPlan(s, read, where = 'oneclick') {
+  const dir = where === 'oneclick' ? path.join(s.userData, 'Solio', 'Office', s.member, 'features', 'bizplan', 'oneclick', 'reads')
+    : path.join(s.userData, 'Office', s.member, 'features', 'bizplan', where, 'reads');
+  await fs.mkdir(dir, { recursive: true });
+  await fs.writeFile(path.join(dir, read.id + '.json'), JSON.stringify(read));
+  return read.id;
+}
+const PLAN1 = ['# 꽃마중 예비창업패키지 사업계획서', '## 아이템 개요', '꽃마중은 동네 꽃집의 남은 꽃을 저녁에 묶음으로 배달합니다.',
+  '## 제품 및 서비스 소개', '저녁 7시에 남은 꽃을 세 가지 묶음으로 나눠 앱에서 팝니다.', '## 활용 기술', '주문 앱은 Flutter와 Firebase로 만들고, 사진은 Canva로 다듬습니다.'];
+const PLAN1_ABOUT = { work: '꽃마중은 동네 꽃집의 남은 꽃을 저녁에 묶음으로 배달합니다.', make: '저녁 7시에 남은 꽃을 세 가지 묶음으로 나눠 앱에서 팝니다.', tools: 'Flutter, Firebase, Canva' };
+
+test('둘째 판: 계획서가 없으면 칸은 비고(none), 우리 일이 비면 조사하지 않는다', async () => {
+  const s = await setup();
+  const v = await snap(s);
+  assert.equal(v.plan.state, 'none'); assert.equal(v.plan.readId, null);
+  assert.deepEqual(v.list.about, { work: '', make: '', tools: '' });
+  assert.deepEqual(v.list.own, { work: false, make: false, tools: false });
+  assert.deepEqual(await act(s, 'scan', { provider: 'claude' }), { ok: false, code: 'ABOUT_EMPTY' });
+});
+
+test('둘째 판: 원클릭에서 읽은 계획서의 세 칸으로 채우고, 그대로 「지금 조사」를 누를 수 있다. 계획서 자리는 내보내지 않는다', async () => {
+  const s = await setup();
+  const id = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(1), PLAN1));
+  const v = await snap(s);
+  assert.equal(v.plan.state, 'ok'); assert.equal(v.plan.readId, id); assert.equal(v.plan.name, '꽃배달_사업계획서.hwpx'); assert.equal(v.plan.place, 'oneclick');
+  assert.deepEqual(v.plan.about, PLAN1_ABOUT);
+  assert.deepEqual(v.list.about, PLAN1_ABOUT, '손님이 적지 않은 칸은 계획서의 글이다');
+  assert.deepEqual(v.plan.from.work, { kind: 'label', label: '아이템 개요' });
+  assert.ok(!JSON.stringify(v).includes('지어낸/자리'), '계획서 파일 경로는 화면에 가지 않는다');
+  // 적지 않고 바로 조사: 우리 일이 비었다고 막지 않는다
+  assert.deepEqual(await act(s, 'scan', { provider: 'claude' }), { ok: false, code: 'NOTICE' });
+  // 조사는 계획서의 세 줄을 쓴다(계획서 본문은 보내지 않는다)
+  const log = [];
+  await s.features.run(spec(s), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), providers: ['claude'], httpGet: s.net.get, now: () => NOW });
+  assert.ok(log[0].prompt.includes(PLAN1_ABOUT.work) && log[0].prompt.includes('Flutter, Firebase, Canva'));
+  assert.ok(!log[0].prompt.includes('예비창업패키지'), '계획서 제목 줄 같은 다른 글은 보내지 않는다');
+});
+
+test('둘째 판: 고친 칸은 새 계획서가 와도 그대로이고, 고치지 않은 칸은 새 계획서를 따른다', async () => {
+  const s = await setup();
+  const id1 = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(2), PLAN1));
+  // 화면은 세 칸을 모두 보낸다. work만 고쳤다
+  assert.deepEqual(await act(s, 'about-save', { ...PLAN1_ABOUT, work: '동네 꽃집 세 곳과 저녁 꽃 배달을 합니다', id: id1 }), { ok: true });
+  let v = await snap(s);
+  assert.deepEqual(v.list.own, { work: true, make: false, tools: false });
+  // 기획부에서 계획서를 새로 읽었다(더 새 판이 이긴다)
+  const id2 = await putPlan(s, planRead('20261203T010000Z-' + PLAN_UUID(3), ['# 꽃마중 사업계획서 v2', '## 아이템 개요', '꽃마중은 꽃집과 카페를 함께 묶어 배달합니다.',
+    '## 판매 상품', '꽃과 디저트를 함께 담은 저녁 상자를 팝니다.', '## 활용 기술', 'Flutter, Supabase, Figma를 씁니다.'], { name: '꽃마중_v2.docx' }), 'plan01');
+  v = await snap(s);
+  assert.equal(v.plan.readId, id2); assert.equal(v.plan.place, 'office');
+  assert.deepEqual(v.list.about, { work: '동네 꽃집 세 곳과 저녁 꽃 배달을 합니다', make: '꽃과 디저트를 함께 담은 저녁 상자를 팝니다.', tools: 'Flutter, Supabase, Figma' });
+  const log = [];
+  await s.features.run(spec(s), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), providers: ['claude'], httpGet: s.net.get, now: () => NOW });
+  assert.ok(log[0].prompt.includes('동네 꽃집 세 곳과') && log[0].prompt.includes('Flutter, Supabase, Figma'));
+});
+
+test('둘째 판: 화면이 본 계획서보다 새 계획서가 그사이 오면, 옛 계획서 글 그대로인 칸을 손님의 글로 굳히지 않는다', async () => {
+  const s = await setup();
+  const id1 = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(4), PLAN1));
+  await putPlan(s, planRead('20261203T010000Z-' + PLAN_UUID(5), ['# 꽃마중 사업계획서', '## 아이템 개요', '꽃마중은 꽃 정기 배송을 합니다.']));
+  // 화면은 아직 id1의 글을 보이고 있었다. make만 고쳐 저장한다
+  await act(s, 'about-save', { ...PLAN1_ABOUT, make: '꽃 묶음을 팝니다', id: id1 });
+  const v = await snap(s);
+  assert.deepEqual(v.list.own, { work: false, make: true, tools: false });
+  assert.equal(v.list.about.work, '꽃마중은 꽃 정기 배송을 합니다.', '고치지 않은 칸은 가장 새 계획서를 따른다');
+  assert.equal(v.list.about.tools, '', '새 계획서에 도구가 없으면 따르는 칸도 빈다');
+  // 화면이 본 계획서를 모르면(id 없음) 지금 계획서와 견준다
+  await act(s, 'about-save', { work: '꽃마중은 꽃 정기 배송을 합니다.' });
+  assert.equal((await snap(s)).list.own.work, false);
+});
+
+test('둘째 판: 칸을 비우면 그 칸은 빈 채로 둔다. 계획서 글로 되돌리면 다시 계획서를 따른다', async () => {
+  const s = await setup();
+  const id = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(6), PLAN1));
+  await act(s, 'about-save', { ...PLAN1_ABOUT, tools: '', id });
+  let v = await snap(s);
+  assert.equal(v.list.about.tools, ''); assert.equal(v.list.own.tools, true);
+  await act(s, 'about-save', { ...PLAN1_ABOUT, id });
+  v = await snap(s);
+  assert.deepEqual(v.list.own, { work: false, make: false, tools: false }); assert.deepEqual(v.list.about, PLAN1_ABOUT);
+  // 빠진 칸은 건드리지 않는다
+  await act(s, 'about-save', { work: '꽃 배달', id });
+  v = await snap(s);
+  assert.deepEqual(v.list.own, { work: true, make: false, tools: false }); assert.equal(v.list.about.make, PLAN1_ABOUT.make);
+});
+
+test('둘째 판: 첫 판 설정(own 없음)은 적힌 칸을 손님의 글로 보고, 빈 칸만 계획서로 채운다', async () => {
+  const s = await setup();
+  await fs.mkdir(s.dir, { recursive: true });
+  await fs.writeFile(path.join(s.dir, 'list.json'), JSON.stringify({ v: 1, about: { work: '꽃집을 합니다', make: '', tools: '' }, level: 2, hidden: [], noticed: true }));
+  await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(7), PLAN1));
+  const v = await snap(s);
+  assert.deepEqual(v.list.own, { work: true, make: false, tools: false });
+  assert.deepEqual(v.list.about, { ...PLAN1_ABOUT, work: '꽃집을 합니다' });
+  const base = { v: 1, about: { work: '', make: '', tools: '' }, level: 2, hidden: [], noticed: false };
+  assert.equal(oss.validList({ ...base, own: { work: 'yes', make: false, tools: false } }), false);
+  assert.equal(oss.validList({ ...base, own: { work: true, make: false } }), false);
+  assert.equal(oss.validList({ ...base, own: { work: true, make: false, tools: false } }), true);
+});
+
+test('둘째 판: 읽었지만 세 칸을 못 찾으면 empty, 읽은 결과가 깨졌으면 failed, 계획서를 못 연 실패 기록은 건너뛴다', async () => {
+  const s = await setup();
+  await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(8), ['# 메모', '## 해야 할 일', '다음 주 월요일까지 서류를 낸다.']));
+  let v = await snap(s);
+  assert.equal(v.plan.state, 'empty'); assert.deepEqual(v.list.about, { work: '', make: '', tools: '' });
+  // 계획서를 열지 못한 더 새 실패 기록(문단 없음)은 건너뛰고 앞의 계획서를 본다
+  await putPlan(s, { ...planRead('20261203T010000Z-' + PLAN_UUID(9), []), status: 'failed', reason: 'PLAN_CHANGED' });
+  v = await snap(s);
+  assert.equal(v.plan.state, 'empty'); assert.equal(v.plan.readId, '20261202T010000Z-' + PLAN_UUID(8));
+  // 깨진 파일만 있으면 failed. 손님은 직접 적을 수 있다
+  const t = await setup();
+  const bad = path.join(t.userData, 'Solio', 'Office', t.member, 'features', 'bizplan', 'oneclick', 'reads');
+  await fs.mkdir(bad, { recursive: true });
+  await fs.writeFile(path.join(bad, '20261202T010000Z-' + PLAN_UUID(10) + '.json'), '{깨짐');
+  v = await snap(t);
+  assert.equal(v.plan.state, 'failed');
+  assert.deepEqual(await act(t, 'about-save', ABOUT), { ok: true });
+  assert.deepEqual((await snap(t)).list.about, ABOUT);
+});
+
+test('둘째 판: 계획서를 따르던 칸은 더 새 계획서에 그 칸이 없거나 계획서를 못 읽으면 비고, 옛 계획서 글을 되살리지 않는다(카본 A1)', async () => {
+  const s = await setup();
+  const id1 = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(11), PLAN1));
+  // 화면은 세 칸을 모두 보낸다. work만 고쳤다(make · tools는 계획서 A를 따른다)
+  assert.deepEqual(await act(s, 'about-save', { ...PLAN1_ABOUT, work: '동네 꽃집 세 곳과 저녁 꽃 배달을 합니다', id: id1 }), { ok: true });
+  // 더 새로 읽은 계획서 B에서는 세 칸을 못 찾았다
+  await putPlan(s, planRead('20261203T010000Z-' + PLAN_UUID(12), ['# 메모', '## 해야 할 일', '다음 주 월요일까지 서류를 낸다.']));
+  let v = await snap(s);
+  assert.equal(v.plan.state, 'empty');
+  assert.deepEqual(v.list.about, { work: '동네 꽃집 세 곳과 저녁 꽃 배달을 합니다', make: '', tools: '' }, '고친 칸만 남고 계획서 A의 글은 쓰지 않는다');
+  assert.deepEqual(v.list.own, { work: true, make: false, tools: false });
+  const log = [];
+  await s.features.run(spec(s), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), providers: ['claude'], httpGet: s.net.get, now: () => NOW });
+  assert.ok(!log[0].prompt.includes(PLAN1_ABOUT.make) && !log[0].prompt.includes('Flutter'), '조사에도 옛 계획서 글을 보내지 않는다');
+  // 고친 칸까지 모두 계획서를 따르면 우리 일이 비어 조사하지 않는다
+  const t = await setup();
+  const id3 = await putPlan(t, planRead('20261202T010000Z-' + PLAN_UUID(13), PLAN1));
+  assert.deepEqual(await act(t, 'about-save', { ...PLAN1_ABOUT, id: id3 }), { ok: true });
+  const reads = path.join(t.userData, 'Solio', 'Office', t.member, 'features', 'bizplan', 'oneclick', 'reads');
+  await fs.writeFile(path.join(reads, id3 + '.json'), '{깨짐');
+  v = await snap(t);
+  assert.equal(v.plan.state, 'failed');
+  assert.deepEqual(v.list.about, { work: '', make: '', tools: '' });
+  assert.deepEqual(await act(t, 'scan', { provider: 'claude' }), { ok: false, code: 'ABOUT_EMPTY' });
+});

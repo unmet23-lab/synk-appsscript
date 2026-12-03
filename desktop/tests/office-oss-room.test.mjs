@@ -1,7 +1,7 @@
 // 개발부 「오픈소스」 작업 화면의 줄 자료와 방(office-oss-model.mjs · office-oss-room.mjs). DOM 없이 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { ossLine, ossStage, ossSummary, ossNumbers, ossHotNumber, ossTags, ossStatus, ossSteps, ossFailLine, ossCollectLine, ossNoticeLine, ossStep, attachesOss } from '../renderer/office-oss-model.mjs';
+import { ossLine, ossStage, ossSummary, ossNumbers, ossHotNumber, ossTags, ossStatus, ossSteps, ossFailLine, ossCollectLine, ossNoticeLine, ossStep, attachesOss, ossPlanLine, ossFieldNote, ossTodoItems } from '../renderer/office-oss-model.mjs';
 import { createOssRoom } from '../renderer/office-oss-room.mjs';
 
 const card = (id, extra = {}) => ({ id, name: id.replace(/^gh:|^hf:model:/, ''), url: 'https://github.com/' + id.slice(3), source: 'github', where: id + ' 쓰는 곳', how: '이렇게 쓴다.', gain: '빨라진다', effort: '하', risks: ['설치'],
@@ -292,4 +292,158 @@ test('부서 줄: 한 번 쓴 부서는 이름을 바꿔도 「오픈소스」 �
   assert.deepEqual(features(after, 'dev01'), ['오픈소스']);
   assert.deepEqual(features(after, 'dev02'), ['오픈소스']);
   assert.deepEqual(features(after, 'plan01'), []);
+});
+
+/* ── 둘째 판: 사업계획서에서 우리 일 가져오기(설계 8.1절). 계획서 글은 지어낸 것이다 ── */
+const PLAN_ID = '20261202T010000Z-7c1d2e3f-4a5b-4c6d-8e9f-0a1b2c3d0001';
+const PLAN_ABOUT = { work: '꽃마중은 동네 꽃집의 남은 꽃을 저녁에 배달합니다.', make: '저녁 꽃 묶음을 팝니다.', tools: 'Flutter, Firebase' };
+const planOk = (over = {}) => ({ state: 'ok', readId: PLAN_ID, at: new Date(2026, 11, 2, 10, 0).getTime(), name: '꽃마중_사업계획서.hwpx', place: 'oneclick', about: { ...PLAN_ABOUT },
+  from: { work: { kind: 'label', label: '아이템 개요' }, make: { kind: 'body' }, tools: { kind: 'tools' } }, ...over });
+const startSnap = (plan, about = PLAN_ABOUT, own = { work: false, make: false, tools: false }) => snapWith({ read: null, unseen: false, plan, list: { about: { ...about }, own, level: 2, hidden: [], noticed: false } });
+
+test('둘째 판: 세 칸 위의 한 줄은 계획서 상태마다 다르고, 계획서가 없을 때만 넣는 길을 둔다', () => {
+  assert.deepEqual(ossPlanLine(planOk()), { text: '12월 2일에 읽은 사업계획서 「꽃마중_사업계획서.hwpx」에서 우리 일을 가져옵니다. 고친 칸은 계획서가 바뀌어도 그대로 둡니다.', go: false });
+  assert.equal(ossPlanLine(planOk({ state: 'empty' })).text, '12월 2일에 읽은 사업계획서 「꽃마중_사업계획서.hwpx」에서 우리 일을 찾지 못했습니다. 세 칸을 직접 적어 주세요.');
+  assert.deepEqual(ossPlanLine({ state: 'failed' }), { text: '사업계획서 읽은 결과를 열지 못했습니다. 세 칸을 직접 적어 주세요.', go: false });
+  assert.deepEqual(ossPlanLine({ state: 'none' }), { text: '사업계획서를 넣으면 세 칸을 채워 드립니다. 직접 적어도 됩니다.', go: true });
+  assert.equal(ossPlanLine(null).go, true);
+  // 긴 파일 이름은 40자에서 자르고, 날짜를 모르면 날짜를 빼고 쓴다
+  assert.equal(ossPlanLine(planOk({ name: '가'.repeat(60), at: null })).text.startsWith('사업계획서 「' + '가'.repeat(39) + '…」에서'), true);
+});
+
+test('둘째 판: 칸 아래 한 줄 — 가져옴(어디서) · 직접 고침(되돌리기) · 직접 적음 · 계획서에 없음, 계획서가 없으면 없음', () => {
+  const p = planOk();
+  assert.deepEqual(ossFieldNote('work', PLAN_ABOUT.work, p), { kind: 'plan', text: '계획서의 「아이템 개요」에서 가져왔습니다.', revert: false });
+  assert.equal(ossFieldNote('work', '  ' + PLAN_ABOUT.work.replace(' ', '\n') + ' ', p).kind, 'plan', '띄어쓰기와 줄바꿈 차이는 같은 글로 본다');
+  assert.equal(ossFieldNote('make', PLAN_ABOUT.make, p).text, '계획서 본문에서 가져왔습니다.');
+  assert.equal(ossFieldNote('tools', PLAN_ABOUT.tools, p).text, '계획서에 나온 도구 이름을 모았습니다.');
+  assert.equal(ossFieldNote('work', '아침 꽃', planOk({ about: { ...PLAN_ABOUT, work: '아침 꽃' }, from: { work: { kind: 'title' } } })).text, '계획서 제목에서 가져왔습니다.');
+  assert.deepEqual(ossFieldNote('work', '꽃 배달을 합니다', p), { kind: 'own', text: '직접 고친 글입니다. 계획서가 바뀌어도 그대로 둡니다.', revert: true });
+  const noTools = planOk({ about: { ...PLAN_ABOUT, tools: '' } });
+  assert.deepEqual(ossFieldNote('tools', '', noTools), { kind: 'none', text: '계획서에서 찾지 못했습니다.', revert: false });
+  assert.deepEqual(ossFieldNote('tools', '엑셀', noTools), { kind: 'own', text: '직접 적은 글입니다.', revert: false });
+  for (const state of ['none', 'empty', 'failed']) assert.equal(ossFieldNote('work', 'x', { state }), null);
+  assert.equal(ossFieldNote('price', 'x', p), null);
+});
+
+test('둘째 판 방: 계획서로 채운 시작 화면, 고친 칸 되돌리기, 저장에는 본 계획서 id가 붙는다', async () => {
+  const { api, room } = await opened(startSnap(planOk()));
+  let sc = room.scene(null, { deptName: '개발부' });
+  assert.equal(sc.stage, 'start');
+  assert.deepEqual(sc.about, PLAN_ABOUT);
+  assert.deepEqual(sc.say, ['사업계획서에서 우리 일을 채웠습니다.', '맞는지 보고 「지금 조사」를 누르면 쓸 만한 오픈소스를 골라 드립니다.']);
+  assert.equal(sc.planLine.go, false);
+  assert.deepEqual(Object.values(sc.fieldNotes).map(n => n.kind), ['plan', 'plan', 'plan']);
+  assert.ok(!JSON.stringify(sc).includes('readId'), '화면 장면에는 읽은 결과 id를 싣지 않는다');
+  // work를 고쳐 저장 → 본 계획서 id와 함께 보낸다
+  const fields = { 'about-work': '꽃 배달을 합니다', 'about-make': PLAN_ABOUT.make, 'about-tools': PLAN_ABOUT.tools };
+  await room.handle({ act: 'oss-about-save', fields });
+  assert.deepEqual(api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃 배달을 합니다', make: PLAN_ABOUT.make, tools: PLAN_ABOUT.tools, id: PLAN_ID });
+  sc = room.scene(null, { deptName: '개발부' });
+  assert.equal(sc.fieldNotes.work.kind, 'own'); assert.equal(sc.fieldNotes.work.revert, true);
+  // 되돌리기는 화면 안에서 그 칸만 계획서 글로 바꾼다(본체에 보내지 않는다)
+  const n = api.calls.length;
+  await room.handle({ act: 'oss-from-plan', arg: 'work', fields });
+  sc = room.scene(null, { deptName: '개발부' });
+  assert.equal(sc.about.work, PLAN_ABOUT.work); assert.equal(sc.fieldNotes.work.kind, 'plan'); assert.equal(api.calls.length, n);
+  await room.handle({ act: 'oss-from-plan', arg: 'price', fields });
+  assert.equal(room.scene(null, {}).about.work, '꽃 배달을 합니다', '모르는 칸 이름이면 받은 칸 그대로');
+});
+
+test('둘째 판 방: 계획서 글 그대로면 「지금 조사」 전에 저장하지 않고, 계획서가 없으면 id 없이 저장한다', async () => {
+  const a = await opened(startSnap(planOk()));
+  await a.room.handle({ act: 'oss-scan', arg: 'notice', fields: { 'about-work': PLAN_ABOUT.work, 'about-make': PLAN_ABOUT.make, 'about-tools': PLAN_ABOUT.tools } });
+  assert.deepEqual(a.api.calls.filter(c => c[0] !== 'snap').map(c => c[0]), ['scan']);
+  const b = await opened(startSnap({ state: 'none', readId: null, about: { work: '', make: '', tools: '' }, from: {} }, { work: '', make: '', tools: '' }));
+  const sc = b.room.scene(null, {});
+  assert.equal(sc.planLine.go, true); assert.deepEqual(sc.fieldNotes, { work: null, make: null, tools: null });
+  assert.deepEqual(sc.say[0], '우리 일을 적으면 쓸 만한 오픈소스를 골라 드립니다.');
+  await b.room.handle({ act: 'oss-scan', arg: 'notice', fields: { 'about-work': '꽃집', 'about-make': '', 'about-tools': '' } });
+  assert.deepEqual(b.api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃집', make: '', tools: '' });
+});
+
+test('둘째 판 방: 「사업계획서 넣기」는 적던 칸만 저장하고(바뀐 것이 있을 때), 방 열기는 솔리오에 맡긴다', async () => {
+  const none = { state: 'none', readId: null, about: { work: '', make: '', tools: '' }, from: {} };
+  const a = await opened(startSnap(none, { work: '', make: '', tools: '' }));
+  assert.equal(await a.room.handle({ act: 'oss-plan-go', fields: { 'about-work': '', 'about-make': '', 'about-tools': '' } }), true);
+  assert.deepEqual(a.api.calls.filter(c => c[0] !== 'snap'), [], '바뀐 것이 없으면 보내지 않는다');
+  await a.room.handle({ act: 'oss-plan-go', fields: { 'about-work': '꽃집을 합니다', 'about-make': '', 'about-tools': '' } });
+  await tick();
+  assert.deepEqual(a.api.calls.find(c => c[0] === 'about-save')[1], { work: '꽃집을 합니다', make: '', tools: '' });
+});
+
+test('둘째 판 방: 그사이 새 계획서를 읽으면 손대지 않은 칸만 새 글로 바뀐다', async () => {
+  const { api, room } = await opened(startSnap(planOk()));
+  // 손님이 work를 고쳐 화면에 둔 채(저장 전) 다른 동작으로 칸을 넘겼다
+  await room.handle({ act: 'oss-provider', arg: 'codex', fields: { 'about-work': '꽃 배달을 합니다', 'about-make': PLAN_ABOUT.make, 'about-tools': PLAN_ABOUT.tools } });
+  const next = { work: '꽃마중은 꽃과 디저트를 함께 배달합니다.', make: '저녁 상자를 팝니다.', tools: 'Flutter, Supabase' };
+  api.snap.plan = planOk({ readId: PLAN_ID.replace('0001', '0002'), about: next }); api.snap.list.about = { ...next };
+  await room.handle({ act: 'oss-level', arg: '1', fields: { 'about-work': '꽃 배달을 합니다', 'about-make': PLAN_ABOUT.make, 'about-tools': PLAN_ABOUT.tools } });
+  const sc = room.scene(null, {});
+  assert.deepEqual(sc.about, { ...next, work: '꽃 배달을 합니다' });
+});
+
+test('둘째 판 할 일: 깨짐 · 우리 일 비었음 · 조사 실패 · 맡기기를 기다리는 새 결과, 조사 중에는 없음', () => {
+  const NOW = Date.parse('2026-12-03T00:00:00Z');
+  const base = (over = {}) => ({ ...snapWith(), departmentId: 'dev01', plan: planOk(), ...over });
+  const go = { id: 'open', kind: 'go', run: { prog: 'office', office: { act: 'feature-open', key: 'd:dev01', arg: 'oss' } } };
+  // 새 결과: 셋 가운데 둘(a/one, c/three)이 맡길 수 있다
+  const items = ossTodoItems(base(), NOW);
+  assert.equal(items.length, 1);
+  assert.deepEqual(items[0], { key: 'oss:dev01:read:' + READ_ID, src: 'oss', where: '오픈소스', since: Date.parse('2026-12-01T02:20:00Z'),
+    say: '조사관이 고른 오픈소스 가운데 둘이 계획 맡기기를 기다립니다.', then: '모두 셋을 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.',
+    acts: [{ ...go, label: '오픈소스에서 보기' }, { id: 'done', label: '봤어요', kind: 'mark' }] });
+  // 관심 없음으로 접은 것은 세지 않는다. 맡길 것이 없으면 고른 수만 말한다
+  const s1 = base(); s1.list.hidden = ['gh:a/one', 'gh:c/three'];
+  assert.equal(ossTodoItems(s1, NOW)[0].say, '조사관이 우리 일에 쓸 만한 오픈소스를 하나 골랐습니다.');
+  s1.list.hidden.push('gh:b/two');
+  assert.deepEqual(ossTodoItems(s1, NOW), [], '모두 접었으면 할 일이 아니다');
+  assert.deepEqual(ossTodoItems(base({ unseen: false }), NOW), [], '본 결과는 할 일이 아니다');
+  assert.deepEqual(ossTodoItems(base({ progress: { part: 2 } }), NOW), [], '조사 중에는 없다');
+  assert.deepEqual(ossTodoItems({ ok: false }, NOW), []); assert.deepEqual(ossTodoItems(null, NOW), []);
+  // 깨진 설정
+  assert.deepEqual(ossTodoItems(base({ broken: true }), NOW).map(x => [x.key, x.acts.map(a => a.id)]), [['oss:dev01:broken', ['open']]]);
+  // 조사 실패(가장 새 성공보다 뒤): 모으지 못함(프록시) · 시간 넘김 · 조사관 답 없음
+  const fail = ossTodoItems(base({ unseen: false, last: { id: 'f1', at: NOW - 60e3, status: 'failed', reason: 'COLLECT', proxy: true } }), NOW);
+  assert.deepEqual(fail.map(x => [x.key, x.then, x.since]), [['oss:dev01:fail:f1', '이 PC는 프록시를 거쳐 인터넷에 나가 읽지 못했습니다. 「지금 조사」를 다시 눌러 주세요.', NOW - 60e3]]);
+  assert.deepEqual(ossTodoItems(base({ unseen: false, last: { id: 'f2', at: NOW + 60e3, status: 'failed', reason: 'AI' } }), NOW)[0].since, null, '앞날의 시각은 쓰지 않는다');
+  // 우리 일이 비었고 계획서도 없다: 계획서를 넣는 길을 함께 둔다
+  const empty = base({ read: null, unseen: false, plan: { state: 'none' }, last: { id: 'f3', at: NOW - 1e3, status: 'failed', reason: 'ABOUT_EMPTY' } });
+  empty.list = { ...empty.list, about: { work: '', make: '', tools: '' } };
+  const e = ossTodoItems(empty, NOW);
+  assert.deepEqual(e.map(x => [x.key, x.say, x.acts.map(a => [a.id, a.label])]), [['oss:dev01:about', '오픈소스 조사관이 우리 일을 몰라 고르지 못합니다.', [['open', '우리 일 적기'], ['plan', '사업계획서 넣기']]]]);
+  assert.deepEqual(e[0].acts[1].run, { bizplan: {} });
+  // 계획서는 읽었지만 세 칸을 못 찾았으면 적어 달라고만 한다
+  assert.equal(ossTodoItems({ ...empty, plan: { state: 'empty' } }, NOW)[0].then, '무슨 일을 하는지 세 칸 가운데 한 칸 이상 적어 주세요.');
+  // 조사를 맡긴 적도 안내를 본 적도 없는 부서는 조르지 않는다
+  assert.deepEqual(ossTodoItems({ ...empty, last: null, list: { ...empty.list, noticed: false } }, NOW), []);
+});
+
+test('둘째 판 방: 친 칸 하나만 되돌려도 장면이 바뀌어 화면이 다시 그려진다(카본 A2)', async () => {
+  const { room } = await opened(startSnap(planOk()));
+  const before = room.scene(null, { deptName: '개발부' });
+  // 화면은 칠 때 다시 짓지 않는다. 방 상태는 그대로이고 칸에만 고친 글이 있다
+  const fields = { 'about-work': '꽃 배달을 합니다', 'about-make': PLAN_ABOUT.make, 'about-tools': PLAN_ABOUT.tools };
+  await room.handle({ act: 'oss-from-plan', arg: 'work', fields });
+  const after = room.scene(null, { deptName: '개발부' });
+  assert.deepEqual(after.about, before.about, '되돌린 뒤 세 칸은 처음 그린 글과 같다');
+  const sig = sc => { const { live, ...rest } = sc; return JSON.stringify(rest); };
+  assert.notEqual(sig(after), sig(before), '그래도 장면이 달라 화면이 칸을 계획서 글로 다시 그린다');
+  await room.handle({ act: 'oss-from-plan', arg: 'work', fields });
+  assert.notEqual(sig(room.scene(null, { deptName: '개발부' })), sig(after), '두 번째 되돌리기도 다시 그린다');
+});
+
+test('둘째 판 할 일: 하나만 골랐으면 「가운데 · 모두 · 맨 위 것부터」를 쓰지 않는다(카본 A3)', () => {
+  const NOW = Date.parse('2026-12-03T00:00:00Z');
+  const one = hidden => { const s = { ...snapWith(), departmentId: 'dev01', plan: planOk() }; s.list.hidden = hidden; return ossTodoItems(s, NOW)[0]; };
+  const can = one(['gh:b/two', 'gh:c/three']);
+  assert.equal(can.say, '조사관이 고른 오픈소스 하나가 계획 맡기기를 기다립니다.');
+  assert.equal(can.then, '읽어 보고 쓸 만하면 계획을 맡기세요.');
+  // 둘 다 맡길 수 있으면 같은 수를 두 번 말하지 않는다(12-03 첫 화면 카드)
+  const both = one(['gh:b/two']);
+  assert.equal(both.say, '조사관이 고른 오픈소스 둘이 계획 맡기기를 기다립니다.');
+  assert.equal(both.then, '맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.');
+  const cannot = one(['gh:a/one', 'gh:c/three']);
+  assert.equal(cannot.say, '조사관이 우리 일에 쓸 만한 오픈소스를 하나 골랐습니다.');
+  assert.equal(cannot.then, '읽어 보세요. 이번에는 바로 맡길 수 없습니다.');
 });

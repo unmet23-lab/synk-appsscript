@@ -984,6 +984,14 @@ if(!process.versions.electron){
           await require('./solio-inbox-browser-qa.cjs')({open,boot,signedIn,until,wait,click,key,capture,check,calls});
         }
         // 솔리오 「피드백 · 문의」(renderer/solio-feedback.mjs, docs/디자인/솔리오_피드백문의_20261202/README.md)
+        // 개발부 「오픈소스」 조사관 둘째 판: 사업계획서에서 우리 일 가져오기(docs/디자인/솔리오_사무실_20261119/조사관_오픈소스_설계.md 18절)
+        if(only('oss')&&mode==='main'){
+          await require('./office-oss-browser-qa.cjs')({open,boot,signedIn,subsNone,until,wait,capture,check,calls});
+        }
+        // 새 방의 일감 잇기(12-03): 사무실 기능 줄(오픈소스 조사관)의 할 일이 첫 화면 「한 번에 처리」에 선다(renderer/orb-face.mjs FEATURE_TODO)
+        if(only('todo-feat')&&mode==='main'){
+          await require('./solio-todo-feature-browser-qa.cjs')({open,boot,signedIn,subsNone,until,wait,capture,check,calls});
+        }
         if(only('feedback')&&mode==='main'){
           await require('./solio-feedback-browser-qa.cjs')({open,boot,signedIn,until,wait,key,capture,check,calls});
         }

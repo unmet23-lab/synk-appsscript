@@ -397,6 +397,18 @@ contextBridge.exposeInMainWorld('synkDesktop',Object.freeze({
     addRoot:async()=>{calls.push('office-root-add');return officeChange(()=>{const r=office.roots||(office.roots={claude:[],codex:[],added:[]}),dir='C:\\qa\\.claude-work';if(r.added.includes(dir))return {ok:true};r.added.push(dir);r.claude.push(dir);return {ok:true};});},
     removeRoot:async dir=>{calls.push('office-root-remove:'+dir);return officeChange(()=>{const r=office.roots;if(!r?.added?.includes(dir))return {ok:false,code:'NOT_FOUND'};r.added=r.added.filter(d=>d!==dir);r.claude=r.claude.filter(d=>d!==dir);return {ok:true};});},
     seen:async departmentId=>{calls.push('office-seen:'+departmentId);return officeChange(()=>{const t=Date.now();for(const spec of office.sessions||[])if(spec.kind==='done'&&officeDeptOf(spec)===(departmentId??null))officeSeen[spec.id]=t;return {ok:true};});},
+    // 부서의 기능 줄(main.cjs synk:office-feature-*). office.features[기능][부서]가 본체 스냅숏(list · plan · read …) 꼴이다.
+    // 오픈소스 「우리 일」 저장은 본체처럼 계획서 글과 같은 칸을 「계획서를 따름」으로 적는다(office-feature-oss.cjs about-save)
+    featureSnapshot:async(feature,departmentId)=>{calls.push('office-feature-snapshot:'+feature+':'+departmentId);const refused=officeGate();if(refused)return refused;
+      const s=office.features?.[feature]?.[departmentId];return s?{ok:true,feature,departmentId,progress:null,...JSON.parse(JSON.stringify(s))}:{ok:false,code:'NOT_FOUND'};},
+    featureAction:async(feature,departmentId,action,args)=>{calls.push('office-feature-action:'+feature+':'+action+':'+JSON.stringify(args||{}));const refused=officeGate();if(refused)return refused;
+      const s=office.features?.[feature]?.[departmentId];if(!s)return {ok:false,code:'NOT_FOUND'};
+      if(feature==='oss'&&action==='about-save'){const p=s.plan?.state==='ok'?s.plan.about:{};s.list.own=s.list.own||{work:false,make:false,tools:false};
+        for(const k of ['work','make','tools'])if(typeof args?.[k]==='string'){s.list.about[k]=args[k];s.list.own[k]=args[k]!==(p[k]||'');}return {ok:true};}
+      if(feature==='oss'&&action==='scan'){if(!['work','make','tools'].some(k=>String(s.list.about[k]||'').trim()))return {ok:false,code:'ABOUT_EMPTY'};
+        if(!s.list.noticed&&args?.confirm!==true)return {ok:false,code:'NOTICE'};s.list.noticed=true;return {ok:true,id:'qa-oss-scan'};}
+      if(feature==='oss'&&action==='level'){s.list.level=args?.level===1?1:2;return {ok:true};}
+      return {ok:true};},
     onChanged:fn=>{officeListeners.add(fn);return ()=>officeListeners.delete(fn);},
   }),
 }));

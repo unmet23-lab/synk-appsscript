@@ -160,3 +160,76 @@ export function ossStep(fit, cur, dir) {
   return list[Math.max(0, Math.min(list.length - 1, i + dir))].id;
 }
 export const ossShortName = id => String(id || '').replace(/^(?:gh|hf:model|hf:space):/, '');
+
+/* ── 둘째 판: 사업계획서에서 우리 일 가져오기(설계 8.1절). 본체 snapshot.plan을 받는다 ── */
+const norm = v => String(v ?? '').replace(/\s+/g, ' ').trim();
+const planName = n => { const s = norm(n); return s.length > 40 ? s.slice(0, 39) + '…' : s; };
+const monthDay = t => { const d = new Date(t); return `${d.getMonth() + 1}월 ${d.getDate()}일`; };
+/* 세 칸 위의 한 줄. go가 참이면 「사업계획서 넣기」 단추를 함께 둔다 */
+export function ossPlanLine(plan) {
+  const name = planName(plan?.name), when = Number.isFinite(plan?.at) ? monthDay(plan.at) + '에 읽은 ' : '';
+  const which = name ? `사업계획서 「${name}」` : '사업계획서';
+  if (plan?.state === 'ok') return { text: `${when}${which}에서 우리 일을 가져옵니다. 고친 칸은 계획서가 바뀌어도 그대로 둡니다.`, go: false };
+  if (plan?.state === 'empty') return { text: `${when}${which}에서 우리 일을 찾지 못했습니다. 세 칸을 직접 적어 주세요.`, go: false };
+  if (plan?.state === 'failed') return { text: '사업계획서 읽은 결과를 열지 못했습니다. 세 칸을 직접 적어 주세요.', go: false };
+  return { text: '사업계획서를 넣으면 세 칸을 채워 드립니다. 직접 적어도 됩니다.', go: true };
+}
+/* 칸 아래의 한 줄: 계획서의 어디서 왔는지, 손님이 고쳤는지, 계획서에 없었는지. 계획서에서 가져온 것이 없으면 null.
+   revert가 참이면 「계획서 글로 되돌리기」를 함께 둔다. 칸의 글이 바뀔 때마다 화면이 다시 부른다 */
+export function ossFieldNote(k, text, plan) {
+  if (plan?.state !== 'ok' || !['work', 'make', 'tools'].includes(k)) return null;
+  const p = norm(plan.about?.[k]), t = norm(text);
+  if (p && t === p) {
+    const f = plan.from?.[k] || {};
+    const said = f.kind === 'label' && f.label ? `계획서의 「${f.label}」에서 가져왔습니다.` : f.kind === 'tools' ? '계획서에 나온 도구 이름을 모았습니다.' : f.kind === 'title' ? '계획서 제목에서 가져왔습니다.' : '계획서 본문에서 가져왔습니다.';
+    return { kind: 'plan', text: said, revert: false };
+  }
+  if (p) return { kind: 'own', text: '직접 고친 글입니다. 계획서가 바뀌어도 그대로 둡니다.', revert: true };
+  return t ? { kind: 'own', text: '직접 적은 글입니다.', revert: false } : { kind: 'none', text: '계획서에서 찾지 못했습니다.', revert: false };
+}
+
+/* 솔리오 첫 화면 「한 번에 처리」의 할 일 꼴(bizplanTodoItems와 같은 모양). snap: 오픈소스 기능 스냅숏 하나(office featureSnapshot).
+   - oss:<부서>:broken          설정 파일이 깨져 조사할 수 없다
+   - oss:<부서>:about           우리 일이 비어 조사할 수 없다(조사한 적이 있거나 안내를 본 부서만, 계획서도 비었을 때)
+   - oss:<부서>:fail:<기록 id>  가장 새 조사가 실패했다(모으지 못함 · 시간 넘김 · 조사관 답 없음)
+   - oss:<부서>:read:<결과 id>  아직 보지 않은 결과에 쓸 만한 것이 있다. 계획 맡기기를 기다리는 수를 함께 말한다
+   조사 중에는 아무것도 내지 않는다. 카드의 단추는 사무실의 그 부서 오픈소스 화면을 연다 */
+export function ossTodoItems(snap, now = Date.now()) {
+  if (!snap || snap.ok === false || typeof snap.departmentId !== 'string' || !snap.departmentId || snap.progress) return [];
+  const dept = snap.departmentId, base = 'oss:' + dept + ':';
+  const since = t => (Number.isFinite(t) && t <= now ? t : null);
+  const open = label => ({ id: 'open', label, kind: 'go', run: { prog: 'office', office: { act: 'feature-open', key: 'd:' + dept, arg: OSS_FEATURE } } });
+  const seen = label => ({ id: 'done', label, kind: 'mark' });
+  if (snap.broken) return [{ key: base + 'broken', src: 'oss', where: '오픈소스', since: null, say: '오픈소스 설정 파일을 읽지 못했습니다.', then: '오픈소스에서 지우고 처음부터 하면 다시 고를 수 있습니다.', acts: [open('오픈소스에서 보기')] }];
+  const out = [];
+  const about = snap.list?.about || {}, empty = !['work', 'make', 'tools'].some(k => norm(about[k]));
+  const l = snap.last;
+  if (empty && (l?.reason === 'ABOUT_EMPTY' || snap.read || snap.list?.noticed)) {
+    const none = !snap.plan || snap.plan.state === 'none';
+    out.push({ key: base + 'about', src: 'oss', where: '오픈소스', since: l?.reason === 'ABOUT_EMPTY' ? since(l.at) : null,
+      say: '오픈소스 조사관이 우리 일을 몰라 고르지 못합니다.', then: none ? '사업계획서를 넣으면 세 칸을 채워 드립니다. 직접 적어도 됩니다.' : '무슨 일을 하는지 세 칸 가운데 한 칸 이상 적어 주세요.',
+      acts: [open('우리 일 적기'), ...(none ? [{ id: 'plan', label: '사업계획서 넣기', kind: 'go', run: { bizplan: {} } }] : [])] });
+  }
+  if (l && l.status === 'failed' && ['COLLECT', 'TIMEOUT', 'AI'].includes(l.reason) && typeof l.id === 'string') {
+    const why = OSS_FAIL_SAY[l.reason === 'COLLECT' && l.proxy ? 'COLLECT_PROXY' : l.reason];
+    out.push({ key: base + 'fail:' + l.id, src: 'oss', where: '오픈소스', since: since(l.at), say: '오픈소스 조사가 멈췄습니다.', then: why + ' 「지금 조사」를 다시 눌러 주세요.',
+      acts: [open('오픈소스에서 다시 조사'), seen('봤어요')] });
+  }
+  const r = snap.read;
+  if (r && snap.unseen && typeof r.id === 'string') {
+    const hidden = new Set(snap.list?.hidden || []);
+    const fit = (r.fit || []).filter(c => c && !hidden.has(c.id)), can = fit.filter(c => c.plan === 'ok').length;
+    if (fit.length) {
+      // 하나만 골랐으면 「가운데 · 모두 · 맨 위 것부터」를 쓰지 않는다(카본 A3).
+      // 고른 것이 모두 맡길 수 있으면 「가운데 둘이 … 모두 둘을 골랐습니다」처럼 같은 수를 두 번 말하지 않는다(12-03 첫 화면 카드)
+      const n = countWord(fit.length), m = countWord(can), one = fit.length === 1, all = can === fit.length;
+      out.push({ key: base + 'read:' + r.id, src: 'oss', where: '오픈소스', since: since(r.at),
+        say: can ? (one ? '조사관이 고른 오픈소스 하나가 계획 맡기기를 기다립니다.' : all ? `조사관이 고른 오픈소스 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.` : `조사관이 고른 오픈소스 가운데 ${m}${batchim(m) ? '이' : '가'} 계획 맡기기를 기다립니다.`)
+          : `조사관이 우리 일에 쓸 만한 오픈소스를 ${n} 골랐습니다.`,
+        then: can ? (one ? '읽어 보고 쓸 만하면 계획을 맡기세요.' : all ? '맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.' : `모두 ${n}${batchim(n) ? '을' : '를'} 골랐습니다. 맨 위 것부터 읽고 쓸 만하면 계획을 맡기세요.`)
+          : one ? '읽어 보세요. 이번에는 바로 맡길 수 없습니다.' : '맨 위 것부터 읽어 보세요. 이번에는 바로 맡길 수 있는 것이 없습니다.',
+        acts: [open('오픈소스에서 보기'), seen('봤어요')] });
+    }
+  }
+  return out;
+}

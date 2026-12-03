@@ -3987,3 +3987,172 @@ test('한 몸: an account without the room gets the alone line; the update word 
   await settle(20);
   assert.deepEqual(up.calls.filter(c => c[0] === 'update'), [['update']]);
 });
+
+/* ── 새 방의 일감 잇기(12-03): 사무실 기능 줄(오픈소스 조사관)에서 사람 손이 남은 일이 「한 번에 처리」에 선다 ── */
+const ossTodoSnap = (extra = {}) => ({ ok: true, feature: 'oss', departmentId: 'ddev', progress: null, list: { about: { work: '반찬 가게', make: '', tools: '' }, hidden: [] },
+  read: { id: 'r-oss1', at: TODO_NOW - 3600e3, fit: [{ id: 'gh:a/one', plan: 'ok' }, { id: 'gh:b/two', plan: 'ok' }] }, unseen: true, last: null, ...extra });
+async function ossTodoHarness(t, { board = () => todoBoard([]), snap = () => ossTodoSnap() } = {}) {
+  const office = officeFake(board);
+  const asked = [];
+  office.api.featureSnapshot = async (feature, id) => { asked.push(feature + '/' + id); return feature === 'oss' ? snap(id) : { ok: false, code: 'VALUE' }; };
+  office.api.featureAction = async () => ({ ok: true });
+  const h = harness(t, { options: { office: office.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  return { h, office, asked, todo: () => h.view.last().room?.todo };
+}
+
+test('한 번에 처리: 오픈소스 조사관이 고른 것이 카드로 서고, 「오픈소스에서 보기」는 사무실 안의 조사관 화면을 연다(12-03 새 방의 일감 잇기)', async t => {
+  const { h, asked, todo } = await ossTodoHarness(t);
+  assert.deepEqual(asked, ['oss/ddev'], '기능 줄이 서는 부서(개발부)의 오픈소스 판만 읽는다');
+  const c = todo().card;
+  assert.deepEqual(pickOf(c, ['key', 'where']), { key: 'oss:ddev:read:r-oss1', where: '오픈소스' });
+  assert.match(c.say, /계획 맡기기를 기다립니다/);
+  assert.deepEqual(c.acts.map(a => [a.id, a.primary]), [['open', true], ['done', false]]);
+  h.face.handle('todo-act', 'open');
+  await settle(30);
+  const s = h.view.last();
+  assert.deepEqual([s.room.prog, s.room.todo.open, s.room.office.feature?.kind, s.room.office.feature?.departmentId], ['office', false, 'oss', 'ddev'], '사무실이 열리고 그 부서의 조사관 화면이 선다');
+});
+
+test('한 번에 처리: 「봤어요」로 넘긴 조사관 카드는 다시 서지 않고, 다 읽은 뒤 사라진 카드는 끝낸 일로 센다', async t => {
+  let snap = ossTodoSnap({ last: { id: 'l1', status: 'failed', reason: 'TIMEOUT', at: TODO_NOW - 600e3 } });
+  const { h, office, todo } = await ossTodoHarness(t, { snap: () => snap });
+  const both = ['oss:ddev:fail:l1', 'oss:ddev:read:r-oss1'];
+  const first = todo().card.key;
+  assert.ok(both.includes(first), first);
+  assert.deepEqual(todo().card.next.map(n => n.key), both.filter(k => k !== first), '멈춘 조사와 고른 것이 함께 줄에 선다');
+  h.face.handle('todo-act', 'done');
+  await settle(10);
+  assert.equal(todo().card.key, both.find(k => k !== first), '봤어요를 누른 카드는 줄에서 빠지고 다음 카드가 선다');
+  const flash = todo().flash;
+  // 조사관 화면에서 결과를 보고 오면 본체가 unseen을 지운다. 다음 사무실 판에서 기능 판을 다시 읽어 카드가 빠지고, 끝낸 일로 센다
+  snap = ossTodoSnap({ unseen: false, last: null });
+  office.emit();
+  await settle(30);
+  assert.equal(todo().card?.end, true, JSON.stringify(todo().card));
+  assert.equal(todo().flash, flash + 1, '다 읽은 판에서 빠졌으니 끝낸 일이다');
+});
+
+test('한 번에 처리: 일 맡기기가 없는 판(손님 판)은 기능 판을 읽지 않고, 다시 읽다 실패한 기능 판은 앞 카드를 그대로 둔다(Fable F1)', async t => {
+  const plain = await ossTodoHarness(t, { board: () => officeBoard({ asked: false }) });
+  assert.deepEqual(plain.asked, [], '일 맡기기가 꺼진 판은 기능 판을 읽지 않는다');
+  let fail = false;
+  const { office, todo } = await ossTodoHarness(t, { snap: () => (fail ? { ok: false, code: 'BUSY' } : ossTodoSnap()) });
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1');
+  const flash = todo().flash;
+  fail = true;
+  office.emit();
+  await settle(30);
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1', '앞에 읽은 판의 카드가 남는다');
+  assert.equal(todo().flash, flash, '못 읽은 것은 끝낸 일이 아니다');
+});
+
+test('한 번에 처리: 기능 판을 처음 읽는 동안과 못 읽었을 때 끝 카드는 「다 끝냈습니다」라고 하지 않는다(Fable F1)', async t => {
+  let answer = null;
+  const pending = [];
+  const office = officeFake(() => todoBoard([]));
+  office.api.featureSnapshot = () => new Promise(resolve => pending.push(resolve));
+  const h = harness(t, { options: { office: office.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  const todo = () => h.view.last().room?.todo;
+  assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:checking', say: '남은 일을 확인하고 있습니다.' }, '기능 판이 오기 전에는 확인 중이다');
+  answer = { ok: false, code: 'BUSY' };
+  pending.splice(0).forEach(r => r(answer));
+  await settle(30);
+  assert.deepEqual(pickOf(todo().card, ['key', 'say']), { key: 'end:failed', say: '사무실 일을 불러오지 못했습니다.' });
+  assert.deepEqual(todo().card.acts.map(a => a.id), ['reload']);
+  assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
+  const ib = h.view.last().room.inbox, said = [ib.say, ib.fail?.say].join(' ');
+  assert.match(said, /사무실 소식을 불러오지 못했습니다/, '알림함도 못 읽은 것을 말한다');
+  h.face.handle('inbox', 'toggle'); await settle();
+  // 1분마다 도는 주기 읽기 동안은 못 읽음 그대로다. 단추가 떴다 사라지지 않는다(Fable r3 FA1)
+  office.emit();
+  await settle(30);
+  assert.equal(pending.length > 0, true, '주기 읽기도 기능 판을 다시 읽는다');
+  assert.equal(todo().card.key, 'end:failed', '주기 읽기 동안은 못 읽음 그대로다');
+  pending.splice(0).forEach(r => r(answer));
+  await settle(30);
+  assert.equal(todo().card.key, 'end:failed');
+  // 누른 뒤의 사무실 읽기가 답 없이 끝나도 표시가 남지 않는다. 다음 주기 읽기에서 단추가 그대로다(Fable r4 FA1)
+  office.set(() => null);
+  h.face.handle('todo-act', 'reload');
+  await settle(30);
+  office.set(() => todoBoard([]));
+  office.emit();
+  await settle(30);
+  assert.equal(pending.length > 0, true);
+  assert.equal(todo().card.key, 'end:failed', '답 없이 끝난 다시 불러오기 뒤의 주기 읽기도 못 읽음 그대로다');
+  pending.splice(0).forEach(r => r(answer));
+  await settle(30);
+  // 「다시 불러오기」를 누르면 다시 읽는 동안 확인 중으로 바뀌고, 읽히면 카드가 선다(Fable FA1)
+  h.face.handle('todo-act', 'reload');
+  await settle(30);
+  assert.equal(pending.length > 0, true, '기능 판을 다시 읽는다');
+  assert.equal(todo().card.key, 'end:checking', '누른 뒤 다시 읽는 동안은 확인 중이다');
+  pending.splice(0).forEach(r => r(ossTodoSnap()));
+  await settle(30);
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1');
+});
+
+test('한 번에 처리: 사무실 판과 그 기능 판을 함께 못 읽으면 알림함은 「사무실」을 한 번만 말한다', async t => {
+  const office = officeFake(() => ({ ok: false, code: 'BUSY' }));
+  office.api.featureSnapshot = async () => ossTodoSnap();
+  const h = harness(t, { options: { office: office.api } });
+  await settle();
+  h.face.setState(signedIn());
+  await settle(30);
+  assert.equal(h.face.handle('inbox', 'toggle'), true); await settle();
+  const ib = h.view.last().room.inbox, said = [ib.say, ib.fail?.say].join(' ');
+  assert.match(said, /사무실 소식을 불러오지 못했습니다/);
+  assert.doesNotMatch(said, /사무실(, |과 )사무실/, '이름이 같은 자료는 한 번만 말한다');
+});
+
+test('한 번에 처리: 조사관 줄이 서던 부서가 없어져 빠진 카드는 끝낸 일로 세지 않는다(Fable F4)', async t => {
+  let board = () => todoBoard([]);
+  const { office, todo } = await ossTodoHarness(t, { board: () => board() });
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1');
+  const flash = todo().flash;
+  board = () => ({ ...todoBoard([]), departments: [{ id: 'ddev', name: '견적부', folder: OFFICE_SHOP }] });
+  office.emit();
+  await settle(30);
+  assert.equal(todo().card?.end, true);
+  assert.equal(todo().flash, flash, '부서 이름이 바뀌어 줄이 빠진 것은 손님이 끝낸 일이 아니다');
+});
+
+test('한 번에 처리: 조사관 부서가 둘일 때 한 부서만 없어져 빠진 카드도 끝낸 일로 세지 않는다(Fable FA2)', async t => {
+  const two = [{ id: 'ddev', name: '개발부', folder: OFFICE_SHOP }, { id: 'ddev2', name: '개발2부', folder: OFFICE_SHOP }];
+  let depts = two;
+  const snap = id => ossTodoSnap({ departmentId: id, read: { id: 'r-' + id, at: TODO_NOW - 3600e3, fit: [{ id: 'gh:a/one', plan: 'ok' }, { id: 'gh:b/two', plan: 'ok' }] } });
+  const { office, asked, todo } = await ossTodoHarness(t, { board: () => ({ ...todoBoard([]), departments: depts }), snap });
+  assert.deepEqual([...new Set(asked)].sort(), ['oss/ddev', 'oss/ddev2']);
+  const first = todo().card.key, gone = first.split(':')[1], left = gone === 'ddev' ? 'ddev2' : 'ddev';
+  assert.equal(first, 'oss:' + gone + ':read:r-' + gone);
+  const flash = todo().flash;
+  depts = two.filter(d => d.id === left);
+  office.emit();
+  await settle(30);
+  assert.equal(todo().card.key, 'oss:' + left + ':read:r-' + left, '남은 부서의 카드로 잇는다');
+  assert.equal(todo().flash, flash, '부서가 없어져 빠진 카드는 손님이 끝낸 일이 아니다');
+});
+
+test('한 번에 처리: 사무실 판 읽기가 실패하면 조사관 카드를 그대로 두고 끝낸 일로 세지 않는다(카본 A1)', async t => {
+  let board = () => todoBoard([]);
+  const { office, todo } = await ossTodoHarness(t, { board: () => board() });
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1');
+  const flash = todo().flash;
+  board = () => ({ ok: false, code: 'BUSY' });
+  office.emit();
+  await settle(30);
+  assert.equal(todo().card.key, 'oss:ddev:read:r-oss1', '앞에 읽은 기능 판의 카드가 남는다');
+  assert.equal(todo().flash, flash, '사무실을 못 읽어 생긴 변화는 끝낸 일이 아니다');
+  // 사무실 방이 이 계정에 없어지면(available:false) 카드는 빠지지만 끝낸 일로 세지 않는다
+  board = () => ({ ok: true, available: false });
+  office.emit();
+  await settle(30);
+  assert.notEqual(todo().card?.key, 'oss:ddev:read:r-oss1');
+  assert.equal(todo().flash, flash);
+});

@@ -2,6 +2,7 @@
    왼쪽은 추천 목록, 오른쪽은 고른 카드다. J K로 옮기고 P로 맡기고 X로 접는다.
    글은 모두 textContent로 넣는다. 장면이 그대로면 다시 그리지 않아 쓰던 칸의 글과 초점을 지킨다.
    글자 역할: 솔리오 · 직원의 말은 SUIT, 바깥 원문(README 인용)은 명조, 이름과 숫자는 고른 폭 숫자 글꼴 */
+import { ossFieldNote } from './office-oss-model.mjs';
 
 export function createOssView(host, send, doc = host.ownerDocument) {
   const el = (tag, cls, text) => { const n = doc.createElement(tag); if (cls) n.className = cls; if (text != null && text !== '') n.textContent = String(text); return n; };
@@ -44,6 +45,12 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     if (!b || !host.contains(b) || b.disabled) return;
     e.preventDefault();
     send({ act: b.dataset.ossAct, arg: b.dataset.ossArg || '', fields: fields() });
+  });
+  // 우리 일 칸을 고치면 그 칸 아래 한 줄(계획서에서 가져옴 · 직접 고침)만 그 자리에서 바꾼다. 화면을 다시 짓지 않아 쓰던 글과 초점이 남는다
+  host.addEventListener('input', e => {
+    const k = /^about-(work|make|tools)$/.exec(e.target?.dataset?.ossF || '')?.[1];
+    const spot = k && host.querySelector(`[data-oss-note="${k}"]`);
+    if (spot && cur?.plan) fillNote(spot, k, ossFieldNote(k, e.target.value, cur.plan));
   });
   host.addEventListener('keydown', e => {
     if (!cur) return;
@@ -95,12 +102,40 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     return tr;
   };
 
+  /* 칸 아래 한 줄. 계획서에서 가져온 것이 없으면 비워 숨긴다. 고친 칸에는 「계획서 글로 되돌리기」를 둔다 */
+  function fillNote(spot, k, note) {
+    spot.replaceChildren();
+    spot.hidden = !note;
+    if (!note) return;
+    spot.append(doc.createTextNode(note.text));
+    // 되돌리기는 안내 글의 꼬리로 읽히지 않게 다음 줄에 「›」를 단 글자 단추로 둔다(Fable F3, 「사업계획서 넣기 ›」와 같은 꼴)
+    if (note.revert) { const b = btn('계획서 글로 되돌리기', 'oss-from-plan', k, 'oss-link'); b.append(el('span', 'oss-ch', '›')); spot.append(el('br'), b); }
+  }
   function startView(sc) {
     const wrap = el('div', 'oss-about'), f = el('div', 'oss-fields'), side = el('div', 'oss-side');
+    // 세 칸 위의 한 줄: 어느 사업계획서에서 가져왔는지, 또는 계획서를 넣는 길
+    if (sc.planLine) {
+      const line = el('p', 'oss-note', sc.planLine.text); line.dataset.ossPlanLine = '';
+      if (sc.planLine.go) {
+        // 사업계획서 방은 솔리오가 연다(data-orb-act). 이 화면은 그 사이 닫히므로 적던 칸을 먼저 저장한다(data-oss-act)
+        const go = btn('사업계획서 넣기', 'oss-plan-go', '', 'oss-link', !!sc.busy); go.dataset.orbAct = 'room-go'; go.dataset.orbArg = 'bizplan';
+        go.append(el('span', 'oss-ch', '›'));
+        // 글 끝에 붙이면 흐린 안내 글에 묻힌다. 다음 줄에 단추로 둔다
+        line.append(el('br'), go);
+      }
+      f.append(line);
+    }
     for (const [k, label] of [['work', '무슨 일을 하시나요'], ['make', '무엇을 만들거나 파시나요'], ['tools', '자주 쓰는 도구는 무엇인가요']]) {
       const box = el('div', 'oss-field'), id = 'oss-f-' + k, lab = el('label', '', label); lab.htmlFor = id;
       const t = area('about-' + k, sc.about?.[k] || '', label, 400, 2); t.id = id;
-      box.append(lab, t); f.append(box);
+      box.append(lab, t);
+      if (sc.plan) {
+        const note = el('p', 'oss-note'); note.dataset.ossNote = k; note.id = 'oss-n-' + k; note.style.marginTop = '6px';
+        fillNote(note, k, sc.fieldNotes?.[k] || null);
+        t.setAttribute('aria-describedby', note.id);
+        box.append(note);
+      }
+      f.append(box);
     }
     side.append(jelly('단계', [['가볍게', '1'], ['꼼꼼히', '2']], String(sc.level), 'oss-level'),
       el('p', 'oss-note', sc.level === 1 ? '30초쯤 걸립니다. 이름과 설명만 보고 고릅니다.' : '2분쯤 걸립니다. README를 읽고 근거 구절을 붙여 고릅니다.'),
@@ -247,6 +282,8 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     if (sig === lastSig && body.parentNode === host) { showLive(live); return; }
     const wasIn = !!doc.activeElement && host.contains(doc.activeElement);
     const hadDialog = !!host.querySelector('.oss-dlg'), focusKey = wasIn ? keyOf(doc.activeElement) : null;
+    // 「계획서 글로 되돌리기」는 누르면 사라지므로 초점을 되돌린 칸으로 옮긴다(Fable F4)
+    const backTo = wasIn && doc.activeElement?.dataset?.ossAct === 'oss-from-plan' ? doc.activeElement.dataset.ossArg : '';
     lastSig = sig;
     body.replaceChildren(top(sc), say(sc.say));
     if (sc.stage !== 'run') for (const line of sc.notes || []) body.append(el('p', 'oss-fail', line));
@@ -266,6 +303,7 @@ export function createOssView(host, send, doc = host.ownerDocument) {
     else if (hadDialog && !sc.dialog) (sc.card && host.querySelector(`[data-oss-act="oss-plan-open"][data-oss-arg="${CSS.escape(sc.card.id)}"]`) || host.querySelector('.oss-item[aria-current="true"]'))?.focus();
     else if (focusCurrent) host.querySelector('.oss-item[aria-current="true"]')?.focus();
     else if (focusKey) host.querySelector(focusKey)?.focus();
+    if (/^(?:work|make|tools)$/.test(backTo) && !host.contains(doc.activeElement)) host.querySelector(`[data-oss-f="about-${backTo}"]`)?.focus();
     // 초점이 있던 자리가 사라졌으면 고른 줄, 없으면 맨 위 문장으로. 키는 이 화면 안에서만 듣는다
     if (wasIn && !host.contains(doc.activeElement)) (host.querySelector('.oss-item[aria-current="true"]') || host.querySelector('[data-oss-head]'))?.focus();
     focusCurrent = false;

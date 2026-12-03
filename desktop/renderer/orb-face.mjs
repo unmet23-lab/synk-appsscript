@@ -24,6 +24,7 @@ import { createOrbRooms, ASIDE_ROOMS } from './orb-rooms.mjs';
 import { solioQueue, solioQueueMemoPrune, solioTodoItems, solioTodoAiSay, solioTodoEndThen, BACKUP_UPDATE_KEY } from './solio-queue.mjs';
 import { solioFinished } from './solio-finished.mjs';
 import { bizplanTodoItems } from './office-bizplan-model.mjs';
+import { ossTodoItems, attachesOss } from './office-oss-model.mjs';
 import { INBOX_KEY, inboxMemoRead, inboxFacts, inboxStep, inboxRead, inboxRows, inboxScene } from './solio-inbox.mjs';
 import { FIRSTRUN_KEY, FIRSTRUN_PLAN_WAIT, firstrunMemoRead, firstrunMemoAfter, firstrunScene, firstrunTodoItems, firstrunSettingsRow } from './solio-firstrun.mjs';
 
@@ -210,6 +211,11 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
    * 방이 보이는 동안 기록 살피기를 켜고(watch), 분 글은 15초마다 다시 쓴다. 솔리오가 보이는 동안은 1분마다와 바뀜 알림 때 다시 읽어 오브제의 느낌표를 맞춘다 */
   const office = createOfficeRoom({ api: readApi.office, snapshot: () => reads.office.result, reread: () => syncRead('office', { again: true }), changed: () => render(), hidden: () => isHidden(), todoDone: () => (reads.office.account ? todoMemo(reads.office.account).done : null) });
   let officeWatching = false, officeKept = false, officeClock = null, officePoll = null, officeChange = null, officeOff = null;
+  /* 사무실 기능 줄(오픈소스 조사관)의 할 일. 사무실 판을 받으면 그 기능 줄이 서는 부서마다 기능 판을 한 번 읽어 「한 번에 처리」에 세운다.
+     기능 줄은 일 맡기기가 켜진 판(개발판)에서만 서므로 그 판이 아니면 읽지 않는다(office-room.mjs departmentRow와 같은 조건).
+     from: 이 기능 판들을 읽은 사무실 판, list: [{ f, id, snap }], failed: 이번에 읽지 못한 기능, wanted: 그 판에서 줄이 서는 기능 → 부서 id들, retry: 손님이 「다시 불러오기」를 눌러 다시 읽는 중, done: 이 계정에서 한 번이라도 다 읽었나 */
+  const FEATURE_TODO = Object.freeze([{ feature: 'oss', attaches: attachesOss, items: ossTodoItems }]);
+  const feats = { account: undefined, from: null, seq: 0, loading: false, list: [], failed: new Set(), wanted: new Map(), retry: false, done: false };
 
   const machine = createPortalStateMachine({
     status: options.initialState?.status ?? 'restoring',
@@ -632,7 +638,9 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     // 사업계획서 원클릭에서 추천대로 바꾸지 않은 칸(사람이 정할 곳)도 같은 꼴의 할 일로 선다(office-bizplan-model.mjs bizplanTodoItems)
     const items = [...solioTodoItems({ subs: subsSnap, office: offSnap, backup: scenes.backup, backupRaw: mine('backup') }, t), ...bizplanTodoItems(mine('bizplan'), t),
       // 처음 안내에서 계획서를 넣지 않고 넘어갔으면 「사업계획서를 아직 넣지 않았습니다」가 선다(solio-firstrun.mjs). 본체가 받아야 빠진다
-      ...firstrunTodoItems({ memo: frMemo(state.accountKey), plan: mine('bizplan') })];
+      ...firstrunTodoItems({ memo: frMemo(state.accountKey), plan: mine('bizplan') }),
+      // 사무실 기능 줄(오픈소스 조사관)에서 사람 손이 남은 일. 그 계정의 사무실 판으로 읽은 기능 판만 쓴다
+      ...(feats.account === state.accountKey ? feats.list.flatMap(g => g.f.items(g.snap, t)) : [])];
     // 방마다 자료를 읽은 상태: ok(읽음) · checking(확인 중) · failed(못 불러옴) · none(이 계정에 없는 방). 워크스페이스 13절의 같은 말 규칙이다.
     // 못 읽어 줄에서 빠진 일은 끝낸 것으로 세지 않고(구가 웃지 않는다), 못 불러온 방이 있으면 「다 끝냈어요」라고 하지 않는다
     const readOf = key => {
@@ -646,12 +654,25 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       return res.available === true ? 'ok' : 'none';
     };
     const load = { office: readOf('office'), backup: readOf('backup'), bizplan: readOf('bizplan'), subs: !subs ? 'none' : Array.isArray(subsSnap?.rows) ? 'ok' : sol.account === state.accountKey && sol.error && !sol.checking ? 'failed' : 'checking' };
+    // 기능 판의 읽은 상태: 다 읽었을 때만 ok다. 줄에서 빠진 기능 카드는 ok일 때만 끝낸 것으로 센다(못 읽어 빠진 것은 세지 않는다)
+    // 사무실 판을 못 읽었거나 그 방이 없어졌으면 기능 판도 그 상태로 본다(카본 A1). 줄이 서는 부서가 없어졌으면 none이다 — 빠진 카드를 끝낸 일로 세지 않는다(Fable F4).
+    // 한 번 다 읽은 뒤 다시 읽는 동안은 앞 판이 있으니 ok다(사무실 판의 readOf와 같다). 알림함이 주기마다 「확인하고 있습니다」를 띄우지 않게(Fable F2)
+    // 못 읽은 기능 판은 손님이 「다시 불러오기」를 누른 뒤 다시 읽는 동안만 확인 중이다(readOf의 카본 E2와 같다, Fable r2 FA1).
+    // 1분마다 도는 주기 읽기 동안은 못 읽음 그대로 둔다. 끝 카드의 단추가 떴다 사라지지 않게(Fable r3 FA1)
+    for (const f of FEATURE_TODO) {
+      load[f.feature] = load.office !== 'ok' ? load.office : feats.account !== state.accountKey || !feats.from ? 'checking'
+        : !feats.wanted.has(f.feature) ? 'none' : !feats.done ? 'checking'
+        : feats.failed.has(f.feature) ? (feats.retry && (feats.loading || reads.office.loading) ? 'checking' : 'failed') : 'ok';
+    }
     return { ...solioQueue(items, t, todoMemo(state.accountKey)), load };
   }
   /* 마지막으로 센 줄의 열쇠와 자료를 읽은 상태. 알림함(inboxOf)이 카드가 서 있는 일을 가려내는 데 쓴다 */
   let todoSeen = { keys: [], load: {} };
-  const TODO_ROOM = Object.freeze({ office: '사무실', subs: '구독', backup: '원클릭', bizplan: '사업계획서' });
-  const todoRooms = (load, word) => joinNames(['office', 'subs', 'backup', 'bizplan'].filter(k => load[k] === word).map(k => TODO_ROOM[k]));
+  // 사무실 기능 판(오픈소스 조사관)은 사무실 이름으로 센다. 끝 카드와 알림함이 기능 판을 읽는 중이나 못 읽었을 때 「다 끝냈습니다」라고 하지 않게(Fable F1)
+  const TODO_ROOM = Object.freeze({ office: '사무실', subs: '구독', backup: '원클릭', bizplan: '사업계획서', ...Object.fromEntries(FEATURE_TODO.map(f => [f.feature, '사무실'])) });
+  const todoRooms = (load, word) => joinNames([...new Set(Object.keys(TODO_ROOM).filter(k => load[k] === word).map(k => TODO_ROOM[k]))]);
+  // 알림함에 넘길 자료 이름. 못 읽은 자료 가운데 이름이 같은 것(사무실과 그 기능 판)은 하나만 남겨 「사무실, 사무실」로 말하지 않게 한다
+  const inboxNames = load => Object.fromEntries(Object.entries(TODO_ROOM).filter(([k, n], i, all) => load[k] !== 'failed' || all.findIndex(([j, m]) => m === n && load[j] === 'failed') === i));
   function todoScene(state, scenes) {
     const live = todoLive(state, scenes);
     if (!live) { todoSeen = { keys: [], load: {} }; if (todo.account) todoReset(); return null; }
@@ -663,7 +684,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (todo.current && !has(todo.current)) {
       // 같은 대상이 다른 상태로 줄에 남아 있으면(로그인 기한 → 다시 로그인, 멈춤 → 터미널 확인) 끝낸 것이 아니다. 그 카드로 잇는다(카본 A2)
       const same = todo.gone !== todo.current ? queue.find(i => i.obj === todo.currentObj && !todo.skipped.includes(i.key)) : null;
-      if (!same && todo.gone !== todo.current && live.load[todo.currentSrc] === 'ok' && (todo.open || todo.paused)) { todo.flash += 1; todoFinish(todo.current); }
+      if (!same && todo.gone !== todo.current && live.load[todo.currentSrc] === 'ok' && !featDeptGone(todo.currentSrc, todo.current) && (todo.open || todo.paused)) { todo.flash += 1; todoFinish(todo.current); }
       todo.current = same ? same.key : null; todo.copied = null; todo.waiting = null; todo.busy = null; todo.note = ''; todo.gone = null;
     }
     const ahead = queue.filter(i => !todo.skipped.includes(i.key));
@@ -916,7 +937,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (read !== memo) { memo = read; rows = inboxRows({ memo, facts, ...set }, time); }
     inboxSave(memo);
     inbox.rows = rows;
-    return { ...(aside === 'settings' && inbox.look ? { look: inbox.look } : {}), ...inboxScene({ rows, open: inbox.open, all: inbox.all, todo: t?.count || 0, done: t?.done?.length || 0, load: todoSeen.load, names: TODO_ROOM }) };
+    return { ...(aside === 'settings' && inbox.look ? { look: inbox.look } : {}), ...inboxScene({ rows, open: inbox.open, all: inbox.all, todo: t?.count || 0, done: t?.done?.length || 0, load: todoSeen.load, names: inboxNames(todoSeen.load) }) };
   }
   /* 첫 화면의 그 카드로 간다. 카드가 줄에서 빠졌으면 줄의 앞 카드다 */
   function openTodoCard(key) {
@@ -956,7 +977,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (arg === 'settings') { inbox.resume = inboxSettings('notice'); return inbox.resume; }
     return arg.startsWith('row:') ? inboxGo(inbox.rows.find(r => r.key === arg.slice(4))) : false;
   }
-  function todoReload() { syncRead('office', { again: true }); syncRead('backup', { again: true }); syncRead('bizplan', { again: true }); void reread(); render(); }
+  function todoReload() { feats.retry = true; syncRead('office', { again: true }); featsSettle(); syncRead('backup', { again: true }); syncRead('bizplan', { again: true }); void reread(); render(); }
   /* 카드의 단추(data-orb-arg는 단추의 id다). 동작은 그 방이 이미 가진 길을 그대로 부른다 */
   function todoAct(id) {
     const state = machine.read();
@@ -1010,6 +1031,8 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 사무실로 갔으면 초점을 그 방의 맨 위 문장에 둔다. 누른 단추가 카드와 함께 사라져 초점이 body로 빠지지 않게(Fable F4)
       // 맡긴 일의 카드면 그 일의 부서 대화를 고르고 그 말로 초점을 옮긴다(사무실 대화 짜임 설계 검토 4)
       else if (a.run?.prog && a.run.officeTask) { focus('office-head'); void office.handle({ act: 'chat-task', arg: a.run.officeTask }); render(); }
+      // 기능 카드면 사무실 안의 그 기능 화면을 연다. 초점은 기능 화면이 제 머리에 둔다(orb-face-view focusHead)
+      else if (a.run?.prog && a.run.office) { void office.handle(a.run.office); render(); }
       else if (a.run?.prog) { focus('office-head'); render(); }
       return true;
     }
@@ -2772,6 +2795,52 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     Object.assign(sol, { account: undefined, snapshot: null, error: null, checking: false, rereadFailed: false, autoDone: false, busyRetried: false, authRetried: false, loading: false, rereadAfterAuth: false, authChecking: false, authChecks: 0, unsubscribe: null, diagMemo: null, briefCache: null });
   }
   /* ── 솔리오 「방문자 분석」과 「계정 건강」의 자료(사이트방문 설계 6절, 계정건강 PC앱_구현설계 10절) ── */
+  // 「다시 불러오기」 표시는 사무실 판과 기능 판 읽기가 모두 멎으면 내린다. 어느 답으로 끝났든(답 없음 · 거절 · 새 판 아님) 같다(Fable r4 FA1)
+  function featsSettle() { if (!feats.loading && !reads.office.loading) feats.retry = false; }
+  function featsReset() { feats.seq += 1; Object.assign(feats, { account: undefined, from: null, loading: false, list: [], failed: new Set(), wanted: new Map(), retry: false, done: false }); }
+  // 기능 카드의 부서가 지금 판에서 줄이 서지 않으면(부서가 없어지거나 이름이 바뀜) 그 카드가 빠진 것은 손님이 끝낸 일이 아니다(Fable FA2)
+  function featDeptGone(src, key) {
+    const ids = FEATURE_TODO.some(f => f.feature === src) ? feats.wanted.get(src) : null;
+    return !!ids && ![...ids].some(id => String(key).startsWith(src + ':' + id + ':'));
+  }
+  /* 기능 줄이 서는 부서와 기능. 사무실 방의 부서 줄과 같은 조건이다: 이름이 붙는 부서(attaches)이거나 한 번 쓴 부서(tasking.used의 「기능/부서」) */
+  function featureWants(res) {
+    if (!res || res.ok === false || res.available !== true || !Array.isArray(res.tasking?.tasks)) return [];
+    const used = new Set(Array.isArray(res.tasking.used) ? res.tasking.used.filter(x => typeof x === 'string') : []);
+    const depts = (Array.isArray(res.departments) ? res.departments : []).filter(d => d && typeof d.id === 'string');
+    return depts.flatMap(d => FEATURE_TODO.filter(f => f.attaches(d) || used.has(f.feature + '/' + d.id)).map(f => ({ f, id: d.id })));
+  }
+  /* 새 사무실 판이 오면 그 판의 기능 판을 다시 읽는다. 읽는 동안 판이 또 오면 끝난 뒤 한 번 더 읽고, 늦게 온 답은 그 계정의 그 회차일 때만 받는다 */
+  function syncFeatures() {
+    const r = reads.office, account = r.account, res = r.result;
+    if (feats.account !== account) { featsReset(); feats.account = account; }
+    if (!account || !res || feats.loading) return;
+    // 「다시 불러오기」로 읽은 사무실 판이 새 판이 아니거나 못 읽었으면 다시 읽기가 끝난 것이다
+    if (res === feats.from) { featsSettle(); return; }
+    // 사무실 판 읽기가 실패했으면 앞에 읽은 기능 판을 그대로 둔다. 비우면 카드가 빠져 끝낸 일로 잘못 센다(카본 A1)
+    if (res.ok === false) { featsSettle(); return; }
+    const api = readApi.office, wants = typeof api?.featureSnapshot === 'function' ? featureWants(res) : [];
+    feats.from = res;
+    feats.wanted = new Map();
+    for (const w of wants) feats.wanted.set(w.f.feature, (feats.wanted.get(w.f.feature) || new Set()).add(w.id));
+    if (!wants.length) { feats.done = true; feats.retry = false; if (feats.list.length || feats.failed.size) { feats.list = []; feats.failed = new Set(); render(); } return; }
+    const my = ++feats.seq;
+    feats.loading = true;
+    void Promise.all(wants.map(w => Promise.resolve().then(() => api.featureSnapshot(w.f.feature, w.id)).catch(() => null).then(snap => ({ ...w, snap }))))
+      .then(got => {
+        if (disposed || my !== feats.seq) return;
+        feats.loading = false;
+        const ok = g => !!g.snap && typeof g.snap === 'object' && g.snap.ok !== false;
+        // 다시 읽다 실패한 기능 판은 앞에 읽은 판을 그대로 둔다(사무실 판 읽기와 같은 규칙). 카드가 떴다 사라지지 않게(Fable F1)
+        const prev = feats.list;
+        feats.list = got.map(g => (ok(g) ? g : prev.find(p => p.f === g.f && p.id === g.id))).filter(Boolean);
+        feats.failed = new Set(got.filter(g => !ok(g)).map(g => g.f.feature));
+        feats.done = true;
+        const again = reads.office.account === account && reads.office.result !== feats.from;
+        if (again) syncFeatures(); else featsSettle();
+        render();
+      });
+  }
   function stopRead(key) {
     const r = reads[key];
     r.seq += 1;
@@ -2780,7 +2849,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
     if (prog === key) prog = 'subs';
     if (key === 'bizplan') bizFocus = null;
     // 사무실 방의 화면 상태(쓰던 이름, 열어 둔 묶음, 늦게 올 답)도 앞 계정의 것을 남기지 않는다
-    if (key === 'office') office.reset();
+    if (key === 'office') { office.reset(); featsReset(); }
     // 시스템 건강의 확인 중인 되돌리기와 알림 줄도 앞 계정의 것을 남기지 않는다(도는 동작의 늦은 답은 계정을 보고 버린다)
     if (key === 'rsi') rsiResetUi();
   }
@@ -2817,6 +2886,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
           r.done = false;
           if (!r.retried && r.timer === null && solioReadable(machine.read())) { r.retried = true; r.timer = setTimer(() => { r.timer = null; syncRead(key, { anywhere }); }, ORB_TIMING.busyRetry); }
         }
+        if (key === 'office') featsSettle();
         render();
         return;
       }
@@ -2825,6 +2895,7 @@ export function createOrbFaceController({ view, options = {}, env = {} } = {}) {
       // 카드에서 시작을 누른 뒤 본체가 방 안 화면을 열었으면 원클릭 방으로 간다(Fable workbackup-solio-one-ui-20261127 F1 · -r2 FA1).
       // 카드에서 누르지 않았으면 열린 화면으로 끌고 가지 않는다(창을 다시 열었을 때, 다른 방에서 글을 쓰는 중, -r2 FA3)
       if (key === 'backup') followBackupStart(res, my);
+      if (key === 'office') syncFeatures();
       render();
     });
   }
