@@ -53,7 +53,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const 잠금도구 = require('./git잠금.js');
-const { checkRepository } = require('./git-storage-check.cjs');
+const { checkRepository, MARKETING_MEDIA_GUIDE } = require('./git-storage-check.cjs');
 const 공개검사 = require('./공개검사.js');
 const 올림장부도구 = require('./lib/올림장부.cjs');
 
@@ -195,7 +195,10 @@ async function 커밋한번(c) {
       용량: { 통과: 용량.ok, 새blob: 용량.newBlobs, 바이트: 용량.countedBytes, 위반: 용량.violations },
       ...(공개.켜짐 ? { 공개 } : {}),
     };
-    if (!용량.ok) return { 결과: '멈춤', 이유: '저장 용량 검사에 걸렸다(tools/git-storage-policy.json, docs/_ops/github-storage/README.md)', ...요약 };
+    if (!용량.ok) {
+      const 편미디어 = 용량.violations.some((v) => v.code === 'marketing-media') ? ` — 편 미디어: ${MARKETING_MEDIA_GUIDE}` : '';
+      return { 결과: '멈춤', 이유: `저장 용량 검사에 걸렸다(tools/git-storage-policy.json, docs/_ops/github-storage/README.md)${편미디어}`, ...요약 };
+    }
     if (공개.켜짐 && 공개.걸림.length) {
       return { 결과: '멈춤', 이유: `공개 저장소에 올리면 안 되는 내용이 있어 커밋하지 않았다 — ${공개검사.고치는법}`, 걸림: 공개.걸림.map(공개문제), ...요약 };
     }

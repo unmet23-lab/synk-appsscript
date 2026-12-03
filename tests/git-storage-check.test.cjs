@@ -8,7 +8,7 @@ const path = require('node:path');
 const crypto = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 const { pathToFileURL } = require('node:url');
-const { checkRepository, gitExecutable, validatePolicy } = require('../tools/git-storage-check.cjs');
+const { checkRepository, generatedKind, gitExecutable, validatePolicy } = require('../tools/git-storage-check.cjs');
 
 const SCRIPT = path.resolve(__dirname, '../tools/git-storage-check.cjs');
 const POLICY = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../tools/git-storage-policy.json'), 'utf8'));
@@ -544,4 +544,157 @@ test('on Windows the checker calls the real git.exe, so a timeout cannot leave t
   assert.equal(gitExecutable({ ...cleanEnv, GIT_EXEC_PATH: os.tmpdir() }, false, cwd), 'git');
   // An explicit lazy fetch keeps the PATH lookup so the fetch gets the launcher's ssh setup.
   assert.equal(gitExecutable(cleanEnv, true, cwd), 'git');
+});
+
+// ── Marketing episode media (2026-12-03) ─────────────────────────────────────
+// 30 days added 5.9 GB to the repository, 94% of it PNG, WAV and JPG in the episode folders under
+// docs/마케팅. New bytes there now stay in the shared working copy and the Drive archive.
+const EPISODE_BLOCKED = [
+  'docs/마케팅/LAB_가_20261203/표지.png',
+  'docs/마케팅/LAB_가_20261203/remotion/public/vo/s1.WAV',
+  'docs/마케팅/synkbrief_나_20261203/컷/01.Jpeg',
+  'docs/마케팅/yuhobuilds_다_20261203/remotion/public/img/a.jpg',
+  'docs/마케팅/PULSE_라_20261203/모델/b.webp',
+  'docs/마케팅/PATH_마_20261203/c.avif',
+  'docs/마케팅/프로필점검_바_20261203/d.mp3',
+  'docs/마케팅/LAB_사_20261203/소리/e.M4A',
+  'docs/마케팅/LAB_사_20261203/소리/f.flac',
+  // Lookalikes of the two allowed folders stay blocked.
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/imgx/a.png',
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/a.png',
+  'docs/마케팅/yuhobuilds_세션공유_20261017/remotion/output/a.wav',
+];
+const EPISODE_ALLOWED = [
+  // Sources, ledgers and fonts inside an episode (tests/편틀.test.js compares the tracked fonts).
+  'docs/마케팅/LAB_가_20261203/remotion/public/fonts/SUIT-Variable.woff2',
+  'docs/마케팅/LAB_가_20261203/remotion/public/fonts/Pretendard.ttf',
+  'docs/마케팅/LAB_가_20261203/컷표.json',
+  'docs/마케팅/LAB_가_20261203/기록.jsonl',
+  'docs/마케팅/LAB_가_20261203/기획.md',
+  'docs/마케팅/LAB_가_20261203/대본.txt',
+  'docs/마케팅/LAB_가_20261203/remotion/src/Root.tsx',
+  'docs/마케팅/LAB_가_20261203/remotion/src/scene.ts',
+  'docs/마케팅/LAB_가_20261203/remotion/render.mjs',
+  'docs/마케팅/LAB_가_20261203/만들기.cjs',
+  'docs/마케팅/LAB_가_20261203/도구.js',
+  // Folders that are not episodes, and media outside docs/마케팅.
+  'docs/마케팅/맞춤도구/아이콘.png',
+  'docs/마케팅/제작양식/예시.jpg',
+  'docs/마케팅/온라인마케팅지도/표지.webp',
+  'docs/마케팅/현지화/안내.wav',
+  'docs/마케팅/표지.png',
+  'docs/마케팅/LAB표현소개_아맞다_20260927/컷.png',
+  'docs/홍보물/LAB_가/표지.png',
+  // The two allowed folders: conditional-qa inputs and the public casting site.
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/m01/wall.webp',
+  'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/m02/face.png',
+  'docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/full-a.wav',
+];
+
+/** Paths the fixture's .gitignore hides, asked before they are staged. */
+function ignoredPaths(f, names) {
+  const result = spawnSync('git', ['-c', 'core.quotepath=false', 'check-ignore', '-z', '--stdin'], {
+    cwd: f.root, env: f.env, input: names.join('\0') + '\0', windowsHide: true, stdio: ['pipe', 'pipe', 'pipe'],
+  });
+  assert.ok(result.status === 0 || result.status === 1, result.stderr.toString('utf8'));
+  return new Set(result.stdout.toString('utf8').split('\0').filter(Boolean));
+}
+
+test('episode media: the real .gitignore hides exactly what the policy blocks, and a forced add is still stopped', async t => {
+  const f = fixture(t, {}, { '.gitignore': fs.readFileSync(path.resolve(__dirname, '../.gitignore')) });
+  for (const name of [...EPISODE_BLOCKED, ...EPISODE_ALLOWED]) f.write(name, `fixture bytes for ${name}\n`);
+  // The older rule for the casting site's webp files (10-20) is stricter than the gate; leave it out of the comparison.
+  const compared = [...EPISODE_BLOCKED, ...EPISODE_ALLOWED].filter(name => !name.endsWith('/wall.webp'));
+  const ignored = ignoredPaths(f, compared);
+  for (const name of compared) {
+    assert.equal(ignored.has(name), generatedKind(name, POLICY) === 'marketing-media', name);
+  }
+  // A plain add of the whole tree stages the sources and fonts but none of the new media.
+  f.git(['add', '--', 'docs']);
+  const plain = await f.check();
+  assert.equal(plain.ok, true, JSON.stringify(plain.violations));
+  // `git add -f` is the only way in, and the check stops it with the archive guidance.
+  f.git(['add', '-f', '--', ...EPISODE_BLOCKED, 'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/m01/wall.webp']);
+  const forced = await f.check();
+  assert.equal(forced.ok, false);
+  assert.deepEqual(forced.violations.map(row => row.path).sort(), [...EPISODE_BLOCKED].sort());
+  assert.ok(forced.violations.every(row => row.code === 'marketing-media'));
+  for (const words of [/공용 작업본/, /Google Drive 원본창고/, /node tools\/예약사본\.js 넘기기 --실행/]) {
+    assert.match(forced.violations[0].message, words);
+  }
+});
+
+test('episode media: unchanged originals and a renamed episode pass, re-baked bytes are blocked in index and range', async t => {
+  const voice = 'docs/마케팅/LAB_가_20261201/remotion/public/vo/s1.wav';
+  const f = fixture(t, {}, { [voice]: Buffer.alloc(32, 1), 'docs/마케팅/LAB_가_20261201/표지.png': Buffer.alloc(16, 2) });
+  const base = f.git(['rev-parse', 'HEAD']);
+  // Editing a source next to existing media leaves the media untouched.
+  f.write('docs/마케팅/LAB_가_20261201/컷표.json', '{"cut":1}\n');
+  f.git(['add', '--', 'docs/마케팅/LAB_가_20261201/컷표.json']);
+  assert.equal((await f.check()).ok, true);
+  // Renaming the episode folder moves bytes the base already stores, so nothing new enters Git.
+  f.git(['mv', 'docs/마케팅/LAB_가_20261201', 'docs/마케팅/LAB_가_20261203']);
+  const moved = await f.check();
+  assert.equal(moved.ok, true, JSON.stringify(moved.violations));
+  assert.equal(moved.newBlobs, 1, 'only the edited cut sheet is new');
+  f.git(['commit', '-q', '-m', 'rename the episode']);
+  assert.equal((await f.check({ base, head: 'HEAD' })).ok, true);
+  // Re-baked audio is new bytes at a tracked path.
+  const renamed = f.git(['rev-parse', 'HEAD']), rebakedVoice = voice.replace('_20261201', '_20261203');
+  f.write(rebakedVoice, Buffer.alloc(32, 9));
+  f.git(['add', '--', rebakedVoice]);
+  const rebaked = await f.check();
+  assert.deepEqual(rebaked.violations.map(row => [row.path, row.code]), [[rebakedVoice, 'marketing-media']]);
+  // Committed and restored again before the push: the range still sees the bytes that passed through.
+  f.git(['commit', '-q', '-m', 're-bake the voice']);
+  f.git(['checkout', renamed, '--', rebakedVoice]);
+  f.git(['commit', '-q', '-m', 'restore the voice']);
+  assert.equal(f.git(['diff', '--name-only', renamed, 'HEAD']), '');
+  const range = await f.check({ base: renamed, head: 'HEAD' });
+  assert.deepEqual(range.violations.map(row => [row.path, row.code]), [[rebakedVoice, 'marketing-media']]);
+});
+
+test('episode media: an exact path and SHA-256 exception admits one approved original only', async t => {
+  const name = 'docs/마케팅/PULSE_가_20261203/승인/원본.png', bytes = Buffer.from('approved episode original');
+  const sha256 = crypto.createHash('sha256').update(bytes).digest('hex');
+  const f = fixture(t, { exceptions: [{ path: name, sha256, reason: 'Approved irreplaceable episode original' }] });
+  f.write(name, bytes);
+  f.git(['add', '--', name]);
+  const accepted = await f.check();
+  assert.equal(accepted.ok, true);
+  assert.equal(accepted.exemptBlobs, 1);
+  f.write(name, 'different bytes');
+  f.git(['add', '--', name]);
+  assert.deepEqual((await f.check()).violations.map(row => row.code), ['marketing-media']);
+});
+
+test('episode media rule: strict when present, absent in policies written before 2026-12-03', () => {
+  const withRule = changes => ({ ...structuredClone(POLICY), marketingMedia: { ...structuredClone(POLICY.marketingMedia), ...changes } });
+  assert.doesNotThrow(() => validatePolicy(withRule({})));
+  const { marketingMedia, ...older } = structuredClone(POLICY);
+  assert.ok(marketingMedia);
+  assert.equal(generatedKind('docs/마케팅/LAB_가/a.png', validatePolicy(older)), null);
+  for (const bad of [
+    { allowedPathPrefixes: ['docs/마케팅/LAB_가/'] },          // a whole episode
+    { allowedPathPrefixes: ['docs/마케팅/'] },
+    { allowedPathPrefixes: ['docs/홍보물/LAB_가/img/'] },       // outside the directory
+    { allowedPathPrefixes: ['docs/마케팅/LAB_가/img'] },        // not a folder
+    { allowedPathPrefixes: ['docs/마케팅/LAB_*/img/'] },        // a wildcard
+    { folderPrefixes: ['LAB_/'] }, { folderPrefixes: ['LAB_*'] }, { folderPrefixes: [''] }, { folderPrefixes: ['LAB_', 'LAB_'] },
+    { extensions: ['.PNG'] }, { extensions: ['png'] },
+    { directory: 'docs/마케팅/' }, { directory: '../docs' },
+    { extra: [] },
+  ]) assert.throws(() => validatePolicy(withRule(bad)), /marketingMedia/, JSON.stringify(bad));
+  assert.throws(() => validatePolicy({ ...structuredClone(POLICY), marketingMedia: null }), /marketingMedia/);
+});
+
+test('episode media: the text report names the archive guidance once', t => {
+  const f = fixture(t);
+  for (const name of ['docs/마케팅/LAB_가/a.png', 'docs/마케팅/LAB_가/b.wav']) f.write(name, name);
+  f.git(['add', '--', 'docs']);
+  const out = spawnSync(process.execPath, [SCRIPT, '--cached'], { cwd: f.root, env: f.env, encoding: 'utf8', windowsHide: true });
+  assert.equal(out.status, 1, out.stderr);
+  assert.match(out.stdout, /marketing-media: docs\/마케팅\/LAB_가\/a\.png/);
+  assert.match(out.stdout, /marketing-media: docs\/마케팅\/LAB_가\/b\.wav/);
+  assert.equal(out.stdout.split('예약사본.js 넘기기').length - 1, 1);
 });

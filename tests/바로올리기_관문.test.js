@@ -539,7 +539,9 @@ test('가볍게: D: Claude 세션 사본은 빼지 않고, D: Codex 사본은 �
 });
 
 test('가볍게: docs/마케팅은 소리·그림만 빼고, 되살림은 폴더 안 파일까지, 다시 구운 파일은 올리기가 꺼내 올린다', async (t) => {
-  const 판 = 새판(t, { 파일: {
+  // 재꺼내기 장치 자체를 보는 시험이다. 12-03부터 편 폴더(LAB_ 등)의 새 소리·그림 바이트는 저장 용량 검사가 막으므로(바로 아래 시험)
+  // 여기서는 그 규칙만 끈 정책으로 장치를 본다. 장치는 편 밖 마케팅 미디어와 허용 자리에서 그대로 쓰인다.
+  const 판 = 새판(t, { 정책고침: { marketingMedia: { ...정책.marketingMedia, folderPrefixes: [] } }, 파일: {
     'docs/마케팅/LAB_가/remotion/public/vo/s1.wav': Buffer.alloc(10, 1), 'docs/마케팅/LAB_가/remotion/public/vo/s1.json': '{"t":1}\n',
     'docs/마케팅/LAB_가/표지.PNG': Buffer.alloc(10, 2), 'docs/마케팅/LAB_나/기획.md': '기획\n', 'docs/마케팅/LAB_나/컷.jpg': Buffer.alloc(10, 3),
     'docs/마케팅/LAB_나/혼합.PnG': Buffer.alloc(10, 4),
@@ -570,6 +572,39 @@ test('가볍게: docs/마케팅은 소리·그림만 빼고, 되살림은 폴더
   assert.equal(되.결과, '되살림', JSON.stringify(되));
   assert.ok(워.있나('docs/마케팅/LAB_나/컷.jpg'));
   assert.equal(워.있나('docs/마케팅/LAB_가/표지.PNG'), false);
+});
+
+test('가볍게 + 편 미디어 정책(12-03): 다시 구운 편 소리는 꺼내도 올리지 않고, 원고와 편 밖 마케팅 그림은 꺼내 올린다', async (t) => {
+  const 소리 = 'docs/마케팅/LAB_가/remotion/public/vo/s1.wav', 원고 = 'docs/마케팅/LAB_가/remotion/public/vo/s1.json';
+  const 편밖 = 'docs/마케팅/맞춤도구/아이콘.png', 허용 = 'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/m01/face.png';
+  const 판 = 새판(t, { 파일: { [소리]: Buffer.alloc(10, 1), [원고]: '{"t":1}\n', [편밖]: Buffer.alloc(10, 2), [허용]: Buffer.alloc(10, 3) } });
+  판.공용.g('config', 'core.ignorecase', 'false');
+  const 워 = 판.워크트리('wt');
+  const r = await 도구.가볍게({ 저장소: 워.폴더, 실행: true });
+  assert.equal(r.결과, '가볍게 함', JSON.stringify(r));
+  assert.equal(r.파일, 3, '편 안팎의 소리·그림 셋');
+  // 편 VO를 다시 구우면 올리기가 꺼내기는 하지만 저장 용량 검사가 새 바이트를 막는다. 같이 준 원고도 올라가지 않고 origin은 그대로다
+  워.쓰기(소리, Buffer.alloc(12, 9));
+  워.쓰기(원고, '{"t":2}\n');
+  const 막힘 = await 도구.올리기({ 저장소: 워.폴더, 경로들: ['docs/마케팅/LAB_가'], 메시지: 'vo 다시', 실행: true });
+  assert.equal(막힘.결과, '멈춤', JSON.stringify(막힘));
+  assert.ok(막힘.문제.some((x) => x.경로 === 소리 && /marketing-media/.test(x.이유)), JSON.stringify(막힘.문제));
+  assert.match(막힘.이유, /공용 작업본/);
+  assert.match(막힘.이유, /예약사본\.js 넘기기/);
+  assert.deepEqual(판.원격바이트(소리), Buffer.alloc(10, 1));
+  assert.equal(판.원격파일(원고), '{"t":1}\n');
+  // 원고만 고르면 지나간다
+  const 원고만 = await 도구.올리기({ 저장소: 워.폴더, 경로들: [원고], 메시지: 'vo 원고', 실행: true });
+  assert.equal(원고만.결과, '올림', JSON.stringify(원고만));
+  assert.equal(판.원격파일(원고), '{"t":2}\n');
+  assert.deepEqual(판.원격바이트(소리), Buffer.alloc(10, 1));
+  // 편 밖 마케팅 그림과 허용 자리의 그림은 가볍게가 뺀 자리에서 다시 구워도 꺼내 올린다
+  워.쓰기(편밖, Buffer.alloc(12, 8));
+  워.쓰기(허용, Buffer.alloc(12, 7));
+  const 그림 = await 도구.올리기({ 저장소: 워.폴더, 경로들: ['docs/마케팅/맞춤도구', 'docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img'], 메시지: '그림 다시', 실행: true });
+  assert.equal(그림.결과, '올림', JSON.stringify(그림));
+  assert.deepEqual(판.원격바이트(편밖), Buffer.alloc(12, 8));
+  assert.deepEqual(판.원격바이트(허용), Buffer.alloc(12, 7));
 });
 
 // ── 명령줄 ───────────────────────────────────────────────────────────────────

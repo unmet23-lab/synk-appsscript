@@ -5,6 +5,15 @@
   "generatedImageDirectories": ["qa", "qa-output"],
   "generatedImageExtensions": [".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".bmp", ".tif", ".tiff"],
   "excludedBinaryExtensions": [".mp4", ".webm", ".mov", ".zip", ".tar.gz", ".glb"],
+  "marketingMedia": {
+    "directory": "docs/마케팅",
+    "folderPrefixes": ["LAB_", "synkbrief_", "yuhobuilds_", "PULSE_", "PATH_", "프로필점검_"],
+    "extensions": [".png", ".jpg", ".jpeg", ".webp", ".avif", ".wav", ".mp3", ".m4a", ".flac"],
+    "allowedPathPrefixes": [
+      "docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/",
+      "docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/"
+    ]
+  },
   "derivedImageRules": [
     {
       "directory": "docs/캐릭터/표정교정_20261011",

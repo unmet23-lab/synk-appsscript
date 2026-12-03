@@ -378,6 +378,86 @@ docs/마케팅/LAB_관용구퀴즈3_20261019/판/판1_074138.png
 /experiences/synk-world-app/qa/costume-usability-20261010/*/
 /experiences/synk-world-app/qa/world-personalization-20261013/*/
 /experiences/word-magic/qa/nonvoice-shop-focus-20261009/*/
+# 2026-12-03(유호님 「전부 다 부탁해」): 마케팅 편 폴더(LAB_, synkbrief_, yuhobuilds_, PULSE_, PATH_, 프로필점검_)의 새 그림과 소리는 Git에 넣지 않는다.
+# 30일 동안 저장소가 5.9GB 늘었고 그 94%가 이 편 폴더의 PNG, WAV, JPG였다. 원본은 공용 작업본에 두면 창고.py가 Google Drive 원본창고로 매일 백업하고,
+# 워크트리에서 만든 파일은 tools/예약사본.js 넘기기가 공용 작업본으로 옮긴다. 이미 추적하는 파일은 계속 추적되며, 그 파일의 새 바이트와 git add -f는
+# tools/git-storage-check.cjs(정책 marketingMedia)가 막는다. 원고, 코드, 장부(md, json, tsx 등)와 글꼴(ttf, woff2), 편 밖 폴더(맞춤도구, 제작양식,
+# 온라인마케팅지도, 현지화)는 그대로 추적한다. 이 블록은 아래 10-20 폴더별 규칙보다 앞에 둔다. 그 규칙이 아래에서 다시 무시하는 자리(PULSE site의 webp, mp3 등)를
+# 이 블록의 ! 예외가 풀지 않게 하기 위해서다.
+/docs/마케팅/LAB_*/**/*.[pP][nN][gG]
+/docs/마케팅/LAB_*/**/*.[jJ][pP][gG]
+/docs/마케팅/LAB_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/LAB_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/LAB_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/LAB_*/**/*.[wW][aA][vV]
+/docs/마케팅/LAB_*/**/*.[mM][pP]3
+/docs/마케팅/LAB_*/**/*.[mM]4[aA]
+/docs/마케팅/LAB_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/synkbrief_*/**/*.[pP][nN][gG]
+/docs/마케팅/synkbrief_*/**/*.[jJ][pP][gG]
+/docs/마케팅/synkbrief_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/synkbrief_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/synkbrief_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/synkbrief_*/**/*.[wW][aA][vV]
+/docs/마케팅/synkbrief_*/**/*.[mM][pP]3
+/docs/마케팅/synkbrief_*/**/*.[mM]4[aA]
+/docs/마케팅/synkbrief_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/yuhobuilds_*/**/*.[pP][nN][gG]
+/docs/마케팅/yuhobuilds_*/**/*.[jJ][pP][gG]
+/docs/마케팅/yuhobuilds_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/yuhobuilds_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/yuhobuilds_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/yuhobuilds_*/**/*.[wW][aA][vV]
+/docs/마케팅/yuhobuilds_*/**/*.[mM][pP]3
+/docs/마케팅/yuhobuilds_*/**/*.[mM]4[aA]
+/docs/마케팅/yuhobuilds_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/PULSE_*/**/*.[pP][nN][gG]
+/docs/마케팅/PULSE_*/**/*.[jJ][pP][gG]
+/docs/마케팅/PULSE_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/PULSE_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/PULSE_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/PULSE_*/**/*.[wW][aA][vV]
+/docs/마케팅/PULSE_*/**/*.[mM][pP]3
+/docs/마케팅/PULSE_*/**/*.[mM]4[aA]
+/docs/마케팅/PULSE_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/PATH_*/**/*.[pP][nN][gG]
+/docs/마케팅/PATH_*/**/*.[jJ][pP][gG]
+/docs/마케팅/PATH_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/PATH_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/PATH_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/PATH_*/**/*.[wW][aA][vV]
+/docs/마케팅/PATH_*/**/*.[mM][pP]3
+/docs/마케팅/PATH_*/**/*.[mM]4[aA]
+/docs/마케팅/PATH_*/**/*.[fF][lL][aA][cC]
+/docs/마케팅/프로필점검_*/**/*.[pP][nN][gG]
+/docs/마케팅/프로필점검_*/**/*.[jJ][pP][gG]
+/docs/마케팅/프로필점검_*/**/*.[jJ][pP][eE][gG]
+/docs/마케팅/프로필점검_*/**/*.[wW][eE][bB][pP]
+/docs/마케팅/프로필점검_*/**/*.[aA][vV][iI][fF]
+/docs/마케팅/프로필점검_*/**/*.[wW][aA][vV]
+/docs/마케팅/프로필점검_*/**/*.[mM][pP]3
+/docs/마케팅/프로필점검_*/**/*.[mM]4[aA]
+/docs/마케팅/프로필점검_*/**/*.[fF][lL][aA][cC]
+# 예외: 아래 두 자리는 이 블록이 새로 가리지 않는다(시험 입력과 공개 사이트 자산, tools/conditional-qa/tested-tree.json). 폴더째 !로 풀면 위쪽의 .env, *password*, *.mp4
+# 무시까지 풀리므로 이 블록의 확장자로만 좁힌다. 지금은 두 자리 모두 그 편의 .gitignore(site/, remotion/.gitignore의 out)가 폴더째 가려 Git 밖이다.
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[pP][nN][gG]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[jJ][pP][gG]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[jJ][pP][eE][gG]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[wW][eE][bB][pP]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[aA][vV][iI][fF]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[wW][aA][vV]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[mM][pP]3
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[mM]4[aA]
+!/docs/마케팅/PULSE_AI모델_캐스팅_20260930/site/img/**/*.[fF][lL][aA][cC]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[pP][nN][gG]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[jJ][pP][gG]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[jJ][pP][eE][gG]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[wW][eE][bB][pP]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[aA][vV][iI][fF]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[wW][aA][vV]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[mM][pP]3
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[mM]4[aA]
+!/docs/마케팅/yuhobuilds_세션공유_20261017/remotion/out/**/*.[fF][lL][aA][cC]
 # 2026-10-20(유호님 승인): 아래 제작 폴더의 그림·소리 원본은 원본창고(Google Drive 77yuhbs)가 매일 보관하므로 미추적 목록에서 가린다.
 # 원본창고 창고.py는 무시 규칙과 상관없이 미추적 미디어를 올린다. 추적 중인 미디어가 있는 폴더는 넣지 않았다(새 그림을 커밋하는 곳).
 /docs/라디오/곡제목교체_20261005/**/*.jpg

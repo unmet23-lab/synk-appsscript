@@ -143,11 +143,50 @@ function exactPath(value) {
     && value.split('/').every(part => part && part !== '.' && part !== '..');
 }
 
+// Marketing episode media (2026-12-03): new image and audio bytes in the episode folders under
+// docs/마케팅 stay outside Git. The shared working copy keeps them and the Drive archive backs them up.
+const MARKETING_MEDIA_GUIDE = '편 폴더의 새 그림과 소리는 Git에 넣지 않는다. 원본은 공용 작업본의 같은 자리에 두면 창고.py가 '
+  + 'Google Drive 원본창고로 매일 백업하고, 워크트리에서 만든 파일은 `node tools/예약사본.js 넘기기 --실행`이 공용 작업본으로 옮긴다. '
+  + '원고와 코드, 장부만 커밋하고, 이미 추적하던 파일을 다시 구웠다면 그 파일은 이번 커밋에서 뺀다(docs/_ops/github-storage/README.md).';
+
+function validateMarketingMedia(rule, extension) {
+  if (!rule || Array.isArray(rule) || typeof rule !== 'object'
+    || Object.keys(rule).sort().join(',') !== 'allowedPathPrefixes,directory,extensions,folderPrefixes'
+    || !exactPath(rule.directory)) throw new Error('Invalid marketingMedia rule');
+  const list = (key, predicate) => {
+    const items = rule[key];
+    if (!Array.isArray(items) || items.some(item => typeof item !== 'string' || !predicate(item))
+      || new Set(items).size !== items.length) throw new Error(`Invalid marketingMedia ${key}`);
+  };
+  list('folderPrefixes', item => item.length > 0 && !/[\\/\0*?\[\]{}]/.test(item) && item !== '.' && item !== '..');
+  list('extensions', extension);
+  // An allowance names a folder inside one episode, never a whole episode or the whole directory.
+  const depth = rule.directory.split('/').length + 2;
+  list('allowedPathPrefixes', item => item.endsWith('/') && exactPath(item.slice(0, -1))
+    && item.startsWith(`${rule.directory}/`) && item.slice(0, -1).split('/').length >= depth);
+}
+
+// Blocks by lower case so a renamed extension or folder cannot slip through; allowances match exactly.
+function marketingMediaPath(name, rule) {
+  const exact = name.normalize('NFC'), lower = exact.toLowerCase();
+  const root = `${rule.directory.normalize('NFC').toLowerCase()}/`;
+  if (!lower.startsWith(root)) return false;
+  const rest = lower.slice(root.length), slash = rest.indexOf('/');
+  if (slash <= 0) return false;
+  const folder = rest.slice(0, slash);
+  return rule.folderPrefixes.some(prefix => folder.startsWith(prefix.normalize('NFC').toLowerCase()))
+    && rule.extensions.some(ext => lower.endsWith(ext))
+    && !rule.allowedPathPrefixes.some(prefix => exact.startsWith(prefix.normalize('NFC')));
+}
+
 function validatePolicy(value) {
   if (!value || Array.isArray(value) || typeof value !== 'object') throw new Error('Policy must be an object');
   const keys = ['version', 'maxBlobBytes', 'maxTotalBytes', 'generatedImageDirectories', 'generatedImageExtensions',
     'excludedBinaryExtensions', 'derivedImageRules', 'generatedImageExceptions', 'exceptions'];
-  if (Object.keys(value).some(key => !keys.includes(key)) || keys.some(key => !(key in value))) {
+  // marketingMedia arrived on 2026-12-03. A policy committed before it (an older range head, or the
+  // HEAD GitHub백업 reads) stays readable and simply has no episode rule; a present rule is strict.
+  const optional = ['marketingMedia'];
+  if (Object.keys(value).some(key => !keys.includes(key) && !optional.includes(key)) || keys.some(key => !(key in value))) {
     throw new Error('Policy fields are missing or unrecognized');
   }
   if (value.version !== 1) throw new Error('Unsupported storage policy version');
@@ -164,6 +203,7 @@ function validatePolicy(value) {
   strings('generatedImageExtensions', extension);
   strings('excludedBinaryExtensions', extension);
   strings('generatedImageExceptions', exactPath);
+  if ('marketingMedia' in value) validateMarketingMedia(value.marketingMedia, extension);
   if (!Array.isArray(value.derivedImageRules)) throw new Error('Invalid derivedImageRules');
   const ruleDirectories = new Set();
   for (const rule of value.derivedImageRules) {
@@ -342,6 +382,7 @@ function generatedKind(name, policy) {
       || rule.preservedTerms.some(term => filename.includes(term.toLowerCase()));
     if (!preserved && rule.suffixes.some(suffix => filename.endsWith(suffix.toLowerCase()))) return 'derived-image';
   }
+  if (policy.marketingMedia && marketingMediaPath(name, policy.marketingMedia)) return 'marketing-media';
   if (policy.excludedBinaryExtensions.some(ext => lower.endsWith(ext))) return 'excluded-binary';
   return null;
 }
@@ -413,8 +454,13 @@ async function checkRepository(options, repo = process.cwd(), env = process.env)
       }
     }
     const kind = generatedKind(row.path, policy);
-    if (kind) violations.push({ code: kind, path: row.path, oid: row.oid, bytes: item.bytes,
-      message: 'Keep generated media in verified external storage; commit its source and recovery manifest, or a precise approved-original exception.' });
+    // Episode media blocks new bytes only. Bytes the base snapshot already stores, such as a renamed
+    // episode folder, add nothing; the snapshot (not the optional history walk) decides, so the verdict
+    // stays the same with or without the walk.
+    if (kind === 'marketing-media' && snapshot.ids.has(row.oid)) { /* existing bytes at a new path */ }
+    else if (kind) violations.push({ code: kind, path: row.path, oid: row.oid, bytes: item.bytes,
+      message: kind === 'marketing-media' ? MARKETING_MEDIA_GUIDE
+        : 'Keep generated media in verified external storage; commit its source and recovery manifest, or a precise approved-original exception.' });
     if (newBlobs.has(row.oid) && item.bytes > policy.maxBlobBytes) {
       violations.push({ code: 'blob-bytes', path: row.path, oid: row.oid, bytes: item.bytes, limit: policy.maxBlobBytes,
         message: 'New Git blob exceeds the individual byte limit.' });
@@ -453,6 +499,7 @@ async function main(argv = process.argv.slice(2)) {
       process.stdout.write(`Policy: ${result.policySource}\n`);
       for (const warning of result.warnings) process.stdout.write(`Warning: ${warning}\n`);
       for (const row of result.violations) process.stdout.write(`  ${row.code}: ${row.path || '(all new blobs)'} (${row.bytes} bytes${row.limit ? `; limit ${row.limit}` : ''})\n`);
+      for (const message of new Set(result.violations.map(row => row.message))) process.stdout.write(`  -> ${message}\n`);
     }
     return result.ok ? 0 : 1;
   } catch (error) {
@@ -463,4 +510,4 @@ async function main(argv = process.argv.slice(2)) {
 }
 
 if (require.main === module) main().then(code => { process.exitCode = code; }, error => { console.error(error.message); process.exitCode = 2; });
-module.exports = { checkRepository, generatedKind, gitExecutable, main, parseArgs, validatePolicy, privateSourceReason };
+module.exports = { checkRepository, generatedKind, gitExecutable, main, parseArgs, validatePolicy, privateSourceReason, MARKETING_MEDIA_GUIDE };

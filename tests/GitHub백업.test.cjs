@@ -5,7 +5,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const os = require('node:os');
 const { execFileSync } = require('node:child_process');
-const { inspectRepository, remoteIdentity, codeContentReason, acquireLock, requestArchiveTransfer, onlyArchiveTransferPending, deferNewSinceApply,
+const { inspectRepository, inspectNewObjects, remoteIdentity, codeContentReason, acquireLock, requestArchiveTransfer, onlyArchiveTransferPending, deferNewSinceApply,
   replaceFile, oneDriveBackupEnabled, PREFIX } = require('../tools/GitHub백업.cjs');
 function fixture(t) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'github-backup-test-'));
@@ -53,6 +53,16 @@ test('a media blob added and removed in unpublished history still blocks the ent
   assert.equal(result.status, 'attention');
   assert.equal(result.refs[0].check.violations[0].code, 'excluded-binary');
   assert.equal(f.calls.some(args => args[0] === 'push'), false);
+});
+test('new marketing episode media in unpublished history is held back by the same storage rule (2026-12-03)', t => {
+  // The working-copy policy is passed in: inspectRepository reads HEAD's policy, which predates the rule until it is committed.
+  const f = fixture(t), policy = JSON.parse(fs.readFileSync(path.join(__dirname, '..', 'tools', 'git-storage-policy.json'), 'utf8'));
+  fs.mkdirSync(path.join(f.repo, 'docs', '마케팅', 'LAB_가', 'vo'), { recursive: true });
+  const voice = f.commit('docs/마케팅/LAB_가/vo/s1.wav', 'synthetic voice fixture');
+  assert.deepEqual(inspectNewObjects(f.git, voice, [f.base], policy).violations.map(row => [row.code, row.path]),
+    [['marketing-media', 'docs/마케팅/LAB_가/vo/s1.wav']]);
+  const sheet = f.commit('docs/마케팅/LAB_가/컷표.json', '{"cut":1}\n');
+  assert.deepEqual(inspectNewObjects(f.git, sheet, [voice], policy).violations, []);
 });
 test('secret-bearing text fails closed and never copies its bytes into diagnostic output', t => {
   const f = fixture(t), secret = 'synthetic-private-value';

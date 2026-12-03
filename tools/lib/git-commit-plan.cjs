@@ -6,7 +6,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { spawnSync } = require('child_process');
 const 잠금도구 = require('../git잠금.js');
-const { checkRepository } = require('../git-storage-check.cjs');
+const { checkRepository, MARKETING_MEDIA_GUIDE } = require('../git-storage-check.cjs');
 const 공개검사 = require('../공개검사.js');
 
 const { 공용문서, 맞춰붙일문서, 장부꼴, 차이한도, 겹침찾기한도, 판머리길이, 짝찾기여유, 영, 위치환경, 좋은결과, 멈춤, 사용법오류, 기본환경, 잠깐, git도구, 저장소찾기, 경로맞추기, 별도인덱스, 날차이읽기, 트리항목들, 블롭읽기, 블롭, 블롭쓰기, 글아닌경로, 조상인가, 꼬리없는공용가지, 바로올리기안내, git버전확인, 글로, 바이트로, 보이게, 이진인가, 줄나누기, 줄잇기, 줄바꿈채우기, 줄차이, 마이어스, 조각나누기, 조각만들기, 고름읽기, 고름맞추기, 조각얹기, 줄끝맞추기, 줄셈, 셈빼기, 셈더하기, 넘는줄, 줄셈검사, 뚜렷한줄, 맞닿은겹침, 더한줄자리, 고친줄걷기, 자리맞춰붙이기, 장부덧붙이기, 판머리, 다른판줄, 갈린곳, 공용문서인가, 조각보기, 메시지만들기, 공용인덱스항목, 남의스테이징, 잠금기다리기, 공용인덱스맞추기, 작업본맞추기 } = require('./git-commit-core.cjs');
@@ -295,7 +295,7 @@ async function 올릴판검사(git, 저장, 저장소, 바탕, 계획, { 줄끝�
   try {
     const r = await checkRepository({ base: 바탕, head: 계획.머리 }, 저장소, 기본환경());
     용량 = { 통과: r.ok, 새blob: r.newBlobs, 바이트: r.countedBytes, 위반: r.violations };
-    for (const v of r.violations) 문제.push({ 경로: v.path, 이유: `저장 용량(${v.code}, ${v.bytes}바이트${v.limit ? ` · 한도 ${v.limit}` : ''})` });
+    for (const v of r.violations) 문제.push({ 경로: v.path, 이유: `저장 용량(${v.code}, ${v.bytes}바이트${v.limit ? ` · 한도 ${v.limit}` : ''})`, ...(v.code === 'marketing-media' ? { 편미디어: true } : {}) });
   } catch (e) {
     문제.push({ 이유: `저장 용량 검사를 돌리지 못했다 — ${e.message}` });
   }
@@ -317,7 +317,8 @@ function 공개문제(x) {
 /** 올릴 판 검사에 걸렸을 때의 이유 — 줄끝·공개 검사면 고치는 법을 붙인다 */
 function 검사멈춤이유(문제) {
   return `올릴 판 검사에 걸렸다 — 아무것도 올리지 않았다${문제.some((x) => x.줄끝) ? '(줄끝을 일부러 바꾸는 커밋이면 --줄끝그대로)' : ''}`
-    + `${문제.some((x) => x.공개) ? `. 공개 검사: ${공개검사.고치는법}` : ''}`;
+    + `${문제.some((x) => x.공개) ? `. 공개 검사: ${공개검사.고치는법}` : ''}`
+    + `${문제.some((x) => x.편미디어) ? `. 편 미디어: ${MARKETING_MEDIA_GUIDE}` : ''}`;
 }
 
 /** push한 뒤 로컬 가지에 방금 올린 머리를 「트리는 로컬 그대로」 합친다. origin의 남의 커밋이 바꾼 경로가 모두 로컬과 같을 때만. */
