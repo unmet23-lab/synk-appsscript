@@ -18,6 +18,11 @@ const knownErrors = new Set(['LOGIN','LIMIT','CANCELLED','NO_CLI','FEATURE_EXTRA
   'SUBSCRIPTION_UNVERIFIED','SUBSCRIPTION_FAILED','SUBSCRIPTION_TIMEOUT','SUBSCRIPTION_BILLING_UNVERIFIED','AUTH_CHANGED']);
 const id = value => typeof value === 'string' && /^[A-Za-z0-9_-]{1,128}$/.test(value) && !/sk-|AIza/i.test(value);
 
+// The native Gemini CLI cannot attest the active billing identity before a prompt.
+function supportsNativeSubscriptionText(provider) {
+  return provider === 'claude' || provider === 'openai';
+}
+
 function subscriptionTextEnv(source) {
   const cleaned = employeeEnv(source);
   for (const name of Object.keys(cleaned)) {
@@ -69,32 +74,33 @@ function createSubscriptionText({rows, readConfirmed, detectTools, runtime, root
   function selected(scope) {
     return rows().find(row => row.id === scope.accountId && row.source === 'auto' && row.service === services.get(scope.provider));
   }
+  function sameAccount(scope, expected) {
+    const row = selected(scope);
+    return !!row && !!expected && row.folder === expected.folder && row.email?.toLowerCase() === expected.email?.toLowerCase();
+  }
   async function read(scope) {
     const original = selected(scope);
     const row = original && {...original};
-    if (!row) return {observation:observationFor(scope, null, null, now)};
+    const isAccountCurrent = () => sameAccount(scope, row);
+    if (!row) return {observation:observationFor(scope, null, null, now), isAccountCurrent};
     await detectTools();
     const result = await readConfirmed({...row, byokRead:true});
-    const current = selected(scope);
-    if (!current || current.folder !== row.folder || current.email !== row.email) {
-      return {observation:observationFor(scope, row, {state:'elsewhere'}, now)};
+    if (!isAccountCurrent()) {
+      return {observation:observationFor(scope, row, {state:'elsewhere'}, now), isAccountCurrent};
     }
     const observation = observationFor(scope, row, result, now);
     const proof = observation.state === 'ok' && observation.transportOk ? {
       folder:row.folder, email:row.email?.toLowerCase(), workspace:result?.byok?.workspace, processTag:result?.byok?.processTag
     } : null;
-    return {observation, proof};
+    return {observation, proof, isAccountCurrent};
   }
 
   async function runSubscription({scope, text, isCurrent, proof, evidence}) {
-    if (!proof?.email || scope.provider === 'gemini' ||
+    if (!proof?.email || !supportsNativeSubscriptionText(scope.provider) ||
         normalizeSubscriptionStatus({provider:scope.provider, observation:evidence, now:now()}).kind !== 'healthy') {
       throw error('SUBSCRIPTION_UNVERIFIED');
     }
-    const valid = () => {
-      const row = selected(scope);
-      return isCurrent() && row && row.folder === proof.folder && row.email?.toLowerCase() === proof.email;
-    };
+    const valid = () => isCurrent() && sameAccount(scope, proof);
     if (!valid()) throw error('AUTH_CHANGED');
     const service = services.get(scope.provider);
     const childEnv = {...subscriptionTextEnv(env), ...homeEnv(service, proof.folder)};
@@ -149,7 +155,7 @@ function createSubscriptionText({rows, readConfirmed, detectTools, runtime, root
       const recorded = await recordObservation(scope, receipt.observation);
       if (recorded === false) return {ok:false, code:'SUBSCRIPTION_UNVERIFIED'};
       if (!isCurrent()) return {ok:false, code:'AUTH_CHANGED'};
-      const routed = await runFallback({provider, accountId, requestId, payload:{text}});
+      const routed = await runFallback({provider, accountId, requestId, payload:{text}, isAccountCurrent:receipt.isAccountCurrent});
       if (!isCurrent()) return {ok:false, code:'AUTH_CHANGED'};
       if (routed?.route === 'blocked') {
         // A send whose cost could not be written must not look like a plain retry case.
@@ -173,4 +179,4 @@ function createSubscriptionText({rows, readConfirmed, detectTools, runtime, root
   return {askText};
 }
 
-module.exports = {createSubscriptionText, publishBoardRead, subscriptionTextEnv, tracksService};
+module.exports = {createSubscriptionText, publishBoardRead, subscriptionTextEnv, tracksService, supportsNativeSubscriptionText};

@@ -33,8 +33,13 @@ function readConsent(readPolicy, {memberId, provider}) {
 }
 
 function createFallbackEngine({vault, ledger, controlStore, readSubscription, readPolicy,
-  providers, now = Date.now, notify = () => {}, ensurePaidReady}) {
+  providers, now = Date.now, notify = () => {}, ensurePaidReady, supportsSubscription = () => true}) {
   const routing = createRoutingState({controlStore, readSubscription, now});
+  function route(scope, token) {
+    const decision = routing.observe(scope, token);
+    return decision.route === 'subscription' && !supportsSubscription(scope.provider)
+      ? blocked('SUBSCRIPTION_UNVERIFIED') : decision;
+  }
   function emit({memberId, provider}, detail) {
     try { Promise.resolve(notify(memberId, {provider, ...detail})).catch(() => {}); }
     catch { /* Notification delivery cannot undo a reservation or a breaker. */ }
@@ -56,7 +61,7 @@ function createFallbackEngine({vault, ledger, controlStore, readSubscription, re
     if (!isScope(scope) || !isId(requestId)) return blocked('invalid_request');
     const ticket = {memberId, requestId};
     try {
-      const decision = routing.observe(scope);
+      const decision = route(scope);
       if (decision.route === 'subscription') {
         const claim = await ledger.claimSubscription(ticket);
         return claim.ok ? decision : blocked('duplicate_request');
@@ -103,7 +108,7 @@ function createFallbackEngine({vault, ledger, controlStore, readSubscription, re
           return null;
         }
         const token = randomUUID();
-        const finalDecision = routing.observe(scope, token);
+        const finalDecision = route(scope, token);
         if (finalDecision.route !== 'eligible') {
           refusal = finalDecision;
           return null;

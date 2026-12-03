@@ -16,7 +16,7 @@ const enabled = {enabledProviders: ['openai'], limits};
 const disabled = {enabledProviders: [], limits};
 function deferred() { let done; const wait = new Promise(resolve => { done = resolve; }); return {wait, done}; }
 
-function setup(t) {
+function setup(t, supportsSubscription) {
   const db = new DatabaseSync(':memory:');
   t.after(() => db.close());
   const state = {owner: 'member-A', tick: Date.UTC(2026, 10, 30), protected: true, ready: () => true};
@@ -32,7 +32,7 @@ function setup(t) {
     prepare(value) { return {request: {value}, rates, maxTokens}; },
     async execute({key}) { paid.push(key); return {value: 'synthetic reply', usage: {inputTokens: 3, outputTokens: 2}}; },
   }};
-  const open = () => createSolioByokHost({db, safeStorage, providers, platform: 'win32', now: () => state.tick,
+  const open = () => createSolioByokHost({db, safeStorage, providers, platform: 'win32', now: () => state.tick, supportsSubscription,
     getMemberId: () => state.owner, ensureSafeStorageReady: () => state.ready(),
     onEvent: (member, event) => events.push({member, event})});
   const host = open();
@@ -307,4 +307,63 @@ test('healthy subscription and non-enrolled routes continue when the key-store r
   assert.equal((await host.run(request('free healthy'))).route, 'subscription');
   host.setPolicy(disabled);
   assert.equal((await host.run(request('free disabled'))).route, 'subscription');
+});
+
+test('Gemini 구독 거절 뒤 같은 ID로 확인된 소진을 한 번만 정산하고 복귀 확인 후 추가 영수증을 남기지 않는다', async t => {
+  const {db, host, state, providers, paid} = setup(t, provider => provider !== 'gemini');
+  providers.gemini = providers.openai;
+  const key = 'AIza' + 'g'.repeat(35);
+  await host.registerKey('gemini', key);
+  host.setPolicy({enabledProviders:['gemini'], limits});
+  const scope = {provider:'gemini', accountId:'gemini-fixture'};
+  const run = requestId => host.run({...scope, requestId, payload:'시험'});
+  const receipts = () => db.prepare('SELECT count(*) AS n FROM solio_byok_receipt').get().n;
+  const reset = state.tick + 60_000;
+  function observe(remaining, status = 'ok') {
+    const resetsAt = remaining === 1 ? null : reset;
+    assert.ok(host.recordObservation({...scope,observation:{memberId:state.owner,accountId:scope.accountId,service:'gemini',
+      source:'auto', state:status, stateAt:state.tick, transportOk:status === 'ok',
+      live:{readAt:state.tick,weekly:{usedPercent:(1-remaining)*100,resetsAt}},
+      geminiGroups:[{name:'Gemini Models',buckets:[{window:'weekly',remaining_fraction:remaining,
+        reset_time:resetsAt && new Date(resetsAt).toISOString()}]}]}}));
+  }
+  observe(1);
+  assert.equal((await run('retry')).reason, 'SUBSCRIPTION_UNVERIFIED');
+  for (const [status, reason] of [['needs-login','subscription_auth'],['error','subscription_transient']]) {
+    state.tick++;
+    observe(0,status);
+    assert.equal((await run('retry')).reason, reason);
+  }
+  assert.equal(receipts(), 0);
+  state.tick++;
+  observe(0);
+  assert.deepEqual(await run('retry'), {route:'byok',value:'synthetic reply',chargedMicros:5});
+  assert.equal((await run('retry')).reason, 'duplicate_request');
+  state.tick = reset;
+  observe(1);
+  // The route() wrapper holds a healthy Gemini subscription before the confirming-recovery answer.
+  assert.equal((await run('recovered')).reason, 'SUBSCRIPTION_UNVERIFIED');
+  state.tick += 30_000;
+  observe(1);
+  assert.equal((await run('recovered')).reason, 'SUBSCRIPTION_UNVERIFIED');
+  assert.equal(receipts(), 1);
+  assert.deepEqual(paid, [key]);
+});
+
+test('선택 계정이 보내기 전에 바뀌고 예약을 풀지 못하면 account_changed로 덮지 않고 release_pending을 돌려준다', async t => {
+  const {db, host, connect, paid, providers} = setup(t);
+  await connect();
+  let selected = true;
+  const prepare = providers.openai.prepare;
+  providers.openai.prepare = value => {
+    // The row moves after the reservation is written, and the release write then fails.
+    selected = false;
+    db.exec(`CREATE TRIGGER fixture_block_release BEFORE UPDATE ON solio_byok_receipt
+      BEGIN SELECT RAISE(ABORT,'fixture_release_failure'); END`);
+    return prepare(value);
+  };
+  const reply = await host.run({...request('held'), isAccountCurrent: () => selected});
+  assert.deepEqual(reply, {route: 'blocked', reason: 'release_pending'});
+  assert.deepEqual(paid, []);
+  assert.equal(db.prepare("SELECT count(*) AS n FROM solio_byok_receipt WHERE phase='reserved'").get().n, 1);
 });

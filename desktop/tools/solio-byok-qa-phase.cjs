@@ -5,6 +5,8 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const assert = require('node:assert/strict');
+const {DatabaseSync} = require('node:sqlite');
+const {isDeepStrictEqual} = require('node:util');
 const {app, BrowserWindow, ipcMain, session, protocol, safeStorage} = require('electron');
 const {PLATFORM_ENTRY} = require('./catalog.cjs');
 const {preferences, assertSender, nativeContentSecurityPolicy} = require('./security.cjs');
@@ -173,14 +175,18 @@ function start() {
     const root = path.join(profile,'AiSubscriptions');
     const subs = createAiSubscriptions({root,home:profile,env:{},now,spawn:rejectNetwork,fetch:rejectNetwork,
       priceFetch:null,openExternal:rejectNetwork});
-    const service = createSolioByokApp({directory:profile,sessionDataPath:app.getPath('sessionData'),safeStorage,now,subscriptions:()=>subs,
+    const appOptions = {directory:profile,sessionDataPath:app.getPath('sessionData'),safeStorage,now,subscriptions:()=>subs,
       accountStatus:()=>({signedIn:true,account:{synk_user_id:'qa-fixture-member'},sessionGeneration:1}),
       adapters:fakeProviders,readObservation:observation,
-      runSubscription:()=>{calls.subscription++; return '가짜 구독 응답';},
-      onEvent:event=>win.webContents.send('synk:subscriptions-byok-event',event)});
+      onEvent:event=>win.webContents.send('synk:subscriptions-byok-event',event)};
+    const service = createSolioByokApp({...appOptions, runSubscription:()=>{
+      calls.subscription++;
+      return '가짜 구독 응답';
+    }});
+    let ipcService = service;
     ipcMain.handle('synk:subscriptions-byok',(event,action,input)=>{
       assertSender(event,win,PLATFORM_ENTRY,'platform');
-      return service.call(action,input);
+      return ipcService.call(action,input);
     });
     await win.loadURL(PLATFORM_ENTRY);
     const js = code => win.webContents.executeJavaScript(code);
@@ -195,9 +201,9 @@ function start() {
       const state = await ipc('state',row);
       check(step,state.ok === true);
       const call = (action,detail={}) => ipc(action,{...row,stamp:state.stamp,...detail});
-      const ask = async id => {
+      const ask = async (id, stamp=state.stamp) => {
         step = p+'-'+id;
-        const reply = await call('ask',{text:'시험 질문',requestId:p+'-'+id});
+        const reply = await call('ask',{stamp,text:'시험 질문',requestId:p+'-'+id});
         routes.push({provider:p,id,route:reply.route || null,code:reply.code || null}); return reply;
       };
       if (phase === 'prepare') {
@@ -248,6 +254,33 @@ function start() {
         check(p+'-recoveryDelay',firstHealthy.route === 'subscription' && calls.paidFake === paidBeforeRecovery);
         at+=30000;
         check(p+'-return',(await ask('confirmed-healthy')).route === 'subscription');
+        if (p === 'gemini') {
+          // A fresh host on the same QA profile uses the product's dispatch
+          // capabilities. Only the subscription transport override is omitted.
+          const productService = createSolioByokApp(appOptions);
+          const audit = new DatabaseSync(path.join(profile,'solio-byok.sqlite'), {readOnly:true});
+          try {
+            ipcService = productService;
+            const beforeState = await ipc('state',row);
+            check('geminiProductHostRestoresConsentAndKey', beforeState.ok &&
+              beforeState.policy.enabledProviders.includes(p) && beforeState.policy.registeredProviders.includes(p));
+            const receiptCount = audit.prepare('SELECT count(*) AS total FROM solio_byok_receipt');
+            const beforeReceipts = receiptCount.get().total;
+            const beforeCalls = {...calls};
+            const refusal = await ask('recovered-production-subscription',beforeState.stamp);
+            check('geminiProductionSubscriptionRefusedAfterRecovery', refusal.ok === false &&
+              String(refusal.code).toLowerCase() === 'subscription_unverified');
+            const afterState = await call('state',{stamp:beforeState.stamp});
+            check('geminiRefusalWithoutFakeDispatchOrExternalCall', isDeepStrictEqual(calls, beforeCalls));
+            check('geminiRefusalPreservesBudgetAndReservations', afterState.ok &&
+              isDeepStrictEqual(afterState.budget, beforeState.budget) && isDeepStrictEqual(afterState.pending, beforeState.pending));
+            check('geminiRefusalCreatesNoReceipt', beforeReceipts > 0 && receiptCount.get().total === beforeReceipts);
+          } finally {
+            ipcService = service;
+            productService.close();
+            audit.close();
+          }
+        }
       } else {
         const stale = fs.readFileSync(path.join(profile,'fixture-previous-stamp'),'utf8');
         check('expiredDialogCannotRefreshMemberData',(await ipc('state',{...row,stamp:stale})).code === 'account_changed');

@@ -5,9 +5,11 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const {DatabaseSync} = require('node:sqlite');
 const {createSolioByokApp} = require('../src/solio-byok-app.cjs');
+const {createSubscriptionText} = require('../src/byok-fallback-subscription-text.cjs');
 
-function fixture(t) {
+function fixture(t, overrides={}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(),'solio-byok-app-'));
   let id = 'm1', generation = 0, ask = () => ({ok:true});
   const verified = [];
@@ -16,7 +18,7 @@ function fixture(t) {
     subscriptions:()=>({askText:(input,ctx)=>ask(input,ctx)}),
     adapters:{openai:{verifyKey:async key=>{verified.push(key);return true;}}},
     safeStorage:{isEncryptionAvailable:()=>true, encryptString:text=>Buffer.from(text), decryptString:buf=>buf.toString(),
-      getSelectedStorageBackend:()=>'gnome_libsecret'}});
+      getSelectedStorageBackend:()=>'gnome_libsecret'}, ...overrides});
   t.after(()=>{app.close(); fs.rmSync(dir,{recursive:true,force:true});});
   const row = {provider:'openai',accountId:'a-1'};
   const call = (action,input={}) => app.call(action,{...row,...input});
@@ -101,4 +103,41 @@ test('[P2-5] 새 보류 사유는 화면까지 그대로 가고, 정산이 밀�
   f.setAsk(async () => ({ok:true, route:'byok', value:'paid', settlementPending:true, reason:'settlement_pending_after_send'}));
   assert.deepEqual(await f.call('ask', {stamp, text:'hello', requestId:'r-paid'}),
     {ok:true, route:'byok', value:'paid', settlementPending:true, reason:'settlement_pending_after_send'});
+});
+function healthyGeminiApp(t, runSubscription) {
+  const now = () => Date.UTC(2026,11,3);
+  const text = createSubscriptionText({now});
+  return fixture(t, {now, runSubscription, subscriptions:() => text,
+    readObservation:scope => ({...scope, service:'gemini', source:'auto', state:'ok', transportOk:true,
+      live:{readAt:now(), weekly:{usedPercent:0, resetsAt:null}},
+      geminiGroups:[{name:'Gemini Models', buckets:[{window:'weekly', remaining_fraction:1}]}]})});
+}
+test('Gemini 구독을 보낼 수 없는 설치판은 동의 전후와 반복 요청에서 영수증을 생성하지 않는다', async t => {
+  const f = healthyGeminiApp(t);
+  const {stamp} = await f.call('state');
+  const db = new DatabaseSync(path.join(f.dir,'solio-byok.sqlite'), {readOnly:true});
+  const input = {provider:'gemini',stamp,text:'시험',requestId:'retry',
+    supportsSubscription:true,runSubscription:'renderer override'};
+  async function refused() {
+    assert.deepEqual(await f.call('ask', input), {ok:false,code:'SUBSCRIPTION_UNVERIFIED'});
+    assert.equal(db.prepare('SELECT count(*) AS n FROM solio_byok_receipt').get().n, 0);
+  }
+  try {
+    await refused();
+    for (const enabled of [true,false]) {
+      assert.deepEqual(await f.call('policy',{...input,enabled,dailyMicros:20,monthlyMicros:20}), {ok:true});
+      await refused();
+      await refused();
+    }
+  } finally { db.close(); }
+});
+test('주 프로세스가 가짜 Gemini 구독 실행기를 주입하면 한 번 전달하고 같은 요청의 재실행을 막는다', async t => {
+  let sent = 0;
+  const f = healthyGeminiApp(t, () => { sent++; return '가짜 답변'; });
+  const {stamp} = await f.call('state');
+  const input = {provider:'gemini',stamp,text:'시험',requestId:'once'};
+  assert.ok((await f.call('policy',{...input,enabled:true,dailyMicros:20,monthlyMicros:20})).ok);
+  assert.deepEqual(await f.call('ask',input), {ok:true,route:'subscription',value:'가짜 답변'});
+  assert.deepEqual(await f.call('ask',input), {ok:false,code:'duplicate_request'});
+  assert.equal(sent,1);
 });

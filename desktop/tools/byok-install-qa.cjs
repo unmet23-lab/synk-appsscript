@@ -33,7 +33,7 @@ const samePath = (a, b) => fs.realpathSync(a).toLowerCase() === fs.realpathSync(
 
 async function digest(file) {
   const hash = createHash('sha256');
-  for await (const block of fs.createReadStream(file)) hash.update(block);
+  for await (const block of fs.createReadStream(file, {highWaterMark: 1024 * 1024})) hash.update(block);
   return hash.digest('hex');
 }
 
@@ -48,6 +48,33 @@ function makeRun() {
   fs.mkdirSync(qaRoot, {recursive: true});
   assert.ok(inside(fs.realpathSync(privateRoot), fs.realpathSync(qaRoot)), 'QA output must stay inside the D: worktree');
   return fs.mkdtempSync(path.join(qaRoot, 'run-'));
+}
+
+async function withBuildDirectory(run, work) {
+  const parent = fs.realpathSync(run);
+  assert.ok(inside(workspace, parent) && path.dirname(parent) === fs.realpathSync(qaRoot));
+  const directory = fs.mkdtempSync(path.join(parent, 'build-'));
+  const created = fs.lstatSync(directory, {bigint: true});
+  let failed = false;
+  try {
+    return await work(directory);
+  } catch (error) {
+    failed = true;
+    throw error;
+  } finally {
+    // Only discard the directory this invocation created. The installed app,
+    // reports, and earlier runs are siblings or outside the current run.
+    try {
+      const current = fs.lstatSync(directory, {bigint: true});
+      assert.ok(current.isDirectory() && current.dev === created.dev && current.ino === created.ino &&
+        fs.realpathSync(directory) === directory && path.dirname(directory) === parent);
+      fs.rmSync(directory, {recursive: true, maxRetries: 3, retryDelay: 100});
+    } catch (cleanupError) {
+      // A leftover builder process can hold files after a failed build; keep that build error visible.
+      if (!failed) throw cleanupError;
+      console.error(`QA build directory cleanup failed: ${directory}: ${cleanupError.message}`);
+    }
+  }
 }
 
 function cacheFile(directory, filename) {
@@ -83,10 +110,10 @@ function runProcess(file, args, {cwd, env, timeout, log, interruptWhen}) {
   });
 }
 
-async function packagePreview(run, toolchain, electronDist) {
-  assert.ok(inside(fs.realpathSync(qaRoot), fs.realpathSync(run)), 'Worker must use a new QA run');
-  const stage = path.join(run, 'stage');
-  const output = path.join(run, 'package');
+async function packagePreview(buildDirectory, toolchain, electronDist) {
+  assert.ok(inside(fs.realpathSync(qaRoot), fs.realpathSync(buildDirectory)), 'Worker must use an isolated QA build directory');
+  const stage = path.join(buildDirectory, 'stage');
+  const output = path.join(buildDirectory, 'package');
   const {prepare} = require('./package.cjs');
   const mainSource = fs.readFileSync(path.join(desktop, 'src', 'main.cjs'), 'utf8');
   assert.ok(!mainSource.includes(fixtureName), 'The normal entry point must never load the QA fixture');
@@ -119,31 +146,32 @@ async function packagePreview(run, toolchain, electronDist) {
   }});
 }
 
-async function makeInstaller(run, compiler) {
+async function makeInstaller(run, buildDirectory, compiler) {
   const setup = path.join(run, 'Solio-BYOK-QA-Setup.exe');
   const installed = path.join(run, 'installed');
-  const source = path.join(run, 'package', 'win-unpacked');
+  const source = path.join(buildDirectory, 'package', 'win-unpacked');
   const config = path.join(run, 'qa-install.nsi');
   for (const filename of [setup, installed, source]) assert.ok(!/[\r\n"$]/.test(filename));
   // A disposable installer has one fixed destination and only extracts files.
   fs.writeFileSync(config, [
     'Unicode true', 'Name "Solio BYOK QA"', `OutFile "${setup}"`, `InstallDir "${installed}"`,
-    'RequestExecutionLevel user', 'SilentInstall silent', 'SetCompress off',
+    'RequestExecutionLevel user', 'SilentInstall silent', 'SetCompressor /FINAL zlib',
     'Section', `  StrCpy $INSTDIR "${installed}"`, '  IfFileExists "$INSTDIR\\*" exists',
     '  SetOutPath "$INSTDIR"', `  File /r "${path.join(source, '*.*')}"`, '  Goto finished',
     '  exists:', '    SetErrorLevel 22', '    Quit', '  finished:', 'SectionEnd', '',
   ].join('\n'));
-  const compiled = await runProcess(compiler, ['/V2', config], {cwd: run, timeout: 300_000,
+  const compiled = await runProcess(compiler, ['/V2', config], {cwd: run, timeout: 600_000,
     env: isolatedEnvironment(run), log: path.join(run, 'installer-build.log')});
   assert.equal(compiled.code, 0, compiled.log);
   assert.ok(fs.statSync(setup).size > 0);
-  const executed = await runProcess(setup, [], {cwd: run, timeout: 120_000,
+  const executed = await runProcess(setup, [], {cwd: run, timeout: 300_000,
     env: isolatedEnvironment(run), log: path.join(run, 'install.log')});
   assert.equal(executed.code, 0, executed.log);
-  return {setup, installed, source, executed};
+  return {setup, installed, source, stage: path.join(buildDirectory, 'stage'), executed};
 }
 
-async function verifyInstalled(run, toolchain, {installed, source}) {
+async function verifyInstalled(run, toolchain, {installed, source, stage = path.join(run, 'stage')}) {
+  assert.ok(inside(fs.realpathSync(qaRoot), fs.realpathSync(run)), 'Only an isolated QA installation can boot');
   const cli = createRequire(path.join(toolchain, 'desktop', 'package.json'));
   const asar = cli('@electron/asar');
   const resources = path.join(installed, 'resources');
@@ -157,9 +185,9 @@ async function verifyInstalled(run, toolchain, {installed, source}) {
   assert.equal(executableSha256, sourceExeHash);
   assert.equal(archiveSha256, sourceAsarHash);
   const verifiedFiles = expectedFiles.filter(entry => entry !== 'renderer/solio-byok.mjs' ||
-    fs.existsSync(path.join(run, 'stage', entry)));
+    fs.existsSync(path.join(stage, entry)));
   for (const entry of verifiedFiles) {
-    assert.deepEqual(asar.extractFile(archive, path.normalize(entry)), fs.readFileSync(path.join(run, 'stage', entry)), entry);
+    assert.deepEqual(asar.extractFile(archive, path.normalize(entry)), fs.readFileSync(path.join(stage, entry)), entry);
   }
   const manifest = JSON.parse(asar.extractFile(archive, 'package.json'));
   const runtime = JSON.parse(asar.extractFile(archive, 'runtime.json'));
@@ -171,8 +199,10 @@ async function verifyInstalled(run, toolchain, {installed, source}) {
   assert.equal(runtime.mode, 'development');
   assert.equal(metadata.appId, testIdentity.appId);
   assert.equal(metadata.solioByokQa.schema, 1);
-  assert.deepEqual(metadata, readJson(path.join(run, 'stage', 'synk-install.json')));
-  return {executable, executableSha256, archiveSha256, verifiedFiles, manifest, metadata};
+  assert.deepEqual(metadata, readJson(path.join(stage, 'synk-install.json')));
+  const [fixtureSha256, entrySha256] = await Promise.all([
+    digest(path.join(stage, 'src', fixtureName)), digest(path.join(stage, 'src', entryName))]);
+  return {executable, executableSha256, archiveSha256, fixtureSha256, entrySha256, verifiedFiles, manifest, metadata};
 }
 
 function isolatedEnvironment(run) {
@@ -271,23 +301,28 @@ async function main(args) {
   const run = makeRun();
   for (const directory of ['profile', 'temp', 'appdata', 'localappdata']) fs.mkdirSync(path.join(run, directory));
   console.log(`Solio BYOK QA evidence: ${run}`);
-  const stage = await runProcess(process.execPath, [__filename, '--pack', run, toolchain, electronDist], {
-    cwd: run, env: {...process.env, TEMP: path.join(run, 'temp'), TMP: path.join(run, 'temp'),
-      NODE_PATH: path.join(toolchain, 'experiences', 'synk-account', 'node_modules')},
-    timeout: 180_000, log: path.join(run, 'package-build.log'),
+  const {installation, verified} = await withBuildDirectory(run, async buildDirectory => {
+    const stage = await runProcess(process.execPath, [__filename, '--pack', buildDirectory, toolchain, electronDist], {
+      cwd: run, env: {...process.env, TEMP: path.join(run, 'temp'), TMP: path.join(run, 'temp'),
+        NODE_PATH: path.join(toolchain, 'experiences', 'synk-account', 'node_modules')},
+      timeout: 300_000, log: path.join(run, 'package-build.log'),
+    });
+    assert.equal(stage.code, 0, stage.log);
+    const installation = await makeInstaller(run, buildDirectory, compiler);
+    return {installation, verified: await verifyInstalled(run, toolchain, installation)};
   });
-  assert.equal(stage.code, 0, stage.log);
-  const installation = await makeInstaller(run, compiler);
-  return verifyRun(run, toolchain, installation);
+  return bootVerifiedRun(run, installation, verified);
 }
 
 async function verifyRun(run, toolchain, installation) {
-  assert.ok(inside(fs.realpathSync(qaRoot), fs.realpathSync(run)), 'Only an isolated QA installation can boot');
+  return bootVerifiedRun(run, installation, await verifyInstalled(run, toolchain, installation));
+}
+
+async function bootVerifiedRun(run, installation, verified) {
   assert.ok(['prepare', 'recover'].every(phase => !fs.existsSync(path.join(run, `${phase}.json`))),
     'A QA profile already used for booting cannot be reused');
   const electronVersion = readJson(path.join(desktop, 'package.json')).devDependencies.electron;
-  const {executable, executableSha256, archiveSha256, verifiedFiles, manifest, metadata} =
-    await verifyInstalled(run, toolchain, installation);
+  const {executable, executableSha256, archiveSha256, fixtureSha256, entrySha256, verifiedFiles, manifest, metadata} = verified;
   const profile = path.join(run, 'profile');
   const prepare = await boot(executable, run, profile, 'prepare');
   const recover = await boot(executable, run, profile, 'recover');
@@ -304,14 +339,14 @@ async function verifyRun(run, toolchain, installation) {
   const database = verifyProfileDatabase(profile);
   const summary = {ok: true, run, installer: installation.setup, installerSha256: await digest(installation.setup),
     installerExit: installation.executed.code, executable, executableSha256,
-    appAsarSha256: archiveSha256, sourceSha256: metadata.sourceHash, version: manifest.version,
+    appAsarSha256: archiveSha256, sourceSha256: metadata.sourceHash, fixtureSha256, entrySha256, version: manifest.version,
     electronVersion, profile, database, verifiedFiles, processes: {prepare, recover}};
   const output = path.join(run, 'summary.json');
   writeJson(output, summary);
   console.log(JSON.stringify({ok: true, evidence: output}));
 }
 
-module.exports = {verifyRun};
+module.exports = {verifyRun, withBuildDirectory};
 
 if (require.main === module) main(process.argv.slice(2)).catch(error => {
   console.error(error.message);

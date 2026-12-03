@@ -400,7 +400,15 @@ function beforeAckServer(){
 }
 
 test('Codex 시작 응답 전 시간 초과와 취소는 서버와 실행 중인 Windows 자식까지 끝낸다',async t=>{
-  const {spawn}=require('node:child_process');
+  const {spawn,execFileSync}=require('node:child_process');
+  // The stand-in for the external CLI is a Node stdio server in both test runtimes.
+  let serverNode=process.execPath;
+  if(process.versions.electron){
+    // Electron runs this file without a Node binary of its own; skip when PATH has none.
+    try{serverNode=execFileSync('node',['-p','process.execPath'],{encoding:'utf8',windowsHide:true}).trim();}
+    catch{serverNode='';}
+    if(!serverNode){t.skip('PATH에 node가 없어 가짜 Codex 서버를 띄울 수 없다');return;}
+  }
   const {withSchemaAccount}=require('../src/office-task-codex.cjs');
   const running=pid=>{try{process.kill(pid,0);return true;}catch{return false;}};
   const realTimeout=AbortSignal.timeout.bind(AbortSignal);
@@ -410,7 +418,7 @@ test('Codex 시작 응답 전 시간 초과와 취소는 서버와 실행 중인
     const ready=new Promise(resolve=>{signalReady=resolve;});
     const tools={file:'fixture-app-server',env:process.env,spawn(file,args,options){
       if(file!=='fixture-app-server')return spawn(file,args,options);
-      const child=spawn(process.execPath,['-e','('+beforeAckServer.toString()+')()',processes.length?'reply':'stall'],
+      const child=spawn(serverNode,['-e','('+beforeAckServer.toString()+')()',processes.length?'reply':'stall'],
         {...options,stdio:['pipe','pipe','pipe','ipc']});
       processes.push(child);
       child.on('message',message=>{

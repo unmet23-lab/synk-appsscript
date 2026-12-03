@@ -53,7 +53,10 @@ function createSolioByokApp({directory, sessionDataPath, safeStorage, accountSta
       db ||= new DatabaseSync(path.join(directory, 'solio-byok.sqlite'));
       db.exec('PRAGMA journal_mode=WAL; PRAGMA synchronous=FULL; PRAGMA busy_timeout=5000');
       const ensureSafeStorageReady = createSafeStorageReadiness({safeStorage,sessionDataPath});
+      // The subscription-text module pulls in the office runtimes, so it also waits for first use.
+      const {supportsNativeSubscriptionText} = require('./byok-fallback-subscription-text.cjs');
       host = createSolioByokHost({db, safeStorage, now, timeZone:'UTC',ensureSafeStorageReady,
+        supportsSubscription:provider => typeof runSubscription === 'function' || supportsNativeSubscriptionText(provider),
         getMemberId:() => context()?.id ?? null, providers:adapters,
         onEvent:(owner,event) => { if (context()?.id === owner) onEvent(event); }});
     }
@@ -93,7 +96,7 @@ function createSolioByokApp({directory, sessionDataPath, safeStorage, accountSta
           break;
         case 'policy': {
           if (typeof input.enabled !== 'boolean') return failed('invalid_policy');
-          const selected = new Set(h.getPolicy().enabledProviders);
+          const selected = new Set(h.getEnabledProviders());
           if (input.enabled) selected.add(provider);
           else selected.delete(provider);
           h.setPolicy({enabledProviders:[...selected], limits:{dailyMicros:input.dailyMicros, monthlyMicros:input.monthlyMicros}});
@@ -110,7 +113,7 @@ function createSolioByokApp({directory, sessionDataPath, safeStorage, accountSta
           if (typeof input.text !== 'string' || !input.text.trim() || Buffer.byteLength(input.text) > 32768 ||
               typeof input.requestId !== 'string' || !/^[a-z\d-]{1,80}$/i.test(input.requestId)) return failed('invalid_request');
           result = await subscriptions().askText({...scope, text:input.text, requestId:input.requestId}, {
-            ...getByokContext(), runFallback:opts => isCurrent() ? h.run({...opts,memberId:held.id,isCurrent}) : {route:'blocked',reason:'account_changed'},
+            ...getByokContext(), runFallback:opts => h.run({...opts, memberId:held.id, isCurrent}),
             ...(readObservation ? {readObservation} : {}), ...(runSubscription ? {runSubscription} : {})
           });
           break;

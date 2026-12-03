@@ -27,7 +27,7 @@ function providerBit(provider) {
 // The host receives a dedicated main-process DatabaseSync connection and trusted
 // provider adapters. Neither a renderer nor provider payload can pick a member.
 function createSolioByokHost({db, safeStorage, getMemberId, providers, now = Date.now, timeZone = 'UTC',
-  platform = process.platform, onEvent = () => {}, ensureSafeStorageReady}) {
+  platform = process.platform, onEvent = () => {}, ensureSafeStorageReady, supportsSubscription = () => true}) {
   const stores = createFallbackStores(db);
   const ledger = createBudgetLedger({store: stores.budget, now, timeZone});
   db.exec(`CREATE TABLE IF NOT EXISTS solio_byok_policy (
@@ -94,10 +94,11 @@ function createSolioByokHost({db, safeStorage, getMemberId, providers, now = Dat
       if (!binding || current() !== binding.id || binding.valid() !== true) {
         throw Object.assign(new HostError('account_changed'), {unbilled: true});
       }
+      binding.sent = true;
       return providers[provider].execute(input);
     },
   }]));
-  const engine = createFallbackEngine({vault, ledger, providers: guarded, now, ensurePaidReady: ensureReady, controlStore: stores.control,
+  const engine = createFallbackEngine({vault, ledger, providers: guarded, now, ensurePaidReady: ensureReady, supportsSubscription, controlStore: stores.control,
     readSubscription: ({memberId, provider, accountId}) =>
       current() === memberId ? observations.get(observationKey(provider, accountId))?.sample : null,
     readPolicy: memberId => current() === memberId ? policy(savedPolicy(memberId)) : null,
@@ -205,18 +206,26 @@ function createSolioByokHost({db, safeStorage, getMemberId, providers, now = Dat
       id = current();
       const {provider, accountId, requestId, payload} = input;
       const valid = input.isCurrent ?? (() => true);
-      if (typeof valid !== 'function' || valid() !== true) return blocked('account_changed');
+      const selected = input.isAccountCurrent ?? (() => true);
+      const canDispatch = () => valid() === true && selected() === true;
+      if (typeof valid !== 'function' || typeof selected !== 'function' || !canDispatch()) return blocked('account_changed');
       if (input.memberId !== undefined && input.memberId !== id) return blocked('account_changed');
       if (!validId(accountId) || !validId(requestId) || !names.includes(provider)) return blocked('invalid_request');
       const row = id === null ? null : savedPolicy(id);
-      if (!row && (id === null || !previousBudget.get(id, id))) return {route: 'subscription', bypass: true};
       if (!((row?.enabled ?? 0) & providerBit(provider))) {
+        if (!supportsSubscription(provider)) return blocked('SUBSCRIPTION_UNVERIFIED');
+        if (!row && (id === null || !previousBudget.get(id, id))) return {route: 'subscription', bypass: true};
         const claim = await ledger.claimSubscription({memberId: id, requestId});
-        if (current() !== id || valid() !== true) return blocked('account_changed');
+        if (current() !== id || !canDispatch()) return blocked('account_changed');
         return claim.ok ? {route: 'subscription', bypass: true} : blocked('duplicate_request');
       }
-      const decision = await requests.run({id, valid}, () => engine.run({provider, accountId, requestId, payload, memberId: id}));
-      return current() === id && valid() === true ? decision : blocked('account_changed');
+      const binding = {id, valid:canDispatch, sent:false};
+      const decision = await requests.run(binding, () => engine.run({provider, accountId, requestId, payload, memberId: id}));
+      if (current() !== id || valid() !== true) return blocked('account_changed');
+      // A changed row can stop a send. Its billing outcome belongs to this member once sent,
+      // and a hold that could not be released must stay visible instead of a plain account change.
+      const keepsHold = decision?.reason === 'release_pending' || decision?.settlementPending === true;
+      return binding.sent || keepsHold || selected() === true ? decision : blocked('account_changed');
     } catch { return blocked('backend_unavailable'); }
   }
 

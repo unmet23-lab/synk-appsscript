@@ -15,6 +15,8 @@ const 문 = /받아 적기에만 쓴다|lib\/오픈AI키\.mjs|\.\/오픈AI키\.m
 // 키를 환경 변수에서만 받아 스스로 돌지 못하는 길. 늘리려면 까닭을 적는다.
 const 문밖 = new Map([
   ['tools/learning-blind/providers.mjs', '사람이 OPENAI_API_KEY를 직접 준 실행만 부른다 — 이 PC에 그 값을 두지 않는다'],
+  ['desktop/src/solio-byok-providers.cjs', '솔리오 회원이 직접 입력해 금고에 저장한 본인 OpenAI API 키로만 부른다 — 사내 OpenAI 크레딧이나 환경 키를 읽지 않는다'],
+  ['desktop/tests/byok-fallback-providers.test.cjs', '위 솔리오 자기 키 공급자의 단위 시험 — 모의 fetch만 쓰고 실제 OpenAI로 나가지 않는다'],
 ]);
 const 남의코드 = /^\.claude\/skills\/last30days\//; // 내려받은 조사 스킬 — 키를 환경에서만 받는다
 // 주소를 부르지 않고 codex 구독 로그인 토큰(JWT)의 클레임 이름으로만 그 글자를 쓰는 파일. 늘리려면 까닭을 적는다.
