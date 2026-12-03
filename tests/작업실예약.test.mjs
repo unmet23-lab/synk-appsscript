@@ -539,3 +539,37 @@ test('승인 하나로 함께 거는 판(10-26 유호님) — 작업실 판과 �
   assert.match(text, /^승인하시면 같은 영상으로 함께 걸어요: lab-facebook 10-30 21:00 · lab-tiktok 10-30 21:00 · lab-telegram 10-30 21:00$/m);
   assert.match(text, /^「올려」를 따로 받는 판: lab-mm-tiktok 10-30 21:00 · lab-cn-xiaohongshu 10-30 21:00 · yuhobuilds-x 10-30 21:00 · shift-tistory 10-30 21:00$/m);
 });
+
+test('핸들 없이 /channel/UC… 주소로 등록한 유튜브도 직접 게시 연결의 외부 채널 ID로 작업실 채널을 찾는다(12-03)', () => {
+  const { matchChannel } = require('../tools/작업실예약.js');
+  const ID = 'UCgVd9xnRPn28UaaRFxR0ARQ';
+  const account = { platform: 'youtube', expectedChannelId: ID };
+  // 회사 서버 capability: integrationId = provider:accountId:version, profile = handle || accountId
+  const yt = (id, extra = {}) => ({ id, platform: 'youtube', name: '', url: '', capability: { connection: { integrationId: `youtube-direct:${ID}:ver-1`, profile: ID } }, ...extra });
+  const hit = yt('ch-mx');
+  assert.deepEqual(matchChannel(account, 'youtube', [hit]), { channel: hit });
+  // profile 없이 integrationId 가운데 조각만 맞아도, 옛 시험처럼 integrationId 전체가 ID여도 찾는다
+  const middleOnly = yt('ch-mid', { capability: { connection: { integrationId: `youtube-direct:${ID}:ver-2` } } });
+  assert.equal(matchChannel(account, 'youtube', [middleOnly]).channel, middleOnly);
+  const legacy = yt('ch-old', { capability: { connection: { integrationId: ID } } });
+  assert.equal(matchChannel(account, 'youtube', [legacy]).channel, legacy);
+  // 다른 공급자 이름이나 조각 수가 다른 integrationId는 가운데 조각이 같아도 잡지 않는다
+  assert.equal(matchChannel(account, 'youtube', [yt('ch-x', { capability: { connection: { integrationId: `postiz:${ID}:ver-1` } } })]).channel, null);
+  assert.equal(matchChannel(account, 'youtube', [yt('ch-y', { capability: { connection: { integrationId: `youtube-direct:${ID}` } } })]).channel, null);
+
+  const none = (channels, label) => {
+    const r = matchChannel(account, 'youtube', channels);
+    assert.equal(r.channel, null, label);
+    assert.equal(r.reason, `작업실에 ${ID} 채널이 없다`, label);
+  };
+  none([yt('ch-other', { capability: { connection: { integrationId: 'youtube-direct:UCotherChannelId000000000:ver-1', profile: 'UCotherChannelId000000000' } } })], '다른 채널 ID');
+  none([yt('ch-ig', { platform: 'instagram' })], '다른 플랫폼');
+  none([yt('ch-off', { active: false })], '꺼진 채널');
+  none([], '빈 목록');
+
+  const dup = matchChannel(account, 'youtube', [yt('ch-a'), yt('ch-b')]);
+  assert.equal(dup.channel, null);
+  assert.equal(dup.reason, `작업실에 ${ID} 채널이 2개 있다`);
+  // 핸들이 있는 계정은 사유에도 핸들을 쓴다
+  assert.equal(matchChannel({ ...account, handle: '@lab_mx' }, 'youtube', [yt('ch-a'), yt('ch-b')]).reason, '작업실에 @lab_mx 채널이 2개 있다');
+});

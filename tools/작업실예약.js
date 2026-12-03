@@ -178,15 +178,25 @@ async function connect({ origin = ORIGIN, session = process.env.SYNK_WORKSPACE_S
 const { handleOf } = 묶음;
 
 // sns-계정.json의 계정 키 → 작업실 채널. 연결된 채널은 capability.connection에 실제 핸들·외부 ID가 있다.
+// 회사 서버의 직접 게시 연결은 integrationId를 「youtube-direct|meta-direct:<외부 계정 ID>:<연결 판>」으로,
+// profile을 핸들(없으면 외부 계정 ID)로 내려준다(social-publishing-provider.mjs capability).
+const DIRECT_PROVIDERS = new Set(['youtube-direct', 'meta-direct']);
+function sameExternalId(conn, id) {
+  if (conn.integrationId === id || conn.profile === id) return true;
+  const parts = typeof conn.integrationId === 'string' ? conn.integrationId.split(':') : [];
+  return parts.length === 3 && DIRECT_PROVIDERS.has(parts[0]) && parts[1] === id;
+}
+
 function matchChannel(account, platform, channels) {
   const mine = channels.filter((c) => c.platform === platform && c.active !== false);
   const want = handleOf(account?.handle || account?.expectedHandle);
   const hits = mine.filter((c) => {
     const conn = c.capability?.connection || {};
-    if (account?.expectedChannelId && conn.integrationId === account.expectedChannelId) return true;
+    if (account?.expectedChannelId && sameExternalId(conn, account.expectedChannelId)) return true;
     return want && [conn.profile, c.name, c.url].some((v) => handleOf(v) === want);
   });
-  return hits.length === 1 ? { channel: hits[0] } : { channel: null, reason: hits.length ? `작업실에 ${account?.handle} 채널이 ${hits.length}개 있다` : `작업실에 ${account?.handle || '이 계정'} 채널이 없다` };
+  const label = account?.handle || account?.expectedChannelId || '이 계정';
+  return hits.length === 1 ? { channel: hits[0] } : { channel: null, reason: hits.length ? `작업실에 ${label} 채널이 ${hits.length}개 있다` : `작업실에 ${label} 채널이 없다` };
 }
 
 // 옛 「확인할 것」 기록도 실제 예약 계획에 넣을 파일에서 오디오를 다시 잰다.

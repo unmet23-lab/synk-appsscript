@@ -337,7 +337,7 @@ test('buildGreeting 미리보기 — 파일을 쓰지 않고 글자 · 단계 ·
     assert.throws(() => 인사.buildGreeting({ dir, key: 'BR', word: '잔', romanized: 'Jan' }), /인사 키가 아니다/);
 
     // 명령줄 미리보기
-    const cli = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--로마자', 'Gyeseyo', '--임시', tmp, '--json'], { encoding: 'utf8' });
+    const cli = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--로마자', 'Gyeseyo', '--임시', tmp, '--자산', assetRoot, '--json'], { encoding: 'utf8' });
     assert.equal(cli.status, 0, cli.stderr);
     const j = JSON.parse(cli.stdout);
     assert.equal(j.text.hello, '¡Gyeseyo,');

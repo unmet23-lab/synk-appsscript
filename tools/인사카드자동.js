@@ -599,7 +599,7 @@ const 쓰는법 = [
 
 function 인자읽기(argv) {
   const 깃발 = new Set(['--점검', '--실행', '--json']);
-  const 값 = new Set(['--편', '--키', '--말', '--로마자', '--장난', '--원문', '--임시', '--폴더', '--원장']);
+  const 값 = new Set(['--편', '--키', '--말', '--로마자', '--장난', '--원문', '--임시', '--폴더', '--원장', '--자산']);
   const o = {};
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
@@ -676,7 +676,7 @@ function main(argv) {
   if (o.키.includes(',')) { console.error('[인사카드자동] 만들기는 키 하나씩 — --키 MX'); return 2; }
   let r;
   try {
-    r = buildGreeting({ dir: o.편, key: o.키, word: o.말, romanized: o.로마자, gag: o.장난, original: o.원문, tmp: o.임시, execute: Boolean(o.실행) });
+    r = buildGreeting({ dir: o.편, key: o.키, word: o.말, romanized: o.로마자, gag: o.장난, original: o.원문, tmp: o.임시, assetRoot: o.자산 ? path.resolve(o.자산) : undefined, execute: Boolean(o.실행) });
   } catch (e) {
     console.error(`[인사카드자동] ${e.message}`);
     return e.사용법 ? 2 : 1;
