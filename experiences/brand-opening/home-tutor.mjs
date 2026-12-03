@@ -6,11 +6,35 @@ import {createHomeTutorRecap} from './home-tutor-recap.mjs';
 // 화면 언어(10-19 1판): 카드의 단추·상태 글만 화면 언어로. 튜터 말풍선(대사)은 2판까지 한국어 그대로다.
 import {t,tMessage,currentLang} from './world-lang.mjs';
 
+// 시작 단추의 기다림(B 전 묶음 15 · 한계 잣대 30): 누른 길이 delay(0.3초) 안에 공부를 열지 못하면 shown이 참이 되고 onChange를 부른다.
+// 누르기 직전에 arm을 건다. 누른 길이 그 자리에서 공부를 열면(홈이 가려져 stop) 기다림이 서지 않는다. 그 길의 약속은 follow로 넘긴다.
+// 약속이 풀리거나 거절되면, 또는 stop을 부르면 거둔다(보이던 때만 onChange). 다시 누르면 앞 기다림을 거두고 새로 잰다. 약속이 아닌 값은 곧 끝난 길이다.
+export function createPressWait({delay=300,onChange=()=>{},timers=globalThis}={}){
+ let current=null;
+ function stop(){if(!current)return;timers.clearTimeout(current.timer);const was=current.shown;current=null;if(was)onChange();}
+ function arm(){
+  stop();
+  const mine={timer:0,shown:false};current=mine;
+  mine.timer=timers.setTimeout(()=>{if(current!==mine)return;mine.shown=true;onChange();},delay);
+  const end=()=>{if(current===mine)stop();};
+  return Object.freeze({follow(run){Promise.resolve(run).then(end,end);},drop:end});
+ }
+ return Object.freeze({arm,stop,shown:()=>!!current?.shown});
+}
+
 export function createHomeTutor({container,getTutor,learn,choose,profile,reduced=()=>false}){
  let data=null,companion=null,identity='',recommendation={kind:'loading'},practiceRecommendation=null,completed='',active=true,practiceRecord=null,recap=null,days=homeTutorDays(null),dayButton=null,practiceButton=null,reviewButton=null;
  const practised=new Map();
  // 추천 이유 한 줄(10-20 검수 #6): 눈으로 보는 자리. 화면 읽기는 같은 글을 홈 줄의 #study-reason(바뀌면 알림)에서 한 번만 읽는다(10-21 검수).
  const note=document.createElement('p');note.className='home-tutor-context';note.setAttribute('aria-hidden','true');
+ const wait=createPressWait({onChange:()=>paintStart()});
+ // 시작 단추의 글과 막힘. 기다림이 보이는 동안은 눌린 모양(data-waiting)과 「여는 중이에요」이고, 화면 읽기에는 aria-busy로 알린다.
+ function paintStart(){
+  const button=companion?.element.querySelector('.game-tutor-help');if(!button)return;
+  const held=wait.shown();
+  button.textContent=held?t('homeTutor.opening'):tMessage(recommendation.label)||t(recommendation.kind==='loading'?'homeTutor.checking':'homeTutor.status');button.disabled=recommendation.kind==='loading';
+  if(held){button.setAttribute('aria-busy','true');button.dataset.waiting='';}else{button.removeAttribute('aria-busy');delete button.dataset.waiting;}
+ }
  function openPractice(candidate){
   if(!active||recap||!companion||companion.metrics().practice||candidate?.kind!=='difficult'||getTutor().owner!==data?.snapshot?.owner)return;
   practiceRecord={id:candidate.id,lastAt:candidate.lastAt,owner:getTutor().owner};
@@ -26,7 +50,7 @@ export function createHomeTutor({container,getTutor,learn,choose,profile,reduced
  }
  function refresh(){
   const selected=getTutor(),key=`${selected.owner}:${selected.tutor||''}`;
-  if(identity!==key){closeRecap({focus:false});companion?.dispose();companion=null;dayButton=null;practiceButton=null;reviewButton=null;container.replaceChildren();identity=key;practised.clear();completed='';practiceRecord=null;}
+  if(identity!==key){wait.stop();closeRecap({focus:false});companion?.dispose();companion=null;dayButton=null;practiceButton=null;reviewButton=null;container.replaceChildren();identity=key;practised.clear();completed='';practiceRecord=null;}
   const ownsData=data?.snapshot?.owner===selected.owner&&data?.summary?.owner===selected.owner;
   const nextDays=homeTutorDays(ownsData?data.snapshot:null,data?.lessons);if(nextDays.date!==days.date){practised.clear();completed='';}days=nextDays;
   recommendation=homeTutorRecommendation({owner:selected.owner,summary:data?.summary,snapshot:data?.snapshot,lessons:data?.lessons,practised});
@@ -40,7 +64,7 @@ export function createHomeTutor({container,getTutor,learn,choose,profile,reduced
    return;
   }
   // A newly unreadable/conflicting source must close any old practice immediately.
-  if(['loading','unavailable'].includes(recommendation.kind)){closeRecap({focus:false});if(companion?.metrics().practice){companion.dispose();companion=null;practiceRecord=null;completed='';}}
+  if(['loading','unavailable'].includes(recommendation.kind)){wait.stop();closeRecap({focus:false});if(companion?.metrics().practice){companion.dispose();companion=null;practiceRecord=null;completed='';}}
   if(!companion){
    container.replaceChildren();
    companion=createLifeTutor({tutorId:selected.tutor,container,state:{scope:'home'},reduced,
@@ -48,7 +72,7 @@ export function createHomeTutor({container,getTutor,learn,choose,profile,reduced
     onHelp(){
      if(recommendation.command==='practice')openPractice(recommendation);
      else if(recommendation.kind==='unavailable')profile();
-     else if(recommendation.command){completed='';learn(recommendation.command);}
+     else if(recommendation.command){completed='';const press=wait.arm();try{press.follow(learn(recommendation.command));}catch(error){press.drop();throw error;}}
     },
     getExercise(id){
      if(getTutor().owner!==data?.snapshot?.owner||practiceRecord?.owner!==getTutor().owner||id!==practiceRecord?.id)return null;
@@ -72,8 +96,7 @@ export function createHomeTutor({container,getTutor,learn,choose,profile,reduced
    companion.setActive(active);
   }
   companion.update({scope:'home',practiceCompleted:!!completed||days.today.closed});
-  const button=companion.element.querySelector('.game-tutor-help');
-  button.textContent=tMessage(recommendation.label)||t(recommendation.kind==='loading'?'homeTutor.checking':'homeTutor.status');button.disabled=recommendation.kind==='loading';
+  paintStart();
   container.dataset.recommendation=recommendation.kind;
   practiceButton.hidden=!practiceRecommendation||recommendation.command==='practice';
   practiceButton.textContent=t('homeTutor.practice');practiceButton.setAttribute('aria-label',practiceRecommendation?t('homeTutor.practiceWith',{title:practiceRecommendation.title}):t('homeTutor.practice'));
@@ -91,8 +114,8 @@ export function createHomeTutor({container,getTutor,learn,choose,profile,reduced
  return {
   update(summary,details={}){if(data?.snapshot?.revision!==details.snapshot?.revision)completed='';data={summary,...details};refresh();},
   refresh,openRecap,
-  setActive(value){const changed=active!==!!value;active=!!value;if(changed)companion?.setActive(active&&!recap);},
-  metrics:()=>({owner:getTutor().owner,tutor:getTutor().tutor,recommendation:{...recommendation},practiceRecommendation:practiceRecommendation?{...practiceRecommendation}:null,completed,days,recapOpen:!!recap,companion:companion?.metrics()||null}),
-  dispose(){closeRecap({focus:false});companion?.dispose();container.replaceChildren();}
+  setActive(value){const changed=active!==!!value;active=!!value;if(!active)wait.stop();if(changed)companion?.setActive(active&&!recap);},
+  metrics:()=>({owner:getTutor().owner,tutor:getTutor().tutor,recommendation:{...recommendation},practiceRecommendation:practiceRecommendation?{...practiceRecommendation}:null,completed,days,recapOpen:!!recap,waiting:wait.shown(),companion:companion?.metrics()||null}),
+  dispose(){wait.stop();closeRecap({focus:false});companion?.dispose();container.replaceChildren();}
  };
 }

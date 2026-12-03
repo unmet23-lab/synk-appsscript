@@ -542,8 +542,9 @@ test('판 셋 — 요약이 자리를 잡기를 기다리는 동안은 받기 �
  watch.dispose();
 });
 
-// 요약이 자리를 잡은 것을 알림 · 타이머보다 먼저 물음이 보면 기다림을 거둔다 — 남기면 늦게 다시 그리기를 한 번 더 불렀다. 코치를 내려놓으면 늘어난
-// 기다림 간격도 처음으로 돌아간다(5-3 ② m 검수 카본 W5).
+// 요약이 자리를 잡은 것을 알림 · 타이머보다 먼저 물음이 보면 기다림을 거둔다 — 남기면 늦게 다시 그리기를 한 번 더 불렀다. 거둔 기다림의 빚 한 번은
+// 다음 차례에 내고(B 전 묶음 13), 거둔 뒤의 받기 알림에는 감시가 다시 부르지 않는다. 코치를 내려놓으면 늘어난 기다림 간격도 처음으로 돌아간다(5-3 ②
+// m 검수 카본 W5).
 test('판 셋 — 알림보다 먼저 자리를 본 물음은 기다림(받기 알림 · 타이머)을 거두고, 코치를 내려놓으면 기다림 간격이 처음으로 돌아간다(m 검수 카본 W5)',async()=>{
  let changes=0,settled=false;const timers=fakeTimers();const listeners=new Set();
  const made={plan:()=>[],summary:()=>({storage:{base:settled,waiting:false}}),watch:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
@@ -553,7 +554,8 @@ test('판 셋 — 알림보다 먼저 자리를 본 물음은 기다림(받기 �
  settled=true;
  assert.equal(watch.phase(),'engine');
  assert.equal(listeners.size,0,'자리를 본 물음이 받기 알림을 거둔다');
- const before=changes;await tick();assert.equal(changes,before,'늦게 다시 그리지 않는다');
+ const before=changes;await tick();assert.equal(changes,before+1,'거둔 기다림의 빚 한 번(B 전 묶음 13)');
+ for(const fn of [...listeners])fn();await tick();assert.equal(changes,before+1,'거둔 뒤의 받기 알림에는 감시가 다시 부르지 않는다');
  watch.dispose();
  // 받기 알림이 없는 코치 — 타이머 기다림이 두 배로 는 뒤 코치를 내려놓으면 새 코치의 첫 기다림은 처음 간격(3초)이다
  let ready=false;const t2=fakeTimers();
@@ -567,6 +569,47 @@ test('판 셋 — 알림보다 먼저 자리를 본 물음은 기다림(받기 �
  assert.equal(w2.phase(),'checking');await tick();
  assert.equal(w2.phase(),'checking');assert.deepEqual(t2.list.map(timer=>timer.ms),[3000],'새 코치의 첫 기다림은 처음 간격');
  w2.dispose();
+});
+
+// 판이 확인 중에서 엔진으로 바뀔 때 onChange는 꼭 한 번 난다. 받기 알림이 새 요약을 실은 창에 홈을 다시 그리지 않는 물음(내 위치 열기 · 시험 형식
+// 열기 · 「나」 · 길 표)이 먼저 자리를 보면, 기다림을 거두면서 그 한 번을 지웠다 — 홈이 다음 refresh까지 「기록 확인 중」이었다(B 전 묶음 13 · A 전
+// 묶음 검수 Fable F1). 빚은 다음 차례에 한 번만, 세대와 코치가 그대로일 때만 낸다.
+test('판 셋 — 홈이 아닌 물음이 먼저 자리를 봐도 onChange가 꼭 한 번 난다(B 전 묶음 13)',async()=>{
+ // 받기 알림이 있는 코치
+ let changes=0,settled=false;const timers=fakeTimers();const listeners=new Set();
+ const made={plan:()=>[],summary:()=>({storage:{base:settled,waiting:false}}),watch:fn=>{listeners.add(fn);return()=>listeners.delete(fn);}};
+ const watch=watchHomePlan({open:async()=>made,lifeState:()=>'engine',onChange:()=>{changes+=1;},timers});
+ assert.equal(watch.phase(),'checking');await tick();
+ assert.equal(watch.phase(),'checking');assert.equal(listeners.size,1);
+ const opened=changes;
+ settled=true;
+ assert.equal(watch.coach(),made,'홈이 아닌 물음이 먼저 자리를 본다');
+ assert.equal(changes,opened,'거두는 자리에서 곧바로 부르지 않는다');
+ await tick();assert.equal(changes,opened+1,'빚진 다시 그리기를 다음 차례에 한 번 낸다');
+ assert.equal(watch.phase(),'engine');await tick();assert.equal(changes,opened+1,'기다림이 없으면 빚도 없다');
+ watch.dispose();
+ // 받기 알림이 없는 코치(타이머 기다림)도 같다
+ let ready=false,c2=0;const t2=fakeTimers();
+ const plain={plan:()=>[],summary:()=>({storage:{base:ready,waiting:false}})};
+ const w2=watchHomePlan({open:async()=>plain,lifeState:()=>'engine',onChange:()=>{c2+=1;},timers:t2});
+ assert.equal(w2.phase(),'checking');await tick();
+ assert.equal(w2.phase(),'checking');assert.equal(t2.list.length,1);
+ const o2=c2;ready=true;
+ assert.equal(w2.phase(),'engine');assert.equal(t2.list.length,0,'타이머를 거둔다');
+ await tick();assert.equal(c2,o2+1,'타이머 기다림을 거둔 빚도 한 번 낸다');
+ w2.dispose();
+ // 빚을 내기 전에 코치를 내려놓거나(세대가 바뀜) 감시를 버리면 내지 않는다
+ for(const end of ['reopen','dispose']){
+  let s3=false,c3=0;const ls3=new Set();
+  const m3={plan:()=>[],summary:()=>({storage:{base:s3,waiting:false}}),watch:fn=>{ls3.add(fn);return()=>ls3.delete(fn);}};
+  const w3=watchHomePlan({open:async()=>m3,lifeState:()=>'engine',onChange:()=>{c3+=1;},timers:fakeTimers()});
+  assert.equal(w3.phase(),'checking');await tick();
+  assert.equal(w3.phase(),'checking');
+  s3=true;assert.equal(w3.phase(),'engine');
+  const o3=c3;w3[end]();const own=end==='reopen'?1:0;
+  await tick();assert.equal(c3,o3+own,`${end} 뒤에는 빚을 내지 않는다`);
+  w3.dispose();
+ }
 });
 
 // 어림 시간은 낼 수 있는 문항을 열쇠마다 한 번 센다. 분량으로 세는 것은 그 항목의 문항이 없을 때뿐이다(5-3 ② m 검수 카본 W2 · W3 · GPT GN1 · GW1).

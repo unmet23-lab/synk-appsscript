@@ -18747,6 +18747,13 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
       home.updateLearning?.(value, { snapshot: getProgress().exportSnapshot(), lessons: LESSONS, preparePractice: prepareHomePractice, completePractice: completeTutorPractice, finishDay: finishTutorDay });
       onSummary(value);
     } catch {
+      noteHomeFailure();
+    }
+  }
+  function noteHomeFailure() {
+    try {
+      nextPath?.note?.("save", { ok: false, code: "LIFE_HOME_UPDATE", dependent: true });
+    } catch {
     }
   }
   function completeTutorPractice(questionId, tutorId) {

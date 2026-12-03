@@ -305,17 +305,17 @@
     },
     "life.cafe-story-order": {
       "units": [
-        "ko.word.w0326",
         "ko.word.w0014"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
-        "second": "pass",
-        "verdict": "pass",
-        "at": "2026-11-10"
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "생활 원고 2단(카페 팩 11ba15b632)에서 옛 보기의 「세 잔」이 「네 잔」으로 바뀌어 글에 없는 w0326(세)을 뗀다. 정답 「따뜻한 차 네 잔」을 오답 「차가운 물 네 잔」과 가르는 말은 마시는 차(w0014)다(r2 1 · 2). 오답 「따뜻한 차 한 잔」과는 수로 갈리는데, 「네(넷)」는 지도에 없고 w0302 네는 대답이라 붙이지 않는다. 1차 칸은 11-26 동음이의 태그 조사의 제안이고, 2차 칸은 12-04 지도 판 7 고침에서 지금 글(tagContent와 이야기 장면)로 다시 본 판정이다. 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.cafe-story-order-transfer": {
@@ -1135,32 +1135,32 @@
     },
     "life.greetings-story-thanks": {
       "units": [
-        "ko.word.w0234"
+        "ko.word.w0116"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
         "second": "fix",
         "verdict": "fixed",
-        "judge": "2차 — 정답(마린이 찾아 줌)을 가르는 것은 「찾다」이고, 묻는 말 「이유」는 몰라도 답이 나온다",
-        "at": "2026-11-10"
+        "judge": "생활 원고 2단(인사 팩 560faed480)에서 옛 보기 「마린이 이름표를 찾아 줬어요」가 「태오가 이름표를 줬어요」로 바뀌어 보기에 없는 w0234(찾다)를 뗀다. 이야기에서 지호는 「여기에서 이름표를 찾으세요」라고만 하고 태오가 「나에게 이름표를 줘요」라서, 정답을 오답 「지호가 이름표를 줬어요」 · 「태오가 자기 이름을 말했어요」와 가르는 말은 본용언 주다(w0116 남에게 건네다)다(r2 1 · 2, 「이름표를 주다」는 보조 용언이 아니다). 1차 칸은 11-26 동음이의 태그 조사의 제안(찾다를 떼고 주다를 다시 본다)이고, 2차 칸은 12-04 지도 판 7 고침에서 지금 글(tagContent와 이야기 장면)로 다시 본 판정이다. 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.greetings-story-thanks-transfer": {
       "units": [
-        "ko.word.w0234"
+        "ko.word.w0116"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
         "second": "fix",
         "verdict": "fixed",
-        "judge": "2차 — 정답은 표현이 아니라 그 일의 사실이라 greet-thanks는 기준상 단위가 아니고, 보기를 가르는 「찾다」를 둔다(앞 문항과 같은 정답 문장)",
-        "at": "2026-11-10"
+        "judge": "생활 원고 2단(인사 팩 560faed480)에서 장면과 보기가 바뀌어 글에 없는 w0234(찾다)를 뗀다. 장면 「준호가 교실에 왔어요. 민지는 볼펜이 없어요. 준호가 민지에게 볼펜을 줬어요.」에서 정답 「준호가 볼펜을 줬어요」를 오답 「준호가 교실에 왔어요」와 가르는 말은 본용언 주다(w0116 남에게 건네다)다(r2 1 · 2). 오답 「민지가 볼펜을 줬어요」는 준 사람(이야기 사실)으로 갈려 단위를 더하지 않는다. 1차 · 2차 칸은 앞 문항 life.greetings-story-thanks와 같은 출처이고, 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.plans-apply-delay": {
@@ -1225,31 +1225,35 @@
     "life.plans-apply-time": {
       "units": [
         "ko.word.w0375",
-        "ko.word.w0070"
+        "ko.word.w0070",
+        "ko.life.plans-time"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
-        "second": "pass",
-        "verdict": "pass",
-        "at": "2026-11-10"
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "친구의 메시지 「내일 오후 두 시에 학교 앞에서 만나요.」는 레슨 표현 「내일 오후 세 시에 만나요.」에 장소를 넣은 같은 틀이고 정답 「내일 오후 두 시」가 그 알맹이라, 같은 꼴인 directions-apply-landmark처럼 표현 plans-time을 더한다(r2 생활 표현 줄). 보기를 가르는 오후 · 내일은 그대로 앞에 두고 표현은 끝에 붙인다(단계4 계획 §19-1 ④ H — 놓침이 적히는 단위는 그대로). 1차 · 2차 칸은 life.plans-expressions-time과 같은 출처이고, 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.plans-apply-time-transfer": {
       "units": [
         "ko.word.w0375",
-        "ko.word.w0069"
+        "ko.word.w0069",
+        "ko.life.plans-time"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
-        "second": "pass",
-        "verdict": "pass",
-        "at": "2026-11-10"
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "메시지 「오늘 오후 다섯 시에 카페 앞에서 만나요.」는 레슨 표현 「내일 오후 세 시에 만나요.」와 같은 틀이고 정답 「오늘 오후 다섯 시」가 그 알맹이라 표현 plans-time을 더한다(r2 생활 표현 줄). 보기를 가르는 오후 · 오늘은 그대로 앞에 두고 표현은 끝에 붙인다(§19-1 ④ H). 생활 단위가 없어 간격 복습에 들지 않던 복습(§19-2 ①)도 이것으로 닫힌다. 1차 · 2차 칸은 life.plans-expressions-time과 같은 출처이고, 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.plans-expressions-delay": {
@@ -1317,31 +1321,35 @@
     "life.plans-expressions-time": {
       "units": [
         "ko.word.w0070",
-        "ko.word.w0375"
+        "ko.word.w0375",
+        "ko.life.plans-time"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
-        "second": "pass",
-        "verdict": "pass",
-        "at": "2026-11-10"
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "지문이 레슨 표현 「내일 오후 세 시에 만나요.」 그대로이고 정답 「내일 오후 세 시」가 그 표현의 알맹이라, 같은 꼴인 cafe-expressions-order · directions-expressions-beside처럼 표현 plans-time을 더한다(r2 생활 표현 줄). 보기를 가르는 내일 · 오후는 그대로 앞에 두고 표현은 끝에 붙인다(단계4 계획 §19-1 ④ H — 놓침이 적히는 단위는 그대로). 1차 칸은 5-3 ① 엔진 e 검수 Fable F1(문항이 하나도 물리지 않은 생활 단위 — 문항을 물리거나 단위에서 뺀다)이고, 2차 칸은 12-04 지도 판 7 고침에서 지금 글(tagContent)로 다시 본 판정이다. 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.plans-expressions-time-transfer": {
       "units": [
         "ko.word.w0521",
-        "ko.word.w0069"
+        "ko.word.w0069",
+        "ko.life.plans-time"
       ],
       "by": "draft:opus",
       "review": {
-        "rubric": "atlas-tags-r1",
-        "packet": "tags-a",
-        "first": "pass",
-        "second": "pass",
-        "verdict": "pass",
-        "at": "2026-11-10"
+        "rubric": "atlas-tags-r2",
+        "packet": "atlas-map7-life-20261204",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "지문 「오늘 오전 열 시에 만나요.」는 레슨 표현 「내일 오후 세 시에 만나요.」와 같은 틀의 변형이고 정답 「오늘 오전 열 시」가 그 알맹이라, 같은 꼴인 cafe-expressions-order-transfer · directions-expressions-beside-transfer처럼 표현 plans-time을 더한다(r2 생활 표현 줄). 보기를 가르는 오전 · 오늘은 그대로 앞에 두고 표현은 끝에 붙인다(§19-1 ④ H). 생활 단위가 없어 간격 복습에 들지 않던 복습(§19-2 ①)도 이것으로 닫힌다. 1차 · 2차 칸은 life.plans-expressions-time과 같은 출처이고, 묶음 검수(1차 Opus · 2차 아르곤)는 거치지 않았다.",
+        "at": "2026-12-04"
       }
     },
     "life.plans-story-delay": {

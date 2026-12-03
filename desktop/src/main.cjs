@@ -21,6 +21,7 @@ const {createTokenStore}=require('./auth-store.cjs');
 const {createAuthService,publicError}=require('./auth-service.cjs');
 const {createSignInReturn,bringToFront}=require('./sign-in-return.cjs');
 const {WORLD_ROUTE_NAMES}=require('./world-requests.cjs');
+const {TRAIL_OPERATIONS}=require('./trail-requests.cjs');
 const {suiteKey,suiteDevice,createSuiteStore,createSuitePublisher,createSuiteFollower}=require('./suite-session.cjs');
 const {createCompanyRequests}=require('./company-requests.cjs');
 const {createTeacherPreview}=require('./teacher-preview.cjs');
@@ -1438,7 +1439,7 @@ function createWindow(){
   // (CANCELLED before its token left main, HANDOFF_UNCONFIRMED after), or null when nothing matched.
   const cancelCompanyEntry=input=>{const company=companyEntry.cancel(input),lookup=companyDestinations.cancel(input),pulse=companyAnswerFromPulse(pulseApp.cancelInvite(input));return company??lookup??pulse??null;};
   const handlers={
-    'synk:environment':()=>({clientId:runtime.clientId,mode:runtime.mode,platform:process.platform,arch:process.arch,version:app.getVersion(),sessionScope:current.sessionScope,nativeShell:isPlatform,closeToTray:!!platformTray?.isActive()&&desktopPreferences?.snapshot().preferences.closeToTray!==false,teacherPreviewAvailable:teacherPreview.available(),productPreviewsAvailable:productPreviews.available(),publicAppsAvailable:publicApps.available(),qaGuestEntry:smoke||globalThis.__synkNativeQAGuestEntry===true,...(runtime.clientId==='world'?{worldRoutes:WORLD_ROUTE_NAMES}:{})}),
+    'synk:environment':()=>({clientId:runtime.clientId,mode:runtime.mode,platform:process.platform,arch:process.arch,version:app.getVersion(),sessionScope:current.sessionScope,nativeShell:isPlatform,closeToTray:!!platformTray?.isActive()&&desktopPreferences?.snapshot().preferences.closeToTray!==false,teacherPreviewAvailable:teacherPreview.available(),productPreviewsAvailable:productPreviews.available(),publicAppsAvailable:publicApps.available(),qaGuestEntry:smoke||globalThis.__synkNativeQAGuestEntry===true,...(runtime.clientId==='world'?{worldRoutes:WORLD_ROUTE_NAMES,worldTrail:TRAIL_OPERATIONS}:{})}),
     'synk:desktop-preferences':()=>desktopSnapshot(),
     'synk:care-notifications-status':()=>isPlatform?careNotifications.status():{ok:false,code:'LAUNCHER_ONLY'},
     'synk:care-notifications-configure':configureCareNotifications,

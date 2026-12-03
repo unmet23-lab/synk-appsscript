@@ -1,6 +1,6 @@
 {
-  "edition": 6,
-  "hash": "e30e6142c93162f6",
+  "edition": 7,
+  "hash": "628c64e372defbd0",
   "onlyItemByKind": {
     "grammar": 22,
     "word": 1590,
@@ -1624,14 +1624,14 @@
   ],
   "oneFamily": [
     "ko.life.cafe-add",
+    "ko.life.directions-where",
     "ko.life.greet-hello",
     "ko.life.greet-thanks",
     "ko.life.plans-delay",
     "ko.life.store-bag",
     "ko.life.store-card",
     "ko.life.store-price",
-    "ko.life.transit-card",
-    "ko.life.transit-destination"
+    "ko.life.transit-card"
   ],
   "noItem": {
     "grammar": {
@@ -1713,13 +1713,6 @@
         "ko.grammar.S364",
         "ko.grammar.S365",
         "ko.grammar.S366"
-      ]
-    },
-    "life": {
-      "count": 2,
-      "units": [
-        "ko.life.cafe-soldout",
-        "ko.life.plans-time"
       ]
     },
     "word": {

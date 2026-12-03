@@ -1255,10 +1255,17 @@ export function watchHomePlan({
       return 'checking';
     }
     // 자리를 잡았다 — 걸어 둔 기다림을 거둔다. 알림 · 타이머보다 먼저 이 물음이 자리를 보면 기다림이 남아 늦게 다시 그리기를 한 번 더 불렀다(5-3 ②
-    // m 검수 W5).
+    // m 검수 W5). 거둔 기다림이 내려던 다시 그리기 한 번은 빚으로 남는다 — 홈을 다시 그리지 않는 물음(내 위치 열기 · 시험 형식 열기 · 「나」 · 길 표)이
+    // 먼저 자리를 보면 홈이 다음 refresh까지 확인 중에 남았다(B 전 묶음 13 · A 전 묶음 검수 F1). 그 한 번을 다음 차례(마이크로태스크)에
+    // 세대와 코치가 그대로일 때만 낸다. 홈 그리기가 물었으면 한 번 더 그리는 것은 받아들인다.
     if (settleTimer || offSettle) {
       stopSettle();
       settleWait = every;
+      const at = generation;
+      const made = coach;
+      queueMicrotask(() => {
+        if (!disposed && at === generation && coach === made) changed();
+      });
     }
     return 'engine';
   }

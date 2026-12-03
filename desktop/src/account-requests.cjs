@@ -1,6 +1,7 @@
 'use strict';
 const {classroomRequestSpec}=require('./classroom-requests.cjs');
 const {worldRequestSpec}=require('./world-requests.cjs');
+const {TRAIL_OPERATIONS,trailRequestSpec}=require('./trail-requests.cjs');
 const {PERSONAL_OPERATIONS,PLATFORM_OPERATIONS,personalRequestSpec}=require('./personal-requests.cjs');
 // SYNK TOWN's own rights (SYNK-talk lib/town-scope.js RIGHTS — the only commands the town's records route takes) and their payload words.
 const TOWN_RIGHTS=Object.freeze(['MEMORY_FORGET','FEEDBACK_REMOVE','OBSERVED_CORRECT','SEEN_CLEAR','MEMORY_CLEAR','EVAL_CONSENT','PREF_VISIT_BANDS']);
@@ -9,6 +10,7 @@ const TOWN_WORDS=Object.freeze(['npc','eventId','family','state','ver']);
 const PURPOSE_ONBOARDING_OUTCOMES=Object.freeze(['chosen','skipped','not-asked']);
 function requestSpec(operation,params={},appVersion='0.1.0',product,clientKey){
   if(operation==='worldRequest')return worldRequestSpec(params,product,clientKey);
+  if(TRAIL_OPERATIONS.includes(operation))return trailRequestSpec(operation,params,product,clientKey);
   // WORLD reads the person's 「내 성향」 answers to choose practice: a read of the same document, never a write.
   if(operation==='understandingLoad'&&product==='world'&&clientKey==='world'){
     if(!params||typeof params!=='object'||Array.isArray(params)||Object.keys(params).length)throw Object.assign(new Error('요청을 처리하지 못했어요. 다시 해 주세요.'),{code:'INVALID_REQUEST'});

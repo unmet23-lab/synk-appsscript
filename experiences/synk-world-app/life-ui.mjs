@@ -193,7 +193,10 @@ export function createLifeExperience({home,getProgress,show=(title,html,options)
  // 다시 그리기는 튜터의 「표현 도움」 · 「연습하기」 창이 열려 있으면 미룬다(다시 그리면 튜터를 새로 세워 그 창이 닫혔다 — 다음 새로 하기에 다시 본다).
  // 허브 · 팩 화면은 확인 중으로 그린 뒤 판정이 엔진으로 서는 때 한 번만 다시 그린다(복습 줄 · 「복습 보기」 단추 — 합친 끝 판 넘친 #6).
  const tutorBusy=()=>{try{const m=companion?.metrics?.();return !!(m?.guideOpen||m?.practice);}catch{return false;}};
- function updateHome(){if(ended)return;try{const value=summary();if(nextPath&&shown&&!rendering&&reviewMark!==reviewSign(value)&&!tutorBusy()){if(screenView==='review'){review({again:true});return;}if(String(reviewMark).startsWith('checking|')&&value.dueState==='engine'){if(screenView==='packs'){packs({again:true});return;}if(String(screenView).startsWith('pack:')){pack(screenView.slice(5),{again:true});return;}}}home.updateLearning?.(value,{snapshot:getProgress().exportSnapshot(),lessons:LESSONS,preparePractice:prepareHomePractice,completePractice:completeTutorPractice,finishDay:finishTutorDay});onSummary(value);}catch{}}
+ function updateHome(){if(ended)return;try{const value=summary();if(nextPath&&shown&&!rendering&&reviewMark!==reviewSign(value)&&!tutorBusy()){if(screenView==='review'){review({again:true});return;}if(String(reviewMark).startsWith('checking|')&&value.dueState==='engine'){if(screenView==='packs'){packs({again:true});return;}if(String(screenView).startsWith('pack:')){pack(screenView.slice(5),{again:true});return;}}}home.updateLearning?.(value,{snapshot:getProgress().exportSnapshot(),lessons:LESSONS,preparePractice:prepareHomePractice,completePractice:completeTutorPractice,finishDay:finishTutorDay});onSummary(value);}catch{noteHomeFailure();}}
+ // 홈 그리기가 던지면(요약 읽기 · 홈 갱신) 홈은 앞 그림 그대로이고 계기에 한 줄 센다 — 다시 세운 직후 summary()가 던져 빈 요약이 다음 refresh까지
+ // 남는 일을 셀 수 있게(B 전 묶음 13 ② · A 첫날 관찰 ④). 계기는 새 길에만 있다. 코드만 세는 줄(save의 딸린 줄)이라 엔진 꺼짐 판정에 들지 않는다.
+ function noteHomeFailure(){try{nextPath?.note?.('save',{ok:false,code:'LIFE_HOME_UPDATE',dependent:true});}catch{}}
  function completeTutorPractice(questionId,tutorId){if(ended)throw Error('로그인한 계정이 바뀌어 저장하지 못했어요. 다시 시도해 주세요.');return getProgress().recordGuidedPractice({questionId,tutorId});}
  function finishTutorDay(){if(ended)throw Error('로그인한 계정이 바뀌어 저장하지 못했어요. 다시 시도해 주세요.');return getProgress().markDayComplete();}
  function prepareHomePractice(id){

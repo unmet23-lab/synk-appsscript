@@ -259,7 +259,11 @@ function launchGame(id){
 }
 async function callLearning(command){
  if(command==='initialize')return callLearningReady(command);
- return openTutor({then:()=>callLearningReady(command)});
+ // 고른 튜터가 있으면 튜터 창은 then을 곧바로 부르기만 하고 그 끝을 기다리지 않는다. 이 약속은 연 길이 끝날 때 풀린다. 홈 시작 단추의
+ // 기다림(home-tutor.mjs, B 전 묶음 15)이 이 약속을 본다. 연 길의 오류는 전처럼 여기서 알리지 않는다.
+ let ran=null;
+ await openTutor({then:()=>(ran=callLearningReady(command))});
+ await Promise.resolve(ran).catch(()=>{});
 }
 async function callLearningReady(command){
  if(command==='learn'&&education)return education.next();
@@ -536,7 +540,7 @@ firstRun=createFirstRun({steps:{
  tutor:{needed:()=>!tutorUI.choice(),open:then=>tutorUI.open({then})}
 }});
 bindPress(document,'#world-panel.tutor-panel :is(.first-hangul-choices>button,.first-hangul-word)');
-homeTutor=createHomeTutor({container:$('#home-tutor'),getTutor:()=>tutorUI.metrics(),learn:command=>void callLearning(command),choose:()=>home.chooseTutor(),profile:showMe,reduced:()=>home.state.reduced});
+homeTutor=createHomeTutor({container:$('#home-tutor'),getTutor:()=>tutorUI.metrics(),learn:command=>callLearning(command),choose:()=>home.chooseTutor(),profile:showMe,reduced:()=>home.state.reduced});
 homeTutor.refresh();
 const initialTutor=tutorUI.choice();
 if(initialTutor){$('.profile-portrait img').src=profilePhoto(initialTutor.id);renderHeading(initialTutor);living.setTutor(initialTutor.id);}

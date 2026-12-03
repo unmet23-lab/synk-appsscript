@@ -7,6 +7,7 @@
 // ③ 깃발 문(깃발이 꺼지면 거짓) · 손님 갈래(손님 깃발) · 부를 때마다 읽기 · 저장소가 없거나 던질 때 거짓 · 앞면에 넘기는 값.
 // ④ ~ ⑥ 입구를 줄지(셸 atlasEntryFor — 설계 주인 12-03 04시 30분): 깃발을 실은 공개에서 목록 밖 계정은 입구 · 새 길 화면 파일 · 엔진을 받지 않는다.
 //    계정은 이 기기가 켜짐 답을 받은 적이 있거나 주소가 청할 때만 입구를 받는다. 입구 세우기와 게임 문만 이 함수를 읽고, 깃발만 보는 자리는 없다.
+// ⑦ 서울행 동아리 부름(앞면 다리의 SYNKFrontClub.needed)도 셸이 넘긴 이 판정을 본다(B 전 묶음 18).
 // 알려진 다름: 입구는 저장소에 적지 못한 그 문서의 스위치 답(switchTop의 unsaved — 저장소가 차서 쓰기가 실패함)도 본다. 셸은 저장소만 읽으므로
 // 그 답을 모른다. 그 문서가 닫히면 둘은 다시 같다. 두 곳이 한 함수를 읽게 하는 일은 B 켜기 전 묶음 14다(설계 주인 12-03 03시 05분).
 import test from 'node:test';
@@ -226,7 +227,9 @@ test('⑥ 셸의 깃발 자리 — 입구 세우기와 게임 문만 입구를 �
  const launch=statements.function('launchGame');
  assert.equal(launch.split("if(atlasEntryFor(owner||'guest')){const doorTicket=gameLaunch;").length-1,1,'게임 문은 지금 주인으로 묻는다(로그인 전은 손님)');
  assert.match(launch,/\n const owner=client\.snapshot\?\.accountId;/,'게임 문의 주인은 launchGame이 읽은 지금 계정이다');
- assert.equal(shell.split('atlasEntryFor(').length-1,2,'입구를 줄지를 읽는 곳은 둘이다');
+ // 셋째 자리는 미리 받기다(B 전 묶음 15 뿌리): 첫 복원이 끝난 주인에게 입구를 줄 때만 입구 · 엔진을 미리 받는다. 판을 정하지 않는다.
+ assert.equal(shell.split("initialRestore.then(()=>{if(atlasEntryFor(client.snapshot?.accountId||'guest'))warmAtlas();});").length-1,1,'미리 받기는 복원이 끝난 주인으로 묻는다');
+ assert.equal(shell.split('atlasEntryFor(').length-1,3,'입구를 줄지를 읽는 곳은 셋이다(입구 세우기 · 게임 문 · 미리 받기)');
  // 셸 코드(주석 · 글 빼고)에서 깃발 이름이 나오는 줄. 입구를 받은 뒤의 자리(로그아웃 · 동의 · 계기 · 입장 옮기기)는 life.atlasNext를 읽어 입구가
  // 없으면 지금 판이다 — 입장 옮기기 줄은 깃발과 함께 life.atlasNext를 읽는다(설계 주인 12-03 04시 30분 1 「확인만」).
  const lines=shell.split(/\r?\n/);
@@ -244,4 +247,46 @@ test('⑥ 셸의 깃발 자리 — 입구 세우기와 게임 문만 입구를 �
   "if(owner==='guest')return atlasNextGuestOn;",
  ].sort(),'손님 깃발을 읽는 자리: 선언 · 앞면 판정 · 입구를 줄지');
  for(const name of ['frontNewEngine','atlasEntryFor'])assert.equal(statements.declaration(name).split('if(!atlasNextOn)return false;').length-1,1,`${name}의 깃발 문`);
+});
+
+// 서울행 내 길은 부모 창의 SYNKFrontClub.needed로 동아리장 알림을 띄울지 묻는다(experiences/seoul-arrival/club-call.mjs). 새 길 주인에게는 앞면이
+// 열리지 않으므로 알림을 띄우면 아무도 받지 않는 「답하기」가 남는다(설계 주인 12-03 03시 05분 6 · 한계 잣대 31). 앞면에는 셸의 진짜 frontNewEngine을 넘긴다.
+test('⑦ 서울행 동아리 부름(SYNKFrontClub.needed)은 앞면 자격과 같은 새 길 판정을 본다 — 켠 계정의 서울행 내 길에 「답하기」가 남지 않는다(B 전 묶음 18)',async()=>{
+ const {createFrontEntry,FRONT_MARK_KEY}=await import('../world-front-entry.mjs');
+ // 앞면 다리는 부모 창(window)에 부름을 두고, 스위치(autoOn)가 주소(location)를 읽는다.
+ const had={window:Object.getOwnPropertyDescriptor(globalThis,'window'),location:Object.getOwnPropertyDescriptor(globalThis,'location')};
+ globalThis.window={};
+ globalThis.location={search:'',hostname:'synk.im',href:'https://synk.im/world/'};
+ const clubOf=({storage,newEngine,owner=OWNER})=>{
+  createFrontEntry({client:()=>({snapshot:{accountId:owner}}),life:{},home:{},worldUrl:p=>p,launchGame(){},openLife(){},signIn(){},openStory(){},profile:{},
+   storage,newEngine,hangulReading:async()=>null,setHangulReading:async()=>{}});
+  return globalThis.window.SYNKFrontClub;
+ };
+ try{
+  for(const [name,value,wanted] of [['없음',null,true],['켜짐',SWITCH.켜짐,false],['꺼짐',SWITCH.꺼짐,true]]){
+   const storage=memoryStorage(entriesOf(value,null));
+   const newEngine=shellAnswer({storage});
+   assert.equal(clubOf({storage,newEngine}).needed(),wanted,`스위치 ${name}`);
+   assert.equal(!newEngine(OWNER),wanted,`스위치 ${name}: 앞면을 새 길로 보내는 주인에게만 알림을 띄우지 않는다`);
+  }
+  // 새 길 표지만 있는 기기(went)도 셸 판정이 새 길이면 띄우지 않는다.
+  const went=memoryStorage(entriesOf(null,MARK.went));
+  assert.equal(clubOf({storage:went,newEngine:shellAnswer({storage:went})}).needed(),false,'새 길 표지 went');
+  // 손님은 손님 깃발을 따른다(꺼져 있으면 지금처럼 띄운다).
+  const guest=memoryStorage();
+  assert.equal(clubOf({storage:guest,newEngine:shellAnswer({storage:guest}),owner:null}).needed(),true,'손님');
+  // 동아리장을 이미 만났으면 판정과 상관없이 띄우지 않는다(그대로).
+  const done=memoryStorage([[FRONT_MARK_KEY+OWNER,'{"club":{"done":true}}']]);
+  assert.equal(clubOf({storage:done,newEngine:()=>false}).needed(),false,'이미 만남');
+  // 판정이 던지면 띄우지 않는다(앞면 자격도 그때 거짓이다).
+  assert.equal(clubOf({storage:memoryStorage(),newEngine:()=>{throw new Error('denied');}}).needed(),false,'판정이 던짐');
+  // 부를 때마다 읽는다 — 같은 문서에서 켜짐 답이 적히면 다음 부름부터 띄우지 않는다.
+  const live=memoryStorage();
+  const club=clubOf({storage:live,newEngine:shellAnswer({storage:live})});
+  assert.equal(club.needed(),true,'켜짐을 적기 전');
+  live.setItem(SWITCH_MARK+OWNER,SWITCH.켜짐);
+  assert.equal(club.needed(),false,'켜짐을 적은 뒤');
+ }finally{
+  for(const [name,descriptor] of Object.entries(had))if(descriptor)Object.defineProperty(globalThis,name,descriptor);else delete globalThis[name];
+ }
 });

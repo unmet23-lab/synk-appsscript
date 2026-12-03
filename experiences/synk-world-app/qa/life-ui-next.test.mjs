@@ -151,7 +151,7 @@ function recorder(name, log) {
 // 새 판 겉은 prepare()가 있는 겉(world-life-next.mjs createLifeNext)이고, 화면이 넘긴 겉 옵션(onRetired 등)은 nextOptions()로 꺼낸다.
 // 홈: 판을 열면(showPanel) · 닫으면(closePanel) 앞 화면 자원을 버린다(home.mjs openPanel · closePanel · attachPanelResource). 튜터 겉의
 // metrics()는 tutorWindow.metrics(「표현 도움」 · 「연습하기」 창)이고, mountLifeTutor에 넘긴 것은 tutors에 쌓인다.
-function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, presentation = null, today = null }) {
+function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, presentation = null, today = null, note = () => {} }) {
   const log = [];
   const oldTrail = recorder('old', log);
   const newTrail = { ...recorder('next', log), prepare: () => log.push('next:prepare') };
@@ -225,7 +225,7 @@ function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, pres
           return Promise.resolve(null);
         },
         retired: () => () => {},
-        note() {},
+        note: (kind, outcome) => note(kind, outcome),
         nextAt: id => nextAt(id),
         state: () => state.now,
       },
@@ -1425,4 +1425,36 @@ test('카페 사진은 자리마다 얼굴이 이름표 아래에 오는 높이�
   assert.ok(css.includes('.cafe-scene[data-cafe-photo=true]{background:var(--cafe-counter) 50% 30% / cover no-repeat,var(--w-s2)}'), '카운터');
   assert.ok(css.includes('.cafe-scene-table[data-cafe-photo=true]{background:var(--cafe-window) 50% 0 / cover no-repeat,var(--w-s2)}'), '창가');
   assert.ok(css.includes('.cafe-scene-table[data-cafe-seat=garden][data-cafe-photo=true]{background-image:var(--cafe-garden);background-position:50% 30%}'), '정원');
+});
+
+// B 전 묶음 13 ② — 생활 화면의 홈 그리기(updateHome)는 던진 오류를 삼킨다(홈은 앞 그림 그대로). 다시 세운 직후 summary()가 던져 빈 요약이 다음
+// refresh까지 남는 일을 셀 수 있게 계기에 코드만 세는 한 줄을 남긴다(A 첫날 관찰 ④).
+test('B 전 묶음 13 ② — 홈 그리기가 던지면 계기에 코드만 세는 한 줄(save · dependent · LIFE_HOME_UPDATE)을 남기고, 던지지 않으면 남기지 않는다', t0 => {
+  t0.mock.timers.enable({ apis: ['Date'], now: START });
+  const progress = freshProgress();
+  engine(progress);
+  let broken = false;
+  const shaky = new Proxy(progress, {
+    get: (target, key) =>
+      key === 'summary' && broken
+        ? () => {
+            throw Object.assign(new Error('읽기 실패'), { code: 'LIFE_PROGRESS_UNREADABLE' });
+          }
+        : Reflect.get(target, key),
+  });
+  const notes = [];
+  const w = lifeOn({ progress: shaky, note: (kind, outcome) => notes.push([kind, outcome]) });
+  try {
+    w.ui.refresh();
+    assert.deepEqual(notes.filter(([, outcome]) => outcome?.code === 'LIFE_HOME_UPDATE'), [], '그리기가 되면 남기지 않는다');
+    broken = true;
+    assert.doesNotThrow(() => w.ui.refresh(), '홈 그리기는 오류를 밖으로 내지 않는다');
+    assert.deepEqual(
+      notes.filter(([, outcome]) => outcome?.code === 'LIFE_HOME_UPDATE'),
+      [['save', { ok: false, code: 'LIFE_HOME_UPDATE', dependent: true }]],
+      '던지면 한 줄 — 코드만 세는 딸린 줄이라 엔진 꺼짐 판정에 들지 않는다',
+    );
+  } finally {
+    w.ui.dispose();
+  }
 });

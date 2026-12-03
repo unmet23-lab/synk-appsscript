@@ -3,6 +3,8 @@ import assert from 'node:assert/strict';
 import {homeTutorRecommendation,homeTutorPracticeRecommendation,homeTutorLine} from '../home-tutor-lines.mjs';
 import {LESSONS,PACKS} from '../../synk-world-app/life-content.mjs';
 import {createLifeProgress} from '../../synk-world-app/life-progress.mjs';
+import {readFileSync} from 'node:fs';
+import {createPressWait} from '../home-tutor.mjs';
 
 const DAY=86400000;
 const greeting=LESSONS.find(l=>l.id==='greetings-expressions');
@@ -202,4 +204,67 @@ test('a preferred future or missing expression cannot become due or displace a r
  assert.equal(f.progress.startReview(6,future.review.id),null);
  assert.equal(f.progress.startReview(6,'missing-transfer'),null);
  assert.deepEqual(f.progress.exportSnapshot(),before);
+});
+// 시작 단추의 기다림(B 전 묶음 15 · 한계 잣대 30): 누른 뒤 0.3초 안에 공부가 열리지 않을 때만 기다림이 서고, 열리거나 끝나면 거둔다.
+const settle=async()=>{for(let i=0;i<6;i++)await Promise.resolve();};
+function waitFixture(t){
+ t.mock.timers.enable({apis:['setTimeout']});
+ const changes=[];const wait=createPressWait({onChange:()=>changes.push(wait.shown())});
+ // 길마다 제 풀기 · 거절을 따로 쥔다(last는 마지막에 누른 길).
+ let last=null;const run=()=>new Promise((ok,no)=>{last={ok,no};});
+ return {wait,changes,run,last:()=>last,resolve:value=>last.ok(value),reject:error=>last.no(error),tick:ms=>t.mock.timers.tick(ms)};
+}
+test('시작 단추의 기다림은 0.3초가 지나도 열리지 않을 때만 서고, 길이 끝나면(풀림 · 거절) 거둔다(B 전 묶음 15)',async t=>{
+ const f=waitFixture(t);
+ f.wait.arm().follow(f.run());
+ f.tick(299);await settle();
+ assert.equal(f.wait.shown(),false,'0.3초 전에는 단추 그대로');assert.deepEqual(f.changes,[]);
+ f.tick(1);
+ assert.equal(f.wait.shown(),true,'0.3초에 기다림이 선다');assert.deepEqual(f.changes,[true]);
+ f.resolve();await settle();
+ assert.equal(f.wait.shown(),false,'길이 끝나면 거둔다');assert.deepEqual(f.changes,[true,false]);
+ f.tick(1000);await settle();assert.deepEqual(f.changes,[true,false],'끝난 뒤에는 다시 서지 않는다');
+
+ f.wait.arm().follow(f.run());f.tick(300);assert.equal(f.wait.shown(),true);
+ f.reject(Error('열지 못함'));await settle();
+ assert.equal(f.wait.shown(),false,'거절된 길도 거둔다');assert.deepEqual(f.changes,[true,false,true,false]);
+});
+test('0.3초 안에 끝나거나 그 자리에서 열린 길에는 기다림이 서지 않는다(B 전 묶음 15)',async t=>{
+ const f=waitFixture(t);
+ f.wait.arm().follow(f.run());f.tick(120);f.resolve();await settle();f.tick(500);
+ assert.equal(f.wait.shown(),false,'0.3초 안에 끝난 길');
+ f.wait.arm().follow(undefined);await settle();f.tick(500);
+ assert.equal(f.wait.shown(),false,'약속이 아닌 값은 곧 끝난 길이다');
+ // 누른 길이 그 자리에서 공부를 열면 홈이 가려져(setActive(false)) follow 전에 거둔다 — 길이 아직 안 끝나도 서지 않는다.
+ const press=f.wait.arm();f.wait.stop();press.follow(f.run());f.tick(1000);await settle();
+ assert.equal(f.wait.shown(),false,'그 자리에서 열린 길');
+ f.resolve();await settle();
+ // 누르는 길이 곧바로 던지면 drop으로 거둔다.
+ f.wait.arm().drop();f.tick(1000);
+ assert.equal(f.wait.shown(),false,'던진 길');
+ assert.deepEqual(f.changes,[],'한 번도 서지 않았으니 다시 그리지도 않는다');
+});
+test('보이는 기다림은 홈이 가려지면(stop) 거두고, 다시 누르면 앞 길의 끝이 새 기다림을 거두지 않는다(B 전 묶음 15)',async t=>{
+ const f=waitFixture(t);
+ f.wait.arm().follow(f.run());const first=f.last().ok;f.tick(300);
+ f.wait.stop();
+ assert.equal(f.wait.shown(),false,'공부가 열려 홈이 가려지면 거둔다');assert.deepEqual(f.changes,[true,false]);
+ f.wait.stop();assert.deepEqual(f.changes,[true,false],'거둔 뒤 다시 거둬도 다시 그리지 않는다');
+ first();await settle();assert.deepEqual(f.changes,[true,false],'가려진 뒤 끝난 길은 아무것도 바꾸지 않는다');
+
+ f.wait.arm().follow(f.run());const older=f.last().ok;f.tick(300);assert.equal(f.wait.shown(),true);
+ f.wait.arm().follow(f.run());
+ assert.equal(f.wait.shown(),false,'다시 누르면 새로 잰다');
+ older();await settle();f.tick(299);
+ assert.equal(f.wait.shown(),false,'앞 길이 끝나도 새 기다림은 그대로 잰다');
+ f.tick(1);assert.equal(f.wait.shown(),true,'새 길의 0.3초에 다시 선다');
+ f.resolve();await settle();assert.equal(f.wait.shown(),false);
+ assert.deepEqual(f.changes,[true,false,true,false,true,false]);
+});
+test('홈은 시작 단추의 길 약속을 튜터 카드에 넘기고, 그 약속은 연 길이 끝날 때 풀린다(B 전 묶음 15)',()=>{
+ const home=readFileSync(new URL('../home.mjs',import.meta.url),'utf8');
+ assert.match(home,/learn:command=>callLearning\(command\),/,'홈이 약속을 버리지 않고 넘긴다');
+ const call=home.slice(home.indexOf('async function callLearning(command){'),home.indexOf('async function callLearningReady(command){'));
+ assert.match(call,/await openTutor\(\{then:\(\)=>\(ran=callLearningReady\(command\)\)\}\);/,'튜터 창이 곧바로 부른 길을 붙잡는다');
+ assert.match(call,/await Promise\.resolve\(ran\)\.catch\(\(\)=>\{\}\);/,'그 길이 끝날 때 풀리고, 오류는 전처럼 알리지 않는다');
 });

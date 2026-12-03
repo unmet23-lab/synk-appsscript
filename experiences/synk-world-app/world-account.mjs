@@ -48,11 +48,11 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  const binding=[config.supabaseUrl,config.accountApiUrl,config.clients.world.clientId,config.clients.world.redirectUri].join('|');
  const entry=createPlatformEntry({clientKey:'world',getUrl,replaceUrl});
  let session=null,rawSession=null,owner=null,currentSessionId=null,currentAccount=null,epoch=0,closed=false,refreshing=null,pendingExchange=null,townBinding=null,townStateRevision=-1,townVerifiedAt=-Infinity,verifiedClient=null,gameHost=null,gameLaunch=0,lifeHost=null,lifeLaunch=0,verification=0;
- let nativeIdentity=null,nativeAccountId=null,nativeGeneration=-1,signedOutGeneration=-1,nativeEvents=0,nativeReady=null,unsubscribe=null,nativeClassroom=false,nativeHomework=false,nativeTownCheck=false,nativeTownPulse=false,hangulHost=null,hangulLaunch=0;
+ let nativeIdentity=null,nativeAccountId=null,nativeGeneration=-1,signedOutGeneration=-1,nativeEvents=0,nativeReady=null,unsubscribe=null,nativeClassroom=false,nativeHomework=false,nativeTownCheck=false,nativeTownPulse=false,nativeTrail=false,hangulHost=null,hangulLaunch=0;
  const controllers=new Set();
  const guard=expected=>{if(closed||expected!==epoch)throw changed();if(!native&&session&&storage.getItem(key)!==rawSession){clear();throw changed();}};
  const forgetSession=()=>{if(!native)storage.removeItem(key);};
- const clientFor=(expected,timeoutMs=null)=>native?createDesktopAccountClient({bridge,product:'world',guard:()=>guard(expected)}):accountFactory({url:config.accountApiUrl,anonKey:config.supabasePublishableKey,product:'world',getAccessToken:()=>session?.access_token,refresh:()=>renew(expected),guard:()=>guard(expected),fetch:fetcher,...(timeoutMs?{timeoutMs}:{})});
+ const clientFor=(expected,timeoutMs=null)=>native?createDesktopAccountClient({bridge,product:'world',guard:()=>guard(expected),trail:nativeTrail}):accountFactory({url:config.accountApiUrl,anonKey:config.supabasePublishableKey,product:'world',getAccessToken:()=>session?.access_token,refresh:()=>renew(expected),guard:()=>guard(expected),fetch:fetcher,...(timeoutMs?{timeoutMs}:{})});
  const gameBinding=data=>JSON.stringify([data?.account?.synk_user_id,data?.account?.status,data?.learning?.enabled,data?.learning?.revision,data?.capabilities?.learningSync]);
  function stopGames(){gameHost?.dispose();gameHost=null;}
  function clear(){epoch++;gameLaunch++;lifeLaunch++;hangulLaunch++;verification++;stopGames();lifeHost?.dispose();lifeHost=null;hangulHost?.dispose();hangulHost=null;session=null;owner=null;currentSessionId=null;currentAccount=null;verifiedClient=null;townBinding=null;townStateRevision=-1;townVerifiedAt=-Infinity;nativeIdentity=null;nativeAccountId=null;for(const c of controllers)c.abort();onInvalidate();}
@@ -85,6 +85,8 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    // 「마을 준비 확인」(입장 확인·첫 장면 배치)도 본체가 두 경로를 알릴 때만. 옛 PC 앱은 웹에서 확인을 마치면 여기서도 열린다고 알린다.
    nativeTownCheck=Array.isArray(environment.worldRoutes)&&['town/check','town/placement'].every(route=>environment.worldRoutes.includes(route));
    nativeTownPulse=Array.isArray(environment.worldRoutes)&&['town/pulse','town/boundary'].every(route=>environment.worldRoutes.includes(route));
+   // Atlas 새 기록 길도 본체가 일곱 요청을 다 알릴 때만. 옛 PC 앱은 계정 클라이언트에 trail이 없어 지금 판 그대로다(prepareAtlasTrail의 TRAIL_NOT_READY).
+   nativeTrail=Array.isArray(environment.worldTrail)&&['trailGet','trailPost','trailClear','trailLastClear','trailLookback','trailFirstAnswers','trailResponses'].every(name=>environment.worldTrail.includes(name));
    unsubscribe=bridge.onAuthChanged(state=>{
     const before=nativeIdentity;nativeEvents++;
     if(nativeStatus(state)&&nativeIdentity!==before){const identity=nativeIdentity;queueMicrotask(()=>{if(!closed&&nativeIdentity===identity)onConnect();});}
@@ -201,7 +203,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
  // Atlas 새 기록 길(재설계 단계 4 — docs/_ops/qa/atlas-redesign-20261110/단계4_계획.md §18-2 4 · §18-5-2): 계정을 다시 읽어(verify) 지금 동의 · 판 ·
  // 쓰기 문과 그 판의 나르개를 준다. 판 정하기는 world-atlas-next.mjs가 한다(부를 때마다 계정을 다시 읽는다 — 판이 오름 · 동의 꺼짐을 그때 안다).
  // 나르개는 계정 클라이언트의 trail(view=trail)을 그 판으로 부르고, postLegacy(묶음 하나)는 옛 POST(손님 → 계정 옮기기의 옛 꼴 — 지금 판 학습
- // 호스트를 세우지 않는다, §18-5-3 ②). 인증 오류는 지금 판 게임 호스트(prepareGame)처럼 세션을 닫는다(§18-5-2 401 줄). PC 앱 브리지는 4-8.
+ // 호스트를 세우지 않는다, §18-5-3 ②). 인증 오류는 지금 판 게임 호스트(prepareGame)처럼 세션을 닫는다(§18-5-2 401 줄). PC 앱은 본체가 일곱 요청을 알릴 때 같은 줄이 선다(nativeTrail).
  async function prepareAtlasTrail(){
   const expected=epoch;guard(expected);
   if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인한 뒤 학습 기록을 이어가요.'),{code:'AUTH_REQUIRED',status:401});

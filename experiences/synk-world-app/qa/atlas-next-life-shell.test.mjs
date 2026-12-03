@@ -153,8 +153,16 @@ test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜
  }
 });
 
-// 셸 입구 겉(lazyAtlasNext) 원문 — 동적 import 자리만 시험의 받기(loadEntry)로 바꿔 끼운다.
-const lazySource=statements.function('lazyAtlasNext').replace("import('./world-atlas-next.mjs')",'loadEntry()');
+// 셸 입구 겉(lazyAtlasNext) 원문 — 입구 모듈 받기 자리(atlasEntryModule — 셸에서 입구를 부르는 단 하나의 동적 import, 미리 받기와 같이 쓴다)만
+// 시험의 받기(loadEntry)로 바꿔 끼운다.
+const lazySource=statements.function('lazyAtlasNext').replace('atlasEntryModule()','loadEntry()');
+test('셸 입구 받기 자리 — 입구 모듈을 부르는 곳은 atlasEntryModule 하나이고, lazyAtlasNext와 미리 받기(warmAtlas)가 같이 쓴다(B 전 묶음 15 뿌리)',()=>{
+ const shell=fs.readFileSync(new URL('../app-shell.mjs',import.meta.url),'utf8');
+ assert.equal(shell.split("const atlasEntryModule=()=>import('./world-atlas-next.mjs');").length-1,1,'입구 모듈 받기는 한 자리');
+ assert.equal(shell.split("import('./world-atlas-next.mjs')").length-1,1,'셸의 다른 곳은 입구 모듈을 직접 부르지 않는다');
+ assert.equal(statements.function('lazyAtlasNext').split('atlasEntryModule()').length-1,1,'lazyAtlasNext는 그 자리로 받는다');
+ assert.match(shell,/const warmAtlas=\(\)=>\{atlasWarm\?\?=atlasEntryModule\(\)\.then\(module=>module\.warmEngine\?\.\(\)\)\.catch\(\(\)=>\{\}\);\};/,'미리 받기도 같은 자리로 받고 엔진은 입구가 받는다');
+});
 function lazyShell({operating=true,loadEntry,client={generation:1,snapshot:{accountId:'acct-1'},accessToken:'tok',tabId:'tab',expire(){}},account={prepareAtlasTrail:()=>({})}}={}){
  return new Function('operating','account','client','currentLang','hasString','t','loadEntry',`'use strict';${lazySource}\nreturn lazyAtlasNext;`)(operating,account,client,()=>'ko',()=>false,key=>key,loadEntry);
 }
@@ -347,4 +355,53 @@ test('학습 기록 토글 — refreshLearning이 없으면 restore()로 다시 
  for(let i=0;i<8;i+=1)await Promise.resolve();
  assert.equal(control.disabled,false,'다시 읽은 뒤 푼다');
  assert.deepEqual(calls.slice(2),['profile'],'다시 읽은 값으로 프로필을 다시 그린다');
+});
+
+// B 전 묶음 13 ③ · 23(설계 주인 12-04 02시 35분): 생활 기록을 다시 세울 때(창으로 돌아옴 · 게임 뒤 · 다시 잇기) 같은 주인이면 홈은 앞 요약 그대로
+// 확인 중이다 — 레슨 수가 줄지 않는다. 주인이 바뀌면 빈 요약으로 비워 앞 주인의 수가 보이지 않는다. 세우기가 실패하면 읽지 못한 상태다.
+test('B 전 묶음 13 ③ · 23 — 같은 주인을 다시 세우면 앞 요약에 확인 중만 더하고, 주인이 바뀌면 비우고, 세우기가 실패하면 읽지 못한 상태다(원문 onLoading · onError)',()=>{
+ const options=statements.declarationNode('life').declarations[0].init.arguments[0].properties;
+ const prop=name=>statements.text(options.find(item=>item.key?.name===name).value);
+ const make=new Function('home','worldPush','LESSONS','PACKS','life',`'use strict';${statements.declaration('homeLife')}\n${statements.declaration('lifeHomeSummary')}\nreturn {onLoading:${prop('onLoading')},onError:${prop('onError')},drawn:value=>{homeLife=value;}};`);
+ const painted=[],toasts=[],pushed=[],life={owner:'acct-1'};
+ const shell=make({updateLearning:value=>painted.push(value),toast:message=>toasts.push(message)},{setAccount:owner=>pushed.push(owner)},new Array(22).fill(null),[{id:'p'}],life);
+ const empty=owner=>({owner,completed:0,total:22,packs:[{id:'p'}],nextLesson:null,resume:false,dueCount:0,status:{phase:'loading'}});
+ shell.onLoading({owner:'acct-1'});
+ assert.deepEqual(painted.at(-1),empty('acct-1'),'처음 세우기 — 앞 요약이 없으면 빈 요약');
+ const drawn={owner:'acct-1',completed:5,total:22,nextLesson:{id:'cafe-1',title:'카페'},resume:false,dueCount:2,packs:[{id:'p',completed:3,total:7}],status:{phase:'synced',saved:true}};
+ shell.drawn(drawn);
+ shell.onLoading({owner:'acct-1'});
+ assert.deepEqual(painted.at(-1),{...drawn,status:{phase:'loading'}},'같은 주인 — 레슨 수 · 다음 레슨 · 팩 수는 그대로이고 상태만 확인 중');
+ shell.onError(new Error('생활 진도를 확인하지 못했어요.'));
+ assert.deepEqual(painted.at(-1),{...drawn,status:{phase:'unreadable'}},'세우기 실패 — 앞 요약 그대로 읽지 못한 상태(확인 중을 거둔다)');
+ assert.deepEqual(toasts,['생활 진도를 확인하지 못했어요.']);
+ life.owner='acct-2';
+ shell.onLoading({owner:'acct-2'});
+ assert.deepEqual(painted.at(-1),empty('acct-2'),'주인이 바뀌면 빈 요약 — 앞 주인의 수가 보이지 않는다');
+ life.owner='acct-1';
+ shell.onLoading({owner:'acct-1'});
+ assert.deepEqual(painted.at(-1),empty('acct-1'),'버린 요약은 돌아온 앞 주인에게도 다시 쓰지 않는다');
+ shell.onError(new Error(''));
+ assert.deepEqual(painted.at(-1),{...empty('acct-1'),status:{phase:'unreadable'}},'처음 세우기가 실패해도 읽지 못한 상태');
+ assert.deepEqual(pushed,['acct-1','acct-1','acct-2','acct-1']);
+ assert.ok(statements.function('mountLifeLearning').includes('onSummary:value=>{if(value?.owner===owner)homeLife=value;'),'홈에 그린 요약은 그 기록의 주인 것만 둔다');
+});
+
+test('B 전 묶음 13 ③ — 세우기가 실패한 기록에서 생활을 열면 한 번 다시 세우고 열고, 다시 실패하면 열지 않는다(원문 openLife)',async()=>{
+ const make=new Function('life','lifeBlocked','showLifeRecovery',`'use strict';${statements.function('openLife')}\nreturn openLife;`);
+ let epoch=1,mounted=false,reloads=0,fails=false;
+ const opened=[],ui={next:()=>opened.push('next')};
+ const life={ensure:()=>Promise.resolve(),closed:false,get epoch(){return epoch;},get mounted(){return mounted;},get ui(){return mounted?ui:null;},
+  reload(){reloads+=1;epoch+=1;mounted=!fails;return Promise.resolve();}};
+ const openLife=make(life,()=>false,()=>{});
+ await openLife('next');
+ assert.deepEqual([reloads,opened],[1,['next']],'실패한 기록 — 한 번 다시 세우고 연다');
+ await openLife('next');
+ assert.deepEqual([reloads,opened],[1,['next','next']],'선 기록은 다시 세우지 않는다');
+ mounted=false;fails=true;
+ await openLife('next');
+ assert.deepEqual([reloads,opened],[2,['next','next']],'다시 세워도 실패하면 열지 않는다');
+ life.closed=true;
+ await openLife('next');
+ assert.equal(reloads,2,'닫힌 문서에서는 다시 세우지 않는다');
 });

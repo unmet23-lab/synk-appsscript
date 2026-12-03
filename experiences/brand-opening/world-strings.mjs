@@ -361,6 +361,8 @@ export default {
  'homeTutor.practice':{ko:'헷갈린 표현 연습하기',en:'Practice tricky expressions',mn:'Андуурсан хэллэгээ давтах'},
  'homeTutor.practiceWith':{ko:'헷갈린 표현 연습하기 · {title}',en:'Practice tricky expressions · {title}',mn:'Андуурсан хэллэгээ давтах · {title}'},
  'homeTutor.checking':{ko:'기록 확인 중',en:'Checking your records',mn:'Сургалтын мэдээллийг шалгаж байна'},
+ // 시작 단추를 누른 뒤 0.3초 안에 공부가 열리지 않을 때의 단추 글(B 전 묶음 15).
+ 'homeTutor.opening':{ko:'여는 중이에요',en:'Opening now',mn:'Нээж байна'},
  'homeTutor.status':{ko:'내 계정 열기',en:'Open my account',mn:'Миний бүртгэлийг нээх'},
  'homeTutor.note.practised':{ko:'방금 함께 연습했어요',en:'You just practiced together',mn:'Дөнгөж сая хамт дасгал хийлээ'},
  'homeTutor.note.difficult':{ko:'지난 학습에서 다시 볼 말 · {title}',en:'From last time, to look at again · {title}',mn:'Өмнөх хичээлээс дахин харах үг · {title}'},

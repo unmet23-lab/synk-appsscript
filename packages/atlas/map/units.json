@@ -230,7 +230,6 @@
     ["ko.life.cafe-here","life","여기서 마실게요.",null],
     ["ko.life.cafe-takeout","life","포장해 주세요.",null],
     ["ko.life.cafe-preference","life","따뜻한 차를 마시고 싶어요.",null],
-    ["ko.life.cafe-soldout","life","주스는 품절이에요.",null],
     ["ko.life.cafe-change","life","주스 대신 따뜻한 차로 바꿔 주세요.",null],
     ["ko.life.cafe-add","life","한 잔 더 주세요.",null],
     ["ko.life.cafe-compose","life","따뜻한 차 두 잔 주세요.",null],
@@ -296,5 +295,5 @@
     ["ko.hangul.v-ye","hangul","ㅖ",null],
     ["ko.hangul.v-yae","hangul","ㅒ",null]
   ],
-  "hash": "ca9523572702b789"
+  "hash": "7f5cd7d0ea989447"
 }

@@ -118,9 +118,14 @@ html[lang=mn] #life-review-count[data-due=no]{display:none}
 #home-tutor .game-tutor-help,#home-tutor .home-tutor-action,.home-tutor-choose{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:54px;margin:4px 0 2px;padding:0 22px;border-radius:999px;background:var(--w-ink);color:var(--w-on-ink);font-size:16px;font-weight:var(--wt-strong);letter-spacing:-.01em;box-shadow:inset 0 -2px 0 rgba(0,0,0,.12);transition:transform .12s var(--w-ease),box-shadow .2s var(--w-ease)}
 #home-tutor .home-tutor-action::after,.home-tutor-choose::after{content:'';width:16px;height:16px;background:currentColor;-webkit-mask:var(--w-arrow) center/contain no-repeat;mask:var(--w-arrow) center/contain no-repeat}
 #home-tutor .home-tutor-action:active,.home-tutor-choose:active{transform:scale(.98)}
+/* 시작 단추의 기다림(home-tutor.mjs, B 전 묶음 15): 누른 뒤 0.3초 안에 공부가 열리지 않으면 눌린 모양 그대로 「여는 중이에요」를 보인다. 도는 표시(고리 커서 포함)는 없고 화살표를 거둔다. */
+#home-tutor .home-tutor-action[data-waiting]{transform:scale(.98);background:var(--w-ink-2);cursor:default}
+#home-tutor .home-tutor-action[data-waiting]::after{display:none}
 /* 홈이 스크립트로 초점을 준 첫 행동 단추는 키보드를 쓰기 전(data-input이 keyboard가 아님)에는 초점 고리를 그리지 않는다(home.mjs focusHomeAction, 11-09). */
 html:not([data-input=keyboard]) :is(#home-tutor .home-tutor-action,#home-tutor .home-tutor-choose,#home-tutor .game-tutor-help,#life-next-button):focus-visible{outline:none}
-#home-tutor .game-tutor-help:disabled{opacity:.55;cursor:wait}
+/* 막힌 시작 단추(「기록 확인 중」 · B 전 묶음 15 뿌리): 눌릴 것처럼 보이지 않게 채움 · 화살표 · 누름 모양을 거두고 얇은 테두리 안의 흐린 글만 둔다. 고리 커서(wait · progress)도 쓰지 않는다. */
+#home-tutor .game-tutor-help:disabled{background:transparent;color:var(--w-ink-3);box-shadow:inset 0 0 0 1px var(--w-line-2);cursor:default;transform:none}
+#home-tutor .game-tutor-help:disabled::after{display:none}
 .home-tutor-choose{flex-basis:100%}
 .home-tutor-choose span{display:none}
 .home-tutor-invitation{flex-basis:100%;font-size:13.5px;text-align:center;color:var(--w-ink-3)}

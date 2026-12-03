@@ -305,9 +305,9 @@ test('짧은 연습 길이 — 홈 코치가 서기 전에 연 새 판도 그 �
  assert.deepEqual(lengths,[3],'이 문서에서 응답을 고르기 전 · 홈 코치 없이도 그 코치의 많았어요가 길이다');
 });
 
-// 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문 — 변형 시험이면 SYNK_APP_SHELL_SOURCE의 사본) — 동적 import 자리만 시험의 받기로 바꿔
+// 실제 셸의 입구 겉(app-shell.mjs의 lazyAtlasNext 원문 — 변형 시험이면 SYNK_APP_SHELL_SOURCE의 사본) — 입구 모듈 받기 자리(atlasEntryModule)만 시험의 받기로 바꿔
 // listeningOf가 없는 옛 입구 모듈을 끼운다(atlas-next-life-shell 시험과 같은 떼기). 셸이 넘기는 술어는 원문 그대로 made.listeningOf를 부른다.
-const lazySource=sourceStatements(fs.readFileSync(process.env.SYNK_APP_SHELL_SOURCE??new URL('../app-shell.mjs',import.meta.url),'utf8')).function('lazyAtlasNext').replace("import('./world-atlas-next.mjs')",'loadEntry()');
+const lazySource=sourceStatements(fs.readFileSync(process.env.SYNK_APP_SHELL_SOURCE??new URL('../app-shell.mjs',import.meta.url),'utf8')).function('lazyAtlasNext').replace('atlasEntryModule()','loadEntry()');
 function realShell(entry){
  assert.ok(lazySource.includes('loadEntry()'),'입구 받기 자리를 바꿔 끼웠다');
  const old={reopened(){},note(){},retired:()=>()=>{},health:()=>null,dispose(){},...entry};

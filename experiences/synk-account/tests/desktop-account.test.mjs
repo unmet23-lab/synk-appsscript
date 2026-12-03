@@ -27,6 +27,28 @@ test('desktop memory uses the personal account revision and rejects late or abor
   await client.memory.post({revision:2,entries:[]});await client.atlasSummary();
   assert.deepEqual(calls,[['memoryGet',{revision:2}],['memoryPost',{revision:2,entries:[]}],['atlasSummary',{}]]);
 });
+test('the Atlas record path exists only when the main process knows it, and keeps the web client\'s seven requests', async () => {
+  const calls=[],since={edition:'e',seq:4,gen:'g'};let live=true;
+  const bridge={accountRequest:async(...args)=>{calls.push(args);return {ok:true,revision:3};}},guard=()=>{if(!live)throw Object.assign(Error('changed'),{code:'ACCOUNT_CHANGED'});};
+  for(const trail of [undefined,false,1,'yes',[]])assert.equal('trail' in createDesktopAccountClient({product:'world',guard,bridge,trail}),false,String(trail));
+  const client=createDesktopAccountClient({product:'world',guard,bridge,trail:true});
+  await client.trail.get({revision:3});await client.trail.get({revision:3,since});
+  await client.trail.post({revision:3,events:[{id:'e'}]});await client.trail.post({revision:3,events:[],since});
+  await client.trail.clear({revision:3});await client.trail.lookback({revision:3,offset:540});await client.trail.firstAnswers({revision:3,game:'world-practice',days:90});
+  await client.trail.lastClear();await client.trail.responses({revision:3});
+  assert.deepEqual(calls,[['trailGet',{revision:3}],['trailGet',{revision:3,since}],['trailPost',{revision:3,events:[{id:'e'}]}],['trailPost',{revision:3,events:[],since}],
+   ['trailClear',{revision:3}],['trailLookback',{revision:3,offset:540}],['trailFirstAnswers',{revision:3,game:'world-practice',days:90}],['trailLastClear',{}],['trailResponses',{revision:3}]]);
+  await assert.rejects(client.trail.get({revision:3,signal:AbortSignal.abort()}),{code:'ABORTED'});
+  live=false;await assert.rejects(client.trail.responses({revision:3}),{code:'ACCOUNT_CHANGED'});
+});
+test('a refused batch reaches the engine with its status, code, revision and the ids the server named', async () => {
+  const client=createDesktopAccountClient({product:'world',guard(){},trail:true,bridge:{accountRequest:async operation=>operation==='trailPost'
+   ?{ok:false,error:{code:'EVENT_REVISION',message:'x',retryable:false,status:409},ids:['a.1']}:{ok:false,error:{code:'REVISION_CONFLICT',message:'x',retryable:false,status:409},revision:4}}});
+  const refused=await client.trail.post({revision:3,events:[]}).catch(error=>error);
+  assert.deepEqual([refused.code,refused.status,refused.retryable,refused.ids],['EVENT_REVISION',409,false,['a.1']]);
+  const moved=await client.trail.get({revision:3}).catch(error=>error);
+  assert.deepEqual([moved.code,moved.status,moved.revision,'ids' in moved],['REVISION_CONFLICT',409,4,false]);
+});
 test('desktop service rejection and cancellation preserve their meaning for offline learning', async () => {
   const client = createDesktopAccountClient({ product: 'world', guard() {}, bridge: { accountRequest: async () => ({ ok: false, error: { code: 'NETWORK', message: 'retry', retryable: true } }) } });
   await assert.rejects(client.load(), { code: 'NETWORK', retryable: true });

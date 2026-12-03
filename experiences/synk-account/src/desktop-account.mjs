@@ -1,5 +1,6 @@
 // Renderer adapter. Credentials remain inside the desktop main process.
-export function createDesktopAccountClient({ bridge, product, guard }) {
+// trail: the main process knows the Atlas record path (world-account.mjs reads it from the environment). Older PC apps do not, and keep the current path.
+export function createDesktopAccountClient({ bridge, product, guard, trail = false }) {
   if (!['platform', 'world'].includes(product) || typeof guard !== 'function' || typeof bridge?.accountRequest !== 'function') throw new TypeError('Trusted desktop account bridge required');
   async function request(operation, params = {}, signal) {
     guard();
@@ -9,7 +10,7 @@ export function createDesktopAccountClient({ bridge, product, guard }) {
     if (signal?.aborted) throw Object.assign(new Error('요청을 취소했어요.'), { code: 'ABORTED' });
     if (result?.ok !== true) throw Object.assign(new Error(result?.error?.message || '계정 연결을 확인하지 못했어요.'), {
       code: result?.error?.code || 'ACCOUNT_UNAVAILABLE', retryable: result?.error?.retryable === true,
-      status: result?.error?.status, revision: result?.revision,
+      status: result?.error?.status, revision: result?.revision, ...(Array.isArray(result?.ids) ? { ids: result.ids } : {}),
     });
     return result;
   }
@@ -37,6 +38,16 @@ export function createDesktopAccountClient({ bridge, product, guard }) {
       get: ({ revision, signal }) => request('memoryGet', { revision }, signal),
       post: ({ revision, entries, signal }) => request('memoryPost', { revision, entries }, signal),
     }),
+    // The web client's `trail` (account-client.cjs): the same seven requests, named for the main process.
+    ...(trail === true ? { trail: Object.freeze({
+      get: ({ revision, since = null, signal }) => request('trailGet', { revision, ...(since ? { since } : {}) }, signal),
+      post: ({ revision, events, since = null, signal }) => request('trailPost', { revision, events, ...(since ? { since } : {}) }, signal),
+      clear: ({ revision, signal }) => request('trailClear', { revision }, signal),
+      lookback: ({ revision, offset, signal }) => request('trailLookback', { revision, offset }, signal),
+      firstAnswers: ({ revision, game, days, signal }) => request('trailFirstAnswers', { revision, game, days }, signal),
+      lastClear: ({ signal } = {}) => request('trailLastClear', {}, signal),
+      responses: ({ revision, signal }) => request('trailResponses', { revision }, signal),
+    }) } : {}),
   });
 }
 

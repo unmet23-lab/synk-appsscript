@@ -65,12 +65,16 @@ function hangulUnits(root) {
 // 생활 표현 단위 = 생활 레슨이 가르치는 표현(LESSONS의 expressions — 원고가 붙인 id, 11-10 Fable 설계 검토 P1-2로 설계 §3-1의
 // 「지금의 71계열」을 좁혔다). 계열은 「한 문항의 답이 다른 문항의 답을 알려 주는가」의 측정 묶음이라 기억 단위가 아니다 — 사실 답
 // (「1,000원」 · 「카페 창가」)과 다른 표현이 한 계열에 섞인다. 문항 → 표현은 태그 자료가 정한다(규칙이 아니라 2중 검수).
+// 문항이 하나도 물리지 않는 표현은 단위로 세우지 않는다 — 그런 단위는 간격 복습에 한 번도 들지 않고 「내 위치」에 빈 칸으로만 남는다(B 전
+// 묶음 5 · 지도 판 7, 12-04). cafe-soldout: 품절이 나오는 문항(cafe-visit-soldout-menu와 그 복습)은 안내문이 「주문할 수 있어요」로 답을 바로
+// 말해 품절을 몰라도 고를 수 있어 이 표현을 싣지 않는다(11-10 2중 검수와 같은 까닭). 품절을 읽어야 고르는 문항이 생기면 여기서 뺀다.
+const LIFE_UNITS_WITHOUT_ITEMS = new Set(['cafe-soldout']);
 async function lifeUnits(root) {
   const { LESSONS } = await load(root, 'experiences/synk-world-app/life-content.mjs');
   const units = new Map();
   for (const lesson of LESSONS)
     for (const expression of lesson.expressions ?? [])
-      if (!units.has(expression.id))
+      if (!units.has(expression.id) && !LIFE_UNITS_WITHOUT_ITEMS.has(expression.id))
         units.set(expression.id, [`ko.life.${expression.id}`, 'life', expression.korean, null]);
   return [...units.values()];
 }

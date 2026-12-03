@@ -813,7 +813,12 @@ export const TODAY_MUTANTS = [
   ["줄이 없음", "줄이 없을 때의 안내가 걸린 까닭을 보지 않는다 — 설정으로 풀 수 없는 활동뿐인 날에도 시간 · 소리를 바꾸라고 한다(5-3 ② l 검수 GPT GV1)", "status === 'unavailable' ? noFitOf(new Set(stuck.map(act => act.blocked))) : ''", "status === 'unavailable' ? NO_FIT : ''"],
   ["점검 칸 돌리기", "점검 칸의 차례를 설 줄이 아닌 후보까지 세어 돌린다 — 이유 문장이 없어 빠질 줄 때문에 같은 줄이 다시 나온다(5-3 ② m 검수 GPT GW3)", "  const open = sorted.filter(entry => !entry.locked && stands(entry));\n", "  const open = sorted.filter(entry => !entry.locked);\n"],
   ["다시 그리기", "예약한 다시 그리기가 돈 것을 기기 시계로만 잰다 — 예약 뒤 시계를 되돌리면 그 한 번을 적지 않고 또 건다(5-3 ② m 검수 GPT GW4)", "  if (now >= row.first + HOUR_MS || monoNow() >= row.mono + HOUR_MS) row.ran = true;\n", "  if (now >= row.first + HOUR_MS) row.ran = true;\n"],
-  ["자리 잡기", "요약이 자리를 잡은 뒤에도 기다림(받기 알림 · 타이머)을 남긴다 — 늦게 다시 그리기를 한 번 더 부른다(5-3 ② m 검수 카본 W5)", "    if (settleTimer || offSettle) {\n      stopSettle();\n      settleWait = every;\n    }\n    return 'engine';\n", "    return 'engine';\n"],
+  ["자리 잡기", "요약이 자리를 잡은 뒤에도 기다림(받기 알림 · 타이머)을 남긴다 — 늦게 다시 그리기를 한 번 더 부른다(5-3 ② m 검수 카본 W5)", "    if (settleTimer || offSettle) {\n      stopSettle();\n      settleWait = every;\n      const at = generation;\n      const made = coach;\n      queueMicrotask(() => {\n        if (!disposed && at === generation && coach === made) changed();\n      });\n    }\n    return 'engine';\n", "    return 'engine';\n"],
+  // ── B 전 묶음 13(A 전 묶음 검수 Fable F1 · 설계 주인 12-02 12시 40분) ──
+  ["자리 잡기", "거둔 기다림의 빚을 내지 않는다 — 홈이 아닌 물음이 먼저 자리를 보면 홈이 다음 refresh까지 「기록 확인 중」이다(B 전 묶음 13)", "      queueMicrotask(() => {\n        if (!disposed && at === generation && coach === made) changed();\n      });\n", ""],
+  ["자리 잡기", "빚을 거두는 자리에서 곧바로 낸다 — 물은 그리기 안에서 다시 그리기를 부른다(B 전 묶음 13)", "      queueMicrotask(() => {\n        if (!disposed && at === generation && coach === made) changed();\n      });\n", "      if (!disposed && at === generation && coach === made) changed();\n"],
+  ["자리 잡기", "빚을 낼 때 세대 · 코치를 보지 않는다 — 내려놓은 코치의 빚을 낸다(B 전 묶음 13)", "      queueMicrotask(() => {\n        if (!disposed && at === generation && coach === made) changed();", "      queueMicrotask(() => {\n        changed();"],
+  ["자리 잡기", "기다림이 없어도 빚을 낸다 — 자리를 볼 때마다 다시 그린다(B 전 묶음 13)", "      });\n    }\n    return 'engine';\n", "      });\n    }\n    queueMicrotask(() => changed());\n    return 'engine';\n"],
   ["자리 잡기", "코치를 내려놓아도 늘어난 기다림 간격이 남는다 — 새로 연 코치의 첫 확인이 늦다(5-3 ② m 검수 카본 W5)", "    settleWait = every; // 새로 열 코치의 첫 확인은 처음 간격부터(m 검수 W5 — 늘어난 간격이 남았다)\n", ""],
   // ── 5-3 ② m 검수 A 전 묶음의 문 밖 줄 ──
   [

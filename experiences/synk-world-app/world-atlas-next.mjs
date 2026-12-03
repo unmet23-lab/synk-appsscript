@@ -38,6 +38,14 @@ import { lifeReviewCandidate } from './world-account.bundle.mjs';
 import { createGameDoor, FLOW_CLEARED_SUFFIX, FLOW_MEMORY_PREFIX, GAME_BANKS, gamePrefs } from './world-atlas-game.mjs';
 
 const ENTRY = '/atlas/loader.mjs';
+// 입구(로더)를 받는 곳은 여기 하나다 — 코치의 받기(createAtlasNext load)와 미리 받기(warmEngine)가 같이 쓴다.
+const importEntry = () => import(ENTRY);
+
+// 엔진을 미리 받는다(B 전 묶음 15 뿌리): 셸이 복원과 나란히(또는 복원 뒤 이 주인에게 입구를 줄 때) 부른다. 로더의 SynkAtlas.load()는 문서에
+// 한 약속이라 나중에 코치가 받는 엔진과 같다(못 받으면 그 약속을 비워 다음에 다시 받는다). 실패는 부르는 곳이 삼킨다.
+export function warmEngine() {
+  return importEntry().then(module => module?.SynkAtlas?.load?.());
+}
 // 「내 위치」 새 판(4-4a — 단계4_계획 §21-2 ~ 21-5): 계약(칸 셋 · 다시 확인 카드 · 짧은 진단)과 최소 그림. 홈 플래너에 실어 셸에 넘긴다 — 홈 코치
 // 하나로 그린다(코치와 지도를 하나 더 열지 않는다, 21-2). 생활 카드는 지금 판 홈과 같은 생활 복습 후보 규칙(lifeReviewCandidate — 계정 묶음,
 // world-today.mjs와 같은 주소)으로 연다.
@@ -1122,7 +1130,7 @@ export function createAtlasNext({
   owner,
   lang = () => 'ko',
   label = () => null,
-  load = () => import(ENTRY),
+  load = importEntry,
   health: given = null,
   storage,
   trail = null,

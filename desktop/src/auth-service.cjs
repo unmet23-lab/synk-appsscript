@@ -2,6 +2,7 @@
 const http=require('node:http'),crypto=require('node:crypto');
 const {requestSpec}=require('./account-requests.cjs');
 const {accountResponseContract,missingAsset,purposeOnboarding,platformClient}=require('./account-response-contract.cjs');
+const {TRAIL_OPERATIONS,trailSignInLost}=require('./trail-requests.cjs');
 const {projectLibrary}=require('./library-access.cjs');
 const MESSAGES={AUTH_CONFIG:'로그인 설정을 찾지 못해 로그인할 수 없어요. synk.im에서 PC 앱을 다시 받아 설치해 주세요.',AUTH_REQUIRED:'SYNK ID로 다시 로그인해 주세요.',AUTH_CANCELLED:'로그인을 취소했어요.',AUTH_TIMEOUT:'로그인 시간이 지났어요. 다시 시작해 주세요.',CALLBACK_UNAVAILABLE:'로그인 창과 연결하지 못했어요. 잠시 뒤 다시 해 주세요.',AUTH_FAILED:'로그인을 마치지 못했어요. 다시 해 주세요.',AUTH_CHANGED:'로그인 상태가 바뀌었어요.',SECURE_STORAGE_UNAVAILABLE:'이 PC의 암호화 저장소를 쓸 수 없어 로그인을 저장하지 못했어요.',NETWORK:'서버에 연결하지 못했어요. 잠시 뒤 다시 시도해 주세요.',INVALID_REQUEST:'요청을 처리하지 못했어요. 다시 해 주세요.',AUTH_SERVER_UNAVAILABLE:'로그인 서버에 연결하지 못했어요. 잠시 뒤 다시 해 주세요.'};
 MESSAGES.PLATFORM_AUTH_REQUIRED='SYNK Platform에서 로그인하면 이 앱도 같은 계정으로 연결돼요.';
@@ -47,8 +48,8 @@ function createAuthService({config,store,openExternal,fetcher=globalThis.fetch,a
   }
   function emit(){onChange(snapshot());}
   function check(expected){if(expected!==epoch)throw fault('AUTH_CHANGED');}
-  async function json(url,options={},maxBytes=33554432){
-    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),timeoutMs);controllers.add(abort);
+  async function json(url,options={},maxBytes=33554432,waitMs=timeoutMs){
+    const abort=new AbortController(),timer=setTimeout(()=>abort.abort(),waitMs);controllers.add(abort);
     try{const response=await fetcher(url,{...options,signal:abort.signal,redirect:'error',credentials:'omit',cache:'no-store'});let size=0;const chunks=[];
       if(response.body){for await(const chunk of response.body){size+=chunk.length;if(size>maxBytes){abort.abort();throw fault('AUTH_FAILED');}chunks.push(Buffer.from(chunk));}}
       let data;try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'));}catch{if(response.status===429||response.status>=500)data=null;else throw fault('AUTH_SERVER_UNAVAILABLE',response.status,true);}
@@ -190,13 +191,30 @@ function createAuthService({config,store,openExternal,fetcher=globalThis.fetch,a
       return {ok:false,error:publicError(error)};
     }
   }
-  async function accountRequest(operation,params){if(operation==='completePurposeOnboarding')return completePurposeOnboarding(params);let spec,loadSequence,requestEpoch,requestToken;try{const contract=accountResponseContract(operation,params,config,fault);spec=requestSpec(operation,params,appVersion,config?.product,config?.clientKey);const expected=epoch;requestEpoch=expected;if(operation==='load'){loadSequence=++accountLoadSequence;librarySource=null;emit();}let token=await getAccessToken();check(expected);const ownerId=account?.synk_user_id;
-      const send=t=>{requestToken=t;return json(config.accountApiUrl+'/functions/v1/'+spec.path,{method:spec.method||(spec.body===undefined?'GET':'POST'),headers:{...functionHeaders(t),...(spec.contractVer?{'X-Contract-Ver':spec.contractVer}:{}),...(spec.body===undefined?{}:{'Content-Type':'application/json'})},...(spec.body===undefined?{}:{body:JSON.stringify(spec.body)})},contract.maxBytes);};
-      let result=await send(token);check(expected);requireBindingAccess();if(contract.shouldRefresh(result)){if(session.accessToken===token)token=await refresh();else token=session.accessToken;check(expected);requireBindingAccess();result=await send(token);check(expected);requireBindingAccess();}
+  async function accountRequest(operation,params){if(operation==='completePurposeOnboarding')return completePurposeOnboarding(params);let spec,loadSequence,requestEpoch,requestToken,requestOwner;
+    // This account renewed its token while an Atlas record-path request was away. The request keeps its own answer then: the
+    // device drops the events a 409 names, keeps the rest, and sends again what was lost on the way. verifiedOwner is the SYNK ID
+    // last verified in this sign-in; it stays while a renewal is checked or waits to retry, and callers hold the epoch.
+    const renewedTrail=()=>TRAIL_OPERATIONS.includes(operation)&&verifiedOwner?.accountId===requestOwner;
+    // A record-path request is the SYNK ID's that sent it. After a 401 it goes again only with a token verified for that same ID:
+    // a renewal that verified another SYNK ID in this sign-in ends it as an account change, so a clear or a batch of this account
+    // never reaches that account. It waits for a renewal still being checked instead of sending a token not yet verified, and
+    // checks again right before it sends, with no wait in between, so a sign-out that lands after the renewal also ends it.
+    const trailRetryToken=old=>session?.accessToken===old?refresh():getAccessToken();
+    const trailRetryReady=(next,expected)=>{check(expected);requireBindingAccess();
+      if(!session?.verified||session.accessToken!==next||session.accountId!==requestOwner)throw fault('AUTH_CHANGED');};
+    try{const contract=accountResponseContract(operation,params,config,fault);spec=requestSpec(operation,params,appVersion,config?.product,config?.clientKey);const expected=epoch;requestEpoch=expected;if(operation==='load'){loadSequence=++accountLoadSequence;librarySource=null;emit();}let token=await getAccessToken();check(expected);const ownerId=account?.synk_user_id;requestOwner=verifiedOwner?.accountId;
+      const send=t=>{requestToken=t;return json(config.accountApiUrl+'/functions/v1/'+spec.path,{method:spec.method||(spec.body===undefined?'GET':'POST'),headers:{...functionHeaders(t),...(spec.contractVer?{'X-Contract-Ver':spec.contractVer}:{}),...(spec.body===undefined?{}:{'Content-Type':'application/json'})},...(spec.body===undefined?{}:{body:JSON.stringify(spec.body)})},contract.maxBytes,spec.timeoutMs||timeoutMs);};
+      let result=await send(token);check(expected);requireBindingAccess();if(contract.shouldRefresh(result)){if(TRAIL_OPERATIONS.includes(operation)){token=await trailRetryToken(token);trailRetryReady(token,expected);}else{if(session.accessToken===token)token=await refresh();else token=session.accessToken;check(expected);requireBindingAccess();}result=await send(token);check(expected);requireBindingAccess();}
       const decoded=contract.decode(result,ownerId);
       if(decoded.kind==='classroom')return decoded.data;
       if(decoded.kind==='error'){
-        if(session?.accessToken!==token)throw fault('AUTH_CHANGED');
+        if(session?.accessToken!==token){
+          if(!renewedTrail())throw fault('AUTH_CHANGED');
+          // A lost sign-in is the old token's own and says nothing about the new one, so the device asks again.
+          if(trailSignInLost(decoded.data.error))throw fault('NETWORK',undefined,true);
+          return decoded.data;
+        }
         if(decoded.discard)await discard('AUTH_REQUIRED');else if(loadSequence===accountLoadSequence){librarySource=null;emit();}
         return decoded.data;
       }
@@ -217,7 +235,10 @@ function createAuthService({config,store,openExternal,fetcher=globalThis.fetch,a
     }catch(error){
       // Token rotation can keep the same account epoch. A rejected old request
       // has no authority to clear the replacement token's verified library.
-      if(requestEpoch===epoch&&requestToken&&session?.accessToken!==requestToken)return {ok:false,error:publicError(fault('AUTH_CHANGED'))};
+      if(requestEpoch===epoch&&requestToken&&session?.accessToken!==requestToken&&!renewedTrail())return {ok:false,error:publicError(fault('AUTH_CHANGED'))};
+      // A 401 that did not come as the server's answer (a retryable fault) decides nothing about the sign-in, and the page ends its
+      // sign-in for any 401 on this path. A renewal the identity server refused is not retryable and stays as it is.
+      if(TRAIL_OPERATIONS.includes(operation)&&error.retryable&&error.status===401)return {ok:false,error:publicError(fault('NETWORK',undefined,true))};
       if(requestEpoch===epoch&&loadSequence===accountLoadSequence){librarySource=null;emit();}return {ok:false,error:publicError(error)};
     }
   }
