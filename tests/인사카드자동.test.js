@@ -1419,3 +1419,149 @@ test('r4 Claude P2 · GPT P2: 코믹자막 — 접힌 줄을 탐욕적 낱말 �
   assert.ok(래핑줄수(글, s.fontSize, 840) <= 2, '실제 두 줄 안');
   assert.equal(s.WebkitLineClamp, 2);
 });
+// ── 12-04 몽골 2편 시범(MN) — 시범 키는 명시 호출에서만, 기존 편 일괄 점검 · 판본할일에는 들지 않는다 ─────────────────
+const MN지시문 = path.join(지시문폴더, '인사_MN.txt');
+
+test('MN 시범 키(12-04) — TRIAL_GREETING_KEYS에만 있고, 활성 인사 키(진짜 원장 · 비씨앗 MN 가상 계정)에 들지 않는다', () => {
+  assert.deepEqual(인사.TRIAL_GREETING_KEYS, ['MN']);
+  assert.ok(!인사.GREETING_KEYS.includes('MN'), 'GREETING_KEYS에 MN이 들면 기존 17편에 일괄 빠짐이 뜬다');
+  assert.deepEqual(인사.ALL_GREETING_KEYS, [...인사.GREETING_KEYS, 'MN']);
+  assert.deepEqual(인사.GREETING_INFO.MN, { name: '몽골', read: 'mong-gol', prefix: '', template: '인사_MN.txt', trial: true });
+  const 진짜원장 = 읽기(path.join(REPO, 'docs', '마케팅', 'sns-계정.json'));
+  assert.ok(!인사.activeGreetingKeys(진짜원장).includes('MN'), '진짜 원장');
+  const 가상 = { accounts: { ...진짜원장.accounts, 'lab-mn-youtube-시험': 활성계정('MN'), 'lab-mn-tiktok-시험': 활성계정('MN', { platform: 'tiktok', rotationVersion: 'MN' }), 'lab-mx-youtube-시험': 활성계정('MX') } };
+  const keys = 인사.activeGreetingKeys(가상);
+  assert.ok(!keys.includes('MN'), '씨앗이 아닌 활성 몽골 계정이 있어도 MN은 빠진다');
+  assert.ok(keys.includes('MX'), '정식 키는 그대로 잡힌다');
+});
+
+test('인사_MN.txt(12-04) — MX 틀과 같은 짜임, Sain uu / 몽골! / mong-gol과 아기 야크, 조판.py로 기본 장 · 편 장이 찍힌다', () => {
+  const src = fs.readFileSync(MN지시문, 'utf8');
+  const mx = 줄들(fs.readFileSync(진짜지시문, 'utf8'));
+  const 틀 = 줄들(src);
+  assert.equal(틀.length, mx.length);
+  틀.forEach((l, i) => {
+    assert.equal(바뀌는줄.test(l), 바뀌는줄.test(mx[i]), `${i + 1}번 줄 자리`);
+    if (!바뀌는줄.test(mx[i])) assert.equal(l, mx[i], `${i + 1}번 줄은 MX 틀과 같아야 한다`);
+  });
+  assert.match(src, /Line 1: Sain uu — /);
+  assert.ok(src.includes('Line 2: 몽골! — '));
+  assert.ok(src.includes('Line 3: mong-gol — '));
+  const 장난 = 틀.find((l) => l.startsWith('Action ('));
+  assert.match(장난, /baby Mongolian yak/);
+  assert.match(장난, /blue-and-gold Mongolian felt cap/);
+  for (const 다른 of [/buffalo/, /red panda/, /camel/, /toucan/, /axolotl/]) assert.doesNotMatch(장난, 다른);
+  const out = 인사.지시문짓기(src, 인사.인사글('MN', '오빠', 'Oppa'), null);
+  assert.match(out, /Line 1: Oppa, — /);
+  assert.equal(줄들(out).length, 틀.length);
+
+  const 조판 = path.join(지시문폴더, '..', '조판.py');
+  const root = 임시('인사조판MN-');
+  try {
+    for (const [name, lines] of [['MN', ['Sain uu', '몽골!', 'mong-gol']], ['MN_오빠', ['Oppa,', '몽골!', 'mong-gol']]]) {
+      const file = path.join(root, `${name}.jpg`);
+      const r = spawnSync(PY, ['-X', 'utf8', 조판, file, ...lines], { encoding: 'utf8' });
+      assert.equal(r.status, 0, r.stderr);
+      const 크기 = JSON.parse(파이썬('import sys, json\nfrom PIL import Image\nprint(json.dumps(list(Image.open(sys.argv[1]).size)))\n', [file]));
+      assert.deepEqual(크기, [1400, 1000], `${name} 조판 크기(조판.py 고정 1400x1000)`);
+      const 넓이 = JSON.parse((String(r.stdout).match(/\.jpg (\[[\d, ]+\])/) || [])[1] || 'null');
+      assert.ok(넓이 && 넓이.every((w) => w <= 1300), `${name} 줄마다 한 줄 폭 1300px 안: ${넓이}`);
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('buildGreeting MN(12-04) — 미리보기, MN.json이 없으면 그림 · 목소리만 넣고, 있으면 coverAt을 두 번 더하지 않는다', () => {
+  const root = 임시('인사MN-');
+  try {
+    const assetRoot = 자산만들기(root);
+    쓰기(path.join(assetRoot, '지시문', '인사_MN.txt'), fs.readFileSync(MN지시문, 'utf8'));
+    const deps = {
+      bakeVoice({ planPath, outDir }) { for (const l of 읽기(planPath).lines) 쓰기(path.join(outDir, `${l.id}.wav`), `wav-${l.seed}`); },
+      measureVoice: (wav) => ({ sec: path.basename(wav) === 'MN_1033.wav' ? 0.9 : 1.1, topHz: 500, glitchPct: 0 }),
+      typeset({ out }) { 쓰기(out, '조판'); },
+      bakeImage({ workDir, name }) { const f = path.join(workDir, '판', `${name}_000000.png`); 쓰기(f, 'png'); return f; },
+      fitImage({ out }) { 쓰기(out, 'jpg'); return { safeOk: true, scale: 1, yOff: 0, dx: 0 }; },
+    };
+    const 기본 = { key: 'MN', word: '오빠', romanized: 'Oppa', assetRoot };
+
+    // 미리보기 — 파일을 쓰지 않는다
+    const dir0 = 편만들기(root, 'LAB_미리_mn_20261205', { mn: { coverAt: 4.4 } });
+    const p = 인사.buildGreeting({ ...기본, dir: dir0, tmp: path.join(root, '작업0') });
+    assert.deepEqual(p.problems, []);
+    assert.equal(p.country, '몽골');
+    assert.deepEqual([p.text.hello, p.text.helloName, p.text.helloRead, p.text.helloVo], ['Oppa,', '몽골!', 'mong-gol', '오빠, 몽골!']);
+    assert.ok(!fs.existsSync(path.join(dir0, 'remotion', 'public', 'greet')));
+
+    // MN.json이 없는 새 몽골 원본 — 그림 · 목소리 · pop만 넣고 판본 글은 건너뛴다
+    const dir1 = 편만들기(root, 'LAB_새몽골_mn_20261206', { mxJson: false });
+    fs.rmSync(path.join(dir1, 'remotion', 'src', 'film', '판본', 'MN.json'));
+    const r1 = 인사.buildGreeting({ ...기본, dir: dir1, tmp: path.join(root, '작업1'), execute: true }, deps);
+    assert.equal(r1.json.updated, false);
+    assert.match(r1.json.why, /MN\.json 없음/);
+    for (const f of ['MN.jpg', 'MN.wav', 'pop.wav']) assert.ok(fs.existsSync(path.join(dir1, 'remotion', 'public', 'greet', f)), f);
+    assert.equal(fs.readFileSync(path.join(dir1, 'remotion', 'public', 'greet', 'MN.wav'), 'utf8'), 'wav-1033');
+
+    // MN.json이 있는 편 — coverAt 4.4 + 인사 길이, 다시 돌려도 같다
+    const dir2 = 편만들기(root, 'LAB_있는몽골_mn_20261207', { mn: { coverAt: 4.4 } });
+    const mnPath = path.join(dir2, 'remotion', 'src', 'film', '판본', 'MN.json');
+    const r2 = 인사.buildGreeting({ ...기본, dir: dir2, tmp: path.join(root, '작업2'), execute: true }, deps);
+    assert.equal(r2.voice.helloSec, 1.05);
+    assert.equal(r2.json.baseCoverAt, 4.4);
+    const 한번 = 읽기(mnPath);
+    assert.equal(한번.coverAt, 5.45);
+    assert.deepEqual([한번.hello, 한번.helloName, 한번.helloRead, 한번.helloVo, 한번.helloSec], ['Oppa,', '몽골!', 'mong-gol', '오빠, 몽골!', 1.05]);
+    assert.equal(한번.lang, 'mn', '다른 칸은 그대로');
+    인사.buildGreeting({ ...기본, dir: dir2, tmp: path.join(root, '작업2'), execute: true }, deps);
+    assert.equal(읽기(mnPath).coverAt, 5.45, '두 번 돌려도 옛 helloSec을 빼고 더한다');
+
+    // MN.json에 coverAt이 없으면 자기 자신으로 되돌아가지 않고 굽기 전에 멈춘다
+    const dir3 = 편만들기(root, 'LAB_표지없음_mn_20261208', { mn: {} });
+    const 부름 = [];
+    const 막힘 = Object.fromEntries(Object.keys(deps).map((k) => [k, () => { 부름.push(k); throw new Error(k); }]));
+    assert.throws(() => 인사.buildGreeting({ ...기본, dir: dir3, tmp: path.join(root, '작업3'), execute: true }, 막힘), /몽골 원본 판본 글.*coverAt이 없다/);
+    assert.deepEqual(부름, []);
+
+    // 교차 검수 P1(GPT · Claude): MN 시범 인사를 켠 뒤 coverAt이 없는 MX 판본을 만들면 MN helloSec을 빼고 원본 base(4.4)에서 센다
+    const mxPath = path.join(dir2, 'remotion', 'src', 'film', '판본', 'MX.json');
+    쓰기(mxPath, { lang: 'es', hello: '', helloName: '', helloRead: '', helloVo: '', helloSec: 0, _원문: {} });
+    const rMx = 인사.buildGreeting({ ...기본, key: 'MX', dir: dir2, tmp: path.join(root, '작업4'), execute: true }, deps);
+    assert.equal(rMx.json.baseCoverAt, 4.4, 'MN.json에 인사가 켜져 있으면 MN helloSec을 빼고 base를 잡는다');
+    assert.equal(읽기(mxPath).coverAt, +(4.4 + rMx.voice.helloSec).toFixed(2), '4.4 + MX helloSec(두 번 밀리지 않는다)');
+
+    // MN.json에 hello가 켜져 있는데 helloSec이 비어 있거나 0 이하이면 굽기 전에 멈춘다
+    const dir4 = 편만들기(root, 'LAB_깨진MN_mn_20261209', { mn: { coverAt: 5.45, hello: 'Oppa,', helloSec: null }, mx: { lang: 'es', coverAt: null } });
+    assert.throws(() => 인사.buildGreeting({ ...기본, key: 'MX', dir: dir4, tmp: path.join(root, '작업5'), execute: true }, 막힘), /helloSec이 없거나/);
+    const dir5 = 편만들기(root, 'LAB_음수MN_mn_20261209', { mn: { coverAt: 5.45, hello: 'Oppa,', helloSec: -1.05 }, mx: { lang: 'es', coverAt: null } });
+    assert.throws(() => 인사.buildGreeting({ ...기본, key: 'MX', dir: dir5, tmp: path.join(root, '작업6'), execute: true }, 막힘), /helloSec이 없거나/);
+    assert.deepEqual(부름, []);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('--점검 MN(12-04) — --키 MN으로 부르면 짚고, 키 없는 기본 점검에는 MN이 들지 않는다', () => {
+  const root = 임시('인사점검MN-');
+  try {
+    const dir = 편만들기(root, 'LAB_시범_mn_20261205', { files: ['MX.jpg', 'MX.wav', 'pop.wav'], mx: 다찬MX });
+    const 원장 = path.join(root, 'sns-계정.json');
+    쓰기(원장, { accounts: { 'lab-mx-youtube': 활성계정('MX'), 'lab-mn-youtube': 활성계정('MN') } });
+    const greetRoot = path.join(root, '인사카드');
+
+    const 기본 = 인사.점검({ 폴더: root, 원장, greetRoot });
+    assert.deepEqual(기본.activeKeys, ['MX']);
+    assert.deepEqual(기본.keys, ['MX']);
+    assert.ok(기본.items.every((x) => x.key !== 'MN'), '기본 점검에 MN 줄이 없다');
+
+    const mn = 인사.점검({ 편: dir, 키: ['mn'], 원장, greetRoot });
+    assert.deepEqual(mn.keys, ['MN']);
+    assert.equal(mn.items.length, 1);
+    assert.equal(mn.items[0].key, 'MN');
+    assert.equal(mn.items[0].ready, false);
+    assert.match(mn.items[0].command, /--키 MN/);
+    assert.throws(() => 인사.점검({ 편: dir, 키: ['XX'], 원장, greetRoot }), /인사 키가 아니다: XX\(.*MN\)/);
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});

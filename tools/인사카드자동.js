@@ -43,6 +43,10 @@ const FFPROBE = process.env.SYNK_FFPROBE_EXE || 'ffprobe';
 // 12-03 확장 — 베트남 · 네팔 · 우즈베키스탄 · 브라질(기본 장 인사말 Xin chào · Namaste · Salom · Olá, 지시문 틀 인사_<KEY>.txt).
 // secondSize = 조판 둘째 줄(한글 나라 이름) 시작 크기 — 없으면 넉 자 이상 260px · 그 아래 기본(330px). 우즈베키스탄(여섯 자)은 220px
 const GREETING_KEYS = ['AU', 'CA', 'NZ', 'US', 'MX', 'PY', 'VN', 'NP', 'UZ', 'BR'];
+// 12-04 시범 — 몽골(MN)은 유일 언어 주력 원본 채널이라 새 몽골 원본 2편에만 --키 MN으로 명시해 A/B 시험한다(인사카드/README 「몽골 2편 시범 테스트」).
+// GREETING_KEYS에 넣지 않으니 activeGreetingKeys() · 기본 --점검 · tools/판본할일.js는 기존 편에서 MN을 빠짐으로 띄우지 않는다.
+const TRIAL_GREETING_KEYS = ['MN'];
+const ALL_GREETING_KEYS = [...GREETING_KEYS, ...TRIAL_GREETING_KEYS];
 const GREETING_INFO = {
   AU: { name: '호주', read: 'ho-ju', prefix: '', template: '인사_AU.txt' },
   CA: { name: '캐나다', read: 'kae-na-da', prefix: '', template: '인사_CA.txt' },
@@ -54,6 +58,7 @@ const GREETING_INFO = {
   NP: { name: '네팔', read: 'ne-pal', prefix: '', template: '인사_NP.txt' },
   UZ: { name: '우즈베키스탄', read: 'u-jeu-be-ki-seu-tan', prefix: '', template: '인사_UZ.txt', secondSize: 220 },
   BR: { name: '브라질', read: 'beu-ra-jil', prefix: '', template: '인사_BR.txt' },
+  MN: { name: '몽골', read: 'mong-gol', prefix: '', template: '인사_MN.txt', trial: true },
 };
 /** 조판 둘째 줄 시작 크기 — GREETING_INFO secondSize가 먼저, 없으면 한글 넉 자 이상(뉴질랜드 · 파라과이) 260px, 그 아래는 null(조판.py 기본) */
 const 둘째크기셈 = (info) => (Number.isFinite(info.secondSize) && info.secondSize > 0 ? info.secondSize : [...info.name].filter((c) => /[가-힣]/.test(c)).length >= 4 ? 260 : null);
@@ -93,7 +98,8 @@ function 이야기칸열림(a) {
 }
 
 /** 지금 인사 카드가 필요한 나라 키 — LAB · status 활성(없으면 활성으로 본다) · 막히지 않음 · 씨앗 아님 · 이야기 칸이 열린 계정의 rotationVersion || countryCode
- *  가운데 GREETING_KEYS에 드는 것(중복 없이 정렬). 원장 전체나 accounts 묶음을 받는다. */
+ *  가운데 GREETING_KEYS에 드는 것(중복 없이 정렬). 원장 전체나 accounts 묶음을 받는다.
+ *  시범 키(TRIAL_GREETING_KEYS — MN)는 일부러 보지 않는다: 몽골 계정이 활성이어도 여기에 들지 않아, 기존 편 일괄 점검 · 판본할일에 MN이 빠짐으로 뜨지 않는다. */
 function activeGreetingKeys(input) {
   const accounts = input && input.accounts && typeof input.accounts === 'object' ? input.accounts : (input || {});
   const keys = new Set();
@@ -249,7 +255,8 @@ function 점검({ 편 = null, 키 = null, 폴더 = 마케팅, 원장 = path.join
   const ledger = readJson(원장);
   const activeKeys = activeGreetingKeys(ledger);
   const keys = (키 && 키.length ? 키 : activeKeys).map((k) => String(k).toUpperCase());
-  for (const k of keys) if (!GREETING_KEYS.includes(k)) throw new Error(`인사 키가 아니다: ${k}(${GREETING_KEYS.join(' · ')})`);
+  // --키로 명시하면 시범 키(MN)도 받는다. --키를 생략한 기본 activeKeys에는 MN이 들지 않는다
+  for (const k of keys) if (!ALL_GREETING_KEYS.includes(k)) throw new Error(`인사 키가 아니다: ${k}(${ALL_GREETING_KEYS.join(' · ')})`);
   const dirs = 편 ? [path.resolve(편)] : 이야기원본들(path.resolve(폴더));
   if (편 && !isDir(dirs[0])) throw new Error(`편 폴더가 없다: ${편}`);
   const items = [];
@@ -433,11 +440,18 @@ function 기본표지시각(jsonPath, j) {
   if (수칸(j.coverAt)) {
     base = 켜져있었나 && Number.isFinite(옛초) ? +(Number(j.coverAt) - 옛초).toFixed(2) : +Number(j.coverAt).toFixed(2);
     baseFrom = 켜져있었나 ? `판본 글 coverAt ${j.coverAt} − 옛 helloSec ${옛초}` : `판본 글 coverAt ${j.coverAt}(인사 없음)`;
+  } else if (path.basename(jsonPath) === 'MN.json') {
+    // 시범 키 MN — 판본 글이 곧 MN.json이라 자기 자신으로 되돌아가 셈하지 않는다
+    throw new Error(`표지 초를 셈할 곳이 없다 — ${표시(jsonPath)}(몽골 원본 판본 글)에 coverAt이 없다(굽기 전에 멈춤 — coverAt을 먼저 채운다)`);
   } else {
     const mn = readJsonSafe(path.join(path.dirname(jsonPath), 'MN.json'));
     if (!(mn && 수칸(mn.coverAt))) throw new Error(`표지 초를 셈할 곳이 없다 — ${표시(jsonPath)}와 같은 폴더 MN.json 모두 coverAt이 없다(굽기 전에 멈춤 — 판본 글 coverAt을 먼저 채운다)`);
-    base = +Number(mn.coverAt).toFixed(2);
-    baseFrom = `MN.json coverAt ${mn.coverAt}`;
+    const mn켜짐 = !빈글(mn.hello);
+    const mn옛초 = Number(mn.helloSec);
+    if (mn켜짐 && (!수칸(mn.helloSec) || mn옛초 <= 0)) throw new Error(`표지 초를 셈할 수 없다 — MN.json에 인사(hello)가 켜져 있는데 helloSec이 없거나 0 이하(${mn.helloSec})다(굽기 전에 멈춤)`);
+    base = mn켜짐 ? +(Number(mn.coverAt) - mn옛초).toFixed(2) : +Number(mn.coverAt).toFixed(2);
+    if (base < 0) throw new Error(`표지 초가 0 아래다: ${표시(jsonPath)} — MN.json coverAt ${mn.coverAt} − MN helloSec ${mn옛초}`);
+    baseFrom = mn켜짐 ? `MN.json coverAt ${mn.coverAt} − MN helloSec ${mn옛초}` : `MN.json coverAt ${mn.coverAt}`;
   }
   if (!Number.isFinite(base)) throw new Error(`표지 초가 수가 아니다: ${표시(jsonPath)} — ${baseFrom}`);
   return { base, baseFrom };
@@ -480,7 +494,7 @@ function buildGreeting(opts, deps = {}) {
   const romanized = String(opts.romanized || '').trim();
   const 인자틀림 = (말) => Object.assign(new Error(말), { 사용법: true });
   if (!opts.dir) throw 인자틀림('--편(편 폴더)이 없다');
-  if (!GREETING_INFO[key]) throw 인자틀림(`인사 키가 아니다: ${opts.key || '(없음)'} — ${GREETING_KEYS.join(' · ')}`);
+  if (!GREETING_INFO[key]) throw 인자틀림(`인사 키가 아니다: ${opts.key || '(없음)'} — ${ALL_GREETING_KEYS.join(' · ')}`);
   if (!word) throw 인자틀림('--말(한글 낱말)이 없다');
   if (!romanized) throw 인자틀림('--로마자가 없다');
   const dir = path.resolve(opts.dir);
@@ -696,7 +710,7 @@ function main(argv) {
 }
 
 module.exports = {
-  GREETING_KEYS, GREETING_INFO, VOICE, VOICE_SEEDS, TOP_HZ_MAX, GLITCH_MAX, JSON_FIELDS,
+  GREETING_KEYS, TRIAL_GREETING_KEYS, ALL_GREETING_KEYS, GREETING_INFO, VOICE, VOICE_SEEDS, TOP_HZ_MAX, GLITCH_MAX, JSON_FIELDS,
   activeGreetingKeys, supportsGreeting, inspectGreeting, buildGreeting, 점검, 제작명령, 제안값, pop복사안내, 판본폴더, 인사글, helloSecOf,
   목소리고르기, 엉킴읽기, 엉킴재기, 지시문짓기, 기본표지시각, 판본글고치기, 짧은이름, 표시, 둘째크기셈,
   _글: { 점검: 점검글, 만들기: 만들기글 },
