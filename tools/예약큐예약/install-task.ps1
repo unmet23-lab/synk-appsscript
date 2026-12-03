@@ -10,8 +10,8 @@ param(
 # and Telegram alert) as a hidden repeating Windows task. No AI. Mirrors tools/<post-performance task folder>/install-task.ps1.
 #   pwsh -NoProfile -File tools/<queue task folder>/install-task.ps1 -TaskName "<task name>" [-Minutes 120] [-Remove]
 #   For a previously registered queue, use -UpdateLimit to keep its trigger and update only its execution time limit.
-# StartWhenAvailable catches up after sleep. Registration never publishes: the company server holds every job until the owner
-# approves the review link sent by Telegram.
+# StartWhenAvailable catches up after sleep. Since 2026-12-04 registration schedules episodes that passed the pre-upload check and
+# required final checks (episodes in scope) for automatic publishing, without waiting for a review link (no eye-check; both gates stay).
 $ErrorActionPreference = 'Stop'
 $launcher = Join-Path $PSScriptRoot 'run-hidden.py'
 $pythonw = Join-Path $env:LOCALAPPDATA 'Python\pythoncore-3.14-64\pythonw.exe'
@@ -58,6 +58,6 @@ $trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -Repetiti
 $principal = New-ScheduledTaskPrincipal -UserId $identity -LogonType Interactive -RunLevel Limited
 # Four bounded steps can take 105 minutes in total; keep room for child-process cleanup and logging.
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -ExecutionTimeLimit $limit
-$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description "SYNK daily-content queue every $Minutes minutes. No AI: registers ready episodes in the company workspace (held until the owner approves the review link) and reads the server read-only for the reserve alert."
+$task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description "SYNK daily-content queue every $Minutes minutes. No AI: schedules ready episodes that passed the pre-upload check and required final checks (episodes in scope) for automatic publishing in the company workspace (no review-link wait) and reads the server read-only for the reserve alert."
 Register-ScheduledTask -TaskPath '\' -TaskName $TaskName -InputObject $task -Force:$([bool]$existing) -ErrorAction Stop | Out-Null
 Write-Output "Installed: $TaskName (every $Minutes min, current interactive user, no elevation)"

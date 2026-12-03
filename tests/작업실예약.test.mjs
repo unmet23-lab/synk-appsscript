@@ -1,7 +1,8 @@
 // 작업실 예약 등록(10-21)을 실제 회사 서버 코드(createCompanyApp, 임시 SQLite, 이 PC 안에서만)에 끝까지 돌린다.
 // SNS로는 아무것도 나가지 않는다 — 게시는 시험 안의 가짜 공급자가 받는다. 확인하는 것:
-// 원본 업로드 → 원고 → 잠금 링크 → 사내 승인 → 예약이 모두 「검토 대기」 → 유호님 링크 하나만 필수 → 링크 승인 전에는 시각이 돼도 안 보냄
-// → 승인 뒤에만 보냄 → 상태가 게시결과.json으로. 서버가 언어 칸을 모르면 유튜브 판을 등록하지 않는 것도 본다.
+// 기본(12-04 눈검수 생략): 원본 업로드 → 원고 → 사내 승인 → 예약(검토 대기 아님, 검토 링크 없음) → 시각이 되면 승인 클릭 없이 보냄 → 상태가 게시결과.json으로.
+// --검토링크(옵트인): 잠금 링크 → 사내 승인 → 예약이 모두 「검토 대기」 → 유호님 링크 하나만 필수 → 링크 승인 전에는 시각이 돼도 안 보냄 → 승인 뒤에만 보냄.
+// 서버가 언어 칸을 모르면 유튜브 판을 등록하지 않는 것도 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -28,7 +29,7 @@ async function freePort() {
   return port;
 }
 
-async function fixture(t, { options = ALL_OPTIONS } = {}) {
+async function fixture(t, { options = ALL_OPTIONS, brand = 'yuhobuilds', folder = 'yuhobuilds_시험_20261021' } = {}) {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), '작업실예약-'));
   const linkDir = path.join(root, '.링크');
   process.env.SYNK_WORKSPACE_LINK_DIR = linkDir;
@@ -40,7 +41,7 @@ async function fixture(t, { options = ALL_OPTIONS } = {}) {
     'yuhobuilds-instagram': { platform: 'instagram', handle: '@yuhobuilds' },
     'yuhobuilds-youtube': { platform: 'youtube', handle: '@yuhobuilds', categoryId: '22', madeForKids: false },
     'shift-tistory': { platform: 'tistory', handle: 'yuhobuilds.tistory.com' } } }));
-  const dir = path.join(root, 'docs', '마케팅', 'yuhobuilds_시험_20261021');
+  const dir = path.join(root, 'docs', '마케팅', folder);
   fs.mkdirSync(path.join(dir, '게시', '01-ig'), { recursive: true });
   fs.mkdirSync(path.join(dir, '게시', '02-yt'), { recursive: true });
   const video = path.join(dir, 'remotion', 'out', 'a_final.mp4');
@@ -54,7 +55,7 @@ async function fixture(t, { options = ALL_OPTIONS } = {}) {
   const day = new Date(slot.getTime() + 9 * 3600000).toISOString().slice(0, 10);
   const stat = fs.statSync(video);
   const rel = path.relative(root, video).split(path.sep).join('/');
-  fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify({ 브랜드: 'yuhobuilds', 슬롯: day, 상태: '올릴 준비', 제목: '멈춘 시간 재기', 역할: '권위',
+  fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify({ 브랜드: brand, 슬롯: day, 상태: '올릴 준비', 제목: '멈춘 시간 재기', 역할: '권위',
     판: [
       { 계정: 'yuhobuilds-instagram', 파일: rel, 원고: '게시/01-ig/원고.json', 시각: `${day}T21:00:00+09:00` },
       { 계정: 'yuhobuilds-youtube', 파일: rel, 원고: '게시/02-yt/원고.json', 시각: `${day}T21:00:00+09:00` },
@@ -92,7 +93,224 @@ async function fixture(t, { options = ALL_OPTIONS } = {}) {
   return { 예약, root, dir, linkDir, app, ws, sent, slot, origin, setTime: (iso) => { at = iso; } };
 }
 
-test('작업실 등록 → 예약은 모두 검토 대기, 유호님 링크 승인 전에는 시각이 돼도 안 보내고 승인 뒤에만 보낸다', async (t) => {
+test('작업실 기본 등록 → 검토 링크 없이 예약됨(reviewWaiting: false), 슬롯 시각이 되면 승인 클릭 없이 자동 게시된다(12-04)', async (t) => {
+  const f = await fixture(t);
+  const bundle = 묶음.load(f.dir);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  assert.deepEqual(rows.map((r) => [r.account, r.eligible]), [['yuhobuilds-instagram', true], ['yuhobuilds-youtube', true], ['shift-tistory', false]]);
+  const done = await f.예약.register(bundle, f.ws, rows, {});
+  assert.equal(done.autoPublish, true);
+  assert.equal(done.url, null);
+  assert.equal(done.expiresAt, null);
+  const jobs = f.app.store.all('socialPublishJobs');
+  assert.equal(jobs.length, 2);
+  assert.ok(jobs.every((j) => j.status === 'scheduled' && j.reviewWaiting !== true), '예약은 검토를 기다리지 않는다');
+  assert.equal(f.app.store.all('socialReviewLinks').length, 0, '검토 링크를 만들지 않는다');
+  assert.equal(f.app.store.get('socialReviewRequirements', done.post.id), null, '필수 검토 요건이 없다');
+  assert.equal(fs.existsSync(path.join(f.linkDir, `${bundle.name}.json`)), false, '이 PC에 링크 파일을 쓰지 않는다');
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.equal(state.postId, done.post.id);
+  assert.equal(state.자동게시, true);
+  assert.equal('링크' in state, false);
+  const result = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8'));
+  assert.deepEqual(result.판.map((p) => [p.계정, p.상태, p.방법, p.승인]), [['yuhobuilds-instagram', '예약됨', '작업실', '자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)'], ['yuhobuilds-youtube', '예약됨', '작업실', '자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)']]);
+  // 슬롯 전에는 보내지 않고, 시각이 되면 승인 없이 보낸다
+  await f.app.scanSocialPublishing();
+  assert.equal(f.sent.length, 0, '시각 전에는 안 보낸다');
+  f.setTime(new Date(Date.parse(jobs[0].scheduledAt) + 30000).toISOString());
+  await f.app.scanSocialPublishing();
+  assert.equal(f.sent.length, 2, '시각이 되면 승인 클릭 없이 두 판을 보낸다');
+  assert.deepEqual(f.sent.find((s) => s.channel === 'yt').options.language, 'ko');
+  const after = await f.예약.status(bundle, f.ws);
+  assert.deepEqual(after.rows.map((r) => r.상태), ['게시됨', '게시됨']);
+  await assert.rejects(() => f.예약.register(묶음.load(f.dir), f.ws, rows, {}), (e) => e.code === 'ALREADY', '같은 편을 두 번 등록하지 않는다');
+});
+
+// 작업실 응답을 가로채 고장을 흉내 낸다(실제 서버 호출은 그대로 하고, 받은 응답만 바꾸거나 던진다)
+function wrapWs(base, { get, post } = {}) {
+  const ws = Object.create(base);
+  ws.uploads = 0;
+  ws.get = async (p, o) => { const r = await base.get(p, o); return get ? get(p, r) : r; };
+  ws.post = async (p, body, o) => { const r = await base.post(p, body, o); return post ? post(p, body, r) : r; };
+  ws.upload = async (...a) => { ws.uploads += 1; return base.upload(...a); };
+  return ws;
+}
+const isDetail = (p) => /^\/api\/social\/posts\/[^/]+$/.test(p);
+const isReview = (p) => /^\/api\/social\/posts\/[^/]+\/review$/.test(p);
+
+// fail-closed: 확인이 하나라도 어긋나면 원고째 취소하고 작업실.json에 실패를 남기며, 게시결과.json은 쓰지 않는다
+async function expectClosed(f, ws, pattern) {
+  const bundle = 묶음.load(f.dir);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  await assert.rejects(() => f.예약.register(bundle, ws, rows, {}), (e) => e.code !== 'UNCERTAIN' && pattern.test(e.message));
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.ok(state.실패 && pattern.test(state.실패.이유), '작업실.json에 실패를 남긴다');
+  assert.equal('취소실패' in state.실패, false);
+  const posted = f.app.store.get('socialPosts', state.postId);
+  assert.equal(posted?.status, 'draft', '원고째 취소한다(작업실 cancel은 원고를 초안으로 되돌린다)');
+  assert.equal(posted?.approval, null, '사내 승인이 남지 않는다');
+  assert.ok(f.app.store.all('socialPublishJobs').every((j) => j.status === 'cancelled'), '살아 있는 예약이 없다');
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '게시결과.json')), false, '게시결과.json을 쓰지 않는다');
+  f.setTime(new Date(Date.parse(rows[0].time) + 60000).toISOString());
+  await f.app.scanSocialPublishing();
+  assert.equal(f.sent.length, 0, '시각이 돼도 보내지 않는다');
+}
+
+test('register를 { queue: true, reviewLink: true }로 직접 불러도 업로드 전에 USAGE로 거절한다', async (t) => {
+  const f = await fixture(t);
+  const ws = wrapWs(f.ws);
+  const bundle = 묶음.load(f.dir);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  await assert.rejects(() => f.예약.register(bundle, ws, rows, { queue: true, reviewLink: true }), (e) => e.code === 'USAGE');
+  assert.equal(ws.uploads, 0, '영상을 올리지 않는다');
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '작업실.json')), false);
+  assert.equal(f.app.store.all('socialPosts').length, 0);
+});
+
+test('fail-closed (a) 예약 전 /review에 필수 검토 요건이 있으면(ready: true여도) 예약을 만들지 않고 원고를 취소한다', async (t) => {
+  const f = await fixture(t);
+  const ws = wrapWs(f.ws, { get: (p, r) => (isReview(p) ? { ...r, requirement: { required: true, ready: true } } : r) });
+  await expectClosed(f, ws, /필수 검토 요건이 걸려 있어/);
+  assert.equal(f.app.store.all('socialPublishJobs').length, 0, '예약 작업을 만들기 전에 멈춘다');
+});
+
+test('fail-closed (a) 예약 뒤 /review에 필수 검토 요건이 생기면(ready: true여도) 원고째 취소한다', async (t) => {
+  const f = await fixture(t);
+  let n = 0;
+  const ws = wrapWs(f.ws, { get: (p, r) => (isReview(p) && ++n === 2 ? { ...r, requirement: { required: true, ready: true } } : r) });
+  await expectClosed(f, ws, /필수 검토 요건이 걸려 있어/);
+  assert.equal(n, 2);
+  assert.equal(f.app.store.all('socialPublishJobs').length, 2);
+});
+
+test('fail-closed (b) schedule 응답에 reviewWaiting: true가 있으면 원고째 취소한다', async (t) => {
+  const f = await fixture(t);
+  const ws = wrapWs(f.ws, { post: (p, body, r) => (body?.action === 'schedule' ? { ...r, jobs: r.jobs.map((j, i) => (i === 0 ? { ...j, reviewWaiting: true } : j)) } : r) });
+  await expectClosed(f, ws, /검토를 기다리는 예약이 있다/);
+});
+
+test('fail-closed (c) 상세 조회에서 예약이 보낼 판보다 적거나 취소됨이면 원고째 취소한다', async (t) => {
+  for (const [name, change] of [['빠짐', (jobs) => jobs.slice(1)], ['취소됨', (jobs) => jobs.map((j, i) => (i === 1 ? { ...j, status: 'cancelled' } : j))]]) {
+    await t.test(name, async (tt) => {
+      const f = await fixture(tt);
+      let once = false;
+      const ws = wrapWs(f.ws, { get: (p, r) => (isDetail(p) && !once && (once = true) ? { ...r, jobs: change(r.jobs || []) } : r) });
+      await expectClosed(f, ws, /예약 작업이 살아 있지 않다/);
+    });
+  }
+});
+
+test('fail-closed (d) 확인 실패 뒤 원고 취소까지 실패하면 작업실.json 「실패.취소실패」를 남기고 UNCERTAIN으로 던진다', async (t) => {
+  const f = await fixture(t);
+  let once = false;
+  const ws = wrapWs(f.ws, {
+    get: (p, r) => (isDetail(p) && !once && (once = true) ? { ...r, jobs: [] } : r),
+    post: (p, body, r) => { if (body?.action === 'cancel') throw new Error('작업실 응답 없음(시험)'); return r; },
+  });
+  const bundle = 묶음.load(f.dir);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  await assert.rejects(() => f.예약.register(bundle, ws, rows, {}), (e) => e.code === 'UNCERTAIN' && /자동 취소도 실패/.test(e.message) && /작업실 응답 없음/.test(e.message) && /살아 있지 않다/.test(e.cause?.message));
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.match(state.실패.이유, /예약 작업이 살아 있지 않다/);
+  assert.match(state.실패.취소실패, /작업실 응답 없음/);
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '게시결과.json')), false);
+  await assert.rejects(() => f.예약.register(묶음.load(f.dir), f.ws, rows, { queue: true }), (e) => e.code === 'ALREADY', '대기열은 다시 등록하지 않는다');
+});
+
+test('fail-closed (GA1): 상세 응답에 보낼 판 밖 여분 예약 작업이 있으면 원고째 취소한다', async (t) => {
+  const f = await fixture(t);
+  let once = false;
+  const ws = wrapWs(f.ws, { get: (p, r) => (isDetail(p) && !once && (once = true)
+    ? { ...r, jobs: [...(r.jobs || []), { id: 'extra-job', channelId: 'ig', status: 'scheduled', reviewWaiting: false }] } : r) });
+  await expectClosed(f, ws, /살아 있는 예약 작업이 3개로 보낼 판 2개와 다르다/);
+});
+
+test('fail-closed (GA2-리드타임): 예약 직전 슬롯 시각이 10분 안으로 임박했으면(로컬·서버 시각) 예약을 만들지 않고 원고를 취소한다', async (t) => {
+  const check = async (f, ws, rows) => {
+    const bundle = 묶음.load(f.dir);
+    await assert.rejects(() => f.예약.register(bundle, ws, rows, {}), (e) => e.code !== 'UNCERTAIN' && /예약 직전 시각이 10분 안이거나 지났다/.test(e.message));
+    assert.equal(f.app.store.all('socialPublishJobs').length, 0, 'schedule을 부르기 전에 멈춘다');
+    const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+    assert.match(state.실패.이유, /예약 직전 시각이/);
+    assert.equal('취소실패' in state.실패, false);
+    const posted = f.app.store.get('socialPosts', state.postId);
+    assert.equal(posted?.status, 'draft', '원고를 초안으로 취소한다');
+    assert.equal(posted?.approval, null);
+    assert.equal(fs.existsSync(path.join(f.dir, '게시', '게시결과.json')), false);
+  };
+  await t.test('(a) 로컬 시각으로 5분 뒤 슬롯', async (tt) => {
+    const f = await fixture(tt);
+    const rows = f.예약.planBundle(묶음.load(f.dir), await f.ws.get('/api/social/workspace'), {});
+    rows[0].time = new Date(Date.now() + 5 * 60000).toISOString(); // 계획 뒤 업로드가 오래 걸려 슬롯이 다가온 상황
+    await check(f, wrapWs(f.ws), rows);
+  });
+  await t.test('(b) 로컬로는 2일 뒤지만 서버 시각(approve 응답 updatedAt)이 슬롯 5분 전', async (tt) => {
+    const f = await fixture(tt);
+    const rows = f.예약.planBundle(묶음.load(f.dir), await f.ws.get('/api/social/workspace'), {});
+    const serverAt = new Date(Date.parse(rows[0].time) - 5 * 60000).toISOString();
+    const ws = wrapWs(f.ws, { post: (p, body, r) => (body?.action === 'approve' ? { ...r, post: { ...r.post, updatedAt: serverAt } } : r) });
+    await check(f, ws, rows);
+  });
+});
+
+test('fail-closed (GA2-부분게시): 확인 실패 뒤 원고 취소가 200이어도 이미 게시됨(published) 작업이 남았으면 실패.취소실패와 UNCERTAIN으로 던진다', async (t) => {
+  const f = await fixture(t);
+  const bundle = 묶음.load(f.dir);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  const igAt = rows[0].time;
+  rows[1].time = new Date(Date.parse(igAt) + 3600000).toISOString(); // yt는 한 시간 뒤 — ig만 실제로 게시된다
+  let once = false;
+  const ws = wrapWs(f.ws, { get: async (p, r) => {
+    if (!isDetail(p) || once) return r;
+    once = true;
+    f.setTime(new Date(Date.parse(igAt) + 30000).toISOString());
+    await f.app.scanSocialPublishing();
+    const fresh = await f.ws.get(p);
+    return { ...fresh, jobs: (fresh.jobs || []).map((j) => (j.channelId === 'yt' ? { ...j, status: 'cancelled' } : j)) };
+  } });
+  await assert.rejects(() => f.예약.register(bundle, ws, rows, {}),
+    (e) => e.code === 'UNCERTAIN' && /자동 취소도 실패/.test(e.message) && /살아 있지 않다/.test(e.cause?.message));
+  const jobs = f.app.store.all('socialPublishJobs');
+  assert.equal(jobs.find((j) => j.channelId === 'ig').status, 'published', 'ig는 실제로 게시됐다');
+  assert.equal(jobs.find((j) => j.channelId === 'yt').status, 'cancelled', '서버 cancel은 yt만 거두고 200을 준다');
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.match(state.실패.이유, /예약 작업이 살아 있지 않다/);
+  assert.match(state.실패.취소실패, /이미 게시된 작업이 남았다/);
+  assert.match(state.실패.취소실패, /게시됨\(published\)/);
+  assert.match(state.실패.취소실패, /yuhobuilds-instagram/);
+  assert.equal(fs.existsSync(path.join(f.dir, '게시', '게시결과.json')), false, '게시결과.json을 쓰지 않는다');
+});
+
+test('슬롯이 임박해 상세 조회 전에 한 판이 이미 게시됨으로 넘어가도 취소하지 않고 게시결과에 「게시됨」을 적는다', async (t) => {
+  const f = await fixture(t);
+  let once = false;
+  const ws = wrapWs(f.ws, { get: (p, r) => (isDetail(p) && !once && (once = true) ? { ...r, jobs: (r.jobs || []).map((j) => (j.channelId === 'ig' ? { ...j, status: 'published', reviewWaiting: false } : j)) } : r) });
+  const bundle = 묶음.load(f.dir);
+  const done = await f.예약.register(bundle, ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+  assert.equal(done.autoPublish, true);
+  const state = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '작업실.json'), 'utf8'));
+  assert.equal('실패' in state, false);
+  assert.ok(f.app.store.all('socialPublishJobs').every((j) => j.status === 'scheduled'), '헛실패로 취소하지 않는다');
+  const result = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8'));
+  assert.deepEqual(result.판.map((p) => [p.계정, p.상태]), [['yuhobuilds-instagram', '게시됨'], ['yuhobuilds-youtube', '예약됨']]);
+});
+
+test('최종 확인 대상이 아닌 편(LAB 12-04 이전 편)은 게시결과 「승인」에 최종 확인 통과라고 적지 않는다', async (t) => {
+  const f = await fixture(t, { brand: 'LAB', folder: 'LAB_시험_20261021' });
+  const bundle = 묶음.load(f.dir);
+  assert.equal(require('../tools/lib/최종확인.js').required(bundle.prep, bundle.dir), false);
+  const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
+  const done = await f.예약.register(bundle, f.ws, rows, {});
+  assert.equal(done.autoPublish, true);
+  const result = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8'));
+  assert.ok(result.판.length > 0);
+  for (const p of result.판) {
+    assert.equal(p.승인, '자동 게시(눈검수 생략 · 올리기 전 검사 통과)');
+    assert.doesNotMatch(p.승인, /최종 확인/);
+  }
+});
+
+test('--검토링크(옵트인) 등록 → 예약은 모두 검토 대기, 유호님 링크 승인 전에는 시각이 돼도 안 보내고 승인 뒤에만 보낸다', async (t) => {
   const f = await fixture(t);
   const bundle = 묶음.load(f.dir);
   const rows = f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {});
@@ -101,7 +319,8 @@ test('작업실 등록 → 예약은 모두 검토 대기, 유호님 링크 승�
   assert.deepEqual(rows[0].variant.options, { shareToFeed: true, madeWithAi: true });
   assert.ok(rows[1].notes.some((n) => /고정 댓글/.test(n)), '유튜브 고정 댓글은 후속으로 남긴다');
 
-  const done = await f.예약.register(bundle, f.ws, rows, {});
+  const done = await f.예약.register(bundle, f.ws, rows, { reviewLink: true });
+  assert.equal(done.autoPublish, false);
   const jobs = f.app.store.all('socialPublishJobs');
   assert.equal(jobs.length, 2);
   assert.ok(jobs.every((j) => j.status === 'scheduled' && j.reviewWaiting === true), '예약은 모두 검토 대기');
@@ -159,22 +378,18 @@ test('앞선 등록이 끝난 편은 남은 판을 새 등록으로 받는다 �
   const first = f.예약.planBundle(묶음.load(f.dir), await f.ws.get('/api/social/workspace'), {}).map((r) => (r.account === 'yuhobuilds-youtube' ? { ...r, eligible: false } : r));
   const done = await f.예약.register(묶음.load(f.dir), f.ws, first, {});
   assert.equal(done.archived, null);
-  assert.deepEqual(read(resultFile).판.map((p) => [p.계정, p.상태, p.지문]), [['yuhobuilds-instagram', '승인 대기', sha]], '게시결과 줄에 올린 영상 SHA-256');
+  assert.deepEqual(read(resultFile).판.map((p) => [p.계정, p.상태, p.지문]), [['yuhobuilds-instagram', '예약됨', sha]], '게시결과 줄에 올린 영상 SHA-256');
   assert.equal(read(stateFile).판[0].지문, sha);
-  // 아직 승인 대기 — 끝나지 않은 등록이라 새 판을 받지 않는다
+  // 아직 예약됨(시각 전) — 끝나지 않은 등록이라 새 판을 받지 않는다
   const before = f.app.store.all('socialPublishJobs').length;
   let rows = f.예약.planBundle(묶음.load(f.dir), await f.ws.get('/api/social/workspace'), {});
   assert.deepEqual(rows.filter((r) => r.eligible).map((r) => r.account), ['yuhobuilds-youtube'], '걸린 인스타 판은 계획에서 빠진다');
-  assert.ok(rows.find((r) => r.account === 'yuhobuilds-instagram').reasons.some((w) => /이미 「승인 대기」/.test(w)));
-  await assert.rejects(() => f.예약.register(묶음.load(f.dir), f.ws, rows, {}), (e) => e.code === 'ALREADY' && /끝나지 않은 작업이 있다\(yuhobuilds-instagram 승인 대기\)/.test(e.message));
+  assert.ok(rows.find((r) => r.account === 'yuhobuilds-instagram').reasons.some((w) => /이미 「예약됨」/.test(w)));
+  await assert.rejects(() => f.예약.register(묶음.load(f.dir), f.ws, rows, {}), (e) => e.code === 'ALREADY' && /끝나지 않은 작업이 있다\(yuhobuilds-instagram 예약됨\)/.test(e.message));
   await assert.rejects(() => f.예약.register(묶음.load(f.dir), f.ws, rows, { queue: true }), (e) => e.code === 'ALREADY', '대기열은 다시 등록하지 않는다');
   assert.equal(f.app.store.all('socialPublishJobs').length, before);
   assert.equal(read(stateFile).postId, done.post.id);
-  // 유호님 승인 → 나감 → 상태 맞춤(게시됨). 이제 끝난 등록이다
-  const token = new URL(done.url).hash.split('=')[1];
-  const headers = { 'content-type': 'application/json', origin: f.origin, authorization: 'Bearer ' + token };
-  const opened = await (await fetch(f.origin + '/api/social-review/open', { method: 'POST', headers, body: '{}' })).json();
-  assert.equal((await fetch(f.origin + '/api/social-review/respond', { method: 'POST', headers, body: JSON.stringify({ revision: opened.review.revision, requestId: 'yuho-approve-re', decision: 'approve', name: '유호' }) })).status, 200);
+  // 시각이 되면 승인 없이 나감 → 상태 맞춤(게시됨). 이제 끝난 등록이다
   f.setTime(new Date(Date.parse(f.app.store.all('socialPublishJobs')[0].scheduledAt) + 60000).toISOString());
   await f.app.scanSocialPublishing();
   assert.equal(f.sent.length, 1);
@@ -193,17 +408,17 @@ test('앞선 등록이 끝난 편은 남은 판을 새 등록으로 받는다 �
   const now = read(stateFile);
   assert.notEqual(now.postId, done.post.id);
   assert.deepEqual(now.판.map((p) => [p.계정, p.지문]), [['yuhobuilds-youtube', sha]]);
-  assert.deepEqual(read(resultFile).판.map((p) => [p.계정, p.상태, p.지문]), [['yuhobuilds-instagram', '게시됨', sha], ['yuhobuilds-youtube', '승인 대기', sha]]);
+  assert.deepEqual(read(resultFile).판.map((p) => [p.계정, p.상태, p.지문]), [['yuhobuilds-instagram', '게시됨', sha], ['yuhobuilds-youtube', '예약됨', sha]]);
   const jobs = f.app.store.all('socialPublishJobs').filter((j) => j.postId === again.post.id);
-  assert.deepEqual(jobs.map((j) => [j.channelId, j.status, j.reviewWaiting]), [['yt', 'scheduled', true]], '새 원고에는 유튜브 판 하나 — 승인 전에는 보내지 않는다');
+  assert.deepEqual(jobs.map((j) => [j.channelId, j.status, j.reviewWaiting === true]), [['yt', 'scheduled', false]], '새 원고에는 유튜브 판 하나 — 자동 게시 예약');
   // 상태 · 취소는 새 등록을 본다
-  assert.deepEqual((await f.예약.status(묶음.load(f.dir), f.ws, { save: false })).rows.map((r) => [r.계정, r.상태]), [['yuhobuilds-youtube', '승인 대기']]);
+  assert.deepEqual((await f.예약.status(묶음.load(f.dir), f.ws, { save: false })).rows.map((r) => [r.계정, r.상태]), [['yuhobuilds-youtube', '예약됨']]);
 });
 
 test('상태 맞추기는 「승인」을 적은 예약됨을 승인 대기로, 게시물 ID까지 적은 게시됨을 확인 필요로 내리지 않는다(10-28 B8)', async (t) => {
   const f = await fixture(t);
   const bundle = 묶음.load(f.dir);
-  await f.예약.register(bundle, f.ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+  await f.예약.register(bundle, f.ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), { reviewLink: true });
   const file = path.join(f.dir, '게시', '게시결과.json');
   const result = JSON.parse(fs.readFileSync(file, 'utf8'));
   result.판[0] = { ...result.판[0], 상태: '예약됨', 승인: '검토 링크 승인' };
@@ -219,10 +434,25 @@ test('상태 맞추기는 「승인」을 적은 예약됨을 승인 대기로, 
   assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).판[0].상태, '취소됨');
 });
 
-test('등록을 거두면 예약 작업이 취소되고 링크가 폐기돼, 그 링크를 눌러도 보내지 않는다', async (t) => {
+test('자동 게시 예약을 거두면 예약 작업이 취소돼 시각이 돼도 보내지 않는다(12-04)', async (t) => {
   const f = await fixture(t);
   const bundle = 묶음.load(f.dir);
   const done = await f.예약.register(bundle, f.ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), {});
+  assert.equal(done.autoPublish, true);
+  const gone = await f.예약.cancel(묶음.load(f.dir), f.ws);
+  assert.equal(gone.postId, done.post.id);
+  assert.ok(f.app.store.all('socialPublishJobs').every((j) => j.status === 'cancelled'));
+  f.setTime(new Date(Date.parse(f.app.store.all('socialPublishJobs')[0].scheduledAt) + 60000).toISOString());
+  await f.app.scanSocialPublishing();
+  assert.equal(f.sent.length, 0);
+  const result = JSON.parse(fs.readFileSync(path.join(f.dir, '게시', '게시결과.json'), 'utf8'));
+  assert.deepEqual(result.판.map((p) => p.상태), ['취소됨', '취소됨']);
+});
+
+test('--검토링크 등록을 거두면 예약 작업이 취소되고 링크가 폐기돼, 그 링크를 눌러도 보내지 않는다', async (t) => {
+  const f = await fixture(t);
+  const bundle = 묶음.load(f.dir);
+  const done = await f.예약.register(bundle, f.ws, f.예약.planBundle(bundle, await f.ws.get('/api/social/workspace'), {}), { reviewLink: true });
   const gone = await f.예약.cancel(묶음.load(f.dir), f.ws);
   assert.equal(gone.postId, done.post.id);
   assert.ok(f.app.store.all('socialPublishJobs').every((j) => j.status === 'cancelled'));
@@ -484,17 +714,24 @@ test('빈 대기열은 자격을 읽거나 서버에 로그인하지 않고 정�
   assert.deepEqual(f.calls(), []);
 });
 
-test('빈 대기열도 미발송 검토 링크를 이어 보내고, 보낸 링크·만료 링크는 다시 보내지 않는다', (t) => {
+test('대기열 --실행 --텔레그램은 예전에 쌓인 미발송 검토 링크를 텔레그램으로 보내지 않는다(12-04 눈검수 생략)', (t) => {
   const f = queueCli(t, { records: { pending: pendingLink(), sent: pendingLink({ 보냄: true }), expired: pendingLink({ 만료: '2000-01-01T00:00:00Z' }) } });
-  const r = f.run(['--대기열', '--실행', '--텔레그램']);
-  assert.equal(r.status, 0, r.stderr);
-  assert.deepEqual(f.calls(), ['telegram']);
-  const record = JSON.parse(fs.readFileSync(path.join(f.linkDir, 'pending.json'), 'utf8'));
-  assert.equal(record.보냄, true);
-  assert.ok(Number.isFinite(Date.parse(record.보낸때)));
-  const again = f.run(['--대기열', '--실행', '--텔레그램']);
-  assert.equal(again.status, 0, again.stderr);
-  assert.deepEqual(f.calls(), ['telegram'], '같은 링크를 다음 회차에 다시 보내지 않는다');
+  const file = path.join(f.linkDir, 'pending.json'), before = fs.readFileSync(file);
+  for (let i = 0; i < 2; i++) {
+    const r = f.run(['--대기열', '--실행', '--텔레그램']);
+    assert.equal(r.status, 0, r.stderr);
+    assert.match(r.stdout, /등록할 편이 없다/);
+  }
+  assert.equal(f.calls().includes('telegram'), false, '승인 요청 텔레그램이 나가지 않는다');
+  assert.deepEqual(fs.readFileSync(file), before, '링크 기록을 고치지 않는다');
+});
+
+test('--대기열과 --검토링크를 함께 주면 USAGE(종료 2)로 거절한다 — 대기열은 언제나 자동 게시', (t) => {
+  const f = queueCli(t);
+  const r = f.run(['--대기열', '--실행', '--검토링크']);
+  assert.equal(r.status, 2, r.stderr);
+  assert.match(r.stderr, /--대기열은 언제나 자동 게시 예약이다/);
+  assert.deepEqual(f.calls(), []);
 });
 
 test('빈 대기열 미리보기는 미발송 링크도 보내거나 고치지 않는다', (t) => {
@@ -535,7 +772,15 @@ test('승인 하나로 함께 거는 판(10-26 유호님) — 작업실 판과 �
   let text = null;
   헤르메스.보내기 = (_exe, _to, body) => { text = body; return { ok: true }; };
   t.after(() => { 헤르메스.보내기 = original; });
-  assert.equal(await 예약.sendLink(file), true);
+  // 기본 호출은 눈검수 생략(12-04)으로 보내지 않고 기록도 고치지 않는다
+  assert.equal(await 예약.sendLink(file), false);
+  assert.equal(text, null);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).보냄, false);
+  assert.equal(await 예약.resendPending(), 0);
+  assert.equal(text, null);
+  // --검토링크 손 등록만 allowReviewAlert로 보낸다
+  assert.equal(await 예약.sendLink(file, { allowReviewAlert: true }), true);
+  assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).보냄, true);
   assert.match(text, /^승인하시면 같은 영상으로 함께 걸어요: lab-facebook 10-30 21:00 · lab-tiktok 10-30 21:00 · lab-telegram 10-30 21:00$/m);
   assert.match(text, /^「올려」를 따로 받는 판: lab-mm-tiktok 10-30 21:00 · lab-cn-xiaohongshu 10-30 21:00 · yuhobuilds-x 10-30 21:00 · shift-tistory 10-30 21:00$/m);
 });

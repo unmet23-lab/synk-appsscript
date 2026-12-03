@@ -798,7 +798,7 @@ function reserveAlert(report, now) {
   if ((readJson(stateFile) || {}).day === report.today) return { sent: false, reason: 'same-today' };
   const text = [`[비축] ${report.today} · 목표 ${report.lead}일(LAB 줄 ${LAB_LEAD}일) · 지금 ${report.reserve}일`,
     ...short.map((l) => `${l.line} ${l.reserve}일 — ${gapsOf(l, report.range).join(' · ') || '--일수가 짧아 내일부터 칸을 못 봄'}`),
-    '「만든 편 없음」은 19:30 후보에서 번호를 골라 주시면 07시가 만들고, 「승인·예약 전」은 검토 링크 승인이나 14시 「올려」로 채워져요'].join('\n');
+    '「만든 편 없음」은 19:30 후보에서 번호를 골라 주시면 07시가 만들고, 「승인·예약 전」은 작업실 자동 예약이나 14시 게시 회차가 채워요'].join('\n');
   send(text);
   fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify({ day: report.today, sentAt: new Date(now).toISOString() }));
@@ -821,7 +821,7 @@ function todayAlert(report, now) {
     ...todayGapText(report.todayGaps),
     ...(passed.length ? [`현지 시각이 지나 채울 수 없는 칸(놓침): ${todayGapText(passed).join(' · ')}`] : []),
     ...(report.blocked.length ? [`막혀 못 올리는 계정: ${report.blocked.map((b) => `${b.account}(${b.reason})`).join(' · ')}`] : []),
-    ...(report.todayGaps.length ? ['오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 검토 링크 승인이나 「올려」로'] : [])].join('\n');
+    ...(report.todayGaps.length ? ['오늘 안에 채워요 — 관문을 못 넘은 칸은 가장 나은 판으로(제작 절차 「매일 한 편」), 「승인·예약 전」은 작업실 자동 예약이나 게시 세션이 채워요'] : [])].join('\n');
   send(text);
   fs.mkdirSync(STATE_DIR, { recursive: true });
   fs.writeFileSync(stateFile, JSON.stringify({ day: report.today, window, sentAt: new Date(now).toISOString() }));
@@ -881,7 +881,7 @@ const WORKSPACE_PUBLISH = new Set(['lab-youtube', 'lab-instagram', 'synkbrief-in
 // 플랫폼마다 올리는 길과 며칠 앞서 예약되는지. 11-10 조사(docs/마케팅/LAB_하루두편_설계_20261110/게시경로.md 1 · 8절)로 고침: 틱톡 10일은
 // 공식 블로그, Business Suite 75일 · 샤오훙수 14일은 원문을 못 읽은 바깥 정리라 꼬리를 달고, 텔레그램 · 샤오훙수는 걸어 본 실측을 적는다.
 const ROUTE = {
-  workspace: ['작업실 자동(검토 링크 승인 뒤 서버가 올림)', '7일(링크 수명 = 슬롯+24시간, 최대 168시간)'],
+  workspace: ['작업실 자동(검사·최종 확인(대상 편) 통과 뒤 눈검수 없이 서버가 바로 올림)', '제한 없음(검토 링크 만료 없음)'],
   youtube: ['유튜브 스튜디오 예약 또는 tools/sns-발행.js', '제한 없음(공식 근거 못 찾음)'],
   instagram: ['Meta Business Suite 예약(ego)', '75일(바깥 정리 — 확인 전)'],
   // Business Suite에 묶이지 않은 나라 인스타(11-16 일본 · 우즈베크) — 계정마다 ego 프로필 하나, 인스타 웹 만들기의 「콘텐츠 예약」(현장 노트 · 브라우저 게시)

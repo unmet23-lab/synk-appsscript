@@ -1,12 +1,16 @@
 #!/usr/bin/env node
 'use strict';
 /* 작업실 예약 등록(2026-10-21) — 1일 1편 편 폴더의 인스타 릴스·유튜브 쇼츠 판을 회사 작업실(workspace.synk.im)의 SNS 게시 원고로
- * 올리고 슬롯 시각에 예약한 뒤, 유호님이 휴대폰에서 누를 검토 링크를 만든다. 서버는 그 링크 승인 전에는 보내지 않는다.
+ * 올리고 슬롯 시각에 예약한다. 12-04 유호님 「눈검수는 안 할 거니까 자동으로 게시」부터 기본은 검토 링크 없이 자동 게시 예약(예약됨)이다 —
+ * 올리기 전 검사 · 역번역(현지어대조 · 몽골어대조) · 글자검사 · 뜻검사 · 최종 확인 관문은 그대로이고, 그것을 넘은 편만 등록한다.
+ * 텔레그램 [승인 요청] 검토 링크 알림은 보내지 않는다(등록 실패 알림은 그대로). 예전 검토 링크 흐름은 --검토링크를 준 손 등록에서만 쓴다.
  *
  *   node tools/작업실예약.js <편 폴더>                     미리 보기 — 어느 판을 어느 계정으로 무엇을 보낼지(서버는 읽기만)
- *   node tools/작업실예약.js <편 폴더> --실행 [--텔레그램]   등록하고, --텔레그램이면 검토 링크를 유호님께 보낸다(앞선 등록이 끝난 편이면 남은 판을 새 등록으로)
+ *   node tools/작업실예약.js <편 폴더> --실행               자동 게시 예약으로 등록한다(앞선 등록이 끝난 편이면 남은 판을 새 등록으로)
+ *   node tools/작업실예약.js <편 폴더> --실행 --검토링크 [--텔레그램]   예전 흐름 — 유호님 검토 링크 승인 전에는 보내지 않고, --텔레그램이면 링크를 보낸다
  *   node tools/작업실예약.js --대기열 [--실행] [--텔레그램]   docs/마케팅 아래 준비.json에 「작업실등록」: true를 단 「올릴 준비」·「완성」 편 가운데 아직 안 한 것
- *                                                        (사람 없는 정기 작업 「SYNK 예약큐」가 30분마다 부른다 — tools/예약큐예약/)
+ *                                                        (사람 없는 정기 작업 「SYNK 예약큐」가 30분마다 부른다 — tools/예약큐예약/). 언제나 자동 게시 예약이고
+ *                                                        --검토링크와 함께 주면 거절한다(USAGE). --텔레그램은 등록 실패 알림에만 쓴다
  *   node tools/작업실예약.js 상태 <편 폴더> --캐시           예약큐 서버 캐시로 게시결과.json을 맞춘다(서버에 묻지 않는다 — Claude 세션은 이것)
  *   node tools/작업실예약.js 상태 <편 폴더>                 서버에 직접 물어 맞춘다(--저장안함)
  *   node tools/작업실예약.js 취소 <편 폴더>                 등록을 거둔다(원고 취소·예약 작업 취소·검토 링크 폐기) — 고쳐서 다시 올릴 때 먼저
@@ -15,7 +19,12 @@
  *   영어 이름도 받는다: credential(자격) · status(상태) · cancel(취소) · published(게시주소). 명령도 편 폴더도 아니면 자격을 읽기 전에 받은 글자를 보이고 멈춘다.
  *   공통: --주소 <작업실 주소>(기본 https://workspace.synk.im) · --언어없이 · --AI표시없이 · --첫댓글빼고 · --json
  *
- * 등록 순서(관문이 늘 먼저): 원본 영상 올리기 → 원고 저장(판마다 계정·제목·문구·옵션) → 「잠금」 필수 검토 링크 → 사내 승인 → 시각별 예약
+ * 기본 등록 순서(12-04, 관문이 늘 먼저 — 올리기 전 검사 · 검사·최종 확인(대상 편)): 원본 영상 올리기 → 원고 저장 → 사내 승인 → 필수 검토 요건이 없는지 먼저 확인
+ * → 예약 직전 모든 판이 10분 넘게 남았는지 다시 확인(로컬 · 서버 시각 중 늦은 쪽) → 늦은 시각부터 시각별 예약(응답마다 작업 수 · 채널 · 검토 대기 확인)
+ * → 필수 검토 요건이 없고 살아 있는 작업(예약됨 · 보내는 중 · 게시됨)이 보낼 판과 하나씩 맞는지 전수 대조(여분 작업도 막힘)
+ * (아니면 원고째 취소 — 취소가 실패하거나 취소 뒤에도 안 거둔 · 이미 게시된 작업이 남으면 작업실.json 「실패.취소실패」와 UNCERTAIN)
+ * → 게시결과에 실제 상태 · 「승인: 자동 게시(…)」. 링크 파일은 쓰지 않는다.
+ * --검토링크 등록 순서: 원본 영상 올리기 → 원고 저장(판마다 계정·제목·문구·옵션) → 「잠금」 필수 검토 링크 → 사내 승인 → 시각별 예약
  * → 예약이 모두 「검토 대기」인지 확인(아니면 바로 취소) → 유호님 검토 링크(이 일정 그대로) → 잠금 링크 폐기 → 요건이 유호님 링크 하나인지 확인.
  * 잠금 링크를 예약보다 먼저 만들어, 예약이 생기는 순간부터 서버가 검토 승인을 기다린다(필수 검토가 걸린 원고는 이후 판도 계속 필수 —
  * social-review.mjs requirement). 사내 승인은 자동화 계정이 하지만 그것만으로는 보내지 않고, 실제로 보내게 하는 것은 유호님 링크 승인뿐이다.
@@ -514,6 +523,7 @@ async function finishedRegistration(ws, old) {
 
 async function registerLocked(bundle, ws, rows, opts = {}) {
   const prep = bundle.prep;
+  if (opts.queue && opts.reviewLink === true) throw Object.assign(new Error('--대기열은 언제나 자동 게시 예약이다 — --검토링크는 편 경로를 준 손 등록에서만 쓴다'), { code: 'USAGE' });
   const eligible = rows.filter((r) => r.eligible);
   if (!eligible.length) throw new Error('서버로 보낼 판이 없다');
   // 기록이 있으면 다시 만들지 않는다 — 다시 올리려면 `취소`가 서버 원고를 거두고 기록을 옮긴 뒤에. 끝난 등록(모든 작업이 게시됨 · 취소됨)만 새 등록이 옮긴다.
@@ -575,55 +585,130 @@ async function registerLocked(bundle, ws, rows, opts = {}) {
   // 대기열이 아닌 명시적 등록만 취소 표식을 해제한다. 원고 기록을 쓴 뒤라 중단되어도 재등록하지 않는다.
   if (!opts.queue && fs.existsSync(cancelMarker(bundle))) fs.unlinkSync(cancelMarker(bundle));
   const jobs = [];
-  let lock, review;
-  try {
-    // ③ 잠금 링크 — 예약보다 먼저. 이 순간부터 이 원고는 검토 승인 없이는 보내지 않는다.
-    lock = await ws.post(`/api/social/posts/${post.id}/review-links`, { revision: post.revision, expiresInHours: 1, required: true, label: '잠금(자동 등록 중 — 다음 링크로 바뀜)' });
-    if (!lock.requirement?.required) throw new Error('잠금 링크가 필수 검토로 걸리지 않았다');
-    // ④ 사내 승인(자동화 계정) — 이것만으로는 보내지 않는다
-    ({ post } = await ws.post(`/api/social/posts/${post.id}/action`, { revision: post.revision, action: 'approve', note: '1일 1편 자동 등록 — 유호님 검토 링크 승인 전에는 보내지 않습니다.' }));
-    // ⑤ 시각별 예약
+  // 12-04 유호님 「눈검수는 안 할 거니까 자동으로 게시」: 기본은 검토 링크 없이 자동 게시 예약이다. 관문(올리기 전 검사 · SHA-256 · 오디오 · 최종 확인)은
+  // planBundle · upload가 위에서 이미 걸렀다. --검토링크(opts.reviewLink)를 명시한 손 등록만 예전 잠금 → 유호님 링크 흐름을 쓴다.
+  const reviewFlow = opts.reviewLink === true;
+  const finalChecked = 최종확인.required(prep, bundle.dir); // 이 편이 최종 확인 대상인지 — 승인 메모 · 게시결과 「승인」을 사실대로 적는다
+  const LIVE_AUTO = new Set(['scheduled', 'publishing', 'accepted', 'processing', 'published']);
+  const liveJobs = new Map(); // 계정 → 상세 조회에서 읽은 작업(슬롯이 임박해 이미 보내는 중 · 게시됨일 수 있다)
+  const schedule = async () => {
     const byTime = new Map();
     for (const row of eligible) { const key = new Date(Date.parse(row.time)).toISOString(); byTime.set(key, [...(byTime.get(key) || []), row]); }
-    for (const [scheduledAt, group] of byTime) {
+    // 가장 먼 슬롯부터 예약하고 가장 이른 슬롯을 마지막에 건다 — 이른 슬롯이 확인 도중 먼저 보내지는 틈을 줄인다
+    for (const [scheduledAt, group] of [...byTime].sort((a, b) => Date.parse(b[0]) - Date.parse(a[0]))) {
       const r = await ws.post(`/api/social/posts/${post.id}/action`, { revision: post.revision, action: 'schedule', mode: 'fixed', scheduledAt, timezone: TIMEZONE, channelIds: group.map((g) => g.channel.id) });
+      if (!Array.isArray(r?.jobs) || r.jobs.length !== group.length) throw new Error(`${kst(scheduledAt)} 예약 응답의 작업이 ${Array.isArray(r?.jobs) ? r.jobs.length : '없음'}개로 보낸 판 ${group.length}개와 다르다 — 모두 취소한다`);
       jobs.push(...r.jobs);
+      if (!reviewFlow && r.jobs.some((j) => j.reviewWaiting === true)) {
+        throw new Error(`자동 게시 예약인데 검토를 기다리는 예약이 있다(${r.jobs.filter((j) => j.reviewWaiting === true).map((j) => j.id).join(', ')}) — 모두 취소한다`);
+      }
+      const want = group.map((g) => g.channel.id).sort(), got = r.jobs.map((j) => j.channelId).sort();
+      if (want.some((id, i) => id !== got[i])) throw new Error(`${kst(scheduledAt)} 예약 응답의 채널(${got.join(', ')})이 보낸 판(${want.join(', ')})과 하나씩 맞지 않는다 — 모두 취소한다`);
     }
-    const open = jobs.filter((j) => j.reviewWaiting !== true);
-    if (open.length) throw new Error(`검토 대기가 아닌 예약이 있다(${open.map((j) => j.id).join(', ')}) — 모두 취소한다`);
-    // ⑥ 유호님 검토 링크 — 이 일정 그대로. 마지막 슬롯 뒤 하루까지 열어 둔다(1~168시간).
-    const last = Math.max(...jobs.map((j) => Date.parse(j.scheduledAt)));
-    const hours = Math.min(168, Math.max(24, Math.ceil((last - Date.now()) / 3600000) + 24));
-    review = await ws.post(`/api/social/posts/${post.id}/review-links`, { revision: post.revision, expiresInHours: hours, required: true, label: '유호님 승인' });
-    // ⑦ 잠금 링크 폐기(일정이 바뀌어 이미 쓸 수 없지만 목록을 깨끗이)
-    await ws.post(`/api/social/review-links/${lock.link.id}/revoke`, { revision: lock.link.revision }).catch(() => {});
-    const check = await ws.get(`/api/social/posts/${post.id}/review`);
-    const requirement = check.requirement || review.requirement || {};
-    if (!requirement.required || requirement.ready) throw new Error('검토 요건이 걸려 있지 않다 — 작업실에서 이 원고를 확인한다');
-    const detail = await ws.get(`/api/social/posts/${post.id}`);
-    const waiting = (detail.jobs || []).filter((j) => j.status === 'scheduled');
-    if (waiting.some((j) => j.reviewWaiting !== true)) throw new Error('승인 전인데 검토를 기다리지 않는 예약이 있다');
+  };
+  let lock, review;
+  try {
+    if (!reviewFlow) {
+      // ④ 사내 승인(자동화 계정) → ⑤ 시각별 예약. 잠금 · 유호님 검토 링크는 만들지 않는다 — 시각이 되면 서버가 바로 보낸다.
+      ({ post } = await ws.post(`/api/social/posts/${post.id}/action`, { revision: post.revision, action: 'approve',
+        note: finalChecked ? '1일 1편 자동 등록 — 올리기 전 검사·최종 확인 통과 뒤 자동 게시 예약(눈검수 생략)' : '1일 1편 자동 등록 — 올리기 전 검사 통과 뒤 자동 게시 예약(눈검수 생략)' }));
+      // 예약 가능한 작업을 만들기 전에 필수 검토 요건이 없음을 먼저 본다(ready와 무관하게 required면 자동 게시가 아니다)
+      const preCheck = await ws.get(`/api/social/posts/${post.id}/review`);
+      if (preCheck.requirement?.required) throw new Error('필수 검토 요건이 걸려 있어 자동 게시가 되지 않는다 — 작업실에서 이 원고를 확인한다');
+      // 업로드가 오래 걸렸거나 register()를 바로 부른 경우를 위해 예약 직전에 리드타임을 다시 본다(로컬 · 서버 시각 중 늦은 쪽 기준)
+      const serverNow = Date.parse(post.updatedAt || '');
+      const nowMs = Number.isFinite(serverNow) ? Math.max(Date.now(), serverNow) : Date.now();
+      const late = eligible.filter((r) => !Number.isFinite(Date.parse(r.time)) || Date.parse(r.time) < nowMs + MIN_SCHEDULE_LEAD_MS);
+      if (late.length) throw new Error(`예약 직전 시각이 ${MIN_SCHEDULE_LEAD_MS / 60000}분 안이거나 지났다(${late.map((r) => `${r.account} ${r.time}`).join(', ')}) — 슬롯을 옮긴다`);
+      await schedule();
+      // fail-closed: 예약이 검토를 기다리면(원고에 필수 검토가 남았으면) 자동 게시가 아니다 — 원고째 거둔다
+      const stuck = jobs.filter((j) => j.reviewWaiting === true);
+      if (stuck.length) throw new Error(`자동 게시 예약인데 검토를 기다리는 예약이 있다(${stuck.map((j) => j.id).join(', ')}) — 모두 취소한다`);
+      const check = await ws.get(`/api/social/posts/${post.id}/review`);
+      if (check.requirement?.required) throw new Error('필수 검토 요건이 걸려 있어 자동 게시가 되지 않는다 — 작업실에서 이 원고를 확인한다');
+      const detail = await ws.get(`/api/social/posts/${post.id}`);
+      if (jobs.length !== eligible.length) throw new Error(`만든 예약 작업이 ${jobs.length}개로 보낼 판 ${eligible.length}개와 다르다 — 모두 취소한다`);
+      // 보낼 판마다 이번에 만든 작업을 상세의 살아 있는 작업과 하나씩 맞춘다. 슬롯이 임박해 이미 보내는 중 · 게시됨으로 넘어간 판은 살아 있는 것으로 본다(헛실패로 취소하지 않는다).
+      const allLive = (detail.jobs || []).filter((j) => LIVE_AUTO.has(j.status));
+      const seenIds = new Set();
+      for (const row of eligible) {
+        const created = jobs.find((j) => j.channelId === row.channel.id);
+        const live = created && allLive.find((j) => j.id === created.id && j.channelId === row.channel.id);
+        if (!live || seenIds.has(live.id)) {
+          const seen = created && (detail.jobs || []).find((j) => j.id === created.id);
+          throw new Error(`${row.account} 판의 예약 작업이 살아 있지 않다(${seen ? seen.status : '작업 없음'}) — 모두 취소한다`);
+        }
+        if (live.reviewWaiting === true) throw new Error(`자동 게시 예약인데 ${row.account} 판이 검토를 기다린다 — 모두 취소한다`);
+        seenIds.add(live.id);
+        liveJobs.set(row.account, live);
+      }
+      // 보낼 판 밖의 여분 작업(살아 있는)이 있으면 자동 게시로 두지 않는다
+      if (allLive.length !== eligible.length) throw new Error(`살아 있는 예약 작업이 ${allLive.length}개로 보낼 판 ${eligible.length}개와 다르다 — 모두 취소한다`);
+    } else {
+      // ③ 잠금 링크 — 예약보다 먼저. 이 순간부터 이 원고는 검토 승인 없이는 보내지 않는다.
+      lock = await ws.post(`/api/social/posts/${post.id}/review-links`, { revision: post.revision, expiresInHours: 1, required: true, label: '잠금(자동 등록 중 — 다음 링크로 바뀜)' });
+      if (!lock.requirement?.required) throw new Error('잠금 링크가 필수 검토로 걸리지 않았다');
+      // ④ 사내 승인(자동화 계정) — 이것만으로는 보내지 않는다
+      ({ post } = await ws.post(`/api/social/posts/${post.id}/action`, { revision: post.revision, action: 'approve', note: '1일 1편 자동 등록 — 유호님 검토 링크 승인 전에는 보내지 않습니다.' }));
+      // ⑤ 시각별 예약
+      await schedule();
+      const open = jobs.filter((j) => j.reviewWaiting !== true);
+      if (open.length) throw new Error(`검토 대기가 아닌 예약이 있다(${open.map((j) => j.id).join(', ')}) — 모두 취소한다`);
+      // ⑥ 유호님 검토 링크 — 이 일정 그대로. 마지막 슬롯 뒤 하루까지 열어 둔다(1~168시간).
+      const last = Math.max(...jobs.map((j) => Date.parse(j.scheduledAt)));
+      const hours = Math.min(168, Math.max(24, Math.ceil((last - Date.now()) / 3600000) + 24));
+      review = await ws.post(`/api/social/posts/${post.id}/review-links`, { revision: post.revision, expiresInHours: hours, required: true, label: '유호님 승인' });
+      // ⑦ 잠금 링크 폐기(일정이 바뀌어 이미 쓸 수 없지만 목록을 깨끗이)
+      await ws.post(`/api/social/review-links/${lock.link.id}/revoke`, { revision: lock.link.revision }).catch(() => {});
+      const check = await ws.get(`/api/social/posts/${post.id}/review`);
+      const requirement = check.requirement || review.requirement || {};
+      if (!requirement.required || requirement.ready) throw new Error('검토 요건이 걸려 있지 않다 — 작업실에서 이 원고를 확인한다');
+      const detail = await ws.get(`/api/social/posts/${post.id}`);
+      const waiting = (detail.jobs || []).filter((j) => j.status === 'scheduled');
+      if (waiting.some((j) => j.reviewWaiting !== true)) throw new Error('승인 전인데 검토를 기다리지 않는 예약이 있다');
+    }
   } catch (error) {
     // 원고를 만든 뒤 어디서든 막히면 원고째 거둔다(예약 작업도 함께 취소). 실패 기록은 작업실.json에 남겨 정기 작업이 같은 편을 30분마다 다시 올리지 않게 하고,
     // 사람이 `취소`로 기록을 옮긴 뒤에야 다시 등록한다.
-    await cancelPost(ws, post.id, '자동 등록 중 확인 실패로 취소').catch(() => {});
-    state.실패 = { 시각: new Date().toISOString(), 이유: error.message };
+    let cancelError = null;
+    try {
+      const cancelled = await cancelPost(ws, post.id, '자동 등록 중 확인 실패로 취소');
+      // 작업실 cancel은 이미 게시된 작업을 건너뛰고도 200을 준다 — 취소 뒤 남은 작업(안 거둔 · 이미 게시됨)을 직접 확인한다
+      const after = Array.isArray(cancelled?.jobs) ? cancelled.jobs : ((await ws.get(`/api/social/posts/${post.id}`)).jobs || []);
+      const residual = after.filter((j) => !['cancelled', 'skipped', 'expired'].includes(j.status));
+      if (residual.length) {
+        cancelError = new Error(`원고 취소 뒤에도 취소되지 않거나 이미 게시된 작업이 남았다(${residual.map((j) => `${eligible.find((r) => r.channel.id === j.channelId)?.account || j.channelId || j.id} ${STATUS(j)}(${j.status})`).join(', ')})`);
+      }
+    } catch (err) { cancelError = err; }
+    state.실패 = { 시각: new Date().toISOString(), 이유: error.message, ...(cancelError ? { 취소실패: cancelError.message } : {}) };
     writeJson(stateFile(bundle), state);
+    if (cancelError) {
+      throw Object.assign(new Error(`${error.message} (자동 취소도 실패해 작업실에 예약이 살아 있을 수 있다 — 작업실에서 직접 확인·취소 필요: ${cancelError.message})`), { code: 'UNCERTAIN', cause: error });
+    }
     throw error;
   }
-  state.링크 = { id: review.link.id, 만료: review.link.expiresAt };
+  if (reviewFlow) state.링크 = { id: review.link.id, 만료: review.link.expiresAt };
+  else state.자동게시 = true;
   state.판 = eligible.map((row) => {
     const job = jobs.find((j) => j.channelId === row.channel.id);
     return { 계정: row.account, 채널: row.channel.id, 작업: job?.id || null, 시각: row.time, 영상: row.video.rel, ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}) };
   });
   state.끝 = new Date().toISOString();
   writeJson(stateFile(bundle), state);
-  fs.mkdirSync(LOCAL_DIR, { recursive: true });
-  writeJson(localLinkFile(bundle), { 편: bundle.name, 제목: prep.제목 || bundle.name, 원고: post.id, 링크: review.url, 만료: review.link.expiresAt, 만듦: state.끝, 보냄: false,
-    판: eligible.map((row) => ({ 계정: row.account, 시각: row.time })), ...companions(rows) });
-  mergeResults(bundle, eligible.map((row) => ({ 계정: row.account, 상태: '승인 대기', 시각: row.time, 방법: '작업실', 작업: state.판.find((p) => p.계정 === row.account)?.작업 || null,
-    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.notes.length ? { 후속: row.notes } : {}) })));
-  return { post, jobs, url: review.url, expiresAt: review.link.expiresAt, rows: eligible, archived };
+  if (reviewFlow) {
+    fs.mkdirSync(LOCAL_DIR, { recursive: true });
+    writeJson(localLinkFile(bundle), { 편: bundle.name, 제목: prep.제목 || bundle.name, 원고: post.id, 링크: review.url, 만료: review.link.expiresAt, 만듦: state.끝, 보냄: false,
+      판: eligible.map((row) => ({ 계정: row.account, 시각: row.time })), ...companions(rows) });
+  }
+  const autoNote = finalChecked ? '자동 게시(눈검수 생략 · 올리기 전 검사·최종 확인 통과)' : '자동 게시(눈검수 생략 · 올리기 전 검사 통과)';
+  mergeResults(bundle, eligible.map((row) => {
+    const live = liveJobs.get(row.account);
+    return { 계정: row.account, 상태: reviewFlow ? '승인 대기' : (live ? STATUS(live) : '예약됨'), ...(reviewFlow ? {} : { 승인: autoNote }),
+    시각: row.time, 방법: '작업실', 작업: state.판.find((p) => p.계정 === row.account)?.작업 || null,
+    ...(shas[row.video.rel] ? { 지문: shas[row.video.rel] } : {}), ...(row.notes.length ? { 후속: row.notes } : {}) };
+  }));
+  if (!reviewFlow) return { post, jobs, url: null, expiresAt: null, rows: eligible, archived, autoPublish: true };
+  return { post, jobs, url: review.url, expiresAt: review.link.expiresAt, rows: eligible, archived, autoPublish: false };
 }
 
 // 서버 작업 찾기(11-18 설계 검토 D2) — 작업실.json의 판 줄 {계정, 채널, 작업}과 원고 postId로 고른다. 예약큐 캐시에는 모든 원고의 작업이
@@ -908,7 +993,7 @@ function printPlan(bundle, rows) {
   }
 }
 
-const FLAGS = new Set(['--실행', '--텔레그램', '--json', '--대기열', '--저장안함', '--언어없이', '--AI표시없이', '--첫댓글빼고', '--캐시', '--주소']);
+const FLAGS = new Set(['--실행', '--텔레그램', '--json', '--대기열', '--저장안함', '--언어없이', '--AI표시없이', '--첫댓글빼고', '--캐시', '--주소', '--검토링크']);
 
 // 첫 인자를 명령 이름으로 맞춘다. 터미널에 따라 한글이 다른 꼴(NFD)로 넘어올 수 있어 NFC로 맞추고, 치기 쉬운 영어 이름도 받는다.
 const 명령별칭 = { credential: '자격', status: '상태', cancel: '취소', published: '게시주소' };
@@ -922,8 +1007,10 @@ function args(argv) {
   const unknown = argv.filter((a) => a.startsWith('--') && !FLAGS.has(a));
   if (unknown.length) throw Object.assign(new Error(`모르는 인자: ${unknown.join(' ')}`), { code: 'USAGE' });
   const at = argv.indexOf('--주소');
+  // 대기열은 언제나 자동 게시 예약이다(12-04) — 검토 링크 흐름은 편 경로를 준 손 등록에서만 명시로 고른다
+  if (argv.includes('--대기열') && argv.includes('--검토링크')) throw Object.assign(new Error('--대기열은 언제나 자동 게시 예약이다 — --검토링크는 편 경로를 준 손 등록에서만 쓴다'), { code: 'USAGE' });
   if (at > -1 && (!argv[at + 1] || argv[at + 1].startsWith('--') || !/^https?:\/\//.test(argv[at + 1]))) throw Object.assign(new Error('--주소 뒤에는 작업실 주소(https://…)를 준다'), { code: 'USAGE' });
-  return { run: argv.includes('--실행'), telegram: argv.includes('--텔레그램'), json: argv.includes('--json'), queue: argv.includes('--대기열'), noSave: argv.includes('--저장안함'),
+  return { run: argv.includes('--실행'), telegram: argv.includes('--텔레그램'), json: argv.includes('--json'), queue: argv.includes('--대기열'), noSave: argv.includes('--저장안함'), reviewLink: argv.includes('--검토링크'),
     withoutLanguage: argv.includes('--언어없이'), withoutAiLabel: argv.includes('--AI표시없이'), withoutFirstComment: argv.includes('--첫댓글빼고'),
     // --주소 값만 뺀다. 10-22까지는 --주소가 없을 때(at = -1) 첫 인자(0번)를 늘 빼서 「자격」·「상태」·편 폴더가 사라졌다.
     origin: at > -1 ? argv[at + 1] : ORIGIN, rest: argv.filter((a, i) => !a.startsWith('--') && !(at > -1 && i === at + 1)) };
@@ -947,12 +1034,20 @@ async function handleOne(dir, ws, o) {
   const done = await register(bundle, ws, rows, o);
   // 알림 표식 정리 실패는 이미 성공한 등록을 실패로 바꾸지 않는다.
   try { await clearFailureNotice(bundle.dir); } catch (error) { console.error(`  ! 등록 실패 알림 표식을 정리하지 못했다: ${error.message}`); }
-  console.log(`  등록 끝 · 원고 ${done.post.id} · 예약 ${done.jobs.length}개 모두 검토 대기 · 링크 만료 ${kst(done.expiresAt)}${done.archived ? ` · 끝난 앞 등록은 게시/${done.archived}로 옮김` : ''}`);
-  // 등록 뒤 일(텔레그램·기록 올리기)이 막혀도 등록은 된 것이다 — 따로 잡아 다음 회차가 이어 하게 한다.
-  if (o.telegram) await sendLink(localLinkFile(bundle));
-  else console.log(`  검토 링크는 ${localLinkFile(bundle)}에 있다(저장소에 넣지 않는다)`);
-  // 공용 작업본에서 정기 작업이 돌았으면 그 편 기록(작업실.json·게시결과.json, 링크 열쇠 없음)만 곧바로 올린다. 워크트리에서는 하지 않는다.
-  await 편기록올리기(bundle, ['작업실.json', '게시결과.json', '작업실_자동등록중지.json', ...(done.archived ? [done.archived] : [])], `chore(작업실 예약): ${bundle.name} 등록 — 유호님 검토 링크 승인 대기`);
+  const moved = done.archived ? ` · 끝난 앞 등록은 게시/${done.archived}로 옮김` : '';
+  const names = ['작업실.json', '게시결과.json', '작업실_자동등록중지.json', ...(done.archived ? [done.archived] : [])];
+  if (done.autoPublish) {
+    // 12-04 기본: 검토 링크 없이 자동 게시 예약 — 텔레그램 승인 요청을 보내지 않는다
+    console.log(`  등록 끝 · 원고 ${done.post.id} · 예약 ${done.jobs.length}개 자동 게시 예약 완료${moved}`);
+    // 공용 작업본에서 정기 작업이 돌았으면 그 편 기록(작업실.json·게시결과.json)만 곧바로 올린다. 워크트리에서는 하지 않는다.
+    await 편기록올리기(bundle, names, `chore(작업실 예약): ${bundle.name} 자동 게시 예약`);
+  } else {
+    console.log(`  등록 끝 · 원고 ${done.post.id} · 예약 ${done.jobs.length}개 모두 검토 대기 · 링크 만료 ${kst(done.expiresAt)}${moved}`);
+    // --검토링크를 명시한 손 등록만 — 등록 뒤 일(텔레그램·기록 올리기)이 막혀도 등록은 된 것이다
+    if (o.telegram) await sendLink(localLinkFile(bundle), { allowReviewAlert: true });
+    else console.log(`  검토 링크는 ${localLinkFile(bundle)}에 있다(저장소에 넣지 않는다)`);
+    await 편기록올리기(bundle, names, `chore(작업실 예약): ${bundle.name} 등록 — 유호님 검토 링크 승인 대기`);
+  }
   return { bundle: bundle.name, registered: true, postId: done.post.id };
 }
 
@@ -989,8 +1084,13 @@ function companions(rows) {
   return out;
 }
 
-// 이 PC에 둔 링크 기록 하나를 텔레그램으로 보내고 「보냄」을 적는다. 실패하면 「보냄: false」로 남아 다음 회차(resendPending)가 다시 보낸다.
-async function sendLink(file) {
+// 이 PC에 둔 링크 기록 하나를 텔레그램으로 보내고 「보냄」을 적는다. 실패하면 「보냄: false」로 남는다.
+// 12-04 눈검수 생략: opts.allowReviewAlert === true(--검토링크 손 등록)일 때만 보낸다 — 다른 길로 불러도 승인 요청이 쏟아지지 않게.
+async function sendLink(file, opts = {}) {
+  if (opts.allowReviewAlert !== true) {
+    console.log('  눈검수 생략(2026-12-04) — 검토 링크 텔레그램 승인 요청을 보내지 않는다');
+    return false;
+  }
   let record;
   try { record = 묶음.readJson(file); } catch { return false; }
   if (record.보냄 || Date.parse(record.만료) <= Date.now()) return false;
@@ -1011,12 +1111,14 @@ async function sendLink(file) {
   return true;
 }
 
-// 지난 회차에 등록은 됐는데 링크를 못 보낸 편(만료 전)을 다시 보낸다.
-async function resendPending() {
+// 지난 회차에 등록은 됐는데 링크를 못 보낸 편(만료 전)을 다시 보낸다. 12-04부터는 opts.allowReviewAlert === true일 때만 —
+// 예전에 쌓인 미발송 링크를 정기 작업이 텔레그램으로 쏟아내지 않는다.
+async function resendPending(opts = {}) {
+  if (opts.allowReviewAlert !== true) return 0;
   let names = [];
   try { names = fs.readdirSync(LOCAL_DIR).filter((n) => n.endsWith('.json')); } catch { return 0; }
   let sent = 0;
-  for (const name of names) if (await sendLink(path.join(LOCAL_DIR, name))) sent += 1;
+  for (const name of names) if (await sendLink(path.join(LOCAL_DIR, name), opts)) sent += 1;
   return sent;
 }
 
@@ -1080,16 +1182,15 @@ async function main() {
   if (!o.queue && o.rest[0] && !['상태', '취소'].includes(명령) && !fs.existsSync(o.rest[0])) {
     throw Object.assign(new Error(`모르는 명령이거나 없는 편 폴더다: ${JSON.stringify(o.rest[0])} (${코드포인트(o.rest[0])}) — 자격은 \`node tools/작업실예약.js credential\``), { code: 'USAGE' });
   }
-  // 등록할 편이 없는 회차는 자격·서버를 읽지 않는다. 이미 등록했으나 못 보낸 검토 링크는 그대로 이어 보낸다.
+  // 등록할 편이 없는 회차는 자격·서버를 읽지 않는다.
   const queueDirs = o.queue && !['상태', '취소'].includes(명령)
     ? queueFolders(묶음.repoOf(process.cwd())) : null;
-  // 이미 전송 요청돼 보관된 실패 알림은 검토 링크 알림 설정과 관계없이 이어 보낸다.
+  // 이미 전송 요청돼 보관된 실패 알림은 이어 보낸다(눈검수 생략과 상관없이 등록 실패는 알린다).
   if (queueDirs && o.run) {
     try { await resendFailureNotices(); }
     catch (error) { console.error(`  ! ${error.message}`); process.exitCode = 1; }
   }
   if (queueDirs && !queueDirs.length) {
-    if (o.run && o.telegram) await resendPending();
     console.log('등록할 편이 없다');
     return;
   }
@@ -1109,10 +1210,9 @@ async function main() {
     await 운영사본기록올리기(target, ['작업실.json', `작업실_취소_${r.at.replace(/[:.]/g, '')}.json`, '작업실_자동등록중지.json', '게시결과.json'], `chore(작업실 예약): ${target.name} 등록 거둠`);
     return;
   }
-  // 지난 회차에 등록은 됐는데 텔레그램을 못 보낸 링크부터 다시 보낸다.
-  if (o.queue && o.run && o.telegram) await resendPending();
+  // 12-04 눈검수 생략 — 대기열은 미발송 검토 링크를 텔레그램으로 다시 보내지 않는다(등록 실패 알림은 위 resendFailureNotices가 그대로 이어 보낸다).
   const dirs = o.queue ? queueFolders(묶음.repoOf(process.cwd())) : o.rest.slice(0, 1);
-  if (!dirs.length) { console.log(o.queue ? '등록할 편이 없다' : '사용: node tools/작업실예약.js <편 폴더> [--실행] [--텔레그램]'); if (!o.queue) process.exitCode = 2; return; }
+  if (!dirs.length) { console.log(o.queue ? '등록할 편이 없다' : '사용: node tools/작업실예약.js <편 폴더> [--실행] [--검토링크 [--텔레그램]]'); if (!o.queue) process.exitCode = 2; return; }
   const results = [];
   for (const dir of dirs) {
     try { results.push(await handleOne(dir, ws, o)); } catch (error) {
