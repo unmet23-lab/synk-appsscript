@@ -234,6 +234,43 @@ test('훅설치는 운영 사본 존재 확인, 미리보기, 백업 후 등록(
   assert.equal(JSON.parse(fs.readFileSync(설정, 'utf8')).hooks.PreToolUse.length, 2);
 });
 
+test('훅설치는 Rust 판(synk-field-cards-hook.exe)이 이미 등록된 설정에 Node 훅을 중복 추가하지 않는다', (t) => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-hook-rust-'));
+  t.after(() => fs.rmSync(임시, { recursive: true, force: true }));
+  const 운영사본 = path.join(임시, 'ops');
+  fs.mkdirSync(path.join(운영사본, 'tools'), { recursive: true });
+  fs.writeFileSync(path.join(운영사본, 'tools', '현장주입.js'), '// stub\n', 'utf8');
+  const 설정 = path.join(임시, 'settings.json');
+  const 원본글 = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: 'Bash|Write|Edit', hooks: [{ type: 'command', command: '"C:/Users/u/AppData/Local/SYNK/field-cards-hook/synk-field-cards-hook.exe"', timeout: 10 }] },
+      ],
+    },
+  }, null, 2) + '\n';
+  fs.writeFileSync(설정, 원본글, 'utf8');
+
+  const 결과 = 훅설치({ 설정, 운영사본, 실행: true });
+  assert.equal(결과.상태, '이미설치됨');
+  assert.equal(결과.적용됨, false);
+  assert.equal(fs.readFileSync(설정, 'utf8'), 원본글);
+
+  // Windows에서 같은 파일을 가리키는 대문자 경로도 이미 등록된 것으로 본다.
+  const 대문자글 = JSON.stringify({
+    hooks: {
+      PreToolUse: [
+        { matcher: 'Bash|Write|Edit', hooks: [{ type: 'command', command: '"C:/USERS/U/APPDATA/LOCAL/SYNK/FIELD-CARDS-HOOK/SYNK-FIELD-CARDS-HOOK.EXE"', timeout: 10 }] },
+      ],
+    },
+  }, null, 2) + '\n';
+  fs.writeFileSync(설정, 대문자글, 'utf8');
+  const 대문자결과 = 훅설치({ 설정, 운영사본, 실행: true });
+  assert.equal(대문자결과.상태, '이미설치됨');
+  assert.equal(대문자결과.적용됨, false);
+  assert.equal(fs.readFileSync(설정, 'utf8'), 대문자글);
+  assert.equal(JSON.parse(fs.readFileSync(설정, 'utf8')).hooks.PreToolUse.length, 1);
+});
+
 test('도구안내는 시험 문맥·json에서 생략하고, 실제 실행에서는 30분 중복 억제와 발동 기록을 남긴다', (t) => {
   const 상태폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'field-cli-guide-'));
   t.after(() => fs.rmSync(상태폴더, { recursive: true, force: true }));

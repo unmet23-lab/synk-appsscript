@@ -1,0 +1,904 @@
+//! render_manifest.json 해석 · 검증 · 2순위 10초 클램핑 · 프레임 타임라인.
+use crate::broll::ShortClipPolicy;
+use crate::text::FontPaths;
+use serde::Deserialize;
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+
+pub const FPS: f64 = 30.0;
+pub const TIER1_MAX_FRAMES: u64 = 15 * 30;
+pub const TIER2_MAX_FRAMES: u64 = 10 * 30;
+pub const TIER2_CUMULATIVE_FRAMES: u64 = 10 * 30;
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    #[serde(rename = "16x9")]
+    Landscape,
+    #[serde(rename = "9x16")]
+    Portrait,
+}
+
+impl Mode {
+    pub fn size(&self) -> (usize, usize) {
+        match self {
+            Mode::Landscape => (1920, 1080),
+            Mode::Portrait => (1080, 1920),
+        }
+    }
+    pub fn label(&self) -> &'static str {
+        match self {
+            Mode::Landscape => "16x9",
+            Mode::Portrait => "9x16",
+        }
+    }
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[serde(rename_all = "snake_case")]
+pub enum Speaker {
+    HostLeft = 0,
+    HostRight = 1,
+    HostShared = 2,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum Layout {
+    SingleCard,
+    SplitVs,
+}
+
+#[derive(Deserialize, Clone, Copy, Debug, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+pub enum AssetKind {
+    Video,
+    Image,
+}
+
+#[derive(Deserialize, Clone, Debug, Default)]
+#[serde(rename_all = "camelCase")]
+pub struct ManifestFonts {
+    pub bold: Option<String>,
+    pub semibold: Option<String>,
+    pub regular: Option<String>,
+    pub mono: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Chapter {
+    #[serde(default)]
+    pub corner_index: u32,
+    pub title: String,
+    #[serde(default)]
+    pub subtitle: Option<String>,
+    #[serde(default)]
+    pub side_a_label: Option<String>,
+    #[serde(default)]
+    pub side_b_label: Option<String>,
+    #[serde(default)]
+    pub audio_start_sec: f64,
+    #[serde(default)]
+    pub jingle_start_sec: Option<f64>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct SpeakerSegment {
+    pub start_sec: f64,
+    pub end_sec: f64,
+    pub speaker: Speaker,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Asset {
+    pub path: String,
+    pub kind: AssetKind,
+    #[serde(default)]
+    pub short_clip_policy: Option<ShortClipPolicy>,
+    #[serde(default)]
+    pub label: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Cue {
+    pub id: String,
+    pub start_sec: f64,
+    pub duration_sec: f64,
+    pub tier: u8,
+    pub layout: Layout,
+    #[serde(default)]
+    pub source_badge: String,
+    pub assets: Vec<Asset>,
+    #[serde(default)]
+    pub caption: Option<String>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Hardsub {
+    pub start_sec: f64,
+    pub end_sec: f64,
+    pub text: String,
+    #[serde(default)]
+    pub speaker: Option<Speaker>,
+}
+
+#[derive(Deserialize, Clone, Debug)]
+#[serde(rename_all = "camelCase")]
+pub struct Manifest {
+    pub mode: Mode,
+    pub audio_wav_path: String,
+    #[serde(default)]
+    pub output_path: Option<String>,
+    #[serde(default)]
+    pub title: String,
+    #[serde(default = "default_brand")]
+    pub brand_label: String,
+    #[serde(default)]
+    pub fonts: ManifestFonts,
+    #[serde(default)]
+    pub chapters: Vec<Chapter>,
+    #[serde(default)]
+    pub speaker_segments: Vec<SpeakerSegment>,
+    #[serde(default)]
+    pub cue_sheet: Vec<Cue>,
+    #[serde(default)]
+    pub hardsubs: Vec<Hardsub>,
+    /// 미리보기 PNG를 남길 시각(초). 비우면 챕터 시작 · 큐 중간 · 첫 자막을 자동 선택.
+    #[serde(default)]
+    pub preview_at_sec: Vec<f64>,
+}
+
+fn default_brand() -> String {
+    "SYNK 브리핑".into()
+}
+
+#[derive(Clone, Debug)]
+pub struct PlannedAsset {
+    pub path: PathBuf,
+    pub kind: AssetKind,
+    pub policy: ShortClipPolicy,
+    pub label: Option<String>,
+}
+
+#[derive(Clone, Debug)]
+pub struct PlannedCue {
+    pub id: String,
+    pub start_frame: u64,
+    pub end_frame: u64,
+    pub tier: u8,
+    pub layout: Layout,
+    pub badge: String,
+    pub caption: Option<String>,
+    pub assets: Vec<PlannedAsset>,
+}
+
+impl PlannedCue {
+    pub fn frames(&self) -> u64 {
+        self.end_frame - self.start_frame
+    }
+}
+
+#[derive(Debug)]
+pub struct Timeline {
+    pub chapter: Vec<u16>,
+    pub speaker: Vec<Speaker>,
+    pub cue: Vec<i32>,
+    pub sub: Vec<i32>,
+}
+
+#[derive(Debug)]
+pub struct Plan {
+    pub mode: Mode,
+    pub title: String,
+    pub brand: String,
+    pub chapters: Vec<Chapter>,
+    pub cues: Vec<PlannedCue>,
+    pub subs: Vec<Hardsub>,
+    pub total_frames: u64,
+    pub timeline: Timeline,
+    pub warnings: Vec<String>,
+    pub preview_frames: Vec<u64>,
+    /// 2순위 자산별 최종 누적 노출 프레임.
+    pub tier2_exposure: HashMap<String, u64>,
+}
+
+impl Manifest {
+    pub fn from_file(p: &Path) -> Result<Manifest, String> {
+        let raw = std::fs::read_to_string(p).map_err(|e| format!("매니페스트 읽기 실패 {}: {e}", p.display()))?;
+        serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("매니페스트 해석 실패: {e}"))
+    }
+
+    /// 폰트 경로를 해석하고 원격 · UNC 경로를 거부한다(파일 존재는 폰트 로더가 본다).
+    pub fn font_paths(&self, base: &Path) -> Result<FontPaths, String> {
+        let r = |s: &Option<String>| -> Result<Option<PathBuf>, String> {
+            match s {
+                None => Ok(None),
+                Some(v) => {
+                    let p = resolve(base, v.trim());
+                    reject_remote_or_unc(v, &p).map_err(|e| format!("폰트 경로 오류: {e}"))?;
+                    Ok(Some(p))
+                }
+            }
+        };
+        Ok(FontPaths { bold: r(&self.fonts.bold)?, semi: r(&self.fonts.semibold)?, regular: r(&self.fonts.regular)?, mono: r(&self.fonts.mono)? })
+    }
+}
+
+pub fn resolve(base: &Path, p: &str) -> PathBuf {
+    let pb = PathBuf::from(p);
+    if pb.is_absolute() {
+        pb
+    } else {
+        base.join(pb)
+    }
+}
+
+/// 원문 문자열(URL 스킴, `\\`, `//`)과 해석된 절대 · 정규 경로의 접두(UNC · 장치 이름공간)를 둘 다 검사한다.
+/// 로컬 디스크(`C:\`, `\\?\C:\`)만 허용한다. 경로(또는 아직 없는 출력의 부모 폴더)가 있으면
+/// 정규 경로까지 확인해 매핑된 네트워크 드라이브와 UNC를 가리키는 링크도 막는다.
+pub fn reject_remote_or_unc(raw: &str, resolved: &Path) -> Result<(), String> {
+    let t = raw.trim();
+    if let Some(i) = t.find(':') {
+        let scheme = &t[..i];
+        if scheme.len() >= 2 && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c)) {
+            return Err(format!("원격·프로토콜 경로는 받지 않습니다(로컬 파일만): {t}"));
+        }
+    }
+    let lead: String = t.chars().take(2).collect();
+    if lead.len() == 2 && lead.chars().all(|c| c == '\\' || c == '/') && !is_local_verbatim_disk(t) {
+        return Err(format!("네트워크(UNC) 경로는 받지 않습니다: {t}"));
+    }
+    let abs = std::path::absolute(resolved).unwrap_or_else(|_| resolved.to_path_buf());
+    check_prefix(&abs, t)?;
+    // 가장 깊은 '존재하는' 조상(링크 자체 포함)까지 올라가 정규화한다(아직 없는 하위 폴더 위의 UNC 링크도 잡는다).
+    // 그 조상이 있는데 정규화가 안 되면(끊긴 링크 · 닿지 않는 공유) 원격일 수 있으니 거부한다.
+    if let Some(a) = abs.ancestors().find(|a| std::fs::symlink_metadata(a).is_ok()) {
+        let c = std::fs::canonicalize(a).map_err(|e| format!("경로의 실제 위치를 확인할 수 없어 받지 않습니다: {t} ({}: {e})", a.display()))?;
+        check_prefix(&c, t)?;
+    }
+    Ok(())
+}
+
+/// `\\?\C:\…` 형태의 로컬 디스크 verbatim 경로인지(`\\?\UNC\…`, `\\.\…`는 아님).
+fn is_local_verbatim_disk(t: &str) -> bool {
+    let b = t.as_bytes();
+    t.starts_with(r"\\?\") && b.len() >= 6 && b[4].is_ascii_alphabetic() && b[5] == b':' && (b.len() == 6 || b[6] == b'\\')
+}
+
+fn check_prefix(p: &Path, raw: &str) -> Result<(), String> {
+    use std::path::{Component, Prefix};
+    match p.components().next() {
+        Some(Component::Prefix(pc)) => match pc.kind() {
+            Prefix::Disk(_) | Prefix::VerbatimDisk(_) => Ok(()),
+            _ => Err(format!("네트워크(UNC)·장치 경로로 해석되어 받지 않습니다: {raw} → {}", p.display())),
+        },
+        _ => {
+            let s = p.to_string_lossy();
+            let lead: String = s.chars().take(2).collect();
+            if lead.len() == 2 && lead.chars().all(|c| c == '\\' || c == '/') {
+                Err(format!("네트워크(UNC) 경로로 해석되어 받지 않습니다: {raw} → {s}"))
+            } else {
+                Ok(())
+            }
+        }
+    }
+}
+
+/// URL 스킴(두 글자 이상 + ':')·UNC 네트워크 경로(해석 뒤 포함)·없는 파일을 거부하고 로컬 파일 경로를 돌려준다.
+pub fn validate_local_path(raw: &str, base: &Path) -> Result<PathBuf, String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Err("B-roll 경로가 비어 있습니다".into());
+    }
+    let p = resolve(base, t);
+    reject_remote_or_unc(t, &p)?;
+    if !p.is_file() {
+        return Err(format!("B-roll 파일이 없습니다: {}", p.display()));
+    }
+    Ok(p)
+}
+
+/// 출력 경로: 파일 존재 여부는 묻지 않고 원격 · UNC만 막는다.
+pub fn validate_output_path(raw: &str, base: &Path) -> Result<PathBuf, String> {
+    let t = raw.trim();
+    if t.is_empty() {
+        return Err("출력 경로가 비어 있습니다".into());
+    }
+    let p = resolve(base, t);
+    reject_remote_or_unc(t, &p)?;
+    Ok(p)
+}
+
+/// OS 파일 정체성(Windows: 볼륨 일련번호 + 파일 인덱스, Unix: dev + ino). 하드 링크는 같은 값을 낸다.
+pub fn file_identity(p: &Path) -> Option<String> {
+    #[cfg(windows)]
+    {
+        use std::os::windows::io::AsRawHandle;
+        #[repr(C)]
+        struct ByHandleFileInformation {
+            file_attributes: u32,
+            creation_time: [u32; 2],
+            last_access_time: [u32; 2],
+            last_write_time: [u32; 2],
+            volume_serial_number: u32,
+            file_size_high: u32,
+            file_size_low: u32,
+            number_of_links: u32,
+            file_index_high: u32,
+            file_index_low: u32,
+        }
+        extern "system" {
+            fn GetFileInformationByHandle(h: isize, info: *mut ByHandleFileInformation) -> i32;
+        }
+        use std::os::windows::fs::OpenOptionsExt;
+        // 메타데이터 전용(읽기 권한 없음) + 모든 공유 허용으로 연다. 다른 프로세스가 읽기 공유를 막고
+        // 쓰기 전용으로 열어 둔 파일(하드 링크)도 파일 ID를 얻는다. 폴더도 열 수 있게 BACKUP_SEMANTICS를 준다.
+        const FILE_SHARE_ALL: u32 = 1 | 2 | 4;
+        const FILE_FLAG_BACKUP_SEMANTICS: u32 = 0x0200_0000;
+        let f = std::fs::OpenOptions::new()
+            .access_mode(0)
+            .share_mode(FILE_SHARE_ALL)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(p)
+            .ok()?;
+        let mut info: ByHandleFileInformation = unsafe { std::mem::zeroed() };
+        let ok = unsafe { GetFileInformationByHandle(f.as_raw_handle() as isize, &mut info) };
+        if ok == 0 {
+            return None;
+        }
+        Some(format!("win:{}:{}:{}", info.volume_serial_number, info.file_index_high, info.file_index_low))
+    }
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::MetadataExt;
+        let m = std::fs::metadata(p).ok()?;
+        Some(format!("unix:{}:{}", m.dev(), m.ino()))
+    }
+    #[cfg(not(any(windows, unix)))]
+    {
+        let _ = p;
+        None
+    }
+}
+
+fn normalized_path_key(p: &Path) -> String {
+    let abs = std::path::absolute(p).unwrap_or_else(|_| p.to_path_buf());
+    // 가장 깊은 존재하는 조상을 정규화하고 나머지 꼬리를 그대로 붙인다.
+    let c = abs.ancestors().find_map(|a| {
+        let canon = std::fs::canonicalize(a).ok()?;
+        let rest = abs.strip_prefix(a).ok()?;
+        Some(if rest.as_os_str().is_empty() { canon } else { canon.join(rest) })
+    });
+    let s = c.unwrap_or(abs).display().to_string();
+    if cfg!(windows) {
+        s.to_lowercase()
+    } else {
+        s
+    }
+}
+
+/// 2순위 누적 키: OS 파일 정체성(하드 링크도 같은 키), 얻지 못하면 정규화 경로.
+fn asset_key(p: &Path) -> String {
+    file_identity(p).unwrap_or_else(|| format!("path:{}", normalized_path_key(p)))
+}
+
+/// 출력이 입력 파일(명세 · WAV · B-roll · 폰트)과 같은 파일이면 인코더(-y)를 띄우기 전에 거부한다.
+pub fn ensure_output_distinct(out: &Path, inputs: &[PathBuf]) -> Result<(), String> {
+    let out_key = normalized_path_key(out);
+    let out_id = if out.exists() { file_identity(out) } else { None };
+    for i in inputs {
+        let same_path = normalized_path_key(i) == out_key;
+        let same_file = out_id.is_some() && file_identity(i) == out_id;
+        if same_path || same_file {
+            return Err(format!("출력 경로가 입력 파일과 같습니다(덮어쓰기 방지): {} = {}", out.display(), i.display()));
+        }
+    }
+    Ok(())
+}
+
+/// 덮어쓰면 안 되는 입력 전량: 명세, WAV, 큐 시트 원본의 모든 자산(계획에서 제외된 큐 포함), 실제로 연 글꼴.
+pub fn protected_inputs(m: &Manifest, base: &Path, manifest_path: &Path, wav: &Path, fonts: &[PathBuf]) -> Result<Vec<PathBuf>, String> {
+    let mut v = vec![manifest_path.to_path_buf(), wav.to_path_buf()];
+    for c in &m.cue_sheet {
+        for a in &c.assets {
+            v.push(validate_local_path(&a.path, base).map_err(|e| format!("큐 {}: {e}", c.id))?);
+        }
+    }
+    v.extend(fonts.iter().cloned());
+    Ok(v)
+}
+
+/// 미리보기 PNG 경로(렌더 루프와 사전 충돌 검사가 같은 이름을 쓴다).
+pub fn preview_path(dir: &Path, f: u64) -> PathBuf {
+    dir.join(format!("frame_{:06}_{:.2}s.png", f, f as f64 / 30.0))
+}
+
+/// 최종 출력과 예정된 모든 미리보기 PNG가 보호 입력(하드 링크 포함)이나 서로와 겹치면 렌더 전에 거부한다.
+pub fn ensure_outputs_distinct(out: &Path, previews: &[PathBuf], inputs: &[PathBuf]) -> Result<(), String> {
+    ensure_output_distinct(out, inputs)?;
+    let mut with_out = inputs.to_vec();
+    with_out.push(out.to_path_buf());
+    for p in previews {
+        ensure_output_distinct(p, &with_out).map_err(|e| format!("미리보기 {e}"))?;
+    }
+    Ok(())
+}
+
+fn sec_to_frame(s: f64) -> u64 {
+    (s.max(0.0) * FPS).round() as u64
+}
+
+pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String> {
+    let mut warnings = Vec::new();
+
+    // 자막: 16:9 본편은 대사 자막을 절대 굽지 않는다.
+    let mut subs = m.hardsubs.clone();
+    if m.mode == Mode::Landscape && !subs.is_empty() {
+        warnings.push(format!("16x9 본편: hardsubs {}건을 무시합니다(소프트섭 .srt 전용)", subs.len()));
+        subs.clear();
+    }
+    subs.retain(|s| s.end_sec > s.start_sec && !s.text.trim().is_empty());
+    subs.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
+
+    // 큐 검증
+    let mut raw: Vec<(PlannedCue, f64)> = Vec::new();
+    for c in &m.cue_sheet {
+        if c.tier != 1 && c.tier != 2 {
+            return Err(format!("큐 {}: tier 는 1 또는 2 여야 합니다(받음 {})", c.id, c.tier));
+        }
+        if c.source_badge.trim().is_empty() {
+            return Err(format!("큐 {}: 출처 배지(sourceBadge)가 빈 B-roll 은 쓸 수 없습니다", c.id));
+        }
+        if !c.start_sec.is_finite() || !c.duration_sec.is_finite() || c.duration_sec <= 0.0 || c.start_sec < 0.0 {
+            return Err(format!("큐 {}: 시작·길이가 올바르지 않습니다", c.id));
+        }
+        let need = match c.layout {
+            Layout::SingleCard => 1,
+            Layout::SplitVs => 2,
+        };
+        if c.assets.len() != need {
+            return Err(format!("큐 {}: {:?} 는 자산 {need}개가 필요합니다(받음 {})", c.id, c.layout, c.assets.len()));
+        }
+        let mut assets = Vec::new();
+        for a in &c.assets {
+            let p = validate_local_path(&a.path, base).map_err(|e| format!("큐 {}: {e}", c.id))?;
+            assets.push(PlannedAsset { path: p, kind: a.kind, policy: a.short_clip_policy.unwrap_or_default(), label: a.label.clone() });
+        }
+        let s = sec_to_frame(c.start_sec).min(total_frames);
+        let e = sec_to_frame(c.start_sec + c.duration_sec).min(total_frames);
+        raw.push((
+            PlannedCue {
+                id: c.id.clone(),
+                start_frame: s,
+                end_frame: e,
+                tier: c.tier,
+                layout: c.layout,
+                badge: c.source_badge.trim().to_string(),
+                caption: c.caption.clone().filter(|x| !x.trim().is_empty()),
+                assets,
+            },
+            c.duration_sec,
+        ));
+    }
+    raw.sort_by_key(|(c, _)| c.start_frame);
+
+    // 겹침 정리 → 단일 상한 → 2순위 자산별 누적 상한
+    let mut exposure: HashMap<String, u64> = HashMap::new();
+    let mut cues: Vec<PlannedCue> = Vec::new();
+    let n = raw.len();
+    for i in 0..n {
+        let next_start = if i + 1 < n { raw[i + 1].0.start_frame } else { u64::MAX };
+        let (mut c, req) = raw[i].clone();
+        if c.end_frame > next_start {
+            c.end_frame = next_start.max(c.start_frame);
+            warnings.push(format!("큐 {}: 다음 큐와 겹쳐 {}프레임에서 자름", c.id, c.end_frame));
+        }
+        let single_cap = if c.tier == 2 { TIER2_MAX_FRAMES } else { TIER1_MAX_FRAMES };
+        if c.frames() > single_cap {
+            c.end_frame = c.start_frame + single_cap;
+            warnings.push(format!(
+                "큐 {}: {}순위 단일 큐 상한 {}초로 클램핑(요청 {:.2}초)",
+                c.id,
+                c.tier,
+                single_cap / 30,
+                req
+            ));
+        }
+        if c.tier == 2 {
+            let mut keys: Vec<String> = c.assets.iter().map(|a| asset_key(&a.path)).collect();
+            keys.sort();
+            keys.dedup();
+            let remaining = keys
+                .iter()
+                .map(|k| TIER2_CUMULATIVE_FRAMES.saturating_sub(*exposure.get(k).unwrap_or(&0)))
+                .min()
+                .unwrap_or(0);
+            if c.frames() > remaining {
+                c.end_frame = c.start_frame + remaining;
+                warnings.push(format!(
+                    "큐 {}: 2순위 자산 누적 노출 10초 상한으로 {:.2}초로 클램핑",
+                    c.id,
+                    remaining as f64 / FPS
+                ));
+            }
+            for k in keys {
+                *exposure.entry(k).or_insert(0) += c.frames();
+            }
+        }
+        if c.frames() == 0 {
+            warnings.push(format!("큐 {}: 노출 0초가 되어 제외", c.id));
+            continue;
+        }
+        cues.push(c);
+    }
+
+    // 챕터
+    let mut chapters = m.chapters.clone();
+    if chapters.is_empty() {
+        chapters.push(Chapter {
+            corner_index: 1,
+            title: if m.title.is_empty() { m.brand_label.clone() } else { m.title.clone() },
+            subtitle: None,
+            side_a_label: None,
+            side_b_label: None,
+            audio_start_sec: 0.0,
+            jingle_start_sec: None,
+        });
+    }
+    chapters.sort_by(|a, b| a.audio_start_sec.total_cmp(&b.audio_start_sec));
+
+    let mut segs = m.speaker_segments.clone();
+    segs.retain(|s| s.end_sec > s.start_sec);
+    segs.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
+
+    // 프레임 타임라인(프레임 중앙 시각 기준)
+    let nf = total_frames as usize;
+    let mut tl = Timeline { chapter: vec![0; nf], speaker: vec![Speaker::HostShared; nf], cue: vec![-1; nf], sub: vec![-1; nf] };
+    let (mut ci, mut si) = (0usize, 0usize);
+    let mut last: Option<(f64, Speaker)> = None;
+    for f in 0..nf {
+        let t = (f as f64 + 0.5) / FPS;
+        while ci + 1 < chapters.len() && chapters[ci + 1].audio_start_sec <= t {
+            ci += 1;
+        }
+        tl.chapter[f] = ci as u16;
+        while si < segs.len() && segs[si].end_sec <= t {
+            last = Some((segs[si].end_sec, segs[si].speaker));
+            si += 1;
+        }
+        tl.speaker[f] = if si < segs.len() && segs[si].start_sec <= t {
+            segs[si].speaker
+        } else {
+            match last {
+                Some((end, sp)) if t - end < 1.0 => sp, // 짧은 숨 고르기는 직전 화자 유지
+                _ => Speaker::HostShared,
+            }
+        };
+    }
+    for (i, c) in cues.iter().enumerate() {
+        for f in c.start_frame..c.end_frame {
+            tl.cue[f as usize] = i as i32;
+        }
+    }
+    for (i, s) in subs.iter().enumerate() {
+        let a = sec_to_frame(s.start_sec).min(total_frames);
+        let b = sec_to_frame(s.end_sec).min(total_frames);
+        for f in a..b {
+            tl.sub[f as usize] = i as i32;
+        }
+    }
+
+    let mut preview: Vec<u64> = if !m.preview_at_sec.is_empty() {
+        m.preview_at_sec.iter().map(|&s| sec_to_frame(s)).collect()
+    } else {
+        let mut v: Vec<u64> = chapters.iter().map(|c| sec_to_frame(c.audio_start_sec + 2.0)).collect();
+        v.extend(cues.iter().map(|c| (c.start_frame + c.end_frame) / 2));
+        if let Some(s) = subs.first() {
+            v.push(sec_to_frame((s.start_sec + s.end_sec) / 2.0));
+        }
+        v
+    };
+    preview.retain(|&f| f < total_frames);
+    preview.sort();
+    preview.dedup();
+
+    Ok(Plan {
+        mode: m.mode,
+        title: m.title.clone(),
+        brand: m.brand_label.clone(),
+        chapters,
+        cues,
+        subs,
+        total_frames,
+        timeline: tl,
+        warnings,
+        preview_frames: preview,
+        tier2_exposure: exposure,
+    })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    fn tmpdir() -> PathBuf {
+        let d = std::env::temp_dir().join(format!("synk-radio-unit-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["a.mp4", "b.mp4", "c.png"] {
+            std::fs::write(d.join(n), b"x").unwrap();
+        }
+        d
+    }
+
+    fn cue(id: &str, start: f64, dur: f64, tier: u8, layout: &str, paths: &[&str], badge: &str) -> serde_json::Value {
+        json!({ "id": id, "startSec": start, "durationSec": dur, "tier": tier, "layout": layout, "sourceBadge": badge,
+            "assets": paths.iter().map(|p| json!({"path": p, "kind": "video"})).collect::<Vec<_>>() })
+    }
+
+    fn manifest(mode: &str, cues: Vec<serde_json::Value>, subs: serde_json::Value) -> Manifest {
+        serde_json::from_value(json!({ "mode": mode, "audioWavPath": "x.wav", "cueSheet": cues, "hardsubs": subs,
+            "chapters": [{"cornerIndex": 1, "title": "코너", "audioStartSec": 0}],
+            "speakerSegments": [{"startSec": 0, "endSec": 5, "speaker": "host_left"}, {"startSec": 5.5, "endSec": 9, "speaker": "host_right"}] }))
+        .unwrap()
+    }
+
+    #[test]
+    fn tier2_single_and_cumulative_10s_clamp() {
+        let d = tmpdir();
+        let m = manifest(
+            "16x9",
+            vec![
+                cue("t2-long", 10.0, 14.0, 2, "single_card", &["a.mp4"], "출처: X"), // 14 → 10초
+                cue("t2-again", 40.0, 6.0, 2, "single_card", &["a.mp4"], "출처: X"), // 누적 0초 남음 → 제외
+                cue("t2-vs", 60.0, 7.0, 2, "split_vs", &["b.mp4", "c.png"], "출처: Y"), // b 7초
+                cue("t2-b", 80.0, 9.0, 2, "single_card", &["b.mp4"], "출처: Y"), // b 3초만 남음
+                cue("t1", 100.0, 20.0, 1, "single_card", &["a.mp4"], "SYNK 실측 화면"), // 1순위 15초
+            ],
+            json!([]),
+        );
+        let p = plan(&m, &d, 200 * 30).unwrap();
+        let got: Vec<(&str, u64)> = p.cues.iter().map(|c| (c.id.as_str(), c.frames())).collect();
+        assert_eq!(got, vec![("t2-long", 300), ("t2-vs", 210), ("t2-b", 90), ("t1", 450)]);
+        assert!(p.tier2_exposure.values().all(|&v| v <= TIER2_CUMULATIVE_FRAMES));
+        assert_eq!(p.tier2_exposure.values().copied().max(), Some(300));
+        assert!(p.warnings.iter().any(|w| w.contains("t2-again") && w.contains("제외")));
+    }
+
+    #[test]
+    fn empty_badge_and_bad_tier_rejected() {
+        let d = tmpdir();
+        let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 2, "single_card", &["a.mp4"], "  ")], json!([]));
+        assert!(plan(&m, &d, 300).unwrap_err().contains("출처 배지"));
+        let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 3, "single_card", &["a.mp4"], "b")], json!([]));
+        assert!(plan(&m, &d, 300).is_err());
+        let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 1, "split_vs", &["a.mp4"], "b")], json!([]));
+        assert!(plan(&m, &d, 300).unwrap_err().contains("2개"));
+    }
+
+    #[test]
+    fn remote_urls_and_missing_files_rejected() {
+        let d = tmpdir();
+        for bad in [
+            "https://example.com/clip.mp4",
+            "http://10.0.0.1/a.mp4",
+            "rtmp://live/x",
+            "HTTPS://EXAMPLE.COM/a.m3u8",
+            "file:///etc/passwd",
+            "concat:a.mp4|b.mp4",
+            "\\\\server\\share\\a.mp4",
+            "//server/share/a.mp4",
+            "nope.mp4",
+            "",
+        ] {
+            assert!(validate_local_path(bad, &d).is_err(), "{bad} 가 통과됨");
+            let m = manifest("16x9", vec![cue("x", 1.0, 3.0, 1, "single_card", &[bad], "b")], json!([]));
+            assert!(plan(&m, &d, 300).is_err());
+        }
+        assert!(validate_local_path("a.mp4", &d).is_ok());
+        assert!(validate_local_path(&d.join("a.mp4").display().to_string(), &d).is_ok());
+    }
+
+    #[test]
+    fn landscape_ignores_hardsubs_portrait_keeps() {
+        let d = tmpdir();
+        let subs = json!([{ "startSec": 1.0, "endSec": 3.0, "text": "자막", "speaker": "host_left" }]);
+        let p = plan(&manifest("16x9", vec![], subs.clone()), &d, 300).unwrap();
+        assert!(p.subs.is_empty());
+        assert!(p.timeline.sub.iter().all(|&s| s < 0));
+        assert!(p.warnings.iter().any(|w| w.contains("hardsubs")));
+        let p = plan(&manifest("9x16", vec![], subs), &d, 300).unwrap();
+        assert_eq!(p.subs.len(), 1);
+        assert_eq!(p.timeline.sub[60], 0);
+    }
+
+    #[test]
+    fn timeline_speaker_and_overlap_trim() {
+        let d = tmpdir();
+        let m = manifest(
+            "16x9",
+            vec![cue("a", 1.0, 5.0, 1, "single_card", &["a.mp4"], "b"), cue("b", 3.0, 2.0, 1, "single_card", &["b.mp4"], "b")],
+            json!([]),
+        );
+        let p = plan(&m, &d, 400).unwrap();
+        assert_eq!(p.cues[0].end_frame, 90);
+        assert_eq!(p.timeline.speaker[30], Speaker::HostLeft);
+        assert_eq!(p.timeline.speaker[155], Speaker::HostLeft); // 5.18초 숨 고르기 → 직전 유지
+        assert_eq!(p.timeline.speaker[200], Speaker::HostRight);
+        assert_eq!(p.timeline.speaker[330], Speaker::HostShared); // 11초: 1초 넘게 공백
+    }
+
+    #[test]
+    fn unc_base_and_unc_output_rejected_after_resolution() {
+        // UNC 공유에 있는 명세의 상대 경로는 원문 검사를 통과해도 해석 뒤 UNC라 거절한다.
+        let unc_base = if cfg!(windows) { PathBuf::from(r"\\server\share\ep") } else { PathBuf::from("//server/share/ep") };
+        let e = validate_local_path("a.mp4", &unc_base).unwrap_err();
+        assert!(e.contains("UNC"), "{e}");
+        let e = validate_output_path("out.mp4", &unc_base).unwrap_err();
+        assert!(e.contains("UNC"), "{e}");
+        let d = tmpdir();
+        for bad in [r"\\server\share\o.mp4", "//server/share/o.mp4", r"\/server/share/o.mp4", "https://x/o.mp4", r"\\.\pipe\x"] {
+            assert!(validate_output_path(bad, &d).is_err(), "{bad} 출력이 통과됨");
+        }
+        #[cfg(windows)]
+        {
+            assert!(reject_remote_or_unc("x", Path::new(r"\\?\UNC\server\share\a.mp4")).is_err());
+            assert!(reject_remote_or_unc("x", Path::new(r"\\.\COM1")).is_err());
+            assert!(reject_remote_or_unc("x", Path::new(r"\\?\C:\a.mp4")).is_ok());
+        }
+        // 출력은 아직 없어도 된다.
+        assert!(validate_output_path("new_dir/out.mp4", &d).is_ok());
+        // 폰트 경로도 같은 검사를 받는다.
+        let m: Manifest = serde_json::from_value(json!({ "mode": "16x9", "audioWavPath": "x.wav", "fonts": { "mono": "//server/share/f.ttf" } })).unwrap();
+        assert!(m.font_paths(&d).is_err());
+        let m: Manifest = serde_json::from_value(json!({ "mode": "16x9", "audioWavPath": "x.wav", "fonts": { "mono": "f.ttf" } })).unwrap();
+        assert!(m.font_paths(&unc_base).is_err());
+        assert!(m.font_paths(&d).is_ok());
+    }
+
+    #[test]
+    fn output_colliding_with_input_is_rejected() {
+        let d = tmpdir();
+        let inputs = vec![d.join("a.mp4"), d.join("b.mp4")];
+        assert!(ensure_output_distinct(&d.join("a.mp4"), &inputs).is_err());
+        assert!(ensure_output_distinct(&d.join(".").join("b.mp4"), &inputs).is_err());
+        if cfg!(windows) {
+            assert!(ensure_output_distinct(&d.join("A.MP4"), &inputs).is_err());
+        }
+        // 하드 링크 이름으로 출력해도 같은 파일이면 막는다.
+        let hl = d.join("a_out_link.mp4");
+        let _ = std::fs::remove_file(&hl);
+        std::fs::hard_link(d.join("a.mp4"), &hl).unwrap();
+        assert!(ensure_output_distinct(&hl, &inputs).is_err());
+        assert!(ensure_output_distinct(&d.join("fresh_out.mp4"), &inputs).is_ok());
+    }
+
+    #[test]
+    fn local_verbatim_input_allowed_but_verbatim_unc_rejected() {
+        let d = tmpdir();
+        #[cfg(windows)]
+        {
+            let abs = std::fs::canonicalize(d.join("a.mp4")).unwrap(); // \\?\C:\…
+            let raw = abs.display().to_string();
+            assert!(raw.starts_with(r"\\?\") && !raw.starts_with(r"\\?\UNC"), "{raw}");
+            assert_eq!(validate_local_path(&raw, Path::new("C:\\")).unwrap(), abs);
+            let out_raw = format!(r"{}\new_sub\o.mp4", std::fs::canonicalize(&d).unwrap().display());
+            assert!(validate_output_path(&out_raw, Path::new("C:\\")).is_ok());
+            for bad in [r"\\?\UNC\server\share\a.mp4", r"\\server\share\a.mp4", r"\\.\C:\a.mp4", r"\\?\GLOBALROOT\x", r"//?/UNC/s/a.mp4"] {
+                assert!(validate_output_path(bad, &d).is_err(), "{bad} 가 통과됨");
+            }
+        }
+        let _ = d;
+    }
+
+    #[test]
+    fn missing_subdirs_under_unc_link_are_rejected() {
+        // 아직 없는 하위 폴더 위의 조상이 UNC를 가리키는 링크면 거부한다(가장 깊은 존재하는 조상 정규화).
+        let d = tmpdir().join("unc_link_case");
+        std::fs::create_dir_all(&d).unwrap();
+        let link = d.join("share");
+        let local = d.join("local_target");
+        std::fs::create_dir_all(&local).unwrap();
+        let local_link = d.join("local_link");
+        let _ = std::fs::remove_dir(&link);
+        let _ = std::fs::remove_dir(&local_link);
+        #[cfg(windows)]
+        let (unc_ok, local_ok) = (
+            std::os::windows::fs::symlink_dir(r"\\127.0.0.1\synk-no-such-share\x", &link).is_ok(),
+            std::os::windows::fs::symlink_dir(&local, &local_link).is_ok(),
+        );
+        #[cfg(unix)]
+        let (unc_ok, local_ok) = (std::os::unix::fs::symlink("//server/share/x", &link).is_ok(), std::os::unix::fs::symlink(&local, &local_link).is_ok());
+        if !unc_ok || !local_ok {
+            eprintln!("심볼릭 링크를 만들 권한이 없어 링크 시험을 건너뜀");
+            return;
+        }
+        let deep = link.join("new").join("sub");
+        for raw in [deep.join("out.mp4"), deep.join("previews")] {
+            let e = validate_output_path(&raw.to_string_lossy(), &d).unwrap_err();
+            assert!(e.contains("받지 않습니다"), "{e}");
+        }
+        assert!(validate_output_path(&local_link.join("new").join("sub").join("out.mp4").to_string_lossy(), &d).is_ok());
+    }
+
+    #[test]
+    fn excluded_cue_assets_and_previews_are_protected() {
+        let d = tmpdir().join("protect_case");
+        std::fs::create_dir_all(&d).unwrap();
+        for n in ["late.mp4", "early.mp4", "font.ttf", "x.wav", "m.json"] {
+            std::fs::write(d.join(n), b"x").unwrap();
+        }
+        // 60초 WAV에 61초 큐: 계획에서는 빠지지만 원본 자산은 보호한다.
+        let m = manifest("16x9", vec![cue("early", 1.0, 2.0, 1, "single_card", &["early.mp4"], "출처: A"), cue("late", 61.0, 3.0, 1, "single_card", &["late.mp4"], "출처: B")], json!([]));
+        let p = plan(&m, &d, 60 * 30).unwrap();
+        assert!(p.cues.iter().all(|c| c.id != "late"), "61초 큐가 계획에 남음");
+        let font_link = d.join("font_link.mp4");
+        let _ = std::fs::remove_file(&font_link);
+        std::fs::hard_link(d.join("font.ttf"), &font_link).unwrap();
+        let inputs = protected_inputs(&m, &d, &d.join("m.json"), &d.join("x.wav"), &[d.join("font.ttf")]).unwrap();
+        assert!(ensure_outputs_distinct(&d.join("late.mp4"), &[], &inputs).is_err(), "제외 큐 자산을 출력으로 덮어씀");
+        assert!(ensure_outputs_distinct(&font_link, &[], &inputs).is_err(), "자동 선택 글꼴 하드 링크를 출력으로 덮어씀");
+        assert!(ensure_outputs_distinct(&d.join("m.json"), &[], &inputs).is_err());
+        assert!(ensure_outputs_distinct(&d.join("x.wav"), &[], &inputs).is_err());
+        // 미리보기: 예정 PNG 이름이 입력의 하드 링크이거나 최종 출력과 같으면 거부한다.
+        let pv = d.join("pv");
+        std::fs::create_dir_all(&pv).unwrap();
+        let png0 = preview_path(&pv, 0);
+        assert!(png0.ends_with("frame_000000_0.00s.png"));
+        let _ = std::fs::remove_file(&png0);
+        std::fs::hard_link(d.join("late.mp4"), &png0).unwrap();
+        let previews = vec![png0.clone(), preview_path(&pv, 45)];
+        assert!(ensure_outputs_distinct(&d.join("out.mp4"), &previews, &inputs).is_err(), "미리보기가 입력 하드 링크를 덮어씀");
+        std::fs::remove_file(&png0).unwrap();
+        assert!(ensure_outputs_distinct(&d.join("out.mp4"), &previews, &inputs).is_ok());
+        assert!(ensure_outputs_distinct(&previews[1], &previews, &inputs).is_err(), "미리보기가 최종 출력과 겹침");
+    }
+
+    #[test]
+    fn hard_links_share_tier2_cumulative_cap() {
+        let d = tmpdir();
+        let (h1, h2) = (d.join("hl_1.mp4"), d.join("hl_2.mp4"));
+        let _ = std::fs::remove_file(&h1);
+        let _ = std::fs::remove_file(&h2);
+        std::fs::write(&h1, b"same").unwrap();
+        std::fs::hard_link(&h1, &h2).unwrap();
+        assert_eq!(asset_key(&h1), asset_key(&h2));
+        assert_ne!(asset_key(&h1), asset_key(&d.join("a.mp4")));
+        let m = manifest(
+            "16x9",
+            vec![
+                cue("l1", 10.0, 10.0, 2, "single_card", &["hl_1.mp4"], "출처: X"),
+                cue("l2", 40.0, 10.0, 2, "single_card", &["hl_2.mp4"], "출처: X"),
+            ],
+            json!([]),
+        );
+        let p = plan(&m, &d, 100 * 30).unwrap();
+        let total: u64 = p.cues.iter().map(|c| c.frames()).sum();
+        assert_eq!(total, 300, "하드 링크로 10초 상한 우회: {:?}", p.cues.iter().map(|c| (&c.id, c.frames())).collect::<Vec<_>>());
+        assert!(p.warnings.iter().any(|w| w.contains("l2") && w.contains("제외")));
+    }
+
+    /// 다른 프로세스가 쓰기 전용 · 읽기 공유 없음(FILE_SHARE_WRITE만)으로 열어 둔 파일의 하드 링크도 같은 ID를 내고 충돌로 잡힌다.
+    #[cfg(windows)]
+    #[test]
+    fn identity_works_when_read_share_is_blocked() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let d = tmpdir().join("noshare_case");
+        std::fs::create_dir_all(&d).unwrap();
+        let (a, b) = (d.join("asset.mp4"), d.join("frame_000000_0.00s.png"));
+        let _ = std::fs::remove_file(&b);
+        std::fs::write(&a, b"asset").unwrap();
+        std::fs::hard_link(&a, &b).unwrap();
+        let _hold = std::fs::OpenOptions::new().write(true).share_mode(2).open(&a).unwrap();
+        assert!(std::fs::File::open(&b).is_err(), "읽기 공유 차단이 걸리지 않음(시험 전제)");
+        let (ia, ib) = (file_identity(&a), file_identity(&b));
+        assert!(ia.is_some(), "읽기 공유가 막힌 파일의 ID를 얻지 못함");
+        assert_eq!(ia, ib);
+        assert!(ensure_output_distinct(&b, &[a.clone()]).is_err(), "하드 링크 충돌을 놓침");
+        assert!(ensure_outputs_distinct(&d.join("out.mp4"), &[b.clone()], &[a.clone()]).is_err());
+    }
+}

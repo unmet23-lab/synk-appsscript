@@ -1231,14 +1231,19 @@ function 백업시각문자열(now = new Date()) {
   return kst.toISOString().replace(/[-:]/g, '').replace('T', '-').slice(0, 15);
 }
 
+// Node 훅(현장주입.js)이나 같은 일을 하는 Rust 판(synk-field-cards-hook[.exe])이 이미 있으면 등록된 것으로 본다.
+const 훅표지 = ['현장주입.js', 'synk-field-cards-hook'];
+// Windows 파일 이름은 대소문자를 가리지 않으므로(SYNK-FIELD-CARDS-HOOK.EXE도 같은 파일) 소문자로 맞춰 본다.
+const 훅표지포함 = (v) => { const t = String(v || '').toLowerCase(); return 훅표지.some((m) => t.includes(m.toLowerCase())); };
+
 function 훅등록여부(cfg) {
   const 목록 = cfg && cfg.hooks && Array.isArray(cfg.hooks.PreToolUse) ? cfg.hooks.PreToolUse : [];
   for (const entry of 목록) {
     const 하위 = entry && Array.isArray(entry.hooks) ? entry.hooks : [];
     for (const h of 하위) {
       if (!h || typeof h !== 'object') continue;
-      if (String(h.command || '').includes('현장주입.js')) return true;
-      if (Array.isArray(h.args) && h.args.some((a) => String(a || '').includes('현장주입.js'))) return true;
+      if (훅표지포함(h.command)) return true;
+      if (Array.isArray(h.args) && h.args.some(훅표지포함)) return true;
     }
   }
   return false;
@@ -1309,7 +1314,7 @@ function 훅설치(옵션 = {}) {
       설정경로,
       스크립트경로,
       항목,
-      메시지: '이미 PreToolUse 훅에 현장주입.js가 등록되어 있습니다.',
+      메시지: '이미 PreToolUse 훅에 현장주입 훅(현장주입.js 또는 synk-field-cards-hook)이 등록되어 있습니다.',
     };
   }
   if (!옵션.실행) {

@@ -1,0 +1,25 @@
+[package]
+name = "synk-radio-render"
+version = "0.1.0"
+edition = "2021"
+publish = false
+description = "SYNK 브리핑 롱폼 AI 토론 라디오용 CPU 래스터 + FFmpeg rawvideo 파이프 렌더러"
+
+[lib]
+name = "synk_radio_render"
+path = "src/lib.rs"
+
+[[bin]]
+name = "synk-radio-render"
+path = "src/main.rs"
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+fontdue = "0.9"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg"] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
