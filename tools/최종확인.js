@@ -2,6 +2,8 @@
 'use strict';
 /**
  * 최종 확인(컷 전수) 기록 — SNS 두 브랜드(synkbrief · yuhobuilds) 편은 이 기록이 「통과」이고 그 뒤 영상이 그대로여야 작업실에 등록된다(11-13).
+ *   LAB은 12-04부터 새 원본(편 폴더 날짜 20261204 이후)만 같은 관문에 든다. 원본 판 영상과 「최종본」만 지문을 남기고, 나라 판본 판은
+ *   글자검사 · 현지어대조 · 뜻검사가 따로 본다(판본이 뒤에 더해져도 원본 기록은 그대로다). 그 앞 LAB 원본은 관문 밖이다(12-03 유호님 「전부 진행해줘」).
  *
  *   node tools/최종확인.js <편 폴더> 통과 --메모 "무엇을 봤나(0.5초 시트 · 1/8초 띠 · 얼굴 · 받아쓰기 · 음량 · 안전선 · 최종본 검사)"
  *        --독립검수 "맥락 없는 Fable 5.2 — 다시 구울 컷 없음"(통과에는 꼭) [--검수 <세션 · 사람>]
@@ -105,7 +107,7 @@ function main(argv) {
     return 0;
   }
   if (verb === '상태') {
-    if (!확인.required(bundle.prep)) { console.log(`${bundle.name}: 최종 확인 관문 밖(브랜드 ${bundle.prep.브랜드 || '없음'} · 슬롯 ${bundle.prep.슬롯 || '없음'})`); return 0; }
+    if (!확인.required(bundle.prep, bundle.dir)) { console.log(`${bundle.name}: 최종 확인 관문 밖(브랜드 ${bundle.prep.브랜드 || '없음'} · 슬롯 ${bundle.prep.슬롯 || '없음'}${bundle.prep.브랜드 === 'LAB' ? ` · LAB은 폴더 날짜 ${확인.LAB_FOLDER_FROM} 이후 새 원본만` : ''})`); return 0; }
     const why = 확인.problem(bundle);
     const 기록 = 확인.read(bundle);
     console.log(why ? `${bundle.name}: 막힘 — ${why}` : `${bundle.name}: ${기록 && 기록.결과 === '작은 흠' ? '작은 흠' : '통과'} — 등록 가능`);

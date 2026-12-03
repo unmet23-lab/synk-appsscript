@@ -40,7 +40,9 @@ const 인사뿌리 = path.join(마케팅, 'LAB_하루두편_설계_20261110', '�
 const PY = process.env.SYNK_PYTHON || 'python';
 const FFPROBE = process.env.SYNK_FFPROBE_EXE || 'ffprobe';
 
-const GREETING_KEYS = ['AU', 'CA', 'NZ', 'US', 'MX', 'PY'];
+// 12-03 확장 — 베트남 · 네팔 · 우즈베키스탄 · 브라질(기본 장 인사말 Xin chào · Namaste · Salom · Olá, 지시문 틀 인사_<KEY>.txt).
+// secondSize = 조판 둘째 줄(한글 나라 이름) 시작 크기 — 없으면 넉 자 이상 260px · 그 아래 기본(330px). 우즈베키스탄(여섯 자)은 220px
+const GREETING_KEYS = ['AU', 'CA', 'NZ', 'US', 'MX', 'PY', 'VN', 'NP', 'UZ', 'BR'];
 const GREETING_INFO = {
   AU: { name: '호주', read: 'ho-ju', prefix: '', template: '인사_AU.txt' },
   CA: { name: '캐나다', read: 'kae-na-da', prefix: '', template: '인사_CA.txt' },
@@ -48,7 +50,13 @@ const GREETING_INFO = {
   US: { name: '미국', read: 'mi-guk', prefix: '', template: '인사_US.txt' },
   MX: { name: '멕시코', read: 'mek-si-ko', prefix: '¡', template: '인사_MX.txt' },
   PY: { name: '파라과이', read: 'pa-ra-gwa-i', prefix: '¡', template: '인사_PY.txt' },
+  VN: { name: '베트남', read: 'be-teu-nam', prefix: '', template: '인사_VN.txt' },
+  NP: { name: '네팔', read: 'ne-pal', prefix: '', template: '인사_NP.txt' },
+  UZ: { name: '우즈베키스탄', read: 'u-jeu-be-ki-seu-tan', prefix: '', template: '인사_UZ.txt', secondSize: 220 },
+  BR: { name: '브라질', read: 'beu-ra-jil', prefix: '', template: '인사_BR.txt' },
 };
+/** 조판 둘째 줄 시작 크기 — GREETING_INFO secondSize가 먼저, 없으면 한글 넉 자 이상(뉴질랜드 · 파라과이) 260px, 그 아래는 null(조판.py 기본) */
+const 둘째크기셈 = (info) => (Number.isFinite(info.secondSize) && info.secondSize > 0 ? info.secondSize : [...info.name].filter((c) => /[가-힣]/.test(c)).length >= 4 ? 260 : null);
 // 몽글 목소리 — 소진(인사카드/음성/계획.json과 같은 목소리). 「배」 편부터 normal 판이 낱말을 더 또렷하게 냈다(README 「목소리 고르기」)
 const VOICE = { id: 'tc_666a9871abcf27a5169850d0', name: '소진' };
 const VOICE_SEEDS = [1031, 1033, 1035, 1037];
@@ -514,7 +522,7 @@ function buildGreeting(opts, deps = {}) {
   }
   const notes = [];
   if (!jsonPath) notes.push(`판본 글 ${key}.json이 아직 없다 — 그림 · 목소리만 넣고 인사 칸은 판본 글 틀이 생긴 뒤 채운다`);
-  const 둘째크기 = [...info.name].filter((c) => /[가-힣]/.test(c)).length >= 4 ? 260 : null;
+  const 둘째크기 = 둘째크기셈(info);
   const steps = [
     `목소리 — 소진 「${글.helloVo}」 normal 씨앗 ${VOICE_SEEDS.join(' · ')}(Typecast --최대 ${VOICE_MAX_CHARS}자) → 최고 ${TOP_HZ_MAX}Hz 이하 · 엉킴 ${GLITCH_MAX}% 미만에서 가장 짧은 판`,
     `조판 — ${글.hello} / ${글.helloName} / ${글.helloRead}${둘째크기 ? ` (둘째 줄 ${둘째크기}px)` : ''}`,
@@ -690,7 +698,7 @@ function main(argv) {
 module.exports = {
   GREETING_KEYS, GREETING_INFO, VOICE, VOICE_SEEDS, TOP_HZ_MAX, GLITCH_MAX, JSON_FIELDS,
   activeGreetingKeys, supportsGreeting, inspectGreeting, buildGreeting, 점검, 제작명령, 제안값, pop복사안내, 판본폴더, 인사글, helloSecOf,
-  목소리고르기, 엉킴읽기, 엉킴재기, 지시문짓기, 기본표지시각, 판본글고치기, 짧은이름, 표시,
+  목소리고르기, 엉킴읽기, 엉킴재기, 지시문짓기, 기본표지시각, 판본글고치기, 짧은이름, 표시, 둘째크기셈,
   _글: { 점검: 점검글, 만들기: 만들기글 },
 };
 if (require.main === module) process.exit(main(process.argv.slice(2)));

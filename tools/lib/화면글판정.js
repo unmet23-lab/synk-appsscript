@@ -12,6 +12,8 @@
  *         줄까지 지나치게 잡았다). 읽는 데 드는 시간은 목표어(LAB의 한국어) 글자 / KO_L2_CPS + 그 밖의 글자 / 그 언어의 초당 글자(언어프로필.json)다.
  *   핵심  답 · 뜻풀이 글(아래 「핵심 글」)이 KEY_DWELL초 넘게 있지 않다.
  *   새낱말 가르치는 한국어 낱말(아래 「낱말 세기」)이 WORD_CAP개를 넘는다. LAB 편만 잰다.
+ *   (12-03) 자막튐 — 걸림과 따로 「자막튐」에 적는 권고 진단이다. 아래 자막 자리(화면 높이 50~85%)에 잇달아 뜬 한두 줄 자막의 세로 가운데가
+ *         앞 자막보다 JUMP_PX(120px) 넘게 다르다(슬롭 점검표 44 — 말자막 높이는 편 내내 같게). 관문은 늘 확인할 것으로 낸다.
  *
  * 문턱의 근거:
  *   MIN_DWELL 1.2초 — 넷플릭스 자막 기준의 한 줄 최소 시간 5/6초(Timed Text Style Guide: General Requirements)를 제2언어 독자의 읽기 속도 비율로
@@ -211,6 +213,53 @@ function 나타남(timeline) {
   return { 목록, 늘있음, 늘목록, step, 길이 };
 }
 
+// ── 자막튐(12-03, 권고 진단) ── 슬롭 점검표 44 「말자막의 자리(높이)가 편 내내 같은가 — 가림을 피한다고 그 컷만 옮기지 않았나」.
+// 아래 자막 자리(화면 높이 50~85%)에 잇달아(앞 자막이 사라진 뒤 1초 안) 뜬 한두 줄 자막의 세로 가운데가 앞 자막보다 120px 넘게 다르면 적는다.
+// 걸림(머묾 · 읽기 · 핵심 · 바뀜 · 새낱말)과 따로 두어 기존 문턱 · 등급을 바꾸지 않는다 — 관문(tools/lib/화면글관문.js)이 늘 확인할 것 한 줄로 낸다.
+// 말풍선처럼 말한 사람 곁에 일부러 옮겨 다는 글도 이 띠에 들면 잡힌다(그래서 권고다).
+const JUMP_PX = 120;
+const JUMP_BAND = [0.5, 0.85];
+const JUMP_GAP = 1.0;
+// 12-03 교차 검수 GA13 · CA10: 앞 자막이 아직 떠 있는 동안 함께 뜬 글(동시 표출 — 두 사람 말 · 위아래 두 덩이)은 자리 튐이 아니다.
+// 12-04 r2 GA13 · CA10: 겹침 봐주기(한 표본)를 없앴다 — 1~3초와 2.9~4초는 0.1초 함께 보인 동시 표출이다. 앞 자막이 끝난 뒤 뜬 자막만,
+// 그것도 바로 앞 하나가 아니라 이 자막보다 먼저 끝난 자막들 가운데 가장 늦게 끝난 때(maxEnd)의 자막들과 견주고, 그중 높이가 가장 가까운 것과 잰다
+// (두 줄 자리를 번갈아 쓰는 편의 헛튐 · 사이에 낀 짧은 덧글 너머의 진짜 튐을 함께 막는다). step = 표본 간격(초 — 나타남()의 step)
+function 자막튐(목록, 높이 = 1920, step = 0.1) {
+  const H = 높이 > 0 ? 높이 : 1920;
+  const 상자있음 = 목록.filter((a) => a.오른 > a.왼 && a.아래 > a.위);
+  // 한 자막의 줄(같은 때 뜬, 붙은 줄)을 한 덩이로 — 튀는글자.tsx의 뜻 줄은 뜻지연 0.15초 + 표본 반올림으로 0.2초 늦게 뜨니 GROUP_GAP(0.4초) 안이면 한 덩이
+  const 덩이 = [];
+  for (const a of [...상자있음].sort((p, q) => p.시작 - q.시작 || p.위 - q.위)) {
+    // 12-04 r3 GPT P2 #2 · Claude P2: 실제로 함께 떠 있을 때만(a가 덩이가 끝나기 전에 뜸) — 1.0~1.2초와 1.3~2.5초처럼 이어지는 별개 자막은 합치지 않는다
+    const d = 덩이.find((x) => Math.abs(x.시작 - a.시작) <= GROUP_GAP + 1e-6 && a.시작 < x.끝 - 1e-6 && x.줄들.some((b) => 붙음(a, b)));
+    if (d) { d.줄들.push(a); d.위 = Math.min(d.위, a.위); d.아래 = Math.max(d.아래, a.아래); d.끝 = Math.max(d.끝, a.끝); } else 덩이.push({ 시작: a.시작, 끝: a.끝, 위: a.위, 아래: a.아래, 줄들: [a] });
+  }
+  const 줄수 = (d) => d.줄들.reduce((n, a) => n + (a.크기 > 0 && a.아래 - a.위 > a.크기 * 1.8 ? 2 : 1), 0);
+  const 자막 = 덩이.filter((d) => { const y = (d.위 + d.아래) / 2; return y >= H * JUMP_BAND[0] && y <= H * JUMP_BAND[1] && 줄수(d) <= 2; })
+    .sort((p, q) => p.시작 - q.시작);
+  const 표본 = Number.isFinite(step) && step > 0 ? step : 0.1;
+  const out = [];
+  for (let i = 1; i < 자막.length; i++) {
+    const 이 = 자막[i];
+    // 12-04 r3 GPT P2 #2 · Claude P2: 이 자막이 뜰 때 다른 자막이 이미 떠 있으면 동시 표출(덧자막)이다 — 방금 끝난 앞 자막과 견주지 않는다
+    if (자막.some((o) => o !== 이 && o.시작 < 이.시작 - 1e-6 && o.끝 > 이.시작 + 1e-6)) continue;
+    // 이 자막이 뜨기 전에 끝난(겹치지 않은) 자막들 — 겹친 것은 동시 표출이라 전환이 아니다
+    const 끝난 = 자막.filter((d, j) => j !== i && d.시작 <= 이.시작 + 1e-6 && 이.시작 >= d.끝 - 1e-6);
+    if (!끝난.length) continue;
+    const maxEnd = Math.max(...끝난.map((d) => d.끝));
+    if (이.시작 - maxEnd > JUMP_GAP + 1e-6) continue;
+    const y = (이.위 + 이.아래) / 2;
+    const 앞 = 끝난.filter((d) => d.끝 >= maxEnd - 표본 / 2 - 1e-6)
+      .sort((p, q) => Math.abs((p.위 + p.아래) / 2 - y) - Math.abs((q.위 + q.아래) / 2 - y))[0];
+    const 앞y = (앞.위 + 앞.아래) / 2;
+    // 12-04 r4 Claude P2 · GPT P2: 같은 때 함께 뜬 다른 자막이 앞 자막 자리(JUMP_PX 안)를 이어받았으면 기준 줄은 그대로고 이 자막은 덧자막이다
+    if (자막.some((o) => o !== 이 && Math.abs(o.시작 - 이.시작) <= 1e-6 && Math.abs((o.위 + o.아래) / 2 - 앞y) <= JUMP_PX)) continue;
+    const 차 = Math.round(Math.abs(y - 앞y));
+    if (차 > JUMP_PX) out.push({ 초: 둘째(이.시작), 앞초: 둘째(앞.시작), 글: 이.줄들.map((a) => a.글).join(' / '), 앞글: 앞.줄들.map((a) => a.글).join(' / '), 앞y: Math.round(앞y), y: Math.round(y), 차 });
+  }
+  return out;
+}
+
 /** 두 글 상자가 한 카드의 줄처럼 붙어 있나 — 가로로 겹치고, 세로 틈이 큰 줄 높이의 1.5배 안. 자리를 모르면(상자 없음) 붙은 것으로 본다 */
 function 붙음(a, b) {
   if (!(a.오른 > a.왼) || !(b.오른 > b.왼)) return true;
@@ -384,9 +433,10 @@ function 판정(timeline, opts = {}) {
   걸림.sort((a, b) => a.초 - b.초);
   return {
     걸림, 낱말, 핵심,
+    자막튐: 자막튐(목록, timeline.높이 || opts.높이 || 1920, step),
     요약: { 길이: 둘째(길이 || 0), 표본: 둘째(step || 0), 새글: 새글.length, 무리: 무리.length, 늘있음, 가장짧은새글: 새글.length ? Math.min(...새글.map((a) => a.머묾)) : null },
     나타남: 목록,
   };
 }
 
-module.exports = { 판정, 나타남, 무리짓기, 핵심인가, 낱말들, MIN_DWELL, KEY_DWELL, KO_L2_CPS, KO_L1_CPS, DEFAULT_L1_CPS, WORD_CAP, PACE, READ_BAND, SEVERE, VISIBLE, GROUP_GAP };
+module.exports = { 판정, 나타남, 무리짓기, 핵심인가, 낱말들, 자막튐, JUMP_PX, JUMP_BAND, JUMP_GAP, MIN_DWELL, KEY_DWELL, KO_L2_CPS, KO_L1_CPS, DEFAULT_L1_CPS, WORD_CAP, PACE, READ_BAND, SEVERE, VISIBLE, GROUP_GAP };

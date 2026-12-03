@@ -136,14 +136,44 @@ test('activeGreetingKeys — AU · CA · NZ · US · PY가 막혔고 MX만 활�
       'lab-py-youtube': 활성계정('PY', { dailyBlocked: '2026-12-03 발행 중단' }),
       'lab-mx-youtube': 활성계정('MX'),
       'lab-mx-tiktok': 활성계정('MX', { platform: 'tiktok' }),
-      'lab-br-youtube': 활성계정('BR'),
+      'lab-jp-youtube': 활성계정('JP'), // 인사 나라가 아닌 활성 계정
       'lab-instagram': 활성계정('MN', { rotationSeed: true }),
       'synk-mx': { brand: 'SYNK', status: 'active', countryCode: 'AU' },
     },
   };
   assert.deepEqual(인사.activeGreetingKeys(원장), ['MX']);
   assert.deepEqual(인사.activeGreetingKeys(원장.accounts), ['MX'], 'accounts 묶음만 줘도 된다');
-  assert.deepEqual(인사.GREETING_KEYS, ['AU', 'CA', 'NZ', 'US', 'MX', 'PY']);
+  assert.deepEqual(인사.GREETING_KEYS, ['AU', 'CA', 'NZ', 'US', 'MX', 'PY', 'VN', 'NP', 'UZ', 'BR']);
+});
+
+test('activeGreetingKeys — 12-03 원장 꼴: 인사 나라 열 곳 가운데 열린 다섯(BR · MX · NP · UZ · VN)만', () => {
+  const 칸 = { dailyTimes: ['13:00', '21:00'], dailyFormats: ['이야기', '노래'], dailyFrom: '2026-11-12' };
+  const 막힘 = { dailyBlocked: '2026-12-03 발행 중단' };
+  const accounts = {
+    'lab-au-youtube': 활성계정('AU', 막힘),
+    'lab-ca-youtube': 활성계정('CA', 막힘),
+    'lab-nz-youtube': 활성계정('NZ', 막힘),
+    'lab-py-youtube': 활성계정('PY', 막힘),
+    'lab-us-youtube': { brand: 'LAB', countryCode: 'US', ...칸, dailyTimesFrom: '미정', dailyFormatsFrom: { 노래: '2026-11-22' } }, // 13시 이야기 칸이 닫혔다
+    'lab-mx-youtube': 활성계정('MX'),
+    'lab-mx-tiktok': 활성계정('MX', { platform: 'tiktok', ...막힘 }),
+    'lab-br-youtube': 활성계정('BR'),
+    'lab-vn-tiktok': 활성계정('VN', { platform: 'tiktok', ...막힘 }),
+    'lab-vn-youtube': 활성계정('VN'),
+    'lab-vn-instagram': 활성계정('VN', { platform: 'instagram' }),
+    'lab-np-facebook': 활성계정('NP', { platform: 'facebook' }),
+    'lab-np-youtube': 활성계정('NP'),
+    'lab-uz-telegram': 활성계정('UZ', { platform: 'telegram', ...막힘 }),
+    'lab-uz-youtube': 활성계정('UZ'),
+    'lab-uz-instagram': 활성계정('UZ', { platform: 'instagram' }),
+    'lab-jp-youtube': 활성계정('JP'),
+    'lab-tw-youtube': 활성계정('TW'),
+    'lab-youtube': 활성계정('MN', { rotationSeed: true }),
+  };
+  assert.deepEqual(인사.activeGreetingKeys({ accounts }), ['BR', 'MX', 'NP', 'UZ', 'VN']);
+  // 한 나라라도 다 막히면 빠진다
+  const 우즈벡막힘 = Object.fromEntries(Object.entries(accounts).map(([k, a]) => [k, a.countryCode === 'UZ' ? { ...a, ...막힘 } : a]));
+  assert.deepEqual(인사.activeGreetingKeys({ accounts: 우즈벡막힘 }), ['BR', 'MX', 'NP', 'VN']);
 });
 
 test('activeGreetingKeys — 지금 원장 꼴: status가 없으면 활성, 이야기 칸이 닫힌 계정(영어 줄 · 형식 「미정」)은 뺀다', () => {
@@ -335,7 +365,7 @@ test('buildGreeting 미리보기 — 파일을 쓰지 않고 글자 · 단계 ·
     const 옛 = 편만들기(root, 'LAB_화날때_mn_20261031', { greeting: false });
     assert.match(인사.buildGreeting({ dir: 옛, key: 'MX', word: '화나', romanized: 'Hwana', assetRoot }).problems[0], /인사 기능이 없는 옛 편/);
     assert.throws(() => 인사.buildGreeting({ dir: 옛, key: 'MX', word: '화나', romanized: 'Hwana', assetRoot, execute: true }, deps), /옛 편/);
-    assert.throws(() => 인사.buildGreeting({ dir, key: 'BR', word: '잔', romanized: 'Jan' }), /인사 키가 아니다/);
+    assert.throws(() => 인사.buildGreeting({ dir, key: 'JP', word: '잔', romanized: 'Jan' }), /인사 키가 아니다/);
 
     // 명령줄 미리보기
     const cli = spawnSync(process.execPath, [TOOL, '--편', dir, '--키', 'MX', '--말', '계세요', '--로마자', 'Gyeseyo', '--임시', tmp, '--자산', assetRoot, '--json'], { encoding: 'utf8' });
@@ -521,6 +551,143 @@ test('지시문짓기 — 진짜 인사_MX.txt 틀의 세 줄을 바꾸고, 줄�
   assert.match(out, /Action \(one clear gag, readable in one second\): Mongle is doing an impression of an axolotl/, '--장난이 없으면 기본 장난 그대로');
   assert.equal(out.split('\n').length, src.split('\n').length);
   assert.throws(() => 인사.지시문짓기('Line 1 없음', 인사.인사글('MX', '배', 'Bae'), null), /Line 1 · Line 2 · Line 3/);
+});
+
+// ── 12-03 확장 — 베트남 · 네팔 · 우즈베키스탄 · 브라질 ─────────────────────────────────────────────
+const 지시문폴더 = path.dirname(진짜지시문);
+const 새나라 = { VN: 'Xin chào', NP: 'Namaste', UZ: 'Salom', BR: 'Olá' };
+const 줄들 = (s) => String(s).split(/\r?\n/);
+// 틀마다 바뀌는 줄 — 장난(Action) · 글자 세 줄 · 자리(Layout). 나머지 줄은 MX 틀과 글자까지 같아야 한다(S53 규칙을 그대로 잇는다)
+const 바뀌는줄 = /^(Action \(|\s+- Line [123]: |Layout: )/;
+
+test('지시문 틀(12-03) — 인사_VN · NP · UZ · BR이 MX 틀과 같은 짜임이고 지시문짓기를 통과한다', () => {
+  const mx = 줄들(fs.readFileSync(진짜지시문, 'utf8'));
+  for (const [key, 인사말] of Object.entries(새나라)) {
+    const info = 인사.GREETING_INFO[key];
+    assert.equal(info.template, `인사_${key}.txt`);
+    const src = fs.readFileSync(path.join(지시문폴더, info.template), 'utf8');
+    const 틀 = 줄들(src);
+    // 짜임 — 줄 수 · 바뀌는 줄 자리가 MX와 같고, 나머지 줄은 글자까지 같다
+    assert.equal(틀.length, mx.length, `${key} 줄 수`);
+    틀.forEach((l, i) => {
+      assert.equal(바뀌는줄.test(l), 바뀌는줄.test(mx[i]), `${key} ${i + 1}번 줄 자리`);
+      if (!바뀌는줄.test(mx[i])) assert.equal(l, mx[i], `${key} ${i + 1}번 줄은 MX 틀과 같아야 한다`);
+    });
+    // 기본 장 글자 세 줄은 GREETING_INFO와 같다
+    assert.match(src, new RegExp(`Line 1: ${인사말} — `));
+    assert.ok(src.includes(`Line 2: ${info.name}! — `), `${key} Line 2`);
+    assert.ok(src.includes(`Line 3: ${info.read} — `), `${key} Line 3`);
+    // S53 규칙 — 하늘색 펠트 · 아래 28% 탁자 · 팔다리 손 없음 · 검은 구슬 눈 · 글자 64% 폭 18~36% 높이 · 좌우 여백 · 국기 로고 말풍선 구름 금지
+    for (const 규칙 of ['plain sky-blue wool felt backdrop', 'bottom 28% of the image', 'Mongle has no arms, no legs, no hands', 'glossy solid-black bead eyes (no whites)',
+      'no wider than 64% of the image width', 'top edge is at about 18%', 'bottom edge at about 36%', 'inside the central 76% of the width',
+      'No other text, letters, numbers, logos, flags or speech bubbles anywhere. No clouds.']) assert.ok(src.includes(규칙), `${key}: ${규칙}`);
+    // 지시문짓기 — 이 편 낱말로 세 줄과 장난을 바꾸고, 줄 수는 그대로
+    const out = 인사.지시문짓기(src, 인사.인사글(key, '졸려', 'Jol-lyeo'), 'Mongle yawns sleepily.');
+    assert.match(out, /Line 1: Jol-lyeo, — /);
+    assert.ok(out.includes(`Line 2: ${info.name}! — `));
+    assert.ok(out.includes(`Line 3: ${info.read} — `));
+    assert.match(out, /^Action \(one clear gag, readable in one second\): Mongle yawns sleepily\.\r?$/m);
+    assert.doesNotMatch(out, new RegExp(`Line 1: ${인사말} — `), `${key} 기본 인사말이 남으면 안 된다`);
+    assert.equal(줄들(out).length, 틀.length);
+    // 기본 장(장난 그대로)도 통과한다
+    assert.doesNotThrow(() => 인사.지시문짓기(src, 인사.인사글(key, '안녕', 인사말), null));
+  }
+  // 나라마다 상징이 하나씩 — 장난 줄이 그 나라 것이다
+  const 장난 = (key) => 줄들(fs.readFileSync(path.join(지시문폴더, `인사_${key}.txt`), 'utf8')).find((l) => l.startsWith('Action ('));
+  assert.match(장난('VN'), /nón lá/);
+  assert.match(장난('VN'), /water buffalo/);
+  assert.match(장난('NP'), /red panda/);
+  assert.match(장난('UZ'), /doʻppi/);
+  assert.match(장난('UZ'), /Bactrian camel/);
+  assert.match(장난('BR'), /toucan/);
+});
+
+test('조판 둘째 줄 크기(12-03) — UZ는 secondSize 220을 조판에 넘기고, 넉 자 이상(NZ · PY)은 260, 나머지는 기본', () => {
+  assert.deepEqual(Object.fromEntries(인사.GREETING_KEYS.map((k) => [k, 인사.둘째크기셈(인사.GREETING_INFO[k])])),
+    { AU: null, CA: null, NZ: 260, US: null, MX: null, PY: 260, VN: null, NP: null, UZ: 220, BR: null });
+  assert.equal(인사.GREETING_INFO.UZ.secondSize, 220);
+  assert.equal(인사.둘째크기셈({ name: '가나다라', secondSize: 0 }), 260, 'secondSize가 0이나 틀린 값이면 넉 자 규칙으로');
+
+  const root = 임시('인사둘째-');
+  try {
+    const assetRoot = 자산만들기(root);
+    for (const key of ['UZ', 'NZ', 'VN', 'BR']) 쓰기(path.join(assetRoot, '지시문', `인사_${key}.txt`), fs.readFileSync(path.join(지시문폴더, `인사_${key}.txt`), 'utf8'));
+    const dir = 편만들기(root, 'LAB_피곤할때_mn_20261109');
+    쓰기(path.join(dir, 'remotion', 'src', 'film', '판본', 'UZ.json'), { lang: 'uz', hook: 'Nima?', coverAt: 3.2, hello: '', helloName: '', helloRead: '', helloVo: '', helloSec: 1, _원문: { hook: '뭐?' } });
+
+    // 미리보기 — 단계 글에 둘째 줄 크기가 보이고, 글자는 우즈베키스탄
+    const 미리 = 인사.buildGreeting({ dir, key: 'uz', word: '졸려', romanized: 'Jol-lyeo', tmp: path.join(root, '작업', 'UZ'), assetRoot });
+    assert.deepEqual(미리.problems, []);
+    assert.equal(미리.steps[1], '조판 — Jol-lyeo, / 우즈베키스탄! / u-jeu-be-ki-seu-tan (둘째 줄 220px)');
+    assert.equal(미리.text.helloVo, '졸려, 우즈베키스탄!');
+    assert.equal(미리.text.hello, 'Jol-lyeo,', '스페인어권이 아니라 「¡」가 붙지 않는다');
+
+    // --실행 — 기본 실행기(typeset)가 조판.py에 넘긴 인자. 자산 뿌리의 조판.py를 인자를 그대로 적는 녹음기로 바꿔 끼운다
+    쓰기(path.join(assetRoot, '조판.py'), 'import sys, json\nopen(sys.argv[1], "w", encoding="utf8").write(json.dumps(sys.argv[2:], ensure_ascii=False))\n');
+    const deps = {
+      bakeVoice({ planPath, outDir }) { for (const l of 읽기(planPath).lines) 쓰기(path.join(outDir, `${l.id}.wav`), `wav-${l.seed}`); },
+      measureVoice: () => ({ sec: 1.0, topHz: 420, glitchPct: 0 }),
+      bakeImage({ workDir, name }) { const f = path.join(workDir, '판', `${name}_000000.png`); 쓰기(f, '그림'); return f; },
+      fitImage({ src, out }) { fs.copyFileSync(src, out); return { safeOk: true, foregroundOk: true }; },
+    };
+    const 받은 = {};
+    for (const key of ['UZ', 'NZ', 'VN', 'BR']) {
+      const tmp = path.join(root, '작업', key);
+      인사.buildGreeting({ dir, key, word: '졸려', romanized: 'Jol-lyeo', tmp, assetRoot, execute: true }, deps);
+      받은[key] = 읽기(path.join(tmp, `조판_${key}.jpg`));
+    }
+    assert.deepEqual(받은.UZ, ['Jol-lyeo,', '우즈베키스탄!', 'u-jeu-be-ki-seu-tan', '--둘째크기', '220']);
+    assert.deepEqual(받은.NZ, ['Jol-lyeo,', '뉴질랜드!', 'nyu-jil-laen-deu', '--둘째크기', '260'], '뉴질랜드(넉 자)는 옛 규칙 그대로');
+    assert.deepEqual(받은.VN, ['Jol-lyeo,', '베트남!', 'be-teu-nam'], '기본 크기는 --둘째크기를 넘기지 않는다');
+    assert.deepEqual(받은.BR, ['Jol-lyeo,', '브라질!', 'beu-ra-jil']);
+    // 판본 글 — UZ.json 인사 칸과 coverAt(3.2 + 인사 길이 1.15 — 목소리 1.0초 + 한 박)
+    const uz = 읽기(path.join(dir, 'remotion', 'src', 'film', '판본', 'UZ.json'));
+    assert.equal(uz.helloName, '우즈베키스탄!');
+    assert.equal(uz.helloRead, 'u-jeu-be-ki-seu-tan');
+    assert.equal(uz.helloVo, '졸려, 우즈베키스탄!');
+    assert.equal(uz.helloSec, 1.15);
+    assert.equal(uz.coverAt, 4.35);
+    assert.ok(fs.existsSync(path.join(dir, 'remotion', 'public', 'greet', 'UZ.jpg')));
+    assert.ok(fs.existsSync(path.join(assetRoot, '편별', '피곤할때', 'VN.wav')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('조판.py(12-03) — SUIT에 없는 à · á 줄은 InterTight Bold로, 긴 나라 이름은 한 줄에, 한글 줄은 두부 대신 멈춘다', () => {
+  const 조판 = path.join(지시문폴더, '..', '조판.py');
+  const root = 임시('인사조판-');
+  try {
+    const 찍기 = (name, lines, more = []) => spawnSync(PY, ['-X', 'utf8', 조판, path.join(root, `${name}.jpg`), ...lines, ...more], { encoding: 'utf8' });
+    const 글꼴 = (r) => (String(r.stdout).match(/글꼴 \[(.+)\]/) || [])[1] || '';
+    const 크기 = (r) => JSON.parse((String(r.stdout).match(/크기 (\[[\d, ]+\])/) || [])[1] || 'null');
+    const 넓이 = (r) => JSON.parse((String(r.stdout).match(/\.jpg (\[[\d, ]+\])/) || [])[1] || 'null');
+
+    const vn = 찍기('VN', ['Xin chào', '베트남!', 'be-teu-nam']);
+    assert.equal(vn.status, 0, vn.stderr);
+    assert.equal(글꼴(vn), "'InterTight-Bold.ttf', 'SUIT-Heavy.otf', 'SUIT-ExtraBold.otf'");
+    assert.ok(크기(vn)[0] > 190, '대문자 높이를 SUIT에 맞춰 조금 키운다');
+    const br = 찍기('BR', ['Olá', '브라질!', 'beu-ra-jil']);
+    assert.equal(br.status, 0, br.stderr);
+    assert.match(글꼴(br), /^'InterTight-Bold\.ttf'/);
+    for (const [name, lines] of [['NP', ['Namaste', '네팔!', 'ne-pal']], ['MX', ['¡Hola', '멕시코!', 'mek-si-ko']]]) {
+      const r = 찍기(name, lines);
+      assert.equal(r.status, 0, r.stderr);
+      assert.equal(글꼴(r), "'SUIT-ExtraBold.otf', 'SUIT-Heavy.otf', 'SUIT-ExtraBold.otf'", `${name}는 SUIT 그대로(「¡」는 뒤집은 「!」)`);
+    }
+    const uz = 찍기('UZ', ['Salom', '우즈베키스탄!', 'u-jeu-be-ki-seu-tan'], ['--둘째크기', '220']);
+    assert.equal(uz.status, 0, uz.stderr);
+    assert.equal(크기(uz)[1], 220);
+    assert.ok(넓이(uz).every((w) => w <= 1300), `한 줄 폭 1300px 안: ${넓이(uz)}`);
+    assert.ok(fs.statSync(path.join(root, 'UZ.jpg')).size > 0);
+    // 한글 줄에 SUIT에 없는 글자가 섞이면 InterTight(한글 없음)로 넘기지 않고 멈춘다
+    const 두부 = 찍기('bad', ['Olá', '브라질é!', 'beu-ra-jil']);
+    assert.notEqual(두부.status, 0);
+    assert.match(두부.stderr, /글꼴에 없는 글자가 있다/);
+    assert.ok(!fs.existsSync(path.join(root, 'bad.jpg')));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
 });
 
 // ── 12-03 교차 검수(lab-automation-4tracks-20261203) 회귀 ───────────────────────────────────────────
@@ -889,4 +1056,366 @@ test('pop.wav만 빠짐(GB9) — runtimeReady는 거짓, 점검은 다시 굽지
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }
+});
+
+// ── 12-03 교차 검수(lab-quality4) GA17 · CA9: 조판.py 글리프 검사 ──
+test('GA17 · CA9: 조판.py — 줄 가운데 「¡」(Hola, ¡amigo!)는 SUIT로 두부를 찍지 않고 InterTight로, 데바나가리(नमस्ते)는 fontTools가 있든 없든 멈춘다', () => {
+  const 조판 = path.join(REPO, 'docs', '마케팅', 'LAB_하루두편_설계_20261110', '인사카드', '조판.py');
+  const root = 임시('인사조판글리프-');
+  // fontTools를 못 부르는 판 — PYTHONPATH 앞에 ImportError를 내는 가짜 fontTools를 둔다
+  const 막힘 = path.join(root, '막힘');
+  쓰기(path.join(막힘, 'fontTools', '__init__.py'), 'raise ImportError("시험: fontTools 없음")\n');
+  try {
+    for (const [판, env] of [['fontTools 있음', process.env], ['fontTools 없음', { ...process.env, PYTHONPATH: 막힘 + path.delimiter + (process.env.PYTHONPATH || '') }]]) {
+      const 찍기 = (name, lines) => spawnSync(PY, ['-X', 'utf8', 조판, path.join(root, `${name}.jpg`), ...lines], { encoding: 'utf8', env });
+      const 글꼴 = (r) => (String(r.stdout).match(/글꼴 \[(.+)\]/) || [])[1] || '';
+      // 맨 앞 「¡」 하나는 뒤집은 「!」 — SUIT 그대로
+      const mx = 찍기(`MX_${판}`, ['¡Hola', '멕시코!', 'mek-si-ko']);
+      assert.equal(mx.status, 0, `${판} ${mx.stderr}`);
+      assert.match(글꼴(mx), /^'SUIT-ExtraBold\.otf'/, 판);
+      // 줄 가운데 「¡」는 SUIT에 없다 — InterTight로 넘긴다(두부 대신)
+      const 가운데 = 찍기(`ES_${판}`, ['Hola, ¡amigo!', '스페인!', 'seu-pe-in']);
+      assert.equal(가운데.status, 0, `${판} ${가운데.stderr}`);
+      assert.match(글꼴(가운데), /^'InterTight-Bold\.ttf'/, `${판}: 줄 가운데 ¡는 SUIT로 찍지 않는다`);
+      // 데바나가리 · 태국어는 InterTight에도 없다 — 멈춘다(jpg를 만들지 않는다). 키릴은 InterTight cmap에 있어 fontTools가 있으면 찍고,
+      // fontTools가 없으면 허용 라틴 범위 밖이라 멈춘다(CA9 — 모르면 멈추는 쪽)
+      const 멈출줄 = [['NP', 'नमस्ते'], ['TH', 'สวัสดี'], ...(판 === 'fontTools 없음' ? [['RU', 'Привет'], ['KO', '안녕é']] : [])];
+      for (const [name, 첫줄] of 멈출줄) {
+        const r = 찍기(`${name}_${판}`, [첫줄, '네팔!', 'ne-pal']);
+        assert.notEqual(r.status, 0, `${판} ${name}`);
+        assert.match(r.stderr, /글꼴에 없는 글자가 있다/, `${판} ${name}`);
+        assert.ok(!fs.existsSync(path.join(root, `${name}_${판}.jpg`)), `${판} ${name}`);
+      }
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+// ── 12-03 교차 검수(lab-quality4) CA7 · GA15 · CA8 · GA14 · GA16: Remotion 본보기 안전선 ──
+// esbuild로 tsx를 묶고 react · remotion · 글자 폭 재기를 흉내로 바꿔 끼워 실제 배치 셈을 돌린다(글자 폭: 한글 1em, 라틴 0.55em)
+const 본보기뿌리 = path.join(REPO, 'docs', '마케팅', 'LAB_하루두편_설계_20261110');
+const 흉내 = {
+  react: 'module.exports = { createElement: (type, props, ...children) => ({ type, props: props || {}, children }), Fragment: "frag" };',
+  remotion: 'const g = () => globalThis.__본보기; module.exports = { useCurrentFrame: () => g().frame, useVideoConfig: () => g().cfg, interpolate: (x, i, o) => o[o.length - 1], Easing: { out: (f) => f, back: () => (t) => t }, spring: () => 1, random: () => 0.5 };',
+  '@remotion/layout-utils': 'module.exports = { measureText: ({ text, fontSize }) => ({ width: [...String(text)].reduce((s, c) => s + (c.charCodeAt(0) > 0x1100 ? 1 : 0.55) * fontSize, 0), height: fontSize }) };',
+  '../lib/fonts': 'module.exports = { EN: "Inter Tight", KO: "SUIT" };',
+};
+const 글폭흉내 = (text, size) => [...String(text)].reduce((s, c) => s + (c.charCodeAt(0) > 0x1100 ? 1 : 0.55) * size, 0);
+function loadEsbuild() {
+  try { return require('esbuild'); } catch (e) {
+    if (e.code !== 'MODULE_NOT_FOUND') throw e;
+    const common = require('node:child_process').execFileSync('git', ['rev-parse', '--git-common-dir'], { cwd: REPO, encoding: 'utf8' }).trim();
+    const mainRoot = path.resolve(REPO, common, '..');
+    return require(path.join(mainRoot, 'node_modules', 'esbuild'));
+  }
+}
+async function 본보기(상대, 이름) {
+  const esbuild = loadEsbuild();
+  const r = await esbuild.build({
+    entryPoints: [path.join(본보기뿌리, 상대)], bundle: true, write: false, format: 'cjs', platform: 'node', jsx: 'transform', logLevel: 'silent',
+    plugins: [{ name: '흉내', setup(b) {
+      b.onResolve({ filter: /^(react|remotion|@remotion\/layout-utils|\.\.\/lib\/fonts)$/ }, (a) => ({ path: a.path, namespace: '흉내' }));
+      b.onLoad({ filter: /.*/, namespace: '흉내' }, (a) => ({ contents: 흉내[a.path], loader: 'js' }));
+    } }],
+  });
+  const m = { exports: {} };
+  new Function('module', 'exports', 'require', r.outputFiles[0].text)(m, m.exports, require);
+  return m.exports[이름];
+}
+const 판 = (width, height) => { globalThis.__본보기 = { frame: 60, cfg: { width, height, fps: 30 } }; };
+
+test('CA7 · GA15: 말풍선 — 세로는 폭/1080 비율 65~920px, 가로는 SMPTE 90% 안전선 안. 긴 한글 줄은 최소 42px까지 줄고 몸 폭은 안전선 폭을 넘지 않는다', async () => {
+  const 말풍선 = await 본보기('본보기_말풍선_20261126/말풍선.tsx', '말풍선');
+  const 그림 = (w) => 말풍선({ w: { at: 0, to: 5, 표정먼저: 0, y: 1200, ...w } });
+  const 안 = (el, 왼, 오른, 글) => {
+    const { left, width } = el.props.style;
+    assert.ok(left >= 왼 - 0.5, `${글}: left ${left} ≥ ${왼}`);
+    assert.ok(left + width <= 오른 + 0.5, `${글}: 오른끝 ${left + width} ≤ ${오른}`);
+  };
+  const 한글크기 = (el) => el.children[1].children[0][0].props.style.fontSize;
+  // 세로 1080 — 열여섯 자 한글 줄(86px이면 1376px)은 줄여 820 안에 든다
+  판(1080, 1920);
+  let el = 그림({ ko: ['아주아주긴한글줄이에요정말로깁니다'], mean: 'Hello', x: 900, 꼬리x: 900 });
+  안(el, 65, 920, '세로 긴 한글');
+  assert.ok(한글크기(el) < 86 && 한글크기(el) >= 42, `한글 크기 ${한글크기(el)}`);
+  // 마흔 자 한글 줄 — 42px에서도 넘으면 몸 폭을 안전선 폭(855)으로 묶는다
+  el = 그림({ ko: ['가'.repeat(40)], mean: 'Hello', x: 540, 꼬리x: 540 });
+  assert.equal(한글크기(el), 42);
+  assert.ok(el.props.style.width <= 855, `몸 폭 ${el.props.style.width}`);
+  안(el, 65, 920, '세로 아주 긴 한글');
+  // 세로 720 판 — 비율 안전선 43~613
+  판(720, 1280);
+  el = 그림({ ko: ['안녕하세요'], mean: 'A very long translated meaning line here', x: 700, 꼬리x: 700 });
+  안(el, 43, 613, '세로 720');
+  // 가로 1920 — SMPTE 90%(96~1824). 오른쪽 끝(x 1900)에 둬도 안으로 민다
+  판(1920, 1080);
+  el = 그림({ ko: ['안녕하세요'], mean: 'Hello there, nice to meet you all today', x: 1900, 꼬리x: 1900 });
+  안(el, 96, 1824, '가로');
+  el = 그림({ ko: ['안녕하세요'], mean: 'Hello', x: 10, 꼬리x: 10 });
+  안(el, 96, 1824, '가로 왼쪽');
+});
+
+test('CA8 · GA14: 튀는글자 — 실제 그린 폭으로 가운데 x를 안전선 안에 묶는다(x 540에 800px 뜻 줄이 와도 오른끝 920 안)', async () => {
+  const 튀는글자 = await 본보기('본보기_글씨_20261125/튀는글자.tsx', '튀는글자');
+  const 그림 = (w) => 튀는글자({ w: { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정: '담담', ko: ['안녕'], ...w } });
+  판(1080, 1920);
+  const 뜻 = 'abcdefghijklmnopqrstuvwxyz0'; // 54px에서 802px + 테두리 22px
+  const 뜻폭 = 글폭흉내(뜻, 54) + 54 * 0.4;
+  assert.ok(뜻폭 > 800 && 뜻폭 <= 840);
+  let el = 그림({ mean: 뜻, x: 540 });
+  const cx = el.props.style.left;
+  assert.ok(cx + 뜻폭 / 2 <= 920 + 1e-6, `오른끝 ${cx + 뜻폭 / 2} ≤ 920`);
+  assert.ok(cx - 뜻폭 / 2 >= 65 - 1e-6, `왼끝 ${cx - 뜻폭 / 2} ≥ 65`);
+  assert.ok(Math.abs(cx - (920 - 뜻폭 / 2)) < 1e-6, '오른쪽 안전선에 붙인다');
+  // 왼쪽으로 치우친 x도 안으로
+  el = 그림({ mean: 뜻, x: 100 });
+  assert.ok(el.props.style.left - 뜻폭 / 2 >= 65 - 1e-6);
+  // 좁은 덩어리는 적은 x 그대로
+  el = 그림({ mean: 'Hi', x: 540 });
+  assert.equal(el.props.style.left, 540);
+  // 가로 1920 — 폭의 5%~95%(96~1824)
+  판(1920, 1080);
+  el = 그림({ mean: 뜻, x: 1900 });
+  assert.ok(el.props.style.left + 뜻폭 / 2 <= 1824 + 1e-6, `가로 오른끝 ${el.props.style.left + 뜻폭 / 2}`);
+});
+
+test('GA16: 코믹자막 — 48px에서도 넘는 긴 외국어 줄은 허용폭(maxWidth) 안에서 줄을 바꾼다', async () => {
+  const 코믹자막 = await 본보기('본보기_자막_20261203/코믹자막.tsx', '코믹자막');
+  판(1080, 1920);
+  const el = 코믹자막({ w: { at: 0, to: 5, 표정먼저: 0, 줄: ['Đây là một câu tiếng Việt rất dài không thể nằm gọn trong một dòng duy nhất được đâu'] } });
+  const 줄 = el.children[0][0].props.style;
+  // 12-04 r2: 48px에서 세 줄로 접히는 한 줄 자막은 두 줄에 들 때까지 28px 쪽으로 더 줄인다
+  assert.ok(줄.fontSize < 48 && 줄.fontSize >= 28, `크기 ${줄.fontSize}`);
+  assert.ok(Math.ceil((글폭흉내(el.children[0][0].children[0][0].children[0], 줄.fontSize) * 1.04) / 840) <= 2, '접힌 줄이 두 줄 이하');
+  assert.equal(줄.WebkitLineClamp, 2);
+  assert.equal(줄.whiteSpace, 'pre-wrap');
+  assert.equal(줄.wordBreak, 'keep-all');
+  assert.equal(줄.overflowWrap, 'break-word');
+  assert.equal(줄.maxWidth, 840);
+  assert.ok(el.props.style.left + 줄.maxWidth <= 920 + 15, '허용폭이 안전선 띠 안이다');
+  assert.ok(줄.maxWidth <= el.props.style.width);
+});
+
+// ── 12-04 r2 교차 검수: 조판 NFC · 오키나, 본보기 세 개의 마지막 줄 폭 · 접힘 높이 · 두 줄 상한 ──
+test('r2: 조판.py — 풀어 쓴 「Xin cha\\u0300o」는 NFC로 모아 「Xin chào」와 같게 찍고, 우즈베크어 오키나 ʻ · ʼ는 fontTools가 없어도 InterTight로 찍는다', () => {
+  const 조판 = path.join(REPO, 'docs', '마케팅', 'LAB_하루두편_설계_20261110', '인사카드', '조판.py');
+  const root = 임시('인사조판NFC-');
+  const 막힘 = path.join(root, '막힘');
+  쓰기(path.join(막힘, 'fontTools', '__init__.py'), 'raise ImportError("시험: fontTools 없음")\n');
+  try {
+    for (const [판, env] of [['fontTools 있음', process.env], ['fontTools 없음', { ...process.env, PYTHONPATH: 막힘 + path.delimiter + (process.env.PYTHONPATH || '') }]]) {
+      const 찍기 = (name, lines) => spawnSync(PY, ['-X', 'utf8', 조판, path.join(root, `${name}.jpg`), ...lines], { encoding: 'utf8', env });
+      const 결과 = (r) => String(r.stdout).replace(/^.*?\.jpg /, '');
+      const 모음 = 찍기(`VN모음_${판}`, ['Xin chào', '베트남!', 'be-teu-nam']);
+      const 풀음 = 찍기(`VN풀음_${판}`, ['Xin chào', '베트남!', 'be-teu-nam']);
+      assert.equal(모음.status, 0, `${판} ${모음.stderr}`);
+      assert.equal(풀음.status, 0, `${판} ${풀음.stderr}`);
+      assert.equal(결과(풀음), 결과(모음), `${판}: NFC로 모아 같은 폭 · 크기 · 글꼴`);
+      assert.match(결과(풀음), /'InterTight-Bold\.ttf'/);
+      for (const [name, 첫줄] of [['UZ오키나', 'Oʻzbekiston'], ['UZ아포', 'Salomʼ']]) {
+        const r = 찍기(`${name}_${판}`, [첫줄, '우즈베키스탄!', 'u-jeu-be-ki-seu-tan']);
+        assert.equal(r.status, 0, `${판} ${name} ${r.stderr}`);
+        assert.match(결과(r), /글꼴 \['InterTight-Bold\.ttf'/, `${판} ${name}`);
+      }
+    }
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('r2 CA8 · GA14: 튀는글자 — 두 줄 한글의 마지막 줄은 그릴 때처럼 1.15배로 재서 줄이고, 읽기 · 뜻 줄은 가로안전폭 안에서 접힌다', async () => {
+  const 튀는글자 = await 본보기('본보기_글씨_20261125/튀는글자.tsx', '튀는글자');
+  판(1080, 1920);
+  const 둘째 = '가나다라마바사아'; // 118px × 1.15 = 136 → 여덟 자 1088px + 테두리 — 1.15배로 재야 840 안에 든다
+  const el = 튀는글자({ w: { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정: '담담', ko: ['가나다', 둘째], mean: 'Hi', x: 540 } });
+  const 끝줄크기 = el.children[0][1].children[0][0].props.size;
+  assert.ok(글폭흉내(둘째, 끝줄크기) + 끝줄크기 * 0.14 <= 840 + 1e-6, `마지막 줄 ${글폭흉내(둘째, 끝줄크기) + 끝줄크기 * 0.14} ≤ 840`);
+  // 아주 긴 뜻 · 읽기 줄 — 최소 크기에서도 넘으면 840 안에서 접는다(덩어리 가운데도 안전선 안)
+  const 긴 = 'a'.repeat(80);
+  const 긴판 = 튀는글자({ w: { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정: '담담', ko: ['안녕'], read: 긴, mean: 긴, x: 900 } });
+  const [읽기, 뜻] = 긴판.children[1].children;
+  for (const [이름, 줄] of [['읽기', 읽기], ['뜻', 뜻]]) {
+    assert.equal(줄.props.style.maxWidth, 840, 이름);
+    assert.equal(줄.props.style.whiteSpace, 'pre-wrap', 이름);
+    assert.equal(줄.props.style.overflowWrap, 'anywhere', 이름);
+  }
+  assert.equal(뜻.props.style.fontSize, 34);
+  assert.equal(읽기.props.style.fontSize, 30);
+  const cx = 긴판.props.style.left;
+  assert.ok(cx - 420 >= 65 - 1e-6 && cx + 420 <= 920 + 1e-6, `가운데 ${cx}`);
+});
+
+test('r2 GA15: 말풍선 — 몸 폭은 최대폭 안, 최소 크기에서 여러 줄로 접히면 그만큼 몸 높이를 키운다', async () => {
+  const 말풍선 = await 본보기('본보기_말풍선_20261126/말풍선.tsx', '말풍선');
+  판(1080, 1920);
+  const 그림 = (w) => 말풍선({ w: { at: 0, to: 5, 표정먼저: 0, y: 1500, x: 540, 꼬리x: 540, ...w } });
+  // 마흔 자 한글(42px 1680px)과 긴 뜻 줄(34px)이 몸 안에서 여러 줄로 접힌다
+  const 뜻 = 'This is a very long translated meaning line that will need to wrap inside the bubble body for sure';
+  const el = 그림({ ko: ['가'.repeat(40)], mean: 뜻 });
+  const W = el.props.style.width;
+  const H = el.props.style.height - 40;
+  assert.ok(W <= 820, `몸 폭 ${W} ≤ 최대폭 820`);
+  const 줄폭 = W - 72;
+  const 한글줄 = Math.ceil((글폭흉내('가'.repeat(40), 42) * 1.08) / 줄폭);
+  const 뜻줄 = Math.ceil((글폭흉내(뜻, 34) * 1.08) / 줄폭);
+  assert.ok(한글줄 >= 2 && 뜻줄 >= 2, `접힘 ${한글줄} · ${뜻줄}`);
+  assert.ok(H >= 한글줄 * 42 * 1.12 + 뜻줄 * 34 * 1.18 + 34 - 1, `몸 높이 ${H}`);
+  // 최대폭을 작게 적으면 그 안
+  assert.ok(그림({ ko: ['가'.repeat(40)], mean: 'Hi', 최대폭: 600 }).props.style.width <= 600);
+  // 접히지 않는 짧은 말은 예전 높이 그대로(한 줄씩)
+  const 짧은 = 그림({ ko: ['안녕'], mean: 'Hi' });
+  assert.equal(짧은.props.style.height - 40, Math.ceil(86 * 1.12 + 52 * 1.18 + 34));
+  assert.equal(짧은.props.style.width, Math.ceil(글폭흉내('안녕', 86) * 1.08) + 72);
+});
+
+test('r2 GPT 신규 P2: 코믹자막 — 두 줄 자막은 접힌 줄을 더해 두 줄 이하가 될 때까지 28px까지 줄이고, 줄마다 한 줄로 자른다', async () => {
+  const 코믹자막 = await 본보기('본보기_자막_20261203/코믹자막.tsx', '코믹자막');
+  판(1080, 1920);
+  const 그림 = (줄) => 코믹자막({ w: { at: 0, to: 5, 표정먼저: 0, 줄 } });
+  // 마흔 자 라틴 두 줄 — 48px에서 줄마다 두 줄(넷)로 접히니 한 줄씩 들 때까지 줄인다
+  const 중간 = 'a'.repeat(40);
+  let el = 그림([중간, 중간]);
+  let s = el.children[0][0].props.style;
+  assert.ok(s.fontSize < 48 && s.fontSize >= 28, `크기 ${s.fontSize}`);
+  assert.ok(Math.ceil((글폭흉내(중간, s.fontSize) * 1.04) / 840) === 1, '줄마다 한 줄');
+  // 예순 자 두 줄 — 28px에서도 넘으면 28px에서 멈추고 줄마다 한 줄로 자른다(보이는 줄 모두 둘)
+  el = 그림(['b'.repeat(60), 'c'.repeat(60)]);
+  for (const 줄 of el.children[0]) {
+    s = 줄.props.style;
+    assert.equal(s.fontSize, 28);
+    assert.equal(s.display, '-webkit-box');
+    assert.equal(s.WebkitBoxOrient, 'vertical');
+    assert.equal(s.WebkitLineClamp, 1);
+    assert.equal(s.overflow, 'hidden');
+  }
+  // 짧은 두 줄은 기본 68px 그대로
+  assert.equal(그림(['안녕하세요', '반가워요']).children[0][0].props.style.fontSize, 68);
+});
+
+// ── 12-04 r3 교차 검수(GPT 6.2 · Claude Fable 5.2): 본보기 세 개의 폭 기준 · 요청 크기 상한 · 줄바꿈 높이 · 외곽선 · 최소 하한 ──
+test('r3 Claude P1 #1 · GPT P2 #3: 튀는글자 — 덩어리 폭은 max-content, 한글 줄도 가로안전폭 안에서 접히고, 요청 크기보다 커지지 않는다', async () => {
+  const 튀는글자 = await 본보기('본보기_글씨_20261125/튀는글자.tsx', '튀는글자');
+  판(1080, 1920);
+  const 그림 = (w) => 튀는글자({ w: { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정: '담담', mean: 'Hi', x: 540, ...w } });
+  let el = 그림({ ko: ['안녕'] });
+  assert.equal(el.props.style.width, 'max-content', '절대 위치 덩어리가 1080 − cx로 좁아지지 않는다');
+  // 한글 줄 — maxWidth 840 · pre-wrap · anywhere(최소 60px에서도 넘는 긴 줄)
+  el = 그림({ ko: ['가'.repeat(20)], x: 900 });
+  const 한글줄 = el.children[0][0];
+  assert.equal(한글줄.props.style.maxWidth, 840);
+  assert.equal(한글줄.props.style.whiteSpace, 'pre-wrap');
+  assert.equal(한글줄.props.style.overflowWrap, 'anywhere');
+  assert.equal(한글줄.children[0][0].props.size, 60, '최소 60px');
+  const cx = el.props.style.left;
+  assert.ok(cx - 420 >= 65 - 1e-6 && cx + 420 <= 920 + 1e-6, `접힌 한글 덩어리 가운데 ${cx}`);
+  // 요청 크기 40이면 긴 줄이라도 최소 60으로 키우지 않는다
+  el = 그림({ ko: ['가'.repeat(30)], 크기: 40 });
+  assert.equal(el.children[0][0].children[0][0].props.size, 40);
+  el = 그림({ ko: ['안녕'], 크기: 40 });
+  assert.equal(el.children[0][0].children[0][0].props.size, 40);
+});
+
+test('r3 GPT P2 #4 · #5 · Claude P2: 말풍선 — 요청 크기 상한 · 공백 단위 줄바꿈으로 몸 높이 · 외곽선까지 안전선 안', async () => {
+  const 말풍선 = await 본보기('본보기_말풍선_20261126/말풍선.tsx', '말풍선');
+  판(1080, 1920);
+  const 그림 = (w) => 말풍선({ w: { at: 0, to: 5, 표정먼저: 0, y: 1500, x: 540, 꼬리x: 540, ...w } });
+  // 요청 크기보다 커지지 않는다 — 긴 한글 30px · 긴 뜻 20px은 최소(42 · 34)로 키우지 않는다
+  let el = 그림({ ko: ['가'.repeat(40)], 크기: 30, mean: 'x'.repeat(200), 뜻크기: 20 });
+  assert.equal(el.children[1].children[0][0].props.style.fontSize, 30);
+  assert.equal(el.children[1].children[2][0].props.style.fontSize, 20);
+  // 라틴 문장 — 낱말이 줄 끝에 남긴 빈자리까지 세는 탐욕적 줄바꿈으로 높이를 잡는다(전체 폭 ÷ 줄폭은 줄 수를 적게 셌다)
+  const 뜻 = 'Tomorrow everyone together goes swimming beautifully, wonderful afternoons everywhere, unforgettable conversations, extraordinary friendships, breathtaking scenery throughout';
+  el = 그림({ mean: 뜻 });
+  const W = el.props.style.width;
+  const H = el.props.style.height - 40;
+  const 줄폭 = W - 72;
+  const 크 = el.children[1].children[2][0].props.style.fontSize;
+  const 잼 = (t) => 글폭흉내(t, 크) * 1.08;
+  let 줄 = 1, 지금 = '';
+  for (const 낱말 of 뜻.split(' ')) {
+    const 이어 = 지금 ? `${지금} ${낱말}` : 낱말;
+    if (잼(이어) <= 줄폭) { 지금 = 이어; continue; }
+    줄 += 1; 지금 = 낱말;
+  }
+  const 나눗셈 = Math.ceil(잼(뜻) / 줄폭);
+  assert.ok(줄 > 나눗셈, `탐욕 ${줄}줄 > 나눗셈 ${나눗셈}줄 — 이 문장은 옛 셈이 줄 수를 적게 센다`);
+  assert.equal(H, Math.ceil(줄 * 크 * 1.18 + 34), `몸 높이 ${H} = ${줄}줄`);
+  // 오른쪽 끝 x 920 · 왼쪽 끝 x 0에 붙여도 외곽선(굵기 5의 절반 → 3px)까지 안전선 65~920 안
+  for (const x of [920, 1080, 0]) {
+    el = 그림({ ko: ['안녕'], mean: 'Hello there', x, 꼬리x: x });
+    const { left, width } = el.props.style;
+    assert.ok(left - 3 >= 65 - 1e-6, `x ${x}: 외곽선 왼끝 ${left - 3}`);
+    assert.ok(left + width + 3 <= 920 + 1e-6, `x ${x}: 외곽선 오른끝 ${left + width + 3}`);
+  }
+});
+
+test('r3 GPT P2 #6 · Claude P2: 코믹자막 — 적은 「최소」는 절대 하한(56이면 56 아래로 안 줄고 두 줄에서 자름), 요청 크기보다 커지지 않는다', async () => {
+  const 코믹자막 = await 본보기('본보기_자막_20261203/코믹자막.tsx', '코믹자막');
+  판(1080, 1920);
+  const 그림 = (w) => 코믹자막({ w: { at: 0, to: 5, 표정먼저: 0, ...w } });
+  let el = 그림({ 줄: ['b'.repeat(60), 'c'.repeat(60)], 최소: 56 });
+  for (const 줄 of el.children[0]) {
+    assert.equal(줄.props.style.fontSize, 56);
+    assert.equal(줄.props.style.WebkitLineClamp, 1);
+    assert.equal(줄.props.style.overflow, 'hidden');
+  }
+  el = 그림({ 줄: ['a'.repeat(120)], 최소: 56 });
+  assert.equal(el.children[0][0].props.style.fontSize, 56);
+  assert.equal(el.children[0][0].props.style.WebkitLineClamp, 2);
+  // 최소를 적지 않으면 예전처럼 28px까지
+  assert.equal(그림({ 줄: ['b'.repeat(60), 'c'.repeat(60)] }).children[0][0].props.style.fontSize, 28);
+  // 요청 크기 40 — 최소 48(기본)이나 56으로 키우지 않는다
+  assert.ok(그림({ 줄: ['a'.repeat(40)], 크기: 40 }).children[0][0].props.style.fontSize <= 40);
+  assert.equal(그림({ 줄: ['안녕하세요'], 크기: 40, 최소: 56 }).children[0][0].props.style.fontSize, 40);
+});
+
+// ── 12-04 r4 교차 검수(GPT 6.2 · Claude Fable 5.2): 당황 글자 여백 · 눈송이 여유 · 긴 낱말 글자 단위 접힘 · 코믹자막 탐욕적 줄바꿈 ──
+test('r4 Claude P1-1: 튀는글자 「당황」 — 글자마다 붙는 오른쪽 여백(크기 × 0.05)까지 재서 줄이니 끝 글자가 접히지 않는다', async () => {
+  const 튀는글자 = await 본보기('본보기_글씨_20261125/튀는글자.tsx', '튀는글자');
+  판(1080, 1920);
+  const ko = '가'.repeat(6); // 135px — 여백 없이 829px(840 안), 여백(6 × 6.75)을 더하면 869px
+  const 그림 = (감정) => 튀는글자({ w: { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정, ko: [ko], 크기: 135, mean: 'Hi', x: 540 } });
+  const 크기of = (el) => el.children[0][0].children[0][0].props.size;
+  assert.equal(크기of(그림('담담')), 135, '여백 없는 감정은 그대로');
+  const s = 크기of(그림('당황'));
+  assert.ok(s < 135, `당황 크기 ${s}`);
+  assert.ok(글폭흉내(ko, s) + s * 0.14 + 6 * s * 0.05 <= 840 + 1e-6, `여백 포함 줄 폭 ${글폭흉내(ko, s) + s * 0.14 + 6 * s * 0.05} ≤ 840`);
+});
+
+test('r4 GPT P2: 튀는글자 눈송이 — x 920에 둬도 배우는 낱말 끝 글자 오른쪽의 눈송이 여유(크기 × 0.7)까지 안전선 안', async () => {
+  const 튀는글자 = await 본보기('본보기_글씨_20261125/튀는글자.tsx', '튀는글자');
+  판(1080, 1920);
+  const w = { at: 0, to: 5, 표정먼저: 0, y: 1400, 감정: '담담', ko: ['손 시려'], key: '시려', mean: 'Cold', x: 920 };
+  const 한글폭 = 글폭흉내('손 시려', 130) + 130 * 0.14;
+  const 여유 = Math.round(130 * 0.7);
+  const cx = 튀는글자({ w: { ...w, 그림: '눈송이' } }).props.style.left;
+  assert.ok(cx + 한글폭 / 2 + 여유 <= 920 + 1e-6, `눈송이 오른끝 ${cx + 한글폭 / 2 + 여유} ≤ 920`);
+  assert.ok(cx - 한글폭 / 2 >= 65 - 1e-6);
+  // 그림이 없으면 예전처럼 덩어리 오른끝을 920에 붙인다
+  assert.ok(Math.abs(튀는글자({ w }).props.style.left - (920 - 한글폭 / 2)) < 1e-6);
+});
+
+test('r4 GPT P2: 말풍선 래핑줄수 — 줄폭을 넘는 낱말은 한 줄에 드는 글자 수로 센다(「internationalization」 · 줄폭 60 → 두 자씩 열 줄)', async () => {
+  const 래핑줄수 = await 본보기('본보기_말풍선_20261126/말풍선.tsx', '래핑줄수');
+  // 흉내 글자 폭 0.55 × 40 × 1.08 = 23.76px → 줄폭 60에 두 자
+  assert.equal(래핑줄수('internationalization', 40, 60, 'Courier New'), 10);
+  assert.ok(Math.ceil((글폭흉내('internationalization', 40) * 1.08) / 60) < 10, '폭 비로는 적게 센다');
+  // 잘린 낱말의 마지막 조각(두 자) 뒤에 짧은 낱말이 같은 줄에 붙지 못하면 한 줄 더
+  assert.equal(래핑줄수('internationalization a', 40, 60, 'Courier New'), 11);
+  assert.equal(래핑줄수('ab cd', 40, 60, 'Courier New'), 2);
+});
+
+test('r4 Claude P2 · GPT P2: 코믹자막 — 접힌 줄을 탐욕적 낱말 줄바꿈으로 세어, 실제 두 줄에 들 때까지 줄이니 끝 낱말이 잘리지 않는다', async () => {
+  const 코믹자막 = await 본보기('본보기_자막_20261203/코믹자막.tsx', '코믹자막');
+  const 래핑줄수 = await 본보기('본보기_자막_20261203/코믹자막.tsx', '래핑줄수');
+  판(1080, 1920);
+  // 아홉 자 낱말 여섯 + 「a」 — 48px에서 전체 폭 ÷ 840은 두 줄이지만 한 줄에 세 낱말씩이라 실제로는 「a」가 셋째 줄로 간다
+  const 글 = `${Array(6).fill('abcdefghi').join(' ')} a`;
+  assert.equal(Math.ceil((글폭흉내(글, 48) * 1.04) / 840), 2);
+  assert.equal(래핑줄수(글, 48, 840), 3);
+  const s = 코믹자막({ w: { at: 0, to: 5, 표정먼저: 0, 줄: [글] } }).children[0][0].props.style;
+  assert.ok(s.fontSize < 48 && s.fontSize >= 28, `크기 ${s.fontSize}`);
+  assert.ok(래핑줄수(글, s.fontSize, 840) <= 2, '실제 두 줄 안');
+  assert.equal(s.WebkitLineClamp, 2);
 });

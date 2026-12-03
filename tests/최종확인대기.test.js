@@ -264,3 +264,208 @@ test('대기열은 올리기 전 검사가 지금 영상을 잰 편만 — 검�
     ['synkbrief_바뀜_20261120', '올리기 전 검사 뒤 영상이 바뀌었다(final.mp4)'],
   ]);
 });
+
+// ── LAB 12-04 새 원본(12-03 유호님 「전부 진행해줘」) ──
+// 편 폴더 날짜 20261204 이후 LAB 원본만 최종 확인 관문에 든다. 그 앞 원본은 나라 판본이 12-04 뒤에 걸려도 관문 밖이고,
+// 통과한 원본에 나라 판본 판이 더해져도 원본 기록이 무효가 되지 않는다(판본은 글자 · 현지어 · 뜻 검수가 본다).
+function labPiece(root, name, { 슬롯, 판본 = false, 판시각 } = {}) {
+  const dir = piece(root, name, { 브랜드: 'LAB', 슬롯, 판시각 });
+  const prepFile = path.join(dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  prep.판 = [{ 계정: 'lab-instagram', 파일: '게시/final.mp4', 시각: 판시각 || `${슬롯}T21:00:00+09:00` }, { 계정: 'lab-youtube', 파일: '게시/final.mp4', 시각: 판시각 || `${슬롯}T21:00:00+09:00` }];
+  prep.돌림 = { 형식: '이야기', 쓸날: 슬롯, 멈춤: null, 예비: false, 판본: {} };
+  if (판본) 판본더하기(dir, prep);
+  fs.writeFileSync(prepFile, JSON.stringify(prep));
+  return dir;
+}
+function 판본더하기(dir, prep) {
+  fs.mkdirSync(path.join(dir, '게시', '판본', 'VN'), { recursive: true });
+  fs.writeFileSync(path.join(dir, '게시', '판본', 'VN', 'video.mp4'), `베트남 판본 ${Math.random()}`);
+  prep.돌림.판본.VN = { 언어: 'vi', 파일: '게시/판본/VN/video.mp4' };
+  prep.판.push({ 계정: 'lab-vn-youtube', 파일: '게시/판본/VN/video.mp4', 시각: '2026-12-09T19:00:00+07:00', 돌림: true });
+  // 손으로 더한 판본 판(「돌림」 표시 없음)도 판본 파일이면 원본 판이 아니다
+  prep.판.push({ 계정: 'lab-vn-tiktok', 파일: '게시/판본/VN/video.mp4', 시각: '2026-12-10T19:00:00+07:00' });
+}
+
+test('LAB: 폴더 날짜 20261204 이후 새 원본은 관문에 들어 대기열에 뜨고, 그 앞 원본은 12-05 나라 판본이 걸려도 관문 밖이다', (t) => {
+  const root = repo(t);
+  const 새 = labPiece(root, 'LAB_새이야기_mn_20261204', { 슬롯: '2026-12-09' });
+  const 옛 = labPiece(root, 'LAB_옛이야기_mn_20261203', { 슬롯: '2026-12-05', 판본: true });
+  const 옛2 = labPiece(root, 'LAB_옛이야기둘_mn_20261130', { 슬롯: '2026-12-04', 판시각: '2026-12-06T21:00:00+09:00' });
+  assert.equal(확인.LAB_FINAL_FROM, '2026-12-04');
+  assert.equal(확인.LAB_FOLDER_FROM, '20261204');
+  assert.ok(확인.BRANDS.has('LAB'));
+  assert.equal(확인.required(묶음.load(새).prep, 새), true);
+  assert.equal(확인.required(묶음.load(옛).prep, 옛), false, '12-03 폴더는 슬롯 · 판본이 12-05여도 관문 밖');
+  assert.equal(확인.required(묶음.load(옛2).prep, 옛2), false, '11-30 폴더는 슬롯이 12-04여도 관문 밖');
+  assert.equal(확인.problem(묶음.load(옛)), null);
+  // 폴더를 모르는 옛 호출도 준비.json에 적힌 경로의 폴더 날짜로 가른다
+  const 옛prep = { 브랜드: 'LAB', 슬롯: '2026-12-06', 최종본: 'docs/마케팅/LAB_옛이야기_mn_20261203/게시/final.mp4', 판: [{ 계정: 'lab-instagram', 파일: 'docs/마케팅/LAB_옛이야기_mn_20261203/게시/final.mp4', 시각: '2026-12-06T21:00:00+09:00' }] };
+  assert.equal(확인.required(옛prep), false, '경로에 적힌 폴더 날짜가 12-03이면 관문 밖');
+  assert.equal(확인.required({ ...옛prep, 최종본: 'docs/마케팅/LAB_새_mn_20261205/게시/final.mp4', 판: [] }), true);
+  assert.equal(확인.required({ 브랜드: 'LAB', 슬롯: '2026-12-03' }), false, '경로도 없고 슬롯이 12-04 앞이면 관문 밖');
+  // 폴더 날짜가 새것이어도 원본 칸(슬롯 · 원본 판 시각)이 12-04 앞이면 관문 밖 — 「돌림」 판 시각은 세지 않는다
+  assert.equal(확인.required({ 브랜드: 'LAB', 슬롯: '2026-12-03', 판: [{ 시각: '2026-12-09T21:00:00+09:00', 돌림: true }] }, path.join(root, 'LAB_x_20261204')), false);
+  assert.equal(확인.required({ 브랜드: 'LAB', 슬롯: '2026-12-03', 판: [{ 시각: '2026-12-05T21:00:00+09:00' }] }, path.join(root, 'LAB_x_20261204')), true);
+  assert.deepEqual(차례(root), { 'LAB_새이야기_mn_20261204': '다시 볼 차례' }, '옛 LAB 원본은 대기열 · 고칠편에 뜨지 않는다');
+  const out = spawnSync(process.execPath, [CLI, '대기', '--폴더', root마케팅(root), '--오늘', '2026-12-05'], { encoding: 'utf8' });
+  assert.equal(out.status, 0);
+  assert.match(out.stdout, /다시 볼 편 1개/);
+  assert.match(out.stdout, /LAB_새이야기_mn_20261204/);
+  assert.doesNotMatch(out.stdout, /LAB_옛이야기/);
+  const 상태 = spawnSync(process.execPath, [CLI, 옛, '상태'], { encoding: 'utf8' });
+  assert.equal(상태.status, 0);
+  assert.match(상태.stdout, /관문 밖.*20261204 이후 새 원본만/);
+  const 막힘 = spawnSync(process.execPath, [CLI, 새, '상태'], { encoding: 'utf8' });
+  assert.equal(막힘.status, 1);
+  assert.match(막힘.stdout, /통과 기록이 없다/);
+});
+
+test('LAB: 통과한 원본에 나라 판본 판이 더해져도 원본 기록은 그대로 열리고, 판본 영상은 지문 · 볼 영상 · 이미 나감 셈에 들지 않는다', (t) => {
+  const root = repo(t);
+  const dir = labPiece(root, 'LAB_판본더함_mn_20261205', { 슬롯: '2026-12-10' });
+  확인.write(묶음.load(dir), '통과', '컷 전수', { 독립검수: '시험 — 그대로 내도 된다' });
+  const 앞지문 = 확인.fingerprint(묶음.load(dir));
+  assert.equal(확인.stage(묶음.load(dir)).차례, '열림');
+  const prepFile = path.join(dir, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  판본더하기(dir, prep);
+  fs.writeFileSync(prepFile, JSON.stringify(prep));
+  const b = 묶음.load(dir);
+  assert.deepEqual([...확인.videos(b).keys()].map((k) => path.basename(path.dirname(k)) + '/' + path.basename(k)), ['게시/final.mp4'], '나라 판본 영상은 지문에서 뺀다');
+  assert.equal(확인.fingerprint(b), 앞지문);
+  assert.equal(확인.problem(b), null, '판본이 더해져도 원본 기록은 무효가 아니다');
+  assert.equal(확인.stage(b).차례, '열림');
+  assert.equal(path.basename(확인.mainVideo(b)), 'final.mp4');
+  assert.deepEqual(확인.원본판들(b).map((p) => p.account), ['lab-instagram', 'lab-youtube']);
+  // 판본 영상을 다시 구워도 원본 기록은 그대로
+  fs.writeFileSync(path.join(dir, '게시', '판본', 'VN', 'video.mp4'), '다시 구운 베트남 판본');
+  assert.equal(확인.problem(묶음.load(dir)), null);
+  // 원본 판이 모두 게시됨이면 판본 판이 아직 안 걸렸어도 「이미 나감」
+  fs.writeFileSync(path.join(dir, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }, { 계정: 'lab-youtube', 상태: '게시됨' }] }));
+  assert.equal(확인.allBooked(묶음.load(dir), new Set(['게시됨'])), true);
+  assert.equal(확인.stage(묶음.load(dir)).차례, '이미 나감');
+  // 원본 영상이 바뀌면 다시 컷 전수
+  fs.rmSync(path.join(dir, '게시', '게시결과.json'));
+  fs.writeFileSync(path.join(dir, '게시', 'final.mp4'), '원본을 다시 렌더');
+  assert.match(확인.problem(묶음.load(dir)), /영상이 바뀌었다/);
+});
+
+test('LAB: 작업실 대기열은 12-04 새 원본만 최종 확인을 요구한다 — 옛 원본은 통과 기록 없이도 그대로 대기열에 든다', (t) => {
+  const 예약 = require('../tools/작업실예약.js');
+  const root = repo(t);
+  const 마케팅 = root마케팅(root);
+  const 준비 = (dir, more) => { const f = path.join(dir, '게시', '준비.json'); const p = JSON.parse(fs.readFileSync(f, 'utf8')); Object.assign(p, more); fs.writeFileSync(f, JSON.stringify(p)); };
+  const 옛 = labPiece(root, 'LAB_옛대기_mn_20261203', { 슬롯: '2026-12-08', 판본: true });
+  const 새 = labPiece(root, 'LAB_새대기_mn_20261204', { 슬롯: '2026-12-09' });
+  for (const d of [옛, 새]) 준비(d, { 작업실등록: true });
+  assert.deepEqual(예약.readyFolders(마케팅).map((d) => path.basename(d)), ['LAB_옛대기_mn_20261203'], '새 원본은 최종 확인 전이라 대기열에 넣지 않는다');
+  확인.write(묶음.load(새), '통과', '컷 전수', { 독립검수: '시험 — 그대로 내도 된다' });
+  assert.deepEqual(예약.readyFolders(마케팅).map((d) => path.basename(d)).sort(), ['LAB_새대기_mn_20261204', 'LAB_옛대기_mn_20261203']);
+});
+
+// ── 12-03 교차 검수(lab-quality4) GA4: 「돌림」 표시가 빠진 나라 판본 판도 파일 · 원본이 「돌림」.판본 영상이면 판본 판이다 ──
+test('GA4: 슬롯이 비고 12-06 나라 판본 영상만 쓰는 판(돌림 표시 없음)은 required() false — videos · 검사문제 · allBooked · mainVideo도 같은 판별', (t) => {
+  const root = repo(t);
+  const 판본prep = (판) => ({ 브랜드: 'LAB', 돌림: { 판본: { VN: { 언어: 'vi', 파일: '게시/판본/VN/video.mp4' } } }, 판 });
+  const dir = path.join(root, 'docs', '마케팅', 'LAB_예시_20261204');
+  // 파일이 같은 판 · 원본이 같은 판 · 저장소 기준 경로로 적은 판 — 모두 판본 판
+  assert.equal(확인.required(판본prep([{ 계정: 'lab-vn-tiktok', 파일: '게시/판본/VN/video.mp4', 시각: '2026-12-06T19:00:00+07:00' }]), dir), false);
+  assert.equal(확인.required(판본prep([{ 계정: 'lab-vn-tiktok', 원본: '게시/판본/VN/video.mp4', 파일: '게시/판본/VN/video_small.mp4', 시각: '2026-12-06T19:00:00+07:00' }]), dir), false);
+  assert.equal(확인.required(판본prep([{ 계정: 'lab-vn-tiktok', 파일: 'docs/마케팅/LAB_예시_20261204/게시/판본/VN/video.mp4', 시각: '2026-12-06T19:00:00+07:00' }]), dir), false);
+  assert.equal(확인.required(판본prep([{ 계정: 'lab-vn-tiktok', 파일: '게시/판본/VN/video.mp4', 시각: '2026-12-06T19:00:00+07:00' }])), false, 'dir 없이 불러도 같다');
+  // 원본 영상을 쓰는 판이 12-06이면 관문에 든다
+  assert.equal(확인.required(판본prep([{ 계정: 'lab-instagram', 파일: '게시/final.mp4', 시각: '2026-12-06T21:00:00+09:00' }]), dir), true);
+  // 헬퍼 자체 — 두 브랜드는 늘 false, 「돌림」 표시는 늘 true
+  assert.equal(확인.isRotationPlate({ 브랜드: 'synkbrief', 돌림: { 판본: { VN: { 파일: 'a.mp4' } } } }, { 파일: 'a.mp4' }), false);
+  assert.equal(확인.isRotationPlate({ 브랜드: 'LAB' }, { 돌림: true }), true);
+  // 묶음으로: 「원본」 칸만 판본 영상인 판도 원본 판에서 빠진다
+  const lab = labPiece(root, 'LAB_원본칸_mn_20261205', { 슬롯: '2026-12-10' });
+  const prepFile = path.join(lab, '게시', '준비.json');
+  const prep = JSON.parse(fs.readFileSync(prepFile, 'utf8'));
+  fs.mkdirSync(path.join(lab, '게시', '판본', 'VN'), { recursive: true });
+  fs.writeFileSync(path.join(lab, '게시', '판본', 'VN', 'video.mp4'), '베트남 판본');
+  prep.돌림.판본.VN = { 언어: 'vi', 파일: '게시/판본/VN/video.mp4' };
+  prep.판.push({ 계정: 'lab-vn-reels', 원본: '게시/판본/VN/video.mp4', 시각: '2026-12-11T19:00:00+07:00' });
+  prep.상태 = '완성';
+  prep.검사 = { 결과: '확인할 것', 파일: [{ 경로: 'docs/마케팅/LAB_원본칸_mn_20261205/게시/final.mp4', 바이트: fs.statSync(path.join(lab, '게시', 'final.mp4')).size, 수정: new Date(fs.statSync(path.join(lab, '게시', 'final.mp4')).mtimeMs).toISOString() }] };
+  fs.writeFileSync(prepFile, JSON.stringify(prep));
+  const b = 묶음.load(lab);
+  assert.deepEqual(확인.원본판들(b).map((p) => p.account), ['lab-instagram', 'lab-youtube']);
+  assert.deepEqual([...확인.videos(b).keys()].map((k) => path.basename(k)), ['final.mp4']);
+  assert.equal(path.basename(확인.mainVideo(b)), 'final.mp4');
+  assert.equal(확인.검사문제(b), null, '판본 판 영상은 「검사」.파일에 없어도 더해진 판으로 보지 않는다');
+  fs.writeFileSync(path.join(lab, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-instagram', 상태: '게시됨' }, { 계정: 'lab-youtube', 상태: '게시됨' }] }));
+  assert.equal(확인.allBooked(묶음.load(lab), new Set(['게시됨'])), true);
+});
+
+// ── 12-04 r2 교차 검수 GA4 · GPT 신규 P1: 경로는 `..`을 풀어 완전 일치로만 견주고, 끝부분만 같은 다른 폴더 파일은 묶지 않는다 ──
+test('r2 GA4: 「게시/임시/../VN.mp4」는 「게시/VN.mp4」와 같은 판본 영상이라 판본 판으로 빠진다', () => {
+  const 판본prep = (판) => ({ 브랜드: 'LAB', 돌림: { 판본: { VN: { 언어: 'vi', 파일: '게시/VN.mp4' } } }, 판 });
+  const dir = path.join(os.tmpdir(), 'docs', '마케팅', 'LAB_예시_20261204');
+  const p = { 계정: 'lab-vn-tiktok', 파일: '게시/임시/../VN.mp4' };
+  assert.equal(확인.isRotationPlate(판본prep([p]), p), true, 'dir 없이 글로만 견줘도 같다');
+  assert.equal(확인.isRotationPlate({ prep: 판본prep([p]), dir }, p), true, 'dir 기준으로 풀어도 같다');
+  assert.equal(확인.isRotationPlate({ prep: 판본prep([p]), dir }, { 파일: '.\\게시\\VN.mp4' }), true, '역슬래시 · ./ 도 푼다');
+  assert.equal(확인.required(판본prep([{ ...p, 시각: '2026-12-06T19:00:00+07:00' }]), dir), false);
+});
+
+test('r2 GPT 신규 P1: 「원본.mp4」와 「VN/원본.mp4」는 끝부분만 같은 다른 파일이라 원본 판이 그대로 남는다', () => {
+  const 판본prep = (판) => ({ 브랜드: 'LAB', 돌림: { 판본: { VN: { 언어: 'vi', 파일: 'VN/원본.mp4' } } }, 판 });
+  const dir = path.join(os.tmpdir(), 'docs', '마케팅', 'LAB_예시_20261204');
+  const 원본 = { 계정: 'lab-instagram', 파일: '원본.mp4', 시각: '2026-12-06T21:00:00+09:00' };
+  assert.equal(확인.isRotationPlate(판본prep([원본]), 원본), false, 'dir 없이');
+  assert.equal(확인.isRotationPlate({ prep: 판본prep([원본]), dir }, 원본), false, 'dir 기준');
+  assert.equal(확인.required(판본prep([원본]), dir), true, '원본 판이라 관문에 든다');
+  // 반대 방향(판본이 짧은 이름, 판이 긴 이름)도 다르다
+  const 거꾸로 = { 브랜드: 'LAB', 돌림: { 판본: { VN: { 파일: '원본.mp4' } } } };
+  assert.equal(확인.isRotationPlate(거꾸로, { 파일: 'VN/원본.mp4' }), false);
+});
+
+// ── 12-04 r3 GPT P1 #1 · #2: 경로 하나는 뿌리 하나로만 푼다(편 폴더와 저장소에 함께 대입하지 않는다) ──
+test('r3 GPT P1 #1: 편 폴더 기준 「./게시/원본.mp4」와 저장소 바로 아래 「게시/원본.mp4」(절대 경로)는 다른 파일이다', () => {
+  const dir = 'C:/repo/docs/LAB_원본_20261204';
+  assert.equal(확인.경로같음('./게시/원본.mp4', 'C:/repo/게시/원본.mp4', dir), false);
+  assert.equal(확인.경로같음('./게시/원본.mp4', 'C:/repo/docs/LAB_원본_20261204/게시/원본.mp4', dir), true, '편 폴더 안 절대 경로와는 같다');
+  const 판본prep = { 브랜드: 'LAB', 돌림: { 판본: { VN: { 파일: 'C:/repo/게시/원본.mp4' } } } };
+  assert.equal(확인.isRotationPlate({ prep: 판본prep, dir }, { 파일: './게시/원본.mp4' }), false, '원본 판이 판본 판으로 빠지지 않는다');
+});
+
+test('r3 GPT P1 #2: 대문자 Docs 편 폴더에서도 「VN/원본.mp4」와 「docs/LAB_…/VN/원본.mp4」는 같은 파일이다(Windows 경로)', () => {
+  const dir = 'C:/repo/Docs/LAB_원본_20261204';
+  assert.equal(확인.repoRoot(dir).replace(/\\/g, '/').toLowerCase(), 'c:/repo');
+  assert.equal(확인.경로같음('VN/원본.mp4', 'docs/LAB_원본_20261204/VN/원본.mp4', dir), true);
+  assert.equal(확인.경로같음('원본.mp4', 'docs/LAB_원본_20261204/VN/원본.mp4', dir), false);
+});
+
+test('r3 GPT P1 #1: 단일정규경로 — 절대 · docs/ · 편 폴더 · 글만 네 갈래', () => {
+  assert.equal(확인.단일정규경로('.\\게시\\임시\\..\\VN.mp4'), '게시/VN.mp4');
+  assert.equal(확인.repoRoot(path.join(os.tmpdir(), 'x')), null, 'docs가 없으면 저장소 뿌리를 모른다');
+  const dir = path.join(os.tmpdir(), 'r3', 'docs', '마케팅', 'LAB_예시_20261204');
+  assert.equal(확인.단일정규경로('docs/a.mp4', dir), path.join(os.tmpdir(), 'r3', 'docs', 'a.mp4'));
+  assert.equal(확인.단일정규경로('게시/a.mp4', dir), path.join(dir, '게시', 'a.mp4'));
+});
+
+test('r4 GPT P1: 드라이브 없는 루트 경로 「\\repo\\docs\\…\\게시\\vn.mp4」는 편 폴더 드라이브에 붙어 「게시/vn.mp4」와 같다(Windows 경로)', () => {
+  const dir = 'C:/repo/docs/LAB_예_20261204';
+  const 루트 = '\\repo\\docs\\LAB_예_20261204\\게시\\vn.mp4';
+  assert.equal(확인.단일정규경로(루트, dir), path.win32.join('C:\\', 'repo', 'docs', 'LAB_예_20261204', '게시', 'vn.mp4'));
+  assert.equal(확인.경로같음(루트, '게시/vn.mp4', dir), true);
+  assert.equal(확인.경로같음('/repo/docs/LAB_예_20261204/게시/vn.mp4', 'docs/LAB_예_20261204/게시/vn.mp4', dir), true, '슬래시 루트도 같다');
+  assert.equal(확인.경로같음(루트, '게시/원본.mp4', dir), false);
+  const prep = { 브랜드: 'LAB', 돌림: { 판본: { VN: { 파일: 루트 } } } };
+  assert.equal(확인.isRotationPlate({ prep, dir }, { 파일: '게시/vn.mp4' }), true);
+});
+
+// ── 12-04 r3 GPT P1 #3: 나라 판본 예약이 원본의 「등록 기다림」을 「열림」으로 덮지 않는다 ──
+test('r3 GPT P1 #3: LAB — 판본(vn)만 예약됨이고 원본은 중지 표식에 막혔으면 「등록 기다림」', (t) => {
+  const root = repo(t);
+  const lab = labPiece(root, 'LAB_판본예약_mn_20261205', { 슬롯: '2026-12-10', 판본: true });
+  fs.writeFileSync(path.join(lab, '게시', '작업실_자동등록중지.json'), JSON.stringify({ 중지: true, 시각: '2026-11-13T11:06:44.843Z' }));
+  확인.write(묶음.load(lab), '통과', '컷 전수', { 독립검수: '시험 — 그대로 내도 된다' });
+  fs.writeFileSync(path.join(lab, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-vn-youtube', 상태: '예약됨' }, { 계정: 'lab-vn-tiktok', 상태: '승인 대기' }] }));
+  assert.equal(확인.stage(묶음.load(lab)).차례, '등록 기다림');
+  // 원본 계정이 승인 대기면 등록된 것이다
+  fs.writeFileSync(path.join(lab, '게시', '게시결과.json'), JSON.stringify({ 판: [{ 계정: 'lab-vn-youtube', 상태: '예약됨' }, { 계정: 'lab-instagram', 상태: '승인 대기' }] }));
+  assert.equal(확인.stage(묶음.load(lab)).차례, '열림');
+});

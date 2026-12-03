@@ -441,3 +441,303 @@ test('12-01 제미나이 편집 주전 편: 카본 중복 맹검을 생략하고
   쓰기(클로드단독, 관문.대체이름, 대체S(다냄));
   assert.deepEqual(레벨(aestheticFindings(클로드단독, [])), ['확인할 것:aesthetic-substitute']);
 });
+
+// ── 12-04 LAB 새 편 기각 컷 1회 조치(12-03 유호님 「전부 진행해줘」) ──
+// 편 폴더 날짜 20261204 이후 LAB 편은 기각 컷마다 준비.json 「맹검조치」(고친 내용 또는 그대로 둔 까닭 5자 이상)가 있어야 한다 — 없으면 고칠 것,
+// 모두 적었으면 확인할 것(다시 맹검하지 않는다). 그 앞 LAB 편 · 두 브랜드는 11-12 권고 그대로다.
+test('12-04 LAB 새 편: 기각 컷 조치가 없으면 고칠 것, 「맹검조치」로 모든 기각 컷을 적으면 확인할 것 · 12-03 이하 · 두 브랜드는 권고 그대로', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  assert.equal(관문.LAB_REJECT_FIX_FROM, '20261204');
+  const 기각기록 = { 만든때: 때(60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@1.80' }, { 번호: '04', 컷: '순간@24.80' }, { 번호: '05', 컷: '순간@29.50' }],
+    낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['[K8] 상단 검은 판에 장식이 몰림'] }, { 번호: '04', 판정: '기각', 점수: 5, 약점: ['[K46] 유리 반사가 희미'] },
+      { 번호: '05', 판정: '고쳐서 냄', 점수: 6, 약점: ['끝 글자 겹침'] }] };
+  const 새 = 편('LAB_새편_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(새, 관문.기록이름, 기각기록);
+  let f = aestheticFindings(새, []);
+  assert.deepEqual(레벨(f), ['고칠 것:aesthetic-lab-reject', '확인할 것:aesthetic-fix']);
+  assert.match(f[0].message, /기각」 컷 01\(순간@1\.80\) · 04\(순간@24\.80\)에 조치가 없다/);
+  assert.match(f[0].message, /「맹검조치」 \{"01": "고친 내용 또는 그대로 둔 까닭", "04": "고친 내용 또는 그대로 둔 까닭"\}/);
+  // 12-03 교차 검수 GA1: 예약 큐 · 14시 게시(aestheticBlock)도 올리기 전 검사와 같이 막는다
+  assert.equal(aestheticBlock(새, []), '맹검 기각 컷 조치 없음');
+  // 하나만 적으면 남은 컷만 고칠 것 · 너무 짧은 글은 조치가 아니다
+  새.prep.맹검조치 = { '1': '상단 판을 걷어 뷰파인더만 남기고 다시 렌더', '04': '그대로' };
+  f = aestheticFindings(새, []);
+  assert.deepEqual(레벨(f), ['고칠 것:aesthetic-lab-reject', '확인할 것:aesthetic-fix']);
+  assert.match(f[0].message, /컷 04\(순간@24\.80\)에 조치가 없다/);
+  assert.doesNotMatch(f[0].message, /컷 01/);
+  // 컷 이름으로 적어도 받는다 — 모두 적으면 확인할 것(조치 글을 붙인다)
+  새.prep.맹검조치 = { '01': '상단 판을 걷어 뷰파인더만 남기고 다시 렌더', '순간@24.80': '접사 반사는 펠트 질감이라 그대로 둔다' };
+  f = aestheticFindings(새, []);
+  assert.deepEqual(레벨(f), ['확인할 것:aesthetic-reject', '확인할 것:aesthetic-fix']);
+  assert.match(f[0].message, /「맹검조치」: 01\(순간@1\.80\) 상단 판을 걷어/);
+  // 12-04 r3: 「맹검판단」 자유서술은 컷마다 구체적 까닭을 붙였어도 조치로 세지 않는다 — 「맹검조치」 객체만 받는다
+  delete 새.prep.맹검조치;
+  for (const 글 of ['01 · 04', '01번은 상단 판을 걷어 다시 렌더했다. 04번 접사 반사는 펠트 질감이라 그대로 둔다(4점 지적은 24.07초 프레임)']) {
+    새.prep.맹검판단 = 글;
+    f = aestheticFindings(새, []);
+    assert.deepEqual(레벨(f), ['고칠 것:aesthetic-lab-reject', '확인할 것:aesthetic-fix'], 글);
+    assert.match(f[0].message, /「맹검판단」 글은 컷 조치로 세지 않는다/);
+  }
+  delete 새.prep.맹검판단;
+  // 12-03 이하 LAB 편 · 두 브랜드 · 날짜 없는 폴더는 11-12 권고 그대로(조치 없어도 확인할 것)
+  for (const [name, 브랜드] of [['LAB_옛편_mn_20261203', 'LAB'], ['synkbrief_새편_20261205', 'synkbrief'], ['yuhobuilds_새편_20261205', 'yuhobuilds'], ['LAB_퀴즈은행', 'LAB']]) {
+    const b = 편(name, { 브랜드 });
+    쓰기(b, 관문.기록이름, 기각기록);
+    assert.deepEqual(레벨(aestheticFindings(b, [])), ['확인할 것:aesthetic-reject', '확인할 것:aesthetic-fix'], name);
+  }
+  // 기각이 없으면 조치도 묻지 않는다
+  const 좋음 = 편('LAB_좋음_mn_20261206', { 브랜드: 'LAB' });
+  쓰기(좋음, 관문.기록이름, { 만든때: 때(60_000), 빠짐: [], 낱장: [{ 번호: '01', 판정: '그대로 냄', 점수: 8 }] });
+  assert.deepEqual(레벨(aestheticFindings(좋음, [])), []);
+});
+
+test('12-04 LAB 새 편: 제미나이 편집 편은 타사 대체 기록(미학맹검_대체.json)의 기각 컷에 같은 조치 규칙을 건다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const b = 편('LAB_제미나이_mn_20261205', { 브랜드: 'LAB', 편집주전: 'gemini' });
+  // 콘티 때의 옛 카본 기각(01)은 타사 눈 편에서 세지 않는다
+  쓰기(b, 관문.기록이름, { 만든때: 때(-3_600_000), 낱장: [{ 번호: '03', 판정: '기각', 점수: 2, 약점: ['옛 콘티 기각'] }], 빠짐: [] });
+  쓰기(b, 관문.대체이름, 대체S([{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['자막 겹침'] }, { 번호: '02', 판정: '그대로 냄', 점수: 8 }]));
+  let f = aestheticFindings(b, []);
+  assert.deepEqual(레벨(f), ['고칠 것:aesthetic-lab-reject']);
+  assert.match(f[0].message, /컷 01\(순간@1\.20\)에 조치가 없다/);
+  assert.doesNotMatch(f[0].message, /컷 03/);
+  b.prep.맹검조치 = { '01': '자막을 말풍선 위로 올려 다시 렌더' };
+  f = aestheticFindings(b, []);
+  assert.deepEqual(레벨(f), ['확인할 것:aesthetic-reject']);
+  assert.match(f[0].message, /GPT 타사 맹검 「기각」 1장.*「맹검조치」: 01\(순간@1\.20\) 자막을 말풍선 위로/);
+});
+
+// ── 12-03 교차 검수(lab-quality4) GA1 · GA2 · CA1 · GA3 ──
+const 기각둘 = () => ({ 만든때: 때(60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@1.80' }, { 번호: '03', 컷: '순간@9.00' }],
+  낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['상단 판'] }, { 번호: '03', 판정: '기각', 점수: 4, 약점: ['반사'] }] });
+
+test('GA1: 권고 모드에서도 12-04 이후 LAB 편의 조치 없는 기각 컷은 aestheticBlock이 막음 까닭을 낸다 — 조치하면 null, 12-03 이하 · 두 브랜드는 null', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const 새 = 편('LAB_막음_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(새, 관문.기록이름, 기각둘());
+  assert.equal(aestheticBlock(새, []), '맹검 기각 컷 조치 없음');
+  assert.ok(aestheticFindings(새, []).some((f) => f.code === 'aesthetic-lab-reject' && f.level === '고칠 것'));
+  새.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더', '03': '반사는 질감이라 그대로 둔다' };
+  assert.equal(aestheticBlock(새, []), null);
+  for (const [name, 브랜드] of [['LAB_옛_mn_20261203', 'LAB'], ['synkbrief_새_20261205', 'synkbrief'], ['yuhobuilds_새_20261205', 'yuhobuilds']]) {
+    const b = 편(name, { 브랜드 });
+    쓰기(b, 관문.기록이름, 기각둘());
+    assert.equal(aestheticBlock(b, []), null, name);
+  }
+});
+
+test('GA2 · CA1: 「맹검판단」의 날짜 · 소수 · 시각 · 수량 · 날짜 낱말에 붙은 수는 기각 컷 번호로 치지 않는다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const 헛글 = [
+    '12-03 회의에서 확인했다, 반사는 펠트 질감이라 그대로 둔다',
+    '12/03 렌더 판을 그대로 냈다, 큰 문제는 없다고 보았다',
+    '3장 모두 다시 보고 그대로 두기로 했다 정말로',
+    '3개 컷 모두 다시 보고 그대로 두기로 했다 정말로',
+    '3회 다시 돌렸지만 같아서 그대로 둔다 정말로',
+    '3일 걸려 고쳤으니 그대로 둔다 정말로 그렇다',
+    '3편 연속 같은 지적이라 그대로 둔다 정말로',
+    '1.03배 확대해 보았고 그대로 둔다 정말로',
+    '03:01 시각에 보고 그대로 둔다 정말로 그렇다',
+    '3월 기준 그대로 둔다 정말로 그렇다 그렇다',
+    '3시 회의에서 그대로 두기로 했다 정말로',
+    '3분 동안 봤는데 그대로 둔다 정말로 그렇다',
+  ];
+  for (const 글 of 헛글) {
+    const b = 편(`LAB_판단_${헛글.indexOf(글)}_mn_20261204`, { 브랜드: 'LAB', 맹검판단: 글 });
+    쓰기(b, 관문.기록이름, 기각둘());
+    const f = aestheticFindings(b, []);
+    assert.equal(f[0].code, 'aesthetic-lab-reject', 글);
+    assert.match(f[0].message, /컷 01\(순간@1\.80\) · 03\(순간@9\.00\)에 조치가 없다/, 글);
+  }
+  // 12-04 r3: 번호 마디가 분명한 글도 「맹검판단」이면 받지 않는다 — 같은 까닭을 「맹검조치」에 컷 키로 적어야 넘는다
+  const 참 = 편('LAB_판단참_mn_20261204', { 브랜드: 'LAB', 맹검판단: '01번은 상단 판을 걷어 다시 렌더했다. 03번 반사는 펠트 질감이라 그대로 둔다(12-03 확인)' });
+  쓰기(참, 관문.기록이름, 기각둘());
+  assert.equal(aestheticFindings(참, [])[0].code, 'aesthetic-lab-reject');
+  참.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다', '03': '반사는 펠트 질감이라 그대로 둔다' };
+  assert.equal(aestheticFindings(참, [])[0].code, 'aesthetic-reject');
+});
+
+test('GA3: 카본 01과 대체 01이 서로 다른 컷이면 번호 키 「01」 하나로 둘 다 넘기지 않고 구분 키를 따로 받는다 — 번호가 유일하면 「01」 그대로', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const b = 편('LAB_겹번호_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(b, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@10.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['카본 지적'] }] });
+  쓰기(b, 관문.대체이름, { ...대체S([{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['대체 지적'] }]), 화면: [{ 번호: '01', 컷: '순간@24.80' }] });
+  b.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다' };
+  let f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject');
+  assert.match(f[0].message, /카본 01\(순간@10\.00\) · 대체 01\(순간@24\.80\)에 조치가 없다/);
+  assert.match(f[0].message, /구분 키/);
+  assert.match(f[0].message, /"순간@10\.00": "고친 내용/);
+  assert.equal(aestheticBlock(b, []), '맹검 기각 컷 조치 없음');
+  // 하나만 구분 키로 적으면 남은 하나가 고칠 것
+  b.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다', '순간@10.00': '상단 판을 걷어 다시 렌더했다' };
+  f = aestheticFindings(b, []);
+  assert.match(f[0].message, /대체 01\(순간@24\.80\)에 조치가 없다/);
+  assert.doesNotMatch(f[0].message, /카본 01/);
+  // 둘 다 구분 키(컷 이름 · 출처 키)로 적으면 확인할 것
+  b.prep.맹검조치 = { '순간@10.00': '상단 판을 걷어 다시 렌더했다', '대체:01': '반사는 펠트 질감이라 그대로 둔다' };
+  f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-reject');
+  assert.equal(f[0].level, '확인할 것');
+  assert.equal(aestheticBlock(b, []), null);
+  // 「카본:01」 · 「대체:01」도 받는다
+  b.prep.맹검조치 = { '카본:01': '상단 판을 걷어 다시 렌더했다', '대체:01': '반사는 펠트 질감이라 그대로 둔다' };
+  assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-reject');
+  // 맹검판단의 번호 글 하나로도 둘 다 넘기지 않는다
+  b.prep.맹검조치 = {};
+  b.prep.맹검판단 = '01번은 상단 판을 걷어 다시 렌더했다';
+  assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-lab-reject');
+});
+
+// ── 12-04 r2 교차 검수 GA2 · CA1 · GA3 · GPT 신규 P1 · Claude 신규 P2 ──
+test('r2 GA2 · CA1: 「맹검판단」은 명시적 컷 지시 꼴만 번호로 읽는다 — 서수 · 모델명 · 수량 · 날짜는 조치가 아니다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const 헛글 = [
+    '1차 맹검 기각은 유호님 확인으로 그대로 냄',
+    '제미나이 3 프로 대체 맹검도 같은 지적, 그대로 냄',
+    '후보 총 3컷을 비교하고 그대로 냈다',
+    '12. 03 유호님 확인을 받고 그대로 냈다',
+  ];
+  for (const [i, 글] of 헛글.entries()) {
+    const b = 편(`LAB_r2헛_${i}_mn_20261204`, { 브랜드: 'LAB', 맹검판단: 글 });
+    쓰기(b, 관문.기록이름, 기각둘());
+    // 01을 따로 적어 두어도 03은 이 글로 넘지 못한다
+    b.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다' };
+    const f = aestheticFindings(b, []);
+    assert.equal(f[0].code, 'aesthetic-lab-reject', 글);
+    assert.match(f[0].message, /컷 03\(순간@9\.00\)에 조치가 없다/, 글);
+    // 01도 맹검조치 없이 글만으로는 넘지 못한다
+    delete b.prep.맹검조치;
+    assert.match(aestheticFindings(b, [])[0].message, /컷 01\(순간@1\.80\) · 03\(순간@9\.00\)에 조치가 없다/, 글);
+  }
+  // 12-04 r3: 명시적 컷 지시 꼴(「03 장면」 · 「컷 3:」 · 「#03」)이어도 자유서술은 조치가 아니다 — 서수 · 횟수 · 목록 줄 오탐을 원천 차단
+  for (const [i, 글] of ['03 장면 전환을 자연스럽게 고쳤다', '03 시선이 어색하지만 그대로 둠', '01번은 상단 판을 걷었다 · 03 장면 전환을 자연스럽게 고쳤다', '컷 3: 반사는 펠트 질감이라 그대로 둔다', '#03 반사는 펠트 질감이라 그대로 둔다'].entries()) {
+    const b = 편(`LAB_r2참_${i}_mn_20261204`, { 브랜드: 'LAB', 맹검판단: 글, 맹검조치: { '01': '상단 판을 걷어 다시 렌더했다' } });
+    쓰기(b, 관문.기록이름, 기각둘());
+    const f = aestheticFindings(b, []);
+    assert.equal(f[0].code, 'aesthetic-lab-reject', 글);
+    assert.match(f[0].message, /컷 03\(순간@9\.00\)에 조치가 없다/, 글);
+  }
+});
+
+test('r3 GPT P1 #4 · #5 · #6: 「맹검판단」 자유서술만 있고 「맹검조치」가 없으면 기각 컷 모두 고칠 것', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const 글들 = ['01번은 얼굴이 선명해 유지했다. 03번 · 01번은 표정이 읽혀 유지했다.', '1차, 3차 맹검 모두 같은 지적이라 그대로 냄', '- 01: 상단 판을 걷었다\n- 03: 반사는 질감이라 둔다', '컷 01 · 컷 03 모두 고쳐 다시 렌더했다'];
+  for (const [i, 글] of 글들.entries()) {
+    const b = 편(`LAB_r3판단만_${i}_mn_20261204`, { 브랜드: 'LAB', 맹검판단: 글 });
+    쓰기(b, 관문.기록이름, 기각둘());
+    const f = aestheticFindings(b, []);
+    assert.equal(f[0].code, 'aesthetic-lab-reject', 글);
+    assert.equal(f[0].level, '고칠 것', 글);
+    assert.match(f[0].message, /컷 01\(순간@1\.80\) · 03\(순간@9\.00\)에 조치가 없다/, 글);
+    assert.equal(aestheticBlock(b, []), '맹검 기각 컷 조치 없음', 글);
+  }
+});
+
+test('r2 GA3: 숫자로 끝나는 구분 키 「대체:1」은 「대체:10」의 앞머리에 걸리지 않는다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const b = 편('LAB_r2경계_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(b, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '1', 컷: '순간@10.00' }], 낱장: [{ 번호: '1', 판정: '기각', 점수: 4, 약점: ['카본 지적'] }] });
+  쓰기(b, 관문.대체이름, { ...대체S([{ 번호: '1', 판정: '기각', 점수: 4, 약점: ['대체 지적'] }]), 화면: [{ 번호: '1', 컷: '순간@24.80' }] });
+  b.prep.맹검조치 = { '순간@10.00': '상단 판을 걷어 다시 렌더했다', '대체:10': '반사는 펠트 질감이라 그대로 둔다' };
+  let f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject');
+  assert.match(f[0].message, /대체 1\(순간@24\.80\)에 조치가 없다/);
+  b.prep.맹검조치 = { '순간@10.00': '상단 판을 걷어 다시 렌더했다', '대체:1': '반사는 펠트 질감이라 그대로 둔다' };
+  f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-reject');
+});
+
+test('r2 GPT 신규 P1 · Claude 신규 P2: 카본 · 대체가 같은 번호 · 같은 컷을 함께 기각하면 한 컷으로 합치고, 이름 없는 겹번호는 순번 키를 낸다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  // 같은 물리적 컷 — 「01」 하나나 「순간@10.00」 하나로 해소된다
+  const 같은 = 편('LAB_r2같은컷_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(같은, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@10.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['카본 지적'] }] });
+  쓰기(같은, 관문.대체이름, { ...대체S([{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['대체 지적'] }]), 화면: [{ 번호: '01', 컷: '순간@10.00' }] });
+  let f = aestheticFindings(같은, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject');
+  assert.match(f[0].message, /컷 01\(순간@10\.00\)에 조치가 없다/);
+  assert.match(f[0].message, /「맹검조치」 \{"01": "고친 내용/);
+  assert.doesNotMatch(f[0].message, /구분 키/);
+  for (const 키 of ['01', '순간@10.00']) {
+    같은.prep.맹검조치 = { [키]: '상단 판을 걷어 다시 렌더했다' };
+    f = aestheticFindings(같은, []);
+    assert.equal(f[0].code, 'aesthetic-reject', 키);
+    assert.equal(aestheticBlock(같은, []), null, 키);
+  }
+  // 한 기록 안에 같은 번호가 둘인데 컷 이름도 없으면 순번 키로 따로 받는다(표지가 비지 않는다)
+  const 이름없음 = 편('LAB_r2순번_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(이름없음, 관문.기록이름, { 만든때: 때(60_000), 빠짐: [], 낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['가'] }, { 번호: '01', 판정: '기각', 점수: 4, 약점: ['나'] }] });
+  f = aestheticFindings(이름없음, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject');
+  assert.match(f[0].message, /"카본:01#1": "고친 내용 또는 그대로 둔 까닭", "카본:01#2": "고친 내용/);
+  이름없음.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다' };
+  assert.equal(aestheticFindings(이름없음, [])[0].code, 'aesthetic-lab-reject', '번호 하나로 둘 다 넘기지 않는다');
+  이름없음.prep.맹검조치 = { '카본:01#1': '상단 판을 걷어 다시 렌더했다', '카본:01#2': '반사는 펠트 질감이라 그대로 둔다' };
+  assert.equal(aestheticFindings(이름없음, [])[0].code, 'aesthetic-reject');
+});
+
+// ── 12-04 r3 GPT P1 #7: 비어 있지 않은 컷 이름이 같으면 번호가 달라도 한 물리적 컷이다 ──
+test('r3 GPT P1 #7: 카본 01(순간@10.00)과 대체 02(순간@10.00)는 한 컷 — 01 · 02 · 순간@10.00 어느 키로도 해소된다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const 만들기 = (name) => {
+    const b = 편(name, { 브랜드: 'LAB' });
+    쓰기(b, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@10.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['카본 지적'] }] });
+    쓰기(b, 관문.대체이름, { ...대체S([{ 번호: '02', 판정: '기각', 점수: 4, 약점: ['대체 지적'] }]), 화면: [{ 번호: '02', 컷: '순간@10.00' }] });
+    return b;
+  };
+  const b = 만들기('LAB_r3같은이름_mn_20261204');
+  let f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject');
+  assert.match(f[0].message, /컷 01\/02\(순간@10\.00\)에 조치가 없다/, '두 장이 아니라 한 컷으로 센다');
+  for (const 키 of ['01', '02', '1', '순간@10.00']) {
+    b.prep.맹검조치 = { [키]: '상단 판을 걷어 다시 렌더했다' };
+    f = aestheticFindings(b, []);
+    assert.equal(f[0].code, 'aesthetic-reject', 키);
+    assert.equal(aestheticBlock(b, []), null, 키);
+  }
+});
+
+test('r3 GPT P1 #7: 합친 컷의 번호가 다른 물리적 컷과 겹치면 그 번호는 빼고 컷 이름 · 출처 키만 받는다', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const b = 편('LAB_r3겹번호합침_mn_20261204', { 브랜드: 'LAB' });
+  // 카본 01=순간@10.00, 카본 02=순간@20.00 · 대체 02=순간@10.00 → 순간@10.00은 01 · 02, 순간@20.00은 02 — 02가 겹친다
+  쓰기(b, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@10.00' }, { 번호: '02', 컷: '순간@20.00' }],
+    낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['가'] }, { 번호: '02', 판정: '기각', 점수: 4, 약점: ['나'] }] });
+  쓰기(b, 관문.대체이름, { ...대체S([{ 번호: '02', 판정: '기각', 점수: 4, 약점: ['다'] }]), 화면: [{ 번호: '02', 컷: '순간@10.00' }] });
+  b.prep.맹검조치 = { '02': '상단 판을 걷어 다시 렌더했다' };
+  let f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-lab-reject', '겹친 번호 02 하나로는 어느 컷도 넘지 못한다');
+  b.prep.맹검조치 = { '01': '상단 판을 걷어 다시 렌더했다', '카본:02': '반사는 펠트 질감이라 그대로 둔다' };
+  f = aestheticFindings(b, []);
+  assert.equal(f[0].code, 'aesthetic-reject', '겹치지 않은 01 · 유일한 출처 키 카본:02');
+  b.prep.맹검조치 = { '순간@10.00': '상단 판을 걷어 다시 렌더했다', '순간@20.00': '반사는 펠트 질감이라 그대로 둔다' };
+  assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-reject', '컷 이름으로');
+});
+
+// ── 12-04 r4 GPT P1: 겹침이 없어도 출처 키(「카본:01」)로 조치를 받는다 ──
+test('r4 GPT P1: 카본 01 단독 기각은 「카본:01」 키로도 해소된다(번호 · 컷 이름과 함께)', (t) => {
+  권고(t);
+  const 편 = 판(t);
+  const b = 편('LAB_r4출처키_mn_20261204', { 브랜드: 'LAB' });
+  쓰기(b, 관문.기록이름, { 만든때: 때(-60_000), 빠짐: [], 화면: [{ 번호: '01', 컷: '순간@10.00' }], 낱장: [{ 번호: '01', 판정: '기각', 점수: 4, 약점: ['카본 지적'] }] });
+  assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-lab-reject');
+  for (const 키 of ['카본:01', '01', '순간@10.00']) {
+    b.prep.맹검조치 = { [키]: '구도를 바꿔 다시 렌더했다' };
+    assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-reject', 키);
+    assert.equal(aestheticBlock(b, []), null, 키);
+  }
+  b.prep.맹검조치 = { '대체:01': '구도를 바꿔 다시 렌더했다' };
+  assert.equal(aestheticFindings(b, [])[0].code, 'aesthetic-lab-reject', '다른 출처 키는 아니다');
+});

@@ -303,18 +303,18 @@ test('인사 카드 — 그림 · 목소리가 없는 MX 판본은 「인사카�
     편('LAB_가_mn_20261031');
     편('LAB_나_mn_20261101', { greet: ['MX.jpg', 'MX.wav', 'pop.wav'] });
     편('LAB_다_mn_20261102', { greeting: false });
-    const 원장3 = { accounts: { ...원장.accounts, 'lab-mx-youtube': { countryCode: 'MX', language: 'es-MX' } } };
+    const 원장3 = { accounts: { ...원장.accounts, 'lab-mx-youtube': { countryCode: 'MX', language: 'es-MX' }, 'lab-jp-youtube': { countryCode: 'JP', language: 'ja' } } };
     const v = (ready, why) => ({ ready, why });
     const t = {
       from: '2026-11-14', days: 5,
       versions: {
-        'LAB_가_mn_20261031': { MX: v(false, '뜻 검수 전'), BR: v(false, '뜻 검수 전') },
-        'LAB_나_mn_20261101': { BR: v(false, '뜻 검수 전') },
+        'LAB_가_mn_20261031': { MX: v(false, '뜻 검수 전'), JP: v(false, '뜻 검수 전') },
+        'LAB_나_mn_20261101': { JP: v(false, '뜻 검수 전') },
         'LAB_다_mn_20261102': {},
       },
       cells: [
         cell('lab-mx-youtube', '2026-11-14T13:00:00-06:00', 못듦('MX', 3)),
-        cell('lab-br-youtube', '2026-11-14T13:00:00-03:00', 못듦('BR', 3)),
+        cell('lab-jp-youtube', '2026-11-14T13:00:00+09:00', 못듦('JP', 3)),
       ],
     };
     const 원본3 = new Map([...원본들].filter(([p]) => ['LAB_가_mn_20261031', 'LAB_나_mn_20261101', 'LAB_다_mn_20261102'].includes(p)));
@@ -329,9 +329,9 @@ test('인사 카드 — 그림 · 목소리가 없는 MX 판본은 「인사카�
     assert.equal(있음.인사카드없음, undefined, '그림 · 목소리가 있으면 붙이지 않는다');
     assert.match(있음.다음, /^글부터/);
     assert.equal(of('LAB_다_mn_20261102', 'MX').인사카드없음, undefined, '인사 기능이 없는 옛 편은 보지 않는다');
-    assert.ok(out.줄.filter((r) => r.키 === 'BR').every((r) => r.인사카드없음 === undefined && !/인사 카드/.test(r.다음)), '인사 나라가 아닌 키는 그대로');
-    // 줄 차례 · 상한 · 반환 키는 그대로(브라질 칸 UTC 16시가 멕시코 칸 UTC 19시보다 이르다)
-    assert.deepEqual(out.줄.map((r) => `${r.편.split('_')[1]}/${r.키}`), ['가/BR', '가/MX', '나/BR', '나/MX', '다/BR', '다/MX']);
+    assert.ok(out.줄.filter((r) => r.키 === 'JP').every((r) => r.인사카드없음 === undefined && !/인사 카드/.test(r.다음)), '인사 나라가 아닌 키는 그대로');
+    // 줄 차례 · 상한 · 반환 키는 그대로(일본 칸 UTC 4시가 멕시코 칸 UTC 19시보다 이르다 — BR은 12-03부터 인사 나라라 인사 나라 아닌 키는 JP로 본다)
+    assert.deepEqual(out.줄.map((r) => `${r.편.split('_')[1]}/${r.키}`), ['가/JP', '가/MX', '나/JP', '나/MX', '다/JP', '다/MX']);
     assert.deepEqual(Object.keys(out).sort(), ['기다림', '남은', '원본없음', '재고모자람', '줄', '첫판전', '키없음'].sort());
     // 시험용 점검기를 바꿔 끼울 수 있다 — 그림이 있다고 하면 붙이지 않는다
     const 다있음 = 할일({ 표: t, 원장: 원장3, 원본들: 원본3, 상한: 10, 폴더: dir, 인사점검: () => ({ runtimeReady: true, missingFiles: [] }) });
@@ -434,7 +434,9 @@ test('원고가 없는 플랫폼(12-03) — NP 판본에 페이스북 원고만 
       cell('lab-youtube', '2026-12-04T13:00:00+09:00', 'MN 판본이 검수를 넘긴 이야기 원본 없음 — MN 판본이 아직 못 듦 1편(youtube 원고 없음)', { whyCode: 'version' }),
     ],
   };
-  const out = 할일({ 표: t, 원장: 원장4, 원본들: 원본4, 상한: 10 });
+  // 이 시험은 플랫폼 원고만 본다 — NP · UZ가 12-03부터 인사 나라라, 실제 저장소 와요 편의 인사 그림 유무와 떼어 놓는다(인사 카드는 「인사 카드」 시험들이 본다)
+  const 인사다있음 = () => ({ runtimeReady: true, missingFiles: [] });
+  const out = 할일({ 표: t, 원장: 원장4, 원본들: 원본4, 상한: 10, 인사점검: 인사다있음 });
   const of = (편, 키) => out.줄.find((r) => r.편 === 편 && r.키 === 키);
 
   const np = of(와요, 'NP');
@@ -464,7 +466,47 @@ test('원고가 없는 플랫폼(12-03) — NP 판본에 페이스북 원고만 
   // platforms를 모르는 옛 출력 — 든 판본은 후보가 아니다(옛 셈 그대로)
   const 옛 = JSON.parse(JSON.stringify(t));
   for (const vs of Object.values(옛.versions)) for (const v of Object.values(vs)) delete v.platforms;
-  const old = 할일({ 표: 옛, 원장: 원장4, 원본들: 원본4, 상한: 10 });
+  const old = 할일({ 표: 옛, 원장: 원장4, 원본들: 원본4, 상한: 10, 인사점검: 인사다있음 });
   assert.equal(old.줄.some((r) => r.편 === 와요), false);
   assert.deepEqual(old.줄.filter((r) => r.키 === 'UZ').map((r) => r.편), [나], 'UZ는 판본이 아예 없는 편(나)만 남는다');
+});
+// 12-03 인사 나라 확장 — VN · NP · UZ · BR 판본도 인사 기능이 있는 편에 그 키 그림 · 목소리가 없으면 그 키 제작 명령을 앞에 붙인다(인사 나라가 아닌 JP는 그대로)
+test('인사 카드 5개국 확장(12-03) — VN · NP · UZ · BR 판본에 그 키 그림 · 목소리가 없으면 「인사카드없음」과 --키 <KEY> 제작 명령, 다 있는 키 · JP는 그대로', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), '판본할일-다섯-'));
+  try {
+    const piece = 'LAB_가_mn_20261031';
+    const film = path.join(dir, piece, 'remotion', 'src', 'film');
+    fs.mkdirSync(film, { recursive: true });
+    fs.writeFileSync(path.join(film, 'Greeting.tsx'), '// 인사\n');
+    const greet = path.join(dir, piece, 'remotion', 'public', 'greet');
+    fs.mkdirSync(greet, { recursive: true });
+    for (const f of ['MX.jpg', 'MX.wav', 'BR.jpg', 'BR.wav', 'pop.wav']) fs.writeFileSync(path.join(greet, f), f);
+    const 키들 = ['VN', 'NP', 'UZ', 'BR', 'MX', 'JP'];
+    const 말 = { VN: 'vi', NP: 'ne', UZ: 'uz', BR: 'pt-BR', MX: 'es-MX', JP: 'ja' };
+    const 시간대 = { VN: '+07:00', NP: '+05:45', UZ: '+05:00', BR: '-03:00', MX: '-06:00', JP: '+09:00' };
+    const 원장6 = { accounts: Object.fromEntries(키들.map((k) => [`lab-${k.toLowerCase()}-youtube`, { countryCode: k, language: 말[k] }])) };
+    const t = {
+      from: '2026-12-04', days: 5,
+      versions: { [piece]: Object.fromEntries(키들.map((k) => [k, { ready: false, why: '뜻 검수 전' }])) },
+      cells: 키들.map((k) => cell(`lab-${k.toLowerCase()}-youtube`, `2026-12-04T13:00:00${시간대[k]}`, 못듦(k, 1))),
+    };
+    const 원본6 = new Map([[piece, 원본들.get(piece)]]);
+    const out = 할일({ 표: t, 원장: 원장6, 원본들: 원본6, 상한: 10, 폴더: dir });
+    const of = (k) => out.줄.find((r) => r.키 === k);
+    assert.deepEqual(out.줄.map((r) => r.키).sort(), [...키들].sort(), '여섯 키 모두 줄에 선다');
+    for (const k of ['VN', 'NP', 'UZ']) {
+      assert.equal(of(k).인사카드없음, true, k);
+      assert.deepEqual(of(k).빠진인사파일, [`${k}.jpg`, `${k}.wav`], `${k} — pop.wav는 있다`);
+      assert.match(of(k).다음, new RegExp(`^인사 카드 없음 → node tools/인사카드자동\\.js --편 \\S*${piece} --키 ${k} --말 "<낱말>" --로마자 "<로마자>" --실행 뒤 `));
+    }
+    for (const k of ['BR', 'MX', 'JP']) assert.equal(of(k).인사카드없음, undefined, `${k}는 그대로(BR · MX는 그림 · 목소리가 있고 JP는 인사 나라가 아니다)`);
+    // BR 그림이 빠지면 BR도 붙는다
+    fs.rmSync(path.join(greet, 'BR.jpg'));
+    const br = 할일({ 표: t, 원장: 원장6, 원본들: 원본6, 상한: 10, 폴더: dir }).줄.find((r) => r.키 === 'BR');
+    assert.equal(br.인사카드없음, true);
+    assert.deepEqual(br.빠진인사파일, ['BR.jpg']);
+    assert.match(br.다음, /--키 BR /);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

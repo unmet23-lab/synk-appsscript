@@ -88,6 +88,11 @@
  *      (고칠 것 → 확인할 것). agy 없음 · 몫 · 로그인 · 답 꼴 · 자가 검증 불통은 확인할 것 한 줄로 내려 게시를 멈추지 않는다. 목소리 wav 묶음 지문(또는 영상 SHA-256) ·
  *      기준 지문 · 모델 · 스키마 판(4)이 같으면 게시/오디오청취.json의 판정을 다시 쓴다. 끄기: --오디오청취건너뛰기 · SYNK_오디오청취=끔.
  *      — 12-02 유호님 「최근 올라간 lab 계정들 보면 속도가 너무 늦어지면서 음성이 너무 이상해졌거든?」: 숫자로 재는 ④ · ⑭ · ⑰ · ㉔가 모두 넘긴 소리였다
+ *   ㉖ LAB 이야기 짜임(12-03, tools/lib/LAB이야기관문.js) — LAB 이야기 원본(편 폴더 날짜 12-04부터, 노래 · 퀴즈 뺌)의 기획.md 칸표를 S74 「더 먹어」 짜임으로 센다:
+ *      8~16칸 · 칸마다 새로 일어나는 일 · 이야기 칸 3.5초 안 · 1번 칸 3.2초 안과 「첫 2초」 · 크기 2종 넘게와 같은 크기 3연속 금지 · 「재미가 나는 초와 장면」
+ *      초 표기 셋 넘게(3단 쌓임) · 요약 카드 아닌 끝과 반전 · 끝 새 사건 근거 · 사건 효과음 두 곳 넘게(한 곳이면 확인할 것). 어기면 고칠 것.
+ *      일부러 다르게 짠 자리는 준비.json 「이야기판단」 {"<code 또는 전체>": "까닭"}. 그림 굽기 전에는 node tools/lib/LAB이야기관문.js <편 폴더>로 먼저 본다
+ *      — 12-03 유호님 「끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」
  *
  * 「고칠 것」은 올리기 전에 꼭 고칠 것(서버·API가 거절하거나 기준을 어김), 「확인할 것」은 기계가 확신하지 못해 눈으로 볼 것이다.
  * 결과는 그 편 게시/준비.json의 「검사」 칸에 남긴다(--저장안함이면 안 남김). 영상마다 크기·수정 시각·SHA-256을 같이 적어 두어,
@@ -116,6 +121,7 @@ const { finalCutFindings, 까닭관문, 글자까닭올림 } = require('./lib/�
 const { mnPickFindings } = require('./lib/몽골고르기관문.js');
 const { rightWrongFindings } = require('./lib/맞음틀림관문.js');
 const { screenTextFindings } = require('./lib/화면글관문.js');
+const { storyFindings } = require('./lib/LAB이야기관문.js');
 const T = require('./lib/계정시간.js');
 const 돌림표 = require('./돌림표.js');
 const 장부 = require('./게시장부.js');
@@ -1327,6 +1333,8 @@ async function run(dir, opts = {}) {
   findings.push(...closedFindings(bundle, plates, { posted }));
   findings.push(...mnPickFindings(bundle, plates));
   findings.push(...rightWrongFindings(bundle));
+  // ㉖ LAB 이야기 짜임(12-03) — 12-04부터 만든 LAB 이야기 원본의 기획.md 칸표(칸 수 · 늘어짐 · 앵글 · 3단 쌓임 · 끝 새 사건 · 사건 소리)
+  findings.push(...storyFindings(bundle));
   // 그림 검사 기록(11-11 Fable 5.2 끝 판 검수 P2-11) — 게시/그림검사.json이 있는 편만 본다: 「다시 굽기」로 나온 그림을 판단 없이 썼거나, 검사 뒤 그림이
   // 바뀌었거나, 답이 빠진 기록이면 확인할 것으로 보인다(막지는 않는다 — 결과가 문서에만 있고 도구 · 관문이 모르던 것을 보이게 한다).
   try {

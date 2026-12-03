@@ -264,13 +264,24 @@ function 끝말줄(name, r, prep, where, 길이) {
 // 영상 하나의 결과 → 걸림 줄. 올리기 전 검사 ㉓과 이해 시험 전 검사가 같은 등급을 쓴다
 function 결과줄(r, prep, hardOk, where) {
   if (r.못잼) return [{ level: LOOK, code: 'screen-text-unmeasured', where, message: `화면 글 시간을 못 쟀다 — ${r.못잼}` }];
-  return 모으기(r.걸림 || []).map((h) => {
+  return [...모으기(r.걸림 || []).map((h) => {
     const why = reasonFor(prep, h);
     const hard = hardOk && h.심함 && HARD.has(h.항목) && !why;
     const 열쇠 = h.항목 === '새낱말' ? [`"새낱말": "까닭"`] : 물을때(h).map((t) => `"${h.항목}@${t}": "까닭"`);
     const tail = why ? ` · 「화면글판단」: ${why}` : ` — ${HOW[h.항목] || '눈으로 본다'}${hardOk && h.심함 && HARD.has(h.항목) ? `. 일부러 둔 자리면 준비.json 「화면글판단」 {${열쇠.join(', ')}}` : ''}`;
     return { level: hard ? FIX : LOOK, code: `screen-text-${h.항목}`, where, message: `${줄글(h)}${tail}` };
-  });
+  }), ...자막튐줄(r, prep, where)];
+}
+
+// 자막튐(12-03, 권고) — 아래 자막 자리에서 잇달아 뜬 자막의 높이가 120px 넘게 튄 자리를 영상마다 확인할 것 한 줄로(막지 않는다).
+// 판정은 tools/lib/화면글판정.js 자막튐. 일부러 옮긴 편(말풍선을 말한 사람 곁에 다는 편 등)은 「화면글판단」 {"자막튐": "까닭"}을 붙여 둔다
+function 자막튐줄(r, prep, where) {
+  const 튐 = Array.isArray(r.자막튐) ? r.자막튐 : [];
+  if (!튐.length) return [];
+  const why = reasonFor(prep || {}, { 항목: '자막튐' });
+  const 자리 = 튐.slice(0, 3).map((j) => `${Number(j.초).toFixed(1)}초 ${j.앞y}→${j.y}px`).join(' · ');
+  const tail = why ? ` · 「화면글판단」: ${why}` : ' — 말자막은 편 내내 한 자리(세로 1920 판 가운데 높이 64% · 1228px)에 둔다. 가림을 피한다고 그 컷만 옮기지 말고 그 컷 그림을 고친다(슬롭 점검표 44 · 코믹 A 자막 본보기_자막_20261203)';
+  return [{ level: LOOK, code: 'screen-text-자막튐', where, message: `아래 자막 높이가 ${튐.length}번 120px 넘게 튄다(${자리}${튐.length > 3 ? ' …' : ''})${tail}` }];
 }
 
 // ── 이해 시험 전(11-23 유호님 「2번: 렌더 직후 먼저」) ──
@@ -326,4 +337,4 @@ function 시험전검사(file, { 언어 = null, run = runTool, 기록폴더 = �
   }
 }
 
-module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, END_FROM, BRANDS, HARD, 남길못잼 };
+module.exports = { screenTextFindings, applies, reasonFor, 모으기, 결과줄, 자막튐줄, 배우는말줄, 끝말줄, 편폴더, 시험전검사, FROM, FIX_FROM, PACE_FROM, END_FROM, BRANDS, HARD, 남길못잼 };

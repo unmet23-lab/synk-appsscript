@@ -28,6 +28,7 @@
  * 올리기 전 검사(tools/올리기전검사.js)가 「고칠 것」 없이 끝났고 그 뒤 영상이 바뀌지 않았어야 등록한다.
  * 11-13부터 SNS 두 브랜드(synkbrief · yuhobuilds, 슬롯 11-14부터) 편은 최종 확인(컷 전수) 통과 기록(게시/최종확인.json — tools/최종확인.js)이 있고
  * 그 뒤 영상이 그대로여야 등록한다. 14시 게시 회차가 그 확인 없이 여섯 편을 승인 · 예약했던 일(11-13) 때문이다.
+ * 12-04부터 LAB도 새 원본(편 폴더 날짜 20261204 이후)만 같은 관문에 든다 — 원본 판 영상 기준이고, 그 앞 원본과 나라 판본 판의 기록은 보지 않는다.
  * 서버가 아직 못 보내는 칸이 있으면 그 판은 등록하지 않는다: 유튜브 언어 칸(서버 옵션 language — 다음 회사 릴리스), 인스타 AI 정보 표시(madeWithAi),
  * 인스타 첫 댓글(서버가 못 단다 — 캡션에 넣는다). 각각 --언어없이 · --AI표시없이 · --첫댓글빼고로 알고 넘길 수 있다.
  * 유튜브 고정 댓글과 표지 그림은 서버가 못 한다 — 게시결과.json 「후속」에 남긴다. 고정 댓글은 그날 20:52 스레드 예약 작업이 ego로 달고(11-03), 표지는 첫 화면. 인스타 표지는 판의 「표지시각」(초)이 있으면 그 장면.
@@ -238,7 +239,7 @@ function planBundle(bundle, workspace, opts = {}) {
   const channels = workspace.channels || [];
   const rows = [];
   const fileChecks = new Map();
-  // 11-13 최종 확인(컷 전수) 관문 — SNS 두 브랜드 편은 통과 기록이 있고 그 뒤 영상이 그대로여야 등록한다(tools/lib/최종확인.js)
+  // 11-13 최종 확인(컷 전수) 관문 — SNS 두 브랜드 편(12-04부터 LAB 새 원본도)은 통과 기록이 있고 그 뒤 영상이 그대로여야 등록한다(tools/lib/최종확인.js)
   const finalProblem = 최종확인.problem(bundle);
   let results = [], resultsProblem = null;
   try { results = resultRows(bundle); } catch (error) { resultsProblem = error.message; }
@@ -739,7 +740,7 @@ function readyFolders(root) {
     try {
       const prep = 묶음.readJson(path.join(dir, '게시', '준비.json'));
       if (prep.작업실등록 === true && READY_STATE.test(String(prep.상태 || '')) && prep.검사 && prep.검사.결과 !== '고칠 것'
-        && !(최종확인.required(prep) && !최종확인.OPEN.has(최종확인.read({ dir })?.결과))) out.push(dir); // 최종 확인 전 편은 대기열에 넣지 않는다(11-13)
+        && !(최종확인.required(prep, dir) && !최종확인.OPEN.has(최종확인.read({ dir })?.결과))) out.push(dir); // 최종 확인 전 편은 대기열에 넣지 않는다(11-13 · LAB은 12-04 새 원본부터)
     } catch { /* 깨진 준비.json은 건너뛴다 — 예약큐가 보인다 */ }
   }
   return out;

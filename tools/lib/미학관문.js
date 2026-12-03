@@ -330,6 +330,7 @@ function 내력보기(기록, 누구, add) {
 const 짧은까닭 = {
   'aesthetic-missing': '미학 맹검 없음', 'aesthetic-cross-missing': '타사 미학 맹검 없음', 'aesthetic-stale': '맹검 뒤 영상 바뀜', 'aesthetic-incomplete': '맹검 답 빠짐', 'aesthetic-reject': '맹검 기각',
   'aesthetic-unverified': '맹검 막힘 · 대체 맹검 없음', 'aesthetic-swap': '맹검 눈 셋 다 막힘 — 예비편', 'aesthetic-eye': '시각 대체 눈 아님', 'aesthetic-order': '카본 맹검 기록 없음',
+  'aesthetic-lab-reject': '맹검 기각 컷 조치 없음',
 };
 function 막음까닭(bundle, videoFiles, opts = {}) {
   const fix = 막음판정(bundle, videoFiles, opts).filter((f) => f.level === FIX);
@@ -388,13 +389,134 @@ function 권고판정(bundle) {
   return findings;
 }
 
-// 밖에서 부르는 판정 — 스위치는 부를 때마다 읽는다(시험에서 켰다 껐다 할 수 있게)
-function aestheticFindings(bundle, videoFiles = [], opts = {}) {
-  return 막음모드() ? 막음판정(bundle, videoFiles, opts) : 권고판정(bundle);
+// ── 12-04 LAB 새 편: 기각 컷 1회 조치(12-03 유호님 「전부 진행해줘 … 끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」) ──
+// 11-12 권고로 바꾼 뒤 기각 목록이 확인할 것 한 줄로만 남아, 지적을 읽고 고쳤는지 · 왜 그대로 냈는지가 어디에도 없이 지나갔다
+// (12-02 「사진 좀 찍어 주세요」 기각 4장도 확인할 것 그대로 나갔다). 그래서 편 폴더 날짜가 LAB_REJECT_FIX_FROM 이후인 LAB 편은
+// 기각 컷마다 한 번 조치를 적어야 한다 — 준비.json 「맹검조치」 {"<컷 번호>": "<고친 내용 또는 그대로 둔 까닭(5자 이상)>"}.
+// 컷 번호는 낱장 번호(「01」 · 「1」 모두 받는다), 컷 이름(「순간@24.80」), 출처 키(「카본:01」)다. 키가 정확히 같을 때만 받는다.
+// 12-04 r3: 자유서술 「맹검판단」에서 컷 번호를 짐작하던 길은 없앴다 — 서수 · 횟수 · 접두사 · 목록 줄이 번호로 잘못 읽혀 조치 없는 컷이 넘어갔다.
+// 모두 적혔으면 확인할 것으로 내린다 — 다시 맹검하지 않는다(무한 재맹검 금지, 고친 판은 최종 확인 컷 전수에서 눈으로 본다).
+// 하나라도 빠지면 고칠 것(aesthetic-lab-reject). 그 앞 LAB 편과 synkbrief · yuhobuilds는 11-12 권고 그대로다. 제미나이 편집 편(타사 대체 기록)도 같은 규칙이다.
+const LAB_REJECT_FIX_FROM = '20261204';
+const 조치글자 = 5;
+const 숫자만 = (s) => (/^\d+$/.test(String(s).trim()) ? String(Number(String(s).trim())) : null);
+const 조치글 = (v) => (typeof v === 'string' ? v.trim() : '');
+function 기각조치대상(bundle) {
+  return bundle?.prep?.브랜드 === 'LAB' && 편날짜(bundle?.dir) >= LAB_REJECT_FIX_FROM;
 }
-// 예약 큐 · 14시 게시가 한 줄로 보이는 까닭 — 권고에서는 늘 null(막지 않는다), 막음이면 옛 고칠 것 까닭
-function aestheticBlock(bundle, videoFiles, opts = {}) {
-  return 막음모드() ? 막음까닭(bundle, videoFiles, opts) : null;
+// 이 컷의 표지(번호 · 컷 이름 · 출처 키) 가운데 하나와 정확히 같은 「맹검조치」 키가 5자 이상 글을 가졌나 → 그 글(없으면 '')
+// 번호는 앞 0만 무시한다(「1」 = 「01」). 12-03 교차 검수 GA3: 다른 컷과 겹친 번호는 표지에 넣지 않으므로 그 번호 키로는 넘지 못한다
+function 컷조치(prep, 표지들) {
+  const 표 = prep?.맹검조치 && typeof prep.맹검조치 === 'object' && !Array.isArray(prep.맹검조치) ? prep.맹검조치 : {};
+  for (const [k, v] of Object.entries(표)) {
+    const 키 = String(k).trim();
+    const 같음 = 표지들.some((s) => s === 키 || (숫자만(s) && 숫자만(s) === 숫자만(키)));
+    if (같음 && [...조치글(v)].length >= 조치글자) return 조치글(v);
+  }
+  return '';
+}
+// 권고 줄 가운데 기각 줄을 LAB 새 편 규칙으로 고친다 — 조치가 빠진 컷이 있으면 고칠 것, 모두 적혔으면 확인할 것(조치 글을 붙인다)
+function 기각조치올림(bundle, findings, 목록들) {
+  if (!기각조치대상(bundle)) return findings;
+  const 기각 = 목록들.flatMap(({ 낱장, 기록, 출처 }) => {
+    const 컷 = 컷맵(기록);
+    return 배열(낱장).filter((x) => x && x.판정 === '기각').map((x) => ({ x, 컷: 컷.get(String(x.번호)) || null, 출처: 출처 || '카본' }));
+  });
+  if (!기각.length) return findings;
+  const 번호키 = (번호) => 숫자만(번호) ?? String(번호 ?? '');
+  // 물리적 컷 하나로 합친다 — 비어 있지 않은 컷 이름이 같으면 번호가 달라도(카본 01 · 대체 02가 모두 「순간@10.00」) 같은 컷이다(12-04 r3 GPT P1 #7).
+  // 컷 이름이 없는 낱장은 따로 둔다(번호만으로는 같은 컷인지 모른다)
+  const 합침 = [];
+  for (const k of 기각) {
+    const 쌍 = { 출처: k.출처, 번호: String(k.x.번호 ?? '') };
+    const 같은 = k.컷 && 합침.find((o) => o.컷 === k.컷);
+    if (같은) {
+      if (!같은.출처들.includes(k.출처)) 같은.출처들.push(k.출처);
+      같은.출처 = 같은.출처들.join(' · ');
+      if (쌍.번호 && !같은.번호들.includes(쌍.번호)) 같은.번호들.push(쌍.번호);
+      같은.쌍들.push(쌍);
+      continue;
+    }
+    합침.push({ ...k, id: 합침.length, 출처들: [k.출처], 번호들: 쌍.번호 ? [쌍.번호] : [], 쌍들: [쌍] });
+  }
+  // 번호마다 그 번호를 가진 물리적 컷 — 둘 이상이면 그 번호로는 어느 컷인지 모른다(GA3)
+  const 무리 = new Map();
+  for (const k of 합침) for (const n of new Set(k.번호들.map(번호키))) { if (!무리.has(n)) 무리.set(n, []); 무리.get(n).push(k.id); }
+  const 겹친번호 = (n) => (무리.get(번호키(n)) || []).length > 1;
+  const 무리컷 = (n) => (무리.get(번호키(n)) || []).map((id) => 합침[id]);
+  const 겹침 = (k) => k.번호들.some(겹친번호);
+  // 겹치지 않은 번호 · 컷 이름 · 출처 키(겹치지 않은 번호는 늘, 겹친 번호는 무리 안에서 유일할 때). 그것도 없으면 「카본:01#2」 순번 키(표지가 비지 않게)
+  const 표지of = (k) => {
+    const 표 = [...k.번호들.filter((n) => !겹친번호(n)), ...(k.컷 ? [k.컷] : [])];
+    for (const { 출처, 번호 } of k.쌍들) {
+      if (!번호) continue;
+      if (!겹친번호(번호)) { 표.push(`${출처}:${번호}`); continue; } // 겹침이 없어도 출처 키(「카본:01」)를 받는다(r4 GPT P1)
+      const 같은무리 = 무리컷(번호);
+      if (같은무리.filter((o) => o.쌍들.some((q) => q.출처 === 출처 && 번호키(q.번호) === 번호키(번호))).length === 1) 표.push(`${출처}:${번호}`);
+    }
+    if (!표.length) {
+      const 같은무리 = 무리컷(k.x.번호);
+      표.push(`${k.출처들[0]}:${k.x.번호}#${같은무리.filter((o) => o.출처들[0] === k.출처들[0]).findIndex((o) => o.id === k.id) + 1}`);
+    }
+    return [...new Set(표)];
+  };
+  const 결과 = 합침.map((k) => ({ ...k, 조치: 컷조치(bundle.prep, 표지of(k)) }));
+  const 빠짐 = 결과.filter((k) => !k.조치);
+  const 이름 = (k) => `${겹침(k) ? `${k.출처} ` : ''}${k.번호들.join('/') || k.x.번호}${k.컷 ? `(${k.컷})` : ''}`;
+  const out = findings.filter((f) => f.code !== 'aesthetic-reject');
+  const 원줄 = findings.filter((f) => f.code === 'aesthetic-reject').map((f) => f.message).join(' · ');
+  if (빠짐.length) {
+    const 열쇠 = 빠짐.map((k) => `"${겹침(k) ? 표지of(k)[0] : k.번호들[0] ?? k.x.번호}": "고친 내용 또는 그대로 둔 까닭"`).join(', ');
+    const 구분글 = 빠짐.some(겹침)
+      ? ` 카본 · 대체 기록이 같은 번호로 다른 컷을 기각했으면 번호(「01」) 하나로 둘 다 넘기지 않는다 — 컷마다 구분 키(컷 이름 「순간@10.00」 또는 「카본:01」 · 「대체:01」)로 따로 적는다.`
+      : '';
+    const 판단만 = 조치글(bundle.prep?.맹검판단) ? ' 「맹검판단」 글은 컷 조치로 세지 않는다 — 「맹검조치」 객체에 컷 키마다 적는다.' : '';
+    out.unshift({ level: FIX, code: 'aesthetic-lab-reject', where: '미학 맹검', message: `LAB 새 편(${LAB_REJECT_FIX_FROM.slice(4, 6)}-${LAB_REJECT_FIX_FROM.slice(6)}부터)의 맹검 「기각」 컷 ${빠짐.map(이름).join(' · ')}에 조치가 없다 — 지적대로 고쳐 다시 렌더했거나 그대로 둘 까닭을 준비.json 「맹검조치」 {${열쇠}}에 컷마다 적는다(5자 이상 · 다시 맹검하지 않는다 · 고친 판은 최종 확인 컷 전수에서 본다).${구분글}${판단만} ${원줄}` });
+  } else {
+    out.unshift({ level: LOOK, code: 'aesthetic-reject', where: '미학 맹검', message: `${원줄} · 「맹검조치」: ${결과.map((k) => `${이름(k)} ${짧게글(k.조치, 40)}`).join(' · ')}` });
+  }
+  return out;
 }
 
-module.exports = { aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };
+// 권고 판정에 LAB 새 편 기각 조치를 얹는다 — 권고판정이 본 낱장 목록(카본 · 받은 대체 눈)을 그대로 쓴다
+function 권고판정과조치(bundle) {
+  const findings = 권고판정(bundle);
+  if (!기각조치대상(bundle) || !findings.some((f) => f.code === 'aesthetic-reject')) return findings;
+  return 기각조치올림(bundle, findings, 권고목록(bundle));
+}
+// 권고판정이 기각을 센 기록들 — 권고판정과 같은 거름(제미나이 편집 편은 타사 대체 기록만, 아니면 카본 + 같은 때나 뒤에 만든 받은 대체 눈)
+function 권고목록(bundle) {
+  const P파일 = path.join(bundle.dir, '게시', 기록이름), S파일 = path.join(bundle.dir, '게시', 대체이름);
+  const P = 읽기(P파일), S = 읽기(S파일);
+  const 참여회사 = 편집참여회사들(bundle);
+  if (제미나이편집인가(bundle)) {
+    if (!S) return [];
+    const 눈 = String(S.눈 || '').toLowerCase();
+    if (!대체눈.includes(눈)) return [];
+    const 눈소속 = 눈회사(눈);
+    if (눈소속 && 참여회사.has(눈소속)) return [];
+    return [{ 낱장: S.낱장, 기록: S, 출처: '대체' }];
+  }
+  const 목록 = [];
+  if (P) 목록.push({ 낱장: P.낱장, 기록: P, 출처: '카본' });
+  if (S && (!P || 만든때of(S, S파일) + 1000 >= 만든때of(P, P파일))) {
+    const S눈 = String(S.눈 || '').toLowerCase();
+    if (대체눈.includes(S눈) && !참여회사.has(눈회사(S눈))) 목록.push({ 낱장: S.낱장, 기록: S, 출처: '대체' });
+  }
+  return 목록;
+}
+
+// 밖에서 부르는 판정 — 스위치는 부를 때마다 읽는다(시험에서 켰다 껐다 할 수 있게)
+function aestheticFindings(bundle, videoFiles = [], opts = {}) {
+  return 막음모드() ? 막음판정(bundle, videoFiles, opts) : 권고판정과조치(bundle);
+}
+// 예약 큐 · 14시 게시가 한 줄로 보이는 까닭 — 막음이면 옛 고칠 것 까닭. 권고에서는 막지 않지만, 12-04 이후 LAB 편의 조치 없는 기각 컷
+// (aesthetic-lab-reject)은 올리기 전 검사와 같이 예약 큐 · 14시 게시도 막는다(12-03 교차 검수 GA1). 그 밖에는 null.
+function aestheticBlock(bundle, videoFiles, opts = {}) {
+  if (막음모드()) return 막음까닭(bundle, videoFiles, opts);
+  if (!기각조치대상(bundle)) return null;
+  const fix = 권고판정과조치(bundle).filter((f) => f.level === FIX);
+  return fix.length ? [...new Set(fix.map((f) => 짧은까닭[f.code] || f.code))].join(' · ') : null;
+}
+
+module.exports = { aestheticFindings, aestheticBlock, 막음모드, 제미나이편집인가, 편집참여회사들, 눈회사, 회사들뽑기, AESTHETIC_FROM, LAB_REJECT_FIX_FROM, 막힘됨, 막힘증거, 바뀐영상, 대체판정, 대체눈, 뺀눈, 막힘꼴, 기록이름, 대체이름, 눈이름 };

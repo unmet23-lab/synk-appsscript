@@ -4,6 +4,10 @@
 //   컷 전수를 본다. 그런데 그 확인은 세션 하나에 기대고 있어, 11-13 그 세션이 멈춘 사이 14시 회차가 검수 없이 여섯 편을 승인 · 예약했다
 //   (메일비서는 미흡이라 19시에 네 판을 모두 내림). 11-13 유호님 「응, 고쳐」 — 통과 기록이 없거나 그 뒤 영상이 바뀐 편은 작업실에 등록하지 않는다.
 // 누구에게: 브랜드 synkbrief · yuhobuilds 가운데 슬롯이 FINAL_FROM 뒤인 편. 기록은 편 폴더 게시/최종확인.json(최종 확인 세션이 tools/최종확인.js로 쓴다).
+// LAB(12-04부터 — 12-03 유호님 「전부 진행해줘 … 끝의 힘이나 사건 없고 내용이 재미가 점점 없어지고 있거든」): 편 폴더 날짜가 LAB_FOLDER_FROM 이후인 새 이야기 · 노래 · 퀴즈
+//   원본만 든다. 그 앞에 만든 원본은 나라 판본이 12-04 뒤에 걸려도 관문 밖이다(이미 나간 · 걸린 원본이 판본 예약으로 다시 막히지 않게).
+//   LAB은 원본 판(「돌림」 표시가 없고 나라 판본 파일이 아닌 판)과 「최종본」만 본다 — 나라 판본은 글자검사 · 현지어대조 · 뜻검사가 따로 보고,
+//   며칠 뒤 판본 판이 더해져도 이미 통과한 원본의 기록이 무효가 되지 않는다.
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -12,7 +16,9 @@ const { spawnSync } = require('node:child_process');
 const 묶음 = require('./게시묶음.js');
 
 const FINAL_FROM = '2026-11-14';
-const BRANDS = new Set(['synkbrief', 'yuhobuilds']);
+const LAB_FINAL_FROM = '2026-12-04';
+const LAB_FOLDER_FROM = '20261204';
+const BRANDS = new Set(['synkbrief', 'yuhobuilds', 'LAB']);
 const FILE = '최종확인.json';
 // 등록을 여는 결과 둘(11-15 유호님 「작은 흠은 올리기」). 「작은 흠」은 시청자가 평소 속도로 한 번 봐서는 알아채기 어려운 흠만 남은 편이다.
 // 그날 올리고, 남은 흠은 메모에 적어 다음 편의 검사 항목으로 넘긴다. 큰 흠과 작은 흠의 뜻은 제작절차.md 「미흡하면 다시」에 있다.
@@ -43,9 +49,97 @@ function 번호갈래인가(g) {
 const HISTORY = '최종확인_이력.jsonl';
 function historyFile(bundle) { return path.join(bundle.dir, '게시', HISTORY); }
 
+// 편 폴더 이름 끝의 날짜(YYYYMMDD) — 없으면 ''
+const 폴더날짜 = (dir) => (String(dir ? path.basename(path.resolve(String(dir))) : '').match(/_(\d{8})$/) || [])[1] || '';
+// 준비.json에 적힌 경로(최종본 · 판 파일 · 기획)에서 LAB 편 폴더 날짜를 짐작한다 — 폴더를 모르는 옛 호출을 막지 않는 쪽으로 가르려고
+function 적힌폴더날짜(prep) {
+  const 글 = [...[].concat(prep?.최종본 || []), ...[].concat(prep?.판 || []).map((p) => p && p.파일), prep?.기획].filter((v) => typeof v === 'string');
+  for (const v of 글) {
+    const m = v.match(/(?:^|[\\/])LAB_[^\\/]*_(\d{8})[\\/]/);
+    if (m) return m[1];
+  }
+  return '';
+}
+const LAB인가 = (prep) => prep?.브랜드 === 'LAB';
+// LAB 나라 판본 영상(「돌림」.판본 파일)의 묶음 상대 경로 — 원본 판과 가른다
+function 판본파일들(bundle) {
+  const out = new Set();
+  for (const v of Object.values(bundle?.prep?.돌림?.판본 || {})) {
+    const f = v && typeof v.파일 === 'string' && v.파일.trim() ? 묶음.resolve(bundle, v.파일) : null;
+    if (f) out.add(묶음.rel(bundle, f));
+  }
+  return out;
+}
+// 적힌 경로 하나를 표준 경로 하나로 푼다(12-04 r3 GPT P1 #1 · #2). 예전에는 상대 경로 하나를 편 폴더와 저장소 두 뿌리에 함께 대입해
+// 「./게시/원본.mp4」가 저장소 바로 아래 「게시/원본.mp4」와 겹쳐 같은 파일로 잡혔다. 이제 한 경로는 뿌리 하나로만 푼다.
+//   절대 경로 → 그대로 정리 · 「docs/」로 시작하고 편 폴더 위에 docs가 있으면 → 저장소 기준 · 그 밖에 편 폴더가 있으면 → 편 폴더 기준 ·
+//   편 폴더를 모르면 → 글로만 정리(`..` · `./` · 역슬래시를 푼다). 끝부분만 같은 「원본.mp4」와 「VN/원본.mp4」는 다른 파일이다
+const win경로인가 = (...xs) => process.platform === 'win32' || xs.some((x) => /^[A-Za-z]:[\\/]/.test(String(x || '').trim()));
+function repoRoot(dir) {
+  const P = win경로인가(dir) ? path.win32 : path;
+  const 글 = P.resolve(String(dir));
+  const re = /[/\\]docs(?=[/\\]|$)/gi;
+  let m, 끝 = -1;
+  while ((m = re.exec(글))) 끝 = m.index;
+  if (끝 < 0) return null;
+  return 글.slice(0, 끝) || P.sep;
+}
+function 단일정규경로(p, dir = null) {
+  const 글 = String(p || '').trim();
+  const win = win경로인가(글, dir);
+  const P = win ? path.win32 : path;
+  // 드라이브 글자가 없는 Windows 루트 경로(\repo\docs\…)는 편 폴더의 드라이브(없으면 지금 드라이브)에 붙여 표준 경로로 푼다(r4 GPT P1)
+  if (/^[A-Za-z]:[\\/]/.test(글)) return P.normalize(글);
+  if (P.isAbsolute(글)) return dir ? P.resolve(P.parse(P.resolve(String(dir))).root, 글) : P.resolve(글);
+  if (dir) {
+    const 뿌리 = /^\.?[\\/]?docs[\\/]/i.test(글) ? repoRoot(dir) : null;
+    return 뿌리 ? P.resolve(뿌리, 글) : P.resolve(String(dir), 글);
+  }
+  return path.posix.normalize(글.replace(/\\/g, '/')).replace(/^\.\//, '');
+}
+const 비교글 = (s, win = process.platform === 'win32') => { const t = String(s).replace(/\\/g, '/'); return win || /^[A-Za-z]:\//.test(t) ? t.toLowerCase() : t; };
+function 경로같음(a, b, dir = null) {
+  const win = win경로인가(a, b, dir);
+  return 비교글(단일정규경로(a, dir), win) === 비교글(단일정규경로(b, dir), win);
+}
+// LAB 나라 판본 판인가(준비.json 판 한 줄) — 「돌림」 표시가 있거나, 표시가 빠졌어도 「파일」 · 「원본」이 「돌림」.판본 영상과 같은 판(12-03 교차 검수 GA4).
+// required() · videos() · 검사문제() · allBooked() · mainVideo()가 모두 이 한 판별을 쓴다. bundleOrPrep은 게시묶음(dir · repo가 있으면 실제 경로로 견준다)
+// 이나 { prep, dir } · 준비.json 그대로(적힌 경로 글로 견준다). 두 브랜드는 늘 false
+function isRotationPlate(bundleOrPrep, p, 판본 = null) {
+  const bundle = bundleOrPrep && bundleOrPrep.prep ? bundleOrPrep : { prep: bundleOrPrep };
+  if (!LAB인가(bundle.prep) || !p) return false;
+  if (p.돌림) return true;
+  const 판본글 = Object.values(bundle.prep?.돌림?.판본 || {}).map((v) => (v && typeof v.파일 === 'string' && v.파일.trim() ? v.파일 : null)).filter(Boolean);
+  if (!판본글.length) return false;
+  const 판경로 = [p.파일, p.원본].filter((v) => typeof v === 'string' && v.trim());
+  if (bundle.repo && bundle.dir) {
+    const 판본rel = 판본 || 판본파일들(bundle);
+    if (판경로.some((v) => { const f = 묶음.resolve(bundle, v); return f && 판본rel.has(묶음.rel(bundle, f)); })) return true;
+  }
+  return 판경로.some((v) => 판본글.some((w) => 경로같음(v, w, bundle.dir || null)));
+}
+// 원본 판인가(준비.json 판 한 줄) — LAB은 나라 판본 판(isRotationPlate)이 아닌 판만. 두 브랜드는 모든 판
+function 원본판인가(bundle, raw, 판본 = 판본파일들(bundle)) {
+  if (!LAB인가(bundle?.prep)) return true;
+  return Boolean(raw) && !isRotationPlate(bundle, raw, 판본);
+}
+// 이 편의 원본 판(게시묶음 plates 꼴) — LAB은 나라 판본 판을 뺀다
+function 원본판들(bundle) {
+  const 판본 = 판본파일들(bundle);
+  return 묶음.plates(bundle).filter((p) => 원본판인가(bundle, p.raw, 판본));
+}
+
 // 슬롯이나 판 시각 가운데 하나라도 FINAL_FROM 뒤면 관문에 든다(슬롯은 그대로 두고 판 시각만 옮긴 편도 — Fable 검수 12)
-function required(prep) {
+// LAB은 편 폴더(dir) 날짜가 LAB_FOLDER_FROM 이후이고 슬롯이나 원본 판 시각이 LAB_FINAL_FROM 이후일 때만 — 부르는 곳은 늘 dir을 넘긴다.
+// dir 없이 부르면(옛 호출) 준비.json에 적힌 경로의 폴더 날짜로 가르고, 그것도 없으면 슬롯이 LAB_FINAL_FROM 이후인 편만 든다
+function required(prep, dir = null) {
   if (!BRANDS.has(prep?.브랜드)) return false;
+  if (LAB인가(prep)) {
+    const 날짜 = dir ? 폴더날짜(dir) : 적힌폴더날짜(prep);
+    if (dir || 날짜) { if (!날짜 || 날짜 < LAB_FOLDER_FROM) return false; } else if (!(String(prep.슬롯 || '') >= LAB_FINAL_FROM)) return false;
+    if (String(prep.슬롯 || '') >= LAB_FINAL_FROM) return true;
+    return [].concat(prep.판 || []).some((p) => p && !isRotationPlate({ prep, dir }, p) && String(p.시각 || '').slice(0, 10) >= LAB_FINAL_FROM);
+  }
   if (String(prep.슬롯 || '') >= FINAL_FROM) return true;
   return [].concat(prep.판 || []).some((p) => p && String(p.시각 || '').slice(0, 10) >= FINAL_FROM);
 }
@@ -64,13 +158,15 @@ function sha256(file) {
 }
 
 // 이 편이 올릴 영상 — 판이 쓰는 영상과 「최종본」(같은 파일은 한 번)
+// LAB은 원본 판 영상과 「최종본」만 — 나라 판본 영상은 판본 검수가 따로 보고, 판본이 뒤에 더해져도 원본 기록이 무효가 되지 않는다(12-03)
 function videos(bundle) {
   const out = new Map();
-  for (const plate of 묶음.plates(bundle)) {
+  for (const plate of 원본판들(bundle)) {
     if (plate.video?.exists && plate.video.path) out.set(묶음.rel(bundle, plate.video.path), plate.video.path);
   }
   // 「최종본」 · 돌림 판본 영상(나라 판본 — 지금 두 브랜드엔 없지만 쓰게 되면 함께 지문을 남긴다, Fable 검수 11). 그림 · 글은 뺀다
-  const more = [...[].concat(bundle.prep?.최종본 || []), ...Object.values(bundle.prep?.돌림?.판본 || {}).map((v) => v && v.파일)];
+  const 판본 = LAB인가(bundle.prep) ? [] : Object.values(bundle.prep?.돌림?.판본 || {}).map((v) => v && v.파일);
+  const more = [...[].concat(bundle.prep?.최종본 || []), ...판본];
   for (const v of more) {
     const f = typeof v === 'string' && v.trim() ? 묶음.resolve(bundle, v) : null;
     if (f && 묶음.VIDEO.test(f) && fs.existsSync(f)) out.set(묶음.rel(bundle, f), f);
@@ -84,7 +180,7 @@ function read(bundle) {
 
 // 등록을 막을 까닭(글) — 막지 않으면 null
 function problem(bundle) {
-  if (!required(bundle.prep)) return null;
+  if (!required(bundle.prep, bundle.dir)) return null;
   const how = `최종 확인 세션이 컷 전수를 본 뒤 node tools/최종확인.js "${bundle.dir}" 통과 --메모 "…"`;
   const r = read(bundle);
   if (!r) return `최종 확인(컷 전수) 통과 기록이 없다 — ${how}`;
@@ -160,7 +256,7 @@ function 검사문제(bundle) {
   if (!rows.length) return null;
   const byRel = new Map(rows.map((f) => [f.경로, f]));
   const posted = new Set((resultRows(bundle) || []).filter((p) => LIVE_DONE.has(p.상태)).map((p) => p.계정));
-  for (const plate of 묶음.plates(bundle)) {
+  for (const plate of 원본판들(bundle)) { // LAB은 원본 판만(나라 판본 판은 판본 검수가 본다)
     if (!plate.video?.exists || !plate.video.path || posted.has(plate.account)) continue;
     const rel = 묶음.rel(bundle, plate.video.path);
     const row = byRel.get(rel);
@@ -191,7 +287,9 @@ function allBooked(bundle, states = LIVE_DONE) {
   const rows = resultRows(bundle);
   if (!rows) return false;
   const done = new Set(rows.filter((p) => states.has(p.상태)).map((p) => p.계정));
-  const accounts = [].concat(bundle.prep?.판 || []).map((p) => p && p.계정).filter(Boolean);
+  // LAB은 원본 판 계정만 본다 — 나라 판본 판이 뒤에 더해져도 원본이 「이미 나감」 · 「이미 걸림」에서 빠지지 않게
+  const 판본 = 판본파일들(bundle);
+  const accounts = [].concat(bundle.prep?.판 || []).filter((p) => p && 원본판인가(bundle, p, 판본)).map((p) => p.계정).filter(Boolean);
   return accounts.length > 0 && accounts.every((a) => done.has(a));
 }
 
@@ -209,14 +307,20 @@ function registrationBlocked(bundle, r) {
   let m;
   try { m = 묶음.readJson(path.join(bundle.dir, '게시', '작업실_자동등록중지.json')); } catch { return false; }
   if (!m || !m.중지 || !(Date.parse(m.시각) < Date.parse(r.시각))) return false;
-  const rows = resultRows(bundle) || [];
+  // LAB은 원본 판 계정의 결과만 본다 — 나라 판본(vn 등) 예약이 원본의 등록 중지를 「열림」으로 가리지 않게(12-04 r3 GPT P1 #3)
+  let rows = resultRows(bundle) || [];
+  if (LAB인가(bundle.prep)) {
+    const 판본 = 판본파일들(bundle);
+    const 원본계정 = new Set([].concat(bundle.prep?.판 || []).filter((p) => p && 원본판인가(bundle, p, 판본)).map((p) => p.계정).filter(Boolean));
+    rows = rows.filter((p) => 원본계정.has(p.계정));
+  }
   return !rows.some((p) => REGISTERED.has(p.상태));
 }
 
 // 한 편의 차례: 관문 밖 · 이미 나감(모든 판 게시됨) · 이미 걸림(기록 없이 모든 판이 걸린 편 — 관문 앞에 나간 편) · 제작 중 ·
 // 다시 볼 차례 · 고칠 차례(미흡 뒤 새 판 없음) · 등록 기다림(통과했는데 옛 중지 표식에 막힘) · 열림
 function stage(bundle) {
-  if (!required(bundle.prep)) return { 차례: '관문 밖' };
+  if (!required(bundle.prep, bundle.dir)) return { 차례: '관문 밖' };
   if (allBooked(bundle, new Set(['게시됨']))) return { 차례: '이미 나감' };
   const r = read(bundle);
   if (!r && allBooked(bundle)) return { 차례: '이미 걸림' };
@@ -234,7 +338,7 @@ function stage(bundle) {
 
 // 볼 영상 — 판이 실제로 올리는 영상(화질을 낮춘 사본이 아닌 것)이 먼저다. 「최종본」만 옛 파일로 남은 편에서 옛 판을 보지 않게(11-15 Fable 검수 P3)
 function mainVideo(bundle) {
-  const plates = 묶음.plates(bundle).filter((p) => p.video?.exists && p.video.path);
+  const plates = 원본판들(bundle).filter((p) => p.video?.exists && p.video.path);
   const full = plates.find((p) => !p.video.reduced);
   if (full) return full.video.path;
   const 최종본 = [].concat(bundle.prep?.최종본 || []).map((v) => (typeof v === 'string' && v.trim() ? 묶음.resolve(bundle, v) : null))
@@ -242,12 +346,14 @@ function mainVideo(bundle) {
   return 최종본 || plates[0]?.video.path || null;
 }
 
-// 두 브랜드 편 폴더를 모두 보고 편마다 차례를 매긴다(슬롯 순). 읽지 못한 폴더는 「못 읽음」으로 낸다.
+// 세 브랜드 편 폴더를 모두 보고 편마다 차례를 매긴다(슬롯 순). 읽지 못한 폴더는 「못 읽음」으로 낸다.
 // 맡음에 같은 영상의 「판정 끝」이 있으면(다른 회차가 판정해 올렸는데 이 작업본이 아직 못 따라온 편) 「판정 끝」으로 본다.
+// LAB은 폴더 날짜가 LAB_FOLDER_FROM 이후인 폴더만 읽는다 — 옛 LAB 폴더 수백 개를 읽지 않고, 깨진 옛 준비.json이 「못 읽음」으로 뜨지 않게
 function scan(root) {
   const out = [];
   for (const name of fs.readdirSync(root).sort()) {
     if (![...BRANDS].some((b) => name.startsWith(`${b}_`))) continue;
+    if (name.startsWith('LAB_') && !(폴더날짜(name) >= LAB_FOLDER_FROM)) continue;
     const dir = path.join(root, name);
     if (!fs.existsSync(path.join(dir, '게시', '준비.json'))) continue;
     let bundle;
@@ -343,5 +449,5 @@ function finish(bundle, 누가 = '', { onOrigin = originHas } = {}) {
 }
 function release(bundle) { try { fs.rmSync(lockFile(bundle), { force: true }); } catch { /* 없으면 그만 */ } }
 
-module.exports = { required, problem, changed, write, read, videos, recordFile, FINAL_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile,
-  ready, 검사문제, allBooked, registrationBlocked, fingerprint, stage, mainVideo, scan, needsFix, lockDir, readLock, lockOf, take, originHas, finish, release, LOCK_HOURS, FIX_LOOKBACK_DAYS };
+module.exports = { required, problem, changed, write, read, videos, recordFile, FINAL_FROM, LAB_FINAL_FROM, LAB_FOLDER_FROM, BRANDS, FILE, OPEN, KINDS, HISTORY, historyFile, 원본판들,
+  ready, 검사문제, allBooked, isRotationPlate, registrationBlocked, 단일정규경로, 경로같음, repoRoot, fingerprint, stage, mainVideo, scan, needsFix, lockDir, readLock, lockOf, take, originHas, finish, release, LOCK_HOURS, FIX_LOOKBACK_DAYS };
