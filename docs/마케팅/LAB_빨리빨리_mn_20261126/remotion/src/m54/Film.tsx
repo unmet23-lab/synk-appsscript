@@ -2,11 +2,14 @@
 // 칸마다 12% 천천히 다가가고 반전 칸만 짧게 흔든다(제작 절차 lab-whole-video · 「더 먹어」 S74). 말풍선은 본보기 「온전한 말풍선」(lab-lettering).
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, staticFile, useCurrentFrame } from 'remotion';
-import { EN, KO, MONO } from '../lib/fonts';
+// 12-04 판본 틀로 옮김: Film은 판본 글 꾸러미 p(판본.ts LocPack)를 받아 글 자리와 글꼴만 바꾼다. 그림 · 소리 · 박자 · 카메라는 그대로다.
+import { KO, MONO } from '../lib/fonts';
 import { CUTS, Cut, END, FILM, FPS, fr, HEAD, SAYS, SCENE_FROM, SCENE_TO, SFX, TAGS, Tag, VO } from './data';
+import { LocPack } from './판본';
 import { 말풍선 } from './말풍선';
 
 export { FPS };
+export const TOTAL_FRAMES = fr(FILM);
 const MASTER = 0.8;
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
 const INK = '#2B1B12';
@@ -48,14 +51,14 @@ const CutLayer: React.FC<{ c: Cut }> = ({ c }) => {
 };
 
 // 회상 칸 이름표 — 칸이 바뀌는 순간부터 그 칸 끝까지(빛바랜 전체 화면과 함께 지금 장면과 가른다 — 교훈 L07)
-const Recall: React.FC = () => {
+const Recall: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const frame = useCurrentFrame();
   const c = CUTS.find((k) => k.회상 && frame >= fr(k.at) && frame < fr(k.at + k.len));
   if (!c) return null;
   const p = pop(frame, c.at);
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: 300, textAlign: 'center', transform: `scale(${0.85 + 0.15 * p})`, opacity: Math.min(1, p * 1.5) }}>
-      <span style={{ display: 'inline-block', background: INK, color: PAPER, borderRadius: 999, padding: '10px 40px 14px', fontFamily: EN, fontWeight: 800, fontSize: 68, boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>{c.회상}</span>
+      <span style={{ display: 'inline-block', background: INK, color: PAPER, borderRadius: 999, padding: '10px 40px 14px', fontFamily: pk.font, fontWeight: 800, fontSize: pk.recallSize, boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>{pk.recall}</span>
     </div>
   );
 };
@@ -70,39 +73,42 @@ const Cuts: React.FC<{ from?: number; to?: number }> = ({ from = 0, to = FILM })
   </>
 );
 
-const Box: React.FC<{ children: React.ReactNode; size: number }> = ({ children, size }) => (
-  <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '12px 32px 16px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', fontFamily: EN, fontWeight: 800, fontSize: size, color: INK, lineHeight: 1.15 }}>{children}</div>
+const Box: React.FC<{ children: React.ReactNode; size: number; pk: LocPack }> = ({ children, size, pk }) => (
+  <div style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 30, padding: '12px 32px 16px', boxShadow: '0 10px 26px rgba(0,0,0,0.35)', fontFamily: pk.font, fontWeight: 800, fontSize: size, color: INK, lineHeight: Math.max(1.15, pk.lineH) }}>{children}</div>
 );
 
 // 머리 글 — 원본 「한국이 나를 망쳤다(?)」 자리
-const Head: React.FC = () => {
+const Head: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const frame = useCurrentFrame();
   if (frame < fr(HEAD.at) || frame >= fr(HEAD.to)) return null;
   const p = pop(frame, HEAD.at);
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
     <div style={{ position: 'absolute', left: 60, right: 60, top: 230, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>
-      <Box size={74}>
-        {HEAD.l1}
-        <br />
-        {HEAD.l2}
+      <Box size={pk.headSize} pk={pk}>
+        {pk.head.split('\n').map((l, i) => (
+          <React.Fragment key={i}>
+            {i ? <br /> : null}
+            {l}
+          </React.Fragment>
+        ))}
       </Box>
     </div>
   );
 };
 
-const TagBox: React.FC<{ g: Tag }> = ({ g }) => {
+const TagBox: React.FC<{ g: Tag; t: string; size: number; pk: LocPack }> = ({ g, t, size, pk }) => {
   const frame = useCurrentFrame();
   if (frame < fr(g.at) || frame >= fr(g.to)) return null;
   const p = pop(frame, g.at);
   return (
     <div style={{ position: 'absolute', ...(g.x != null ? { left: g.x, transform: `translateX(-50%) scale(${0.85 + 0.15 * p})` } : { left: 0, right: 0, textAlign: 'center' as const, transform: `scale(${0.85 + 0.15 * p})` }), top: g.y ?? 300, opacity: Math.min(1, p * 1.5) }}>
-      <span style={{ display: 'inline-block', whiteSpace: 'pre', textAlign: 'center', lineHeight: 1.25, background: g.속 ? '#7A6352' : INK, color: PAPER, borderRadius: g.t.includes('\n') ? 36 : 999, padding: '8px 34px 12px', fontFamily: EN, fontWeight: 800, fontSize: 60, boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>{g.t}</span>
+      <span style={{ display: 'inline-block', whiteSpace: 'pre', textAlign: 'center', lineHeight: Math.max(1.25, pk.lineH), background: g.속 ? '#7A6352' : INK, color: PAPER, borderRadius: t.includes('\n') ? 36 : 999, padding: '8px 34px 12px', fontFamily: pk.font, fontWeight: 800, fontSize: size, boxShadow: '0 8px 20px rgba(0,0,0,0.35)' }}>{t}</span>
     </div>
   );
 };
 
-const End: React.FC = () => {
+const End: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const frame = useCurrentFrame();
   if (frame < fr(END.at) || frame >= fr(END.to)) return null;
   const p = pop(frame, END.at);
@@ -113,9 +119,9 @@ const End: React.FC = () => {
         <span style={{ fontFamily: MONO, fontWeight: 500, fontSize: 150, color: '#8DFFB0', letterSpacing: -4, textShadow: `0 0 ${18 * glow}px rgba(120,255,170,0.9), 0 0 ${44 * glow}px rgba(80,230,140,0.6)` }}>{END.big}</span>
         <span style={{ fontSize: 96, marginLeft: 8 }}>{END.sub}</span>
       </span>
-      {END.l2 ? (
+      {pk.endLine.trim() ? (
         <div style={{ marginTop: 14 }}>
-          <span style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 999, padding: '6px 34px 10px', fontFamily: EN, fontWeight: 800, fontSize: 56, color: INK, boxShadow: '0 10px 24px rgba(0,0,0,0.35)' }}>{END.l2}</span>
+          <span style={{ display: 'inline-block', background: PAPER, border: `6px solid ${INK}`, borderRadius: 999, padding: '6px 34px 10px', fontFamily: pk.font, fontWeight: 800, fontSize: pk.endSize, color: INK, boxShadow: '0 10px 24px rgba(0,0,0,0.35)' }}>{pk.endLine}</span>
         </div>
       ) : null}
     </div>
@@ -147,14 +153,16 @@ export const SceneBare: React.FC = () => (
   </AbsoluteFill>
 );
 
-export const Film: React.FC = () => (
+export const Film: React.FC<{ p: LocPack }> = ({ p }) => (
   <AbsoluteFill style={{ backgroundColor: '#1d2238' }}>
     <Cuts />
-    <Head />
-    {TAGS.map((g, i) => <TagBox key={i} g={g} />)}
-    <Recall />
-    {SAYS.map((s, i) => <말풍선 key={i} w={s} 이어={s.이어} />)}
-    <End />
+    <Head pk={p} />
+    {TAGS.map((g, i) => <TagBox key={i} g={g} t={p.tags[i]} size={p.tagSizes[i]} pk={p} />)}
+    <Recall pk={p} />
+    {SAYS.map(({ 읽기, 뜻, 머리, ...s }, i) => (
+      <말풍선 key={i} w={{ ...s, read: 읽기 != null ? p.reads[읽기] : undefined, mean: p.means[뜻], head: 머리 ? p.newHead : undefined, 뜻크기: p.meanSizes[뜻], 글꼴: p.font, 줄높이: p.lineH }} 이어={s.이어} />
+    ))}
+    <End pk={p} />
     <Sound from={0} to={FILM} music />
   </AbsoluteFill>
 );
