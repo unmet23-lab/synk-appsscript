@@ -2,6 +2,8 @@
 // 회고 발췌 도구(tools/회고뽑기.js) 시험.
 // 이 PC의 실제 세션 기록(~/.claude/projects)과 진행 기록(%LOCALAPPDATA%\synk\회고)을 읽지 않는다.
 // 가짜 기록 뿌리와 진행 기록 경로를 옵션(기록뿌리 · 폴더규칙 · 진행경로)이나 환경 변수(SYNK_RETRO_PROJECTS · SYNK_RETRO_STATE)로 준다.
+// 저장소의 알던줄 파일(docs/회고/알던줄.jsonl)도 읽지 않는다. 이 파일 안의 SYNK_RETRO_KNOWN을 없는 임시 경로로 덮어(CLI로 띄운
+// 자식 프로세스도 process.env를 물려받는다) 가르친 종류가 없는 목록으로 돌고, 가르치는 시험만 제 임시 파일을 준다.
 const { test } = require('node:test');
 const assert = require('node:assert/strict');
 const crypto = require('node:crypto');
@@ -9,6 +11,8 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
+
+process.env.SYNK_RETRO_KNOWN = path.join(os.tmpdir(), `retro-known-none-${process.pid}-${Date.now()}`, '알던줄.jsonl');
 const 회고 = require('../tools/회고뽑기.js');
 const { 프로젝트폴더이름 } = require('../tools/현장주입.js');
 
@@ -59,12 +63,13 @@ function 기록짓기(세션, 시작ms) {
       줄들.push(JSON.stringify({ parentUuid: `p${n}`, isSidechain: false, promptId: 'q', type: 'user', message: { role: 'user', content: [블록] }, uuid: `r${n++}`, timestamp: 시각(분), toolUseResult: { stdout: 글 }, ...공통 }));
     },
     // AI가 일하는 중에 친 말 · 배경 알림 · 하위 에이전트 보고가 붙는 대기열 첨부.
-    // 원: origin 칸을 통째로 줄 때(열쇠가 더 붙은 꼴 · 처음 보는 꼴).
+    // 원: origin 칸을 통째로 줄 때(열쇠가 더 붙은 꼴 · 처음 보는 꼴). humanTurn은 앱처럼 실제 origin의 kind가 human일 때만 단다.
     대기열(분, 글, { 종류 = 'human', 모드 = 'prompt', 원uuid = 's', 원 } = {}) {
       const origin = 원 !== undefined ? { origin: 원 } : (종류 ? { origin: { kind: 종류 } } : {});
+      const 사람원 = Boolean(origin.origin) && typeof origin.origin === 'object' && origin.origin.kind === 'human';
       줄들.push(JSON.stringify({
         parentUuid: `p${n}`, isSidechain: false,
-        attachment: { type: 'queued_command', prompt: 글, commandMode: 모드, ...origin, ...(종류 === 'human' ? { humanTurn: true } : {}), source_uuid: 원uuid, delivery_id: 'd', timestamp: 시각(분) },
+        attachment: { type: 'queued_command', prompt: 글, commandMode: 모드, ...origin, ...(사람원 ? { humanTurn: true } : {}), source_uuid: 원uuid, delivery_id: 'd', timestamp: 시각(분) },
         type: 'attachment', uuid: `q${n++}`, timestamp: 시각(분), ...공통,
       }));
     },
@@ -102,7 +107,7 @@ function 영상세션(세션, 시작ms) {
   s.부름(5, 's1', 'Skill', { skill: '굽기전검수', args: 편 });
   s.사람(6, '<task-notification>배경 작업 끝 하지마</task-notification>', { 종류: 'task-notification' });
   s.사람(6, '다른 세션이 보낸 글', { 종류: 'peer', 메타: true });
-  s.사람(7, '하위 에이전트에게 간 말 하지마', { 곁가지: true });
+  s.사람(7, '하위 에이전트에게 간 말 하지마', { 곁가지: true, 종류: null }); // 앱은 곁가지 줄에 사람 표식을 달지 않는다
   s.글(7, '곁가지의 답', { 곁가지: true });
   s.원없음(8, '[Request interrupted by user]', { rowSource: 'harness' });
   s.원없음(9, 'This session is being continued from a previous conversation that ran out of context.', { isCompactSummary: true });
@@ -160,8 +165,9 @@ test('사람 줄만 고르고 도구 결과 · 알림 · 하위 에이전트 · 
   // 목록 이름은 뽑기마다 다르다(목록-<YYYYMMDD-HHmmss>-<pid>.json). 뽑기가 돌려준 경로로 읽는다.
   assert.match(path.basename(r.목록경로), /^목록-\d{8}-\d{6}-\d+\.json$/);
   const 목록 = JSON.parse(fs.readFileSync(r.목록경로, 'utf8'));
-  assert.equal(목록.판, 4);
-  assert.deepEqual([목록.세션[0].꼴모름줄수, 목록.세션[0].꼴모름못실은줄수, 목록.세션[0].꼴모름머리만줄수], [0, 0, 0]);
+  assert.equal(목록.판, 5);
+  assert.deepEqual(목록.막힌세션, []);
+  for (const 칸 of ['꼴모름줄수', '꼴모름못실은줄수', '꼴모름머리만줄수']) assert.ok(!(칸 in 목록.세션[0]), `목록 항목에 ${칸}이 남음`);
   assert.equal(목록.세션[0].세션, 'aaaaaaaa-1111-2222-3333-444444444444');
   assert.equal(목록.세션[0].끝바이트, fs.statSync(목록.세션[0].기록).size);
   assert.equal(목록.세션[0].사람말수, 2);
@@ -169,7 +175,7 @@ test('사람 줄만 고르고 도구 결과 · 알림 · 하위 에이전트 · 
   assert.ok(!fs.existsSync(진행경로), '뽑기는 진행 기록을 쓰지 않는다');
 });
 
-test('일하는 중에 친 말(대기열 첨부)도 사람 말로 세고, 같은 첨부 꼴의 알림 · 하위 에이전트 보고는 빼며, 같은 식별자로 두 번 적힌 같은 말은 한 번만 센다', (t) => {
+test('일하는 중에 친 말(대기열 첨부)도 사람 말로 세고, 같은 첨부 꼴의 알림 · 하위 에이전트 보고는 빼며, 같은 말이 두 줄로 적히면 절도 둘이다', (t) => {
   const 임시 = 임시폴더(t, 'queued');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -178,7 +184,7 @@ test('일하는 중에 친 말(대기열 첨부)도 사람 말로 세고, 같은
   s.사람(1, '영상 만들어줘');
   s.부름(2, 'b1', 'Bash', { command: 'python -X utf8 tools/시드림그림.py C1' });
   s.결과(2, 'b1', 'ok');
-  // 같은 입력이라는 근거는 기록의 식별자다(첨부의 source_uuid = 사용자 줄의 uuid).
+  // 식별자가 같아도 줄 사이에 상태를 두지 않으므로 두 줄을 따로 센다(12-03 설계 검토 물음 1).
   s.대기열(3, '그리고 자막은 빼줘', { 원uuid: 'send-1' });
   s.사람(3.2, '그리고 자막은 빼줘', { 기타: { uuid: 'send-1' } });
   s.대기열(3.3, '<task-notification>배경 작업 끝</task-notification>', { 종류: 'task-notification', 모드: 'task-notification' });
@@ -189,18 +195,19 @@ test('일하는 중에 친 말(대기열 첨부)도 사람 말로 세고, 같은
   s.쓰기(뿌리);
   const 옵션 = 기본옵션(뿌리, 진행경로);
 
-  assert.equal(회고.대기(옵션).세션[0].사람말수, 2);
+  assert.equal(회고.대기(옵션).세션[0].사람말수, 3);
   const r = 회고.뽑기({ ...옵션, 세션들: ['acacacac'], 출력: path.join(임시, 'out') });
-  assert.equal(r.세션[0].사람말수, 2);
+  assert.equal(r.세션[0].사람말수, 3);
   const 글 = fs.readFileSync(path.join(임시, 'out', 'acacacac.md'), 'utf8');
   for (const 섞이면안됨 of ['배경 작업 끝', '하위 에이전트 보고', '연결된 세션 알림']) assert.ok(!글.includes(섞이면안됨), `${섞이면안됨}이(가) 섞임`);
-  const [토막1, 토막2] = 글.split(/^## /m).slice(1);
+  const [토막1, 토막2, 토막3] = 글.split(/^## /m).slice(1);
   assert.match(토막1, /> 영상 만들어줘/);
   assert.match(토막1, /- Bash python -X utf8 tools\/시드림그림\.py C1/);
   assert.match(토막2, /\*\*사람 말\*\*\n> 그리고 자막은 빼줘/);
   assert.match(토막2, /\*\*직전 AI 글\*\*[^\n]*\n> 작업을 시작합니다/);
-  assert.match(토막2, /\*\*직후 AI 글\*\*[^\n]*\n> 자막을 뺐습니다/);
-  assert.match(토막2, /- Edit docs\/마케팅\/LAB_테스트_20261201\/자막\.json/);
+  assert.match(토막3, /\*\*사람 말\*\*\n> 그리고 자막은 빼줘/);
+  assert.match(토막3, /\*\*직후 AI 글\*\*[^\n]*\n> 자막을 뺐습니다/);
+  assert.match(토막3, /- Edit docs\/마케팅\/LAB_테스트_20261201\/자막\.json/);
 });
 
 test('「그 뒤 한 일」은 25줄을 넘으면 고침과 쓰는 명령을 먼저 남기고, 저장소 · scratchpad 절대 경로를 줄인다', (t) => {
@@ -618,8 +625,8 @@ test('CLI는 환경 변수로 받은 가짜 기록만 읽고, 대기 출력에 �
 
 // ── GPT-B 설계 검수(12-02)가 짚은 일곱 가지 ─────────────────────────────────
 
-function 가짜환경(뿌리, 진행경로) {
-  const env = { ...process.env, SYNK_RETRO_PROJECTS: 뿌리, SYNK_RETRO_STATE: 진행경로 };
+function 가짜환경(뿌리, 진행경로, 덧환경 = {}) {
+  const env = { ...process.env, SYNK_RETRO_PROJECTS: 뿌리, SYNK_RETRO_STATE: 진행경로, ...덧환경 };
   return (...인자) => spawnSync(process.execPath, [도구, ...인자], { encoding: 'utf8', env });
 }
 
@@ -747,7 +754,7 @@ test('뽑은 뒤 발췌 범위의 내용이 바뀌면 그 세션은 건너뛰고
   assert.ok(!fs.existsSync(진행경로));
 });
 
-test('첨부와 사용자 줄은 식별자가 같을 때만 합치고, 글과 그림이 같아도 식별자가 없거나 다르면 따로 센다', (t) => {
+test('첨부와 사용자 줄에 같은 말이 적히면 식별자가 같든 다르든 없든 줄마다 따로 센다(줄 사이 상태 없음)', (t) => {
   const 임시 = 임시폴더(t, 'dedupe');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -768,25 +775,25 @@ test('첨부와 사용자 줄은 식별자가 같을 때만 합치고, 글과 �
   s.사람(15, '배경을 밝게'); // 3분 뒤, 식별자 없음: 따로
   s.글(16, '밝혔습니다.');
   s.대기열(17, '끝 장면을 늘려줘', { 원uuid: 'send-1' });
-  s.사람(19, '끝 장면을 늘려줘', { 기타: { uuid: 'send-1' } }); // 2분 차지만 같은 식별자: 겹침
+  s.사람(19, '끝 장면을 늘려줘', { 기타: { uuid: 'send-1' } }); // 같은 식별자여도 따로
   s.글(20, '늘렸습니다.');
   s.사람(21, '로고를 크게', { 기타: { uuid: 'send-2' } });
-  s.대기열(21.2, '로고를 크게', { 원uuid: 'send-2' }); // 사용자 줄 → 첨부 순서, 같은 식별자: 겹침
+  s.대기열(21.2, '로고를 크게', { 원uuid: 'send-2' }); // 사용자 줄 → 첨부 순서, 같은 식별자여도 따로
   s.글(22, '키웠습니다.');
   s.쓰기(뿌리);
   const 옵션 = 기본옵션(뿌리, 진행경로);
 
-  assert.equal(회고.대기(옵션).세션[0].사람말수, 10);
+  assert.equal(회고.대기(옵션).세션[0].사람말수, 12);
   const r = 회고.뽑기({ ...옵션, 세션들: ['5d5d5d5d'], 출력: path.join(임시, 'out') });
-  assert.equal(r.세션[0].사람말수, 10);
+  assert.equal(r.세션[0].사람말수, 12);
   const 글 = fs.readFileSync(path.join(임시, 'out', '5d5d5d5d.md'), 'utf8');
   const 셈 = (말) => 글.split(/^## /m).slice(1).filter((x) => x.includes(`**사람 말**\n> ${말}\n`)).length;
   assert.equal(셈('자막이 너무 커'), 2);
   assert.equal((글.match(/\*\*사람 말\*\* \(그림 1장\)/g) || []).length, 2);
   assert.equal(셈('색은 그대로 둬'), 2);
   assert.equal(셈('배경을 밝게'), 2);
-  assert.equal(셈('끝 장면을 늘려줘'), 1);
-  assert.equal(셈('로고를 크게'), 1);
+  assert.equal(셈('끝 장면을 늘려줘'), 2);
+  assert.equal(셈('로고를 크게'), 2);
 });
 
 test('첫 말이 --일수 밖이고 같은 글의 둘째 말이 안쪽이면, 둘째 말을 세어 무인으로 넘기지 않는다', (t) => {
@@ -1070,7 +1077,7 @@ test('잠금 파일을 만든 뒤 쓰기가 실패하면 그 잠금을 지우고
   assert.equal(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일[경로].bytes, fs.statSync(경로).size);
 });
 
-test('캐시로 이어 훑어도 앞에서 본 식별자를 이어 받아, 전체를 훑을 때와 같은 수를 낸다', (t) => {
+test('캐시로 이어 훑어도 앞 범위에서 넘겨받을 상태가 없어, 전체를 훑을 때와 뽑기와 같은 수를 낸다', (t) => {
   const 임시 = 임시폴더(t, 'cache-ids');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -1087,7 +1094,7 @@ test('캐시로 이어 훑어도 앞에서 본 식별자를 이어 받아, 전�
   const 셈 = (r) => r.세션.map((x) => x.사람말수);
   assert.deepEqual(셈(회고.대기(옵션)), [2, 2]);
 
-  // 같은 입력이 사용자 줄로도 적혀 덧붙는다(첨부의 source_uuid = 사용자 줄의 uuid).
+  // 같은 입력이 사용자 줄로도 적혀 덧붙는다(첨부의 source_uuid = 사용자 줄의 uuid). 줄마다 따로 센다.
   const 덧붙이기 = (i, 몇시간전) => {
     const 덧 = 기록짓기(세션들[i], Date.now() - 몇시간전 * 3600000);
     덧.사람(0, '일하는 중에 한 말', { 기타: { uuid: `send-${세션들[i].slice(7, 8)}` } });
@@ -1098,11 +1105,11 @@ test('캐시로 이어 훑어도 앞에서 본 식별자를 이어 받아, 전�
   const 이어 = 회고.대기(옵션);
   assert.equal(이어.훑은파일, 1, '덧붙은 기록만 이어 훑었다');
   assert.ok(이어.읽은바이트 < fs.statSync(경로[0]).size, '덧붙은 바이트만 읽었다');
-  assert.deepEqual(셈(이어), [2, 2]);
+  assert.deepEqual(셈(이어).sort(), [2, 3]);
   const 전체 = 회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json') });
-  assert.deepEqual(셈(전체), [2, 2]);
+  assert.deepEqual(셈(전체).sort(), [2, 3]);
   const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['6f6f6f61'], 출력: path.join(임시, 'out') });
-  assert.equal(뽑음.세션[0].사람말수, 2);
+  assert.equal(뽑음.세션[0].사람말수, 3);
 
   // 일꾼 스레드 둘이 나눠 이어 훑어도 같다.
   덧붙이기(1, 2.8);
@@ -1111,8 +1118,8 @@ test('캐시로 이어 훑어도 앞에서 본 식별자를 이어 받아, 전�
   fs.appendFileSync(경로[0], 덧.글모음());
   const 일꾼 = 회고.대기({ ...옵션, 일꾼: 2, 일꾼문턱: 0 });
   assert.equal(일꾼.훑기.일꾼결과, 2);
-  assert.deepEqual(셈(일꾼).sort(), [2, 3]);
-  assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state3', '진행.json') })).sort(), [2, 3]);
+  assert.deepEqual(셈(일꾼).sort(), [3, 4]);
+  assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state3', '진행.json') })).sort(), [3, 4]);
 });
 
 // ── GPT 셋째 검수(origin-roles-20261202-c)가 짚은 것 ──────────────────────────
@@ -1247,7 +1254,7 @@ test('마침이 기록을 연 뒤 읽다 오류가 나면 그 기록만 건너�
 
 // ── 역할 줄 설계 검토(역할줄_설계검토_20261202)가 짚은 것 ─────────────────────────
 
-test('origin 칸이 알던 꼴이 아닌 사용자 줄이 있는 세션은 무인으로 세지 않고 마침 --무인이 적지 않으며, 지금 꼴의 무인 세션은 그대로 무인이다', (t) => {
+test('origin이 human이고 다른 칸이 붙은 줄은 말씀으로 싣고 칸 이름을 대기에 보이며, 처음 보는 kind의 줄은 세션을 막아 무인으로도 넘기지 않는다', (t) => {
   const 임시 = 임시폴더(t, 'origin-shape');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -1273,7 +1280,7 @@ test('origin 칸이 알던 꼴이 아닌 사용자 줄이 있는 세션은 무�
   차례.사람(3, '열쇠 차례가 바뀐 말', { 기타: { origin: { source: 'app', kind: 'human' } } });
   경로['2'] = 차례.쓰기(뿌리, 폴더);
   const 더함 = 바탕('3');
-  더함.사람(3, '열쇠가 하나 더 붙은 말', { 기타: { origin: { kind: 'human', source: 'app' } } });
+  더함.사람(3, '열쇠가 하나 더 붙은 말', { 기타: { origin: { kind: 'human', source: 'app', device: 'desk' } } });
   경로['3'] = 더함.쓰기(뿌리, 폴더);
   const 새종류 = 바탕('4');
   새종류.사람(3, '처음 보는 종류의 말', { 종류: 'voice' });
@@ -1284,65 +1291,69 @@ test('origin 칸이 알던 꼴이 아닌 사용자 줄이 있는 세션은 무�
   경로['6'] = 영상세션('0a0a0a06-0000-0000-0000-000000000000', 시작).쓰기(뿌리, 폴더);
   for (const p of Object.values(경로)) fs.utimesSync(p, new Date(Date.now() - 7 * 3600000), new Date(Date.now() - 7 * 3600000));
   const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 일꾼: 0 };
-  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.꼴모름수, x.무인]]));
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.모름수, x.막힘, x.무인]]));
   const 기대 = {
-    '0a0a0a01': [0, 0, true],
-    '0a0a0a02': [1, 1, false], // kind가 human이면 꼴을 몰라도 사람 말로 세고, 꼴 모름으로도 센다
-    '0a0a0a03': [1, 1, false],
-    // 처음 보는 kind라도 글이 나오면 kind 검사만 건너뛰고 사람 말로 센다(12-03 GA3). 꼴 모름으로도 센다.
-    '0a0a0a04': [1, 1, false],
-    '0a0a0a05': [1, 1, false],
-    '0a0a0a06': [2, 0, false],
+    '0a0a0a01': [0, 0, false, true],
+    '0a0a0a02': [1, 0, false, false], // kind가 human이면 다른 칸이 붙어도 말씀이다
+    '0a0a0a03': [1, 0, false, false],
+    '0a0a0a04': [0, 1, true, false], // 처음 보는 kind는 막는다
+    '0a0a0a05': [0, 1, true, false],
+    '0a0a0a06': [2, 0, false, false],
   };
   const r = 회고.대기(옵션);
   assert.deepEqual(셈(r), 기대);
-  assert.deepEqual([r.합계.대기, r.합계.사람있음, r.합계.무인, r.합계.꼴모름, r.합계.사람말], [6, 5, 1, 4, 6]);
+  assert.deepEqual([r.합계.대기, r.합계.사람있음, r.합계.무인, r.합계.막힘, r.합계.모름줄, r.합계.사람말], [6, 3, 1, 2, 2, 4]);
+  // 덧붙은 칸 이름(값은 싣지 않는다)과 모르는 줄의 까닭 · 이름.
+  const 줄 = (k) => r.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual(줄('0a0a0a02').덧칸, [{ 이름: 'source', 수: 1 }]);
+  assert.deepEqual(줄('0a0a0a03').덧칸, [{ 이름: 'device', 수: 1 }, { 이름: 'source', 수: 1 }]);
+  assert.deepEqual(줄('0a0a0a01').덧칸, []);
+  assert.deepEqual([줄('0a0a0a04').모름까닭, 줄('0a0a0a04').모름이름], [{ 원: 1 }, [{ 까닭: '원', 이름: 'voice', 수: 1 }]]);
+  assert.deepEqual([줄('0a0a0a05').모름까닭, 줄('0a0a0a05').모름이름], [{ 원: 1 }, [{ 까닭: '원', 이름: 'dictation', 수: 1 }]]);
+  assert.deepEqual(r.합계.모름이름, [{ 까닭: '원', 이름: 'dictation', 수: 1 }, { 까닭: '원', 이름: 'voice', 수: 1 }]);
+  // 차례: 막히지 않은 말 있는 세션 → 막힌 세션 → 무인.
+  assert.deepEqual(r.세션.map((x) => (x.막힘 ? '막힘' : x.무인 ? '무인' : '말')), ['말', '말', '말', '막힘', '막힘', '무인']);
   // 캐시로 다시 세도, 일꾼 스레드로 나눠 세도 같다.
   assert.deepEqual(셈(회고.대기(옵션)), 기대);
   assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 })), 기대);
 
-  // CLI 대기는 꼴 모름의 수와 세션을 보이고 말 내용은 찍지 않는다.
+  // CLI 대기는 막힌 세션과 까닭 · 이름을 보이고 말 내용은 찍지 않는다.
   const 돌림 = 가짜환경(뿌리, 진행경로);
   const 글 = 돌림('대기');
   assert.equal(글.status, 0, 글.stderr);
-  assert.match(글.stdout, /합계: 대기 6개 · 사람 말 있음 5개\(영상 1개, 말 6개\) · 무인 1개 · 꼴 모름 4개 4줄\(origin 꼴을 모르는 사람 말 4\) · 안 읽은/);
-  for (const k of ['0a0a0a02', '0a0a0a04', '0a0a0a05']) {
-    assert.match(글.stdout, new RegExp(`${k}-[^\\n]*사람 말 {3}1[^\\n]*꼴 모름 1줄\\(origin 꼴을 모르는 사람 말 1\\)`), k);
-  }
-  assert.ok(!/처음 보는 종류의 말|열쇠 차례가 바뀐 말|처음 보는 꼴로 친 말/.test(글.stdout), '대기 출력에 말 내용이 찍힘');
+  assert.match(글.stdout, /합계: 대기 6개 · 사람 말 있음 3개\(영상 1개, 말 4개\) · 무인 1개 · 막힘 2개 · 안 읽은/);
+  assert.match(글.stdout, /\n {2}막힌 세션 2개 · 모르는 줄 2줄\(처음 보는 origin 2; 이름 원 dictation 1, 원 voice 1\) · 가장 오래 막힌 날 0일\n/);
+  assert.match(글.stdout, /\n {2}origin에 덧붙은 칸: source 2, device 1\n/);
+  assert.match(글.stdout, /막힘 0a0a0a04-[^\n]*모르는 줄 1줄\(처음 보는 origin 1; 이름 원 voice 1\) {2}사람 말 0/);
+  assert.ok(!/처음 보는 종류의 말|열쇠 차례가 바뀐 말|처음 보는 꼴로 친 말|desk/.test(글.stdout), '대기 출력에 말이나 칸 값이 찍힘');
   const 제이슨 = JSON.parse(돌림('대기', '--json').stdout);
-  assert.equal(제이슨.합계.꼴모름, 4);
-  assert.equal(제이슨.세션.find((x) => x.세션.startsWith('0a0a0a04')).꼴모름수, 1);
+  assert.equal(제이슨.합계.막힘, 2);
+  assert.equal(제이슨.세션.find((x) => x.세션.startsWith('0a0a0a04')).모름수, 1);
+  assert.ok(!/desk|"app"/.test(JSON.stringify(제이슨)), '--json에 칸 값이 찍힘');
 
-  // 마침 --무인은 미리 보기와 실행 모두 알던 꼴의 무인 세션만 넘긴다. 꼴 모름 세션은 모두 사람 말이 있어 무인이 아니다
-  // (사람 말 0개인 꼴 모름 세션의 건너뜀 까닭은 아래 GA3 시험과 「무인은 모든 줄을 알아본 세션뿐이다」 시험이 본다).
-  for (const k of ['0a0a0a02', '0a0a0a04', '0a0a0a05']) assert.deepEqual(r.세션.find((x) => x.세션.startsWith(k)).꼴모름갈래, { 'origin 꼴을 모르는 사람 말': 1 }, k);
+  // 마침 --무인은 미리 보기와 실행 모두 무인 세션만 넘기고, 막힌 세션은 까닭과 함께 건너뛴다.
   const 미리 = 회고.마침({ ...옵션, 무인: true });
   assert.deepEqual(미리.바꿈.map((x) => x.세션.slice(0, 8)), ['0a0a0a01']);
-  assert.deepEqual(미리.건너뜀, []);
+  const 막힘까닭 = '모르는 줄 1개(처음 보는 origin 1). 막힌 세션이라 넘기지 않고 대기에 남긴다';
+  assert.deepEqual(미리.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]).sort(), [['0a0a0a04', 막힘까닭], ['0a0a0a05', 막힘까닭]]);
   assert.ok(!fs.existsSync(진행경로));
   const cli = 돌림('마침', '--무인', '--실행');
   assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /적음 · 기록 1개\n/);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로['1']], '알던 꼴의 무인 세션만 적는다');
-  assert.deepEqual(Object.keys(셈(회고.대기(옵션))).sort(), ['0a0a0a02', '0a0a0a03', '0a0a0a04', '0a0a0a05', '0a0a0a06'], '꼴 모름 세션은 대기에 남는다');
+  assert.match(cli.stdout, /적음 · 기록 1개 · 건너뜀 2개\n/);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로['1']], '무인 세션만 적는다');
+  assert.deepEqual(Object.keys(셈(회고.대기(옵션))).sort(), ['0a0a0a02', '0a0a0a03', '0a0a0a04', '0a0a0a05', '0a0a0a06'], '막힌 세션은 대기에 남는다');
 
-  // 뽑기도 같은 판정을 써서, 대기가 사람 말로 센 꼴 모름 줄은 토막으로 싣는다(「꼴 모름 줄」에 다시 싣지 않는다).
+  // 뽑기 --다음은 막힌 세션을 고르지 않는다. 다른 칸이 붙은 human 줄은 말씀으로 실린다.
   const 뽑음 = 회고.뽑기({ ...옵션, 다음: 10, 출력: path.join(임시, 'out') });
-  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름줄수]).sort(),
-    [['0a0a0a02', 1, 0], ['0a0a0a03', 1, 0], ['0a0a0a04', 1, 0], ['0a0a0a05', 1, 0], ['0a0a0a06', 2, 0]]);
+  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수]).sort(), [['0a0a0a02', 1], ['0a0a0a03', 1], ['0a0a0a06', 2]]);
+  assert.deepEqual(뽑음.막힌세션, []);
   const 발췌 = (k) => fs.readFileSync(path.join(임시, 'out', `${k}.md`), 'utf8');
-  assert.match(발췌('0a0a0a02'), /> 열쇠 차례가 바뀐 말/);
-  assert.match(발췌('0a0a0a03'), /> 열쇠가 하나 더 붙은 말/);
-  for (const k of ['0a0a0a02', '0a0a0a04', '0a0a0a05']) assert.ok(!발췌(k).includes('꼴 모름 줄'), `${k}: 사람 말로 센 줄은 꼴 모름 줄에 다시 싣지 않는다`);
-  // origin 꼴을 모르는 줄은 kind가 human이어도(모르는 칸이 붙음) 그 꼴과 함께 읽고 판단하라고 적는다(GA7). 처음 보는 kind의 줄도 같다.
-  assert.match(발췌('0a0a0a02'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind human, 모르는 칸 있음\(source\)\. 사람이 치신 말인지 도구가 가르지 못했으니 읽고 판단한다\)\n> 열쇠 차례가 바뀐 말/);
-  assert.match(발췌('0a0a0a03'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind human, 모르는 칸 있음\(source\)\.[^\n]*\n> 열쇠가 하나 더 붙은 말/);
-  assert.match(발췌('0a0a0a04'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind voice\. 사람이 치신 말인지 도구가 가르지 못했으니 읽고 판단한다\)\n> 처음 보는 종류의 말/);
-  assert.match(발췌('0a0a0a05'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind dictation\.[^\n]*\n> 일하는 중에 처음 보는 꼴로 친 말/);
+  assert.match(발췌('0a0a0a02'), /\*\*사람 말\*\*\n> 열쇠 차례가 바뀐 말/);
+  assert.match(발췌('0a0a0a03'), /\*\*사람 말\*\*\n> 열쇠가 하나 더 붙은 말/);
+  for (const k of ['0a0a0a04', '0a0a0a05']) assert.ok(!fs.existsSync(path.join(임시, 'out', `${k}.md`)), `${k}: 막힌 세션의 발췌를 썼다`);
 });
 
-test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼 줄 · 띄어 쓴 줄 · 처음 보는 맨 위 type · 알던 머리가 아닌 줄 · 처음 보는 첨부가 있으면 무인으로 세지 않는다', (t) => {
+test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼 줄 · 띄어 쓴 줄은 풀어서 말로 세고, 처음 보는 맨 위 type · 엉뚱한 자리의 사람 표식 · 풀리지 않는 줄 · 처음 보는 첨부가 있으면 막는다', (t) => {
   const 임시 = 임시폴더(t, 'line-shape');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -1353,7 +1364,7 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
     const s = 기록짓기(id, 시작);
     s.사람(0, '<task-notification>끝</task-notification>', { 종류: 'task-notification', 기타: { origin: { kind: 'task-notification', producer: 'session-task', runId: '0mx4-1' } } });
     s.사람(0.1, '하위 에이전트 보고', { 종류: 'peer', 메타: true, 기타: { origin: { kind: 'peer', from: 'a1', name: 'web-fetch', body: '보고', handback: true } } });
-    s.사람(0.2, '곁가지 사람 말', { 곁가지: true });
+    s.사람(0.2, '곁가지 사람 말', { 곁가지: true, 종류: null }); // 앱은 곁가지 줄에 사람 표식을 달지 않는다
     s.원없음(0.3, '<system-reminder>알림</system-reminder>', { promptSource: 'sdk', turnOrigin: 'host_synthetic' });
     s.부름(1, 'b1', 'Bash', { command: 'node tools/예약큐.js' });
     s.결과(1, 'b1', 'ok');
@@ -1366,7 +1377,7 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
         : { type: 종류, content: 종류 === 'hook_additional_context' ? ['문맥 '.repeat(400)] : '값' }; // 하나는 맨 위 type이 1KB 밖
       s.줄들.push(JSON.stringify({ parentUuid: 'p', isSidechain: false, attachment: 첨부, type: 'attachment', uuid: `t-${종류}`, timestamp: 시각(3) }));
     }
-    for (const 종류 of 회고.알던머리종류) s.줄들.push(JSON.stringify({ type: 종류, sessionId: id, ...(종류 === 'api-request-blob' ? { blob: 'x'.repeat(5000) } : {}) }));
+    for (const 종류 of 회고.알던기록종류) s.줄들.push(JSON.stringify({ type: 종류, sessionId: id, ...(종류 === 'api-request-blob' ? { blob: 'x'.repeat(5000) } : {}) }));
     s.줄들.push('');
     s.줄들.push('\u0000'.repeat(300));
     // 띄어 쓴 답 줄과 기록용 줄도 풀어 보면 알던 줄이다.
@@ -1380,10 +1391,10 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
     2: `{"type":"user","parentUuid":"p","isSidechain":false,"message":{"role":"user","content":"열쇠 차례를 바꾼 줄의 말"},"timestamp":"${시각(6)}","origin":{"kind":"human"}}`,
     // "type": "user"처럼 띄어 쓴 사람 줄("origin": 도 띄어 씀)
     3: `{"parentUuid": "p", "isSidechain": false, "promptId": "q", "type": "user", "message": {"role": "user", "content": "띄어 쓴 줄의 말"}, "timestamp": "${시각(6)}", "origin": {"kind": "human"}}`,
-    // 처음 보는 맨 위 type
+    // 처음 보는 맨 위 type에 사람 표식(사용자 줄이 아닌 줄의 표식은 모르는 줄이다)
     4: `{"parentUuid":"p","isSidechain":false,"promptId":"q","type":"user-voice","message":{"role":"user","content":"처음 보는 type의 말"},"timestamp":"${시각(6)}","origin":{"kind":"human"}}`,
-    // 알던 머리가 아닌 줄, JSON이 아닌 줄
-    5: [`{"type":"voice-note","sessionId":"x","text":"알던 머리가 아닌 줄의 말"}`, '이 줄은 JSON이 아니다'],
+    // 처음 보는 기록용 type, JSON이 아닌 줄
+    5: [`{"type":"voice-note","sessionId":"x","text":"알던 종류가 아닌 줄의 말"}`, '이 줄은 JSON이 아니다'],
     // 처음 보는 첨부
     6: `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"voice_input","prompt":"처음 보는 첨부의 말"},"type":"attachment","timestamp":"${시각(6)}"}`,
   };
@@ -1393,7 +1404,7 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
     경로[k] = s.쓰기(뿌리);
   }
   const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.꼴모름수, x.무인]]));
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.모름수, x.무인]]));
   const 기대 = {
     '0b0b0b01': [0, 0, true], // 실측된 줄 꼴만 있으면 그대로 무인
     '0b0b0b02': [1, 0, false], // 열쇠 차례를 바꾼 사람 줄은 풀어서 사람 말로 센다
@@ -1405,36 +1416,24 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
   const r = 회고.대기(옵션);
   assert.deepEqual(셈(r), 기대);
   assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 })), 기대);
-  // 머리로 가른 알던 줄과 풀어서 가른 갈래가 같다(빠른 판정이 거짓으로 알던 줄을 만들지 않는다).
-  // 끝 갈래(맨 위 type이 머리 밖인 답 · 첨부)는 줄 끝 확인을 거쳐 풀지 않고 답 · 알던 첨부가 된다.
-  const 끝셈 = {};
-  const 끝판정 = { 끝답: [{ 종류: '답' }, '답', 'assistant'], 끝첨부: [{ 종류: '건넘' }, '', 'attachment'] };
-  for (const 줄 of fs.readFileSync(경로['1'], 'utf8').split('\n').filter((l) => l.startsWith('{'))) {
-    const b = Buffer.from(줄);
-    let 머리갈래 = 회고.줄갈래(b.subarray(0, 1024));
-    if (머리갈래 === '모름') continue;
-    if (끝판정[머리갈래]) {
-      끝셈[머리갈래] = (끝셈[머리갈래] || 0) + 1;
-      const [판, 갈래, 기대] = 끝판정[머리갈래];
-      assert.ok(회고.맨위type끝(b, 기대), `${머리갈래}는 줄 끝 확인을 지난다`);
-      assert.deepEqual(회고.줄판정(머리갈래, b), 판, `${머리갈래}는 풀지 않고 가른다`);
-      머리갈래 = 갈래;
-    }
-    const 푼갈래 = 회고.푼줄갈래(JSON.parse(줄));
-    assert.ok(머리갈래 === 푼갈래 || (머리갈래 === '' && 푼갈래 === '사용자' && 줄.includes('"tool_result"')), `${줄.slice(0, 80)}: 머리 ${머리갈래} · 풀어 봄 ${푼갈래}`);
+  assert.deepEqual(r.세션.find((x) => x.세션.startsWith('0b0b0b04')).모름이름, [{ 까닭: '표식', 이름: 'user-voice', 수: 1 }]);
+  assert.deepEqual(r.세션.find((x) => x.세션.startsWith('0b0b0b05')).모름이름, [{ 까닭: '깨짐', 이름: '', 수: 1 }, { 까닭: '종류', 이름: 'voice-note', 수: 1 }]);
+  // 바탕의 줄은 하나하나 풀어 가르면 모두 알던 줄이다(빈 줄과 NUL 줄은 건넌다).
+  for (const 줄 of fs.readFileSync(경로['1'], 'utf8').split('\n').slice(0, -1)) {
+    const 판 = 회고.줄가르기(Buffer.from(줄));
+    assert.notEqual(판.종류, '모름', `${줄.slice(0, 80)}: ${판.까닭} ${판.이름}`);
   }
-  assert.deepEqual(끝셈, { 끝답: 1, 끝첨부: 1 }, '긴 답 줄 하나와 긴 훅 문맥 첨부 하나가 끝 갈래다');
 
   const 미리 = 회고.마침({ ...옵션, 무인: true });
   const 실행 = 회고.마침({ ...옵션, 무인: true, 실행: true });
-  // 건너뜀 까닭은 꼴 모름 줄 수와 까닭 갈래별 수다(GB6). 처음 보는 type의 기록용 줄만 있는 세션을 origin 꼴로 알리지 않는다.
-  const 까닭 = (s) => `꼴 모름 줄 ${s}. 무인으로 넘기지 않고 대기에 남긴다`;
+  // 건너뜀 까닭은 모르는 줄 수와 까닭별 수다(GB6).
+  const 까닭 = (s) => `모르는 줄 ${s}. 막힌 세션이라 넘기지 않고 대기에 남긴다`;
   for (const x of [미리, 실행]) {
     assert.deepEqual(x.바꿈.map((y) => y.세션.slice(0, 8)), ['0b0b0b01']);
     assert.deepEqual(x.건너뜀.map((y) => [y.세션.slice(0, 8), y.까닭]).sort(), [
-      ['0b0b0b04', 까닭('1개(처음 보는 맨 위 type 1개)')],
-      ['0b0b0b05', 까닭('2개(처음 보는 맨 위 type 1개, 객체로 풀리지 않는 줄 1개)')],
-      ['0b0b0b06', 까닭('1개(처음 보는 첨부 종류 1개)')],
+      ['0b0b0b04', 까닭('1개(사람 표식이 엉뚱한 자리에 선 줄 1)')],
+      ['0b0b0b05', 까닭('2개(객체로 풀리지 않는 줄 1, 처음 보는 맨 위 type 1)')],
+      ['0b0b0b06', 까닭('1개(처음 보는 첨부 종류 1)')],
     ]);
   }
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로['1']], '알던 줄만 있는 세션만 적는다');
@@ -1443,40 +1442,6 @@ test('무인은 모든 줄을 알아본 세션뿐이다: 열쇠 차례를 바꾼
   회고.뽑기({ ...옵션, 세션들: ['0b0b0b02', '0b0b0b03'], 출력: path.join(임시, 'out') });
   assert.match(fs.readFileSync(path.join(임시, 'out', '0b0b0b02.md'), 'utf8'), /> 열쇠 차례를 바꾼 줄의 말/);
   assert.match(fs.readFileSync(path.join(임시, 'out', '0b0b0b03.md'), 'utf8'), /> 띄어 쓴 줄의 말/);
-});
-
-test('꼴 모름 줄은 발췌에 가린 원문 머리로 20줄까지 싣고 넘는 수를 적으며, 그 안의 키 꼴 글자는 남지 않는다', (t) => {
-  const 임시 = 임시폴더(t, 'unknown-lines');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 키 = 'sk-proj-Ab3dEf6hIj9kLm2nOp5qRs8t';
-  const 비번 = 'Zq7Wx9Vb3';
-  const s = 기록짓기('0c0c0c0c-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
-  s.글(0, '안내입니다.');
-  s.사람(1, '이 세션의 사람 말');
-  s.글(2, '알겠습니다.');
-  for (let i = 0; i < 25; i += 1) s.줄들.push(JSON.stringify({ type: 'voice-note', n: i, token: 키, password: 비번, text: `처음 보는 줄 ${i}` }));
-  // 300자 경계에 걸친 키: 먼저 자르고 가리면 앞 조각이 남는다.
-  const 앞 = JSON.stringify({ type: 'voice-note', n: 99, pad: '' }).length - 2;
-  const 경계줄 = JSON.stringify({ type: 'voice-note', n: 99, pad: `${'가'.repeat(290 - 앞 - 1)} ${키} 끝` });
-  assert.equal(경계줄.indexOf(키), 290);
-  assert.ok(회고.비밀만지우기(경계줄.slice(0, 300)).includes('sk-proj-Ab'), '시험이 300자 경계를 겨눈다');
-  s.줄들.splice(4, 0, 경계줄);
-  s.쓰기(뿌리);
-  const 옵션 = 기본옵션(뿌리, 진행경로);
-  const 대기 = 회고.대기(옵션).세션[0];
-  assert.deepEqual([대기.사람말수, 대기.꼴모름수, 대기.무인], [1, 26, false]);
-  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  assert.equal(뽑음.세션[0].꼴모름줄수, 26);
-  const 글 = 뽑음.세션[0].발췌.map((f) => fs.readFileSync(path.join(임시, 'out', f.이름), 'utf8')).join('\n');
-  assert.match(글, /- 꼴 모름 줄 26개\. 도구가 사람 말인지 가르지 못한 줄이니 아래 원문 머리를 직접 본다/);
-  const 머리줄 = 글.split('\n').filter((l) => /^ {2}- .* · \{"type":"voice-note"/.test(l));
-  assert.equal(머리줄.length, 20, '20줄까지만 싣는다');
-  assert.match(글, /^ {2}- …외 6줄$/m);
-  for (const l of 머리줄) assert.ok(l.replace(/^ {2}- [^·]*· /, '').length <= 300, `300자를 넘음: ${l.length}`);
-  assert.match(글, /> 이 세션의 사람 말/, '사람 말 토막도 그대로 싣는다');
-  for (const 조각 of ['sk-proj', 'Ab3dEf6h', 비번]) assert.ok(!글.includes(조각), `키 꼴 글자 ${조각}이(가) 남음`);
-  assert.ok(머리줄.every((l) => l.includes('[지움]')));
 });
 
 test('2만 자를 넘는 말씀은 앞 1만 4천 자와 끝 6천 자를 함께 싣고 가운데만 줄이며, 2만 자 안의 말씀은 그대로 싣는다(가린 뒤 자른다)', (t) => {
@@ -1647,198 +1612,6 @@ test('마침은 미리 보기와 --실행(잠금 안)이 한 판정 함수를 �
 
 // ── GPT 넷째 검수(회고뽑기 넷째 판)가 짚은 것 ───────────────────────────────
 
-test('꼴 모름 줄을 발췌에 다 싣지 못한 세션은 마침이 목록으로도 --세션으로도 넘기지 않고, 대기 합계에 보이며 다른 읽을 세션 뒤에 뽑힌다', (t) => {
-  const 임시 = 임시폴더(t, 'overflow');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
-  const 지금 = Date.now();
-  const 모름줄 = (s, n, 시작ms) => {
-    for (let i = 0; i < n; i += 1) s.줄들.push(JSON.stringify({ type: 'voice-note', n: i, text: `낯선 음성 메모 ${i}`, timestamp: new Date(시작ms + 60000).toISOString() }));
-  };
-  // 가: 꼴 모름 줄 25개에 사람 말 없음. 가장 오래 기다려, 넘치지 않았다면 맨 앞에 뽑힌다.
-  const 가시작 = 지금 - 3 * 86400000;
-  const 가 = 기록짓기('2a2a2a2a-0000-0000-0000-000000000000', 가시작);
-  가.글(0, '안내입니다.');
-  모름줄(가, 25, 가시작);
-  가.글(2, '끝났습니다.');
-  // 다: 꼴 모름 줄 20개와 origin 꼴을 모르는 사람 말 하나. 사람 말로 센 줄은 「꼴 모름 줄」에 싣지 않으니 20줄이 다 실린다.
-  const 다시작 = 지금 - 2 * 86400000;
-  const 다 = 기록짓기('2c2c2c2c-0000-0000-0000-000000000000', 다시작);
-  다.글(0, '안내입니다.');
-  다.사람(1, '꼴을 모르는 origin으로 적힌 말', { 기타: { origin: { kind: 'human', source: 'app' } } });
-  모름줄(다, 20, 다시작);
-  다.글(2, '알겠습니다.');
-  // 나: 사람 말 하나.
-  const 나 = 기록짓기('2b2b2b2b-0000-0000-0000-000000000000', 지금 - 86400000);
-  나.글(0, '안내입니다.');
-  나.사람(1, '나 세션의 말');
-  나.글(2, '고쳤습니다.');
-  const 경로 = { 가: 가.쓰기(뿌리, 폴더), 나: 나.쓰기(뿌리, 폴더), 다: 다.쓰기(뿌리, 폴더) };
-  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
-
-  const r = 회고.대기(옵션);
-  const 셈 = Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.꼴모름수, x.꼴모름넘침]]));
-  assert.deepEqual(셈, { '2a2a2a2a': [0, 25, true], '2b2b2b2b': [1, 0, false], '2c2c2c2c': [1, 21, false] });
-  assert.deepEqual(r.세션.map((x) => x.세션.slice(0, 8)), ['2c2c2c2c', '2b2b2b2b', '2a2a2a2a'], '넘치는 세션은 오래 기다렸어도 다른 읽을 세션 뒤에 선다');
-  assert.deepEqual([r.합계.꼴모름, r.합계.꼴모름넘침], [2, 1]);
-  const 돌림 = 가짜환경(뿌리, 진행경로);
-  const 글 = 돌림('대기', '--조용', '0');
-  assert.equal(글.status, 0, 글.stderr);
-  assert.match(글.stdout, / · 꼴 모름 2개 46줄\(처음 보는 맨 위 type 45, origin 꼴을 모르는 사람 말 1\), 발췌에 다 싣지 못하는 세션 1개 · /);
-  assert.match(글.stdout, /2a2a2a2a-0000-0000-0000-000000000000 {2}꼴 모름 25줄\(처음 보는 맨 위 type 25\), 사람 말 0, 발췌에 다 싣지 못함\(20줄을 넘어 싣지 않은 줄 5개\) /);
-  assert.ok(!글.stdout.includes('낯선 음성 메모'), '대기 출력에 줄 내용이 찍힘');
-
-  // 하루 뽑는 양이 둘이면 넘치는 세션이 자리를 먹지 않는다.
-  assert.deepEqual(회고.뽑기({ ...옵션, 다음: 2, 출력: path.join(임시, 'out2') }).세션.map((x) => x.세션.slice(0, 8)), ['2c2c2c2c', '2b2b2b2b']);
-  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.꼴모름줄수, x.꼴모름못실은줄수]), [['2c2c2c2c', 20, 0], ['2b2b2b2b', 0, 0], ['2a2a2a2a', 25, 5]]);
-  const 넘침글 = '꼴 모름 줄 25개 가운데 5개를 다 싣지 못했다(20줄을 넘어 싣지 않은 줄 5개). 도구가 이 줄 꼴을 알아보게 고친 뒤 다시 뽑는다';
-  const 발췌 = (k) => fs.readFileSync(path.join(임시, 'out', `${k}.md`), 'utf8');
-  assert.ok(발췌('2a2a2a2a').includes(`\n  ${넘침글}. 이 세션은 마침에 넘겨도 넘어가지 않고 대기에 남는다\n`), '발췌 머리에 같은 말을 적는다');
-  assert.match(발췌('2a2a2a2a'), /^ {2}- …외 5줄$/m);
-  assert.ok(!발췌('2c2c2c2c').includes('싣지 못했다'), '20줄이 다 실린 세션에는 적지 않는다');
-  assert.match(발췌('2c2c2c2c'), /\(원문 [\d,]+바이트, 다 실림\) · /);
-  assert.ok(!발췌('2c2c2c2c').includes('머리만 실림'), '짧은 줄은 다 실린다');
-  assert.match(발췌('2c2c2c2c'), /> 꼴을 모르는 origin으로 적힌 말/);
-
-  // 마침은 --세션으로 골라도, 목록을 통째로 줘도 넘치는 세션을 넘기지 않는다. 미리 보기와 실행이 같다.
-  const 건너뜀표 = (x) => x.건너뜀.map((y) => [y.세션.slice(0, 8), y.까닭]);
-  assert.deepEqual(건너뜀표(회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['2a2a2a2a'], 실행: true })), [['2a2a2a2a', 넘침글]]);
-  assert.ok(!fs.existsSync(진행경로), '넘치는 세션만 고르면 진행 기록을 쓰지 않는다');
-  assert.deepEqual(건너뜀표(회고.마침({ ...옵션, 목록: 뽑음.목록경로 })), [['2a2a2a2a', 넘침글]]);
-  const cli = 돌림('마침', '--목록', 뽑음.목록경로, '--실행');
-  assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /적음 · 기록 2개 · 건너뜀 1개/);
-  assert.ok(cli.stdout.includes(`건너뜀 2a2a2a2a-0000-0000-0000-000000000000: ${넘침글}`));
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일).sort(), [경로.나, 경로.다].sort());
-  assert.deepEqual(회고.대기(옵션).세션.map((x) => [x.세션.slice(0, 8), x.꼴모름넘침]), [['2a2a2a2a', true]], '넘치는 세션은 대기에 남는다');
-
-  // 판 2 목록(못 실은 수가 없음)은 받지 않고 다시 뽑으라고 알린다.
-  const 옛 = path.join(임시, 'out', '판2-목록.json');
-  const 옛목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
-  옛목록.판 = 2;
-  for (const x of 옛목록.세션) { delete x.꼴모름줄수; delete x.꼴모름못실은줄수; }
-  fs.writeFileSync(옛, JSON.stringify(옛목록));
-  assert.throws(() => 회고.마침({ ...옵션, 목록: 옛 }), /판 2의 옛 꼴 목록이라 받지 않는다/);
-  const 옛cli = 돌림('마침', '--목록', 옛, '--실행');
-  assert.equal(옛cli.status, 2, 옛cli.stderr);
-  assert.match(옛cli.stderr, /뽑기를 다시/);
-});
-
-test('맨 위 type이 머리 밖인 답 줄은 줄 끝에서 맨 위 type을 확인하고, 확인되지 않으면 풀어서 가르며, 처음 보는 type이면 꼴 모름으로 센다', (t) => {
-  const 긴글 = '가'.repeat(2000);
-  const 답줄 = (꼬리) => Buffer.from(`{"parentUuid":"p","isSidechain":false,"message":{"role":"assistant","content":[{"type":"text","text":"${긴글}"}]},"requestId":"r",${꼬리}}`);
-  const 끝 = '"uuid":"a","timestamp":"2026-12-03T00:00:00.000Z","cwd":"/fake","slug":"s"';
-  const 판 = (꼬리) => {
-    const 줄 = 답줄(꼬리);
-    assert.equal(회고.줄갈래(줄.subarray(0, 1024)), '끝답', 꼬리);
-    const r = 회고.줄판정('끝답', 줄);
-    return [r.종류, Boolean(r.o), r.까닭 || ''];
-  };
-  // 실측의 꼴: 맨 위 type 뒤에 글 · 참거짓 값 열쇠가 온다. 줄 끝 꼬리를 풀어 확인하고 줄 전체는 풀지 않는다.
-  assert.deepEqual(판(`"type":"assistant",${끝}`), ['답', false, '']);
-  assert.deepEqual(판(`"meta":{"type":"tool"},"type":"assistant",${끝}`), ['답', false, '']);
-  // 맨 위 type 뒤에 배열 · 객체 값이 오거나(12-03 실측 86만 줄 가운데 한 줄의 supersedesUuids) 글 값에 괄호가 있어도 꼬리가 풀리니 같은 길이다.
-  assert.deepEqual(판(`"type":"assistant","supersedesUuids":["u1"],${끝}`), ['답', false, '']);
-  assert.deepEqual(판('"type":"assistant","slug":"a}b"'), ['답', false, '']);
-  // 맨 위 type 토큰이 줄 끝 128KB 밖이면 확인하지 않고 줄 전체를 풀어 가른다. 답은 그대로 답이다.
-  assert.deepEqual(판(`"type":"assistant","pad":"${'x'.repeat(140 * 1024)}"`), ['답', true, '']);
-  // 처음 보는 맨 위 type, type 없음, 겹친 type 열쇠의 마지막이 다른 값, 속 객체에만 있는 assistant, 글 안에 적힌 "type":"assistant"는 모두 꼴 모름이다.
-  for (const 꼬리 of [
-    `"type":"assistant-v2",${끝}`,
-    끝,
-    `"type":"assistant",${끝},"type":"voice"`,
-    '"type":"voice","meta":{"type":"assistant"}',
-    '"type":"voice","note":"x \\"type\\":\\"assistant\\" y"',
-  ]) assert.deepEqual(판(꼬리), ['모름', true, '종류'], 꼬리);
-
-  // 처음 보는 type의 답 줄이 든 세션은 무인으로 넘기지 않는다(고치기 전에는 message.role만 보고 답으로 세어 무인이 됐다).
-  const 임시 = 임시폴더(t, 'assistant-tail');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 꼬리시각 = `"uuid":"a","timestamp":"${new Date(Date.now() - 3 * 3600000).toISOString()}","cwd":"/fake"`;
-  for (const [id, 꼬리] of [['3a3a3a3a', `"type":"assistant",${꼬리시각}`], ['3b3b3b3b', `"type":"assistant-v2",${꼬리시각}`]]) {
-    const s = 기록짓기(`${id}-0000-0000-0000-000000000000`, Date.now() - 3 * 3600000);
-    s.글(0, '짧은 답');
-    s.줄들.push(답줄(꼬리).toString('utf8'));
-    s.쓰기(뿌리);
-  }
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 셈 = 회고.대기(옵션).세션.map((x) => [x.세션.slice(0, 8), x.무인, x.꼴모름수, x.꼴모름갈래]);
-  assert.deepEqual(셈.sort((a, b) => a[0].localeCompare(b[0])), [['3a3a3a3a', true, 0, {}], ['3b3b3b3b', false, 1, { '처음 보는 맨 위 type': 1 }]]);
-  const 무인 = 회고.마침({ ...옵션, 무인: true, 실행: true });
-  assert.deepEqual(무인.바꿈.map((x) => x.세션.slice(0, 8)), ['3a3a3a3a']);
-  assert.deepEqual(무인.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]), [['3b3b3b3b', '꼴 모름 줄 1개(처음 보는 맨 위 type 1개). 무인으로 넘기지 않고 대기에 남긴다']]);
-});
-
-test('맨 위 type이 머리 밖인 첨부 줄도 줄 끝 꼬리를 풀어 맨 위 type을 확인하고, 처음 보는 type이나 속 객체에만 있는 type이면 꼴 모름으로 세며, 대기열 첨부는 그 길에서도 말로 뽑힌다', (t) => {
-  const 시각글 = new Date(Date.now() - 3 * 3600000).toISOString();
-  // 12-03 실측의 꼴: 맨 위 type 뒤에 rendered · renderedInHumanTurn 같은 객체 값이 온다(글 안의 괄호도 넣는다).
-  const 끝 = (n) => `"uuid":"t${n}","timestamp":"${시각글}","rendered":{"blocks":[{"type":"text","text":"보이는 글 }]{["}],"role":"user"},"renderedInHumanTurn":{"shown":true},"renderedRole":"user","cwd":"/fake","sessionId":"s"`;
-  const 첨부줄 = (첨부, 꼬리) => `{"parentUuid":"p","isSidechain":false,"attachment":${JSON.stringify(첨부)},${꼬리}}`;
-  const 훅 = { type: 'hook_additional_context', content: ['문맥 '.repeat(400)] }; // 맨 위 type이 앞 1KB 밖에 놓인다
-  const 말 = { type: 'queued_command', prompt: `꼬리로 확인한 대기열의 말 ${'나'.repeat(1500)}`, commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true, source_uuid: 's', delivery_id: 'd' };
-  const 줄들 = {
-    알던: 첨부줄(훅, `"type":"attachment",${끝(1)}`),
-    대기열: 첨부줄(말, `"type":"attachment",${끝(2)}`),
-    처음: 첨부줄(훅, `"type":"attachment-v2",${끝(3)}`),
-    속만: 첨부줄(훅, `"type":"note",${끝(4)},"meta":{"type":"attachment"}`), // 토큰은 속 객체에만 있고 맨 위 type은 다른 값
-    대기열처음: 첨부줄(말, `"type":"queued-v2",${끝(5)}`),
-    대기열멂: 첨부줄(말, `"type":"attachment",${끝(6)},"pad":"${'x'.repeat(140 * 1024)}"`), // 맨 위 type 토큰이 줄 끝 128KB 밖
-  };
-  const 판 = (k) => {
-    const b = Buffer.from(줄들[k]);
-    const 갈래 = 회고.줄갈래(b.subarray(0, 1024));
-    const r = 회고.줄판정(갈래, b);
-    return [갈래, 회고.맨위type끝(b, 'attachment'), r.종류, r.까닭 || ''];
-  };
-  // 빠른 길: 줄 끝 확인을 지나면 알던 첨부는 풀지 않고 건너고, 대기열 첨부는 지금처럼 origin을 보고 사람 말이 된다.
-  assert.deepEqual(판('알던'), ['끝첨부', true, '건넘', '']);
-  assert.deepEqual(판('대기열'), ['끝대기열', true, '사람', '']);
-  // 확인되지 않으면 줄 전체를 풀어 가른다: 처음 보는 맨 위 type과 속 객체에만 있는 토큰은 꼴 모름, 범위 밖 토큰의 대기열은 그대로 사람 말이다.
-  assert.deepEqual(판('처음'), ['끝첨부', false, '모름', '종류']);
-  assert.deepEqual(판('속만'), ['끝첨부', false, '모름', '종류']);
-  assert.deepEqual(판('대기열처음'), ['끝대기열', false, '모름', '종류']);
-  assert.deepEqual(판('대기열멂'), ['끝대기열', false, '사람', '']);
-
-  const 임시 = 임시폴더(t, 'attachment-tail');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 세션줄 = { '4a4a4a4a': ['알던', '대기열'], '4b4b4b4b': ['알던'], '4c4c4c4c': ['처음'], '4d4d4d4d': ['속만'], '4e4e4e4e': ['대기열처음'], '4f4f4f4f': ['대기열멂'] };
-  for (const [id, 넣을] of Object.entries(세션줄)) {
-    const s = 기록짓기(`${id}-0000-0000-0000-000000000000`, Date.now() - 3 * 3600000);
-    s.글(0, '짧은 답');
-    for (const k of 넣을) s.줄들.push(줄들[k]);
-    s.쓰기(뿌리);
-  }
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 셈 = (r) => r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름수, x.무인, x.꼴모름갈래]).sort((a, b) => a[0].localeCompare(b[0]));
-  const 처음본 = { '처음 보는 맨 위 type': 1 };
-  const 기대 = [
-    ['4a4a4a4a', 1, 0, false, {}],
-    ['4b4b4b4b', 0, 0, true, {}],
-    ['4c4c4c4c', 0, 1, false, 처음본],
-    ['4d4d4d4d', 0, 1, false, 처음본],
-    ['4e4e4e4e', 0, 1, false, 처음본],
-    ['4f4f4f4f', 1, 0, false, {}],
-  ];
-  assert.deepEqual(셈(회고.대기(옵션)), 기대);
-  assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 })), 기대);
-
-  const 무인 = 회고.마침({ ...옵션, 무인: true, 실행: true });
-  assert.deepEqual(무인.바꿈.map((x) => x.세션.slice(0, 8)), ['4b4b4b4b']);
-  const 까닭 = '꼴 모름 줄 1개(처음 보는 맨 위 type 1개). 무인으로 넘기지 않고 대기에 남긴다';
-  assert.deepEqual(무인.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]).sort(), [['4c4c4c4c', 까닭], ['4d4d4d4d', 까닭], ['4e4e4e4e', 까닭]]);
-
-  // 대기열 첨부의 말은 줄 끝 확인 길(4a)에서도, 범위 밖이라 풀어서 가른 길(4f)에서도 발췌에 실린다.
-  회고.뽑기({ ...옵션, 세션들: ['4a4a4a4a', '4f4f4f4f'], 출력: path.join(임시, 'out') });
-  for (const id of ['4a4a4a4a', '4f4f4f4f']) assert.match(fs.readFileSync(path.join(임시, 'out', `${id}.md`), 'utf8'), /> 꼬리로 확인한 대기열의 말/, id);
-  // 처음 보는 type의 대기열 첨부는 버려지지 않고 꼴 모름 줄로 발췌에 드러난다.
-  회고.뽑기({ ...옵션, 세션들: ['4e4e4e4e'], 출력: path.join(임시, 'out2') });
-  assert.match(fs.readFileSync(path.join(임시, 'out2', '4e4e4e4e.md'), 'utf8'), /꼴 모름 줄[\s\S]*꼬리로 확인한 대기열의 말/);
-});
-
 test('마침 --무인은 대기가 센 범위의 지문을 그 읽기에서 얻어 잠금 안에서 대조하고, 그사이 내용이 바뀐 세션은 넘기지 않는다', (t) => {
   const 임시 = 임시폴더(t, 'unattended-hash');
   const 뿌리 = path.join(임시, 'projects');
@@ -1847,8 +1620,8 @@ test('마침 --무인은 대기가 센 범위의 지문을 그 읽기에서 얻�
   const 짓기 = (id) => {
     const s = 기록짓기(`${id}-0000-0000-0000-000000000000`, 시작);
     s.사람(0, '<task-notification>끝</task-notification>', { 종류: 'task-notification' });
-    // 하위 에이전트에게 간 말(곁가지). 같은 길이로 곁가지 표시만 바뀌면 사람 말이 된다.
-    s.사람(1, '곁가지였던 말', { 곁가지: true, 기타: { pad: 'x' } });
+    // 다른 세션이 보낸 말(origin peer). 같은 길이로 kind만 human으로 바뀌면 사람 말이 된다.
+    s.사람(1, '다른 세션의 말이던 줄', { 종류: 'peer', 기타: { pad: 'xx' } });
     s.글(2, '끝났습니다.');
     return s;
   };
@@ -1869,14 +1642,14 @@ test('마침 --무인은 대기가 센 범위의 지문을 그 읽기에서 얻�
   }
   assert.equal(지문대기.읽은바이트, fs.statSync(경로.가).size + fs.statSync(경로.나).size, '캐시로 이어 훑지 않는다');
 
-  // 잠금을 얻는 순간 가의 곁가지 표시를 같은 길이로 바꿔 사람 말이 생긴다(크기와 줄 끝 자리는 그대로).
+  // 잠금을 얻는 순간 가의 origin kind를 같은 길이로 human으로 바꿔 사람 말이 생긴다(크기와 줄 끝 자리는 그대로).
   const 원open = fs.openSync;
   let 끼움 = false;
   fs.openSync = function 열기(p, flag, ...나머지) {
     if (!끼움 && flag === 'wx' && String(p).endsWith('.lock')) {
       끼움 = true;
       const 원 = fs.readFileSync(경로.가, 'utf8');
-      const 새 = 원.replace('"isSidechain":true', '"isSidechain":false').replace('"pad":"x"', '"pad":""');
+      const 새 = 원.replace('"kind":"peer"', '"kind":"human"').replace('"pad":"xx"', '"pad":"x"');
       assert.ok(새 !== 원 && Buffer.byteLength(새) === Buffer.byteLength(원));
       fs.writeFileSync(경로.가, 새);
     }
@@ -1913,7 +1686,7 @@ test('목록 항목 하나의 꼴이 틀려도 목록 전체를 거절하지 않
   const 목록 = JSON.parse(fs.readFileSync(목록경로, 'utf8'));
   const 항목 = (a) => 목록.세션.find((x) => x.세션.startsWith(a));
   항목('5a5a5a5a').범위sha256 = 12345; // 지문이 글이 아님(고치기 전에는 목록 전체를 옛 꼴로 거절했다)
-  delete 항목('5b5b5b5b').꼴모름못실은줄수; // 못 실은 수가 없음
+  항목('5b5b5b5b').끝바이트 = String(항목('5b5b5b5b').끝바이트); // 끝바이트가 정수가 아님
   목록.세션.push(null); // 항목이 객체가 아님
   fs.writeFileSync(목록경로, JSON.stringify(목록));
   const 표 = (r) => r.건너뜀.map((x) => [String(x.세션).slice(0, 8), x.까닭]);
@@ -1994,130 +1767,7 @@ test('절 머리의 말씀 열쇠는 기록 줄의 세션 id · uuid · timestam
   assert.deepEqual(절머리들(fs.readFileSync(path.join(임시, 'out3', '6a6a6a6a.md'), 'utf8')).map((x) => x.열쇠), 기대.slice(1));
 });
 
-test('origin 꼴을 모르는 사용자 줄에 글이 있으면 kind 검사만 건너뛰어 2만 자 규칙대로 실어 끝 지시가 빠지지 않고, 글이 없는 줄은 「꼴 모름 줄」에 원문 크기와 함께 싣는다(GA3)', (t) => {
-  const 임시 = 임시폴더(t, 'unknown-origin-speech');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 시작 = Date.now() - 3 * 3600000;
-  const 끝지시 = '마지막으로 결론 문단을 맨 앞으로 옮겨줘';
-  const 앞글 = '아래 글을 다듬어줘.\n';
-  const 긴말 = `${앞글}${'가'.repeat(25000 - 앞글.length - 1 - 끝지시.length)}\n${끝지시}`;
-  assert.equal(긴말.length, 25000);
-  // 가: 처음 보는 kind의 사용자 줄에 2만 5천 자 본문과 끝 지시(고치기 전에는 「꼴 모름 줄」에 머리 300자만 실리고 넘어갔다).
-  const 가 = 기록짓기('7a7a7a7a-0000-0000-0000-000000000000', 시작);
-  가.글(0, '안내입니다.');
-  가.사람(1, 긴말, { 종류: 'voice' });
-  가.글(2, '다듬었습니다.');
-  가.쓰기(뿌리);
-  // 나: 같은 꼴 모름 origin의 tool_result 줄(블록 열쇠 차례가 달라 머리가 도구 결과로 거르지 못한다). 글이 나오지 않는다.
-  const 나 = 기록짓기('7b7b7b7b-0000-0000-0000-000000000000', 시작);
-  나.글(0, '안내입니다.');
-  const 결과줄 = JSON.stringify({
-    parentUuid: 'p', isSidechain: false, promptId: 'q', type: 'user',
-    message: { role: 'user', content: [{ content: `도구 결과 글 ${'x'.repeat(12000)}`, tool_use_id: 't1', type: 'tool_result' }] },
-    uuid: 'r1', timestamp: new Date(시작 + 60000).toISOString(), origin: { kind: 'voice' },
-  });
-  나.줄들.push(결과줄);
-  나.글(2, '끝났습니다.');
-  나.쓰기(뿌리);
-  // 다: 처음 보는 kind의 대기열 첨부(일하는 중에 친 말).
-  const 다 = 기록짓기('7c7c7c7c-0000-0000-0000-000000000000', 시작);
-  다.글(0, '안내입니다.');
-  다.대기열(1, '일하는 중에 낯선 꼴로 친 말', { 원: { kind: 'dictation' } });
-  다.글(2, '알겠습니다.');
-  다.쓰기(뿌리);
-
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 셈 = (r) => r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름수, x.무인, x.꼴모름갈래]).sort((a, b) => a[0].localeCompare(b[0]));
-  const 말갈래 = { 'origin 꼴을 모르는 사람 말': 1 };
-  const 기대 = [
-    ['7a7a7a7a', 1, 1, false, 말갈래],
-    ['7b7b7b7b', 0, 1, false, { 'origin 꼴을 모르는 사용자 줄': 1 }],
-    ['7c7c7c7c', 1, 1, false, 말갈래],
-  ];
-  assert.deepEqual(셈(회고.대기(옵션)), 기대);
-  assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 })), 기대);
-
-  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  // 나의 줄은 원문이 1만 2천 자를 넘어 머리만 실리니 다 싣지 못한 줄로 센다(12-03 후속).
-  const 목록셈 = [['7a7a7a7a', 1, 0, 0, 0], ['7b7b7b7b', 0, 1, 1, 1], ['7c7c7c7c', 1, 0, 0, 0]];
-  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름줄수, x.꼴모름못실은줄수, x.꼴모름머리만줄수]).sort((a, b) => a[0].localeCompare(b[0])), 목록셈);
-  const 목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
-  assert.deepEqual(목록.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름줄수, x.꼴모름못실은줄수, x.꼴모름머리만줄수]).sort((a, b) => a[0].localeCompare(b[0])), 목록셈);
-  const 발췌 = (k) => fs.readFileSync(path.join(임시, 'out', `${k}.md`), 'utf8');
-  // 가: 다른 말씀처럼 절로 싣고(앞 1만 4천 자와 끝 6천 자), 끝 지시가 실리며, kind와 함께 읽고 판단하라고 적는다.
-  const 가글 = 발췌('7a7a7a7a');
-  assert.match(가글, /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind voice\. 사람이 치신 말인지 도구가 가르지 못했으니 읽고 판단한다\)\n> 아래 글을 다듬어줘\./);
-  assert.ok(가글.includes(`> ${끝지시}\n`), '끝 지시가 빠짐');
-  assert.ok(가글.includes('(가운데 5000자 줄임)'));
-  assert.ok(!가글.includes('꼴 모름 줄'), '사람 말로 실은 줄은 꼴 모름 줄에 다시 싣지 않는다');
-  // 나: 토막이 되지 않고 「꼴 모름 줄」에 원문 크기, 머리만 실렸다는 표시와 함께 머리만 실린다.
-  const 나글 = 발췌('7b7b7b7b');
-  assert.ok(!/^## /m.test(나글), 'tool_result 줄이 토막이 됨');
-  const 크기 = Buffer.byteLength(결과줄).toLocaleString('en-US');
-  assert.match(크기, /,/);
-  const 나까닭 = '꼴 모름 줄 1개 가운데 1개를 다 싣지 못했다(원문이 길어 머리만 실은 줄 1개). 도구가 이 줄 꼴을 알아보게 고친 뒤 다시 뽑는다';
-  assert.ok(나글.includes(`\n  ${나까닭}. 이 세션은 마침에 넘겨도 넘어가지 않고 대기에 남는다\n`), '발췌 머리에 머리만 실린 까닭을 적는다');
-  assert.match(나글, /\n {2}원문 머리\(줄마다 원문 크기와 다 실렸는지, 앞 300자까지, 비밀값 가림\):\n {2}- [^\n]* \(원문 ([\d,]+)바이트, 머리만 실림\) · \{"parentUuid"/);
-  assert.ok(나글.includes(`(원문 ${크기}바이트, 머리만 실림) · `));
-  // 다: 대기열 첨부도 같다.
-  assert.match(발췌('7c7c7c7c'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind dictation\.[^\n]*\n> 일하는 중에 낯선 꼴로 친 말/);
-
-  // 마침 --무인은 사람 말이 있는 두 세션을 무인으로 넘기지 않고, 글이 없는 꼴 모름 줄만 있는 세션은 까닭과 함께 남긴다.
-  const 무인 = 회고.마침({ ...옵션, 무인: true, 실행: true });
-  assert.deepEqual(무인.바꿈, []);
-  assert.deepEqual(무인.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]), [['7b7b7b7b', '꼴 모름 줄 1개(origin 꼴을 모르는 사용자 줄 1개). 무인으로 넘기지 않고 대기에 남긴다']]);
-  // 목록으로 마치면 가와 다는 적고(말씀이 발췌에 다 실렸다), 나는 꼴 모름 줄이 머리만 실려 같은 까닭으로 건너뛴다.
-  const 마침 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true });
-  assert.deepEqual(마침.바꿈.map((x) => x.세션.slice(0, 8)).sort(), ['7a7a7a7a', '7c7c7c7c']);
-  assert.deepEqual(마침.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]), [['7b7b7b7b', 나까닭]]);
-});
-
-test('줄 끝 확인은 이스케이프된 따옴표에서 시작한 토큰을 확인으로 치지 않아, 맨 위 type이 user인 줄을 답으로 확정하지 않고 마침 --무인이 그 세션을 넘기지 않는다(GA4)', (t) => {
-  const 임시 = 임시폴더(t, 'escaped-token');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
-  const 시각글 = new Date(Date.now() - 8 * 3600000).toISOString();
-  // 머리는 message.role이 assistant이고 맨 위 type이 앞 1KB 밖이라 끝답으로 갈린다. 실제 맨 위 type은 user이고,
-  // 줄 끝에 이름이 legacy"type인 속성이 값 assistant로 붙는다(검수의 재현과 같은 꼴).
-  const 줄 = `{"parentUuid":"p","isSidechain":false,"promptId":"q","message":{"role":"assistant","content":[{"type":"text","text":"이스케이프 뒤에 숨은 사람 말 ${'가'.repeat(2000)}"}]},"type":"user","uuid":"u1","timestamp":"${시각글}","origin":{"kind":"human"},"legacy\\"type":"assistant"}`;
-  const 푼 = JSON.parse(줄);
-  assert.deepEqual([푼.type, 푼['legacy"type']], ['user', 'assistant']);
-  const b = Buffer.from(줄);
-  assert.equal(회고.줄갈래(b.subarray(0, 1024)), '끝답');
-  assert.equal(b[b.lastIndexOf('"type":"assistant"') - 1], 0x5c, '시험이 이스케이프된 따옴표의 토큰을 겨눈다');
-  assert.equal(회고.맨위type끝(b, 'assistant'), false);
-  const 판 = 회고.줄판정('끝답', b);
-  assert.equal(판.종류, '사람');
-  assert.ok(회고.사람말(판.o).글.startsWith('이스케이프 뒤에 숨은 사람 말'));
-  // 역슬래시로 끝나는 글 값 바로 뒤의 진짜 맨 위 type은 그대로 확인된다(토큰 앞 바이트는 쉼표다).
-  const 진짜 = Buffer.from(`{"parentUuid":"p","isSidechain":false,"message":{"role":"assistant","content":[{"type":"text","text":"${'가'.repeat(2000)}"}]},"slug":"끝이 역슬래시\\\\","type":"assistant","uuid":"a1"}`);
-  assert.equal(JSON.parse(진짜.toString()).type, 'assistant');
-  assert.equal(회고.줄갈래(진짜.subarray(0, 1024)), '끝답');
-  assert.equal(회고.맨위type끝(진짜, 'assistant'), true);
-
-  // 세션: 가는 위 줄이 든 세션, 나는 짧은 답만 있는 무인 세션.
-  const 경로 = {};
-  for (const [id, 넣을] of [['9a9a9a9a', true], ['9b9b9b9b', false]]) {
-    const s = 기록짓기(`${id}-0000-0000-0000-000000000000`, Date.now() - 8 * 3600000);
-    s.글(0, '짧은 답');
-    if (넣을) s.줄들.push(줄);
-    경로[id] = s.쓰기(뿌리, 폴더);
-    fs.utimesSync(경로[id], new Date(Date.now() - 7 * 3600000), new Date(Date.now() - 7 * 3600000));
-  }
-  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 일꾼: 0 };
-  const 셈 = 회고.대기(옵션).세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.무인]).sort((a, c) => a[0].localeCompare(c[0]));
-  assert.deepEqual(셈, [['9a9a9a9a', 1, false], ['9b9b9b9b', 0, true]]);
-  const cli = 가짜환경(뿌리, 진행경로)('마침', '--무인', '--실행');
-  assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /적음 · 기록 1개\n/);
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로['9b9b9b9b']], '사람 말이 든 세션은 넘기지 않는다');
-  회고.뽑기({ ...옵션, 세션들: ['9a9a9a9a'], 출력: path.join(임시, 'out') });
-  assert.match(fs.readFileSync(path.join(임시, 'out', '9a9a9a9a.md'), 'utf8'), /> 이스케이프 뒤에 숨은 사람 말/);
-});
-
-test('대기의 사람이 읽는 출력은 세션 줄과 합계의 「꼴 모름 N줄」 뒤에 --json과 같은 까닭 갈래별 수를 붙인다(GA6)', (t) => {
+test('대기의 사람이 읽는 출력은 막힌 세션 줄과 합계 아래 막힌 세션 줄에 모르는 줄의 까닭별 수와 이름을 붙이고, --json에도 같은 칸을 둔다(줄 내용은 찍지 않는다)', (t) => {
   const 임시 = 임시폴더(t, 'reason-counts');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -2137,140 +1787,21 @@ test('대기의 사람이 읽는 출력은 세션 줄과 합계의 「꼴 모름
 
   const 돌림 = 가짜환경(뿌리, 진행경로);
   const 제이슨 = JSON.parse(돌림('대기', '--조용', '0', '--json').stdout);
-  const 갈래 = (k) => 제이슨.세션.find((x) => x.세션.startsWith(k)).꼴모름갈래;
-  assert.deepEqual(갈래('8a8a8a8a'), { '처음 보는 첨부 종류': 1, '객체로 풀리지 않는 줄': 1 });
-  assert.deepEqual(갈래('8b8b8b8b'), { '처음 보는 맨 위 type': 1 });
+  const 줄 = (k) => 제이슨.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual([줄('8a8a8a8a').막힘, 줄('8a8a8a8a').모름수, 줄('8a8a8a8a').모름까닭], [true, 2, { 첨부: 1, 깨짐: 1 }]);
+  assert.deepEqual(줄('8a8a8a8a').모름이름, [{ 까닭: '깨짐', 이름: '', 수: 1 }, { 까닭: '첨부', 이름: 'voice_input', 수: 1 }]);
+  assert.deepEqual([줄('8b8b8b8b').막힘, 줄('8b8b8b8b').사람말수, 줄('8b8b8b8b').모름까닭], [true, 1, { 종류: 1 }]);
+  assert.equal(typeof 줄('8a8a8a8a').첫모름자리, 'number');
+  assert.equal(줄('8a8a8a8a').첫모름시각, new Date(시작 + 60000).toISOString(), '시각을 읽은 모르는 줄 가운데 가장 이른 시각');
+  assert.deepEqual([제이슨.합계.막힘, 제이슨.합계.모름줄, 제이슨.합계.모름까닭], [2, 3, { 첨부: 1, 깨짐: 1, 종류: 1 }]);
   const 글 = 돌림('대기', '--조용', '0');
   assert.equal(글.status, 0, 글.stderr);
-  assert.match(글.stdout, /- {2}8a8a8a8a-0000-0000-0000-000000000000 {2}꼴 모름 2줄\(처음 보는 첨부 종류 1, 객체로 풀리지 않는 줄 1\), 사람 말 0 {2}기다림/);
-  assert.match(글.stdout, /8b8b8b8b-0000-0000-0000-000000000000[^\n]*사람 말 {3}1[^\n]* {2}꼴 모름 1줄\(처음 보는 맨 위 type 1\)\n/);
-  assert.match(글.stdout, / · 꼴 모름 2개 3줄\(처음 보는 맨 위 type 1, 처음 보는 첨부 종류 1, 객체로 풀리지 않는 줄 1\) · 안 읽은/);
-  assert.ok(!/낯선 첨부의 글|낯선 줄의 글|나 세션의 말/.test(글.stdout), '대기 출력에 줄 내용이 찍힘');
-});
-
-test('원문이 머리 한도보다 긴 꼴 모름 줄은 머리만 실린 줄로 세어, 대기가 발췌에 다 싣지 못하는 세션으로 맨 뒤에 두고 마침이 넘기지 않으며, 한도 안의 짧은 줄은 그대로 넘어간다(12-03 후속)', (t) => {
-  const 임시 = 임시폴더(t, 'head-only');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
-  const 지금 = Date.now();
-  const 끝지시 = '맨 끝에 둔 지시는 컷 3을 빼 달라는 것';
-  // 가: 사람 말 없이 처음 보는 맨 위 type의 긴 줄 하나(수천 자 뒤 끝에 지시). 가장 오래 기다렸다.
-  const 가시작 = 지금 - 3 * 86400000;
-  const 가 = 기록짓기('5a5a5a5a-0000-0000-0000-000000000000', 가시작);
-  가.글(0, '안내입니다.');
-  const 긴줄 = JSON.stringify({ type: 'voice-memo', uuid: 'm1', timestamp: new Date(가시작 + 60000).toISOString(), note: `${'가'.repeat(4000)} ${끝지시}` });
-  가.줄들.push(긴줄);
-  가.글(2, '끝났습니다.');
-  // 나: 사람 말 하나와 한도 안의 짧은 꼴 모름 줄 하나. 다 실리니 넘어간다.
-  const 나 = 기록짓기('5b5b5b5b-0000-0000-0000-000000000000', 지금 - 86400000);
-  나.글(0, '안내입니다.');
-  나.사람(1, '나 세션의 말');
-  const 짧은줄 = JSON.stringify({ type: 'voice-memo', n: 1, text: '짧은 메모' });
-  나.줄들.push(짧은줄);
-  나.글(2, '고쳤습니다.');
-  // 다: 사람 말 하나와 8KB · 2천 자 안이지만 가린 머리가 300자를 넘는 꼴 모름 줄(300자에서 잘리니 머리만 실린다).
-  const 다 = 기록짓기('5c5c5c5c-0000-0000-0000-000000000000', 지금 - 2 * 86400000);
-  다.글(0, '안내입니다.');
-  다.사람(1, '다 세션의 말');
-  const 중간줄 = JSON.stringify({ type: 'voice-memo', n: 2, text: 'word '.repeat(80) });
-  assert.ok(중간줄.length > 300 && 중간줄.length < 2000);
-  다.줄들.push(중간줄);
-  다.글(2, '알겠습니다.');
-  const 경로 = { 가: 가.쓰기(뿌리, 폴더), 나: 나.쓰기(뿌리, 폴더), 다: 다.쓰기(뿌리, 폴더) };
-  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
-
-  // 대기: 가와 다를 발췌에 다 싣지 못하는 세션(머리만 1)으로 세고, 오래 기다렸어도 나 뒤에 둔다.
-  const 셈 = (r) => r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름수, x.꼴모름넘침, x.꼴모름못실은수, x.꼴모름넘친수, x.꼴모름머리만수]);
-  const 기대 = [
-    ['5b5b5b5b', 1, 1, false, 0, 0, 0],
-    ['5a5a5a5a', 0, 1, true, 1, 0, 1],
-    ['5c5c5c5c', 1, 1, true, 1, 0, 1],
-  ];
-  const 첫 = 회고.대기(옵션);
-  assert.deepEqual(셈(첫), 기대);
-  assert.equal(첫.합계.꼴모름넘침, 2);
-  // 캐시에 머리만 표시가 남는다(판 11, 모름 칸의 셋째 값).
-  const 캐시 = JSON.parse(fs.readFileSync(회고.캐시경로(진행경로), 'utf8'));
-  assert.equal(캐시.판, 11);
-  assert.deepEqual(캐시.파일[경로.가].요약.모름.map((x) => [x[1], x[2]]), [['종류', true]]);
-  assert.deepEqual(캐시.파일[경로.나].요약.모름.map((x) => [x[1], x[2]]), [['종류', false]]);
-  assert.deepEqual(캐시.파일[경로.다].요약.모름.map((x) => [x[1], x[2]]), [['종류', true]]);
-  // 캐시에서 이어 훑은 대기와 처음부터 훑은 대기(일꾼 스레드)가 같다.
-  fs.appendFileSync(경로.가, `${JSON.stringify({ parentUuid: 'p9', isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text: '덧붙인 답' }] }, type: 'assistant', uuid: 'a9', timestamp: new Date(가시작 + 180000).toISOString() })}\n`);
-  const 이어 = 회고.대기(옵션);
-  const 새로 = 회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 });
-  assert.ok(이어.읽은바이트 < 새로.읽은바이트, '둘째 대기가 캐시에서 이어 훑지 않았다');
-  assert.deepEqual(셈(이어), 기대);
-  assert.deepEqual(셈(새로), 기대);
-
-  // 사람이 읽는 대기 출력과 --json이 같은 뜻을 낸다. 줄 내용은 찍지 않는다.
-  const 돌림 = 가짜환경(뿌리, 진행경로);
-  const 글 = 돌림('대기', '--조용', '0');
-  assert.equal(글.status, 0, 글.stderr);
-  assert.match(글.stdout, /5a5a5a5a-0000-0000-0000-000000000000 {2}꼴 모름 1줄\(처음 보는 맨 위 type 1\), 사람 말 0, 발췌에 다 싣지 못함\(원문이 길어 머리만 실은 줄 1개\) {2}기다림/);
-  assert.match(글.stdout, /5c5c5c5c-0000-0000-0000-000000000000[^\n]* {2}꼴 모름 1줄\(처음 보는 맨 위 type 1\), 발췌에 다 싣지 못함\(원문이 길어 머리만 실은 줄 1개\)\n/);
-  assert.match(글.stdout, /5b5b5b5b-0000-0000-0000-000000000000[^\n]* {2}꼴 모름 1줄\(처음 보는 맨 위 type 1\)\n/);
-  assert.match(글.stdout, / · 꼴 모름 3개 3줄\(처음 보는 맨 위 type 3\), 발췌에 다 싣지 못하는 세션 2개 · /);
-  assert.match(글.stdout, /원문이 300자 머리보다 길어 머리만 실리는 줄/);
-  assert.ok(!/짧은 메모|맨 끝에 둔 지시|word word/.test(글.stdout), '대기 출력에 줄 내용이 찍힘');
-  const 제이슨 = JSON.parse(돌림('대기', '--조용', '0', '--json').stdout);
-  assert.deepEqual(셈(제이슨), 기대);
-
-  // 뽑기: 목록 판 4, 머리만 실린 줄을 못 실은 줄로 세고, 발췌 줄마다 다 실렸는지 적는다.
-  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  const 목록셈 = [['5b5b5b5b', 1, 0, 0], ['5a5a5a5a', 1, 1, 1], ['5c5c5c5c', 1, 1, 1]];
-  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.꼴모름줄수, x.꼴모름못실은줄수, x.꼴모름머리만줄수]), 목록셈);
-  const 목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
-  assert.equal(목록.판, 4);
-  assert.deepEqual(목록.세션.map((x) => [x.세션.slice(0, 8), x.꼴모름줄수, x.꼴모름못실은줄수, x.꼴모름머리만줄수]), 목록셈);
-  const 발췌 = (k) => fs.readFileSync(path.join(임시, 'out', `${k}.md`), 'utf8');
-  const 머리만까닭 = '꼴 모름 줄 1개 가운데 1개를 다 싣지 못했다(원문이 길어 머리만 실은 줄 1개). 도구가 이 줄 꼴을 알아보게 고친 뒤 다시 뽑는다';
-  const 가글 = 발췌('5a5a5a5a');
-  assert.ok(가글.includes(`\n  ${머리만까닭}. 이 세션은 마침에 넘겨도 넘어가지 않고 대기에 남는다\n`));
-  assert.ok(가글.includes(`(원문 ${Buffer.byteLength(긴줄).toLocaleString('en-US')}바이트, 머리만 실림) · {"type":"voice-memo"`));
-  assert.ok(!가글.includes(끝지시), '머리만 실린 줄의 끝 지시가 발췌에 없다(그래서 넘기지 않는다)');
-  const 다글 = 발췌('5c5c5c5c');
-  assert.ok(다글.includes(`(원문 ${Buffer.byteLength(중간줄).toLocaleString('en-US')}바이트, 머리만 실림) · `));
-  assert.ok(다글.includes(`\n  ${머리만까닭}. `));
-  const 나글 = 발췌('5b5b5b5b');
-  assert.ok(나글.includes(`(원문 ${Buffer.byteLength(짧은줄)}바이트, 다 실림) · ${짧은줄}`), '한도 안의 줄은 원문 그대로 다 실린다');
-  assert.ok(!나글.includes('싣지 못했다'));
-  const 뽑기글 = 돌림('뽑기', '--다음', '5', '--조용', '0', '-o', path.join(임시, 'out-cli'));
-  assert.equal(뽑기글.status, 0, 뽑기글.stderr);
-  assert.match(뽑기글.stdout, /5a5a5a5a-0000-0000-0000-000000000000[^\n]*꼴 모름 1줄\(1줄 다 싣지 못함, 그 가운데 머리만 실린 줄 1, 마침에 넘어가지 않음\)/);
-
-  // 판 3 목록(머리만 실린 줄 수가 없음)은 받지 않는다. 판 4라도 칸이 맞지 않는 항목은 건너뛴다.
-  const 옛 = path.join(임시, 'out', '판3-목록.json');
-  const 옛목록 = JSON.parse(JSON.stringify(목록));
-  옛목록.판 = 3;
-  for (const x of 옛목록.세션) delete x.꼴모름머리만줄수;
-  fs.writeFileSync(옛, JSON.stringify(옛목록));
-  assert.throws(() => 회고.마침({ ...옵션, 목록: 옛 }), /판 3의 옛 꼴 목록이라 받지 않는다/);
-  const 옛cli = 돌림('마침', '--목록', 옛, '--실행');
-  assert.equal(옛cli.status, 2, 옛cli.stderr);
-  assert.match(옛cli.stderr, /뽑기를 다시/);
-  const 틀린 = path.join(임시, 'out', '칸틀린-목록.json');
-  const 틀린목록 = JSON.parse(JSON.stringify(목록));
-  틀린목록.세션[0].꼴모름머리만줄수 = 1;
-  fs.writeFileSync(틀린, JSON.stringify(틀린목록));
-  assert.deepEqual(회고.마침({ ...옵션, 목록: 틀린 }).건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]).slice(0, 1), [['5b5b5b5b', '목록 줄 모양이 다름']]);
-  assert.ok(!fs.existsSync(진행경로), '미리 보기는 진행 기록을 쓰지 않는다');
-
-  // 마침: 미리 보기와 실행이 같은 까닭으로 가와 다를 건너뛰고, 같은 목록의 나는 넘긴다.
-  const 건너뜀표 = (x) => x.건너뜀.map((y) => [y.세션.slice(0, 8), y.까닭]);
-  const 기대건너뜀 = [['5a5a5a5a', 머리만까닭], ['5c5c5c5c', 머리만까닭]];
-  const 미리 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로 });
-  assert.deepEqual(건너뜀표(미리), 기대건너뜀);
-  assert.deepEqual(미리.바꿈.map((x) => x.세션.slice(0, 8)), ['5b5b5b5b']);
-  assert.deepEqual(건너뜀표(회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['5a5a5a5a'] })), [['5a5a5a5a', 머리만까닭]]);
-  const cli = 돌림('마침', '--목록', 뽑음.목록경로, '--실행');
-  assert.equal(cli.status, 0, cli.stderr);
-  assert.match(cli.stdout, /적음 · 기록 1개 · 건너뜀 2개/);
-  assert.ok(cli.stdout.includes(`건너뜀 5a5a5a5a-0000-0000-0000-000000000000: ${머리만까닭}`));
-  assert.ok(cli.stdout.includes(`건너뜀 5c5c5c5c-0000-0000-0000-000000000000: ${머리만까닭}`));
-  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로.나]);
-  assert.deepEqual(회고.대기(옵션).세션.map((x) => [x.세션.slice(0, 8), x.꼴모름넘침]), [['5a5a5a5a', true], ['5c5c5c5c', true]], '머리만 실린 세션은 대기에 남는다');
+  assert.match(글.stdout, /막힘 8a8a8a8a-0000-0000-0000-000000000000 {2}모르는 줄 2줄\(객체로 풀리지 않는 줄 1, 처음 보는 첨부 종류 1; 이름 깨짐 1, 첨부 voice_input 1\) {2}사람 말 0 {2}기다림/);
+  assert.match(글.stdout, /막힘 8b8b8b8b-0000-0000-0000-000000000000 {2}모르는 줄 1줄\(처음 보는 맨 위 type 1; 이름 종류 voice-note 1\) {2}사람 말 1 {2}기다림/);
+  assert.match(글.stdout, / · 막힘 2개 · 안 읽은/);
+  assert.match(글.stdout, /\n {2}막힌 세션 2개 · 모르는 줄 3줄\(객체로 풀리지 않는 줄 1, 처음 보는 첨부 종류 1, 처음 보는 맨 위 type 1; 이름 깨짐 1, 첨부 voice_input 1, 종류 voice-note 1\) · 가장 오래 막힌 날 0일\n/);
+  assert.match(글.stdout, /사람 말 있음 0개/, '막힌 세션의 말은 사람 말 있음으로 세지 않는다');
+  assert.ok(!/낯선 첨부의 글|낯선 줄의 글|나 세션의 말|JSON이 아니다/.test(글.stdout), '대기 출력에 줄 내용이 찍힘');
 });
 
 // ── GPT 여섯째 검수(회고뽑기 여섯째 판, origin-roles-20261203-f)가 짚은 것 ─────────────
@@ -2279,92 +1810,6 @@ test('원문이 머리 한도보다 긴 꼴 모름 줄은 머리만 실린 줄�
 const 줄자리 = (줄들, i) => Buffer.byteLength(줄들.slice(0, i).map((l) => `${l}\n`).join(''));
 /** 발췌에서 그 말이 「사람 말」로 실린 절의 수. */
 const 절셈 = (글, 말) => 글.split(/^## /m).slice(1).filter((x) => new RegExp(`\\*\\*사람 말\\*\\*[^\\n]*\\n> ${말}\\n`).test(x)).length;
-
-test('식별자가 겹쳐도 말이 다르면 첨부와 사용자 줄을 둘 다 싣고(origin을 모르는 첨부도 아는 첨부도), 말까지 같은 겹침만 한 번 실으며, 대기 · 캐시로 이어 훑은 대기 · 일꾼 · 뽑기가 같은 수를 낸다(GA3)', (t) => {
-  const 임시 = 임시폴더(t, 'merged-send');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 시작 = Date.now() - 3 * 3600000;
-  const 짓기 = (id, 채우기) => {
-    const s = 기록짓기(id, 시작);
-    s.글(0, '안내입니다.');
-    채우기(s);
-    s.글(5, '반영했습니다.');
-    return s.쓰기(뿌리);
-  };
-  // 가: origin을 모르는 대기열 첨부 「요청 A」 뒤에 그 식별자를 mergedSendUuids로 단 사용자 줄 「요청 A + 함께 보낸 지시 B」(검수의 재현).
-  짓기('3a3a3a3a-0000-0000-0000-000000000000', (s) => {
-    s.대기열(1, '요청 A', { 원uuid: 'send-a', 원: { kind: 'dictation' } });
-    s.사람(1.2, '요청 A\n함께 보낸 지시 B', { 기타: { mergedSendUuids: ['send-a'] } });
-  });
-  // 나: 같은 차림에서 첨부의 origin이 알던 꼴(human)이다.
-  짓기('3b3b3b3b-0000-0000-0000-000000000000', (s) => {
-    s.대기열(1, '요청 A', { 원uuid: 'send-b' });
-    s.사람(1.2, '요청 A\n함께 보낸 지시 B', { 기타: { mergedSendUuids: ['send-b'] } });
-  });
-  // 다: 말까지 같은 진짜 겹침 둘(알던 첨부 → mergedSendUuids 사용자 줄, origin을 모르는 첨부 → uuid 사용자 줄)은 한 번씩만,
-  //   사용자 줄이 먼저이고 같은 식별자의 첨부 말이 다르면 둘 다.
-  짓기('3c3c3c3c-0000-0000-0000-000000000000', (s) => {
-    s.대기열(1, '같은 말 하나', { 원uuid: 'send-c' });
-    s.사람(1.2, '같은 말 하나', { 기타: { mergedSendUuids: ['send-c'] } });
-    s.대기열(2, '같은 말 둘', { 원uuid: 'send-d', 원: { kind: 'dictation' } });
-    s.사람(2.2, '같은 말 둘', { 기타: { uuid: 'send-d' } });
-    s.사람(3, '로고를 크게', { 기타: { uuid: 'send-e' } });
-    s.대기열(3.2, '로고를 크게 해 줘', { 원uuid: 'send-e' });
-  });
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 기대 = [['3a3a3a3a', 2], ['3b3b3b3b', 2], ['3c3c3c3c', 4]];
-  const 셈 = (세션들, 칸) => 세션들.map((x) => [x.세션.slice(0, 8), x[칸]]).sort((a, b) => a[0].localeCompare(b[0]));
-  assert.deepEqual(셈(회고.대기(옵션).세션, '사람말수'), 기대);
-  assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 }).세션, '사람말수'), 기대);
-  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  assert.deepEqual(셈(뽑음.세션, '사람말수'), 기대);
-  const 발췌 = (k) => fs.readFileSync(path.join(임시, 'out', `${k}.md`), 'utf8');
-  for (const k of ['3a3a3a3a', '3b3b3b3b']) {
-    const 글 = 발췌(k);
-    assert.equal(절셈(글, '요청 A'), 2, `${k}: 첨부 절과 합친 사용자 줄 절`);
-    assert.ok(글.includes('> 함께 보낸 지시 B\n'), `${k}: 함께 보낸 지시가 빠짐`);
-  }
-  assert.match(발췌('3a3a3a3a'), /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind dictation\.[^\n]*\n> 요청 A\n\n/);
-  const 다글 = 발췌('3c3c3c3c');
-  assert.deepEqual(['같은 말 하나', '같은 말 둘', '로고를 크게', '로고를 크게 해 줘'].map((말) => 절셈(다글, 말)), [1, 1, 1, 1]);
-  // 지시 B가 발췌에 실린 뒤에야 마침이 넘긴다(목록의 세 세션 모두 꼴 모름 줄을 다 실었다).
-  assert.deepEqual(회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true }).바꿈.map((x) => x.세션.slice(0, 8)).sort(), ['3a3a3a3a', '3b3b3b3b', '3c3c3c3c']);
-
-  // 캐시로 이어 훑을 때도 같은 판정이다: 앞 범위의 표는 식별자마다 말 해시를 함께 적고(캐시 판 11), 덧붙은 사용자 줄을 그 표로 가른다.
-  const 뿌리2 = path.join(임시, 'projects2');
-  const 진행2 = path.join(임시, 'state3', '진행.json');
-  const 경로2 = {};
-  for (const [id, 원uuid] of [['3d3d3d3d-0000-0000-0000-000000000000', 'send-f'], ['3e3e3e3e-0000-0000-0000-000000000000', 'send-g']]) {
-    const s = 기록짓기(id, 시작);
-    s.글(0, '안내입니다.');
-    s.대기열(1, '요청 C', { 원uuid, ...(id.startsWith('3e') ? { 원: { kind: 'dictation' } } : {}) });
-    s.글(2, '알겠습니다.');
-    경로2[id.slice(0, 8)] = s.쓰기(뿌리2);
-  }
-  const 옵션2 = 기본옵션(뿌리2, 진행2, { 일꾼: 0 });
-  assert.deepEqual(셈(회고.대기(옵션2).세션, '사람말수'), [['3d3d3d3d', 1], ['3e3e3e3e', 1]]);
-  const 캐시 = JSON.parse(fs.readFileSync(회고.캐시경로(진행2), 'utf8'));
-  assert.equal(캐시.판, 11);
-  assert.ok(캐시.파일[경로2['3d3d3d3d']].요약.표.첨부.some((x) => /^send-f\|[0-9a-f]{16}$/.test(x)), '표에 식별자와 말 해시를 함께 적는다');
-  // 3d: 같은 식별자, 같은 말 → 겹침. 3e: 같은 식별자(mergedSendUuids), 다른 말 → 따로.
-  const 덧 = (k, 말, 기타) => {
-    const d = 기록짓기(`${k}-0000-0000-0000-000000000000`, Date.now() - 2.9 * 3600000);
-    d.사람(0, 말, { 기타 });
-    d.글(1, '반영했습니다.');
-    fs.appendFileSync(경로2[k], d.글모음());
-  };
-  덧('3d3d3d3d', '요청 C', { uuid: 'send-f' });
-  덧('3e3e3e3e', '요청 C\n함께 보낸 지시 D', { mergedSendUuids: ['send-g'] });
-  const 이어 = 회고.대기(옵션2);
-  assert.equal(이어.훑은파일, 2);
-  assert.ok(이어.읽은바이트 < fs.statSync(경로2['3d3d3d3d']).size + fs.statSync(경로2['3e3e3e3e']).size, '덧붙은 바이트만 읽었다');
-  const 기대2 = [['3d3d3d3d', 1], ['3e3e3e3e', 2]];
-  assert.deepEqual(셈(이어.세션, '사람말수'), 기대2);
-  assert.deepEqual(셈(회고.대기({ ...옵션2, 캐시쓰기: false, 진행경로: path.join(임시, 'state4', '진행.json') }).세션, '사람말수'), 기대2);
-  assert.deepEqual(셈(회고.뽑기({ ...옵션2, 다음: 5, 출력: path.join(임시, 'out2') }).세션, '사람말수'), 기대2);
-  assert.ok(fs.readFileSync(path.join(임시, 'out2', '3e3e3e3e.md'), 'utf8').includes('> 함께 보낸 지시 D\n'));
-});
 
 test('맨 위 uuid가 없는 줄의 말씀 열쇠는 기록 파일 안의 줄 자리와 timestamp로 만들어, timestamp가 같은 첨부 둘도 열쇠가 다르고 읽기 시작 자리를 달리해 뽑아도 같다(GA4)', (t) => {
   const 임시 = 임시폴더(t, 'key-position');
@@ -2412,90 +1857,7 @@ test('맨 위 uuid가 없는 줄의 말씀 열쇠는 기록 파일 안의 줄 �
   assert.deepEqual(절머리들(fs.readFileSync(path.join(임시, 'out2', '4a4a4a4a.md'), 'utf8')).map((x) => [x.번호, x.전체, x.열쇠]), 기대.slice(1).map((k, i) => [i + 1, 2, k]));
 });
 
-test('origin 표시는 값을 싣지 않고 꼴만 적어, 객체 kind 안의 따옴표 든 비밀번호가 발췌에 남지 않으며, kind는 흔한 이름 글자로만 된 40자 안쪽 글일 때만 보인다(GA5)', (t) => {
-  const 임시 = 임시폴더(t, 'origin-shape-text');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 비번뒤 = '뒷부분Qz7Secret';
-  const kind = { mode: 'x', password: `Pa"ss${비번뒤}` };
-  // 고치기 전처럼 kind를 통째로 직렬화해 가리면 이스케이프된 따옴표에서 값이 끊겨 뒷부분이 남는다(시험이 그 길을 겨눈다).
-  assert.ok(회고.비밀만지우기(JSON.stringify(kind)).includes(비번뒤));
-  const s = 기록짓기('5f5f5f5f-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
-  s.글(0, '안내입니다.');
-  // 말이 길어 origin 칸은 원문 앞 300자 밖에 놓인다(검수의 재현과 같은 차림).
-  s.사람(1, `객체 kind로 적힌 말 ${'가'.repeat(400)}`, { 종류: null, 기타: { origin: { kind } } });
-  s.글(2, '알겠습니다.');
-  const 줄 = s.줄들[1];
-  assert.ok(줄.indexOf('"origin"') > 300);
-  s.쓰기(뿌리);
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 대기 = 회고.대기(옵션).세션[0];
-  assert.deepEqual([대기.사람말수, 대기.꼴모름수], [1, 1]);
-  회고.뽑기({ ...옵션, 세션들: ['5f5f5f5f'], 출력: path.join(임시, 'out') });
-  const 글 = fs.readFileSync(path.join(임시, 'out', '5f5f5f5f.md'), 'utf8');
-  assert.match(글, /\*\*사람 말\*\* \(origin 꼴을 모르는 줄, kind가 객체\. 사람이 치신 말인지 도구가 가르지 못했으니 읽고 판단한다\)\n> 객체 kind로 적힌 말/);
-  for (const 샌것 of [비번뒤, 'Secret', 'password', 'Pa"ss', 'Pa\\"ss']) assert.ok(!글.includes(샌것), `${샌것}이(가) 발췌에 남음`);
-
-  // 꼴 글의 규칙: kind는 이름 글일 때만 보이고, 그 밖에는 종류와 길이만, 다른 칸은 이름 글인 칸 이름만 세 개까지.
-  const 꼴 = (origin, 첨부 = false) => 회고.원꼴글(첨부
-    ? { type: 'attachment', attachment: { type: 'queued_command', origin } }
-    : { type: 'user', origin });
-  const 긴이름 = 'x'.repeat(41);
-  const 키꼴 = `sk-${'A1b2'.repeat(5)}`;
-  assert.ok(/^[A-Za-z0-9_.:-]{1,40}$/.test(키꼴), '이름 글자로만 된 키 꼴 글도 겨눈다');
-  const 표 = [
-    [{ kind: 'voice' }, 'kind voice'],
-    [{ kind: 'voice.v2:beta-1' }, 'kind voice.v2:beta-1'],
-    [{ kind: 'a b c' }, 'kind가 이름 꼴이 아닌 글(길이 5)'],
-    [{ kind: '음성' }, 'kind가 이름 꼴이 아닌 글(길이 2)'],
-    [{ kind: 긴이름 }, 'kind가 이름 꼴이 아닌 글(길이 41)'],
-    [{ kind: 키꼴 }, `kind가 이름 꼴이 아닌 글(길이 ${키꼴.length})`],
-    [{ kind: { password: 'x' } }, 'kind가 객체'],
-    [{ kind: ['a', 'b'] }, 'kind가 배열(길이 2)'],
-    [{ kind: 3 }, 'kind가 숫자'],
-    [{ kind: null }, 'kind가 null'],
-    [{ source: 'app' }, 'kind 없음, 모르는 칸 있음(source)'],
-    [{ kind: 'human', device: 'other' }, 'kind human, 모르는 칸 있음(device)'],
-    [{ kind: 'human', 'pass word': 'x', a: 1, b: 2, c: 3, d: 4 }, 'kind human, 모르는 칸 있음(a, b, c, 그 밖에 2개)'],
-    [{ kind: 'voice', 'pass word': 'x' }, 'kind voice, 모르는 칸 있음(1개)'],
-    ['human', 'origin 칸이 글(길이 5)'],
-    [['human'], 'origin 칸이 배열(길이 1)'],
-  ];
-  for (const [origin, 기대] of 표) {
-    assert.equal(꼴(origin), 기대, JSON.stringify(origin));
-    assert.equal(꼴(origin, true), 기대, `첨부 ${JSON.stringify(origin)}`);
-  }
-  // 첨부의 origin은 알던 꼴이고 맨 위 origin이 모르는 꼴이면 맨 위 것을 적는다.
-  assert.equal(회고.원꼴글({ type: 'attachment', origin: { kind: 'voice' }, attachment: { type: 'queued_command', origin: { kind: 'human' } } }), '맨 위 kind voice');
-});
-
-test('kind가 human이어도 모르는 칸이 붙어 꼴 모름으로 센 줄은 발췌의 그 절에 origin의 꼴을 적고, 알던 꼴의 줄에는 적지 않는다(GA7)', (t) => {
-  const 임시 = 임시폴더(t, 'human-extra');
-  const 뿌리 = path.join(임시, 'projects');
-  const 진행경로 = path.join(임시, 'state', '진행.json');
-  const s = 기록짓기('6b6b6b6b-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
-  s.글(0, '안내입니다.');
-  s.사람(1, '보통 말');
-  s.글(1.5, '네.');
-  s.사람(2, '기기 칸이 붙은 말', { 기타: { origin: { kind: 'human', device: 'other' } } });
-  s.글(2.5, '네.');
-  s.대기열(3, '기기 칸이 붙은 첨부 말', { 원: { kind: 'human', device: 'other' } });
-  s.글(4, '반영했습니다.');
-  s.쓰기(뿌리);
-  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 대기 = 회고.대기(옵션).세션[0];
-  assert.deepEqual([대기.사람말수, 대기.꼴모름수, 대기.꼴모름갈래], [3, 2, { 'origin 꼴을 모르는 사람 말': 2 }]);
-  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['6b6b6b6b'], 출력: path.join(임시, 'out') });
-  assert.equal(뽑음.세션[0].사람말수, 3);
-  const 글 = fs.readFileSync(path.join(임시, 'out', '6b6b6b6b.md'), 'utf8');
-  assert.match(글, /\*\*사람 말\*\*\n> 보통 말\n/);
-  const 표시 = '\\*\\*사람 말\\*\\* \\(origin 꼴을 모르는 줄, kind human, 모르는 칸 있음\\(device\\)\\. 사람이 치신 말인지 도구가 가르지 못했으니 읽고 판단한다\\)\\n> ';
-  assert.match(글, new RegExp(`${표시}기기 칸이 붙은 말\\n`));
-  assert.match(글, new RegExp(`${표시}기기 칸이 붙은 첨부 말\\n`));
-  assert.equal((글.match(/origin 꼴을 모르는 줄/g) || []).length, 2, '대기가 꼴 모름으로 센 줄 수와 발췌의 표시 수가 같다');
-});
-
-test('꼴 모름 줄의 시각은 맨 위 timestamp → attachment.timestamp 차례로 읽어, 시각이 attachment 안에만 있는 옛 줄은 기간을 벗어나 세션을 붙들지 않고, 다른 안쪽 칸에만 시각이 있거나 시각이 하나도 없는 줄은 붙든다(GA6)', (t) => {
+test('모르는 줄의 시각은 맨 위 timestamp → attachment.timestamp 차례로 읽어, 시각이 attachment 안에만 있는 옛 줄은 세션을 막지 않고, 다른 안쪽 칸에만 시각이 있거나 시각이 없거나 풀리지 않는 줄은 막는다(GA6)', (t) => {
   const 임시 = 임시폴더(t, 'inner-time');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
@@ -2510,80 +1872,1738 @@ test('꼴 모름 줄의 시각은 맨 위 timestamp → attachment.timestamp 차
     s.글(2, '반영했습니다.');
     return s.쓰기(뿌리);
   };
-  // 가: 16일 전 시각이 attachment.timestamp에만 있는 처음 보는 첨부(원문이 길어 머리만 실린다)와 최근 사람 말(검수의 재현).
-  // 나: 맨 위에도 attachment에도 시각이 없고 줄 안의 다른 칸에만 16일 전 시각이 있는 처음 보는 type의 긴 줄.
-  //     안쪽 칸의 시각은 그 줄이 적힌 때가 아닐 수 있으니(옛 글을 품은 새 줄) 그것으로 기간 밖이라 치지 않고 붙든다.
-  // 다: 시각이 하나도 없는 처음 보는 type의 긴 줄은 기간을 알 수 없으니 붙든다(넘기지 않는 쪽).
+  // 가: 16일 전 시각이 attachment.timestamp에만 있는 처음 보는 첨부와 최근 사람 말(검수의 재현). --일수 밖이라 세지 않는다.
+  // 나: 맨 위에도 attachment에도 시각이 없고 줄 안의 다른 칸에만 16일 전 시각이 있는 처음 보는 type의 줄.
+  //     안쪽 칸의 시각은 그 줄이 적힌 때가 아닐 수 있으니(옛 글을 품은 새 줄) 그것으로 기간 밖이라 치지 않고 막는다.
+  // 다: 시각이 하나도 없는 처음 보는 type의 줄은 기간을 알 수 없으니 막는다.
   const 경로 = {
-    가: 짓기('7d7d7d7d-0000-0000-0000-000000000000', JSON.stringify({ parentUuid: 'p', isSidechain: false, attachment: { type: 'voice_input', timestamp: 옛, prompt: `옛 첨부 ${'가'.repeat(3000)}` }, type: 'attachment', uuid: 'v1' }), '가의 최근 말'),
-    나: 짓기('7e7e7e7e-0000-0000-0000-000000000000', JSON.stringify({ type: 'voice-memo', uuid: 'v2', meta: { timestamp: 옛 }, note: `옛 메모 ${'나'.repeat(3000)}` }), '나의 최근 말'),
-    다: 짓기('7f7f7f7f-0000-0000-0000-000000000000', JSON.stringify({ type: 'voice-memo', uuid: 'v3', note: `시각 없는 메모 ${'다'.repeat(3000)}` }), '다의 최근 말'),
+    가: 짓기('7d7d7d7d-0000-0000-0000-000000000000', JSON.stringify({ parentUuid: 'p', isSidechain: false, attachment: { type: 'voice_input', timestamp: 옛, prompt: '옛 첨부' }, type: 'attachment', uuid: 'v1' }), '가의 최근 말'),
+    나: 짓기('7e7e7e7e-0000-0000-0000-000000000000', JSON.stringify({ type: 'voice-memo', uuid: 'v2', meta: { timestamp: 옛 }, note: '옛 메모' }), '나의 최근 말'),
+    다: 짓기('7f7f7f7f-0000-0000-0000-000000000000', JSON.stringify({ type: 'voice-memo', uuid: 'v3', note: '시각 없는 메모' }), '다의 최근 말'),
   };
   const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 셈 = (r) => r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름수, x.꼴모름넘침]);
-  // 붙든 세션(나 · 다)은 발췌에 다 싣지 못하는 세션이라 뒤에 온다.
+  const 셈 = (r) => r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.모름수, x.막힘]);
   const 기대 = [['7d7d7d7d', 1, 0, false], ['7e7e7e7e', 1, 1, true], ['7f7f7f7f', 1, 1, true]];
   assert.deepEqual(셈(회고.대기(옵션)), 기대);
   assert.deepEqual(셈(회고.대기({ ...옵션, 캐시쓰기: false, 진행경로: path.join(임시, 'state2', '진행.json'), 일꾼: 2, 일꾼문턱: 0 })), 기대);
-  // 뽑기도 같은 시각 함수로 옛 줄을 빼서 대기와 같은 수를 낸다.
+  // 뽑기도 같은 시각 함수로 옛 줄을 뺀다. --다음은 막힌 세션을 고르지 않고, 직접 준 세션은 이 읽기에서 막힘을 정한다.
   const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
-  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수, x.꼴모름줄수, x.꼴모름못실은줄수]), [['7d7d7d7d', 1, 0, 0], ['7e7e7e7e', 1, 1, 1], ['7f7f7f7f', 1, 1, 1]]);
+  assert.deepEqual([뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수]), 뽑음.막힌세션], [[['7d7d7d7d', 1]], []]);
+  const 직접 = 회고.뽑기({ ...옵션, 세션들: ['7d7d7d7d', '7e7e7e7e', '7f7f7f7f'], 일수: 14, 일수지정: true, 출력: path.join(임시, 'out2') });
+  assert.deepEqual(직접.세션.map((x) => x.세션.slice(0, 8)), ['7d7d7d7d']);
+  assert.deepEqual(직접.막힌세션.map((x) => [x.세션.slice(0, 8), x.모름수, x.모름까닭]), [['7e7e7e7e', 1, { 종류: 1 }], ['7f7f7f7f', 1, { 종류: 1 }]]);
+  // --일수 없이 직접 준 세션은 기간을 따지지 않으니 옛 모르는 줄도 세어 막는다(더 막는 쪽).
+  const 기간없이 = 회고.뽑기({ ...옵션, 세션들: ['7d7d7d7d'], 출력: path.join(임시, 'out3') });
+  assert.deepEqual([기간없이.세션.length, 기간없이.막힌세션.map((x) => x.세션.slice(0, 8))], [0, ['7d7d7d7d']]);
   const 마침 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true });
-  assert.deepEqual(마침.바꿈.map((x) => x.세션.slice(0, 8)), ['7d7d7d7d'], '시각이 attachment 안에 있는 옛 꼴 모름 줄은 최근 말까지 붙들지 않는다');
-  assert.deepEqual(마침.건너뜀.map((x) => x.세션.slice(0, 8)).sort(), ['7e7e7e7e', '7f7f7f7f']);
+  assert.deepEqual(마침.바꿈.map((x) => x.세션.slice(0, 8)), ['7d7d7d7d'], '시각이 attachment 안에 있는 옛 모르는 줄은 최근 말까지 붙들지 않는다');
   assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일).sort(), [경로.가]);
 
-  // 시각 함수의 차례.
+  // 시각 함수의 차례. 풀지 못한 줄(null)은 시각이 없다(줄 바이트에서 시각 글을 찾지 않는다).
   const A = '2026-11-01T00:00:00.000Z';
   const B = '2026-11-02T00:00:00.000Z';
   const C = '2026-11-03T00:00:00.000Z';
-  const 빈 = Buffer.from('{}');
-  assert.equal(회고.모름시각({ timestamp: A, attachment: { timestamp: B } }, Buffer.from(`{"x":{"timestamp":"${C}"}}`)), Date.parse(A));
-  assert.equal(회고.모름시각({ attachment: { timestamp: B } }, Buffer.from(`{"x":{"timestamp":"${C}"}}`)), Date.parse(B));
-  assert.equal(회고.모름시각({ timestamp: '읽을 수 없음', attachment: { timestamp: B } }, 빈), Date.parse(B));
-  assert.ok(Number.isNaN(회고.모름시각({ x: { timestamp: C } }, Buffer.from(`{"x":{"timestamp":"${C}"}}`))), '풀린 줄은 다른 안쪽 칸의 시각을 읽지 않는다');
-  assert.equal(회고.모름시각(null, Buffer.from(`깨진 줄 "timestamp":"${C}"`)), Date.parse(C));
-  assert.ok(Number.isNaN(회고.모름시각({ note: 1 }, 빈)));
+  assert.equal(회고.모름시각({ timestamp: A, attachment: { timestamp: B } }), Date.parse(A));
+  assert.equal(회고.모름시각({ attachment: { timestamp: B } }), Date.parse(B));
+  assert.equal(회고.모름시각({ timestamp: '읽을 수 없음', attachment: { timestamp: B } }), Date.parse(B));
+  assert.ok(Number.isNaN(회고.모름시각({ x: { timestamp: C } })), '다른 안쪽 칸의 시각을 읽지 않는다');
+  assert.ok(Number.isNaN(회고.모름시각(null)));
+  assert.ok(Number.isNaN(회고.모름시각({ note: 1 })));
+  assert.equal(회고.줄가르기(Buffer.from(`깨진 줄 "timestamp":"${C}"`)).o, null);
 });
 
-test('발췌의 「꼴 모름 줄」은 줄마다 말씀 열쇠를 찍어(풀린 줄은 uuid와 timestamp, uuid가 없거나 풀지 못한 줄은 줄 자리) 다 실린 줄의 지적도 장부에 적을 수 있고, 읽기 시작 자리를 달리해도 같다(GA8)', (t) => {
-  const 임시 = 임시폴더(t, 'unknown-key');
+// ── 여덟째 판: 푼 값 하나로 가르기와 막힘(12-03 설계 검토 물음 2) ─────────────────────
+
+/** 안내 답 · 주어진 줄(글 하나나 글 배열) · 답으로 된 세션 기록을 쓴다. CLI로 돌릴 세션은 폴더에 이 저장소의 프로젝트 폴더 이름을 준다. */
+function 줄든세션(뿌리, id, 시작, 줄들, 폴더 = 접두) {
+  const s = 기록짓기(id, 시작);
+  s.글(0, '안내입니다.');
+  for (const 줄 of [].concat(줄들)) s.줄들.push(줄);
+  s.글(2, '반영했습니다.');
+  return s.쓰기(뿌리, 폴더);
+}
+
+/**
+ * 대기(캐시 씀) · 대기(캐시로 다시) · 대기(캐시 없이 새로, 일꾼 스레드 둘)의 세션별 [사람말수, 모름수, 막힘, 무인]이 같은지 보고
+ * 첫 대기와 그 셈을 돌려준다. 새로 읽기는 지문 옵션(캐시를 쓰지 않는다)으로 한다.
+ */
+function 세셈(옵션) {
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.모름수, x.막힘, x.무인]]));
+  const 첫 = 회고.대기(옵션);
+  assert.deepEqual(셈(회고.대기(옵션)), 셈(첫), '캐시로 다시 센 수가 다르다');
+  assert.deepEqual(셈(회고.대기({ ...옵션, 지문: true, 캐시쓰기: false, 일꾼: 2, 일꾼문턱: 0 })), 셈(첫), '일꾼 스레드로 새로 센 수가 다르다');
+  return { r: 첫, 셈: 셈(첫) };
+}
+
+test('물음 2의 첫 표: 겹친 열쇠 · 이스케이프된 열쇠 · 다른 칸에 든 바이트로 빠른 길이 놓치던 일곱 줄과 견주는 줄은 모두 푼 값대로 사람 말이 되어, 무인으로 넘어가지 않고 발췌에 실린다', (t) => {
+  const 임시 = 임시폴더(t, 'parse-gaps');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 세션 = '8c8c8c8c-0000-0000-0000-000000000000';
   const 시작 = Date.now() - 3 * 3600000;
-  const T = new Date(시작 + 60000).toISOString();
-  const s = 기록짓기(세션, 시작);
-  s.글(0, '안내입니다.');
-  s.사람(0.5, '세션의 말');
-  // 짧은 미등록 type 줄에 든 지적(검수의 재현), uuid가 없는 같은 꼴 줄, 풀리지 않는 줄.
-  s.줄들.push(JSON.stringify({ type: 'voice-note', uuid: 'vn1', timestamp: T, text: '짧은 지적 하나' }));
-  s.줄들.push(JSON.stringify({ type: 'voice-note', timestamp: T, text: '짧은 지적 둘' }));
-  s.줄들.push('이 줄은 JSON이 아니다');
-  s.글(2, '끝났습니다.');
-  const 경로 = s.쓰기(뿌리);
-  const 기대 = [
-    sha글(`${세션}|vn1|${T}`).slice(0, 12),
-    sha글(`${세션}|@${줄자리(s.줄들, 3)}|${T}`).slice(0, 12),
-    sha글(`${세션}|@${줄자리(s.줄들, 4)}|`).slice(0, 12),
+  const ts = new Date(시작 + 60000).toISOString();
+  const 알던첨부 = [...회고.알던첨부종류].find((k) => k !== 'queued_command');
+  const 몸 = (말) => `"message":{"role":"user","content":"${말}"},"uuid":"u1","timestamp":"${ts}"`;
+  // [말, 줄 짓기]. 줄은 손으로 적은 JSON 글이다. 겹친 열쇠는 JSON.parse에서 마지막 값이 이긴다.
+  const 표 = [
+    ['답 type 뒤에 사용자 type이 한 번 더', (m) => `{"parentUuid":"p","isSidechain":false,"type":"assistant",${몸(m)},"origin":{"kind":"human"},"type":"user"}`],
+    ['곁가지 참 뒤에 거짓이 한 번 더', (m) => `{"parentUuid":"p","isSidechain":true,"type":"user",${몸(m)},"origin":{"kind":"human"},"isSidechain":false}`],
+    ['다른 칸에 도구 결과 바이트', (m) => `{"parentUuid":"p","isSidechain":false,"type":"user",${몸(m)},"toolUseResult":{"content":[{"tool_use_id":"t1","type":"tool_result","content":"ok"}]},"origin":{"kind":"human"}}`],
+    ['이스케이프로 적은 origin 열쇠', (m) => `{"parentUuid":"p","isSidechain":false,"type":"user",${몸(m)},"or\\u0069gin":{"kind":"human"}}`],
+    ['기록용 type 뒤에 사용자 type', (m) => `{"type":"queue-operation","parentUuid":"p","isSidechain":false,${몸(m)},"origin":{"kind":"human"},"type":"user"}`],
+    ['알던 첨부 뒤에 대기열 첨부', (m) => `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"${알던첨부}","content":"값"},"type":"attachment","uuid":"q1","timestamp":"${ts}","attachment":{"type":"queued_command","prompt":"${m}","commandMode":"prompt","origin":{"kind":"human"},"humanTurn":true}}`],
+    ['system type 뒤에 사용자 type', (m) => `{"parentUuid":"p","isSidechain":false,"type":"system",${몸(m)},"origin":{"kind":"human"},"type":"user"}`],
+    // 견주는 줄: origin이 알림으로 한 번, 사람으로 한 번 더 적혔다.
+    ['알림 원 뒤에 사람 원', (m) => `{"parentUuid":"p","isSidechain":false,"type":"user","origin":{"kind":"task-notification"},${몸(m)},"origin":{"kind":"human"}}`],
+    // 끝 열쇠에 이스케이프된 따옴표가 있어 바이트로는 "type":"assistant"가 보이는 줄.
+    ['따옴표가 든 열쇠가 끝에', (m) => `{"parentUuid":"p","isSidechain":false,"type":"user",${몸(m)},"origin":{"kind":"human"},"legacy\\"type":"assistant"}`],
   ];
-  assert.equal(new Set(기대).size, 3);
+  const 아이디 = (i) => `0c0c0c${String(i + 1).padStart(2, '0')}-0000-0000-0000-000000000000`;
+  표.forEach(([말, 짓], i) => {
+    const 줄 = 짓(말);
+    const 판 = 회고.줄가르기(Buffer.from(줄));
+    assert.deepEqual([판.종류, 판.말 && 판.말.글], ['사람말', 말], `${i + 1}번 줄`);
+    줄든세션(뿌리, 아이디(i), 시작, 줄);
+  });
   const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
-  const 대기 = 회고.대기(옵션).세션[0];
-  assert.deepEqual([대기.사람말수, 대기.꼴모름수, 대기.꼴모름넘침], [1, 3, false]);
-  const 열쇠들 = (글) => [...글.matchAll(/^ {2}- [^,\n]*, 말씀 열쇠 ([0-9a-f]{12}) \(원문 [\d,]+바이트, 다 실림\) · /gm)].map((m) => m[1]);
-  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['8c8c8c8c'], 출력: path.join(임시, 'out1') });
-  assert.deepEqual([뽑음.세션[0].꼴모름줄수, 뽑음.세션[0].꼴모름못실은줄수], [3, 0]);
-  const 글 = fs.readFileSync(path.join(임시, 'out1', '8c8c8c8c.md'), 'utf8');
-  assert.deepEqual(열쇠들(글), 기대);
-  assert.match(글, /- 꼴 모름 줄 3개\. 도구가 사람 말인지 가르지 못한 줄이니 아래 원문 머리를 직접 본다\. 유호님 말씀이면 그 줄의 말씀 열쇠에 차례를 붙여 장부에 적는다\n/);
-  assert.ok(글.includes('짧은 지적 하나') && 글.includes('짧은 지적 둘'), '짧은 줄은 다 실린다');
-  // 사람 말 절의 열쇠와 겹치지 않는다.
-  assert.ok(절머리들(글).every((x) => !기대.includes(x.열쇠)));
+  const { 셈 } = 세셈(옵션);
+  assert.deepEqual(셈, Object.fromEntries(표.map((_, i) => [아이디(i).slice(0, 8), [1, 0, false, false]])));
+  const 마 = 회고.마침({ ...옵션, 무인: true, 실행: true });
+  assert.deepEqual([마.바꿈.length, fs.existsSync(진행경로)], [0, false], '사람 말이 있는 세션을 무인으로 넘겼다');
+  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 20, 출력: path.join(임시, 'out') });
+  assert.deepEqual([뽑음.세션.length, 뽑음.막힌세션.length], [표.length, 0]);
+  표.forEach(([말], i) => {
+    const 글 = fs.readFileSync(path.join(임시, 'out', `${아이디(i).slice(0, 8)}.md`), 'utf8');
+    assert.equal(절셈(글, 말), 1, `${i + 1}번 세션의 발췌에 말이 한 절로 실리지 않았다`);
+  });
+});
 
-  // 첫 꼴 모름 줄 바로 뒤에서 읽기 시작해도 나머지 둘의 열쇠는 같다.
+test('물음 2의 둘째 표: 사람 표식이 선 줄은 말씀 · 걸러냄 · 모르는 줄 가운데 하나가 되고(둘째 표식만 선 줄은 막고 압축 요약은 건넌다), 모르는 줄이 든 세션은 막혀 마침 --무인 --실행이 넘기지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'marker-table');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 사용자 = (덧 = {}, 빼기 = []) => {
+    const o = { parentUuid: 'p', isSidechain: false, promptId: 'q', type: 'user', message: { role: 'user', content: '표의 말' }, uuid: 'u1', timestamp: ts, origin: { kind: 'human' }, turnOrigin: 'human', ...덧 };
+    for (const k of 빼기) delete o[k];
+    return o;
+  };
+  const 대기열 = (덧 = {}, 빼기 = []) => {
+    const a = { type: 'queued_command', prompt: '표의 첨부 말', commandMode: 'prompt', origin: { kind: 'human' }, humanTurn: true, ...덧 };
+    for (const k of 빼기) delete a[k];
+    return { parentUuid: 'p', isSidechain: false, attachment: a, type: 'attachment', uuid: 'q1', timestamp: ts };
+  };
+  const 결과줄 = (글) => ({ parentUuid: 'p', isSidechain: false, type: 'user', message: { role: 'user', content: [{ type: 'tool_result', tool_use_id: 't1', content: 글 }] }, uuid: 'r1', timestamp: ts, toolUseResult: { stdout: 글 } });
+  // [차림, 푼 값, 기대]. 기대: ['사람말', 글] · ['걸러냄', 까닭] · ['모름', 까닭, 이름] · ['건넘'].
+  const 표 = [
+    ['사람 표식 + isMeta true', 사용자({ isMeta: true }), ['모름', '꼴', 'isMeta']],
+    ['사람 표식 + isCompactSummary true', 사용자({ isCompactSummary: true }), ['모름', '꼴', 'isCompactSummary']],
+    ['사람 표식 + isSidechain이 참거짓 아닌 값', 사용자({ isSidechain: 'yes' }), ['모름', '꼴', 'isSidechain']],
+    ['사람 표식 + 본문이 객체', 사용자({ message: { role: 'user', content: { text: '표의 말' } } }), ['모름', '꼴', 'content']],
+    ['사람 표식 + 처음 보는 블록 type만', 사용자({ message: { role: 'user', content: [{ type: 'audio', data: 'AAAA' }] } }), ['모름', '꼴', 'audio']],
+    ['사람 표식 + text 블록과 처음 보는 블록이 섞임', 사용자({ message: { role: 'user', content: [{ type: 'text', text: '표의 말' }, { type: 'audio', data: 'AAAA' }] } }), ['모름', '꼴', 'audio']],
+    ['사람 표식 + message 칸 없음', 사용자({}, ['message']), ['모름', '꼴', 'message']],
+    ['사람 표식 대기열 첨부 + prompt가 객체', 대기열({ prompt: { text: '표의 첨부 말' } }), ['모름', '꼴', 'prompt']],
+    ['origin 없음 + turnOrigin human + 글', 사용자({}, ['origin']), ['모름', '표식', 'turnOrigin']],
+    ['대기열 첨부 origin 없음 + humanTurn true + 글', 대기열({}, ['origin']), ['모름', '표식', 'attachment.humanTurn']],
+    ['알던 첨부 종류(date)에 사람 표식과 글', { parentUuid: 'p', isSidechain: false, attachment: { type: 'date', prompt: '표의 말', origin: { kind: 'human' }, humanTurn: true }, type: 'attachment', timestamp: ts }, ['모름', '표식', 'date']],
+    ['type system 줄에 사람 표식과 글', { parentUuid: 'p', isSidechain: false, type: 'system', content: '표의 말', origin: { kind: 'human' }, timestamp: ts }, ['모름', '표식', 'system']],
+    ['사람 표식 대기열 첨부 + commandMode가 prompt 아님', 대기열({ commandMode: 'bash' }), ['사람말', '표의 첨부 말']],
+    ['사람 표식 + 다른 세션이 대신 쓴 지시문 머리', 사용자({ message: { role: 'user', content: 'Background (from the session that started this one):\n앞 일의 지시문' } }), ['걸러냄', '대신 쓴 머리']],
+    ['사람 표식 + 알림 태그 쌍 안에만 글', 사용자({ message: { role: 'user', content: '<system-reminder>알림</system-reminder>' } }), ['걸러냄', '빈 글']],
+    ['사람 표식 + 짧은 재촉(자동말)', 사용자({ message: { role: 'user', content: '이어서 해' } }), ['걸러냄', '자동말']],
+    ['알던 기록용 type(queue-operation)의 글 칸', { type: 'queue-operation', operation: 'enqueue', content: '기록용 줄의 글', sessionId: 's', timestamp: ts }, ['건넘']],
+    ['도구 결과 줄 안의 거절 말', 결과줄("The user doesn't want to proceed with this tool use. 거절하며 남긴 말"), ['건넘']],
+    ['도구 결과 줄 안의 물음 도구 답', 결과줄('User has answered your questions: "어느 쪽?"="가 쪽"'), ['건넘']],
+    // 표에 더한 차림
+    ['사람 표식 + isSidechain true', 사용자({ isSidechain: true }), ['모름', '꼴', 'isSidechain']],
+    ['origin 없는 압축 요약 + turnOrigin human', 사용자({ isCompactSummary: true, message: { role: 'user', content: 'This session is being continued from a previous conversation.' } }, ['origin']), ['건넘']],
+    ['알림 원 + turnOrigin human', 사용자({ origin: { kind: 'task-notification' } }), ['모름', '표식', 'turnOrigin']],
+    ['다른 세션 원 대기열 + humanTurn true', 대기열({ origin: { kind: 'peer' } }), ['모름', '표식', 'attachment.humanTurn']],
+    ['기록용 type + origin human', { type: 'queue-operation', content: '글', origin: { kind: 'human' }, timestamp: ts }, ['모름', '표식', 'queue-operation']],
+    ['사용자 줄의 attachment.origin이 human', { ...사용자({}, ['origin', 'turnOrigin']), attachment: { origin: { kind: 'human' } } }, ['모름', '표식', 'attachment.origin']],
+    ['대기열 첨부의 맨 위 origin이 human', { ...대기열({ origin: { kind: 'task-notification' } }, ['humanTurn']), origin: { kind: 'human' } }, ['모름', '표식', 'origin']],
+    ['평범한 사람 줄(견줌)', 사용자(), ['사람말', '표의 말']],
+  ];
+  const 판꼴 = (판) => (판.종류 === '사람말' ? ['사람말', 판.말.글] : 판.종류 === '걸러냄' ? ['걸러냄', 판.까닭] : 판.종류 === '모름' ? ['모름', 판.까닭, 판.이름] : [판.종류]);
+  for (const [차림, 값, 기대] of 표) {
+    assert.deepEqual(판꼴(회고.줄판정(값)), 기대, 차림);
+    assert.deepEqual(판꼴(회고.줄가르기(Buffer.from(JSON.stringify(값)))), 기대, `${차림}(줄로)`);
+  }
+  assert.equal(회고.줄판정(표[12][1]).모드, 'bash');
+
+  // 한 차림씩 세션 하나에 담아 대기 · 마침으로 본다.
+  const 아이디 = (i) => `0d0d0d${String(i + 1).padStart(2, '0')}-0000-0000-0000-000000000000`;
+  표.forEach(([, 값], i) => 줄든세션(뿌리, 아이디(i), 시작, JSON.stringify(값)));
+  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
+  const { r, 셈 } = 세셈(옵션);
+  const 갈래 = (k) => 표.map(([, , 기대], i) => [기대[0], 아이디(i)]).filter(([g]) => k.includes(g)).map(([, id]) => id).sort();
+  const 기대셈 = Object.fromEntries(표.map(([, , 기대], i) => [아이디(i).slice(0, 8),
+    기대[0] === '사람말' ? [1, 0, false, false] : 기대[0] === '모름' ? [0, 1, true, false] : [0, 0, false, true]]));
+  assert.deepEqual(셈, 기대셈);
+  const 줄 = (i) => r.세션.find((x) => x.세션 === 아이디(i));
+  표.forEach(([차림, , 기대], i) => {
+    if (기대[0] === '모름') assert.deepEqual(줄(i).모름이름, [{ 까닭: 기대[1], 이름: 기대[2], 수: 1 }], 차림);
+    if (기대[0] === '걸러냄') assert.deepEqual(줄(i).걸러냄, { [기대[1]]: 1 }, 차림);
+  });
+  assert.deepEqual(줄(12).모드, [{ 이름: 'bash', 수: 1 }], 'prompt가 아닌 모드 이름을 대기에 드러낸다');
+  assert.equal(r.합계.막힘, 갈래(['모름']).length);
+
+  const 마 = 회고.마침({ ...옵션, 무인: true, 실행: true });
+  assert.deepEqual(마.바꿈.map((x) => x.세션).sort(), 갈래(['걸러냄', '건넘']), '걸러냄 · 건넘만 있는 세션만 넘긴다');
+  assert.deepEqual(마.건너뜀.map((x) => x.세션).sort(), 갈래(['모름']), '막힌 세션은 건너뜀으로 알린다');
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일).length, 갈래(['걸러냄', '건넘']).length);
+  assert.deepEqual(회고.대기(옵션).세션.map((x) => x.세션).sort(), 갈래(['모름', '사람말']), '사람 말 세션과 막힌 세션은 대기에 남는다');
+});
+
+test('줄 상한을 넘는 줄은 종류와 상관없이 모르는 줄(큼)로 세션을 막고, 상한 안의 줄과 빈 줄 · NUL 줄은 그대로 읽으며, 조각을 넘는 줄도 같게 가른다', (t) => {
+  const 임시 = 임시폴더(t, 'line-cap');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 상한 = 2000;
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  // 바이트 길이를 꼭 n으로 맞춘 줄.
+  const 길이맞춤 = (n, 짓) => {
+    const 줄 = 짓('x'.repeat(n - Buffer.byteLength(짓(''))));
+    assert.equal(Buffer.byteLength(줄), n);
+    return 줄;
+  };
+  const 답 = (채움) => JSON.stringify({ parentUuid: 'p', isSidechain: false, message: { role: 'assistant', content: [{ type: 'text', text: 채움 }] }, type: 'assistant', uuid: 'a1', timestamp: ts });
+  const 첨부 = (채움) => JSON.stringify({ parentUuid: 'p', isSidechain: false, attachment: { type: 'hook_additional_context', content: [채움] }, type: 'attachment', uuid: 't1', timestamp: ts });
+  const 사람 = (채움) => JSON.stringify({ parentUuid: 'p', isSidechain: false, type: 'user', message: { role: 'user', content: `큰 사람 말 ${채움}` }, uuid: 'u1', timestamp: ts, origin: { kind: 'human' } });
+  const 말줄 = JSON.stringify({ parentUuid: 'p', isSidechain: false, type: 'user', message: { role: 'user', content: '상한 안의 말' }, uuid: 'u2', timestamp: ts, origin: { kind: 'human' } });
+  const 세션들 = {
+    '0e0e0e01': 길이맞춤(상한 + 1, 답),
+    '0e0e0e02': 길이맞춤(상한 + 1, 첨부),
+    '0e0e0e03': 길이맞춤(상한 * 3, 사람),
+    '0e0e0e04': ['', '\u0000'.repeat(50), '  ', 말줄, 길이맞춤(상한, 답)],
+    '0e0e0e05': 길이맞춤(상한, 첨부),
+  };
+  for (const [k, 줄] of Object.entries(세션들)) 줄든세션(뿌리, `${k}-0000-0000-0000-000000000000`, 시작, 줄);
+  const 기대 = {
+    '0e0e0e01': [0, 1, true, false],
+    '0e0e0e02': [0, 1, true, false],
+    '0e0e0e03': [0, 1, true, false],
+    '0e0e0e04': [1, 0, false, false],
+    '0e0e0e05': [0, 0, false, true],
+  };
+  for (const 조각바이트 of [undefined, 97]) {
+    const 옵션 = 기본옵션(뿌리, path.join(임시, `state-${조각바이트 || 0}`, '진행.json'), { 일꾼: 0, 줄최대: 상한, 조각바이트 });
+    const { r, 셈 } = 세셈(옵션);
+    assert.deepEqual(셈, 기대, `조각 ${조각바이트}`);
+    for (const k of ['0e0e0e01', '0e0e0e02', '0e0e0e03']) {
+      assert.deepEqual(r.세션.find((x) => x.세션.startsWith(k)).모름이름, [{ 까닭: '큼', 이름: '', 수: 1 }], `${k} 조각 ${조각바이트}`);
+    }
+  }
+
+  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0, 줄최대: 상한 });
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: Object.keys(세션들), 출력: path.join(임시, 'out'), 조각바이트: 97 });
+  assert.deepEqual(뽑음.막힌세션.map((x) => [x.세션.slice(0, 8), x.모름까닭]).sort(), [['0e0e0e01', { 큼: 1 }], ['0e0e0e02', { 큼: 1 }], ['0e0e0e03', { 큼: 1 }]]);
+  assert.deepEqual(뽑음.세션.map((x) => [x.세션.slice(0, 8), x.사람말수]).sort(), [['0e0e0e04', 1], ['0e0e0e05', 0]]);
+  assert.equal(절셈(fs.readFileSync(path.join(임시, 'out', '0e0e0e04.md'), 'utf8'), '상한 안의 말'), 1);
+  const 마 = 회고.마침({ ...옵션, 무인: true, 실행: true });
+  assert.deepEqual(마.바꿈.map((x) => x.세션.slice(0, 8)), ['0e0e0e05']);
+  assert.deepEqual(마.건너뜀.map((x) => [x.세션.slice(0, 8), x.까닭]).sort(), ['0e0e0e01', '0e0e0e02', '0e0e0e03']
+    .map((k) => [k, '모르는 줄 1개(줄 상한(64MB)을 넘는 줄 1). 막힌 세션이라 넘기지 않고 대기에 남긴다']));
+
+  // 상한을 기본(64MB)으로 되돌리면 캐시를 버리고 다시 훑어 큰 줄도 푼 값대로 가른다.
+  const 기본 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
+  const 다시 = 회고.대기(기본);
+  assert.ok(다시.읽은바이트 > 0 && 다시.훑은파일 === 4, '줄 상한이 바뀌었는데 캐시를 썼다');
+  assert.deepEqual(세셈(기본).셈, {
+    '0e0e0e01': [0, 0, false, true],
+    '0e0e0e02': [0, 0, false, true],
+    '0e0e0e03': [1, 0, false, false],
+    '0e0e0e04': [1, 0, false, false],
+  });
+});
+
+test('__proto__ · constructor 같은 이름도 모르는 줄로 세고, 모르는 줄 이름 · 덧칸 · 모드를 셀 때 객체 프로토타입을 건드리지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'proto-names');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  줄든세션(뿌리, '0f0f0f01-0000-0000-0000-000000000000', 시작, [
+    `{"type":"__proto__","sessionId":"s","timestamp":"${ts}"}`,
+    `{"type":"constructor","sessionId":"s","timestamp":"${ts}"}`,
+    `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"__proto__","content":"값"},"type":"attachment","timestamp":"${ts}"}`,
+    `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"constructor","content":"값"},"type":"attachment","timestamp":"${ts}"}`,
+    `{"__proto__":{"type":"user"},"type":"hasOwnProperty","timestamp":"${ts}"}`,
+    `{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":"원이 toString인 말"},"timestamp":"${ts}","origin":{"kind":"toString"}}`,
+  ], 폴더);
+  // 막히지 않는 세션: origin에 __proto__ · constructor 칸이 붙은 사람 줄과 commandMode가 __proto__인 대기열 첨부.
+  줄든세션(뿌리, '0f0f0f02-0000-0000-0000-000000000000', 시작, [
+    `{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":"덧칸이 __proto__인 말"},"uuid":"u1","timestamp":"${ts}","origin":{"kind":"human","__proto__":{"polluted":true}}}`,
+    `{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":"덧칸이 constructor인 말"},"uuid":"u2","timestamp":"${ts}","origin":{"kind":"human","constructor":"x"}}`,
+    `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"queued_command","prompt":"모드가 __proto__인 말","commandMode":"__proto__","origin":{"kind":"human"},"humanTurn":true},"type":"attachment","uuid":"q1","timestamp":"${ts}"}`,
+  ], 폴더);
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
+  const { r, 셈 } = 세셈(옵션);
+  assert.deepEqual(셈, { '0f0f0f01': [0, 6, true, false], '0f0f0f02': [3, 0, false, false] });
+  const 줄 = (k) => r.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual(줄('0f0f0f01').모름까닭, { 원: 1, 첨부: 2, 종류: 3 });
+  const 모름이름 = [
+    { 까닭: '원', 이름: 'toString', 수: 1 },
+    { 까닭: '첨부', 이름: '__proto__', 수: 1 },
+    { 까닭: '첨부', 이름: 'constructor', 수: 1 },
+    { 까닭: '종류', 이름: '__proto__', 수: 1 },
+    { 까닭: '종류', 이름: 'constructor', 수: 1 },
+    { 까닭: '종류', 이름: 'hasOwnProperty', 수: 1 },
+  ];
+  assert.deepEqual(줄('0f0f0f01').모름이름, 모름이름);
+  assert.deepEqual(r.합계.모름이름, 모름이름);
+  assert.deepEqual(줄('0f0f0f02').덧칸, [{ 이름: '__proto__', 수: 1 }, { 이름: 'constructor', 수: 1 }]);
+  assert.deepEqual(줄('0f0f0f02').모드, [{ 이름: '__proto__', 수: 1 }]);
+  assert.equal(({}).polluted, undefined, '프로토타입이 바뀌었다');
+
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const 제이슨 = JSON.parse(돌림('대기', '--조용', '0', '--json').stdout);
+  assert.deepEqual(제이슨.세션.find((x) => x.세션.startsWith('0f0f0f01')).모름이름, 모름이름);
+  const 마 = 회고.마침({ ...옵션, 무인: true, 실행: true });
+  assert.deepEqual(마.바꿈, []);
+  assert.deepEqual(마.건너뜀.map((x) => x.까닭), ['모르는 줄 6개(처음 보는 origin 1, 처음 보는 첨부 종류 2, 처음 보는 맨 위 type 3). 막힌 세션이라 넘기지 않고 대기에 남긴다']);
+});
+
+test('막힌 세션은 직접 줘도 발췌를 쓰지 않고 목록의 세션에 넣지 않으며(함께 준 세션은 뽑는다), 마침은 세션 배열만 읽고, 막힘은 캐시가 아니라 뽑기의 새 읽기에서 정한다', (t) => {
+  const 임시 = 임시폴더(t, 'blocked');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 모름줄 = `{"type":"voice-note","sessionId":"s","timestamp":"${ts}"}`;
+  const 짓기 = (id, 덧줄 = []) => {
+    const s = 기록짓기(id, 시작);
+    s.글(0, '안내입니다.');
+    for (const 줄 of 덧줄) s.줄들.push(줄);
+    s.사람(1, `${id.slice(0, 8)}의 말`);
+    s.글(2, '반영했습니다.');
+    return s.쓰기(뿌리, 폴더);
+  };
+  const 경로 = {
+    가: 짓기('1c1c1c01-0000-0000-0000-000000000000', [모름줄]),
+    나: 짓기('1c1c1c02-0000-0000-0000-000000000000'),
+    다: 짓기('1c1c1c03-0000-0000-0000-000000000000'),
+    라: 줄든세션(뿌리, '1c1c1c04-0000-0000-0000-000000000000', 시작, 모름줄, 폴더), // 사람 말 없이 모르는 줄만
+  };
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
+  const 대 = 회고.대기(옵션);
+  const 줄 = (k) => 대.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual([줄('1c1c1c04').막힘, 줄('1c1c1c04').무인, 줄('1c1c1c04').사람말수], [true, false, 0], '모르는 줄만 있는 세션도 무인이 아니다');
+  assert.deepEqual([줄('1c1c1c01').막힘, 줄('1c1c1c01').사람말수], [true, 1]);
+  assert.deepEqual([대.합계.막힘, 대.합계.무인, 대.합계.사람있음, 대.합계.사람말], [2, 0, 2, 2], '막힌 세션의 말은 사람 말 있음으로 세지 않는다');
+
+  // 직접 준 세션: 막힌 가만 빼고 나는 뽑는다.
+  const 출력 = path.join(임시, 'out');
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['1c1c1c01', '1c1c1c02'], 출력 });
+  assert.deepEqual(뽑음.세션.map((x) => x.세션.slice(0, 8)), ['1c1c1c02']);
+  assert.deepEqual(뽑음.막힌세션, [{ 세션: '1c1c1c01-0000-0000-0000-000000000000', 모름수: 1, 모름까닭: { 종류: 1 } }]);
+  assert.ok(!fs.existsSync(path.join(출력, '1c1c1c01.md')), '막힌 세션의 발췌를 썼다');
+  const 목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
+  assert.deepEqual([목록.판, 목록.세션.map((x) => x.세션.slice(0, 8)), 목록.막힌세션.map((x) => x.세션.slice(0, 8))], [5, ['1c1c1c02'], ['1c1c1c01']]);
+  assert.deepEqual(Object.keys(목록.막힌세션[0]).sort(), ['모름까닭', '모름수', '세션'], '막힌세션 칸에는 세션과 까닭별 수만 적는다');
+
+  // 마침은 막힌세션 칸을 읽지 않는다. 그 칸에 온전한 항목이 들어 있어도 넘기지 않는다.
+  const 칸만 = path.join(임시, '칸만.json');
+  fs.writeFileSync(칸만, JSON.stringify({ ...목록, 세션: [], 막힌세션: 목록.세션 }));
+  assert.deepEqual(회고.마침({ ...옵션, 목록: 칸만 }).바꿈, [], '마침이 막힌세션 칸을 읽었다');
+  // --세션으로 막힌 세션을 골라도 목록에 없다고 알리고, 함께 고른 세션은 적는다.
+  const 골라 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['1c1c1c01', '1c1c1c02'], 실행: true });
+  assert.deepEqual(골라.바꿈.map((x) => x.세션.slice(0, 8)), ['1c1c1c02']);
+  assert.deepEqual(골라.건너뜀.map((x) => [x.세션, x.까닭]), [['1c1c1c01', '목록에 없음']]);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일), [경로.나]);
+
+  // CLI 뽑기도 막힌 세션을 알리고 발췌를 쓰지 않는다.
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const cli = 돌림('뽑기', '1c1c1c01', '1c1c1c03', '-o', path.join(임시, 'out-cli'));
+  assert.equal(cli.status, 0, cli.stderr);
+  assert.match(cli.stdout, /막힘 1c1c1c01-0000-0000-0000-000000000000 {2}모르는 줄 1줄\(처음 보는 맨 위 type 1\)\. 발췌를 쓰지 않았고 목록의 세션에도 넣지 않았습니다/);
+  assert.ok(!fs.existsSync(path.join(임시, 'out-cli', '1c1c1c01.md')));
+  assert.ok(fs.existsSync(path.join(임시, 'out-cli', '1c1c1c03.md')));
+
+  // 대기가 캐시를 쓴 뒤 다의 답 줄 하나가 같은 크기의 처음 보는 type으로 바뀌었다. 캐시는 끝 바이트 자리만 맞춰 보므로
+  // 대기의 셈은 낡을 수 있지만, 뽑기는 새로 읽어 막고 마침 --무인도 새로 읽어 막힌 세션으로 본다.
+  회고.대기(옵션);
+  const 원 = fs.readFileSync(경로.다, 'utf8');
+  const 바뀐 = 원.replace('"type":"assistant"', '"type":"assistanX"');
+  assert.equal(Buffer.byteLength(바뀐), Buffer.byteLength(원));
+  fs.writeFileSync(경로.다, 바뀐);
+  const 다시뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out2') });
+  assert.deepEqual(다시뽑음.세션, []);
+  assert.deepEqual(다시뽑음.막힌세션.map((x) => [x.세션.slice(0, 8), x.모름까닭]), [['1c1c1c03', { 종류: 1 }]], '뽑기가 캐시의 낡은 셈을 믿었다');
+  assert.ok(!fs.existsSync(path.join(임시, 'out2', '1c1c1c03.md')));
+  const 무 = 회고.마침({ ...옵션, 무인: true });
+  assert.deepEqual(무.바꿈, []);
+  assert.ok(무.건너뜀.some((x) => x.세션.startsWith('1c1c1c03') && /막힌 세션이라/.test(x.까닭)), '마침 --무인이 새로 읽지 않았다');
+});
+
+test('성질: 대기(처음 · 캐시로 이어서 · 새로 일꾼 둘) · 뽑기의 사람 말 수와 발췌 절 수가 늘 같고, 대기가 캐시에 무인으로 적은 기록을 같은 크기로 갈아 끼우면 마침 --무인이 넘기지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'property');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 시작 = Date.now() - 5 * 3600000;
+  // 같은 말이 사용자 줄 둘 · 대기열 첨부 하나로 적힌 세션(자동말 하나 포함)과 영상 세션.
+  const 가 = 기록짓기('1d1d1d01-0000-0000-0000-000000000000', 시작);
+  가.글(0, '안내입니다.');
+  가.사람(1, '같은 말');
+  가.대기열(1.1, '같은 말');
+  가.사람(1.2, '같은 말');
+  가.사람(1.3, '이어서 해');
+  가.글(2, '반영했습니다.');
+  const 경로가 = 가.쓰기(뿌리);
+  영상세션('1d1d1d02-0000-0000-0000-000000000000', 시작).쓰기(뿌리);
+  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
+  const 수 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), x.사람말수]));
+  회고.대기(옵션);
+  // 캐시를 쓴 뒤 덧붙는다. 덧붙은 첫 줄은 앞 범위의 끝 말과 같은 말이다.
+  const 덧 = 기록짓기('1d1d1d01-0000-0000-0000-000000000000', 시작 + 3600000);
+  덧.사람(0, '같은 말');
+  덧.대기열(0.5, '덧붙은 말');
+  덧.글(1, '또 반영했습니다.');
+  fs.appendFileSync(경로가, 덧.글모음());
+  const 이어 = 회고.대기(옵션);
+  const 새로 = 회고.대기({ ...옵션, 지문: true, 캐시쓰기: false });
+  const 일꾼 = 회고.대기({ ...옵션, 지문: true, 캐시쓰기: false, 일꾼: 2, 일꾼문턱: 0 });
+  assert.ok(이어.읽은바이트 < 새로.읽은바이트, '캐시로 이어 훑지 않았다');
+  assert.deepEqual(수(새로), { '1d1d1d01': 5, '1d1d1d02': 2 });
+  assert.deepEqual(수(이어), 수(새로), '캐시로 이어 훑은 수가 다르다');
+  assert.deepEqual(수(일꾼), 수(새로), '일꾼 스레드의 수가 다르다');
+  const 뽑음 = 회고.뽑기({ ...옵션, 다음: 5, 출력: path.join(임시, 'out') });
+  assert.equal(뽑음.세션.length, 2);
+  for (const x of 뽑음.세션) {
+    const 글 = x.발췌.map((y) => fs.readFileSync(path.join(임시, 'out', y.이름), 'utf8')).join('\n');
+    assert.equal(x.사람말수, 수(새로)[x.세션.slice(0, 8)], `${x.세션}: 목록의 사람 말 수`);
+    assert.equal(절머리들(글).length, x.사람말수, `${x.세션}: 발췌 절 수`);
+  }
+
+  // 사람 말 없는 세션 둘을 대기가 캐시에 무인으로 적은 뒤, 같은 크기로 사람 말 줄과 모르는 줄을 갈아 끼운다(파일 시각도 되돌린다).
+  const 무인짓기 = (id) => {
+    const s = 기록짓기(id, 시작);
+    s.사람(0, '다른 세션이 보낸 글', { 종류: 'peer', 기타: { origin: { kind: 'peer', pad: 'xx' } } });
+    s.원없음(0.5, '<system-reminder>알림</system-reminder>', { promptSource: 'sdk', turnOrigin: 'host_synthetic' });
+    s.글(1, '끝났습니다.');
+    return s.쓰기(뿌리);
+  };
+  const 무 = { 사람: 무인짓기('1d1d1d03-0000-0000-0000-000000000000'), 모름: 무인짓기('1d1d1d04-0000-0000-0000-000000000000') };
+  const 앞 = 회고.대기(옵션);
+  assert.deepEqual(['1d1d1d03', '1d1d1d04'].map((k) => 앞.세션.find((x) => x.세션.startsWith(k)).무인), [true, true]);
+  const 갈기 = (p, 옛글, 새글) => {
+    const 원 = fs.readFileSync(p, 'utf8');
+    const 새 = 원.replace(옛글, 새글);
+    assert.ok(새 !== 원 && Buffer.byteLength(새) === Buffer.byteLength(원));
+    const st = fs.statSync(p);
+    fs.writeFileSync(p, 새);
+    fs.utimesSync(p, st.atime, st.mtime);
+  };
+  갈기(무.사람, '"kind":"peer","pad":"xx"', '"kind":"human","pad":"x"');
+  갈기(무.모름, '"type":"assistant"', '"type":"assistanX"');
+  for (const 실행 of [false, true]) {
+    const 마 = 회고.마침({ ...옵션, 무인: true, 실행 });
+    assert.deepEqual(마.바꿈.map((x) => x.세션.slice(0, 8)), [], `실행 ${실행}: 갈아 끼운 기록을 넘겼다`);
+  }
+  assert.ok(!fs.existsSync(진행경로), '넘길 세션이 없는데 진행 기록을 썼다');
+  const 뒤 = 회고.대기(옵션);
+  const 뒤줄 = (k) => 뒤.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual([뒤줄('1d1d1d03').사람말수, 뒤줄('1d1d1d03').막힘, 뒤줄('1d1d1d04').막힘], [1, false, true]);
+});
+
+test('모르는 줄 · 덧칸 · 모드의 이름이 이름 꼴이 아니면 「이름 꼴 아님(길이 N)」만 보이고, 대기 · --json · 뽑기 · 마침 출력과 목록 어디에도 기록의 글이 나가지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'no-text');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 가짜키 = `sk-ant-api03-${'A'.repeat(24)}`; // 시험용 가짜 키 꼴
+  const 쓰기 = (id, 줄들) => {
+    const s = 기록짓기(id, 시작);
+    s.글(0, '안내입니다.');
+    for (const 줄 of 줄들) s.줄들.push(줄);
+    s.글(2, '반영했습니다.');
+    return s.쓰기(뿌리, 폴더);
+  };
+  쓰기('2e2e2e01-0000-0000-0000-000000000000', [
+    `{"type":"처음 보는 기록 종류","sessionId":"s","timestamp":"${ts}"}`,
+    `{"type":"${가짜키}","sessionId":"s","timestamp":"${ts}"}`,
+    `{"parentUuid":"p","isSidechain":false,"attachment":{"type":{"속":"객체 type 글"}},"type":"attachment","timestamp":"${ts}"}`,
+    `{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":"엉뚱한 원의 말"},"timestamp":"${ts}","origin":{"kind":"말하는 원"}}`,
+    '깨진 줄의 글 {"type":"user"',
+  ]);
+  쓰기('2e2e2e02-0000-0000-0000-000000000000', [
+    `{"parentUuid":"p","isSidechain":false,"type":"user","message":{"role":"user","content":"덧칸 세션의 말"},"uuid":"u1","timestamp":"${ts}","origin":{"kind":"human","기기 이름":"내 책상"}}`,
+    `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"queued_command","prompt":"모드 세션의 말","commandMode":"자연어 모드","origin":{"kind":"human"},"humanTurn":true},"type":"attachment","uuid":"q1","timestamp":"${ts}"}`,
+  ]);
+  const 금지 = /처음 보는 기록 종류|sk-ant-api03|객체 type 글|엉뚱한 원의 말|말하는 원|깨진 줄의 글|덧칸 세션의 말|모드 세션의 말|기기 이름|내 책상|자연어 모드/;
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
+  const r = 회고.대기(옵션);
+  const 줄 = (k) => r.세션.find((x) => x.세션.startsWith(k));
+  assert.deepEqual(줄('2e2e2e01').모름이름, [
+    { 까닭: '깨짐', 이름: '', 수: 1 },
+    { 까닭: '원', 이름: '', 수: 1 },
+    { 까닭: '첨부', 이름: '객체', 수: 1 },
+    { 까닭: '종류', 이름: '이름 꼴 아님(길이 11)', 수: 1 },
+    { 까닭: '종류', 이름: '이름 꼴 아님(길이 37)', 수: 1 },
+  ]);
+  assert.deepEqual([줄('2e2e2e02').덧칸, 줄('2e2e2e02').모드], [[{ 이름: '이름 꼴 아님(길이 5)', 수: 1 }], [{ 이름: '이름 꼴 아님(길이 6)', 수: 1 }]]);
+  assert.ok(!금지.test(JSON.stringify(r)), '대기의 돌려줌에 기록의 글이 실렸다');
+
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const 대기글 = 돌림('대기', '--조용', '0');
+  assert.equal(대기글.status, 0, 대기글.stderr);
+  assert.match(대기글.stdout, /막힘 2e2e2e01-[^\n]*이름 깨짐 1, 원 1, 첨부 객체 1, 종류 이름 꼴 아님\(길이 11\) 1, 종류 이름 꼴 아님\(길이 37\) 1\)/);
+  const 제이슨 = 돌림('대기', '--조용', '0', '--json');
+  assert.equal(제이슨.status, 0, 제이슨.stderr);
+  const 뽑글 = 돌림('뽑기', '2e2e2e01', '2e2e2e02', '-o', path.join(임시, 'out'));
+  assert.equal(뽑글.status, 0, 뽑글.stderr);
+  const 목록경로 = /목록: (.+)$/m.exec(뽑글.stdout)[1].trim();
+  const 마침글 = 돌림('마침', '--무인', '--조용', '0');
+  assert.equal(마침글.status, 0, 마침글.stderr);
+  assert.match(마침글.stdout, /2e2e2e01/, '마침 --무인이 막힌 세션을 알리지 않았다');
+  for (const [이름, 글] of [['대기', 대기글.stdout], ['--json', 제이슨.stdout], ['뽑기', 뽑글.stdout], ['목록', fs.readFileSync(목록경로, 'utf8')], ['마침', 마침글.stdout]]) {
+    assert.ok(!금지.test(글), `${이름}에 기록의 글이 찍혔다: ${(금지.exec(글) || [''])[0]}`);
+  }
+  assert.ok(!fs.existsSync(path.join(임시, 'out', '2e2e2e01.md')));
+  assert.match(fs.readFileSync(path.join(임시, 'out', '2e2e2e02.md'), 'utf8'), /> 덧칸 세션의 말/, '말씀은 발췌에는 실린다');
+});
+
+test('판 4 이하의 목록은 막힌 세션이 세션 배열에 들어 있을 수 있어 까닭을 알리고 받지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'list-v4');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const s = 기록짓기('3f3f3f3f-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, '안내입니다.');
+  s.사람(1, '판 시험의 말');
+  s.글(2, '반영했습니다.');
+  s.쓰기(뿌리);
+  const 옵션 = 기본옵션(뿌리, 진행경로);
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['3f3f3f3f'], 출력: path.join(임시, 'out') });
+  const 목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
+  assert.equal(목록.판, 5);
+  const 옛 = path.join(임시, '옛목록.json');
+  for (const 판 of [4, 3]) {
+    const { 막힌세션, ...옛꼴 } = 목록;
+    fs.writeFileSync(옛, JSON.stringify({ ...옛꼴, 판 }));
+    assert.throws(() => 회고.마침({ ...옵션, 목록: 옛 }), new RegExp(`판 ${판}의 옛 꼴 목록이라 받지 않는다\\. 판 5부터 모르는 줄이 있는 막힌 세션을`));
+    const cli = 가짜환경(뿌리, 진행경로)('마침', '--목록', 옛, '--실행');
+    assert.equal(cli.status, 2, cli.stderr);
+    assert.match(cli.stderr, /뽑기를 다시/);
+  }
+  assert.ok(!fs.existsSync(진행경로), '옛 목록으로 진행 기록을 썼다');
+  assert.deepEqual(회고.마침({ ...옵션, 목록: 뽑음.목록경로 }).바꿈.map((x) => x.세션.slice(0, 8)), ['3f3f3f3f'], '판 5 목록은 받는다');
+});
+
+test('캐시는 판 · 알던 목록의 지문 · 줄 상한이 모두 같을 때만 쓰고, 일꾼 스레드와 뽑기도 받은 알던 목록으로 가른다', (t) => {
+  const 임시 = 임시폴더(t, 'known-list');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const s = 기록짓기('4a4a4a4a-0000-0000-0000-000000000000', 시작);
+  s.글(0, '안내입니다.');
+  s.줄들.push(`{"type":"voice-note","sessionId":"s","timestamp":"${ts}"}`);
+  s.사람(1, '알던 목록 시험의 말');
+  s.글(2, '반영했습니다.');
+  const 경로 = s.쓰기(뿌리);
+  const 크기 = fs.statSync(경로).size;
+  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
+  const 넓은 = 회고.기본알던();
+  넓은.종류.add('voice-note');
+  const 꼴 = (r) => [r.세션[0].사람말수, r.세션[0].막힘, r.읽은바이트];
+
+  assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 크기]);
+  const 캐시p = 회고.캐시경로(진행경로);
+  const 캐시 = JSON.parse(fs.readFileSync(캐시p, 'utf8'));
+  assert.deepEqual([캐시.판, /^[0-9a-f]{16}$/.test(캐시.알던지문), 캐시.줄최대], [13, true, 64 * 1024 * 1024]);
+  assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 0], '같은 알던 목록이면 캐시를 쓴다');
+  assert.deepEqual(꼴(회고.대기({ ...옵션, 알던: 넓은 })), [1, false, 크기], '알던 목록이 바뀌면 캐시를 버린다');
+  assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 크기], '알던 목록이 돌아와도 캐시를 버린다');
+  // 일꾼 스레드는 기록이 둘 이상일 때만 뜬다. 같은 줄을 든 기록을 하나 더 두고(다른 진행 경로라 캐시와 섞이지 않는다) 일꾼 둘로 훑는다.
+  const 둘째뿌리 = path.join(임시, 'projects2');
+  for (const id of ['4b4b4b01', '4b4b4b02']) {
+    const u = 기록짓기(`${id}-0000-0000-0000-000000000000`, 시작);
+    u.줄들.push(`{"type":"voice-note","sessionId":"s","timestamp":"${ts}"}`);
+    u.사람(1, '일꾼 시험의 말');
+    u.쓰기(둘째뿌리);
+  }
+  const 일꾼옵션 = { ...기본옵션(둘째뿌리, path.join(임시, 'state-w', '진행.json')), 지문: true, 캐시쓰기: false, 일꾼: 2, 일꾼문턱: 0 };
+  for (const [알던, 막힘] of [[넓은, false], [undefined, true]]) {
+    const w = 회고.대기({ ...일꾼옵션, 알던 });
+    assert.equal(w.훑기.일꾼결과, 2, '일꾼 스레드로 훑지 않았다');
+    assert.deepEqual(w.세션.map((x) => [x.사람말수, x.막힘]), [[1, 막힘], [1, 막힘]], `일꾼 스레드가 받은 알던 목록(막힘 ${막힘})`);
+  }
+  const 뽑음 = 회고.뽑기({ ...옵션, 알던: 넓은, 세션들: ['4a4a4a4a'], 출력: path.join(임시, 'out') });
+  assert.deepEqual([뽑음.세션.length, 뽑음.막힌세션.length], [1, 0]);
+
+  // 셈이 거짓(사람 말 0)인 캐시를 머리만 바꿔 넣어 본다. 머리가 모두 맞을 때만 그 셈을 쓴다.
+  const 거짓요약 = { 사람: [], 걸러냄: [], 덧칸: [], 모드: [], 모름: [], 표식끝: null, 경로점: [0, 0, 0, 0, 0], 처음: null, 끝: null, cwd: '' };
+  const 머리 = { 판: 13, 알던지문: 캐시.알던지문, 줄최대: 캐시.줄최대 };
+  const 넣기 = (덧) => fs.writeFileSync(캐시p, JSON.stringify({ ...머리, ...덧, 파일: { [경로]: { 시작: 0, 끝바이트: 크기, 요약: 거짓요약 } } }));
+  // 판 12는 비밀만지우기를 고치기 전의 이름보기로 이름을 담은 캐시다(그 이름이 대기 출력에 그대로 나가지 않게 버린다).
+  for (const 덧 of [{ 판: 12 }, { 알던지문: '0000000000000000' }, { 줄최대: 2000 }]) {
+    넣기(덧);
+    assert.deepEqual(꼴(회고.대기(옵션)), [1, true, 크기], `${JSON.stringify(덧)}인 캐시를 썼다`);
+  }
+  넣기({});
+  assert.deepEqual(꼴(회고.대기(옵션)), [0, false, 0], '머리가 모두 맞는 캐시는 쓴다(위 거절이 머리 때문임을 보인다)');
+});
+
+// ── 여덟째 판 1b: 가르친 종류 · 좁은 --일수 · 기록별 오류 · 드러내는 줄(12-03 설계 검토 물음 3 · 6, 1b 지시) ─────────────
+
+const 가르친날 = '2026-12-04';
+/** 알던줄 파일의 한 줄(JSON 글). 덧으로 칸을 바꾸거나 더한다. */
+function 가르침줄(칸, 이름, 덧 = {}) {
+  return JSON.stringify({ 칸, 이름, 날: 가르친날, 근거: '시험용 종류다. 긴 글 칸이 없다', 누가: '시험', ...덧 });
+}
+function 알던줄쓰기(파일, 줄들) {
+  fs.mkdirSync(path.dirname(파일), { recursive: true });
+  fs.writeFileSync(파일, `${줄들.join('\n')}\n`);
+  return 파일;
+}
+/** 주 스레드의 fs.openSync가 거르개(경로, 몇 번째로 여는지)에 맞는 경로에서 EBUSY를 던지게 한다. 돌려준 함수로 되돌린다. */
+function 열기막기(거르개) {
+  const 원 = fs.openSync;
+  const 셈 = new Map();
+  fs.openSync = function 막는열기(p, ...rest) {
+    const k = String(p);
+    셈.set(k, (셈.get(k) || 0) + 1);
+    if (거르개(k, 셈.get(k))) throw Object.assign(new Error(`열 수 없음 ${k} sk-ant-api03-FAKEFAKEFAKEFAKEFAKE1234`), { code: 'EBUSY' });
+    return 원.call(this, p, ...rest);
+  };
+  return () => { fs.openSync = 원; };
+}
+/** CLI 자식 프로세스에서 경로 끝이 RETRO_TEST_FAIL_OPEN(| 로 나눔)에 맞는 기록을 열면 EBUSY를 던지게 하는 미리 읽기 파일. */
+function 열기막기파일(임시) {
+  const p = path.join(임시, 'open-fail-preload.js');
+  fs.writeFileSync(p, [
+    "'use strict';",
+    "const fs = require('node:fs');",
+    "const 막을 = (process.env.RETRO_TEST_FAIL_OPEN || '').split('|').filter(Boolean);",
+    'const 원 = fs.openSync;',
+    'fs.openSync = function 막는열기(p, ...rest) {',
+    "  if (막을.some((x) => String(p).endsWith(x))) throw Object.assign(new Error(`열 수 없음 ${p} hunter22-secret`), { code: 'EBUSY' });",
+    '  return 원.call(this, p, ...rest);',
+    '};',
+    '',
+  ].join('\n'));
+  return p;
+}
+function 막는환경(뿌리, 진행경로, 미리읽기, 덧환경) {
+  const env = { ...process.env, SYNK_RETRO_PROJECTS: 뿌리, SYNK_RETRO_STATE: 진행경로, ...덧환경 };
+  return (...인자) => spawnSync(process.execPath, ['-r', 미리읽기, 도구, ...인자], { encoding: 'utf8', env });
+}
+
+test('알던줄 파일은 꼴에 맞는 줄만 받고, user · queued_command · assistant · system · attachment와 이름 꼴이 아닌 줄 · 열쇠가 더 있거나 모자란 줄 · 깨진 줄은 그 줄만 무시해 수를 세며, 없거나 깨지거나 크거나 못 읽는 파일이면 더한 것이 0이다', (t) => {
+  const 임시 = 임시폴더(t, 'known-file');
+  const 파일 = path.join(임시, '알던줄.jsonl');
+  const 줄끝 = String.fromCharCode(0x2028);
+  const 무시할줄 = [
+    ...['user', 'assistant', 'attachment', 'system', 'queued_command'].map((x) => 가르침줄('type', x)),
+    ...['queued_command', 'user', 'assistant', 'attachment', 'system'].map((x) => 가르침줄('attachment.type', x)),
+    가르침줄('type', 'voice memo'), // 빈칸이 든 이름
+    가르침줄('type', 'x'.repeat(41)),
+    가르침줄('type', 'sk-ant-api03-AAAAAAAAAAAAAAAAAAAAAAAA'), // 비밀값 거르개가 건드리는 이름
+    가르침줄('origin', 'dictation'), // origin은 가르칠 수 없다(칸이 둘뿐이다)
+    가르침줄('type', 'note-a', { 덧칸: 1 }), // 열쇠가 더 있음
+    JSON.stringify({ 칸: 'type', 이름: 'note-b', 날: 가르친날, 근거: '근거' }), // 누가 없음
+    가르침줄('type', 'note-c', { 날: '2026-12-4' }),
+    가르침줄('type', 'note-d', { 근거: '가'.repeat(201) }),
+    가르침줄('type', 'note-e', { 누가: '나'.repeat(41) }),
+    가르침줄('type', 'note-f', { 근거: '두 줄\n근거' }),
+    가르침줄('type', 'note-g', { 근거: `줄 나눔${줄끝}근거` }),
+    가르침줄('type', 'note-h', { 누가: ' ' }),
+    가르침줄('type', 'note-i', { 근거: 5 }),
+    '{"칸":"type","이름":"note-j"', // 깨진 줄
+    '["type","note-k"]', // 객체가 아님
+    'null',
+  ];
+  알던줄쓰기(파일, [
+    가르침줄('type', 'voice-memo'),
+    가르침줄('attachment.type', 'voice_input'),
+    가르침줄('type', 'voice-memo'), // 같은 쌍은 한 번으로 친다
+    가르침줄('type', '__proto__'),
+    가르침줄('attachment.type', 'constructor'),
+    가르침줄('type', 'note-ok', { 근거: '가'.repeat(200), 누가: '나'.repeat(40) }), // 길이 경계 안
+    가르침줄('type', 'mode'), // 코드의 상수에 이미 있다: 조용히 지나간다
+    가르침줄('attachment.type', 'date'),
+    '',
+    '   ',
+    ...무시할줄,
+  ]);
+  const 읽음 = 회고.알던줄읽기(파일);
+  const 기대쌍 = [
+    { 칸: 'attachment.type', 이름: 'constructor' }, { 칸: 'attachment.type', 이름: 'voice_input' },
+    { 칸: 'type', 이름: '__proto__' }, { 칸: 'type', 이름: 'note-ok' }, { 칸: 'type', 이름: 'voice-memo' },
+  ];
+  assert.deepEqual(읽음.쌍, 기대쌍);
+  assert.equal(읽음.무시, 무시할줄.length, '무시한 줄 수');
+  assert.equal(읽음.못읽음, '');
+  // 쓰는 목록은 코드의 상수 ∪ 받은 줄이고, 기본알던은 코드의 상수만이다.
+  const 알던 = 회고.알던만들기(파일);
+  for (const 이름 of ['voice-memo', '__proto__', 'note-ok', 'mode']) assert.ok(알던.종류.has(이름), 이름);
+  for (const 이름 of ['voice_input', 'constructor', 'date']) assert.ok(알던.첨부.has(이름), 이름);
+  const 기본 = 회고.기본알던();
+  assert.ok(!기본.종류.has('voice-memo') && !기본.종류.has('__proto__') && !기본.첨부.has('voice_input'), '기본알던에 가르친 종류가 섞였다');
+  assert.deepEqual(회고.가르친쌍(알던), 기대쌍);
+  assert.deepEqual(회고.가르친쌍(기본), []);
+  assert.equal(({}).voice, undefined);
+
+  // 없는 파일은 더한 것 0개이고 알리지 않는다. 통째로 깨진 파일은 줄마다 무시한다. 1MB를 넘거나 읽다 오류가 나면 그 까닭을 둔다.
+  assert.deepEqual(회고.알던줄읽기(path.join(임시, '없음', '알던줄.jsonl')), { 경로: path.join(임시, '없음', '알던줄.jsonl'), 쌍: [], 무시: 0, 못읽음: '' });
+  const 깨진 = path.join(임시, '깨진.jsonl');
+  fs.writeFileSync(깨진, Buffer.concat([Buffer.from([0xff, 0xfe, 0x00, 0x7b]), Buffer.from('\n{{{\n아무 글\n')]));
+  assert.deepEqual(회고.알던줄읽기(깨진).쌍, []);
+  assert.equal(회고.알던줄읽기(깨진).무시, 3);
+  const 큰 = path.join(임시, '큰.jsonl');
+  fs.writeFileSync(큰, `${가르침줄('type', 'big-kind')}\n${' '.repeat(1024 * 1024)}\n`);
+  assert.deepEqual([회고.알던줄읽기(큰).쌍, 회고.알던줄읽기(큰).못읽음], [[], '1MB 넘음']);
+  const 폴더 = path.join(임시, '폴더.jsonl');
+  fs.mkdirSync(폴더);
+  assert.deepEqual([회고.알던줄읽기(폴더).쌍, 회고.알던줄읽기(폴더).못읽음], [[], 'EISDIR']);
+  // 시험 파일 맨 위에서 덮은 기본 자리(없는 임시 경로)를 쓴다.
+  assert.equal(회고.알던줄경로기본(), path.resolve(process.env.SYNK_RETRO_KNOWN));
+  assert.ok(!회고.알던줄경로기본().startsWith(저장소), '시험이 저장소의 알던줄 파일을 가리킨다');
+
+  // 깨지거나 못 읽는 파일이어도 도구는 돈다(더한 것 0개). 대기는 무시한 줄 수와 읽지 못한 까닭을 드러낸다.
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  영상세션('2a2a2a2a-0000-0000-0000-000000000000', Date.now() - 3 * 3600000).쓰기(뿌리);
+  const 옵션 = 기본옵션(뿌리, 진행경로, { 일꾼: 0 });
+  const 깨진대기 = 회고.대기({ ...옵션, 알던줄: 깨진 });
+  assert.deepEqual([깨진대기.합계.사람있음, 깨진대기.드러냄.가르침.수, 깨진대기.드러냄.가르침.무시, 깨진대기.드러냄.가르침.못읽음], [1, 0, 3, '']);
+  const 폴더대기 = 회고.대기({ ...옵션, 알던줄: 폴더 });
+  assert.deepEqual([폴더대기.합계.사람있음, 폴더대기.드러냄.가르침.수, 폴더대기.드러냄.가르침.못읽음], [1, 0, 'EISDIR']);
+  const 뽑음 = 회고.뽑기({ ...옵션, 알던줄: 깨진, 세션들: ['2a2a2a2a'], 출력: path.join(임시, 'out') });
+  assert.deepEqual([뽑음.세션.length, 뽑음.가르친종류], [1, []]);
+});
+
+test('가르친 종류: 알던줄에 더하면 캐시가 있어도 그 종류의 줄이 풀리고, 지우면 다시 막히며, __proto__ · constructor도 세고 가르칠 수 있고, 가르친 종류의 줄에 사람 표식이 서면 막는다', (t) => {
+  const 임시 = 임시폴더(t, 'teach');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 파일 = path.join(임시, 'known', '알던줄.jsonl');
+  const 경로 = {
+    가: 줄든세션(뿌리, '5a5a5a01-0000-0000-0000-000000000000', 시작, [
+      `{"type":"voice-memo","sessionId":"s","timestamp":"${ts}"}`,
+      `{"parentUuid":"p","isSidechain":false,"attachment":{"type":"voice_input","sizeBytes":12},"type":"attachment","timestamp":"${ts}"}`,
+      JSON.stringify({ parentUuid: 'p', isSidechain: false, type: 'user', message: { role: 'user', content: '가르침 시험의 말' }, uuid: 'u9', timestamp: ts, origin: { kind: 'human' }, turnOrigin: 'human' }),
+    ], 폴더),
+    나: 줄든세션(뿌리, '5a5a5a02-0000-0000-0000-000000000000', 시작, [
+      `{"type":"__proto__","sessionId":"s","timestamp":"${ts}"}`,
+      `{"parentUuid":"p","attachment":{"type":"constructor"},"type":"attachment","timestamp":"${ts}"}`,
+    ], 폴더),
+    // 가르친 종류의 줄에 사람 표식(turnOrigin human, attachment.humanTurn)이 섰다. 가르쳐도 모르는 줄(표식)이다.
+    다: 줄든세션(뿌리, '5a5a5a03-0000-0000-0000-000000000000', 시작, [
+      `{"type":"voice-memo","turnOrigin":"human","message":{"role":"user","content":"표식 선 말"},"timestamp":"${ts}"}`,
+      `{"parentUuid":"p","attachment":{"type":"voice_input","humanTurn":true,"prompt":"표식 선 첨부"},"type":"attachment","timestamp":"${ts}"}`,
+    ], 폴더),
+  };
+  const 크기합 = Object.values(경로).reduce((n, p) => n + fs.statSync(p).size, 0);
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0, 알던줄: 파일 };
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.모름수, x.막힘, x.무인]]));
+
+  // 가르치기 전(파일 없음): 셋 다 막힌다. __proto__ · constructor도 제 이름으로 센다.
+  const 전 = 세셈(옵션);
+  assert.deepEqual(전.셈, { '5a5a5a01': [1, 2, true, false], '5a5a5a02': [0, 2, true, false], '5a5a5a03': [0, 2, true, false] });
+  const 나줄 = 전.r.세션.find((x) => x.세션.startsWith('5a5a5a02'));
+  assert.deepEqual(나줄.모름이름, [{ 까닭: '첨부', 이름: 'constructor', 수: 1 }, { 까닭: '종류', 이름: '__proto__', 수: 1 }]);
+  assert.deepEqual(전.r.세션.find((x) => x.세션.startsWith('5a5a5a03')).모름까닭, { 표식: 2 });
+  assert.equal(({}).constructor, Object, '프로토타입이 바뀌었다');
+
+  // 가르친 뒤: 캐시가 있어도(알던 목록의 지문이 달라 버린다) 가 · 나는 풀리고, 표식이 선 다는 그대로 막힌다.
+  알던줄쓰기(파일, [가르침줄('type', 'voice-memo'), 가르침줄('attachment.type', 'voice_input'), 가르침줄('type', '__proto__'), 가르침줄('attachment.type', 'constructor')]);
+  const 뒤 = 회고.대기(옵션);
+  assert.equal(뒤.읽은바이트, 크기합, '가르친 뒤에도 옛 캐시의 셈을 썼다');
+  assert.deepEqual(셈(뒤), { '5a5a5a01': [1, 0, false, false], '5a5a5a02': [0, 0, false, true], '5a5a5a03': [0, 2, true, false] });
+  assert.deepEqual(세셈(옵션).셈, 셈(뒤));
+  assert.deepEqual([뒤.드러냄.가르침.수, 뒤.드러냄.가르침.무시], [4, 0]);
+  // CLI도 SYNK_RETRO_KNOWN으로 같은 파일을 읽고, 가르친 종류를 늘 보인다.
+  const 돌림 = 가짜환경(뿌리, 진행경로, { SYNK_RETRO_KNOWN: 파일 });
+  const 글 = 돌림('대기', '--조용', '0');
+  assert.equal(글.status, 0, 글.stderr);
+  assert.match(글.stdout, /\n {2}회고가 가르친 종류 4개\(첨부 종류 constructor, 첨부 종류 voice_input, 맨 위 type __proto__, 맨 위 type voice-memo\)\n/);
+  assert.match(글.stdout, /합계: 대기 3개 · 사람 말 있음 1개\(영상 0개, 말 1개\) · 무인 1개 · 막힘 1개/);
+  // --알던줄로 준 파일이 환경 변수보다 먼저다.
+  assert.match(돌림('대기', '--조용', '0', '--알던줄', path.join(임시, '없는', '파일.jsonl')).stdout, /회고가 가르친 종류 0개\n/);
+  // 마침 --무인은 가르친 목록으로 나를 넘기고 표식이 선 다는 넘기지 않는다.
+  const 무 = 회고.마침({ ...옵션, 무인: true });
+  assert.deepEqual([무.바꿈.map((x) => x.세션.slice(0, 8)), 무.건너뜀.map((x) => x.세션.slice(0, 8))], [['5a5a5a02'], ['5a5a5a03']]);
+
+  // 지운 뒤: 다시 막힌다(캐시를 버리고 새로 읽는다).
+  알던줄쓰기(파일, [가르침줄('attachment.type', 'voice_input'), 가르침줄('type', '__proto__'), 가르침줄('attachment.type', 'constructor')]);
+  const 지운뒤 = 회고.대기(옵션);
+  assert.equal(지운뒤.읽은바이트, 크기합, '지운 뒤에도 옛 캐시의 셈을 썼다');
+  assert.deepEqual(셈(지운뒤), { '5a5a5a01': [1, 1, true, false], '5a5a5a02': [0, 0, false, true], '5a5a5a03': [0, 2, true, false] });
+  assert.deepEqual(지운뒤.세션.find((x) => x.세션.startsWith('5a5a5a01')).모름이름, [{ 까닭: '종류', 이름: 'voice-memo', 수: 1 }]);
+});
+
+test('가르친 것을 지운 뒤에는 그 전에 뽑은 목록을 마침 --목록이 통째로 받지 않고, 다시 더한 뒤(다른 쌍이 더해져도)에는 받으며, 가르친종류 칸이 없는 판 5 목록은 가르친 것 없이 뽑은 목록으로 본다', (t) => {
+  const 임시 = 임시폴더(t, 'teach-list');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 파일 = path.join(임시, 'known', '알던줄.jsonl');
+  const s = 기록짓기('6b6b6b6b-0000-0000-0000-000000000000', 시작);
+  s.글(0, '안내입니다.');
+  s.줄들.push(`{"type":"voice-memo","sessionId":"s","timestamp":"${ts}"}`);
+  s.사람(1, '목록 시험의 말');
+  s.글(2, '반영했습니다.');
+  const 경로 = s.쓰기(뿌리, 폴더);
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0, 알던줄: 파일 };
+  알던줄쓰기(파일, [가르침줄('type', 'voice-memo')]);
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['6b6b6b6b'], 출력: path.join(임시, 'out') });
+  assert.deepEqual([뽑음.세션.length, 뽑음.가르친종류], [1, [{ 칸: 'type', 이름: 'voice-memo' }]]);
+  const 목록 = JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8'));
+  assert.deepEqual([목록.판, 목록.가르친종류, 목록.못읽은세션], [5, [{ 칸: 'type', 이름: 'voice-memo' }], []]);
+
+  // 지운 뒤: 함수도 CLI도 거절하고 진행 기록을 쓰지 않는다.
+  알던줄쓰기(파일, [가르침줄('type', 'other-kind')]);
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true }), /가르친 종류 1개\(type voice-memo\)가 지금 알던 목록에 없어 받지 않는다/);
+  const cli = 가짜환경(뿌리, 진행경로, { SYNK_RETRO_KNOWN: 파일 })('마침', '--목록', 뽑음.목록경로, '--실행');
+  assert.equal(cli.status, 2, cli.stderr);
+  assert.match(cli.stderr, /가르친 것을 지운 뒤라/);
+  assert.ok(!fs.existsSync(진행경로), '거절한 목록으로 진행 기록을 썼다');
+  // --세션으로 골라도 같다(목록 전체를 받지 않는다).
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['6b6b6b6b'], 실행: true }), /받지 않는다/);
+  // 가르친종류 칸이 배열이 아니면 받지 않는다. 칸이 없으면 가르친 것 없이 뽑은 목록으로 받는다(이 차림에서는 미리 보기만).
+  const 틀린 = path.join(임시, '틀린.json');
+  fs.writeFileSync(틀린, JSON.stringify({ ...목록, 가르친종류: 'type voice-memo' }));
+  assert.throws(() => 회고.마침({ ...옵션, 목록: 틀린 }), /가르친종류 칸이 배열이 아니라 받지 않는다/);
+  const 칸없음 = path.join(임시, '칸없음.json');
+  const { 가르친종류: _뺌, ...칸없는목록 } = 목록;
+  fs.writeFileSync(칸없음, JSON.stringify(칸없는목록));
+  assert.deepEqual(회고.마침({ ...옵션, 목록: 칸없음 }).바꿈.map((x) => x.세션.slice(0, 8)), ['6b6b6b6b']);
+
+  // 다시 더한 뒤(그 뒤에 더해진 쌍은 문제 삼지 않는다): 받는다.
+  알던줄쓰기(파일, [가르침줄('type', 'other-kind'), 가르침줄('type', 'voice-memo'), 가르침줄('attachment.type', 'voice_input')]);
+  const 다시 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true });
+  assert.deepEqual(다시.바꿈.map((x) => x.세션.slice(0, 8)), ['6b6b6b6b']);
+  assert.equal(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일[경로].bytes, fs.statSync(경로).size);
+});
+
+test('뽑기와 마침은 14보다 좁은 --일수를 세 길(뽑기 --다음 · 뽑기 <세션> · 마침 --목록과 --무인) 모두에서 함수로 불러도 거절하고(끝 코드 2), 14 이상은 받으며, 대기는 좁은 값을 받되 그 캐시가 기본 대기의 셈을 바꾸지 않는다', (t) => {
+  const 임시 = 임시폴더(t, 'narrow-days');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 지금 = Date.now();
+  // 이틀 전 사람 말 하나뿐인 세션(검토 기록의 재현), 사흘 전 모르는 줄이 있는 세션, 스무 날 전 말과 오늘 말이 함께 있는 세션.
+  const 이틀 = 기록짓기('7a7a7a01-0000-0000-0000-000000000000', 지금 - 2 * 86400000);
+  이틀.사람(0, '이틀 전 말');
+  이틀.글(1, '답');
+  const 이틀경로 = 이틀.쓰기(뿌리, 폴더);
+  const 사흘 = 기록짓기('7a7a7a02-0000-0000-0000-000000000000', 지금 - 3 * 86400000);
+  사흘.글(0, '안내');
+  사흘.줄들.push(`{"type":"voice-memo","timestamp":"${new Date(지금 - 3 * 86400000).toISOString()}"}`);
+  const 사흘경로 = 사흘.쓰기(뿌리, 폴더);
+  const 긴 = 기록짓기('7a7a7a03-0000-0000-0000-000000000000', 지금 - 20 * 86400000);
+  긴.사람(0, '스무 날 전 말');
+  const 긴경로 = 긴.쓰기(뿌리, 폴더);
+  const 오늘 = 기록짓기('7a7a7a03-0000-0000-0000-000000000000', 지금 - 3 * 3600000);
+  오늘.사람(0, '오늘 말');
+  fs.appendFileSync(긴경로, 오늘.글모음());
+  // 마지막으로 쓰인 때: 이틀 전, 사흘 전, 세 시간 전(좁은 대기는 그 기간 밖의 기록을 열지 않는다).
+  for (const [p, 전] of [[이틀경로, 2 * 86400000], [사흘경로, 3 * 86400000], [긴경로, 3 * 3600000]]) fs.utimesSync(p, new Date(지금 - 전), new Date(지금 - 전));
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0, 현재ms: 지금 };
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.옛말수, x.모름수, x.막힘, x.무인]]));
+  const 기대 = { '7a7a7a01': [1, 0, 0, false, false], '7a7a7a02': [0, 0, 1, true, false], '7a7a7a03': [1, 1, 0, false, false] };
+  const 출력 = path.join(임시, 'out');
+
+  // 좁은 대기가 쓴 캐시를 기본 대기가 이어 써도 셈이 같다(요약은 기간과 상관없이 범위의 줄을 다 담는다).
+  const 좁은 = 회고.대기({ ...옵션, 일수: 1 });
+  assert.deepEqual(셈(좁은), { '7a7a7a03': [1, 1, 0, false, false] }, '좁은 대기는 그 기간의 기록만 본다');
+  const 이어 = 회고.대기(옵션);
+  assert.deepEqual(셈(이어), 기대);
+  assert.deepEqual(셈(회고.대기({ ...옵션, 지문: true, 캐시쓰기: false })), 기대, '새로 읽은 셈과 다르다');
+  회고.대기({ ...옵션, 일수: 2.5 });
+  assert.deepEqual(셈(회고.대기(옵션)), 기대, '좁은 대기 뒤의 기본 대기가 다르다');
+
+  // 함수로 부른 세 길. 14보다 좁거나 수가 아닌 값은 출력 폴더도 만들기 전에 거절한다.
+  const 목록 = 회고.뽑기({ ...옵션, 세션들: ['7a7a7a01'], 출력: path.join(임시, 'list') }).목록경로;
+  for (const 일수 of [13, 1, 0.5, 13.99, '20', Number.NaN]) {
+    assert.throws(() => 회고.뽑기({ ...옵션, 다음: 5, 일수, 출력 }), /받지 않는다/, `뽑기 --다음 --일수 ${일수}`);
+    assert.throws(() => 회고.뽑기({ ...옵션, 세션들: ['7a7a7a01'], 일수, 일수지정: true, 출력 }), /받지 않는다/, `뽑기 <세션> --일수 ${일수}`);
+    assert.throws(() => 회고.마침({ ...옵션, 목록, 일수, 실행: true }), /받지 않는다/, `마침 --목록 --일수 ${일수}`);
+    assert.throws(() => 회고.마침({ ...옵션, 무인: true, 일수, 실행: true }), /받지 않는다/, `마침 --무인 --일수 ${일수}`);
+  }
+  assert.ok(!fs.existsSync(출력), '거절한 뽑기가 출력 폴더를 만들었다');
+  assert.ok(!fs.existsSync(진행경로), '거절한 마침이 진행 기록을 썼다');
+  // 14와 그보다 넓은 값은 받는다.
+  for (const 일수 of [14, 20]) {
+    assert.equal(회고.뽑기({ ...옵션, 다음: 5, 일수, 출력: path.join(임시, `next-${일수}`) }).세션.length, 2);
+    assert.equal(회고.뽑기({ ...옵션, 세션들: ['7a7a7a01'], 일수, 일수지정: true, 출력: path.join(임시, `one-${일수}`) }).세션.length, 1);
+    assert.equal(회고.마침({ ...옵션, 목록, 일수 }).바꿈.length, 1);
+    assert.deepEqual(회고.마침({ ...옵션, 무인: true, 일수 }).바꿈, []);
+  }
+
+  // CLI: 같은 세 길이 끝 코드 2로 거절하고, 대기는 좁은 값을 받는다. 거절된 마침 --무인 뒤에도 이틀 전 말이 대기에 남는다.
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  for (const 인자 of [
+    ['뽑기', '--다음', '3', '-o', 출력, '--일수', '13'],
+    ['뽑기', '7a7a7a01', '-o', 출력, '--일수', '1'],
+    ['마침', '--목록', 목록, '--일수', '13', '--실행'],
+    ['마침', '--무인', '--일수', '1', '--실행'],
+  ]) {
+    const r = 돌림(...인자, '--조용', '0');
+    assert.equal(r.status, 2, `${인자.join(' ')}: ${r.stderr}`);
+    assert.match(r.stderr, /--일수 14보다 좁은 값\(\d+\)을 받지 않는다/);
+  }
+  assert.ok(!fs.existsSync(진행경로) && !fs.existsSync(출력));
+  assert.equal(돌림('대기', '--조용', '0', '--일수', '1').status, 0);
+  const 남음 = JSON.parse(돌림('대기', '--조용', '0', '--json').stdout);
+  assert.equal(남음.세션.find((x) => x.세션.startsWith('7a7a7a01')).사람말수, 1, '이틀 전 말이 넘어갔다');
+  assert.equal(fs.statSync(이틀경로).size > 0, true);
+  assert.equal(돌림('뽑기', '7a7a7a01', '-o', path.join(임시, 'cli-14'), '--일수', '14').status, 0);
+});
+
+test('뽑기에서 한 기록을 열다 난 오류는 그 세션만 못읽은세션(까닭은 오류 code만)으로 적고 다른 기록의 발췌와 목록을 막지 않으며, 그 세션은 마침 --목록으로 넘어가지 않고, 대기는 못 읽은 기록을 세어 보이며(일꾼이 답하지 않은 일감 포함), 모두 못 읽으면 목록은 쓰되 끝 코드 1이다', (t) => {
+  const 임시 = 임시폴더(t, 'record-error');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const 경로 = {};
+  for (const k of ['1', '2', '3']) {
+    const s = 기록짓기(`8c8c8c0${k}-0000-0000-0000-000000000000`, 시작);
+    s.글(0, '안내입니다.');
+    s.사람(1, `기록 ${k}의 말`);
+    s.글(2, '반영했습니다.');
+    경로[k] = s.쓰기(뿌리, 폴더);
+  }
+  const 옵션 = { 기록뿌리: 뿌리, 폴더규칙: { 접두: [폴더], 꼴: [] }, 진행경로, 조용: 0, 일꾼: 0 };
+  const 출력 = path.join(임시, 'out');
+
+  // 둘째 기록을 열면 EBUSY(메시지에 경로와 가짜 비밀값이 든다).
+  let 되돌림 = 열기막기((p) => p === 경로['2']);
+  let 뽑음;
+  try { 뽑음 = 회고.뽑기({ ...옵션, 세션들: ['8c8c8c01', '8c8c8c02', '8c8c8c03'], 출력 }); } finally { 되돌림(); }
+  assert.deepEqual(뽑음.세션.map((x) => x.세션.slice(0, 8)), ['8c8c8c01', '8c8c8c03']);
+  assert.deepEqual(뽑음.못읽은세션, [{ 세션: '8c8c8c02-0000-0000-0000-000000000000', 기록: 경로['2'], 까닭: 'EBUSY' }]);
+  assert.equal(뽑음.고른수, 3);
+  assert.ok(fs.existsSync(path.join(출력, '8c8c8c01.md')) && fs.existsSync(path.join(출력, '8c8c8c03.md')));
+  assert.ok(!fs.existsSync(path.join(출력, '8c8c8c02.md')));
+  const 목록글 = fs.readFileSync(뽑음.목록경로, 'utf8');
+  const 목록 = JSON.parse(목록글);
+  assert.deepEqual([목록.세션.map((x) => x.세션.slice(0, 8)), 목록.못읽은세션], [['8c8c8c01', '8c8c8c03'], 뽑음.못읽은세션]);
+  assert.ok(!/열 수 없음|sk-ant|FAKEFAKE/.test(목록글), '목록에 오류 메시지 글이 실렸다');
+  // 마침은 세션 배열만 읽는다. --세션으로 못 읽은 세션을 골라도 목록에 없다고 알린다.
+  const 골라 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 목록세션: ['8c8c8c02'], 실행: true });
+  assert.deepEqual([골라.바꿈, 골라.건너뜀.map((x) => [x.세션, x.까닭])], [[], [['8c8c8c02', '목록에 없음']]]);
+  const 마 = 회고.마침({ ...옵션, 목록: 뽑음.목록경로, 실행: true });
+  assert.deepEqual(마.바꿈.map((x) => x.세션.slice(0, 8)), ['8c8c8c01', '8c8c8c03']);
+  assert.deepEqual(Object.keys(JSON.parse(fs.readFileSync(진행경로, 'utf8')).파일).sort(), [경로['1'], 경로['3']].sort());
+  assert.deepEqual(회고.대기(옵션).세션.map((x) => [x.세션.slice(0, 8), x.사람말수]), [['8c8c8c02', 1]], '못 읽은 세션이 대기에 남지 않았다');
+
+  // 대기: 진행을 지운 새 자리에서 센다. 열다 난 오류, 훑다 난 오류(둘째로 열 때), 일꾼이 답하지 않아 직접 훑다 난 오류를 모두 못읽음으로 센다.
+  const 새옵션 = (이름, 덧 = {}) => ({ ...옵션, 진행경로: path.join(임시, `state-${이름}`, '진행.json'), ...덧 });
+  const 대기셈 = (r) => [r.세션.map((x) => x.세션.slice(0, 8)).sort(), r.못읽음.map((x) => [x.세션.slice(0, 8), x.까닭]), r.합계.못읽음, r.드러냄.못읽음];
+  const 기대 = [['8c8c8c01', '8c8c8c03'], [['8c8c8c02', 'EBUSY']], 1, 1];
+  되돌림 = 열기막기((p) => p === 경로['2']);
+  try { assert.deepEqual(대기셈(회고.대기(새옵션('open'))), 기대, '열다 난 오류'); } finally { 되돌림(); }
+  되돌림 = 열기막기((p, n) => p === 경로['2'] && n >= 2);
+  try {
+    const r = 회고.대기(새옵션('scan'));
+    assert.deepEqual(대기셈(r), 기대, '훑다 난 오류');
+    assert.equal(r.훑기.못읽음, 1);
+  } finally { 되돌림(); }
+  // 일꾼 스레드가 죽으면 주 스레드는 소식을 기다리다(일꾼기다림ms) 남은 일감을 직접 훑는다. 0으로 두어 그 길을 바로 탄다.
+  되돌림 = 열기막기((p, n) => p === 경로['2'] && n >= 2);
+  try {
+    const r = 회고.대기(새옵션('worker', { 일꾼: 2, 일꾼문턱: 0, 일꾼기다림ms: 0, 캐시쓰기: false }));
+    assert.deepEqual([r.훑기.일꾼, r.훑기.일꾼결과, r.훑기.직접, r.훑기.못읽음], [2, 0, 2, 1]);
+    assert.deepEqual(대기셈(r), 기대, '일꾼이 답하지 않은 일감');
+  } finally { 되돌림(); }
+  const 일꾼만 = 회고.대기(새옵션('worker-ok', { 일꾼: 2, 일꾼문턱: 0, 일꾼기다림ms: 0, 캐시쓰기: false }));
+  assert.deepEqual([일꾼만.세션.length, 일꾼만.못읽음.length, 일꾼만.합계.사람말], [3, 0, 3], '일꾼이 답하지 않아도 직접 훑어 모두 센다');
+
+  // CLI: 미리 읽기로 자식 프로세스의 열기를 막는다. 대기는 못 읽은 기록 수를 보이고, 모두 못 읽은 뽑기는 목록을 쓰되 끝 코드 1이다.
+  const 미리읽기 = 열기막기파일(임시);
+  const 돌림 = 막는환경(뿌리, path.join(임시, 'state-cli', '진행.json'), 미리읽기, { RETRO_TEST_FAIL_OPEN: path.basename(경로['2']) });
+  const 대 = 돌림('대기', '--조용', '0');
+  assert.equal(대.status, 0, 대.stderr);
+  assert.match(대.stdout, /\n {2}읽지 못한 기록 1개\(EBUSY 1\)\n/);
+  assert.ok(!/hunter22|열 수 없음/.test(대.stdout));
+  const 일부 = 돌림('뽑기', '8c8c8c01', '8c8c8c02', '-o', path.join(임시, 'cli-some'));
+  assert.equal(일부.status, 0, 일부.stderr);
+  assert.match(일부.stdout, /못 읽음 8c8c8c02-0000-0000-0000-000000000000 {2}EBUSY\. 발췌를 쓰지 않았고/);
+  const 모두 = 돌림('뽑기', '8c8c8c02', '-o', path.join(임시, 'cli-none'));
+  assert.equal(모두.status, 1, 모두.stderr);
+  const 모두목록 = /목록: (.+)$/m.exec(모두.stdout)[1].trim();
+  assert.deepEqual(JSON.parse(fs.readFileSync(모두목록, 'utf8')).못읽은세션.map((x) => x.까닭), ['EBUSY']);
+  assert.ok(!/hunter22|열 수 없음/.test(모두.stdout + fs.readFileSync(모두목록, 'utf8')));
+});
+
+test('대기가 합계 아래 드러내는 줄 여섯(사람 표식 줄 · 막힌 세션 · 넘기는 옛말 · 조용하지 않은 기록 · 못 읽은 기록 · 가르친 종류)과 덧칸 · 모드 줄은 제 조건에서만 찍히고(첫째와 여섯째는 늘) --json의 드러냄과 같으며, 옛말만 남은 무인 세션의 옛말도 센다', (t) => {
+  const 임시 = 임시폴더(t, 'surface');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 지금 = Date.now();
+  const 일 = 86400000;
+  const 시 = 3600000;
+  const 조용시각 = new Date(지금 - 7 * 시);
+  const 파일 = 알던줄쓰기(path.join(임시, 'known', '알던줄.jsonl'), [가르침줄('type', 'voice-memo'), 가르침줄('type', 'user'), '{깨진 줄']);
+  // 가: 스무 날 전 말(옛말) 뒤에 말씀 둘(하나는 origin에 칸이 붙음, 하나는 commandMode bash인 대기열), 자동말, 지시문, 빈 글, 가르친 종류의 줄.
+  const 가시작 = 지금 - 8 * 시;
+  const 가옛 = 기록짓기('9d9d9d01-0000-0000-0000-000000000000', 지금 - 20 * 일);
+  가옛.사람(0, '스무 날 전 말');
+  const 가경로 = 가옛.쓰기(뿌리, 폴더);
+  const 가 = 기록짓기('9d9d9d01-0000-0000-0000-000000000000', 가시작);
+  가.사람(1, '첫 말씀', { 기타: { origin: { kind: 'human', source: 'app' } } });
+  가.사람(2, '이어서 해');
+  가.사람(3, 'Background (from the session that started this one):\n앞 세션의 지시');
+  가.사람(4, '<system-reminder>알림만</system-reminder>');
+  가.대기열(5, '일하는 중의 말', { 모드: 'bash' });
+  가.줄들.push(`{"type":"voice-memo","timestamp":"${new Date(가시작 + 6 * 60000).toISOString()}"}`);
+  가.글(7, '반영했습니다.');
+  fs.appendFileSync(가경로, 가.글모음());
+  // 나: 스무 날 전 말만 남고 최근에는 답뿐인 기록(무인, 옛말 1).
+  const 나옛 = 기록짓기('9d9d9d02-0000-0000-0000-000000000000', 지금 - 20 * 일);
+  나옛.사람(0, '나의 스무 날 전 말');
+  const 나경로 = 나옛.쓰기(뿌리, 폴더);
+  const 나 = 기록짓기('9d9d9d02-0000-0000-0000-000000000000', 가시작);
+  나.글(0, '예약 회차의 답');
+  fs.appendFileSync(나경로, 나.글모음());
+  // 다: 사흘 하고 한 시간 전의 모르는 줄로 막힌 기록.
+  const 다 = 기록짓기('9d9d9d03-0000-0000-0000-000000000000', 지금 - 3 * 일 - 시);
+  다.글(0, '안내');
+  다.줄들.push(`{"type":"mystery-kind","timestamp":"${new Date(지금 - 3 * 일 - 시).toISOString()}"}`);
+  const 다경로 = 다.쓰기(뿌리, 폴더);
+  // 라: 지금 쓰이는(조용하지 않은) 기록. 진행 기록은 첫 줄까지 읽었고 닷새 하고 한 시간 전에 넘겼다.
+  const 라 = 기록짓기('9d9d9d04-0000-0000-0000-000000000000', 지금 - 6 * 일);
+  라.사람(0, '라의 첫 말');
+  라.사람(1, '라의 둘째 말');
+  const 라경로 = 라.쓰기(뿌리, 폴더);
+  const 첫줄끝 = Buffer.byteLength(`${라.줄들[0]}\n`);
+  // 마: 열면 EBUSY가 나는 기록(CLI 미리 읽기로 막는다).
+  const 마 = 기록짓기('9d9d9d05-0000-0000-0000-000000000000', 가시작);
+  마.사람(0, '마의 말');
+  const 마경로 = 마.쓰기(뿌리, 폴더);
+  for (const p of [가경로, 나경로, 다경로, 마경로]) fs.utimesSync(p, 조용시각, 조용시각);
   fs.mkdirSync(path.dirname(진행경로), { recursive: true });
-  fs.writeFileSync(진행경로, JSON.stringify({ 판: 1, 파일: { [경로]: { bytes: 줄자리(s.줄들, 3) } } }));
-  회고.뽑기({ ...옵션, 세션들: ['8c8c8c8c'], 출력: path.join(임시, 'out2') });
-  assert.deepEqual(열쇠들(fs.readFileSync(path.join(임시, 'out2', '8c8c8c8c.md'), 'utf8')), 기대.slice(1));
+  fs.writeFileSync(진행경로, JSON.stringify({ 판: 1, 파일: { [라경로]: { bytes: 첫줄끝, mtimeMs: 지금 - 5 * 일, 마침시각: new Date(지금 - 5 * 일 - 시).toISOString() } } }));
+
+  const 미리읽기 = 열기막기파일(임시);
+  const 돌림 = 막는환경(뿌리, 진행경로, 미리읽기, { SYNK_RETRO_KNOWN: 파일, RETRO_TEST_FAIL_OPEN: path.basename(마경로) });
+  const 제이슨 = JSON.parse(돌림('대기', '--json').stdout);
+  const 글 = 돌림('대기');
+  assert.equal(글.status, 0, 글.stderr);
+  const d = 제이슨.드러냄;
+  const 최근 = new Date(가시작 + 5 * 60000).toISOString();
+  assert.deepEqual(d.표식, { 수: 5, 말씀: 2, 자동말: 1, 지시문: 1, 빈글: 1, 최근 });
+  assert.deepEqual([d.막힘.세션, d.막힘.줄, d.막힘.까닭, d.막힘.이름, d.막힘.가장오래날], [1, 1, { 종류: 1 }, [{ 까닭: '종류', 이름: 'mystery-kind', 수: 1 }], 3]);
+  assert.equal(d.옛말, 2, '옛말만 남은 무인 세션의 옛말이 빠졌다');
+  assert.deepEqual(제이슨.세션.find((x) => x.세션.startsWith('9d9d9d02')).무인, true);
+  assert.deepEqual(d.안조용, { 기록: 1, 가장오래날: 5 });
+  assert.deepEqual([d.못읽음, 제이슨.합계.못읽음, 제이슨.못읽음.map((x) => [x.세션.slice(0, 8), x.까닭])], [1, 1, [['9d9d9d05', 'EBUSY']]]);
+  assert.deepEqual([d.가르침.수, d.가르침.쌍, d.가르침.무시, d.가르침.못읽음], [1, [{ 칸: 'type', 이름: 'voice-memo' }], 2, '']);
+  assert.deepEqual([d.덧칸, d.모드], [[{ 이름: 'source', 수: 1 }], [{ 이름: 'bash', 수: 1 }]]);
+  // 사람이 읽는 줄은 --json과 같은 값이다.
+  const KST글 = new Date(Date.parse(최근) + 9 * 시).toISOString().slice(0, 16).replace('T', ' ');
+  const 줄들 = [
+    `  사람 표식 줄 ${d.표식.수}개(말씀 ${d.표식.말씀}, 자동말 ${d.표식.자동말}, 지시문 ${d.표식.지시문}, 빈 글 ${d.표식.빈글}) · 가장 최근 ${KST글} KST`,
+    `  막힌 세션 ${d.막힘.세션}개 · 모르는 줄 ${d.막힘.줄}줄(처음 보는 맨 위 type 1; 이름 종류 mystery-kind 1) · 가장 오래 막힌 날 ${d.막힘.가장오래날}일`,
+    `  14일을 넘겨 읽지 않고 넘기는 말 ${d.옛말}개`,
+    `  조용하지 않아 이번에 건너뛴 기록 ${d.안조용.기록}개 · 가장 오래 못 읽은 날 ${d.안조용.가장오래날}일`,
+    `  읽지 못한 기록 ${d.못읽음}개(EBUSY 1)`,
+    `  회고가 가르친 종류 ${d.가르침.수}개(맨 위 type voice-memo) · 알던줄 파일에서 무시한 줄 ${d.가르침.무시}개`,
+    '  origin에 덧붙은 칸: source 1',
+    '  prompt가 아닌 commandMode: bash 1',
+  ];
+  const 출력줄 = 글.stdout.split(/\r?\n/);
+  const 합계자리 = 출력줄.findIndex((x) => x.startsWith('  합계: '));
+  assert.ok(합계자리 > 0, 글.stdout);
+  assert.deepEqual(출력줄.slice(합계자리 + 1, 합계자리 + 1 + 줄들.length), 줄들);
+  assert.match(출력줄[합계자리 + 1 + 줄들.length], /^ {2}막힘: .*알던줄 파일에 한 줄을 더하면 풀립니다\. .*「기획이 장으로 올릴 것」에 올립니다\.$/);
+  for (const 말 of ['첫 말씀', '일하는 중의 말', '앞 세션의 지시', '알림만', '스무 날 전 말', 'hunter22']) assert.ok(!글.stdout.includes(말), `대기 출력에 ${말}이 찍혔다`);
+
+  // 0일 때: 첫째와 여섯째만 찍히고 나머지는 찍히지 않는다. --json은 0과 빈 값이다.
+  const 빈뿌리 = path.join(임시, 'projects-quiet');
+  const 한 = 기록짓기('9e9e9e01-0000-0000-0000-000000000000', 가시작);
+  한.사람(0, '조용한 말');
+  fs.utimesSync(한.쓰기(빈뿌리, 폴더), 조용시각, 조용시각);
+  const 빈돌림 = 가짜환경(빈뿌리, path.join(임시, 'state-quiet', '진행.json'));
+  const 빈제이슨 = JSON.parse(빈돌림('대기', '--json').stdout).드러냄;
+  assert.deepEqual(빈제이슨, {
+    표식: { 수: 1, 말씀: 1, 자동말: 0, 지시문: 0, 빈글: 0, 최근: new Date(가시작).toISOString() },
+    막힘: { 세션: 0, 줄: 0, 까닭: {}, 이름: [], 가장오래날: null },
+    옛말: 0,
+    안조용: { 기록: 0, 가장오래날: null },
+    못읽음: 0,
+    가르침: { 수: 0, 쌍: [], 무시: 0, 못읽음: '', 경로: path.resolve(process.env.SYNK_RETRO_KNOWN) },
+    덧칸: [],
+    모드: [],
+  });
+  const 빈글 = 빈돌림('대기');
+  const 빈줄 = 빈글.stdout.split(/\r?\n/);
+  const 빈합계 = 빈줄.findIndex((x) => x.startsWith('  합계: '));
+  assert.deepEqual(빈줄.slice(빈합계 + 1).filter(Boolean), [
+    `  사람 표식 줄 1개(말씀 1, 자동말 0, 지시문 0, 빈 글 0) · 가장 최근 ${new Date(가시작 + 9 * 시).toISOString().slice(0, 16).replace('T', ' ')} KST`,
+    '  회고가 가르친 종류 0개',
+  ]);
+});
+
+test('대기 --json의 모르는종류는 종류마다 까닭 · 이름 · 줄 수 · 세션 수 · 첫 줄의 자리와 맨 위(와 한 단계 안쪽) 칸 이름과 값꼴만 내고 값은 싣지 않으며, 이름 꼴이 아닌 칸 이름은 길이만, 40칸을 넘으면 자르고, 20가지를 넘는 종류는 꼴 없이 자리만 낸다', (t) => {
+  const 임시 = 임시폴더(t, 'unknown-shape');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const ts = new Date(시작 + 60000).toISOString();
+  const 가짜비밀 = 'sk-ant-api03-FAKEFAKEFAKEFAKEFAKE1234';
+  const 수수께끼 = JSON.stringify({
+    type: 'mystery-kind', note: 가짜비밀, nested: { inner: 'hunter22-가짜-값', n: 5, 'Bad Key!': '숨은값' }, 'Bad Key!': '값값', flag: true, list: [1, 2, 3], timestamp: ts,
+  });
+  const 넓은 = JSON.stringify(Object.fromEntries([['type', 'wide-kind'], ...Array.from({ length: 50 }, (_, i) => [`k${String(i).padStart(2, '0')}`, i])]));
+  const 깨진 = `이 줄은 JSON이 아니다 ${가짜비밀}`;
+  const 가경로 = 줄든세션(뿌리, 'aa11aa11-0000-0000-0000-000000000000', 시작, [수수께끼, 넓은, 깨진], 폴더);
+  const 나경로 = 줄든세션(뿌리, 'aa22aa22-0000-0000-0000-000000000000', 시작, [수수께끼], 폴더);
+  const 많은 = Array.from({ length: 25 }, (_, i) => `{"type":"many-${String(i).padStart(2, '0')}","timestamp":"${ts}"}`);
+  const 다경로 = 줄든세션(뿌리, 'aa33aa33-0000-0000-0000-000000000000', 시작, 많은, 폴더);
+  const 자리 = (경로, 줄) => Buffer.from(fs.readFileSync(경로)).indexOf(Buffer.from(`${줄}\n`));
+
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const 제이슨글 = 돌림('대기', '--조용', '0', '--json').stdout;
+  for (const 값 of [가짜비밀, 'FAKEFAKE', 'hunter22', '숨은값', '값값', 'Bad Key!', 'JSON이 아니다']) assert.ok(!제이슨글.includes(값), `--json에 ${값}이 실렸다`);
+  const 종류 = JSON.parse(제이슨글).모르는종류;
+  const 찾기 = (이름) => 종류.find((x) => x.이름 === 이름);
+  assert.deepEqual(찾기('mystery-kind'), {
+    까닭: '종류',
+    이름: 'mystery-kind',
+    줄: 2,
+    세션: 2,
+    첫자리: { 기록: 가경로, 바이트: 자리(가경로, 수수께끼) },
+    첫꼴: {
+      칸: [
+        ['type', '글(길이 12)'], ['note', `글(길이 ${가짜비밀.length})`], ['nested', '객체'], ['nested.inner', '글(길이 13)'], ['nested.n', '숫자'],
+        ['nested.이름 꼴 아님(길이 8)', '글(길이 3)'], ['이름 꼴 아님(길이 8)', '글(길이 2)'], ['flag', '참거짓'], ['list', '배열(길이 3)'], ['timestamp', '글(길이 24)'],
+      ],
+      잘림: false,
+    },
+  });
+  assert.ok(나경로);
+  const 넓은꼴 = 찾기('wide-kind').첫꼴;
+  assert.deepEqual([넓은꼴.칸.length, 넓은꼴.잘림, 넓은꼴.칸[0], 넓은꼴.칸[39]], [40, true, ['type', '글(길이 9)'], ['k38', '숫자']]);
+  assert.deepEqual(종류.find((x) => x.까닭 === '깨짐'), { 까닭: '깨짐', 이름: '', 줄: 1, 세션: 1, 첫자리: { 기록: 가경로, 바이트: 자리(가경로, 깨진) }, 첫꼴: null });
+  // 한 요약의 모름꼴 표는 20가지까지다. 다의 스물다섯 종류 가운데 앞 스물은 꼴이 있고, 남은 다섯은 꼴 없이 첫 줄의 자리만 낸다.
+  const 많은종류 = 종류.filter((x) => x.이름.startsWith('many-'));
+  assert.equal(많은종류.length, 25);
+  assert.deepEqual(많은종류.filter((x) => x.첫꼴 === null).map((x) => x.이름).sort(), ['many-20', 'many-21', 'many-22', 'many-23', 'many-24']);
+  for (const x of 많은종류) assert.deepEqual(x.첫자리, { 기록: 다경로, 바이트: 자리(다경로, 많은[Number(x.이름.slice(5))]) });
+  // 캐시로 이어 훑어 요약을 합쳐도 앞의 꼴을 남긴다: 가에 같은 종류의 줄을 하나 더 덧붙이면 줄 수만 늘고 첫 줄의 자리와 꼴은 그대로다.
+  const 덧 = `${수수께끼}\n`;
+  fs.appendFileSync(가경로, 덧);
+  const 이어 = JSON.parse(돌림('대기', '--조용', '0', '--json').stdout);
+  assert.equal(이어.읽은바이트, Buffer.byteLength(덧), '캐시로 이어 훑지 않았다');
+  const 이어수수께끼 = 이어.모르는종류.find((x) => x.이름 === 'mystery-kind');
+  assert.deepEqual([이어수수께끼.줄, 이어수수께끼.세션, 이어수수께끼.첫자리, 이어수수께끼.첫꼴], [3, 2, 찾기('mystery-kind').첫자리, 찾기('mystery-kind').첫꼴]);
+  assert.deepEqual(이어.모르는종류.filter((x) => x.이름 !== 'mystery-kind'), 종류.filter((x) => x.이름 !== 'mystery-kind'));
+  // 화면 출력에는 종류 이름과 수까지만 보인다.
+  const 글 = 돌림('대기', '--조용', '0');
+  assert.match(글.stdout, /이름 종류 many-00 1/);
+  for (const 칸 of ['nested', 'note', 'k38', 'flag', 'JSON이 아니다', 'hunter22', 'FAKEFAKE']) assert.ok(!글.stdout.includes(칸), `화면 출력에 ${칸}이 찍혔다`);
+});
+
+// ── 여덟째 판 2단계: 줄마다 가리는 문 · 훑는 도중의 캐시(12-03 설계 검토 물음 4, 2단계 지시) ─────────────
+
+const 줄끝 = String.fromCharCode(0x2028);
+const 문단끝 = String.fromCharCode(0x2029);
+// 도구가 발췌의 줄을 가르는 줄바꿈(\r\n, \r, \n, U+2028, U+2029). U+2028 · U+2029는 글자 코드로 짓는다.
+const 줄나눔 = new RegExp(`\\r\\n|[\\r\\n${줄끝}${문단끝}]`);
+
+// 가짜 비밀값. 실제 서비스의 키 꼴을 통째로 적지 않고 머리를 조각으로 이어 짓는다. 값마다 찾을 표(Zq9x<16진 4자리>Wv)를 가려질 자리에 심는다.
+const 표머리 = ['Zq', '9x'].join('');
+const 비밀표 = (n) => `${표머리}${n.toString(16).padStart(4, '0')}Wv`;
+const 비밀표꼴 = new RegExp(`${표머리}([0-9a-f]{4})Wv`);
+const 열쇠값비밀 = (m) => `${['pass', 'word'].join('')}=${m}x`;
+const 메일비밀 = (m) => `${m}@example.invalid`;
+// 이름 꼴(영문자 · 숫자 · _ . : -)로만 된 비밀값. 칸 이름(열쇠)에 심는다. 이름글 규칙을 지나는 길이라 가리는 식이 알아봐야만 막힌다.
+const 이름꼴비밀 = [
+  (m) => `${['s', 'k-'].join('')}${m}abcdefgh`,
+  (m) => `${['gh', 'p_'].join('')}${m}abcdefghij`,
+  (m) => `${['AI', 'za'].join('')}${m}abcdefgh`,
+  (m) => `${['xo', 'xb-'].join('')}${m}12345678`,
+  (m) => `${['ey', 'J'].join('')}${m}ab.cdefghijkl.mnop`,
+  (m) => `${m}${['ABCdef', '123GHI', 'jkl456', 'MNOpqr'].join('')}`,
+];
+// 글 값에 심는 비밀값(빈칸이 든 꼴 포함). 가리는 식의 갈래마다 하나다.
+const 글꼴비밀 = [
+  ...이름꼴비밀,
+  열쇠값비밀,
+  (m) => `${['tok', 'en'].join('')}: ${m}`,
+  (m) => `${['Bear', 'er'].join('')} ${m}abcdefgh`,
+  (m) => `https://example.invalid/cb?${['co', 'de'].join('')}=${m}`,
+  메일비밀,
+  (m) => `비밀번호는 ${m}x1`,
+];
+
+/** 글 잎이 많은 가짜 기록 한 벌(줄마다 푼 값). 사람 말 다섯(글 · 그림 · 문서 · 대기열 둘)과 도구 열셋, 훅 첨부, 도구 결과, 끊김 표시, AI 글. */
+function 잎많은줄들(세션, 시작) {
+  const s = 기록짓기(세션, 시작);
+  const 뿌리 = 'C:\\fake\\SYNK-appsscript';
+  s.훅문맥(0, '훅이 붙인 문맥');
+  s.글(1, '직전 AI 글입니다.');
+  s.사람(2, `컷 3을 줄여줘. ${편}/컷표.md를 봐`);
+  s.답(3, [
+    { type: 'text', text: '직후 AI 글입니다.' },
+    { type: 'tool_use', id: 't1', name: 'Bash', input: { command: `cd "C:/fake/SYNK-appsscript" && node tools/영상기준.js "${편}"`, description: '기준 보기' } },
+    { type: 'tool_use', id: 't2', name: 'Edit', input: { file_path: `${뿌리}\\docs\\마케팅\\LAB_테스트_20261201\\컷표.md`, old_string: '옛 글', new_string: '새 글' } },
+    { type: 'tool_use', id: 't3', name: 'Write', input: { file_path: `${뿌리}\\docs\\note.md`, content: '쓴 글' } },
+    { type: 'tool_use', id: 't4', name: 'Read', input: { file_path: `${뿌리}\\docs\\read.md` } },
+    { type: 'tool_use', id: 't5', name: 'Grep', input: { pattern: '찾을말', path: `${뿌리}\\docs`, glob: '*.md' } },
+    { type: 'tool_use', id: 't6', name: 'Glob', input: { pattern: '**/*.md', path: `${뿌리}\\tools` } },
+    { type: 'tool_use', id: 't7', name: 'Skill', input: { skill: '굽기전검수', args: 편 } },
+    { type: 'tool_use', id: 't8', name: 'Agent', input: { subagent_type: 'general-purpose', description: '찾기 맡김', prompt: '찾아 줘' } },
+    { type: 'tool_use', id: 't9', name: 'WebSearch', input: { query: '검색어' } },
+    { type: 'tool_use', id: 't10', name: 'WebFetch', input: { url: 'https://example.invalid/page', prompt: '읽어 줘' } },
+    { type: 'tool_use', id: 't11', name: 'mcp__srv__publish_doc', input: { title: '문서 제목', body: '본문' } },
+    { type: 'tool_use', id: 't12', name: 'CustomTool', input: { message: '알림 글' } },
+    { type: 'tool_use', id: 't13', name: 'TodoWrite', input: { todos: [{ content: '할 일', status: 'pending', activeForm: '하는 중' }] } },
+  ]);
+  s.결과(3, 't1', '기준 통과');
+  s.사람(4, '그림과 함께 보낸 말', { 그림: 1, 그림바이트: 40 });
+  s.사람(5, '문서를 보낸 말');
+  // 문서 블록이 든 사용자 줄: 방금 지은 줄의 본문을 문서 블록과 글 블록의 배열로 바꾼다.
+  const 문서줄 = JSON.parse(s.줄들.pop());
+  문서줄.message.content = [{ type: 'document', source: { type: 'text', media_type: 'text/plain', data: '문서 안의 글' }, title: '문서 제목' }, { type: 'text', text: 문서줄.message.content }];
+  s.줄들.push(JSON.stringify(문서줄));
+  s.대기열(6, '일하는 중에 친 말', { 원: { kind: 'human', source: 'keyboard' } });
+  s.대기열(7, '셸 모드로 친 말', { 모드: 'bash' });
+  s.원없음(8, '[Request interrupted by user]', { rowSource: 'harness' });
+  s.글(9, '마무리 AI 글입니다.');
+  return s.줄들.map((x) => JSON.parse(x));
+}
+
+/** 값의 모든 글 잎(글 값)과 열쇠 잎(객체의 칸 이름)의 길. 칸 이름을 손으로 적지 않으니 다음에 더한 칸도 걸린다. */
+function 잎들(값, 길 = []) {
+  if (typeof 값 === 'string') return [{ 종류: '값', 길 }];
+  if (Array.isArray(값)) return 값.flatMap((v, i) => 잎들(v, [...길, i]));
+  if (값 && typeof 값 === 'object') return Object.keys(값).flatMap((k) => [{ 종류: '열쇠', 길: [...길, k] }, ...잎들(값[k], [...길, k])]);
+  return [];
+}
+
+/** 그 잎 하나에만 비밀값을 심은 사본. 글 값은 「값 비밀」로, 칸 이름은 「이름_비밀」로 바꾼다(칸 차례는 그대로). */
+function 잎심기(o, 잎, 비밀) {
+  const 사본 = JSON.parse(JSON.stringify(o));
+  const 부모 = 잎.길.slice(0, -1).reduce((x, k) => x[k], 사본);
+  const 끝 = 잎.길[잎.길.length - 1];
+  if (잎.종류 === '값') {
+    부모[끝] = `${부모[끝]} ${비밀}`;
+    return 사본;
+  }
+  const 새 = {};
+  for (const k of Object.keys(부모)) 새[k === 끝 ? `${k}_${비밀}` : k] = 부모[k];
+  for (const k of Object.keys(부모)) delete 부모[k];
+  return Object.assign(부모, 새) && 사본;
+}
+
+/** 모든 글 값에 f를 건 사본. */
+function 글잎바꾸기(값, f) {
+  if (typeof 값 === 'string') return f(값);
+  if (Array.isArray(값)) return 값.map((v) => 글잎바꾸기(v, f));
+  if (값 && typeof 값 === 'object') return Object.fromEntries(Object.entries(값).map(([k, v]) => [k, 글잎바꾸기(v, f)]));
+  return 값;
+}
+
+test('기록의 모든 글 잎(값과 칸 이름)과 편 폴더 이름에 서로 다른 가짜 비밀값을 하나씩 심어도 발췌 · 목록 · 대기 --json · 대기 · 뽑기 · 마침 출력 어디에도 남지 않고, 쓰인 발췌의 절 수는 목록의 사람 말 수와 같다', (t) => {
+  const 임시 = 임시폴더(t, 'all-leaves');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 폴더 = 프로젝트폴더이름(저장소);
+  const 시작 = Date.now() - 3 * 3600000;
+  const 세션id = (n) => `c0de${n.toString(16).padStart(4, '0')}-0000-0000-0000-000000000000`;
+  const 쓰기 = (n, 줄들) => {
+    const d = path.join(뿌리, 폴더);
+    fs.mkdirSync(d, { recursive: true });
+    fs.writeFileSync(path.join(d, `${세션id(n)}.jsonl`), `${줄들.map((o) => JSON.stringify(o)).join('\n')}\n`);
+  };
+  const 바탕 = 잎많은줄들(세션id(0), 시작);
+  쓰기(0, 바탕);
+  const 심은 = new Map();
+  let n = 0;
+  바탕.forEach((줄, i) => {
+    for (const 잎 of 잎들(줄)) {
+      n += 1;
+      const 비밀 = (잎.종류 === '열쇠' ? 이름꼴비밀[n % 이름꼴비밀.length] : 글꼴비밀[n % 글꼴비밀.length])(비밀표(n));
+      쓰기(n, 바탕.map((o, j) => (j === i ? 잎심기(o, 잎, 비밀) : o)));
+      심은.set(n, `${i}번 줄(${줄.type}) ${잎.종류} ${잎.길.join('.')}`);
+    }
+  });
+  // 편 폴더 이름: 말씀 · 명령 · 스킬 인자의 편 폴더 이름 안에 비밀값을 넣는다(빈칸 없는 꼴만 편 폴더 꼴을 지난다).
+  const 편변형 = [];
+  for (const 꼴 of [...이름꼴비밀, 열쇠값비밀, 메일비밀]) {
+    n += 1;
+    const 새편 = `docs/마케팅/LAB_${꼴(비밀표(n))}_20261201`;
+    쓰기(n, 바탕.map((o) => 글잎바꾸기(o, (s) => s.split(편).join(새편))));
+    심은.set(n, `편 폴더 이름 ${새편}`);
+    편변형.push(세션id(n));
+  }
+
+  const 돌림 = 가짜환경(뿌리, 진행경로);
+  const 출력 = path.join(임시, 'out');
+  const 나온 = [];
+  const 돌려보기 = (이름, ...인자) => {
+    const r = 돌림(...인자);
+    나온.push([`${이름} 화면`, r.stdout], [`${이름} 오류 출력`, r.stderr]);
+    return r;
+  };
+  const 제이슨 = 돌려보기('대기 --json', '대기', '--json', '--조용', '0');
+  assert.equal(제이슨.status, 0, 제이슨.stderr);
+  assert.equal(돌려보기('대기', '대기', '--조용', '0').status, 0);
+  const 뽑음 = 돌려보기('뽑기', '뽑기', ...Array.from({ length: n + 1 }, (_, k) => 세션id(k).slice(0, 8)), '-o', 출력);
+  assert.equal(뽑음.status, 0, 뽑음.stderr);
+  const 목록경로 = /목록: (.+)/.exec(뽑음.stdout)[1].trim();
+  assert.equal(돌려보기('마침 --목록', '마침', '--목록', 목록경로).status, 0);
+  assert.equal(돌려보기('마침 --무인', '마침', '--무인', '--조용', '0').status, 0);
+  for (const 파일 of fs.readdirSync(출력)) 나온.push([파일, fs.readFileSync(path.join(출력, 파일), 'utf8')]);
+  for (const [무엇, 글] of 나온) {
+    const m = 비밀표꼴.exec(글);
+    assert.ok(!m, m ? `${무엇}에 ${심은.get(parseInt(m[1], 16))}에 심은 값이 남았다: …${글.slice(Math.max(0, m.index - 80), m.index + 30)}…` : '');
+  }
+
+  // 바탕(심지 않은 세션)은 막히지 않고 사람 말 다섯, 덧붙은 칸과 prompt가 아닌 모드를 지난다(그 길들에도 심은 값이 지나갔다는 뜻이다).
+  const 대기 = JSON.parse(제이슨.stdout);
+  const 바탕줄 = 대기.세션.find((x) => x.세션 === 세션id(0));
+  assert.deepEqual([바탕줄.사람말수, 바탕줄.막힘, 바탕줄.덧칸, 바탕줄.모드], [5, false, [{ 이름: 'source', 수: 1 }], [{ 이름: 'bash', 수: 1 }]]);
+  assert.ok(대기.합계.막힘 > 0 && 대기.합계.사람있음 > 0, '심은 값이 막힌 세션과 막히지 않은 세션 양쪽을 지나지 않았다');
+  // 쓰인 발췌의 절 수는 목록의 사람 말 수와 같다. 편 폴더 변형은 발췌 머리의 「보인 편 폴더」 줄을 지났다.
+  const 목록 = JSON.parse(fs.readFileSync(목록경로, 'utf8'));
+  assert.ok(목록.세션.length > n / 2, `발췌를 쓴 세션이 ${목록.세션.length}개뿐이다`);
+  for (const x of 목록.세션) {
+    const 글들 = x.발췌.map((f) => fs.readFileSync(path.join(출력, f.이름), 'utf8'));
+    assert.equal(글들.reduce((k, 글) => k + 절머리들(글).length, 0), x.사람말수, `${x.세션}의 절 수`);
+    if (편변형.includes(x.세션)) assert.match(글들[0], /^- 보인 편 폴더: docs\/마케팅\/\S*\[(?:지움|메일)\]\S* \(3\)/m, `${x.세션}의 편 폴더 줄`);
+  }
+  // 뼈대라서 가리지 않는 값: 세션 id(기록 파일 이름, 발췌 제목 · 목록의 세션)와 기록 경로(「- 기록:」 줄, 목록 · --json의 기록).
+  // 가리면 회고가 기록을 찾지 못하고 마침이 그 기록을 넘기지 못한다. 그래서 이 시험은 비밀값을 기록 경로가 아닌 기록 안의 글에만 심는다.
+});
+
+/** 문 앞의 줄 목록과 문을 지난 글을 줄마다 맞대어 뼈대 줄이 그대로인지 본다. 내용 줄은 줄바꿈 글자로 갈린 조각 수만큼 차지한다. 뼈대 줄 수를 준다. */
+function 뼈대그대로(줄들, 글) {
+  const 나온 = 글.split('\n');
+  let i = 0;
+  let 뼈대수 = 0;
+  for (const x of 줄들) {
+    if (x.뼈대 === true) {
+      assert.equal(나온[i], x.글, '문이 뼈대 줄을 바꿨다');
+      i += 1;
+      뼈대수 += 1;
+    } else i += String(x.글).split(줄나눔).length;
+  }
+  assert.equal(i, 나온.length);
+  return 뼈대수;
+}
+
+test('물음 4의 표 여섯 줄: 작업 폴더 · 도구 이름의 끝 표시 없는 PEM 머리, password:로 끝난 말씀, secret=로 끝난 「그 뒤 한 일」, 전화번호 꼴 말씀 열쇠, 토큰 꼴 폴더의 기록 경로에서도 절과 뼈대 줄이 그대로다', (t) => {
+  const 임시 = 임시폴더(t, 'door-table');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 시작 = Date.now() - 3 * 3600000;
+  const 토큰폴더 = ['ABCdef', '123GHI', 'jkl456', 'MNOpqr', '789STU', 'vwx012'].join('');
+  const PEM머리 = ['-----BEGIN', ' A', '-----'].join('');
+  // 말씀 둘과 그 사이의 도구 하나가 든 세션. 덧: { 첫말, 도구이름, 명령, cwd, 첫uuid, 폴더 }.
+  const 두말 = (id, 덧 = {}) => {
+    const s = 기록짓기(id, 시작);
+    s.글(0, '안내입니다.');
+    s.사람(1, 덧.첫말 || '첫 말씀', 덧.첫uuid ? { 기타: { uuid: 덧.첫uuid } } : {});
+    s.답(2, [{ type: 'text', text: '첫 답' }, { type: 'tool_use', id: 'b1', name: 덧.도구이름 || 'Bash', input: { command: 덧.명령 || 'node tools/x.js' } }]);
+    s.사람(3, '둘째 말씀');
+    s.글(4, '둘째 답');
+    if (덧.cwd) s.줄들.splice(0, s.줄들.length, ...s.줄들.map((x) => JSON.stringify({ ...JSON.parse(x), cwd: 덧.cwd })));
+    return s.쓰기(뿌리, 덧.폴더 || 접두);
+  };
+  // 전화번호 꼴 말씀 열쇠: 첫 말씀의 uuid를 바꿔 가며 열쇠(sha256("<세션>|<uuid>|<timestamp>") 앞 12자)가 가리는 식에 걸리는 것을 찾는다.
+  const 열쇠세션 = 'f0f0f005-0000-0000-0000-000000000000';
+  const 첫시각 = new Date(시작 + 60000).toISOString();
+  let 첫uuid = '';
+  let 열쇠 = '';
+  for (let k = 0; !열쇠; k += 1) {
+    const 후보 = sha글(`${열쇠세션}|u-${k}|${첫시각}`).slice(0, 12);
+    if (회고.비밀만지우기(후보) !== 후보) { 첫uuid = `u-${k}`; 열쇠 = 후보; }
+  }
+  const 줄들 = [
+    ['f0f0f001', { cwd: PEM머리 }],
+    ['f0f0f002', { 도구이름: PEM머리 }],
+    ['f0f0f003', { 첫말: '이걸로 설정해 password:' }],
+    ['f0f0f004', { 명령: 'echo secret=' }],
+    ['f0f0f005', { 첫uuid }],
+    ['f0f0f006', { 폴더: 토큰폴더 }],
+  ];
+  const 경로 = Object.fromEntries(줄들.map(([앞, 덧]) => [앞, 두말(`${앞}-0000-0000-0000-000000000000`, 덧)]));
+  const 옵션 = { ...기본옵션(뿌리, 진행경로), 폴더규칙: { 접두: [접두, 토큰폴더], 꼴: [] } };
+  const 뽑음 = 회고.뽑기({ ...옵션, 세션들: 줄들.map(([앞]) => 앞), 출력: path.join(임시, 'out') });
+  assert.equal(뽑음.세션.length, 6);
+  const 글 = Object.fromEntries(뽑음.세션.map((x) => [x.세션.slice(0, 8), fs.readFileSync(path.join(뽑음.출력, x.발췌[0].이름), 'utf8')]));
+  for (const [앞] of 줄들) {
+    assert.deepEqual(절머리들(글[앞]).map((x) => `${x.번호}/${x.전체}`), ['1/2', '2/2'], `${앞}의 절`);
+    // 문을 지나기 전과 뒤의 뼈대 줄이 같고, 쓰인 파일은 문을 지난 글 그대로다.
+    const r = 회고.세션훑기(경로[앞], 0, { 세션: `${앞}-0000-0000-0000-000000000000` });
+    const [파일] = 회고.발췌짓기(`${앞}-0000-0000-0000-000000000000`, 경로[앞], r, 앞);
+    assert.equal(회고.문지난글(파일.줄들), 글[앞]);
+    assert.ok(뼈대그대로(파일.줄들, 글[앞]) >= 14, '뼈대 줄이 모자란다');
+  }
+  assert.match(글.f0f0f001, /^- 작업 폴더: \[지움\]$/m);
+  // 대기 --json의 작업폴더도 나가는 자리에서 가린다.
+  assert.equal(회고.대기({ ...옵션, 캐시쓰기: false }).세션.find((x) => x.세션.startsWith('f0f0f001')).작업폴더, '[지움]');
+  assert.match(글.f0f0f002, /^- \[지움\] node tools\/x\.js$/m);
+  assert.match(글.f0f0f003, /^> 이걸로 설정해 password:\n\n\*\*직후 AI 글\*\* \(앞 800자\)$/m);
+  assert.match(글.f0f0f004, /^- Bash echo secret=\n\n## 2\/2 · /m);
+  // 아래 둘은 뼈대 줄을 글 전체째 가렸다면 바뀌었을 줄이다(문이 뼈대 줄을 건드리지 않아 그대로다).
+  const 열쇠줄 = 글.f0f0f005.split('\n').find((l) => l.startsWith('## 1/2'));
+  assert.ok(열쇠줄.endsWith(`말씀 열쇠 ${열쇠}`), 열쇠줄);
+  assert.notEqual(회고.비밀만지우기(열쇠줄), 열쇠줄);
+  const 기록줄 = `- 기록: ${경로.f0f0f006}`;
+  assert.ok(글.f0f0f006.split('\n').includes(기록줄));
+  assert.notEqual(회고.비밀만지우기(기록줄), 기록줄);
+  assert.equal(뽑음.세션.find((x) => x.세션.startsWith('f0f0f006')).기록, 경로.f0f0f006);
+  assert.deepEqual(회고.마침({ ...옵션, 목록: 뽑음.목록경로 }).바꿈.map((x) => x.세션.slice(0, 8)).sort(), 줄들.map(([앞]) => 앞), '토큰 꼴 폴더의 기록도 마침이 찾는다');
+});
+
+test('끝 표시 없는 PEM 머리는 머리 표시와 바로 뒤의 base64 덩어리만 지워 같은 줄의 뒤 글과 뒤의 말씀이 발췌에 남고, 끝 표시가 있는 PEM 덩어리는 통째로 지운다', (t) => {
+  const 임시 = 임시폴더(t, 'pem-tail');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 머리 = (이름) => ['-----', 'BEGIN ', 이름, '-----'].join('');
+  const 끝 = (이름) => ['-----', 'END ', 이름, '-----'].join('');
+  // 지어낸 몸 줄(64자)과 =로 끝나는 짧은 마지막 줄이다. 실제 키가 아니다.
+  const 몸1 = `MIIB${'abcdEFGH0123'.repeat(5)}`;
+  const 몸2 = `QQQQ${'ijklMNOP4567'.repeat(5)}`;
+  const 꼬리 = 'BBBBccccDDDD==';
+  const s = 기록짓기('e0e0e001-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, '안내입니다.');
+  s.사람(1, `앞 말씀\n${머리('RSA PRIVATE KEY')}\n${몸1}\n${몸2}\n${꼬리}\n뒤에 적은 지시는 남아야 한다`);
+  s.사람(2, `앞 글\n${머리('A')}\nMIIBinside\n그 사이 글도 덩어리째\n${끝('A')}\n덩어리 뒤 말씀`);
+  // 한 줄 말씀에 머리 표시를 적으셔도 같은 줄의 뒤 글이 남는다.
+  s.사람(3, `키가 ${머리('RSA PRIVATE KEY')} 이런 식으로 시작하는 파일은 올리지 마`);
+  s.글(4, '반영했습니다.');
+  s.쓰기(뿌리);
+  const 뽑음 = 회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['e0e0e001'], 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(뽑음.출력, 뽑음.세션[0].발췌[0].이름), 'utf8');
+  assert.match(글, /^> 앞 말씀\n> \[지움\]\n> 뒤에 적은 지시는 남아야 한다$/m);
+  assert.match(글, /^> 앞 글\n> \[지움\]\n> 덩어리 뒤 말씀$/m);
+  assert.match(글, /^> 키가 \[지움\] 이런 식으로 시작하는 파일은 올리지 마$/m);
+  for (const 샌것 of ['MIIB', 'QQQQ', 'abcdEFGH', 'ijklMNOP', 'BBBBcccc', '그 사이 글도', 'BEGIN', 'END']) assert.ok(!글.includes(샌것), `${샌것}이 남았다`);
+
+  const f = 회고.비밀만지우기;
+  const 역 = String.fromCharCode(92);
+  assert.equal(f(`가 ${머리('A')}${줄끝}남는 말`), `가 [지움]${줄끝}남는 말`);
+  // 머리 뒤의 다음 줄이 키 몸이 아니면(20자보다 짧은 낱말, name="x" 같은 줄) 그 줄은 그대로 남는다.
+  assert.equal(f(`${머리('A')}\nyes\ndo it`), '[지움]\nyes\ndo it');
+  assert.equal(f(`${머리('A')}\nname="x"\n뒤 글`), '[지움]\nname="x"\n뒤 글');
+  assert.equal(f(`${머리('A')}\nQw==\n뒤 글`), '[지움]\nQw==\n뒤 글');
+  // 한 줄로 이어 적힌 몸(빈칸 사이), 인용 표시 뒤의 몸, 글자 그대로 적힌 \n · \r\n으로 이어진 몸도 머리와 함께 지운다.
+  assert.equal(f(`${머리('A')} ${몸1} ${몸2} ${꼬리} 뒤 글`), '[지움] 뒤 글');
+  assert.equal(f(`> ${머리('A')}\n> ${몸1}\n> ${몸2}\n> ${꼬리}\n> 뒤 글`), '> [지움]\n> 뒤 글');
+  assert.equal(f(`${머리('A')}${역}n${몸1}${역}r${역}n${몸2}${역}n뒤 글`), `[지움]${역}n뒤 글`);
+  assert.equal(f(`"${머리('A')}${역}${역}n${몸1}${역}${역}n${몸2}${역}${역}n${꼬리}"`), '"[지움]"');
+  // 20자보다 짧고 =로 끝나지 않는 마지막 조각은 남는다(한계). 그 앞의 몸은 지워진다.
+  assert.equal(f(`${머리('A')}\n${몸1}\nAbCd1234\n뒤 글`), '[지움]\nAbCd1234\n뒤 글');
+  // 머리 바로 뒤에 온 20자 이상 base64 글자 묶음은 경로 머리여도 지운다(키 몸과 가를 수 없어 지우는 쪽을 고른다).
+  assert.equal(f(`${머리('A')}\ndesktop/renderer/solio-today.mjs 를 고쳐`), '[지움]-today.mjs 를 고쳐');
+});
+
+test('비밀만지우기는 줄바꿈 없이 이어진 긴 덩이에서도 길이에 비례해 끝난다(20만 자 덩이마다 10초 안)', () => {
+  const f = 회고.비밀만지우기;
+  const n = 200000;
+  const 되풀이 = (s) => s.repeat(Math.floor(n / s.length));
+  // 고치기 전에는 골뱅이 없는 낱말 글자 덩이가 10만 자에 10초, 20만 자에 40초쯤 걸렸다(메일 식이 글자마다 덩이 끝까지 다시 훑었다).
+  // 열쇠 낱말 뒤의 긴 빈칸 줄은 2만 자에 0.6초, 20만 자에 1분쯤이었다(빈칸 줄을 두 묶음이 나눠 가졌다).
+  const 덩이 = {
+    '낱말 글자만': 'a'.repeat(n),
+    '16진 글자': 되풀이('0123456789abcdef'),
+    '줄표와 밑줄이 든 base64': 되풀이('aB3-dE6_'),
+    '점 섞인 낱말': 되풀이('a.'),
+    '주소 앞쪽 글자만': 되풀이('abc.def-ghi+'),
+    '골뱅이 뒤 긴 덩이': `a@${'b'.repeat(n)}`,
+    '암호 뒤 긴 빈칸': `암호${' '.repeat(n)}가`,
+    'password 뒤 긴 탭': `password${'\t'.repeat(n)}가`,
+    'PEM 머리 뒤 긴 빈칸': `${['-----', 'BEGIN ', 'A', '-----'].join('')}${' '.repeat(n)}가`,
+  };
+  for (const [이름, s] of Object.entries(덩이)) {
+    const 시작 = process.hrtime.bigint();
+    const 나온 = f(s);
+    const ms = Number(process.hrtime.bigint() - 시작) / 1e6;
+    assert.ok(ms < 10000, `${이름}: ${Math.round(ms)}ms`);
+    assert.ok(typeof 나온 === 'string' && 나온.length > 0, 이름);
+  }
+  // 빨라진 식이 잡는 것은 그대로다: 메일은 한 덩이에 이어 붙어도 저마다 가리고, 골뱅이가 없거나 도메인에 점이 없으면 그대로 둔다.
+  assert.equal(f('a@b.c+d@e.f'), '[메일][메일]');
+  assert.equal(f('x.y+z@ab-cd.co.kr 로 보내'), '[메일] 로 보내');
+  assert.equal(f('a@b 와 abc.def-ghi+ 는 그대로'), 'a@b 와 abc.def-ghi+ 는 그대로');
+  for (const [넣은, 나올] of [['암호 hunter22', '암호 [지움]'], ['암호는 hunter22', '암호는 [지움]'], ['암호 는 hunter22', '암호 는 [지움]'], ['암호: hunter22', '암호: [지움]'], ['암호 : hunter22', '암호 : [지움]'], ['암호 :hunter22', '암호 :[지움]'],['암호는hunter22', '암호는hunter22']]) {
+    assert.equal(f(넣은), 나올, 넣은);
+  }
+});
+
+test('말씀 안에 「## 1/2 …」 꼴이나 「- 기록:」 꼴의 줄을 비밀값과 함께 넣어도 그 줄은 내용 줄이라 가려지고 절로 세지 않으며, 문은 표시로만 뼈대를 가른다', (t) => {
+  const 임시 = 임시폴더(t, 'fake-skeleton');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 비밀 = 이름꼴비밀[0](비밀표(1));
+  const s = 기록짓기('e0e0e002-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, '안내입니다.');
+  s.사람(1, `## 1/2 · 2026-12-01 00:00 · 말씀 열쇠 0123456789ab ${비밀}\n- 기록: ${열쇠값비밀(비밀표(2))}\n**직후 AI 글** ${메일비밀(비밀표(3))}`);
+  s.글(2, '반영했습니다.');
+  s.쓰기(뿌리);
+  const 뽑음 = 회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['e0e0e002'], 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(뽑음.출력, 뽑음.세션[0].발췌[0].이름), 'utf8');
+  assert.ok(!비밀표꼴.test(글), '말씀 안의 뼈대 꼴 줄이 가려지지 않았다');
+  assert.match(글, /^> ## 1\/2 · 2026-12-01 00:00 · 말씀 열쇠 0123456789ab \[지움\]\n> - 기록: password=\[지움\]\n> \*\*직후 AI 글\*\* \[메일\]$/m);
+  assert.deepEqual(절머리들(글).map((x) => `${x.번호}/${x.전체}`), ['1/1']);
+  // 문은 줄의 꼴이 아니라 표시만 본다: 뼈대 표시가 없는 줄(그냥 글로 든 줄 포함)은 꼴이 절 머리여도 가리고, 뼈대 줄은 가리지 않는다.
+  // 줄바꿈 글자가 든 뼈대 줄은 내용 줄로 보고 조각마다 가린다.
+  const 전화꼴 = '01012345678a';
+  assert.equal(회고.문지난글([
+    { 글: `## 1/2 · x · 말씀 열쇠 ${전화꼴}`, 뼈대: true },
+    { 글: `## 1/2 · x · 말씀 열쇠 ${전화꼴}` },
+    `- 기록: ${['tok', 'en'].join('')}=abc`,
+    { 글: `제목${줄끝}${['tok', 'en'].join('')}=abc`, 뼈대: true },
+    { 글: `- 기록: ${['tok', 'en'].join('')}=abc`, 뼈대: 'true' },
+  ]), [`## 1/2 · x · 말씀 열쇠 ${전화꼴}`, '## 1/2 · x · 말씀 열쇠 [전화]a', '- 기록: token=[지움]', '제목', 'token=[지움]', '- 기록: token=[지움]'].join('\n'));
+  assert.throws(() => 회고.문지난글('글 한 덩어리'), /줄 목록/);
+});
+
+test('인용은 \\r · U+2028 · U+2029도 줄바꿈으로 갈라, 그런 글자가 든 말씀의 모든 줄이 「>」로 시작한다', (t) => {
+  const 임시 = 임시폴더(t, 'quote-breaks');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 말 = `첫 줄\r둘째 줄${줄끝}셋째 줄${문단끝}넷째 줄\r\n다섯째 줄\n\n일곱째 줄`;
+  assert.deepEqual(회고.인용(말).map((x) => x.글), ['> 첫 줄', '> 둘째 줄', '> 셋째 줄', '> 넷째 줄', '> 다섯째 줄', '>', '> 일곱째 줄']);
+  assert.ok(회고.인용(말).every((x) => x.뼈대 !== true));
+  const s = 기록짓기('e0e0e003-0000-0000-0000-000000000000', Date.now() - 3 * 3600000);
+  s.글(0, `앞 AI 글${줄끝}둘째 줄`);
+  s.사람(1, 말);
+  s.글(2, `뒤 AI 글\r끝 줄`);
+  s.쓰기(뿌리);
+  const 뽑음 = 회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['e0e0e003'], 출력: path.join(임시, 'out') });
+  const 글 = fs.readFileSync(path.join(뽑음.출력, 뽑음.세션[0].발췌[0].이름), 'utf8');
+  assert.ok(!/[\r]/.test(글) && !글.includes(줄끝) && !글.includes(문단끝), '발췌에 \\n 말고 줄바꿈 글자가 남았다');
+  const 줄 = 글.split('\n');
+  for (const 소제목 of ['**직전 AI 글**', '**사람 말**', '**직후 AI 글**']) {
+    const i = 줄.findIndex((l) => l.startsWith(소제목));
+    const 끝 = 줄.indexOf('', i);
+    const 절 = 줄.slice(i + 1, 끝);
+    assert.ok(절.length >= 2 && 절.every((l) => l.startsWith('>')), `${소제목}: ${JSON.stringify(절)}`);
+  }
+});
+
+test('발췌를 나누는 크기는 문을 지난 글로 잰다: 문 앞의 글은 80KB 안이어도 문이 값을 [지움]으로 바꿔 넘치면 나누고, 조각 수와 머리의 i/n과 목록의 발췌 이름 · 바이트가 쓰인 파일과 같다', (t) => {
+  const 임시 = 임시폴더(t, 'split-after-door');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 시작 = Date.now() - 3 * 3600000;
+  const id = 'd00d0001-0000-0000-0000-000000000000';
+  // 2만 자를 넘는 말씀 셋. 끝 6천 자가 「token=x 」로 시작하고 그 앞 글자는 한글이다. 말씀 전체를 가릴 때는 열쇠와 값 식의 앞 경계에
+  // 걸리지 않고(한글 뒤), 끝 6천 자가 따로 실린 줄에서는 문이 x를 [지움]으로 바꾼다(1바이트가 8바이트, 말씀마다 7바이트가 는다).
+  const 긴말 = `${'p'.repeat(14500)}가${['tok', 'en'].join('')}=x ${'q'.repeat(5992)}`;
+  const 짓기 = (채움) => {
+    const s = 기록짓기(id, 시작);
+    for (let k = 1; k <= 3; k += 1) s.사람(k, 긴말);
+    s.사람(4, '가'.repeat(채움));
+    return s.쓰기(뿌리);
+  };
+  const 재기 = (채움) => {
+    const 경로 = 짓기(채움);
+    const r = 회고.세션훑기(경로, 0, { 세션: id });
+    const [하나] = 회고.발췌짓기(id, 경로, r, id.slice(0, 8), Infinity);
+    return { 앞: Buffer.byteLength(하나.줄들.map((x) => x.글).join('\n')), 뒤: Buffer.byteLength(회고.문지난글(하나.줄들)) };
+  };
+  const 처음 = 재기(100);
+  assert.equal(처음.뒤 - 처음.앞, 21, '문이 말씀마다 7바이트를 더하지 않았다');
+  const 채움 = 100 + Math.floor((80 * 1024 - 처음.앞) / 3);
+  assert.ok(채움 <= 20000, '채움 말씀이 2만 자를 넘는다');
+  const 맞춤 = 재기(채움);
+  assert.ok(맞춤.앞 <= 80 * 1024 && 맞춤.뒤 > 80 * 1024, `문 앞 ${맞춤.앞} · 문 뒤 ${맞춤.뒤}바이트`);
+
+  const 뽑음 = 회고.뽑기({ ...기본옵션(뿌리, 진행경로), 세션들: ['d00d0001'], 출력: path.join(임시, 'out') });
+  const 발췌 = 뽑음.세션[0].발췌;
+  assert.ok(발췌.length >= 2, '나누지 않았다');
+  assert.deepEqual(fs.readdirSync(뽑음.출력).filter((x) => x.endsWith('.md')).sort(), 발췌.map((f) => f.이름).sort());
+  const 글들 = 발췌.map((f) => fs.readFileSync(path.join(뽑음.출력, f.이름), 'utf8'));
+  발췌.forEach((f, k) => {
+    assert.equal(f.바이트, Buffer.byteLength(글들[k]), `${f.이름}의 바이트`);
+    assert.ok(f.바이트 <= 80 * 1024, `${f.이름}이 ${f.바이트}바이트다`);
+    assert.equal(f.이름, k === 0 ? 'd00d0001.md' : `d00d0001-${k + 1}.md`);
+    const 제목 = 글들[k].split('\n')[0];
+    assert.equal(제목, `# 회고 발췌 · 세션 ${id}${k ? ` (이어짐 ${k + 1}/${발췌.length})` : ''}`);
+  });
+  assert.deepEqual(JSON.parse(fs.readFileSync(뽑음.목록경로, 'utf8')).세션[0].발췌, 발췌);
+  assert.deepEqual(글들.flatMap(절머리들).map((x) => `${x.번호}/${x.전체}`), ['1/4', '2/4', '3/4', '4/4']);
+  assert.equal((글들.join('\n').match(/^> token=\[지움\] q/gm) || []).length, 3);
+});
+
+test('비밀만지우기는 두 번 넣어도 한 번 넣은 것과 같고(가리는 식마다 보기, 씨앗을 고정한 무작위 글 4천 개), 값 자리로 넘어가는 빈칸이 줄을 넘지 않는다', () => {
+  const f = 회고.비밀만지우기;
+  const sk = ['s', 'k-'].join('');
+  const 보기 = [
+    `앞 ${['-----BEGIN', ' A-----'].join('')}\nMIIB\n${['-----END', ' A-----'].join('')}\n뒤`,
+    `앞\n${['-----BEGIN', ' RSA PRIVATE KEY-----'].join('')}\nMIIB${'abcdEFGH0123'.repeat(5)}\nAAAA==\n뒤에 적은 지시`,
+    `앞 ${['-----BEGIN', ' RSA PRIVATE KEY-----'].join('')} 뒤에 적은 지시`,
+    `${sk}ABCDEFGHIJKLMN mcp__srv__${sk}ABCDEFGHIJKLMN LAB_${sk}ABCDEFGHIJKLMN_20261201`,
+    `${['gh', 'p_'].join('')}ABCDEFGHIJKLMNOPQR x_${['AI', 'za'].join('')}ABCDEFGHIJKLMNOPQR ${['xo', 'xb-'].join('')}12345678 ${['AK', 'IA'].join('')}ABCDEFGHIJKL`,
+    `${['ey', 'J'].join('')}abcdefghij.abcdefghij.abcd ${['ya', '29.'].join('')}abcdefghijk ${['gl', 'pat-'].join('')}abcdefghijklmnop ${['h', 'f_'].join('')}abcdefghijklmnopqrstu`,
+    'Authorization: Bearer abcdefghijkl basic\tabcdefghijkl',
+    'password: [지움] token=abc api_key="a b" client_secret=\'x\' 비밀번호: hunter22 비번=xyz 암호:abc 토큰: q api키=1 pwd=9',
+    'password=[전화] token=[메일] secret=x[지움] pwd=[지움 api_key=[abc] passwd=a]b',
+    '비밀번호는 hunter22 password 1234abcd 암호가 zz9 비번 ab_[지움]',
+    'https://example.invalid/cb?code=abc&token=def#sig=ghi',
+    'me@example.com 010-1234-5678 +82 10 1234 5678 02-123-4567 900101-1234567',
+    `ABCdef123GHIjkl456MNOpqr789STUvw ${['-----END', ' A-----'].join('')}ABCdef123GHIjkl456MNOpqr789STUvw`,
+    `01012345678${sk}ABCDEFGHIJKLMN`,
+  ];
+  for (const s of 보기) {
+    assert.notEqual(f(s), s, `가리는 식에 걸리지 않는 보기: ${JSON.stringify(s)}`);
+    assert.equal(f(f(s)), f(s), `두 번 넣으면 달라진다: ${JSON.stringify(s)}`);
+    // 값 자리에 [전화] · [메일] · [지움 · 대괄호 값이 와도 반쯤 먹어 [지움]]을 남기지 않는다(글에 짝 없는 ]가 있던 자리만 남는다).
+    assert.ok(!/\[지움\]\](?!b)/.test(f(s)), `값 자리에 깨진 꼴이 남았다: ${JSON.stringify(f(s))}`);
+  }
+  // 앞 경계는 \b가 아니라 영문자 · 숫자가 아닌 글자다(밑줄 뒤에 붙은 키도 잡는다). 줄표가 넷 넘게 든 마디에 붙은 섞인 덩어리도 지운다.
+  assert.equal(f(`mcp__srv__${sk}ABCDEFGHIJKLMN`), 'mcp__srv__[지움]');
+  assert.equal(f(`LAB_${sk}ABCDEFGHIJKLMN_20261201`), 'LAB_[지움]');
+  assert.equal(f(`x_${['AI', 'za'].join('')}ABCDEFGHIJKLMNOPQR`), 'x_[지움]');
+  assert.equal(f(`${['-----END', ' A-----'].join('')}ABCdef123GHIjkl456MNOpqr789STUvw`), `${['-----END', ' A-----'].join('')}[지움]`);
+  assert.equal(f('C--Users-q-Documents-SYNK-appsscript-ABCdef123GHIjkl456MNOpqr789STUvw'), 'C--Users-q-Documents-SYNK-appsscript-[지움]');
+  // 값이 다음 줄에 따로 적히면 알아보지 못한다(한계). 다음 줄 머리를 값으로 삼아 지우거나 두 줄을 한 줄로 잇지 않는다.
+  for (const s of [`token:\nnext`, `password:\r\nnext`, `비밀번호는${줄끝}next1`, `Bearer${문단끝}abcdefghij`, `010\n1234 5678`, `secret=\n\n## 2/2 · 말씀 열쇠`]) {
+    assert.equal(f(s), s, JSON.stringify(s));
+  }
+
+  // 씨앗을 고정한 무작위 글. 키 꼴 · 열쇠와 값 · 이미 가린 표시 · 전화 · 메일 · PEM 표시 · 여러 줄바꿈을 섞는다.
+  let 씨 = 20261204;
+  const 난수 = () => { 씨 = (Math.imul(씨, 1103515245) + 12345) >>> 0; return 씨 / 4294967296; };
+  const 고름 = (a) => a[Math.floor(난수() * a.length)];
+  const 글자 = (모음, n) => Array.from({ length: n }, () => 모음[Math.floor(난수() * 모음.length)]).join('');
+  const 수 = (a, b) => a + Math.floor(난수() * (b - a + 1));
+  const 영숫 = 'ABCDEFGHabcdefgh0123456789';
+  const 조각 = [
+    () => `${고름(['s', 'p', 'r'])}k-${글자(영숫, 수(12, 30))}`,
+    () => `${['g', 'h'].join('')}${고름(['p', 'o', 'u', 's', 'r'])}_${글자(영숫, 수(16, 30))}`,
+    () => `${['ey', 'J'].join('')}${글자(영숫, 수(8, 14))}.${글자(영숫, 수(8, 14))}`,
+    () => `${고름(['password', 'token', 'api_key', 'client_secret', '비밀번호', '비번', '토큰', 'pwd'])}${고름([':', '=', ' : ', ': ', '="', ":'", ':\n', '=\r\n', `:${줄끝}`, ':\t'])}${고름(['abc', '[지움]', '[지움', '[전화]', '[메일]', '"a b"', '', 'x]y', '[a b]'])}`,
+    () => `${고름(['비밀번호', '암호', 'password', '비번'])}${고름(['은', '는', '이', ':', ''])}${고름([' ', '\t', '\n', 줄끝])}${고름(['hunter22', '[지움]', 'ab_[전화]', '', '[x1]', '가'])}`,
+    () => `${고름(['bearer', 'Basic'])}${고름([' ', '\n', '\t', 문단끝])}${글자(영숫, 수(8, 20))}`,
+    () => `${고름(['?', '&', '#'])}${고름(['code', 'token', 'sig'])}=${고름(['abc', '[지움]', '[전화]'])}`,
+    () => 고름(['010-1234-5678', '01012345678', '+82 10 1234 5678', '02-123-4567', '900101-1234567', '010\n1234 5678']),
+    () => `${글자('abc', 3)}@${글자('abc', 3)}.co.kr`,
+    () => 고름([['-----BEGIN', ' A-----'].join(''), ['-----END', ' A-----'].join('')]),
+    () => 글자(`${영숫}+/=`, 수(20, 60)),
+    () => 고름([' ', '\n', '\r\n', '\r', 줄끝, 문단끝, '_', '-', '-_-_', '.', '/', ':', '=', '[', ']', '가', '말씀 ', '> ', '## ', '[지움]', '[전화]', '[메일]']),
+  ];
+  for (let i = 0; i < 4000; i += 1) {
+    let s = '';
+    for (let k = 수(1, 10); k > 0; k -= 1) s += 고름(조각)();
+    const 한 = f(s);
+    if (f(한) !== 한) assert.fail(`두 번 넣으면 달라진다: ${JSON.stringify(s)}`);
+    if (!줄나눔.test(s) && 줄나눔.test(한)) assert.fail(`한 줄 글이 여러 줄이 됐다: ${JSON.stringify(s)}`);
+    if (!f(`${s}\nendmark7 끝까지 남을 말씀`).endsWith('\nendmark7 끝까지 남을 말씀')) assert.fail(`다음 줄을 지웠다: ${JSON.stringify(s)}`);
+  }
+});
+
+test('대기는 훑는 도중에도 캐시를 남겨, 끊긴 뒤 다시 돌리면 이어서 훑고 세션마다의 수가 같다(앞 칸이 맞던 기록은 못 훑었으면 앞 칸 그대로, 일꾼 스레드도 같고, 캐시쓰기 false면 도중에도 쓰지 않으며, 기본 15초 간격 안에는 쓰지 않는다)', (t) => {
+  const 임시 = 임시폴더(t, 'mid-cache');
+  const 뿌리 = path.join(임시, 'projects');
+  const 시작 = Date.now() - 3 * 3600000;
+  const 경로들 = [];
+  for (let k = 1; k <= 4; k += 1) {
+    const s = 기록짓기(`ca5e000${k}-0000-0000-0000-000000000000`, 시작);
+    s.글(0, '안내입니다.');
+    for (let j = 0; j < k; j += 1) s.사람(1 + j, `말씀 ${k}-${j}`);
+    s.글(9, '반영했습니다.');
+    경로들.push(s.쓰기(뿌리));
+  }
+  const 상태 = (이름) => path.join(임시, 이름, '진행.json');
+  const 옵션 = (이름, 덧 = {}) => 기본옵션(뿌리, 상태(이름), { 일꾼: 0, ...덧 });
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.막힘, x.무인]]));
+  const 캐시파일 = (이름) => JSON.parse(fs.readFileSync(회고.캐시경로(상태(이름)), 'utf8'));
+  const 끊기 = (몇) => (끝난) => { if (끝난 >= 몇) throw Error('흉내 끊김'); };
+  const 크기합 = (경로목록) => 경로목록.reduce((n, p) => n + fs.statSync(p).size, 0);
+
+  const 온 = 회고.대기(옵션('whole'));
+  const 온캐시 = 캐시파일('whole');
+  assert.equal(온.읽은바이트, 크기합(경로들));
+  // (가) 둘째 기록이 끝난 뒤 끊긴 대기: 돌려주는 것 없이 던지고, 캐시에는 끝난 두 기록의 칸이 끊기지 않은 대기의 칸과 같게 남는다.
+  assert.throws(() => 회고.대기(옵션('cut', { 캐시간격ms: 0, 끊김흉내: 끊기(2) })), /흉내 끊김/);
+  const 끊긴 = 캐시파일('cut');
+  assert.deepEqual([끊긴.판, 끊긴.알던지문, 끊긴.줄최대], [온캐시.판, 온캐시.알던지문, 온캐시.줄최대]);
+  assert.equal(Object.keys(끊긴.파일).length, 2);
+  for (const [p, 칸] of Object.entries(끊긴.파일)) assert.deepEqual(칸, 온캐시.파일[p]);
+  // (나) 다시 돌린 대기는 못 훑은 두 기록만 읽고, 세션마다의 수와 캐시가 끊기지 않은 대기와 같다.
+  const 다시 = 회고.대기(옵션('cut'));
+  assert.equal(다시.읽은바이트, 크기합(경로들.filter((p) => !끊긴.파일[p])));
+  assert.ok(다시.읽은바이트 < 온.읽은바이트);
+  assert.deepEqual(셈(다시), 셈(온));
+  assert.deepEqual(캐시파일('cut').파일, 온캐시.파일);
+  // (다) 캐시쓰기 false면 끊겨도 캐시 파일이 생기지 않는다. 기본 간격(15초) 안에 끊긴 대기도 도중에 쓰지 않는다.
+  assert.throws(() => 회고.대기(옵션('nocache', { 캐시쓰기: false, 캐시간격ms: 0, 끊김흉내: 끊기(2) })), /흉내 끊김/);
+  assert.ok(!fs.existsSync(회고.캐시경로(상태('nocache'))));
+  assert.throws(() => 회고.대기(옵션('interval', { 끊김흉내: 끊기(3) })), /흉내 끊김/);
+  assert.ok(!fs.existsSync(회고.캐시경로(상태('interval'))));
+
+  // 앞 칸이 맞던 기록: 네 기록에 말씀을 덧붙이고 첫 기록이 끝난 뒤 끊으면, 못 훑은 셋은 앞 칸 그대로 남고 다시 돌리면 그 셋의 덧붙은 바이트만 읽는다.
+  const 덧 = new Map();
+  for (const p of 경로들) {
+    const u = 기록짓기('ca5e0000-0000-0000-0000-000000000000', 시작);
+    u.사람(20, '덧붙은 말씀');
+    const 글 = u.글모음();
+    fs.appendFileSync(p, 글);
+    덧.set(p, Buffer.byteLength(글));
+  }
+  assert.throws(() => 회고.대기(옵션('whole', { 캐시간격ms: 0, 끊김흉내: 끊기(1) })), /흉내 끊김/);
+  const 덧캐시 = 캐시파일('whole');
+  assert.equal(Object.keys(덧캐시.파일).length, 4);
+  const 새로 = 경로들.filter((p) => !require('node:util').isDeepStrictEqual(덧캐시.파일[p], 온캐시.파일[p]));
+  assert.equal(새로.length, 1);
+  const 이어 = 회고.대기(옵션('whole'));
+  assert.equal(이어.읽은바이트, 경로들.filter((p) => p !== 새로[0]).reduce((n, p) => n + 덧.get(p), 0));
+  const 새셈 = 셈(회고.대기(옵션('fresh', { 지문: true, 캐시쓰기: false })));
+  assert.deepEqual(셈(이어), 새셈);
+  assert.deepEqual(Object.values(새셈).map((x) => x[0]), [2, 3, 4, 5]);
+  // 일꾼 스레드로 훑다 끊겨도 끝난 기록의 칸이 남고, 다시 돌리면 나머지만 읽어 셈이 같다.
+  assert.throws(() => 회고.대기(옵션('workers', { 일꾼: 2, 일꾼문턱: 0, 캐시간격ms: 0, 끊김흉내: 끊기(1) })), /흉내 끊김/);
+  const 일꾼캐시 = 캐시파일('workers');
+  const 기준 = (회고.대기(옵션('ref')), 캐시파일('ref'));
+  assert.equal(Object.keys(일꾼캐시.파일).length, 1);
+  for (const [p, 칸] of Object.entries(일꾼캐시.파일)) assert.deepEqual(칸, 기준.파일[p]);
+  const 일꾼다시 = 회고.대기(옵션('workers', { 일꾼: 2, 일꾼문턱: 0 }));
+  assert.equal(일꾼다시.읽은바이트, 크기합(경로들.filter((p) => !일꾼캐시.파일[p])));
+  assert.deepEqual(셈(일꾼다시), 새셈);
+});
+
+test('좁힌 --일수의 대기는 기간 밖 기록의 캐시 칸을 비우지 않아 뒤의 기본 대기가 다시 읽는 바이트가 0이고 셈이 같으며, 수정 시각이 14일보다 오래된 기록의 칸은 버린다', (t) => {
+  const 임시 = 임시폴더(t, 'narrow-keep');
+  const 뿌리 = path.join(임시, 'projects');
+  const 진행경로 = path.join(임시, 'state', '진행.json');
+  const 지금 = Date.now();
+  const 지어 = (id, 전) => {
+    const s = 기록짓기(id, 지금 - 전);
+    s.글(0, '안내입니다.');
+    s.사람(1, '말씀');
+    s.글(2, '반영했습니다.');
+    const p = s.쓰기(뿌리);
+    fs.utimesSync(p, new Date(지금 - 전 + 180000), new Date(지금 - 전 + 180000));
+    return p;
+  };
+  const 오늘 = 지어('3e3e3e01-0000-0000-0000-000000000000', 3 * 3600000);
+  const 닷새 = 지어('3e3e3e02-0000-0000-0000-000000000000', 5 * 86400000);
+  const 스무날 = 지어('3e3e3e03-0000-0000-0000-000000000000', 20 * 86400000);
+  const 옵션 = { ...기본옵션(뿌리, 진행경로), 일꾼: 0, 현재ms: 지금 };
+  const 셈 = (r) => Object.fromEntries(r.세션.map((x) => [x.세션.slice(0, 8), [x.사람말수, x.막힘, x.무인]]));
+  const 캐시칸 = () => Object.keys(JSON.parse(fs.readFileSync(회고.캐시경로(진행경로), 'utf8')).파일).sort();
+
+  회고.대기({ ...옵션, 일수: 30 });
+  assert.deepEqual(캐시칸(), [오늘, 닷새, 스무날].sort());
+  const 좁은 = 회고.대기({ ...옵션, 일수: 1 });
+  assert.deepEqual(Object.keys(셈(좁은)), ['3e3e3e01']);
+  assert.deepEqual(캐시칸(), [오늘, 닷새].sort(), '좁힌 대기가 14일 안의 칸을 비웠거나 14일보다 오래된 칸을 남겼다');
+  const 기본 = 회고.대기(옵션);
+  assert.equal(기본.읽은바이트, 0, '좁힌 대기 뒤의 기본 대기가 기록을 다시 훑었다');
+  assert.deepEqual(셈(기본), 셈(회고.대기({ ...옵션, 지문: true, 캐시쓰기: false })));
+  assert.deepEqual(Object.keys(셈(기본)).sort(), ['3e3e3e01', '3e3e3e02']);
 });
