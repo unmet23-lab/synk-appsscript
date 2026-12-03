@@ -1756,6 +1756,56 @@
       "profileCheckedAt": "2026-12-03",
       "profileCheckNote": "2026-12-03 개설한 날 공개 화면에서 배너 · LAB 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크(SYNK LAB)를 확인했다. 유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠. 첫 판은 13:00 이야기 칸 하나만 걸고(postRouteVerified 「첫판」), 나간 판을 공개 화면에서 확인하면 true로 바꾼다. 기록 docs/마케팅/LAB_5개국보강_20261203/README.md"
     },
+    "lab-vn-instagram": {
+      "brand": "LAB",
+      "platform": "instagram",
+      "countryCode": "VN",
+      "handle": "@synklab.vn",
+      "publicUrl": "https://www.instagram.com/synklab.vn/",
+      "publicUrlVerifiedAt": "2026-12-03",
+      "displayName": "SYNK LAB Vietnam",
+      "registrationCompleted": true,
+      "creationVerified": true,
+      "creationVerifiedAt": "2026-12-03",
+      "createdAt": "2026-12-03",
+      "acquisitionMethod": "user-mobile-app-signup-independent-email",
+      "loginIdentityRef": "instagram-vn-email",
+      "loginAuditSource": "docs/마케팅/온라인마케팅지도/inputs/login-audit.json",
+      "loginNote": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 따로 가입했다(주소는 저장소 밖 비공개 로그인 표). meta-main 계정 센터에 묶지 않는다. PC 브라우저(ego) 로그인은 아직 없다 — 워밍업 뒤 이 계정 하나만 쓰는 새 ego 프로필에 로그인하고, 그 프로필에서 작업실 Meta 동의를 받는다",
+      "publisher": "direct-after-connection",
+      "connection": "created-warmup-pending-workspace-meta-connection",
+      "profileStatus": "account-created-2026-12-03; name-bio-avatar-website-not-entered; app-profile-input-and-2-3-day-warmup-pending",
+      "publicProfileComplete": false,
+      "avatarStatus": "not-uploaded-lab-logo-ready",
+      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "externalWebsiteLinkStatus": "not-set-mobile-app-required",
+      "profileWebsite": "https://synk.im/en/lab/",
+      "profileCopy": "LAB_5개국보강_20261203/개설_복붙시트.md",
+      "profileEvidence": "LAB_5개국보강_20261203/README.md",
+      "setupEvidence": "LAB_5개국보강_20261203/개설기록.json",
+      "language": "vi",
+      "timeZone": "Asia/Ho_Chi_Minh",
+      "dailyTimes": [
+        "13:00",
+        "21:00"
+      ],
+      "dailyFormats": [
+        "이야기",
+        "노래"
+      ],
+      "dailyLine": "LAB 나라별",
+      "dailyFrom": "미정",
+      "dailyFormatsFrom": {
+        "노래": "미정"
+      },
+      "postRoute": "workspace",
+      "postRouteVerified": "첫판",
+      "postRoutePolicy": "browser-tos-prohibited",
+      "metricsRoute": "server",
+      "metricsState": "unconfirmed",
+      "profileCheckedAt": "2026-12-03",
+      "profileCheckNote": "2026-12-03 공개 화면 확인 — @synklab.vn 계정 생성 확인(팔로워 0 · 팔로우 0 · 게시물 0). 이름 · 소개글 · LAB 로고 · 웹사이트 미입력(앱 프로필 입력 및 2~3일 워밍업 대기)."
+    },
     "lab-youtube": {
       "brand": "LAB",
       "platform": "youtube",

@@ -553,6 +553,17 @@
         "docs/마케팅/채널과_발행.md"
       ]
     },
+    "lab-vn-instagram": {
+      "business": "LAB",
+      "secondaryBusinesses": [],
+      "contentTrack": "LAB",
+      "purpose": "현지 한국어 학습 콘텐츠",
+      "classificationBasis": "현지 한국어 학습 콘텐츠. 기존 콘텐츠 트랙을 유지하며 담당 사업 정본에 배정.",
+      "classificationSourcePaths": [
+        "docs/마케팅_정본.md",
+        "docs/마케팅/채널과_발행.md"
+      ]
+    },
     "lab-cn-douyin": {
       "business": "LAB",
       "secondaryBusinesses": [],

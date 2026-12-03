@@ -31,6 +31,10 @@ const reinforceRecordPath = 'docs/마케팅/LAB_5개국보강_20261203/개설기
 const reinforce = JSON.parse(fs.readFileSync(path.join(repo,reinforceRecordPath),'utf8').replace(/^﻿/,''));
 const reinforceYoutube = reinforce.channels.filter(row => row.platform === 'youtube' && row.creationVerified);
 const reinforceIds = new Set(reinforceYoutube.map(row => row.id));
+// 같은 기록의 유튜브 밖 계정(12-03 베트남 Instagram)은 가입과 공개 화면 생성만 확인하고 프로필(이름 · 소개 · 사진 · 링크)은 비어 있을 수 있다.
+// 기록의 publicChecks로 빈 칸을 그대로 보이고, 원장 publicProfileComplete가 false인 동안 「계정·프로필 확인」으로 올리지 않는다.
+const reinforceSocial = new Map(reinforce.channels.filter(row => row.platform !== 'youtube' && row.creationVerified).map(row => [row.id,row]));
+const publicCheckLabels = {handle:'아이디',name:'이름',bio:'소개',avatar:'사진',website:'링크'};
 const original = read('dashboard/src/data.json');
 const platformNames = {youtube:'YouTube',instagram:'Instagram',tiktok:'TikTok',facebook:'Facebook',telegram:'Telegram',threads:'Threads',linkedin:'LinkedIn',x:'X',behance:'Behance','naver-clip':'Naver Clip',naverclip:'Naver Clip',naverblog:'Naver Blog','naver-blog':'Naver Blog',tistory:'Tistory',pinterest:'Pinterest',kakao:'KakaoTalk','kakao-channel':'KakaoTalk',substack:'Substack',rutube:'RUTUBE',xiaohongshu:'rednote',douyin:'Douyin',vk:'VK'};
 const profileLabels = {
@@ -122,25 +126,30 @@ const newSlots = proposal.channels.map(slot => {
   const rednote = slot.id === 'lab-cn-xiaohongshu';
   const laterSocial = laterSocialIds.has(slot.id);
   const avatarPending = laterSocial && account.publicProfileComplete === false && /avatar-not-uploaded/.test(account.profileStatus || '');
+  const reinforceRecord = confirmed && !youtubeConfirmed ? reinforceSocial.get(slot.id) : null;
+  const profilePending = Boolean(reinforceRecord && account.publicProfileComplete === false && reinforceRecord.profileSaved !== true);
+  const checkNames = ok => Object.entries(reinforceRecord?.publicChecks || {}).filter(([,value]) => value === ok).map(([key]) => publicCheckLabels[key] || key).join('·');
+  const pendingProfile = profilePending ? [checkNames(true) && `${checkNames(true)} 공개 확인`,checkNames(false) && `${checkNames(false)} 미입력`].filter(Boolean).join(' · ') : null;
   const [unconfirmedStatus,unconfirmedAction] = statusText[observed?.status] || ['개설·생성 미확인','가입·운영 조건과 실제 계정 확인'];
   const sourcePaths = ['docs/마케팅/온라인마케팅지도/account-setup-proposal.json',
     ...(youtubeConfirmed ? ['docs/마케팅/sns-계정.json',brMxSlot ? brMxRecordPath : reinforceIds.has(slot.id) ? reinforceRecordPath : slot.id === 'lab-jp-youtube' || slot.id === 'lab-vn-youtube' ? 'docs/마케팅/온라인마케팅지도/jp-vn-profile/publication.json' : 'docs/마케팅/온라인마케팅지도/intl-youtube/publication.json'] : []),
-    ...(observed ? [brMxSlot ? brMxRecordPath : 'docs/마케팅/온라인마케팅지도/intl-social/execution-20260920.json',...(confirmed ? ['docs/마케팅/sns-계정.json'] : [])] : [])];
+    ...(observed ? [brMxSlot ? brMxRecordPath : 'docs/마케팅/온라인마케팅지도/intl-social/execution-20260920.json',...(confirmed ? ['docs/마케팅/sns-계정.json'] : [])] : []),
+    ...(reinforceRecord && !observed ? ['docs/마케팅/sns-계정.json',reinforceRecordPath] : [])];
   return {
     id:slot.id,brand:'LAB',sourceBrand:'LAB',country:slot.country,countryCode:slot.countryCode,platform:slot.platform,
     handle:account?.handle || (rednote ? `rednote ID ${account.platformDisplayId}` : null),
     publicUrl:account?.publicUrl || youtubeRecord?.url || null,loginAlias:account?.loginAlias || null,
     accountStatus:confirmed ? 'confirmed-expansion' : 'planned',channelScope:confirmed ? '확장 확보' : '확장 미확인',
-    setupStatus:confirmed ? (rednote ? '본인 계정 확인 · LAB 프로필 미완' : youtubeUnpublished ? '채널 생성 확인 · 프로필 미게시' : avatarPending ? '계정 생성 확인 · 프로필 사진 미반영' : '계정·프로필 확인') : unconfirmedStatus,
-    profileStatus:confirmed ? (rednote ? 'LAB 소개·사진 미반영' : youtubeUnpublished ? '프로필 게시·공개 미확인' : youtubeConfirmed ? '소개·사진 공개 확인' : avatarPending ? '이름·소개 공개 확인 · 사진 미반영' : '소개·사진 확인 기록') : '계정 미확인',
-    coverStatus:confirmed ? (youtubeUnpublished ? '커버 미확인' : youtubeConfirmed ? '커버 공개 확인' : rednote ? '시안 준비 · 미반영' : '커버 미확인·미반영') : '계정 미확인',
+    setupStatus:confirmed ? (rednote ? '본인 계정 확인 · LAB 프로필 미완' : youtubeUnpublished ? '채널 생성 확인 · 프로필 미게시' : profilePending ? '계정 생성 확인 · 프로필 미입력' : avatarPending ? '계정 생성 확인 · 프로필 사진 미반영' : '계정·프로필 확인') : unconfirmedStatus,
+    profileStatus:confirmed ? (rednote ? 'LAB 소개·사진 미반영' : youtubeUnpublished ? '프로필 게시·공개 미확인' : youtubeConfirmed ? '소개·사진 공개 확인' : profilePending ? pendingProfile : avatarPending ? '이름·소개 공개 확인 · 사진 미반영' : '소개·사진 확인 기록') : '계정 미확인',
+    coverStatus:confirmed ? (youtubeUnpublished ? '커버 미확인' : youtubeConfirmed ? '커버 공개 확인' : rednote ? '시안 준비 · 미반영' : profilePending ? '프로필 입력 전' : '커버 미확인·미반영') : '계정 미확인',
     avatarStatus:account?.avatarStatus || null,profileStatusCode:account?.profileStatus || observed?.status || null,
     priority:'우선 플랫폼',publishStatus:confirmed ? '새 학습 콘텐츠 게시 미확인' : '계정 미확인',publicationEvidence:null,sharedLabel:'',
     channelRole:'현지 한국어 학습 콘텐츠',
-    nextAction:confirmed ? (rednote ? '앱 편집 화면에서 LAB 이름·소개·사진 반영 확인' : youtubeUnpublished ? 'YouTube Studio에서 프로필 게시 후 공개 화면 확인' : avatarPending ? '프로필 사진을 올린 뒤 공개 화면 확인 · 학습 영상 준비' : youtubeConfirmed ? '원어민 감수와 학습 영상 준비; 게시 시 재확인' : '커버·링크 등 남은 프로필 작업과 학습 콘텐츠 준비') : unconfirmedAction,
+    nextAction:confirmed ? (rednote ? '앱 편집 화면에서 LAB 이름·소개·사진 반영 확인' : youtubeUnpublished ? 'YouTube Studio에서 프로필 게시 후 공개 화면 확인' : profilePending ? '2~3일 워밍업 뒤 프로페셔널 전환하며 앱에서 이름·소개·LAB 로고·웹사이트 입력 · 작업실 Meta 연결 · 그다음 원장에 여는 날을 적고 첫 판' : avatarPending ? '프로필 사진을 올린 뒤 공개 화면 확인 · 학습 영상 준비' : youtubeConfirmed ? '원어민 감수와 학습 영상 준비; 게시 시 재확인' : '커버·링크 등 남은 프로필 작업과 학습 콘텐츠 준비') : unconfirmedAction,
     lastEvidenceAt:(laterSocial && (account.publicBioVerifiedAt || account.loginVerifiedAt)) || account?.avatarVerifiedAt || account?.publicUrlVerifiedAt || youtubeRecord?.verifiedAt || (youtubeConfirmed && jpVnYoutube.verifiedAt) || (confirmed ? registry.updatedAt : observed?.lastAccessAttemptAt || null),
     sourceLabel:sourcePaths.join('\n'),sourcePaths,
-    verificationScope:rednote ? '로그인된 본인 프로필 확인 · 비로그인 공개 확인 아님' : youtubeUnpublished ? '생성 기록 · 공개 프로필 미확인' : youtubeConfirmed ? '공개 프로필 확인 기록' : confirmed ? '계정별 점검 기록' : '개설 미확인',
+    verificationScope:rednote ? '로그인된 본인 프로필 확인 · 비로그인 공개 확인 아님' : youtubeUnpublished ? '생성 기록 · 공개 프로필 미확인' : youtubeConfirmed ? '공개 프로필 확인 기록' : profilePending ? '공개 화면 생성 확인 · 프로필 미입력' : confirmed ? '계정별 점검 기록' : '개설 미확인',
     observedGate:laterSocial ? null : observed?.status || null,
     youtubeProfileVerified:Boolean(youtubeRecord && (youtubeRecord.publicVerified || youtubeRecord.publicReloadVerified))
   };
@@ -178,10 +187,12 @@ const countries = production.countries.map(country => ({
   localReviewStatus:'역번역 세 겹 + 언어판 뜻 검사(설계 12 · 13항)',
   contentStatus:`현지 ${slotLabel(country.code)}`,
   uploadPlan:uploadPlan.countries[country.code].current || `하루 두 편 준비 중 — ${uploadPlan.bufferDays}일 비축 · 돌림표`,
-  publishStatus:(() => { const rows = ledgerOf(country.code), done = rows.filter(row => row.publicProfileComplete === true).length, open = rows.filter(row => row.publicProfileComplete === false).length, stopped = rows.filter(row => row.dailyOff).length; return `매일 흐름 ${rows.filter(row => row.dailyLine).length}/${rows.length}곳` + (stopped ? ` · 발행 중단 ${stopped}` : '') + ` · 프로필 완성 ${done} · 미완 ${open}` + (rows.length - done - open ? ` · 기록 없음 ${rows.length - done - open}` : ''); })(),
+  publishStatus:(() => { const rows = ledgerOf(country.code), done = rows.filter(row => row.publicProfileComplete === true).length, open = rows.filter(row => row.publicProfileComplete === false).length, stopped = rows.filter(row => row.dailyOff).length, waiting = rows.filter(row => row.dailyLine && row.dailyFrom === '미정').length; return `매일 흐름 ${rows.filter(row => row.dailyLine).length}/${rows.length}곳` + (waiting ? ` · 시작 전 ${waiting}` : '') + (stopped ? ` · 발행 중단 ${stopped}` : '') + ` · 프로필 완성 ${done} · 미완 ${open}` + (rows.length - done - open ? ` · 기록 없음 ${rows.length - done - open}` : ''); })(),
   appStatus:'출시 계획 · 공개 출시 미확인',
   // 발행을 멈춘 계정(원장 dailyOff — 12-03 LAB 재편)은 「줄을 넣으라」는 다음 할 일에서 뺀다. 계정은 원장에 그대로 둔다
-  nextAction:(uploadPlan.countries[country.code].current ? `지금: ${uploadPlan.countries[country.code].current}. ` : '') + `계획: 현지 ${slotLabel(country.code)}, ${uploadPlan.bufferDays}일치를 계정마다 순서를 섞어 예약(설계 11-10). ` + (() => { const rows = ledgerOf(country.code), live = rows.filter(row => !row.dailyOff); return rows.length && !live.length ? '이 나라 계정은 모두 매일 발행을 멈췄다(원장 dailyOff) — 계정은 두고 판을 걸지 않는다.' : live.length && live.every(row => row.dailyLine) ? '계정이 매일 흐름에 들어가 있다 — 현지 시각으로 옮기고 둘째 칸을 더한다.' : '계정 장부에 줄 · 현지 시각 · 시간대 · 언어를 넣고, 빈 프로필을 채운 뒤 현지어판을 건다.'; })(),
+  nextAction:(uploadPlan.countries[country.code].current ? `지금: ${uploadPlan.countries[country.code].current}. ` : '') + `계획: 현지 ${slotLabel(country.code)}, ${uploadPlan.bufferDays}일치를 계정마다 순서를 섞어 예약(설계 11-10). ` + (() => { const rows = ledgerOf(country.code), live = rows.filter(row => !row.dailyOff), waiting = live.filter(row => row.dailyLine && row.dailyFrom === '미정'); return (rows.length && !live.length ? '이 나라 계정은 모두 매일 발행을 멈췄다(원장 dailyOff) — 계정은 두고 판을 걸지 않는다.' : live.length && live.every(row => row.dailyLine) ? '계정이 매일 흐름에 들어가 있다 — 현지 시각으로 옮기고 둘째 칸을 더한다.' : '계정 장부에 줄 · 현지 시각 · 시간대 · 언어를 넣고, 빈 프로필을 채운 뒤 현지어판을 건다.')
+    // 줄에는 넣었지만 여는 날이 「미정」인 계정(12-03 베트남 Instagram)은 판을 받지 않는다 — 프로필 · 연결이 끝나야 연다
+    + (waiting.length ? ` 시작 전(dailyFrom 미정): ${waiting.map(row => `${platformNames[row.platform] || row.platform} ${row.handle}`).join(' · ')} — 프로필 입력 · 워밍업 · 작업실 연결 뒤 여는 날을 적는다.` : ''); })(),
   condition:country.localConditionsStatus,
   sourceLabel:country.sourceType === 'previous-conversation-plan' ? '2026-09-20 대화의 국가별 2플랫폼 계획 · 수요 순위 아님' : `${country.planStatus} · 수요 순위 아님`
 }));

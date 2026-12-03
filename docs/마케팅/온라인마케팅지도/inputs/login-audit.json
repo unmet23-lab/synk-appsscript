@@ -1,13 +1,13 @@
 {
   "schemaVersion": 1,
   "auditedAt": "2026-11-09",
-  "scope": "SNS·채널 전체 91행 = 기존 등록 42 + LAB 확장 49. 별도 장기 계획 16(11-12 PULSE TikTok 영어 공통 @synkpulse가 계획에서 기존 등록으로), 서비스 가입은 따로 관리",
+  "scope": "SNS·채널 전체 94행 = 기존 등록 42 + LAB 확장 52(12-03 네팔 · 우즈베키스탄 YouTube, 베트남 Instagram 추가). 별도 장기 계획 16(11-12 PULSE TikTok 영어 공통 @synkpulse가 계획에서 기존 등록으로), 서비스 가입은 따로 관리",
   "definition": "한 행은 공개 채널/프로필 또는 미개설 자리. 로그인 연결 수는 고유 사람·메일 계정 수가 아님.",
   "freshVerification": "11-09 YouTube 전환 메뉴 24채널의 Google 연결, Behance Google 재로그인과 Pinterest·Naver Clip의 현재 소유자 세션·로그인 ID를 확인. 나머지는 09-14~11-09 연결·복구·개설 기록 대조. 모든 채널에 새 로그인을 한 결과가 아님.",
   "privateDetails": "전체 이메일·실제 Naver ID·Aside 프로필 식별자는 저장소 밖 비공개 로그인 표에서 관리. 비밀번호·인증코드는 포함하지 않음.",
   "counts": {
-    "channelRows": 93,
-    "activeExisting": 75,
+    "channelRows": 94,
+    "activeExisting": 76,
     "excludedExisting": 1,
     "uncreatedOrExcluded": 2,
     "labExpansionPending": 14,
@@ -15,7 +15,7 @@
     "byStatus": {
       "confirmed": 59,
       "switch-only": 6,
-      "partial": 12,
+      "partial": 13,
       "missing": 0,
       "not-created": 0,
       "excluded": 0
@@ -114,6 +114,15 @@
       "assignment": "로그인 경로 확인",
       "security": "이번 점검 범위 밖",
       "nextAction": "Ego Profile 7에 로그인. 틱톡 웹은 계정 전환이 없어 다른 틱톡을 같은 프로필에 넣으면 이 계정이 풀린다"
+    },
+    {
+      "id": "instagram-vn-email",
+      "label": "Instagram 베트남 이메일",
+      "loginType": "이메일 가입·로그인(따로 만든 메일, 주소는 비공개 표)",
+      "currentUse": "lab-vn-instagram",
+      "assignment": "일부 확인 · 보완 필요",
+      "security": "이번 점검 범위 밖",
+      "nextAction": "12-03 휴대폰 앱 가입만 확인. 워밍업 뒤 이 계정 하나만 쓰는 새 ego 프로필에 로그인하고 작업실 Meta 연결. meta-main 계정 센터에 묶지 않는다"
     },
     {
       "id": "naver-class",
@@ -647,6 +656,21 @@
         "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
       ],
       "loginSessionStatus": "12-03 개설 세션에서 채널 전환 확인"
+    },
+    "lab-vn-instagram": {
+      "loginIdentityRef": "instagram-vn-email",
+      "loginAlias": "Instagram 베트남 이메일",
+      "loginMethod": "이메일 가입·로그인(휴대폰 인스타 앱)",
+      "loginBrowser": "휴대폰 인스타 앱 · PC 브라우저 로그인 전",
+      "loginMappingStatus": "partial",
+      "loginStatusLabel": "일부 확인 · 보완 필요",
+      "loginEvidenceAt": "2026-12-03",
+      "loginCaveat": "2026-12-03 유호님이 휴대폰 인스타 앱에서 다른 계정과 겹치지 않는 별도 이메일로 따로 가입했고, 같은 날 공개 화면에서 @synklab.vn 생성을 확인했다. PC 브라우저(ego) 로그인과 작업실 Meta 연결은 2~3일 워밍업 뒤에 한다. meta-main 계정 센터에 묶지 않는다",
+      "loginSourcePaths": [
+        "docs/마케팅/LAB_5개국보강_20261203/README.md",
+        "docs/마케팅/LAB_5개국보강_20261203/개설기록.json"
+      ],
+      "loginSessionStatus": "휴대폰 앱 가입만 확인 · PC 세션 없음"
     },
     "yuhokorean-youtube": {
       "loginIdentityRef": "google-yuhokorean",

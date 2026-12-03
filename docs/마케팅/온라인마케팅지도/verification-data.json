@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-02T22:38:25.792Z",
+  "generatedAt": "2026-12-03T04:21:11.978Z",
   "sourceAsOf": {
     "registry": "2026-12-03",
     "social": "2026-09-21",
@@ -10,23 +10,23 @@
     "operating": 39,
     "mongolia": 5,
     "plannedCountries": 25,
-    "prioritySlots": 53,
-    "newSlots": 51,
-    "expansionConfirmed": 37,
+    "prioritySlots": 54,
+    "newSlots": 52,
+    "expansionConfirmed": 38,
     "expansionUnconfirmed": 14,
-    "channelRows": 93,
+    "channelRows": 94,
     "contents": 25,
-    "identities": 28,
-    "activeManagedChannels": 76,
+    "identities": 29,
+    "activeManagedChannels": 77,
     "loginStatusCounts": {
-      "historical": 74,
+      "historical": 75,
       "verified": 2
     }
   },
   "files": [
     {
       "file": "inputs/login-audit.json",
-      "sha256": "eb12afdeea56bb3546a61b8568501e9318c1c23fc738a2e33723a2d88b437a1c"
+      "sha256": "4a991b68d44ce02515c61c257fdd2e7e41b33d1bc9d1fd9a9781c0b62bb26e5d"
     },
     {
       "file": "inputs/account-observations.json",
@@ -38,7 +38,7 @@
     },
     {
       "file": "../계정_사업속성.json",
-      "sha256": "8d7110de285c0b2aaefdad32766f0c167a60cf9ee69f47e829aa3ebbcff1f2e2"
+      "sha256": "72c1d1c6f12b6057b13798a056cafa27bd7f61a869e769c025303113dd09622e"
     },
     {
       "file": "inputs/upload-plan.json",
@@ -58,7 +58,7 @@
     },
     {
       "file": "inputs/content-status.json",
-      "sha256": "02a86aa44ade44aca837e98ce66ab9f6cb718fdc0f162362455157b32477895d"
+      "sha256": "7d221bf71b5f8e23263cdc257447c568ea83b83791f1ffeb30da1df41e13b251"
     },
     {
       "file": "inputs/content-lines.json",
@@ -70,11 +70,11 @@
     },
     {
       "file": "account-setup-proposal.json",
-      "sha256": "9e66cd5d16a6a9e650c3802c124dce67b85c37e62a7177495f1571ed0e1d2985"
+      "sha256": "73d81c5858ca4e433bf77d414c0309d0d0321b32fac3699f373016e22de5c013"
     },
     {
       "file": "../sns-계정.json",
-      "sha256": "0b1a5f0c4038b07d0e874411882f2e97f54d4d522782321d399c9278df447371"
+      "sha256": "46668794c4f4a32c023e3c0a28478ea6bab0a255e2b76606dbc9038f0c563a0e"
     },
     {
       "file": "../SNS_계정_전체목록_20260919.md",
@@ -110,7 +110,7 @@
     },
     {
       "file": "../LAB_5개국보강_20261203/개설기록.json",
-      "sha256": "e3f47ef7ef31744781f68cd20b683f3c724f8c97c1a38052115078b2ba0a2109"
+      "sha256": "09ad2796e38670dd6eb84dc078d305d1224bc8fcb94f2a5544969799ea73c399"
     }
   ]
 }

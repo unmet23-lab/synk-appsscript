@@ -1,8 +1,9 @@
 {
   "asOf": "2026-12-03",
-  "scope": "LAB 5개국 보강 — 네팔 · 우즈베키스탄 YouTube 브랜드 채널 개설과 공개 프로필 확인",
+  "scope": "LAB 5개국 보강 — 네팔 · 우즈베키스탄 YouTube 브랜드 채널 개설과 공개 프로필 확인, 베트남 Instagram 가입 확인(프로필 입력 전)",
   "loginIdentityRef": "77yuhbs",
   "loginBrowser": "Ego · Profile 7",
+  "loginNote": "위 loginIdentityRef · loginBrowser는 77yuhbs 아래 유튜브 두 채널의 것이다. 베트남 인스타그램은 채널 줄에 적은 따로 가입한 메일 별칭을 따른다",
   "copySource": "docs/마케팅/LAB_5개국보강_20261203/개설_복붙시트.md",
   "channels": [
     {
@@ -68,7 +69,38 @@
       "bannerAsset": "docs/마케팅/LAB_5개국보강_20261203/배너/05_yt-banner_lab-uz-youtube.png",
       "residenceCountry": null,
       "residenceCountryNote": "유튜브 거주 국가 목록(129개국)에 우즈베키스탄이 없어 기본값을 그대로 둠"
+    },
+    {
+      "id": "lab-vn-instagram",
+      "platform": "instagram",
+      "countryCode": "VN",
+      "handle": "@synklab.vn",
+      "plannedDisplayName": "SYNK LAB Vietnam",
+      "publicUrl": "https://www.instagram.com/synklab.vn/",
+      "loginIdentityRef": "instagram-vn-email",
+      "loginBrowser": "휴대폰 인스타 앱 · PC 브라우저 로그인 전",
+      "signupRoute": "유호님 휴대폰 인스타 앱 · 다른 계정과 겹치지 않는 별도 이메일(주소는 저장소 밖 비공개 로그인 표) · meta-main 계정 센터에 묶지 않음",
+      "creationVerified": true,
+      "profileSaved": false,
+      "publicVerified": true,
+      "status": "created-profile-pending",
+      "verifiedAt": "2026-12-03",
+      "publicChecks": {
+        "handle": true,
+        "name": false,
+        "bio": false,
+        "avatar": false,
+        "website": false
+      },
+      "publicCounts": {
+        "followers": 0,
+        "following": 0,
+        "posts": 0
+      },
+      "plannedWebsite": "https://synk.im/en/lab/",
+      "avatarAsset": "docs/마케팅/프로필설정_20261108/avatar-lab-logo.png",
+      "nextSteps": "2~3일 가볍게 사용(워밍업) → 프로페셔널 전환하며 앱에서 이름 · 소개 · LAB 로고 · 웹사이트 입력 → 이 계정 하나만 쓰는 새 ego 프로필에 로그인 → 작업실 Meta 게시 · 조회 권한 연결 → 원장 dailyFrom에 여는 날을 적고 첫 판"
     }
   ],
-  "limits": "공개 화면 확인은 배너 · 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크까지다. 설명 전문 글자 대조, 작업실 YouTube API 연결, 첫 판 게시는 아직 하지 않았다."
+  "limits": "유튜브 두 채널의 공개 화면 확인은 배너 · 로고 · 이름 · 핸들 · 설명 첫 줄 · 링크까지다. 설명 전문 글자 대조, 작업실 YouTube API 연결, 첫 판 게시는 아직 하지 않았다. 베트남 인스타그램은 공개 화면에서 핸들과 빈 프로필(팔로워 0 · 팔로우 0 · 게시물 0)만 확인했다. 이름 · 소개 · 로고 · 웹사이트는 아직 넣지 않았고, PC 브라우저 로그인과 작업실 Meta 연결도 하지 않았다."
 }
