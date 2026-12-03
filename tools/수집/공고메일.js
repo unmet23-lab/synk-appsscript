@@ -145,7 +145,7 @@ const sentDirectly = /(?:보내(?=\s*(?:(?:주(?:세|시|십|기|길)|십시오|
 const remoteSubmission = new RegExp('(?:^|(?<=[\\s\\p{P}]))(?:(?:이메일|메일|전자\\s*우편|온라인|누리집|홈페이지|접수\\s*시스템)' +
   remoteRoute + '(?:접수|제출)' + useEnding + '|(?:이메일|메일|전자\\s*우편|온라인|접수\\s*시스템)' + remoteRoute + sentDirectly + ')', 'gu');
 const officeUse = new RegExp('(?<![\\p{L}\\p{N}])(?:(?:방문|발급|수령|제출|접수|(?:(?:QR|NFC|RFID)\\s*)?출입|대기)' + useEnding +
-  '|(?:우편|택배)(?=$|[^가-힣]|으?로)|찾아(?:오|가|와|올|갈)|오세요|와\\s*(?:주(?:세|시|십|겠|길(?=\\s|$)|기(?:를)?(?=\\s|$))|줘(?=\\s|$))|두고|기다(?:리|려|립|린|릴|렸))', 'iu');
+  '|(?:우편|택배)(?=$|[^가-힣]|으?로)|찾아(?:오|가|와|올|갈)|(?:가져)?(?:오세요|와\\s*(?:주(?:세|시|십|겠|길(?=\\s|$)|기(?:를)?(?=\\s|$))|줘(?=\\s|$)))|두고|기다(?:리|려|립|린|릴|렸))', 'iu');
 const officeCreativeVerb = /(?<![\p{L}\p{N}])(?:디자인|설계|제작|개발|제안|창작)(?:하|해|합|[은는이가을를도만]{1,2}(?=\s)|(?=\s|$))|(?<![\p{L}\p{N}])공모(?:이며|입니다|이고|로(?=[\s,，]|$))/u;
 const officeArtifact = /(?<![\p{L}\p{N}])(?:아이디어|시안|시제품|초안|도안)[은는이가을를도만]{0,2}\s+(?:접수|받)/u;
 const officeDesignAction = new RegExp(officeCreativeVerb.source + '|' + officeArtifact.source, 'u');
@@ -156,8 +156,22 @@ const publicReception = /(?<![\p{L}\p{N}])(?:(?:[가-힣A-Za-z0-9]{0,28}(?:재�
 const publicArtifactPost = /(?<![\p{L}\p{N}])(?:디자인|시안|도안|작품|아이디어|시제품|사진|영상)[을를]\s+(?:우편|택배)(?:으?로)\s+(?:(?:먼저|직접|바로)\s+)?(?:보내|부치|부쳐|부칠|부친|부칩)/gu;
 const beforeOfficeAction = /(?:접수|제출|제작|디자인|설계|응모)(?:한|하신|하고)\s*(?:후|뒤|다음)(?:에)?\s+/u;
 const dottedOfficeDate = /(?<!\d)(?:(20\d{2})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})(?:\s*\.)?(?=$|[\s(월화수목금토일])/gu;
-// '기획회의·화상회의'처럼 붙여 쓴 회의도 회의다. '위원회의·사회의·대회의'처럼 '회'로 끝나는 이름 뒤의 '의'(관형격)는 뺀다.
-const meetingWord = '(?<!(?:위원|협의|이사|운영|총|학|협|사|교|국|의|대|전시|발표|설명|공청|간담))회의';
+// 명백한 회의명은 상담·일정과 같은 바깥 문법으로 판정한다. '지역사회의'처럼
+// 기관 이름의 관형격으로도 읽히는 합성어에만 조사나 일정 서술어를 요구한다.
+const shortAssociation = '[총학협사교국의대]';
+// '정기계열사회의'는 '정기'부터 한 단어다. '일본사회의' 안에서 '본사'를 떼어내지는 않는다.
+const meetingStart = /(?<![가-힣])(?:비?정기|수시|임시|일일|주간|월간|분기별?|반기별?|연간)?/.source;
+const meetingModifier = meetingStart + '(?:확대|본사|지사|전사|노사|계열사|(?:자|모)?회사)';
+// '협력사회의'는 '협력 사회의'로도 읽혀서 회의 중이라는 단서를 함께 본다.
+const partnerInMeeting = '(?<=' + meetingStart + '협력사)회의(?=\\s+중\\s*[,，])';
+const schedulePredicate = /(?:합니다|했습니다|하겠습니다|하세요|있습니다|갖습니다|가집니다)|(?:(?:할\s*)?예정|중)(?:입니다|이다|임|(?=\s*(?:$|[.!?;])))|(?:할\s*)?예정(?=\s*[,，])/.source;
+// '중,'만으로는 '지역사회의 중, 고등학생'을 회의라고 할 수 없다.
+// 앞말이 명백한 '계열사회의 중,'은 참석자가 학생이어도 같은 회의로 읽는다.
+const compoundMeetingUse = '(?=[은는이가을를도만]|까지|부터|하|해|합|했|할|\\s*(?:$|[.!?;])|' +
+  '\\s+(?:(?:직접|따로|비공개로)\\s+)?(?:(?:진행|시작)\\s*)?(?:' + schedulePredicate + ')(?=$|[^\\p{L}\\p{N}]))';
+const meetingWord = '(?<!(?:위원|협의|이사|전시|발표|설명|공청|간담))' +
+  '(?:(?<!' + shortAssociation + ')회의|(?<=' + meetingModifier + ')회의|' + partnerInMeeting + '|' +
+  '(?<=[가-힣]' + shortAssociation + ')회의' + compoundMeetingUse + ')';
 const consultationAsPurpose = new RegExp('^\\s*(?:(?:온라인|비대면|상시)\\s+)?(?:(?:방문객|고객|이용자|참가자|신청자|수강생|관람객)(?:들)?[을를]\\s+)?' +
   '(?:상담|면담|접견|미팅|[가-힣]{0,4}' + meetingWord + ')(?:하고|하며)(?=\\s)', 'u');
 const sameOffice = /(?:같은|해당|이|그|(?:앞서\s*)?말한)\s*(?:사무실|사무소)(?:에서|으로|에|로)(?=\s|$)/u;
@@ -629,7 +643,14 @@ function hasPersonalAddress(text, key) {
     const conversation = officeConversation.exec(use);
     const beforeConversation = conversation ? use.slice(0, conversation.index) : '';
     const separateConversation = independentNoticeActivity.test(beforeConversation) && !sameOffice.test(beforeConversation);
-    if (conversation && !separateConversation && !(design && consultationAsPurpose.test(use))) return true;
+    // 상담·회의가 작품의 쓰임이면 그 구간만 덜어낸다. 같은 문장의 앞이나 남은 글에 다른 상담이나 사적 일정이 있으면 보류한다.
+    const talkPurpose = design ? consultationAsPurpose.exec(use) : null;
+    // 앞쪽도 뒤쪽처럼 점 찍은 날짜를 먼저 지우고, 소수점(3.5평 등)에서는 문장을 끊지 않는다.
+    const datelessBefore = before.replace(dottedOfficeDate, (date, year, month, day) =>
+      calendarDate(year || 2000, month, day) ? ' ' : date);
+    const talkElsewhere = talkPurpose && [datelessBefore.split(/[!?;\n]|(?<!\d)\.|\.(?!\d)/u).at(-1), use.slice(talkPurpose[0].length)]
+      .some(part => officeConversation.test(part) || hasPrivateErrand(part));
+    if (conversation && !separateConversation && (!talkPurpose || talkElsewhere)) return true;
     // 행사장 앞뒤와 같은 기준으로 사무실에서의 상담·회의·대기와 물건 전달도 실제 사용으로 본다.
     const actualUse = shipment || action || hasPrivateErrand(localUse);
     if (actualUse && (officeCounter.test(use) || !design)) return true;

@@ -5,18 +5,19 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { createOfficeRecords, defaultRoots, SLICE, TAIL_MAX, turnInText, titleInText } = require('../src/office-records.cjs');
+const { createOfficeRecords, defaultRoots, RECORD_TIMES, SLICE, TAIL_MAX, turnInText, titleInText } = require('../src/office-records.cjs');
 const { createOffice, loadOfficeModel } = require('../src/office.cjs');
 
 const S = 1e3, M = 60e3, H = 3600e3;
 const uuid = n => `${String(n).padStart(8, '0')}-0000-4000-8000-${String(n).padStart(12, '0')}`;
 const tmp = name => fs.mkdtempSync(path.join(os.tmpdir(), `office-records-${name}-`));
+const setMtime = (file, ms) => fs.utimesSync(file, ms / 1e3, ms / 1e3);
 const claudeLine = (cwd, extra = {}) => JSON.stringify({ type: 'user', sessionId: 'x', cwd, message: { role: 'user', content: '비밀 글' }, ...extra }) + '\n';
 const codexMeta = cwd => JSON.stringify({ timestamp: '2026-11-20T00:00:00Z', type: 'session_meta', payload: { id: 'x', cwd, instructions: '긴 지시' } }) + '\n';
 function put(file, text, mtime) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   fs.writeFileSync(file, text);
-  if (mtime != null) fs.utimesSync(file, mtime / 1e3, mtime / 1e3);
+  if (mtime != null) setMtime(file, mtime);
   return file;
 }
 /* 세는 fs: stat · readdir · open의 수를 센다 */
@@ -139,15 +140,17 @@ test('a tick finds a new session in an old project folder and a new project fold
   put(path.join(root, 'projects', 'old', uuid(1) + '.jsonl'), claudeLine('C:\\old'), now - 3 * H);
   const codexRoot = tmp('tick-codex');
   const oldCodex = put(path.join(codexRoot, '2026', '11', '19', `rollout-2026-11-19T09-00-00-${uuid(5)}.jsonl`), codexMeta('C:\\c'), now - 3 * H);
+  const changedDirs = [path.join(root, 'projects', 'old'), path.join(root, 'projects'), path.join(codexRoot, '2026', '11')];
+  for (const dir of changedDirs) setMtime(dir, now - M);
   const { fsImpl: counted, calls, reset } = counting();
   // utimes는 ctime을 지금으로 바꾼다. Codex 파일은 ctime도 보므로 3시간 전으로 돌려준다
   const fsImpl = ctimeFs(new Map([[path.resolve(oldCodex), now - 3 * H]]), counted.promises);
   const records = createOfficeRecords({ roots: { claude: [root], codex: [codexRoot] }, now: () => now, fsImpl });
   assert.deepEqual(await records.scan({ full: true }), []);
-  await new Promise(resolve => setTimeout(resolve, 60)); // 폴더의 고친 때가 앞 훑기와 다른 때가 되도록
   put(path.join(root, 'projects', 'old', uuid(2) + '.jsonl'), claudeLine('C:\\old'));
   put(path.join(root, 'projects', 'new', uuid(3) + '.jsonl'), claudeLine('C:\\new'));
   put(path.join(codexRoot, '2026', '11', '20', `rollout-2026-11-20T09-00-00-${uuid(6)}.jsonl`), codexMeta('C:\\c2'));
+  for (const dir of changedDirs) setMtime(dir, now);
   reset(); now += 15 * S;
   const found = byId(await records.scan());
   assert.deepEqual(Object.keys(found).sort(), [uuid(2), uuid(3), uuid(6)]);
@@ -226,9 +229,9 @@ test('5,000 record files: a 15-second tick stats far fewer files than a full lis
   const full = { stat: calls.stat, readdir: calls.readdir, open: calls.open, openMs: calls.openMs };
   assert.deepEqual(first.map(o => o.sessionId).sort(), [...recent].sort());
   // 15초 뒤의 틱: 새 세션 하나가 생겼다
-  await new Promise(resolve => setTimeout(resolve, 60));
   const fresh = put(path.join(root, 'projects', 'project-7', uuid(9001) + '.jsonl'), claudeLine('C:\\work\\p7'));
-  fs.utimesSync(fresh, (now + 10 * S) / 1e3, (now + 10 * S) / 1e3);
+  setMtime(fresh, now + 10 * S);
+  setMtime(path.dirname(fresh), now + 10 * S);
   reset(); now += 15 * S;
   started = process.hrtime.bigint();
   const second = await records.scan();
@@ -320,12 +323,17 @@ test('설계 검토 be8 고칠 것 2: links below the watched folder are not fol
   put(path.join(other, 'agent-1.jsonl'), claudeLine('C:\\work\\other'), t - 1000);
   fs.mkdirSync(path.join(dir, 'projects', 'C--work-link', id), { recursive: true });
   fs.symlinkSync(other, path.join(dir, 'projects', 'C--work-link', id, 'subagents'), 'junction');
+  const projects = path.join(dir, 'projects');
+  const dirTime = t - M;
+  setMtime(projects, dirTime);
   const records = createOfficeRecords({ roots: { claude: [dir], codex: [] }, now: () => t });
   assert.equal(byId(await records.scan({ full: true }))[id], undefined, 'the linked helper folder is not read');
   // 한 번 본 프로젝트 폴더를 연결로 바꾸어도 틱이 따라가지 않는다
   const proj = path.join(dir, 'projects', 'C--work-swap');
   const newId = uuid(47);
   put(path.join(proj, uuid(48) + '.jsonl'), claudeLine('C:\\work\\swap'), t - 1000);
+  setMtime(projects, dirTime); // 폴더의 고친 때가 그대로여도 전체 훑기는 새 프로젝트를 찾아야 한다.
+  t += RECORD_TIMES.tick;
   assert.ok(byId(await records.scan({ full: true }))[uuid(48)], 'a real project folder is read');
   const elsewhere = tmp('linked-project');
   put(path.join(elsewhere, newId + '.jsonl'), claudeLine('C:\\work\\elsewhere'), t);
@@ -510,6 +518,8 @@ test('GPT 검수 be7 GA3: helper lists that differ are told apart whatever their
   const subs = path.join(dir, 'projects', 'C--work-names', id, 'subagents');
   put(path.join(subs, 'a.jsonl'), claudeLine('C:\\work\\names'), 100);
   put(path.join(subs, 'b.jsonl'), claudeLine('C:\\work\\names'), 200);
+  const dirTime = t - M;
+  setMtime(subs, dirTime);
   const records = createOfficeRecords({ roots: { claude: [dir], codex: [] }, now: () => t });
   assert.equal(byId(await records.scan({ full: true }))[id].changedAt, t);
   t += 31 * M;
@@ -518,6 +528,8 @@ test('GPT 검수 be7 GA3: helper lists that differ are told apart whatever their
   fs.rmSync(path.join(subs, 'a.jsonl'));
   fs.rmSync(path.join(subs, 'b.jsonl'));
   put(path.join(subs, 'a.jsonl=100,b.jsonl'), claudeLine('C:\\work\\names'), 200);
+  setMtime(subs, dirTime); // 이름을 교체해도 폴더 시각이 같은 파일시스템을 재현한다.
+  t += RECORD_TIMES.tick;
   assert.ok(byId(await records.scan({ full: true }))[id], 'a different helper list is news');
 });
 

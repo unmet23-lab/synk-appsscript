@@ -751,6 +751,26 @@ test('둘째 판: 계획서가 없으면 칸은 비고(none), 우리 일이 비�
   assert.deepEqual(await act(s, 'scan', { provider: 'claude' }), { ok: false, code: 'ABOUT_EMPTY' });
 });
 
+test('계획서 PDF에서 탭이 겹친 표를 읽어 채운 값만 조사관의 우리 일에 가져온다', async () => {
+  const { line, makePdf } = require('./fixtures/bizplan-pdf.cjs');
+  const { pdfDocument } = require('../src/office-bizplan-pdf.cjs');
+  const xs = [10, 100, 138, 280, 385, 420, 590], ys = [770, 735, 700, 665];
+  const rows = [
+    ['아이템명', '', '스마트 화분', '범 주', '', '생활가전'],
+    ['사업 개요', '', '', '팀 구성', '', '대표 1명'],
+    ['활용 도구', '', '자체 제작 금형', '비 고', '', '없음'],
+  ];
+  const page = rows.flatMap((cells, r) => cells.flatMap((text, c) => text ? [line(text, xs[c] + 6, ys[r] - 20)] : []));
+  const { paragraphs } = await pdfDocument(makePdf([page], { grid: { xs, ys } }));
+  assert.deepEqual(paragraphs.map(p => p.text), rows.map(cells => cells.join('\t')));
+
+  const s = await setup();
+  await putPlan(s, { id: '20261203T010000Z-' + PLAN_UUID(1), at: NOW, plan: { name: '화분.pdf' }, paragraphs });
+  const view = await snap(s);
+  assert.deepEqual(view.list.about, { work: '', make: '스마트 화분', tools: '자체 제작 금형' });
+  assert.deepEqual(view.plan.from, { work: null, make: { kind: 'label', label: '아이템명' }, tools: { kind: 'label', label: '활용 도구' } });
+});
+
 test('둘째 판: 원클릭에서 읽은 계획서의 세 칸으로 채우고, 그대로 「지금 조사」를 누를 수 있다. 계획서 자리는 내보내지 않는다', async () => {
   const s = await setup();
   const id = await putPlan(s, planRead('20261202T010000Z-' + PLAN_UUID(1), PLAN1));

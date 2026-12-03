@@ -158,23 +158,29 @@ function aboutFromRead(read) {
   const usable = t => { const s = unbullet(oneLine(t)); return s && !GUIDE.test(s) && !anyLabel(s) ? s : ''; };
   /* 표 한 행에서 칸 이름 뒤의 값. texts는 칸 이름 뒤 칸들의 글이고 바로 옆 칸이 비었으면 맨 앞이 ''다.
      값은 바로 옆 칸이다. 옆 칸이 비었으면 값도 비었다(「| 명 칭 |  | 범 주 | 식품 |」). PDF 표 행(gap)만은 탭이 겹친 빈 칸일 수 있어,
-     뒤에 글 칸이 하나뿐일 때 그 칸을 값으로 본다(「판매 상품 ⇥⇥ 산책 이용권」). 값 칸이 양식 안내(예시)나 양식 낱말(「범 주」)이면 비운다.
+     다음 칸 이름 앞에서 값을 찾는다. 글칸이 여럿 남거나 하나 남은 글칸 뒤가 또 비어 소속이 모호하면 비워 둔다. 값 칸이 양식 안내(예시)나 양식 낱말(「범 주」)이면 비운다.
      도구는 값 칸 뒤로 도구 이름이 든 칸이 이어지는 동안만 잇는다(「| 활용 도구 | Figma | 엑셀 |」은 둘, 「| 활용 도구 | 금형 | 비 고 | 없음 |」은 금형만)
      (Fable F1, 다시 검수 1 · 3, 셋째 검수 2 · 3) */
   const formWord = t => FORM_WORD.test(t.replace(/\s+/g, ''));
   const rowValue = (k, texts, { gap = false } = {}) => {
-    const after = texts.map(t => unbullet(oneLine(t)));
-    let i = 0;
-    if (!after[0]) {
+    let after = texts.map(t => unbullet(oneLine(t)));
+    if (gap && after.includes('')) {
+      const leadingGap = !after[0];
       const filled = after.map((t, j) => (t ? j : -1)).filter(j => j >= 0);
-      if (!gap || filled.length !== 1) return '';
-      i = filled[0];
+      const nextLabel = filled.findIndex(j => formWord(after[j]) || anyLabel(after[j]));
+      const own = nextLabel < 0 ? filled : filled.slice(0, nextLabel);
+      // 「⇥⇥스마트 화분⇥범 주」의 값은 하나다. 「⇥⇥팀 구성⇥대표 1명」은 어느 쪽도 값으로 단정할 수 없다.
+      // 「⇥⇥팀 구성⇥⇥범 주」처럼 하나 남은 글칸 뒤가 또 비었으면 그 글칸은 값일 수도, 값을 비운 다른 칸 이름일 수도 있다.
+      const ambiguous = own.length > 1 ? !(k === 'tools' && own.every(j => toolNames(after[j]).length))
+        : own.length === 1 && after[own[0] + 1] === '';
+      if (leadingGap && ambiguous) return '';
+      after = own.map(j => after[j]);
     }
-    const first = usable(after[i]);
+    const first = usable(after[0]);
     if (!first || formWord(first)) return '';
     if (k !== 'tools') return first;
     const out = [first];
-    for (let j = i + 1; j < after.length; j++) {
+    for (let j = 1; j < after.length; j++) {
       const t = usable(after[j]);
       if (!t || formWord(t) || !toolNames(t).length) break;
       out.push(t);
@@ -204,7 +210,7 @@ function aboutFromRead(read) {
     const row = rowCells(p.text);
     if (row && row.length >= 2) {
       const f = fieldOf(row[0]);
-      // PDF 표 행의 빈 칸(탭 둘)은 건너뛰고, 옆의 「범 주 | 값」은 잇지 않는다(Fable F1, 다시 검수 1)
+      // PDF 표 행에서만 여백 열을 허용한다. 마크다운의 빈 셀은 실제 빈 값이다.
       if (f) add(f.k, f.idx * 10, rowValue(f.k, row.slice(1), { gap: !/^\s*\|/.test(p.text) }), { kind: 'label', label: shownLabel(row[0]) });
       continue;
     }

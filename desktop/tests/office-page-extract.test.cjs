@@ -1044,6 +1044,37 @@ test('배송 제한에 관한 앞 문장 뒤에 명시된 일반 요금을 읽�
   }
 });
 
+test('정수와 소수로 쓴 배송 기간은 기존 무료배송 및 구매 금액 판정을 유지한다', () => {
+  for (const number of ['0', '123456789012345', '12.50', '01,25', '1.2.3']) {
+    for (const unit of ['영업일', '일', '시간', '분', '주', '개월']) {
+      for (const bound of ['이상', '이하', '초과', '미만']) {
+        const duration = number + ' ' + unit + ' ' + bound;
+        for (const note of [duration + ' 소요', duration + ' 걸립니다', '배송 기간: ' + duration]) {
+          const valid = !note.startsWith('배송 기간') || number !== '1.2.3';
+          assert.deepEqual(parseShipping('전 상품 무료배송 (' + note + ')'), valid ? {freeOver: 0} : {}, note);
+        }
+        assert.deepEqual(parseShipping('전 상품 무료배송 (' + duration + ' 예약 시)'), {}, duration);
+      }
+    }
+  }
+});
+
+test('배송 기간이나 금액으로 끝나지 않는 10만 자도 1초 안에 판정한다', t => {
+  const prefix = '배송비 3,000원 / 전 상품 무료배송 (';
+  for (const [number, suffix, expected] of [
+    ['7', '일 이상 예약 시)', {fee: 3000}],
+    ['12.', '시간 이하 소요)', {fee: 3000, freeOver: 0}],
+  ]) {
+    const input = prefix + number + '0'.repeat(100_000 - prefix.length - number.length - suffix.length) + suffix;
+    const started = performance.now();
+    const result = parseShipping(input);
+    const elapsed = performance.now() - started;
+    assert.deepEqual(result, expected);
+    assert.ok(elapsed < 1000, elapsed + ' ms');
+    t.diagnostic(input.length + '자, ' + elapsed.toFixed(1) + ' ms');
+  }
+});
+
 test('배송비 감면이 거절된 문구는 실제 청구액으로 읽고 전액 면제와 유료 주문 구간을 구별한다',()=>{
   for(const condition of ['할인 불가','할인 대상에서 제외','감면되지 않습니다','할인을 받을 수 없습니다']){
     const text='기본 배송비 3,000원 ('+condition+')';

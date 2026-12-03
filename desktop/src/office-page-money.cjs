@@ -225,7 +225,9 @@ function* ordinaryShippingClauses(input) {
   }
 }
 
-const durationBound = /\d+(?:[.,]\d+)?\s*(?:영업일|일|시간|분|주|개월)\s*(?:이상|이하|초과|미만)/.source;
+// Every suffix of a digit run ends at the same unit. Try only its first digit,
+// including the first digit after a decimal separator.
+const durationBound = /(?<!\d)\d+(?:[.,]\d+)?\s*(?:영업일|일|시간|분|주|개월)\s*(?:이상|이하|초과|미만)/.source;
 const statedDuration = new RegExp(durationBound+'\\s*(?=소요|걸[립릴리]|걸림)','gu');
 const labeledDuration = new RegExp('(?:배송|발송|출고|도착)\\s*(?:기간|시간)(?:은|는|이|가)?\\s*[:：]?\\s*'+durationBound+'(?=\\s*(?:[)）.,!]|$))','gu');
 

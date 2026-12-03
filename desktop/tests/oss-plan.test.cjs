@@ -195,6 +195,22 @@ test('표준 양식의 「명 칭 | 값 | 범 주 | 값」 한 행에서는 바�
   assert.equal(blank.about.make, '', '양식의 예시는 손님의 글이 아니다');
 });
 
+test('PDF 행의 다음 칸 이름 앞에서 값을 읽고 빈 칸과 양식 예시는 비워 둔다', () => {
+  const row = text => P.aboutFromRead(readOf([{ text, inTable: true }]));
+  assert.equal(row('아이템명\t\t스마트 화분\t범 주').about.make, '스마트 화분');
+  assert.equal(row('아이템명\t\t스마트 화분\t활용 도구\t\t').about.make, '스마트 화분');
+  assert.equal(row('아이템명\t\t범 주\t\t생활가전').about.make, '');
+  assert.equal(row('아이템명\t\t활용 도구\t\t노션').about.make, '');
+  // 하나 남은 글칸 뒤가 또 비었으면 그 글칸이 값인지, 값을 비운 다른 칸 이름인지 알 수 없다
+  assert.equal(row('아이템명\t\t팀 구성\t\t범 주\t생활가전').about.make, '');
+  assert.equal(row('아이템명\t\t예시 1 : 스마트 화분\t범 주\t\t생활가전').about.make, '');
+  const tools = row('활용 도구\t\tFigma\t\t엑셀\t비 고\t\t노션');
+  assert.equal(tools.about.tools, 'Figma, 엑셀');
+  assert.deepEqual(tools.from.tools, { kind: 'label', label: '활용 도구' });
+  assert.equal(row('활용 도구\tFigma\t\t엑셀\t비 고\t\t노션').about.tools, 'Figma, 엑셀');
+  assert.equal(row('| 활용 도구 | Figma |  | 엑셀 | 비 고 | 노션 |').about.tools, 'Figma');
+});
+
 test('한글 도구 이름은 다른 낱말 안에서 잡지 않고, 본문에서는 판매처 이름을 도구로 세지 않는다(Fable F2)', () => {
   assert.deepEqual(P.toolNames('엑셀러레이터 프로그램과 이노션의 커뮤니티 운영을 봤습니다.'), []);
   assert.deepEqual(P.toolNames('엑셀로 장부를 쓰고 노션에서 일정을 봅니다. 엑셀파일도 씁니다.'), ['엑셀', '노션']);
