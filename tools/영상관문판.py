@@ -84,7 +84,7 @@ def 컷표읽기():
 #   편집 단계(synk-video 6단계)에서 같은 명령으로 잰 결과를 .tmp/최종본검사캐시에서 다시 쓴다(11-23 — 한 영상을 두 번 재지 않는다. 그 전 이 판의 항목에는
 #   화면멈춤 「멈춤」이 빠져 있었다, 설계 검토 GA7)
 흐름항목 = {"흐름갈림", "멈췄다감", "제자리바퀴"}
-확인항목 = 흐름항목 | {"조용구간", "첫머리굳음"}   # 최종본검사가 끝 코드를 바꾸지 않는 걸림(SOFT) — 판목록 요약의 「확인」
+확인항목 = 흐름항목 | {"조용구간", "첫머리굳음", "말넘김"}   # 판목록 요약의 「확인」
 최종본시간 = 3600   # 3분 2000×550 편에서 흐름만 1~2분, 굳음(사람움직임 · rembg)까지 몇 분 — 관문 판의 다른 일과 함께 돈다
 YUNET = Path.home() / ".rembg" / "models" / "yunet" / "face_detection_yunet_2023mar.onnx"
 글꼴후보 = [Path("C:/Windows/Fonts/malgunbd.ttf"), Path("C:/Windows/Fonts/malgun.ttf"), Path("/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf")]
@@ -402,6 +402,10 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
         a = float(h.get("초") or 0)
         b = float(h.get("끝초") or a)
         m = (a + b) / 2
+        if h.get("항목") == "말넘김":
+            # 표기용 소수 둘째 자리를 실제 경계 장으로 복원하고 그 장의 한가운데로 새 컷을 찾는다.
+            fps = j["fps"]
+            m = (round(a * fps) + 0.5) / fps
         for c, t, dur in 시간:
             if t is not None and dur and t <= m < t + dur:
                 return c

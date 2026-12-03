@@ -38,6 +38,7 @@ const HOW = {
   조용구간: '그 구간에 말(해설 · 대사)이나 사건 소리를 두거나 구간을 줄인다 — 화면 글만 읽히는 긴 구간은 폰 스피커로 비어 들린다. 일부러 둔 정적이면 그대로 둔다',
   화면멈춤: '그 사이에 박마다 바뀌는 것(다음 글 · 표시 · 숫자 · 손짓)을 하나씩 넣거나 멈춘 칸을 2초 안으로 줄인다 — 말이 이어져도 화면이 서 있으면 가장 심심한 구간이 된다. 글을 읽으라고 일부러 세운 판이면 그대로 둔다',
   첫머리굳음: '그 컷의 원본 시작을 사람 · 탈것이 제 빠르기가 된 뒤로 옮기고(원본 여유 안에서), 첫머리를 미는 창은 ease 대신 고른 빠르기로 민다(점검표 26 · 서울로 편집_감동.py 「옆흐름」). 그래픽 카드처럼 일부러 세웠다가 움직이는 판이면 그대로 둔다',
+  말넘김: '앞 컷의 말끝을 듣고 전환 시각을 확인한다. 의도한 전환이면 준비.json 남은위험에 까닭을 적는다',
 };
 
 // 관문에 드는 편인가 — 슬롯이나 판 시각 가운데 하나라도 FINAL_FROM 뒤면(슬롯은 그대로 두고 판 시각만 옮긴 편도 — Fable 검수 12)
@@ -80,7 +81,15 @@ function cached(cacheFile, key, file) {
   try {
     const stat = fs.statSync(file);
     const row = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))[key];
-    if (row && row.바이트 === stat.size && row.수정 === new Date(stat.mtimeMs).toISOString() && row.도구 === stamp()) return row.결과;
+    if (row && row.바이트 === stat.size && row.수정 === new Date(stat.mtimeMs).toISOString() && row.도구 === stamp()) {
+      // 낱말 파일이나 VAD 환경만 바뀌어도 다시 잰다. 판별과 파일 선택은 측정 도구 한 곳에서 한다.
+      if (row.결과.말입력지문) {
+        const r = spawnSync(process.env.SYNK_PYTHON || 'python', ['-I', '-X', 'utf8', TOOL, file, '--말입력지문'],
+          { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+        if (r.status !== 0 || r.stdout.trim() !== row.결과.말입력지문) return null;
+      }
+      return row.결과;
+    }
   } catch { /* 없다 */ }
   return null;
 }
@@ -225,7 +234,8 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
         findings.push({ level: LOOK, code: 'final-cut-failed', where, message: `최종본 검사를 못 했다(${error.message}) — python -I -X utf8 tools/최종본검사.py <영상>으로 직접 돌려 보거나 컷 전수에서 눈으로 본다` });
         continue;
       }
-      if (save && !(result.못잼 || []).length) remember(cacheFile, key, file, result);   // 못 잰 항목이 있으면 다음에 다시 잰다
+      const 다시잴말 = result.말입력지문 === null;
+      if (save && !(result.못잼 || []).length && !다시잴말) remember(cacheFile, key, file, result);
     }
     for (const hit of result.걸림 || []) {
       const why = reasonFor(prep, hit);

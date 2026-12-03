@@ -8,6 +8,7 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
+const { createHash } = require('node:crypto');
 const { execFileSync, spawnSync } = require('node:child_process');
 
 const tool = path.join(__dirname, '..', 'tools', '최종본검사.py');
@@ -216,25 +217,30 @@ test('말 실측 — 통과한 편의 말 없는 자리 · 꼬리가 걸린 편�
   assert.ok(c.길이초 > a.길이초 && c.길이초 < b.길이초 && c.말보다 < a.말보다 && c.말보다 > b.말보다, JSON.stringify({ a, b, c }));
 });
 
-test('말 — 기본 항목이 아니고 걸림을 내지 않으며, VAD를 못 쓰면 알림 한 줄로 건너뛴다(끝 코드 0 · 못잼 없음)', { skip: 없음 }, (t) => {
+test('말 표는 선택 항목이고 VAD를 끄면 말넘김을 같은 알림 한 줄로 건너뛴다', { skip: 없음 }, (t) => {
   const video = synthetic(t);
-  assert.doesNotMatch(fs.readFileSync(tool, 'utf8'), /DEFAULT_ITEMS = "[^"]*말/);
   const env = { ...process.env, SYNK_검사이력: '끔', SYNK_말시각: '끔' };
-  const r = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '말', '--json'], { encoding: 'utf8', timeout: 300000, env });
+  const r = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '말,말넘김', '--json'], { encoding: 'utf8', timeout: 300000, env });
   assert.equal(r.status, 0, r.stderr);
   const j = lastJson(r.stdout);
   assert.deepEqual(j.걸림, []);
   assert.equal(j.못잼, undefined);
-  assert.deepEqual(j.알림.filter((n) => n.항목 === '말'), [{ 항목: '말', 못잼: 'SYNK_말시각=끔' }]);
+  assert.equal(j.알림.length, 1);
+  assert.equal(j.알림[0].항목, '말');
+  assert.match(j.알림[0].못잼, /SYNK_말시각=끔/);
+  assert.match(j.알림[0].못잼, /말넘김/);
   // --json 없이 부르면(만드는 세션이 표를 보는 길) 말 줄도 찍는다(GPT 검수 GA1)
   const txt = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '말'], { encoding: 'utf8', timeout: 300000, env });
   assert.equal(txt.status, 0, txt.stderr);
   assert.match(txt.stdout, /걸림 없음/);
-  assert.ok(txt.stdout.includes('[말 · 못 잼] SYNK_말시각=끔'), txt.stdout);
+  assert.match(txt.stdout, /^\s*\[말 · 못 잼\] SYNK_말시각=끔\s*$/m);
   // 「기본,말」은 기본 항목에 말을 더한다(최종 확인 묶음이 이렇게 부른다) — 끝소리가 같이 걸린다
   const b = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '기본,말', '--json'], { encoding: 'utf8', timeout: 300000, env: { ...env, SYNK_MOTION_PY: path.join(os.tmpdir(), '없는_사람움직임.py') } });
   const bj = lastJson(b.stdout);
   assert.ok(bj.걸림.some((h) => h.항목 === '끝소리') && bj.알림.some((n) => n.항목 === '말'), JSON.stringify(bj).slice(0, 400));
+  const control = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '끝', '--json'], { encoding: 'utf8', env });
+  assert.equal(b.status, control.status);
+  assert.deepEqual(bj.걸림.filter((h) => h.항목 === '끝소리'), lastJson(control.stdout).걸림.filter((h) => h.항목 === '끝소리'));
 });
 
 // 작은 줄(대사 한 줄만 작음) — 최종 확인 묶음이 받아쓰기 줄마다 크기를 재서 quiet_lines로 짚는다. 고정 자료(tests/fixtures/말줄크기_실측.json):
@@ -279,6 +285,1353 @@ test('말 — VAD가 있으면 사인파 영상에서 말이 잡히지 않고, �
   const n = lastJson(r.stdout).알림.find((x) => x.항목 === '말');
   if (VAD있음) assert.ok(n && !n.못잼 && n.말dB === null && n.꼬리 === null, JSON.stringify(n));
   else assert.ok(n && /faster-whisper VAD를 못 불렀다/.test(n.못잼 || ''), JSON.stringify(n));
+});
+
+// /아/, /이/, /우/의 공명 주파수로 배음을 섞는다. 실제 목소리나 선택 설치하는 음성 합성기 없이 VAD에 넣을 PCM을 만든다.
+function 합성모음(음절수) {
+  const rate = 16000;
+  const pcm = Buffer.alloc(rate * 5 * 2);
+  const vowels = [[730, 1090, 2440], [270, 2290, 3010], [300, 870, 2240]];
+  const levels = [1, 0.6, 0.2], widths = [60, 90, 120];
+  for (let syllable = 0; syllable < 음절수; syllable++) {
+    const vowel = syllable % vowels.length;
+    const weights = Array.from({ length: 34 }, (_, h) => vowels[vowel].reduce((sum, formant, k) => {
+      const distance = ((h + 1) * 108 - formant) / widths[k];
+      return sum + levels[k] / (1 + distance ** 2);
+    }, 0));
+    let phase = 0;
+    for (let sample = 0; sample < 3400; sample++) {
+      const fraction = sample / 3399;
+      phase += 2 * Math.PI / rate * (113 - 12 * fraction + 9 * Math.sin(vowel * 0.7 + sample / rate * 8));
+      const wave = weights.reduce((sum, amp, h) => sum + amp * Math.sin((h + 1) * phase), 0);
+      const level = 5600 * Math.sin(Math.PI * fraction);
+      pcm.writeInt16LE(Math.round(level * wave), 2 * (2400 + syllable * 3600 + sample));
+    }
+  }
+  return pcm;
+}
+
+// 1초에 그림이 바뀐다. 앞 0.15초와 마지막 음절 뒤는 무음이다.
+function 말영상(t, 음절수 = 20) {
+  const root = path.join(__dirname, '..', '.tmp');
+  fs.mkdirSync(root, { recursive: true });
+  const dir = fs.mkdtempSync(path.join(root, 'speech-cut-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'speech.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y',
+    '-f', 'lavfi', '-i', 'testsrc2=s=160x90:r=24:d=1', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=4',
+    '-f', 's16le', '-ar', '16000', '-ac', '1', '-i', 'pipe:0',
+    '-filter_complex', '[0:v][1:v]concat=n=2:v=1:a=0[v]',
+    '-map', '[v]', '-map', '2:a', '-t', '5', '-c:v', 'libx264', '-c:a', 'aac', video], { input: 합성모음(음절수) });
+  return video;
+}
+
+const 말넘김자리 = (j) => j.걸림.filter((h) => h.항목 === '말넘김').map((h) => h.초);
+const 영상지문 = (video) => createHash('sha256').update(fs.readFileSync(video)).digest('hex');
+
+function 말검사(video, args = []) {
+  const r = spawnSync(py, ['-I', '-X', 'utf8', tool, video, '--항목', '말넘김', '--json', ...args],
+    { encoding: 'utf8', timeout: 120000, env: { ...process.env, SYNK_검사이력: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr || r.stdout);
+  const j = lastJson(r.stdout);
+  assert.equal(j.못잼, undefined, JSON.stringify(j.못잼));
+  return j;
+}
+
+test('말넘김은 말이 이어지는 자동 경계와 컷표 경계를 짚고, 말이 끝난 뒤의 컷은 지나간다', { skip: 없음 }, (t) => {
+  t.diagnostic(VAD있음 ? '실제 silero VAD로 합성 음성을 검사한다' : 'VAD 패키지가 없어 못잼 폴백을 검사한다');
+  const video = 말영상(t);
+  const j = 말검사(video);
+  assert.deepEqual(j.컷, [1]);
+  if (!VAD있음) {
+    assert.deepEqual(말넘김자리(j), []);
+    assert.match(j.알림.find((n) => n.항목 === '말').못잼, /말넘김/);
+    return;
+  }
+  assert.deepEqual(말넘김자리(j), [1]);
+  assert.match(j.걸림[0].글, /silero VAD/i);
+  assert.match(j.걸림[0].글, /점검표 10/);
+  const onlyTable = 말검사(video, ['--항목', '말']);
+  assert.deepEqual(onlyTable.걸림, []);
+  assert.deepEqual(onlyTable.알림.map((n) => n.항목), ['말']);
+  assert.deepEqual(말넘김자리(말검사(말영상(t, 2))), []);
+  // 0.5초 경계는 화면만 보면 알 수 없다. 같은 영상 캐시를 읽더라도 새로 준 경계를 반영한다.
+  assert.deepEqual(말넘김자리(말검사(video, ['--컷초', '0.5,1'])), [0.5, 1]);
+  const sheet = path.join(path.dirname(video), 'cuts.json');
+  fs.writeFileSync(sheet, JSON.stringify({ detail: [{ t: 0 }, { t: 0.5 }, { t: 1 }], end: 5 }));
+  assert.deepEqual(말넘김자리(말검사(video, ['--컷표', sheet])), [0.5, 1]);
+  // PCM 앞에 무음을 붙이지 않고 오디오 패킷의 재생 시각만 늦춘다. 그림의 1초 컷은 같은 자리에 있다.
+  for (const [delay, expected] of [[0.5, [1, 2]], [1.25, [2]]]) {
+    const delayed = path.join(path.dirname(video), `delay-${delay}.mp4`);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-map', '0:v', '-map', '0:a', '-c', 'copy',
+      '-bsf:a', `setts=pts=PTS-STARTPTS+${delay}/TB:dts=DTS-STARTDTS+${delay}/TB`, delayed]);
+    const start = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=start_time', '-of', 'csv=p=0', delayed], { encoding: 'utf8' });
+    assert.equal(Number(start), delay);
+    assert.deepEqual(말넘김자리(말검사(delayed, ['--컷초', '0.5,2'])), expected, `오디오 트랙이 ${delay}초에 시작`);
+  }
+  // 16kHz AAC 한 패킷은 64ms이다. 재생 중 80ms를 비우면 둘째 패킷이 0.064초 대신 0.144초에 온다.
+  const gap = path.join(path.dirname(video), 'gap.mp4');
+  const later = 'gte(PTS*TB\\,0.03)*0.08/TB';
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-map', '0:v', '-map', '0:a', '-c', 'copy',
+    '-bsf:a', `setts=pts=PTS+${later}:dts=DTS+${later}`, gap]);
+  const clock = (file) => 말넘김자리(말검사(file, ['--컷초', '0.375']));
+  assert.deepEqual(clock(video), [0.38, 1]);
+  assert.deepEqual(clock(gap), [1], '0.375초 컷은 실제 말 시작보다 이르다');
+  const gapWords = { source_sha256: 영상지문(gap), words: [{ w: '앞.', s: 0.45, e: 0.9 }, { w: '뒤.', s: 1.1, e: 4.6 }] };
+  const gapFile = path.join(path.dirname(gap), 'gap.words.json');
+  fs.writeFileSync(gapFile, JSON.stringify(gapWords));
+  const uncertain = 말검사(gap);
+  assert.deepEqual(말넘김자리(uncertain), [1]);
+  assert.ok(uncertain.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+  fs.writeFileSync(gapFile, JSON.stringify({ ...gapWords, timebase: 'video' }));
+  const aligned = 말검사(gap);
+  assert.deepEqual(말넘김자리(aligned), []);
+  assert.equal(aligned.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+});
+
+test('말넘김은 32ms 한 칸의 확률 흔들림은 잇고 0.256초 동안 쉰 두 발화는 가른다', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const delayed = path.join(path.dirname(video), 'shifted-vad.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', video, '-map', '0:v', '-map', '0:a', '-c', 'copy',
+    '-bsf:a', 'setts=pts=PTS-STARTPTS+1/TB:dts=DTS-STARTDTS+1/TB', delayed]);
+  const code = [
+    'import importlib.util, sys',
+    'spec = importlib.util.spec_from_file_location("check", sys.argv[1])',
+    'm = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+    `
+import contextlib, io, json, subprocess
+from unittest.mock import Mock, patch
+import numpy as np
+
+# 실제 두 FFmpeg 디코딩 결과가 같을 때만 같은 main 호출의 모델 계산을 한 번으로 줄인다.
+calls = []
+def model(pcm):
+    calls.append(len(pcm))
+    return np.full(len(pcm) // 512, 0.9, dtype=np.float32)
+
+m.load_vad = lambda: (model, None)
+for filename, expected in [(sys.argv[2], 1), (sys.argv[3], 2)]:
+    calls.clear()
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert m.main([filename, "--항목", "말,말넘김", "--json"]) == 0
+    measured = json.loads(output.getvalue())
+    assert [note["항목"] for note in measured["알림"]] == ["말", "말넘김"]
+    assert len(calls) == expected, (filename, calls)
+
+# 길이가 같아도 표본 하나가 다른 입력은 구분하고, 실패한 추론은 같은 입력에서 재시도한다.
+samples = np.zeros(1024, dtype=np.float32)
+unchanged = samples.tobytes()
+samples[-1] = 0.5
+changed = samples.tobytes()
+decoded = [subprocess.CompletedProcess([], 0, data, b"") for data in (unchanged, unchanged, changed, changed, changed)]
+with patch.object(m.subprocess, "run", side_effect=decoded):
+    previous = {}
+    counter = Mock(side_effect=[[0.25], [0.75]])
+    results = []
+    for timeline in (False, True, True):
+        probs, why = m.vad_probs(sys.argv[2], counter, timeline=timeline, previous=previous)
+        assert why is None
+        results.append(probs.tolist())
+    assert results == [[0.25], [0.25], [0.75]] and counter.call_count == 2
+    previous = {}
+    retry = Mock(side_effect=[RuntimeError("test"), [0.5]])
+    probs, why = m.vad_probs(sys.argv[2], retry, previous=previous)
+    assert probs is None and "VAD 실패" in why
+    probs, why = m.vad_probs(sys.argv[2], retry, timeline=True, previous=previous)
+    assert why is None and probs.tolist() == [0.5] and retry.call_count == 2
+`,
+    'crosses = lambda end: bool(m.speech_cut_hits([(0, 24), (24, 48)], 24, [(0.22, end)], "VAD"))',
+    'assert not crosses(1.45) and crosses(1.46)',   // 1초 컷 뒤 정확히 0.45초면 지나가고 넘었을 때만 확인한다.
+    'for quiet in (1, 8):',   // 1초 컷은 31번째 32ms 칸 안에 있다(0.992~1.024초).
+    '    probs = [0.9] * 31 + [0.0] * quiet + [0.9] * 60',
+    '    assert len(m.speech_runs(probs)) == 1',   // 종전 말 표는 0.3초보다 짧은 쉼을 잇는다.
+    '    m.vad_probs = lambda *_args, **_kwargs: (probs, None)',
+    '    assert m.main([sys.argv[2], "--항목", "말,말넘김", "--json"]) == 0',
+  ].join('\n');
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video, delayed], { encoding: 'utf8',
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔' } });
+  assert.equal(r.status, 0, r.stderr);
+  const positions = r.stdout.trim().split(/\r?\n/).map((s) => 말넘김자리(JSON.parse(s)));
+  assert.deepEqual(positions, [[1], []]);
+});
+
+test('받아쓰기 줄의 실제 낱말 끝을 우선하며 같은 영상에서 낱말을 바꿔도 새 판정이 나온다', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const transcript = path.join(path.dirname(video), 'speech.words.json');
+  const digest = 영상지문(video);
+  const word = (start, end, text = 'word') => ({ word: text, start, end });
+  const write = (groups, hash = digest) => fs.writeFileSync(transcript, JSON.stringify({
+    ...(hash ? { source_sha256: hash } : {}),
+    segments: groups.map((words) => ({ start: 0, end: 5, words })),
+  }));
+  // 받아쓰기 줄은 1초 전 끝나고 새 줄은 뒤에서 시작한다. VAD로는 하나로 이어진다.
+  write([[word(0.22, 0.9)], [word(1.1, 4.6)]]);
+  assert.deepEqual(말넘김자리(말검사(video)), []);
+  write([[word(0.22, 0.8, 'Dr.'), word(1.2, 4.6)]]);   // 한 segment 안에서는 약어의 마침표와 0.4초 쉼을 지나 마지막 낱말까지 같은 줄이다.
+  const j = 말검사(video);
+  if (VAD있음) {
+    assert.deepEqual(말넘김자리(j), [1]);
+    assert.match(j.걸림[0].글, /받아쓰기 낱말 시각/);
+    write([[word(0.22, 0.9)], [word(1.1, 4.6)]], null);
+    const unsigned = 말검사(video);
+    assert.deepEqual(말넘김자리(unsigned), [1], '지문 없는 자동 후보가 최신이어도 VAD를 쓴다');
+    assert.ok(unsigned.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+    const previousRender = new Date(fs.statSync(video).mtimeMs - 10000);
+    fs.utimesSync(transcript, previousRender, previousRender);
+    const explicitlySelected = path.join(path.dirname(video), 'final-asr.json');
+    fs.renameSync(transcript, explicitlySelected);
+    const selected = 말검사(video, ['--받아쓰기', explicitlySelected]);
+    assert.deepEqual(말넘김자리(selected), []);
+    assert.equal(selected.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각', '직접 고른 final-asr.json의 segments를 읽는다');
+    const flat = `${video}.words.json`;
+    const words = [{ w: '첫줄.', s: 0.22, e: 0.99 }, { w: '다음줄.', s: 1.01, e: 4.6 }];
+    fs.writeFileSync(flat, JSON.stringify(words));
+    const legacyFlat = 말검사(video, ['--받아쓰기', flat]);
+    assert.deepEqual(말넘김자리(legacyFlat), []);
+    assert.equal(legacyFlat.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+    fs.writeFileSync(flat, JSON.stringify({ source_sha256: digest, words }));
+    const afterPeriod = 말검사(video);
+    assert.deepEqual(말넘김자리(afterPeriod), []);
+    assert.equal(afterPeriod.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+    fs.writeFileSync(flat, JSON.stringify({ source_sha256: digest, words: [{ w: '같은', s: 0.22, e: 0.99 }, { w: '줄.', s: 1.01, e: 4.6 }] }));
+    assert.deepEqual(말넘김자리(말검사(video)), [1]);
+    fs.writeFileSync(flat, `{"source_sha256":"${digest}","words":[{"w":"범위 밖","s":0,"e":${'9'.repeat(400)}}]}`);
+    assert.match(말검사(video).걸림[0].글, /silero VAD/i, '부동소수점으로 바꿀 수 없는 시각도 VAD로 다시 잰다');
+    const twoMeanings = path.join(path.dirname(video), 'two.json');
+    const namedVideo = path.join(path.dirname(video), 'word_segments.mp4');
+    fs.copyFileSync(video, namedVideo);
+    fs.writeFileSync(twoMeanings, JSON.stringify({ words: [word(0.3, 0.7)], word_segments: [word(0.6, 2)] }));
+    for (const [format, hits] of [['단일', []], ['모음', [1]]]) {
+      const result = 말검사(namedVideo, ['--받아쓰기', twoMeanings, '--받아쓰기형식', format]);
+      assert.deepEqual(말넘김자리(result), hits, format);
+      assert.equal(result.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+    }
+    const wordsVideo = path.join(path.dirname(video), 'words.mp4');
+    fs.copyFileSync(video, wordsVideo);
+    fs.writeFileSync(twoMeanings, JSON.stringify({ source: 'other.mp4', words: [word(0.3, 0.7)], take: [word(2, 3)] }));
+    const conflict = 말검사(wordsVideo, ['--받아쓰기', twoMeanings, '--받아쓰기형식', '모음']);
+    assert.deepEqual(말넘김자리(conflict), [1], '다른 원본의 짧은 어절을 버리고 실제 발화가 넘는 컷을 짚는다');
+    assert.match(conflict.걸림[0].글, /silero VAD/i);
+    assert.ok(conflict.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+    const isolated = path.join(path.dirname(video), 'scope');
+    fs.mkdirSync(isolated);
+    const clip = path.join(isolated, 'text.mp4');
+    fs.copyFileSync(video, clip);
+    const ambiguous = path.join(isolated, 'legacy.json');
+    fs.writeFileSync(ambiguous, JSON.stringify({
+      segments: [{ text: '앞', start: 0.1, end: 0.2 }, { word: null, text: '끝', words: null }],
+      words: [word(0.3, 0.7)],
+    }));
+    const layoutResult = 말검사(clip, ['--받아쓰기', ambiguous]);
+    fs.writeFileSync(path.join(isolated, 'text.words.json'), JSON.stringify({
+      source: 'text.mp4', source_sha256: digest, timebase: 'unknown', text: { timebase: 'video', words: [word(0.3, 0.7)] },
+    }));
+    const bindingResult = 말검사(clip);
+    for (const result of [layoutResult, bindingResult]) {
+      assert.deepEqual(말넘김자리(result), [1], '소유나 시간 기준이 불분명하면 실제 발화가 넘는 1초 컷을 짚는다');
+      assert.match(result.걸림[0].글, /silero VAD/i);
+      assert.ok(result.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+    }
+  } else {
+    assert.deepEqual(말넘김자리(j), []);
+    assert.match(j.알림.find((n) => n.항목 === '말').못잼, /말넘김/);
+  }
+  // 이미 VAD·낱말 결과가 캐시에 있어도 패키지를 못 부르는 환경이면 같은 알림 한 줄만 남는다.
+  const noPackage = 'import runpy, sys; sys.modules["faster_whisper.vad"] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name="__main__")';
+  const missing = spawnSync(py, ['-I', '-X', 'utf8', '-c', noPackage, tool, video, '--항목', '말넘김', '--json'],
+    { encoding: 'utf8', env: { ...process.env, SYNK_검사이력: '끔', SYNK_말시각: '' } });
+  assert.equal(missing.status, 0, missing.stderr);
+  const skipped = lastJson(missing.stdout);
+  assert.deepEqual(말넘김자리(skipped), []);
+  assert.deepEqual(skipped.알림.map((n) => n.항목), ['말']);
+  assert.match(skipped.알림[0].못잼, /faster-whisper VAD.*말넘김/);
+});
+
+test('여러 판의 낱말을 모은 파일에서 영상 이름, 개별 낱말 기록, 실제 영상 바이트로 대응을 확인한다', { skip: 없음 }, (t) => {
+  const original = 말영상(t);
+  const replacement = 말영상(t, 2);
+  const tracks = path.join(path.dirname(original), 'tracks.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-itsoffset', '1.25', '-i', original,
+    '-map', '0:v:0', '-map', '0:a:0', '-map', '1:a:0', '-c', 'copy', tracks]);
+  const aligned = path.join(path.dirname(original), 'aligned.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-map', '0:v', '-map', '0:a', '-map', '0:a', '-c', 'copy', aligned]);
+  const lateDir = path.join(path.dirname(original), 'late');
+  fs.mkdirSync(lateDir);
+  const delayed = path.join(lateDir, 'text.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-itsoffset', '0.5', '-i', original,
+    '-map', '0:v:0', '-map', '1:a:0', '-c', 'copy', delayed]);
+  const code = [
+    'import hashlib, importlib.util, json, os, shutil, sys',
+    'from pathlib import Path',
+    'spec = importlib.util.spec_from_file_location("check", sys.argv[1])',
+    'm = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+    // 이 시험의 여러 JSON이 같은 합성 음성 바이트를 공유한다. 각 바이트·트랙 조합의 첫 검사는 실제 FFmpeg로 한다.
+    'probe_clock = m.audio_matches_video_clock',
+    'clocks = {}',
+    'def cached_clock(media, stream_index=None):',
+    '    key = (hashlib.sha256(Path(media).read_bytes()).digest(), stream_index)',
+    '    if key not in clocks:',
+    '        clocks[key] = probe_clock(media, stream_index)',
+    '    return clocks[key]',
+    'm.audio_matches_video_clock = cached_clock',
+    'video = Path(sys.argv[2]).with_name("segments.mp4"); shutil.copyfile(sys.argv[2], video)',
+    'path = video.with_name("final-asr.json")',
+    'entry = {"segments": [{"words": [{"word": "Dr.", "start": 0.2, "end": 0.8}, {"word": "Kim", "start": 1.2, "end": 4.6}]}]}',
+    'book = {video.stem: entry, "other.mp4": {"segments": []}}',
+    'save = lambda: path.write_text(json.dumps(book), encoding="utf-8")',
+    'read = lambda explicit=None: m.transcript_runs(video, explicit, 5)',
+    'save(); expected = [[0.2, 4.6]]',
+    'assert not read()[0] and read()[1], "지문 없는 최초 자동 연결을 거부한다"',
+    'assert read(path)[0] == expected, "지문 없는 옛 자료도 명시적으로 선택할 수 있다"',
+    'entry["source_sha256"] = hashlib.sha256(video.read_bytes()).hexdigest(); save()',
+    'assert read()[0] == expected, "segments라는 이름의 영상을 집계 자료에서 찾고, 약어 뒤까지 한 줄로 잰다"',
+    'scene = video.with_name("scene.mp4"); shutil.copyfile(video, scene)',
+    'flat = [{"w": "다른 줄.", "s": 0.3, "e": 0.7}]',
+    'book["words"] = flat; book[scene.name] = {**entry, "words": flat}; save()',
+    'assert read()[0] == expected, "형제 words 배열이 있어도 segments.mp4의 낱말을 고른다"',
+    'assert m.transcript_runs(scene, None, 5)[0] == expected, "scene.mp4 한 항목에 segments와 words가 모두 있으면 구조화된 줄을 고른다"',
+    'unlisted = video.with_name("unlisted.mp4"); shutil.copyfile(video, unlisted)',
+    'assert not m.transcript_runs(unlisted, path, 5)[0], "모음을 명시해도 없는 판에 형제 words 배열을 적용하지 않는다"',
+    'single = path.with_name("single.json"); single.write_text(json.dumps({"words": flat}), encoding="utf-8")',
+    'assert m.transcript_runs(unlisted, single, 5)[0] == [[0.3, 0.7]], "직접 지정한 단일 낱말 파일은 읽는다"',
+    'def selected(media, data):',
+    '    single.write_text(json.dumps(data), encoding="utf-8")',
+    '    return m.transcript_runs(media, single, 5)[0]',
+    'for key in ("source", "source_sha256", "timebase"):',
+    '    media = video.with_name(key + ".mp4"); shutil.copyfile(video, media)',
+    '    assert selected(media, {**entry, "source": media.name, "timebase": "video"}) == expected, key',
+    'for empty in ([], [{"text": "낱말 시각 없음"}]):',
+    '    assert selected(scene, {**entry, "segments": empty, "words": flat}) == [[0.3, 0.7]], "쓸 낱말이 없는 segments 다음에는 같은 자료의 words를 쓴다"',
+    'assert not selected(unlisted, {"other.mp4": flat, "words": flat}), "다른 판의 flat 목록만 있는 모음을 단일 자료로 오인하지 않는다"',
+    `
+words_video = video.with_name("words.mp4")
+shutil.copyfile(sys.argv[3], words_video)
+flat_times = [[0.3, 0.7]]
+other_words = [{"word": "다음.", "start": 0.6, "end": 2.0}]
+other_times = [[0.6, 2.0]]
+untimed = {"word": "시각 없음"}
+partial = [{"words": [entry["segments"][0]["words"][0], untimed]}]
+root_words = {"source_sha256": hashlib.sha256(words_video.read_bytes()).hexdigest(), "words": flat}
+mixed = {**root_words, scene.name: entry}
+reserved = {"segments": other_words, "words": flat}
+legacy = {"source": scene.name, "segments": entry["segments"], "word_segments": other_words, "timebase": "video"}
+cases = [
+    ("혼합 파일에서 해당 판 이름을 우선", scene, mixed, True, expected),
+    ("혼합 파일의 루트 지문에 해당하는 판", words_video, mixed, True, flat_times),
+    ("루트의 source가 다른 영상이어도 이름 맞는 하위 판을 사용", scene, {**mixed, "source": words_video.name}, True, expected),
+    ("혼합 파일의 없는 판은 어느 쪽도 쓰지 않음", unlisted, mixed, False, []),
+    ("명시한 옛 WhisperX의 보조 어절보다 구조화된 줄 우선", scene, legacy, False, expected),
+    ("원본 이름을 안 쓰는 옛 WhisperX도 명시하면 구조화된 줄 사용", scene, {k: v for k, v in legacy.items() if k != "source"}, False, expected),
+    ("지문 없는 옛 WhisperX는 자동 사용 안 함", scene, legacy, True, []),
+    ("segments라는 판에 대응하는 평평한 낱말", video, reserved, False, other_times, "모음"),
+    ("words라는 판에 대응하는 평평한 낱말", words_video, reserved, False, flat_times, "모음"),
+    ("예약 키만 있는 모음에서 없는 판의 명시 선택 거부", unlisted, reserved, False, [], "모음"),
+    ("구간 안 어절에 시각이 없으면 같은 자료의 유효한 words 사용", scene,
+     {**entry, "segments": [{"words": [{"word": "시각 없음"}]}], "words": other_words}, True, other_times),
+    ("옛 WhisperX 구간에 시각이 없으면 명시한 자료의 word_segments 사용", scene,
+     {**legacy, "segments": [{"text": "시각 없음"}]}, False, other_times),
+    ("유효한 words와 word_segments가 같이 있으면 words 우선", scene,
+     {**legacy, "segments": [], "words": flat}, False, flat_times),
+    ("유효한 구간과 words가 같이 있으면 줄의 마지막 어절까지 사용", scene,
+     {**entry, "words": other_words}, True, expected),
+    ("대체 낱말이 없으면 구간에서 실제 시각을 아는 어절만 사용", scene,
+     {**entry, "segments": partial}, True, [[0.2, 0.8]]),
+    ("구간의 일부 어절에만 시각이 있으면 완전한 flat을 우선", scene,
+     {**entry, "segments": partial, "words": other_words}, True, other_times),
+    ("양쪽 모두 한 어절만 잴 수 있으면 구조화된 줄을 고르고 다른 목록과 합치지 않음", scene,
+     {**entry, "segments": partial, "words": [untimed, *other_words]}, True, [[0.2, 0.8]]),
+]
+failures = []
+def check_case(description, media, payload, source, automatic, want, layout="자동", duration=5):
+    source.write_text(json.dumps(payload), encoding="utf-8")
+    actual, reason = m.transcript_runs(media, None if automatic else source, duration, layout=layout)
+    if actual != want:
+        failures.append(f"{description} ({source.name}): {actual!r} != {want!r} ({reason})")
+    return actual, reason
+
+for description, media, payload, automatic, want, *layout in cases:
+    check_case(description, media, payload, path if automatic else single, automatic, want, *layout)
+
+word_segments_video = video.with_name("word_segments.mp4")
+take = video.with_name("take.mp4")
+for media in (word_segments_video, take):
+    shutil.copyfile(video, media)
+flat_titles = {"words": flat, "word_segments": other_words}
+text_words = [{"text": "말", "start": 0.6, "end": 2.0}]
+pause_words = [{"word": "먼저", "start": 0.6, "end": 1.1}, {"word": "다음", "start": 1.46, "end": 2.0}]
+structured_book = {"segments": [{"words": text_words}], "words": text_words, take.name: {"words": flat}}
+three_titles = {"segments": text_words, "words": flat, "word_segments": [{"text": "끝", "start": 2.1, "end": 2.5}]}
+file_cases = [
+    ("두 편 모음에서 words 판 선택", words_video, flat_titles, flat_times, "모음"),
+    ("두 편 모음에서 word_segments 판 선택", word_segments_video, flat_titles, other_times, "모음"),
+    ("두 편 모음에 없는 판 거부", unlisted, flat_titles, []),
+    ("명시한 단일 words 읽기", scene, {"words": flat}, flat_times),
+    ("빈 segments 다음 같은 단일 자료의 words 읽기", scene, {"segments": [], "words": flat}, flat_times),
+    ("text/start/end 배열을 확장자 없는 판명으로 찾음", take, {take.stem: text_words}, other_times),
+    ("text/start/end 배열을 전체 파일명으로 찾음", take, {take.name: text_words}, other_times),
+    ("원본을 식별한 단일 자료에서는 두 별칭 중 words 우선", scene, {"source": scene.name, **flat_titles}, flat_times),
+    ("구조화된 옛 WhisperX에서는 보조 배열보다 구간 우선", scene,
+     {"segments": entry["segments"], "word_segments": other_words}, expected),
+    ("구조화된 낱말과 함께 있는 장 제목 시각은 구간 선택을 바꾸지 않음", scene,
+     {"segments": entry["segments"], "chapters": text_words}, expected),
+    ("쉼의 시각 목록은 같은 자료의 words를 가리지 않음", scene,
+     {"words": pause_words, "pauses": [{"start": 1.1, "end": 1.46}]}, [[0.6, 1.1], [1.46, 2.0]]),
+    ("비어 있는 word_segments가 유효한 words를 가리지 않음", scene, {"words": flat, "word_segments": []}, flat_times),
+    ("비어 있는 words 다음 유효한 word_segments 읽기", scene, {"words": [], "word_segments": other_words}, other_times),
+    ("최상위 구간의 보조 words를 words 편에 빌려주지 않음", words_video, structured_book, []),
+    ("최상위 보조 words가 있어도 실제로 등록된 판은 읽음", take, structured_book, flat_times),
+    ("세 예약 키 모음에서 timed text인 segments 판 선택", video, three_titles, other_times, "모음"),
+    ("세 예약 키 모음에서 words 판 선택", words_video, three_titles, flat_times, "모음"),
+    ("세 예약 키 모음에서 word_segments 판 선택", word_segments_video, three_titles, [[2.1, 2.5]], "모음"),
+    ("세 예약 키 모음에서 미등록 영상에 형제의 words를 빌려주지 않음", unlisted, three_titles, []),
+]
+for blank in ({"text": " ", "words": []}, {"text": " "}):
+    file_cases.append((f"공백 구간 {blank!r} 뒤 0.36초 쉬는 한 줄 보존", scene,
+                       {"segments": [blank, {"words": pause_words}], "words": pause_words}, [[0.6, 2.0]]))
+for description, media, payload, want, *layout in file_cases:
+    for source in (path.with_name("shared.json"), path):
+        check_case(description, media, payload, source, False, want, *layout)
+
+foreign = {"source": "other.mp4", "words": flat, take.stem: other_words}
+foreign_hash = {"source_sha256": "0" * 64, "words": flat, take.stem: other_words}
+owned = {**foreign, "source": words_video.name, "source_sha256": root_words["source_sha256"]}
+unsigned = {"words": flat, "word_segments": [untimed]}
+short_text = [{"text": "짧게", "start": 0.3, "end": 0.7}]
+by_stem = {"segments": [{"words": short_text}], "words": short_text, take.stem: other_words}
+partly_timed = {**three_titles, "segments": [*text_words, {"text": "끝"}]}
+verbose = {"text": "말", "language": "ko", "duration": 5, "words": other_words,
+           "segments": [{"id": 0, "seek": 0, "text": "말", "start": 0.2, "end": 2.5, "tokens": [1]}]}
+identity_cases = [
+    ("강제 모음에서도 다른 원본의 예약 필드는 가져오지 않음", words_video, foreign, "모음", []),
+    ("다른 지문을 가진 원본의 예약 필드 거부", words_video, foreign_hash, "모음", []),
+    ("부모의 원본 이름과 지문이 모두 일치하는 예약 필드는 읽음", words_video, owned, "모음", flat_times),
+    ("예약 필드의 부모가 선언한 시각 기준도 확인", words_video, {**owned, "timebase": "unknown"}, "모음", []),
+    ("다른 루트에 있어도 독립된 편 이름은 읽음", take, foreign, "모음", other_times),
+    ("예약명 영상도 전체 파일명에 직접 등록한 자료는 읽음", words_video,
+     {**foreign_hash, words_video.name: {"words": other_words}}, "모음", other_times),
+    ("예약명 stem도 별도 전사 객체에서 자기 출처를 밝히면 읽음", words_video,
+     {**foreign, "words": {"source": words_video.name, "words": other_words}}, "모음", other_times),
+    ("동명 편의 어절이 모두 미정렬이면 형제 배열을 읽지 않음", word_segments_video, unsigned, "자동", []),
+    ("모음을 지정하면 미정렬 형제가 있어도 자신의 유효한 배열은 읽음", words_video, unsigned, "모음", flat_times),
+    ("미정렬 편이 포함된 모음의 미등록 영상은 거부", unlisted, unsigned, "자동", []),
+    ("정확한 stem이 최상위 구조화된 줄보다 우선", take, by_stem, "자동", other_times),
+    ("형제의 stem과 나란한 최상위 words는 words 판이 아님", words_video, by_stem, "자동", []),
+    ("형제 stem이 있는 자료의 루트를 미등록 영상에 쓰지 않음", unlisted, by_stem, "자동", []),
+    ("자기 stem에 시각 없는 어절만 있으면 유효한 루트로 넘어가지 않음", take,
+     {**by_stem, take.stem: [untimed]}, "자동", []),
+    ("source가 현재 영상이어도 정확한 이름의 미정렬 항목을 루트로 대체하지 않음", take,
+     {**by_stem, "source": take.name, take.stem: [untimed]}, "자동", []),
+    ("세 예약 키 중 일부만 정렬된 segments 판의 실제 어절은 보존", video, partly_timed, "모음", other_times),
+    ("segments의 미정렬 어절로 word_segments 판 소유자가 바뀌지 않음", word_segments_video, partly_timed, "모음", [[2.1, 2.5]]),
+    ("세 예약 키에 정렬되지 않은 어절이 섞여도 미등록 영상은 거부", unlisted, partly_timed, "자동", []),
+    ("verbose_json 단일 전사에서 구간 설명과 구별되는 최상위 낱말 시각 사용", scene, verbose, "자동", other_times),
+    ("정확한 파일명 값이 null이면 같은 이름의 stem도 읽지 않음", take,
+     {**by_stem, take.name: None}, "자동", []),
+    ("등록된 일반 stem 값이 null이면 최상위 구간을 읽지 않음", take,
+     {**by_stem, take.stem: None}, "자동", []),
+    ("등록된 예약명 값이 null이면 형제 words를 읽지 않음", word_segments_video,
+     {"words": flat, "word_segments": None}, "자동", []),
+    ("빈 지문을 선언한 예약 배열을 강제 모음에서도 거부", words_video,
+     {"words": flat, "source_sha256": ""}, "모음", []),
+    ("이름 아래에 직접 등록한 구간 배열은 긴 쉼 뒤 낱말까지 한 줄로 보존", take,
+     {take.stem: [{"words": pause_words}], "words": flat}, "자동", [[0.6, 2.0]]),
+    ("verbose 전사에 비발화 시각 목록이 있어도 낱말을 보존", scene,
+     {**verbose, "nonspeech_sections": [{"start": 2.6, "end": 3.0}]}, "자동", other_times),
+    ("verbose 전사에 빈 경고 목록이 있어도 낱말을 보존", scene,
+     {**verbose, "warnings": []}, "자동", other_times),
+    ("편 이름 아래의 구간 시각을 낱말 시각으로 쓰지 않음", take,
+     {take.stem: verbose["segments"]}, "자동", []),
+    ("같은 구간 배열을 segments로 감싸도 어절이 없으면 낱말 시각 없음", take,
+     {take.stem: {"segments": verbose["segments"]}}, "자동", []),
+]
+for description, media, payload, layout, want in identity_cases:
+    check_case(description, media, payload, single, False, want, layout)
+
+speakers_video = video.with_name("speakers.mp4")
+text_video = video.with_name("text.mp4")
+for media in (speakers_video, text_video):
+    shutil.copyfile(video, media)
+null_words = [{"text": "미정렬", "words": None}, *short_text]
+token_word = {"word": "끝", "text": "끝", "start": None, "end": None, "tokens": [1]}
+token_titles = {**three_titles, "segments": [*text_words, token_word]}
+speaker_labels = {"source": speakers_video.name, "speakers": {"SPEAKER_00": "화자"}, "words": other_words}
+text_titles = {"text": other_words, "words": flat}
+section_titles = {"segments": [{"words": flat}], "words": other_words}
+metadata_cases = [
+    ("낱말 값이 null인 옛 구간과 함께 직접 제공한 최상위 낱말", scene,
+     {"segments": null_words, "words": other_words}, "단일", other_times),
+    ("낱말 값이 null인 구간에 대체 낱말도 없으면 시각 없음", scene, {"segments": null_words}, "자동", []),
+    ("미정렬 어절의 토큰이 있어도 미등록 편은 거부", unlisted, token_titles, "자동", []),
+    ("토큰이 있는 미정렬 어절 옆에서 해당 편의 정렬된 어절만 사용", video, token_titles, "모음", other_times),
+    ("영상 이름과 같은 화자 이름표가 있어도 원본의 낱말 사용", speakers_video, speaker_labels, "자동", other_times),
+    ("같은 이름이 독립된 하위 전사 객체이면 그 낱말 사용", speakers_video,
+     {**speaker_labels, "speakers": {"source": speakers_video.name, "words": flat}}, "자동", flat_times),
+    ("text라는 편에는 그 편의 낱말을 사용", text_video, text_titles, "자동", other_times),
+    ("text라는 편이 포함된 모음의 미등록 편은 거부", unlisted, text_titles, "자동", []),
+    ("시작과 끝 시각만 있는 컷 목록은 최상위 낱말을 가리지 않음", scene,
+     {"words": other_words, "cuts": [{"start": 0, "end": 1}]}, "자동", other_times),
+    ("일반 이름 아래에 어절과 시각이 있으면 독립 편으로 선택", take,
+     {"words": flat, take.stem: other_words}, "자동", other_times),
+    ("모음으로 지정하면 segments 편의 구조와 독립인 words 편 선택", words_video, section_titles, "모음", other_times),
+    ("같은 바이트를 단일로 지정하면 최상위 구간의 낱말 사용", words_video, section_titles, "단일", flat_times),
+    ("해석할 수 없는 부모 시각 기준을 미정렬 형제가 가리지 않음", words_video,
+     {**unsigned, "timebase": "unknown"}, "모음", []),
+    ("부모 시각 기준이 영상이면 해당 편의 낱말 시각 사용", words_video,
+     {**unsigned, "timebase": "video"}, "모음", flat_times),
+    ("speakers 이름 아래 실제 낱말 배열이면 speakers 편이 소유", speakers_video,
+     {"words": flat, "speakers": other_words}, "자동", other_times),
+    ("낱말을 가진 speakers 편이 있는 모음에서 미등록 편은 거부", unlisted,
+     {"words": flat, "speakers": other_words}, "자동", []),
+    ("빈 일반 편 항목도 형제 words를 미등록 편에 허용하지 않음", unlisted,
+     {"words": flat, take.stem: []}, "자동", []),
+]
+for description, media, payload, layout, want in metadata_cases:
+    actual, reason = check_case(description, media, payload, single, False, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 낱말 시각과 제외 사유 조합이 잘못됨 ({actual}, {reason})")
+    if media == unlisted and not actual and "--받아쓰기형식" not in (reason or ""):
+        failures.append(f"{description}: 판을 선택할 수 없을 때 형식 지정 안내가 없음 ({reason})")
+
+cuts_video = video.with_name("cuts.mp4")
+take_02 = video.with_name("take_02.mp4")
+for media in (cuts_video, take_02):
+    shutil.copyfile(video, media)
+text_binding = {"source": text_video.name, "text": flat, "words": flat}
+null_tail = {"segments": [{"word": "앞", "start": 0.1, "end": 0.2}, {"text": "끝", "words": None}], "words": flat}
+token_timing = [{"text": "이어지는", "tokens": [1], "start": 0.6, "end": 2.0}]
+speaker_child = {"source": speakers_video.name, "words": None}
+cuts_parent = {"source": "other.mp4", "words": flat}
+section_header = {"text": "앞말과 뒷말", "language": "ko", "duration": 5, "source": video.name,
+                  "segments": [{"text": "앞말과 뒷말", "start": 0.6, "end": 2.0}]}
+marker = {"segments": [{"word": None, "words": other_words}], "words": flat, "word_segments": [{"word": "끝", "start": 2.1, "end": 2.5}]}
+clock_only = {take_02.stem: [{"start": 0.6, "end": 2.0}], "words": flat}
+field_cases = [
+    ("원본과 이름이 겹치는 text 배열의 부모 시계가 맞지 않으면 거부", text_video,
+     {**text_binding, "timebase": "unknown"}, "자동", []),
+    ("원본과 이름이 겹치는 text 배열의 부모 시계가 영상이면 허용", text_video,
+     {**text_binding, "timebase": "video"}, "자동", flat_times),
+    ("실제 어절 뒤 null 구간 하나가 있어도 형제 시각을 미등록 편에 주지 않음", unlisted, null_tail, "자동", []),
+    ("모음에서 같은 배열의 주인에게는 실제 어절의 시각을 보존", video, null_tail, "모음", [[0.1, 0.2]]),
+    ("words 안에서 text와 tokens로 기록한 어절은 그 시각을 사용", scene,
+     {"source": scene.name, "words": token_timing}, "자동", other_times),
+    ("segments 안에서 text와 tokens만 가진 구간의 양끝을 어절로 쓰지 않음", scene,
+     {"source": scene.name, "segments": token_timing}, "자동", []),
+    ("자기 원본을 선언한 화자명 편에 시각이 없으면 형제 words를 차단", speakers_video,
+     {"speakers": speaker_child, "words": flat}, "자동", []),
+    ("자기 원본을 선언한 화자명 편에 유효한 단어가 있으면 사용", speakers_video,
+     {"speakers": {**speaker_child, "words": other_words}, "words": flat}, "자동", other_times),
+    ("타 원본 아래 컷이라는 이름에 직접 등록한 어절은 독립 편에 속함", cuts_video,
+     {**cuts_parent, "cuts": other_words}, "자동", other_times),
+    ("타 원본의 컷 목록에 위치만 있으면 cuts 편에 쓰지 않음", cuts_video,
+     {**cuts_parent, "cuts": [{"start": 0.6, "end": 2.0}]}, "자동", []),
+    ("모음으로 지정해도 소유자가 있는 verbose 구간 설명을 어절로 읽지 않음", video, section_header, "모음", []),
+    ("같은 verbose 구간 안에 어절이 있으면 구간 전체가 아닌 어절의 시각만 사용", video,
+     {**section_header, "segments": [{"text": "앞말과 뒷말", "start": 0.2, "end": 2.5, "words": other_words}]}, "모음", other_times),
+    ("빈 word 표시와 함께 실제 어절 배열이 든 단일 구간은 보존", scene, marker, "자동", other_times),
+    ("빈 word 표시 없이도 동일한 단일 구간의 어절 사용", scene,
+     {**marker, "segments": [{"words": other_words}]}, "자동", other_times),
+    ("낱말 글이 생략된 옛 편명별 시각을 정확한 이름으로 조회", take_02, clock_only, "자동", other_times),
+    ("글 없는 시각이 등록된 편의 형제 words를 미등록 편에 적용하지 않음", unlisted, clock_only, "자동", []),
+]
+for description, media, payload, layout, want in field_cases:
+    actual, reason = check_case(description, media, payload, single, False, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 시각과 제외 사유가 함께 맞아야 함 ({actual}, {reason})")
+
+owner_cases = []
+def ownership(description, media, data, want, layout="자동", *, discover=False):
+    owner_cases.append((description, media, data, layout, discover, want))
+
+# 같은 바이트가 한 편의 대체 어절 목록일 수도 있고, 별칭과 같은 이름을 쓰는 편들의 모음일 수도 있다.
+for layout, want in [("자동", []), ("단일", flat_times), ("모음", other_times)]:
+    ownership("두 별칭과 편 이름이 겹침 / " + layout, word_segments_video, flat_titles, want, layout)
+first_word = {"text": "앞", "start": 0.1, "end": 0.2}
+bad_rows = [{"word": None, "text": "끝", "words": None}, {"word": None, "text": "끝", "tokens": [1]}]
+variants = [("기본", [first_word])]
+for i, bad in enumerate(bad_rows):
+    variants.extend([(f"손상행 {i} 먼저", [bad, first_word]), (f"손상행 {i} 나중", [first_word, bad])])
+for label, rows in variants:
+    ambiguous = {"segments": rows, "words": flat}
+    for layout, want in [("자동", []), ("단일", flat_times), ("모음", [[0.1, 0.2]])]:
+        ownership(label + " / 등록 편 / " + layout, video, ambiguous, want, layout)
+    ownership(label + " / 미등록 편", scene, ambiguous, [])
+    ownership(label + " / 미등록 편 / 모음", scene, ambiguous, [], "모음")
+
+nested = {"words": other_words}
+for label, rows in [("기본", [nested]), ("미정렬 행 먼저", [untimed, nested]), ("미정렬 행 나중", [nested, untimed])]:
+    payload = {"segments": rows, "words": other_words}
+    ownership("실제 구간과 독립 어절 표지 / " + label, scene, payload, other_times if len(rows) == 1 else [])
+    ownership("단일 전사로 지정한 실제 구간 안의 어절 / " + label, scene, payload, other_times, "단일")
+section_only = {"text": "앞말과 뒷말", "words": None, "start": 0.6, "end": 2.0}
+for label, payload in [("최상위 배열", [section_only]), ("words", {"words": [section_only]}),
+                       ("segments", {"segments": [section_only]})]:
+    ownership("미정렬 구간 자체의 시각 제외 / " + label, scene, payload, [], "단일")
+ownership("words 안에 미정렬 구간이 있어도 별도 어절은 보존", scene, {"words": [section_only, *flat]}, flat_times, "단일")
+ownership("출처가 null인 화자 이름표가 있어도 verbose 문서의 낱말 사용", scene,
+          {**verbose, "speakers": {"source": None, "SPEAKER_00": "화자"}}, other_times)
+for key, annotation, separate in [
+    ("scenes", [{"start": 0, "end": 4, "title": "장"}], flat),
+    ("metadata", {"source": "upload"}, {"source": "metadata.mp4", "words": flat}),
+]:
+    for layout, want in [("자동", other_times), ("단일", other_times), ("모음", [])]:
+        ownership(key + " / 부가 정보가 붙은 단일 자료 / " + layout, scene, {"words": other_words, key: annotation}, want, layout)
+    named = video.with_name(key + ".mp4")
+    shutil.copyfile(video, named)
+    ownership(key + " / 별도 전사에 등록한 영상", named, {"words": other_words, key: separate}, flat_times)
+    ownership(key + " / 별도 전사에 없는 영상", scene, {"words": other_words, key: separate}, [])
+
+for media in (text_video, words_video):
+    digest = hashlib.sha256(media.read_bytes()).hexdigest()
+    parent = {"source": media.name, "source_sha256": digest, "timebase": "unknown"}
+    child = {"timebase": "video", "words": flat}
+    for label, fields in [("자체 출처 없음", {}), ("자체 출처 null", {"source": None}),
+                          ("자체 지문 없는 이름만", {"source": media.name})]:
+        ownership(media.stem + " / 부모 지문과 자식 시계 혼합 거부 / " + label, media,
+                  {**parent, media.stem: {**child, **fields}}, [], discover=True)
+    signed = {**child, "source": media.name, "source_sha256": digest}
+    ownership(media.stem + " / 같은 원본의 지문이 있어도 충돌하는 시계는 거부", media,
+              {**parent, media.stem: signed}, [], discover=True)
+    ownership(media.stem + " / 같은 원본과 같은 시각 기준", media,
+              {**parent, "timebase": "video", media.stem: signed}, flat_times, discover=True)
+    ownership(media.stem + " / 다른 원본 아래 온전히 식별된 독립 자료", media,
+              {"source": "elsewhere.mp4", "timebase": "unknown", media.stem: signed}, flat_times, discover=True)
+    ownership(media.stem + " / 빈 부모 원본 표시는 다른 원본이라는 증거가 아님", media,
+              {"source": None, "timebase": "unknown", media.stem: signed}, [], discover=True)
+ownership("출처가 null이어도 명시한 자료에서 부모의 부적합한 시계를 지울 수 없음", text_video,
+          {"source": text_video.name, "timebase": "unknown", "text": {"source": None, "words": flat}}, [])
+ownership("직접 지정한 부모의 PCM 시계에서 자식이 선언한 정상 트랙만 대조", text_video,
+          {"source": text_video.name, "timebase": "pcm", "text": {"audio_stream_index": 1, "words": flat}}, flat_times)
+early = {"word": "먼저.", "start": 0.1, "end": 0.2}
+for label, rows, want in [
+    ("빈 구간 먼저", [{"words": []}, *other_words], other_times),
+    ("빈 구간 나중", [*other_words, {"words": []}], other_times),
+    ("평평한 어절 먼저", [early, {"words": other_words}], [[0.1, 0.2], [0.6, 2.0]]),
+    ("하위 어절 구간 먼저", [{"words": other_words}, early], [[0.6, 2.0], [0.1, 0.2]]),
+]:
+    ownership("편 이름 아래 섞인 구간과 어절을 모두 보존 / " + label, take, {take.stem: rows}, want)
+for description, media, payload, layout, discover, want in owner_cases:
+    actual, reason = check_case(description, media, payload, path if discover else single, discover, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+
+audio_video = video.with_name("audio.mp4")
+shutil.copyfile(video, audio_video)
+audio_doc = {"source_sha256": hashlib.sha256(audio_video.read_bytes()).hexdigest(), "words": other_words}
+media_cases = [
+    ("영상명 audio와 겹치는 표본율·채널 메타데이터", audio_video,
+     {**audio_doc, "audio": {"sample_rate": 16000, "channels": 1}}, "자동", True, other_times),
+    ("영상명 audio와 겹치는 숫자 메타데이터", audio_video,
+     {**audio_doc, "audio": 16000}, "자동", True, other_times),
+    ("audio에 실제 하위 전사와 영상 지문을 둔 경우", audio_video,
+     {**audio_doc, "audio": {**audio_doc, "words": flat}}, "자동", True, flat_times),
+]
+for kind, extra in [("non_speech", {}), ("speaker_turn", {"speaker": "SPEAKER_00", "text": "화자"})]:
+    nonword = {"type": kind, "start": 0.6, "end": 2, **extra}
+    media_cases.extend([
+        (kind + " / 이름별 모음의 구간", take, {take.stem: [nonword]}, "모음", False, []),
+        (kind + " / 단일 words 안의 구간", scene, {"words": [nonword]}, "단일", False, []),
+        (kind + " / 정상 어절과 함께 있는 구간", take,
+         {take.stem: [{**nonword, "word": "구간"}, {"type": "word", "word": "말", "start": 0.3, "end": 0.7}]},
+         "자동", False, flat_times),
+    ])
+if os.name == "nt":
+    scene_hash = hashlib.sha256(scene.read_bytes()).hexdigest()
+    signed_scene = {"source": scene.name, "source_sha256": scene_hash, "timebase": "video", "words": other_words}
+    parent_clock = {"source": scene.name.upper(), "source_sha256": scene_hash, "timebase": "unknown"}
+    media_cases.append(("Windows / 대문자 원본 이름과 현재 지문", scene,
+                        {**signed_scene, "source": scene.name.upper()}, "자동", True, other_times))
+    for key in (scene.name, scene.stem):
+        media_cases.extend([
+            ("Windows / 대문자 편명 " + key, scene, {key.upper(): signed_scene}, "자동", True, other_times),
+            ("Windows / 같은 원본의 부모 시계와 충돌 / " + key, scene,
+             {**parent_clock, key: signed_scene}, "자동", True, []),
+        ])
+        for layout in ("자동", "모음"):
+            media_cases.append(("Windows / 대소문자만 다른 두 편명 / " + key + " / " + layout, scene,
+                                {key: signed_scene, key.upper(): {**signed_scene, "words": flat}}, layout, False, []))
+late_text = Path(sys.argv[6])
+late_words = late_text.with_name("words.mp4")
+shutil.copyfile(late_text, late_words)
+for media in (late_text, late_words):
+    signed_child = {"source_sha256": hashlib.sha256(media.read_bytes()).hexdigest(), "words": flat}
+    for label, child, want in [("지문만 있는 자식", signed_child, []),
+                               ("자기 지문과 시계를 함께 선언한 자식", {**signed_child, "timebase": "video"}, flat_times)]:
+        media_cases.append((media.stem + " / 실제 0.5초 지연 음성 / " + label, media,
+                            {"timebase": "video", media.stem: child}, "자동", True, want))
+
+# 구간과 평평한 어절이 모두 있는 segments는 단일 전사와 동명 편을 구분할 수 없다.
+for inside in (False, True):
+    interval = [0.6, 2.0] if inside else [2.2, 2.5]
+    subgroup = {"words": [{"word": "계속", "start": interval[0], "end": interval[1]}]}
+    label = "범위 안" if inside else "범위 밖"
+    bundle = {"segments": [early, subgroup], "words": flat}
+    for layout, media, want in [
+        ("자동", unlisted, []), ("자동", video, []), ("모음", unlisted, []),
+        ("모음", video, [[0.1, 0.2], interval] if inside else [[0.1, 0.2]]),
+        ("단일", unlisted, [interval] if inside else flat_times),
+    ]:
+        media_cases.append((label + " 하위 어절과 평평한 어절 / " + media.stem + " / " + layout,
+                            media, bundle, layout, False, want, 2.1))
+scenes_video = video.with_name("scenes.mp4")
+grouped_scenes = {"scenes": [{"words": other_words}], "words": flat}
+named_without_words = {"take": {"source": take.name, "text": "시각 없는 대사"}, "words": flat}
+media_cases.extend([
+    ("scenes 편의 구간 안에 명시된 실제 어절 사용", scenes_video, grouped_scenes, "자동", False, other_times),
+    ("scenes 편에 등록된 구간이 있어도 미등록 편에 최상위 words를 주지 않음", unlisted, grouped_scenes, "자동", False, []),
+    ("자기 원본을 밝힌 편에 낱말이 없으면 그 편의 시각 없음", take, named_without_words, "자동", False, []),
+    ("시각 없는 편이 원본을 밝힌 모음이면 미등록 편에 형제 words 사용 금지", unlisted, named_without_words, "자동", False, []),
+    ("명시적으로 정렬된 낱말에 비어 있는 하위 words 표지가 있어도 시각을 사용", scene,
+     {"words": [{"word": "계속", "words": None, "start": 0.6, "end": 2}]}, "단일", False, other_times),
+    ("명시된 어절 다음 미정렬 구간 행을 덧붙여도 그 어절 시각은 보존", scene,
+     {"words": [early, section_only]}, "단일", False, [[0.1, 0.2]]),
+    ("구간 안의 실제 어절은 이름 미지정 비발화 시각표가 함께 있어도 유효", scene,
+     {"segments": [{"words": pause_words}], "silences": [{"start": 1.1, "end": 1.46}]}, "자동", False, other_times),
+])
+scene_hash = hashlib.sha256(scene.read_bytes()).hexdigest()
+scope = {"source": scene.name, "source_sha256": scene_hash, "timebase": "video", "audio_stream_index": 1}
+for form in ("어절", "구간"):
+    for label, claims, want in [
+        ("자체 선언 없음", {}, flat_times), ("일치하는 선언", scope, flat_times),
+        ("다른 원본", {"source": "other.mp4"}, []), ("다른 지문", {"source_sha256": "0" * 64}, []),
+        ("다른 시간 기준", {"timebase": "pcm"}, []), ("다른 음성 트랙", {"audio_stream_index": 2}, []),
+    ]:
+        row = {**claims, **flat[0]} if form == "어절" else {**claims, "words": flat}
+        media_cases.append(("선택한 원본의 하위 " + form + " / " + label, scene, {**scope, "words": [row]}, "자동", True, want))
+for label, declaration in [("다른 원본", {"source": "other.mp4"}), ("다른 시계", {"timebase": "unknown"})]:
+    bundle = {"segments": [{**early, **declaration}, {"words": other_words}], "words": flat}
+    media_cases.extend([
+        ("독립 어절의 " + label + " 선언이 형식 모호성을 없애지 않음", unlisted, bundle, "자동", False, []),
+        ("모음 선택 후 " + label + " 어절 처리", video, bundle, "모음", False,
+         other_times if "source" in declaration else []),
+    ])
+late_digest = hashlib.sha256(late_text.read_bytes()).hexdigest()
+video_track = {"source_sha256": late_digest, "timebase": "video", "audio_stream_index": 1}
+for track, want in [(1, other_times), (2, [])]:
+    media_cases.append((f"지연 영상에서 원본의 영상 시계에 어절이 트랙 {track}만 선언", late_text,
+                        {**video_track, "words": [{**other_words[0], "audio_stream_index": track}]}, "자동", True, want))
+attested = {"source_sha256": late_digest, "timebase": "video"}
+for form, signed_row, sibling in [
+    ("구간", {**attested, "words": other_words}, {"words": flat}),
+    ("어절", {**attested, **other_words[0]}, flat[0]),
+]:
+    for label, rows, want in [
+        ("자체 지문과 시계", [signed_row], other_times), ("지문 없는 형제만", [sibling], []),
+        ("같은 원본의 시각 불명 어절 먼저", [sibling, signed_row], []), ("같은 원본의 시각 불명 어절 나중", [signed_row, sibling], []),
+    ]:
+        media_cases.append(("지연 영상·상위에는 지문만 선언 / " + form + " / " + label, late_text,
+                            {"source_sha256": late_digest, "words": rows}, "자동", True, want))
+media_cases.extend([
+    ("원본 이름과 표본율만 있는 metadata는 별도 전사가 아님", scene,
+     {"words": other_words, "metadata": {"source": scene.name, "sample_rate": 16000}}, "자동", False, other_times),
+    ("현재 영상 이름과 원본·채널 수만 있는 audio 설정은 루트 낱말 보존", audio_video,
+     {**audio_doc, "audio": {"source": audio_video.name, "channels": 1}}, "자동", True, other_times),
+])
+for description, media, payload, layout, discover, want, *duration in media_cases:
+    source = media.with_suffix(".words.json") if discover else single
+    actual, reason = check_case(description, media, payload, source, discover, want, layout, *duration)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+
+known_short = {"source_sha256": late_digest, "timebase": "video", "word": "앞", "start": 0.1, "end": 0.3}
+unchecked = {"word": "계속", "start": 0.5, "end": 1.6}
+short_times = [[0.1, 0.3]]
+clock_cases = []
+for form in ("어절", "구간"):
+    for label, claims, speech, want in [
+        ("같은 원본, 시각 불명", {}, True, []),
+        ("같은 원본, 알 수 없는 시각 선언", {"source": late_text.name, "timebase": "unknown"}, True, []),
+        ("다른 영상 이름", {"source": "elsewhere.mp4"}, True, short_times),
+        ("다른 원본 지문", {"source_sha256": "0" * 64}, True, short_times),
+        ("비발화 표지", {"timebase": "unknown"}, False, short_times),
+    ]:
+        item = unchecked if speech else {"type": "non_speech", "start": 0.5, "end": 1.6}
+        piece = {**claims, **item} if form == "어절" else {**claims, "words": [item]}
+        for order, rows in [("먼저", [piece, known_short]), ("나중", [known_short, piece])]:
+            clock_cases.append((form + " / " + label + " / " + order, late_text,
+                                {"source_sha256": late_digest, "words": rows}, "자동", True, want))
+    bare = unchecked if form == "어절" else {"words": [unchecked]}
+    clock_cases.append((form + " / 원본 표시 없는 포장에 미확인 발화가 남으면 음성으로 확인", late_text,
+                        {"words": [known_short, bare]}, "자동", True, []))
+multi = Path(sys.argv[4])
+clock_cases.extend([
+    ("명시한 모음의 video 시계를 현재 편에 적용", late_text,
+     {"timebase": "video", late_text.name: {"words": other_words}}, "모음", False, other_times),
+    ("명시한 모음의 정상 PCM 트랙만 대조", multi,
+     {"timebase": "pcm", "audio_stream_index": 1, multi.name: {"words": other_words}}, "모음", False, other_times),
+    ("명시한 모음의 실제로 밀린 PCM 트랙은 거부", multi,
+     {"timebase": "pcm", "audio_stream_index": 2, multi.name: {"words": other_words}}, "모음", False, []),
+    ("같은 부모 지문과 video 기준 아래 자식도 같은 지문이면 사용", late_text,
+     {"source_sha256": late_digest, "timebase": "video", late_text.name: {"source_sha256": late_digest, "words": other_words}},
+     "자동", True, other_times),
+    ("부모만 지문을 보장하면 자동 발견한 독립 자식은 거부", late_text,
+     {"source_sha256": late_digest, "timebase": "video", late_text.name: {"words": other_words}}, "자동", True, []),
+    ("다른 부모 지문에서 video 기준만 가져올 수 없음", late_text,
+     {"source_sha256": "0" * 64, "timebase": "video", late_text.name: {"source_sha256": late_digest, "words": other_words}},
+     "자동", True, []),
+])
+for kind, want in [("segment", other_times), ("utterance", other_times), ("non_speech", [])]:
+    clock_cases.append((kind + " / 구간의 종류에 따라 내부 어절을 사용", scene,
+                        {"segments": [{"type": kind, "words": other_words}]}, "단일", False, want))
+for label, evidence, want in [("부모 지문만", {}, []), ("자체 지문과 영상 시계", {"source_sha256": late_digest}, other_times)]:
+    clock_cases.append(("지연 음성의 자동 하위 전사 / " + label, late_text,
+                        {"source_sha256": late_digest, late_text.stem: {**evidence, "timebase": "video", "words": other_words}},
+                        "자동", True, want))
+
+# 제목·화자·파일 원본을 설명하는 메타데이터와 실제 이름별 전사를 같은 입력 형식에서 대조한다.
+timing_book = {"segments": [{"words": flat}], take.stem: [{"start": 0.6, "end": 2.0}]}
+text_book = {"segments": [{"words": flat}], take.stem: {"text": "시각 없는 대사"}}
+clock_cases.extend([
+    ("구간 모음에서 편명 아래 시각 전용 어절 선택", take, timing_book, "자동", False, other_times),
+    ("시각 전용 편을 가진 모음에서 미등록 편은 거부", unlisted, timing_book, "자동", False, []),
+    ("시각 전용 편과 구간을 단일로 명시하면 최상위 구간 사용", unlisted, timing_book, "단일", False, flat_times),
+    ("시각 없는 대사를 담은 자기 이름의 항목을 최상위 구간으로 대체하지 않음", take, text_book, "자동", False, []),
+    ("같은 자료를 단일로 직접 지정하면 최상위 구간 사용", take, text_book, "단일", False, flat_times),
+    ("장면 제목의 문자열 키워드는 별도 전사가 아님", scene,
+     {"words": other_words, "scenes": [{"title": "도입", "words": ["인사"]}]}, "자동", False, other_times),
+    ("장면 항목 안의 시각 있는 낱말은 실제 전사", scenes_video,
+     {"words": flat, "scenes": [{"title": "도입", "words": other_words}]}, "자동", False, other_times),
+    ("원본 이름만 담은 audio 메타데이터는 루트 어절 유지", scene,
+     {"words": other_words, "audio": {"source": scene.name}}, "자동", False, other_times),
+    ("실제 audio 편의 원본 이름과 어절 배열이 있으면 독립 전사", audio_video,
+     {"words": flat, "audio": {"source": audio_video.name, "words": other_words}}, "자동", False, other_times),
+])
+multi_hash = hashlib.sha256(multi.read_bytes()).hexdigest()
+for track, want in [(1, other_times), (2, [])]:
+    child = {"source_sha256": multi_hash, "timebase": "pcm", "audio_stream_index": track, "words": other_words}
+    clock_cases.append((f"범위를 좁힌 PCM 선언 / 실제 트랙 {track}", multi,
+                        {"timebase": "pcm", multi.name: child}, "자동", True, want))
+scope_video = {"source_sha256": late_digest, "timebase": "video"}
+for label, declaration, want in [
+    ("같은 이름과 시계를 반복", {"source": late_text.name, "timebase": "video"}, other_times),
+    ("다른 원본 이름을 선언", {"source": "other.mp4", "timebase": "video"}, []),
+    ("일치하는 이름에 다른 시계 선언", {"source": late_text.name, "timebase": "pcm"}, []),
+]:
+    clock_cases.append(("검증된 루트 안의 어절 / " + label, late_text,
+                        {**scope_video, "words": [{**other_words[0], **declaration}]}, "자동", True, want))
+timing_row = {"start": 0.6, "end": 2.0, **scope_video}
+for label, row, want in [("어절 시각", timing_row, other_times),
+                         ("같은 시각의 비발화 표지", {**timing_row, "type": "non_speech"}, [])]:
+    clock_cases.append(("words 안의 자체 지문과 시계가 있는 글 없는 행 / " + label, late_text,
+                        {**scope_video, "words": [row]}, "자동", True, want))
+for label, flagged in [
+    ("끝 시각 null", {"word": "미정렬", "start": 0.1, "end": None}),
+    ("글만 있는 w", {"w": "미정렬"}),
+    ("시각 없는 어절과 토큰", {"word": "미정렬", "tokens": [1]}),
+]:
+    mixed = {"segments": [flagged, {"words": other_words}], "words": flat}
+    clock_cases.extend([
+        (label + " / 자동은 미등록 영상의 형식을 추측하지 않음", unlisted, mixed, "자동", False, []),
+        (label + " / 예약 필드와 동명인 영상도 자동 추측 금지", video, mixed, "자동", False, []),
+        (label + " / 단일 지정은 정상 하위 어절을 사용", scene, mixed, "단일", False, other_times),
+        (label + " / 모음 지정은 해당 편의 실제 어절만 사용", video, mixed, "모음", False, other_times),
+        (label + " / 모음 지정은 다른 편의 독립 시각 사용", words_video, mixed, "모음", False, flat_times),
+        (label + " / 원본 이름을 명시한 단일 문서는 자동 선택 가능", scene,
+         {**mixed, "source": scene.name}, "자동", False, other_times),
+        (label + " / 원본 지문을 명시한 단일 문서 자동 탐색", scene,
+         {**mixed, "source_sha256": hashlib.sha256(scene.read_bytes()).hexdigest()}, "자동", True, other_times),
+    ])
+for description, media, payload, layout, discover, want in clock_cases:
+    source_file = media.with_suffix(".words.json") if discover else single
+    actual, reason = check_case(description, media, payload, source_file, discover, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+
+partial_cases = []
+elsewhere_hash = hashlib.sha256(take.read_bytes()).hexdigest()
+for form in ("어절", "구간"):
+    for label, extra, want in [
+        ("소유와 시계 미확인", unchecked, []),
+        ("같은 시작 시각·긴 미확인 발화", {**unchecked, "start": known_short["start"]}, []),
+        ("시계를 알 수 없는 발화", {**unchecked, "timebase": "unknown"}, []),
+        ("다른 원본 지문", {**unchecked, "source_sha256": elsewhere_hash}, short_times),
+        ("비발화 시간표", {"type": "non_speech", "start": 0.5, "end": 1.6}, short_times),
+        ("시각이 비어 있는 단어", {"word": "계속"}, short_times),
+    ]:
+        piece = extra if form == "어절" else {"words": [extra]}
+        for order, rows in [("앞", [piece, known_short]), ("뒤", [known_short, piece])]:
+            for discover in (False, True):
+                mode = "자동 탐색" if discover else "직접 지정"
+                partial_cases.append((form + " / " + label + " / " + order + " / " + mode, late_text,
+                                      {"words": rows}, "자동", discover, want))
+owner_only = {take.stem: {"source": take.name}, "segments": [{"words": flat}]}
+audio_text = {audio_video.stem: text_words, "words": flat}
+prompted = {"words": other_words, "prompt": {"type": "prompt", "text": "회의 용어"}}
+partial_cases.extend([
+    ("자기 이름 아래 source만 남은 편을 루트 구간으로 대체하지 않음", take, owner_only, "자동", False, []),
+    ("자기 이름과 어절이 함께 있는 편 사용", take,
+     {**owner_only, take.stem: {"source": take.name, "words": other_words}}, "자동", False, other_times),
+    ("audio 편의 text/start/end 배열 선택", audio_video, audio_text, "자동", False, other_times),
+    ("audio 편이 있는 모음에서 미등록 영상에 루트 words를 쓰지 않음", unlisted, audio_text, "자동", False, []),
+    ("audio 편 모음을 단일로 지정하면 최상위 words 사용", audio_video, audio_text, "단일", False, flat_times),
+    ("외부 전사용 prompt의 설명은 루트 어절을 가리지 않음", scene, prompted, "자동", False, other_times),
+    ("prompt가 붙은 전사를 단일로 지정해도 같은 어절 사용", scene, prompted, "단일", False, other_times),
+])
+for parent_base in ("video", "pcm"):
+    for word_track, want in [(1, flat_times), (2, [])]:
+        short_word = {**flat[0], "timebase": parent_base, "audio_stream_index": word_track}
+        partial_cases.append((f"{parent_base} 부모와 자기 트랙 1 선언에 하위 트랙 {word_track}", multi,
+                              {"timebase": parent_base, multi.name: {"audio_stream_index": 1, "words": [short_word]}},
+                              "모음", False, want))
+    for child_track, want in [(1, other_times), (2, [] if parent_base == "pcm" else other_times)]:
+        partial_cases.append((f"{parent_base} 부모 아래 트랙 {child_track}만 선언한 자식", multi,
+                              {"timebase": parent_base, multi.name: {"audio_stream_index": child_track, "words": other_words}},
+                              "모음", False, want))
+for root, discover in [({"source_sha256": late_digest}, True), ({}, True), ({"source_sha256": late_digest}, False)]:
+    kind = ("같은 지문" if root else "지문 없음") + (" / 자동" if discover else " / 명시")
+    alternatives = {"segments": [{"words": [known_short, unchecked]}], **root}
+    verified_long = {**unchecked, "source_sha256": late_digest, "timebase": "video"}
+    partial_cases.extend([
+        ("짧은 대체표가 긴 미확인 발화를 가리지 못함 / " + kind, late_text,
+         {**alternatives, "words": [known_short]}, "자동", discover, []),
+        ("두 발화를 모두 검증한 대체표 / " + kind, late_text,
+         {**alternatives, "words": [known_short, verified_long]}, "자동", discover, [[0.1, 1.6]]),
+    ])
+repeat_short = {**known_short, "word": "네"}
+repeat_long = {**unchecked, "word": "네"}
+partial_cases.extend([
+    ("두 번 말한 네를 한 번만 담은 대체표는 긴 발화를 덮지 못함", late_text,
+     {"source_sha256": late_digest, "segments": [{"words": [repeat_short, repeat_long]}], "words": [repeat_short]},
+     "자동", True, []),
+    ("짧은 정상 구간이 먼저 있어도 뒤의 words에서 긴 미확인 발화를 찾음", late_text,
+     {"source_sha256": late_digest, "segments": [{"words": [known_short]}], "words": [known_short, unchecked]},
+     "자동", True, []),
+])
+for description, media, payload, layout, discover, want in partial_cases:
+    source_file = media.with_suffix(".words.json") if discover else single
+    actual, reason = check_case(description, media, payload, source_file, discover, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+
+binding_cases = []
+take_hash = hashlib.sha256(take.read_bytes()).hexdigest()
+for label, entry_binding in [
+    ("원본 이름만", {"source": take.name}),
+    ("원본 이름과 길이", {"source": take.name, "duration": 5.0}),
+    ("원본 이름과 언어", {"source": take.name, "language": "ko"}),
+    ("원본 지문만", {"source_sha256": take_hash}),
+    ("원본 지문과 길이", {"source_sha256": take_hash, "duration": 5.0}),
+]:
+    book_item = {take.stem: entry_binding, "segments": [{"words": flat}]}
+    binding_cases.extend([
+        (label + " / 어절 없는 자기 편은 음성으로 확인", take, book_item, "자동", []),
+        (label + " / 미등록 편에 루트 구간을 빌려주지 않음", unlisted, book_item, "자동", []),
+        (label + " / 단일로 직접 선택한 루트 구간", unlisted, book_item, "단일", flat_times),
+        (label + " / 자기 편의 실제 어절이 있으면 해당 시각 사용", take,
+         {**book_item, take.stem: {**entry_binding, "words": other_words}}, "자동", other_times),
+    ])
+binding_cases.extend([
+    ("audio 이름의 영상에 붙은 표본율·채널 수는 전사 소유를 바꾸지 않음", audio_video,
+     {"source": audio_video.name, "words": other_words, "audio": {"sample_rate": 16000, "channels": 1}}, "자동", other_times),
+    ("별도 오디오 설정이 현재 영상의 원본 이름만 담아도 루트 사용", scene,
+     {"words": other_words, "audio": {"source": scene.name}}, "자동", other_times),
+    ("metadata의 오디오 원본과 표본율은 루트 어절 보존", scene,
+     {"words": other_words, "metadata": {"source": scene.name, "sample_rate": 16000}}, "자동", other_times),
+])
+if os.name == "nt":
+    for label, title, owner in [("둘 다 혼합 대소문자", "TaKe", "TaKe.Mp4"),
+                                ("키만 대문자", "TAKE", take.name), ("원본만 대문자", take.stem, take.name.upper())]:
+        record = {"source": owner}
+        only_source = {title: record, "segments": [{"words": flat}]}
+        binding_cases.extend([
+            (label + " / 원본 이름뿐인 편도 일치", take, only_source, "자동", []),
+            (label + " / 미등록 영상은 거부", unlisted, only_source, "자동", []),
+            (label + " / 실제 어절이 있는 같은 편은 읽음", take,
+             {**only_source, title: {**record, "words": other_words}}, "자동", other_times),
+        ])
+for key in (take.stem, take.name):
+    for label, claims in [("speech 본문", {"type": "speech", "text": "계속"}), ("원본 이름만", {})]:
+        named_speech = {key: {"source": take.name, **claims}, "segments": [{"words": flat}]}
+        binding_cases.extend([
+            (key + " / " + label + " / 자기 편", take, named_speech, "자동", []),
+            (key + " / " + label + " / 미등록 편", unlisted, named_speech, "자동", []),
+            (key + " / " + label + " / 같은 자료를 단일로 명시", take, named_speech, "단일", flat_times),
+        ])
+typed_without_source = {take.stem: {"type": "speech", "text": "계속"}, "segments": [{"words": flat}]}
+binding_cases.extend([
+    ("원본명 없이 speech를 선언한 편 / 자기 시각 없음", take, typed_without_source, "자동", []),
+    ("원본명 없이 speech를 선언한 편 / 미등록 영상", unlisted, typed_without_source, "자동", []),
+    ("원본명 없이 speech를 선언한 편 / 자기 낱말", take,
+     {**typed_without_source, take.stem: {**typed_without_source[take.stem], "words": other_words}}, "자동", other_times),
+])
+unverified_yes = {**unchecked, "word": "네"}
+for label, start, end, want in [
+    ("같은 글자, 다른 발화 시각", 0.35, 0.48, []),
+    ("같은 글자, 같은 발화 시각", 0.5, 1.6, [[0.1, 1.6]]),
+]:
+    verified_yes = {"word": "네", "source_sha256": late_digest, "timebase": "video", "start": start, "end": end}
+    binding_cases.append((label + " / 긴 미확인 발화의 대체표", late_text,
+                          {"source_sha256": late_digest, "segments": [{"words": [known_short, unverified_yes]}],
+                           "words": [known_short, verified_yes]}, "자동", want))
+for description, media, payload, layout, want in binding_cases:
+    actual, reason = check_case(description, media, payload, single, False, want, layout)
+    if bool(actual) == bool(reason):
+        failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+prompt_video = take.with_name("prompt.mp4")
+shutil.copyfile(take, prompt_video)
+unlisted_title = take.with_name("unlisted-title.mp4")
+shutil.copyfile(sys.argv[3], unlisted_title)
+root_segments = {"segments": [{"words": flat}]}
+prompt_title = {**root_segments, "prompt": {"source": prompt_video.name}}
+provenance = {"source": take.name, "source_sha256": take_hash}
+prompt_settings = {"type": "prompt", "source": take.name, "text": "회의 용어"}
+title_cases = [
+    ("prompt 편의 시각이 비어 있어도 다른 어절을 빌리지 않음", prompt_video, prompt_title, "자동", []),
+    ("prompt 편이 든 모음의 미등록 영상", unlisted_title, prompt_title, "자동", []),
+    ("prompt 편이 든 파일을 단일로 직접 지정", prompt_video, prompt_title, "단일", flat_times),
+    ("prompt 편의 독립적인 낱말", prompt_video,
+     {**root_segments, "prompt": {"source": prompt_video.name, "source_sha256": take_hash, "words": other_words}},
+     "자동", other_times),
+    ("편 이름 아래 명시된 prompt 설정은 루트 어절을 보존", take,
+     {**root_segments, take.stem: prompt_settings}, "자동", flat_times),
+    ("prompt 편의 이름 아래 명시한 prompt 설정도 루트 어절을 보존", prompt_video,
+     {**root_segments, "prompt": {**prompt_settings, "source": prompt_video.name}}, "자동", flat_times),
+    ("원본명과 지문을 담은 provenance는 편 소유자가 아님", take,
+     {**root_segments, "provenance": provenance}, "자동", flat_times),
+    ("이름별 지문과 길이만 있는 편은 자기 시각이 없으면 음성으로 확인", take,
+     {**root_segments, take.stem: {"source_sha256": take_hash, "duration": 5}}, "자동", []),
+    ("이름별 지문과 길이만 있는 편이 미등록 영상에 시각을 빌려주지 않음", unlisted_title,
+     {**root_segments, take.stem: {"source_sha256": take_hash, "duration": 5}}, "자동", []),
+    ("원본 이력 옆에 현재 편의 실제 발화가 있으면 해당 편의 시각", take,
+     {**root_segments, "provenance": provenance,
+      take.stem: {**provenance, "type": "speech", "words": other_words}}, "자동", other_times),
+]
+for description, media, payload, layout, want in title_cases:
+    # 자동 발견에는 현재 영상 지문을 요구한다. 직접 고른 파일에서도 같은 소유 규칙을 적용한다.
+    for discover in ([False, True] if layout == "자동" else [False]):
+        source_file = media.with_suffix(".words.json") if discover else single
+        supplied = {**payload, "source_sha256": take_hash} if discover else payload
+        actual, reason = check_case(description, media, supplied, source_file, discover, want, layout)
+        if bool(actual) == bool(reason):
+            failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+
+old_name = "draft.mp4"
+old_binding = {"source": old_name, "source_sha256": take_hash, "timebase": "video"}
+old_word = {**other_words[0], "source": old_name}
+wrong_hash = hashlib.sha256(unlisted_title.read_bytes()).hexdigest()
+rename_cases = []
+for key in (take.stem, take.name):
+    for label, entry_data, want in [
+        ("자기 전사의 시각 없음", old_binding, []),
+        ("낱말 시각 있음", {**old_binding, "words": other_words}, other_times),
+        ("하위 줄과 어절도 원래 이름 반복", {**old_binding, "segments": [{"source": old_name, "words": [old_word]}]}, other_times),
+        ("다른 원본명 어절 제외", {**old_binding, "words": [old_word, {**flat[0], "source": "elsewhere.mp4"}]}, other_times),
+        ("다른 지문 어절 제외", {**old_binding, "words": [old_word, {**flat[0], "source_sha256": wrong_hash}]}, other_times),
+        ("자기 항목의 지문이 다른 영상", {**old_binding, "source_sha256": wrong_hash, "words": other_words}, []),
+        ("자기 항목에 옛 이름만 있고 지문 없음", {"source": old_name, "words": other_words}, []),
+        ("자기 항목의 시계 불명", {**old_binding, "timebase": "unknown", "words": other_words}, []),
+    ]:
+        payload = {**root_segments, "source_sha256": take_hash, key: entry_data}
+        rename_cases.append((key + " / " + label, payload, "자동", want))
+    named = {**root_segments, "source_sha256": take_hash, key: old_binding}
+    rename_cases.extend([
+        (key + " / 직접 선택한 단일 자료", named, "단일", flat_times),
+        (key + " / 명시한 모음의 현재 편에 시각 없음", named, "모음", []),
+        (key + " / 명시한 모음에서 현재 편의 이전 이름 반복", {**named, key: {**old_binding, "words": [old_word]}},
+         "모음", other_times),
+    ])
+rename_cases.append(("다른 이름의 provenance 이력은 편이 아님",
+                     {**root_segments, "source_sha256": take_hash, "provenance": old_binding}, "자동", flat_times))
+for description, payload, layout, want in rename_cases:
+    for discover in ([False, True] if layout == "자동" else [False]):
+        source_file = take.with_suffix(".words.json") if discover else single
+        actual, reason = check_case(description, take, payload, source_file, discover, want, layout)
+        if bool(actual) == bool(reason):
+            failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+alias_clock_cases = []
+for key in (late_text.stem, late_text.name):
+    for label, parent, child, want in [
+        ("옛 루트의 영상 시계에는 독립 지문 없음", {}, {}, []),
+        ("옛 루트도 동일 영상 바이트 보증", {"source_sha256": late_digest}, {}, other_times),
+        ("옛 루트의 지문은 다른 영상", {"source_sha256": take_hash}, {}, []),
+        ("현재 편이 자신의 영상 시계 직접 선언", {}, {"timebase": "video"}, other_times),
+    ]:
+        payload = {"source": old_name, "timebase": "video", **parent,
+                   key: {"source": old_name, "source_sha256": late_digest, "words": other_words, **child}}
+        alias_clock_cases.append((key + " / " + label, payload, want))
+for description, payload, want in alias_clock_cases:
+    for discover in (False, True):
+        source_file = late_text.with_suffix(".words.json") if discover else single
+        actual, reason = check_case(description, late_text, payload, source_file, discover, want)
+        if bool(actual) == bool(reason):
+            failures.append(f"{description}: 실제 시각 또는 제외 사유가 있어야 함 ({actual}, {reason})")
+save()
+assert not failures, "\\n".join(failures)
+# 같은 바이트를 읽어도 요청자가 지정한 형식에 따라 사용할 수 있는 시각이 다르다.
+single.write_text(json.dumps(flat_titles), encoding="utf-8")
+for layout, media, want in [
+    ("자동", unlisted, []), ("단일", unlisted, flat_times), ("모음", unlisted, []),
+    ("단일", word_segments_video, flat_times), ("모음", word_segments_video, other_times),
+]:
+    actual, reason = m.transcript_runs(media, single, 5, layout=layout)
+    assert actual == want, (layout, media.name, actual, want, reason)
+`,
+    'tracks = Path(sys.argv[4]); timing = {"words": flat, "source_sha256": hashlib.sha256(tracks.read_bytes()).hexdigest()}',
+    'assert not selected(tracks, timing), "원본 음성 트랙을 모르면 재생 시각이 서로 다른 두 트랙 중 하나를 짐작하지 않는다"',
+    'assert selected(tracks, {**timing, "audio_stream_index": 1}) == [[0.3, 0.7]], "영상 시계에 맞는 첫 음성 트랙을 지정했다"',
+    'assert not selected(tracks, {**timing, "audio_stream_index": 2}), "늦게 시작하는 둘째 음성 트랙의 PCM 시각은 맞지 않는다"',
+    'aligned = Path(sys.argv[5]); timing["source_sha256"] = hashlib.sha256(aligned.read_bytes()).hexdigest()',
+    'assert selected(aligned, timing) == [[0.3, 0.7]], "두 음성 트랙이 모두 영상 시계에 맞으면 트랙을 지정하지 않아도 된다"',
+    'later = path.stat().st_mtime + 10; os.utime(video, (later, later))',
+    'assert read()[0] == expected, "시각만 바뀐 같은 영상에는 원래 낱말을 쓴다"',
+    'shutil.copyfile(sys.argv[3], video)',
+    'book["other.mp4"] = {"segments": [{"text": "다른 판만 갱신"}]}; save(); os.utime(path, (later + 10, later + 10))',
+    'assert not read()[0] and read()[1], "모음의 다른 판을 갱신해도 옛 낱말의 지문은 새 영상과 다르다"',
+    'assert not read(path)[0] and read(path)[1], "명시한 자료도 선언된 지문이 틀리면 사용하지 않는다"',
+  ].join('\n');
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-', tool, original, replacement, tracks, aligned, delayed], { encoding: 'utf8', input: code });
+  if (VAD있음) {
+    fs.writeFileSync(path.join(lateDir, 'text.words.json'), JSON.stringify({
+      timebase: 'video', text: { source_sha256: 영상지문(delayed), words: [{ word: '다른', start: 0.3, end: 0.7 }] },
+    }));
+    const clockFallback = 말검사(delayed);
+    assert.deepEqual(말넘김자리(clockFallback), [1], '지문 없는 부모의 시계를 빌리지 않고 지연 음성에서 실제 1초 컷을 짚는다');
+    assert.match(clockFallback.걸림[0].글, /silero VAD/i);
+    const currentHash = 영상지문(delayed);
+    const known = { word: '앞', start: 0.1, end: 0.3, source_sha256: currentHash, timebase: 'video' };
+    const crosses = { word: '계속', start: 0.5, end: 1.6 };
+    const partSidecar = path.join(lateDir, 'text.words.json');
+    fs.writeFileSync(partSidecar, JSON.stringify({ source_sha256: currentHash, words: [known, crosses] }));
+    const sameSource = 말검사(delayed);
+    fs.writeFileSync(partSidecar, JSON.stringify({ source_sha256: currentHash, words: [known, { ...crosses, source: 'elsewhere.mp4' }] }));
+    const otherSource = 말검사(delayed);
+    assert.deepEqual(말넘김자리(sameSource), [1], '같은 영상의 긴 발화가 미확인이면 짧은 어절만으로 통과시키지 않는다');
+    assert.match(sameSource.걸림[0].글, /silero VAD/i);
+    assert.ok(sameSource.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+    assert.deepEqual(말넘김자리(otherSource), [], '다른 영상의 긴 발화를 제외하고 이 영상의 검증된 짧은 어절을 사용한다');
+    assert.equal(otherSource.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+    const missingRoot = [];
+    for (const [owner, longWord] of [['출처 미상', crosses], ['다른 영상', { ...crosses, source_sha256: 영상지문(original) }]]) {
+      fs.writeFileSync(partSidecar, JSON.stringify({ words: [known, longWord] }));
+      for (const [choice, args] of [['자동', []], ['명시', ['--받아쓰기', partSidecar]]]) {
+        const result = 말검사(delayed, args);
+        const note = result.알림.find((n) => n.항목 === '말넘김');
+        missingRoot.push({ owner, choice, cuts: 말넘김자리(result), source: note.근거, reason: note.낱말제외사유 });
+      }
+    }
+    for (const { owner, choice, cuts, source, reason } of missingRoot) {
+      const label = owner + ' / ' + choice;
+      if (owner === '출처 미상') {
+        assert.deepEqual(cuts, [1], label);
+        assert.match(source, /silero VAD/i, label);
+        assert.ok(reason, label);
+      } else {
+        assert.deepEqual(cuts, [], label);
+        assert.equal(source, '받아쓰기 낱말 시각', label);
+      }
+    }
+    const repeatedWord = [];
+    for (const [label, start, end] of [['다른 시각', 0.35, 0.48], ['같은 시각', 0.5, 1.6]]) {
+      const unverifiedYes = { ...crosses, word: '네' };
+      const verifiedYes = { word: '네', start, end, source_sha256: currentHash, timebase: 'video' };
+      fs.writeFileSync(partSidecar, JSON.stringify({
+        source_sha256: currentHash, segments: [{ words: [known, unverifiedYes] }], words: [known, verifiedYes],
+      }));
+      const result = 말검사(delayed);
+      repeatedWord.push({ label, cuts: 말넘김자리(result), evidence: result.알림.find((n) => n.항목 === '말넘김').근거,
+        hitSource: result.걸림.find((h) => h.항목 === '말넘김')?.값.근거 });
+    }
+    // 오디오 PTS만 1.2초 늦춘다. PCM 시각 1.3~2.4초의 발화는 영상 시각으로 2.5~3.6초이다.
+    const shifted = path.join(lateDir, 'shifted.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-map', '0:v', '-map', '0:a', '-c', 'copy',
+      '-bsf:a', 'setts=pts=PTS-STARTPTS+1.2/TB:dts=DTS-STARTDTS+1.2/TB', shifted]);
+    const start = execFileSync('ffprobe', ['-v', 'error', '-select_streams', 'a:0', '-show_entries', 'stream=start_time',
+      '-of', 'csv=p=0', shifted], { encoding: 'utf8' });
+    assert.equal(Number(start), 1.2);
+    const shiftedHash = 영상지문(shifted);
+    const shiftedWords = path.join(lateDir, 'shifted.words.json');
+    const verified = { word: '네', start: 1.3, end: 2.4, source_sha256: shiftedHash, timebase: 'video' };
+    const shiftArgs = ['--컷초', '1.75,3'];
+    const shiftedResults = [];
+    for (const clock of ['video', 'pcm', 'unknown']) {
+      const root = { source_sha256: shiftedHash, words: [verified] };
+      if (clock !== 'video') root.segments = [{ words: [{ ...verified, timebase: clock }] }];
+      fs.writeFileSync(shiftedWords, JSON.stringify(root));
+      const result = 말검사(shifted, shiftArgs);
+      shiftedResults.push({ clock, evidence: result.알림.find((n) => n.항목 === '말넘김').근거,
+        hits: result.걸림.filter((h) => h.항목 === '말넘김').map((h) => [h.초, h.값.근거]) });
+    }
+    for (const { clock, evidence, hits } of shiftedResults) {
+      const transcriptHit = [1.75, '받아쓰기 낱말 시각'];
+      assert.deepEqual(hits, clock === 'video' ? [transcriptHit] : [transcriptHit, [3, 'silero VAD v6']], clock);
+      assert.match(evidence, /받아쓰기 낱말 시각/);
+      if (clock !== 'video') assert.match(evidence, /silero VAD/i, clock);
+    }
+    // 같은 입력은 보완한 3초 걸림까지 캐시한다. 응답의 근거와 다시 읽었음을 함께 확인한다.
+    const cachedArgs = ['-I', '-X', 'utf8', tool, shifted, '--항목', '말넘김', ...shiftArgs];
+    const cacheOptions = { encoding: 'utf8', env: { ...process.env, SYNK_검사이력: '끔', SYNK_말시각: '', SYNK_최종본캐시: '' } };
+    execFileSync(py, cachedArgs, cacheOptions);
+    const cached = execFileSync(py, cachedArgs, cacheOptions);
+    assert.match(cached, /같은 영상의 앞 결과/);
+    assert.match(cached, /3(?:\.0+)?초[^\n]*silero VAD/i);
+    assert.deepEqual(repeatedWord.map((row) => row.cuts), [[1], [1]], '대체표에 같은 글자가 있어도 실제 발화가 넘는 컷을 보존한다');
+    assert.match(repeatedWord[0].evidence, /silero VAD/i);
+    assert.equal(repeatedWord[1].hitSource, '받아쓰기 낱말 시각');
+    assert.match(repeatedWord[1].evidence, /silero VAD/i, '같은 원시 시각의 대체표도 실제 음성과 대조한다');
+
+    const draft = path.join(lateDir, 'draft.mp4');
+    const renamed = path.join(lateDir, 'take.mp4');
+    fs.copyFileSync(original, draft);
+    const draftHash = 영상지문(draft);
+    fs.renameSync(draft, renamed);
+    const renameResults = [];
+    const renameFile = path.join(lateDir, 'take.words.json');
+    for (const key of ['take', 'take.mp4']) {
+      fs.writeFileSync(renameFile, JSON.stringify({
+        source_sha256: draftHash, segments: [{ words: [{ word: '앞.', start: 0.3, end: 0.7 }] }],
+        [key]: { source: 'draft.mp4', source_sha256: draftHash },
+      }));
+      for (const args of [[], ['--받아쓰기', renameFile]]) {
+        const result = 말검사(renamed, args);
+        renameResults.push({ key, explicit: Boolean(args.length), hits: 말넘김자리(result),
+          source: result.알림.find((n) => n.항목 === '말넘김').근거 });
+      }
+    }
+
+    // 첫 음성 트랙의 재생 시각을 압축하면 PCM은 읽히지만 영상에 정렬한 결과는 VAD 한 창(512샘플)보다 짧다.
+    const audio96k = path.join(lateDir, '96k.m4a');
+    const twoTrack = path.join(lateDir, 'two-tracks.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-map', '0:a', '-ar', '96000', '-c:a', 'aac', audio96k]);
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-i', audio96k, '-map', '0:v', '-map', '1:a', '-map', '0:a',
+      '-c', 'copy', '-bsf:a:0', 'setts=pts=(PTS-STARTPTS)/512:dts=(DTS-STARTDTS)/512',
+      '-disposition:a:0', 'default', '-disposition:a:1', '0', twoTrack]);
+    const signedTrack = { source_sha256: 영상지문(twoTrack), timebase: 'video', audio_stream_index: 2 };
+    const front = { word: '앞.', start: 0.15, end: 0.25, ...signedTrack };
+    const yes = { word: '네', start: 1.3, end: 2.4 };
+    const twoTrackWords = path.join(lateDir, 'two-tracks.words.json');
+    fs.writeFileSync(twoTrackWords, JSON.stringify({
+      source_sha256: signedTrack.source_sha256, segments: [{ words: [front, { ...yes, timebase: 'pcm', audio_stream_index: 1 }] }],
+      words: [front, { ...yes, ...signedTrack }],
+    }));
+    const failureResults = [];
+    for (const items of ['말,말넘김', '말넘김']) {
+      const result = 말검사(twoTrack, ['--항목', items, '--컷초', '1.8,3']);
+      const note = result.알림.find((n) => n.항목 === '말넘김');
+      failureResults.push({ items, hits: result.걸림.map((h) => [h.초, h.값.근거]), alerts: result.알림.map((n) => n.항목),
+        firstSpeech: result.알림.find((n) => n.항목 === '말')?.첫말초, source: note?.근거, failure: note?.못잼, stamp: result.말입력지문 });
+    }
+    for (const row of renameResults) {
+      assert.deepEqual(row.hits, [1], JSON.stringify(row));
+      assert.match(row.source, /silero VAD/i);
+    }
+    for (const row of failureResults) {
+      assert.deepEqual(row.hits, [[1.79, '받아쓰기 낱말 시각']], row.items);
+      assert.deepEqual(row.alerts, row.items.split(','));
+      if (row.items === '말,말넘김') assert.ok(Number.isFinite(row.firstSpeech) && row.firstSpeech < 1, '일반 PCM의 말 표는 유효하다');
+      assert.equal(row.source, '받아쓰기 낱말 시각');
+      assert.match(row.failure, /영상 시각 VAD 보완 검사.*소리 줄기 없음/);
+      assert.equal(row.stamp, null, '보완 실패는 다시 잴 수 있게 캐시하지 않는다');
+    }
+    const failedArgs = ['-I', '-X', 'utf8', tool, twoTrack, '--항목', '말,말넘김', '--컷초', '1.8,3'];
+    const retry = execFileSync(py, failedArgs, cacheOptions);
+    assert.doesNotMatch(retry, /같은 영상의 앞 결과/);
+    assert.match(retry, /1\.79초[^\n]*받아쓰기/);
+
+    fs.unlinkSync(twoTrackWords);
+    const noWordResults = [];
+    for (const hasRejectedWords of [false, true]) {
+      if (hasRejectedWords) fs.writeFileSync(twoTrackWords, JSON.stringify({ source_sha256: '0'.repeat(64), words: [yes] }));
+      const result = 말검사(twoTrack, ['--항목', '말,말넘김', '--컷초', '1.8,3']);
+      const miss = result.알림.find((note) => note.항목 === '말넘김');
+      noWordResults.push({ hasRejectedWords, hits: 말넘김자리(result), alerts: result.알림.map((note) => note.항목),
+        firstSpeech: result.알림.find((note) => note.항목 === '말')?.첫말초, failure: miss?.못잼,
+        rejection: miss?.낱말제외사유, stamp: result.말입력지문 });
+    }
+    const withoutModel = lastJson(execFileSync(py, [...failedArgs, '--json'], {
+      ...cacheOptions, env: { ...cacheOptions.env, SYNK_말시각: '끔' },
+    }));
+    const aliasDir = path.join(lateDir, 'renamed-clock');
+    fs.mkdirSync(aliasDir);
+    const oldClip = path.join(aliasDir, 'draft.mp4'), newClip = path.join(aliasDir, 'take.mp4');
+    execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', original, '-map', '0:v', '-map', '0:a', '-c', 'copy',
+      '-bsf:a', 'setts=pts=PTS-STARTPTS+2/TB:dts=DTS-STARTDTS+2/TB', oldClip]);
+    const aliasHash = 영상지문(oldClip);
+    fs.renameSync(oldClip, newClip);
+    const aliasResults = [];
+    for (const clockOwner of ['옛 원본명만', '루트도 지문 확인', '편에서 직접 선언']) {
+      const part = { source: 'draft.mp4', source_sha256: aliasHash, words: [{ word: '네', start: 0.6, end: 2 }] };
+      const data = { source: 'draft.mp4', timebase: 'video', take: part };
+      if (clockOwner === '루트도 지문 확인') data.source_sha256 = aliasHash;
+      if (clockOwner === '편에서 직접 선언') part.timebase = 'video';
+      if (clockOwner !== '옛 원본명만') part.words = [{ word: '네', start: 2.6, end: 4 }];
+      const clockFile = path.join(aliasDir, 'take.words.json');
+      fs.writeFileSync(clockFile, JSON.stringify(data));
+      for (const args of [[], ['--받아쓰기', clockFile]]) {
+        const result = 말검사(newClip, ['--컷초', '1,3', ...args]);
+        aliasResults.push({ clockOwner, explicit: Boolean(args.length), hits: 말넘김자리(result),
+          source: result.알림.find((n) => n.항목 === '말넘김').근거 });
+      }
+    }
+    for (const row of noWordResults) {
+      assert.deepEqual(row.alerts, ['말', '말넘김'], '일반 말 표와 영상 시각의 말넘김 실패를 각 항목에 기록한다');
+      assert.deepEqual(row.hits, []);
+      assert.equal(row.firstSpeech, failureResults[0].firstSpeech, '일반 PCM으로 잰 첫 발화는 그대로다');
+      assert.match(row.failure, /소리 줄기 없음/);
+      if (row.hasRejectedWords) assert.match(row.rejection, /지문/);
+      else assert.equal(row.rejection, undefined);
+      assert.equal(row.stamp, null, '영상 시각을 못 잰 항목은 재시도한다');
+    }
+    const retryWithoutWords = execFileSync(py, failedArgs, cacheOptions);
+    assert.doesNotMatch(retryWithoutWords, /같은 영상의 앞 결과/);
+    assert.match(retryWithoutWords, /\[말넘김\].*소리 줄기 없음.*낱말 제외 사유/);
+    assert.deepEqual(withoutModel.알림.map((n) => n.항목), ['말']);
+    assert.match(withoutModel.알림[0].못잼, /말넘김/);
+    assert.deepEqual(말넘김자리(withoutModel), []);
+    for (const row of aliasResults) {
+      assert.deepEqual(row.hits, [3], '오디오가 2초 늦는 영상의 1초 컷은 무음이다');
+      assert.equal(row.source, row.clockOwner === '옛 원본명만' ? 'silero VAD v6' : '받아쓰기 낱말 시각');
+    }
+  }
+  assert.equal(r.status, 0, r.stderr);
+  if (VAD있음) {
+    const updated = 말검사(path.join(path.dirname(original), 'segments.mp4'));
+    assert.deepEqual(말넘김자리(updated), []);
+    assert.match(updated.알림.find((n) => n.항목 === '말넘김').근거, /silero VAD/i);
+    assert.ok(updated.알림.find((n) => n.항목 === '말넘김').낱말제외사유);
+  }
+});
+
+test('올리기 전 검사에서 실제 말넘김이 확인할 것으로 보이고 이력 등급이 확인이다', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const dir = path.dirname(video);
+  // 작은 저장소 안에 한 편을 두어 올리기 전 검사 기록도 이 시험 폴더 안에 쓴다.
+  fs.mkdirSync(path.join(dir, 'tools'));
+  fs.mkdirSync(path.join(dir, 'docs', '마케팅'), { recursive: true });
+  fs.mkdirSync(path.join(dir, '게시'));
+  fs.writeFileSync(path.join(dir, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'test-naverblog': { platform: 'naver-blog' } } }));
+  fs.writeFileSync(path.join(dir, 'article.md'), '그림이 바뀌어도 문장이 들린다.');
+  fs.writeFileSync(path.join(dir, '게시', '준비.json'), JSON.stringify({
+    브랜드: '합성', 기획: '컷 경계 시험', 사람편: true, 슬롯: '2026-12-30', 최종본: ['speech.mp4'],
+    판: [{ 계정: 'test-naverblog', 시각: '2026-12-30T12:00:00+09:00', 파일: 'article.md' }],
+  }));
+  const gate = path.join(path.dirname(tool), '올리기전검사.js');
+  // 얼굴 모델 없이도 다른 항목은 정상 종료하게 해서 Python과 올리기 전 검사 양쪽의 캐시를 실제로 쓴다.
+  const motion = path.join(dir, 'motion.py');
+  fs.writeFileSync(motion, 'W, H = 160, 90\ndef pairs(path):\n    return []\n');
+  function runGate(speech) {
+    const r = spawnSync(process.execPath, [gate, dir, '--링크건너뛰기', '--글자인식건너뛰기', '--오디오청취건너뛰기'],
+      { encoding: 'utf8', timeout: 180000, env: { ...process.env, SYNK_말시각: speech, SYNK_검사이력: '', SYNK_검사편: dir, SYNK_MOTION_PY: motion } });
+    assert.equal(r.status, 0, r.stderr || r.stdout);
+    return fs.readFileSync(path.join(dir, '게시', '검사이력.jsonl'), 'utf8').trim().split(/\r?\n/).map((s) => JSON.parse(s)).at(-1);
+  }
+  const history = runGate('');
+  const report = JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8')).검사;
+  assert.equal(history.눈, '올리기전검사');
+  assert.equal(history.끝코드, 0);
+  const hits = history.걸림.filter((h) => h.규칙 === 'final-cut-말넘김');
+  if (VAD있음) {
+    assert.equal(history.결과, '확인');
+    assert.deepEqual(hits.map((h) => h.등급), ['확인']);
+    assert.ok(report.확인할것.some((s) => s.includes('점검표 10') && s.includes('컷 경계')), JSON.stringify(report));
+    const cache = path.join(dir, '게시', '최종본검사.json');
+    const modified = fs.statSync(cache).mtimeMs;
+    const measured = () => JSON.parse(fs.readFileSync(cache, 'utf8'))['speech.mp4'].잰때;
+    const first = measured();
+    assert.ok(first);
+    assert.deepEqual(runGate('').걸림.filter((h) => h.규칙 === 'final-cut-말넘김'), hits);
+    assert.deepEqual([fs.statSync(cache).mtimeMs, measured()], [modified, first], '같은 조건이면 저장한 결과를 다시 쓴다');
+    assert.ok(!runGate('끔').걸림.some((h) => h.규칙 === 'final-cut-말넘김'), '말 시각을 끄면 지난 올리기 전 검사 캐시에서 걸림을 되살리지 않는다');
+  } else assert.deepEqual(hits, []);
 });
 
 // ── 흐름(11-16 — 컷 안 탈것 · 배경 움직임, 영상 마감 관문이 「--항목 흐름」으로 부른다) ──
@@ -339,7 +1692,7 @@ test('흐름은 기본 항목이 아니다 — 올리기 전 검사 ⑳이 부�
   const src = fs.readFileSync(tool, 'utf8');
   const m = src.match(/^DEFAULT_ITEMS = "([^"]+)"/m);
   assert.ok(m, 'DEFAULT_ITEMS 줄');
-  assert.deepEqual(m[1].split(','), ['굳음', '같은판', '되풀이', '끝', '화소', '조용', '멈춤', '첫머리'], '11-16 화면멈춤(「멈춤」) · 11-18 첫머리굳음(「첫머리」)은 기본 항목이다');
+  assert.deepEqual(m[1].split(','), ['굳음', '같은판', '되풀이', '끝', '화소', '조용', '멈춤', '첫머리', '말넘김'], '올리기 전에는 말넘김을 확인하고 말 시각 표는 요청할 때만 낸다');
   assert.ok(!m[1].split(',').includes('흐름'));
   for (const k of 흐름이름) assert.ok(new RegExp(`SOFT = \\{[^}]*"${k}"`).test(src), `${k}는 끝 코드를 바꾸지 않는다(SOFT)`);
   const gate = fs.readFileSync(path.join(__dirname, '..', 'tools', '영상관문판.py'), 'utf8');
