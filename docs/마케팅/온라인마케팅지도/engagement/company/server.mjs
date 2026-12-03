@@ -1121,7 +1121,8 @@ export function createCompanyApp(options={}) {
       return writeResponse(res,200,employee?{version:1,kind:'employee',destination:'/'}:{version:1,kind:'customer',destination:'/pulse-app/'});
     }
     const workspaceFeature=workspaceRouteFeature(path);
-    if(workspaceFeature){const current=session(req);if(current)requireWorkspaceFeature(current.user,workspaceFeature);}
+    // 업무 칸 권한은 SYNK ID 확인과 상관없이 쿠키의 직원으로 먼저 본다. 쉬던 세션은 아직 확인 전이라 session()이 비어도 칸을 건너뛰지 않는다(12-04).
+    if(workspaceFeature){const current=rawSession(req);if(current)requireWorkspaceFeature(current.user,workspaceFeature);}
     if(method==='GET'&&path==='/api/creative-research/time'){if(url.search)throw httpError('현재 시각 주소를 확인해 주세요.');return writeResponse(res,200,creativeResearchTime(clock()));}
     // WORLD teaching is a separate capability. Its cookie never creates or
     // substitutes the employee cookie used by the company APIs below.
@@ -1347,7 +1348,9 @@ export function createCompanyApp(options={}) {
     if((path==='/api/customer/pulse'||path.startsWith('/api/customer/pulse/'))&&await pulseMemberRoutes(req,res,url))return;
     if(await customerRoutes(req,res,url))return;
     const identityControl=['/api/logout','/api/synk-id/renew','/api/synk-id/status'].includes(path);
-    if(!identityControl&&(path.startsWith('/api/')||path.startsWith('/messenger/api/'))){const current=rawSession(req);if(current)await synkIdentity.validateSession(current);}
+    // SYNK 세션을 쓰는 요청은 응답이 닫힐 때까지 쓰는 중으로 적는다. 열린 메신저 연결 · 긴 업로드 동안 확인 타이머가 지금처럼 그 세션을 확인한다.
+    // 쉬던 세션은 타이머가 확인하지 않으므로, 아래 validateSession이 요청을 처리하기 전에 중앙에 먼저 묻는다(12-04).
+    if(path.startsWith('/api/')||path.startsWith('/messenger/api/')){const current=rawSession(req);if(current){res.once('close',synkIdentity.hold(current));if(!identityControl)await synkIdentity.validateSession(current);}}
     if(method==='GET'&&path==='/api/synk-id/callback'){
       // 관리자 화면의 「SYNK ID로 다시 로그인」(returnTo admin)은 관리자 화면으로 돌아온다. 그 밖에는 지금처럼 메신저로 간다.
       try{const result=await synkIdentity.callback(req,res,url,()=>session(req),setSession);res.writeHead(302,{Location:'/?tab='+(result?.returnTo==='admin'?'admin':'messenger')+'&synkConnected=1','Cache-Control':'no-store','Referrer-Policy':'no-referrer'});return res.end();}

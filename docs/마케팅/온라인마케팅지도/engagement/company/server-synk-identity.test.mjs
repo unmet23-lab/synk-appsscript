@@ -972,3 +972,107 @@ test('a promoted administrator\'s SYNK ID is refused by the central grants and m
   const grants=await c.request(grantsPath,{body:listBody});assert.equal(grants.status,403);assert.equal(grants.data.code,'GRANTS_FORBIDDEN');
   assert.equal((await c.request('/api/admin/member-directory/synk',{body:{q:'',page:1,status:'all'}})).status,403);
 });
+
+// 쉬는 세션(2026-12-04): 회사 서버의 SYNK ID 확인 타이머는 쓰는 중이거나 방금까지 쓴 세션만 미리 확인한다.
+// 타이머의 진짜 15초 주기는 시험 동안 오지 않게 미루고, 잡아 둔 콜백을 가짜 시계와 함께 직접 돌린다.
+function identityTimer(t){
+  const timers=[],original=globalThis.setInterval;
+  t.mock.method(globalThis,'setInterval',(callback,ms,...args)=>{const identity=String(callback).includes('refreshSessions');if(identity)timers.push(callback);return original(callback,identity?2**31-1:ms,...args);});
+  return async()=>{const callback=timers.at(-1);assert.ok(callback,'SYNK ID 확인 타이머가 있어야 한다');await callback();};
+}
+async function idleFor(f,tick,ms){for(let spent=0;spent<ms;spent+=15_000){f.advance(15_000);await tick();}}
+const sessionRows=f=>f.app.store.db.prepare("SELECT COUNT(*) AS n FROM tokens WHERE purpose='session'").get().n;
+function countingVerify(){
+  const state={checks:0,revoked:false,f:null};
+  state.verify=async value=>{state.checks++;if(state.revoked)throw Object.assign(Error('revoked'),{status:401});return {synkUserId:value===access.one?ids.one:ids.two,expiresAt:state.f.now+3600_000};};
+  return state;
+}
+
+test('쉬는 SYNK 세션은 확인 타이머가 몇 번 돌아도 중앙 계정 API를 부르지 않는다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify}),c=f.client();await c.link();
+  const linked=central.checks;await idleFor(f,tick,60_000);
+  assert.ok(central.checks>linked,'방금까지 쓴 세션은 지금처럼 주기적으로 확인한다');
+  await idleFor(f,tick,3*60_000);const rested=central.checks,rows=sessionRows(f);
+  await idleFor(f,tick,24*60*60_000);
+  assert.equal(central.checks,rested,'하루 동안 쉰 세션에 타이머가 중앙 확인을 한 번도 부르지 않는다');
+  assert.equal(sessionRows(f),rows,'쉬는 세션은 지우지 않고 그대로 둔다');
+});
+
+test('쉬던 SYNK 세션은 다시 쓰일 때 첫 요청에서 중앙 확인을 거친다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify}),c=f.client();await c.link();
+  await idleFor(f,tick,10*60_000);const rested=central.checks;
+  assert.equal((await c.request('/api/me')).data.user.id,f.staff.id);assert.equal(central.checks,rested+1,'첫 요청이 먼저 중앙에 묻는다');
+  assert.equal((await c.request('/messenger/api/bootstrap')).status,200);assert.equal(central.checks,rested+1,'방금 확인한 세션은 30초 안에는 다시 묻지 않는다');
+});
+
+test('쉬기 직전에 확인하고 곧바로 취소된 SYNK 로그인도 쉬기 시작한 뒤의 첫 요청은 그 확인을 재사용하지 않는다',async t=>{
+  // GPT 검수 GA1: 마지막 요청 뒤 105초에 타이머가 확인하고 곧바로 취소, 120초부터 쉼, 130초에 다시 쓴다(옛 확인은 아직 30초 안).
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify}),c=f.client();await c.link();
+  await idleFor(f,tick,105_000);const checked=central.checks,rows=sessionRows(f);
+  central.revoked=true;await idleFor(f,tick,15_000);
+  assert.equal(central.checks,checked,'쉬기 시작한 세션은 타이머가 확인하지 않는다');
+  f.advance(10_000);
+  assert.equal((await c.request('/api/me')).data.user,null,'쉬던 세션의 첫 요청은 30초 안의 옛 확인이 있어도 중앙에 먼저 묻는다');
+  assert.equal(central.checks,checked+1);assert.ok(sessionRows(f)<rows,'중앙이 거절한 세션은 첫 확인에서 지운다');
+});
+
+test('쉬기 전에 떠난 확인이 쉬기 시작한 뒤에 끝나도 쉬던 세션의 첫 요청은 중앙에 다시 묻는다',async t=>{
+  // GPT 검수 GA1 다시: 105초에 떠난 타이머 확인을 중앙이 승인하고 곧바로 취소, 응답은 쉬기 시작한(120초) 뒤에 온다.
+  // 중앙의 답은 부른 때의 상태로 정하고(승인), 돌려주기만 늦춘다.
+  let release;const gate=new Promise(resolve=>{release=resolve;});let gated=false;
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:async value=>{const answer=central.verify(value);answer.catch(()=>{});if(gated)await gate;return answer;}}),c=f.client();await c.link();
+  await idleFor(f,tick,90_000);const before=central.checks,rows=sessionRows(f);
+  gated=true;f.advance(15_000);const flight=tick();assert.equal(central.checks,before+1,'105초의 확인이 떠났다');
+  central.revoked=true;f.advance(20_000);
+  const me=c.request('/api/me');await new Promise(resolve=>setTimeout(resolve,1500));
+  release();await flight;
+  assert.equal((await me).data.user,null,'쉬기 전에 떠난 승인으로 쉬던 세션을 통과시키지 않는다');
+  assert.equal(central.checks,before+2,'그 확인이 끝난 뒤 중앙에 한 번 더 묻는다');assert.ok(sessionRows(f)<rows);
+});
+
+test('쉬는 동안 취소된 SYNK 로그인은 다시 쓰일 때 확인 없이 한 번도 통과하지 못한다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify}),c=f.client();await c.link();
+  await idleFor(f,tick,10*60_000);const rows=sessionRows(f);
+  central.revoked=true;await idleFor(f,tick,30*60_000);
+  assert.equal((await c.request('/api/synk-id/status')).data.synkUserId,null,'확인하지 않은 쉬는 세션은 상태에도 SYNK 계정을 내보이지 않는다');
+  assert.equal((await c.request('/messenger/api/bootstrap')).status,401);
+  assert.equal((await c.request('/api/me')).data.user,null);
+  assert.ok(sessionRows(f)<rows,'중앙이 거절한 세션은 첫 확인에서 지운다');
+});
+
+test('열린 메신저 연결이 있는 SYNK 세션은 오래 쉬어도 취소 뒤 30초 안에 타이머만으로 끊긴다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify}),c=f.client();await c.link();
+  const controller=new AbortController();t.after(()=>controller.abort());
+  const response=await fetch(f.base+'/messenger/api/events',{headers:{Cookie:[...c.jar].map(([key,value])=>key+'='+value).join('; ')},signal:controller.signal});assert.equal(response.status,200);
+  const ended=response.text();let closed=false;ended.then(()=>{closed=true;},()=>{closed=true;});
+  const opened=central.checks;await idleFor(f,tick,10*60_000);
+  assert.ok(central.checks>opened+20,'연결이 열린 동안에는 쉬는 기준(2분)을 넘겨도 주기적으로 확인한다');assert.equal(closed,false);
+  const rows=sessionRows(f);central.revoked=true;await idleFor(f,tick,30_000);
+  let timeout;await Promise.race([ended,new Promise((_,reject)=>{timeout=setTimeout(()=>reject(Error('stream remained open')),3000);})]).finally(()=>clearTimeout(timeout));
+  assert.ok(sessionRows(f)<rows,'다른 요청 없이 타이머만으로 취소를 알아채고 세션을 지운다');
+});
+
+test('토큰 만료가 가까운 브라우저 SYNK 세션은 쉬는 동안 갱신하지 않고 다시 쓰일 때 갱신한다',async t=>{
+  // 접근 토큰마다 받은 때부터 1시간짜리 만료를 고정한다(중앙은 토큰의 exp를 돌려준다).
+  const tick=identityTimer(t),refreshed=[],expiries=new Map();let checks=0,count=0;let f;
+  const issue=value=>{expiries.set(value,f.now+3600_000);return value;};
+  f=await fixture(t,{browser:true,verify:async value=>{checks++;return {synkUserId:ids.one,expiresAt:expiries.get(value)};},fetcher:async(url,options)=>{
+    const body=new URLSearchParams(options.body);if(body.get('grant_type')==='authorization_code')return {ok:true,json:async()=>({access_token:issue('idle-access-initial'),refresh_token:'idle-refresh-0'})};
+    refreshed.push(body.get('refresh_token'));count++;return {ok:true,json:async()=>({access_token:issue('idle-access-'+count),refresh_token:'idle-refresh-'+count})};
+  }});const c=f.client();await browserLink(c);
+  await idleFor(f,tick,3*60_000);const rested=checks;await idleFor(f,tick,3550_000-3*60_000);
+  assert.equal(checks,rested,'쉬는 동안은 확인하지 않는다');assert.deepEqual(refreshed,[],'쉬는 동안은 갱신하지 않는다');
+  assert.equal((await c.request('/api/me')).data.user.id,f.staff.id);assert.deepEqual(refreshed,['idle-refresh-0'],'만료 60초 안이면 첫 요청이 갱신한다');
+  await idleFor(f,tick,3*60*60_000);assert.deepEqual(refreshed,['idle-refresh-0']);
+  assert.equal((await c.request('/api/me')).data.user.id,f.staff.id);assert.deepEqual(refreshed,['idle-refresh-0','idle-refresh-1'],'만료가 지나도 돌려쓴 갱신 토큰으로 이어진다');
+  const saved=f.app.store.decrypt(f.app.store.db.prepare('SELECT ciphertext FROM synk_identity_sessions').get().ciphertext);assert.equal(saved.refreshToken,'idle-refresh-2');
+});
+
+test('쉬던 SYNK 세션의 첫 요청도 업무 칸 권한을 먼저 본다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify});
+  f.app.store.put('users',f.staff.id,{...f.app.store.get('users',f.staff.id),workspaceProfile:{version:1,memberships:[{company:'SHIFT',role:'instructor'}],duties:[]}});
+  // 수업 칸은 서비스 안에서 권한을 다시 보지 않고 입구의 칸 검사에만 기댄다. SHIFT 강사에게는 수업 칸이 없다.
+  const c=f.client();await c.link();
+  for(const path of ['/api/teaching/status','/api/client-projects'])assert.equal((await c.request(path)).status,403,'쓰는 중인 세션은 '+path+'을 막는다');
+  for(const path of ['/api/teaching/status','/api/client-projects']){await idleFor(f,tick,10*60_000);assert.equal((await c.request(path)).status,403,'쉬던 세션의 첫 요청도 '+path+'을 막는다');}
+});

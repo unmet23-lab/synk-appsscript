@@ -3,7 +3,7 @@ import { hash, passwordMatches } from './store.mjs';
 import { createClientAddress, createAttemptLimiter } from './request-security.mjs';
 import { REAUTH_WINDOW_MS, GRANT_OPS, grantsError, readGrantsResponse } from './admin-grants.mjs';
 
-const FLOW_MS=5*60_000, CHECK_MS=30_000, REFRESH_MS=60_000;
+const FLOW_MS=5*60_000, CHECK_MS=30_000, REFRESH_MS=60_000, IDLE_MS=2*60_000;
 // 관리자 화면의 다시 로그인은 SYNK ID 포털이 지금 로그인을 로컬에서 끊고 실제 로그인을 다시 받은 뒤 승인 주소(next)로 보낸다.
 const DEFAULT_PORTAL_URL='https://synk.im/id/';
 const fail=(status,code,message)=>Object.assign(new Error(message),{status,code:'SYNK_'+code});
@@ -32,7 +32,8 @@ export function synkIdentityConfig(env=process.env){
 }
 
 export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globalThis.fetch,now=()=>Date.now(),verifyIdentity=null,onRevoked=()=>{},clientAddress=createClientAddress()}){
-  const enabled=Boolean(config),sessions=new Map(),flows=new Map(),attempts=createAttemptLimiter({limit:30,windowMs:FLOW_MS,maxEntries:1000,now});
+  // uses: 세션 해시마다 지금 열린 요청 수(open)와 마지막으로 쓴 시각(at). 실시간 연결(SSE)도 열린 요청이다. 메모리에만 둔다.
+  const enabled=Boolean(config),sessions=new Map(),uses=new Map(),flows=new Map(),attempts=createAttemptLimiter({limit:30,windowMs:FLOW_MS,maxEntries:1000,now});
   const portalUrl=config?.issuer?httpsUrl(config.portalUrl||DEFAULT_PORTAL_URL,'SYNK ID 포털').href:null;
   const secure=new URL(origin).protocol==='https:'?'; Secure':'';
   store.db.exec('CREATE TABLE IF NOT EXISTS synk_identity_links (synk_user_id TEXT PRIMARY KEY, company_user_id TEXT NOT NULL UNIQUE, revision TEXT NOT NULL, linked_at TEXT NOT NULL)');
@@ -107,7 +108,7 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   }
   function linkStillValid(row,entry){const link=byCompany(row.userId),user=store.get('users',row.userId);return user?.active&&link?.synk_user_id===entry.synkUserId&&link.revision===entry.revision;}
   function storedSession(sessionHash){if(closed)return null;const row=store.db.prepare("SELECT * FROM tokens WHERE hash=? AND purpose='session' AND expiresAt>?").get(sessionHash,new Date(now()).toISOString());if(!row)return null;try{return {...row,body:JSON.parse(row.body)};}catch{return null;}}
-  function removeSession(sessionHash){sessions.delete(sessionHash);if(closed)return;store.db.prepare('DELETE FROM tokens WHERE hash=?').run(sessionHash);if(!closing)onRevoked();}
+  function removeSession(sessionHash){sessions.delete(sessionHash);if(!uses.get(sessionHash)?.open)uses.delete(sessionHash);if(closed)return;store.db.prepare('DELETE FROM tokens WHERE hash=?').run(sessionHash);if(!closing)onRevoked();}
   function persist(row,entry){
     if(!entryIsCurrent(row,entry))throw fail(401,'ACCOUNT_CHANGED','회사 로그인 상태가 변경되었습니다.');
     const {accessToken,synkUserId,revision,expiresAt,currentSessionId,source,refreshToken,pendingAccessToken,loginEmail}=entry;
@@ -118,8 +119,10 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   function attachSession(sessionHash,accessToken,identity,link,browserTokens=null,loginAt=undefined){
     if(closing)throw unavailable();
     const previous=sessions.get(sessionHash),interactiveAt=loginAt!==undefined?(Number.isFinite(loginAt)?loginAt:null):previous&&previous.synkUserId===identity.synkUserId&&Number.isFinite(previous.interactiveAt)?previous.interactiveAt:null;
-    const entry={interactiveAt,accessToken,synkUserId:identity.synkUserId,revision:link.revision,expiresAt:identity.expiresAt,currentSessionId:identity.currentSessionId||null,checkedAt:now(),checking:null,source:browserTokens?'browser':'desktop',refreshToken:typeof browserTokens?.refresh_token==='string'&&browserTokens.refresh_token.length<=16_384?browserTokens.refresh_token:null,pendingAccessToken:null,loginEmail:identity.loginEmail||null};
+    const entry={interactiveAt,accessToken,synkUserId:identity.synkUserId,revision:link.revision,expiresAt:identity.expiresAt,currentSessionId:identity.currentSessionId||null,checkedAt:now(),checking:null,epoch:0,source:browserTokens?'browser':'desktop',refreshToken:typeof browserTokens?.refresh_token==='string'&&browserTokens.refresh_token.length<=16_384?browserTokens.refresh_token:null,pendingAccessToken:null,loginEmail:identity.loginEmail||null};
     sessions.set(sessionHash,entry);
+    // 막 로그인했거나 토큰을 새로 붙인(renew) 세션은 방금 쓴 세션이다.
+    const use=uses.get(sessionHash)||{open:0,at:0};use.at=now();uses.set(sessionHash,use);
     try{const row=storedSession(sessionHash);if(!row)throw unavailable();persist(row,entry);}catch(error){removeSession(sessionHash);throw error;}
   }
   function sessionAllowed(row){if(!row.body.synkIdentity)return true;if(closing)return false;const entry=sessions.get(row.hash);return Boolean(enabled&&entry&&!entry.blocked&&entry.synkUserId===row.body.synkIdentity&&entry.expiresAt>now()&&entry.checkedAt+CHECK_MS>now()&&entryIsCurrent(row,entry));}
@@ -131,7 +134,7 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     try{
       row=storedSession(saved.session_hash);entry=store.decrypt(saved.ciphertext);
       if(!enabled||!row||entry.version!==1||entry.configuration!==configuration||entry.sessionHash!==row.hash||entry.companyUserId!==row.userId||entry.synkUserId!==row.body.synkIdentity||!linkStillValid(row,entry)||!credential(entry.accessToken)||!Number.isFinite(entry.expiresAt)||!['browser','desktop'].includes(entry.source)||entry.refreshToken!==null&&(typeof entry.refreshToken!=='string'||entry.refreshToken.length>16_384)||entry.pendingAccessToken!==null&&!credential(entry.pendingAccessToken))throw Error('invalid saved identity');
-      sessions.set(row.hash,{...entry,loginEmail:loginEmailOf(entry.loginEmail),checkedAt:0,checking:null,blocked:true});
+      sessions.set(row.hash,{...entry,loginEmail:loginEmailOf(entry.loginEmail),checkedAt:0,checking:null,epoch:0,blocked:true});
     }catch{store.db.prepare('DELETE FROM tokens WHERE hash=?').run(saved.session_hash);}
   }
   const unavailable=()=>Object.assign(fail(503,'IDENTITY_UNAVAILABLE','SYNK ID 연결을 확인할 수 없습니다. 잠시 뒤 다시 시도해 주세요.'),{retryable:true});
@@ -157,15 +160,32 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     if(entry.pendingAccessToken&&jwtExpiry(entry.pendingAccessToken)>0&&jwtExpiry(entry.pendingAccessToken)<=now())entry.pendingAccessToken=null;
     const needsRefresh=canRefresh&&entry.expiresAt<=now()+REFRESH_MS;
     if(!force&&!entry.blocked&&!entry.pendingAccessToken&&!needsRefresh&&entry.checkedAt+CHECK_MS>now())return true;
-    if(entry.checking)return entry.checking;
+    // 쉬기 시작하기 전에 떠난 확인은 쉬던 세션의 요청에 쓰지 않는다: 그 확인이 끝나기를 기다린 뒤 중앙에 다시 묻는다(GPT 검수 GA1 다시).
+    if(entry.checking){if(entry.checkingEpoch===entry.epoch)return entry.checking;await entry.checking.catch(()=>{});return validateSession(row,{force:true,allowMissing});}
+    const epoch=entry.epoch;entry.checkingEpoch=epoch;
     entry.checking=(async()=>{try{
       if(needsRefresh&&!entry.pendingAccessToken)await refreshBrowser(row,entry);
       const candidate=entry.pendingAccessToken||entry.accessToken,identity=await verify(candidate);
       if(!entryIsCurrent(row,entry)||identity.synkUserId!==entry.synkUserId)throw fail(401,'ACCOUNT_CHANGED','회사 로그인 상태가 변경되었습니다.');
-      entry.accessToken=candidate;entry.pendingAccessToken=null;entry.loginEmail=identity.loginEmail||entry.loginEmail||null;entry.currentSessionId=identity.currentSessionId||entry.currentSessionId;entry.checkedAt=now();entry.expiresAt=identity.expiresAt;entry.blocked=false;persist(row,entry);return true;
+      entry.accessToken=candidate;entry.pendingAccessToken=null;entry.loginEmail=identity.loginEmail||entry.loginEmail||null;entry.currentSessionId=identity.currentSessionId||entry.currentSessionId;entry.checkedAt=entry.epoch===epoch?now():0;entry.expiresAt=identity.expiresAt;entry.blocked=false;persist(row,entry);return true;
     }catch(error){if(sessions.get(row.hash)===entry){if(error.retryable){entry.blocked=true;onRevoked();throw error;}removeSession(row.hash);}return sessionAllowed(row);}finally{entry.checking=null;}})();return entry.checking;
   }
-  async function refreshSessions(){for(const [sessionHash,entry]of sessions){if(closing)return;const stored=storedSession(sessionHash);if(!stored){removeSession(sessionHash);continue;}if(entry.blocked||entry.checkedAt+CHECK_MS/2<=now()||entry.expiresAt<=now()+REFRESH_MS)await validateSession(stored,{force:true}).catch(()=>{});}if(!closing)onRevoked();}
+  // 쓰는 중인 세션 표시(2026-12-04): 회사 서버는 SYNK 세션을 쓰는 요청이 시작될 때 hold를 부르고, 응답이 닫힐 때 돌려받은 함수를 부른다.
+  // 연결이 열려 있거나 마지막 요청이 끝난 지 IDLE_MS가 안 된 세션만 쓰는 중이다. 같은 세션의 토큰을 새로 붙여도(renew) 이어진다.
+  function hold(row){
+    if(closing||!row?.body?.synkIdentity||!sessions.has(row.hash))return ()=>{};
+    const sessionHash=row.hash;if(resting(sessionHash))forgetCheck(sessionHash);
+    const use=uses.get(sessionHash)||{open:0,at:0};uses.set(sessionHash,use);use.open++;use.at=now();let released=false;
+    return ()=>{if(released)return;released=true;use.open--;use.at=now();if(!use.open&&!sessions.has(sessionHash)&&uses.get(sessionHash)===use)uses.delete(sessionHash);};
+  }
+  function resting(sessionHash){const use=uses.get(sessionHash);return !use||!use.open&&use.at+IDLE_MS<=now();}
+  // 쉬기 시작한 세션은 마지막 확인이 30초 안이어도 다시 쓰지 않는다(GPT 검수 GA1). 쉬기 직전에 확인하고 곧바로 취소돼도
+  // 다음 요청의 validateSession이 중앙에 먼저 묻는다. epoch를 올려, 그 전에 떠나 나중에 끝나는 확인도 checkedAt을 새로 적지 못하게 한다.
+  function forgetCheck(sessionHash){const entry=sessions.get(sessionHash);if(entry){entry.checkedAt=0;entry.epoch++;}}
+  // 타이머는 쓰는 중인 세션만 미리 확인한다. 열린 메신저 연결 · 긴 업로드는 지금처럼 30초 안에 취소를 알아채고 끊긴다(onRevoked).
+  // 쉬는 세션은 건너뛴다. checkedAt이 낡아 sessionAllowed가 막고, 다음 요청의 validateSession이 무엇을 하기 전에 중앙에 먼저 묻는다.
+  // 그래서 취소된 쉬는 세션은 확인 없이 한 번도 통과하지 못하고, 첫 확인에서 지워진다. 갱신 토큰도 다음에 쓸 때 돌린다(만료 60초 전 갈래).
+  async function refreshSessions(){for(const [sessionHash,entry]of sessions){if(closing)return;const stored=storedSession(sessionHash);if(!stored){removeSession(sessionHash);continue;}if(resting(sessionHash)){forgetCheck(sessionHash);continue;}if(entry.blocked||entry.checkedAt+CHECK_MS/2<=now()||entry.expiresAt<=now()+REFRESH_MS)await validateSession(stored,{force:true}).catch(()=>{});}if(!closing)onRevoked();}
   async function searchMemberDirectory(row,query){
     const denied=()=>fail(403,'DIRECTORY_FORBIDDEN','전체 명부를 볼 권한이 있는 SYNK ID로 로그인해 주세요.');
     if(!row?.body.synkIdentity||store.get('users',row.userId)?.role!=='admin'||!sessionAllowed(row))throw denied();
@@ -282,10 +302,10 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   async function start(req,res,input,auth,getAuth=()=>auth){requireEnabled();if(!config.issuer||!config.clientId)throw fail(503,'BROWSER_NOT_CONFIGURED','브라우저 SYNK ID 로그인이 설정 전입니다.');const reauth=reauthAllowed(req,input,auth),result=await challenge(req,res,input,auth,getAuth),flow=flows.get(hash(result.challenge)),verifier=random();flow.verifier=verifier;const url=new URL('/auth/v1/oauth/authorize',config.issuer);url.search=new URLSearchParams({client_id:config.clientId,response_type:'code',redirect_uri:origin+'/api/synk-id/callback',scope:'openid profile',state:result.challenge,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return {...result,authorizationUrl:reauth?portalUrl+'?reauth=1&next='+encodeURIComponent(url.href):url.href};}
   async function callback(req,res,url,getAuth,setSession){requireEnabled();const allowed=['state','code','error','error_description'];if(url.hash||[...url.searchParams.keys()].some(key=>!allowed.includes(key)||url.searchParams.getAll(key).length!==1)||url.searchParams.has('code')&&url.searchParams.has('error'))throw fail(403,'CALLBACK','SYNK ID 콜백 주소를 확인해 주세요.');const flow=takeFlow(req,url.searchParams.get('state'));try{currentForFlow(flow,getAuth);const code=url.searchParams.get('code');if(!flow.verifier||!code||code.length>4000||url.searchParams.has('error'))throw fail(403,'FLOW','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');let data;try{const response=await fetcher(new URL('/auth/v1/oauth/token',config.issuer),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',apikey:config.publishableKey},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:config.clientId,redirect_uri:origin+'/api/synk-id/callback',code_verifier:flow.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('exchange');data=await response.json();}catch{throw fail(401,'EXCHANGE_FAILED','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');}return {...await complete(req,res,flow,data.access_token,getAuth,setSession,data,{code,verifier:flow.verifier}),returnTo:flow.returnTo||null};}catch(error){if(flow.returnTo&&error&&typeof error==='object')error.returnTo=flow.returnTo;throw error;}}
   let interval=null;
-  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,refreshSessions,dropUserSynkSessions,logout,
+  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,refreshSessions,hold,dropUserSynkSessions,logout,
     startChecks(){if(!closing&&!interval){interval=setInterval(()=>refreshSessions().catch(()=>{}),CHECK_MS/2);interval.unref();}},
     close(){if(!closeTask){closing=true;clearInterval(interval);interval=null;flows.clear();closeTask=Promise.allSettled([...sessions.values()].map(entry=>entry.checking).filter(Boolean));}return closeTask;},
     // HTTP logout may finish while listeners drain. Keep its credentials and DB access until then.
-    dispose(){closed=true;sessions.clear();flows.clear();},
+    dispose(){closed=true;sessions.clear();uses.clear();flows.clear();},
   };
 }
