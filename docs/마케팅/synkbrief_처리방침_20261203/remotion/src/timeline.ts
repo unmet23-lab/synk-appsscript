@@ -6,11 +6,11 @@
 export const FPS = 30;
 
 // 말(범수) — public/vo/<id>.wav
-export const T1 = 0.08, T2 = 3.7, T3 = 6.46, T4 = 9.22, T5 = 15.72, T6 = 17.85, T7 = 20.64, T8 = 24.61;
+export const T1 = 0.08, T2 = 3.7, T3 = 6.76, T4 = 9.83, T5 = 16.33, T6 = 18.46, T7 = 21.25, T8 = 25.22;
 export const VO: { id: string; t: number }[] = [
   { id: 'N1', t: T1 }, // 해외 쇼핑 앱 가입 전에 물어봤더니, 내 정보는 미국 서버로 간대요.(3.52)
-  { id: 'N2', t: T2 }, // 처리방침이 만 오천 자라, 다들 그냥 누르죠.(2.66)
-  { id: 'N3', t: T3 }, // 그래서 통째로 ChatGPT에 붙이고, 끝에 한 줄.(2.66)
+  { id: 'N2', t: T2 }, // 개인정보 처리방침이 만 오천 자라, 다들 그냥 누르죠.(2.96)
+  { id: 'N3', t: T3 }, // 그래서 전부 복사해 ChatGPT에 붙이고, 끝에 한 줄.(2.97)
   { id: 'N4', t: T4 }, // 내 정보가 어디로 가는지 세 줄로 알려 줘. 누구에게 넘기나, 얼마나 두나, 지우는 곳. 줄마다 원문 문장도 붙여 줘.(6.40 — 보낸 글 그대로)
   { id: 'N5', t: T5 }, // 그랬더니 만 오천 자가, 딱 세 줄.(2.03)
   { id: 'N6', t: T6 }, // 미국 서버에 두고, 광고 업체와도 나눌 수 있대요.(2.69)
@@ -19,25 +19,27 @@ export const VO: { id: string; t: number }[] = [
 ];
 
 export const CTA_FROM = T8 + 1.62; // 「이 한 줄은」 — 자료 안내 칸
-export const END_FROM = 27.88; // 고정 엔딩 2.2초(lib/Ending.tsx — 「AI 활용은, synkbrief에서」)
-export const TOTAL = 30.08;
+export const END_FROM = 28.49; // 고정 엔딩 2.2초(lib/Ending.tsx — 「AI 활용은, synkbrief에서」)
+export const TOTAL = 30.69;
 
 export const S = {
   a: 0, // 밤 침대, 가입 화면의 깨알 같은 처리방침 아래 「동의하고 가입하기」 위에서 망설이는 엄지(Omni o2)
   b: T1 + 2.06, // 「내」 — 받은 세 줄의 첫 줄(미국 서버) — 가장 센 결과 한 줄을 먼저
   bUS: T1 + 2.56, // 「미국」
   c: T2, // 엄지가 처리방침을 두 번 휙휙 밀어 올려도 끝이 안 보이자 결국 단추를 누른다(Omni s2 — 재미 한 장면)
-  c2: T2 + 1.68, // 「다들」
-  cTap: T2 + 2.25, // s2 판에서 단추를 누르는 때(판 3.2초 · 0.5초부터 1.2배로 튼다)
+  c2: T2 + 2.01, // 「다들」
+  cTap: T2 + 2.4, // s2 판에서 단추를 누르는 때(판 3.2초 · 0.8초부터 제 빠르기로 튼다 — 0초 첫 칸과 같은 그림으로 시작하지 않게)
   d: T3, // 입력 칸에 처리방침을 붙이면 첨부 칸으로 바뀐다(실제 화면 · 앱 이름 가림)
-  d2: T3 + 0.73, // 「ChatGPT에」
-  e: T3 + 1.84, // 「끝에」 — 입력 칸에 한 줄을 쳐 둔 화면(그 줄만 밝게)
-  e2: T3 + 2.22, // 「한」
+  d2: T3 + 1.01, // 「ChatGPT에」
+  dPaste: T3 + 1.6, // 「붙이고」 — 빈 입력 칸이 첨부 칸으로 바뀐다(실제 화면 두 장)
+  e: T3 + 2.28, // 「끝에」 — 입력 칸에 한 줄을 쳐 둔 화면(그 줄만 밝게)
+  e2: T3 + 2.57, // 「한」
   f1: T4, // N4 앞 — 「내 정보가 어디로 / 가는지 세 줄로 알려 줘」
   eTap: T4 + 1.14, // 보내기
   g: T4 + 1.32, // 보낸 말풍선과 「생각 중」
   f2: T4 + 2.48, // 「누구에게」
-  h: T4 + 4.74, // 「줄마다」 — 처리방침 웹 쪽이 끝없이 올라간다(실제 글 · 흐리게)
+  f3: T4 + 4.74, // 「줄마다」 — 큰 글 셋째 묶음
+  h: T4 + 3.3, // 「얼마나」 무렵 — 처리방침 웹 쪽이 끝없이 올라간다(실제 글 · 앱 이름 가림). 「생각 중」 칸을 줄여 정지 시간을 줄였다(올리기 전 검사)
   hFold: T5 + 0.74, // 끝없는 글이 0.32초 동안 눌려 흰 한 줄로 접히고 0.16초 머문 뒤 그 줄에서 받은 세 줄이 0.45초 동안 펼쳐진다(S.i - 0.19부터)
   i: T5 + 1.41, // 「딱」 — 받은 세 줄이 한 번에(쿵)
   iThree: T5 + 1.63, // 「세」
@@ -57,13 +59,13 @@ export type Line = { lines: string[]; from: number; to: number; at: number[]; si
 export const LINES: Line[] = [
   { lines: ['[해외 쇼핑 앱]', '가입 전에 물어봤더니'], from: S.a, to: S.b, at: [0, T1 + 0.68], size: 104 },
   { lines: ['내 정보는', '[미국] 서버로'], from: S.b, to: S.c, at: [S.b, S.bUS], size: 112 },
-  { lines: ['처리방침이', '[1만 5천 자]'], from: S.c, to: S.c2, at: [S.c, T2 + 0.62], size: 112 },
-  { lines: ['다들', '[그냥] 누르죠'], from: S.c2, to: S.d, at: [S.c2, T2 + 1.94], size: 112 },
-  { lines: ['통째로', '[ChatGPT]에 붙이고'], from: S.d, to: S.e, at: [S.d, S.d2], size: 96 },
+  { lines: ['개인정보 처리방침이', '[1만 5천 자]'], from: S.c, to: S.c2, at: [S.c, T2 + 1.06], size: 96 },
+  { lines: ['다들', '[그냥] 누르죠'], from: S.c2, to: S.d, at: [S.c2, T2 + 2.26], size: 112 },
+  { lines: ['전부 복사해', '[ChatGPT]에 붙이고'], from: S.d, to: S.e, at: [S.d, S.d2], size: 96 },
   { lines: ['끝에', '[한 줄]'], from: S.e, to: S.f1, at: [S.e, S.e2], size: 112 },
   { lines: ['내 정보가 어디로', '가는지 [세 줄로] 알려 줘'], from: S.f1, to: S.f2, at: [S.f1, T4 + 0.81], size: 88 },
-  { lines: ['누구에게 넘기나,', '얼마나 두나, 지우는 곳'], from: S.f2, to: S.h, at: [S.f2, T4 + 3.31], size: 88 },
-  { lines: ['줄마다 [원문 문장]도', '붙여 줘'], from: S.h, to: T5, at: [S.h, T4 + 5.86], size: 96 },
+  { lines: ['누구에게 넘기나,', '얼마나 두나, 지우는 곳'], from: S.f2, to: S.f3, at: [S.f2, T4 + 3.31], size: 88 },
+  { lines: ['줄마다 [원문 문장]도', '붙여 줘'], from: S.f3, to: T5, at: [S.f3, T4 + 5.86], size: 96 },
   { lines: ['1만 5천 자가', '딱 [세 줄]'], from: T5, to: S.j, at: [T5, S.i], size: 112 },
   { lines: ['미국 서버에 두고', '[광고 업체]와도'], from: S.j, to: S.k, at: [S.j, S.j2], size: 104 },
   { lines: ['탈퇴해도 법으로 정한', '기록은 [10년]까지'], from: S.k, to: S.l, at: [S.k, T7 + 1.11], size: 96 },
@@ -95,5 +97,5 @@ export const SOUNDS: { t: number; src: string; vol: number }[] = [
 export const BGM = { t: [0, 0.25, TOTAL - 0.9, TOTAL], v: [0.16, 0.24, 0.24, 0] };
 
 // 한 장면 심사용(말 없이) v7: 결과 한 줄(해외 쇼핑 앱 · 미국 서버)로 열고 → 끝없는 처리방침(실제 글) → 흰 한 줄로 접힘 → 받은 세 줄 → 둘째 줄(탈퇴해도 기록 10년)
-export const SCENE = { pol: 1.2, fold: 2.2, three: 2.6, line: 4.6 };
+export const SCENE = { fold: 1.6, three: 2.05, line: 4.4 };
 export const SCENE_DUR = 6.0;

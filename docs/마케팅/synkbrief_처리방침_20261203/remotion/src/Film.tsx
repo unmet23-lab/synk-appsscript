@@ -28,7 +28,7 @@ const MASTER = 0.8;
 const BOX = { x0: 82, x1: 902 }; // 판 안에서 글이 든 조각을 두는 폭(안전선)
 const img = (n: string) => staticFile(`img/${n}.png`);
 const inAt = (t: number, a: number, d = 0.22) => interpolate(t, [a - 0.02, a + d], [0, 1], { ...clamp, easing: EASE_OUT });
-const DIM = 'rgba(14,14,14,0.72)'; // 짚는 줄 밖을 누르는 어둠(ChatGPT 바탕색)
+const DIM = 'rgba(14,14,14,0.84)'; // 짚는 줄 밖을 누르는 어둠(ChatGPT 바탕색)
 const DIM_W = 'rgba(255,255,255,0.78)'; // 흰 웹 쪽에서 짚는 줄 밖을 누르는 흰 막
 
 // 그림 한 장 — 왼쪽 위 (x, y), 배율 k
@@ -72,12 +72,13 @@ const rich = (l: string) =>
   l.split(/(\[[^\]]+\])/).map((p, k) => (p.startsWith('[') ? <span key={k} style={{ color: BUTTER }}>{p.slice(1, -1)}</span> : <React.Fragment key={k}>{p}</React.Fragment>));
 
 // Omni 영상 한 칸 — 위에 그늘을 얹어 큰 글을 둔다. z0에서 z1로 천천히 다가간다
-const Shot: React.FC<{ src: string; start?: number; rate?: number; from: number; dur: number; z0?: number; z1?: number; origin?: string; shade?: number }> = ({ src, start = 0, rate = 1, from, dur, z0 = 1.0, z1 = 1.04, origin = '50% 60%', shade = 780 }) => {
+// lift = 위로 올림(px) — Omni 그림 속 「동의하고 가입하기」 단추 글이 아래 앱 글자 자리(1428 밑)에 들지 않게(올리기 전 검사)
+const Shot: React.FC<{ src: string; start?: number; rate?: number; from: number; dur: number; z0?: number; z1?: number; origin?: string; shade?: number; lift?: number }> = ({ src, start = 0, rate = 1, from, dur, z0 = 1.0, z1 = 1.04, origin = '50% 60%', shade = 780, lift = 140 }) => {
   const f = useCurrentFrame();
   const z = interpolate(f, [0, sec(dur)], [z0, z1], clamp);
   return (
     <AbsoluteFill style={{ background: `rgb(${SHADE})`, overflow: 'hidden' }}>
-      <OffthreadVideo src={staticFile(`vid/${src}.mp4`)} muted startFrom={sec(start)} playbackRate={rate} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: `scale(${z})`, transformOrigin: origin }} />
+      <OffthreadVideo src={staticFile(`vid/${src}.mp4`)} muted startFrom={sec(start)} playbackRate={rate} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: `translateY(${-lift}px) scale(${z})`, transformOrigin: origin }} />
       <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: shade, background: `linear-gradient(to bottom, rgba(${SHADE},0.6) 0%, rgba(${SHADE},0.4) 60%, rgba(${SHADE},0) 100%)` }} />
     </AbsoluteFill>
   );
@@ -97,7 +98,7 @@ const Backdrop: React.FC = () => {
 // 판 한 장 — 흐린 밤 침대 위에 놓인 휴대폰 화면. 들어올 때 1.03배에서 내려앉고 안의 화면이 천천히 다가간다. ph = 화면 높이
 const SAFE_BOTTOM = 1428;
 const PX = 24;
-const Board: React.FC<{ pt?: number; ph?: number; drift?: number; rise?: number; origin?: string; fade?: number; light?: boolean; children: React.ReactNode }> = ({ pt = PT, ph = SAFE_BOTTOM - PT, fade = 48, drift = 0.012, rise = 0, origin = `${BOX.x0}px 0px`, light = false, children }) => {
+const Board: React.FC<{ pt?: number; ph?: number; drift?: number; rise?: number; origin?: string; fade?: number; light?: boolean; children: React.ReactNode }> = ({ pt = PT, ph = SAFE_BOTTOM - PT, fade = 48, drift = 0.012, rise = 0, origin = '540px 0px', light = false, children }) => {
   const f = useCurrentFrame();
   const pop = interpolate(f, [0, 8], [1.03, 1], { ...clamp, easing: EASE_OUT });
   const z = 1 + (f / FPS) * drift;
@@ -116,22 +117,34 @@ const Board: React.FC<{ pt?: number; ph?: number; drift?: number; rise?: number;
 };
 
 // 입력 칸 — 처리방침을 붙이면 첨부 칸이 되고(composeChip), 그 아래에 한 줄을 쳐 둔다(composeLine — 그 줄만 밝게, tap에 보내기)
-const KC = 0.9; // 입력 칸 글은 원본 x 900 안이라 크게(왼쪽 40 — 글 오른쪽 끝 850, 안전선 902 안)
+const KC = 0.86; // 입력 칸 — 글 오른쪽 끝(원본 x 985)이 안전선 920 안에 들게(왼쪽 44, 올리기 전 검사 「오른쪽 단추 자리」)
 const SEND: [number, number] = [970, 525]; // composeLine 안 보내기 단추 가운데(원본 px)
-const Compose: React.FC<{ n: 'composeChip' | 'composeLine'; from: number; tap?: number; band?: [number, number] }> = ({ n, from, tap = 99, band }) => {
+const Compose: React.FC<{ n: 'composeChip' | 'composeLine'; from: number; tap?: number; band?: [number, number]; pasteAt?: number }> = ({ n, from, tap = 99, band, pasteAt }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const press = band ? interpolate(t, [from + 0.15, from + 0.45], [0, 1], clamp) : 0;
   return (
-    <Pic n={n} k={KC} x={40} y={34}>
+    <Pic n={n} k={KC} x={44} y={34}>
+      {pasteAt !== undefined && t < pasteAt ? <Img src={img('composeEmpty')} style={{ position: 'absolute', left: 0, top: 0, width: SZ[n][0] * KC, height: SZ[n][1] * KC }} /> : null}
+      {pasteAt !== undefined ? <Tap t={t} at={pasteAt - 0.05} x={300} y={240 * KC} /> : null}
       {band ? <Press n={n} k={KC} bands={[band]} p={press} /> : null}
       <Tap t={t} at={tap + 0.12} x={SEND[0] * KC} y={SEND[1] * KC} />
     </Pic>
   );
 };
 
+// 「생각 중」 — 실제 화면에서 그 글자가 은은하게 깜빡이는 것처럼 글자 위를 바탕색으로 주기적으로 덮었다 걷는다(0.9초 주기)
+const THINK_BOX = { x: 30, y: 430, w: 152, h: 50 }; // sentThink 안 원본 px
+const Thinking: React.FC<{ from: number }> = () => {
+  const f = useCurrentFrame();
+  const t = f / FPS;
+  const a = 0.55 * (0.5 - 0.5 * Math.cos((t / 0.9) * Math.PI * 2));
+  const k = 0.82;
+  return <div style={{ position: 'absolute', left: THINK_BOX.x * k, top: THINK_BOX.y * k, width: THINK_BOX.w * k, height: THINK_BOX.h * k, background: BG, opacity: a }} />;
+};
+
 // 받은 세 줄(개관) — 처리방침이 접혀 남은 한 줄(판 가운데 FOLD_Y)에서 위아래로 펼쳐지고, dimAt부터 첫 줄만 남기고 누른다
-const KA = 0.74; // 원래 폭 화면(1000) — 740px로 판 가운데
+const KA = 0.77; // 원래 폭 화면(1000) — 770px로 판 가운데(이해 시험 r1 「세 줄 글씨가 작다」로 0.74에서 키움 · 글 오른쪽 끝이 안전선 920 안)
 const FOLD_Y = 414; // 판(높이 828) 가운데 — 접힘과 펼침의 줄
 const ANS_ROWS = { l1: [0, 404] as [number, number], l2: [404, 780] as [number, number], l3: [780, 1120] as [number, number] };
 const Answer: React.FC<{ from: number; dimAt?: number }> = ({ from, dimAt = 99 }) => {
@@ -151,13 +164,16 @@ const Answer: React.FC<{ from: number; dimAt?: number }> = ({ from, dimAt = 99 }
 // 좁은 폭으로 찍은 한 줄(line1~3) — 글이 원래 폭의 1.6배. bands만 밝게, 누름은 p0에서 litAt에 1로
 const KL = 0.84; // 980 → 823px(안전선 82~905)
 // holes = 밝힌 띠 안에서도 누를 조각 [x0, y0, x1, y1](줄 끝에 걸친 다음 문장 머리 — 강조가 낱말 중간에서 끊기지 않게, 첫 컷 검사 #61)
-const Line: React.FC<{ n: 'line1' | 'line2' | 'line3'; from: number; bands: [number, number][]; holes?: [number, number, number, number][]; litAt?: number; p0?: number; y?: number }> = ({ n, from, bands, holes = [], litAt, p0 = 0, y = 44 }) => {
+// pushAt = 그 말(「십」 · 「앱」)에 밝힌 띠로 한 번 다가간다(이해 시험 r1 「20~24초가 같은 글 화면으로 늘어진다」)
+const Line: React.FC<{ n: 'line1' | 'line2' | 'line3'; from: number; bands: [number, number][]; holes?: [number, number, number, number][]; litAt?: number; p0?: number; y?: number; pushAt?: number }> = ({ n, from, bands, holes = [], litAt, p0 = 0, y = 44, pushAt = 99 }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const at = litAt ?? from + 0.15;
   const p = interpolate(t, [at, at + 0.3], [p0, 1], clamp);
+  const z = interpolate(t, [pushAt, pushAt + 0.35], [1, 1.03], { ...clamp, easing: EASE_OUT });
+  const cy = ((bands[0][0] + bands[0][1]) / 2) * KL;
   return (
-    <Pic n={n} k={KL} x={BOX.x0} y={y}>
+    <Pic n={n} k={KL} x={BOX.x0} y={y} style={{ transform: `scale(${z})`, transformOrigin: `${(SZ[n][0] * KL) / 2}px ${cy}px` }}>
       <Press n={n} k={KL} bands={bands} p={p} />
       {holes.map(([x0, y0, x1, y1], i) => <div key={i} style={{ position: 'absolute', left: x0 * KL, top: y0 * KL, width: (x1 - x0) * KL, height: (y1 - y0) * KL, background: DIM, opacity: p }} />)}
     </Pic>
@@ -184,19 +200,19 @@ const PolicyScroll: React.FC<{ from: number; foldAt: number; dist?: number }> = 
 };
 
 // 처리방침 원문 문단 — 「당사가 대한민국(“한국”)에서 … 미국에 소재한 당사 서버에 저장되며 직접 처리됩니다.」만 밝게(앞뒤 문장은 흰 막으로 누름)
-const KU = 0.9;
+const KU = 0.76; // 글 오른쪽 끝이 안전선 920 안(올리기 전 검사 「오른쪽 단추 자리」)
 const US_ROWS = { top: 138, mid: 200, bottom: 262, startX: 160, endX: 896 }; // polUS 안 원본 px(문장 첫 줄은 x 160부터, 둘째 줄은 x 896까지)
 const UsSentence: React.FC<{ from: number }> = ({ from }) => {
   const f = useCurrentFrame();
   const t = from + f / FPS;
   const p = interpolate(t, [from + 0.2, from + 0.5], [0, 1], clamp);
-  const z = 1 + (f / FPS) * 0.05;
+  const rise = (f / FPS) * 34; // 커지면 오른쪽 안전선을 넘어 위로만 천천히 오른다
   const [w, h] = SZ.polUS;
   const k = KU;
   const r = US_ROWS;
   const box = (x0: number, y0: number, x1: number, y1: number, i: number) => <div key={i} style={{ position: 'absolute', left: x0 * k, top: y0 * k, width: (x1 - x0) * k, height: (y1 - y0) * k, background: DIM_W, opacity: p }} />;
   return (
-    <div style={{ position: 'absolute', inset: 0, transform: `scale(${z})`, transformOrigin: `540px ${150 + r.mid * k}px` }}>
+    <div style={{ position: 'absolute', inset: 0, transform: `translateY(${-rise}px)` }}>
       <Pic n="polUS" k={k} x={540 - (w * k) / 2} y={150}>
         {[box(0, 0, w, r.top, 0), box(0, r.top, r.startX, r.mid, 1), box(r.endX, r.mid, w, r.bottom, 2), box(0, r.bottom, w, h, 3)]}
       </Pic>
@@ -210,7 +226,7 @@ const PromptBig: React.FC<{ from: number; top: number; size: number }> = ({ from
   const f = useCurrentFrame();
   const t = from + f / FPS;
   return (
-    <div style={{ position: 'absolute', left: X, top, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.2, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
+    <div style={{ position: 'absolute', left: X, top, transform: `scale(${1 + (f / FPS) * 0.035})`, transformOrigin: `0px 0px`, fontFamily: KO, fontSize: size, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.2, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
       {PROMPT_LINES.map((l, i) => {
         const p = inAt(t, from + i * 0.06, 0.24);
         return <div key={i} style={{ opacity: p, transform: `translateY(${(1 - p) * 18}px)` }}>{l}</div>;
@@ -270,21 +286,21 @@ export const Film: React.FC = () => (
     {/* 첫 칸 — 가입 화면의 깨알 같은 처리방침 아래 단추 위에서 망설이는 엄지(Omni) */}
     <Seq a={S.a} b={S.b}><Shot src={SHOT_O} start={0.3} from={S.a} dur={S.b - S.a} z0={1.0} z1={1.05} origin="50% 70%" /></Seq>
     {/* 가장 센 결과 한 줄을 먼저 — 받은 세 줄의 첫 줄(미국 서버), 「미국」에 그 줄과 원문만 남긴다 */}
-    <Seq a={S.b} b={S.c}><Board ph={560} drift={0.014} fade={0}><Line n="line1" from={S.b} bands={[L1_HEAD]} litAt={S.bUS - 0.1} /></Board></Seq>
+    <Seq a={S.b} b={S.c}><Board ph={560} drift={0.01} rise={10} fade={0}><Line n="line1" from={S.b} bands={[L1_HEAD]} litAt={S.bUS - 0.1} /></Board></Seq>
     {/* 재미 한 장면 — 두 번 휙휙 밀어도 끝이 안 보이자 결국 단추를 누른다(Omni) */}
-    <Seq a={S.c} b={S.d}><Shot src={SHOT_S} start={0.5} rate={1.2} from={S.c} dur={S.d - S.c} z0={1.0} z1={1.04} origin="50% 70%" /></Seq>
+    <Seq a={S.c} b={S.d}><Shot src={SHOT_S} start={0.8} rate={1.0} from={S.c} dur={S.d - S.c} z0={1.1} z1={1.14} origin="50% 78%" /></Seq>
     {/* 처리방침을 통째로 붙이면 첨부 칸이 된다 → 그 아래 한 줄(그 줄만 밝게) → 보내기 */}
-    <Seq a={S.d} b={S.e}><Board ph={500} drift={0.014} rise={3}><Compose n="composeChip" from={S.d} /></Board></Seq>
-    <Seq a={S.e} b={S.g}><Board ph={610} drift={0.012} rise={3}><Compose n="composeLine" from={S.e} tap={S.eTap} band={[230, 450]} /></Board></Seq>
+    <Seq a={S.d} b={S.e}><Board ph={500} drift={0.03} rise={12}><Compose n="composeChip" from={S.d} pasteAt={S.dPaste} /></Board></Seq>
+    <Seq a={S.e} b={S.g}><Board ph={610} drift={0.01} rise={9}><Compose n="composeLine" from={S.e} tap={S.eTap} band={[230, 450]} /></Board></Seq>
     {/* 보낸 말풍선과 「생각 중」 */}
-    <Seq a={S.g} b={S.h}><Board ph={520} drift={0.016} rise={4}><Pic n="sentThink" k={KC} x={40} y={20} /></Board></Seq>
+    <Seq a={S.g} b={S.h}><Board ph={520} drift={0.03} rise={12}><Pic n="sentThink" k={0.82} x={40} y={20}><Thinking from={S.g} /></Pic></Board></Seq>
     {/* 한 장면 — 끝없이 올라가는 처리방침(1만 5천 자) → 한 줄로 접힘 → 받은 세 줄(쿵) → 첫 줄만 남김 */}
     <Seq a={S.h} b={S.i - 0.19}><Board ph={828} drift={0} fade={0}><PolicyScroll from={S.h} foldAt={S.hFold} /></Board></Seq>
-    <Seq a={S.i - 0.19} b={S.j + 0.7}><Board ph={828} drift={0.006} fade={0}><Answer from={S.i - 0.19} dimAt={S.j} /></Board></Seq>
+    <Seq a={S.i - 0.19} b={S.j + 0.7}><Board ph={900} drift={0.006} rise={8} fade={0}><Answer from={S.i - 0.19} dimAt={S.j} /></Board></Seq>
     {/* 줄마다 — 좁은 폭으로 찍어 글이 큰 실제 화면 */}
-    <Seq a={S.j + 0.7} b={S.k}><Board ph={500} drift={0.012} fade={0}><Line n="line1" from={S.j + 0.7} bands={[L1_WHO]} holes={[L1_WHO_HOLE]} p0={1} /></Board></Seq>
-    <Seq a={S.k} b={S.l}><Board ph={490} drift={0.012} fade={0}><Line n="line2" from={S.k} bands={[L2_KEEP]} holes={[L2_KEEP_HOLE]} /></Board></Seq>
-    <Seq a={S.l} b={S.m}><Board ph={420} drift={0.012} fade={0}><Line n="line3" from={S.l} bands={[L3_WHERE]} /></Board></Seq>
+    <Seq a={S.j + 0.7} b={S.k}><Board ph={500} drift={0.01} rise={10} fade={0}><Line n="line1" from={S.j + 0.7} bands={[L1_WHO]} holes={[L1_WHO_HOLE]} p0={1} pushAt={S.j2} /></Board></Seq>
+    <Seq a={S.k} b={S.l}><Board ph={490} drift={0.01} rise={10} fade={0}><Line n="line2" from={S.k} bands={[L2_KEEP]} holes={[L2_KEEP_HOLE]} pushAt={S.k2} /></Board></Seq>
+    <Seq a={S.l} b={S.m}><Board ph={420} drift={0.01} rise={10} fade={0}><Line n="line3" from={S.l} bands={[L3_WHERE]} pushAt={S.l2} /></Board></Seq>
     {/* 원문 확인 — 처리방침 웹 쪽에서 그 문장만 밝게(가장 센 결과를 원문으로 다시) */}
     <Seq a={S.m} b={S.n}><Board light ph={720} drift={0} fade={0}><UsSentence from={S.m} /></Board></Seq>
     {/* 자료 안내 — 붙이는 한 줄을 글 그대로 크게 */}
@@ -295,25 +311,34 @@ export const Film: React.FC = () => (
   </AbsoluteFill>
 );
 
-// 한 장면 심사용 v7 — 결과 한 줄(해외 쇼핑 앱 · 미국 서버)로 열고 → 끝없는 처리방침(실제 글) → 흰 한 줄로 접힘 → 받은 세 줄 → 둘째 줄(탈퇴해도 기록 10년). 말 없이
-// (v6 장면 심사 「넘김 · 2」: 결과가 늦고 무슨 앱인지 모름 · 세 줄이 작음 · 흰 줄만 남는 빈 순간 — 결과를 앞으로, 앱 갈래를 글에, 접힌 줄은 짧게)
+// 한 장면 심사용 v10 — 첫 프레임부터 끝없는 처리방침(실제 글)이 올라가고 위에는 가장 센 말(탈퇴해도 기록은 10년) → 흰 한 줄로 접힘 → 받은 세 줄(크게) → 둘째 줄(법정 보존 10년). 말 없이
+// (v6 「결과가 늦다」 · v9 「순서가 거꾸로 · 첫 1초가 멈춰 있다 · 가장 센 말은 10년 · 카드를 크게」 — 두 심사관의 지적을 함께 반영)
 const SceneBig: React.FC<{ lines: string[]; size?: number }> = ({ lines, size = 108 }) => (
   <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: size, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
     {lines.map((s, k) => <div key={k}>{rich(s)}</div>)}
   </div>
 );
+const KA_BIG = 0.8; // 장면 심사판의 세 줄 — 800px(안전선 140~940)
+const AnswerBig: React.FC<{ from: number }> = ({ from }) => {
+  const f = useCurrentFrame();
+  const t = from + f / FPS;
+  const p = interpolate(t, [from, from + 0.5], [0, 1], { ...clamp, easing: Easing.bezier(0.45, 0, 0.55, 1) });
+  return (
+    <div style={{ position: 'absolute', inset: 0, transform: `scaleY(${0.012 + 0.988 * p})`, transformOrigin: `540px ${FOLD_Y}px` }}>
+      <Pic n="answer" k={KA_BIG} x={540 - (SZ.answer[0] * KA_BIG) / 2} y={4} />
+    </div>
+  );
+};
 export const Scene: React.FC = () => {
   const f = useCurrentFrame();
   const t = f / FPS;
   return (
     <AbsoluteFill style={{ background: BG }}>
-      <Seq a={0} b={SCENE.pol}><Board ph={560} drift={0.014} fade={0}><Line n="line1" from={0} bands={[L1_HEAD]} p0={1} /></Board></Seq>
-      <Seq a={SCENE.pol} b={SCENE.three}><Board ph={828} drift={0} fade={0}><PolicyScroll from={SCENE.pol} foldAt={SCENE.fold} /></Board></Seq>
-      <Seq a={SCENE.three} b={SCENE.line}><Board ph={828} drift={0.006} fade={0}><Answer from={SCENE.three} /></Board></Seq>
-      <Seq a={SCENE.line} b={SCENE_DUR}><Board ph={490} drift={0.012} fade={0}><Line n="line2" from={SCENE.line} bands={[L2_KEEP]} holes={[L2_KEEP_HOLE]} /></Board></Seq>
-      {t < SCENE.pol ? <SceneBig size={96} lines={['해외 쇼핑 앱,', '내 정보는 [미국] 서버로']} /> : t < SCENE.three ? <SceneBig lines={['처리방침', '[1만 5천 자]']} /> : t < SCENE.line ? <SceneBig lines={['ChatGPT에 붙였더니', '딱 [세 줄]']} /> : <SceneBig lines={['탈퇴해도 기록은', '길게는 [10년]']} />}
+      <Seq a={0} b={SCENE.three}><Board ph={828} drift={0} fade={0}><PolicyScroll from={0} foldAt={SCENE.fold} dist={TILE_H * 5.5} /></Board></Seq>
+      <Seq a={SCENE.three} b={SCENE.line}><Board ph={900} drift={0.006} rise={8} fade={0}><AnswerBig from={SCENE.three} /></Board></Seq>
+      <Seq a={SCENE.line} b={SCENE_DUR}><Board ph={490} drift={0.01} fade={0}><Line n="line2" from={SCENE.line} bands={[L2_KEEP]} holes={[L2_KEEP_HOLE]} /></Board></Seq>
+      {t < SCENE.fold ? <SceneBig lines={['탈퇴해도 기록은', '[10년]까지']} /> : t < SCENE.three ? <SceneBig size={96} lines={['처리방침 1만 5천 자,', 'ChatGPT에 붙였더니']} /> : t < SCENE.line ? <SceneBig lines={['딱 [세 줄]']} /> : <SceneBig size={96} lines={['탈퇴해도 법으로 정한', '기록은 [10년]까지']} />}
       <Audio src={staticFile('bgm.wav')} volume={(fr) => interpolate(fr, [0, 8, sec(SCENE_DUR) - 20, sec(SCENE_DUR)], [0.14, 0.22, 0.22, 0], clamp) * MASTER} />
-      <Sequence from={sec(SCENE.pol - 0.04)} durationInFrames={45}><Audio src={staticFile('sfx/swish.wav')} volume={0.16 * MASTER} /></Sequence>
       <Sequence from={sec(SCENE.fold)} durationInFrames={45}><Audio src={staticFile('sfx/swish.wav')} volume={0.18 * MASTER} /></Sequence>
       <Sequence from={sec(SCENE.three + 0.05)} durationInFrames={45}><Audio src={staticFile('sfx/thud.wav')} volume={0.24 * MASTER} /></Sequence>
       <Sequence from={sec(SCENE.line - 0.04)} durationInFrames={45}><Audio src={staticFile('sfx/pop.wav')} volume={0.16 * MASTER} /></Sequence>
@@ -324,7 +349,7 @@ export const Scene: React.FC = () => {
 // 표지(1080x1920 한 장) — 계정 표지 A 틀의 결: 큰 글 두 줄(버터 한 곳) · 아래 밤 침대의 가입 화면(Omni 시작 그림)
 export const Cover: React.FC = () => (
   <AbsoluteFill style={{ background: `rgb(${SHADE})` }}>
-    <Img src={staticFile('img/bed.jpg')} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: 'scale(1.04)', transformOrigin: '50% 70%' }} />
+    <Img src={staticFile('img/bed.jpg')} style={{ position: 'absolute', inset: 0, width: 1080, height: 1920, objectFit: 'cover', transform: 'translateY(-170px) scale(1.04)', transformOrigin: '50% 70%' }} />
     <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 820, background: `linear-gradient(to bottom, rgba(${SHADE},0.82) 0%, rgba(${SHADE},0.62) 55%, rgba(${SHADE},0) 100%)` }} />
     <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: 112, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.45)' }}>
       <div>이 앱, 내 정보를</div>

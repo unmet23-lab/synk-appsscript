@@ -15,7 +15,7 @@
   "seed": 1203,
   "lufs": -17
  },
- "made": "2026-12-03T00:11:12.844Z",
+ "made": "2026-12-03T10:36:46.889Z",
  "lines": [
   {
    "id": "N1",
@@ -28,21 +28,21 @@
   },
   {
    "id": "N2",
-   "text": "처리방침이 만 오천 자라, 다들 그냥 누르죠.",
-   "dur": 2.661,
-   "syllablesPerSec": 6.39,
+   "text": "개인정보 처리방침이 만 오천 자라, 다들 그냥 누르죠.",
+   "dur": 2.96,
+   "syllablesPerSec": 7.09,
    "src": "N2.wav",
-   "key": "77972a06ed178154eed1a4bc3d0ae442",
-   "words": 7
+   "key": "493d40ce8e03d4db2b55199f1af5f1a5",
+   "words": 8
   },
   {
    "id": "N3",
-   "text": "그래서 통째로 ChatGPT에 붙이고, 끝에 한 줄.",
-   "dur": 2.663,
-   "syllablesPerSec": 5.26,
+   "text": "그래서 전부 복사해 ChatGPT에 붙이고, 끝에 한 줄.",
+   "dur": 2.972,
+   "syllablesPerSec": 5.38,
    "src": "N3.wav",
-   "key": "4eaed532dec908ed0b77725423b7f504",
-   "words": 7
+   "key": "d8e202e53c9ad3a9fd3c86be4b9a93ce",
+   "words": 8
   },
   {
    "id": "N4",

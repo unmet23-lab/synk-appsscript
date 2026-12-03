@@ -30,6 +30,7 @@ def cut(src, name, y0, y1, x0=0, x1=1075, boxes=()):
 CHIP_T1 = (200, 1858, 560, 1915)  # 001 첨부 칸 제목(앱 이름)
 CHIP_T2 = (200, 1728, 560, 1790)  # 002 첨부 칸 제목(앱 이름)
 cut(one("B1/f/001_*.png"), "composeChip", 1800, 2290, boxes=[CHIP_T1])
+cut(one("B1/f/000_*.png"), "composeEmpty", 1800, 2290)  # 붙이기 전 빈 입력 칸(「붙이고」에 첨부 칸으로 바뀐다)
 cut(one("B1/f/002_*.png"), "composeLine", 1680, 2290, boxes=[CHIP_T2])
 cut(one("B1/f/003_*.png"), "sentThink", 110, 640)
 # 받은 세 줄은 B4 대화(B1과 같은 글 · 같은 세 줄)를 원래 폭(B4w, 430)과 좁은 폭(B4n, 360 · 글자가 1.6배)으로 찍은 것

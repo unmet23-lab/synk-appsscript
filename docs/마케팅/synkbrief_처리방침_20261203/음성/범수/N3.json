@@ -1,47 +1,52 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N3",
- "text": "그래서 통째로 ChatGPT에 붙이고, 끝에 한 줄.",
- "dur": 2.663,
+ "text": "그래서 전부 복사해 ChatGPT에 붙이고, 끝에 한 줄.",
+ "dur": 2.972,
  "words": [
   {
    "text": "그래서",
-   "start": 0.02,
-   "end": 0.273
+   "start": 0.01,
+   "end": 0.221
   },
   {
-   "text": "통째로",
-   "start": 0.336,
-   "end": 0.684
+   "text": "전부",
+   "start": 0.286,
+   "end": 0.529
+  },
+  {
+   "text": "복사해",
+   "start": 0.578,
+   "end": 0.934
   },
   {
    "text": "ChatGPT에",
-   "start": 0.731,
-   "end": 1.253
+   "start": 1.015,
+   "end": 1.55
   },
   {
    "text": "붙이고,",
-   "start": 1.301,
-   "end": 1.649
+   "start": 1.599,
+   "end": 1.923
   },
   {
    "text": "끝에",
-   "start": 1.839,
-   "end": 2.155
+   "start": 2.28,
+   "end": 2.523
   },
   {
    "text": "한",
-   "start": 2.218,
-   "end": 2.329
+   "start": 2.572,
+   "end": 2.669
   },
   {
    "text": "줄.",
-   "start": 2.376,
-   "end": 2.663
+   "start": 2.718,
+   "end": 2.972
   }
  ],
  "source": {
-  "key": "4eaed532dec908ed0b77725423b7f504",
+  "key": "d8e202e53c9ad3a9fd3c86be4b9a93ce",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -65,6 +70,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 141
+  "topPitchHz": 138
  }
 }

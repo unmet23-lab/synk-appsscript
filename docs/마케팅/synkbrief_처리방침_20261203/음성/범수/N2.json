@@ -1,47 +1,52 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N2",
- "text": "처리방침이 만 오천 자라, 다들 그냥 누르죠.",
- "dur": 2.661,
+ "text": "개인정보 처리방침이 만 오천 자라, 다들 그냥 누르죠.",
+ "dur": 2.96,
  "words": [
   {
-   "text": "처리방침이",
+   "text": "개인정보",
    "start": 0.02,
-   "end": 0.567
+   "end": 0.445
+  },
+  {
+   "text": "처리방침이",
+   "start": 0.489,
+   "end": 1.002
   },
   {
    "text": "만",
-   "start": 0.617,
-   "end": 0.749
+   "start": 1.061,
+   "end": 1.208
   },
   {
    "text": "오천",
-   "start": 0.816,
-   "end": 1.031
+   "start": 1.252,
+   "end": 1.442
   },
   {
    "text": "자라,",
-   "start": 1.081,
-   "end": 1.247
+   "start": 1.486,
+   "end": 1.662
   },
   {
    "text": "다들",
-   "start": 1.678,
-   "end": 1.893
+   "start": 2.014,
+   "end": 2.219
   },
   {
    "text": "그냥",
-   "start": 1.943,
-   "end": 2.158
+   "start": 2.263,
+   "end": 2.483
   },
   {
    "text": "누르죠.",
-   "start": 2.208,
-   "end": 2.661
+   "start": 2.527,
+   "end": 2.96
   }
  ],
  "source": {
-  "key": "77972a06ed178154eed1a4bc3d0ae442",
+  "key": "493d40ce8e03d4db2b55199f1af5f1a5",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -65,6 +70,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 151
+  "topPitchHz": 143
  }
 }
