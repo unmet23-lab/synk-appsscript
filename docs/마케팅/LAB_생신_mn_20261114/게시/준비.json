@@ -70,17 +70,6 @@
       "원고": "게시/판본/TW/원고_youtube.json",
       "AI표시": false,
       "지문": "6707a8507c67c4b03b75fcc92b01a21fc39cb4e5f17744ec50442c5f89c70437"
-    },
-    {
-      "계정": "lab-br-youtube",
-      "파일": "게시/판본/BR/video.mp4",
-      "시각": "2026-12-04T13:00:00-03:00",
-      "언어": "pt-BR",
-      "돌림": true,
-      "표지": "게시/판본/BR/cover.png",
-      "원고": "게시/판본/BR/원고_youtube.json",
-      "AI표시": false,
-      "지문": "dc72531d89c8a440e88af328c230ccfda58f80b33ef2efaae8bedbffae0032a2"
     }
   ],
   "미룰편": [],
