@@ -130,3 +130,65 @@ test('0.5.2 공개 검수 B2: below 640px the office rows keep the 16px gap betw
   assert.match(narrow, /#portal-entry \.rows\.off \.row\{column-gap:16px\}/, 'the narrow rule restates the gap after .rows.off .row{column-gap:normal}');
   assert.ok(css.indexOf('#portal-entry .rows.off .row{column-gap:normal}') < css.indexOf('#portal-entry .rows.off .row{column-gap:16px}'), 'and comes after it');
 });
+
+test('손볼 상태는 주황(12-03 유호님): 색은 변수 하나이고, 줄 가운데 글 · 칸 머리 문장 · 구독 안쪽의 손볼 계정 줄이 그 색을 쓴다', () => {
+  assert.match(css, /--fix:#FF9F43;/);
+  assert.match(css, /#portal-entry \.row\.fix \.mid,[^{]*\{color:var\(--fix\)\}/);
+  assert.match(css, /#portal-entry \.more-say\.fix,#portal-entry \.more-fix,#portal-entry \.more-in \.row\.sub\.fix \.val\{color:var\(--fix\)\}/);
+  assert.match(css, /#portal-entry \.b-fix \.b-note\{color:var\(--fix\)\}/);
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /b\.classList\.toggle\('fix', !!r\.fix\);/);
+  assert.match(view, /el\('p', b === 'fix' \? 'more-say fix' : 'more-say', a\)/);
+  assert.match(view, /el\('div', a\.fix \? 'row sub fix' : 'row sub'\)/);
+});
+
+test('계정 관리 줄 끝 「지우기」(설계 검토 solio-subs-fix-20261203): 경고 줄은 비었을 때 숨고, 칸이 덮은 지우기는 내리며, 640px 아래는 두 열이다', () => {
+  assert.match(css, /#portal-entry \.room\[data-room="manage"\] \.rows > \.row-del-warn:not\(:empty\)\{display:block;grid-column:1 \/ -1;/);
+  assert.match(css, /button\.row\.opened \+ \.more \+ \.row-del\{visibility:hidden\}/);
+  assert.match(css, /button\.row\.opened \+ \.more \+ \.row-del \+ \.row-del-warn\{display:none\}/, 'the warning line leaves no gap under an open panel (카본 A5)');
+  assert.doesNotMatch(css, /button\.row\.opened \+ \.more \+ \.row-del,\s*#portal-entry \.room\[data-room="manage"\] \.rows > \.row-del:hover/, 'an open panel no longer lights the covered button');
+  const at = css.lastIndexOf('@media (max-width:640px){');
+  const narrow = css.slice(at, css.indexOf('\n}', at));
+  assert.match(narrow, /#portal-entry \.room\[data-room="manage"\] \.rows\{grid-template-columns:minmax\(0,1fr\) auto\}/);
+  assert.match(narrow, /#portal-entry \.room\[data-room="manage"\] \.rows > \.row-del\{grid-column:2\}/);
+  assert.ok(at > css.indexOf('#portal-entry .room[data-room="manage"] .rows{position:relative;grid-template-columns:'), 'the narrow rule comes after the five-column rule');
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /d\.setAttribute\('aria-describedby', w\.id\)/);
+  assert.match(view, /\[data-orb-act="rsi-revert"\],\[data-room-act="remove"\]/, 'a held Enter does not repeat into the second press');
+});
+
+test('계정 관리 칸(GPT solio-subs-fix-20261203): 칸 밖으로 초점이 가면 접고, 창 크기가 바뀌면 다시 세우고, 숨은 줄의 칸을 닫으면 머리 단추로 초점을 돌려주고, 터치 화면은 지우기를 보인다', () => {
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /box\.addEventListener\('focusin', onManageFocus\)/);
+  assert.match(view, /if \(m\.contains\(t\) \|\| t === b\) continue;\s*setMore\(b, false\);/);
+  assert.match(view, /panelWin\?\.addEventListener\?\.\('resize', onPanelResize\)/);
+  assert.match(view, /panelWin\?\.removeEventListener\?\.\('resize', onPanelResize\)/);
+  assert.match(view, /return hid \? rb\.closest\('\.room'\)\?\.querySelector\('\[data-aside-go\]:not\(\[hidden\]\)'\) \|\| rb : rb;/);
+  assert.match(view, /const back = moreHome\(rb\);/, 'the 닫기 button uses the same home');
+  assert.match(view, /const lab = r\.delName \|\|/);
+  assert.match(css, /@media \(hover:none\)\{#portal-entry \.room\[data-room="manage"\] \.rows > \.row-del\{opacity:1\}\}/);
+});
+
+// Fable solio-subs-fix-20261203 F1: 닫힌 오른쪽 칸은 높이 · 여백 · 테두리를 갖지 않아 방의 스크롤 길이를 늘리지 않는다
+test('계정 관리의 닫힌 오른쪽 칸은 자리를 갖지 않는다(Fable F1): 높이 0 · 넘침 숨김 · 여백과 테두리 0 · 누름 없음, 바탕 칸 규칙보다 뒤', () => {
+  const rule = css.match(/#portal-entry \.room\[data-room="manage"\] \.rows > \.more:not\(\.open\)\{([^}]*)\}/);
+  assert.ok(rule, 'the closed-panel rule is there');
+  for (const d of ['height:0', 'overflow:hidden', 'padding:0', 'border-width:0', 'pointer-events:none']) assert.ok(rule[1].split(';').includes(d), d);
+  const base = css.indexOf('#portal-entry .room[data-room="manage"] .rows > .more{position:absolute;');
+  assert.ok(base >= 0 && base < rule.index, 'it comes after the base panel rule so it wins');
+  assert.doesNotMatch(css, /\.rows > \.more\.open\{[^}]*height:0/, 'the open panel keeps its height');
+});
+
+// Fable F2 · F3 · F4: 줄 끝 「지우기」의 강조는 묻는 동안(delArmed)만, 접혀 있던 줄은 물음을 거두지 않음, 좁은 폭과 Esc의 초점
+test('줄 끝 「지우기」와 칸의 초점(Fable F2 · F3 · F4)', () => {
+  const view = fs.readFileSync(new URL('../renderer/orb-face-view.mjs', import.meta.url), 'utf8');
+  assert.match(view, /d\.classList\.toggle\('warn', !!r\.delArmed\);/, 'only an armed row lights its row-end button (F2)');
+  assert.doesNotMatch(view, /d\.classList\.toggle\('warn', !!r\.delWarn\)/);
+  assert.match(view, /if \(!on && was && more\.querySelector\('\.quiet\.warn'\)\) disarmRow\(b\);/, 'an already folded row is not disarmed (F3)');
+  assert.match(view, /restoringVis = true; try \{ \(rb \? moreHome\(rb\) : null\)\?\.focus/, 'Esc sends the focus home like 닫기 (F4)');
+  assert.match(view, /const narrowPanel = \(\) => \{ try \{ return win\.matchMedia\?\.\('\(max-width: 640px\)'\)/);
+  assert.match(view, /openVis\(keyed, true\); showRow\(keyed\); focusIntoPanel\(keyed\);/, 'a narrow panel takes the focus when opened (F4)');
+  assert.match(view, /if \(t === b && narrowPanel\(\) && event\.relatedTarget && m\.contains\(event\.relatedTarget\)\) \{ setMore\(b, false\); continue; \}/, 'Shift+Tab out of a narrow panel uncovers the row (F4)');
+  const at = css.lastIndexOf('@media (max-width:640px){');
+  assert.match(css.slice(at, css.indexOf('\n}', at)), /\.rows > \.more\{width:100%\}/, 'the 640px rule the view mirrors');
+});

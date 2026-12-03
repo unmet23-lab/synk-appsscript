@@ -10,6 +10,8 @@
   --hair-strong:rgba(243,241,236,.20);
   --ring:rgba(243,241,236,.55);
   --pit:#0C0C0B;
+  /* 손볼 상태(다시 로그인, 읽지 못함)의 글. 검은 바탕에서 읽기 쉬운 주황이다(12-03 유호님) */
+  --fix:#FF9F43;
   --orb-sans:SUIT,'Pretendard','Apple SD Gothic Neo','Malgun Gothic',system-ui,sans-serif;
   --display:300 clamp(25px,min(3.5vw,5.6vh),54px)/1.3 var(--orb-sans);
   --body:400 16px/1.25 var(--orb-sans);
@@ -294,7 +296,8 @@ html[data-motion="reduced"] #portal-entry .fan-rooms{transition-duration:.01s !i
 #portal-entry .b-held .b-pct,#portal-entry .b-away .b-pct{font:400 13px/1.35 var(--num);color:var(--note)}
 /* 다른 계정이 Antigravity에 로그인되어 있는 Gemini 계정: 마지막으로 읽은 주간 남은 양을 흐린 막대와 흐린 %로, 이름도 흐리게 둔다(11-26) */
 #portal-entry .b-away .b-name{color:var(--note)}
-#portal-entry .b-held .b-note,#portal-entry .b-fix .b-note{color:var(--block)}
+#portal-entry .b-held .b-note{color:var(--block)}
+#portal-entry .b-fix .b-note{color:var(--fix)}
 /* 막대가 없는 줄(다 씀, 손볼 계정, 읽기 전): 이름 옆에 작은 글 한 줄 */
 #portal-entry .b-out,#portal-entry .b-fix,#portal-entry .b-idle{grid-template-areas:"name note note"}
 #portal-entry .b-out .b-bar,#portal-entry .b-fix .b-bar,#portal-entry .b-idle .b-bar,#portal-entry .b-out .b-pct,#portal-entry .b-fix .b-pct,#portal-entry .b-idle .b-pct{display:none}
@@ -2038,3 +2041,66 @@ html[data-motion="reduced"] #portal-entry .room-todo.todo-in > *{animation:none}
 /* 솔리오 「워크플로우」(12-02): 방 안 계기판 자리(WebContentsView, src/workflow-board-view.cjs)가 솔리오 머리 줄 아래 전체를 채운다.
    방의 글은 그 자리가 뜨기 전에만 보이므로 계기판이 열릴 자리인 머리 줄 바로 아래에 둔다 */
 #portal-entry [data-room="solio-workflows"]{top:96px;transform:none;max-height:calc(100% - 96px - 24px);-webkit-mask-image:none;mask-image:none}
+
+
+/* ── 계정 관리 다시 짓기(12-02 유호님 「가로 옮겨」, 시안 가 「줄 끝에서 지우기」) ──
+   겉은 이 방의 줄 그대로 두고 짜임만 바꾼다: 머리 줄의 종이색 「계정 더하기」, 서비스 머리, 줄 끝 「지우기」,
+   줄을 누르면 목록을 밀지 않고 그 줄 높이에 뜨는 오른쪽 칸. 다른 방의 줄은 그대로다 */
+#portal-entry .aside-top{display:flex;align-items:center;justify-content:space-between;gap:16px;margin-bottom:clamp(16px,3vh,30px)}
+#portal-entry .room .aside-top .up{margin-bottom:0}
+#portal-entry .aside-go{appearance:none;height:40px;margin:0;padding:0 22px;border:1px solid var(--paper);border-radius:999px;background:var(--paper);font:600 14px/1 var(--orb-sans);color:var(--void);cursor:pointer;white-space:nowrap;transition:background-color .2s ease,border-color .2s ease}
+#portal-entry .aside-go:hover{background:#FFFFFF;border-color:#FFFFFF}
+#portal-entry .aside-go:focus-visible{outline:1px solid var(--ring);outline-offset:5px}
+#portal-entry .aside-go[hidden]{display:none}
+#portal-entry .room[data-room="manage"] .aside-top{position:sticky;top:0;z-index:6;padding:12px 0;margin-top:-12px;background:var(--void)}
+#portal-entry .room-top.scrolled[data-room="manage"]{-webkit-mask-image:linear-gradient(#000 calc(100% - 30px),transparent);mask-image:linear-gradient(#000 calc(100% - 30px),transparent)}
+#portal-entry .room[data-room="manage"] .rows{position:relative;grid-template-columns:minmax(118px,172px) minmax(0,1fr) 6.2em minmax(150px,auto) auto}
+#portal-entry .room[data-room="manage"] .rows > button.row{grid-column:1 / 5}
+#portal-entry .room[data-room="manage"] .rows > button.row[data-key="add"]{display:none}
+#portal-entry .room[data-room="manage"] .rows > button.row[aria-expanded="true"]::after{transform:none}
+/* 서비스 머리: 첫 화면 계정판의 「Claude」 머리와 같은 목소리. 그 서비스 첫 줄의 위 여백에 선다 */
+#portal-entry .room[data-room="manage"] .rows > button.row[data-head]{margin-top:clamp(46px,7vh,64px)}
+#portal-entry .room[data-room="manage"] .rows > button.row[data-head]::before{content:attr(data-head);position:absolute;left:0;bottom:100%;padding-bottom:12px;font:600 16px/1.3 var(--num,'Inter Tight',SUIT,system-ui,sans-serif);letter-spacing:-.005em;color:var(--paper);white-space:nowrap;pointer-events:none}
+/* 줄 끝 「지우기」: 줄에 다가가거나 칸을 열었을 때만 보인다. 묻는 중에는 붉게 남는다 */
+#portal-entry .row-del{display:none}
+#portal-entry .room[data-room="manage"] .rows > .row-del{display:block;grid-column:5;justify-self:end;align-self:center;margin-left:6px;border-bottom-color:transparent;color:var(--dim);opacity:0;white-space:nowrap;transition:opacity .2s ease,color .25s ease,border-color .25s ease}
+#portal-entry .room[data-room="manage"] .rows > button.row[data-head] + .more + .row-del{margin-top:clamp(46px,7vh,64px)}
+#portal-entry .room[data-room="manage"] .rows > button.row:hover + .more + .row-del,
+#portal-entry .room[data-room="manage"] .rows > .row-del:hover,
+#portal-entry .room[data-room="manage"] .rows > .row-del:focus-visible,
+#portal-entry .room[data-room="manage"] .rows > .row-del.warn{opacity:1}
+#portal-entry .room[data-room="manage"] .rows > .row-del:hover{color:var(--paper);border-bottom-color:rgba(243,241,236,.34)}
+#portal-entry .room[data-room="manage"] .rows > .row-del.warn{color:var(--paper);border-bottom-color:var(--paper)}
+/* 손을 올릴 수 없는 화면(터치)에서는 줄 끝 지우기를 처음부터 보인다(GPT solio-subs-fix-20261203 GA4) */
+@media (hover:none){#portal-entry .room[data-room="manage"] .rows > .row-del{opacity:1}}
+/* 묻는 동안 그 줄 바로 아래에 서는 경고 줄(설계 검토 solio-subs-fix-20261203): 무엇이 지워지는지와 「한 번 더 누르면 지웁니다」 */
+#portal-entry .row-del-warn{display:none}
+#portal-entry .room[data-room="manage"] .rows > .row-del-warn:not(:empty){display:block;grid-column:1 / -1;margin:0;padding:4px 0 14px;font:400 14px/1.5 var(--orb-sans);color:var(--paper)}
+/* 칸이 열린 줄은 칸이 줄 끝을 덮는다. 덮인 지우기와 경고 줄이 Tab 초점을 받지 않게 내린다 */
+#portal-entry .room[data-room="manage"] .rows > button.row.opened + .more + .row-del{visibility:hidden}
+/* 경고 줄은 자리도 비운다. 칸 안에서 물을 때 빈 줄이 아래 계정 줄을 밀지 않게 한다(카본 solio-subs-fix-20261203 A5) */
+#portal-entry .room[data-room="manage"] .rows > button.row.opened + .more + .row-del + .row-del-warn{display:none}
+/* 오른쪽 칸: 줄 안쪽을 목록 위에 띄운다. 누른 줄 높이(--panel-top)에서 시작하고 목록은 움직이지 않는다 */
+#portal-entry .more-x{display:none}
+#portal-entry .room[data-room="manage"] .rows > .more{position:absolute;z-index:4;right:0;top:var(--panel-top,0px);width:min(470px,66%);grid-template-columns:minmax(84px,118px) minmax(0,1fr) auto minmax(60px,auto);column-gap:18px;grid-template-rows:1fr;
+  padding:24px 26px 14px;background:var(--pit);border:1px solid var(--hair-strong);box-shadow:0 26px 70px rgba(0,0,0,.78);
+  opacity:0;visibility:hidden;transform:translateX(10px);transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1),visibility 0s linear .28s}
+/* 닫힌 칸은 자리를 갖지 않는다. 절대 배치라도 높이가 남으면 방의 스크롤 길이를 늘려 목록 아래로 빈 화면이 스크롤됐다(Fable solio-subs-fix-20261203 F1) */
+#portal-entry .room[data-room="manage"] .rows > .more:not(.open){height:0;overflow:hidden;padding:0;border-width:0;box-shadow:none;pointer-events:none}
+#portal-entry .room[data-room="manage"] .rows > .more.open{opacity:1;visibility:visible;transform:none;transition:opacity .2s ease,transform .28s cubic-bezier(.2,.8,.2,1)}
+#portal-entry .room[data-room="manage"] .rows > .more:last-child{border-bottom:1px solid var(--hair-strong)}
+#portal-entry .room[data-room="manage"] .more-x{display:block;position:absolute;top:22px;right:24px;border-bottom-color:transparent;color:var(--dim)}
+#portal-entry .room[data-room="manage"] .more-x:hover{color:var(--paper)}
+#portal-entry .room[data-room="manage"] .more-say{padding-right:52px}
+@media (max-width:640px){
+  #portal-entry .room[data-room="manage"] .rows > .more{width:100%}
+  /* 좁은 폭은 두 열(줄 · 줄 끝 지우기)로 내린다. 다섯 열의 최소 폭 합이 390px 창을 넘어 지우기가 창 밖으로 나갔다(설계 검토 solio-subs-fix-20261203) */
+  #portal-entry .room[data-room="manage"] .rows{grid-template-columns:minmax(0,1fr) auto}
+  #portal-entry .room[data-room="manage"] .rows > button.row{grid-column:1}
+  #portal-entry .room[data-room="manage"] .rows > .row-del{grid-column:2}
+}
+@media (prefers-reduced-motion:reduce){#portal-entry .room[data-room="manage"] .rows > .more,#portal-entry .room[data-room="manage"] .rows > .row-del{transition:none}}
+html[data-motion="reduced"] #portal-entry .room[data-room="manage"] .rows > .more{transition:none}
+/* 손볼 상태는 주황(12-03 유호님 「"다시 로그인해야 합니다" 이런것들은 색을 주황색으로」): 줄 가운데 글, 펼친 칸의 머리 문장, 구독 안쪽의 손볼 계정 줄 */
+#portal-entry .row.fix .mid,#portal-entry button.row.fix:hover .mid,#portal-entry button.row.fix.opened .mid{color:var(--fix)}
+#portal-entry .more-say.fix,#portal-entry .more-fix,#portal-entry .more-in .row.sub.fix .val{color:var(--fix)}

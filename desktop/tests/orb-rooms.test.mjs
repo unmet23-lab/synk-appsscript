@@ -2,7 +2,7 @@
 // 가짜 구독 다리로 부른 것을 적고, 두 번 누르기의 막이(0.6초 · 10초), 묶음과 초점 요청, 저장, 로그인 단계, 계정이 바뀐 뒤 늦은 답 버리기를 본다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY } from '../renderer/orb-rooms.mjs';
+import { createOrbRooms, ROOM_TIMING, ASIDE_ROOMS, ROOM_BUSY_SAY, CREDIT_READING_SAY, CREDIT_LOGIN_FIRST_SAY } from '../renderer/orb-rooms.mjs';
 import { CODE_SAY } from '../renderer/solio-rooms.mjs';
 import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
@@ -1053,4 +1053,32 @@ test('a late draft answer from the account before does not lift the new account�
   await h.press('notice', 'quiet-save', '', { start: '23:00', end: '07:00' });
   assert.ok(h.rooms.scene({ aside: 'settings', member: true }).settings.rows.find(r => r.key === 'draft').more.some(x => x[0] === 'tog' && String(x[5] || '').includes('off')), 'the new request still holds its switch');
   pending.at(-1)?.({ ok: true, available: true, enabled: true }); await second;
+});
+
+// 12-03 유호님 「"공식 화면에서 연결 확인" 이거 눌러도 응답이 없어」
+test('「공식 화면에서 연결 확인」 says at once that it is reading, shows the result or the reason, and asks a logged-out account to log in again first', async () => {
+  let finish;
+  const row = weekly('home', 'claude'), key = 'a:' + row.id;
+  const h = harness({ rows: [row], answers: { save: () => new Promise(resolve => { finish = resolve; }) } });
+  const btn = () => h.line(key).more.filter(x => x[0] === 'acts').flatMap(x => x[1]).find(a => a[1] === 'read-credit-api');
+  assert.equal(btn()[0], '공식 화면에서 연결 확인');
+  const pressed = h.press(key, 'read-credit-api', btn()[2]);
+  await tick();
+  assert.equal(h.live(key), CREDIT_READING_SAY, 'the line says it is reading right away');
+  assert.equal(btn()[0], '공식 화면 확인 중');
+  assert.equal(btn()[3], 'off');
+  finish({ ok: false, code: 'CREDIT_SIGN_IN' });
+  await pressed;
+  assert.match(h.live(key), /로그인이 필요합니다/, 'a failure leaves its reason on the line');
+  assert.equal(btn()[0], '공식 화면에서 연결 확인');
+
+  const out = weekly('gone', 'claude', { state: 'needs-login' }), k2 = 'a:' + out.id;
+  const h2 = harness({ rows: [out] });
+  const b2 = h2.line(k2).more.filter(x => x[0] === 'acts').flatMap(x => x[1]);
+  assert.ok(b2.some(a => a[1] === 'relogin'), 'the logged-out account keeps 「다시 로그인」');
+  await h2.press(k2, 'read-credit-api', b2.find(a => a[1] === 'read-credit-api')[2]);
+  assert.equal(h2.calls.filter(c => c[0] === 'save').length, 0, 'no browser is opened for a logged-out account');
+  assert.equal(h2.live(k2), CREDIT_LOGIN_FIRST_SAY);
+  await h2.press(k2, 'relogin');
+  assert.deepEqual(h2.calls.find(c => c[0] === 'login'), ['login', 'claude', { email: out.email }], '「다시 로그인」 starts the Claude login with that account');
 });

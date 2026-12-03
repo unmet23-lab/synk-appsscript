@@ -228,8 +228,8 @@ export function benefitInfo(row) {
 
 function accountLine(a, g, now) {
   const line = { name: a.name || '이름 없는 계정', val: '', when: '', tag: g.today === a ? '먼저 쓸 계정' : '' };
-  if (a.state === 'login') line.val = '다시 로그인해야 합니다';
-  else if (a.state === 'error') line.val = '읽지 못했습니다';
+  if (a.state === 'login') Object.assign(line, { val: '다시 로그인해야 합니다', fix: true });
+  else if (a.state === 'error') Object.assign(line, { val: '읽지 못했습니다', fix: true });
   else if (a.projected) Object.assign(line, { val: '다시 찼을 것', when: '다시 읽으면 확인됩니다' });
   else if (a.state === 'out') Object.assign(line, { val: '다 씀', when: a.unblock ? shortWhen(a.unblock, now) + '에 다시 열림' : '' });
   else if (g.kind === 'weekly' && a.g) Object.assign(line, { val: a.left + '% 남음', when: a.g.resetsAt ? shortWhen(a.g.resetsAt, now) + ' 초기화' : '' });

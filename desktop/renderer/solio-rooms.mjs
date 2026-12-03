@@ -407,12 +407,21 @@ export function manageRoom(snapshot, st = {}, now = Date.now(), ctx = {}) {
   const manuals = rows.filter(r => r.source !== 'auto');
   const list = [...autos, ...manuals];
   const lines = list.map((row, i) => accountRow(snapshot, row, st, now, ctx, i === 0));
-  lines.unshift({ key: 'add', nm: '계정 더하기', sub: '', mid: '구독 하나를 이 PC에 연결합니다', val: '', when: '', label: '계정 더하기, 구독 하나를 이 PC에 연결합니다. 자세한 내용은 이 줄 아래에 펼쳐집니다.', more: addItems(snapshot, st, now, ctx) });
-  lines.push({ key: 'help', gap: true, nm: '막혔을 때', sub: '', mid: '설치, 로그인, 코드, 키에서 막힐 때 보는 열두 가지', val: '', when: '', label: '막혔을 때, 물음 열두 가지. 자세한 내용은 이 줄 아래에 펼쳐집니다.', more: HELP.map(([q, a]) => ['qa', q, a]) });
+  // 서비스 머리(12-02 유호님 「가로 옮겨」): 서비스가 바뀌는 첫 줄에 머리 글을 붙인다. 화면이 그 줄 위에 「Claude 11」처럼 그린다.
+  // 머리는 따로 줄을 세우지 않는다 — 줄 차례(더하기 · 계정 · 막혔을 때)와 줄 열쇠가 그대로다
+  const groupOf = row => (row.source === 'auto' ? row.service : 'manual');
+  list.forEach((row, i) => {
+    if (i && groupOf(list[i - 1]) === groupOf(row)) return;
+    const n = list.filter(x => groupOf(x) === groupOf(row)).length;
+    lines[i].head = (row.source === 'auto' ? svcName(row) : '직접 넣은 구독') + ' ' + n;
+    lines[i].gap = true;
+  });
+  lines.unshift({ key: 'add', nm: '계정 더하기', sub: '', mid: '구독 하나를 이 PC에 연결합니다', val: '', when: '', label: '계정 더하기, 구독 하나를 이 PC에 연결합니다. 누르면 자세한 내용이 나옵니다.', more: addItems(snapshot, st, now, ctx) });
+  lines.push({ key: 'help', gap: true, nm: '막혔을 때', sub: '', mid: '설치, 로그인, 코드, 키에서 막힐 때 보는 열두 가지', val: '', when: '', label: '막혔을 때, 물음 열두 가지. 누르면 자세한 내용이 나옵니다.', more: HELP.map(([q, a]) => ['qa', q, a]) });
   const say = !list.length ? '아직 연결한 계정이 없습니다.'
     : autos.length && manuals.length ? '연결한 계정은 ' + countWord(autos.length) + '이고, 직접 넣은 구독은 ' + countWord(manuals.length) + '입니다.'
       : autos.length ? '연결한 계정은 ' + countWord(autos.length) + '입니다.' : '직접 넣은 구독은 ' + countWord(manuals.length) + '입니다.';
-  return { say, then: manageThen(snapshot, autos, now, checkAt, ctx), rows: lines, foot: st.roomNote || '로그인 정보와 사용량은 이 PC 밖으로 나가지 않습니다.', act: autos.length ? ['모두 다시 읽기', 'reread-all', ctx.checking || snapshot?.checking ? 'off' : ''] : null };
+  return { say, then: manageThen(snapshot, autos, now, checkAt, ctx), rows: lines, go: ['계정 더하기', 'add-open'], foot: st.roomNote || '로그인 정보와 사용량은 이 PC 밖으로 나가지 않습니다.', act: autos.length ? ['모두 다시 읽기', 'reread-all', ctx.checking || snapshot?.checking ? 'off' : ''] : null };
 }
 /* 둘째 줄은 하나만 말한다. 차례: 읽는 중 · 다시 로그인 · 못 읽음 · 로그인 기한 7일 안 · 다 씀 · 모두 괜찮음 */
 function manageThen(snapshot, autos, now, checkAt, ctx) {
@@ -489,10 +498,14 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   const auto = row.source === 'auto', sentence = ctx.sentence || (s => s);
   const grpOpen = name => !!st.grps?.has?.(key + ':' + name);
   const off = act => (st.busy === key + ':' + act ? 'off' : '');
-  const sub = auto ? [nameOf(row), planName(row.plan, row.service)].filter(Boolean).join(' · ') : KIND_NAME[row.kind] || '';
+  // 서비스 머리 아래에 서므로 줄 이름은 계정이고, 작은 글은 요금제다(12-02)
+  const nm = auto ? nameOf(row) || svcName(row) : svcName(row);
+  const sub = auto ? planName(row.plan, row.service) || '' : KIND_NAME[row.kind] || '';
   const mid = stateMid(row, a, now), val = priceVal(snapshot, row, now), when = billWhen(row, val);
   const bright = auto && (a.state === 'login' || a.state === 'error' || (a.state === 'out' && !a.away) || loginSoon(row, now));
-  const more = [['say', stateSay(row, a, now)]];
+  // 손볼 상태(다시 로그인, 읽지 못함)는 줄 가운데 글과 칸 머리 문장을 주황으로 보인다(12-03 유호님 「주황색으로 해서 보기 편하게」)
+  const fix = auto && !a.away && (a.state === 'login' || a.state === 'error');
+  const more = [['say', stateSay(row, a, now), fix ? 'fix' : '']];
   if (auto && ['claude', 'gpt', 'gemini'].includes(row.service)) more.push(['acts', [['질문과 내 API 키', 'byok-open', '']]]);
   if (auto && row.stateMessage && (a.state === 'error' || a.away)) more.push(['note', sentence(row.stateMessage)]);
   // 다시 로그인을 누른 계정은 그 줄 안에서 로그인 단계를 밟는다(설계 4.5)
@@ -620,12 +633,17 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   if (row.note) more.push(['note', row.note]);
   // 할 수 있는 일
   const acts = [];
-  if (auto) acts.push([reloginLabel(row), 'relogin', '', off('relogin')]);
+  // 파일 로그인 폴더로 읽는 Gemini 줄(12-01)은 앱의 다시 로그인이 그 폴더가 아니라 이 PC의 공유 로그인을 바꾼다 — 단추를 세우지 않는다(Fable 2)
+  // 폴더 줄은 공유 로그인 묶음에 들지 않아 「다른 계정 로그인 중」(elsewhere)이 되지 않는다 — 그 상태의 줄은 공유 로그인 줄이다
+  const fileLogin = row.service === 'gemini' && row.folder === true && row.state !== 'elsewhere';
+  if (auto && !fileLogin) acts.push([reloginLabel(row), 'relogin', '', off('relogin')]);
+  if (auto && fileLogin) more.push(['note', '이 계정은 이 PC의 파일 로그인 폴더로 읽습니다. 로그인이 풀리면 SYNK 도구로 그 폴더에 다시 로그인합니다.']);
   if (auto && a.state === 'error') acts.push(['이 계정 다시 읽기', 'reread-one', '', off('reread-one')]);
   const creditEmail = auto ? verifiedEmail(row) : '';
   if (creditEmail && (row.service === 'claude' || row.service === 'gpt' || row.service === 'gemini')) {
     // 「이번 달 Flow 사용량 읽기」는 환급을 빼지 않는 흠을 고칠 때까지 세우지 않는다(GPT solio-subs-agy-be-20261126 A5). Flow 크레딧은 기입한 값을 쓴다
-    acts.push(['공식 화면에서 연결 확인', 'read-credit-api', creditReadArg(row, creditEmail), off('read-credit-api')]);
+    // 확인하는 동안은 단추 글이 진행 중임을 말한다(12-03 유호님 「눌러도 응답이 없어」)
+    acts.push([off('read-credit-api') ? '공식 화면 확인 중' : '공식 화면에서 연결 확인', 'read-credit-api', creditReadArg(row, creditEmail), off('read-credit-api')]);
   }
   if (!auto && row.kind === 'weekly') acts.push([isUsedUp(row, now) ? '다 쓴 것 풀기' : '다 썼습니다', 'used', '', off('used')]);
   if (claude && pass) acts.push(['1장 썼습니다', 'pass-used', '', off('pass-used')]);
@@ -634,10 +652,23 @@ function accountRow(snapshot, row, st, now, ctx, first) {
   acts.push([armed ? '한 번 더 누르면 지웁니다' : '지우기', 'remove', '', flags('far', armed && 'warn', off('remove'))]);
   more.push(['acts', acts]);
   more.push(['grp', 'cost', costItems(snapshot, row, st, now, key), !grpOpen('cost')]);
-  const note = armed ? (auto ? (row.folder ? '이 앱이 만든 로그인 폴더와 쌓인 사용 기록을 함께 지웁니다. 되돌릴 수 없습니다.' : '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 기존 로그인은 그대로 둡니다.') : '이 줄과 넣은 값을 지웁니다. 되돌릴 수 없습니다.') : st.notes?.get?.(key) || '';
+  const note = armed ? removeWarn(row) : st.notes?.get?.(key) || '';
   more.push(['live', note]);
-  const label = [svcName(row), sub, mid, val, when].filter(Boolean).join(', ') + '. 자세한 내용은 이 줄 아래에 펼쳐집니다.';
-  return { key, gap: first, nm: svcName(row), sub, mid, val, when, now: bright, label, more };
+  const label = [svcName(row), nm === svcName(row) ? '' : nm, sub, mid, val, when].filter(Boolean).join(', ') + '. 누르면 자세한 내용이 나옵니다.';
+  // 칸이 닫혀 있어도 그 줄의 알림(다른 일이 도는 중, 지우지 못한 까닭)은 같은 경고 줄에 보인다(카본 solio-subs-fix-20261203 A2). 칸이 열리면 경고 줄은 숨는다
+  // 줄 끝 지우기의 이름과 경고는 서비스와 계정 이름을 함께 말한다. 서비스가 달라도 계정 이름은 같을 수 있다(GPT solio-subs-fix-20261203 GA2)
+  const who = nm === svcName(row) ? nm : svcName(row) + ' ' + nm;
+  // 줄 끝 「지우기」(12-02): 안쪽의 지우기와 같은 물음을 쓴다. 한 번 누르면 묻고, 한 번 더 누르면 지운다.
+  // 묻는 동안에도 단추는 같은 자리, 같은 글이고, 무엇이 지워지는지는 그 줄 아래 경고 줄이 칸 안과 같은 문장으로 말한다(설계 검토 solio-subs-fix-20261203)
+  return { key, gap: first, nm, sub, mid, val, when, now: bright, fix, label, more, del: '지우기', delName: who + ' 지우기', delArmed: !!armed, delWarn: armed ? who + ': ' + removeWarn(row) + ' 한 번 더 누르면 지웁니다.' : note };
+}
+/* 지우기를 물을 때의 결과 문장. 본체(ai-subscriptions.cjs)는 앱이 만든 계정 폴더(folders 공급자)만 지우고,
+   Gemini의 파일 로그인 폴더(ownFolders)는 줄에서 떼기만 한다. 그 기준을 그대로 따른다 */
+export function removeWarn(row) {
+  if (row?.source !== 'auto') return '이 줄과 넣은 값을 지웁니다. 되돌릴 수 없습니다.';
+  if (row.folder && row.service === 'gemini') return '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 파일 로그인 폴더는 그대로 둡니다.';
+  if (row.folder) return '이 앱이 만든 로그인 폴더와 쌓인 사용 기록을 함께 지웁니다. 되돌릴 수 없습니다.';
+  return '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 기존 로그인은 그대로 둡니다.';
 }
 // Helpers for verified-account provider reads and official Flow wallet display.
 function verifiedEmail(row) {

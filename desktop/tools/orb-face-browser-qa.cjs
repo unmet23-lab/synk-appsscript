@@ -105,6 +105,13 @@ if(!process.versions.electron){
       return t0;
     }
     const state=w=>w.js(`(()=>{const r=document.getElementById('portal-entry'),s=r?.querySelector('.orb-stage');return {phase:r?.dataset.portalState,ui:s?.dataset.ui,mode:document.documentElement.dataset.orbClient,wait:s?.dataset.wait||null,active:r?.dataset.portalActive,hidden:document.hidden,ready:document.documentElement.dataset.ready,eyes:s?.dataset.eyes||null,fan:s?.dataset.fan==='1'};})()`);
+    // 솔리오의 첫 화면은 「다음 일」 카드다. 구독 방(줄과 요금 줄)을 보려면 펼침에서 「구독」 방으로 간다(Fable solio-subs-fix-20261203 F5)
+    async function toSubs(w){const seen=()=>w.js("(()=>{const r=document.querySelector('#portal-entry [data-room=solio]');return !!r&&!r.closest('[hidden]')&&r.getClientRects().length>0&&getComputedStyle(r).visibility==='visible';})()");
+      if(!(await seen())){if((await state(w)).fan)await key(w,'Escape');await w.js("document.querySelector('#portal-entry .here-orb')?.click();true");await until(w,s=>s.fan,{timeout:3000});await wait(300);
+        await w.js("document.querySelector('#portal-entry .fan-room[data-orb-arg=subs]')?.click();true");await until(w,s=>!s.fan,{timeout:3000});await wait(600);}
+      return seen();}
+    // 그 요소가 실제로 손 밑에 있는가: 보이는 자리로 내린 뒤 가운데 점의 맨 위 요소가 그 안에 있다
+    const underPointer=(w,sel)=>w.js(`(()=>{const b=document.querySelector(${JSON.stringify(sel)});if(!b)return false;b.scrollIntoView({block:'center'});const r=b.getBoundingClientRect(),h=document.elementFromPoint(r.left+r.width/2,r.top+r.height/2);return r.width>0&&r.height>0&&b.contains(h);})()`);
     async function until(w,fn,{timeout=9000,every=40}={}){const t=Date.now();let last;while(Date.now()-t<timeout){last=await state(w);if(fn(last))return {ok:true,ms:Date.now()-t,state:last};await wait(every);}return {ok:false,ms:Date.now()-t,state:last};}
     // 누른 뒤의 끝 모습을 재는 자리: 기다리는 모습이 될 때까지 다시 재고(많아야 6초), 되면 0.4초 더 두었다가 한 번 더 잰 값을 준다(잠깐 됐다가 풀리는 모습을 통과시키지 않는다). 안 되면 마지막에 잰 값을 준다.
     // 정해 둔 짧은 기다림이 바쁜 PC에서 모자라 18-2와 18-12가 나왔다 말았다 했다(11-25). 「아직 보내지 않았다」처럼 일어나지 않아야 하는 일과 시간을 재는 자리에는 쓰지 않는다
@@ -1261,16 +1268,20 @@ if(!process.versions.electron){
           await key(w,'Escape');await until(w,s=>!s.fan,{timeout:2000});
           check('17 closing the fan gives the name and the room back to the Tab order',await w.js("!document.querySelector('#portal-entry .here-name').inert&&!document.querySelector('#portal-entry [data-room=solio]').inert"));
           await w.js('document.activeElement&&document.activeElement.blur&&document.activeElement.blur()');
-          // 구독 줄: 머물면 약 0.12초 뒤에 안쪽이 열리고, 줄 묶음을 벗어나 머물면 약 0.4초 뒤에 접힌다
+          // 구독 줄: 마우스를 올려 머물러도 열리지 않고(12-02 유호님), 누를 때만 열린다
+          // 「다음 일」 카드가 방을 덮고 있으면 손이 줄에 닿지 않아 아래 검사가 거저 통과한다. 구독 방을 앞에 세우고 줄이 손 밑에 있는지부터 본다(Fable F5)
+          const onSubs=await toSubs(w),rowHit=await underPointer(w,'#portal-entry button.row[data-svc="claude"]');
+          check('17 the subscription room stands in front and the Claude row is really under the pointer',onSubs&&rowHit,{onSubs,rowHit});
           await wait(500);const r1=await rect('#portal-entry button.row[data-svc="claude"]');
-          const rowAt=await mv(r1.x,r1.y);await wait(500);const ro=await firstMore('claude',true,rowAt);const rowMs=ro===null?null:Math.round(ro-rowAt);
-          check('17 resting on a subscription row opens its inside after about 0.12 s',rowMs!==null&&rowMs>=110&&rowMs<400,{ms:rowMs});
+          await mv(r1.x,r1.y);await wait(500);
+          const ptrOn=await w.js("!!window.__ptr&&document.querySelector('#portal-entry button.row[data-svc=\"claude\"]').contains(window.__ptr)");
+          const restOpen=await w.js("document.querySelector('#portal-entry button.row[data-svc=\"claude\"]').nextElementSibling.classList.contains('open')");
+          check('17 resting on a subscription row does not open its inside',rowHit&&ptrOn&&!restOpen,{rowHit,ptrOn,restOpen});
+          await click(w,'#portal-entry button.row[data-svc="claude"]');await wait(300);
           const inside=await w.js("(()=>{const m=document.querySelector('#portal-entry button.row[data-svc=\"claude\"]').nextElementSibling;return {open:m.classList.contains('open'),inert:m.inert,accounts:m.querySelectorAll('.row.sub').length,fix:[...m.querySelectorAll('.more-fix')].map(p=>p.textContent).join(' '),week:!!m.querySelector('.week'),manage:m.querySelectorAll('[data-orb-act=connect]').length,say:(m.querySelector('.more-say')||{}).textContent||''};})()");
           check('17 the Claude inside shows every account, the accounts to fix first, the last seven days and 「계정 관리」',inside.open&&!inside.inert&&inside.accounts>=3&&/home 계정은 다시 로그인해야 합니다/.test(inside.fix)&&/lab 계정은/.test(inside.fix)&&inside.week&&inside.manage===1&&inside.say.length>0,inside);
-          const leaveAt=await mv(...away);await wait(900);const rc=await firstMore('claude',false,leaveAt);const rowClose=rc===null?null:Math.round(rc-leaveAt);
-          check('17 leaving the rows closes an unpinned inside after about 0.4 s',rowClose!==null&&rowClose>=380&&rowClose<800,{ms:rowClose});
           // 줄을 누르면 고정되어 손이 떠나도 남는다. 다시 읽어 장면이 새로 그려져도 펼침의 단추와 고정한 줄은 그대로다
-          await click(w,'#portal-entry button.row[data-svc="claude"]');await mv(...away);await wait(800);
+          await mv(...away);await wait(800);
           const pinned=await w.js("(()=>{const b=document.querySelector('#portal-entry button.row[data-svc=\"claude\"]');return b.classList.contains('pin')&&b.nextElementSibling.classList.contains('open');})()");
           check('17 pressing a row pins its inside and leaving does not close it',pinned);
           await captureSizes(w,'subs-inside');
@@ -1339,10 +1350,13 @@ if(!process.versions.electron){
           const cost=await w.js("(()=>{const b=document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]');return b?{gap:b.classList.contains('gap'),mid:b.querySelector('.mid').textContent,when:b.querySelector('.when').textContent,next:b.nextElementSibling.nextElementSibling?.dataset?.key||null,label:b.getAttribute('aria-label')}:null;})()");
           check('18-1 the 「요금」 line stands under the subscription rows with a gap, above the token line, and counts the account not on this PC',!!cost&&cost.gap&&cost.next==='tok'&&/^한 달 약 /.test(cost.mid)&&/이 PC에 없는 계정 포함/.test(cost.mid)&&/^다음 결제 /.test(cost.when),cost);
           // 맨 위 문장이 세 줄이 되면 요금 줄이 900px 창 아래에 걸린다. 사람처럼 방을 내려 그 줄이 보이게 한 뒤 손을 올린다
+          // 「다음 일」 카드가 방을 덮으면 줄을 눌러도 사람이 누른 것이 아니다. 구독 방을 앞에 세우고 요금 줄이 손 밑에 있는지 본 뒤 누른다(Fable F5)
+          const onSubs1=await toSubs(w);await wait(200);const costHit=await underPointer(w,'#portal-entry [data-rows] button.row[data-key=cost]');
+          check('18-1 the subscription room stands in front and the 「요금」 line is really under the pointer',onSubs1&&costHit,{onSubs1,costHit});
           await w.js("document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]').scrollIntoView({block:'center'})");await wait(200);
-          const c1=await rect('#portal-entry [data-rows] button.row[data-key=cost]');await mv(c1.x,c1.y);await wait(500);
+          await click(w,'#portal-entry [data-rows] button.row[data-key=cost]');await wait(500);
           const costOpen=await w.js("(()=>{const b=document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]'),m=b.nextElementSibling;return {opened:b.classList.contains('opened'),say:(m.querySelector('.more-say')||{}).textContent||'',bills:m.querySelectorAll('.row.sub').length,rate:!!m.querySelector('input[data-f=usdKrw]'),manage:!!m.querySelector('[data-orb-act=connect]')};})()");
-          check('18-1 resting on the 「요금」 line opens its bills, the dollar rate and 「계정 관리」',costOpen.opened&&/^한 달에 약 .+원을 냅니다\./.test(costOpen.say)&&costOpen.bills>=3&&costOpen.rate&&costOpen.manage,costOpen);
+          check('18-1 pressing the 「요금」 line opens its bills, the dollar rate and 「계정 관리」',costOpen.opened&&/^한 달에 약 .+원을 냅니다\./.test(costOpen.say)&&costOpen.bills>=3&&costOpen.rate&&costOpen.manage,costOpen);
           await w.js("(()=>{const m=document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]').nextElementSibling,i=m.querySelector('input[data-f=usdKrw]');i.focus();i.value='1500';i.dispatchEvent(new Event('input',{bubbles:true}));[...m.querySelectorAll('[data-room-act]')].find(x=>x.dataset.roomAct==='rate-save').click();return true;})()");await wait(400);
           const rateSaved=(await saves()).some(c=>c.includes('"usdKrw":1500'));
           const costLive=await w.js("(document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]').nextElementSibling.querySelector('[role=status]')||{}).textContent||''");
@@ -1351,8 +1365,8 @@ if(!process.versions.electron){
           const afterRate=await w.js("(()=>{const b=document.querySelector('#portal-entry [data-rows] button.row[data-key=cost]'),m=b.nextElementSibling,n=s=>(/약 ([0-9,]+)원/.exec(s)||[])[1]||'';return {mid:n(b.querySelector('.mid').textContent),say:n((m.querySelector('.more-say')||{}).textContent||''),focus:document.activeElement?.dataset?.f||''};})()");
           check('18-1 after the rate is saved the sentence inside shows the same total as the line, and focus stays in the field',!!afterRate.mid&&afterRate.mid===afterRate.say&&afterRate.focus==='usdKrw',afterRate);
           await mv(...away);await wait(300);
-          // 요금 줄을 눌러 고정한 채로 다섯 크기를 찍는다. 크기를 바꾼 뒤에는 그 줄이 방 안에 보이게 둔다
-          const costSel='#portal-entry [data-rows] button.row[data-key=cost]';await click(w,costSel);await wait(300);
+          // 위에서 눌러 고정한 요금 줄을 그대로 두고 다섯 크기를 찍는다. 크기를 바꾼 뒤에는 그 줄이 방 안에 보이게 둔다
+          const costSel='#portal-entry [data-rows] button.row[data-key=cost]';
           for(const [W,Hh] of sizes){w.win.setContentSize(W,Hh);await wait(380);await w.js(`document.querySelector(${JSON.stringify(costSel)}).scrollIntoView({block:'start'})`);await wait(150);await capture(w,`cost-open-${W}`);}
           w.win.setContentSize(1440,900);await wait(300);await click(w,costSel);await wait(300);
           // 3. 구독 줄 안쪽 「계정 관리」 → 계정 관리 방. 손볼 계정(다시 로그인)이 있으면 그 줄을 연 채로 연다
@@ -1365,6 +1379,9 @@ if(!process.versions.electron){
           // Gemini 계정 둘은 11-26부터 다시 사용량을 읽는다(결정 11-26). 맨 위 문장이 다른 계정과 함께 세고, 그 줄이 「사용량 조회 꺼짐」이라고 쓰지 않는다
           const gem=[await row('a:r-gemini'),await row('a:r-gemini-away')].map(r=>r?.mid||'');
           check('18-3 the inside 「계정 관리」 opens the room on the account to fix, with focus on the first sentence',opened.shown&&opened.solioHidden&&opened.onSay&&opened.say==='연결한 계정은 일곱이고, 직접 넣은 구독은 하나입니다.'&&gem.every(m=>m&&m!=='사용량 조회 꺼짐')&&/다시 로그인해야 합니다\.$/.test(opened.then)&&opened.heading==='계정 관리'&&fix?.opened&&fix.pin&&fix.now,{opened,fix,gem});
+          // 12-03 유호님 「"다시 로그인해야합니다" 이런것들은 색을 주황색으로」: 손볼 줄의 상태 글과 칸 머리 문장이 주황이다
+          const fixColor=await w.js("(()=>{const b=document.querySelector('#portal-entry [data-room=manage] button.row[data-key=\"a:r-claude-2\"]'),m=b.nextElementSibling,say=m.querySelector('.more-say');return {cls:b.classList.contains('fix'),mid:getComputedStyle(b.querySelector('.mid')).color,sayFix:say.classList.contains('fix'),say:getComputedStyle(say).color,okMid:getComputedStyle(document.querySelector('#portal-entry [data-room=manage] button.row[data-key=\"a:r-gpt\"] .mid')).color};})()");
+          check('18-3 an account to log in again shows its state and the first sentence inside in orange, and other rows stay paper (12-03)',fixColor.cls&&fixColor.mid==='rgb(255, 159, 67)'&&fixColor.sayFix&&fixColor.say==='rgb(255, 159, 67)'&&fixColor.okMid!=='rgb(255, 159, 67)',fixColor);
           await captureSizes(w,'manage-fix');
           // 13. Esc 차례: 열린 줄을 먼저 접고, 그다음 방을 닫고, 초점은 방을 연 자리로 간다
           await key(w,'Escape');await wait(200);
@@ -1379,8 +1396,8 @@ if(!process.versions.electron){
           const GPT='#portal-entry [data-room=manage] button.row[data-key="a:r-gpt"]';
           await w.js(`document.querySelector(${JSON.stringify(GPT)}).scrollIntoView({block:'center'})`);await wait(200);
           const g1=await rect(GPT);const onRow=await w.js(`document.elementFromPoint(${g1.x},${g1.y})?.closest('button.row')?.dataset.key||null`);await mv(g1.x,g1.y);await wait(450);
-          const hover=await row('a:r-gpt');await mv(...away);await wait(900);const left=await row('a:r-gpt');
-          check('18 a row opens when the pointer rests on it and folds again after the pointer leaves the rows',onRow==='a:r-gpt'&&hover.opened&&!hover.pin&&!left.opened,{onRow,hover,left});
+          const hover=await row('a:r-gpt');await mv(...away);await wait(900);
+          check('18 a row stays closed when the pointer only rests on it (12-02)',onRow==='a:r-gpt'&&!hover.opened,{onRow,hover});
           // 8. 지우기 두 번: 더블클릭 한 번으로는 지워지지 않고, 0.6초 뒤의 두 번째 누름에 지운다
           await click(w,'#portal-entry [data-room=manage] button.row[data-key="a:r-gpt"]');await wait(300);
           await w.js("(()=>{const b=window.__act('a:r-gpt','remove');b.click();b.click();return true;})()");await wait(200);
@@ -1414,6 +1431,35 @@ if(!process.versions.electron){
           const ask5=await actText('a:r-gemini','remove');
           check('18-8 a fresh scene keeps the question',ask5==='한 번 더 누르면 지웁니다',{ask5});
           await w.js("window.__q('a:r-gemini').click()");await wait(300);
+          // 줄 끝 「지우기」(설계 검토 solio-subs-fix-20261203 · 결제일 사슬 r1 GA1): 칸이 닫힌 채 물어도 그 줄 바로 아래 경고 줄이 보이고,
+          // 단추는 같은 글과 이름이다. 초점이 떠나면 거두고, 칸이 열린 줄에서는 칸에 덮인 줄 끝 지우기를 내리며, 390px에서도 창 안에 있다
+          {
+            const RD='#portal-entry [data-room=manage] .row-del[data-row-key="a:r-gemini"]',Q=JSON.stringify(RD);
+            await w.js("(()=>{document.querySelectorAll('#portal-entry [data-room=manage] .rows > .more.open').forEach(m=>m.previousElementSibling.click());return true;})()");await wait(300);
+            await w.js(`document.querySelector(${Q}).scrollIntoView({block:'center'})`);await wait(150);
+            await w.js(`document.querySelector(${Q}).click()`);await wait(250);
+            const rd1=await w.js(`(()=>{const d=document.querySelector(${Q}),l=document.getElementById(d.getAttribute('aria-describedby')||''),r=l?.getBoundingClientRect();return {text:d.textContent,label:d.getAttribute('aria-label'),warn:d.classList.contains('warn'),line:l?.textContent||'',role:l?.getAttribute('role')||'',shown:!!r&&r.height>0&&getComputedStyle(l).visibility==='visible',open:document.querySelectorAll('#portal-entry [data-room=manage] .more.open').length};})()`);
+            check('18-8b the row-end 지우기 asks with the panel closed: same words and name, and the line under it says what goes',rd1.text==='지우기'&&/ 지우기$/.test(rd1.label)&&rd1.warn&&/(되돌릴 수 없습니다|그대로 둡니다)\. 한 번 더 누르면 지웁니다\.$/.test(rd1.line)&&rd1.role==='status'&&rd1.shown&&rd1.open===0,rd1);
+            await w.js(`document.querySelector(${Q}).scrollIntoView({block:'center'})`);await wait(150);await capture(w,'manage-row-del-ask');
+            await w.js(`(()=>{const d=document.querySelector(${Q}),r=window.__q('a:r-gemini');d.focus();r.focus();d.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:r}));return true;})()`);await wait(300);
+            const rd2=await w.js(`(()=>{const d=document.querySelector(${Q});return {warn:d.classList.contains('warn'),line:document.getElementById(d.getAttribute('aria-describedby')).textContent};})()`);
+            check('18-8b the question goes away when the keyboard focus leaves the row-end 지우기',!rd2.warn&&rd2.line===''&&!(await saves()).some(c=>c.includes('"remove":"r-gemini"')),rd2);
+            // 빨리 두 번 누름(0.6초 안): 두 번째 누름이 다른 칸을 접는 길에서 방금 한 물음을 거두지 않고, 지우지도 않는다(Fable F3)
+            await w.js(`(()=>{const d=document.querySelector(${Q});d.focus();d.click();return true;})()`);await wait(120);
+            await w.js(`(()=>{const d=document.querySelector(${Q});d.click();d.dispatchEvent(new MouseEvent('dblclick',{bubbles:true,cancelable:true}));return true;})()`);await wait(500);
+            const rd2b=await w.js(`(()=>{const d=document.querySelector(${Q});return {warn:d.classList.contains('warn'),line:document.getElementById(d.getAttribute('aria-describedby')).textContent};})()`);
+            check('18-8b a quick double press on the row-end 지우기 keeps the question and removes nothing',rd2b.warn&&/한 번 더 누르면 지웁니다\.$/.test(rd2b.line)&&!(await saves()).some(c=>c.includes('"remove":"r-gemini"')),rd2b);
+            // 물음을 거두어 다음 검사를 처음 상태에서 시작한다
+            await w.js(`(()=>{const d=document.querySelector(${Q}),r=window.__q('a:r-gemini');r.focus();d.dispatchEvent(new FocusEvent('focusout',{bubbles:true,relatedTarget:r}));return true;})()`);await wait(300);
+            await w.js("window.__q('a:r-gemini').click()");await wait(300);
+            const rd3=await w.js(`getComputedStyle(document.querySelector(${Q})).visibility`);
+            check('18-8b an open panel hides the row-end 지우기 it covers',rd3==='hidden',{rd3});
+            await w.js("window.__q('a:r-gemini').click()");await wait(300);
+            w.win.setContentSize(390,844);await wait(400);
+            const rd4=await w.js(`(()=>{const r=document.querySelector(${Q}).getBoundingClientRect();return {left:Math.round(r.left),right:Math.round(r.right),width:innerWidth};})()`);
+            w.win.setContentSize(1440,900);await wait(300);
+            check('18-8b at 390 px the row-end 지우기 stays inside the window',rd4.right>0&&rd4.right<=rd4.width&&rd4.left>=0,rd4);
+          }
           // 요금과 결제일: 칸에 쓰던 글은 새 장면에 지워지지 않고, 틀린 결제일은 그 줄에서 알린다
           await click(w,'#portal-entry [data-room=manage] button.row[data-key="a:r-claude"]');await wait(300);
           await act('a:r-claude','grp','cost');await wait(300);

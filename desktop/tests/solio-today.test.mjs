@@ -307,6 +307,8 @@ test('row inside: accounts this PC cannot read now are left out, and trouble acc
   assert.deepEqual(m.fix, ['home 계정은 다시 로그인해야 합니다.', 'lab 계정은 읽지 못했습니다.']);
   assert.deepEqual(m.accounts.map(a => a.name), ['work', 'home', 'lab'], 'away account is not shown');
   assert.deepEqual(m.accounts.map(a => a.val), ['70% 남음', '다시 로그인해야 합니다', '읽지 못했습니다']);
+  // 12-03 유호님: 손볼 계정 줄은 주황으로 보이도록 표시가 붙는다
+  assert.deepEqual(m.accounts.map(a => !!a.fix), [false, true, true]);
   assert.ok(m.accounts.every(a => !/지금 쓰는/.test(a.tag)));
 });
 

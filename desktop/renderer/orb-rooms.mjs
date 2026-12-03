@@ -28,6 +28,9 @@ const TOK_RANGE_KEYS = Object.freeze(['today', 'week', 'month']);
 const ACCOUNT_ROWS = Object.freeze(['name', 'login', 'places', 'data', 'del']);
 /* 다른 일이 도는 동안 누른 되돌릴 수 없는 단추에 쓰는 글(검수 B) */
 export const ROOM_BUSY_SAY = '다른 일을 마치는 중입니다. 잠시 뒤 다시 눌러 주세요.';
+// 공식 화면에서 연결 확인(12-03): 누르자마자 보이는 진행 글과, 로그인이 풀린 계정에서 누른 때의 까닭
+export const CREDIT_READING_SAY = '공식 화면을 열어 연결을 확인하는 중입니다. 1분쯤 걸릴 수 있습니다.';
+export const CREDIT_LOGIN_FIRST_SAY = '로그인이 풀려 공식 화면을 열 수 없습니다. 먼저 다시 로그인해 주세요.';
 const failure = (code, extra = {}) => Object.assign(new Error(code), { code, ...extra });
 // 본체의 판에는 순서 번호(epoch · seq)가 붙는다. 늦게 온 옛 판으로 새 판을 덮지 않는다(옛 구독 판 209행)
 const newerTokens = (a, b) => !b || a.epoch == null || b.epoch == null || a.epoch > b.epoch || (a.epoch === b.epoch && a.seq >= b.seq);
@@ -685,9 +688,14 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
           changed();
           return true;
         }
+        // 로그인이 풀린 계정은 공식 화면도 그 계정으로 열리지 않는다. 브라우저를 띄우지 않고 먼저 다시 로그인하라고 그 줄에 알린다(12-03 유호님 「눌러도 응답이 없어」)
+        if (row.state === 'needs-login') { note(key, CREDIT_LOGIN_FIRST_SAY); changed(); return true; }
+        if (st.busy) { refuseBusy(key); return true; }
         const doneText = kind === 'flow'
           ? '이번 달 Flow 사용량을 읽었습니다.'
           : '공식 화면에서 혜택 연결 상태를 읽었습니다.';
+        // 공식 화면 확인은 브라우저를 열어 읽느라 1분 넘게 걸릴 수 있다. 누르자마자 그 줄에 진행 중임을 적어 둔다(끝나면 결과나 까닭으로 바뀐다)
+        note(key, CREDIT_READING_SAY);
         await save(
           key,
           act,
@@ -756,6 +764,8 @@ export function createOrbRooms({ subs = null, account = null, pc = {}, now = () 
         return true;
       }
       case 'reread-all': reread(); return true;
+      // 머리의 「계정 더하기」(12-02): 계정 더하기 줄을 오른쪽 칸으로 연다
+      case 'add-open': openReq = ask({ key: 'add' }); focusReq = ask({ key: 'add' }); changed(); return true;
       case 'rate-save': {
         const v = checkRate(fields.usdKrw);
         if (!v.ok) { note(key, v.say); changed(); return true; }

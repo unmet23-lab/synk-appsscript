@@ -3,7 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { CODE_SAY, DEFAULT_SAY, codeSay, costRow, manageRoom, addItems, manageOpenKey, checkBillDay, parsePass, parseApi, parseFlow, parseCost, parseManual, checkCode, checkKey, checkEmail, checkRate, readWord, MANAGE_HELP, ADD_SERVICES, tokRow, TOK_SHOWN, accountRoom, accountSay, checkName, ACCOUNT_SAY, ACCOUNT_NETWORK_SAY, ACCOUNT_DEFAULT_SAY, SESSIONS_SHOWN,
+import { removeWarn, CODE_SAY, DEFAULT_SAY, codeSay, costRow, manageRoom, addItems, manageOpenKey, checkBillDay, parsePass, parseApi, parseFlow, parseCost, parseManual, checkCode, checkKey, checkEmail, checkRate, readWord, MANAGE_HELP, ADD_SERVICES, tokRow, TOK_SHOWN, accountRoom, accountSay, checkName, ACCOUNT_SAY, ACCOUNT_NETWORK_SAY, ACCOUNT_DEFAULT_SAY, SESSIONS_SHOWN,
   settingsRoom, updateWords, updateSay, updateOf, checkShortcut, checkQuiet, desktopSay, ZOOMS, DIAG_SAY, DRAFT_SAY, SHORTCUT_SAY, tipWords, tipDoneWords, subTips } from '../renderer/solio-rooms.mjs';
 import { tokenDay } from '../renderer/subscriptions-tokens.mjs';
 
@@ -176,6 +176,13 @@ test('manage room: the middle of an account line follows its state, and the brig
   const line = id => m.rows.find(r => r.key === 'a:' + id);
   assert.equal(line('ok').mid, '한도 64% 남음 · 09:55에 읽음');
   assert.equal(line('lo').mid, '다시 로그인해야 합니다');
+  // 12-03 유호님 「다시 로그인해야 합니다 이런것들은 색을 주황색으로」: 손볼 줄(다시 로그인, 읽지 못함)만 fix이고, 칸 머리 문장도 fix로 칠한다
+  assert.equal(line('lo').fix, true);
+  assert.equal(line('er').fix, true);
+  for (const id of ['ok', 'aw', 'un', 'ou', 'm1']) assert.equal(line(id).fix, false, id);
+  assert.equal(line('lo').more[0][0], 'say');
+  assert.equal(line('lo').more[0][2], 'fix');
+  assert.equal(line('ok').more[0][2], '');
   assert.equal(line('er').mid, '읽지 못했습니다');
   assert.equal(line('aw').mid, '지금 이 PC에 로그인되어 있지 않습니다');
   assert.equal(line('un').mid, '아직 읽지 않았습니다');
@@ -187,7 +194,14 @@ test('manage room: the middle of an account line follows its state, and the brig
   assert.deepEqual(m.rows.filter(r => r.now).map(r => r.key), ['a:lo', 'a:er', 'a:ou']);
   assert.equal(line('ok').gap, true, 'the first account line stands apart from 「계정 더하기」');
   assert.equal(line('m1').sub, '월 구독만');
-  assert.equal(line('ok').sub, 'ok · Pro');
+  // 12-02 계정 관리 다시 짓기: 서비스 머리 아래에 서므로 줄 이름은 계정, 작은 글은 요금제다. 서비스가 바뀌는 첫 줄에 머리 글이 붙는다
+  assert.equal(line('ok').nm, 'ok');
+  assert.equal(line('ok').sub, 'Pro');
+  const heads = m.rows.filter(r => r.head).map(r => r.head);
+  assert.ok(heads.length >= 2 && heads.every(h => /^.+ \d+$/.test(h)), 'each service starts with a head such as 「Claude 3」');
+  assert.equal(new Set(heads.map(h => h.replace(/ \d+$/, ''))).size, heads.length, 'one head per service');
+  assert.equal(m.go[1], 'add-open', 'the 「계정 더하기」 button stands in the room head');
+  assert.equal(line('ok').del, '지우기', 'every account line has a 「지우기」 at its end');
   assert.equal(m.rows.at(-1).gap, true);
   assert.equal(readWord(NOW - 60e3, NOW), '방금 읽음');
   assert.equal(readWord(NOW - 2 * D, NOW), '11월 16일에 읽음');
@@ -973,4 +987,26 @@ test('실제 구독 방의 모델별 토큰 줄은 복원 출력 범위를 표�
   assert.match(text({ ...tokens, scannedAt: null, error: 'SCAN_FAILED' }), /세다가 멈췄/);
   assert.doesNotMatch(text(tokens), /끝까지 세지 못했습니다/);
   assert.match(text({ ...tokens, error: 'SCAN_FAILED' }), /끝까지 세지 못했습니다/);
+});
+
+// 설계 검토 solio-subs-fix-20261203(결제일 사슬 r1 GA1 · GA2): 지우기를 물을 때의 문장은 본체의 폴더 삭제 기준과 같고,
+// 줄 끝 「지우기」는 묻는 동안에도 같은 글이며 그 줄 아래 경고 줄이 칸 안과 같은 문장을 말한다
+test('manage room: the remove warning follows what the main process really deletes, and the row-end button keeps its words', () => {
+  assert.equal(removeWarn(weekly('c', 'claude', 0, NOW + D)), '이 앱이 만든 로그인 폴더와 쌓인 사용 기록을 함께 지웁니다. 되돌릴 수 없습니다.');
+  assert.equal(removeWarn(weekly('g', 'gemini', 0, NOW + D)), '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 파일 로그인 폴더는 그대로 둡니다.', 'a Gemini file-login folder is only detached');
+  assert.equal(removeWarn(weekly('g', 'gemini', 0, NOW + D, { state: 'elsewhere' })), '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 파일 로그인 폴더는 그대로 둡니다.', 'the state does not change what is deleted');
+  assert.equal(removeWarn(weekly('x', 'claude', 0, NOW + D, { folder: false })), '목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 기존 로그인은 그대로 둡니다.');
+  assert.equal(removeWarn(manual('m', 'Kling')), '이 줄과 넣은 값을 지웁니다. 되돌릴 수 없습니다.');
+  const rows = [weekly('g', 'gemini', 0, NOW + D)];
+  const calm = manageRoom(snap(rows), st(), NOW).rows.find(r => r.key === 'a:g');
+  assert.deepEqual([calm.del, calm.delWarn], ['지우기', '']);
+  const armed = manageRoom(snap(rows), st({ armed: { key: 'a:g', act: 'remove', at: NOW } }), NOW).rows.find(r => r.key === 'a:g');
+  assert.equal(armed.del, '지우기', 'the row-end button stays the same while it asks');
+  assert.equal(armed.delName, 'Gemini g 지우기', 'the name says the service and the account (GPT GA2)');
+  assert.equal(armed.delWarn, 'Gemini g: 목록에서 빼고 쌓인 사용 기록을 지웁니다. 이 PC의 파일 로그인 폴더는 그대로 둡니다. 한 번 더 누르면 지웁니다.');
+  assert.deepEqual(armed.more.at(-1), ['live', removeWarn(rows[0])], 'the panel says the same sentence');
+  const noted = manageRoom(snap(rows), st({ notes: new Map([['a:g', '다른 일을 마치는 중입니다. 잠시 뒤 다시 눌러 주세요.']]) }), NOW).rows.find(r => r.key === 'a:g');
+  assert.equal(noted.delWarn, '다른 일을 마치는 중입니다. 잠시 뒤 다시 눌러 주세요.', 'a note of the row shows under it even with the panel closed (카본 A2)');
+  // 일반 알림은 줄 아래에 보이되 지우기를 묻는 중은 아니다(Fable F2): 단추 강조와 거두기는 delArmed로만 판단한다
+  assert.deepEqual([calm.delArmed, armed.delArmed, noted.delArmed], [false, true, false], 'only the armed row asks for removal (Fable F2)');
 });

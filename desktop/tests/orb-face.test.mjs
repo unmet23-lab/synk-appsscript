@@ -1661,7 +1661,10 @@ test('the 계정 건강 room is drawn as text only, with its own row box, the si
   assert.match(room, /kind === 'do' && firstDo \? ' first' : ''/, 'the first to-do has a line above it');
   assert.match(room, /cell\.setAttribute\('role', 'listitem'\)/);
   assert.doesNotMatch(room, /innerHTML|outerHTML|insertAdjacentHTML|createContextualFragment|DOMParser/, 'summary words never become markup');
-  assert.match(src, /for \(const box of readBoxes\) \{\s+box\.addEventListener\('pointerover', onVisOver\);/, 'the 계정 건강 rows open and close like the 방문자 분석 rows');
+  assert.match(src, /for \(const box of readBoxes\) \{\s+box\.addEventListener\('pointerout', onVisOut\);/, 'the 계정 건강 rows fold like the 방문자 분석 rows');
+  // 12-03 유호님 「마우스오버하면 계속 자동으로 목록이 내려가져서 멀미나고 어지러워」: 어느 줄 묶음도 마우스를 올리거나 Tab 초점이 지나가는 것만으로 열지 않는다
+  assert.doesNotMatch(src, /onVisOver|onSubOver|onVisFocus|onSubFocus/, 'no row box opens a row on hover or focus');
+  assert.doesNotMatch(src, /setTimeout\(\(\) => \{[^}]*openVis\(/, 'no timer opens a row');
   assert.match(src, /const onVisLeave = event => \{ const box = event\?\.currentTarget \|\| app\.visRows;/, 'leaving a box folds that box only');
   assert.match(src, /for \(const c of box \? \[box\] : \[\.\.\.readBoxes, app\.rows, \.\.\.asideBoxes\]\)/);
   // 오브제가 넷이면 690ms. 펼치는 늦춤(--k)은 보이는 차례라 가운데 오브제가 빠져도 railSettleMs와 맞는다

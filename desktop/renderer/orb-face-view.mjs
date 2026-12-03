@@ -86,7 +86,7 @@ const ASIDE_NAMES = Object.freeze(['manage', 'account', 'settings', 'pc']);
 const ASIDE_LABEL = Object.freeze({ manage: '연결한 계정', account: '내 계정', settings: '설정', pc: '내 PC 진단' });
 function asideMarkup(name) {
   return `<div class="room room-top room-aside" data-room="${name}" hidden>
-      <button class="quiet up" type="button" data-orb-act="aside-back">돌아가기</button>
+      <div class="aside-top"><button class="quiet up" type="button" data-orb-act="aside-back">돌아가기</button><button class="aside-go" type="button" data-room-act="" data-aside-go hidden></button></div>
       <p class="say" tabindex="-1" data-aside-say><span data-aside-text></span><span class="then" data-aside-then></span></p>
       <div class="rows vis" role="group" aria-label="${ASIDE_LABEL[name]}" data-aside-rows></div>
       <p class="read"><span role="status" aria-live="polite" data-aside-foot></span><button class="reread" type="button" data-room-act="" hidden></button></p>
@@ -349,7 +349,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     seg: $('[data-orb-seg]'), segJelly: $('[data-seg-jelly]'), segBtns: [...root.querySelectorAll('[data-orb-seg] [role="tab"]')], segDot: $('[data-seg-dot]'),
     asides: Object.fromEntries(ASIDE_NAMES.map(name => {
       const r = $(`[data-room="${name}"]`);
-      return [name, { room: r, say: r.querySelector('[data-aside-say]'), text: r.querySelector('[data-aside-text]'), then: r.querySelector('[data-aside-then]'), rows: r.querySelector('[data-aside-rows]'), foot: r.querySelector('[data-aside-foot]'), act: r.querySelector('.read [data-room-act]') }];
+      return [name, { room: r, say: r.querySelector('[data-aside-say]'), text: r.querySelector('[data-aside-text]'), then: r.querySelector('[data-aside-then]'), rows: r.querySelector('[data-aside-rows]'), foot: r.querySelector('[data-aside-foot]'), act: r.querySelector('.read [data-room-act]'), go: r.querySelector('[data-aside-go]') }];
     })),
   };
   // 사무실 방의 줄도 방의 줄(data-key)과 같은 규칙으로 열고 접는다(다가가면 열림 · 누르면 고정 · Esc로 접힘). 그래서 같은 묶음 목록에 둔다
@@ -456,6 +456,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   const applied = { open: {}, close: {}, focus: {} };
   const stale = new Map();
   const ptrPx = { x: -1e4, y: -1e4, t: 0, v: 0 };
+  // 계정 관리의 오른쪽 칸이 줄을 덮는 좁은 폭(orb-face.css의 640px 규칙과 같은 기준)
+  const narrowPanel = () => { try { return win.matchMedia?.('(max-width: 640px)')?.matches === true; } catch { return false; } };
   const canHover = () => { try { return win.matchMedia?.('(hover: hover)')?.matches !== false; } catch { return true; } };
   const clock = () => { try { return win.performance?.now?.() ?? Date.now(); } catch { return Date.now(); } };
   // 키보드로 옮긴 초점인가. 창에 초점이 없으면 :focus-visible이 맞지 않으므로 마지막 입력이 자판이었는지도 본다
@@ -666,7 +668,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (m.say) put(el('p', 'more-say', m.say));
     for (const f of m.fix || []) put(el('p', 'more-note more-fix', f));
     for (const a of m.accounts || []) {
-      const row = el('div', 'row sub'), name = el('span', 'nm', a.name);
+      const row = el('div', a.fix ? 'row sub fix' : 'row sub'), name = el('span', 'nm', a.name);
       if (a.tag) name.append(el('small', '', a.tag));
       row.append(name, el('span', 'mid', ''), el('span', 'val', a.val), el('span', 'when', a.when));
       put(row);
@@ -1916,6 +1918,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   /* 줄 하나의 글을 쓴다. 펼침, 고정, 초점은 건드리지 않는다 */
   function fillVisRow(b, r, more = b.nextElementSibling) {
     b.classList.toggle('now', !!r.now);
+    b.classList.toggle('fix', !!r.fix);
     b.classList.toggle('unread', !!r.unread);
     const label = rowSpeech(r);
     if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
@@ -1999,6 +2002,12 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
     if (had) { const again = [...inner.querySelectorAll('[data-orb-act]')].find(x => `${x.dataset.orbAct}|${x.dataset.orbArg || ''}` === had); restoringVis = true; try { (again || b).focus({ preventScroll: true }); } catch {} finally { restoringVis = false; } }
   }
+  /* 칸을 닫은 뒤 초점이 돌아갈 곳: 칸을 연 줄. 줄이 화면에 없으면(머리의 「계정 더하기」로 연 숨은 add 줄) 방 머리 단추로 돌린다(GA3 · Fable F4) */
+  function moreHome(rb) {
+    let hid = !!rb.hidden;
+    if (!hid && rb.offsetParent === null) { try { hid = win.getComputedStyle?.(rb)?.display === 'none'; } catch {} }
+    return hid ? rb.closest('.room')?.querySelector('[data-aside-go]:not([hidden])') || rb : rb;
+  }
   /* 줄 하나를 펼치거나 접는다. pin이면 눌러서 연 것이라 손이 떠나도 열려 있다. 접힌 안쪽의 단추는 Tab 차례에서 빠진다(inert) */
   function setMore(b, on) {
     const more = b.nextElementSibling;
@@ -2014,7 +2023,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (!fixed) b.setAttribute('aria-expanded', String(on));
     if (!on) b.classList.remove('pin');
     // 묻고 있던 줄을 접으면 물음을 거둔다(2단계 둘째 조각 설계 8.2)
-    if (!on && more.querySelector('.quiet.warn')) disarmRow(b);
+    // 이미 접혀 있던 줄은 건드리지 않는다. 줄 끝 「지우기」를 빨리 두 번 누를 때 다른 칸을 접는 길이 방금 한 물음을 거두지 않게 한다(Fable F3)
+    if (!on && was && more.querySelector('.quiet.warn')) disarmRow(b);
     // 지켜보는 줄(모델별 토큰, 계정 지우기)은 열고 접을 때 컨트롤러에 알린다. 그리는 중에 다시 그리지 않게 한 박자 뒤에 알린다
     if (was !== on && !fixed && b.dataset?.watch && b.dataset.key) {
       const room = b.closest('.room')?.dataset.room || '', key = b.dataset.key;
@@ -2028,49 +2038,34 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (i < 0) return;
     rows.forEach((r, k) => { if (k > i && !r.classList.contains('pin')) setMore(r, false); });
     if (pin) b.classList.add('pin');
+    // 계정 관리(12-02): 안쪽은 목록 위에 뜨는 오른쪽 칸 하나다. 다른 줄의 칸은 접고, 칸을 누른 줄 높이에 세운다
+    if (box.closest('[data-room="manage"]')) {
+      rows.forEach(r => { if (r !== b) setMore(r, false); });
+      const m = b.nextElementSibling;
+      placePanel(b);
+    }
     setMore(b, true);
   }
   /* box를 주면 그 줄 묶음만, 아니면 구독 줄, 방문자 분석과 계정 건강의 줄, 방의 줄을 모두 접는다 */
   function closeMores(all = false, box = null) {
     for (const c of box ? [box] : [...readBoxes, app.rows, ...asideBoxes]) for (const b of c.querySelectorAll(':scope > button.row')) if (all || !b.classList.contains('pin')) setMore(b, false);
   }
-  const onVisOver = event => {
-    const b = event.target?.closest?.('button.row[data-vis]');
-    if (!b || event.pointerType !== 'mouse' || b.contains(event.relatedTarget)) return;
-    clearTimeout(visTimer);
-    visTimer = setTimeout(() => { if (!disposed && b.isConnected) openVis(b); }, NEAR.row);
-  };
+  // 줄은 마우스를 올리거나 Tab 초점이 지나가기만 해서는 열지 않는다. 누르거나 Enter, Space를 쳐야 열린다(12-03 유호님 「마우스오버하면 계속 자동으로 목록이 내려가져서 멀미나고 어지러워」).
+  // 머물면 열던 때는 목록을 훑기만 해도 줄 안쪽이 펼쳐져 아래 줄이 밀려 내려갔다
   const onVisOut = event => {
     const b = event.target?.closest?.('button.row[data-vis]');
     if (b && !b.contains(event.relatedTarget)) clearTimeout(visTimer);
   };
   const onVisEnter = () => { clearTimeout(visLeave); };
   const onVisLeave = event => { const box = event?.currentTarget || app.visRows; clearTimeout(visTimer); clearTimeout(visLeave); visLeave = setTimeout(() => { if (!disposed) closeMores(false, box); }, NEAR.close); };
-  const onVisFocus = event => {
-    if (restoringVis) return;
-    const b = event.target?.closest?.('button.row[data-vis]');
-    if (b && focusVisible(b)) openVis(b);
-  };
-  /* 구독 줄의 안쪽도 방문자 분석 줄과 같은 규칙이다: 머물면 열리고, 묶음을 벗어나 머물면 고정하지 않은 줄이 접히고, 자판 초점이 오면 열린다(설계 검토 2차 1) */
-  /* 방의 줄(data-key)도 같은 규칙이다(2단계 둘째 조각 설계 1.3절). 묶음을 벗어나면 그 묶음의 고정하지 않은 줄만 접힌다 */
+  /* 구독 줄과 방의 줄(data-key)도 같은 규칙이다: 누를 때만 열리고, 묶음을 벗어나 머물면 고정하지 않은 줄이 접힌다 */
   const ROW_SEL = 'button.row[data-svc],button.row[data-key]';
-  const onSubOver = event => {
-    const b = event.target?.closest?.(ROW_SEL);
-    if (!b || event.pointerType !== 'mouse' || b.contains(event.relatedTarget) || scene?.fan?.open) return;
-    clearTimeout(subTimer);
-    subTimer = setTimeout(() => { if (!disposed && b.isConnected && !scene?.fan?.open) openVis(b); }, NEAR.row);
-  };
   const onSubOut = event => {
     const b = event.target?.closest?.(ROW_SEL);
     if (b && !b.contains(event.relatedTarget)) clearTimeout(subTimer);
   };
   const onSubEnter = () => { clearTimeout(subLeave); };
   const onSubLeave = event => { const box = event?.currentTarget || app.rows; clearTimeout(subTimer); clearTimeout(subLeave); subLeave = setTimeout(() => { if (!disposed) closeMores(false, box); }, NEAR.close); };
-  const onSubFocus = event => {
-    if (restoringVis) return;
-    const b = event.target?.closest?.(ROW_SEL);
-    if (b && focusVisible(b)) openVis(b);
-  };
 
   /* ── 구 곁의 펼침(2단계 첫 조각 설계 1.3절, 시안 layoutFan · nearStep) ── */
   const fanShown = () => stageEl.dataset.fan === '1';
@@ -2278,6 +2273,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     setText(a.foot, d.foot);
     a.act.hidden = !d.act;
     if (d.act) { setText(a.act, d.act[0]); a.act.dataset.roomAct = d.act[1]; setUnavailable(a.act, flagsOf(d.act[2]).includes('off')); }
+    // 머리의 종이색 단추(계정 관리의 「계정 더하기」, 12-02). 방이 내려가도 머리 줄에 붙어 늘 보인다
+    if (a.go) { a.go.hidden = !d.go; if (d.go) { setText(a.go, d.go[0]); a.go.dataset.roomAct = d.go[1]; } }
     applyRequests(a.rows, name, d);
   }
   /* 컨트롤러의 요청(방을 열 때 열어 둘 줄, 끝난 뒤 접을 줄, 초점을 둘 단추)은 번호마다 한 번만 따른다 */
@@ -2312,17 +2309,54 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const byKey = new Map([...box.querySelectorAll(':scope > button.row[data-key]')].map(b => [b.dataset.key, b]));
     const fa = doc.activeElement, had = fa && box.contains(fa) ? focusInfo(fa) : null;
     const want = new Set(rows.map(r => String(r.key)));
-    for (const [k, b] of byKey) if (!want.has(k)) { const m = b.nextElementSibling; if (m?.classList.contains('more')) { stale.delete(m.firstElementChild); m.remove(); } b.remove(); byKey.delete(k); }
+    for (const [k, b] of byKey) if (!want.has(k)) { const m = b.nextElementSibling; if (m?.classList.contains('more')) { for (const t of delTail(m)) t.remove(); stale.delete(m.firstElementChild); m.remove(); } b.remove(); byKey.delete(k); }
     let slot = box.querySelector(':scope > button.row[data-key]');
     for (const r of rows) {
       let b = byKey.get(String(r.key)), m = b?.nextElementSibling;
       if (!b) [b, m] = keyRow(r);
-      if (b === slot) slot = m.nextElementSibling;
-      else { box.insertBefore(b, slot); box.insertBefore(m, slot); }
+      const tail = delTail(m);
+      if (b === slot) slot = (tail[tail.length - 1] || m).nextElementSibling;
+      else { box.insertBefore(b, slot); box.insertBefore(m, slot); for (const t of tail) box.insertBefore(t, slot); }
       fillKeyRow(b, r, room);
+      putDel(b, m, r);
     }
     const now = doc.activeElement;
     if (had && (!now || now === doc.body || !box.contains(now))) restoreFocus(box, had);
+    // 위쪽 줄의 높이나 개수가 바뀌면 열린 오른쪽 칸을 그 줄 높이에 다시 세운다(카본 solio-subs-fix-20261203 A4)
+    if (room === 'manage') for (const m of box.querySelectorAll(':scope > .more.open')) placePanel(m.previousElementSibling);
+  }
+  /* 줄 끝 「지우기」(계정 관리, 12-02). 줄 단추 안에 단추를 둘 수 없어 줄 다음 칸에 따로 선다. 안쪽 지우기와 같은 물음(remove)을 보낸다 */
+  /* 줄 안쪽(.more) 뒤에 붙은 줄 끝 「지우기」와 그 경고 줄. 줄을 옮기거나 지울 때 함께 다닌다 */
+  function delTail(m) {
+    const out = [];
+    for (let t = m?.nextElementSibling; t && (t.classList.contains('row-del') || t.classList.contains('row-del-warn')); t = t.nextElementSibling) out.push(t);
+    return out;
+  }
+  // 묻는 동안에도 단추는 같은 자리, 같은 글이다. 무엇이 지워지는지와 「한 번 더 누르면 지웁니다」는 그 줄 바로 아래의 보이는 경고 줄이 말한다.
+  // 단추 이름은 「○○ 지우기」로 두고 경고 줄을 aria-describedby로 잇는다(설계 검토 solio-subs-fix-20261203 — 칸이 닫힌 채 물어도 경고가 보이게)
+  function putDel(b, m, r) {
+    let [d, w] = delTail(m);
+    if (!r.del) { d?.remove(); w?.remove(); return; }
+    if (!d) {
+      d = el('button', 'quiet row-del');
+      d.type = 'button';
+      d.dataset.roomAct = 'remove';
+      m.after(d);
+    }
+    if (!w) {
+      w = el('p', 'row-del-warn');
+      w.setAttribute('role', 'status');
+      w.id = 'orb-del-' + (++liveSeq);
+      d.after(w);
+      d.setAttribute('aria-describedby', w.id);
+    }
+    d.dataset.rowKey = b.dataset.key;
+    setText(d, r.del);
+    // 단추를 밝히는 것은 지우기를 묻는 동안뿐이다. 경고 줄에는 줄의 일반 알림(저장했습니다 등)도 서지만 그때 단추는 평소대로 둔다(Fable F2)
+    d.classList.toggle('warn', !!r.delArmed);
+    setText(w, r.delWarn || '');
+    const lab = r.delName || (r.nm || '') + ' 지우기';
+    if (d.getAttribute('aria-label') !== lab) d.setAttribute('aria-label', lab);
   }
   function keyRow(r) {
     const b = el('button', 'row');
@@ -2333,7 +2367,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     m.setAttribute('aria-hidden', 'true');
     m.inert = true;
     inner.dataset.liveId = 'orb-live-' + (++liveSeq);
-    m.append(inner);
+    // 계정 관리에서는 안쪽이 오른쪽 칸으로 뜬다. 그 칸의 「닫기」다(다른 방에서는 CSS가 숨긴다). 안쪽(.more-in)은 늘 첫째 자식이다
+    const x = el('button', 'quiet more-x', '닫기');
+    x.type = 'button';
+    x.dataset.moreClose = '';
+    m.append(inner, x);
     return [b, m];
   }
   function fillKeyRow(b, r, room) {
@@ -2346,8 +2384,11 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       else { b.removeAttribute('tabindex'); b.removeAttribute('role'); b.removeAttribute('aria-level'); b.setAttribute('aria-expanded', String(b.classList.contains('opened'))); }
     }
     b.classList.toggle('now', !!r.now);
+    b.classList.toggle('fix', !!r.fix);
     b.classList.toggle('unread', !!r.unread);
     b.classList.toggle('gap', !!r.gap);
+    // 서비스 머리(계정 관리, 12-02): 그 줄 위에 CSS가 그린다. 낭독은 줄의 aria-label이 맡는다
+    if (r.head) { if (b.dataset.head !== r.head) b.dataset.head = r.head; } else if (b.dataset.head !== undefined) delete b.dataset.head;
     if (r.watch) b.dataset.watch = '1'; else delete b.dataset.watch;
     const label = r.label || [r.nm, r.sub, r.mid, r.val, r.when].filter(Boolean).join(', ');
     if (b.getAttribute('aria-label') !== label) b.setAttribute('aria-label', label);
@@ -2512,7 +2553,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     for (const item of items) {
       if (!Array.isArray(item)) continue;
       const [kind, a, b, c, d, e, g] = item;
-      if (kind === 'say') out.push(el('p', 'more-say', a));
+      if (kind === 'say') out.push(el('p', b === 'fix' ? 'more-say fix' : 'more-say', a));
       else if (kind === 'head') out.push(el('h3','more-head',a));
       else if (kind === 'note') out.push(el('p', 'more-note', a));
       else if (kind === 'cmd') { const p = el('p', 'more-note more-cmd'); p.append(el('code', '', a)); out.push(p); }
@@ -2630,7 +2671,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (pick && btn.dataset.pv !== undefined) setPick(pick, btn.dataset.pv);
     if (box && b) acted.set(box, b.dataset.key);
     // 구독 줄(data-svc)의 안쪽 단추(팁의 반응)는 「svc:서비스」를 열쇠로 보낸다. 알림 줄도 그 열쇠로 돌아온다
-    const key = b?.dataset.key || (b?.dataset.svc ? 'svc:' + b.dataset.svc : '');
+    const key = b?.dataset.key || btn.dataset.rowKey || (b?.dataset.svc ? 'svc:' + b.dataset.svc : '');
     onAction('room', { room: btn.closest('.room')?.dataset.room || '', key, act: btn.dataset.roomAct, arg: btn.dataset.roomArg || '', fields: more ? fieldsOf(more.firstElementChild) : {} });
   }
   /* 묻고 있던 줄에서 손이나 초점이 떠나면 물음을 거둔다. 그리는 중에 다시 그리지 않게 한 박자 뒤에 알린다 */
@@ -2648,15 +2689,57 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     }
   }
   /* 안쪽에서 무언가를 누르거나 칸에 들어가면 그 줄을 고정한다. 쓰던 칸이 저절로 접히지 않게 한다(시안 holdBox). 구독 줄(첫 조각)은 그대로 둔다 */
+  /* 계정 관리의 오른쪽 칸을 그 줄 높이에 세운다. 서비스 머리 여백이 창 높이(vh)를 따르므로 창 크기가 바뀌면 다시 잰다(GPT solio-subs-fix-20261203 GA5) */
+  function placePanel(b) {
+    const m = b?.nextElementSibling;
+    if (m?.classList.contains('more')) m.style.setProperty('--panel-top', Math.max(0, b.offsetTop) + 'px');
+  }
+  const onPanelResize = () => {
+    if (disposed) return;
+    for (const m of root.querySelectorAll('[data-room="manage"] .rows > .more.open')) placePanel(m.previousElementSibling);
+  };
+  const panelWin = doc?.defaultView || null;
+  panelWin?.addEventListener?.('resize', onPanelResize);
+  /* 좁은 폭에서는 계정 관리 칸이 누른 줄 자신을 덮는다. 초점이 칸 뒤에 가려진 줄에 머물지 않게 칸의 「닫기」로 옮긴다(Fable F4) */
+  function focusIntoPanel(b) {
+    const m = b?.nextElementSibling;
+    if (!m?.classList.contains('open') || !b.closest('[data-room="manage"]') || !narrowPanel()) return;
+    const a = doc.activeElement;
+    if (a && m.contains(a)) return;
+    const x = m.querySelector(':scope > [data-more-close]');
+    try { x?.focus({ preventScroll: true }); } catch {}
+  }
+  /* 계정 관리에서 열린 칸 밖의 다른 줄이나 단추로 초점이 가면(Tab) 칸을 접는다. 칸이 덮은 줄에 보이지 않는 초점이 가지 않게 한다(GPT solio-subs-fix-20261203 GA1) */
+  const onManageFocus = event => {
+    const t = event.target, box = event.currentTarget;
+    if (!t || !box?.closest?.('[data-room="manage"]')) return;
+    for (const m of box.querySelectorAll(':scope > .more.open')) {
+      const b = m.previousElementSibling;
+      // 좁은 폭에서 칸 첫 요소의 Shift+Tab으로 가려진 그 줄에 오면 칸을 접어 줄을 드러낸다(Fable F4)
+      if (t === b && narrowPanel() && event.relatedTarget && m.contains(event.relatedTarget)) { setMore(b, false); continue; }
+      if (m.contains(t) || t === b) continue;
+      setMore(b, false);
+    }
+  };
   const onRowsHold = event => {
     const m = event.target?.closest?.('.more'), b = m?.previousElementSibling;
     if (m && m.classList.contains('open') && b?.matches?.('button.row[data-key]')) b.classList.add('pin');
   };
   const onRowsOut = event => {
+    // 줄 끝 「지우기」에서 묻던 중에 손이 떠나면 물음을 거둔다(12-02)
+    const rd = event.target?.closest?.('.row-del');
+    if (rd && rd.classList.contains('warn') && !(event.relatedTarget && rd.contains(event.relatedTarget))) { disarmRow(rd.previousElementSibling?.previousElementSibling); return; }
     const m = event.target?.closest?.('.more');
     if (m && m.querySelector('.quiet.warn') && !(event.relatedTarget && m.contains(event.relatedTarget))) disarmRow(m.previousElementSibling);
   };
   const onRowsFocusOut = event => {
+    // 줄 끝 「지우기」에서 묻던 중에 초점이 떠나면(Tab) 물음을 거둔다. 다시 그리는 동안의 잠깐 풀림은 한 박자 뒤에 다시 본다
+    const rd = event.target?.closest?.('.row-del');
+    if (rd) {
+      if (event.relatedTarget === rd) return;
+      setTimeout(() => { if (!disposed && rd.isConnected && rd.classList.contains('warn') && doc.activeElement !== rd) disarmRow(rd.previousElementSibling?.previousElementSibling); }, 0);
+      return;
+    }
     const m = event.target?.closest?.('.more');
     if (!m || (event.relatedTarget && m.contains(event.relatedTarget))) return;
     // 다시 짓는 동안 초점이 잠깐 풀리는 것은 떠난 것이 아니다. 한 박자 뒤에도 초점이 그 안쪽 밖에 있을 때만 거둔다
@@ -2954,11 +3037,20 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     if (keyed && root.contains(keyed)) {
       event.preventDefault();
       clearTimeout(subTimer);
-      if (keyed.classList.contains('pin')) setMore(keyed, false); else { openVis(keyed, true); showRow(keyed); }
+      if (keyed.classList.contains('pin')) setMore(keyed, false); else { openVis(keyed, true); showRow(keyed); focusIntoPanel(keyed); }
       return;
     }
+    const mx = target.closest?.('[data-more-close]');
+    if (mx && root.contains(mx)) { event.preventDefault(); const rb = mx.closest('.more')?.previousElementSibling; if (rb) { setMore(rb, false); const back = moreHome(rb); try { back.focus({ preventScroll: true }); } catch {} } return; }
+    // 숨은 줄(머리의 「계정 더하기」로 연 add 줄)의 칸을 닫으면 초점은 칸을 연 머리 단추로 돌아간다(GPT solio-subs-fix-20261203 GA3)
     const roomBtn = target.closest?.('[data-room-act]');
-    if (roomBtn && root.contains(roomBtn)) { event.preventDefault(); roomAct(roomBtn); return; }
+    if (roomBtn && root.contains(roomBtn)) {
+      event.preventDefault();
+      // 줄 끝 「지우기」로 물으면 다른 줄의 열린 칸을 접는다. 칸이 이 줄의 경고 줄을 덮지 않게 한다(설계 검토 solio-subs-fix-20261203)
+      if (roomBtn.classList.contains('row-del') && roomBtn.parentElement) closeMores(true, roomBtn.parentElement);
+      roomAct(roomBtn);
+      return;
+    }
     // 하나를 고르는 것은 그 자리에서 밝히고, 저장할 때 칸 값으로 보낸다
     const pv = target.closest?.('[data-pick] [data-pv]');
     if (pv && root.contains(pv)) { event.preventDefault(); setPick(pv.closest('[data-pick]'), pv.dataset.pv); return; }
@@ -3040,7 +3132,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
     const t = event.target && typeof event.target.nodeType === 'number' ? event.target : null;
     // 시스템 건강의 「되돌리기」에서 Enter나 Space를 꾹 눌러 생긴 자동 반복은 누름으로 치지 않는다. 그대로 두면 첫 누름이 확인으로 바뀐 단추를
     // 반복 키가 바로 한 번 더 눌러 확인 없이 되돌린다. 새로 누른 키(repeat 아님)만 받는다(GA5)
-    if (event.repeat === true && (event.key === 'Enter' || event.key === ' ') && t?.closest?.('[data-orb-act="rsi-revert"]')) {
+    // 계정 「지우기」도 같다: 꾹 누른 Enter의 되풀이가 0.6초 막이를 넘겨 두 번째 누름이 되지 않게 한다(설계 검토 solio-subs-fix-20261203)
+    if (event.repeat === true && (event.key === 'Enter' || event.key === ' ') && t?.closest?.('[data-orb-act="rsi-revert"],[data-room-act="remove"]')) {
       event.preventDefault();
       event.stopPropagation();
       return;
@@ -3063,7 +3156,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
         onAction('rsi-disarm');
         setTimeout(() => { if (!disposed && stale.size) flushStale(); }, 0);
         // 초점을 줄 머리로 돌리는 동안은 focusin이 방금 접은 줄을 다시 펼치지 않게 한다(자판으로 온 초점은 줄을 펼친다, GA8)
-        if (inMore) { restoringVis = true; try { inMore.previousElementSibling?.focus?.({ preventScroll: true }); } finally { restoringVis = false; } }
+        if (inMore) { const rb = inMore.previousElementSibling; restoringVis = true; try { (rb ? moreHome(rb) : null)?.focus?.({ preventScroll: true }); } finally { restoringVis = false; } }
         event.preventDefault();
         return;
       }
@@ -3189,31 +3282,26 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   app.rail.addEventListener('pointerout', onRailOut);
   app.rail.addEventListener('focusin', onRailFocus);
   for (const box of readBoxes) {
-    box.addEventListener('pointerover', onVisOver);
     box.addEventListener('pointerout', onVisOut);
     box.addEventListener('pointerenter', onVisEnter);
     box.addEventListener('pointerleave', onVisLeave);
-    box.addEventListener('focusin', onVisFocus);
   }
   // 시스템 건강의 펼친 줄 안쪽을 누르거나 그 안으로 초점이 가면 그 줄을 고정한다. 결정 · 되돌리기 단추가 손이 떠나도 접히지 않게 한다
   const onVisHold = event => { const m = event.target?.closest?.('.more'), b = m?.previousElementSibling; if (m && m.classList.contains('open') && b?.matches?.('button.row[data-vis]')) b.classList.add('pin'); };
   app.rsiRows.addEventListener('pointerdown', onVisHold);
   app.rsiRows.addEventListener('focusin', onVisHold);
-  app.rows.addEventListener('pointerover', onSubOver);
   app.rows.addEventListener('pointerout', onSubOut);
   app.rows.addEventListener('pointerenter', onSubEnter);
   app.rows.addEventListener('pointerleave', onSubLeave);
-  app.rows.addEventListener('focusin', onSubFocus);
   for (const box of [app.rows, ...asideBoxes]) {
     if (box !== app.rows) {
-      box.addEventListener('pointerover', onSubOver);
       box.addEventListener('pointerout', onSubOut);
       box.addEventListener('pointerenter', onSubEnter);
       box.addEventListener('pointerleave', onSubLeave);
-      box.addEventListener('focusin', onSubFocus);
     }
     box.addEventListener('pointerdown', onRowsHold);
     box.addEventListener('focusin', onRowsHold);
+    box.addEventListener('focusin', onManageFocus);
     box.addEventListener('pointerout', onRowsOut);
     box.addEventListener('focusout', onRowsFocusOut);
   }
@@ -3281,6 +3369,7 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
       if (disposed) return;
       billingView.dispose();
       disposed = true;
+      panelWin?.removeEventListener?.('resize', onPanelResize);
       clearTimeout(settleTimer);
       clearTimeout(enterTimer);
       clearTimeout(progTimer);

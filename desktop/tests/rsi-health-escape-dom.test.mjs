@@ -235,11 +235,14 @@ test('Esc after moving to a button with Tab folds the row and it stays folded: t
   assert.equal(r.runsRow().getAttribute('aria-expanded'), 'false');
   await settle(20);
   assert.equal(r.more().classList.contains('open'), false, 'and still folded a moment later');
-  // 그 뒤 자판으로 다른 줄에 갔다가 그 줄에 새로 오면 평소처럼 펼친다(막은 것은 Esc가 초점을 돌려줄 때 한 번뿐이다)
+  // 12-03 유호님 「마우스오버하면 계속 자동으로 목록이 내려가져서」: 자판 초점이 줄에 새로 와도 저절로 펼치지 않는다. Enter, Space(누름)로만 연다
   userFocus(r.room.querySelector('button.row[data-vis]:not([data-vis="runs"])'));
   userFocus(r.runsRow());
   await settle();
-  assert.equal(r.more().classList.contains('open'), true, 'a new keyboard focus on the row opens it as before');
+  assert.equal(r.more().classList.contains('open'), false, 'a keyboard focus alone does not open the row');
+  userClick(r.runsRow());
+  await settle();
+  assert.equal(r.more().classList.contains('open'), true, 'pressing the row opens it');
   assert.deepEqual(r.window.__errors, []);
 });
 
@@ -278,4 +281,71 @@ test('the small DOM: symbol keys on dataset never throw or leave a data- attribu
     assert.equal(document.activeElement, document.body, `${el.id}: the focus does not come back by itself`);
   }
   assert.deepEqual(window.__errors, []);
+});
+
+/* ── 계정 관리 방의 줄 끝 「지우기」(Fable solio-subs-fix-20261203 F2 · F3): 실제 화면과 컨트롤러를 작은 DOM에 붙여 본다 ── */
+const subRow = (id, service) => ({ id, service, source: 'auto', label: service, kind: 'weekly', state: 'ok', plan: 'pro', email: id + '@example.com', folder: true, live: { readAt: Date.now() - 60e3, weekly: { usedPercent: 20, resetsAt: Date.now() + 3 * 864e5 } } });
+async function openManageRoom(t) {
+  const { window, document } = createMiniWindow();
+  globalThis.document = document;
+  globalThis.window = window;
+  const { mountOrbFace } = await import('../renderer/orb-face.mjs');
+  const root = document.createElement('div');
+  root.id = 'portal-entry';
+  document.body.append(root);
+  let snap = { ok: true, seq: 1, rows: [subRow('c', 'claude'), subRow('g', 'gpt')], check: { at: Date.now() - 60e3 }, usage: { accounts: {} }, settings: {}, tools: {}, login: null };
+  const saved = [];
+  const subscriptions = {
+    snapshot: async () => snap,
+    check: async () => ({ ...snap, seq: snap.seq + 1 }),
+    onChanged: () => () => {},
+    save: async patch => { saved.push(patch); snap = { ...snap, seq: snap.seq + 1, rows: patch.remove ? snap.rows.filter(r => r.id !== patch.remove) : snap.rows }; return snap; },
+  };
+  const face = mountOrbFace(root, {
+    initialState: { status: 'restoring' },
+    onEnter: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onContinuePersonal: () => ({ ok: true, action: 'purpose', purposeMode: 'existing' }),
+    onOpenSpace: dest => ({ ok: true, destination: dest }),
+    subscriptions, getReducedMotion: () => true,
+  });
+  t.after(() => { face.dispose(); delete globalThis.document; delete globalThis.window; });
+  await settle();
+  face.setState({ status: 'signed-in', accountKey: ACCOUNT, generation: 1 });
+  const appLayer = root.querySelector('[data-layer="app"]');
+  await until(() => face.clientMode() === 'app' && !appLayer.inert, 'the signed-in app layer');
+  await settle(20);
+  face.handle('subs-manage');
+  const room = await until(() => { const r = root.querySelector('[data-room="manage"]'); const b = r?.querySelector('button.row[data-key="a:g"]'); return b && !blocked(b) ? r : null; }, 'the account management room with the gpt row');
+  await settle();
+  const row = key => room.querySelector(`button.row[data-key="${key}"]`);
+  const del = key => room.querySelector(`.row-del[data-row-key="${key}"]`);
+  const warnLine = key => del(key)?.nextElementSibling;
+  return { window, document, root, room, face, saved, row, del, warnLine };
+}
+
+test('an ordinary note under a row does not light its row-end 「지우기」 as if it asked (Fable F2)', async t => {
+  const r = await openManageRoom(t);
+  assert.equal(r.del('a:g').classList.contains('warn'), false);
+  // 공식 화면 확인을 알 수 없는 값으로 부르면 그 줄에 일반 알림이 선다(지우기를 묻지 않았다)
+  r.face.handle('room', { room: 'manage', key: 'a:g', act: 'read-credit-api', arg: '', fields: {} });
+  await until(() => r.warnLine('a:g')?.textContent, 'the note line under the row');
+  assert.equal(r.del('a:g').classList.contains('warn'), false, 'the button is not lit for a plain note');
+  // 실제로 물으면 그때만 밝힌다
+  userClick(r.del('a:g'));
+  await until(() => r.del('a:g').classList.contains('warn'), 'the armed row-end button');
+  assert.match(r.warnLine('a:g').textContent, /한 번 더 누르면 지웁니다\.$/);
+  assert.deepEqual(r.window.__errors, []);
+});
+
+test('a quick double press on the row-end 「지우기」 keeps the question instead of taking it back (Fable F3)', async t => {
+  const r = await openManageRoom(t);
+  userClick(r.del('a:g'));
+  await until(() => r.del('a:g').classList.contains('warn'), 'the armed row-end button');
+  // 0.6초 안의 두 번째 누름: 컨트롤러는 받지 않고, 화면이 접힌 자기 줄을 접다가 물음을 거두어서도 안 된다
+  userClick(r.del('a:g'));
+  await settle(20);
+  assert.deepEqual(r.saved, [], 'nothing was removed');
+  assert.equal(r.del('a:g').classList.contains('warn'), true, 'the question is still up');
+  assert.match(r.warnLine('a:g').textContent, /한 번 더 누르면 지웁니다\.$/);
+  assert.deepEqual(r.window.__errors, []);
 });
