@@ -36,9 +36,15 @@ const cellAt = (sec: number) => {
 };
 
 // 판은 이미 1080×1920(판/_판짜기.py — 구운 판 1.18배 · 왼쪽 40px · 위 280px 자름, 모자란 아래는 나무 앞판을 거울로) — 카메라는 고정, 칸 안에서만 아주 천천히 다가간다
-const Plate: React.FC<{ src: string; push: number }> = ({ src, push }) => (
+// 12-03: cam이 있는 칸(큰절 세 칸)은 판의 창 하나를 화면에 채우고, 칸 안의 다가감은 창 가운데(몽글)를 중심으로 한다
+const Plate: React.FC<{ src: string; push: number; cam?: { x: number; y: number; z: number } }> = ({ src, push, cam }) => (
   <AbsoluteFill style={{ overflow: 'hidden', backgroundColor: '#2a1d16' }}>
-    <Img src={staticFile(`img/${src}`)} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '45% 32%', transform: `scale(${push})` }} />
+    <div style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: '0 0', transform: cam ? `scale(${cam.z}) translate(${-cam.x}px, ${-cam.y}px)` : undefined }}>
+      <Img
+        src={staticFile(`img/${src}`)}
+        style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920, transformOrigin: cam ? `${cam.x + 540 / cam.z}px ${cam.y + 800 / cam.z}px` : '45% 32%', transform: `scale(${push})` }}
+      />
+    </div>
   </AbsoluteFill>
 );
 
@@ -53,6 +59,7 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
   const mean = L.means[c.b];
   const meanSize = L.meanSizes[c.b];
   const tag = L.tags[c.b] || undefined;
+  const tip = c.tail ?? TAIL_TIP;
   // 칸이 바뀔 때 말풍선만 4프레임 살짝 튀어나온다(그림은 바로 바뀜)
   const p = c.cont ? 1 : interpolate(frame, [fr(c.at), fr(c.at) + 4], [0.9, 1], { ...clamp, easing: Easing.out(Easing.cubic) });
   const enFont = L.font;
@@ -142,16 +149,16 @@ const Bubble: React.FC<{ i: number; L: LocPack }> = ({ i, L }) => {
           {tag ? <div style={{ marginTop: 8, fontFamily: enFont, fontWeight: 800, fontSize: 44, color: '#4F3F33', lineHeight: Math.max(1.15, L.lineH) }}>→ {tag}</div> : null}
         </div>
       </div>
-      {/* 꼬리 — 말풍선 위 끝에서 상 위 몽글로 */}
+      {/* 꼬리 — 말풍선 위 끝에서 상 위 몽글로(큰절 세 칸은 가까이 잡은 몽글의 몸 아래로 — 12-03) */}
       <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0, opacity: p }}>
         <path
-          d={`M ${TAIL_TIP[0] - 30} ${BUBBLE_TOP + 8} L ${TAIL_TIP[0] + 26} ${BUBBLE_TOP + 8} L ${TAIL_TIP[0]} ${TAIL_TIP[1]} Z`}
+          d={`M ${tip[0] - 30} ${BUBBLE_TOP + 8} L ${tip[0] + 26} ${BUBBLE_TOP + 8} L ${tip[0]} ${tip[1]} Z`}
           fill="#FFFDF7"
           stroke={INK}
           strokeWidth={6}
           strokeLinejoin="round"
         />
-        <rect x={TAIL_TIP[0] - 27} y={BUBBLE_TOP + 5} width={50} height={9} fill="#FFFDF7" />
+        <rect x={tip[0] - 27} y={BUBBLE_TOP + 5} width={50} height={9} fill="#FFFDF7" />
       </svg>
     </>
   );
@@ -203,7 +210,7 @@ export const Film: React.FC<{ L: LocPack; bare?: boolean }> = ({ L, bare }) => {
           transform: `translateX(${frame >= fr(CAM.shakeFrom) && frame < fr(CAM.shakeTo) ? Math.sin(frame * 2.1) * 5 : 0}px) scale(${1 + CAM.zoom * interpolate(frame, [fr(CAM.from), fr(CAM.to)], [0, 1], { ...clamp, easing: Easing.inOut(Easing.quad) })})`,
         }}
       >
-        <Plate src={CELLS[i].img} push={interpolate(frame, [fr(CELLS[i].at), fr(i + 1 < CELLS.length ? CELLS[i + 1].at : TOTAL)], [1, 1.035], clamp)} />
+        <Plate src={CELLS[i].img} cam={CELLS[i].cam} push={interpolate(frame, [fr(CELLS[i].at), fr(i + 1 < CELLS.length ? CELLS[i + 1].at : TOTAL)], [1, 1.035], clamp)} />
       </AbsoluteFill>
       {/* 할머니 옆 상황 한 줄 — 무슨 날인지(0~4.4초) · 판본의 첫 2초 카드 */}
       {!bare && frame < fr(CELLS[3].at) ? (
