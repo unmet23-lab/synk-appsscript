@@ -31,6 +31,7 @@ namespace Synk.SignalInstaller
         internal Process Parent;
         internal string Directory, Version, ExecutableSHA256, AsarSHA256, Nonce, InstallerSHA256;
         internal bool Used;
+        internal long InstalledHashMilliseconds;
         public void Dispose() { if (Parent != null) { Parent.Dispose(); Parent = null; } }
     }
 
@@ -39,7 +40,7 @@ namespace Synk.SignalInstaller
         public bool Updated, Restored, Relaunched;
         /// <summary>백업 뒤 다시 보니 사람이 켠 앱이 켜져 있어 파일을 바꾸기 전에 끝냈다(1-가 구현 설계 2절 장치 2). 되돌림 표시를 쓰지 않았고 쓰던 앱도 다시 켜지 않았다</summary>
         public bool UserAppRunning;
-        public string Message, RecoveryFile;
+        public string Message, RecoveryFile, FailureKind;
         /// <summary>되돌린 결과(rolled-back 또는 unchanged). 「쓰던 판 열기」가 되돌림 표시를 새로 쓸 때 쓴다</summary>
         public string RestoredStatus;
     }
@@ -185,7 +186,10 @@ namespace Synk.SignalInstaller
         }
         static bool SamePath(string left, string right) { return String.Equals(Path.GetFullPath(left).TrimEnd('\\'), Path.GetFullPath(right).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
         internal static T ReadJson<T>(string file) { using (var stream = File.OpenRead(file)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream); }
-        internal static void WriteJson<T>(string file, T value) { using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None)) { new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value); stream.Flush(true); } }
+        internal static void WriteJson<T>(string file, T value, string temporary = null)
+        {
+            WriteStateFile(file, delegate(FileStream stream) { new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value); }, temporary: temporary);
+        }
         static Version StrictVersion(string text)
         {
             Version version;
@@ -224,6 +228,11 @@ namespace Synk.SignalInstaller
         // registered copy at this product's configured per-user location is required.
         public AutomaticUpdateSession PrepareAutomaticUpdate(int parentPid, string nonce, string installerSHA256)
         {
+            return PrepareAutomaticUpdate(parentPid, nonce, installerSHA256, null);
+        }
+
+        internal AutomaticUpdateSession PrepareAutomaticUpdate(int parentPid, string nonce, string installerSHA256, Action beforeInstalledHash)
+        {
             // An unresolved previous transaction must be rejected before READY,
             // while the caller still owns its normal quit/save decision.
             CheckPendingTransaction();
@@ -244,7 +253,12 @@ namespace Synk.SignalInstaller
             try
             {
                 if (parent.HasExited || !SamePath(parent.MainModule.FileName,executable)) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
-                return new AutomaticUpdateSession { Parent=parent, Directory=expected.TrimEnd('\\'), Version=currentVersion, ExecutableSHA256=HashFile(executable), AsarSHA256=HashFile(archive), Nonce=nonce, InstallerSHA256=installerSHA256 };
+                if (beforeInstalledHash != null) beforeInstalledHash();
+                Stopwatch hashClock = Stopwatch.StartNew();
+                var session = new AutomaticUpdateSession { Parent=parent, Directory=expected.TrimEnd('\\'), Version=currentVersion, ExecutableSHA256=HashFile(executable), AsarSHA256=HashFile(archive), Nonce=nonce, InstallerSHA256=installerSHA256 };
+                session.InstalledHashMilliseconds = hashClock.ElapsedMilliseconds;
+                if (parent.HasExited) throw new InvalidOperationException("업데이트를 요청한 앱을 확인하지 못했어요.");
+                return session;
             }
             catch { parent.Dispose(); throw; }
         }
@@ -285,6 +299,7 @@ namespace Synk.SignalInstaller
                     RecordUpdateFailure(session.Version, stage, "unchanged", running, null);
                     return new AutomaticUpdateResult { UserAppRunning = true, Message = running.Message };
                 }
+                stage = "begin-transaction";
                 BeginTransaction(backup);
                 mutationStarted = true;
                 stage = "install";
@@ -314,33 +329,52 @@ namespace Synk.SignalInstaller
             catch (Exception failure)
             {
                 var unsafeFailure=failure as InstallFailure;
+                bool pendingBeforeMutation=!mutationStarted&&stage=="begin-transaction"&&unsafeFailure!=null&&unsafeFailure.BackendStopped&&FailureKind.Of(failure)==FailureKind.PendingWrite;
                 bool unresolved=unsafeFailure!=null&&(!unsafeFailure.BackendStopped||!unsafeFailure.CanRetry);
-                RecordUpdateFailure(session.Version,stage,unresolved?"recovery-required":mutationStarted?"rolling-back":"unchanged",failure,null);
-                if(unresolved)
-                    return new AutomaticUpdateResult { Message=backup==null?failure.Message:RecoveryRequired(backup,failure).Message };
+                if(unresolved&&!pendingBeforeMutation)
+                {
+                    // Before this transaction opened, a marker can belong to another installer.
+                    // Preserve that marker and the reason the current installer stopped.
+                    InstallFailure blocked=mutationStarted?RecoveryRequired(backup,failure):unsafeFailure;
+                    RecordUpdateFailure(session.Version,stage,"recovery-required",blocked,blocked==failure?null:failure);
+                    return new AutomaticUpdateResult { Message=blocked.Message, FailureKind=FailureKind.Of(blocked) };
+                }
+                RecordUpdateFailure(session.Version,stage,mutationStarted?"rolling-back":"unchanged",failure,null);
                 try
                 {
                     if (mutationStarted) RestorePrevious(backup, progress);
                     VerifyPrevious(session);
+                    if(pendingBeforeMutation)
+                    {
+                        CheckPendingBeforeRelaunch();
+                        // The handoff releases the updating marker. Recheck ownership before
+                        // publishing this session's recovery nonce if a new installer took over.
+                        Arrive("restored", session.Version);
+                        CheckPendingBeforeRelaunch();
+                    }
                     string marker = WriteRecoveryMarker(session, mutationStarted ? "rolled-back" : "unchanged");
                     if (backup != null&&mutationStarted) EndTransaction(backup,"restored");
                     // The verified previous version is settled here: failing only to open
                     // it must not turn into a recovery barrier that blocks later updates.
-                    Arrive("restored", session.Version);
+                    if(!pendingBeforeMutation)Arrive("restored", session.Version);
+                    if(pendingBeforeMutation)CheckPendingBeforeRelaunch();
+                    string reason=pendingBeforeMutation?"이번 업데이트의 복구 표시를 저장하지 못해 앱 파일을 바꾸지 않았어요.":failure.Message;
+                    string kind=pendingBeforeMutation?FailureKind.PendingWrite:null;
                     try { launch(Path.Combine(session.Directory,spec.ExecutableName),"--synk-update-recovery="+session.Nonce); }
                     catch (Exception launchFailure)
                     {
                         RecordUpdateFailure(session.Version,"relaunch",mutationStarted?"rolled-back":"unchanged",launchFailure,failure);
                         if (backup != null) TryCleanupBackupPayload(backup);
-                        return new AutomaticUpdateResult { Restored=true, Relaunched=false, RecoveryFile=marker, RestoredStatus=mutationStarted?"rolled-back":"unchanged", Message="업데이트를 마치지 못해 이전 버전으로 두었어요. 앱을 다시 열어 주세요.\n"+failure.Message };
+                        return new AutomaticUpdateResult { Restored=true, Relaunched=false, RecoveryFile=marker, RestoredStatus=mutationStarted?"rolled-back":"unchanged", FailureKind=kind, Message="업데이트를 마치지 못해 이전 버전으로 두었어요. 앱을 다시 열어 주세요.\n"+reason };
                     }
                     if (backup != null) TryCleanupBackupPayload(backup);
-                    return new AutomaticUpdateResult { Restored=true, Relaunched=true, RecoveryFile=marker, RestoredStatus=mutationStarted?"rolled-back":"unchanged", Message="업데이트를 마치지 못해 이전 버전을 다시 열었어요. 앱에서 다시 해 볼 수 있어요.\n"+failure.Message };
+                    return new AutomaticUpdateResult { Restored=true, Relaunched=true, RecoveryFile=marker, RestoredStatus=mutationStarted?"rolled-back":"unchanged", FailureKind=kind, Message="업데이트를 마치지 못해 이전 버전을 다시 열었어요. 앱에서 다시 해 볼 수 있어요.\n"+reason };
                 }
                 catch (Exception recoveryFailure)
                 {
-                    RecordUpdateFailure(session.Version,stage,"recovery-required",recoveryFailure,failure);
-                    return new AutomaticUpdateResult { Message=RecoveryRequired(backup,recoveryFailure).Message };
+                    InstallFailure blocked=RecoveryRequired(backup,recoveryFailure);
+                    RecordUpdateFailure(session.Version,stage,"recovery-required",recoveryFailure,failure,blocked.InnerException);
+                    return new AutomaticUpdateResult { Message=blocked.Message, FailureKind=FailureKind.Of(blocked) };
                 }
             }
         }
@@ -469,8 +503,11 @@ namespace Synk.SignalInstaller
         {
             if (session == null || (status != "rolled-back" && status != "unchanged")) throw new InvalidOperationException("쓰던 판을 다시 열 정보가 없어요.");
             VerifyPrevious(session);
-            WriteRecoveryMarker(session, status);
+            CheckPendingBeforeRelaunch();
             Arrive("restored", session.Version);
+            CheckPendingBeforeRelaunch();
+            WriteRecoveryMarker(session, status);
+            CheckPendingBeforeRelaunch();
             StartVerifiedProcess(Path.Combine(session.Directory, spec.ExecutableName), "--synk-update-recovery=" + session.Nonce, session.ExecutableSHA256);
         }
         // Diagnostics name only this session's copies, the ones that blocked the update.
@@ -493,33 +530,33 @@ namespace Synk.SignalInstaller
         // after a restore, so this file is the only place the reason survives. It is
         // kept after a later success. A diagnostic must never change the update
         // outcome, so every failure while writing it is deliberately swallowed.
-        internal void RecordUpdateFailure(string fromVersion,string stage,string outcome,Exception failure,Exception first)
+        internal void RecordUpdateFailure(string fromVersion,string stage,string outcome,Exception failure,Exception first,Exception markerFailure=null)
         {
-            string temporary=null;
             try
             {
                 string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Diagnostics");EnsurePrivateDirectory(root);
-                string destination=Path.Combine(root,spec.AppId+".last-update-failure.json"),detail=(first==null?"":first+"\n--\n")+failure;
-                temporary=Path.Combine(root,System.Guid.NewGuid().ToString("N")+".tmp");
-                WriteJson(temporary,new UpdateFailureRecord { At=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture),AppId=spec.AppId,FromVersion=fromVersion,ToVersion=spec.Version,Stage=stage,Outcome=outcome,ErrorType=failure.GetType().FullName,Message=failure.Message,Detail=detail.Length>6000?detail.Substring(0,6000):detail,RunningProcesses=RunningApplicationProcesses() });
-                ReplaceWith(temporary,destination);
-                temporary=null;
+                string destination=Path.Combine(root,spec.AppId+".last-update-failure.json");
+                const string separator="\n--\n";
+                var causes=new[] { first,failure,markerFailure }.Where(error=>error!=null).Select(error=>error.ToString()).ToArray();
+                int available=6000-separator.Length*(causes.Length-1);
+                // Small records stay complete. In an oversized record every cause retains its own excerpt.
+                if(causes.Sum(text=>(long)text.Length)>available)
+                {
+                    int perCause=available/causes.Length;
+                    for(int i=0;i<causes.Length;i++)
+                        if(causes[i].Length>perCause)causes[i]=causes[i].Substring(0,perCause);
+                }
+                string detail=String.Join(separator,causes);
+                WriteJson(destination,new UpdateFailureRecord { At=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture),AppId=spec.AppId,FromVersion=fromVersion,ToVersion=spec.Version,Stage=stage,Outcome=outcome,ErrorType=failure.GetType().FullName,Message=failure.Message,Detail=detail,RunningProcesses=RunningApplicationProcesses() });
             }
             catch(Exception) { }
-            finally { try { if(temporary!=null)File.Delete(temporary); } catch(Exception) { } }
         }
         string WriteRecoveryMarker(AutomaticUpdateSession session,string status)
         {
             string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Recovery");EnsurePrivateDirectory(root);
             string destination=Path.Combine(root,spec.AppId+".json"),temporary=Path.Combine(root,session.Nonce+".tmp");DateTime now=DateTime.UtcNow;
             if(File.Exists(temporary))throw new IOException("되돌리기 실행 정보를 이미 썼어요.");
-            // 바꿔 끼우기가 실패하면 옆 파일을 지운다. 남겨 두면 같은 세션의 다시 열기가 위의 「이미 썼어요」로 계속 막힌다
-            try
-            {
-            WriteJson(temporary,new RecoveryMarker { AppId=spec.AppId,Nonce=session.Nonce,FromVersion=session.Version,ToVersion=spec.Version,ExecutablePath=Path.Combine(session.Directory,spec.ExecutableName),ExecutableSHA256=session.ExecutableSHA256,AsarSHA256=session.AsarSHA256,InstallerSHA256=session.InstallerSHA256,CreatedAt=now.ToString("o",CultureInfo.InvariantCulture),ExpiresAt=now.AddMinutes(10).ToString("o",CultureInfo.InvariantCulture),Status=status });
-            ReplaceWith(temporary,destination);
-            }
-            catch(Exception) { try { File.Delete(temporary); } catch(Exception) { } throw; }
+            WriteJson(destination,new RecoveryMarker { AppId=spec.AppId,Nonce=session.Nonce,FromVersion=session.Version,ToVersion=spec.Version,ExecutablePath=Path.Combine(session.Directory,spec.ExecutableName),ExecutableSHA256=session.ExecutableSHA256,AsarSHA256=session.AsarSHA256,InstallerSHA256=session.InstallerSHA256,CreatedAt=now.ToString("o",CultureInfo.InvariantCulture),ExpiresAt=now.AddMinutes(10).ToString("o",CultureInfo.InvariantCulture),Status=status },temporary);
             return destination;
         }
         void StartVerifiedProcess(string executable,string arguments,string expectedHash)

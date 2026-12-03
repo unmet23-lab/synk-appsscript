@@ -97,9 +97,39 @@ Primary outputs are `SYNK-Platform-Preview-0.4.3-Signal-win-x64.exe`, `SHA256SUM
 
 ## Verify the installation engine
 
+State files are staged next to the destination and flushed with `FileStream.Flush(true)` before the rename. Arrival notes, timings, updating markers, show requests, journals, recovery markers and failure records replace the old file atomically. A Pending marker uses a create-only rename so competing transactions cannot overwrite each other. Before changing app files, the installer also flushes the directory entries for the journal, transaction folder and Pending marker, including the shared Cache, Pending and Installer folders. This applies even when another product created those folders. A failed directory flush keeps the marker and backup in place and blocks installation.
+
+An unresolved earlier install shows the path to its Pending marker. If this install cannot save its own marker and needs assistance, the window asks the user to keep the backup folder and contact SYNK. If an automatic update stopped before changing any files, it can reopen the previous app after verifying its identity and hashes and checking for a competing transaction.
+
+The Platform recovery panel displays up to five lines before scrolling. A typical backup folder and Pending file both fit in that space. WORLD and Workspace wrap Korean instructions between words as the card width or DPI changes. Windows paths, the tooltip and the screen reader's text retain the original message. The Windows UI test checks the first and last characters of wrapped words and the last character of the recovery paths at 100%, 150% and 200% DPI.
+
+For automatic updates, the parent-facing deadline is 30 seconds from process launch. The installer hashes its own bytes in 1 MiB chunks while the window loads and extracts the three fonts the Platform window uses. Hashing and automatic verification have dedicated worker threads. When the Platform uses software rendering, it draws the opening frame on one worker while verification runs. The curtain still waits for READY and the first frame. The installer checks the pending transaction, registered installation, calling process, executable and archive before acknowledging READY. Successful Platform updates include `readyTiming` in their timing record. Its durations are in milliseconds, and the installer hash overlaps other stages. Set `SYNK_INSTALLER_TRACE_READY=1` to trace each phase to stderr, including the last phase reached before a timeout.
+
 ```powershell
 node (Join-Path $sourceDir 'tests/test.cjs') "--builder=$builderRoot"
 ```
+
+The fixture hashes a 384 MiB wrapper and the installed 24 MiB archive under CPU contention. To compare two revisions, pass `--compare-ready=<baseline desktop/installer directory>`. Both wrappers use the same backend. For each renderer, it runs before/after/after/before and then after/before/before/after, so that each build occupies the first and last positions. It tests the machine's default renderer and forced software rendering. A single candidate run uses software rendering. Each on-time run checks the exact nonce and completes rollback. `readySamples` in `test-results.json` records the rendering setting, elapsed time from process launch to READY, and any deadline miss. A candidate miss fails the suite. Use `--work-root=<directory>` to put the fixture and receipt in that directory's `.tmp` folder. With `--fixture=<fixture.json>`, the runner reuses the NSIS payload and rebuilds the current wrappers from source.
+
+Windows measurements on 2026-12-04 compared the candidate with `1eae3679b5`. The READY runs used a 384 MiB installer and a 24 MiB installed archive on two logical CPUs with one competing thread.
+
+| Measurement | Before | After |
+| --- | ---: | ---: |
+| Process launch to READY, two blocks using the machine's default renderer, seconds | 11.775, 4.448, 4.224, 4.753 | 7.676, 6.441, 2.629, 2.527 |
+| Final comparison, machine's default renderer, seconds | 2.192, 3.769 | 7.477, 5.989 |
+| Final comparison, forced software rendering, seconds | 6.176, 4.787 | 5.379, 4.631 |
+| Same-file SHA-256, original and final implementation in a separate .NET Framework process, milliseconds | 1,534.228, 809.212 | 349.019, 301.641 |
+
+An intermediate build exceeded the 30 s deadline under contention while its installer hash and window preparation were still active. After batching CNG input and changing how the installer schedules verification and software rendering, all eight candidate runs met the deadline. The observed maximum went from 11.775 to 7.676 s, with means of 5.266 and 5.344 s respectively. In the final comparison, window preparation took 2.503–5.601 s, the overlapping installer hash took 1.352–3.257 s, font extraction took 25–94 ms, and hashing the installed executable and archive took 11–203 ms. The SHA-256 microbenchmark read the same 402,653,184 bytes four times and produced the same digest each time. OS file caching and unrelated machine load can affect these results.
+
+The follow-up comparison used `fd9825281c` as its baseline. WORLD and Workspace now enter automatic preparation directly, and wait for their window to load before announcing its initial status. Platform avoids measuring unchanged status text. A native WPF probe with the same three fonts alternated the old and new implementations in four before/after/after/before blocks. Median times per 128 calls were 6.92 → 1.75 ms for a single line, 33.32 → 28.30 ms for an eight-line message, and 11.49 → 0.0012 ms for repeated identical progress text. The displayed text, line breaks and accessible names matched in all 100 comparison cases.
+
+| Follow-up launch-to-READY time under load (seconds) | Before (`fd9825281c`) | After (`a342e9acf2`) |
+| --- | --- | --- |
+| System renderer, both launch orders | 7.066, 3.838, 2.904, 5.116 | 3.814, 14.089, 6.282, 2.309 |
+| Software renderer, both launch orders | 4.482, 4.858, 3.544, 6.545 | 3.783, 3.328, 7.085, 2.557 |
+
+All eight runs of each build met the 30 s deadline. The median fell from 4.670 to 3.799 s. The mean rose from 4.794 to 5.406 s and the maximum rose from 7.066 to 14.089 s. In the preceding four-run comparison the means were 3.003 and 5.321 s.
 
 The test creates a tiny application with a random fixture identity, builds a real NSIS installer and runs the production `InstallerEngine.cs` against it. The fixture uses its own installation directory, registry identity and shortcuts. The test does not install or uninstall the real SYNK Platform and checks that its existing registration remains unchanged.
 

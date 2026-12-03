@@ -20,7 +20,20 @@ using Synk.SignalInstaller;
 // GUID, process name, application ID, install directory and shortcut name.
 internal static class SignalInstallerTests
 {
+    private sealed class ObservedFlushStream : FileStream
+    {
+        public bool FlushedToDisk;
+        public long PositionAtFlush;
+        public ObservedFlushStream(string file) : base(file, FileMode.CreateNew, FileAccess.Write, FileShare.None) { }
+        public override void Flush(bool flushToDisk)
+        {
+            FlushedToDisk = flushToDisk;
+            PositionAtFlush = Position;
+            base.Flush(flushToDisk);
+        }
+    }
     private static readonly List<object> Checks = new List<object>();
+    private static readonly List<object> ReadySamples = new List<object>();
     private static readonly List<InstallStage> ProgressStages = new List<InstallStage>();
     private static readonly JavaScriptSerializer Json = new JavaScriptSerializer();
     private static string Root;
@@ -130,6 +143,174 @@ internal static class SignalInstallerTests
                 try { Assert(!Handoff.WriteArrival(appId, new ArrivalNote { Kind = "updated", Version = "0.4.97", Visibility = "front" }), "An unwritable arrival note reported success."); }
                 finally { Directory.Delete(Handoff.ArrivalFile(appId)); }
                 Assert(Directory.GetFiles(Handoff.Folder, "*.partial").Length == 0, "A failed arrival note left a temporary file.");
+            });
+            Check("failed state writes preserve committed bytes and Pending publication never replaces another owner", delegate
+            {
+                string folder = Path.Combine(Root, "state-publication-" + Guid.NewGuid().ToString("N"));
+                Directory.CreateDirectory(folder);
+                string target = Path.Combine(folder, "state");
+                string probe = Path.Combine(folder, "flush-probe");
+                using (var observed = new ObservedFlushStream(probe))
+                {
+                    InstallerEngine.WriteAndFlush(observed, delegate(FileStream stream) { stream.WriteByte(42); });
+                    Assert(observed.FlushedToDisk && observed.PositionAtFlush == 1, "The state writer must request a disk flush after writing the content.");
+                }
+                File.Delete(probe);
+                InstallerEngine.WriteStateText(target, "first", createNew: true);
+                IOException collision = null;
+                try { InstallerEngine.WriteStateText(target, "second", createNew: true); }
+                catch (IOException error) { collision = error; }
+                Assert(collision != null && (collision.HResult == unchecked((int)0x80070050) || collision.HResult == unchecked((int)0x800700B7)),
+                    "The create-only rename did not preserve the Windows file-exists error.");
+                Assert(File.ReadAllText(target) == "first", "A Pending collision replaced an existing owner.");
+                ExpectFailure(delegate {
+                    InstallerEngine.WriteStateFile(target, delegate(FileStream stream) {
+                        stream.WriteByte(42);
+                        Assert(File.ReadAllText(target) == "first", "Partial bytes were visible before the rename.");
+                        throw new IOException("fixture writer stopped");
+                    });
+                });
+                Assert(File.ReadAllText(target) == "first" && Directory.GetFiles(folder).Length == 1, "A failed write published partial bytes or kept its temporary file.");
+                ExpectFailure(delegate {
+                    InstallerEngine.WriteStateFile(target, delegate(FileStream stream) {
+                        stream.WriteByte(42);
+                        stream.Flush(false); // The data write succeeds before the disk flush loses its handle.
+                        stream.SafeFileHandle.Close();
+                    });
+                });
+                Assert(File.ReadAllText(target) == "first" && Directory.GetFiles(folder).Length == 1, "A failed disk flush published new bytes or kept its temporary file.");
+                string occupied = Path.Combine(folder, "nonce.tmp");
+                File.WriteAllText(occupied, "another writer");
+                ExpectFailure(delegate { InstallerEngine.WriteJson(target, "second", occupied); });
+                Assert(File.ReadAllText(occupied) == "another writer" && File.ReadAllText(target) == "first", "The recovery writer touched another writer's temporary file.");
+                File.Delete(occupied);
+                File.Delete(target);
+                // The destination fits legacy MAX_PATH. Its staging name must also fit.
+                string longName = Path.Combine(folder, new string('s', 252 - folder.Length - 1));
+                InstallerEngine.WriteStateText(longName, "complete");
+                Assert(File.ReadAllText(longName) == "complete", "A valid long state path could not be published.");
+                File.Delete(longName);
+                Directory.Delete(folder);
+            });
+            Check("a held private parent blocks two Pending folder creation attempts until it can be flushed", delegate
+            {
+                string parent = Path.Combine(Root, "held-installer-" + Guid.NewGuid().ToString("N"));
+                string child = Path.Combine(parent, "Pending"), marker = Path.Combine(child, "fixture.txt");
+                Directory.CreateDirectory(parent);
+                Action publish = delegate {
+                    InstallerEngine.CreateInstallerDirectory(child);
+                    InstallerEngine.WriteStateText(marker, "fixture recovery", createNew: true);
+                };
+                try {
+                    using (var directoryHandle = OpenDirectoryForTest(parent, 0x80000000, 5, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+                        Assert(!directoryHandle.IsInvalid, "Could not hold the fixture's private parent.");
+                        for (int attempt=0; attempt<2; attempt++) {
+                            var error = Caught(publish) as IOException;
+                            Assert(error!=null && error.HResult==unchecked((int)0x80070020) && !Directory.Exists(child),
+                                "A failed or retried parent flush exposed an unconfirmed Pending directory.");
+                        }
+                    }
+                    publish();
+                    Assert(File.ReadAllText(marker)=="fixture recovery", "The Pending folder could not be created after release.");
+                }
+                finally {
+                    if (File.Exists(marker)) File.Delete(marker);
+                    if (Directory.Exists(child)) Directory.Delete(child);
+                    Directory.Delete(parent);
+                }
+            });
+            Check("a second product confirms the shared directory names before its transaction can start", delegate
+            {
+                string synk = Path.Combine(Root, "shared-installer-" + Guid.NewGuid().ToString("N"));
+                string installer = Path.Combine(synk, "Installer"), cache = Path.Combine(installer, "Cache");
+                string pending = Path.Combine(installer, "Pending"), directory = Path.Combine(cache, "second-product");
+                string journal = Path.Combine(directory, "transaction.json"), marker = Path.Combine(pending, "second.txt");
+                string firstMarker = Path.Combine(pending, "first.txt");
+                var backup = new UpdateBackup { Directory=directory, State="installing" };
+                // The first product has published the directory names but has not synced its parent yet.
+                Directory.CreateDirectory(directory);
+                Directory.CreateDirectory(pending);
+                try {
+                    InstallerEngine.WriteStateText(firstMarker,"first product",createNew: true);
+                    InstallerEngine.CreateInstallerDirectory(pending);
+                    InstallerEngine.WriteJson(journal,backup);
+                    InstallerEngine.WriteStateText(marker,directory,createNew: true);
+                    foreach (string heldDirectory in new[] { installer, synk }) {
+                        using (var handle = OpenDirectoryForTest(heldDirectory, 0x80000000, 5, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+                            Assert(!handle.IsInvalid, "Could not hold the isolated shared installer ancestor.");
+                            var failure = InstallerEngine.ConfirmRecoveryBarrier(backup,pending,true);
+                            Assert(failure!=null && FailureKind.Of(failure)==FailureKind.PendingSync && !failure.CanRetry &&
+                                failure.InnerException.HResult==unchecked((int)0x80070020) && failure.InnerException.Message.Contains("("+heldDirectory+")"),
+                                "The second product accepted an unconfirmed name from the first product.");
+                            Assert(File.ReadAllText(firstMarker)=="first product" && File.ReadAllText(marker)==directory &&
+                                InstallerEngine.ReadJson<UpdateBackup>(journal).State=="installing", "The failed confirmation changed either product's recovery records.");
+                        }
+                    }
+                    // A private parent can allow adding files but deny adding subdirectories.
+                    var acl = Directory.GetAccessControl(installer);
+                    var deny = new System.Security.AccessControl.FileSystemAccessRule(WindowsIdentity.GetCurrent().User,
+                        System.Security.AccessControl.FileSystemRights.CreateDirectories,System.Security.AccessControl.AccessControlType.Deny);
+                    acl.AddAccessRule(deny);
+                    try {
+                        Directory.SetAccessControl(installer,acl);
+                        Assert(InstallerEngine.ConfirmRecoveryBarrier(backup,pending,true)==null, "The shared names could not be confirmed using file-add rights.");
+                    }
+                    finally {
+                        acl.RemoveAccessRuleSpecific(deny);
+                        Directory.SetAccessControl(installer,acl);
+                    }
+                }
+                finally {
+                    foreach (string file in new[] { marker, firstMarker, journal }) File.Delete(file);
+                    foreach (string folder in new[] { directory, cache, pending, installer, synk }) Directory.Delete(folder);
+                }
+            });
+            Check("creating a state folder requires no new ACL on its existing ancestors", delegate
+            {
+                string parent = Path.Combine(Root, "private-parent-" + Guid.NewGuid().ToString("N"));
+                string existing = Path.Combine(parent, "Installer"), child = Path.Combine(existing, "Pending");
+                string direct = Path.Combine(parent, "new-private-folder");
+                Directory.CreateDirectory(existing);
+                var restricted = Directory.GetAccessControl(parent);
+                var denyCreation = new System.Security.AccessControl.FileSystemAccessRule(WindowsIdentity.GetCurrent().User,
+                    System.Security.AccessControl.FileSystemRights.CreateDirectories, System.Security.AccessControl.AccessControlType.Deny);
+                restricted.AddAccessRule(denyCreation);
+                Action restoreAcl = delegate {
+                    var current = Directory.GetAccessControl(parent);
+                    current.RemoveAccessRuleSpecific(denyCreation);
+                    Directory.SetAccessControl(parent, current);
+                };
+                try {
+                    Directory.SetAccessControl(parent, restricted);
+                    InstallerEngine.CreateInstallerDirectory(child);
+                    Assert(Directory.Exists(child), "Creating the new child required write access to an existing ancestor.");
+                    for (int attempt=0; attempt<2; attempt++)
+                        Assert(Caught(delegate { InstallerEngine.CreateInstallerDirectory(direct); }) is UnauthorizedAccessException && !Directory.Exists(direct),
+                            "A denied parent exposed a newly created directory to a retry.");
+                    restoreAcl();
+                    InstallerEngine.CreateInstallerDirectory(direct);
+                    Assert(Directory.Exists(direct), "Restoring the parent ACL did not allow directory creation.");
+                }
+                finally {
+                    restoreAcl();
+                    if (Directory.Exists(direct)) Directory.Delete(direct);
+                    if (Directory.Exists(child)) Directory.Delete(child);
+                    Directory.Delete(existing);
+                    Directory.Delete(parent);
+                }
+            });
+            Check("an open show request reader sees its original contents after atomic replacement", delegate
+            {
+                string appId = "im.synk.signal.fixture.write";
+                Assert(ShowRequest.Write(appId, 101), "Initial show request failed.");
+                using (var stream = new FileStream(ShowRequest.File(appId), FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete))
+                using (var reader = new StreamReader(stream))
+                {
+                    Assert(ShowRequest.Write(appId, 202), "Show request replacement failed.");
+                    Assert(reader.ReadToEnd().Contains("\"pid\":101"), "The prior show request changed while held open.");
+                }
+                Assert(File.ReadAllText(ShowRequest.File(appId)).Contains("\"pid\":202"), "The new show request is missing.");
+                ShowRequest.Clear(appId);
             });
             Check("orphan curtain caches are removed while live owners and transaction folders stay", delegate
             {
@@ -296,6 +477,27 @@ internal static class SignalInstallerTests
                 Assert(Same(engine.Preflight(), Spec.InstallDirectory), "Preflight chose another folder.");
                 Assert(!Directory.Exists(Spec.InstallDirectory), "Preflight created the install directory.");
                 Assert(SnapshotProductionRegistration() == productionBefore, "Preflight changed production registration.");
+            });
+            Check("chunked CNG hashing matches independent SHA-256 at boundaries and detects a changed last byte", delegate
+            {
+                const int chunk = 1024 * 1024;
+                string file = Path.Combine(Root, "hash-boundary-" + Guid.NewGuid().ToString("N"));
+                byte[] data = new byte[2 * chunk + 37];
+                new Random(1749).NextBytes(data);
+                try {
+                    foreach (int size in new[] { 0, 1, chunk - 1, chunk, chunk + 1, data.Length }) {
+                        using (var output = File.Create(file)) output.Write(data, 0, size);
+                        Assert(InstallerEngine.HashFile(file) == Hash(file), "CNG digest differs at " + size + " bytes.");
+                    }
+                    string before = InstallerEngine.HashFile(file);
+                    using (var output = File.OpenWrite(file)) {
+                        output.Position = data.Length - 1;
+                        output.WriteByte((byte)(data[data.Length - 1] ^ 0x80));
+                    }
+                    string changed = InstallerEngine.HashFile(file);
+                    Assert(changed != before && changed == Hash(file), "The last byte of the last partial block was not included.");
+                }
+                finally { File.Delete(file); }
             });
             Check("incorrect backend digest is rejected before install", delegate
             {
@@ -465,7 +667,7 @@ internal static class SignalInstallerTests
                             Assert(FailureKind.Of(failure)==FailureKind.Pending,"The unfinished-install barrier carries no kind.");
                             AssertRecord(failure.Message,new[] { "되돌리기 안내: "+Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt") });
                             failure=null;try { Engine(ReadSpec()).PrepareAutomaticUpdate(exited.Id,new string('a',64),new string('b',64)); }catch(InstallFailure error){failure=error;}
-                            Assert(failure!=null&&!failure.CanRetry,"Automatic update did not reject the unresolved transaction before READY.");
+                            Assert(failure!=null&&!failure.CanRetry&&FailureKind.Of(failure)==FailureKind.Pending,"Automatic update did not identify the unresolved transaction before READY.");
                             string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
                             Assert(File.Exists(pending),"Recovery marker missing.");
                             // Injected failure launched no backend, so this fixture alone can clear its barrier.
@@ -513,6 +715,179 @@ internal static class SignalInstallerTests
                     return new AutomaticUpdateSession { Parent=exited,Directory=Spec.InstallDirectory,Version=Spec.Version,ExecutableSHA256=Hash(Path.Combine(Spec.InstallDirectory,Spec.ExecutableName)),AsarSHA256=Hash(Path.Combine(Spec.InstallDirectory,"resources","app.asar")),Nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N"),InstallerSHA256=new string('b',64) };
                 };
                 string failureRecord=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Diagnostics",Spec.AppId+".last-update-failure.json");
+                Check("a failed directory flush after Pending publication keeps the owned marker and journal and blocks installation", delegate
+                {
+                    var subject = Engine(ReadSpec());
+                    string cache = Path.Combine(Root,"held-cache-" + Guid.NewGuid().ToString("N"));
+                    string directory = Path.Combine(cache,"transaction"), journal = Path.Combine(directory,"transaction.json");
+                    Directory.CreateDirectory(directory);
+                    string pending = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    try {
+                        // This fixture's private directory denies write sharing. NTFS can still
+                        // create and rename children, but it cannot open the parent to flush it.
+                        using (var directoryHandle = OpenDirectoryForTest(cache, 0x80000000, 5, IntPtr.Zero, 3, 0x02000000, IntPtr.Zero)) {
+                            Assert(!directoryHandle.IsInvalid, "Unable to hold the fixture's private directory.");
+                            var failure = Caught(delegate { subject.BeginTransaction(new UpdateBackup { Directory=directory }); }) as InstallFailure;
+                            Assert(failure!=null && FailureKind.Of(failure)==FailureKind.PendingSync && !failure.CanRetry && failure.BackendStopped,
+                                "The installer accepted an unconfirmed transaction or treated its own marker as an old one.");
+                            Assert(FailureValues.Of(failure.Message).Contains("되돌릴 원본: "+directory),
+                                "The Pending sync failure did not identify the actual backup directory.");
+                            Assert(failure.InnerException is IOException && File.ReadAllText(pending)==directory &&
+                                InstallerEngine.ReadJson<UpdateBackup>(journal).State=="installing", "A failed directory flush lost the published marker or journal.");
+                        }
+                        Assert(FailureKind.Of(Caught(delegate { Engine(ReadSpec()).Preflight(); }))==FailureKind.Pending &&
+                            File.ReadAllText(pending)==directory, "Another installer passed the unconfirmed recovery barrier.");
+                        engine.VerifyInstalled();
+                    }
+                    finally {
+                        if(File.Exists(pending)&&File.ReadAllText(pending)==directory)File.Delete(pending);
+                        if(File.Exists(journal))File.Delete(journal);
+                        Directory.Delete(directory);
+                        Directory.Delete(cache);
+                    }
+                });
+                Check("manual installation stops before changing files when a new Pending marker cannot be created",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    // Only obstruct this fixture's marker. A directory at the destination prevents atomic publication.
+                    Directory.CreateDirectory(pending);
+                    try
+                    {
+                        var failure=Caught(delegate { Task.Run(delegate { return Engine(ReadSpec()).Install(Progress); }).GetAwaiter().GetResult(); }) as InstallFailure;
+                        Assert(failure!=null&&FailureKind.Of(failure)==FailureKind.PendingWrite&&!failure.CanRetry&&failure.BackendStopped,"Marker creation failure was not distinguished from a previous install.");
+                        Assert(failure.InnerException!=null&&!failure.Message.Contains(failure.InnerException.Message),"Marker creation leaked a low-level exception into its guidance.");
+                        string path=FailureValues.Of(failure.Message).Single();
+                        Assert(path.StartsWith("되돌릴 원본: ",StringComparison.Ordinal)&&Directory.Exists(path.Substring("되돌릴 원본: ".Length)),"Missing recovery folder for manual marker failure.");
+                        engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
+                    }
+                    finally { Directory.Delete(pending); }
+                });
+                Check("a missing Pending write reopens only an unchanged verified app and blocks an interrupted recovery",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    foreach(bool duringRecovery in new[] { false,true })
+                    using(Process exited=exitedParent())
+                    {
+                        bool installCalled=false;int launches=0;var session=sessionFor(exited);
+                        if(!duringRecovery)Directory.CreateDirectory(pending);
+                        try
+                        {
+                            var updating=Engine(ReadSpec());
+                            var result=Task.Run(delegate { return updating.InstallAutomaticUpdateCore(session,Progress,delegate(Action<InstallProgress> progress) {
+                                installCalled=true;
+                                if(!duringRecovery)throw new Exception("Backend was invoked without a marker");
+                                File.Delete(pending);Directory.CreateDirectory(pending);
+                                throw new InstallFailure("Synthetic unconfirmed backend stop",false,false);
+                            },delegate(string executable,string arguments) {
+                                Assert(arguments=="--synk-update-recovery="+session.Nonce&&Same(executable,Path.Combine(session.Directory,Spec.ExecutableName)),"Wrong recovery launch.");
+                                launches++;
+                            }); }).GetAwaiter().GetResult();
+                            Assert(installCalled==duringRecovery&&!result.Updated&&result.FailureKind==FailureKind.PendingWrite,"Lost Pending failure kind or ran the backend before opening a transaction.");
+                            if(duringRecovery)
+                            {
+                                Assert(launches==0&&!result.Restored&&!result.Relaunched,"Interrupted recovery reopened an unverified app.");
+                                string value=FailureValues.Of(result.Message).Single(),label="되돌릴 원본: ";
+                                Assert(value.StartsWith(label,StringComparison.Ordinal)&&!result.Message.Contains("Synthetic"),"Marker creation exposed engine text or omitted the backup location.");
+                                string backup=value.Substring(label.Length);
+                                Assert(File.Exists(Path.Combine(backup,"application",Spec.ExecutableName)),"A blocked install discarded the recovery copy.");
+                                Assert(InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(backup,"transaction.json")).State=="recovery-required","Interrupted recovery left a settleable journal.");
+                            }
+                            else
+                            {
+                                Assert(launches==1&&result.Restored&&result.Relaunched&&result.RestoredStatus=="unchanged"&&result.Message.Contains("복구 표시"),"Verified unchanged app did not reopen once after the marker write failed.");
+                                var marker=InstallerEngine.ReadJson<RecoveryMarker>(result.RecoveryFile);
+                                Assert(marker.Status=="unchanged"&&marker.Nonce==session.Nonce&&marker.AppId==Spec.AppId&&marker.ExecutableSHA256==session.ExecutableSHA256&&marker.AsarSHA256==session.AsarSHA256&&marker.InstallerSHA256==session.InstallerSHA256,"Unchanged recovery did not bind the session and the verified files.");
+                                var record=InstallerEngine.ReadJson<UpdateFailureRecord>(failureRecord);
+                                Assert(record.Outcome=="unchanged"&&record.Stage=="begin-transaction"&&record.Message.Contains("복구 표시"),"Unchanged recovery lost the marker failure diagnosis.");
+                                File.Delete(result.RecoveryFile);
+                            }
+                            engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
+                        }
+                        finally { if(Directory.Exists(pending))Directory.Delete(pending); }
+                    }
+                });
+                Check("unchanged recovery after a Pending write failure refuses changed original bytes and a competing transaction",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    string archive=Path.Combine(Spec.InstallDirectory,"resources","app.asar"),other=Path.Combine(Root,"competing-transaction");
+                    byte[] original=File.ReadAllBytes(archive);
+                    foreach(bool changeArchive in new[] { true,false })
+                    using(Process exited=exitedParent())
+                    {
+                        var session=sessionFor(exited);var updating=Engine(ReadSpec());bool injected=false,launched=false;
+                        Directory.CreateDirectory(pending);
+                        if(!changeArchive)updating.BeforeLaunch=delegate {
+                            Directory.Delete(pending);File.WriteAllText(pending,other);injected=true;
+                        };
+                        try
+                        {
+                            var result=Task.Run(delegate { return updating.InstallAutomaticUpdateCore(session,delegate(InstallProgress progress) {
+                                Progress(progress);
+                                if(changeArchive&&progress.Stage==InstallStage.BackingUp&&progress.Percentage==100)
+                                { File.AppendAllText(archive,"altered after backup");injected=true; }
+                            },delegate(Action<InstallProgress> progress) { throw new Exception("Backend started without a marker"); },
+                                delegate(string executable,string arguments){launched=true;}); }).GetAwaiter().GetResult();
+                            Assert(injected&&!launched&&!result.Relaunched&&!result.Restored,"Unchanged recovery opened an unverified or contested installation.");
+                            if(changeArchive)Assert(result.FailureKind==FailureKind.PendingWrite&&InstallerEngine.ReadJson<UpdateFailureRecord>(failureRecord).Message.Contains("이전 앱 상태"),"Missing verification of original installation before reopening.");
+                            else
+                            {
+                                Assert(result.FailureKind==FailureKind.Pending&&File.ReadAllText(pending)==other,"Recovery overwrote a competing transaction.");
+                                string recovery=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Recovery",Spec.AppId+".json");
+                                Assert(!File.Exists(recovery),"A blocked relaunch published a recovery nonce after another transaction took over.");
+                            }
+                        }
+                        finally
+                        {
+                            if(Directory.Exists(pending))Directory.Delete(pending);
+                            if(File.Exists(pending))File.Delete(pending);
+                            if(changeArchive)File.WriteAllBytes(archive,original);
+                            string recovery=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Recovery",Spec.AppId+".json");
+                            if(File.Exists(recovery))File.Delete(recovery);
+                        }
+                    }
+                });
+                Check("the diagnostic retains install, rollback and Pending write errors within its size limit",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    const string installError="Synthetic initial install failure",restoreError="Synthetic rollback failure";
+                    using(Process exited=exitedParent())
+                    try
+                    {
+                        bool launched=false;
+                        var result=Task.Run(delegate { return Engine(ReadSpec()).InstallAutomaticUpdateCore(sessionFor(exited),delegate(InstallProgress progress) {
+                            if(progress.Stage==InstallStage.Restoring)throw new InvalidOperationException(restoreError);
+                            Progress(progress);
+                        },delegate(Action<InstallProgress> progress) {
+                            File.Delete(pending);Directory.CreateDirectory(pending);
+                            throw new IOException(installError+new string('x',6500));
+                        },delegate(string executable,string arguments){launched=true;}); }).GetAwaiter().GetResult();
+                        Assert(!launched&&result.FailureKind==FailureKind.PendingWrite&&!result.Message.Contains("Synthetic"),"Internal diagnostics reached the user or allowed relaunch.");
+                        var record=InstallerEngine.ReadJson<UpdateFailureRecord>(failureRecord);
+                        string[] causes=record.Detail.Split(new[] {"\n--\n"},StringSplitOptions.None);
+                        Assert(record.Message==restoreError&&record.Detail.Length<=6000&&causes.Length==3&&causes[0].Contains(installError)&&causes[1].Contains(restoreError),"The bounded record lost an install or rollback error.");
+                        Assert(causes[2].StartsWith("System.IO.IOException: ",StringComparison.Ordinal)||causes[2].StartsWith("System.UnauthorizedAccessException: ",StringComparison.Ordinal),"The marker write exception is missing from the diagnostic.");
+                    }
+                    finally { if(Directory.Exists(pending))Directory.Delete(pending); }
+                });
+                Check("recovery preserves an unrelated Pending marker and identifies both recovery locations",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    string other=Path.Combine(Root,"another-transaction"),backup=null;
+                    using(Process exited=exitedParent())
+                    try
+                    {
+                        bool launched=false;
+                        var result=Task.Run(delegate { return Engine(ReadSpec()).InstallAutomaticUpdateCore(sessionFor(exited),Progress,delegate(Action<InstallProgress> progress) {
+                            backup=File.ReadAllText(pending);
+                            File.WriteAllText(pending,other);
+                            throw new InstallFailure("Synthetic unconfirmed backend stop",false,false);
+                        },delegate(string executable,string arguments){launched=true;}); }).GetAwaiter().GetResult();
+                        Assert(!launched&&!result.Updated&&!result.Restored&&result.FailureKind==FailureKind.Pending,"A foreign marker was mistaken for a new marker failure.");
+                        Assert(File.ReadAllText(pending)==other&&File.Exists(Path.Combine(backup,"application",Spec.ExecutableName)),"Recovery changed the foreign barrier or discarded its own backup.");
+                        AssertRecord(result.Message,new[] { "되돌릴 원본: "+backup,"되돌리기 안내: "+pending });
+                    }
+                    finally { if(File.Exists(pending))File.Delete(pending); }
+                });
                 Check("automatic update waits for a lingering app process instead of failing preflight",delegate
                 {
                     using(Process holder=holdingProcess("linger-short"))
@@ -810,6 +1185,33 @@ internal static class SignalInstallerTests
                         engine.VerifyInstalled();
                     }
                 });
+                Check("manual reopen preserves prior recovery information when another installer takes over during handoff",delegate
+                {
+                    string root=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer");
+                    string pending=Path.Combine(root,"Pending",Spec.Guid+".txt"), recovery=Path.Combine(root,"Recovery",Spec.AppId+".json");
+                    string competing=Path.Combine(Root,"manual-reopen-competitor"),launched=Path.Combine(Spec.InstallDirectory,"fixture-launched");
+                    using(Process exited=exitedParent())
+                    {
+                        var session=sessionFor(exited);var reopening=Engine(ReadSpec());
+                        if(File.Exists(launched))File.Delete(launched);
+                        reopening.BeforeLaunch=delegate { File.WriteAllText(pending,competing); };
+                        foreach(bool previousNote in new[] {false,true})
+                        try
+                        {
+                            if(previousNote)InstallerEngine.WriteJson(recovery,new RecoveryMarker {AppId=Spec.AppId,Nonce=new string('c',64),Status="unchanged"});
+                            byte[] before=previousNote?File.ReadAllBytes(recovery):null;
+                            var error=Caught(delegate { reopening.RelaunchPrevious(session,"rolled-back"); });
+                            Assert(FailureKind.Of(error)==FailureKind.Pending&&!File.Exists(launched),"A manual reopen proceeded past a competing transaction.");
+                            Assert(File.ReadAllText(pending)==competing,"A manual reopen changed the competing Pending marker.");
+                            Assert(previousNote?File.ReadAllBytes(recovery).SequenceEqual(before):!File.Exists(recovery),"A manual reopen replaced prior recovery information with its nonce.");
+                        }
+                        finally
+                        {
+                            if(File.Exists(recovery))File.Delete(recovery);
+                            if(File.Exists(pending))File.Delete(pending);
+                        }
+                    }
+                });
                 Check("an unwritable failure record never changes the update outcome",delegate
                 {
                     Directory.CreateDirectory(failureRecord);
@@ -859,6 +1261,8 @@ internal static class SignalInstallerTests
                         finally { mutex.ReleaseMutex(); if(File.Exists(request))File.Delete(request); }
                     }
                 });
+                if (Fixture.ContainsKey("readyAfter"))
+                    Check("384 MiB installer reaches READY within 30 seconds under shared CPU load", CheckReadyUnderLoad);
                 Check("real automatic installer READY then normal parent exit rolls failed NSIS verification back and relaunches once", delegate
                 {
                     using(var hive=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
@@ -952,7 +1356,46 @@ internal static class SignalInstallerTests
     }
     // noteKind: null(쪽지 없음, 0.4.95 앱이 넘기는 길), "broken"(읽을 수 없는 쪽지), "stale-curtain"(가림막을 가리키지만 가림막이 뜨지 못한 쪽지).
     // 앱 쪽 넘김이 반쯤 깨져도 설치기는 창을 보이며 끝까지 간다(맡긴 세션 11-17 조건 1의 설치기 쪽)
-    private static void RunAutomaticFixture(string wrapper,bool success,bool quiet=false,string noteKind=null)
+    private static void CheckReadyUnderLoad()
+    {
+        // Give both builds the first and last positions for EACH rendering setting.
+        string[] perRenderer = { "readyBefore", "readyAfter", "readyAfter", "readyBefore",
+            "readyAfter", "readyBefore", "readyBefore", "readyAfter" };
+        var variants = Fixture.ContainsKey("readyBefore") ? perRenderer.Concat(perRenderer).ToArray() : new[] { "readyAfter" };
+        int run = 0;
+        foreach (string variant in variants)
+        using (var process = Process.GetCurrentProcess())
+        using (var stop = new ManualResetEvent(false))
+        {
+            bool software = variants.Length == 1 || run >= perRenderer.Length;
+            run++;
+            IntPtr original = process.ProcessorAffinity;
+            long available = original.ToInt64();
+            long first = available & -available;
+            long rest = available ^ first;
+            process.ProcessorAffinity = new IntPtr(first | (rest & -rest));
+            var competitor = new Thread(delegate() { while (!stop.WaitOne(0)) Thread.SpinWait(65536); }) { IsBackground = true };
+            try
+            {
+                competitor.Start();
+                RunAutomaticFixture((string)Fixture[variant], false, false, null, variant, delegate(Process installer)
+                {
+                    // The measured interval ends at READY. Let the real rollback run at normal speed.
+                    stop.Set();
+                    installer.ProcessorAffinity = original;
+                    process.ProcessorAffinity = original;
+                }, software);
+            }
+            finally
+            {
+                stop.Set();
+                if (competitor.IsAlive) competitor.Join();
+                process.ProcessorAffinity = original;
+            }
+        }
+    }
+
+    private static void RunAutomaticFixture(string wrapper,bool success,bool quiet=false,string noteKind=null,string variant="current",Action<Process> onReady=null,bool software=false)
     {
         Assert(IsInside(wrapper,Root),"Automatic wrapper escaped fixture root.");
         string nonce=System.Guid.NewGuid().ToString("N")+System.Guid.NewGuid().ToString("N"),hold=Path.Combine(Root,"auto-parent-"+nonce),launched=Path.Combine(Spec.InstallDirectory,"fixture-launched");
@@ -968,22 +1411,57 @@ internal static class SignalInstallerTests
             else if(noteKind=="stale-curtain"){Directory.CreateDirectory(handoffFolder);File.WriteAllText(note,"{\"schemaVersion\":1,\"token\":\""+nonce+"\",\"appPid\":"+parent.Id+",\"version\":\"0.0.2\",\"window\":0,\"watchWindow\":0,\"x\":100,\"y\":100,\"width\":1440,\"height\":940,\"maximized\":false,\"visibility\":\"front\",\"quiet\":false,\"cut\":0.5,\"curtainEvent\":\"Local\\\\SYNK.Curtain."+nonce.Substring(0,32)+"\",\"writtenAt\":\"2026-11-17T00:00:00.000Z\"}");}
             else Assert(noteKind==null,"Unknown handoff note kind: "+noteKind);
             var start=new ProcessStartInfo(wrapper,"--auto-update --wait-pid="+parent.Id+" --handoff-token="+nonce){UseShellExecute=false,CreateNoWindow=true,WindowStyle=ProcessWindowStyle.Hidden,RedirectStandardOutput=true,RedirectStandardError=true};
+            start.EnvironmentVariables["SYNK_INSTALLER_TRACE_READY"] = "1";
+            if (software) start.EnvironmentVariables["SYNK_ORB_CPU"] = "1";
+            string renderer = start.EnvironmentVariables["SYNK_ORB_CPU"] == "1" ? "software" : "system";
+            var startup = Stopwatch.StartNew();
             using(var child=Process.Start(start))
             {
+                var diagnostics = new List<string>();
+                child.ErrorDataReceived += delegate(object sender, DataReceivedEventArgs line)
+                {
+                    if (line.Data != null) lock (diagnostics) diagnostics.Add(line.Data.Trim());
+                };
+                child.BeginErrorReadLine();
                 bool sawWindow=false;var watching=true;
                 var watcher=new Thread(delegate(){while(watching){try{child.Refresh();if(!child.HasExited&&child.MainWindowHandle!=IntPtr.Zero)sawWindow=true;}catch(Exception){}Thread.Sleep(40);}}){IsBackground=true};
                 watcher.Start();
                 try
                 {
-                    var ready=child.StandardOutput.ReadLineAsync();
-                    Assert(ready.Wait(30000)&&ready.Result=="SYNK_UPDATE_READY "+nonce,"Production installer did not acknowledge the live verified parent.");
+                    var ready = child.StandardOutput.ReadLineAsync().ContinueWith(line =>
+                        new { Text = line.GetAwaiter().GetResult(), Ms = startup.ElapsedMilliseconds },
+                        CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+                    long remaining;
+                    while (!ready.IsCompleted && (remaining = 30000L - startup.ElapsedMilliseconds) > 0)
+                        ready.Wait((int)remaining);
+                    bool received = ready.IsCompleted;
+                    long readyMs = received ? ready.Result.Ms : startup.ElapsedMilliseconds;
+                    if (!received || readyMs > 30000)
+                    {
+                        // The parent is still held. Stop only this test wrapper before releasing it
+                        // so a tardy acknowledgement cannot start an update during fixture cleanup.
+                        if (!child.HasExited) child.Kill();
+                        Assert(child.WaitForExit(Patience), "Timed-out fixture installer did not exit.");
+                        string trace;
+                        lock (diagnostics) trace = String.Join(" | ", diagnostics);
+                        ReadySamples.Add(new { variant, renderer, mode = "timeout", bytes = new FileInfo(wrapper).Length,
+                            deadlineMet = false, observedMs = readyMs, stages = trace });
+                        Note("READY " + variant + " timeout at " + readyMs + "ms " + trace);
+                        // A historical miss is a comparison result. Every candidate must meet the deadline.
+                        if (variant == "readyBefore") return;
+                        throw new Exception("Production installer did not acknowledge the live verified parent within 30 s of launch (" +
+                            readyMs + " ms). Observed startup stages: " + trace);
+                    }
+                    Assert(ready.Result.Text == "SYNK_UPDATE_READY "+nonce, "Production installer did not acknowledge the exact live fixture parent.");
+                    Note("acknowledged READY " + variant + " " + readyMs + "ms");
                     Assert(!parent.HasExited,"Installer terminated the parent before normal exit.");
+                    if (onReady != null) onReady(child);
                     File.WriteAllText(Path.Combine(hold,"stop"),"fixture parent exits normally after READY");
                     Assert(parent.WaitForExit(Patience),"Parent did not exit normally.");
                     string arguments=null;
                     // READY까지 30초는 앱이 정한 한도라 위에서 그대로 본다. 그 뒤 실제 NSIS 설치와 되돌리기, 다시 켜기까지는 설치기 제한 시간(10분) 안이면 된다.
                     // CPU가 바쁜 PC에서 이 길이 70초를 넘겨 30초 기다림에서 떨어졌다(2026-12-04)
-                    WaitFor(delegate{try { if(!File.Exists(launched))return false;arguments=File.ReadAllText(launched);return true; }catch(IOException){return false;}},"Automatic installer did not finish its fixture launch receipt.",3*Patience);
+                    WaitFor(delegate{try { if(!File.Exists(launched))return false;arguments=File.ReadAllText(launched);return true; }catch(IOException){return false;}},"Automatic installer did not finish its fixture launch receipt.",onReady == null ? 3*Patience : BackendProcess.DeadlineMilliseconds);
                     if(success) { Assert(arguments=="","Successful update used a startup bypass.");Assert(child.WaitForExit(Patience),"Successful installer did not close itself.");Assert(child.ExitCode==0,"Successful installer failed.");
                         Assert(!File.Exists(updating),"The updating marker was left after the update.");
                         // 새 판을 켜기 전에 다 깎는다(0.4.96 검수 B1). 고치기 전에는 엔진이 끝나기 전에 쪽지를 써서 0.99 아래로 적혔다
@@ -1005,6 +1483,36 @@ internal static class SignalInstallerTests
                         if(quiet){watching=false;Assert(!sawWindow,"Quiet restore showed an installer window.");string text=File.ReadAllText(arrival);Assert(text.Contains("\"visibility\":\"hidden\"")&&text.Contains("\"kind\":\"restored\"")&&text.Contains("\"version\":\"0.0.1\""),"Quiet restore arrival note: "+text);}
                         else Assert(sawWindow,"Visible restore never showed its window.");
                     }
+                    child.WaitForExit(); // drain async stderr callbacks after confirmed process exit
+                    string stages = diagnostics.SingleOrDefault(line => line.StartsWith("SYNK_UPDATE_READY_TIMING ", StringComparison.Ordinal));
+                    if (variant != "readyBefore")
+                    {
+                        foreach (string phase in new[] { "mutex", "fonts", "window", "installerHash", "validation", "installedHash" })
+                        {
+                            var events = diagnostics.Where(line => line.StartsWith("SYNK_UPDATE_READY_STAGE ", StringComparison.Ordinal) &&
+                                line.Contains(" stage=" + phase + " ")).Select(line => line.Substring(line.IndexOf(" event=", StringComparison.Ordinal) + 7));
+                            Assert(events.SequenceEqual(new[] { "start", "end" }), "Incomplete READY trace for " + phase);
+                        }
+                        Dictionary<string, object> stored = null;
+                        if (success)
+                        {
+                            string history = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
+                                "SYNK", "Installer", "Timings", Spec.AppId + ".json");
+                            var latest = Json.Deserialize<Dictionary<string, object>[]>(File.ReadAllText(history)).Last();
+                            Assert((string)latest["kind"] == "update", "Latest timing is not the successful automatic update.");
+                            stored = (Dictionary<string, object>)latest["readyTiming"];
+                        }
+                        foreach (string stage in new[] { "totalMs", "mutexMs", "fontsMs", "windowMs", "installerHashMs", "installedHashMs" })
+                        {
+                            var match = System.Text.RegularExpressions.Regex.Match(stages ?? "", @"\b" + stage + @"=(\d+)\b");
+                            Assert(match.Success, "Missing READY timing: " + stage);
+                            if (success) Assert(Convert.ToInt64(stored[stage]) == Int64.Parse(match.Groups[1].Value),
+                                "Stored READY timing differs from stderr: " + stage);
+                        }
+                    }
+                    string mode = quiet ? "quiet" : noteKind ?? "visible";
+                    ReadySamples.Add(new { variant, renderer, mode, bytes = new FileInfo(wrapper).Length, deadlineMet = true, wallMs = readyMs, stages });
+                    Note("READY " + variant + " " + mode + " " + readyMs + "ms " + stages);
                 }
                 finally
                 {
@@ -1039,11 +1547,21 @@ internal static class SignalInstallerTests
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
     [return: MarshalAs(UnmanagedType.I1)]
     private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
+    [DllImport("kernel32.dll", EntryPoint="CreateFileW", CharSet=CharSet.Unicode, SetLastError=true)]
+    private static extern Microsoft.Win32.SafeHandles.SafeFileHandle OpenDirectoryForTest(string path, uint access, uint share, IntPtr security, uint disposition, uint flags, IntPtr template);
     private static string StartMenuShortcut() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Spec.ShortcutName + ".lnk"); }
     private static string DesktopShortcut() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Spec.ShortcutName + ".lnk"); }
     private static bool Same(string first, string second) { return string.Equals(Path.GetFullPath(first).TrimEnd('\\'), Path.GetFullPath(second).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
     private static bool IsInside(string file, string parent) { return Path.GetFullPath(file).StartsWith(Path.GetFullPath(parent).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase); }
-    private static string Hash(string file) { using (var hash = SHA256.Create()) using (var stream = File.OpenRead(file)) return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant(); }
+    private static string Hash(string file)
+    {
+        // Keep the test's independent digest. Buffer sequential reads so verifying the
+        // release-sized wrapper after rollback does not issue 98,304 separate file reads.
+        using (var hash = SHA256.Create())
+        using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.Read,
+            1024 * 1024, FileOptions.SequentialScan))
+            return BitConverter.ToString(hash.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+    }
     private static void AssertRollbackStages(bool automatic)
     {
         var expected = automatic
@@ -1212,6 +1730,6 @@ internal static class SignalInstallerTests
     private static void WriteReport(bool ok, string error)
     {
         if (Root == null || !Directory.Exists(Root)) return;
-        File.WriteAllText(Path.Combine(Root, "test-results.json"), Json.Serialize(new { ok = ok, checkedAt = DateTime.UtcNow.ToString("o"), checks = Checks, error = error, realPlatformInstallationAttempted = false, productionRegistryFields = ProductionRegistryFields, installWorkerApartment = "MTA" }));
+        File.WriteAllText(Path.Combine(Root, "test-results.json"), Json.Serialize(new { ok = ok, checkedAt = DateTime.UtcNow.ToString("o"), checks = Checks, readySamples = ReadySamples, error = error, realPlatformInstallationAttempted = false, productionRegistryFields = ProductionRegistryFields, installWorkerApartment = "MTA" }));
     }
 }

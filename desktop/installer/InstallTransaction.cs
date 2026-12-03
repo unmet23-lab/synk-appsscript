@@ -18,7 +18,35 @@ namespace Synk.SignalInstaller
         {
             RejectReparsePoints(Path.GetDirectoryName(PendingPath));
             if(File.Exists(PendingPath)&&activeTransaction==null&&!SettleInterruptedTransaction())
-                throw FailureKind.Tag(new InstallFailure("지난번 설치를 되돌렸는지 아직 확인하지 못했어요. 다시 설치하지 말고 SYNK에 알려 주세요.\n되돌리기 안내: "+PendingPath,false,true),FailureKind.Pending);
+                throw UnfinishedTransaction();
+        }
+        InstallFailure UnfinishedTransaction(UpdateBackup backup=null, bool stopped=true)
+        {
+            string message=backup==null?"지난번 설치를 되돌렸는지 아직 확인하지 못했어요. 다시 설치하지 말고 SYNK에 알려 주세요.":
+                "이미 있는 복구 표시가 이번 설치의 것인지 확인할 수 없어요. 다시 설치하지 말고 아래 폴더를 그대로 둔 채 SYNK에 알려 주세요.\n되돌릴 원본: "+backup.Directory;
+            return FailureKind.Tag(new InstallFailure(message+"\n되돌리기 안내: "+PendingPath,false,stopped),FailureKind.Pending);
+        }
+        bool PendingAlreadyExists(IOException error)
+        {
+            // The create-only rename reports ERROR_FILE_EXISTS or ERROR_ALREADY_EXISTS when another
+            // installer publishes first. A directory at the destination is not a marker.
+            return (error.HResult==unchecked((int)0x80070050)||error.HResult==unchecked((int)0x800700B7))&&File.Exists(PendingPath);
+        }
+        void CheckPendingBeforeRelaunch()
+        {
+            RejectReparsePoints(Path.GetDirectoryName(PendingPath));
+            FileAttributes attributes;
+            try { attributes=File.GetAttributes(PendingPath); }
+            catch(FileNotFoundException) { return; }
+            catch(DirectoryNotFoundException) { return; }
+            // An ordinary directory at this name prevented creating a marker. A file or
+            // link could belong to another installer. Other lookup failures propagate.
+            if((attributes&(FileAttributes.Directory|FileAttributes.ReparsePoint))!=FileAttributes.Directory)
+                throw UnfinishedTransaction();
+        }
+        static InstallFailure PendingWriteFailed(UpdateBackup backup, bool stopped, Exception cause)
+        {
+            return FailureKind.Tag(new InstallFailure("이번 설치의 복구 표시를 저장하지 못했어요. 다시 설치하지 말고 아래 폴더를 그대로 둔 채 SYNK에 알려 주세요.\n되돌릴 원본: "+backup.Directory,false,stopped,cause),FailureKind.PendingWrite);
         }
         static readonly string[] ClosedStates = { "installed", "updated", "restored" };
         /// <summary>
@@ -110,17 +138,39 @@ namespace Synk.SignalInstaller
             }
             catch(Exception) { return false; }
         }
+        void CreatePending(string backupDirectory)
+        {
+            string directory = Path.GetDirectoryName(PendingPath);
+            RejectReparsePoints(directory);
+            CreateInstallerDirectory(directory);
+            WriteStateText(PendingPath, backupDirectory, createNew: true);
+        }
+
+        internal static InstallFailure ConfirmRecoveryBarrier(UpdateBackup backup, string pendingDirectory, bool stopped)
+        {
+            try
+            {
+                FlushDirectory(backup.Directory, FileAddFile); // transaction.json
+                FlushDirectory(Path.GetDirectoryName(backup.Directory), FileAddSubdirectory); // new transaction folder
+                FlushDirectory(pendingDirectory, FileAddFile); // product's Pending marker
+                // Another product may have just created one of these names without yet
+                // flushing its parent. Confirm the private hierarchy before any app mutation.
+                string installerDirectory = Path.GetDirectoryName(pendingDirectory);
+                FlushDirectory(installerDirectory, FileAddSubdirectory, FileAddFile); // Cache and Pending
+                FlushDirectory(Path.GetDirectoryName(installerDirectory), FileAddSubdirectory, FileAddFile); // SYNK's Installer
+                return null;
+            }
+            catch(Exception error)
+            {
+                if (!(error is IOException || error is UnauthorizedAccessException)) throw;
+                return FailureKind.Tag(new InstallFailure("이번 설치의 복구 표시를 디스크에 저장했는지 확인하지 못했어요. 다시 설치하지 말고 아래 폴더를 그대로 둔 채 SYNK에 알려 주세요.\n되돌릴 원본: "+backup.Directory,false,stopped,error),FailureKind.PendingSync);
+            }
+        }
+
         /// <summary>거래 기록을 옆 파일에 다 쓴 뒤 바꿔 끼운다. 쓰다 꺼져도 앞 기록이나 새 기록 가운데 하나가 온전히 남는다</summary>
         static void WriteJournal(UpdateBackup backup)
         {
-            string journal=Path.Combine(backup.Directory,"transaction.json"),temporary=journal+"."+System.Guid.NewGuid().ToString("N")+".partial";
-            try
-            {
-                WriteJson(temporary,backup);
-                ReplaceWith(temporary,journal);
-                temporary=null;
-            }
-            finally { if(temporary!=null)try { File.Delete(temporary); } catch(Exception) { } }
+            WriteJson(Path.Combine(backup.Directory,"transaction.json"), backup);
         }
         /// <summary>거래를 연 설치기가 아직 돌 수 있으면 참이다. 같은 번호의 프로세스가 같은 시각에 시작했거나, 기록에 번호나 시각이 없거나, 시작 시각을 읽지 못하면 돈다고 본다</summary>
         static bool OwnerMayBeRunning(UpdateBackup backup)
@@ -139,7 +189,6 @@ namespace Synk.SignalInstaller
         internal void BeginTransaction(UpdateBackup backup)
         {
             CheckPendingTransaction();
-            Directory.CreateDirectory(Path.GetDirectoryName(PendingPath));
             // 이 설치기가 거래 도중 꺼지면 다음 설치기가 결과를 가릴 수 있게, 바꾸려는 판과 이 프로세스를 함께 적는다
             backup.TargetVersion=spec.Version;
             backup.TargetFiles=spec.Files.Select(item=>new InstallFile { Path=item.Path,SHA256=item.SHA256,Bytes=item.Bytes }).ToList();
@@ -147,11 +196,20 @@ namespace Synk.SignalInstaller
             backup.State="installing";WriteJournal(backup);
             try
             {
-                using(var stream=new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
-                { byte[] bytes=System.Text.Encoding.UTF8.GetBytes(backup.Directory);stream.Write(bytes,0,bytes.Length);stream.Flush(true); }
-                activeTransaction=backup.Directory;
+                CreatePending(backup.Directory);
             }
-            catch(Exception error) { if(File.Exists(PendingPath))throw RecoveryRequired(backup,error);throw; }
+            catch(IOException error)
+            {
+                // A different session may have published its marker since the initial check.
+                if(PendingAlreadyExists(error))throw UnfinishedTransaction();
+                throw PendingWriteFailed(backup,true,error);
+            }
+            catch(UnauthorizedAccessException error) { throw PendingWriteFailed(backup,true,error); }
+            // The marker now exists. On a failed metadata flush keep it and its journal,
+            // and refuse to mutate or relaunch just as for another unresolved transaction.
+            InstallFailure syncFailure=ConfirmRecoveryBarrier(backup,Path.GetDirectoryName(PendingPath),true);
+            if(syncFailure!=null)throw syncFailure;
+            activeTransaction=backup.Directory;
         }
         void EndTransaction(UpdateBackup backup,string state)
         {
@@ -161,11 +219,34 @@ namespace Synk.SignalInstaller
         }
         InstallFailure RecoveryRequired(UpdateBackup backup,Exception error)
         {
-            if(backup!=null) { backup.State="recovery-required";try { WriteJournal(backup); }catch(IOException){}catch(UnauthorizedAccessException){} }
-            if(backup!=null&&!File.Exists(PendingPath))
-                try { using(var writer=new StreamWriter(new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read)))writer.Write(backup.Directory); }catch(IOException){}
             activeTransaction=null;
-            return new InstallFailure("설치가 끝나지 않았어요. 앱 파일이 일부 바뀌었을 수 있어 다시 설치하지 못하게 막았어요. 계정과 앱 기록은 그대로예요.\n되돌릴 원본: "+(backup==null?"생성 전":backup.Directory)+"\nSYNK에 이 내용을 알려 주세요.\n"+error.Message,false,!(error is InstallFailure)||((InstallFailure)error).BackendStopped);
+            bool stopped=!(error is InstallFailure)||((InstallFailure)error).BackendStopped;
+            if(backup!=null) { backup.State="recovery-required";try { WriteJournal(backup); }catch(IOException){}catch(UnauthorizedAccessException){} }
+            if(backup!=null)
+            {
+                bool hasMarker=File.Exists(PendingPath);
+                if(hasMarker)
+                {
+                    try { if(File.ReadAllText(PendingPath)!=backup.Directory)return UnfinishedTransaction(backup,stopped); }
+                    catch(FileNotFoundException) { hasMarker=false; }
+                    catch(DirectoryNotFoundException) { hasMarker=false; }
+                    catch(IOException) { return UnfinishedTransaction(backup,stopped); }
+                    catch(UnauthorizedAccessException) { return UnfinishedTransaction(backup,stopped); }
+                }
+                if(!hasMarker)
+                {
+                    try { CreatePending(backup.Directory); }
+                    catch(IOException writeError)
+                    {
+                        if(PendingAlreadyExists(writeError))return UnfinishedTransaction(backup,stopped);
+                        return PendingWriteFailed(backup,stopped,writeError);
+                    }
+                    catch(UnauthorizedAccessException writeError) { return PendingWriteFailed(backup,stopped,writeError); }
+                }
+                InstallFailure syncFailure=ConfirmRecoveryBarrier(backup,Path.GetDirectoryName(PendingPath),stopped);
+                if(syncFailure!=null)return syncFailure;
+            }
+            return new InstallFailure("설치가 끝나지 않았어요. 앱 파일이 일부 바뀌었을 수 있어 다시 설치하지 못하게 막았어요. 계정과 앱 기록은 그대로예요.\n되돌릴 원본: "+(backup==null?"생성 전":backup.Directory)+"\nSYNK에 이 내용을 알려 주세요.\n"+error.Message,false,stopped);
         }
         public string Install(Action<InstallProgress> progress) { return InstallWithDeadline(progress,BackendProcess.DeadlineMilliseconds); }
         internal string InstallWithDeadline(Action<InstallProgress> progress,int deadline)

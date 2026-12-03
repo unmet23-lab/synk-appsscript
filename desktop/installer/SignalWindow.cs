@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Globalization;
 using System.IO;
+using System.Text;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Automation.Peers;
@@ -151,6 +152,11 @@ namespace Synk.SignalInstaller
         public SignalWindow(string fontDirectory, string version) : this(fontDirectory, version, null) { }
 
         public SignalWindow(string fontDirectory, string version, SignalProduct product)
+            : this(fontDirectory, version, product, false)
+        {
+        }
+
+        internal SignalWindow(string fontDirectory, string version, SignalProduct product, bool automatic)
         {
             this.product = product ?? SignalProduct.Platform();
             accent = new SolidColorBrush(this.product.Accent);
@@ -349,8 +355,19 @@ namespace Synk.SignalInstaller
                     if (state == InstallerState.Installing) ExplainCloseGuard(); else Close();
                 }
             };
-            Loaded += delegate { primary.Focus(); };
-            SetReady();
+            if (automatic) {
+                ShowProgress(new InstallProgress(InstallStage.AutomaticPreparation, "자동 업데이트를 준비해요", "설치된 앱을 확인해요.", null), false);
+                RoutedEventHandler onLoaded = null;
+                onLoaded = delegate {
+                    Loaded -= onLoaded;
+                    Announce(headline);
+                    Announce(statusTitle);
+                };
+                Loaded += onLoaded;
+            } else {
+                Loaded += delegate { primary.Focus(); };
+                SetReady();
+            }
         }
 
         public void SetInstalled(bool exists)
@@ -386,9 +403,14 @@ namespace Synk.SignalInstaller
 
         public void ShowProgress(InstallProgress update)
         {
+            ShowProgress(update, true);
+        }
+
+        private void ShowProgress(InstallProgress update, bool announce)
+        {
             if (update == null) throw new ArgumentNullException("update");
             if (!Dispatcher.CheckAccess()) {
-                Dispatcher.Invoke(new Action<InstallProgress>(ShowProgress), update); return;
+                Dispatcher.Invoke(new Action<InstallProgress, bool>(ShowProgress), update, announce); return;
             }
             string title = update.Title, detailText = update.Detail;
             int? percentage = update.Percentage;
@@ -418,8 +440,10 @@ namespace Synk.SignalInstaller
             }
             UpdateMeter();
             if (!clock.IsEnabled) clock.Start();
-            if (entering) Announce(headline);
-            Announce(statusTitle);
+            if (announce) {
+                if (entering) Announce(headline);
+                Announce(statusTitle);
+            }
         }
 
         public void ShowComplete()
@@ -447,9 +471,11 @@ namespace Synk.SignalInstaller
             SetHeadline("설치를\n마치지 못했어요.");
             description.Text = canRetry?"아래 내용을 확인한 뒤 다시 시도해 주세요.\n이 설치 파일은 나중에 다시 열어도 돼요.":"되돌리기 확인이 끝날 때까지 다시 설치하지 마세요.\n아래에 남은 상태와 되돌릴 원본 위치를 적어 두었어요.";
             SetSticker("확인 필요", Coral);
-            failureText.Text = String.IsNullOrWhiteSpace(message) ? "설치 파일을 다시 열어 주세요." : message.Trim();
-            failureText.ToolTip = failureText.Text;
-            AutomationProperties.SetName(failureText, failureText.Text);
+            string rawMessage = String.IsNullOrWhiteSpace(message) ? "설치 파일을 다시 열어 주세요." : message.Trim();
+            failureText.Tag = rawMessage;
+            failureText.ToolTip = rawMessage;
+            AutomationProperties.SetName(failureText, rawMessage);
+            ReflowFailureMessage(failureText);
             ShowBlock(failureBlock);
             SetButtons(canRetry?"다시 시도":"닫기", "닫기", true);
             primary.Focus();
@@ -755,9 +781,17 @@ namespace Synk.SignalInstaller
             head.Children.Add(Text(suitBold, 13.5, -.015, CoralText, "확인할 내용"));
             stack.Children.Add(head);
             // 실패·복구 위치를 말줄임으로 숨기지 않는다. 긴 안내도 스크롤/화면 읽기로 모두 확인한다.
-            message = Paragraph(12.5, Ink2, 19);
-            message.Margin = new Thickness(15, 6, 0, 0);
-            AutomationProperties.SetLiveSetting(message, AutomationLiveSetting.Assertive);
+            TextBlock failureMessage = Paragraph(12.5, Ink2, 19);
+            failureMessage.Margin = new Thickness(15, 6, 0, 0);
+            TextOptions.SetTextFormattingMode(failureMessage, TextFormattingMode.Display);
+            AutomationProperties.SetLiveSetting(failureMessage, AutomationLiveSetting.Assertive);
+            failureMessage.SizeChanged += delegate {
+                ReflowFailureMessage(failureMessage);
+            };
+            DpiChanged += delegate {
+                ReflowFailureMessage(failureMessage);
+            };
+            message = failureMessage;
             stack.Children.Add(new ScrollViewer { Content=message,MaxHeight=100,VerticalScrollBarVisibility=ScrollBarVisibility.Auto,HorizontalScrollBarVisibility=ScrollBarVisibility.Disabled });
             card.Child = stack;
             return card;
@@ -804,6 +838,121 @@ namespace Synk.SignalInstaller
             TrackedText text = new TrackedText(face, size, trackingEm, brush, lineHeight, fallbacks);
             text.Text = value;
             return text;
+        }
+
+        private static void ReflowFailureMessage(TextBlock target)
+        {
+            if (target == null) return;
+            string raw = target.Tag as string;
+            if (raw == null) {
+                if (String.IsNullOrEmpty(target.Text)) return;
+                raw = target.Text;
+                target.Tag = raw;
+            }
+            double dpi = VisualTreeHelper.GetDpi(target).PixelsPerDip;
+            if (!(dpi > 0.0)) dpi = 1.0;
+            double innerWidth = target.ActualWidth - target.Padding.Left - target.Padding.Right;
+            double maxWidth = Math.Floor((innerWidth - 1.0) * dpi) / dpi;
+            if (maxWidth <= 0.0) {
+                if (!String.Equals(target.Text, raw, StringComparison.Ordinal)) {
+                    target.Text = raw;
+                }
+                return;
+            }
+            Typeface typeface = new Typeface(target.FontFamily, target.FontStyle, target.FontWeight, target.FontStretch);
+            CultureInfo culture = CultureInfo.GetCultureInfo("ko-KR");
+            StringBuilder result = new StringBuilder(raw.Length + 16);
+            int index = 0;
+            while (index <= raw.Length) {
+                int lineStart = index;
+                while (index < raw.Length && raw[index] != '\r' && raw[index] != '\n') {
+                    index++;
+                }
+                string line = raw.Substring(lineStart, index - lineStart);
+                result.Append(ContainsWindowsPath(line) ? line : WrapKoreanProseLine(line, target, typeface, culture, dpi, maxWidth));
+                if (index >= raw.Length) break;
+                if (raw[index] == '\r' && index + 1 < raw.Length && raw[index + 1] == '\n') {
+                    result.Append("\r\n");
+                    index += 2;
+                } else {
+                    result.Append(raw[index]);
+                    index++;
+                }
+            }
+            string wrapped = result.ToString();
+            if (!String.Equals(target.Text, wrapped, StringComparison.Ordinal)) {
+                target.Text = wrapped;
+            }
+        }
+
+        private static bool ContainsWindowsPath(string line)
+        {
+            if (String.IsNullOrEmpty(line)) return false;
+            for (int i = 0; i + 1 < line.Length; i++) {
+                if (line[i] == '\\' && line[i + 1] == '\\') return true;
+                if (i + 2 < line.Length) {
+                    char ch = line[i];
+                    bool isDrive = (ch >= 'A' && ch <= 'Z') || (ch >= 'a' && ch <= 'z');
+                    if (isDrive && line[i + 1] == ':' && (line[i + 2] == '\\' || line[i + 2] == '/')) {
+                        if (i == 0) return true;
+                        char prev = line[i - 1];
+                        bool prevAlphaNum = (prev >= 'A' && prev <= 'Z') || (prev >= 'a' && prev <= 'z') || (prev >= '0' && prev <= '9');
+                        if (!prevAlphaNum) return true;
+                    }
+                }
+            }
+            return false;
+        }
+
+        private static string WrapKoreanProseLine(string line, TextBlock target, Typeface typeface, CultureInfo culture, double dpi, double maxWidth)
+        {
+            if (String.IsNullOrEmpty(line) || line.IndexOf(' ') < 0) return line;
+            if (MeasureTextWidth(line, target, typeface, culture, dpi) <= maxWidth) return line;
+            StringBuilder sb = new StringBuilder(line.Length + 8);
+            string current = null;
+            int pos = 0;
+            while (pos < line.Length) {
+                int spaceStart = pos;
+                while (pos < line.Length && line[pos] == ' ') pos++;
+                string spaces = pos > spaceStart ? line.Substring(spaceStart, pos - spaceStart) : String.Empty;
+                int wordStart = pos;
+                while (pos < line.Length && line[pos] != ' ') pos++;
+                string word = line.Substring(wordStart, pos - wordStart);
+                if (current == null) {
+                    current = spaces + word;
+                } else if (word.Length == 0) {
+                    current = current + spaces;
+                } else {
+                    string candidate = current + (spaces.Length > 0 ? spaces : " ") + word;
+                    if (MeasureTextWidth(candidate, target, typeface, culture, dpi) <= maxWidth) {
+                        current = candidate;
+                    } else {
+                        if (sb.Length > 0) sb.Append('\n');
+                        sb.Append(current);
+                        current = word;
+                    }
+                }
+            }
+            if (current != null) {
+                if (sb.Length > 0) sb.Append('\n');
+                sb.Append(current);
+            }
+            return sb.ToString();
+        }
+
+        private static double MeasureTextWidth(string text, TextBlock target, Typeface typeface, CultureInfo culture, double dpi)
+        {
+            FormattedText formatted = new FormattedText(
+                text,
+                culture,
+                target.FlowDirection,
+                typeface,
+                target.FontSize,
+                Brushes.Black,
+                null,
+                TextFormattingMode.Display,
+                dpi);
+            return Math.Ceiling(formatted.WidthIncludingTrailingWhitespace * dpi) / dpi;
         }
 
         private TextBlock Paragraph(double size, Brush brush, double lineHeight)
@@ -903,6 +1052,7 @@ namespace Synk.SignalInstaller
 
         internal static void Announce(UIElement element)
         {
+            if (!AutomationPeer.ListenerExists(AutomationEvents.LiveRegionChanged)) return;
             AutomationPeer peer = UIElementAutomationPeer.CreatePeerForElement(element);
             if (peer != null) peer.RaiseAutomationEvent(AutomationEvents.LiveRegionChanged);
         }

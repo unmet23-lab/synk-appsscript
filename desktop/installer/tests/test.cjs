@@ -23,12 +23,22 @@ function execute(file, args, options = {}) {
   return result.stdout;
 }
 
+function fillToSize(file, bytes, block) {
+  const fd = fs.openSync(file, 'a');
+  try {
+    let remaining = bytes - fs.fstatSync(fd).size;
+    assert(remaining >= 0, 'Fixture file already exceeds the comparison size.');
+    while (remaining > 0) remaining -= fs.writeSync(fd, block, 0, Math.min(remaining, block.length));
+    fs.fsyncSync(fd);
+  } finally { fs.closeSync(fd); }
+}
+
 async function prepare() {
   assert(process.platform === 'win32', 'Native Windows is required for the installer integration test.');
   const token = crypto.randomUUID().replaceAll('-', '').slice(0, 12);
   const guid = crypto.randomUUID();
   const name = 'SYNKSignalFixture' + token;
-  const directory = path.join(repo, '.tmp', 'signal-installer-test-' + token);
+  const directory = path.join(path.resolve(get('work-root') || repo), '.tmp', 'signal-installer-test-' + token);
   assert(!fs.existsSync(directory), 'Refusing to reuse an existing test directory.');
   fs.mkdirSync(directory, { recursive: true });
   const payload = path.join(directory, 'payload');
@@ -52,7 +62,9 @@ class Fixture { [STAThread] static int Main(string[] args) {
 `);
   const csc = path.join(process.env.WINDIR || 'C:\\Windows', 'Microsoft.NET/Framework64/v4.0.30319/csc.exe');
   execute(csc, ['/nologo', '/target:winexe', '/platform:x64', '/out:' + path.join(payload, name + '.exe'), fixtureSource]);
-  fs.writeFileSync(path.join(payload, 'resources/app.asar'), 'tiny isolated fixture archive\n');
+  // The pinned Platform archive is about 24 MiB. Back up, hash and restore real
+  // written bytes, with a repeated block to keep the disposable NSIS package small.
+  fillToSize(path.join(payload, 'resources/app.asar'), 24 * 1024 * 1024, crypto.randomBytes(64 * 1024));
   const metadata = { clientId: 'platform', mode: 'development', appId: 'im.synk.signal.fixture.' + token, version: '0.0.1', arch: 'x64', platform: 'win32', sourceHash: 'fixture-' + token };
   json(path.join(payload, 'resources/synk-install.json'), metadata);
   fs.writeFileSync(path.join(payload, 'LICENSE.fixture.txt'), 'Disposable test payload; no account or application data.\n');
@@ -112,28 +124,82 @@ class TimeoutBackend { static void Main(string[] args) {
   const upgradeFiles=[...files.map(file=>file.path),'update-only.txt'].map(relativePath=>({path:relativePath,sha256:sha(path.join(upgradePayload,relativePath)),bytes:fs.statSync(path.join(upgradePayload,relativePath)).size}));
   const upgrade={...manifest,version:'0.0.2',product:'platform',shortName:'SYNK 테스트',backend:upgradeBackend,backendSHA256:sha(upgradeBackend),backendBytes:fs.statSync(upgradeBackend).size,files:upgradeFiles};
   const upgradeSpec=path.join(directory,'upgrade.json'),failedSpec=path.join(directory,'upgrade-bad.json');json(upgradeSpec,upgrade);json(failedSpec,{...upgrade,files:upgradeFiles.map(file=>file.path==='resources/app.asar'?{...file,sha256:'0'.repeat(64)}:file)});
-  const framework=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319');
-  function wrapper(specFile,outputFile){const signal=require('../build-signal.cjs');const fonts=[...signal.FONTS.map(file=>'/resource:'+path.join(installerRoot,'fonts',file)+',font.'+file),'/resource:'+path.join(installerRoot,signal.SHADER)+',shader.orb.ps'];execute(csc,['/nologo','/target:winexe','/platform:x64','/out:'+outputFile,'/win32manifest:'+path.join(installerRoot,'app.manifest'),'/r:System.Core.dll','/r:System.Runtime.Serialization.dll','/r:System.Xaml.dll',...['PresentationFramework.dll','PresentationCore.dll','WindowsBase.dll'].map(file=>'/r:'+path.join(framework,'WPF',file)),'/resource:'+specFile+',install.json','/resource:'+upgradeBackend+',backend.exe','/resource:'+path.join(installerRoot,'art/poster-platform.png')+',art.poster-platform.png',...fonts,...signal.SOURCES.map(file=>path.join(installerRoot,file))]);}
-  manifest.upgradeSpec=upgradeSpec;manifest.autoSuccess=path.join(directory,'SYNKAutoUpdateSuccess.exe');manifest.autoFailure=path.join(directory,'SYNKAutoUpdateFailure.exe');
-  wrapper(upgradeSpec,manifest.autoSuccess);wrapper(failedSpec,manifest.autoFailure);
-  json(path.join(directory,'fixture.json'),manifest);
+  manifest.upgradeSpec = upgradeSpec;
+  buildFixtureWrappers(manifest);
+  json(path.join(directory, 'fixture.json'), manifest);
   return manifest;
 }
 
+function buildFixtureWrappers(manifest) {
+  const { directory, csc, upgradeSpec } = manifest;
+  assert(path.basename(directory) === 'signal-installer-test-' + manifest.token &&
+    path.basename(path.dirname(directory)) === '.tmp', 'Unexpected fixture wrapper output directory.');
+  const upgradeBackend = JSON.parse(fs.readFileSync(upgradeSpec, 'utf8')).backend;
+  const failedSpec = path.join(directory, 'upgrade-bad.json');
+  const framework=path.join(process.env.WINDIR,'Microsoft.NET/Framework64/v4.0.30319');
+  function wrapper(specFile, outputFile, sourceRoot = installerRoot) {
+    const signal = require(path.join(sourceRoot, 'build-signal.cjs'));
+    const fonts = signal.FONTS.map(file => '/resource:' + path.join(sourceRoot, 'fonts', file) + ',font.' + file);
+    execute(csc, ['/nologo', '/target:winexe', '/platform:x64', '/out:' + outputFile,
+      '/win32manifest:' + path.join(sourceRoot, 'app.manifest'), '/r:System.Core.dll', '/r:System.Runtime.Serialization.dll', '/r:System.Xaml.dll',
+      ...['PresentationFramework.dll', 'PresentationCore.dll', 'WindowsBase.dll'].map(file => '/r:' + path.join(framework, 'WPF', file)),
+      '/resource:' + specFile + ',install.json', '/resource:' + upgradeBackend + ',backend.exe',
+      '/resource:' + path.join(sourceRoot, 'art/poster-platform.png') + ',art.poster-platform.png',
+      '/resource:' + path.join(sourceRoot, signal.SHADER) + ',shader.orb.ps', ...fonts,
+      ...signal.SOURCES.map(file => path.join(sourceRoot, file))]);
+  }
+  manifest.autoSuccess=path.join(directory,'SYNKAutoUpdateSuccess.exe');manifest.autoFailure=path.join(directory,'SYNKAutoUpdateFailure.exe');
+  wrapper(upgradeSpec,manifest.autoSuccess);wrapper(failedSpec,manifest.autoFailure);
+  // Exercise a release-sized self-hash even when no historical sources are available.
+  const wrapperBytes = 384 * 1024 * 1024;
+  const block = crypto.randomBytes(1024 * 1024);
+  manifest.readyAfter = path.join(directory, 'readyAfter.exe');
+  fs.copyFileSync(manifest.autoFailure, manifest.readyAfter);
+  fillToSize(manifest.readyAfter, wrapperBytes, block);
+  if (get('compare-ready')) {
+    manifest.readyBefore = path.join(directory, 'readyBefore.exe');
+    wrapper(failedSpec, manifest.readyBefore, path.resolve(get('compare-ready')));
+    fillToSize(manifest.readyBefore, wrapperBytes, block);
+  }
+}
+
 async function main() {
+  // A successful read after a rename cannot distinguish an OS-cached write from
+  // a disk flush. Guard the ordering in the common writer as well as testing its
+  // failure/rename behavior with real files in Tests.cs.
+  const engineSource = path.join(installerRoot, 'InstallerEngine.cs');
+  const source = fs.readFileSync(engineSource, 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  const stateWriter = source.split('internal static void WriteStateFile(')[1]?.split('internal static void WriteStateText(')[0] || '';
+  const flush = stateWriter.indexOf('WriteAndFlush(stream, write)');
+  assert(flush >= 0 && /write\(stream\);\s*stream\.Flush\(true\);/.test(stateWriter) &&
+    flush < stateWriter.indexOf('MoveFileEx(temporary, destination, MoveFileWriteThrough)') && flush < stateWriter.indexOf('ReplaceWith(temporary, destination)'),
+    'State content must be flushed to disk before either atomic publication mode.');
+  const transaction = fs.readFileSync(path.join(installerRoot, 'InstallTransaction.cs'), 'utf8').replace(/\/\*[\s\S]*?\*\/|\/\/[^\n]*/g, '');
+  const begin = transaction.split('internal void BeginTransaction(')[1].split('void EndTransaction(')[0];
+  const confirmed = begin.indexOf('ConfirmRecoveryBarrier(backup,Path.GetDirectoryName(PendingPath),true)');
+  assert(begin.indexOf('CreatePending(backup.Directory)') >= 0 && begin.indexOf('CreatePending(backup.Directory)') < confirmed &&
+    confirmed < begin.indexOf('activeTransaction=backup.Directory') && [
+      'FlushDirectory(backup.Directory, FileAddFile)', 'FlushDirectory(Path.GetDirectoryName(backup.Directory), FileAddSubdirectory)',
+      'FlushDirectory(pendingDirectory, FileAddFile)', 'FlushDirectory(installerDirectory, FileAddSubdirectory, FileAddFile)',
+      'FlushDirectory(Path.GetDirectoryName(installerDirectory), FileAddSubdirectory, FileAddFile)'
+    ].every(sync => transaction.includes(sync)), 'A transaction must confirm its journal and Pending directory entries before app mutation.');
   const fixture = get('fixture') ? JSON.parse(fs.readFileSync(path.resolve(get('fixture')), 'utf8')) : await prepare();
   assert(fixture.fixture === true && /^SYNKSignalFixture[0-9a-f]{12}$/.test(fixture.name), 'Not an isolated fixture manifest.');
   assert(fixture.appId.startsWith('im.synk.signal.fixture.') && fixture.guid !== 'im.synk.platform.preview', 'Refusing a production application identity.');
   const fixtureFile = path.join(fixture.directory, 'fixture.json');
+  if (get('fixture') && fixture.upgradeSpec) {
+    // Reuse the isolated NSIS payload, always exercise the current C# wrapper.
+    buildFixtureWrappers(fixture);
+    json(fixtureFile, fixture);
+  }
   if (process.argv.includes('--prepare-only')) { console.log(JSON.stringify({ prepared: true, fixtureFile })); return; }
-  const engineSource = path.join(installerRoot, 'InstallerEngine.cs');
-  assert(fs.existsSync(engineSource), 'Production engine source missing.');
   const testExe = path.join(fixture.directory, 'SignalInstallerTests.exe');
   execute(fixture.csc, ['/nologo', '/target:exe', '/platform:x64', '/out:' + testExe,
     '/r:System.Web.Extensions.dll', '/r:System.Core.dll', '/r:System.Runtime.Serialization.dll', engineSource, path.join(installerRoot, 'AutoUpdateEngine.cs'), path.join(installerRoot, 'BackendProcess.cs'), path.join(installerRoot, 'InstallTransaction.cs'), path.join(installerRoot, 'Handoff.cs'), path.join(__dirname, 'Tests.cs')]);
   // 자동 업데이트를 끝까지 도는 회차가 늘어(11-17 실패 주입 둘), CPU가 바쁜 PC에서 3분을 넘겼다. 검사마다 걸린 시간은 test-progress.txt에 남는다.
   // 12-04 CPU를 일부러 100%로 채운 회차에서는 되돌리기 실기 검사 하나가 112초, 시험 전체가 7분 가까이 걸려 15분으로 늘렸다
-  const stdout = execute(testExe, [fixtureFile], { timeout: 900000 });
+  // A historical comparison runs fifteen additional native rollback cycles.
+  const stdout = execute(testExe, [fixtureFile], { timeout: fixture.readyBefore ? 1800000 : 900000 });
   fs.writeFileSync(path.join(fixture.directory, 'test-output.txt'), stdout);
   console.log(stdout.trim());
   console.log(JSON.stringify({ fixtureFile, report: path.join(fixture.directory, 'test-results.json') }));

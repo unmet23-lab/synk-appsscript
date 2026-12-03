@@ -17,6 +17,7 @@ namespace Synk.SignalInstaller
         [STAThread]
         static int Main(string[] args)
         {
+            Stopwatch startup = Stopwatch.StartNew();
             string cache = null;
             try
             {
@@ -29,8 +30,11 @@ namespace Synk.SignalInstaller
                 if (Handoff.IsCurtain(args, out curtainToken)) return Curtain.Run(assembly, spec, curtainToken);
                 AutomaticArguments automatic = ParseAutomaticArguments(args);
                 if (automatic == null) WaitForUpdatingApplication(args, spec.ExecutableName);
+                else automatic.BeginTrace(startup);
                 SignalProduct product = SignalProduct.ById(spec.Product);
                 // 제품마다 설치 화면 하나만(플랫폼 안에서 WORLD와 워크스페이스 설치 창을 함께 열 수 있다)
+                long mutexStart = startup.ElapsedMilliseconds;
+                if (automatic != null) automatic.Trace("mutex", "start");
                 bool created;
                 using (Mutex mutex = new Mutex(true, @"Local\SYNK.Signal.Installer." + product.Id + "." + WindowsIdentity.GetCurrent().User.Value, out created))
                 {
@@ -42,6 +46,7 @@ namespace Synk.SignalInstaller
                         try { created = mutex.WaitOne(10000); }
                         catch (AbandonedMutexException) { created = true; }
                     }
+                    if (automatic != null) automatic.Trace("mutex", created ? "end" : "blocked");
                     // 앱이 뒤에서 띄운 자동 업데이트는 사람이 연 설치 파일이 아니다. 10초를 기다려도 뮤텍스를 얻지 못하면 창 보이기 요청도 대화 상자도 없이
                     // 실패로 끝난다(앱은 READY 없이 끝난 것을 넘김 실패로 받는다). 요청을 쓰면 사람이 열지 않은 설치기 창이 앞으로 나왔다(0.4.96 검수 B2)
                     if (!created && automatic != null) return 1;
@@ -52,34 +57,52 @@ namespace Synk.SignalInstaller
                     Action release = delegate { if (released) return; released = true; mutex.ReleaseMutex(); };
                     try
                     {
+                        if (automatic != null)
+                        {
+                            automatic.Timing.MutexMs = startup.ElapsedMilliseconds - mutexStart;
+                            automatic.StartHash(assembly.Location);
+                        }
+                        if (automatic != null) automatic.Trace("fonts", "start");
+                        long fontsStart = startup.ElapsedMilliseconds;
                         cache = InstallerEngine.CreatePrivateCache();
-                        ExtractFonts(assembly, cache);
+                        ExtractFonts(assembly, cache, product.Id == "platform");
+                        if (automatic != null)
+                        {
+                            automatic.WindowStart = startup.ElapsedMilliseconds;
+                            automatic.Timing.FontsMs = automatic.WindowStart - fontsStart;
+                            automatic.Trace("fonts", "end");
+                            automatic.Trace("window", "start");
+                        }
                         InstallerEngine engine = new InstallerEngine(spec, delegate { return assembly.GetManifestResourceStream("backend.exe"); });
                         Application app = new Application();
                         // Platform은 검정 구 새 창으로 그린다(검정 구 1-가 ③). WORLD와 Workspace는 아래 지금 창 그대로다
                         // 설치기 창이 작업 표시줄에서 앱과 같은 단추로 묶이게 앱의 AppUserModelID를 쓴다(1-가 구현 설계 2절 「창의 종류와 닫기」)
                         if (product.Id == "platform") { try { SetCurrentProcessExplicitAppUserModelID(spec.AppId); } catch (Exception) { } }
                         if (product.Id == "platform") { RunPlatform(app, engine, spec, cache, product, automatic, assembly, release); return 0; }
-                        SignalWindow window = new SignalWindow(cache, spec.Version, product);
-                        window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
-                        window.SetInstallLocation(PreviewDirectory(engine, spec), spec.MinFreeBytes);
+                        SignalWindow window = new SignalWindow(cache, spec.Version, product, automatic != null);
+                        if (automatic != null) automatic.Trace("windowConstructed", "end");
+                        if (automatic == null) window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
+                        // 수동 준비 화면만 미리 검사한다. 자동 업데이트는 등록 경로가 지정 경로와 같아야 하고
+                        // PrepareAutomaticUpdate에서 미완료 거래까지 확인하므로 여기서 그 거래를 다시 검사할 필요가 없다.
+                        window.SetInstallLocation(automatic == null ? PreviewDirectory(engine, spec) :
+                            Environment.ExpandEnvironmentVariables(spec.InstallDirectory), spec.MinFreeBytes);
                         if (automatic != null)
                         {
                             bool started = false;
                             window.Loaded += async delegate
                             {
                                 if (started) return; started = true;
-                                window.ShowProgress(new InstallProgress(InstallStage.AutomaticPreparation, "자동 업데이트를 준비해요", "설치된 앱을 확인해요.", null));
+                                automatic.WindowPrepared();
                                 try
                                 {
-                                    AutomaticUpdateResult result = await Task.Run(delegate
+                                    AutomaticUpdateResult result = await Task.Factory.StartNew(delegate
                                     {
-                                        using (AutomaticUpdateSession request = engine.PrepareAutomaticUpdate(automatic.ParentId, automatic.Token, InstallerEngine.HashFile(assembly.Location)))
+                                        using (AutomaticUpdateSession request = automatic.Prepare(engine))
                                         {
-                                            Console.WriteLine("SYNK_UPDATE_READY " + automatic.Token); Console.Out.Flush();
+                                            automatic.Acknowledge();
                                             return engine.InstallAutomaticUpdate(request, delegate(InstallProgress progress) { window.Dispatcher.Invoke(delegate { window.ShowProgress(progress); }); });
                                         }
-                                    });
+                                    }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                                     // Updated but not reopened: keep the finished window so its
                                     // open button can start the new version.
                                     if (result.Updated) { window.ShowComplete(); if (result.Relaunched) window.Close(); }
@@ -101,7 +124,8 @@ namespace Synk.SignalInstaller
                                     Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush();
                                     // Thrown before any file changed: the running app stays as it was.
                                     engine.RecordUpdateFailure(null, "before-update", "unchanged", error, null);
-                                    window.ShowAutomaticFailure(error.Message, true);
+                                    var blocked = error as InstallFailure;
+                                    window.ShowAutomaticFailure(error.Message, blocked == null || blocked.CanRetry);
                                 }
                             };
                         }
@@ -136,12 +160,18 @@ namespace Synk.SignalInstaller
 
         [DllImport("shell32.dll", CharSet = CharSet.Unicode)] static extern int SetCurrentProcessExplicitAppUserModelID(string appId);
 
-        internal static void ExtractFonts(Assembly assembly, string cache)
+        internal static void ExtractFonts(Assembly assembly, string cache, bool platform)
         {
+            // OrbWindow uses just these three faces. Keep per-process caches private, including the curtain.
             foreach (string resource in assembly.GetManifestResourceNames())
-                if (resource.StartsWith("font."))
-                    using (Stream source = assembly.GetManifestResourceStream(resource))
-                    using (FileStream target = new FileStream(Path.Combine(cache, resource.Substring(5)), FileMode.CreateNew, FileAccess.Write)) source.CopyTo(target);
+            {
+                if (!resource.StartsWith("font.", StringComparison.Ordinal)) continue;
+                if (platform && resource != "font.SYNKText-Light.ttf" && resource != "font.SUIT-Regular.otf" &&
+                    resource != "font.SUIT-Medium.otf") continue;
+                using (Stream source = assembly.GetManifestResourceStream(resource))
+                using (FileStream target = new FileStream(Path.Combine(cache, resource.Substring(5)), FileMode.CreateNew, FileAccess.Write))
+                    source.CopyTo(target);
+            }
         }
 
         sealed class Flag { public volatile bool Value; }
@@ -153,12 +183,14 @@ namespace Synk.SignalInstaller
         static void RunPlatform(Application app, InstallerEngine engine, InstallSpec spec, string cache, SignalProduct product, AutomaticArguments automatic, Assembly assembly, Action release)
         {
             // 앱이 끝낸 가림막은 캐시를 지우지 못한다. 주인 없는 가림막 캐시를 지운다(2절 가림막 8번)
-            Handoff.CleanupOrphanCurtainCaches();
+            if (automatic == null) Handoff.CleanupOrphanCurtainCaches();
             OrbWindow window = new OrbWindow(cache, spec.Version, product);
-            window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
+            if (automatic != null) automatic.Trace("windowConstructed", "end");
+            if (automatic == null) window.SetInstalled(Directory.Exists(Environment.ExpandEnvironmentVariables(spec.InstallDirectory)));
+            else window.Orb.AwaitingReady = true;
             // 성공한 설치와 업데이트의 단계 시각(3절). 설치기가 일을 시작한 때부터 잰다
             Stopwatch workClock = new Stopwatch();
-            StageTiming timing = new StageTiming { Version = spec.Version };
+            StageTiming timing = new StageTiming { Version = spec.Version, ReadyTiming = automatic == null ? null : automatic.Timing };
             Action<InstallProgress> report = delegate(InstallProgress progress)
             {
                 try { string name = progress.Stage.ToString(); lock (timing) if (!timing.Stages.Exists(mark => mark.Stage == name)) timing.Stages.Add(new StageMark { Stage = name, Ms = workClock.ElapsedMilliseconds }); } catch (Exception) { }
@@ -236,7 +268,12 @@ namespace Synk.SignalInstaller
                 try { using (EventWaitHandle done = EventWaitHandle.OpenExisting(note.CurtainEvent)) done.Set(); } catch (Exception) { }
                 if (!note.Behind) { try { window.Activate(); } catch (InvalidOperationException) { } }
             };
-            window.ContentRendered += delegate { rendered = true; if (note != null) window.StackBelow(curtainWindow); releaseCurtain(); };
+            window.ContentRendered += delegate
+            {
+                if (note != null) window.StackBelow(curtainWindow);
+                if (note != null && note.CurtainEvent != null)
+                    window.Orb.AfterContentRendered(delegate { rendered = true; releaseCurtain(); });
+            };
             Func<Task> handOver = async delegate
             {
                 // 앱 켜기를 넘겼다. 끝에서 앱을 한 번 더 켜는 것은 이 길에서만 한다(0.4.96 검수 B2)
@@ -264,23 +301,24 @@ namespace Synk.SignalInstaller
                 {
                     if (started) return; started = true;
                     window.BeginAutomatic(note != null, note != null ? note.Cut : 0.5);
+                    automatic.WindowPrepared();
                     workClock.Start();
                     Flag ready = new Flag();
                     try
                     {
-                        AutomaticUpdateResult result = await Task.Run(delegate
+                        AutomaticUpdateResult result = await Task.Factory.StartNew(delegate
                         {
-                            using (AutomaticUpdateSession request = engine.PrepareAutomaticUpdate(automatic.ParentId, automatic.Token, InstallerEngine.HashFile(assembly.Location)))
+                            using (AutomaticUpdateSession request = automatic.Prepare(engine))
                             {
-                                Console.WriteLine("SYNK_UPDATE_READY " + automatic.Token); Console.Out.Flush();
+                                automatic.Acknowledge();
                                 ready.Value = true;
                                 kept = request;
                                 marker = UpdatingMarker.Hold(spec.AppId, product.Id);
                                 // 첫 장을 그린 뒤 READY를 썼으면 가림막에 끝나라고 알린다(2절 가림막 6번)
-                                window.Dispatcher.BeginInvoke(new Action(delegate { readySeen = true; releaseCurtain(); }));
+                                window.Dispatcher.BeginInvoke(new Action(delegate { window.Orb.AwaitingReady = false; readySeen = true; releaseCurtain(); }));
                                 return engine.InstallAutomaticUpdate(request, report);
                             }
-                        });
+                        }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
                         // 엔진이 끝 상태에 이르렀다. 표시는 어느 끝에서도 쥐지 않는다(사람을 기다리는 끝에서도 창을 보이기 전에 놓는다)
                         releaseMarker();
                         if (result.Updated && result.Relaunched) { timed("update"); if (revealed) await window.FinishCut(); await handOver(); }
@@ -298,6 +336,7 @@ namespace Synk.SignalInstaller
                     catch (Exception error)
                     {
                         Console.WriteLine("SYNK_UPDATE_FAILED " + automatic.Token); Console.Out.Flush();
+                        window.Orb.AwaitingReady = false;
                         // Thrown before any file changed: the running app stays as it was.
                         engine.RecordUpdateFailure(null, "before-update", "unchanged", error, null);
                         InstallFailure blocked = error as InstallFailure;
@@ -307,9 +346,10 @@ namespace Synk.SignalInstaller
                         else { reveal(); window.ShowAutomaticError(error); }
                     }
                 };
-                // 보이는 방식은 창이 뜬 뒤에, 조용한 방식은 창 없이 바로 일을 시작한다
-                if (quiet) window.Dispatcher.BeginInvoke(new Action(async delegate { await automaticWork(); }));
-                else window.Loaded += async delegate { await automaticWork(); };
+                // Show creates the visible window before the dispatcher loop below. Start validation
+                // ahead of layout/render callbacks. The curtain still waits for both READY and the first frame.
+                window.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send,
+                    new Action(async delegate { await automaticWork(); }));
             }
             else window.Loaded += delegate { window.SetReady(); };
             window.InstallRequested += async delegate
@@ -353,6 +393,8 @@ namespace Synk.SignalInstaller
             // 앱 켜기를 실제로 넘긴 길에서만 켠다. 켜지 못한 실패 창을 사람이 닫았는데 앱을 켜면 안 된다(0.4.96 검수 B2)
             if (automatic != null && gate.OpenAgainAtEnd())
                 try { using (Process.Start(new ProcessStartInfo(engine.InstalledExecutable()) { UseShellExecute = false })) { } } catch (Exception) { }
+            // 주인 없는 캐시는 READY를 보냈고 새 앱에 창을 넘긴 뒤에 치운다.
+            if (automatic != null) Handoff.CleanupOrphanCurtainCaches();
         }
 
         /// <summary>앱을 켜지 못한 뒤 한 번 더 켜 보기까지(정한 값: 실패 문장 두 줄을 읽을 틈)</summary>
@@ -384,7 +426,7 @@ namespace Synk.SignalInstaller
                     bool created;
                     done = new EventWaitHandle(false, EventResetMode.ManualReset, note.CurtainEvent, out created);
                     cache = Handoff.CreateCurtainCache();
-                    ExtractFonts(assembly, cache);
+                    ExtractFonts(assembly, cache, true);
                     Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown };
                     OrbWindow window = new OrbWindow(cache, spec.Version, product);
                     window.BeginCurtain(note.Cut);
@@ -398,9 +440,13 @@ namespace Synk.SignalInstaller
                     };
                     window.ContentRendered += delegate
                     {
-                        if (announced) return; announced = true;
+                        if (announced) return;
                         window.StackBelow(appWindow);
-                        Console.WriteLine("SYNK_CURTAIN_READY"); Console.Out.Flush();
+                        window.Orb.AfterContentRendered(delegate {
+                            if (announced || finished) return;
+                            announced = true;
+                            Console.WriteLine("SYNK_CURTAIN_READY"); Console.Out.Flush();
+                        });
                     };
                     // 앱이 보내는 두 말. 입력이 닫히는 것만으로는 앱이 끝났는지 취소했는지 가를 수 없어 닫힘이 아니라 이 두 말로 가른다
                     Flag closing = new Flag(), cancelled = new Flag(), inputGone = new Flag();
@@ -479,7 +525,75 @@ namespace Synk.SignalInstaller
             }
         }
 
-        internal sealed class AutomaticArguments { internal int ParentId; internal string Token; }
+        internal sealed class AutomaticArguments
+        {
+            internal int ParentId;
+            internal string Token;
+            internal readonly ReadyTiming Timing = new ReadyTiming();
+            internal long WindowStart;
+            Stopwatch startup;
+            Task<string> installerHash;
+            bool trace;
+
+            internal void BeginTrace(Stopwatch clock)
+            {
+                startup = clock;
+                trace = Environment.GetEnvironmentVariable("SYNK_INSTALLER_TRACE_READY") == "1";
+            }
+
+            internal void Trace(string stage, string state)
+            {
+                if (!trace) return;
+                try { Console.Error.WriteLine("SYNK_UPDATE_READY_STAGE ms={0} stage={1} event={2}", startup.ElapsedMilliseconds, stage, state); }
+                catch (Exception) { }
+            }
+
+            internal void StartHash(string executable)
+            {
+                // Only this immutable loaded wrapper is read concurrently with WPF startup. The caller,
+                // registered install, pending transaction and installed hashes are still checked just before READY.
+                installerHash = Task.Factory.StartNew(delegate
+                {
+                    Trace("installerHash", "start");
+                    Stopwatch hashClock = Stopwatch.StartNew();
+                    string hash = InstallerEngine.HashFile(executable);
+                    Timing.InstallerHashMs = hashClock.ElapsedMilliseconds;
+                    Trace("installerHash", "end");
+                    return hash;
+                }, CancellationToken.None, TaskCreationOptions.LongRunning, TaskScheduler.Default);
+            }
+
+            internal void WindowPrepared()
+            {
+                Timing.WindowMs = startup.ElapsedMilliseconds - WindowStart;
+                Trace("window", "end");
+            }
+
+            internal AutomaticUpdateSession Prepare(InstallerEngine engine)
+            {
+                Trace("worker", "start");
+                string hash = installerHash.GetAwaiter().GetResult();
+                Trace("validation", "start");
+                AutomaticUpdateSession session = engine.PrepareAutomaticUpdate(ParentId, Token, hash,
+                    trace ? (Action)delegate { Trace("validation", "end"); Trace("installedHash", "start"); } : null);
+                Timing.InstalledHashMs = session.InstalledHashMilliseconds;
+                Trace("installedHash", "end");
+                return session;
+            }
+
+            internal void Acknowledge()
+            {
+                Console.WriteLine("SYNK_UPDATE_READY " + Token); Console.Out.Flush();
+                Timing.TotalMs = startup.ElapsedMilliseconds;
+                // The app's protocol is stdout only. Test/diagnostic launchers may also capture stderr.
+                try
+                {
+                    Console.Error.WriteLine("SYNK_UPDATE_READY_TIMING totalMs={0} mutexMs={1} fontsMs={2} windowMs={3} installerHashMs={4} installedHashMs={5}",
+                        Timing.TotalMs, Timing.MutexMs, Timing.FontsMs, Timing.WindowMs, Timing.InstallerHashMs, Timing.InstalledHashMs);
+                }
+                catch (Exception) { }
+            }
+        }
         internal static AutomaticArguments ParseAutomaticArguments(string[] args)
         {
             if (Array.IndexOf(args,"--auto-update") < 0) return null;

@@ -151,7 +151,7 @@ namespace Synk.SignalInstaller
             detail = new TextBlock { FontWeight = FontWeights.Normal, FontSize = 12, Foreground = VerInk, TextWrapping = TextWrapping.Wrap, LineHeight = 18, LineStackingStrategy = LineStackingStrategy.BlockLineHeight };
             // 기록 칸(막힌 상태의 알릴 곳과 엔진 글에서 옮긴 값, Record): 단추 아래에 두고, 그 높이만큼 글 묶음을 아래 여백으로 내린다.
             // 문장이 두 줄짜리 실패 장면과 같은 자리에 남아 구의 눈과 겹치지 않는다
-            detailBox = new ScrollViewer { Content = detail, MaxHeight = 72, Margin = new Thickness(0, 14, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true, IsTabStop = true, Visibility = Visibility.Collapsed };
+            detailBox = new ScrollViewer { Content = detail, MaxHeight = detail.LineHeight * 5, Margin = new Thickness(0, 14, 0, 0), VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = true, IsTabStop = true, Visibility = Visibility.Collapsed };
             // 기록이 네 줄을 넘으면 자판(Tab으로 들어가 위아래 화살표)으로도 내려 볼 수 있다(0.4.96 검수 A4)
             AutomationProperties.SetName(detailBox, "기록");
             way = Way("설치");
@@ -188,6 +188,7 @@ namespace Synk.SignalInstaller
             root.Children.Add(bar);
 
             SizeChanged += delegate { Layout(); };
+            DpiChanged += delegate { Layout(); };
             // Windows가 테두리 없는 창을 직접 최대화하면(Win+위 화살표, 화면 맨 위로 끌어 붙이기) 작업 표시줄까지 덮는다. 작업 영역 최대화로 바꾼다(0.4.96 검수 A1)
             StateChanged += delegate { if (WindowState != WindowState.Maximized) return; WindowState = WindowState.Normal; if (!maximized) ToggleMaximize(); };
             SourceInitialized += delegate { RoundCorners(); };
@@ -303,15 +304,26 @@ namespace Synk.SignalInstaller
         string KeepAll(string text, double size, FontWeight weight, double maxWidth)
         {
             if (String.IsNullOrEmpty(text)) return "";
+            int start = 0;
+            while (start < text.Length && text[start] == ' ') start++;
+            if (start == text.Length) return "";
+            string trimmed = start == 0 ? text : text.Substring(start);
+            if (trimmed.IndexOf(' ') < 0) return trimmed;
             Typeface face = new Typeface(weight == FontWeights.Light ? light : suit, FontStyles.Normal, weight, FontStretches.Normal);
             // 글상자는 자간 없이 그리므로 자간을 빼지 않고 그려질 폭 그대로 잰다. 빼면 경계의 문장이 한 줄로 남아 끝 글자가 잘렸다(0.4.96 검수 A3)
             double dip = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+            CultureInfo culture = CultureInfo.GetCultureInfo("ko-KR");
+            if (trimmed.Length * size <= maxWidth) {
+                FormattedText oneLine = new FormattedText(trimmed, culture, FlowDirection.LeftToRight, face, size, Paper, dip);
+                if (oneLine.WidthIncludingTrailingWhitespace <= maxWidth) return trimmed;
+            }
             List<string> lines = new List<string>();
             string line = "";
-            foreach (string word in text.Split(' ')) {
-                string next = line.Length == 0 ? word : line + " " + word;
-                FormattedText measured = new FormattedText(next, CultureInfo.GetCultureInfo("ko-KR"), FlowDirection.LeftToRight, face, size, Paper, dip);
-                if (line.Length > 0 && measured.WidthIncludingTrailingWhitespace > maxWidth) { lines.Add(line); line = word; }
+            foreach (string word in trimmed.Split(' ')) {
+                if (line.Length == 0) { line = word; continue; }
+                string next = line + " " + word;
+                FormattedText measured = new FormattedText(next, culture, FlowDirection.LeftToRight, face, size, Paper, dip);
+                if (measured.WidthIncludingTrailingWhitespace > maxWidth) { lines.Add(line); line = word; }
                 else line = next;
             }
             if (line.Length > 0) lines.Add(line);
@@ -327,10 +339,12 @@ namespace Synk.SignalInstaller
         }
         void SetCopy(string a, string b)
         {
-            bool changed = a != sayText || (b ?? "") != thenText;
-            sayText = a ?? ""; thenText = b ?? "";
+            string nextSay = a ?? "";
+            string nextThen = b ?? "";
+            if (nextSay == sayText && nextThen == thenText) return;
+            sayText = nextSay; thenText = nextThen;
             ApplyText();
-            if (changed) SignalWindow.Announce(say);
+            SignalWindow.Announce(say);
         }
         void SetVersionLine()
         {
@@ -719,16 +733,43 @@ namespace Synk.SignalInstaller
             return lines.Count == 0 ? null : String.Join(Environment.NewLine, lines);
         }
 
+        bool ShowPendingFailure(string kind, string message, bool restored, bool relaunched)
+        {
+            bool existing = kind == FailureKind.Pending;
+            if (!existing && kind != FailureKind.PendingWrite && kind != FailureKind.PendingSync) return false;
+            if (restored && kind == FailureKind.PendingWrite) {
+                Failed("이번 설치의 복구 표시를 저장하지 못했습니다.", relaunched ? "쓰던 앱을 다시 열었습니다." : "쓰던 앱은 그대로입니다. 앱을 다시 열어 주세요.", false, null);
+                return true;
+            }
+            bool hasSource = false;
+            List<string> kept = new List<string>();
+            if (!String.IsNullOrEmpty(message)) {
+                string[] lines = message.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
+                for (int i = 0; i < lines.Length; i++) {
+                    string line = lines[i];
+                    if (line.StartsWith("되돌릴 원본: ", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(line.Substring("되돌릴 원본: ".Length))) {
+                        hasSource = true;
+                        kept.Add(line);
+                    } else if (existing && line.StartsWith("되돌리기 안내: ", StringComparison.Ordinal) && !String.IsNullOrWhiteSpace(line.Substring("되돌리기 안내: ".Length))) {
+                        kept.Add(line);
+                    }
+                }
+            }
+            string filtered = kept.Count == 0 ? null : String.Join(Environment.NewLine, kept);
+            string pendingTitle = existing
+                ? (hasSource ? "이미 있는 복구 표시를 쓸 수 없습니다." : "지난번 설치를 되돌렸는지 확인하지 못했습니다.")
+                : (kind == FailureKind.PendingSync ? "복구 표시를 저장했는지 확인하지 못했습니다." : "이번 설치의 복구 표시를 저장하지 못했습니다.");
+            Failed(pendingTitle, hasSource ? "다시 설치하지 말고 아래 폴더를 그대로 둔 채 SYNK에 알려 주세요." : "다시 설치하지 말고 SYNK에 알려 주세요.", false, Record(null, true, filtered));
+            return true;
+        }
+
         /// <summary>손 설치의 실패. 엔진이 붙인 종류로 문장을 고른다(5절 설치기 표)</summary>
         public void ShowInstallFailure(Exception error)
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(new Action<Exception>(ShowInstallFailure), error); return; }
             InstallFailure failure = error as InstallFailure;
             string kind = FailureKind.Of(error), message = error == null ? null : error.Message;
-            if (kind == FailureKind.Pending) {
-                Failed("지난번 설치를 되돌렸는지 확인하지 못했습니다.", "다시 설치하지 말고 SYNK에 알려 주세요.", false, Record(null, true, message));
-                return;
-            }
+            if (ShowPendingFailure(kind, message, false, false)) return;
             if (failure != null && !failure.CanRetry) {
                 Failed("설치하다 멈췄습니다.", "다시 설치하지 말고 SYNK에 알려 주세요.", false, Record("앱 파일이 어떤 상태인지 확인하지 못했습니다.", true, message));
                 return;
@@ -781,6 +822,7 @@ namespace Synk.SignalInstaller
         public void ShowAutomaticResult(AutomaticUpdateResult result)
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(new Action<AutomaticUpdateResult>(ShowAutomaticResult), result); return; }
+            if (ShowPendingFailure(result.FailureKind, result.Message, result.Restored, result.Relaunched)) return;
             if (result.Restored) Failed("새 판으로 바꾸지 못했습니다.", "쓰던 판은 그대로입니다. 앱을 다시 열어 주세요.", false, null);
             else Failed("새 판으로 바꾸다 멈췄습니다.", "다시 설치하지 말고 SYNK에 알려 주세요.", false, Record("앱 파일이 어떤 상태인지 확인하지 못했습니다.", true, result.Message));
         }
@@ -788,6 +830,7 @@ namespace Synk.SignalInstaller
         public void ShowAutomaticError(Exception error)
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(new Action<Exception>(ShowAutomaticError), error); return; }
+            if (ShowPendingFailure(FailureKind.Of(error), error == null ? null : error.Message, false, false)) return;
             if (FailureKind.Of(error) == FailureKind.AppStillRunning) Failed("새 판으로 바꾸지 못했습니다.", "쓰던 SYNK가 켜져 있어 그대로 두었습니다.", false, null);
             else Failed("새 판으로 바꾸지 못했습니다.", "쓰던 판은 그대로입니다.", false, Record(null, false, error.Message));
         }
@@ -796,7 +839,8 @@ namespace Synk.SignalInstaller
         {
             if (!Dispatcher.CheckAccess()) { Dispatcher.Invoke(new Action<Exception>(ShowBlocked), error); return; }
             Topmost = true;
-            Failed("지난번 설치를 되돌렸는지 확인하지 못했습니다.", "다시 설치하지 말고 SYNK에 알려 주세요.", false, Record(null, true, error.Message));
+            string kind = FailureKind.Of(error), message = error == null ? null : error.Message;
+            if (!ShowPendingFailure(kind, message, false, false)) ShowPendingFailure(FailureKind.Pending, message, false, false);
         }
         /// <summary>호스트가 일을 마쳐 창을 닫는다(닫기 막기를 지나간다)</summary>
         public void CloseNow() { allowClose = true; Close(); }

@@ -213,10 +213,12 @@ namespace Synk.SignalInstaller
         }
 
         /// <summary>캔버스 한 장(ResX×ResY, 위에서 아래로 센 BGRA)을 그린다. 줄마다 나눠 여러 스레드로 셈한다.</summary>
-        public static void Render(OrbUniforms u, byte[] bgra, int stride)
+        public static void Render(OrbUniforms u, byte[] bgra, int stride) { Render(u, bgra, stride, -1); }
+
+        internal static void Render(OrbUniforms u, byte[] bgra, int stride, int maxWorkers)
         {
             int w = (int)u.ResX, h = (int)u.ResY;
-            Parallel.For(0, h, delegate(int y) {
+            Parallel.For(0, h, new ParallelOptions { MaxDegreeOfParallelism = maxWorkers }, delegate(int y) {
                 OrbUniforms local = u;
                 int row = y * stride;
                 double fy = u.ResY - y - 0.5;
@@ -564,6 +566,7 @@ namespace Synk.SignalInstaller
         {
             Window window = Window.GetWindow(this);
             if (!IsVisible || window == null || window.WindowState == WindowState.Minimized) return;
+            if (firstFrameCallback != null) CheckPresentedFrame(((RenderingEventArgs)args).RenderingTime);
             double now = Now(), gap = now - lastDraw;
             bool resting = Idle();
             if (resting && gap < 32) return;
@@ -582,6 +585,33 @@ namespace Synk.SignalInstaller
             DrawCpuAsync(u);
         }
         double lastCpu;
+        // Before the handoff, one full CPU frame is enough. Leave processor time for
+        // the verification that lets the running app quit. GPU rendering is unaffected.
+        internal bool AwaitingReady { get; set; }
+        Action firstFrameCallback;
+        TimeSpan? firstBitmapPass;
+        bool bitmapWritten, firstFramePresented;
+
+        // ContentRendered is enough for a GPU frame. On the software path the image
+        // may still be empty because the first bitmap is computed asynchronously.
+        internal void AfterContentRendered(Action ready)
+        {
+            if (gpu || firstFramePresented) ready();
+            else firstFrameCallback += ready;
+        }
+
+        void CheckPresentedFrame(TimeSpan renderingTime)
+        {
+            if (!gpu && !bitmapWritten) return;
+            // CompositionTarget.Rendering runs BEFORE composition. The first distinct
+            // tick after the bitmap's render pass confirms that pass has completed.
+            if (!firstBitmapPass.HasValue) { firstBitmapPass = renderingTime; return; }
+            if (firstBitmapPass.Value == renderingTime) return;
+            firstFramePresented = true;
+            Action ready = firstFrameCallback;
+            firstFrameCallback = null;
+            ready();
+        }
         /// <summary>
         /// CPU 판이 이 장을 그릴지 고른다. 한 장에 수백 ms가 걸리므로 바뀐 것이 없으면 1초에 한 번만 다시 그린다(1-가 구현 설계 1절의 사다리).
         /// 앞 장을 그리는 중이라 건너뛴 움직이는 장은 dirty로 남긴다. 그러지 않으면 그 사이에 끝난 짧은 전환이 1초 막음에 걸려
@@ -597,12 +627,13 @@ namespace Synk.SignalInstaller
 
         void DrawCpuAsync(OrbUniforms u)
         {
-            if (cpuBusy) return;
+            if (cpuBusy || (AwaitingReady && cpuBitmap != null)) return;
             cpuBusy = true;
+            int maxWorkers = AwaitingReady ? 1 : -1;
             Task.Factory.StartNew(delegate {
                 int w = (int)u.ResX, h = (int)u.ResY, stride = w * 4;
                 byte[] pixels = cpuPixels != null && cpuPixels.Length == stride * h ? cpuPixels : new byte[stride * h];
-                OrbCpu.Render(u, pixels, stride);
+                OrbCpu.Render(u, pixels, stride, maxWorkers);
                 return pixels;
             }).ContinueWith(delegate(Task<byte[]> done) {
                 cpuBusy = false;
@@ -616,6 +647,7 @@ namespace Synk.SignalInstaller
             cpuPixels = pixels;
             if (cpuBitmap == null || cpuBitmap.PixelWidth != w || cpuBitmap.PixelHeight != h) { cpuBitmap = new WriteableBitmap(w, h, 96, 96, PixelFormats.Bgra32, null); cpuImage.Source = cpuBitmap; }
             cpuBitmap.WritePixels(new Int32Rect(0, 0, w, h), pixels, stride, 0);
+            bitmapWritten = true;
         }
 
         /// <summary>지금 모습을 CPU 판으로 그 자리에서 한 장 그린다(창 검사가 RenderTargetBitmap 앞에서 부른다. 그 그림은 GPU 효과를 찍지 못한다)</summary>

@@ -13,7 +13,8 @@ namespace Synk.SignalInstaller
     public sealed class InstallFailure : IOException
     {
         public readonly bool CanRetry, BackendStopped;
-        public InstallFailure(string message, bool canRetry, bool backendStopped) : base(message)
+        public InstallFailure(string message, bool canRetry, bool backendStopped) : this(message,canRetry,backendStopped,null) { }
+        internal InstallFailure(string message, bool canRetry, bool backendStopped, Exception cause) : base(message,cause)
         { CanRetry=canRetry; BackendStopped=backendStopped; }
     }
 
@@ -27,7 +28,7 @@ namespace Synk.SignalInstaller
         public const string NotX64 = "not-x64", AppRunning = "app-running", AllUsers = "all-users", Newer = "newer", Space = "space", Damaged = "damaged",
             Timeout = "timeout", AppStillRunning = "app-still-running", Restored = "restored",
             // 지난 설치가 끝나지 않은 표시가 남아 있다. 이번 실행은 아무것도 바꾸지 않았다
-            Pending = "pending";
+            Pending = "pending", PendingWrite = "pending-write", PendingSync = "pending-sync";
         public static T Tag<T>(T error, string kind) where T : Exception { try { error.Data[Key] = kind; } catch (Exception) { } return error; }
         public static string Of(Exception error)
         {
