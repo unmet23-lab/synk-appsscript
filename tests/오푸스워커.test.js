@@ -5,7 +5,8 @@ const assert = require('node:assert/strict');
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
-const { spawnSync } = require('node:child_process');
+const { spawn, spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
 
 const 워커 = path.join(__dirname, '..', 'tools', '오푸스워커.js');
 
@@ -65,7 +66,7 @@ function 받기(m) {
   if (m.type === 'control_request' && m.request.subtype === 'get_usage') {
     기록({ 제어: 'get_usage' });
     const 기본 = { extra_usage: { is_enabled: false }, spend: { enabled: false }, five_hour: { utilization: 10, resets_at: new Date(Date.now() + 3600000).toISOString() }, seven_day: { utilization: 40, resets_at: new Date(Date.now() + 86400000).toISOString() } };
-    쓰기({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { rate_limits_available: true, rate_limits: { ...기본, ...(사용량덮기[누구] || {}) } } } });
+    쓰기({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { rate_limits_available: !사용량덮기[누구]?.__한도없음, rate_limits: { ...기본, ...(사용량덮기[누구] || {}) } } } });
     // 재인증(auth status)이 늦는 동안 벌어지는 일
     if (할일 === 'reauth-overage') setTimeout(() => 쓰기({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', isUsingOverage: true } }), 50);
     if (할일 === 'reauth-apikey') setTimeout(() => 줄({ type: 'system', subtype: 'init', apiKeySource: 'apiKeyHelper', permissionMode: 'auto' }), 50);
@@ -116,12 +117,16 @@ function 판(t, { rows, 폴더들 }) {
 const 내일 = Date.now() + 86400000;
 const 줄 = (folder, email, 사용률) => ({ service: 'claude', source: 'auto', folder, email, state: 'ok', live: { weekly: { usedPercent: 사용률, resetsAt: 내일 } } });
 
-function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '원래 지시: 일을 해라', 인자 = [], 환경 = {}, 인증 = {}, 초기 = {}, 사용량 = {}, bin = 판값.bin }) {
-  const env = { ...process.env, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획),
+// 고정 계정 파일 — 시험 중에는 구독 폴더 안에 둔다. 기존 시험은 실행마다 비워 고정 없이 보드 순서만 본다(고정유지: true면 남긴다).
+const 고정파일 = 판값 => path.join(판값.subs, 'opus-worker-active.sqlite');
+
+function 돌리기(판값, { 계획, email = 'base@example.com', 지시문 = '원래 지시: 일을 해라', 인자 = [], 환경 = {}, 인증 = {}, 초기 = {}, 사용량 = {}, bin = 판값.bin, 고정유지 = false }) {
+  const 바탕 = { ...process.env };
+  for (const k of ['CLAUDE_CONFIG_DIR', 'SYNK_CLAUDE_NO_ROTATE', 'SYNK_OPUS_WORKER_STATE']) delete 바탕[k];
+  const env = { ...바탕, SYNK_CLAUDE_BIN: bin, SYNK_CLAUDE_SUBS_DIR: 판값.subs, FAKE_CLAUDE_PLAN: JSON.stringify(계획),
     FAKE_CLAUDE_AUTH: JSON.stringify(인증), FAKE_CLAUDE_INIT: JSON.stringify(초기), FAKE_CLAUDE_USAGE: JSON.stringify(사용량), FAKE_CLAUDE_LOG: 판값.log, FAKE_CLAUDE_EMAIL: email,
     ANTHROPIC_API_KEY: 'sk-ant-should-not-pass', ANTHROPIC_AUTH_TOKEN: 'tok', ...환경 };
-  delete env.CLAUDE_CONFIG_DIR;
-  delete env.SYNK_CLAUDE_NO_ROTATE;
+  if (!고정유지) fs.rmSync(고정파일(판값), { force: true });
   fs.rmSync(판값.log, { force: true });
   const r = spawnSync(process.execPath, [워커, '--model', 'claude-haiku-test', ...인자], { input: 지시문, env, encoding: 'utf8' });
   const 모두 = fs.existsSync(판값.log) ? fs.readFileSync(판값.log, 'utf8').trim().split('\n').filter(Boolean).map(l => JSON.parse(l)) : [];
@@ -713,4 +718,561 @@ test('중복열쇠 · 끝코드는 조직을 알 때만 빼고, 확인하지 못
     assert.equal(끝코드([{ 이름: 'a', 종류: '한도' }, { 이름: 'b', 종류: '확인실패' }]), 1);
     assert.equal(끝코드([{ 이름: 'a', 종류: '권한' }]), 1);
   } finally { process.stderr.write = 쓰기; }
+});
+
+// ── 고정 계정 유지(2026-12-04) ──
+const 보드쓰기 = (판값, rows) => fs.writeFileSync(path.join(판값.subs, 'board.json'), JSON.stringify({ rows }));
+const 세계정 = () => ({ rows: [줄('claude-aaa', 'aaa@example.com', 10), 줄('claude-bbb', 'bbb@example.com', 20), 줄('claude-ccc', 'ccc@example.com', 30)], 폴더들: ['claude-aaa', 'claude-bbb', 'claude-ccc'] });
+const 고정읽기 = 판값 => require(워커).고정계정읽기(고정파일(판값));
+const 고정별칭 = 판값 => 고정읽기(판값)?.alias;
+// SQLite 파일 머리에는 늘 0x40('@') 바이트가 있어 '@' 한 글자는 저장된 칸 값에서, 이메일 조각은 파일 전체에서 찾는다.
+const 이메일없음 = (파일, 도메인) => {
+  const db = new DatabaseSync(파일);
+  try { for (const 행 of db.prepare('SELECT * FROM active_pin').all()) assert.ok(!Object.values(행).join('\n').includes('@'), '고정 행에 전체 이메일이 있다'); } finally { db.close(); }
+  const 글 = fs.readFileSync(파일).toString('latin1');
+  assert.ok(!글.includes(도메인), '고정 파일에 이메일이 있다');
+};
+// 같은 계정을 다시 고정하면 updatedAt만 바뀐다 — 그 밖의 값을 견준다.
+const 고정값 = 판값 => { const { updatedAt, ...나머지 } = 고정읽기(판값); return 나머지; };
+
+test('고정 · 남은 한도가 가장 높은 계정을 고정하고, 보드 숫자가 바뀌어도 그 계정을 계속 1순위로 쓴다', t => {
+  const 판값 = 판(t, 두계정());
+  const 첫 = 돌리기(판값, { 계획: {} });
+  assert.equal(첫.code, 0, 첫.stderr);
+  assert.deepEqual(첫.부름.map(c => c.누구), ['claude-aaa']);
+  assert.match(첫.stderr, /고정 계정 설정: aaa/);
+  이메일없음(고정파일(판값), 'example.com');
+  const 값 = 고정읽기(판값);
+  assert.equal(값.version, 1);
+  assert.equal(값.kind, 'dir');
+  assert.equal(값.alias, 'aaa');
+  assert.match(값.subHash, /^[0-9a-f]{64}$/);
+
+  보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 75), 줄('claude-bbb', 'bbb@example.com', 20)]);
+  const 둘 = 돌리기(판값, { 계획: {}, 고정유지: true });
+  assert.equal(둘.code, 0, 둘.stderr);
+  assert.deepEqual(둘.부름.map(c => c.누구), ['claude-aaa']);
+  assert.match(둘.stderr, /고정 계정 유지: aaa \(한도 다 닳을 때까지 계속 사용\)/);
+  assert.match(둘.stderr, /계정 차례: aaa\(보드 75%\) → bbb\(보드 20%\) → 기본\(base\)/);
+  assert.ok(!/고정 계정 설정/.test(둘.stderr), 둘.stderr);
+  assert.equal(고정별칭(판값), 'aaa');
+});
+
+test('고정 · 고정 계정이 실시간 한도나 실행 중 한도로 막히면 곧바로 다음 계정을 새로 고정해 계속 쓴다', t => {
+  const 판값 = 판(t, 세계정());
+  돌리기(판값, { 계획: {} });
+  assert.equal(고정별칭(판값), 'aaa');
+
+  // 실시간 get_usage 100% → bbb로 넘어가 bbb를 고정한다.
+  // 기본 로그인(base)은 폴더 없는 보드 줄에서 90%를 받아 맨 뒤에 둔다.
+  const 기본줄 = 줄('claude-zzz', 'base@example.com', 90);
+  보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 50), 줄('claude-bbb', 'bbb@example.com', 60), 줄('claude-ccc', 'ccc@example.com', 70), 기본줄]);
+  const 둘 = 돌리기(판값, { 계획: {}, 사용량: { 'claude-aaa': { seven_day: 소진창() } }, 고정유지: true });
+  assert.equal(둘.code, 0, 둘.stderr);
+  assert.deepEqual(둘.부름.map(c => c.누구), ['claude-bbb']);
+  assert.match(둘.stderr, /고정 계정 설정: bbb/);
+  assert.equal(고정별칭(판값), 'bbb');
+
+  // ccc가 보드 5%여도 고정된 bbb(60%)를 계속 쓴다.
+  보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 50), 줄('claude-bbb', 'bbb@example.com', 60), 줄('claude-ccc', 'ccc@example.com', 5), 기본줄]);
+  const 셋 = 돌리기(판값, { 계획: {}, 고정유지: true });
+  assert.equal(셋.code, 0, 셋.stderr);
+  assert.deepEqual(셋.부름.map(c => c.누구), ['claude-bbb']);
+  assert.match(셋.stderr, /고정 계정 유지: bbb/);
+
+  // 실행 중 한도도 같다 — bbb가 한도면 남은 한도가 가장 높은 ccc를 새로 고정한다.
+  const 넷 = 돌리기(판값, { 계획: { 'claude-bbb': 'limit' }, 고정유지: true });
+  assert.equal(넷.code, 0, 넷.stderr);
+  assert.deepEqual(넷.부름.map(c => c.누구), ['claude-bbb', 'claude-ccc']);
+  assert.equal(고정별칭(판값), 'ccc');
+});
+
+test('고정 · 일시 확인실패나 권한 오류로 아무 계정도 못 돌아도 고정 파일은 그대로 남는다', t => {
+  const 판값 = 판(t, 두계정());
+  돌리기(판값, { 계획: {} });
+  const 처음 = 고정값(판값);
+  const 모름 = { extra_usage: null };
+  const 확인실패 = 돌리기(판값, { 계획: {}, 사용량: { 'claude-aaa': 모름, 'claude-bbb': 모름, default: 모름 }, 고정유지: true });
+  assert.equal(확인실패.code, 1, 확인실패.stderr);
+  assert.equal(확인실패.부름.length, 0);
+  assert.deepEqual(고정값(판값), 처음);
+
+  const 권한 = 돌리기(판값, { 계획: {}, 고정유지: true,
+    초기: { 'claude-aaa': { top: { current_permission_mode: 'plan' } }, 'claude-bbb': { top: { current_permission_mode: 'plan' } }, default: { top: { current_permission_mode: 'plan' } } } });
+  assert.equal(권한.code, 1, 권한.stderr);
+  assert.deepEqual(고정값(판값), 처음);
+
+  // 한도 아닌 실행 오류도 고정을 지우지 않는다.
+  const 오류 = 돌리기(판값, { 계획: { 'claude-aaa': 'error' }, 고정유지: true });
+  assert.equal(오류.code, 5, 오류.stderr);
+  assert.deepEqual(고정값(판값), 처음);
+});
+
+test('고정 · 고정된 폴더에 다른 email이나 다른 조직이 다시 로그인됐으면 낡은 고정을 무시하고 새로 고른다', t => {
+  for (const 바뀜 of [{ email: 'zzz@example.com' }, { orgId: 'org-other' }]) {
+    const 판값 = 판(t, 두계정());
+    돌리기(판값, { 계획: {} });
+    assert.equal(고정별칭(판값), 'aaa');
+    보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 75), 줄('claude-bbb', 'bbb@example.com', 20)]);
+    const r = 돌리기(판값, { 계획: {}, 인증: { 'claude-aaa': 바뀜 }, 고정유지: true });
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(r.부름.map(c => c.누구), ['claude-bbb'], JSON.stringify(바뀜));
+    assert.ok(!/고정 계정 유지/.test(r.stderr), r.stderr);
+    assert.equal(고정별칭(판값), 'bbb');
+  }
+});
+
+test('고정 · --resume · SYNK_CLAUDE_NO_ROTATE=1 · --100포함 실행은 고정 파일을 바꾸거나 지우지 않는다', t => {
+  const 판값 = 판(t, 두계정());
+  돌리기(판값, { 계획: {} });
+  const 처음 = fs.readFileSync(고정파일(판값));
+  보드쓰기(판값, [줄('claude-aaa', 'aaa@example.com', 75), 줄('claude-bbb', 'bbb@example.com', 20)]);
+
+  const 세션폴더 = path.join(판값.subs, 'accounts', 'claude-bbb', 'projects', 'p');
+  fs.mkdirSync(세션폴더, { recursive: true });
+  fs.writeFileSync(path.join(세션폴더, 'sess-7.jsonl'), '{}\n');
+  const 재개 = 돌리기(판값, { 계획: {}, 인자: ['--', '--resume', 'sess-7'], 고정유지: true });
+  assert.equal(재개.code, 0, 재개.stderr);
+  assert.deepEqual(재개.부름.map(c => c.누구), ['claude-bbb']);
+  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+
+  const 끔 = 돌리기(판값, { 계획: { default: 'limit' }, 환경: { SYNK_CLAUDE_NO_ROTATE: '1' }, 고정유지: true });
+  assert.equal(끔.code, 3, 끔.stderr);
+  assert.deepEqual(끔.부름.map(c => c.누구), ['default']);
+  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+
+  // --100포함은 고정을 따르지 않고(보드 순서), 고정 계정이 한도로 막혀도 지우지 않는다.
+  const 포함 = 돌리기(판값, { 계획: { 'claude-bbb': 'limit', 'claude-aaa': 'limit' }, 인자: ['--100포함'], 고정유지: true });
+  assert.equal(포함.code, 0, 포함.stderr);
+  assert.deepEqual(포함.부름.map(c => c.누구), ['claude-bbb', 'default']);
+  assert.ok(!/고정 계정/.test(포함.stderr), 포함.stderr);
+  const 포함2 = 돌리기(판값, { 계획: { 'claude-bbb': 'limit', default: 'limit', 'claude-aaa': 'limit' }, 인자: ['--100포함'], 고정유지: true });
+  assert.equal(포함2.code, 3, 포함2.stderr);
+  assert.deepEqual(fs.readFileSync(고정파일(판값)), 처음);
+});
+
+test('고정 · 고정계정지우기는 디스크의 고정이 이미 다른 계정으로 바뀌었으면 지우지 않는다 · 고정파일경로', t => {
+  const { 고정계정저장, 고정계정지우기, 고정계정읽기, 고정파일경로, 계정지문 } = require(워커);
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-pin-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  for (const f of ['a', 'b']) fs.mkdirSync(path.join(뿌리, f));
+  const 파일 = path.join(뿌리, '속', 'active.sqlite');
+  const A = { 이름: 'a', configDir: path.join(뿌리, 'a'), folder: 'a', email: 'a@x.com', orgId: 'o1', orgName: null };
+  const B = { 이름: 'b', configDir: path.join(뿌리, 'b'), folder: 'b', email: 'b@x.com', orgId: 'o2', orgName: null };
+  assert.equal(고정계정저장(파일, A), true);
+  assert.equal(고정계정저장(파일, B), false, '다른 계정의 고정을 덮어썼다');
+  assert.equal(고정계정읽기(파일).alias, 'a');
+  assert.equal(고정계정지우기(파일, A), true);
+  assert.equal(고정계정저장(파일, B), true); // 다른 워커가 B로 옮겼다
+  assert.equal(고정계정지우기(파일, A), false);
+  assert.equal(고정계정읽기(파일).alias, 'b');
+  assert.equal(고정계정읽기(파일).subHash, 계정지문(B));
+  이메일없음(파일, 'x.com');
+  assert.deepEqual(fs.readdirSync(path.dirname(파일)), ['active.sqlite'], '임시 파일이 남았다');
+  assert.equal(고정계정지우기(파일, B), true);
+  assert.equal(고정계정읽기(파일), null);
+
+  // 다른 version 행 · 표 없는 DB · 깨진 파일은 null
+  assert.equal(고정계정저장(파일, A), true);
+  const db = new DatabaseSync(파일);
+  db.exec('UPDATE active_pin SET version = 2');
+  db.close();
+  assert.equal(고정계정읽기(파일), null);
+  fs.writeFileSync(파일, '');
+  assert.equal(고정계정읽기(파일), null);
+  fs.writeFileSync(파일, 'not-a-db');
+  assert.equal(고정계정읽기(파일), null);
+
+  assert.equal(고정파일경로({ SYNK_OPUS_WORKER_STATE: 'x/y.json', NODE_TEST_CONTEXT: '1' }), path.resolve('x/y.json'));
+  assert.equal(고정파일경로({ NODE_TEST_CONTEXT: '1' }), null);
+  assert.equal(고정파일경로({ NODE_TEST_CONTEXT: '1', SYNK_CLAUDE_SUBS_DIR: 뿌리 }), path.join(뿌리, 'opus-worker-active.sqlite'));
+  assert.equal(고정파일경로({ SYNK_CLAUDE_NO_ROTATE: '1', SYNK_OPUS_WORKER_STATE: 'x.json' }), null);
+  assert.equal(계정지문({ email: 'A@x.com', orgId: null, orgName: null }), 계정지문({ email: 'a@x.com' }));
+  assert.equal(계정지문({}), null);
+});
+
+test('고정 P1-1 · 고정 계정이 일시 확인실패 · 권한으로만 건너뛰어지면 다음 계정이 성공해도 고정은 그대로다', t => {
+  const 판값 = 판(t, 두계정());
+  돌리기(판값, { 계획: {} });
+  const 처음 = 고정값(판값);
+  assert.equal(처음.alias, 'aaa');
+  for (const 일시 of [
+    { 사용량: { 'claude-aaa': { __한도없음: true } } }, // get_usage의 rate_limits_available: false
+    { 초기: { 'claude-aaa': { top: { current_permission_mode: 'plan' } } } },
+    { 인증: { 'claude-aaa': { __raw: 'not json' } } }, // 처음 auth status부터 읽지 못함
+  ]) {
+    const r = 돌리기(판값, { 계획: {}, 고정유지: true, ...일시 });
+    assert.equal(r.code, 0, r.stderr);
+    assert.deepEqual(r.부름.map(c => c.누구), ['claude-bbb'], JSON.stringify(일시));
+    assert.deepEqual(고정값(판값), 처음, JSON.stringify(일시));
+    assert.ok(!/고정 계정 설정/.test(r.stderr), r.stderr);
+  }
+  // 고정 폴더가 사라졌으면 낡은 고정을 비우고 새로 고정한다.
+  fs.rmSync(path.join(판값.subs, 'accounts', 'claude-aaa'), { recursive: true });
+  const 사라짐 = 돌리기(판값, { 계획: {}, 고정유지: true });
+  assert.equal(사라짐.code, 0, 사라짐.stderr);
+  assert.equal(고정별칭(판값), 'bbb');
+});
+
+test('고정 P1-2 · 저장 · 지우기는 다른 프로세스의 트랜잭션을 기다렸다가 다시 견주고, 강제 종료된 잠금은 바로 풀린다', async t => {
+  const { 고정계정저장, 고정계정지우기, 고정계정읽기 } = require(워커);
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-lock-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  for (const f of ['a', 'b']) fs.mkdirSync(path.join(뿌리, f));
+  const 파일 = path.join(뿌리, 'active.sqlite');
+  const A = { 이름: 'a', configDir: path.join(뿌리, 'a'), folder: 'a', email: 'a@x.com', orgId: 'o1', orgName: null };
+  const B = { 이름: 'b', configDir: path.join(뿌리, 'b'), folder: 'b', email: 'b@x.com', orgId: 'o2', orgName: null };
+  const 비우기 = () => { for (const 계정 of [A, B]) 고정계정지우기(파일, 계정); assert.equal(고정계정읽기(파일), null); };
+
+  // 다른 프로세스가 쓰기 트랜잭션을 잡고 고정을 B로 바꾼다. ms가 0이면 커밋하지 않고 죽을 때까지 쥔다.
+  const 잡기 = ms => new Promise((resolve, reject) => {
+    const 코드 = `const { DatabaseSync } = require('node:sqlite'); const [f, dir, hash, ms] = process.argv.slice(1);
+      const db = new DatabaseSync(f); db.exec('PRAGMA busy_timeout = 3000'); db.exec('BEGIN IMMEDIATE');
+      db.prepare("UPDATE active_pin SET config_dir = ?, alias = 'b', sub_hash = ?").run(dir, hash);
+      process.stdout.write('잡음');
+      if (+ms) setTimeout(() => { db.exec('COMMIT'); db.close(); }, +ms); else setInterval(() => db.isOpen, 1000);`;
+    const c = spawn(process.execPath, ['-e', 코드, 파일, B.configDir, require(워커).계정지문(B), String(ms)], { stdio: ['ignore', 'pipe', 'inherit'] });
+    const 끝남 = new Promise(끝 => c.on('close', 끝));
+    t.after(() => c.kill('SIGKILL'));
+    c.on('error', reject);
+    c.stdout.once('data', () => resolve({ c, 끝남 }));
+    끝남.then(code => reject(new Error(`잠그기 전에 끝났다(${code})`)));
+  });
+
+  // 1) 500ms 뒤 B로 커밋된다 — 기다렸다가 바뀐 고정을 보고 물러서야 한다.
+  for (const 할일 of [() => 고정계정지우기(파일, A), () => 고정계정저장(파일, A)]) {
+    비우기();
+    assert.equal(고정계정저장(파일, A), true);
+    const { 끝남 } = await 잡기(500);
+    assert.equal(할일(), false);
+    assert.equal(고정계정읽기(파일).alias, 'b', '다른 워커의 새 고정을 건드렸다');
+    assert.equal(await 끝남, 0);
+  }
+
+  // 2) 커밋하지 않은 채 강제 종료되면 잠금이 풀리고 쓰던 값은 되돌려진다.
+  for (const 할일 of [() => 고정계정저장(파일, A), () => 고정계정지우기(파일, A)]) {
+    비우기();
+    assert.equal(고정계정저장(파일, A), true);
+    const { c, 끝남 } = await 잡기(0);
+    c.kill('SIGKILL');
+    await 끝남;
+    const 시작 = Date.now();
+    assert.equal(할일(), true);
+    assert.ok(Date.now() - 시작 < 2000, '죽은 프로세스의 잠금을 기다렸다');
+  }
+  assert.equal(고정계정읽기(파일), null);
+
+  // 3) 3초 넘게 쥐고 있으면 경고만 남기고 false — 기존 고정은 그대로다.
+  assert.equal(고정계정저장(파일, A), true);
+  const { c, 끝남 } = await 잡기(0);
+  const 쓰기 = process.stderr.write;
+  let 경고 = '';
+  process.stderr.write = s => { 경고 += s; return true; };
+  try {
+    assert.equal(고정계정지우기(파일, A), false);
+    assert.equal(고정계정저장(파일, A), false);
+  } finally { process.stderr.write = 쓰기; }
+  assert.equal(경고.match(/고정 계정을 바꾸지 못했다\(database is locked\)/g)?.length, 2, 경고);
+  assert.equal(고정계정읽기(파일).alias, 'a');
+  c.kill('SIGKILL');
+  await 끝남;
+  assert.equal(고정계정읽기(파일).alias, 'a');
+  assert.deepEqual(fs.readdirSync(뿌리).filter(f => /-(?:wal|shm)$|\.lock$/.test(f)), []);
+
+  // 4) 깨진 파일에는 쓰지 못해도 죽지 않는다.
+  const 깨짐 = path.join(뿌리, 'broken.sqlite');
+  fs.writeFileSync(깨짐, 'not-a-db');
+  assert.equal(고정계정읽기(깨짐), null);
+  process.stderr.write = () => true;
+  try { assert.equal(고정계정저장(깨짐, A), false); } finally { process.stderr.write = 쓰기; }
+});
+
+test('고정 P2 · 지시문을 쓰기 직전에 자식이 끝나거나 stdin이 닫히면 보낸 것으로 치지 않고 고정하지 않는다', t => {
+  const 판값 = 판(t, 두계정());
+  const 종료 = 돌리기(판값, { 계획: { 'claude-aaa': 'reauth-exit', 'claude-bbb': 'reauth-exit', default: 'reauth-exit' },
+    인증: { 'claude-aaa': [{}, { __지연: 300 }], 'claude-bbb': [{}, { __지연: 300 }], default: [{}, { __지연: 300 }] } });
+  assert.equal(종료.code, 1, 종료.stderr);
+  assert.equal(종료.부름.length, 0);
+  assert.equal(고정읽기(판값), null);
+
+  // 재인증이 끝나는 순간 실행 자식의 stdin을 닫는다(지시문을 쓰기 바로 앞).
+  const 끼움 = path.join(path.dirname(판값.bin), 'close-stdin.cjs');
+  fs.writeFileSync(끼움, `const cp = require('child_process'); const 원래 = cp.spawn; let 실행자식 = null;
+cp.spawn = (c, a, o) => { const 자식 = 원래(c, a, o); if (a.includes('--input-format')) 실행자식 = 자식; else if (a.includes('auth')) 자식.on('close', () => 실행자식.stdin.destroy()); return 자식; };\n`);
+  const 닫힘 = 돌리기(판값, { 계획: {}, 환경: { NODE_OPTIONS: `--require "${끼움.replace(/\\/g, '/')}"` } });
+  assert.equal(닫힘.code, 1, 닫힘.stderr);
+  assert.equal(닫힘.부름.length, 0);
+  assert.match(닫힘.stderr, /계정 aaa 건너뜀 · 지시문을 보내기 전 확인실패\(지시문을 보내기 전에 stdin이 닫혔다\)/);
+  assert.ok(!/고정 계정 설정/.test(닫힘.stderr), 닫힘.stderr);
+  assert.equal(고정읽기(판값), null);
+});
+
+test('고정 r5 · 같은 계정이 새로 고정된 세대(pinId)는 앞 세대 스냅샷으로 지우지 못하고, 예전 JSON 경로는 SQLite로 옮긴다', t => {
+  const { 고정계정저장, 고정계정읽기, 고정계정지우기, 계정지문 } = require(워커);
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-r5-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 파일 = path.join(뿌리, 'active.sqlite');
+  const A = { 이름: 'a', configDir: path.join(뿌리, 'a'), folder: 'a', email: 'a@x.com', orgId: 'o1', orgName: null };
+
+  // 1) 세대(pinId): A가 고정(1세대) → 지워지고 같은 A가 다시 고정(2세대) → 1세대 스냅샷으로는 2세대를 지울 수 없다.
+  assert.equal(고정계정저장(파일, A), true);
+  const 세대1 = 고정계정읽기(파일);
+  assert.ok(세대1 && typeof 세대1.pinId === 'string' && 세대1.pinId.length > 0);
+  assert.equal(고정계정지우기(파일, A, { 앞고정: 세대1 }), true);
+  assert.equal(고정계정저장(파일, A), true);
+  const 세대2 = 고정계정읽기(파일);
+  assert.notEqual(세대2.pinId, 세대1.pinId);
+  assert.equal(고정계정지우기(파일, A, { 앞고정: 세대1 }), false);
+  assert.equal(고정계정읽기(파일).pinId, 세대2.pinId);
+
+  // 2) SYNK_OPUS_WORKER_STATE가 예전 JSON 파일을 가리키면 원본은 그대로 두고 옆 .sqlite에 옮겨 쓴다.
+  const 옛파일 = path.join(뿌리, 'legacy-active.json');
+  const 원본 = 옛JSON쓰기(옛파일, A);
+  const 읽음 = 고정계정읽기(옛파일);
+  assert.equal(읽음.alias, 'a');
+  assert.equal(fs.existsSync(`${옛파일}.sqlite`), false, '읽기만 했는데 DB를 만들었다');
+  assert.equal(고정계정저장(옛파일, A), true);
+  assert.equal(고정계정읽기(옛파일).pinId, 읽음.pinId);
+  assert.deepEqual(fs.readFileSync(옛파일), 원본);
+  assert.equal(fs.readFileSync(`${옛파일}.sqlite`).subarray(0, 15).toString('ascii'), 'SQLite format 3');
+  assert.deepEqual(fs.readdirSync(뿌리).sort(), ['active.sqlite', 'legacy-active.json', 'legacy-active.json.sqlite']);
+
+  // 3) 옮긴 뒤에는 옆 DB가 정본이다 — 지운 고정이 원본 JSON에서 되살아나지 않는다.
+  assert.equal(고정계정지우기(옛파일, A, { 앞고정: 읽음 }), true);
+  assert.equal(고정계정읽기(옛파일), null);
+  fs.writeFileSync(`${옛파일}.sqlite`, ''); // 만들다 죽은 0바이트 파일이면 아직 옮기지 않은 것이다
+  assert.deepEqual(고정계정읽기(옛파일), 읽음);
+  fs.writeFileSync(`${옛파일}.sqlite`, 'not-a-db');
+  assert.equal(고정계정읽기(옛파일), null);
+
+  // 4) 없는 파일을 지우려 해도 빈 DB를 만들지 않는다.
+  const 없음 = path.join(뿌리, 'none.sqlite');
+  assert.equal(고정계정지우기(없음, A), false);
+  assert.equal(fs.existsSync(없음), false);
+});
+
+// ── 6차 독립 검수 회귀 ──
+function 옛JSON쓰기(파일, 계정, 덮기 = {}) {
+  fs.writeFileSync(파일, JSON.stringify({ version: 1, kind: 'dir', configDir: 계정.configDir, alias: 계정.이름, subHash: require(워커).계정지문(계정), updatedAt: '2026-12-04T00:00:00.000Z', ...덮기 }));
+  return fs.readFileSync(파일);
+}
+function 고정방(t, 이름들 = ['a', 'b']) {
+  const 뿌리 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-r6-'));
+  t.after(() => fs.rmSync(뿌리, { recursive: true, force: true }));
+  const 계정들 = 이름들.map((n, i) => {
+    const configDir = path.join(뿌리, n);
+    fs.mkdirSync(configDir);
+    return { 이름: n, configDir, folder: n, email: `${n}@x.com`, orgId: `o${i}`, orgName: null };
+  });
+  return { 뿌리, 계정들 };
+}
+/** 다른 워커 흉내 — 지금 고정을 지우고 같은 aaa를 새 세대로 고정하는 함수 글. 새 세대를 표식 파일에 남긴다. */
+function 재고정글(판값, 표식) {
+  const A = { 이름: 'aaa', configDir: path.join(판값.subs, 'accounts', 'claude-aaa'), folder: 'claude-aaa', email: 'aaa@example.com', orgId: 'org-claude-aaa', orgName: 'claude-aaa org' };
+  return `const 재고정 = () => { const fs = require('fs'), w = require(${JSON.stringify(워커)}); const f = ${JSON.stringify(고정파일(판값))}, A = ${JSON.stringify(A)};
+  const 앞 = w.고정계정읽기(f); const 지움 = w.고정계정지우기(f, A, { 앞고정: 앞 }); const 저장 = w.고정계정저장(f, A);
+  fs.writeFileSync(${JSON.stringify(표식)}, JSON.stringify({ 앞, 지움, 저장, 뒤: w.고정계정읽기(f) })); };\n`;
+}
+const 끼우기 = 파일 => ({ NODE_OPTIONS: `--require "${파일.replace(/\\/g, '/')}"` });
+
+test('고정 r6 P1-1 · 처음 검사를 하는 동안 새로 고정된 세대는 낡은 인증 실패 결과로 지우지 않는다', t => {
+  const 판값 = 판(t, 두계정());
+  돌리기(판값, { 계획: {} });
+  const 세대1 = 고정읽기(판값);
+  assert.equal(세대1.alias, 'aaa');
+  const 방 = path.dirname(판값.bin);
+  const 표식 = path.join(방, 'repin.json');
+  const 끼움 = path.join(방, 'repin-auth.cjs');
+  fs.writeFileSync(끼움, `${재고정글(판값, 표식)}
+if (process.argv.includes('auth') && require('path').basename(process.env.CLAUDE_CONFIG_DIR || '') === 'claude-aaa' && !require('fs').existsSync(${JSON.stringify(표식)})) 재고정();\n`);
+  const r = 돌리기(판값, { 계획: {}, 인증: { 'claude-aaa': { loggedIn: false } }, 환경: 끼우기(끼움), 고정유지: true });
+  const 표 = JSON.parse(fs.readFileSync(표식, 'utf8'));
+  assert.equal(표.앞.pinId, 세대1.pinId);
+  assert.ok(표.지움 && 표.저장);
+  assert.notEqual(표.뒤.pinId, 세대1.pinId);
+  assert.equal(r.code, 0, r.stderr);
+  assert.ok(!r.부름.some(c => c.누구 === 'claude-aaa'));
+  assert.deepEqual(고정읽기(판값), 표.뒤, '새 세대 고정을 지우거나 바꿨다');
+  assert.ok(!/고정 계정 설정/.test(r.stderr), r.stderr);
+});
+
+test('고정 r6 P1-2 · 저장 직후 다른 워커가 같은 계정을 새 세대로 고정하면, 실행 중 한도여도 새 세대를 지우지 않는다', t => {
+  const 판값 = 판(t, 두계정());
+  const 방 = path.dirname(판값.bin);
+  const 표식 = path.join(방, 'repin.json');
+  const 다른워커 = path.join(방, 'repin-other.cjs');
+  const 끼움 = path.join(방, 'repin-commit.cjs');
+  fs.writeFileSync(다른워커, `${재고정글(판값, 표식)}재고정();\n`);
+  // 워커가 1세대를 커밋한 바로 그 순간(다음 줄이 돌기 전)에 다른 프로세스가 2세대로 갈아 끼운다.
+  fs.writeFileSync(끼움, `const { DatabaseSync } = require('node:sqlite'); const 원래 = DatabaseSync.prototype.exec; let 했음 = false;
+DatabaseSync.prototype.exec = function (sql) {
+  const r = 원래.call(this, sql);
+  if (sql === 'COMMIT' && !했음 && this.prepare("SELECT name FROM sqlite_master WHERE name = 'active_pin'").get() && this.prepare('SELECT 1 FROM active_pin').get()) {
+    했음 = true;
+    require('child_process').spawnSync(process.execPath, [${JSON.stringify(다른워커)}], { env: { ...process.env, NODE_OPTIONS: '' }, stdio: 'ignore' });
+  }
+  return r;
+};\n`);
+  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'limit' }, 환경: 끼우기(끼움) });
+  const 표 = JSON.parse(fs.readFileSync(표식, 'utf8'));
+  assert.equal(표.앞.alias, 'aaa');
+  assert.ok(표.지움 && 표.저장);
+  assert.notEqual(표.뒤.pinId, 표.앞.pinId);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.부름.map(c => c.누구), ['claude-aaa', 'claude-bbb']);
+  assert.match(r.stderr, /고정 계정 설정: aaa/);
+  assert.ok(!/고정 계정 설정: bbb/.test(r.stderr), r.stderr);
+  assert.deepEqual(고정읽기(판값), 표.뒤, '새 세대 고정을 지우거나 바꿨다');
+});
+
+test('고정 r6 P1-3 · 예전 JSON 고정에도 늘 같은 세대가 있고, 세대가 다르거나 빈 앞고정은 아무 고정도 지우지 못한다', t => {
+  const { 고정계정저장, 고정계정읽기, 고정계정지우기 } = require(워커);
+  const { 뿌리, 계정들: [A] } = 고정방(t);
+  for (const [이름, 덮기] of [['one.json', {}], ['no-date.json', { updatedAt: undefined }], ['default.json', { kind: 'default', configDir: null }]]) {
+    const 파일 = path.join(뿌리, 이름);
+    const 계정 = 덮기.kind === 'default' ? { ...A, configDir: null } : A;
+    const 원본 = 옛JSON쓰기(파일, A, 덮기);
+    const 앞 = 고정계정읽기(파일);
+    assert.match(앞.pinId, /^legacy-json:[0-9a-f]{24}$/);
+    assert.deepEqual(고정계정읽기(파일), 앞);
+    if (덮기.updatedAt === undefined && 'updatedAt' in 덮기) assert.equal(앞.updatedAt, '');
+
+    assert.equal(고정계정지우기(파일, 계정, { 앞고정: { ...앞, pinId: null } }), false);
+    assert.deepEqual(고정계정읽기(파일), 앞);
+    assert.equal(고정계정지우기(파일, 계정, { 앞고정: 앞 }), true);
+    assert.equal(고정계정읽기(파일), null);
+    assert.equal(고정계정저장(파일, 계정), true);
+    const 새 = 고정계정읽기(파일);
+    assert.notEqual(새.pinId, 앞.pinId);
+    for (const 앞고정 of [앞, { ...앞, pinId: null }, { ...새, pinId: null }, { ...새, pinId: '' }]) assert.equal(고정계정지우기(파일, 계정, { 앞고정 }), false);
+    assert.deepEqual(고정계정읽기(파일), 새);
+    assert.deepEqual(fs.readFileSync(파일), 원본);
+  }
+});
+
+test('고정 r6 P1-4 · 예전 JSON을 여러 프로세스가 동시에 옮겨도 새 고정이 옛 값으로 덮이지 않는다', async t => {
+  const { 고정계정저장, 고정계정읽기, 고정계정지우기, 계정지문 } = require(워커);
+  const { 뿌리, 계정들: [A, B, ...나머지] } = 고정방(t, ['a', 'b', 'c', 'd', 'e', 'f']);
+  const 띄우기 = (코드, 인자) => {
+    const c = spawn(process.execPath, ['-e', 코드, ...인자], { stdio: ['ignore', 'pipe', 'inherit'] });
+    t.after(() => c.kill('SIGKILL'));
+    let 글 = '';
+    c.stdout.on('data', d => { 글 += d; });
+    return { c, 끝남: new Promise((끝, 깨짐) => { c.on('error', 깨짐); c.on('close', code => 끝({ code, 글 })); }) };
+  };
+
+  // 1) 다른 프로세스가 옆 DB의 쓰기 잠금을 쥐고 B를 커밋하는 동안 저장 · 지우기를 시도한다.
+  for (const [이름, 할일] of [['save.json', (f) => 고정계정저장(f, A)], ['del.json', (f, 앞) => 고정계정지우기(f, A, { 앞고정: 앞 })]]) {
+    const 파일 = path.join(뿌리, 이름);
+    const 원본 = 옛JSON쓰기(파일, A);
+    const 앞 = 고정계정읽기(파일);
+    const { c, 끝남 } = 띄우기(`const { DatabaseSync } = require('node:sqlite'); const [f, dir, hash] = process.argv.slice(1);
+      const db = new DatabaseSync(f); db.exec('PRAGMA busy_timeout = 3000'); db.exec('BEGIN IMMEDIATE');
+      db.exec('CREATE TABLE active_pin (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, kind TEXT NOT NULL, config_dir TEXT, alias TEXT NOT NULL, sub_hash TEXT, pin_id TEXT NOT NULL, updated_at TEXT NOT NULL)');
+      db.prepare("INSERT INTO active_pin VALUES (1, 1, 'dir', ?, 'b', ?, 'gen-b', 'x')").run(dir, hash);
+      db.exec('PRAGMA user_version = 2'); process.stdout.write('잡음');
+      setTimeout(() => { db.exec('COMMIT'); db.close(); }, 500);`, [`${fs.realpathSync.native(파일)}.sqlite`, B.configDir, 계정지문(B)]);
+    await Promise.race([new Promise(끝 => c.stdout.once('data', 끝)), 끝남.then(({ code }) => { throw new Error(`잠그기 전에 끝났다(${code})`); })]);
+    assert.equal(할일(파일, 앞), false);
+    assert.equal(고정계정읽기(파일).pinId, 'gen-b');
+    assert.equal((await 끝남).code, 0);
+    assert.deepEqual(fs.readFileSync(파일), 원본);
+  }
+
+  // 2) 여섯 프로세스가 같은 스냅샷을 지우고 저마다 다른 계정을 고정하려 한다 — 지우기와 저장은 꼭 하나씩만 이긴다.
+  const 파일 = path.join(뿌리, 'race.json');
+  const 원본 = 옛JSON쓰기(파일, A);
+  const 앞 = 고정계정읽기(파일);
+  const 시작 = String(Date.now() + 1000);
+  const 결과들 = await Promise.all([A, B, ...나머지].map(계정 => 띄우기(`const w = require(process.argv[1]); const [f, 계정글, 시작, 앞글] = process.argv.slice(2); const 계정 = JSON.parse(계정글), 앞고정 = JSON.parse(앞글);
+    while (Date.now() < +시작);
+    const 지움 = w.고정계정지우기(f, 계정, { 앞고정 }); const 저장 = w.고정계정저장(f, 계정);
+    process.stdout.write(JSON.stringify({ 이름: 계정.이름, 지움, 저장 }));`, [워커, 파일, JSON.stringify(계정), 시작, JSON.stringify(앞)]).끝남));
+  for (const r of 결과들) assert.equal(r.code, 0);
+  const 값들 = 결과들.map(r => JSON.parse(r.글));
+  const 이긴저장 = 값들.filter(v => v.저장);
+  assert.equal(값들.filter(v => v.지움).length, 1, JSON.stringify(값들));
+  assert.equal(이긴저장.length, 1, JSON.stringify(값들));
+  assert.equal(고정계정읽기(파일).alias, 이긴저장[0].이름);
+  assert.ok(!고정계정읽기(파일).pinId.startsWith('legacy-'));
+  assert.deepEqual(fs.readFileSync(파일), 원본);
+  assert.deepEqual(fs.readdirSync(뿌리).filter(f => f.startsWith('race')).sort(), ['race.json', 'race.json.sqlite']);
+});
+
+test('고정 r6 P2 · pin_id 열이 없는 5차판 DB도 읽고 쓰며, 읽은 세대와 채운 세대가 같다', t => {
+  const { 고정계정저장, 고정계정읽기, 고정계정지우기, 계정지문 } = require(워커);
+  const { 뿌리, 계정들: [A, B] } = 고정방(t);
+  const 옛DB = (이름, 행있음) => {
+    const 파일 = path.join(뿌리, 이름);
+    const db = new DatabaseSync(파일);
+    db.exec('CREATE TABLE active_pin (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, kind TEXT NOT NULL, config_dir TEXT, alias TEXT NOT NULL, sub_hash TEXT, updated_at TEXT NOT NULL)');
+    if (행있음) db.prepare("INSERT INTO active_pin VALUES (1, 1, 'dir', ?, 'a', ?, '2026-12-04T00:00:00.000Z')").run(A.configDir, 계정지문(A));
+    db.close();
+    return 파일;
+  };
+  const 열어 = (파일, fn) => { const db = new DatabaseSync(파일); try { return fn(db); } finally { db.close(); } };
+  const 열있음 = 파일 => 열어(파일, db => db.prepare('PRAGMA table_info(active_pin)').all().some(c => c.name === 'pin_id'));
+
+  const 파일 = 옛DB('r5.sqlite', true);
+  const 앞 = 고정계정읽기(파일);
+  assert.match(앞.pinId, /^legacy-v1db:[0-9a-f]{24}$/);
+  assert.deepEqual(고정계정읽기(파일), 앞);
+  assert.equal(열있음(파일), false, '읽기만 했는데 표를 바꿨다');
+
+  assert.equal(고정계정저장(파일, B), false);
+  assert.equal(열있음(파일), true);
+  assert.equal(열어(파일, db => db.prepare('SELECT pin_id FROM active_pin').get().pin_id), 앞.pinId);
+  assert.deepEqual(고정계정읽기(파일), 앞);
+
+  assert.equal(고정계정지우기(파일, A, { 앞고정: 앞 }), true);
+  assert.equal(고정계정저장(파일, A), true);
+  const 새 = 고정계정읽기(파일);
+  assert.notEqual(새.pinId, 앞.pinId);
+  assert.equal(고정계정지우기(파일, A, { 앞고정: 앞 }), false);
+  assert.deepEqual(고정계정읽기(파일), 새);
+
+  // 열을 채우는 것과 지우는 것이 한 번에 일어나도(저장 없이 바로 지우기) 읽어 둔 세대로 지워진다.
+  const 바로 = 옛DB('r5-del.sqlite', true);
+  assert.equal(고정계정지우기(바로, A, { 앞고정: 고정계정읽기(바로) }), true);
+  assert.equal(고정계정읽기(바로), null);
+
+  const 빈 = 옛DB('r5-empty.sqlite', false);
+  assert.equal(고정계정읽기(빈), null);
+  assert.equal(고정계정저장(빈, B), true);
+  assert.equal(고정계정읽기(빈).alias, 'b');
+  assert.ok(고정계정읽기(빈).pinId);
+  assert.ok(!fs.readdirSync(뿌리).some(f => f.endsWith('.sqlite.sqlite')));
+});
+
+test('고정 r7 P1 · 저장 트랜잭션 직전에 다른 워커가 같은 계정을 새 세대로 고정해도, 실행 중 한도 때 새 세대를 지우지 않는다', t => {
+  const 판값 = 판(t, 두계정());
+  돌리기(판값, { 계획: {} });
+  const 세대1 = 고정읽기(판값);
+  assert.equal(세대1.alias, 'aaa');
+  const 방 = path.dirname(판값.bin);
+  const 표식 = path.join(방, 'repin-before-save.json');
+  const 다른워커 = path.join(방, 'repin-other-before.cjs');
+  const 끼움 = path.join(방, 'repin-before-begin.cjs');
+  fs.writeFileSync(다른워커, `${재고정글(판값, 표식)}재고정();\n`);
+  // 워커가 1세대를 읽고 지시문을 보낸 뒤, 저장 트랜잭션(BEGIN IMMEDIATE)이 시작되기 직전에 다른 프로세스가 2세대로 갈아 끼운다.
+  fs.writeFileSync(끼움, `const { DatabaseSync } = require('node:sqlite'); const 원래 = DatabaseSync.prototype.exec; let 했음 = false;
+DatabaseSync.prototype.exec = function (sql) {
+  if (sql === 'BEGIN IMMEDIATE' && !했음) {
+    했음 = true;
+    require('child_process').spawnSync(process.execPath, [${JSON.stringify(다른워커)}], { env: { ...process.env, NODE_OPTIONS: '' }, stdio: 'ignore' });
+  }
+  return 원래.call(this, sql);
+};
+`);
+  const r = 돌리기(판값, { 계획: { 'claude-aaa': 'limit' }, 환경: 끼우기(끼움), 고정유지: true });
+  const 표 = JSON.parse(fs.readFileSync(표식, 'utf8'));
+  assert.equal(표.앞.pinId, 세대1.pinId);
+  assert.ok(표.지움 && 표.저장);
+  assert.notEqual(표.뒤.pinId, 세대1.pinId);
+  assert.equal(r.code, 0, r.stderr);
+  assert.deepEqual(r.부름.map(c => c.누구), ['claude-aaa', 'claude-bbb']);
+  assert.ok(!/고정 계정 설정/.test(r.stderr), r.stderr);
+  const 남음 = 고정읽기(판값);
+  assert.ok(남음, '새 세대 고정을 지웠다');
+  assert.deepEqual({ ...남음, updatedAt: '' }, { ...표.뒤, updatedAt: '' }, '저장 직전 다른 워커가 만든 새 세대를 넘겨받아 지웠다');
 });

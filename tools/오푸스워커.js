@@ -40,16 +40,26 @@
  * - 종료 코드(반복 뒤 한 곳에서 가른다): 성공 0. 한도 아닌 실행 실패는 자식 코드(없으면 1)이고 다음 계정으로 넘기지 않는다.
  *   성공 없이 확인실패나 권한으로 건너뛴 계정이 하나라도 있으면(한도와 섞여도) 1. 걸린 계정이 모두 한도 · 종량제 · 인증(로그인)이면 3
  *   (처음 auth status에서 모두 걸려 돌릴 계정이 없는 경우 포함). 인자 오류 · 세션 문제는 2.
+ * - 고정 계정 유지: 지시문을 실제로 보낸 계정을 고정 파일에 적어 두고, 다음 실행부터는 보드 순서와 상관없이 그 계정을 맨 앞에 세운다
+ *   (남은 한도가 가장 높은 계정 하나를 다 닳을 때까지 쓴다). 고정 계정도 실시간 점검을 거치며, 한도 · 종량제 · 인증 · 로그인으로
+ *   확실히 막히면 고정을 비우고 곧바로 다음 후보(남은 한도 높은 순)로 넘어가 그 계정을 새로 고정한다. 확인실패 · 권한 · 한도 아닌
+ *   실행 오류는 고정을 건드리지 않으며, 그때 대신 돈 계정은 이번 실행만 맡고 고정을 덮어쓰지 않는다. 고정 파일은 SYNK_OPUS_WORKER_STATE, 없으면 <구독 폴더>/opus-worker-active.sqlite
+ *   (구독 폴더를 모르면 ~/.claude/opus-worker-active.sqlite)이고, 별칭 · 폴더 경로 · 계정 지문(sha256)만 적는다(전체 이메일 없음).
+ *   SYNK_OPUS_WORKER_STATE가 예전 JSON 파일이면 원본은 그대로 두고 옆의 <그 파일>.sqlite에 옮겨 쓴다.
+ *   --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1 실행은 고정 파일을 읽지도 쓰지도 지우지도 않는다.
  * - stderr의 계정 표시는 별칭(이메일 @ 앞이나 폴더 이름)만 쓴다.
  * - claude 실행 파일은 desktop/src/ai-subscriptions.cjs의 candidatePaths · commandFor로 찾는다(Windows npm 설치의 claude.cmd 포함).
- * - 시험용: SYNK_CLAUDE_BIN(claude 실행 파일, .js면 node로, .cmd/.bat면 cmd.exe로 띄운다), SYNK_CLAUDE_SUBS_DIR(구독 폴더).
+ * - 시험용: SYNK_CLAUDE_BIN(claude 실행 파일, .js면 node로, .cmd/.bat면 cmd.exe로 띄운다), SYNK_CLAUDE_SUBS_DIR(구독 폴더),
+ *   SYNK_OPUS_WORKER_STATE(고정 파일). node --test 안에서는 SYNK_CLAUDE_SUBS_DIR이 없으면 고정 파일을 쓰지 않는다.
  */
 
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const crypto = require('node:crypto');
 const { spawn, spawnSync } = require('child_process');
-const { 클로드구독계정조회, 보드줄찾기 } = require('./lib/클로드구독계정.js');
+const { DatabaseSync } = require('node:sqlite');
+const { 클로드구독계정조회, 보드줄찾기, 기본구독폴더 } = require('./lib/클로드구독계정.js');
 
 const 한도문구 = /(?:^Claude quota — |hit your (?:[\w-]+ )?limit|usage limit|rate[_ ]?limit|quota.*(?:exceeded|exhausted)|out of (?:usage|extra usage)|limit reached|429.*(?:quota|rate)|Claude.*한도|reached your .*limit|weekly limit|5-hour limit|Fable limit)/im;
 // 서비스 쪽 일시 제한은 계정 한도가 아니다 — 다른 계정으로 돌려도 똑같이 막히므로 한도로 세지 않는다.
@@ -265,11 +275,231 @@ const 사용률값 = a => (a.사용률 == null ? 50 : a.사용률);
 /** 보드에 주간이나 5시간이 100% 이상(초기화 전)으로 적혔나 — 순서에만 쓴다. */
 const 보드다씀 = a => (a.사용률 != null && a.사용률 >= 100) || (a.세션사용률 != null && a.세션사용률 >= 100);
 
-/** 계정 차례 — 구독 인증이 된 중복 없는 계정 전부. 보드 100% 후보는 뒤 묶음, 묶음 안에서는 보드 주간 사용률 오름차순. */
-function 계정차례(env = process.env, { 검사 = null } = {}) {
+/**
+ * 계정 차례 — 구독 인증이 된 중복 없는 계정 전부. 보드 100% 후보는 뒤 묶음, 묶음 안에서는 보드 주간 사용률 오름차순.
+ * 고정이 주어지고 그 계정이 차례에 있으면 보드 숫자와 상관없이 맨 앞으로 올린다(나머지는 남은 한도 높은 순 그대로).
+ */
+function 계정차례(env = process.env, { 검사 = null, 고정 = null } = {}) {
   const 모두 = (검사 || 계정검사(env)).filter(a => a.상태 === 'ok');
   const 줄세우기 = xs => xs.sort((x, y) => 사용률값(x) - 사용률값(y));
-  return [...줄세우기(모두.filter(a => !보드다씀(a))), ...줄세우기(모두.filter(보드다씀))];
+  const 차례 = [...줄세우기(모두.filter(a => !보드다씀(a))), ...줄세우기(모두.filter(보드다씀))];
+  if (!고정) return 차례;
+  const i = 차례.findIndex(a => 고정일치(고정, a));
+  if (i > 0) 차례.unshift(...차례.splice(i, 1));
+  return 차례;
+}
+
+// ── 고정 계정 유지 ── 한 계정을 한도가 다 닳을 때까지 쓴다.
+const 고정파일이름 = 'opus-worker-active.sqlite';
+
+/** 고정 파일 자리 — 끄면(SYNK_CLAUDE_NO_ROTATE=1) 또는 시험 중 구독 폴더를 모르면 null. */
+function 고정파일경로(env = process.env) {
+  if (env.SYNK_CLAUDE_NO_ROTATE === '1') return null;
+  if (env.SYNK_OPUS_WORKER_STATE) return path.resolve(env.SYNK_OPUS_WORKER_STATE);
+  if (env.NODE_TEST_CONTEXT) return env.SYNK_CLAUDE_SUBS_DIR ? path.join(env.SYNK_CLAUDE_SUBS_DIR, 고정파일이름) : null;
+  const subsDir = 기본구독폴더(env);
+  return subsDir ? path.join(subsDir, 고정파일이름) : path.join(os.homedir(), '.claude', 고정파일이름);
+}
+
+/** 계정 지문 — email · 조직 열쇠(없으면 email)의 sha256. 전체 이메일을 파일에 쓰지 않으려고 쓴다. */
+function 계정지문(계정) {
+  const 열쇠 = 중복열쇠(계정 || {});
+  if (열쇠) return crypto.createHash('sha256').update(열쇠).digest('hex');
+  if (계정?.email) return crypto.createHash('sha256').update(`email:${소문자(계정.email)}`).digest('hex');
+  return null;
+}
+
+/** 비교용 경로 — 실제 경로, Windows는 소문자. */
+function 실제경로(p) {
+  if (!p) return null;
+  try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
+}
+function 경로정규화(p) {
+  const r = 실제경로(p);
+  return r && process.platform === 'win32' ? r.toLowerCase() : r;
+}
+
+/** 고정 값과 계정이 같은 폴더(기본이면 기본)를 가리키는가. */
+function 고정자리일치(고정, 계정) {
+  if (!고정 || !계정) return false;
+  if (고정.kind === 'default') return 계정.configDir == null;
+  if (고정.kind === 'dir') return Boolean(고정.configDir && 계정.configDir && 경로정규화(고정.configDir) === 경로정규화(계정.configDir));
+  return false;
+}
+
+/** 고정 값과 계정이 같은가 — 같은 폴더(기본이면 기본)이고, 지문이 같아야 한다(한쪽만 지문이 있어도 다르다고 본다). */
+function 고정일치(고정, 계정) {
+  if (!고정자리일치(고정, 계정)) return false;
+  const 지문 = 계정지문(계정);
+  const 앞 = 고정.subHash || null;
+  if (앞 || 지문) return 앞 === 지문;
+  return true;
+}
+
+const 고정별칭 = 계정 => email앞(계정?.email) || (계정?.folder ? String(계정.folder) : '') || String(계정?.이름 || '').replace(/@.*$/, '') || '기본';
+
+const 고정대기ms = 3000;
+const 고정표만들기 = 'CREATE TABLE IF NOT EXISTS active_pin (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, kind TEXT NOT NULL, config_dir TEXT, alias TEXT NOT NULL, sub_hash TEXT, pin_id TEXT NOT NULL, updated_at TEXT NOT NULL)';
+const 고정고르기 = 'SELECT version, kind, config_dir, alias, sub_hash, pin_id, updated_at FROM active_pin WHERE id = 1';
+const SQLITE머리 = Buffer.from('SQLite format 3\0', 'ascii');
+
+const 옛고정고르기 = 'SELECT version, kind, config_dir, alias, sub_hash, updated_at FROM active_pin WHERE id = 1';
+const 고정이관판 = 2; // PRAGMA user_version — 예전 JSON을 옮겨 담은 뒤의 값
+
+/** 세대(pinId)가 없던 예전 고정에 붙이는 세대 — 내용에서만 만들므로 언제 누가 읽어도 같다. */
+function 옛고정세대(출처, 행) {
+  const 재료 = JSON.stringify([출처, 행.kind || '', 행.configDir || '', 행.subHash || '', 행.updatedAt || '']);
+  return `legacy-${출처}:${crypto.createHash('sha256').update(재료).digest('hex').slice(0, 24)}`;
+}
+
+/** DB 행을 고정 값으로 바꾼다. 옛출처를 주면(pin_id 열이 없던 표) 결정적 세대를 붙인다. 쓸 수 없는 행은 null. */
+function 고정행변환(r, { 옛출처 = null } = {}) {
+  if (!r || typeof r !== 'object' || r.version !== 1) return null;
+  const 기본자리 = r.kind === 'default' && r.config_dir == null;
+  const 폴더자리 = r.kind === 'dir' && typeof r.config_dir === 'string' && r.config_dir.trim();
+  if (!기본자리 && !폴더자리) return null;
+  const 행 = { version: 1, kind: r.kind, configDir: 기본자리 ? null : r.config_dir, alias: r.alias, subHash: r.sub_hash || null, pinId: r.pin_id, updatedAt: r.updated_at };
+  if (옛출처) 행.pinId = 옛고정세대(옛출처, 행);
+  return typeof 행.pinId === 'string' && 행.pinId ? 행 : null;
+}
+
+/** 예전 JSON 고정 파일(version 1)이면 파싱해 돌려준다. SQLite 파일이나 깨진 파일이면 null. */
+function 옛JSON읽기(파일) {
+  try {
+    const st = fs.statSync(파일);
+    if (!st.isFile() || st.size === 0 || st.size > 8192) return null;
+    const buf = fs.readFileSync(파일);
+    if (buf.length >= SQLITE머리.length && buf.subarray(0, SQLITE머리.length).equals(SQLITE머리)) return null;
+    const j = JSON.parse(buf.toString('utf8'));
+    if (!j || typeof j !== 'object' || j.version !== 1) return null;
+    const 기본자리 = j.kind === 'default' && j.configDir == null;
+    const 폴더자리 = j.kind === 'dir' && typeof j.configDir === 'string' && j.configDir.trim();
+    if (!기본자리 && !폴더자리) return null;
+    const 기본 = { version: 1, kind: j.kind, configDir: 기본자리 ? null : j.configDir, alias: String(j.alias || '기본'),
+      subHash: typeof j.subHash === 'string' && j.subHash ? j.subHash : null, updatedAt: typeof j.updatedAt === 'string' ? j.updatedAt : '' };
+    return { ...기본, pinId: 옛고정세대('json', 기본) };
+  } catch { return null; }
+}
+
+/**
+ * 실제로 여는 DB 자리. 파일이 예전 JSON이면 원본은 읽기만 하고 옆의 <실제 경로>.sqlite를 쓴다.
+ * 원본을 갈아 끼우지 않으므로 이관과 저장이 모두 그 DB의 쓰기 잠금 하나로 줄을 선다.
+ */
+function 고정DB자리(파일) {
+  const 옛 = 옛JSON읽기(파일);
+  return { db파일: 옛 ? `${실제경로(파일)}.sqlite` : 파일, 옛 };
+}
+
+const 고정표열들 = db => new Set(db.prepare('PRAGMA table_info(active_pin)').all().map(c => c.name));
+const 고정판 = db => db.prepare('PRAGMA user_version').get().user_version;
+
+/** 지금 고정 행. 트랜잭션 안에서 부른다. */
+function 고정행읽기(db) {
+  const 열들 = 고정표열들(db);
+  if (!열들.size) return null;
+  if (열들.has('pin_id')) return 고정행변환(db.prepare(고정고르기).get());
+  return 고정행변환(db.prepare(옛고정고르기).get(), { 옛출처: 'v1db' });
+}
+
+/** 표를 갖춘다. pin_id 열이 없던 표면 열을 더하고, 읽기만 한 워커가 본 것과 같은 세대를 채운다. BEGIN IMMEDIATE 안에서 부른다. */
+function 고정표갖추기(db) {
+  db.exec(고정표만들기);
+  if (고정표열들(db).has('pin_id')) return;
+  db.exec("ALTER TABLE active_pin ADD COLUMN pin_id TEXT NOT NULL DEFAULT ''");
+  const 옛행 = 고정행변환(db.prepare(옛고정고르기).get(), { 옛출처: 'v1db' });
+  if (옛행) db.prepare('UPDATE active_pin SET pin_id = ? WHERE id = 1').run(옛행.pinId);
+}
+
+/** 깨진 파일 · 표 없음 · 잠금 초과는 고정이 없는 것으로 본다. 예전 JSON 파일은 옆 DB로 옮겨지기 전까지만 읽는다. */
+function 고정계정읽기(파일) {
+  if (!파일 || !fs.existsSync(파일)) return null;
+  let db = null;
+  try {
+    const { db파일, 옛 } = 고정DB자리(파일);
+    if (옛 && !fs.existsSync(db파일)) return 옛;
+    db = new DatabaseSync(db파일);
+    db.exec(`PRAGMA busy_timeout = ${고정대기ms};`);
+    db.exec('BEGIN');
+    // user_version을 먼저 읽어 공유 잠금을 잡는다 — 뒤의 열 확인과 행 읽기가 같은 시점을 본다.
+    const 판 = 고정판(db);
+    const 결과 = 옛 && 판 < 고정이관판 ? 옛 : 고정행읽기(db);
+    db.exec('COMMIT');
+    return 결과;
+  } catch { return null; } finally { db?.close(); }
+}
+
+/**
+ * 쓰기 트랜잭션(BEGIN IMMEDIATE) 안에서 지금 고정을 읽어 fn(db, 지금)을 돌린다. 실패하면 되돌리고 경고 한 줄만 남기며 실패값을 낸다.
+ * 잠금은 OS 커널이 쥐므로 프로세스가 죽으면 저절로 풀린다. journal_mode는 기본 DELETE라 -wal · -shm이 남지 않는다.
+ */
+function 고정바꾸기(파일, fn, 실패값 = false) {
+  let db = null;
+  try {
+    const { db파일, 옛 } = 고정DB자리(파일);
+    fs.mkdirSync(path.dirname(db파일), { recursive: true });
+    db = new DatabaseSync(db파일);
+    db.exec(`PRAGMA busy_timeout = ${고정대기ms};`);
+    db.exec('BEGIN IMMEDIATE');
+    고정표갖추기(db);
+    if (옛 && 고정판(db) < 고정이관판) {
+      db.prepare('INSERT OR IGNORE INTO active_pin (id, version, kind, config_dir, alias, sub_hash, pin_id, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?)')
+        .run(옛.kind, 옛.configDir, 옛.alias, 옛.subHash, 옛.pinId, 옛.updatedAt);
+      db.exec(`PRAGMA user_version = ${고정이관판}`);
+    }
+    const 결과 = fn(db, 고정행읽기(db));
+    db.exec('COMMIT');
+    return 결과;
+  } catch (e) {
+    try { db?.exec('ROLLBACK'); } catch { /* 이미 되돌려졌다 */ }
+    process.stderr.write(`[오푸스워커] 고정 계정을 바꾸지 못했다(${e?.message || e}) · 고정은 그대로 두고 이번 실행은 그대로 간다\n`);
+    return 실패값;
+  } finally { db?.close(); }
+}
+
+/**
+ * 고정이 없거나 이미 같은 계정일 때만 적고, 같은 트랜잭션에서 적은 행을 { 새로, 고정 }으로 돌려준다(다른 계정이 고정돼 있으면 null).
+ * 새 고정마다 고유 pin_id를 매긴다. 저장 뒤 다시 읽으면 그 사이 다른 워커가 만든 세대를 가져올 수 있어 다시 읽지 않는다.
+ */
+function 고정계정저장결과(파일, 계정) {
+  if (!파일) return null;
+  return 고정바꾸기(파일, (db, 지금) => {
+    if (지금 && !고정일치(지금, 계정)) return null;
+    const 고정 = { version: 1, kind: 계정.configDir ? 'dir' : 'default', configDir: 계정.configDir ? 실제경로(계정.configDir) : null,
+      alias: 고정별칭(계정), subHash: 계정지문(계정), pinId: 지금 ? 지금.pinId : crypto.randomUUID(), updatedAt: new Date().toISOString() };
+    db.prepare('INSERT OR REPLACE INTO active_pin (id, version, kind, config_dir, alias, sub_hash, pin_id, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?)')
+      .run(고정.kind, 고정.configDir, 고정.alias, 고정.subHash, 고정.pinId, 고정.updatedAt);
+    return { 새로: !지금, 고정 };
+  }, null);
+}
+
+/** 고정을 적었으면 true(다른 계정이 고정돼 있거나 쓰지 못했으면 false). */
+function 고정계정저장(파일, 계정) {
+  return Boolean(고정계정저장결과(파일, 계정));
+}
+
+/** 고정이 아직 같은 계정(앞고정이 있으면 같은 pinId 세대까지)을 가리킬 때만 지운다(다른 워커가 새로 만든 고정은 보존). */
+function 고정계정지우기(파일, 계정, { 앞고정 = null } = {}) {
+  if (!파일 || !fs.existsSync(파일)) return false;
+  return 고정바꾸기(파일, (db, 지금) => {
+    if (!지금) return false;
+    const 같음 = 앞고정
+      ? Boolean(앞고정.pinId) && 지금.pinId === 앞고정.pinId && 고정자리일치(지금, 앞고정) && (지금.subHash || null) === (앞고정.subHash || null)
+      : 고정일치(지금, 계정);
+    if (!같음) return false;
+    db.exec('DELETE FROM active_pin WHERE id = 1');
+    return true;
+  });
+}
+
+/**
+ * 처음 검사 결과로 고정이 낡았는지 본다. 일시 확인실패는 낡은 것이 아니다.
+ * 후보가 없음(폴더 삭제 · 로그인 만료) · 확실한 로그인 풀림이나 비구독 · 같은 폴더에 다른 계정 · 다른 후보와 중복이면 낡았다.
+ */
+function 고정낡음(고정, 후보, 후보사유) {
+  // 후보 목록을 다 읽지 못했을 때는 폴더가 실제로 사라졌을 때만 낡은 것으로 본다.
+  if (!후보) return !(후보사유 && 고정.kind === 'dir' && fs.existsSync(고정.configDir));
+  if (후보.상태 === '인증') return 후보.인증종류 === '인증';
+  return 후보.상태 === '중복' || !고정일치(고정, 후보);
 }
 
 /** <설정 폴더>/projects 아래에서 <id>.jsonl을 찾는다(깊이 4까지). */
@@ -374,7 +604,7 @@ function 다시인증점검(다시, 계정) {
  * desktop/src/office-schema-turn.cjs와 같이 --input-format stream-json으로 띄워, 지시문을 보내기 전에 initialize → get_usage →
  * auth status 다시 보기를 차례로 확인한다. 어긋나면 지시문 없이 자식을 끄고 막힘을 채운다.
  */
-function 한번돌리기({ 계정, 지시문, 옵션, env }) {
+function 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 = null }) {
   return new Promise(resolve => {
     const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
     const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문보냄: false };
@@ -403,6 +633,13 @@ function 한번돌리기({ 계정, 지시문, 옵션, env }) {
     const 쓰기 = o => { try { child.stdin.write(`${JSON.stringify(o)}\n`); } catch { 막기('확인실패', 'stdin에 쓰지 못했다'); } };
     let 버퍼 = '';
     let 오류글 = '';
+    let 지시문쓰기시작 = false;
+    let 지시문쓰기오류 = false;
+    const 지시문확정 = () => {
+      if (상태.지시문보냄 || 지시문쓰기오류 || 상태.막힘) return;
+      상태.지시문보냄 = true;
+      if (지시문보냄직후) { try { 지시문보냄직후(); } catch { /* 고정 기록 실패로 실행을 막지 않는다 */ } }
+    };
     const 줄처리 = line => {
       if (!line.trim()) return;
       let m;
@@ -435,10 +672,21 @@ function 한번돌리기({ 계정, 지시문, 옵션, env }) {
             if (상태.막힘 || child.exitCode != null || child.signalCode != null || 종료됨) return; // 종료는 close가 마무리한다
             const 다시걸림 = 다시인증점검(다시, 계정);
             if (다시걸림) { 막기(다시걸림.종류, 다시걸림.사유); return; }
+            // 닫힌 stdin에 쓰면 예외 없이 사라지므로 먼저 본다(자식 종료는 위에서 걸렀다).
+            if (child.stdin.destroyed || child.stdin.writableEnded) { 막기('확인실패', '지시문을 보내기 전에 stdin이 닫혔다'); return; }
             기다림 = null;
-            상태.지시문보냄 = true;
-            try { child.stdin.end(`${JSON.stringify({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content: 지시문 } })}\n`); }
-            catch { 막기('확인실패', 'stdin에 지시문을 쓰지 못했다'); }
+            지시문쓰기시작 = true;
+            try {
+              child.stdin.write(`${JSON.stringify({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content: 지시문 } })}\n`, 'utf8', err => {
+                if (err) { 지시문쓰기오류 = true; 막기('확인실패', 'stdin에 지시문을 쓰지 못했다'); return; }
+                지시문확정();
+              });
+              child.stdin.end();
+            } catch {
+              지시문쓰기오류 = true;
+              막기('확인실패', 'stdin에 지시문을 쓰지 못했다');
+              return;
+            }
           });
         });
         return;
@@ -461,7 +709,9 @@ function 한번돌리기({ 계정, 지시문, 옵션, env }) {
     child.stdout.on('data', d => { 버퍼 += d; let i; while ((i = 버퍼.indexOf('\n')) >= 0) { 줄처리(버퍼.slice(0, i)); 버퍼 = 버퍼.slice(i + 1); } });
     child.stderr.setEncoding('utf8');
     child.stderr.on('data', d => { 오류글 += d; if (오류글.length > 20000) 오류글 = 오류글.slice(-20000); });
-    child.stdin.on('error', () => {});
+    child.stdin.on('error', () => {
+      if (지시문쓰기시작 && !상태.지시문보냄) { 지시문쓰기오류 = true; 막기('확인실패', 'stdin에 지시문을 쓰지 못했다'); }
+    });
     child.on('error', e => { 오류글 += `\n${e?.message || e}`; });
     child.on('close', code => {
       종료됨 = true;
@@ -520,6 +770,10 @@ async function 실행(argv, env = process.env) {
   const 원래 = 옵션.지시문 ? fs.readFileSync(옵션.지시문, 'utf8').replace(/^﻿/, '') : fs.readFileSync(0, 'utf8');
   if (!원래.trim()) throw new Error('지시문이 비었다');
   const cwd = 옵션.작업폴더 || process.cwd();
+  // 고정 계정 — --resume · --100포함 · SYNK_CLAUDE_NO_ROTATE=1에서는 읽지도 쓰지도 않는다.
+  // 계정 검사보다 먼저 읽는다. 검사하는 동안 다른 워커가 새로 고정한 세대를 낡은 검사 결과로 지우지 않기 위해서다.
+  const 고정파일 = (옵션.세션 || 옵션.소진포함) ? null : 고정파일경로(env);
+  let 고정 = 고정계정읽기(고정파일);
   const 검사 = 계정검사(env, { cwd });
   if (검사.후보사유) process.stderr.write(`[오푸스워커] 후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}\n`);
   for (const a of 검사.filter(x => x.상태 === '인증')) process.stderr.write(`[오푸스워커] 계정 ${a.이름} 건너뜀 · ${a.사유}\n`);
@@ -528,6 +782,11 @@ async function 실행(argv, env = process.env) {
 
   // 계정마다 끝난 종류를 모아 반복 뒤 한 곳에서 종료 코드를 가른다. 처음 auth status의 걸림도 함께 센다.
   const 걸림들 = [];
+  if (고정) {
+    const 후보 = 검사.find(a => 고정자리일치(고정, a));
+    // 로그인이 풀린 폴더는 email이 비어 고정일치가 거짓이 되므로 앞 고정 스냅샷으로 지운다.
+    if (고정낡음(고정, 후보, 검사.후보사유)) { 고정계정지우기(고정파일, 후보, { 앞고정: 고정 }); 고정 = null; }
+  }
   let 차례;
   if (옵션.세션) {
     const 가진들 = 검사.filter(a => 세션있음(a.configDir, 옵션.세션));
@@ -544,7 +803,8 @@ async function 실행(argv, env = process.env) {
     process.stderr.write(`[오푸스워커] 세션 ${옵션.세션} · 그 세션을 가진 계정 ${가진.이름}으로만 돈다\n`);
   } else {
     for (const a of 검사.filter(x => x.상태 === '인증')) 걸림들.push({ 이름: a.이름, 종류: a.인증종류 || '인증', 사유: a.사유 });
-    차례 = 계정차례(env, { 검사 });
+    차례 = 계정차례(env, { 검사, 고정 });
+    if (고정 && 차례.length && 고정일치(고정, 차례[0])) process.stderr.write(`[오푸스워커] 고정 계정 유지: ${차례[0].이름} (한도 다 닳을 때까지 계속 사용)\n`);
   }
   if (!차례.length) process.stderr.write('[오푸스워커] 돌릴 수 있는 구독 계정이 없다\n');
   else process.stderr.write(`[오푸스워커] 계정 차례: ${차례.map(표시).join(' → ')}\n`);
@@ -554,16 +814,29 @@ async function 실행(argv, env = process.env) {
     const 계정 = 차례[i];
     const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
     process.stderr.write(`[오푸스워커] ${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}\n`);
-    const r = await 한번돌리기({ 계정, 지시문, 옵션, env });
+    // 이 시도에서 내가 알고 있는 고정 세대(pinId) — 내가 새로 만든 세대(저장.새로)만 내 시도에 묶어, 저장 직전 다른 워커가 만든 같은 계정 세대는 넘겨받지 않는다.
+    let 시도고정 = 고정 && 고정일치(고정, 계정) ? 고정 : null;
+    const 지시문보냄직후 = 고정파일 ? () => {
+      const 저장 = 고정계정저장결과(고정파일, 계정);
+      if (저장?.새로) {
+        시도고정 = 저장.고정;
+        process.stderr.write(`[오푸스워커] 고정 계정 설정: ${계정.이름}\n`);
+      }
+    } : null;
+    // 확실한 막힘(한도 · 종량제 · 인증 · 로그인)에서만 고정을 비운다 — 비워졌을 때만 다음 후보가 새로 고정된다.
+    const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
+    const r = await 한번돌리기({ 계정, 지시문, 옵션, env, 지시문보냄직후 });
     if (r.session_id) process.stderr.write(`[오푸스워커] session_id ${r.session_id}\n`);
     if (r.막힘 && !r.지시문보냄) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${r.막힘}(${r.막힘사유})\n`);
       걸림들.push({ 이름: 계정.이름, 종류: r.막힘, 사유: r.막힘사유 });
+      고정비우기(r.막힘);
       continue;
     }
     if (r.막힘) {
       process.stderr.write(`[오푸스워커] 계정 ${계정.이름} 실행 중단 · ${r.막힘}(${r.막힘사유}) · 도구 호출 ${r.도구수}번${옵션.세션 ? '' : ' · 곧바로 다음 계정으로'}\n`);
       걸림들.push({ 이름: 계정.이름, 종류: r.막힘, 사유: r.막힘사유 });
+      고정비우기(r.막힘);
       if (r.도구수 > 0) 일했음 = true;
       if (r.도구수 > 0 && r.마지막글) 앞글 = r.마지막글;
       continue;
@@ -581,13 +854,14 @@ async function 실행(argv, env = process.env) {
     }
     process.stderr.write(`[오푸스워커] 계정 ${계정.이름} ${종류} 문제 · 도구 호출 ${r.도구수}번${옵션.세션 ? '' : ' · 곧바로 다음 계정으로'}\n`);
     걸림들.push({ 이름: 계정.이름, 종류, 사유: null });
+    고정비우기(종류);
     if (r.도구수 > 0) 일했음 = true;
     if (r.도구수 > 0 && r.마지막글) 앞글 = r.마지막글;
   }
   return 끝코드(걸림들, { 세션: 옵션.세션 });
 }
 
-module.exports = { 실행, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드 };
+module.exports = { 실행, 계정차례, 계정검사, 막힘종류, 이어하기머리말, 자식환경, 넘길인자검사, claude명령, 세션있음, 사용량점검, 초기화점검, 다시인증점검, 중복열쇠, 끝코드, 고정파일경로, 고정계정읽기, 고정계정저장, 고정계정지우기, 계정지문 };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
