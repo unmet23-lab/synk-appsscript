@@ -1449,6 +1449,16 @@
           "instagram": "게시/판본/UZ/원고_instagram.json",
           "telegram": "게시/판본/UZ/원고_telegram.json"
         }
+      },
+      "KH": {
+        "언어": "km",
+        "파일": "게시/판본/KH/video.mp4",
+        "표지": "게시/판본/KH/cover.png",
+        "글": "게시/판본/KH/글.json",
+        "원고": {
+          "facebook": "게시/판본/KH/원고_facebook.json",
+          "tiktok": "게시/판본/KH/원고_tiktok.json"
+        }
       }
     }
   }

@@ -99,8 +99,8 @@
     {
       "id": "means.7",
       "칸": "뜻",
-      "글": "Inom!",
-      "원문": "마셔!",
+      "글": "Heto!",
+      "원문": "자, 여기!",
       "초": [
         0.3,
         1.55
@@ -185,8 +185,8 @@
     {
       "id": "ngPill",
       "칸": "진행",
-      "글": "Bastos sa\nnakatatanda",
-      "원문": "윗사람에게\n무례하다",
+      "글": "Hindi magalang\nsa nakatatanda",
+      "원문": "윗사람에게\n공손하지 않다",
       "초": [
         3.68,
         5.2
@@ -330,8 +330,8 @@
     {
       "id": "means.2",
       "칸": "뜻",
-      "글": "Sa susunod na lang po",
-      "원문": "다음에 할게요(높임)",
+      "글": "Saka na lang po",
+      "원문": "나중에 할게요(높임)",
       "초": [
         9,
         10.6
@@ -522,8 +522,8 @@
     {
       "id": "means.4",
       "칸": "뜻",
-      "글": "Huwag na po, salamat!",
-      "원문": "안 주셔도 돼요(높임), 고마워요!",
+      "글": "Sapat na po ang malasakit!",
+      "원문": "챙겨 주시는 마음만으로 충분해요(높임)!",
       "초": [
         15.15,
         16.9
@@ -618,8 +618,8 @@
     {
       "id": "means.6",
       "칸": "뜻",
-      "글": "Sa susunod po~",
-      "원문": "다음에요(높임)~",
+      "글": "Saka na lang po",
+      "원문": "나중에 할게요(높임)",
       "초": [
         18.3,
         19.4
@@ -686,8 +686,8 @@
     {
       "id": "means.11",
       "칸": "뜻",
-      "글": "Sa susunod ulit?!",
-      "원문": "또 「다음에」야?!",
+      "글": "Saka na lang ULIT?!",
+      "원문": "또 「나중에」?!",
       "초": [
         19.2,
         20.65
@@ -724,8 +724,8 @@
     {
       "id": "recall",
       "칸": "진행",
-      "글": "Kanina:\n“Sa susunod”",
-      "원문": "아까:\n「다음에」",
+      "글": "Kanina:\n“Saka na lang”",
+      "원문": "아까:\n「나중에 할게요」",
       "초": [
         19.25,
         20.3
@@ -746,8 +746,8 @@
     {
       "id": "end",
       "칸": "끝",
-      "글": "Ikalawang\n“sa susunod”\n= “hindi”",
-      "원문": "두 번째\n「다음에」\n= 「아니요」",
+      "글": "Ikalawang\n“saka na lang”\n= magalang na “hindi”",
+      "원문": "두 번째\n「나중에 할게요」\n= 공손한 「아니요」",
       "초": [
         20.7,
         23.3
@@ -761,7 +761,7 @@
         "가운데": true,
         "x": 160,
         "y": 300,
-        "글자크기": 76,
+        "글자크기": 70,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -786,26 +786,26 @@
     {
       "id": "게시글.youtube.본문.3",
       "칸": "게시글",
-      "글": "괜찮아요 (gwaen-cha-na-yo) = Okay lang po, salamat (kapag inaalok ka ng pagkain o inumin)",
-      "원문": "괜찮아요(gwaen-cha-na-yo) = 괜찮아요(높임), 고마워요(음식이나 음료를 권할 때)"
+      "글": "괜찮아요 (gwaen-cha-na-yo) = Okay lang po, salamat (kapag may iniaalok sa ’yo)",
+      "원문": "괜찮아요(gwaen-cha-na-yo) = 괜찮아요(높임), 고마워요(누가 뭔가를 권할 때)"
     },
     {
       "id": "게시글.youtube.본문.4",
       "칸": "게시글",
-      "글": "다음에요 (da-eu-me-yo) = Sa susunod na lang po (kapag niyayaya kang lumabas)",
-      "원문": "다음에요(da-eu-me-yo) = 다음에 할게요(높임)(놀러 가자고 부를 때)"
+      "글": "다음에요 (da-eu-me-yo) = Saka na lang po (kapag niyayaya kang lumabas)",
+      "원문": "다음에요(da-eu-me-yo) = 나중에 할게요(높임)(놀러 가자고 부를 때)"
     },
     {
       "id": "게시글.youtube.본문.5",
       "칸": "게시글",
-      "글": "좀 생각해 볼게요 (jom saeng-ga-kae bol-ge-yo) = Pag-iisipan ko po muna (kapag may gustong ireto sa 'yo o may inaalok na bilhin)",
-      "원문": "좀 생각해 볼게요(jom saeng-ga-kae bol-ge-yo) = 먼저 생각해 볼게요(높임)(누구를 소개해 주려 하거나 물건을 사라고 권할 때)"
+      "글": "좀 생각해 볼게요 (jom saeng-ga-kae bol-ge-yo) = Pag-iisipan ko po muna (kapag may inirereto sa ’yo o inaalok kang bumili)",
+      "원문": "좀 생각해 볼게요(jom saeng-ga-kae bol-ge-yo) = 먼저 생각해 볼게요(높임)(누가 너에게 사람을 소개해 주려 하거나 물건을 사라고 권할 때)"
     },
     {
       "id": "게시글.youtube.본문.6",
       "칸": "게시글",
-      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = Huwag na po, salamat (kapag may gustong magbigay sa 'yo ng regalo o pera)",
-      "원문": "마음만 받을게요(ma-eum-man ba-deul-ge-yo) = 안 주셔도 돼요(높임), 고마워요(누가 선물이나 돈을 주려고 할 때)"
+      "글": "마음만 받을게요 (ma-eum-man ba-deul-ge-yo) = Sapat na po ang malasakit (kapag may gustong magbigay sa ’yo ng regalo o pera)",
+      "원문": "마음만 받을게요(ma-eum-man ba-deul-ge-yo) = 챙겨 주시는 마음만으로 충분해요(높임)(누가 선물이나 돈을 주려고 할 때)"
     },
     {
       "id": "게시글.youtube.본문.7",
@@ -816,8 +816,8 @@
     {
       "id": "게시글.youtube.고정댓글.1",
       "칸": "게시글",
-      "글": "Kanino ka madalas magsabi ng “sa susunod na lang”? I-comment mo 👇",
-      "원문": "너는 누구에게 「다음에 할게요」를 가장 자주 말해? 댓글로 남겨 줘 👇"
+      "글": "Kanino ka madalas magsabi ng “saka na lang”? I-comment mo 👇",
+      "원문": "너는 누구에게 「나중에 할게요」를 가장 자주 말해? 댓글로 남겨 줘 👇"
     }
   ],
   "원천": {

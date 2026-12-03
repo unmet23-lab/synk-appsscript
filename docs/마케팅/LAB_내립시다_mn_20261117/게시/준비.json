@@ -2320,6 +2320,36 @@
             "뜻대조": "원문을 안 본 Opus 5.5 직역 25줄(gotOff 고친 꼴 포함)을 한국어 원문과 줄마다 견줬다 — 흐른 줄 없음. 말맛 차이만 있다(meant 「길을 주세요」= 길 비켜 주세요, eq 「용서해 주세요(실례합니다)」, line 「내릴 것조차 아니었는데」). 카본 단계에서 고친 heardSmall(को 더함) · youSmall(उतरना हो तो …) · 게시글 본문 3(मोंगल भी …) · 고정 댓글(तुम्हारा)은 카본 직역으로 견줬고 원문 뜻과 같다. Fable(claude-fable-5-2)이 걸린 줄과 표본(hook · endSmall · 고정 댓글)을 보고 화면 글은 그대로, 게시글 두 줄 고침을 냈다"
           }
         }
+      },
+      "JP": {
+        "언어": "ja",
+        "파일": "게시/판본/JP/video.mp4",
+        "표지": "게시/판본/JP/cover.png",
+        "글": "게시/판본/JP/글.json",
+        "원고": {
+          "instagram": "게시/판본/JP/원고_instagram.json",
+          "youtube": "게시/판본/JP/원고_youtube.json"
+        }
+      },
+      "LK": {
+        "언어": "si",
+        "파일": "게시/판본/LK/video.mp4",
+        "표지": "게시/판본/LK/cover.png",
+        "글": "게시/판본/LK/글.json",
+        "원고": {
+          "facebook": "게시/판본/LK/원고_facebook.json",
+          "youtube": "게시/판본/LK/원고_youtube.json"
+        }
+      },
+      "RU": {
+        "언어": "ru",
+        "파일": "게시/판본/RU/video.mp4",
+        "표지": "게시/판본/RU/cover.png",
+        "글": "게시/판본/RU/글.json",
+        "원고": {
+          "rutube": "게시/판본/RU/원고_rutube.json",
+          "vk": "게시/판본/RU/원고_vk.json"
+        }
       }
     }
   }

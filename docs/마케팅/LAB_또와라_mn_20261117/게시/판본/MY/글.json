@@ -220,8 +220,8 @@
     {
       "id": "cardEq",
       "칸": "뜻",
-      "글": "= perintah orang tua",
-      "원문": "= 어른의 명령",
+      "글": "Perintah orang dewasa",
+      "원문": "어른의 명령",
       "초": [
         7.6,
         9.3
@@ -233,7 +233,7 @@
         "최대줄": 1,
         "줄바꿈": "nowrap",
         "가운데": true,
-        "글자크기": 54,
+        "글자크기": 52,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -249,8 +249,8 @@
     {
       "id": "cap",
       "칸": "진행",
-      "글": "Masa nak balik…",
-      "원문": "돌아갈 시간…",
+      "글": "Mongle balik\nke Mongolia",
+      "원문": "몽글이 몽골로 돌아간다",
       "초": [
         9.3,
         10.6
@@ -264,7 +264,7 @@
         "가운데": true,
         "x": 160,
         "y": 316,
-        "글자크기": 66,
+        "글자크기": 64,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -516,8 +516,8 @@
     {
       "id": "게시글.youtube.제목.1",
       "칸": "게시글",
-      "글": "Nenek homestay asyik guna “-어라”, tapi di airport tak sanggup lepaskan tangan 🥹 #belajarkorea",
-      "원문": "하숙집(홈스테이) 할머니는 늘 「-어라」만 쓰더니, 공항에서는 손을 차마 놓지 못한다 🥹 #belajarkorea"
+      "글": "Nenek homestay asyik guna “-어라”, tapi di airport tak sanggup lepaskan beg 🥹 #belajarkorea",
+      "원문": "하숙집(홈스테이) 할머니는 늘 「-어라」만 쓰더니, 공항에서는 가방을 차마 놓지 못한다 🥹 #belajarkorea"
     },
     {
       "id": "게시글.youtube.본문.1",

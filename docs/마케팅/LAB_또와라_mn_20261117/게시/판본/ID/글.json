@@ -249,8 +249,8 @@
     {
       "id": "cap",
       "칸": "진행",
-      "글": "Waktunya pulang…",
-      "원문": "돌아갈 시간…",
+      "글": "Mongle pulang\nke Mongolia",
+      "원문": "몽글이 몽골로 돌아간다",
       "초": [
         9.3,
         10.6
@@ -264,7 +264,7 @@
         "가운데": true,
         "x": 160,
         "y": 316,
-        "글자크기": 66,
+        "글자크기": 64,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -546,8 +546,8 @@
     {
       "id": "게시글.youtube.제목.1",
       "칸": "게시글",
-      "글": "Nenek pemilik kos cuma bilang “-어라”, tapi di bandara nggak bisa lepasin tangan 🥹 #belajarbahasakorea",
-      "원문": "하숙집 주인 할머니는 「-어라」만 말하더니, 공항에서는 손을 놓지 못한다 🥹 #belajarbahasakorea"
+      "글": "Nenek kos cuma bilang “-어라”, tapi di bandara nggak mau ngelepasin koper 🥹 #belajarbahasakorea",
+      "원문": "하숙집 할머니는 「-어라」만 말하더니, 공항에서는 가방을 놓으려 하지 않는다 🥹 #belajarbahasakorea"
     }
   ],
   "원천": {

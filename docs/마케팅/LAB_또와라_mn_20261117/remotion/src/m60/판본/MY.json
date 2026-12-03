@@ -152,10 +152,10 @@
     52,
     52
   ],
-  "cardEq": "= perintah orang tua",
-  "cardEqSize": 54,
-  "cap": "Masa nak balik…",
-  "capSize": 66,
+  "cardEq": "Perintah orang dewasa",
+  "cardEqSize": 52,
+  "cap": "Mongle balik\nke Mongolia",
+  "capSize": 64,
   "coverAt": 13.6,
   "hello": "",
   "helloName": "",
@@ -171,7 +171,7 @@
     "means.5": "또 와라, 응",
     "means.6": "네(공손한 대답)!",
     "means.7": "하나 더 가져가라!",
-    "cardEq": "= 어른의 명령",
-    "cap": "돌아갈 시간…"
+    "cardEq": "어른의 명령",
+    "cap": "몽글이 몽골로 돌아간다"
   }
 }
