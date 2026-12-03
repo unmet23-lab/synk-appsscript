@@ -24,7 +24,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "jerks its head further away in an offended huff"
+    "key": "snaps its head further away with a sulky huff"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -33,7 +33,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s2",
-    "key": "slowly turns back halfway toward Mongle, peeking sideways with one eye open"
+    "key": "slowly swivels back halfway toward Mongle, glancing sideways with one eye open"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -42,7 +42,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s3",
-    "key": "gently nudges the mustard-yellow gift box a little further to the right"
+    "key": "softly pushes the mustard-yellow gift box a little further to the right"
   },
   "s3w": {
     "model": "Omni 1.2 Flash",
@@ -50,8 +50,8 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "s3w",
-    "key": "slowly puffs up rounder and rounder with pride, chest pushing out"
+    "start": "s3w2",
+    "key": "gently swells a little rounder with pride, its chest pushing out, its ears perking up"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -59,8 +59,9 @@
     "cost": "12",
     "dur": "4초",
     "proj": "omni",
-    "start": "s4",
-    "key": "swells up even rounder and bigger with pride like a balloon slowly filling"
+    "start": "s4n",
+    "end": "s4p",
+    "key": "inflates like a balloon being pumped up, swelling steadily bigger and rounder until it is about twice its starting size"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -69,7 +70,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "hugs the gift box closer to its chest with both small wings and rocks gently"
+    "key": "squeezes the gift box closer to its chest with both small wings and sways gently"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -78,7 +79,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s6",
-    "key": "bounces up and down twice in a relaxed, carefree way"
+    "key": "hops up and down twice in a relaxed, carefree way"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -87,7 +88,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "slowly deflates and shrinks smaller like a balloon losing its air"
+    "key": "slowly sags and shrinks smaller like a balloon letting out its air"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -96,7 +97,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s8",
-    "key": "its drooping ears lift back up, its tail starts to wag"
+    "key": "its drooping ears perk back up, its tail begins to wag"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -105,6 +106,6 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s9",
-    "key": "slowly floats straight up from the desk toward the top of the frame"
+    "key": "slowly drifts straight up off the desk toward the top of the frame"
   }
 }

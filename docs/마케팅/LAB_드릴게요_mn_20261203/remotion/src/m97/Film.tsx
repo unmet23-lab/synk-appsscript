@@ -96,12 +96,12 @@ const End: React.FC = () => {
   if (frame < fr(END.at) || frame >= fr(END.to)) return null;
   const p = pop(frame, END.at);
   return (
-    <div style={{ position: 'absolute', left: 52, top: 300, opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * -40}px) rotate(-1.5deg)`, transformOrigin: '0% 0%' }}>
+    <div style={{ position: 'absolute', left: 40, top: 290, opacity: Math.min(1, p * 1.5), transform: `translateY(${(1 - p) * -40}px) rotate(-1.5deg)`, transformOrigin: '0% 0%' }}>
       <div style={{ background: '#2F4A3A', border: '10px solid #C8955A', borderRadius: 18, padding: '18px 34px 22px', boxShadow: '0 12px 24px rgba(0,0,0,0.35)' }}>
         {END.줄.map((l, i) => (
           <div key={i} style={{ whiteSpace: 'pre', lineHeight: 1.28, opacity: i ? Math.min(1, pop(frame, END.at + 0.85 * i) * 1.5) : 1 }}>
-            <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 50, color: '#E9E4D6' }}>{l.mn} → </span>
-            <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 64, color: l.ok ? '#7CE0A8' : '#FFFDF5' }}>{l.ko}</span>
+            <span style={{ fontFamily: EN, fontWeight: 700, fontSize: 46, color: '#E9E4D6' }}>{l.mn} → </span>
+            <span style={{ fontFamily: KO, fontWeight: 900, fontSize: 60, color: l.ok ? '#7CE0A8' : '#FFFDF5' }}>{l.ko}</span>
           </div>
         ))}
       </div>

@@ -33,13 +33,15 @@ const clips = [
   ['s3w', 4,
     'Medium two-shot at desk height from the start frame. ACTION: From 0 to 4 s Mongle on the stool on the left stays bowed deeply toward Kkamong, still, eyes closed in polite arcs, and at 1 s it says a few polite words slowly; on the desk on the right Kkamong, its eyes shining with delight, slowly puffs up rounder and rounder with pride, chest pushing out, its wings opening wider and its spiky tail starting to wag from side to side, its proud open grin growing.',
     'slowly puffs up rounder and rounder with pride, chest pushing out',
-    'Medium two-shot at desk height from the start frame. ACTION: From 0 to 4 s Mongle on the stool on the left stays bowed deeply toward Kkamong, still, eyes closed in polite arcs, and at 1 s it says a few polite words slowly; on the desk on the right Kkamong, its eyes shining with delight, gradually swells up rounder and rounder with pride, chest pushing out, its wings opening wider and its spiky tail starting to wag from side to side, its proud open grin growing.',
-    'gradually swells up rounder and rounder with pride, chest pushing out', MB, true],
+    // 판 b(12-04 01:55 — 첫 컷 판정 「이 칸만 벽이 어두운 회녹색」): 앞뒤 칸과 같은 빛으로 다시 구운 시작 그림 s3w2
+    'Medium two-shot at desk height from the start frame, keeping exactly the same warm bright light and wall colour as the start frame. ACTION: From 0 to 4 s Mongle on the stool on the left stays bowed deeply toward Kkamong, eyes closed in polite arcs, and at 1 s it says a few polite words slowly; on the desk on the right Kkamong, its eyes shining with delight, gently swells a little rounder with pride, its chest pushing out, its ears perking up, its wings opening wider and its spiky tail beginning to wag, its proud open grin growing.',
+    'gently swells a little rounder with pride, its chest pushing out, its ears perking up', MB, true],
   ['s4', 4,
     'Wide low-angle shot of Kkamong on the desk from the start frame. ACTION: From 0 to 2 s Kkamong swells up even rounder and bigger with pride like a balloon slowly filling, chest pushed out, its small wings spread wide and flapping twice, its spiky tail wagging fast from side to side, its proud open grin growing; from 2 to 4 s it stays puffed up big, bouncing gently on the desk with its wings open. In the bottom-left corner Mongle on its stool looks up and bounces happily once.',
     'swells up even rounder and bigger with pride like a balloon slowly filling',
-    'Wide low-angle shot of Kkamong on the desk from the start frame. ACTION: From 0 to 2 s Kkamong inflates even rounder and bigger with pride like a balloon slowly filling, chest pushed out, its small wings spread wide and flapping twice, its spiky tail wagging fast from side to side, its proud open grin growing; from 2 to 4 s it stays puffed up big, bouncing gently on the desk with its wings open. In the bottom-left corner Mongle on its stool looks up and bounces happily once.',
-    'inflates even rounder and bigger with pride like a balloon slowly filling', MB, true],
+    // 판 b(12-04 02:55 — 장면 심사 · 첫 컷 판정 「부푸는 과정이 안 보임」): 보통 크기(시작 s4n)에서 같은 구도의 두 배로 부푼 끝 그림(s4p)으로
+    'Wide low-angle shot of Kkamong on the desk from the start frame; the last frame is the given end frame. ACTION: Kkamong stays standing on the same spot on the desk the whole time and never jumps or floats. From 0.2 to 2.8 s its round fluffy body inflates like a balloon being pumped up, swelling steadily bigger and rounder until it is about twice its starting size exactly as in the end frame, its chest pushing out, its small wings spreading wide open, its spiky tail rising and its proud grin growing wider; from 2.8 to 4 s it stays big and round, wobbling proudly once in place. The gift box beside it stays exactly the same size and place. In the bottom-left corner Mongle on its stool watches with round amazed eyes.',
+    'inflates like a balloon being pumped up, swelling steadily bigger and rounder until it is about twice its starting size', MB, true],
   ['s5', 3,
     'Medium shot of Kkamong on the desk from the start frame. ACTION: From 0 to 3 s Kkamong hugs the gift box closer to its chest with both small wings and rocks gently from side to side, its small felt mouth saying a few happy words with a touched wobbly smile, its glossy eyes glistening, its tail wagging slowly. Mongle is not in this shot.',
     'hugs the gift box closer to its chest with both small wings and rocks gently',
@@ -81,7 +83,7 @@ for (const [id, sec, a, ak, b, bk, mb, kk] of clips) {
   if (/tremble|shake|shudder/i.test(text)) throw new Error(`${id}: 떨림 낱말`);
   const 몽글나옴 = !/Mongle is not in this shot/.test(text);
   const prompt = text + (kk ? KD : '') + (몽글나옴 ? mb + MM : '') + BX + ST;
-  plan[id] = { model: 'Omni 1.2 Flash', n: 1, cost: String(sec * 3), dur: `${sec}초`, proj: 'omni', start: id, key };
+  plan[id] = { model: 'Omni 1.2 Flash', n: 1, cost: String(sec * 3), dur: `${sec}초`, proj: 'omni', start: 판 === 'b' && id === 's4' ? 's4n' : 판 === 'b' && id === 's3w' ? 's3w2' : id, ...(판 === 'b' && id === 's4' ? { end: 's4p' } : {}), key };
   지.클립.push({ id, prompt });
 }
 fs.writeFileSync(path.join(here, '계획.json'), JSON.stringify(plan, null, 2) + '\n');
