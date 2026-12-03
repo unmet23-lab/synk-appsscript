@@ -29,6 +29,34 @@ test('인스타 해시태그는 캡션과 첫 댓글을 합쳐 다섯까지, 숫
   const over = 규칙.checkPlate({ caption: '훅 문장\n\n#가 #나 #다 #바', firstComment: '#라 #마' }, { brand: 'yuhobuilds', language: 'ko', platform: 'instagram' });
   assert.ok(codes(over).includes('고칠 것:hashtag-count'));
   assert.deepEqual(규칙.hashtags('IDIOM QUIZ #5 · C# · #learnkorean'), ['#learnkorean']);
+  assert.deepEqual(규칙.hashtags('#잡음제거 https://synk.im/prompts/#isolate-voice-from-noise #AI활용'), ['#잡음제거', '#AI활용']);
+  // 주소 뒤 구분 글자 다음의 #과 마침표가 든 해시태그는 진짜 해시태그다. 주소에 붙은 #조각만 뺀다.
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/,#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/!#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/.#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/👉#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/1\uFE0F\u20E3#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('synk.im/x/1\uFE0F\u20E3#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/\u2139\uFE0F#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('《https://synk.im/x/》#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/x/#조각!#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('(https://synk.im/x/#조각)#태그'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('#学习，网址：https://synk.im/#a'), ['#学习']);
+  assert.deepEqual(규칙.hashtags('#태그(https://synk.im/#a)'), ['#태그']);
+  assert.deepEqual(규칙.hashtags('https://synk.im/#a,https://synk.im/#b'), []);
+  assert.deepEqual(규칙.hashtags('#one.community'), ['#one']);
+  assert.deepEqual(규칙.hashtags('#AI.app'), ['#AI']);
+  assert.deepEqual(규칙.hashtags('#생활AI.app/#태그'), ['#생활AI', '#태그']);
+  assert.deepEqual(규칙.hashtags('#한국synk.im/#태그'), ['#한국synk', '#태그']);
+  assert.deepEqual(규칙.hashtags('#생활AI.app#태그'), ['#생활AI']);
+  assert.equal(규칙.hashtags('#हिन्दीAI.app/#태그').length, 2);
+  assert.equal(규칙.hashtags('#မြန်မာsynk.im/#태그').length, 2);
+  assert.equal(규칙.hashtags('#हिन्दीभारतAI.app/#태그').length, 2);
+  assert.equal(규칙.hashtags('#ශ්\u200Dරීලංකාsynk.im/#태그').length, 2);
+  assert.equal(규칙.hashtags('#می\u200CخواهمAI.app/#태그').length, 2);
+  assert.deepEqual(규칙.hashtags('synk.im#태그'), []);
+  assert.deepEqual(규칙.hashtags('주소: synk.im/#a synk.im:3000/#b example.ai/#c'), []);
+  assert.deepEqual(규칙.hashtags('synk.im/prompts/#isolate-voice-from-noise #태그'), ['#태그']);
 });
 
 test('유튜브 제목은 100자·꺾쇠 금지, 설명은 5,000바이트', () => {

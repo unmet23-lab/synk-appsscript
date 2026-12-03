@@ -77,8 +77,17 @@ function list(re, text) {
   return [...String(text || '').matchAll(new RegExp(re.source, re.flags.includes('g') ? re.flags : re.flags + 'g'))].map((m) => m[0]);
 }
 
+// 주소 안의 #조각(앵커)만 해시태그에서 뺀다. 문장 시작·공백·여는 괄호·쉼표·콜론 같은 명확한 경계 뒤에서 시작하는
+// ASCII 주소(마침표 제외)에 바로 붙은 #조각만 지워, 어떤 언어·결합기호·ZWJ·이모지 해시태그와 주소 뒤 문장부호·이모지 뒤의 #도 절대 놓치지 않는다.
+// (비ASCII 경로 주소 뒤의 앵커는 보수적으로 해시태그 검사에 남긴다.)
+const ANCHOR_URL = new RegExp(
+  String.raw`(?<=^|[\s,;|<>()\[\]{}「」『』【】（）"'“”‘’、，。·…：:])(?:https?:\/\/[A-Za-z0-9._~:/?@&=+%-]*[A-Za-z0-9/_=-]`
+  + String.raw`|(?:[a-z0-9\-]+\.)+(?:im|com|net|org|kr|me|io|co|ly|gg|app|dev|page|ai)(?::\d{1,5})?(?:\/(?:[A-Za-z0-9._~:/?@&=+%-]*[A-Za-z0-9/_=-])?)?)`
+  + String.raw`#[A-Za-z0-9\p{L}\p{N}_./%&=+-]*`, 'giu');
+
 function hashtags(text) {
-  return [...String(text || '').matchAll(HASHTAG)].map((m) => '#' + m[1]);
+  const prose = String(text || '').replace(ANCHOR_URL, ' ');
+  return [...prose.matchAll(HASHTAG)].map((m) => '#' + m[1]);
 }
 
 function urls(text) {

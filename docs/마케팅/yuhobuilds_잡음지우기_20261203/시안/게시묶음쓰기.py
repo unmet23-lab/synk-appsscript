@@ -1,6 +1,8 @@
 # Y103 게시 묶음(12-03) — 판별 원고 · 게시글 · 티스토리 · 자막 · 준비.json을 한 번에 쓴다. 글은 이 파일에서 고치고 다시 돌린다.
 #   python -I -X utf8 시안/게시묶음쓰기.py   (편 폴더에서)
 import json, os
+import subprocess
+import tempfile
 EP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 REL = 'docs/마케팅/yuhobuilds_잡음지우기_20261203'
 G = os.path.join(EP, '게시')
@@ -36,7 +38,7 @@ insta = {
     "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「녹음별로 쓰는 법은, 댓글에 잡음이라고 남기시면 보내 드려요」). 키워드 DM 「잡음」은 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다.",
     "platform": "instagram", "account": "@yuhobuilds", "format": "reels",
     "caption": "카페 소리만 지웠는데 옆자리 통화가 더 또렷해졌어요 👇\n\n" + body + "\n\n" + know +
-               "\n\n댓글에 「잡음」이라고 남겨 주세요. 여는 주소, 따라 하기 넷, 녹음별로 해 본 결과를 PDF로 DM 보내 드려요.\n\n#AI도구 #잡음제거 #허깅페이스 #AI활용 #무료AI",
+               f"\n\n댓글에 「잡음」이라고 남겨 주세요. 여는 주소, 따라 하기 넷, 녹음별로 해 본 결과를 PDF로 DM 보내 드려요.\n\n#AI도구 #잡음제거 #허깅페이스 #AI활용 #무료AI\n\n잡음 제거 자료 {URL}",
     "dm": {
         "account_id": "17841431575383549",
         "title": "시끄러운 녹음에서 목소리만 남기는 자료",
@@ -76,8 +78,16 @@ threads = (
     f"여는 주소와 녹음별로 해 본 결과, PDF: {URL}\n\n"
     "여러분은 어디서 찍은 녹음의 잡음을 지워 보고 싶으세요?"
 )
-w(os.path.join(G, '01-yuhobuilds-instagram', '원고.json'), insta)
-w(os.path.join(G, '02-yuhobuilds-youtube', '원고.json'), yt)
+address_tool = os.path.abspath(os.path.join(EP, '../../..', 'tools/원고주소.js'))
+for draft in (insta, yt):
+    with tempfile.TemporaryDirectory() as directory:
+        source = os.path.join(directory, 'draft.json')
+        output = os.path.join(directory, 'final.json')
+        w(source, draft)
+        subprocess.run(['node', address_tool, source, output, '--브랜드', 'yuhobuilds',
+                        '--채널', draft['platform'], '--언어', 'ko', '--시각', f'{SLOT}T21:00:00+09:00'], check=True)
+        with open(output, encoding='utf-8') as finalized:
+            w(os.path.join(G, draft['id'], '원고.json'), json.load(finalized))
 w(os.path.join(G, '05-yuhobuilds-linkedin', '원고.json'), li)
 w(os.path.join(G, '06-yuhobuilds-threads', '원고.txt'), threads)
 
@@ -87,11 +97,11 @@ w(os.path.join(G, '게시글.md'), f"""# 게시글 — 시끄러운 녹음에서
 
 ## 인스타 @yuhobuilds(최종.mp4 · 키워드 DM 「잡음」)
 
-[01-yuhobuilds-instagram/원고.json](01-yuhobuilds-instagram/원고.json)의 caption. 첫 줄은 「카페 소리만 지웠는데 옆자리 통화가 더 또렷해졌어요 👇」이고, 끝은 「댓글에 「잡음」이라고 남겨 주세요」다. DM은 PDF 주소와 항목 주소를 보내고, 게시 뒤 등록한다.
+[01-yuhobuilds-instagram/원고.json](01-yuhobuilds-instagram/원고.json)의 caption. 첫 줄은 「카페 소리만 지웠는데 옆자리 통화가 더 또렷해졌어요 👇」이다. 댓글로 자료를 신청하는 방법에 이어 본문 끝에 잡음 제거 자료와 SHIFT 체험 주소를 둔다. DM은 PDF 주소와 항목 주소를 보내고, 게시 뒤 등록한다.
 
 ## 유튜브 @yuhobuilds(최종_게시글판.mp4)
 
-제목 「{yt['title']}」. 설명란에 결과와 고치는 법, 먼저 알아 둘 것을 적고, 고정 댓글에 자료 주소 하나를 둔다([02-yuhobuilds-youtube/원고.json](02-yuhobuilds-youtube/원고.json)).
+제목 「{yt['title']}」. 설명란에 결과와 고치는 법, 먼저 알아 둘 것, 잡음 제거 자료 주소와 SHIFT 체험 주소를 적는다. 고정 댓글에서도 잡음 제거 자료를 받을 수 있다([02-yuhobuilds-youtube/원고.json](02-yuhobuilds-youtube/원고.json)).
 
 ## 스레드 @yuhobuilds(최종_게시글판.mp4)
 
