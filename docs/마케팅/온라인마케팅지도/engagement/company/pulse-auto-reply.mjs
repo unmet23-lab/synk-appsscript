@@ -1,5 +1,5 @@
 import {randomUUID} from 'node:crypto';
-import {customerRoomFacts,roomPayHow,roomSeatLine,roomStageName} from './pulse-room-facts.mjs';
+import {customerRoomFacts,roomPayHow,roomPayPhase,roomSeatLine,roomStageName} from './pulse-room-facts.mjs';
 
 // PULSE 고객 문의 자동 안내(2026-10-19, 유호님 「…노트북이 꺼져있어도 24시간 양질의 답변을 하도록…」).
 // 고객이 PULSE에 문의(support)를 남기면 회사 서버가 그 프로젝트에서 고객에게 이미 보이는 사실만 Claude에 넘겨
@@ -26,6 +26,237 @@ const kstDay=iso=>new Date(Date.parse(iso)+9*3600000).toISOString().slice(0,10);
 // 사실의 시각은 한국 시간 「2026-11-12 14:30」(서버 기록은 UTC — 앞 판은 UTC 글자를 그대로 넘겨 새벽 1시 답을 오전 10시로 읽을 수 있었다). 못 읽으면 빈 글자.
 const ISO_TIME=/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}:[0-9]{2}/;
 const kstTime=value=>{const ms=Date.parse(typeof value==='string'?value:'');return Number.isFinite(ms)?new Date(ms+9*3600000).toISOString().slice(0,16).replace('T',' '):'';};
+// 계좌 · 전화 같은 번호 가림(12-03 결제 확인 설계 검토 M2, 남기는 방식): 손님 · 담당자가 쓴 글을 자동 안내 API로 보내기 전에 칸마다 가린다
+// (사실 JSON 통째가 아니라 칸마다 써서 사실의 시각 글자가 깨지지 않게, 글을 자르기 전에 써서 잘린 번호 조각이 남지 않게).
+// 1) 남길 꼴을 먼저 찾는다. 강한 꼴은 번호 안에서 우연히 생기지 않는 것이다: 연도가 있는 날짜(물결이나 띄운 줄표로 이은 기간 꼬리 「~12-05」와 분 없는 시 「14」 포함,
+//    「03. 12. 2026」 · 「03/ 12/ 2026」처럼 19나 20으로 시작하는 연도가 뒤에 온 것 포함 — 꼬리, 시, 뒤에 온 연도는 옆 날짜나 해상도의 숫자를 먹지 않고, 곱하기 뒤에
+//    해상도 높이나 네 자리 넘는 숫자가 이어진 연도는 날짜로 보지 않는다), 해상도(1920*1080 · 1080p · 1080i), 돈 표시나 단위가 붙은 쉼표 금액(₩1,200,000 · $12,000.00 ·
+//    1,200,000회). 약한 꼴은 번호 안에서도 생길 수 있는 것이다: 쌍점 시각, 월/일, 화면 비율(16:9), 돈 표시 없는 쉼표 금액(쉼표 하나인 세 자리 묶음, 또는 소수점이
+//    붙은 것). 쉼표 금액은 0으로 시작하지 않는다(「010,123」은 번호다).
+//    빈칸 없이 기호로만 다른 숫자에 붙은 꼴은 번호의 일부로 보고 남기지 않는다(「2026-12-03-123456」, 「2026-12-03-01」 — 여섯째 서버 검수 GA3, 줄표를 붙인 기간 꼬리는 없다).
+//    남길 꼴끼리 기호로만 이은 사슬은 이음이 한 자인 것만 남긴다: 쉼표 목록(「12/3,12/4,12/5」), 물결 · 줄표 하나로 이은 둘(「14:00~18:00」), 연도 있는 날짜 뒤 괄호 속
+//    시각이나 시간대(「2026-12-03(14:00)」 · 「2026-12-20(14:00 ~ 18:00)」 · 「2026-12-20(14:00 예정)」, 그 뒤로 같은 줄에서 숫자 없이 닫는 괄호가 올 때만 — 일곱째 서버
+//    검수 GA2, 여덟째 앞 점검). 돈 표시가 붙은 두 금액 사이의 돈 표시는 뒤 금액의 것이다(「$12,000~$18,000」). 나머지 사슬은 사슬째 뺀다(다섯째 서버 검수 GA1
+//    「01.23.04.05.06.07」, 여섯째 GA5). 이음이 비면(돈 표시나 닫는 괄호만 낀 두 꼴) 붙여 쓴 것이라 잇지 않는다(「010,123$45,678」, 「2026-12-03(12:34)5,678」).
+//    분 없는 시는 같은 줄에 숫자가 이어지면 떼고 날짜만 남긴다.
+// 2) 숫자 덩이를 묶는다. 숫자 사이가 글자가 아니면 무엇이든 이은 것으로 본다(빈칸과 줄바꿈은 얼마든, 기호는 여섯 자까지). ㅡ · ㆍ · ー처럼 줄표나 점으로 쓰는 글자도,
+//    모든 십진 숫자(전각 등)도 보통 숫자로 읽는다. 남길 꼴도 덩이에 든다.
+// 3) 덩이에서 양을 가른다. 앞 숫자와 빈칸으로 깨끗이 떨어진(흔한 문장 부호만 낀) 세 자리 이하 숫자에 단위(원 · 만 · 시 · 일 · 장 · 석 · % · p · fps …)가 붙거나 바로
+//    앞에 돈 표시가 있으면 양이다. 한글 단위 뒤에 한글이 이어지면 그 단위의 받침에 맞는 조사 · 어미나 셈 뒷말(까지 · 부터 · 째 · 간 …)일 때만 단위로 보고(「120프레임으로」 ·
+//    「3명의」 · 「1000자예요」는 단위, 「567확인」의 확과 「567부탁」의 부는 낱말의 첫 글자 — 일곱째 서버 검수 GA3), 띄어 쓴 단위는 뒤에 한글 아닌 글자나 셈 뒷말이 올 때만
+//    본다(「12:34 567 부탁」 · 「567 개인」은 단위가 아니다 — 여덟째 앞 점검). 빈칸 없이 붙여 쓴 단위는 단위 목록과 단위 낱말(프레임 · 자 · 픽셀 · bit · Hz · K …)로 본다.
+//    만은 뒤에 셈 단위나 문장 부호, 줄 끝이 올 때만 단위다(「5678만 알려 주세요」의 만은 조사). 덩이의 마지막 수가 네 자리면 덩이의 첫 수이거나 바로 앞이 강한 꼴이나
+//    월/일일 때만 붙여 쓴 단위의 양이다(「2026-12-20 / 1200만원」 · 「12/3 1200만원」 · 「12/20 1000장」은 남고, 「010 1234 5678개」의 끝 네 자리와 시각 뒤의
+//    「12:34 5678만원」은 양이 아니다). 양에 물결 · 줄표 하나나 소수점으로 이어진 앞 숫자도 함께 양이다(「14~18시」 · 「0.5초」, 소수는 두 자리까지이고 정수가 두 자리 이하인
+//    초당 프레임만 세 자리 「23.976fps」 · 「23.976p」). 이렇게 잇는 양의 단위는 단위 목록의 것이나 %이고, 붙여 쓴 단위 낱말은 덩이에 약한 꼴이 없을 때만 잇는다
+//    (「1080p 100~120프레임」). 연도 「2026년」, 목록 번호 「1.」, 양 밖의 숫자가 하나뿐일 때 돈 단위나 돈 표시가 붙거나 셈 단위를 바로 붙여 쓴 여덟 자리 이하
+//    숫자(「1200000원」 · 「1200000회」)도 양이다(다섯째 서버 검수 GA4 · GA5 · GA7).
+//    단위와 돈 표시는 같은 줄에서만 붙고, 금액의 단위 뒤에 한글이 이어지면 조사나 어미일 때만 단위로 본다(여섯째 서버 검수 GA2 — 「12345678」 다음 줄 「회신」, 「원래」 ·
+//    「회의」). 받침으로 끝나는 원 · 위안 · 불 뒤에는 받침 뒤에 붙는 조사 · 어미와, 뒤에 조사 · 어미가 오는 금액대의 대와 이다의 일만 본다(「원인을」 · 「원가」 · 「원로」 ·
+//    「원대리님」 · 「불일치」는 낱말이다 — 일곱째 서버 검수 GA6, 여덟째 앞 점검, 「원인 걸로」 · 「원하고」 · 「원일까요」는 금액). 쉼표 금액 뒤의 단위도 같은 확인을 거치고
+//    (「123,456,789 원인을」 · 「1,234,567 회신」은 낱말), 쉼표가 이미 금액임을 보여 붙여 쓴 원 뒤의 로는 받는다(「1,200,000원로」). 띄어 쓴 불과 엔은 금액의 단위로 보지
+//    않는다(「5551234 불만」, 엔은 조사 「에는」으로도 쓰인다 「5551234엔 문자만」 · 「5,551,234엔」). 영문 통화 낱말 뒤에 쉼표 금액이나 네 자리 넘는 숫자, 남길 꼴이
+//    오면 그 낱말은 뒤 금액의 돈 표시다(「12345678 USD 12,000」). 영문 셈 낱말은 복수만 보고(「5551234 like」는 셈이 아니다), won't의 won은 돈이 아니다.
+// 4) 약한 꼴과 숫자만 세어도 덩이가 일곱 자리 이상이고 숫자가 세 자리 이상일 때, 양 밖의 숫자(맨 숫자)가 있거나 양이 둘 이상인데 약한 꼴도 있으면 가린다.
+//    강한 꼴을 더해야 일곱 자리가 되는 덩이는 맨 숫자가 네 자리 이상일 때 가린다(여섯째 서버 검수 GA4 「2026-12-03 123456」 — 날짜 옆의 세 자리 이하 맨 숫자나
+//    단위가 붙은 양은 남는다). 맨 숫자를 가리고, 양은 약한 꼴이나 다른 양과 맞닿으면 함께 가린다(남은 숫자가 이어져 번호가 되지 않게). 남길 꼴은 그대로 둔다.
+// 번호에서 남는 숫자는 단위가 붙은 짧은 양(세 자리 이하 하나, 기간이나 소수면 둘, 덩이의 첫 수거나 강한 꼴이나 월/일 바로 뒤면 네 자리), 연도, 목록 번호, 강한 꼴 옆에
+// 홀로 쓴 세 자리 이하 숫자뿐이다. 날짜 · 시각 · 비율 꼴로만 빈칸이나 쉼표를 두고 적은 번호(「01.23 04.05 06.07」), 그 꼴 뒤에 단위가 붙은 짧은 양을
+// 이어 적은 번호(「12:34 567시간」 · 「12:34 567~890시간」), 단위나 돈 표시를 숫자마다 붙여 나눠 적은 번호(「$010 $123 $456 $78」)는 날짜 목록이나 금액 목록과 가를 수 없어 남는다.
+// 그 값으로 번호가 아닌 숫자를 드물게 더 가린다(단위 없이 일곱 자리 넘게 적은 숫자, 아홉 자리 넘는 금액, 기호로만 이어 적은 숫자들, 날짜 · 금액 · 해상도 옆에 단위 없이
+// 쓴 네 자리 이상 숫자, 줄표를 붙여 적은 날짜 기간, 셈 단위를 띄어 쓰거나 단위 뒤에 조사가 아닌 말을 붙인 쉼표 없는 수, 엔으로 적은 금액, 시각이나 비율 바로 뒤에 붙여
+// 쓴 네 자리 금액 「12/3 14:00 1200만원」, 시각 옆에 쓴 초당 프레임이 아닌 세 자리 소수 「12:34 567.890시간」, 받침에 맞지 않는 조사를 붙인 쉼표 없는 금액 「1200000원로」,
+// 비율 옆에 쓴 색 표본 비율 「16:9 4:2:2」).
+const KEEP=String.fromCharCode(0xE000),MASK='[숫자 가림]',ND=/\p{Nd}/u,OTHER_DIGIT=/(?![0-9])\p{Nd}/gu;
+const NSEP='(?:[^\\p{L}\\d\\s\\uE000]|\\p{Lm}|[\\u3161\\u1173\\u318D\\u119E\\u4E00\\u4E28\\u3163\\u1175\\u3127])';
+const RUN=new RegExp(`(?:\\d+|\\uE000)(?:(?:\\s+(?:${NSEP}\\s*){0,6}|(?:${NSEP}\\s*){1,6})(?:\\d+|\\uE000))*`,'gu'),UNIT_SPLIT=new RegExp('(\\d+|\\uE000)','u');
+const MD='(?:0?[1-9]|1[0-2])',DD='(?:0?[1-9]|[12]\\d|3[01])',YEAR='(?:19|20)\\d{2}',DASH='~〜～\\-‐-―−',SP='[^\\S\\r\\n\\u2028\\u2029]';
+const SIZE='(?:480|540|576|600|640|720|768|800|1024|1080|1200|1280|1350|1440|1600|1920|2160|2560|2880|3840|4096)';
+// 연도 뒤에 같은 구분자와 같은 빈칸으로 이어 쓴 월/일(「2026.12.03」 · 「2026. 12. 3」 · 「2026-12-03」 · 「2026/12/03」, 「2026. 10.5」는 아니다).
+const MONTH_DAY_TAIL=`(?:${['-','\\.','/'].map(sep=>`${sep}${MD}${sep}${DD}|${sep} ${MD}${sep} ${DD}`).join('|')})`;
+// 연도가 뒤에 오는 날짜(03. 12. 2026)의 연도는, 그 뒤에 같은 구분자와 빈칸으로 월/일이 이어져 연도가 앞에 오는 날짜가 되거나(「12.3. 2026.12.03」, 줄표로 붙인 기간 꼬리는
+// 그 날짜의 끝으로 본다 「12.3. 2026.12.03-12.05」) 곱하기 뒤에 해상도의 높이나 네 자리 넘는 숫자가 이어지지 않을 때만 본다(「06.07. 1920x1080」과 「03.12.2026x456789」의
+// 연도는 날짜가 아니고, 「03.12.2026 × 2회」는 날짜다 — 일곱째 서버 검수 GA5, 여덟째 앞 점검). 구분자나 빈칸을 섞은 「03.12.2026. 12/3」 · 「03.12.2026. 10.5%」의 연도는 앞 날짜의 것이다.
+const LATE_YEAR=`${YEAR}(?!${MONTH_DAY_TAIL}(?!\\d|[./] ?\\d)|\\s?[xX×*]\\s?(?:${SIZE}(?!\\d)|\\d{4}))`;
+// 기간 꼬리(물결이나 띄운 줄표)와 분 없는 시는 뒤에 이어진 다른 날짜의 숫자를 먹지 않는다(「2026-12-03 - 03. 12. 2026」, 「03. 12. 2026 03.12.2026」).
+const DATE_FORM=new RegExp(`(?<!\\d)(?:${YEAR}[-./] ?${MD}[-./] ?${DD}\\.?|${DD}- ?${DD}- ?${LATE_YEAR}|${DD}/ ?${DD}/ ?${LATE_YEAR}|${DD}\\. ?${DD}\\. ?${LATE_YEAR}\\.?)(?:(?:\\s?[~〜～]\\s?|\\s[${DASH}]\\s)(?:${MD}[-/] ?${DD}|${MD}\\. ?${DD}(?!\\. ?${LATE_YEAR}(?!\\d))|${DD})(?!\\d|[:.,/${DASH}]\\d|\\. ?${DD}\\. ?${LATE_YEAR}(?!\\d)))?(?<hour>[ T]+(?:[01]?\\d|2[0-4])(?![:\\d]|[-./]\\d))?(?!\\d)`,'gu');
+const TIME_FORM=/(?<!\d)(?:[01]?\d|2[0-4]):[0-5]\d(?::[0-5]\d)?(?!\d)/g,MONTH_DAY=new RegExp(`(?<!\\d)${MD}[/.]${DD}(?!\\d)`,'g');
+// 화면 비율(16:9 · 4:3). 색 표본 비율(4:2:2)은 남길 꼴로 따로 찾지 않는다 — 비율 꼴만 늘어놓은 번호의 맨 숫자가 모자라 가림이 풀렸다(일곱째 서버 검수 GA4).
+const RATIO=/(?<!\d)(?:1|2|3|4|5|9|16|21):(?:1|2|3|4|5|9|16)(?!\d)/g;
+// 해상도: 가로x세로와 세로 줄 수(「1080p」, 비월 주사 「1080i」).
+const RESOLUTION=new RegExp(`(?<!\\d)(?:${SIZE} ?[xX×*] ?${SIZE}(?!\\d)|(?:240|360|480|540|576|720|1080|1440|2160|4320)[pPiI](?![a-zA-Z]))`,'g');
+// 쉼표 금액은 0으로 시작하지 않는다(「$010,123」은 번호다).
+const COMMA_AMOUNT=/(?<!\d)[1-9]\d{0,2}(?:,\d{3}){1,2}(?<cents>\.\d{1,2})?(?!\d|,\d)/g;
+const SIGN='(?:[₩￦$€£¥]|krw|usd)';
+const MONEY_BEFORE=new RegExp(`${SIGN}${SP}?$`,'i'),MONEY_LEAD=new RegExp(`\\s${SIGN}${SP}?$`,'i'),SIGN_END=MONEY_BEFORE,SIGN_TAIL=/[₩￦$€£¥]$/u;
+// 금액의 단위: 뒤에 한글이 이어지면 조사 · 어미일 때만 단위로 본다(「12345678\n회신」, 「12345678 원래」, 「12345678 회의」는 단위가 아니다).
+// 엔은 조사(에는)로도 쓰여 금액의 단위로 보지 않는다(「5551234엔 문자만」, 「5,551,234엔 문자만」).
+// 영문 통화 낱말 뒤에 금액(쉼표 금액, 네 자리 넘는 숫자, 남길 꼴)이 오면 그 낱말은 뒤 금액의 돈 표시다(「12345678 USD 12,000」, 「1,200,000 KRW 3편」은 앞 금액의 단위).
+// 받침으로 끝나는 원 · 위안 · 불 뒤에는 받침 뒤에 붙는 조사 · 어미와 금액대의 대만 본다(「원인」 · 「원가」 · 「원로」 · 「원대한」 · 「불가」는 낱말이다 — 일곱째 서버 검수 GA6,
+// 「원인가요」 · 「원인데」 · 「원예요」 · 「1200000원대」는 금액이다). 붙여 쓴 원 뒤의 「인」은 이다의 활용으로도 본다(「1500000원인 걸로」 · 「1200000원인 경우」 ·
+// 「2500000원인거」 · 「1200000원인듯」, 「1500000원하고」 — 여덟째 앞 점검). 띄어 쓴 「12345678 원인을」의 원인은 낱말이다.
+const COPULA='인(?![가-힣])|인[가지데거건걸듯줄]';
+// 금액대의 대와 이다의 일은 그 뒤에 한글 아닌 글자나 조사 · 어미가 올 때만 본다(「1200000원대예요」 · 「1200000원일 때」 · 「1200000원일까요」는 금액이고,
+// 「원대한」 · 「원대리님」 · 「불일치」는 낱말이다 — 여덟째 앞 점검).
+const DAE='대(?![가-힣])|대(?=[이의에로를가는도만야예입인임였]|까지|부터|보다|처럼)',IL='일(?![가-힣])|일[까지텐걸듯거]';
+const MONEY_NEXT='(?:(?![가-힣])|(?=[을를이가은는의에도과와로만씩쯤뿐요께대입인임일예였]|으로|까지|부터|정도|짜리|가량|미만|초과|내외|안팎|보다|밖에))';
+const CODA_NEXT=`(?:(?![가-힣])|(?=[을이은의에도과만씩쯤뿐요입임였]|${DAE}|${IL}|인[가지데]|예요|으로|까지|부터|정도|짜리|가량|미만|초과|내외|안팎|보다|밖에))`;
+const CODA_GLUED_NEXT=`(?:(?![가-힣])|(?=[을이은의에도과만씩쯤뿐요입임였]|${DAE}|${IL}|${COPULA}|예요|으로|하고|어치|처럼|만큼|마다|까지|부터|정도|짜리|가량|미만|초과|내외|안팎|보다|밖에))`;
+const COUNT_NEXT=`(?:(?![가-힣])|(?=[을를이가은는에도과와로만씩쯤뿐요째차께대입임일예였]|${COPULA}|으로|까지|부터|정도|짜리|가량|미만|초과|이상|이하|밖에|보다))`;
+// 띄어 쓴 셈 단위(쉼표 금액 뒤에서만 본다)는 뒤에 한글 아닌 글자나 셈 뒷말이 올 때만 단위다(「1,234,567 회신」 · 「123,456,789 개인 번호」는 낱말이다).
+const COUNT_SPACED_NEXT='(?:(?![가-힣])|(?=까지|부터|정도|짜리|가량|미만|초과|이상|이하|밖에|보다|[에씩쯤째차]))';
+const CODE_UNIT=`(?:krw|won|usd|dollars?)(?![a-z'’])(?!${SP}?(?:\\d{1,3},\\d{3}|\\d{4}|\\uE000))`;
+const MONEY_UNIT=`(?:(?:원|위안)${CODA_NEXT}|(?:달러|유로)${MONEY_NEXT}|${CODE_UNIT})`;
+const MONEY_GLUED=`(?:(?:원|위안)${CODA_GLUED_NEXT}|불(?:${CODA_GLUED_NEXT}|(?=로))|(?:달러|유로)${MONEY_NEXT}|${CODE_UNIT})`;
+const COMMA_GLUED=`(?:(?:원|위안|불)(?:${CODA_GLUED_NEXT}|(?=로))|(?:달러|유로)${MONEY_NEXT}|${CODE_UNIT})`;
+const COUNT_KO=`(?:회|명|개|건|뷰)${COUNT_NEXT}`,COUNT_EN='(?:views|likes|times|people|pcs)(?![a-z])';
+// 쉼표 금액 뒤의 단위도 쉼표 없는 금액과 같은 조사 확인을 거친다(쉼표 금액 뒤 「원인을」 · 「회신」 · 「불가」는 낱말이다 — 여덟째 앞 점검).
+// 쉼표 없는 금액은 돈 단위만 빈칸 하나를 두고, 한글 셈 단위는 붙여 쓴 것만 본다.
+const COMMA_AFTER=new RegExp(`^(?:${COMMA_GLUED}|${COUNT_KO}|${SP}(?:${MONEY_UNIT}|(?:회|명|개|건|뷰)${COUNT_SPACED_NEXT})|${SP}?${COUNT_EN})`,'iu');
+const AMOUNT_AFTER=new RegExp(`^(?:${MONEY_GLUED}|${SP}${MONEY_UNIT}|${COUNT_KO}|${SP}?${COUNT_EN})`,'iu');
+// 양의 단위: 한글 단위는 뒤에 한글이 이어지면 그 단위의 받침에 맞는 조사 · 어미나 셈 뒷말일 때만 단위다(「120프레임으로」 · 「3명의」 · 「2시반」 · 「300만원」은
+// 단위이고, 「567확인」의 확, 「567부탁」 · 「567 부탁」의 부, 「500불가」의 불은 낱말의 첫 글자다 — 일곱째 서버 검수 GA3 · GA6, 여덟째 앞 점검). 띄어 쓴 단위는
+// 뒤에 한글 아닌 글자나 셈 뒷말(까지 · 부터 · 정도 · 에 · 씩 …)이 올 때만 본다(「567 개인」 · 「567 명의」 · 「567 부가세」는 낱말이다). 엔은 단위로 보지 않는다.
+// 세 자리 이하 수는 단위 목록의 단위(빈칸을 둘 수 있다)와 붙여 쓴 단위 낱말(프레임 · 자 · 픽셀 · bit · Hz …)을 보고, 붙여 쓴 네 자리 수는 둘 다 붙여 쓴 것만 본다.
+const UNIT_CHARS='원천만억시분초일월년개명회건살세주박컷편장차배번부뷰호층동쪽권대판곡점위등종벌통줄칸석매화강';
+const UNIT_WORDS=['시간','개월','주일','주년','분기','차례','번째','달러'];
+const GLUED_WORDS=['프레임','픽셀','페이지','글자','단어','바이트','비트','헤르츠','퍼센트','프로','인치','센티','미터','밀리','킬로','그램','리터','가지','마리','켤레','군데','트랙','테이크','기가','메가','테라','와트','인분','자','평','쌍','팀','잔','병','캔','곳','씬',...UNIT_WORDS].sort((a,b)=>b.length-a.length);
+// 크기 단위 뒤의 셈 단위는 한 단위로 읽는다(「300만원」 · 「3천만원」 · 「10만명」 · 「5백장」).
+const MAGNITUDE='백천만억조',AFTER_MAGNITUDE='원명개회건뷰장편컷곡점권석매부';
+const UNIT_EN_WORDS='s|secs?|seconds?|mins?|minutes?|h|hrs?|hours?|days?|weeks?|months?|years?|videos?|clips?|cuts?|people|persons?|times|pcs|won|krw|usd|am|pm|k|p|fps|px|kb|mb|gb|tb|ms|words?|pages?';
+const UNIT_EN=new RegExp(`^${SP}?(?:${UNIT_EN_WORDS})(?![a-z'’])`,'iu');
+const GLUED_EN=new RegExp(`^(?:bits?|[kmg]?hz|dpi|ppi|[kmg]?bps|mm|cm|km|kg|mg|ml|g|l|m|inch(?:es)?|in|ft|ev|f|nits?|mah|k?w|v|db|lux|iso|${UNIT_EN_WORDS})(?![a-z'’])`,'iu');
+const COPULA_NEXT=new RegExp(`^(?:${COPULA})`,'u'),SP_START=new RegExp(`^${SP}`,'u');
+const NEXT_WORD=/^(?:까지|부터|보다|마다|처럼|만큼|짜리|정도|가량|미만|초과|이상|이하|이내|내외|안팎|밖에|동안|남짓|어치|하고)/u;
+const NEXT_ANY=new RegExp(`^(?:[의에도만씩쯤뿐요께째차간전후뒤내안반경당입임였]|${DAE}|${IL})`,'u');
+const NEXT_CODA=/^(?:[을이은과]|으로)/u,NEXT_VOWEL=/^(?:[를가는와로야]|예요)/u;
+const NEXT_SPACED=/^(?:까지|부터|보다|마다|짜리|정도|가량|미만|초과|이상|이하|이내|내외|안팎|밖에|동안|남짓|[에씩쯤째차])/u;
+const codaOf=ch=>{const c=String(ch||'').charCodeAt(0)-0xAC00;return c>=0&&c<11172?c%28:-1;};
+function unitWord(t,words,chars){
+  for(const w of words)if(t.startsWith(w))return w;
+  let i=0;while(i<t.length&&MAGNITUDE.includes(t[i]))i++;
+  if(i)return t.slice(0,t.startsWith('달러',i)?i+2:i+(i<t.length&&AFTER_MAGNITUDE.includes(t[i])?1:0));
+  return t&&chars.includes(t[0])?t[0]:'';
+}
+function unitNext(unit,rest,spaced){
+  if(!/^[가-힣]/u.test(rest))return true;
+  if(spaced)return NEXT_SPACED.test(rest);
+  if(NEXT_WORD.test(rest)||NEXT_ANY.test(rest)||COPULA_NEXT.test(rest))return true;
+  const coda=codaOf(unit.at(-1));
+  return coda>0?NEXT_CODA.test(rest)||coda===8&&rest[0]==='로':NEXT_VOWEL.test(rest);
+}
+// 세 자리 이하 양의 단위(빈칸 하나를 둘 수 있다): 단위 목록의 한글 단위, %, 영문 단위.
+function unitAfter(s){
+  if(PERCENT_AFTER.test(s)||UNIT_EN.test(s))return true;
+  const spaced=SP_START.test(s),t=spaced?s.slice(1):s,unit=unitWord(t,UNIT_WORDS,UNIT_CHARS);
+  return !!unit&&unitNext(unit,t.slice(unit.length),spaced);
+}
+// 빈칸 없이 붙여 쓴 단위(네 자리 이하 수): 단위 목록과 단위 낱말, 영문 단위. 만은 뒤에 셈 단위나 문장 부호 · 줄 끝이 올 때만 단위다(「5678만 알려 주세요」는 조사).
+const MAN_ALONE=new RegExp(`^만(?=${SP}?[원명회뷰개건]|${SP}*(?:[^\\p{L}\\d\\s]|[\\r\\n\\u2028\\u2029]|$))`,'u');
+function gluedUnit(s){
+  if(GLUED_EN.test(s))return true;
+  const unit=unitWord(s,GLUED_WORDS,UNIT_CHARS);
+  if(!unit)return false;
+  return unit==='만'?MAN_ALONE.test(s):unitNext(unit,s.slice(unit.length),false);
+}
+// 소수의 셋째 자리는 정수가 두 자리 이하인 초당 프레임에만 쓴다(「23.976fps」 · 「23.976p」 · 「29.970i」). 「567.890확인」 · 「567.890fps」의 세 자리씩은 양으로 읽지 않는다.
+const FPS_AFTER=new RegExp(`^${SP}?(?:fps|frames?|p|i|프레임)(?![a-z])`,'iu');
+const PERCENT_AFTER=new RegExp(`^${SP}?%`,'u'),YEAR_AFTER=new RegExp(`^${SP}?년`,'u');
+const NEXT_ON_LINE=new RegExp(`^(?:[^\\S\\n\\r\\u2028\\u2029]|${NSEP})*\\d`,'u'),GLUE_LEFT=new RegExp(`\\d${NSEP}{1,6}$`,'u'),GLUE_RIGHT=new RegExp(`^${NSEP}{1,6}(?=\\d)`,'u');
+const LINK=new RegExp(`^${NSEP}{0,6}$`,'u'),RANGE_LINK=new RegExp(`^[${DASH}]$`,'u'),LIST_LINK=/^[,、;]$/u,OPEN_LINK=/^[(\[（［]$/u,CLOSE_START=/^[)\]）］]/u,RANGE=new RegExp(`^\\s?[${DASH}]\\s?$`,'u');
+// 괄호 속 시각(이나 물결 · 줄표로 이은 두 시각, 앞뒤를 띄워도 된다) 뒤로 같은 줄에서 숫자 없이 닫는 괄호가 오면 닫힌 것이다.
+const CLOSE_AHEAD=/^[^\d\r\n\u2028\u2029(\[{（［]{0,30}[)\]）］]/u;
+const CLEAN=/^[\s,.:;!?%)\]}>」』】〕》"'”’(\[{<「『【〔《“‘~〜～\-–—/·•※*#…]*$/u;
+function keepSpans(text){
+  const found=[];
+  for(const m of text.matchAll(DATE_FORM)){const hour=m.groups.hour,end=m.index+m[0].length;found.push([m.index,hour&&NEXT_ON_LINE.test(text.slice(end))?end-hour.length:end,true,'date']);}
+  for(const [form,kind] of [[TIME_FORM,'time'],[MONTH_DAY,'day'],[RATIO,'ratio']])for(const m of text.matchAll(form))found.push([m.index,m.index+m[0].length,false,kind]);
+  for(const m of text.matchAll(RESOLUTION))found.push([m.index,m.index+m[0].length,true,'size']);
+  for(const m of text.matchAll(COMMA_AMOUNT)){
+    const end=m.index+m[0].length,money=COMMA_AFTER.test(text.slice(end))||MONEY_BEFORE.test(text.slice(Math.max(0,m.index-4),m.index));
+    if(money||m.groups.cents||m[0].length<=7)found.push([m.index,end,money,'amount']);
+  }
+  found.sort((a,b)=>a[0]-b[0]||b[1]-a[1]);
+  const all=[];for(const span of found)if(!all.length||span[0]>=all.at(-1)[1])all.push(span);
+  const closeAt=at=>CLOSE_AHEAD.test(text.slice(at,at+32));
+  const closed=t=>closeAt(all[t][1])||!!all[t+1]&&all[t+1][3]==='time'&&RANGE.test(text.slice(all[t][1],all[t+1][0]))&&closeAt(all[t+1][1]);
+  const spans=[];
+  for(let k=0;k<all.length;){
+    let e=k;while(e+1<all.length&&LINK.test(text.slice(all[e][1],all[e+1][0])))e++;
+    // 기호로만 이은 사슬은 쉼표 목록, 물결 · 줄표 한 자로 이은 둘(돈 표시가 붙은 두 금액이면 뒤 금액의 돈 표시는 그 금액의 것), 연도 있는 날짜 뒤 괄호 속 시각만 남기고
+    // 나머지는 사슬째 뺀다. 이음이 비면(돈 표시나 닫는 괄호만 낀 두 꼴) 붙여 쓴 것이라 잇지 않는다(「010,123$45,678」, 「2026-12-03(12:34)5,678」).
+    let ok=true,was='';
+    for(let j=k;j<e&&ok;j++){
+      let gap=text.slice(all[j][1],all[j+1][0]);
+      if(was==='open'&&CLOSE_START.test(gap))gap=gap.slice(1);
+      if(all[j][3]==='amount'&&all[j][2]&&all[j+1][3]==='amount'&&all[j+1][2])gap=gap.replace(SIGN_TAIL,'');
+      // 괄호 속 시각은 그 뒤로 같은 줄에서 숫자 없이 닫는 괄호가 올 때만 잇는다(「2026-12-03(14:00~18:00)」 · 「2026-12-20(14:00 ~ 18:00)」 · 「2026-12-20(18:00까지)」는
+      // 잇고, 「2026-12-03(12:34입니다」는 잇지 않는다 — 일곱째 서버 검수 GA2, 여덟째 앞 점검).
+      const link=LIST_LINK.test(gap)?'list':RANGE_LINK.test(gap)?'range':OPEN_LINK.test(gap)&&all[j][3]==='date'&&all[j+1][3]==='time'&&closed(j+1)?'open':'';
+      ok=!!link&&!(link==='range'&&was==='range');was=link;
+    }
+    if(ok)spans.push(...all.slice(k,e+1));
+    k=e+1;
+  }
+  // 다른 숫자에 기호로만 붙은 꼴은 뺀다. 하나를 빼면 그 이웃이 새로 붙을 수 있어 이웃만 다시 본다(글 전체를 되풀이해 훑으면 긴 글에서 느려진다).
+  const alive=spans.map(()=>true),prev=spans.map((_,k)=>k-1),next=spans.map((_,k)=>k+1<spans.length?k+1:-1);
+  const inOther=(at,self)=>{let lo=0,hi=spans.length-1;while(lo<=hi){const mid=(lo+hi)>>1;if(at<spans[mid][0])hi=mid-1;else if(at>=spans[mid][1])lo=mid+1;else return mid!==self&&alive[mid];}return false;};
+  const glued=k=>{
+    const span=spans[k],before=text.slice(Math.max(0,span[0]-16),span[0]),left=GLUE_LEFT.exec(before),right=GLUE_RIGHT.exec(text.slice(span[1],span[1]+16));
+    return !!(left&&!inOther(span[0]-before.length+left.index,k)||right&&!inOther(span[1]+right[0].length,k));
+  };
+  const work=[...spans.keys()];
+  while(work.length){const k=work.pop();if(!alive[k]||!glued(k))continue;alive[k]=false;const p=prev[k],n=next[k];if(p>=0){next[p]=n;work.push(p);}if(n>=0){prev[n]=p;work.push(n);}}
+  return spans.filter((_,k)=>alive[k]);
+}
+function maskRun(run,before,after,take){
+  const parts=run.split(UNIT_SPLIT),units=[];
+  for(let i=1;i<parts.length;i+=2){
+    if(parts[i]===KEEP){const span=take();units.push({i,keep:true,strong:span.strong,kind:span.kind,value:span.text,digits:span.text.replace(/\D/g,'').length});}
+    else units.push({i,keep:false,value:parts[i],digits:parts[i].length});
+  }
+  const last=units.length-1,gapBefore=k=>k?parts[units[k].i-1]:before,gapAfter=k=>k<last?parts[units[k].i+1]:after;
+  // 앞 숫자와 깨끗이 떨어졌나: 빈칸이 있고 흔한 문장 부호뿐이다(돈 표시는 그 바로 앞이 빈칸일 때만).
+  const clean=k=>{if(k===0)return true;const gap=gapBefore(k),rest=gap.replace(SIGN_END,'');return /\s/.test(rest)&&CLEAN.test(rest)&&(rest===gap||/\s$/.test(rest));};
+  const money=k=>k?MONEY_LEAD.test(gapBefore(k)):MONEY_BEFORE.test(before);
+  const unitish=k=>units[k].digits<=3&&(k===last&&(unitAfter(after)||gluedUnit(after))||PERCENT_AFTER.test(gapAfter(k)));
+  // 기간과 소수로 이은 양은 단위 목록의 단위(빈칸을 둘 수 있는 것)나 %가 붙을 때 본다. 붙여 쓴 단위 낱말로 잇는 것은 덩이에 약한 꼴이 없을 때만이다
+  // (「1080p 100~120프레임」은 남고, 「12:34 567~890프레임」은 시각과 여섯 자리를 잇지 않는다). 세 자리 소수는 정수가 두 자리 이하인 초당 프레임만 잇는다.
+  const weakIn=units.some(u=>u.keep&&!u.strong);
+  const listed=k=>units[k].digits<=3&&(k===last&&unitAfter(after)||PERCENT_AFTER.test(gapAfter(k)))||!weakIn&&unitish(k);
+  const fps=k=>k+1===last&&gapAfter(k)==='.'&&units[k].digits<=2&&units[k+1].digits===3&&FPS_AFTER.test(after);
+  // 붙여 쓴 단위의 네 자리 수는 덩이의 첫 수이거나 바로 앞이 강한 남길 꼴이나 월/일일 때만 양이다(「2026-12-20 / 1200만원」 · 「12/3 1200만원」 · 「12/20 1000장」은 남고,
+  // 「010 1234 5678개」의 끝 네 자리와 시각 뒤의 「12:34 5678만원」은 남지 않는다).
+  let group=0;
+  for(const [k,u] of units.entries())if(!u.keep&&clean(k)&&(u.digits<=3&&(unitish(k)||money(k))
+    ||k===last&&u.digits===4&&(gluedUnit(after)&&(k===0||units[k-1].keep&&(units[k-1].strong||units[k-1].kind==='day'))||/^(?:19|20)/.test(u.value)&&YEAR_AFTER.test(after))
+    ||k===last&&u.digits<=2&&/^[.)](?=\s)/.test(after)))u.group=++group;
+  const rest=units.filter(u=>!u.keep&&!u.group);
+  if(rest.length===1){const u=rest[0],k=units.indexOf(u);if(u.digits<=8&&clean(k)&&(k===last&&AMOUNT_AFTER.test(after)||money(k)))u.group=++group;}
+  for(let k=last-1;k>=0;k--){const u=units[k],v=units[k+1];if(!u.keep&&!u.group&&u.digits<=3&&clean(k)&&!v.keep&&!v.paired&&(fps(k)||listed(k+1)&&(RANGE.test(gapAfter(k))||gapAfter(k)==='.'&&v.digits<=2))){if(!v.group)v.group=++group;u.group=v.group;u.paired=v.paired=true;}}
+  let plainDigits=0,bare=0,counted=0,weakDigits=0,strongDigits=0;const groups=new Set();
+  for(const u of units){counted+=u.digits;if(u.keep){if(u.strong)strongDigits+=u.digits;else weakDigits+=u.digits;}else{plainDigits+=u.digits;if(u.group)groups.add(u.group);else bare+=u.digits;}}
+  // 강한 꼴 없이 일곱 자리가 넘으면 앞 판들처럼 맨 숫자나(양이 둘 이상이고 약한 꼴도 있으면) 양을 가린다. 강한 꼴을 더해야 일곱 자리가 넘으면
+  // 양 밖의 맨 숫자가 네 자리 이상일 때만 가린다(여섯째 서버 검수 GA4 「2026-12-03 123456」 — 날짜 옆의 단위 없는 세 자리 이하 숫자나 단위가 붙은 양은 남는다).
+  const hide=counted-strongDigits>=7&&plainDigits>=3&&(bare||groups.size>1&&weakDigits)||counted>=7&&bare>=4;
+  if(!hide)return parts.map((part,i)=>i%2?units[(i-1)/2].value:part).join('');
+  // 가린다: 양이 아닌 숫자를 가리고, 양은 약한 남길 꼴이나 다른 양과 맞닿으면 함께 가린다(남는 숫자가 이어지지 않게).
+  const touches=(k,g)=>{const n=units[k];return !!n&&(n.keep?!n.strong:!!n.group&&n.group!==g);};
+  const hidden=units.map((u,k)=>!u.keep&&(!u.group||touches(k-1,u.group)||touches(k+1,u.group)));
+  const hiddenGroups=new Set(units.filter((u,k)=>u.group&&hidden[k]).map(u=>u.group));
+  for(const [k,u] of units.entries())if(u.group&&hiddenGroups.has(u.group))hidden[k]=true;
+  let out='',masking=false;
+  for(const [k,u] of units.entries()){const hide=hidden[k];if(hide&&masking)continue;out+=(k?parts[u.i-1]:'')+(hide?MASK:u.value);masking=hide;}
+  return out;
+}
+export function hideNumbers(value){
+  const text=String(value??'').replace(OTHER_DIGIT,c=>{const at=c.codePointAt(0);let zero=at;while(ND.test(String.fromCodePoint(zero-1)))zero--;return String((at-zero)%10);}).replaceAll(KEEP,'');
+  const kept=[];let held='',from=0;
+  for(const [start,end,strong,kind] of keepSpans(text)){held+=text.slice(from,start)+KEEP;kept.push({text:text.slice(start,end),strong,kind});from=end;}
+  held+=text.slice(from);
+  let next=0;
+  return held.replace(RUN,(run,offset,whole)=>maskRun(run,whole.slice(Math.max(0,offset-6),offset),whole.slice(offset+run.length),()=>kept[next++]??{text:'',strong:false}));
+}
 
 export const PULSE_AUTO_REPLY_SYSTEM=`당신은 영상 제작 스튜디오 PULSE의 고객 화면에서 고객 문의에 먼저 답하는 「자동 안내」입니다.
 입력으로 프로젝트에서 고객에게 이미 보이는 사실(JSON)과, 고객이 방금 남긴 문의가 주어집니다. 그 사실만 근거로 답을 씁니다.
@@ -47,7 +278,7 @@ export const PULSE_AUTO_REPLY_SYSTEM=`당신은 영상 제작 스튜디오 PULSE
 - 「의뢰」가 있는 프로젝트는 그것이 이 의뢰의 지금 상태이고, 다음을 따릅니다.
   - 「의뢰.지금」은 고객 화면이 지금 보여 주는 차례와 안내입니다. 지금 누구 차례인지, 고객이 무엇을 하면 되는지, 다음에 무엇이 오는지는 이것을 근거로 답합니다. 「의뢰.담당자안내」는 담당자가 따로 적어 둔 글이라, 지금 차례와 어긋나면 지금 차례를 따릅니다.
   - 받으실 날은 「의뢰.받으실날」에 적힌 그대로 말합니다.
-  - 결제는 담당자가 고객 방 「나눈 말」에 남기는 결제 안내대로 합니다. 결제 상태는 「의뢰.결제」만 근거로 말하고, 결제하는 법을 물으면 「의뢰.결제.방법」대로 안내합니다. 결제가 들어왔는지 확인해 달라는 요청, 환불, 금액 · 결제 방법을 바꾸는 일은 담당자에게 넘깁니다.
+  - 결제는 담당자가 고객 방의 결제 안내에 적는 금액과 받는 계좌대로 합니다. 받는 계좌는 사실에 넣지 않았습니다 — 물으면 「의뢰.결제.상태」에 따라 방의 결제 안내를 보시라고 하거나 담당자가 곧 적어 드린다고 안내하고, 계좌 번호를 지어내지 않습니다. 결제 상태는 「의뢰.결제」만 근거로 말하고, 결제하는 법을 물으면 「의뢰.결제.방법」대로 안내합니다. 결제가 들어왔는지 확인해 달라는 요청, 환불, 금액 · 결제 방법을 바꾸는 일은 담당자에게 넘깁니다.
   - 「의뢰.결제.제작자리」가 있으면 제작 자리가 찬 동안 결제 요청이 미뤄진다는 뜻입니다. 결제 안내가 언제 가는지는 그 줄 그대로 말하고, 더 이른 때를 약속하지 않습니다.
   - 남은 수정 횟수는 「의뢰.수정」에 적힌 수 그대로 말합니다.
   - 「의뢰.작업소식」은 담당자가 올린 작업 중 화면 소식입니다. 완성본이 아니라고 여기고 말합니다.
@@ -68,7 +299,8 @@ const TURN=Object.freeze({you:'고객 차례',us:'제작팀 차례',done:'끝남
 const PROGRESS_SHOWN=5;
 const won=value=>`${Number(value).toLocaleString('ko-KR')}원`;
 // 결제: 손님 보기의 결제 칸(상태 · 때 · 값 · 받으실 날)에서. 취소는 무엇을 취소했는지 가른다 — 확인한 결제의 취소(환불)와 결제 요청의 취소(낸 돈 없음).
-// 결제를 확인하기 전에는 결제하는 법(고객 방 결제 카드 글 — 담당자가 「나눈 말」에 결제 안내 → 접수 번호를 적어 결제 → 확인)을 함께 넣는다.
+// 결제를 확인하기 전에는 결제하는 법(고객 방 결제 카드 글 — 담당자가 결제 카드에 결제 안내 → 접수 번호를 적어 결제 → 확인)을 함께 넣는다.
+// 받는 계좌(payment.guide)는 넣지 않는다(12-03 서버 검수 GA3 — 계좌가 API로 가지 않게).
 // seat(운영 조각 6-B): 이 건이 제작 자리 차례를 기다리면 결제 요청을 미룬다는 것과 결제 카드의 자리 한 줄을 넣는다 — 대기 손님에게 「지금 결제하세요」로 답하지 않게(6-B 서버 검수 GA2).
 function paymentFacts(r,state,photo,seat){
   const pay=r.payment&&typeof r.payment==='object'?r.payment:null,amount=Number.isSafeInteger(pay?.amount)&&pay.amount>0?won(pay.amount):'';
@@ -83,9 +315,12 @@ function paymentFacts(r,state,photo,seat){
     return {상태:photo?'아직 결제 전이에요. 첫 장을 확인하신 뒤 결제를 안내해 드려요.':'아직 결제 전이에요. 글 콘티를 확인하신 뒤 결제를 안내해 드려요.',...wait,...how};
   }
   const money=amount?{금액:amount}:{};
-  if(pay.status==='requested')return {상태:'결제 안내를 남겼고, 아직 결제 확인 전이에요.',...money,...at('요청한때',pay.requestedAt),...how};
+  // 요청 상태는 결제 단계(pulse-room-facts.mjs roomPayPhase — 결제 카드 · 알림 · 메일과 같은 판정)로 가른다: 안내가 있으면 결제 카드에 금액과 받는 계좌가 있고,
+  // 없으면(크몽 때 열린 요청 — 12-03 서버 검수 GA1 · GB4) 담당자가 안내를 준비하는 중이다.
+  if(pay.status==='requested')return roomPayPhase(r)==='open'?{상태:'방의 결제 안내에 담당자가 적은 금액과 받는 계좌가 있고, 아직 결제 확인 전이에요.',...money,...at('요청한때',pay.requestedAt),...how}:{상태:'담당자가 결제 안내(받는 계좌)를 준비하고 있어요. 방의 결제 안내에 적히면 그 안내대로 결제하시면 돼요.',...money,...how};
   if(pay.status==='confirmed')return {상태:'결제를 확인했어요.',...money,...at('확인한때',pay.confirmedAt)};
-  return pay.confirmedAt?{상태:'확인했던 결제를 취소했어요. 환불과 다시 진행은 담당자가 안내해요.',...money,...at('취소한때',pay.cancelledAt)}:{상태:'결제 요청을 취소했어요. 결제된 돈은 없어요.',...at('취소한때',pay.cancelledAt),...wait,...how};
+  // 요청만 한 결제를 거둔 것(12-03 서버 검수 GA2): 계좌이체라 서버는 그 사이 입금했는지 모른다 — 「낸 돈이 없다」고 단정하지 않는다.
+  return pay.confirmedAt?{상태:'확인했던 결제를 취소했어요. 환불과 다시 진행은 담당자가 안내해요.',...money,...at('취소한때',pay.cancelledAt)}:{상태:'결제 요청을 거뒀어요. 이미 입금하셨다면 담당자가 확인해 따로 안내해 드려요.',...at('취소한때',pay.cancelledAt),...wait,...how};
 }
 // 남은 수정: 고객 화면(feedback-rounds-view.mjs)과 같은 셈 — 정한 횟수는 방향 제안에 적힌 것, 없으면 패키지 것. 시안에 보낸 의견 묶음 하나가 한 회.
 function revisionFacts(total,st){
@@ -98,7 +333,7 @@ function revisionFacts(total,st){
 function progressFacts(r,photo){
   const list=Array.isArray(r.progress)?r.progress:[];
   return list.filter(item=>item&&typeof item.text==='string'&&item.text.trim()&&kstTime(item.at)).sort((a,b)=>Date.parse(a.at)-Date.parse(b.at)).slice(-PROGRESS_SHOWN)
-    .map(item=>({올린때:kstTime(item.at),...(roomStageName(item.stage,photo)?{단계:roomStageName(item.stage,photo).slice(3)}:{}),글:item.text.slice(0,600),...(Array.isArray(item.assets)&&item.assets.length?{그림:`${Math.min(4,item.assets.length)}장`}:{})}));
+    .map(item=>({올린때:kstTime(item.at),...(roomStageName(item.stage,photo)?{단계:roomStageName(item.stage,photo).slice(3)}:{}),글:hideNumbers(item.text).slice(0,600),...(Array.isArray(item.assets)&&item.assets.length?{그림:`${Math.min(4,item.assets.length)}장`}:{})}));
 }
 function requestFacts(p){
   const room=customerRoomFacts(p);if(!room)return null;
@@ -106,7 +341,7 @@ function requestFacts(p){
   return {
     ...(room.number?{접수번호:room.number}:{}),...(pkg?{상품:room.photo?`사진 · ${pkg.title}`:`${pkg.label} 영상 · ${pkg.title}`}:{}),
     지금:{단계:room.stage,차례:TURN[room.turn]||'',화면제목:room.title,화면안내:room.text},
-    ...(room.due?{받으실날:room.due}:{}),...(pay?{결제:pay}:{}),...(fix?{수정:fix}:{}),...(news.length?{작업소식:news}:{}),...(note?{담당자안내:note.slice(0,600)}:{}),
+    ...(room.due?{받으실날:room.due}:{}),...(pay?{결제:pay}:{}),...(fix?{수정:fix}:{}),...(news.length?{작업소식:news}:{}),...(note?{담당자안내:hideNumbers(note).slice(0,600)}:{}),
   };
 }
 
@@ -114,14 +349,15 @@ function requestFacts(p){
 export function pulseAutoReplyFacts(snapshot,messageId,{now=new Date().toISOString()}={}){
   const p=snapshot||{},st=p.studio||{},text=v=>typeof v==='string'?v:'';
   // 안쪽 칸의 시각 글자(서버 기록 꼴 「2026-11-12T16:00:00.000Z」)도 한국 시간으로 바꾼다 — 지시문이 「시각은 모두 한국 시간」이라(조각 5 서버 검수 GA1). 날짜만 있는 값(받으실 날 등)은 그대로.
-  const strip=value=>JSON.parse(JSON.stringify(value??null,(key,v)=>['id','url','media','assetId','authorId','revision','targetId','conceptId','sceneId','versionId','versionIds','messageId','feedbackItemId','feedbackRoundId','requestId','imageUrl','byteSize','mimeType','fileName','approvedPreviewId','latestVersionId','deliveryKey','itemId','modelId','projectId','workKey','href','links','sha256'].includes(key)?undefined:typeof v==='string'&&ISO_TIME.test(v)&&kstTime(v)?kstTime(v):v));
-  const messages=(p.messages||[]).filter(m=>m&&m.id!==messageId).slice(-12).map(m=>({who:m.author==='customer'?'고객':m.automated?'자동 안내':'제작팀',at:kstTime(m.at),kind:{support:'문의',feedback:'수정 의견',approve:'시안 승인'}[m.action]||'답변',text:text(m.text).slice(0,600)}));
+  const strip=value=>JSON.parse(JSON.stringify(value??null,(key,v)=>['id','url','media','assetId','authorId','revision','targetId','conceptId','sceneId','versionId','versionIds','messageId','feedbackItemId','feedbackRoundId','requestId','imageUrl','byteSize','mimeType','fileName','approvedPreviewId','latestVersionId','deliveryKey','itemId','modelId','projectId','workKey','href','links','sha256'].includes(key)?undefined:typeof v==='string'?(ISO_TIME.test(v)&&kstTime(v)?kstTime(v):hideNumbers(v)):v));
+  // 계좌 · 전화 같은 긴 숫자는 모델에 보내지 않는다(12-03 서버 검수 GA3 · GA4): 손님 · 담당자가 쓴 글 칸마다 hideNumbers로 가린다(지금 답하는 문의 블록 포함).
+  const messages=(p.messages||[]).filter(m=>m&&m.id!==messageId).slice(-12).map(m=>({who:m.author==='customer'?'고객':m.automated?'자동 안내':'제작팀',at:kstTime(m.at),kind:{support:'문의',feedback:'수정 의견',approve:'시안 승인'}[m.action]||'답변',text:hideNumbers(text(m.text)).slice(0,600)}));
   // 의뢰 흐름이면 단계 · 전달일 대신 「의뢰」(지금 차례 · 받으실 날)가 근거다. 담당자 안내(nextStep)도 「의뢰」 안으로 옮긴다(고객 방 일지 머리에 고정돼 보이는 글).
   const request=requestFacts(p),today=Number.isFinite(Date.parse(now))?kstDay(now):'';
   const facts={...(today?{오늘:`${today} (${'일월화수목금토'[new Date(today+'T00:00:00Z').getUTCDay()]})`}:{}),
-    프로젝트:{제목:text(p.title),고객:text(p.customerName),담당자:text(p.ownerName),...(request?{}:{단계:text(p.stageLabel),합의한전달일:text(p.dueDate),고객이지금확인할일:text(p.nextStep)}),요약:text(p.summary).slice(0,1500),제작범위와수정조건:text(p.terms).slice(0,1500)},
+    프로젝트:{제목:hideNumbers(text(p.title)),고객:hideNumbers(text(p.customerName)),담당자:hideNumbers(text(p.ownerName)),...(request?{}:{단계:text(p.stageLabel),합의한전달일:text(p.dueDate),고객이지금확인할일:hideNumbers(text(p.nextStep))}),요약:hideNumbers(text(p.summary)).slice(0,1500),제작범위와수정조건:hideNumbers(text(p.terms)).slice(0,1500)},
     ...(request?{의뢰:request}:{}),
-    시안:(p.versions||[]).map(v=>({이름:text(v.label||v.title),종류:v.kind==='final'?'최종본':v.kind==='preview'?'시안':text(v.kind),올린때:kstTime(v.createdAt||v.at),승인:v.approvedAt?kstTime(v.approvedAt):''})),
+    시안:(p.versions||[]).map(v=>({이름:hideNumbers(text(v.label||v.title)),종류:v.kind==='final'?'최종본':v.kind==='preview'?'시안':text(v.kind),올린때:kstTime(v.createdAt||v.at),승인:v.approvedAt?kstTime(v.approvedAt):''})),
     시안확인:strip(p.previewApproval),준비할자료:strip(p.kickoff),바뀐내용:strip(p.changes),장면요청:strip(p.sceneRequests),마무리:strip(p.closeout),
     제작설계:strip(st.strategy),납품규격:strip(st.deliverables),수정의견정리:strip(st.feedbackRounds),고른콘셉트:strip(st.selectedConcept),
     최근대화:messages};
@@ -131,6 +367,9 @@ export function pulseAutoReplyFacts(snapshot,messageId,{now=new Date().toISOStri
   return raw.slice(0,MAX_FACTS*2);
 }
 
+// 결제 칸 지문(셋째 서버 검수 GA4): 사실을 만들 때와 답을 붙일 때 결제 상태 · 금액 · 요청한 때 · 안내를 고친 때 · 확인 · 취소 · 받으실 날이 같은지 본다.
+// 모델을 부르는 사이 담당자가 결제 안내를 고치거나 거두거나 확인하면, 부를 때의 결제 사실로 쓴 답을 붙이지 않고 고정 안내로 끝낸다(옛 금액으로 결제하라고 하지 않게).
+const payPrintOf=row=>{const pay=row?.studio?.request?.payment;return pay&&typeof pay==='object'?JSON.stringify([pay.status||'',pay.amount??null,pay.requestedAt||'',pay.guideAt||'',pay.confirmedAt||'',pay.cancelledAt||'',pay.dueDate||'']):'';};
 // localeOf(row): 프로젝트 소통 언어(다국어 판 2). 한국어가 아닌 프로젝트에는 자동 안내를 보내지 않는다 — 답 · 고정 안내 모두 한국어라서(기획 12-2 「담당자 글」 끝).
 export function createPulseAutoReplyService({store,clientProjects,snapshot,clock=()=>new Date().toISOString(),fetchImpl=globalThis.fetch,model=PULSE_AUTO_REPLY_MODEL,localeOf=()=>'ko'}={}){
   const korean=row=>{try{return localeOf(row)==='ko';}catch{return false;}};
@@ -227,9 +466,10 @@ export function createPulseAutoReplyService({store,clientProjects,snapshot,clock
     if(projectToday>=c.perProjectDaily)return post(record,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'project-daily-limit'});
     // 크레딧 부족·키 오류는 관리자가 키를 다시 저장할 때까지 부르지 않는다(문의마다 실패 호출을 되풀이하지 않음).
     if(c.keyState)return post(record,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:c.keyState});
+    const print=payPrintOf(store.get('clientProjects',row.id));
     let factsText;try{factsText=pulseAutoReplyFacts(snapshot(row.id),message.id,{now:at});}catch{return post(record,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'facts-error'});}
     // 사실과 문의를 서로 다른 블록으로 넘긴다(문의가 사실 머리말을 흉내 내도 섞이지 않게).
-    const factsBlock=`프로젝트 사실(JSON):\n${factsText}`,questionBlock=`고객이 방금 남긴 문의:\n${String(message.text||'').slice(0,3000)}`,userText=factsBlock+'\n\n'+questionBlock;
+    const factsBlock=`프로젝트 사실(JSON):\n${factsText}`,questionBlock=`고객이 방금 남긴 문의:\n${hideNumbers(String(message.text||'')).slice(0,3000)}`,userText=factsBlock+'\n\n'+questionBlock;
     const reservedUsd=estimate(PULSE_AUTO_REPLY_SYSTEM,userText),spent=usage(at);
     if(spent.todayUsd+reservedUsd>c.dailyUsd||spent.monthUsd+reservedUsd>c.monthlyUsd)return post(record,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'budget'});
     const sending=update(record,{status:'sending',kind:'ai',reservedUsd,requestStartedAt:at});if(!sending)return null;
@@ -243,6 +483,8 @@ export function createPulseAutoReplyService({store,clientProjects,snapshot,clock
     if(body?.stop_reason!=='end_turn')return post(sending,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'stop-'+(body?.stop_reason||'unknown'),costUsd:usageCost,usage:body?.usage||null});
     const parsed=validReply(textBlock,factsText);
     if(!parsed)return post(sending,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'invalid-output',costUsd:usageCost,usage:body?.usage||null});
+    // 그사이 결제 칸이 바뀌었으면(GA4) 고정 안내로 끝낸다. 이 비교와 붙이기 사이에는 기다림이 없어 다른 요청이 끼지 않는다.
+    if(payPrintOf(store.get('clientProjects',row.id))!==print)return post(sending,PULSE_AUTO_REPLY_FALLBACK,'fallback',{reason:'payment-changed',decision:parsed.decision,costUsd:usageCost,usage:body?.usage||null});
     return post(sending,parsed.reply,'ai',{decision:parsed.decision,handoffReason:parsed.handoffReason,costUsd:usageCost,usage:body?.usage||null,model:body?.model||model});
   }
   function pending(at){

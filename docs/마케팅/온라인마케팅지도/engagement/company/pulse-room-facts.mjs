@@ -33,7 +33,7 @@ const COPY={
   make:{turn:'us',title:'확인하신 컷으로 만들고 있어요',text:'목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 다음에 받으실 것은 소리까지 들어간 영상이에요.'},
   review:{turn:'you',title:'영상이 도착했어요',text:'영상을 보면서 고칠 시점에 의견을 남겨 주세요.'},
   deliver:{turn:'you',title:'완성본을 받으세요',text:'올릴 곳에 맞는 파일을 내려받으실 수 있어요.'},
-  pay:{turn:'you',title:'글 콘티를 확인해 주셨어요',text:'결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.'},
+  pay:{turn:'us',title:'글 콘티를 확인해 주셨어요',text:'결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.'},
   done:{turn:'done',title:'완성본을 받으셨어요',text:'함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'},
 };
 const requestOf=p=>p?.studio?.request&&typeof p.studio.request==='object'?p.studio.request:null;
@@ -46,6 +46,17 @@ export function roomPayState(r){
   if(r.answers?.package==='photo')return (r.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
   return !!r.scriptApprovedAt&&!(r.rounds||[]).some(round=>round.kind==='images');
 }
+// 결제 단계(12-03 결제 카드 설계 검토): 결제 카드 · 차례 · 알림 · 메일 · 자동 안내가 모두 이 값 하나로 판정한다(화면 짝은 room-view.mjs payPhase).
+// none(결제 차례 전) · waiting(결제 차례, 요청 전) · seat(제작 자리 대기) · preparing(요청했는데 결제 안내가 없음 — 크몽 때 열린 요청) · open(요청 + 안내) · cancelled · confirmed.
+export function roomPayPhase(r,seat=null){
+  const status=r?.payment?.status;
+  if(status==='confirmed'||status==='cancelled')return status;
+  if(status==='requested')return typeof r.payment.guide==='string'&&r.payment.guide.trim()?'open':'preparing';
+  if(!roomPayState(r))return 'none';
+  return seat?'seat':'waiting';
+}
+// 결제 차례의 차례(room-view.mjs PAY_TURN과 같다): 결제 안내를 기다리는 동안은 저희 차례, 안내가 오거나 거둔 뒤에는 손님 차례.
+export const ROOM_PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:'you',cancelled:'you'});
 // 고객 방의 지금 상태(room-view.mjs roomState).
 export function roomStateOf(p){
   const r=requestOf(p),round=lastRound(r);
@@ -69,10 +80,13 @@ function copyOf(state,r,photo,seat){
   const pay=r.payment?.status||'',d=r.directionProposal;
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
   if(state==='pay'){
-    if(pay==='cancelled')return {turn:'you',title:'결제가 취소됐어요',text:'다시 진행하시려면 담당자에게 알려 주세요. 보내 주신 자료와 글 콘티는 그대로 있어요.'};
-    if(pay==='requested')return {turn:'you',title:'결제해 주세요',text:photo?'결제 안내를 「나눈 말」에 남겨 드렸어요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요.':'결제 안내를 「나눈 말」에 남겨 드렸어요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요.'};
-    if(seat)return {turn:'you',title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
-    if(photo)return {turn:'you',title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
+    // 결제 단계(roomPayPhase)로 글과 차례를 가른다 — 결제 카드 · 알림 · 메일 · 직원 목록과 같은 판정(12-03 결제 카드 설계 검토).
+    const phase=roomPayPhase(r,seat),turn=ROOM_PAY_TURN[phase]||'us';
+    if(phase==='cancelled')return {turn,title:'결제가 취소됐어요',text:photo?'다시 진행하시려면 담당자에게 알려 주세요. 보내 주신 자료는 그대로 있어요.':'다시 진행하시려면 담당자에게 알려 주세요. 보내 주신 자료와 글 콘티는 그대로 있어요.'};
+    if(phase==='open')return {turn,title:'결제해 주세요',text:photo?'결제 안내에 금액과 받는 계좌를 적어 두었어요. 안내대로 결제해 주시면 확인한 뒤 나머지 장을 만들어요.':'결제 안내에 금액과 받는 계좌를 적어 두었어요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요.'};
+    if(phase==='preparing')return {turn,title:'결제 안내를 준비하고 있어요',text:'담당자가 받는 계좌를 곧 결제 안내에 적어 드려요. 그 안내대로 결제해 주시면 돼요.'};
+    if(phase==='seat')return {turn,title:photo?'첫 장을 확인해 주셨어요':'글 콘티를 확인해 주셨어요',text:'지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요.'};
+    if(photo)return {turn,title:'첫 장을 확인해 주셨어요',text:'결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 나머지 장을 만들어요.'};
   }
   if(state==='prepare-images'&&pay==='confirmed')return {turn:'us',title:'결제를 확인했어요',text:'확인하신 글 콘티대로 컷마다 장면 이미지를 만들어요. 다 되면 알려 드려요.'};
   if(state==='prepare'&&chosen)return {turn:'us',title:'이 방향으로 정했어요',text:'광고가 남길 한 문장과 글 콘티를 만들어 보내 드려요. 보시고 마음에 드시면 그때 결제를 안내해 드려요.'};
@@ -107,8 +121,8 @@ export function roomSeatLine(seat){
 }
 // 결제하는 법(결제 카드 film-views.mjs payCard): 영상은 「결제 · 취소 · 증빙」의 결제 글 그대로, 사진은 결제 카드의 세 걸음(사진 글)을 이은 것.
 export function roomPayHow(photo){
-  return photo?'담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제하실 때 접수 번호를 함께 적어 주세요. 결제하시면 확인한 뒤 나머지 장을 만들어요.'
-    :'글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.';
+  return photo?'담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제하실 때 접수 번호를 함께 적어 주세요. 결제하시면 확인한 뒤 나머지 장을 만들어요.'
+    :'글 콘티를 보시고 승인하시면 담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요. 안내대로 결제해 주시면 확인한 뒤 장면 이미지를 만들기 시작해요. 글 콘티까지는 값을 받지 않아요.';
 }
 // 손님 보기 하나에서 고객 방이 보이는 것. 의뢰서가 없는 프로젝트면 null.
 // seat: 손님 보기의 project.seat(운영 조각 6-B — 이 건이 제작 자리 차례를 기다릴 때만, room-view.mjs payModel과 같은 조건).
@@ -120,5 +134,5 @@ export function customerRoomFacts(p){
   const proposed=r.directionProposal?.revisions,revisions=Number.isSafeInteger(proposed)?proposed:pkg?.revisions??null;
   // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(결제할 때 입금 메모에 손님이 적는다).
   const number=typeof r.number==='string'&&/^P-[0-9A-Z-]{4,20}$/.test(r.number)?r.number:'';
-  return {state,stage:(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[STAGE_OF[state]||'check'],turn:copy.turn,title:copy.title,text:copy.text,photo,pkg,due:dueOf(r,pkg,seat),revisions,number,seat};
+  return {state,stage:(photo?PHOTO_STAGE_NAMES:ROOM_STAGE_NAMES)[STAGE_OF[state]||'check'],turn:copy.turn,title:copy.title,text:copy.text,photo,pkg,due:dueOf(r,pkg,seat),revisions,number,seat,payPhase:roomPayPhase(r,seat)};
 }

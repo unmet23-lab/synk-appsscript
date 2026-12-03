@@ -20,6 +20,20 @@ export function payState(r){
   if(r.answers?.package==='photo')return (r.rounds||[]).some(round=>round.kind==='images'&&round.approvedAt);
   return !!r.scriptApprovedAt&&!(r.rounds||[]).some(round=>round.kind==='images');
 }
+// 결제 단계(12-03 결제 카드 설계 검토): 결제 카드 · 차례 · 직원 목록이 이 값 하나로 판정한다(서버 짝은 pulse-room-facts.mjs roomPayPhase).
+// 열린 요청(requested)은 담당자의 결제 안내(guide)가 있으면 open, 없으면 이 서버가 안내를 결제 상태의 칸으로 받는지(paymentGuide)로 가른다.
+// 받는 서버면 preparing(담당자가 받는 계좌를 다시 적을 차례), 받지 않는 앞 판 서버면 legacy(안내는 「나눈 말」에 있다 — 앞 판 화면 그대로).
+export function payPhase(r,seat=false){
+  const status=r?.payment?.status;
+  if(status==='confirmed'||status==='cancelled')return status;
+  if(status==='requested')return typeof r.payment.guide==='string'&&r.payment.guide.trim()?'open':r.paymentGuide?'preparing':'legacy';
+  if(!payState(r))return 'none';
+  return seat?'seat':'waiting';
+}
+export const PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:'you',legacy:'you',cancelled:'you'});
+const seatOf=p=>p?.seat?.state==='queue';
+// 차례: 결제 차례만 결제 단계로 가르고(안내를 기다리는 동안은 저희 차례), 나머지는 ROOM_COPY의 차례 그대로.
+export const turnOf=(p,state=roomState(p))=>state==='pay'?PAY_TURN[payPhase(requestOf(p),seatOf(p))]||'us':ROOM_COPY[state]?.turn;
 export function roomState(p){
   const r=requestOf(p),round=lastRound(r);
   // 수령 확인을 남긴 뒤에는 누구의 차례도 아니다(끝맺음 — 판 4 B4).
@@ -105,7 +119,7 @@ export const ROOM_COPY={
   make:{turn:'us',title:k('확인하신 컷으로 만들고 있어요'),text:k('목소리와 음악을 먼저 만들고 그 박자에 컷을 맞춰요. 다음에 받으실 것은 소리까지 들어간 영상이에요.')},
   review:{turn:'you',title:k('영상이 도착했어요'),text:k('영상을 보면서 고칠 시점에 의견을 남겨 주세요.'),action:{label:k('영상 보기'),go:'review'}},
   deliver:{turn:'you',title:k('완성본을 받으세요'),text:k('올릴 곳에 맞는 파일을 내려받으실 수 있어요.'),action:{label:k('파일 받기'),go:'review'}},
-  pay:{turn:'you',title:k('글 콘티를 확인해 주셨어요'),text:k('결제 안내를 곧 「나눈 말」에 남겨 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
+  pay:{turn:'us',title:k('글 콘티를 확인해 주셨어요'),text:k('결제 안내를 곧 이 방에 적어 드려요. 결제가 확인되면 장면 이미지를 만들기 시작해요.')},
   done:{turn:'done',title:k('완성본을 받으셨어요'),text:k('함께 만들어 주셔서 고마워요. 받은 파일을 확인하고 따로 보관해 주시면 이 의뢰가 끝나요.'),action:{label:k('완성본 다시 보기'),go:'review'}},
 };
 export const modelCard=id=>{const item=CASTING_MODELS.find(model=>model.id===id);return item?{id,name:item.name,line:MODEL_LINES[id]?.line||item.description,image:item.image}:null;};
@@ -166,7 +180,7 @@ export function roomModel(p){
     mail:p?.mail?.mailOn&&typeof p.mail.mailTo==='string'?p.mail.mailTo:'',
     // 메일이 나가는 순간(서버가 알림 — 판 4의 여덟 순간). 옛 서버는 목록이 없어 11-07의 네 순간으로 본다.
     moments:Array.isArray(p?.mail?.moments)?p.mail.moments:['direction_proposed','draft_ready','preview_ready','final_ready'],
-    pay:['pay','prepare-images'].includes(state)?payModel(p):null,
+    pay:['pay','prepare-images'].includes(state)||payPhase(r,seatOf(p))==='open'?payModel(p):null,
     // 고객 전용 인물(판 3): 서버 손님 보기 project.persona가 있을 때만(없으면 null — 고객 방은 판 3 전 그대로).
     persona:personaModel(p),
     // 90일 시계로 지운 인물(판 4 설계 11-6): 서버가 지운 날만 싣는다(인물 · 그림 없음). 살아 있는 인물이 있으면 서버가 싣지 않는다.
@@ -186,6 +200,7 @@ function roundsOf(r,state){
   return {script:{at:images?'done':at(script,state==='prepare'),open:!!script&&last===script},images:{at:at(images,state==='prepare-images'||state==='prepare'&&r?.answers?.package==='photo'),open:!!images&&last===images}};
 }
 // 결제 안내 카드(판 4): 값 · 받으실 날 · 수정 · 접수 번호 · 결제 상태. 값은 결제 요청에 적힌 값, 없으면 고른 방향의 값, 없으면 패키지 값.
+// 12-03 결제 카드: 결제 단계(phase)와 담당자의 결제 안내(guide — 서버가 열린 요청일 때만 손님 보기에 내린다)를 함께 싣는다.
 export function payModel(p){
   const r=requestOf(p);if(!r)return null;
   const a=r.answers||{},pkg=pkgOf(a),pay=r.payment||null,d=r.directionProposal;
@@ -193,7 +208,7 @@ export function payModel(p){
   const requested=Date.parse(pay?.requestedAt||'');
   // seat(운영 조각 6-B): 담당자가 확인했고 결제 전인데 제작 자리가 모자랄 때만 서버가 싣는다 — 결제 카드에 「결제 안내는 ○일쯤」 한 줄.
   const seat=p?.seat?.state==='queue'?{noticeDay:longDay(p.seat.noticeDate)}:null;
-  return {status:pay?.status||'',requestedDay:Number.isFinite(requested)?longDay(new Date(requested+9*3600000).toISOString().slice(0,10)):'',price:amount?won(amount):'',days:pkg?.days||null,revisions:d?.revisions??pkg?.revisions??null,number:r.number||'',photo:a.package==='photo',seat};
+  return {status:pay?.status||'',phase:payPhase(r,!!seat),guide:typeof pay?.guide==='string'?pay.guide.trim():'',requestedDay:Number.isFinite(requested)?longDay(new Date(requested+9*3600000).toISOString().slice(0,10)):'',price:amount?won(amount):'',days:pkg?.days||null,revisions:d?.revisions??pkg?.revisions??null,number:r.number||'',photo:a.package==='photo',seat};
 }
 // 방향 제안(영상 전 확인 1/3)을 화면 자료로. 그림 · 견본은 손님 보기의 자산 주소, 값 · 기간은 제안에 적힌 것(손님이 실제로 내는 값 · 정한 날).
 const assetById=(p,id)=>(p?.studio?.assets||[]).find(asset=>asset.id===id);
@@ -266,14 +281,14 @@ function turnSince(r){
 // 저희 차례 큰 그림 칸: 차례가 넘어온 뒤에 올린 소식 가운데 그림이 있는 가장 최근 것(손님이 넘겨준 일 앞의 소식이 그 뒤 화면에 남지 않게 — 의뢰서 확인은 직원 동작이라
 // 차례를 넘기지 않아, 확인 중에 올린 소식은 1차안 준비 화면에도 남는다). 손님 차례 · 끝이면 null. 맞춤 인물 카드가 「지금 차례」면 그리는 쪽이 빼낸다(film-views roomView).
 export function roomNews(p,state=roomState(p)){
-  if(ROOM_COPY[state]?.turn!=='us')return null;
+  if(turnOf(p,state)!=='us')return null;
   const since=turnSince(requestOf(p)),item=progressLines(p).filter(line=>line.pictures.length&&(since===null||Date.parse(line.at)>=since)).at(-1);
   return item?{id:item.id,at:item.at,pictures:item.pictures}:null;
 }
 // 담당자 한마디(낮 판 · 11-20): 저희 차례에, 차례가 넘어온 뒤 올린 소식 가운데 가장 최근 것의 글. 그림이 없는 소식도 고른다. 손님 차례 · 끝이면 null.
 // 서버가 손님 보기에 내린 소식만 읽는다(progressLines — 올린 소식의 id · at · text). 전문과 그림은 일지의 그 줄에 그대로 있다.
 export function roomWord(p,state=roomState(p)){
-  if(ROOM_COPY[state]?.turn!=='us')return null;
+  if(turnOf(p,state)!=='us')return null;
   const since=turnSince(requestOf(p)),item=progressLines(p).filter(line=>line.text.trim()&&(since===null||Date.parse(line.at)>=since)).at(-1);
   return item?{id:item.id,at:item.at,text:item.text.trim()}:null;
 }
@@ -284,7 +299,7 @@ export function roomDue(p,state=roomState(p),now=Date.now()){
   if(!date||['deliver','done'].includes(state))return null;
   const today=new Date(now+9*3600000).toISOString().slice(0,10),left=Math.round((Date.parse(date+'T00:00:00Z')-Date.parse(today+'T00:00:00Z'))/86400000);
   if(!Number.isFinite(left)||left<0)return null;
-  return {date,left:ROOM_COPY[state]?.turn==='us'?left:null,changed:!!pay.dueChangedAt};
+  return {date,left:turnOf(p,state)==='us'?left:null,changed:!!pay.dueChangedAt};
 }
 // ── 일지(판 3b) ──
 // 담당자가 한 말과 손님이 한 일을 한 줄기로. 손님 보기에 이미 오는 필드만 쓴다(서버 읽음 기록 없음). 그리기는 film-views.mjs journalView.
@@ -316,7 +331,8 @@ function paymentLines(r){
 const paymentWhat=entry=>{
   // 값은 한 덩어리로 — 휴대폰 영어에서 「KRW」와 숫자 사이가 갈리지 않게 붙는 빈칸(조각 2-A 화면 검수 F5).
   const amount=Number.isSafeInteger(entry.amount)&&entry.amount>0?won(entry.amount).replace(/ /g,' '):'';
-  if(entry.kind==='requested')return amount?t('결제 안내를 남겼어요 · {amount}',{amount}):t('결제 안내를 남겼어요');
+  // 고친 안내(12-03 결제 카드 — 열린 요청을 다시 보냄)는 「고쳤어요」로.
+  if(entry.kind==='requested')return entry.revised?(amount?t('결제 안내를 고쳤어요 · {amount}',{amount}):t('결제 안내를 고쳤어요')):amount?t('결제 안내를 남겼어요 · {amount}',{amount}):t('결제 안내를 남겼어요');
   if(entry.kind==='confirmed')return entry.dueDate&&longDay(entry.dueDate)?t('결제를 확인했어요 · 받으실 날 {date}',{date:longDay(entry.dueDate)}):t('결제를 확인했어요',null,'journal');
   if(entry.kind==='due_changed')return Object.hasOwn(DUE_WHY,entry.reason??'')?t('받으실 날을 {date}로 다시 정했어요 · {why}',{date:longDay(entry.dueDate),why:DUE_WHY[entry.reason]()}):t('받으실 날을 {date}로 다시 정했어요',{date:longDay(entry.dueDate)});
   return entry.paid?t('결제를 취소했어요'):t('결제 요청을 취소했어요');
@@ -370,7 +386,7 @@ export function journalModel(p){
   // 결제(운영 조각 2 · 11-11): 요청 · 확인 · 취소를 일지 줄로 — 결제 요청이 언제 왔고 언제 확인됐는지를 나눈 말 사이에서 본다.
   // 서버가 내린 결제 줄(paymentTrail — 종류 · 때 · 값 · 받으실 날뿐)을 쓰고, 옛 서버면 지금 결제 상태의 때로 대신 그린다. 열린 요청 줄만 결제 카드로 간다.
   // 「열기」는 고객 방에 결제 카드가 실제로 설 때만(되묻기가 열렸거나 시안이 온 방에는 카드가 없다 — 조각 2-A 화면 검수 F4).
-  const payCardShown=['pay','prepare-images'].includes(roomState(p));
+  const payCardShown=['pay','prepare-images'].includes(roomState(p))||payPhase(r,seatOf(p))==='open';
   for(const [entry,open] of paymentLines(r))add({id:'p:'+entry.kind+':'+entry.at,at:entry.at,who:'staff',name:owner,kind:'event',what:paymentWhat(entry),go:open&&payCardShown?{tab:'overview'}:null});
   // 작업 소식(운영 조각 4): 담당자가 올린 작업 중 화면 — 글 전문 + 그림(줄 종류 progress). 줄 id는 n:<소식 id>(결제 p: · 말 m: · 댓글 c:과 겹치지 않게) — 알림의 progressId와 짝지어 「봤다」를 읽음으로(app.mjs markJournalSeen).
   for(const item of progressLines(p))add({id:'n:'+item.id,ref:item.id,at:item.at,who:'staff',name:owner,kind:'progress',what:t('작업 소식',null,'journal'),stage:item.stage,text:item.text,pictures:item.pictures});
@@ -439,9 +455,9 @@ export const journalNew=(j,seen)=>Number.isFinite(seen)?j.items.filter(item=>ite
 const DESK_STATE={write:'의뢰서 쓰는 중',check:'새 의뢰',ask:'답을 기다려요',direction:'방향 답을 기다려요',redirect:'방향을 다시 제안해요',model:'모델 답을 기다려요',prepare:'1차안 준비 중','prepare-images':'장면 이미지 준비 중',script:'글 콘티를 보는 중',images:'장면 이미지를 보는 중',revise:'의견 반영 중',make:'제작 중',review:'영상 확인 중',deliver:'납품',pay:'결제 안내 중',done:'수령 확인 끝'};
 // 사진 상품은 「장면 이미지 · 영상」이 아니라 「첫 장 · 사진」이다(손님 화면과 같은 말).
 const DESK_STATE_PHOTO={'prepare-images':'첫 장 준비 중',images:'첫 장을 보는 중',review:'사진 확인 중'};
-// 결제 차례는 결제 상태로 가른다(판 4 화면 검수 F3 — 결제 확인은 담당자 손 단계라 목록에서 보여야 한다).
-const PAY_DESK={requested:'결제 안내 보냄',cancelled:'결제 취소'};
-const deskState=(p,state=roomState(p))=>{const r=p.studio.request,a=r.answers||{};return state==='pay'&&PAY_DESK[r.payment?.status]||a.package==='photo'&&DESK_STATE_PHOTO[state]||DESK_STATE[state]||'';};
+// 결제 차례는 결제 단계로 가른다(판 4 화면 검수 F3 — 결제 확인은 담당자 손 단계라 목록에서 보여야 한다). 받는 계좌 없이 열린 요청(preparing)은 담당자가 다시 보낼 차례다(12-03 결제 카드).
+const PAY_DESK={open:'결제 안내 보냄',legacy:'결제 안내 보냄',preparing:'결제 안내 다시 보낼 차례',cancelled:'결제 취소'};
+const deskState=(p,state=roomState(p))=>{const r=p.studio.request,a=r.answers||{};return state==='pay'&&PAY_DESK[payPhase(r,seatOf(p))]||a.package==='photo'&&DESK_STATE_PHOTO[state]||DESK_STATE[state]||'';};
 export function deskQueue(projects=[],when=value=>value){
   return projects.filter(p=>p.studio?.request&&p.studio.request.status!=='retired'&&!['archived','delivered'].includes(p.stage)).sort((a,b)=>String(b.studio.request.submittedAt||b.updatedAt).localeCompare(String(a.studio.request.submittedAt||a.updatedAt))).map(p=>{const state=roomState(p),a=p.studio.request.answers||{};return {id:p.id,title:p.title,meta:[KINDS.find(item=>item.id===a.kind)?.label,when(p.studio.request.submittedAt)].filter(Boolean).join(' · '),state:deskState(p,state),tone:state==='check'?'is-new':''};});
 }
@@ -485,7 +501,7 @@ export function careOf(p,now=Date.now()){
   const open=careTimes((p?.messages||[]).filter(m=>m.action==='support'&&m.author!=='staff'&&!m.resolved)).filter(time=>time>answered);
   const r=requestOf(p),live=!!r&&r.status!=='retired'&&p.stage!=='archived';
   let quiet=null;
-  if(live&&ROOM_COPY[roomState(p)]?.turn==='us'){const touched=[turnSince(r),...postedTimes(p),...replies].filter(Number.isFinite);if(touched.length)quiet=weekdaysSince(Math.max(...touched),now);}
+  if(live&&turnOf(p)==='us'){const touched=[turnSince(r),...postedTimes(p),...replies].filter(Number.isFinite);if(touched.length)quiet=weekdaysSince(Math.max(...touched),now);}
   // 인플루언서 광고 의뢰 중 담당자 차례(보냄 — 값 안내를 보낼 차례 · 동의 — 결제 요청을 보낼 차례). 보관한 건은 세지 않는다.
   const people=p?.stage==='archived'?0:peopleRequests(p).filter(item=>['sent','agreed','posted'].includes(item.status)).length; // 담당자 차례: 값 안내 · 결제 확인 · 결과 한 줄(직원 의뢰 확인 화면의 PPL_OURS와 같다)
   return {asks:open.length,askSince:open.length?new Date(Math.min(...open)).toISOString():'',quiet,people};
@@ -509,7 +525,7 @@ export function staffBoard(projects=[],now=Date.now(),{legacyTurn=null}={}){
     const r=p.studio?.request&&p.studio.request.status!=='retired'?p.studio.request:null,a=r?.answers||{};
     const state=r?roomState(p):'',archived=p.stage==='archived';
     const stage=r?STAFF_STAGE_OF[state]||'check':LEGACY_STAGE[p.stage]||'check';
-    const turn=archived?'archived':r?(ROOM_COPY[state]?.turn==='us'?'us':ROOM_COPY[state]?.turn==='done'?'done':'them'):legacyTurnOf(p,legacyTurn);
+    const turnNow=r?turnOf(p,state):'',turn=archived?'archived':r?(turnNow==='us'?'us':turnNow==='done'?'done':'them'):legacyTurnOf(p,legacyTurn);
     // 전달일: 결제를 확인하며 손님에게 약속한 날(payment.dueDate)이 먼저다 — 손님 방의 「받으실 날」과 같은 날을 본다. 없으면 프로젝트의 날.
     const promised=r?.payment?.status==='confirmed'&&/^\d{4}-\d{2}-\d{2}$/.test(r.payment.dueDate||'')?r.payment.dueDate:'';
     const due=promised||(/^\d{4}-\d{2}-\d{2}$/.test(p.dueDate||'')?p.dueDate:''),left=due?dayGap(today,due):null;
@@ -573,7 +589,7 @@ export function deskModel(p){
   const canDirect=r.status==='confirmed'&&!(r.rounds||[]).length&&a.package!=='photo'&&(!direction||direction.status==='open'||direction.status==='declined'&&direction.round<2);
   return {id:p.id,number:r.number,status:r.status,at:r.submittedAt||'',title:p.title,contact:p.contact||'',mail:p.mail||null,brief:briefRows(filled(r)).map(row=>[row.key,row.missing==='없음'?'없음':row.missing?`비어 있음 — ${row.missing}`:row.value]),files:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author==='customer').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),staffFiles:assets.filter(asset=>asset.mimeType?.startsWith('image/')&&asset.author!=='customer'&&asset.purpose!=='progress').map(asset=>({src:assetUrl(asset),label:asset.fileName,size:''})),payment:r.payment||null,
     // 작업 소식(운영 조각 4): 서버가 안다고 알릴 때만(progressFeed). 소식마다 붙인 그림(직원 주소) · 소식 전용 그림 수(40장 상한).
-    progressFeed:!!r.progressFeed,progress:(Array.isArray(r.progress)?r.progress:[]).map(item=>({id:item.id,state:item.state,stage:item.stage||'',text:item.text||'',at:item.at||'',postedAt:item.postedAt||'',withdrawnAt:item.withdrawnAt||'',pictures:(item.assets||[]).map(id=>assets.find(asset=>asset.id===id)).filter(asset=>asset&&assetUrl(asset)).map(asset=>({id:asset.id,src:assetUrl(asset)}))})),progressUsed:assets.filter(asset=>asset.purpose==='progress').length,paymentFlow:!!r.paymentFlow,dueChange:!!r.dueChange&&!['delivered','archived'].includes(p?.stage),seat:p?.seat?.state==='queue'?{noticeDate:p.seat.noticeDate||'',when:seatWhen(p.seat.noticeDate)}:null,seats:p?.seats||null,seatKind:a.package==='photo'?'photo':'video',payWaiting:payState(r),payAmount:Number.isSafeInteger(r.payment?.amount)?r.payment.amount:Number.isSafeInteger(direction?.price)?direction.price:pkgOf(a)?Math.round(pkgOf(a).price*10000):null,payDays:pkgOf(a)?.days||null,attachments:[...assets.filter(asset=>!asset.mimeType?.startsWith('image/')&&assetUrl(asset)).map(asset=>({id:asset.id,label:asset.fileName,url:assetUrl(asset)})),...(p.intake?.files||[]).map(file=>({id:file.id,label:file.fileName,url:`/api/client-projects/${p.id}/intake-files/${file.id}`}))],checks:deskChecks(p),note,asks:r.asks||[],rounds:r.rounds||[],modelProposal:proposal?{...proposal,modelName:modelCard(proposal.modelId)?.name||'',
+    progressFeed:!!r.progressFeed,progress:(Array.isArray(r.progress)?r.progress:[]).map(item=>({id:item.id,state:item.state,stage:item.stage||'',text:item.text||'',at:item.at||'',postedAt:item.postedAt||'',withdrawnAt:item.withdrawnAt||'',pictures:(item.assets||[]).map(id=>assets.find(asset=>asset.id===id)).filter(asset=>asset&&assetUrl(asset)).map(asset=>({id:asset.id,src:assetUrl(asset)}))})),progressUsed:assets.filter(asset=>asset.purpose==='progress').length,paymentFlow:!!r.paymentFlow,paymentGuide:!!r.paymentGuide,payPhase:payPhase(r,seatOf(p)),dueChange:!!r.dueChange&&!['delivered','archived'].includes(p?.stage),seat:p?.seat?.state==='queue'?{noticeDate:p.seat.noticeDate||'',when:seatWhen(p.seat.noticeDate)}:null,seats:p?.seats||null,seatKind:a.package==='photo'?'photo':'video',payWaiting:payState(r),payAmount:Number.isSafeInteger(r.payment?.amount)?r.payment.amount:Number.isSafeInteger(direction?.price)?direction.price:pkgOf(a)?Math.round(pkgOf(a).price*10000):null,payDays:pkgOf(a)?.days||null,attachments:[...assets.filter(asset=>!asset.mimeType?.startsWith('image/')&&assetUrl(asset)).map(asset=>({id:asset.id,label:asset.fileName,url:assetUrl(asset)})),...(p.intake?.files||[]).map(file=>({id:file.id,label:file.fileName,url:`/api/client-projects/${p.id}/intake-files/${file.id}`}))],checks:deskChecks(p),note,asks:r.asks||[],rounds:r.rounds||[],modelProposal:proposal?{...proposal,modelName:modelCard(proposal.modelId)?.name||'',
       // 옷 · 머리(11-12): 손님이 모델을 정하며 고른 값(modelProposal.look). 하나라도 골랐을 때만 한 줄.
       ...(proposal.status==='accepted'&&proposal.look&&modelLooks(proposal.modelId)?(look=>look.outfit||look.hair?{lookText:`옷 ${look.outfitLabel||'맡김'} · 머리 ${look.hairLabel||'맡김'}`}:{})(lookOf(proposal.modelId,proposal.look)):{})}:null,needsModel:!direction&&!canDirect&&!a.models?.length&&!MODEL_OPTIONAL_CHOICES.includes(a.modelChoice)&&proposal?.status!=='accepted'&&proposal?.status!=='open',confirmed:r.status==='confirmed',
     direction:direction?{round:direction.round,status:direction.status,names:direction.options.map(option=>option.name),chosen:direction.options.find(option=>option.id===direction.chosenId)?.name||'',answer:direction.answer||'',options:direction.options.map(option=>({id:option.id,name:option.name})),

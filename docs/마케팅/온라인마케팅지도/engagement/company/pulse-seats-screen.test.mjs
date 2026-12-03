@@ -107,9 +107,9 @@ test('방향 제안 · 고객 방: 자리가 모자란 때 날짜 없이 굳힌 
   const openedHtml=directionView(roomModel(opened));
   assert.match(openedHtml,/<dl class="sx-dp-kv is-queued">/,'줄 바꿈 칸은 굳힌 값으로');assert.doesNotMatch(openedHtml,/sx-dp-seat/);
   assert.equal(dueRow(opened),'결제한 날부터 10일');assert.equal(customerRoomFacts(opened).due,'결제한 날부터 10일');
-  // 자리가 나서 결제 차례가 되면 머리 글 「결제 안내를 곧 「나눈 말」에 남겨 드려요」와 어긋나는 말이 같은 방에 없다.
+  // 자리가 나서 결제 차례가 되면 머리 글 「결제 안내를 곧 이 방에 적어 드려요」와 어긋나는 말이 같은 방에 없다.
   const payNow=roomView(roomModel(project({scriptApprovedAt:T(3),directionProposal:proposal({status:'chosen',chosenId:'o1'})})));
-  assert.match(text(payNow),/결제 안내를 곧 「나눈 말」에 남겨 드려요/);assert.doesNotMatch(text(payNow),/결제 안내는 자리가 나는 대로|sx-dp-seat|sx-pay-seat/);
+  assert.match(text(payNow),/결제 안내를 곧 이 방에 적어 드려요/);assert.doesNotMatch(text(payNow),/결제 안내는 자리가 나는 대로|sx-dp-seat|sx-pay-seat/);
   // 날짜를 적어 보낸 제안 · 굳힘 없는 옛 제안은 그대로.
   const dated=project({directionProposal:proposal({dueDate:'2026-12-01',seat:undefined})});
   assert.equal(directionModel(dated).due,'12월 1일');assert.equal(directionModel(dated).queued,false);assert.doesNotMatch(directionView(roomModel(dated)),/sx-dp-seat|is-queued/);
@@ -124,8 +124,8 @@ test('결제 카드: 서버가 이 건에 자리 대기(project.seat)를 실을 
   assert.equal(dated.state,'pay');
   // 머리 글도 같은 뜻 — 「결제 안내를 곧 남겨 드려요」가 아니라 결제 안내가 자리가 나는 대로 온다는 말.
   assert.match(text(roomView(dated)),/지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 남겨 드려요\./);
-  assert.doesNotMatch(text(roomView(dated)),/결제 안내를 곧 「나눈 말」에 남겨 드려요/);
-  assert.match(text(roomView(paying())),/결제 안내를 곧 「나눈 말」에 남겨 드려요/,'자리가 있으면 그대로');
+  assert.doesNotMatch(text(roomView(dated)),/결제 안내를 곧 이 방에 적어 드려요/);
+  assert.match(text(roomView(paying())),/결제 안내를 곧 이 방에 적어 드려요/,'자리가 있으면 그대로');
   assert.equal(line(roomView(dated)),'지금은 제작 자리가 차 있어요. 결제 안내는 11월 20일쯤 드려요.');
   assert.equal(line(roomView(paying({seat:{state:'queue',noticeDate:''}}))),'지금은 제작 자리가 차 있어요. 결제 안내는 자리가 나는 대로 드려요.');
   assert.equal(line(roomView(paying())),'','자리가 있으면 없다');
@@ -202,7 +202,12 @@ test('직원 결제 칸 · 창: 결제 전이면 이 건 종류의 자리 줄, �
   assert.match(dialogContent('desk-pay-request',{number:'P',amount:290000,seatWarn:'이 건은 아직'}),/<p class="form-note desk-seat-warn" role="note">이 건은 아직<\/p><form data-form="desk-pay-request"><input type="hidden" name="overSeat" value="1">/);
   assert.doesNotMatch(dialogContent('desk-pay-request',{number:'P',amount:290000}),/overSeat/,'경고가 없으면 확인도 없다');
   assert.doesNotMatch(dialogContent('desk-pay-confirm',{seatWarn:'이 건은 아직'}),/overSeat/,'결제 확인은 경고만');
-  assert.ok(read('app.mjs').includes(",over=values.overSeat==='1';await mutate(()=>studioAction('payment_request',{amount,...(over?{overSeat:true}:{})})"));
+  const payApp=read('app.mjs');
+  assert.ok(payApp.includes(",over=values.overSeat==='1',guided=!!form.querySelector('[name=guide]')"),'자리 확인 값을 읽는다');
+  assert.ok(payApp.includes("studioAction('payment_request',{amount,guide,...(tr?{translation:{guide:trText(values.guideTr)}}:{}),...(over?{overSeat:true}:{})})"),'안내 칸이 있는 창(12-03 결제 카드)');
+  assert.ok(payApp.includes("studioAction('payment_request',{amount,...(over?{overSeat:true}:{})})"),'안내를 결제 상태로 받지 않는 앞 판 서버의 창');
+  const guided=dialogContent('desk-pay-request',{number:'P',amount:290000,guided:true,seatWarn:'이 건은 아직'});
+  assert.match(guided,/<form data-form="desk-pay-request"><input type="hidden" name="overSeat" value="1">/);assert.match(guided,/name="guide"/);
   assert.match(dialogContent('desk-pay-confirm',{seatWarn:'이 건은 아직'}),/desk-seat-warn" role="note">이 건은 아직<\/p><form data-form="desk-pay-confirm">/);
   assert.doesNotMatch(dialogContent('desk-pay-confirm',{}),/desk-seat-warn/);
   // 요청 · 확인 창에만, 막지 않고 경고만 — 창마다 그 동작에 맞는 말(6-B 카본 A2: 확인 창은 손님에게 보내는 창이 아니다), 손님 화면 말은 결제 카드 줄 그대로(조사는 「줄이」).
@@ -230,10 +235,33 @@ test('직원 방향 창: 이 건이 자리 차례를 기다리면 받으실 날�
 test('6-B 화면 Fable F2 · F3 · F4 · F5: 쓰던 의뢰서는 연 단계에 자리 한 줄 · 낡은 자리로 409면 프로젝트를 다시 읽음 · 요청을 보낸 뒤 다시 적는 창의 말 · 잡은 자리 메모 필수',()=>{
   const flow=read('request-flow.mjs'),app=read('app.mjs');
   assert.ok(flow.includes('const seatAt=index;')&&flow.includes("if(index===seatAt&&backend.seat&&s.id!=='when')(form.querySelector('.sx-q-lead')"),'이번에 열어 처음 서는 단계(쓰던 의뢰서는 저장된 단계)');
-  assert.ok(app.includes(".catch(async error=>{if(error?.code==='SYNK_PULSE_SEAT_WAIT'&&s.project)await loadProject(s.project.id).catch(()=>{});throw error;})"),'자리 확인 409만(판 번호 충돌 409는 아님 — 다시 검수 P3) 다시 읽어 창을 다시 열면 경고가 선다');
-  assert.ok(app.includes("seatWarn:model.payment?.status==='requested'?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요 — 다시 적어도 자리 수를 넘겨 받아요.`:"),'요청을 보낸 뒤에는 손님 화면 줄 말을 하지 않는다');
+  assert.ok(app.includes("seatWait=async error=>{if(error?.code==='SYNK_PULSE_SEAT_WAIT'&&s.project)await loadProject(s.project.id).catch(()=>{});throw error;}")&&app.includes('.catch(seatWait)'),'자리 확인 409만(판 번호 충돌 409는 아님 — 다시 검수 P3) 다시 읽어 창을 다시 열면 경고가 선다');
+  assert.ok(app.includes("seatWarn:model.payment?.status==='requested'?(!guided||typeof model.payment.guide==='string'&&model.payment.guide.trim()?`이 건은 아직 제작 자리 차례가 아니에요(${seatCount(s.project)}). 결제 안내는 이미 남겼어요. 다시 적어도 자리 수를 넘겨 받아요.`:"),'요청을 보낸 뒤에는 손님 화면 줄 말을 하지 않는다');
   const sheet=picker({...base,staffIntake:INTAKE,seatsSheet:true});
   assert.match(sheet,/<input[^>]*name="note"[^>]*required/);assert.match(sheet,/메모\(꼭\) · 직원만 봐요/);
+});
+
+test('셋째 서버 검수 GC2 · GC3: 결제 요청 창의 두 길이 모두 자리 409에 프로젝트를 다시 읽고, 자리 경고는 안내를 실제로 남겼을 때만 「이미 남겼어요」라 한다',async()=>{
+  const app=read('app.mjs'),cut=(from,to)=>{const at=app.indexOf(from);assert.ok(at>=0,from);const end=app.indexOf(to,at+from.length);assert.ok(end>at,to);return app.slice(at+from.length,end);};
+  // GC2: 안내 칸이 있는 창과 앞 판 서버의 창이 각자 seatWait를 건다(한쪽만 빠져도 실패한다).
+  assert.ok(app.includes("studioAction('payment_request',{amount,...(over?{overSeat:true}:{})}).catch(seatWait)"),'앞 판 서버의 창');
+  assert.ok(app.includes("studioAction('payment_request',{amount,guide,...(tr?{translation:{guide:trText(values.guideTr)}}:{}),...(over?{overSeat:true}:{})}).catch(seatWait)"),'안내 칸이 있는 창');
+  // seatWait는 자리 확인 409에서만 프로젝트를 다시 읽고(판 번호 충돌 409는 아님), 다시 읽기가 실패해도 오류를 그대로 던진다.
+  const makeWait=new Function('s','loadProject',`return async error=>{${cut('seatWait=async error=>{','};if(!guided){')}};`);
+  const loads=[],wait=makeWait({project:{id:'p1'}},async id=>{loads.push(id);});
+  await assert.rejects(wait({code:'SYNK_PULSE_SEAT_WAIT',status:409}),error=>error.code==='SYNK_PULSE_SEAT_WAIT');assert.deepEqual(loads,['p1']);
+  await assert.rejects(wait({code:'SYNK_REVISION',status:409}),error=>error.code==='SYNK_REVISION');assert.deepEqual(loads,['p1'],'다른 409는 다시 읽지 않는다');
+  await assert.rejects(makeWait({project:{id:'p1'}},async()=>{throw new Error('network');})({code:'SYNK_PULSE_SEAT_WAIT'}),error=>error.code==='SYNK_PULSE_SEAT_WAIT');
+  // GC3: 앱의 자리 경고 식을 그대로 꺼내 결제 상태마다 그린다.
+  const warn=new Function('model','guided','seatCount','s',`return (${cut("...(model.seat&&action==='desk-pay-request'?{seatWarn:","}:model.seat&&action==='desk-pay-confirm'")});`);
+  const say=(payment,guided)=>warn({seat:{when:'11월 5일쯤'},payment},guided,()=>'영상 3/3 · 대기 1/6',{project:{}});
+  const sent='결제 안내는 이미 남겼어요.',preparing='손님 방에는 「결제 안내를 준비하고 있어요」가 떠 있어요.';
+  const open=say({status:'requested',amount:290000,guide:'받는 계좌: 합성은행(시험용)'},true);
+  assert.ok(open.startsWith('이 건은 아직 제작 자리 차례가 아니에요(영상 3/3 · 대기 1/6).')&&open.includes(sent),'안내를 보낸 요청');
+  for(const guide of [undefined,'','  ']){const text=say({status:'requested',amount:290000,...(guide===undefined?{}:{guide})},true);assert.ok(text.includes(preparing)&&!text.includes(sent),`받는 계좌 없이 열린 요청 ${JSON.stringify(guide)}`);}
+  assert.ok(say({status:'requested',amount:290000},false).includes(sent),'앞 판 서버(안내는 「나눈 말」에 남긴다)');
+  assert.ok(say(undefined,true).includes('손님 화면에는 「결제 안내는 11월 5일쯤 드려요」 줄이 떠 있어요.'),'아직 요청 전');
+  assert.doesNotMatch(app,/이미 남겼어요 —/,'직원 글에 줄표를 쓰지 않는다');
 });
 
 test('6-A 뒤 손질(Fable F1 · F2): 같은 날이면 창 안 알림(뒤 알림 칸은 대화상자에 가린다) · 납품 · 보관한 건에는 「받으실 날 고치기」가 없다',()=>{

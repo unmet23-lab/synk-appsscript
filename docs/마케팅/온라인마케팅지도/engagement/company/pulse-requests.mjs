@@ -13,7 +13,7 @@ import {LOCALES} from './public/pulse-app/i18n.mjs';
 import {validPulseMailAddress} from './pulse-mail.mjs';
 import {personaHoldsProject,PERSONA_SLOTS,requestClock,backfillOriginActivity,stoppedNoticeDue,stoppedDeleteDue} from './pulse-personas.mjs';
 import {workspaceMediaNames,personaMediaNameSet} from './workspace-media.mjs';
-import {applyInlineTranslations,missingTranslations,inlineObject} from './pulse-translations.mjs';
+import {applyInlineTranslations,missingTranslations,inlineObject,freshTranslation} from './pulse-translations.mjs';
 import {PROGRESS_FIELDS,applyProgressAction,progressOf,progressCustomerView} from './pulse-progress.mjs';
 
 // 초대 없이 시작하는 공개 의뢰서(2026-11-04, 설계 docs/마케팅/PULSE_의뢰흐름_20261104/README.md 5절).
@@ -555,7 +555,7 @@ const FIELDS={
   request_note:['note'],request_ask:['items'],request_confirm:[],propose_model:['modelId','note','translation'],send_draft:['oneLine','note','translation','kind'],
   request_answer:['askId','text','fileId'],answer_model:['accept','modelId','note','outfit','hair'],request_save:['answers'],request_submit:['answers'],submit_draft_review:['round','items'],approve_draft:['round','terms'],
   propose_direction:['lead','options','modelId','price','dueDate','revisions','translation'],request_contact:['email','mailOff'],settle_direction:['optionId','note'],answer_direction:['optionId','modelId','note','neither','outfit','hair'],
-  payment_request:['amount','overSeat'],payment_confirm:['ref','dueDate','amount','channel','net'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
+  payment_request:['amount','overSeat','guide','translation'],payment_confirm:['ref','dueDate','amount','channel','net','paidOn'],payment_cancel:['note'],due_change:['dueDate','reason','note'],
   // 작업 소식(운영 조각 4 · 설계 S1): 직원만 — 초안 쓰기 · 공개 · 거두기. 동작은 pulse-progress.mjs.
   ...PROGRESS_FIELDS,
 };
@@ -616,6 +616,64 @@ export const requestPaid=request=>request?.payment?.status==='confirmed';
 // 이력 없이 결제가 적힌 옛 건은 그때의 payment에서 한 번 만들어 잇는다(seeded). 직원만 본다 — requestView가 손님 보기에서 뺀다.
 const PAYMENT_LOG_LIMIT=100;
 const paymentAmount=value=>Number.isSafeInteger(value)&&value>=10000&&value<=100000000;
+// 결제 안내 고침(12-03 결제 카드 설계 검토 ③-6): 열린 결제 요청의 금액 · 안내를 고쳐 다시 보내는 것은 한 요청에 스무 번까지 — 고침만으로 결제 이력(100줄)이 차지 않게.
+const PAYMENT_REVISE_LIMIT=20;
+// 입금한 날(KST 날짜, 12-03 서버 검수 GA4): 비우면 오늘. 오늘 뒤 · 결제 안내를 남긴 날 앞 · 60일 넘게 지난 날은 받지 않는다.
+function paidDay(value,now,requestedAt){
+  const today=new Date(Date.parse(now)+9*3600000).toISOString().slice(0,10);
+  if(value===undefined||value===null||value==='')return today;
+  if(!realDay(value))throw fail('입금한 날을 확인해 주세요.');
+  const from=requestedAt&&Number.isFinite(Date.parse(requestedAt))?new Date(Date.parse(requestedAt)+9*3600000).toISOString().slice(0,10):'';
+  const back=(Date.parse(today+'T00:00:00Z')-Date.parse(value+'T00:00:00Z'))/86400000;
+  if(back<0||back>60||from&&value<from)throw fail('입금한 날은 결제 안내를 남긴 날부터 오늘 사이로 적어 주세요.');
+  return value;
+}
+// 결제 차례(12-03 결제 확인 설계 검토): 마지막 결제 확인 뒤에 보낸 결제 요청 줄들이다. 고쳐 보냄, 거두고 다시 보냄, 거둔 뒤의 확인이 모두 이 차례 안이다.
+// 결제 확인의 기본값(입금한 날 하한, 금액, 결제 안내, 받은 곳)은 모두 여기서만 읽는다. 앞 판들은 이것들을 서로 다른 때의 값으로 읽어 어긋났다
+// (셋째 서버 검수 GB2, 넷째 GA2 · GA3, 설계 검토 ③-1).
+// - since: 차례의 첫 요청 때(입금한 날 하한). 요청을 거두고 다시 보낸 사이 앞 안내대로 입금한 손님의 실제 입금일을 받게. 첫 요청의 때를 읽을 수 없으면 하한을 두지 않는다.
+// - amounts: 차례에 요청한 금액들. 둘 이상이면 손님이 어느 안내대로 입금했는지 서버가 정할 수 없다.
+// - guides: 차례에 보낸 결제 안내를 (안내, 금액)마다 처음 보낸 때와 함께 순서대로. 요청 줄이 그때 보낸 안내를 적는다(payment_request).
+//   이 판 앞의 요청 줄과 이력 없는 옛 건은 안내를 적지 않아, 마지막 요청 줄이 지금 결제 칸(열린 요청, 또는 확인한 적 없이 거둔 요청)과 같은 요청이면
+//   (금액이 같고, 줄에 안내가 없거나 같은 안내) 그 칸의 안내를 그 줄의 것으로 본다(다섯째 서버 검수 GA3 — 거둔 뒤의 확인이 옛 결제 칸에 남은 안내를 잃고
+//   받은 곳을 크몽으로 적지 않게). 같은 요청이 아니면 결제 칸을 차례의 마지막 요청으로 더한다(다섯째 서버 검수 GA2 — 이력에 없거나 줄을 읽지 못한
+//   지금 요청의 금액도 차례에 든다). 줄의 때와 금액은 결제 칸으로 채우지 않는다(여섯째 서버 검수 GA1 — 결제 칸의 안내 보낸 때는 마지막 안내의 때라
+//   첫 요청의 때가 아니고, 금액을 모르는 줄이 지금 금액을 가져가면 금액이 하나로 보인다).
+// 때를 읽을 수 없는 요청 줄도 차례의 요청이다. 이력에서 요청 줄이 빠진 흔적이 있으면 그 자리에 때를 모르는 요청을 넣는다(일곱째 서버 검수 앞 점검):
+// 한 요청의 첫 줄이 고쳐 보낸 줄(revised)이면 그 앞의 첫 요청 줄이, 확인 전 요청을 거둔 줄(was가 requested) 앞에 그 요청의 줄이 하나도 없으면 거둔 요청의 줄이 빠졌다(금액은 거둔 줄의 것).
+// 첫 요청의 때를 모르면 하한을 두지 않는다. 거둔 결제 칸은 차례에 요청(빠진 흔적 포함)이 있을 때만 이 차례의 것으로 본다.
+// 안내의 때는 그 안내를 보낸 요청 줄의 때다. 손으로 고친 저장본처럼 마지막 줄의 때를 읽을 수 없고 그 줄이 지금 결제 칸과 같은 요청이면, 결제 칸의 안내 보낸 때(guideAt)를
+// 그 줄의 안내 때로 따로 둔다(일곱째 서버 검수 GA1 — 확인한 결제와 확인 줄에 안내 보낸 때가 남게). 하한(since)은 줄의 때로만 센다(여섯째 GA1 그대로).
+// 같은 (안내, 금액)을 다시 보낸 줄은 처음 줄의 때를 쓰고, 처음 줄의 때를 모르면 뒤 줄의 때로 채운다.
+// unsure: 차례의 금액이 둘 이상이거나, 요청이 둘 이상인데 금액을 모르는 요청이 끼었다. 손님이 어느 안내대로 입금했는지 서버가 정할 수 없다.
+// 환불(확인한 결제의 취소) 뒤 새 요청 없이 바로 하는 확인은 차례에 요청이 없어 안내 없이 받은 곳이 크몽이다(넷째 서버 검수 GA3).
+function payCycle(request){
+  const sent=[],readable=at=>typeof at==='string'&&Number.isFinite(Date.parse(at)),lost=amount=>({at:'',amount:paymentAmount(amount)?amount:null,guide:''});
+  let lines=0;
+  for(const entry of paymentLogOf(request)){
+    if(entry?.kind==='confirmed'){sent.length=0;lines=0;continue;}
+    if(entry?.kind==='cancelled'){if(entry.was==='requested'&&!lines)sent.push(lost(entry.amount));lines=0;continue;}
+    if(entry?.kind!=='requested')continue;
+    if(!lines&&entry.revised===true)sent.push(lost());
+    sent.push({at:readable(entry.at)?entry.at:'',amount:paymentAmount(entry.amount)?entry.amount:null,guide:typeof entry.guide==='string'?entry.guide.trim():''});
+    lines++;
+  }
+  const payment=request?.payment,open=payment?.status==='requested'?payment:null;
+  const current=open||(payment?.status==='cancelled'&&!payment.confirmedAt&&sent.length?payment:null);
+  if(current){
+    const guide=typeof current.guide==='string'?current.guide.trim():'',amount=paymentAmount(current.amount)?current.amount:null,last=sent.at(-1);
+    if(last&&last.amount===amount&&(!last.guide||last.guide===guide)){last.guide=guide;if(!last.at&&readable(current.guideAt))last.guideAt=current.guideAt;}
+    else{const at=sent.length?current.guideAt:current.requestedAt;sent.push({at:readable(at)?at:'',amount,guide});}
+  }
+  const guides=[];
+  for(const item of sent){
+    if(!item.guide)continue;
+    const at=item.at||item.guideAt||'',same=guides.find(g=>g.guide===item.guide&&g.amount===item.amount);
+    if(!same)guides.push({at,amount:item.amount,guide:item.guide});else if(!same.at)same.at=at;
+  }
+  const amounts=new Set(sent.map(item=>item.amount).filter(Boolean));
+  return {open,since:sent[0]?.at||null,amounts,unsure:amounts.size>1||amounts.size===1&&sent.some(item=>item.amount===null),guides,distinct:[...new Set(guides.map(g=>g.guide))]};
+}
 function seedPaymentLog(payment){
   if(!payment||typeof payment!=='object')return [];
   const log=[],amount=paymentAmount(payment.amount)?{amount:payment.amount}:{};
@@ -630,6 +688,7 @@ export const paymentLogOf=request=>Array.isArray(request?.paymentLog)?request.pa
 const PAYMENT_TRAIL_KINDS=['requested','confirmed','cancelled','due_changed'];
 // opens: 새 결제를 여는 줄(요청, 또는 요청 없이 바로 하는 확인)만 상한에 걸린다. 이미 열린 결제를 닫는 줄(요청한 결제의 확인 · 취소 · 환불)은
 // 가득 차도 적는다 — 막으면 환불한 결제가 「확인함」으로 남아 제작 문턱이 열린 채가 된다(GPT 검수 GA1). 그래서 길이는 상한을 둘까지 넘을 수 있다.
+// 열린 요청의 결제 안내를 고쳐 다시 보내는 줄도 요청 줄이라 상한에 걸린다(셋째 서버 검수 GB4 — 고침만으로 상한을 넘겨 뒤의 새 요청이 막히지 않게).
 function logPayment(request,entry,{opens=false}={}){
   const log=paymentLogOf(request);
   if(opens&&log.length>=PAYMENT_LOG_LIMIT)throw fail('결제 기록이 가득 찼어요. 새 결제는 관리자에게 알려 주세요.',409);
@@ -790,7 +849,22 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // 경고를 모르는 옛 화면 · 다른 길로 대기 손님에게 결제 안내가 먼저 나가지 않게(서버 검수 GA1).
     if(input.overSeat!==undefined&&input.overSeat!==true)throw fail('자리 확인 값을 확인해 주세요.');
     if(typeof seat==='function'&&seat(row)&&input.overSeat!==true)throw fail('이 건은 아직 제작 자리 차례가 아니에요. 결제 요청 창을 닫고 다시 열면 자리 경고가 떠요 — 그걸 보고 보내 주세요.',409,'SYNK_PULSE_SEAT_WAIT');
-    studio.request={...request,payment:{status:'requested',requestedAt:now,requestedBy:stamp.authorName,amount},paymentLog:logPayment(request,{kind:'requested',at:now,by:stamp.authorName,amount},{opens:true})};
+    // 결제 안내(12-03 서버 검수 GA1 · 결제 카드 설계): 담당자가 이 창에 적은 안내(받는 계좌 등)는 결제 상태의 칸(payment.guide)이고 손님 결제 카드가 그린다.
+    // 「나눈 말」 글이 아니라 글 상한 · 답 판정 · 거둠 글과 얽히지 않고, 손님 보기에는 요청 상태일 때만 내린다(requestView).
+    // 안내 칸을 모르는 옛 직원 화면(판 어긋남 GB5)은 409로 새로 고치게 한다 — 안내 없이 「결제해 주세요」가 가지 않게.
+    if(input.guide===undefined)throw fail('화면을 새로 고친 뒤 「결제 안내 보냄」 창에 받는 계좌를 적어 보내 주세요.',409);
+    const guide=text(input.guide,1500);
+    if(!guide)throw fail('손님 방에 보일 결제 안내(받는 계좌)를 적어 주세요.');
+    // 열린 요청을 고쳐 다시 보내면(GB3) 처음 요청한 때 · 사람은 그대로 두고 금액 · 안내만 바꾼다 — 그 사이의 입금한 날이 거절되거나 받으실 날이 밀리지 않게.
+    // 같은 내용이면 받지 않는다(알림 · 메일이 다시 가지 않게). 영어 프로젝트는 번역만 고쳐도 받는다.
+    const open=request.payment?.status==='requested'?request.payment:null,said=inlineObject(input.translation,['guide']);
+    if(open&&open.amount===amount&&open.guide===guide&&(!locale||locale==='ko'||freshTranslation(studio.translations,'payment:guide',guide,locale)===(typeof said.guide==='string'?said.guide.trim():'')))throw fail('지금 결제 안내와 같아요. 금액이나 안내를 고친 뒤 보내 주세요.',409);
+    const revised=open?(Number.isSafeInteger(open.revised)?open.revised:0)+1:0;
+    if(revised>PAYMENT_REVISE_LIMIT)throw fail('결제 안내를 스무 번 넘게 고쳤어요. 결제 요청을 취소한 뒤 새로 보내 주세요.',409);
+    applyInlineTranslations(studio,[{key:'payment:guide',source:guide,max:1500,text:said.guide}],{locale,stamp});
+    // 요청 줄에도 그때 보낸 안내를 적는다(결제 확인 설계 검토 ③-1): 고쳐 보내거나 거두고 다시 보내 지금 결제의 안내가 덮여도, 앞 안내의 원문이 직원 기록에 남고
+    // 확인이 차례에 보낸 안내를 모두 안다(payCycle). 손님 일지(paymentTrail)는 허용 목록이라 내려가지 않고, 운영판은 때와 금액만 읽는다.
+    studio.request={...request,payment:{status:'requested',requestedAt:open?.requestedAt||now,requestedBy:open?.requestedBy||stamp.authorName,amount,guide,guideAt:now,...(revised?{revised}:{})},paymentLog:logPayment(request,{kind:'requested',at:now,by:stamp.authorName,amount,guide,...(open?{revised:true}:{})},{opens:true})};
     return;
   }
   if(action==='payment_confirm'){
@@ -798,19 +872,35 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     if(requestPaid(request))throw fail('결제를 이미 확인했어요.',409);
     if(input.ref!==undefined&&typeof input.ref!=='string')throw fail('입금 메모를 확인해 주세요.');
     const ref=text(input.ref||'',40);
-    // 받으실 날: 크몽 작업일이 결제부터 세므로 오늘(KST) + 패키지 일수가 기본이고 담당자가 고칠 수 있다. 일수가 없는 패키지(기업 · 상담)는 방향 제안의 날을 쓴다.
-    const days=PACKAGE_DAYS[request.answers?.package],today=new Date(Date.parse(now)+9*3600000);
-    const fallback=days?new Date(Date.UTC(today.getUTCFullYear(),today.getUTCMonth(),today.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
-    const dueDate=input.dueDate===undefined||input.dueDate===''?fallback:kstDay(input.dueDate,now);
+    // 받으실 날: 손님에게 「결제한 날부터 N일」이라 말하므로 입금한 날(paidOn, KST · 없으면 오늘) + 패키지 일수가 기본이고 담당자가 고칠 수 있다(12-03 서버 검수 GA4 —
+    // 확인이 하루 늦어도 손님의 날이 밀리지 않게). 일수가 없는 패키지(기업 · 상담)는 방향 제안의 날을 쓴다.
+    const cycle=payCycle(request),open=!!cycle.open;
+    const days=PACKAGE_DAYS[request.answers?.package],paidOn=paidDay(input.paidOn,now,cycle.since),paidAt=new Date(Date.parse(paidOn+'T00:00:00Z'));
+    const fallback=days?new Date(Date.UTC(paidAt.getUTCFullYear(),paidAt.getUTCMonth(),paidAt.getUTCDate()+days)).toISOString().slice(0,10):request.directionProposal?.dueDate||'';
+    // 비운 받으실 날의 기본값이 이미 지났으면 받지 않는다(결제 확인 설계 검토 ③-5): 확인이 늦은 결제가 지난 날을 손님 방과 메일에 약속으로 띄우지 않게. 담당자가 날을 고른다.
+    const blankDue=input.dueDate===undefined||input.dueDate==='';
+    if(blankDue&&fallback&&fallback<new Date(Date.parse(now)+9*3600000).toISOString().slice(0,10))throw fail(days?'입금한 날부터 센 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.':'방향 제안에 적은 받으실 날이 이미 지났어요. 손님과 정한 받으실 날을 골라 주세요.');
+    const dueDate=blankDue?fallback:kstDay(input.dueDate,now);
     // 금액: 담당자가 적으면 그 값(실제 결제액), 아니면 요청한 값. 둘 다 없으면 금액 없이 확인한다(이 칸을 모르는 옛 직원 화면 — 운영판은 「금액 없음」으로 따로 센다).
-    // channel: 받은 곳(크몽 · 직접), net: 수수료를 뺀 실수령(선택). 둘 다 직원만 본다.
+    // channel: 받은 곳(크몽 · 직접), net: 수수료를 뺀 실수령(선택). 둘 다 직원만 본다. 받은 곳을 비운 확인(옛 화면 호환)은 크몽으로 적어 왔지만,
+    // 결제 안내(받는 계좌)를 보낸 결제는 계좌이체라 비우면 직접으로 적는다(셋째 서버 검수 GB3).
     if(input.amount!==undefined&&!paymentAmount(input.amount))throw fail('값은 원 단위로 1만 원에서 1억 원 사이로 적어 주세요.');
-    const amount=input.amount??(request.payment?.status==='requested'?request.payment.amount:undefined);
+    // 요청 사이에 금액이 바뀐 결제(넷째 서버 검수 GA2)와 금액을 모르는 요청이 낀 차례(여섯째 서버 검수 GA1의 같은 뿌리)는 어느 안내대로 입금했는지
+    // 서버가 정할 수 없어, 받은 금액을 비운 확인은 받지 않는다. 금액이 하나면 그 금액이 기본이다.
+    if(input.amount===undefined&&cycle.unsure)throw fail(cycle.amounts.size>1?'이번 결제 요청 사이에 금액이 바뀌었어요. 손님이 실제로 보낸 금액을 적어 주세요.':'이번 결제 요청 가운데 금액이 적히지 않은 요청이 있어요. 손님이 실제로 보낸 금액을 적어 주세요.');
+    const amount=input.amount??(cycle.amounts.size===1?[...cycle.amounts][0]:undefined);
     if(input.channel!==undefined&&!['kmong','direct'].includes(input.channel))throw fail('결제를 받은 곳을 골라 주세요.');
-    const channel=input.channel||'kmong',net=input.net;
+    // 받은 곳을 비우면 차례에 결제 안내를 보냈을 때 직접(계좌이체), 아니면 크몽이다.
+    const channel=input.channel||(cycle.guides.length?'direct':'kmong'),net=input.net;
     if(net!==undefined&&(!amount||!Number.isSafeInteger(net)||net<0||net>amount))throw fail('실수령 금액은 결제 금액 안에서 원 단위로 적어 주세요.');
-    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{})};
-    studio.request={...request,payment:{status:'confirmed',...(request.payment?.status==='requested'?{requestedAt:request.payment.requestedAt,requestedBy:request.payment.requestedBy}:{}),confirmedAt:now,confirmedBy:stamp.authorName,...paid},paymentLog:logPayment(request,{kind:'confirmed',at:now,by:stamp.authorName,...paid},{opens:request.payment?.status!=='requested'})};
+    const paid={...(amount?{amount}:{}),...(ref?{ref}:{}),paidOn,...(dueDate?{dueDate}:{}),channel,...(net!==undefined?{net}:{})};
+    // 보낸 결제 안내는 확인한 결제와 확인 줄(결제 이력)에 남긴다(셋째 서버 검수 GB1, 넷째 GA6): 어느 계좌로 안내했는지 직원이 보고, 환불한 뒤 다시 요청해 지금 결제가 덮여도 남는다.
+    // 차례의 안내가 하나면 그 안내와 처음 보낸 때(guide · guideAt)를, 둘 이상이면 손님이 어느 안내대로 입금했는지 서버가 정하지 않고 차례에 보낸 안내를
+    // 모두 순서대로(guides) 적는다(결제 확인 설계 검토 ③-1). 손님 보기는 요청 상태일 때만 안내를 내리고, 손님 일지(paymentTrail)는 허용 목록이라 내려가지 않는다.
+    // 안내가 하나인데 처음 보낸 때를 읽을 수 없으면(손으로 고친 저장본) 그 안내를 보낸 때 가운데 읽을 수 있는 첫 때를 적는다(일곱째 서버 검수 GA1).
+    const one=cycle.distinct.length===1?cycle.guides[0]:null,oneAt=one?cycle.guides.find(item=>item.at)?.at:'';
+    const sent=one?{guide:one.guide,...(oneAt?{guideAt:oneAt}:{})}:cycle.distinct.length?{guides:cycle.guides.map(item=>({...(item.at?{at:item.at}:{}),...(item.amount?{amount:item.amount}:{}),guide:item.guide}))}:{};
+    studio.request={...request,payment:{status:'confirmed',...(open?{requestedAt:request.payment.requestedAt,requestedBy:request.payment.requestedBy}:{}),...sent,confirmedAt:now,confirmedBy:stamp.authorName,...paid},paymentLog:logPayment(request,{kind:'confirmed',at:now,by:stamp.authorName,...paid,...sent},{opens:!open})};
     // 사진 상품이 첫 장을 이미 승인했으면 결제를 확인하는 이때 제작을 시작한다.
     const sheet=photoPackage(request)&&!request.approvedRound?[...(request.rounds||[])].reverse().find(round=>round.kind==='images'&&round.approvedAt):null;
     if(sheet){
@@ -839,6 +929,7 @@ export function applyRequestAction({studio,row,input,staff,stamp,personas,locale
     // was: 무엇을 취소했나 — 확인한 결제(confirmed)면 환불이고, 요청만 한 결제(requested)면 받은 돈이 없다. 운영판이 이 값으로 환불을 센다.
     const was=request.payment.status,cancelled={kind:'cancelled',at:now,by:stamp.authorName,was,...(paymentAmount(request.payment.amount)?{amount:request.payment.amount}:{}),note};
     studio.request={...request,payment:{...request.payment,status:'cancelled',cancelledAt:now,cancelledBy:stamp.authorName,note},paymentLog:logPayment(request,cancelled)};
+    // 거둔 요청의 결제 안내(guide)는 저장본에만 남고 손님 결제 카드에서 사라진다(requestView) — 옛 「결제해 주세요」 알림은 pulse-live가 뺀다.
     return;
   }
   if(action==='send_draft'){
@@ -1006,9 +1097,14 @@ export function requestView(studio,{staff=false}={}){
   // paymentLedger: 이 서버가 결제 이력을 쌓고 payment_confirm의 amount · channel · net을 안다 — 직원 화면은 이것이 있을 때만 그 칸을 보낸다.
   // progressFeed: 이 서버가 작업 소식(progress_save · progress_post · progress_withdraw, 그림 올리기의 x-studio-purpose: progress)을 안다 — 직원 화면은 이것이 있을 때만 「소식 올리기」를 그린다.
   // dueChange: 이 서버가 받으실 날 고치기(due_change)를 안다 — 직원 화면은 이것이 있을 때만 「받으실 날 고치기」를 그린다.
-  if(staff)return {...safe,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true};
+  // paymentGuide(12-03 결제 카드): 이 서버가 결제 안내를 결제 상태의 칸(payment_request의 guide · translation, payment_confirm의 paidOn)으로 받고 손님 보기에 요청 상태의 안내를 내린다.
+  // 직원 화면은 이것이 있을 때만 안내 칸 · 입금한 날 칸을 보내고(없으면 옛 결제 창 그대로), 손님 화면은 이것이 없으면(옛 서버) 옛 「나눈 말」 안내 글을 그대로 둔다.
+  // paymentAmounts(결제 확인 설계 검토 ③-4): 이번 결제 차례(마지막 결제 확인 뒤)에 요청한 금액이 둘 이상이면 그 금액들을 요청한 차례대로 직원 보기에만 내린다.
+  // 직원 확인 창은 이것이 있으면 받은 금액 칸을 마지막 요청 금액으로 채우지 않고 안내한 금액들을 보여, 손님이 실제로 보낸 금액을 담당자가 적게 한다.
+  if(staff){const amounts=[...payCycle(request).amounts];return {...safe,notes:notes||[],contact:contact||null,paymentLog:paymentLogOf(request),progress:progressOf(studio),paymentFlow:true,castingLooks:true,modelProposalLooks:true,paymentLedger:true,progressFeed:true,dueChange:true,messagePhotos:true,paymentGuide:true,...(amounts.length>1?{paymentAmounts:amounts}:{})};}
   // 결제는 상태 · 때 · 값 · 받으실 날 · 받으실 날을 고친 때만 내린다(크몽 주문 번호 · 취소 사유 · 담당자 이름은 직원만).
-  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt}=safe.payment;safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{})};}
+  // 결제 안내(guide — 받는 계좌)는 요청 상태일 때만 내린다. 거두거나 확인하면 저장본에 남아도 손님 결제 카드에서 사라진다(12-03 서버 검수 GB1).
+  if(safe.payment){const {status,requestedAt,confirmedAt,cancelledAt,amount,dueDate,dueChangedAt,guide}=safe.payment;safe.payment={status,...(requestedAt?{requestedAt}:{}),...(confirmedAt?{confirmedAt}:{}),...(cancelledAt?{cancelledAt}:{}),...(amount?{amount}:{}),...(dueDate?{dueDate}:{}),...(dueChangedAt?{dueChangedAt}:{}),...(status==='requested'&&typeof guide==='string'&&guide?{guide}:{})};}
   // paymentTrail(운영 조각 2 · 11-11): 일지의 결제 줄 — 다시 요청해도 앞 요청 · 취소 줄이 남게 이력에서 만든다.
   // 허용 목록으로 종류 · 때 · 값 · (확인 줄의) 받으실 날만 담는다. 담당자 이름 · 크몽 주문 번호 · 취소 까닭 · 받은 곳 · 실수령은 내리지 않는다.
   // 결제가 한 번도 없었으면 싣지 않는다. 옛 서버에는 이 칸이 없어 화면이 payment의 때로 대신 그린다(room-view.mjs journalModel).
@@ -1016,9 +1112,10 @@ export function requestView(studio,{staff=false}={}){
   // 받으실 날 고침 줄(due_changed)은 종류 · 때 · 새 날 · 앞 날 · 까닭(정해 둔 넷)만 — 담당자 메모는 내리지 않는다. 새 날을 읽을 수 없는 줄은 뺀다.
   const trail=paymentLogOf(request).filter(entry=>PAYMENT_TRAIL_KINDS.includes(entry?.kind)&&typeof entry.at==='string'&&Number.isFinite(Date.parse(entry.at))&&(entry.kind!=='due_changed'||realDay(entry.dueDate))).map(entry=>entry.kind==='due_changed'
     ?{kind:entry.kind,at:entry.at,dueDate:entry.dueDate,...(realDay(entry.from)?{from:entry.from}:{}),...(DUE_REASONS.includes(entry.reason)?{reason:entry.reason}:{})}
-    :{kind:entry.kind,at:entry.at,...(paymentAmount(entry.amount)?{amount:entry.amount}:{}),...(entry.kind==='confirmed'&&typeof entry.dueDate==='string'&&entry.dueDate?{dueDate:entry.dueDate}:{})});
+    :{kind:entry.kind,at:entry.at,...(paymentAmount(entry.amount)?{amount:entry.amount}:{}),...(entry.kind==='confirmed'&&typeof entry.dueDate==='string'&&entry.dueDate?{dueDate:entry.dueDate}:{}),...(entry.kind==='requested'&&entry.revised===true?{revised:true}:{})});
   // paymentFlow: 이 서버가 결제 상태와 제작 시작 동의(terms)를 안다 — 화면은 이것이 있을 때만 terms를 보낸다(서버보다 화면 묶음이 먼저 나가도 승인이 막히지 않게).
   // 작업 소식: 올린 것만 {id, at, stage?, text, assets}로(pulse-progress.mjs progressCustomerView) request.progress 자리에 싣는다. 하나도 없으면 칸을 싣지 않는다.
   const shown=progressCustomerView(studio);
-  return {...safe,...(trail.length?{paymentTrail:trail}:{}),...(shown.length?{progress:shown}:{}),paymentFlow:true,castingLooks:true,modelProposalLooks:true,messagePhotos:true};
+  // 결제 줄의 revised: 열린 요청의 안내를 고쳐 다시 보낸 줄(일지가 「결제 안내를 고쳤어요」로 읽는다).
+  return {...safe,...(trail.length?{paymentTrail:trail}:{}),...(shown.length?{progress:shown}:{}),paymentFlow:true,castingLooks:true,modelProposalLooks:true,messagePhotos:true,paymentGuide:true};
 }

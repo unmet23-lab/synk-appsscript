@@ -36,7 +36,8 @@ test('서버 손님 문구: 한국어는 그대로, 영어는 사전에 빠짐�
   const photoBodies=[...live.matchAll(/const customerBodiesPhoto=\{([^\n]*)\};/g)][0][1],photoTexts=[...photoBodies.matchAll(/:'([^']+)'/g)].map(([,text])=>text);
   assert.equal(photoTexts.length,3);for(const text of photoTexts)assert.ok(Object.hasOwn(EN,text),'사진 본문 영어: '+text);
   // 죽은 키 0: 서버 사전의 한국어 문장은 서버 코드 어딘가에 따옴표 문자열로 있다.
-  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
+  // pulse-requests.mjs: 결제 안내 머리 줄 · 거둠 안내(12-03 서버 검수 GA1 · GA2)는 동작이 「나눈 말」에 남기는 손님 글이다.
+  const sources=['pulse-live.mjs','client-notifications.mjs','pulse-mail.mjs','client-projects.mjs','pulse-waitlist.mjs','pulse-requests.mjs'].map(name=>readFileSync(new URL('./'+name,import.meta.url),'utf8')).join('\n');
   // pulse-locale.mjs가 스스로 쓰는 키(담당자 · 다른 직원 표시 이름)는 사전 파일 밖에 따옴표로 없다.
   const SELF=['PULSE 담당자','PULSE 팀'],dead=Object.keys(EN).filter(key=>!SELF.includes(key)&&!sources.includes(`'${key}'`));
   assert.deepEqual(dead,[],'서버 코드에 없는 서버 사전 키');
@@ -191,6 +192,20 @@ test('서버: 영어 시험 프로젝트는 손님 보기 · 알림이 영어이
   assert.equal((await call('/pulse/api/project')).data.project.studio.request.asks.at(-1).label,'Which bottle color?');
   const now=(await call('/pulse/api/project')).data;
   assert.equal((await call('/pulse/api/studio',{body:{action:'save_translation',revision:now.project.revision,key:`ask:${askId}:label`,text:'x'},csrf:now.csrf})).status,403,'손님은 번역을 못 바꾼다');
+  // 결제 안내의 영어는 결제 안내 창(payment_request)에서만 고친다(셋째 서버 검수 GC1): 일반 번역 고치기로는 그 칸을 찾지 못하고(404),
+  // 고친 횟수 · 결제 이력을 거치지 않은 계좌가 손님에게 보이지 않는다. 직원 보기에는 결제 안내 창을 채우는 칸으로 있다.
+  const studioOf=async()=>(await staff('/api/client-projects/'+projectId+'/studio')).data.project;
+  assert.equal((await staff('/api/client-projects/'+projectId+'/studio',{action:'request_confirm',revision:(await studioOf()).revision})).status,200);
+  const english='Account: Synthetic Bank (test only) 0000-00-0000000';
+  const paid=await staff('/api/client-projects/'+projectId+'/studio',{action:'payment_request',revision:(await studioOf()).revision,amount:290000,guide:'받는 계좌: 합성은행(시험용) 0000-00-0000000',translation:{guide:english}});
+  assert.equal(paid.status,200,JSON.stringify(paid.data));
+  let head=await studioOf();
+  assert.equal(head.translation.entries['payment:guide'].inline,true);assert.equal(head.translation.entries['payment:guide'].text,english);
+  const sneak=await staff('/api/client-projects/'+projectId+'/studio',{action:'save_translation',revision:head.revision,key:'payment:guide',text:'Account: Other Bank 9999-99-9999999'});
+  assert.equal(sneak.status,404,JSON.stringify(sneak.data));
+  head=await studioOf();
+  assert.equal(head.translation.entries['payment:guide'].text,english);assert.equal(head.studio.request.payment.revised,undefined);
+  assert.equal((await call('/pulse/api/project')).data.project.studio.request.payment.guide,english,'손님은 결제 안내 창으로 보낸 영어를 본다');
 });
 
 // 직원 화면 영어 칸이 쓰는 서버 길(판 2 마무리): 장면 번역은 보낸 칸만 바꾸고, 파일로 올린 시안 · 최종본은 번역 머리글을 받고, 납품은 영어 안내가 있어야 보일 수 있다.

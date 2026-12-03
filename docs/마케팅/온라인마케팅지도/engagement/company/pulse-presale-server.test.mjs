@@ -13,6 +13,8 @@ import {PULSE_MAIL_SECRET} from './pulse-mail.mjs';
 const RELAY='https://script.google.com/macros/s/AKfycbSERVERtest0123456789ab/exec';
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=','base64');
 const jpeg=Buffer.concat([Buffer.from([0xff,0xd8,0xff,0xe0,0x00,0x10,0x4a,0x46,0x49,0x46,0x00,0x01]),Buffer.alloc(64,1),Buffer.from([0xff,0xd9])]);
+// 결제 안내(12-03 결제 카드): 결제 요청에는 손님 방 결제 안내에 보일 글(payment.guide)이 함께 간다. 계좌는 시험용 가짜 글이다.
+const GUIDE='받는 계좌: 합성은행(시험용)\n입금하실 때 메모에 접수 번호를 적어 주세요.';
 const ANSWERS={name:'오미톡 오미자 스파클링',kind:'food',channels:['shorts'],package:'s15',audience:'운동 끝나고 목마른 20대',oneThing:'한 캔에 맛이 다섯 번 바뀐다',action:'buy',screenText:'다섯 가지 맛, 톡.',avoid:[],win:'story',refs:[],models:[],modelChoice:'ask',date:'',dateFree:true,approver:'one',contactName:'김합성',company:'합성 음료',email:'buyer@pulse-synthetic.test',phone:'',consent:true,rights:true,slots:{}};
 const relaySource=await readFile(new URL('./pulse-mail-relay/relay.gs',import.meta.url),'utf8');
 const signed=bytes=>[...bytes].map(b=>b>127?b-256:b);
@@ -89,12 +91,13 @@ test('판 4 결제: 글 콘티 승인 뒤 결제 요청 · 확인 전에는 장�
   await o.customerAct({action:'approve_draft',round:1});
   // 결제 동작은 직원만, 값은 원 단위 1만~1억
   assert.equal((await o.customerCall({action:'payment_confirm'})).status,403);
-  await o.act({action:'payment_request',amount:5000},400);
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:5000},400);
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   let room=await o.room();
   assert.equal(room.project.studio.request.paymentFlow,true);
   assert.equal(o.row.studio.request.paymentFlow,true,'the staff view carries the payment-flow flag too (desk payment row · draft kind · relink list)');
-  assert.deepEqual(Object.keys(room.project.studio.request.payment).sort(),['amount','requestedAt','status']);
+  assert.deepEqual(Object.keys(room.project.studio.request.payment).sort(),['amount','guide','requestedAt','status']);
+  assert.equal(room.project.studio.request.payment.guide,GUIDE,'열린 요청의 안내는 손님 보기에 있다');
   assert.equal(room.project.studio.request.payment.status,'requested');
   const customerEvents=()=>f.app.store.get('clientProjects',o.id).notificationEvents.filter(event=>event.audiences?.includes('customer')).map(event=>event.type);
   assert.ok(customerEvents().includes('payment_requested'));
@@ -104,6 +107,7 @@ test('판 4 결제: 글 콘티 승인 뒤 결제 요청 · 확인 전에는 장�
   room=await o.room();
   assert.equal(room.project.studio.request.payment.status,'confirmed');assert.equal(JSON.stringify(room).includes('KMONG-TEST-1234'),false,'크몽 주문 번호는 직원만');
   assert.match(room.project.studio.request.payment.dueDate,/^\d{4}-\d{2}-\d{2}$/);
+  assert.equal(room.project.studio.request.payment.guide,undefined,'확인한 뒤에는 안내가 손님 보기에서 내려간다');
   assert.equal(o.row.studio.request.payment.ref,'KMONG-TEST-1234');
   assert.ok(customerEvents().includes('payment_confirmed'));
   await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:''});
@@ -111,6 +115,70 @@ test('판 4 결제: 글 콘티 승인 뒤 결제 요청 · 확인 전에는 장�
   assert.equal((await o.customerCall({action:'approve_draft',round:2})).status,400,'제작 시작에는 취소 · 환불 안내 동의가 든다');
   const started=await o.customerAct({action:'approve_draft',round:2,terms:true});
   assert.equal(started.project.stage,'producing');assert.ok(started.project.studio.request.rounds.at(-1).termsAcceptedAt);
+});
+
+test('12-03 결제 카드: 결제 안내는 결제 상태의 칸으로 손님 방 결제 안내에만 보이고(「나눈 말」에 글이 없다), 고치면 바로 바뀌고, 거두거나 확인하면 내려가며 「결제해 주세요」는 열린 안내 하나만',async t=>{
+  const f=await fixture(t),o=await f.order();
+  await o.act(scene());await o.act({action:'send_draft',oneLine:'한 문장',note:'',kind:'script'});
+  await o.customerAct({action:'approve_draft',round:1});
+  // 안내 칸을 모르는 앞 판 창(금액만)은 새로 고치라는 409, 빈 안내는 400 — 받는 계좌 없이 「결제해 주세요」가 가지 않게.
+  await o.act({action:'payment_request',amount:290000},409);
+  await o.act({action:'payment_request',guide:'   ',amount:290000},400);
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
+  let room=await o.room();
+  const pay=()=>room.project.studio.request.payment;
+  assert.equal(room.project.studio.request.paymentGuide,true);assert.equal(o.row.studio.request.paymentGuide,true,'직원 보기에도 같은 표시');
+  assert.equal(pay().guide,GUIDE);assert.equal(pay().amount,290000);
+  assert.deepEqual(room.project.messages.filter(m=>m.payment||String(m.text||'').includes('합성은행')),[],'「나눈 말」에는 결제 글이 없다');
+  const customerTypes=()=>f.app.store.get('clientProjects',o.id).notificationEvents.filter(event=>event.audiences?.includes('customer')).map(event=>event.type);
+  assert.ok(customerTypes().includes('payment_requested'));
+  assert.ok(!customerTypes().some(type=>type==='staff_reply'||type==='auto_reply'),'결제 안내는 「결제해 주세요」 알림 하나로만 알린다');
+  let live=(await f.call('/pulse/api/live')).data;
+  assert.equal(live.notifications.filter(item=>item.type==='payment_requested').length,1);
+  // 보이는 「결제해 주세요」는 마지막 결제 요청의 알림이다(셋째 서버 검수 GB5 — 개수만이 아니라 어느 알림인지).
+  const lastPayEvent=()=>f.app.store.get('clientProjects',o.id).notificationEvents.findLast(event=>event.type==='payment_requested').id;
+  const shownPay=data=>data.notifications.filter(item=>item.type==='payment_requested').map(item=>item.id);
+  const firstEvent=lastPayEvent();assert.deepEqual(shownPay(live),[firstEvent]);
+  // 같은 안내는 다시 받지 않고, 고친 안내는 결제 요청한 날을 처음 그대로 두고 바로 바뀐다(「결제해 주세요」는 여전히 하나).
+  const firstAt=pay().requestedAt;
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000},409);
+  f.advance(5);
+  const fixed=GUIDE.replace('합성은행','합성은행 새 계좌');
+  await o.act({action:'payment_request',guide:fixed,amount:290000});
+  room=await o.room();
+  assert.equal(pay().guide,fixed);assert.equal(pay().requestedAt,firstAt,'결제 요청한 날은 처음 그대로');
+  assert.deepEqual(o.row.studio.request.paymentLog.map(line=>[line.kind,!!line.revised]),[['requested',false],['requested',true]]);
+  live=(await f.call('/pulse/api/live')).data;
+  assert.equal(live.notifications.filter(item=>item.type==='payment_requested').length,1,'고쳐 보내도 「결제해 주세요」는 하나');
+  const fixedEvent=lastPayEvent();assert.notEqual(fixedEvent,firstEvent,'고쳐 보내면 새 알림');assert.deepEqual(shownPay(live),[fixedEvent],'보이는 알림은 고친 안내의 것');
+  // 거두면(낸 돈이 없는 요청 취소) 안내가 손님 보기에서 내려가고 지난 「결제해 주세요」도 빠진다. 취소 까닭은 직원만.
+  await o.act({action:'payment_cancel',note:'금액을 다시 정함'});
+  room=await o.room();
+  assert.equal(pay().status,'cancelled');assert.equal(pay().guide,undefined);assert.equal(JSON.stringify(room).includes('합성은행'),false,'거둔 안내는 손님 보기에 없다');
+  assert.equal(JSON.stringify(room).includes('금액을 다시 정함'),false,'취소 까닭은 직원만');
+  live=(await f.call('/pulse/api/live')).data;
+  assert.equal(live.notifications.some(item=>item.type==='payment_requested'),false,'거둔 결제의 「결제해 주세요」는 남지 않는다');
+  // 다시 요청하면 새 안내와 새 알림 하나만.
+  await o.act({action:'payment_request',guide:GUIDE,amount:300000});
+  live=(await f.call('/pulse/api/live')).data;
+  assert.equal(live.notifications.filter(item=>item.type==='payment_requested').length,1);
+  const againEvent=lastPayEvent();assert.ok(![firstEvent,fixedEvent].includes(againEvent));assert.deepEqual(shownPay(live),[againEvent],'다시 요청한 뒤 보이는 알림은 새 요청의 것');
+  room=await o.room();assert.equal(pay().guide,GUIDE);assert.equal(pay().amount,300000);
+  // 확인하면 안내와 「결제해 주세요」가 함께 내려가고, 결제 글은 끝까지 「나눈 말」에 없다.
+  // 요청 사이에 금액이 29만 원에서 30만 원으로 바뀌어 금액을 비운 확인은 받지 않는다(넷째 서버 검수 GA2). 직원 창처럼 받은 금액을 적어 보낸다.
+  // 직원 보기에는 이번에 안내한 금액들이 내려가 직원 창이 받은 금액 칸을 비워 둔다(결제 확인 설계 검토 ③-4).
+  assert.deepEqual((await o.refresh()).studio.request.paymentAmounts,[290000,300000]);assert.equal(JSON.stringify(await o.room()).includes('paymentAmounts'),false,'손님 보기에는 없다');
+  await o.act({action:'payment_confirm'},400);
+  await o.act({action:'payment_confirm',amount:300000});
+  room=await o.room();assert.equal(pay().status,'confirmed');assert.equal(pay().guide,undefined);
+  // 확인한 결제에도 보낸 안내가 직원 보기에 남고(셋째 서버 검수 GB1), 받은 곳을 비운 확인은 계좌이체라 직접으로 적는다(GB3).
+  // 이 차례는 앞 계좌와 새 계좌 안내를 함께 보냈으니 한 안내를 단정하지 않고 보낸 안내를 모두 차례대로 적는다(결제 확인 설계 검토 ③-1).
+  assert.equal(o.row.studio.request.payment.guide,undefined);
+  assert.deepEqual(o.row.studio.request.payment.guides.map(item=>[item.guide,item.amount,!!item.at]),[[GUIDE,290000,true],[fixed,290000,true],[GUIDE,300000,true]]);
+  assert.equal(o.row.studio.request.payment.channel,'direct');assert.equal(o.row.studio.request.paymentLog.at(-1).channel,'direct');
+  live=(await f.call('/pulse/api/live')).data;
+  assert.equal(live.notifications.some(item=>item.type==='payment_requested'),false);
+  assert.equal(room.project.messages.filter(m=>m.payment||String(m.text||'').includes('합성은행')).length,0);
 });
 
 test('판 4 결제 문턱: 결제 확인 전에는 시안을 올릴 수 없고, 취소를 적으면 다시 막히고, 다시 요청할 수 있다',async t=>{
@@ -127,7 +195,7 @@ test('판 4 결제 문턱: 결제 확인 전에는 시안을 올릴 수 없고, 
   assert.deepEqual(Object.keys(room.project.studio.request.payment).sort(),['cancelledAt','confirmedAt','dueDate','status']);assert.equal(JSON.stringify(room).includes('자동 취소'),false,'취소 사유는 직원만');
   await o.act(scene({title:'컷 2',imageUrl:'https://example.com/cut-2.png'}));
   await version(409);
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   await o.act({action:'payment_confirm',dueDate:'2026-01-01'},400);
   await o.act({action:'payment_confirm'});
   await version(200);
@@ -270,18 +338,20 @@ test('판 4 GPT GA1 · GA2: 고르기 표는 고를 때 초대 판 · 받는 주
 test('결제 이력: 요청 → 취소 → 다시 요청 → 확인이 덮이지 않고 쌓이고, 손님 응답에는 paymentLog가 없다',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   await o.act({action:'payment_cancel',note:'크몽 요청이 24시간 지나 닫힘 SECRET-CANCEL-NOTE'});
-  await o.act({action:'payment_request',amount:300000});
-  // 확인 때 담당자가 실제 결제액 · 받은 곳 · 실수령을 적는다(없으면 요청한 값 · 크몽).
+  await o.act({action:'payment_request',guide:GUIDE,amount:300000});
+  // 확인 때 담당자가 실제 결제액 · 받은 곳 · 실수령을 적는다(받은 곳을 비우면 결제 안내를 보낸 결제라 직접 — 셋째 서버 검수 GB3).
+  // 요청 사이에 금액이 바뀌어 받은 금액을 함께 보낸다(넷째 서버 검수 GA2 — 비우면 400).
   await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',amount:1},400);
-  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',channel:'paypal'},400);
-  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',net:300001},400);
-  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',net:240000});
+  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',net:240000},400);
+  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',amount:300000,channel:'paypal'},400);
+  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',amount:300000,net:300001},400);
+  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',amount:300000,net:240000});
   const staffRequest=o.row.studio.request,log=staffRequest.paymentLog;
   assert.equal(staffRequest.paymentLedger,true,'직원 화면은 이 표시가 있을 때만 새 칸을 보낸다');
   assert.deepEqual(log.map(entry=>[entry.kind,entry.amount,entry.was||'']),[['requested',290000,''],['cancelled',290000,'requested'],['requested',300000,''],['confirmed',300000,'']]);
-  assert.match(log[1].note,/SECRET-CANCEL-NOTE/);assert.equal(log[3].ref,'KM-SECRET-REF');assert.equal(log[3].channel,'kmong');assert.equal(log[3].net,240000);
+  assert.match(log[1].note,/SECRET-CANCEL-NOTE/);assert.equal(log[3].ref,'KM-SECRET-REF');assert.equal(log[3].channel,'direct');assert.equal(log[3].net,240000);
   assert.ok(log.every(entry=>entry.by==='관리자'&&!Number.isNaN(Date.parse(entry.at))));
   assert.equal(staffRequest.payment.status,'confirmed');assert.equal(staffRequest.payment.amount,300000);assert.equal(staffRequest.payment.net,240000);
   // 손님: 결제 칸은 상태 · 때 · 값 · 받으실 날뿐이고, 이력 · 주문 번호 · 취소 까닭 · 실수령 · 담당자 이름은 어디에도 없다.
@@ -299,7 +369,7 @@ test('결제 이력: 요청 → 취소 → 다시 요청 → 확인이 덮이지
 test('결제 이력: 이력 없이 결제가 적힌 옛 프로젝트는 그때의 결제 칸에서 한 번 만들어 잇는다',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   // 옛 서버가 쓴 꼴로 되돌린다: paymentLog 없음.
   const stored=f.app.store.get('clientProjects',o.id),{paymentLog,...request}=stored.studio.request;
   f.app.store.put('clientProjects',o.id,{...stored,studio:{...stored.studio,request}});
@@ -313,7 +383,7 @@ test('결제 이력: 이력 없이 결제가 적힌 옛 프로젝트는 그때�
 test('결제 이력이 가득 차도 열린 결제의 확인 · 취소(환불)는 적힌다 — 새 결제를 여는 줄만 막는다',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   // 이력을 상한(100)까지 채운다 — 지금 열린 요청 한 줄이 맨 끝.
   const stored=f.app.store.get('clientProjects',o.id),log=stored.studio.request.paymentLog;
   const filler=Array.from({length:100-log.length},(_,index)=>({kind:index%2?'cancelled':'requested',at:'2026-11-01T00:00:00.000Z',by:'관리자',amount:290000,...(index%2?{was:'requested',note:'채움'}:{})}));
@@ -324,7 +394,7 @@ test('결제 이력이 가득 차도 열린 결제의 확인 · 취소(환불)�
   const after=(await o.refresh()).studio.request;
   assert.equal(after.payment.status,'cancelled','환불이 적혀야 제작 문턱이 닫힌다');
   assert.equal(after.paymentLog.length,102);assert.deepEqual(after.paymentLog.slice(-2).map(entry=>[entry.kind,entry.was||'']),[['confirmed',''],['cancelled','confirmed']]);
-  await o.act({action:'payment_request',amount:290000},409);     // 새 결제를 여는 줄만 막는다
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000},409);     // 새 결제를 여는 줄만 막는다
   await o.act({action:'payment_confirm'},409);                   // 요청 없이 바로 하는 확인도 새 결제를 여는 줄이다
   assert.equal((await o.refresh()).studio.request.paymentLog.length,102);
 });
@@ -335,10 +405,10 @@ test('결제 줄: 손님 보기 paymentTrail은 요청 → 취소 → 다시 요
   const f=await fixture(t),o=await f.order();
   assert.equal(Object.hasOwn((await o.room()).project.studio.request,'paymentTrail'),false,'결제가 한 번도 없으면 칸이 없다');
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   await o.act({action:'payment_cancel',note:'크몽 요청이 24시간 지나 닫힘 SECRET-CANCEL-NOTE'});
-  await o.act({action:'payment_request',amount:300000});
-  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',channel:'direct',net:240000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:300000});
+  await o.act({action:'payment_confirm',ref:'KM-SECRET-REF',channel:'direct',amount:300000,net:240000});
   const log=o.row.studio.request.paymentLog;
   let trail=(await o.room()).project.studio.request.paymentTrail;
   assert.deepEqual(trail.map(entry=>[entry.kind,entry.amount]),[['requested',290000],['cancelled',290000],['requested',300000],['confirmed',300000]]);
@@ -359,7 +429,7 @@ test('결제 줄: 손님 보기 paymentTrail은 요청 → 취소 → 다시 요
 test('결제 줄: 이력 없이 결제가 적힌 옛 프로젝트도 그 결제 칸에서 만든 줄이 같은 꼴로 내려가고, 직원 보기에는 paymentTrail이 없다',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   const stored=f.app.store.get('clientProjects',o.id),{paymentLog,...request}=stored.studio.request;
   f.app.store.put('clientProjects',o.id,{...stored,studio:{...stored.studio,request}});
   const trail=(await o.room()).project.studio.request.paymentTrail;
@@ -371,7 +441,7 @@ test('결제 줄: 이력 없이 결제가 적힌 옛 프로젝트도 그 결제 
 test('결제 줄: 깨진 이력은 줄마다 걸러 내리고(종류 · 때 · 값 · 확인 줄의 받으실 날만), 다 걸러지면 paymentTrail이 없다',async t=>{
   const f=await fixture(t),o=await f.order();
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   const at=new Date().toISOString(),put=log=>{const stored=f.app.store.get('clientProjects',o.id);f.app.store.put('clientProjects',o.id,{...stored,studio:{...stored.studio,request:{...stored.studio.request,paymentLog:log}}});};
   put([null,'x',{kind:'refunded',at},{kind:'requested',at:''},{kind:'requested',at:'  '},{kind:'requested'},{kind:'requested',at:'어제'},
     {kind:'requested',at,amount:5,by:'SECRET-BY'},{kind:'cancelled',at,amount:290000,dueDate:'2026-12-01',note:'SECRET-NOTE',was:'requested'},{kind:'confirmed',at,amount:'290000',dueDate:'',ref:'SECRET-REF'}]);
@@ -387,7 +457,7 @@ test('운영 조각 6-A 받으실 날 고치기: 확인한 결제만 · 까닭 �
   const day=days=>new Date(f.now()+9*3600000+days*86400000).toISOString().slice(0,10);
   await o.act(scene());await o.act({action:'send_draft',oneLine:'운동 끝 첫 모금',note:'',kind:'script'});
   await o.customerAct({action:'approve_draft',round:1});
-  await o.act({action:'payment_request',amount:290000});
+  await o.act({action:'payment_request',guide:GUIDE,amount:290000});
   await o.act({action:'due_change',dueDate:day(30),reason:'waiting'},409);   // 결제 요청만 — 확인 전
   await o.act({action:'payment_confirm',ref:'KMONG-DUE-1'});
   const first=o.row.studio.request.payment.dueDate;assert.match(first,/^\d{4}-\d{2}-\d{2}$/);
@@ -437,7 +507,7 @@ test('운영 조각 6-A 받으실 날 고치기 · GA1: 고친 뒤 3분 안에 �
   await o.customerAct({action:'approve_draft',round:1});
   await o.act({action:'payment_confirm'});
   await o.act({action:'due_change',dueDate:day(30),reason:'ours'});
-  await o.act({action:'payment_cancel',note:'환불'});await o.act({action:'payment_request',amount:290000});await o.act({action:'payment_confirm'});
+  await o.act({action:'payment_cancel',note:'환불'});await o.act({action:'payment_request',guide:GUIDE,amount:290000});await o.act({action:'payment_confirm'});
   const before=f.fake.sent.length;
   f.advance(1);await f.app.pulseMail.tick();f.advance(3);await f.app.pulseMail.tick();
   assert.equal(f.fake.sent.slice(before).filter(mail=>mail.subject.includes('받으실 날이 바뀌었어요')).length,0,JSON.stringify(f.fake.sent.slice(before).map(mail=>mail.subject)));
@@ -550,18 +620,18 @@ test('운영 조각 6-B 결제 요청(서버 검수 GA1): 자리 차례를 기�
   assert.equal((await f.staff('/api/settings/pulse-capacity/seats',{body:{video:0,photo:5,queue:6}})).status,200);
   const waiting=await confirmedOnly(f);
   assert.deepEqual((await waiting.room()).project.seat,{state:'queue',noticeDate:''});
-  const refused=await waiting.act({action:'payment_request',amount:290000},409);
+  const refused=await waiting.act({action:'payment_request',guide:GUIDE,amount:290000},409);
   assert.match(refused.data.error,/아직 제작 자리 차례가 아니에요/);assert.equal(refused.data.code,'SYNK_PULSE_SEAT_WAIT','화면이 판 번호 충돌과 가르는 코드');
   assert.equal((await waiting.staffRow()).studio.request.payment,undefined,'거절하면 결제 칸이 생기지 않는다');
-  await waiting.act({action:'payment_request',amount:290000,overSeat:'1'},400);
-  await waiting.act({action:'payment_request',amount:290000,overSeat:false},400);
-  const sent=await waiting.act({action:'payment_request',amount:290000,overSeat:true});
+  await waiting.act({action:'payment_request',guide:GUIDE,amount:290000,overSeat:'1'},400);
+  await waiting.act({action:'payment_request',guide:GUIDE,amount:290000,overSeat:false},400);
+  const sent=await waiting.act({action:'payment_request',guide:GUIDE,amount:290000,overSeat:true});
   assert.equal(sent.data.project.studio.request.payment.status,'requested','담당자가 경고를 보고 보내면 받는다');
   // 자리가 있으면 확인 없이 받는다(앞 판 그대로).
   assert.equal((await f.staff('/api/settings/pulse-capacity/seats',{body:{video:3,photo:5,queue:6}})).status,200);
   const free=await confirmedOnly(f,{name:'다른 탄산수'});
   assert.equal(Object.hasOwn((await free.room()).project,'seat'),false);
-  assert.equal((await free.act({action:'payment_request',amount:290000})).data.project.studio.request.payment.status,'requested');
+  assert.equal((await free.act({action:'payment_request',guide:GUIDE,amount:290000})).data.project.studio.request.payment.status,'requested');
 });
 
 // 운영 조각 6-C(설계 S2 「정원 · 예약」 알림 명단): 대기까지 찬 동안 「열리면 메일로 알려 드릴까요?」 — 실제 회사 서버 길.
@@ -624,7 +694,7 @@ test('운영 조각 8-A 운영판 장부: 읽을 수 있는 프로젝트만 · �
   const f=await fixture(t);
   // 새 화면: 요청 금액으로 확인 · 받은 곳 · 실수령.
   const paid=await confirmedOnly(f,{name:'탄산수 하나'});
-  await paid.act({action:'payment_request',amount:290000});
+  await paid.act({action:'payment_request',guide:GUIDE,amount:290000});
   const confirmed=(await paid.act({action:'payment_confirm',ref:'K-1',channel:'direct',net:250000})).data.project.studio.request.payment;
   assert.deepEqual([confirmed.status,confirmed.amount,confirmed.channel,confirmed.net],['confirmed',290000,'direct',250000]);
   // 옛 화면: 금액 · 받은 곳 없이 확인(요청도 없이) — 막히지 않고, 운영판은 「금액 없음」으로 센다.

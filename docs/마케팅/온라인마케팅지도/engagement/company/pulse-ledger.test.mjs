@@ -51,7 +51,7 @@ test('월별: 한국 날짜로 달을 가르고, 확인 매출 · 실수령 · �
 test('받을 돈 · 가장 가까운 받으실 날 · 표 · 4주 띠: 요청 뒤 미확인 합과 며칠째, 늦은 건이 먼저, 납품한 건은 띠에서 뺀다',()=>{
   n=0;
   const rows=[
-    project({stage:'planning',payment:{status:'requested',requestedAt:'2026-11-09T00:00:00.000Z',amount:290000},log:[{kind:'requested',at:'2026-11-09T00:00:00.000Z',amount:290000}]}),
+    project({stage:'planning',payment:{status:'requested',requestedAt:'2026-11-09T00:00:00.000Z',amount:290000,guide:'받는 계좌: 합성은행(시험용)'},log:[{kind:'requested',at:'2026-11-09T00:00:00.000Z',amount:290000}]}),
     project({stage:'planning',payment:{status:'requested',requestedAt:'2026-10-20T00:00:00.000Z'},log:[{kind:'requested',at:'2026-10-20T00:00:00.000Z'}]}),
     project({title:'늦은 건',payment:{status:'confirmed',confirmedAt:'2026-11-01T00:00:00.000Z',amount:290000,dueDate:'2026-11-12'}}),
     project({title:'다음 건',payment:{status:'confirmed',confirmedAt:'2026-11-05T00:00:00.000Z',amount:290000,dueDate:'2026-11-20'}}),
@@ -65,6 +65,9 @@ test('받을 돈 · 가장 가까운 받으실 날 · 표 · 4주 띠: 요청 �
   assert.deepEqual([requested.status,requested.statusLabel,requested.requestedDays,requested.amount,requested.turn,requested.turnLabel],['requested','결제 요청함',5,290000,'you','손님 차례']);
   assert.ok(requested.next,'다음 행동은 고객 방 머리 글');
   assert.equal(ledger.rows.find(row=>row.id==='p2').amount,null,'금액 없는 요청');
+  // 받는 계좌 없이 열린 요청(12-03 결제 카드 preparing)은 받을 돈에 들되, 차례는 담당자가 안내를 다시 적을 저희 차례.
+  const preparing=ledger.rows.find(row=>row.id==='p2');
+  assert.deepEqual([preparing.turn,preparing.turnLabel,preparing.next],['us','저희 차례','결제 안내를 준비하고 있어요']);
   // 결제 이력 · 메모 · 연락처 같은 원본 칸은 줄에 안 실린다.
   for(const row of ledger.rows)assert.deepEqual(Object.keys(row).sort(),['amount','channel','closed','confirmedDay','customer','dueDate','id','net','next','number','package','requestedDay','requestedDays','stage','status','statusLabel','title','turn','turnLabel'].sort());
   // 환불한 건: 표에는 남되 받은 곳 · 실수령은 확인 중인 결제에만 — 환불 뒤 줄에 남은 옛 실수령을 내리지 않는다.

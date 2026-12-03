@@ -39,7 +39,8 @@ const excerpt=text=>text.length>160?text.slice(0,160)+'…':text;
 function translationBlock(tr,canEdit){
   if(!tr)return '';
   const lang={en:'영어',ja:'일본어'}[tr.locale]||tr.locale,order={missing:0,stale:1,draft:2,same:3,ok:4};
-  const rows=Object.entries(tr.entries||{}).map(([key,entry])=>({key,entry,state:trState(entry)})).sort((a,b)=>order[a.state]-order[b.state]);
+  // 결제 안내처럼 제 창에서만 고치는 칸(inline)은 이 목록에 그리지 않는다(셋째 서버 검수 GC1 — 고친 횟수와 결제 이력을 거치게).
+  const rows=Object.entries(tr.entries||{}).filter(([,entry])=>!entry?.inline).map(([key,entry])=>({key,entry,state:trState(entry)})).sort((a,b)=>order[a.state]-order[b.state]);
   const gaps=rows.filter(row=>row.state!=='ok'&&row.state!=='same').length;
   const list=rows.map(({key,entry,state})=>`<form class="desk-tr-row" data-form="desk-translation" data-id="${esc(key)}"><p class="desk-tr-src"><i class="led ${TR_STATE[state][1]}"></i><b>${esc(trLabel(key))}</b><span class="desk-tr-state">${esc(TR_STATE[state][0])}</span></p><p class="desk-tr-ko" lang="ko">${esc(excerpt(entry.source))}</p><textarea name="text" rows="2" maxlength="${entry.max}" lang="${esc(tr.locale)}" aria-label="${esc(trLabel(key))} · ${esc(lang)}" ${canEdit?'':'disabled'}>${esc(entry.text)}</textarea>${canEdit?`<button type="submit" class="btn-line">${esc(TR_STATE[state][2])}</button>`:''}</form>`).join('');
   return `<section class="desk-tr"><h2 class="desk-h">손님에게 보일 ${esc(lang)} <span class="mono">${rows.length-gaps}/${rows.length}</span></h2><p class="desk-tr-note">이 의뢰는 ${esc(lang)}로 소통해요. 보내는 창마다 ${esc(lang)} 칸이 있고, 여기서는 이미 보인 글의 ${esc(lang)}를 넣거나 고쳐요. 확인한 ${esc(lang)}만 손님에게 보이고, 빠졌거나 원문이 바뀐 칸은 한국어 원문이 나가요.</p>${rows.length?`<details class="desk-tr-list" ${gaps?'open':''}><summary>${gaps?`손볼 칸 ${gaps}개`:'모두 확인했어요'} · 칸 ${rows.length}개</summary>${list}</details>`:`<p class="desk-tr-note">아직 손님에게 보인 직원 글이 없어요.</p>`}</section>`;
@@ -115,18 +116,22 @@ function personaOne(p,canEdit){
   </section>`;
 }
 const ROUND_STATE=round=>round.approvedAt?'확인 끝':round.feedbackAt?`의견 ${round.changes||0}개`:'고객이 보는 중';
-// 결제(판 4, 12-03 크몽 상품이 없어 「나눈 말」로): 손님이 글 콘티를 승인 → 담당자가 「나눈 말」에 금액과 계좌를 남기고 「결제 안내 보냄」 → 입금을 보고 결제 확인. 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱).
+// 결제(판 4, 12-03 결제 카드): 손님이 글 콘티를 승인 → 담당자가 「결제 안내 보냄」 창에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 카드에 보인다 → 입금을 보고 입금한 날과 함께 결제 확인.
+// 장면 이미지 판 · 시안은 결제 확인 뒤에만 보낸다(서버 문턱). 안내를 결제 상태의 칸으로 받지 않는 앞 판 서버(paymentGuide 없음)에는 앞 판 그대로 「나눈 말」에 금액과 계좌를 남긴 뒤 누르라고 쓴다.
 const won=value=>Number.isSafeInteger(value)?(value&&value%10000===0?`${value/10000}만원`:`${value.toLocaleString('ko-KR')}원`):'';
 function paymentBlock(r){
   // 결제 상태를 아는 서버(paymentFlow)에서만 — 옛 서버에는 결제 동작이 없다.
   if(!r.paymentFlow||!r.confirmed&&r.status!=='confirmed')return '';
   const p=r.payment;
-  const state=!p?(r.payWaiting?'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요':'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
+  const guided=!!r.paymentGuide,phase=r.payPhase||'';
+  const state=!p?(r.payWaiting?(guided?'손님 화면에 결제 차례가 떠 있어요 · 「결제 안내 보냄」에서 받는 계좌를 적어 보내요':'손님 화면에 결제 차례가 떠 있어요 · 「나눈 말」에 금액과 계좌를 남긴 뒤 「결제 안내 보냄」을 눌러요'):'결제 안내 전 · 손님이 글 콘티(사진은 첫 장)를 승인하면 결제 안내가 떠요'):p.status==='requested'?`결제 안내 보냄 · ${won(p.amount)} · ${mailAt(p.requestedAt)}${guided&&p.revised&&p.guideAt?` · 고침 ${mailAt(p.guideAt)}`:''}`:p.status==='confirmed'?`결제 확인 · ${mailAt(p.confirmedAt)}${p.ref?` · ${p.ref}`:''}${p.dueDate?` · 받으실 날 ${p.dueDate}${p.dueChangedAt?' (다시 정함)':''}`:''}`:`결제 취소 · ${mailAt(p.cancelledAt)}${p.note?` · ${p.note}`:''}`;
+  // 손님 방에 보이는 결제 안내(12-03 결제 카드): 열린 요청의 안내를 한 줄로 보이고, 받는 계좌 없이 열린 요청이면 다시 보내라는 줄을 둔다.
+  const guideLine=guided&&p?.status==='requested'?(phase==='open'?`<p class="desk-at">손님 방 결제 안내: ${esc(String(p.guide||'').trim().replace(/\s*\n\s*/g,' / '))}</p>`:'<p class="desk-at desk-pay-warn"><b>받는 계좌가 아직 손님 방에 없어요.</b> 「결제 안내 다시 적기」로 받는 계좌를 적어 보내 주세요.</p>'):'';
   // 받으실 날 고치기(운영 조각 6-A): 확인한 결제에서만, 이 서버가 안다고 알릴 때만(dueChange).
   const buttons=p?.status==='confirmed'?(r.dueChange?line('받으실 날 고치기','desk-due'):'')+line('결제 취소 적기','desk-pay-cancel'):line(p?.status==='requested'?'결제 안내 다시 적기':'결제 안내 보냄','desk-pay-request')+line('결제 확인','desk-pay-confirm')+(p?.status==='requested'?line('결제 취소 적기','desk-pay-cancel'):'');
   // 제작 자리(운영 조각 6-B): 결제 전에만 — 이 건 종류의 제작 중/자리 · 대기, 이 건이 자리 차례를 기다리면 손님 화면에 뜬 말. 자리가 없어도 결제 요청 · 확인은 막지 않는다(창에서 경고만).
   const k=r.seats?.[r.seatKind],seatLine=k&&p?.status!=='confirmed'&&p?.status!=='cancelled'?`제작 자리 ${r.seatKind==='photo'?'사진':'영상'} ${k.used}/${k.total} · 대기 ${r.seats.queue?.used??0}/${r.seats.queue?.total??0}${r.seat?` · 이 건은 자리 차례를 기다려요${p?.status==='requested'?'(결제 안내는 보냄)':`(손님 화면: 결제 안내 ${r.seat.when})`}`:''}`:'';
-  return `<section class="desk-pay"><h2>결제</h2><p class="desk-sum"><i class="led ${p?.status==='confirmed'?'is-ok':'is-wait'}"></i> ${esc(state)}</p>${seatLine?`<p class="desk-at desk-seat${r.seat?' is-wait':''}">${esc(seatLine)}</p>`:''}<p class="desk-at">${r.photo?'첫 장은 결제 전에도 보내요. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요.':'장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요.'} 「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요. 입금이 들어오면 「결제 확인」을 눌러요.</p><div class="desk-pay-act">${buttons}</div></section>`;
+  return `<section class="desk-pay"><h2>결제</h2><p class="desk-sum"><i class="led ${p?.status==='confirmed'?'is-ok':'is-wait'}"></i> ${esc(state)}</p>${guideLine}${seatLine?`<p class="desk-at desk-seat${r.seat?' is-wait':''}">${esc(seatLine)}</p>`:''}<p class="desk-at">${r.photo?'첫 장은 결제 전에도 보내요. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요.':'장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요.'} ${guided?'「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요. 입금이 들어오면 「결제 확인」에 입금한 날을 넣어 눌러요.':'「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요. 입금이 들어오면 「결제 확인」을 눌러요.'}</p><div class="desk-pay-act">${buttons}</div></section>`;
 }
 // 작업 소식(운영 조각 4): 제작 중 화면을 손님에게 — 초안으로 저장하고 「손님에게 올리기」를 눌러야 보인다(공개는 늘 사람이). 서버가 안다고 알릴 때만(progressFeed).
 // 새 것이 위. 거둔 소식은 수만 적는다(손님에게는 이미 안 보인다).

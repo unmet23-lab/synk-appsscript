@@ -52,7 +52,7 @@ test('2판 ②: the direction screen is the room — the turn line, 「leave it 
   assert.match(html,/<textarea name="note" form="dp-pick" rows="3" maxlength="200" placeholder="예\) 「쌉쌀」은 빼 주세요" data-dp-note><\/textarea>/,'the note lives in its sheet but belongs to the form');
   assert.match(html,/<dd class="sx-serif">39만원<\/dd>[\s\S]*<dd class="sx-serif">11월 17일<\/dd>[\s\S]*<dd class="sx-serif">2회<\/dd>/);
   assert.match(html,/결제는 글 콘티를 보신 뒤에 해요\. <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="false">자세히<\/button>/);
-  assert.match(html,/담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 「나눈 말」에 남겨 드려요/);assert.match(html,/<dt>취소 · 환불<\/dt>/);assert.match(html,/<dt>작품 소개<\/dt>/);
+  assert.match(html,/담당자가 정해 드린 값과 기간, 수정 횟수 그대로 결제 안내를 이 방에 적어 드려요/);assert.match(html,/<dt>취소 · 환불<\/dt>/);assert.match(html,/<dt>작품 소개<\/dt>/);
   assert.doesNotMatch(html,/메일/,'no mail promise before mail is on');
   // 무대: 서버 고름 → 제안 모델 → 같은 결의 모델, 넷까지 — 1판 복도의 띠, 저절로 넘기지 않는다.
   const strips=[...html.matchAll(/data-hall-i="(\d+)" data-hall-id="(\w+)" tabindex="-1"(?! aria-hidden)/g)].map(m=>m[2]);

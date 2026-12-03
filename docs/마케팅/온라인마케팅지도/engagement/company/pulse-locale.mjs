@@ -92,7 +92,7 @@ const EN=Object.freeze({
   "결제해 주세요":"Please complete your payment",
   '결제를 확인했어요':'Payment confirmed',
   '결제가 취소됐어요':'Payment cancelled',
-  "「나눈 말」에 남겨 드린 안내대로 결제해 주세요. 확인되면 이어서 만들어요.":"Pay as described in the details we left in Messages. We continue as soon as it is confirmed.",
+  "「내 광고 방」의 결제 안내대로 결제해 주세요. 확인되면 이어서 만들어요.":"Pay as described in the payment details in “My ad room”. We continue as soon as it is confirmed.",
   "결제를 확인했어요. 이어서 만들기 시작해요.":"Your payment is confirmed. We are moving on to the next step.",
   '결제가 취소됐어요. 다시 진행하시려면 담당자에게 알려 주세요.':'The payment was cancelled. Tell your producer if you would like to continue.',
   // 운영 조각 4(11-12): 작업 소식 알림(앱 안 · 기기만 — 메일 없음)
@@ -113,9 +113,9 @@ const EN=Object.freeze({
   '보내 주신 의견을 반영해 글 콘티를 고쳤어요. 컷마다 다시 보시고 의견을 남기시거나, 괜찮으면 다음 단계로 넘겨 주세요.':'We revised the script with your feedback. Look through each shot again and leave notes, or move on if it works.',
   '다음 할 일: 컷마다 좋아요 · 고칠 곳을 남기고 「의견 보내기」나 「이대로 장면 이미지 만들기」를 눌러 주세요.':'Next: mark each shot as good or to fix, then press “Send feedback” or “Make the still images”.',
   "{title}, 결제해 주세요":"{title}: please complete your payment",
-  "결제 안내({amount})를 앱의 「담당자와 나눈 말」에 남겨 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.":"We left the payment details ({amount}) in “Messages with your producer” in the app. Once the payment is confirmed, we start on the next step.",
-  "결제 안내를 앱의 「담당자와 나눈 말」에 남겨 드렸어요. 결제가 확인되면 다음 단계를 만들기 시작해요.":"We left the payment details in “Messages with your producer” in the app. Once the payment is confirmed, we start on the next step.",
-  "다음 할 일: 「담당자와 나눈 말」의 안내대로 결제해 주세요. 결제하실 때 접수 번호를 함께 적어 주세요.":"Next: pay as described in “Messages with your producer”, and add your reference number when you pay.",
+  "결제 안내({amount})를 앱의 「내 광고 방」에 적어 두었어요. 금액과 받는 계좌는 방에 적힌 안내가 기준이에요.":"We put the payment details ({amount}) in “My ad room” in the app. Always use the amount and account shown there.",
+  "결제 안내를 앱의 「내 광고 방」에 적어 두었어요. 금액과 받는 계좌는 방에 적힌 안내가 기준이에요.":"We put the payment details in “My ad room” in the app. Always use the amount and account shown there.",
+  "다음 할 일: 방의 결제 안내대로 결제해 주세요. 결제하실 때 접수 번호를 함께 적어 주세요.":"Next: pay as described in the payment details in your room, and add your reference number when you pay.",
   '{title} 고친 첫 장이 왔어요':'{title}: your revised first photo is here',
   '{title} 첫 장이 왔어요':'{title}: your first photo is here',
   '보내 주신 의견을 반영해 첫 장을 고쳤어요. 이 결이 맞는지 봐 주세요.':'We revised the first photo with your feedback. Check that the look is right.',
@@ -130,6 +130,9 @@ const EN=Object.freeze({
   '다음 할 일: 영상을 보시고 「이 시안 최종 승인」을 누르시거나 바꿀 장면에 의견을 남겨 주세요.':'Next: watch the film and press “Approve this preview”, or leave notes on the scenes to change.',
   '다음 할 일: 파일을 받아 보시고 「수령 확인 남기기」를 눌러 주세요.':'Next: download the files and press “Confirm receipt”.',
   '받으실 날({date})은 확인을 기다리는 날만큼 늦어져요.':'Your delivery date ({date}) moves by the days we wait for your reply.',
+  // 12-03 서버 검수 GA5 · GA6: 사진 접수 메일, 결제 안내 메일의 받으실 날.
+  "평일 10~19시에 의뢰서를 확인하고, 빠진 게 있으면 그 칸만 다시 여쭤요. 결제는 첫 장을 보신 뒤에 해요.":"We review briefs on weekdays, 10:00–19:00 Korea time, and only ask again about anything missing. Payment happens after you have seen the first photo.",
+  '받으실 날은 결제한 날부터 {days}일이에요.':'You will receive it {days} days after the day you pay.',
   '지금은 제작 자리가 차 있어 결제 안내는 자리가 나는 대로 드려요. 기간은 결제한 날부터 세요.':'Our production schedule is full right now, so we’ll send payment details as soon as a spot opens up. The timeline starts on the day you pay.',
   // 알림 명단 메일(운영 조각 6-C, pulse-waitlist.mjs).
   '〔SYNK PULSE〕 제작 자리가 났어요':'〔SYNK PULSE〕 A production spot just opened up',

@@ -15,11 +15,17 @@ const has=text=>typeof text==='string'&&!!text.trim();
 const PROJECT_MAX={title:160,summary:3000,nextStep:1000,terms:3000};
 
 // 손님에게 보이는 직원 글 칸: key → {text,max}. 비어 있는 칸은 없다.
-export function staffSources(studio,row=null){
+// inline: 제 보내는 창에서만 번역을 적는 칸(결제 안내)까지 싣는다. 일반 번역 고치기(save_translation)가 찾는 기본 목록에는 없다(셋째 서버 검수 GC1).
+const INLINE_KEYS=new Set(['payment:guide']);
+export function staffSources(studio,row=null,{inline=false}={}){
   const out=new Map(),put=(key,text,max)=>{if(has(text))out.set(key,{text,max});};
   const request=studio?.request;
   for(const ask of request?.asks||[]){put(`ask:${ask.id}:label`,ask.label,120);put(`ask:${ask.id}:why`,ask.why,300);}
   if(request?.modelProposal)put('model:note',request.modelProposal.note,300);
+  // 결제 안내(12-03 결제 카드 — 받는 계좌 등): 열린 결제 요청의 안내만. 거두거나 확인한 안내는 번역 목록에 남기지 않는다.
+  // 번역은 결제 안내 창(payment_request)에서만 적는다(셋째 서버 검수 GC1): 고칠 때마다 고친 횟수 · 안내 때 · 결제 이력에 남고 손님에게 알림이 가야 해서,
+  // 일반 번역 고치기로 받는 계좌의 영어만 바꾸지 못하게 기본 목록에서 뺀다. 결제 안내 창이 지금 영어를 채우도록 직원 보기(inline)에는 싣는다.
+  if(inline&&request?.payment?.status==='requested')put('payment:guide',request.payment.guide,1500);
   const direction=request?.directionProposal;
   if(direction){
     put(`direction:${direction.round}:lead`,direction.lead,200);
@@ -84,12 +90,13 @@ export function inlineObject(value,allowed){
   return value;
 }
 // 직원 보기: 이 프로젝트 언어의 칸마다 지금 번역 상태(손님 언어가 한국어면 싣지 않는다).
+// 제 창에서만 고치는 칸(결제 안내)은 inline 표시를 붙여 싣는다 — 그 창이 지금 영어를 채우고, 데스크의 번역 목록은 그리지 않는다(GC1).
 export function translationStaffView(studio,row,locale){
   if(!locale||locale===DEFAULT_LOCALE)return null;
   const map=object(studio?.translations)?studio.translations:{},entries={};
-  for(const [key,{text,max}]of staffSources(studio,row)){
+  for(const [key,{text,max}]of staffSources(studio,row,{inline:true})){
     const entry=map[key],fresh=!!entry&&entry.targetLocale===locale&&entry.sourceHash===sourceHash(text);
-    entries[key]={source:text,max:max*2,text:entry?.text||'',status:entry?.status||'',fresh};
+    entries[key]={source:text,max:max*2,text:entry?.text||'',status:entry?.status||'',fresh,...(INLINE_KEYS.has(key)?{inline:true}:{})};
   }
   return {locale,entries};
 }
@@ -117,6 +124,8 @@ export function localizeCustomerProject(project,{map,locale,text:tx,producer,sta
       const r={...request};
       if(Array.isArray(request.asks))r.asks=request.asks.map(ask=>({...ask,label:pick(`ask:${ask.id}:label`,ask.label),why:pick(`ask:${ask.id}:why`,ask.why)}));
       if(object(request.modelProposal))r.modelProposal={...request.modelProposal,note:pick('model:note',request.modelProposal.note),...by(request.modelProposal.by)};
+      // 결제 안내: 손님 보기에는 요청 상태일 때만 있다(pulse-requests.mjs requestView).
+      if(object(request.payment)&&typeof request.payment.guide==='string')r.payment={...request.payment,guide:pick('payment:guide',request.payment.guide)};
       if(object(request.directionProposal)){
         const d=request.directionProposal;
         r.directionProposal={...d,lead:pick(`direction:${d.round}:lead`,d.lead),...by(d.by),

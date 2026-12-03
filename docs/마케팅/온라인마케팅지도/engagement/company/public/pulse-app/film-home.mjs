@@ -354,6 +354,12 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   // 링크 칸에서 Esc는 칸을 접는다(메일 양식이 있을 때만 — 꺼졌으면 링크 칸이 유일한 길이다).
   linkForm.addEventListener('keydown',event=>{if(event.key!=='Escape'||$('[data-entry-mail]')?.hidden)return;showLink(false);linkButton.focus();});
   if(onInvite)$('[data-entry-invite]').addEventListener('submit',event=>{if(event.target.dataset.form!=='invite')return;event.preventDefault();onInvite(event.target.invite.value);});
+  // 12-03 휴대폰 첫 화면: 「처음이세요? 광고 의뢰하기」 줄은 휴대폰에서 문 판 맨 위에 보인다(film.css order:-1). 문서에서도 그 자리(문 판 머리 앞)로 옮겨
+  // 키보드와 화면 낭독기가 보이는 차례대로 닿게 하고, 넓은 화면에서는 원래 자리(다시 여는 양식 아래)로 되돌린다. 옮기는 동안 잡혀 있던 초점은 그대로 둔다(12-03 화면 검수 F2).
+  const doorBox=$('[data-door]'),doorFoot=doorBox?.querySelector('.sx-door-foot'),narrowDoor=typeof matchMedia==='function'?matchMedia('(max-width:820px),(max-aspect-ratio:1/1)'):null;
+  const placeFoot=()=>{const anchor=narrowDoor?.matches?doorBox?.querySelector('.sx-door-head'):doorBox?.querySelector('[data-door-say]');if(!doorFoot||!anchor||doorFoot.nextElementSibling===anchor)return;
+    const held=typeof document==='object'&&doorFoot.contains(document.activeElement)?document.activeElement:null;anchor.before(doorFoot);held?.focus?.({preventScroll:true});};
+  placeFoot();narrowDoor?.addEventListener?.('change',placeFoot);
   // 복도(1쪽 오른쪽): 광고 띠를 누르면 소리와 함께 상영한다. 1쪽 밖 · 덮개 아래 · 움직임 줄이기 · 데이터 절약 · 문서 load 전에는 그림만.
   const quiet=()=>hold||current!==0||!!screening;
   hallApi=mountHall(sections[0],{onFilm:id=>{const film=filmOf(id);if(film)watch(film);},quiet,still:()=>quiet()||reduced()||slowData()||!pageLoaded()});
@@ -410,7 +416,7 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
       document.documentElement.classList.remove('view-entry');
       gone=true;clearTimeout(idleTimer);if(onLoad)removeEventListener('load',onLoad);
       observer?.disconnect();clearInterval(checkTimer);clearTimeout(wheelIdle);
-      removeEventListener('keydown',onKey);
+      removeEventListener('keydown',onKey);narrowDoor?.removeEventListener?.('change',placeFoot);
       screening?.close();reelApi.stop();hallApi?.stop();arriving?.();
     },
   };

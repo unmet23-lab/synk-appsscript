@@ -22,7 +22,7 @@ function project(pkg,{versions=[],stage='review',feedback={},request={},extra={}
   return {id:'p1',title:'오미톡',ownerName:'김하늘',stage,revision:4,versions,messages:[],requestFlow:true,...extra,
     studio:{assets:[],scenes:[{id:'s1',revision:1,duration:3,description:'캔을 든 반신',title:'첫 장',visibility:'customer',assetId:'img-a'}],comments:[],sceneReviews:[],strategy:{revision:1,data:{castingSelection:{modelId:'F02'}},request:null,confirmation:null},
       feedbackRounds:rounds({latestVersionId:versions.filter(v=>v.kind==='preview').at(-1)?.id||'',...feedback}),
-      request:{status:'confirmed',number:'P-1112-ABCD',submittedAt:at,confirmedAt:at,approvedAt:at,approvedRound:1,paymentFlow:true,payment:{status:'confirmed',confirmedAt:at},answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:pkg,models:['F02'],contactName:'김합성'},files:[],asks:[],notes:[],rounds:[{round:1,kind:'images',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:at,approvedAt:at}],...request}}};
+      request:{status:'confirmed',number:'P-1112-ABCD',submittedAt:at,confirmedAt:at,approvedAt:at,approvedRound:1,paymentFlow:true,paymentGuide:true,payment:{status:'confirmed',confirmedAt:at},answers:{...emptyAnswers(),name:'오미톡',kind:'food',channels:['shorts'],package:pkg,models:['F02'],contactName:'김합성'},files:[],asks:[],notes:[],rounds:[{round:1,kind:'images',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:at,approvedAt:at}],...request}}};
 }
 const state=(p,extra={})=>({mode:'customer',tab:'review',live:{},versionId:'',project:p,...extra});
 const VIDEO_WORDS=/영상|장면 이미지|순간|재생|길이가|자막|다음 편|data-live-clock/;
@@ -125,12 +125,15 @@ test('the staff desk names a photo order in photo words, and a film order as bef
   assert.equal(model.photo,true);assert.equal('photo' in deskModel(film),false,'a film order keeps the earlier shape');
   const desk=deskView({...model,queue:[],canEdit:true},{bar:false});
   assert.match(desk,/<b>1판 · 첫 장<\/b>/);
-  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 「나눈 말」에 결제할 금액과 받을 계좌를 남기고/);
+  assert.match(desk,/<p class="desk-at">첫 장은 결제 전에도 보내요\. 첫 장을 승인받은 뒤의 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요/);
   assert.match(desk,/손님에게 올림 · [^<]* · 사진 · 납품<\/b>/);
   assert.match(desk,/<li>첫 장 · Gmail에 넘김 [^<]*<\/li><li>사진 확인 · 보낼 차례<\/li>/);
   assert.doesNotMatch(desk.replace(/data-tab="review">영상 확인</,''),/장면 이미지|영상 · 납품|영상 확인/,'only the staff tab keeps its tool name');
   const filmDesk=deskView({...deskModel({...film,studio:{...film.studio,request:{...film.studio.request,progressFeed:true,progress:[{id:'n1',state:'posted',stage:'review',text:'고르는 중이에요',at,postedAt:at,assets:[]}]}},mail:{connection:'on',recipient:'set',moments:{images_ready:{state:'sent',at},preview_ready:{state:'pending'}}}}),queue:[],canEdit:true},{bar:false});
-  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 「나눈 말」에 결제할 금액과 받을 계좌를 남기고/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
+  assert.match(filmDesk,/<b>1판 · 장면 이미지<\/b>/);assert.match(filmDesk,/<p class="desk-at">장면 이미지 판과 시안은 결제를 확인한 뒤에 보내요\. 「결제 안내 보냄」에 받는 계좌를 적어 보내면 금액과 함께 손님 방 결제 안내에 보여요/);
+  // 결제 안내를 결제 상태로 받지 않는 앞 판 서버면 앞 판 글 그대로(「나눈 말」에 남기고 누른다).
+  const oldDesk=deskView({...deskModel({...film,studio:{...film.studio,request:{...film.studio.request,paymentGuide:undefined}}}),queue:[],canEdit:true},{bar:false});
+  assert.match(oldDesk,/「나눈 말」에 결제할 금액과 받을 계좌를 남기고 「결제 안내 보냄」을 눌러요/);assert.doesNotMatch(oldDesk,/손님 방 결제 안내에 보여요/);assert.match(filmDesk,/ · 영상 · 납품<\/b>/);assert.match(filmDesk,/<li>장면 이미지 · Gmail에 넘김 [^<]*<\/li><li>영상 확인 · 보낼 차례<\/li>/);
   // 담당자 창: 작업 소식의 단계 이름 · 결제 확인 · 결제 취소.
   assert.match(dialogContent('desk-progress',{photo:true,stage:'review'}),/<option value="review" selected>사진 · 납품<\/option>/);
   assert.match(dialogContent('desk-progress',{stage:'review'}),/<option value="review" selected>영상 · 납품<\/option>/);
@@ -139,7 +142,7 @@ test('the staff desk names a photo order in photo words, and a film order as bef
   assert.match(dialogContent('desk-pay-cancel',{photo:true}),/첫 장 뒤의 판 · 시안을 다시 보내려면/);assert.match(dialogContent('desk-pay-cancel',{}),/장면 이미지 · 시안을 다시 보내려면/);
   const app=read('app.mjs');
   assert.match(app,/openDialog\('desk-progress',\{\.\.\.trOf\(\),\.\.\.\(model\.photo\?\{photo:true\}:\{\}\),/);
-  assert.match(app,/if\(action==='desk-pay-request'\|\|action==='desk-pay-confirm'\|\|action==='desk-pay-cancel'\)\{[^\n]*openDialog\(action,\{number:model\.number,amount:model\.payAmount,dueDate:model\.payDays\?kst\.toISOString\(\)\.slice\(0,10\):'',\.\.\.\(model\.photo\?\{photo:true\}:\{\}\),\.\.\.\(model\.seat&&action==='desk-pay-request'\?\{seatWarn:/,'the three payment dialogs — request, confirm, cancel — open from one line and all carry the photo mark');
+  assert.match(app,/if\(action==='desk-pay-request'\|\|action==='desk-pay-confirm'\|\|action==='desk-pay-cancel'\)\{[^\n]*openDialog\(action,\{number:model\.number,amount:model\.payAmount,\.\.\.\(guided\?\{guided:true,paidOn:today,payDays:model\.payDays\|\|0,dueDate:''\}:\{dueDate:model\.payDays\?kst\.toISOString\(\)\.slice\(0,10\):''\}\),[^\n]*\.\.\.\(model\.photo\?\{photo:true\}:\{\}\),\.\.\.\(model\.seat&&action==='desk-pay-request'\?\{seatWarn:/,'the three payment dialogs — request, confirm, cancel — open from one line and all carry the photo mark (the guide, paid-on day and translation only when the server takes the guide as payment state)');
   // 결제를 확인한 뒤의 알림: 사진 의뢰에 「장면 이미지 판」을 말하지 않는다.
   assert.match(app,/message:s\.project\?\.studio\?\.request\?\.answers\?\.package==='photo'\?'결제를 확인했어요\. 첫 장을 이미 승인받았으면 제작을 시작해요\.':'결제를 확인했어요\. 장면 이미지 판을 보낼 수 있어요\.',after:closeDialog/);
 });

@@ -76,8 +76,15 @@ test('메일 글: 제목 · 본문에 프로젝트 이름과 순간 줄, 줄바�
   assert.equal(pulseMailCompose(rounds,'draft_ready','ko',{id:'client:p:2:draft_ready:2'}).subject,'〔SYNK PULSE〕 오미톡 광고 고친 글 콘티가 왔어요');
   const images=pulseMailCompose(rounds,'images_ready','ko',{id:'client:p:3:draft_ready:3'});
   assert.equal(images.subject,'〔SYNK PULSE〕 오미톡 광고 장면 이미지가 왔어요');assert.match(images.body,/받으실 날\(11월 20일\)은 확인을 기다리는 날만큼 늦어져요\./);
-  const paid={studio:{request:{answers:{name:'오미톡'},payment:{status:'requested',amount:290000},directionProposal:{dueDate:'2026-11-20'}}}};
-  assert.match(pulseMailCompose(paid,'payment_requested').body,/결제 안내\(29만 원\)를 앱의 「담당자와 나눈 말」에 남겨 드렸어요/);
+  // 결제 안내(12-03 결제 카드): 메일은 앱의 「내 광고 방」으로 부르기만 하고 받는 계좌는 적지 않는다(금액과 계좌는 방에 적힌 안내가 기준).
+  const paid={studio:{request:{answers:{name:'오미톡'},payment:{status:'requested',amount:290000,guide:'받는 계좌: 합성은행 123-456-7890123(시험용)'},directionProposal:{dueDate:'2026-11-20'}}}};
+  const paidMail=pulseMailCompose(paid,'payment_requested');
+  assert.match(paidMail.body,/결제 안내\(29만 원\)를 앱의 「내 광고 방」에 적어 두었어요\. 금액과 받는 계좌는 방에 적힌 안내가 기준이에요\./);
+  assert.match(paidMail.body,/다음 할 일: 방의 결제 안내대로 결제해 주세요\. 결제하실 때 접수 번호를 함께 적어 주세요\./);
+  assert.doesNotMatch(paidMail.subject+paidMail.body,/합성은행|7890123|받는 계좌:|나눈 말/,'메일에는 받는 계좌를 적지 않는다');
+  const paidEn=pulseMailCompose(paid,'payment_requested','en');
+  assert.match(paidEn.body,/We put the payment details \(KRW 290,000\) in “My ad room” in the app\. Always use the amount and account shown there\./);
+  assert.match(paidEn.body,/Next: pay as described in the payment details in your room, and add your reference number when you pay\./);assert.doesNotMatch(paidEn.body,/합성은행|7890123|[가-힣]/);
   const confirmed={studio:{request:{answers:{name:'오미톡'},payment:{status:'confirmed',dueDate:'2026-11-24'},directionProposal:{dueDate:'2026-11-20'}}}};
   assert.match(pulseMailCompose(confirmed,'images_ready').body,/받으실 날\(11월 24일\)/,'결제 확인 때 정한 날이 방향 제안의 날을 대신한다');
   assert.equal(pulseMailCompose({studio:{request:{answers:{package:'photo'},rounds:[{round:1,kind:'images'}]}}},'images_ready','ko',{id:'client:p:1:draft_ready:1'}).subject,'〔SYNK PULSE〕 요청하신 광고 첫 장이 왔어요');
@@ -341,10 +348,13 @@ test('판 4 · 접수 확인: 함에 바로 들어가 30초 뒤 한 통, 손님�
   assert.equal(f.service.receipt(make('P-1110-EEEE','').id),null);
 });
 test('판 4 · 이미 함: 되묻기를 다 답함 · 결제 요청 뒤 확인 · 장면 이미지 판에 의견',()=>{
-  const row={studio:{request:{asks:[{status:'answered'}],payment:{status:'requested'},rounds:[{round:1,kind:'images',feedbackAt:'2026-11-10T00:00:00.000Z'}]}}};
+  const row={studio:{request:{asks:[{status:'answered'}],payment:{status:'requested',guide:'받는 계좌: 합성은행(시험용)'},rounds:[{round:1,kind:'images',feedbackAt:'2026-11-10T00:00:00.000Z'}]}}};
   assert.equal(pulseMailActed(row,'request_asked'),true);
   row.studio.request.asks.push({status:'open'});assert.equal(pulseMailActed(row,'request_asked'),false);
   assert.equal(pulseMailActed(row,'payment_requested'),false);
+  // 받는 계좌 없이 열린 요청(12-03 결제 카드 preparing)은 손님이 할 일이 없다 — 「결제해 주세요」 메일을 보내지 않는다.
+  assert.equal(pulseMailActed({studio:{request:{payment:{status:'requested'}}}},'payment_requested'),true);
+  assert.equal(pulseMailActed({studio:{request:{payment:{status:'requested',guide:'   '}}}},'payment_requested'),true);
   row.studio.request.payment.status='confirmed';assert.equal(pulseMailActed(row,'payment_requested'),true);
   assert.equal(pulseMailActed(row,'images_ready',{id:'client:p:1:draft_ready:1'}),true);
   assert.equal(pulseMailActed({studio:{request:{rounds:[{round:1,kind:'images'}]}}},'images_ready',{id:'client:p:1:draft_ready:1'}),false);
@@ -545,4 +555,17 @@ test('인플루언서 광고 의뢰: 다른 의뢰의 값 안내는 따로 묶�
   f.advance(3);assert.equal((await f.service.tick()).sent,2);
   assert.deepEqual(f.relay.sent.map(mail=>/합성 (첫|둘째) 채널/.exec(mail.body)?.[0]).sort(),['합성 둘째 채널','합성 첫 채널']);
   assert.deepEqual(f.outbox().map(item=>item.peopleId).sort(),[first,second]);
+});
+
+test('12-03 서버 검수 GA5 · GA6: 결제 안내 메일의 받으실 날은 방처럼 「결제한 날부터 N일」, 사진 접수 메일은 첫 장 뒤 결제',()=>{
+  const asked={studio:{request:{answers:{name:'오미톡',package:'s15'},payment:{status:'requested',amount:290000},directionProposal:{dueDate:'2026-11-20'}}}};
+  const body=pulseMailCompose(asked,'payment_requested').body;
+  assert.match(body,/\n받으실 날은 결제한 날부터 10일이에요\.\n/);assert.doesNotMatch(body,/11월 20일|확인을 기다리는 날만큼/,'결제 확인 때 다시 세는 방향 제안의 날을 싣지 않는다');
+  assert.match(pulseMailCompose(asked,'payment_requested','en').body,/You will receive it 10 days after the day you pay\./);
+  const corp={studio:{request:{answers:{name:'오미톡',package:'corp'},payment:{status:'requested',amount:2900000},directionProposal:{dueDate:'2026-11-20'}}}};
+  assert.match(pulseMailCompose(corp,'payment_requested').body,/받으실 날\(11월 20일\)은 확인을 기다리는 날만큼 늦어져요/,'기간이 협의인 구성은 정한 날 그대로');
+  const received=pkg=>pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:pkg}}}},'request_received');
+  assert.match(received('photo').body,/결제는 첫 장을 보신 뒤에 해요\./);assert.doesNotMatch(received('photo').body,/글 콘티/);
+  assert.match(received('s15').body,/결제는 글 콘티를 보신 뒤에 해요\./);
+  assert.match(pulseMailCompose({studio:{request:{number:'P-1203-AB12',answers:{package:'photo'}}}},'request_received','en').body,/Payment happens after you have seen the first photo\./);
 });

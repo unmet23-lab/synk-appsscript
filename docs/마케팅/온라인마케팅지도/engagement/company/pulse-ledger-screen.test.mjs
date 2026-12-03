@@ -22,7 +22,7 @@ function project({stage='producing',payment,log,title=''}={}){
 const ROWS=[
   project({title:'<b>봄 광고</b>',payment:{status:'confirmed',confirmedAt:'2026-10-20T00:00:00.000Z',amount:290000,dueDate:'2026-11-12',channel:'direct',net:250000}}),
   project({title:'다음 건',payment:{status:'confirmed',confirmedAt:'2026-11-05T00:00:00.000Z',amount:390000,dueDate:'2026-12-20'}}),
-  project({stage:'planning',payment:{status:'requested',requestedAt:'2026-11-01T00:00:00.000Z',amount:290000},log:[{kind:'requested',at:'2026-11-01T00:00:00.000Z',amount:290000}]}),
+  project({stage:'planning',payment:{status:'requested',requestedAt:'2026-11-01T00:00:00.000Z',amount:290000,guide:'받는 계좌: 합성은행(시험용)'},log:[{kind:'requested',at:'2026-11-01T00:00:00.000Z',amount:290000}]}),
 ];
 const LEDGER=pulseLedger(ROWS,{now:NOW});
 const SEATS={video:{used:2,total:3},photo:{used:0,total:2},queue:{used:1,total:5}};

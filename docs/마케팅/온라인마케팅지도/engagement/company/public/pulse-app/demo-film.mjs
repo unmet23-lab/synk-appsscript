@@ -16,9 +16,11 @@ export const DEMO_FILES=[{src:still('file-vest-worn'),label:'입은 모습',size
 const kstDay=offset=>{const now=new Date(Date.now()+9*3600000);return new Date(Date.UTC(now.getUTCFullYear(),now.getUTCMonth(),now.getUTCDate()+offset));};
 const isoDay=offset=>kstDay(offset).toISOString().slice(0,10);
 const DAY1=-4,PAY_DAY=DAY1+1,DUE_AT=PAY_DAY+14;
+// 접수 번호도 서버(pulse-requests requestNumber)처럼 접수한 날의 월일을 담는다. 예시 방은 첫째 날, 예시 의뢰서의 접수증은 오늘이다(12-03 화면 검수 F3).
+const demoNumber=offset=>`P-${isoDay(offset).slice(5).replace('-','')}-7F3A`;
 const DUE=isoDay(DUE_AT),DUE_SAY=(d=>`${d.getUTCMonth()+1}월 ${d.getUTCDate()}일`)(kstDay(DUE_AT)),DUE_LABEL=`${DUE_SAY} (${'일월화수목금토'[kstDay(DUE_AT).getUTCDay()]})`;
 export const DEMO_BRIEF=[['광고할 것','첨벙댕 반려견 구명조끼 · 생활용품 · 가전'],['올릴 곳','릴스 · 쇼츠 · 틱톡'],['길이 · 구성','30초 · 30초 + 15초 · 6초 편집본 · 59만원부터 · 14일 · 수정 3회'],['보는 사람','개와 물놀이를 가려는 보호자'],['남길 것','등에 손잡이가 두 개라 물에서도 번쩍 건져요'],['화면 글자','첨벙댕\n반려견 구명조끼'],['피할 말','절대 안전, 사고 예방, 인증 완료'],['무엇으로','웃음으로 퍼지게'],['모델','추천해 주세요'],['받고 싶은 날',DUE_LABEL],['최종 확인','의뢰하신 분']];
-const ROOM={title:'첨벙댕 반려견 구명조끼 30초 광고',number:'P-1104-7F3A',manager:'김하늘',brief:DEMO_BRIEF.slice(0,6),files:DEMO_FILES,others:[],answered:[],canEdit:true,asks:[{id:'demo-logo',label:'로고 파일',why:'끝 화면에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'},{id:'demo-grip',label:'손잡이를 쥔 사진',why:'번쩍 드는 컷의 기준이에요. 손으로 잡은 모습을 찍어 보내 주세요.'}]};
+const ROOM={title:'첨벙댕 반려견 구명조끼 30초 광고',number:demoNumber(DAY1),manager:'김하늘',brief:DEMO_BRIEF.slice(0,6),files:DEMO_FILES,others:[],answered:[],canEdit:true,asks:[{id:'demo-logo',label:'로고 파일',why:'끝 화면에 그대로 얹어요. AI · SVG가 가장 좋고, 배경이 없는 PNG도 괜찮아요.'},{id:'demo-grip',label:'손잡이를 쥔 사진',why:'번쩍 드는 컷의 기준이에요. 손으로 잡은 모습을 찍어 보내 주세요.'}]};
 const CUTS=[
   {seconds:2.2,what:'해변에서 털 없는 개가 정색하고 쳐다봐요. 두 귀가 레이더처럼 따로 돌아요.',say:'외계인 닮은 우리 개는 바닷가에서',text:'외계인',shot:'sheet-vest-01'},
   {seconds:1.6,what:'달에서 뛰듯 너무 오래 떠 있어요. 글자도 느리게 떠요.',say:'뛰어노는 걸 제일 좋아해요',text:'뛰어노는 걸',shot:'sheet-vest-02'},
@@ -40,11 +42,12 @@ const DIRECTION_SHOTS={'demo-alien':still('w-vest-alien'),'demo-water':still('w-
 const DIRECTION={round:1,lead:'「물에서도 번쩍 건져요」를 두 갈래로 나눴어요. 둘 다 개가 주인공이라 모델은 따로 고르지 않았어요.',modelId:'',price:590000,dueDate:DUE,revisions:3,options:[
   {id:'demo-alien',name:'외계인 개',sentence:'목소리는 끝까지 진지한데 개는 말이 안 되는 일만 해요.',flow:[{at:'0:00',text:'해변에서 개가 너무 오래 떠 있어 사람들이 달아나요'},{at:'0:13',text:'뽑기 집게가 손잡이를 물고 번쩍 들어요'},{at:'0:20',text:'방에 물이 차고, 조끼 덕에 개가 떠올라요'}],why:'「웃음으로 퍼지게」를 고르셨어요. 손잡이와 뜨는 힘을 우스운 장면으로 한 번씩 보여 드려요.',recommended:true},
   {id:'demo-water',name:'물이 차는 방',sentence:'조끼를 입고 앉은 개의 방에 물이 차오르고, 개가 그대로 떠올라요.',flow:[{at:'0:00',text:'보호자가 상자에서 조끼를 꺼내 입혀요'},{at:'0:13',text:'손잡이 둘을 잡아 가방처럼 들어요'},{at:'0:20',text:'방에 물이 차고 화면이 물 위와 물속으로 갈려요'}],why:'제품이 하는 일을 한 장면으로 차분하게 보여 드려요. 웃음은 덜해요.',recommended:false}]};
-// 결제 차례(판 4 B5): 글 콘티를 승인한 뒤 「나눈 말」의 결제 안내대로 결제하는 카드 — 실제 방과 같은 payCard. 오른쪽에는 승인한 글 콘티가 선다.
-const PAY={status:'',requestedDay:'',price:'59만원',days:14,revisions:3,number:ROOM.number,photo:false};
+// 결제 차례(판 4 B5): 글 콘티를 승인한 뒤 결제 안내를 기다리는 카드(결제 단계 waiting) — 실제 방과 같은 payCard. 오른쪽에는 승인한 글 콘티가 선다.
+// 예시에는 받는 계좌를 그리지 않는다(진짜처럼 보이는 계좌 번호를 두지 않게).
+const PAY={status:'',phase:'waiting',guide:'',requestedDay:'',price:'59만원',days:14,revisions:3,number:ROOM.number,photo:false};
 const demoBackend=()=>({answers:emptyAnswers(),step:'',save:async()=>{},later:()=>{},
   upload:(slot,file,onProgress)=>new Promise(resolve=>{let p=0;const timer=setInterval(()=>{p+=.2;onProgress(Math.min(1,p));if(p>=1){clearInterval(timer);resolve({id:String(Date.now())});}},140);}),
-  submit:async()=>({number:'P-1104-7F3A',at:new Date().toISOString(),link:location.href})});
+  submit:async()=>({number:demoNumber(0),at:new Date().toISOString(),link:location.href})});
 const SCENES=[['request','의뢰서 쓰기'],['room','저희 차례일 때'],['ask','더 여쭐 때'],['direction','방향 고르기'],['script','글 콘티'],['pay','결제'],['draft','장면 이미지'],['review','영상 확인'],['history','납품']];
 const NOT_REAL='예시라 보내지 않아요. 실제 의뢰에서는 담당자에게 바로 전해져요.';
 // 예시 일지(판 3b): 장면마다 그 시점까지 담당자와 나눈 말 · 한 일. 실제 앱과 같은 journalModel로 만든다.
