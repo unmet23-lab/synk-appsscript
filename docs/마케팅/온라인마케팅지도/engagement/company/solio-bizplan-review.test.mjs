@@ -216,6 +216,139 @@ function scripted(plan) {
 }
 const usage = s => s.store.rows.get('solioBizplanUsage/' + ALICE);
 
+// 키 돌림(12-04): 키 여럿을 두고, 공급자가 어느 키로 불렸는지 적는다
+const KEYS = { SOLIO_BIZPLAN_ANTHROPIC_API_KEY: 'sk-ant-one-' + 'a'.repeat(30), SOLIO_BIZPLAN_ANTHROPIC_API_KEY_2: 'sk-ant-two-' + 'b'.repeat(30),
+  SOLIO_BIZPLAN_ANTHROPIC_API_KEY_3: 'sk-ant-three-' + 'c'.repeat(30) };
+const [K1, K2, K3] = Object.values(KEYS);
+const CREDIT = { status: 400, type: 'invalid_request_error', message: 'Your credit balance is too low to access the Anthropic API. Please go to Plans & Billing to upgrade or purchase credits.' };
+function keyed(plan, onCall = null) {
+  const sc = scripted(plan), used = [];
+  return { used, fetchImpl: (url, init) => { used.push(init.headers['x-api-key']); if (onCall) onCall(used.length); return sc.fetchImpl(url, init); } };
+}
+const turnOf = (s, ticket) => s.call({ op: 'turn', ticket, prompt: PLAN, schema: SCHEMA });
+
+test('키 돌림: 크레딧이 떨어진 키는 쉬고 같은 차례를 다음 키로 보내며, 다음 차례부터는 처음부터 다음 키로 간다', async () => {
+  const k = keyed([CREDIT, 'ok', 'ok']);
+  const s = setup({ env: KEYS, fetchImpl: k.fetchImpl });
+  const start = await s.call({ op: 'start', chars: PLAN.length });
+  const first = await turnOf(s, start.ticket);
+  assert.equal(first.status, 200);
+  assert.deepEqual(first.value, ANSWER);
+  assert.deepEqual(k.used, [K1, K2]);
+  assert.equal((await turnOf(s, start.ticket)).status, 200);
+  assert.deepEqual(k.used, [K1, K2, K2]);
+  const done = await s.call({ op: 'finish', ticket: start.ticket, ok: true });
+  assert.equal(done.counted, true);
+  // 키 탓 거절 하나는 서버 쪽 실패로 남지 않는다(같은 차례가 다음 키로 답을 받았다)
+  assert.equal(usage(s).appFaults, 0);
+});
+
+test('키 돌림: 키 · 권한 · 결제 · 크레딧 · 막힌 조직 거절만 다음 키로 넘기고, 429 · 5xx · 닿지 못함 · 앱 탓 오류는 넘기지 않는다', async () => {
+  const swap = [{ status: 401, type: 'authentication_error' }, { status: 403, type: 'permission_error' }, { status: 402, type: 'billing_error' }, 401, 403, CREDIT,
+    { status: 400, type: 'invalid_request_error', message: 'This organization has been disabled.' }];
+  for (const step of swap) {
+    const k = keyed([step, 'ok']);
+    const s = setup({ env: KEYS, fetchImpl: k.fetchImpl });
+    const start = await s.call({ op: 'start', chars: PLAN.length });
+    assert.equal((await turnOf(s, start.ticket)).status, 200, JSON.stringify(step));
+    assert.deepEqual(k.used, [K1, K2], JSON.stringify(step));
+  }
+  const stay = [{ status: 429, type: 'rate_limit_error' }, { status: 529, type: 'overloaded_error' }, { status: 500, type: 'api_error' }, 502, 'net', 'badjson',
+    { status: 400, type: 'invalid_request_error', message: 'output_config.format.schema: property "Your credit balance is too low" is invalid' }, { status: 413, type: 'request_too_large' }];
+  for (const step of stay) {
+    const k = keyed([step, 'ok']);
+    const s = setup({ env: KEYS, fetchImpl: k.fetchImpl });
+    const start = await s.call({ op: 'start', chars: PLAN.length });
+    assert.equal((await turnOf(s, start.ticket)).status, 502, JSON.stringify(step));
+    assert.deepEqual(k.used, [K1], JSON.stringify(step));
+    // 그 키는 쉬지 않는다: 다음 차례도 첫 키로 간다
+    assert.equal((await turnOf(s, start.ticket)).status, 200, JSON.stringify(step));
+    assert.deepEqual(k.used, [K1, K1], JSON.stringify(step));
+  }
+});
+
+test('키 돌림: 모든 키가 거절하면 서버 쪽 실패로 되돌리고, 쉬는 동안은 표를 열지 않으며, 6시간 뒤 다시 써 본다', async () => {
+  const k = keyed([CREDIT, { status: 401, type: 'authentication_error' }, CREDIT, 'ok']);
+  const s = setup({ env: KEYS, fetchImpl: k.fetchImpl });
+  const start = await s.call({ op: 'start', chars: PLAN.length });
+  const turn = await turnOf(s, start.ticket);
+  assert.equal(turn.status, 502);
+  assert.deepEqual(turn.error, { code: 'PROVIDER', retryable: true });
+  assert.deepEqual(k.used, [K1, K2, K3]);
+  const done = await s.call({ op: 'finish', ticket: start.ticket, ok: false });
+  assert.equal(done.counted, false);
+  assert.equal(usage(s).appFaults, 0);
+  // 모든 키가 쉬는 동안: 준비 안 됨, 표를 열지 않음(하루 표 수도 쓰지 않음)
+  assert.equal((await s.call({ op: 'status' })).ready, false);
+  const starts = usage(s).starts.length;
+  const blocked = await s.call({ op: 'start', chars: PLAN.length });
+  assert.equal(blocked.status, 503);
+  assert.deepEqual(blocked.error, { code: 'TEMPORARY_UNAVAILABLE', retryable: true });
+  assert.equal(usage(s).starts.length, starts);
+  // 6시간이 지나면 처음 키부터 다시 써 본다
+  s.clock.t += 6 * 3600000 + 1;
+  assert.equal((await s.call({ op: 'status' })).ready, true);
+  const again = await s.call({ op: 'start', chars: PLAN.length });
+  assert.equal((await turnOf(s, again.ticket)).status, 200);
+  assert.deepEqual(k.used, [K1, K2, K3, K1]);
+});
+
+test('키 돌림: 차례는 솔리오 키 · _2 ~ _12 · PATH 키 순이고, 같은 값은 한 번만 쓰며, 앱이 끊은 뒤에는 다음 키로 부르지 않는다', async () => {
+  const P = 'sk-ant-path-' + 'p'.repeat(30), X = 'sk-ant-x-' + 'x'.repeat(30), Y = 'sk-ant-y-' + 'y'.repeat(30);
+  const k = keyed([CREDIT, CREDIT, CREDIT, 'ok']);
+  const s = setup({ env: { PATH_CASES_ANTHROPIC_API_KEY: P, SOLIO_BIZPLAN_ANTHROPIC_API_KEY_12: Y, SOLIO_BIZPLAN_ANTHROPIC_API_KEY_7: X,
+    SOLIO_BIZPLAN_ANTHROPIC_API_KEY_2: X, SOLIO_BIZPLAN_ANTHROPIC_API_KEY_5: 'short' }, fetchImpl: k.fetchImpl });
+  // 번호 키 하나만 있어도 준비된 것이고(PATH 키 없이), 키 꼴이 아닌 값만 있으면 비어 있는 것과 같다
+  assert.equal((await setup({ env: { SOLIO_BIZPLAN_ANTHROPIC_API_KEY_12: Y } }).call({ op: 'status' })).ready, true);
+  const shortOnly = setup({ env: { SOLIO_BIZPLAN_ANTHROPIC_API_KEY_5: 'short' } });
+  assert.equal((await shortOnly.call({ op: 'status' })).ready, false);
+  assert.equal((await shortOnly.call({ op: 'start', chars: PLAN.length })).error.code, 'NOT_CONFIGURED');
+  const start = await s.call({ op: 'start', chars: PLAN.length });
+  assert.equal((await turnOf(s, start.ticket)).status, 502);
+  // _2(X) → _7(X와 같아 건너뜀) → _12(Y, 끝 번호) → PATH
+  assert.deepEqual(k.used, [X, Y, P]);
+  // 앱이 첫 거절을 받는 사이 끊었으면 같은 차례를 다음 키로 다시 부르지 않는다
+  let res = null;
+  const c = keyed([CREDIT, 'ok'], () => res.emit('close'));
+  const s2 = setup({ env: KEYS, fetchImpl: c.fetchImpl });
+  const t2 = await s2.call({ op: 'start', chars: PLAN.length });
+  const cut = await s2.call({ op: 'turn', ticket: t2.ticket, prompt: PLAN, schema: SCHEMA }, { res: r => { res = r; } });
+  assert.equal(cut.status, 502);
+  assert.deepEqual(c.used, [K1]);
+  // 끊긴 차례가 겪은 것은 키 거절이라 서버 쪽 실패로 남는다(앞 차례가 센 표라면 ok:false 닫기에 되돌려진다)
+  assert.equal(usage(s2).open.fails, 1);
+  assert.equal(usage(s2).open.failed, true);
+  assert.equal((await s2.call({ op: 'finish', ticket: t2.ticket, ok: false })).counted, false);
+});
+
+test('키 돌림: 답을 받은 표에서 다음 차례의 마지막 키가 거절되는 사이 앱이 끊어도, ok:false로 닫으면 되돌린다', async () => {
+  let res = null, calls = 0;
+  const one = { SOLIO_BIZPLAN_ANTHROPIC_API_KEY: K1 };
+  const k = keyed(['ok', CREDIT], n => { calls = n; if (n === 2) res.emit('close'); });
+  const s = setup({ env: one, fetchImpl: k.fetchImpl });
+  const start = await s.call({ op: 'start', chars: PLAN.length });
+  assert.equal((await turnOf(s, start.ticket)).status, 200);
+  assert.equal(usage(s).used, 1);
+  await s.call({ op: 'turn', ticket: start.ticket, prompt: PLAN, schema: SCHEMA }, { res: r => { res = r; } });
+  assert.equal(calls, 2);
+  const done = await s.call({ op: 'finish', ticket: start.ticket, ok: false });
+  assert.equal(done.counted, false);
+  assert.equal(usage(s).used, 0);
+  assert.equal(usage(s).refunds, 1);
+});
+
+test('키 돌림: 429 · 5xx는 billing_error 형이 붙어도 키를 바꾸지 않는다', async () => {
+  for (const step of [{ status: 429, type: 'billing_error' }, { status: 503, type: 'billing_error' }, { status: 500, type: 'authentication_error' }]) {
+    const k = keyed([step, 'ok']);
+    const s = setup({ env: KEYS, fetchImpl: k.fetchImpl });
+    const start = await s.call({ op: 'start', chars: PLAN.length });
+    const turn = await turnOf(s, start.ticket);
+    assert.equal(turn.status, 502, JSON.stringify(step));
+    assert.deepEqual(k.used, [K1], JSON.stringify(step));
+    if (step.status === 429) assert.equal(turn.error.code, 'PROVIDER_BUSY');
+  }
+});
+
 test('횟수는 서버가 센다: 앱이 ok:false로 닫아도 답을 받았으면 세고, 닫지 않고 버린 표도 센다', async () => {
   const s = setup();
   const r = await review(s, { ok: false });

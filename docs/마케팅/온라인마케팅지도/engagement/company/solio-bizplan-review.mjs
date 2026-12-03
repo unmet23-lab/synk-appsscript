@@ -98,6 +98,19 @@ export function providerFault(status, body) {
   if (type) return APP_FAULT_TYPES.has(type) && !SERVER_FAULT_TEXT.test(String(error.message ?? '').trimStart()) ? 'app' : 'server';
   return [400, 413, 422].includes(status) ? 'app' : 'server';
 }
+// 키 탓 거절인지 가른다(12-04 키 돌림): 크레딧 소진 · 막힌 조직 · 결제 오류 · 키 오류 · 권한 오류. 그 키는 6시간 쉰다(다시 차거나 고쳐졌는지
+// 6시간마다 한 번 써 본다). 소진 문장은 providerFault와 같이 오류 글 「앞자리」만 본다. 앱이 꼴 이름에 같은 글을 넣어 키를 쉬게 할 수 없다
+export const SOLIO_BIZPLAN_KEY_NAMES = Object.freeze(['SOLIO_BIZPLAN_ANTHROPIC_API_KEY',
+  ...Array.from({ length: 11 }, (_, i) => 'SOLIO_BIZPLAN_ANTHROPIC_API_KEY_' + (i + 2)), 'PATH_CASES_ANTHROPIC_API_KEY']);
+export const SOLIO_BIZPLAN_KEY_REST_MS = 6 * 3600000;
+export function keyRefusal(status, body) {
+  const error = body && typeof body === 'object' ? body.error : null;
+  const type = error && typeof error.type === 'string' ? error.type : null;
+  // 429 · 5xx는 형이 무엇이든 붐빔 · 공급자 탓이라 키를 바꾸지 않는다(검수 keyrot GA2)
+  if (!(status >= 400 && status < 500) || status === 429) return false;
+  if ([401, 402, 403].includes(status) || ['authentication_error', 'billing_error', 'permission_error'].includes(type)) return true;
+  return !!error && SERVER_FAULT_TEXT.test(String(error.message ?? '').trimStart());
+}
 async function errorBody(response) {
   try {
     if (typeof response.text === 'function') { const text = await response.text(); return text.length > 65536 ? null : JSON.parse(text); }
@@ -140,14 +153,18 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
   const running = new Set();
   // 이 프로세스에서 표가 닫힐 때 그 표의 공급자 부르기를 멈추는 장치(메모리에만). 만료는 차례마다의 만료 신호가 맡는다
   const stops = new Map();
-  // 키는 솔리오 전용 키가 먼저다. 없으면 같은 회사의 Claude 키(PATH 상담 번역)를 쓴다. 둘 다 없으면 심사를 열지 않는다
-  const key = () => {
-    for (const name of ['SOLIO_BIZPLAN_ANTHROPIC_API_KEY', 'PATH_CASES_ANTHROPIC_API_KEY']) {
+  // 키는 여럿을 차례로 쓴다(12-04 유호님 「떨어지면 다른걸로 연결되게 해」): 솔리오 전용 키, 그다음 _2 ~ _12, 끝으로 같은 회사의
+  // Claude 키(PATH 상담 번역). 같은 값은 한 번만 센다. 하나도 없으면 심사를 열지 않는다. 키 탓 거절을 받은 키는 쉬는 동안 건너뛴다
+  const keys = () => {
+    const out = [];
+    for (const name of SOLIO_BIZPLAN_KEY_NAMES) {
       const value = env[name];
-      if (typeof value === 'string' && /^\S{20,400}$/.test(value)) return value;
+      if (typeof value === 'string' && /^\S{20,400}$/.test(value) && !out.some(k => k.value === value)) out.push({ name, value });
     }
-    return null;
+    return out;
   };
+  const resting = new Map();  // 환경 변수 이름 → 다시 써 볼 시각(이 프로세스 메모리에만. 다시 뜨면 모두 다시 써 본다)
+  const usable = at => keys().filter(k => !(resting.get(k.name) > at));
   const available = () => { if (stopping()) throw fault(503, 'TEMPORARY_UNAVAILABLE', true); };
   const iso = at => new Date(at).toISOString();
   const stopFor = (id, exp) => { let s = stops.get(id); if (!s) { s = { ac: new AbortController(), exp }; stops.set(id, s); } return s.ac.signal; };
@@ -187,7 +204,9 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     return out;
   }
   function startTicket(user, chars) {
-    if (!key()) throw fault(503, 'NOT_CONFIGURED');
+    if (!keys().length) throw fault(503, 'NOT_CONFIGURED');
+    // 모든 키가 쉬는 중이면(크레딧이 모두 떨어짐 따위) 하루 표 수를 쓰지 않도록 표를 열지 않는다
+    if (!usable(now()).length) throw fault(503, 'TEMPORARY_UNAVAILABLE', true);
     if (!Number.isSafeInteger(chars) || chars < 1) throw fault(400, 'INVALID_INPUT');
     // 5만 자는 앱이 지키는 안내 선이다. 정직한 앱에 같은 선을 다시 알릴 뿐 지시문 크기를 지키지는 않는다(크기 계약은 맨 위)
     if (chars > SOLIO_BIZPLAN_MAX_CHARS) throw fault(413, 'PLAN_TOO_LONG');
@@ -214,8 +233,7 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
     if (!['low', 'medium'].includes(effort)) throw fault(400, 'INVALID_INPUT');
     const schema = apiSchema(input.schema);
     if (Buffer.byteLength(JSON.stringify(schema)) > L.schemaBytes) throw fault(413, 'TURN_TOO_LONG');
-    const apiKey = key();
-    if (!apiKey) throw fault(503, 'NOT_CONFIGURED');
+    if (!keys().length) throw fault(503, 'NOT_CONFIGURED');
     const turnId = randomUUID();
     running.add(turnId);
     // PC 앱이 끊었는지는 예약 전에 본다. 로그인 확인과 본문 읽기를 기다리는 사이 이미 끊겼으면 'close'는 지나갔으므로
@@ -242,15 +260,33 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       const cut = () => (closedHere.aborted ? 'closed' : expiry.aborted ? 'expired' : stopping() ? 'server' : 'app');
       let outcome, code = 'PROVIDER', value = null, model = SOLIO_BIZPLAN_MODEL;
       try {
-        const response = await fetchImpl(ENDPOINT, { method: 'POST', redirect: 'error', signal: AbortSignal.any([timeout, expiry, gone.signal, closedHere]),
-          headers: { 'content-type': 'application/json', 'x-api-key': apiKey, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
-          body: JSON.stringify({ model: SOLIO_BIZPLAN_MODEL, max_tokens: L.maxTokens, system: SYSTEM, fallbacks: 'default',
-            output_config: { effort, format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: prompt }] }) });
-        if (!response.ok) {
-          outcome = providerFault(response.status, await errorBody(response));
-          if (outcome === 'app') outcome = 'app4xx';
-          if (response.status === 429) code = 'PROVIDER_BUSY';
-        } else {
+        const signal = AbortSignal.any([timeout, expiry, gone.signal, closedHere]);
+        const payload = JSON.stringify({ model: SOLIO_BIZPLAN_MODEL, max_tokens: L.maxTokens, system: SYSTEM, fallbacks: 'default',
+          output_config: { effort, format: { type: 'json_schema', schema } }, messages: [{ role: 'user', content: prompt }] });
+        let response = null;
+        // 쓸 수 있는 키를 차례로 쓴다. 키 탓 거절(크레딧 소진 · 막힌 조직 · 결제 · 키 · 권한)이면 그 키를 쉬게 하고 같은 차례를 다음 키로
+        // 보낸다. 그 밖의 실패(429 · 5xx · 닿지 못함)는 넘기지 않는다. 남은 키가 없으면 서버 쪽 실패다
+        for (const tried = new Set(); ;) {
+          const k = usable(now()).find(x => !tried.has(x.name));
+          if (!k) { outcome = 'server'; break; }
+          tried.add(k.name);
+          response = await fetchImpl(ENDPOINT, { method: 'POST', redirect: 'error', signal,
+            headers: { 'content-type': 'application/json', 'x-api-key': k.value, 'anthropic-version': '2023-06-01', 'anthropic-beta': 'server-side-fallback-2026-07-01' },
+            body: payload });
+          if (response.ok) break;
+          const body = await errorBody(response);
+          if (!keyRefusal(response.status, body)) {
+            outcome = providerFault(response.status, body);
+            if (outcome === 'app') outcome = 'app4xx';
+            if (response.status === 429) code = 'PROVIDER_BUSY';
+            break;
+          }
+          resting.set(k.name, now() + SOLIO_BIZPLAN_KEY_REST_MS);
+          // 앱이 끊었거나 표가 닫히는 중이면 다음 키로 다시 부르지 않는다. 이 차례가 겪은 것은 키 거절(서버 쪽)이라, 앱이 끊었어도
+          // 서버 쪽 실패로 적는다(돌림 전 키 하나일 때와 같다. 표 닫힘 · 만료는 그대로 · 검수 keyrot GA1)
+          if (signal.aborted) { outcome = cut(); if (outcome === 'app') outcome = 'server'; break; }
+        }
+        if (!outcome) {
           let data;
           // 봉투를 읽다 끊기거나 봉투가 깨진 것은 공급자 쪽이다
           try { data = await response.json(); } catch { outcome = gone.signal.aborted || timeout.aborted || expiry.aborted || closedHere.aborted ? cut() : 'server'; }
@@ -336,7 +372,7 @@ export function createSolioBizplanReview({ store, identity, env = process.env, f
       tidy(now());
       const op = input?.op;
       let result;
-      if (op === 'status' && exactKeys(input, ['op'])) result = { free: freeOf(usageOf(store.get(KIND, user))), maxChars: SOLIO_BIZPLAN_MAX_CHARS, ready: !!key() };
+      if (op === 'status' && exactKeys(input, ['op'])) result = { free: freeOf(usageOf(store.get(KIND, user))), maxChars: SOLIO_BIZPLAN_MAX_CHARS, ready: usable(now()).length > 0 };
       else if (op === 'start' && exactKeys(input, ['op', 'chars'])) result = startTicket(user, input.chars);
       else if (op === 'turn' && exactKeys(input, ['op', 'ticket', 'prompt', 'schema', 'effort'])) result = await turn(user, input, res);
       else if (op === 'finish' && exactKeys(input, ['op', 'ticket', 'ok'])) result = finish(user, input);
