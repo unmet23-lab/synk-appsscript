@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 263,
+  "expectedCount": 265,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2107,6 +2107,22 @@
       "file": "desktop/tests/harness-clean-verify.test.cjs",
       "name": "Windows verification removes its temporary copies after a descendant outlives the command",
       "group": "솔리오 하네스 비우기 Windows 검증 종료 뒤 고아 자식 프로세스 회수",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S264",
+      "file": "tests/오푸스워커.test.js",
+      "name": "GA7 · Windows에서 claude.cmd(npm 설치 꼴)로 auth status와 실행이 실제로 통과한다",
+      "group": "오푸스 워커 Windows claude.cmd 실행 검증",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S265",
+      "file": "tests/오푸스워커.test.js",
+      "name": "GA7 · SYNK_CLAUDE_BIN이 없으면 설치 자리의 claude.cmd를 찾아 cmd.exe로 띄운다",
+      "group": "오푸스 워커 Windows claude.cmd 실행 검증",
       "route": "windows",
       "profile": "default"
     }

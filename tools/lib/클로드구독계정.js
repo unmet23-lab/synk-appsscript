@@ -105,7 +105,7 @@ function 계정모으기({ 계정폴더, 지정, 기본, 줄들모두, 이름들
     const 열쇠 = 실제.toLowerCase();
     if (본자리.has(열쇠)) return;
     본자리.add(열쇠);
-    모음.push({ 이름, configDir: 실제, 사용률 });
+    모음.push({ 이름, configDir: 실제, 사용률, folder });
   };
   const 줄들 = 줄들모두.filter(r => r.service === 'claude' && r.source === 'auto' && typeof r.folder === 'string' && r.folder && !/[\\/]/.test(r.folder));
   // 보드에 어떤 줄로든 올라간 폴더(만료 · 수동 줄 포함)는 「보드에 없는 폴더」로 다시 줍지 않는다
@@ -137,6 +137,37 @@ function 보드사용률찾기(email, { subsDir, env = process.env, now = Date.n
   const 줄 = 보드읽기(폴더).줄들.find(r => r.service === 'claude' && typeof r.email === 'string' && r.email.trim().toLowerCase() === 찾을);
   if (!줄 || typeof 줄?.live?.weekly?.usedPercent !== 'number') return null;
   return 실효사용률(줄, now);
+}
+
+const 소문자 = v => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/** 보드 창(live.weekly · live.session)의 실효 사용률 — 초기화가 지났으면 0, 값을 모르면 null. */
+function 창사용률(창, now) {
+  if (!창 || typeof 창 !== 'object') return null;
+  if (창.resetsAt && 창.resetsAt <= now) return 0;
+  return typeof 창.usedPercent === 'number' && Number.isFinite(창.usedPercent) ? 창.usedPercent : null;
+}
+
+/**
+ * 계정 하나의 보드 줄 — { folder, 폴더일치, 사용률(주간), 세션사용률(5시간) } 또는 null(미확인).
+ * folder가 있으면 그 폴더 줄을 먼저 보되, 줄의 email이 지금 로그인한 email과 같을 때만 쓴다(폴더를 다른 계정으로 다시 로그인했으면
+ * 옛 사용률은 버린다). 아니면 같은 email의 줄을 찾는다. 거르기(줄 → 참/거짓)로 다른 후보 폴더의 줄 · 다른 조직의 줄을 뺄 수 있고,
+ * 남은 줄이 정확히 하나일 때만 쓴다(여럿이면 어느 구독인지 모르니 미확인).
+ */
+function 보드줄찾기({ folder = null, email, subsDir, env = process.env, now = Date.now(), 거르기 = null } = {}) {
+  const 찾을 = 소문자(email);
+  if (!찾을) return null;
+  const 폴더 = subsDir === undefined ? 기본구독폴더(env) : subsDir;
+  if (!폴더) return null;
+  const 줄들 = 보드읽기(폴더).줄들.filter(r => r.service === 'claude');
+  const 결과 = (r, 폴더일치) => ({ folder: typeof r.folder === 'string' ? r.folder : null, 폴더일치,
+    사용률: 창사용률(r.live?.weekly, now), 세션사용률: 창사용률(r.live?.session, now) });
+  if (folder) {
+    const 폴더줄 = 줄들.find(r => 소문자(r.folder) === 소문자(folder));
+    if (폴더줄 && 소문자(폴더줄.email) === 찾을) return 결과(폴더줄, true);
+  }
+  const 후보 = 줄들.filter(r => 소문자(r.email) === 찾을 && 소문자(r.folder) !== 소문자(folder || '') && (!거르기 || 거르기(r)));
+  return 후보.length === 1 ? 결과(후보[0], false) : null;
 }
 
 // ── 무료 API 크레딧 ─────────────────────────────────────────────────
@@ -214,7 +245,7 @@ async function 클로드무료API검수({ prompt, schema = null, images = [], mo
     수준: 'API 기본', 추론미지정: true, 요청추론: 추론 ?? null };
 }
 
-module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 보드사용률찾기 };
+module.exports = { 클로드구독계정들, 클로드구독계정조회, 클로드무료API검수, 무료키모두바닥, 기본구독폴더, 보드사용률찾기, 보드줄찾기 };
 
 if (require.main === module) {
   const 명령 = process.argv[2];
