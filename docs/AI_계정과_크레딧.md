@@ -170,14 +170,10 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 
 ## 허깅페이스
 
-- **계정 `q121235`(PRO 월 $9, 자동 충전 끔):** ZeroGPU 일 2,400초(40분, `xlarge` 2배), 월 $2 선불 잔액(Inference Providers · Jobs · 넘침 공용), ZeroGPU Space 10개(현재 활성 5/10, 옛 Space 5개 무손실 `PAUSED`), 비공개 저장소 1TB. `python -X utf8 tools/허깅페이스.py 한도|목소리떼기|받아쓰기|블렌더렌더|화자분리|누끼|업스케일|추론|보관|스페이스상태`로 남은 몫과 월 상한($1.80, 절대 최대 $2.00)을 지키며 부른다(남의 Space와 우리 공개 Space는 `--남에게보내도됨` 필수, 얼굴·고객·학생 자료 업로드 금지, Jobs 유료 GPU는 사전 승인).
-- **허깅페이스 먼저 쓰는 일과 전용 Space(2026-12-04 전면 활용 개편):**
-  - 보조 일: 목소리 떼기(`bs-roformer`, `tools/노래검수.py --남에게보내도됨` 연동), 글만 받아쓰기(`whisper-large-v3`), 묶음 블렌더 렌더(`blender-render-studio`).
-  - 비공개 전용 Space(ZeroGPU): ① `q121235/synk-audio-diarize`(MIT `whisper-large-v3-turbo` + Apache 2.0 `wav2vec2-base-superb-sv`, 한국어 지정 · 2~4인 화자 분리 · F0 좌우 파형 고정 `host_left`/`host_right` · `.srt`/JSON — `synkbrief` 롱폼 라디오용), ② `q121235/synk-media-studio`(MIT `BiRefNet_HR` 고정밀 누끼 · 스튜디오 컷 + Apache 2.0 `Swin2SR` 4배/2배 확대, `tools/AI누끼.py --허깅페이스` 연동), ③ 기존 `pulse-lora-render` · `me2-longcat-turbo`.
-  - 공개 체험 Space(ZeroGPU): `q121235/synk-bg-studio`(MIT `BiRefNet`, `yuhobuilds` 구독자용 한국어 무료 사진 배경 1초 지우기 스튜디오, 방문자 무료 몫으로 동작 · 임시 파일 최대 5분 내 자동 삭제).
-  - 월 $2 Inference Providers: `tools/lib/허깅페이스추론.py` · `tools/lib/허깅페이스추론.js`(Python · Node 공용 장부 `%LOCALAPPDATA%/synk/허깅페이스/추론장부.jsonl`, 등록 프리셋만 허용, 월 상한 $1.80 · 402/넘침 자동 차단).
-  - 1TB 비공개 저장소: `tools/lib/허깅페이스보관.py`로 3D 블렌더 에셋(`q121235/synk-studio-assets`)과 PULSE AI 가상 모델 정본 LoRA(`q121235/pulse-idol-loras`)를 해시 대조 동기화(실존 인물·유호님 LoRA·비밀 파일·ZIP 내부 민감 엔트리 하드 차단).
-  - Space 목록은 `tools/lib/허깅페이스_space.json`, 전체 경과는 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#허깅페이스)에 있다.
+- **계정 `q121235`(PRO 월 $9, 자동 충전 끔):** ZeroGPU 일 2,400초(40분, `xlarge` 2배), 월 $2 선불 잔액(Inference Providers · Jobs · 넘침 공용, 월 상한 $1.80 · 절대 최대 $2.00), ZeroGPU Space 10개(활성 5/10, 옛 Space 5개 무손실 `PAUSED`), 비공개 저장소 1TB. Jobs 유료 GPU와 충전은 사전 승인.
+- **기본 자동 활용(2026-12-04 개편, 세부 명령·실측은 [허깅페이스 현장 노트](현장노트/허깅페이스.md)):**
+  - 자동 우선 도구: 누끼(`tools/AI누끼.py`), 노래 보컬 분리(`tools/노래검수.py`), 화자 분리 자막·영어 번역·업스케일(`tools/허깅페이스.py`)은 플래그 없이 우리 비공개 Space(`synk-media-studio`, `synk-audio-diarize`)를 먼저 쓰고 몫 밖·실패·개인 경로(`yuho`·`실존`·`학생`·`고객` 등)면 로컬로 자동 폴백한다(남의 공개 Space는 `--남에게보내도됨` 필수).
+  - 공개 체험·추론·1TB 매일 백업: 구독자 무료 체험 Space(`q121235/synk-bg-studio`), 월 $2 추론(`tools/lib/허깅페이스추론.py`·`.js`, 공용 장부·$1.80 상한), 매일 06:10 자동 1TB 동기화(3D·PULSE 정본 LoRA, 실존 얼굴 차단)·Space 3곳 깨우기(`tools/허깅페이스자동.py`) 및 09:00 `tools/아침점검.js` 이상 알림. Space 목록 `tools/lib/허깅페이스_space.json`, 경과 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#허깅페이스).
 
 ## 코랩
 

@@ -6,10 +6,11 @@
 먼저 정답으로 맞혀 본다」) — 맞혀 본 결과와 믿어도 되는 칸 · 안 되는 칸은 docs/마케팅/LAB_리듬한국어_준비_20261110/노래검수_맞혀보기.md.
 
   python -X utf8 tools/노래검수.py 떼기 <낼 폴더> <곡…> [--남에게보내도됨] [--로컬만]
-      목소리만 뗀다 → <이름>_목소리.wav · <이름>_바탕.wav. 기본은 로컬 Demucs htdemucs_ft(GPU 줄 `synk-vendor/_공용차례/차례.py gpu 돌리기`).
-      --남에게보내도됨을 줄 때만 남의 공개 Space인 허깅페이스 BS-RoFormer를 먼저 부른다 — 실존 인물 · 고객 · 학생
-      소리가 아닌 곡에만 준다(경로에 그런 낱말이 있으면 그래도 로컬). 실패 · 몫 밖이거나 목소리 갈래가 −32dBFS 아래로 비고 바탕이
-      −25dBFS 넘게 소리 나는 곡은 로컬로 다시 뗀다. --로컬만 또는 SYNK_HF_DISABLE=1이면 늘 로컬. `재기`도 같은 깃발을 받는다.
+      목소리만 뗀다 → <이름>_목소리.wav · <이름>_바탕.wav. 기본은 깃발 없이 우리 비공개 Space(q121235/synk-audio-diarize의
+      /separate_vocals)를 먼저 부르고, 실패 · 몫 밖 · 10분 넘는 곡은 로컬 Demucs htdemucs_ft(GPU 줄 `synk-vendor/_공용차례/차례.py gpu
+      돌리기`)로 뗀다. --남에게보내도됨을 주면 남의 공개 Space인 허깅페이스 BS-RoFormer를 먼저 부른다. 경로에 실존 인물 · 고객 · 학생
+      낱말이 있는 곡은 어느 쪽이든 로컬로만 뗀다. 목소리 갈래가 −32dBFS 아래로 비고 바탕이 −25dBFS 넘게 소리 나는 곡은 로컬로 다시 뗀다.
+      --로컬만 또는 SYNK_HF_DISABLE=1이면 늘 로컬. `재기`도 같은 깃발을 받는다.
   python -X utf8 tools/노래검수.py 재기 <곡> --후보 <후보.json> --밖 <폴더> [--목소리 <wav> --바탕 <wav>] [--귀 scribe,gemini]
                                        [--구간 <시작초> <끝초>] [--이름 <보고 이름>] [--끊어 <줄 번호…>]
       한 곡을 잰다 → <밖>/<이름>.검수.json · <이름>.보고.md. 목소리 · 바탕을 안 주면 <밖>/떼기/에서 찾고 없으면 떼기부터 한다.
@@ -252,32 +253,30 @@ def _redo_local(out_dir, songs, pair):
 
 def separate(out_dir, inputs, local_only=False, allow_external=False):
     """목소리 · 바탕을 뗀다. 이미 있으면 건너뛴다.
-    기본은 로컬 Demucs(GPU 줄). allow_external이면 허깅페이스 BS-RoFormer(남의 공개 Space) 먼저 — 경로에 실존 인물 · 학생 · 고객
-    낱말이 있는 곡은 그래도 로컬로만 뗀다. 허깅페이스가 목소리를 바탕으로 보낸 곡은 로컬로 다시 뗀다(지난번에 못 고친 것도)."""
+    기본은 우리 비공개 Space 먼저, allow_external이면 허깅페이스 BS-RoFormer(남의 공개 Space) 먼저, 못 뗀 곡은 로컬 Demucs(GPU 줄).
+    경로에 실존 인물 · 학생 · 고객 낱말이 있는 곡과 local_only · SYNK_HF_DISABLE은 로컬로만 뗀다. 허깅페이스가 목소리를 바탕으로 보낸 곡은 로컬로 다시 뗀다(지난번에 못 고친 것도)."""
     out_dir = Path(out_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
     pair = lambda p: (out_dir / f'{Path(p).stem}_목소리.wav', out_dir / f'{Path(p).stem}_바탕.wav')
     local = [p for p in inputs if not pair(p)[0].exists()]
     external = []
-    if allow_external and not local_only and not _hf_disabled():
+    if not local_only and not _hf_disabled():
         external = [p for p in local if not _private_path(p)]
         if len(external) < len(local):
             print(f'  실존 인물 · 학생 · 고객 낱말이 있는 {len(local) - len(external)}곡은 밖으로 보내지 않고 로컬로 뗀다', file=sys.stderr)
-    engines = {}
+    engines, unknown = {}, []
     if external:
         try:
-            out = _hf_module().목소리떼기(out_dir, external, 남에게보내도됨=True, 메모='노래검수')
+            out = _hf_module().목소리떼기(out_dir, external, 남에게보내도됨=allow_external, 메모='노래검수')
             engines = {str(x.get('파일')): str(x.get('엔진', '')) for x in out.get('결과', [])}
         except BaseException as e:  # noqa: BLE001 — 허깅페이스 쪽이 무슨 일로 죽어도 로컬로 잇는다(SystemExit 포함)
             if isinstance(e, KeyboardInterrupt):
                 raise
             print(f'  허깅페이스 떼기 실패 — 로컬 Demucs로: {type(e).__name__}: {str(e)[:200]}', file=sys.stderr)
-        done = [p for p in external if all(f.exists() for f in pair(p)) and '실패' not in engines.get(str(p), '')]
+        done = [p for p in external if all(f.exists() for f in pair(p)) and '실패' not in (engines.get(str(p)) or separation_engine(pair(p)[0]) or '')]
         local = [p for p in local if p not in done]
-        unknown = [p for p in done if not engines.get(str(p))]      # 도중에 죽어 기록을 못 남긴 곡
-        if unknown:
-            engines.update({str(p): '허깅페이스 BS-RoFormer' for p in unknown})
-            _record_engine(out_dir, unknown, '허깅페이스 BS-RoFormer')
+        # 도중에 죽어 엔진을 못 들은 곡 — 곡마다 바로 적힌 떼기기록만 믿는다(Space가 뗐는지 로컬이 뗐는지 지어내지 않는다)
+        unknown = [p for p in done if not engines.get(str(p))]
     if local:
         _demucs_local(out_dir, local)
         _record_engine(out_dir, local, LOCAL_ENGINE)
@@ -285,8 +284,8 @@ def separate(out_dir, inputs, local_only=False, allow_external=False):
     for p in inputs:
         v, b = pair(p)
         engine = engines.get(str(p)) or separation_engine(v) or ''
-        if p not in local and engine.startswith('허깅페이스') and _vocal_went_to_bg(v, b):
-            print(f'  {Path(p).name}: 허깅페이스 목소리 갈래가 비었다(바탕으로 감) — 로컬 Demucs로 다시 뗀다', file=sys.stderr)
+        if p not in local and (engine.startswith('허깅페이스') or (not engine and p in unknown)) and _vocal_went_to_bg(v, b):
+            print(f'  {Path(p).name}: 목소리 갈래가 비었다(바탕으로 감) — 로컬 Demucs로 다시 뗀다', file=sys.stderr)
             redo.append(p)
     if redo:
         _redo_local(out_dir, redo, pair)
@@ -888,8 +887,8 @@ def main():
     p = sub.add_parser('떼기')
     p.add_argument('out')
     p.add_argument('songs', nargs='+')
-    p.add_argument('--로컬만', action='store_true', help='허깅페이스를 부르지 않고 로컬 Demucs로만')
-    p.add_argument('--남에게보내도됨', action='store_true', help='남의 공개 Space(BS-RoFormer)로 먼저 뗀다 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
+    p.add_argument('--로컬만', action='store_true', help='우리 비공개 Space도 부르지 않고 로컬 Demucs로만')
+    p.add_argument('--남에게보내도됨', action='store_true', help='우리 비공개 Space 대신 남의 공개 Space(BS-RoFormer)로 먼저 뗀다 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
     p = sub.add_parser('재기')
     p.add_argument('song')
     p.add_argument('--후보', required=True)
@@ -901,7 +900,7 @@ def main():
     p.add_argument('--이름')
     p.add_argument('--끊어', nargs='*', type=int)
     p.add_argument('--로컬만', action='store_true', help='떼기를 허깅페이스 없이 로컬 Demucs로만')
-    p.add_argument('--남에게보내도됨', action='store_true', help='떼기를 남의 공개 Space(BS-RoFormer)로 먼저 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
+    p.add_argument('--남에게보내도됨', action='store_true', help='떼기를 우리 비공개 Space 대신 남의 공개 Space(BS-RoFormer)로 먼저 — 실존 인물 · 고객 · 학생 소리가 아닐 때만')
     p = sub.add_parser('훅')
     p.add_argument('results', nargs='+', help='<이름>.검수.json 여럿(같은 메들리의 후보들)')
     p.add_argument('--첫줄', nargs='+', type=int, required=True, help='훅마다 첫 가사 줄 번호(카운트인 줄 포함)')

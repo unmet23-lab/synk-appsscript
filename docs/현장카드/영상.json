@@ -454,6 +454,19 @@
       "제목": "HyperFrames, 로컬 MiniMax H3, Wan 3.0, Kling 3.0, Omni 1.1, Veo Fast/Quality는 더는 쓰지 않는다",
       "행동": "11-19~12-01 주력 도구 고정(Seedream 5.5, Seedance 2.5, Omni 1.2 Flash, Remotion)으로 현행 주입에서 제외했다.",
       "원문": "docs/AI_계정과_크레딧.md#current-ai-settings"
+    },
+    {
+      "id": "VID-HF-01",
+      "단계": ["소리", "편집", "자막", "그림지시문"],
+      "도구": ["허깅페이스.py", "AI누끼.py", "노래검수.py", "ffmpeg", "시드림그림.py"],
+      "스택": "elevenlabs_v4+typecast+qwen3_align",
+      "상태": "활성",
+      "중요도": "보통",
+      "확인일": "2026-12-04",
+      "유통일": 45,
+      "제목": "영상·노래의 보컬 분리·누끼·화자분리 자막·업스케일은 허깅페이스 비공개 Space 자동 도구를 먼저 쓴다",
+      "행동": "LAB 노래 보컬 분리는 tools/노래검수.py, 누끼는 tools/AI누끼.py(플래그 없이 비공개 ZeroGPU 우선·실존 인물 로컬 보호), 화자분리 자막(영어 자막 포함)과 업스케일은 tools/허깅페이스.py를 쓴다.",
+      "원문": "docs/현장노트/허깅페이스.md#먼저-볼-것"
     }
   ]
 }

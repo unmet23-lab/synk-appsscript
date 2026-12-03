@@ -2,6 +2,7 @@
 
 synkbrief 롱폼 라디오 코너 음성 → 화자 분리 + 한국어 정밀 자막(.srt) + 좌우 파형 배치 JSON.
 설계 계약: docs/마케팅/synkbrief_AI토론라디오_설계.md 5-2절.
+두 번째 탭은 비공개 보컬 분리(`/separate_vocals`)다 — 노래를 목소리와 바탕(반주) 두 파일로 나눈다.
 
 ZeroGPU 규칙
 - 모델은 CPU에만 미리 올려 두고(top-level CUDA 금지), GPU 함수 안에서만 cuda로 옮긴다.
@@ -50,6 +51,11 @@ try:
     import gradio as gr  # type: ignore
 except ImportError:  # 로컬 헬퍼 시험용
     gr = None  # type: ignore
+
+try:
+    import torchaudio  # type: ignore
+except ImportError:  # 로컬 헬퍼 시험용
+    torchaudio = None  # type: ignore
 
 ENGINE = "synk-audio-diarize"
 ASR_MODEL_ID = "openai/whisper-large-v3-turbo"
@@ -100,6 +106,13 @@ HALLUCINATION_PHRASES = (
 # SRT 규칙
 SRT_WRAP_CHARS = 42
 SRT_MIN_CUE_MS = 200
+
+# 보컬 분리 규칙
+SEP_MODEL_NAME = "torchaudio HDEMUCS_HIGH_MUSDB_PLUS"
+SEP_SR = 44100
+MAX_SEP_SEC = 600  # 최대 10분
+SEP_SEGMENT_SEC = 10.0
+SEP_OVERLAP_SEC = 1.0
 
 
 # ---------------------------------------------------------------------------
@@ -610,6 +623,15 @@ def _get_sv_parts():
     return _MODELS["sv"]
 
 
+def _get_hdemucs_model():
+    """보컬 분리 모델을 CPU 메모리에 한 번만 올린다."""
+    if "hdemucs" not in _MODELS:
+        model = torchaudio.pipelines.HDEMUCS_HIGH_MUSDB_PLUS.get_model()
+        model.eval()
+        _MODELS["hdemucs"] = model
+    return _MODELS["hdemucs"]
+
+
 def warm_cpu_models() -> None:
     """시작할 때 CPU에만 올려 둔다(실패해도 GPU 함수 안에서 다시 시도)."""
     if torch is None:
@@ -619,6 +641,10 @@ def warm_cpu_models() -> None:
         _get_sv_parts()
     except Exception as exc:  # pragma: no cover
         print(f"[warm] CPU 미리 올리기 실패, 첫 호출 때 올립니다: {exc}")
+    try:
+        _get_hdemucs_model()
+    except Exception as exc:  # 내려받기가 잠깐 안 돼도 부팅은 계속한다
+        print(f"[warm] 보컬 분리 모델 미리 올리기 실패, 첫 호출 때 올립니다: {exc}")
 
 
 def _transcribe(audio: np.ndarray, language: str) -> list[dict]:
@@ -797,29 +823,186 @@ def diarize(audio_path, language="ko", num_speakers=2, include_speaker_label=Fal
 
 
 # ---------------------------------------------------------------------------
+# 비공개 보컬 분리
+# ---------------------------------------------------------------------------
+
+def _calc_sep_duration(audio_path, *args, **kwargs) -> int:
+    """@spaces.GPU 동적 길이: 60~240초. 길이를 못 재면 120초."""
+    dur = probe_duration_sec(audio_path) if isinstance(audio_path, str) else None
+    if dur is None:
+        return 120
+    return min(240, max(60, int(dur * 0.35) + 45))
+
+
+def decode_stereo_audio(audio_path: str, max_sec: float = MAX_SEP_SEC) -> np.ndarray:
+    """ffmpeg로 44.1kHz 스테레오 float32 (2, 표본 수)로 푼다. max_sec보다 길면 자르지 않고 ValueError를 낸다."""
+    proc = subprocess.run(
+        [
+            "ffmpeg", "-nostdin", "-hide_banner", "-loglevel", "error",
+            "-protocol_whitelist", "file,pipe",
+            "-i", audio_path, "-vn", "-t", str(max_sec + 2),
+            "-f", "f32le", "-ac", "2", "-ar", str(SEP_SR), "pipe:1",
+        ],
+        capture_output=True, timeout=600, check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"ffmpeg 디코딩 실패: {proc.stderr.decode('utf-8', 'replace').strip()[:400]}")
+    pcm = np.frombuffer(proc.stdout, dtype="<f4")
+    stereo = np.ascontiguousarray(pcm[: len(pcm) // 2 * 2].reshape(-1, 2).T, dtype=np.float32)
+    if stereo.shape[1] == 0:
+        raise ValueError("오디오에 소리가 없습니다.")
+    if stereo.shape[1] > (max_sec + 1) * SEP_SR:  # 코덱이 끝에 붙이는 짧은 여백은 봐준다
+        raise ValueError(f"오디오가 너무 깁니다(최대 {max_sec / 60:g}분).")
+    return np.nan_to_num(stereo, nan=0.0, posinf=1.0, neginf=-1.0)
+
+
+def separate_chunks(audio_2ch, run_chunk_fn, sr: int = SEP_SR, segment_sec: float = SEP_SEGMENT_SEC,
+                    overlap_sec: float = SEP_OVERLAP_SEC) -> np.ndarray:
+    """(2, N) 소리를 겹치는 조각으로 나눠 처리하고, 겹친 곳을 선형으로 섞어 (갈래 수, 2, N)으로 잇는다.
+
+    run_chunk_fn은 정규화한 (2, 조각 길이)를 받아 (갈래 수, 2, 조각 길이)를 돌려준다.
+    마지막 조각은 0으로 채워 늘 같은 길이로 넘기고, 채운 부분은 버린다.
+    """
+    audio = np.asarray(audio_2ch, dtype=np.float32)
+    if audio.ndim != 2 or audio.shape[0] != 2 or audio.shape[1] == 0:
+        raise ValueError(f"(2, N) 스테레오가 아닙니다: {audio.shape}")
+    total = audio.shape[1]
+    seg = int(round(segment_sec * sr))
+    ov = int(round(overlap_sec * sr))
+    if seg < 1 or not 0 <= ov <= seg // 2:
+        raise ValueError("overlap은 0 이상, segment의 절반 이하여야 합니다.")
+    mono = audio.mean(axis=0, dtype=np.float64)
+    mean, std = float(mono.mean()), float(mono.std())
+    if std < 1e-8:  # 좌우가 정반대거나 변화가 없는 소리
+        std = float(audio.std(dtype=np.float64))
+    if std < 1e-8:
+        std = 1.0
+
+    ramp = (np.arange(ov, dtype=np.float32) + 1.0) / (ov + 1.0)
+    out = None
+    weight = np.zeros(total, dtype=np.float32)
+    start = 0
+    while True:
+        end = min(start + seg, total)
+        size = end - start
+        chunk = np.zeros((2, seg), dtype=np.float32)
+        chunk[:, :size] = (audio[:, start:end] - mean) / std
+        stems = np.asarray(run_chunk_fn(chunk), dtype=np.float32)
+        if stems.ndim != 3 or stems.shape[1:] != (2, seg):
+            raise ValueError(f"조각 결과 모양이 다릅니다: {stems.shape}")
+        if out is None:
+            out = np.zeros((stems.shape[0], 2, total), dtype=np.float32)
+        win = np.ones(size, dtype=np.float32)
+        last = end >= total
+        if ov and start > 0:
+            n = min(ov, size)
+            win[:n] *= ramp[:n]
+        if ov and not last:
+            win[-ov:] *= ramp[::-1]
+        out[:, :, start:end] += stems[:, :, :size] * win
+        weight[start:end] += win
+        if last:
+            break
+        start += seg - ov
+    out /= weight
+    out *= std
+    out += mean
+    return out
+
+
+@spaces.GPU(duration=_calc_sep_duration)
+def gpu_separate_vocals(audio_path: str, stereo: np.ndarray) -> dict:
+    """GPU 구간: 네 갈래(drums, bass, other, vocals)를 구해 목소리와 바탕 두 갈래로 모은다."""
+    t0 = time.time()
+    model = _get_hdemucs_model()
+    try:
+        model.to("cuda")
+
+        def run_chunk(chunk: np.ndarray) -> np.ndarray:
+            with torch.inference_mode():
+                stems = model(torch.from_numpy(chunk).unsqueeze(0).to("cuda"))[0]
+                vocals = stems[3]
+                accompaniment = stems[0] + stems[1] + stems[2]
+                # 긴 곡에서 메모리를 아끼려고 조각마다 바로 두 갈래로 줄인다
+                return torch.stack([vocals, accompaniment]).float().cpu().numpy()
+
+        pair = separate_chunks(stereo, run_chunk)
+    finally:
+        model.to("cpu")
+        torch.cuda.empty_cache()
+    return {"vocals": pair[0], "accompaniment": pair[1], "gpu_sec": time.time() - t0}
+
+
+def write_stems(audio_path: str, vocals: np.ndarray, accompaniment: np.ndarray) -> tuple[str, str]:
+    import soundfile as sf  # 지연 import(로컬 헬퍼 시험에 필요 없음)
+
+    _cleanup_old_temp(prefix="synk-sep-")
+    out_dir = tempfile.mkdtemp(prefix="synk-sep-")
+    stem = os.path.splitext(os.path.basename(audio_path))[0] or "audio"
+    paths = []
+    for name, data in (("vocals", vocals), ("accompaniment", accompaniment)):
+        path = os.path.join(out_dir, f"{stem}_{name}.wav")
+        sf.write(path, np.clip(data, -1.0, 1.0).T, SEP_SR, subtype="PCM_16")
+        paths.append(path)
+    return paths[0], paths[1]
+
+
+def separate_vocals(audio_path):
+    t0 = time.time()
+    if not audio_path:
+        raise gr.Error("오디오 파일을 올려 주세요.")
+    try:
+        stereo = decode_stereo_audio(audio_path)
+    except ValueError as exc:
+        raise gr.Error(str(exc))
+    out = gpu_separate_vocals(audio_path, stereo)
+    vocals_path, accompaniment_path = write_stems(audio_path, out["vocals"], out["accompaniment"])
+    info = (f"길이 {stereo.shape[1] / SEP_SR:.1f}초, GPU {out['gpu_sec']:.1f}초, "
+            f"처리 {time.time() - t0:.1f}초, 모델 {SEP_MODEL_NAME}")
+    return vocals_path, accompaniment_path, info
+
+
+# ---------------------------------------------------------------------------
 # UI
 # ---------------------------------------------------------------------------
 
 def build_demo():
     with gr.Blocks(title="SYNK Audio Diarize & SRT", delete_cache=(60, 600)) as demo:
-        gr.Markdown("## SYNK Audio Diarize & SRT\n코너 음성을 올리면 화자를 나눈 자막과 좌우 파형 배치를 돌려줍니다.")
-        with gr.Row():
-            with gr.Column():
-                audio_in = gr.Audio(type="filepath", label="오디오")
-                language = gr.Dropdown(LANGUAGES, value="ko", label="언어")
-                num_speakers = gr.Slider(0, 4, value=2, step=1, label="화자 수 (0이면 2~4명 자동)")
-                include_label = gr.Checkbox(value=False, label="자막에 화자 머리말 붙이기")
-                run = gr.Button("처리하기", variant="primary")
-            with gr.Column():
-                srt_file = gr.File(label="SRT")
-                preview = gr.Markdown()
-        result_json = gr.Code(language="json", label="결과 JSON")
-        run.click(
-            diarize,
-            inputs=[audio_in, language, num_speakers, include_label],
-            outputs=[srt_file, result_json, preview],
-            api_name="diarize",
-        )
+        gr.Markdown("## SYNK Audio Diarize & SRT\n코너 음성은 화자를 나눈 자막으로, 노래는 목소리와 바탕으로 나눠 돌려줍니다.")
+        with gr.Tabs():
+            with gr.Tab("화자 분리 자막"):
+                with gr.Row():
+                    with gr.Column():
+                        audio_in = gr.Audio(type="filepath", label="오디오")
+                        language = gr.Dropdown(LANGUAGES, value="ko", label="언어")
+                        num_speakers = gr.Slider(0, 4, value=2, step=1, label="화자 수 (0이면 2~4명 자동)")
+                        include_label = gr.Checkbox(value=False, label="자막에 화자 머리말 붙이기")
+                        run = gr.Button("처리하기", variant="primary")
+                    with gr.Column():
+                        srt_file = gr.File(label="SRT")
+                        preview = gr.Markdown()
+                result_json = gr.Code(language="json", label="결과 JSON")
+                run.click(
+                    diarize,
+                    inputs=[audio_in, language, num_speakers, include_label],
+                    outputs=[srt_file, result_json, preview],
+                    api_name="diarize",
+                )
+            with gr.Tab("비공개 보컬 분리"):
+                with gr.Row():
+                    with gr.Column():
+                        sep_audio_in = gr.Audio(type="filepath", label="노래 (최대 10분)")
+                        sep_run = gr.Button("분리하기", variant="primary")
+                    with gr.Column():
+                        vocals_file = gr.File(label="목소리")
+                        accompaniment_file = gr.File(label="바탕")
+                        sep_info = gr.Textbox(label="처리 요약", interactive=False)
+                sep_run.click(
+                    separate_vocals,
+                    inputs=[sep_audio_in],
+                    outputs=[vocals_file, accompaniment_file, sep_info],
+                    api_name="separate_vocals",
+                )
     return demo
 
 

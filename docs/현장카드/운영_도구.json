@@ -6,7 +6,8 @@
     "git": "barooligi+worktree",
     "ai_cli": "claude_opus55_fable52+codex_gpt62sol+agy_carbon_neon+grok",
     "shell": "win11_pwsh76_gitbash53",
-    "test": "node24_test+playwright+worker"
+    "test": "node24_test+playwright+worker",
+    "hf_pro": "hf_pro_zerogpu_inference"
   },
   "은퇴스택": [
     "master_match_js",
@@ -315,6 +316,19 @@
       "제목": "master맞추기.js, Fable 5.1, agy 4 Argon은 모두 은퇴했다",
       "행동": "바로올리기.js, Fable 5.2, Gemini 4 Carbon·Neon 기준으로 전환되어 현행 주입에서 제외했다.",
       "원문": "docs/AI_계정과_크레딧.md#current-ai-settings"
+    },
+    {
+      "id": "OPS-HF-01",
+      "단계": ["허깅페이스", "AI_CLI"],
+      "도구": ["허깅페이스.py", "AI누끼.py", "노래검수.py", "허깅페이스추론.js"],
+      "스택": "hf_pro_zerogpu_inference",
+      "상태": "활성",
+      "중요도": "높음",
+      "확인일": "2026-12-04",
+      "유통일": 60,
+      "제목": "누끼·보컬분리·화자분리·업스케일·가벼운 텍스트 추론은 허깅페이스 PRO 자동 도구를 먼저 쓴다",
+      "행동": "누끼는 tools/AI누끼.py, 노래 보컬 분리는 tools/노래검수.py(둘 다 비공개 ZeroGPU 우선·로컬 자동 폴백), 화자분리 자막과 업스케일은 tools/허깅페이스.py, 가벼운 요약·분류·번역은 월 $1.80 상한 tools/lib/허깅페이스추론.js/.py를 우선 쓴다.",
+      "원문": "docs/현장노트/허깅페이스.md#먼저-볼-것"
     }
   ]
 }

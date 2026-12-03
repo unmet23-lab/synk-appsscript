@@ -544,3 +544,90 @@ test('1-d: 계기판 동기화가 예외를 던지거나 끝나지 않아도 아
     환경.지우기();
   }
 });
+
+async function 허깅페이스시험(파일들, 확인) {
+  const 환경 = 임시장환경();
+  try {
+    const hfStateDir = path.join(환경.dir, 'hf');
+    fs.mkdirSync(hfStateDir);
+    for (const [이름, 값] of Object.entries(파일들(환경))) {
+      fs.writeFileSync(path.join(hfStateDir, 이름), JSON.stringify(값), 'utf8');
+    }
+    const sent = [];
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, hfStateDir });
+    확인(r, sent);
+  } finally {
+    환경.지우기();
+  }
+}
+
+function 허깅페이스알림확인(r, sent, 글) {
+  assert.equal(r.status, 'sent');
+  assert.deepEqual(r.attentionIds, ['hf-pro-health']);
+  assert.equal(sent.length, 1);
+  assert.equal(sent[0].opts.silent, true);
+  assert.match(sent[0].text, /허깅페이스 PRO 점검 필요/);
+  assert.match(sent[0].text, 글);
+}
+
+test('허깅페이스: 상태 파일이 없거나 자동 운영이 정상이면 알리지 않는다', async () => {
+  const 조용 = (r, sent) => {
+    assert.equal(r.status, 'ok');
+    assert.equal(sent.length, 0);
+  };
+  await 허깅페이스시험(() => ({}), 조용);
+  await 허깅페이스시험((e) => ({ '자동운영.json': { 때: e.recent, 문제들: [] } }), 조용);
+  assert.deepEqual(아침점검.허깅페이스건강점검({ 상태폴더: path.join(os.tmpdir(), 'synk-없는-hf-폴더') }), []);
+});
+
+test('허깅페이스: 멈춤.json이나 추론멈춤.json이 있으면 무음 알림에 1줄 싣는다', async () => {
+  await 허깅페이스시험(() => ({ '멈춤.json': { 까닭: '한도 초과' } }), (r, sent) => 허깅페이스알림확인(r, sent, /ZeroGPU 넘침 멈춤: 한도 초과/));
+  await 허깅페이스시험(() => ({ '추론멈춤.json': { 까닭: '402 응답' } }), (r, sent) => 허깅페이스알림확인(r, sent, /추론 멈춤: 402 응답/));
+});
+
+test('허깅페이스: 자동운영.json에 문제들이 있으면 앞 3건을 알린다', async () => {
+  await 허깅페이스시험(
+    (e) => ({ '자동운영.json': { 때: e.recent, 문제들: ['Space synk-media-studio 상태 RUNTIME_ERROR', '둘째', '셋째', '넷째'] } }),
+    (r, sent) => {
+      허깅페이스알림확인(r, sent, /RUNTIME_ERROR/);
+      assert.match(sent[0].text, /셋째/);
+      assert.doesNotMatch(sent[0].text, /넷째/);
+    },
+  );
+});
+
+test('허깅페이스: 마지막 자동 운영이 40시간 전이면 멈춤을 알린다', async () => {
+  await 허깅페이스시험(
+    (e) => ({ '자동운영.json': { 때: new Date(e.now.getTime() - 40 * 3600_000).toISOString(), 문제들: [] } }),
+    (r, sent) => 허깅페이스알림확인(r, sent, /매일 자동 동기화가 40시간 넘게 멈춤/),
+  );
+});
+
+test('허깅페이스: 멈춤 파일과 자동 운영이 같은 멈춤을 적어도 한 번만 알린다', async () => {
+  const 문제들 = ['ZeroGPU 멈춤: 한도 초과', '월 $2 추론 멈춤: 402 응답', '첫째', '둘째', '셋째', '넷째'];
+  await 허깅페이스시험((e) => ({ '멈춤.json': { 까닭: '한도 초과' }, '자동운영.json': { 때: e.recent, 문제들: ['ZeroGPU 멈춤: 한도 초과'] } }), (r, sent) => {
+    허깅페이스알림확인(r, sent, /점검 필요 \(1건\)/);
+    assert.equal(sent[0].text.match(/한도 초과/g).length, 1);
+  });
+  await 허깅페이스시험(
+    (e) => ({ '멈춤.json': { 까닭: '한도 초과' }, '추론멈춤.json': { 까닭: '402 응답' }, '자동운영.json': { 때: e.recent, 문제들 } }),
+    (r, sent) => {
+      허깅페이스알림확인(r, sent, /점검 필요 \(5건\)/);
+      assert.match(sent[0].text, /셋째/);
+      assert.doesNotMatch(sent[0].text, /넷째/);
+    },
+  );
+  // 멈춤 파일이 없으면 자동 운영이 적은 멈춤을 그대로 알린다
+  await 허깅페이스시험((e) => ({ '멈춤.json': { 까닭: 'x' }, '자동운영.json': { 때: e.recent, 문제들 } }), (r, sent) => 허깅페이스알림확인(r, sent, /추론 멈춤: 402 응답/));
+});
+
+test('허깅페이스: 동기화를 건너뛴 새 회차가 멈춘 동기화를 가리지 않는다', async () => {
+  const 전 = (e, 시간) => new Date(e.now.getTime() - 시간 * 3600_000).toISOString();
+  const 회차 = (e, 시간) => ({ '자동운영.json': { 때: e.recent, 동기화: { 건너뜀: true }, 문제들: [], 마지막동기화때: 시간 ? 전(e, 시간) : null } });
+  await 허깅페이스시험((e) => 회차(e, 40), (r, sent) => 허깅페이스알림확인(r, sent, /매일 자동 동기화가 40시간 넘게 멈춤/));
+  await 허깅페이스시험((e) => 회차(e, 0), (r, sent) => 허깅페이스알림확인(r, sent, /동기화 멈춤/));
+  await 허깅페이스시험((e) => 회차(e, 20), (r, sent) => {
+    assert.equal(r.status, 'ok');
+    assert.equal(sent.length, 0);
+  });
+});

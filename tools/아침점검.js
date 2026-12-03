@@ -226,6 +226,55 @@ function 본문만들기(항목들, 되살림) {
   return 줄들.join('\n');
 }
 
+/**
+ * 허깅페이스 PRO 상태 파일만 읽어 문제 글 목록을 준다(2026-12-04, 네트워크·AI 호출 없음).
+ * 상태 파일이 하나도 없으면 쓰지 않는 PC로 보고 빈 배열이다.
+ */
+function 허깅페이스건강점검({ 상태폴더, 지금 = new Date(), uptimeSeconds = 7200 } = {}) {
+  const 폴더 = 상태폴더 || process.env.SYNK_HF_STATE
+    || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', '허깅페이스');
+  const 문제 = [];
+  const 읽기 = (이름) => {
+    const 파일 = path.join(폴더, 이름);
+    if (!fs.existsSync(파일)) return null;
+    try {
+      const 값 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^﻿/, ''));
+      return { 값: 값 && typeof 값 === 'object' && !Array.isArray(값) ? 값 : null };
+    } catch {
+      return { 값: null };
+    }
+  };
+
+  const 멈춤 = 읽기('멈춤.json');
+  if (멈춤) 문제.push(`ZeroGPU 넘침 멈춤: ${멈춤.값?.까닭 || '까닭 모름'}`);
+  const 추론멈춤 = 읽기('추론멈춤.json');
+  if (추론멈춤) 문제.push(`월 $2 추론 멈춤: ${추론멈춤.값?.까닭 || '까닭 모름'}`);
+
+  const 자동 = 읽기('자동운영.json');
+  if (자동) {
+    const 때 = Date.parse(자동.값?.때);
+    if (!자동.값 || !Number.isFinite(때)) {
+      문제.push('허깅페이스 자동운영.json을 읽지 못함');
+    } else {
+      // 동기화를 건너뛴 회차의 「때」가 멈춘 동기화를 가리지 않게 마지막으로 성공한 때를 먼저 본다
+      const 동기화때 = Date.parse(자동.값.마지막동기화때);
+      const 동기화때있음 = Number.isFinite(동기화때);
+      const 경과시간 = (지금.getTime() - (동기화때있음 ? 동기화때 : 때)) / 3600_000;
+      if (자동.값.동기화?.건너뜀 === true && !동기화때있음 && uptimeSeconds > 1800) {
+        문제.push('허깅페이스 매일 자동 동기화를 건너뛰었고 성공한 기록도 없음(동기화 멈춤)');
+      } else if (경과시간 > 36 && uptimeSeconds > 1800) {
+        문제.push(`허깅페이스 매일 자동 동기화가 ${Math.floor(경과시간)}시간 넘게 멈춤`);
+      }
+    }
+    if (Array.isArray(자동.값?.문제들)) {
+      // 위에서 멈춤 파일을 읽어 이미 적은 것은 다시 적지 않는다
+      const 이미적음 = [...(멈춤 ? ['ZeroGPU 멈춤', 'ZeroGPU 넘침'] : []), ...(추론멈춤 ? ['월 $2 추론 멈춤'] : [])];
+      문제.push(...자동.값.문제들.map(String).filter((글) => !이미적음.some((앞) => 글.startsWith(앞))).slice(0, 3));
+    }
+  }
+  return 문제;
+}
+
 async function 실행(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
@@ -446,6 +495,25 @@ async function 실행(옵션 = {}) {
     }
   } catch { /* 사본 점검 실패가 아침 점검을 막지 않게 한다 */ }
 
+  // 허깅페이스 PRO 매일 자동 운영 (건강하면 0건). 시험에서는 함수나 폴더를 넘겼을 때만 본다(이 PC의 실제 상태를 읽지 않게).
+  if (옵션.skipHfCheck !== true && (옵션.hfHealthCheck || 옵션.hfStateDir || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const hf문제 = 옵션.hfHealthCheck
+        ? await 옵션.hfHealthCheck({ 지금: now, uptimeSeconds })
+        : 허깅페이스건강점검({ 상태폴더: 옵션.hfStateDir, 지금: now, uptimeSeconds });
+      if (Array.isArray(hf문제) && hf문제.length > 0) {
+        수집이벤트.push({
+          id: 'hf-pro-health',
+          kind: 'hf_pro',
+          needs_attention: true,
+          notify: true,
+          title: `허깅페이스 PRO 점검 필요 (${hf문제.length}건)`,
+          detail: hf문제.slice(0, 5).join(' · '),
+        });
+      }
+    } catch { /* 허깅페이스 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
@@ -522,7 +590,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

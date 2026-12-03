@@ -38,7 +38,7 @@ class 가짜클라이언트:
 class 바탕(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory()
-        self.env = patch.dict(os.environ, {'SYNK_HF_STATE': self.temp.name})
+        self.env = patch.dict(os.environ, {'SYNK_HF_STATE': self.temp.name, 'SYNK_HF_DISABLE': ''})
         self.env.start()
         self.한도들 = []          # _한도원본이 차례로 돌려줄 값
         self.클라 = 가짜클라이언트()
@@ -242,6 +242,9 @@ class 목록시험(unittest.TestCase):
                 self.assertTrue(x['용도'])
 
 
+부르기원본 = hf.지키며_부르기
+
+
 class 허깅페이스먼저시험(바탕):
     """목소리떼기 · 받아쓰기 — 허깅페이스 먼저, 몫 밖 · 실패 · 확인 없음이면 남은 것만 로컬."""
     def setUp(self):
@@ -252,22 +255,23 @@ class 허깅페이스먼저시험(바탕):
             p = self.폴더 / f'{이름}.wav'
             p.write_bytes(b'RIFF')
             self.입력.append(str(p))
-        self.불린space = []
+        self.불린space, self.불린인자 = [], []
         self.로컬명령 = []
         self.hf결과 = []     # 차례대로: 'ok' · '한도' · '실패'
 
         def 가짜부르기(space, 인자=None, 받을곳=None, 남에게보내도됨=False, 메모='', **덧):
             self.불린space.append(space)
+            self.불린인자.append({'api': 덧.get('api'), '예상초': 덧.get('예상초'), '남에게': 남에게보내도됨})
             일 = self.hf결과.pop(0) if self.hf결과 else 'ok'
             if 일 == '한도':
                 raise hf.한도모자람('몫 모자람')
             if 일 == '실패':
                 raise RuntimeError('AppError')
-            if space == hf.떼기space:
+            if space in (hf.떼기space, hf.비공개떼기space):
                 Path(받을곳).mkdir(parents=True, exist_ok=True)
                 v, b = Path(받을곳) / 'v.wav', Path(받을곳) / 'b.wav'
                 v.write_bytes(b'v'); b.write_bytes(b'b')
-                return {'결과': [str(v), str(b)], '왕복초': 10.0, '쓴초': 3.0}
+                return {'결과': [str(v), str(b)] + (['요약 글'] if space == hf.비공개떼기space else []), '왕복초': 10.0, '쓴초': 3.0}
             return {'결과': ' 잠이 와요 ', '왕복초': 5.0, '쓴초': 1.0}
 
         self.patches2 = [
@@ -318,12 +322,139 @@ class 허깅페이스먼저시험(바탕):
         self.assertEqual(명령[-3:], self.입력)
         self.assertNotIn('--gpu', 명령)
 
-    def test_확인이_없으면_모두_로컬(self):
-        with contextlib.redirect_stderr(io.StringIO()):
+    def test_깃발이_없으면_비공개_space_먼저(self):
+        with patch.object(hf, '_소리길이', lambda 파일: 400.0):
             out = hf.목소리떼기(self.폴더 / '떼기', self.입력)
-        self.assertEqual(self.불린space, [])
-        self.assertEqual(self.로컬명령[0][1][-4:], [*self.입력, '--gpu'])
-        self.assertIn('--남에게보내도됨', out['로컬로간까닭'])
+        self.assertEqual(self.불린space, ['q121235/synk-audio-diarize'] * 3)
+        self.assertEqual(self.불린인자[0], {'api': '/separate_vocals', '예상초': 185, '남에게': False})
+        self.assertEqual((self.로컬명령, out['코드'], out['로컬로간까닭']), ([], 0, ''))
+        self.assertEqual({x['엔진'] for x in out['결과']}, {'허깅페이스 q121235/synk-audio-diarize/separate_vocals'})
+        self.assertEqual((self.폴더 / '떼기' / '가_목소리.wav').read_bytes(), b'v')
+        self.assertEqual((self.폴더 / '떼기' / '가_바탕.wav').read_bytes(), b'b')
+
+    def test_비공개_space가_막히면_남은_곡만_로컬(self):
+        for 결과, 부른수, 남은 in ((['ok', '한도'], 2, 2), (['실패', '실패'], 2, 3), (['ok', '실패', 'ok'], 3, 1)):
+            self.불린space.clear()
+            self.로컬명령.clear()
+            self.hf결과 = list(결과)
+            with contextlib.redirect_stderr(io.StringIO()):
+                hf.목소리떼기(self.폴더 / '떼기', self.입력)
+            self.assertEqual(len(self.불린space), 부른수)
+            self.assertEqual(len([x for x in self.로컬명령[0][1] if x in self.입력]), 남은)
+
+    def test_로그인이_없어도_로컬로_잇는다(self):
+        with patch.object(hf, '지키며_부르기', side_effect=SystemExit('로그인이 없다')), contextlib.redirect_stderr(io.StringIO()):
+            out = hf.목소리떼기(self.폴더 / '떼기', self.입력)
+        self.assertEqual((out['코드'], len(self.로컬명령)), (0, 1))
+
+    def test_로컬만_꺼짐_개인경로_긴_곡은_비공개_space도_안_부른다(self):
+        유호 = self.폴더 / '유호_노래.wav'
+        유호.write_bytes(b'RIFF')
+        with contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / 'a', self.입력, 로컬만=True)
+            with patch.dict(os.environ, {'SYNK_HF_DISABLE': '1'}):
+                hf.목소리떼기(self.폴더 / 'b', self.입력)
+            for 허락 in (False, True):
+                hf.목소리떼기(self.폴더 / 'c', [str(유호)], 남에게보내도됨=허락)
+            with patch.object(hf, '_소리길이', lambda 파일: 601.0):
+                hf.목소리떼기(self.폴더 / 'd', self.입력)
+        self.assertEqual((self.불린space, len(self.로컬명령)), ([], 5))
+        with contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / 'e', [self.입력[0], str(유호)])
+        self.assertEqual(len(self.불린space), 1)
+        self.assertEqual(self.로컬명령[-1][1][-2:], [str(유호), '--gpu'])
+
+    def test_떼기예상초와_소리_두_개_검사(self):
+        self.assertEqual([hf.떼기예상초(x) for x in (None, 10, 100, 600)], [120, 60, 80, 240])
+        with patch.object(hf, '지키며_부르기', lambda *a, **k: {'결과': ['없음.wav'], '왕복초': 1, '쓴초': 1}), \
+                contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / '떼기', self.입력[:1])
+        self.assertEqual(len(self.로컬명령), 1)
+
+    def test_떼기갈래는_파일_이름을_먼저_본다(self):                            # core-CA3
+        P = Path
+        for 준것, 답 in ((['곡_accompaniment.wav', '곡_vocals.wav'], (1, 0)), (['곡_vocals.wav', '곡_accompaniment.wav'], (0, 1)),
+                       (['vocals곡_accompaniment.wav', 'vocals곡_vocals.wav'], (1, 0)),
+                       (['my_accompaniment_accompaniment.wav', 'my_accompaniment_vocals.wav'], (1, 0)),
+                       (['곡_accompaniment.wav', 'x.wav'], (1, 0)), (['x.wav', '곡_vocals.wav'], (1, 0)),
+                       (['a.wav', 'b.wav'], (0, 1)), (['x.wav', '곡_accompaniment.wav', '곡_vocals.wav'], (2, 1))):
+            소리들 = [P(x) for x in 준것]
+            self.assertEqual(hf._떼기갈래(소리들), tuple(소리들[i] for i in 답), 준것)
+        for 준것 in ([], ['a.wav'], ['a.wav', 'b.wav', 'c.wav']):
+            with self.assertRaises(RuntimeError):
+                hf._떼기갈래([P(x) for x in 준것])
+
+    def test_뒤집힌_차례로_와도_목소리가_목소리_자리에(self):
+        def 부르기(space, 받을곳=None, **k):
+            Path(받을곳).mkdir(parents=True, exist_ok=True)
+            b, v = Path(받을곳) / '가_accompaniment.wav', Path(받을곳) / '가_vocals.wav'
+            b.write_bytes(b'B'); v.write_bytes(b'V')
+            return {'결과': [str(b), str(v)], '왕복초': 1, '쓴초': 1}
+        차례, 원래 = [], os.replace
+        with patch.object(hf, '지키며_부르기', 부르기), \
+                patch.object(hf.os, 'replace', lambda a, b: 차례.append(Path(b).name) or 원래(a, b)):
+            hf.목소리떼기(self.폴더 / '떼기', self.입력[:1])
+        self.assertEqual([x for x in 차례 if x.endswith('.wav')], ['가_바탕.wav', '가_목소리.wav'])
+        self.assertEqual((self.폴더 / '떼기' / '가_목소리.wav').read_bytes(), b'V')
+        self.assertEqual(sorted(p.name for p in (self.폴더 / '떼기').iterdir()), ['가_목소리.wav', '가_바탕.wav', '떼기기록.json'])
+
+    def test_쓰다가_죽으면_반쪽_파일을_안_남긴다(self):
+        원래 = hf._소리맞추기
+
+        def 죽기(입력, 출력, *a):
+            if '.목소리.tmp' in Path(출력).name:
+                Path(출력).write_bytes(b'half')
+                raise OSError('디스크')
+            return 원래(입력, 출력, *a)
+        with patch.object(hf, '_소리맞추기', 죽기), contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / '떼기', self.입력[:1])
+        self.assertEqual([p.name for p in (self.폴더 / '떼기').iterdir()], ['떼기기록.json'])
+        self.assertEqual(len(self.로컬명령), 1)
+
+    def test_보컬_떼기는_300초를_남긴다(self):
+        진짜 = 부르기원본
+        for 남은, 부른 in ((300 + 119, 0), (300 + 121, 1)):
+            self.한도들 = [원본(남은)]
+            self.로컬명령.clear()
+            self.클라.불림.clear()
+            with patch.object(hf, '지키며_부르기', 진짜), patch.object(hf, '_소리길이', lambda 파일: None), \
+                    contextlib.redirect_stderr(io.StringIO()):
+                hf.목소리떼기(self.폴더 / f'떼기{남은}', self.입력[:1])
+            self.assertEqual((len(self.클라.불림), len(self.로컬명령)), (부른, 1))      # 가짜 답에는 소리가 없어 로컬로 잇는다
+        with patch.object(hf, '지키며_부르기', side_effect=RuntimeError) as 부름, contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / 'p', self.입력[:1])
+            self.assertEqual(부름.call_args.kwargs['여유초'], 300)
+            hf.목소리떼기(self.폴더 / 'q', self.입력[:1], 남에게보내도됨=True)
+            self.assertNotIn('여유초', 부름.call_args.kwargs)
+
+    def test_곡마다_바로_기록하고_잠기면_끝에_다시_적는다(self):                  # core-GA5
+        자리 = self.폴더 / '떼기'
+        self.hf결과 = ['ok', '한도']
+        with patch.object(hf, '_줄서서돌리기', side_effect=RuntimeError('로컬도 죽음')), \
+                contextlib.redirect_stderr(io.StringIO()), self.assertRaises(RuntimeError):
+            hf.목소리떼기(자리, self.입력)
+        self.assertEqual([x['파일'] for x in json.loads((자리 / '떼기기록.json').read_text(encoding='utf-8'))], self.입력[:1])
+        원래, 번 = hf._잠금, []
+
+        def 한번막힘(*a, **k):
+            if a[-1] == '떼기기록.lock':
+                번.append(1)
+                if len(번) == 1:
+                    raise TimeoutError('잠김')
+            return 원래(*a, **k)
+        self.불린space.clear()
+        with patch.object(hf, '_잠금', 한번막힘), contextlib.redirect_stderr(io.StringIO()):
+            hf.목소리떼기(self.폴더 / '떼기2', self.입력[:2])
+        self.assertEqual(len(self.불린space), 2)                           # 기록만 못 했다고 다시 떼지 않는다
+        줄 = json.loads((self.폴더 / '떼기2' / '떼기기록.json').read_text(encoding='utf-8'))
+        self.assertEqual(sorted(x['파일'] for x in 줄), sorted(self.입력[:2]))
+
+    def test_명령줄은_깃발_없이_비공개_있으면_남의_space(self):
+        with contextlib.redirect_stdout(io.StringIO()):
+            hf.main(['목소리떼기', str(self.폴더 / 'a'), self.입력[0]])
+            hf.main(['목소리떼기', str(self.폴더 / 'b'), self.입력[0], '--남에게보내도됨'])
+        self.assertEqual(self.불린space, [hf.비공개떼기space, hf.떼기space])
+        self.assertEqual([x['남에게'] for x in self.불린인자], [False, True])
 
     def test_받아쓰기는_허깅페이스_먼저_남은_것은_로컬_차례는_그대로(self):
         self.hf결과 = ['ok', '한도']
@@ -881,6 +1012,200 @@ class 우리space시험(바탕):
             out = 일([a, 같은것, b, str(a)], self.폴더 / 'o')
             self.assertEqual((len(self.불림), [x['파일'] for x in out['결과']], out['코드']), (2, [str(a), str(b)], 0))
 
+    # ── 기본값 전환(2026-12-04) ──
+    def 긴대화(self, 수=27):
+        return {'segments': [{'start': i, 'end': i + 0.9, 'speaker': 'speaker_0', 'label': '진행자 1', 'text': f'글{i}'} for i in range(수)]}
+
+    def test_영어자막은_시각이_같다(self):
+        오디오, 자막 = self.폴더 / '대화.wav', self.폴더 / '자막'
+        오디오.write_bytes(b'RIFF')
+        묶음들 = []
+
+        def 묻기(질문, **k):
+            글들 = json.loads(질문)
+            묶음들.append(len(글들))
+            return {'답': '```json\n' + json.dumps([f'line {x[1:]}' for x in 글들]) + '\n```', '비용usd': 0.001, '모델': 'm'}
+        srt = '\n'.join(f'{i + 1}\n00:00:{i:02d},017 --> 00:00:{i:02d},903\n[진행자 1] 글{i}\n' for i in range(27))
+        self.답 = self.대화답({**self.긴대화(), 'srt': srt})
+        가짜 = type('m', (), {'묻기': staticmethod(묻기)})
+        with patch.object(hf, '_lib모듈', lambda 이름: 가짜), contextlib.redirect_stderr(io.StringIO()):
+            out = hf.화자분리(오디오, 자막, 화자라벨표시=True, 영어자막=True)
+            둘째 = hf.화자분리(오디오, 자막, 영어자막=True)
+            옆 = hf.화자분리(오디오, 영어자막=True)
+        self.assertEqual(묶음들[:2], [25, 2])
+        self.assertEqual(Path(out['en_srt']), 자막 / 'subtitles-en.srt')
+        self.assertEqual(Path(둘째['en_srt']).name, '대화.subtitles-en.srt')       # 있던 영어 자막을 안 덮는다
+        self.assertEqual(Path(옆['en_srt']), self.폴더 / '대화.subtitles-en.srt')
+        en = Path(out['en_srt']).read_text(encoding='utf-8')
+        시각 = lambda 글: [x for x in 글.splitlines() if '-->' in x]
+        self.assertEqual(시각(en), 시각(Path(out['srt']).read_text(encoding='utf-8')))
+        self.assertIn('[Speaker 1] line 26', en)
+        self.assertEqual(out['영어번역'], {'모델': 'm', '줄수': 27, '비용usd': 0.002})
+        self.assertIn('영어번역', json.loads(Path(out['json']).read_text(encoding='utf-8')))
+
+    def test_영어자막이_실패해도_한국어는_남고_끝_코드_0(self):
+        오디오 = self.폴더 / '대화.wav'
+        오디오.write_bytes(b'RIFF')
+        for i, 일 in enumerate((추론.추론한도초과('한도'), SystemExit('토큰 없음'), OSError('망'), '["하나"]', '배열 아님', '["a", ""]')):
+            def 묻기(*a, **k):
+                if isinstance(일, str):
+                    return {'답': 일}
+                raise 일
+            self.답 = self.대화답(self.긴대화(2))
+            err = io.StringIO()
+            with patch.object(hf, '_lib모듈', lambda 이름: type('m', (), {'묻기': staticmethod(묻기)})), \
+                    contextlib.redirect_stderr(err), contextlib.redirect_stdout(io.StringIO()) as 밖:
+                self.assertEqual(hf.main(['화자분리', str(오디오), '--출력폴더', str(self.폴더 / f'o{i}'), '--영어자막', '--json']), 0)
+            out = json.loads(밖.getvalue())
+            self.assertIn('영어번역오류', out)
+            self.assertNotIn('en_srt', out)
+            self.assertIn('영어 자막', err.getvalue())
+            self.assertIn('글1', Path(out['srt']).read_text(encoding='utf-8'))
+            self.assertEqual(list((self.폴더 / f'o{i}').glob('*en*')), [])
+
+    def test_개인경로와_꺼짐이면_화자분리도_번역도_누끼도_안_보낸다(self):
+        오디오, 사진 = self.폴더 / '학생_대화.wav', self.그림('유호.png')
+        오디오.write_bytes(b'RIFF')
+        로컬 = [{'start': 0.0, 'end': 2.0, 'speaker': 'host_shared', 'text': '로컬 글'}]
+
+        def 가짜로컬(입력, 출력, *a):
+            Path(출력).write_bytes(b'local')
+            return {'엔진': '로컬'}
+        with patch.object(hf, '_로컬자막받아쓰기', lambda *a, **k: 로컬), patch.object(hf, '_로컬누끼', 가짜로컬), \
+                patch.object(hf, '_AI누끼모듈', lambda: type('m', (), {'세션': staticmethod(lambda: 's')})), \
+                patch.object(hf, '_lib모듈', side_effect=AssertionError('추론을 부르면 안 된다')), contextlib.redirect_stderr(io.StringIO()):
+            out = hf.화자분리(오디오, self.폴더 / 'o', 영어자막=True)
+            self.assertIn('PermissionError', out['영어번역오류'])
+            self.assertEqual(hf.누끼([사진], self.폴더 / 'o')['코드'], 0)
+            보통 = self.폴더 / '대화.wav'
+            보통.write_bytes(b'RIFF')
+            with patch.dict(os.environ, {'SYNK_HF_DISABLE': 'on'}):
+                self.assertEqual(hf.화자분리(보통, self.폴더 / 'o', 영어자막=True)['로컬로간까닭'], 'SYNK_HF_DISABLE')
+                hf.누끼([self.그림('물건.png')], self.폴더 / 'o')
+                out = hf.업스케일([self.그림('물건.png')], self.폴더 / 'o')
+        self.assertEqual((out['코드'], out['결과'][0]['출력'], self.불림), (2, None, []))
+
+    # ── 교차 검수 통합 패치(2026-12-04) ──
+    def test_같은_파일을_고객_링크로도_주면_차례와_상관없이_로컬(self):            # core-GA1
+        import subprocess
+        진짜, 링크 = self.폴더 / '진짜', self.폴더 / '고객'
+        진짜.mkdir()
+        if os.name == 'nt':
+            subprocess.run(['cmd', '/c', 'mklink', '/J', str(링크), str(진짜)], check=True, capture_output=True)
+        else:
+            링크.symlink_to(진짜, target_is_directory=True)
+        로컬 = []
+
+        def 가짜로컬(입력, 출력, *a):
+            로컬.append(Path(입력).name)
+            Path(출력).write_bytes(b'local')
+            return {'엔진': '로컬'}
+        try:
+            그림 = self.그림('진짜/portrait.png')
+            with patch.object(hf, '_로컬누끼', 가짜로컬), contextlib.redirect_stderr(io.StringIO()), \
+                    patch.object(hf, '_AI누끼모듈', lambda: type('m', (), {'세션': staticmethod(lambda: 's')})):
+                for 차례 in ([그림, 링크 / 'portrait.png'], [링크 / 'portrait.png', 그림]):
+                    self.assertEqual(hf.누끼(차례, self.폴더 / 'o')['코드'], 0)
+                    self.assertEqual(hf.업스케일(차례, self.폴더 / 'o')['코드'], 2)
+            self.assertEqual((self.불림, 로컬), ([], ['portrait.png'] * 2))
+        finally:
+            링크.rmdir() if os.name == 'nt' else 링크.unlink()
+
+    def test_업스케일은_개인_경로를_안_보낸다(self):
+        self.답 = lambda 받을곳, api: (받을곳 / 'c.png').write_bytes(b'png') and str(받을곳 / 'c.png')
+        유호, 물건 = self.그림('유호.png'), self.그림('물건.png')
+        out = hf.업스케일([유호, 물건], self.폴더 / 'o')
+        self.assertEqual((out['코드'], len(self.불림)), (2, 1))
+        self.assertEqual(out['결과'][0]['엔진'], '안 함: 실존 인물 · 학생 · 고객 경로는 밖으로 보내지 않는다')
+        self.assertIsNone(out['결과'][0]['출력'])
+        self.assertTrue(out['결과'][1]['출력'])
+
+    def test_언어_auto는_로컬에_None으로(self):                                # core-GA4
+        오디오, 받은 = self.폴더 / '학생.wav', []
+        오디오.write_bytes(b'RIFF')
+        조각 = type('s', (), {'start': 0.0, 'end': 1.0, 'text': '글'})
+        모델 = type('m', (), {'transcribe': lambda self, f, language=None, beam_size=5: 받은.append(language) or ([조각], None)})()
+        장치 = type('d', (), {'모델열기': staticmethod(lambda *a, **k: (모델, 'CPU')), '놓기': staticmethod(lambda: None)})
+        with patch.object(hf, '_받아쓰기장치', lambda: 장치), contextlib.redirect_stderr(io.StringIO()), \
+                contextlib.redirect_stdout(io.StringIO()):
+            for 언어 in ('auto', 'AUTO', '', 'ko'):
+                self.assertEqual(hf.main(['화자분리', str(오디오), '--출력폴더', str(self.폴더 / f'o{언어}'), '--언어', 언어]), 0)
+        self.assertEqual((받은, self.불림), ([None, None, None, 'ko'], []))
+
+    def 추론답(self, 답):
+        def 묻기(질문, **k):
+            if isinstance(답, BaseException):
+                raise 답
+            return {'답': json.dumps([답] * len(json.loads(질문))), '비용usd': 0.0, '모델': 'm'}
+        return patch.object(hf, '_lib모듈', lambda 이름: type('m', (), {'묻기': staticmethod(묻기)}))
+
+    def test_덮어쓰기인데_번역을_못_하면_옛_영어_자막을_지운다(self):              # core-GA3
+        오디오 = self.폴더 / '대화.wav'
+        오디오.write_bytes(b'RIFF')
+        로컬 = patch.object(hf, '_로컬자막받아쓰기', lambda *a, **k: [{'start': 0, 'end': 1, 'speaker': 'x', 'text': '글'}])
+        for 자막, 이름 in ((self.폴더 / '자막', 'subtitles-en.srt'), (None, '대화.subtitles-en.srt')):
+            en = (자막 or self.폴더) / 이름
+            for 답, 조각, 덧 in ((OSError('망'), self.한조각(), {}), ('x', {'segments': []}, {}), ('x', self.한조각(), {'로컬만': True})):
+                en.parent.mkdir(exist_ok=True)
+                en.write_text('옛 영어', encoding='utf-8')
+                self.답 = self.대화답(조각)
+                with self.추론답(답), 로컬, contextlib.redirect_stderr(io.StringIO()):
+                    out = hf.화자분리(오디오, 자막, 덮어쓰기=True, 영어자막=True, **덧)
+                self.assertFalse(en.exists())
+                self.assertTrue(Path(out['srt']).exists())
+            en.write_text('옛 영어', encoding='utf-8')
+            self.답 = self.대화답(self.한조각())
+            with self.추론답(OSError('망')), contextlib.redirect_stderr(io.StringIO()):
+                hf.화자분리(오디오, 자막, 영어자막=True)                             # 덮어쓰기가 아니면 그대로
+                self.assertEqual(en.read_text(encoding='utf-8'), '옛 영어')
+            with self.추론답('new'), contextlib.redirect_stderr(io.StringIO()):
+                hf.화자분리(오디오, 자막, 덮어쓰기=True, 영어자막=True)
+                self.assertIn('new', en.read_text(encoding='utf-8'))
+                hf.화자분리(오디오, 자막, 언어='en', 덮어쓰기=True, 영어자막=True)      # 영어 소리의 원문 자막은 지우지 않는다
+                self.assertIn('안녕', en.read_text(encoding='utf-8'))
+
+    def test_로컬만이면_영어자막도_밖으로_안_보낸다(self):
+        오디오 = self.폴더 / '대화.wav'
+        오디오.write_bytes(b'RIFF')
+        로컬 = [{'start': 0.0, 'end': 2.0, 'speaker': 'host_shared', 'text': '로컬 글'}]
+        with patch.object(hf, '_로컬자막받아쓰기', lambda *a, **k: 로컬), contextlib.redirect_stderr(io.StringIO()), \
+                patch.object(hf, '_lib모듈', side_effect=AssertionError('추론을 부르면 안 된다')):
+            out = hf.화자분리(오디오, self.폴더 / 'o', 로컬만=True, 영어자막=True)
+        self.assertEqual(out['영어번역오류'], '--로컬만에서는 외부 번역을 보내지 않는다')
+        self.assertEqual(json.loads(Path(out['json']).read_text(encoding='utf-8'))['영어번역오류'], out['영어번역오류'])
+        self.assertNotIn('en_srt', out)
+
+    def test_있는지_본_뒤_남이_먼저_만들어도_안_덮는다(self):                     # core-GA2
+        오디오, 자막 = self.폴더 / '대화.wav', self.폴더 / '자막'
+        오디오.write_bytes(b'RIFF')
+        자막.mkdir()
+        남것 = ['subtitles-ko.srt', '대화.subtitles-ko.srt', '대화.diarize.json', 'subtitles-en.srt', '대화.subtitles-en.srt']
+        for 이름 in 남것:
+            (자막 / 이름).write_text('남의 것', encoding='utf-8')
+        self.답 = self.대화답(self.한조각())
+        with patch.object(hf.os.path, 'lexists', lambda p: False), self.추론답('mine'), contextlib.redirect_stderr(io.StringIO()):
+            out = hf.화자분리(오디오, 자막, 영어자막=True)                           # 확인할 때는 없던 것으로 보인다
+        self.assertEqual([Path(out[k]).name for k in ('srt', 'json', 'en_srt')],
+                         ['대화.subtitles-ko_2.srt', '대화.diarize_2.json', '대화.subtitles-en_2.srt'])
+        for 이름 in 남것:
+            self.assertEqual((자막 / 이름).read_text(encoding='utf-8'), '남의 것')
+        self.assertIn('mine', Path(out['en_srt']).read_text(encoding='utf-8'))
+
+    def test_고유열기쓰기는_여럿이_겨뤄도_하나씩(self):
+        import threading
+        나온것 = []
+        일꾼들 = [threading.Thread(target=lambda i=i: 나온것.append((hf._고유열기쓰기(self.폴더, '자막', '.srt', f'{i}\n'), i))) for i in range(12)]
+        for x in 일꾼들:
+            x.start()
+        for x in 일꾼들:
+            x.join()
+        self.assertEqual({p.name for p, _ in 나온것}, {'자막.srt', *(f'자막_{n}.srt' for n in range(2, 13))})
+        for p, i in 나온것:
+            self.assertEqual(p.read_bytes(), f'{i}{os.linesep}'.encode())
+
+    def test_개인자료_낱말은_노래검수와_같다(self):
+        self.assertEqual(hf.개인자료낱말, 노래.PRIVATE_WORDS)
+
     def test_추론_보관_명령은_그_도구로_넘긴다(self):
         with patch.object(추론, 'main', lambda argv: 7), patch.object(보관, 'main', lambda argv: 8), \
                 patch.dict(sys.modules, {'허깅페이스추론': 추론, '허깅페이스보관': 보관}):
@@ -911,6 +1236,8 @@ class AI누끼시험(unittest.TestCase):                                  # CA12
         받은 = []
 
         class 가짜hf:
+            개인경로인가 = staticmethod(hf.개인경로인가)
+
             @staticmethod
             def _누끼space한장(입력, 출력, 해상도=2048, 메모=''):
                 받은.append(해상도)
@@ -922,6 +1249,204 @@ class AI누끼시험(unittest.TestCase):                                  # CA12
                 self.assertEqual(받은[-1], 해상도)
                 with Image.open(출력) as im:
                     self.assertEqual(im.size, 크기)
+
+
+class AI누끼기본값시험(unittest.TestCase):
+    def setUp(self):
+        from PIL import Image
+        self.Image = Image
+        self.누 = 누 = _모듈('AI누끼기본판', REPO / 'tools' / 'AI누끼.py')
+        self.temp = tempfile.TemporaryDirectory()
+        self.폴더 = Path(self.temp.name)
+        self.보냄, self.로컬, self.실패, self.크기 = [], [], None, None
+        시험 = self
+
+        class 가짜hf:
+            개인경로인가 = staticmethod(hf.개인경로인가)
+
+            @staticmethod
+            def _누끼space한장(입력, 출력, 해상도=2048, 메모=''):
+                시험.보냄.append(입력)
+                if 시험.실패:
+                    raise 시험.실패
+                with Image.open(입력) as im:
+                    크기 = 시험.크기 or im.size
+                Image.new('RGBA', 크기, (1, 2, 3, 255)).save(출력)
+
+        def 로컬걷기(im, 세션값, 긴변=0):
+            시험.로컬.append((im.size, 세션값))
+            return Image.new('RGBA', im.size, (9, 9, 9, 255))
+        self.p = [patch.object(누, '_허깅페이스모듈', lambda: 가짜hf), patch.object(누, '로컬걷기', 로컬걷기),
+                  patch.object(누, '세션', lambda: '새세션'), patch.dict(os.environ, {'SYNK_HF_DISABLE': ''}),
+                  patch.object(sys, 'argv', ['x']), contextlib.redirect_stderr(io.StringIO()), contextlib.redirect_stdout(io.StringIO())]
+        for p in self.p:
+            p.__enter__()
+        self.원본 = self.폴더 / '물건.png'
+        Image.new('RGB', (40, 30), (5, 5, 5)).save(self.원본)
+
+    def tearDown(self):
+        for p in reversed(self.p):
+            p.__exit__(None, None, None)
+        self.temp.cleanup()
+
+    def 명령(self, *덧, 원본=None):
+        self.보냄.clear()
+        self.로컬.clear()
+        with patch.object(sys, 'argv', ['AI누끼.py', str(원본 or self.원본), *덧]):
+            self.누.main()
+        return len(self.보냄), len(self.로컬)
+
+    def test_명령줄은_기본이_space_실패면_로컬(self):
+        self.assertEqual(self.명령(), (1, 0))
+        self.assertEqual(self.명령('--허깅페이스'), (1, 0))
+        self.assertEqual(self.명령('--로컬만'), (0, 1))
+        self.assertEqual(self.명령('--로컬만', '--허깅페이스'), (0, 1))
+        for 값 in ('1', 'true', 'YES', 'on'):
+            with patch.dict(os.environ, {'SYNK_HF_DISABLE': 값}):
+                self.assertEqual(self.명령(), (0, 1))
+        for 오류 in (hf.한도모자람('몫'), SystemExit('로그인 없음'), RuntimeError('x')):
+            self.실패 = 오류
+            self.assertEqual(self.명령(), (1, 1))
+        self.실패 = None
+        유호 = self.폴더 / '유호.png'
+        self.Image.new('RGB', (4, 4)).save(유호)
+        self.assertEqual(self.명령(원본=유호), (0, 1))
+
+    def test_걷기는_기본이_space_실패면_로컬(self):
+        im = self.Image.open(self.원본)
+        self.addCleanup(im.close)
+        im.load()
+        out = self.누.걷기(im)
+        self.assertEqual((out.mode, out.size, len(self.보냄), self.로컬), ('RGBA', (40, 30), 1, []))
+        self.assertEqual(self.누.걷기(im, 's', 20).size, (20, 15))
+        self.assertEqual(im.size, (40, 30))                      # 넘긴 그림은 그대로
+        self.누.걷기(im, 's', 허깅페이스=False)
+        with patch.dict(os.environ, {'SYNK_HF_DISABLE': '1'}):
+            self.누.걷기(im)
+        self.assertEqual((len(self.보냄), self.로컬), (2, [((40, 30), 's'), ((40, 30), '새세션')]))
+        self.크기 = (7, 7)                                         # 크기가 다른 답은 쓰지 않는다
+        self.assertEqual(self.누.걷기(im, 's').size, (40, 30))
+        self.크기, self.실패 = None, hf.한도모자람('몫')
+        전 = len(self.보냄)
+        for _ in range(4):
+            self.누.걷기(im, 's')
+        self.assertEqual(len(self.보냄) - 전, 2)                    # 두 번 잇달아 실패하면 더 안 부른다
+
+    def test_걷기는_개인_그림을_안_보낸다(self):
+        유호 = self.폴더 / '유호.png'
+        self.Image.new('RGB', (4, 4)).save(유호)
+        with self.Image.open(유호) as im:
+            for _ in range(3):
+                self.누.걷기(im, 's')
+        with patch.object(sys, 'argv', ['도구.py', '학생/사진.png']):
+            self.누.걷기(self.Image.new('RGB', (4, 4)), 's', 허깅페이스=True)
+        self.assertEqual((self.보냄, len(self.로컬)), ([], 4))
+        self.누.걷기(self.Image.new('RGB', (4, 4)), 's', 허깅페이스=True)             # 일부러 안 보낸 것은 실패로 안 센다
+        self.assertEqual(len(self.보냄), 1)
+
+    def test_경로를_모르는_그림은_기본이_로컬(self):                          # new-GA1 · CA1
+        유호 = self.폴더 / '유호.png'
+        self.Image.new('RGB', (4, 4)).save(유호)
+        with self.Image.open(유호) as im:
+            self.누.걷기(im.convert('RGB'), 's')
+            self.누.걷기(im.crop((0, 0, 2, 2)), 's')
+            self.누.걷기(im.convert('RGB'), 's', 원본경로=유호)
+            self.누.걷기(im.convert('RGB'), 's', 허깅페이스=True, 원본경로=유호)
+            self.누.걷기(im, 's', 원본경로=self.원본)                          # 둘 중 하나라도 개인 경로면 막는다
+        with self.Image.open(self.원본) as im:
+            self.누.걷기(im.convert('RGB'), 's')
+            self.누.걷기(im.convert('RGB'), 's', 원본경로=self.폴더 / '없음.png')
+            self.assertEqual((self.보냄, len(self.로컬)), ([], 7))
+            self.누.걷기(im.convert('RGB'), 's', 원본경로=self.원본)
+            self.누.걷기(im.convert('RGB'), 's', 허깅페이스=True)
+        self.assertEqual((len(self.보냄), len(self.로컬)), (2, 7))
+
+    def test_임시_폴더나_png_저장이_죽어도_로컬(self):                          # new-GA7
+        with self.Image.open(self.원본) as im:
+            for 오류 in (OSError(28, '가득 참'), PermissionError('권한'), SystemExit('x')):
+                with patch.object(self.누.tempfile, 'TemporaryDirectory', side_effect=오류):
+                    self.assertEqual(self.누.걷기(im, 's').size, (40, 30))
+            with patch.object(self.Image.Image, 'save', side_effect=OSError(28, '가득 참')):
+                self.assertEqual(self.누.걷기(im, 's').size, (40, 30))
+            self.assertEqual((self.보냄, len(self.로컬)), ([], 4))
+            with patch.object(self.누.tempfile, 'TemporaryDirectory', side_effect=KeyboardInterrupt), self.assertRaises(KeyboardInterrupt):
+                self.누.걷기(im, 's')
+
+    def test_로컬누끼는_로컬걷기만_불러_되돌지_않는다(self):
+        with patch.object(hf, '_AI누끼모듈', lambda: self.누), patch.object(self.누, '걷기', side_effect=AssertionError('되돌았다')):
+            self.assertIn('로컬', hf._로컬누끼(self.원본, self.폴더 / 'o.png')['엔진'])
+        self.assertEqual((self.보냄, len(self.로컬)), ([], 1))
+
+
+class 보컬분리앱시험(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.앱 = _모듈('synk_audio_diarize_app', REPO / 'tools' / 'hf-spaces' / 'synk-audio-diarize' / 'app.py')
+        cls.np = cls.앱.np
+
+    def 나누기(self, 소리, 수=None):
+        길이들 = []
+
+        def run(조각):
+            길이들.append(조각.shape)
+            return self.np.stack([조각, 조각 * 0.5])
+        return self.앱.separate_chunks(소리, run, sr=100), 길이들
+
+    def test_이은_자리가_튀지_않고_길이가_같다(self):
+        np = self.np
+        for n in (1, 99, 999, 1000, 1001, 1900, 1901, 2345, 2800, 2801):      # 조각 1000 · 겹침 100
+            소리 = np.random.default_rng(n).normal(0, 0.2, (2, n)).astype('float32')
+            out, 길이들 = self.나누기(소리)
+            self.assertEqual(out.shape, (2, 2, n))
+            np.testing.assert_allclose(out[0], 소리, atol=1e-5)
+            self.assertEqual(set(길이들), {(2, 1000)})
+            self.assertEqual(len(길이들), 1 if n <= 1000 else 1 + -(-(n - 1000) // 900))
+
+    def test_무음과_일정한_신호와_좌우_반대(self):
+        np = self.np
+        for 값 in (np.zeros((2, 2500)), np.full((2, 2500), 0.25), np.array([[0.3], [-0.3]]) * np.sin(np.arange(2500))):
+            out, _ = self.나누기(값.astype('float32'))
+            self.assertTrue(np.isfinite(out).all())
+            np.testing.assert_allclose(out[0], 값, atol=1e-5)
+
+    def test_겹친_곳은_선형으로_섞인다(self):
+        np, 번 = self.np, iter(range(9))
+        소리 = np.tile(np.array([1.0, -1.0], 'float32'), (2, 950))           # 평균 0 · 표준편차 1
+        out = self.앱.separate_chunks(소리, lambda c: np.full((1, 2, 1000), next(번), 'float32'), sr=100)[0, 0]
+        np.testing.assert_allclose(out[:900], 0, atol=1e-6)
+        np.testing.assert_allclose(out[900:1000], np.arange(1, 101) / 101, atol=1e-5)
+        np.testing.assert_allclose(out[1000:], 1, atol=1e-6)
+
+    def test_잘못된_모양은_막는다(self):
+        np = self.np
+        for 소리 in (np.zeros((2, 0)), np.zeros(5), np.zeros((1, 5))):
+            with self.assertRaises(ValueError):
+                self.나누기(소리)
+        with self.assertRaises(ValueError):
+            self.앱.separate_chunks(np.zeros((2, 5)), lambda c: c, sr=100)
+
+    def test_예상_시간은_도구와_같다(self):
+        for 길이 in (None, 10.0, 43.0, 100.0, 333.3, 600.0):
+            with patch.object(self.앱, 'probe_duration_sec', lambda p: 길이):
+                self.assertEqual(self.앱._calc_sep_duration('a.wav', None), hf.떼기예상초(길이))
+        self.assertEqual(self.앱._calc_sep_duration(None), 120)
+        self.assertEqual(self.앱.MAX_SEP_SEC, hf.비공개떼기최대초)
+
+    def test_푼_소리는_스테레오이고_긴_곡은_막는다(self):
+        import shutil
+        import wave
+        if not shutil.which('ffmpeg'):
+            self.skipTest('ffmpeg 없음')
+        with tempfile.TemporaryDirectory() as d:
+            p = Path(d) / 'a.wav'
+            with wave.open(str(p), 'wb') as w:
+                w.setnchannels(1); w.setsampwidth(2); w.setframerate(22050)
+                w.writeframes(b'\x00\x10' * 22050 * 3)
+            소리 = self.앱.decode_stereo_audio(str(p))
+            self.assertEqual((소리.shape[0], 소리.dtype.name), (2, 'float32'))
+            self.assertAlmostEqual(소리.shape[1] / 44100, 3, places=1)
+            with self.assertRaises(ValueError):
+                self.앱.decode_stereo_audio(str(p), max_sec=1)
 
 
 # ── 허깅페이스추론.py ─────────────────────────────────────────────────────
@@ -1905,9 +2430,18 @@ class 노래검수떼기시험(unittest.TestCase):
         self.assertEqual(self.hf불림[0][0], [self.곡[1]])
 
     # ── 교차 검수 지적(2026-12-04) ──
-    def test_허락이_없으면_밖으로_안_보낸다(self):                          # GA1 · CA14
+    def test_깃발이_없으면_비공개_space를_먼저_부른다(self):
         노래.separate(self.out, self.곡)
-        self.assertEqual((self.hf불림, self.로컬불림), ([], [self.곡]))
+        self.assertEqual((self.hf불림, self.로컬불림), ([(self.곡, False, '노래검수')], []))
+
+    def test_비공개_space가_죽거나_무음이면_로컬(self):
+        self.hf오류 = RuntimeError('Space')
+        with contextlib.redirect_stderr(io.StringIO()):
+            노래.separate(self.out, self.곡)
+            self.assertEqual(self.로컬불림, [self.곡])
+            self.hf오류, self.피크 = None, {'나_목소리.wav': -35.0, '나_바탕.wav': -6.0}
+            노래.separate(self.폴더 / '떼기2', self.곡)
+        self.assertEqual(self.로컬불림[1:], [[self.곡[1]]])
 
     def test_사람_소리로_보이는_곡은_허락해도_로컬(self):                     # GA1 · CA14
         for 낱말 in ('yuho', '유호', '학생', 'Student', '고객', 'customer', '녹음', '실사', '실존 인물'):
@@ -1915,9 +2449,10 @@ class 노래검수떼기시험(unittest.TestCase):
             p.parent.mkdir()
             p.write_bytes(b'ID3')
             self.곡 = [str(p)]
-            with contextlib.redirect_stderr(io.StringIO()):
-                노래.separate(self.폴더 / f'떼기-{len(self.로컬불림)}', self.곡, allow_external=True)
-            self.assertEqual(self.로컬불림[-1], self.곡)
+            for 허락 in (True, False):
+                with contextlib.redirect_stderr(io.StringIO()):
+                    노래.separate(self.폴더 / f'떼기-{len(self.로컬불림)}', self.곡, allow_external=허락)
+                self.assertEqual(self.로컬불림[-1], self.곡)
         self.assertEqual(self.hf불림, [])
 
     def test_명령줄_깃발만_허락이고_환경_변수는_아니다(self):                  # GA1 · GB1
@@ -1943,6 +2478,27 @@ class 노래검수떼기시험(unittest.TestCase):
         self.assertEqual((self.out / '나_바탕.wav').read_bytes(), b'local-b')
         노래.separate(self.out, self.곡)                                  # 로컬로 고친 곡은 다시 안 뗀다
         self.assertEqual(len(self.로컬불림), 2)
+
+    def test_떼다_죽어도_로컬_곡에_space_엔진을_안_적는다(self):                 # core-GA5
+        def 죽는떼기(출력폴더, 입력들, **k):                                   # 가 = Space(바로 기록) · 나 = 로컬(기록 전에 잠금 초과)
+            for x in 입력들:
+                for 갈래 in ('목소리', '바탕'):
+                    (Path(출력폴더) / f'{Path(x).stem}_{갈래}.wav').write_bytes(b'x')
+            (Path(출력폴더) / '떼기기록.json').write_text(json.dumps([{'파일': 입력들[0], '엔진': '허깅페이스 S'}]), encoding='utf-8')
+            raise TimeoutError('떼기기록.lock')
+        가짜 = type('m', (), {'목소리떼기': staticmethod(죽는떼기)})
+        for 허락 in (False, True):
+            자리 = self.폴더 / f'떼기{허락}'
+            with patch.object(노래, '_hf_module', lambda: 가짜), contextlib.redirect_stderr(io.StringIO()):
+                노래.separate(자리, self.곡, allow_external=허락)
+            self.assertEqual(노래.separation_engine(자리 / '가_목소리.wav'), '허깅페이스 S')
+            self.assertIsNone(노래.separation_engine(자리 / '나_목소리.wav'))
+            self.assertEqual(len(노래._engine_rows(자리)), 1)
+        self.assertEqual(self.로컬불림, [])
+        self.피크 = {'나_목소리.wav': -35.0, '나_바탕.wav': -6.0}              # 엔진을 모르는 곡도 목소리가 비었으면 로컬로
+        with patch.object(노래, '_hf_module', lambda: 가짜), contextlib.redirect_stderr(io.StringIO()):
+            노래.separate(self.폴더 / '떼기3', self.곡)
+        self.assertEqual(self.로컬불림, [[self.곡[1]]])
 
     # ── 2차 교차 검수(2026-12-04) ──
     def test_바꾸다_실패하면_두_파일_모두_옛_것으로(self):                      # GB9

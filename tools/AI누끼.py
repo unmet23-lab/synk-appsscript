@@ -22,14 +22,18 @@
      ⇒ **마스코트 굽기의 뒤처리는 이 도구가 기본이다.** 흰배경걷기는 어두운 몸(까몽)에만 쓴다.
 
 사용:
-  python tools/AI누끼.py <원본.png> [--출력 <경로>] [--크기 4096] [--허깅페이스]
-  --허깅페이스: 우리 비공개 Space q121235/synk-media-studio(BiRefNet_HR)를 먼저 부르고, 몫 밖 · 실패면 아래 rembg로 저절로 넘어간다
-               (12-04 — 기본은 예전 그대로 로컬 rembg만. 한도는 tools/허깅페이스.py가 지킨다).
-  (모듈로) from AI누끼 import 세션, 걷기 ; im = 걷기(PIL이미지, 세션())
+  python tools/AI누끼.py <원본.png> [--출력 <경로>] [--크기 4096] [--로컬만]
+  기본: 우리 비공개 Space q121235/synk-media-studio(BiRefNet_HR)를 먼저 부르고, 몫 밖 · 멈춤 · 실패면 로컬 rembg로 저절로 넘어간다
+        (2026-12-04 — 한도는 tools/허깅페이스.py가 지킨다). 경로에 유호님 · 실존 인물 · 학생 · 고객 낱말이 있으면 처음부터 로컬이다.
+  --로컬만 또는 SYNK_HF_DISABLE=1: 로컬 rembg만. --허깅페이스: 옛 호출을 위해 받기만 한다(이미 기본값).
+  (모듈로) from AI누끼 import 세션, 걷기 ; im = 걷기(PIL이미지, 세션())   # 기본은 위와 같다. 허깅페이스=False면 로컬만
+           걷기는 원본 파일 경로를 알 때만 Space로 보낸다(convert · crop 뒤에는 경로가 사라지므로 원본경로=를 준다). 모르면 로컬이다.
+           로컬걷기(PIL이미지, 세션())는 늘 로컬 rembg만 쓴다.
 """
 import argparse
 import os
 import sys
+import tempfile
 
 try:
     from PIL import Image
@@ -48,14 +52,50 @@ def 세션():
     return new_session(모델이름)
 
 
-def 걷기(im, 세션값, 긴변=0):
-    """PIL 이미지 → RGBA. 긴변>0 이면 그 크기로 줄여 돌린다(0 = 원본 그대로)."""
+def 로컬걷기(im, 세션값, 긴변=0):
+    """로컬 rembg만. PIL 이미지 → RGBA. 긴변>0 이면 그 크기로 줄여 돌린다(0 = 원본 그대로)."""
     from rembg import remove
     im = im.convert('RGB')
     if 긴변 and max(im.size) > 긴변:
         im = im.copy()
         im.thumbnail((긴변, 긴변), Image.LANCZOS)
     return remove(im, session=세션값)
+
+
+def _꺼짐():
+    return str(os.environ.get('SYNK_HF_DISABLE', '')).strip().lower() not in ('', '0', 'false', 'no', 'off')
+
+
+_쉼 = {'잇단실패': 0}     # 그림 여러 장을 차례로 걷을 때 Space가 두 번 잇달아 실패하면, 이 실행에서는 더 부르지 않는다
+
+
+def 걷기(im, 세션값=None, 긴변=0, 허깅페이스=None, 원본경로=None):
+    """PIL 이미지 → RGBA. 우리 비공개 Space를 먼저 부르고, 못 하면 로컬 rembg. 허깅페이스=False거나 SYNK_HF_DISABLE이면 로컬만.
+    기본값은 실제 원본 파일 경로(원본경로 또는 im.filename)를 알 때만 보낸다. 경로를 모르면 개인 자료인지 볼 수 없어 로컬이다.
+    허깅페이스=True면 경로를 몰라도 보낸다(경로나 명령줄에 개인 자료 낱말이 있으면 막는다)."""
+    경로들 = [x for x in (원본경로, getattr(im, 'filename', None)) if x]
+    보내기 = 허깅페이스 or (허깅페이스 is None and any(os.path.isfile(x) for x in 경로들))
+    if 보내기 and not _꺼짐() and _쉼['잇단실패'] < 2:
+        out = None
+        try:
+            with tempfile.TemporaryDirectory() as 임시:
+                보낼것 = im.convert('RGB')
+                if 긴변 and max(보낼것.size) > 긴변:
+                    보낼것.thumbnail((긴변, 긴변), Image.LANCZOS)
+                입력 = os.path.join(임시, '입력.png')
+                보낼것.save(입력)
+                받음 = 허깅페이스로걷기(입력, os.path.join(임시, '출력.png'), 긴변, 원본=[*경로들, *sys.argv[1:]])
+                if 받음 is not None and 받음.size != 보낼것.size:      # 부르는 쪽이 원본과 화소를 맞대어 쓴다
+                    print(f'허깅페이스 누끼 크기가 다르다({받음.size} ≠ {보낼것.size}) — 로컬 rembg로', file=sys.stderr)
+                else:
+                    out = 받음
+        except BaseException as e:  # noqa: BLE001 — 임시 폴더 · PNG 저장 실패(디스크 · 권한)도 로컬로
+            if isinstance(e, KeyboardInterrupt):
+                raise
+            print(f'허깅페이스 누끼 임시 파일 오류: {type(e).__name__}: {str(e)[:200]}', file=sys.stderr)
+        if out is not None:
+            return out
+    return 로컬걷기(im, 세션값 or 세션(), 긴변)
 
 
 def _허깅페이스모듈():
@@ -72,20 +112,27 @@ def _허깅페이스모듈():
     return sys.modules['허깅페이스']
 
 
-def 허깅페이스로걷기(입력, 출력, 긴변=0):
-    """우리 비공개 미디어 Space(/remove_bg)로 한 장. 되면 RGBA 이미지, 몫 밖 · 실패면 None(까닭은 stderr)."""
+def 허깅페이스로걷기(입력, 출력, 긴변=0, 원본=None):
+    """우리 비공개 미디어 Space(/remove_bg)로 한 장. 되면 RGBA 이미지, 개인 자료 · 몫 밖 · 실패면 None(까닭은 stderr).
+    원본 = 개인 자료인지 볼 경로(하나 또는 여럿). 안 주면 입력 경로를 본다."""
     try:
         hf = _허깅페이스모듈()
+        볼것 = [원본 or 입력] if 원본 is None or isinstance(원본, (str, os.PathLike)) else 원본
+        if any(hf.개인경로인가(x) for x in 볼것):
+            print('유호님 · 실존 인물 · 학생 · 고객 낱말이 있는 경로라 밖으로 보내지 않고 로컬 rembg로', file=sys.stderr)
+            return None
         hf._누끼space한장(입력, 출력, 해상도=1024 if (긴변 and 긴변 <= 1024) else 2048, 메모=f'AI누끼 {os.path.basename(입력)}')
         with Image.open(출력) as 원본:
             out = 원본.convert('RGBA')
         if 긴변 > 0 and max(out.size) > 긴변:      # Space는 처리 해상도만 받고 원본 크기로 돌려준다 — --크기는 여기서 지킨다
             out.thumbnail((긴변, 긴변), Image.LANCZOS)
             out.save(출력)
+        _쉼['잇단실패'] = 0
         return out
     except BaseException as e:  # noqa: BLE001 — 한도 · 멈춤 · Space 실패 · 로그인 없음 모두 로컬로
         if isinstance(e, KeyboardInterrupt):
             raise
+        _쉼['잇단실패'] += 1
         print(f'허깅페이스 누끼 못 함 — 로컬 rembg로: {type(e).__name__}: {str(e)[:200]}', file=sys.stderr)
         return None
 
@@ -95,13 +142,14 @@ def main():
     ap.add_argument('입력')
     ap.add_argument('--출력', help='기본 = <이름>_누끼.png')
     ap.add_argument('--크기', type=int, default=0, help='긴 변 최대(px). 0 = 원본 그대로')
-    ap.add_argument('--허깅페이스', action='store_true', help='우리 비공개 Space BiRefNet_HR 먼저, 몫 밖 · 실패면 로컬 rembg')
+    ap.add_argument('--허깅페이스', action='store_true', help='옛 호출을 위해 받기만 한다(이미 기본값)')
+    ap.add_argument('--로컬만', action='store_true', help='허깅페이스를 건너뛰고 로컬 rembg만')
     a = ap.parse_args()
     출력 = a.출력 or (a.입력[:-4] + '_누끼.png')
-    out = 허깅페이스로걷기(a.입력, 출력, a.크기) if a.허깅페이스 else None
+    out = None if a.로컬만 or _꺼짐() else 허깅페이스로걷기(a.입력, 출력, a.크기)
     if out is None:
         s = 세션()
-        out = 걷기(Image.open(a.입력), s, a.크기)
+        out = 로컬걷기(Image.open(a.입력), s, a.크기)
     out.save(출력)
     import numpy as np
     물건몫 = (np.asarray(out.getchannel('A')) > 128).mean() * 100
