@@ -1,5 +1,12 @@
 # 회사 워크스페이스와 고객 상담의 상시 서버 운영
 
+<a id="primary-upgrade-20261204"></a>
+## 주 서버 `synk-company-1` 전용 2코어 8GB 증설과 32코어 격리 시험 환경(12-04)
+
+12월 4일 04시 26분(KST), 유호님 승인으로 회사 주 서버 `synk-company-1`(`synk-bake-unmet27`, `asia-northeast3-a`)을 `e2-medium`(공유 2 vCPU · 4GB RAM · 스왑 0)에서 `e2-standard-2`(전용 2 vCPU · 8GB RAM + 2GB `/swapfile`)로 증설했다. 고정 외부 IP(`34.64.75.9`), 내부 IP(`10.77.0.2`), 지역 데이터 디스크(`/srv/synk`), SSH 호스트 키는 그대로 보존했다. 재기동 후 `/opt/synk/ha/node-host.py`로 `/srv/synk` 마운트와 스택을 올렸고, `company`·`https`·`spaceship` 컨테이너 셋과 `synk-wb-api`가 정상 기동됐으며 공개 `https://workspace.synk.im/api/health`가 `200`(277ms, `ready:true`)을 반환했다. `synk-ha-node.service`는 12-02 쉬기 상태를 그대로 유지했다.
+
+같은 날 일꾼 서버 `synk-worker-1`(`synk-radio-live`)을 32코어 `c2d-highcpu-32` 스팟(64GB RAM · 120GB 디스크)으로 확장하고 회사 운영 이미지와 동일한 Node 24 + FFmpeg 7.1.5 격리 도커 이미지(`synk-company-qa:node24`)를 구축했다. 101판 공식 제품 시험 5,435개(367파일)를 `tools/일꾼회사시험.js --동시 24`로 돌린 결과 `147.2초`(2분 27초, 5,435/5,435 통과, 실패 0)에 완료돼 기존 예비 서버(2코어 `1,063.1초`) 대비 7.2배 단축됐다. Cloud Monitoring 글로벌 Uptime Check(`workspace.synk.im/api/health` 60초 · `synk.im` 300초)도 `synk-id-unmet23`에 연결했다.
+
 <a id="batch100-20261202"></a>
 ## 100판 워크스페이스 시스템 건강 계기판과 업로드 전용 토큰
 

@@ -33,10 +33,12 @@ const 결제옮길날 = Date.parse('2026-12-05T00:00:00+09:00'); // 013A36의 We
 const 청구지 = 'gen-lang-client-0106203750';                // 결제 · 프로젝트 API를 부를 때 쓰는 방
 const 프로젝트 = 'synk-radio-live';
 const 존후보 = ['asia-northeast3-a', 'asia-northeast3-b', 'asia-northeast3-c'];
-const 머신 = 'n2d-highcpu-16';
-const 디스크GB = 60;
+const 머신후보 = ['c2d-highcpu-32', 'c2d-highcpu-16', 'n2d-highcpu-16'];
+const 머신 = 머신후보[0];
+const 디스크GB = 120;
 const 쉬면끄기분 = 30;
 const 서버이름 = 'synk-worker-1';
+const 허용머신꼴 = /^(?:c2d|c3|n2d|n2|e2)-(?:highcpu|standard|highmem)-(?:2|4|8|16|22|32)$/;
 // GitHub CI의 실행 사용자와 같은 이름이다 — 이 PC 사용자 이름을 가리는 시험이 경로 속 SYNK 폴더까지 가리지 않게(11-26 tests/크레딧작업-알림고침.test.js GA10이
 // 사용자 synk에서만 깨졌다). 바꾸면 --시작글로 서버의 열쇠 줄을 맞추고, 서버 안 집 폴더를 옮긴다(현장 노트 worker-tests).
 const 사용자 = 'runner';
@@ -81,10 +83,33 @@ systemctl daemon-reload
 rc=0
 systemctl enable --now synk-idle-stop.timer || { echo "쉬면 끄기 켜기 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 echo "켜짐 $(date -Is)" >> /opt/synk-worker/켜짐.log
+# 부팅 디스크를 키웠을 때 파티션·파일시스템이 따라 크도록 매 부팅 안전하게 시도한다(실패해도 다음 설치를 막지 않는다).
+command -v growpart >/dev/null 2>&1 && { growpart /dev/sda 1 || true; }
+command -v resize2fs >/dev/null 2>&1 && { resize2fs /dev/sda1 || true; }
 # 처음 한 번만 깐다. 실패하면 준비.txt를 쓰지 않아 다음 켤 때 다시 한다.
 if [ ! -f /opt/synk-worker/준비.txt ]; then
   export DEBIAN_FRONTEND=noninteractive
-  apt-get update -y     && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg fonts-noto-cjk fonts-noto-core unzip jq     && curl -fsSL https://deb.nodesource.com/setup_26.x | bash -     && apt-get install -y nodejs     && echo "준비 끝 $(date -Is) $(node -v)" > /opt/synk-worker/준비.txt     || { echo "설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+  apt-get update -y \
+    && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg unzip jq rsync zstd cloud-guest-utils e2fsprogs \
+    && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
+    && apt-get install -y nodejs \
+    && NODE_VER=$(node -v) \
+    && echo "준비 끝 $(date -Is) $NODE_VER" > /opt/synk-worker/준비.txt \
+    || { echo "기본 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+fi
+# 기존 VM에도 렌더(Chromium·Noto 폰트)와 격리 시험(Docker)이 빠짐없이 깔리도록 별도 마커로 관리한다.
+if [ ! -f /opt/synk-worker/준비_렌더도커.txt ]; then
+  export DEBIAN_FRONTEND=noninteractive
+  apt-get update -y \
+    && apt-get install -y rsync zstd cloud-guest-utils e2fsprogs docker.io chromium fonts-noto-cjk fonts-noto-core fonts-noto-color-emoji fonts-noto-extra fonts-dejavu-core libgbm1 libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 libpango-1.0-0 libcairo2 \
+    && { id -u ${사용자} >/dev/null 2>&1 || useradd -m -s /bin/bash ${사용자}; } \
+    && usermod -aG docker ${사용자} \
+    && systemctl enable --now docker \
+    && fc-cache -f \
+    && { growpart /dev/sda 1 || true; } \
+    && { resize2fs /dev/sda1 || true; } \
+    && echo "렌더·도커 준비 끝 $(date -Is)" > /opt/synk-worker/준비_렌더도커.txt \
+    || { echo "렌더·도커 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 fi
 exit $rc
 `;
@@ -254,41 +279,170 @@ async function 세우기(tok) {
   try { return await 서버만들기(tok); } finally { try { fs.rmSync(잠금, { force: true }); } catch { /* 이미 없다 */ } }
 }
 
-async function 서버만들기(tok) {
+function 머신검증(이름) {
+  const s = String(이름 || '').trim();
+  if (!허용머신꼴.test(s)) throw new Error(`허용하지 않는 머신 사양이다: ${s} (허용: c2d|c3|n2d|n2|e2 - highcpu|standard|highmem - 2~32)`);
+  return s;
+}
+
+async function 서버만들기(tok, 선택머신들 = 머신후보) {
   if (await 서버찾기(tok)) { console.log('③ 서버가 있다'); return false; }
   if (!fs.existsSync(열쇠 + '.pub')) throw new Error(`공개키가 없다: ssh-keygen -t ed25519 -N "" -C synk-worker -f ${열쇠}`);
   const 공개키 = fs.readFileSync(열쇠 + '.pub', 'utf8').trim();
   let 마지막오류 = '';
-  for (const [i, 존] of 존후보.entries()) {
-    if (i > 0 && await 서버찾기(tok)) { console.log('③ 그 사이 서버가 생겼다 — 더 만들지 않는다'); return false; }
-    const 몸 = {
-      name: 서버이름,
-      machineType: `zones/${존}/machineTypes/${머신}`,
-      disks: [{ boot: true, autoDelete: true, initializeParams: { sourceImage: 'projects/debian-cloud/global/images/family/debian-13', diskSizeGb: String(디스크GB), diskType: `zones/${존}/diskTypes/pd-balanced` } }],
-      networkInterfaces: [{ network: 'global/networks/default', nicType: 'GVNIC', accessConfigs: [{ name: 'External NAT', type: 'ONE_TO_ONE_NAT', networkTier: 'PREMIUM' }] }],
-      metadata: { items: [
-        { key: 'startup-script', value: 시작스크립트 },
-        { key: 'ssh-keys', value: `${사용자}:${공개키}` },
-        { key: 'enable-guest-attributes', value: 'TRUE' },
-        { key: 'block-project-ssh-keys', value: 'TRUE' },
-      ] },
-      tags: { items: ['synk-worker'] },
-      scheduling: { provisioningModel: 'SPOT', instanceTerminationAction: 'STOP', automaticRestart: false, onHostMaintenance: 'TERMINATE' },
-      labels: { role: 'worker', owner: 'synk' },
-    };
-    console.log(`③ 서버를 만든다: ${서버이름} (${머신} 스팟 · ${존} · 디스크 ${디스크GB}GB)`);
-    const r = await 부르기(tok, 'POST', `${기본}/zones/${존}/instances`, 몸);
-    // 409는 같은 이름이 이미 있다는 뜻이다 — 다른 --세우기가 만드는 중일 수 있어 다른 존에 또 만들지 않는다(일꾼몰이 GPT GA8)
-    if (r.코드 === 409) throw new Error(`${존}에 같은 이름의 서버가 이미 있다(다른 --세우기가 만드는 중일 수 있다) — 다른 존에 만들지 않았다. node tools/일꾼서버.js로 상태를 본다`);
-    if (!r.ok) { 마지막오류 = `${r.코드}: ${JSON.stringify(r.j).slice(0, 400)}`; console.log(`   ${존} 안 됨 — ${마지막오류.slice(0, 200)}`); continue; }
-    // 받아 준 만들기가 늦게 끝나는 것뿐이면 다음 존에 또 만들지 않는다 — 같은 이름의 서버가 둘 생긴다(GPT 11-26 GA8).
-    // 작업이 오류로 끝났을 때(자리 없음 등)만 다음 존으로 간다.
-    try { await 작업기다림(tok, r.j, 300); return true; } catch (e) {
-      if (!e.작업실패) throw new Error(`${존}에서 만들기 확인이 늦다 — 잠시 뒤 node tools/일꾼서버.js로 상태를 본다(다른 존에 또 만들지 않았다)`);
-      마지막오류 = e.message; console.log(`   ${존} 안 됨 — ${e.message.slice(0, 200)}`);
+  let 시도 = 0;
+  for (const 대상머신 of 선택머신들) {
+    머신검증(대상머신);
+    for (const 존 of 존후보) {
+      if (시도++ > 0 && await 서버찾기(tok)) { console.log('③ 그 사이 서버가 생겼다 — 더 만들지 않는다'); return false; }
+      const 몸 = {
+        name: 서버이름,
+        machineType: `zones/${존}/machineTypes/${대상머신}`,
+        disks: [{ boot: true, autoDelete: true, initializeParams: { sourceImage: 'projects/debian-cloud/global/images/family/debian-13', diskSizeGb: String(디스크GB), diskType: `zones/${존}/diskTypes/pd-balanced` } }],
+        networkInterfaces: [{ network: 'global/networks/default', nicType: 'GVNIC', accessConfigs: [{ name: 'External NAT', type: 'ONE_TO_ONE_NAT', networkTier: 'PREMIUM' }] }],
+        metadata: { items: [
+          { key: 'startup-script', value: 시작스크립트 },
+          { key: 'ssh-keys', value: `${사용자}:${공개키}` },
+          { key: 'enable-guest-attributes', value: 'TRUE' },
+          { key: 'block-project-ssh-keys', value: 'TRUE' },
+        ] },
+        tags: { items: ['synk-worker'] },
+        scheduling: { provisioningModel: 'SPOT', instanceTerminationAction: 'STOP', automaticRestart: false, onHostMaintenance: 'TERMINATE' },
+        labels: { role: 'worker', owner: 'synk' },
+      };
+      console.log(`③ 서버를 만든다: ${서버이름} (${대상머신} 스팟 · ${존} · 디스크 ${디스크GB}GB)`);
+      const r = await 부르기(tok, 'POST', `${기본}/zones/${존}/instances`, 몸);
+      // 409는 같은 이름이 이미 있다는 뜻이다 — 다른 --세우기가 만드는 중일 수 있어 다른 존에 또 만들지 않는다(일꾼몰이 GPT GA8)
+      if (r.코드 === 409) throw new Error(`${존}에 같은 이름의 서버가 이미 있다(다른 --세우기가 만드는 중일 수 있다) — 다른 존에 만들지 않았다. node tools/일꾼서버.js로 상태를 본다`);
+      if (!r.ok) { 마지막오류 = `${r.코드}: ${JSON.stringify(r.j).slice(0, 400)}`; console.log(`   ${존}/${대상머신} 안 됨 — ${마지막오류.slice(0, 200)}`); continue; }
+      try { await 작업기다림(tok, r.j, 300); return true; } catch (e) {
+        if (!e.작업실패) throw new Error(`${존}에서 만들기 확인이 늦다 — 잠시 뒤 node tools/일꾼서버.js로 상태를 본다(다른 존에 또 만들지 않았다)`);
+        마지막오류 = e.message; console.log(`   ${존}/${대상머신} 안 됨 — ${e.message.slice(0, 200)}`);
+      }
     }
   }
-  throw new Error(`세 존 모두 서버를 못 만들었다 — ${마지막오류}`);
+  throw new Error(`모든 존·사양 후보에서 서버를 못 만들었다 — ${마지막오류}`);
+}
+
+async function 사양변경(tok, 새머신, { 강제 = false, 목표디스크GB = 디스크GB } = {}) {
+  const 대상 = 머신검증(새머신);
+  const s = await 서버찾기(tok);
+  if (!s) throw new Error('사양을 바꿀 서버가 없다');
+  const 상태 = s.j.status;
+  if (!['RUNNING', 'TERMINATED', 'STOPPED'].includes(상태)) {
+    throw new Error(`서버가 전환 중인 상태(${상태})라 사양을 바꿀 수 없다 — 잠시 뒤 다시 시도해 주세요`);
+  }
+  const 현재 = 서버요약(s).머신;
+  // 중지하기 전에 대상 존에서 해당 머신 사양이 실제 지원되는지 먼저 확인한다.
+  if (현재 !== 대상) {
+    const mtCheck = await 부르기(tok, 'GET', `${기본}/zones/${s.존}/machineTypes/${대상}`);
+    if (!mtCheck.ok) {
+      throw new Error(`대상 존(${s.존})에서 머신 사양 ${대상}을 지원하지 않거나 조회에 실패했다(${mtCheck.코드}) — 서버를 중지하지 않았다`);
+    }
+  }
+  const 부팅디스크 = (s.j.disks || []).find((d) => d.boot);
+  // 존 디스크와 지역(regional) 부팅 디스크 모두 정확히 가리키도록 Compute Engine disk source URL을 그대로 사용한다.
+  const 부팅디스크URL = 부팅디스크?.source || null;
+  let 디스크증설필요 = false;
+  let 현재디스크GB = null;
+  if (부팅디스크URL && Number.isInteger(목표디스크GB) && 목표디스크GB >= 20) {
+    const dk = await 부르기(tok, 'GET', 부팅디스크URL);
+    if (!dk.ok || !dk.j?.sizeGb) {
+      throw new Error(`부팅 디스크(${부팅디스크URL}) 크기 조회 실패(${dk.코드}) — 디스크 상태를 확인하지 못해 사양 변경을 중단했다`);
+    }
+    현재디스크GB = Number(dk.j.sizeGb);
+    if (현재디스크GB < 목표디스크GB) 디스크증설필요 = true;
+  }
+  const 기존시작글 = (s.j.metadata?.items || []).find((x) => x.key === 'startup-script')?.value || '';
+  const 시작글갱신필요 = 기존시작글 !== 시작스크립트;
+  if (현재 === 대상 && !디스크증설필요 && !시작글갱신필요) {
+    console.log(`이미 ${대상} 사양(디스크 ${현재디스크GB || 목표디스크GB}GB · 최신 시작글)이다`);
+    return false;
+  }
+  const 켜져있었음 = 상태 === 'RUNNING';
+  if (켜져있었음 && !강제) {
+    const 주소 = 서버요약(s).주소;
+    if (주소 && (await 열쇠지문고정(tok, s))) {
+      const busy = spawnSync('ssh', [...ssh인자(주소), "pgrep -af 'remotion|docker run|node --test' | grep -v pgrep | head -n 3"], {
+        encoding: 'utf8',
+        timeout: 15000,
+        windowsHide: true,
+      });
+      if (busy.status === 0 && (busy.stdout || '').trim()) {
+        throw new Error(`실행 중인 원격 작업이 있어 사양 변경을 중단했다(${busy.stdout.trim().slice(0, 140)}). 강행하려면 --강제를 함께 넘겨 주세요`);
+      }
+    }
+  }
+  if (켜져있었음) {
+    console.log(`사양 변경을 위해 서버를 멈춘다(${현재} → ${대상})`);
+    const st = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/stop`, {});
+    if (!st.ok) throw new Error(`서버 중지 실패 ${st.코드}: ${JSON.stringify(st.j).slice(0, 300)}`);
+    await 작업기다림(tok, st.j, 180);
+  }
+  let 머신바꿈 = false;
+  try {
+    if (현재 !== 대상) {
+      const ch = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/setMachineType`, {
+        machineType: `zones/${s.존}/machineTypes/${대상}`,
+      });
+      if (!ch.ok) throw new Error(`사양 변경 실패 ${ch.코드}: ${JSON.stringify(ch.j).slice(0, 300)}`);
+      await 작업기다림(tok, ch.j, 180);
+      머신바꿈 = true;
+      console.log(`사양 변경 완료: ${현재} → ${대상}`);
+    }
+    if (디스크증설필요 && 부팅디스크URL) {
+      console.log(`부팅 디스크 증설: ${현재디스크GB}GB → ${목표디스크GB}GB (${부팅디스크URL.split('/').pop()})`);
+      const rs = await 부르기(tok, 'POST', `${부팅디스크URL}/resize`, {
+        sizeGb: String(목표디스크GB),
+      });
+      if (!rs.ok) throw new Error(`디스크 증설 실패 ${rs.코드}: ${JSON.stringify(rs.j).slice(0, 300)}`);
+      await 작업기다림(tok, rs.j, 180);
+    }
+    if (시작글갱신필요) {
+      const latest = await 서버찾기(tok);
+      if (!latest?.j?.metadata?.fingerprint) {
+        throw new Error('시작글 갱신을 위한 메타데이터 fingerprint를 조회하지 못했다');
+      }
+      const items = (latest.j.metadata.items || []).filter((x) => x.key !== 'startup-script')
+        .concat([{ key: 'startup-script', value: 시작스크립트 }]);
+      const md = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/setMetadata`, {
+        fingerprint: latest.j.metadata.fingerprint,
+        items,
+      });
+      if (!md.ok) throw new Error(`시작글 갱신 실패 ${md.코드}: ${JSON.stringify(md.j).slice(0, 300)}`);
+      await 작업기다림(tok, md.j, 180);
+    }
+    if (켜져있었음) {
+      const up = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {});
+      if (!up.ok) throw new Error(`재기동 실패 ${up.코드}: ${JSON.stringify(up.j).slice(0, 300)}`);
+      await 작업기다림(tok, up.j, 180);
+    }
+  } catch (err) {
+    if (켜져있었음) {
+      console.error('사양 변경 또는 재기동 실패 — 이전 사양으로 되돌려 서버를 다시 켠다');
+      let 복구실패 = null;
+      try {
+        if (머신바꿈 && 현재 && 현재 !== 대상) {
+          const rb = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/setMachineType`, {
+            machineType: `zones/${s.존}/machineTypes/${현재}`,
+          });
+          if (!rb.ok) throw new Error(`사양 롤백 실패 ${rb.코드}`);
+          await 작업기다림(tok, rb.j, 180);
+        }
+        const recover = await 부르기(tok, 'POST', `${기본}/zones/${s.존}/instances/${서버이름}/start`, {});
+        if (!recover.ok) 복구실패 = `start API ${recover.코드}: ${JSON.stringify(recover.j).slice(0, 200)}`;
+        else await 작업기다림(tok, recover.j, 180);
+      } catch (re) {
+        복구실패 = re.message;
+      }
+      if (복구실패) {
+        console.error(`🔴 복구 재기동 실패 — 일꾼 서버가 꺼진 채 남아 있다: ${복구실패}`);
+        err.message = `${err.message} (추가 경고: 복구 재기동도 실패해 서버가 중지 상태로 남음 — ${복구실패})`;
+      }
+    }
+    throw err;
+  }
+  return true;
 }
 
 if (require.main === module) {
@@ -339,6 +493,13 @@ if (require.main === module) {
       await 점검(tok);
       return;
     }
+    const si = a.indexOf('--사양변경');
+    if (si >= 0) {
+      if (!a[si + 1]) throw new Error('--사양변경 뒤에 머신 사양(예: c2d-highcpu-32)을 적어 주세요');
+      await 사양변경(tok, a[si + 1], { 강제: a.includes('--강제') });
+      await 점검(tok);
+      return;
+    }
     const i = a.indexOf('--명령');
     if (i >= 0) {
       const 주소 = await 주소얻기({ 켜기: true });
@@ -350,4 +511,4 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { 주소얻기, ssh인자, 프로젝트, 서버이름 };
+module.exports = { 주소얻기, ssh인자, 프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
