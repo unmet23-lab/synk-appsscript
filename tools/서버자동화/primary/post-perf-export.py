@@ -57,7 +57,7 @@ def num(v):
 
 
 def text(v, n):
-    return str(v)[:n] if isinstance(v, str) else None
+    return str(v)[:n].encode("utf-8", "replace").decode("utf-8") if isinstance(v, str) else None
 
 
 def plain(d):
@@ -168,7 +168,7 @@ def main(argv):
     if out.get("appRunning") is not True:
         print("ERROR APP_NOT_RUNNING", file=sys.stderr)
         return 2
-    body = json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8")
+    body = json.dumps(out, ensure_ascii=False, separators=(",", ":")).encode("utf-8", "replace")
     if len(body) > MAX_BYTES:
         print("ERROR TOO_LARGE", file=sys.stderr)
         return 4
