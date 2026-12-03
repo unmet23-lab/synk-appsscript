@@ -576,7 +576,8 @@ namespace Synk.SignalInstaller
             }
         }
 
-        // 준비 화면에 보일 설치 위치. 읽기 전용 확인만 하고, 확인이 막히면(예: SYNK 실행 중) 기본 위치를 보인다.
+        // 준비 화면에 보일 설치 위치. 확인이 막히면(예: SYNK 실행 중) 기본 위치를 보인다. 앱 파일은 바꾸지 않지만, 끝맺지 못하고 꺼진 앞 설치의
+        // 표시가 남아 있으면 이 확인에서 가려 닫을 수 있다(InstallTransaction.cs의 SettleInterruptedTransaction: 기록을 쓰고 표시와 되돌릴 사본을 치운다).
         // 실제 설치 때는 엔진이 같은 확인을 다시 하고, 막힌 이유는 그때 실패 화면으로 알린다.
         static string PreviewDirectory(InstallerEngine engine, InstallSpec spec)
         {

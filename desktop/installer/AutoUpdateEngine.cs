@@ -82,6 +82,12 @@ namespace Synk.SignalInstaller
         [DataMember] public List<BackupFile> Files;
         [DataMember] public List<RegistrySnapshot> Registry;
         [DataMember] public List<ShortcutSnapshot> Shortcuts;
+        // 거래를 연 설치기가 바꾸려던 판과 그 설치기 프로세스. 설치기가 거래 도중 꺼졌을 때 다음 설치기가 결과를 가리는 데 쓴다(InstallTransaction.cs)
+        [DataMember] public string TargetVersion;
+        [DataMember] public List<InstallFile> TargetFiles;
+        [DataMember] public int OwnerProcessId;
+        [DataMember] public long OwnerStartTicks;
+        [DataMember] public string SettledAt;
     }
     [DataContract]
     internal sealed class RecoveryMarker
@@ -178,8 +184,8 @@ namespace Synk.SignalInstaller
             }
         }
         static bool SamePath(string left, string right) { return String.Equals(Path.GetFullPath(left).TrimEnd('\\'), Path.GetFullPath(right).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }
-        static T ReadJson<T>(string file) { using (var stream = File.OpenRead(file)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream); }
-        static void WriteJson<T>(string file, T value) { using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None)) { new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value); stream.Flush(true); } }
+        internal static T ReadJson<T>(string file) { using (var stream = File.OpenRead(file)) return (T)new DataContractJsonSerializer(typeof(T)).ReadObject(stream); }
+        internal static void WriteJson<T>(string file, T value) { using (var stream = new FileStream(file, FileMode.Create, FileAccess.Write, FileShare.None)) { new DataContractJsonSerializer(typeof(T)).WriteObject(stream, value); stream.Flush(true); } }
         static Version StrictVersion(string text)
         {
             Version version;
@@ -193,7 +199,9 @@ namespace Synk.SignalInstaller
             if (!full.StartsWith(Path.GetFullPath(root).TrimEnd('\\') + "\\", StringComparison.OrdinalIgnoreCase)) throw new IOException("업데이트 파일 경로가 맞지 않아요.");
             return full;
         }
-        static List<BackupFile> Inventory(string root)
+        static List<BackupFile> Inventory(string root) { return Inventory(root, true); }
+        /// <summary>hashes가 거짓이면 파일 이름과 크기만 적는다(어떤 파일이 있는지만 볼 때)</summary>
+        static List<BackupFile> Inventory(string root, bool hashes)
         {
             var files = new List<BackupFile>();
             var pending = new Stack<string>(); pending.Push(root);
@@ -205,7 +213,7 @@ namespace Synk.SignalInstaller
                 {
                     var info = new FileInfo(file);
                     if ((info.Attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("바로가기로 연결된 파일은 업데이트할 수 없어요.");
-                    files.Add(new BackupFile { RelativePath=file.Substring(root.TrimEnd('\\').Length + 1).Replace('\\','/'), Bytes=info.Length, SHA256=HashFile(file), LastWriteTicks=info.LastWriteTimeUtc.Ticks, Attributes=(int)info.Attributes });
+                    files.Add(new BackupFile { RelativePath=file.Substring(root.TrimEnd('\\').Length + 1).Replace('\\','/'), Bytes=info.Length, SHA256=hashes?HashFile(file):null, LastWriteTicks=info.LastWriteTimeUtc.Ticks, Attributes=(int)info.Attributes });
                     if (files.Count > 100000) throw new IOException("설치 폴더의 파일 수가 맞지 않아요.");
                 }
             }
@@ -344,7 +352,7 @@ namespace Synk.SignalInstaller
             if (identity.AppId != spec.AppId || identity.Version != session.Version) throw new IOException("이전 앱의 설치 정보를 확인하지 못했어요.");
         }
 
-        UpdateBackup BackupPrevious(AutomaticUpdateSession session, Action<InstallProgress> progress)
+        internal UpdateBackup BackupPrevious(AutomaticUpdateSession session, Action<InstallProgress> progress)
         {
             progress(new InstallProgress(InstallStage.BackingUp, "되돌릴 파일을 준비해요", "지금 앱과 설치 정보를 그대로 보관해요.", 0));
             bool existed=Directory.Exists(session.Directory);
@@ -356,7 +364,7 @@ namespace Synk.SignalInstaller
             var backup = new UpdateBackup { Directory=CreatePrivateCache(), OriginalDirectory=session.Directory, DirectoryExisted=existed, State="preparing", Files=files, Registry=new List<RegistrySnapshot>(), Shortcuts=new List<ShortcutSnapshot>() };
             using (var hive = Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))
                 foreach (string key in new [] { RegistryKey,UninstallKey,"Software\\Classes\\AppUserModelId\\"+spec.AppId }) backup.Registry.Add(ReadRegistryTree(hive,key));
-            WriteJson(Path.Combine(backup.Directory,"transaction.json"),backup);
+            WriteJournal(backup);
             int done=0;
             foreach (var file in files)
             {
@@ -371,7 +379,7 @@ namespace Synk.SignalInstaller
                 if (item.Exists) { VerifyShortcut(shortcut,Path.Combine(session.Directory,spec.ExecutableName)); item.SHA256=HashFile(shortcut); File.Copy(shortcut,item.BackupPath,false); if (HashFile(item.BackupPath)!=item.SHA256) throw new IOException("바로가기를 보관하지 못했어요."); }
                 backup.Shortcuts.Add(item);
             }
-            backup.State="prepared";WriteJson(Path.Combine(backup.Directory,"transaction.json"),backup);return backup;
+            backup.State="prepared";WriteJournal(backup);return backup;
         }
 
         void RestorePrevious(UpdateBackup backup, Action<InstallProgress> progress)
@@ -388,10 +396,20 @@ namespace Synk.SignalInstaller
             foreach (var file in backup.Files) { string target=Inside(backup.OriginalDirectory,file.RelativePath);Directory.CreateDirectory(Path.GetDirectoryName(target));if(File.Exists(target))File.SetAttributes(target,FileAttributes.Normal);File.Copy(Inside(Path.Combine(backup.Directory,"application"),file.RelativePath),target,true);File.SetLastWriteTimeUtc(target,new DateTime(file.LastWriteTicks,DateTimeKind.Utc));File.SetAttributes(target,(FileAttributes)file.Attributes); }
             using (var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64)) foreach (var key in backup.Registry) { hive.DeleteSubKeyTree(key.Name,false); if(key.Exists)WriteRegistryTree(hive,key); }
             foreach(var shortcut in backup.Shortcuts) { ValidateShortcutPath(shortcut.Path);if(shortcut.Exists) { if(HashFile(shortcut.BackupPath)!=shortcut.SHA256)throw new IOException("바로가기를 되돌릴 원본을 확인하지 못했어요.");Directory.CreateDirectory(Path.GetDirectoryName(shortcut.Path));File.Copy(shortcut.BackupPath,shortcut.Path,true); } else if(File.Exists(shortcut.Path)) File.Delete(shortcut.Path); }
-            var restored=Directory.Exists(backup.OriginalDirectory)?Inventory(backup.OriginalDirectory):new List<BackupFile>();if(restored.Count!=backup.Files.Count||restored.Where((item,index)=>item.RelativePath!=backup.Files[index].RelativePath||item.SHA256!=backup.Files[index].SHA256).Any())throw new IOException("이전 앱 파일을 되돌렸는지 확인하지 못했어요.");
             if(!backup.DirectoryExisted&&Directory.Exists(backup.OriginalDirectory))RemoveEmptyDirectories(backup.OriginalDirectory);
-            using(var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))foreach(var key in backup.Registry)if(RegistryDigest(ReadRegistryTree(hive,key.Name))!=RegistryDigest(key))throw new IOException("설치 등록을 되돌렸는지 확인하지 못했어요.");
-            foreach(var shortcut in backup.Shortcuts)if(File.Exists(shortcut.Path)!=shortcut.Exists||shortcut.Exists&&HashFile(shortcut.Path)!=shortcut.SHA256)throw new IOException("바로가기를 되돌렸는지 확인하지 못했어요.");
+            string difference=DifferenceFromBefore(backup);
+            if(difference!=null)throw new IOException(difference);
+        }
+
+        /// <summary>앱 파일, 설치 등록, 바로가기가 거래 앞 모습과 그대로 같으면 null을, 다르면 무엇을 되돌렸는지 확인하지 못했는지 말하는 글을 돌려준다.
+        /// 되돌린 뒤의 확인과 꺼진 설치기의 거래 가리기(InstallTransaction.cs)가 같은 잣대를 쓴다</summary>
+        string DifferenceFromBefore(UpdateBackup backup)
+        {
+            var now=Directory.Exists(backup.OriginalDirectory)?Inventory(backup.OriginalDirectory):new List<BackupFile>();
+            if(now.Count!=backup.Files.Count||now.Where((item,index)=>item.RelativePath!=backup.Files[index].RelativePath||item.SHA256!=backup.Files[index].SHA256).Any())return "이전 앱 파일을 되돌렸는지 확인하지 못했어요.";
+            using(var hive=Microsoft.Win32.RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))foreach(var key in backup.Registry)if(RegistryDigest(ReadRegistryTree(hive,key.Name))!=RegistryDigest(key))return "설치 등록을 되돌렸는지 확인하지 못했어요.";
+            foreach(var shortcut in backup.Shortcuts)if(File.Exists(shortcut.Path)!=shortcut.Exists||shortcut.Exists&&HashFile(shortcut.Path)!=shortcut.SHA256)return "바로가기를 되돌렸는지 확인하지 못했어요.";
+            return null;
         }
 
         static void RemoveEmptyDirectories(string root)

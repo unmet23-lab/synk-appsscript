@@ -220,13 +220,20 @@ namespace Synk.SignalInstaller
         public string VerifyInstalled() { return VerifyInstalled(delegate(InstallProgress progress) { }); }
         string VerifyInstalled(Action<InstallProgress> progress)
         {
+            string directory = CheckInstalled(spec.Version, spec.Files, progress);
+            verifiedDirectory = directory;
+            return directory;
+        }
+        /// <summary>설치 폴더가 그 판(판 번호와 파일 목록)으로 온전히 깔렸는지 본다. 이 설치기의 판뿐 아니라, 꺼진 설치기가 남긴 거래의 목표 판을 가릴 때도 쓴다</summary>
+        string CheckInstalled(string version, IList<InstallFile> files, Action<InstallProgress> progress)
+        {
             string directory = ResolveDirectory();
             RejectReparsePoints(directory);
             if (String.IsNullOrWhiteSpace(ReadRegistry(RegistryHive.CurrentUser, RegistryKey, "InstallLocation")) ||
-                ReadRegistry(RegistryHive.CurrentUser, UninstallKey, "DisplayVersion") != spec.Version)
+                ReadRegistry(RegistryHive.CurrentUser, UninstallKey, "DisplayVersion") != version)
                 throw new IOException("설치 등록을 확인하지 못했어요. 다시 설치해 주세요.");
             int done = 0;
-            foreach (InstallFile item in spec.Files)
+            foreach (InstallFile item in files)
             {
                 string file = System.IO.Path.GetFullPath(System.IO.Path.Combine(directory, item.Path.Replace('/', '\\')));
                 if (!file.StartsWith(directory + "\\", StringComparison.OrdinalIgnoreCase)) throw new IOException("설치 파일 경로가 맞지 않아요.");
@@ -234,7 +241,7 @@ namespace Synk.SignalInstaller
                 if (!info.Exists || (info.Attributes & FileAttributes.ReparsePoint) != 0 || info.Length != item.Bytes ||
                     !String.Equals(HashFile(file), item.SHA256, StringComparison.OrdinalIgnoreCase))
                     throw new IOException("설치된 파일을 확인하지 못했어요: " + item.Path + ". 다시 설치해 주세요.");
-                progress(new InstallProgress(InstallStage.Verifying, "설치를 확인해요", Short + "를 열기 전에 설치된 파일을 확인해요.", ++done * 100 / spec.Files.Count));
+                progress(new InstallProgress(InstallStage.Verifying, "설치를 확인해요", Short + "를 열기 전에 설치된 파일을 확인해요.", ++done * 100 / files.Count));
             }
             string uninstall = ReadRegistry(RegistryHive.CurrentUser, UninstallKey, "UninstallString");
             string uninstallFile = null;
@@ -247,7 +254,6 @@ namespace Synk.SignalInstaller
                 throw new IOException("제거 프로그램을 확인하지 못했어요. 다시 설치해 주세요.");
             string shortcut = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), spec.ShortcutName + ".lnk");
             if (File.Exists(shortcut)) VerifyShortcut(shortcut, System.IO.Path.Combine(directory, spec.ExecutableName));
-            verifiedDirectory = directory;
             return directory;
         }
 

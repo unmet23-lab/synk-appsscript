@@ -526,6 +526,136 @@ internal static class SignalInstallerTests
                         engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
                     }
                 });
+                // 거래를 연 설치기가 끝맺지 못하고 꺼진 경우(2026-12-03 PC 0.5.26). 거래를 열고 그 자리에서 멈춘 엔진으로 흉내 낸다
+                Check("an installer that stopped mid-transaction is settled from what is installed, and only once its owner is gone",delegate
+                {
+                    string pending=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Pending",Spec.Guid+".txt");
+                    Func<InstallerEngine,UpdateBackup> openAndStop=delegate(InstallerEngine dying)
+                    {
+                        var opened=Task.Run(delegate { var made=dying.BackupPrevious(new AutomaticUpdateSession { Directory=Spec.InstallDirectory },Progress);dying.BeginTransaction(made);return made; }).GetAwaiter().GetResult();
+                        Assert(File.Exists(pending),"An open transaction wrote no barrier.");
+                        return opened;
+                    };
+                    Action<UpdateBackup,Action<UpdateBackup>> rewrite=delegate(UpdateBackup opened,Action<UpdateBackup> change)
+                    {
+                        string journal=Path.Combine(opened.Directory,"transaction.json");
+                        var stored=InstallerEngine.ReadJson<UpdateBackup>(journal);change(stored);InstallerEngine.WriteJson(journal,stored);
+                    };
+                    Action blocked=delegate
+                    {
+                        InstallFailure failure=null;try { Engine(ReadSpec()).Preflight(); }catch(InstallFailure error){failure=error;}
+                        Assert(failure!=null&&FailureKind.Of(failure)==FailureKind.Pending&&File.Exists(pending),"The unfinished-install barrier did not hold.");
+                    };
+                    // 막았을 때는 거래 기록과 되돌릴 사본을 하나도 바꾸지 않는다
+                    Action<UpdateBackup,string> untouched=delegate(UpdateBackup opened,string state)
+                    {
+                        var stored=InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(opened.Directory,"transaction.json"));
+                        Assert(stored.State==state&&stored.SettledAt==null,"A blocked settle rewrote the transaction: "+stored.State);
+                        Assert(opened.Files.All(file=>File.Exists(Path.Combine(opened.Directory,"application",file.RelativePath.Replace('/','\\')))),"A blocked settle removed the backup payload.");
+                    };
+                    // 목표 판(0.0.2)은 깔리지 않았다. 거래를 연 설치기(이 시험 프로세스)가 살아 있으면 무엇이 깔렸든 막는다
+                    var target=ReadSpec();target.Version="0.0.2";target.Files.Add(new InstallFile { Path="update-only.txt",Bytes=0,SHA256=new string('0',64) });
+                    var before=openAndStop(Engine(target));
+                    Assert(before.TargetVersion=="0.0.2"&&before.TargetFiles.Count==target.Files.Count&&before.OwnerProcessId==Process.GetCurrentProcess().Id,"The transaction did not record its target and owner.");
+                    blocked();untouched(before,"installing");
+                    // 시작 시각이 빠진 기록은 주인이 살아 있는지 가릴 수 없으므로 돈다고 본다
+                    rewrite(before,delegate(UpdateBackup stored){stored.OwnerStartTicks=0;});blocked();
+                    // 설치기는 꺼졌고 같은 번호를 다른 프로세스가 쓴다(시작 시각이 다르다). 거래 앞에도 목표 판에도 없는 파일이 있으면 그대로 막는다
+                    rewrite(before,delegate(UpdateBackup stored){stored.OwnerStartTicks=1;});
+                    string stray=Path.Combine(Spec.InstallDirectory,"stray-after-interruption.txt");File.WriteAllText(stray,"neither before nor target");
+                    try { blocked(); } finally { File.Delete(stray); }
+                    untouched(before,"installing");
+                    // 섞인 상태: 등록의 판 번호만 목표 판으로 바뀌고 파일은 앞 판이면 어느 쪽으로도 닫지 않는다
+                    string versionBefore;
+                    using(var hive=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))using(var key=hive.OpenSubKey(UninstallKey(),true)) { versionBefore=(string)key.GetValue("DisplayVersion");key.SetValue("DisplayVersion","0.0.2"); }
+                    try { blocked(); }
+                    finally { using(var hive=RegistryKey.OpenBaseKey(RegistryHive.CurrentUser,RegistryView.Registry64))using(var key=hive.OpenSubKey(UninstallKey(),true))key.SetValue("DisplayVersion",versionBefore); }
+                    untouched(before,"installing");
+                    // 표시가 캐시 밖을 가리키거나 기록의 폴더가 표시와 다르면 막는다
+                    File.WriteAllText(pending,Root);
+                    try { blocked(); } finally { File.WriteAllText(pending,before.Directory); }
+                    rewrite(before,delegate(UpdateBackup stored){stored.Directory=Root;});blocked();rewrite(before,delegate(UpdateBackup stored){stored.Directory=before.Directory;});
+                    // 잘린 기록은 예외를 새지 않고 막는다
+                    string journalFile=Path.Combine(before.Directory,"transaction.json");byte[] journalBytes=File.ReadAllBytes(journalFile);
+                    File.WriteAllBytes(journalFile,journalBytes.Take(journalBytes.Length/2).ToArray());
+                    try { blocked();Assert(File.ReadAllBytes(journalFile).SequenceEqual(journalBytes.Take(journalBytes.Length/2)),"A blocked settle rewrote the unreadable transaction."); }
+                    finally { File.WriteAllBytes(journalFile,journalBytes); }
+                    // 목표 판 정보가 없는 옛 기록은 주인이 꺼졌어도 막는다
+                    rewrite(before,delegate(UpdateBackup stored){stored.TargetVersion=null;});blocked();rewrite(before,delegate(UpdateBackup stored){stored.TargetVersion="0.0.2";});
+                    untouched(before,"installing");
+                    // 되돌리다 멈춘 거래는 그 결과를 짐작하지 않는다
+                    rewrite(before,delegate(UpdateBackup stored){stored.State="recovery-required";});blocked();untouched(before,"recovery-required");
+                    rewrite(before,delegate(UpdateBackup stored){stored.State="installing";});
+                    // 다른 Windows 세션의 설치기가 같은 거래를 가리는 중이면(잠금 파일을 쥐고 있으면) 기다리지 않고 막는다
+                    using(new FileStream(pending+".settling",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None,1,FileOptions.DeleteOnClose))blocked();
+                    // 잠금 자리에 다른 파일을 가리키는 연결이 놓여 있으면 그 파일을 건드리지 않고 막는다(연결을 만들 권한이 없는 PC에서는 이 단계만 건너뛴다)
+                    string linkedTarget=Path.Combine(Root,"settling-link-target.txt");File.WriteAllText(linkedTarget,"must survive");
+                    bool linked=CreateSymbolicLinkW(pending+".settling",linkedTarget,2);int linkError=linked?0:Marshal.GetLastWin32Error();
+                    Assert(linked||linkError==1314,"The lock link could not be made: "+linkError);
+                    if(linked)
+                    {
+                        try { Assert((File.GetAttributes(pending+".settling")&FileAttributes.ReparsePoint)!=0,"The planted lock is not a link.");blocked(); }
+                        finally { File.Delete(pending+".settling"); }
+                        Assert(File.Exists(linkedTarget)&&File.ReadAllText(linkedTarget)=="must survive","Settling touched the file behind a linked lock.");
+                    }
+                    File.Delete(linkedTarget);untouched(before,"installing");
+                    // 기록에 적힌 바로가기 사본 자리가 거래 폴더 밖이어도 그 파일은 지우지 않는다(사본은 거래 폴더의 shortcut-N.lnk만 지운다)
+                    string outsideCopy=Path.Combine(Root,"outside-shortcut-copy.lnk");File.WriteAllText(outsideCopy,"must survive");
+                    rewrite(before,delegate(UpdateBackup stored){foreach(var item in stored.Shortcuts)item.BackupPath=outsideCopy;});
+                    // 거래 앞 모습 그대로면 되돌린 것으로 닫고 다음 설치가 지나간다. 되돌릴 사본은 치우고 거래 기록은 남긴다
+                    Assert(Same(Engine(ReadSpec()).Preflight(),Spec.InstallDirectory),"A settled transaction still blocked the installer.");
+                    Assert(File.Exists(outsideCopy)&&File.ReadAllText(outsideCopy)=="must survive","Settling deleted a file named by the journal outside the transaction.");File.Delete(outsideCopy);
+                    Assert(Enumerable.Range(0,before.Shortcuts.Count).All(index=>!File.Exists(Path.Combine(before.Directory,"shortcut-"+index+".lnk"))),"Settling kept the shortcut copies.");
+                    Assert(!File.Exists(pending)&&!File.Exists(pending+".settling"),"Settling left the barrier or its lock.");
+                    var settled=InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(before.Directory,"transaction.json"));
+                    Assert(settled.State=="restored"&&settled.SettledAt!=null,"The untouched install was not settled as restored: "+settled.State);
+                    Assert(before.Files.All(file=>!File.Exists(Path.Combine(before.Directory,"application",file.RelativePath.Replace('/','\\')))),"Settling kept the backup payload.");
+                    // 목표 판이 다 깔린 뒤 꺼진 거래는 설치를 마친 것으로 닫는다. 지금 깔린 판을 목표로 열고, 거래 앞 기록만 다르게 해 둘을 가른다
+                    var after=openAndStop(Engine(ReadSpec()));
+                    int goneId;long goneStart;
+                    using(Process gone=exitedParent()) { goneId=gone.Id;goneStart=gone.StartTime.ToUniversalTime().Ticks; }
+                    rewrite(after,delegate(UpdateBackup stored){stored.OwnerProcessId=goneId;stored.OwnerStartTicks=goneStart;stored.Files[0].SHA256=new string('0',64);});
+                    // 목표 판과 같아도 앞에도 목표에도 없는 파일이 남았거나, 거래 앞에 있던 시작 메뉴 바로가기가 사라졌으면 마친 것으로 보지 않는다
+                    File.WriteAllText(stray,"neither before nor target");
+                    try { blocked(); } finally { File.Delete(stray); }
+                    // 목표 판의 파일 하나라도 내용이 다르면 마친 것으로 보지 않는다
+                    string changed=Path.Combine(Spec.InstallDirectory,ReadSpec().Files.First(item=>item.Bytes>0&&!item.Path.EndsWith(".exe",StringComparison.OrdinalIgnoreCase)).Path.Replace('/','\\'));
+                    byte[] changedBytes=File.ReadAllBytes(changed);byte[] corrupted=(byte[])changedBytes.Clone();corrupted[corrupted.Length/2]^=0xFF;File.WriteAllBytes(changed,corrupted);
+                    try { blocked(); } finally { File.WriteAllBytes(changed,changedBytes); }
+                    untouched(after,"installing");
+                    // 거래 앞에 없었다고 적혀 있어도 설치가 만드는 시작 메뉴 바로가기가 없으면 마친 것으로 보지 않는다(설치가 바로가기를 만들기 전에 꺼졌을 수 있다)
+                    string startMenu=StartMenuShortcut();byte[] startMenuBytes=File.ReadAllBytes(startMenu);File.Delete(startMenu);
+                    Action<bool> startMenuBefore=delegate(bool existed) { rewrite(after,delegate(UpdateBackup stored){foreach(var item in stored.Shortcuts)if(Same(item.Path,startMenu))item.Exists=existed;}); };
+                    try { blocked();startMenuBefore(false);blocked(); }
+                    finally { startMenuBefore(true);File.WriteAllBytes(startMenu,startMenuBytes); }
+                    // 자동 업데이트는 READY 앞에서 가린다. 다음 설치기는 다른 판(0.0.3)이므로 목표 판은 다음 설치기가 아니라 거래 기록으로 본다.
+                    // 이 자리의 부모와 판 번호로는 그 뒤 검사에서 거절되지만, 막는 표시로 거절되지는 않는다
+                    var next=ReadSpec();next.Version="0.0.3";next.Files.Add(new InstallFile { Path="next-only.txt",Bytes=0,SHA256=new string('0',64) });
+                    InstallFailure barrier=null;
+                    try { Engine(next).PrepareAutomaticUpdate(goneId,new string('a',64),new string('b',64)); }
+                    catch(InstallFailure error) { barrier=error; }
+                    catch(Exception) { }
+                    Assert(barrier==null&&!File.Exists(pending),"Automatic update did not settle the finished transaction before READY.");
+                    settled=InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(after.Directory,"transaction.json"));
+                    Assert(settled.State=="installed"&&settled.SettledAt!=null,"The finished install was not settled as installed: "+settled.State);
+                    engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
+                    // 거래를 닫는 기록까지 쓰고 표시만 지우기 전에 꺼졌으면 표시만 치운다. 주인 정보가 없는 옛 기록은 그대로 막는다
+                    var closed=openAndStop(Engine(ReadSpec()));
+                    rewrite(closed,delegate(UpdateBackup stored){stored.State="updated";stored.OwnerProcessId=0;stored.OwnerStartTicks=0;});blocked();
+                    rewrite(closed,delegate(UpdateBackup stored){stored.OwnerProcessId=goneId;stored.OwnerStartTicks=goneStart;stored.Files[0].SHA256=new string('0',64);});
+                    // 거래 폴더의 application이 다른 폴더로 가는 연결이면 그 너머의 파일은 지우지 않는다
+                    string copies=Path.Combine(closed.Directory,"application"),realCopies=Path.Combine(closed.Directory,"application-real");Directory.Move(copies,realCopies);
+                    using(var mklink=Process.Start(new ProcessStartInfo("cmd.exe","/c mklink /J \""+copies+"\" \""+realCopies+"\""){UseShellExecute=false,CreateNoWindow=true,RedirectStandardOutput=true,RedirectStandardError=true}))
+                    { mklink.StandardOutput.ReadToEnd();mklink.StandardError.ReadToEnd();mklink.WaitForExit(10000); }
+                    Assert((new DirectoryInfo(copies).Attributes&FileAttributes.ReparsePoint)!=0,"The backup copy junction was not made.");
+                    Assert(Same(Engine(ReadSpec()).Preflight(),Spec.InstallDirectory)&&!File.Exists(pending),"A closed transaction's leftover barrier still blocked the installer.");
+                    Assert(closed.Files.All(file=>File.Exists(Path.Combine(realCopies,file.RelativePath.Replace('/','\\')))),"Settling deleted files behind a linked backup folder.");
+                    Directory.Delete(copies);Directory.Delete(realCopies,true);
+                    settled=InstallerEngine.ReadJson<UpdateBackup>(Path.Combine(closed.Directory,"transaction.json"));
+                    Assert(settled.State=="updated"&&settled.SettledAt==null,"Clearing a closed transaction's barrier rewrote its record: "+settled.State);
+                    engine.VerifyInstalled();VerifyRegistrationAndShortcuts();
+                    Assert(Hash(sentinel)==sentinelHash,"Settling changed external synthetic account data.");
+                });
                 Check("a throwing arrival note hook never changes the update outcome and hears the restored version",delegate
                 {
                     using(Process exited=exitedParent())
@@ -843,6 +973,9 @@ internal static class SignalInstallerTests
     private static string InstallKey() { return "Software\\" + Spec.Guid; }
     private static string UninstallKey() { return "Software\\Microsoft\\Windows\\CurrentVersion\\Uninstall\\" + Spec.Guid; }
     private static string AppModelKey() { return "Software\\Classes\\AppUserModelId\\" + Spec.AppId; }
+    [DllImport("kernel32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+    [return: MarshalAs(UnmanagedType.I1)]
+    private static extern bool CreateSymbolicLinkW(string link, string target, int flags);
     private static string StartMenuShortcut() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), Spec.ShortcutName + ".lnk"); }
     private static string DesktopShortcut() { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Spec.ShortcutName + ".lnk"); }
     private static bool Same(string first, string second) { return string.Equals(Path.GetFullPath(first).TrimEnd('\\'), Path.GetFullPath(second).TrimEnd('\\'), StringComparison.OrdinalIgnoreCase); }

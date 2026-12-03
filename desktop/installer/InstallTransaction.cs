@@ -1,5 +1,9 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
+using System.Linq;
 
 namespace Synk.SignalInstaller
 {
@@ -13,14 +17,134 @@ namespace Synk.SignalInstaller
         void CheckPendingTransaction()
         {
             RejectReparsePoints(Path.GetDirectoryName(PendingPath));
-            if(File.Exists(PendingPath)&&activeTransaction==null)
+            if(File.Exists(PendingPath)&&activeTransaction==null&&!SettleInterruptedTransaction())
                 throw FailureKind.Tag(new InstallFailure("지난번 설치를 되돌렸는지 아직 확인하지 못했어요. 다시 설치하지 말고 SYNK에 알려 주세요.\n되돌리기 안내: "+PendingPath,false,true),FailureKind.Pending);
         }
-        void BeginTransaction(UpdateBackup backup)
+        static readonly string[] ClosedStates = { "installed", "updated", "restored" };
+        /// <summary>
+        /// 거래를 연 설치기가 끝맺지 못하고 꺼졌을 때(전원이 나감, 강제 종료) 남은 표시를 가린다(2026-12-03 PC 0.5.26: 파일과 등록을 다 바꾼 뒤 끝맺기 전에 꺼져
+        /// 그 뒤의 업데이트가 모두 막혔다). 그 설치기가 띄운 NSIS는 작업 개체(kill-on-close)와 함께 이미 끝났으므로, 지금 깔린 것이 거래의 목표 판과 그대로 같으면
+        /// 설치를 마친 것으로, 거래 앞 모습과 그대로 같으면 되돌린 것으로 거래를 닫고 참을 돌려준다. 거래를 이미 닫고 표시만 지우기 전에 꺼졌으면 표시만 치운다.
+        /// 그 설치기가 아직 돌 수 있거나, 거래가 되돌리다 멈춘 것이거나, 어느 쪽과도 같지 않거나, 무엇이든 확인하지 못하면 거짓이다(지금처럼 막는다)
+        /// </summary>
+        bool SettleInterruptedTransaction()
+        {
+            FileStream guard=null;string guardPath=PendingPath+".settling";
+            try
+            {
+                // 같은 계정의 다른 Windows 세션 설치기(Local\ 뮤텍스는 세션마다 따로다)와 겹치지 않게, 가리는 동안 옆 잠금 파일을 혼자 쥔다. 쥐지 못하면 막는다.
+                // 남의 표시를 지우는 길은 이 가리기뿐이므로, 잠금을 쥔 동안 표시는 사라지지도 바뀌지도 않는다(새 거래는 표시가 있으면 열리지 않는다).
+                // 잠금 파일이 다른 곳을 가리키는 연결이면 열지 않는다. 열기만 하고 쓰지 않으며, 닫을 때도 잠금 파일의 이름만 지운다(DeleteOnClose는 연결 너머를 지운다)
+                if(File.Exists(guardPath)&&(File.GetAttributes(guardPath)&FileAttributes.ReparsePoint)!=0)return false;
+                guard=new FileStream(guardPath,FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None);
+                // 잠금을 기다리는 사이 다른 세션이 이미 가려 치웠으면 막을 것이 없다
+                if(!File.Exists(PendingPath))return true;
+                string directory=File.ReadAllText(PendingPath).Trim();
+                string cache=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"SYNK","Installer","Cache");
+                if(String.IsNullOrWhiteSpace(directory)||!Path.IsPathRooted(directory)||!SamePath(Path.GetDirectoryName(Path.GetFullPath(directory)),cache))return false;
+                RejectReparsePoints(directory);
+                var backup=ReadJson<UpdateBackup>(Path.Combine(directory,"transaction.json"));
+                if(backup==null||!SamePath(backup.Directory,directory)||backup.Files==null||backup.Shortcuts==null||OwnerMayBeRunning(backup))return false;
+                string outcome=null;
+                if(!ClosedStates.Contains(backup.State))
+                {
+                    if(backup.State!="installing"||String.IsNullOrWhiteSpace(backup.OriginalDirectory)||backup.Registry==null||String.IsNullOrWhiteSpace(backup.TargetVersion)||backup.TargetFiles==null||backup.TargetFiles.Count==0)return false;
+                    RejectReparsePoints(backup.OriginalDirectory);
+                    outcome=InstalledAsTarget(backup)?"installed":DifferenceFromBefore(backup)==null?"restored":null;
+                    if(outcome==null)return false;
+                    // 닫는 기록을 먼저 다 쓴다(바꿔 끼우기). 표시를 지우기 전에 꺼지면 다음 설치기가 닫힌 기록을 보고 표시만 치운다. 쓰지 못하면 아무것도 바꾸지 않고 막는다
+                    backup.State=outcome;backup.SettledAt=DateTime.UtcNow.ToString("o",CultureInfo.InvariantCulture);
+                    WriteJournal(backup);
+                }
+                if(File.ReadAllText(PendingPath).Trim()!=directory)return false;
+                File.Delete(PendingPath);
+                CleanupSettledPayload(backup);
+                return true;
+            }
+            catch(Exception) { return false; }
+            finally { if(guard!=null) { guard.Dispose();try { File.Delete(guardPath); } catch(Exception) { } } }
+        }
+        /// <summary>가린 거래의 되돌릴 사본을 치운다. 기록은 디스크에서 읽은 것이므로 기록에 적힌 사본 경로를 믿지 않는다. 바로가기 사본은 거래 폴더 바로 아래
+        /// shortcut-N.lnk만, 앱 사본은 거래 폴더의 application 아래에서 연결을 거치지 않는 파일만 지운다. 무엇이든 확인하지 못하면 남겨 둔다</summary>
+        static void CleanupSettledPayload(UpdateBackup backup)
+        {
+            try
+            {
+                string application=Path.Combine(backup.Directory,"application");
+                foreach(var file in backup.Files)
+                {
+                    string target=Inside(application,file.RelativePath);
+                    if(!File.Exists(target))continue;
+                    RejectReparsePoints(Path.GetDirectoryName(target));
+                    if((File.GetAttributes(target)&FileAttributes.ReparsePoint)==0)File.Delete(target);
+                }
+                for(int index=0;index<backup.Shortcuts.Count;index++)
+                {
+                    string copy=Path.Combine(backup.Directory,"shortcut-"+index.ToString(CultureInfo.InvariantCulture)+".lnk");
+                    if(File.Exists(copy)&&(File.GetAttributes(copy)&FileAttributes.ReparsePoint)==0)File.Delete(copy);
+                }
+            }
+            catch(Exception) { }
+        }
+        /// <summary>
+        /// 끝맺지 못한 설치를 마친 것으로 보려면 성공한 설치의 확인(CheckInstalled)보다 엄하게 본다. 설치가 만드는 시작 메뉴 바로가기와 거래 앞에 있던 바로가기가
+        /// 모두 새 앱을 가리킨 채 있어야 하고(설치가 바로가기를 만들기 전에 꺼졌을 수 있다), 앞 판에도 목표 판에도 없는 파일이 설치 폴더에 없어야 한다
+        /// (되돌리기가 모르는 파일을 만나면 멈추는 것과 같다)
+        /// </summary>
+        bool InstalledAsTarget(UpdateBackup backup)
+        {
+            try
+            {
+                if(!SamePath(CheckInstalled(backup.TargetVersion,backup.TargetFiles,delegate(InstallProgress progress) { }),backup.OriginalDirectory))return false;
+                string executable=Path.Combine(backup.OriginalDirectory,spec.ExecutableName);
+                string startMenu=Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs),spec.ShortcutName+".lnk");
+                foreach(string shortcut in backup.Shortcuts.Where(item=>item.Exists).Select(item=>item.Path).Concat(new[] { startMenu }).Distinct(StringComparer.OrdinalIgnoreCase))
+                {
+                    ValidateShortcutPath(shortcut);
+                    if(!File.Exists(shortcut))return false;
+                    VerifyShortcut(shortcut,executable);
+                }
+                var known=new HashSet<string>(backup.TargetFiles.Select(item=>item.Path).Concat(backup.Files.Select(item=>item.RelativePath)),StringComparer.OrdinalIgnoreCase);
+                known.Add("Uninstall "+Path.GetFileNameWithoutExtension(spec.ExecutableName)+".exe");
+                return Inventory(backup.OriginalDirectory,false).All(item=>known.Contains(item.RelativePath));
+            }
+            catch(Exception) { return false; }
+        }
+        /// <summary>거래 기록을 옆 파일에 다 쓴 뒤 바꿔 끼운다. 쓰다 꺼져도 앞 기록이나 새 기록 가운데 하나가 온전히 남는다</summary>
+        static void WriteJournal(UpdateBackup backup)
+        {
+            string journal=Path.Combine(backup.Directory,"transaction.json"),temporary=journal+"."+System.Guid.NewGuid().ToString("N")+".partial";
+            try
+            {
+                WriteJson(temporary,backup);
+                if(File.Exists(journal))File.Replace(temporary,journal,null,true);else File.Move(temporary,journal);
+                temporary=null;
+            }
+            finally { if(temporary!=null)try { File.Delete(temporary); } catch(Exception) { } }
+        }
+        /// <summary>거래를 연 설치기가 아직 돌 수 있으면 참이다. 같은 번호의 프로세스가 같은 시각에 시작했거나, 기록에 번호나 시각이 없거나, 시작 시각을 읽지 못하면 돈다고 본다</summary>
+        static bool OwnerMayBeRunning(UpdateBackup backup)
+        {
+            if(backup.OwnerProcessId<=0||backup.OwnerStartTicks<=0)return true;
+            Process owner;
+            try { owner=Process.GetProcessById(backup.OwnerProcessId); }
+            catch(ArgumentException) { return false; }
+            catch(Exception) { return true; }
+            using(owner)
+            {
+                try { return owner.HasExited?false:owner.StartTime.ToUniversalTime().Ticks==backup.OwnerStartTicks; }
+                catch(Exception) { return true; }
+            }
+        }
+        internal void BeginTransaction(UpdateBackup backup)
         {
             CheckPendingTransaction();
             Directory.CreateDirectory(Path.GetDirectoryName(PendingPath));
-            backup.State="installing";WriteJson(Path.Combine(backup.Directory,"transaction.json"),backup);
+            // 이 설치기가 거래 도중 꺼지면 다음 설치기가 결과를 가릴 수 있게, 바꾸려는 판과 이 프로세스를 함께 적는다
+            backup.TargetVersion=spec.Version;
+            backup.TargetFiles=spec.Files.Select(item=>new InstallFile { Path=item.Path,SHA256=item.SHA256,Bytes=item.Bytes }).ToList();
+            using(Process self=Process.GetCurrentProcess()) { backup.OwnerProcessId=self.Id;backup.OwnerStartTicks=self.StartTime.ToUniversalTime().Ticks; }
+            backup.State="installing";WriteJournal(backup);
             try
             {
                 using(var stream=new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read))
@@ -31,13 +155,13 @@ namespace Synk.SignalInstaller
         }
         void EndTransaction(UpdateBackup backup,string state)
         {
-            backup.State=state;WriteJson(Path.Combine(backup.Directory,"transaction.json"),backup);
+            backup.State=state;WriteJournal(backup);
             if(activeTransaction==backup.Directory&&File.ReadAllText(PendingPath)==backup.Directory)File.Delete(PendingPath);
             activeTransaction=null;
         }
         InstallFailure RecoveryRequired(UpdateBackup backup,Exception error)
         {
-            if(backup!=null) { backup.State="recovery-required";try { WriteJson(Path.Combine(backup.Directory,"transaction.json"),backup); }catch(IOException){} }
+            if(backup!=null) { backup.State="recovery-required";try { WriteJournal(backup); }catch(IOException){} }
             if(backup!=null&&!File.Exists(PendingPath))
                 try { using(var writer=new StreamWriter(new FileStream(PendingPath,FileMode.CreateNew,FileAccess.Write,FileShare.Read)))writer.Write(backup.Directory); }catch(IOException){}
             activeTransaction=null;
