@@ -84,3 +84,23 @@ test('저장소 접근과 쓰기 거부 뒤에도 현재 창에서 초안과 완
     assert.deepEqual(저장소.load(), emptyState());
   }
 });
+
+test('여덟 가지 일의 요청문이 모두 적지 않은 사실과 숫자 · 이름 · 날짜 · 약속을 지어내지 말고 [확인 필요]로 두라고 말한다', () => {
+  const 일들 = Object.keys(TASKS);
+  assert.equal(일들.length, 8);
+  for (const id of 일들) {
+    const 줄 = TASKS[id].template.split('\n').find(문장 => 문장.includes('[확인 필요]'));
+    assert.ok(줄, id + ' 요청문에 [확인 필요] 줄이 없습니다.');
+    assert.doesNotMatch(TASKS[id].template, /(필요하면|필요\s*시|필요할 때|필요한 경우|가능하면|되도록|가급적)[^\n]*\[확인 필요\]/,
+      id + ' 요청문이 [확인 필요] 표시를 선택에 맡깁니다.');
+    assert.match(줄, /(적지 않은|없는) (사실|내용|항목 값)/, id + ' 요청문이 숫자나 이름이 아닌 일반 사실을 막지 않습니다.');
+    assert.doesNotMatch(줄, /(메모에|가게 사실에|아래 내용에) 없는/, id + ' 요청문이 다른 입력칸을 근거 범위에서 뺍니다.');
+    assert.match(줄, /지어내지 말고/, id + ' 요청문에 지어내지 말라는 금지가 없습니다.');
+    const 완성 = fillPrompt(id, examplesFor(id, TASKS[id].triedRole)).text;
+    for (const 낱말 of ['숫자', '이름', '날짜', '약속', '[확인 필요]']) {
+      assert.ok(줄.includes(낱말), `${id} 요청문의 [확인 필요] 줄에 「${낱말}」이 없습니다.`);
+      assert.ok(TASKS[id].template.includes(낱말), `${id} 틀에 「${낱말}」이 없습니다.`);
+      assert.ok(완성.includes(낱말), `${id} 완성 요청문에 「${낱말}」이 없습니다.`);
+    }
+  }
+});

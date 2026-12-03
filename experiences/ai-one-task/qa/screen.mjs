@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 import { chromium } from 'playwright';
+import { TASKS } from '../data.mjs';
 
 const source = path.resolve(import.meta.dirname, '..');
 const output = path.resolve(source, '../../.tmp/measure-close');
@@ -117,16 +118,32 @@ async function verify(width, height, storageBlocked = false) {
     }
     await button('내 일로 해 보기').click();
     await page.getByRole('radio', { name: '사무직' }).click();
+    assert.equal(await page.locator('.task .chevron').count(), await page.locator('.task').count(), '일마다 꺾쇠 하나');
     await view('02-업무선택', 'h1');
     await page.getByRole('button', { name: /보고서 첫 초안/ }).click();
+    // 확인할 것은 복사 전부터 복사 단추 바로 아래에 펼쳐져 있다.
+    assert.ok(await page.locator('#check').isVisible(), '확인할 것이 복사 전에 보이지 않습니다.');
+    const storageNote = page.locator('.storage-note');
+    assert.equal(await storageNote.count(), storageBlocked ? 1 : 0, '저장 막힘 안내 개수');
+    if (storageBlocked) assert.ok((await storageNote.innerText()).includes('저장이 막혀'));
     await button('요청문 복사하기').click();
     await page.locator('.copy-note.warn').waitFor();
     assert.equal(await page.locator(':focus').getAttribute('id'), 'f-topic');
     assert.ok(await page.locator('#f-topic + .copy-note.warn').isVisible());
     assert.equal(await page.locator('#after input').count(), 0);
+    // 복사 전에도 복사 단추, ChatGPT 열기, 확인할 것이 이 차례로 보인다.
+    const order = await Promise.all([button('요청문 복사하기'), page.getByRole('link', { name: /ChatGPT 열기/ }), page.locator('#check')]
+      .map(async el => (await el.boundingBox()).y));
+    assert.ok(order[0] < order[1] && order[1] < order[2], '복사 뒤 다음 행동의 차례 ' + order);
     await button('예시로 채워 보기').click();
     assert.equal(await page.locator('.copy-note.warn').count(), 0);
+    assert.equal(await button('예시로 채워 보기').count(), 0);
+    await button('입력 비우기').click();
+    assert.deepEqual(await page.locator('.field input, .field textarea').evaluateAll(els => els.map(el => el.value).filter(Boolean)), []);
+    await button('예시로 채워 보기').click();
     const expected = await page.locator('#prompt').textContent();
+    const promptSize = await page.locator('#prompt').evaluate(el => [el.scrollHeight, el.clientHeight]);
+    assert.ok(promptSize[0] <= promptSize[1] + 1, '요청문이 안에서 잘립니다 ' + promptSize);
     assert.ok(expected.includes('[확인 필요]'));
     const sample = page.locator('.tried-box');
     assert.equal(await sample.locator('summary').evaluate(el => getComputedStyle(el).display), 'list-item');
@@ -144,6 +161,22 @@ async function verify(width, height, storageBlocked = false) {
     await button('요청문 복사하기').click();
     await page.locator('.copy-note.ok').waitFor();
     assert.deepEqual(await page.evaluate(() => window.qaCopies), [expected]);
+    await page.evaluate(() => new Promise(requestAnimationFrame));
+    const checkBox = await page.locator('#check').evaluate(el => {
+      const read = selector => {
+        const part = el.querySelector(selector);
+        const { top, bottom } = part.getBoundingClientRect();
+        return { top, bottom, text: part.innerText.trim(), visible: part.checkVisibility() };
+      };
+      return { height: innerHeight, head: read('.check-head'), text: read('.check-text') };
+    });
+    for (const part of ['head', 'text']) {
+      const box = checkBox[part];
+      assert.ok(box.visible && box.text && box.top >= 0 && box.bottom > box.top && box.bottom <= checkBox.height,
+        '복사 뒤 확인할 것이 화면 안에 다 보이지 않습니다 ' + part + ' ' + JSON.stringify(checkBox));
+    }
+    assert.ok(checkBox.head.text.includes('확인할 것'));
+    assert.equal(checkBox.text.text, TASKS.report.check);
     const copySeconds = (Date.now() - started) / 1000;
     assert.ok(copySeconds < 180, 'test flow did not reach copy within 3 minutes');
     assert.equal(await page.getByRole('link', { name: /ChatGPT 열기/ }).getAttribute('href'), 'https://chatgpt.com/');
@@ -151,6 +184,53 @@ async function verify(width, height, storageBlocked = false) {
       await page.reload();
       await page.getByRole('button', { name: /이어서 하기/ }).click();
       assert.equal(await page.locator('#prompt').textContent(), expected);
+      // 5분 전에 복사한 상태로 되돌린 뒤 다시 복사하면 이전 경과 안내만 사라지고 적던 숫자는 남는다.
+      const backdated = await page.evaluate(() => {
+        for (const key of Object.keys(localStorage)) {
+          const saved = JSON.parse(localStorage.getItem(key));
+          if (!saved?.draft?.copiedAt) continue;
+          saved.draft.copiedAt = Date.now() - 5 * 60000 - 1000;
+          localStorage.setItem(key, JSON.stringify(saved));
+          return true;
+        }
+        return false;
+      });
+      assert.ok(backdated, '저장된 복사 시각을 찾지 못했습니다.');
+      await page.reload();
+      await page.getByRole('button', { name: /이어서 하기/ }).click();
+      await page.getByText(/복사한 지 5분 지났어요/).waitFor();
+      assert.equal(await page.locator('#m-after').getAttribute('placeholder'), '예: 5');
+      await page.locator('#m-before').fill('33');
+      await page.locator('#m-after').fill('7');
+      await page.evaluate(() => { window.qaClipboardAvailable = true; });
+      await button('요청문 복사하기').click();
+      await page.locator('.copy-note.ok').waitFor();
+      await button('다시 복사하기').waitFor();
+      assert.equal(await page.getByText(/복사한 지/).count(), 0, '다시 복사한 뒤 이전 경과 안내가 남았습니다.');
+      assert.equal(await page.locator('#m-after').getAttribute('placeholder'), '예: 15');
+      assert.equal(await page.locator('#m-before').inputValue(), '33');
+      assert.equal(await page.locator('#m-after').inputValue(), '7');
+      // 새로 열어도 시각은 마지막 복사부터 잰다.
+      await page.reload();
+      await page.getByRole('button', { name: /이어서 하기/ }).click();
+      await page.locator('#m-before').waitFor();
+      assert.equal(await page.getByText(/복사한 지/).count(), 0, '새로 연 뒤 이전 복사 시각이 남았습니다.');
+    } else {
+      // 저장이 막힌 채 복사한 뒤 새로 고침: 오류 없이 처음 화면이 뜨고 무엇을 다시 하면 되는지 보인다.
+      await page.reload();
+      await page.locator('h1').first().waitFor();
+      assert.deepEqual(errors, [], '저장 막힘 새로 고침 뒤 오류');
+      assert.ok((await page.locator('.storage-note').innerText()).includes('걸린 시간 바로 적기'));
+      assert.equal(await page.getByRole('button', { name: /이어서 하기/ }).count(), 0);
+      await view('03b-저장막힘새로고침', 'h1');
+      await button('내 일로 해 보기').click();
+      await page.getByRole('radio', { name: '사무직' }).click();
+      await page.getByRole('button', { name: /보고서 첫 초안/ }).click();
+      // 다시 복사하지 않고 시간 칸을 바로 연다.
+      assert.equal(await page.locator('#m-before').count(), 0);
+      await page.getByRole('button', { name: /걸린 시간 바로 적기/ }).click();
+      assert.equal(await page.locator(':focus').getAttribute('id'), 'm-before');
+      assert.deepEqual(await page.evaluate(() => window.qaCopies), [], '시간을 적기 전에 다시 복사했습니다.');
     }
     await page.locator('#m-before').fill('601');
     await page.locator('#m-after').fill('15');
