@@ -75,7 +75,7 @@ const publicHonorific = /^(?:선생|스승|학부모|(?:외|친|시)?(?:부모|�
 const audience = /^(?:(?:초등|중|고등|대|중고등)?학생|대학원생|청소년|청년|어린이|일반인|시민|국민|주민|가족|자녀|교사|학부모|부모|창업기업|중소기업|법인|단체)$/u;
 const audienceModifier = /^(?:전국|지역|예비|초기|일반)$/u;
 const honorificContext = /^(?:20\d{2}년?|제?\d+(?:회|년|월|일)|공모전|모집|공고|안내|감사|편지(?:를)?|담임|공립|사립|국립|(?:우리|전국|지역)(?:의)?|모든|및|또는|혹은|함께|가정의|달|스승의|스승의날|어버이날|어린이날|날|기념|위한|존경하는|사랑하는|소중한|고마운|함께하는|[가-힣]*(?:학교|학원)(?:의|에서)?)$/;
-const publicMailMethod = /((?:^|\s)(?:디자인|도안|시안|초안|작품|아이디어|영상|사진|기획서|신청서|제안서)[을를]\s+)(이메일|전자\s*우편|e-?mail)(?=으?로\s+(?:(?:바로|먼저|신속히|직접)\s+)?(?:보내\s*(?:주세요|주십시오|주시기\s*바랍니다)|(?:제출|접수|발송|송부)(?:해\s*(?:주세요|주십시오)|합니다))[.!]?\s*$)/iu;
+
 const contactHeading = /(?:문의(?:처)?|담당자|연락처|contact|(?:e-?mail|이메일|전자\s*우편)(?:\s*(?:접수|제출|문의))?|접수(?:처)?|제출처)\s*[:=]/i;
 // 지번 후보를 먼저 찾고 칸 전체의 거주·출입 맥락을 확인한다. '모집'·'작품집'은 집을 가리키지 않는다.
 const addressContext = /거주|자택|댁|정문|후문|출입[구문]|현관|번지|수령지|집(?:앞|옆|근처)|(?:^|[^가-힣])(?:우리|본인|자기|이웃|옆)?집(?=$|[^가-힣]|[은는이가에을의앞옆근])/u;
@@ -107,7 +107,9 @@ const contestTitle = new RegExp('(?:(?:공동|단독|개별|통합|예비|최종
 const contestDocument = new RegExp('^' + contestTitle.source + '$', 'u');
 const officeType = /(?:부서|사무소|사무실|사무국|지원센터|경찰서|소방서|세무서)/u;
 const officeLocation = new RegExp(officeType.source + '(?=$|[^가-힣]|에서|으로|로|에)', 'u');
-const privateOffice = /(?:개인|자택)\s*사무(?:실|소)(?=$|[^가-힣]|에서|으로|에|로|의|까지|부터|[을를은는이입가도만])/u;
+// '개인 사무실 내 접수처'처럼 위치를 잇는 말이 붙어도 같은 사무실이다.
+const privateOffice = /(?:개인|자택)\s*사무(?:실|소)(?=$|[^가-힣]|에서|으로|에|로|의|까지|부터|[을를은는이입가도만]|(?:내(?:부|측)?|(?:안|앞|옆|뒤)(?:쪽|편)?)(?=$|[^가-힣]|에서|으로|에|로|의))/u;
+const privateOfficePlace = new RegExp(privateOffice.source + '\\s*(에서|으로|에|로|앞|옆)(?:부터|까지)?', 'gu');
 // 사무실 앞의 소유자는 뒤에 어떤 조사가 붙든 모든 언급에서 확인한다. 조사는 방문·배송 판정에만 쓴다.
 const privateOfficeMention = /(?:개인|자택)\s*사무(?:실|소)/gu;
 // 조사가 '까지·을·은'이거나 없이 띄어 써도 같은 장소다. '이니·입니다·의'처럼 목록에 없는 말이 붙으면 조사 없이 뒤 문장을 읽는다.
@@ -132,30 +134,105 @@ function namedRoleOwner(before) {
   if (!match || !roleOwnerName.test(match[1]) || !roleOwnerWord.test(match[2])) return false;
   return !roleOwnerModifier.test(match[1]) && !genericOfficeOwner.test(match[1]) && !audience.test(match[1]);
 }
-const publicFamilyDescription = /(?:^|[.!?;])\s*(?:(?:(?:이번|본|해당|이)\s+)?(?:공모(?:전)?(?:의?\s*주제)?|과제|주제|모집)[은는이가]\s+)?(?:(?:(?:어린|미취학|초등학생|중학생|고등학생|미성년인|두|세|\d{1,2}명의)\s+)?(?:아이|자녀|유아|아동|반려동물|반려견|반려묘)[을를]\s+(?:키우는|기르는|돌보는)|(?:(?:집에서|주로|주기적으로|평소|함께|주중에)\s+){0,2}(?:재택\s*근무|맞벌이|공동육아|육아|근무|생활|거주)(?:[을를]\s+)?(?:하는|중인)|(?:(?:반려동물|반려견|반려묘|아이|자녀)[와과]\s+)?함께\s+사는)\s+(?:가족|가구)의\s*$/u;
+const familyTopic = /(?:(?:(?:이번|본|해당|이|올해|금년|20\d{2}년)\s+)?(?:(?:디자인|아이디어|창작|시각|영상|사진|기획|제품|개선|가구|수납|공간|시설|건축|인테리어)\s+){0,4}(?:공모(?:전)?|과제|주제|모집)(?:의?\s*주제[은는이가]|[은는이가]|에서\s+(?:제안하|다루|모집하|선정하)는\s*(?:주제|과제)[은는이가])\s+)?/u.source;
+const familyMembers = /(?:아이|자녀|유아|아동|노부모|부모|노인|반려(?:동물|견|묘|새|조|어|파충류)|개|강아지|고양이)/u.source;
+const familyCount = /(?:(?:한|두|세|네|\d{1,2})\s*명의\s+)?(?:(?:어린|미취학|초등학생|중학생|고등학생|미성년인|두|세)\s+)?/u.source;
+const familyCareManner = /(?:(?:함께|교대로|공동으로|번갈아)\s+)?/u.source;
+const familyCare = familyCareManner + familyCount + familyMembers + '[을를]\\s+' + familyCareManner +
+  /(?:키우는|기르는|돌보는|모시는|부양하는|보살피는)/u.source;
+const familyWork = /(?:(?:집에서|주로|주기적으로|평소|함께|(?:주중|주말|평일|휴일|저녁|오전|오후)에(?:만|도|는)?|(?:매주|주|일주일에)\s*\d{1,2}\s*일(?:씩|만)?)\s+){0,2}(?:재택\s*근무|맞벌이|공동육아|육아|근무|생활|거주)(?:[을를]\s+)?(?:하는|중인)/u.source;
+const publicFamilyDescription = new RegExp('(?:^|[.!?;])\\s*' + familyTopic + '(?:' +
+  familyCare + '|' + familyWork + '|(?:' + familyMembers + '[와과]\\s+)?함께\\s+사는)\\s+(?:가족|가구)의\\s*$', 'u');
 const familyOwnerModifier = /(?:^|[\s\p{P}])([가-힣A-Za-z]{2,16})(?:\s*(?:씨|님))?\s+(?:가족|가구)의\s*$/u;
 const genericFamilyModifier = /^(?:모든|여러|일반|다문화|한부모|조손|신혼|맞벌이|청년|고령|지역|저소득|저소득층|(?:한|두|세|네|몇)인)$/u;
 // 앞의 장소가 작품의 용도인지 실제 방문·발급·제출 장소인지 구분한다.
-const officeDesignUse = /^\s*(?:[가-힣]{2,12}(?:적으로|하게|되게)\s+)*(?:어울리는|맞는|적합한|필요한|(?:사용|활용|배치|설치|비치|보관)(?:할|하는|하기\s*위한)|놓을|놓는|둘|두는|쓸|쓰는|(?:놓|두|쓰|사용하|배치하|보관하)기\s*(?:좋은|편한|쉬운|적합한|알맞은|어울리는))(?=\s|$)/u;
+const officeDesignUse = /^\s*(?:[가-힣]{2,12}(?:적으로|하게|되게)\s+)*(?:어울리는|맞는|적합한|필요한|(?:사용|활용|배치|설치|비치|보관)(?:할|하는|하기\s*위한)|놓을|놓는|둘|두는|쓸|쓰는|(?:놓|두|쓰|사용하|배치하|보관하)기\s*(?:좋은|편한|편리한|쉬운|적합한|알맞은|어울리는|적당한))(?=\s|$)/u;
+const officeDirectionPurpose = /^\s*(?:(?:효율적으로|지속적으로|일상적으로)\s+)?(?:(?:사용|활용)(?:할|하는|하기\s*위한)|쓸|쓰는|(?:사용하|활용하|쓰|꾸미|만들|전환하|개조하)기\s*(?:좋은|편한|편리한|쉬운|적합한|알맞은|적당한|어울리는))(?=\s|$)/u;
+const officePurposeAsObject = /^\s*(?:(?:매일\s+|정기적으로\s+)?(?:출근하는|통근하는|오가는|출퇴근하는)\s+(?:(?:일반|재택|현장|교대)\s+)?(?:직장인|근로자|직원|사용자|사업자|창작자|개발자|디자이너|연구원|연구자|교사|상담원)|(?:개조|조성|전환|활용)(?:한|하는|할)\s+(?:공간|방|집|주택|건물|다락(?:방)?|서재|차고|별채)|(?:꾸민|꾸미는|꾸밀|바꾼|바꾸는|바꿀)\s+(?:공간|방|집|주택|건물|다락(?:방)?|서재|차고|별채))(?=$|[^\p{L}\p{N}]|[은는이가을를에의])/u;
 const useEnding = /(?=$|[^\p{L}\p{N}]|[하해한할됩되합예을를은는이가는도만]|부터|까지)/u.source;
 const shipmentAction = '(?:보내|부치|부쳐|부칠|부친|부쳤|부칩|(?:송부|발송|배송|전달)' + useEnding + ')';
 const officeShipment = new RegExp('(?<![\\p{L}\\p{N}])' + shipmentAction, 'u');
-const remoteRoute = /(?:에서|으?로|을\s*통해)\s+(?:(?:바로|먼저|직접|별도로|신속히)\s+)?(?:(?:(?:참가|공모|응모|출품|사업)\s*)?(?:신청서|지원서|시안|작품|서류|파일|제출물|자료)[을를도는]\s+)?/u.source;
-const sentDirectly = /(?:보내(?=\s*(?:(?:주(?:세|시|십|기|길)|십시오|세요|드리)|[.!?;,]|$))|보냅|(?:발송|송부|전달)(?=[하해합되]|[.!?;,]|$))/u.source;
-const remoteSubmission = new RegExp('(?:^|(?<=[\\s\\p{P}]))(?:(?:이메일|메일|전자\\s*우편|온라인|누리집|홈페이지|접수\\s*시스템)' +
-  remoteRoute + '(?:접수|제출)' + useEnding + '|(?:이메일|메일|전자\\s*우편|온라인|접수\\s*시스템)' + remoteRoute + sentDirectly + ')', 'gu');
+// '같은 사무실로 보낸 출력물'처럼 앞서 말한 장소를 다시 가리킬 때는 이미 보낸 물건도 그 장소로 가는 배송이다.
+// 개인 사무실에서 주최 측이 '보냅니다'라고 알리는 안내는 배송 지시가 아니므로 이 넓은 판정은 지시어에만 쓴다.
+const referencedShipment = new RegExp('(?<![\\p{L}\\p{N}])(?:보낸|보냅|' + shipmentAction + ')', 'u');
 const officeUse = new RegExp('(?<![\\p{L}\\p{N}])(?:(?:방문|발급|수령|제출|접수|(?:(?:QR|NFC|RFID)\\s*)?출입|대기)' + useEnding +
-  '|(?:우편|택배)(?=$|[^가-힣]|으?로)|찾아(?:오|가|와|올|갈)|(?:가져)?(?:오세요|와\\s*(?:주(?:세|시|십|겠|길(?=\\s|$)|기(?:를)?(?=\\s|$))|줘(?=\\s|$)))|두고|기다(?:리|려|립|린|릴|렸))', 'iu');
+  '|(?:우편|택배)(?=$|[^가-힣]|으?로)|찾아(?:오|가|와|올|갈)|가져(?:오|와|다)|갖다\\s*(?:주|드리|드립|놓|두)|오세요|' +
+  '와\\s*(?:주(?:세|시|십|겠|길(?=\\s|$)|기(?:를)?(?=\\s|$))|줘(?=\\s|$))|두고|기다(?:리|려|립|린|릴|렸))', 'iu');
 const officeCreativeVerb = /(?<![\p{L}\p{N}])(?:디자인|설계|제작|개발|제안|창작)(?:하|해|합|[은는이가을를도만]{1,2}(?=\s)|(?=\s|$))|(?<![\p{L}\p{N}])공모(?:이며|입니다|이고|로(?=[\s,，]|$))/u;
 const officeArtifact = /(?<![\p{L}\p{N}])(?:아이디어|시안|시제품|초안|도안)[은는이가을를도만]{0,2}\s+(?:접수|받)/u;
 const officeDesignAction = new RegExp(officeCreativeVerb.source + '|' + officeArtifact.source, 'u');
 const officeDesignRelation = /(?:^|\s)[가-힣]{1,18}(?:하는|되는|시키는|할|될|위한)(?=\s+[가-힣A-Za-z])/u;
-const officeCounter = /^\s*(?:있는|마련된|설치된|운영\s*중인)\s+(?:접수처|접수\s*창구|사무국|안내\s*데스크)(?:으?로|에|에서)(?=\s|$)/u;
-const inPersonOfficeDelivery = /(?<![가-힣])방문(?:\s*(?:제출|접수|수령|등록)(?:하|해|을\s*(?:요청|부탁)|(?=\s*(?:부탁|요청|바랍니다|$)))|(?:해|하여)\s*(?:주|와|제출|접수)|하(?:십시오|세요|시[기길]|시면)|을?\s*(?:부탁|바랍니다|요청)|(?=\s*(?:해\s*주|일정\s*확정)))/u;
-const publicReception = /(?<![\p{L}\p{N}])(?:(?:[가-힣A-Za-z0-9]{0,28}(?:재단|협회|진흥원|공사|공단|대학교|대학|시청|군청|구청)|주최\s*기관)\s+(?:사무국|접수처|접수\s*창구|안내\s*데스크)|(?:시민|문화(?:예술)?|청소년(?:지원)?)(?:회관|센터)(?:\s+(?:사무국|접수처|접수\s*창구))?)(?:에서|으로|에|로)\s+(?:(?:직접|현장)\s+)?(?:방문\s*(?:(?:하여|해)\s+)?)?(?:제출|접수|등록)(?=[^가-힣]|[하해합되]|$)/gu;
-const publicArtifactPost = /(?<![\p{L}\p{N}])(?:디자인|시안|도안|작품|아이디어|시제품|사진|영상)[을를]\s+(?:우편|택배)(?:으?로)\s+(?:(?:먼저|직접|바로)\s+)?(?:보내|부치|부쳐|부칠|부친|부칩)/gu;
-const beforeOfficeAction = /(?:접수|제출|제작|디자인|설계|응모)(?:한|하신|하고)\s*(?:후|뒤|다음)(?:에)?\s+/u;
-const dottedOfficeDate = /(?<!\d)(?:(20\d{2})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})(?:\s*\.)?(?=$|[\s(월화수목금토일])/gu;
+const hostedOfficeIntro = /(?:(?:임시로|상시|현장에|오늘|어제|당일)\s+){0,2}(?:있는|(?:마련|설치|이전)(?:된|한|해\s*(?:둔|놓은))|옮긴|옮겨\s*(?:둔|놓은)|운영\s*중인|운영하는|자리한|위치한)/u.source;
+const arrival = /(?:방문(?:\s*(?:제출|접수|수령|등록)(?:하|해|을\s*(?:요청|부탁)|(?=\s*(?:부탁|요청|바랍니다|$)))|(?:해|하여)\s*(?:주|와|제출|접수)|하(?:십시오|세요|시[기길]|시면|면\s*됩)|을?\s*(?:부탁|바랍니다|요청)|(?=\s*(?:해\s*주|일정\s*확정)))|찾아(?:오(?:세요|십시오|시기|시면)|와\s*(?:주세요|주십시오|주시기|주기)))/u.source;
+const inPersonOfficeDelivery = new RegExp('(?<![가-힣])' + arrival, 'u');
+const contestArtifact = /(?:(?:디자인|시안|도안|작품|사진|영상)(?:\s*(?:원본|파일|출력본))?|(?:출품|응모|참가)작|아이디어|시제품|제출물|원본)/u.source;
+const submissionNoun = /(?:(?:참가|공모|응모|출품|사업|지원|신청)(?:용)?\s*)?/u.source +
+  '(?:' + contestArtifact + '|서류|파일|자료|PDF|HWPX?|DOCX?|PPTX?|PNG|JPE?G|' + documentType.source + ')';
+const submissionQuantity = /\s*(?:\d{1,3}|한|두|세|네|다섯|여섯)\s*(?:부|장|점|편|개)/u.source;
+const countedSubmission = submissionNoun + '(?:' + submissionQuantity + ')?';
+const submissionList = countedSubmission + '(?:(?:[와과]\\s*|\\s+(?:및|또는|그리고)\\s+|\\s*[,，]\\s*)' + countedSubmission + '){0,4}';
+const submissionManner = /(?:(?:바로|먼저|직접|현장|별도로|신속히|반드시|곧바로)\s+){0,2}/u.source;
+const submissionLead = submissionManner + '(?:' + submissionList + '[을를도은는]\\s+' + submissionManner + ')?';
+const routeParticle = /(?:에서|으?로|을\s*통해)[은는도만]{0,2}\s+/u.source;
+const mailChannel = /(?:이메일|메일|전자\s*우편|e-?mail)/iu.source;
+const fileChannel = /(?:(?:공모(?:전)?|공식|주최\s*기관)\s+)?(?:온라인|누리집|홈페이지|접수\s*시스템)/u.source;
+const channelBoundary = /(?<![\p{L}\p{N}])/u.source;
+const politeRequest = /(?:주세요|주십시오|주시(?:기|길)\s*바랍니다|주시면\s*(?:됩니다|되겠습니다)|주셔야\s*합니다)/u.source;
+const directSubmission = '(?:(?:해|하여)\\s*' + politeRequest + '|' +
+  /하십시오|하세요|합니다|됩니다|하(?:시)?면\s*(?:됩니다|되겠습니다)|하(?:실|을)\s*수\s*있(?:습니다|어요)/u.source + ')';
+const directSend = '(?:보내\\s*(?:' + politeRequest + '|' +
+  /세요|십시오|드립니다|드리겠습니다|드려요/u.source + ')|보냅니다)';
+const attachmentStep = /(?:첨부(?:해(?:서)?|하여|하고|한\s*(?:후|뒤))\s+)?/u.source;
+const siblingClause = /(?:\s*[,，]\s*(?:(?:그리고|또한)\s+)?|\s+(?:그리고|또한)\s+)$/u.source;
+const hardCopy = /(?:종이\s*(?:원본|시안|서류|작품)|출력(?:본|물)|인쇄(?:본|물)|현물|실물)/u;
+const physicalSubmission = '(?:' + hardCopy.source + '|책자|모형)';
+const pendingPhysicalSubmission = new RegExp(channelBoundary + '(?:(?:' + submissionList + ')[을를]|' +
+  '(?:' + submissionNoun + ')' + submissionQuantity + '[을를은는도]?|' +
+  physicalSubmission + '(?:' + submissionQuantity + ')?[을를은는도]?)' + siblingClause, 'iu');
+const electronicQualifier =
+  /(?<![\p{L}\p{N}])(?:디지털|전자|가상|온라인)(?:\s+(?:[23]D|[2-4이삼사]\s*차원|VR|AR|CAD|CG|전자|가상|파일|형식)){0,2}\s+$/iu;
+const sendOrSubmit = attachmentStep + '(?:' + directSend + '|(?:발송|송부|전달|제출|접수)' + directSubmission + ')';
+const remoteSubmission = new RegExp(channelBoundary + '(?:' + mailChannel + '|' + fileChannel + ')' +
+  routeParticle + submissionLead + attachmentStep + '(?:접수|제출)' + useEnding, 'giu');
+const remoteSend = new RegExp(channelBoundary + '(' + mailChannel + '|' + fileChannel + ')' +
+  routeParticle + submissionLead + sendOrSubmit, 'giu');
+const publicMailMethod = new RegExp('((?:^|\\s)' + submissionNoun + '[을를은는도]\\s+)(' + mailChannel +
+  ')(?=으?로\\s+' + submissionLead + sendOrSubmit + '[.!]?\\s*$)', 'iu');
+const publicMailMethodFirst = new RegExp(channelBoundary + mailChannel + '(?=으?로\\s+' + submissionManner +
+  submissionNoun + '[을를]\\s+' + submissionManner + sendOrSubmit + '[.!]?\\s*$)', 'iu');
+const digitalFile = /(?<![\p{L}\p{N}])(?:파일|전자\s*(?:문서|서류)|디지털\s*(?:작품|시안)|PDF|DOCX?|HWPX?|PPTX?|XLSX?|JPE?G|PNG|ZIP|SVG|MP4|MOV|WAV|MP3)[을를은는도]?(?=\s|$)/iu;
+const digitalFileBefore = new RegExp(digitalFile.source + '\\s*' + submissionManner + '$', 'iu');
+const publicSiteUnit = /(?:사무국|접수처|접수\s*창구|안내\s*데스크|민원실|행정실|운영\s*본부|센터)/u.source;
+const institutionQualifier = /(?:(?:한국|대한|전국|세계|국제|지역|청년|시민|국립|공립|시립|구립|도립|사회|문화|예술|교육|공예|과학)\s+){0,3}/u.source;
+const publicSiteOwner = '(?:' + institutionQualifier +
+  /[가-힣A-Za-z0-9]{0,28}(?:재단|협회|진흥원|공사|공단|대학교|대학|시청|군청|구청)|(?:주최|주관)\s*(?:기관|측|처)/u.source + ')';
+const officeRegion = /(?:(?:서울|부산|인천|대구|대전|광주|울산|세종|제주|동부|서부|남부|북부|중앙|지역|[가-힣]{1,12}(?:시|군|구))\s+)?/u.source;
+const publicOfficeSite = '(?:' + publicSiteOwner + '\\s+' + officeRegion + '(?:' + publicSiteUnit +
+  '|사무실|사무소)|(?:시민|문화(?:예술)?|청소년(?:지원)?|시립|구립|도립|공립|국립|군립)(?:회관|센터|미술관|박물관|도서관|공연장|전시장)(?:\\s+' + publicSiteUnit +
+  ')?|[가-힣A-Za-z0-9]{0,24}(?:학교|대학(?:교)?)\\s+(?:강당|대강당|행정실|접수처))';
+const officeCounter = new RegExp('^\\s*' + hostedOfficeIntro + '\\s+(?:' + publicSiteOwner + '\\s+' + officeRegion +
+  ')?(?:' + publicSiteUnit + '|사무소)(?:으?로|에|에서)(?=\\s|$)', 'u');
+const receptionRequest = submissionLead + '(?:' + arrival + '|(?:방문\\s*(?:(?:하여|해)\\s+)?)?(?:제출|접수|등록)' + useEnding + ')';
+const publicReception = new RegExp(channelBoundary + publicOfficeSite + '(?:에서|으로|에|로)\\s+' + receptionRequest, 'gu');
+const confirmedReceptionRequest = new RegExp('^\\s*' + receptionRequest, 'u');
+const publicArtifactPost = new RegExp('(?:' + channelBoundary + submissionList + '[을를]\\s+)?(?:우편|택배|등기\\s*우편)(?:으?로)\\s+' +
+  submissionLead + '(?:' + shipmentAction + '|(?:제출|접수)' + useEnding + ')', 'gu');
+const spentDuration = /(?<![\p{L}\p{N}])보낸\s+(?:하루|시간|주말|저녁|오전|오후|계절|일상|나날|(?:(?:한|두|세|네|다섯|여섯|몇|\d{1,3})\s*(?:개월|시간|달|주|해|달간|일간|분)))/u.source;
+const durationLead = /^\s*(?:(?:예전에|당시|한때|함께|혼자|직접|처음(?:으로)?|주로|온전히)\s+){0,2}/u.source;
+const timeCompanions = /(?:(?:동료|친구|가족|팀원|부모|자녀|참가자)(?:들)?[와과]\s+(?:함께\s+)?)?/u.source;
+const timeActivity = /(?:(?:일하|근무하|작업하|공부하|생활하|머물|지내|쉬)(?:며|면서)\s+)?/u.source;
+const timeSpentAtPlace = new RegExp(durationLead + timeCompanions + timeActivity + spentDuration +
+  /(?=[을를의](?=\s|$))/u.source, 'u');
+const timeSpentWhileStaying = new RegExp(/^\s*(?:머물며|머물면서|머무르며|지내며|머물러)\s+/u.source +
+  spentDuration + /(?=[을를의](?=\s|$))/u.source, 'u');
+const officeLocative = /에서[은는도만]{0,2}$/u;
+// 작품명의 '.”의'나 파일명 속 점은 문장 끝이 아니다.
+const officeSentenceEnd = /[;。\n]|[.!?](?=$|[\s,，]|["'\p{Pe}\p{Pf}]+(?=$|[\s,，]))/u;
+const officeQuotation =
+  /“[^”\n]*”|‘[^’\n]*’|「[^」\n]*」|『[^』\n]*』|《[^》\n]*》|〈[^〉\n]*〉|【[^】\n]*】|(?<![\p{L}\p{N}])(?:"[^"\n]+"|'[^'\n]+')/gu;
+const beforeOfficeAction = /(?:접수|제출|제작|디자인|설계|응모)(?:한|하신|하고)\s*(?:후|뒤|다음)(?:에)?\s*[,，]?\s*/u;
+const dottedOfficeDate = /(?<!\d)(?:(20\d{2})\s*\.\s*)?(\d{1,2})\s*\.\s*(\d{1,2})(?:\s*\.)?(?=$|[\s(월화수목금토일~∼〜–—-]|까지|부터|에)/gu;
+const consultationMode = /(?:(?:온라인으로|온라인|비대면으로|비대면|원격으로|원격|상시|화상으로)\s+)?/u.source;
 // 명백한 회의명은 상담·일정과 같은 바깥 문법으로 판정한다. '지역사회의'처럼
 // 기관 이름의 관형격으로도 읽히는 합성어에만 조사나 일정 서술어를 요구한다.
 const shortAssociation = '[총학협사교국의대]';
@@ -172,12 +249,80 @@ const compoundMeetingUse = '(?=[은는이가을를도만]|까지|부터|하|해|
 const meetingWord = '(?<!(?:위원|협의|이사|전시|발표|설명|공청|간담))' +
   '(?:(?<!' + shortAssociation + ')회의|(?<=' + meetingModifier + ')회의|' + partnerInMeeting + '|' +
   '(?<=[가-힣]' + shortAssociation + ')회의' + compoundMeetingUse + ')';
-const consultationAsPurpose = new RegExp('^\\s*(?:(?:온라인|비대면|상시)\\s+)?(?:(?:방문객|고객|이용자|참가자|신청자|수강생|관람객)(?:들)?[을를]\\s+)?' +
+const consultationAsPurpose = new RegExp('^\\s*' + consultationMode +
+  /(?:(?:방문객|고객|이용자|참가자|신청자|수강생|관람객)(?:들)?[을를와과]\s+)?/u.source + consultationMode +
   '(?:상담|면담|접견|미팅|[가-힣]{0,4}' + meetingWord + ')(?:하고|하며)(?=\\s)', 'u');
-const sameOffice = /(?:같은|해당|이|그|(?:앞서\s*)?말한)\s*(?:사무실|사무소)(?:에서|으로|에|로)(?=\s|$)/u;
+// '위 사무실로', '그 주소로', '그쪽으로'처럼 앞에서 말한 장소를 다시 가리키는 말이다.
+const referenceDeterminer = /(?:같은|동일한|해당|이|그|위(?:의)?|상기|앞의|(?:(?:앞서|위에서)\s*)?(?:말한|언급한|안내한|적은))/u.source;
+const officeReferenceName = '(?<![\\p{L}\\p{N}])(?:' + referenceDeterminer +
+  /\s*(?:사무실|사무소|사무국|접수처|접수\s*창구|곳|장소|(?:우편\s*)?주소)|거기|(?:그|이|저)쪽|그리|이리|그\s+(?:내부|안(?:쪽|편)?)/u.source + ')';
+const officeReference = officeReferenceName +
+  /(?:\s*(?:(?:앞|옆|안|뒤)(?:쪽|편)?|인근)|(?:의)?\s*(?:우편\s*)?주소)?(?:에서|으로|에|로)[은는도만]{0,2}(?=\s|$|[,，])/u.source;
+const locationRelation = /(?:내부|내측|내|(?:바로[ \t]*)?(?:안|앞|옆|뒤)(?:쪽|편)?|건물|구역)/u.source;
+// 띄어쓰기는 각 낱말 앞에서 한 번만 읽는다. 연속된 공백 반복자를 겹치면 긴 공백에서 되짚기가 거듭제곱으로 는다.
+const hostedPosition = '(?:[ \\t]*' + locationRelation + '){0,3}' +
+  /(?:[ \t]*(?:지하[ \t]*)?\d{1,3}[ \t]*(?:층|동|호)){0,2}/u.source;
+const hostedOfficeDetail = hostedPosition + /(?:[ \t]*(?:에서|으로|에|로|의))?/u.source +
+  '(?:[ \\t]*' + hostedOfficeIntro + ')?[ \\t]*$';
+const hostedOfficePrefix = new RegExp('^' + hostedOfficeDetail, 'u');
+const hostedOfficeReference = new RegExp('(' + officeReferenceName + ')' + hostedOfficeDetail, 'u');
+const exhibitionPlace = /(?:전시장|갤러리|광장|박람회장|공연장|강당|미술관|박물관)/u.source;
+const exhibitionQualifier = /(?:기획|특별|상설|야외|제?\d{1,2}(?:관|층))\s+/u.source;
+const relativePlaceWord = '(?:' + locationRelation + '|인근)(?:의)?\\s';
+const exhibitionOwner = '(?:' + officeRegion + '(?!' + hostedOfficeIntro + '\\s|' +
+  relativePlaceWord + ')[가-힣A-Za-z0-9]{2,24}\\s+)';
+const exhibitionSite = exhibitionOwner + '?' + '(?:' + exhibitionQualifier + ')?' + exhibitionPlace +
+  /에서[은는도만]{0,2}\s+/u.source + '(?=' + submissionLead + '(?:전시|공개|발표|상영|공연|시상|개최|진행|열리|접수|수령))';
+const mentionParticle = /(?:에서|으로|에|로)[은는도만]{0,2}(?=\s|$|[,，])/u.source;
+const declaredLocation = /(?:입니다(?:만)?|이며|이고|이지만)(?=$|[\s.!?;,，])/u.source;
+const officeBuildingName = /(?:사무실|사무소|사무국)/u;
+const receptionName = /접수처|접수\s*창구/u;
+const officeMentions = new RegExp('(?<private>' + privateOffice.source + ')|(?<reference>' + officeReference +
+  ')|' + channelBoundary + '(?:(?<institution>(?:' + publicOfficeSite + ')(?:' + mentionParticle + '|' + declaredLocation + ')' +
+  ')|(?<exhibition>' + exhibitionSite + ')|(?<unnamedReception>(?:' + receptionName.source + ')' + mentionParticle + '))', 'gu');
+const hostedReceptionDeclaration = new RegExp('^' + hostedPosition + '(?:[ \\t]*(?:에(?:서)?|의))?[ \\t]*' +
+  '(?:' + receptionName.source + ')[은는이가]\\s+(?:새로\\s+|이미\\s+)?(?:마련|설치|운영|이전)' + useEnding, 'u');
+const receptionTime = /(?:(?:현재|지금(?:부터)?|이제(?:부터)?|오늘(?:부터)?|당분간|우선|임시로|최종적으로)\s+){0,2}/u.source;
+const receptionContext = new RegExp(channelBoundary + '(?:접수|제출)(?:\\s*(?:처|장소))?[은는이가]\\s+' + receptionTime + '$', 'u');
+const publicReceptionDeclaration = new RegExp(channelBoundary + '(?:접수|제출)(?:\\s*(?:처|장소))?[은는이가]\\s+' + receptionTime +
+  '(?:' + publicOfficeSite + ')(?:' + declaredLocation + ')', 'gu');
+const receptionSubject = /(?:접수|제출)(?:\s*(?:처|장소))?(?:[은는이가]\s*)?/u.source;
+const tentativeSubject = /(?:(?:새(?:로운)?|변경된)\s+)?/u.source + receptionSubject;
+const receptionUnderReview = new RegExp(
+  '(?:' + /(?:검토|논의|협의)\s*(?:중인|하고\s*있는)\s+/u.source + tentativeSubject +
+  '|' + /(?:접수|제출)(?:\s*(?:처|장소))?\s*후보(?:지)?\s*(?:[은는이가:]?\s*)/u.source + ')' + receptionTime + '$', 'u');
+const receptionUnsettled = new RegExp(/^\s*(?:[,，]\s*)?(?:(?:다만|아직도|하지만|그러나|단)\s+)?/u.source +
+  '(?:' + tentativeSubject + ')?' + /(?:(?:아직|현재|최종적으로|정식으로|공식적으로|여전히)\s+){0,2}/u.source +
+  /(?:(?:확정되지|정해지지|결정되지|확정하지|결정하지)\s*않|미확정|(?:검토|논의|협의)\s*중|확정될\s*(?:경우|때))/u.source, 'u');
+const receptionAction = new RegExp('^\\s*' + submissionLead + '(?:(?:접수|제출|등록)' + useEnding +
+  '|(?<receives>받(?:습니다|았습니다|겠습니다|고\\s*있습니다|을\\s*(?:예정|계획)(?:입니다|이며|이고))))', 'u');
+const participantSubject =
+  /(?<![\p{L}\p{N}])(?:여러분|(?:참가|참여|응모|신청|출품|선정|수상|방문|이용)\s*(?:자|팀|단체|업체)(?:들)?|(?:각|모든|전체)\s*(?:팀|단체|업체)(?:들)?|개인)[은는이가]{1,2}(?=\s|$|[,，])/u;
+const materialCreator = /^\s*(?:(?:직접|미리|먼저|공모전에)\s+){0,2}(?:(?:제작|작성|준비|완성|제출|기획|설계)한|만든|쓰거나\s*제출한|그린|찍은|가져온)\s+$/u;
+const formMaterial = /(?:(?:참가|공모|지원|신청|접수)\s*)?(?:신청서|양식|서식)/u.source;
+const distributedMaterial = new RegExp(channelBoundary +
+  '(?:(?:빈|공란인|미작성|작성\\s*전(?:의)?|배부용|배포용|(?:배부|배포|제공)(?:하는|되는|한|된))\\s+' +
+  formMaterial + '|' + /(?:안내|배포|배부|참고|예시|견본)(?:용)?\s*(?:자료|문서|파일|서류|서식|양식|책자|PDF)/iu.source + ')', 'iu');
+const receivedEntry = new RegExp(channelBoundary + '(?:' + contestArtifact +
+  '|(?:(?:참가|지원)\\s*)?신청서|(?:응모|출품|제출|지원|참가)\\s*(?:서류|자료|문서|파일))(?:' +
+  submissionQuantity + ')?[을를은는이가](?=\\s|$)', 'u');
+const submissionTopic = new RegExp(channelBoundary + submissionList + '[은는을를]\\s*' + receptionTime + '$', 'iu');
+const precedingReceptionClause = /(?:[가-힣]{1,18}(?:했|됐|었|왔|났)고|[가-힣]{1,18}(?:하며|으며|는데|지만))\s*[,，]\s*/u;
+const designatedIntakeAgent = /(?:접수|제출)\s*(?:업무|권한|담당)[을를]?\s*(?:위탁받은|맡은|대행하는|위임받은)\s*$/u;
+const receptionLocation = new RegExp('^' + hostedPosition + '[ \\t]*(?:(?:에서|에)[은는도만]{0,2}(?=\\s|$)|' + declaredLocation + ')', 'u');
+const receptionRole = /(?:접수|제출)(?:\s*(?:처|창구|장소))?[은는이가을를]\s*/u.source;
+const receptionDestination = '^' + hostedPosition + /[ \t]*(?:으로|로)[은는도만]{0,2}\s+/u.source;
+const relocation =
+  /(?:(?:옮(?:겼|겨졌)(?:습니다(?:만)?|으며|고|으니|다)|옮깁니다(?:만)?|(?:변경|이전)(?:(?:했|됐|하였|되었)(?:습니다(?:만)?|으며|고|으니|다)|(?:합|됩)니다(?:만)?))|(?<relocationLink>(?:변경|이전)(?:되어|돼)(?:서)?|옮겨(?:져서?|서)?))(?=$|[\s,，.!?;])/u.source;
+const relocationCondition = /^\s*(?:[,，]\s*)?(?:(?:새(?:로운)?\s+)?(?:접수(?:처|장소)?|제출(?:처|장소)?|주소|위치|장소)[은는이가]\s+)?(?:(?:다시|새로|공식(?:적으로)?|최종(?:적으로)?)\s+)?(?:(?:바뀔|바뀐|변경될|변경된|이전될|이전된|확정될|확정된|옮길|옮긴)\s+(?:경우|때)(?:에(?:는|만|도)?|만|라면)?|(?:바뀌|옮기|(?:변경|이전|확정)(?:하|되))면)(?=$|[\s,，.!?;])/u;
+const relocationRequest = /^\s*(?:달라(?:는|고)|달랍니다|줘(?:요|야)?|주(?:세|십|시|실|기를|도록))/u;
+const receptionBeforeMove = new RegExp(channelBoundary + receptionRole + receptionTime + '$', 'u');
+const receptionMoveToOffice = new RegExp(receptionDestination + '(?<explicitReception>' + receptionRole + ')?' + relocation, 'u');
 const independentNoticeActivity = /(?:디자인|설계|제작|제안|공모)(?:하며|하고|하는데|이며|이고)\s*[,，]?\s*(?:수상자|선정자|참가자|응모자|출품자|신청자|심사위원)(?:들)?[은는이가](?=\s|$)/u;
+const sameOffice = /(?:같은|해당|이|그|(?:앞서\s*)?말한)\s*(?:사무실|사무소)(?:에서|으로|에|로)(?=\s|$)/u;
 const officeConversation = new RegExp('(?:(?<![가-힣])(?:상담|면담|접견|미팅|인터뷰)|' + meetingWord + ')' +
   /(?:[은는이가을를도만]|까지)?\s*(?:(?:직접|개별적으로)\s+)?(?:(?:(?:진행|시작)\s*)?(?:합니다|했습니다|하겠습니다|하세요|해\s*주|할\s*예정|하(?:고|며|기로|려고))|받(?:습니다|았습니다|겠습니다|아\s*주)|갖(?:습니다|겠습니다)|가집니다|마칩니다|(?:예정|계획)(?=$|[^가-힣]|[이입])|있(?:습|으|어|고))/.source, 'u');
+const officeConversations = new RegExp(officeConversation.source, 'gu');
 // 발급 기관과 발급 문서가 붙어 있는 경우만 수식어를 덜어낸다. 다른 사람·장소·호수는 검사본에 남긴다.
 const officeHead = officeType.source + '(?:에서|의)?\\s+';
 const issuing = /(?:(?:직접|각각|사전에|(?:공식|전자|개별)적으로|(?:서면|온라인|전자\s*문서|직권)(?:으?로))\s+)*(?:발급|발행|교부|작성|추천|날인)(?:한|하는|받은)?\s+/u;
@@ -253,28 +398,55 @@ const eventAction = /(?:엽니다|열립니다|열리[는며고게]|열린|열�
 const scheduledEvent = /(?:예정|계획|(?:개최|진행)[할될])$/u;
 const withdrawnSchedule = /^(?:\s*(?:예정|계획))?(?:[은는이가도])?\s*(?:없|취소|무산)/u;
 const cancellationCause = /(?:(?:[가-힣0-9]{1,16}\s+){0,2}[가-힣0-9]{1,16}(?:으로|로|상|의\s*영향으로|(?:\s*때문|\s*탓)에)(?:\s*인해)?\s+)/u.source;
-const cancellationAdverb = /(?:(?:결국|끝내|마침내|부득이|갑자기|돌연|(?:사전\s*)?(?:예고|공지|안내|고지)\s*(?:도\s*)?없이|[가-힣]{1,12}(?:적으로|하게|되게|게도|히))\s+){0,2}/u.source;
+const cancellationAdverb = /(?:(?:결국|끝내|마침내|부득이|갑자기|돌연|(?:(?:아무런|별다른|별도의)\s+)?(?:사전\s*)?(?:예고|공지|안내|고지|통보|연락)\s*(?:도\s*)?없이|[가-힣]{1,12}(?:적으로|하게|되게|게도|히))\s+){0,2}/u.source;
 const subordinateCause = /[가-힣0-9]{1,16}[이가]\s+(?:[가-힣]{1,16}\s+){0,2}[가-힣]{0,14}(?:아서|어서|여서|와서|해서|져서)\s+/u.source;
-const cancellationReview = /(?:(?:취소|무산)\s*(?:여부|가능성)[을를]?\s*(?:검토|논의|확인)(?:한\s*(?:끝에|결과|후|뒤에?)|하(?:고|던)\s*(?:끝에|결과|후|뒤에?)|(?:했|하였)(?:지만|으나|으며|고))\s*)?/u.source;
-const cancellationQualified = /(?:[은는이가도])?\s*(?:없|아[니닌닙])|(?:하지|되지)[은는도만]{0,2}\s*않|(?:되|하)면|(?:될|할|되는|하는|됐을|되었을)\s*(?:경우|때|시(?=\s|$)|수|가능)|\s*(?:여부|요청|신청|제안|안건|(?:대상|계획|예정)(?:[은는이가도])?\s*(?:아[니닌닙]|않|없))/u.source;
+const cancellationReview = /(?:(?:취소|무산)\s*(?:여부|가능성)[을를]?\s*(?:검토|논의|확인)(?:(?:한|하고|하던)\s*(?:끝에|결과|후|뒤에?)|(?:했|하였)(?:지만|으나|으며|고|는데)|하(?:여|고)|해(?:서)?)\s*)?/u.source;
+const cancellationQualified = /(?:[은는이가도])?\s*(?:없|아[니닌닙])|(?:하지|되지)[은는도만]{0,2}\s*않|(?:하진|되진)\s*않|(?:되|하)면|(?:될|할|되는|하는|됐을|되었을)\s*(?:경우|때|시(?=[\s,，]|$)|수|가능)|\s*(?:여부|가능성|요청|신청|제안|안건|(?:대상|계획|예정)(?:[은는이가도])?\s*(?:아[니닌닙]|않|없))/u.source;
+// 확정을 알리는 서술어의 종결형과 연결형을 같은 기준으로 읽는다.
+const confirmedEnding =
+  /(?:(?:합|됩|드립|받습)니다(?:만)?|(?:했|하였|됐|되었|드렸|받았)(?:습니다(?:만)?|다|으며|고|으니|기에|는데|지만|으나)|드리(?:며|고|오니)|(?:되어|돼|받아)(?:서)?|[함됨])(?=$|[\s,，.!?;])/u.source;
+const confirmationAdverb = /(?:(?:최종|공식(?:적으로)?)\s+)?/u.source;
+const confirmedNotice = '(?:알립니다|알려\\s*드(?:립니다|리며|리고|렸습니다)|(?:안내|공지|발표|통보|전달|확인)' + confirmedEnding + ')';
+const noticeAuthority = '(?:(?:(?:주최|주관)\\s*(?:측|기관)|운영\\s*(?:진|위원회)|담당\\s*(?:팀|부서)|' +
+  publicSiteOwner + ')(?:[은는이가]|에서[은는도만]{0,2})\\s+)?';
+const announcedApproval = '\\s+' + noticeAuthority + confirmationAdverb + confirmedNotice;
+const cancellationApproved =
+  /\s*(?:요청|신청|제안|안건)[은는이가을를]?\s*(?:최종\s*)?(?:승인|수락|가결|채택)/u.source +
+  '(?:(?:되었|됐|했|하였)(?:습니다|으며|고|으므로|으니|는데|기에|기\\s*때문에|다|음(?=\\s*(?:[.!?;]|$))|음[을이은](?=' +
+  announcedApproval + '))|(?:되어|돼)(?:서)?|합니다)(?=$|[\\s,，.!?;])';
+const confirmedOutcome = /(?:로|임[이을은])\s*/u.source + confirmationAdverb + '(?:확인|판정|분류)' + confirmedEnding;
+const approvalCondition =
+  /\s*[,，]?\s*(?:(?:최종|실제로|개최|진행)\s+)*(?:취소|무산)/u.source +
+  '(?:(?:될|된|되는|할|한|하는)\\s*(?:(?:경우|때)(?!' + confirmedOutcome +
+  ')|시(?=[\\s,，]|$)|수)|(?:되|하)면|(?:가|이)\\s*확정되면)';
+const cancellationOutcome = '(?:취소|무산)(?:' + cancellationApproved + '(?!' + approvalCondition +
+  ')|(?!' + cancellationQualified + '))';
 const cancelEvent = '(?:[은는이가을를])?\\s*' + cancellationAdverb + '(?:' + cancellationCause +
   '|' + subordinateCause + ')?' + cancellationReview + cancellationAdverb +
-  '(?:(?:개최|진행)\\s*)?(?:취소|무산)(?!' + cancellationQualified + ')';
-const referencedCancellation = new RegExp('(?:해당|같은|앞서\\s*안내한)\\s*(' + eventKind.source +
-  ')' + cancelEvent, 'gu');
-const contrastEnding = /(?:습니다만|으나|지만|는데|으되|다가)$/u;
-const contrastStart = /^\s*(?:(?:예정|계획)\s*)?(?:했|하였|됐|되었|이었|였|이)?(?:습니다만|으나|지만|는데|으되|다가)\s*/u;
+  '(?:(?:개최|진행)\\s*)?' + cancellationOutcome;
+const referencedCancellation = new RegExp('(?:해당|같은|앞서\\s*안내한)\\s*(' + eventKind.source + ')' + cancelEvent, 'gu');
+const contrastEnding = /(?:(?:습)?니다만|으나|지만|는데|으되|다가)$/u;
+const contrastStart = /^\s*(?:(?:예정|계획)\s*)?(?:했|하였|됐|되었|이었|였|이)?(?:(?:습)?니다만|으나|지만|는데|으되|다가)\s*/u;
+const joinedEventClause = /((?:(?:습)?니다만|으나|지만|는데|으되|다가))\s*[,，]\s*/gu;
+const joinedCancellationClause = new RegExp('((?:(?:검토|논의|확인)(?:해(?:서)?|하여|하고|한\\s*(?:뒤|후|끝에))|(?:탓|때문)에))\\s*[,，]\\s*(?=' +
+  cancellationAdverb + '(?:취소|무산))', 'gu');
 const nextCancellation = new RegExp('^\\s*(?:(' + eventKind.source + '))?' + cancelEvent, 'u');
-const separateEventTopic = /(?:(?:다음|별도|부대|후속|추가|연계)\s*(?:[가-힣]{1,12}\s+){0,2}(?:행사|공연|전시|프로그램|순서|일정|부스|세션)|\d+\s*부(?:\s*(?:행사|공연|전시|프로그램|순서|일정|부스|세션))?)[은는이가](?=\s|$)/u;
-const namedCancellationTopic = /(?:^|\s)(?!(?:이|그|위|이번|본|해당|같은|당초|앞선|기존|예정된|안내한)(?=\s))([가-힣]{2,20})\s+(?:행사|프로그램|일정|순서)[은는이가](?=\s|$)/u;
-const otherCancellationTopic = /(공연|전시|촬영|낭독|부스|세션)[은는이가](?=\s|$)/u;
-const causalPredicate = /(?:기\s*때문에|[가-힣]{1,14}(?:아서|어서|여서|와서|해서|져서))\s+(?:취소|무산)$/u;
+const programTopicEnding = /[은는이가만도][은는만도]?(?=\s|$)/u.source;
+const separateEventTopic = new RegExp(/(?:(?:다음|별도|부대|후속|추가|연계)\s*(?:[가-힣]{1,12}\s+){0,2}(?:행사|공연|전시|프로그램|순서|일정|부스|세션)|\d+\s*부(?:\s*(?:행사|공연|전시|프로그램|순서|일정|부스|세션))?)/u.source +
+  programTopicEnding, 'u');
+// '이날 행사', '당일 일정'은 기존 행사를 가리킨다. 다른 활동이 명시된 경우만 분리한다.
+const programActivity = /(?:공연|전시|촬영|낭독|발표|상영|시연|체험|교육|교류|워크숍|멘토링|코칭|연수|자문|상담|토론|관람|네트워킹|특강|축사|오프닝|폐회|간담|부스|세션)/u.source;
+const namedCancellationTopic = new RegExp('(' + programActivity + ')(?:\\s+(?:행사|프로그램|일정|순서))?' + programTopicEnding, 'u');
+const causalPredicate = new RegExp(/(?:[기던는]\s*(?:때문|탓)에|[가-힣]{1,14}(?:아서|어서|여서|와서|해서|져서))\s+/u.source +
+  cancellationAdverb + cancellationOutcome + '$', 'u');
 const causalSubject = /(?:^|\s)[가-힣0-9]{1,20}[이가](?=\s)/u;
 const eventClaim = /(?:다|이)라는$|다는$/u;
-const claimDenial = /(?:사실|공식\s*(?:공지|안내)|확정)(?:[은는이가]|과)?\s*(?:아[니닌닙]|다르|않|없)/u;
-const nextReportedClause = /[가-힣]{1,20}(?:으며|하며|[했됐였났왔졌었았]고|으나|지만)(?=\s|$)/u;
-const continuedClaimDenial = new RegExp('^\\s*(?:(?:그러나|하지만|다만)\\s+)?(?:(?:이|그|해당|위)\\s*(?:말|안내|공지|내용|주장|소문)[은는이가]\\s+|(?:이는|그것은)\\s+)?' + claimDenial.source, 'u');
-const eventRoleName = /(?:(?:(?:사전에|미리|당일|현장에서|온라인으로|정식으로|(?:행사|공모|접수|시상식)\s*(?:전|후)에?)\s+)?(?:등록|신청|접수|참석|참여|선정|승인|합격|수상)(?:한|된)\s+)?(?:(?:모든|전체|전국)\s+)?(?:참가자|참여자|응모자|신청자|수상자|작가|연사|관객|창작자|감독|배우|심사위원)(?:들)?/.source;
+const claimDenial = /(?:사실|공식\s*(?:공지|안내)|확정)(?:[은는이가]|과)?\s*(?:아[니닌닙]|다르(?!지[는도만]?\s*않)|않|없)/u;
+const nextReportedClause = /[가-힣]{1,20}(?:으며|하며|[했됐였났왔졌었았]고|으나|지만|는데)(?=\s|$)/u;
+const continuedClaimDenial = new RegExp('^\\s*(?:(?:그러나|하지만|다만)\\s+)?' +
+  /(?:(?:이|그|해당|위)\s*(?:말|안내|공지|내용|주장|소문)[은는이가]\s+|(?:이는|그것은)\s+)?(?:(?:실제로는|실제로|정확히는|사실은)\s+|(?:(?:사실|추가|공식|최종|현장|독립)\s*)?(?:확인|검증|점검|조회|문의|조사)(?:한)?\s*(?:결과|해\s*보니)\s+){0,2}/u.source +
+  claimDenial.source, 'u');
+const eventRoleName = /(?:(?:(?:사전에|미리|당일|현장에서|온라인으로|정식으로|(?:행사|공모|접수|시상식)(?:\s*(?:시작|종료|개최|접수|마감))?\s*직?\s*(?:전|후)에?)\s+)?(?:등록|신청|접수|참석|참여|선정|승인|합격|수상)(?:한|된)\s+)?(?:(?:모든|전체|전국)\s+)?(?:참가자|참여자|응모자|신청자|수상자|작가|연사|관객|창작자|감독|배우|심사위원)(?:들)?/.source;
 const eventGroup = eventRoleName + '(?:\\s*(?:와|과|및|또는|·)\\s*' + eventRoleName + ')*';
 const publicMeetingProgram = eventGroup + '(?:와의|과의|의)?\\s+만남(?:의\\s+시간)?';
 const eventSubject = publicEvent + '(?:(?:와|과|\\s+및|\\s*·)\\s*' + publicMeetingProgram + ')?(?:은|는|이|가|을|를)?\\s*';
@@ -295,7 +467,7 @@ const publicGuestActivity = new RegExp('(?<![가-힣])' + guestList + '(?:[을�
 const publicProgram = new RegExp(programStep.source + '|' + publicGuestActivity.source, 'gu');
 const particleTail = /(?:[은는도만]|이라도|라도){0,3}/u.source;
 const contactParticle = '(?:[은는이가을를도만에와과]|부터|까지|으?로)' + particleTail;
-const meetingDocument = /(?:일정|안내|시간)\s*(?:표|서|문서?|자료|목록)|규정|절차|예약표/u.source;
+const meetingDocument = /(?:일정|안내(?:용)?|시간)\s*(?:표|서|문서?|자료|책자|목록)|규정|절차|예약표/u.source;
 const meetingVerb = new RegExp('(?<![가-힣])(?:만(?:나|난|날|났|납)[가-힣]*|(?:찾아\\s*)?(?:뵙|뵈|봬|뵐|뵌)[가-힣]*|(?:면담|접견|개별\\s*상담)' +
   '(?:하[가-힣]*|합[가-힣]*|한|할|' + contactParticle + '|(?!\\s+(?:' + meetingDocument + '))))(?=$|[^가-힣])', 'u');
 const meetingNoun = /(?<![가-힣])만남(?=$|[^가-힣]|[은는이가을를의도만에과와]|으로|부터|까지)/gu;
@@ -306,13 +478,21 @@ const invitationObject = new RegExp('(?:을|를|에게|께)\\s+(?:[가-힣]+\\s+
 const otherActivity = /(?:[을를와과랑]\s+(?:[가-힣]+\s+){0,3}[가-힣]+(?:고|며|면서|다가|지만)(?=\s|$)|(?:이동|경유|옮겨|옮긴|들러|들른)(?=[가-힣\s]|$))/u;
 const differentVenue = /(?:온라인|비대면|화상)(?:으로|에서)|(?:다른|별도)\s*장소|[가-힣A-Za-z0-9]+에서(?=\s|$)|(?:^|\s)(?:실외|야외)\s*$/u;
 const outsideDestination = /(?:^|\s)(?:실외|야외)(?:으?로|(?:[가-힣A-Za-z0-9]{1,12}?)?(?:\s+[가-힣A-Za-z0-9]{1,16}?){0,3}?으?로)(?=\s|$)/gu;
-const exhibitSubject = /^\s*([가-힣]{1,24})\s+(?!(?:그\s*)?(?:지\s+|(?:직후|직전|이후|이전|뒤|후|다음|때|예정)(?:에(?:는)?|엔|부터|까지)?(?=\s|$)))[^,.;!?]{1,60}?[을를]\s*(?:주제|소재)로\s*(?:한|하는|삼(?:아|은|는|을))(?=\s|$)/u;
-const outdoorsPlace = /(?:야외|실외|무대|광장|공원|정원|마당|잔디밭|잔디|운동장|경기장|행사장|전시장|공연장|야영장|체육관|주차장|장소|입구|출구|카페|테라스|별관|로비|마루)(?:으?로)$/u;
-const movementToVenue = /^\s*(?:(?:바로|함께|직접|모두|잠시|먼저|이어서)\s+)*(?:나(?:와|가|(?:온|간)\s+(?:지\s+|(?:직후|직전|이후|뒤|후|다음)(?=\s|$)))|(?:이동|경유|향해|집결|모여|옮겨)|(?:행사\s*)?(?:장소|무대|행사장|공간)[을를]?\s*(?:바꿔|옮겨|이전|변경)|가(?:서|서부터|고|면)|와서|들러)/u;
+const motionTime = /(?:지\s+|(?:직후|직전|이후|이전|뒤|후|다음(?:날)?|날|때|무렵|예정)(?:에(?:는)?|엔|부터|까지)?(?=\s|$))/u.source;
+const exhibitSubject = new RegExp('^\\s*([가-힣]{1,24})\\s+(?!(?:그\\s*)?' + motionTime +
+  ')[^,.;!?]{1,60}?[을를]\\s*(?:주제|소재)로\\s*(?:한|하는|삼(?:아|은|는|을))(?=\\s|$)', 'u');
+const exhibitStructure = /^\s*(?:(?:개조|조성|복원|전환|설치|활용)(?:한|하는)|꾸민|만든|바꾼)\s+(?:(?:건물|상가|주택|공원|공간)의\s+)?(?:옥상|광장|마당|건물|무대|공간|풍경)[을를]\s*(?:담은|찍은|표현한|그린)\s+(?:사진|영상|작품|그림)(?=\s|$)/u;
+const exhibitReuse = /^\s*(?:재활용|재사용|재이용|업사이클링|복구|복원)(?:한|하는)\s+(?:사례|과정|기록|모형|성과|작품|사진)(?=\s|$)/u;
+const photoMedium = /(?:촬영|녹화|스케치|기록)(?:으?로)$/u;
+const photoDevelopment = /^\s*(?:나온|찍힌|만든)\s+(?:그\s+)?(?:뒤|후|날|당일|다음\s*날)(?:에)?\s+(?:인화|현상|편집|보정)한\s+(?:사진|영상|작품)(?=\s|$)/u;
+const outdoorsPlace = /(?:야외|실외|무대|광장|공원|정원|마당|잔디밭|잔디|운동장|경기장|행사장|전시장|공연장|야영장|체육관|주차장|장소|입구|출구|카페|테라스|별관|로비|마루|데크)(?:으?로)$/u;
+const movementToVenue = new RegExp('^\\s*(?:(?:바로|함께|직접|모두|잠시|먼저|이어서)\\s+)*(?:' +
+  '나(?:와|가|(?:온|간)\\s+(?:그\\s*)?' + motionTime + ')|' +
+  /(?:이동|경유|향(?:해|하여|하는|한|하[겠였]|한다|합니다)|집결|모여|옮겨)|(?:행사\s*)?(?:장소|무대|행사장|공간)[을를]?\s*(?:바꿔|바꾸어|옮겨|이전|변경)|가(?:서|서부터|고|면)|와서|들러/u.source + ')', 'u');
 const eventTime = /(?:^|(?<=\s))(?:(?:오전|오후|저녁|새벽)\s*)?(?:(?:[01]?\d|2[0-3])(?:\s*시(?:\s*[0-5]?\d\s*분)?|:[0-5]\d)|정오|자정)(?:에서\s*(?=\d)|(?:부터|까지|에|경)?(?=\s|$))/gu;
 const recurringEventTime = /(?:^|(?<=\s))(?:해마다|정기적으로|매\s*(?:해|년|월|주|일))(?=\s|$)/gu;
 const programLink = /^(?:\s|먼저|이어서?|당일|(?:(?:그\s*)?(?:이후|뒤|후|다음)(?:(?:에|으로|부터|까지)(?:는|도)?|엔)?)(?=\s|$)|함께|같이|잠시|부터|별도로|공식적으로|부대\s*(?:행사|프로그램)(?:으로|로))*$/u;
-const publicMeetingModifiers = /(?:^|(?<=\s))(?:(?:(?:행사\s*)?(?:시작|마무리|처음|마지막|끝|우선))(?:으?로)|(?:첫|다음|마지막|(?:첫|두|세|네|\d{1,2})\s*번째)\s*순서(?:로|에(?:는)?)|(?:오전|오후|아침|저녁|새벽)(?:에(?:는|도)?|엔|부터|까지)?|특별히|[가-힣]{2,12}(?:적으로|하게))(?=\s|$)/gu;
+const publicMeetingModifiers = /(?:^|(?<=\s))(?:(?:(?:행사\s*)?(?:시작|마무리|처음|마지막|끝|우선))(?:으?로)|(?:첫|다음|마지막|(?:첫|(?:열|스물|서른|마흔|쉰|예순|일흔|여든|아흔)?(?:한|두|세|네|다섯|여섯|일곱|여덟|아홉)|열|스무|서른|마흔|\d{1,2})\s*번째)\s*순서(?:로|에(?:는)?)|(?:오전|오후|아침|저녁|새벽)(?:에(?:는|도)?|엔|부터|까지)?|특별히|[가-힣]{2,12}(?:적으로|하게))(?=\s|$)/gu;
 
 function stripNoticeSchedule(text) {
   return stripCalendarDates(text).replace(eventTime, ' ');
@@ -377,7 +557,7 @@ const scheduleLead = /^[\s\p{P}]*(?:(?:올해|금년|이번|당일|오늘|내일
 // 사람 이름이나 받는 사람, 함께하는 사람이 들어갈 자리는 두지 않는다. 목록에 없는 말은 모두 보류한다.
 const clauseJoin = '(?:으며|며|고|면서)';
 const venueLink = '(?:(?:먼저|이어서?|함께|같이|잠시|당일|공식적으로|(?:그\\s*)?(?:이후|뒤|후|다음)(?:에|에는|엔|부터)?)\\s+)*';
-const venueDocument = '(?:(?:면담|상담|행사|공모전?|시상식|설명회|전시회?|발표회|수상작?|출품작?|심사|공개|안내|일정|참가|프로그램)\\s*){0,3}' +
+const venueDocument = '(?:(?:면담|상담|행사|공모전?|시상식|설명회|전시회?|발표회|수상작?|출품작?|심사|공개|안내(?:용)?|일정|참가|프로그램)\\s*){0,3}' +
   '(?:일정표|안내서|안내문|자료|책자|도록|목록|작품|수상작|출품작|전시물|결과)';
 const venueVisit = '(?:(?:누구나|일반인|시민|관람객|여러분|' + eventGroup + ')(?:이|가|은|는|도)?\\s+)?(?:' + venueDocument + '[을를]\\s+)?' +
   '(?:(?:모두|많이|꼭|함께)\\s+)?(?:입장|열람|관람|참관|참석|참여|관전)(?:(?:할|하실)\\s*수\\s*있(?:습니다|어요|' + clauseJoin + ')|' +
@@ -432,13 +612,28 @@ const publicVenueClause = new RegExp('^' + venueLink + '(?:' + [venueVisit, venu
   venueAnnouncement, venueGathering, venueGuests, venueNotHeld, venueInvite, venueGuide, venueSubmit, venueAward,
   venueBooth, venueHandout, venueProceeds, venueNotCancelled, venueCancelNotice, venueCancelReview, venueOtherCancelled,
   venueNoticeIssued, venueRumorDenied].join('|') + ')$', 'u');
+// 행사나 순서의 취소 요청·검토·확인과 그에 따른 공지만 말하는 절은 낱말마다 닫힌 목록에서 고른다.
+// 사람 이름이나 받는 사람, 다른 장소가 들어갈 빈칸은 두지 않는다. 같은 행사가 실제로 취소됐는지는
+// sameEventCancelled가 이 검사보다 먼저 판정하므로 여기서는 취소를 논하는 말투만 허용한다.
+const statusTopic = '(?:' + eventKind.source + '|행사|프로그램|공연|일정|순서|세션|부스|체험|멘토링)(?:[은는이가을를도]|만)';
+const statusWord = [
+  statusTopic, '(?:해당|이|이번|본|같은|별도|추가|부대|연계|후속|특별|기념|축하|체험|멘토링|공식|현장|온라인|주최|주관)',
+  '(?:취소|무산|승인|가결|수락|채택|검토|논의|확인|진행|개최|안내|공지|알려|제공)[가-힣]{0,5}',
+  '(?:요청|신청|제안|안건)[이은을가]?', '(?:여부|가능성)[을를이가]?', '경우(?:에만|에는|에|라면|로|임이|가)?',
+  '때(?:만|에|에는|까지)?', '시', '동안', '끝에', '결과', '중(?:입니다|이며|이고)?', '있습니다', '않(?:고|습니다|으며)',
+  '되진', '하진', '못해', '수', '있다고', '그때', '추후', '별도로', '추가로', '예정대로', '그대로', '다음', '단계를',
+  '일정을', '자료를', '설명회', '가정할', '부인해', '측(?:이|에서|은)?', '(?:누리집|홈페이지)(?:에|에서|을)?',
+  '(?:우천|폭우|폭설|태풍|강풍|기상\\s*악화)(?:으로|로)?', '때문에', '했(?:으며|고)', '사실(?:과|이|은)?', '다르지',
+  '아니(?:라고|며|고)', '밝혔습니다', '없다는', '소문(?:은|이)', '나왔(?:고|으며|는데|습니다)', '안내가',
+].join('|');
+const venueStatusClause = new RegExp('^(?:(?:' + statusWord + ')\\s+){0,24}(?:' + statusWord + ')$', 'u');
 
 function publicVenueActivity(text) {
   // 쉼표는 stripEventVenues가 먼저 나누므로 한 절 안의 '-며·-고'로 이어진 말만 하나씩 확인한다.
   // 한 말이라도 공개 행사 활동이 아니면 장소를 남긴다. 양옆 공백은 나눈 뒤에 덜어 낸다.
   // '사실이 아니라고 밝혔습니다'처럼 인용의 '-라고·-다고'는 뒤 동사와 한 말이다.
   return text.replace(publicMeetingModifiers, ' ').split(/(?<=[가-힣](?:며|(?<![라다])고|면서))\s+/u)
-    .map(part => part.trim()).filter(Boolean).every(part => publicVenueClause.test(part));
+    .map(part => part.trim()).filter(Boolean).every(part => publicVenueClause.test(part) || venueStatusClause.test(part));
 }
 
 // 행사 뒤에 이어지는 말과 쉼표 절은 비어 있거나(문장부호·공백뿐) 공개 행사 활동으로만 이루어져야 하고,
@@ -457,6 +652,8 @@ function hasDifferentVenue(lead) {
   // 방향을 나타내는 '야외로'가 전시 소재를 꾸밀 때만 장소 후보에서 제외한다.
   for (const place of lead.matchAll(outsideDestination)) {
     const afterPlace = lead.slice(place.index + place[0].length);
+    if (exhibitStructure.test(afterPlace) || exhibitReuse.test(afterPlace) ||
+        (photoMedium.test(place[0]) && photoDevelopment.test(afterPlace))) continue;
     if (!outdoorsPlace.test(place[0]) && !movementToVenue.test(afterPlace)) continue;
     const theme = exhibitSubject.exec(afterPlace);
     if (!theme || !adnominalEnding(theme[1])) return true;
@@ -476,11 +673,11 @@ function sameEventCancelled(event, following, precedingSubject = '') {
   if (!adjacent) return false;
   if (adjacent[1]) return adjacent[1] === kind;
   const separate = separateEventTopic.exec(adjacent[0]);
-  const topic = separate || namedCancellationTopic.exec(adjacent[0]) || otherCancellationTopic.exec(adjacent[0]);
+  const topic = separate || namedCancellationTopic.exec(adjacent[0]);
   if (!topic || (!separate && kind.startsWith(topic[1]))) return true;
   // ‘공연이 겹치기 때문에’의 공연은 취소 사유 절의 주어다. ‘공연은 비가 와서’의 공연은 취소 대상이다.
   const topicTail = adjacent[0].slice(topic.index + topic[0].length);
-  return /[이가]$/u.test(topic[0]) && causalPredicate.test(topicTail) && !causalSubject.test(topicTail);
+  return /[이가](?:[은는만도])?$/u.test(topic[0]) && causalPredicate.test(topicTail) && !causalSubject.test(topicTail);
 }
 
 function deniedEventClaim(event, following) {
@@ -602,7 +799,6 @@ function adnominalEnding(word) {
 }
 
 function describesOfficeDesign(use) {
-  if (officeDesignUse.test(use)) return true;
   const creative = officeDesignAction.exec(use);
   if (!creative) return false;
   // 작품을 만들거나 받는 표현 앞에서만 사무실과 작품을 잇는 수식어를 찾는다.
@@ -610,36 +806,211 @@ function describesOfficeDesign(use) {
   return !officeUse.test(description) && officeDesignRelation.test(description);
 }
 
+function sharesPhysicalSubmission(before) {
+  const pending = pendingPhysicalSubmission.exec(before);
+  return pending !== null && (hardCopy.test(pending[0]) || !electronicQualifier.test(before.slice(0, pending.index)));
+}
+
+function withoutPublicSubmission(use, purpose, fromOffice) {
+  // 장소 바로 뒤의 체류 시간을 덜어 내고, 다른 목적지로 보낸 물건의 발송 시각은 남긴다.
+  const prose = use.replace(fromOffice ? timeSpentAtPlace : timeSpentWhileStaying, ' ');
+  const methods = purpose ? prose.replace(publicArtifactPost, ' ') : prose;
+  // ‘종이 원본을, 온라인으로 PDF를 보내 주세요’에서 두 목적어에 걸리는 동사는 남긴다.
+  return methods.replace(remoteSubmission, (action, offset, line) =>
+    !purpose && sharesPhysicalSubmission(line.slice(0, offset)) ? action : ' ').replace(remoteSend, (action, channel, offset, line) => {
+    const before = line.slice(0, offset);
+    if (!purpose && sharesPhysicalSubmission(before)) return action;
+    // 온라인 신청의 물리적 배송과 파일 자체의 전송을 구분한다.
+    return /^(?:이?메일|전자\s*우편|e-?mail)$/iu.test(channel) || digitalFile.test(action) ||
+      digitalFileBefore.test(before) ? ' ' : action;
+  }).replace(publicReception, (action, offset, line) => !purpose && sharesPhysicalSubmission(line.slice(0, offset)) ? action : ' ');
+}
+
+function hasOfficeConversation(use, design) {
+  const feature = design ? consultationAsPurpose.exec(use)?.[0].length || 0 : 0;
+  for (const conversation of use.matchAll(officeConversations)) {
+    if (conversation.index < feature) continue;
+    if (!independentNoticeActivity.test(use.slice(0, conversation.index))) return true;
+  }
+  return false;
+}
+
+function acceptsSubmissions(before, after) {
+  const action = receptionAction.exec(after);
+  if (!action) return false;
+  if (!action.groups.receives) return true;
+  const lead = stripNoticeSchedule(before.split(officeSentenceEnd).at(-1).split(precedingReceptionClause).at(-1));
+  const topic = submissionTopic.exec(lead);
+  const participant = participantSubject.exec(lead);
+  if (distributedMaterial.test(lead + action[0])) return false;
+  if (participant) {
+    // 참가자가 작품을 만들었거나 업체가 접수를 위탁받은 경우에는 그 사람이 자료를 받아 가는 뜻이 아니다.
+    const createdWork = topic && /[이가]$/u.test(participant[0]) &&
+      materialCreator.test(lead.slice(participant.index + participant[0].length, topic.index));
+    if (!createdWork && !designatedIntakeAgent.test(lead.slice(0, participant.index))) return false;
+  }
+  return receptionContext.test(lead) || topic !== null || receivedEntry.test(action[0]);
+}
+
+function tentativeReception(before, following, nextSentence = '') {
+  return receptionUnderReview.test(before.split(officeSentenceEnd).at(-1)) ||
+    receptionUnsettled.test(following) || receptionUnsettled.test(nextSentence);
+}
+
+function inspectOfficeReferences(text) {
+  // 접수처는 접수 장소라고 확인한 말에서 바뀐다. 작품의 용도만 설명하는 사무실과 별개다.
+  let lastOfficeIsPrivate;
+  let lastPlaceIsPrivate;
+  let lastReceptionIsPrivate;
+  let privateNameEnd = -1;
+  let lastPlaceEnd = 0;
+  const confirmedPublicRequests = [];
+  const referent = name => receptionName.test(name) ? lastReceptionIsPrivate :
+    officeBuildingName.test(name) ? lastOfficeIsPrivate : lastPlaceIsPrivate;
+  for (const place of text.matchAll(officeMentions)) {
+    const end = place.index + place[0].length;
+    const before = text.slice(lastPlaceEnd, place.index);
+    if (place.groups.private) {
+      lastOfficeIsPrivate = lastPlaceIsPrivate = true;
+      const tail = text.slice(end).split(officeSentenceEnd, 1)[0];
+      // 실제로 옮겼다는 통지는 작품 용도나 변경 조건과 구분한다.
+      const move = receptionMoveToOffice.exec(tail);
+      if (move && (move.groups.explicitReception || receptionBeforeMove.test(before))) {
+        const rest = tail.slice(move[0].length);
+        if (!move.groups.relocationLink || (!relocationCondition.test(rest) && !relocationRequest.test(rest))) return null;
+      }
+      if (!tentativeReception(before, tail) &&
+          (hostedReceptionDeclaration.test(tail) || (receptionContext.test(before) && receptionLocation.test(tail)))) {
+        lastReceptionIsPrivate = true;
+      }
+      privateNameEnd = lastPlaceEnd = end;
+      continue;
+    }
+    if (place.groups.institution || place.groups.exhibition || place.groups.unnamedReception) {
+      const [action, nextSentence] = text.slice(end).split(officeSentenceEnd, 2);
+      const declaration = place.groups.institution && !officeLocative.test(place[0]) && receptionContext.test(before);
+      if (tentativeReception(before, action, declaration ? nextSentence : undefined)) continue;
+      const host = hostedOfficeReference.exec(before);
+      const attachedToPrivate = lastPlaceEnd === privateNameEnd && hostedOfficePrefix.test(before) &&
+        (!place.groups.institution || Boolean(before.trim()));
+      lastPlaceIsPrivate = host ? (referent(host[1]) ?? true) :
+        attachedToPrivate || (place.groups.unnamedReception ? (lastReceptionIsPrivate ?? true) : false);
+      const receives = acceptsSubmissions(before, action);
+      if (officeBuildingName.test(place[0])) lastOfficeIsPrivate = lastPlaceIsPrivate;
+      if (receptionName.test(place[0]) || receptionContext.test(before) || receives) {
+        lastReceptionIsPrivate = lastPlaceIsPrivate;
+        if (lastPlaceIsPrivate && receives) return null;
+      }
+      lastPlaceEnd = end;
+      continue;
+    }
+    const following = text.slice(end).split(officeSentenceEnd, 1)[0];
+    if (referent(place[0]) === false) {
+      // 실제 접수처로 연결된 제출만 검사본에서 지운다. 동사가 앞 목적어에도 걸리면 남긴다.
+      const request = confirmedReceptionRequest.exec(following);
+      if (request && !sharesPhysicalSubmission(before)) {
+        confirmedPublicRequests.push([place.index, end + request[0].length]);
+      }
+      continue;
+    }
+    const purpose = givesOfficeDesignPurpose(following, place[0]);
+    const localUse = withoutPublicSubmission(following, purpose, officeLocative.test(place[0]));
+    if (referencedShipment.test(localUse) || inPersonOfficeDelivery.test(localUse) || hasOfficeConversation(localUse, false) ||
+        (receptionContext.test(before) && acceptsSubmissions(before, following)) ||
+        (!purpose && (officeUse.test(localUse) || hasPrivateMeeting(localUse)))) return null;
+  }
+  if (!confirmedPublicRequests.length) return text;
+  let from = 0;
+  let remaining = '';
+  for (const [start, end] of confirmedPublicRequests) {
+    remaining += text.slice(from, start) + ' ';
+    from = end;
+  }
+  return remaining + text.slice(from);
+}
+
+function givesOfficeDesignPurpose(use, marker) {
+  const direction = /로[은는도만]{0,2}$/u.test(marker);
+  return officePurposeAsObject.test(use) || (direction ? officeDirectionPurpose : officeDesignUse).test(use);
+}
+
+function privateOfficeUse(use, particle) {
+  // 사무실 안에 마련된 접수처는 기관 이름이 붙어 있어도 사무실과 같은 장소다.
+  if (officeCounter.test(use) && (officeUse.test(use) || officeShipment.test(use))) return true;
+  const purpose = givesOfficeDesignPurpose(use, particle);
+  const design = purpose || describesOfficeDesign(use);
+  const localUse = withoutPublicSubmission(use, purpose, particle === '에서');
+  const shipment = officeShipment.test(localUse);
+  const action = officeUse.test(localUse);
+  if ((particle !== '에서' && shipment) || (particle.endsWith('로') && !purpose && action) ||
+      inPersonOfficeDelivery.test(localUse) || hasOfficeConversation(use, design)) return true;
+
+  const later = beforeOfficeAction.exec(localUse);
+  if (!purpose && later && officeUse.test(localUse.slice(later.index + later[0].length))) return true;
+  return !design && (shipment || action || hasPrivateMeeting(localUse));
+}
+
+function privateOfficeOwner(before) {
+  const owner = officeOwner.exec(before);
+  if (owner && !genericOfficeOwner.test(owner[1]) && !audience.test(owner[1])) return true;
+  if (namedRoleOwner(before)) return true;
+  const family = familyOwnerModifier.exec(before);
+  return Boolean(family) && !genericFamilyModifier.test(family[1]) && !publicFamilyDescription.test(before);
+}
+
 function hasPersonalAddress(text, key) {
   if (personalAddress.test(text) || recipientLabel.test(text)) return true;
+  // 소유자와 직함, 가족 검사는 조사 판정과 떼어 원문의 모든 언급에서 먼저 한다.
   for (const office of text.matchAll(privateOfficeMention)) {
-    // 소유자와 가족 검사는 조사 판정과 떼어 모든 언급에서 먼저 한다.
-    const before = text.slice(0, office.index);
-    const owner = officeOwner.exec(before);
-    if (owner && !genericOfficeOwner.test(owner[1]) && !audience.test(owner[1])) return true;
-    if (namedRoleOwner(before)) return true;
-    const family = familyOwnerModifier.exec(before);
-    if (family && !genericFamilyModifier.test(family[1]) && !publicFamilyDescription.test(before)) return true;
-    const following = text.slice(office.index + office[0].length);
+    if (privateOfficeOwner(text.slice(0, office.index))) return true;
+  }
+  // 사무실·접수처를 가리키는 말을 문장 순서대로 따라가 실제 목적지가 개인 사무실인지 확인한다.
+  let officeText = text;
+  if (privateOffice.test(text)) {
+    // 날짜의 점을 문장 경계로 오인하지 않도록 검사본에서만 공백으로 바꾼다.
+    const prepared = text.replace(dottedOfficeDate, (date, year, month, day) =>
+      calendarDate(year || 2000, month, day) ? ' '.repeat(date.length) : date)
+      .replace(officeQuotation, (quotation, offset, line) => {
+        const closesSentence = /^(?:$|[\s.!?;,，])/u.test(line.slice(offset + quotation.length));
+        return quotation.replace(/[.!?;。]/gu, (mark, index) =>
+          closesSentence && index === quotation.length - 2 ? mark : '·');
+      });
+    officeText = inspectOfficeReferences(prepared);
+    if (officeText === null) return true;
+    for (const office of officeText.matchAll(privateOfficePlace)) {
+      const before = officeText.slice(0, office.index);
+      const use = officeText.slice(office.index + office[0].length).split(officeSentenceEnd, 1)[0];
+      if ((receptionContext.test(before) && acceptsSubmissions(before, use)) || privateOfficeUse(use, office[1])) return true;
+    }
+  }
+  // 모든 언급의 쓰임은 공개 접수처로 확인한 제출을 덜어 낸 검사본에서 본다.
+  for (const office of officeText.matchAll(privateOfficeMention)) {
+    const before = officeText.slice(0, office.index);
+    // 검사본이 원문과 다를 때만 덜어 낸 뒤 새로 붙은 앞말을 소유자로 다시 확인한다. 같으면 위에서 이미 확인했다.
+    if (officeText !== text && privateOfficeOwner(before)) return true;
+    const following = officeText.slice(office.index + office[0].length);
     const marker = officeParticle.exec(following);
     const particle = marker?.[1] ?? marker?.[2] ?? '';
     // 쉼표는 같은 사무실에서 할 작업이나 시간의 나열에 쓰일 수 있다.
     const rest = following.slice(marker ? marker[0].length : 0).replace(dottedOfficeDate, (date, year, month, day) =>
       calendarDate(year || 2000, month, day) ? ' ' : date);
-    const use = rest.replace(/^\s*[,，]\s*/u, '').split(/[.!?;\n]/u, 1)[0];
-    const purpose = officeDesignUse.test(use);
+    const use = rest.replace(/^\s*[,，]\s*/u, '').split(officeSentenceEnd, 1)[0];
+    // '개인 사무실로 출근하는 직장인을 위한'처럼 사무실을 쓰는 사람이나 개조할 공간을 꾸미는 말도 작품의 용도다.
+    const purpose = givesOfficeDesignPurpose(use, particle);
     const compound = marker && !particle ? officeCompoundDesign.exec(use) : null;
     const compoundTopic = Boolean(compound) && !officeUse.test(compound[1]) &&
       officeCompoundReceipt.test(stripCalendarDates(use.slice(compound[0].length)));
     const design = purpose || describesOfficeDesign(use) || compoundTopic;
-    const localUse = (purpose ? use.replace(publicArtifactPost, ' ') : use)
-      .replace(remoteSubmission, ' ').replace(publicReception, ' ');
+    // 온라인·메일 제출과 공개 접수처 제출은 덜어 내되, 같은 동사가 종이 원본에도 걸리면 남긴다.
+    // '최종 접수 장소는 시청 민원실입니다'처럼 공개 기관을 접수처로 밝힌 말은 사무실의 쓰임이 아니다.
+    const localUse = withoutPublicSubmission(use, purpose, particle === '에서').replace(publicReceptionDeclaration, ' ');
     const shipment = officeShipment.test(localUse);
     const action = officeUse.test(localUse);
     const destination = (particle.endsWith('로') || particle === '까지') && !purpose;
     const later = beforeOfficeAction.exec(localUse);
+    // '사무실에서 쓸 의자를 디자인한 뒤 제출'처럼 사무실이 작품의 용도이면 뒤의 제출은 사무실로 내는 일이 아니다.
     if ((particle !== '에서' && shipment) || (destination && action) || inPersonOfficeDelivery.test(localUse) ||
-        (later && officeUse.test(localUse.slice(later.index + later[0].length)))) return true;
+        (!purpose && later && officeUse.test(localUse.slice(later.index + later[0].length)))) return true;
     const conversation = officeConversation.exec(use);
     const beforeConversation = conversation ? use.slice(0, conversation.index) : '';
     const separateConversation = independentNoticeActivity.test(beforeConversation) && !sameOffice.test(beforeConversation);
@@ -659,7 +1030,9 @@ function hasPersonalAddress(text, key) {
   if (buildingAddress.test(text)) {
     if (addressContext.test(text) || delivery.test(text) || privateRoom.test(text)) return true;
     // 한 문장 안에서 공급 수량 또는 공개 행사의 장소로 확인한 구절만 검사에서 뺀다.
-    text = stripEventVenues(text.replace(housingSupply, (whole, modifiers) => publicModifiers(modifiers) ? ' ' : whole));
+    // '개최합니다만, 취소되어'처럼 쉼표로 이은 대조·취소 절은 한 절로 읽은 뒤 문장마다 행사장을 판단한다.
+    text = stripEventVenues(text.replace(housingSupply, (whole, modifiers) => publicModifiers(modifiers) ? ' ' : whole)
+      .replace(joinedEventClause, '$1 ').replace(joinedCancellationClause, '$1 '));
     if (buildingAddress.test(text) || buildingUnit.test(stripDocumentReferences(text, key))) return true;
   }
   // 동·호수 조합은 도로명 없이도 상세 주소다. 배송 문맥에서는 단독 호수·층수나 101-1201 표기도 거른다.
@@ -905,6 +1278,7 @@ function safeField(text, max, key) {
   // 공개 제출물의 뒤에 붙은 전송 수단만 연락처 표시에서 덜어 낸다. 원문 속 주소와 링크는 앞에서 이미 검사했다.
   const contactCheck = key === 'summary' || key === 'deliverables'
     ? field.replace(publicMailMethod, (_, artifact, method) => artifact + ' '.repeat(method.length))
+      .replace(publicMailMethodFirst, method => ' '.repeat(method.length))
     : field;
   const label = (audienceRole ? contactCheck.replace('담당자', '   ') : contactCheck).search(sensitiveLabel);
   // 제목 전체가 정보의 종류, 기능, 출품할 제품으로 이루어진 경우에는 실제 금융 값이 없다.
