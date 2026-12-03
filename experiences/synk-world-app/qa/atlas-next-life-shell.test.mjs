@@ -1,7 +1,8 @@
 // Atlas 단계 4-2 생활 — 셸(app-shell.mjs)의 진짜 문장을 떼어 돈다(셸은 node에서 못 올린다 — tests/lib/source-statements.cjs).
 // ① 알림 입력(reminderInputs)의 세 갈래: 판정 없음(지금 판 — 진도의 dueAt) · 확인 중(복습 때 없음) · 엔진(판정의 때).
 // ② 생활 배선(mountLifeLearning)을 깃발마다: 입구를 받는 수 · 생활 화면에 넘긴 learning 열쇠 · 홈 계획(createPlan)에 넘긴 due · 알림 입력.
-// 입구(lazyAtlasNext) · 판정 감시(watchLifeDue) · 화면 · 학습 화면 · 알림은 가짜이고, 깃발 식(atlasNextOn · atlasNextGuestOn)은 셸 원문 그대로다.
+// 입구(lazyAtlasNext) · 판정 감시(watchLifeDue) · 화면 · 학습 화면 · 알림은 가짜이고, 깃발 식(atlasNextOn · atlasNextGuestOn)과 입구를 줄지
+// (atlasEntryAsked · atlasEntryFor — 설계 주인 12-03 04시 30분)는 셸 원문 그대로다.
 // Fable 5.2 합친 끝 판 넘친 #11(atlas-redesign-stage4-acct-life-final-20261113 — 꺼진 판 갈래는 atlas-next-off.test.mjs도 본다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -59,7 +60,8 @@ test('셸 알림 입력(원문)의 세 갈래 — 판정 없음은 진도의 due
 });
 
 // 셸 한 벌 — mountLifeLearning을 그대로 돌린다. keep은 생활 세션처럼 조각을 이름으로 들고(life.lifeDue · life.education이 그것을 읽는다), 붙인 차례를 남긴다.
-function shell({features={},owner='acct-1',operating=true}={}){
+// marks는 이 기기의 표(열쇠 → 값), search는 문서 주소의 물음 글이다.
+function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}){
  const seen={entries:[],watches:[],life:[],education:[],plans:[],reminders:[],kept:[],judges:[],opens:0};
  const judged={state:'engine',ids:['r-1'],nextAt:null,times:[NOW+1],upcoming:[]};
  const progress={owner,exportSnapshot:()=>({reviews:{'r-1':{dueAt:NOW-DAY}}})};
@@ -78,7 +80,7 @@ function shell({features={},owner='acct-1',operating=true}={}){
   operating,client:{snapshot:owner==='guest'?null:{accountId:owner}},guestGames:()=>['hangul'],
   createWorldEducation:options=>{seen.education.push(options);return {dispose(){},metrics:()=>({plan:null}),townEvidence:()=>null};},
   worldPosition:{},responsesOn:false,account:{},launchGame(){},classworkThisWeek(){},writingReady:()=>false,writingCandidates:()=>[],
-  localStorage:{getItem:()=>null,setItem(){}},writingOwnerId:()=>owner,openWriting(){},readWritingSummary:()=>({times:[]}),openSpeaking(){},prepareLearningHost(){},
+  localStorage:{getItem:key=>Object.hasOwn(marks,key)?marks[key]:null,setItem(){}},location:{search},URLSearchParams,writingOwnerId:()=>owner,openWriting(){},readWritingSummary:()=>({times:[]}),openSpeaking(){},prepareLearningHost(){},
   worldTownCheck:{topik2Near:()=>false},town(){},quietTownCheck(){},townEntry:null,window:{},
   createTrailTimes:()=>({read:()=>[],dispose(){}}),
   createWorldReminders:options=>{seen.reminders.push(options);return {schedule(){},dispose(){},askMarkup:()=>''};},
@@ -88,13 +90,16 @@ function shell({features={},owner='acct-1',operating=true}={}){
  const run=text=>vm.runInContext(text,context);
  run(statements.declaration('atlasNextOn'));
  run(statements.declaration('atlasNextGuestOn'));
+ run(statements.declaration('atlasEntryAsked'));
+ run(statements.declaration('atlasEntryFor'));
  run(reminderSource);
  run(statements.function('mountLifeLearning'));
  run('mountLifeLearning')({owner,progress,keep});
  return {seen,judged,release:()=>{for(const release of releases.reverse())release();}};
 }
 
-test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜지고 계정이거나 손님 깃발이 켜졌을 때만 받고, 그때만 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 판정을 읽는다(Fable 5.2 합친 끝 판 넘친 #11)',()=>{
+test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜지고, 손님이면 손님 깃발이 켜졌을 때, 계정이면 이 기기가 켜짐 답을 받았거나 주소가 청할 때만 받고, 그때만 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 판정을 읽는다(Fable 5.2 합친 끝 판 넘친 #11 · 설계 주인 12-03 04시 30분)',()=>{
+ const SWITCH='synk.atlas.switch.acct-1',MARK='synk.atlas.next.acct-1';
  const OFF=['hangulMigration','ui','education','trail','reminders'],ON=['atlasNext','lifeDue',...OFF];
  for(const [label,options,on] of [
   ['꺼짐 · 계정',{features:{},owner:'acct-1'},false],
@@ -102,9 +107,19 @@ test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜
   ['손님 깃발만(atlasNext 없음 — 뜻 없음) · 손님',{features:{atlasNextGuest:true},owner:'guest'},false],
   ['atlasNext가 참(true)이 아닌 값 · 계정',{features:{atlasNext:'true',atlasNextGuest:true},owner:'acct-1'},false],
   ['켬 · 손님 깃발 끔 · 손님',{features:{atlasNext:true},owner:'guest'},false],
-  ['켬 · 손님 깃발 끔 · 계정',{features:{atlasNext:true},owner:'acct-1'},true],
+  // 계정 — 켜짐 답을 받은 적 없는 기기(표 없음 · 꺼짐 답만)는 깃발이 켜져도 입구를 받지 않는다(목록 밖 계정 — 지금 판 그대로).
+  ['켬 · 계정 · 표 없음',{features:{atlasNext:true},owner:'acct-1'},false],
+  ['켬 · 계정 · 꺼짐 답만',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}'}},false],
+  ['켬 · 계정 · 다른 계정의 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{'synk.atlas.switch.acct-2':'{"on":true}','synk.atlas.next.acct-2':'{"went":true}'}},false],
+  ['켬 · 계정 · 주소가 다른 값(?atlasnext=0)',{features:{atlasNext:true},owner:'acct-1',search:'?atlasnext=0'},false],
+  ['켬 · 계정 · 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'}},true],
+  ['켬 · 계정 · 간 적 있음(went) — 꺼진 뒤에도 입구를 받아 입구가 꺼짐을 읽는다',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}',[MARK]:'{"went":true,"off":true}'}},true],
+  ['켬 · 계정 · 주소가 청함(?atlasnext=1)',{features:{atlasNext:true},owner:'acct-1',search:'?opening=off&atlasnext=1'},true],
+  ['꺼짐 · 계정 · 켜짐 답 · 주소가 청함',{features:{},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'},search:'?atlasnext=1'},false],
+  ['켬 · 손님 깃발 끔 · 손님 · 주소가 청함',{features:{atlasNext:true},owner:'guest',search:'?atlasnext=1'},false],
   ['켬 · 손님 깃발 켬 · 손님',{features:{atlasNext:true,atlasNextGuest:true},owner:'guest'},true],
-  ['켬 · 손님 깃발 켬 · 계정(리허설)',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false},true],
+  ['켬 · 손님 깃발 켬 · 계정(리허설) · 표 없음',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false},false],
+  ['켬 · 손님 깃발 켬 · 계정(리허설) · 주소가 청함',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false,search:'?atlasnext=1'},true],
  ]){
   const {seen,judged,release}=shell(options);
   try{

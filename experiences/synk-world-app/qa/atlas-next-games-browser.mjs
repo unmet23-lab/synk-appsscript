@@ -880,7 +880,8 @@ const DRIVERS = {
 
 // ── WORLD 입장(현장노트 시험_화면확인 「리허설 WORLD 시험의 입장은 화면 상태를 보며 차례로 처리한다」) ───────────────
 async function enterWorld(page, account) {
-  await page.goto(`${BASE}/mobile.html?opening=off`, { waitUntil: 'domcontentloaded' });
+  // 계정은 주소가 청해야 새 길 입구를 받는다(셸 atlasEntryFor — 설계 주인 12-03 04시 30분). 손님은 손님 깃발을 따라 이 값과 상관없다.
+  await page.goto(`${BASE}/mobile.html?opening=off&atlasnext=1`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__synkWorld?.client, null, { timeout: 60000 });
   for (let i = 0; i < 160; i += 1) {
     const state = await page.evaluate(() => {

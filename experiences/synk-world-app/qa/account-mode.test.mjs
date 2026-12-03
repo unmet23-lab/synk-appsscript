@@ -28,12 +28,14 @@ test('account mode validates only public settings and a safe static base path',(
  assert.throws(()=>publicWorldConfig({mode:'account',basePath:'/../private/',account:config},'https://world.example.test/'));
  assert.throws(()=>publicWorldConfig({mode:'account',account:{...config,clients:{world:{...config.clients.world,clientSecret:'wrong'}}}},'https://world.example.test/'));
 });
-// Atlas 재설계 단계 4: 새 길(atlasNext)은 짓는 동안 리허설에서만 켠다 — 공개(account) 설정에 적혀 있어도 넘기지 않는다(단계4_계획 §6).
-test('atlasNext는 리허설에서만 켜지고 공개 설정에는 넘어가지 않는다',()=>{
+// Atlas 재설계 단계 4: 공개(account) 설정의 새 길(atlasNext)은 넘긴다 — 계정은 서버 스위치로 일부부터 켠다. 손님 깃발(atlasNextGuest)은 아직 넘기지 않는다(단계4_계획 §6).
+test('atlasNext는 공개 설정에도 넘어가고 atlasNextGuest는 리허설에서만 넘어간다',()=>{
  assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true}}).features,{atlasNext:true});
+ assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true,atlasNextGuest:true}}).features,{atlasNext:true,atlasNextGuest:true},'리허설에서는 손님 깃발도 넘긴다');
  const live=publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNext:true,worldFeedback:true}},'https://world.example.test/world/');
- assert.deepEqual(live.features,{worldFeedback:true});
- assert.equal('features' in publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNext:true,atlasNextGuest:true}},'https://world.example.test/world/'),false,'공개 설정에는 새 길 · 손님 깃발 모두 아직 넘기지 않는다');
+ assert.deepEqual(live.features,{worldFeedback:true,atlasNext:true});
+ assert.deepEqual(publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNext:true,atlasNextGuest:true}},'https://world.example.test/world/').features,{atlasNext:true},'손님 깃발은 공개 설정에 아직 넘기지 않는다');
+ assert.equal('features' in publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNextGuest:true}},'https://world.example.test/world/'),false,'손님 깃발만 적혀 있으면 공개 설정에 아무것도 넘기지 않는다');
 });
 test('operating WORLD restores verified SYNK ID and never calls synthetic session or cookie routes',async()=>{
  const f=fixture();assert.equal(await f.client.restore(),true);assert.equal(f.client.snapshot.accountId,A);assert.equal(f.client.accessToken,null);

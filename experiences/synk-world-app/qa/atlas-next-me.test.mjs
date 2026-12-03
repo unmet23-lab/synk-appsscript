@@ -1032,7 +1032,7 @@ test('옛 동기화의 다시 세기(unsent)는 새 길의 올리는 문만 부�
   const shell = readFileSync(new URL('experiences/synk-world-app/app-shell.mjs', root), 'utf8');
   assert.ok(!/^\s*import[^(]*['"]\.\/world-atlas-next\.mjs['"]/m.test(shell), '셸은 새 길 입구를 정적으로 들이지 않는다');
   assert.match(shell, /import\('\.\/world-atlas-next\.mjs'\)/, '셸은 새 길 입구를 처음 쓸 때 받는다');
-  assert.match(shell, /const atlasNext=atlasNextOn&&/, '새 길 입구는 스위치(atlasNext)가 켜졌을 때만 만든다');
+  assert.match(shell, /const atlasNext=atlasEntryFor\(owner\)\?/, '새 길 입구는 입구를 줄 때(atlasEntryFor — 깃발이 켜지고 이 기기가 켜짐 답을 받았거나 주소가 청할 때)만 만든다');
 });
 
 // 글 검사는 넘겨주기를 파일과 개수로 뺀다 — 같은 파일 안에서 넘겨주기를 다른 이름으로 빼 두고 다른 문이 그 이름을 부르면 세지 못한다(입구
