@@ -14,10 +14,12 @@ import {emptyPlayState,validatePlayChanges,PLAY_RECORD_KEYS} from '../../play-co
 import {awardMiniGame} from '../../korean-racing/garage-core.js';
 import {LESSONS} from '../life-content.mjs';
 import {serverReady} from './server-ready.mjs';
+import {openTrailFixture} from './trail-fixture.mjs';
 const root=fileURLToPath(new URL('../../../',import.meta.url));
 const require=createRequire(import.meta.url);let playwright;try{playwright=require('playwright');}catch{playwright=require(path.join(os.homedir(),'.cache/codex-runtimes/codex-primary-runtime/dependencies/node/node_modules/playwright'));}
 const A='11111111-1111-4111-8111-111111111111',C='22222222-2222-4222-8222-222222222222';
 const config={version:1,supabaseUrl:'https://identity.example.test',supabasePublishableKey:'sb_publishable_browser_fixture',accountApiUrl:'https://identity.example.test',portalUrl:'https://identity.example.test/',clients:{world:{clientId:'world-browser',redirectUri:'https://world.example.test/world/'}}};
+const lastClearRead=call=>call.view==='trail-clear'&&call.method==='GET';
 const sanitized=value=>Array.isArray(value)?value.map(sanitized):value&&typeof value==='object'?Object.fromEntries(Object.entries(value).map(([key,item])=>[key,/token|authorization|secret|password/i.test(key)?'[redacted test credential]':sanitized(item)])):value;
 // 실제 WORLD 서버는 형제 저장소 SYNK-talk(lib/world-v1-server.js)를 쓰고, 끝의 자산 검사는 git 밖 옷감 그림과 구운 마을을 연다. wide-tests는 공개본에서 해시 대조로 받아 놓는다(tools/ci넓은시험.js 자산받기, qa/git-outside-assets.json) — 못 받았으면 CI에서 이름 대고 건너뛴다.
 const talkRoot=[process.env.SYNK_TALK_ROOT,path.resolve(root,'../SYNK-talk'),path.resolve(root.split(/[\\/]\.claude[\\/]worktrees[\\/]/)[0],'../SYNK-talk')]
@@ -56,7 +58,8 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
  t.signal.addEventListener('abort',()=>{browserServer?.process()?.kill('SIGKILL');server.kill?.('SIGKILL');server.closeAllConnections?.();server.close?.();},{once:true});
  async function waitServer(){return (await serverReady(url+'/health',{signal:t.signal,exited:()=>server.exitCode!=null,output:()=>serverOutput})).json();}
  const town=createAccountTownHost({directory:path.join(directory,'fixture-town')}),binding={kind:'academy',classId:C,townId:C,learnerId:A,membershipRevision:1,sharing:{enabled:false,revision:1,blockedByLearningSharing:false}};
- let learning={enabled:false,revision:1},playRevision=0,conflictNext=false,conflictInjected=false,classroomLinked=false,entryHold=null;const playState=emptyPlayState(),playCommands=new Map(),learningEvents=[];
+ const trail=await openTrailFixture(A);
+ let learning=await trail.consent(false),playRevision=0,conflictNext=false,conflictInjected=false,classroomLinked=false,entryHold=null;const playState=emptyPlayState(),playCommands=new Map(),learningEvents=[];
  const snapshot={ok:true,accountId:A,revision:1,avatar:{characterId:'mongle',slots:{body:'',neck:''}},inventory:[{itemId:'mongle-apron-starter'}],activeRun:null};
  const lifeKey='synk.life-korean.progress.v1',lifeEvidence={};
  try{
@@ -80,10 +83,10 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   await context.route('https://synk.im/account/client.html**',route=>route.fulfill({status:200,contentType:'text/html',body:'<!doctype html><title>fixture central account</title><p>Fixture central account entrance</p>'}));
   await context.addInitScript(()=>{if(window.top===window){globalThis.__qaWorldBoot=crypto.randomUUID();window.addEventListener('pageshow',event=>{if(event.persisted)sessionStorage.setItem('synk.qa.bfcache-persisted','1');});}if(window.top===window&&!sessionStorage.getItem('synk.oauth.session.world'))sessionStorage.setItem('synk.oauth.session.world',JSON.stringify({access_token:'synthetic-browser-token',refresh_token:null,expires_at:Date.now()+3600000}));});
   await context.route(new URL(runtimeConfig.accountApiUrl).origin+'/**',async route=>{
-   const req=route.request(),target=new URL(req.url()),body=req.postDataJSON();calls.push({path:target.pathname,classId:target.searchParams.get('classId'),method:req.method(),body});let data={ok:true};
+   const req=route.request(),target=new URL(req.url()),body=req.postDataJSON();calls.push({path:target.pathname,view:target.searchParams.get('view'),classId:target.searchParams.get('classId'),method:req.method(),body});let data={ok:true};
    const photoStatus=closedPhotoStatus(req,target,body,A);
    if(photoStatus)data=photoStatus;
-   else if(target.pathname.endsWith('/synk-account')){if(body?.action==='learning-consent')learning={enabled:body.enabled,revision:learning.revision+1};data=body?{ok:true,refreshRevoked:true}:{ok:true,account:{synk_user_id:A,status:'active'},learning,capabilities:{learningSync:true},sessions:[{id:C,current:true,revoked:false,product:'world'}]};}
+   else if(target.pathname.endsWith('/synk-account')){if(body?.action==='learning-consent')learning=await trail.consent(body.enabled);data=body?{ok:true,refreshRevoked:true}:{ok:true,account:{synk_user_id:A,status:'active'},learning,capabilities:{learningSync:true},sessions:[{id:C,current:true,revoked:false,product:'world'}]};}
    else if(target.pathname.endsWith('/synk-play')){
     // The entry-time restore check below keeps account play reads waiting so the entry is still preparing.
     if(!body&&entryHold)await entryHold.released;
@@ -96,7 +99,9 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
     }}else data={ok:true,scope:'synk-play',accountId:A,revision:playRevision,state:structuredClone(playState),recordKeys:[...PLAY_RECORD_KEYS]};
    }
    else if(target.pathname.endsWith('/synk-learning')){
-    assert.equal(learning.enabled,true,'disabled learning consent must never send learning or memory');
+    // 동의를 끈 계정은 마지막으로 기록을 비운 때만 읽는다(비우기가 다른 기기에도 닿게). 배운 것은 보내지도 받지도 않는다.
+    assert.ok(learning.enabled||lastClearRead(calls.at(-1)),'disabled learning consent must never send learning or memory');
+    if(target.searchParams.get('view')?.startsWith('trail')){const reply=await trail.reply(req);await route.fulfill({status:reply.status,contentType:'application/json',body:JSON.stringify(reply.body),headers:{'Access-Control-Allow-Origin':'*'}});return;}
     if(target.searchParams.get('view')==='memory'||body?.memory)data={ok:true,revision:learning.revision,entries:body?.memory||[]};
     else if(body?.events){learningEvents.push(...body.events);data={ok:true,revision:learning.revision,accepted:body.events.map(event=>event.id)};}
     // 실제 synk-learning처럼 커서(after) 뒤 사건만 준다 — 전부를 다시 주면 새 사건 없이 두 번째로 받을 때 동기화가 「멈춘 커서」로 막는다
@@ -323,7 +328,7 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   assert.ok(calls.some(c=>c.path.endsWith('/synk-learning')),'enabled consent uses official learning transport');
   assert.ok(playCommands.size>=5);assert.equal(conflictInjected,true);assert.equal(playState.wallet.gameStats.runner.rounds,1);assert.equal(playState.wallet.gameStats.rhythm.rounds,1);
   await page.locator('.world-nav [data-view="packs"]').click();await page.locator('.life-row[data-view="position"]').click();
-  await page.locator('[data-position-board]').waitFor();assert.equal(await page.locator('.wpos-skill[data-skill]').count(),16);
+  await page.locator('[data-position-next="engine"]').waitFor();assert.equal(await page.locator('.wpos-skill[data-skill]').count(),16);
   await page.locator('[data-position-diagnostic]').click();await page.locator('[data-position-run]').waitFor();
   assert.equal(await page.locator('[data-position-choice]:disabled').count(),await page.locator('[data-position-choice]').count());
   await page.locator('[data-position-listen]').click();await page.locator('[data-position-choice]:not([disabled])').first().waitFor();await page.locator('[data-position-choice]').first().click();
@@ -343,7 +348,7 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   await hangulFrame.locator('#start').click();await hangulFrame.locator('#dock button').click();
   await hangulFrame.locator('.meet').waitFor();await page.evaluate(()=>SYNKPlayHost.flush());
   const hangulKey='synk.hangul-stage.v1',hangulSaved=playState.records[hangulKey];assert.ok(Object.keys(JSON.parse(hangulSaved).letters).length>0);assert.equal(JSON.parse(hangulSaved).amount,5);
-  assert.equal(calls.slice(beforePrivateHangul).some(c=>c.path.endsWith('/synk-learning')),false,'disabled learning sharing sends no events while private progress still saves');
+  assert.equal(calls.slice(beforePrivateHangul).some(c=>c.path.endsWith('/synk-learning')&&!lastClearRead(c)),false,'disabled learning sharing sends no events while private progress still saves');
   await page.screenshot({path:path.join(output,'hangul-first-session.png')});
   await closeGamePanel();assert.equal(await page.locator('iframe').count(),0);
   await page.waitForFunction(owner=>window.__synkWorld?.life()?.owner===owner,A);
@@ -377,10 +382,10 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
    await other.locator('#panel-close').click();assert.equal(await other.locator('iframe').count(),0);
    await other.waitForFunction(owner=>window.__synkWorld?.life()?.owner===owner,A);
    await other.locator('.world-nav [data-view="packs"]').click();await other.locator('.life-row[data-view="position"]').click();
-   await other.locator('[data-position-board]:not([data-position-board="hangul"])').waitFor();
+   await other.locator('[data-position-next="engine"]').waitFor();
    assert.equal(await other.locator('.wpos-skill[data-skill]').count(),16);
    await page.locator('.world-nav [data-view="packs"]').click();await page.locator('.life-row[data-view="position"]').click();
-   await page.locator('[data-position-board]:not([data-position-board="hangul"])').waitFor();
+   await page.locator('[data-position-next="engine"]').waitFor();
    assert.equal(await page.locator('.wpos-skill[data-skill]').count(),16);
    await page.screenshot({path:path.join(output,'hangul-graduated-home-other-session.png')});await page.locator('#panel-close').click();
   }finally{await otherContext.close();}

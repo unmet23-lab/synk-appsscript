@@ -362,7 +362,7 @@ test('idle — 같은 날 여정을 이어 하면 엔진이 할 것이 없다고
   assert.equal(spy.calls.filter(([name, args]) => name === 'finishSet' && args[0]?.record === false).length, statuses.length);
 });
 
-test('판을 다시 정하면 그 여정은 기록 없이 잇고, 다음 여정에서 문을 다시 연다 — 새 겉이면 다시 기록, 지금 판이면 옛 길', async () => {
+test('판을 다시 정하면 그 여정은 기록 없이 잇고, 다음 여정에서 문을 다시 연다 — 새 겉이면 다시 기록, 열지 못하면 기록 없이(옛 길 아님)', async () => {
   const o = await opened();
   const { nextPlay: play, spy, entry, clock, frame, shell } = o;
   const journey = play.pick(candidates(31)).journey;
@@ -389,14 +389,14 @@ test('판을 다시 정하면 그 여정은 기록 없이 잇고, 다음 여정�
   const after = spy.calls.slice(count);
   assert.ok(after.some(([name]) => name === 'present') && after.at(-1)[0] === 'finishSet', 'retire 뒤 다음 여정도 다시 기록된다');
 
-  // 지금 판으로 정해지면 다시 연 문이 null — 옛 길로 간다.
+  // 다시 연 문에서 코치를 열지 못하면 기록 없이 논다 — 옛 길을 열지 않는다.
   let gave = false;
   const now = await opened({ give: (made) => { if (gave) return null; gave = true; return made; } });
   assert.equal(now.olds(), 0);
   now.nextPlay.pick(candidates(33));
   now.entry.retire(now.spy);
-  assert.deepEqual(await now.nextPlay.renew(), { coach: 'old-coach', nextPlay: null });
-  assert.equal(now.olds(), 1);
+  assert.deepEqual(await now.nextPlay.renew(), { coach: null, nextPlay: null });
+  assert.equal(now.olds(), 0, '옛 길을 열지 않는다');
 });
 
 test('오류는 code로만 가른다 — RUN_ENDED면 그 겉을 더 부르지 않고, 다른 오류는 그 부르기만 버린다(놀이는 멈추지 않는다)', () => {

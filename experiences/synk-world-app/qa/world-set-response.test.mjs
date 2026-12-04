@@ -57,8 +57,8 @@ function stage(){
 }
 // fill: 가짜 입구에 연습 화면의 듣기 술어를 채운다 — 실제 셸의 겉을 쓰는 갈래는 채우지 않는다(셸이 술어를 넘기지 않아도 도우미가 채워 통과했다 —
 // 5-3 ② l 검수 GPT GH1 · m 검수 GPT GH2).
-function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null,create=createWorldEducation,fill=true}={}){
- const panels=[],toasts=[],storage=memory();let now=Date.parse('2026-10-22T03:00:00Z'),box=null;
+function setup({owner='account-a',responses=true,audio='off',values={},atlasNext=null,homeNext=null,create=createWorldEducation,fill=true,storage=memory()}={}){
+ const panels=[],toasts=[];let now=Date.parse('2026-10-22T03:00:00Z'),box=null;
  const progress={owner,learningProfile:()=>({profile:{status:'active',revision:1,consent:true}}),learningProfileValues:()=>({audio,...values}),
   status:()=>({phase:'synced',rejected:false,scoped:owner!=='guest',message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
  const home={updateStudy(){},toast:message=>toasts.push(message),closePanel(){},attachPanelResource(){},
@@ -215,65 +215,68 @@ test('새 화면 글은 세 언어 모두 있고 영어·몽골어에는 한글�
  assert.deepEqual(['helpful','not_fit','too_much','want_more'].map(value=>STRINGS[`response.value.${value}`].en),['Good','Not for me','Too much','I want more']);
 });
 
-test('새 판 끝 화면에서 고른 길이 응답은 새 길 코치의 판 응답이라 다음 판 길이가 되고, 지금 판 끝 화면에서 다시 고르면 더 새 그 응답이 길이를 정한다(4-5 · 카본 끝 판 둘째 C)',async()=>{
- let nextOn=true,env=null,last=null;const fed=[];
+// 새 길 코치로 짧은 연습 한 판을 끝 화면까지 연다 — 판 길이는 새 판을 세울 때 넘긴 값(lengths)으로 본다.
+const quietSet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
+async function runNext(env,skillId){
+ env.tick(60000);
+ await env.education.practice(skillId);
+ for(let tick=0;tick<400&&!env.box()?.html.includes('data-practice-done');tick+=1)await new Promise(resolve=>setTimeout(resolve,0));
+ assert.match(env.box().html,/data-practice-done/);
+}
+test('새 판 끝 화면에서 고른 길이 응답은 새 길 코치의 판 응답이라 다음 판 길이가 되고, 다시 고르면 더 새 응답이 길이를 정한다(4-5 · 카본 끝 판 둘째 C)',async()=>{
+ let env=null,last=null;const fed=[],lengths=[];
  const nextCoach={finishSet:()=>'set.next.1',
   feedback:(set,value)=>{fed.push([set,value]);last={id:`r-${value}`,at:new Date(env.now()).toISOString(),kind:'short',value,completionId:'done.next.1'};return {id:last.id};},
   responses:()=>({complete:true,rows:last?[last]:[]})};
- const quiet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
- env=setup({atlasNext:{practiceCoach:async()=>nextOn?nextCoach:null,createPracticeNextSession:()=>quiet}});
- env.tick(60000);
+ env=setup({atlasNext:{practiceCoach:async()=>nextCoach,createPracticeNextSession:options=>{lengths.push(options.length);return quietSet;}}});
  const [skillId]=freshestSkill(env);
- await env.education.practice(skillId);
- for(let tick=0;tick<400&&!env.box()?.html.includes('data-practice-done');tick+=1)await new Promise(resolve=>setTimeout(resolve,0));
+ await runNext(env,skillId);
  env.box().press('data-set-response','too_much');
  assert.deepEqual(fed,[['set.next.1','too_much']],'새 판 응답은 새 코치에');
- nextOn=false;
- let run=await runPractice(env);
- assert.equal(run.total,3,'새 판에서 고른 많았어요가 다음 판 길이');
- run.box.press('data-set-response','want_more');
- run=await runPractice(env);
- assert.equal(run.total,Math.min(7,freshestSkillCount(env,run)),'지금 판에서 고른 더 하고 싶어요가 길이를 정한다');
+ await runNext(env,skillId);
+ env.box().press('data-set-response','want_more');
+ await runNext(env,skillId);
+ assert.deepEqual(lengths,[5,3,7],'많았어요 · 더 하고 싶어요가 다음 판 길이를 정한다');
+});
+
+test('새 길 코치를 못 열면 짧은 연습은 옛 연습으로 가지 않고 알린다(신판 한 길)',async()=>{
+ const env=setup({atlasNext:{practiceCoach:async()=>null,createPracticeNextSession:()=>assert.fail('판을 세우지 않는다')}});
+ env.tick(60000);
+ await env.education.practice(freshestSkill(env)[0]);
+ assert.deepEqual(env.toasts,[t('msg.hostOpenFailed')]);
+ assert.equal(env.events().length,0,'옛 기록에 아무것도 적지 않는다');
 });
 
 test('짧은 연습 길이 — 새 길 코치의 판 응답이 빠지면(다른 기기에서 빼 서버 값으로 빠짐) 길이도 기본으로 돌아간다(Fable 5.2 설계 검토 시험 17)',async()=>{
- let nextOn=true,env=null,rows=[];
+ let env=null,rows=[];const lengths=[];
  const nextCoach={finishSet:()=>'set.next.1',
   feedback:(set,value)=>{rows=[{id:`r-${value}`,at:new Date(env.now()).toISOString(),kind:'short',value,completionId:'done.next.1'}];return {id:rows[0].id};},
   responses:()=>({complete:true,rows})};
- const quiet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
- env=setup({atlasNext:{practiceCoach:async()=>nextOn?nextCoach:null,createPracticeNextSession:()=>quiet}});
- env.tick(60000);
+ env=setup({atlasNext:{practiceCoach:async()=>nextCoach,createPracticeNextSession:options=>{lengths.push(options.length);return quietSet;}}});
  const [skillId]=freshestSkill(env);
- await env.education.practice(skillId);
- for(let tick=0;tick<400&&!env.box()?.html.includes('data-practice-done');tick+=1)await new Promise(resolve=>setTimeout(resolve,0));
+ await runNext(env,skillId);
  env.box().press('data-set-response','too_much');
- nextOn=false;
- let run=await runPractice(env);
- assert.equal(run.total,3,'방금 고른 많았어요가 길이에 바로 선다');
+ await runNext(env,skillId);
  rows=[];
- run=await runPractice(env);
- assert.equal(run.total,5,'빠진 응답은 길이에서도 빠진다');
+ await runNext(env,skillId);
+ assert.deepEqual(lengths,[5,3,5],'방금 고른 많았어요가 바로 서고, 빠진 응답은 길이에서도 빠진다');
 });
 
-test('「내가 남긴 응답」은 지금 판 코치 셋과 새 길 코치의 판 응답을 새것부터 합치고, 빼기는 온 곳으로 보낸다 · 「내 계정」을 열면 서버 값을 다시 읽는다(4-5 — 단계4_계획 §22-5)',async()=>{
- let nextOn=false,env=null;const own=[],server=[],excluded=[],asked=[];
+test('「내가 남긴 응답」은 이 기기에 남은 옛 응답과 새 길 코치의 판 응답을 새것부터 합치고, 빼기는 온 곳으로 보낸다 · 「내 계정」을 열면 서버 값을 다시 읽는다(4-5 — 단계4_계획 §22-5)',async()=>{
+ let env=null;const own=[],server=[],excluded=[],asked=[];
  const stamp=()=>new Date(env.now()).toISOString();
  const nextCoach={finishSet:()=>'set.next.1',
   feedback:(set,value)=>{own.splice(0,own.length,{id:`r-${value}`,at:stamp(),kind:'short',value,completionId:'done.next.1'});return {id:own[0].id};},
   responses:()=>({complete:true,rows:[...own,...server].filter(row=>!excluded.includes(row.id)).sort((a,b)=>Date.parse(b.at)-Date.parse(a.at))}),
   excludeResponse:id=>{excluded.push(id);}};
- const quiet={current:null,next:()=>null,preHelp(){},answer(){},unknown(){},skip(){},replay:()=>null,delivery(){},stop(){},results:()=>[],settled:async()=>[],freshLeft:()=>3,ending:{kind:'done'}};
  let reply=[];
- env=setup({atlasNext:{practiceCoach:async()=>nextOn?nextCoach:null,createPracticeNextSession:()=>quiet,
+ // 신판 한 길 전에 이 기기에 남은 옛 응답 하나(입구 없는 셸이 같은 저장소에 적는다), 새 길에서 하나.
+ const before=setup(),run=await runPractice(before);run.box.press('data-set-response','helpful');
+ env=setup({storage:before.storage,atlasNext:{practiceCoach:async()=>nextCoach,createPracticeNextSession:()=>quietSet,
   readResponses:async coach=>{asked.push(coach);server.splice(0,server.length,...reply);return coach.responses();}}});
  assert.equal(await env.education.readResponses(),false,'새 길 코치를 아직 모르면 읽지 않는다');
- // 지금 판에서 하나, 새 길에서 하나.
- const run=await runPractice(env);run.box.press('data-set-response','helpful');
- nextOn=true;env.tick(60000);
- const [skillId]=freshestSkill(env);
- await env.education.practice(skillId);
- for(let tick=0;tick<400&&!env.box()?.html.includes('data-practice-done');tick+=1)await new Promise(resolve=>setTimeout(resolve,0));
+ env.tick(60000);
+ await runNext(env,freshestSkill(env)[0]);
  env.box().press('data-set-response','want_more');
  assert.deepEqual(env.education.responses().map(row=>[row.kind,row.value]),[['short','want_more'],['short','helpful']],'새것부터 합친다');
  // 서버 값(다른 기기에서 남긴 시험 형식 응답 · 판 종류를 모르는 줄)을 다시 읽으면 목록이 바뀐다 — 이름을 붙일 수 없는 줄은 그리지 않는다.
@@ -376,7 +379,7 @@ test('공개 직후 캐시로 판이 섞여도 소리를 끈 날 연습 화면�
  assert.ok(shells.some(row=>row.calls>0),'연습 화면이 셸이 넘긴 술어를 부른 뒤 제 식으로 걸렀다 — 같은 풀이 그 증거다');
 });
 
-test('「내 계정」을 홈 코치가 서기 전에 열면 코치가 선 뒤 한 번 읽어 그 결과를 준다 · 지금 판으로 정해지면 읽지 않고 끝낸다(4-5 코드 검수 GPT)',async()=>{
+test('「내 계정」을 홈 코치가 서기 전에 열면 코치가 선 뒤 한 번 읽어 그 결과를 준다 · 열지 못한 판이면 읽지 않고 끝낸다(4-5 코드 검수 GPT)',async()=>{
  let ready=false,onChange=null;const asked=[];
  const homeCoach={watch:()=>()=>{},responses:()=>({complete:true,rows:asked.length?[{id:'r-server',at:'2026-10-21T03:00:00Z',kind:'mock',value:'helpful',completionId:'done.server'}]:[]})};
  const today={items:[],minutes:0,line:null,empty:{code:'done',text:null},capped:false,cappedText:null,firstDay:false,state:'engine',redrawAt:null};
@@ -395,9 +398,9 @@ test('「내 계정」을 홈 코치가 서기 전에 열면 코치가 선 뒤 �
  await pending;
  assert.deepEqual(asked,[homeCoach],'코치가 서면 한 번 읽는다');
  assert.equal(settled,true,'목록이 바뀌었다');
- // 지금 판(생활 판정이 지금 판)이면 기다리지 않는다.
- const old=setup({atlasNext:{readResponses:async()=>assert.fail('읽지 않는다')},homeNext:{...base,planner:async()=>planner,life:()=>'old'}});
- assert.equal(await old.education.readResponses(),false);
+ // 열지 못한 판(생활 판정이 열지 못한 판)이면 기다리지 않는다.
+ const failed=setup({atlasNext:{readResponses:async()=>assert.fail('읽지 않는다')},homeNext:{...base,planner:async()=>planner,life:()=>'failed'}});
+ assert.equal(await failed.education.readResponses(),false);
 });
 
 // 기다린 읽기는 끝나지 않아도 시험이 멈추지 않게 한도를 둔다(고치기 전 판에서는 끝나지 않았다).
@@ -423,7 +426,7 @@ test('「내 계정」을 홈 코치가 서기 전에 열었으면, 코치가 �
  assert.equal(settled,true,'시트가 그린 빈 목록과 견주어 바뀌었다');
 });
 
-test('「내 계정」을 연 뒤 생활 판정이 지금 판으로 서면 홈 코치를 열지 않아도 기다리던 읽기가 다시 그리기(refresh)에서 끝나고, 닫으면(dispose) 끝난다(4-5 코드 다시 검수 GPT GA2)',async()=>{
+test('「내 계정」을 연 뒤 생활 판정이 열지 못한 판으로 서면 홈 코치를 열지 않아도 기다리던 읽기가 다시 그리기(refresh)에서 끝나고, 닫으면(dispose) 끝난다(4-5 코드 다시 검수 GPT GA2)',async()=>{
  const today={items:[],minutes:0,line:null,empty:{code:'done',text:null},capped:false,cappedText:null,firstDay:false,state:'checking',redrawAt:null};
  const open=life=>{
   let watched=false;
@@ -431,7 +434,7 @@ test('「내 계정」을 연 뒤 생활 판정이 지금 판으로 서면 홈 �
    createWorldTodayPlan:()=>({status:'empty',selected:null,selectedKind:null,reason:'',resume:null,candidates:[],examPlan:null,today}),
    watchHomePlan:()=>{watched=true;return {phase:()=>'checking',coach:()=>null,redrawAt(){},dispose(){}};}};
   const base={judge:()=>null,answers:()=>null,openGames:()=>null,coach:async()=>null,retired:()=>()=>{},painted(){}};
-  const env=setup({atlasNext:{readResponses:async()=>assert.fail('지금 판이면 읽지 않는다')},homeNext:{...base,planner:async()=>planner,life:()=>life.now}});
+  const env=setup({atlasNext:{readResponses:async()=>assert.fail('열지 못한 판이면 읽지 않는다')},homeNext:{...base,planner:async()=>planner,life:()=>life.now}});
   return {env,watched:()=>watched};
  };
  const life={now:'checking'};
@@ -441,10 +444,10 @@ test('「내 계정」을 연 뒤 생활 판정이 지금 판으로 서면 홈 �
  const pending=one.env.education.readResponses().then(value=>{settled=value;});
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.equal(settled,null,'확인 중에는 기다린다');
- life.now='old';
+ life.now='failed';
  one.env.education.refresh();
  await within(pending);
- assert.equal(settled,false,'지금 판으로 서면 읽지 않고 끝낸다');
+ assert.equal(settled,false,'열지 못한 판으로 서면 읽지 않고 끝낸다');
  const still={now:'checking'};
  const two=open(still);
  for(let tick=0;tick<20&&!two.watched();tick+=1)await new Promise(resolve=>setTimeout(resolve,0));

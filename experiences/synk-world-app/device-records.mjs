@@ -1,7 +1,8 @@
 // 공개판 설계 §2 「로그인 없이 먼저 해 본다」: 손님이 이 기기에 쌓은 학습 기록을 로그인할 때 계정으로 옮길지 한 번 묻는다.
 // 10-19: 한글 만나기의 글자 진도(hangul-stage)와 첫 실행에 고른 「한글을 읽을 수 있어요?」 답(생활 진도 기록의 hangul 칸).
 // 10-20(TOPIK 맞춤 재설계 · 유호님이 방식을 Claude 추천에 맡김): 생활 진도(레슨·복습·하루 기록)·짧은 진단과 연습의 학습 기록(Trail)·
-// 학습 목표도 같은 물음 하나로 옮긴다.
+// 학습 목표도 같은 물음 하나로 옮긴다. 학습 기록은 Atlas 새 길의 손님 저장소에서만 세고 옮긴다(아래 atlas) — 옛 엔진이 이 기기에 남긴
+// 학습 로그는 읽지도 옮기지도 지우지도 않는다(12-04 결정).
 // - 계정이 비어 있으면 그대로 옮긴다. 계정에 이미 기록이 있으면 사건 ID(학습 기록)·레슨·복습·날(생활 진도)로 중복을 빼고 계정 것을 덮지 않는다.
 //   한글 진도와 첫 실행 답, 학습 목표는 계정에 이미 있으면 계정 것을 쓴다.
 // - 다른 학생이 쓴 적 있는 기기: 그 학생이 마지막으로 이 기기에 있었던 때(로그인해 있던 때·로그아웃)와 이 계정이 지난번에 고른 때 뒤의
@@ -10,7 +11,6 @@
 // - 이 기기의 손님 기록은 지우지 않는다. 계정 쪽은 서버가 받았다고 답한 뒤에만 「옮겼어요」라고 한다(못 받으면 다시 고를 수 있다).
 export const HANGUL_DEVICE_KEY='synk.hangul-stage.v1';
 export const GUEST_LIFE_KEY='synk.life-korean.progress.v1:guest';
-export const GUEST_LEARNING_KEY='synk.atlas.learning.v1.device';
 export const DEVICE_RECORDS_KEY='synk.world.device-records.v1';
 const RECORD_ANSWERS=new Set(['new','reads']),RECORD_VIA=new Set(['question','graduation','skip','unskip']);
 const recordObject=value=>value!==null&&typeof value==='object'&&!Array.isArray(value);
@@ -85,45 +85,6 @@ export function noteDeviceAccount(storage,accountId,at=Date.now()){
  return writeDevice(storage,device);
 }
 
-// ── 손님 학습 기록(Trail, 이 기기 열쇠 synk.atlas.learning.v1.device)에서 기준 시각 뒤의 것 ──
-// 제시(practice.presented)를 기준으로 그 결정(decision.made)과 딸린 사건(첫 답·도움·소리·마침·빼기)을 함께 옮긴다 —
-// 부모 없는 사건을 보내면 계정 기록이 받지 않는다. 사건은 고치지 않는다(ID가 같아 다시 옮겨도 중복이 생기지 않는다).
-export function guestLearningEvents(storage,{after=0}={}){
- let value=null;try{value=JSON.parse(storage?.getItem(GUEST_LEARNING_KEY)||'null');}catch{value=null;}
- if(!recordObject(value)||value.version!==1||value.owner!=null||!Array.isArray(value.events))return {events:[],attempts:0};
- return pickGuestLearning(value.events,{after});
-}
-// 같은 규칙을 사건 배열에(Atlas 새 길 — 손님 저장소로 옮겨 온 옛 꼴 사건 가운데 이 계정에 옮길 것, 단계4_계획 §18-5-3 「옮겨 온 옛 꼴 사건」).
-export function pickGuestLearning(list,{after=0}={}){
- const events=(Array.isArray(list)?list:[]).filter(event=>recordObject(event)&&recordId(event.id)&&typeof event.type==='string');
- const byId=new Map(events.map(event=>[event.id,event]));
- const shown=new Set(),decisions=new Set();
- for(const event of events){
-  if(event.type!=='practice.presented'||isoTime(event.at)<=after)continue;
-  if(event.decisionId&&byId.get(event.decisionId)?.type!=='decision.made')continue;
-  shown.add(event.id);if(event.decisionId)decisions.add(event.decisionId);
- }
- // 연습 한 판의 결정(코치 finishSet — 경험 이름 `<게임>.set`, 제시가 없다)도 기준 시각 뒤면 옮기고, 그 마침과 마침에 남긴 응답이 따라간다
- // (WORLD 학습자 응답 설계 §4). 손님은 응답을 남기지 않아 지금은 빈 길이다.
- for(const event of events)if(event.type==='decision.made'&&/\.set$/.test(event.experienceId||'')&&isoTime(event.at)>after)decisions.add(event.id);
- const keep=new Set([...shown,...decisions]);
- for(const event of events)if(event.presentationId&&shown.has(event.presentationId)||event.type==='experience.completed'&&decisions.has(event.decisionId))keep.add(event.id);
- for(const event of events)if(event.type==='feedback.given'&&keep.has(event.completionId))keep.add(event.id);
- for(const event of events)if(event.type==='record.excluded'&&keep.has(event.targetId))keep.add(event.id);
- const moved=events.filter(event=>keep.has(event.id));
- const life=lifeShareOf(moved);
- return {events:moved,attempts:firstAnswers(moved),...(life.events?{life}:{})};
-}
-const firstAnswers=list=>list.filter(event=>event.type==='practice.attempted'&&event.attemptNo===1).length;
-// 생활 경험(world-life)의 몫 { attempts, events } — 새 길 world-atlas-next.mjs lifeShare와 같은 규칙(경험 이름 · 판 번호, 딸린 사건은 부모를 따른다).
-const LIFE_GAME='world-life';
-const lifeParent=event=>event?.presentationId??event?.targetId??event?.completionId??event?.decisionId??null;
-const lifeOwn=event=>event?.experienceId===LIFE_GAME||event?.experienceId===`${LIFE_GAME}.set`||typeof event?.setId==='string'&&event.setId.startsWith(`set.${LIFE_GAME}.`);
-function lifeShareOf(list){
- const byId=new Map(list.map(event=>[event.id,event]));
- const life=list.filter(event=>{const seen=new Set();for(let at=event;at&&!seen.has(at);at=byId.get(lifeParent(at))){if(lifeOwn(at))return true;seen.add(at);}return false;});
- return {attempts:firstAnswers(life),events:life.length};
-}
 // ── 손님 생활 진도(레슨·복습·하루 기록·학습 목표)에서 기준 시각 뒤의 것 ──
 const EXAM_FIELDS=['examType','targetGrade','examDate','examMode','weeklyMinutes'];
 export function guestLifeRecords(storage,{after=0}={}){
@@ -153,10 +114,10 @@ export function guestLifeRecords(storage,{after=0}={}){
 }
 
 // learning: 계정 학습 호스트의 status()(accountKey·revision), accountAnswer: 계정 생활 진도의 hangulReading()(없으면 null).
-// accountId: 기준 시각을 읽을 계정(없으면 기준 없이 모두 — 10-19 시험·옛 호출). life·learning: 생활 진도·학습 기록도 옮길 수 있으면 참.
+// accountId: 기준 시각을 읽을 계정(없으면 기준 없이 모두 — 10-19 시험·옛 호출). life: 생활 진도도 옮길 수 있으면 참.
 // 옮길 것이 없으면 null. 손님 글자 진도가 있는데 계정 자리를 모르면 이번에는 묻지 않는다(다음 로그인 때 다시 본다).
 // retryCloud: 이 계정이 예전에 한글 진도를 이 기기 안에서만 옮겼다(계정 저장 전) — 그 진도는 계정 저장으로 다시 묻는다(10-20 GPT 판과 같다).
-export function planDeviceRecords({storage=globalThis.localStorage,learning=null,accountAnswer=null,hangulPort=null,accountId=null,life=false,learningLog=false,retryCloud=false}={}){
+export function planDeviceRecords({storage=globalThis.localStorage,learning=null,accountAnswer=null,hangulPort=null,accountId=null,life=false,retryCloud=false}={}){
  let device,answer,target,accountHas=false,from=HANGUL_DEVICE_KEY;
  const after=accountId?deviceWatermark(storage,accountId):0,hangulAfter=accountId&&retryCloud?deviceWatermark(storage,accountId,{own:false}):after;
  try{device=readHangul(storage,HANGUL_DEVICE_KEY,{after:hangulAfter});answer=deviceHangulAnswer(storage,{after});target=hangulAccountKey(learning);
@@ -169,16 +130,15 @@ export function planDeviceRecords({storage=globalThis.localStorage,learning=null
  }catch{return null;}
  const hangulReady=!(device&&!target);
  const hangul=hangulReady&&device&&!accountHas?{from,to:target,summary:device,after:from===HANGUL_DEVICE_KEY?hangulAfter:0,...(hangulPort?{cloud:true}:{})}:null,moveAnswer=answer&&!accountAnswer?answer:null;
- let lifeRecords=null,events=null;
+ let lifeRecords=null;
  try{if(life)lifeRecords=guestLifeRecords(storage,{after});}catch{lifeRecords=null;}
- try{if(learningLog){const found=guestLearningEvents(storage,{after});if(found.events.length)events=found;}}catch{events=null;}
- if(!hangul&&!moveAnswer&&!lifeRecords&&!events)return null;
- return {hangul,answer:moveAnswer,life:lifeRecords,learning:events,after,kept:{hangul:hangulReady&&!!device&&accountHas,answer:!!answer&&!!accountAnswer}};
+ if(!hangul&&!moveAnswer&&!lifeRecords)return null;
+ return {hangul,answer:moveAnswer,life:lifeRecords,after,kept:{hangul:hangulReady&&!!device&&accountHas,answer:!!answer&&!!accountAnswer}};
 }
 // 옮기는 순간에 다시 본다: 그사이 계정에 기록이 생겼으면 합치지 않는다('exists'), 손님 기록이 사라졌으면 건너뛴다('gone').
-// importLife(records): 계정 생활 진도에 없는 것만 더하고 서버에 저장됐는지까지 확인한다(app-shell). importLearning(events): 같은 것을 학습 기록에.
+// importLife(records): 계정 생활 진도에 없는 것만 더하고 서버에 저장됐는지까지 확인한다(app-shell).
 // atlasMove(): Atlas 새 길의 손님 → 계정 옮기기(world-atlas-next.mjs guestMove의 move — 다섯 걸음, 표지는 그 안에서 먼저 쓴다 · R8).
-export async function applyDeviceRecords(plan,{storage=globalThis.localStorage,accountAnswer=()=>null,setAccountAnswer,hangulPort=null,guard=()=>{},importLife=null,importLearning=null,atlasMove=null}){
+export async function applyDeviceRecords(plan,{storage=globalThis.localStorage,accountAnswer=()=>null,setAccountAnswer,hangulPort=null,guard=()=>{},importLife=null,atlasMove=null}){
  // pending: 서버 확인 전에 실패했지만 계정 쪽에 이미 더한 것(다시 고를 때 「일부만」으로 치지 않으려고 판이 기억한다).
  const result={hangul:null,answer:null,life:null,learning:null,errors:[],added:{lessons:0,reviews:0,days:0,profile:false,events:0},pending:{},capacitySkipped:{}};
  if(plan?.hangul){
@@ -205,12 +165,6 @@ export async function applyDeviceRecords(plan,{storage=globalThis.localStorage,a
    for(const key of ['lessons','reviews','days','questions'])if(Number.isSafeInteger(added?.capacitySkipped?.[key])&&added.capacitySkipped[key]>0)result.capacitySkipped[key]=added.capacitySkipped[key];
    result.life=added&&(added.lessons||added.reviews||added.days||added.profile)?'moved':'exists';}
   catch(error){const got=error?.added;if(recordObject(got)&&(got.lessons||got.reviews||got.days||got.profile))result.pending.life=got;result.errors.push(error);}
- }
- if(plan?.learning&&typeof importLearning==='function'){
-  try{guard();const added=await importLearning(plan.learning.events);guard();
-   if(added?.confirmed===false)throw Object.assign(Error('학습 기록이 아직 계정에 올라가지 않았어요.'),{code:'LEARNING_NOT_SAVED',added:added?.added||0});
-   result.added.events=added?.added||0;result.learning=added?.added?'moved':'exists';}
-  catch(error){if(Number.isInteger(error?.added)&&error.added>0)result.pending.learning=error.added;result.errors.push(error);}
  }
  if(plan?.atlas&&typeof atlasMove==='function'){
   try{guard();const moved=await atlasMove();guard();
@@ -254,15 +208,10 @@ export function describeDeviceRecords(plan,T=DEVICE_RECORDS_TEXT){
  const rows=[];
  if(plan?.hangul)rows.push({label:T.hangulRow,value:hangulLine(plan.hangul.summary,T)});
  if(plan?.answer)rows.push({label:T.answerRow,value:plan.answer.answer==='new'?T.answerNew:T.answerReads});
- const counts=plan?.life?.counts,atlasLife=plan?.atlas?.life,oldLife=plan?.learning?.life;
+ const counts=plan?.life?.counts,atlasLife=plan?.atlas?.life;
  if(counts&&(counts.lessons||counts.reviews||counts.days))rows.push({label:T.lifeRow,value:[counts.lessons?T.lessons(counts.lessons):'',counts.reviews?T.reviews(counts.reviews):'',!counts.lessons&&counts.days?T.days(counts.days):''].filter(Boolean).join(' · ')});
- // 생활 경험 사건(새 길 손님 저장소 · 지금 판 옛 생활 거울)은 생활 진도 줄이 없을 때만 그 수로 생활 줄에 선다(넘친 #8 · 설계 주인 결정 6 ②).
+ // 생활 경험 사건(새 길 손님 저장소)은 생활 진도 줄이 없을 때만 그 수로 생활 줄에 선다(넘친 #8).
  else if(atlasLife?.events)rows.push({label:T.lifeRow,value:atlasLife.attempts?T.answers(atlasLife.attempts):T.started});
- else if(oldLife?.events)rows.push({label:T.lifeRow,value:oldLife.attempts?T.answers(oldLife.attempts):T.started});
- const learningAnswers=(plan?.learning?.attempts||0)-(oldLife?.attempts||0);
- if(learningAnswers>0)rows.push({label:T.learningRow,value:T.answers(learningAnswers)});
- // 첫 답이 없어도 생활 몫 밖의 사건(제시만 · 판 결정)이 있으면 새 길처럼 「연습을 시작했어요」로 — 보기만 하고 로그인하면 요약 칸이 비던 것(바탕 판부터, 결정 6 ② 끝 판 F1).
- else if((plan?.learning?.events?.length||0)>(oldLife?.events||0))rows.push({label:T.learningRow,value:T.started});
  // 새 길은 첫 답 수로 — 답이 없는 사건(제시 · 판 결정 · 장부 · 본인 말 · 제외, R11)만 있어도 물으니 「연습을 시작했어요」로(요약 칸이 비던 것 — 카본 끝 판 둘째 B).
  // 생활 경험(world-life)의 답 · 사건은 위 생활 줄이 센다 — 생활 레슨만 한 손님에게 같은 답이 「짧은 진단·연습」 이름으로 또 서던 것(합친 끝 판 넘친 #8).
  if(plan?.atlas?.attempts)rows.push({label:T.learningRow,value:T.answers(plan.atlas.attempts)});
@@ -278,13 +227,13 @@ export function describeDeviceRecords(plan,T=DEVICE_RECORDS_TEXT){
 // 판의 단추(data-world="device-records" data-choice="move|keep")가 choose로 온다. 판을 닫으면 이번 화면에서는 다시 묻지 않는다.
 // 고른 뒤에는 관문이 이어지게 먼저 끝을 알리고 같은 차례에 판을 닫는다(이어지는 튜터 고르기 판을 닫지 않게). 알림은 그다음 판 위에 뜨게 미룬다.
 // text: 판 글을 고른 화면 언어로 넘기는 함수(DEVICE_RECORDS_TEXT와 같은 키, 열 때·알릴 때마다 다시 읽는다).
-// importLife·importLearning: 생활 진도·학습 기록을 옮기는 통로(app-shell, 없으면 한글만 — 10-19와 같다).
-// Atlas 새 길(단계4_계획 §18-5-3): offer(identity,{atlas})의 atlas({watermarks,pick})가 손님 저장소에서 옮길 수를 센다(world-atlas-next.mjs guestMove).
-// 새 길이면 옛 기기 로그의 학습 줄(importLearning) 대신 그 수를 묻고, 「옮기기」는 새 길의 다섯 걸음 · 「두기」는 두기 표지를 먼저 쓴 뒤 결정을 남긴다(R8).
-// 새 길인데 세지 못했으면(엔진 · 저장소) 학습 줄 없이 묻고 결정의 기준 시각을 올리지 않는다(다음 로그인에 다시 묻는다, C4 · R7).
+// importLife: 생활 진도를 옮기는 통로(app-shell, 없으면 한글만 — 10-19와 같다).
+// 학습 기록(Atlas 새 길 — 단계4_계획 §18-5-3): offer(identity,{atlas})의 atlas({watermarks})가 손님 저장소에서 옮길 수를 센다(world-atlas-next.mjs
+// guestMove). 물음의 학습 줄은 그 수로만 서고(atlas가 없거나 null이면 그 줄 없이 묻는다), 「옮기기」는 새 길의 다섯 걸음 · 「두기」는 두기 표지를 먼저 쓴 뒤
+// 결정을 남긴다(R8). 세지 못했으면(엔진 · 저장소) 학습 줄 없이 묻고 결정의 기준 시각을 올리지 않는다(다음 로그인에 다시 묻는다, C4 · R7).
 export const ATLAS_COUNT_MS=8000;
 export function createDeviceRecordsOffer({storage=globalThis.localStorage,learningStatus=()=>null,accountAnswer=()=>null,setAccountAnswer,present,close,toast=()=>{},head='',now=Date.now,defer=fn=>setTimeout(fn,0),text=null,hangulPort=()=>null,accountOwner=null,
- accountGeneration=null,importLife=null,importLearning=null,atlasWait=ATLAS_COUNT_MS}){
+ accountGeneration=null,importLife=null,atlasWait=ATLAS_COUNT_MS}){
  const asked=new Set(),inFlight=new Map();let current=null;
  // 다녀감 표지를 쓴 뒤에 옆으로 연 손님 저장소를 닫는다 — 표지가 닫힌 저장소로 가지 않게(카본 끝 판 B).
  const closeAfter=(atlas,noting)=>{const shut=()=>{try{atlas?.close?.();}catch{/* 옆으로 연 손님 저장소 닫기 */}};if(noting)void noting.finally(shut);else shut();};
@@ -307,8 +256,8 @@ export function createDeviceRecordsOffer({storage=globalThis.localStorage,learni
   if(inFlight.has(owner)&&inFlight.get(owner).generation===generation)return null;
   const token={generation};inFlight.set(owner,token);
   return (async()=>{
-   const after=deviceWatermark(storage,owner),watermarks={others:deviceWatermark(storage,owner,{own:false}),all:after};
-   const counting=Promise.resolve().then(()=>atlas({watermarks,pick:events=>pickGuestLearning(events,{after}).events}));
+   const watermarks={others:deviceWatermark(storage,owner,{own:false}),all:deviceWatermark(storage,owner)};
+   const counting=Promise.resolve().then(()=>atlas({watermarks}));
    let timer,found;
    try{found=await Promise.race([counting,new Promise(resolve=>{timer=setTimeout(()=>resolve({failed:true,late:true}),atlasWait);})]);}catch{found={failed:true};}finally{clearTimeout(timer);}
    if(found?.late)void counting.then(late=>late?.close?.(),()=>{});
@@ -321,11 +270,11 @@ export function createDeviceRecordsOffer({storage=globalThis.localStorage,learni
  }
  function ask(owner,port,atlas){
   const entry=accountEntry(readDevice(storage),owner),retryCloud=!!port&&entry?.decision==='moved'&&entry.cloud!==true;
-  let plan=null;try{plan=planDeviceRecords({storage,learning:learningStatus(),accountAnswer:accountAnswer(),hangulPort:port,accountId:owner,life:typeof importLife==='function',learningLog:!atlas&&typeof importLearning==='function',retryCloud});}catch{plan=null;}
+  let plan=null;try{plan=planDeviceRecords({storage,learning:learningStatus(),accountAnswer:accountAnswer(),hangulPort:port,accountId:owner,life:typeof importLife==='function',retryCloud});}catch{plan=null;}
   const usable=!!atlas&&!atlas.failed&&typeof atlas.move==='function';
   // 생활 경험의 몫(guestMove의 life — 생활 줄이 센다, 넘친 #8)은 꼴이 맞을 때만 싣는다.
   const lifePart=recordObject(atlas?.life)&&Number.isSafeInteger(atlas.life.events)&&atlas.life.events>0?{life:{attempts:Number.isSafeInteger(atlas.life.attempts)&&atlas.life.attempts>0?atlas.life.attempts:0,events:atlas.life.events}}:{};
-  if(usable&&atlas.events>0)plan={...(plan??{hangul:null,answer:null,life:null,learning:null,after:deviceWatermark(storage,owner),kept:{hangul:false,answer:false}}),atlas:{attempts:atlas.attempts||0,events:atlas.events,...lifePart}};
+  if(usable&&atlas.events>0)plan={...(plan??{hangul:null,answer:null,life:null,after:deviceWatermark(storage,owner),kept:{hangul:false,answer:false}}),atlas:{attempts:atlas.attempts||0,events:atlas.events,...lifePart}};
   if(plan&&atlas?.failed)plan.atlasFailed=true;
   // 이 계정이 이 기기에 있었다는 사실은 기준 시각을 읽은 뒤에 남긴다(그래야 이 계정 자신의 기록은 빠지지 않는다). 새 길은 손님 저장소에도(되는 만큼만).
   noteDeviceAccount(storage,owner,now());
@@ -344,7 +293,7 @@ export function createDeviceRecordsOffer({storage=globalThis.localStorage,learni
   // 그사이 계정이 바뀌었으면 아무것도 옮기지 않고 판만 닫는다.
   if(owner!==job.owner){done(job,'dismissed');return null;}
   job.busy=true;const T=recordsText(text);
-  const carry=job.carry??={moved:{lessons:0,reviews:0,days:0,profile:false,events:0},hangul:false,answer:false,pending:{life:null,learning:0}};
+  const carry=job.carry??={moved:{lessons:0,reviews:0,days:0,profile:false,events:0},hangul:false,answer:false,pending:{life:null}};
   const movedSoFar=()=>lifeNonzero(carry.moved)||carry.moved.events>0||carry.hangul||carry.answer;
   // cloud: 계정 한글 저장이 있는 상태에서 고른 결정이다(옮겼든 「두기」로 남겼든 한글은 정해졌다). 없으면 예전 기기 안 이전으로 보고 다음 로그인에
   // 계정 저장으로 다시 묻는다(retryCloud) — 일부만 옮기고 「두기」를 고른 한글을 다시 묻지 않게 한글 성공 여부로 가르지 않는다(10-21 재확인).
@@ -358,27 +307,25 @@ export function createDeviceRecordsOffer({storage=globalThis.localStorage,learni
    // 계정에 이미 더한 것이 있다고 알린다(그것은 다음 저장 때 올라간다 — 「옮기지 않았다」고도, 「옮겼다」고도 하지 않는다).
    if(movedSoFar()){saveDeviceRecordsDecision(storage,job.owner,'moved',now(),{cloud:cloudDone(),through,moved:{...carry.moved,at:now()}});return done(job,'moved',T.partly);}
    saveDeviceRecordsDecision(storage,job.owner,'kept',now(),{through});
-   return done(job,'kept',lifeNonzero(carry.pending.life)||carry.pending.learning>0?T.pendingKept:T.kept);}
+   return done(job,'kept',lifeNonzero(carry.pending.life)?T.pendingKept:T.kept);}
   status(T.moving,true);
   const guard=()=>{if(current!==job||hangulPort()!==job.port||accountOwner&&accountOwner()!==job.owner)throw Error('로그인한 계정이 바뀌었어요.');};
-  const result=await applyDeviceRecords(job.plan,{storage,accountAnswer,setAccountAnswer,hangulPort:job.port,guard,importLife,importLearning,atlasMove:job.atlas&&job.plan.atlas?()=>job.atlas.move():null});
+  const result=await applyDeviceRecords(job.plan,{storage,accountAnswer,setAccountAnswer,hangulPort:job.port,guard,importLife,atlasMove:job.atlas&&job.plan.atlas?()=>job.atlas.move():null});
   if(current!==job)return null;
   // 「이미 있음」이 앞 시도 몫이면(앞에서 옮겼거나, 더하고 확인만 못 했다가 이번에 오류 없이 끝났다) 옮긴 것으로 본다.
-  const hadLife=lifeNonzero(carry.moved)||lifeNonzero(carry.pending.life),hadEvents=carry.moved.events>0||carry.pending.learning>0;
+  const hadLife=lifeNonzero(carry.moved)||lifeNonzero(carry.pending.life),hadEvents=carry.moved.events>0;
   const status4={hangul:result.hangul==='exists'&&carry.hangul?'moved':result.hangul,answer:result.answer==='exists'&&carry.answer?'moved':result.answer,
    life:result.life==='exists'&&hadLife?'moved':result.life,learning:result.learning==='exists'&&hadEvents?'moved':result.learning};
   // 이번 시도에서 서버가 받은 것을 쌓는다. 앞 시도의 확인 못 한 것은 그 단계가 이번에 오류 없이 끝났으면 확인된 것이다.
   if(result.life==='moved')carry.moved={...carry.moved,...lifeSum(carry.moved,result.added)};
   if(['moved','exists'].includes(result.life)&&lifeNonzero(carry.pending.life)){carry.moved={...carry.moved,...lifeSum(carry.moved,carry.pending.life)};carry.pending.life=null;}
   if(result.learning==='moved')carry.moved.events+=result.added.events;
-  if(['moved','exists'].includes(result.learning)&&carry.pending.learning>0){carry.moved.events+=carry.pending.learning;carry.pending.learning=0;}
   if(result.hangul==='moved')carry.hangul=true;
   if(result.answer==='moved')carry.answer=true;
   if(lifeNonzero(result.pending.life))carry.pending.life=lifeSum(carry.pending.life,result.pending.life);
-  if(result.pending.learning>0)carry.pending.learning+=result.pending.learning;
   const movedNow=Object.values(status4).includes('moved');
   // 계정 저장이 서버에 닿았는지 모르는 부분이 하나라도 있으면(생활 진도·학습 기록·계정 한글 저장) 고른 것을 남기지 않고 다시 고르게 한다.
-  if(result.errors.length&&(!movedNow||job.plan.hangul?.cloud||job.plan.life||job.plan.learning||job.plan.atlas)){job.busy=false;status(T.failed,false);return null;}
+  if(result.errors.length&&(!movedNow||job.plan.hangul?.cloud||job.plan.life||job.plan.atlas)){job.busy=false;status(T.failed,false);return null;}
   const capacityLimited=Object.keys(result.capacitySkipped).length>0;
   // A capacity limit is not a decision to leave the rest behind. Keep the old
   // cutoff so the same account can choose again; other-account/logout marks still apply.

@@ -25,8 +25,9 @@ function fixture({operating=true,owner='alpha',generation=1,recordsFactory=null}
  const document={addEventListener(type,fn,capture){(listeners[type]??=[]).push({fn,capture});},querySelector:selector=>nodes.get(selector)||null,querySelectorAll:()=>[]};
  const home={isMaru:false,tutor:()=>({}),showPanel:(...args)=>shown.push(args),closePanel:()=>disposed.push('panel'),toast:text=>toasts.push(text),connectEducation:no,connectReminders:no};
  const account={assertActive:no,supportsClassroom:true,supportsHomework:true,preferences:()=>null,readClassrooms:no,courseRequest:no,readHomework:no,submitHomework:no,readHomeworkKey:no,enrollmentRequest:no,restore:async()=>{},prepareGame:async()=>{}};
- // atlasNextOn: Atlas 새 길(기능 atlasNext — 4-1부터 mountLifeLearning이 읽는다). 이 시험은 꺼진 판(지금 판)의 셸을 돈다.
- const context={console,Promise,queueMicrotask,document,client,home,account,operating,atlasNextOn:false,localStorage:memory(),sheetResource,window:{confirm:text=>{confirms.push(text);return confirm;}},
+ // lazyAtlasNext: 새 길 입구(mountLifeLearning이 주인마다 세운다). 이 시험은 코치를 열지 않는 가짜 입구로 셸의 배선만 돈다.
+ const context={console,Promise,queueMicrotask,document,client,home,account,operating,localStorage:memory(),
+  lazyAtlasNext:()=>({lifeCoach:async()=>null,retired:()=>no,reopened:()=>no,note:no,dispose:()=>disposed.push('atlas-next')}),learningClosed:()=>null,pcWindow:()=>false,sheetResource,window:{confirm:text=>{confirms.push(text);return confirm;}},
   sheet:null,gameLaunch:0,gameRecovery:null,screen:'',EYEBROWS:{},TUTOR_NAMES:{},t:key=>key,escape:String,profilePortrait:()=>'',responsesSection:()=>'',mountResponses:no,refreshResponses:no,meSection:()=>'',mountMe:no,waitMe:no,signIn:no,
   $:selector=>nodes.get(selector)||{},renderHomeHanger:no,hanger:{},
   addMe2Row:()=>{captures.photoRowMounts=(captures.photoRowMounts||0)+1;},
@@ -34,7 +35,7 @@ function fixture({operating=true,owner='alpha',generation=1,recordsFactory=null}
   mountCourseWritingEntry:args=>{captures.course=args;return {hasDraft:()=>draft,dispose:()=>disposed.push('course')};},
   mountClassroomHomework:args=>{captures.homework=args;return {dispose:()=>disposed.push('homework')};},
   mountEnrollment:args=>{captures.enrollment=args;return {dispose:()=>disposed.push('enrollment')};},homeworkJson:no,
-  createLifeExperience:()=>({dispose:()=>disposed.push('life-ui')}),worldUrl:v=>v,worldLearning:{},createWorldLearningPlan:no,
+  createLifeExperience:()=>({dispose:()=>disposed.push('life-ui')}),worldUrl:v=>v,worldLearning:{life:{}},createWorldLearningPlan:no,
   createWorldEducation:args=>{captures.education=args;return {dispose:()=>disposed.push('education')};},worldPosition:{},responsesOn:false,
   launchGame:no,classworkThisWeek:no,writingReady:()=>false,writingCandidates:()=>[],openWriting:no,readWritingSummary:()=>({times:[]}),writingOwnerId:()=>owner,
   speakingModule:null,openSpeaking:no,worldTownCheck:{},town:no,quietTownCheck:no,createTrailTimes:()=>({dispose:()=>disposed.push('trail')}),
@@ -47,9 +48,8 @@ function fixture({operating=true,owner='alpha',generation=1,recordsFactory=null}
  };
  vm.createContext(context);
  const run=text=>vm.runInContext(text,context);
- // 맞춤 앞면에 넘기는 새 길 판정(셸 frontNewEngine)과 입구를 줄지(셸 atlasEntryFor)도 셸 원문 그대로 돈다 — 이 시험은 꺼진 판(atlasNextOn:false)이라 늘 거짓이다.
+ // 맞춤 앞면에 넘기는 새 길 판정(셸 frontNewEngine)은 셸 원문 그대로 돈다.
  run(statements.declaration('frontNewEngine'));
- run(statements.declaration('atlasEntryFor'));
  run(statements.between({name:'show'},{name:'errorText'}));
  run(statements.function('profile'));
  run(statements.function('mountLifeLearning'));

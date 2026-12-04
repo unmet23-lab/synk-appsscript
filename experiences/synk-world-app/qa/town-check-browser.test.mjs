@@ -10,6 +10,7 @@ import {fileURLToPath} from 'node:url';
 import {createAccountTownHost} from '../town-host.mjs';
 import {emptyPlayState} from '../../play-common/play-data.mjs';
 import {serverReady} from './server-ready.mjs';
+import {openTrailFixture} from './trail-fixture.mjs';
 
 // 싱크타운 「마을 준비 확인」을 실제 Chrome·계정 모드 WORLD에서 끝까지 — 학습·개인화 다리 설계 §4-2.
 // 서버 판정(SYNK-talk town-entry-r1)은 가짜 서버가 흉내만 낸다(보낸 답의 영역·맞힘을 세어 읽기 6 중 4 ∧ 듣기 4 중 3). 판정 규칙 자체는 talk 시험이 본다.
@@ -36,7 +37,7 @@ async function scenario(t,{sync=false,gateReason='learning-check',trial=true,rat
  t.after(async()=>{await browser?.close().catch(()=>{});await browserServer?.close().catch(()=>{});server.kill('SIGKILL');});
  await serverReady(url+'/health',{signal:t.signal,exited:()=>server.exitCode!==null,output:()=>serverOutput});
  const town=createAccountTownHost({directory:path.join(directory,'fixture-town')}),binding={kind:'personal',classId:null,townId:null,learnerId:null,membershipRevision:null,sharing:{enabled:false,revision:0,since:null,blockedByLearningSharing:!sync}};
- const learning={enabled:sync,revision:1},learningEvents=[],playState=emptyPlayState();let playRevision=0;
+ const trail=await openTrailFixture(A),learning=await trail.consent(sync),learningEvents=[],playState=emptyPlayState();let playRevision=0;
  const gate={allowed:false,reason:gateReason,access:gateReason==='access'?null:null};let checks=0,hold=null,lastCheck=null;
  const view=()=>({ok:true,accountId:A,allowed:gate.allowed,access:gate.allowed?'trial':null,reason:gate.allowed?null:gate.reason,scopes:{base:gate.allowed,'first-chapter':gate.allowed,subscription:false},placement:null});
  // 가짜 판정: 보낸 답의 첫 답을 영역별로 세어(가장 최근) 읽기 6 중 4 ∧ 듣기 4 중 3이면 통과.
@@ -57,7 +58,10 @@ async function scenario(t,{sync=false,gateReason='learning-check',trial=true,rat
   if(target.pathname.endsWith('/synk-account'))data=body?{ok:true,refreshRevoked:true}:{ok:true,account:{synk_user_id:A,status:'active'},learning,capabilities:{learningSync:true},sessions:[{id:A,current:true,revoked:false,product:'world'}]};
   else if(target.pathname.endsWith('/synk-play'))data=body?{ok:true,scope:'synk-play',accountId:A,revision:++playRevision,state:structuredClone(playState)}:{ok:true,scope:'synk-play',accountId:A,revision:playRevision,state:structuredClone(playState)};
   else if(target.pathname.endsWith('/synk-learning')){
-   assert.equal(learning.enabled,true,'an account with learning sync off never uploads learning events');
+   // 동의를 끈 계정은 마지막으로 기록을 비운 때만 읽는다(비우기가 다른 기기에도 닿게). 배운 것은 보내지도 받지도 않는다.
+   const asked=target.searchParams.get('view');
+   assert.ok(learning.enabled||asked==='trail-clear'&&req.method()==='GET','an account with learning sync off never uploads learning events');
+   if(asked?.startsWith('trail')){const reply=await trail.reply(req);await route.fulfill({status:reply.status,contentType:'application/json',body:JSON.stringify(reply.body),headers:{'Access-Control-Allow-Origin':'*'}});return;}
    if(target.searchParams.get('view')==='memory'||body?.memory)data={ok:true,revision:learning.revision,entries:body?.memory||[]};
    else if(body?.events){learningEvents.push(...body.events);data={ok:true,revision:learning.revision,accepted:body.events.map(e=>e.id)};}
    else data={ok:true,revision:learning.revision,events:learningEvents,cursor:learningEvents.length,hasMore:false};

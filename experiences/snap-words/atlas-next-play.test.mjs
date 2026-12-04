@@ -384,7 +384,7 @@ test('같은 날 넷째 게임(다른 게임이 하루 새것 한도를 다 씀)
   }
 });
 
-test('판을 다시 정하면 그 판은 기록 없이 잇고, 다음 판에서 문을 다시 연다 — 새 겉이면 다시 기록, 지금 판이면 옛 길', async () => {
+test('판을 다시 정하면 그 판은 기록 없이 잇고, 다음 판에서 문을 다시 연다 — 새 겉이면 다시 기록, 열지 못하면 기록 없이(옛 길 아님)', async () => {
   const { learn, spy, entry, clock, frame, shell } = await opened();
   const m = { kind: 'meaning', group: 'blade', word: 'post', tries: 0 };
   learn.present(m); clock.advance();
@@ -405,13 +405,14 @@ test('판을 다시 정하면 그 판은 기록 없이 잇고, 다음 판에서 
   const after = spy.calls.slice(count);
   assert.ok(after.some(([name]) => name === 'present') && after.at(-1)[0] === 'finishSet', 'retire 뒤 다음 판도 다시 기록된다');
 
-  // 지금 판으로 정해지면 다시 연 문이 null — 옛 길로 간다.
+  // 다시 연 문에서 코치를 열지 못하면 기록 없이 논다 — 옛 길을 열지 않는다.
   let gave = false;
   const now = await opened({ give: (made) => { if (gave) return null; gave = true; return made; } });
   assert.equal(now.olds(), 0);
   now.entry.retire(now.spy);
-  assert.equal(await now.learn.renew(), 'old-coach');
-  assert.equal(now.olds(), 1);
+  const silent = await now.learn.renew();
+  assert.equal(silent.available(), false, '기록 없이');
+  assert.equal(now.olds(), 0, '옛 길을 열지 않는다');
 });
 
 test('문의 open이 null이면 옛 길(old()), RUN_ENDED · 그 밖의 거절이면 옛 길을 열지 않고 기록 없이 논다', async () => {

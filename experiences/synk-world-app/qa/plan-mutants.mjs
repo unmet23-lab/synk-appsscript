@@ -46,7 +46,7 @@ const KEY = "  const key=[writes,summary.storage?.pending??null,planEnds,info?.t
 const ROUTES_KEEP = '  if(routesNow.coach!==coachNow||routesNow.key!==key||routesNow.pools.some((pool,i)=>pool!==pools[i]))\n';
 const START = ' const start=reader?complete&&reader.start?.(skills.map(skill=>skill.id))===true:';
 const HOMEWORK = ' const homework=skills.filter(reader?weakNext:weakOf).map(skill=>{';
-const WAIT_OPEN = "if(homePhase()==='checking'&&examChosen()){const panel=home.openPanel?.()??'';await settledHome();check();if(mine!==asked||!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}";
+const WAIT_OPEN = "if(['checking','failed'].includes(homePhase())&&examChosen()){const panel=home.openPanel?.()??'';await readyHome();check();if(mine!==asked||!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}";
 const MET = '      if (!wanted.has(item?.skillId) || quiet(() => skip(item)) === true) continue;\n';
 
 // 변형 하나 = [갈래, 이름, 바꿀 글, 바꾼 글]. 바꿀 글은 원본에 꼭 한 번 있어야 한다.
@@ -126,7 +126,7 @@ export const PLAN_MUTANTS = [
   ['shell', '판이 서도 기다림을 깨우지 않는다 — 판이 선 뒤에도 한도(8초)까지 기다린다(Fable F1)', '  wakePlanWaits();\n', ''],
   // wakePlanWaits의 「닫혔는가」(!stopped) 확인을 빼는 변형은 두지 않는다 — 닫히면 판 상태(homePhase)가 지금 판('old')이라 기다림이 이미 풀린다
   // (같은 동작 변형 · 4-4b 다시 검수 카본 A1). 확인은 그 규칙에 기대지 않으려고 둔 것이다. settledHome 타이머의 unref는 프로세스 종료만 바꿔 장면으로 못 본다.
-  ['shell', '확인 중에 학생이 누른 계획 열기가 기다린 사이 학생이 연 다른 판을 덮는다(4-4b 다시 검수 Fable FA2)', WAIT_OPEN, "if(homePhase()==='checking'&&examChosen()){await settledHome();check();if(mine!==asked)return 'skipped';}}"],
+  ['shell', '확인 중에 학생이 누른 계획 열기가 기다린 사이 학생이 연 다른 판을 덮는다(4-4b 다시 검수 Fable FA2)', WAIT_OPEN, "if(['checking','failed'].includes(homePhase())&&examChosen()){await readyHome();check();if(mine!==asked)return 'skipped';}}"],
   ['shell', '문서가 닫혀도 계획 열기의 기다림을 깨우지 않는다 — 판을 기다리던 열기가 8초 한도까지 매달린다(4-4b 다시 검수 카본 A1)', "dispose(){stopped=true;wakePlanWaits();", "dispose(){stopped=true;"],
   ['shell', '짧은 연습을 도중에 닫을 때 판 기록을 적지 않는다', 'try{session.stop();}catch{}counted(session.results());queueMicrotask(()=>refresh());};', 'try{session.stop();}catch{}queueMicrotask(()=>refresh());};'],
   // ── 받기 알림(§21-20 — hearHome · heardHome · drawHeard). 열린 판 · 묶기 · 코치 바꾸기의 변형은 qa/position-mutants.mjs 「셸 받기 알림」에 있다 ──
@@ -208,7 +208,7 @@ export const PLAN_MUTANTS = [
   ['week', '이번 주에 한 판의 수(mockDone)를 홈 플래너에 넘기지 않는다 — 차례 돌리기가 늘 0이라 하지 않은 시험 형식이 이레 내내 선다(설계 주인 11-17 저녁 답 1)', 'diagnostic:{ready},mock,mockDone,writing,', 'diagnostic:{ready},mock,writing,'],
   ['week', '쓰기의 한 가지 고치기가 열린 시각을 넘기지 않는다 — 몫이 모두 찬 날에도 보탬이 서지 않는다(설계 주인 11-17 다시 여쭘의 답 2)', 'needAt:needKind?need.at:null', 'needAt:null'],
   // ── 검수 s3e1로 고친 것(GB3 · GB4) ──
-  ['shell', '확인 중에 기다린 계획 열기가 그 사이 학생이 누른 다른 학습(같은 카드의 짧은 진단 시작)을 덮는다(검수 s3e1 GB4)', WAIT_OPEN, "if(homePhase()==='checking'&&examChosen()){const panel=home.openPanel?.()??'';await settledHome();check();if(!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}"],
+  ['shell', '확인 중에 기다린 계획 열기가 그 사이 학생이 누른 다른 학습(같은 카드의 짧은 진단 시작)을 덮는다(검수 s3e1 GB4)', WAIT_OPEN, "if(['checking','failed'].includes(homePhase())&&examChosen()){const panel=home.openPanel?.()??'';await readyHome();check();if(!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}"],
   ['shell', '새 길 연습 코치를 기다리는 사이 판을 닫아도 늦게 선 짧은 연습이 그 판을 덮는다(검수 s3e1 GB3 · 2a3a74e85a의 막이)', '  home.attachPanelResource?.(resource);\n', ''],
   // ── 4-6e-2 · 4-6e-3 길 표의 셸 배선(§25-3 불변식 다 · §25-6 — world-learning-ui.mjs) ──
   ['routes', '듣기 근거를 다시 비운다 — 짧은 연습 새 문항이 없는 듣기 숙제가 모자람이다', 'available:{practice:supply.practice,listening:supply.listening,', 'available:{practice:supply.practice,listening:{},'],

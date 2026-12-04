@@ -923,7 +923,7 @@ test('기록의 자리(hosted)와 기록 지우기 단추는 실제로 연 코�
     door.dispose();
   }
 
-  // ② 손님 코치 → (판을 다시 정함) 계정 코치 → (다시 정함) 지금 판(옛 코치 — assignment 없음). 길이 바뀔 때마다 다시 그린다.
+  // ② 손님 코치 → (판을 다시 정함) 계정 코치 → (다시 정함) 열지 못함. 길이 바뀔 때마다 다시 그리고, 열지 못해도 옛 코치를 만들지 않는다.
   const guest = await realCoach();
   const other = await realCoach();
   const account = {
@@ -954,24 +954,21 @@ test('기록의 자리(hosted)와 기록 지우기 단추는 실제로 연 코�
   assert.equal($('#learning-reset').hidden, true);
   assert.deepEqual([seen.refreshed, seen.lobbies], [1, 1], '입구의 다음 이유 · 단추를 다시 연 코치로 다시 그린다');
 
-  globalThis.SynkLearning = { createGame: () => ({ old: true }) };
+  let olds = 0;
+  globalThis.SynkLearning = { createGame: () => { olds += 1; return { old: true }; } };
   retirers.get(account)({ reason: 'switch' });
-  app.reopenNext(() => then.push('old'));
+  app.reopenNext(() => then.push('ended'));
   await settle();
-  assert.deepEqual(then, ['next', 'old']);
-  assert.deepEqual([app.atlasNext, app.coach], [null, { old: true }], '지금 판 — 옛 코치');
-  assert.equal(app.hosted, false);
-  assert.equal($('#learning-reset').hidden, false, '옛 길은 지금처럼 — 계정 기록이 아니면 지우기 단추가 보인다');
-  assert.equal($('#learning-scope').textContent, SCOPE_START['#learning-scope'], '처음 글로 되돌린다');
-  assert.equal($('#result-scope').textContent, SCOPE_START['#result-scope']);
-  assert.deepEqual([seen.refreshed, seen.lobbies], [2, 2], '옛 코치로 다음 이유를 다시 받는다(닫힌 새 코치의 이유가 남지 않는다)');
+  assert.deepEqual(then, ['next', 'ended']);
+  assert.equal(olds, 0, '옛 코치를 만들지 않는다 — 셸이 게임을 안내로 바꾼다');
+  assert.equal($('#learning-reset').hidden, true, '새 길 판에는 이 화면의 기록 지우기가 없다');
   delete globalThis.SynkLearning;
   door.dispose();
   guest.coach.dispose();
   other.coach.dispose();
 });
 
-test('판을 다시 정하면 이번 판은 기록 없이 잇고, 다음 판에서 openNext를 다시 부른다(새 겉 · 지금 판이면 옛 길 · 패널이 닫혔으면 기록 없이)', async () => {
+test('판을 다시 정하면 이번 판은 기록 없이 잇고, 다음 판에서 openNext를 다시 부른다(새 겉 · 열지 못했거나 패널이 닫혔으면 기록 없이)', async () => {
   const one = await realCoach();
   const two = await realCoach();
   const queue = [one.coach, two.coach, null];
@@ -1017,9 +1014,9 @@ test('판을 다시 정하면 이번 판은 기록 없이 잇고, 다음 판에�
   const old = await eventsOf(one.port);
   assert.equal(old.filter(event => event.type === 'practice.attempted').length, 0, '다시 정한 뒤의 답은 앞 코치에 남지 않는다');
 
-  // 다시 정한 뒤 지금 판(null)이면 옛 길.
+  // 다시 연 문에서 코치를 열지 못하면 기록 없이 잇는다 — 옛 길이 아니다.
   retirers.get(two.coach)({ reason: 'switch' });
-  assert.equal(await play.reopen(), 'old');
+  assert.equal(await play.reopen(), 'ended');
 
   // 패널이 닫혀 문이 치워졌으면 옛 길을 열지 않는다.
   const three = await realCoach();

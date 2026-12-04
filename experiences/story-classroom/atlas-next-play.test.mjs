@@ -106,12 +106,13 @@ test('은행 이름은 셸의 게임 은행 표와 같다', () => {
   assert.deepEqual([...BANKS], [...GAME_BANKS['story-classroom']]);
 });
 
-test('문이 없으면 옛 길, 셸이 지금 판이면 옛 길, 문이 닫히는 중이면(RUN_ENDED) 옛 길을 열지 않고 안내 없이 기록 없이 논다', async () => {
+test('문이 없으면 옛 길, 셸이 코치를 열지 못했거나 문이 닫히는 중이면(RUN_ENDED) 옛 길을 열지 않고 안내 없이 기록 없이 논다', async () => {
   let olds = 0;
   const old = () => { olds += 1; return 'OLD'; };
   assert.equal(await openStoryLearning({ win: { parent: null, top: null, location: { hostname: 'synk.im', search: '?atlas=next' } }, old }), 'OLD', '공개 주소는 개발 깃발을 읽지 않는다');
   const held = await throughDoor(null, { give: () => null });
-  assert.equal(held.learning, 'OLD', '셸이 지금 판이라고 하면 옛 길');
+  assert.ok(held.learning instanceof NextStoryLearning);
+  assert.equal(held.learning.quiet, true, '셸이 코치를 열지 못했다 — 옛 길을 열지 않는다');
   // 기다리던 open이 패널 닫힘으로 끝나면 null이 아니라 RUN_ENDED — 옛 길을 열지 않는다.
   let release;
   const { coach } = await engineCoach();

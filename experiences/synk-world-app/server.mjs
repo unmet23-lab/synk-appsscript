@@ -31,8 +31,10 @@ if(database)await database.db.exec(fs.readFileSync(path.join(talk,'supabase/migr
 const townHost=mode==='rehearsal'?createAccountTownHost({directory:`${dataDir}-town`}):null;
 const sessions=new Map();
 let speakingHost=null;
+// Atlas 엔진의 입구와 판 묶음(/atlas/ — 공개 사이트와 같은 자리). 다른 판을 열어 볼 때만 SYNK_ATLAS_DEV_OUT에 그 묶음 폴더를 준다.
+const atlasOut=process.env.SYNK_ATLAS_DEV_OUT||await import('./local-atlas.mjs').then(m=>m.localAtlas()).catch(error=>{console.error(`Atlas 엔진을 짓지 못했다: ${error?.stack||error}`);return null;});
 // Atlas 새 기록 길 리허설(재설계 단계 4 ④ — 단계4_계획 §18-2 11): 합성 계정마다 메모리에서 talk와 같은 검사 · 같은 서버 접기로 답한다(rehearsal-trail.mjs).
-// 엔진은 SYNK_ATLAS_DEV_OUT의 묶음(브라우저가 받는 판), 없으면 패키지 원천. 스위치는 SYNK_WORLD_ATLAS_TRAIL(기본 on · off · player-a 같은 쉼표 목록).
+// 엔진은 브라우저가 받는 그 묶음(atlasOut). 스위치는 SYNK_WORLD_ATLAS_TRAIL(기본 on · off · player-a 같은 쉼표 목록).
 // 처음 판 파일은 자료 폴더에 묶는다(town과 같은 꼴) — 저장소 폴더에 하나면 다른 자료 폴더로 함께 켠 리허설 서버가 서로의 판을 덮었다(Fable 5.2 합친 끝 판 넘친 #25).
 let trailHost=null;
 const trailRoutes=new Set(['rehearsal/trail','rehearsal/trail-clear','rehearsal/trail-lookback','rehearsal/trail-first-answers','rehearsal/trail-responses','rehearsal/trail-account','rehearsal/trail-control','rehearsal/trail-legacy']);
@@ -76,7 +78,7 @@ const server=http.createServer(async(req,res)=>{
    if(suffix==='rehearsal/logout'&&req.method==='POST'){const token=requestToken(request),cookie=cookieToken(request);sessions.delete(token);return json(res,200,{ok:true},token===cookie?{'Set-Cookie':`${sessionCookieName(request)}=; HttpOnly; SameSite=Strict; Path=/api/world; Max-Age=0`}:{});}
    if(trailRoutes.has(suffix)){
     const account=identity(request);
-    trailHost??=import('./rehearsal-trail.mjs').then(m=>m.openRehearsalTrail({root,devOut:process.env.SYNK_ATLAS_DEV_OUT||null,trailSwitch:process.env.SYNK_WORLD_ATLAS_TRAIL,keys:ids,stateFile:`${dataDir}-trail-revision.json`})).catch(error=>{trailHost=null;throw error;});
+    trailHost??=import('./rehearsal-trail.mjs').then(m=>m.openRehearsalTrail({root,devOut:atlasOut,trailSwitch:process.env.SYNK_WORLD_ATLAS_TRAIL,keys:ids,stateFile:`${dataDir}-trail-revision.json`})).catch(error=>{trailHost=null;throw error;});
     const reply=await(await trailHost).handle({account,path:suffix.slice('rehearsal/'.length),method:req.method,query:url.searchParams,body:raw,headers});
     return json(res,reply.status,reply.body);
    }
@@ -121,11 +123,9 @@ const server=http.createServer(async(req,res)=>{
   // Preview-only route (10-14 redesign worktree): the games import ../social-conversion.mjs (shared trial tracking, in progress elsewhere).
   else if(pathname==='/social-conversion.mjs'){base=path.resolve(root,'..');}
   else if(['/world-learning-followups.mjs','/world-followup-items.json','/world-missed-spot.mjs','/world-position-page.mjs'].includes(pathname))base=root;
-  // Atlas 새 길(단계 4, 기능 atlasNext — 리허설만): 엔진 입구 · 판 묶음은 SYNK_ATLAS_DEV_OUT(node packages/atlas/tools/build.mjs --out <폴더>의 그 폴더)에서,
-  // 짧은 연습 새 판 모듈은 이 폴더에서. 공개 사이트에서는 /atlas/가 엔진 공개(4-8)로 생긴다.
-  else if(pathname.startsWith('/atlas/')&&mode==='rehearsal'&&process.env.SYNK_ATLAS_DEV_OUT){base=path.resolve(process.env.SYNK_ATLAS_DEV_OUT);}
+  else if(pathname.startsWith('/atlas/')&&atlasOut)base=path.resolve(atlasOut);
   // 홈 세 줄(world-today.mjs, 4-3)과 내 위치 새 판(world-position-next · world-diagnostic-next · world-position-next-view, 4-4a), 이번 주 계획 새 판(world-plan-next, 4-4b), 시험 형식 새 판(world-mock-next, 4-4d)은 입구가 정적으로 받는다.
-  else if(['/world-practice-next.mjs','/world-atlas-next.mjs','/world-today.mjs','/world-position-next.mjs','/world-diagnostic-next.mjs','/world-mock-next.mjs','/world-position-next-view.mjs','/world-plan-next.mjs','/world-lookback-next.mjs','/world-me-next.mjs','/world-old-engine-doors.mjs','/world-atlas-game.mjs','/world-home-games.mjs'].includes(pathname))base=root;
+  else if(['/world-practice-next.mjs','/world-atlas-next.mjs','/world-today.mjs','/world-position-next.mjs','/world-diagnostic-next.mjs','/world-mock-next.mjs','/world-position-next-view.mjs','/world-plan-next.mjs','/world-lookback-next.mjs','/world-me-next.mjs','/world-atlas-game.mjs','/world-home-games.mjs'].includes(pathname))base=root;
   else if(['/town/day-language.mjs','/town/dialogue.mjs','/town/new-tea.mjs'].includes(pathname)){pathname=pathname.slice(5);base=town;}
   // 앱 셸 목록 — 30일째 문장의 학습일 답(world-month-answer.mjs, Atlas 4-4c 둘째 묶음)은 app-shell.mjs와 world-learning-ui.mjs가 정적으로 부른다.
   else if(['/world-bootstrap.js','/drama-invite-route.mjs','/world-month-answer.mjs','/world-front-entry.mjs','/world-front-club.mjs','/world-front-why.mjs','/world-learn-soon.mjs','/app-shell.mjs','/world-session.mjs','/app-shell.css','/world-client.mjs','/world-town-client.mjs','/world-account.bundle.mjs','/life-ui.mjs','/life-followups.mjs','/life-story.mjs','/life-ui.css','/life-content.mjs','/life-progress.mjs','/world-learning-ui.mjs','/world-learning-profile.mjs','/world-learning-profile-core.mjs','/tutor-selection-sync.mjs','/display-language-sync.mjs','/life-content-lang.mjs','/cafe-activity.mjs','/cafe-ui.mjs','/classroom-lessons.mjs','/classroom-homework.mjs','/topik4-homework.json','/world-writing-practice.mjs','/world-writing-check.mjs','/world-writing-focus.mjs','/world-writing-items.json','/world-writing.css','/world-topik-items.json','/world-reminders.mjs','/world-reminder-device.mjs','/world-push.mjs','/world-push-sw.js','/world-icon-192.png','/seoul-entry.mjs','/seoul-watch.mjs','/seoul-record.mjs','/drama-lines.mjs'].includes(pathname))base=root;

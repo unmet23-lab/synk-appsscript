@@ -1,10 +1,8 @@
 // 「나」 칸(Atlas 재설계 단계 4-5 — docs/_ops/qa/atlas-redesign-20261110/단계4_계획.md §22-6 · §22-9 WORLD). 목록의 거름 · 나눔 · 순서(meUnits)와
 // 학습 화면의 몫 — 새 길 홈 코치가 엔진 판일 때만 서고, 「이미 알아요」 · 「다시 배울래요」는 코치의 tell로 적고, 되돌리기는 그 사건을 빼며, 「연습
-// 기록 비우기」는 입구의 clearPractice를 부른다. 옛 엔진의 두 문(셸 배선 — 올리기 대기열 · 옛 손님 기록 비우기)도 본다. 변형은
-// qa/position-mutants.mjs의 「나 칸」 갈래에 있다.
+// 기록 비우기」는 입구의 clearPractice를 부른다. 변형은 qa/position-mutants.mjs의 「나 칸」 갈래에 있다.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import { createRequire } from 'node:module';
 import test from 'node:test';
 import { pathToFileURL } from 'node:url';
 import vm from 'node:vm';
@@ -12,13 +10,12 @@ import { openMap } from '../../../packages/atlas/src/index.mjs';
 import { sourceStatements } from '../../../tests/lib/source-statements.cjs';
 import { positionPlanner } from '../world-atlas-next.mjs';
 
-// 변형 시험(qa/position-mutants.mjs의 「나 칸」 갈래)은 깬 사본을 환경 변수로 넘긴다 — 목록(SYNK_ME_NEXT_MODULE), 학습 화면(SYNK_LEARNING_UI_MODULE),
-// 옛 엔진의 두 문(SYNK_OLD_DOORS_MODULE). 그 밖에는 원본이다.
+// 변형 시험(qa/position-mutants.mjs의 「나 칸」 갈래)은 깬 사본을 환경 변수로 넘긴다 — 목록(SYNK_ME_NEXT_MODULE), 학습 화면(SYNK_LEARNING_UI_MODULE).
+// 그 밖에는 원본이다.
 const load = (env, fallback) =>
   import(process.env[env] ? pathToFileURL(process.env[env]).href : fallback);
 const { meUnits } = await load('SYNK_ME_NEXT_MODULE', '../world-me-next.mjs');
 const { createWorldEducation } = await load('SYNK_LEARNING_UI_MODULE', '../world-learning-ui.mjs');
-const { oldEngineDoors } = await load('SYNK_OLD_DOORS_MODULE', '../world-old-engine-doors.mjs');
 const { worldPosition } = await import('../world-position-kit.mjs');
 const { worldLearning } = await import('../world-learning-map.mjs');
 
@@ -354,258 +351,12 @@ test('학습 화면 — 「연습 기록 비우기」는 입구의 clearPractice
   assert.equal(await bare.education.clearPractice(), null);
 });
 
-// ── 옛 엔진의 두 문(셸 배선 — world-old-engine-doors.mjs, 4-5 §22-4 · 4-5 코드 검수 GPT GA1) ──
-
-function fakeOldGame({ leased = true, log, chosen = null }) {
-  const listeners = new Set();
-  const game = {
-    leased,
-    resets: 0,
-    chosen,
-    // 손님이 고른 화면 값(.presentation) — 옛 reset이 .flow · .today와 함께 지운다(atlas/game-flow.js clear).
-    presentation: () => (game.chosen ? { ...game.chosen } : null),
-    setPresentation(value) {
-      game.chosen = value ? { ...value } : null;
-      return true;
-    },
-    disposed: false,
-    summary: () => ({ storage: { available: game.leased } }),
-    // 옛 코치는 기록의 알림(storage-ready 등)을 syncPort로 낸다(atlas/game-learning.js).
-    syncPort: {
-      subscribe(listener) {
-        listeners.add(listener);
-        return () => listeners.delete(listener);
-      },
-    },
-    reset() {
-      if (!game.leased)
-        throw Object.assign(new Error('busy'), { code: 'STORAGE_BUSY' });
-      game.resets += 1;
-      log.events = [];
-      game.chosen = null;
-    },
-    dispose() {
-      game.disposed = true;
-    },
-    grant() {
-      game.leased = true;
-      for (const listener of [...listeners]) listener({ kind: 'storage-ready' });
-    },
-  };
-  return game;
-}
-
-test('옛 엔진의 비우는 문 — 쓰기 임대를 기다린 뒤 check가 오면 임대를 쥔 채 옛 로그를 다시 읽어 참일 때만 비우고, 거짓이면 kept다(GA1)', async () => {
-  const log = { events: ['old-1'] };
-  let game = null;
-  let leased = false; // 첫 옛 코치만 임대를 늦게 받는다
-  const doors = oldEngineDoors({
-    openGame: () => {
-      game = fakeOldGame({ leased, log });
-      return game;
-    },
-    host: () => null,
-    leaseWaitMs: 1000,
-  });
-  // 임대가 늦게 와도 기다린다. 그사이 다른 탭이 옮기지 않은 기록을 더했다 — 다시 읽은 값으로 판단한다.
-  const pending = doors.clear({ check: value => value.length === 1, read: () => [...log.events] });
-  log.events.push('after-1');
-  game.grant();
-  assert.equal(await pending, 'kept', '다시 읽은 로그가 판단을 넘지 못하면 비우지 않는다');
-  assert.deepEqual(log.events, ['old-1', 'after-1']);
-  assert.equal(game.disposed, true, '연 옛 코치를 닫는다');
-  leased = true;
-  // check가 참이면 비운다. check 없이 부르면(손님 비우기) 그대로 비운다.
-  assert.equal(await doors.clear({ check: () => true, read: () => [...log.events] }), 'cleared');
-  assert.equal(game.resets, 1);
-  log.events = ['old-2'];
-  assert.equal(await doors.clear(), 'cleared');
-  assert.deepEqual(log.events, []);
-});
-
-test('옛 엔진의 비우는 문 — 손님이 고른 화면 값은 남긴다(옛 reset이 지우는 .presentation을 임대 안에서 읽어 두었다 다시 쓴다 — 설계 주인 답 5 · 4-5 Opus 대체 설계 검토 F2)', async () => {
-  const log = { events: ['old-1'] };
-  const chosen = { support: 'hint', motion: 'reduced' };
-  let game = null;
-  const doors = oldEngineDoors({
-    openGame: () => {
-      game = fakeOldGame({ leased: true, log, chosen });
-      return game;
-    },
-    host: () => null,
-  });
-  assert.equal(await doors.clear({ check: () => true, read: () => [...log.events] }), 'cleared');
-  assert.deepEqual(log.events, [], '옛 로그는 비웠다');
-  assert.deepEqual(game.presentation(), chosen, '고른 화면 값은 그대로다');
-  // 고른 값이 없으면 다시 쓰지 않는다.
-  log.events = ['old-2'];
-  const bare = oldEngineDoors({
-    openGame: () => {
-      game = fakeOldGame({ leased: true, log });
-      return game;
-    },
-    host: () => null,
-  });
-  assert.equal(await bare.clear(), 'cleared');
-  assert.equal(game.presentation(), null);
-});
-
-test('옛 엔진의 비우는 문 — 한도 안에 임대를 못 받으면 STORAGE_BUSY로 던지고 비우지 않는다', async () => {
-  const log = { events: ['old-1'] };
-  let game = null;
-  const doors = oldEngineDoors({
-    openGame: () => {
-      game = fakeOldGame({ leased: false, log });
-      return game;
-    },
-    host: () => null,
-    leaseWaitMs: 20,
-  });
-  await assert.rejects(doors.clear(), error => error.code === 'STORAGE_BUSY');
-  assert.deepEqual(log.events, ['old-1']);
-  assert.equal(game.disposed, true);
-});
-
-test('옛 엔진의 올리는 문 — 옛 학습 호스트의 다시 보내기 뒤 대기열이 비었을 때만 참이다. 호스트가 없으면 거짓이다', async () => {
-  let queued = 2;
-  const host = { retry: async () => ({ phase: queued ? 'offline' : 'idle', queued }) };
-  const doors = oldEngineDoors({ openGame: () => assert.fail('열지 않는다'), host: () => host });
-  assert.equal(await doors.flush(), false, '남은 것이 있으면 거짓 — 입구가 아무것도 지우지 않는다');
-  queued = 0;
-  assert.equal(await doors.flush(), true);
-  const none = oldEngineDoors({ openGame: () => null, host: () => null });
-  assert.equal(await none.flush(), false, '옛 호스트가 없으면 올렸는지 모른다');
-});
-
-test('옛 엔진의 올리는 문 — 대기열 0은 동기화가 막힘 · 쉼 · 오류 없이 섰을 때만 믿는다. 다른 탭이 쓰기 임대를 쥐면 이 탭이 마지막으로 읽은 0은 낡은 값이다(4-5 Opus 대체 설계 검토 F1)', async () => {
-  let state = null;
-  const doors = oldEngineDoors({
-    openGame: () => assert.fail('열지 않는다'),
-    host: () => ({ retry: async () => state }),
-  });
-  // 다른 탭이 임대를 쥐었다 — 옛 동기화는 공유 대기열을 다시 읽지 않고 이 탭의 낡은 수를 offline · STORAGE_BUSY와 함께 준다.
-  state = { phase: 'offline', code: 'STORAGE_BUSY', queued: 0 };
-  assert.equal(await doors.flush(), false, '다른 탭이 쥔 대기열은 올렸는지 모른다');
-  state = { phase: 'blocked', code: 'EVENT_RUN_CONFLICT', queued: 0 };
-  assert.equal(await doors.flush(), false, '막힌 동기화의 0은 믿지 않는다');
-  state = { phase: 'syncing', code: null, queued: 0 };
-  assert.equal(await doors.flush(), false, '아직 도는 중이다');
-  state = { phase: 'synced', code: null, queued: 0 };
-  assert.equal(await doors.flush(), true, '다 올린 뒤다');
-  state = { phase: 'idle', code: null, queued: 0 };
-  assert.equal(await doors.flush(), true, '쉬는 상태의 빈 대기열이다');
-});
-
-test('옛 엔진의 올리는 문 — 서버가 사건을 받지 않아 옛 동기화가 막혔으면 그 수를 UNSENT_SKIPPED로 알린다. 계정 · 인증 까닭의 막힘이나 막히지 않은 오류는 거짓이다(4-5 Opus 대체 설계 검토 F4)', async () => {
-  let state = null;
-  // 막힌 뒤에 든 답이 없으면 기록부에서 다시 센 수가 대기열의 수다(GC1).
-  const doors = oldEngineDoors({
-    openGame: () => assert.fail('열지 않는다'),
-    host: () => ({ retry: async () => state, unsent: () => state.queued }),
-  });
-  state = { phase: 'blocked', code: 'INVALID_EVENTS', queued: 3 };
-  assert.deepEqual(await doors.flush(), { ok: false, code: 'UNSENT_SKIPPED', skipped: 3 });
-  state = { phase: 'blocked', code: 'EVENT_RUN_CONFLICT', queued: 2 };
-  assert.deepEqual(await doors.flush(), { ok: false, code: 'UNSENT_SKIPPED', skipped: 2 });
-  state = { phase: 'blocked', code: 'SESSION_REVOKED', queued: 2 };
-  assert.equal(await doors.flush(), false, '계정 까닭의 막힘은 사건 탓이 아니다');
-  state = { phase: 'offline', code: 'INVALID_EVENTS', queued: 2 };
-  assert.equal(await doors.flush(), false, '막히지 않았으면 다시 해 볼 일이다');
-  state = { phase: 'blocked', code: 'INVALID_EVENTS', queued: 0 };
-  assert.equal(await doors.flush(), false, '남은 것이 없는 막힘은 셀 것이 없다');
-});
-
-test('옛 엔진의 올리는 문 — 막힌 동기화의 대기열 수는 막힌 때의 수라, 그 뒤에 든 답까지 기록부에서 다시 센 수를 알린다. 셀 수 없으면(쓰기 임대 없음 · 다시 세지 못하는 호스트) 아무것도 지우지 않는다(4-5 끝 판 GPT GC1)', async () => {
-  const state = { phase: 'blocked', code: 'EVENT_CONFLICT', queued: 1 };
-  let counted = 2;
-  const doors = oldEngineDoors({
-    openGame: () => assert.fail('열지 않는다'),
-    host: () => ({ retry: async () => state, unsent: () => counted }),
-  });
-  assert.deepEqual(await doors.flush(), { ok: false, code: 'UNSENT_SKIPPED', skipped: 2 }, '막힌 뒤에 든 답까지 센다');
-  counted = null;
-  assert.equal(await doors.flush(), false, '다른 탭이 쓰기 임대를 쥐어 셀 수 없으면 거짓');
-  counted = 0;
-  assert.equal(await doors.flush(), false, '다시 센 수가 없으면 셀 것이 없다');
-  const old = oldEngineDoors({ openGame: () => assert.fail('열지 않는다'), host: () => ({ retry: async () => state }) });
-  assert.equal(await old.flush(), false, '다시 세지 못하는 호스트면 거짓');
-});
-
-test('옛 엔진의 비우는 문 — wait 0이면 쓰기 임대를 기다리지 않고 곧바로 STORAGE_BUSY다(남은 걸음 — 4-5 Opus 대체 설계 검토 F7)', async () => {
-  const log = { events: [{ id: 'x' }] };
-  const game = fakeOldGame({ leased: false, log });
-  const doors = oldEngineDoors({ openGame: () => game, host: () => null, leaseWaitMs: 60_000 });
-  const started = Date.now();
-  await assert.rejects(doors.clear({ wait: 0 }), error => error.code === 'STORAGE_BUSY');
-  assert.ok(Date.now() - started < 1000, '기다리지 않았다');
-  assert.equal(game.resets, 0);
-  assert.equal(game.disposed, true);
-});
-
-test('옛 엔진의 비우는 문 — wait 0이면 첫 임대 확인이 실패한 그 자리에서 STORAGE_BUSY다: 타이머 · 구독을 만들지 않아, 0ms 타이머보다 먼저 온 임대 알림이 옛 손님 기록을 지우지 못한다(F7 · i 검수 GM35)', async () => {
-  const log = { events: [{ id: 'x' }] };
-  const game = fakeOldGame({ leased: false, log });
-  // 다른 창이 임대를 놓는 알림이 구독 바로 뒤(0ms 타이머보다 먼저) 온다.
-  const subscribe = game.syncPort.subscribe;
-  let subscribed = 0;
-  game.syncPort.subscribe = listener => {
-    subscribed += 1;
-    const off = subscribe(listener);
-    queueMicrotask(() => game.grant());
-    return off;
-  };
-  const doors = oldEngineDoors({ openGame: () => game, host: () => null, leaseWaitMs: 60_000 });
-  await assert.rejects(doors.clear({ wait: 0 }), error => error.code === 'STORAGE_BUSY');
-  assert.equal(game.resets, 0, '옛 손님 기록을 지우지 않는다');
-  assert.equal(subscribed, 0, '임대 알림을 구독하지 않는다');
-  assert.equal(game.disposed, true);
-  // 임대를 이미 쥐었으면 wait 0이어도 비운다.
-  const held = fakeOldGame({ leased: true, log });
-  const now = oldEngineDoors({ openGame: () => held, host: () => null });
-  assert.equal(await now.clear({ wait: 0 }), 'cleared');
-  assert.deepEqual(log.events, []);
-});
-
-test('옛 엔진의 비우는 문 — 한도가 지난 뒤 온 임대 알림은 늦은 타이머보다 먼저 받아도 받지 않는다: STORAGE_BUSY이고 옛 손님 기록을 지우지 않는다(j 검수 GPT L39 — GM35와 같은 까닭)', async () => {
-  const log = { events: [{ id: 'x' }] };
-  const game = fakeOldGame({ leased: false, log });
-  // 구독한 뒤 이 차례를 한도(20ms)보다 오래 붙들고, 같은 차례 안에서 임대 알림을 보낸다 — 타이머의 콜백은 아직 돌지 못했다.
-  const subscribe = game.syncPort.subscribe;
-  game.syncPort.subscribe = listener => {
-    const off = subscribe(listener);
-    queueMicrotask(() => {
-      const until = Date.now() + 40;
-      while (Date.now() < until) {
-        // 한도가 지나도록 붙든다
-      }
-      game.grant();
-    });
-    return off;
-  };
-  const doors = oldEngineDoors({ openGame: () => game, host: () => null, leaseWaitMs: 20 });
-  await assert.rejects(doors.clear(), error => error.code === 'STORAGE_BUSY');
-  assert.equal(game.resets, 0, '옛 손님 기록을 지우지 않는다');
-  assert.deepEqual(log.events, [{ id: 'x' }]);
-  assert.equal(game.disposed, true);
-});
-
 // ── 앱의 배선(app-shell.mjs — 브라우저 셸이라 원문으로 본다, atlas-next-mock-shell.test.mjs와 같은 꼴). 변형 시험은 깬 앱 원문을 SYNK_APP_SHELL_SOURCE로 넘긴다 ──
 
-test('앱의 배선 — 입구에 옛 엔진의 두 문을 넘기고, 감싸기가 clearPractice를 잇고, 「내 계정」 시트가 응답 목록 뒤에 「나」 칸을 그린다. 비우기는 한 번 더 묻고 결과를 알린다', () => {
+test('앱의 배선 — 감싸기가 입구의 clearPractice를 잇고, 「내 계정」 시트가 응답 목록 뒤에 「나」 칸을 그린다. 비우기는 한 번 더 묻고 결과를 알린다', () => {
   const source = fs.readFileSync(
     process.env.SYNK_APP_SHELL_SOURCE ?? new URL('../app-shell.mjs', import.meta.url),
     'utf8',
-  );
-  assert.match(
-    source,
-    /const oldDoorsOf=m=>m\.oldEngineDoors\?\.\(\{openGame:\(\)=>worldLearning\.engine\.createGame\(\{gameId:'world-home',storage:window\.localStorage\}\),host:\(\)=>window\.SYNKLearningHost\|\|null\}\);/,
-    '옛 손님 코치와 옛 학습 호스트로 두 문을 짓는다',
-  );
-  assert.match(source, /trail:trailOf\(m\),oldEngine:oldDoorsOf\(m\)\}\);/, '입구에 두 문을 넘긴다');
-  assert.doesNotMatch(
-    source,
-    /^import[^\n]*world-old-engine-doors/m,
-    '두 문은 입구 모듈이 함께 싣는다 — 새 길이 꺼진 셸은 받지 않는다',
   );
   assert.match(
     source,
@@ -637,16 +388,11 @@ test('앱의 배선 — 입구에 옛 엔진의 두 문을 넘기고, 감싸기�
   );
 });
 
-test('새 모듈 둘(world-me-next.mjs · world-old-engine-doors.mjs)은 입구 모듈이 정적으로 받는다 — 리허설 서버와 공개 묶음의 새 길 목록에 함께 싣는다', async () => {
-  const entry = await import('../world-atlas-next.mjs');
-  assert.equal(typeof entry.oldEngineDoors, 'function', '입구 모듈이 두 문을 다시 내보낸다');
-  if (!process.env.SYNK_OLD_DOORS_MODULE) assert.equal(entry.oldEngineDoors, oldEngineDoors);
-  const server = fs.readFileSync(new URL('../server.mjs', import.meta.url), 'utf8');
-  const build = fs.readFileSync(new URL('../../../tools/build-world-app-public.mjs', import.meta.url), 'utf8');
-  for (const name of ['world-me-next.mjs', 'world-old-engine-doors.mjs']) {
-    assert.ok(server.includes(`'/${name}'`), `리허설 서버가 ${name}을 낸다`);
-    assert.ok(build.includes(`'${name}'`), `공개 묶음이 ${name}을 싣는다`);
-  }
+test('「나」 목록 모듈(world-me-next.mjs)은 입구 모듈이 정적으로 받는다 — 리허설 서버와 공개 묶음의 새 길 목록에 함께 싣는다', () => {
+  const source = file => fs.readFileSync(new URL(file, import.meta.url), 'utf8');
+  assert.match(source('../world-atlas-next.mjs'), /^import \{ meUnits \} from '\.\/world-me-next\.mjs';/m);
+  assert.ok(source('../server.mjs').includes("'/world-me-next.mjs'"), '리허설 서버가 낸다');
+  assert.ok(source('../../../tools/build-world-app-public.mjs').includes("'world-me-next.mjs'"), '공개 묶음이 싣는다');
 });
 
 // ── 4-5 끝 판 처리 — 셸 원문(app-shell.mjs)의 블록을 그대로 vm에서 돌린다. 화면 · 입구는 시험용 짝이다 ──
@@ -951,168 +697,4 @@ test('앱의 「나」 칸 되돌리기 — 저장이 끝난 뒤에 칸을 다�
   assert.deepEqual(failed.calls, ['undo:tell-9', 'toast:me.toldFailed'], '저장되지 않으면 알리고 다시 그리지 않는다');
   assert.equal(failed.undo.disabled, false, '되돌리기를 다시 누를 수 있다');
   assert.equal(failed.left?.eventId, 'tell-9', '되돌리기를 남긴다');
-});
-
-test('옛 동기화의 다시 세기(unsent)는 새 길의 올리는 문만 부른다 — 스위치가 꺼진 지금 판에서는 부르는 곳이 없다(4-5 끝 판 GPT GC1 · 설계 주인 11-19 새벽 조건)', async () => {
-  const { execFileSync } = await import('node:child_process');
-  const { readFileSync } = await import('node:fs');
-  const root = new URL('../../../', import.meta.url);
-  // 배포되는 코드 — 시험 · 문서 · 임시 자리를 빼고, 새 엔진(packages/atlas)도 뺀다(그 unsent는 새 기록부의 다른 읽기다).
-  const shipped = execFileSync('git', ['ls-files', '-z', '--', '*.js', '*.mjs', '*.cjs'], { cwd: root, encoding: 'utf8', maxBuffer: 256 << 20 })
-    .split('\0')
-    .filter(name => name && !/^(docs|tests|packages\/atlas|\.tmp)\//.test(name) && !/\/(qa|tests?)\//.test(name));
-  // 넘겨주기만 뺀 뒤의 부름 — 옛 학습 호스트의 unsent 속성 본문(check() 뒤 typeof sync?.unsent === 'function' ? sync.unsent() : null)이
-  // 옛 동기화의 unsent를 부르는 그 식은 생성 사본 · 묶음에도 든다. 묶음은 이름을 check2 · sync2처럼 바꾸고, 따옴표 · 띄어쓰기 · 같음 기호와
-  // 몸통 꼴(중괄호와 return, 또는 괄호와 쉼표)도 바꾼다(드라마 시범 · 계정 dist · WORLD 계정 묶음). 속성 본문째로만 뺀다 — 같은 조건식이 다른
-  // 함수에 있으면 센다(입구 다시 검수 GPT GA3 — 조건식만 지워 다른 함수의 부름까지 건너뛰었다). 넘겨주기가 있는 파일의 그 밖의 부름도 센다(GC1
-  // 묶음 카본 A1 · GPT GA4). 받는 쪽이 이름 · 부름 · 꺾쇠로 끝나고 선택적 연결(?.)이어도 센다 — host?.unsent?.() · host().unsent() ·
-  // list[0].unsent().
-  const handOff = String.raw`typeof (sync\d*)\?\.unsent\s*={2,3}\s*["']function["']\s*\?\s*\1\.unsent\(\)\s*:\s*null`;
-  const handOffs = [
-    new RegExp(String.raw`(?<![\w$])unsent\s*:\s*\(\)\s*=>\s*\{\s*check\d*\(\)\s*;\s*return\s+${handOff}\s*;?\s*\}`, 'g'),
-    new RegExp(String.raw`(?<![\w$])unsent\s*:\s*\(\)\s*=>\s*\(\s*check\d*\(\)\s*,\s*${handOff}\s*\)`, 'g'),
-  ];
-  const unsentCalls = (text, exempt = true) =>
-    (exempt ? handOffs.reduce((rest, form) => rest.replace(form, ''), text) : text).match(/[\w$)\]]+\??\.unsent\??\.?\(/g) ?? [];
-  const handOffCount = text => handOffs.reduce((count, form) => count + (text.match(form) ?? []).length, 0);
-  // 넘겨주기가 있어도 되는 곳 — 옛 학습 호스트와 그 생성 사본 · 묶음이고, 파일마다 한 번이다. 다른 파일이나 같은 파일의 둘째 넘겨주기는 빼지
-  // 않고 센다(입구 다시 검수 -b GPT GA6 — 속성 본문 꼴만 보고 빼면 다른 곳에 같은 꼴로 위임을 더해도 세지 않았다).
-  const HANDOFF_FILES = [
-    'account/world-learning-host.js',
-    'experiences/drama/pilot/atlas-learning.js',
-    'experiences/synk-account/dist/client.js',
-    'experiences/synk-account/dist/local-world.js',
-    'experiences/synk-account/dist/preview.js',
-    'experiences/synk-account/src/generated/world-learning-host.cjs',
-    'experiences/synk-world-app/world-account.bundle.mjs',
-  ];
-  const passing = "unsent: () => { check(); return typeof sync?.unsent === 'function' ? sync.unsent() : null; },";
-  assert.deepEqual(unsentCalls(passing), [], '넘겨주기 식은 부름으로 세지 않는다');
-  assert.deepEqual(unsentCalls(passing, false), ['sync.unsent('], '알려진 파일 밖의 넘겨주기는 부름으로 센다(입구 다시 검수 -b GPT GA6)');
-  assert.deepEqual(unsentCalls('unsent:()=>{check();return typeof sync2?.unsent==="function"?sync2.unsent():null}'), [], '묶음의 꼴도 같다');
-  assert.deepEqual(unsentCalls('unsent:()=>(check2(),typeof sync?.unsent=="function"?sync.unsent():null),'), [], '괄호와 쉼표 꼴의 묶음도 같다');
-  assert.deepEqual(
-    unsentCalls('unsent: () => {\n  check();\n  return typeof sync?.unsent === "function" ? sync.unsent() : null;\n},'),
-    [],
-    '여러 줄 꼴도 같다',
-  );
-  assert.deepEqual(
-    unsentCalls(`${passing} later: () => (typeof sync?.unsent === 'function' ? sync.unsent() : null),`),
-    ['sync.unsent('],
-    '넘겨주기 속성 밖의 같은 조건식은 센다(입구 다시 검수 GPT GA3)',
-  );
-  assert.deepEqual(
-    unsentCalls(`${passing} retry: () => { sync.unsent(); return sync.retry(); },`),
-    ['sync.unsent('],
-    '넘겨주기가 있는 파일의 다른 부름은 센다',
-  );
-  const callers = [];
-  const doorImporters = [];
-  const handOffAt = [];
-  for (const name of shipped) {
-    let text;
-    try {
-      text = readFileSync(new URL(name, root), 'utf8');
-    } catch {
-      continue;
-    }
-    if (text.includes('world-old-engine-doors') && /(from|import\()\s*['"][^'"]*world-old-engine-doors\.mjs['"]/.test(text)) doorImporters.push(name);
-    if (!text.includes('unsent')) continue;
-    const found = handOffCount(text);
-    if (found) handOffAt.push(`${name} · ${found}`);
-    for (const call of unsentCalls(text, found === 1 && HANDOFF_FILES.includes(name))) callers.push(`${name} · ${call}`);
-  }
-  assert.deepEqual(
-    handOffAt.sort(),
-    HANDOFF_FILES.map(name => `${name} · 1`).sort(),
-    '넘겨주기는 옛 학습 호스트와 그 사본 · 묶음에 한 번씩만 있다(입구 다시 검수 -b GPT GA6)',
-  );
-  assert.deepEqual(callers, ['experiences/synk-world-app/world-old-engine-doors.mjs · owner.unsent?.('], '옛 동기화의 셈을 부르는 곳은 올리는 문뿐이다');
-  assert.deepEqual(doorImporters, ['experiences/synk-world-app/world-atlas-next.mjs'], '올리는 문은 새 길 입구만 들인다');
-  const shell = readFileSync(new URL('experiences/synk-world-app/app-shell.mjs', root), 'utf8');
-  assert.ok(!/^\s*import[^(]*['"]\.\/world-atlas-next\.mjs['"]/m.test(shell), '셸은 새 길 입구를 정적으로 들이지 않는다');
-  assert.match(shell, /import\('\.\/world-atlas-next\.mjs'\)/, '셸은 새 길 입구를 처음 쓸 때 받는다');
-  assert.match(shell, /const atlasNext=atlasEntryFor\(owner\)\?/, '새 길 입구는 입구를 줄 때(atlasEntryFor — 깃발이 켜지고 이 기기가 켜짐 답을 받았거나 주소가 청할 때)만 만든다');
-});
-
-// 글 검사는 넘겨주기를 파일과 개수로 뺀다 — 같은 파일 안에서 넘겨주기를 다른 이름으로 빼 두고 다른 문이 그 이름을 부르면 세지 못한다(입구
-// 다시 검수 -c GPT GA5). 그래서 원천(옛 학습 호스트)은 실제로 열어 unsent 말고 다른 공개 문을 모두 불러 본다. 생성 사본 · 묶음은 이 원천에서
-// 짓는다(계정 묶음 · sync-atlas 검사).
-test('옛 학습 호스트에서 옛 동기화의 셈을 부르는 공개 문은 unsent 하나다 — 다른 문과 게임 코치의 문을 모두 불러도 셈은 0번이다(입구 다시 검수 -c GPT GA5)', async () => {
-  const require = createRequire(import.meta.url);
-  const { createWorldLearningHost } = require('../../../account/world-learning-host.js');
-  const { createGame, createLearningSync } = require('../../../atlas/game-browser.js');
-  let counts = 0;
-  const counting = options => {
-    const real = createLearningSync(options);
-    return Object.freeze({
-      ...real,
-      unsent: () => {
-        counts += 1;
-        return real.unsent();
-      },
-    });
-  };
-  const saved = new Map();
-  const storage = { getItem: key => saved.get(key) ?? null, setItem: (key, value) => saved.set(key, String(value)), removeItem: key => saved.delete(key) };
-  const transport = {
-    get: async () => ({ ok: true, revision: 1, cursor: 0, hasMore: false, events: [] }),
-    post: async ({ events }) => ({ ok: true, revision: 1, accepted: events.map(event => event.id) }),
-  };
-  const host = createWorldLearningHost({ accountKey: 'unsent-doors', revision: 1, guard() {}, storage, transport });
-  const game = host.createGame({ gameId: 'racing' }, createGame, counting);
-  await host.retry();
-  // 부른 뒤 잠깐 기다린다 — 문이 뒤에서 셈을 불러도 센다. 던지거나 끝나지 않아도 된다(셈을 불렀는지만 본다).
-  const settle = async call => {
-    try {
-      await Promise.race([Promise.resolve().then(call), new Promise(resolve => setTimeout(resolve, 50))]);
-    } catch {
-      // 인자 없이 부른 문이 던져도 된다
-    }
-  };
-  const calls = {
-    createGame: () => host.createGame({ gameId: 'rhythm' }, createGame, counting).disconnect(),
-    preferences: () => host.preferences(),
-    status: () => host.status(),
-    ready: () => host.ready(),
-    retry: () => host.retry(),
-    flush: () => host.flush(),
-    beginRun: () => host.beginRun({ id: 'run-1', gameId: 'racing' }),
-    closeRun: () => host.closeRun(),
-  };
-  assert.deepEqual(
-    Object.keys(host).filter(name => name !== 'unsent' && name !== 'stop').sort(),
-    Object.keys(calls).sort(),
-    '호스트의 공개 문을 모두 부른다',
-  );
-  for (const call of Object.values(calls)) await settle(call);
-  for (const [name, member] of Object.entries(game))
-    if (typeof member === 'function' && name !== 'disconnect' && name !== 'dispose') await settle(() => member());
-  assert.equal(counts, 0, '다른 문은 옛 동기화의 셈을 부르지 않는다');
-  host.unsent();
-  assert.equal(counts, 1, 'unsent 문이 셈을 부른다');
-  host.stop();
-});
-
-test('옛 엔진의 비우는 문 — performance 전역이 없는 환경도 임대를 기다린다: 단조 시계 대신 Date.now로 재고 던지지 않는다(k 검수 I33)', async () => {
-  const log = { events: ['old-1'] };
-  let game = null;
-  const was = Object.getOwnPropertyDescriptor(globalThis, 'performance');
-  delete globalThis.performance;
-  try {
-    const doors = oldEngineDoors({
-      openGame: () => {
-        game = fakeOldGame({ leased: false, log });
-        return game;
-      },
-      host: () => null,
-      leaseWaitMs: 1000,
-    });
-    const pending = doors.clear();
-    game.grant();
-    assert.equal(await pending, 'cleared', '임대를 받은 뒤 비운다');
-    assert.deepEqual(log.events, []);
-  } finally {
-    if (was) Object.defineProperty(globalThis, 'performance', was);
-  }
 });

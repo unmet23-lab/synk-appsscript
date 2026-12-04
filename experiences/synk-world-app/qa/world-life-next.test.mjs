@@ -530,7 +530,7 @@ function dueCoach({ base = true, waiting = false } = {}) {
   };
 }
 
-test('판정 넣기 — 코치를 여는 동안 · 요약이 없거나 얹지 못하는 동안은 확인 중, 얹을 수 있게 되면 다시 그리고 엔진, 지금 판이면 거둔다(M7)', async () => {
+test('판정 넣기 — 코치를 여는 동안 · 요약이 없거나 얹지 못하는 동안은 확인 중, 얹을 수 있게 되면 다시 그리고 엔진, 열지 못하면 확인 중 그대로다 — 진도 간격표로 돌아가지 않는다(M7 · 신판 한 길)', async () => {
   const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => T0 });
   progress.summary([], LESSONS);
   const coach = dueCoach({ base: false });
@@ -556,19 +556,19 @@ test('판정 넣기 — 코치를 여는 동안 · 요약이 없거나 얹지 �
   assert.equal(progress.summary([], LESSONS).dueState, 'engine');
   assert.equal(timers.queue.length, 0, '엔진이면 다시 보지 않는다');
   watcher.dispose();
-  assert.equal(progress.summary([], LESSONS).dueState, undefined, '닫으면 지금 판(판정 없음)');
+  assert.equal(progress.summary([], LESSONS).dueState, undefined, '닫으면 판정 없음');
 
   const old = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => T0 });
   old.summary([], LESSONS);
   const none = watchLifeDue({ open: async () => null, progress: old, lessons: LESSONS, timers: fakeTimers() });
   await settle();
   await settle();
-  assert.equal(old.summary([], LESSONS).dueState, undefined, '지금 판으로 정해진 문서는 진도 간격 그대로');
+  assert.deepEqual([none.state(), old.summary([], LESSONS).dueState], ['failed', 'checking'], '열지 못한 문서도 판정은 확인 중이다');
   assert.equal(await none.coach(), null);
   const failed = watchLifeDue({ open: async () => Promise.reject(Error('엔진')), progress: old, lessons: LESSONS, timers: fakeTimers() });
   await settle();
   await settle();
-  assert.equal(failed.state(), 'old', '엔진을 못 받아도 그 문서는 지금 판');
+  assert.deepEqual([failed.state(), old.summary([], LESSONS).dueState], ['failed', 'checking'], '엔진을 못 받아도 같다');
 });
 
 test('판정 넣기 — 판이 바뀌면 확인 중으로 두고 새 코치를 받는다, 앞 코치의 늦은 알림은 새 판을 건드리지 않는다', async () => {
@@ -610,7 +610,7 @@ test('판정 넣기 — 판이 바뀌면 확인 중으로 두고 새 코치를 �
   watcher.dispose();
 });
 
-test('판정 넣기 — 지금 판도 붙들지 않는다: 화면이 코치를 청하거나 입구가 풀렸다고 알리면 다시 묻고, 묻는 동안은 지금 판 그대로, 새 길이면 엔진(§19-3 7)', async () => {
+test('판정 넣기 — 열지 못한 판도 붙들지 않는다: 화면이 코치를 청하거나 입구가 다시 열 수 있다고 알리면 다시 묻고, 새 길이면 엔진(§19-3 7)', async () => {
   const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => T0 });
   progress.summary([], LESSONS);
   const coach = dueCoach();
@@ -633,17 +633,16 @@ test('판정 넣기 — 지금 판도 붙들지 않는다: 화면이 코치를 �
   const watcher = watchLifeDue({ open, reopened, progress, lessons: LESSONS, timers: fakeTimers() });
   await settle();
   await settle();
-  assert.equal(watcher.state(), 'old', '문서 시작 때 지금 판으로 정해졌다');
-  assert.equal(await watcher.coach(), null, '화면이 청하면 다시 묻는다 — 아직 지금 판');
+  assert.equal(watcher.state(), 'failed', '문서 시작 때 열지 못했다');
+  assert.equal(await watcher.coach(), null, '화면이 청하면 다시 묻는다 — 아직 열지 못함');
   assert.equal(asked, 2);
-  assert.equal(progress.summary([], LESSONS).dueState, undefined, '지금 판이면 진도 간격 그대로');
+  assert.equal(progress.summary([], LESSONS).dueState, 'checking');
   answer = coach;
   tell();
   tell();
   await settle();
   assert.equal(asked, 3, '겹친 알림은 한 번만 묻는다');
-  assert.equal(progress.summary([], LESSONS).dueState, undefined, '묻는 동안은 지금 판 그대로(확인 중으로 깜빡이지 않는다)');
-  assert.equal(watcher.state(), 'old');
+  assert.equal(watcher.state(), 'failed', '묻는 동안은 열지 못한 판 그대로다');
   hold();
   await settle();
   await settle();
@@ -657,7 +656,7 @@ test('판정 넣기 — 지금 판도 붙들지 않는다: 화면이 코치를 �
   assert.equal(listeners.size, 0, '닫으면 듣기를 끊는다');
 });
 
-test('판정 넣기 — 묻는 사이(확인 중 · 다시 묻는 중)에 온 「판이 풀렸다」 알림은 버리지 않는다: 그 물음이 지금 판으로 끝나면 한 번 더 묻는다(GPT · 카본 합친 끝 판 GC4 · C3 ①)', async () => {
+test('판정 넣기 — 묻는 사이(확인 중 · 다시 묻는 중)에 온 「다시 열 수 있다」 알림은 버리지 않는다: 그 물음이 열지 못한 채 끝나면 한 번 더 묻는다(GPT · 카본 합친 끝 판 GC4 · C3 ①)', async () => {
   const coach = dueCoach();
   const listeners = new Set();
   const reopened = fn => {
@@ -681,14 +680,14 @@ test('판정 넣기 — 묻는 사이(확인 중 · 다시 묻는 중)에 온 �
     await settle();
     assert.equal(watcher.state(), 'checking');
     tell();
-    answers[0](null); // 처음 물음은 지금 판으로 끝났다(생활 은행을 못 받음)
+    answers[0](null); // 처음 물음은 열지 못한 채 끝났다(생활 은행을 못 받음)
     await until(() => asked === 2);
     answers[1](coach);
     await until(() => watcher.state() === 'engine');
     assert.equal(await watcher.coach(), coach, '알림을 버리지 않아 새 길로 갔다');
     watcher.dispose();
   }
-  // ② 지금 판에서 다시 묻는 중 — 화면이 청한 물음이 도는 동안 알림이 온다
+  // ② 열지 못한 판에서 다시 묻는 중 — 화면이 청한 물음이 도는 동안 알림이 온다
   {
     const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => T0 });
     progress.summary([], LESSONS);
@@ -702,11 +701,11 @@ test('판정 넣기 — 묻는 사이(확인 중 · 다시 묻는 중)에 온 �
     const watcher = watchLifeDue({ open, reopened, progress, lessons: LESSONS, timers: fakeTimers() });
     await settle();
     await settle();
-    assert.equal(watcher.state(), 'old');
+    assert.equal(watcher.state(), 'failed');
     const asking = watcher.coach(); // 화면이 청함 — 다시 묻는 중
     await until(() => asked === 2);
     tell(); // 묻는 중에 온 알림
-    answers[0](null); // 그 물음은 지금 판으로 끝났다
+    answers[0](null); // 그 물음은 열지 못한 채 끝났다
     await until(() => asked === 3);
     answers[1](coach);
     await until(() => watcher.state() === 'engine');
@@ -1298,7 +1297,7 @@ test('판정 넣기 — LIFE_BRIDGE_STUCK은 방금 적힌 복습 답을 세지 
   }
 });
 
-test('판정 넣기 — 끝자리: 지금 판의 판정은 null(확인 중이 아님) · 묻는 사이 온 알림 뒤 다시 물어도 지금 판이면 한 번 더 묻고 멈춘다 · 아직 복습 안 한 것은 stuck이 아니다 · 다리는 하루가 되는 그 순간 · 앞으로 열릴 것은 6개까지(넘친 #4)', async () => {
+test('판정 넣기 — 끝자리: 열지 못한 판의 판정은 확인 중 · 묻는 사이 온 알림 뒤 다시 물어도 열지 못하면 한 번 더 묻고 멈춘다 · 아직 복습 안 한 것은 stuck이 아니다 · 다리는 하루가 되는 그 순간 · 앞으로 열릴 것은 6개까지(넘친 #4)', async () => {
   const progress = createLifeProgress({ owner: 'guest', mode: 'local', storage: memoryStorage(), now: () => T0 });
   progress.summary([], LESSONS);
   let asked = 0;
@@ -1318,12 +1317,12 @@ test('판정 넣기 — 끝자리: 지금 판의 판정은 null(확인 중이 �
     timers: fakeTimers(),
   });
   await settle(); // 코치는 다음 차례에 연다
-  notify(); // 확인 중에 온 「판이 풀렸다」
+  notify(); // 확인 중에 온 「다시 열 수 있다」
   hold();
   for (let i = 0; i < 6; i += 1) await settle();
-  assert.equal(watcher.state(), 'old');
-  assert.equal(asked, 2, '한 번 더 묻고 — 또 지금 판이면 멈춘다');
-  assert.equal(watcher.judge({ reviews: {} }, T0), null, '지금 판의 판정은 null(셸의 홈 후보 · 알림 입력이 지금 판 갈래로 간다)');
+  assert.equal(watcher.state(), 'failed');
+  assert.equal(asked, 2, '한 번 더 묻고 — 또 열지 못하면 멈춘다');
+  assert.deepEqual(watcher.judge({ reviews: {} }, T0), { state: 'checking' }, '판정은 확인 중 — 홈 후보 · 알림이 진도 간격표로 돌아가지 않는다');
   watcher.dispose();
   // 판정의 끝자리
   const fresh = snapshotOf([{ q: 'a', at: T0 }]);

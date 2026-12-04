@@ -313,7 +313,7 @@ test('한 손님 연습 — 입구에서 판을 다시 정한 뒤(onRetired) 누
   d.coach.dispose();
 });
 
-test('기록 안내는 실제로 연 코치로 정한다 — 문이 null이면 옛 코치, 새 길은 그 코치의 저장소(손님 · 계정), 판을 다시 정한 뒤에는 다시 연 길로 다시 그린다(4-6 끝 판 A3)', async () => {
+test('기록 안내는 실제로 연 코치로 정한다 — 문이 null이면 옛 코치, 새 길은 그 코치의 저장소(손님 · 계정), 판을 다시 정한 뒤 코치를 열지 못하면 옛 길을 열지 않는다(4-6 끝 판 A3)', async () => {
   const FIRST = { '#learning-scope': '학습 기록은 이 브라우저에만 남고, 같은 주소에서 연 다른 SYNK 게임과 함께 써요.', '#skills-scope': '이 기기에 남은' };
   const scope = (page) => ({ reset: page.$('#reset-learning').hidden, learning: page.$('#learning-scope').textContent, skills: page.$('#skills-scope').textContent });
   const first = { learning: FIRST['#learning-scope'], skills: FIRST['#skills-scope'] };
@@ -326,7 +326,7 @@ test('기록 안내는 실제로 연 코치로 정한다 — 문이 null이면 �
   assert.deepEqual(scope(visitor), { reset: true, ...first });
   guest.door.dispose();
   guest.coach.dispose();
-  // 새 길 계정 코치 — 계정 안내. 판을 다시 정한 뒤 셸이 지금 판이면 옛 코치로 근무를 열고, 기록 지우기와 처음 글로 돌아온다.
+  // 새 길 계정 코치 — 계정 안내. 판을 다시 정한 뒤 셸이 코치를 열지 못하면 옛 코치 없이 근무를 연다(셸이 게임을 안내로 바꾼다).
   const account = await engineDoor({ account: true, give: (n, spy) => (n === 1 ? spy : null) });
   const page = await boot({ door: account.door.api, progress: played(3), search: '?qa', still: true, texts: FIRST });
   assert.deepEqual(scope(page), { reset: true, learning: 'WORLD에서 선택한 계정의 학습 기록으로 연결해요. 기록 공유와 삭제는 WORLD 계정 설정에서 관리해요.', skills: 'WORLD 계정에 남은' });
@@ -334,10 +334,9 @@ test('기록 안내는 실제로 연 코치로 정한다 — 문이 null이면 �
   page.$('#rec-start').onclick();
   await sleep(20);
   assert.equal(account.opens(), 2);
-  assert.equal(page.log.includes('createGame'), true, '다시 연 길은 옛 길');
-  assert.ok(page.log.indexOf('syncPort') > page.log.indexOf('createGame'), '다시 연 옛 코치의 저장 알림을 듣는다');
+  assert.equal(page.log.includes('createGame'), false, '옛 길을 열지 않는다');
   assert.equal(page.$('#game').hidden, false, '근무를 연다');
-  assert.deepEqual(scope(page), { reset: false, ...first }, '옛 코치의 기록 지우기와 처음 글로 돌아온다');
+  assert.equal(scope(page).reset, true, '새 길 판에는 이 화면의 기록 지우기가 없다');
   account.door.dispose();
   account.coach.dispose();
 });

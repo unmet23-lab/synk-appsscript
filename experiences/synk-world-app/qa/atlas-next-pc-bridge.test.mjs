@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import {createRequire} from 'node:module';
 import * as atlas from '../../../packages/atlas/src/index.mjs';
-import {createAtlasNext,SWITCH_MARK} from '../world-atlas-next.mjs';
+import {createAtlasNext} from '../world-atlas-next.mjs';
 import {createWorldAccount} from '../world-account.mjs';
 import {createRehearsalTrail} from '../rehearsal-trail.mjs';
 import {createPracticeNextSession} from '../world-practice-next.mjs';
@@ -29,8 +29,8 @@ const BANK=bankItems(readJson('../world-topik-items.json'));
 const READING=(()=>{const by=new Map();for(const item of BANK){if(!by.has(item.skillId))by.set(item.skillId,[]);by.get(item.skillId).push(item);}
  return [...by].filter(([id,items])=>id.includes('.reading.')&&items.length>=8).sort((a,b)=>b[1].length-a[1].length)[0][1];})();
 async function until(check,ms=15_000){const end=Date.now()+ms;for(;;){const value=await check();if(value)return value;if(Date.now()>end)throw Error('기다린 일이 오지 않았다');await new Promise(resolve=>setTimeout(resolve,20));}}
-function memoryStorage(){const map=new Map(),known=key=>key.startsWith(SWITCH_MARK)?'{"on":true}':null;
- return {map,get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:key=>map.has(key)?map.get(key):known(key),setItem:(key,value)=>{map.set(key,String(value));},removeItem:key=>{map.delete(key);}};}
+function memoryStorage(){const map=new Map();
+ return {map,get length(){return map.size;},key:i=>[...map.keys()][i]??null,getItem:key=>map.get(key)??null,setItem:(key,value)=>{map.set(key,String(value));},removeItem:key=>{map.delete(key);}};}
 const recorder=()=>{const notes=[];return {notes,note:(kind,outcome)=>notes.push([kind,outcome]),snapshot:()=>({notes:notes.length})};};
 const CONFIG={version:1,supabaseUrl:'https://identity.example.test',supabasePublishableKey:'sb_publishable_fixture',accountApiUrl:'https://identity.example.test',portalUrl:'https://identity.example.test/portal/',
  clients:{world:{clientId:'world-client',redirectUri:'https://world.example.test/world/'}}};
@@ -54,7 +54,7 @@ function nativeLine({now,worldTrail=TRAIL_OPERATIONS}){
    if(operation==='load'){const line=await ask('trail-account','GET',new URLSearchParams());
     return {ok:true,account:{synk_user_id:A_ID,status:'active'},sessions:[],learning:line.data.learning,capabilities:line.data.capabilities};}
    let spec;try{spec=requestSpec(operation,value,'1.0.0','world','world');}catch(error){return {ok:false,error:{code:error.code||'UNKNOWN',message:'x',retryable:false}};}
-   const url=new URL(`https://api.example.test/functions/v1/${spec.path}`),view=url.searchParams.get('view')??'trail-legacy';url.searchParams.delete('view');
+   const url=new URL(`https://api.example.test/functions/v1/${spec.path}`),view=url.searchParams.get('view');url.searchParams.delete('view');
    const method=spec.body===undefined?'GET':'POST';state.sent.push([view,method]);
    const decoded=accountResponseContract(operation,value,{product:'world',clientKey:'world'},fault).decode(await ask(view,method,url.searchParams,spec.body),A_ID);
    assert.notEqual(decoded.mismatch,true);
@@ -142,25 +142,29 @@ test('PC 앱 한 바퀴 — 짧은 연습과 생활 답이 본체를 지나 서�
  const cleared=await again.transport(2).clear();
  assert.deepEqual([cleared.ok,cleared.revision],[true,3]);
  assert.equal((await again.lastClear()).lastClear.revision,3);
- // 앞 판의 올리기(409) · 스위치 꺼짐(GET 403 FEATURE_DISABLED)
+ // 앞 판의 올리기(409) · 서버가 새 길을 멈춘 때(GET 403 FEATURE_DISABLED)
  const late=await again.transport(2).post([],null).catch(error=>error);
  assert.deepEqual([late.code,late.status,late.revision],['REVISION_CONFLICT',409,3]);
  await line.control({action:'switch',enabled:false});
  const off=await again.transport(3).get(null).catch(error=>error);
  assert.deepEqual([off.code,off.status,off.retryable],['FEATURE_DISABLED',403,false]);
  surface.dispose();watcher.dispose();next.dispose();line.world.stop();
- assert.deepEqual([...new Set(line.state.calls)].filter(name=>!['load','learningPost',...TRAIL_OPERATIONS].includes(name)),[],'새 길이 부르는 본체 요청은 이 목록뿐이다');
+ assert.deepEqual([...new Set(line.state.calls)].filter(name=>!['load',...TRAIL_OPERATIONS].includes(name)),[],'새 길이 부르는 본체 요청은 이 목록뿐이다');
  assert.deepEqual(TRAIL_OPERATIONS.filter(name=>!line.state.calls.includes(name)),[],'일곱 요청을 모두 지났다');
 });
 
-test('옛 PC 앱(일곱 요청을 모르는 본체) — 새 화면이어도 새 길에 가지 않고 본체에 새 요청을 보내지 않는다',async()=>{
+test('옛 PC 앱(일곱 요청을 모르는 본체) — 코치를 열지 않고 까닭(TRAIL_NOT_READY)을 준다. 본체에 새 요청을 보내지 않는다',async()=>{
  const now=()=>Date.UTC(2026,10,26,1,0,0);
  for(const worldTrail of [null,TRAIL_OPERATIONS.slice(1)]){
   const line=nativeLine({now,worldTrail});
   assert.equal(await line.world.restore(),true);
   const health=recorder(),next=createAtlasNext({owner:A_ID,storage:memoryStorage(),trail:()=>line.world.prepareAtlasTrail(),load:engineOf(now).load,health});
-  assert.equal(await next.practiceCoach(READING),null,'짧은 연습은 지금 판');
-  assert.equal(await next.lifeCoach(),null,'생활도 지금 판');
+  assert.equal(next.failure(),null,'묻기 전에는 까닭이 없다');
+  assert.equal(await next.practiceCoach(READING),null,'짧은 연습');
+  assert.deepEqual(next.failure(),{code:'TRAIL_NOT_READY'},'셸은 이 까닭으로 PC 안내를 보인다');
+  assert.equal(await next.lifeCoach(),null,'생활');
+  assert.deepEqual(next.failure(),{code:'TRAIL_NOT_READY'});
+  assert.deepEqual(await next.gameReady('korean-racing'),{ok:false,code:'TRAIL_NOT_READY'},'게임도 같은 까닭이다');
   assert.ok(health.notes.some(([kind,outcome])=>kind==='load'&&outcome.code==='PATH_TRAIL_NOT_READY'),JSON.stringify(health.notes));
   assert.deepEqual(line.state.calls.filter(name=>name!=='load'),[],'본체에 새 요청이 없다');
   next.dispose();line.world.stop();

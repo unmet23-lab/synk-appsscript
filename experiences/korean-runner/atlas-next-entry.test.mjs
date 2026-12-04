@@ -206,7 +206,7 @@ test('새 길의 저장 안내는 문을 거친 진짜 코치로 정한다 — �
   }
 });
 
-test('판을 다시 정한 뒤 다음 판에서 다시 열면 그 코치로 다시 정한다 — 계정 → 손님 → 지금 판(옛 길)', async () => {
+test('판을 다시 정한 뒤 다음 판에서 다시 열면 그 코치로 다시 정한다 — 계정 → 손님 → 열지 못함(옛 길 없이 기록 없이)', async () => {
   const { createGameDoor } = await import('../synk-world-app/world-atlas-game.mjs');
   const account = await engineCoach('acct-runner');
   const guest = await engineCoach();
@@ -228,10 +228,9 @@ test('판을 다시 정한 뒤 다음 판에서 다시 열면 그 코치로 다�
   retire();
   await nextRound();
   assert.equal(given.length, 0);
-  assert.ok(page.log.includes('createGame'), '셸이 지금 판이라고 하면 옛 코치로 연다');
-  assert.ok(page.log.indexOf('syncPort') > page.log.indexOf('createGame'), '다시 연 옛 코치의 저장 알림을 듣는다');
-  assert.equal(page.$('#learning-reset').hidden, false, '옛 길은 옛 코치로 정한다(이 옛 코치는 계정 겉이 아니다)');
-  assert.equal(page.$('#learning-scope').textContent, LOCAL_SCOPE);
+  assert.equal(page.log.includes('createGame'), false, '셸이 코치를 열지 못해도 옛 길을 열지 않는다');
+  assert.equal(page.$('#learning-reset').hidden, true);
+  assert.equal(page.$('#learning-scope').textContent, '', '코치 없이 노는 판은 저장 안내를 쓰지 않는다');
   door.dispose();
   account.dispose();
   guest.dispose();

@@ -151,7 +151,7 @@ function recorder(name, log) {
 // 새 판 겉은 prepare()가 있는 겉(world-life-next.mjs createLifeNext)이고, 화면이 넘긴 겉 옵션(onRetired 등)은 nextOptions()로 꺼낸다.
 // 홈: 판을 열면(showPanel) · 닫으면(closePanel) 앞 화면 자원을 버린다(home.mjs openPanel · closePanel · attachPanelResource). 튜터 겉의
 // metrics()는 tutorWindow.metrics(「표현 도움」 · 「연습하기」 창)이고, mountLifeTutor에 넘긴 것은 tutors에 쌓인다.
-function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, presentation = null, today = null, note = () => {} }) {
+function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, presentation = null, today = null, note = () => {}, entry = true }) {
   const log = [];
   const oldTrail = recorder('old', log);
   const newTrail = { ...recorder('next', log), prepare: () => log.push('next:prepare') };
@@ -219,16 +219,21 @@ function lifeOn({ progress, state = { now: 'engine' }, nextAt = () => null, pres
         lessonSlot: (attempt, id) => `${attempt}:${id}`,
         reviewSlot: (run, id) => `${run}:${id}`,
       },
-      next: {
-        coach: () => {
-          counts.ask += 1;
-          return Promise.resolve(null);
-        },
-        retired: () => () => {},
-        note: (kind, outcome) => note(kind, outcome),
-        nextAt: id => nextAt(id),
-        state: () => state.now,
-      },
+      // entry: false — 셸 없이 여는 생활 묶음(새 길 입구가 없다)
+      ...(entry
+        ? {
+            next: {
+              coach: () => {
+                counts.ask += 1;
+                return Promise.resolve(null);
+              },
+              retired: () => () => {},
+              note: (kind, outcome) => note(kind, outcome),
+              nextAt: id => nextAt(id),
+              state: () => state.now,
+            },
+          }
+        : {}),
     },
   });
   return {
@@ -487,14 +492,13 @@ test('F3 (나) 생활 단위 없는 복습 — 앞선 날 안내 연습의 도�
   helpedDayThenAlone(t0, { unit: false });
 });
 
-test('F3 맞은편 — 판정을 넣지 않은 진도(입구는 있고 지금 판)는 앞선 날의 도움 판을 그대로 잇고 그 표시는 도움이다 — 요약에 helpExpired가 없다(4-2 앞과 같다)', t0 => {
+test('F3 맞은편 — 판정을 넣지 않은 진도(셸 없이 여는 생활 묶음)는 앞선 날의 도움 판을 그대로 잇고 그 표시는 도움이다 — 요약에 helpExpired가 없다(4-2 앞과 같다)', t0 => {
   t0.mock.timers.enable({ apis: ['Date'], now: START });
   const progress = freshProgress();
   const lesson = lessonById('greetings-expressions');
   const missed = lesson.questions[0];
-  const state = { now: 'old' };
   let helped = null;
-  let w = lifeOn({ progress, state });
+  let w = lifeOn({ progress, entry: false });
   try {
     playLesson(w, lesson, { wrong: [0] });
     goHome(w);
@@ -506,15 +510,15 @@ test('F3 맞은편 — 판정을 넣지 않은 진도(입구는 있고 지금 �
     w.ui.dispose();
   }
   t0.mock.timers.tick(DAY);
-  w = lifeOn({ progress, state });
+  w = lifeOn({ progress, entry: false });
   try {
-    assert.ok(!('helpExpired' in w.ui.summary()), '지금 판 요약에는 helpExpired가 없다');
+    assert.ok(!('helpExpired' in w.ui.summary()), '판정이 없는 요약에는 helpExpired가 없다');
     w.ui.reviewStart();
     assert.equal(progress.exportSnapshot().activeReview.id, helped.id, '앞선 날의 판을 잇는다');
     playReview(w);
     assert.equal(progress.exportSnapshot().activeReview.answers[missed.review.id].helped, true, '그 판의 도움 표시대로 적힌다');
     assert.equal(progress.exportSnapshot().reviews[missed.review.id].streak, 0);
-    assert.equal(tally(w, 'next:prepare'), 0, '지금 판 시도는 판 겉을 준비하지 않는다');
+    assert.equal(tally(w, 'next:prepare'), 0, '새 길 입구가 없으면 판 겉을 준비하지 않는다');
   } finally {
     w.ui.dispose();
   }
@@ -555,7 +559,7 @@ test('F5 — 같은 표현(「안녕하세요.」)을 두 레슨에서 놓치면
   }
 });
 
-test('F7 — 새 판 겉으로 여는 시도(레슨 start · 홈 안내 연습 · reviewStart)는 그 자리에서 prepare()를 부르고, 판이 바뀌면(onRetired) 첫 문항 전 레슨 화면(소개 · 이야기)도 닫는다 — 다음 시도는 그때의 판으로(Fable 5.2 합친 끝 판 F7)', t0 => {
+test('F7 — 새 판 겉으로 여는 시도(레슨 start · 홈 안내 연습 · reviewStart)는 그 자리에서 prepare()를 부르고, 판이 바뀌면(onRetired) 첫 문항 전 레슨 화면(소개 · 이야기)도 닫는다 — 새 길을 열지 못한 문서의 시도도 같은 판 겉으로 간다(합친 끝 판 F7)', t0 => {
   t0.mock.timers.enable({ apis: ['Date'], now: START });
   const progress = freshProgress();
   engine(progress);
@@ -569,9 +573,7 @@ test('F7 — 새 판 겉으로 여는 시도(레슨 start · 홈 안내 연습 �
     // ① 소개 화면(첫 문항 전)에서 판이 바뀐다
     w.ui.start(lesson.id);
     assert.equal(w.ui.metrics().phase, 'intro');
-    assert.equal(w.ui.metrics().trail.record, 'next');
     assert.equal(tally(w, 'next:prepare'), 1, '레슨을 새 판 겉으로 열면 prepare()');
-    assert.deepEqual([w.counts.prepare, w.counts.ask], [0, 0], '옛 코치 준비 · 입구 다시 묻기는 없다');
     retire();
     assert.equal(w.counts.closes, 1, '열린 소개 화면을 닫는다(home.closePanel)');
     assert.deepEqual(w.toasts, [t('life.next.changed')]);
@@ -585,26 +587,23 @@ test('F7 — 새 판 겉으로 여는 시도(레슨 start · 홈 안내 연습 �
     assert.equal(w.counts.closes, 2, '열린 이야기 장면을 닫는다');
     assert.deepEqual(w.toasts, [t('life.next.changed'), t('life.next.changed')]);
     assert.ok(!w.log.some(entry => entry === 'next:shown' || entry === 'next:answer'), '문항은 아직 보이지 않았다');
-    // ③ 판이 지금 판으로 내려갔다 — 다음 시도는 옛 거울 · 옛 코치 준비 · 입구에 다시 묻기(그 레슨은 하던 자리에서 이어진다)
-    state.now = 'old';
+    // ③ 새 길을 열지 못한 문서 — 레슨은 그대로 가고, 같은 판 겉이 코치를 다시 청한다(옛 거울 · 옛 코치로 넘어가지 않는다)
+    state.now = 'failed';
     playLesson(w, lesson, { wrong: [0] });
-    assert.equal(w.ui.metrics().trail.record, 'old');
-    assert.equal(tally(w, 'next:prepare'), 2, '옛 거울로 연 시도는 판 겉을 준비하지 않는다');
-    assert.deepEqual([w.counts.prepare, w.counts.ask], [1, 1], '옛 코치 준비 · 입구에 다시 묻기 한 번');
-    assert.deepEqual([tally(w, 'old:shown'), tally(w, 'old:answer')], [lesson.questions.length, lesson.questions.length]);
-    assert.ok(!w.log.some(entry => entry === 'next:shown' || entry === 'next:answer'), '새 판 겉에는 적지 않는다');
+    assert.equal(w.ui.metrics().trail.path, 'failed');
+    assert.equal(tally(w, 'next:prepare'), 3);
+    assert.deepEqual([tally(w, 'next:shown'), tally(w, 'next:answer')], [lesson.questions.length, lesson.questions.length]);
     goHome(w);
-    // ④ 다시 새 길 — 홈 안내 연습 · 복습도 새 판 겉으로 열면 prepare()
+    // ④ 홈 안내 연습 · 복습도 새 판 겉으로 열면 prepare()
     state.now = 'engine';
     t0.mock.timers.tick(MINUTE);
     assert.equal(w.practice()(lesson.questions[0].id), true);
-    assert.equal(tally(w, 'next:prepare'), 3, '홈 안내 연습');
-    assert.ok(w.log.includes('next:guided') && !w.log.includes('old:guided'));
+    assert.equal(tally(w, 'next:prepare'), 4, '홈 안내 연습');
+    assert.ok(w.log.includes('next:guided'));
     w.ui.reviewStart();
-    assert.equal(tally(w, 'next:prepare'), 4, '복습');
-    assert.equal(w.ui.metrics().trail.record, 'next');
-    assert.equal(tally(w, 'next:shown'), 1, '복습 문항은 새 판 겉에');
-    assert.deepEqual([w.counts.prepare, w.counts.ask], [1, 1], '새 판 겉 시도는 옛 코치를 준비하지 않는다');
+    assert.equal(tally(w, 'next:prepare'), 5, '복습');
+    assert.ok(!w.log.some(entry => entry.startsWith('old:')), '옛 거울에는 적지 않는다');
+    assert.equal(w.counts.prepare, 0, '옛 코치를 준비하지 않는다');
   } finally {
     w.ui.dispose();
   }
@@ -995,54 +994,8 @@ test('카본 끝 판 A1 — 홈 튜터 tryAlone은 추천 표현이 첫 남은 �
     w.ui.dispose();
   }
 });
-// GPT 2판 다시 검수 GA1 — 판 왕복: 지금 판 23:22 해설(옛 거울 칸에 도움) → 23:23 새 길에서 이음(펼쳐 보인 해설 — 때 23:23) → 다음 날 00:23 새 길에서
-// 앞선 때의 표시를 걷음 → 00:24 지금 판에서 답. 걷을 때 두 기록부의 칸을 함께 놓아 옛 거울도 새 칸(새 제시)에 helped false 답을 적는다 — 잣대는
-// 「답이 붙는 제시의 도움 = 제품 helped」다(옛 Trail의 assisted는 문항 · 계열 이력이라 잣대가 아니다 — life-trail.test.mjs의 진짜 옛 코치 시험, Fable 5.2 설계 확인 고1).
-test('GA3 판 왕복 — 지금 판에서 연 해설 → 새 길에서 이음 → 다음 날 새 길에서 걷음 → 지금 판에서 답: 걷을 때 두 기록부의 칸을 함께 놓는다(제품 helped false · 옛 거울에 넘긴 답도 helped false — 답이 붙는 제시에 앞 도움 없음)', t0 => {
-  const state = { now: 'engine' };
-  const { progress, judge, id, w } = missedReview(t0, kstOn('23:18'), state);
-  try {
-    const run = progress.exportSnapshot().activeReview;
-    const slot = `${run.id}:${id}`;
-    w.ui.review();
-    t0.mock.timers.tick(kstOn('23:22') - Date.now());
-    state.now = 'old';
-    progress.setDueSource(() => null);
-    w.ui.refresh();
-    w.ui.reviewStart(); // 지금 판에서 연다
-    press({ 'data-life-help': '' }); // 해설 — 옛 거울 칸에 도움 · 때 없는 표시
-    assert.equal(progress.exportSnapshot().activeReview.pendingHelpAt?.[id], undefined);
-    w.ui.review();
-    t0.mock.timers.tick(MINUTE); // 23:23 새 길
-    state.now = 'engine';
-    judge.on();
-    w.ui.refresh();
-    w.ui.reviewStart(); // 새 길에서 잇는다 — 펼쳐 보인 해설의 때
-    assert.equal(progress.exportSnapshot().activeReview.pendingHelpAt[id], kstOn('23:23'));
-    w.ui.review();
-    t0.mock.timers.tick(HOUR); // 다음 날 00:23 — 앞선 때
-    w.ui.refresh();
-    w.ui.reviewStart();
-    assert.equal(progress.exportSnapshot().activeReview.pendingHelp?.[id], undefined, '표시를 걷는다');
-    assert.deepEqual(w.newTrail.released, [slot], '새 판 겉의 칸을 놓는다');
-    assert.deepEqual(w.oldTrail.released, [slot], '옛 거울의 칸도 놓는다');
-    w.ui.review();
-    t0.mock.timers.tick(MINUTE); // 00:24 지금 판
-    state.now = 'old';
-    progress.setDueSource(() => null);
-    w.ui.refresh();
-    w.ui.reviewStart();
-    playReview(w);
-    assert.equal(progress.exportSnapshot().activeReview.answers[id].helped, false, '제품은 혼자 맞힘');
-    assert.equal(w.oldTrail.answers.at(-1).slot, slot);
-    assert.equal(w.oldTrail.answers.at(-1).helped, false, '옛 거울에 넘긴 답도 helped false — 답이 붙는 새 칸에 앞 도움 없음');
-    assert.deepEqual(w.oldTrail.released, [slot], '한 번만 놓는다');
-  } finally {
-    w.ui.dispose();
-  }
-});
-// Fable 5.2 설계 확인 고2 — 걷기 쓰기가 던져도(저장 충돌) 표시가 앞선 때면 두 기록부의 칸을 놓는다(놓기는 「표시 있음 · 지금 도움 아님」으로 가른다).
-test('고2 — 걷기(dropStaleHelp)가 저장 충돌로 던져도 표시가 앞선 때면 두 기록부의 칸을 놓고, 답은 제품 · 기록부 모두 helped false', t0 => {
+// Fable 5.2 설계 확인 고2 — 걷기 쓰기가 던져도(저장 충돌) 표시가 앞선 때면 기록부의 칸을 놓는다(놓기는 「표시 있음 · 지금 도움 아님」으로 가른다).
+test('고2 — 걷기(dropStaleHelp)가 저장 충돌로 던져도 표시가 앞선 때면 기록부의 칸을 놓고, 답은 제품 · 기록부 모두 helped false', t0 => {
   t0.mock.timers.enable({ apis: ['Date'], now: START });
   const real = freshProgress();
   let conflict = false;
@@ -1073,7 +1026,6 @@ test('고2 — 걷기(dropStaleHelp)가 저장 충돌로 던져도 표시가 앞
     w.ui.reviewStart();
     assert.equal(real.exportSnapshot().activeReview.pendingHelp[id], true, '걷기는 실패해 표시가 남았다');
     assert.deepEqual(w.newTrail.released, [slot], '그래도 새 판 겉의 칸을 놓는다');
-    assert.deepEqual(w.oldTrail.released, [slot], '옛 거울의 칸도 놓는다');
     playReview(w);
     assert.equal(real.exportSnapshot().activeReview.answers[id].helped, false, '제품은 helped false(앞선 때의 표시)');
     assert.equal(w.newTrail.answers.at(-1).slot, slot);

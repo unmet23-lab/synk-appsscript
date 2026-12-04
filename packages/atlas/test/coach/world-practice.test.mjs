@@ -575,15 +575,9 @@ test('듣기 문항은 끝까지 들은 뒤에만 답을 받고, 건너뛰면 �
   coach.dispose();
 });
 
-test('WORLD 입구 — 손님 코치에 옛 기록 읽개를 넘기고, 준비 중에 닫으면 그 코치를 닫으며, 입구 받기 실패도 계기에 남긴다(GPT GB1 · GB2 · GB3)', async () => {
-  const { createAtlasNext, LEGACY_KEY } = await load('world-atlas-next.mjs');
-  const stored = new Map([
-    [
-      LEGACY_KEY,
-      JSON.stringify({ version: 1, events: [{ schema: 1, id: 'old' }], ledger: { keys: {} } }),
-    ],
-  ]);
-  const storage = { getItem: key => stored.get(key) ?? null };
+test('WORLD 입구 — 손님 코치에 옛 기록 읽개를 넘기지 않고, 준비 중에 닫으면 그 코치를 닫으며, 입구 받기 실패도 계기에 남긴다(GPT GB2 · GB3)', async () => {
+  const { createAtlasNext } = await load('world-atlas-next.mjs');
+  const storage = { getItem: () => null };
   const notes = [];
   const health = { note: (kind, outcome) => notes.push([kind, outcome]) };
   let captured = null;
@@ -610,12 +604,7 @@ test('WORLD 입구 — 손님 코치에 옛 기록 읽개를 넘기고, 준비 �
   });
   const pending = next.practiceCoach(BANK.slice(0, 3));
   await new Promise(resolve => setTimeout(resolve, 0));
-  // epoch은 옛 로그의 세대다 — 저장된 로그에 없으면 null(4-5 §22-4: 엔진이 바닥과 견주고 옛 엔진 비우기를 확인한다).
-  assert.deepEqual(captured.host.legacy(), {
-    log: [{ schema: 1, id: 'old' }],
-    ledger: { keys: {} },
-    epoch: null,
-  });
+  assert.equal(captured.host.legacy ?? null, null, '옛 복습 상태는 옮기지 않는다');
   next.dispose();
   release();
   assert.equal(await pending, null, '닫힌 뒤 준비된 코치는 돌려주지 않는다');
@@ -632,7 +621,7 @@ test('WORLD 입구 — 손님 코치에 옛 기록 읽개를 넘기고, 준비 �
   assert.deepEqual(notes.at(-1), ['load', { ok: false, code: 'LOAD_IMPORT' }]);
 });
 
-test('WORLD 입구 — 브라우저가 저장소를 막아 localStorage를 읽기만 해도 던지면 옛 기록 읽개 없이 새 길 코치를 연다(지금 판으로 넘어가지 않는다, GPT 최종 GB1)', async () => {
+test('WORLD 입구 — 브라우저가 저장소를 막아 localStorage를 읽기만 해도 던져도 새 길 코치를 연다(GPT 최종 GB1)', async () => {
   const { createAtlasNext } = await load('world-atlas-next.mjs');
   const before = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
   Object.defineProperty(globalThis, 'localStorage', {
@@ -660,7 +649,7 @@ test('WORLD 입구 — 브라우저가 저장소를 막아 localStorage를 읽�
     const coach = await next.practiceCoach(BANK.slice(0, 3));
     assert.equal(coach?.ready, made.ready, '새 길 코치를 돌려준다');
     assert.equal(coach?.dispose, made.dispose, '새 길 코치를 돌려준다');
-    assert.equal(captured.host.legacy, null, '옛 기록 읽개 없이 연다');
+    assert.ok(captured, '엔진의 코치를 만든다');
     assert.deepEqual(notes, [
       ['save', { ok: false, code: 'LEGACY_STORAGE' }],
       ['load', { ok: true }],

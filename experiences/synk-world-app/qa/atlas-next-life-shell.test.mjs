@@ -1,8 +1,7 @@
 // Atlas 단계 4-2 생활 — 셸(app-shell.mjs)의 진짜 문장을 떼어 돈다(셸은 node에서 못 올린다 — tests/lib/source-statements.cjs).
 // ① 알림 입력(reminderInputs)의 세 갈래: 판정 없음(지금 판 — 진도의 dueAt) · 확인 중(복습 때 없음) · 엔진(판정의 때).
-// ② 생활 배선(mountLifeLearning)을 깃발마다: 입구를 받는 수 · 생활 화면에 넘긴 learning 열쇠 · 홈 계획(createPlan)에 넘긴 due · 알림 입력.
-// 입구(lazyAtlasNext) · 판정 감시(watchLifeDue) · 화면 · 학습 화면 · 알림은 가짜이고, 깃발 식(atlasNextOn · atlasNextGuestOn)과 입구를 줄지
-// (atlasEntryFor — 신판 한 길 3단계, 유호님 12-04)는 셸 원문 그대로다.
+// ② 생활 배선(mountLifeLearning): 주인마다 입구를 받고, 생활 화면에 넘긴 learning 열쇠 · 홈 계획(createPlan)에 넘긴 due · 알림 입력을 본다.
+// ③ 새 길을 열지 못한 안내(learningClosed). 입구(lazyAtlasNext) · 판정 감시(watchLifeDue) · 화면 · 학습 화면 · 알림은 가짜다.
 // Fable 5.2 합친 끝 판 넘친 #11(atlas-redesign-stage4-acct-life-final-20261113 — 꺼진 판 갈래는 atlas-next-off.test.mjs도 본다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +22,7 @@ test('셸 알림 입력(원문)의 세 갈래 — 판정 없음은 진도의 due
  const reviews={'r-1':{dueAt:NOW+60000},'r-2':{dueAt:NOW-DAY},'r-3':{dueAt:null}},calls=[];
  const lifeDue=value=>({judge:(snapshot,now)=>{calls.push([snapshot,now]);return value;}});
  const life=(due,snapshot={reviews},education=null)=>({progress:{exportSnapshot:()=>snapshot},education,lifeDue:due});
- // (가) 판정 없음 — 입구가 없어 lifeDue가 없거나, 이 문서가 지금 판으로 정해져 판정이 null이다.
+ // (가) 판정 없음 — 생활 기록을 닫아 lifeDue가 없거나 판정이 null이다.
  for(const due of [null,undefined,lifeDue(null)]){
   const value=reminderInputs(life(due));
   assert.deepEqual([value.reviews,value.hasReturn],[[NOW+60000,NOW-DAY],true],'진도의 dueAt 그대로(수가 아닌 것만 뺀다)');
@@ -60,8 +59,7 @@ test('셸 알림 입력(원문)의 세 갈래 — 판정 없음은 진도의 due
 });
 
 // 셸 한 벌 — mountLifeLearning을 그대로 돌린다. keep은 생활 세션처럼 조각을 이름으로 들고(life.lifeDue · life.education이 그것을 읽는다), 붙인 차례를 남긴다.
-// marks는 이 기기의 표(열쇠 → 값), search는 문서 주소의 물음 글이다.
-function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}){
+function shell({features={},owner='acct-1',operating=true}={}){
  const seen={entries:[],watches:[],life:[],education:[],plans:[],reminders:[],kept:[],judges:[],opens:0};
  const judged={state:'engine',ids:['r-1'],nextAt:null,times:[NOW+1],upcoming:[]};
  const progress={owner,exportSnapshot:()=>({reviews:{'r-1':{dueAt:NOW-DAY}}})};
@@ -80,7 +78,7 @@ function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}
   operating,client:{snapshot:owner==='guest'?null:{accountId:owner}},guestGames:()=>['hangul'],
   createWorldEducation:options=>{seen.education.push(options);return {dispose(){},metrics:()=>({plan:null}),townEvidence:()=>null};},
   worldPosition:{},responsesOn:false,account:{},launchGame(){},classworkThisWeek(){},writingReady:()=>false,writingCandidates:()=>[],
-  localStorage:{getItem:key=>Object.hasOwn(marks,key)?marks[key]:null,setItem(){}},location:{search},URLSearchParams,writingOwnerId:()=>owner,openWriting(){},readWritingSummary:()=>({times:[]}),openSpeaking(){},prepareLearningHost(){},
+  localStorage:{getItem:()=>null,setItem(){}},learningClosed:()=>null,writingOwnerId:()=>owner,openWriting(){},readWritingSummary:()=>({times:[]}),openSpeaking(){},prepareLearningHost(){},
   worldTownCheck:{topik2Near:()=>false},town(){},quietTownCheck(){},townEntry:null,window:{},
   createTrailTimes:()=>({read:()=>[],dispose(){}}),
   createWorldReminders:options=>{seen.reminders.push(options);return {schedule(){},dispose(){},askMarkup:()=>''};},
@@ -88,67 +86,53 @@ function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}
  };
  vm.createContext(context);
  const run=text=>vm.runInContext(text,context);
- run(statements.declaration('atlasNextOn'));
- run(statements.declaration('atlasNextGuestOn'));
- run(statements.declaration('atlasEntryFor'));
  run(reminderSource);
  run(statements.function('mountLifeLearning'));
  run('mountLifeLearning')({owner,progress,keep});
  return {seen,judged,release:()=>{for(const release of releases.reverse())release();}};
 }
 
-test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜지고, 손님이면 손님 깃발이 켜졌을 때, 계정이면 늘 받고(신판 한 길 3단계 — 유호님 12-04), 그때만 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 판정을 읽는다(합친 끝 판 넘친 #11)',()=>{
- const SWITCH='synk.atlas.switch.acct-1',MARK='synk.atlas.next.acct-1';
- const OFF=['hangulMigration','ui','education','trail','reminders'],ON=['atlasNext','lifeDue',...OFF];
- for(const [label,options,on] of [
-  ['꺼짐 · 계정',{features:{},owner:'acct-1'},false],
-  ['꺼짐 · 손님',{features:{},owner:'guest'},false],
-  ['손님 깃발만(atlasNext 없음 — 뜻 없음) · 손님',{features:{atlasNextGuest:true},owner:'guest'},false],
-  ['atlasNext가 참(true)이 아닌 값 · 계정',{features:{atlasNext:'true',atlasNextGuest:true},owner:'acct-1'},false],
-  ['켬 · 손님 깃발 끔 · 손님',{features:{atlasNext:true},owner:'guest'},false],
-  // 계정 — 깃발이 켜지면 표 · 주소와 상관없이 늘 입구를 받는다(신판 한 길 3단계 — 켜짐은 입구가 서버 스위치에 물어 정한다).
-  ['켬 · 계정 · 표 없음',{features:{atlasNext:true},owner:'acct-1'},true],
-  ['켬 · 계정 · 꺼짐 답만',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}'}},true],
-  ['켬 · 계정 · 다른 계정의 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{'synk.atlas.switch.acct-2':'{"on":true}','synk.atlas.next.acct-2':'{"went":true}'}},true],
-  ['켬 · 계정 · 주소가 다른 값(?atlasnext=0)',{features:{atlasNext:true},owner:'acct-1',search:'?atlasnext=0'},true],
-  ['켬 · 계정 · 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'}},true],
-  ['켬 · 계정 · 간 적 있음(went) · 꺼짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}',[MARK]:'{"went":true,"off":true}'}},true],
-  ['켬 · 계정 · 옛 켜는 주소(?atlasnext=1)',{features:{atlasNext:true},owner:'acct-1',search:'?opening=off&atlasnext=1'},true],
-  ['꺼짐 · 계정 · 켜짐 답 · 옛 켜는 주소',{features:{},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'},search:'?atlasnext=1'},false],
-  ['켬 · 손님 깃발 끔 · 손님 · 옛 켜는 주소',{features:{atlasNext:true},owner:'guest',search:'?atlasnext=1'},false],
-  ['켬 · 손님 깃발 켬 · 손님',{features:{atlasNext:true,atlasNextGuest:true},owner:'guest'},true],
-  ['켬 · 손님 깃발 켬 · 계정(리허설) · 표 없음',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false},true],
+test('셸 생활 배선(원문 mountLifeLearning) — 설정값과 상관없이 계정 · 손님 모두 입구를 받고, 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 같은 판정을 읽는다(신판 한 길 — 유호님 12-04)',()=>{
+ for(const [label,options] of [
+  ['계정',{owner:'acct-1'}],
+  ['손님',{owner:'guest'}],
+  ['리허설 계정',{owner:'acct-1',operating:false}],
+  ['옛 설정값이 남은 문서',{owner:'guest',features:{atlasNext:false,atlasNextGuest:false}}],
  ]){
   const {seen,judged,release}=shell(options);
   try{
-   // 입구 받기 · 판정 감시
-   assert.deepEqual(seen.entries.map(entry=>entry.owner),on?[options.owner]:[],`${label}: 입구를 받는 수`);
-   assert.equal(seen.watches.length,on?1:0,`${label}: 판정 감시`);
-   assert.deepEqual(seen.kept,on?ON:OFF,`${label}: 붙인 조각과 차례(입구가 생활 화면보다 먼저)`);
-   if(on){
-    const [watch]=seen.watches;
-    assert.deepEqual(watch.lessons,['레슨']);
-    void watch.open();assert.equal(seen.opens,1,`${label}: 판정 감시가 여는 코치는 그 입구의 생활 코치`);
-   }
-   // 생활 화면에 넘긴 learning — 꺼진 판은 { coach · prepare · life } 그대로(4-2 앞), 켜진 판만 판 겉 입구(next)를 더한다.
+   assert.deepEqual(seen.entries.map(entry=>entry.owner),[options.owner],`${label}: 입구를 받는 수`);
+   assert.deepEqual(seen.kept,['atlasNext','lifeDue','hangulMigration','ui','education','trail','reminders'],`${label}: 붙인 조각과 차례(입구가 생활 화면보다 먼저)`);
+   const [watch]=seen.watches;
+   assert.deepEqual([seen.watches.length,watch.lessons],[1,['레슨']],`${label}: 판정 감시`);
+   void watch.open();assert.equal(seen.opens,1,`${label}: 판정 감시가 여는 코치는 그 입구의 생활 코치`);
    const learning=seen.life[0].learning;
-   assert.deepEqual(Object.keys(learning),on?['coach','prepare','life','next']:['coach','prepare','life'],`${label}: learning 열쇠`);
-   if(on)assert.deepEqual([learning.next.state(),learning.next.nextAt('r-1'),learning.next.coach()],['engine','at:r-1','coach'],`${label}: next는 그 판정 감시를 읽는다`);
-   // 학습 화면의 입구 · 홈 계획의 판정(due)
-   assert.equal(seen.education[0].atlasNext,on?seen.entries[0]:null,`${label}: 학습 화면의 입구`);
+   assert.deepEqual(Object.keys(learning),['coach','prepare','life','next'],`${label}: learning 열쇠`);
+   assert.deepEqual([learning.next.state(),learning.next.nextAt('r-1'),learning.next.coach()],['engine','at:r-1','coach'],`${label}: next는 그 판정 감시를 읽는다`);
+   assert.equal(seen.education[0].atlasNext,seen.entries[0],`${label}: 학습 화면의 입구`);
+   assert.equal(typeof seen.education[0].closed,'function',`${label}: 열지 못한 안내를 넘긴다`);
    const snapshot={reviews:{}};
    seen.education[0].createPlan({progress:snapshot,now:1234,settings:{}});
-   assert.equal(Object.hasOwn(seen.plans[0],'due'),on,`${label}: 홈 계획에 due를 넘기는가`);
-   if(on){
-    assert.equal(seen.plans[0].due,judged,`${label}: due는 판정 감시가 잰 판정`);
-    assert.deepEqual(seen.judges.at(-1),[snapshot,1234],`${label}: 계획이 준 진도 · 시각으로 잰다`);
-    const before=Date.now();seen.education[0].createPlan({progress:snapshot,settings:{}});
-    assert.ok(seen.judges.at(-1)[1]>=before&&seen.judges.at(-1)[1]<=Date.now(),`${label}: 시각이 없으면 지금`);
-   }
-   // 알림 입력은 같은 판정을 읽는다(켜진 판 — 엔진의 때) · 꺼진 판은 진도의 dueAt.
-   assert.deepEqual(plain(seen.reminders[0].read()).reviews,on?[NOW+1]:[NOW-DAY],`${label}: 알림 입력의 복습 때`);
+   assert.equal(seen.plans[0].due,judged,`${label}: due는 판정 감시가 잰 판정`);
+   assert.deepEqual(seen.judges.at(-1),[snapshot,1234],`${label}: 계획이 준 진도 · 시각으로 잰다`);
+   const before=Date.now();seen.education[0].createPlan({progress:snapshot,settings:{}});
+   assert.ok(seen.judges.at(-1)[1]>=before&&seen.judges.at(-1)[1]<=Date.now(),`${label}: 시각이 없으면 지금`);
+   assert.deepEqual(plain(seen.reminders[0].read()).reviews,[NOW+1],`${label}: 알림 입력의 복습 때`);
   }finally{release();}
  }
+});
+
+test('새 길을 열지 못한 안내(원문 learningClosed) — PC 앱 창에 학습 기록 다리가 없을 때만 휴대폰 · 브라우저로 이끌고, 그 밖에는 잠시 뒤 다시 열어 달라고 한다',()=>{
+ const closed=({operating=true,speaking=true,failure=null,atlasNext=true}={})=>new Function('operating','account','life','t',
+  `'use strict';${statements.declaration('pcWindow')}\n${statements.declaration('learningClosed')}\nreturn learningClosed();`)(
+  operating,{supportsSpeaking:speaking},{atlasNext:atlasNext?{failure:()=>failure}:null},key=>key);
+ assert.equal(closed(),null,'열었거나 정하는 중이면 안내가 없다');
+ assert.equal(closed({atlasNext:false}),null);
+ assert.deepEqual(closed({speaking:false,failure:{code:'TRAIL_NOT_READY'}}),{code:'TRAIL_NOT_READY',pc:true,title:'learning.pc.title',body:'learning.pc.body'});
+ const later=code=>({code,pc:false,title:'msg.hostOpenFailed',body:''});
+ assert.deepEqual(closed({failure:{code:'TRAIL_NOT_READY'}}),later('TRAIL_NOT_READY'),'일반 브라우저 · 휴대폰에는 PC 안내를 띄우지 않는다');
+ assert.deepEqual(closed({speaking:false,failure:{code:'NETWORK'}}),later('NETWORK'),'PC 앱 창이라도 다리가 있으면 일시 실패다');
+ assert.deepEqual(closed({operating:false,speaking:false,failure:{code:'TRAIL_NOT_READY'}}),later('TRAIL_NOT_READY'));
 });
 
 // 셸 입구 겉(lazyAtlasNext) 원문 — 입구 모듈 받기 자리(atlasEntryModule — 셸에서 입구를 부르는 단 하나의 동적 import, 미리 받기와 같이 쓴다)만
@@ -170,16 +154,16 @@ function fakeEntry(){
  return {seen,module:{createAtlasNext:options=>{seen.options=options;return entry;},rehearsalTrail:options=>{seen.trail=options;return {};}}};
 }
 
-test('셸 입구 겉(원문 lazyAtlasNext) — 입구 모듈을 한 번 못 받아 면에 지금 판을 준 뒤 다음에 받으면 판이 풀렸다고 한 번 알리고, 받기 전의 계기는 모았다가 흘려보낸다(Fable 5.2 합친 끝 판 F9)',async()=>{
+test('셸 입구 겉(원문 lazyAtlasNext) — 입구 모듈을 한 번 못 받은 뒤 다음에 받으면 다시 열 수 있다고 한 번 알리고, 받기 전의 계기는 모았다가 흘려보낸다(Fable 5.2 합친 끝 판 F9)',async()=>{
  assert.ok(lazySource.includes('loadEntry()'),'입구 받기 자리를 바꿔 끼웠다');
  const {seen,module}=fakeEntry();let tries=0;
  const lazy=lazyShell({loadEntry:()=>++tries===1?Promise.reject(Error('모듈')):Promise.resolve(module)})('acct-1');
  const reopened=[];lazy.reopened(detail=>reopened.push(detail));
  lazy.note('save',{ok:false,code:'LIFE_NO_COACH'});
- await assert.rejects(lazy.lifeCoach(),/모듈/,'첫 받기 실패 — 생활 판정은 지금 판');
+ await assert.rejects(lazy.lifeCoach(),/모듈/,'첫 받기 실패 — 생활 판정은 열지 못함');
  assert.deepEqual(reopened,[]);
  assert.equal(await lazy.practiceCoach([]),'practice-coach','다음에 받으면 짧은 연습은 새 길');
- assert.deepEqual(reopened,[{reason:'loaded'}],'받기 실패로 지금 판을 준 뒤 받았으니 한 번 알린다(생활 판정이 다시 묻는다)');
+ assert.deepEqual(reopened,[{reason:'loaded'}],'받기 실패 뒤 받았으니 한 번 알린다(생활 판정이 다시 묻는다)');
  assert.deepEqual(seen.notes,[['save','LIFE_NO_COACH'],['load','ENTRY_IMPORT']],'받기 전의 계기를 흘려보낸다 — 입구 받기 실패도 계기에 한 번(설계 주인 11-23 조건 1)');
  assert.equal(await lazy.lifeCoach(),'life-coach');
  assert.equal(reopened.length,1,'한 번만');
@@ -197,8 +181,8 @@ test('셸 입구 겉(원문 lazyAtlasNext) — 입구 모듈을 한 번 못 받�
 });
 
 // 설계 주인 11-23 조건 1: 깃발이 잘못 켜져 새 길 입구(world-atlas-next.mjs)가 없을 때(404). 부르는 곳(짧은 연습 · 시험 형식 · 게임 문 · 생활 판정 ·
-// 홈)은 이 실패를 받아 지금 판으로 간다(world-learning-ui · app-shell의 catch — 브라우저 측정은 ③ 사슬 배경). 셸은 첫 실패만 계기에 남긴다.
-test('셸 입구 겉(원문) — 입구가 없을 때(404) 부르는 곳마다 실패를 받아 지금 판으로 가고, 계기에는 첫 실패 한 번만 남는다(설계 주인 11-23 조건 1)',async()=>{
+// 홈)은 이 실패를 받아 열지 못했다고 알린다(world-learning-ui · app-shell의 catch). 셸은 첫 실패만 계기에 남긴다.
+test('셸 입구 겉(원문) — 입구가 없을 때(404) 부르는 곳마다 실패를 받고, 계기에는 첫 실패 한 번만 남는다(설계 주인 11-23 조건 1)',async()=>{
  let tries=0;
  const missing=()=>{tries+=1;return Promise.reject(new TypeError('Failed to fetch dynamically imported module'));};
  for(const owner of ['guest','acct-1']){
@@ -207,7 +191,7 @@ test('셸 입구 겉(원문) — 입구가 없을 때(404) 부르는 곳마다 �
   lazy.note('save',{ok:false,code:'EARLY'});
   assert.deepEqual(lazy.health(),{early:[{kind:'save',ok:false,code:'EARLY'}]},`${owner}: 받기 전 계기는 셸이 입구와 같은 꼴로 준다`);
   for(let round=0;round<3;round+=1){
-   await assert.rejects(lazy.practiceCoach([]),/Failed to fetch/,`${owner}: 짧은 연습은 실패를 받는다(부르는 곳이 지금 판으로 간다)`);
+   await assert.rejects(lazy.practiceCoach([]),/Failed to fetch/,`${owner}: 짧은 연습은 실패를 받는다(부르는 곳이 알린다)`);
    await assert.rejects(lazy.mockCoach([]),/Failed to fetch/);
    await assert.rejects(lazy.gameDoor('hangul'),/Failed to fetch/);
    await assert.rejects(lazy.lifeCoach(),/Failed to fetch/);
@@ -215,13 +199,15 @@ test('셸 입구 겉(원문) — 입구가 없을 때(404) 부르는 곳마다 �
   }
   assert.equal(tries,15,`${owner}: 부를 때마다 다시 받아 본다(브라우저는 실패한 모듈을 문서 안에서 다시 받지 않는다)`);
   assert.deepEqual(lazy.health(),{early:[{kind:'save',ok:false,code:'EARLY'},{kind:'load',ok:false,code:'ENTRY_IMPORT'}]},`${owner}: 입구 실패는 계기에 한 번`);
+  assert.deepEqual(lazy.failure(),{code:'ENTRY_IMPORT'},`${owner}: 열지 못한 까닭을 화면이 읽는다`);
+  assert.deepEqual(await lazy.gameReady('hangul'),{ok:false,code:'ENTRY_IMPORT'},`${owner}: 게임은 열기 전에 안다`);
   // 입구가 없으면 받기를 기다리지 않는 겉은 비어 있다
   assert.equal(lazy.planLog({}),null);assert.equal(lazy.lookbackOf({}),null);assert.equal(lazy.firstAnswersOf({}),null);
   assert.equal(await lazy.readResponses({}),null);assert.equal(await lazy.noteLogout(),false);
   const quit=lazy.retired({},()=>{});assert.equal(typeof quit,'function');lazy.redecide('account');
   lazy.dispose();
   assert.equal(await lazy.practiceCoach([]),null,`${owner}: 닫은 뒤에는 받지 않는다`);
-  assert.equal(tries,15);
+  assert.equal(tries,16);
  }
  // 받는 사이에 닫혔으면 실패를 남기지 않는다(떠난 주인의 계기다)
  let fail;

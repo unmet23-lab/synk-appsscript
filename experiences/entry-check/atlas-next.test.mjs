@@ -133,10 +133,10 @@ test('은행 이름은 셸의 게임 은행 표와 같다', () => {
   assert.deepEqual([...BANKS], [...GAME_BANKS['entry-check']]);
 });
 
-test('문이 없으면 null(옛 길), 셸이 지금 판이면 null, 문이 닫히는 중이면 RUN_ENDED를 그대로 던진다', async () => {
+test('문이 없으면 null(옛 길), 셸이 코치를 열지 못했거나 문이 닫히는 중이면 RUN_ENDED를 그대로 던진다', async () => {
   assert.equal(await openShiftCoach({ win: { parent: null, top: null, location: { hostname: 'synk.im', search: '?atlas=next' } } }), null, '공개 주소는 개발 깃발을 읽지 않는다');
-  const old = await throughDoor(null, { give: () => null });
-  assert.equal(old.shifts, null);
+  const refused = await throughDoor(null, { give: () => null }).then(() => null, (caught) => caught);
+  assert.equal(refused?.code, 'RUN_ENDED', '셸이 코치를 열지 못했다 — 옛 길(null)로 답하지 않는다');
   let release;
   const { coach } = await engineCoach();
   const entry = { gameCoach: () => new Promise((resolve) => (release = () => resolve(coach))), retired: () => () => {} };

@@ -138,10 +138,9 @@ test('은행 이름은 셸의 게임 은행 표와 같고, 혼자 뜨는 길의 
   assert.equal(raceLabel('ko.grammar.G207'), null, '문법 단위는 지도의 이름');
 });
 
-test('문이 없으면 null(옛 길), 셸이 지금 판이면 null, 문이 닫히는 중이면 RUN_ENDED를 그대로 던진다', async () => {
+test('문이 없으면 null(옛 길), 셸이 코치를 열지 못했거나 문이 닫히는 중이면 RUN_ENDED를 그대로 던진다', async () => {
   assert.equal(await openRace({ win: { parent: null, top: null, location: { hostname: 'synk.im', search: '?atlas=next' } } }), null, '공개 주소는 개발 깃발을 읽지 않는다');
-  const old = await throughDoor(null, { give: () => null });
-  assert.equal(old.race, null);
+  await assert.rejects(throughDoor(null, { give: () => null }), { code: 'RUN_ENDED' }, '셸이 코치를 열지 못하면 옛 길을 열지 않고 멈춘다');
   let release;
   const { coach } = await engineCoach();
   const entry = { gameCoach: () => new Promise((resolve) => (release = () => resolve(coach))), retired: () => () => {} };
@@ -502,7 +501,7 @@ test('순간 맞춤 진입 — app.js가 레이스마다 넘긴 내용을 진짜
   coach.dispose();
 });
 
-test('판을 다시 정하면 이번 판은 기록 없이 게임 차례로 잇고, 다음 판은 문을 다시 열어 새 겉 · 옛 길 · 기록 없이를 받는다', async () => {
+test('판을 다시 정하면 이번 판은 기록 없이 게임 차례로 잇고, 다음 판은 문을 다시 열어 새 겉이나 기록 없이를 받는다', async () => {
   const { coach, time } = await engineCoach();
   const spy = traced(coach);
   let give = () => spy.coach;
@@ -535,10 +534,10 @@ test('판을 다시 정하면 이번 판은 기록 없이 게임 차례로 잇�
   const again = runGates(race, next, time);
   next.end();
   assert.ok(again.every((gate) => gate.recorded?.eventId), '다시 연 겉으로 기록한다');
-  // 셸이 지금 판이라고 하면 옛 길, 패널이 닫혀 문이 치워졌으면 기록 없이.
+  // 셸이 코치를 열지 못했거나 패널이 닫혀 문이 치워졌으면 기록 없이.
   retire();
   give = () => null;
-  assert.equal(await race.reopen(), 'old');
+  assert.equal(await race.reopen(), 'ended');
   retire();
   door.dispose();
   win.parent = win.top = { };

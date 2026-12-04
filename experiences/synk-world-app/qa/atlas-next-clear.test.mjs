@@ -13,12 +13,14 @@ import { bankItems } from '../world-topik-items.mjs';
 import { allowedPlays, nextPlay } from '../world-exam-form.mjs';
 import { PLAN_LOG_PREFIX } from '../world-plan-next.mjs';
 
-const { createAtlasNext, rehearsalTrail, LEGACY_KEY, CLEARING_MARK, CLEARED_MARK, NEXT_MARK, SWITCH_MARK, PATH_READ_MARK } = await import(
+const { createAtlasNext, rehearsalTrail, CLEARING_MARK, CLEARED_MARK, NEXT_MARK, PATH_READ_MARK } = await import(
   process.env.SYNK_ATLAS_NEXT_MODULE
     ? pathToFileURL(process.env.SYNK_ATLAS_NEXT_MODULE).href
     : '../world-atlas-next.mjs'
 );
 
+// 옛 엔진(atlas/game-learning.js)이 기기에 기록을 두던 열쇠 — 앞 판 쓸기와 본인 값 옮기기가 이 이름으로 시작하는 열쇠를 다룬다.
+const LEGACY_KEY = 'synk.atlas.learning.v1.device';
 const readJson = url => JSON.parse(fs.readFileSync(new URL(url, import.meta.url), 'utf8'));
 const MAP_DATA = {
   index: readJson('../../../packages/atlas/map/index.json'),
@@ -47,18 +49,16 @@ async function until(check, ms = 8000) {
     await new Promise(resolve => setTimeout(resolve, 20));
   }
 }
-// 열쇠를 셀 수 있는 저장소(localStorage 꼴 — 앞 판 쓸기가 열쇠를 센다). 이 시험들의 계정은 서버 스위치 목록에 든 계정이라, 따로 적은 답이
-// 없으면 기기가 켜짐 답을 받아 둔 것으로 읽는다(스위치 먼저 묻기 — §6 「1단계 켜기」 4).
+// 열쇠를 셀 수 있는 저장소(localStorage 꼴 — 앞 판 쓸기가 열쇠를 센다).
 function memoryStorage(entries = []) {
   const map = new Map(entries);
-  const known = key => (key.startsWith(SWITCH_MARK) ? '{"on":true}' : null);
   return {
     map,
     get length() {
       return map.size;
     },
     key: index => [...map.keys()][index] ?? null,
-    getItem: key => (map.has(key) ? map.get(key) : known(key)),
+    getItem: key => map.get(key) ?? null,
     setItem: (key, value) => {
       map.set(key, String(value));
     },
@@ -134,23 +134,6 @@ function assertSettled(storage, { path = 'upload', to = 2, presentation = '{"sup
     assert.equal(storage.getItem(zone(accountKey, 2) + LEGACY_KEY), 'new', '새 판의 기록은 쓸지 않는다');
   assert.equal(storage.getItem(`${PLAN_LOG_PREFIX}synk-atlas:${A_ID}:2`), '[]', '새 판의 판 기록은 쓸지 않는다');
 }
-// 옛 엔진의 손님 기록(옛 엔진 reset은 빈 로그와 새 epoch을 쓴다). fail이면 그 code로 던진다.
-function oldEngine(storage, { fail = null, flush = async () => ({ ok: true }) } = {}) {
-  const old = {
-    cleared: 0,
-    flushed: 0,
-    flush: async () => {
-      old.flushed += 1;
-      return flush();
-    },
-    clear: async () => {
-      if (fail) throw Object.assign(Error(fail), { code: fail });
-      old.cleared += 1;
-      storage.setItem(LEGACY_KEY, JSON.stringify({ version: 1, epoch: `wiped-${old.cleared}`, events: [] }));
-    },
-  };
-  return old;
-}
 
 // 진짜 엔진 코치 + 리허설 trail. 기기마다 제 포트(저장소 이름마다 하나)를 두고, 계정 비우기의 손님 저장소 옆으로 열기에는 그 포트를 준다
 // (브라우저는 IndexedDB에서 찾는다).
@@ -218,11 +201,10 @@ function harness() {
 }
 const events = async port => (await port.read()).filter(row => row.value.kind === 'event');
 
-test('손님 한 바퀴 — 손님 저장소와 옛 엔진의 손님 기록을 비우고, 손님 판 기록 열쇠를 지우고, 같은 문서의 손님 코치를 은퇴시킨다', { timeout: 60_000 }, async () => {
+test('손님 한 바퀴 — 손님 저장소를 비우고, 손님 판 기록 열쇠를 지우고, 같은 문서의 손님 코치를 은퇴시킨다', { timeout: 60_000 }, async () => {
   const h = harness();
-  const storage = memoryStorage([[LEGACY_KEY, JSON.stringify({ version: 1, epoch: 'old-1', events: [] })]]);
-  const old = oldEngine(storage);
-  const guest = createAtlasNext({ owner: 'guest', storage, load: h.load, health: recorder(), oldEngine: old });
+  const storage = memoryStorage();
+  const guest = createAtlasNext({ owner: 'guest', storage, load: h.load, health: recorder() });
   const coach = await guest.practiceCoach(READING);
   await h.practise(coach);
   const port = h.ports.get(atlas.storeName({}));
@@ -233,49 +215,29 @@ test('손님 한 바퀴 — 손님 저장소와 옛 엔진의 손님 기록을 �
   guest.retired(coach, detail => reasons.push(detail.reason));
   assert.deepEqual(await guest.clearPractice(), { ok: true, path: 'guest', partial: false });
   assert.deepEqual(await events(port), [], '손님 저장소를 비웠다');
-  assert.equal(old.cleared, 1, '옛 엔진의 손님 기록도 비웠다');
-  assert.equal(old.flushed, 0, '손님은 올리지 않는다');
   assert.equal(storage.getItem(planKey), null, '손님 판 기록 열쇠를 지웠다');
   await until(() => reasons.length);
   assert.deepEqual(reasons, ['cleared'], '같은 문서의 손님 코치를 은퇴시킨다');
   const again = await guest.practiceCoach(READING);
   assert.ok(again && again !== coach, '다시 정해 새 코치로 연다');
   guest.dispose();
-  // 옛 엔진의 손님 기록을 다른 창이 쥐었으면 「일부만 비움」 — 새 길은 비었다.
-  const busyStorage = memoryStorage([[LEGACY_KEY, JSON.stringify({ version: 1, epoch: 'old-2', events: [] })]]);
-  const busy = createAtlasNext({
-    owner: 'guest',
-    storage: busyStorage,
-    load: harness().load,
-    health: recorder(),
-    oldEngine: oldEngine(busyStorage, { fail: 'STORAGE_BUSY' }),
-  });
-  assert.ok(await busy.practiceCoach(READING));
-  assert.deepEqual(await busy.clearPractice(), { ok: true, path: 'guest', partial: true });
-  busy.dispose();
   // 기기에 저장소가 없으면 「지금은 비우지 못했어요」.
   const bare = createAtlasNext({ owner: 'guest', storage: null, load: harness().load, health: recorder() });
   assert.deepEqual(await bare.clearPractice(), { ok: false, path: 'guest', code: 'NO_STORAGE', known: true });
   bare.dispose();
 });
 
-test('올리는 계정 한 바퀴 — 옛 대기열을 먼저 올리고 서버를 비우고, 본인 값을 새 판으로 옮기고 앞 판을 쓸고, 이 판까지 몫을 마쳤다고 적은 뒤 새 판으로 다시 연다', { timeout: 60_000 }, async () => {
+test('올리는 계정 한 바퀴 — 서버를 비우고, 본인 값을 새 판으로 옮기고 앞 판을 쓸고, 이 판까지 몫을 마쳤다고 적은 뒤 새 판으로 다시 연다', { timeout: 60_000 }, async () => {
   const h = harness();
   const storage = filledStorage();
-  const order = [];
-  const old = oldEngine(storage, {
-    flush: async () => {
-      order.push('flush');
-      return { ok: true };
-    },
-  });
+  let clears = 0;
   let markAtClear = null;
   h.onRequest = (path, method) => {
     if (path !== 'trail-clear' || method !== 'POST') return;
-    order.push('clear');
+    clears += 1;
     markAtClear = markOf(storage);
   };
-  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher: h.fetcher }), load: h.load, health: recorder(), oldEngine: old });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher: h.fetcher }), load: h.load, health: recorder() });
   const coach = await next.practiceCoach(READING);
   assert.ok(coach, '새 길(올리는 길)');
   await h.practise(coach);
@@ -283,7 +245,7 @@ test('올리는 계정 한 바퀴 — 옛 대기열을 먼저 올리고 서버�
   next.retired(coach, detail => reasons.push(detail.reason));
   const done = await next.clearPractice();
   assert.deepEqual(done, { ok: true, path: 'upload', revision: 2, partial: false });
-  assert.deepEqual(order, ['flush', 'clear'], '옛 엔진의 올리기 대기열을 먼저 올린다');
+  assert.equal(clears, 1, '서버를 한 번 비웠다');
   assert.equal(markAtClear, null, '서버 비우기 앞에 표지를 적지 않는다 — 결과를 모르면 판 견줌이 맞춘다');
   assert.equal(markOf(storage), null, '남은 걸음이 없다');
   assert.deepEqual(clearedOf(storage), { account: A_ID, settled: 2, asked: 2 }, '이 판까지 몫을 마쳤다');
@@ -324,7 +286,7 @@ test('비우기 문이 공유가 켜진 계정을 거절하면(#25 전 talk 막�
       return { ok: false, status: SHARING_REFUSAL.status, json: async () => ({ ok: false, error: { code: SHARING_REFUSAL.error, message: SHARING_REFUSAL.error } }) };
     return h.fetcher(url, init);
   };
-  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher }), load: h.load, health: recorder(), oldEngine: oldEngine(storage) });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher }), load: h.load, health: recorder() });
   const coach = await next.practiceCoach(READING);
   assert.ok(coach, '새 길(올리는 길)');
   await h.practise(coach);
@@ -370,7 +332,6 @@ function accountLine({ enabled = true, revision = 1, learningSync = true } = {})
       },
     }),
     ...(state.lastClear ? { lastClear: () => state.lastClear() } : {}),
-    postLegacy: async () => ({ ok: true }),
   });
   return state;
 }
@@ -421,6 +382,9 @@ function fakeLoader(script = () => CLEARED()) {
   return { opened, load: async () => ({ SynkAtlas: { load: async () => engine }, coach }) };
 }
 const settled = { ok: true, path: 'upload', settled: 'cleared', guest: { ok: true, dropped: 0, legacy: 'none' } };
+// 손님 저장소의 걸음이 안 됐다(손님 저장소를 못 엶) — 그 걸음이 남는다. stuckStep은 남은 걸음을 마저 하려다 또 안 된 답이다.
+const STUCK = { ok: false, code: 'STORAGE_FAILED', dropped: 0, legacy: 'kept' };
+const stuckStep = { ...settled, guest: STUCK };
 // 엔진 reset처럼 — 받은 clear(입구의 서버 비우기를 보내는 문)를 부르고 그 답으로 돌려준다. 받은 clear가 없으면 엔진처럼 호스트 나르개의 clear로
 // 간다(packages/atlas/src/coach/index.mjs reset · reset.mjs resetAccount). before는 서버 비우기 앞의 엔진 걸음이다 — 올리는 길은 새 길의
 // 대기열을 올린다. 문이 막거나 서버가 실패하면 그 실패를 결과 코드로 돌려준다.
@@ -442,56 +406,25 @@ const engineReset =
     return { ok: true, path, revision: answer.revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
   };
 
-test('올리기를 못 하면 아무것도 지우지 않는다 — 옛 대기열을 못 올리면 엔진 비우기를 부르지 않고, 새 길 올리기에서 멈추면 아무것도 적지 않는다', async () => {
+test('올리기를 못 하면 아무것도 지우지 않는다 — 엔진 비우기가 대기열 올리기에서 멈추면 아무것도 적지 않고, 이 기기의 몫을 적을 저장소가 없으면 엔진 비우기를 부르지 않는다', async () => {
   const storage = filledStorage();
   const line = accountLine();
-  const { opened, load } = fakeLoader();
-  const stuck = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: { flush: async () => false } });
-  assert.deepEqual(await stuck.clearPractice(), { ok: false, path: 'upload', step: 'upload', code: 'UNSENT', known: true });
-  assert.deepEqual(opened.flatMap(made => made.resets), [], '엔진 비우기를 부르지 않았다');
-  assert.equal(markOf(storage), null, '표지를 적지 않았다');
-  const thrown = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: { flush: async () => { throw Error('NETWORK'); } } });
-  assert.equal((await thrown.clearPractice()).code, 'UNSENT');
-  // 새 길의 대기열은 엔진 reset이 서버 비우기 앞에서 올린다 — 거기서 멈추면 서버에 닿지 않은 것이 분명하다.
+  // 대기열은 엔진 reset이 서버 비우기 앞에서 올린다 — 거기서 멈추면 서버에 닿지 않은 것이 분명하다.
   const upload = fakeLoader(() => ({ ok: false, path: 'upload', step: 'upload', code: 'UNSENT', known: true }));
-  const newPath = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: upload.load, health: recorder(), oldEngine: oldEngine(storage) });
-  assert.deepEqual(await newPath.clearPractice(), { ok: false, path: 'upload', step: 'upload', code: 'UNSENT', known: true });
+  const stuck = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: upload.load, health: recorder() });
+  assert.deepEqual(await stuck.clearPractice(), { ok: false, path: 'upload', step: 'upload', code: 'UNSENT', known: true });
   assert.equal(upload.opened[0].resets.length, 1);
   assert.equal(markOf(storage), null, '서버에 닿지 않았으니 표지를 적지 않는다');
   assert.equal(storage.getItem(ownKeys(A_ID, 1).presentation), '{"support":"step"}', '아무것도 쓸지 않았다');
   assert.equal(storage.getItem(engineKeys(A_ID, 1)[0]), 'engine');
-  // 이 기기의 몫을 적을 저장소가 없으면 서버를 비우지 않는다. 스위치 답도 적지 못해 지금 판으로 열린다(스위치 먼저 묻기 — §6 「1단계 켜기」 4).
+  // 이 기기의 몫을 적을 저장소가 없으면 서버를 비우지 않는다.
   const bare = fakeLoader();
   const noStore = createAtlasNext({ owner: A_ID, storage: null, trail: line.trail, load: bare.load, health: recorder() });
-  assert.deepEqual(await noStore.clearPractice(), { ok: false, path: 'old', code: 'NOT_NEXT', known: true });
+  assert.deepEqual(await noStore.clearPractice(), { ok: false, path: 'upload', code: 'MARK_FAILED', known: true });
   assert.deepEqual(bare.opened.flatMap(made => made.resets), [], '엔진 비우기를 부르지 않았다');
+  assert.deepEqual(line.clears, [], '서버를 비우지 않았다');
   stuck.dispose();
-  thrown.dispose();
-  newPath.dispose();
   noStore.dispose();
-});
-
-test('옛 대기열은 코치를 연 뒤 엔진 비우기 바로 전에 올린다 — 서버 비우기와의 틈을 줄인다(4-5 Opus 대체 설계 검토 F1)', async () => {
-  const storage = filledStorage();
-  const line = accountLine();
-  const { opened, load } = fakeLoader();
-  const seen = [];
-  const next = createAtlasNext({
-    owner: A_ID,
-    storage,
-    trail: line.trail,
-    load,
-    health: recorder(),
-    oldEngine: {
-      flush: async () => {
-        seen.push([opened.length, markOf(storage), opened.flatMap(made => made.resets).length]);
-        return true;
-      },
-    },
-  });
-  assert.equal((await next.clearPractice()).ok, true);
-  assert.deepEqual(seen, [[1, null, 0]], '코치를 연 뒤, 엔진 비우기를 부르기 전에 한 번 올렸다(표지는 적지 않는다)');
-  next.dispose();
 });
 
 test('늦게 끝난 비우기는 그사이 다른 탭이 적은 더 새 판의 「새 길 간 적 있음」 표지를 내리지 않는다(4-5 코드 다시 검수 GPT -c GA2)', async () => {
@@ -506,7 +439,7 @@ test('늦게 끝난 비우기는 그사이 다른 탭이 적은 더 새 판의 �
     await held;
     return CLEARED(2);
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: { flush: async () => true } });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   const done = next.clearPractice();
   await until(() => opened.some(made => made.resets.length));
   storage.setItem(NEXT_MARK + A_ID, JSON.stringify({ went: true, path: 'upload', revision: 3 }));
@@ -518,7 +451,7 @@ test('늦게 끝난 비우기는 그사이 다른 탭이 적은 더 새 판의 �
 
 test('앞 비우기의 남은 걸음 표지는 새 비우기가 건드리지 않는다 — 서버에 닿지 않고 끝나도, 결과를 몰라도 그대로이고, 서버에서 끝난 새 비우기는 다음 판 견줌이 따라 한다(4-5 코드 다시 검수 GPT -c GA3)', async () => {
   const prior = { account: A_ID, path: 'upload', revision: 2, at: Date.now() - 1000, left: 'cleared' };
-  const stuck = { ok: true, path: 'upload', settled: 'cleared', guest: { ok: false, code: 'STORAGE_FAILED', dropped: 0, legacy: 'kept' } };
+  const stuck = stuckStep;
   // 첫 확인에서 멈췄다(UNSENT_SKIPPED) — 서버에 닿지 않았다.
   const s1 = filledStorage();
   s1.setItem(CLEARING_MARK + A_ID, JSON.stringify(prior));
@@ -556,36 +489,25 @@ test('앞 비우기의 남은 걸음 표지는 새 비우기가 건드리지 않
   n2.dispose();
 });
 
-test('지금 보낼 수 없는 옛 사건 — 옛 대기열의 몫을 엔진 reset에 넘겨 새 길의 몫과 한 번에 알리고(UNSENT_SKIPPED) 아무것도 적지 않는다. 학생이 그 수를 확인하면 다시 불러 비운다(4-5 Opus 대체 설계 검토 F4)', async () => {
+test('지금 보낼 수 없는 기록 — 엔진 비우기가 그 수를 알리면(UNSENT_SKIPPED) 그대로 돌려주고 아무것도 적지 않는다. 학생이 그 수를 확인하면 다시 불러 비운다(4-5 대체 설계 검토 F4)', async () => {
   const storage = filledStorage();
   const line = accountLine();
-  const { opened, load } = fakeLoader(given => {
-    const skipped = 1 + (given.skippedElsewhere ?? 0);
-    return (given.allowSkipped ?? 0) >= skipped
+  const { opened, load } = fakeLoader(given =>
+    (given.allowSkipped ?? 0) >= 4
       ? CLEARED()
-      : { ok: false, path: 'upload', step: 'upload', code: 'UNSENT_SKIPPED', skipped, known: true };
-  });
-  const next = createAtlasNext({
-    owner: A_ID,
-    storage,
-    trail: line.trail,
-    load,
-    health: recorder(),
-    oldEngine: { flush: async () => ({ ok: false, code: 'UNSENT_SKIPPED', skipped: 3 }) },
-  });
+      : { ok: false, path: 'upload', step: 'upload', code: 'UNSENT_SKIPPED', skipped: 4, known: true },
+  );
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.deepEqual(await next.clearPractice(), { ok: false, path: 'upload', step: 'upload', code: 'UNSENT_SKIPPED', skipped: 4, known: true });
   assert.equal(markOf(storage), null, '서버에 닿지 않았으니 표지를 적지 않는다');
   assert.equal((await next.clearPractice({ allowSkipped: 4 })).ok, true, '확인한 수까지 비운다');
-  assert.deepEqual(
-    opened.flatMap(made => made.resets.map(given => [given.allowSkipped, given.skippedElsewhere])),
-    [[0, 3], [4, 3]],
-  );
+  assert.deepEqual(opened.flatMap(made => made.resets.map(given => given.allowSkipped)), [0, 4]);
   next.dispose();
 });
 
-test('남은 걸음은 뒤에서 한다 — 판 정하기는 손님 저장소의 걸음을 기다리지 않고, 옛 엔진 문에 임대를 기다리지 말라고(wait 0) 넘긴다. 그사이 새 비우기가 표지를 바꿨으면 덮지 않는다(4-5 Opus 대체 설계 검토 F7 · 설계 주인 11-18)', { timeout: 20_000 }, async () => {
+test('남은 걸음은 뒤에서 한다 — 판 정하기는 손님 저장소의 걸음을 기다리지 않는다. 그사이 새 비우기가 표지를 바꿨으면 덮지 않는다(4-5 대체 설계 검토 F7 · 설계 주인 11-18)', { timeout: 20_000 }, async () => {
   const storage = filledStorage();
-  storage.setItem(CLEARING_MARK + A_ID, JSON.stringify({ account: A_ID, path: 'upload', revision: 2, at: Date.now(), left: 'legacy' }));
+  storage.setItem(CLEARING_MARK + A_ID, JSON.stringify({ account: A_ID, path: 'upload', revision: 2, at: Date.now(), left: 'cleared' }));
   const line = accountLine({ revision: 2 });
   let release;
   const held = new Promise(resolve => {
@@ -598,28 +520,12 @@ test('남은 걸음은 뒤에서 한다 — 판 정하기는 손님 저장소의
     seen.push(given);
     await held;
     finished = true;
-    return { ok: true, path: 'upload', settled: given.settle, guest: { ok: true, dropped: 0, legacy: 'cleared' } };
+    return { ok: true, path: 'upload', settled: given.settle, guest: { ok: true, dropped: 0, legacy: 'none' } };
   });
-  const waits = [];
-  const next = createAtlasNext({
-    owner: A_ID,
-    storage,
-    trail: line.trail,
-    load,
-    health: recorder(),
-    oldEngine: {
-      flush: async () => true,
-      clear: async options => {
-        waits.push(options?.wait ?? null);
-        return 'cleared';
-      },
-    },
-  });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.ok(await next.practiceCoach(POOL), '남은 걸음을 기다리지 않고 코치를 낸다');
   await until(() => seen.length === 1);
-  assert.equal(markOf(storage)?.left, 'legacy', '남은 걸음이 아직 돈다');
-  await seen[0].legacy.clear({});
-  assert.deepEqual(waits, [0], '옛 쓰기 임대를 기다리지 않는다');
+  assert.equal(markOf(storage)?.left, 'cleared', '남은 걸음이 아직 돈다');
   // 도는 사이 다른 탭이 더 새 비우기의 남은 걸음 표지를 적었다 — 앞 걸음의 결과로 지우지 않는다.
   const fresh = { account: A_ID, path: 'upload', revision: 3, at: Date.now(), left: 'cleared' };
   storage.setItem(CLEARING_MARK + A_ID, JSON.stringify(fresh));
@@ -628,6 +534,23 @@ test('남은 걸음은 뒤에서 한다 — 판 정하기는 손님 저장소의
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(markOf(storage), fresh);
   next.dispose();
+});
+
+test("전에 적힌 '옛 손님 로그 남음' 표지(left 'legacy')는 엔진 걸음이 할 일 없이 끝나며 거둔다 — 올리는 계정 · 로그아웃한 기기의 손님 입구", { timeout: 60_000 }, async () => {
+  for (const owner of [A_ID, 'guest']) {
+    const h = harness();
+    const storage = memoryStorage([[CLEARING_MARK + A_ID, JSON.stringify({ account: A_ID, path: 'upload', revision: 1, at: 5, left: 'legacy' })]]);
+    const next = createAtlasNext({
+      owner,
+      storage,
+      trail: owner === 'guest' ? null : rehearsalTrail({ fetcher: h.fetcher }),
+      load: h.load,
+      health: recorder(),
+    });
+    assert.ok(await next.practiceCoach(READING));
+    await until(() => markOf(storage) === null);
+    next.dispose();
+  }
 });
 
 test('로그아웃한 기기의 손님 입구도 남은 걸음 표지가 있는 계정의 걸음을 뒤에서 마저 한다 — 이 기기가 아직 따라 하지 않은 비우기는 그 계정이 돌아오면 판 견줌이 맞춘다(4-5 Opus 대체 설계 검토 F7 · 설계 주인 11-18)', { timeout: 20_000 }, async () => {
@@ -660,7 +583,7 @@ test('결과를 모르는 비우기 — 아무것도 적지 않고 「지금은 
   const { opened, load } = fakeLoader(given =>
     given.settle ? settled : { ok: false, path: 'upload', step: 'clear', code: 'NETWORK', known: false },
   );
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: oldEngine(storage) });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.deepEqual(await next.clearPractice(), { ok: false, path: 'upload', step: 'clear', code: 'NETWORK', known: false });
   assert.equal(markOf(storage), null, '결과를 모르는 비우기를 따로 적지 않는다');
   assert.equal(clearedOf(storage), null, '마지막 비우기를 못 읽어 물은 판을 올리지 않았다');
@@ -734,7 +657,7 @@ test('서버가 받지 않은 비우기(409) — 아무것도 적지 않고 판�
   assert.deepEqual(
     third.opened.flatMap(made => made.resets.map(given => [made.options.host.revision, given.settle ?? null])),
     [[1, null], [2, 'cleared']],
-    '손님 저장소의 걸음(넷째 걸음과 4b)은 곧바로 새 판의 코치로 마저 한다',
+    '손님 저장소의 걸음은 곧바로 새 판의 코치로 마저 한다',
   );
   n1.dispose();
   n2.dispose();
@@ -791,100 +714,49 @@ test('판 견줌 — 계정 판이 마지막으로 물은 판보다 오를 때�
   next.dispose();
 });
 
-test('옛 손님 로그 남음 — 4b를 다른 창이 쥐었으면 표지에 남은 걸음을 적고 곧바로 다시 정해 4b만 마저 한다. 그래도 안 되면 「일부만 비움」', async () => {
+test('손님 저장소의 걸음 남음 — 그 걸음이 안 됐으면 표지에 적고 곧바로 다시 정해 새 판의 코치로 마저 한다. 그래도 안 되면 「일부만 비움」이고 다음 다시 정하기가 또 한다', async () => {
   const storage = filledStorage();
   const line = accountLine();
-  const busyGuest = { ok: true, dropped: 2, legacy: 'busy' };
-  let second = 'cleared';
-  const { opened, load } = fakeLoader(given =>
-    given.settle
-      ? { ok: true, path: 'upload', settled: given.settle, guest: { ok: true, dropped: 0, legacy: second } }
-      : CLEARED(2, busyGuest),
-  );
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: oldEngine(storage) });
+  const { opened, load } = fakeLoader(given => (given.settle ? settled : CLEARED(2, STUCK)));
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   await next.practiceCoach(POOL);
   line.revision = 2;
   assert.deepEqual(await next.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: false });
   assert.deepEqual(
     opened.flatMap(made => made.resets.map(given => [made.options.host.revision, given.settle ?? null])),
-    [[1, null], [2, 'legacy']],
-    '넷째 걸음은 이미 했다 — 4b만(옮긴 사건을 다시 지우지 않는다)',
+    [[1, null], [2, 'cleared']],
   );
   assert.equal(markOf(storage), null);
   next.dispose();
-  // 또 바쁘면 표지(새 판 · 옛 손님 로그 남음)를 남기고 「일부만 비움」 — 다음 다시 정하기가 또 한다.
+  // 또 안 되면 표지(새 판 · 손님 저장소의 걸음 남음)를 남기고 「일부만 비움」 — 다음 다시 정하기가 또 한다.
   const s2 = filledStorage();
   const l2 = accountLine();
-  second = 'busy';
-  const n2 = createAtlasNext({ owner: A_ID, storage: s2, trail: l2.trail, load: fakeLoader(given =>
-    given.settle ? { ok: true, path: 'upload', settled: given.settle, guest: { ok: true, dropped: 0, legacy: second } } : CLEARED(2, busyGuest),
-  ).load, health: recorder() });
+  let second = stuckStep;
+  const n2 = createAtlasNext({ owner: A_ID, storage: s2, trail: l2.trail, load: fakeLoader(given => (given.settle ? second : CLEARED(2, STUCK))).load, health: recorder() });
   await n2.practiceCoach(POOL);
   l2.revision = 2;
   assert.deepEqual(await n2.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: true });
-  assert.deepEqual([markOf(s2).revision, markOf(s2).left], [2, 'legacy']);
-  second = 'cleared';
+  assert.deepEqual([markOf(s2).revision, markOf(s2).left], [2, 'cleared']);
+  second = settled;
   n2.redecide();
   assert.ok(await n2.practiceCoach(POOL));
   await until(() => markOf(s2) === null); // 다음 다시 정하기가 뒤에서 마저 하고 표지를 지운다(F7)
   n2.dispose();
-  // 넷째 걸음이 안 됐으면(손님 저장소를 못 엶) 넷째 걸음과 4b를 다시 한다.
-  const s3 = filledStorage();
-  const l3 = accountLine();
-  const third = fakeLoader(given => (given.settle ? settled : CLEARED(2, { ok: false, code: 'STORAGE_FAILED', dropped: 0, legacy: 'kept' })));
-  const n3 = createAtlasNext({ owner: A_ID, storage: s3, trail: l3.trail, load: third.load, health: recorder() });
-  await n3.practiceCoach(POOL);
-  l3.revision = 2;
-  assert.equal((await n3.clearPractice()).partial, false);
-  assert.deepEqual(
-    third.opened.flatMap(made => made.resets.map(given => given.settle ?? null)),
-    [null, 'cleared'],
-  );
-  n3.dispose();
 });
 
-test('옛 엔진의 비우는 문에 옛 로그 읽개를 함께 넘긴다 — 4b의 다시 판단이 쓰기 임대를 쥔 채 이 읽개로 이 기기의 옛 손님 로그를 읽는다(4-5 코드 검수 GPT GA1)', async () => {
-  const storage = filledStorage();
-  storage.setItem(LEGACY_KEY, JSON.stringify({ version: 1, epoch: 'e-read', events: [{ id: 'old-1' }] }));
-  const line = accountLine();
-  const seen = [];
-  const old = {
-    flush: async () => ({ ok: true }),
-    clear: async options => {
-      seen.push(options);
-      return 'kept';
-    },
-  };
-  const { load } = fakeLoader(async given => {
-    const outcome = await given.legacy.clear({ check: () => false });
-    return CLEARED(2, { ok: true, dropped: 0, legacy: outcome === 'kept' ? 'kept' : 'cleared' });
-  });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: old });
-  await next.practiceCoach(POOL);
-  line.revision = 2;
-  assert.equal((await next.clearPractice()).ok, true);
-  assert.equal(seen.length, 1);
-  assert.equal(typeof seen[0].check, 'function', '엔진이 준 판단을 그대로 넘긴다');
-  assert.equal(typeof seen[0].read, 'function', '옛 로그 읽개를 함께 넘긴다');
-  assert.deepEqual([seen[0].read()?.epoch, seen[0].read()?.log.map(event => event.id)], ['e-read', ['old-1']], '이 기기의 옛 손님 로그를 읽는다');
-  next.dispose();
-});
-
-test('기기 길 계정 — 같은 길 하나다: 서버 비우기는 입구가 그 판의 나르개로 주고, 옛 대기열은 올리지 않으며, 본인 값은 local: 구역으로 옮긴다', async () => {
+test('기기 길 계정 — 같은 길 하나다: 서버 비우기는 입구가 그 판의 나르개로 주고, 본인 값은 local: 구역으로 옮긴다', async () => {
   const storage = filledStorage();
   const line = accountLine({ enabled: false });
-  const old = oldEngine(storage);
   const { opened, load } = fakeLoader(async given => {
     const answer = await given.clear();
     return { ok: true, path: 'device', revision: answer.revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: old });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   const coach = await next.practiceCoach(POOL);
   assert.equal(coach.options.host.guest, true, '기기 길');
   const done = await next.clearPractice();
   assert.deepEqual(done, { ok: true, path: 'device', revision: 2, partial: false });
   assert.deepEqual(line.clears, [1], '그 판의 나르개로 비웠다');
-  assert.equal(old.flushed, 0, '기기 길은 올리지 않는다');
   assert.equal(typeof opened[0].resets[0].clear, 'function');
   assertSettled(storage, { path: 'device' });
   next.dispose();
@@ -907,9 +779,9 @@ test('기기 길 계정 — 같은 길 하나다: 서버 비우기는 입구가 
   n2.dispose();
 });
 
-// 기기 길로 시작한 비우기가 제 계정 읽기에서 같은 판의 올리는 길이 열린 것을 보면 기기 길로 비우지 않고 다시 정한다 — 올리는 길이면 옛 대기열을
-// 확인하고 보내지 못한 기록을 알려야 한다(5-3 ② i 검수 GJ919 · 같은 종류 훑기 셋째 (마)).
-test('기기 길 비우기 직전의 계정 읽기가 같은 판의 올리는 길이 열린 것을 보면 비우지 않고 다시 정한다 — 옛 대기열 확인을 건너뛰지 않는다(i 검수 GJ919)', async () => {
+// 기기 길로 시작한 비우기가 제 계정 읽기에서 같은 판의 올리는 길이 열린 것을 보면 기기 길로 비우지 않고 다시 정한다 — 올리는 길이면 대기열을
+// 올리고 보내지 못한 기록을 알려야 한다(5-3 ② i 검수 GJ919 · 같은 종류 훑기 셋째 (마)).
+test('기기 길 비우기 직전의 계정 읽기가 같은 판의 올리는 길이 열린 것을 보면 비우지 않고 다시 정한다 — 대기열 올리기를 건너뛰지 않는다(i 검수 GJ919)', async () => {
   const line = accountLine({ enabled: false });
   let reads = 0;
   let openAfter = Infinity;
@@ -934,31 +806,28 @@ test('기기 길 비우기 직전의 계정 읽기가 같은 판의 올리는 �
   }
 });
 
-// 올리는 길 비우기가 옛 대기열을 올리는 사이 판을 다시 정했으면(다른 기기의 비우기로 받기가 409를 받아 무름 등) 이 판으로 비우지 않고
-// PLAN_CHANGED로 돌려준다. 그대로 가면 엔진 reset이 닫힌 코치에서 던져 「결과 모름」으로 마지막 비우기 견줌에 들었다(같은 종류 훑기 넷째 ③).
-test('올리는 길 비우기는 옛 대기열을 올린 뒤 세대를 다시 본다 — 그사이 판을 다시 정했으면 비우지 않고 PLAN_CHANGED다(같은 종류 훑기 넷째 ③)', async () => {
+// 올리는 길 비우기가 대기열을 올리는 사이 판을 다시 정했으면(다른 기기의 비우기로 받기가 409를 받아 무름 등) 이 판으로 비우지 않고
+// PLAN_CHANGED로 돌려준다(같은 종류 훑기 넷째 ③).
+test('올리는 길 비우기는 대기열을 올린 뒤 세대를 다시 본다 — 그사이 판을 다시 정했으면 비우지 않고 PLAN_CHANGED다(같은 종류 훑기 넷째 ③)', async () => {
   const line = accountLine();
-  const { opened, load } = fakeLoader();
   let release;
-  const flushing = new Promise(resolve => {
+  const uploading = new Promise(resolve => {
     release = resolve;
   });
-  let flushes = 0;
-  const oldEngine = {
-    flush: async () => {
-      flushes += 1;
-      await flushing;
-      return true;
-    },
-  };
-  const next = createAtlasNext({ owner: A_ID, storage: filledStorage(), trail: line.trail, load, health: recorder(), oldEngine });
+  let reached = false;
+  const { load } = fakeLoader(
+    engineReset(async () => {
+      reached = true;
+      await uploading;
+    }),
+  );
+  const next = createAtlasNext({ owner: A_ID, storage: filledStorage(), trail: line.trail, load, health: recorder() });
   try {
     const clearing = next.clearPractice();
-    await until(() => flushes === 1);
-    next.redecide(); // 옛 대기열을 올리는 사이 판을 다시 정했다
+    await until(() => reached);
+    next.redecide(); // 대기열을 올리는 사이 판을 다시 정했다
     release();
-    assert.deepEqual(await clearing, { ok: false, path: 'upload', step: 'upload', code: 'PLAN_CHANGED', known: true });
-    assert.deepEqual(opened.flatMap(made => made.resets), [], '엔진 비우기를 부르지 않았다');
+    assert.deepEqual(await clearing, { ok: false, path: 'upload', step: 'clear', code: 'PLAN_CHANGED', known: true });
     assert.deepEqual(line.clears, [], '서버를 비우지 않았다');
   } finally {
     next.dispose();
@@ -1003,13 +872,12 @@ test('기기 길 비우기는 코치 준비를 기다린 뒤 계정을 다시 �
 });
 
 // 두 탭 — 기기 길 비우기의 계정 읽기가 늦게 오는 사이 다른 탭이 같은 판의 올리는 길을 더 늦게 확인하면(길 표 · 표지), 늦게 온 닫힌 줄로 서버를
-// 비우지 않는다(k 검수 M1131 · 설계 주인 11-30 23시 10분 6-1). 기기 길 비우기는 옛 대기열을 올리지 않는다. 비운 뒤 옛 호스트가 그 답을 올려도 서버가
-// 판 울타리로 받지 않아(409) 비운 판에 섞이지 않는다 — 장면은 비우기가 PLAN_CHANGED로 멈추는 것을 본다(설계 주인 12-01 0시 10분). 기기 길 비우기의 줄 읽기는 확인
+// 비우지 않는다(k 검수 M1131 · 설계 주인 11-30 23시 10분 6-1). 기기 길 비우기의 줄 읽기는 확인
 // 읽기의 문을 지나고(door — 이 읽기가 더 늦게 떠나 길 표지의 문을 밟다 진다), 서버를 비우기 바로 앞에서 끝 그물을 읽는다(net — 읽기의 때가
 // 그대로라 문은 지나고 끝 그물이 길 표를 본다). 다른 탭의 확인은 그 읽기가 떠난 뒤 · 온 앞에 둔다 — 떠난 때를 답이 온 뒤에 재면 그 읽기가
 // 다른 탭의 더 늦은 확인을 이겨 표를 기기 길로 덮고 서버를 비웠다(변형 줄 · l 변형에서 같은 밀리초라 살아남음).
 for (const way of ['door', 'net'])
-  test(`두 탭 — 기기 길 비우기의 계정 읽기가 늦는 사이 다른 탭이 같은 판의 올리는 길을 더 늦게 확인하면 늦게 온 닫힌 줄로 서버를 비우지 않는다: 옛 대기열의 답이 남은 채 비우지 않는다 · ${way}(k 검수 M1131 · 설계 주인 11-30 23시 10분 6-1)`, async () => {
+  test(`두 탭 — 기기 길 비우기의 계정 읽기가 늦는 사이 다른 탭이 같은 판의 올리는 길을 더 늦게 확인하면 늦게 온 닫힌 줄로 서버를 비우지 않는다 · ${way}(k 검수 M1131 · 설계 주인 11-30 23시 10분 6-1)`, async () => {
     let clock = Date.parse('2026-11-30T23:30:00+09:00');
     const storage = filledStorage();
     const line = accountLine({ learningSync: false }); // 쓰기 문이 닫힌 판 1 — A는 기기 길
@@ -1024,16 +892,8 @@ for (const way of ['door', 'net'])
         held = () => resolve(got);
       });
     };
-    const queue = { answers: 2, flushes: 0 }; // 옛 대기열 — 쓰기 문이 닫혀 있던 동안의 옛 답 둘
-    const oldEngine = {
-      flush: async () => {
-        queue.flushes += 1;
-        queue.answers = 0;
-        return true;
-      },
-    };
     const a = fakeLoader(engineReset()); // 서버 비우기는 엔진 reset이 부르는 입구의 문이 보낸다(설계 주인 12-01 12시 40분)
-    const tabA = createAtlasNext({ owner: A_ID, storage, trail: trailA, load: a.load, health: recorder(), oldEngine, now: () => clock, mono: () => clock });
+    const tabA = createAtlasNext({ owner: A_ID, storage, trail: trailA, load: a.load, health: recorder(), now: () => clock });
     try {
       assert.equal((await tabA.practiceCoach(POOL))?.options.host.guest, true, 'A는 기기 길');
       if (way === 'door') clock += 500; // 비우기의 읽기가 A가 앞서 확인한 읽기보다 늦게 떠난다
@@ -1048,7 +908,6 @@ for (const way of ['door', 'net'])
       held(); // A의 앞선 읽기(닫힘)가 이제 온다
       assert.deepEqual(await clearing, { ok: false, path: 'device', step: 'clear', code: 'PLAN_CHANGED', known: true });
       assert.deepEqual(line.clears, [], '늦게 온 닫힌 줄로 서버를 비우지 않는다');
-      assert.deepEqual([queue.answers, queue.flushes], [2, 0], '옛 대기열의 답은 대기열에 그대로다 — 서버를 비우지 않아 비운 판에 섞일 일이 없다');
     } finally {
       tabA.dispose();
     }
@@ -1065,7 +924,6 @@ test('기기 길로 비운 뒤 적는 표지는 다른 탭이 이미 확인한 �
     const clock = Date.parse('2026-12-02T09:00:00+09:00');
     const storage = filledStorage();
     const line = accountLine({ enabled: false });
-    const old = oldEngine(storage);
     let hold = null;
     const trail = async () => {
       if (hold && line.clears.length) {
@@ -1084,7 +942,7 @@ test('기기 길로 비운 뒤 적는 표지는 다른 탭이 이미 확인한 �
       if (when === 'cleared') other(); // 서버가 비운 직후 — 입구가 비운 뒤의 표지를 적기 전
       return { ok: true, path: 'device', revision: answer.revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
     });
-    const next = createAtlasNext({ owner: A_ID, storage, trail, load, health: recorder(), oldEngine: old, now: () => clock, mono: () => clock });
+    const next = createAtlasNext({ owner: A_ID, storage, trail, load, health: recorder(), now: () => clock });
     try {
       assert.equal((await next.practiceCoach(POOL))?.options.host.guest, true, `${when}: 기기 길`);
       let release = () => {};
@@ -1126,7 +984,7 @@ test('본인 값 옮기기는 앞 판 값을 읽은 뒤 쓰기 바로 앞에서 
     }
     return value;
   };
-  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher: h.fetcher }), load: h.load, health: recorder(), oldEngine: oldEngine(storage) });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: rehearsalTrail({ fetcher: h.fetcher }), load: h.load, health: recorder() });
   try {
     const coach = await next.practiceCoach(READING);
     assert.ok(coach, '새 길(올리는 길)');
@@ -1151,7 +1009,7 @@ test('비운 뒤 「새 길 간 적 있음」 표지는 새 판을 가리킨다 
       const revision = given.clear ? (await given.clear()).revision : 2;
       return { ok: true, path, revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
     });
-    const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: oldEngine(storage) });
+    const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
     await next.practiceCoach(POOL);
     assert.equal((await next.clearPractice()).ok, true, path);
     assert.deepEqual(JSON.parse(storage.getItem(NEXT_MARK + A_ID)), { went: true, path, revision: 2 }, `${path} — 표지가 새 판이다`);
@@ -1164,20 +1022,17 @@ test('비운 뒤 「새 길 간 적 있음」 표지는 새 판을 가리킨다 
   }
 });
 
-test('새 길이 아니면(스위치 꺼짐) 엔진 비우기를 하지 않는다 · 겹쳐 누르면 도는 비우기를 그대로 준다', async () => {
-  const off = createAtlasNext({
-    owner: A_ID,
-    // 꺼짐은 스위치 표로 읽는다 — 꺼짐 답을 받은 기기는 표와 표지가 함께 꺼짐이다(설계 주인 11-30 08시 반).
-    storage: memoryStorage([
-      [`synk.atlas.next.${A_ID}`, '{"off":true}'],
-      [SWITCH_MARK + A_ID, '{"on":false}'],
-    ]),
-    trail: accountLine().trail,
-    load: fakeLoader().load,
-    health: recorder(),
-  });
-  assert.deepEqual(await off.clearPractice(), { ok: false, path: 'old', code: 'NOT_NEXT', known: true });
-  off.dispose();
+test('판을 못 정하면 엔진 비우기를 하지 않고 그 까닭을 돌려준다 · 겹쳐 누르면 도는 비우기를 그대로 준다', async () => {
+  for (const [code, trail] of [
+    ['NETWORK', offlineTrail],
+    ['NO_TRAIL', null],
+  ]) {
+    const { opened, load } = fakeLoader();
+    const unread = createAtlasNext({ owner: A_ID, storage: memoryStorage(), trail, load, health: recorder() });
+    assert.deepEqual(await unread.clearPractice(), { ok: false, path: 'unavailable', code, known: true });
+    assert.deepEqual(opened, [], '코치를 열지 않았다');
+    unread.dispose();
+  }
   const storage = filledStorage();
   const line = accountLine();
   let release;
@@ -1245,43 +1100,41 @@ function heldTrail(line) {
     held: () => gate != null,
   };
 }
-const flushed = { flush: async () => true };
 
 test('늦게 끝난 앞 비우기는 그사이 다른 탭이 마친 뒤 비우기의 남은 걸음 표지를 지우지도 덮지도 않는다 — 다음 오프라인 시작은 뒤 비우기의 판을 연다(4-5 끝 판 GPT GC2)', async () => {
-  // 이 기기의 옛 손님 로그는 다른 창이 쥐고 있다 — 4b는 어느 탭에서도 아직 못 한다.
-  const busy = { ok: true, path: 'upload', settled: 'legacy', guest: { ok: true, dropped: 0, legacy: 'busy' } };
+  // 손님 저장소를 열지 못한다 — 그 걸음은 어느 탭에서도 아직 못 한다.
   for (const [name, late] of [
     ['남은 걸음 없음', { ok: true, dropped: 0, legacy: 'none' }],
-    ['4b 남음', { ok: true, dropped: 0, legacy: 'busy' }],
+    ['손님 저장소의 걸음 남음', STUCK],
   ]) {
     const storage = filledStorage();
     const line = accountLine();
     const slow = heldTrail(line);
     // 탭 A — 서버 비우기(1 → 2) 뒤 이 기기의 몫(계정 다시 읽기)이 늦는다.
     const a = fakeLoader(given => {
-      if (given.settle) return busy;
+      if (given.settle) return stuckStep;
       line.revision = 2;
       slow.hold();
       return CLEARED(2, late);
     });
-    const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder(), oldEngine: flushed });
+    const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder() });
     const doneA = tabA.clearPractice();
     await until(() => slow.held());
-    // 탭 B — 판 2를 비우고(2 → 3) 4b가 남았다.
+    // 탭 B — 판 2를 비우고(2 → 3) 손님 저장소의 걸음이 남았다.
     const b = fakeLoader(given => {
-      if (given.settle) return busy;
+      if (given.settle) return stuckStep;
       line.revision = 3;
-      return CLEARED(3, { ok: true, dropped: 0, legacy: 'busy' });
+      return CLEARED(3, STUCK);
     });
-    const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder(), oldEngine: flushed });
+    const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder() });
     assert.deepEqual(await tabB.clearPractice(), { ok: true, path: 'upload', revision: 3, partial: true });
-    assert.deepEqual([markOf(storage)?.revision, markOf(storage)?.left], [3, 'legacy']);
+    assert.deepEqual([markOf(storage)?.revision, markOf(storage)?.left], [3, 'cleared']);
     slow.release();
     assert.equal((await doneA).ok, true);
     await new Promise(resolve => setTimeout(resolve, 50));
     assert.deepEqual(
       [markOf(storage)?.revision, markOf(storage)?.left],
-      [3, 'legacy'],
+      [3, 'cleared'],
       `${name} — 앞 비우기가 뒤 비우기의 남은 걸음 표지를 지우지도 덮지도 않았다`,
     );
     assert.equal(wentOf(storage).revision, 3);
@@ -1311,15 +1164,14 @@ test('늦게 끝난 앞 비우기의 남은 걸음은 그사이 다른 탭이 �
   const storage = filledStorage();
   const line = accountLine();
   const slow = heldTrail(line);
-  // 이 기기의 옛 손님 로그는 다른 창이 쥐고 있다 — 4b는 어느 탭에서도 아직 못 한다.
-  const busy = { ok: true, path: 'upload', settled: 'legacy', guest: { ok: true, dropped: 0, legacy: 'busy' } };
+  // 손님 저장소를 열지 못한다 — 그 걸음은 어느 탭에서도 아직 못 한다.
   const a = fakeLoader(given => {
-    if (given.settle) return busy;
+    if (given.settle) return stuckStep;
     line.revision = 2;
     slow.hold();
-    return CLEARED(2, { ok: true, dropped: 0, legacy: 'busy' }); // 4b가 남았다
+    return CLEARED(2, STUCK); // 손님 저장소의 걸음이 남았다
   });
-  const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder(), oldEngine: flushed });
+  const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder() });
   const doneA = tabA.clearPractice();
   await until(() => slow.held());
   // 탭 B — 판 2에서 새 비우기를 시작했다. 그 비우기는 올리기에서 멈춘다.
@@ -1328,22 +1180,22 @@ test('늦게 끝난 앞 비우기의 남은 걸음은 그사이 다른 탭이 �
     stop = resolve;
   });
   const b = fakeLoader(async given => {
-    if (given.settle) return busy;
+    if (given.settle) return stuckStep;
     await stopping;
     return { ok: false, path: 'upload', step: 'upload', code: 'UNSENT', known: true };
   });
-  const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder(), oldEngine: flushed });
+  const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder() });
   const doneB = tabB.clearPractice();
   await until(() => b.opened.some(made => made.resets.length));
   slow.release();
   assert.deepEqual(await doneA, { ok: true, path: 'upload', revision: 2, partial: true });
-  assert.deepEqual([markOf(storage)?.revision, markOf(storage)?.left], [2, 'legacy'], '앞 비우기가 남은 걸음을 제 표지로 적었다');
+  assert.deepEqual([markOf(storage)?.revision, markOf(storage)?.left], [2, 'cleared'], '앞 비우기가 남은 걸음을 제 표지로 적었다');
   stop();
   assert.equal((await doneB).code, 'UNSENT');
   await new Promise(resolve => setTimeout(resolve, 50));
   assert.deepEqual(
     [markOf(storage)?.revision, markOf(storage)?.left],
-    [2, 'legacy'],
+    [2, 'cleared'],
     '뒤 비우기가 서버에 닿지 않고 끝나도 앞 비우기의 남은 걸음이 그대로다',
   );
   tabA.dispose();
@@ -1358,19 +1210,18 @@ test('서버가 받지 않은 비우기는 그사이 다른 탭이 적은 표지
     refuse = resolve;
   });
   let resetting = false;
-  // 이 기기의 옛 손님 로그는 다른 창이 쥐고 있다 — 4b는 어느 탭에서도 아직 못 한다.
-  const busy = { ok: true, path: 'upload', settled: 'legacy', guest: { ok: true, dropped: 0, legacy: 'busy' } };
+  // 손님 저장소를 열지 못한다 — 그 걸음은 어느 탭에서도 아직 못 한다.
   const { load } = fakeLoader(async given => {
-    if (given.settle) return busy;
+    if (given.settle) return stuckStep;
     resetting = true;
     await refusing;
     return { ok: false, path: 'upload', step: 'clear', code: 'REVISION_CONFLICT', known: true };
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   const done = next.clearPractice();
   await until(() => resetting);
-  // 다른 탭이 같은 판을 비우고(1 → 2) 몫을 마쳤고, 4b가 남았다 — 서버도 판 2와 그 마지막 비우기를 준다(입구 다시 검수 GPT GA6).
-  const theirs = { account: A_ID, path: 'upload', revision: 2, at: Date.now() + 1, left: 'legacy' };
+  // 다른 탭이 같은 판을 비우고(1 → 2) 몫을 마쳤고, 손님 저장소의 걸음이 남았다 — 서버도 판 2와 그 마지막 비우기를 준다(입구 다시 검수 GA6).
+  const theirs = { account: A_ID, path: 'upload', revision: 2, at: Date.now() + 1, left: 'cleared' };
   storage.setItem(CLEARING_MARK + A_ID, JSON.stringify(theirs));
   storage.setItem(CLEARED_MARK + A_ID, JSON.stringify({ account: A_ID, settled: 2, asked: 2 }));
   line.revision = 2;
@@ -1399,9 +1250,9 @@ test('판 견줌으로 맞추는 사이 다른 탭이 같은 비우기의 남은
   const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: fakeLoader(given => (given.settle ? never : settled)).load, health: recorder() });
   const opening = next.practiceCoach(POOL);
   await until(() => asked);
-  // 그사이 늦게 끝난 요청이 서버를 비웠고(판 2), 다른 탭이 그 비우기를 따라 하며 넷째 걸음을 마치고 4b만 남겼다.
+  // 그사이 늦게 끝난 요청이 서버를 비웠고(판 2), 다른 탭이 그 비우기를 따라 하며 손님 저장소의 걸음을 남겼다.
   line.revision = 2;
-  const theirs = { account: A_ID, path: 'upload', revision: 2, at: Date.now(), left: 'legacy' };
+  const theirs = { account: A_ID, path: 'upload', revision: 2, at: 5, left: 'cleared' };
   storage.setItem(CLEARING_MARK + A_ID, JSON.stringify(theirs));
   answer();
   assert.equal((await opening)?.options.host.revision, 2, '비운 판(1)의 코치를 열지 않았다');
@@ -1465,7 +1316,7 @@ test('비운 뒤 「새 길 간 적 있음」은 이 기기의 몫(계정 다시
     slow.hold();
     return CLEARED(2);
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load, health: recorder(), oldEngine: flushed });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load, health: recorder() });
   const done = next.clearPractice();
   await until(() => slow.held());
   await new Promise(resolve => setTimeout(resolve, 20));
@@ -1530,7 +1381,7 @@ test('결과를 모르는 비우기 뒤의 마지막 비우기가 누르기 전�
       line.revision = 2;
       return lost;
     });
-    const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+    const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
     pressed = Date.now();
     assert.deepEqual(await next.clearPractice(), expected, name);
     assertSettled(storage);
@@ -1568,7 +1419,7 @@ test('결과를 모르는 비우기는 문이 보낸 때로 견준다 — 누른
           serverReplies.push({ ok: false, code: 'NETWORK' }); // 이 요청은 닿지 못한다(결과 모름)
         }),
       );
-      const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+      const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
       pressed = Date.now();
       assert.deepEqual(await next.clearPractice(), expected, name);
       assert.deepEqual(serverReplies, [], `${name} — 문이 서버 비우기를 한 번 보냈다`);
@@ -1626,7 +1477,7 @@ test('앞 판의 열쇠를 못 지웠으면 「일부만 비움」이고 표지�
     line.revision = 2;
     return CLEARED(2);
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.deepEqual(await next.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: true });
   assert.equal(storage.getItem(stuck), 'engine', '못 지운 열쇠가 남았다');
   assert.equal(storage.getItem(zone(`local:${A_ID}`, 1) + LEGACY_KEY), null, '나머지는 지웠다');
@@ -1644,10 +1495,8 @@ test('앞 판의 열쇠를 못 지웠으면 「일부만 비움」이고 표지�
 });
 
 test('새 비우기는 결과를 모르는 앞 비우기의 맞추기를 잃게 하지 않는다 — 서버에 닿지 않고 끝나도, 거절되어도, 결과를 몰라도 그 앞의 남은 걸음 표지는 그대로이고, 서버에서 끝난 앞 비우기는 판 견줌이 따라 한다(4-5 끝 판 Fable F3)', async () => {
-  // 첫 비우기는 서버에서 끝나고(판 2) 옛 손님 로그(4b)를 남겼다. 둘째 비우기는 서버에서 끝났지만(판 3) 이 기기는 결과를 모른다.
-  const prior = { account: A_ID, path: 'upload', revision: 2, at: Date.now() - 1000, left: 'legacy' };
-  // 이 기기의 옛 손님 로그는 다른 창이 쥐고 있다 — 4b는 남는다.
-  const busy = { ok: true, path: 'upload', settled: 'legacy', guest: { ok: true, dropped: 0, legacy: 'busy' } };
+  // 첫 비우기는 서버에서 끝나고(판 2) 손님 저장소의 걸음을 남겼다. 둘째 비우기는 서버에서 끝났지만(판 3) 이 기기는 결과를 모른다.
+  const prior = { account: A_ID, path: 'upload', revision: 2, at: Date.now() - 1000, left: 'cleared' };
   // reads: 'never'(셋째 비우기 동안 마지막 비우기를 못 읽음) · 'after'(셋째 비우기가 실패한 뒤에는 읽힌다)
   const run = async (answer, reads) => {
     const storage = filledStorage();
@@ -1660,7 +1509,7 @@ test('새 비우기는 결과를 모르는 앞 비우기의 맞추기를 잃게 
       return { ok: true, revision: 3, lastClear: { revision: 3, at: 1 } };
     };
     const loader = fakeLoader(given => {
-      if (given.settle) return busy;
+      if (given.settle) return stuckStep;
       if (reads === 'after') online = true;
       return answer;
     });
@@ -1673,7 +1522,7 @@ test('새 비우기는 결과를 모르는 앞 비우기의 맞추기를 잃게 
     online = true;
     next.redecide();
     assert.equal((await next.practiceCoach(POOL))?.options.host.revision, 3);
-    await until(() => clearedOf(storage)?.settled === 3 && markOf(storage)?.revision === 3 && markOf(storage).left === 'legacy');
+    await until(() => clearedOf(storage)?.settled === 3 && markOf(storage)?.revision === 3 && markOf(storage).left === 'cleared');
     after.followed = { left: markOf(storage).left, engine: storage.getItem(zone(A_ID, 2) + LEGACY_KEY) };
     next.dispose();
     return after;
@@ -1696,7 +1545,7 @@ test('새 비우기는 결과를 모르는 앞 비우기의 맞추기를 잃게 
   assert.equal(unknown.done.known, false);
   untouched(unknown, '결과를 모름');
   for (const out of [upload, refused, unknown])
-    assert.deepEqual(out.followed, { left: 'legacy', engine: null }, '다시 정하며 둘째 비우기를 따라 했다(판 3의 남은 걸음 — 4b만 남음)');
+    assert.deepEqual(out.followed, { left: 'cleared', engine: null }, '다시 정하며 둘째 비우기를 따라 했다(판 3의 남은 걸음)');
   // 서버가 받지 않았고 마지막 비우기는 읽혔다 — 실패 길의 판 견줌이 곧바로 둘째 비우기를 따라 한다.
   const read = await run({ ok: false, path: 'upload', step: 'clear', code: 'REVISION_CONFLICT', known: true }, 'after');
   assert.equal(read.done.code, 'REVISION_CONFLICT');
@@ -1731,7 +1580,7 @@ test('결과를 모르는 비우기를 맞추기 전에 다시 비워도 앞 비
       line.last = { revision: 2, at: 1 };
       return { ok: false, path: 'upload', step: 'clear', code: 'NETWORK', known: false };
     });
-    const doc1 = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: first.load, health: recorder(), oldEngine: flushed });
+    const doc1 = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: first.load, health: recorder() });
     assert.equal((await doc1.clearPractice()).known, false);
     doc1.dispose();
     // 새로 연다 — 계정은 읽었고(판 2) 마지막 비우기만 못 읽어, 맞추지 못한 채 판 2의 코치가 선다. 다시 비우기는 전송 대역(그 판 나르개의 clear)이
@@ -1756,7 +1605,7 @@ test('결과를 모르는 비우기를 맞추기 전에 다시 비워도 앞 비
       };
     };
     const second = fakeLoader(engineReset());
-    const doc2 = createAtlasNext({ owner: A_ID, storage, trail, load: second.load, health: recorder(), oldEngine: flushed });
+    const doc2 = createAtlasNext({ owner: A_ID, storage, trail, load: second.load, health: recorder() });
     assert.equal((await doc2.practiceCoach(POOL))?.options.host.revision, 2);
     assert.equal(storage.getItem(log(1)), 'engine-r1', '아직 맞추지 못했다');
     // 판 2에서 고른 화면 값 — 다시 비우기가 닿으면 가장 가까운 판(2)의 값을 옮겨야 한다(입구 다시 검수 GPT GA7).
@@ -1779,7 +1628,7 @@ test('결과를 모르는 비우기를 맞추기 전에 다시 비워도 앞 비
       assert.deepEqual(calls.slice(opened), ['read', 'clear', 'read'], '읽어 마친 자리는 다시 정해도 다시 걸지 않는다');
       assert.ok(
         second.opened.some(made => made.resets.some(given => given.settle === 'cleared' && given.revision === 2)),
-        '넷째 걸음과 4b를 첫 비우기가 올린 판(2)을 경계로 했다',
+        '손님 저장소의 걸음을 첫 비우기가 올린 판(2)을 경계로 했다',
       );
     } else {
       assert.deepEqual(again, { ok: true, path: 'upload', revision: 3, partial: false });
@@ -1813,7 +1662,7 @@ test('서버가 받지 않은 비우기 뒤에는 판을 다시 정한다 — �
   next.dispose();
 });
 
-test('표지가 없는 기기도 다른 기기의 비우기를 따라 한다 — 계정 판이 오르면 마지막 비우기를 읽고, 이 기기의 몫과 넷째 걸음 · 4b를 그 비우기가 올린 판을 경계로 한다(Fable 5.2 설계 검토 F3 · 설계 주인 11-19 아침)', async () => {
+test('표지가 없는 기기도 다른 기기의 비우기를 따라 한다 — 계정 판이 오르면 마지막 비우기를 읽고, 이 기기의 몫과 손님 저장소의 걸음을 그 비우기가 올린 판을 경계로 한다(Fable 5.2 설계 검토 F3 · 설계 주인 11-19 아침)', async () => {
   const storage = filledStorage([[NEXT_MARK + A_ID, JSON.stringify({ went: true, path: 'upload', revision: 1 })]]);
   const line = accountLine({ revision: 2 });
   line.lastClear = async () => ({ ok: true, revision: 2, serverTime: Date.now(), lastClear: { revision: 2, at: Date.now() - 60_000 } });
@@ -1827,7 +1676,7 @@ test('표지가 없는 기기도 다른 기기의 비우기를 따라 한다 —
   assert.deepEqual(
     opened.flatMap(made => made.resets.map(given => [made.options.host.revision, given.settle ?? null, given.revision ?? null])),
     [[2, 'cleared', 2]],
-    '넷째 걸음과 4b — 그 비우기가 올린 판을 경계로',
+    '손님 저장소의 걸음 — 그 비우기가 올린 판을 경계로',
   );
   // 다시 정해도 같은 비우기를 다시 하지 않는다.
   next.redecide();
@@ -1848,7 +1697,7 @@ test('늦게 끝난 앞 비우기는 그사이 새 판에서 적은 30일째 답
     slow.hold();
     return CLEARED(2);
   });
-  const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder(), oldEngine: flushed });
+  const tabA = createAtlasNext({ owner: A_ID, storage, trail: slow.trail, load: a.load, health: recorder() });
   const doneA = tabA.clearPractice();
   await until(() => slow.held());
   const b = fakeLoader(given => {
@@ -1856,7 +1705,7 @@ test('늦게 끝난 앞 비우기는 그사이 새 판에서 적은 30일째 답
     line.revision = 3;
     return CLEARED(3);
   });
-  const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder(), oldEngine: flushed });
+  const tabB = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: b.load, health: recorder() });
   assert.equal((await tabB.clearPractice()).ok, true);
   assert.equal(storage.getItem(`synk:world:month-answer:${A_ID}`), null, '판 3의 비우기는 앞 판의 답을 지웠다');
   const answer = JSON.stringify({ v: 1, revision: 3, day: 30 });
@@ -1886,7 +1735,7 @@ test('이 기기가 따라 한 비우기보다 앞선 판을 늦게 온 계정 �
   next.dispose();
 });
 
-test('남은 걸음 표지를 못 적으면 몫을 마친 판을 올리지 않는다 — 다음에 열 때 다시 따라 해 넷째 걸음과 4b를 한다(입구 다시 검수 GPT GB2 · GA4)', async () => {
+test('남은 걸음 표지를 못 적으면 몫을 마친 판을 올리지 않는다 — 다음에 열 때 다시 따라 해 손님 저장소의 걸음을 한다(입구 다시 검수 GPT GB2 · GA4)', async () => {
   const storage = filledStorage([[NEXT_MARK + A_ID, JSON.stringify({ went: true, path: 'upload', revision: 1 })]]);
   const put = storage.setItem;
   let full = true;
@@ -1907,7 +1756,7 @@ test('남은 걸음 표지를 못 적으면 몫을 마친 판을 올리지 않�
   await until(() => clearedOf(storage)?.settled === 2 && markOf(storage) === null);
   assert.ok(
     second.opened.some(made => made.resets.some(given => given.settle === 'cleared' && given.revision === 2)),
-    '다음에 열 때 넷째 걸음과 4b를 했다',
+    '다음에 열 때 손님 저장소의 걸음을 했다',
   );
   doc2.dispose();
 });
@@ -1962,7 +1811,6 @@ test('본인 값을 못 옮기면 몫을 마친 판을 올리지 않는다 — �
       return CLEARED(2);
     }).load,
     health: recorder(),
-    oldEngine: flushed,
   });
   assert.deepEqual(await pressed.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: true });
   assert.equal(clearedOf(pressedAt)?.settled ?? 0, 0, '누른 비우기도 올리지 않았다');
@@ -1992,7 +1840,7 @@ test('올리는 길 비우기 — 엔진 reset이 새 길 대기열을 올리는
       await uploading; // 새 길의 대기열을 올리는 중
     }),
   );
-  const tabA = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: a.load, health: recorder(), now: () => clock, mono: () => clock });
+  const tabA = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load: a.load, health: recorder(), now: () => clock });
   try {
     const coach = await tabA.practiceCoach(POOL);
     assert.equal(typeof coach?.options.host.transport?.get, 'function', 'A는 올리는 길');
@@ -2304,7 +2152,7 @@ test('결과를 모르는 비우기를 마지막 비우기로 맞출 때 남은 
     line.revision = 2;
     return { ok: false, path: 'upload', step: 'clear', code: 'NETWORK', known: false };
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.deepEqual(await next.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: true });
   assert.equal(clearedOf(storage)?.settled ?? 0, 0, '두 수를 올리지 않았다');
   next.dispose();
@@ -2339,7 +2187,7 @@ test('누른 비우기의 몫이 처음에 막혀도 같은 요청 안의 다시
     line.revision = 2;
     return CLEARED(2);
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: flushed });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.deepEqual(await next.clearPractice(), { ok: true, path: 'upload', revision: 2, partial: false });
   assert.equal(storage.getItem(target), '{"v":1}', '같은 요청 안의 다시 정하기가 옮겼다');
   assert.equal(clearedOf(storage)?.settled, 2);
@@ -2404,7 +2252,7 @@ test('비우며 「새 길 간 적 있음」을 처음에 못 적어도(저장�
     const answer = await given.clear();
     return { ok: true, path: 'device', revision: answer.revision, guest: { ok: true, dropped: 0, legacy: 'none' } };
   });
-  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder(), oldEngine: oldEngine(storage) });
+  const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
   assert.ok(await next.practiceCoach(POOL));
   full = true;
   assert.deepEqual(await next.clearPractice(), { ok: true, path: 'device', revision: 2, partial: false });
@@ -2441,7 +2289,7 @@ test('다른 기기의 비우기를 따라 할 때 「새 길 간 적 있음」�
   reopened.dispose();
 });
 
-test('「새 길 간 적 있음」이 비운 판에 남았으면 오프라인 시작은 그 판을 열지 않고 곧바로 지금 판이다 — 세 번 다시 정하다 PATH_CHANGING으로 끝나지 않는다(입구 다시 검수 -c GPT GA2)', async () => {
+test('「새 길 간 적 있음」이 비운 판에 남았으면 오프라인 시작은 그 판을 열지 않고 곧바로 못 연다 — 세 번 다시 정하다 PATH_CHANGING으로 끝나지 않는다(입구 다시 검수 -c GPT GA2)', async () => {
   for (const extra of [
     [[CLEARED_MARK + A_ID, JSON.stringify({ account: A_ID, settled: 2, asked: 2 })]],
     [[CLEARING_MARK + A_ID, JSON.stringify({ account: A_ID, path: 'device', revision: 2, at: 5, left: 'cleared' })]],
@@ -2453,14 +2301,14 @@ test('「새 길 간 적 있음」이 비운 판에 남았으면 오프라인 �
     assert.equal(await next.practiceCoach(POOL), null, '비운 판 1을 열지 않는다');
     assert.deepEqual(opened, [], '코치를 열지 않았다');
     const codes = health.notes.map(([, outcome]) => outcome?.code);
-    assert.ok(codes.includes('PATH_NETWORK'), '계정을 못 읽은 일시 실패로 지금 판');
+    assert.ok(codes.includes('PATH_NETWORK'), '계정을 못 읽은 일시 실패로 못 연다');
     assert.ok(!codes.includes('PATH_CHANGING'), '판을 거듭 다시 정하지 않는다');
     next.dispose();
   }
 });
 
 // ── 5-3 전 고침 E2 — 판 견줌과 처음인 기기의 첫 받기 ─────────────────────────────────────────────
-test('판 견줌은 새 길에 간 적 없는 기기에 「새 길 간 적 있음」을 적지 않는다 — 다른 기기에서 비운 계정을 이 기기에서 처음 열 때 첫 받기가 안 되면(한도 · 끊김 · 스위치 꺼짐) 이번은 지금 판이고, 이 기기의 몫은 그대로 마친다(5-3 전 고침 E2)', async () => {
+test('판 견줌은 새 길에 간 적 없는 기기에 「새 길 간 적 있음」을 적지 않는다 — 다른 기기에서 비운 계정을 이 기기에서 처음 열 때 첫 받기가 안 되면(한도 · 끊김 · 받기 닫힘) 이번은 못 열고, 이 기기의 몫은 그대로 마친다(5-3 전 고침 E2)', async () => {
   for (const first of [
     { ok: false, kind: 'timeout', code: 'PULL_TIMEOUT' },
     { ok: false, kind: 'offline', code: 'NETWORK' },
@@ -2490,7 +2338,8 @@ test('판 견줌은 새 길에 간 적 없는 기기에 「새 길 간 적 있�
     const next = createAtlasNext({ owner: A_ID, storage, trail: line.trail, load, health: recorder() });
     assert.equal(await next.practiceCoach(POOL), null, `${first.kind} — 요약 없는 빈 저장소로 새 길을 열지 않는다(G4)`);
     assert.equal(opened[0]?.syncs, 1, `${first.kind} — 첫 받기를 기다렸다`);
-    assert.deepEqual(wentOf(storage), first.kind === 'switch' ? { off: true } : null, `${first.kind} — 「새 길 간 적 있음」이 없다`);
+    assert.equal(wentOf(storage), null, `${first.kind} — 「새 길 간 적 있음」이 없다`);
+    assert.deepEqual(next.failure(), { code: first.code });
     assert.equal(clearedOf(storage)?.settled, 2, `${first.kind} — 이 기기의 몫(판 견줌)은 그대로 마친다`);
     next.dispose();
   }

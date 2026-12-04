@@ -226,7 +226,7 @@ test('셸이 코치를 준비하는 동안에도 입구를 먼저 그리고, 시
 const FIRST_SCOPE = '학습 기록은 이 브라우저에만 저장되고, 같은 주소에서 연 다른 SYNK 게임과 같이 써요.';
 const ACCOUNT_SCOPE = 'WORLD에서 선택한 계정의 학습 기록으로 연결해요. 기록 공유와 삭제는 WORLD 계정 설정에서 관리해요.';
 
-test('기록 안내는 실제로 연 코치로 정한다 — 기다리는 동안은 계정이라 하지 않고, 문이 null이면 옛 코치의 처음 글 · 기록 지우기, 새 길은 그 코치의 저장소, 판을 다시 정한 뒤에는 다시 연 길로 다시 그린다(4-6 끝 판 A4)', async () => {
+test('기록 안내는 실제로 연 코치로 정한다 — 기다리는 동안은 계정이라 하지 않고, 문이 null이면 옛 코치의 처음 글 · 기록 지우기, 새 길은 그 코치의 저장소, 판을 다시 정한 뒤 코치를 열지 못하면 저장 위치를 말하지 않는다(4-6 끝 판 A4)', async () => {
   const texts = { '#learning-scope': FIRST_SCOPE };
   const scope = (page) => ({ reset: page.$('#reset-learning').hidden, text: page.$('#learning-scope').textContent });
   // 셸이 코치를 준비하는 동안 입구를 먼저 그린다 — 아직 연 코치가 없다. 셸이 지금 판(null)이라고 하면 이 브라우저의 옛 코치다.
@@ -244,7 +244,7 @@ test('기록 안내는 실제로 연 코치로 정한다 — 기다리는 동안
   await settle();
   assert.deepEqual(scope(guest), { reset: true, text: FIRST_SCOPE });
   visitor.door.dispose();
-  // 새 길 계정 코치 — 계정 안내. 판을 다시 정한 뒤 셸이 지금 판이면 옛 코치로 판을 열고, 처음 글 · 기록 지우기로 돌아온다.
+  // 새 길 계정 코치 — 계정 안내. 판을 다시 정한 뒤 셸이 코치를 열지 못하면 옛 코치를 만들지 않고 안내를 비운다(셸이 게임을 안내로 바꾼다).
   const member = await retiringDoor([], { guest: false, give: (n, coach) => (n === 1 ? coach : null) });
   const page = await boot({ door: member.door.api, plays: 3, texts });
   await settle();
@@ -253,8 +253,8 @@ test('기록 안내는 실제로 연 코치로 정한다 — 기다리는 동안
   page.$('#btn-start').onclick();
   await settle();
   assert.equal(member.opens(), 2);
-  assert.equal(page.log.includes('createGame'), true, '다시 연 길은 옛 길');
-  assert.deepEqual(scope(page), { reset: false, text: FIRST_SCOPE });
+  assert.equal(page.log.includes('createGame'), false, '옛 길을 열지 않는다');
+  assert.deepEqual(scope(page), { reset: true, text: '' });
   member.door.dispose();
 });
 
@@ -271,13 +271,9 @@ test('새 길이 코치를 열지 못하면(셸 오류 · 문이 닫히는 중) 
   assert.equal(closing.log.includes('createGame'), false);
 });
 
-test('결과 화면에서 판을 다시 정한 뒤 「다음 판 시작」이 옛 길로 돌아오면 입구를 지나지 않아도 옛 코치의 필요 순서로 판을 짠다(4-6 끝 판 A5)', async () => {
-  const { ITEMS } = await import('./content.mjs');
-  const { composeRound } = await import('./core.mjs');
-  // 옛 코치는 원고의 거꾸로 차례를 필요 순서로 준다(learning.mjs rankItems).
-  const ranking = (list) => ({ status: 'ready', selected: list.at(-1), alternatives: list.slice(0, -1).reverse(), reason: '기록에 맞췄어요.', focusSkillId: null, state: null });
+test('결과 화면에서 판을 다시 정한 뒤 「다음 판 시작」에서 코치를 열지 못하면 옛 길을 열지 않고 기록 없이 다음 판을 시작한다', async () => {
   const d = await retiringDoor([], { give: (n, coach) => (n === 1 ? coach : null) });
-  const page = await boot({ door: d.door.api, plays: 3, search: '?qa', old: { recommend: ranking } });
+  const page = await boot({ door: d.door.api, plays: 3, search: '?qa' });
   await settle();
   // 새 길의 판을 마친 결과 화면(입구는 숨김) — 노드에는 3D 무대가 없어 판을 끝까지 돌지 않고 화면만 결과로 둔다.
   page.$('#lobby').hidden = true;
@@ -286,9 +282,8 @@ test('결과 화면에서 판을 다시 정한 뒤 「다음 판 시작」이 �
   page.$('#r-again').onclick();
   await settle();
   assert.equal(d.opens(), 2);
-  assert.equal(page.log.includes('createGame'), true, '다시 연 길은 옛 길');
-  const ranked = [...ITEMS].reverse().map((x) => x.id);
-  assert.deepEqual(globalThis.__slice.state().queue, composeRound(ITEMS, { ranked, seed: 4 }).map((x) => x.id), '옛 코치의 필요 순서로 짠 판');
+  assert.equal(page.log.includes('createGame'), false, '옛 길을 열지 않는다');
+  assert.equal(globalThis.__slice.state().queue.length, 12, '게임 차례로 다음 판을 시작한다');
   d.door.dispose();
 });
 

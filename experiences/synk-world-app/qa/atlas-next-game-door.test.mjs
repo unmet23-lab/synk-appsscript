@@ -1,5 +1,5 @@
 // 게임 문(4-6c — 단계4_계획 §23-2 · §23-10 「문」): 셸이 게임 코치를 열어 틀에 겉으로 넘긴다. 가짜 입구 · 가짜 코치로 문의 규칙을 본다 —
-// 다른 게임 · 표에 없는 은행 거절, 지금 판이면 null, 패널 닫힘 · 틀 다시 싣기로 취소된 open은 RUN_ENDED, 닫힌 겉 · 손잡이는 RUN_ENDED,
+// 다른 게임 · 표에 없는 은행 거절, 코치를 열지 못한 open은 입구에 알리고 RUN_ENDED, 패널 닫힘 · 틀 다시 싣기로 취소된 open은 RUN_ENDED, 닫힌 겉 · 손잡이는 RUN_ENDED,
 // 판을 다시 정하면 onRetired 뒤 닫힘, 패널을 닫으면 finishSet({ record: false }) 한 번, 인수는 셸 창 사본, 옮기지 못하는 인수는
 // DOOR_ARGUMENT, 떠나는 틀의 마지막 답이 겉 닫기보다 먼저(셸 창의 다음 차례), 키트가 고른 후보를 원래 객체로 되맞춤.
 // 회귀 시험이다. 5-3의 GD2 관문은 리허설 브라우저 대본(qa/atlas-next-games-browser.mjs — 공개할 후보 바이트, 두 방향)이다.
@@ -77,7 +77,7 @@ const tasks = () => {
   return { later: fn => queue.push(fn), run: () => queue.splice(0).forEach(fn => fn()), queue };
 };
 
-test('문은 그 게임 하나와 표의 은행만 받고, 지금 판이면 null이다', async () => {
+test('문은 그 게임 하나와 표의 은행만 받는다', async () => {
   const entry = fakeEntry();
   const door = createGameDoor({ entry, gameId: 'order-rush' });
   await assert.rejects(door.api.open({ gameId: 'talk-rally', banks: ['talk-rally'] }), { code: 'DOOR_GAME' });
@@ -86,10 +86,94 @@ test('문은 그 게임 하나와 표의 은행만 받고, 지금 판이면 null
   const facade = await door.api.open({ gameId: 'order-rush', banks: ['order-rush-beginner', 'order-rush'] });
   assert.ok(facade);
   assert.deepEqual(entry.asked.at(-1), ['order-rush', ['order-rush', 'order-rush-beginner']]);
-  const old = createGameDoor({ entry: fakeEntry({ give: () => null }), gameId: 'talk-rally' });
-  assert.equal(await old.api.open({ gameId: 'talk-rally', banks: ['talk-rally'] }), null);
   assert.deepEqual(Object.keys(GAME_BANKS).sort().length, 12, '열한 게임 + 한글 만나기(4-7)');
   assert.deepEqual(GAME_BANKS['hangul-stage'], ['hangul-stage'], '한글 만나기는 한글 단계 은행 하나만 받는다');
+});
+
+test('코치를 열지 못한 open은 입구에 그 게임을 알리고 RUN_ENDED로 거절한다 — 키트는 옛 길을 열지 않고 멈춘다', async () => {
+  const told = [];
+  const doorOf = (give, unavailable = game => told.push(game)) => createGameDoor({ entry: { ...fakeEntry({ give }), unavailable }, gameId: 'talk-rally' });
+  const ask = { gameId: 'talk-rally', banks: ['talk-rally'] };
+  const door = doorOf(() => null);
+  await assert.rejects(door.api.open(ask), { code: 'RUN_ENDED' });
+  assert.deepEqual(told, ['talk-rally']);
+  // 키트로 열어도 같다 — null(옛 길)이 아니라 거절이다.
+  const top = { SYNKAtlasGame: door.api };
+  await assert.rejects(openNext({ win: { parent: top, top, addEventListener() {} }, ...ask }), { code: 'RUN_ENDED' });
+  assert.equal(told.length, 2);
+  // 입구가 던졌으면 그 오류로 거절한다. 알림이 던져도 open의 답은 그대로다.
+  const changed = () => {
+    throw Object.assign(new Error('ACCOUNT_CHANGED'), { code: 'ACCOUNT_CHANGED' });
+  };
+  await assert.rejects(doorOf(changed).api.open(ask), { code: 'ACCOUNT_CHANGED' });
+  assert.equal(told.length, 3);
+  await assert.rejects(doorOf(() => null, changed).api.open(ask), { code: 'RUN_ENDED' });
+  // 패널이 닫혔거나 틀 문서가 바뀌어 거둔 open은 알리지 않는다 — 학생이 떠난 것이지 열지 못한 것이 아니다.
+  let release;
+  const late = doorOf(() => new Promise(resolve => (release = resolve)));
+  const opening = late.api.open(ask);
+  late.dispose();
+  release(null);
+  await assert.rejects(opening, { code: 'RUN_ENDED' });
+  assert.equal(told.length, 3);
+});
+
+// 진짜 입구(world-atlas-next.mjs). 엔진은 코치만 여는 가짜다 — 엔진을 받지 못하면(engine: null) 손님의 코치도 열리지 않는다.
+const realEntry = async ({ engine = {}, owner = 'guest', trail = null } = {}) => {
+  const { createAtlasNext } = await import('../world-atlas-next.mjs');
+  return createAtlasNext({
+    owner,
+    ...(trail ? { trail } : {}),
+    storage: null,
+    health: { note() {}, snapshot: () => ({}) },
+    load: async () => {
+      if (!engine) throw new Error('엔진을 받지 못했다');
+      return {
+        coach: () => ({ ready: Promise.resolve(), summary: () => ({ storage: { base: true } }), dispose() {} }),
+        SynkAtlas: { load: async () => engine },
+      };
+    },
+  });
+};
+
+test('입구 — gameReady는 은행이 있는 게임을 열 수 있는지 답하고, 코치를 못 연 게임을 gameUnavailable로 알린다', async () => {
+  const ready = await realEntry();
+  assert.deepEqual(await ready.gameReady('talk-rally'), { ok: true });
+  assert.deepEqual(await ready.gameReady('drama'), { ok: true }, '은행 표에 없는 게임은 이 입구를 쓰지 않는다');
+  assert.equal(ready.gameDoor('drama'), null);
+  ready.dispose();
+  assert.deepEqual(await ready.gameReady('talk-rally'), { ok: false, code: 'DISPOSED' });
+  // 엔진을 못 받았다 — 열기 전에 알고, 그래도 연 문은 듣개에 게임과 까닭을 알린다.
+  const broken = await realEntry({ engine: null });
+  assert.deepEqual(await broken.gameReady('talk-rally'), { ok: false, code: 'ENGINE' });
+  assert.deepEqual(await broken.gameReady('drama'), { ok: true });
+  const told = [];
+  const stop = broken.gameUnavailable(detail => told.push(detail));
+  broken.gameUnavailable(() => {
+    throw new Error('화면의 실패');
+  });
+  const ask = { gameId: 'talk-rally', banks: ['talk-rally'] };
+  await assert.rejects(broken.gameDoor('talk-rally').api.open(ask), { code: 'RUN_ENDED' });
+  assert.deepEqual(told, [{ gameId: 'talk-rally', code: 'ENGINE' }]);
+  assert.deepEqual(broken.failure(), { code: 'ENGINE' });
+  stop();
+  await assert.rejects(broken.gameDoor('talk-rally').api.open(ask), { code: 'RUN_ENDED' });
+  assert.equal(told.length, 1, '끊은 듣개는 부르지 않는다');
+  broken.dispose();
+  assert.equal(typeof broken.gameUnavailable(() => {}), 'function', '닫힌 입구도 끊는 함수를 준다');
+});
+
+test('입구 — 계정의 gameReady는 판을 정해 본다: 판을 못 정하면 그 까닭(code)이고, 다음에 정해지면 ok다', async () => {
+  let line = null;
+  const trail = async () => {
+    if (!line) throw Object.assign(new Error('TRAIL_NOT_READY'), { code: 'TRAIL_NOT_READY' });
+    return line;
+  };
+  const entry = await realEntry({ engine: { storeName: () => 'synk-atlas:door' }, owner: 'acct-door', trail });
+  assert.deepEqual(await entry.gameReady('talk-rally'), { ok: false, code: 'TRAIL_NOT_READY' });
+  line = { account: 'acct-door', learning: { enabled: false, revision: 1 }, learningSync: false, transport: () => ({ get: async () => ({}), post: async () => ({}) }) };
+  assert.deepEqual(await entry.gameReady('talk-rally'), { ok: true });
+  entry.dispose();
 });
 
 test('패널이 닫히면 기다리던 open은 null이 아니라 RUN_ENDED로 거절하고, 받은 코치의 판을 닫는다(다시 검토 A2)', async () => {
@@ -461,7 +545,7 @@ test('키트 — 문이 없고 개발 깃발도 없으면 null(옛 길), 옛 답
   assert.deepEqual(answerOf({ correct: true, choice: { selectedId: 2, correctId: 2 } }).choice, { selectedId: '2', correctId: '2' });
 });
 
-test('셸의 내용 기억 열쇠 앞마디는 엔진의 것과 같고, 읽개는 옛 기기 열쇠를 그 하루 안에서만 읽는다', async () => {
+test('셸의 내용 기억 열쇠 앞마디는 엔진의 것과 같고, 읽개는 기기의 오늘 열쇠를 그 하루 안에서만 읽는다', async () => {
   const { FLOW_MEMORY_PREFIX, gamePrefs } = await import('../world-atlas-game.mjs');
   // 입구의 앞 판 쓸기가 지우는 열쇠는 엔진 내용 기억의 열쇠와 같아야 한다.
   const engine = await import('../../../packages/atlas/src/coach/flow-memory.mjs');
@@ -474,54 +558,32 @@ test('셸의 내용 기억 열쇠 앞마디는 엔진의 것과 같고, 읽개�
   const same = gamePrefs({ storage, presentation: () => ({}), now: () => new Date(2026, 10, 19, 9) });
   assert.equal(same.today(), 'tired');
   assert.equal(same.presentation(), null, '고른 것이 없으면 null');
-  assert.deepEqual(Object.keys(same.seed().contents), ['a']);
+  assert.equal(same.seed, undefined, '옛 내용 기억은 새 길로 옮기지 않는다');
   const next = gamePrefs({ storage, presentation: () => ({ support: 'step' }), now: () => new Date(2026, 10, 20, 9) });
   assert.equal(next.today(), null, '다음 날에는 어제 컨디션을 읽지 않는다');
   assert.deepEqual(next.presentation(), { support: 'step' });
 });
 
-test('셸 원문 — 문은 게임 이름(주소의 폴더)으로 청하고, 셸 게임 표의 주소 폴더는 문 · 은행 표의 게임 이름이다(짧은 이름 runner로 청하면 문이 늘 null이었다)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const shell = readFileSync(new URL('../app-shell.mjs', import.meta.url), 'utf8');
-  const start = shell.indexOf('async function launchGame(');
-  const body = shell.slice(start, shell.indexOf('\n}\n', start));
-  assert.ok(body.includes('life.atlasNext.gameDoor(String(listed.path).split(/[/?#]/)[0])'), '문은 게임 이름으로 청한다');
-  // 문을 기다린 뒤에는 그 사이 다른 화면을 열었거나 패널을 닫았는지(gameLaunch)만 본다 — 패널을 열지 않고 게임을 여는 길(리허설 · 운영 손님 ·
-  // 홈 「맞춤 연습 시작」)이 패널이 닫혀 있다는 까닭으로 아무것도 열지 못했다(4-6 브라우저 확인).
-  const wait = body.slice(body.indexOf('if(life.atlasNext?.gameDoor){'), body.indexOf('window.SYNKAtlasGame=gameDoor.api'));
-  assert.ok(wait.includes('if(doorTicket!==gameLaunch||loadingGone()){'), '문을 기다린 뒤 gameLaunch와 계정 길의 로딩 패널을 본다');
-  assert.ok(!wait.includes('worldPanel.open'), '문을 기다린 뒤 패널이 열려 있는지 묻지 않는다');
-  // 스위치가 켜진 판에서는 문을 보기 전에 생활 세션이 다 서기를 기다린다 — 로그인 직후 바로 연 게임이 입구가 서기 전이라 문 없이 옛 길로
-  // 열렸다(4-6 브라우저 다시 보기). 꺼진 판은 기다리지 않는다.
-  const gate = body.indexOf('await life.ensure();if(doorTicket!==gameLaunch||loadingGone()){');
-  // 로딩 패널을 띄운 열기(계정 길)는 그 패널이 아직 열려 있는지, 패널을 연 채 시작한 열기(놀이 목록의 손님 · 리허설)는 시작할 때 떠 있던 패널이
-  // 아직 떠 있고 종류가 그대로인지 본다 — 홈의 닫기는 패널 종류를 곧바로 비우고, 판은 160ms 전환 동안 열린 채 is-closing이며, gameLaunch는 전환
-  // 뒤에 바뀐다(다시 보기 GB4 · 5-3 ② 넷째 검수 GA3 · 리허설 GD2). 놀이 목록은 종류가 빈 글이다. 패널 없이 연 길은 패널을 묻지 않는다.
-  assert.ok(body.includes("const doorUp=()=>worldPanel.open&&!worldPanel.classList?.contains('is-closing');const doorHeld=!loadingShown&&doorUp();const doorPanel=doorHeld?doorKind():'';"), '패널을 연 채 시작한 열기는 그 패널이 떠 있었는지와 종류를 적어 둔다');
-  assert.ok(body.includes("loadingGone=()=>loadingShown?!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading':doorHeld&&(!doorUp()||doorKind()!==doorPanel)"));
-  assert.ok(body.includes("'world-game-loading');loadingShown=true;"), '계정 길이 로딩 패널을 띄울 때만 표를 단다');
-  assert.ok(gate >= 0 && gate < body.indexOf('if(life.atlasNext?.gameDoor){'), '입구를 보기 전에 생활 세션을 기다린다');
-  const from = shell.indexOf('const games={');
-  const table = shell.slice(from, shell.indexOf('\n};', from));
-  const folders = new Set([...table.matchAll(/['`]([a-z-]+)\/(?:\?[^'`]*)?['`]/g)].map(match => match[1]));
+test('셸 원문 — 셸 게임 표의 주소 폴더는 문 · 은행 표의 게임 이름이다(짧은 이름 runner로 청하면 문이 늘 null이었다)', async () => {
+  const games = gamesOf(await shellText());
+  const folders = new Set(Object.values(games).map(game => String(game.path).split(/[/?#]/)[0]));
   const reachable = Object.keys(GAME_BANKS).filter(game => folders.has(game)).sort();
   assert.deepEqual(reachable, ['blank-slice', 'entry-check', 'hangul-stage', 'korean-racing', 'korean-rhythm', 'korean-runner', 'order-rush', 'snap-words', 'subway-rush', 'talk-rally'], 'WORLD가 여는 열 게임(4-7에 한글 만나기를 더함)');
   for (const path of ['korean-runner/', 'snap-words/?grade=3', 'subway-rush/?grade=4', 'talk-rally/'])
     assert.ok(Object.hasOwn(GAME_BANKS, path.split(/[/?#]/)[0]), path);
 });
 
-test('셸 원문 — 문은 새 길 입구가 있을 때만 틀보다 먼저 서고, 패널이 닫히면 치운다(꺼진 판에는 문이 없다)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const shell = readFileSync(new URL('../app-shell.mjs', import.meta.url), 'utf8');
+test('셸 원문 — 문은 틀보다 먼저 서고, 패널이 닫히거나 열기가 실패하면 문과 알림 듣개를 치운다', async () => {
+  const shell = await shellText();
   const start = shell.indexOf('async function launchGame(');
   const body = shell.slice(start, shell.indexOf('\n}\n', start));
   const sets = [...body.matchAll(/window\.SYNKAtlasGame=(?!=)/g)];
   assert.equal(sets.length, 1, '문을 두는 자리는 하나');
-  const guard = body.indexOf('if(life.atlasNext?.gameDoor){');
-  assert.ok(guard >= 0 && guard < sets[0].index, '입구가 있을 때만 문을 둔다');
   assert.ok(sets[0].index < body.indexOf('class="game-frame"'), '틀보다 먼저 둔다');
-  assert.match(body, /attachPanelResource\(\{dispose:\(\)=>\{closeDoor\(gameDoor\);/, '패널이 닫히면 문을 치운다');
+  assert.match(body, /attachPanelResource\(\{dispose:\(\)=>\{gameMiss\?\.\(\);closeDoor\(gameDoor\);/, '패널이 닫히면 치운다');
+  assert.match(body, /\}catch\(error\)\{\n  gameMiss\?\.\(\);closeDoor\(gameDoor\);/, '열기가 실패하면 치운다');
   assert.match(body, /const closeDoor=door=>\{if\(!door\)return;door\.dispose\(\);if\(window\.SYNKAtlasGame===door\.api\)delete window\.SYNKAtlasGame;\};/);
+  assert.ok(body.includes("'world-game-loading');loadingShown=true;"), '계정 길이 로딩 패널을 띄울 때만 표를 단다');
 });
 
 test('겉을 받은 틀이 onRetired를 걸기 전에 판을 다시 정했으면 건 때 다음 차례로 알린다 — 알림이 사라지지 않는다(끝 판 D1)', async () => {
@@ -608,86 +670,154 @@ test('닫은 패널의 미룬 닫기가 돌기 전에 다시 연 패널의 문�
   assert.equal(facade.closed, false);
 });
 
-// ③ (나) 후보(라이브 7dd7a9b 위 cand-pub-s3e2b)의 app-shell 문 기다림 줄. ③ 공개부터 5-3 켜는 공개(master의 app-shell)까지 라이브에 서는 줄이다.
-// 후보는 master d3abfd8c14 뒤의 문 기다림(생활 세션 · 계정 길의 로딩 패널)을 옮기지 않고 같은 뜻을 이 한 줄로 막았다 — 기다리기 전에 패널이 열려
-// 있던 길만 패널이 닫혔는지 본다(손님 · 리허설은 패널 없이 연다). 검수 중에는 SYNK_STEP3_APP_SHELL로 후보 파일을 주어 이 줄이 그대로인지 본다.
-const STEP3_DOOR =
-  'if(life.atlasNext?.gameDoor){const doorTicket=gameLaunch,panelWas=worldPanel.open;gameDoor=await life.atlasNext.gameDoor(id).catch(()=>null);if(doorTicket!==gameLaunch||panelWas&&!worldPanel.open){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(gameDoor)window.SYNKAtlasGame=gameDoor.api;}';
+const shellText = async () => {
+  const { readFileSync } = await import('node:fs');
+  return readFileSync(process.env.SYNK_APP_SHELL_SOURCE ?? new URL('../app-shell.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+};
+// 셸 launchGame의 문 줄 머리 — 조건 없는 블록이고, 게임 이름은 주소의 폴더다.
+const DOOR_HEAD = '{const gameName=String(listed.path).split(/[/?#]/)[0],doorTicket=gameLaunch;';
+// 셸이 문에 거는 틀 문서 읽개(watchFrame — 5-3 ② 여섯째 검수 GB1)가 읽을 가짜 패널의 게임 틀 문서.
+const FRAME_DOCUMENT = { page: 'game' };
 
-// 문 줄의 머리. 5-3 켜는 공개 둘째 판부터는 입구를 줄지(셸 atlasEntryFor — 지금 주인, 손님은 'guest')를 읽는다(설계 주인 12-03 04시 30분).
-// 그 앞 master 줄은 깃발(atlasNextOn)만 읽었다 — SYNK_APP_SHELL_SOURCE로 옛 셸을 줄 때를 위해 둘 다 읽는다.
-const DOOR_HEAD = "if(atlasEntryFor(owner||'guest')){const doorTicket=gameLaunch;";
-const OLD_DOOR_HEAD = 'if(atlasNextOn){const doorTicket=gameLaunch;';
-
-// 문 기다림 줄 하나를 가짜 셸 상태로 돌린다. 문을 기다리는 사이 장면(패널 닫힘 · 다른 화면 · 그대로)을 일으키고, 연다 · 멈춘다와 치운 것을 낸다.
-async function doorScene(statement, { loadingShown, openBefore, openAfter, kindBefore, kindAfter = '', closingAfter = false, bump = false, door = true }) {
+// 문 줄 하나를 가짜 셸 상태로 돌린다. 걸음(at: 생활 기록 ensure · 새 길 확인 ready · 문 door)을 기다리는 사이 장면(패널 닫힘 · 다른 화면 · 그대로)을
+// 일으키고, 연다(opened) · 멈춘다(stopped)와 알린 것(closed — showGameClosed의 인수) · 치운 것 · 부른 차례를 낸다.
+// next: 새 길 입구(없으면 가짜). later: 생활 기록을 다시 세우면(reload) 그때 입구가 선다. swap: 문을 기다리는 사이 생활 기록이 다시 선다(다른 입구).
+async function doorScene(statement, options = {}) {
+  const { loadingShown = false, openBefore = false, openAfter = openBefore, kindBefore, kindAfter = '', closingAfter = false, bump = false } = options;
+  const { at = 'door', ready = () => ({ ok: true }), next = null, missing = false, later = false, lifeClosed = false, swap = false } = options;
+  const { id = 'runner', listed = { path: 'korean-runner/' } } = options;
+  const calls = [];
   const disposed = [];
+  const closed = [];
+  const asked = [];
+  const watched = [];
+  const misses = new Set();
   let release;
   const waiting = new Promise(resolve => (release = resolve));
-  const given = door ? { api: { tag: 'door' }, dispose: () => disposed.push('door') } : null;
+  const step = async name => {
+    calls.push(name);
+    if (name === at) await waiting;
+  };
+  const entry = {
+    gameReady: async game => {
+      asked.push(game);
+      await step('ready');
+      return next ? next.gameReady(game) : ready();
+    },
+    gameDoor: async game => {
+      assert.equal(game, asked.at(-1), '확인한 게임의 문을 청한다');
+      await step('door');
+      const made = next ? next.gameDoor(game) : { api: { tag: 'door' }, dispose() {}, watchFrame() {} };
+      return made && { api: made.api, dispose: () => (disposed.push('door'), made.dispose()), watchFrame: read => (watched.push(read), made.watchFrame(read)) };
+    },
+    gameUnavailable: fn => {
+      misses.add(fn);
+      return () => misses.delete(fn);
+    },
+  };
+  const life = {
+    closed: lifeClosed,
+    atlasNext: missing || later ? null : entry,
+    ensure: () => step('ensure'),
+    reload: async () => {
+      calls.push('reload');
+      if (later) life.atlasNext = entry;
+    },
+  };
   const scope = {
     gameLaunch: 1,
     // 홈의 닫기 전환(160ms) 동안 판은 열린 채 is-closing이 붙는다(brand-opening/home.mjs closePanel).
-    worldPanel: { open: openBefore, classes: new Set(), classList: { contains: name => scope.worldPanel.classes.has(name) } },
+    worldPanel: {
+      open: openBefore,
+      classes: new Set(),
+      classList: { contains: name => scope.worldPanel.classes.has(name) },
+      querySelector: selector => (selector === 'iframe.game-frame' ? { contentDocument: FRAME_DOCUMENT } : null),
+    },
     kind: kindBefore ?? (loadingShown ? 'world-game-loading' : ''),
     loadingShown,
-    atlasNextOn: true,
-    atlasEntryFor: () => true,
-    owner: 'acct-door',
-    life: { ensure: async () => {}, atlasNext: { gameDoor: () => waiting } },
+    life,
     home: { openPanel: () => (scope.worldPanel.open ? scope.kind : '') },
     session: { dispose: () => disposed.push('session') },
     gameDoor: null,
+    gameMiss: null,
+    showGameClosed: (...args) => closed.push(args),
     window: {},
-    id: 'runner',
-    listed: { path: 'korean-runner/' },
+    id,
+    listed,
   };
   // 셸 원문의 한 줄을 그 자리의 이름(gameLaunch · worldPanel · life …)으로 돌린다 — with는 sloppy 함수 안에서만 쓸 수 있다.
   const run = new Function('scope', `return (async function(){with(scope){${statement}\nreturn 'opened';}})();`)(scope);
-  for (let i = 0; i < 3; i += 1) await null;
+  await new Promise(resolve => setImmediate(resolve)); // at 걸음까지 간다
   scope.worldPanel.open = openAfter;
   scope.kind = kindAfter;
   if (closingAfter) scope.worldPanel.classes.add('is-closing');
   if (bump) scope.gameLaunch += 1;
-  release(given);
+  if (swap) life.atlasNext = { ...entry };
+  release();
   const result = (await run) ?? 'stopped';
-  return { result, disposed, door: scope.window.SYNKAtlasGame?.tag ?? null };
+  return { result, closed, disposed, calls, misses, scope, asked: asked[0] ?? null, door: Boolean(scope.window.SYNKAtlasGame), frame: watched.length ? watched[0]() : null };
 }
 
-test('게임 문 — ③ 후보의 문 기다림 줄과 master의 문 기다림이 같은 장면에서 같은 답을 낸다(설계 주인 11-23 조건 5 · master d3abfd8c14)', async () => {
-  const { readFileSync } = await import('node:fs');
-  if (process.env.SYNK_STEP3_APP_SHELL) assert.ok(readFileSync(process.env.SYNK_STEP3_APP_SHELL, 'utf8').includes(STEP3_DOOR), '후보 app-shell에 이 줄이 그대로 있다');
-  const shell = readFileSync(process.env.SYNK_APP_SHELL_SOURCE ?? new URL('../app-shell.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
-  const from = [DOOR_HEAD, OLD_DOOR_HEAD].map(head => shell.indexOf(head)).find(at => at >= 0) ?? -1;
-  assert.ok(from >= 0 && shell.indexOf('window.SYNKAtlasGame=gameDoor.api', from) > from, 'master의 문 기다림을 찾았다');
-  const masterDoor = blockAt(shell, from);
+test('셸 게임 문 줄 — 생활 기록 · 새 길 확인 · 문을 기다리는 사이 그 패널이 닫혔거나 다른 화면을 열었으면 열지 않고 치운다(설계 주인 11-23 조건 5)', async () => {
+  const line = doorOf(await shellText());
+  const loading = { loadingShown: true, openBefore: true };
+  // 놀이 목록 패널은 종류가 빈 글이다(brand-opening/home.mjs showPlay). 홈의 닫기는 판 종류를 곧바로 비우고, 닫기 전환 160ms 동안 판이 열린 채
+  // is-closing이 붙는다. 그 사이 계정 진도 응답이 오면 문 기다림이 깬다(리허설 GD2 escapeWhileWaiting · 설계 주인 11-26 밤).
+  const list = { openBefore: true, kindBefore: '' };
   const scenes = [
-    ['손님 · 리허설 — 패널 없이 열고, 문을 기다리는 사이 아무 일도 없다(4-6 브라우저 확인 · 조건 1 측정에서 막혔던 장면)', { loadingShown: false, openBefore: false, openAfter: false }, 'opened'],
-    ['계정 길 — 로딩 패널이 그대로 열려 있다', { loadingShown: true, openBefore: true, openAfter: true, kindAfter: 'world-game-loading' }, 'opened'],
-    ['계정 길 — 기다리는 사이 로딩 패널이 곧바로 닫혔다(움직임 줄이기 — gameLaunch는 그대로)', { loadingShown: true, openBefore: true, openAfter: false }, 'stopped'],
-    // 닫기 전환 160ms 동안 판은 열린 채 is-closing이고, 종류는 곧바로 비워진다. 판이 열렸는지만 보면 놓친다 — 계정 길은 로딩 패널의 종류로 본다(j 검수 GPT A).
-    ['계정 길 — 기다리는 사이 로딩 패널을 닫았다(닫기 전환 160ms 안 — 판은 열린 채 is-closing, 종류는 비워짐, gameLaunch는 그대로)', { loadingShown: true, openBefore: true, openAfter: true, kindAfter: '', closingAfter: true }, 'stopped', 'opened'],
-    ['기다리는 사이 다른 화면을 열었다(gameLaunch가 바뀜)', { loadingShown: false, openBefore: false, openAfter: true, kindAfter: 'world-profile', bump: true }, 'stopped'],
-    ['계정 길 — 기다리는 사이 다른 화면을 열었다', { loadingShown: true, openBefore: true, openAfter: true, kindAfter: 'world-profile', bump: true }, 'stopped'],
-    ['문이 없다(입구가 문을 내지 않음 · 404) — 옛 길로 연다', { loadingShown: false, openBefore: false, openAfter: false, door: false }, 'opened'],
-    // 놀이 목록 패널은 종류가 빈 글이다(brand-opening/home.mjs showPlay — 라이브와 같다). 홈의 닫기는 판 종류를 곧바로 비우고, 닫기 전환 160ms 동안
-    // 판이 열린 채 is-closing이 붙는다. 그 사이 계정 진도 응답이 오면 문 기다림이 깬다(리허설 GD2 escapeWhileWaiting · 설계 주인 11-26 밤).
-    ['놀이 목록에서 연 손님 · 리허설 게임 — 목록이 그대로 열려 있다(진도가 와 목록을 다시 그려도 종류는 그대로)', { loadingShown: false, openBefore: true, kindBefore: '', openAfter: true, kindAfter: '' }, 'opened'],
-    ['놀이 목록에서 연 손님 · 리허설 게임 — 기다리는 사이 목록이 곧바로 닫혔다(움직임 줄이기 — gameLaunch는 그대로 · 5-3 ② 넷째 검수 GA3)', { loadingShown: false, openBefore: true, kindBefore: '', openAfter: false }, 'stopped'],
-    ['놀이 목록에서 연 손님 · 리허설 게임 — 기다리는 사이 Escape로 닫았다(닫기 전환 160ms 안 — 판은 열린 채 is-closing, gameLaunch는 그대로)', { loadingShown: false, openBefore: true, kindBefore: '', openAfter: true, kindAfter: '', closingAfter: true }, 'stopped', 'opened'],
-    ['놀이 목록에서 연 손님 · 리허설 게임 — 기다리는 사이 다른 시트가 떴다(종류가 바뀜, gameLaunch는 그대로)', { loadingShown: false, openBefore: true, kindBefore: '', openAfter: true, kindAfter: 'settings' }, 'stopped', 'opened'],
+    ['손님 · 리허설 — 패널 없이 열고, 기다리는 사이 아무 일도 없다(4-6 브라우저 확인)', {}, 'opened'],
+    ['계정 길 — 로딩 패널이 그대로 열려 있다', { ...loading, openAfter: true, kindAfter: 'world-game-loading' }, 'opened'],
+    ['계정 길 — 로딩 패널이 곧바로 닫혔다(움직임 줄이기 — gameLaunch는 그대로)', { ...loading, openAfter: false }, 'stopped'],
+    ['계정 길 — 로딩 패널을 닫았다(닫기 전환 160ms 안 — 판은 열린 채 is-closing, 종류는 비워짐)', { ...loading, openAfter: true, kindAfter: '', closingAfter: true }, 'stopped'],
+    ['다른 화면을 열었다(gameLaunch가 바뀜)', { openAfter: true, kindAfter: 'world-profile', bump: true }, 'stopped'],
+    ['계정 길 — 다른 화면을 열었다', { ...loading, openAfter: true, kindAfter: 'world-profile', bump: true }, 'stopped'],
+    ['놀이 목록 — 그대로 열려 있다(진도가 와 목록을 다시 그려도 종류는 그대로)', { ...list, openAfter: true, kindAfter: '' }, 'opened'],
+    ['놀이 목록 — 곧바로 닫혔다(5-3 ② 넷째 검수 GA3)', { ...list, openAfter: false }, 'stopped'],
+    ['놀이 목록 — Escape로 닫았다(닫기 전환 160ms 안)', { ...list, openAfter: true, kindAfter: '', closingAfter: true }, 'stopped'],
+    ['놀이 목록 — 다른 시트가 떴다(종류가 바뀜)', { ...list, openAfter: true, kindAfter: 'settings' }, 'stopped'],
   ];
-  // 넷째 값이 있는 장면은 라이브 ③ 줄이 놓치는 닫기다 — ③ 줄은 판이 닫혔는지(open)만 보아 닫기 전환 동안과 다른 시트로 바뀐 것을 놓친다. 5-3의
-  // master 줄이 더 막는다(넷째 검수 GA3 · 리허설 GD2 escapeWhileWaiting).
-  for (const [name, setting, want, step3Want = want] of scenes) {
-    const step3 = await doorScene(STEP3_DOOR, setting);
-    const next = await doorScene(masterDoor, setting);
-    assert.equal(next.result, want, `master — ${name}`);
-    assert.equal(step3.result, step3Want, `③ 후보 — ${name}`);
-    if (step3Want === want) assert.deepEqual(step3, next, `③ 후보와 master가 같다 — ${name}`);
-    if (want === 'stopped' && setting.door !== false) assert.deepEqual(next.disposed.sort(), ['door', 'session'], `멈추면 문과 세션을 치운다 — ${name}`);
-    if (want === 'opened') assert.equal(next.door, setting.door === false ? null : 'door', `열면 문을 둔다 — ${name}`);
-  }
+  for (const [name, setting, want] of scenes)
+    for (const at of ['ensure', 'ready', 'door']) {
+      const got = await doorScene(line, { ...setting, at });
+      assert.equal(got.result, want, `${at} — ${name}`);
+      assert.deepEqual(got.closed, [], `${at} — 안내를 띄우지 않는다 — ${name}`);
+      assert.equal(got.door, want === 'opened', `${at} — ${name}`);
+      if (want === 'opened') assert.deepEqual([got.disposed, got.misses.size], [[], 1], `${at} — 열면 문과 알림 듣개를 둔다 — ${name}`);
+      else assert.deepEqual([got.disposed.sort(), got.misses.size], [at === 'ensure' ? ['session'] : ['door', 'session'], 0], `${at} — 멈추면 문과 세션을 치운다 — ${name}`);
+    }
+});
+
+test('셸 게임 문 줄 — 입구가 없거나 새 길을 열 수 없으면 틀을 열지 않고 까닭을 알린다(showGameClosed)', async () => {
+  const line = doorOf(await shellText());
+  const brief = got => [got.result, got.closed, got.disposed, got.calls, got.door];
+  const refused = await doorScene(line, { ready: () => ({ ok: false, code: 'TRAIL_NOT_READY' }) });
+  assert.deepEqual(brief(refused), ['stopped', [['runner', 'TRAIL_NOT_READY']], ['session'], ['ensure', 'ready'], false], '문을 청하지 않는다');
+  const thrown = await doorScene(line, {
+    ready: () => {
+      throw new Error('확인이 던졌다');
+    },
+  });
+  assert.deepEqual(brief(thrown), ['stopped', [['runner', undefined]], ['session'], ['ensure', 'ready'], false]);
+  // 입구가 없다 — 생활 기록을 한 번 다시 세워 보고, 그래도 없으면 알린다. 닫힌 생활 기록(문서를 떠남)은 다시 세우지 않는다.
+  assert.deepEqual(brief(await doorScene(line, { missing: true })), ['stopped', [['runner', undefined]], ['session'], ['ensure', 'reload'], false]);
+  assert.deepEqual(brief(await doorScene(line, { later: true })), ['opened', [], [], ['ensure', 'reload', 'ready', 'door'], true]);
+  assert.deepEqual(brief(await doorScene(line, { missing: true, lifeClosed: true })), ['stopped', [['runner', undefined]], ['session'], ['ensure'], false]);
+  // 기다리는 사이 생활 기록이 다시 섰다 — 받은 문은 닫힌 입구의 것이라 버리고 알린다.
+  assert.deepEqual(brief(await doorScene(line, { swap: true })), ['stopped', [['runner', undefined]], ['door', 'session'], ['ensure', 'ready', 'door'], false]);
+});
+
+test('셸 게임 문 줄 — 연 게임이 코치를 받지 못하면 그 게임의 자리를 안내로 바꾼다. 다른 게임의 알림과 문을 치운 뒤의 알림은 지나간다', async () => {
+  const got = await doorScene(doorOf(await shellText()));
+  const tell = detail => [...got.misses].forEach(fn => fn(detail));
+  tell({ gameId: 'talk-rally', code: 'ENGINE' });
+  assert.deepEqual(got.closed, []);
+  tell({ gameId: 'korean-runner', code: 'ENGINE' });
+  assert.deepEqual(got.closed, [['runner', 'ENGINE']]);
+  delete got.scope.window.SYNKAtlasGame; // closeDoor가 치웠다
+  tell({ gameId: 'korean-runner', code: 'ENGINE' });
+  assert.equal(got.closed.length, 1);
+  got.scope.gameMiss();
+  assert.equal(got.misses.size, 0, '듣개를 끊는다');
 });
 
 // 셸 원문의 게임 표(games)를 그 자리의 이름으로 돌려 게임마다 주소를 읽는다. 표는 드라마 칸(drama:{…}})으로 끝난다.
@@ -696,8 +826,7 @@ function gamesOf(shell) {
   const to = shell.indexOf('};', shell.indexOf('drama:{', from)) + 1;
   return new Function('scope', `with(scope){return (${shell.slice(from + 'const games='.length, to)});}`)({ t: key => key, life: { progress: null }, currentLang: () => 'ko' });
 }
-// 셸 원문의 launchGame에서 실제로 도는 문 줄 하나를 꺼낸다. 입구를 줄지를 읽는 줄(DOOR_HEAD)이나 그 앞 master 줄(OLD_DOOR_HEAD)이 없으면
-// 옛 줄(if(life.atlasNext?.gameDoor){…)이다.
+// 셸 원문의 launchGame에서 실제로 도는 문 줄 하나를 꺼낸다.
 // 주석 안의 줄은 문이 아니다 — 옛 줄을 둔 채 고친 줄을 주석에 넣은 셸이 통과했다(5-3 전 고침 검수 GPT GA1). 그래서 문을 두는 자리
 // (window.SYNKAtlasGame=)가 하나이고, 짧은 이름(id)으로 문을 청하는 줄이 없고, 꺼낸 줄이 줄 주석 · 블록 주석 안에 있지 않아야 한다.
 // 문 줄 하나 — 그 줄의 첫 여는 중괄호와 짝이 맞는 닫는 중괄호까지(문 줄의 글자 · 정규식에는 중괄호가 없다). 끝 글자로 자르면 문을 둔 뒤의
@@ -716,95 +845,38 @@ function doorOf(shell) {
   assert.equal([...body.matchAll(/window\.SYNKAtlasGame=(?!=)/g)].length, 1, '문을 두는 자리는 하나');
   assert.ok(!body.includes('.gameDoor(id)'), '짧은 이름(id)으로 문을 청하는 줄이 없다');
   const at = body.indexOf('window.SYNKAtlasGame=gameDoor.api');
-  const master = Math.max(body.lastIndexOf(DOOR_HEAD, at), body.lastIndexOf(OLD_DOOR_HEAD, at));
-  const from = master >= 0 ? master : body.lastIndexOf('if(life.atlasNext?.gameDoor){', at);
+  const from = body.lastIndexOf(DOOR_HEAD, at);
   assert.ok(at >= 0 && from >= 0 && at > from, '문 줄을 찾았다');
   const to = from + blockAt(body, from).length;
   assert.ok(!body.slice(body.lastIndexOf('\n', from) + 1, from).includes('//'), '문 줄이 줄 주석 안에 있지 않다');
   assert.ok(body.lastIndexOf('/*', from) <= body.lastIndexOf('*/', from), '문 줄이 블록 주석 안에 있지 않다');
   return body.slice(from, to);
 }
-// 문 줄 하나를 진짜 새 길 입구의 gameDoor로 돌린다. on은 깃발 atlasNext이고, given은 셸이 이 주인에게 입구를 주었는가(atlasEntryFor)다. 꺼진 판과
-// 입구를 받지 않은 주인의 셸은 입구가 없다(life.atlasNext null). gate는 문 줄이 입구를 줄지를 물은 주인이다.
-// 셸이 문에 거는 틀 문서 읽개(watchFrame — 5-3 ② 여섯째 검수 GB1)가 읽을 가짜 패널의 게임 틀 문서.
-const FRAME_DOCUMENT = { page: 'game' };
-async function launchScene(statement, options) {
-  const { id, listed, entry, on = true, given = true } = options;
-  // 주인을 넘기지 않으면 계정이다. undefined · null을 넘기면 로그인 전이다(문 줄이 'guest'로 묻는다).
-  const owner = Object.hasOwn(options, 'owner') ? options.owner : 'acct-launch';
-  const asked = [];
-  const gate = [];
-  const watched = [];
-  let ensured = false;
-  // 문은 얼어 있어 watchFrame만 감싼 사본을 셸에 준다 — 셸이 건 읽개를 적어 둔다.
-  const spy = door => door && { api: door.api, dispose: () => door.dispose(), watchFrame: read => (watched.push(read), door.watchFrame(read)) };
-  const scope = {
-    gameLaunch: 1,
-    worldPanel: { open: false, querySelector: selector => (selector === 'iframe.game-frame' ? { contentDocument: FRAME_DOCUMENT } : null) },
-    loadingShown: false,
-    atlasNextOn: on,
-    atlasEntryFor: who => (gate.push(who), on && given),
-    owner,
-    life: {
-      ensure: async () => {
-        ensured = true;
-      },
-      atlasNext: on && given ? { gameDoor: async name => (asked.push(name), spy(await entry.gameDoor(name))) } : null,
-    },
-    home: { openPanel: () => '' },
-    session: null,
-    gameDoor: null,
-    window: {},
-    id,
-    listed,
-  };
-  const result = await new Function('scope', `return (async function(){with(scope){${statement}\nreturn 'opened';}})();`)(scope);
-  const door = scope.window.SYNKAtlasGame ?? null;
-  scope.gameDoor?.dispose?.();
-  return { result: result ?? 'stopped', path: door ? 'new' : 'old', asked: asked[0] ?? null, ensured, frame: watched.length ? watched[0]() : null, gate };
-}
-
-// 5-3 전 고침 GD2. 라이브 셸은 짧은 이름(id)으로 문을 청해 입구가 문을 두지 않았다(은행 표의 열쇠는 주소 폴더 이름이다). 5-3 사슬에서는 5-3 후보
-// app-shell을 SYNK_APP_SHELL_SOURCE로 넘겨 돌린다. master 셸에는 이미 고친 줄이 있어, 넘기지 않으면 master 셸을 본다.
-test('게임 문 두 방향 — 옛 셸(③ 라이브 줄)과 새 입구는 옛 길, 새 셸과 새 입구는 게임 넷(레이싱 · 바람길 · 말의 리듬 · 환승 러시)이 새 길이다. 꺼진 판은 문 줄을 건너뛴다(설계 주인 11-25 · 5-3 전 고침 GD2)', async () => {
-  const { readFileSync } = await import('node:fs');
-  const { createAtlasNext } = await import('../world-atlas-next.mjs');
-  const entry = createAtlasNext({
-    owner: 'guest',
-    storage: null,
-    health: { note() {}, snapshot: () => ({}) },
-    load: async () => ({
-      coach: () => ({ ready: Promise.resolve(), summary: () => ({ storage: { base: true } }), dispose() {} }),
-      SynkAtlas: { load: async () => ({}) },
-    }),
-  });
-  const shell = readFileSync(process.env.SYNK_APP_SHELL_SOURCE ?? new URL('../app-shell.mjs', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
+// 짧은 이름(id)으로 문을 청하면 입구가 문을 두지 않는다(은행 표의 열쇠는 주소 폴더 이름이다 — 5-3 전 고침 GD2).
+test('셸 게임 문 줄과 진짜 입구 — 게임 이름으로 확인하고 문을 청한다. 은행 표에 없는 게임(드라마 · 게시판 해독)은 문 없이 연다', async () => {
+  const shell = await shellText();
   const games = gamesOf(shell);
-  const door = doorOf(shell);
+  const line = doorOf(shell);
   const want = { racing: 'korean-racing', runner: 'korean-runner', rhythm: 'korean-rhythm', subway: 'subway-rush' };
-  for (const [id, folder] of Object.entries(want)) {
-    assert.equal(String(games[id]?.path).split(/[/?#]/)[0], folder, `셸 게임 표 — ${id}의 주소 폴더`);
-    // 옛 셸과 새 입구: 짧은 이름으로 청해 문이 없고 옛 길로 연다. 캐시의 옛 셸이 10분 섞임 창에서 만나는 한계다.
-    const old = await launchScene(STEP3_DOOR, { id, listed: games[id], entry });
-    assert.deepEqual([old.result, old.asked, old.path], ['opened', id, 'old'], `옛 셸 + 새 입구 — ${id}`);
-    // 새 셸과 새 입구: 게임 이름(주소 폴더)으로 청해 문이 서고 새 길로 연다.
-    const fresh = await launchScene(door, { id, listed: games[id], entry });
-    assert.deepEqual([fresh.result, fresh.asked, fresh.path], ['opened', folder, 'new'], `새 셸 + 새 입구 — ${id}`);
-    assert.equal(fresh.frame, FRAME_DOCUMENT, `새 셸은 문에 패널의 게임 틀 문서 읽개를 건다(5-3 ② 여섯째 검수 GB1) — ${id}`);
-    // 꺼진 판: 문 줄을 건너뛰고 생활 세션도 기다리지 않는다.
-    const off = await launchScene(door, { id, listed: games[id], entry, on: false });
-    assert.deepEqual([off.result, off.asked, off.path, off.ensured], ['opened', null, 'old', false], `꺼진 판 — ${id}`);
-    // 깃발이 켜져도 입구를 받지 않은 주인(켜짐 답을 받은 적 없는 기기의 계정 · 손님 깃발이 꺼진 손님)은 문 줄을 건너뛰고 생활 세션도 기다리지
-    // 않는다 — 지금 판과 같다(설계 주인 12-03 04시 30분). 문 줄은 지금 주인으로 묻는다(로그인 전은 'guest').
-    if (door.startsWith(DOOR_HEAD)) {
-      for (const [who, asks] of [['acct-launch', 'acct-launch'], [undefined, 'guest'], [null, 'guest']]) {
-        const unlisted = await launchScene(door, { id, listed: games[id], entry, given: false, owner: who });
-        assert.deepEqual([unlisted.result, unlisted.asked, unlisted.path, unlisted.ensured, unlisted.gate], ['opened', null, 'old', false, [asks]], `입구를 받지 않은 주인(${asks}) — ${id}`);
-      }
-      assert.deepEqual(fresh.gate, ['acct-launch'], `입구를 받은 주인 — ${id}`);
-    }
+  for (const [id, folder] of Object.entries(want)) assert.equal(String(games[id]?.path).split(/[/?#]/)[0], folder, `셸 게임 표 — ${id}의 주소 폴더`);
+  const entry = await realEntry();
+  const broken = await realEntry({ engine: null });
+  const bare = [];
+  for (const [id, listed] of Object.entries(games)) {
+    const folder = String(listed.path).split(/[/?#]/)[0];
+    const banked = Object.hasOwn(GAME_BANKS, folder);
+    if (!banked) bare.push(id);
+    const opened = await doorScene(line, { id, listed, next: entry });
+    assert.deepEqual([opened.result, opened.asked, opened.door, opened.closed], ['opened', folder, banked, []], id);
+    assert.equal(opened.frame, banked ? FRAME_DOCUMENT : null, `문에 패널의 게임 틀 문서 읽개를 건다(5-3 ② 여섯째 검수 GB1) — ${id}`);
+    opened.scope.gameDoor?.dispose();
+    // 엔진을 못 받은 입구 — 은행이 있는 게임은 열지 않고 알리고, 없는 게임은 그대로 연다.
+    const shut = await doorScene(line, { id, listed, next: broken });
+    assert.deepEqual([shut.result, shut.door, shut.closed], banked ? ['stopped', false, [[id, 'ENGINE']]] : ['opened', false, []], id);
   }
+  assert.deepEqual(bare.sort(), ['board', 'drama'], '은행 표에 없는 게임');
   entry.dispose();
+  broken.dispose();
 });
 
 // 5-3 게임 GE1(설계 주인 11-26): 이유 줄은 그 판이 평가할 단위를 그 단위의 첫 평가(등급이 매겨진 답) 전에 이름으로 말하지 않는다.

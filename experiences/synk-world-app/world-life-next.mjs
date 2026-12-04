@@ -1,4 +1,4 @@
-// 4-2 WORLD 생활 — 새 길(atlasNext) 판 겉과 「돌아온 복습」 판정(단계 4 계획 §19). 옛 거울(life-trail.mjs)과 같은 겉
+// 4-2 WORLD 생활 — 새 길 판 겉과 「돌아온 복습」 판정(단계 4 계획 §19). 옛 거울(life-trail.mjs)과 같은 겉
 // (shown · help · delivery · answer · guided · release · metrics · dispose)을 새 코치(은행 world-life · 경험 world-life)로 잇는다.
 // 판정 · 정답 · 진도는 제품이 정한 것 그대로이고, 새 코치에 싣는 값은 엔진의 뜻으로(§19-1 ②):
 //   · 답은 늘 assessable: true — 생활 문항은 고르기 · 조립이라 늘 정답이 있다(엔진의 assessable은 「판정할 수 있는 답인가」, L1).
@@ -8,7 +8,7 @@
 //   · 설정(「한 단계씩 도움받기」)이 답 앞에 편 해설과 함께 낸 답은 시범 답(reason: 'demo') — 기억 · 측정의 근거가 아니다(D).
 //     해설을 보인 사실은 그대로 help('explanation')로 적는다. 사람이 직접 연 해설은 사유 없이 — 놓침이다(정본 §3-2).
 // 코치가 서기 전의 보임 · 도움 · 소리 · 첫 답은 차례대로 쌓아 두었다가 코치가 서면 그 차례로 흘려보낸다(L8). 코치가 끝내 서지 못하면
-// (지금 판으로 정해짐 · 엔진 실패) 버리고 계기에 남긴다. 그 답이 본문항 답이면 그 복습은 lifeDue가 진도 기록으로 받고(놓쳤으면 ①, 맞혔으면
+// (새 길을 열지 못함) 버리고 계기에 남긴다. 그 답이 본문항 답이면 그 복습은 lifeDue가 진도 기록으로 받고(놓쳤으면 ①, 맞혔으면
 // ② 다리), 놓친 복습 답이면 ①이 붙든다. 혼자 맞힌 복습 답이 버려지면 그 표현은 기억 줄 없이 stuck으로 남는다(받아들인 틈 — 계획 §2 4-8 줄).
 // 판이 바뀌어 코치가 닫히면(retired) 슬롯과 쌓인 일을 비운다(M9) — 닫힌 코치의 제시 번호로 답하면 DISPOSED에 삼켜져 답이 사라진다.
 // 코치의 기본 판이 낡아(30분 쉼 · 새벽 4시) 새로 열리며 앞 제시를 놓았으면(PRESENTATION_GONE) 그 문항을 다시 보이고 잇는다(onSlot).
@@ -408,21 +408,19 @@ export function lifeUnitsOf(coach, lessons) {
 }
 
 // ── 셸의 판정 넣기(§19-1 ⑤ M7) ──
-// 새 길 깃발이 켜진 WORLD 문서의 생활 진도에 「돌아온 복습」 판정(lifeDue)을 넣고, 문서 시작 때 생활 코치를 연다(M7 — 홈의 첫 그림을 막지 않는다).
+// WORLD 문서의 생활 진도에 「돌아온 복습」 판정(lifeDue)을 넣고, 문서 시작 때 생활 코치를 연다(M7 — 홈의 첫 그림을 막지 않는다).
 //   확인 중 — 코치를 여는 중 · 이 기기에 그 판의 요약이 없음 · 보기가 아무것도 얹지 못함(waitAll): 수 · 날짜를 그리지 않는다.
-//   엔진 — lifeDue. 지금 판으로 정해지면(코치가 null — 판 정하기 · 엔진 받기 실패) 판정을 거둔다: 이 문서는 진도 간격 그대로다
-//   (첫 받기를 못 한 문서를 그 문서 동안 지금 판으로 두는 짧은 연습과 같다 — 다시 열면 · 주인이 바뀌면 다시 정한다).
-//   판이 바뀌면(retired) 확인 중으로 두고 코치를 다시 받는다. 지금 판도 붙들지 않는다(§19-3 7 — 설계 주인 11-13): 입구가 지금 판이
-//   풀렸다고 알리거나(reopened — 지금 판을 준 뒤 새 길 코치를 주게 되면 까닭이 무엇이든: 일시 실패 뒤 다시 읽음 · 낮춘 판 되돌림 · 꺼짐 표지 뒤
-// 켜짐 · 엔진을 못 받은 뒤 됨, 계정 · 손님 모두 — 끝 판 둘째 F2) 화면이 코치를 청하면(coach()
-//   — 레슨 · 복습을 열 때마다) 판을 다시 묻고, 묻는 동안은 지금 판 그대로 그린다. 새 길이면 확인 중 → 엔진으로 간다.
+//   엔진 — lifeDue.
+//   열지 못함 — 코치가 null이다(판 정하기 · 엔진 받기 실패). 판정은 확인 중 그대로다: 진도의 간격표로 돌아가지 않는다(신판 한 길, 12-04).
+//   판이 바뀌면(retired) 확인 중으로 두고 코치를 다시 받는다. 열지 못한 판도 붙들지 않는다(§19-3 7): 입구가 다시 열 수 있다고 알리거나(reopened —
+//   열지 못한 뒤 코치를 주게 되면 까닭이 무엇이든, 계정 · 손님 모두) 화면이 코치를 청하면(coach() — 레슨 · 복습을 열 때마다) 판을 다시 묻는다.
 // 엔진의 보기가 바뀐 것(요약 받기 · 다른 코치의 쓰기)을 제품에 알리는 코치 겉은 없다 — 판정은 진도가 그릴 때마다 다시 재고, 확인 중으로
 // 잰 동안만 every(늘려 가며 한도까지)마다 다시 보아 엔진이 되면 그리기를 부른다.
 //   open() — 생활 코치 약속(셸의 lifeCoach — 없으면 null), retired(coach, fn) — 그 코치가 판이 바뀌어 닫힐 때, reopened(fn) — 입구가
-//   지금 판이 풀렸다고 알릴 때(끊는 함수를 돌려준다), progress — 생활 진도(setDueSource),
+//   다시 열 수 있다고 알릴 때(끊는 함수를 돌려준다), progress — 생활 진도(setDueSource),
 //   lessons — 원고 차례(LESSONS), note(kind, outcome) — 계기, noted — LIFE_BRIDGE_STUCK을 센 복습(기본은 이 기기의 주인마다 — stuckBook),
 //   timers — 시험만.
-// 돌려줌: { judge(snapshot, now) — 진도와 같은 판정(null이면 지금 판), coach() — 지금 생활 코치 약속, nextAt(reviewId) — 그 복습의 생활 단위가
+// 돌려줌: { judge(snapshot, now) — 진도와 같은 판정(닫았으면 null), coach() — 지금 생활 코치 약속, nextAt(reviewId) — 그 복습의 생활 단위가
 //   다음에 돌아올 때(엔진 상태가 아니거나 기억 줄이 없으면 null — 복습 결과 글 M4), state(), dispose() }.
 const STUCK_GRACE = 120_000;
 // LIFE_BRIDGE_STUCK을 이미 센 복습 — 이 기기 · 이 주인에서 한 번(F8). 복습 번호만 담는다(학습자 신원 · 답은 없다, 진도 기록 밖의 열쇠라
@@ -474,11 +472,11 @@ export function watchLifeDue({
   let coach = null;
   let unitsOf = null;
   let opening = Promise.resolve(null);
-  let asking = null; // 지금 판에서 다시 묻는 중(그동안은 지금 판 그대로 그린다)
-  // 묻는 사이(확인 중 · 다시 묻는 중)에 판이 풀렸다는 알림이 왔다 — 그 물음이 지금 판으로 끝나면 한 번 더 묻는다(알림을 버리면 입구는 이미
-  // 새 길을 줬다고 보고 다시 알리지 않아 생활 판정이 지금 판에 남았다 — GPT · 카본 합친 끝 판 GC4 · C3 ①).
+  let asking = null; // 열지 못한 판에서 다시 묻는 중
+  // 묻는 사이(확인 중 · 다시 묻는 중)에 다시 열 수 있다는 알림이 왔다 — 그 물음이 열지 못한 채 끝나면 한 번 더 묻는다(알림을 버리면 입구는 이미
+  // 새 길을 줬다고 보고 다시 알리지 않아 생활 판정이 열지 못한 판에 남는다 — 합친 끝 판 GC4 · C3 ①).
   let again = false;
-  let phase = 'checking'; // 'checking' | 'engine' | 'old'
+  let phase = 'checking'; // 'checking' | 'engine' | 'failed'(새 길을 열지 못함 — 화면이 코치를 청하면 다시 묻는다)
   let generation = 0;
   let disposed = false;
   let unwatch = () => {};
@@ -497,7 +495,7 @@ export function watchLifeDue({
   const settled = summary => summary?.storage?.base === true && summary.storage.waiting !== true;
 
   function judge(snapshot, now = Date.now()) {
-    if (disposed || phase === 'old') return null;
+    if (disposed) return null;
     if (!coach) return CHECKING;
     const summary = quiet(() => coach.summary());
     const due = settled(summary) ? quiet(() => coach.due()) : null;
@@ -575,23 +573,23 @@ export function watchLifeDue({
       .then(made => {
         if (disposed || at !== generation) return null;
         if (!usable(made)) {
-          phase = 'old';
-          quiet(() => progress.setDueSource(null));
-          return settleOld();
+          phase = 'failed';
+          quiet(() => progress.setDueSource(source)); // 판정은 확인 중 그대로이고, 화면은 열지 못했다고 다시 그린다
+          return settleFailed();
         }
         return adopt(made, at);
       });
     return opening;
   }
-  // 물음이 지금 판으로 끝났다 — 묻는 사이에 판이 풀렸다는 알림이 왔으면 한 번 더 묻는다.
-  function settleOld() {
-    if (!again || disposed || phase !== 'old') return null;
+  // 물음이 열지 못한 채 끝났다 — 묻는 사이에 다시 열 수 있다는 알림이 왔으면 한 번 더 묻는다.
+  function settleFailed() {
+    if (!again || disposed || phase !== 'failed') return null;
     again = false;
     return reask();
   }
-  // 지금 판에서 판을 다시 묻는다(§19-3 7) — 묻는 동안은 지금 판 그대로(진도 간격), 새 길이면 엔진 판정을 넣는다. 겹친 물음은 한 번.
+  // 열지 못한 판을 다시 묻는다(§19-3 7) — 열리면 엔진 판정을 넣는다. 겹친 물음은 한 번.
   function reask() {
-    if (disposed || phase !== 'old') return opening;
+    if (disposed || phase !== 'failed') return opening;
     if (asking) return asking;
     const at = generation;
     const pending = Promise.resolve()
@@ -599,8 +597,8 @@ export function watchLifeDue({
       .catch(() => null)
       .then(made => {
         if (asking === pending) asking = null;
-        if (disposed || at !== generation || phase !== 'old') return null;
-        if (!usable(made)) return settleOld();
+        if (disposed || at !== generation || phase !== 'failed') return null;
+        if (!usable(made)) return settleFailed();
         return adopt(made, at);
       });
     asking = pending;
@@ -611,16 +609,16 @@ export function watchLifeDue({
     quiet(() =>
       reopened(() => {
         if (disposed || phase === 'engine') return;
-        if (phase === 'old' && !asking) void reask();
-        else again = true; // 확인 중 · 다시 묻는 중 — 그 물음이 지금 판으로 끝나면 한 번 더
+        if (phase === 'failed' && !asking) void reask();
+        else again = true; // 확인 중 · 다시 묻는 중 — 그 물음이 열지 못한 채 끝나면 한 번 더
       }),
     ) ?? (() => {});
   attach();
 
   return Object.freeze({
     judge,
-    // 화면이 코치를 청할 때(레슨 · 복습을 열 때) — 지금 판이면 판을 다시 묻는다(§19-3 7).
-    coach: () => (phase === 'old' ? reask() : opening),
+    // 화면이 코치를 청할 때(레슨 · 복습을 열 때 · 홈 단추) — 열지 못한 판이면 다시 묻는다(§19-3 7).
+    coach: () => (phase === 'failed' ? reask() : opening),
     nextAt(reviewId) {
       if (disposed || phase !== 'engine' || !coach || typeof reviewId !== 'string') return null;
       const summary = quiet(() => coach.summary());

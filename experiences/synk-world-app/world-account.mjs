@@ -26,7 +26,7 @@ import {classroomEndpoint,classroomReply,requestClassrooms} from './classroom-cl
 import {homeworkReply,homeworkSubmission,homeworkUnavailable} from './homework-client.mjs';
 const changed=()=>Object.assign(Error('로그인한 계정이 바뀌었어요.'),{code:'ACCOUNT_CHANGED'});
 const authErrors=new Set(['AUTH_REQUIRED','AUTH_SESSION_MISSING','SESSION_REVOKED','UNAUTHORIZED','ACCOUNT_UNAVAILABLE','PRODUCT_FORBIDDEN','PLATFORM_ACCOUNT_MISMATCH']);
-// Atlas 새 기록 길의 나르개(trail GET · POST · 옛 POST)는 진짜 인증 실패(401)에서만 세션을 닫는다 — 계정 클라이언트는 코드 없는 4xx를
+// Atlas 새 기록 길의 나르개(trail GET · POST)는 진짜 인증 실패(401)에서만 세션을 닫는다 — 계정 클라이언트는 코드 없는 4xx를
 // ACCOUNT_UNAVAILABLE로 이름 붙여, 413 · 404 · 426 · PRODUCT_FORBIDDEN에도 로그아웃했다. 그 밖의 4xx는 그대로 던져 엔진 갈래(413은 반으로 ·
 // 그 밖은 멈추고 셸이 계정을 다시 읽음 — 계획 §18-5-2 표)에 맡긴다(끝 판 넘친 #6).
 const trailAuthErrors=new Set(['AUTH_REQUIRED','AUTH_SESSION_MISSING','SESSION_REVOKED','UNAUTHORIZED']);
@@ -85,7 +85,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    // 「마을 준비 확인」(입장 확인·첫 장면 배치)도 본체가 두 경로를 알릴 때만. 옛 PC 앱은 웹에서 확인을 마치면 여기서도 열린다고 알린다.
    nativeTownCheck=Array.isArray(environment.worldRoutes)&&['town/check','town/placement'].every(route=>environment.worldRoutes.includes(route));
    nativeTownPulse=Array.isArray(environment.worldRoutes)&&['town/pulse','town/boundary'].every(route=>environment.worldRoutes.includes(route));
-   // Atlas 새 기록 길도 본체가 일곱 요청을 다 알릴 때만. 옛 PC 앱은 계정 클라이언트에 trail이 없어 지금 판 그대로다(prepareAtlasTrail의 TRAIL_NOT_READY).
+   // Atlas 기록 길도 본체가 일곱 요청을 다 알릴 때만. 그 길이 없는 PC 앱은 계정 클라이언트에 trail이 없어 학습 자리에 안내만 선다(prepareAtlasTrail의 TRAIL_NOT_READY).
    nativeTrail=Array.isArray(environment.worldTrail)&&['trailGet','trailPost','trailClear','trailLastClear','trailLookback','trailFirstAnswers','trailResponses'].every(name=>environment.worldTrail.includes(name));
    unsubscribe=bridge.onAuthChanged(state=>{
     const before=nativeIdentity;nativeEvents++;
@@ -194,16 +194,10 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    onDispose:value=>{if(lifeHost===value)lifeHost=null;}});
   check();lifeHost=port;return port;
  }
- // 손님 기기 학습 기록 옮기기(10-20, device-records.mjs): 지금 세운 계정 게임 호스트의 기록장으로만. 호스트가 없거나 계정이 바뀌었으면 받지 않는다.
- async function importDeviceLearning(events){
-  const expected=epoch;guard(expected);
-  if(!owner||!session||!gameHost)throw Object.assign(Error('계정 학습 기록 연결을 다시 열어 주세요.'),{code:'LEARNING_NOT_READY'});
-  const host=gameHost,result=await host.importDeviceLearning(events);guard(expected);if(gameHost!==host)throw changed();return result;
- }
  // Atlas 새 기록 길(재설계 단계 4 — docs/_ops/qa/atlas-redesign-20261110/단계4_계획.md §18-2 4 · §18-5-2): 계정을 다시 읽어(verify) 지금 동의 · 판 ·
  // 쓰기 문과 그 판의 나르개를 준다. 판 정하기는 world-atlas-next.mjs가 한다(부를 때마다 계정을 다시 읽는다 — 판이 오름 · 동의 꺼짐을 그때 안다).
- // 나르개는 계정 클라이언트의 trail(view=trail)을 그 판으로 부르고, postLegacy(묶음 하나)는 옛 POST(손님 → 계정 옮기기의 옛 꼴 — 지금 판 학습
- // 호스트를 세우지 않는다, §18-5-3 ②). 인증 오류는 지금 판 게임 호스트(prepareGame)처럼 세션을 닫는다(§18-5-2 401 줄). PC 앱은 본체가 일곱 요청을 알릴 때 같은 줄이 선다(nativeTrail).
+ // 나르개는 계정 클라이언트의 trail(view=trail)을 그 판으로 부른다. 인증 오류는 지금 판 게임 호스트(prepareGame)처럼 세션을 닫는다(§18-5-2 401 줄).
+ // PC 앱은 본체가 일곱 요청을 알릴 때 같은 줄이 선다(nativeTrail).
  async function prepareAtlasTrail(){
   const expected=epoch;guard(expected);
   if(!owner||!session)throw Object.assign(Error('SYNK ID로 로그인한 뒤 학습 기록을 이어가요.'),{code:'AUTH_REQUIRED',status:401});
@@ -213,7 +207,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    throw Object.assign(Error('계정의 학습 기록 연결이 아직 준비되지 않았어요.'),{code:'TRAIL_NOT_READY'});
   const check=()=>{guard(expected);if(owner!==id)throw changed();};
   const wrap=fn=>async input=>{check();try{const value=await fn(input);check();return value;}catch(error){if(expected===epoch&&trailAuthFailed(error)){clear();forgetSession();}throw error;}};
-  const get=wrap(input=>client.trail.get(input)),post=wrap(input=>client.trail.post(input)),legacy=typeof client.learning?.post==='function'?wrap(input=>client.learning.post(input)):null;
+  const get=wrap(input=>client.trail.get(input)),post=wrap(input=>client.trail.post(input));
   // 30일째 문장의 돌아보기 읽기(§21-22) — 다른 길과 같은 감싸개(wrap)라 계정이 바뀌면 답을 받은 뒤 던진다(늦은 답이 적히지 않는다).
   const lookback=typeof client.trail.lookback==='function'?wrap(input=>client.trail.lookback(input)):null;
   // 예상 급수의 근거 읽기(4-4d — §21-23의 2) — 같은 감싸개. 묻는 값(game · days)은 셸의 근거 상자가 준다.
@@ -231,8 +225,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    transport:revision=>Object.freeze({get:since=>get({revision,since}),post:(events,since)=>post({revision,events,since}),...(lookback?{lookback:offset=>lookback({revision,offset})}:{}),
     ...(firstAnswers?{firstAnswers:({game,days})=>firstAnswers({revision,game,days})}:{}),...(clearTrail?{clear:()=>clearTrail({revision})}:{}),
     ...(responses?{responses:()=>responses({revision})}:{})}),
-   ...(lastClear?{lastClear:()=>lastClear({})}:{}),
-   postLegacy:legacy?events=>legacy({revision:prefs.revision,events}):null});
+   ...(lastClear?{lastClear:()=>lastClear({})}:{})});
  }
  async function prepareHangulProgress({storage:cache=globalThis.localStorage,target=globalThis}={}){
   const expected=epoch,launch=++hangulLaunch;guard(expected);
@@ -412,7 +405,7 @@ export function createWorldAccount({config:raw,storage=globalThis.sessionStorage
    const response=await revokeFetch(new URL('/auth/v1/logout?scope=local',config.supabaseUrl).href,{method:'POST',credentials:'omit',cache:'no-store',headers:{apikey:config.supabasePublishableKey,Authorization:`Bearer ${captured.access_token}`}});serverRevoked=response.ok&&serverRevoked;
   }catch{}finally{clearTimeout(timer);}return {serverRevoked};
  }
- return Object.freeze({mode:'account',restore,signIn,request,logout,prepareGame,prepareLifeProgress,prepareHangulProgress,importDeviceLearning,prepareAtlasTrail,topicAnswers,readClassrooms,readHomework,submitHomework,readHomeworkKey,courseRequest,writingRequest,speakingRequest,me2Request,pushRequest,pushAnonymous,get supportsMe2(){return !native;},get supportsPush(){return !native;},get supportsWriting(){return !native;},get supportsSpeaking(){return !native;},get supportsClassroom(){return !native||nativeClassroom;},get supportsHomework(){return !native||nativeHomework;},get supportsTownCheck(){return !native||nativeTownCheck;},get supportsTownPulse(){return !native||nativeTownPulse;},identity:()=>({accountId:owner,generation:epoch}),assertActive(){guard(epoch);if(!owner)throw changed();},
+ return Object.freeze({mode:'account',restore,signIn,request,logout,prepareGame,prepareLifeProgress,prepareHangulProgress,prepareAtlasTrail,topicAnswers,readClassrooms,readHomework,submitHomework,readHomeworkKey,courseRequest,writingRequest,speakingRequest,me2Request,pushRequest,pushAnonymous,get supportsMe2(){return !native;},get supportsPush(){return !native;},get supportsWriting(){return !native;},get supportsSpeaking(){return !native;},get supportsClassroom(){return !native||nativeClassroom;},get supportsHomework(){return !native||nativeHomework;},get supportsTownCheck(){return !native||nativeTownCheck;},get supportsTownPulse(){return !native||nativeTownPulse;},identity:()=>({accountId:owner,generation:epoch}),assertActive(){guard(epoch);if(!owner)throw changed();},
   preferences(){const learning=currentAccount?.learning;return learning&&typeof learning.enabled==='boolean'&&Number.isSafeInteger(learning.revision)?{enabled:learning.enabled,revision:learning.revision}:null;},
   async setLearning(enabled,expectedRevision){const expected=epoch;guard(expected);if(!owner||typeof enabled!=='boolean'||!Number.isSafeInteger(expectedRevision)||expectedRevision<0)throw new TypeError('Invalid account learning preference');
    const client=clientFor(expected);

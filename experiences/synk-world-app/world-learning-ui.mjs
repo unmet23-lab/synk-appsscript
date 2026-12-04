@@ -64,11 +64,11 @@ function examMonths(now){
 // responses: 학습자 응답(설정값 worldFeedback, WORLD 학습자 응답 설계 — 기본 꺼짐). 켜지면 로그인한 학습자의 연습 끝 화면에 「이번 연습 어땠어요?」를 두고,
 //  짧은 연습의 길이(3·5·7)를 그 응답으로 정하고, 「내 계정」이 응답 목록(responses()·removeResponse())을 읽는다. 꺼지면 판 기록(finishSet)도 남기지 않는다.
 export function createWorldEducation({home,getProgress,engine,createPlan,launchGame,startLesson,startReview,prepare=async()=>{},position=null,audioUrl=path=>path,readHangulProgress=null,
- readClasswork=null,writingPractice=null,speakingPractice=null,topikBankUrl=null,town=null,responses=false,target=globalThis,atlasNext=null,homeNext=null,mockChanged=null}){
+ readClasswork=null,writingPractice=null,speakingPractice=null,topikBankUrl=null,town=null,responses=false,target=globalThis,atlasNext=null,homeNext=null,mockChanged=null,closed=null}){
  let stopped=false,coach=null,coachHost=null,practiceCoach=null,practiceHost=null,mockCoach=null,mockHost=null,lifeCoachNow=null,lifeHost=null,current=null,refreshing=false,classwork={at:0,rows:[],pending:null};
- // 새 길 홈(Atlas 재설계 단계 4-3 — 단계4_계획 §20): 셸이 넘긴 홈 입구(homeNext — 생활 판정이 있을 때만)가 있으면 판 셋(지금 판 · 확인 중 · 엔진)을 들고,
- // 지금 판이 아니면 세 줄을 짓는다(입구가 준 플래너 — world-today.mjs). 차례 표시(이번 학습일에 이 문서에서 연 칸)는 저장하지 않고 학습일 · 주인이
- // 바뀌면 비운다(§20-8 · 설계 주인 11-15 답 5). 플래너를 못 받으면(엔진을 못 받음) 지금 판이다.
+ // 새 길 홈(Atlas 재설계 단계 4-3 — 단계4_계획 §20): 셸이 넘긴 홈 입구(homeNext — 생활 판정이 있을 때만)로 세 줄을 짓는다(입구가 준 플래너 —
+ // world-today.mjs). 판은 셋이다 — 확인 중 · 엔진 · 열지 못함(신판 한 길, 12-04: 다른 엔진으로 넘어가지 않고 알린다). 셸 없이 여는 생활 묶음에는
+ // 입구가 없어 앞 판('old')이다. 차례 표시(이번 학습일에 이 문서에서 연 칸)는 저장하지 않고 학습일 · 주인이 바뀌면 비운다(§20-8 · 설계 주인 11-15 답 5).
  let homePlanner=null,homeWatch=null,homeFailed=false,homeBare=false;const opened={key:'',kinds:new Set()};
  // 새 길 「내 위치」(4-4a — 단계4_계획 §21-2): 입구가 준 최소 그림, 서버 길 계정의 「기록이 다 왔는가」가 읽는 이 문서의 첫 받기 답(홈 코치마다 한 번),
  // 확인 중 판을 다시 보는 중인가(refresh ↔ 다시 그리기가 서로를 부르지 않게).
@@ -87,6 +87,10 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  const empty=engine.engine.createGame({gameId:'world-home-empty',storage:null,historyComplete:false}).summary();
  const view=position?position.createView({t,has:hasString,formatDate,lang:currentLang}):null;
  const check=()=>{if(stopped||getProgress()?.owner!==owner)throw Error('학습 계정이 바뀌었어요. 설정을 다시 열어 주세요.');};
+ // 새 길을 열지 못한 자리의 안내 — 셸의 글(closed: PC 앱 창이면 휴대폰 · 브라우저로 이끈다)을 쓰고, 모르면 잠시 뒤 다시 열어 달라고 한다.
+ const closedNow=()=>{try{return closed?.()??null;}catch{return null;}};
+ const closedText=()=>{const shut=closedNow();return shut?.pc?`${shut.title}. ${shut.body}`:null;};
+ const tellClosed=()=>home.toast(closedNow()?.title||t('msg.hostOpenFailed'));
  // 학습 기록 코치: 홈·짧은 진단은 'world-home', 읽기 짧은 연습은 'world-practice'(근거 줄이 어디서 낸 답인지 가른다).
  // 둘 다 같은 기기·계정 기록(같은 열쇠)을 쓰므로 노출과 상태는 서로의 답을 그대로 본다.
  // 끝난 코치는 놓는다 — 계정 통로의 코치는 disconnect, 기기 코치(엔진 api)는 dispose만 있다(기기 코치를 놓지 않으면 그 탭이 기기 기록 임대를 쥔 채 남는다).
@@ -170,7 +174,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  const responseView=(set,kind)=>set?{kind,value:null}:null;
  // ── 「나」 칸(4-5 — 단계4_계획 §22-6) ──
  // 새 길 홈 코치가 엔진 판일 때만 — 흔들리는 말 · 또렷한 말 · 내가 안다고 한 말(홈 플래너의 meUnits, 이름은 「내 위치」와 같은 단위 길 unitRoutes).
- // 확인 중이거나 지금 판이거나 플래너를 못 받았으면 null(셸은 칸을 그리지 않는다).
+ // 확인 중이거나 새 길을 열지 못했으면 null(셸은 칸을 그리지 않는다).
  function meCoach(){if(stopped)return null;try{return homePhase()==='engine'?homeWatch?.coach?.()??null:null;}catch{return null;}}
  function meNow(){
   const coachNow=meCoach(),P=homePlanner?.position;if(!coachNow||typeof P?.meUnits!=='function')return null;
@@ -228,7 +232,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(!answering()||typeof atlasNext?.readResponses!=='function')return false;
   const coach=nextCoach();
   if(!coach){
-   // 홈 코치가 설 수 있을 때(확인 중)만 기다린다 — 지금 판이면 읽을 새 길 코치가 없다.
+   // 홈 코치가 설 수 있을 때(확인 중)만 기다린다 — 열지 못했으면 읽을 새 길 코치가 없다.
    if(homePhase()!=='checking')return false;
    if(!responsesWaiting){responsesShown=shown??JSON.stringify(responseList());responsesWaiting=new Promise(resolve=>{responsesDone=resolve;});}
    return responsesWaiting;
@@ -241,11 +245,11 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(read==null&&!stopped&&again<2&&nextCoach()!==coach)return readResponses(before,again+1);
   return !stopped&&JSON.stringify(responseList())!==before;
  }
- // 판 감시가 알릴 때 · 홈 플래너를 못 받았을 때 · 화면을 다시 맞출 때(refresh) · 닫을 때: 기다리던 읽기를 코치가 섰으면 하고, 지금 판으로
- // 정해졌거나 닫았으면 읽지 않고 끝낸다. 생활 판정이 지금 판으로 서면 홈 코치를 열지 않아 판 감시는 알리지 않는다 — 셸이 다시 그리며 부르는
+ // 판 감시가 알릴 때 · 홈 플래너를 못 받았을 때 · 화면을 다시 맞출 때(refresh) · 닫을 때: 기다리던 읽기를 코치가 섰으면 하고, 새 길을
+ // 열지 못했거나 닫았으면 읽지 않고 끝낸다. 생활 판정이 열지 못한 채 끝나면 홈 코치를 열지 않아 판 감시는 알리지 않는다 — 셸이 다시 그리며 부르는
  // refresh와 dispose가 끝낸다(4-5 코드 다시 검수 GA2).
  // 「내 계정」을 확인 중에 열었을 때 — 홈 코치가 서면(판 감시의 알림) 「나」 칸을 그릴 수 있는지 한 번 알린다. 셸이 그때 칸을 넣는다(4-5 끝 판
- // GB5). 지금 판으로 정해졌거나 닫았으면 거짓이다. 기다리는 사이 다시 부르면 같은 약속이다. 깨우는 때는 아래 판 응답 읽기의 기다림과 같다.
+ // GB5). 새 길을 열지 못했거나 닫았으면 거짓이다. 기다리는 사이 다시 부르면 같은 약속이다. 깨우는 때는 아래 판 응답 읽기의 기다림과 같다.
  let meWaiting=null,meDone=null;
  function meReady(){
   if(stopped)return Promise.resolve(false);
@@ -263,7 +267,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   wakeMe();
   if(!responsesWaiting)return;
   const done=responsesDone,shown=responsesShown;
-  if(stopped||homePhase()==='old'){responsesWaiting=null;responsesDone=null;responsesShown=null;done(false);return;}
+  if(stopped||['old','failed'].includes(homePhase())){responsesWaiting=null;responsesDone=null;responsesShown=null;done(false);return;}
   if(!nextCoach())return;
   responsesWaiting=null;responsesDone=null;responsesShown=null;
   void readResponses(shown).then(done,()=>done(false));
@@ -437,7 +441,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
  // 홈 계획 한 번(drawHome) 뒤 열린 배우기 허브를 맞춘다(painted → 허브 syncToday). 맞춤은 잠금을 푼 뒤에 부른다 — 허브가 다시 그리며 부르는
  // refresh(onSummary)가 잠금에 걸려 버려지면 홈에 마지막으로 닿는 것이 허브의 updateLearning(지금 판 규칙의 단추 제목 · 튜터)이 된다(엔진급
  // 끝 판 F1). 다시 그린 허브가 부른 refresh가 current를 새로 짓고, 세 줄이 그대로면 허브는 다시 그리지 않아 되풀이가 멈춘다. 홈 입구가 없는
- // 판(스위치 꺼짐)은 맞춤을 부르지 않는다.
+ // 생활 묶음은 맞춤을 부르지 않는다.
  function refresh(){
   if(stopped||refreshing)return current;
   if(drawHome()&&homeNext){try{homeNext.painted?.();}catch{/* 허브는 다음에 열 때 맞춘다 */}}
@@ -449,7 +453,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   try{if(homeNext&&panelNode('[data-position-next="checking"]'))redrawNext();}catch{/* the next open draws it */}
   // 시험 점검 카드의 판정이 바뀌었을 수 있다(판 · 은행 · 기록이 다 왔는가 — 4-4d §21-23의 5). 앱이 열린 카드만 맞춘다.
   if(typeof mockChanged==='function')try{mockChanged();}catch{/* 알림 카드는 다음에 열 때 맞춘다 */}
-  // 기다리던 「내 계정」 판 응답 읽기 — 생활 판정이 지금 판으로 서면 판 감시가 알리지 않으므로 여기서 끝낸다(GA2).
+  // 기다리던 「내 계정」 판 응답 읽기 — 생활 판정이 열지 못한 채 끝나면 판 감시가 알리지 않으므로 여기서 끝낸다(GA2).
   readWaitingResponses();
   return current;
  }
@@ -458,7 +462,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   try{
    check();void loadBank();const progress=getProgress(),save=progress.status();
    if(['unreadable','conflict','loading'].includes(save.phase)||save.rejected){current=null;home.updateStudy?.(null);return false;}
-   // 새 길 홈(§20-4): 판이 지금 판이 아니면 세 줄 — 옛 코치의 요약을 읽지 않는다(§20-9 4).
+   // 새 길 홈(§20-4): WORLD는 세 줄 — 옛 코치의 요약을 읽지 않는다(§20-9 4). 아래는 셸 없이 여는 생활 묶음의 앞 판이다.
    const phase=homePhase();
    if(phase!=='old'){current=todayWith({phase,progress,values:settingsFor(progress.learningProfileValues())});home.updateStudy?.(current);return true;}
    let summary=empty,coachNow=null;
@@ -467,8 +471,6 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
    // all used (practice.spent) is told apart from one that still has new items. Any failure keeps the plain call.
    const recommendActivities=input=>{if(summary!==empty&&typeof coachNow?.recommendActivities==='function'){try{return coachNow.recommendActivities(input.candidates,{settings:input.settings,at:input.at});}catch{}}return engine.recommendActivities(input);};
    current=planWith({summary,coachNow:summary===empty?null:coachNow,progress,values:settingsFor(progress.learningProfileValues()),recommendActivities});
-   // 새 길 홈에서 지금 판으로 내려온 때(플래너를 못 받음 · 생활 판정이 지금 판)도 열린 배우기 허브를 맞춘다 — 확인 중 · 새 길 포스터에 굳지 않게
-   // (엔진급 끝 판 B3). 맞춤은 refresh가 잠금을 푼 뒤에 한다(위).
    home.updateStudy?.(current);return true;
   }catch{current=null;home.updateStudy?.(null);return false;}finally{refreshing=false;}
  }
@@ -481,12 +483,13 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   // The account's first memory read is bounded; wait for it so a help style chosen on another
   // screen or device is the one this plan uses. Device-local practice still starts without it.
   try{await target.SYNKLearningHost?.ready?.();}catch{/* the launcher reports account problems */}
-  // 새 길 홈(§20-4): 단추를 누를 때 판을 다시 묻는다 — 생활 판정이 지금 판이면 입구에 다시 묻는다(refresh마다 묻지 않는다, 설계 검토 H10).
-  if(homeNext){try{await homeNext.ask();}catch{/* 지금 판 그대로 */}check();}
+  // 새 길 홈(§20-4): 열지 못한 판이면 단추를 누를 때 입구에 다시 묻는다(refresh마다 묻지 않는다, 설계 검토 H10).
+  if(homeNext){await askHome();check();}
   check();const plan=refresh(),selected=plan?.selected;
   // 새 길에서 줄이 없는 날(§20-4 · §20-8): 확인 중이면 기다리라는 말, 다 한 날 · 상한 날이면 생활 팩으로 간다. 조건에 걸린 날은 지금 판처럼 조건 안내다.
   const empty=plan?.today?.empty?.code;
   if(!selected&&empty==='checking'){home.toast(t('home.today.checking'));return;}
+  if(!selected&&(empty==='failed'||empty==='pc')){tellClosed();return;}
   if(!selected&&(empty==='done'||empty==='day.capped')&&typeof homeNext?.packs==='function'){homeNext.packs();return;}
   if(!selected){home.toast(plan?.reason||'지금 조건에 맞는 연습이 없어요. 학습 목표에서 시간과 소리를 바꿔 보세요.');return;}
   if(applyPreferences()===false){home.toast('도움 방식을 저장하지 못했어요. 잠시 뒤 다시 저장해 주세요.');return;}
@@ -494,18 +497,29 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(plan.today&&plan.selectedKind)opened.kinds.add(plan.selectedKind);
   return launch(selected);
  }
- // 새 길 홈의 판(§20-4): 홈 입구가 없거나 플래너를 못 받았거나 생활 판정이 지금 판이면 지금 판, 플래너를 받기 전이면 확인 중, 그 뒤는 감시가 정한다.
+ // 새 길 홈의 판(§20-4): 플래너를 못 받았거나 생활 판정이 새 길을 열지 못했으면 열지 못함(failed), 플래너를 받기 전이면 확인 중, 그 뒤는 감시가 정한다.
+ // 셸 없이 여는 생활 묶음(입구 없음)만 앞 판(old)이다. 입구는 있는데 홈 입구가 없으면(생활 판정을 모르는 앞 판 묶음이 섞인 문서) 열지 못함이다.
  function homePhase(){
-  if(!homeNext||homeFailed||stopped)return 'old';
+  if(stopped)return 'old';
+  if(!homeNext)return atlasNext?'failed':'old';
+  if(homeFailed)return 'failed';
   let life='checking';try{life=homeNext.life();}catch{life='checking';}
-  if(life==='old'||life==='disposed')return 'old';
+  if(life==='failed')return 'failed';
+  if(life==='disposed')return 'checking';
   return homeWatch?homeWatch.phase():'checking';
+ }
+ // 열지 못한 판을 다시 묻는다(학생이 누른 열기에서만) — 플래너를 못 받았으면 다시 받고, 생활 판정이 새 길을 다시 연다.
+ async function askHome(){
+  try{if(homeFailed&&!homePlanner)await loadPlanner();await homeNext?.ask();}catch{/* 열지 못한 판 그대로 */}
  }
  // 플래너를 받기 전의 확인 중 판 — 줄 없이 「확인 중」이다(§20-4).
  const checkingPlan=()=>({status:'checking',selected:null,selectedKind:null,reason:'',resume:null,candidates:[],examPlan:null,
   today:{items:[],minutes:0,line:null,empty:{code:'checking',text:null},capped:false,cappedText:null,firstDay:false,state:'checking',redrawAt:null},learningEffectClaim:false,abilityClaim:false,grade:null});
+ // 열지 못한 판 — 줄 없이 까닭 한 줄이다(PC 앱 창이면 휴대폰 · 브라우저로 이끄는 글).
+ const failedPlan=()=>{const plan=checkingPlan(),text=closedText();return {...plan,status:'failed',today:{...plan.today,state:'failed',empty:{code:text?'pc':'failed',text}}};};
  // 새 길 홈의 계획 한 번(§20-9 4): 생활 판정(셸의 lifeDue)과 홈 코치(엔진일 때만)로 세 줄을 짓는다. 다음에 다시 그릴 때(①이 열림 · 새벽 4시)를 걸어 둔다.
  function todayWith({phase,progress,values}){
+  if(phase==='failed')return failedPlan();
   if(!homePlanner)return checkingPlan();
   const now=Date.now(),key=`${owner}|${homePlanner.todayKey(now)}`;
   if(opened.key!==key){opened.key=key;opened.kinds.clear();}
@@ -533,9 +547,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(selected.route==='speaking'&&typeof speakingPractice?.open==='function')return speakingPractice.open(selected.routeId);
   return startLesson(selected.lessonId);
  }
- // 목표 창 「내 위치 보기」 줄의 수(단계4_계획 §22-1 5b · 설계 주인 11-18): 「내 위치」 판과 같은 자리에서 짓는다. 지금 판 문서는 옛 world-home
- // 요약으로(근거가 다 왔을 때만), 새 길 문서는 엔진 판일 때만 새 요약(nextData의 판 — 기록이 다 왔을 때만)으로 짓는다. 새 길 문서는 옛 요약을
- // 읽지 않는다. 확인 중이거나 판을 못 지으면 null이다(수 없이 그린다).
+ // 목표 창 「내 위치 보기」 줄의 수(단계4_계획 §22-1 5b · 설계 주인 11-18): 「내 위치」 판과 같은 자리에서 짓는다. WORLD는 엔진 판일 때만
+ // 새 요약(nextData의 판 — 기록이 다 왔을 때만)으로 짓고, 옛 요약을 읽지 않는다. 셸 없이 여는 생활 묶음은 옛 world-home 요약으로(근거가 다 왔을 때만)
+ // 짓는다. 확인 중이거나 판을 못 지으면 null이다(수 없이 그린다).
  function positionRowMap(){
   if(!view)return null;
   const phase=homePhase();
@@ -827,7 +841,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   panelNode('[data-position-hangul]')?.addEventListener('click',()=>{try{void Promise.resolve(launchGame('hangul')).catch(failed);}catch(error){failed(error);}},{once:true});
  }
  // ── 새 길 「내 위치」(Atlas 재설계 단계 4-4a — 단계4_계획 §21-2 ~ 21-5) ──
- // 홈과 같은 판 셋(지금 판 · 확인 중 · 엔진 — homePhase)을 따른다. 엔진 판은 홈 코치(같은 경험 · 같은 은행 · 같은 객체) 하나로 계약을 짓고 입구가 준
+ // 홈과 같은 판 셋(열지 못함 · 확인 중 · 엔진 — homePhase)을 따른다. 엔진 판은 홈 코치(같은 경험 · 같은 은행 · 같은 객체) 하나로 계약을 짓고 입구가 준
  // 최소 그림으로 그린다 — 옛 요약 · 옛 Trail은 읽지 않는다(§6). 화면 글과 화면 검수는 리디자인에서 한다(유호님 11-15 · 21-12).
  // 한글 열쇠(21-2 — 설계 주인 11-15): 이 화면이 이미 만들어 든 옛 코치(지금 호스트의 것)만 빌린다. 없으면 새로 만들지 않는다 — 열쇠 하나 때문에 옛
  // 저장소를 열지 않는다. 열쇠만 짓고 그 코치의 기록은 읽지 않는다(hangulProgressKey는 assignment가 있는가와 호스트 status()만 본다).
@@ -881,17 +895,17 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   try{heard.off?.();}catch{/* 닫힌 코치 */}
   heard={...heard,coach:null,off:null};
   if(!coachNow)return;
-  // 겉에 watch가 아예 없는 코치(받기 알림 앞의 입구 판이 실린 때)도 아래 TypeError와 같이 지금 판으로 내린다. 조용히 듣지 않으면 새 길 홈이
+  // 겉에 watch가 아예 없는 코치(받기 알림 앞의 입구 판이 실린 때)도 아래 TypeError와 같이 열지 못한 판으로 둔다. 조용히 듣지 않으면 새 길 홈이
   // 다른 기기의 답을 놓친다(4-4b 다시 검수 -d P3).
   if(typeof coachNow.watch!=='function'){unheard();return;}
   try{heard={...heard,coach:coachNow,off:coachNow.watch(()=>heardHome(coachNow))};}
   catch(error){
    // 입구의 겉은 메서드 이름마다 함수를 짓는다 — 실린 엔진 판에 watch가 없으면(엔진만 앞 판으로 되돌린 때) 부를 때 TypeError다. 받기 알림 없이는
-   // 새 길 홈이 다른 기기의 답을 놓치므로 이 문서는 지금 판으로 내린다(설계 검토 D5). 닫힌 코치(DISPOSED)면 다음 refresh가 다시 건다.
+   // 새 길 홈이 다른 기기의 답을 놓치므로 이 문서는 열지 못한 판으로 둔다(설계 검토 D5). 닫힌 코치(DISPOSED)면 다음 refresh가 다시 건다.
    if(error instanceof TypeError)unheard();
   }
  }
- // 받기 알림을 걸 수 없는 엔진 판 — 이 문서를 지금 판으로 내리고 홈과 열린 판을 다시 그린다(한 번만).
+ // 받기 알림을 걸 수 없는 엔진 판 — 이 문서를 열지 못한 판으로 두고 홈과 열린 판을 다시 그린다(한 번만).
  function unheard(){
   if(homeFailed)return;
   homeFailed=true;queueMicrotask(()=>{if(!stopped){refresh();redrawNext();}});
@@ -1214,14 +1228,14 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
    (same[key.index]??same[0]??row??root).focus?.({preventScroll:true});
   }catch{/* 초점은 덤이다 */}
  }
- // 새 길 판 그리기(21-2): 지금 판으로 내려왔으면 지금 판 판(그 문서 전체가 지금 판이다), 확인 중이면 확인 중 판, 엔진이면 엔진 판.
+ // 새 길 판 그리기(21-2): 열지 못했으면 다시 열어 달라는 판(PC 앱 창이면 휴대폰 · 브라우저로 이끎), 확인 중이면 확인 중 판, 엔진이면 엔진 판.
  // fresh: 방금 홈을 다시 그렸다(판 감시의 알림 — refresh를 또 부르지 않는다). start: 진단이 낼 문항이 있으면 바로 시작한다(홈 추천 · 계획의 다시 확인).
  // redraw: 학생이 누르지 않은 뒤의 다시 그리기다 — 여는 중인 짧은 연습을 끊지 않는다(redrawPanel). 학생이 누른 시험 판 바꾸기는 주지 않는다.
  function showNext({start=false,keepScroll=false,fresh=false,redraw=false}={}){
   check();
   const show=redraw?redrawPanel:(...args)=>home.showPanel(...args);
   const phase=homePhase();
-  if(phase==='old'){const shown=showBoard(readCoach(),{keepScroll});if(start&&shown.plan?.status==='ready'&&shown.plan.items.length)startDiagnostic(shown.coachNow,shown.plan,shown.map);return;}
+  if(phase==='failed'){const text=closedText();show(t('position.title'),text?nextPoster('failed',text):nextFailed(),PANEL);panelNode('[data-position-next]')?.focus?.({preventScroll:true});return;}
   if(!fresh){const was=redrawingNext;redrawingNext=true;try{refresh();}finally{redrawingNext=was;}}
   const P=homePlanner?.position,draw=nextViewOf(),coachNow=phase==='engine'?homeWatch?.coach?.()??null:null;
   let data=null;
@@ -1388,9 +1402,9 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   if(start&&shown.plan?.status==='ready'&&shown.plan.items.length)startDiagnostic(shown.coachNow,shown.plan,shown.map);
   }finally{if(openPosition.pending===ticket)openPosition.pending=0;}
  }
- // 새 길 「내 위치」 열기(4-4a — 단계4_계획 §21-2): 지금 판 열기(openPosition — 손대지 않는다)와 같은 차례(학습 호스트 · 은행 · 한글 갈림)를 따르되
+ // 새 길 「내 위치」 열기(4-4a — 단계4_계획 §21-2): 앞 판 열기(openPosition)와 같은 차례(학습 호스트 · 은행 · 한글 갈림)를 따르되
  // 옛 코치를 열지 않는다. 한글 열쇠는 이미 든 옛 코치만 빌리고(heldCoach), 판은 홈 코치로 그린다(showNext). 엔진 판이면 홈 코치의 첫 받기 답을 한도
- // (4초) 안에서 기다린다(서버 길 계정의 「기록이 다 왔는가」 — 21-3 A3). 기다리는 사이 이 문서가 지금 판으로 내려오면 지금 판 열기로 넘긴다.
+ // (4초) 안에서 기다린다(서버 길 계정의 「기록이 다 왔는가」 — 21-3 A3). 열지 못한 판이면 먼저 다시 묻는다.
  async function openPositionNext({start=false}={}){
   if(!position)return;
   check();const ticket=++positionOpen,mine=++asked;
@@ -1404,8 +1418,8 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   check();if(ticket!==positionOpen)return;
   try{await bankReady();}catch{/* the board opens with the reviewed game items */}
   check();if(ticket!==positionOpen)return;
+  if(homePhase()==='failed'){await askHome();check();if(ticket!==positionOpen)return;}
   if(homePhase()==='engine'){try{await syncedNext(homeWatch.coach());}catch{/* 답이 없으면 기록 일부로 그린다 */}check();if(ticket!==positionOpen)return;}
-  if(homePhase()==='old'){settled=true;return openPosition({start});}
   let reading=null;try{reading=getProgress().hangulReading?.()||null;}catch{reading=null;}
   let stage;
   try{stage=await hangulStage(heldCoach());}catch(error){check();if(ticket===positionOpen)failed(error);return;}
@@ -1416,7 +1430,7 @@ export function createWorldEducation({home,getProgress,engine,createPlan,launchG
   showNext({start:start&&mine===asked});
   }finally{if(openPosition.pending===ticket)openPosition.pending=0;}
  }
- // 「내 위치」를 여는 곳은 모두 이것을 부른다 — 새 길 홈 입구가 있고 판이 지금 판이 아니면 새 길 열기, 아니면(꺼진 판 포함) 지금 판 열기.
+ // 「내 위치」를 여는 곳은 모두 이것을 부른다 — WORLD는 새 길 열기, 셸 없이 여는 생활 묶음은 앞 판 열기다.
  const openMyPosition=options=>homePhase()==='old'?openPosition(options):openPositionNext(options);
  // 진단 한 바퀴는 한 판 안에서 문항만 바꿔 그린다. 판을 닫거나 다른 판이 열리면(attachPanelResource) 보이던 문항은 건너뛴 것으로 남긴다.
  function startDiagnostic(coachNow,plan,map){
@@ -1632,8 +1646,8 @@ async function townSend(coachNow,{wait=true}={}){
   if(!active())return;
   if(followupId){await Promise.race([loadFollowupBank(),new Promise(resolve=>setTimeout(resolve,4000))]);if(!active())return;}
   if(!active())return;
-  // Atlas 새 길(재설계 단계 4-1, 기능 atlasNext — 리허설만): 엔진이 다음 문항을 고르는 판. 엔진이 준비되지 못하면 지금 판으로 간다.
-  if(atlasNext&&!followupId){let next=null;try{next=await atlasNext.practiceCoach(position.practice.pool);}catch{next=null;}if(!active())return;if(next){launching=false;return runPracticeNext({next,skillId,more,only});}}
+  // Atlas 새 길(재설계 단계 4-1): 엔진이 다음 문항을 고르는 판. 열지 못하면 알리고 열지 않는다.
+  if(atlasNext&&!followupId){let next=null;try{next=await atlasNext.practiceCoach(position.practice.pool);}catch{next=null;}if(!active())return;launching=false;if(!next){tellClosed();return;}return runPracticeNext({next,skillId,more,only});}
   if(only){home.toast(t('practice.unavailable'));return;}
   const coachNow=readPracticeCoach();if(!coachNow){home.toast(t('practice.unavailable'));return;}
   let audioAvailable=true;try{audioAvailable=getProgress().learningProfileValues().audio!=='off';}catch{}
@@ -1771,8 +1785,8 @@ async function townSend(coachNow,{wait=true}={}){
  // 안내 → 영역(듣기 → 읽기, 실제 시험 순서) → 영역 사이 → 끝 한 장(영역별 맞힘·틀림·답하지 않음, 틀린 문항 해설, 다음 연습).
  // 고른 답은 바로 첫 답으로 기록되고 바꾸지 않는다. 정답·해설은 끝난 뒤에만. 급수·점수로 바꾸지 않는다.
  let mockOpen=0;
- // 판 셋(4-4d — 단계4_계획 §21-23의 1 · 설계 검토 F7): 여는 곳 넷(알림 시트 · 홈 줄 · 내 위치 단추 · 이번 주 계획 단추)이 모두 이 검사를 지난다.
- // 지금 판이면 지금 판 연습(openMockOld — 손대지 않는다), 아니면 새 길 연습(openMockNext — 새 길 문서에서는 옛 코치 'world-mock'을 열지 않는다).
+ // 여는 곳 넷(알림 시트 · 홈 줄 · 내 위치 단추 · 이번 주 계획 단추 — 4-4d, 단계4_계획 §21-23의 1 · 설계 검토 F7)이 모두 이 검사를 지난다. WORLD는 새 길
+ // 연습(openMockNext), 셸 없이 여는 생활 묶음은 앞 판 연습(openMockOld)이다.
  function openMock(options){
   if(!position?.mock)return;
   return homePhase()==='old'?openMockOld(options):openMockNext(options);
@@ -1871,7 +1885,7 @@ async function townSend(coachNow,{wait=true}={}){
   const synced=nextSync.coach===coachNow?nextSync.value:null;
   try{return P.selectMockNext({select:mock.selectMock,forms:mock.forms,exam,pool:mock.pool,exposures:met&&met.length===mock.pool.length?met:coachNow.exposures(mock.pool),complete:N.recordsComplete(coachNow.summary().storage,synced),audioAvailable:values?.audio!=='off'});}catch{return null;}
  }
- // 알림 시트 「시험 점검」의 판정(4-4d — §21-23의 5): 지금 판이면 지금처럼 참이다(열 수 없으면 openMock이 알린다). 새 길이면 그 자리에서 홈 코치로
+ // 알림 시트 「시험 점검」의 판정(4-4d — §21-23의 5): 셸 없이 여는 생활 묶음이면 참이다(열 수 없으면 openMock이 알린다). WORLD는 그 자리에서 홈 코치로
  // 판정한다 — 엔진 판이고, 홈 코치와 시험 은행이 준비됐고, 기록이 다 왔고, 고르기가 홈 코치의 묶음 만남으로 ready일 때만 참이다. 시험 형식 코치를
  // 따로 만들지 않는다(같은 호스트의 만남이라 어느 코치로 보아도 같다). 하나라도 모르면 거짓이다.
  function mockReady(){
@@ -1883,11 +1897,11 @@ async function townSend(coachNow,{wait=true}={}){
   let values={};try{values=getProgress().learningProfileValues()||{};}catch{return false;}
   return mockNextPlan(coachNow,values,studentExam(values))?.status==='ready';
  }
- // 새 길 시험 형식 연습 열기(§21-23의 1): 지금 판 열기와 같은 차례(학습 호스트 · 은행)를 따른다. 확인 중이면 판이 설 때까지 한도(PLAN_WAIT_MS) 안에서
- // 기다리고(이번 주 계획과 같은 기다림 — settledHome), 넘기면 「확인 중」으로 알린다 — 옛 코치를 열지 않는다. 기다리는 사이 이 문서가 지금 판으로
- // 내려오면 지금 판 열기로 넘긴다(내 위치와 같다). 엔진 판이면 홈 코치의 첫 받기 답을 한도 안에서 기다린 뒤 고르고, 열 수 없으면(처음 보는 문항이
+ // 새 길 시험 형식 연습 열기(§21-23의 1): 앞 판 열기와 같은 차례(학습 호스트 · 은행)를 따른다. 확인 중이면 판이 설 때까지 한도(PLAN_WAIT_MS) 안에서
+ // 기다리고(이번 주 계획과 같은 기다림 — settledHome), 넘기면 「확인 중」으로 알린다. 열지 못한 판이면 다시 묻고, 그래도 못 열면 알리고 끝낸다 — 옛 코치를
+ // 열지 않는다. 엔진 판이면 홈 코치의 첫 받기 답을 한도 안에서 기다린 뒤 고르고, 열 수 없으면(처음 보는 문항이
  // 모자람 · 기록이 다 오지 않음) 지금처럼 알리고 내 위치로 간다. 연습은 입구가 연 'world-mock' 코치로 한다(판 번호 set.world-mock.…이 예상 급수
- // 근거의 판을 가린다 — §21-23의 2). 그 코치를 못 받으면(입구가 지금 판으로 정함 · 엔진을 못 받음) 지금 판의 안내 한 줄이다. 기다림(판이 서기 ·
+ // 근거의 판을 가린다 — §21-23의 2). 그 코치를 못 받으면 열지 못했다는 안내 한 줄이다. 기다림(판이 서기 ·
  // 첫 받기 · 코치 받기)이 길 수 있어, 그 사이 학생이 다른 판을 열거나 닫았으면 덮지 않는다(이번 주 계획과 같은 막이 — 4-4b 다시 검수 FA2).
  // 열 수 없는 날에는 시험 형식 코치를 열지 않는다(고르기는 홈 코치로 한다).
  async function openMockNext({exam=null}={}){
@@ -1906,8 +1920,8 @@ async function townSend(coachNow,{wait=true}={}){
   check();try{await target.SYNKLearningHost?.ready?.();}catch{/* device-local practice still runs */}
   check();try{await bankReady();}catch{/* the intro says what is missing */}
   check();if(ticket!==mockOpen)return;
-  if(homePhase()==='checking'){await settledHome();check();if(moved())return;}
-  if(homePhase()==='old'){settled=true;return openMockOld({exam});}
+  if(homePhase()!=='engine'){await readyHome();check();if(moved())return;}
+  if(homePhase()==='failed'){tellClosed();return;}
   const homeCoach=homePhase()==='engine'?homeWatch?.coach?.()??null:null;
   if(!homeCoach){home.toast(t('homeTutor.checking'));return;}
   try{await syncedNext(homeCoach);}catch{/* 답이 없으면 기록이 덜 왔다 — 아래 고르기가 열지 않는다 */}
@@ -1917,8 +1931,7 @@ async function townSend(coachNow,{wait=true}={}){
   if(!plan||plan.status!=='ready'){settled=true;home.toast(t(plan?.reason==='history.incomplete'?'position.diagnostic.history':'mock.unavailable'));void openMyPosition();return;}
   let next=null;try{next=await atlasNext?.mockCoach?.(position.mock.pool)??null;}catch{next=null;}
   check();if(moved())return;
-  if(homePhase()==='old'){settled=true;return openMockOld({exam});}
-  if(!next){home.toast(t('practice.unavailable'));return;}
+  if(!next){tellClosed();return;}
   const sections=plan.sections.filter(row=>row.status==='ready');
   settled=true;
   home.showPanel(t('mock.title'),'<div class="wpos-stage" data-mock-stage></div>',{...PANEL,eyebrow:'EXAM FORM'});
@@ -2038,14 +2051,16 @@ async function townSend(coachNow,{wait=true}={}){
  let planOpen=0;
  // 새 길 홈이 확인 중이면(홈 코치 · 플래너가 서기 전) 홈 계획에 이번 주 계획이 실리지 않는다(world-today — 엔진 판일 때만). 그대로 읽으면 시험을 저장한
  // 학생을 「계획 없는 학생」으로 보고 목표 창을 열었다 — 주소의 ?exam= 바로가기, 알림의 「이번 주 연습」, 확인 중으로 돌아간 사이의 계획 단추(4-4b 끝 판
- // F1). 그래서 시험을 고른 학생이면 판이 설 때까지(엔진 · 지금 판) 한도 안에서 기다리고, 넘기면 목표 창 대신 「확인 중」이다.
+ // F1). 그래서 시험을 고른 학생이면 판이 설 때까지(엔진 · 열지 못함) 한도 안에서 기다리고, 넘기면 목표 창 대신 「확인 중」이다.
  const examChosen=()=>{try{return Boolean(position?.exam?.examInfo?.(settingsFor(getProgress().learningProfileValues())));}catch{return false;}};
- // 판이 서거나(엔진 · 지금 판) 문서가 닫히면 기다림을 모두 깨운다 — 닫히면 판 상태가 지금 판이 되지만, 그 규칙에 기대지 않고 닫힘을 먼저 본다(4-4b 다시 검수 A1).
+ // 판이 서거나(엔진 · 열지 못함) 문서가 닫히면 기다림을 모두 깨운다 — 닫힘을 먼저 본다(4-4b 다시 검수 A1).
  function wakePlanWaits(){if(!stopped&&homePhase()==='checking')return;for(const done of [...planWaits])done();}
  function settledHome(){
   if(homePhase()!=='checking')return Promise.resolve();
   return new Promise(resolve=>{let timer=null;const done=()=>{watchClock.clear(timer);planWaits.delete(done);resolve();};planWaits.add(done);timer=watchClock.set(done,PLAN_WAIT_MS);timer?.unref?.();});
  }
+ // 열지 못한 판이면 다시 묻고, 확인 중이면 판이 설 때까지 한도 안에서 기다린다.
+ async function readyHome(){if(homePhase()==='failed')await askHome();await settledHome();}
  async function openPlan({keepScroll=false,quiet=false}={}){
   if(keepScroll&&(openPosition.pending||heldMock()))return 'skipped';
   check();const ticket=++planOpen,mine=keepScroll||quiet?asked:++asked;
@@ -2053,11 +2068,12 @@ async function townSend(coachNow,{wait=true}={}){
    // 기다린 사이 학생이 다른 판을 열었으면 덮지 않는다 — 기다림이 8초까지 길어서 학생이 누른 열기도 본다(4-4b 다시 검수 FA2). 그 사이 다른 학습을
    // 열었어도 덮지 않는다 — 판이 아직 서지 않은 열기(같은 카드의 「짧은 진단 시작하기」)는 판 종류로 가릴 수 없어, 늦게 선 계획이 진단 요청을
    // 지웠다(검수 s3e1 GB4).
-   if(homePhase()==='checking'&&examChosen()){const panel=home.openPanel?.()??'';await settledHome();check();if(mine!==asked||!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}
+   if(['checking','failed'].includes(homePhase())&&examChosen()){const panel=home.openPanel?.()??'';await readyHome();check();if(mine!==asked||!quiet&&(home.openPanel?.()??'')!==panel)return 'skipped';}}
   if(ticket!==planOpen||quiet&&home.openPanel?.())return 'skipped';
   const plan=refresh(),examPlan=plan?.examPlan;
   // 한도를 넘겨도 확인 중이면 계획이 없는 것이 아니라 아직 모르는 것이다 — 목표 창을 열지 않는다(학생이 누른 열기에만 한 줄 알린다).
   if(!examPlan&&homePhase()==='checking'&&examChosen()){if(!keepScroll&&!quiet)home.toast(t('home.today.checking'));return 'skipped';}
+  if(!examPlan&&homePhase()==='failed'&&examChosen()){if(!keepScroll&&!quiet)tellClosed();return 'skipped';}
   if(!examPlan||!view){if(!keepScroll&&!quiet)open();return 'missing';}
   const scroller=keepScroll?panelNode('[data-plan-board]')?.closest?.('#panel-content'):null,scrollTop=scroller?.scrollTop||0,focusKey=keepScroll?nextFocusOf(panelNode('[data-plan-board]'),PLAN_FOCUS):null;
   // keepScroll은 모두 뒤의 다시 그리기다(게임 판 끝 · 받기 알림 · 은행 · 반 과제) — 여는 중인 짧은 연습을 끊지 않는다.
@@ -2082,14 +2098,17 @@ async function townSend(coachNow,{wait=true}={}){
   return homeNext.coach(position?.practice?.pool||[]);
  }
  // 판 감시가 알리면(코치가 섬 · 판이 다시 정해짐 · 요약이 자리를 잡음) 홈과 열린 새 길 「내 위치」 판을 다시 그린다(21-2). 플래너를 받거나 못 받아도 같다.
- if(homeNext)Promise.resolve().then(()=>homeNext.planner()).then(planner=>{
-  if(stopped)return;
+ let planning=null;
+ const gotPlanner=planner=>{
+  planning=null;if(stopped)return;
   if(!planner){homeFailed=true;refresh();redrawNext();readWaitingResponses();return;}
-  homePlanner=planner;
+  homeFailed=false;homePlanner=planner;
   try{stopGameEnds=planner.gameEnds?.(heardGameEnd)??null;}catch{stopGameEnds=null;}
   homeWatch=planner.watchHomePlan({open:openHome,retired:(made,fn)=>homeNext.retired(made,fn),lifeState:()=>homeNext.life(),onChange:()=>{if(!stopped){refresh();redrawNext();readWaitingResponses();}}});
   refresh();redrawNext();
- },()=>{if(stopped)return;homeFailed=true;refresh();redrawNext();readWaitingResponses();});
+ };
+ function loadPlanner(){return planning||=Promise.resolve().then(()=>homeNext.planner()).then(gotPlanner,()=>gotPlanner(null));}
+ if(homeNext)void loadPlanner();
  const onFocus=()=>refresh();target.addEventListener?.('focus',onFocus);
  // 배우기 판의 「이번 주 계획」 줄(life-ui.mjs moreRows): 시험을 고른 사람에게만. print는 그 판의 인화지 그림.
  function planRow(print=()=>''){

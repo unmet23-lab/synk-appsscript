@@ -144,6 +144,10 @@ export default {
  'home.today.opened':{ko:'오늘 열었어요',en:'Opened today',mn:'Өнөөдөр нээсэн'},
  'home.today.empty.done':{ko:'생활 팩의 레슨을 모두 만났어요. 다시 가고 싶은 곳을 골라요.',en:'You’ve done every lesson in the daily-life packs. Pick a place you’d like to go back to.',mn:'Өдөр тутмын багцын бүх хичээлийг хийлээ. Дахин очмоор газраа сонгоорой.'},
  'home.today.checking':{ko:'오늘 할 공부를 확인하고 있어요',en:'Loading today’s study plan',mn:'Өнөөдрийн хичээлийг шалгаж байна'},
+ 'home.today.failed':{ko:'오늘 할 공부를 불러오지 못했어요',en:'Couldn’t load today’s study plan',mn:'Өнөөдрийн хичээлийг ачаалж чадсангүй'},
+ // 학습 기록을 잇지 못하는 PC 앱 창(신판 한 길 · 12-04): 학습이 열릴 자리마다 휴대폰 · 브라우저로 이끈다.
+ 'learning.pc.title':{ko:'WORLD 학습은 휴대폰이나 브라우저 synk.im/world에서 이어 가요',en:'Continue learning in WORLD on your phone or in a browser at synk.im/world',mn:'Гар утас эсвэл компьютерын хөтчөөсөө synk.im/world хаягаар орж, WORLD-ийн хичээлээ үргэлжлүүлнэ үү'},
+ 'learning.pc.body':{ko:'같은 계정으로 로그인하면 기록이 그대로 이어져요.',en:'Sign in with the same account and your records carry over.',mn:'Нэг бүртгэлээр нэвтэрвэл сургалтын мэдээлэл тань хэвээр үлдэнэ.'},
  'home.short.stories':{ko:'이야기',en:'Stories',mn:'Түүх'},
  'home.short.storiesLabel':{ko:'까몽 몽글 마린 이야기 모아 보기',en:'See the stories of Kkamong, Mongle and Marin',mn:'Камон, Монгль, Марин нарын түүхийг харах'},
  'home.memory.recovery':{ko:'학습 기록 저장 확인하기',en:'Check saved learning records',mn:'Сургалтын мэдээллийн хадгалалтыг шалгах'},
@@ -692,7 +696,7 @@ export default {
  'practice.misses':{ko:'틀린 문항 다시 보기',en:'Look again at the ones you missed',mn:'Алдсан асуултаа дахин харах'},
  'practice.again':{ko:'새 문항 {n}개 더 하기',en:{one:'Try 1 more new question',other:'Try {n} more new questions'},mn:'Дахиад {n} шинэ асуулт хийх'},
  'practice.shortage':{ko:'이 항목의 새 문항은 여기까지예요. 다른 항목을 연습하거나, 새 문항이 생기면 다시 열려요.',en:'That’s all the new questions for this skill for now. Practice another skill, or come back when new ones arrive.',mn:'Энэ чадварын шинэ асуулт одоогоор ингээд дууслаа. Өөр чадвараа давтаж болно, шинэ асуулт нэмэгдвэл дахин нээгдэнэ.'},
- // 짧은 연습의 새 판(Atlas 재설계 단계 4-1, 기능 atlasNext — 리허설에서만 켠다). 이유 한 줄 · 끝난 까닭은 엔진 문장 표(Vellum)가 내고, 여기는 화면의 조작 글만.
+ // 짧은 연습의 새 판(Atlas 재설계 단계 4-1). 이유 한 줄 · 끝난 까닭은 엔진 문장 표(Vellum)가 내고, 여기는 화면의 조작 글만.
  // 몽골어는 11-12 검문(tools/몽골어대조.js --구독 — 문법 정상 · 맞춤법 의심 0 · 두 직역이 원문 뜻과 같음)을 거쳤다.
  // Vellum 몽골어와 같이 이름에는 격 어미를 붙이지 않고 「…: «이름».」 꼴, 「말」은 「үг хэллэг」로 맞췄다. 마지막 겹(교정)은 4-1 화면 검수.
  'practice.unknown':{ko:'모르겠어요',en:'I don’t know',mn:'Мэдэхгүй байна'},
@@ -1692,7 +1696,7 @@ export const SITUATIONS_KO=Object.freeze({
  'sit-career-schedule':'일정 조율',
 });
 // 「나」 칸(Atlas 재설계 단계 4-5 — docs/_ops/qa/atlas-redesign-20261110/단계4_계획.md §22-6)의 화면 글. 「내 계정」 시트의 「내가 남긴 응답」 뒤에 붙는다.
-// 새 길 홈 코치가 엔진 판일 때만 서고, 스위치(atlasNext)가 꺼져 있는 동안은 아무 학생에게도 보이지 않는다. 글은 화면 검수에서 정하고(§22-4 「글은
+// 새 길 홈 코치가 엔진 판일 때만 선다. 글은 화면 검수에서 정하고(§22-4 「글은
 // 화면 검수에서 정한다」), 영어 · 몽골어는 켜기 전(4-8)에 현지어 세 겹 대조를 거쳐 들인다. 그전까지 meText(world-lang.mjs)는 한국어 화면에서만
 // 이 글을 주고, 셸은 글이 없으면 칸을 그리지 않는다. 그래서 세 언어가 다 있어야 하는 1판 표(위의 기본 내보내기) 밖에 둔다.
 export const ME_KO=Object.freeze({

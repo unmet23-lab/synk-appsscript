@@ -1,5 +1,5 @@
 // Atlas 재설계 단계 4 · 4-6 브라우저 확인(단계4_계획 §23-10 「브라우저」). 다시 돌릴 수 있는 대본이다.
-//   - WORLD가 여는 열 게임: 리허설 WORLD(atlasNext · atlasNextGuest, 엔진 판 묶음)에서 합성 계정으로 로그인해 셸의 게임 문으로 한 판씩 한다.
+//   - WORLD가 여는 열 게임: 리허설 WORLD에서 합성 계정으로 로그인해 셸의 게임 문으로 한 판씩 한다.
 //   - 이야기 교실 · 낱말 마법: 그 게임 폴더의 server.mjs를 로컬 주소로 띄워 ?atlas=next(개발 깃발)로 한 판씩 한다.
 // 게임마다 보는 것: ① 게임이 열린 동안 위 창에 window.SYNKAtlasGame(문) ② 틀이 그 게임의 atlas-next-play.mjs를 받고 옛 SynkLearning.createGame을
 // 부르지 않음 ③ 정답 · 오답을 섞어 판 끝 화면까지 ④ 새 엔진 저장소(IndexedDB synk-atlas:*)에 그 게임 판(setId)의 제시 · 답 사건, 계정이면 리허설
@@ -8,8 +8,7 @@
 // Escape로 닫으면, 응답이 닫기 전환(160ms) 안에 와도 다시 열리지 않는다(escapeWhileWaiting — 5-3 ② 넷째 검수 GA3 · 설계 주인 11-26).
 //
 // 띄우기(리허설 서버는 따로 띄운다 — 이 대본은 띄우지 않는다):
-//   SYNK_WORLD_MODE=rehearsal SYNK_WORLD_FEATURES=atlasNext,atlasNextGuest SYNK_WORLD_PORT=4392 SYNK_ATLAS_DEV_OUT=<엔진 판 묶음 폴더>
-//   SYNK_TALK_ROOT=<SYNK-talk> node experiences/synk-world-app/server.mjs
+//   SYNK_WORLD_MODE=rehearsal SYNK_WORLD_PORT=4392 SYNK_TALK_ROOT=<SYNK-talk> node experiences/synk-world-app/server.mjs
 // 돌리기:
 //   node experiences/synk-world-app/qa/atlas-next-games-browser.mjs --out <결과 폴더> [--base http://127.0.0.1:4392]
 //     [--games blank-slice,word-magic] [--atlas-out <엔진 판 묶음 폴더 — 혼자 뜨는 두 게임의 /atlas/>] [--media-root <미디어가 있는 공용 작업본>]
@@ -880,8 +879,7 @@ const DRIVERS = {
 
 // ── WORLD 입장(현장노트 시험_화면확인 「리허설 WORLD 시험의 입장은 화면 상태를 보며 차례로 처리한다」) ───────────────
 async function enterWorld(page, account) {
-  // 계정은 주소가 청해야 새 길 입구를 받는다(셸 atlasEntryFor — 설계 주인 12-03 04시 30분). 손님은 손님 깃발을 따라 이 값과 상관없다.
-  await page.goto(`${BASE}/mobile.html?opening=off&atlasnext=1`, { waitUntil: 'domcontentloaded' });
+  await page.goto(`${BASE}/mobile.html?opening=off`, { waitUntil: 'domcontentloaded' });
   await page.waitForFunction(() => window.__synkWorld?.client, null, { timeout: 60000 });
   for (let i = 0; i < 160; i += 1) {
     const state = await page.evaluate(() => {

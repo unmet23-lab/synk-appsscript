@@ -33,74 +33,54 @@ const connection=await loadWorldConfig();
 const operating=connection.mode==='account';
 // 학습자 응답(WORLD 학습자 응답 설계 §6): 설정값 worldFeedback이 켜졌을 때만 연습 끝 화면의 「이번 연습 어땠어요?」와 「내 계정」의 응답 목록이 있다(기본 꺼짐).
 const responsesOn=connection.features?.worldFeedback===true;
-// Atlas 새 길(재설계 단계 4, 기능 atlasNext — 공개 설정에도 넘긴다, operating-mode.mjs): 켜졌을 때만 새 길 입구(world-atlas-next.mjs)를 처음 쓸 때 받는다.
-// 깃발은 입구를 받는 첫 문이다. 깃발이 켜지면 입구는 모든 계정에 준다(atlasEntryFor — 신판 한 길 3단계, 유호님 12-04). 켜짐은 서버 스위치(SYNK_ATLAS_TRAIL)가 정하고 입구가 그 스위치 답으로 판을 정한다 — 깃발만으로 계정이 새 길이라고 보지 않는다.
-// 꺼지면 이 입구도 엔진(/atlas/loader.mjs)도 받지 않는다(단계4_계획 §6).
-const atlasNextOn=connection.features?.atlasNext===true;
-// 손님 깃발(atlasNextGuest — operating-mode.mjs): 꺼져 있으면 손님 주인에게는 새 길 입구를 주지 않는다(손님은 지금 판 — 계정만 새 길).
-const atlasNextGuestOn=atlasNextOn&&connection.features?.atlasNextGuest===true;
-// 맞춤 앞면이 묻는 「이 주인이 새 길인가」(world-front-entry.mjs newEngine — 새 길 주인은 앞면 대신 새 길 입구로 간다). 깃발만으로 답하지 않는다.
-// 계정은 이 기기가 받은 마지막 서버 스위치 답(입구의 SWITCH_MARK 표 on)이 켜짐이면 참, 꺼짐이면 거짓이다. 답이 없으면 새 길 표지(입구의
-// NEXT_MARK)가 「간 적 있음」이고 「꺼짐」이 아닐 때 참이다. 입구의 판 정하기 머리가 판을 정하러 가는 표와 같다(입구가 저장소에 적지 못한 그
-// 문서의 답만 셸은 모른다). 부를 때마다 읽고, 저장소를 못 읽으면 거짓이다. 손님은 손님 깃발을 따른다. 이 답을 위해 입구 모듈을 받지 않는다.
-const frontNewEngine=owner=>{
- if(!atlasNextOn)return false;
- if(owner==='guest')return atlasNextGuestOn;
- let store=null;try{store=globalThis.localStorage??null;}catch{}
- const read=key=>{try{return JSON.parse(store?.getItem(key)??'null');}catch{return null;}};
- const said=read(`synk.atlas.switch.${owner}`)?.on;
- if(typeof said==='boolean')return said;
- const mark=read(`synk.atlas.next.${owner}`);
- return mark?.went===true&&mark?.off!==true;
-};
-// 새 길 입구를 이 주인에게 줄까(신판 한 길 3단계 — 유호님 12-04). 깃발 문이 먼저이고, 손님은 손님 깃발을 따른다. 계정은 깃발만 보고 늘 받는다 —
-// 켜짐은 입구가 서버 스위치에 물어 정하고, 답을 받기 전의 연습은 지금 판이다(입구의 판 정하기). 저장소와 주소는 읽지 않는다. 입구 세우기
-// (mountLifeLearning) · 게임 문 · 미리 받기가 읽는다. 앞면 판정(frontNewEngine)은 입구의 판 정하기와 같은 표를 읽는다 — 입구가 켜짐 답을
-// 적기 전에는 앞면이 그대로라, 앞면이 새 길로 보냈는데 입구가 지금 판을 고르는 엇갈림이 없다.
-const atlasEntryFor=owner=>{
- if(!atlasNextOn)return false;
- if(owner==='guest')return atlasNextGuestOn;
- return true;
-};
+// Atlas(재설계 단계 4 · 신판 한 길, 12-04): 계정 · 손님 · 게임의 학습은 모두 새 엔진(/atlas/loader.mjs) 한 길이다. 입구는 world-atlas-next.mjs다.
+// 새 길을 열지 못하면 다른 엔진으로 넘어가지 않고 그 자리에서 알린다(learningClosed).
+const pcWindow=()=>operating&&account?.supportsSpeaking===false;
+// 맞춤 앞면(world-front-entry.mjs)은 새 길 계획에 다시 이을 때까지 모두에게 쉰다.
+const frontNewEngine=()=>true;
+// 지금 새 길을 열지 못한 까닭의 안내 글 — 열었거나 아직 정하는 중이면 null이다. PC 앱 창에 학습 기록을 잇는 다리가 없으면(TRAIL_NOT_READY) 휴대폰 ·
+// 브라우저로 이끌고, 그 밖에는 잠시 뒤 다시 열어 달라고 한다. 같은 코드가 브라우저에서도 날 수 있어 PC 창인지 함께 본다.
+const learningClosed=(code=life.atlasNext?.failure?.()?.code)=>{if(!code)return null;const pc=pcWindow()&&code==='TRAIL_NOT_READY';return {code,pc,title:t(pc?'learning.pc.title':'msg.hostOpenFailed'),body:pc?t('learning.pc.body'):''};};
 // 새 길 입구와 엔진을 미리 받는다(B 전 묶음 15 뿌리 · 22 방향 1). 전에는 복원 뒤 생활 기록을 세울 때(mountLifeLearning → lazyAtlasNext) 처음 받아,
 // 첫 화면의 「기록 확인 중」과 시작 단추가 이 받기까지 기다렸다. 같은 주소의 import라 lazyAtlasNext와 입구의 entry()가 같은 모듈을 쓰고, 엔진은 로더의
 // SynkAtlas.load()가 한 약속으로 묶는다(입구의 warmEngine — 못 받으면 다음에 다시). 한 문서에 한 번만 받고, 실패는 여기서 삼킨다(쓰는 곳이 제 받기에서
-// 알린다). 입구 모듈을 부르는 곳은 atlasEntryModule 하나다(꺼진 판 증명 — atlas-next-off 시험).
-// 받는 때는 첫 복원이 끝나 주인을 안 바로 뒤다(생활 기록을 세우는 계정 읽기 · 놀이 준비와 나란히). 그 주인에게 입구를 줄 때만(atlasEntryFor) 받는다 —
-// 입구를 받지 않는 꺼진 판과 손님 깃발이 꺼진 손님은 /atlas/를 받지 않는다.
+// 알린다). 입구 모듈을 부르는 곳은 atlasEntryModule 하나다.
+// 받는 때는 첫 복원이 끝난 바로 뒤다(생활 기록을 세우는 계정 읽기 · 놀이 준비와 나란히).
 const atlasEntryModule=()=>import('./world-atlas-next.mjs');
 let atlasWarm=null;
 const warmAtlas=()=>{atlasWarm??=atlasEntryModule().then(module=>module.warmEngine?.()).catch(()=>{});};
 // 받기는 한 번(동시에 불러도 같은 약속), 받는 사이에 닫히면 받은 것을 바로 닫는다 — 주인이 바뀌어 생활 기록을 버릴 때(keep) 떠난 주인의
-// 새 길 코치 · 호스트가 남지 않게(11-12 화면 검수 A6). 받기가 실패하면 다음에 다시 받는다. 첫 실패는 계기에 한 번 남긴다(load · ENTRY_IMPORT —
-// 깃발이 잘못 켜져 입구가 없을 때(404)도 부르는 곳은 지금 판으로 가고, 브라우저는 실패한 모듈을 문서 안에서 다시 받지 않는다. 설계 주인 11-23 조건 1).
+// 새 길 코치 · 호스트가 남지 않게(11-12 화면 검수 A6). 받기가 실패하면 다음에 다시 받는다. 첫 실패는 계기에 한 번 남긴다(load · ENTRY_IMPORT).
+// 크롬과 웹킷은 실패한 모듈 주소를 같은 문서에서 다시 받는다(12-04 확인).
 // 계정 길(단계 4 ④ — 단계4_계획 §18-2 · §18-5): 운영은 계정을 다시 읽는 world-account의 prepareAtlasTrail, 리허설은 리허설 서버의 trail
 // (rehearsal-trail.mjs — WorldClient와 같은 세션 머리말). 판 정하기 · 옮기기 물음 · 로그아웃 표지는 입구(world-atlas-next.mjs)가 한다.
 function lazyAtlasNext(owner){
- // gaveOld: 입구 모듈을 못 받아 면(생활 판정 · 짧은 연습)에 지금 판을 줬다 — 다음에 받으면 판이 풀렸다고 알린다(입구는 제가 서기 전의 일을 몰라
- // 알리지 않아, 짧은 연습은 새 길인데 생활 판정 · 홈 칩 · 알림은 지금 판에 남았다 — 합친 끝 판 F9). early: 받기 전의 계기(50개까지 — 입구가 서면 흘려보낸다).
- let made=null,loading=null,disposed=false,gaveOld=false,entryFailed=false;const reopeners=new Set(),early=[];
+ // missed: 입구 모듈을 못 받아 면(생활 판정 · 짧은 연습)에 코치를 주지 못했다 — 다음에 받으면 다시 열 수 있다고 알린다(입구는 제가 서기 전의 일을
+ // 몰라 알리지 않는다 — 합친 끝 판 F9). early: 받기 전의 계기(50개까지 — 입구가 서면 흘려보낸다).
+ let made=null,loading=null,disposed=false,missed=false,entryFailed=false;const reopeners=new Set(),gameMisses=new Set(),early=[];
  // 리허설 나르개의 401은 그 나르개를 만든 로그인의 세대에서만 로그인으로 보낸다 — 로그아웃 뒤 같은 합성 계정으로 다시 들어온 새 로그인을 앞 로그인의
  // 늦은 401이 로그인 화면으로 돌리지 않게(합친 끝 판 넘친 #26 — 계정 번호만 견주면 같은 계정의 새 세션을 못 가렸다).
  const trailOf=m=>{if(owner==='guest')return null;if(operating)return()=>account.prepareAtlasTrail();const generation=client.generation;return m.rehearsalTrail({headers:()=>({...(client.accessToken?{Authorization:`Bearer ${client.accessToken}`}:{}),'X-Synk-Rehearsal-Tab':client.tabId}),owner:()=>client.snapshot?.accountId||'guest',onAuth:()=>{if(client.generation===generation&&(client.snapshot?.accountId||'guest')===owner)client.expire?.();}});};
- // 옛 엔진의 두 문(4-5 연습 기록 비우기 — 단계4_계획 §22-4 · world-old-engine-doors.mjs를 입구 모듈이 다시 내보낸다): 계정의 옛 올리기 대기열(옛 학습
- // 호스트)과 옛 손님 기록(옛 손님 코치를 열어 쓰기 임대 안에서 다시 판단해 비운다 — 4-5 코드 검수 GA1). 입구가 비우기에서만 부른다. 새 길이 꺼진
- // 셸은 입구 모듈을 받지 않으므로 이 문도 받지 않는다.
- const oldDoorsOf=m=>m.oldEngineDoors?.({openGame:()=>worldLearning.engine.createGame({gameId:'world-home',storage:window.localStorage}),host:()=>window.SYNKLearningHost||null});
- const load=()=>loading??=atlasEntryModule().then(m=>{made=m.createAtlasNext({owner,lang:currentLang,label:id=>{if(String(id).startsWith('sit-'))return situationName(id);const key=`position.skill.${id}`;return hasString(key)?t(key):null;},presentation:()=>life.education?.presentation?.()??null,trail:trailOf(m),oldEngine:oldDoorsOf(m)});made.reopened?.(detail=>{for(const fn of [...reopeners])try{fn(detail);}catch{}});if(disposed){made.dispose();return made;}for(const [kind,outcome] of early.splice(0))try{made.note(kind,outcome);}catch{}if(gaveOld){gaveOld=false;for(const fn of [...reopeners])try{fn({reason:'loaded'});}catch{}}return made;},error=>{loading=null;gaveOld=true;if(!entryFailed&&!disposed){entryFailed=true;early.push(['load',{ok:false,code:'ENTRY_IMPORT'}]);}throw error;});
+ const load=()=>loading??=atlasEntryModule().then(m=>{made=m.createAtlasNext({owner,lang:currentLang,label:id=>{if(String(id).startsWith('sit-'))return situationName(id);const key=`position.skill.${id}`;return hasString(key)?t(key):null;},presentation:()=>life.education?.presentation?.()??null,trail:trailOf(m)});made.gameUnavailable?.(detail=>{for(const fn of [...gameMisses])try{fn(detail);}catch{}});made.reopened?.(detail=>{for(const fn of [...reopeners])try{fn(detail);}catch{}});if(disposed){made.dispose();return made;}for(const [kind,outcome] of early.splice(0))try{made.note(kind,outcome);}catch{}if(missed){missed=false;for(const fn of [...reopeners])try{fn({reason:'loaded'});}catch{}}return made;},error=>{loading=null;missed=true;if(!entryFailed&&!disposed){entryFailed=true;early.push(['load',{ok:false,code:'ENTRY_IMPORT'}]);}throw error;});
  return {async practiceCoach(pool){if(disposed)return null;const entry=await load();return disposed?null:entry.practiceCoach(pool);},createPracticeNextSession:(...args)=>made.createPracticeNextSession(...args),
   // 듣기 문항인가 — 연습 화면의 풀이 다시 확인 카드의 판정과 같은 술어를 쓴다(입구의 listeningOf — 아홉째 검수 준비 · 설계 주인 11-30).
   listeningOf:item=>made.listeningOf(item),
-  // 생활 화면의 코치(4-2 — 은행 world-life, 단계4_계획 §19-1 ①). 지금 판이면 null.
+  // 생활 화면의 코치(4-2 — 은행 world-life, 단계4_계획 §19-1 ①). 열지 못하면 null.
   async lifeCoach(){if(disposed)return null;const entry=await load();return disposed?null:entry.lifeCoach();},
-  // 홈의 코치와 플래너(4-3 — 단계4_계획 §20-4). 지금 판이면 코치는 null, 엔진을 못 받으면 플래너도 null이다.
+  // 홈의 코치와 플래너(4-3 — 단계4_계획 §20-4). 열지 못하면 코치는 null, 엔진을 못 받으면 플래너도 null이다.
   async homeCoach(pool){if(disposed)return null;const entry=await load();return disposed?null:entry.homeCoach(pool);},
-  // 시험 형식 연습의 코치(4-4d — 단계4_계획 §21-23의 1, 경험 world-mock). 지금 판이면 null.
+  // 시험 형식 연습의 코치(4-4d — 단계4_계획 §21-23의 1, 경험 world-mock). 열지 못하면 null.
   async mockCoach(pool){if(disposed)return null;const entry=await load();return disposed?null:entry.mockCoach(pool);},
-  // 게임 틀을 열 때의 문(4-6c — 단계4_계획 §23-2). 이 문서에서 계정이 지금 판으로 정해졌거나 닫았으면 null(문 없이 옛 길).
+  // 게임 틀을 열 때의 문(4-6c — 단계4_계획 §23-2). 새 길 은행이 없는 게임이거나 닫았으면 null이다.
   async gameDoor(id){if(disposed)return null;const entry=await load();return disposed?null:entry.gameDoor(id);},
+  // 게임 틀을 열기 전에 새 길을 열 수 있는지 묻는다({ok} 또는 {ok:false,code}) — 새 길 은행이 없는 게임은 늘 ok다.
+  async gameReady(id){let entry=null;try{entry=disposed?null:await load();}catch{return {ok:false,code:'ENTRY_IMPORT'};}return disposed||!entry?{ok:false,code:'DISPOSED'}:entry.gameReady(id);},
+  // 열린 게임이 코치를 못 열었을 때(입구가 게임 이름을 알린다) — 셸이 그 판을 안내로 바꾼다. 끊는 함수를 돌려준다.
+  gameUnavailable(fn){if(disposed||typeof fn!=='function')return()=>{};gameMisses.add(fn);return()=>gameMisses.delete(fn);},
+  // 새 길을 열지 못한 까닭({code}) — 화면의 안내가 읽는다. 열었거나 아직 정하는 중이면 null이다.
+  failure:()=>disposed?null:made?made.failure?.()??null:entryFailed?{code:'ENTRY_IMPORT'}:null,
   async homePlanner(){if(disposed)return null;const entry=await load();return disposed?null:entry.homePlanner();},
-  // 지금 판으로 정했던 판이 풀렸을 때(지금 판 → 새 길일 수 있음) — 생활 · 홈이 판을 다시 묻는다(단계4_계획 §19-3 7). 끊는 함수를 돌려준다.
+  // 열지 못했던 새 길을 다시 열 수 있을 때 — 생활 · 홈이 다시 묻는다(단계4_계획 §19-3 7). 끊는 함수를 돌려준다.
   reopened(fn){if(disposed||typeof fn!=='function')return()=>{};reopeners.add(fn);return()=>reopeners.delete(fn);},
   note:(kind,outcome)=>{if(disposed)return;if(made)made.note(kind,outcome);else if(early.length<50)early.push([kind,outcome]);},
   retired:(coach,fn)=>made&&!disposed?made.retired(coach,fn):()=>{},
@@ -119,7 +99,7 @@ function lazyAtlasNext(owner){
   redecide(reason){if(made&&!disposed)made.redecide(reason);},
   // 계기 — 입구를 받기 전(못 받았을 때 포함)에는 모은 계기를 입구의 health()와 같은 꼴(early)로 준다.
   health:()=>made?.health()??{early:early.map(([kind,outcome])=>({kind,...outcome}))},
-  dispose(){disposed=true;reopeners.clear();made?.dispose();}};
+  dispose(){disposed=true;reopeners.clear();gameMisses.clear();made?.dispose();}};
 }
 // 10-19 결정 「WORLD 손님」(공개판 설계 §2): 손님(로그인 전)에게 한글 만나기를 연다 — 진도는 그 기기에 남는다.
 // 바람길·말의 리듬은 한 판씩 체험으로 연다(guest-trial.mjs, 기록·코인은 로그인 뒤). 체험을 마친 게임은 로그인부터 열고, 추천도 같은 목록을 쓴다.
@@ -148,7 +128,7 @@ client=new WorldClient({onChange:()=>{if(shellOpen)onClientChange();else shellMi
 window.addEventListener('pagehide',()=>{if(shellOpen)return;shellHidden=true;authBoundary++;account?.stop();});
 // 결과·오류를 그 자리에서 받아 둔다(미처리 거절 없음). 판단은 시도한 인증 경계로 한다(restoreCurrent).
 const initialRestore=attemptRestore();
-initialRestore.then(()=>{if(atlasEntryFor(client.snapshot?.accountId||'guest'))warmAtlas();});
+initialRestore.then(()=>warmAtlas());
 const home=window.__synkHome||(await import(worldUrl('brand-opening/home.mjs'))).home;
 // 계정 기록이 서기 전에 고른 화면 언어 — 고른 때의 주인과 함께 두고, 그 주인의 계정 복원이 한 번만 존중하고 비운다
 // (손님 때 고른 것은 처음 서는 계정 기록이 쓴다, display-language-sync.mjs restoreDisplayLanguage choice).
@@ -485,14 +465,14 @@ function lifeProgressFor({owner,port,guard,fallback}){
 // 배우기 화면(생활 화면 → 학습 화면 → 알림)을 세운다. keep으로 붙인 조각은 생활 세션이 그 기록과 함께 만든 반대 순서로 버린다(home 연결도 그때 끊는다).
 function mountLifeLearning({owner,progress,keep}){
  let education=null,reminders=null;
- // Atlas 새 길(기능 atlasNext — 4-2 생활, 단계4_계획 §19-1 ① · ⑤): 입구를 생활 화면보다 먼저 세운다. 문서 시작 때 생활 코치를 열어(M7 — 홈의 첫 그림을
- // 막지 않는다) 진도에 「돌아온 복습」 판정을 넣고(world-life-next watchLifeDue — 홈 칩 · 튜터 · 홈 후보 · 알림이 같은 목록을 읽는다), 생활 화면은 옛 거울 대신
- // 새 판 겉으로 적는다(learning.next). 꺼진 판(깃발 없음)과 손님 깃발이 꺼진 손님은 입구 · 엔진을 받지 않는다(지금 판 그대로 — atlasEntryFor).
- const atlasNext=atlasEntryFor(owner)?keep('atlasNext',lazyAtlasNext(owner)):null;
- const lifeDue=atlasNext&&progress&&typeof worldLearning.life.watchLifeDue==='function'?keep('lifeDue',worldLearning.life.watchLifeDue({open:()=>atlasNext.lifeCoach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),reopened:fn=>atlasNext.reopened(fn),progress,lessons:LESSONS,note:(kind,outcome)=>atlasNext.note(kind,outcome)})):null;
+ // Atlas 새 길(4-2 생활, 단계4_계획 §19-1 ① · ⑤): 입구를 생활 화면보다 먼저 세운다. 문서 시작 때 생활 코치를 열어(M7 — 홈의 첫 그림을
+ // 막지 않는다) 진도에 「돌아온 복습」 판정을 넣고(world-life-next watchLifeDue — 홈 칩 · 튜터 · 홈 후보 · 알림이 같은 목록을 읽는다), 생활 화면은
+ // 새 판 겉으로 적는다(learning.next).
+ const atlasNext=keep('atlasNext',lazyAtlasNext(owner));
+ const lifeDue=progress&&typeof worldLearning.life.watchLifeDue==='function'?keep('lifeDue',worldLearning.life.watchLifeDue({open:()=>atlasNext.lifeCoach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),reopened:fn=>atlasNext.reopened(fn),progress,lessons:LESSONS,note:(kind,outcome)=>atlasNext.note(kind,outcome)})):null;
  const lifeNext=lifeDue?{coach:()=>lifeDue.coach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),note:(kind,outcome)=>atlasNext.note(kind,outcome),nextAt:id=>lifeDue.nextAt(id),state:()=>lifeDue.state()}:null;
- // 새 길 홈(4-3 — 단계4_계획 §20-4): 생활 판정이 있을 때만. 홈은 생활 판정의 판을 따르고(ask — 단추를 누를 때 지금 판이면 다시 묻는다), 홈 코치 ·
- // 플래너는 입구가 준다. 「내 성향」 답과 손님이 열 수 있는 게임은 지금 판의 createPlan과 같은 값이다. 꺼진 판은 null(지금 판 그대로).
+ // 새 길 홈(4-3 — 단계4_계획 §20-4): 생활 판정이 있을 때만. 홈은 생활 판정의 판을 따르고(ask — 열지 못한 판이면 단추를 누를 때 다시 묻는다), 홈 코치 ·
+ // 플래너는 입구가 준다. 「내 성향」 답과 손님이 열 수 있는 게임은 createPlan과 같은 값이다.
  const homeNext=lifeDue?{coach:pool=>atlasNext.homeCoach(pool),planner:()=>atlasNext.homePlanner(),retired:(coach,fn)=>atlasNext.retired(coach,fn),planLog:coach=>atlasNext.planLog(coach),lookback:coach=>atlasNext.lookbackOf(coach),firstAnswers:coach=>atlasNext.firstAnswersOf(coach),note:(kind,outcome)=>atlasNext.note(kind,outcome),life:()=>lifeDue.state(),ask:()=>lifeDue.coach(),
   judge:(snapshot,now)=>lifeDue.judge(snapshot,now),answers:()=>life.answers,openGames:()=>operating&&!client.snapshot?guestGames():null,
   // 줄이 없는 날(다 한 날 · 상한 날)의 「다음 연습」은 생활 팩으로 · 홈 계획을 새로 그린 뒤 보고 있는 허브 포스터를 맞춘다(§20-8).
@@ -503,7 +483,7 @@ function mountLifeLearning({owner,progress,keep}){
   // TOPIK II를 목표로 저장한 학생(이번 주 계획이 TOPIK II)은 쓰기 연습 줄이 생활 팩 위에 온다(10-22 — 첫 연락 메일·신청 페이지가 약속하는 무료 연습). 그 밖에는 아래 줄 그대로.
   leadRows:print=>education?.examType?.()==='topik2'?writingRow(print):'',
   moreRows:print=>[education?.planRow?.(print),education?.examType?.()==='topik2'?'':writingRow(print),speakingModule?.speakingRow?.(print),reminders?.askMarkup()].filter(Boolean).join(''),positionTotal:()=>education?.positionTotal?.(),
-  // 새 길 홈의 세 줄(4-3 — 단계4_계획 §20-8): 허브 「지금 할 일」 포스터가 홈의 단추가 지금 열 줄을 따른다. 지금 판이면 null(지금 규칙 그대로).
+  // 새 길 홈의 세 줄(4-3 — 단계4_계획 §20-8): 허브 「지금 할 일」 포스터가 홈의 단추가 지금 열 줄을 따른다.
   today:()=>education?.today?.()??null,
   // 배움의 거울(Atlas × WORLD D, 11-08 — life-trail.mjs): 생활 화면이 먼저 서므로 학습 호스트는 늦게 읽는다.
   learning:{coach:()=>education?.lifeLearning?.coach()??null,prepare:()=>education?.lifeLearning?.prepare(),life:worldLearning.life,...(lifeNext?{next:lifeNext}:{})}}));
@@ -515,6 +495,7 @@ function mountLifeLearning({owner,progress,keep}){
  education=keep('education',createWorldEducation({home,getProgress:()=>life.progress,engine:worldLearning,createPlan,target:window,position:worldPosition,audioUrl:worldUrl,responses:responsesOn,
   atlasNext,
   homeNext,
+  closed:learningClosed,
   // 홈을 다시 그릴 때마다 — 시험 점검 카드의 판정이 바뀌었으면 열린 카드에 시험 형식 단추를 더한다(4-4d §21-23의 5).
   mockChanged:()=>reminders?.examChanged?.(),
   readHangulProgress:operating&&owner!=='guest'?async()=>{
@@ -560,7 +541,7 @@ function reminderInputs(){
  const progress=life.progress;if(!progress)return null;
  const snapshot=progress.exportSnapshot(),examPlan=life.education?.metrics?.().plan?.examPlan||null,exam=examPlan?.exam||null;
  // 새 길(4-2 — §19-1 ⑤): 진도에 넣은 「돌아온 복습」 판정의 때들(돌아온 것 · 앞으로 열릴 것). 확인 중이면 복습 알림을 잡지 않는다 — 엔진이 되면 진도가 다시 부른다.
- // 판정이 없으면 지금 판 그대로(진도의 dueAt). 「돌아올 것이 있는가」는 두 판 모두 복습 기록이 있는가다.
+ // 판정이 없으면 진도의 dueAt이다. 「돌아올 것이 있는가」는 복습 기록이 있는가다.
  const judged=life.lifeDue?.judge(snapshot,Date.now())??null,records=Object.values(snapshot.reviews||{});
  const reviews=judged?(judged.state==='engine'?[...judged.times]:[]):records.map(review=>review?.dueAt).filter(Number.isFinite);
  // 확인 중의 빈 reviews는 「복습이 없다」가 아니라 「아직 모른다」다 — 2단 서버 요약으로 보내면 서버가 아는 복습 때를 지운다(§24-2).
@@ -971,6 +952,8 @@ async function clearPracticeNow(){
  // 다시 묻고 다시 부르는 것은 처음 누른 로그인의 학습 화면에만 한다 — 기다리는 사이 계정이 바뀌었으면 묻지 않고 멈춘다(4-5 코드 다시 검수 -c GA1).
  const education=life.education,owner=client.snapshot?.accountId||'guest',same=()=>life.education===education&&(client.snapshot?.accountId||'guest')===owner;
  let result=null;waiting();try{result=await education?.clearPractice?.();}catch{result=null;}waited();
+ // 학습 길이 없는 PC 앱 창에서는 비울 수 없다 — 아무것도 보내지 않았으므로 휴대폰 · 브라우저로 이끄는 글만 보이고 멈춘다.
+ if(result?.code==='TRAIL_NOT_READY'&&pcWindow()){home.toast(t('learning.pc.title'));return;}
  // 서버가 받지 않아 지금 보낼 수 없는 기록이 있으면 그 수를 알리고 한 번 더 묻는다 — 비우면 그 기록도 지워진다(4-5 대체 설계 검토 F4). 그사이 수가
  // 늘었으면 새 수로 다시 묻는다(GA4).
  for(let asks=0;asks<3&&result?.code==='UNSENT_SKIPPED'&&Number.isSafeInteger(result.skipped)&&result.skipped>0;asks+=1){
@@ -1130,13 +1113,18 @@ function showGameConflict(id,session){
  gameRecovery={id,session,busy:false};
  show(t('account.conflictTitle'),`${notice('SAVE','check',t('account.conflictNotice'),t('account.conflictBody'))}<div class="world-actions"><button class="felt-button" data-world="resolve-play" data-choice="remote">${t('account.conflictRemote')}</button>${status.code==='IMPORT_CONFLICT'?'':`<button class="plain-button" data-world="resolve-play" data-choice="local">${t('account.conflictLocal')}</button>`}<button class="quiet-button" data-world="home">${t('account.conflictLater')}</button></div><p class="dialog-note">${t('account.conflictNote')}</p>`,'world-game-conflict');
 }
+// 학습을 열지 못한 놀이(신판 한 길): 놀이만 열면 답이 기록되지 않으므로 열지 않고 알린다. PC 앱 창이면 휴대폰 · 브라우저로 이끌고, 그 밖에는 다시 불러오기를 둔다.
+function showGameClosed(id,code){
+ const shut=learningClosed(code),retry=shut?.pc?'':`<button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button>`;
+ show(t('account.gameCheck'),`${notice('PLAY','check',shut?.title??t('msg.hostOpenFailed'),shut?.body??'')}<div class="world-actions">${retry}<button class="${retry?'quiet':'felt'}-button" data-world="home">${t('account.toTown')}</button></div>`,'world-game-error');
+}
 // seoul: 서울행 내 길에서 여는 1화 — 튜터 고르기는 우리 동네에 들어갈 때 한다. 제목은 화면 언어로.
 async function launchGame(id,{seoul:fromSeoul=false}={}){
  if(id==='drama'&&dramaInvite.language&&operating&&!client.snapshot)return signInForDramaInvite();
  // 게임 문을 치운다 — 패널이 닫히면 겉과 그 판을 닫는다(4-6c).
  const closeDoor=door=>{if(!door)return;door.dispose();if(window.SYNKAtlasGame===door.api)delete window.SYNKAtlasGame;};
  const listed=games[id];if(!listed)return;const game=fromSeoul?{...listed,title:seoulText('dramaTitle')}:listed;
- const owner=client.snapshot?.accountId;let launchTicket=gameLaunch,session,trialHost=null,companion,dramaHost=null,gameDoor=null,loadingShown=false;
+ const owner=client.snapshot?.accountId;let launchTicket=gameLaunch,session,trialHost=null,companion,dramaHost=null,gameDoor=null,gameMiss=null,loadingShown=false;
  try{
  if(!fromSeoul&&!front?.free()&&home.ensureTutor&&!home.tutor()?.tutor)return await home.ensureTutor(()=>launchGame(id));
  // 손님의 한글 만나기는 계정 놀이 기록 없이 기기 진도로, 바람길·리듬은 체험이 남아 있으면 한 판 체험으로 연다(계정 호스트를 설치하지 않는다).
@@ -1154,8 +1142,8 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
   if(ticket!==gameLaunch||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading'||client.snapshot?.accountId!==accountId){session.dispose();return;}
   if(session.status().play.phase==='conflict'){showGameConflict(id,session);return;}
  }
- // 새 엔진 게임 문(4-6c — 단계4_계획 §23-2): 새 길 입구가 있으면 틀보다 먼저 둔다. 틀의 게임이 셸 창의 게임 코치를 겉으로 받는다(입구가 판을 정한다). 문은 게임 이름(주소의 폴더 — korean-runner)으로 청한다. 셸의 짧은 이름(runner)은 게임 이름이 아니다. 기다리는 동안 패널을 닫거나 다른 화면을 열면 gameLaunch가 바뀐다 — 패널이 열려 있는지는 묻지 않는다(패널 없이 여는 길 · 리허설 · 운영 손님, 4-6 브라우저 확인). 문을 보기 전에 생활 세션이 다 서기를 기다린다 — 로그인 직후 바로 연 게임이 입구가 서기 전이라 문 없이 옛 길로 열렸다(같은 확인). 계정 길이 띄운 로딩 패널을 기다리는 사이 닫았으면(닫기 전환 160ms 동안은 gameLaunch가 그대로다 — 홈은 패널 종류를 곧바로 비운다) 열지 않는다(다시 보기 GB4). 패널을 연 채 시작한 열기(놀이 목록에서 연 손님 · 리허설 게임)도 그 패널이 닫히거나 바뀌면 열지 않는다 — 로딩 패널이 없어 닫기를 놓쳤다(5-3 ② 넷째 검수 GA3). 닫기는 패널 종류가 아니라 「시작할 때 떠 있던 패널이 아직 떠 있는가」로 본다 — 닫기 전환 동안 판은 열린 채 is-closing이고 놀이 목록은 종류가 빈 글이라, 종류만 보면 Escape로 닫는 사이 온 진도에 게임 화면이 다시 섰다(리허설 GD2 escapeWhileWaiting · 설계 주인 11-26 밤). 종류가 그대로인 다시 그리기(진도가 와 고친 놀이 목록)는 그대로 연다. 문을 만든 뒤 틀의 지금 문서를 돌려주는 함수를 건다(watchFrame) — 첫 open을 기다리다 떠난 틀 문서는 겉이 없어 알리지 못하므로, 문이 open을 시작한 문서와 답이 온 때의 문서를 견준다(5-3 ② 여섯째 검수 GB1).
- if(atlasEntryFor(owner||'guest')){const doorTicket=gameLaunch;const doorKind=()=>typeof home.openPanel==='function'?home.openPanel()||'':'';const doorUp=()=>worldPanel.open&&!worldPanel.classList?.contains('is-closing');const doorHeld=!loadingShown&&doorUp();const doorPanel=doorHeld?doorKind():'';const loadingGone=()=>loadingShown?!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading':doorHeld&&(!doorUp()||doorKind()!==doorPanel);await life.ensure();if(doorTicket!==gameLaunch||loadingGone()){session?.dispose();return;}if(life.atlasNext?.gameDoor){gameDoor=await life.atlasNext.gameDoor(String(listed.path).split(/[/?#]/)[0]).catch(()=>null);}if(doorTicket!==gameLaunch||loadingGone()){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(gameDoor){gameDoor.watchFrame?.(()=>worldPanel.querySelector?.('iframe.game-frame')?.contentDocument??null);window.SYNKAtlasGame=gameDoor.api;}}
+ // 새 엔진 게임 문(4-6c — 단계4_계획 §23-2): 틀보다 먼저 둔다. 새 길을 열 수 없거나 기다리는 사이 생활 기록이 다시 섰으면(그 입구의 문은 닫혔다) 틀을 열지 않고 알린다(showGameClosed). 틀의 게임이 셸 창의 게임 코치를 겉으로 받는다(입구가 판을 정한다). 문은 게임 이름(주소의 폴더 — korean-runner)으로 청한다. 셸의 짧은 이름(runner)은 게임 이름이 아니다. 기다리는 동안 패널을 닫거나 다른 화면을 열면 gameLaunch가 바뀐다 — 패널이 열려 있는지는 묻지 않는다(패널 없이 여는 길 · 리허설 · 운영 손님, 4-6 브라우저 확인). 문을 보기 전에 생활 세션이 다 서기를 기다린다 — 로그인 직후 바로 연 게임이 입구가 서기 전이라 문 없이 옛 길로 열렸다(같은 확인). 계정 길이 띄운 로딩 패널을 기다리는 사이 닫았으면(닫기 전환 160ms 동안은 gameLaunch가 그대로다 — 홈은 패널 종류를 곧바로 비운다) 열지 않는다(다시 보기 GB4). 패널을 연 채 시작한 열기(놀이 목록에서 연 손님 · 리허설 게임)도 그 패널이 닫히거나 바뀌면 열지 않는다 — 로딩 패널이 없어 닫기를 놓쳤다(5-3 ② 넷째 검수 GA3). 닫기는 패널 종류가 아니라 「시작할 때 떠 있던 패널이 아직 떠 있는가」로 본다 — 닫기 전환 동안 판은 열린 채 is-closing이고 놀이 목록은 종류가 빈 글이라, 종류만 보면 Escape로 닫는 사이 온 진도에 게임 화면이 다시 섰다(리허설 GD2 escapeWhileWaiting · 설계 주인 11-26 밤). 종류가 그대로인 다시 그리기(진도가 와 고친 놀이 목록)는 그대로 연다. 문을 만든 뒤 틀의 지금 문서를 돌려주는 함수를 건다(watchFrame) — 첫 open을 기다리다 떠난 틀 문서는 겉이 없어 알리지 못하므로, 문이 open을 시작한 문서와 답이 온 때의 문서를 견준다(5-3 ② 여섯째 검수 GB1).
+ {const gameName=String(listed.path).split(/[/?#]/)[0],doorTicket=gameLaunch;const doorKind=()=>typeof home.openPanel==='function'?home.openPanel()||'':'';const doorUp=()=>worldPanel.open&&!worldPanel.classList?.contains('is-closing');const doorHeld=!loadingShown&&doorUp();const doorPanel=doorHeld?doorKind():'';const loadingGone=()=>loadingShown?!worldPanel.open||typeof home.openPanel==='function'&&home.openPanel()!=='world-game-loading':doorHeld&&(!doorUp()||doorKind()!==doorPanel);await life.ensure();if(!life.atlasNext&&!life.closed&&doorTicket===gameLaunch&&!loadingGone())await life.reload();if(doorTicket!==gameLaunch||loadingGone()){session?.dispose();return;}const next=life.atlasNext,ready=next?await next.gameReady(gameName).catch(()=>({ok:false})):{ok:false};if(ready.ok)gameDoor=await next.gameDoor(gameName).catch(()=>null);if(doorTicket!==gameLaunch||loadingGone()){gameDoor?.dispose();gameDoor=null;session?.dispose();return;}if(!ready.ok||next!==life.atlasNext){gameDoor?.dispose();gameDoor=null;session?.dispose();showGameClosed(id,ready.code);return;}if(gameDoor){gameDoor.watchFrame?.(()=>worldPanel.querySelector?.('iframe.game-frame')?.contentDocument??null);window.SYNKAtlasGame=gameDoor.api;gameMiss=next.gameUnavailable(miss=>{if(miss?.gameId===gameName&&gameDoor&&window.SYNKAtlasGame===gameDoor.api)showGameClosed(id,miss.code);});}}
  if(life.education?.applyPreferences()===false)throw Error('도움 방식을 저장하지 못했어요. 잠시 뒤 다시 저장해 주세요.');
  // 체험 판의 틀은 메모리 호스트를 받는다: 판이 끝나면 그 게임의 체험을 닫고 추천을 다시 고르며, 결과의 로그인 단추는 계정 연결을 연다.
  if(trial){trialHost=createGuestTrialPlayHost({game:id,onRound:()=>{guestTrials.finish(id);life.education?.refresh();},signIn:()=>setTimeout(()=>{if(client.snapshot)return;close();signIn(id);},0)});window.SYNKPlayHost=trialHost;}
@@ -1165,9 +1153,9 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
  launchTicket=gameLaunch;
  companion=home.mountGameTutor?.(id,{frame:document.querySelector('.game-frame')});
  if(session)activeGameSession=session;
- home.attachPanelResource({dispose:()=>{closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.closeGame();}if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}queueMicrotask(()=>refreshLife());}});
+ home.attachPanelResource({dispose:()=>{gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.closeGame();}if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}queueMicrotask(()=>refreshLife());}});
  }catch(error){
-  closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.dispose();}
+  gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.dispose();}
   if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}
   if(launchTicket!==gameLaunch||client.snapshot?.accountId!==owner)return;
   show(t('account.gameCheck'),`${notice('PLAY','check',t('account.gameCheckNotice'),escape(errorText(error)))}<div class="world-actions"><button class="felt-button" data-world-game="${id}">${t('account.reconnect')}</button><button class="plain-button" data-world="profile">${t('account.checkMine')}</button></div>`,'world-game-error');
@@ -1266,7 +1254,7 @@ async function importDeviceLife(records){
 }
 let hangulMigrationPort=null;
 const deviceRecords=createDeviceRecordsOffer({storage:localStorage,learningStatus:()=>window.SYNKLearningHost?.status?.()||null,hangulPort:()=>hangulMigrationPort,accountOwner:()=>client.snapshot?.accountId||'guest',accountGeneration:()=>client.generation,
- importLife:importDeviceLife,importLearning:operating?events=>account.importDeviceLearning(events):null,
+ importLife:importDeviceLife,
  accountAnswer:()=>accountLife().hangulReading(),setAccountAnswer:async(answer,options)=>{const ui=accountLife();try{return await ui.setHangulReading(answer,options);}finally{refreshLife();}},
  present:({title,html,onClose})=>{show(title,html,'world-device-records');home.attachPanelResource({dispose:onClose});},close,toast:message=>home.toast(message),head:accountPrint(),text:deviceRecordsText});
 commands['seoul-move']=button=>seoul.moveChoice(button.dataset.choice);
@@ -1294,8 +1282,8 @@ entryGate=createWorldEntryGate({
    if(identity.owner!==(client.snapshot?.accountId||'guest')||identity.generation!==client.generation||life.closed||life.education!==education){port.dispose();return null;}
    hangulMigrationPort=port;
   }
-  // Atlas 새 길(기능 atlasNext): 이 주인의 새 길 입구가 손님 저장소에서 옮길 수를 센다(올리는 길의 계정일 때만 — 아니면 지금 판 물음).
-  const next=atlasNextOn&&identity.owner!=='guest'&&life.owner===identity.owner?life.atlasNext:null;
+  // Atlas 새 길: 이 주인의 새 길 입구가 손님 저장소에서 옮길 수를 센다(올리는 길의 계정일 때만).
+  const next=identity.owner!=='guest'&&life.owner===identity.owner?life.atlasNext:null;
   return deviceRecords.offer(identity,{atlas:next?input=>next.guestMove(input):null});
  },
  read:()=>({owner:client.snapshot?.accountId||'guest',generation:client.generation,tutor:home.tutor?.().tutor||(front?.free()&&!dramaInvite.language?'front':null)}),

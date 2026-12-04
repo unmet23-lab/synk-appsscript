@@ -95,7 +95,7 @@ function stage() {
   return box;
 }
 
-// 셸 하나 — life: 생활 판정의 판('engine' · 'old'). planner: 입구가 플래너를 주는 때(끝내 주지 않으면 확인 중에 머문다). fast: 창의 시계를 30ms로.
+// 셸 하나 — life: 생활 판정의 판('engine' · 'failed'). planner: 입구가 플래너를 주는 때(끝내 주지 않으면 확인 중에 머문다). fast: 창의 시계를 30ms로.
 // wrap: 홈 코치에 얹을 것(만남 · 요약을 바꿔 열 수 없는 날을 흉내 낸다).
 // mockWrap — 시험 형식 코치(world-mock)만 감싼다(저장 · 접기를 시험이 붙잡는 장면). wrap은 홈 코치를 감싼다.
 // owner: 학습자(기본 손님) · extra: 셸에 더 넘길 것(학습자 응답 responses 따위 — Fable 끝 판 F7 장면).
@@ -321,14 +321,14 @@ async function runToEnd(app, { wrong = false, submitted = false } = {}) {
   return false;
 }
 
-test('지금 판 문서 — openMock은 지금 판 연습을 그대로 연다(옛 코치 world-mock) · 새 길 코치를 받지 않는다', async () => {
-  const app = shell({ life: 'old' });
+test('열지 못한 판 문서 — openMock은 옛 연습으로 가지 않고 열지 못했다고 알린다(신판 한 길)', async () => {
+  const app = shell({ life: 'failed' });
   try {
     await app.education.mock();
-    assert.ok(app.opens.includes('world-mock'), '지금 판 코치');
-    assert.equal(app.mockCalls.length, 0, '새 길 코치를 받지 않는다');
-    assert.match(app.last(), /data-mock-stage/);
-    assert.match(app.box().html, /data-mock-intro/, '지금 판 안내 한 장');
+    assert.ok(app.toasts.includes(ko('msg.hostOpenFailed')), '열지 못했다고 알린다');
+    assert.ok(!app.opens.includes('world-mock'), '옛 코치를 열지 않는다');
+    assert.equal(app.mockCalls.length, 0, '시험 형식 코치를 받지 않는다');
+    assert.ok(!app.shown.some(html => /data-mock-stage/.test(html)), '연습 판을 열지 않는다');
   } finally {
     app.dispose();
   }
@@ -652,12 +652,12 @@ test('엔진 문서 — 끝 한 장이 답의 저장을 기다리는 사이 누�
   }
 });
 
-test('알림 시트의 판정(mockReady) — 지금 판은 참, 확인 중은 거짓, 엔진은 고르기가 설 때만 참이고 시험 형식 코치를 만들지 않는다 · 홈을 다시 그릴 때마다 앱에 알린다(§21-23의 5)', async () => {
-  const old = shell({ life: 'old' });
+test('알림 시트의 판정(mockReady) — 열지 못한 판과 확인 중은 거짓, 엔진은 고르기가 설 때만 참이고 시험 형식 코치를 만들지 않는다 · 홈을 다시 그릴 때마다 앱에 알린다(§21-23의 5)', async () => {
+  const failed = shell({ life: 'failed' });
   try {
-    assert.equal(old.education.mockReady(), true, '지금 판은 지금처럼(열 수 없으면 openMock이 알린다)');
+    assert.equal(failed.education.mockReady(), false, '열지 못한 판 — 누르면 알림만 나오는 단추를 두지 않는다');
   } finally {
-    old.dispose();
+    failed.dispose();
   }
   const checking = shell({ planner: () => new Promise(() => {}) });
   try {

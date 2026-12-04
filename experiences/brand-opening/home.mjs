@@ -348,11 +348,12 @@ function planLabel(next){
 // 새 길 홈의 세 줄(§20-8): 튜터 카드 아래의 따로 된 부품이다 — 나중에 서하 카드로 옮길 수 있게 튜터 카드에 묶지 않는다(설계 검토 ⑥-1). 지금 판에는
 // 없다(HTML에 두지 않고 새 길에서만 짓는다). 줄 자체는 단추가 아니고 흰 알약 단추 하나가 줄을 차례로 연다. 화면 읽기는 줄을 차례대로 읽는다 —
 // 숨긴 이유 줄 자리(.home-tutor-context)에 그리지 않는다(설계 검토 H23). 글은 textContent로만 넣는다.
-// 빈 줄 문장(§20-8): 확인 중 · 조건에 걸린 날(지금 판과 같은 조건 문장) · 다 한 날. 상한 날은 엔진의 상한 문장(today.empty.text)이다.
-const EMPTY_TEXT={checking:'home.today.checking',blocked:'msg.reasonNone',done:'home.today.empty.done'};
-// 줄이 없는 날 단추가 할 일(§20-4 · §20-8): 확인 중이면 잠금(checking), 다 한 날 · 상한 날이면 생활 팩(packs). 조건에 걸린 날(blocked)과
-// 지금 판(today 없음)은 null — 지금처럼 학습 조건(study)이다.
-const emptyStep=day=>!day||day.items.length?null:day.empty?.code==='checking'?'checking':day.empty?.code==='blocked'?null:'packs';
+// 빈 줄 문장(§20-8): 확인 중 · 열지 못한 날 · 조건에 걸린 날(조건 문장) · 다 한 날. 상한 날(엔진의 상한 문장)과 PC 창(학습을 이어 갈 곳)은 today.empty.text다.
+const EMPTY_TEXT={checking:'home.today.checking',failed:'home.today.failed',blocked:'msg.reasonNone',done:'home.today.empty.done'};
+// 줄이 없는 날 단추가 할 일(§20-4 · §20-8): 확인 중이면 잠금(checking), 열지 못한 날이면 다시 불러오기(retry), 다 한 날 · 상한 날 · PC 창이면 생활 팩(packs).
+// 조건에 걸린 날(blocked)과 세 줄이 없는 홈(today 없음)은 null — 학습 조건(study)이다.
+const STEPS={checking:'checking',failed:'retry',blocked:null},STEP_TITLE={checking:'home.today.checking',retry:'account.reconnect',packs:'home.next.packsAgain'};
+const emptyStep=day=>!day||day.items.length?null:Object.hasOwn(STEPS,day.empty?.code)?STEPS[day.empty.code]:'packs';
 function renderToday(today){
  let box=$('#home-today');
  if(!today){box?.remove();return;}
@@ -393,7 +394,7 @@ function updateStudy(plan){
  if(planButton){planButton.hidden=!week;if(week){const areas=week.areas||[];planButton.textContent=t('plan.week.home',{done:areas.reduce((n,row)=>n+Math.min(row.done,row.planned),0),total:areas.reduce((n,row)=>n+row.planned,0)});}}
  if(learningData.summary)homeTutor?.update({...learningData.summary,education:plan},learningData.details);
  if(!next){
-  if(step){const title=t(step==='checking'?'home.today.checking':'home.next.packsAgain');$('#life-next-title').textContent=title;$('#life-next-kicker').textContent=t('home.next.kicker');button.setAttribute('aria-label',title);}
+  if(step){const title=t(STEP_TITLE[step]);$('#life-next-title').textContent=title;$('#life-next-kicker').textContent=t('home.next.kicker');button.setAttribute('aria-label',title);}
   else if(plan){$('#life-next-title').textContent=t('home.study.find');$('#life-next-kicker').textContent=t('home.study.check');$('#life-next-button').setAttribute('aria-label',t('home.study.checkLabel'));}
   return;
  }

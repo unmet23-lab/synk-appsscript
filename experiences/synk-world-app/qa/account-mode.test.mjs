@@ -28,14 +28,10 @@ test('account mode validates only public settings and a safe static base path',(
  assert.throws(()=>publicWorldConfig({mode:'account',basePath:'/../private/',account:config},'https://world.example.test/'));
  assert.throws(()=>publicWorldConfig({mode:'account',account:{...config,clients:{world:{...config.clients.world,clientSecret:'wrong'}}}},'https://world.example.test/'));
 });
-// Atlas 재설계 단계 4: 공개(account) 설정의 새 길(atlasNext)은 넘긴다. 손님 깃발(atlasNextGuest)도 신판 한 길 3단계(유호님 12-04)부터 넘긴다.
-test('atlasNext와 atlasNextGuest는 공개 설정에도 넘어간다(신판 한 길 3단계)',()=>{
- assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true}}).features,{atlasNext:true});
- assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true,atlasNextGuest:true}}).features,{atlasNext:true,atlasNextGuest:true},'리허설에서는 손님 깃발도 넘긴다');
- const live=publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNext:true,worldFeedback:true}},'https://world.example.test/world/');
- assert.deepEqual(live.features,{worldFeedback:true,atlasNext:true});
- assert.deepEqual(publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNext:true,atlasNextGuest:true}},'https://world.example.test/world/').features,{atlasNext:true,atlasNextGuest:true},'손님 깃발도 공개 설정에 넘긴다');
- assert.deepEqual(publicWorldConfig({mode:'account',basePath:'/world/',account:config,features:{atlasNextGuest:true}},'https://world.example.test/world/').features,{atlasNextGuest:true},'손님 깃발만 적혀 있어도 넘긴다 — 뜻은 atlasNext가 켜졌을 때만이다(셸 atlasNextGuestOn)');
+// 신판 한 길(유호님 12-04): 새 길은 깃발 없이 늘 쓴다. 공개된 설정 파일에 옛 깃발이 남아 있어도 셸로 넘기지 않는다.
+test('Atlas 새 길의 옛 깃발(atlasNext · atlasNextGuest)은 설정에 적혀 있어도 넘기지 않는다(신판 한 길)',()=>{
+ for(const [label,input] of [['리허설',{mode:'rehearsal'}],['공개',{mode:'account',basePath:'/world/',account:config}]])
+  assert.deepEqual(publicWorldConfig({...input,features:{atlasNext:true,atlasNextGuest:false,worldFeedback:true}},'https://world.example.test/world/').features,{worldFeedback:true},label);
 });
 test('operating WORLD restores verified SYNK ID and never calls synthetic session or cookie routes',async()=>{
  const f=fixture();assert.equal(await f.client.restore(),true);assert.equal(f.client.snapshot.accountId,A);assert.equal(f.client.accessToken,null);
@@ -352,14 +348,13 @@ test('import conflict permits the account state only and an ended recovery handl
  const h=await f.account.prepareGame({target,storage:f.cache});assert.equal(h.status().play.code,'IMPORT_CONFLICT');await assert.rejects(h.resolve('local'),{code:'IMPORT_CONFLICT'});
  assert.equal((await h.resolve('remote')).play.phase,'synced');await f.client.logout();await assert.rejects(h.resolve('remote'),{code:'ACCOUNT_CHANGED'});
 });
-test('Atlas 나르개(trail GET · POST · 옛 POST)는 진짜 인증 실패(401)에서만 세션을 닫는다 — 413 · PRODUCT_FORBIDDEN · 코드 없는 4xx는 엔진 갈래에 맡긴다(Fable 5.2 끝 판 넘친 #6)',async()=>{
+test('Atlas 나르개(trail GET · POST)는 진짜 인증 실패(401)에서만 세션을 닫는다 — 413 · PRODUCT_FORBIDDEN · 코드 없는 4xx는 엔진 갈래에 맡긴다(Fable 5.2 끝 판 넘친 #6)',async()=>{
  const fault=(status,code)=>Object.assign(Error(code),{status,code});
  let next=null;
  const f=fixture({accountFactory:()=>({
   load:async()=>({ok:true,account:{synk_user_id:A,status:'active'},sessions:[{id:'session-a',current:true,revoked:false}],learning:{enabled:true,revision:2},capabilities:{learningSync:true}}),
   revokeSession:async()=>({refreshRevoked:true}),
-  trail:{get:async()=>{throw next;},post:async()=>{throw next;}},
-  learning:{post:async()=>{throw next;}}})});
+  trail:{get:async()=>{throw next;},post:async()=>{throw next;}}})});
  assert.equal(await f.client.restore(),true);
  const line=await f.account.prepareAtlasTrail();
  assert.deepEqual(line.learning,{enabled:true,revision:2});
@@ -367,7 +362,6 @@ test('Atlas 나르개(trail GET · POST · 옛 POST)는 진짜 인증 실패(401
  for(const error of [fault(413,'ACCOUNT_UNAVAILABLE'),fault(403,'PRODUCT_FORBIDDEN'),fault(404,'ACCOUNT_UNAVAILABLE'),fault(426,'CONTRACT_UNSUPPORTED')]){
   next=error;
   await assert.rejects(line.transport(2).post([],null),{code:error.code});
-  await assert.rejects(line.postLegacy([{id:'o1'}]),{code:error.code});
   assert.equal(f.invalidations(),0,`${error.status} ${error.code}: 세션을 닫지 않는다`);
  }
  next=fault(401,'AUTH_REQUIRED');

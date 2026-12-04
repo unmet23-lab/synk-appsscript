@@ -6,7 +6,7 @@ import {progressKey} from '../../hangul-stage/learning.mjs';
 import {emptyProgress,meet,answer as answerLetter} from '../../hangul-stage/core.mjs';
 import {createLifeProgress,LIFE_PROGRESS_KEY} from '../life-progress.mjs';
 import {HANGUL_DEVICE_KEY,GUEST_LIFE_KEY,DEVICE_RECORDS_KEY,hangulAccountKey,hangulProgressSummary,deviceHangulAnswer,planDeviceRecords,applyDeviceRecords,
- deviceRecordsDecision,saveDeviceRecordsDecision,describeDeviceRecords,createDeviceRecordsOffer,GUEST_LEARNING_KEY,guestLearningEvents,pickGuestLearning,guestLifeRecords,deviceWatermark,noteDeviceSignOut,noteDeviceAccount,
+ deviceRecordsDecision,saveDeviceRecordsDecision,describeDeviceRecords,createDeviceRecordsOffer,guestLifeRecords,deviceWatermark,noteDeviceSignOut,noteDeviceAccount,
  DEVICE_RECORDS_TEXT} from '../device-records.mjs';
 import {PACKS,LESSONS} from '../life-content.mjs';
 import {createRequire} from 'node:module';
@@ -150,7 +150,9 @@ test('an account record that appears while the sheet is open is kept, and the me
 // ── 10-20 손님 기록 옮기기 넓힘: 생활 진도·짧은 진단과 연습의 학습 기록·학습 목표(TOPIK 맞춤 재설계 ④) ──
 const OTHER='22222222-2222-4222-8222-222222222222';
 const lesson=LESSONS.find(row=>row.id==='greetings-expressions'),second=LESSONS.find(row=>row.id!==lesson.id&&row.questions?.length&&!row.id.startsWith('cafe'));
-// 손님이 이 기기에서: 생활 레슨 하나(문제마다 답) + 학습 목표 + 홈 코치의 짧은 진단 두 문항(Trail).
+// 옛 엔진이 이 기기에 남긴 학습 로그(12-04부터 읽지도 옮기지도 지우지도 않는다).
+const OLD_LOG_KEY='synk.atlas.learning.v1.device',oldLog=storage=>JSON.parse(storage.getItem(OLD_LOG_KEY)).events;
+// 손님이 이 기기에서: 생활 레슨 하나(문제마다 답) + 학습 목표 + 옛 엔진 코치의 짧은 진단 두 문항(옛 기기 로그).
 function guestDay(storage,start,which=lesson){
  let tick=start,n=0;
  const life=createLifeProgress({storage,owner:'guest',now:()=>tick,uuid:()=>`guest-${start}-${++n}`});life.summary(PACKS,LESSONS);life.startLesson(which);
@@ -166,50 +168,19 @@ test('only guest records made after the last person on this device are offered (
  // 앞 사람(OTHER)이 이 기기에 로그인해 있었고 로그아웃했다 — 그 앞의 손님 기록은 다음 사람에게 묻지 않는다.
  noteDeviceAccount(storage,OTHER,a.end()+1000);noteDeviceSignOut(storage,a.end()+2000);
  assert.equal(deviceWatermark(storage,ACCOUNT),a.end()+2000);
- assert.equal(planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true,learningLog:true}),null,'nothing after the last sign-out');
- // 로그아웃 뒤 새 손님 연습은 대상이다(앞 사람의 것은 그대로 빠진다).
+ assert.equal(planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true}),null,'nothing after the last sign-out');
+ // 로그아웃 뒤 새 손님 레슨은 대상이다(앞 사람의 것은 그대로 빠진다). 옛 엔진의 기기 로그는 줄에 서지 않는다.
  const b=guestDay(storage,a.end()+60000,second);
- const plan=planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true,learningLog:true});
- assert.equal(plan.learning.attempts,2,'only the two answers made after the sign-out');
- assert.ok(plan.learning.events.every(event=>Date.parse(event.at)>a.end()+2000));
+ const plan=planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true});
  assert.equal(plan.life.counts.lessons,1);assert.equal(plan.life.counts.profile,true);
- const {rows}=describeDeviceRecords(plan);
- assert.deepEqual(rows.map(row=>row.label),['생활 한국어','짧은 진단·연습','학습 목표']);assert.match(rows[1].value,/답 2개/);
+ assert.deepEqual(Object.keys(plan.life.lessons),[second.id],'only the lesson made after the sign-out');
+ assert.deepEqual(describeDeviceRecords(plan).rows.map(row=>row.label),['생활 한국어','학습 목표']);
  // 이 계정이 한 번 고르면 그때까지의 손님 기록은 이 계정에 다시 묻지 않는다.
  saveDeviceRecordsDecision(storage,ACCOUNT,'kept',b.end()+1000,{through:b.end()+1000});
- assert.equal(planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true,learningLog:true}),null);
+ assert.equal(planDeviceRecords({storage,learning,accountId:ACCOUNT,life:true}),null);
 });
-// WORLD 학습자 응답 설계 §4: 손님은 응답을 남기지 않아 지금은 빈 길이지만, 연습 한 판(.set)의 결정이 기준 시각 뒤면 그 마침·응답·응답 빼기가 함께 간다.
-// 응답만 따로 가면 계정 기록이 받지 않는다(마침이 먼저 있어야 한다).
-test('a finished set moves with its completion, its response and an exclusion of it; a set from before the mark stays',()=>{
- const storage=memory(),day=guestDay(storage,Date.parse(AT));
- const early=day.coach.finishSet({kind:'diagnostic'});
- noteDeviceSignOut(storage,day.end()+1000);
- let tick=day.end()+60000;
- const coach=learningBrowser.engine.createGame({gameId:'world-practice',storage,clock:()=>new Date(tick+=1000).toISOString()});
- const set=coach.finishSet({kind:'short'}),response=coach.feedback(set,'want_more'),exclusion=coach.exclude(response.id);
- const {events}=guestLearningEvents(storage,{after:deviceWatermark(storage,ACCOUNT)});
- const ids=new Set(events.map(event=>event.id));
- for(const id of [set.decisionId,set.completionId,response.id,exclusion.id])assert.ok(ids.has(id),`${id} moves`);
- for(const id of [early.decisionId,early.completionId])assert.ok(!ids.has(id),'a set from before the mark stays on the device');
- // 옮기는 묶음만으로 계정 기록이 받는다(부모 없는 사건이 없다).
- const accountStore=memory(),account=learningBrowser.engine.createGame({gameId:'world-account',storage:accountStore,storageScope:'account',accountKey:ACCOUNT,fold:false});
- account.syncPort.importEvents(events);
- assert.deepEqual(account.syncPort.events().filter(event=>ids.has(event.id)).map(event=>event.id).sort(),[...ids].sort());
-});
-test('moving keeps every event as it was (same ids), adds only what the account lacks and never overwrites it',async()=>{
+test('moving life records adds only what the account lacks and never overwrites it',()=>{
  const storage=memory();guestDay(storage,Date.parse(AT));
- const {events}=guestLearningEvents(storage);
- assert.deepEqual(new Set(events.map(event=>event.type)),new Set(['decision.made','practice.presented','practice.attempted','experience.completed']));
- // 계정 기록장: 이미 다른 기록이 있다. 손님 사건을 옮긴 뒤 같은 것을 또 옮겨도 늘지 않는다(사건 ID로 중복 제외). 시계는 시험의 시각(LATER)이다 —
- // 실제 시계로 두면 손님 사건(AT)이 30일 창 밖으로 밀려 근거 수가 0이 된다(11-18부터 master wide-tests 빨강).
- const accountStore=memory(),account=learningBrowser.engine.createGame({gameId:'world-account',storage:accountStore,storageScope:'account',accountKey:ACCOUNT,fold:false,clock:()=>new Date(LATER).toISOString()});
- const pid=account.present({id:'own.1',itemKey:'own.1',familyKey:'own.1',skillId:'ko.reading.main',modality:'reading',difficulty:1,responseFormat:'single-choice'});account.answer(pid,{correct:true,assessable:true});
- const before=account.syncPort.events().length;
- const first=account.syncPort.importEvents(events),again=account.syncPort.importEvents(events);
- assert.equal(first.added,events.length);assert.equal(again.added,0,'importing twice adds nothing');
- assert.equal(account.syncPort.events().length,before+events.length,'the account kept its own entries');
- assert.equal(account.summary().skills.find(skill=>skill.id==='ko.reading.detail').n,2,'the moved first answers count as evidence in the account');
  // 생활 진도: 계정에 같은 레슨이 있으면 계정 것을 두고, 없는 복습·날만 더한다. 학습 목표는 계정이 비었을 때만.
  const records=guestLifeRecords(storage),mine=memory();
  const own=createLifeProgress({storage:mine,owner:ACCOUNT,now:()=>LATER,uuid:()=>'own-attempt'});own.summary(PACKS,LESSONS);own.startLesson(lesson);
@@ -227,23 +198,26 @@ test('moving keeps every event as it was (same ids), adds only what the account 
  const again2=fresh.importRecords(records);
  assert.deepEqual([again2.lessons,again2.reviews,again2.days,again2.profile],[0,0,0,false],'moving again adds nothing');
  assert.equal(fresh.exportSnapshot().imports.length,1,'nothing new, no new import record');
- assert.ok(storage.getItem(GUEST_LEARNING_KEY)&&storage.getItem(GUEST_LIFE_KEY),'the guest copies stay on this device');
+ assert.ok(storage.getItem(GUEST_LIFE_KEY),'the guest copy stays on this device');
 });
-test('the sheet says moved only after the account confirms; an unconfirmed upload keeps the sheet open and records nothing',async()=>{
+// 새 길의 셈(guestMove)이 돌려주는 꼴 — move만 시험마다 바꾼다.
+const learningCount=move=>async()=>({attempts:2,events:5,move,keep:async()=>1,note:async()=>true,close(){}});
+// 물음은 셈을 기다린 뒤에 뜬다 — 뜬 뒤에 고른다.
+const shownSheet=async offer=>{for(let turn=0;!offer.pending();turn+=1){if(turn>500)throw Error('물음이 뜨지 않았다');await new Promise(resolve=>setTimeout(resolve,0));}};
+test('the sheet says moved only after the account confirms; an unconfirmed learning move keeps the sheet open and records nothing',async()=>{
  const storage=memory();guestDay(storage,Date.parse(AT));
- const imports=[];let confirmed=false;
+ const steps=[];let confirmed=false;
  const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:()=>{},close(){},now:()=>LATER,defer:fn=>fn(),toast(){},
-  importLife:async records=>{imports.push('life');return {lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile};},
-  importLearning:async events=>{imports.push('learning');return {added:events.length,confirmed};}});
- const pending=offer.offer({owner:ACCOUNT}),statuses=[];
- assert.ok(pending);
- assert.equal(await offer.choose('move',{owner:ACCOUNT,status:(text,busy)=>statuses.push([text,busy])}),null,'not confirmed by the server: not moved');
+  importLife:async records=>{steps.push('life');return {lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile};}});
+ const pending=offer.offer({owner:ACCOUNT},{atlas:learningCount(async()=>{steps.push('learning');return confirmed?{ok:true,legacy:0,current:5}:{ok:false,step:'current',code:'TURN_BUSY'};})}),statuses=[];
+ await shownSheet(offer);
+ assert.equal(await offer.choose('move',{owner:ACCOUNT,status:(text,busy)=>statuses.push([text,busy])}),null,'not confirmed: not moved');
  assert.deepEqual(statuses.at(-1),['옮기지 못했어요. 잠시 뒤 「옮기기」를 다시 눌러 주세요.',false]);
  assert.equal(deviceRecordsDecision(storage,ACCOUNT),null);
  confirmed=true;assert.equal(await offer.choose('move',{owner:ACCOUNT}),'moved');assert.equal(await pending,'moved');
  const entry=JSON.parse(storage.getItem(DEVICE_RECORDS_KEY)).accounts[ACCOUNT];
- assert.equal(entry.decision,'moved');assert.equal(entry.moved.from,'guest-device');assert.ok(entry.moved.events>0);assert.equal(entry.through,LATER,'the records up to this choice are not offered again');
- assert.deepEqual(imports,['life','learning','life','learning']);
+ assert.equal(entry.decision,'moved');assert.equal(entry.moved.from,'guest-device');assert.equal(entry.moved.events,5);assert.equal(entry.through,LATER,'the records up to this choice are not offered again');
+ assert.deepEqual(steps,['life','learning','life','learning']);
 });
 
 // 10-21 GPT 검수(P0): 레슨에 기준 시각 앞의 활동이 있으면 앞 사람 몫이 섞여 있어, 그 레슨과 그 레슨에서 생긴 복습은 두고 간다
@@ -266,8 +240,7 @@ test('a retry after an unconfirmed save reports what the first try already added
   const storage=memory();guestDay(storage,Date.parse(AT));const toasts=[];let calls=0;
   const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:()=>{},close(){},now:()=>LATER,defer:fn=>fn(),toast:message=>toasts.push(message),
    importLife:async records=>{calls+=1;const added={lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile};
-    if(calls===1)throw Object.assign(Error('생활 진도가 아직 계정에 저장되지 않았어요.'),{code:'LIFE_NOT_SAVED',added});return {lessons:0,reviews:0,days:0,profile:false};},
-   importLearning:null});
+    if(calls===1)throw Object.assign(Error('생활 진도가 아직 계정에 저장되지 않았어요.'),{code:'LIFE_NOT_SAVED',added});return {lessons:0,reviews:0,days:0,profile:false};}});
   const pending=offer.offer({owner:ACCOUNT});assert.ok(pending);
   assert.equal(await offer.choose('move',{owner:ACCOUNT}),null,'first try: not confirmed');
   const expected=second==='move'?'moved':'kept';
@@ -289,17 +262,30 @@ test('an earlier step that was confirmed is remembered when a later step fails, 
   const toasts=[];let learningCalls=0,lifeCalls=0;
   const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:()=>{},close(){},now:()=>LATER,defer:fn=>fn(),toast:message=>toasts.push(message),
    // 다시 부르면 이미 더해 둔 것이라 0이다(받는 쪽 importRecords와 같다).
-   importLife:async records=>++lifeCalls===1?{lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile}:{lessons:0,reviews:0,days:0,profile:false},
-   importLearning:async events=>{learningCalls+=1;if(learningCalls===1)throw Object.assign(Error('offline'),{code:'OFFLINE'});return {added:events.length,confirmed:true};}});
-  const pending=offer.offer({owner:ACCOUNT});assert.ok(pending);
+   importLife:async records=>++lifeCalls===1?{lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile}:{lessons:0,reviews:0,days:0,profile:false}});
+  const pending=offer.offer({owner:ACCOUNT},{atlas:learningCount(async()=>{learningCalls+=1;if(learningCalls===1)throw Object.assign(Error('offline'),{code:'OFFLINE'});return {ok:true,legacy:0,current:5};})});
+  await shownSheet(offer);
   assert.equal(await offer.choose('move',{owner:ACCOUNT}),null,'learning failed: choose again');
-  assert.equal(await offer.choose(second,{owner:ACCOUNT}),'moved',second);
+  assert.equal(await offer.choose(second,{owner:ACCOUNT}),'moved',second);assert.equal(await pending,'moved');
   const entry=JSON.parse(storage.getItem(DEVICE_RECORDS_KEY)).accounts[ACCOUNT];
   assert.equal(entry.decision,'moved');assert.ok(entry.moved.days>0,'the confirmed life step is counted');
   if(second==='move')assert.ok(entry.moved.events>0,'the retried learning step is counted too');
   else{assert.equal(entry.moved.events,0);assert.equal(toasts.at(-1),'옮길 수 있는 기록만 내 계정으로 옮겼어요.');}
   assert.equal(entry.cloud,undefined);
  }
+});
+// 거꾸로 학습 기록은 옮겨 갔고 생활 진도만 확인하지 못했으면, 다시 고를 때 학습 기록은 옮길 것이 없어 0건이다 — 앞 시도 몫이라 「일부만」이 아니다.
+test('a learning move that went through stays counted when only the life step has to be chosen again',async()=>{
+ const storage=memory();guestDay(storage,Date.parse(AT));const toasts=[];let lifeCalls=0,moves=0;
+ const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:()=>{},close(){},now:()=>LATER,defer:fn=>fn(),toast:message=>toasts.push(message),
+  importLife:async records=>{const added={lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile};
+   if(++lifeCalls===1)throw Object.assign(Error('생활 진도가 아직 계정에 저장되지 않았어요.'),{code:'LIFE_NOT_SAVED',added});return {lessons:0,reviews:0,days:0,profile:false};}});
+ const pending=offer.offer({owner:ACCOUNT},{atlas:learningCount(async()=>({ok:true,legacy:0,current:++moves===1?5:0}))});
+ await shownSheet(offer);
+ assert.equal(await offer.choose('move',{owner:ACCOUNT}),null,'the life step was not confirmed: choose again');
+ assert.equal(await offer.choose('move',{owner:ACCOUNT}),'moved');assert.equal(await pending,'moved');
+ assert.equal(JSON.parse(storage.getItem(DEVICE_RECORDS_KEY)).accounts[ACCOUNT].moved.events,5);
+ assert.equal(toasts.at(-1),'이 기기의 학습을 내 계정으로 옮겼어요.');
 });
 
 // 10-21 GPT 검수(P0): 기준 시각 앞의 몫이 섞인 기록(레슨 답·학습 목표·한글 진도)은 통째로 두고 간다 — 앞 사람 기록이 다음 사람 계정에 가지 않게.
@@ -357,7 +343,7 @@ test('keeping after a partial move with the account hangul store does not ask ab
  const storage=memory();guestDay(storage,Date.parse(AT));storage.setItem(HANGUL_DEVICE_KEY,JSON.stringify(guestHangul()));
  const port={accountId:ACCOUNT,read:()=>null,importSnapshot:async()=>{throw Object.assign(Error('한글 진도 계정 저장을 확인하지 못했어요.'),{code:'HANGUL_NOT_SAVED'});}};
  const make=()=>createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:()=>{},close(){},now:()=>LATER,defer:fn=>fn(),toast(){},hangulPort:()=>port,
-  importLife:async records=>({lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile}),importLearning:null});
+  importLife:async records=>({lessons:records.counts.lessons,reviews:records.counts.reviews,days:records.counts.days,profile:records.counts.profile})});
  const offer=make(),pending=offer.offer({owner:ACCOUNT});assert.ok(pending);
  assert.equal(offer.pending().plan.hangul?.cloud,true);
  assert.equal(await offer.choose('move',{owner:ACCOUNT}),null,'the hangul step was not confirmed');
@@ -418,18 +404,33 @@ test('capacity retry preserves a previous account cutoff and cannot bypass a lat
 function atlasOffer({found,storage=memory(),wait=1000,owner=()=>ACCOUNT,generation=null}={}){
  const calls=[];let shown=null;
  const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:value=>{shown=value;calls.push('present');},close:()=>{calls.push('close');shown?.onClose();shown=null;},
-  now:()=>LATER,defer:fn=>fn(),toast:message=>calls.push(`toast:${message}`),importLearning:async()=>{throw Error('옛 길로 옮기지 않는다');},atlasWait:wait,accountOwner:owner,accountGeneration:generation});
+  now:()=>LATER,defer:fn=>fn(),toast:message=>calls.push(`toast:${message}`),atlasWait:wait,accountOwner:owner,accountGeneration:generation});
  const atlas=input=>{calls.push(['count',input.watermarks]);return typeof found==='function'?found(input):found;};
  return {offer,calls,storage,atlas,shown:()=>shown};
 }
 const atlasFound=(over={})=>{const log=[];return {log,attempts:2,events:5,move:async()=>{log.push('move');return {ok:true,legacy:1,current:4};},keep:async()=>{log.push('keep');return 9;},
  note:async mark=>{log.push(`note:${mark}`);return true;},close:()=>log.push('close'),...over};};
 
-test('새 길 물음 — 손님 저장소에서 센 답 수를 묻고, 옮기기는 새 길의 다섯 걸음으로 한 뒤 결정을 남긴다(옛 기기 로그 줄은 묻지 않는다)',async()=>{
+// 옛 복습 상태는 새 엔진으로 옮기지 않는다(12-04 결정). 옛 엔진의 기기 로그는 묻지도, 계정에 보내지도, 지우지도 않고 그대로 남는다.
+test('옛 엔진의 기기 학습 로그는 묻지도 옮기지도 지우지도 않는다 — 옛 통로(importLearning)가 넘어와도 부르지 않는다(12-04 결정)',async()=>{
+ const oldDay=storage=>{const coach=learningBrowser.engine.createGame({gameId:'world-home',storage,clock:()=>AT}),pid=coach.present({id:'qa.read.1',itemKey:'qa.read.1',familyKey:'qa.read.1',skillId:'ko.reading.detail',modality:'reading',difficulty:1,responseFormat:'single-choice'});
+  coach.answer(pid,{correct:true,assessable:true});assert.ok(oldLog(storage).some(event=>event.type==='practice.attempted'));return storage.getItem(OLD_LOG_KEY);};
+ const never=async()=>assert.fail('옛 통로를 부르지 않는다');
+ // 옛 로그만 있는 손님 — 물을 것이 없다
+ const only=memory(),log=oldDay(only);
+ const quiet=createDeviceRecordsOffer({storage:only,learningStatus:()=>learning,present:()=>assert.fail('옛 로그만으로 묻지 않는다'),close(){},importLearning:never});
+ assert.equal(quiet.offer({owner:ACCOUNT}),null);assert.equal(only.getItem(OLD_LOG_KEY),log,'기기의 옛 로그는 그대로');
+ // 한글 진도도 있는 손님 — 한글 줄만 묻고, 「옮기기」를 눌러도 옛 로그는 건드리지 않는다
+ const storage=memory(),raw=oldDay(storage);storage.setItem(HANGUL_DEVICE_KEY,JSON.stringify(guestHangul()));
+ let shown=null;const offer=createDeviceRecordsOffer({storage,learningStatus:()=>learning,present:view=>{shown=view;},close(){},now:()=>LATER,defer:fn=>fn(),toast(){},importLearning:never});
+ const pending=offer.offer({owner:ACCOUNT});
+ assert.ok(!shown.html.includes(DEVICE_RECORDS_TEXT.learningRow),'「짧은 진단·연습」 줄이 서지 않는다');
+ assert.equal(await offer.choose('move',{owner:ACCOUNT}),'moved');assert.equal(await pending,'moved');
+ assert.equal(storage.getItem(target),storage.getItem(HANGUL_DEVICE_KEY),'한글은 옮겼다');assert.equal(storage.getItem(OLD_LOG_KEY),raw,'옛 로그는 그대로');
+});
+
+test('새 길 물음 — 손님 저장소에서 센 답 수를 묻고, 옮기기는 새 길의 다섯 걸음으로 한 뒤 결정을 남긴다',async()=>{
  const found=atlasFound(),f=atlasOffer({found});
- // 옛 기기 로그에 옮길 사건이 있어도 새 길이면 그 줄(importLearning — 옛 길)은 묻지 않는다(새 길이 옛 기록 읽개로 손님 저장소에서 센다).
- f.storage.setItem(GUEST_LEARNING_KEY,JSON.stringify({version:1,events:[{id:'d9',type:'decision.made',at:AT,experienceId:'game'},
-  {id:'p9',type:'practice.presented',at:AT,decisionId:'d9'},{id:'a9',type:'practice.attempted',at:AT,presentationId:'p9',attemptNo:1}]}));
  const pending=f.offer.offer({owner:ACCOUNT},{atlas:f.atlas});
  await new Promise(resolve=>setTimeout(resolve,0));
  assert.deepEqual(f.calls[0],['count',{others:0,all:0}]);
@@ -502,18 +503,6 @@ test('새 길 물음 — 세는 사이에 로그아웃 뒤 같은 계정으로 �
  assert.equal(await Promise.race([first,new Promise(resolve=>setTimeout(()=>resolve('앞 셈이 물음을 띄웠다'),300))]),null,'앞 로그인의 셈은 묻지 않는다');
  assert.deepEqual(stale.log,['close'],'앞 셈이 연 손님 저장소는 닫는다');
  f.shown().onClose();await second;
-});
-
-test('pickGuestLearning — guestLearningEvents와 같은 고르기를 사건 배열에(새 길이 옮겨 온 옛 꼴 후보를 고른다)',()=>{
- const storage=memory();
- const events=[{id:'d1',type:'decision.made',at:'2026-10-19T03:00:00.000Z',experienceId:'game'},{id:'p1',type:'practice.presented',at:'2026-10-19T03:00:01.000Z',decisionId:'d1'},
-  {id:'a1',type:'practice.attempted',at:'2026-10-19T03:00:02.000Z',presentationId:'p1',attemptNo:1},{id:'p0',type:'practice.presented',at:'2026-10-18T03:00:00.000Z'},
-  {id:'a0',type:'practice.attempted',at:'2026-10-18T03:00:01.000Z',presentationId:'p0',attemptNo:1}];
- storage.setItem(GUEST_LEARNING_KEY,JSON.stringify({version:1,events}));
- const after=Date.parse('2026-10-19T00:00:00.000Z');
- assert.deepEqual(pickGuestLearning(events,{after}),guestLearningEvents(storage,{after}));
- assert.deepEqual(pickGuestLearning(events,{after}).events.map(e=>e.id),['d1','p1','a1']);
- assert.deepEqual(pickGuestLearning(null),{events:[],attempts:0});
 });
 
 test('새 길 물음 — 다른 줄(한글)은 옮겼어도 새 길 옮기기가 실패하면 결정을 남기지 않고 다시 고르게 한다',async()=>{

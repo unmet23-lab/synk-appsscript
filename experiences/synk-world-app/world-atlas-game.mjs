@@ -1,10 +1,10 @@
 // 게임 문(단계 4 계획 §23-2 · 4-6c). 셸이 게임 틀을 열 때(app-shell.mjs launchGame) 새 길 입구가 있으면 window.SYNKAtlasGame에 둔다.
-// 틀의 게임(키트 kit/atlas-next.mjs)은 open({ gameId, banks })으로 셸 창의 게임 코치를 겉(facade)으로 받는다 — 판(손님 · 계정 · 지금 판)과
+// 틀의 게임(키트 kit/atlas-next.mjs)은 open({ gameId, banks })으로 셸 창의 게임 코치를 겉(facade)으로 받는다 — 판(손님 · 계정)과
 // 세대는 입구의 gameCoach 한 길(faceCoach · coachFor · retire)이 정한다. 코치는 셸 창의 것이라 틀이 사라져도 판 일지와 마지막 답의 저장이 남는다.
 // 규칙(§23-2 · 설계 주인 조건 넷 · 설계 검토 두 차례):
 //   - 문은 그 게임 하나만 받는다 — gameId는 launchGame이 연 게임, banks는 GAME_BANKS에 있는 것만.
-//   - open은 지금 판이면 null(게임은 옛 길로), 새 길이면 겉. 패널이 닫히거나 틀 문서가 바뀌어 취소된 open은 null이 아니라 RUN_ENDED로
-//     거절한다 — 게임은 옛 길을 열지 않고 멈춘다(다시 검토 A2).
+//   - open은 겉을 준다. 코치를 열지 못했으면 입구에 그 게임을 알리고(셸이 안내로 바꾼다) RUN_ENDED로 거절한다 — 패널이 닫히거나 틀 문서가
+//     바뀌어 취소된 open과 같다. 게임은 옛 길을 열지 않고 멈춘다(다시 검토 A2).
 //   - 겉은 틀 문서의 실행 번호에 묶인다. 같은 패널에서 open이 다시 오면(틀 다시 싣기) 앞 겉을 닫고 그 판을 finishSet({ record: false })로
 //     닫은 뒤 새 겉을 준다. 앞 문서의 늦은 호출 · 늦게 끝난 open은 새 판을 건드리지 않는다(GA6).
 //   - 틀의 pagehide(키트가 겉의 leave를 부른다)는 셸 창의 다음 차례에 겉과 판을 닫는다 — 같은 pagehide에서 게임이 떠나며 내는 마지막 답이
@@ -68,10 +68,8 @@ const LIVE_METHODS = Object.freeze([
   'trace',
 ]);
 
-// 게임 코치가 읽는 오늘 · 표시 설정 · 옛 내용 기억(코치 host.prefs — §23-4 (나)). 바꾸기는 지금처럼 WORLD 화면 · 옛 길이 한다.
-//   today: 이 기기의 옛 흐름 열쇠(그 기기의 하루 안 값만). presentation: 셸의 학습 설정(education.presentation — 도움 · 설명 방식).
-//   seed: 손님만 — 이 기기의 옛 손님 내용 기억(읽기만). 계정의 옛 내용 기억은 옛 학습 호스트(드라마 묶음)를 고쳐야 읽히므로 씨앗 없이 연다
-//   (설계 주인 11-19 조건).
+// 게임 코치가 읽는 오늘 · 표시 설정(코치 host.prefs — §23-4 (나)). 바꾸기는 WORLD 화면이 한다.
+//   today: 이 기기의 흐름 열쇠(그 기기의 하루 안 값만). presentation: 셸의 학습 설정(education.presentation — 도움 · 설명 방식).
 const DEVICE_FLOW = 'synk.atlas.learning.v1.device';
 // 엔진의 순간 맞춤 내용 기억 열쇠 앞마디(packages/atlas/src/coach/flow-memory.mjs FLOW_MEMORY_PREFIX와 같다 — 시험이 견준다). 입구의 앞 판 쓸기와
 // 세대 쓸기가 쓴다.
@@ -99,7 +97,6 @@ export function gamePrefs({ storage, presentation = () => null, now = () => new 
       const value = presentation();
       return value && Object.keys(value).length ? value : null;
     },
-    seed: () => readJson(storage, `${DEVICE_FLOW}.flow`),
   });
 }
 
@@ -264,7 +261,8 @@ const hold = (coach, by) => {
 // 닫히지 않고 새 틀에 넘어갔다(다시 보기 C2). 새 틀이 문을 열 때는 앞 틀이 이미 내려가 그 마지막 답도 들어 있다.
 const retiring = new WeakMap();
 
-// entry: 입구(gameCoach(gameId, banks) · retired(coach, fn) · ended(coach, end)). gameId: launchGame이 연 게임.
+// entry: 입구(gameCoach(gameId, banks) · retired(coach, fn) · ended(coach, end) · unavailable(gameId)). gameId: launchGame이 연 게임.
+//   unavailable(gameId) — 그 게임의 코치를 열지 못했다(open이 거절하기 바로 앞에 부른다).
 //   ended(coach, { gameId, counted, folded }) — 판이 닫힐 때 한 번: counted는 센 첫 답 형식들의 약속(countedModalities — 엔진 판에 형식 ·
 //   전달 칸이 없으면 null로 풀린다), folded는 그 판의 다시 접기(코치 finishSet의 folded — 판을 닫지 못했으면 null)다.
 // later(fn): 셸 창의 다음 차례 — 시험만 바꾼다.
@@ -436,8 +434,13 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
       if (coach && !holders.get(coach)) endSet(coach);
       throw ended();
     }
-    if (failure) throw failure.error;
-    return coach ? seat(coach, run, doc) : null;
+    if (coach) return seat(coach, run, doc);
+    try {
+      entry.unavailable?.(gameId);
+    } catch {
+      // 입구의 실패는 문을 막지 않는다
+    }
+    throw failure ? failure.error : ended();
   }
 
   return Object.freeze({

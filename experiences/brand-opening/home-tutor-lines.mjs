@@ -13,8 +13,13 @@ export function homeTutorRecommendation({owner,summary,snapshot,lessons=[],pract
  if(summary.education?.selected){const next=summary.education.selected;return {kind:summary.education.resume?'resume':'start',title:next.label||next.title,command:'learn',label:next.route==='review'?'나의 복습 시작':'맞춤 연습 시작',reason:summary.education.reason};}
  // 새 길 홈(Atlas 재설계 단계 4-3 — 단계4_계획 §20-5): 튜터는 세 줄의 단추가 열 줄을 따른다(위 selected). 줄이 없으면 진도로 따로 고르지 않는다 —
  // 확인 중이면 기다림, 그 밖(다 한 날 · 상한 날)은 마침이다. 조건에 걸려 줄이 모두 빈 날은 위 conditions가 먼저 받으므로,
- // 여기까지 오는 빈 날은 생활 레슨을 다 마쳤을 때뿐이다.
- if(summary.education?.today)return summary.education.today.state==='checking'?{kind:'loading'}:{kind:'complete',command:'packs',label:'생활 팩 둘러보기'};
+ // 여기까지 오는 빈 날은 생활 레슨을 다 마쳤을 때뿐이다. 새 길을 열지 못한 날(failed)은 생활 진도의 다음 레슨으로 이끌고 생활 팩을 연다.
+ if(summary.education?.today){
+  const state=summary.education.today.state;
+  if(state==='checking')return {kind:'loading'};
+  if(state==='failed'&&summary.nextLesson)return {kind:summary.resume?'resume':'start',title:summary.nextLesson.title,command:'packs',label:'생활 팩 둘러보기'};
+  return {kind:'complete',command:'packs',label:'생활 팩 둘러보기'};
+ }
  const known=Object.values(snapshot.reviews||{}).flatMap(r=>{
   const lesson=lessons.find(l=>l.id===r.lessonId),q=lesson?.questions.find(q=>q.id===r.questionId&&q.review?.id===r.id);
   return q?[{...r,expressionId:q.expressionId,title:lifeTutorExpression(lesson,q),lessonTitle:lesson.title}]:[];

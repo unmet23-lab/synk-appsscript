@@ -18,7 +18,7 @@ import { checkMetadata, LISTENING_CHECKS } from '../../korean-runner/listening-c
 
 const moduleOf = (name, fallback) => (process.env[name] ? pathToFileURL(process.env[name]).href : new URL(fallback, import.meta.url).href);
 const door = await import(moduleOf('SYNK_ATLAS_GAME_MODULE', '../world-atlas-game.mjs'));
-const { createAtlasNext, createWriteCount, rehearsalTrail, SWITCH_MARK } = await import(moduleOf('SYNK_ATLAS_NEXT_MODULE', '../world-atlas-next.mjs'));
+const { createAtlasNext, createWriteCount, rehearsalTrail } = await import(moduleOf('SYNK_ATLAS_NEXT_MODULE', '../world-atlas-next.mjs'));
 
 const readJson = url => JSON.parse(fs.readFileSync(new URL(url, import.meta.url), 'utf8'));
 const MAP_DATA = { index: readJson('../../../packages/atlas/map/index.json'), units: readJson('../../../packages/atlas/map/units.json') };
@@ -46,7 +46,7 @@ async function until(check, label = '기다린 일', ms = 8000) {
   }
 }
 const settle = () => new Promise(resolve => setTimeout(resolve, 30));
-// 열쇠를 셀 수 있는 저장소(localStorage 꼴 — 쓸기가 열쇠를 센다). 계정은 서버 스위치 목록에 든 계정으로 읽는다.
+// 열쇠를 셀 수 있는 저장소(localStorage 꼴 — 쓸기가 열쇠를 센다).
 function memoryStorage(entries = []) {
   const map = new Map(entries);
   return {
@@ -55,7 +55,7 @@ function memoryStorage(entries = []) {
       return map.size;
     },
     key: index => [...map.keys()][index] ?? null,
-    getItem: key => (map.has(key) ? map.get(key) : key.startsWith(SWITCH_MARK) ? '{"on":true}' : null),
+    getItem: key => map.get(key) ?? null,
     setItem: (key, value) => map.set(key, String(value)),
     removeItem: key => map.delete(key),
   };

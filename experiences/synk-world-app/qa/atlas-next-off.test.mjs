@@ -1,6 +1,6 @@
-// Atlas 재설계 단계 4 관문 2 — 스위치(기능 atlasNext)가 꺼진 공개 동작은 지금과 같다(단계4_계획 §0 · §6 · §11, Fable 설계 P2-5 ①).
-// 꺼진 판: 새 길 입구(world-atlas-next.mjs · /atlas/)를 부르지 않고, IndexedDB를 열지 않고, 짧은 연습은 지금 판 코치로 돈다.
-// 지금 판 연습 모듈(world-reading-practice.mjs)은 전환 뒤 지우기(4-9)까지 바이트 그대로다 — 새 길은 옆 모듈(world-practice-next.mjs)에 짓는다.
+// Atlas 새 길의 경계 — 첫 화면과 묶음은 새 길 입구(world-atlas-next.mjs)와 그 모듈 · /atlas/를 정적으로 싣지 않고, 셸이 입구를 동적으로 받는다.
+// 셸 없이 여는 생활 묶음(brand-opening/content/life-standalone.mjs)에는 입구가 없다: 새 길 모듈 · IndexedDB · /atlas/ 없이 앞 판으로 돈다.
+// 앞 판 연습 모듈(world-reading-practice.mjs)은 전환 뒤 지우기(4-9)까지 바이트 그대로다 — 새 길은 옆 모듈(world-practice-next.mjs)에 짓는다.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
@@ -10,7 +10,6 @@ import {createRequire} from 'node:module';
 import {createWorldEducation} from '../world-learning-ui.mjs';
 import {worldPosition} from '../world-position-kit.mjs';
 import {worldLearning} from '../world-learning-map.mjs';
-import {sourceStatements} from '../../../tests/lib/source-statements.cjs';
 
 const read=file=>fs.readFileSync(new URL(`../${file}`,import.meta.url),'utf8');
 const acorn=createRequire(import.meta.url)('acorn');
@@ -18,76 +17,29 @@ const parse=source=>acorn.parse(source,{ecmaVersion:'latest',sourceType:'module'
 const BANK=JSON.parse(read('world-topik-items.json'));
 worldPosition.topik.use(BANK);
 const KEY='synk.atlas.learning.v1.device';
-// 단계 4-1 시작 때의 지금 판 연습 모듈(945ce3714b). 이 값이 바뀌면 꺼진 판의 동작이 바뀐 것이다 — 고칠 일은 새 길 모듈에 한다.
+// 단계 4-1 시작 때의 앞 판 연습 모듈(945ce3714b). 이 값이 바뀌면 생활 묶음의 동작이 바뀐 것이다 — 고칠 일은 새 길 모듈에 한다.
 // 줄끝은 LF로 맞춰 잰다(윈도우 작업본은 CRLF로 풀린다).
 const PRACTICE_SHA256='7467d775500e51949ac5400769b148b54904682e847e39bcf065d5d842571fd3';
 
-test('셸은 기능이 켜졌을 때만 새 길 입구를 동적으로 부르고, 첫 화면 모듈은 새 길을 정적으로 부르지 않는다',()=>{
+test('셸은 새 길 입구를 동적으로 받고, 첫 화면 모듈은 새 길을 정적으로 부르지 않는다',()=>{
  const shell=read('app-shell.mjs');
- assert.match(shell,/const atlasNextOn=connection\.features\?\.atlasNext===true;/);
- // 기능이 꺼지면 null — 켜졌을 때만 주인 수명(keep)에 걸어 둔 새 길 입구를 넘긴다(주인이 바뀌면 닫힌다, 화면 검수 카본 A6).
- // 4-2(§19-1 ⑤ M7): 입구는 생활 화면보다 먼저 서고, 생활 판정(lifeDue)도 입구가 있을 때만 — 꺼진 판은 판정을 넣지 않아 지금 판 그대로다.
- // 손님 깃발(atlasNextGuest)이 꺼져 있으면 손님 주인은 atlasNext가 켜져도 입구가 없다(null — 아래 꺼진 판의 짧은 연습과 같은 길: 새 길 모듈 ·
- // IndexedDB 0건, Fable 5.2 끝 판 둘째 F1).
- assert.match(shell,/const atlasNextGuestOn=atlasNextOn&&connection\.features\?\.atlasNextGuest===true;/);
- // 입구를 줄지는 셸 atlasEntryFor 하나가 정한다. 깃발 문이 먼저이고, 손님은 손님 깃발, 계정은 깃발만 보고 늘 받는다(신판 한 길 3단계 — 유호님
- // 12-04). 갈래는 atlas-next-front-switch.test.mjs와 atlas-next-life-shell.test.mjs가 돈다.
- assert.match(shell,/const atlasNext=atlasEntryFor\(owner\)\?keep\('atlasNext',lazyAtlasNext\(owner\)\):null;/);
- assert.match(shell,/const atlasEntryFor=owner=>\{\r?\n if\(!atlasNextOn\)return false;\r?\n if\(owner==='guest'\)return atlasNextGuestOn;\r?\n return true;\r?\n\};/);
- assert.match(shell,/const lifeDue=atlasNext&&progress&&/);
- // 생활 화면은 시도마다 그때의 판으로 기록부를 고른다 — 셸이 감시의 판(엔진 · 확인 중 · 지금 판)을 넘긴다(GPT · 카본 합친 끝 판 GB2 · B1).
+ // 주인 수명(keep)에 걸어 둔 입구 하나를 계정 · 손님 모두에게 준다(주인이 바뀌면 닫힌다). 입구는 생활 화면보다 먼저 선다(4-2 §19-1 ⑤ M7).
+ assert.match(shell,/const atlasNext=keep\('atlasNext',lazyAtlasNext\(owner\)\);/);
+ assert.match(shell,/const lifeDue=progress&&/);
+ // 생활 화면은 시도마다 그때의 판으로 기록부를 고른다 — 셸이 감시의 판을 넘긴다(합친 끝 판 GB2 · B1).
  assert.match(shell,/const lifeNext=lifeDue\?\{[^}]*state:\(\)=>lifeDue\.state\(\)\}/);
  assert.match(shell,/\n  atlasNext,\r?\n/,'학습 화면에도 같은 입구');
- assert.equal(shell.match(/import\(['"]\.\/world-atlas-next\.mjs['"]\)/g)?.length,1,'새 길 입구를 부르는 곳은 lazyAtlasNext 하나');
+ assert.equal(shell.match(/import\(['"]\.\/world-atlas-next\.mjs['"]\)/g)?.length,1,'새 길 입구를 부르는 곳은 atlasEntryModule 하나');
  for(const file of ['app-shell.mjs','world-learning-ui.mjs','world-position-ui.mjs','world-reading-practice.mjs','operating-mode.mjs'])
   assert.doesNotMatch(read(file),/^import[^;]*(world-atlas-next|world-practice-next|world-today|world-position-next|world-diagnostic-next|world-mock-next|world-home-games|\/atlas\/)/m,`${file}이 새 길을 정적으로 부르지 않는다`);
 });
 
-// 셸은 node에서 못 올려 글이 유일한 지킴이다 — 4-2가 더한 줄 가운데 꺼진 판 갈래의 식을 잡는다(새 길 쪽에 조건이 한 겹 더 붙어도 견디게).
-// Fable 5.2 합친 끝 판 F6 (나)(atlas-redesign-stage4-acct-life-final-20261113 — 검수자 변형 shell-next-always · shell-plan-due · shell-reminder-*).
-test('꺼진 판의 셸 배선 — 생활 화면의 next · 홈 계획의 due는 입구가 있을 때만 넘기고, 알림 입력은 판정이 없으면 진도의 dueAt 그대로다(Fable 5.2 합친 끝 판 F6 (나))',()=>{
- const shell=read('app-shell.mjs'),line=head=>shell.split(/\r?\n/).filter(text=>text.includes(head));
- // 생활 화면: 판 겉 입구(next)는 lifeNext가 있을 때만 — 꺼진 판은 { coach · prepare · life } 그대로(4-2 앞).
- assert.match(shell,/learning:\{coach:[^\n]*?life:worldLearning\.life,\.\.\.\(lifeNext\b[^?\n]*\?\{next:lifeNext\b[^}\n]*\}:\{\}\)\}/);
- // 홈 계획: 판정(due)은 lifeDue가 있을 때만 — 꺼진 판은 진도의 간격으로 고른다. due를 넘기는 자리는 그 하나다.
- const plan=line('const createPlan=options=>');
- assert.equal(plan.length,1);
- assert.match(plan[0],/\.\.\.\(lifeDue\b[^?]*\?\{due:[^]*\}:\{\}\)\}\);\s*$/);
- assert.equal(plan[0].match(/\bdue:/g)?.length,1,'due를 넘기는 자리는 lifeDue 갈래 하나');
- // 알림 입력: 판정이 없으면(judged null — 입구가 없어 lifeDue도 없다) 복습 기록의 dueAt 그대로, 돌아올 것은 그 dueAt이 있는가.
- assert.match(shell,/const judged=[^,\n]*?life\.lifeDue\?\.judge\((?:[^()\n]|\([^()\n]*\))*\)\?\?null,records=Object\.values\(snapshot\.reviews\|\|\{\}\);/);
- assert.match(shell,/const reviews=judged\?[^\n]*:records\.map\(review=>review\?\.dueAt\)\.filter\(Number\.isFinite\);/);
- assert.match(shell,/hasReturn:\(judged\?[^\n]*?:reviews\.length>0\)\|\|/);
-});
-
-// 셸의 알림 입력(reminderInputs) 원문을 떼어 돌린다(tests/lib/source-statements.cjs — 셸은 node에서 못 올린다). 바깥 이름은 life · studyTimes 둘이다.
-let reminderSource=null;
-const reminderInputs=(life,studyTimes=()=>['공부한 시각'])=>new Function('life','studyTimes',`'use strict';${reminderSource??=sourceStatements(read('app-shell.mjs')).function('reminderInputs')}\nreturn reminderInputs;`)(life,studyTimes)();
-
-test('꺼진 판의 알림 입력(셸 원문) — 판정 없이 진도의 dueAt 그대로 · 돌아올 것은 그 dueAt이나 시험 날짜가 있는가(Fable 5.2 합친 끝 판 F6 (나))',()=>{
- const at=Date.UTC(2026,10,13,3,0,0);
- const reviews={'r-1':{id:'r-1',dueAt:at+60000},'r-2':{id:'r-2',dueAt:at-86400000},'r-3':{id:'r-3',dueAt:null},'r-4':{id:'r-4',dueAt:at+3*86400000}};
- const exam={metrics:()=>({plan:{examPlan:{exam:{date:'2027-01-17'},goals:[]}}})};
- // 꺼진 판의 세션은 lifeDue 자리가 비어 있다(world-session part() → null). 넣은 판정이 아예 없는 꼴(undefined)도 같다.
- for(const lifeDue of [null,undefined]){
-  const life=(snapshot,education=null)=>({progress:{exportSnapshot:()=>snapshot},education,lifeDue});
-  // 꺼진 판에는 새 길 판정이 없어 「확인 중」이 아니다 — reviewsPending은 거짓이다(2단 요약이 복습 때 칸을 싣는다, 4-8 §24-2).
-  assert.deepEqual(reminderInputs(life({reviews,hangul:{answer:'reads'}})),{reviews:[at+60000,at-86400000,at+3*86400000],reviewsPending:false,exam:null,examPlan:null,studyTimes:['공부한 시각'],hangulStage:false,hasReturn:true},'복습 기록의 dueAt 그대로(차례 · 지난 것 포함, 수가 아닌 것만 뺀다)');
-  assert.deepEqual(reminderInputs(life({reviews:{},hangul:{answer:'new'}})),{reviews:[],reviewsPending:false,exam:null,examPlan:null,studyTimes:['공부한 시각'],hangulStage:true,hasReturn:false},'복습도 시험도 없으면 돌아올 것이 없다');
-  assert.equal(reminderInputs(life({reviews:{'r-3':reviews['r-3']}})).hasReturn,false,'꺼진 판에서 돌아올 것은 때(dueAt)가 있는 복습이다');
-  const withExam=reminderInputs(life({reviews:{}},exam));
-  assert.deepEqual([withExam.reviews,withExam.exam,withExam.hasReturn],[[],{date:'2027-01-17'},true],'시험 날짜(YYYY-MM-DD)만 있어도 돌아올 것이 있다');
-  assert.equal(reminderInputs(life({reviews:{}},{metrics:()=>({plan:{examPlan:{exam:{date:'2027-01'}}}})})).hasReturn,false,'달만 아는 시험은 돌아올 것이 아니다');
-  assert.equal(reminderInputs({progress:null,education:null,lifeDue}),null,'진도가 없으면 알림 입력도 없다');
- }
-});
-
-// 꺼진 판이 정적으로 받는 모듈(첫 화면 · 계정 묶음 · 생활 단독 묶음에 실리는 것)은 새 길 입구 · 판 · 엔진을 부르지 않는다. import 글은 파서로 읽는다
+// 첫 화면 · 계정 묶음 · 생활 단독 묶음에 실리는 모듈은 새 길 입구 · 판 · 엔진을 부르지 않는다. import 글은 파서로 읽는다
 // (한 줄에 이어 붙인 import도 잡는다). 묶음에 실리는 모듈의 동적 import는 묶음에 같이 실리므로(esbuild는 쪼개지 않고 싣는다) 그것도 본다.
 // 새 길 표지: 입구(world-atlas-next) · 연습 판(world-practice-next) · 홈 세 줄(world-today — 4-3, 설계 주인 11-15) · 내 위치 새 판(world-position-next ·
 // world-position-next-view · world-diagnostic-next — 4-4a) · 시험 형식 새 판(world-mock-next — 4-4d) · 홈 게임 목록(world-home-games — 4-6e-1) · 엔진(/atlas/… —
 // 서버가 내는 절대 주소 · packages/atlas 원천).
-// 지금 판 엔진(저장소의 atlas/ — ../../atlas/game-browser.js 등)은 4-2 앞부터 첫 화면 묶음에 있다.
+// 앞 판 엔진(저장소의 atlas/ — ../../atlas/game-browser.js 등)은 4-2 앞부터 첫 화면 묶음에 있다.
 const NEXT_PATH=specifier=>/world-atlas-next|world-practice-next|world-today|world-position-next|world-diagnostic-next|world-mock-next|world-plan-next|world-home-games/.test(specifier)||specifier.startsWith('/atlas/')||/(^|\/)packages\/atlas\//.test(specifier);
 function importsOf(source){
  const found=[],stack=[parse(source)];
@@ -122,7 +74,7 @@ test('첫 화면 · 생활 묶음에 실리는 모듈은 새 길을 부르지 �
 // 셸의 닫힘 전체로 잰다 — 위 시험은 손으로 적은 파일만 읽어, 목록 밖 파일(world-learning-ui가 정적으로 받는 world-position-page 따위)에 새 길이
 // 들어와도 지나간다(5-3 ② Fable 최종 F2 — A 전 묶음). 뿌리는 셸과, 셸이 worldUrl('brand-opening/…')로 늘 부르는 홈 · 첫 화면 모듈이다. 새 길 모듈
 // 목록은 입구(world-atlas-next.mjs)의 정적 닫힘에서 짓는다 — 두 닫힘이 겹치는 것은 공유 모듈 셋뿐이어야 한다.
-// 셸 닫힘은 글자 그대로의 상대 동적 import도 따라간다 — 말하기 연습 · 사진 · 옷장은 꺼진 판에서 학생이 열면 도는 화면이다. 따라가지 않는 것은
+// 셸 닫힘은 글자 그대로의 상대 동적 import도 따라간다 — 말하기 연습 · 사진 · 옷장은 학생이 열면 도는 화면이다. 따라가지 않는 것은
 // 새 길의 문(door — ./world-atlas-next.mjs) 하나다(5-3 ② 설계 주인 12-02 09시 50분 — F2 더함). 입구 닫힘은 정적 닫힘 그대로다.
 const SHARED_WITH_NEXT=['life-content.mjs','world-account.bundle.mjs','world-month-answer.mjs'];
 const APP_DIR=new URL('../',import.meta.url),EXPERIENCES=new URL('../../',import.meta.url);
@@ -171,7 +123,7 @@ test('셸의 닫힘 전체(정적 import · 늘 부르는 홈 모듈)에 새 길
  const fresh=[...entry.files].filter(file=>!SHARED_WITH_NEXT.includes(file)).sort();
  assert.ok(COPIED.size>=3,'공개 빌드가 옮겨 싣는 짝을 읽었다');
  assert.deepEqual([...shell.rest,...entry.rest].filter(row=>row.kind==='missing').map(row=>row.specifier),[],'닫힘의 상대 import는 모두 저장소 파일 또는 공개 빌드가 옮겨 싣는 짝이다');
- assert.ok(fresh.includes('world-atlas-next.mjs')&&fresh.includes('world-today.mjs')&&fresh.length>=13,`새 길 모듈을 입구 닫힘에서 지었다(${fresh.length})`);
+ assert.ok(fresh.includes('world-atlas-next.mjs')&&fresh.includes('world-today.mjs')&&fresh.length>=12,`새 길 모듈을 입구 닫힘에서 지었다(${fresh.length})`);
  assert.ok(shell.files.size>=50&&shell.files.has('world-position-page.mjs')&&shell.files.has('../brand-opening/home.mjs'),`셸 닫힘을 끝까지 읽었다(${shell.files.size})`);
  for(const screen of ['world-speaking-practice.mjs','me2-photo.mjs','../synk-world-home/wardrobe-studio.mjs','../synk-world-home/wardrobe-stage.mjs','../brand-opening/world-sound.mjs'])
   assert.ok(shell.files.has(screen),`셸 닫힘이 글자 그대로의 동적 import를 따라갔다: ${screen}`);
@@ -179,18 +131,17 @@ test('셸의 닫힘 전체(정적 import · 늘 부르는 홈 모듈)에 새 길
  assert.deepEqual([...shell.files].filter(file=>entry.files.has(file)).sort(),[...SHARED_WITH_NEXT].sort(),'셸 닫힘과 입구 닫힘이 겹치는 것은 공유 모듈 셋뿐');
  assert.deepEqual(shell.rest.filter(row=>row.kind==='static').map(row=>`${row.file} → ${row.specifier}`),[],'셸 닫힘의 정적 import는 모두 상대 경로의 모듈이다 — /atlas/ · 절대 주소가 없다');
  const named=row=>{const bare=row.specifier.split(/[?#]/)[0];return /(^|\/)atlas\//.test(bare)||fresh.some(file=>bare===`./${file}`||bare.endsWith(`/${file}`));};
- assert.deepEqual(shell.rest.filter(row=>row.kind==='dynamic'&&named(row)).map(row=>`${row.file} → ${row.specifier}`),['app-shell.mjs → ./world-atlas-next.mjs'],'새 길을 동적으로 부르는 곳은 셸의 입구 하나(lazyAtlasNext)');
+ assert.deepEqual(shell.rest.filter(row=>row.kind==='dynamic'&&named(row)).map(row=>`${row.file} → ${row.specifier}`),['app-shell.mjs → ./world-atlas-next.mjs'],'새 길을 동적으로 부르는 곳은 셸의 입구 하나(atlasEntryModule)');
  assert.deepEqual(shell.rest.filter(row=>row.specifier==='(식)').map(row=>row.file),[],'셸 닫힘에 주소를 풀 수 없는 동적 import가 없다 — 생기면 이 시험이 따라가게 고친다');
 });
 
-// 선택 공개 ③ (나)(설계 주인 11-23 조건 1): ③은 첫 화면 모듈 열 하나 · 새 파일 하나(world-month-answer) · 셸 · 글꼴표 둘 · HTML 셋만 싣는다. 엔진 다섯
-// (/atlas/0.1.0/ · /atlas/loader.*)과 새 길 모듈 열둘은 켜는 공개(5-3)에 싣는다. 남는 파일이 뺀 파일을 정적으로 부르면 ③ 뒤 첫 화면이 404로 서지
-// 못한다. 뺀 파일을 동적으로 부르는 곳은 셸의 입구 하나(lazyAtlasNext)다 — 꺼진 판은 부르지 않고, 깃발이 잘못 켜져 404면 부르는 곳이 지금 판으로 간다.
+// 엔진(/atlas/)이나 새 길 모듈 열둘 가운데 하나를 못 받아도 첫 화면은 선다(설계 주인 11-23 조건 1) — 첫 화면 파일은 그것들을 정적으로 부르지 않고,
+// 동적으로 부르는 곳은 셸의 입구 하나(atlasEntryModule)다.
 const STEP3_KEPT=['app-shell.mjs','world-learning-ui.mjs','life-ui.mjs','life-progress.mjs','world-client.mjs','world-session.mjs','world-reminder-device.mjs','world-month-answer.mjs',
  '../brand-opening/home.mjs','../brand-opening/home-tutor.mjs','../brand-opening/home-tutor-lines.mjs'];
 const STEP3_LEFT_OUT=['world-atlas-next','world-practice-next','world-today','world-position-next','world-diagnostic-next','world-mock-next','world-position-next-view',
- 'world-plan-next','world-lookback-next','world-me-next','world-old-engine-doors','world-atlas-game'];
-test('선택 공개 ③ (나) — 남는 파일은 뺀 열일곱(엔진 다섯 · 새 길 모듈 열둘)을 정적으로 부르지 않고, 뺀 파일을 동적으로 부르는 곳은 셸의 입구 하나다(설계 주인 11-23 조건 1)',()=>{
+ 'world-plan-next','world-lookback-next','world-me-next','world-atlas-game','world-home-games'];
+test('첫 화면 파일은 엔진과 새 길 모듈 열둘을 정적으로 부르지 않고, 동적으로 부르는 곳은 셸의 입구 하나다(설계 주인 11-23 조건 1)',()=>{
  const leftOut=specifier=>{
   const bare=specifier.split(/[?#]/)[0];
   if(/(^|\/)atlas\/(0\.1\.0\/|loader\.)/.test(bare)||bare.startsWith('/atlas/'))return true;
@@ -222,7 +173,7 @@ test('선택 공개 ③ (나) — 남는 파일은 뺀 열일곱(엔진 다섯 �
  for(const css of ['life-ui.css','../brand-opening/home.css'])assert.doesNotMatch(read(css),/world-atlas|\/atlas\/|-next\.(css|mjs)/,`${css}은 새 길 파일을 부르지 않는다`);
 });
 
-// 4-3 홈의 세 줄(world-today.mjs)은 입구(world-atlas-next.mjs)만 정적으로 받는다 — 셸은 입구를 동적으로만 부르므로 꺼진 판에는 실리지 않는다
+// 4-3 홈의 세 줄(world-today.mjs)은 입구(world-atlas-next.mjs)만 정적으로 받는다 — 셸은 입구를 동적으로만 부르므로 첫 화면에는 실리지 않는다
 // (설계 주인 11-15 · 설계 검토 H19). 앱 폴더 · 홈 폴더의 다른 모듈이 받으면 여기서 깨진다.
 test('홈 세 줄 모듈(world-today)은 입구만 받는다 — 셸과 첫 화면 · 홈 모듈은 부르지 않는다(설계 주인 11-15)',()=>{
  const dirs=[['',fs.readdirSync(new URL('../',import.meta.url))],['../brand-opening/',fs.readdirSync(new URL('../../brand-opening/',import.meta.url))]];
@@ -258,7 +209,7 @@ test('이번 주 계획 새 판 모듈(world-plan-next)은 입구만 받는다(4
  }
  assert.deepEqual(takers,['world-atlas-next.mjs']);
  assert.match(read('world-atlas-next.mjs'),/plan: planPlanner,/,'홈 플래너에 실어 넘긴다');
- // 지금 판의 시험 계획(world-exam-plan.mjs)은 꺼진 판 묶음에 실린다 — 새 길 읽개가 그 파일에서 새 길 모듈을 부르면 안 된다.
+ // 앞 판의 시험 계획(world-exam-plan.mjs)은 생활 묶음에 실린다 — 새 길 읽개가 그 파일에서 새 길 모듈을 부르면 안 된다.
  assert.deepEqual(importsOf(read('world-exam-plan.mjs')).map(row=>row.specifier),[],'world-exam-plan.mjs는 아무것도 부르지 않는다');
 });
 // 4-6e-1 홈 게임 목록(world-home-games.mjs)은 홈 세 줄(world-today)과 입구만 정적으로 받는다 — 셸은 입구가 준 홈 플래너의 games로만 닿는다(§25-1).
@@ -275,51 +226,7 @@ test('홈 게임 목록 모듈(world-home-games)은 홈 세 줄과 입구만 받
  assert.deepEqual(importsOf(read('world-home-games.mjs')).map(row=>row.specifier).sort(),['./world-account.bundle.mjs','./world-practice-next.mjs']);
  assert.match(read('world-atlas-next.mjs'),/^import \{ createPracticeNextSession, listeningOf \} from '\.\/world-practice-next\.mjs';\r?$/m,'짧은 연습 새 판 모듈은 입구가 이미 정적으로 받는다');
 });
-// 4-6e-2 길 표(createRoutes — 단계4_계획 §25-3 · 25-9)는 새 길에서만 선다. 셸은 입구가 준 홈 플래너의 createRoutes로만 짓고, 홈 플래너는 새 길 홈 입구
-// (homeNext — 기능이 꺼지면 null)에서만 온다. 그래서 꺼진 판에서는 부름이 0이다. 새 길 문서라도 생활 판정이 지금 판이면(지금 판 홈) 짓지 않는다.
-test('꺼진 판 · 지금 판 홈에서 길 표(createRoutes) 부름이 0이다(4-6e-2 — 설계 주인 25-12의 11)',async()=>{
- const source=read('world-learning-ui.mjs'),code=source.split(/\r?\n/).filter(line=>!line.trim().startsWith('//')).join('\n');
- assert.deepEqual([...code.matchAll(/createRoutes/g)].length,1,'셸 원문(주석 밖)에서 createRoutes는 한 번 — 홈 플래너에서 받는 자리뿐이다');
- assert.match(source,/const make=homePlanner\?\.createRoutes;/);
- assert.match(source,/homePlanner=planner;/,'홈 플래너는 새 길 홈 입구의 planner()에서만 온다');
- assert.doesNotMatch(source,/^import[^;]*world-home-games/m);
- let calls=0;
- const exam={audio:'available',reasons:['exam'],primaryReason:'exam',examType:'topik1',targetGrade:2,examDate:'2027-04-18',weeklyMinutes:120};
- const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,String(value)),removeItem:key=>values.delete(key)};
- const progress={owner:'guest',learningProfile:()=>({profile:{status:'active',revision:1,consent:true}}),learningProfileValues:()=>exam,
-  status:()=>({phase:'synced',rejected:false,scoped:false,message:''}),exportSnapshot:()=>({}),summary:()=>({nextLesson:null,resume:false}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
- const shown=[];
- const home={updateStudy(){},toast(){},closePanel(){},attachPanelResource(){},showPanel:(title,html)=>shown.push(String(html))};
- const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,document:{querySelector:()=>null}};
- const base={home,getProgress:()=>progress,engine:worldLearning,createPlan:input=>({selected:null,reason:'',examPlan:input.examPlan??null}),launchGame(){},startLesson(){},startReview(){},position:worldPosition,target};
- // 꺼진 판 — atlasNext · homeNext를 넘기지 않는다.
- // 두 장면 모두 지금 판의 이번 주 계획과 내 위치가 실제로 열린다 — 아무것도 열리지 않아 새 길 표지가 없는 것과 가른다(새 사슬 GA3).
- const openBoth=async(education,name)=>{
-  const at=shown.length;
-  education.refresh();
-  assert.equal(await education.plan(),'shown',`${name} — 이번 주 계획이 열린다`);
-  assert.equal(shown.length,at+1);assert.match(shown.at(-1),/data-plan-board/);
-  await education.position();
-  assert.equal(shown.length,at+2,`${name} — 내 위치가 열린다`);assert.match(shown.at(-1),/wpos/);assert.doesNotMatch(shown.at(-1),/data-plan-board/);
- };
- const off=createWorldEducation(base);
- await openBoth(off,'꺼진 판');
- off.dispose();
- // 지금 판 홈 — 생활 판정이 지금 판인 새 길 문서. 플래너는 길 표를 세는 함수를 싣는다. 실제 입구의 홈 플래너처럼 내 위치(position) · 계획(plan)
- // 갈래도 싣되, 부르면 적히는 가짜로 둔다 — 꺼진 판 시험은 새 길 모듈을 불러오지 않는다(4-6e-2 검수 카본 A1).
- const touched=[];
- const counted=name=>new Proxy({},{get:(_,key)=>typeof key==='string'&&key!=='then'?(...args)=>{touched.push(`${name}.${key}`);return null;}:undefined});
- const planner={createWorldTodayPlan:()=>{throw Error('지금 판 홈은 새 길 세 줄을 짓지 않는다');},watchHomePlan:()=>({phase:()=>'engine',coach:()=>null,redrawAt(){},dispose(){}}),todayKey:()=>'d',say:()=>'',
-  createRoutes:()=>{calls+=1;return null;},games:()=>[],position:counted('position'),plan:counted('plan'),gameEnds:()=>()=>{}};
- const old=createWorldEducation({...base,homeNext:{planner:async()=>planner,life:()=>'old',ask:async()=>{},judge:()=>null,answers:()=>null,openGames:()=>null,coach:async()=>null,retired:()=>()=>{},painted(){},packs(){}}});
- await new Promise(resolve=>setTimeout(resolve,20));
- await openBoth(old,'지금 판 홈');
- old.dispose();
- assert.equal(calls,0,'지금 판 홈에서도 길 표를 짓지 않는다');
- assert.deepEqual(touched,[],'지금 판 홈은 플래너의 내 위치 · 계획 갈래를 부르지 않는다');
- assert.ok(shown.every(html=>!html.includes('data-position-next')),'새 길 판을 그리지 않는다');
-});
-// world-life-next.mjs(새 길의 판 겉 · 판정)는 world-learning-map.mjs가 정적으로 받아 꺼진 판의 계정 묶음 · 생활 단독 묶음에도 실린다 — 맨 위에서
+// world-life-next.mjs(새 길의 판 겉 · 판정)는 world-learning-map.mjs가 정적으로 받아 계정 묶음 · 생활 단독 묶음에도 실린다 — 맨 위에서
 // 아무것도 돌지 않아야 한다(import · 상수 · 함수 선언뿐). 맨 위에 부름 · 읽기 · 바꾸기가 들면 라이브 첫 화면에서 바로 돈다(Fable 5.2 합친 끝 판 넘친 #28).
 // 상수의 값은 글자 · 수 · 배열 · 객체 · 함수 식과 그 모듈의 이름만(전역 읽기도 막는다 — 게터가 돌 수 있다). Object.freeze · new Set/Map만 둔다.
 function topLevelEffects(source){
@@ -356,7 +263,7 @@ function topLevelEffects(source){
  };
  return body.filter(node=>!quiet(node)).map(node=>source.slice(node.start,Math.min(node.end,node.start+80)));
 }
-test('world-life-next.mjs는 꺼진 판 묶음에 정적으로 실리므로 맨 위에서 아무것도 돌지 않는다 — import · 상수 · 함수 선언뿐(Fable 5.2 합친 끝 판 넘친 #28)',()=>{
+test('world-life-next.mjs는 첫 화면 묶음에 정적으로 실리므로 맨 위에서 아무것도 돌지 않는다 — import · 상수 · 함수 선언뿐(Fable 5.2 합친 끝 판 넘친 #28)',()=>{
  const source=read('world-life-next.mjs');
  assert.deepEqual(topLevelEffects(source),[],'맨 위의 실행 문장');
  assert.ok(parse(source).body.some(node=>node.type==='ExportNamedDeclaration'&&node.declaration?.type==='FunctionDeclaration'&&node.declaration.id.name==='watchLifeDue'),'판정 감시는 함수 선언으로만 실린다');
@@ -365,16 +272,7 @@ test('world-life-next.mjs는 꺼진 판 묶음에 정적으로 실리므로 맨 
   assert.equal(topLevelEffects(`${source}\n${extra}\n`).length,1,extra);
 });
 
-test('손님 깃발 — 설정 거름은 atlasNextGuest를 알고 넘기며, atlasNext 없이 손님 깃발만으로는 셸이 입구를 주지 않는다',async()=>{
- const {publicWorldConfig}=await import('../operating-mode.mjs');
- assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true}}).features,{atlasNext:true},'손님 깃발 없이 켜면 계정만');
- assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true,atlasNextGuest:true}}).features,{atlasNext:true,atlasNextGuest:true});
- assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true,atlasNextGuest:false}}).features,{atlasNext:true});
- const shell=read('app-shell.mjs');
- assert.match(shell,/const atlasNextGuestOn=atlasNextOn&&/,'손님 깃발은 atlasNext가 켜졌을 때만 뜻이 있다');
-});
-
-test('지금 판 연습 모듈은 바이트 그대로다(전환 뒤 지우기 4-9까지)',()=>{
+test('앞 판 연습 모듈은 바이트 그대로다(전환 뒤 지우기 4-9까지)',()=>{
  assert.equal(crypto.createHash('sha256').update(read('world-reading-practice.mjs').replace(/\r\n/g,'\n')).digest('hex'),PRACTICE_SHA256);
 });
 
@@ -392,12 +290,13 @@ function stage(){
  return box;
 }
 
-// 새 길 입구가 기기에 적는 표지의 머리(world-atlas-next.mjs의 *_MARK) — 꺼진 판은 이 열쇠를 하나도 만들지 않는다. 길 읽기 표(PATH_READ_MARK)도
+// 새 길 입구가 기기에 적는 표지의 머리(world-atlas-next.mjs의 *_MARK) — 생활 묶음은 이 열쇠를 하나도 만들지 않는다. 길 읽기 표(PATH_READ_MARK)도
 // 여기 든다(설계 주인 11-30 04시 반 — 새 열쇠의 수명). 입구가 표지를 더하면 아래 원문 시험이 이 목록을 맞추게 한다.
-const NEW_MARKS=['synk.atlas.next.','synk.atlas.switch.','synk.atlas.path-read.','synk.atlas.clearing.','synk.atlas.cleared.','synk.atlas.seen.'];
+const NEW_MARKS=['synk.atlas.next.','synk.atlas.path-read.','synk.atlas.clearing.','synk.atlas.cleared.','synk.atlas.seen.'];
 const madeMarks=values=>[...values.keys()].filter(key=>NEW_MARKS.some(prefix=>key.startsWith(prefix)));
 // 새 길 모듈 원문에 적힌 저장 열쇠 글 — 따옴표 바로 뒤의 synk.부터 닫는 따옴표나 ${ 앞까지다. 상수의 이름 · 내보내기 · 선언 꼴과 상관없고, 상수 없이
-// 그 자리에서 짓는 열쇠도 든다(i 검수 GPT D333). 지금 판의 자리(옛 코치의 기록 · 옛 엔진의 올리기 대기열 · 계정 구역)는 입구가 읽고 쓸기만 한다.
+// 그 자리에서 짓는 열쇠도 든다(i 검수 GPT D333). 앞 판의 자리(옛 코치의 기록 · 옛 엔진의 올리기 대기열 · 계정 구역)는 입구가 본인 값을 옮기고
+// 비운 판을 쓸 때만 본다.
 const OLD_PLACES=['synk.atlas.learning.v1.device','synk.atlas.learning-sync.v1.','synk.account.'];
 // 줄 끝 주석(실행문 뒤의 //)도 걷는다 — 주석 속 예시 글을 열쇠로 모으면 저장 동작이 그대로인데 목록 검사가 깨졌다(l 검수 GPT GH4). 따옴표 안의
 // //(주소 따위)는 주석이 아니다.
@@ -424,15 +323,15 @@ const keysIn=file=>{
  }
  return found;
 };
-test('꺼진 판 시험이 보는 표지 머리는 새 길 입구가 기기에 적는 열쇠 전부다 — 원문의 열쇠 글을 상수 이름 · 내보내기 · 선언 꼴과 상관없이 찾아 지금 판의 자리만 뺀다(길 읽기 표 포함)',()=>{
+test('생활 묶음 시험이 보는 표지 머리는 새 길 입구가 기기에 적는 열쇠 전부다 — 원문의 열쇠 글을 상수 이름 · 내보내기 · 선언 꼴과 상관없이 찾아 앞 판의 자리만 뺀다(길 읽기 표 포함)',()=>{
  const entry=keysIn('world-atlas-next.mjs');
  assert.deepEqual([...entry].filter(key=>!OLD_PLACES.includes(key)).sort(),[...NEW_MARKS].sort(),'입구가 새 열쇠 머리를 더하면 NEW_MARKS(세 장면이 보는 목록)에 더한다');
- assert.ok(OLD_PLACES.every(place=>entry.has(place)),'지금 판의 자리 목록에는 원문에 있는 것만 둔다');
+ assert.ok(OLD_PLACES.every(place=>entry.has(place)),'앞 판의 자리 목록에는 원문에 있는 것만 둔다');
  // 새 길 게임 틀(world-atlas-game.mjs)이 적는 열쇠도 세 장면이 보는 머리 안이다
  for(const key of keysIn('world-atlas-game.mjs'))assert.ok(OLD_PLACES.includes(key)||NEW_MARKS.some(prefix=>key.startsWith(prefix)),`${key}는 세 장면이 보는 머리 안이다`);
 });
 
-test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판 코치로 돌고, 기록은 지금 판 저장소에 남는다',async()=>{
+test('생활 묶음(입구 없음)의 짧은 연습: IndexedDB · /atlas/ 요청 없이 앞 판 코치로 돌고, 기록은 앞 판 저장소에 남는다',async()=>{
  const touched={idb:0,atlas:0};
  const idb=Object.getOwnPropertyDescriptor(globalThis,'indexedDB');
  const fetch=globalThis.fetch;
@@ -445,7 +344,7 @@ test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판
    status:()=>({phase:'synced',rejected:false,scoped:false,message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
   const home={updateStudy(){},toast(){},closePanel(){},attachPanelResource(){},showPanel:(title,html)=>{if(/data-practice-stage/.test(html))box=stage();}};
   const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,document:{querySelector:selector=>/data-practice-stage/.test(selector)?box:null}};
-  // atlasNext를 넘기지 않는다 — 셸이 기능 꺼짐에서 넘기는 값(null)과 같다.
+  // atlasNext를 넘기지 않는다 — 생활 묶음의 배선(life-standalone-entry.mjs)과 같다.
   const education=createWorldEducation({home,getProgress:()=>progress,engine:worldLearning,createPlan:()=>({selected:null,reason:''}),launchGame(){},startLesson(){},startReview(){},position:worldPosition,target});
   const skillId=worldPosition.practice.pool.find(item=>/^ko\.reading\./.test(item.skillId)).skillId;
   await education.practice(skillId);
@@ -457,7 +356,7 @@ test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판
   assert.match(box.html,/data-practice-done/);
   assert.doesNotMatch(box.html,/data-practice-ending/,'새 판 끝 화면이 아니다');
   const events=JSON.parse(values.get(KEY)||'{"events":[]}').events;
-  assert.ok(events.some(event=>event.type==='practice.presented'),'지금 판 코치가 제시를 남겼다');
+  assert.ok(events.some(event=>event.type==='practice.presented'),'앞 판 코치가 제시를 남겼다');
   assert.ok(events.every(event=>event.schema!==2),'2판 사건이 없다');
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
   assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
@@ -467,7 +366,7 @@ test('꺼진 판의 짧은 연습: IndexedDB · /atlas/ 요청 없이 지금 판
  }
 });
 
-test('꺼진 판의 내 위치: 지금 판 판(data-position-board)으로 열고, 새 길 판 · IndexedDB · /atlas/ 요청이 없다(4-4a — 단계4_계획 §21-11)',async()=>{
+test('생활 묶음(입구 없음)의 내 위치: 앞 판(data-position-board)으로 열고, 새 길 판 · IndexedDB · /atlas/ 요청이 없다(4-4a — 단계4_계획 §21-11)',async()=>{
  const touched={idb:0,atlas:0};
  const idb=Object.getOwnPropertyDescriptor(globalThis,'indexedDB');
  const fetch=globalThis.fetch;
@@ -480,10 +379,10 @@ test('꺼진 판의 내 위치: 지금 판 판(data-position-board)으로 열고
    status:()=>({phase:'synced',rejected:false,scoped:false,message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
   const home={updateStudy(){},toast(){},closePanel(){},attachPanelResource(){},showPanel:(title,html)=>shown.push(String(html))};
   const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,document:{querySelector:()=>null}};
-  // atlasNext · homeNext를 넘기지 않는다 — 셸이 기능 꺼짐에서 넘기는 값(null)과 같다.
+  // atlasNext · homeNext를 넘기지 않는다 — 생활 묶음의 배선(life-standalone-entry.mjs)과 같다.
   const education=createWorldEducation({home,getProgress:()=>progress,engine:worldLearning,createPlan:()=>({selected:null,reason:''}),launchGame(){},startLesson(){},startReview(){},position:worldPosition,target});
   await education.position();
-  assert.match(shown.at(-1)??'',/data-position-board[\s=>]/,'지금 판 판');
+  assert.match(shown.at(-1)??'',/data-position-board[\s=>]/,'앞 판');
   assert.ok(shown.every(html=>!html.includes('data-position-next')),'새 길 판을 그리지 않는다');
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
   assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
@@ -494,7 +393,7 @@ test('꺼진 판의 내 위치: 지금 판 판(data-position-board)으로 열고
  }
 });
 
-test('꺼진 판의 이번 주 계획: 지금 판 계획(기기 표지 없음)으로 열고, IndexedDB · /atlas/ 요청이 없다(4-4b — 단계4_계획 §21-11)',async()=>{
+test('생활 묶음(입구 없음)의 이번 주 계획: 앞 판 계획(기기 표지 없음)으로 열고, IndexedDB · /atlas/ 요청이 없다(4-4b — 단계4_계획 §21-11)',async()=>{
  const touched={idb:0,atlas:0};
  const idb=Object.getOwnPropertyDescriptor(globalThis,'indexedDB');
  const fetch=globalThis.fetch;
@@ -508,11 +407,11 @@ test('꺼진 판의 이번 주 계획: 지금 판 계획(기기 표지 없음)�
    status:()=>({phase:'synced',rejected:false,scoped:false,message:''}),exportSnapshot:()=>({}),flush:async()=>{},hangulReading:()=>({answer:'reads'})};
   const home={updateStudy(){},toast(){},closePanel(){},attachPanelResource(){},showPanel:(title,html)=>shown.push(String(html))};
   const target={localStorage:storage,addEventListener(){},removeEventListener(){},setTimeout,document:{querySelector:()=>null}};
-  // atlasNext · homeNext를 넘기지 않는다 — 셸이 기능 꺼짐에서 넘기는 값(null)과 같다.
+  // atlasNext · homeNext를 넘기지 않는다 — 생활 묶음의 배선(life-standalone-entry.mjs)과 같다.
   const education=createWorldEducation({home,getProgress:()=>progress,engine:worldLearning,createPlan:input=>({selected:null,reason:'',examPlan:input.examPlan??null}),launchGame(){},startLesson(){},startReview(){},position:worldPosition,target});
-  assert.equal(await education.plan(),'shown','지금 판 계획이 연다');
+  assert.equal(await education.plan(),'shown','앞 판 계획이 연다');
   assert.match(shown.at(-1)??'',/data-plan-board/);
-  assert.doesNotMatch(shown.at(-1)??'',/data-plan-scope/,'지금 판 계획은 계정 기록(Trail)으로 센다 — 기기 표지가 없다');
+  assert.doesNotMatch(shown.at(-1)??'',/data-plan-scope/,'앞 판 계획은 계정 기록(Trail)으로 센다 — 기기 표지가 없다');
   assert.equal(education.metrics().plan.examPlan.doneScope,undefined);
   assert.deepEqual(touched,{idb:0,atlas:0},'IndexedDB · /atlas/를 건드리지 않는다');
   assert.deepEqual(madeMarks(values),[],'새 길 입구의 기기 표지(길 읽기 표 포함)를 만들지 않는다');
@@ -523,11 +422,11 @@ test('꺼진 판의 이번 주 계획: 지금 판 계획(기기 표지 없음)�
  }
 });
 
-// 꺼진 판에서도 첫 화면이 받는 새 모듈은 학습일 답(world-month-answer.mjs) 하나다 — app-shell · world-learning-ui가 정적으로 부른다(4-4c).
-// 꺼진 판에서 이 모듈이 하는 일은 로그아웃 · 동의 바꿈 때 clearMonthAnswer로 제 열쇠를 지우는 것뿐이다. synk.im 쪽은 모두 한 출처라
+// 첫 화면이 정적으로 받는 새 모듈은 학습일 답(world-month-answer.mjs) 하나다 — app-shell · world-learning-ui가 정적으로 부른다(4-4c).
+// 로그아웃 · 동의 바꿈 때 셸은 clearMonthAnswer로 이 모듈의 열쇠를 지운다. synk.im 쪽은 모두 한 출처라
 // localStorage를 함께 쓰므로, 그 열쇠가 다른 공개 원천의 저장 열쇠와 겹치면 남의 기록을 지운다(설계 주인 11-20 선택 공개 1단계 조건).
 // 11-20 라이브(synk-policy main ad9723d)에는 synk:world: 로 시작하는 열쇠가 하나도 없다 — 콜론 꼴 머리는 synk:tutor: 뿐이다.
-test('꺼진 판에서도 받는 학습일 답 모듈은 제 열쇠만 지우고, 그 열쇠 머리(synk:world:)를 짓는 다른 공개 원천이 없다(선택 공개 1단계)',async()=>{
+test('첫 화면이 받는 학습일 답 모듈은 제 열쇠만 지우고, 그 열쇠 머리(synk:world:)를 짓는 다른 공개 원천이 없다(선택 공개 1단계)',async()=>{
  const {clearMonthAnswer,MONTH_KIND,FIRST_KIND,CLEAR_KIND}=await import('../world-month-answer.mjs');
  // 셋째 머리는 지우기 표지(검수 s3d GH2) — 새 길이 물을 때만 두고, 지우는 길은 그 계정의 표지도 지운다.
  const prefixes=[MONTH_KIND.prefix,FIRST_KIND.prefix,CLEAR_KIND.prefix];
@@ -535,7 +434,7 @@ test('꺼진 판에서도 받는 학습일 답 모듈은 제 열쇠만 지우고
  // 공개 원천(experiences/ 아래, 시험 qa/ 빼고)의 synk:world: 조각은 두 머리의 정의(prefix: '…')뿐이어야 한다 — 이 모듈과 이 모듈을 품은 생성 묶음.
  const root=new URL('../../../',import.meta.url);
  const files=execFileSync('git',['ls-files','-z','--','experiences/*.mjs','experiences/*.js','experiences/*.html'],{cwd:root,maxBuffer:1<<28})
-  .toString('utf8').split('\0').filter(file=>file&&!/\/qa\//.test(file));
+  .toString('utf8').split('\0').filter(file=>file&&!/\/qa\//.test(file)&&fs.existsSync(new URL(file,root))); // 지웠지만 아직 커밋하지 않은 파일은 뺀다
  const stray=[];
  for(const file of files){
   const text=fs.readFileSync(new URL(file,root),'utf8');
@@ -553,7 +452,7 @@ test('꺼진 판에서도 받는 학습일 답 모듈은 제 열쇠만 지우고
  const storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>{writes+=1;values.set(key,String(value));},removeItem:key=>values.delete(key)};
  clearMonthAnswer(storage,'acct-a');
  assert.deepEqual([...values.keys()].sort(),[`${MONTH_KIND.prefix}acct-b`,`${CLEAR_KIND.prefix}acct-b`,'synk.world.lang','synk.world.month-answer.acct-a','synk:tutor:acct-a'].sort());
- assert.equal(writes,0,'지우는 길은 쓰지 않는다(꺼진 판의 로그아웃 · 동의 바꿈 — 쓰기 0)');
+ assert.equal(writes,0,'지우는 길은 쓰지 않는다(로그아웃 · 동의 바꿈 — 쓰기 0)');
 });
 
 // 검수 s3e2 GA1: 학습 기록 동의를 바꾼 뒤 지우는 학습일 답은 누른 때의 계정 것이다 — 기다리는 사이 다른 계정으로 바뀌면 응답 때의 계정 열쇠를 지웠다.

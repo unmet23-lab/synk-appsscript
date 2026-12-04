@@ -198,7 +198,7 @@ async function realDoor() {
   };
   const door = createGameDoor({ entry, gameId: 'hangul-stage', later: fn => realTimeout(fn, 0) });
   const events = async () => { await coaches.at(-1).finishSet({ record: false }).folded; return (await port.read()).filter(row => row.value?.kind === 'event').map(row => row.value.event).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)); };
-  return { door, calls, events, retire: () => retire({ reason: 'account' }), coaches, old: () => { give = false; } };
+  return { door, calls, events, retire: () => retire({ reason: 'account' }), coaches, refuse: () => { give = false; } };
 }
 
 test('꺼진 판 — 문이 없으면 옛 코치를 모듈 첫 실행에 지금과 같은 인수로 만들고, 새 길 모듈 · /atlas/ · IndexedDB를 건드리지 않으며, 회차는 planSession 그대로다', { timeout: 60_000 }, async () => {
@@ -280,7 +280,7 @@ test('문이 겉을 주면 그 겉으로 한 회차 — 옛 코치를 만들지 
   game.door.dispose();
 });
 
-test('그만두기 — 답하지 않은 문항을 unanswered로 닫고 판을 닫는다 · 다시 시작하면 새 판이다 · 판을 다시 정하면(retired) 다음 회차에서 문을 다시 열고, 그때 지금 판이면 옛 길로 간다', { timeout: 60_000 }, async () => {
+test('그만두기 — 답하지 않은 문항을 unanswered로 닫고 판을 닫는다 · 다시 시작하면 새 판이다 · 판을 다시 정하면(retired) 다음 회차에서 문을 다시 열고, 그때 코치를 열지 못하면 옛 길 없이 기록 없이 논다', { timeout: 60_000 }, async () => {
   const game = await realDoor();
   const page = await boot({ door: game.door.api, calls: game.calls });
   await loaded(page);
@@ -300,15 +300,14 @@ test('그만두기 — 답하지 않은 문항을 unanswered로 닫고 판을 �
   assert.equal(game.coaches.length, opened, '닫히지 않은 겉을 이어 쓴다');
   const sets = new Set((await game.events()).filter(e => e.type === 'practice.presented').map(e => e.setId));
   assert.equal(sets.size, 2);
-  // 판을 다시 정했다 — 다음 회차에서 문을 다시 열고, 셸이 지금 판이라고 하면 옛 코치로 간다.
+  // 판을 다시 정했다 — 다음 회차에서 문을 다시 열고, 셸이 코치를 열지 못하면 옛 코치를 만들지 않고 기록 없이 논다.
   game.retire();
   await sleep(20);
-  game.old();
+  game.refuse();
   page.byId('done').click();
   const again = await playSession(page);
   assert.ok(itemsOf(again).length >= 10);
-  assert.equal(page.created.length, 1, '옛 길');
-  assert.ok(page.log.some(([name]) => name === 'present'));
+  assert.equal(page.created.length, 0, '옛 길을 열지 않는다');
   game.door.dispose();
 });
 

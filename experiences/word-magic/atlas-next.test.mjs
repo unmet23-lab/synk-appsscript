@@ -80,13 +80,13 @@ test('은행 이름은 셸의 게임 은행 표와 같고, 판은 장마다 확�
   assert.deepEqual(atlas.openMap(mapData).items('word-magic').map((item) => item.itemKey).sort(), keys);
 });
 
-test('문이 없으면 옛 길(old), 셸이 지금 판이면 옛 길, 문이 닫히는 중이면(RUN_ENDED) 옛 길을 열지 않는다', async () => {
+test('문이 없으면 옛 길(old), 셸이 코치를 열지 못했거나 문이 닫히는 중이면(RUN_ENDED) 옛 길을 열지 않는다', async () => {
   let olds = 0;
   const old = () => { olds += 1; return 'old'; };
   assert.equal(await openMagic({ win: { parent: null, top: null, location: { hostname: 'synk.im', search: '?atlas=next' } }, old }), 'old', '공개 주소는 개발 깃발을 읽지 않는다');
   const now = await throughDoor(null, { give: () => null, old });
-  assert.equal(now.magic, 'old');
-  assert.equal(olds, 2);
+  assert.equal(now.magic, null, '셸이 코치를 열지 못했다 — 기록 없이 논다');
+  assert.equal(olds, 1, '옛 코치를 만들지 않는다');
   // 기다리던 open이 패널 닫힘으로 끝나면 null이 아니라 RUN_ENDED — 옛 길을 열지 않고 null(기록 없이 논다).
   let release;
   const { coach } = await engineCoach();
@@ -96,7 +96,7 @@ test('문이 없으면 옛 길(old), 셸이 지금 판이면 옛 길, 문이 닫
   const opening = openMagic({ win: { parent: top, top, addEventListener() {} }, old });
   door.dispose(); release();
   assert.equal(await opening, null);
-  assert.equal(olds, 2, '옛 코치를 만들지 않는다');
+  assert.equal(olds, 1, '옛 코치를 만들지 않는다');
   coach.dispose();
 });
 

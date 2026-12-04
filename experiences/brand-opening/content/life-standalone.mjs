@@ -18565,62 +18565,39 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
   const life = learning2?.life && typeof learning2.life.createLifeTrail === "function" ? learning2.life : null;
   const nextPath = learning2?.next && typeof life?.createLifeNext === "function" ? learning2.next : null;
   const pathNow = () => {
-    if (!nextPath) return "old";
     let value = null;
     try {
       value = nextPath.state?.() ?? null;
     } catch {
       value = null;
     }
-    return value === "engine" ? "engine" : value === "old" || value === "disposed" ? "old" : "checking";
+    return value === "engine" || value === "failed" ? value : "checking";
   };
-  const oldTrail = life ? life.createLifeTrail({ coach: () => {
+  const book = nextPath ? life.createLifeNext({ coach: () => nextPath.coach(), watch: (made, fn) => nextPath.retired(made, fn), snapshot: () => getProgress().exportSnapshot(), note: (axis, detail) => nextPath.note?.(axis, detail), onRetired: () => retiredClose() }) : life ? life.createLifeTrail({ coach: () => {
     try {
       return learning2?.coach?.() || null;
     } catch {
       return null;
     }
   }, snapshot: () => getProgress().exportSnapshot() }) : NO_TRAIL;
-  const newTrail = nextPath ? life.createLifeNext({ coach: () => nextPath.coach(), watch: (made, fn) => nextPath.retired(made, fn), snapshot: () => getProgress().exportSnapshot(), note: (axis, detail) => nextPath.note?.(axis, detail), onRetired: () => retiredClose() }) : null;
-  let attemptTrail = null;
-  const pickTrail = () => newTrail && pathNow() !== "old" ? newTrail : oldTrail;
-  const via = () => attemptTrail ?? pickTrail();
-  const trail = newTrail ? Object.freeze({
-    shown: (...a) => via().shown(...a),
-    help: (...a) => via().help(...a),
-    delivery: (...a) => via().delivery(...a),
-    answer: (...a) => via().answer(...a),
-    guided: (...a) => via().guided(...a),
-    release: (...a) => via().release(...a),
-    metrics: () => ({ ...via().metrics(), path: pathNow(), record: via() === newTrail ? "next" : "old" }),
-    dispose() {
-      newTrail.dispose();
-      oldTrail.dispose();
-    }
-  }) : oldTrail;
+  const trail = nextPath ? Object.freeze({ ...book, metrics: () => ({ ...book.metrics(), path: pathNow() }) }) : book;
   const lessonSlot2 = (attempt, id) => life ? life.lessonSlot(attempt, id) : null, reviewSlot2 = (run, id) => life ? life.reviewSlot(run, id) : null;
   const releaseReview = (key) => {
-    for (const each of /* @__PURE__ */ new Set([oldTrail, newTrail])) if (each) try {
-      each.release(key);
+    try {
+      trail.release(key);
     } catch {
     }
   };
-  const prepareLearning = ({ keep = false } = {}) => {
-    if (!(keep && attemptTrail)) attemptTrail = newTrail && pathNow() !== "old" ? newTrail : oldTrail;
-    if (attemptTrail !== oldTrail) {
+  const prepareLearning = () => {
+    if (nextPath) {
       try {
-        attemptTrail.prepare?.();
+        trail.prepare?.();
       } catch {
       }
       return;
     }
     try {
       void learning2?.prepare?.();
-    } catch {
-    }
-    if (nextPath) try {
-      void Promise.resolve(nextPath.coach()).catch(() => {
-      });
     } catch {
     }
   };
@@ -18650,7 +18627,7 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
     return attempt && q2 ? lessonSlot2(attempt, q2.id) : null;
   }
   function guideTransfer(questionId) {
-    prepareLearning({ keep: Boolean(context) });
+    prepareLearning();
     const lesson2 = lessonOfQuestion(questionId), q2 = lesson2?.questions.find((x) => x.id === questionId);
     if (q2) trail.guided(engineItem(lesson2, q2, true));
   }
@@ -20447,7 +20424,7 @@ function watchLifeDue({
   };
   const settled = (summary) => summary?.storage?.base === true && summary.storage.waiting !== true;
   function judge(snapshot, now = Date.now()) {
-    if (disposed || phase === "old") return null;
+    if (disposed) return null;
     if (!coach) return CHECKING;
     const summary = quiet(() => coach.summary());
     const due = settled(summary) ? quiet(() => coach.due()) : null;
@@ -20516,27 +20493,27 @@ function watchLifeDue({
     opening = Promise.resolve().then(() => open()).catch(() => null).then((made) => {
       if (disposed || at !== generation2) return null;
       if (!usable(made)) {
-        phase = "old";
-        quiet(() => progress2.setDueSource(null));
-        return settleOld();
+        phase = "failed";
+        quiet(() => progress2.setDueSource(source));
+        return settleFailed();
       }
       return adopt(made, at);
     });
     return opening;
   }
-  function settleOld() {
-    if (!again || disposed || phase !== "old") return null;
+  function settleFailed() {
+    if (!again || disposed || phase !== "failed") return null;
     again = false;
     return reask();
   }
   function reask() {
-    if (disposed || phase !== "old") return opening;
+    if (disposed || phase !== "failed") return opening;
     if (asking) return asking;
     const at = generation2;
     const pending = Promise.resolve().then(() => open()).catch(() => null).then((made) => {
       if (asking === pending) asking = null;
-      if (disposed || at !== generation2 || phase !== "old") return null;
-      if (!usable(made)) return settleOld();
+      if (disposed || at !== generation2 || phase !== "failed") return null;
+      if (!usable(made)) return settleFailed();
       return adopt(made, at);
     });
     asking = pending;
@@ -20546,7 +20523,7 @@ function watchLifeDue({
   const unreopen = quiet(
     () => reopened(() => {
       if (disposed || phase === "engine") return;
-      if (phase === "old" && !asking) void reask();
+      if (phase === "failed" && !asking) void reask();
       else again = true;
     })
   ) ?? (() => {
@@ -20554,8 +20531,8 @@ function watchLifeDue({
   attach();
   return Object.freeze({
     judge,
-    // 화면이 코치를 청할 때(레슨 · 복습을 열 때) — 지금 판이면 판을 다시 묻는다(§19-3 7).
-    coach: () => phase === "old" ? reask() : opening,
+    // 화면이 코치를 청할 때(레슨 · 복습을 열 때 · 홈 단추) — 열지 못한 판이면 다시 묻는다(§19-3 7).
+    coach: () => phase === "failed" ? reask() : opening,
     nextAt(reviewId) {
       if (disposed || phase !== "engine" || !coach || typeof reviewId !== "string") return null;
       const summary = quiet(() => coach.summary());
@@ -27123,7 +27100,8 @@ function createWorldEducation({
   target = globalThis,
   atlasNext = null,
   homeNext = null,
-  mockChanged = null
+  mockChanged = null,
+  closed = null
 }) {
   let stopped = false, coach = null, coachHost = null, practiceCoach = null, practiceHost = null, mockCoach = null, mockHost = null, lifeCoachNow = null, lifeHost = null, current = null, refreshing = false, classwork = { at: 0, rows: [], pending: null };
   let homePlanner = null, homeWatch = null, homeFailed = false, homeBare = false;
@@ -27145,6 +27123,18 @@ function createWorldEducation({
   const check3 = () => {
     if (stopped || getProgress()?.owner !== owner) throw Error("\uD559\uC2B5 \uACC4\uC815\uC774 \uBC14\uB00C\uC5C8\uC5B4\uC694. \uC124\uC815\uC744 \uB2E4\uC2DC \uC5F4\uC5B4 \uC8FC\uC138\uC694.");
   };
+  const closedNow = () => {
+    try {
+      return closed?.() ?? null;
+    } catch {
+      return null;
+    }
+  };
+  const closedText = () => {
+    const shut = closedNow();
+    return shut?.pc ? `${shut.title}. ${shut.body}` : null;
+  };
+  const tellClosed = () => home.toast(closedNow()?.title || t2("msg.hostOpenFailed"));
   const release = (instance) => {
     try {
       (instance?.disconnect || instance?.dispose)?.();
@@ -27406,7 +27396,7 @@ function createWorldEducation({
     wakeMe();
     if (!responsesWaiting) return;
     const done = responsesDone, shown = responsesShown;
-    if (stopped || homePhase() === "old") {
+    if (stopped || ["old", "failed"].includes(homePhase())) {
       responsesWaiting = null;
       responsesDone = null;
       responsesShown = null;
@@ -27792,10 +27782,7 @@ function createWorldEducation({
     } catch {
     }
     if (homeNext) {
-      try {
-        await homeNext.ask();
-      } catch {
-      }
+      await askHome();
       check3();
     }
     check3();
@@ -27803,6 +27790,10 @@ function createWorldEducation({
     const empty3 = plan?.today?.empty?.code;
     if (!selected && empty3 === "checking") {
       home.toast(t2("home.today.checking"));
+      return;
+    }
+    if (!selected && (empty3 === "failed" || empty3 === "pc")) {
+      tellClosed();
       return;
     }
     if (!selected && (empty3 === "done" || empty3 === "day.capped") && typeof homeNext?.packs === "function") {
@@ -27821,15 +27812,25 @@ function createWorldEducation({
     return launch(selected);
   }
   function homePhase() {
-    if (!homeNext || homeFailed || stopped) return "old";
+    if (stopped) return "old";
+    if (!homeNext) return atlasNext ? "failed" : "old";
+    if (homeFailed) return "failed";
     let life = "checking";
     try {
       life = homeNext.life();
     } catch {
       life = "checking";
     }
-    if (life === "old" || life === "disposed") return "old";
+    if (life === "failed") return "failed";
+    if (life === "disposed") return "checking";
     return homeWatch ? homeWatch.phase() : "checking";
+  }
+  async function askHome() {
+    try {
+      if (homeFailed && !homePlanner) await loadPlanner();
+      await homeNext?.ask();
+    } catch {
+    }
   }
   const checkingPlan = () => ({
     status: "checking",
@@ -27844,7 +27845,12 @@ function createWorldEducation({
     abilityClaim: false,
     grade: null
   });
+  const failedPlan = () => {
+    const plan = checkingPlan(), text2 = closedText();
+    return { ...plan, status: "failed", today: { ...plan.today, state: "failed", empty: { code: text2 ? "pc" : "failed", text: text2 } } };
+  };
   function todayWith({ phase, progress: progress2, values }) {
+    if (phase === "failed") return failedPlan();
     if (!homePlanner) return checkingPlan();
     const now = Date.now(), key = `${owner}|${homePlanner.todayKey(now)}`;
     if (opened.key !== key) {
@@ -28919,9 +28925,10 @@ function createWorldEducation({
     check3();
     const show = redraw ? redrawPanel : (...args) => home.showPanel(...args);
     const phase = homePhase();
-    if (phase === "old") {
-      const shown = showBoard(readCoach(), { keepScroll });
-      if (start && shown.plan?.status === "ready" && shown.plan.items.length) startDiagnostic(shown.coachNow, shown.plan, shown.map);
+    if (phase === "failed") {
+      const text2 = closedText();
+      show(t2("position.title"), text2 ? nextPoster("failed", text2) : nextFailed(), PANEL);
+      panelNode("[data-position-next]")?.focus?.({ preventScroll: true });
       return;
     }
     if (!fresh) {
@@ -29086,7 +29093,7 @@ function createWorldEducation({
       if (set?.folded) Promise.resolve(set.folded).then(foldedRedraw, () => {
       });
     };
-    const closed = () => {
+    const closed2 = () => {
       if (ended && !finishing) return;
       finishing = false;
       stop();
@@ -29103,14 +29110,14 @@ function createWorldEducation({
       stop();
       return;
     }
-    unwatch = homeNext?.retired?.(coachNow, closed) ?? (() => {
+    unwatch = homeNext?.retired?.(coachNow, closed2) ?? (() => {
     });
     const top = () => {
       for (const node of [box.closest?.("#panel-content"), box.closest?.("dialog")]) if (node) node.scrollTop = 0;
     };
     function paint(focus = ".wpos-run-skill") {
       if (session.disposed) {
-        closed();
+        closed2();
         return;
       }
       const now = session.current;
@@ -29124,7 +29131,7 @@ function createWorldEducation({
     function advance(message = "") {
       notice = message;
       if (!session.next()) {
-        if (session.disposed) closed();
+        if (session.disposed) closed2();
         else void finish();
         return;
       }
@@ -29201,7 +29208,7 @@ function createWorldEducation({
       const now = session.current;
       if (!now || now.answered || playing || !now.item.audio) return;
       if (session.replay() === false) {
-        if (session.disposed) closed();
+        if (session.disposed) closed2();
         return;
       }
       notice = "";
@@ -29351,6 +29358,11 @@ function createWorldEducation({
       }
       check3();
       if (ticket !== positionOpen) return;
+      if (homePhase() === "failed") {
+        await askHome();
+        check3();
+        if (ticket !== positionOpen) return;
+      }
       if (homePhase() === "engine") {
         try {
           await syncedNext(homeWatch.coach());
@@ -29358,10 +29370,6 @@ function createWorldEducation({
         }
         check3();
         if (ticket !== positionOpen) return;
-      }
-      if (homePhase() === "old") {
-        settled = true;
-        return openPosition({ start });
       }
       let reading = null;
       try {
@@ -29925,10 +29933,12 @@ function createWorldEducation({
         next2 = null;
       }
       if (!active()) return;
-      if (next2) {
-        launching = false;
-        return runPracticeNext({ next: next2, skillId, more, only });
+      launching = false;
+      if (!next2) {
+        tellClosed();
+        return;
       }
+      return runPracticeNext({ next: next2, skillId, more, only });
     }
     if (only) {
       home.toast(t2("practice.unavailable"));
@@ -30502,14 +30512,14 @@ function createWorldEducation({
       }
       check3();
       if (ticket !== mockOpen) return;
-      if (homePhase() === "checking") {
-        await settledHome();
+      if (homePhase() !== "engine") {
+        await readyHome();
         check3();
         if (moved()) return;
       }
-      if (homePhase() === "old") {
-        settled = true;
-        return openMockOld({ exam });
+      if (homePhase() === "failed") {
+        tellClosed();
+        return;
       }
       const homeCoach = homePhase() === "engine" ? homeWatch?.coach?.() ?? null : null;
       if (!homeCoach) {
@@ -30543,12 +30553,8 @@ function createWorldEducation({
       }
       check3();
       if (moved()) return;
-      if (homePhase() === "old") {
-        settled = true;
-        return openMockOld({ exam });
-      }
       if (!next2) {
-        home.toast(t2("practice.unavailable"));
+        tellClosed();
         return;
       }
       const sections = plan.sections.filter((row) => row.status === "ready");
@@ -30606,7 +30612,7 @@ function createWorldEducation({
     const player = soundPlayer({ session: proxy, url: audioUrl, onChange: (state) => {
       if (ended) return;
       if (session.disposed) {
-        closed();
+        closed2();
         return;
       }
       const now = cell(), other = state !== "playing" && Number.isInteger(finishedAt) && !!now && !now.between && finishedAt !== now.index;
@@ -30636,7 +30642,7 @@ function createWorldEducation({
       if (set?.folded) Promise.resolve(set.folded).then(foldedRedraw, () => {
       });
     };
-    const closed = () => {
+    const closed2 = () => {
       if (ended && !finishing || drawn) return;
       finishing = false;
       stop();
@@ -30647,7 +30653,7 @@ function createWorldEducation({
       gone = true;
       stop();
     } });
-    unwatch = atlasNext?.retired?.(next2, closed) ?? (() => {
+    unwatch = atlasNext?.retired?.(next2, closed2) ?? (() => {
     });
     let logged = false, planEnded = false;
     const planEnd = () => {
@@ -30666,7 +30672,7 @@ function createWorldEducation({
     function paint(focus = ".wpos-run-skill") {
       if (ended) return;
       if (session.disposed) {
-        closed();
+        closed2();
         return;
       }
       markPlan();
@@ -30689,7 +30695,7 @@ function createWorldEducation({
     function tick() {
       if (ended) return;
       if (session.disposed) {
-        closed();
+        closed2();
         return;
       }
       const now = session.current;
@@ -30805,7 +30811,7 @@ function createWorldEducation({
           player.silence();
           confirm = false;
           const after = session.finishSection();
-          if (session.disposed) closed();
+          if (session.disposed) closed2();
           else if (!after || session.finished) void finish();
           else paint();
         } else if (button.hasAttribute("data-mock-keep")) {
@@ -30814,7 +30820,7 @@ function createWorldEducation({
         } else if (button.hasAttribute("data-mock-next-section")) {
           const now = session.current;
           if (now?.between && now.started) session.finishSection();
-          if (session.disposed) closed();
+          if (session.disposed) closed2();
           else if (session.finished || !session.current) void finish();
           else startSection();
         } else if (button.hasAttribute("data-mock-stop")) {
@@ -30859,6 +30865,10 @@ function createWorldEducation({
       timer?.unref?.();
     });
   }
+  async function readyHome() {
+    if (homePhase() === "failed") await askHome();
+    await settledHome();
+  }
   async function openPlan({ keepScroll = false, quiet = false } = {}) {
     if (keepScroll && (openPosition.pending || heldMock())) return "skipped";
     check3();
@@ -30874,9 +30884,9 @@ function createWorldEducation({
       } catch {
       }
       check3();
-      if (homePhase() === "checking" && examChosen()) {
+      if (["checking", "failed"].includes(homePhase()) && examChosen()) {
         const panel = home.openPanel?.() ?? "";
-        await settledHome();
+        await readyHome();
         check3();
         if (mine !== asked || !quiet && (home.openPanel?.() ?? "") !== panel) return "skipped";
       }
@@ -30885,6 +30895,10 @@ function createWorldEducation({
     const plan = refresh(), examPlan = plan?.examPlan;
     if (!examPlan && homePhase() === "checking" && examChosen()) {
       if (!keepScroll && !quiet) home.toast(t2("home.today.checking"));
+      return "skipped";
+    }
+    if (!examPlan && homePhase() === "failed" && examChosen()) {
+      if (!keepScroll && !quiet) tellClosed();
       return "skipped";
     }
     if (!examPlan || !view) {
@@ -30966,7 +30980,9 @@ function createWorldEducation({
     homeBare = Boolean(position?.topik) && !position.topik.ready;
     return homeNext.coach(position?.practice?.pool || []);
   }
-  if (homeNext) Promise.resolve().then(() => homeNext.planner()).then((planner) => {
+  let planning = null;
+  const gotPlanner = (planner) => {
+    planning = null;
     if (stopped) return;
     if (!planner) {
       homeFailed = true;
@@ -30975,6 +30991,7 @@ function createWorldEducation({
       readWaitingResponses();
       return;
     }
+    homeFailed = false;
     homePlanner = planner;
     try {
       stopGameEnds = planner.gameEnds?.(heardGameEnd) ?? null;
@@ -30990,13 +31007,11 @@ function createWorldEducation({
     } });
     refresh();
     redrawNext();
-  }, () => {
-    if (stopped) return;
-    homeFailed = true;
-    refresh();
-    redrawNext();
-    readWaitingResponses();
-  });
+  };
+  function loadPlanner() {
+    return planning ||= Promise.resolve().then(() => homeNext.planner()).then(gotPlanner, () => gotPlanner(null));
+  }
+  if (homeNext) void loadPlanner();
   const onFocus = () => refresh();
   target.addEventListener?.("focus", onFocus);
   function planRow(print = () => "") {
@@ -32592,6 +32607,7 @@ function createPositionView({ t: t3, has = () => true, formatDate: formatDate3 =
       return "ko";
     }
   };
+  const engineText = (text2) => screenLang() === "ko" ? posEscape(text2) : posEscape(text2).replace(/([‘«])([^’»]*[가-힣][^’»]*)([’»])/g, '$1<span lang="ko">$2</span>$3');
   const day = (value) => {
     const at = Date.parse(value);
     if (!Number.isFinite(at)) return "";
@@ -32787,7 +32803,7 @@ function createPositionView({ t: t3, has = () => true, formatDate: formatDate3 =
     const ok = feedback?.verdict === "correct";
     const result = done ? `<div class="wpos-feedback" data-practice-feedback tabindex="-1" data-verdict="${posEscape(feedback.verdict)}" role="status">${posLed(ok ? "ok" : "alert")}<strong>${posEscape(t3(ok ? "practice.right" : "practice.wrong"))}</strong>${explainParagraph(item)}${scriptBlock(item)}</div><button class="felt-button" type="button" data-practice-next>${posEscape(t3(view.index + 1 < view.total ? "practice.next" : "practice.finish"))} <span aria-hidden="true">\u2192</span></button>` : "";
     const listen = listening && !done ? `<div class="wpos-listen"><button class="quiet-button" type="button" data-practice-listen${playing ? ' aria-busy="true"' : ""}>${posEscape(listenLabel(view))}</button><p class="wpos-note">${posEscape(listenNote(view, playing))}</p></div>` : "";
-    return `<div class="wpos wpos-run" data-practice-run="${posEscape(item.id)}"><div class="wpos-run-head"><span class="wpos-bar" aria-hidden="true"><i style="width:${posFill(view.index, view.total)}%"></i></span><p class="wpos-run-count">${posEscape(t3(view.upTo ? "practice.next.progress" : "position.diagnostic.progress", { index: view.index + 1, total: view.total }))}</p></div><p class="life-section-label wpos-run-skill" tabindex="-1">${posEscape(t3(`position.domain.${item.modality}`))} \xB7 ${posEscape(skillName(skill2 || { id: item.skillId }))}</p>${view.why && !view.cue ? `<p class="wpos-note wpos-why" data-practice-why>${posEscape(view.why)}</p>` : ""}${view.cue && !done ? `<p class="wpos-cue" data-practice-cue role="note">${posLed("check")}<span>${posEscape(view.cue)}</span></p>` : ""}${item.prompt ? `<p class="wpos-prompt" lang="ko">${posEscape(item.prompt)}</p>` : ""}${item.card ? entryCard(item.card) : ""}${listen}${item.question ? item.ask && has(`position.diagnostic.ask.${item.ask}`) ? `<p class="wpos-question">${posEscape(t3(`position.diagnostic.ask.${item.ask}`))}</p>` : `<p class="wpos-question" lang="ko">${posEscape(item.question)}</p>` : ""}<div class="wpos-choices" lang="ko">${choices2}</div>${view.unknown && !done ? `<button class="quiet-button wpos-unknown" type="button" data-practice-unknown${ready ? "" : " disabled"}>${posEscape(t3("practice.unknown"))}</button>` : ""}${result}<p class="wpos-run-status" role="status">${posEscape(done ? "" : notice)}</p>${done ? "" : `<div class="wpos-run-actions"><button class="quiet-button" type="button" data-practice-skip>${posEscape(t3("position.diagnostic.skip"))}</button><button class="quiet-button" type="button" data-practice-stop>${posEscape(t3("practice.stop"))}</button></div>`}</div>`;
+    return `<div class="wpos wpos-run" data-practice-run="${posEscape(item.id)}"><div class="wpos-run-head"><span class="wpos-bar" aria-hidden="true"><i style="width:${posFill(view.index, view.total)}%"></i></span><p class="wpos-run-count">${posEscape(t3(view.upTo ? "practice.next.progress" : "position.diagnostic.progress", { index: view.index + 1, total: view.total }))}</p></div><p class="life-section-label wpos-run-skill" tabindex="-1">${posEscape(t3(`position.domain.${item.modality}`))} \xB7 ${posEscape(skillName(skill2 || { id: item.skillId }))}</p>${view.why && !view.cue ? `<p class="wpos-note wpos-why" data-practice-why>${engineText(view.why)}</p>` : ""}${view.cue && !done ? `<p class="wpos-cue" data-practice-cue role="note">${posLed("check")}<span>${posEscape(view.cue)}</span></p>` : ""}${item.prompt ? `<p class="wpos-prompt" lang="ko">${posEscape(item.prompt)}</p>` : ""}${item.card ? entryCard(item.card) : ""}${listen}${item.question ? item.ask && has(`position.diagnostic.ask.${item.ask}`) ? `<p class="wpos-question">${posEscape(t3(`position.diagnostic.ask.${item.ask}`))}</p>` : `<p class="wpos-question" lang="ko">${posEscape(item.question)}</p>` : ""}<div class="wpos-choices" lang="ko">${choices2}</div>${view.unknown && !done ? `<button class="quiet-button wpos-unknown" type="button" data-practice-unknown${ready ? "" : " disabled"}>${posEscape(t3("practice.unknown"))}</button>` : ""}${result}<p class="wpos-run-status" role="status">${posEscape(done ? "" : notice)}</p>${done ? "" : `<div class="wpos-run-actions"><button class="quiet-button" type="button" data-practice-skip>${posEscape(t3("position.diagnostic.skip"))}</button><button class="quiet-button" type="button" data-practice-stop>${posEscape(t3("practice.stop"))}</button></div>`}</div>`;
   }
   function renderPracticeDone({ skill: skill2, before = null, after = null, results = [], items = null, more = 0, listening = false, count = 5, response = null, followup = false } = {}) {
     const answered = results.filter((row) => !row.skipped), right = answered.filter((row) => row.verdict === "correct" && row.independent).length;
@@ -32821,7 +32837,7 @@ function createPositionView({ t: t3, has = () => true, formatDate: formatDate3 =
     }).join("");
     const next = kind === "limited" ? `<button class="felt-button" type="button" data-practice-more>${posEscape(t3("practice.next.more"))} <span aria-hidden="true">\u2192</span></button>` : showAgain ? `<button class="felt-button" type="button" data-practice-again>${posEscape(t3("practice.next.again", { n: againN }))} <span aria-hidden="true">\u2192</span></button>` : "";
     const lost = unsaved ? `<p class="wpos-note" data-practice-unsaved role="status">${posEscape(t3("practice.next.unsaved", { n: unsaved }))}</p>` : "";
-    return `<div class="wpos life-heading" data-practice-done data-practice-ending="${posEscape(kind)}" tabindex="-1">${poster(t3(listening ? "practice.doneTitle.listening" : "practice.doneTitle"), t3("practice.next.summary", { right, again, wrong, skipped }))}${lost}${line ? `<section class="wpos-change"><p class="life-section-label">${posEscape(skillName(skill2 || {}))}</p><p class="wpos-intro" data-practice-end-line>${posEscape(line)}</p></section>` : ""}${misses ? `<section class="wpos-misses"><p class="wpos-evidence-title">${posEscape(t3("practice.misses"))}</p><ul>${misses}</ul></section>` : ""}${next}${renderSetResponse(response)}<div class="wpos-run-actions"><button class="quiet-button" type="button" data-practice-position>${posEscape(t3("position.open"))}</button><button class="quiet-button" type="button" data-practice-home>${posEscape(t3("practice.home"))}</button></div></div>`;
+    return `<div class="wpos life-heading" data-practice-done data-practice-ending="${posEscape(kind)}" tabindex="-1">${poster(t3(listening ? "practice.doneTitle.listening" : "practice.doneTitle"), t3("practice.next.summary", { right, again, wrong, skipped }))}${lost}${line ? `<section class="wpos-change"><p class="life-section-label">${posEscape(skillName(skill2 || {}))}</p><p class="wpos-intro" data-practice-end-line>${engineText(line)}</p></section>` : ""}${misses ? `<section class="wpos-misses"><p class="wpos-evidence-title">${posEscape(t3("practice.misses"))}</p><ul>${misses}</ul></section>` : ""}${next}${renderSetResponse(response)}<div class="wpos-run-actions"><button class="quiet-button" type="button" data-practice-position>${posEscape(t3("position.open"))}</button><button class="quiet-button" type="button" data-practice-home>${posEscape(t3("practice.home"))}</button></div></div>`;
   }
   const mockClock = (ms) => {
     const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1e3));
@@ -32930,7 +32946,7 @@ function createPositionView({ t: t3, has = () => true, formatDate: formatDate3 =
     const checks = (plan.checks || []).map((row) => `<li${row.done ? " data-done" : ""}><span>${posEscape(row.weekStart === plan.week?.start ? t3("plan.checks.thisWeek") : t3("plan.checks.week", { date: day(new Date(row.weekStart).toISOString()) }))}</span>${row.done ? `<small>${posEscape(t3("plan.checks.done"))}</small>` : ""}</li>`).join("");
     const reach = plan.reach || { confirmed: 0, total: 0, evidence: 0 };
     const bridged = exam.type !== "topik2" ? [] : plan.progress ? ["listening", "reading"].filter((area2) => plan.progress[area2]?.basis === "topik1") : reach.basis === "topik1" ? ["listening", "reading"] : [];
-    return `<div class="wpos wplan life-heading" data-plan-board${plan.doneScope === "device" ? ' data-plan-scope="device"' : ""} tabindex="-1">${poster(plan.sessions?.total > 0 ? t3("plan.week.word", { n: plan.sessions.total }) : t3("plan.week.title"), head, { print: "plan", label: "MY PLAN" })}` + (notes.has("past") ? `<section class="wpos-diagnostic" data-plan-past><p class="wpos-intro">${posEscape(t3("goal.exam.past"))}</p><button class="quiet-button" type="button" data-view="study">${posEscape(t3("plan.week.setGoal"))}</button></section>` : "") + `<section class="wplan-week"><p class="life-section-label">THIS WEEK</p>${plan.sessions?.minutes > 0 ? `<h3>${posEscape(t3("plan.week.length", { minutes: plan.sessions.minutes }))}</h3>` : ""}<ul class="wplan-areas">${(plan.areas || []).filter((row) => row.planned > 0).map(area).join("")}</ul>${(plan.areas || []).some((row) => !(row.planned > 0)) ? `<p class="wplan-extra-label">${posEscape(t3("plan.area.extraTitle"))}</p><ul class="wplan-areas" data-extra>${(plan.areas || []).filter((row) => !(row.planned > 0)).map(area).join("")}</ul>` : ""}<p class="wpos-note">${posEscape(t3("plan.week.rest"))}</p>${notes.has("audio-off") ? `<p class="wpos-note">${posEscape(t3("plan.week.audioOff"))}</p>` : ""}${notes.has("reading-unavailable") ? `<p class="wpos-note" data-plan-reading-later>${posEscape(t3("plan.week.readingLater"))}</p>` : ""}${notes.has("writing-unavailable") ? `<p class="wpos-note">${posEscape(t3("plan.week.writingLater"))}</p>` : ""}${notes.has("speaking-audio-off") ? `<p class="wpos-note" data-plan-speaking-later>${posEscape(t3("plan.week.speakingAudioOff"))}</p>` : ""}${notes.has("speaking-unavailable") ? `<p class="wpos-note" data-plan-speaking-later>${posEscape(t3("plan.week.speakingLater"))}</p>` : ""}</section>` + (next ? `<section class="wplan-next"><p class="life-section-label">NOW</p><h3>${nextTitle}</h3>${reason ? `<p class="wpos-note">${posEscape(reason)}</p>` : ""}<button class="felt-button" type="button" data-plan-next>${posEscape(t3("plan.week.start"))} <span aria-hidden="true">\u2192</span></button></section>` : "") + (homework ? `<section class="wpos-attention wplan-homework"><p class="life-section-label">HOMEWORK</p><h3>${posEscape(t3("plan.homework.title"))}</h3><p class="wpos-note">${posEscape(t3("plan.homework.note"))}</p><ul>${homework}</ul></section>` : "") + (checks ? `<section class="wplan-checks"><p class="life-section-label">CHECK</p><h3>${posEscape(t3("plan.checks.title"))}</h3><ul>${checks}</ul><p class="wpos-note">${posEscape(t3("plan.checks.note"))}</p>${thisWeek && !thisWeek.done && next?.route !== "position" ? `<button class="quiet-button" type="button" data-plan-recheck>${posEscape(t3("position.diagnostic.start"))} <span aria-hidden="true">\u2192</span></button>` : ""}</section>` : "") + (plan.speaking ? `<section class="wplan-next" data-plan-speaking-section><p class="life-section-label">SPEAKING</p><h3>${posEscape(t3("speaking.title"))}</h3><p class="wpos-note">${posEscape(plan.speaking.untried > 0 ? t3("plan.speaking.note", { n: plan.speaking.untried }) : t3("plan.speaking.noteAll"))}</p><button class="quiet-button" type="button" data-plan-speaking>${posEscape(t3("plan.speaking.open"))} <span aria-hidden="true">\u2192</span></button></section>` : "") + (plan.mock?.status === "ready" ? `<section class="wplan-next" data-plan-mock-section><p class="life-section-label">EXAM FORM</p><h3>${posEscape(t3("mock.title"))}</h3><p class="wpos-note">${posEscape(t3("mock.planNote", { minutes: plan.mock.minutes, n: plan.mock.total }))}</p><button class="quiet-button" type="button" data-plan-mock>${posEscape(t3("mock.open", { minutes: plan.mock.minutes }))} <span aria-hidden="true">\u2192</span></button></section>` : "") + `<section class="wplan-reach"><p class="life-section-label">SO FAR</p>${["listening", "reading"].filter((area2) => plan.progress?.[area2]).map((area2) => `<p class="wpos-progress" data-plan-progress="${area2}"><span>${posEscape(t3(`plan.area.${area2}`))}${bridged.includes(area2) ? ` \xB7 ${posEscape(t3("goal.exam.type.topik1"))}` : ""} \xB7 ${posEscape(t3("position.progress", { checked: plan.progress[area2].checked, total: plan.progress[area2].total }))}</span><span class="wpos-bar" aria-hidden="true"><i style="width:${posFill(plan.progress[area2].checked, plan.progress[area2].total)}%"></i></span></p>`).join("")}<p class="wpos-intro">${posEscape(t3("plan.reach.line", { confirmed: reach.confirmed, total: reach.total, evidence: reach.evidence }))}</p><p class="wpos-note">${posEscape(t3("plan.reach.note"))}</p>${bridged.length ? `<p class="wpos-note" data-plan-reach-basis>${posEscape(t3(bridged.length > 1 ? "plan.reach.topik1Basis" : bridged[0] === "listening" ? "plan.reach.topik1Basis.listening" : "plan.reach.topik1Basis.reading"))}</p>` : ""}</section>${notes.has("no-date") ? `<p class="wpos-note wplan-date-note">${posEscape(t3("plan.week.noDate"))}</p>` : ""}<button class="quiet-button" type="button" data-view="study">${posEscape(t3("plan.week.change"))}</button></div>`;
+    return `<div class="wpos wplan life-heading" data-plan-board${plan.doneScope === "device" ? ' data-plan-scope="device"' : ""} tabindex="-1">${poster(plan.sessions?.total > 0 ? t3("plan.week.word", { n: plan.sessions.total }) : t3("plan.week.title"), head, { print: "plan", label: "MY PLAN" })}` + (notes.has("past") ? `<section class="wpos-diagnostic" data-plan-past><p class="wpos-intro">${posEscape(t3("goal.exam.past"))}</p><button class="quiet-button" type="button" data-view="study">${posEscape(t3("plan.week.setGoal"))}</button></section>` : "") + `<section class="wplan-week"><p class="life-section-label">THIS WEEK</p>${plan.sessions?.minutes > 0 ? `<h3>${posEscape(t3("plan.week.length", { minutes: plan.sessions.minutes }))}</h3>` : ""}<ul class="wplan-areas">${(plan.areas || []).filter((row) => row.planned > 0).map(area).join("")}</ul>${(plan.areas || []).some((row) => !(row.planned > 0)) ? `<p class="wplan-extra-label">${posEscape(t3("plan.area.extraTitle"))}</p><ul class="wplan-areas" data-extra>${(plan.areas || []).filter((row) => !(row.planned > 0)).map(area).join("")}</ul>` : ""}<p class="wpos-note">${posEscape(t3("plan.week.rest"))}</p>${notes.has("audio-off") ? `<p class="wpos-note">${posEscape(t3("plan.week.audioOff"))}</p>` : ""}${notes.has("reading-unavailable") ? `<p class="wpos-note" data-plan-reading-later>${posEscape(t3("plan.week.readingLater"))}</p>` : ""}${notes.has("writing-unavailable") ? `<p class="wpos-note">${posEscape(t3("plan.week.writingLater"))}</p>` : ""}${notes.has("speaking-audio-off") ? `<p class="wpos-note" data-plan-speaking-later>${posEscape(t3("plan.week.speakingAudioOff"))}</p>` : ""}${notes.has("speaking-unavailable") ? `<p class="wpos-note" data-plan-speaking-later>${posEscape(t3("plan.week.speakingLater"))}</p>` : ""}</section>` + (next ? `<section class="wplan-next"><p class="life-section-label">NOW</p><h3>${nextTitle}</h3>${reason ? `<p class="wpos-note">${engineText(reason)}</p>` : ""}<button class="felt-button" type="button" data-plan-next>${posEscape(t3("plan.week.start"))} <span aria-hidden="true">\u2192</span></button></section>` : "") + (homework ? `<section class="wpos-attention wplan-homework"><p class="life-section-label">HOMEWORK</p><h3>${posEscape(t3("plan.homework.title"))}</h3><p class="wpos-note">${posEscape(t3("plan.homework.note"))}</p><ul>${homework}</ul></section>` : "") + (checks ? `<section class="wplan-checks"><p class="life-section-label">CHECK</p><h3>${posEscape(t3("plan.checks.title"))}</h3><ul>${checks}</ul><p class="wpos-note">${posEscape(t3("plan.checks.note"))}</p>${thisWeek && !thisWeek.done && next?.route !== "position" ? `<button class="quiet-button" type="button" data-plan-recheck>${posEscape(t3("position.diagnostic.start"))} <span aria-hidden="true">\u2192</span></button>` : ""}</section>` : "") + (plan.speaking ? `<section class="wplan-next" data-plan-speaking-section><p class="life-section-label">SPEAKING</p><h3>${posEscape(t3("speaking.title"))}</h3><p class="wpos-note">${posEscape(plan.speaking.untried > 0 ? t3("plan.speaking.note", { n: plan.speaking.untried }) : t3("plan.speaking.noteAll"))}</p><button class="quiet-button" type="button" data-plan-speaking>${posEscape(t3("plan.speaking.open"))} <span aria-hidden="true">\u2192</span></button></section>` : "") + (plan.mock?.status === "ready" ? `<section class="wplan-next" data-plan-mock-section><p class="life-section-label">EXAM FORM</p><h3>${posEscape(t3("mock.title"))}</h3><p class="wpos-note">${posEscape(t3("mock.planNote", { minutes: plan.mock.minutes, n: plan.mock.total }))}</p><button class="quiet-button" type="button" data-plan-mock>${posEscape(t3("mock.open", { minutes: plan.mock.minutes }))} <span aria-hidden="true">\u2192</span></button></section>` : "") + `<section class="wplan-reach"><p class="life-section-label">SO FAR</p>${["listening", "reading"].filter((area2) => plan.progress?.[area2]).map((area2) => `<p class="wpos-progress" data-plan-progress="${area2}"><span>${posEscape(t3(`plan.area.${area2}`))}${bridged.includes(area2) ? ` \xB7 ${posEscape(t3("goal.exam.type.topik1"))}` : ""} \xB7 ${posEscape(t3("position.progress", { checked: plan.progress[area2].checked, total: plan.progress[area2].total }))}</span><span class="wpos-bar" aria-hidden="true"><i style="width:${posFill(plan.progress[area2].checked, plan.progress[area2].total)}%"></i></span></p>`).join("")}<p class="wpos-intro">${posEscape(t3("plan.reach.line", { confirmed: reach.confirmed, total: reach.total, evidence: reach.evidence }))}</p><p class="wpos-note">${posEscape(t3("plan.reach.note"))}</p>${bridged.length ? `<p class="wpos-note" data-plan-reach-basis>${posEscape(t3(bridged.length > 1 ? "plan.reach.topik1Basis" : bridged[0] === "listening" ? "plan.reach.topik1Basis.listening" : "plan.reach.topik1Basis.reading"))}</p>` : ""}</section>${notes.has("no-date") ? `<p class="wpos-note wplan-date-note">${posEscape(t3("plan.week.noDate"))}</p>` : ""}<button class="quiet-button" type="button" data-view="study">${posEscape(t3("plan.week.change"))}</button></div>`;
   }
   return Object.freeze({
     skillName,
