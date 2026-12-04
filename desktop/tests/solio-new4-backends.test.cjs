@@ -1715,7 +1715,9 @@ test('R9 P1-2: a live socket of another service is never unlinked, and dispose r
   const dir = temp();
   fs.chmodSync(dir, 0o700);
   const sock = path.join(dir, 'w.sock');
-  const other = net.createServer(c => c.end('{"v":1,"active":false}\n'));
+  // 진짜 서비스(solio-workflow-config.cjs의 IPC 서버)처럼 연결 오류를 삼킨다. 탐침은 붙자마자 끊으므로, 보낸 글이 읽히지 않은 채
+  // 끊기면 리눅스는 이쪽 연결에 ECONNRESET을 낸다. 듣는 곳이 없으면 그 오류가 시험을 깨뜨린다(12-05 wide-tests desktop).
+  const other = net.createServer(c => { c.on('error', () => {}); c.end('{"v":1,"active":false}\n'); });
   await new Promise((res, rej) => { other.once('error', rej); other.listen(sock, res); });
   try {
     const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, ipcEndpoint: sock});

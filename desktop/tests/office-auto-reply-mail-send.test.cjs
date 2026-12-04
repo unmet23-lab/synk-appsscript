@@ -387,9 +387,10 @@ test('P1-6: 볼트는 연 파일에서만 읽는다. 확인과 열기 사이에 
   const o = host();
   await o.send.connect(A, 'gmail');
   const file = path.join(o.userData, 'OfficeAutoReplyMail', A.synk_user_id, 'send-grants.enc');
-  // 이름을 본 뒤 여는 사이에 다른 파일(같은 내용)로 바뀐다
+  // 이름을 본 뒤 여는 사이에 다른 파일(같은 내용)로 바뀐다. 새 파일은 다른 이름으로 먼저 만들어 그 위로 옮긴다.
+  // 지운 뒤 같은 이름으로 다시 쓰면 리눅스(ext4)가 방금 풀린 inode 번호를 그대로 내줘서 dev와 ino로는 바뀐 줄 모른다(12-05 wide-tests desktop).
   const swap = {lstat: fs.promises.lstat, realpath: fs.promises.realpath, mkdir: fs.promises.mkdir,
-    open: async (p, flags) => { if (p === file && !swap.done) { swap.done = true; const bytes = fs.readFileSync(file); fs.rmSync(file); fs.writeFileSync(file, bytes); } return fs.promises.open(p, flags); }};
+    open: async (p, flags) => { if (p === file && !swap.done) { swap.done = true; const next = file + '.swap'; fs.writeFileSync(next, fs.readFileSync(file)); fs.renameSync(next, file); } return fs.promises.open(p, flags); }};
   const vault = S.createSendVault(o.userData, secrets, swap);
   await assert.rejects(vault.read(A.synk_user_id), {code: 'MAIL_STORAGE'});
   assert.equal(Object.keys(await S.createSendVault(o.userData, secrets).read(A.synk_user_id)).length, 1, '바뀌지 않으면 그대로 읽는다');
@@ -514,7 +515,8 @@ test('2차 P1-4: 마지막 권한 확인을 기다리는 사이에 다시 연결
   assert.deepEqual(await pending, {ok: false, code: 'MAIL_DISCONNECTED', dispatched: false});
   assert.equal(posts.length, 0, '옛 동의의 토큰으로 보내지 않았다');
   // 보내기 요청 바로 앞의 마지막 대조와 fetch 사이에는 await가 없다(소스 순서)
-  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-auto-reply-mail-send.cjs'), 'utf8');
+  // 윈도우 작업본(core.autocrlf=true)은 줄끝이 CRLF라 아래 \n 맞대기가 빗나가므로 LF로 맞춰 읽는다(12-05)
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-auto-reply-mail-send.cjs'), 'utf8').replace(/\r\n/g, '\n');
   assert.match(src, /await still\(\);\n\s+final\(\);\n\s+dispatched = true;\n\s+const res = await sendRequest\(/);
   assert.doesNotMatch(src.slice(src.indexOf('const final = () => {'), src.indexOf('await guard(a);\n        let fresh;')), /await /, 'final()에는 기다림이 없다');
 });
