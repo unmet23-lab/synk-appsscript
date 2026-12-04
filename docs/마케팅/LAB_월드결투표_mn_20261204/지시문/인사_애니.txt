@@ -1,0 +1,11 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Create exactly one image, landscape 1536x1024.
+
+Image 1 is the scene to redraw. Images 2 and 3 are the style reference. Redraw Image 1 as the SAME scene in the SAME premium stylized 3D animated render style as Images 2 and 3: soft matte clay-like materials, gentle subsurface skin, smooth simplified forms, slightly larger friendly eyes, rosy cheeks, pale wood, a warm cream and soft pastel palette, soft volumetric sunlight, the clean polished look of a feature animation film still. Not photoreal, not anime, not a toy box, not a diorama on a backdrop.
+
+Keep the composition of Image 1 exactly: the same landscape framing and camera height, the same long university corridor (tall windows along the left wall with bare winter trees outside, warm low sunlight casting long window shadows across the pale floor, a long pale wooden bench along the right wall, the right wall smooth pale plaster, two small students walking far away at the end of the hallway), and the same over-the-shoulder viewer in the left foreground (back of the head with straight dark hair and the right shoulder in an olive knit sweater, about the left sixth of the frame, softly out of focus, face never visible).
+
+The woman stays in the same place, size, pose and expression as in Image 1: at the horizontal center, walking toward the viewer, her right hand raised beside her face waving hello with an open palm, a bright warm smile, looking straight at the viewer. Keep her look so she reads as the same person drawn as an animated film character: light-brown hair just past the shoulders with soft see-through bangs, a cream knit cardigan with buttons over a white tee, a camel wool coat worn open, a tan leather tote bag on her left shoulder held by its strap, dark blue jeans.
+
+No text, no letters, no numbers, no logos, no signs with writing anywhere in the image.

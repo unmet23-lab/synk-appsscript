@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Create exactly one image, landscape 1536x1024.
+
+Image 1 and Image 2 show the same young Korean woman. Use them only for her face and hair. Image 3 is the location, light and photographic style reference.
+
+A candid, natural photograph (a real photo, not an illustration, not 3D, not a render) taken in the SAME sunlit university corridor as Image 3: a long hallway with tall windows along the left wall, warm low winter sunlight pouring in and casting long window shadows across the pale stone floor, a long wooden bench along the right wall, a few students far behind at the end of the hallway, softly out of focus. Same color grade, contrast and lens feel as Image 3 (35mm, natural light, gentle warmth, fine film grain).
+
+Point of view: we stand in the hallway, looking over the shoulder of the viewer. In the lower-left foreground corner, the back of the viewer's head and right shoulder (straight dark hair, an olive knit sweater) take up about the left sixth of the frame, out of focus, the viewer's face never visible.
+
+In the center of the frame, about three steps away, the SAME woman as Images 1 and 2 (identical face, light-brown hair just past the shoulders with soft see-through bangs) walks toward the viewer and waves hello: her right hand is raised beside her face, palm open, a bright warm smile, her eyes looking straight at the viewer. She is a friendly university senior: a cream knit cardigan over a white tee, a camel wool coat worn open, a tan leather tote bag on her left shoulder, dark jeans. Her face is in a slight three-quarter view, clearly visible and in sharp focus, at the horizontal center of the frame and about 38% from the top. Her body is visible down to the knees.
+
+Natural skin texture, real fabric, no beauty-filter look. Do not add moles or marks that are not in Images 1 and 2. No text, no letters, no numbers, no logos, no signs with writing anywhere in the image.

@@ -1,0 +1,9 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Create exactly one image, portrait 1024x1536.
+
+Image 1 is our animated night window scene. Image 2 is the original photo it was redrawn from. Redraw Image 1 exactly as it is: the same premium stylized 3D animated render style, the same framing and composition, every building, the gate, the avenue, the street lamps, the trees, the hill and the Seoul tower in the same places and at the same sizes, the same deep blue sky with the soft purple-pink glow just above the horizon, the same warm wall and pale wooden sill with the white paper cup and the notebook, the same colors.
+
+Change only one thing: turn off the lights in the building windows so that the buildings look like Image 2. The red brick building, the stone chapel-like building and the tall building behind them get dark windows, with at most two or three small lit windows in the whole scene. The curved modern building on the right keeps only a faint glow on its ground floor. Keep the street lamps, the glowing bar on the gate and the small city lights on the far hill and along the horizon exactly as they are. Do not change anything else.
+
+No text, no letters, no numbers, no logos, no signs with writing, no people anywhere in the image.

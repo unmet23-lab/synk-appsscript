@@ -1,0 +1,11 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Create exactly one image, portrait 1024x1536.
+
+Image 1 is the scene to redraw (a tall photo of a dormitory window at night). Image 2 is the style reference. Redraw Image 1 as the SAME scene in the SAME premium stylized 3D animated render style as Image 2: soft matte clay-like materials, smooth simplified forms, pale wood, a warm cream palette indoors against a deep blue night outside, soft glowing lights, the clean polished look of a feature animation film still. Not photoreal, not anime, not a toy box, not a diorama on a backdrop.
+
+Keep the composition of Image 1: a tall window seen from inside a dark room, its thin dark frame running from the top edge almost to the bottom, a warm lamp-lit pale wall beside it, and a pale wooden window sill across the bottom with a white paper cup on the right and a closed notebook lying in front of it. Through the window: a deep navy night sky filling the upper half, a dark hill on the right with the slim lit Seoul tower on top, a few city lights along the horizon, a red brick university building with lit windows on the left, a pale stone gate with a glowing horizontal bar in the middle distance, and a wide campus avenue lit by warm street lamps and lined with bare winter trees coming toward the window. Calm, quiet, a little cozy.
+
+The image will be cropped to a narrow tall phone screen, so keep the whole window, the tower, the gate, the brick building, the cup and the notebook inside the central 70% of the width, and let only the warm wall continue on both outer sides. Keep the upper part of the sky dark and plain so white text can sit on it.
+
+No text, no letters, no numbers, no logos, no signs with writing, no people anywhere in the image.
