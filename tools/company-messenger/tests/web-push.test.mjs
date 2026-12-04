@@ -256,8 +256,8 @@ test('logout, inactive sessions and explicit deletion prevent sends and ownershi
 });
 
 test('a switched-on device with nothing to send never asks the identity service, however many passes run', async t => {
-  let checks = 0, code = 201;
-  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (!options?.localOnly) checks++; return true; } }, send: async () => ({ statusCode: code }) });
+  let checks = 0, code = 201, retryAfter;
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (!options?.localOnly) checks++; return true; } }, send: async () => ({ statusCode: code, retryAfter }) });
   f.add('before-opt-in'); await f.register(); f.advance(1); f.add('delivered'); await f.service.tick();
   f.add('read-on-arrival', 'u1', { readAt: f.time }); f.add('no-device', 'u2');
   // A retry whose source is read meanwhile is closed by one checked pass instead of staying open.
@@ -270,6 +270,16 @@ test('a switched-on device with nothing to send never asks the identity service,
   for (let pass = 0; pass < 2880; pass++) { f.advance(30000); await f.service.tick(); }
   assert.equal(checks, 0); assert.equal(f.sent.length, 2);
   assert.equal(f.db.prepare("SELECT count(*) AS n FROM web_push_queue WHERE state IN ('pending','sending')").get().n, 0);
+  // A retry still waiting for its time is not work either: the passes before it comes due ask nobody, and the pass it
+  // comes due asks first and sends (GPT review, chain -c GA2).
+  code = 503; retryAfter = '1800'; f.add('waiting-retry'); await f.service.tick(); code = 201; retryAfter = undefined;
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='waiting-retry'").get().state, 'pending');
+  checks = 0;
+  for (let pass = 0; pass < 59; pass++) { f.advance(30000); await f.service.tick(); }
+  assert.equal(checks, 0, 'passes before the retry comes due ask nobody'); assert.equal(f.sent.length, 3);
+  f.advance(30000); await f.service.tick();
+  assert.ok(checks > 0, 'the pass it comes due asks first'); assert.equal(f.sent.length, 4);
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='waiting-retry'").get().state, 'accepted');
 });
 
 test('new work is checked with the identity service before it is sent, and a login revoked while idle never receives it', async t => {

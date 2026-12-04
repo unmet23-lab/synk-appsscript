@@ -1116,3 +1116,18 @@ test('기기 알림을 켠 채 쉬는 동안 갱신할 길 없이 만료된 SYNK
   assert.ok(f.now>expiresAt,'자격 증명의 만료 시각이 지났다');assert.equal(central.checks,rested,'만료는 중앙에 묻지 않고 알아챈다');
   assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null},'만료된 로그인의 기기는 꺼지고 푸시 주소를 지운다');
 });
+
+// 쉬는 세션의 확인 타이머는 15초마다 마지막 확인을 버린다. 알림이 생긴 차례의 중앙 확인이 도는 사이에 타이머가 돌면 그 확인은
+// 승인이어도 적히지 않는다. 그것은 끝난 로그인이 아니므로 기기를 끄지 않고 그 차례만 건너뛰며, 다음 차례가 다시 묻고 보낸다(GPT 검수 GA1, 사슬 -c).
+test('쉬던 SYNK 세션의 첫 알림 확인이 도는 사이 확인 타이머가 돌아도, 중앙이 승인한 기기는 꺼지지 않고 다음 차례에 받는다',async t=>{
+  const tick=identityTimer(t),central=countingVerify();let hold=null,entered=()=>{};
+  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(hold){entered();await hold;}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
+  await supportNotification(f,c,'PRIVATE racing push fixture',{async beforeAction(){await idleWithPush(f,tick,3*60_000);}});
+  let release;hold=new Promise(resolve=>{release=resolve;});const asked=new Promise(resolve=>{entered=resolve;});
+  const pass=f.app.deviceNotifications.tick();await asked;
+  f.advance(15_000);await tick();release();await pass;hold=null;
+  assert.equal(f.sent.length,0,'확인이 적히지 않은 차례는 보내지 않는다');
+  assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
+  await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,1,'다음 차례가 다시 묻고 보낸다');
+});

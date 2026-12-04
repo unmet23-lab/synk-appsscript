@@ -782,7 +782,11 @@ export function createCompanyApp(options={}) {
     let valid;try{valid=await synkIdentity.validateSession(row);}catch{return null;}
     if(stopRequested)return null;
     if(valid!==true)return valid===false?false:null;
-    const latest=read();return !!latest&&synkIdentity.sessionAllowed(latest);
+    const latest=read();if(!latest)return false;
+    if(synkIdentity.sessionAllowed(latest))return true;
+    // 중앙이 방금 승인했는데 막히는 것은, 확인이 도는 사이 쉬는 세션의 확인 타이머가 그 확인을 버린 경우일 수 있다(2026-12-04, GPT 검수 GA1).
+    // 이 서버에서 끝난 로그인이 아니면 기기를 끄지 않고 모른다(null)로 돌려 그 차례만 건너뛴다. 다음 차례가 다시 묻는다.
+    return synkIdentity.checkLocally(latest)===false?false:null;
   }
   function setSession(res,user,extra={}){const csrfToken=token(),value=store.mint('session',user.id,{csrfToken,...extra},7*24*60),prior=res.getHeader('Set-Cookie');res.setHeader('Set-Cookie',[...(prior?Array.isArray(prior)?prior:[prior]:[]),`synk_company_session=${value}; HttpOnly; SameSite=Lax; Path=/; Max-Age=604800${originUrl.protocol==='https:'?'; Secure':''}`]);return {user:publicUser(user),csrfToken,...(extra.synkIdentity?{sessionHash:hash(value)}:{})};}
   function setPulseCookie(res,name,value,seconds){
