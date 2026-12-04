@@ -1,0 +1,582 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>시안 다 장면</title>
+<!-- 시안 다: 하루는 장면으로 기억된다. 선배 사진이 무대의 주인공이고 글은 자막처럼 그 아래에 놓이며, 기록은 하루의 끝에 받는 흰 종이 한 장이다.
+     값은 드라마 시네마 자막 정본(docs/디자인/드라마_장면/README.md, experiences/drama/pilot/pilot.css)에서 옮겼다.
+     글자는 사진 위에 얹지 않는다. 흰 알약은 화면마다 먼저 할 일 하나, 하늘색은 SYNK가 확인한 것과 열린 주소, 보라는 본인이 적은 값에만 쓴다. -->
+<link rel="stylesheet" href="공통.css">
+<style>
+:root{
+  --bg:#060608;--scr:#09090b;
+  --ink:#f4f5f8;--dim:rgba(244,245,248,.62);--muted:rgba(244,245,248,.54);--faint:rgba(244,245,248,.38);
+  --hair:rgba(255,255,255,.09);--hair-2:rgba(255,255,255,.16);
+  --glass:rgba(255,255,255,.075);--glass-2:rgba(255,255,255,.11);--glass-on:rgba(255,255,255,.17);--edge:inset 0 0 0 1px rgba(255,255,255,.13);
+  --sky:#6fd3ff;--violet:#8b7bff;
+  /* 흰 종이 위의 글자 */
+  --p-ink:#141418;--p-gray:#686a73;--p-line:#e9e9ef;--p-own:#5a4ad1;--p-own-bg:#f4f2ff;
+  --sans:'Inter Tight','SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --kr:'SUIT Variable','Inter Tight',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --num:'Inter Tight','SUIT Variable',system-ui,sans-serif;
+  /* 공통 틀(상태 막대와 유학 앱 막대 · 아래 탭)을 검정 무대로 */
+  --ps-ink:#f4f5f8;
+  --ab-bg:rgba(9,9,11,.84);--ab-ink:#f4f5f8;--ab-gray:rgba(244,245,248,.62);--ab-line:rgba(255,255,255,.09);--ab-line-2:rgba(255,255,255,.22);--ab-soft:rgba(255,255,255,.08);--tb-bg:rgba(9,9,11,.92);
+  color-scheme:dark;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:var(--bg);-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--scr);color:var(--ink);font-family:var(--sans);font-size:16px;line-height:1.6;letter-spacing:-.01em;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+button,input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--sky);outline-offset:3px}
+.wrap{width:min(1240px,calc(100% - 64px));margin:0 auto}
+.nb{white-space:nowrap}
+.kicker{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--dim)}
+.display{margin:0;font-family:var(--kr);font-weight:300;line-height:1.16;letter-spacing:-.04em;text-wrap:balance}
+.display .dim{color:var(--dim)}
+.fine{margin:0;font-size:13.5px;line-height:1.55;color:var(--muted)}
+.lead{margin:16px 0 0;font-size:16.5px;line-height:1.6;color:var(--dim)}
+.label{margin:0 0 10px;font-size:13.5px;font-weight:600;color:var(--dim)}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* 알약: 흰 알약은 먼저 할 일 하나, 유리 알약은 그다음, 글자 알약은 물러선 일 */
+.pill{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 28px;border:0;border-radius:999px;font-family:var(--kr);font-size:17px;font-weight:700;line-height:1.2;letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
+.pill.white{background:#fff;color:#0b0c0e;box-shadow:0 18px 40px -18px rgba(255,255,255,.35)}
+.pill.white em{font:500 15px/1 var(--num);font-style:normal;color:rgba(11,12,14,.5)}
+.pill.glass{min-height:46px;padding:0 20px;background:var(--glass);box-shadow:var(--edge);color:var(--ink);font-size:15px;font-weight:650}
+.pill.text{min-height:44px;padding:0 12px;background:none;color:var(--dim);font-size:15px;font-weight:600}
+.pill.wide{width:100%}
+.pill:disabled{opacity:.35;cursor:not-allowed}
+.arrow{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* 일터 체험의 머리 막대 */
+.sbar{position:sticky;top:0;z-index:30;background:rgba(9,9,11,.84);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--hair)}
+.sbar-in{display:flex;align-items:center;gap:16px;height:64px}
+.slogo{display:inline-flex;align-items:center;gap:10px;font:600 17px/1 'Inter Tight',sans-serif;letter-spacing:.2em}
+.slogo small{margin-left:4px;padding-left:14px;border-left:1px solid var(--hair-2);font:500 14px/1 var(--kr);letter-spacing:0;color:var(--dim)}
+.snav{display:flex;gap:4px;margin-left:auto}
+.snav a{display:inline-flex;align-items:center;height:38px;padding:0 15px;border-radius:999px;font-size:14px;font-weight:600;color:var(--dim)}
+.snav a[aria-current]{color:var(--ink);background:var(--glass);box-shadow:var(--edge)}
+.snote{margin-left:auto;font-size:14px;font-weight:600;color:var(--dim)}
+.foot{position:relative;margin-top:112px;border-top:1px solid var(--hair)}
+.foot .wrap{display:flex;justify-content:space-between;gap:16px;padding:26px 0 40px;font-size:14px;color:var(--muted)}
+.foot a{font-weight:650;color:var(--ink)}
+.actbar{display:none}
+
+/* ── 흰 종이 한 장(기록) ──
+   종이는 position:relative라 큰 그림자가 뒤에 오는 칸 위에 그려진다. 종이 뒤에 오는 칸(판 · 버튼 줄)에도 위치를 줘 그림자 위로 올린다. */
+.sheet{position:relative;background:#fff;color:var(--p-ink);border-radius:12px;padding:44px 48px 38px;box-shadow:0 60px 120px -50px rgba(0,0,0,.95),0 0 0 1px rgba(255,255,255,.05);letter-spacing:-.005em}
+.sheet .brand{display:flex;align-items:center;gap:9px;margin:0;font-size:13px;font-weight:650}
+.sheet .brand .logo-mark{width:11px;height:17px;border-width:1.4px}
+.sheet .brand .logo-mark::before{top:2.5px;width:5px;height:1.4px;margin-left:-2.5px}
+.sheet .tag{position:absolute;top:40px;right:44px;padding:4px 10px;border-radius:999px;background:#f1f1f5;font-size:12px;font-weight:700;color:var(--p-gray)}
+.sheet h3{margin:18px 0 0;font-family:var(--kr);font-size:clamp(21px,1.8vw,25px);font-weight:700;line-height:1.3;letter-spacing:-.03em}
+.sheet .edition{margin:4px 0 0;font-size:13.5px;color:var(--p-gray)}
+.sheet .facts{display:grid;grid-template-columns:1fr 1fr;gap:0 32px;margin:26px 0 0;padding:16px 0 6px;border-top:2px solid var(--p-ink)}
+.sheet .f{display:grid;grid-template-columns:92px minmax(0,1fr);align-items:baseline;gap:12px;padding:8px 0}
+.sheet .f.wide{grid-column:1/-1;align-items:center}
+.sheet dt{font-size:13px;color:var(--p-gray)}
+.sheet dd{margin:0;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums}
+.sheet .sec{margin-top:28px}
+.sheet .sec h4{display:flex;align-items:baseline;gap:10px;margin:0 0 6px;font-size:15.5px;font-weight:700;letter-spacing:-.015em}
+.sheet .sec h4 b{font:500 13px/1 var(--num);color:var(--p-gray)}
+.sheet .sec ul{list-style:none;margin:0;padding:0}
+.sheet .sec li{padding:8px 0;border-bottom:1px solid var(--p-line);font-size:15px;line-height:1.55}
+.sheet .sec li:last-child{border-bottom:0}
+.sheet .kv{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px}
+.sheet .k{font-size:13.5px;line-height:1.55;color:var(--p-gray);text-wrap:balance}
+.sheet .v small{margin-left:8px;font-size:12.5px;color:var(--p-gray);white-space:nowrap}
+/* 본인이 적은 값: 보라 줄과 이름표. SYNK 일터 표의 문장에는 아무 표시도 없다. */
+.own{display:block;margin:6px 0 2px;padding:7px 12px 8px;border-left:3px solid var(--violet);border-radius:0 8px 8px 0;background:var(--p-own-bg);color:var(--p-ink);font-weight:600;line-height:1.5}
+.own em{display:block;margin-bottom:1px;font-style:normal;font-size:11.5px;font-weight:700;color:var(--p-own);letter-spacing:0}
+dd .own{margin:0}
+.sheet .notice{margin-top:28px;padding-top:16px;border-top:1px solid var(--p-line)}
+.sheet .notice p{margin:0 0 6px;font-size:12.5px;line-height:1.6;color:var(--p-gray)}
+.sheet .serial{margin:12px 0 0;font-size:12.5px;color:var(--p-gray)}
+.sheet .serial b{font:500 13px/1 var(--num);letter-spacing:.03em;color:var(--p-ink)}
+.sheet.cut{max-height:560px;overflow:hidden}
+/* 견본은 종이 안에서 흰색으로 흐려지고, 종이 끝은 곧게 끊긴다(검정으로 번지면 종이가 더러워 보인다) */
+.sheet.cut::after{content:"";position:absolute;left:0;right:0;bottom:0;height:180px;border-radius:0 0 12px 12px;background:linear-gradient(180deg,rgba(255,255,255,0),#fff 78%)}
+
+/* ── 1 일터 고르기 ── */
+.intro{display:block;padding:36px 0 26px}
+.intro .display{font-size:clamp(32px,3vw,44px)}
+.intro .fine{margin:12px 0 0;font-size:16.5px;line-height:1.55;color:var(--dim)}
+.still{position:relative;height:clamp(240px,24vw,360px);overflow:hidden;background:#000}
+.still img{width:100%;height:100%;object-fit:cover;object-position:28% 6%}
+.stage-row{display:grid;grid-template-columns:minmax(0,1.32fr) minmax(340px,1fr);grid-template-areas:"cap pick" "film pick";gap:0 72px;align-items:start;padding-top:26px}
+.caption{grid-area:cap;min-width:0}
+.caption .who{display:block;font-size:13px;font-weight:600;color:var(--dim)}
+.caption .line{margin:6px 0 0;font-family:var(--kr);font-size:clamp(22px,1.9vw,28px);font-weight:760;line-height:1.38;letter-spacing:-.035em}
+.tl{grid-area:film;min-width:0;margin-top:30px}
+.tl-h{margin:0 0 12px;font-size:13.5px;font-weight:600;color:var(--dim)}
+.tline{list-style:none;margin:0;padding:16px 0 0;border-top:1px solid var(--hair);display:grid;grid-template-columns:repeat(5,minmax(0,1fr))}
+.tline li{display:grid;align-content:start;gap:5px;min-width:0;padding:0 14px;border-left:1px solid var(--hair)}
+.tline li:first-child{padding-left:0;border-left:0}
+.tline b{font:500 12px/1 var(--num);color:var(--faint)}
+.tline .t{font-size:15px;font-weight:650;line-height:1.35}
+.tline .m{font:500 12.5px/1.2 var(--num);color:var(--muted)}
+.film{grid-area:film;list-style:none;margin:30px 0 0;padding:0;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:12px}
+.film li{display:grid;align-content:start;gap:8px;min-width:0}
+.film .ph{aspect-ratio:16/9;border-radius:8px;overflow:hidden;background:#111}
+.film img{width:100%;height:100%;object-fit:cover}
+.film .t{font-size:13.5px;font-weight:600;line-height:1.35}
+.film .t b{margin-right:6px;font:500 12px/1 var(--num);color:var(--faint)}
+.film .m{font:500 12.5px/1.2 var(--num);color:var(--muted)}
+.film .ok{display:inline-flex;align-items:center;gap:6px;font-size:12.5px;font-weight:650;color:var(--sky)}
+.film .ok svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.pick{grid-area:pick;padding-top:2px}
+.pick h2{margin:0;font-family:var(--kr);font-size:clamp(22px,2vw,28px);font-weight:700;line-height:1.3;letter-spacing:-.03em}
+.pick .meta{margin:6px 0 0;font:500 14px/1.4 var(--num);color:var(--dim)}
+.pick .summary{margin:20px 0 0;font-size:15.5px;color:var(--dim)}
+.pick .go{margin-top:20px}
+.pick .fine{margin-top:14px}
+.row-h{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:76px 0 18px}
+.row-h h2{margin:0;font-size:15px;font-weight:650}
+.row-h span{font-size:13px;color:var(--muted)}
+.jobs6{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:18px}
+.jobs6 button,.jobs6 .card{all:unset;box-sizing:border-box;display:grid;align-content:start;gap:10px;width:100%;cursor:pointer}
+.jobs6 .ph{aspect-ratio:16/9;border-radius:10px;overflow:hidden;background:#111}
+.jobs6 img{width:100%;height:100%;object-fit:cover}
+.jobs6 .nm{font-size:15px;font-weight:650;line-height:1.35}
+.jobs6 .mt{margin-top:-6px;font:500 13px/1.3 var(--num);color:var(--muted)}
+.jobs6 [aria-pressed=true] .ph{outline:2px solid #fff;outline-offset:3px}
+.jobs6 [aria-pressed=false] .nm{color:var(--dim)}
+.jobs6 .card{cursor:default}
+.jobs6 .card img{filter:grayscale(1) brightness(.5)}
+.jobs6 .card .nm,.jobs6 .card .mt{color:var(--faint)}
+.after{display:grid;grid-template-columns:minmax(0,.9fr) minmax(0,1.1fr);gap:72px;align-items:start;margin-top:96px}
+.after h2{margin:0;font-family:var(--kr);font-size:clamp(26px,2.3vw,34px);font-weight:300;line-height:1.28;letter-spacing:-.035em}
+.gets{list-style:none;margin:22px 0 0;padding:0;display:grid;gap:10px}
+.gets li{position:relative;padding-left:24px;font-size:15.5px;color:var(--dim)}
+.gets li::before{content:"";position:absolute;left:0;top:.82em;width:12px;height:1.5px;background:var(--faint)}
+.route-h{margin:40px 0 12px;font-size:13.5px;font-weight:600;color:var(--muted)}
+.route{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;align-items:center;gap:10px}
+.route li{display:inline-flex;align-items:center;gap:10px;font-size:14.5px;font-weight:600;color:var(--dim)}
+.route li span{display:inline-flex;align-items:center;height:38px;padding:0 16px;border-radius:999px;background:var(--glass);box-shadow:var(--edge)}
+.route li.now{color:var(--ink)}
+.route li.now span{background:var(--glass-on)}
+.route li+li::before{content:"";width:18px;height:1.5px;background:var(--faint)}
+
+/* ── 2 맺음의 기록 한 장 ── */
+.done-h{padding:48px 0 0}
+.done-h .display{font-size:clamp(32px,3.4vw,50px)}
+.walked{display:flex;align-items:baseline;justify-content:space-between;gap:16px;margin:40px 0 14px}
+.walked h2{margin:0;font-size:15px;font-weight:650}
+.walked span{font:500 13.5px/1.3 var(--num);color:var(--muted)}
+.done .film{margin-top:0}
+.done-body{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:start;margin-top:48px}
+.panel{position:sticky;top:88px;display:grid;gap:12px;padding:26px;border-radius:22px;background:var(--glass);box-shadow:var(--edge);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.panel h2{margin:0 0 4px;font-size:17px;font-weight:700}
+.gain{margin:2px 0 0;font-size:15px;line-height:1.55}
+.panel hr{width:100%;height:1px;margin:8px 0;border:0;background:var(--hair)}
+.next{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:4px 2px;color:var(--ink)}
+.next strong{display:block;font-size:15px;font-weight:650}
+.next span span{display:block;margin-top:2px;font-size:13.5px;color:var(--dim)}
+
+/* ── 유학 앱(검정 무대 판) ── */
+.app-wrap{width:min(1180px,calc(100% - 80px));margin:0 auto;padding:52px 0 112px}
+.consent{display:grid;grid-template-columns:minmax(0,1fr) 340px;gap:72px;align-items:start}
+.consent .display{font-size:clamp(30px,3vw,44px)}
+.c-table{margin:30px 0 0;border-radius:20px;background:var(--glass);box-shadow:var(--edge);overflow:hidden}
+.c-table div{display:grid;grid-template-columns:132px minmax(0,1fr);gap:16px;padding:16px 22px;border-top:1px solid var(--hair)}
+.c-table div:first-child{border-top:0}
+.c-table dt{font-size:13.5px;font-weight:600;color:var(--dim)}
+.c-table dd{margin:0;font-size:15.5px;font-weight:650}
+.c-table small{display:block;margin-top:2px;font-size:13.5px;font-weight:500;color:var(--dim)}
+.age{margin-top:30px}
+.jelly{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0;padding:4px;border:0;border-radius:999px;background:rgba(255,255,255,.055);box-shadow:var(--edge)}
+.jelly legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.jelly label{position:relative;cursor:pointer}
+.jelly input{position:absolute;inset:0;opacity:0;margin:0;cursor:pointer}
+.jelly span{display:flex;align-items:center;justify-content:center;height:44px;border-radius:999px;font-size:15px;font-weight:600;color:var(--dim);transition:background .15s,color .15s}
+.jelly input:checked+span{background:var(--glass-on);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22),0 8px 18px -10px rgba(0,0,0,.8);color:var(--ink);font-weight:700}
+.jelly input:focus-visible+span{outline:2px solid var(--sky);outline-offset:2px}
+.check{position:relative;display:flex;align-items:center;gap:12px;margin-top:12px;padding:14px 16px;border-radius:14px;background:var(--glass);box-shadow:var(--edge);font-size:15px;font-weight:600;cursor:pointer}
+.check input{position:absolute;opacity:0;pointer-events:none}
+.check i{flex:none;display:grid;place-items:center;width:22px;height:22px;border-radius:6px;box-shadow:inset 0 0 0 1.5px rgba(255,255,255,.45)}
+.check input:checked+i{background:var(--ink);box-shadow:none}
+.check input:checked+i::after{content:"";width:10px;height:5px;border-left:2px solid #0b0c0e;border-bottom:2px solid #0b0c0e;transform:translateY(-1px) rotate(-45deg)}
+.age-teen,.age-child{display:none}
+[data-age=teen] .age-teen{display:flex}
+[data-age=child] .age-child{display:block;margin-top:12px}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:30px}
+.mini{position:sticky;top:96px;padding:26px 26px 24px;border-radius:14px;background:#fff;color:var(--p-ink);box-shadow:0 50px 100px -50px rgba(0,0,0,.95)}
+.mini .tag{display:inline-block;padding:3px 10px;border-radius:999px;background:#f1f1f5;font-size:12px;font-weight:700;color:var(--p-gray)}
+.mini h3{margin:12px 0 0;font-family:var(--kr);font-size:18px;font-weight:700;line-height:1.35;letter-spacing:-.025em}
+.mini dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 14px;margin:16px 0 0;font-size:14px}
+.mini dt{color:var(--p-gray)}
+.mini dd{margin:0;font-weight:600}
+.mini dd .own{display:inline-block;margin:-4px 0;padding:3px 10px 4px}
+.mini dd .own em{display:none}
+.mini .serial{font:500 13.5px/1.5 var(--num);letter-spacing:.03em}
+.mini .note{margin:16px 0 0;padding-top:14px;border-top:1px solid var(--p-line);font-size:13px;line-height:1.55;color:var(--p-gray)}
+.behind{height:100vh;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:60;display:grid;place-items:center;background:rgba(0,0,0,.64)}
+.dialog{width:min(480px,calc(100% - 40px));padding:30px 28px 22px;border-radius:24px;background:#141418;box-shadow:inset 0 0 0 1px rgba(255,255,255,.1),0 40px 90px -20px rgba(0,0,0,.9)}
+.dialog h2{margin:0;font-family:var(--kr);font-size:22px;font-weight:700;line-height:1.38;letter-spacing:-.025em}
+.dialog h2 span{display:block}
+.dialog p{margin:12px 0 0;font-size:15.5px;line-height:1.6;color:var(--dim)}
+.dialog .code{margin-top:18px;padding:12px 16px;border-radius:12px;background:var(--glass);box-shadow:var(--edge);font:500 15px/1.4 var(--num);letter-spacing:.03em;color:var(--ink)}
+.dialog .acts{display:grid;gap:4px;margin-top:22px}
+
+/* 3 · 3a 일터 체험 기록 */
+.kept-h{display:flex;align-items:flex-end;justify-content:space-between;gap:20px}
+.kept-h .display{font-size:clamp(32px,3.2vw,46px)}
+.posters{list-style:none;margin:32px 0 0;padding:0;display:flex;align-items:flex-start;gap:24px}
+.poster{all:unset;box-sizing:border-box;display:grid;gap:8px;width:300px;cursor:pointer}
+.poster[aria-current=true]{width:440px}
+.poster .ph{aspect-ratio:16/9;margin-bottom:6px;border-radius:12px;overflow:hidden;background:#111}
+.poster img{width:100%;height:100%;object-fit:cover}
+.poster[aria-current=false] img{filter:brightness(.62)}
+.poster[aria-current=true] .ph{outline:2px solid #fff;outline-offset:4px}
+.poster .nm{font-family:var(--kr);font-size:17px;font-weight:700;letter-spacing:-.02em}
+.poster[aria-current=true] .nm{font-size:20px}
+.poster .dt{font:500 13.5px/1.4 var(--sans);color:var(--dim)}
+.state{display:inline-flex;align-items:center;gap:8px;font-size:13.5px;font-weight:650;color:var(--dim)}
+.state i{width:7px;height:7px;border-radius:50%;background:var(--faint)}
+.state.on{color:var(--sky)}
+.state.on i{background:var(--sky)}
+.limit{margin:18px 0 0;font-size:13.5px;color:var(--muted)}
+.kept-body{display:grid;grid-template-columns:minmax(0,1fr) 380px;grid-template-areas:"label side" "sheet side" "acts side";gap:0 48px;align-items:start;margin-top:44px}
+.kept-body .sheet{grid-area:sheet}
+.sheet-label{grid-area:label;margin:0 0 12px;font-size:13.5px;font-weight:600;color:var(--dim)}
+.row-acts{grid-area:acts;position:relative;display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.kside{grid-area:side;position:sticky;top:88px;display:grid;gap:14px}
+.share{padding:24px;border-radius:22px;background:var(--glass);box-shadow:var(--edge);-webkit-backdrop-filter:blur(16px);backdrop-filter:blur(16px)}
+.share-h{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.share h2{margin:0;font-size:18px;font-weight:700}
+.share .fine{margin-top:10px}
+.url{margin:16px 0 0;padding:13px 16px;border-radius:12px;background:rgba(0,0,0,.4);box-shadow:var(--edge);font:500 14.5px/1.5 var(--num);letter-spacing:.01em}
+.share .acts{display:flex;gap:10px;margin-top:14px}
+.share .acts .pill{flex:1;min-height:48px}
+.sees{display:grid;gap:8px;margin:16px 0 0}
+.sees div{padding:12px 14px;border-radius:12px;background:rgba(0,0,0,.32);box-shadow:var(--edge)}
+.sees dt{font-size:13px;font-weight:700;color:var(--ink)}
+.sees dd{margin:3px 0 0;font-size:14px;line-height:1.55;color:var(--dim)}
+.share .label{margin:20px 0 10px}
+.until{margin:12px 0 0;font:600 15px/1.4 var(--sans)}
+.share .check{margin-top:16px;background:rgba(0,0,0,.32)}
+.setup .acts{margin-top:18px}
+.link-row{display:flex;align-items:center;justify-content:space-between;gap:14px;padding:18px 22px;border-radius:18px;background:var(--glass);box-shadow:var(--edge)}
+.link-row strong{display:block;font-size:15px;font-weight:650}
+.link-row span span{display:block;margin-top:2px;font-size:13.5px;color:var(--dim)}
+
+/* ── 4 고용주 확인 · 4x 닫힌 주소 ── */
+.check-h{padding:60px 0 0}
+.check-h .display{font-size:clamp(30px,3.5vw,50px);line-height:1.2}
+.check-h .display>span{display:block}
+.open-line{display:flex;align-items:center;gap:10px;margin:20px 0 0;font-size:16px;font-weight:650;color:var(--sky)}
+.open-line i{flex:none;width:8px;height:8px;border-radius:50%;background:var(--sky)}
+.check-body{display:grid;grid-template-columns:minmax(0,1fr) 380px;gap:48px;align-items:start;margin-top:44px}
+.cside{position:sticky;top:88px;display:grid;gap:14px}
+.gbox{padding:22px 24px;border-radius:20px;background:var(--glass);box-shadow:var(--edge)}
+.gbox h2{margin:0 0 12px;font-size:15.5px;font-weight:700}
+.gbox ul{list-style:none;margin:0;padding:0;display:grid;gap:9px}
+.gbox li{display:grid;grid-template-columns:18px minmax(0,1fr);gap:10px;font-size:14.5px;line-height:1.5}
+.gbox li svg{width:16px;height:16px;margin-top:3px;fill:none;stroke:var(--sky);stroke-width:2.2;stroke-linecap:round;stroke-linejoin:round}
+.gbox .no li{color:var(--dim)}
+.gbox>div+div{margin-top:20px;padding-top:20px;border-top:1px solid var(--hair)}
+.gbox .no li::before{content:"";width:12px;height:1.5px;margin-top:.78em;background:var(--faint)}
+.legend{display:grid;gap:12px}
+.legend .own{margin:0;background:#fff;color:var(--p-ink)}
+.legend .own em{color:var(--p-own)}
+.legend p{margin:0;font-size:14px;line-height:1.55;color:var(--dim)}
+.review{margin:0;font-size:13.5px;line-height:1.55;color:var(--dim)}
+.gone{display:grid;justify-items:center;align-content:center;gap:12px;padding:120px 0 140px;text-align:center}
+.gone .display{font-size:clamp(28px,3vw,44px)}
+.gone p{margin:0;font-size:16px;color:var(--dim)}
+.gone .pill{margin-top:20px}
+html[data-s="4x"] #page{display:flex;flex-direction:column;min-height:100vh}
+html[data-s="4x"] #page>main{flex:1 0 auto}
+
+@media (max-width:1100px){
+  .stage-row{grid-template-columns:minmax(0,1fr) minmax(300px,.9fr);gap:0 40px}
+  .film{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .jobs6{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .done-body,.kept-body,.check-body{grid-template-columns:minmax(0,1fr) 340px;gap:0 32px}
+  .consent{grid-template-columns:1fr}
+  .mini{position:static;max-width:520px}
+}
+@media (max-width:767px){
+  body{font-size:15.5px}
+  .wrap{width:calc(100% - 40px)}
+  .sbar-in{height:56px;gap:10px}
+  .slogo{gap:9px;font-size:15px;letter-spacing:.18em}
+  .slogo .logo-mark{width:12px;height:19px}
+  .slogo small{padding-left:11px;font-size:13.5px}
+  .snav a{height:34px;padding:0 12px;font-size:13.5px}
+  .snav a[aria-current]{display:none}
+  .snote{font-size:13.5px}
+  .foot{margin-top:72px}
+  .foot .wrap{flex-direction:column;gap:6px;padding-bottom:32px}
+  .sheet{padding:28px 22px 26px;border-radius:10px;box-shadow:0 40px 80px -44px rgba(0,0,0,.9),0 0 0 1px rgba(255,255,255,.05)}
+  .sheet .tag{top:24px;right:20px}
+  .sheet .facts{grid-template-columns:1fr}
+  .sheet .f{grid-template-columns:86px minmax(0,1fr)}
+  .sheet .kv{grid-template-columns:1fr;gap:2px}
+  .sheet .v small{display:inline-block;margin-left:6px}
+  .sheet.cut{max-height:440px}
+  /* 1 */
+  .intro{display:block;padding:26px 0 22px}
+  .intro .display{font-size:32px}
+  .intro .fine{margin-top:10px;font-size:15px}
+  .still{height:auto;aspect-ratio:4/3}
+  .stage-row{grid-template-columns:1fr;grid-template-areas:"cap" "pick" "film";gap:0;padding-top:20px}
+  .caption .line{font-size:21px}
+  .tl{margin-top:28px}
+  .tline{grid-template-columns:1fr;padding-top:0}
+  .tline li{grid-template-columns:22px minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:11px 0;border-left:0;border-top:1px solid var(--hair)}
+  .tline li:first-child{border-top:0}
+  .pick{margin-top:26px}
+  .pick .go{display:none}
+  .film{grid-template-columns:1fr;gap:0;margin-top:22px;border-top:1px solid var(--hair)}
+  .film li{grid-template-columns:76px minmax(0,1fr) auto;align-items:center;gap:14px;padding:10px 0;border-bottom:1px solid var(--hair)}
+  .film .ph{border-radius:6px}
+  .row-h{margin:56px 0 14px}
+  .jobs6{grid-template-columns:repeat(3,minmax(0,1fr));gap:18px 10px}
+  .jobs6 .ph{border-radius:8px}
+  .jobs6 .nm{font-size:13.5px}
+  .jobs6 .mt{font-size:12px}
+  .after{grid-template-columns:1fr;gap:28px;margin-top:64px}
+  .after h2{font-size:26px}
+  .route{gap:8px}
+  .route li{font-size:13.5px;gap:8px}
+  .route li span{height:34px;padding:0 13px}
+  .route li+li::before{width:10px}
+  .is-phone .actbar{position:sticky;bottom:0;z-index:40;display:grid;gap:8px;padding:14px 20px 30px;background:linear-gradient(180deg,rgba(9,9,11,0),rgba(9,9,11,.94) 26%);}
+  .actbar .fine{text-align:center}
+  /* 2 */
+  .done-h{padding-top:28px}
+  .done-h .display{font-size:32px}
+  .walked{margin-top:30px}
+  .done .film{grid-template-columns:repeat(5,minmax(0,1fr));gap:8px;border-top:0;margin-top:0}
+  .done .film li{grid-template-columns:1fr;gap:6px;padding:0;border:0}
+  .done .film .t{display:none}
+  .done .film .ok span{display:none}
+  .done-body{grid-template-columns:1fr;margin-top:30px}
+  .panel{position:relative;top:auto;margin-top:20px;padding:20px}
+  .panel .keep{display:none}
+  /* 유학 앱 */
+  .app-wrap{width:calc(100% - 40px);padding:30px 0 56px}
+  .consent .display{font-size:30px}
+  .c-table div{grid-template-columns:1fr;gap:2px;padding:14px 18px}
+  .c-main .acts .pill.white{width:100%}
+  .c-main .acts{justify-content:center}
+  .scrim{place-items:end stretch}
+  .dialog{width:100%;padding:28px 20px 34px;border-radius:24px 24px 0 0}
+  .kept-h{display:block}
+  .kept-h .fine{margin-top:6px}
+  .kept-h .display{font-size:32px}
+  .posters{display:grid;grid-template-columns:1fr 1fr;gap:14px;margin-top:22px}
+  .poster,.poster[aria-current=true]{width:auto}
+  .poster .nm,.poster[aria-current=true] .nm{font-size:15px}
+  .poster .dt{font-size:12.5px}
+  .poster .ph{border-radius:9px}
+  .poster[aria-current=true] .ph{outline-offset:3px}
+  .state{font-size:12.5px;gap:6px}
+  .kept-body{grid-template-columns:1fr;grid-template-areas:"side" "label" "sheet" "acts";margin-top:28px}
+  .kside{position:relative;top:auto;margin-bottom:28px}
+  .share{padding:20px}
+  /* 4 */
+  .check-h{padding-top:30px}
+  .check-h .display{font-size:29px}
+  .check-h .display>span{display:inline}
+  .open-line{font-size:15px}
+  .check-body{grid-template-columns:1fr;gap:28px;margin-top:30px}
+  .cside{position:relative;top:auto}
+  .gone{padding:96px 0}
+  .gone .display{font-size:27px}
+}
+</style>
+</head>
+<body>
+<div id="page"></div>
+<script src="data.js"></script>
+<script src="공통.js"></script>
+<script>
+const { WD, s, phone, esc, day, job, img, A, B, checkUrlHtml, statusBar, tabbar, appBar, CHECKS } = K;
+const phoneTop = () => (phone ? statusBar() : '');
+const ARROW = '<svg class="arrow" viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11.5M11 5.5 15.5 10 11 14.5"/></svg>';
+const TICK = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m3 8.4 3.2 3.1L13 4.8"/></svg>';
+
+const sbar = (employer = false) => `<header class="sbar"><div class="wrap sbar-in"><a class="slogo" aria-label="SYNK PATH"><span class="logo-mark" aria-hidden="true"></span>PATH<small>일터 체험</small></a>${employer ? '<span class="snote">체험 기록 확인</span>' : '<nav class="snav" aria-label="체험"><a aria-current="page">일터 체험</a><a>면접 연습</a></nav>'}</div></header>`;
+const foot = (text, link) => `<footer class="foot"><div class="wrap"><span>${text}</span>${link ? `<a>${link}</a>` : ''}</div></footer>`;
+
+/* 흰 종이 한 장. 본인이 적은 값(이름, 까닭, 힘들 것 같은 점, 준비 사다리)에만 보라 줄과 「본인이 적음」을 단다. */
+const own = (value, name = '') => `<span class="own"><em>${name ? `${esc(name)}, ` : ''}본인이 적음</em>${esc(value)}</span>`;
+const serial = (line) => { const at = line.lastIndexOf(' '); return `${esc(line.slice(0, at))} <b>${esc(line.slice(at + 1))}</b>`; };
+function sheet(rich, { cut = 0 } = {}) {
+  const facts = rich.meta.map((m) => `<div class="f${m.self ? ' wide' : ''}"><dt>${esc(m.label)}</dt><dd>${m.self ? own(m.value) : esc(m.value)}</dd></div>`).join('');
+  const row = (r) => {
+    if (r.kind === 'text') return `<li>${esc(r.text)}</li>`;
+    if (r.kind === 'choice') return `<li class="kv"><span class="k">${esc(r.scene)}</span><span class="v">${esc(r.text)}${r.how ? `<small>${esc(r.how)}</small>` : ''}${r.reason ? own(r.reason, '까닭') : ''}</span></li>`;
+    return `<li class="kv"><span class="k">${esc(r.label)}</span><span class="v">${r.self ? own(r.value) : esc(r.value)}</span></li>`;
+  };
+  const secs = (cut ? rich.sections.slice(0, cut) : rich.sections).map((sec) => { const [, n, title] = sec.title.match(/^(\d+)\. (.*)$/); return `<section class="sec"><h4><b>${n}</b>${esc(title)}</h4><ul>${sec.rows.map(row).join('')}</ul></section>`; }).join('');
+  const tail = cut ? '' : `<div class="notice">${rich.notice.map((line) => `<p>${esc(line)}</p>`).join('')}</div><p class="serial">${serial(rich.serial)}</p>`;
+  return `<article class="sheet${cut ? ' cut' : ''}" aria-label="체험 기록"><p class="brand"><span class="logo-mark" aria-hidden="true"></span>SYNK PATH 일터 체험</p>${cut ? '<span class="tag">견본</span>' : ''}<h3>${esc(rich.heading)}</h3><p class="edition">${esc(rich.edition)}</p><dl class="facts">${facts}</dl>${secs}${tail}</article>`;
+}
+
+/* 장면 띠: 사진 아래에 번호, 이름, 분. 마친 하루에서는 하늘색 「마침」. */
+const film = (j, { done = false } = {}) => `<ol class="film" aria-label="장면">${j.scenes.map((sc, i) => `<li><span class="ph"><img src="${img(sc.photo)}" alt=""></span><span class="t"><b>${i + 1}</b>${esc(sc.title)}</span>${done ? `<span class="ok">${TICK}<span>마침</span></span>` : `<span class="m">${sc.minutes}분</span>`}</li>`).join('')}</ol>`;
+
+/* ── 1 일터 고르기: 고른 일터의 선배 사진이 무대, 자막처럼 첫마디, 여섯 일터 띠 ── */
+let picked = 'care-home';
+function screen1() {
+  const j = job(picked);
+  const line = j.firstLine || { who: '', text: '' };
+  const card = (x) => x.open
+    ? `<li><button type="button" aria-pressed="${x.id === picked}" data-id="${x.id}"><span class="ph"><img src="${img(x.poster)}" alt=""></span><span class="nm">${esc(x.name)}</span><span class="mt">${x.minutes}분</span></button></li>`
+    : `<li><div class="card"><span class="ph"><img src="${img(x.poster)}" alt=""></span><span class="nm">${esc(x.name)}</span><span class="mt">곧 열려요</span></div></li>`;
+  document.getElementById('page').innerHTML = `${phoneTop()}${sbar()}<main>
+<div class="wrap intro"><div><p class="kicker">PATH 일터 체험</p><h1 class="display"><span class="dim">가기 전에,</span> <span class="nb">일터의 하루를</span> <span class="nb">걸어 봐요</span></h1></div><p class="fine">일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p></div>
+<figure class="still" style="margin:0"><img src="${img(j.poster)}" alt="${esc(j.posterAlt)}"></figure>
+<div class="wrap stage-row">
+  <div class="caption"><span class="who">${esc(line.who)}</span><p class="line">${esc(line.text)}</p></div>
+  <div class="tl"><p class="tl-h">오늘 걸을 장면</p><ol class="tline" aria-label="장면">${j.scenes.map((sc, i) => `<li><b>${i + 1}</b><span class="t">${esc(sc.title)}</span><span class="m">${sc.minutes}분</span></li>`).join('')}</ol></div>
+  <div class="pick"><h2>${esc(j.title)}</h2><p class="meta">${j.minutes}분, 장면 ${j.sceneCount}개</p>
+    <div class="go"><button class="pill white" type="button" data-go="2">이 하루 시작하기 <em>${j.minutes}분</em></button></div>
+    <p class="summary">${esc(j.summary)}</p>
+    <p class="fine">맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p></div>
+</div>
+<div class="wrap"><div class="row-h"><h2>여섯 일터</h2><span>열린 곳 3, 곧 열려요 3</span></div><ul class="jobs6" id="jobs">${WD.jobs.map(card).join('')}</ul></div>
+<section class="wrap after" aria-label="끝나면 받는 것">
+  <div><h2>하루가 끝나면<br>기록 한 장을 받아요</h2>
+    <ul class="gets"><li>점수나 등급 없이 일어난 일만 적어요</li><li>PDF로 받거나 내 SYNK 계정에 남겨요</li><li>고용주용 확인 주소는 내가 켤 때만 열려요</li></ul>
+    <p class="route-h">체험 다음에 이어지는 길</p>
+    <ol class="route"><li class="now"><span>일터 체험</span></li><li><span>면접 연습</span></li><li><span>유학 앱 「내 길」</span></li></ol></div>
+  ${sheet(A.rich, { cut: 3 })}
+</section>
+</main>${foot('SYNK PATH 일터 체험. 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.', '면접 연습')}
+<div class="actbar"><button class="pill white wide" type="button" data-go="2">이 하루 시작하기 <em>${j.minutes}분</em></button></div>`;
+  document.querySelectorAll('#jobs button').forEach((b) => b.addEventListener('click', () => { picked = b.dataset.id; const y = scrollY; screen1(); scrollTo(0, y); }));
+}
+
+/* ── 2 맺음: 오늘 걸은 다섯 장면, 흰 종이, 유리 판 ── */
+function screen2() {
+  const j = job('care-home');
+  document.getElementById('page').innerHTML = `${phoneTop()}${sbar()}<main class="wrap done">
+<div class="done-h"><p class="kicker">${esc(j.title)}를 마쳤어요</p><h1 class="display"><span class="dim">오늘의 하루가</span><br>기록 한 장이 됐어요</h1><p class="lead">점수나 등급 없이, 체험에서 일어난 일만 적었어요. 지금은 이 기기에만 있어요.</p></div>
+<div class="walked"><h2>오늘 걸은 장면</h2><span>5개 모두 마침, 16분</span></div>
+${film(j, { done: true })}
+<div class="done-body">
+  ${sheet(A.rich)}
+  <aside class="panel" aria-label="이 기록으로 할 일">
+    <h2 class="keep">이 기록을 남길까요?</h2>
+    <button class="pill white wide keep" type="button" data-go="2a">내 계정에 남기기</button>
+    <p class="gain keep">남겨 두면 언제든 다시 받고, 원할 때만 고용주에게 보낼 확인 주소를 켤 수 있어요.</p>
+    <p class="fine keep">유학 앱으로 넘어가 로그인한 뒤 남겨요.</p>
+    <hr class="keep">
+    <button class="pill glass wide" type="button">PDF로 받기</button>
+    <button class="pill text wide" type="button">이 기기에서 지우기</button>
+    <hr>
+    <a class="next"><span><strong>요양보호사 면접 연습</strong><span>세 면접관 앞에서 지원 이유를 말해 봐요</span></span>${ARROW}</a>
+  </aside>
+</div>
+</main>${foot('SYNK PATH 일터 체험', '면접 연습')}
+<div class="actbar"><button class="pill white wide" type="button" data-go="2a">내 계정에 남기기</button><p class="fine">원할 때만 고용주에게 보낼 확인 주소를 켤 수 있어요</p></div>`;
+}
+
+/* ── 2a 처음 동의 · 2b 이미 남긴 기록 ── */
+function consentPage(keeping = false) {
+  return `<main class="app-wrap"><div class="consent">
+<form class="c-main" data-age="" onsubmit="return false">
+  <p class="kicker">${keeping ? '내 계정' : '처음 한 번만 물어요'}</p>
+  <h1 class="display">${keeping ? '일터 체험 기록 남기기' : '일터 체험 기록을<br><span class="nb">내 계정에</span> 남길까요?'}</h1>
+  ${keeping ? '' : `<dl class="c-table"><div><dt>남기는 것</dt><dd>기록 한 장<small>이름, 고른 것, 적은 글 포함</small></dd></div><div><dt>남는 곳</dt><dd>내 SYNK 계정</dd></div><div><dt>지워지는 때</dt><dd>내가 지울 때나 계정을 지울 때</dd></div><div><dt>고용주에게</dt><dd>SYNK가 먼저 보내지 않아요<small>확인 주소는 내가 켤 때만 열려요</small></dd></div></dl>
+  <div class="age"><p class="label" aria-hidden="true">나이</p>
+    <fieldset class="jelly"><legend>나이</legend><label><input type="radio" name="age" value="adult"><span>만 18세 이상</span></label><label><input type="radio" name="age" value="teen"><span>만 14~17세</span></label><label><input type="radio" name="age" value="child"><span>만 14세 미만</span></label></fieldset>
+    <label class="check age-teen"><input type="checkbox"><i></i><span>보호자가 이 기록을 계정에 남기는 데 동의했어요</span></label>
+    <p class="fine age-child">만 14세 미만은 계정에 남길 수 없어요. 체험 화면으로 돌아가 PDF로 받아 두세요.</p>
+  </div>
+  <div class="acts"><button class="pill white" type="button" data-go="3" disabled>동의하고 남기기</button><button class="pill text" type="button">남기지 않고 돌아가기</button></div>`}
+</form>
+<aside class="mini" aria-label="남길 기록"><span class="tag">남길 기록</span><h3>${esc(A.lines.heading)}</h3><dl><dt>이름</dt><dd>${own(A.record.name)}</dd><dt>체험한 날</dt><dd>${esc(A.record.issuedAt)}</dd><dt>기록 번호</dt><dd class="serial">${esc(A.record.serial)}</dd></dl><p class="note">지금은 이 기기에만 있어요. 남기면 유학 앱의 「일터 체험 기록」에서 다시 볼 수 있어요.</p></aside>
+</div></main>`;
+}
+function screen2a() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar(false)}${consentPage()}`;
+  const form = document.querySelector('.c-main');
+  const go = form.querySelector('.pill.white'), guardian = form.querySelector('.age-teen input');
+  form.addEventListener('change', () => { const age = form.querySelector('input[name=age]:checked')?.value || ''; form.dataset.age = age; go.disabled = !age || age === 'child' || (age === 'teen' && !guardian.checked); });
+}
+function screen2b() {
+  document.getElementById('page').innerHTML = `<div class="behind" aria-hidden="true">${phoneTop()}${appBar(false)}${consentPage(true)}</div><div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dup">
+<h2 id="dup"><span>이미 남긴 기록이에요.</span><span>새 기록으로 남길까요?</span></h2><p>같은 기록 번호로 남긴 기록이 있는데 내용이 달라요. 새로 남기면 새 번호가 붙고, 먼저 남긴 기록도 그대로 있어요.</p><p class="code">${esc(A.record.serial)}</p>
+<div class="acts"><button class="pill white wide" type="button" data-go="3">새 기록으로 남기기</button><button class="pill text wide" type="button" data-go="3">남긴 기록 보기</button></div></div></div>`;
+}
+
+/* ── 3 · 3a 일터 체험 기록: 기록마다 일터 사진 포스터, 고른 기록은 크게 ── */
+function posters(current) {
+  const card = (key) => { const r = WD.records[key], j = job(r.job); return `<li><button class="poster" type="button" aria-current="${key === current}" data-go="${key === 'A' ? '3' : '3a'}"><span class="ph"><img src="${img(j.poster)}" alt=""></span><span class="nm">${esc(j.title)}</span><span class="dt">체험 ${day(r.triedAt, false)}, 남김 ${day(r.keptAt, false)}</span>${r.share.on ? `<span class="state on"><i></i>${day(r.share.until, false)}까지 열림</span>` : '<span class="state"><i></i>확인 주소 꺼짐</span>'}</button></li>`; };
+  return `<ul class="posters" aria-label="남긴 기록">${card('A')}${card('B')}</ul><p class="limit">20장까지 남길 수 있어요.</p>`;
+}
+const keptHead = () => `<div class="kept-h"><div><p class="kicker">내 계정</p><h1 class="display">일터 체험 기록</h1></div><p class="fine">남긴 기록 2장</p></div>`;
+const rowActs = `<div class="row-acts"><button class="pill glass" type="button">PDF로 받기</button><button class="pill text" type="button">이 기록 지우기</button></div>`;
+function screen3() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-wrap">${keptHead()}${posters('A')}
+<div class="kept-body">
+  ${sheet(A.kept.rich)}
+  ${rowActs}
+  <aside class="kside">
+    <section class="share" aria-labelledby="sh"><div class="share-h"><h2 id="sh">확인 주소</h2><span class="state on"><i></i>${day(A.share.until, false)}까지 열림</span></div>
+      <p class="fine">지원서에 이 주소를 붙이면 고용주가 기록이 바뀌지 않았는지 확인할 수 있어요.</p>
+      <p class="url">${checkUrlHtml}</p>
+      <div class="acts"><button class="pill white" type="button">주소 복사</button><button class="pill glass" type="button">끄기</button></div>
+      <p class="fine" style="margin-top:12px">끄고 다시 켜면 새 주소가 만들어져요.</p></section>
+    <a class="link-row"><span><strong>일자리까지 남은 칸 보기</strong><span>요양보호사(E-7-2)가 되기까지 남은 준비를 이어서 봐요</span></span>${ARROW}</a>
+  </aside>
+</div></main>${phone ? tabbar('profile') : ''}`;
+}
+function screen3a() {
+  const days = [7, 30, 90];
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-wrap">${keptHead()}${posters('B')}
+<div class="kept-body">
+  <p class="sheet-label">고용주가 이 주소에서 보는 것</p>
+  ${sheet(B.kept.rich)}
+  ${rowActs}
+  <aside class="kside">
+    <form class="share setup" aria-labelledby="sh" onsubmit="return false"><div class="share-h"><h2 id="sh">확인 주소 켜기</h2><span class="state"><i></i>지금은 꺼짐</span></div>
+      <p class="fine">고용주는 이 주소에서 기록 한 장을 그대로 봐요. 본인이 적은 칸에는 「본인이 적음」이 붙어요.</p>
+      <dl class="sees"><div><dt>보이는 것</dt><dd>이름, 일터, 마친 장면, 한국어로 한 일, 고른 것과 까닭, 힘들 것 같은 점, 준비 사다리에 적은 값</dd></div><div><dt>안 보이는 것</dt><dd>연락처, 계정 이메일</dd></div></dl>
+      <p class="label" aria-hidden="true">열어 둘 기간</p>
+      <fieldset class="jelly"><legend>열어 둘 기간</legend>${days.map((n) => `<label><input type="radio" name="days" value="${n}"${n === 30 ? ' checked' : ''}><span>${n}일</span></label>`).join('')}</fieldset>
+      <p class="until" id="until">${day(B.share.wouldUntil[30])}까지 열려요</p>
+      <label class="check"><input type="checkbox"><i></i><span>만 18세 이상이에요</span></label>
+      <div class="acts"><button class="pill white" type="button" data-go="3" disabled>주소 만들기</button><button class="pill text" type="button" data-go="3">닫기</button></div>
+    </form>
+  </aside>
+</div></main>${phone ? tabbar('profile') : ''}`;
+  document.querySelectorAll('input[name=days]').forEach((input) => input.addEventListener('change', () => { document.getElementById('until').textContent = `${day(B.share.wouldUntil[input.value])}까지 열려요`; }));
+  const adult = document.querySelector('.share .check input'); adult.addEventListener('change', () => { document.querySelector('.share .pill.white').disabled = !adult.checked; });
+}
+
+/* ── 4 고용주 확인: 무대 위 머리 문장, 흰 종이, 유리 판 둘 ── */
+function screen4() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${sbar(true)}<main class="wrap">
+<header class="check-h"><h1 class="display"><span class="dim">이 기록은 <span class="nb">${day(A.keptAt)}</span> SYNK 계정에 남긴 뒤로</span> <span>바뀌지 않았습니다.</span></h1><p class="open-line"><i aria-hidden="true"></i>이 주소는 ${day(A.share.until, false)}까지 열립니다.</p></header>
+<div class="check-body">
+  ${sheet(A.kept.rich)}
+  <aside class="cside">
+    <div class="gbox"><div class="legend">${own('이렇게 표시한 칸')}<p>기록 주인이 직접 쓴 글이에요. 표시가 없는 문장은 SYNK가 체험에 맞춰 미리 써 둔 문장이에요.</p></div>
+    <div class="yes"><h2>SYNK가 확인하는 것</h2><ul>${CHECKS.does.map((l) => `<li>${TICK}<span>${esc(l)}</span></li>`).join('')}</ul></div>
+    <div class="no"><h2>SYNK가 확인하지 않는 것</h2><ul>${CHECKS.doesNot.map((l) => `<li><span>${esc(l)}</span></li>`).join('')}</ul></div>
+    <div class="note"><p class="review">${esc(A.reviewNote)}</p></div></div>
+  </aside>
+</div>
+</main>${foot('SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요. 이 쪽은 기록 주인이 켠 기간에만 열려요.', '일터 체험 보기')}`;
+}
+function screen4x() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${sbar(true)}<main class="wrap gone"><h1 class="display"><span class="nb">이 주소로 볼 수 있는</span> <span class="nb">기록이 없어요.</span></h1><p>기록을 보낸 분께 주소를 다시 받아 보세요.</p><a class="pill glass">SYNK PATH 일터 체험 보기</a></main>${foot('SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요.', '')}`;
+}
+
+({ '1': screen1, '2': screen2, '2a': screen2a, '2b': screen2b, '3': screen3, '3a': screen3a, '4': screen4, '4x': screen4x })[s]();
+</script>
+</body>
+</html>

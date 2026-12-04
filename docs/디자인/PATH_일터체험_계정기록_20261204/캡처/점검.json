@@ -1,0 +1,614 @@
+{
+ "가-1-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 2731,
+  "errors": []
+ },
+ "가-2-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 2419,
+  "errors": []
+ },
+ "가-2a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 1440,
+  "errors": []
+ },
+ "가-2b-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "가-3-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3178,
+  "errors": []
+ },
+ "가-3a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3902,
+  "errors": []
+ },
+ "가-4-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 2900,
+  "errors": []
+ },
+ "가-4x-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "Inter Tight 600 900"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "가-1-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400"
+  ],
+  "height": 2101,
+  "errors": []
+ },
+ "가-2-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400"
+  ],
+  "height": 1757,
+  "errors": []
+ },
+ "가-2a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "가-2b-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "가-3-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2429,
+  "errors": []
+ },
+ "가-3a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400",
+   "SUIT Variable 100 900",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3114,
+  "errors": []
+ },
+ "가-4-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900",
+   "PATH Sans Rest 100 900",
+   "DM Mono 400"
+  ],
+  "height": 2138,
+  "errors": []
+ },
+ "가-4x-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "PATH Sans UI 100 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "나-1-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2634,
+  "errors": []
+ },
+ "나-2-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 2967,
+  "errors": []
+ },
+ "나-2a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 1222,
+  "errors": []
+ },
+ "나-2b-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "나-3-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 3309,
+  "errors": []
+ },
+ "나-3a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 4247,
+  "errors": []
+ },
+ "나-4-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 3177,
+  "errors": []
+ },
+ "나-4x-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "나-1-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 1484,
+  "errors": []
+ },
+ "나-2-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 2202,
+  "errors": []
+ },
+ "나-2a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "나-2b-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "나-3-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 2437,
+  "errors": []
+ },
+ "나-3a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 3390,
+  "errors": []
+ },
+ "나-4-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900",
+   "DM Mono Web 400 600"
+  ],
+  "height": 2130,
+  "errors": []
+ },
+ "나-4x-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "다-1-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2604,
+  "errors": []
+ },
+ "다-2-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3166,
+  "errors": []
+ },
+ "다-2a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 1282,
+  "errors": []
+ },
+ "다-2b-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "다-3-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3341,
+  "errors": []
+ },
+ "다-3a-390.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 4376,
+  "errors": []
+ },
+ "다-4-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3315,
+  "errors": []
+ },
+ "다-4x-390.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 844,
+  "errors": []
+ },
+ "다-1-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 1971,
+  "errors": []
+ },
+ "다-2-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2571,
+  "errors": []
+ },
+ "다-2a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "나이"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "다-2b-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ },
+ "다-3-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2621,
+  "errors": []
+ },
+ "다-3a-1440.png": {
+  "overflowX": 0,
+  "cut": [
+   "열어 둘 기간"
+  ],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 3431,
+  "errors": []
+ },
+ "다-4-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 500",
+   "Inter Tight 600 900"
+  ],
+  "height": 2308,
+  "errors": []
+ },
+ "다-4x-1440.png": {
+  "overflowX": 0,
+  "cut": [],
+  "fonts": [
+   "SUIT Variable 100 900",
+   "Inter Tight 300 400",
+   "Inter Tight 600 900"
+  ],
+  "height": 900,
+  "errors": []
+ }
+}

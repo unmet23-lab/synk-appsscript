@@ -12,7 +12,7 @@ const INTERVIEW_PUBLIC=['index.html','style.css','room.mjs','app.mjs','dialogue.
 // 일터 체험(workday): code files are named one by one. A job's data is found by following the
 // catalogue: jobs/index.json -> job.json and manifest.json -> the photographs, name audio and films they
 // name. Folders are never listed, so a job's production/ working folder cannot become public.
-export const WORKDAY_PUBLIC=Object.freeze(['index.html','hub.mjs','play.html','play.mjs','closing-steps.mjs','workday.css','jobs/index.json',...['job-schema.mjs','session.mjs','record.mjs','record-sheet.mjs','pdf.mjs','place-stage.mjs','hud.mjs','comfort.mjs'].map(n=>'engine/'+n)].map(n=>'workday/'+n));
+export const WORKDAY_PUBLIC=Object.freeze(['index.html','hub.mjs','play.html','play.mjs','closing-steps.mjs','workday.css','jobs/index.json',...['job-schema.mjs','session.mjs','record.mjs','record-words.mjs','record-sheet.mjs','pdf.mjs','place-stage.mjs','hud.mjs','comfort.mjs'].map(n=>'engine/'+n)].map(n=>'workday/'+n));
 export async function workdayJobFiles(root=ROOT){
   const out=[],jobs=path.join(root,'workday','jobs'),json=async file=>JSON.parse(await readFile(file,'utf8'));
   let index;try{index=await json(path.join(jobs,'index.json'));}catch{return out;}

@@ -1,0 +1,489 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>시안 나 확인서</title>
+<!-- 시안 나: 발급처가 가진 원본을 보여 주는 확인 화면처럼, 문서 한 장이 주인공이고 옆에 무엇을 확인했는지 적는다.
+     흰 바탕, 유학 앱의 글꼴과 먹색(experiences/path-app/styles.css), 모서리 8px 네모 단추, 칸 이름이 왼쪽인 표. 초록은 SYNK가 확인한 것과 열린 주소에만 쓴다. -->
+<link rel="stylesheet" href="공통.css">
+<style>
+:root{
+  --ink:#0b0c0e;--ink-2:#3a3f45;--gray:#62686f;--gray-2:#8f959b;--line:#e5e8eb;--line-2:#d2d7dc;--soft:#f4f5f7;
+  --ok:#2f6b46;--ok-wash:#eef5f0;--ok-line:#cfe3d6;
+  --font:'Inter Tight','SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mono:'DM Mono Web',ui-monospace,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{background:#fff;-webkit-text-size-adjust:100%}
+body{margin:0;background:#fff;color:var(--ink);font-family:var(--font);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+img{display:block;max-width:100%}
+button,input{font:inherit;color:inherit}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
+.wrap{width:min(1200px,calc(100% - 64px));margin:0 auto}
+.eyebrow{margin:0 0 12px;font-size:14px;font-weight:600;color:var(--gray)}
+.nb{white-space:nowrap}
+.h1{margin:0;font-size:clamp(30px,2.9vw,42px);line-height:1.22;font-weight:700;letter-spacing:-.03em;text-wrap:balance}
+.h1 span:not(.nb){display:block}
+.lead{margin:14px 0 0;max-width:36em;font-size:17px;line-height:1.65;color:var(--ink-2)}
+.label{margin:0 0 12px;font-size:13.5px;font-weight:600;color:var(--gray)}
+.fine{margin:0;font-size:13.5px;line-height:1.6;color:var(--gray)}
+.tag{display:inline-flex;align-items:center;height:24px;padding:0 9px;border-radius:999px;background:var(--soft);color:var(--ink-2);font-size:12px;font-weight:650;white-space:nowrap}
+.phone-status{--ps-ink:var(--ink)}
+
+/* 단추: 결정은 먹 네모 하나, 나머지는 흰 테두리와 글 단추 */
+.b{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;border:1px solid var(--line-2);border-radius:8px;background:#fff;color:var(--ink);font-size:16px;font-weight:650;letter-spacing:-.01em;white-space:nowrap;cursor:pointer}
+.b.ink{border-color:var(--ink);background:var(--ink);color:#fff;font-weight:700}
+.b.ink:disabled{border-color:var(--line);background:var(--soft);color:var(--gray-2);cursor:default}
+.b.text{min-height:44px;padding:0 12px;border-color:transparent;background:transparent;color:var(--gray);font-weight:600}
+.b.wide{width:100%}
+.b em{font:500 15px 'Inter Tight',sans-serif;font-style:normal;opacity:.7}
+.b svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* 고르기: 회색 홈 안에서 흰 젤리 알약 하나가 옮겨 간다 */
+.jelly{position:relative;display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:4px;margin:0;padding:4px;border:0;border-radius:999px;background:var(--soft)}
+.jelly legend{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+.jelly label{position:relative;display:block;cursor:pointer}
+.jelly input{position:absolute;inset:0;z-index:1;width:100%;height:100%;margin:0;opacity:0;cursor:pointer}
+.jelly span{display:flex;align-items:center;justify-content:center;height:44px;padding:0 8px;border-radius:999px;font-size:15px;font-weight:600;color:var(--gray);white-space:nowrap}
+.jelly input:checked+span{background:#fff;color:var(--ink);font-weight:700;box-shadow:0 1px 3px rgba(11,12,14,.14),0 0 0 .5px rgba(11,12,14,.04)}
+.jelly input:focus-visible+span{outline:2px solid var(--ink);outline-offset:2px}
+.check{position:relative;display:flex;align-items:flex-start;gap:12px;padding:14px 16px;border:1px solid var(--line);border-radius:8px;font-size:15.5px;font-weight:600;line-height:1.5;cursor:pointer}
+.check input{position:absolute;opacity:0;pointer-events:none}
+.check i{flex:none;position:relative;width:20px;height:20px;margin-top:1px;border:1.5px solid var(--line-2);border-radius:5px;background:#fff}
+.check input:checked+i{border-color:var(--ink);background:var(--ink)}
+.check input:checked+i::after{content:"";position:absolute;left:4.5px;top:4.5px;width:8px;height:4.5px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+
+/* 일터 체험 머리 막대: 유학 앱의 PATH 표와 같은 결 */
+.wbar{position:sticky;top:0;z-index:30;background:rgba(255,255,255,.94);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px);border-bottom:1px solid var(--line)}
+.wbar-in{display:flex;align-items:center;gap:16px;height:64px}
+.wlogo{display:flex;align-items:center;gap:10px;font:600 17px/1 'Inter Tight',sans-serif;letter-spacing:.2em;white-space:nowrap}
+.wlogo small{margin-left:4px;padding-left:14px;border-left:1px solid var(--line-2);font:650 15px/1 var(--font);letter-spacing:-.01em;color:var(--ink-2)}
+.wnav{display:flex;gap:4px;margin-left:auto}
+.wnav a{display:flex;align-items:center;height:40px;padding:0 14px;border-radius:999px;font-size:15px;font-weight:600;color:var(--gray);white-space:nowrap}
+.wnav a[aria-current=page]{background:var(--soft);color:var(--ink)}
+.wnote{margin-left:auto;font-size:14px;font-weight:600;color:var(--ink-2)}
+.foot{margin-top:96px;border-top:1px solid var(--line)}
+.foot .wrap{display:flex;justify-content:space-between;gap:16px;padding:26px 0 40px;font-size:14px;color:var(--gray)}
+.foot a{font-weight:650;color:var(--ink-2)}
+
+/* ── 문서 한 장: 칸 이름이 왼쪽, 본인이 적은 값은 회색 칸에 「본인이 적음」 ── */
+.doc{position:relative;padding:40px 44px 36px;border:1px solid var(--line);border-radius:10px;background:#fff;box-shadow:0 1px 2px rgba(11,12,14,.04),0 18px 40px rgba(11,12,14,.06);font-size:15px;line-height:1.6}
+.doc p{margin:0}
+.doc-top{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-bottom:22px}
+.doc-brand{display:flex;align-items:center;gap:9px;font-size:13px;font-weight:650;color:var(--ink-2)}
+.doc-brand .logo-mark{width:10px;height:16px;border-width:1.3px}
+.doc-brand .logo-mark::before{top:2px;width:4px;height:1.3px;margin-left:-2px}
+.doc h3{margin:0;font-size:24px;line-height:1.3;font-weight:700;letter-spacing:-.025em}
+.doc-edition{margin-top:4px!important;font-size:14px;color:var(--gray)}
+.facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));margin:22px 0 6px;border-top:2px solid var(--ink)}
+.facts>div{display:grid;grid-template-columns:104px minmax(0,1fr);align-items:baseline;gap:12px;padding:11px 0;border-bottom:1px solid var(--line)}
+.facts>div.wide{grid-column:1/-1;align-items:center}
+.facts>div:nth-child(2n+1):not(.wide){padding-right:20px}
+.facts dt{font-size:13.5px;font-weight:600;color:var(--gray)}
+.facts dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums}
+.sec{padding:18px 0 4px}
+.sec h4{display:flex;align-items:baseline;gap:10px;margin:0 0 6px;font-size:15px;font-weight:700;letter-spacing:-.015em}
+.sec h4 b{font:600 13px 'Inter Tight',sans-serif;color:var(--gray-2)}
+.sec ul{margin:0;padding:0 0 0 22px;list-style:none}
+.sec li{padding:7px 0;border-bottom:1px solid #eef0f2;color:var(--ink)}
+.sec li:last-child{border-bottom:0}
+.sec li.kv{display:grid;grid-template-columns:132px minmax(0,1fr);gap:4px 16px;align-items:baseline}
+.sec .k{font-size:13.5px;font-weight:600;color:var(--gray);text-wrap:balance}
+.sec .v small{margin-left:8px;font-size:13px;color:var(--gray)}
+.field{display:block;margin:6px 0 2px;padding:8px 12px 9px;border-radius:6px;background:var(--soft);font-weight:600;color:var(--ink)}
+.field em{display:block;margin-bottom:1px;font-size:11.5px;font-style:normal;font-weight:650;line-height:1.4;color:var(--gray)}
+.facts .field{margin:0}
+.doc-notice{display:grid;gap:4px;margin-top:20px;padding-top:16px;border-top:1px solid var(--line);font-size:12.5px;line-height:1.65;color:var(--gray)}
+.doc-serial{margin-top:10px!important;font-size:12.5px;color:var(--gray)}
+.doc-serial code,.mono{font:500 12.5px var(--mono);letter-spacing:0;color:var(--ink-2)}
+.doc-more{margin:20px 0 0;padding-top:14px;border-top:1px solid var(--line);font-size:13px;line-height:1.6;color:var(--gray)}
+
+/* ── 1 일터 고르기 ── */
+.choose{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,456px);grid-template-areas:"head side" "main side";grid-template-rows:auto 1fr;gap:0 72px;align-items:start;padding-top:56px}
+.choose-head{grid-area:head}
+.choose-main{grid-area:main;min-width:0}
+.choose-side{grid-area:side;position:sticky;top:96px}
+/* 옆 칸의 좁은 견본 문서는 칸 이름 표를 한 줄씩 */
+.choose-side .facts{grid-template-columns:1fr}
+.choose-side .facts>div{grid-template-columns:88px minmax(0,1fr);padding-right:0!important}
+.choose-side .sec li.kv{grid-template-columns:76px minmax(0,1fr);gap:4px 12px}
+.choose-side .doc{padding:30px 28px 24px}
+.list-h{display:flex;align-items:baseline;justify-content:space-between;margin:40px 0 12px}
+.list-h h2{margin:0;font-size:15px;font-weight:700}
+.list-h span{font-size:13.5px;color:var(--gray)}
+.jobs{display:grid;gap:0;margin:0;padding:0;list-style:none;border-top:1px solid var(--line)}
+.jrow{display:grid;grid-template-columns:104px minmax(0,1fr) auto;align-items:center;gap:4px 20px;width:100%;padding:16px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;background:transparent;text-align:left;cursor:pointer}
+.jrow img{width:104px;height:78px;border-radius:6px;object-fit:cover;object-position:50% 22%}
+.jrow .nm{display:block;font-size:18px;line-height:1.35;font-weight:700;letter-spacing:-.02em}
+.jrow .sm{display:block;margin-top:2px;font-size:14.5px;line-height:1.5;color:var(--gray)}
+.jrow .mt{font-size:14px;font-weight:500;color:var(--ink-2);white-space:nowrap}
+.jobs li.on .jrow{border-bottom-color:transparent}
+.jday{display:none;padding:0 0 22px 124px;border-bottom:1px solid var(--line)}
+.jobs li.on .jday{display:block}
+.scenes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:0;margin:0 0 18px;padding:14px 0 0;border-top:1px solid var(--line);list-style:none;counter-reset:sc}
+.scenes li{padding:0 12px;border-left:1px solid var(--line);font-size:14px;line-height:1.4;font-weight:650;counter-increment:sc}
+.scenes li:first-child{padding-left:0;border-left:0}
+.scenes li::before{content:counter(sc);display:block;margin-bottom:4px;font:600 12px 'Inter Tight',sans-serif;color:var(--gray-2)}
+.scenes li span{display:block;margin-top:3px;font-size:12.5px;font-weight:500;color:var(--gray)}
+.jact{display:flex;align-items:center;gap:16px}
+.jact .fine{max-width:22em}
+.soon .jrow{grid-template-columns:48px minmax(0,1fr) auto;padding:10px 0;cursor:default}
+.soon .jrow img{width:48px;height:36px;border-radius:4px;filter:grayscale(1);opacity:.55}
+.soon .nm{font-size:16px;color:var(--ink-2)}
+.soon .mt{color:var(--gray)}
+.route{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:0;padding:0;list-style:none}
+.route li{padding-top:12px;border-top:3px solid var(--line)}
+.route li.now{border-top-color:var(--ink)}
+.route b{display:block;font:600 12.5px 'Inter Tight',sans-serif;color:var(--gray-2)}
+.route strong{display:block;margin-top:2px;font-size:15.5px;font-weight:700}
+.route span{display:block;margin-top:2px;font-size:13.5px;line-height:1.5;color:var(--gray)}
+.side-h{display:flex;align-items:center;gap:8px;margin:0 0 12px;font-size:14px;font-weight:650;color:var(--ink-2)}
+.gets{display:grid;gap:8px;margin:18px 0 0;padding:0;list-style:none}
+.gets li{position:relative;padding-left:24px;font-size:15px;font-weight:600;color:var(--ink-2)}
+.gets li::before{content:"";position:absolute;left:3px;top:8px;width:10px;height:5px;border-left:2px solid var(--ink-2);border-bottom:2px solid var(--ink-2);transform:rotate(-45deg)}
+.actbar{display:none}
+
+/* ── 2 맺음 ── */
+.steps{display:flex;flex-wrap:wrap;align-items:center;gap:8px 14px;margin:0 0 28px;padding:0;list-style:none;font-size:14px;font-weight:600;color:var(--gray)}
+.steps li{display:flex;align-items:center;gap:7px}
+.steps li+li::before{content:"";width:18px;height:1px;margin-right:7px;background:var(--line-2)}
+.steps li.done i{position:relative;width:12px;height:12px}
+.steps li.done i::after{content:"";position:absolute;left:1px;top:2px;width:9px;height:5px;border-left:2px solid var(--gray);border-bottom:2px solid var(--gray);transform:rotate(-45deg)}
+.steps li.now{color:var(--ink);font-weight:700}
+.steps li.now i{width:8px;height:8px;border-radius:2px;background:var(--ink)}
+.made{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,380px);gap:40px 64px;align-items:start;padding-top:48px}
+.made .head{grid-column:1/-1}
+.panel{position:sticky;top:96px;display:grid;gap:12px;padding:24px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.panel h2{margin:0 0 2px;font-size:17px;font-weight:700}
+.panel .gain{margin:0;font-size:15px;line-height:1.6;color:var(--ink-2)}
+.panel hr{width:100%;height:1px;margin:6px 0;border:0;background:var(--line)}
+.next{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:4px 0}
+.next strong{display:block;font-size:15.5px;font-weight:700}
+.next span{display:block;font-size:13.5px;color:var(--gray)}
+.next svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── 유학 앱 쪽 ── */
+.app-wrap{width:min(1200px,calc(100% - 64px));margin:0 auto;padding:48px 0 96px}
+.consent{display:grid;grid-template-columns:minmax(0,640px) minmax(0,360px);justify-content:space-between;gap:40px 64px;align-items:start}
+.table{display:grid;grid-template-columns:132px minmax(0,1fr);margin:28px 0 0;border-top:2px solid var(--ink)}
+.table dt,.table dd{margin:0;padding:15px 16px;border-bottom:1px solid var(--line)}
+.table dt{background:var(--soft);font-size:14.5px;font-weight:650;color:var(--ink-2)}
+.table dd{font-size:15.5px;font-weight:600}
+.table dd small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--gray)}
+.age-block{margin-top:28px}
+.age-block .check{margin-top:12px}
+.age-teen,.age-child{display:none!important}
+form[data-age=teen] .age-teen{display:flex!important}
+form[data-age=child] .age-child{display:block!important}
+.age-child{margin:12px 0 0;padding:14px 16px;border-radius:8px;background:var(--soft);font-size:15px;color:var(--ink-2)}
+.acts{display:flex;flex-wrap:wrap;align-items:center;gap:10px;margin-top:28px}
+.keep-card{padding:22px;border:1px solid var(--line);border-radius:12px}
+.keep-card h3{margin:6px 0 0;font-size:18px;line-height:1.35;font-weight:700}
+.keep-card dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:6px 14px;margin:14px 0 0;font-size:14px}
+.keep-card dt{color:var(--gray);font-weight:600}
+.keep-card dd{margin:0;font-weight:600}
+.keep-card .fine{margin-top:14px}
+.behind{height:100vh;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:rgba(11,12,14,.44)}
+.dialog{width:min(480px,100%);padding:28px;border-radius:12px;background:#fff;box-shadow:0 24px 60px rgba(0,0,0,.24)}
+.dialog h2{margin:0;font-size:22px;line-height:1.35;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.dialog p{margin:10px 0 0;font-size:15.5px;line-height:1.6;color:var(--ink-2)}
+.dialog .code{margin-top:14px;padding:11px 14px;border-radius:8px;background:var(--soft)}
+.dialog .acts{display:grid;gap:4px;margin-top:22px}
+
+/* 3 · 3a 기록 쪽: 왼쪽 목록, 오른쪽 고른 기록 */
+.kept-h{display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:12px 24px;margin-bottom:28px}
+.split{display:grid;grid-template-columns:minmax(0,340px) minmax(0,1fr);gap:32px 48px;align-items:start}
+.klist{display:grid;gap:10px;margin:0;padding:0;list-style:none}
+.krow{display:grid;grid-template-columns:64px minmax(0,1fr);gap:4px 14px;width:100%;padding:12px;border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--line);text-align:left;cursor:pointer}
+.krow img{grid-row:1/span 3;width:64px;height:64px;border-radius:8px;object-fit:cover;object-position:50% 25%}
+.krow .nm{font-size:16px;font-weight:700;line-height:1.35}
+.krow .dt{font-size:13px;color:var(--gray);font-variant-numeric:tabular-nums}
+.krow[aria-current=true]{box-shadow:inset 0 0 0 1.5px var(--ink)}
+.st{display:inline-flex;align-items:center;gap:6px;font-size:13px;font-weight:650;color:var(--gray)}
+.st.on{color:var(--ok)}
+.st.on::before{content:"";width:9px;height:5px;margin:-3px 1px 0 1px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.klimit{margin:14px 2px 0;font-size:13px;color:var(--gray)}
+.detail{display:grid;gap:20px;min-width:0}
+.share{display:grid;gap:12px;padding:22px 24px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.share-h{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 16px}
+.share-h h2{margin:0;font-size:18px;font-weight:700}
+.share p{margin:0}
+.urlrow{display:flex;gap:8px}
+.url{flex:1 1 auto;display:block;min-width:0;min-height:52px;padding:15px 14px;border-radius:8px;background:var(--soft);font:500 14px/1.55 var(--mono);color:var(--ink);overflow-wrap:anywhere}
+.share .b{flex:none}
+.share.on{border-color:var(--ok-line)}
+.sees{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.sees div{padding:14px 16px;border-radius:8px;background:var(--soft);font-size:14px;line-height:1.55;color:var(--ink-2)}
+.sees b{display:block;margin-bottom:4px;font-size:13px;font-weight:650;color:var(--ink)}
+.until{font-size:14.5px;font-weight:650;color:var(--ink-2)}
+.doc-label{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:0 0 -8px;font-size:14px;font-weight:650;color:var(--ink-2)}
+.row-acts{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.path-link{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 18px;border-radius:12px;background:var(--soft)}
+.path-link strong{display:block;font-size:15px;font-weight:700}
+.path-link span{display:block;font-size:13.5px;color:var(--gray)}
+.path-link svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+
+/* ── 4 고용주 확인 ── */
+.band{border-bottom:1px solid var(--ok-line);background:var(--ok-wash)}
+.band .wrap{display:grid;grid-template-columns:auto minmax(0,1fr);gap:4px 16px;padding:28px 0}
+.band-mark{grid-row:1/span 2;position:relative;width:36px;height:36px;border-radius:8px;background:var(--ok)}
+.band-mark::after{content:"";position:absolute;left:11px;top:11px;width:14px;height:7px;border-left:2.5px solid #fff;border-bottom:2.5px solid #fff;transform:rotate(-45deg)}
+.band h1{margin:0;font-size:clamp(19px,1.7vw,23px);line-height:1.45;font-weight:700;letter-spacing:-.02em;text-wrap:balance}
+.band p{margin:0;font-size:15.5px;font-weight:650;color:var(--ok)}
+.check-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,360px);gap:32px 56px;align-items:start;padding-top:40px}
+.aside{position:sticky;top:96px;display:grid;gap:14px}
+.box{padding:20px 22px;border:1px solid var(--line);border-radius:12px}
+.box h2{margin:0 0 10px;font-size:15.5px;font-weight:700}
+.box ul{display:grid;gap:7px;margin:0;padding:0;list-style:none}
+.box li{position:relative;padding-left:24px;font-size:14.5px;line-height:1.55;color:var(--ink-2)}
+.box.yes{border-color:var(--ok-line)}
+.box.yes h2{color:var(--ok)}
+.box.yes li{color:var(--ink);font-weight:600}
+.box.yes li::before{content:"";position:absolute;left:3px;top:7px;width:10px;height:5px;border-left:2px solid var(--ok);border-bottom:2px solid var(--ok);transform:rotate(-45deg)}
+.box.no li::before{content:"";position:absolute;left:3px;top:11px;width:10px;height:1.5px;background:var(--gray-2)}
+.legend{display:grid;gap:8px;font-size:14px;line-height:1.6;color:var(--ink-2)}
+.legend .field{margin:0;max-width:max-content}
+.review{margin:0;font-size:13.5px;line-height:1.6;color:var(--gray)}
+.gone{display:grid;justify-items:center;gap:12px;padding:120px 0 140px;text-align:center}
+/* 닫힌 주소: 쪽이 짧아도 아래 줄이 화면 끝에 붙게 */
+html[data-s="4x"] #page{display:flex;flex-direction:column;min-height:100vh}
+html[data-s="4x"] #page>main{flex:1 0 auto;align-content:center}
+.gone h1{margin:0;font-size:clamp(24px,2.4vw,32px);line-height:1.35;font-weight:700;letter-spacing:-.025em}
+.gone p{margin:0;font-size:16px;color:var(--ink-2)}
+.gone .b{margin-top:20px}
+
+@media (max-width:1000px){
+  .choose,.made,.check-grid,.consent,.split{grid-template-columns:1fr}
+  .choose{grid-template-areas:"head" "side" "main";grid-template-rows:auto}
+  .choose-side,.panel,.aside{position:static}
+}
+@media (max-width:767px){
+  .wrap,.app-wrap{width:calc(100% - 40px)}
+  .wbar-in{height:56px;gap:10px}
+  .wlogo{gap:9px;font-size:15px;letter-spacing:.18em}
+  .wlogo .logo-mark{width:12px;height:19px}
+  .wlogo small{margin-left:2px;padding-left:10px;font-size:14px}
+  .wnav a{height:36px;padding:0 10px;font-size:14px}
+  .wnav a[aria-current=page]{display:none}
+  .wnote{font-size:13px}
+  .h1{font-size:28px}
+  .lead{font-size:16px}
+  .choose{padding-top:28px;gap:0}
+  .choose-side{order:-1;margin-top:28px}
+  .choose-head{order:-2}
+  .list-h{margin-top:32px}
+  .jrow{grid-template-columns:72px minmax(0,1fr);padding:14px 0}
+  .jrow img{width:72px;height:54px}
+  .jrow .mt{grid-column:2;font-size:13px}
+  .jrow .sm{font-size:14px}
+  .soon .jrow{grid-template-columns:44px minmax(0,1fr) auto}
+  .soon .jrow img{width:44px;height:33px}
+  .soon .mt{grid-column:auto}
+  .jday{padding:0 0 16px}
+  .scenes{grid-template-columns:1fr;gap:0;margin-bottom:12px;padding-top:2px}
+  .scenes li{display:grid;grid-template-columns:20px minmax(0,1fr) auto;align-items:baseline;gap:8px;padding:9px 0;border-left:0;border-top:1px solid var(--line);font-size:14px}
+  .scenes li:first-child{border-top:0}
+  .scenes li::before{margin:0}
+  .scenes li span{margin:0;font-size:13px}
+  .jact .b{display:none}
+  .route{grid-template-columns:1fr;gap:14px}
+  .doc{padding:24px 18px 22px;font-size:14.5px}
+  .doc h3{font-size:21px}
+  .facts{grid-template-columns:1fr}
+  .facts>div{grid-template-columns:96px minmax(0,1fr)}
+  .facts>div:nth-child(2n+1):not(.wide){padding-right:0}
+  .sec ul{padding-left:0}
+  .sec li.kv{grid-template-columns:1fr;gap:0}
+  .actbar{position:sticky;bottom:0;z-index:20;display:grid;gap:8px;padding:12px 20px 22px;background:rgba(255,255,255,.96);-webkit-backdrop-filter:blur(12px);backdrop-filter:blur(12px);border-top:1px solid var(--line)}
+  .actbar .fine{text-align:center}
+  .made{padding-top:28px;gap:24px}
+  .panel{padding:20px 18px}
+  .panel .keep-only{display:none}
+  .app-wrap{padding:28px 0 64px}
+  .table{grid-template-columns:1fr}
+  .table dt{padding:12px 14px 2px;border-bottom:0;background:none;font-size:13.5px;color:var(--gray)}
+  .table dd{padding:2px 14px 13px}
+  .acts{flex-direction:column;align-items:stretch}
+  .scrim{align-items:end;padding:0}
+  .dialog{width:100%;padding:26px 20px 24px;border-radius:18px 18px 0 0}
+  .kept-h{margin-bottom:20px}
+  .split{gap:24px}
+  .urlrow{flex-direction:column}
+  .url{min-height:48px;padding:12px 14px;font-size:13px}
+  .sees{grid-template-columns:1fr}
+  .band .wrap{padding:22px 0}
+  .band-mark{width:30px;height:30px}
+  .band-mark::after{left:8.5px;top:8.5px;width:12px;height:6px}
+  .check-grid{padding-top:24px}
+  .foot .wrap{flex-direction:column;gap:6px}
+  .gone{padding:80px 0 96px}
+}
+</style>
+</head>
+<body>
+<div id="page"></div>
+<script src="data.js"></script>
+<script src="공통.js"></script>
+<script>
+const { WD, s, phone, esc, day, job, img, A, B, checkUrl, checkUrlHtml, statusBar, tabbar, appBar, CHECKS } = K;
+const phoneTop = () => (phone ? statusBar() : '');
+const ARROW = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10h11.5M11 5.5 15.5 10 11 14.5"/></svg>';
+const care = job('care-home');
+
+const wbar = (employer = false) => `<header class="wbar"><div class="wrap wbar-in"><a class="wlogo" aria-label="SYNK PATH"><span class="logo-mark" aria-hidden="true"></span>PATH<small>일터 체험</small></a>${employer ? '<span class="wnote">체험 기록 확인</span>' : '<nav class="wnav" aria-label="체험"><a aria-current="page">일터 체험</a><a>면접 연습</a></nav>'}</div></header>`;
+const foot = (text, link) => `<footer class="foot"><div class="wrap"><span>${text}</span>${link ? `<a>${link}</a>` : ''}</div></footer>`;
+
+/* 문서 한 장. 본인이 적은 값(이름, 까닭, 힘들 점, 사다리 값)은 회색 칸에 「본인이 적음」을 단다. */
+const field = (value, name = '') => `<span class="field"><em>${name ? `${esc(name)}, ` : ''}본인이 적음</em>${esc(value)}</span>`;
+const serial = (line) => { const at = line.lastIndexOf(' '); return `${esc(line.slice(0, at))} <code>${esc(line.slice(at + 1))}</code>`; };
+function doc(rich, { cut = 0 } = {}) {
+  const facts = rich.meta.map((m) => `<div${m.self ? ' class="wide"' : ''}><dt>${esc(m.label)}</dt><dd>${m.self ? field(m.value) : esc(m.value)}</dd></div>`).join('');
+  const row = (r) => {
+    if (r.kind === 'text') return `<li>${esc(r.text)}</li>`;
+    if (r.kind === 'choice') return `<li class="kv"><span class="k">${esc(r.scene)}</span><span class="v">${esc(r.text)}${r.how ? `<small>${esc(r.how)}</small>` : ''}${r.reason ? field(r.reason, '까닭') : ''}</span></li>`;
+    return `<li class="kv"><span class="k">${esc(r.label)}</span><span class="v">${r.self ? field(r.value) : esc(r.value)}</span></li>`;
+  };
+  const secs = (cut ? rich.sections.slice(0, cut) : rich.sections).map((sec) => { const [, n, title] = sec.title.match(/^(\d+)\. (.*)$/); return `<section class="sec"><h4><b>${n}</b>${esc(title)}</h4><ul>${sec.rows.map(row).join('')}</ul></section>`; }).join('');
+  const tail = cut ? '<p class="doc-more">이어서 한국어로 한 일, 고른 것과 까닭, 체험 뒤 내 답, 일자리 준비가 적혀요</p>' : `<div class="doc-notice">${rich.notice.map((line) => `<p>${esc(line)}</p>`).join('')}</div><p class="doc-serial">${serial(rich.serial)}</p>`;
+  return `<article class="doc${cut ? ' is-sample' : ''}" aria-label="체험 기록"><div class="doc-top"><p class="doc-brand"><span class="logo-mark" aria-hidden="true"></span>SYNK PATH 일터 체험</p>${cut ? '<span class="tag">견본</span>' : ''}</div><h3>${esc(rich.heading)}</h3><p class="doc-edition">${esc(rich.edition)}</p><dl class="facts">${facts}</dl>${secs}${tail}</article>`;
+}
+
+/* ── 1 일터 고르기: 받을 문서가 먼저 보이고, 일터는 한 줄씩 ── */
+function screen1() {
+  const open = WD.jobs.filter((j) => j.open), soon = WD.jobs.filter((j) => !j.open);
+  const row = (j, on) => `<li class="${on ? 'on' : ''}" data-id="${j.id}"><button class="jrow" type="button" aria-pressed="${on}"><img src="${img(j.poster)}" alt=""><span><span class="nm">${esc(j.title)}</span><span class="sm">${esc(j.summary)}</span></span><span class="mt">${j.minutes}분, 장면 ${j.sceneCount}개</span></button>
+<div class="jday"><ol class="scenes" aria-label="장면">${j.scenes.map((sc) => `<li>${esc(sc.title)}<span>${sc.minutes}분</span></li>`).join('')}</ol><div class="jact"><button class="b ink" type="button" data-go="2">${esc(j.title)} 시작하기 <em>${j.minutes}분</em></button><p class="fine">맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p></div></div></li>`;
+  document.getElementById('page').innerHTML = `${phoneTop()}${wbar()}<main class="wrap choose">
+<div class="choose-head"><p class="eyebrow">PATH 일터 체험</p><h1 class="h1"><span>가기 전에,</span> <span>일터의 하루를 걸어 봐요</span></h1><p class="lead">일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p></div>
+<aside class="choose-side" aria-label="끝나면 받는 기록"><p class="side-h">끝나면 받는 기록 한 장</p>${doc(A.rich, { cut: 1 })}<ul class="gets"><li>점수나 등급 없이 일어난 일만 적어요</li><li>PDF로 받거나 내 SYNK 계정에 남겨요</li><li>고용주용 확인 주소는 내가 켤 때만 열려요</li></ul></aside>
+<div class="choose-main">
+  <div class="list-h"><h2>열린 일터</h2><span>3곳</span></div>
+  <ul class="jobs" id="jobs">${open.map((j, i) => row(j, i === 0)).join('')}</ul>
+  <div class="list-h"><h2>곧 열려요</h2><span>3곳</span></div>
+  <ul class="jobs soon">${soon.map((j) => `<li><div class="jrow"><img src="${img(j.poster)}" alt=""><span class="nm">${esc(j.title)}</span><span class="mt">곧 열려요</span></div></li>`).join('')}</ul>
+  <div class="list-h"><h2>체험 다음에 이어지는 길</h2></div>
+  <ol class="route"><li class="now"><b>1</b><strong>일터의 하루</strong><span>선배와 하루를 걸어요</span></li><li><b>2</b><strong>면접 연습</strong><span>면접관 앞에서 지원 이유를 말해요</span></li><li><b>3</b><strong>유학 앱 내 길</strong><span>남긴 기록을 오늘 화면에서 다시 봐요</span></li></ol>
+</div>
+</main>${foot('SYNK PATH 일터 체험. 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.', '면접 연습')}
+<div class="actbar"><button class="b ink wide" type="button" data-go="2" id="bar-go">${esc(open[0].title)} 시작하기 <em>${open[0].minutes}분</em></button></div>`;
+  document.querySelectorAll('#jobs > li').forEach((li) => li.querySelector('.jrow').addEventListener('click', () => {
+    document.querySelectorAll('#jobs > li').forEach((other) => { other.classList.toggle('on', other === li); other.querySelector('.jrow').setAttribute('aria-pressed', String(other === li)); });
+    const j = job(li.dataset.id); document.getElementById('bar-go').innerHTML = `${esc(j.title)} 시작하기 <em>${j.minutes}분</em>`;
+  }));
+}
+
+/* ── 2 맺음의 기록 한 장 ── */
+function screen2() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${wbar()}<main class="wrap made">
+<div class="head"><ol class="steps" aria-label="맺음 단계"><li class="done"><i></i>오늘 고른 것</li><li class="done"><i></i>내 생각</li><li class="now" aria-current="step"><i></i>기록 한 장</li></ol>
+<h1 class="h1">기록 한 장이 만들어졌어요</h1><p class="lead">점수나 등급 없이, 체험에서 일어난 일만 적었어요. 지금은 이 기기에만 있어요.</p></div>
+${doc(A.rich)}
+<aside class="panel" aria-label="이 기록으로 할 일">
+  <h2 class="keep-only">이 기록으로 할 수 있는 것</h2>
+  <button class="b ink wide keep-only" type="button" data-go="2a">내 계정에 남기기</button>
+  <p class="gain keep-only">남겨 두면 언제든 다시 받고, 원할 때만 고용주에게 보낼 확인 주소를 켤 수 있어요.</p>
+  <p class="fine keep-only">유학 앱으로 넘어가 로그인한 뒤 남겨요.</p>
+  <hr class="keep-only">
+  <button class="b wide" type="button">PDF로 받기</button>
+  <button class="b text" type="button">이 기기에서 지우기</button>
+  <hr>
+  <a class="next"><span><strong>요양보호사 면접 연습</strong><span>세 면접관 앞에서 지원 이유를 말해 봐요</span></span>${ARROW}</a>
+</aside>
+</main>${foot('SYNK PATH 일터 체험', '면접 연습')}
+<div class="actbar"><button class="b ink wide" type="button" data-go="2a">내 계정에 남기기</button><p class="fine">원할 때만 고용주에게 보낼 확인 주소를 켤 수 있어요</p></div>`;
+}
+
+/* ── 2a 처음 동의 · 2b 이미 남긴 기록 ── */
+function consentPage(keeping = false) {
+  return `<main class="app-wrap"><div class="consent">
+<form class="consent-main" data-age="" onsubmit="return false">
+  <p class="eyebrow">${keeping ? '내 계정' : '처음 한 번만 물어요'}</p>
+  <h1 class="h1">${keeping ? '일터 체험 기록 남기기' : '일터 체험 기록을 <span class="nb">내 계정에</span> 남길까요?'}</h1>
+  ${keeping ? '' : `<dl class="table"><dt>남기는 것</dt><dd>기록 한 장<small>이름, 고른 것, 적은 글 포함</small></dd><dt>남는 곳</dt><dd>내 SYNK 계정</dd><dt>지워지는 때</dt><dd>내가 지울 때나 계정을 지울 때</dd><dt>고용주에게</dt><dd>SYNK가 먼저 보내지 않아요<small>확인 주소는 내가 켤 때만 열려요</small></dd></dl>
+  <div class="age-block"><p class="label">나이</p>
+    <fieldset class="jelly"><legend>나이</legend><label><input type="radio" name="age" value="adult"><span>만 18세 이상</span></label><label><input type="radio" name="age" value="teen"><span>만 14~17세</span></label><label><input type="radio" name="age" value="child"><span>만 14세 미만</span></label></fieldset>
+    <label class="check age-teen"><input type="checkbox"><i></i><span>보호자가 이 기록을 계정에 남기는 데 동의했어요</span></label>
+    <p class="age-child">만 14세 미만은 계정에 남길 수 없어요. 체험 화면으로 돌아가 PDF로 받아 두세요.</p>
+  </div>
+  <div class="acts"><button class="b ink" type="button" data-go="3" disabled>동의하고 남기기</button><button class="b text" type="button">남기지 않고 돌아가기</button></div>`}
+</form>
+<aside class="keep-card" aria-label="남길 기록"><span class="tag">남길 기록</span><h3>${esc(A.lines.heading)}</h3><dl><dt>이름</dt><dd>${esc(A.record.name)}</dd><dt>체험한 날</dt><dd>${esc(A.record.issuedAt)}</dd><dt>기록 번호</dt><dd class="mono">${esc(A.record.serial)}</dd></dl><p class="fine">지금은 이 기기에만 있어요. 남기면 유학 앱의 「일터 체험 기록」에서 다시 볼 수 있어요.</p></aside>
+</div></main>`;
+}
+function screen2a() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar(false)}${consentPage()}`;
+  const form = document.querySelector('.consent-main');
+  const go = form.querySelector('.b.ink'), guardian = form.querySelector('.age-teen input');
+  form.addEventListener('change', () => { const age = form.querySelector('input[name=age]:checked')?.value || ''; form.dataset.age = age; go.disabled = !age || age === 'child' || (age === 'teen' && !guardian.checked); });
+}
+function screen2b() {
+  document.getElementById('page').innerHTML = `<div class="behind" aria-hidden="true">${phoneTop()}${appBar(false)}${consentPage(true)}</div><div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dup">
+<h2 id="dup">이미 남긴 기록이에요. 새 기록으로 남길까요?</h2><p>같은 기록 번호로 남긴 기록이 있는데 내용이 달라요. 새로 남기면 새 번호가 붙고, 먼저 남긴 기록도 그대로 있어요.</p><p class="code mono">${esc(A.record.serial)}</p>
+<div class="acts"><button class="b ink wide" type="button" data-go="3">새 기록으로 남기기</button><button class="b text" type="button" data-go="3">남긴 기록 보기</button></div></div></div>`;
+}
+
+/* ── 3 · 3a 일터 체험 기록 ── */
+function klist(current) {
+  const row = (key) => { const r = WD.records[key], j = job(r.job); return `<li><button class="krow" type="button" aria-current="${key === current}" data-go="${key === 'A' ? '3' : '3a'}"><img src="${img(j.poster)}" alt=""><span class="nm">${esc(j.title)}</span><span class="dt">체험 ${day(r.triedAt, false)}, 남김 ${day(r.keptAt, false)}</span>${r.share.on ? `<span class="st on">${day(r.share.until, false)}까지 열림</span>` : '<span class="st">확인 주소 꺼짐</span>'}</button></li>`; };
+  return `<div><ul class="klist" aria-label="남긴 기록">${row('A')}${row('B')}</ul><p class="klimit">20장까지 남길 수 있어요.</p></div>`;
+}
+const keptHead = () => `<div class="kept-h"><div><p class="eyebrow">내 계정</p><h1 class="h1">일터 체험 기록</h1></div><p class="fine">남긴 기록 2장</p></div>`;
+function screen3() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-wrap">${keptHead()}<div class="split">${klist('A')}
+<div class="detail">
+  <section class="share on" aria-labelledby="sh"><div class="share-h"><h2 id="sh">확인 주소</h2><span class="st on">${day(A.share.until, false)}까지 열림</span></div>
+    <p class="fine">지원서에 이 주소를 붙이면 고용주가 기록이 바뀌지 않았는지 확인할 수 있어요.</p>
+    <div class="urlrow"><span class="url">${checkUrlHtml}</span><button class="b ink" type="button">주소 복사</button><button class="b" type="button">끄기</button></div>
+    <p class="fine">끄고 다시 켜면 새 주소가 만들어져요.</p></section>
+  ${doc(A.kept.rich)}
+  <div class="row-acts"><button class="b" type="button">PDF로 받기</button><button class="b text" type="button">이 기록 지우기</button></div>
+  <a class="path-link"><span><strong>일자리까지 남은 칸 보기</strong><span>요양보호사(E-7-2)가 되기까지 남은 준비를 이어서 봐요</span></span>${ARROW}</a>
+</div></div></main>${phone ? tabbar('profile') : ''}`;
+}
+function screen3a() {
+  const days = [7, 30, 90];
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-wrap">${keptHead()}<div class="split">${klist('B')}
+<div class="detail">
+  <form class="share" aria-labelledby="sh" onsubmit="return false"><div class="share-h"><h2 id="sh">확인 주소 켜기</h2><span class="st">지금은 꺼짐</span></div>
+    <p class="fine">고용주는 이 주소에서 아래 문서를 그대로 봐요. 본인이 적은 칸에는 「본인이 적음」이 붙어요.</p>
+    <div class="sees"><div><b>보이는 것</b>이름, 일터, 마친 장면, 한국어로 한 일, 고른 것과 까닭, 힘들 것 같은 점, 준비 사다리에 적은 값</div><div><b>안 보이는 것</b>연락처, 계정 이메일</div></div>
+    <p class="label" style="margin:6px 0 0">열어 둘 기간</p>
+    <fieldset class="jelly"><legend>열어 둘 기간</legend>${days.map((n) => `<label><input type="radio" name="days" value="${n}"${n === 30 ? ' checked' : ''}><span>${n}일</span></label>`).join('')}</fieldset>
+    <p class="until" id="until">${day(B.share.wouldUntil[30])}까지 열려요</p>
+    <label class="check"><input type="checkbox"><i></i><span>만 18세 이상이에요</span></label>
+    <div class="row-acts"><button class="b ink" type="button" data-go="3" disabled>주소 만들기</button><button class="b text" type="button" data-go="3">닫기</button></div>
+  </form>
+  <p class="doc-label">고용주가 이 주소에서 보는 것</p>
+  ${doc(B.kept.rich)}
+  <div class="row-acts"><button class="b" type="button">PDF로 받기</button><button class="b text" type="button">이 기록 지우기</button></div>
+</div></div></main>${phone ? tabbar('profile') : ''}`;
+  document.querySelectorAll('input[name=days]').forEach((input) => input.addEventListener('change', () => { document.getElementById('until').textContent = `${day(B.share.wouldUntil[input.value])}까지 열려요`; }));
+  const adult = document.querySelector('.share .check input'); adult.addEventListener('change', () => { document.querySelector('.share .b.ink').disabled = !adult.checked; });
+}
+
+/* ── 4 고용주 확인 · 4x 닫힌 주소 ── */
+function screen4() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${wbar(true)}<section class="band" aria-label="확인 결과"><div class="wrap"><span class="band-mark" aria-hidden="true"></span><h1>이 기록은 ${day(A.keptAt)} SYNK 계정에 남긴 뒤로 바뀌지 않았습니다.</h1><p>이 주소는 ${day(A.share.until, false)}까지 열립니다.</p></div></section>
+<main class="wrap check-grid">
+${doc(A.kept.rich)}
+<aside class="aside">
+  <div class="legend"><span class="field"><em>본인이 적음</em>이렇게 표시한 칸</span><span>기록 주인이 직접 쓴 글이에요. 나머지 문장은 SYNK가 체험에 맞춰 미리 써 둔 문장이에요.</span></div>
+  <div class="box yes"><h2>SYNK가 확인하는 것</h2><ul>${CHECKS.does.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+  <div class="box no"><h2>SYNK가 확인하지 않는 것</h2><ul>${CHECKS.doesNot.map((l) => `<li>${esc(l)}</li>`).join('')}</ul></div>
+  <p class="review">${esc(A.reviewNote)}</p>
+</aside>
+</main>${foot('SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요. 이 쪽은 기록 주인이 켠 기간에만 열려요.', '일터 체험 보기')}`;
+}
+function screen4x() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${wbar(true)}<main class="wrap gone"><h1>이 주소로 볼 수 있는 기록이 없어요.</h1><p>기록을 보낸 분께 주소를 다시 받아 보세요.</p><a class="b">SYNK PATH 일터 체험 보기</a></main>${foot('SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요.', '')}`;
+}
+
+({ '1': screen1, '2': screen2, '2a': screen2a, '2b': screen2b, '3': screen3, '3a': screen3a, '4': screen4, '4x': screen4x })[s]();
+</script>
+</body>
+</html>

@@ -1,0 +1,130 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>일터 체험 시안 셋</title>
+<!-- 가 · 나 · 다와 화면을 골라 누르는 판. 안의 화면은 각 시안 파일(가.html · 나.html · 다.html)을 그대로 띄운다.
+     주소 끝에 #다-3-390처럼 적으면 그 자리로 바로 열린다. -->
+<link rel="stylesheet" href="공통.css">
+<style>
+:root{--ink:#16171a;--gray:#62666d;--line:#e3e5e8;--soft:#eef0f2;--page:#f6f7f8;--font:'Inter Tight','SUIT Variable',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{display:grid;grid-template-rows:auto minmax(0,1fr);background:var(--page);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.55;word-break:keep-all;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+.top{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:14px 28px;align-items:start;padding:18px 28px 16px;background:#fff;border-bottom:1px solid var(--line)}
+.top h1{margin:0;font-size:17px;font-weight:700;letter-spacing:-.02em}
+.top h1 small{margin-left:10px;font-size:13px;font-weight:500;color:var(--gray)}
+.dirs{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.dirs button{display:grid;gap:1px;min-width:150px;padding:9px 16px 10px;border:1px solid var(--line);border-radius:14px;background:#fff;text-align:left}
+.dirs button b{font-size:15px;font-weight:700}
+.dirs button span{font-size:12.5px;color:var(--gray)}
+.dirs button[aria-pressed=true]{border-color:var(--ink);box-shadow:inset 0 0 0 1px var(--ink)}
+.concept{margin:10px 0 0;max-width:880px;font-size:14px;color:var(--gray)}
+.side{display:grid;justify-items:end;gap:10px}
+.jelly{display:inline-grid;grid-auto-flow:column;gap:3px;padding:3px;border-radius:999px;background:var(--soft)}
+.jelly button{height:34px;padding:0 16px;border:0;border-radius:999px;background:none;font-size:13.5px;font-weight:600;color:var(--gray)}
+.jelly button[aria-pressed=true]{background:#fff;color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.1),0 4px 10px -4px rgba(0,0,0,.12)}
+.open{font-size:13px;color:var(--gray);text-decoration:none}
+.open:hover{color:var(--ink)}
+.screens{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px}
+.screens button{display:inline-flex;align-items:center;gap:8px;height:36px;padding:0 14px;border:0;border-radius:10px;background:var(--soft);font-size:13.5px;font-weight:600;color:#3a3d42}
+.screens button em{font:500 12px/1 'Inter Tight',sans-serif;font-style:normal;color:var(--gray)}
+.screens button[aria-pressed=true]{background:var(--ink);color:#fff}
+.screens button[aria-pressed=true] em{color:rgba(255,255,255,.6)}
+.body{display:grid;grid-template-columns:minmax(0,1fr) 300px;min-height:0}
+.stage{position:relative;min-height:0;overflow:auto;padding:24px}
+.frame{position:relative;margin:0 auto;overflow:hidden}
+.frame iframe{position:absolute;left:0;top:0;display:block;border:0;background:#fff;transform-origin:top left}
+.frame.pc{border-radius:10px;overflow:hidden;box-shadow:0 1px 2px rgba(0,0,0,.08),0 24px 60px -30px rgba(0,0,0,.35)}
+.frame.phone{padding:12px;border-radius:54px;background:#111214;box-shadow:0 30px 70px -30px rgba(0,0,0,.5)}
+.frame.phone iframe{left:12px;top:12px;border-radius:42px;background:#000}
+.notes{min-height:0;overflow:auto;padding:24px 24px 40px;border-left:1px solid var(--line);background:#fff}
+.notes h2{margin:0 0 10px;font-size:14px;font-weight:700}
+.notes p,.notes li{font-size:13.5px;color:#3a3d42}
+.notes ul{margin:0 0 22px;padding-left:18px}
+.notes li{margin-bottom:6px}
+.notes .now{margin:0 0 22px;padding:12px 14px;border-radius:12px;background:var(--soft)}
+@media (max-width:1000px){.body{grid-template-columns:1fr}.notes{border-left:0;border-top:1px solid var(--line)}.top{grid-template-columns:1fr}.side{justify-items:start}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>PATH 일터 체험 시안 셋<small>기록을 계정에 남기고, 원할 때만 고용주용 확인 주소를 켜는 흐름까지</small></h1>
+    <div class="dirs" id="dirs"></div>
+    <p class="concept" id="concept"></p>
+  </div>
+  <div class="side">
+    <div class="jelly" id="widths" role="group" aria-label="화면 폭"><button type="button" data-w="390">휴대폰 390</button><button type="button" data-w="1440">PC 1440</button></div>
+    <a class="open" id="open" target="_blank" rel="noopener">이 화면만 새 탭으로 열기</a>
+  </div>
+  <nav class="screens" id="screens" aria-label="화면"></nav>
+</header>
+<div class="body">
+  <main class="stage" id="stage"><div class="frame" id="frame"><iframe id="view" title="시안 화면"></iframe></div></main>
+  <aside class="notes" id="notes"></aside>
+</div>
+<script>
+const DIRS = {
+  가: { name: '하루의 줄', sub: '지금 정본을 잇는 흰 스튜디오', concept: '11월 30일에 고르신 흰 스튜디오의 줄에 오늘의 일터와 끝에 받는 기록 한 장까지 집게로 겁니다. 지금 일터 체험의 글꼴, 색, 줄과 집게를 그대로 씁니다.',
+    refs: ['지금 synk.im/path/workday/의 「하루의 줄」: 바탕과 줄, 집게, 먹 알약을 그대로 이어 씁니다.', 'Forage 직무 시뮬레이션: 끝나면 받는 것과 「점수 없음」을 첫 화면에서 숨기지 않습니다.', '정부24 진본확인: 고용주 쪽 맨 위에 「바뀌지 않았습니다」 한 줄을 둡니다.', 'Brilliant: 기간과 나이를 고르는 자리는 회색 홈 안의 흰 젤리 알약입니다.'] },
+  나: { name: '확인서', sub: '문서가 주인공인 흰 확인 화면', concept: '발급처가 가진 원본을 보여 주는 확인 화면처럼, 문서 한 장이 주인공이고 옆에 무엇을 확인했는지 적습니다. 유학 앱과 같은 흰 바탕과 먹색입니다.',
+    refs: ['Accredible 견본 자격증: 문서 한 장이 화면 가운데를 차지하고 위 띠가 상태를 밝힙니다.', 'Credly 배지 쪽: 받은 기준을 목록으로 적듯 「SYNK가 확인하는 것」을 옆 칸에 적습니다.', 'Q-Net 진위확인: 칸 이름이 왼쪽에 있는 표로 동의 내용과 기록을 적습니다.', 'Coursera 자격 과정: 시작 전에 받을 것을 견본으로 먼저 보여 줍니다.'] },
+  다: { name: '장면', sub: '선배 사진이 주인공인 검정 무대', concept: '하루는 장면으로 기억됩니다. 선배 사진이 무대의 주인공이고 글은 자막처럼 그 아래에 놓이며, 기록은 하루의 끝에 받는 흰 종이 한 장입니다. 유학 앱 화면도 검정으로 바뀝니다.',
+    refs: ['드라마 말하기의 시네마 자막 정본: 검정 바탕, 유리 판, 사진 아래 자막, 보라와 하늘 두 강조색을 옮겼습니다.', 'Cornerstone Immerse: 어두운 무대 위 가는 큰 제목과 사람 사진입니다.', 'Strivr: 일하는 사람의 큰 사진과 검정 위 꽉 찬 단추 하나입니다.', 'Accredible 견본 자격증: 고용주 쪽은 무대 위에 흰 문서 한 장을 놓습니다.'] },
+};
+const SCREENS = [
+  ['1', '일터 고르기', '첫 화면입니다. 여섯 일터(열린 셋, 곧 열려요 셋), 끝나면 받는 기록 견본, 체험에서 면접 연습과 유학 앱 「내 길」로 이어지는 길이 있습니다.'],
+  ['2', '기록 한 장', '맺음 화면입니다. 꽉 찬 단추는 「내 계정에 남기기」 하나이고, PDF와 지우기는 물러서 있습니다. 누르면 같은 탭에서 유학 앱으로 넘어갑니다.'],
+  ['2a', '처음 동의', '유학 앱에서 처음 한 번만 묻는 동의입니다. 남기는 것, 남는 곳, 지워지는 때, 고용주에게 먼저 보내지 않는다는 것을 적고 나이를 고릅니다. 고르기 전에는 「동의하고 남기기」가 꺼져 있습니다. 만 14~17세를 고르면 보호자 동의 칸이 나오고 그 칸을 눌러야 단추가 켜지며, 만 14세 미만을 고르면 남길 수 없다는 안내가 나옵니다.'],
+  ['2b', '이미 남긴 기록', '이미 남긴 기록이 있는 계정에서 같은 기록 번호로 내용이 다른 기록을 다시 남기려 할 때의 물음입니다. 이런 계정에는 동의를 다시 묻지 않으므로 뒤 바탕은 「일터 체험 기록 남기기」 쪽입니다.'],
+  ['3', '일터 체험 기록', '유학 앱의 기록 쪽입니다. 확인 주소를 켠 기록을 고른 모습이고, 주소 복사와 끄기, 다시 켜면 새 주소가 된다는 안내가 있습니다.'],
+  ['3a', '확인 주소 켜기', '꺼진 기록에서 켜기 판을 연 모습입니다. 고용주가 보는 것과 안 보이는 것, 7일 30일 90일, 만 18세 이상 확인, 주소 만들기가 있습니다. 「만 18세 이상이에요」를 눌러야 「주소 만들기」가 켜지고, 기간을 바꾸면 열리는 날짜가 바뀝니다.'],
+  ['4', '고용주 확인', '고용주가 확인 주소로 여는 쪽입니다. SYNK가 미리 써 둔 문장과 본인이 적은 값을 눈으로 가르고, SYNK가 확인하는 것과 하지 않는 것을 적었습니다. 추천, 적합 판정, 점수는 어디에도 없습니다.'],
+  ['4x', '닫힌 주소', '기간이 지났거나 꺼졌거나 없는 주소일 때입니다. 까닭과 상관없이 같은 한 문장을 보입니다.'],
+];
+const state = { d: '가', s: '1', w: '1440' };
+const fromHash = () => { const [d, s, w] = decodeURIComponent(location.hash.slice(1)).split('-'); if (DIRS[d]) state.d = d; if (SCREENS.some(([id]) => id === s)) state.s = s; if (w === '390' || w === '1440') state.w = w; };
+const src = () => `${encodeURIComponent(state.d)}.html?s=${state.s}${state.w === '390' ? '&%ED%8F%B0=1' : ''}`;
+const $ = (id) => document.getElementById(id);
+
+function paintControls() {
+  $('dirs').innerHTML = Object.entries(DIRS).map(([k, v]) => `<button type="button" data-d="${k}" aria-pressed="${k === state.d}"><b>${k} ${v.name}</b><span>${v.sub}</span></button>`).join('');
+  $('concept').textContent = DIRS[state.d].concept;
+  $('screens').innerHTML = SCREENS.map(([id, name]) => `<button type="button" data-s="${id}" aria-pressed="${id === state.s}"><em>${id}</em>${name}</button>`).join('');
+  document.querySelectorAll('#widths button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.w === state.w)));
+  const screen = SCREENS.find(([id]) => id === state.s);
+  $('notes').innerHTML = `<h2>이 화면</h2><p class="now">${screen[2]}</p><h2>${state.d} ${DIRS[state.d].name}이 참고한 것</h2><ul>${DIRS[state.d].refs.map((r) => `<li>${r}</li>`).join('')}</ul><h2>셋이 같이 지키는 것</h2><ul><li>꽉 찬 단추는 그 화면에서 먼저 할 일 하나입니다.</li><li>본인이 적은 값(이름, 까닭, 힘들 것 같은 점, 준비 사다리)은 표시를 달고, SYNK가 미리 써 둔 문장과 눈으로 갈립니다.</li><li>일터 사진은 각 일터가 이미 구운 자리 사진만 씁니다.</li></ul>`;
+  $('open').href = src();
+  history.replaceState(null, '', `#${state.d}-${state.s}-${state.w}`);
+}
+function fit() {
+  const frame = $('frame'), view = $('view'), stage = $('stage');
+  const phone = state.w === '390';
+  frame.className = `frame ${phone ? 'phone' : 'pc'}`;
+  const W = phone ? 390 : 1440, pad = phone ? 24 : 0;
+  const availW = stage.clientWidth - 48, availH = stage.clientHeight - 48;
+  /* 휴대폰은 한 화면(390×844)이 다 보이게, PC는 폭에 맞춰 줄이고 높이는 남은 자리를 다 쓴다 */
+  const k = phone ? Math.min(1, (availW - pad) / W, (availH - pad) / 844) : Math.min(1, availW / W);
+  const H = phone ? 844 : Math.max(600, Math.round(availH / k));
+  view.style.width = `${W}px`; view.style.height = `${H}px`; view.style.transform = `scale(${k})`;
+  frame.style.width = `${Math.round(W * k) + pad}px`; frame.style.height = `${Math.round(H * k) + pad}px`;
+}
+function load() { const next = new URL(src(), location.href).href; if ($('view').src !== next) $('view').src = next; paintControls(); fit(); }
+
+document.addEventListener('click', (event) => {
+  const d = event.target.closest('[data-d]'), s = event.target.closest('[data-s]'), w = event.target.closest('[data-w]');
+  if (d) state.d = d.dataset.d; else if (s) state.s = s.dataset.s; else if (w) state.w = w.dataset.w; else return;
+  load();
+});
+/* 시안 안에서 단추를 눌러 화면이 바뀌면(예: 「내 계정에 남기기」 → 처음 동의) 위 화면 줄도 따라간다 */
+addEventListener('message', (event) => { const next = event.data && event.data['시안화면']; if (next && next !== state.s && SCREENS.some(([id]) => id === next)) { state.s = next; paintControls(); } });
+addEventListener('resize', fit);
+addEventListener('hashchange', () => { fromHash(); load(); });
+fromHash(); load();
+</script>
+</body>
+</html>

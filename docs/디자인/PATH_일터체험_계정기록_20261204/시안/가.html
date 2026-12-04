@@ -1,0 +1,440 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<title>시안 가 하루의 줄</title>
+<!-- 시안 가: 11-30에 고르신 「하루의 줄」 정본(workday.css)을 그대로 불러온다. 아래 style은 이번에 새로 생기는 자리만 정본의 값으로 더한 것이다. -->
+<link rel="stylesheet" href="../../../../experiences/path-vr/workday/workday.css">
+<link rel="stylesheet" href="공통.css">
+<style>
+:root{--own-bar:#e0ad25;--own-ink:#6b5200}
+.phone-status{--ps-ink:var(--ink)}
+html.is-phone body{min-height:0}
+/* 정본 바탕은 창에 고정된 그러데이션이라 쪽 전체 캡처에 띠가 생긴다. 시안에서는 쪽 높이로 편다(보이는 색은 같다). */
+body{background-attachment:scroll}
+/* 기록 번호: 정본은 한 줄 전체가 고정폭이라 한글이 기기 고정폭 글꼴로 벌어진다. 앞말은 본문 글꼴, 번호만 DM Mono. */
+.paper-serial{font:400 12px/1.6 var(--sans)!important}
+.paper-serial code{font:400 12px var(--mono);letter-spacing:0}
+
+/* 단추: 정본의 먹 알약(결정 하나) · 흰 종이 알약 · 조용한 글 단추를 맺음 밖에서도 쓴다. */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:10px;min-height:52px;padding:0 22px;border:0;border-radius:999px;background:#fff;box-shadow:var(--e2),0 8px 14px rgba(0,0,0,.07);color:var(--ink);font:inherit;font-size:16px;font-weight:700;letter-spacing:-.02em;line-height:1.3;text-decoration:none;white-space:nowrap;cursor:pointer}
+.btn.ink{min-height:60px;padding:0 40px;background:var(--ink);color:#fff;font-size:18px;letter-spacing:-.03em;box-shadow:inset 0 1px 0 rgba(255,255,255,.2),0 2px 0 #000,0 14px 22px rgba(0,0,0,.2)}
+.btn.line{background:transparent;box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.btn.quiet{min-height:44px;padding:0 14px;background:transparent;box-shadow:none;color:var(--gray);font-weight:600}
+.btn.wide{width:100%}
+.btn.ink:disabled{background:var(--soft);box-shadow:none;color:var(--gray);cursor:default}
+.closing button.link{text-decoration:none;color:var(--gray);font-size:15px;font-weight:600}
+
+/* ── 1 일터 고르기: 끝나면 받는 기록 견본과 이어지는 길 ── */
+.sample{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"paper text";gap:32px 72px;align-items:start;margin-top:128px}
+.sample-hang{grid-area:paper;position:relative;padding:44px 6px 0}
+.sample-hang::before,.hang::before,.consent-side::before{content:"";position:absolute;left:-24px;right:-24px;top:0;height:20px;background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.paper.is-sample{padding-bottom:0}
+.paper.is-sample::after{content:"";position:absolute;left:0;right:0;bottom:0;height:150px;border-radius:0 0 4px 4px;background:linear-gradient(rgba(255,255,255,0),#fff 80%);pointer-events:none}
+.sample-flag{display:inline-block;margin-left:8px;padding:2px 9px;border-radius:999px;background:var(--soft);color:var(--ink-2);font-size:11.5px;font-weight:700;vertical-align:1px}
+.sample-text{grid-area:text;align-self:center;padding-top:36px}
+.sample-text h2{margin:0;font-size:clamp(28px,3.4vw,46px);line-height:1.2;font-weight:800;letter-spacing:-.045em}
+.sample-text .lead{margin-top:14px;max-width:30em}
+.sample-text .small{margin-top:10px;max-width:32em}
+.route{margin-top:44px}
+.route h3{margin:0 0 14px;font-size:13.5px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:var(--gray)}
+.route .tags{max-width:520px}
+.route .tags em{font:600 12px/14px var(--sans);letter-spacing:-.02em}
+.route-notes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:5px;max-width:520px;margin:12px 0 0;padding:0;list-style:none;font-size:13px;line-height:1.45;color:var(--gray);text-align:center;word-break:keep-all}
+
+/* ── 2 맺음: 결정 단추가 「내 계정에 남기기」로 바뀌고, 그 아래 얻는 것 한 줄 ──
+   PC는 정본처럼 종이 왼쪽 · 할 일 오른쪽. 한 단이 되면 남기기 단추가 긴 종이 위로 올라오고 PDF와 지우기는 종이 아래로 간다. */
+.record.split{grid-template-areas:"paper side" "paper more";grid-template-rows:auto 1fr}
+.record.split{padding:0;border-radius:0}
+.record.split::before{content:none}
+.record.split>.hang{grid-area:paper}
+.record.split>.record-side{padding-top:44px}
+.record.split>.record-side{grid-area:side}
+.record-more{grid-area:more;display:grid;gap:14px;align-content:start}
+.record-more button.link{justify-self:start}
+@media (max-width:1100px){.record.split{grid-template-areas:"side" "paper" "more";grid-template-rows:auto}.record.split>.record-side{padding-top:0}}
+.keep-gain{margin:-2px 0 2px;font-size:15px;line-height:1.6;color:var(--ink-2)}
+.keep-where{margin:0;font-size:13.5px;line-height:1.5;color:var(--gray)}
+.record-more .side-row{display:flex;gap:8px}
+.record-more .side-row button{flex:1 1 0;background:#fff}
+.next-quiet{display:flex;flex-direction:column;gap:2px;margin-top:8px;padding:18px 22px;border-radius:12px;background:#fff;box-shadow:var(--e2),0 8px 14px rgba(0,0,0,.07);color:var(--ink);text-decoration:none}
+.next-quiet strong{font-size:16.5px;line-height:1.4;font-weight:800;letter-spacing:-.03em}
+.next-quiet strong::after{content:" →"}
+.next-quiet span{font-size:14px;line-height:1.55;color:var(--gray)}
+
+/* ── 유학 앱 쪽(2a · 2b · 3 · 3a): 앱의 머리 막대 아래에 하루의 줄 스튜디오 ── */
+.app-main{width:min(1200px,calc(100% - 48px));margin:0 auto;padding:56px 0 104px}
+.app-h1{margin:0;font-size:clamp(32px,3.8vw,52px);line-height:1.14;font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+.app-h1 span{display:block}.app-h1 .thin{font-weight:300}
+.app-lead{margin:14px 0 0;max-width:34em;font-size:clamp(16px,1.4vw,18px);line-height:1.6;color:var(--ink-2)}
+.kicker{margin:0 0 14px}
+
+/* 2a 처음 동의 */
+.consent{display:grid;grid-template-columns:minmax(0,1.12fr) minmax(0,.88fr);grid-template-areas:"main side";gap:48px 80px;align-items:start}
+.consent-main{grid-area:main}
+.consent-side{grid-area:side;position:relative;padding-top:44px;margin-top:8px}
+.consent-side h2,.ask-block h2,.ask-block h3,.hang-label{margin:0 0 12px;font-size:13.5px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:var(--gray)}
+.consent-side h2{position:absolute;left:0;top:-30px}
+.facts{display:grid;grid-template-columns:minmax(0,140px) minmax(0,1fr);gap:0 24px;margin:32px 0 0;padding:4px 22px;border-radius:12px;background:rgba(0,0,0,.045)}
+.facts dt,.facts dd{padding:14px 0;border-top:1px solid rgba(0,0,0,.09)}
+.facts dt:first-of-type,.facts dd:first-of-type{border-top:0}
+.facts dt{font-size:15px;font-weight:700;color:var(--ink-2)}
+.facts dd{margin:0;font-size:16px;line-height:1.55;font-weight:600}
+.facts dd small{display:block;margin-top:2px;font-size:14px;font-weight:500;color:var(--gray)}
+.ask-block{margin-top:32px}
+.segmented.three{grid-template-columns:repeat(3,minmax(0,1fr))}
+.tick{position:relative;display:flex;align-items:flex-start;gap:12px;margin-top:14px;padding:15px 18px;border-radius:10px;background:#fff;box-shadow:var(--e2),0 8px 12px rgba(0,0,0,.06);font-size:15.5px;line-height:1.5;font-weight:600;cursor:pointer}
+.tick input{position:absolute;opacity:0;pointer-events:none}
+.tick i{flex:none;position:relative;width:22px;height:22px;margin-top:0;border-radius:6px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line-2)}
+.tick input:checked+i{background:var(--ink);box-shadow:none}
+.tick input:checked+i::after{content:"";position:absolute;left:6px;top:6px;width:10px;height:6px;border-left:2px solid #fff;border-bottom:2px solid #fff;transform:rotate(-45deg)}
+.age-teen,.age-child{display:none}
+form[data-age=teen] .age-teen{display:flex}
+form[data-age=child] .age-child{display:block}
+.age-child{margin:14px 0 0;padding:14px 18px;border-radius:10px;background:rgba(0,0,0,.045);font-size:15px;line-height:1.6;color:var(--ink-2)}
+.consent-act{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-top:32px}
+.consent .paper h3{font-size:22px}
+.mini-note{margin-top:14px!important;font-size:13.5px;color:var(--gray)}
+
+/* 2b 이미 남긴 기록: 집게에 건 종이 한 장이 물음 */
+.behind{height:100vh;overflow:hidden}
+.scrim{position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:24px;background:rgba(23,23,26,.4)}
+.dialog{position:relative;width:min(520px,100%);padding:44px 32px 26px;border-radius:12px;background:#fff;box-shadow:var(--e3),0 30px 60px rgba(0,0,0,.28)}
+.dialog::before{content:"";position:absolute;left:50%;top:-16px;z-index:3;width:12px;height:30px;margin-left:-6px;border-radius:3px 3px 5px 5px;background:var(--clip);box-shadow:0 3px 4px -1px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(0,0,0,.2)}
+.dialog h2{margin:0;font-size:26px;line-height:1.3;font-weight:800;letter-spacing:-.04em;text-wrap:balance}
+.dialog p{margin:12px 0 0;font-size:16px;line-height:1.6;color:var(--ink-2)}
+.dialog .serial{margin-top:14px;padding:10px 14px;border-radius:8px;background:var(--soft);font:400 13px/1.5 var(--mono);color:var(--ink-2)}
+.dialog .acts{display:grid;gap:6px;margin-top:24px}
+
+/* 3 · 3a 일터 체험 기록 */
+.kept-head{display:grid;gap:0}
+.shelf{position:relative;display:grid;grid-template-columns:repeat(2,250px);gap:30px;width:max-content;max-width:100%;margin:28px 0 0;padding:30px 0 0;list-style:none}
+.shelf::before{content:"";position:absolute;left:-24px;right:-24px;top:0;height:26px;background:var(--rope) center/100% 100% no-repeat;pointer-events:none}
+.shelf>li{position:relative;padding-top:10px}
+.kcard{position:relative;display:block;width:100%;margin:0;padding:15px 7px 0;border:0;border-radius:8px;background:#fff;box-shadow:var(--e3),0 16px 22px rgba(0,0,0,.13);font:inherit;color:inherit;text-align:left;cursor:pointer;transform-origin:50% -7px;transform:rotate(var(--r,0deg));transition:transform .5s var(--spring)}
+.shelf>li:nth-child(1) .kcard{--r:-1.6deg}.shelf>li:nth-child(2) .kcard{--r:1.4deg}
+.kcard::before{content:"";position:absolute;left:50%;top:-16px;z-index:3;width:12px;height:30px;margin-left:-6px;border-radius:3px 3px 5px 5px;background:var(--clip);box-shadow:0 3px 4px -1px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(0,0,0,.2)}
+.kphoto{position:relative;display:block;aspect-ratio:4/3;overflow:hidden;border-radius:4px;background:var(--desk)}
+.kphoto img{width:100%;height:100%;object-fit:cover;object-position:50% 28%;filter:saturate(.8)}
+.kcard[aria-pressed=true] .kphoto img{filter:none}
+.kstate{position:absolute;left:6px;bottom:6px;display:inline-flex;align-items:center;gap:6px;padding:4px 9px;border-radius:999px;background:rgba(255,255,255,.95);color:var(--ink-2);font-size:12px;line-height:1.2;font-weight:700;white-space:nowrap}
+.kstate.on{color:var(--meadow-deep)}
+.kstate.on::before{content:"";width:8px;height:5px;margin:-2px 0 0 1px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.kname{display:block;margin:0 -7px;padding:10px 14px 11px;border-radius:0 0 8px 8px}
+.kname b{display:block;font-size:16px;line-height:1.3;font-weight:700;letter-spacing:-.035em}
+.kname span{display:block;margin-top:2px;font-size:12.5px;line-height:1.4;color:var(--gray)}
+.kcard[aria-pressed=true]{z-index:2;transform:scale(1.05);box-shadow:var(--e3),0 26px 32px rgba(0,0,0,.2)}
+.kcard[aria-pressed=true] .kname{background:var(--butter)}
+.kcard[aria-pressed=true] .kname b{font-weight:800}
+.kcard[aria-pressed=true] .kname span{color:#4d3d00}
+.kept-body{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,1fr);grid-template-areas:"paper side";gap:48px 56px;align-items:start;margin-top:80px}
+.hang{grid-area:paper;position:relative;padding-top:44px}
+.hang-label{position:absolute;left:0;top:-30px;margin:0}
+.kept-side{grid-area:side;display:grid;gap:14px;align-content:start;padding-top:44px}
+.share{display:grid;gap:12px;padding:24px 24px 22px;border-radius:12px;background:#fff;box-shadow:var(--e2),0 9px 14px rgba(0,0,0,.08)}
+.share h2{margin:0;font-size:21px;line-height:1.3;font-weight:800;letter-spacing:-.035em}
+.share p{margin:0}
+.share .small{color:var(--ink-2)}
+.state{display:inline-flex;align-items:center;gap:7px;justify-self:start;padding:5px 12px;border-radius:999px;background:var(--meadow-wash);color:var(--meadow-deep);font-size:13.5px;font-weight:700}
+.state::before{content:"";width:9px;height:5px;margin:-3px 0 0 1px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg)}
+.url{padding:12px 14px;border-radius:8px;background:var(--soft);font:400 13.5px/1.5 var(--mono);color:var(--ink);word-break:normal;overflow-wrap:anywhere}
+.share-acts{display:flex;gap:8px}
+.share-acts .btn.ink{flex:1 1 auto;min-height:56px;padding:0 24px;font-size:17px}
+.share-acts .btn.line{flex:none;min-height:56px}
+.sees{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;margin:2px 0 0;padding:14px 16px;border-radius:10px;background:rgba(0,0,0,.04);font-size:14.5px;line-height:1.55}
+.sees dt{font-weight:700;color:var(--ink-2);white-space:nowrap}
+.sees dd{margin:0;color:var(--ink-2)}
+.until{margin:10px 0 0!important;font-size:14.5px;font-weight:700;color:var(--ink-2)}
+.share .tick{margin-top:2px;background:var(--soft);box-shadow:none}
+.side-links{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+
+/* 고용주에게 보이는 종이: SYNK 일터 표의 고정 문장은 그대로, 본인이 적은 글은 왼쪽 버터 막대와 「본인이 적음」 */
+.paper-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 24px;margin:14px 0 20px;padding:12px 0 14px;border-top:2px solid var(--ink);border-bottom:1px solid var(--line);font-size:13.5px;line-height:1.5}
+.paper-facts>div{display:flex;align-items:baseline;gap:10px;min-width:0}
+.paper-facts>div.wide{grid-column:1/-1}
+.paper-facts dt{flex:none;color:var(--gray);font-weight:600}
+.paper-facts dd{margin:0;font-weight:600}
+.own{display:block;margin:6px 0 2px;padding:1px 0 2px 11px;border-left:3px solid var(--own-bar)}
+.own b{display:block;font-size:11.5px;line-height:1.45;font-weight:700;letter-spacing:-.01em;color:var(--own-ink)}
+.own span{display:block;font-weight:600;color:var(--ink)}
+.paper-facts .own{margin:0}
+.legend{display:flex;align-items:flex-start;gap:12px;padding:16px 18px;border-radius:10px;background:#fff;box-shadow:var(--e2),0 8px 12px rgba(0,0,0,.06);font-size:14.5px;line-height:1.6;color:var(--ink-2)}
+.legend .own{flex:none;margin:1px 0 0}
+
+/* ── 4 고용주 확인 쪽 ── */
+.bar-title{margin-left:auto;font-size:15px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.check-head{max-width:1000px}
+.check-head h1{margin:0;font-size:clamp(30px,3.6vw,50px);line-height:1.18;font-weight:800;letter-spacing:-.045em;text-wrap:balance}
+.check-head h1 span{display:block}.check-head h1 .thin{font-weight:300}
+.check-open{display:flex;align-items:center;gap:10px;margin:18px 0 0;font-size:17px;font-weight:700;color:var(--meadow-deep)}
+.check-open::before{content:"";flex:none;width:11px;height:6px;margin:-4px 2px 0 2px;border-left:2.5px solid currentColor;border-bottom:2.5px solid currentColor;transform:rotate(-45deg)}
+.check-body{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,.85fr);grid-template-areas:"paper side";gap:40px 64px;align-items:start;margin-top:64px}
+.check-side{grid-area:side;display:grid;gap:26px;align-content:start;padding-top:44px}
+.check-side h2{margin:0 0 10px;font-size:18px;line-height:1.35;font-weight:800;letter-spacing:-.035em}
+.checks{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+.checks li{position:relative;padding-left:26px;font-size:15.5px;line-height:1.55;color:var(--ink-2)}
+.checks.yes li{color:var(--ink);font-weight:600}
+.checks.yes li::before{content:"";position:absolute;left:3px;top:7px;width:10px;height:5px;border-left:2.2px solid var(--meadow-deep);border-bottom:2.2px solid var(--meadow-deep);transform:rotate(-45deg)}
+.checks.no li::before{content:"";position:absolute;left:3px;top:12px;width:11px;height:2px;border-radius:1px;background:var(--line-2)}
+.review{margin:0;padding-top:18px;border-top:1px solid rgba(0,0,0,.1);font-size:14px;line-height:1.6;color:var(--gray)}
+
+/* ── 4x 닫힌 주소: 빈 집게 하나 ── */
+.gone{display:grid;justify-items:center;gap:0;padding:96px 0 120px;text-align:center}
+.gone-rope{position:relative;width:min(520px,100%);height:96px;margin-bottom:28px}
+.gone-rope::before{content:"";position:absolute;left:0;right:0;top:0;height:30px;background:var(--rope) center/100% 100% no-repeat}
+.gone-rope i{position:absolute;left:50%;top:10px;width:12px;height:30px;margin-left:-6px;border-radius:3px 3px 5px 5px;background:var(--clip);box-shadow:0 3px 4px -1px rgba(0,0,0,.36),inset 0 1px 0 rgba(255,255,255,.75),inset 0 -1px 0 rgba(0,0,0,.2)}
+.gone h1{margin:0;font-size:clamp(26px,3vw,40px);line-height:1.3;font-weight:800;letter-spacing:-.04em;text-wrap:balance}
+.gone .lead{margin:14px auto 0}
+.gone .btn{margin-top:32px}
+
+@media (max-width:900px){
+  .sample{grid-template-columns:1fr;grid-template-areas:"text" "paper";gap:8px;margin-top:88px}
+  .sample-text{padding-top:0}
+  .route{margin-top:32px}
+  .consent{grid-template-columns:1fr;grid-template-areas:"main" "side";gap:56px}
+  .kept-body,.check-body{grid-template-columns:1fr;grid-template-areas:"side" "paper";gap:56px;margin-top:48px}
+  .check-body{grid-template-areas:"paper" "side"}
+  .check-side{padding-top:0}
+  .kept-side{padding-top:0}
+}
+@media (max-width:760px){
+  .app-main{width:calc(100% - 40px);padding:28px 0 72px}
+  .sample{margin-top:72px}
+  .sample-hang{padding:40px 4px 0}
+  .sample-hang::before,.hang::before,.consent-side::before{left:0;right:0}
+  .route-notes{font-size:12.5px}
+  .facts{grid-template-columns:1fr;padding:4px 18px}
+  .facts dt{padding:14px 0 0}
+  .facts dd{padding:2px 0 14px;border-top:0}
+  .consent-act{flex-direction:column;align-items:stretch}
+  .consent-act .btn{width:100%}
+  .shelf{grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;width:auto}
+  .shelf::before{left:-8px;right:-8px}
+  .kname{padding:9px 10px 10px}
+  .kname b{font-size:15px}
+  .kname span{font-size:12px}
+  .kstate{left:5px;bottom:5px;padding:3px 8px;font-size:11.5px}
+  .share{padding:20px 18px 18px}
+  .share-acts{flex-direction:column}
+  .share-acts .btn.line{min-height:52px}
+  .paper-facts{grid-template-columns:1fr;gap:6px}
+  .dialog{padding:40px 22px 22px}
+  .check-head h1{font-size:28px}
+  .bar-title{font-size:13.5px}
+  .scrim{align-items:end;padding:0}
+  .dialog{width:100%;border-radius:20px 20px 0 0}
+  .gone{padding:72px 0 96px}
+}
+</style>
+</head>
+<body>
+<div id="page"></div>
+<script src="data.js"></script>
+<script src="공통.js"></script>
+<script>
+const { WD, s, phone, esc, day, job, img, asset, A, B, checkUrl, checkUrlHtml, statusBar, tabbar, appBar, CHECKS } = K;
+const ARROW = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg>';
+const phoneTop = () => (phone ? statusBar() : '');
+
+/* 일터 체험의 머리 막대(정본 index.html 그대로). 고용주 쪽에는 길 대신 이 쪽의 이름만. */
+const bar = (employer = false) => `<header class="bar"><div class="bar-in"><a class="brand" aria-label="SYNK PATH"><img src="${asset('logo-path-320.webp')}" alt="SYNK PATH" width="320" height="108"></a>${employer ? '<span class="bar-title">일터 체험 기록 확인</span>' : '<nav class="bar-nav" aria-label="체험"><a aria-current="page">일터 체험</a><a>면접 연습</a></nav><span class="beta">초기 시험판</span>'}</div></header>`;
+
+/* 정본의 기록 종이(play.mjs renderPaper와 같은 차례). cut이면 앞 몇 절만, 견본 표시. */
+function paperPlain(lines, { cut = 0 } = {}) {
+  const sections = (cut ? lines.sections.slice(0, cut) : lines.sections).map((section) => `<section><h4>${esc(section.title)}</h4><ul>${section.rows.map((row) => `<li>${esc(row)}</li>`).join('')}</ul></section>`).join('');
+  const tail = cut ? '' : `<div class="paper-notice">${lines.notice.map((line) => `<p>${esc(line)}</p>`).join('')}</div><p class="paper-serial">${serial(lines.serial)}</p>`;
+  return `<article class="paper${cut ? ' is-sample' : ''}" aria-label="체험 기록${cut ? ' 견본' : ''}"><p class="paper-brand">SYNK PATH · 일터 체험${cut ? '<span class="sample-flag">견본</span>' : ''}</p><h3>${esc(lines.heading)}</h3><p class="paper-edition">${esc(lines.edition)}</p><p class="paper-meta">${lines.meta.map(esc).join('   ·   ')}</p>${sections}${tail}</article>`;
+}
+/* 계정 판 종이: 본인이 적은 값(이름, 까닭, 힘들 점, 사다리 값)을 갈라 보인다. 고용주 쪽과 켜기 판, 기록 쪽이 같은 종이다. */
+const serial = (line) => { const at = line.lastIndexOf(' '); return `${esc(line.slice(0, at))} <code>${esc(line.slice(at + 1))}</code>`; };
+const own = (value, label = '본인이 적음') => `<span class="own"><b>${esc(label)}</b><span>${esc(value)}</span></span>`;
+function paperMarked(rich) {
+  const facts = rich.meta.map((item) => item.self ? `<div class="wide"><dt>${esc(item.label)}</dt><dd>${own(item.value)}</dd></div>` : `<div><dt>${esc(item.label)}</dt><dd>${esc(item.value)}</dd></div>`).join('');
+  const row = (item) => {
+    if (item.kind === 'text') return `<li>${esc(item.text)}</li>`;
+    if (item.kind === 'choice') return `<li>${esc(`${item.scene}: ${item.text}${item.how ? ` · ${item.how}` : ''}`)}${item.reason ? own(item.reason, '까닭, 본인이 적음') : ''}</li>`;
+    return item.self ? `<li>${esc(item.label)}${own(item.value)}</li>` : `<li>${esc(`${item.label}: ${item.value}`)}</li>`;
+  };
+  const sections = rich.sections.map((section) => `<section><h4>${esc(section.title)}</h4><ul>${section.rows.map(row).join('')}</ul></section>`).join('');
+  return `<article class="paper" aria-label="체험 기록"><p class="paper-brand">SYNK PATH · 일터 체험</p><h3>${esc(rich.heading)}</h3><p class="paper-edition">${esc(rich.edition)}</p><dl class="paper-facts">${facts}</dl>${sections}<div class="paper-notice">${rich.notice.map((line) => `<p>${esc(line)}</p>`).join('')}</div><p class="paper-serial">${serial(rich.serial)}</p></article>`;
+}
+
+/* ── 1 일터 고르기 ── */
+function screen1() {
+  const jobs = WD.jobs;
+  const card = (entry, index) => `<li><button class="job ${entry.open ? 'open' : 'making'}" type="button" data-id="${entry.id}" aria-pressed="${index === 0}"><span class="job-photo"><img src="${img(entry.poster)}" alt="${esc(entry.posterAlt || '')}" width="1920" height="1080">${entry.open ? '' : '<span class="job-flag">곧 열려요</span>'}</span><span class="job-name">${esc(entry.name)}</span></button></li>`;
+  const pick = (entry) => {
+    const day = entry.open ? `<div class="pick-day"><h3>오늘 줄에 걸릴 장면 ${entry.scenes.length}개</h3><ol class="tags" style="--n:${entry.scenes.length}">${entry.scenes.map((scene, i) => `<li style="--i:${i + 1}"><em>${scene.minutes}분</em><b>${esc(scene.title)}</b></li>`).join('')}</ol></div>` : '';
+    const act = entry.open
+      ? `<a class="pill" href="?s=2" data-go="2"><span>이 줄 따라가기</span><em>${entry.minutes}분쯤</em>${ARROW}</a><p class="pick-note">맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p>`
+      : '<p class="pick-note">곧 열려요. 열리면 이 줄에 장면이 걸려요.</p>';
+    return `<div class="pick-text"><h2>${esc(entry.title)}</h2><p class="pick-summary">${esc(entry.summary)}</p></div>${day}<div class="pick-act">${act}</div>`;
+  };
+  const page = `${phoneTop()}${bar()}<main class="room hub">
+<section class="head"><h1><span class="thin">가기 전에,</span> <span>일터의 하루를 걸어 봐요</span></h1><p class="lead">줄에 걸린 일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p></section>
+<ul class="jobs" aria-label="일터 고르기">${jobs.map(card).join('')}</ul>
+<section class="pick" id="pick" aria-live="polite">${pick(jobs[0])}</section>
+<section class="sample" aria-labelledby="sample-title">
+  <div class="sample-hang">${paperPlain(A.lines, { cut: 3 })}</div>
+  <div class="sample-text"><p class="kicker">끝나면 받는 것</p><h2 id="sample-title">기록 한 장을 받아요</h2>
+    <p class="lead">점수나 등급 없이, 오늘 고른 것과 한국어로 한 일만 적혀요. PDF로 받거나 내 SYNK 계정에 남겨 둘 수 있어요.</p>
+    <p class="small">계정에 남긴 기록은 원할 때만 고용주용 확인 주소로 보여 줄 수 있어요.</p>
+    <div class="route"><h3>체험 다음에 이어지는 길</h3>
+      <ol class="tags" style="--n:3"><li style="--i:1"><em>지금</em><b>일터의 하루</b></li><li style="--i:2"><em>다음</em><b>면접 연습</b></li><li style="--i:3"><em>남겨 두기</em><b>유학 앱 내 길</b></li></ol>
+      <ul class="route-notes"><li>선배와 하루를 걸어요</li><li>면접관 앞에서 지원 이유를 말해요</li><li>남긴 기록을 오늘 화면에서 다시 봐요</li></ul>
+    </div>
+  </div>
+</section>
+</main>
+<footer><span>SYNK PATH · 일터 체험 · 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.</span><a>면접 연습</a></footer>`;
+  document.getElementById('page').innerHTML = page;
+  document.querySelectorAll('.job').forEach((box) => box.addEventListener('click', () => {
+    document.querySelectorAll('.job').forEach((other) => other.setAttribute('aria-pressed', String(other === box)));
+    document.getElementById('pick').innerHTML = pick(job(box.dataset.id));
+  }));
+}
+
+/* ── 2 맺음의 기록 한 장 ── */
+function screen2() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${bar()}<main class="room"><section class="closing" data-step="3" aria-label="맺음">
+<ol class="close-steps" aria-label="맺음 단계"><li class="done"><button type="button">1 오늘 고른 것</button></li><li class="done"><button type="button">2 내 생각</button></li><li class="now"><button type="button" aria-current="step">3 기록 한 장</button></li></ol>
+<section class="record split step-3" aria-labelledby="record-title">
+  <div class="record-side">
+    <h3 id="record-title">체험 기록 한 장</h3>
+    <p class="small">점수나 등급이 없어요. 체험에서 일어난 일만 적어요.</p>
+    <button class="primary" type="button" data-go="2a">내 계정에 남기기</button>
+    <p class="keep-gain">남겨 두면 언제든 다시 받고, 원할 때만 고용주에게 보낼 확인 주소를 켤 수 있어요.</p>
+    <p class="keep-where">유학 앱으로 넘어가 로그인한 뒤 남겨요.</p>
+  </div>
+  <div class="record-more">
+    <div class="side-row"><button type="button">PDF로 받기</button></div>
+    <button class="link" type="button">이 기기에서 지우기</button>
+    <a class="next-quiet"><strong>요양보호사 면접 연습으로</strong><span>체험을 마쳤으면 세 면접관 앞에서 지원 이유를 말해 봐요.</span></a>
+  </div>
+  <div class="hang">${paperPlain(A.lines)}</div>
+</section>
+<div class="close-nav"><button class="subtle" type="button">장면으로 돌아가기</button><button type="button" class="quiet">이전</button></div>
+</section></main>
+<footer><span>SYNK PATH · 일터 체험</span><a>면접 연습</a></footer>`;
+}
+
+/* ── 2a 유학 앱: 처음 한 번 받는 동의 ── */
+function consentPage(keeping = false) {
+  const care = job('care-home');
+  const mini = `<article class="paper" aria-label="남길 기록"><p class="paper-brand">SYNK PATH · 일터 체험</p><h3>${esc(A.lines.heading)}</h3><p class="paper-edition">${esc(A.lines.edition)}</p><p class="paper-meta">${A.lines.meta.slice(0, 2).map(esc).join('   ·   ')}</p><section><h4>${esc(A.lines.sections[0].title)}</h4><ul><li>${esc(A.lines.sections[0].rows[0])}</li></ul></section><p class="paper-serial">${serial(A.lines.serial)}</p><p class="mini-note">지금은 이 기기에만 있어요.</p></article>`;
+  return `<main class="app-main"><div class="consent">
+<form class="consent-main" data-age="" onsubmit="return false">
+  <p class="kicker">${keeping ? '내 계정' : '처음 한 번만 물어요'}</p>
+  <h1 class="app-h1">${keeping ? '<span class="thin">일터 체험 기록</span> <span>남기기</span>' : '<span class="thin">일터 체험 기록을</span> <span>내 계정에 남길까요?</span>'}</h1>
+  ${keeping ? '' : `<dl class="facts">
+    <dt>남기는 것</dt><dd>기록 한 장<small>이름, 고른 것, 적은 글 포함</small></dd>
+    <dt>남는 곳</dt><dd>내 SYNK 계정</dd>
+    <dt>지워지는 때</dt><dd>내가 지울 때나 계정을 지울 때</dd>
+    <dt>고용주에게</dt><dd>SYNK가 먼저 보내지 않아요<small>확인 주소는 내가 켤 때만 열려요</small></dd>
+  </dl>
+  <div class="ask-block"><h2>나이</h2>
+    <fieldset class="segmented three"><legend>나이</legend>
+      <label><input type="radio" name="age" value="adult"><span>만 18세 이상</span></label>
+      <label><input type="radio" name="age" value="teen"><span>만 14~17세</span></label>
+      <label><input type="radio" name="age" value="child"><span>만 14세 미만</span></label>
+    </fieldset>
+    <label class="tick age-teen"><input type="checkbox"><i></i><span>보호자가 이 기록을 계정에 남기는 데 동의했어요</span></label>
+    <p class="age-child">만 14세 미만은 계정에 남길 수 없어요. 체험 화면으로 돌아가 PDF로 받아 두세요.</p>
+  </div>
+  <div class="consent-act"><button class="btn ink" type="button" data-go="3" disabled>동의하고 남기기</button><button class="btn quiet" type="button">남기지 않고 돌아가기</button></div>`}
+</form>
+<aside class="consent-side" aria-label="남길 기록"><h2>남길 기록</h2>${mini}</aside>
+</div></main>`;
+}
+function screen2a() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar(false)}${consentPage()}`;
+  const form = document.querySelector('.consent-main');
+  const go = form.querySelector('.btn.ink'), guardian = form.querySelector('.age-teen input');
+  form.addEventListener('change', () => { const age = form.querySelector('input[name=age]:checked')?.value || ''; form.dataset.age = age; go.disabled = !age || age === 'child' || (age === 'teen' && !guardian.checked); });
+}
+function screen2b() {
+  document.getElementById('page').innerHTML = `<div class="behind" aria-hidden="true">${phoneTop()}${appBar(false)}${consentPage(true)}</div><div class="scrim"><div class="dialog" role="dialog" aria-modal="true" aria-labelledby="dup-title">
+<h2 id="dup-title">이미 남긴 기록이에요. 새 기록으로 남길까요?</h2>
+<p>같은 기록 번호로 남긴 기록이 있는데 내용이 달라요. 새로 남기면 새 번호가 붙고, 먼저 남긴 기록도 그대로 있어요.</p>
+<p class="serial">${esc(A.record.serial)}</p>
+<div class="acts"><button class="btn ink wide" type="button" data-go="3">새 기록으로 남기기</button><button class="btn quiet" type="button" data-go="3">남긴 기록 보기</button></div>
+</div></div>`;
+}
+
+/* ── 3 · 3a 유학 앱: 일터 체험 기록 ── */
+function keptCards(selected) {
+  const item = (key) => {
+    const r = WD.records[key], entry = job(r.job), on = r.share.on;
+    return `<li><button class="kcard" type="button" aria-pressed="${key === selected}" data-go="${key === 'A' ? '3' : '3a'}"><span class="kphoto"><img src="${img(entry.poster)}" alt="${esc(entry.posterAlt || '')}"><span class="kstate${on ? ' on' : ''}">${on ? `${day(r.share.until, false)}까지 열림` : '확인 주소 꺼짐'}</span></span><span class="kname"><b>${esc(entry.title)}</b><span>${day(r.triedAt, false)} 체험, ${day(r.keptAt, false)} 남김</span></span></button></li>`;
+  };
+  return `<ul class="shelf" aria-label="남긴 기록">${item('A')}${item('B')}</ul>`;
+}
+function keptHead(selected) {
+  return `<section class="kept-head"><p class="kicker">내 계정</p><h1 class="app-h1"><span class="thin">계정에 남긴</span> <span>일터 체험 기록</span></h1><p class="app-lead">2장을 남겼어요. 20장까지 남길 수 있어요.</p></section>${keptCards(selected)}`;
+}
+function screen3() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-main">${keptHead('A')}
+<section class="kept-body">
+  <div class="hang">${paperMarked(A.kept.rich)}</div>
+  <div class="kept-side">
+    <div class="share" aria-labelledby="share-title"><h2 id="share-title">확인 주소</h2><p class="state">${day(A.share.until, false)}까지 열림</p>
+      <p class="small">이 주소를 지원서에 붙이면 고용주가 기록이 바뀌지 않았는지 확인할 수 있어요.</p>
+      <p class="url">${checkUrlHtml}</p>
+      <div class="share-acts"><button class="btn ink" type="button">주소 복사</button><button class="btn line" type="button">끄기</button></div>
+      <p class="small">끄고 다시 켜면 새 주소가 만들어져요.</p>
+    </div>
+    <div class="side-links"><button class="btn" type="button">PDF로 받기</button><button class="btn quiet" type="button">이 기록 지우기</button></div>
+    <a class="next-quiet"><strong>일자리까지 남은 칸 보기</strong><span>요양보호사(E-7-2)가 되기까지 남은 준비를 이어서 봐요.</span></a>
+  </div>
+</section></main>${phone ? tabbar('profile') : ''}`;
+}
+function screen3a() {
+  const days = [7, 30, 90];
+  document.getElementById('page').innerHTML = `${phoneTop()}${appBar()}<main class="app-main">${keptHead('B')}
+<section class="kept-body">
+  <div class="hang"><p class="hang-label">고용주가 이 주소에서 보는 것</p>${paperMarked(B.kept.rich)}</div>
+  <div class="kept-side">
+    <form class="share" aria-labelledby="setup-title" onsubmit="return false"><h2 id="setup-title">확인 주소 켜기</h2>
+      <p class="small">고용주는 이 주소에서 기록 종이를 그대로 봐요. 본인이 적은 글에는 「본인이 적음」 표시가 붙어요.</p>
+      <dl class="sees"><dt>보이는 것</dt><dd>이름, 일터, 마친 장면, 한국어로 한 일, 고른 것과 까닭, 힘들 것 같은 점, 준비 사다리에 적은 값</dd><dt>안 보이는 것</dt><dd>연락처, 계정 이메일</dd></dl>
+      <div class="ask-block" style="margin-top:6px"><h3>열어 둘 기간</h3>
+        <fieldset class="segmented three"><legend>열어 둘 기간</legend>${days.map((n) => `<label><input type="radio" name="days" value="${n}"${n === 30 ? ' checked' : ''}><span>${n}일</span></label>`).join('')}</fieldset>
+        <p class="until" id="until">${day(B.share.wouldUntil[30])}까지 열려요</p>
+      </div>
+      <label class="tick"><input type="checkbox"><i></i><span>만 18세 이상이에요</span></label>
+      <button class="btn ink wide" type="button" data-go="3" disabled>주소 만들기</button>
+      <button class="btn quiet" type="button" data-go="3">닫기</button>
+    </form>
+  </div>
+</section></main>${phone ? tabbar('profile') : ''}`;
+  document.querySelectorAll('input[name=days]').forEach((input) => input.addEventListener('change', () => { document.getElementById('until').textContent = `${day(B.share.wouldUntil[input.value])}까지 열려요`; }));
+  const adult = document.querySelector('.share .tick input'); adult.addEventListener('change', () => { document.querySelector('.share .btn.ink').disabled = !adult.checked; });
+}
+
+/* ── 4 고용주 확인 쪽 · 4x 닫힌 주소 ── */
+function screen4() {
+  const care = job('care-home');
+  document.getElementById('page').innerHTML = `${phoneTop()}${bar(true)}<main class="room">
+<section class="check-head"><h1><span class="thin">이 기록은 ${day(A.keptAt)} SYNK 계정에 남긴 뒤로</span> <span>바뀌지 않았습니다.</span></h1><p class="check-open">이 주소는 ${day(A.share.until, false)}까지 열립니다.</p></section>
+<section class="check-body">
+  <div class="hang">${paperMarked(A.kept.rich)}</div>
+  <div class="check-side">
+    <div class="legend"><span class="own"><b>본인이 적음</b></span><span>이 표시가 붙은 칸은 기록 주인이 직접 쓴 글이에요. 나머지 문장은 SYNK가 체험에 맞춰 미리 써 둔 문장이에요.</span></div>
+    <div><h2>SYNK가 확인하는 것</h2><ul class="checks yes">${CHECKS.does.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
+    <div><h2>SYNK가 확인하지 않는 것</h2><ul class="checks no">${CHECKS.doesNot.map((line) => `<li>${esc(line)}</li>`).join('')}</ul></div>
+    <p class="review">${esc(A.reviewNote)}</p>
+  </div>
+</section></main>
+<footer><span>SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요. 이 쪽은 기록 주인이 켠 기간에만 열려요.</span><a>일터 체험 보기</a></footer>`;
+}
+function screen4x() {
+  document.getElementById('page').innerHTML = `${phoneTop()}${bar(true)}<main class="room"><section class="gone"><div class="gone-rope" aria-hidden="true"><i></i></div><h1>이 주소로 볼 수 있는 기록이 없어요.</h1><p class="lead">기록을 보낸 분께 주소를 다시 받아 보세요.</p><a class="btn">SYNK PATH 일터 체험 보기</a></section></main>
+<footer><span>SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험이에요.</span></footer>`;
+}
+
+({ '1': screen1, '2': screen2, '2a': screen2a, '2b': screen2b, '3': screen3, '3a': screen3a, '4': screen4, '4x': screen4x })[s]();
+</script>
+</body>
+</html>
