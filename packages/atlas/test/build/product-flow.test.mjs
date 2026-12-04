@@ -110,8 +110,8 @@ test('제품 내용은 모두 막기를 지나 정의된다 — 셸의 게임 �
   const { games, contents, values, skipped, unloaded } = await gameContents();
   assert.equal(
     games.length,
-    12,
-    '셸의 게임 표가 열두 곳이 아니다(4-7에 한글 만나기를 더함) — 게임이 늘거나 줄었으면 이 수를 고친다',
+    13,
+    '셸의 게임 표가 열세 곳이 아니다(4-7에 한글 만나기, 12-05에 드라마 1화를 더함) — 게임이 늘거나 줄었으면 이 수를 고친다',
   );
   assert.deepEqual(
     unloaded,

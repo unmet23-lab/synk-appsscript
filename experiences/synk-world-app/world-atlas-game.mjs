@@ -33,6 +33,8 @@ export const GAME_BANKS = Object.freeze({
   'snap-words': Object.freeze(['snap-words']),
   // 한글 만나기(4-7 — 단계 4 계획 §26-3). 문이 서도 한글 앱이 새 길 모듈로 문을 찾기 전까지는 옛 길 그대로다(게임 세션 몫).
   'hangul-stage': Object.freeze(['hangul-stage']),
+  // 드라마 1화(12-05 — 옛 엔진 묶음에서 새 엔진 한 길로). 은행에는 대사 줄마다 계열 줄 하나만 있어, 1화가 넘긴 난도 · 응답 꼴(spoken)로 문항을 짓는다.
+  drama: Object.freeze(['drama-pilot']),
 });
 
 const COACH_METHODS = Object.freeze([
@@ -41,6 +43,8 @@ const COACH_METHODS = Object.freeze([
   'help',
   'delivery',
   'answer',
+  // 본인이 「제가 한 말과 달라요」로 뺀 답(드라마 1화). 판이 열린 동안만 받고, 판의 셈에서도 그 답을 거둔다(아래 makeFacade의 dropAnswer).
+  'exclude',
   'exposure',
   'exposures',
   'summary',
@@ -182,8 +186,9 @@ function guardEvidence(evidence) {
 
 // 겉 하나 — 그 틀 문서의 실행 하나. close()는 다시 부를 수 없게 막고, 손잡이(live)도 같은 규칙으로 감싼다(설계 주인 조건 ①).
 // noteAnswer(pid, recorded): 겉을 지난 답 — 일반 길은 돌려줌 그대로, 손잡이 길은 돌려줌의 recorded를 같은 꼴로 넘긴다. touch(): 제시 · 도움 ·
-// 전달 · 판 열기 · 관찰(이 판에 무언가 있었다). finished(folded): 게임이 판을 닫았다(finishSet).
-function makeFacade(coach, { leave, onRetired, noteAnswer, touch, finished }) {
+// 전달 · 판 열기 · 관찰(이 판에 무언가 있었다). finished(folded): 게임이 판을 닫았다(finishSet). dropAnswer(id): 게임이 뺀 답 · 제시(exclude) —
+// 판 기록은 판이 닫힐 때 한 번 적고 다시 세지 않으므로, 판이 열린 동안 뺀 것은 그 판의 셈에서도 거둔다(닫힌 겉은 RUN_ENDED로 빼기를 거절한다).
+function makeFacade(coach, { leave, onRetired, noteAnswer, touch, finished, dropAnswer }) {
   let open = true;
   const isOpen = () => open;
   const touched = Object.fromEntries(['present', 'help', 'delivery', 'startSet', 'observe'].map(name => [name, () => touch()]));
@@ -202,6 +207,7 @@ function makeFacade(coach, { leave, onRetired, noteAnswer, touch, finished }) {
     ...guarded(coach, COACH_METHODS, isOpen, {
       ...touched,
       answer: (result, [pid]) => noteAnswer(pid, result),
+      exclude: (_event, [id]) => dropAnswer(id),
       finishSet: result => finished(result?.folded ?? null),
     }),
     live,
@@ -355,6 +361,10 @@ export function createGameDoor({ entry, gameId, later = fn => setTimeout(fn, 0) 
       },
       touch: () => {
         slot.touched = true;
+      },
+      // 뺀 답(그 답의 번호)이나 뺀 제시(그 제시의 답 모두)를 판의 셈에서 거둔다 — 엔진도 그 답을 접기에서 뺀다.
+      dropAnswer: id => {
+        slot.answers = slot.answers.filter(row => row.recorded?.eventId !== id && row.pid !== id);
       },
       finished: folded => closeSet(slot, folded),
       // 틀이 떠난다(pagehide) — 그 겉과 판은 셸 창의 다음 차례에 닫는다. 그 문서가 기다리던 다음 open도 거둔다. 틀 하나에는 문서가 하나이고

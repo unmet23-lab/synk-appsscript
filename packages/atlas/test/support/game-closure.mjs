@@ -34,6 +34,8 @@ const OLD_ENGINE = /(^|\/)atlas-learning\.js$/;
 const TEST = /\.test\.m?js$/;
 // 이 스크립트는 공개할 때만 /assets/로 옮긴다.
 const publishedScripts = new Map([['/assets/launch-notice.js', 'launch-notice/launch-notice.js']]);
+// 게임 이름과 원천 폴더가 다른 게임 — 셸이 여는 world/drama/는 공개 빌드가 drama/pilot을 옮겨 낸 자리다(12-05 — 드라마 1화를 게임 표에 더함).
+const GAME_FOLDERS = Object.freeze({ drama: 'drama/pilot' });
 
 // 게임 HTML은 브라우저와 같은 HTML5 파서(parse5, 이 꾸러미의 개발 의존성 — 잠긴 판 8.0.1)로 읽는다. 파서를 못 불러오면 이 모듈째 실패한다 —
 // 정규식으로 물러서거나 건너뛰지 않는다(test/build/closure-parser.test.mjs가 본다). 정규식은 주석 · 따옴표 · 태그 끝의 규칙을 하나씩 흉내 내다
@@ -260,7 +262,7 @@ export async function gameClosure() {
   const games = Object.keys(GAME_BANKS);
   const files = new Set();
   for (const game of games) {
-    const { entries, pages } = entriesOf(path.join(EXPERIENCES, game));
+    const { entries, pages } = entriesOf(path.join(EXPERIENCES, GAME_FOLDERS[game] ?? game));
     const result = await esbuild.build({
       entryPoints: entries,
       bundle: true,

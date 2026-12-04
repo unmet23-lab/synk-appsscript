@@ -86,8 +86,9 @@ test('문은 그 게임 하나와 표의 은행만 받는다', async () => {
   const facade = await door.api.open({ gameId: 'order-rush', banks: ['order-rush-beginner', 'order-rush'] });
   assert.ok(facade);
   assert.deepEqual(entry.asked.at(-1), ['order-rush', ['order-rush', 'order-rush-beginner']]);
-  assert.deepEqual(Object.keys(GAME_BANKS).sort().length, 12, '열한 게임 + 한글 만나기(4-7)');
+  assert.deepEqual(Object.keys(GAME_BANKS).sort().length, 13, '열한 게임 + 한글 만나기(4-7) + 드라마 1화(12-05)');
   assert.deepEqual(GAME_BANKS['hangul-stage'], ['hangul-stage'], '한글 만나기는 한글 단계 은행 하나만 받는다');
+  assert.deepEqual(GAME_BANKS.drama, ['drama-pilot'], '드라마 1화는 1화 대사 은행 하나만 받는다');
 });
 
 test('코치를 열지 못한 open은 입구에 그 게임을 알리고 RUN_ENDED로 거절한다 — 키트는 옛 길을 열지 않고 멈춘다', async () => {
@@ -139,14 +140,20 @@ const realEntry = async ({ engine = {}, owner = 'guest', trail = null } = {}) =>
 test('입구 — gameReady는 은행이 있는 게임을 열 수 있는지 답하고, 코치를 못 연 게임을 gameUnavailable로 알린다', async () => {
   const ready = await realEntry();
   assert.deepEqual(await ready.gameReady('talk-rally'), { ok: true });
-  assert.deepEqual(await ready.gameReady('drama'), { ok: true }, '은행 표에 없는 게임은 이 입구를 쓰지 않는다');
-  assert.equal(ready.gameDoor('drama'), null);
+  assert.deepEqual(await ready.gameReady('board-decode'), { ok: true }, '은행 표에 없는 게임은 이 입구를 쓰지 않는다');
+  assert.equal(ready.gameDoor('board-decode'), null);
+  // 드라마 1화도 12-05부터 은행 표의 게임이다 — 문이 선다.
+  assert.deepEqual(await ready.gameReady('drama'), { ok: true });
+  const dramaDoor = ready.gameDoor('drama');
+  assert.equal(typeof dramaDoor?.api.open, 'function');
+  dramaDoor.dispose();
   ready.dispose();
   assert.deepEqual(await ready.gameReady('talk-rally'), { ok: false, code: 'DISPOSED' });
   // 엔진을 못 받았다 — 열기 전에 알고, 그래도 연 문은 듣개에 게임과 까닭을 알린다.
   const broken = await realEntry({ engine: null });
   assert.deepEqual(await broken.gameReady('talk-rally'), { ok: false, code: 'ENGINE' });
-  assert.deepEqual(await broken.gameReady('drama'), { ok: true });
+  assert.deepEqual(await broken.gameReady('board-decode'), { ok: true });
+  assert.deepEqual(await broken.gameReady('drama'), { ok: false, code: 'ENGINE' }, '드라마도 엔진을 못 받으면 열지 않는다');
   const told = [];
   const stop = broken.gameUnavailable(detail => told.push(detail));
   broken.gameUnavailable(() => {
@@ -568,7 +575,7 @@ test('셸 원문 — 셸 게임 표의 주소 폴더는 문 · 은행 표의 게
   const games = gamesOf(await shellText());
   const folders = new Set(Object.values(games).map(game => String(game.path).split(/[/?#]/)[0]));
   const reachable = Object.keys(GAME_BANKS).filter(game => folders.has(game)).sort();
-  assert.deepEqual(reachable, ['blank-slice', 'entry-check', 'hangul-stage', 'korean-racing', 'korean-rhythm', 'korean-runner', 'order-rush', 'snap-words', 'subway-rush', 'talk-rally'], 'WORLD가 여는 열 게임(4-7에 한글 만나기를 더함)');
+  assert.deepEqual(reachable, ['blank-slice', 'drama', 'entry-check', 'hangul-stage', 'korean-racing', 'korean-rhythm', 'korean-runner', 'order-rush', 'snap-words', 'subway-rush', 'talk-rally'], 'WORLD가 여는 열한 게임(4-7에 한글 만나기, 12-05에 드라마 1화를 더함)');
   for (const path of ['korean-runner/', 'snap-words/?grade=3', 'subway-rush/?grade=4', 'talk-rally/'])
     assert.ok(Object.hasOwn(GAME_BANKS, path.split(/[/?#]/)[0]), path);
 });
@@ -853,7 +860,7 @@ function doorOf(shell) {
   return body.slice(from, to);
 }
 // 짧은 이름(id)으로 문을 청하면 입구가 문을 두지 않는다(은행 표의 열쇠는 주소 폴더 이름이다 — 5-3 전 고침 GD2).
-test('셸 게임 문 줄과 진짜 입구 — 게임 이름으로 확인하고 문을 청한다. 은행 표에 없는 게임(드라마 · 게시판 해독)은 문 없이 연다', async () => {
+test('셸 게임 문 줄과 진짜 입구 — 게임 이름으로 확인하고 문을 청한다. 은행 표에 없는 게임(게시판 해독)은 문 없이 연다', async () => {
   const shell = await shellText();
   const games = gamesOf(shell);
   const line = doorOf(shell);
@@ -874,7 +881,7 @@ test('셸 게임 문 줄과 진짜 입구 — 게임 이름으로 확인하고 �
     const shut = await doorScene(line, { id, listed, next: broken });
     assert.deepEqual([shut.result, shut.door, shut.closed], banked ? ['stopped', false, [[id, 'ENGINE']]] : ['opened', false, []], id);
   }
-  assert.deepEqual(bare.sort(), ['board', 'drama'], '은행 표에 없는 게임');
+  assert.deepEqual(bare.sort(), ['board'], '은행 표에 없는 게임(드라마 1화는 12-05부터 은행 drama-pilot)');
   entry.dispose();
   broken.dispose();
 });
@@ -1029,6 +1036,41 @@ test('판 끝 셈은 답을 받을 때 감싼 약속을 쓴다 — evidence의 t
   assert.equal(calls, 1, 'then을 한 번만 불렀다');
   door.dispose();
   clock.run();
+});
+
+// 판 기록은 판이 닫힐 때 한 번 적고 다시 세지 않는다 — 판이 열린 동안 뺀 답(드라마 1화의 「제가 한 말과 달라요」)은 판의 셈에서도 거두고, 닫힌 겉은
+// 빼기를 RUN_ENDED로 거절한다(packages/atlas/test/build/product-exclude.test.mjs의 규칙 — 12-05).
+test('판이 열린 동안 뺀 답(exclude)은 판 끝 셈에서도 빠진다 — 답 번호로도 제시 번호로도 뺀다 · 닫힌 겉의 빼기는 RUN_ENDED다', async () => {
+  let made = 0;
+  const kinds = ['speaking', 'reading', 'listening'];
+  const coach = fakeCoach();
+  coach.answer = () => {
+    made += 1;
+    return { eventId: `a-${made}`, verdict: 'correct', modality: kinds[made - 1], evidence: Promise.resolve({ stored: true, delivered: true }) };
+  };
+  coach.exclude = id => {
+    coach.calls.push(['exclude', id]);
+    return { type: 'record.excluded', targetId: id };
+  };
+  const ends = [];
+  const entry = fakeEntry({ coach });
+  entry.ended = (_made, end) => ends.push(end);
+  const clock = tasks();
+  const door = createGameDoor({ entry, gameId: 'drama', later: clock.later });
+  const facade = await door.api.open({ gameId: 'drama', banks: ['drama-pilot'] });
+  const pids = ['drama.s1e01-6', 'drama.s1e01-7', 'drama.s1e01-8'].map(itemKey => {
+    const pid = facade.present({ itemKey });
+    facade.answer(pid, { correct: true, assessable: true });
+    return pid;
+  });
+  assert.deepEqual(facade.exclude('a-1'), { type: 'record.excluded', targetId: 'a-1' }, '코치의 돌려줌 그대로');
+  facade.exclude(pids[2]); // 제시를 빼면 그 제시의 답 모두
+  door.dispose();
+  clock.run();
+  assert.equal(ends.length, 1, '판 끝을 한 번 알렸다');
+  assert.deepEqual(await ends[0].counted, ['reading'], '뺀 답은 세지 않는다');
+  assert.throws(() => facade.exclude('a-2'), { code: 'RUN_ENDED' }, '닫힌 판의 답은 빼지 못한다');
+  assert.deepEqual(coach.calls.filter(([name]) => name === 'exclude'), [['exclude', 'a-1'], ['exclude', pids[2]]]);
 });
 
 // then을 읽다 던지는 evidence도 그 답의 실패일 뿐이다 — 읽기에서 던지면 답을 받는 자리가 답을 목록에 넣기 전에 멈추고 게임의 answer까지 던졌다(5-3

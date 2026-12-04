@@ -167,6 +167,7 @@ export const PLAN_MUTANTS = [
   ['game', '판 끝 알림을 뺀다 — 센 첫 답이 없는 판(답 없이 문항만 본 판)을 셸에 알리지 않는다', '    if (!slot.touched) return;\n', '    if (!slot.answers.length) return;\n'],
   ['game', '판을 다시 정해 닫힌 판(retired)도 판 끝을 부른다', '      slot.answers = [];\n      slot.touched = false;\n      slot.retired =', '      closeSet(slot, null);\n      slot.retired ='],
   ['game', '게임이 닫은 판(finishSet)의 다시 접기를 싣지 않는다 — 접힌 뒤 홈을 다시 그리지 못한다(사슬 -d GA2)', '      finishSet: result => finished(result?.folded ?? null),\n', '      finishSet: () => finished(null),\n'],
+  ['game', '판이 열린 동안 뺀 답을 판의 셈에서 거두지 않는다 — 뺀 답이 판 기록에 든다(드라마 1화 「제가 한 말과 달라요」 — 12-05)', '      exclude: (_event, [id]) => dropAnswer(id),\n', ''],
   ['shell', '다시 확인 판의 끝 까닭을 넘기지 않는다 — 그 단위 문항만 낸 판이 「오늘 돌아온 말은 다 만났어요」로 끝난다(5-3 ② 여섯째 검수 GE2)', "ending:Array.isArray(only)&&(['idle','exhausted'].includes(session.ending?.kind)||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}:session.ending,", 'ending:session.ending,'],
   ['shell', '다시 확인 판의 exhausted를 넘기지 않는다 — 「이 항목의 새 문항은 여기까지」로 끝난다(여섯째 검수 GE2)', "['idle','exhausted'].includes(session.ending?.kind)", "['idle'].includes(session.ending?.kind)"],
   ['shell', '다시 확인 판의 새 문항 0인 done을 넘기지 않는다(여섯째 검수 GE2)', "||(session.ending?.kind||'done')==='done'&&more===0)?{kind:'followup'}", ")?{kind:'followup'}"],

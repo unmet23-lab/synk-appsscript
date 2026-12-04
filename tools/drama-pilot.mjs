@@ -46,7 +46,7 @@ export function createPilotServer({lesson,root=path.join(REPO,'experiences','dra
   const origin=`http://127.0.0.1:${port}`,sessions=new Map();let busy=false;
   const studentLines=new Map(lesson.scene.filter(x=>x.type==='student').map(x=>[x.id,x]));
   studentLines.set(lesson.transfer.id,lesson.transfer);
-  const staticPaths=new Map([['/','index.html'],['/index.html','index.html'],['/pilot.css','pilot.css'],['/pilot.mjs','pilot.mjs'],['/atlas-learning.js','atlas-learning.js']]);
+  const staticPaths=new Map([['/','index.html'],['/index.html','index.html'],['/pilot.css','pilot.css'],['/pilot.mjs','pilot.mjs']]);
 
   const server=http.createServer(async(req,res)=>{
     res.setHeader('cache-control','no-store');res.setHeader('x-content-type-options','nosniff');

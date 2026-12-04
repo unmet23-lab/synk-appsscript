@@ -120,15 +120,70 @@ test('누가 무엇을 말하나: 칭찬은 fixed → clean(목표 줄) → hear
   assert.deepEqual(pickLines([], { goal: GOAL }), { praise: null, todo: null });
 });
 
-test('서울행 통로: 부모 창은 이 모듈만 읽고, 1화 묶음 · 공개 목록에 함께 실린다', async () => {
+test('서울행 통로: 부모 창은 이 모듈만 읽고, 1화 새 길 · 공개 목록이 같은 모듈을 쓴다', async () => {
   const fs = await import('node:fs');
   const read = (p) => fs.readFileSync(new URL(`../${p}`, import.meta.url), 'utf8');
-  assert.match(read('experiences/synk-world-app/seoul-entry.mjs'), /import \{lineResults\} from '\.\/drama-lines\.mjs';/);
+  assert.match(read('experiences/synk-world-app/seoul-entry.mjs'), /import \{logResults\} from '\.\/drama-lines\.mjs';/);
   assert.match(read('experiences/drama/pilot/learning-entry.cjs'), /require\('\.\.\/\.\.\/synk-world-app\/drama-lines\.mjs'\)/);
-  assert.match(read('experiences/drama/pilot/atlas-learning.js'), /function lineResults\(/, '1화 묶음을 다시 만들었다');
+  assert.match(read('experiences/drama/pilot/atlas-next-play.mjs'), /from '\.\.\/\.\.\/synk-world-app\/drama-lines\.mjs';/, '1화 새 길이 같은 모듈로 줄 기록을 적는다');
   assert.match(read('tools/build-world-app-public.mjs'), /'seoul-record\.mjs','drama-lines\.mjs'/);
   assert.match(read('experiences/synk-world-app/server.mjs'), /'\/drama-lines\.mjs'/);
   assert.match(read('experiences/seoul-arrival/qa/공개묶음.cjs'), /'drama-lines\.mjs'/);
   // 의존이 없는 모듈이다(부모 창이 1화 묶음 · Atlas를 따라 부르지 않는다)
   assert.doesNotMatch(read('experiences/synk-world-app/drama-lines.mjs'), /^\s*import\s/m);
+});
+
+// ── 1화 줄 기록(12-05 — 새 엔진 한 길): 1화 새 길(atlas-next-play.mjs)이 적고 서울행 · 다시 만나기가 읽는다 ──
+const { presentationResults, revisitOf, readLineLog, writeLineLog, logResults, lineLogKey, LINE_LOG_LIMIT, LINE_LOG_DAYS } = await import('../experiences/synk-world-app/drama-lines.mjs');
+
+test('줄 기록의 셈은 사건 훑기와 같다 — 같은 보임 목록이면 줄 결과 · 다시 만나기 재료가 같다', () => {
+  const events = record([
+    { at: T0, lines: { [L6]: ['ending', 'pass'], [L7]: ['answer', 'pass'], [L8]: ['unheard', 'pass', 'exclude'] } },
+    { at: T0 + 86400000, lines: { [L6]: ['pass'], [L7]: ['length', 'retake:pass'] } },
+  ]);
+  const shown = [...scanPresentations(events).values()];
+  for (const opts of [{}, { since: T0 + 1000, until: Infinity }, { since: -Infinity, until: T0 + 5000 }])
+    assert.deepEqual(presentationResults(shown, opts), lineResults(events, opts), JSON.stringify(opts));
+  const ask = { lineIds: [L6, L7, L8], transferId: null };
+  const old = Drama.revisitFacts(events, ask);
+  const now = revisitOf(shown, ask);
+  assert.deepEqual(now.history, old.history);
+  assert.deepEqual([...now.shown].sort(), [...old.shown].sort());
+  assert.equal(now.transferAt, old.transferAt);
+});
+
+test('줄 기록 읽기 · 쓰기: 주인마다 따로이고, 꼴이 틀린 보임 · 시도는 버리고, 오래된 것과 넘친 것은 덜어 낸다', () => {
+  const mem = memory();
+  const p = (id, at, more = {}) => ({ id, lineId: L6, phase: 'scene', at, attempts: [{ no: 1, choice: 'pass', unanswered: false, at, k: 0 }], answers: [], dropped: 0, ...more });
+  assert.equal(readLineLog(mem, 'a'), null, '없는 기록');
+  assert.equal(writeLineLog(mem, 'a', { gen: 2, presentations: [p('p1', T0)] }, { now: T0 }), true);
+  assert.deepEqual(readLineLog(mem, 'a'), { gen: 2, presentations: [p('p1', T0)] });
+  assert.equal(readLineLog(mem, 'b'), null, '다른 주인의 열쇠');
+  assert.equal(lineLogKey('a/b'), 'synk.drama.lines.v1:a%2Fb');
+  // 저장소의 값은 믿지 않는다 — 꼴이 틀린 보임 · 시도는 빼고, 받아 적은 글 같은 다른 칸은 옮기지 않는다
+  mem.setItem(lineLogKey('a'), JSON.stringify({ v: 1, gen: 'x', presentations: [
+    p('ok', T0, { transcript: '안녕하세요', attempts: [{ no: 1, choice: '<b>', at: T0, k: 0 }, { no: 0, choice: 'pass', at: T0, k: 1 }] }),
+    p('bad-line', T0, { lineId: '../x' }), p('bad-phase', T0, { phase: 'other' }), p('', T0), null, 7,
+  ] }));
+  assert.deepEqual(readLineLog(mem, 'a'), { gen: null, presentations: [{ id: 'ok', lineId: L6, phase: 'scene', at: T0, attempts: [{ no: 1, choice: null, unanswered: false, at: T0, k: 0 }], answers: [], dropped: 0 }] });
+  mem.setItem(lineLogKey('a'), '{깨진 글');
+  assert.equal(readLineLog(mem, 'a'), null);
+  // 오래된 보임(120일)과 넘친 보임(200개)
+  const many = Array.from({ length: LINE_LOG_LIMIT + 5 }, (_, i) => p(`n${i}`, T0 + i));
+  writeLineLog(mem, 'a', { gen: 0, presentations: [p('old', T0 - LINE_LOG_DAYS * 86400000), ...many] }, { now: T0 + 1000 });
+  const kept = readLineLog(mem, 'a').presentations;
+  assert.equal(kept.length, LINE_LOG_LIMIT);
+  assert.deepEqual([kept[0].id, kept.at(-1).id], ['n5', `n${LINE_LOG_LIMIT + 4}`]);
+  // 쓰지 못하는 저장소는 false
+  assert.equal(writeLineLog({ setItem() { throw new Error('가득 참'); } }, 'a', { presentations: [] }), false);
+});
+
+test('서울행 logResults: 그 주인의 기록에서 (since, until] 사이 장면 보임의 줄 결과 — 기록이 없으면 빈 배열', () => {
+  const mem = memory();
+  assert.deepEqual(logResults(mem, 'a', {}), []);
+  const events = record([{ at: T0, lines: { [L6]: ['ending', 'pass'], [L7]: ['pass'] } }]);
+  writeLineLog(mem, 'a', { gen: 0, presentations: [...scanPresentations(events).values()] }, { now: T0 });
+  assert.deepEqual(logResults(mem, 'a', { since: T0 - 1, until: T0 + 60000 }), lineResults(events, { since: T0 - 1, until: T0 + 60000 }));
+  assert.deepEqual(logResults(mem, 'a', { since: T0 + 60000 }), []);
+  assert.deepEqual(logResults(mem, 'b', {}), [], '다른 주인');
 });

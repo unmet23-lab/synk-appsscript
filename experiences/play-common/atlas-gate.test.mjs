@@ -6,13 +6,13 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { atlasGate } from './atlas-gate.mjs';
-import { ATLAS_NEXT_ALSO, KIT_GAMES } from './build-kit.mjs';
+import { ATLAS_NEXT_ALSO, ATLAS_NEXT_ONLY_GAMES, KIT_GAMES } from './build-kit.mjs';
 import { devFlag, nextDoor } from './kit/atlas-next.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 // 게임 문을 받는 게임의 앱 파일(주문 러시는 첫걸음 화면도 따로 연다).
 const GATE_APPS = ['blank-slice/app.mjs', 'entry-check/app.mjs', 'korean-racing/app.js', 'korean-rhythm/app.mjs', 'korean-runner/app.mjs', 'order-rush/app.mjs', 'order-rush/beginner.mjs',
-  'snap-words/app.mjs', 'subway-rush/app.mjs', 'talk-rally/app.mjs', 'story-classroom/app.mjs', 'word-magic/app.mjs', 'hangul-stage/app.mjs'];
+  'snap-words/app.mjs', 'subway-rush/app.mjs', 'talk-rally/app.mjs', 'story-classroom/app.mjs', 'word-magic/app.mjs', 'hangul-stage/app.mjs', 'drama/pilot/pilot.mjs'];
 const read = rel => fs.readFileSync(path.join(here, '..', rel), 'utf8').replace(/\r\n/g, '\n');
 const SOURCE = atlasGate.toString().replace(/\r\n/g, '\n');
 // 정적 가져오기 — 이름을 받는 꼴(import { x } from '…')과 실행만 하는 꼴(import '…') 둘 다(검수 GA2).
@@ -55,7 +55,7 @@ test('문 확인은 키트의 nextDoor(win) || devFlag(win)와 같은 답을 낸
 });
 
 test('문을 받는 게임마다 앱 파일이 목록에 있다(새 게임을 더하면 그 앱도 여기에)', () => {
-  for (const game of [...KIT_GAMES, ...ATLAS_NEXT_ALSO]) assert.ok(GATE_APPS.some(rel => rel.startsWith(`${game}/`)), game);
+  for (const game of [...KIT_GAMES, ...ATLAS_NEXT_ALSO, ...ATLAS_NEXT_ONLY_GAMES]) assert.ok(GATE_APPS.some(rel => rel.startsWith(`${game}/`)), game);
 });
 
 for (const rel of GATE_APPS) {

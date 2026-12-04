@@ -234,7 +234,9 @@ for (const [target, html] of Object.entries(renderDramaInvites(inviteCopy))) {
 }
 copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
 
-// 드라마 말하기 1화(11-02, 설계 experiences/drama/qa/WORLD올리기-20261102/설계.md): 화면 · 강의(world-lesson.json) · 기록 묶음 · 재생 사본만 싣는다.
+// 드라마 말하기 1화(11-02, 설계 experiences/drama/qa/WORLD올리기-20261102/설계.md): 화면 · 강의(world-lesson.json) · 새 길 기록(atlas-next-play.mjs와
+// 게임 문 키트 kit/atlas-next.mjs — 12-05 새 엔진 한 길, 옛 엔진 묶음 atlas-learning.js는 싣지 않는다) · 재생 사본만 싣는다. 새 길 기록이 부르는 줄 기록
+// 모듈은 WORLD 맨 위의 drama-lines.mjs(서울행과 같은 파일)다 — 원천의 ../../synk-world-app/ 주소를 ../로 바꾼다.
 // content.mjs(시범 서버 전용 · 판정 명세)와 README · qa는 싣지 않는다. 재생 사본(media/)은 git 밖(tools/build-drama-pilot-assets.mjs가 승인 원천에서
 // 만든다)이라 그 manifest.json의 sha256과 하나씩 대조해 없거나 다르면 멈춘다 — manifest 자체(원천 파일 이름)는 싣지 않는다.
 // index.html에는 WORLD 표시(data-drama="world")를 단다: 게임 틀 밖에서 바로 열면 화면이 WORLD로 안내한다.
@@ -244,14 +246,21 @@ copyFile(path.join(inviteRoot, 'invite.css'), 'invite/invite.css');
  // pilot.mjs가 부르는 하위 모듈에도 토큰을 달고, pilot.mjs의 토큰은 그 치환이 든 공개 본문으로 잰다 — 하위 모듈만 바뀌어도 새 판을 받는다.
  const dramaToken=name=>sha(fs.readFileSync(path.join(dramaRoot,name))).slice(0,12);
  const pilotSource=path.join(dramaRoot,'pilot.mjs'),pilotBytes=fs.readFileSync(pilotSource);sourceHashes.set(pilotSource,sha(pilotBytes));
+ // 새 길 기록(atlas-next-play.mjs): 키트 · 줄 기록 모듈에 토큰을 달고, pilot.mjs는 그 치환이 든 공개 본문의 토큰으로 부른다.
+ const nextSource=path.join(dramaRoot,'atlas-next-play.mjs'),nextBytes=fs.readFileSync(nextSource);sourceHashes.set(nextSource,sha(nextBytes));
+ const linesSource=path.join(root,'experiences/synk-world-app/drama-lines.mjs');
+ let nextText=nextBytes.toString('utf8');
+ for(const [from,to] of [["'./kit/atlas-next.mjs'",`'./kit/atlas-next.mjs?v=${dramaToken('kit/atlas-next.mjs')}'`],["'../../synk-world-app/drama-lines.mjs'",`'../drama-lines.mjs?v=${sha(fs.readFileSync(linesSource)).slice(0,12)}'`]]){if(nextText.split(from).length!==2)throw Error('Drama atlas-next-play.mjs import missing: '+from);nextText=nextText.replace(from,to);}
+ write('drama/atlas-next-play.mjs',Buffer.from(nextText),nextSource);
  let pilotText=rewrite(pilotBytes.toString('utf8'),'drama/pilot.mjs');
  for(const name of ['strings.mjs','takes.mjs','orbloom.mjs']){const from=`'./${name}'`;if(pilotText.split(from).length!==2)throw Error('Drama pilot.mjs import missing: '+from);pilotText=pilotText.replace(from,`'./${name}?v=${dramaToken(name)}'`);}
+ {const from="'./atlas-next-play.mjs'";if(pilotText.split(from).length!==2)throw Error('Drama pilot.mjs import missing: '+from);pilotText=pilotText.replace(from,`'./atlas-next-play.mjs?v=${sha(Buffer.from(nextText)).slice(0,12)}'`);}
  write('drama/pilot.mjs',Buffer.from(pilotText),pilotSource);
- const tokens={'pilot.css':dramaToken('pilot.css'),'atlas-learning.js':dramaToken('atlas-learning.js'),'pilot.mjs':sha(Buffer.from(pilotText)).slice(0,12)};
+ const tokens={'pilot.css':dramaToken('pilot.css'),'pilot.mjs':sha(Buffer.from(pilotText)).slice(0,12)};
  let dramaPage=dramaHtml.replace('<html lang="ko">','<html lang="ko" data-drama="world">');
- for(const [attr,name] of [['href','pilot.css'],['src','atlas-learning.js'],['src','pilot.mjs']]){const from=`${attr}="${name}"`;if(dramaPage.split(from).length!==2)throw Error('Drama index.html reference missing: '+from);dramaPage=dramaPage.replace(from,`${attr}="${name}?v=${tokens[name]}"`);}
+ for(const [attr,name] of [['href','pilot.css'],['src','pilot.mjs']]){const from=`${attr}="${name}"`;if(dramaPage.split(from).length!==2)throw Error('Drama index.html reference missing: '+from);dramaPage=dramaPage.replace(from,`${attr}="${name}?v=${tokens[name]}"`);}
  write('drama/index.html',Buffer.from(dramaPage),indexSource);
- for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','atlas-learning.js','world-lesson.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
+ for(const name of ['pilot.css','strings.mjs','takes.mjs','orbloom.mjs','kit/atlas-next.mjs','world-lesson.json'])copyFile(path.join(dramaRoot,name),'drama/'+name);
  const mediaManifest=path.join(dramaRoot,'media/manifest.json');if(!fs.existsSync(mediaManifest))throw Error('Drama media missing: run node tools/build-drama-pilot-assets.mjs first');
  for(const item of JSON.parse(fs.readFileSync(mediaManifest,'utf8')).files){
   if(!/^[A-Za-z0-9_.-]+$/.test(item.file))throw Error('Invalid drama media name: '+item.file);

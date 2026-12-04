@@ -14,9 +14,9 @@
 //  · 겉은 장면 화면 = 시네마 자막(11-02, docs/디자인/드라마_장면/README.md): 대사는 자막, 아래 유리 카드, 녹음은 음성 구(Orbloom)를 누른다.
 //    구의 소리 세기는 녹음 스트림에서 이 창 안에서만 잰다(마이크를 따로 열지 않고, 소리를 밖으로 보내지 않는다).
 //    크롬 칩 · 불꽃은 해낸 순간(장면에서 되물은 뒤 스스로 고침 · 테이크 2 통과 · 새 상황 통과)에만.
-//  · 학습 기록(Atlas Trail, 응답 꼴 spoken, 11-02): 차례마다 보임 하나 · 테이크마다 시도 하나(atlas-learning.js). WORLD 계정 학습 호스트가
-//    있을 때만 남고, 호스트는 학습 기록 동의가 켜진 계정에서만 보낸다 — 없으면 아무것도 남지 않는다. 받아 적은 글 · 소리는 넣지 않고,
-//    「혼자 해 봄」 여부는 서버가 테이크 응답의 trail로 정한다.
+//  · 학습 기록(응답 꼴 spoken, 11-02 · 12-05 새 엔진 한 길): 차례마다 보임 하나 · 테이크마다 시도 하나(atlas-next-play.mjs). WORLD 셸의 게임 문
+//    (SYNKAtlasGame — 계정 · 손님 모두 셸이 연 새 엔진 코치, 은행 drama-pilot)이 있을 때만 남는다 — 없으면(이PC 시범 서버 · WORLD 밖) 아무것도
+//    남지 않는다. 받아 적은 글 · 소리는 넣지 않고, 「혼자 해 봄」 여부는 서버가 테이크 응답의 trail로 정한다.
 import { STR, endingFix } from './strings.mjs';
 import { newAttemptState, resetAttempts, beginTake, talkObservation, nextCount, settleTake, createMicSignal, planRevisit, revisitDue, learningDate, REVISIT_DAYS, NOTE_ORDER } from './takes.mjs';
 
@@ -416,23 +416,31 @@ const analysisOn = () => analysisCapable() && S.consent === 'yes';
 // 소리가 안 들린 응답(무음·받아 적은 글 없음). 녹음은 했어도 「말해 본 시도」로 세지 않는다.
 const unheardData = (d) => d.status === 'no_speech' || (d.status === 'unclear' && !String(d.transcript || '').trim());
 
-// 학습 기록: 리허설 서버가 합성 계정을 주면(bootstrap.learning) 그 계정의 호스트를 세우고, WORLD 안이면 WORLD 호스트를 그대로 쓴다.
-// 기록이 실패해도 장면은 그대로 간다.
-function learningCall(op, { signal, ...args }) {
- return api('/api/learning', { method: 'POST', json: { op, ...args }, signal }).then((r) => {
-  // 학습 기록 서버의 거절({ok:false})은 그대로 넘겨 동기화가 판단하게 하고, 시범 서버 세션이 끝났으면 다시 열 때까지 멈춘다.
-  if (r.data?.ok === false || r.ok && r.data) return r.data;
-  throw Object.assign(new Error('learning'), { code: r.status === 401 ? 'AUTH_REQUIRED' : 'NETWORK_ERROR' });
- });
+// 학습 기록(12-05 — 새 엔진 한 길): WORLD 셸이 게임 문을 열어 두었으면 새 길 모듈(atlas-next-play.mjs)이 셸의 게임 코치로 기록한다. 문 확인은
+// play-common/atlas-gate.mjs와 글자까지 같다(시험이 견준다) — 문이 없으면 새 길 모듈을 싣지 않는다. 기록이 실패해도 장면은 그대로 간다
+// (기록기 null — 겉이 닫혀 거절해도 같다).
+function atlasGate(win) {
+  for (const up of [win?.parent, win?.top]) {
+    if (!up || up === win) continue;
+    try {
+      if (up.SYNKAtlasGame && typeof up.SYNKAtlasGame.open === 'function') return true;
+    } catch {
+      // 다른 출처 — 문이 없다
+    }
+  }
+  try {
+    if (!/^(localhost|127\.0\.0\.1|\[::1\]|.+\.localhost)$/.test(win.location.hostname)) return false;
+    if (new URLSearchParams(win.location.search).get('atlas') !== 'next') return false;
+    return !(win.parent && win.parent !== win && win.parent.SYNKLearningHost);
+  } catch {
+    return false;
+  }
 }
-function setupTrail() {
- const D = window.DramaLearning; if (!D) return null;
- const L = S.boot?.learning;
- try {
-  if (L && !window.SYNKLearningHost) D.createRehearsalHost({ accountKey: L.accountKey, revision: L.revision, connected: L.connected === true, storage: localStorage,
-   transport: { get: (a) => learningCall('get', a), post: (a) => learningCall('post', a) } });
-  return D.createRecorder();
- } catch { return null; }
+const atlasNext = atlasGate(window);
+let trailOpening = null;   // 한 번만 연다 — 첫 화면을 다시 불러도 같은 기록기
+function openTrail() {
+ trailOpening ||= !atlasNext ? Promise.resolve(null) : import('./atlas-next-play.mjs').then((m) => m.openDrama({ win: window })).catch(() => null);
+ return trailOpening;
 }
 
 /* ───────── WORLD 통로(11-02) ─────────
@@ -739,12 +747,13 @@ async function boot() {
  try {
   W.host = findDramaHost();
   if (!W.host && worldBuild) return openInWorld();
+  const trail = openTrail();   // 강의를 받는 동안 함께 연다
   let data;
   if (W.host) data = await bootWorld();
   else { const r = await api('/api/bootstrap'); if (!r.ok || !r.data?.lesson?.scene) throw new Error('boot'); data = r.data; }
   S.boot = data; S.csrf = data.csrfToken || ''; S.firstExposure = data.firstExposure !== false;
   S.maxSeconds = Math.max(5, Math.min(60, Number(data.limits?.maxSeconds) || 20));
-  if (S.trail === undefined) S.trail = setupTrail();
+  if (S.trail === undefined) S.trail = await trail;
  } catch {
   panel(h('div', { class: 'block' }, h('p', { class: 'lead' }, tx(W.host ? 'bootFailWorld' : 'bootFail')), h('button', { type: 'button', class: 'pill', on: { click: boot } }, tx('retry'))));
   return;
@@ -765,7 +774,7 @@ async function startToday() {
  try { if (TODAY) mod = await import('./today/screen.mjs'); } catch { mod = null; }
  if (!mod) return intro();
  try { return await mod.start({ S, W, ui, h, tx, anim, panel, cardIn, subs, stageMode, slate, hideSlate, hideMic, orbMode, newScope, live, sleep, choose, setPhase, pushStill, celebrate,
-  intro, runScene, runTransfer, runReview, sceneItems, studentItems, inWorld, newAttemptState, setupTrail }); }
+  intro, runScene, runTransfer, runReview, sceneItems, studentItems, inWorld, newAttemptState, setupTrail: () => S.trail ?? null }); }
  catch { S.today = null; return intro(); }
 }
 

@@ -212,12 +212,15 @@ test('화면: WORLD 통로는 같은 출처 부모에서만 찾고, 받아쓰기
   assert.doesNotMatch(html, /(?:src|href)="\//, '상대 주소만');
 });
 
-test('공개 빌드: drama/에 화면 · 강의 · 기록 묶음 · 재생 사본만 싣고 content.mjs · manifest는 싣지 않는다', () => {
+test('공개 빌드: drama/에 화면 · 강의 · 새 길 기록 · 재생 사본만 싣고 content.mjs · manifest · 옛 엔진 묶음은 싣지 않는다', () => {
   const build = read('tools/build-world-app-public.mjs');
-  const list = build.match(/for\(const name of \['pilot\.css'[^\]]*\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/)?.[0] + build.match(/write\('drama\/pilot\.mjs'[^;]*;/)?.[0] + build.match(/for\(const name of \['strings\.mjs','takes\.mjs','orbloom\.mjs'\]\)/)?.[0];
+  const list = build.match(/for\(const name of \['pilot\.css'[^\]]*\]\)copyFile\(path\.join\(dramaRoot,name\),'drama\/'\+name\)/)?.[0] + build.match(/write\('drama\/pilot\.mjs'[^;]*;/)?.[0] + build.match(/write\('drama\/atlas-next-play\.mjs'[^;]*;/)?.[0] + build.match(/for\(const name of \['strings\.mjs','takes\.mjs','orbloom\.mjs'\]\)/)?.[0];
   assert.ok(list, '드라마 파일 목록');
-  for (const name of ['drama/pilot.mjs', 'strings.mjs', 'takes.mjs', 'orbloom.mjs', 'atlas-learning.js', 'world-lesson.json']) assert.ok(list.includes(`'${name}'`), name);
-  assert.ok(!list.includes('content.mjs') && !list.includes('manifest.json'));
+  for (const name of ['drama/pilot.mjs', 'drama/atlas-next-play.mjs', 'strings.mjs', 'takes.mjs', 'orbloom.mjs', 'kit/atlas-next.mjs', 'world-lesson.json']) assert.ok(list.includes(`'${name}'`), name);
+  assert.ok(!list.includes('content.mjs') && !list.includes('manifest.json') && !list.includes('atlas-learning'));
+  // 새 길 기록이 부르는 줄 기록 모듈은 WORLD 맨 위의 drama-lines.mjs다(서울행과 같은 파일 — 맨 위 목록에 실린다).
+  assert.ok(build.includes(`"'../../synk-world-app/drama-lines.mjs'",\`'../drama-lines.mjs?v=`), '줄 기록 모듈 주소를 공개본 자리로');
+  assert.ok(build.includes(`"'./atlas-next-play.mjs'"`), 'pilot.mjs가 새 길 모듈을 토큰으로 부른다');
   assert.match(build, /sha\(fs\.readFileSync\(source\)\)!==item\.sha256\)throw Error\('Drama media differs/);
   assert.match(build, /data-drama="world"/);
   assert.ok(build.includes('${name}?v=${tokens[name]}') && build.includes("'./${name}?v=${dramaToken(name)}'"), '공개본 드라마 문서 · 하위 모듈에 캐시 토큰');

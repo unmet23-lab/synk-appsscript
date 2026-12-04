@@ -1,13 +1,14 @@
 'use strict';
-// 드라마 말하기 시범판의 학습 기록(Atlas Trail, 응답 꼴 spoken, 2026-11-02). tools/build-drama-learning.mjs가 atlas-learning.js로 묶는다.
+// 드라마 말하기 시범판의 옛 학습 기록(Atlas Trail, 응답 꼴 spoken, 2026-11-02). 12-05부터 화면은 새 엔진 한 길(atlas-next-play.mjs)로 기록하고
+// 이 파일을 싣지 않는다 — 옛 기록을 읽는 도구(tools/드라마시범집계.mjs)와 시험이 옛 꼴 사건을 만들고 읽을 때만 쓴다.
 // WORLD 게임과 같은 길(experiences/hangul-stage/learning-entry.cjs): 이 창이나 같은 출처 부모 창의 계정 학습 호스트(SYNKLearningHost)가
 // 있을 때만 기록하고, 호스트는 계정의 학습 기록 동의가 켜져 있을 때만 서버로 보낸다. 호스트가 없으면(로그인 전 · 이PC 시범) 아무것도
 // 남기지 않는다. 사건에는 대사 · 능력 이름 · 판정 · 도움 종류 · 시도 순서만 들고, 받아 적은 글 · 소리는 넣지 않는다.
 const { createMap } = require('../../../strata');
 const learning = require('../../../atlas/game-learning');
 const { createWorldLearningHost } = require('../../synk-account/src/generated/world-learning-host.cjs');
-// 보임마다 시도 · 도움을 잇는 훑기는 서울행 「내 팬」과 함께 쓴다(WORLD 부모 창은 이 묶음을 싣지 않는다 — 팬설계 13-2).
-const { GAME_ID, JUDGED, scanPresentations } = require('../../synk-world-app/drama-lines.mjs');
+// 보임마다 시도 · 도움을 잇는 훑기와 다시 만나기 재료는 1화 새 길 · 서울행 「내 팬」과 함께 쓴다(drama-lines.mjs).
+const { GAME_ID, scanPresentations, revisitOf } = require('../../synk-world-app/drama-lines.mjs');
 // 드라마 말하기 지도(ko.speaking.*)는 WORLD 지도와 따로 둔다(결정 10-31 ②).
 const map = createMap(require('../../../strata/maps/ko-speaking.json'));
 const factory = config => learning.createGame({ ...config, map });
@@ -60,21 +61,9 @@ function answerOf(outcome) {
 // history: 줄마다 장면(scene) · 복습(review) 보임의 「첫 판정 시도」를 시각 차례로 [{at, choice, helped}] — 테이크 2(retake)는 코치 노트를 본
 // 뒤라 넣지 않는다. 판정 보류 · 안 들림 · 「제가 한 말과 달라요」로 뺀 시도(record.excluded)는 건너뛴다. helped는 그 시도 전에 같은 보임에서
 // 대사 전체(answer 도움)를 봤는지. transferAt: 새 상황 B의 판정된 첫 시도 가운데 가장 이른 시각(없으면 null). shown: 남은 사건에 보임이 있는 줄.
-// 받아 적은 글은 원래 기록에 없다. 화면(review)과 집계 도구(tools/드라마시범집계.mjs)가 함께 쓴다.
+// 받아 적은 글은 원래 기록에 없다. 셈은 1화 새 길과 같은 revisitOf(drama-lines.mjs)이고, 옛 사건을 읽는 집계 도구(tools/드라마시범집계.mjs)가 쓴다.
 function revisitFacts(events, { lineIds = [], transferId = null } = {}) {
-  const lines = new Set(lineIds.filter(identifier)), history = {}, shown = new Set();
-  let transferAt = null;
-  for (const p of scanPresentations(events).values()) {
-    shown.add(p.lineId);
-    let first = null;
-    for (const a of p.attempts) if (JUDGED.includes(a.choice) && (!first || a.no < first.no)) first = a;
-    if (!first) continue;
-    if (p.phase === 'transfer' && p.lineId === transferId) transferAt = transferAt == null ? first.at : Math.min(transferAt, first.at);
-    if ((p.phase === 'scene' || p.phase === 'review') && lines.has(p.lineId))
-      (history[p.lineId] ||= []).push({ at: first.at, choice: first.choice, helped: p.answers.some(k => k < first.k) });
-  }
-  for (const list of Object.values(history)) list.sort((a, b) => a.at - b.at);
-  return { history, transferAt, shown };
+  return revisitOf(scanPresentations(events).values(), { lineIds: lineIds.filter(identifier), transferId });
 }
 
 // 차례 하나(장면의 한 줄 · 테이크 2 · 새 상황) = Atlas 보임(present) 하나. 그 차례의 테이크가 시도 1, 2, …가 된다.

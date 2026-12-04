@@ -1,6 +1,8 @@
-// 드라마 1화 학습 기록 훑기(Atlas 사건 → 보임마다 시도 · 도움). 두 곳이 함께 쓴다.
-//  · 1화 learning-entry.cjs의 revisitFacts — 다시 만나기의 재료(드라마 설계 §18-1). 1화 묶음(atlas-learning.js)에 함께 실린다.
-//  · 서울행 seoul-entry.mjs — 「내 팬」 대사별 칭찬(experiences/seoul-arrival/팬설계.md 13-2). WORLD 부모 창은 1화 묶음을 싣지 않아 이 모듈만 읽는다.
+// 드라마 1화 학습 기록 훑기(보임마다 시도 · 도움). 세 곳이 함께 쓴다.
+//  · 1화 새 길(drama/pilot/atlas-next-play.mjs, 12-05 신판 한 길) — 새 엔진 코치가 받은 보임 · 도움 · 시도를 이 기기의 줄 기록에 적고(writeLineLog),
+//    다시 만나기의 재료를 그 기록에서 읽는다(revisitOf — 드라마 설계 §18-1). 새 엔진은 게임에 사건 목록을 돌려주지 않는다(코치에 events()가 없다).
+//  · 서울행 seoul-entry.mjs — 「내 팬」 대사별 칭찬(experiences/seoul-arrival/팬설계.md 13-2). 같은 줄 기록을 읽는다(logResults).
+//  · 옛 기록 도구(learning-entry.cjs의 revisitFacts · tools/드라마시범집계.mjs) — 옛 Atlas 사건을 같은 꼴로 훑는다(scanPresentations).
 // 의존이 없는 순수 함수다. 기록에는 받아 적은 글 · 소리가 원래 없다.
 export const GAME_ID = 'drama-s1';
 // 판정된 시도의 갈래(choice). hold(판정 보류) · unclear(한국어인지 · 말 빠르기를 못 가림)는 판정이 아니라 건너뛴다.
@@ -58,9 +60,13 @@ export function judgePresentation(p) {
 // 한 판의 줄 결과: (since, until] 사이에 보인 장면(scene) 보임 가운데 줄마다 마지막 것. 같은 패널에서 「처음부터 다시」를 하면 판이 바뀌므로
 // 여는 시각이 아니라 완주 시각으로 가른다 — since는 앞 완주, until은 이번 완주. 완주하지 않은 판은 부르는 쪽이 부르지 않는다.
 // 테이크 2(retake)는 노트를 보고 말한 것이라 넣지 않는다. 결과는 보인 차례(대본 차례)로 [{line, result, kind?}], 결과 없는 줄은 뺀다.
-export function lineResults(events, { since = -Infinity, until = Infinity } = {}) {
+export function lineResults(events, opts = {}) {
+  return presentationResults(scanPresentations(events).values(), opts);
+}
+// 보임 목록(scanPresentations의 값 · 1화 줄 기록)에서 바로 — lineResults와 같은 셈이다.
+export function presentationResults(presentations, { since = -Infinity, until = Infinity } = {}) {
   const last = new Map();
-  for (const p of scanPresentations(events).values()) {
+  for (const p of presentations ?? []) {
     if (p.phase !== 'scene' || !Number.isFinite(p.at) || !(p.at > since && p.at <= until)) continue;
     const was = last.get(p.lineId); if (!was || p.at >= was.at) last.set(p.lineId, p);
   }
@@ -81,4 +87,77 @@ export function pickLines(results, { goal = null } = {}) {
   const todo = list.filter((r) => r.result === 'todo' && NOTE_ORDER.includes(r.kind))
     .sort((a, b) => NOTE_ORDER.indexOf(a.kind) - NOTE_ORDER.indexOf(b.kind) || goalFirst(a, b))[0] || null;
   return { praise, todo };
+}
+
+// 다시 만나기의 재료(드라마 설계 §18-1) — 보임 목록에서 읽는다. history: 줄마다 장면(scene) · 복습(review) 보임의 「첫 판정 시도」를 시각 차례로
+// [{at, choice, helped}] — 테이크 2(retake)는 코치 노트를 본 뒤라 넣지 않는다. 판정 보류 · 안 들림 · 「제가 한 말과 달라요」로 뺀 시도는 건너뛴다.
+// helped는 그 시도 전에 같은 보임에서 대사 전체(answer 도움)를 봤는지. transferAt: 새 상황 B의 판정된 첫 시도 가운데 가장 이른 시각(없으면 null).
+// shown: 보임이 있는 줄. 정책(3일 · 고침과 닫힘 · 고르는 차례)은 화면(takes.mjs planRevisit)이 정한다.
+export function revisitOf(presentations, { lineIds = [], transferId = null } = {}) {
+  const lines = new Set((Array.isArray(lineIds) ? lineIds : []).filter((id) => LINE.test(String(id)))), history = {}, shown = new Set();
+  let transferAt = null;
+  for (const p of presentations ?? []) {
+    shown.add(p.lineId);
+    let first = null;
+    for (const a of p.attempts) if (JUDGED.includes(a.choice) && (!first || a.no < first.no)) first = a;
+    if (!first) continue;
+    if (p.phase === 'transfer' && p.lineId === transferId) transferAt = transferAt == null ? first.at : Math.min(transferAt, first.at);
+    if ((p.phase === 'scene' || p.phase === 'review') && lines.has(p.lineId))
+      (history[p.lineId] ||= []).push({ at: first.at, choice: first.choice, helped: p.answers.some((k) => k < first.k) });
+  }
+  for (const list of Object.values(history)) list.sort((a, b) => a.at - b.at);
+  return { history, transferAt, shown };
+}
+
+// ── 1화 줄 기록(12-05 — 신판 한 길) ──
+// 1화가 새 엔진 코치에 남긴 것 가운데 코치가 받은 보임 · 대사 전체 도움(answer) · 시도만 이 기기에 적는다. 꼴은 scanPresentations의 값과 같다 —
+// 보임마다 {id, lineId, phase, at, attempts: [{no, choice, unanswered, at, k}], answers: [k], dropped}이고 k는 그 보임 안의 차례다. 「제가 한 말과
+// 달라요」로 뺀 시도는 attempts에서 빼고 dropped로 센다. 열쇠는 주인마다 따로다 — 서울행 owner()와 같은 값(WORLD 셸 client.snapshot.accountId,
+// 없으면 'guest'). gen은 코치 기록부의 비움 세대(summary().storage.generation)라, 기록을 비우면 1화가 다음에 적을 때 앞 기록을 버린다.
+// 오래된 보임(120일)과 넘친 보임(200개)은 적을 때 앞에서부터 덜어 낸다. 읽을 때는 꼴이 맞는 보임만 받는다(저장소의 값은 믿지 않는다).
+export const LINE_LOG_PREFIX = 'synk.drama.lines.v1:';
+export const LINE_LOG_LIMIT = 200;
+export const LINE_LOG_DAYS = 120;
+const DAY_MS = 86400000;
+const PHASES = Object.freeze(['scene', 'retake', 'transfer', 'review']);
+const LINE = /^[a-zA-Z0-9_.:-]{1,120}$/;
+export const lineLogKey = (owner) => LINE_LOG_PREFIX + encodeURIComponent(String(owner));
+
+function cleanAttempt(a) {
+  if (!a || !Number.isInteger(a.no) || a.no < 1 || !Number.isFinite(a.at) || !Number.isInteger(a.k)) return null;
+  return { no: a.no, choice: typeof a.choice === 'string' && LINE.test(a.choice) ? a.choice : null, unanswered: a.unanswered === true, at: a.at, k: a.k };
+}
+function cleanPresentation(p) {
+  if (!p || typeof p.id !== 'string' || !p.id || p.id.length > 200 || !LINE.test(String(p.lineId)) || !PHASES.includes(p.phase) || !Number.isFinite(p.at)) return null;
+  return {
+    id: p.id, lineId: p.lineId, phase: p.phase, at: p.at,
+    attempts: (Array.isArray(p.attempts) ? p.attempts : []).map(cleanAttempt).filter(Boolean),
+    answers: (Array.isArray(p.answers) ? p.answers : []).filter(Number.isInteger),
+    dropped: Number.isInteger(p.dropped) && p.dropped > 0 ? p.dropped : 0,
+  };
+}
+
+/** 그 주인의 줄 기록 { gen, presentations } — 없거나 읽지 못하면 null. */
+export function readLineLog(storage, owner) {
+  let raw = null;
+  try { raw = JSON.parse(storage?.getItem(lineLogKey(owner)) ?? 'null'); } catch { raw = null; }
+  if (!raw || typeof raw !== 'object' || !Array.isArray(raw.presentations)) return null;
+  return { gen: Number.isInteger(raw.gen) ? raw.gen : null, presentations: raw.presentations.map(cleanPresentation).filter(Boolean) };
+}
+
+/** 그 주인의 줄 기록을 적는다 — 적었으면 true. */
+export function writeLineLog(storage, owner, { gen = null, presentations = [] } = {}, { now = Date.now() } = {}) {
+  const since = now - LINE_LOG_DAYS * DAY_MS;
+  const kept = presentations.map(cleanPresentation).filter((p) => p && p.at > since).slice(-LINE_LOG_LIMIT);
+  try {
+    storage.setItem(lineLogKey(owner), JSON.stringify({ v: 1, gen: Number.isInteger(gen) ? gen : null, presentations: kept }));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+/** 서울행 「내 팬」 — 그 주인의 줄 기록에서 한 판의 줄 결과(lineResults와 같은 셈). */
+export function logResults(storage, owner, opts = {}) {
+  return presentationResults(readLineLog(storage, owner)?.presentations ?? [], opts);
 }

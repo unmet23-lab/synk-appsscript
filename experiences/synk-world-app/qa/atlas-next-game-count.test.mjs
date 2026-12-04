@@ -278,25 +278,31 @@ test('한 수 — 답을 낸 뒤 finishSet 전에 패널을 닫아도 셸 창의
   t.next.dispose();
 });
 
-test('한 수 — 열두 게임 각각 한 판 뒤 판 기록에 엔진이 돌려준 형식이 게임 이름과 함께 든다', { timeout: 120_000 }, async () => {
+test('한 수 — 열세 게임 각각 한 판 뒤 판 기록에 엔진이 돌려준 형식이 게임 이름과 함께 든다 · 드라마 1화의 말하기는 판 끝만 알린다', { timeout: 120_000 }, async () => {
   const t = tab();
-  // 한글 만나기(4-7)는 은행 문항이 없고 계열 줄로 문항을 낸다 — 판마다 제품이 넘긴 난도 · 응답 꼴로 짓는다.
+  // 한글 만나기(4-7)와 드라마 1화(12-05)는 은행 문항이 없고 계열 줄로 문항을 낸다 — 판마다 제품이 넘긴 난도 · 응답 꼴로 짓는다.
   const letter = { itemKey: 'hangul-stage.listen_pick.v-a.qa.qa', familyKey: 'hangul-stage.listen_pick.v-a', skillId: 'ko.hangul.sound', modality: 'listening', difficulty: 1, responseFormat: 'binary-choice', audioRequired: true, flags: 1 };
+  const line = { itemKey: 'drama.s1e01-t9', familyKey: 's1e01-t9', skillId: 'ko.speaking.ask', modality: 'speaking', difficulty: 2, responseFormat: 'spoken', audioRequired: false };
+  const made = { 'hangul-stage': letter, drama: line };
   const games = Object.keys(door.GAME_BANKS);
-  assert.equal(games.length, 12);
+  assert.equal(games.length, 13);
   let at = 0;
   for (const gameId of games) {
     const banks = [...door.GAME_BANKS[gameId]];
-    const row = gameId === 'hangul-stage' ? letter : ROWS.find(item => item.bank === banks[0]);
+    const row = made[gameId] ?? ROWS.find(item => item.bank === banks[0]);
     const face = await t.doorOf(gameId).api.open({ gameId, banks });
     assert.ok(face, `${gameId}: 새 길 겉`);
-    const { recorded } = heard(face, gameId === 'hangul-stage' ? letter : { itemKey: row.itemKey }, { audio: row.flags & 1 ? 'completed' : null });
+    const { recorded } = heard(face, made[gameId] ?? { itemKey: row.itemKey }, { audio: row.flags & 1 ? 'completed' : null });
     assert.equal(recorded.modality, row.modality ?? row.skillId.split('.')[1], `${gameId}: 엔진이 돌려준 형식`);
     face.finishSet({ record: false });
     at += 1;
     await until(() => t.ends.length === at, `${gameId} 판 끝`);
     const log = await t.log();
-    assert.deepEqual(log.rows().at(-1), { area: recorded.modality, at: t.time.now(), experience: gameId }, `${gameId}: 판 기록 한 줄`);
+    if (gameId === 'drama') {
+      // 판 기록은 이번 주 계획의 듣기 · 읽기 수다 — 말하기 답은 판 끝만 알리고 줄을 적지 않는다.
+      assert.deepEqual(t.ends.at(-1).areas, [], 'drama: 판 끝은 알리고 영역은 없다');
+      assert.notEqual(log.rows().at(-1)?.experience, 'drama', 'drama: 판 기록 줄이 없다');
+    } else assert.deepEqual(log.rows().at(-1), { area: recorded.modality, at: t.time.now(), experience: gameId }, `${gameId}: 판 기록 한 줄`);
     t.time.advance(30 * MIN);
   }
   t.next.dispose();

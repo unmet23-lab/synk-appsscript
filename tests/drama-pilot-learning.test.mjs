@@ -1,9 +1,10 @@
 // 드라마 말하기 시범판의 학습 기록(Atlas Trail, 응답 꼴 spoken, 2026-11-02): 테이크 → 시도 하나, 「혼자 해 봄」은 서버가 정함,
 // 호스트(계정 · 학습 기록 동의)가 없으면 아무것도 남기지 않음, 사건에 받아 적은 글이 없음. 실제 서버 왕복은 experiences/drama/qa/학습기록-20261102.
+// 12-05부터 화면은 WORLD 셸의 게임 문으로 새 엔진에 기록한다(experiences/drama/pilot/atlas-next-play.mjs — 그 시험은 같은 폴더의 atlas-next-play.test.mjs).
+// 여기 남은 옛 기록기(learning-entry.cjs) 시험은 옛 꼴 사건을 만들고 읽는 도구 · 시험이 쓰는 그 기록기를 지킨다. 맨 끝 시험이 화면의 새 길 배선을 본다.
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {randomUUID} from 'node:crypto';
-import {spawnSync} from 'node:child_process';
 import fs from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -115,7 +116,6 @@ test('모르는 능력 · 차례 이름은 기록하지 않고, 기록 실패가
 async function serve(t,overrides={}){
   const root=await fs.mkdtemp(path.join(os.tmpdir(),'synk-pilot-learning-'));
   await fs.writeFile(path.join(root,'index.html'),'<!doctype html><title>fixture</title>');
-  await fs.writeFile(path.join(root,'atlas-learning.js'),'var DramaLearning={};');
   const probe=await import('node:net');const socket=probe.createServer();await new Promise(r=>socket.listen(0,'127.0.0.1',r));
   const port=socket.address().port;await new Promise(r=>socket.close(r));
   const app=createPilotServer({lesson:PILOT,root,port,analysis:true,
@@ -167,13 +167,19 @@ test('서버: 리허설 계정의 학습 기록 길은 CSRF를 지키고 몸통�
   assert.equal(ok.status,200);assert.deepEqual(seen,[{op:'post',revision:3,events:[]}]);
 });
 
-test('묶음(atlas-learning.js)이 원천과 같고, 화면이 그것을 싣는다',async()=>{
-  const r=spawnSync(process.execPath,['tools/build-drama-learning.js','--check'],{cwd:REPO,encoding:'utf8'});
-  assert.equal(r.status,0,r.stderr||r.stdout);
+test('화면은 옛 엔진 묶음을 싣지 않고, WORLD 셸의 게임 문(또는 로컬 개발 깃발)이 있을 때만 새 길 모듈로 기록한다(12-05 — 새 엔진 한 길)',async()=>{
+  for(const gone of ['experiences/drama/pilot/atlas-learning.js','tools/build-drama-learning.js'])await assert.rejects(fs.access(path.join(REPO,gone)),gone);
   const html=await fs.readFile(path.join(REPO,'experiences/drama/pilot/index.html'),'utf8');
-  // 주소는 문서 기준 상대 주소(시범 서버 / · WORLD /world/drama/ 둘 다에서 풀린다, 11-02).
-  assert.ok(html.indexOf('src="atlas-learning.js"')>0&&html.indexOf('src="atlas-learning.js"')<html.indexOf('src="pilot.mjs"'));
+  // 주소는 문서 기준 상대 주소(시범 서버 / · WORLD /world/drama/ 둘 다에서 풀린다, 11-02). 싣는 스크립트는 pilot.mjs 하나다.
+  assert.deepEqual([...html.matchAll(/<script\b[^>]*\bsrc="([^"]+)"/g)].map(m=>m[1]),['pilot.mjs']);
   const pilot=await fs.readFile(path.join(REPO,'experiences/drama/pilot/pilot.mjs'),'utf8');
+  assert.doesNotMatch(pilot,/DramaLearning|learningCall|createRecorder/,'옛 기록기를 부르지 않는다');
+  // 문 확인(atlasGate)은 play-common/atlas-gate.test.mjs가 글자까지 견준다. 새 길 모듈은 그것이 참일 때만 동적으로 싣고, 키트를 정적으로 부르지 않는다.
+  assert.match(pilot,/const atlasNext = atlasGate\(window\);/);
+  assert.match(pilot,/!atlasNext \? Promise\.resolve\(null\) : import\('\.\/atlas-next-play\.mjs'\)\.then\(\(m\) => m\.openDrama\(\{ win: window \}\)\)\.catch\(\(\) => null\)/);
+  assert.doesNotMatch(pilot,/^import\b[^;]*atlas-next/m);
+  const next=await fs.readFile(path.join(REPO,'experiences/drama/pilot/atlas-next-play.mjs'),'utf8');
+  assert.match(next,/^import \{ ended, openNext \} from '\.\/kit\/atlas-next\.mjs';$/m);
   assert.match(pilot,/S\.trail\?\.open\(\{ lineId: item\.id, skillId: item\.skill, phase: ctx\.phase \}\)/);
   // 테이크 2 「다시 녹음」은 같은 차례 — 보임을 다시 열지 않는다(아르곤 A2).
   assert.match(pilot,/ctx\.phase === 'retake' && S\.retake && S\.retake\.trail !== undefined\) P = S\.retake\.trail/);

@@ -1,7 +1,7 @@
 // 제품이 코치의 exclude를 부르는 곳(4-6e-5 r2 GPT GA2 · r3 GA1 · r4 GA5 — 설계 주인 11-21). 답의 전달(delivered)은 답의 저장이 끝난 뒤
 // 기록부에 든 사건으로 정한다(evidence). 그러나 셸은 판이 닫힐 때 그 판에서 센 첫 답을 판 기록에 한 줄로 쌓는다(곁 기록 — §25-3). 그 뒤에
 // 답이나 소리 전달을 제외하면 판 기록은 다시 세지 않아 접기와 어긋난다. 제품은 답 · 소리 전달을 제외하지 않는다. 이 시험이 그 전제를
-// 지킨다. experiences/에서 `exclude`라는 글자가 든 파일을 esbuild로 주석을 걷고 다시 찍어, exclude가 나오는 자리를 모두 아래 표와 견준다.
+// 지킨다. 예외는 하나다(12-05) — 드라마 1화는 판이 열린 동안에만 본인이 고른 답을 빼고, 셸의 문이 그 답을 판의 셈에서도 거둔다(아래 표). experiences/에서 `exclude`라는 글자가 든 파일을 esbuild로 주석을 걷고 다시 찍어, exclude가 나오는 자리를 모두 아래 표와 견준다.
 // 새 자리가 생기면 멈춘다 — 무엇을 제외하는지 보고 까닭과 함께 표에 더한다(답이나 소리 전달이면 판 기록의 셈을 다시 설계한다).
 // 이 정적 검사가 닫는 꼴: 띄어 쓰거나 줄을 바꾼 호출, 받는 쪽의 선택 연결(`coach?.exclude(…)`), 메서드의 선택 호출(`coach.exclude?.(…)`),
 // 부르지 않고 읽기(`const ex = coach.exclude`), 대괄호 이름(`coach['exclude']`), 풀어 받기(`{ exclude } = coach`), 허용한 호출의 앞 조건이
@@ -33,9 +33,13 @@ const ALLOWED = [
     why: '옛 엔진 사본(atlas-learning.js와 그것을 싣는 묶음)이 제 판의 사건을 뺀다 — 새 코치가 아니다',
   },
   {
-    call: 'game().exclude(id)',
-    files: file => file === 'drama/pilot/atlas-learning.js',
-    why: '드라마 시범 묶음의 옛 엔진이 제 게임 코치의 응답을 뺀다 — 새 코치가 아니다',
+    call: 'c.exclude(last.eventId)',
+    files: file => file === 'drama/pilot/atlas-next-play.mjs',
+    why:
+      '드라마 1화의 「제가 한 말과 달라요」 — 본인이 받아쓰기가 다르다고 한 마지막 시도를 한 번만 뺀다. 1화는 finishSet을 부르지 않아 판은 겉이 ' +
+      '닫힐 때 닫히고, 판이 열린 동안 뺀 답은 셸의 문(world-atlas-game.mjs dropAnswer)이 판의 셈에서도 거둔다. 닫힌 겉은 RUN_ENDED로 거절해 ' +
+      '판 기록을 다시 세지 않는다',
+    guard: /excluded\.add\(last\.eventId\);\s*if \(!call\(\(c\) => $/,
   },
   {
     call: 'row.from.exclude(id)',

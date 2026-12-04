@@ -19,8 +19,11 @@ export const RETURN_FILE = 'return-practice.mjs';
 // 새 엔진 게임 문(4-6c — 단계4_계획 §23-6)은 키트 게임 모두와, 키트 화면을 쓰지 않는 게임 가운데 이 셋이 받는다(한글 만나기는 4-7 — §26-3).
 export const ATLAS_NEXT_FILE = 'atlas-next.mjs';
 export const ATLAS_NEXT_ALSO = ['snap-words', 'subway-rush', 'hangul-stage'];
-// 키트 일부만 받는 게임의 파일 — 받침 조사나 재방문 판정 한 파일에, 게임 문을 받는 게임이면 그 파일을 더한다.
-export const partialFiles = (game, base) => [base, ...(ATLAS_NEXT_ALSO.includes(game) ? [ATLAS_NEXT_FILE] : [])].sort();
+// 키트의 다른 파일은 받지 않고 게임 문 한 파일만 받는 곳 — 드라마 1화(12-05, 신판 한 길로 옮김 — 셸의 drama/ 틀이 이 폴더를 싣는다).
+export const ATLAS_NEXT_ONLY_GAMES = ['drama/pilot'];
+// 키트 일부만 받는 게임의 파일 — 받침 조사나 재방문 판정 한 파일(없으면 빈 자리)에, 게임 문을 받는 게임이면 그 파일을 더한다.
+export const partialFiles = (game, base) =>
+  [...(base ? [base] : []), ...(ATLAS_NEXT_ALSO.includes(game) || ATLAS_NEXT_ONLY_GAMES.includes(game) ? [ATLAS_NEXT_FILE] : [])].sort();
 
 export function kitFiles(dir = KIT_SRC, base = '') {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((d) => {
@@ -60,4 +63,8 @@ export function buildReturnOnly(games = RETURN_ONLY_GAMES) {
   for (const game of games) buildPartial(game, RETURN_FILE);
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { buildKit(); buildJosa(); buildReturnOnly(); }
+export function buildAtlasNextOnly(games = ATLAS_NEXT_ONLY_GAMES) {
+  for (const game of games) buildPartial(game, null);
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) { buildKit(); buildJosa(); buildReturnOnly(); buildAtlasNextOnly(); }

@@ -56,10 +56,12 @@ function loadPlaywright() {
 }
 const { chromium } = loadPlaywright();
 
-// 게임 은행 표(셸의 문이 받는 열두 곳)에서 WORLD가 여는 열과 혼자 뜨는 둘을 가른다.
+// 게임 은행 표(셸의 문이 받는 열세 곳)에서 WORLD가 여는 열과 혼자 뜨는 둘을 가른다. 드라마 1화(12-05에 표에 더함)는 마이크와 받아쓰기 서버가 드는
+// 놀이라 이 대본이 한 판을 하지 못해 뺀다 — 그 새 길 기록은 drama/pilot/atlas-next-play.test.mjs가 진짜 엔진과 셸의 문으로 본다.
 const { GAME_BANKS } = await import(pathToFileURL(path.join(repo, 'experiences/synk-world-app/world-atlas-game.mjs')).href);
 const SOLO = ['story-classroom', 'word-magic'];
-const WORLD = Object.keys(GAME_BANKS).filter(id => !SOLO.includes(id));
+const NOT_HERE = ['drama'];
+const WORLD = Object.keys(GAME_BANKS).filter(id => !SOLO.includes(id) && !NOT_HERE.includes(id));
 // 셸의 게임 표(app-shell.mjs games)의 짧은 이름 — 셸은 주소의 폴더 이름으로 문을 청한다.
 const SHELL_ID = { 'blank-slice': 'blank', 'entry-check': 'entry', 'hangul-stage': 'hangul', 'korean-racing': 'racing', 'korean-rhythm': 'rhythm', 'korean-runner': 'runner', 'order-rush': 'order', 'snap-words': 'snap', 'subway-rush': 'subway', 'talk-rally': 'rally' };
 // 첫 실행 화면을 건너뛰는 진도 열쇠(기록하지 않는 단계 — 연습 문장 · 연수 · 연습 공 · 조작 연습 · 박자 맞추기).
