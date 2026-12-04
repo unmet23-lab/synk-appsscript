@@ -9,15 +9,16 @@ import { KO } from '../lib/fonts';
 import { Ending, ENDING_SECONDS } from '../lib/Ending';
 import { clamp, IN_OUT, OUT } from '../lib/motion';
 import { HAND } from './hand';
-import { BGM, LEN, LEN_POST, REC, SFX, SFX_END, T, TG, VO } from './timeline';
+import { BGM, LEN, LEN_CLIP, LEN_POST, REC, SFX, SFX_END, T, TCLIP, TG, VO } from './timeline';
 import { BIN, SPAN, WAVE } from './wave';
 
-export type Ending_ = 'dm' | 'post';
+export type Ending_ = 'dm' | 'post' | 'clip';
 
 export const FPS = 30;
 export const F = (s: number) => Math.round(s * FPS);
 export const TOTAL = F(LEN);
 export const TOTAL_POST = F(LEN_POST);
+export const TOTAL_CLIP = F(LEN_CLIP);
 
 const INK = '#0A0A0A';
 const WHITE = '#FFFFFF';
@@ -51,6 +52,18 @@ const Hand: React.FC<{ t: number; at: number; n: string; top: number; left?: num
 
 const TopShade: React.FC<{ solid: number; fade: number; o?: number }> = ({ solid, fade, o = 1 }) => (
   <div style={{ position: 'absolute', inset: 0, opacity: o, background: `linear-gradient(180deg, rgba(10,10,10,0.7) 0, rgba(10,10,10,0.55) ${solid}px, rgba(10,10,10,0) ${fade}px)` }} />
+);
+
+const AiBadge: React.FC<{ top?: number }> = ({ top = 568 }) => (
+  <div style={{ position: 'absolute', right: 168, top, padding: '8px 18px', borderRadius: 999, backgroundColor: 'rgba(10,10,10,0.74)', border: '1px solid rgba(255,255,255,0.28)', fontFamily: KO, fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.15, color: WHITE, whiteSpace: 'nowrap' }}>
+    AI 캐릭터(가상인물)
+  </div>
+);
+
+const ShiftTag: React.FC = () => (
+  <div style={{ position: 'absolute', left: 84, top: 286, fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.2, color: WHITE, whiteSpace: 'nowrap' }}>
+    SYNK SHIFT<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>AI 실전교육</span>
+  </div>
 );
 
 /** 몽글이 Omni 샷(720×1280을 화면 가득) — 소리는 끈다. */
@@ -120,13 +133,14 @@ const RecDot: React.FC<{ t: number; left: number; top: number }> = ({ t, left, t
 
 /** ① 결과 먼저 — 카페에서 몽글이가 휴대폰으로 자기를 찍는 장면(Omni amb 3.15초부터 — 시끄러운 소리에 고개를 기울이며 입을 일자로 찡그린다) 위 녹음 카드:
  *  시끄러운 녹음 위로 선이 지나가며 같은 자리에서 깨끗해진다. 첫 컷 눈 v2 「녹음 표시가 없다 · 몽글이가 굳어 보인다」로 빨간 점과 찡그리는 구간을 썼다. */
-export const Hook: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
+export const Hook: React.FC<{ bare?: boolean; clip?: boolean }> = ({ bare = false, clip = false }) => {
   const t = useT(0);
   const p = interpolate(t, [T.wipe, T.wipe + 0.45], [0, 1], { ...clamp, easing: IN_OUT });
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid="amb.mp4" from={3.15} zoom={1.02 + 0.03 * interpolate(t, [0, T.o1], [0, 1], clamp)} ox={600} oy={1000} />
       <TopShade solid={120} fade={560} o={0.55} />
+      {clip && <AiBadge top={576} />}
       <RecCard t={t} p={p} play={t} h={240} style={{ top: 1330, opacity: appear(t, 0, 0.15) }} />
       <RecDot t={t} left={980} top={1346} />
       {!bare && <Hand t={t} at={-1} n="h0" top={282} h={104} color="white" center maxW={860} />}
@@ -137,12 +151,13 @@ export const Hook: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
 
 /** ①-2 반전 — 「다시 들어 보니」: 깨끗해진 녹음에서 옆자리 통화(「여보세요? 어, 김 부장!」)만 또렷하게 들리고, 헤드폰 쓴 몽글이가 굳는다(Omni o1).
  *  장면 심사 v3 「김 부장님만 또렷은 누구 목소리인지 헷갈린다」로 「옆자리 통화만 또렷」, 첫 컷 눈 v2 「헤드폰이 갑자기 생긴다」로 위에 「다시 들어 보니」. */
-export const Freeze: React.FC<{ bare?: boolean }> = ({ bare = false }) => {
+export const Freeze: React.FC<{ bare?: boolean; clip?: boolean }> = ({ bare = false, clip = false }) => {
   const t = useT(T.o1);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid="o1.mp4" from={0} zoom={1.12 + 0.05 * interpolate(t, [T.o1, T.cmp], [0, 1], clamp)} ox={540} oy={1000} />
       <TopShade solid={140} fade={600} o={0.5} />
+      {clip && <AiBadge top={576} />}
       {!bare && <Hand t={t} at={T.o1 + 0.04} n="x2" top={282} h={100} color="white" center maxW={860} />}
       {!bare && <Hand t={t} at={T.o1 + 0.2} n="h3" top={400} h={150} color="butter" center maxW={900} />}
     </AbsoluteFill>
@@ -256,12 +271,13 @@ const Num: React.FC = () => {
 
 /** ⑥ 함정 — 카페에서 휴대폰 쪽으로 몸을 기울이는 몽글이(Omni ambb 3.9초부터): 사람 목소리는 내 것이 아니어도 남긴다.
  *  올리기 전 검사 「같은 그림의 컷이 2번(2.08 · 16.67초)」로 굳은 몽글이(o1)를 첫머리에만 쓴다. */
-const Trap: React.FC = () => {
+const Trap: React.FC<{ clip?: boolean }> = ({ clip = false }) => {
   const t = useT(T.trap);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid="ambb.mp4" from={3.9} zoom={1.32 + 0.05 * interpolate(t, [T.trap, T.fix], [0, 1], clamp)} ox={690} oy={1040} />
       <TopShade solid={420} fade={700} />
+      {clip && <AiBadge top={530} />}
       <Hand t={t} at={T.trap + 0.04} n="g1" top={280} h={104} color="white" />
       <Hand t={t} at={T.notmine} n="g2" top={392} h={118} color="butter" />
     </AbsoluteFill>
@@ -295,23 +311,25 @@ const Fix: React.FC = () => {
 };
 
 /** ⑧ 기쁨 — 헤드폰 쓴 몽글이가 웃으며 뛴다(Omni m1). */
-const Joy: React.FC = () => {
+const Joy: React.FC<{ clip?: boolean }> = ({ clip = false }) => {
   const t = useT(T.joy);
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid="m1.mp4" from={0.25} zoom={1.08 + 0.04 * interpolate(t, [T.joy, T.again], [0, 1], clamp)} ox={600} oy={1100} />
+      {clip && <AiBadge top={286} />}
     </AbsoluteFill>
   );
 };
 
 /** ⑨ 전후를 다시 크게 — 같은 카페 장면 · 같은 녹음 카드(내 말까지만 잘라 낸 판), 선이 지나가며 깨끗해진다 + 「카페 소리 400분의 1」. */
-const Again: React.FC = () => {
+const Again: React.FC<{ clip?: boolean }> = ({ clip = false }) => {
   const t = useT(T.again);
   const p = interpolate(t, [T.againWipe, T.againWipe + 0.45], [0, 1], { ...clamp, easing: IN_OUT });
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid="amb.mp4" from={3.6} zoom={1.1 + 0.04 * interpolate(t, [T.again, T.cta], [0, 1], clamp)} ox={640} oy={980} />
       <TopShade solid={160} fade={620} o={0.6} />
+      {clip && <AiBadge top={468} />}
       <RecCard t={t} p={p} play={t - T.again} b={1.95} h={240} style={{ top: 1330, opacity: appear(t, T.again, 0.15) }} />
       <Hand t={t} at={T.again + 0.08} n="q3" top={300} h={140} color="white" center maxW={820} />
     </AbsoluteFill>
@@ -322,22 +340,73 @@ const Again: React.FC = () => {
  *  받을 자료 PDF 첫 장(큰 「1/400」 — 이 편의 핵심 숫자)을 카드로. 이해 시험 r1 「끝이 흐지부지」 · 올리기 전 검사 「웃는 몽글이(m1)가 두 번」으로 바꿨다. */
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useT(T.cta);
-  const len = ending === 'post' ? LEN_POST : LEN;
+  const isClip = ending === 'clip';
+  const len = isClip ? LEN_CLIP : ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
   const post = ending === 'post';
   const a = appear(t, T.cta + 0.05, 0.3);
-  const W = 430, H = (W * 1920) / 1080;
+  const word = isClip ? TCLIP.word : post ? TG.word : T.word;
+  const arrow = isClip ? appear(t, word + 0.08, 0.25) : 0;
+  const W = isClip ? 390 : 430;
+  const H = (W * 1920) / 1080;
   return (
     <AbsoluteFill style={{ backgroundColor: PAPER }}>
-      <Hand t={t} at={post ? T.cta + 0.1 : T.pdf} n={post ? 't1' : 't4'} top={296} h={104} />
-      <Hand t={t} at={post ? TG.word : T.word} n={post ? 't5' : 't2'} top={410} h={112} />
-      <div style={{ position: 'absolute', left: 540 - W / 2 - 48, top: 560 + (1 - a) * 40, width: W, height: H, opacity: a, borderRadius: 22, overflow: 'hidden', boxShadow: '0 18px 48px rgba(60,40,0,0.35)', transform: `scale(${1 + 0.07 * interpolate(t, [T.cta, end], [0, 1], clamp)})`, transformOrigin: '50% 30%' }}>
+      {isClip ? (
+        <>
+          <div style={{ position: 'absolute', left: LEFT, top: 286 + (1 - appear(t, T.cta + 0.05)) * 20, opacity: appear(t, T.cta + 0.05), fontFamily: KO, fontSize: 60, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.15, color: INK, whiteSpace: 'nowrap' }}>
+            무료 웹 주소와 녹음별 정리본
+          </div>
+          <div style={{ position: 'absolute', left: LEFT, top: 374 + (1 - appear(t, word)) * 20, opacity: appear(t, word), fontFamily: KO, fontSize: 78, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.15, color: INK, whiteSpace: 'nowrap' }}>
+            <span style={{ color: '#A66A00' }}>아래 블로그</span>에 정리했어요
+          </div>
+        </>
+      ) : (
+        <>
+          <Hand t={t} at={post ? T.cta + 0.1 : T.pdf} n={post ? 't1' : 't4'} top={296} h={104} />
+          <Hand t={t} at={post ? TG.word : T.word} n={post ? 't5' : 't2'} top={410} h={112} />
+        </>
+      )}
+      <div style={{ position: 'absolute', left: isClip ? 540 - W / 2 : 540 - W / 2 - 48, top: isClip ? 496 + (1 - a) * 30 : 560 + (1 - a) * 40, width: W, height: H, opacity: a, borderRadius: 22, overflow: 'hidden', boxShadow: '0 18px 48px rgba(60,40,0,0.35)', transform: `scale(${1 + 0.05 * interpolate(t, [T.cta, end], [0, 1], clamp)})`, transformOrigin: '50% 30%' }}>
         {/* PDF 쪽 머리줄(흰 계정 이름 · 쪽 표시)은 잘라 보인다 — 올리기 전 검사 「그림 위 흰 기본 글자」 */}
         <div style={{ position: 'absolute', left: 0, top: -H * 0.065 - H * interpolate(t, [T.cta + 1.2, T.cta + 2.0], [0, 1], { ...clamp, easing: IN_OUT }), width: W }}>
           <Img src={staticFile('img/pdf1.png')} style={{ width: W, height: H, display: 'block' }} />
           <Img src={staticFile('img/pdf3.png')} style={{ width: W, height: H, display: 'block' }} />
         </div>
       </div>
+      {isClip && arrow > 0 && (
+        <div style={{ position: 'absolute', left: '50%', top: 1244 + (1 - arrow) * 14, transform: 'translateX(-50%)', opacity: arrow, padding: '13px 26px', borderRadius: 999, backgroundColor: INK, border: `2px solid ${BUTTER}`, fontFamily: KO, fontSize: 31, fontWeight: 800, letterSpacing: '-0.03em', color: BUTTER, whiteSpace: 'nowrap', boxShadow: '0 10px 26px rgba(10,10,10,0.35)', display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 4v14m0 0l-6-6m6 6l6-6" stroke={BUTTER} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>아래 블로그 버튼에서 바로 보기</span>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+/** SYNK SHIFT 네이버 클립 전용 고정 엔딩(2.2초) — Ending.tsx 원천을 건드리지 않고 같은 A 틀로 닫는다. */
+const ClipEnd: React.FC<{ voice?: boolean }> = ({ voice = true }) => {
+  const frame = useCurrentFrame();
+  const enter = interpolate(frame, [0, 6], [0, 1], clamp);
+  const rise = (from: number) => {
+    const p = interpolate(frame, [from, from + 9], [0, 1], { ...clamp, easing: OUT });
+    return { opacity: p, transform: `translateY(${(1 - p) * 20}px)` };
+  };
+  return (
+    <AbsoluteFill style={{ backgroundColor: INK, opacity: enter }}>
+      <ShiftTag />
+      <div style={{ position: 'absolute', left: 84, top: 760, fontFamily: KO, fontSize: 96, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.1, color: WHITE, whiteSpace: 'nowrap', ...rise(0) }}>
+        AI 실전 활용은,
+      </div>
+      <div style={{ position: 'absolute', left: 84, top: 884, fontFamily: KO, fontSize: 112, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.1, color: WHITE, whiteSpace: 'nowrap', ...rise(5) }}>
+        <span style={{ color: BUTTER }}>SYNK SHIFT</span>에서
+      </div>
+      {voice && (
+        <Sequence from={2} layout="none" name="엔딩 말 SHIFT">
+          <Audio src={staticFile('vo/END_SHIFT.wav')} volume={MASTER} />
+        </Sequence>
+      )}
     </AbsoluteFill>
   );
 };
@@ -345,9 +414,12 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
 // ───────────────────────── 본편 ─────────────────────────
 
 export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }> = ({ bgm = true, voice = true, ending = 'dm' }) => {
-  const len = ending === 'post' ? LEN_POST : LEN;
+  const isClip = ending === 'clip';
+  const len = isClip ? LEN_CLIP : ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
-  const vo = VO.map((v) => (v.id === 'P2' && ending === 'post' ? { ...v, id: 'P2G' } : v));
+  const vo = VO.map((v) =>
+    v.id === 'P2' && isClip ? { ...v, id: 'P2CLIP' } : v.id === 'P2' && ending === 'post' ? { ...v, id: 'P2G' } : v,
+  );
   const sfx = [...SFX, ...SFX_END[ending]];
   const seq = (a: number, b: number, name: string, el: React.ReactNode) => (
     <Sequence from={F(a)} durationInFrames={F(b) - F(a)} name={name}>{el}</Sequence>
@@ -361,23 +433,36 @@ export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }
   };
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
-      {seq(0, T.o1, '결과 먼저 · 녹음 카드', <Hook />)}
-      {seq(T.o1, T.cmp, '반전 · 굳은 몽글이', <Freeze />)}
+      {seq(0, T.o1, '결과 먼저 · 녹음 카드', <Hook clip={isClip} />)}
+      {seq(T.o1, T.cmp, '반전 · 굳은 몽글이', <Freeze clip={isClip} />)}
       {seq(T.cmp, T.tool, '왜 그런가 · 두 줄', <Compare />)}
       {seq(T.tool, T.use, '한 문장 · 도구 첫 화면', <Tool />)}
       {seq(T.use, T.num, '쓰는 법 · 실제 녹화', <Use />)}
       {seq(T.num, T.trap, '숫자 · 400분의 1', <Num />)}
-      {seq(T.trap, T.fix, '함정 · 사람 목소리', <Trap />)}
+      {seq(T.trap, T.fix, '함정 · 사람 목소리', <Trap clip={isClip} />)}
       {seq(T.fix, T.joy, '고치는 법 · 자르기', <Fix />)}
-      {seq(T.joy, T.again, '기쁨 · 몽글이', <Joy />)}
-      {seq(T.again, T.cta, '전후 다시', <Again />)}
-      <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
-        <Ending channel="yuhobuilds" voice={voice} />
-      </Sequence>
-      {/* 엔딩 첫 장이 빈 검정이라(Y100 이해 시험 「화면이 빈다」) 자료 칸을 그 위에 0.2초 더 두고 넘긴다 */}
-      <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta) + 6} name="자료 안내">
-        <Cta ending={ending} />
-      </Sequence>
+      {seq(T.joy, T.again, '기쁨 · 몽글이', <Joy clip={isClip} />)}
+      {seq(T.again, T.cta, '전후 다시', <Again clip={isClip} />)}
+      {isClip ? (
+        <>
+          <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta)} name="자료 안내">
+            <Cta ending={ending} />
+          </Sequence>
+          <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
+            <ClipEnd voice={voice} />
+          </Sequence>
+        </>
+      ) : (
+        <>
+          <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
+            <Ending channel="yuhobuilds" voice={voice} />
+          </Sequence>
+          {/* 엔딩 첫 장이 빈 검정이라(Y100 이해 시험 「화면이 빈다」) 자료 칸을 그 위에 0.2초 더 두고 넘긴다 */}
+          <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta) + 6} name="자료 안내">
+            <Cta ending={ending} />
+          </Sequence>
+        </>
+      )}
 
       {/* 녹음 소리(넣은 녹음 → 도구가 낸 소리, 시안/전후소리.py) */}
       <Sequence from={0} durationInFrames={F(4.2)} name="녹음 · 첫머리">

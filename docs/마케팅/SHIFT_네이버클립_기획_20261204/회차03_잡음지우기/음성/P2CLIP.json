@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2CLIP",
+ "text": "무료 웹 주소랑 녹음별 정리본은, 아래 블로그 버튼에 정리해 두었어요.",
+ "dur": 3.355,
+ "words": [
+  {
+   "text": "무료",
+   "start": 0.03,
+   "end": 0.201
+  },
+  {
+   "text": "웹",
+   "start": 0.261,
+   "end": 0.348
+  },
+  {
+   "text": "주소랑",
+   "start": 0.384,
+   "end": 0.677
+  },
+  {
+   "text": "녹음별",
+   "start": 0.726,
+   "end": 1.031
+  },
+  {
+   "text": "정리본은,",
+   "start": 1.068,
+   "end": 1.507
+  },
+  {
+   "text": "아래",
+   "start": 1.776,
+   "end": 1.911
+  },
+  {
+   "text": "블로그",
+   "start": 1.959,
+   "end": 2.215
+  },
+  {
+   "text": "버튼에",
+   "start": 2.252,
+   "end": 2.484
+  },
+  {
+   "text": "정리해",
+   "start": 2.533,
+   "end": 2.789
+  },
+  {
+   "text": "두었어요.",
+   "start": 2.826,
+   "end": 3.355
+  }
+ ],
+ "source": {
+  "key": "2c4b15e9c3940935afa19df37dc07e58",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3033,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

@@ -1,0 +1,30 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3033,
+  "lufs": -17
+ },
+ "made": "2026-12-04T12:44:14.997Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "무료 웹 주소랑 녹음별 정리본은, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 3.355,
+   "syllablesPerSec": 8.35,
+   "src": "P2CLIP.wav",
+   "key": "2c4b15e9c3940935afa19df37dc07e58",
+   "words": 10
+  }
+ ]
+}

@@ -4,6 +4,7 @@
 
 export const LEN = 29.95;
 export const LEN_POST = 29.2;
+export const LEN_CLIP = 30.55;
 
 export const T = {
   // ① 결과 먼저 — 말 없음. 0초 「카페에서 찍은 내 영상」 · 시끄러운 녹음 → 0.65초에 도구가 낸 소리로(같은 자리) · 0.42~0.87초 선이 지나간다
@@ -50,6 +51,8 @@ export const T = {
 } as const;
 
 export const TG = { word: 25.43 } as const; // 「게시글」 24.55 + 0.875
+/** SYNK SHIFT 네이버 클립 판 — 말 P2CLIP(3.355초) 「무료 웹 주소랑 녹음별 정리본은, 아래 블로그 버튼에 정리해 두었어요.」 */
+export const TCLIP = { word: 26.33 } as const; // 24.55 + 1.776(「아래」)
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 4.2 },
@@ -100,9 +103,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 24.62, v: 0.34 }, { file: 'tok', at: 26.08, v: 0.4 }],
   post: [{ file: 'tok', at: 24.62, v: 0.34 }, { file: 'tok', at: 25.43, v: 0.4 }],
+  clip: [{ file: 'tok', at: 24.62, v: 0.34 }, { file: 'tok', at: 26.33, v: 0.4 }],
 };
 
 /** 배경음 — 보유곡 따뜻_118의 26.4초부터(README 「30초 창이면 26.4초」 · 밝은_052 16초부터는 곡 안 빈 마디가 17.25초에 들어가 바꿈). 첫머리 4.15초는 녹음 소리만 들리게 비우고, 전후 다시 칸은 줄인다. */
