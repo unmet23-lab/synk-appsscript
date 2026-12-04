@@ -3,6 +3,8 @@
  * 드라마 코치 판정 합성 기준선 다시 재기(2026-11-10) — 지금 판(판정 drama-judge-7 · 지금 대사 은행, 결정 표 11-04 기록으로 운영 v21과 같은 지문)의 테이크 목록.
  *   node experiences/drama/qa/리허설-20261110/테이크목록.mjs [--굽기]
  * 앞 기준선(../리허설-20261031, 판정 drama-judge-5 · 22개)의 목록에서 바꾼 것과 까닭은 아래 「목록」 주석과 README에 있다.
+ * 12-05: 판정이 drama-judge-8이 되면서 아래 12번(「…알아?」)의 기대 하나만 끝맺음 노트로 바꿨다. 나머지 24개는 그대로다.
+ *   t5가 검수를 통과해 1화 18줄이 모두 열리므로, 초안 줄이 없으면 맨 아래 계약 테이크는 만들지 않는다.
  * · 기대는 돌리기 전에 설계(기획 §3-4 · §3-5 · §4-1 · §4-2, 결정 표 10-31 · 11-01 · 11-03)에서 적었다 — 테이크마다 「근거」 칸.
  *   이 스크립트는 받아 적기 없이 「글 그대로의 판정」이 그 기대와 같은지만 본다. 다르면 멈춘다(기대를 결과에 맞추지 않는다 — 설계와 판정이 어긋난 것).
  * · 목록의 대사는 모두 지금 운영에서 열리는 줄(칸 명세 AI 2중 검수 통과 — review.status passed)이어야 한다. 아니면 멈춘다.
@@ -57,7 +59,7 @@ const 말테이크 = [
   { 옛: 10, name: '확신 없음 — 비슷한 핵심 말', line: 's1e01-t4', say: '선생님, 혹시 화장실이 어디에 있는지 아세요?', expect: { verdict: 'pass', sure: false }, 근거: '기획 §3-5 명세 밖 표현 → 판정 보류 · 처음 보는 대사는 빠진 말 노트 없음(결정 10-31 drama-judge-4)' },
   { 옛: 11, name: '한국어 아님', line: 's1e01-1', say: 'Hello professor, I am a new international student this semester.', expect: { status: 'not_korean' }, 근거: '기획 §3-4 소리 관문 — 한국어 아님은 판정하지 않고 세지 않는다' },
   { 옛: 12, name: '반말 — 허용 표현 끝말(「어디에 있어요」 → 「어디 있어?」)', line: 's1e01-7', say: '선배, 도서관 어디 있어?', expect: { verdict: 'note', note: 'ending' }, 근거: '결정 11-01 drama-judge-5 — 허용 표현 끝말의 「요」 뺀 꼴도 반말 확신' },
-  { 옛: 13, name: '확신 없음 — 「…알아?」로 끝냄', line: 's1e01-7', say: '선배님, 도서관이 어디에 있는지 알아?', expect: { verdict: 'pass', sure: false }, 근거: '결정 11-01 — 닿는 꼴이 없는 반말은 애매(노트 없음 · 확실한 통과 아님)' },
+  { 옛: 13, name: '반말 — 「…알아?」로 끝냄', line: 's1e01-7', say: '선배님, 도서관이 어디에 있는지 알아?', expect: { verdict: 'note', note: 'ending' }, 근거: '결정 12-05 drama-judge-8 — 「아세요」의 반말 「알아」도 끝맺음 노트(7판까지는 노트 없이 통과 · 확신 아님이었다)' },
   // ① t5 자리 — 조교 선생님께 반말: 첫 문장 끝말 「살았어요」에서 「요」만 뺀 꼴 + 홀로 선 「고마워」. 처음 보는 대사의 노트는 끝맺음 · 길이뿐이고 끝맺음이 1순위다.
   { 새: 'new-01', name: '반말 — 처음 보는 대사(조교 선생님께)', line: 's1e01-t7', say: '선생님 덕분에 살았어. 정말 고마워.', expect: { verdict: 'note', note: 'ending' }, 근거: '기획 §4-2 · 결정 10-31 drama-judge-4(처음 보는 대사의 노트는 끝맺음 · 길이) · 11-01 drama-judge-5(문장마다 끝말)' },
   // ② 뜻을 뒤집은 긴 부정 — 끝맺음 · 길이 · 핵심 말이 모두 맞아 부정 규칙이 없으면 확실한 통과가 되는 말. 결정 11-03: 확실한 통과로 세지 않는다, 노트는 주지 않는다.
@@ -147,12 +149,14 @@ fs.writeFileSync(목록, `${JSON.stringify({ at: new Date().toISOString(), judge
 console.log(`[테이크목록] 판정 ${DRAMA_JUDGE_VERSION} · 대사 은행 ${은행.length}줄(통과 ${은행.filter((l) => l.review.status === 'passed').length}) · LINES_HASH ${은행지문}`);
 console.log(`[테이크목록] ${모범.length + 틀림.length}개(모범 읽기 ${모범.length} · 그 밖 ${틀림.length}) → ${목록}`);
 
-// 계약 한 줄 — 초안 줄 t5는 운영(초안 닫힘)에서 받아 적기 전에 거절돼야 한다. 판정 테이크로 세지 않는다. 소리는 앞 목록 9번(받아 적기까지 가지 않는다).
-const t5 = 줄('s1e01-t5');
-if (t5.review.status === 'passed') 멈춤('t5가 검수 통과 줄이다 — 이 목록의 전제(초안)와 다르다');
+// 계약 한 줄 — 초안 줄은 운영(초안 닫힘)에서 받아 적기 전에 거절돼야 한다. 판정 테이크로 세지 않는다. 소리는 앞 목록 9번(받아 적기까지 가지 않는다).
+// 11-10에는 초안이던 t5로 쟀다(그때 목록은 contract-judge7.json). 12-05 drama-judge-8에서 t5가 검수를 통과해 은행에 초안 줄이 없으면 계약을 만들지 않는다.
+const 초안줄 = 은행.find((l) => l.review.status !== 'passed');
 const t5소리 = path.join(옛밖, 'wrong-09.wav');
-if (fs.existsSync(t5소리)) {
+if (!초안줄) {
+  console.log('[테이크목록] 계약 없음 — 대사 은행의 모든 줄이 검수 통과라 초안 닫힘 거절을 볼 줄이 없다');
+} else if (fs.existsSync(t5소리)) {
   const 계약 = path.join(밖, 'contract.json');
-  fs.writeFileSync(계약, `${JSON.stringify({ at: new Date().toISOString(), takes: [{ name: '계약 — 초안 줄은 안 열림', line: 's1e01-t5', file: t5소리, mime: 'audio/wav', seconds: Math.max(1, 초(t5소리)), expect: { code: 'ITEM_NOT_OPEN' }, said: null, 근거: 'talk world-speaking readRequest — 검수 전 대사는 WORLD_SPEAKING_DRAFT_ITEMS(리허설)일 때만 연다' }] }, null, 2)}\n`);
+  fs.writeFileSync(계약, `${JSON.stringify({ at: new Date().toISOString(), takes: [{ name: '계약 — 초안 줄은 안 열림', line: 초안줄.id, file: t5소리, mime: 'audio/wav', seconds: Math.max(1, 초(t5소리)), expect: { code: 'ITEM_NOT_OPEN' }, said: null, 근거: 'talk world-speaking readRequest — 검수 전 대사는 WORLD_SPEAKING_DRAFT_ITEMS(리허설)일 때만 연다' }] }, null, 2)}\n`);
   console.log(`[테이크목록] 계약 1개 → ${계약}`);
 }

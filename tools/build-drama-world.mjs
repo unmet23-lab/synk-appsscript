@@ -13,13 +13,13 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isDeepStrictEqual } from 'node:util';
 import PILOT from '../experiences/drama/pilot/content.mjs';
-import releasedBank from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
+import releasedBank from '../experiences/drama/pilot/releases/drama-judge-8/world-drama-lines.cjs';
 import { publicLesson } from './lib/drama-pilot-service.mjs';
 import { dramaLines, readEpisodes, linesHash } from './build-world-speaking-talk.mjs';
 import { dramaReviewRows, dramaSpecHash, dramaSpecUnit } from './lib/drama-spec-review-unit.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const releaseSource = JSON.parse(fs.readFileSync(new URL('../experiences/drama/pilot/releases/drama-judge-7/source.json', import.meta.url), 'utf8'));
+const releaseSource = JSON.parse(fs.readFileSync(new URL('../experiences/drama/pilot/releases/drama-judge-8/source.json', import.meta.url), 'utf8'));
 const sha256 = (text) => createHash('sha256').update(text).digest('hex');
 export const DESTINATION = path.join(ROOT, 'experiences/drama/pilot/world-lesson.json');
 export const WORLD_LESSON_VERSION = 'drama-world-1';
@@ -69,16 +69,17 @@ function renderWorldLesson(pilot, lines, published) {
   ...(pilot.delayed ? { delayedReveal: { lineId: pilot.delayed.id, text: pilot.delayed.text, modelAudio: relative(pilot.delayed.modelAudio || null) } } : {}),
  };
 }
-// 기준 커밋 758e550764의 전체 은행과 실제 18개 검수 결과를 담은 원천 기록을 고정한다.
+// 8판 공개본(12-05): 운영 talk에 올린 은행과, 그 18줄이 실제로 받은 검수 결과(검수 묶음 drama-ep01-r26 · r27, spec-review.json)를 담은 원천 기록을 고정한다.
+// 7판 공개본(기준 커밋 758e550764)은 대표노트 채점(tools/대표노트채점.mjs)이 그 판 지문을 쓰므로 그대로 둔다.
 // 진위를 확인하는 값은 각 파일 바깥에 둔다. 파일의 JSON 값으로 비교해 체크아웃의 줄바꿈에는 영향을 받지 않는다.
 export function verifyWorldRelease(bank, source) {
- if (bank.JUDGE_VERSION !== 'drama-judge-7' || linesHash(bank.LINES) !== bank.LINES_HASH ||
-     sha256(JSON.stringify(bank)) !== 'f34b2a5ce87c110022f4b3f7f45671f5fac0ef2d09212e4c9aa5dbcf27f0875c')
+ if (bank.JUDGE_VERSION !== 'drama-judge-8' || linesHash(bank.LINES) !== bank.LINES_HASH ||
+     sha256(JSON.stringify(bank)) !== '9414457bb1fc047073bbb8995e5c08ce9c42e935b776cc45c8d3f2a938d16d51')
   throw new Error('공개 talk 대사 은행의 판 또는 지문이 다르다');
  for (const [id, receipt] of Object.entries(source.reviews)) {
   if (receipt?.verdict !== 'pass' && receipt?.verdict !== 'fix') throw new Error(`공개판의 검수 결과가 없거나 잘못됐다: ${id}`);
  }
- if (sha256(JSON.stringify(source)) !== '727fdc98322840f4b8c00f431dcf87c0361288d457e169ae8b48bb6fe0304e19')
+ if (sha256(JSON.stringify(source)) !== '52598ec3ba6a908b6908dc281c6fcbaae2300aa7c16fa076424646a53d43dab3')
   throw new Error('공개판의 원천 기록 지문이 다르다');
 }
 
@@ -103,7 +104,7 @@ export async function buildWorldLesson(pilot = PILOT, episodes) {
  checkReleasedReviews(episodes ?? await readEpisodes());
  const lesson = renderWorldLesson(pilot, releasedBank.LINES, true);
  // 카드 번역, 화면에 표시하는 능력, 각색한 앞말도 그 당시 PILOT 입력과 같아야 한다.
- // 현재 판정기로 계산된 reviewed만 빼고 비교한다. 공개 강의의 검수 여부는 7판 은행에서 가져왔다.
+ // 현재 판정기로 계산된 reviewed만 빼고 비교한다. 공개 강의의 검수 여부는 8판 은행에서 가져왔다.
  const source = JSON.stringify(pilot, (key, value) => key === 'reviewed' ? undefined : value);
  if (sha256(source) !== releaseSource.pilotSourceSha256)
   throw new Error('공개판 강의 원천이 달라졌다. 편집 중인 강의는 --candidate로 확인하세요.');

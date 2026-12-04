@@ -8,7 +8,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import releasedBank from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
+import releasedBank from '../experiences/drama/pilot/releases/drama-judge-8/world-drama-lines.cjs';
 import { world, read, doToday } from '../experiences/drama/qa/오늘한장-20261114/뽑기.mjs';
 import { buildToday, buildAfter, readTurns, revisitPlan, TAEO_LINES, dayKey, dayStart, dayParts } from '../experiences/drama/pilot/today/plan.mjs';
 import { POOL, NEW_ORDER, YO_LINES, TAEO_CALL, TAEO_MEDIA, TAEO_SAY_AT, SCENES, VENUE_IDS, sceneFor, nameFor, quoteFor } from '../experiences/drama/pilot/today/content.mjs';

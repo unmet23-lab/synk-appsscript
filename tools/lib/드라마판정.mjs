@@ -117,29 +117,108 @@ function droppedForms(spec,names){
  for(const key of spec?.keys||[])for(const phrase of [key.word,...(key.alts||[])])add(chunks(phrase).pop());
  return [...out];
 }
+// 꼴만으로 반말이 확실한 끝말(11-17 합성 테이크에서 놓친 반말) — 이름씨 끝과 겹치지 않는 꼴만 둔다.
+// ① 「알아 · 돼」로 끝남 ② 물음말 + (이)야(「어디야 · 뭐야 · 누구야」) ③ 받침 ㅆ · ㅄ 뒤 「어 · 아」(있어 · 없어 · 했어 · 알겠어).
+const PLAIN_SURE_END=/(알아|돼|^(어디|뭐|무엇|누구|언제|얼마)이?야)$/;
+const JONG_SS=20,JONG_BS=18;
+const jongOf=ch=>{const c=ch.codePointAt(0)-0xAC00;return c>=0&&c<=11171?c%28:-1;};
+function plainSure(w){
+ if(PLAIN_SURE_END.test(w))return true;
+ const s=[...w];
+ return s.length>=2&&/[어아]/.test(s[s.length-1])&&[JONG_SS,JONG_BS].includes(jongOf(s[s.length-2]));
+}
+// 대사 자체가 남의 말을 옮기는 줄(8화 「왜 “밥 먹었어?” 하고 물어요? · 왜 밥을 먹었냐고 물을까요?」)에서는 위 꼴로 잡지 않는다 — 옮긴 반말이 맞는 말이다.
+const QUOTING_LINE=/["“”‘’「」『』]|(?:[냐자다]고|라고|하고|이렇게)\s*(?:묻|물|말|얘기|이야기|인사|여쭤|여쭈|질문)/;
+// 남의 말을 옮긴 것일 수 있는 반말 — 반말 끝 바로 뒤에 따옴표가 닫히거나 「라고 · 하고 · 하면서」가 붙거나 「이런 말 · 그런 질문」이 오거나,
+// 세 어절 안에 말하기 줄기(묻 · 물어 · 물었 · 물으 · 물을 · 여쭈 · 여쭤 · 말하 · 말했 · 말씀 · 얘기 · 이야기 · 인사 · 대답 · 질문)나
+// 남의 말을 받는 「그러다 · 이러다 · 하다」의 꼴(-더 · -던 · -셨 · -시 · -는 · -길, 그랬 · 이랬 · 했, 하니 · 하고 · 해서 · 해요 · 한대 · 라고)이나
+// 글로 전한 말(문자 · 카톡 · 메시지 · 메일 · 쪽지)이 보일 때다
+// (「“어디야?”라고 물어봤어요 · 밥 먹었어 하고 물어요 · 알아? 물어보니까 · 알아? 하더라고요 · 밥 먹었어 물어봐도 될까요?」).
+// 이때는 그 반말로 노트를 주지 않고 말 전체를 확실한 통과로도 세지 않는다(보류) — 맞는 말에 주는 노트가 놓친 반말보다 나쁘고, 가르지 못하면 확실하지도 않다.
+// 표지는 넓히기만 한다(12-05 Fable 설계 검토 · GPT 4회차 GB1 · 5회차 GA1). 활용형을 하나씩 늘어놓던 목록은 회차마다 빠진 꼴(「물어보니까」)이 나와 줄기로 묶었고,
+// 옛 목록의 「하더라 · 하시더」도 「하다」의 꼴로 넣었다(「그래 · 해 · 그러니」는 「그래서 · 해서 · 그러니까」처럼 이어 주는 말과 겹쳐 넣지 않는다).
+// 그래서 다음 문장의 부탁(「네 알겠어. 좀 물어봐도 돼요?」)도 보류다. 말하기 줄기가 없는 「이렇게 더우니까」는 앞의 반말을 그대로 잡는다.
+const QUOTE_HEAD=/^\s*["'”’」』]|^[^가-힣]*(?:이?라(?:고|는|며|면서)|하(?:고|며|면서|는))(?![가-힣])|^[^가-힣]*(?:이런|그런)\s*(?:말|질문|인사|얘기|이야기)/;
+const SPEECH_STEM=/^(?:묻|물어|물었|물으|물을|물은|여쭈|여쭤|여쭙|여쭸|말하|말해|말했|말씀|얘기|이야기|인사|대답|질문|라고|(?:그러|이러|하)(?:더|던|셨|시|는|길)|그랬|이랬|했|하니|하고|해서|해요|한대|문자|카톡|메시지|메일|쪽지)/;
+const hangulWords=rest=>String(rest??'').split(/\s+/).map(x=>x.replace(/[^가-힣]/g,'')).filter(Boolean);
+const quotedAfter=rest=>QUOTE_HEAD.test(rest)||hangulWords(rest).slice(0,3).some(x=>SPEECH_STEM.test(x));
+// 이어지는 말. 띄어 받아 적은 「요」는 문장 부호를 건너서도 앞말에 붙는다(「네 알겠어 요 감사합니다 · 네, 알겠어. 요.」).
+// 「가지고 · 갖고 · 가지구 · 갖구」(뒤에 「요 · 는 · 서」가 붙은 꼴까지)는 같은 문장 안에서 바로 뒤에 올 때만 이어 주는 말이다
+// (「늦었어 가지고 · 잃었어 가지고요」, Fable 설계 검토 나). 마침표 뒤의 「가지고 있는 지도」는 새 문장이다(GPT 4회차 GB2).
+const DETACHED_YO=/^[^가-힣]*요(?![가-힣])/;
+const JOINS_SAME=/^[\s,]*(?:가지|갖)[고구](?:요|는|서)?(?![가-힣])/;
+const continues=rest=>DETACHED_YO.test(rest)||JOINS_SAME.test(rest);
+// 반말 덩어리 「괜찮아 · 몰라」 뒤에 같은 문장 안에서 띄어 받아 적힌 보조 움직씨(「괜찮아 보여요 · 괜찮아 졌어요」)도 이어지는 말이다(Fable 설계 검토 다).
+const AUX_NEXT=/^[\s,]*(?:보(?:여|이|였|일|인)|졌|져|지(?:고|다|네|는|니|면|겠|기|더|잖|요))/;
+// 반말 꼴 바로 뒤 세 어절 안에서(「아니 · 어 · 음 · 저기 · 그러니까 · 혹시」 같은 군말과 「죄송해요 · 미안합니다」는 건너뛴다) 같은 줄기로 다시 말하면 고쳐 말한 것이다
+// (「헤맸어 헤맸어요 · 알겠어, 알겠습니다 · 잃었어 아니 길을 잃었어요」, 12-05 Fable 설계 검토 가) — 옮긴 말처럼 보류한다.
+// 높임말로 고칠 때 줄기가 바뀌는 꼴도 같은 줄기로 본다 — ㄹ이 빠지는 「알아 → 아세요 · 아십니까 · 압니다」, ㅂ이 살아나는 「고마워 → 고맙습니다」,
+// 「돼 → 되나요 · 됩니까」(12-05, GPT 5회차 뒤 「아세요」의 반말 「알아」 규칙에 맞춰 넓힘).
+const RESTART_SKIP=/^(?:아니|아니요|아니오|어|음|으음|아|앗|저|저기|저기요|그러니까|그니까|혹시|죄송|죄송해요|죄송합니다|미안|미안해요|미안합니다)$/;
+const syllableFinal=ch=>{const c=ch.codePointAt(0)-0xAC00;return c<0||c>11171?-1:c%28;};
+const withFinal=(ch,to)=>{const c=ch.codePointAt(0)-0xAC00;return c<0||c>11171?ch:String.fromCharCode(0xAC00+c-c%28+to);};
+function restated(at,rest){
+ const w=String(at??'').replace(/[^가-힣]/g,''),stem=[...w].slice(0,-1).join('');
+ if(!w)return false;
+ const k=stem||w,head=k.slice(0,-1),last=k.slice(-1),forms=[k];
+ if(syllableFinal(last)===8)forms.push(...['세','시','십','셔','셨'].map(s=>head+withFinal(last,0)+s),head+withFinal(last,17)); // ㄹ 받침(8) → 뗌 · ㅂ 받침(17)
+ if(/[워와]$/.test(w)&&syllableFinal(last)===0)forms.push(head+withFinal(last,17));
+ if(w==='돼')forms.push('되','됩','될','됐');
+ return hangulWords(rest).filter(x=>!RESTART_SKIP.test(x)).slice(0,3).some(x=>forms.some(f=>x.startsWith(f)));
+}
+// 낱말 뒤에 붙은 문장 부호(닫는 따옴표)부터 이어지는 말까지.
+const after=(word,rest)=>word.replace(/^[\s\S]*[가-힣]/,'')+' '+rest;
+// 문장 부호 없이 받아 적힌 말의 가운데 반말(「네 알겠어 감사합니다」): 때를 나타내는 ㅆ(았 · 었 · 했 · 겠) 뒤 「어 · 아」는 이어 주는 꼴이 없어 문장 끝이다.
+// 「있어」는 「있어 보여요」처럼 이어 주는 꼴이 있어 넣지 않는다.
+function midPlains(heard){
+ const words=heard.split(/\s+/),out=[];
+ for(let i=0;i<words.length-1;i++){
+  const s=[...words[i].replace(/[^가-힣]/g,'')],rest=after(words[i],words.slice(i+1).join(' '));
+  if(s.length<2||/[.?!…~]$/.test(words[i])||continues(rest))continue;
+  if(/[어아]/.test(s[s.length-1])&&jongOf(s[s.length-2])===JONG_SS&&s[s.length-2]!=='있')out.push({at:s.join(''),rest});
+ }
+ return out;
+}
 function endingCheck(spec,heard){
  const names=spec.names||[],allowed=allowedEndings(spec),plainForms=droppedForms(spec,names);
+ const lineQuotes=[spec.line,...(spec.variants||[])].some(line=>QUOTING_LINE.test(text(line)));
+ // 높임말이 맞는 줄에서 노트를 줄 때만 쓴다 — 반말이 맞는 줄의 확실한 통과는 늘리지 않는다.
+ const byShape=!allowed.includes('plain')&&!lineQuotes;
+ // 높임말이 맞는 줄에서 반말로 확실한 꼴이 옮긴 말 자리에 있거나 바로 고쳐 말한 것이면 확실하지 않은 꼴로 내린다(규칙마다 같게, 보류).
+ const hold=(form,rest)=>!allowed.includes('plain')&&form.sure&&form.form==='plain'&&(quotedAfter(rest)||restated(form.at,rest))?{...form,sure:false,held:true}:form;
  const sentences=heard.split(/[.?!…~\n]+/).map(s=>s.trim()).filter(s=>/[가-힣]/.test(s));
  const lineEnd=lastWord(text(spec.line).split(/[.?!…~\n]+/).filter(s=>/[가-힣]/.test(s)).pop()||'',names).replace(/[^가-힣]/g,'');
  const lineForm=endingOf(lineEnd).form,dropped=lineEnd.replace(/(요|죠)$/,'');
- const forms=sentences.map(s=>{
-  const word=lastWord(s,names),own=endingOf(word),w=word.replace(/[^가-힣]/g,'');
+ const forms=sentences.map((s,i)=>{
+  const word=lastWord(s,names),own=endingOf(word),w=word.replace(/[^가-힣]/g,''),rest=after(word,sentences.slice(i+1).join(' '));
   // 모범 대사의 끝말을 끝 음절까지 그대로 말했으면 그 대사의 끝맺음으로 확신한다(반말 대사 「내일 봐」의 「봐」).
   if(!own.sure&&lineEnd&&w.slice(-1)===lineEnd.slice(-1)&&similarEnough(jamo(w),jamo(lineEnd),HIT))return {form:lineForm,sure:lineForm!=='unclear',at:word};
   // 대사의 끝말에서 「요」만 뺀 꼴(「있어요」 → 「있어」, 「궁금해서요」 → 「궁금해서」)이면 반말로 확신한다 — 가장 흔한 실수다.
   // 반말 꼴 목록에 없는 끝(「-서」·「-이에」)도 잡도록 꼴은 묻지 않고, 이미 높임으로 확실한 말만 뺀다.
-  if(!own.sure&&dropped!==lineEnd&&dropped.length&&similarEnough(jamo(w),jamo(dropped),HIT))return {form:'plain',sure:true,at:word};
+  if(!own.sure&&dropped!==lineEnd&&dropped.length&&similarEnough(jamo(w),jamo(dropped),HIT))return hold({form:'plain',sure:true,at:word},rest);
   // 허용 변형 · 다른 문장 · 허용 표현의 끝말에서 「요」만 뺀 꼴도 같다(「어디에 있어요」 → 「있어」).
-  if(!own.sure&&w&&plainForms.some(d=>similarEnough(jamo(w),jamo(d),HIT)))return {form:'plain',sure:true,at:word};
+  if(!own.sure&&w&&plainForms.some(d=>similarEnough(jamo(w),jamo(d),HIT)))return hold({form:'plain',sure:true,at:word},rest);
+  // 문장 끝 낱말의 뒤는 늘 문장 부호 너머라, 떨어져 받아 적힌 「요」만 이어지는 말로 본다(GPT 4회차 GB2).
+  if(!own.sure&&byShape&&plainSure(w)&&!DETACHED_YO.test(rest))return hold({form:'plain',sure:true,at:word},rest);
   return {...own,at:word};
  });
- const chunk=heard.match(PLAIN_CHUNK);
- if(chunk)forms.push({form:'plain',sure:true,at:chunk[2]});
- const sure=forms.filter(f=>f.sure);
+ // 반말 덩어리는 뒤에 이어지는 말(「몰라 가지고 · 괜찮아 보여요」)이 오지 않는 첫 낱말을 본다(12-05 Fable 설계 검토 다).
+ const chunkRest=m=>heard.slice(m.index+m[0].length);
+ const chunk=[...heard.matchAll(new RegExp(PLAIN_CHUNK.source,'g'))].find(m=>!continues(chunkRest(m))&&!AUX_NEXT.test(chunkRest(m)));
+ const inside=[
+  ...(chunk?[hold({form:'plain',sure:true,at:chunk[2]},chunkRest(chunk))]:[]),
+  ...(byShape?midPlains(heard).map(m=>hold({form:'plain',sure:true,at:m.at},m.rest)):[])
+ ];
+ const all=[...forms,...inside],sure=all.filter(f=>f.sure);
  const off=sure.find(f=>!allowed.includes(f.form));
  if(off)return {state:'off',want:allowed.includes('polite')?'polite':allowed[0],got:off.form,at:off.at};
- const last=forms[forms.length-(chunk?2:1)];
- return {state:last&&last.sure&&allowed.includes(last.form)?'ok':'unclear',want:null,got:last?.form||'unclear',at:last?.at||''};
+ const last=forms[forms.length-1];
+ // 옮긴 말이거나 고쳐 말한 반말이 남으면 확실한 통과로 세지 않는다. 대사 자체가 남의 말을 옮기는 줄에서는 옮긴 반말이 맞는 말이라,
+ // 대사 · 허용 변형에 그 낱말 그대로 있는 반말(「왜 “밥 먹었어?” 하고 물어요?」의 「먹었어」)만 보류에서 뺀다.
+ // 말하는 사람의 끝맺음(「밥 먹었냐고 물을까? 이렇게 여쭤봐도 돼요?」의 「물을까」)은 그대로 보류다(GPT 4회차 GB3).
+ const lineWords=new Set([spec.line,...(spec.variants||[])].flatMap(line=>hangulWords(text(line))));
+ const held=all.some(f=>f.held&&!(lineQuotes&&lineWords.has(String(f.at??'').replace(/[^가-힣]/g,''))));
+ return {state:!held&&last&&last.sure&&allowed.includes(last.form)?'ok':'unclear',want:null,got:last?.form||'unclear',at:last?.at||''};
 }
 /** 대사의 최소 길이(음절) — 명세에 없으면 모범 대사의 절반(적어도 2). */
 export function minSyllablesOf(spec){
@@ -476,6 +555,24 @@ function repeatedVehicleEvidence(models,transcript){
   if(!rank)break;
  }
  return best;
+}
+// 「가야 하나요 · 어떻게 하나요 · 어디서 하나요 · 공부를 하나요」의 「하나요」는 「하다」에 물음 끝 「-나요」가 붙은 꼴이지 수 「하나」가 아니다 — 어디서도 수로 읽지 않고(predicateAmount), 빼지도 않는다(핵심 말 맞추기에 남긴다).
+const ASKING_HANAYO='(?!(?<=(?:야|어떻게|언제|왜|뭐|뭘|어디서|어디에서|[을를])\\s+)하나요(?![\\p{L}\\p{N}]))';
+// 질문 · 부탁을 꺼내는 말(「한 가지만 여쭤볼게요 · 하나 물어봐도 돼요 · 한 가지 부탁이 있어요 · 한 번만 알려 주세요 · 한 번만 더 말씀해 주세요」)의 「한 가지 · 하나 · 한 번」은 수가 아니다.
+// 대사 · 허용 변형 · 핵심 말에 「한 번 · 한 가지 · 하나」가 없으면 대사가 다른 수를 말해도 뺀다(12-05 GPT 3회차 GA5: 5화 「한 가지만 여쭤볼게요. 저녁 일곱 시 공연 표 맞죠?」).
+// 일의 횟수를 말하는 「수업에 한 번만 빠졌습니다 · 한 번 물어봤어요」는 빼지 않고 수로 견준다(GA4) — 노트는 없고 확실한 통과에서만 빠진다.
+const ASKING_ONE=/(?<![가-힣])(?:(?:한\s*가지|하나)만?(?:\s*더)?\s*(?=여쭤|여쭈|여쭙|물어|묻|질문|부탁)|한\s+번만?(?:\s*더)?\s*(?=(?:여쭤|여쭈|물어)(?:봐도|볼게|볼까|봐야|보고\s*싶|보겠|보려)|여쭙겠|(?:[가-힣]+\s+)?[가-힣]+?\s*주(?:세요|시겠|실래|실\s*수|십시오|시면)))/gu;
+// 수를 말하지 않는 줄에서는 띄어 받아 적은 물음 끝 「과제를 어디에 제출 하나요?」를 앞말에 붙여 「제출하나요」로 읽는다 — 수 「하나」로 세지 않고,
+// 핵심 말 맞추기에는 그대로 남긴다(GPT 3회차 GA7). 「정답은 하나요」처럼 조사 뒤에 오면 붙이지 않고 수로 둔다.
+const SPACED_HANAYO=new RegExp('(?<=[가-힣])(?<![은는이가도])\\s+(?='+ASKING_HANAYO+'하나요(?![\\p{L}\\p{N}]))','gu');
+const ONE_WORD=new RegExp('(?<![가-힣])(?:한\\s*(?:번|가지|차례)|'+ASKING_HANAYO+'하나)','u');
+// 대사가 1을 말하면(「한 번 물어봤어요 · 버튼을 다시 1번 눌러 주세요」) 들은 말의 머리말도 빼지 않고 견준다.
+const saysOne=spec=>specTerms(spec).some(term=>ONE_WORD.test(term)||/(?<![\d.])1(?![\d.])/.test(numberText(term)));
+const specTerms=spec=>[spec.line,...(spec.variants||[]),...(spec.keys||[]).flatMap(key=>[key.word,...(key.alts||[])]),...(Array.isArray(spec.orderedPairs)?spec.orderedPairs.flat(2):[])].map(term=>String(term??''));
+const saysNumber=spec=>specTerms(spec).some(term=>/\d/.test(numberText(term))||ONE_WORD.test(term)||term.search(predicateAmount)!==-1);
+function withoutIdleOne(spec,transcript){
+ const cut=saysOne(spec)?transcript:transcript.replace(ASKING_ONE,'');
+ return saysNumber(spec)?cut:cut.replace(SPACED_HANAYO,'');
 }
 function numberReader(spec,transcript=''){
  let units,onlyOnce,ageFollowers,counts;
@@ -1163,7 +1260,8 @@ const chunksOf=value=>(numberText(value).replace(/(\d)\s+(?=[가-힣])/g,'$1').m
  *  들린 허용 표현의 덩이는 맞춘 것이고, 숫자 없는 꼴로 들렸으면(「300명」 대신 「삼백 명」) 그 칸 대표 말의 덩이도 맞춘 것이다.
  *  들린 칸의 덩이는 모범 · 변형 쪽에서도 뺀다(「밤」이 들렸다고 같은 칸 「8시」를 다른 자리 「8명」의 근거로 쓰지 않는다). */
 
-const predicateAmount=new RegExp('(?<![\\p{L}\\p{N}])(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉)('+copula+')(?![\\p{L}\\p{N}])','gu');
+// 물음 끝 「가야 하나요」는 수가 아니다(ASKING_HANAYO, 12-05).
+const predicateAmount=new RegExp('(?<![\\p{L}\\p{N}])'+ASKING_HANAYO+'(하나|둘|셋|넷|다섯|여섯|일곱|여덟|아홉)('+copula+')(?![\\p{L}\\p{N}])','gu');
 function positiveChunks(line,view){
  const value=allocationChunks(line,view);
  if(line.includes('각')){
@@ -5001,7 +5099,7 @@ export function judgeLine(spec,heard={},{whole=true}={}){
  const n=syllables(transcript),min=minSyllablesOf(spec),speech=Number(heard.speechSeconds)||0;
  if(n<min&&speech>0&&n/speech<MIN_SYLLABLES_PER_SPEECH_SECOND)return {status:'unclear',verdict:null,note:null,sure:false,checks:null};
  const ending=endingCheck(spec,transcript);
- const read=numberReader(spec,transcript),normalized=read(transcript);
+ const spoken=withoutIdleOne(spec,transcript),read=numberReader(spec,spoken),normalized=read(spoken);
  const models=[spec.line,...(spec.variants||[])].map(read);
  const table=tableReader(spec,models),evidence=table(normalized);
  const modelBodies=models.map(line=>line===normalized?evidence.line:table(line).line);

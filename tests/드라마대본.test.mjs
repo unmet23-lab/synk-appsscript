@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import ep01 from '../experiences/drama/s1/ep01.mjs';
 import {checkSpec,judgeLine} from '../tools/lib/드라마판정.mjs';
-import {dramaReviewRows,dramaSpecUnit,dramaSpecHash} from '../tools/lib/drama-spec-review-unit.mjs';
+import {dramaReviewRows,dramaSpecOf,dramaSpecUnit,dramaSpecHash} from '../tools/lib/drama-spec-review-unit.mjs';
 // 드라마 말하기 1화 대본(2026-10-29 초안): 분량(기획 §6)·칸 명세 점검(tools/lib/드라마판정.mjs)·실수 유형 몇 개가 바라는 노트를 받는지.
 // 네트워크·모델을 부르지 않는다.
 
@@ -74,11 +74,29 @@ test('자연스러운 다른 정답은 노트 없이 확실한 통과(10-30 Fabl
  sure('s1e01-9','네, 꼭 사겠습니다.');
 });
 
-test('끝맺음 애매·「요」 빠짐: 통째로 닮아도 「알아?」는 혼자 해냄이 아니고, 「궁금해서」·「유학생이에」·「감사해」는 끝맺음 노트',()=>{
+test('반말·「요」 빠짐: 통째로 닮아도 「알아?」·「궁금해서」·「유학생이에」·「감사해」는 끝맺음 노트',()=>{
  const say=(id,t)=>judgeLine(명세(찾기(id)),{transcript:t});
- const unsure=say('s1e01-7','네, 선배님! 그런데 혹시 도서관이 어디에 있는지 알아?');
- assert.equal(unsure.note,null);assert.equal(unsure.sure,false);
+ assert.equal(say('s1e01-7','네, 선배님! 그런데 혹시 도서관이 어디에 있는지 알아?').note?.kind,'ending');
  assert.equal(say('s1e01-4','제출 기한이 언제까지인지 궁금해서').note?.kind,'ending');
  assert.equal(say('s1e01-1','안녕하세요, 교수님. 이번 학기에 새로 온 유학생이에').note?.kind,'ending');
  assert.equal(say('s1e01-5','네, 알겠습니다. 감사해').note?.kind,'ending');
+});
+test('반말 끝 잡기(12-05 Fable 설계 검토): 고쳐 다시 말한 높임말과 이어지는 말에는 끝맺음 노트를 주지 않는다',()=>{
+ // 운영 대사 은행과 같은 명세(처음 보는 대사는 free)로 본다.
+ const 운영=id=>dramaSpecOf(dramaReviewRows(ep01).find(e=>e.row.id===id));
+ const say=(id,transcript)=>judgeLine(운영(id),{transcript});
+ // 가. 반말로 나왔다가 바로 같은 줄기의 높임말로 고쳐 말하면 노트도 확실한 통과도 주지 않는다(보류).
+ for(const [id,t] of [['s1e01-6','네 맞아요 길을 잃어서 한참 헤맸어 헤맸어요'],['s1e01-5','네 알겠어, 알겠습니다. 감사합니다 교수님'],['s1e01-8','정말요? 선배님 덕분에 살았어, 살았어요.'],
+  ['s1e01-t7','선생님 덕분에 살았어, 살았어요. 정말 감사합니다.'],['s1e01-t6','길을 잃었어 아니 잃었어요 정문이 어디에 있어요'],['s1e01-t6','길을 잃었어. 아니, 잃었어요. 정문이 어디에 있어요?'],
+  ['s1e01-t3','처음엔 힘들었어, 힘들었는데 이제 익숙해졌어요']])assert.deepEqual([say(id,t).note,say(id,t).sure],[null,false],`${id} ${t}`);
+ // 나 · 다. 「-었어 가지고요 · 몰라 가지고 · 괜찮아 보여요」는 이어지는 말이라 문장 끝이 아니다 — 맞는 말이니 확실한 통과다.
+ for(const [id,t] of [['s1e01-t6','길을 잃었어 가지고요 정문이 어디에 있어요'],['s1e01-t6','길을 잃었어 갖고요 정문이 어디에 있어요'],['s1e01-t6','길을 잃었어 가지구 정문이 어디에 있어요'],
+  ['s1e01-6','네 맞아요. 길을 몰라 가지고 한참 헤맸어요.'],['s1e01-t6','저 길을 몰라 가지고 그러는데 정문이 어디에 있어요'],['s1e01-t8','교수님 과제를 어디에 내야 하는지 몰라 가지고요'],
+  ['s1e01-t3','처음엔 힘들었지만 지금은 괜찮아 보여요']])assert.deepEqual([say(id,t).note,say(id,t).sure],[null,true],`${id} ${t}`);
+ // 「가지고 · 보여요」는 같은 문장 안에서 바로 뒤에 올 때만 이어지는 말이다 — 마침표 뒤의 「가지고 있는 지도」는 새 문장이라 앞의 반말을 잡는다(12-05 GPT 4회차 GB2).
+ for(const [t,at] of [['길을 몰라. 가지고 있는 지도에는 도서관만 나와요. 정문이 어디에 있어요?','몰라'],['길을 잃었어. 가지고 있는 지도에는 도서관만 나와요. 정문이 어디에 있어요?','잃었어']])
+  assert.equal(say('s1e01-t6',t).note?.at,at,t);
+ // 다시 말하지 않은 반말은 그대로 잡는다.
+ for(const [id,t,at] of [['s1e01-t3','처음엔 힘들었어 그런데 지금은 괜찮아요','힘들었어'],['s1e01-5','네 알겠어 감사합니다 교수님','알겠어'],['s1e01-6','네 맞아요 길을 잃어서 한참 헤맸어','헤맸어'],
+  ['s1e01-t6','저 길을 몰라 그런데 정문이 어디에 있어요','몰라']])assert.equal(say(id,t).note?.at,at,`${id} ${t}`);
 });

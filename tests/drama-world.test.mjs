@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { newAttemptState, resetAttempts, beginTake, talkObservation, nextCount, settleTake, TAKE_COUNT_MAX, planRevisit } from '../experiences/drama/pilot/takes.mjs';
 import PILOT from '../experiences/drama/pilot/content.mjs';
 import { buildWorldLesson, buildCandidateWorldLesson, verifyWorldRelease, serialize, DESTINATION } from '../tools/build-drama-world.mjs';
-import releasedBank from '../experiences/drama/pilot/releases/drama-judge-7/world-drama-lines.cjs';
+import releasedBank from '../experiences/drama/pilot/releases/drama-judge-8/world-drama-lines.cjs';
 import { dramaLines, readEpisodes, linesHash } from '../tools/build-world-speaking-talk.mjs';
 import { findIn, HIT } from '../tools/lib/드라마판정.mjs';
 
@@ -82,8 +82,8 @@ test('강의의 미디어 주소는 커밋한 목록에서만 온다 — 로컬 
 test('화면용 강의는 원천에서 다시 만든 것과 같고, 지문 · 녹음 상한이 talk 대사 은행과 같다', async () => {
   const built = await buildWorldLesson();
   assert.equal(fs.readFileSync(DESTINATION, 'utf8').replace(/\r\n/g, '\n'), serialize(built), 'node tools/build-drama-world.mjs');
-  assert.equal(releasedBank.JUDGE_VERSION, 'drama-judge-7');
-  assert.equal(linesHash(releasedBank.LINES), 'cf6cf8b2039fe364');
+  assert.equal(releasedBank.JUDGE_VERSION, 'drama-judge-8');
+  assert.equal(linesHash(releasedBank.LINES), '279c34ccdf821cb8');
   assert.equal(built.linesVersion, releasedBank.LINES_HASH);
   const lines = new Map(releasedBank.LINES.map((l) => [l.id, l]));
   for (const item of built.lesson.scene.filter((x) => x.type === 'student')) {
@@ -150,7 +150,7 @@ test('공개 은행에 없는 뜻·문법·어휘·앞말·상황도 당시의 �
 });
 
 test('공개 은행과 내부 지문을 함께 바꾸거나 원 검수 기록을 빠뜨리면 재생성하지 못한다', () => {
-  const source = JSON.parse(read('experiences/drama/pilot/releases/drama-judge-7/source.json'));
+  const source = JSON.parse(read('experiences/drama/pilot/releases/drama-judge-8/source.json'));
   const bank = structuredClone(releasedBank);
   bank.LINES.find((line) => line.id === 's1e01-6').answerSec++;
   bank.LINES_HASH = linesHash(bank.LINES);
@@ -158,7 +158,7 @@ test('공개 은행과 내부 지문을 함께 바꾸거나 원 검수 기록을
   const incomplete = structuredClone(source);
   delete incomplete.reviews['s1e01-t5'].verdict;
   assert.throws(() => verifyWorldRelease(releasedBank, incomplete), /검수 결과.*s1e01-t5/);
-  incomplete.reviews['s1e01-t5'].verdict = 'pass';
+  incomplete.reviews['s1e01-t5'].verdict = 'fix'; // 받은 판정을 바꿔 적어도 지문이 막는다
   assert.throws(() => verifyWorldRelease(releasedBank, incomplete), /원천 기록 지문/);
 });
 

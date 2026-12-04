@@ -215,7 +215,7 @@ test('스스로 만드는 말(free — 처음 보는 대사)은 빠진 말 노�
  assert.equal(judgeLine(scene,{transcript:other}).note?.kind,'missing','장면 대사는 그대로 빠진 말 노트');
  const withheld=judgeLine(free,{transcript:other});
  assert.deepEqual([withheld.verdict,withheld.note,withheld.sure,withheld.checks.keys.missing,withheld.checks.keys.unsure],['pass',null,false,[],['도서관']]);
- assert.equal(judgeLine(free,{transcript:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 알아?'}).sure,false,'끝맺음 애매는 그대로 확신 아님');
+ assert.equal(judgeLine(free,{transcript:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 알아?'}).note?.kind,'ending','「아세요」의 반말 「알아」도 끝맺음 노트');
  assert.equal(judgeLine(free,{transcript:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 아세?'}).note?.kind,'ending','대사 끝에서 「요」만 뺀 꼴은 끝맺음 노트');
  assert.equal(judgeLine(free,{transcript:'도서관이요?'}).note?.kind,'length','한두 낱말은 길이 노트');
  assert.equal(judgeLine(free,{transcript:scene.line}).sure,true);
@@ -241,9 +241,9 @@ test('명시한 허용 변형은 다른 핵심 어휘도 통과하되 닮은 다
 test('반말 확신 넓힘(drama-judge-5): 대사 · 허용 변형의 문장 끝말과 핵심 말 허용 표현의 끝말에서 「요」만 뺀 꼴도 반말로 확신한다 — 7번 「선배, 도서관 어디 있어?」(그림 시안 세션 · Fable)',()=>{
  const library={id:'7',line:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 아세요?',to:'senior',names:['권태오','태오'],keys:[{word:'도서관'},{word:'어디에 있는지',alts:['어디 있는지','어디예요','어디에 있어요','어딘지']}],variants:['선배님, 도서관이 어디예요?']};
  for(const t of ['선배, 도서관 어디 있어?','선배님, 그런데 도서관 어디에 있어?'])assert.equal(judgeLine(library,{transcript:t}).note?.kind,'ending',t);
- // 「…알아?」는 10-30 판단 그대로 애매 — 노트 없이 통과하되 확신 아님.
- const unsure=judgeLine(library,{transcript:'선배님, 도서관이 어디에 있는지 알아?'});
- assert.deepEqual([unsure.note,unsure.sure],[null,false]);
+ // 「…알아?」는 「아세요」의 반말이다 — 10-30에는 애매로 두었고, 11-17 합성 테이크에서 놓친 반말이라 끝맺음 노트를 준다.
+ const casual=judgeLine(library,{transcript:'선배님, 도서관이 어디에 있는지 알아?'});
+ assert.deepEqual([casual.note?.kind,casual.note?.at,casual.sure],['ending','알아',false]);
  // 높임 꼴은 그대로 확실한 통과 — 「있어서」처럼 반말 꼴이 끝에 오지 않는 말도 그대로.
  for(const t of ['선배님, 도서관이 어디에 있어요?','선배님, 도서관 어디예요?',library.line])assert.equal(judgeLine(library,{transcript:t}).sure,true,t);
  // 처음 보는 대사(free)도 끝맺음 노트는 그대로 준다 — 다른 문장의 끝말(「유학생이에요」 → 「유학생이에」)도 반말 꼴이 된다.
@@ -251,6 +251,102 @@ test('반말 확신 넓힘(drama-judge-5): 대사 · 허용 변형의 문장 끝
  assert.equal(judgeLine(intro,{transcript:'이번 학기에 새로 온 유학생이야. 잘 부탁해.'}).note?.kind,'ending');
  assert.equal(judgeLine(intro,{transcript:'이번 학기에 새로 온 유학생이에요. 잘 부탁해요.'}).sure,true);
  assert.deepEqual(checkSpec(library),[]);assert.deepEqual(checkSpec(intro),[]);
+});
+
+// 11-17 합성 테이크 50개에서 코치가 놓친 반말(결정 11-17, 시범이 끝난 12-05에 판정 원본으로 옮김).
+test('반말 끝 잡기: 모범 대사에 없는 끝말이라도 꼴만으로 확실한 반말이면 끝맺음 노트를 준다',()=>{
+ const thanks={id:'5',line:'네, 알겠습니다. 감사합니다, 교수님.',to:'professor',keys:[{word:'알겠습니다',alts:['알겠어요']},{word:'감사합니다',alts:['고맙습니다']}]};
+ const due={id:'t2',line:'이 책은 언제까지 반납해야 돼요?',to:'staff',free:true,keys:[{word:'언제까지'},{word:'반납',alts:['돌려드려']}]};
+ const copy={id:'t4',line:'혹시 복사실이 어디에 있는지 아세요?',to:'staff',free:true,minSyllables:5,keys:[{word:'복사실'},{word:'어디'}]};
+ const ask={id:'t1',line:'수강 신청에 대해 여쭤볼 게 있습니다.',to:'staff',free:true,keys:[{word:'수강 신청'}]};
+ for(const [spec,transcript,at] of [
+  [copy,'복사실이 어디에 있는지 알아?','알아'],[copy,'복사실 어디야','어디야'],[due,'이 책 언제까지 반납해야 돼','돼'],
+  [ask,'수강 신청 때문에 물어볼 게 있어.','있어'],[ask,'수강 신청 방법을 잊어버렸어','잊어버렸어'],[ask,'수강 신청할 시간이 없어.','없어'],
+  // 문장 부호 없이 이어 받아 적힌 말의 가운데.
+  [thanks,'네 알겠어 감사합니다 교수님','알겠어'],[thanks,'네, 알겠어, 감사합니다, 교수님.','알겠어']
+ ]){
+  const r=judgeLine(spec,{transcript});
+  assert.deepEqual([r.verdict,r.note?.kind,r.note?.got,r.note?.at],['note','ending','plain',at],transcript);
+ }
+});
+test('반말 끝 잡기: 높임말, 이어지는 말과 남의 말을 옮긴 말에는 끝맺음 노트를 주지 않는다',()=>{
+ const polite={id:'p',line:'수업이 끝나고 질문을 드려도 될까요?',to:'professor',free:true,minSyllables:3,keys:[]};
+ for(const transcript of [
+  '네 알겠어요 감사합니다','네 알겠어 요 감사합니다','네, 알겠어. 요. 감사합니다.','이 책 언제까지 반납해야 돼요','복사실 어디예요','맛있어 보여요','질문이 있어서 왔어요','늦었어 가지고 죄송합니다',
+  '한국 사람들은 왜 밥 먹었어 하고 물을까요','한국 사람들은 왜 "밥 먹었어?" 하고 물을까요?','친구가 "어디야?"라고 물어봤어요.','엄마가 밥 먹었어 라고 하셨어요','친구가 지금 왔어 하면서 웃었어요',
+  // 12-05 GPT 검수 GA1 · GA2: 옮긴 말 뒤에 부사가 오거나, 모범 대사에서 「요」를 뺀 꼴이 옮긴 말 안에 있는 경우.
+  '한국 사람들은 왜 “밥 먹었어?” 이렇게 물어볼까요?','한국 사람들은 왜 밥 먹었어 이렇게 물어볼까요','친구가 고마워 하고 말했어요','친구가 자꾸 어디야 매일 물어봐요'
+ ])assert.equal(judgeLine(polite,{transcript}).note,null,transcript);
+ const library={id:'7',line:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 아세요?',to:'senior',keys:[{word:'도서관'},{word:'어디에 있는지',alts:['어디 있는지','어디에 있어요']}]};
+ for(const transcript of ['선배님, 동기가 “도서관이 어디에 있는지 알아?”라고 물어봤는데, 선배님은 아세요?','선배님, 동기가 도서관 어디에 있어 하고 물어봤는데 어디에 있는지 아세요?'])
+  assert.equal(judgeLine(library,{transcript}).note,null,transcript);
+ // 이어지는 말처럼 시작해도 새 문장이면 반말을 그대로 잡는다.
+ for(const transcript of ['네, 알겠어. 그런데 도서관이 어디예요?','네 알겠어 요즘 바쁘세요'])assert.equal(judgeLine(polite,{transcript}).note?.at,'알겠어',transcript);
+ // 반말 뒤 세 어절 안에 말하기 줄기(묻 · 물어 · 여쭈 · 말하 · 얘기 …)가 보이면 옮긴 말과 가르지 못해 노트도 확실한 통과도 주지 않는다(보류).
+ // 옮겨 전하는 「친구가 물어봤어요」도, 다음 문장의 부탁 「좀 물어봐도 돼요?」도 같다 — 맞는 말에 주는 노트가 놓친 반말보다 나쁘고,
+ // 활용형을 하나씩 늘어놓던 목록은 회차마다 빠진 꼴이 나와 줄기로 묶었다(12-05 GPT 3회차 GA3 · 4회차 GB1, Fable 설계 검토).
+ for(const transcript of ['밥 먹었어? 친구가 물어봤어요.','네 알겠어 하고 말했어요.','네 알겠어. 하나만 물어봐도 돼요?','네 알겠어. 좀 물어봐도 돼요? 복사실이 어디예요?','고마워, 물어봐 줘서.'])
+  assert.deepEqual([judgeLine(polite,{transcript}).note,judgeLine(polite,{transcript}).sure],[null,false],transcript);
+ for(const transcript of ['선배, 도서관 어디 있어? 좀 물어봐도 돼요?'])assert.deepEqual([judgeLine(library,{transcript}).note,judgeLine(library,{transcript}).sure],[null,false],transcript);
+ // 새 규칙은 기존 규칙 뒤에서 노트를 더하기만 한다 — 모범 대사에서 「요」를 뺀 「있어」는 뒤에 「이렇게」가 와도 그대로 잡는다(12-05 GPT 2회차 GA2).
+ assert.equal(judgeLine(library,{transcript:'선배님, 도서관 어디에 있어? 이렇게 더우니까 빨리 들어가고 싶어요.'}).note?.at,'있어');
+ // 옮긴 말 뒤에 이어지는 말하는 사람의 끝이 반말이면 그대로 잡는다.
+ assert.equal(judgeLine(polite,{transcript:'친구가 밥 먹었어 하고 물었어'}).note?.at,'물었어');
+ // 12-05 GPT 3회차 GA1 · GA2: 따옴표 · 「라고」로 옮긴 반말은 기존 규칙(대사 끝말에서 「요」를 뺀 꼴 · 반말 덩어리)으로 잡혀도 노트를 주지 않고 보류한다.
+ const library7={id:'s1e01-7',line:'네, 선배님! 그런데 혹시 도서관이 어디에 있는지 아세요?',to:'senior',variants:['선배님, 혹시 도서관이 어디에 있는지 아세요?','선배님, 도서관이 어디예요?'],keys:[{word:'도서관'},{word:'어디에 있는지',alts:['어디 있는지','어디예요','어디에 있어요','어딘지']}]};
+ for(const transcript of ['선배님, 동기가 “도서관 어디에 있어?”라고 물어봤는데, 선배님은 어디에 있는지 아세요?','선배님, 친구가 도서관에 가도 괜찮아? 라고 물었는데, 혹시 도서관이 어디에 있는지 아세요?'])
+  assert.deepEqual([judgeLine(library7,{transcript}).note,judgeLine(library7,{transcript}).sure],[null,false],transcript);
+ // GB1(12-05 GPT 4회차): 「물어보니까」처럼 목록에 없던 활용형도 말하기 줄기로 보류한다 — 운영 7판의 확실한 통과가 노트로 바뀌던 말이다.
+ for(const transcript of ['선배님, 동기한테 도서관 어디에 있는지 알아? 물어보니까 잘 모르더라고요. 혹시 선배님은 아세요?','선배님, 동기한테 도서관 어디에 있는지 알아? 물으니까 잘 모르더라고요. 혹시 선배님은 아세요?'])
+  assert.deepEqual([judgeLine(library7,{transcript}).note,judgeLine(library7,{transcript}).sure],[null,false],transcript);
+ // 12-05 GPT 5회차 GA1: 남의 말을 받는 「하다 · 이러다」의 꼴(하더라고요 · 하시더라고요 · 하던데요 · 하셨어요 · 했어요 · 하길래 · 하는데요 · 하고요 · 이러더라고요)도 보류한다 —
+ // 줄기로 묶을 때 옛 목록의 「하더라 · 하시더」가 빠져 운영 7판의 확실한 통과가 노트로 바뀌던 말이다.
+ for(const tail of ['하더라고요.','하시더라고요.','하던데요.','하셨어요.','했어요.','하길래 잘 모른다고 했어요.','하는데 잘 모르겠어요.','하고요.','해서요.','한대요.','이러더라고요.','그러더라고요.','그러는데요.','카톡이 왔어요.','문자를 보냈는데 답이 없어요.']){
+  const transcript=`선배님, 동기가 도서관 어디에 있는지 알아? ${tail} 혹시 선배님은 아세요?`;
+  assert.deepEqual([judgeLine(library7,{transcript}).note,judgeLine(library7,{transcript}).sure],[null,false],transcript);
+ }
+ // 높임말로 고칠 때 줄기가 바뀌어도(「알아 → 아세요 · 아십니까」) 고쳐 다시 말한 것이라 보류한다. 고치지 않은 「알아?」는 그대로 잡는다.
+ for(const transcript of ['선배님, 도서관이 어디에 있는지 알아? 아, 아세요?','선배님, 도서관이 어디에 있는지 알아? 아니 혹시 아세요?','선배님, 도서관이 어디에 있는지 알아? 아니 아십니까?','선배님, 도서관이 어디에 있는지 알아? 아, 죄송해요. 혹시 아세요?','선배님, 도서관이 어디에 있는지 알아? 죄송합니다, 선배님 혹시 아세요?','선배님, 도서관이 어디에 있는지 알아? 저기, 그러니까 아세요?'])
+  assert.deepEqual([judgeLine(library7,{transcript}).note,judgeLine(library7,{transcript}).sure],[null,false],transcript);
+ // 고치지 않고 이어 간 「알아?」는 선배에게 반말로 물은 것이라 그대로 잡는다.
+ assert.equal(judgeLine(library7,{transcript:'선배님, 도서관이 어디에 있는지 알아? 아무도 몰라요.'}).note?.at,'알아');
+ // GA6: 정도를 말하는 「이렇게 더우니까」에는 말하기 줄기가 없다 — 앞의 「알아?」를 그대로 잡는다.
+ assert.equal(judgeLine(library7,{transcript:'선배님, 도서관 어디에 있는지 알아? 이렇게 더우니까 빨리 들어가고 싶어요.'}).note?.at,'알아');
+ // 반말이 맞는 줄에서는 이 규칙이 확실한 통과를 늘리지 않는다 — 「화 안 난 척했어?」는 「화난 거 아니야?」와 다른 질문이다(GPT GA3).
+ const angry={id:'s1e06-7',line:'그럼 화난 거 아니야?',to:'friend',ending:['plain'],minSyllables:4,keys:[{word:'화난 거 아니야',alts:['화 안 난','화 안 났어']}]};
+ assert.deepEqual([angry.line,'그럼 화 안 난 척했어?'].map(transcript=>[judgeLine(angry,{transcript}).note,judgeLine(angry,{transcript}).sure]),[[null,true],[null,false]]);
+});
+
+test('「가야 하나요?」와 부탁하는 「한 번만 · 한 가지만」은 수로 세지 않는다 — 맞는 말이 확실한 통과에서 빠지지 않게(12-05, 운영 7판과 견줘 찾음)',()=>{
+ const copy={id:'t4',line:'혹시 복사실이 어디에 있는지 아세요?',to:'staff',free:true,minSyllables:5,keys:[{word:'복사실'},{word:'어디'}]};
+ for(const transcript of ['선생님, 복사실에 가려면 어디로 가야 하나요?','한 가지만 여쭤볼게요. 복사실이 어디예요?','복사실이 어디예요? 한 번만 알려 주세요.','복사실이 어디예요? 한 번만 더 말씀해 주세요.'])
+  assert.deepEqual([judgeLine(copy,{transcript}).note,judgeLine(copy,{transcript}).sure],[null,true],transcript);
+ // 사실을 말하는 수는 그대로 견준다.
+ const people={id:'n',line:'참가자는 하나입니다.',to:'staff',minSyllables:4,keys:[{word:'참가자'}]};
+ assert.deepEqual(['참가자는 하나예요.','참가자는 하나요.','참가자는 둘이에요.'].map(transcript=>judgeLine(people,{transcript}).sure),[true,true,false]);
+ // 허용 표현에 「내야 하나요 · 제출하나요」가 있어도 횟수를 말하는 줄이 아니다.
+ const homework={id:'t8',line:'교수님, 과제를 어디에 내야 하는지 여쭤봐도 될까요?',to:'professor',minSyllables:6,keys:[{word:'과제'},{word:'어디에 내야',alts:['어디에 내야 하나요','어디에 제출하나요']}]};
+ assert.equal(judgeLine(homework,{transcript:'한 가지만 여쭤볼게요. 교수님, 과제를 어디에 내야 하는지 여쭤봐도 될까요?'}).sure,true);
+ // 띄어 받아 적은 물음 끝 「제출 하나요?」도 수가 아니고, 허용 표현 「제출하나요」에 그대로 맞는다(12-05 GPT 3회차 GA7).
+ assert.equal(judgeLine(homework,{transcript:'교수님, 과제를 어디에 제출 하나요?'}).sure,true);
+ // 대사가 다른 수(「일곱 시」)를 말해도 부탁 머리말 「한 가지만 여쭤볼게요」는 빼고 견준다(GA5).
+ const show={id:'s1e05-5',line:'저녁 일곱 시 공연 표 맞죠? 이쪽 문으로 들어가시면 돼요.',to:'guest',keys:[{word:'들어가시면 돼요',alts:['들어가세요']},{word:'이쪽'},{word:'일곱 시',alts:['7시']}]};
+ assert.deepEqual(['한 가지만 여쭤볼게요. 저녁 일곱 시 공연 표 맞죠? 이쪽 문으로 들어가시면 돼요.','한 가지만 여쭤볼게요. 저녁 여덟 시 공연 표 맞죠? 이쪽 문으로 들어가시면 돼요.'].map(transcript=>judgeLine(show,{transcript}).sure),[true,false]);
+ // 일의 횟수를 말하는 「한 번만 빠졌습니다」는 부탁 머리말이 아니라 수로 견준다 — 노트 없이 확실한 통과에서만 빠진다(GA4).
+ const absent={id:'s1e08-2',line:'학교 축제를 준비하느라 수업에 많이 빠졌습니다.',to:'professor',keys:[{word:'준비하느라'},{word:'수업에 많이 빠졌습니다',alts:['수업에 빠졌습니다','수업에 빠졌어요']}]};
+ assert.deepEqual(['학교 축제를 준비하느라 수업에 한 번만 빠졌습니다.','학교 축제를 준비하느라 수업에 한 번 빠졌습니다.'].map(transcript=>[judgeLine(absent,{transcript}).note,judgeLine(absent,{transcript}).sure]),[[null,false],[null,false]]);
+ // 물음 끝 「하나요」는 수가 아니라 세지도 빼지도 않는다 — 허용 표현 「어디에 내야 하나요」가 그대로 맞고, 「어디서 하나요」도 확실한 통과다(12-05 GPT 2회차 GA4).
+ for(const transcript of ['교수님, 과제를 어디에 내야 하나요?','교수님, 과제를 어디에 내야 해요? 제출은 어디서 하나요?'])assert.equal(judgeLine(homework,{transcript}).sure,true,transcript);
+ // 대사가 수를 말하지 않으면 「한 가지만 여쭙겠습니다 · 한 가지만 여쭤볼게요」도 확실한 통과다(GA5 · GA6).
+ const meeting={id:'m',line:'중요한 회의는 어디에서 열려요?',to:'staff',minSyllables:4,keys:[{word:'회의'},{word:'어디'}]};
+ assert.deepEqual([judgeLine(copy,{transcript:'선생님, 한 가지만 여쭙겠습니다. 복사실이 어디예요?'}).sure,judgeLine(meeting,{transcript:'한 가지만 여쭤볼게요. 중요한 회의는 어디에서 열려요?'}).sure],[true,true]);
+ // 대사가 「하나 있어요」처럼 수를 말하면 들은 말의 「하나」를 빼지 않고 견준다(8화 s1e08-a2).
+ const question={id:'h',line:'질문이 하나 있어요.',to:'professor',minSyllables:4,keys:[{word:'질문'},{word:'하나 있어요'}]};
+ assert.deepEqual(['질문이 하나 있어요.','질문이 두 개 있어요.'].map(transcript=>judgeLine(question,{transcript}).sure),[true,false]);
+ // 명세가 횟수나 가짓수를 말하는 줄에서는 「한 번 · 한 가지」를 그대로 견준다(12-05 GPT GA4).
+ const once={id:'o',line:'담당자에게 한 번 물어봤어요.',to:'boss',minSyllables:4,keys:[{word:'담당자에게'}]},one={id:'q',line:'한 가지만 여쭤볼게요.',to:'boss',minSyllables:4,keys:[{word:'한 가지'}]};
+ assert.deepEqual(['담당자에게 한 차례 물어봤어요.','담당자에게 두 번 물어봤어요.'].map(transcript=>judgeLine(once,{transcript}).sure),[true,false]);
+ assert.deepEqual([checkSpec(one),judgeLine(one,{transcript:one.line}).sure],[[],true]);
 });
 
 // drama-judge-6(11-03): 모범에 「안」을 끼운 말이 통째 닮음으로 확실한 통과가 되던 것. 측정 C(U14)의 「많아요 → 안 많아요」에서 찾았다.

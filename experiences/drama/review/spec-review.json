@@ -16,9 +16,9 @@
       "id": "s1e01-1",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "2a2c5c8bf9c8f2c3",
+      "hash": "dab8b98bed25cbf6",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -27,48 +27,49 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "교수에게 하는 첫 인사 · 자기소개 장면 대사다. 높임, 핵심 말(인사 · 「새로 온 유학생」), 최소 음절 11 모두 맞고, 대본 낱말로 맞게 말한 말에 오노트가 없어 pass다. 노트를 못 준 것은 세 가지로, 장면 대사라 막지 않는다: 「유학생이야」 반말(판정 한계), 그리고 alt 「새로 온 학생」 때문에 「교환학생」 바꿈 · 핵심 말 통째 빠짐이 노트 없이 지나가는 것이다. 이 alt는 선택으로 뺄 만하다. / 시험 말 10 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
-        "argon": "지도교수에게 첫인사와 자기소개를 하는 장면 대사로, 핵심 말·허용 표현·최소 음절(11)·높임 설정이 모두 적절하고 오노트가 없어 통과(pass)다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+        "claude": "교수에게 처음 인사하고 자신을 소개하는 장면 대사로, 명세는 학습 근거로 쓸 만하다. 받는 끝맺음 polite·formal, 핵심 말(인사·새로 온 유학생), alts·variants, 최소 음절 11이 모두 맞다. 판정 시험과 시험 말에서 오노트는 없다. 「-이야」 반말, 「교환학생」, 핵심 말을 뺀 말이 노트 없이 지나가는 것은 판정 한계이며, 평가로 세지 않는 장면 대사라 통과로 둔다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "지도교수 연구실 첫인사와 자기소개 장면 대사로, 높임·핵심 말·최소 음절이 모두 알맞고 대본 낱말 변형에서 오노트가 없어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[1].alts에서 「새로 온 학생」을 뺌 — 카드가 「유학생」을 보여 주는 장면 대사에서, 핵심 말을 통째로 뺀 말과 「교환학생」으로 바꾼 말이 이 alt의 「학생」에 잡혀 빠진 말 노트를 받지 못한다(처음 보는 대사로 옮길 때는 이 alt를 남겨 둘 만하다)."
+        "선택: 「…유학생이야」 같은 반말 끝은 판정이 확신하지 못해 노트가 나지 않는다. 판정 한계로 기록해 둔다(명세는 그대로 둔다).",
+        "선택: keys[1].alts 「새로 온 학생」이 「교환학생」도 받는다. 장면 대사라 그대로 두되, 같은 목적의 처음 보는 대사를 만들 때는 「유학생」 정보를 분명히 잡는다."
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "ko.speaking.grammar.past-modifier",
+            "tag": "-(으)ㄴ(과거 관형형)",
             "level": "topik1",
-            "note": "동사 과거 관형형 -(으)ㄴ(「새로 온」)은 초급 문형이다."
+            "note": "「새로 온 유학생」. 동사 과거 관형형으로, 초급에서 배우는 문형이다."
           },
           {
-            "tag": "-이에요(이다 해요체)",
+            "tag": "N이에요/입니다",
             "level": "topik1",
-            "note": "자기소개의 기본 끝맺음이다(꼬리표 없음, 주요 문형)."
+            "note": "「유학생이에요」. 자기소개의 기본 문형이다."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "-(으)ㄴ(과거 관형형): 동사 과거 관형사형은 TOPIK I(초급) 기본 문형이며, 1화 도입의 자기소개 맥락에서 기초 연결 문형으로 쓰였다.",
-            "tag": "ko.speaking.grammar.past-modifier"
+            "note": "동사의 과거 관형사형 어미로 초급(TOPIK I) 문법이나, 1화 첫 장면의 자기소개 도입 표현으로 자연스럽게 쓰인다.",
+            "tag": "-(으)ㄴ(과거 관형형)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-2",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "269622ea6b7ed840",
+      "hash": "a1e169334566faa4",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -77,64 +78,65 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "교수에게 하는 해요체 답이고, 핵심 말 두 개가 대비와 변화의 목표 표현을 잘 잡는다. alts는 높임이 맞는 쉬운 말이며, 최소 음절 9도 알맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 「힘들지만」처럼 대본 낱말을 바꾼 말이 지나가는 것은 장면 대사라 막지 않는다. 그래서 pass로 둔다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
-        "argon": "한국 생활 적응 상태를 답하는 장면 대사로, 대조절과 변화절 핵심 말·허용 표현·최소 음절(9)이 잘 잡혀 있고 오노트가 없어 통과(pass)다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+        "claude": "The keys capture the contrast and the change in progress, and the alts are same-meaning polite or formal forms. The ending rule, the 9-syllable minimum and the missing-word judgment all work as intended, with no false notes in the judgment tests or the blind test utterances. Pass, with only optional suggestions for extra alts. / 시험 말 8 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
+        "argon": "한국 생활 적응 근황을 답하는 장면 대사로, 대조와 진행의 두 핵심 말 및 허용 표현이 짜임새 있게 잡혀 있어 오노트 없이 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[1].alts에 「적응하는 중이에요」 더함(흔한 쉬운 말).",
-        "선택: keys[1].alts에 합쇼체 짝(『적응이 되고 있습니다』, 『괜찮아지고 있습니다』, 『나아지고 있습니다』) 더함"
+        "선택: keys[1].alts에 『익숙해져 가고 있어요』 · 『적응해 가고 있어요』 더함(흔한 쉬운 말)",
+        "선택: keys[0].alts의 『서툴지만』은 생활에 대해 조금 어색하니 빼도 됨",
+        "선택: keys[1].alts에 합쇼체 짝 『적응이 되고 있습니다』 · 『괜찮아지고 있습니다』 · 『나아지고 있습니다』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "ko.speaking.grammar.contrast",
+            "tag": "-지만",
             "level": "topik1",
-            "note": "-지만: 대비를 나타내는 초급 연결 어미"
+            "note": "Basic contrast connective"
           },
           {
-            "tag": "ko.speaking.grammar.become",
+            "tag": "-아/어지다",
             "level": "topik2-3",
-            "note": "-아/어지다: 상태 변화. 「익숙해지다」 꼴로 중급 초입에 쓴다."
+            "note": "Change of state, attached to adjectives (익숙해지다)"
           },
           {
-            "tag": "ko.speaking.grammar.progressive",
+            "tag": "-고 있다",
             "level": "topik1",
-            "note": "-고 있다: 진행. 초급 문형"
+            "note": "Progressive; combining it with -아/어지다 is more like level 3"
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "-지만: 대조를 나타내는 기본 연결어미로 TOPIK I(초급) 문형이다.",
-            "tag": "ko.speaking.grammar.contrast"
+            "note": "앞뒤 내용을 대조해 잇는 초급(TOPIK I) 연결어미다.",
+            "tag": "-지만"
           },
           {
             "level": "topik1",
-            "note": "-아/어지다: 상태 변화를 나타내는 보조용언 구성으로 TOPIK I(2급) 문형이나 -고 있다와 결합해 중급 담화에서도 빈번히 쓰인다.",
-            "tag": "ko.speaking.grammar.become"
+            "note": "상태 변화를 나타내는 초급 후반(TOPIK I 2급) 문형이며, 『-고 있다』와 결합해 3급 담화의 점진적 적응 변화를 자연스럽게 나타낸다.",
+            "tag": "-아/어지다"
           },
           {
             "level": "topik1",
-            "note": "-고 있다: 동작·변화의 진행을 나타내는 TOPIK I(초급) 기본 문형이다.",
-            "tag": "ko.speaking.grammar.progressive"
+            "note": "동작이나 상태 변화의 진행을 나타내는 초급(TOPIK I) 문형이다.",
+            "tag": "-고 있다"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-3",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "d9793cb843765a56",
+      "hash": "1b8fb10325e7a98d",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -143,63 +145,63 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "교수에게 용건을 말하는 장면 대사다. 핵심 말 두 개가 대사의 목적을 잡고, alts는 같은 뜻에 높임이 맞다. 「요」 빠짐 · 짧은 대답 · 목표 표현 빠짐에 노트가 기대대로 나가고 오노트가 없어 pass로 둔다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
-        "argon": "교수 연구실을 찾아온 용건을 말하는 장면 대사로, 핵심 말·허용 표현·최소 음절(8)이 적절하고 오노트가 없어 통과(pass)다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+        "claude": "교수에게 용건을 말하는 장면 대사다. 끝맺음(해요체·합쇼체), 핵심 말(과제·여쭤볼 게 있어서), alts, 최소 음절 8이 모두 알맞다. 판정 시험과 시험 말에서 오노트가 없다. 바꿔 말하기(「물어볼 게」)와 「과제」 바꿈이 지나가는 것은 장면 대사라 막지 않는다. 문법 id 이름 다듬기만 선택으로 남기고 통과로 둔다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "연구실 방문 용건을 공손히 밝히는 장면 대사로, 핵심 말 범위와 허용 표현 폭이 알맞아 자연스러운 구어 변형까지 오노트 없이 받아 준다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
       },
       "fixes": [
-        "선택: 문법 꼬리표 ko.speaking.grammar.have-to-do의 id를 뜻에 맞게(예: thing-to-do) 바꾸는 것을 검토"
+        "선택: 문법 id 「ko.speaking.grammar.have-to-do」를 「-(으)ㄹ 게 있다(할 것이 있다)」 뜻에 맞게 「ko.speaking.grammar.have-something-to」 등으로 바꾸는 것을 검토한다. 의무 표현 -아/어야 하다와 헷갈리지 않게 하려는 것이다."
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "ko.speaking.grammar.honorific-ask",
             "level": "topik2-3",
-            "note": "묻다의 높임 여쭙다/여쭤보다 — 중급 높임 어휘"
+            "note": "묻다의 높임 여쭈다·여쭙다·여쭤보다. 높임 어휘는 TOPIK II 3급 무렵 다진다."
           },
           {
             "tag": "ko.speaking.grammar.have-to-do",
             "level": "topik1",
-            "note": "-(으)ㄹ 게 있다(할 것이 있다) — 초급 문형"
+            "note": "-(으)ㄹ 것(게)이 있다는 관형형과 있다를 합친 초급 문형이다."
           },
           {
             "tag": "ko.speaking.grammar.reason",
             "level": "topik1",
-            "note": "-아/어서 까닭 — 초급 연결 어미"
+            "note": "-아/어서(까닭)는 초급 연결 어미다."
           }
         ],
         "argon": [
           {
             "level": "topik2-3",
-            "note": "여쭈다·여쭙다 → 여쭤보다: 객체높임 특수 어휘와 보조용언(-어 보다)의 결합으로 교수 면담 등 공적 담화에서 3급 수준 목표 표현으로 적합하다.",
-            "tag": "ko.speaking.grammar.honorific-ask"
+            "note": "윗사람에게 묻는 행위를 높이는 객체 높임 표현으로, 초급 후반 도입 뒤 TOPIK II 3급 수준의 교수 면담·용건 말하기에서 핵심적으로 쓰인다.",
+            "tag": "여쭈다·여쭙다(묻다의 높임) → 여쭤보다"
           },
           {
             "level": "topik1",
-            "note": "-(으)ㄹ 게 있다: 관형사형 -(으)ㄹ + 의존명사 것(게) + 있다 구성으로 TOPIK I(2급) 초중급 문형이다.",
-            "tag": "ko.speaking.grammar.have-to-do"
+            "note": "『-(으)ㄹ 것이 있다』의 구어 축약형으로 할 일이나 용건이 있음을 나타내는 초급 후반(TOPIK I 2급) 문형이다.",
+            "tag": "-(으)ㄹ 게 있다"
           },
           {
             "level": "topik1",
-            "note": "-아/어서(까닭): 앞절이 뒤절 행위의 이유·까닭임을 나타내는 TOPIK I(초급) 기본 연결어미다.",
-            "tag": "ko.speaking.grammar.reason"
+            "note": "앞 절이 뒤 절의 까닭임을 나타내는 초급(TOPIK I) 연결어미다.",
+            "tag": "-아/어서(까닭)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-4",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "1085a2ff442a671d",
+      "hash": "20c39b83c15850b5",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -208,55 +210,55 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "The professor register (polite/formal), the keys (제출 기한 · 언제까지인지), the alts and variants, and minSyllables 6 are all appropriate. Neither the judging tests nor the blind test utterances produce false notes. The missed notes on the 반말 「궁금해」 and on a wrong-information utterance do not block a scene line, so the verdict is pass. Adding a 「궁금해요」 variant is optional and would enable a 반말 note. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
-        "argon": "과제 제출 기한을 공손하게 묻는 장면 대사로, 핵심 말·직접 의문 변형·최소 음절(6)이 정교하게 설정되어 있고 오노트가 없어 통과(pass)다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+        "claude": "Scene line where the student asks the professor about the deadline. The keys hold the two essential pieces of information (what is asked about, until when). The alts and variants keep the same meaning and a polite level. The polite/formal endings, minSyllables 6 and every judge test result are as expected. No false notes. Some plain endings (「…야?」 · 「궁금해.」) and wrong-information lines pass unsure without a note, but that is a judge-rule limit and does not block a scene line. Pass, with optional additions to the alts. / 시험 말 10 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "과제 제출 기한을 완곡하게 묻는 장면 대사로, 핵심 말과 최소 음절(6음절), 직접 의문 허용 변형까지 세심하게 설계되어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "Optional: add 「제출 기한이 언제까지인지 궁금해요.」 to variants. 「궁금해」 (요 dropped) is then recognised as 반말, so an ending note can be given.",
-        "Optional: add 「언제까지 제출해야 하는지」 to keys[1].alts, to accept the common paraphrase.",
-        "선택: keys[1].alts에 『언제예요』, 『언제인가요』, 『언제 내야 하는지』 더함"
+        "선택: keys[1].alts에 『언제까지죠』 · 『언제까지일까요』 더함 (흔한 해요체 물음이 확신 없음으로 빠지지 않게)",
+        "선택: keys[0].alts에 『기한』 더함 (「기한이 언제까지인지 궁금해서요」처럼 문맥상 맞는 줄임을 확실한 통과로)",
+        "선택: keys[1].alts에 『언제예요』 · 『언제인가요』 · 『언제입니까』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "ko.speaking.grammar.wonder-whether",
             "level": "topik2-3",
-            "note": "The indirect question -(으)ㄴ지/-는지 + 궁금하다 is core grammar at TOPIK II level 3."
+            "note": "Noun + 인지 / -는지 궁금하다: embedding an indirect question, a level-3 form"
           },
           {
             "tag": "ko.speaking.grammar.reason-final",
             "level": "topik2-3",
-            "note": "Ending a sentence with -아/어서요 to give a reason or background is a conversational form at levels 2–3. It suits a level 3–4 learner."
+            "note": "-아/어서요: ending the sentence on a reason, a level-3 conversational form that softens a request or question"
           }
         ],
         "argon": [
           {
             "level": "topik2-3",
-            "note": "-(으)ㄴ지/-는지 궁금하다(명사+인지): 의문사절을 안은 간접의문 표현으로 2급 후반~TOPIK II 3급 수준의 핵심 문형이다.",
-            "tag": "ko.speaking.grammar.wonder-whether"
+            "note": "간접의문 어미 『인지』와 『궁금하다』를 결합해 공손하고 완곡하게 묻는 문형으로, 초급 후반 도입 뒤 TOPIK II 3급 담화·읽기에서 중요하게 쓰인다.",
+            "tag": "-(으)ㄴ지/-는지 궁금하다(명사+인지)"
           },
           {
-            "level": "topik2-3",
-            "note": "-아/어서요: 이유 연결어미에 보조사 요를 결합해 질문·용건을 완곡하고 공손하게 마치는 TOPIK II 3급 수준의 담화 종결 문형이다.",
-            "tag": "ko.speaking.grammar.reason-final"
+            "level": "topik1",
+            "note": "이유를 밝히며 말끝을 부드럽게 맺는 초급 후반(TOPIK I 2급) 종결 표현으로, 3급 면담 담화에서 질문을 완곡하게 꺼낼 때 자연스럽게 쓰인다.",
+            "tag": "-아/어서요"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-5",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "13d513d4e56a666a",
+      "hash": "52449ff32b9212ca",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -265,44 +267,46 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "교수에게 마감을 듣고 합쇼체로 대답하며 고마움을 전하는 장면 대사다. 명세가 반말을 막고, 두 핵심 말이 대사의 목적을 잡으며, 최소 음절 7이 반쪽 대답을 거른다. 오노트는 없다. 핵심 말 하나를 빼도 「-습니다」 공유 때문에 확신 없음 통과가 되는 것은 규칙의 한계라 막지 않는다. alts 「고마워요」(그리고 「알았어요」)는 교수에게 다소 어색하니 빼는 것을 선택 다듬기로 적었다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
-        "argon": "통과(pass). 교수님께 합쇼체·해요체로 답하고 감사 인사로 대화를 맺는 장면 대사로, 핵심 말·허용 표현·최소 음절(7) 모두 오노트 없이 알맞게 잡혀 있다. -습니다는 TOPIK I 초급 문형이므로 읽기 문법 이음에서만 수준 구분을 참고하면 된다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "교수의 마감 안내에 합쇼체로 받아들이고 감사하는 장면 대사다. 받는 끝맺음 · 핵심 말 두 개 · 허용 표현 · minSyllables 7이 모두 맞고, 대본 낱말로 맞게 말한 말에 오노트가 없다. 핵심 말 하나를 뺀 말이 「-ㅂ니다」 꼬리를 나눠 확신 없는 통과가 되는 것은 판정 규칙의 한계이고, 장면 대사라 막지 않는다. pass. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "교수님께 마감 안내를 확인하고 감사 인사로 대화를 맺는 장면 대사로, 핵심 말·허용 표현·최소 음절(7음절)·높임 설정이 모두 적절해 오노트 없이 안정적으로 작동한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
-      "fixes": [
-        "선택: keys[1].alts에서 「고마워요」를 뺀다(학생이 지도교수에게 「고마워요」는 어색하다 — 빼면 그 말에 빠진 말 노트가 나 코치가 「감사합니다」로 이끌 수 있다).",
-        "선택: keys[0].alts의 「알았어요」는 교수에게 다소 무뚝뚝하게 들리니, 빼거나 그대로 두는 것을 검토한다."
-      ],
+      "fixes": [],
       "grammarLevels": {
         "claude": [
           {
             "tag": "ko.speaking.grammar.formal-ending",
             "level": "topik1",
-            "note": "-습니다 합쇼체 맺음(알겠습니다 · 감사합니다)은 초급 정형 인사다. 「알겠-」의 -겠-(알아들음의 완곡 표현)도 초급 문형이다."
+            "note": "-습니다/-ㅂ니다 합쇼체 맺음은 TOPIK I 기본 문형이다. 1화 말투 카드의 학습 초점이다."
+          },
+          {
+            "tag": "알겠습니다(-겠- 이해 표시 고정 표현)",
+            "level": "topik1",
+            "note": "「알겠습니다」는 초급에서 덩어리로 익히는 응답 표현이다."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "-습니다(합쇼체로 맺는 인사): 형태 자체는 TOPIK I(1급) 초급 종결어미다. 교수님과 대화를 정중히 맺는 화용 연습으로는 알맞으나 TOPIK II 읽기 문법에 직접 잇기에는 초급 항목이다.",
+            "note": "-습니다(합쇼체로 맺는 인사)는 TOPIK I 초급 기본 격식 종결어미이나, 1화 연구실 장면에서 해요체보다 정중하게 대화를 맺는 화용 연습으로 적절하다. TOPIK II 읽기 문법과 직접 잇기보다는 초급 기반 문형으로 두는 편이 맞다.",
             "tag": "ko.speaking.grammar.formal-ending"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-6",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "a2f3e8d9108870cf",
+      "hash": "3115bd7c9db5c103",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -311,49 +315,48 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "선배에게 길을 잃고 헤맨 일을 말하는 장면 대사다. 높임 · 핵심 말 · 허용 표현 · 최소 음절이 모두 알맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없어 그대로 쓸 수 있다. 「길을 잃어서」를 뺀 말이 확신 없는 통과로 지나가는 것은 장면 대사라 막지 않는다. / 시험 말 10 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
-        "argon": "통과(pass). 처음 만난 선배에게 길을 잃어 헤맨 까닭과 일을 말하는 장면 대사로, 핵심 말·허용 표현·최소 음절(8) 모두 적절하며 오노트가 없다. 구어 조사 생략형 『길 잃어서』만 선택 다듬기로 제안한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 2 · 다른 노트 0"
+        "claude": "Senior + 해요체 scene line. The two keys (reason 「길을 잃어서」 and experience 「헤맸어요」) fit the line's purpose, and the alts are all same-meaning, honorific forms. The informal ending gets a note, a too-short answer gets a length note, and replacing 헤맸어요 gets a missing note. No wrong notes on correct utterances. A changed reason passes without a note, but that does not block a non-assessed scene line. Pass. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "선배에게 길을 잃어 헤맨 일을 설명하는 장면 대사로, 핵심 말 두 개와 최소 음절(8음절)이 반쪽 대답만 정확히 거르고 자연스러운 구어 변형은 막지 않아 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[0].alts에 「길을 잃어 가지고」 더함 — 입말에서 흔한 까닭 표현이다.",
-        "선택: keys[0].alts에 『길 잃어서』 더함"
+        "선택: keys[0].alts에 구어에서 목적격 조사를 뺀 『길 잃어서』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "-아/어서(까닭)",
             "level": "topik1",
-            "note": "초급 까닭 이음 문형이다. 1화라 괜찮고, TOPIK II 읽기 문법의 까닭 표현으로 잇는 바탕이 된다."
+            "note": "Basic reason connector (길을 잃어서); TOPIK I level."
           },
           {
-            "tag": "-았/었어요(지난 일 해요체)",
+            "tag": "-았/었-(과거) + 해요체",
             "level": "topik1",
-            "note": "「헤맸어요」의 과거 해요체로, 초급 문형이다."
+            "note": "헤맸어요: past tense in 해요체."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "-아/어서(까닭): TOPIK I(1급) 초급 연결어미다. 중급 어휘(헤매다·한참)와 함께 1화 연습에 쓰기는 적절하나 문형 자체는 초급이므로 TOPIK II 읽기 문법 이음 시 구분이 필요하다.",
+            "note": "-아/어서(까닭)는 TOPIK I 초급 필수 연결어미이나, 중급 어휘(「한참 · 헤매다」)와 결합해 실제 대학 생활 사정을 설명하는 1화 연습 대사로 자연스럽다.",
             "tag": "ko.speaking.grammar.reason"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-7",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "fb1ce8f2493ea413",
+      "hash": "f3c4a1d9fdfba752",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -362,53 +365,51 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "선배에게 도서관 위치를 공손하게 묻는 장면 대사다. 받는 끝맺음(해요체 · 합쇼체), 핵심 말(도서관 · 어디에 있는지), alts · variants, 최소 음절이 모두 맞다. 판정 시험과 블라인드 시험 말에서 오노트는 없다. 반말 「알아?」와 묻는 말을 뺀 경우는 확신 없는 통과로 지나간다. 장면 대사이고 판정 규칙의 한계라 막지 않는다. 선택 다듬기로 minSyllables 7을 적는다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
-        "argon": "통과(pass). 선배에게 도서관 위치를 공손히 묻는 장면 대사로, 핵심 말(도서관·어디에 있는지), 허용 표현·허용 변형, 최소 음절(9) 모두 적절하고 오노트가 없다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+        "claude": "In this scene line the student asks a senior where the library is. Accepting 해요체 and 합쇼체 suits the listener. The keys capture only 도서관 and the location question. minSyllables 9 filters out one-word answers without blocking short correct ones. No false notes in the harness or blind tests. When the location question is missing or changed, the result is an uncertain pass. That only means a scene-line note was missed, so it does not block. Pass. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
+        "argon": "통성명 뒤 화제를 돌려 선배에게 도서관 위치를 공손히 묻는 장면 대사로, 호칭 생략·변경을 열어 둔 핵심 말 구성과 최소 음절 9 지정이 잘 짜여 있어 문제없이 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
       },
-      "fixes": [
-        "선택: minSyllables 7 — alts로 짧게 말한 맞는 질문 「도서관이 어디예요?」(7음절)가 길이 노트를 받지 않게 한다(「도서관이요?」 5음절은 여전히 걸린다)."
-      ],
+      "fixes": [],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "ko.speaking.grammar.know-whether",
+            "tag": "ko.speaking.grammar.know-whether (-는지 알다)",
             "level": "topik2-3",
-            "note": "「-는지 알다」 간접 의문은 중급 초입 문형이다. 「혹시 …아세요?」와 함께 공손한 질문에 쓴다."
+            "note": "Indirect-question pattern 「-는지 아세요?」 for polite asking. Practiced at TOPIK II level 3."
           },
           {
-            "tag": "ko.speaking.grammar.topic-shift",
+            "tag": "ko.speaking.grammar.topic-shift (그런데)",
             "level": "topik1",
-            "note": "화제를 바꾸는 「그런데」는 초급 접속 부사다. 1화라 섞여도 된다."
+            "note": "Basic conjunction for changing topic. A beginner element, acceptable in episode 1."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "-는지 알다: 의문사 간접의문문 결합형은 TOPIK I(2급) 초급 후반 문형이다(『혹시 -는지 아세요?』 공손 질문으로 3급에서도 자주 쓰이나 기본 문형 수준은 초급).",
+            "note": "-는지 알다는 TOPIK I(2급 후반) 간접의문 문형으로, 3급 입문 학습자가 윗사람에게 공손하게 정보를 묻는 연습으로 삼기에 적절하다.",
             "tag": "ko.speaking.grammar.know-whether"
           },
           {
             "level": "topik1",
-            "note": "그런데(화제 바꾸기): TOPIK I(1급) 초급 접속부사(담화 표지)다. 담화 전환 기능은 맞으나 TOPIK II 읽기 문법에 직접 잇기에는 초급 어휘·표지다.",
+            "note": "화제를 바꾸는 접속부사 「그런데」는 초급(TOPIK I) 기본 담화 표지이므로 TOPIK II 읽기 문법보다는 기초 담화 연결 표현에 가깝다.",
             "tag": "ko.speaking.grammar.topic-shift"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-8",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "1da67ca80266c251",
+      "hash": "db02b126b397e662",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -417,53 +418,53 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "선배에게 맞는 해요체·합쇼체를 받고 반말은 막는다. 핵심 말 「덕분에」·「살았어요」도 대사 목적을 잘 잡는다. 판정 시험과 시험 말에서 오노트가 없어 pass다. 「도움이 됐어요」 alt만 어색하므로 빼기를 선택 사항으로 권한다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
-        "argon": "통과(pass). 선배의 도움 제안에 『덕분에 살았어요』로 고마움을 전하는 3급 수준의 장면 대사로, 핵심 말·허용 표현·최소 음절(7) 모두 오노트 없이 알맞게 설계되어 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+        "claude": "선배에게 하는 감사 대사로 해요체 · 합쇼체 받기가 맞다. 핵심 말 「덕분에 · 살았어요」가 목표 표현을 잡고, 최소 7음절은 한두 낱말 대답만 거른다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 「다행이에요」류 alts가 「덕분에」와 붙으면 조금 어색한 것은 선택 다듬기로만 적는다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "같이 가 주겠다는 선배에게 「덕분에 살았어요」로 고마움을 전하는 장면 대사로, 호칭을 강제하지 않은 핵심 말 선정과 최소 음절(7음절)·허용 표현 구성이 모두 탄탄하다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[1].alts에서 「도움이 됐어요」 뺌(「덕분에」와 겹쳐 어색하고, 아직 도움을 받기 전이라 시제도 어긋남)"
+        "선택: keys[1].alts의 「다행이에요 · 다행이네요 · 다행입니다 · 도움이 됐어요」는 「덕분에」와 붙으면 조금 어색하다(「선배님 덕분에 다행이에요」). 장면 대사라 남겨도 되지만, 대본 표현 「살았어요」 쪽으로 좁히려면 「살았네요 · 살았습니다」만 두는 것을 검토."
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "ko.speaking.grammar.thanks-to",
             "level": "topik2-3",
-            "note": "N 덕분에 — 고마움의 근거를 말하는 3급 대표 문형"
+            "note": "「N 덕분에」 — 감사의 원인을 나타내는 중급 초반 문형, TOPIK II 읽기 문법의 원인 표현과 이어짐."
           },
           {
             "tag": "ko.speaking.grammar.idiom-saved",
             "level": "topik2-3",
-            "note": "「살았다」 — 안도·고마움을 나타내는 구어 관용, 3~4급 어휘"
+            "note": "「살았다」 관용 표현(덕분에 살았어요) — 일상 회화 관용구, 3급 어휘 수준."
           }
         ],
         "argon": [
           {
             "level": "topik2-3",
-            "note": "덕분에: 긍정적 결과의 원인을 나타내는 표현으로 TOPIK II 3급 수준이며 읽기 문법 이음에 알맞다.",
+            "note": "덕분에: 2급 후반~3급 초입에 걸친 표현으로 TOPIK II 3급 읽기 문법의 긍정적 원인 표현군과 자연스럽게 이어진다.",
             "tag": "ko.speaking.grammar.thanks-to"
           },
           {
             "level": "topik2-3",
-            "note": "살았다(관용 표현): 곤란한 상황에서 벗어나 안도·감사를 나타내는 구어 관용 표현으로 TOPIK II 3급 수준이다. 통사 문형보다는 관용 표현 성격임에 유의한다.",
+            "note": "살았다(관용 표현): 큰 도움을 받아 어려움을 해결했다는 중급(3급) 구어 관용 표현으로, 문법이라기보다는 관용 어휘·표현 범주에 가깝다.",
             "tag": "ko.speaking.grammar.idiom-saved"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-9",
       "episode": "s1e01",
       "kind": "scene",
-      "hash": "2b61cd92a73623ca",
+      "hash": "3dc78898476f0fbe",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -472,43 +473,41 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "For the scene line 「네, 꼭 살게요!」 the key and alts tightly cover the promise. The ending, length, and missing-word notes all work, and correct answers get no false notes. Mixing up a one-sound difference like 「갈게요」 is a limit of the judging rule. Verdict: pass. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
-        "argon": "장면 대사(s1e01-9)로서 듣는 사람 높임, 핵심 말 「살게요」와 허용 표현, 최소 3음절 기준이 모두 적절하며 오노트 없이 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "선배에게 커피를 사겠다고 약속하는 장면 대사다. 핵심 말 「살게요」와 높임이 맞는 alts, 최소 3음절, polite · formal 끝맺음이 모두 맞아 오노트가 없다. 「갈게요」 같은 한 소리 차이는 판정 규칙의 한계로만 남긴다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
+        "argon": "선배에게 약속하는 장면 대사로, 높임 설정·최소 음절·핵심 말과 허용 표현 모두 군더더기 없이 잘 짜여 있어 그대로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
       },
-      "fixes": [
-        "선택: add 「살 게요」 (the spaced form) to keys[0].alts — a form transcription may produce (it usually passes on jamo similarity already, so this is not required)"
-      ],
+      "fixes": [],
       "grammarLevels": {
         "claude": [
           {
             "tag": "-(으)ㄹ게요(약속)",
             "level": "topik1",
-            "note": "A beginner promise ending. It fits as part of episode 1, and the TOPIK II reading-grammar link is close to basic review."
+            "note": "초급(2급 무렵) 약속 문형이다. 1화 첫 회라 괜찮다."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "「-(으)ㄹ게요(약속)」는 TOPIK I 수준의 기본 약속 종결 어미이나 1화 도입 대사로 적절하다.",
-            "tag": "ko.speaking.grammar.promise"
+            "note": "초급 필수 약속 종결 어미로, 1화에서 선배에게 약속하는 기초 화행 연습에 알맞다.",
+            "tag": "ko.speaking.grammar.promise (-(으)ㄹ게요)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t1",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "665dd49bfd991f55",
+      "hash": "93b2b5e22f3c4b6f",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -517,75 +516,80 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "조교에게 수강 신청 용건을 말하는 처음 보는 대사이다. 핵심 말이 주제(수강 신청)와 용건(묻기 · 문의)을 잡아, 주제가 틀린 말은 확실한 통과가 되지 않는다. 높임은 해요체 · 합쇼체만 받고, 「요」를 뺀 반말은 끝맺음 노트로 잡힌다. 판정 시험과 블라인드 시험 말에서 오노트 · 너그러움이 없어 pass다. 「질문 있어요」 더하기와 겹친 「수강」 칸 지우기는 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
-        "argon": "처음 보는 대사(s1e01-t1)로서 「수강 신청」+「수강」 이중 핵심어와 폭넓은 용건 허용 표현으로 오노트와 너그러움 없이 안정적으로 판정한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "Unseen line (TA, stating purpose). The ending, length, and keys all work correctly. In both the judge test and the blind test utterances there were no wrong notes and no lenient sure passes. Wrong topics only reach unsure. As optional tidy-ups: add a few phrasings such as 「질문하고 싶어서」, and remove the redundant key 「수강」. Pass. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "keys[2].alts에 질문·문의 뜻이 없는 「때문에 왔어요 · 문제로 왔어요 · 일로 왔어요 · 관련해서 왔어요」가 들어 있어 「수강 신청 취소 문제로 왔어요」 같은 다른 용건까지 확실한 통과로 세어지므로 이를 빼고, 흔한 「질문하려고 · 질문드리러」 계열을 보강해야 한다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0 / 너그러움 「수강 신청 취소 문제로 왔어요.」 → 통과 · 확실",
+        "adjudication": "No probe from either reviewer, and no judge-test row, gave a wrong note.\n\n**B's leniency case: 「수강 신청 취소 문제로 왔어요」 (sure pass).** I do not accept this as grounds for a fix, for two reasons.\n\n- **The alts are not the cause.** Removing 「때문에/문제로/일로/관련해서 왔어요」 would not stop a wrong topic from becoming a sure pass. The text contains 「수강 신청」, so an utterance like 「수강 신청 취소에 대해 여쭤보러 왔어요」 would still be a sure pass. As A noted, this comes from the judge rule that a key matches when it is contained in the text. That is a rule limit, and the topic is closely related.\n- **These alts are correct.** 「수강 신청 때문에 왔어요 · 수강 신청 일로 왔어요」 are among the most common correct ways to state the purpose of a visit to staff. Stating the purpose (ko.speaking.purpose) does not require the word for asking. Under the 10-30 policy of accepting easy expressions with the same meaning, removing them would only lose credit for correct independent attempts.\n\n**B's other proposal.** B wanted to add 「질문하려고」, but B's own probe 「수강 신청에 대해 질문하려고 왔어요」 already got a sure pass. So that addition is not essential.\n\n**Other probes.**\n- Wrong topics (장학금, 기숙사 신청) only reach unsure, so there is no leniency.\n- A plain ending (「왔어」 · 「돼?」) gets an ending note.\n- One- or two-word answers get a length note (minSyllables 7).\n- Short correct sentences such as 「수강 신청 때문에 왔어요」 are not blocked.\n\n**Remaining criteria.** listener_fit, skill_fit, level_fit, naturalness, unseen_fit and culture_bias are all ok. The situation card does not reveal the Korean answer, and the task transfers the scene line s1e01-3 to a different topic and a different listener.\n\nThe spec is good enough to use as learning evidence, so the verdict is pass. The only remaining items are optional tidy-ups."
       },
       "fixes": [
-        "선택: keys[2].alts에 「질문 있어요」 · 「질문이 있어요」 더함(「이」가 빠진 흔한 말이 확신 없음으로 빠지지 않게)",
-        "선택: keys[1](「수강」) 지움 — keys[0] 「수강 신청」과 겹쳐 판정에 영향이 없는 칸",
-        "선택: keys[2].alts에 『관련해서 왔습니다』 · 『문제로 왔습니다』(합쇼체 짝) 더함"
+        "선택: keys[2].alts에 『질문하고 싶어서』, 『질문드리러』, 『질문드릴 게 있어서』, 『문의하려고』, 『문의하고 싶어서』 더함 — 흔한 맞는 말이 확신 없음으로 빠지지 않게",
+        "선택: keys[1](『수강』) 뺌 — 『수강 신청』이 들리면 늘 함께 들리는 겹친 핵심 말이라 판정이 바뀌지 않음",
+        "참고(판정 규칙 한계): 『수강 신청 취소/정정에 대해…』처럼 『수강 신청』을 품은 다른 세부 용건이 확실한 통과가 되는 것은 alts가 아닌 포함 매칭 규칙 탓이라 명세로 막지 않음",
+        "Optional: add 『질문하고 싶어서』, 『질문하려고』, 『문의하려고』, 『문의하고 싶어서』 to keys[2].alts. These are common correct phrasings that would then count as independent attempts.",
+        "Optional: remove keys[1] (「수강」). It is always heard together with keys[0] 「수강 신청」, so it is redundant and removing it changes no verdict.",
+        "keys[2].alts에서 『때문에 왔어요』, 『때문에 왔습니다』, 『때문에 왔는데요』, 『일로 왔어요』, 『일로 왔습니다』, 『문제로 왔어요』, 『관련해서 왔어요』 뺌",
+        "keys[2].alts에 『질문하려고』, 『질문드리러』, 『질문드리려고』, 『질문드릴 게 있어서』, 『질문할 게 있어서』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "-에 대해",
+            "tag": "-에 대해(서)",
             "level": "topik2-3",
-            "note": "주제를 밝히는 말. 중급 앞쪽 문형이다."
+            "note": "Topic marker 'about ~'; an intermediate basic pattern."
           },
           {
-            "tag": "-(으)ㄹ 게 있다",
+            "tag": "-(으)ㄹ 게(것이) 있다",
             "level": "topik2-3",
-            "note": "「여쭤볼 게 있어서」. 할 일 · 용건을 말하는 꼴이다."
+            "note": "'There is something to ~'; links to the noun-modifier + 것 pattern."
           },
           {
-            "tag": "여쭙다(높임 어휘)",
-            "level": "topik2-3",
-            "note": "「묻다」의 높임말. 회차 말투 카드의 목표 표현이다."
-          },
-          {
-            "tag": "-아서/어서(까닭)",
+            "tag": "-아서/어서 (reason)",
             "level": "topik1",
-            "note": "까닭을 잇는 초급 연결 어미이다."
+            "note": "Gives the reason for coming; a beginner pattern."
           },
           {
-            "tag": "-았/었어요",
-            "level": "topik1",
-            "note": "해요체 과거로, 초급 끝맺음이다."
+            "tag": "여쭙다/여쭤보다 (humble verb)",
+            "level": "topik2-3",
+            "note": "Humble verb used to honor the listener; matches the episode's speech-style card."
           }
         ],
         "argon": [
           {
             "level": "topik2-3",
-            "note": "화제 · 대상을 지정하는 「-에 대해(서)」 문형으로 TOPIK II 3급 수준에 맞는다.",
+            "note": "대상이나 화제를 제시하는 「-에 대해(서)」는 중급 진입(3급) 대표 문형으로 용건 말하기에 잘 어울린다.",
             "tag": "-에 대해(서)"
           },
           {
             "level": "topik1",
-            "note": "용건이 있음을 나타내는 기본 문형으로 높임 어휘 「여쭤보다」와 결합해 공손한 표현을 이룬다.",
+            "note": "관형사형과 의존명사 결합인 「-(으)ㄹ 게 있다」 자체는 초급 문형이나 객체높임 동사 「여쭤보다」와 결합해 공손한 용건 표현을 이룬다.",
             "tag": "-(으)ㄹ 게 있다"
           },
           {
             "level": "topik1",
-            "note": "방문 목적 · 이유를 밝히는 기본 연결 어미로 용건 말하기 과제에 적합하다.",
-            "tag": "-아/어서 오다"
+            "note": "찾아온 계기·까닭을 이어 주는 「-어서 오다」 구문으로 일상·대학 생활 담화의 기본 뼈대가 된다.",
+            "tag": "-어서 오다(까닭)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t2",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "581fab5bdfe392ee",
+      "hash": "13ee2d335ec7b90f",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -594,59 +598,64 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "도서관 직원에게 반납 기한을 묻는 처음 보는 대사로, 명세가 잘 맞는다. 핵심 말 두 개가 무엇을 · 언제를 잡고, 흔한 바꿔 말하기가 alts로 확실한 통과를 받는다. 반말 · 짧은 답은 노트를 받거나 확실한 통과가 되지 않는다. 오노트 · 너그러움이 없어 pass이고, 「대출 기한」 보강은 선택이다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
-        "argon": "처음 보는 대사(s1e01-t2)로서 반납 관련 표현과 시점 · 기한 질문 표현의 조합, 허용 변형 3종, 최소 6음절 설정이 모두 짜임새 있어 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "This unseen line asks library staff for a book's return date. The accepted endings (polite and formal), the two keys (return date + when), the alts and minSyllables 6 all fit. In the tool's results and my blind tests there were no false notes and no leniency. The only optional addition is 『대출 기간』 for key 1. Cases like a past-tense question still passing are a substring-matching limitation of the rules, not a spec fault. Verdict: pass. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "도서관 책 반납 기한을 공손하게 묻는 처음 보는 대사로, 반납 장소나 연장 문의 같은 오답은 걸러 내면서 자연스러운 질문 표현은 폭넓게 받아 그대로 학습 근거로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[0].alts에 「대출 기한」 더함(같은 뜻의 흔한 말 — 지금은 확신 없음으로 빠짐)",
-        "선택: keys[0].alts에 『돌려주면』 · 『돌려드리면』(「언제까지 돌려주면/돌려드리면 돼요?」) 더함"
+        "선택: add 『대출 기간』 to keys[0].alts — counts the common correct answer 『이 책 대출 기간이 어떻게 돼요?』 as a sure pass",
+        "선택: keys[1].alts에 『날짜가 궁금』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "-(으)ㄴ지 (간접 의문: 언제까지인지)",
+            "tag": "-(으)ㄴ지/-는지 (indirect question)",
             "level": "topik2-3",
-            "note": "의문사와 함께 궁금한 내용을 묻는 문형이다. 장면 대사 s1e01-4와 같다."
+            "note": "언제까지인지 — an embedded question"
           },
           {
-            "tag": "-아서요 (이유로 용건 꺼내기: 궁금해서요)",
+            "tag": "-아서/어서요 (sentence-final reason)",
             "level": "topik2-3",
-            "note": "뒷말을 줄인 이유 끝맺음으로, 공손하게 용건을 꺼낼 때 쓴다."
+            "note": "궁금해서요 — a soft polite way of making a request"
           },
           {
-            "tag": "N까지 (기한)",
+            "tag": "까지 (time limit)",
             "level": "topik1",
-            "note": "초급 조사로, 1화라 섞여도 된다."
+            "note": "언제까지"
+          },
+          {
+            "tag": "N이에요/인가요 (question)",
+            "level": "topik1",
+            "note": "Patterns in the variants: 언제까지예요/인가요"
           }
         ],
         "argon": [
           {
-            "level": "topik2-3",
-            "note": "간접의문문으로 알고 싶은 정보를 완곡하게 묻는 문형으로 TOPIK II 3급 수준에 맞는다.",
-            "tag": "-는지/은지/인지 궁금하다"
+            "level": "topik1",
+            "note": "의문사 간접의문 「-는지/이-ㄴ지」는 초급 후반 문형이나 중급의 공손한 우회 질문을 만드는 핵심 구조로 쓰인다.",
+            "tag": "-는지/이-ㄴ지(간접의문)"
           },
           {
             "level": "topik2-3",
-            "note": "상대의 물음에 문의 까닭을 부드럽게 덧붙여 끝맺는 구어 표현으로 3~4급 수준에 알맞다.",
-            "tag": "-아/어서요(완곡 종결)"
+            "note": "질문하는 까닭을 부드럽게 덧붙여 말을 맺는 「-어서요」 담화 종결형으로 3급 수준의 공손한 말하기에 잘 맞는다.",
+            "tag": "-어서요(완곡 종결)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t3",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "eb15ace8946d109a",
+      "hash": "91e72f1f569280d0",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -655,74 +664,75 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "Unseen line, dorm supervisor (staff), polite/formal endings. The two keys (hard at first / getting used to it now) cover the needed information, and the alts stay within the same meaning at a polite level. In both the judge tests and the blind tests there were no wrong notes and no leniency: plain speech gets the ending note, one-word answers get the length note, and wrong facts or negation are unsure. Pass. Adding 「불편했지만 · 편해졌어요」 and similar to the alts is optional. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
-        "argon": "사감 선생님께 적응 과정을 답하는 처음 보는 대사로, 두 핵심 축과 허용 표현·최소 음절이 잘 잡혀 있어 오노트와 너그러움 없이 통과한다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "사감 선생님께 지낼 만한지 답하는 처음 보는 대사다. 해요체 · 합쇼체만 받고, 핵심 말 둘(지난 어려움 · 나아진 지금)이 능력의 두 축을 잡으며, 둘 다 들려야 확실한 통과라 정보가 틀린 말이 확실한 통과로 세어지지 않는다. minSyllables 9는 가장 짧은 맞는 말(「힘들었지만 괜찮아요」)을 막지 않는다. 판정 시험과 블라인드 시험 말에서 오노트 · 너그러움이 없어 pass로 둔다. 다만 「요즘은 괜찮아요」 · 「좋아지고 있어요」 같은 흔한 말을 alts에 더하면 혼자 해 봄을 더 잘 센다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "기숙사 생활의 초기 어려움과 적응해 가는 변화를 말하는 처음 보는 대사로, 두 핵심 마디와 최소 음절·허용 표현이 짜임새 있게 잡혀 있어 그대로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: add 「불편했지만」 and 「불편했는데」 to keys[0].alts (a common way to talk about the dorm)",
-        "선택: add 「편해졌어요」, 「편해지고 있어요」 and 「많이 나아졌어요」 to keys[1].alts"
+        "선택: keys[1].alts에 「요즘은 괜찮아요」 · 「요즘은 익숙해요」 더함(흔한 맞는 말이 확신 없음으로 빠지지 않게)",
+        "선택: keys[1].alts에 「좋아지고 있어요」 · 「좋아지고 있습니다」 더함",
+        "선택: keys[1].alts에 『익숙해요』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "-지만 (contrast)",
+            "tag": "-았/었지만 (대조)",
             "level": "topik1",
-            "note": "Basic connective ending"
+            "note": "「힘들었지만」 — 과거 + 대조 연결은 초급 문형이다."
           },
           {
-            "tag": "-았/었- (past)",
-            "level": "topik1",
-            "note": "Basic tense"
-          },
-          {
-            "tag": "-아/어지다 (change of state)",
-            "level": "topik1",
-            "note": "Late beginner; can be linked to TOPIK II reading as a change expression"
-          },
-          {
-            "tag": "-고 있다 (progressive)",
-            "level": "topik1",
-            "note": "Basic progressive"
-          },
-          {
-            "tag": "-(으)ㄹ 만하다 (alt 「지낼 만해요」)",
+            "tag": "-아/어지다 (상태 바뀜)",
             "level": "topik2-3",
-            "note": "Intermediate form in an alt, an expression of evaluation"
+            "note": "「익숙해지다」 — 형용사가 바뀌어 가는 뜻이고, TOPIK II 읽기 문법의 기본 문형이다."
+          },
+          {
+            "tag": "-고 있다 (진행)",
+            "level": "topik1",
+            "note": "「익숙해지고 있어요」 — -아/어지다와 묶이면 바뀌어 가는 중이라는 뜻이 되어 3급 수준으로 쓰인다."
+          },
+          {
+            "tag": "-는 중이다",
+            "level": "topik2-3",
+            "note": "alts 「익숙해지는 중이에요 · 적응하는 중이에요」"
+          },
+          {
+            "tag": "-(으)ㄹ 만하다",
+            "level": "topik2-3",
+            "note": "alts 「지낼 만해요」 — 상황의 물음(지낼 만하냐)에서 나온 표현이다."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "초급 대조 연결어미이나 과거 시제(-았/었지만)와 결합해 이전 형편과 현재 상태를 대조함",
-            "tag": "-지만"
-          },
-          {
-            "level": "topik2-3",
-            "note": "상태 변화를 나타내며 '-고 있다'와 결합해 점진적 적응 과정을 표현하는 3급 진입 문형",
-            "tag": "-아/어지다"
+            "note": "과거 형편과 현재 상태를 맞세우는 대조 연결어미 「-았/었지만」으로 문장의 기본 뼈대를 이룬다.",
+            "tag": "-았/었지만(대조)"
           },
           {
             "level": "topik1",
-            "note": "변화의 진행을 나타내는 초급 문형으로 '-아/어지다' 뒤에 결합해 자연스러운 진행상을 이룸",
-            "tag": "-고 있다"
+            "note": "형용사에 붙어 상태 변화를 나타내는 「-아/어지다」(익숙해지다)로 적응 과정을 표현한다.",
+            "tag": "-아/어지다(상태 변화)"
+          },
+          {
+            "level": "topik2-3",
+            "note": "상태 변화와 진행이 결합된 「-아/어지고 있다」 구문으로 조금씩 바뀐다는 점진적 변화를 자연스럽게 드러낸다.",
+            "tag": "-아/어지고 있다(점진적 변화)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r18",
-      "reviewedAt": "2026-11-03T14:25:35.795Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t4",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "e69f32f4d34f5b81",
+      "hash": "755b5d8922cfef0f",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -731,135 +741,147 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "This is the unseen-line spec for asking a staff member where the copy room is. The accepted endings, keys, alts and minimum syllables all fit. Neither the judge tests nor the blind test utterances show a wrong note or leniency, so the verdict is pass. The only optional addition is circumlocution alts for 복사실. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 3 · 다른 노트 0",
-        "argon": "처음 본 교직원에게 복사실 위치를 묻는 처음 보는 대사로, 핵심 말·허용 표현·최소 음절(6)·높임 설정이 모두 적절하여 오노트와 너그러움 없이 작동한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "처음 본 교직원에게 복사실 위치를 묻는 처음 보는 대사다. 끝맺음(polite · formal), 핵심 말(복사실 + 위치 묻기), alts, 최소 음절 6이 모두 맞다. 판정 시험과 블라인드 시험 말에서 오노트도 너그러움도 없어 pass다. 선택으로 「복사하는 곳」 · 「어디인지」를 alts에 더하면 맞는 바꿔 말하기를 더 확실히 셀 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "핵심 말 구성과 최소 음절, 높임 설정이 모두 탄탄해 오노트나 너그러움은 없지만, 학습자가 교과서 기본형으로 흔히 말하는 비축약 간접의문 표현 『어디인지』와 『어디로 가나요』가 허용 표현에서 빠져 있어 이를 더하면 좋겠습니다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "adjudication": "이 줄은 처음 본 교직원에게 복사실 위치를 묻는 처음 보는 대사다. 명세는 학습 근거로 써도 될 만큼 맞다.\n\n- **끝맺음:** 받는 끝맺음은 해요체·합쇼체뿐이라 교직원에게 맞다.\n- **핵심 말:** 찾는 곳(복사실)과 위치 묻기 둘만 잡아 군말은 막지 않는다. 다른 장소(도서관·화장실)나 다른 정보(문 닫는 시간)를 묻는 말은 확신 없음으로 빠진다. 그래서 틀린 말이 확실한 통과가 되지 않는다.\n- **최소 음절:** 6이라 「복사실요?」는 길이 노트로 걸러지고, 「복사실 어디예요?」(7음절) 같은 짧은 맞는 질문은 걸리지 않는다.\n- **판정 시험:** 모범 대사와 alts 대체 21개가 모두 확실한 통과다. 끝 「요」를 빼면 끝맺음 노트가 나고, 핵심 말을 빼면 확신 없음이다.\n- **두 검수자의 시험 말:** 오노트도 너그러움도 없다. 반말 「알아?」·「어디야」·「있어?」에는 끝맺음 노트가 났다. missing 줄 말 4개는 확신 없음으로 빠졌다. 처음 보는 대사의 판정 규칙(빠진 말 노트 없음)에 따른 결과라 너그러움이 아니다.\n\n**B의 지적 검토:** B는 alts_ok를 false로 두고 「어디인지」가 0.8 아래로 떨어진다고 했다. 그러나 B 자신의 시험 말 「죄송한데요, 복사실이 어디인지 알려 주실 수 있어요?」가 실제로 확실한 통과로 판정됐다. A의 「…어디인지 알려 주실 수 있으세요?」도 같다. 그래서 이 지적은 근거가 없다. 「어디로 가나요」는 「복사실은 어디로 가나요?」가 다소 어색하고 「어떻게 가요/가야」·「어디로 가면」이 이미 있어, 빠져도 판정을 막을 만큼 흔한 말은 아니다.\n\n**판정 규칙의 한계(명세 탓 아님):** 「복사실이 어디에 있는지 알아요」처럼 핵심 말을 다 넣고 뜻만 다른 평서문은 확실한 통과가 될 수 있다. 판정 규칙의 한계로 적고 명세 탓으로 막지 않는다.\n\n따라서 pass로 두고, 다듬기는 선택으로만 적는다."
       },
       "fixes": [
-        "선택: keys[0].alts에 「복사하는 곳」 · 「복사할 수 있는 곳」 더함(복사실을 모르는 학습자의 돌려 말하기를 확실한 통과로 셈)"
+        "선택: keys[0].alts에 「복사하는 곳」, 「복사할 수 있는 곳」 더함(「복사실」을 모르는 학습자의 바꿔 말하기를 혼자 해 봄으로 세게)",
+        "선택: keys[1].alts에 「어디인지」 더함(지금도 시험 말에서 확실한 통과지만, 받아 적기 차이에 대비해 풀어 쓴 꼴을 명시)",
+        "선택: keys[1].alts에 「어떻게 가나요」 더함(「어떻게 가요」의 -나요 꼴)",
+        "선택: keys[0].alts에 「복사하는 곳」, 「복사할 수 있는 곳」 더함(「복사실」을 모르는 학습자의 흔한 바꿔 말하기를 혼자 해 봄으로 세게)",
+        "선택: keys[1].alts에 「어디인지」 더함(「어딘지」의 풀어 쓴 꼴이 받아 적기에 따라 0.8 아래로 떨어질 수 있음)",
+        "keys[1].alts에 『어디인지』 더함",
+        "keys[1].alts에 『어디로 가나요』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "-는지 알다(간접 의문)",
             "level": "topik2-3",
-            "note": "An indirect question: 어디에 있는지 아세요."
+            "note": "「어디에 있는지 아세요?」 — 묻는 내용을 안긴 문장으로 넣는 공손한 질문 문형"
           },
           {
-            "tag": "혹시",
+            "tag": "-(으)세요(높임 해요체)",
+            "level": "topik1",
+            "note": "「아세요」 — 상대를 높이는 기본 높임 꼴"
+          },
+          {
+            "tag": "혹시(조심스러운 물음)",
             "level": "topik2-3",
-            "note": "A softener for polite questions."
-          },
-          {
-            "tag": "-(으)세요(높임 의문)",
-            "level": "topik1",
-            "note": "아세요 — the honorific with 시 plus the polite ending."
-          },
-          {
-            "tag": "N이/가 어디에 있다",
-            "level": "topik1",
-            "note": "The basic pattern for asking a location."
+            "note": "공손함을 더하는 부사로 군말이라 핵심 말이 아님"
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "장소 존재를 나타내는 기본 표현(『어디에 있다』).",
+            "note": "간접의문 어미와 『아세요?』가 결합한 완곡한 질문 문형으로, 형태는 초급 후반이나 공손한 질문 화행으로 3급 입문 연습에 잘 이어집니다.",
+            "tag": "-(으)ㄴ지/는지 아세요?"
+          },
+          {
+            "level": "topik1",
+            "note": "장소와 존재를 나타내는 기초 문형입니다.",
             "tag": "에 있다"
           },
           {
             "level": "topik1",
-            "note": "간접의문 『-는지 알다』는 초급 후반 문형이나 『혹시 -는지 아세요?』로 공손히 질문하는 화행으로 1화(3급 도입)에 적절하다.",
-            "tag": "-는지 알다"
-          },
-          {
-            "level": "topik1",
-            "note": "주체 높임 의문 종결(『아세요?』).",
+            "note": "윗사람인 교직원을 높이는 기본 주체 높임 선어말어미입니다.",
             "tag": "-(으)시-"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t5",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "4c454b7fa9f6d866",
-      "verdict": "fix",
-      "rubric": "drama-spec-r6",
+      "hash": "673e0a33f13695c5",
+      "verdict": "pass",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
           "model": "claude-opus-5-5",
-          "verdict": "fix"
+          "verdict": "pass"
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
-          "verdict": "fix"
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "여럿 앞 자기소개를 옮긴 처음 보는 대사다. 끝맺음(polite · formal), 핵심 말 셋, 최소 9음절이 맞는 말을 막지 않고 반말 · 반쪽 대답을 거른다. 다른 신분은 확실한 통과로 세지 않는다. 오노트 · 너그러움이 없어 pass로 둔다. 다듬을 거리는 「유학생」 자리의 흔한 말을 alts에 더하는 것이다(선택). / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 1 · 노트 없음 1 · 다른 노트 0 / 너그러움 「이번 학기에 새로 온 교환학생이에요. 잘 부탁드립니다.」 → 통과 · 확실",
-        "argon": "오리엔테이션 여럿 앞 자기소개 대사로, 핵심 말 3개와 최소 음절(9)이 반쪽짜리 단답과 다른 신분 발화를 잘 걸러내며 정상 발화를 폭넓게 수용한다. / 시험 말 8 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0 / 너그러움 「이번 학기에 새로 온 교환학생이에요. 잘 부탁드립니다.」 → 통과 · 확실"
+        "claude": "여럿 앞 자기소개를 보는 처음 보는 대사다. 끝맺음(polite · formal), 핵심 말 넷, minSyllables 9 모두 알맞다. 판정 시험과 블라인드 시험 말에서 오노트 · 너그러움이 없다. 「교환학생 · 지난 학기」 같은 사실 바꿈은 확신 없음으로 빠진다. 「공부하러 온」은 선택으로 더할 만하다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "오리엔테이션 여럿 앞에서 자기소개와 부탁 인사를 건네는 처음 보는 대사로, 장면 대사(s1e01-1)의 능력을 새 상황과 청중에게 자연스럽게 옮겼다. 네 핵심 말과 허용 표현이 촘촘해 다양한 3~4급 표현은 확실한 통과로 받으면서 정보가 빠지거나 사실이 다른 발화는 보류로 잘 걸러 내므로 그대로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: keys[1].alts에 「유학 온 학생」 · 「외국인 학생」 더함(「교환학생」은 다른 신분이라 넣지 않는다)",
-        "선택: keys[0].alts에 「이번에 온」 더함",
-        "선택: keys[0].alts에 『이번 학기에 입학한』, 『이번 학기에 들어온』 더함(『새로』 없이 『이번 학기』만으로 신입임을 나타낸 말 대비)"
+        "선택: keys[2].alts에 「공부하러 온」 더함 — 「한국에 공부하러 온 학생이에요」도 확실한 통과로 세게",
+        "선택: keys[3].alts에 「잘 부탁드려요」 외 「앞으로 잘 부탁드립니다」는 이미 word로 들리므로 그대로 두고, 「잘 지내요」 같은 다른 맺음은 더하지 않음",
+        "선택: keys[1].alts에 『오게』 더함(「이번 학기에 새로 오게 된 유학생이에요」 수용)"
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "-(으)ㄴ 관형형(새로 온)",
             "level": "topik1",
-            "note": "동사 과거 관형형, 초급"
+            "note": "동사 과거 관형형 — 초급 문형"
           },
           {
-            "tag": "-이에요/입니다",
+            "tag": "N이에요/입니다",
             "level": "topik1",
-            "note": "이름씨 서술, 초급"
+            "note": "자기 신분 소개"
           },
           {
-            "tag": "잘 부탁드립니다(드리다 높임)",
+            "tag": "잘 부탁드립니다(드리다 · -ㅂ니다)",
             "level": "topik1",
-            "note": "굳은 인사 표현"
+            "note": "정형 인사 표현"
+          },
+          {
+            "tag": "N에(시간 — 이번 학기에)",
+            "level": "topik1",
+            "note": "시간 조사"
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "동사 과거 관형사형(『새로 온』).",
-            "tag": "-(으)ㄴ"
+            "note": "동사 과거 관형사형('온')으로 뒤 명사('유학생')를 꾸미는 초급 기본 문형이다.",
+            "tag": "-(으)ㄴ (과거 관형사형)"
           },
           {
             "level": "topik1",
-            "note": "신분을 밝히는 서술격 조사 해요체(『유학생이에요』).",
-            "tag": "이다 (이에요/예요)"
+            "note": "신분을 밝힐 때 쓰는 초급 지정사 해요체 종결형이다.",
+            "tag": "명사+이에요/예요"
           },
           {
             "level": "topik1",
-            "note": "공식 자리 자기소개를 마무리하는 격식체 관용 인사(『잘 부탁드립니다』).",
-            "tag": "-어/아 드리다 (-ㅂ니다)"
+            "note": "여럿 앞에서 정중하게 인사를 마무리할 때 쓰는 겸양 표현과 합쇼체 종결형이다.",
+            "tag": "명사+드리다 / -(스)ㅂ니다"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r27",
+      "reviewedAt": "2026-12-04T18:02:45.682Z"
     },
     {
       "id": "s1e01-t6",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "7726c800730690ac",
+      "hash": "87b6e058eaaa5510",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -868,70 +890,81 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "모르는 어른에게 정문 위치를 묻는 처음 보는 대사로, 명세가 잘 짜여 있다. 핵심 말은 정문과 묻는 말만 잡았고, 허용 표현은 넓되 다른 사실을 받지 않는다. 반말 · 짧은 말은 노트로 거르고, 다른 곳을 묻는 말은 확실한 통과가 되지 않는다. 시험 말에서 오노트와 너그러움이 없어 pass로 둔다. 구어 줄임 꼴 「어딨어요」·「어디 있나요」를 alts에 더하면 확실한 통과를 더 안정적으로 셀 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
-        "argon": "지나가는 어른께 새솔대 정문 위치를 묻는 처음 보는 대사로, 불필요한 사정 설명이나 가상 고유명사를 강제하지 않고 핵심 질문 요소를 정확히 판정한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "처음 보는 어른에게 정문 위치를 묻는 처음 보는 대사로, 명세가 잘 맞는다. 받는 끝맺음(polite · formal), 핵심 말(정문 + 위치 묻기 표현), 넉넉하고 정확한 alts, minSyllables 6 모두 알맞다. 블라인드 시험 말에서 맞는 말 다섯은 확실한 통과다. 반말 둘은 끝맺음 노트, 한 낱말 대답은 길이 노트가 나고, 장소가 틀린 말은 확신 없음으로 빠져 오노트 · 너그러움이 없다. 「어디죠 · 어떻게 갑니까 · 어떻게 해야」를 alts에 더하는 것은 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "받아 적기 오인식이 쉬운 『새솔대』와 사정 설명을 핵심 말에서 빼고 『정문』과 위치 질문만 잡은 설계가 훌륭합니다. 다만 기본형 『어디인지』와 u013에는 들어 있는 『위치』·『어디에 있나요』·『어디 있나요』 등이 빠져 있어 함께 채워 주면 일관되고 촘촘해집니다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "adjudication": "처음 보는 어른에게 해요체·합쇼체만 받는 것은 맞다. 핵심 말은 「정문」과 위치를 묻는 말 계열이고, 사정 설명과 받아 적기가 틀리기 쉬운 「새솔대」를 빼 맞는 말을 막지 않는다. 「후문」이나 질문이 빠진 말은 확신 없음으로 남아 확실한 통과가 되지 않는다. minSyllables 6은 「정문요?」를 거르고 「정문 어디예요?」는 막지 않는다. 두 검수자의 시험 말 18개에서 오노트와 너그러움은 없다. 노트 줄 말 넷이 확신 없음으로 통과한 것은 free 판정의 설계대로다. B가 fix 근거로 든 alts 가운데 셋은 이미 덮인다. 「어디인지」는 B 자신의 시험 말 「…어디인지 알려 주실 수 있어요?」가 확실한 통과로 나와 자모 닮음(「어딘지」)으로 덮인다. 「어디에 있나요 · 어디 있나요」는 기존 「어디에 있어요 · 어디 있어요」와 한 음절만 달라 0.8을 넘을 가능성이 크다. 「어디로 가나요」도 「어디로 가야 · 가면」과 겹친다. 그래서 alts_ok를 막을 정도의 흔한 말 누락은 아니다. 「위치」 · 「어디죠」 · 「어떻게 해야」처럼 확신 없음으로 빠질 수 있는 맞는 말은 혼자 해 봄을 덜 셀 뿐 판정을 막지 않는다. 이것들은 선택 다듬기로 둔다."
       },
       "fixes": [
-        "선택: keys[1].alts에 「어딨어요」 더함(구어 줄임말로, 받아 적기에 따라 닮음이 0.8 언저리에 걸린다)",
-        "선택: keys[1].alts에 「어디 있나요」 더함(닮음이 0.8 경계라 확실히 받게)",
-        "선택: keys[1].alts에 『위치』, 『어디에 있나요』, 『어디 있나요』 더함(u013과 허용 표현 통일 및 『정문 위치 좀 알려주세요』 수용)"
+        "선택: keys[1].alts에 「위치」 더함(「정문 위치 좀 알려 주시겠어요?」를 확실한 통과로 셈)",
+        "선택: keys[1].alts에 「어디죠」 더함",
+        "선택: keys[1].alts에 「어떻게 갑니까」 더함",
+        "선택: keys[1].alts에 「어떻게 해야」 더함(「정문으로 가려면 어떻게 해야 돼요?」)",
+        "선택: 같은 문형 줄(u013)과 alts 목록을 맞춰 「어디에 있나요 · 어디 있나요」를 명시적으로 더함(닮음으로 이미 덮일 가능성이 크지만 일관성용)",
+        "선택: keys[1].alts에 「어디죠」 더함(「정문은 어디죠?」를 확실한 통과로 셈)",
+        "선택: keys[1].alts에 「어떻게 갑니까」 더함(합쇼체 길 묻기를 확실한 통과로 셈)",
+        "선택: keys[1].alts에 「어떻게 해야」 더함(「정문으로 가려면 어떻게 해야 돼요?」를 확실한 통과로 셈)",
+        "keys[1].alts에 『어디인지』 더함",
+        "keys[1].alts에 『위치』 더함",
+        "keys[1].alts에 『어디에 있나요』 더함",
+        "keys[1].alts에 『어디 있나요』 더함",
+        "keys[1].alts에 『어디로 가나요』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "-는지 알다(간접 의문)",
+            "tag": "-는지 알다(간접 의문 · 어디에 있는지 아세요?)",
             "level": "topik2-3",
-            "note": "어디에 있는지 아세요 — 이 대사의 목표 문형이다."
+            "note": "TOPIK II 3급 간접 의문 문형으로, 이 과제의 목표 문형이다."
           },
           {
-            "tag": "-았/었어요(과거 해요체)",
+            "tag": "-었어요(과거 해요체 · 길을 잃었어요)",
             "level": "topik1",
-            "note": "길을 잃었어요"
+            "note": "초급 과거 시제지만 1화라 괜찮다."
           },
           {
-            "tag": "-(으)세요(높임 의문)",
+            "tag": "N이/가 어디에 있어요",
             "level": "topik1",
-            "note": "아세요? — 모르는 어른을 높인다."
+            "note": "초급 위치 묻기로, alts에서 받는 쉬운 대안이다."
           },
           {
-            "tag": "N에 있다",
+            "tag": "-(으)시-(아세요 · 주어 높임)",
             "level": "topik1",
-            "note": "정문이 어디에 있다"
+            "note": "모르는 어른에게 쓰는 기본 높임이다."
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "상황을 설명하는 과거 시제 해요체(『길을 잃었어요』).",
-            "tag": "-았/었어요"
+            "note": "과거 시제 어미와 『길을 잃다』 연어로 현재 처한 사정을 설명하는 표현입니다.",
+            "tag": "-았/었- (길을 잃다)"
           },
           {
             "level": "topik1",
-            "note": "간접의문 『-는지 알다』로 낯선 어른께 공손히 길을 묻는 표현(『어디에 있는지 아세요?』).",
-            "tag": "-는지 알다"
-          },
-          {
-            "level": "topik1",
-            "note": "상대를 높여 묻는 주체 높임 어미(『아세요?』).",
-            "tag": "-(으)시-"
+            "note": "간접의문 어미와 높임 질문 『아세요?』를 결합해 모르는 어른께 공손히 길을 묻는 문형입니다.",
+            "tag": "-(으)ㄴ지/는지 아세요?"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t7",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "b33cd36706762515",
+      "hash": "c2567167a70b2b4b",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -940,69 +973,74 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "Unseen line thanking a TA. The two keys, 「덕분에」 and 「감사합니다」, capture the purpose, the alts cover common polite paraphrases, and only polite/formal endings are accepted. Neither the judgment tests nor the blind lines (5 pass, 2 note, 2 not sure) produced a false note or leniency, so the verdict is pass. Adding 「도와줘서」 and 「안 계셨으면」 to the alts is optional. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
-        "argon": "도와준 조교 선생님께 고마움을 전하는 처음 보는 대사로, 두 장면 대사의 목표 표현을 자연스럽게 아우르고 허용 표현과 최소 음절(6)이 적절히 설계되어 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "조교에게 고마움을 전하는 처음 보는 대사다. 높임(polite · formal), 두 축 핵심 말(덕분 · 감사), 존댓말 alts, minSyllables 6이 모두 목적에 맞는다. 판정 시험과 블라인드 시험 말에서 오노트 · 너그러움이 없다. 「아니었으면 · 없었으면」 조각은 뜻이 뒤집힌 문맥도 받지만, 현실적인 위험이 낮아 막지 않는다. pass. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "두 장면 대사에서 익힌 감사와 치하 표현을 자연스럽게 묶어 평가하며, 허용 표현 폭과 최소 음절, 반말 감지가 모두 촘촘해 그대로 학습 근거로 쓰기에 충분합니다. 구어 감탄인 『진짜 살았』과 『생명의 은인』만 선택 사항으로 보탤 만합니다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: add 「도와줘서」 to keys[0].alts (common learner line 「도와줘서 감사합니다」)",
-        "선택: add 「안 계셨으면」 to keys[0].alts (so 「선생님이 안 계셨으면 큰일 났을 거예요」 is not dropped to not sure by the negation rule)"
+        "선택: keys[0].alts에 『진짜 살았』 더함",
+        "선택: keys[0].alts에 『생명의 은인』 더함"
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "N 덕분에 (reason · thanks)",
-            "level": "topik2-3",
-            "note": "Basic expression for crediting someone for a good result. Also appears in episode 1 scene line s1e01-8."
-          },
-          {
-            "tag": "-아/어 주셔서 감사하다 (alt)",
-            "level": "topik2-3",
-            "note": "Combines the benefactive -아/어 주다 with honorific -시- and -아서 for the reason."
-          },
-          {
-            "tag": "합쇼체 감사합니다 / 해요체 -았어요",
+            "tag": "N 덕분에",
             "level": "topik1",
-            "note": "Basic speech levels. Mixing them when thanking is natural."
+            "note": "초급 후반 문형이다. 이유 · 고마움을 나타낸다."
           },
           {
-            "tag": "-았/었으면 (counterfactual, alt 아니었으면 · 없었으면)",
-            "level": "topik2-4",
-            "note": "Counterfactual conditional (if not for you). Accepted only in alts."
+            "tag": "-아/어서 (도와주셔서 감사합니다)",
+            "level": "topik1",
+            "note": "이유의 -아서/어서다."
+          },
+          {
+            "tag": "-(으)시- 주체 높임 (도와주셔서)",
+            "level": "topik1",
+            "note": "높임 선어말 어미다."
+          },
+          {
+            "tag": "과거 -았/었- + 해요체 (살았어요)",
+            "level": "topik1",
+            "note": "관용 「덕분에 살았어요」에 쓰인다."
+          },
+          {
+            "tag": "합쇼체 -습니다 (감사합니다)",
+            "level": "topik1",
+            "note": "맺는 인사를 합쇼체로 한다."
           }
         ],
         "argon": [
           {
             "level": "topik2-3",
-            "note": "긍정적 이유를 나타내는 『덕분에』와 관용 구어 『덕분에 살다』 결합으로 3급 담화 표현에 알맞다.",
-            "tag": "N 덕분에 (덕분에 살다)"
+            "note": "긍정적인 결과의 원인이나 이유를 나타내며 상대의 공을 치하하는 중급 초 핵심 문형입니다.",
+            "tag": "명사 + 덕분에"
+          },
+          {
+            "level": "topik2-3",
+            "note": "과거 어미 결합 자체는 초급이나 '큰 도움으로 위기를 넘겼다'는 비유적·관용적 쓰임은 3급 수준입니다.",
+            "tag": "덕분에 살다(살았어요)"
           },
           {
             "level": "topik1",
-            "note": "과거 시제 해요체 종결(『살았어요』).",
-            "tag": "-았/었어요"
-          },
-          {
-            "level": "topik1",
-            "note": "대화를 정중하게 맺는 격식체 감사 인사(『감사합니다』).",
-            "tag": "감사합니다 (-ㅂ니다)"
+            "note": "대화를 정중하게 마무리하는 합쇼체 격식 감사 표현입니다.",
+            "tag": "감사합니다(-습니다)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "s1e01-t8",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "2b912246acb4b175",
+      "hash": "1b832369852fdbf4",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -1011,69 +1049,68 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "A professor-facing unseen line. The keys capture the object and the place of submission, and the alts are broad and match in meaning. Neither the judge test nor my blind tests produced a false note or leniency, so the verdict is pass. Adding a few common phrasings to alts is optional. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 3 · 다른 노트 0",
-        "argon": "교수님께 과제 제출 장소를 공손하게 묻는 처음 보는 대사로, 핵심 말과 허용 표현이 탄탄하여 오노트와 너그러움 없이 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "Unseen line where the student asks a professor where to submit the assignment. Polite/formal endings fit the listener, and the three keys (과제 · 어디 · 내다) capture the needed information. The alternatives cover the common correct answers without accepting wrong facts. minSyllables 7 filters bare answers without blocking short correct ones. No false notes or leniency, so it passes. Adding 올리다 is optional. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "교수님 연구실 앞에서 과제 제출 장소를 공손하게 여쭙는 처음 보는 대사로, 앞선 장면 대사들의 질문 능력을 새 상황에 잘 옮겨 놓았다. 세 핵심 말과 허용 표현이 3~4급 학습자의 다양한 공손 질문형을 넓게 품으면서도 기한 질문이나 용건 누락, 반말, 단답을 정확히 가려내므로 수정 없이 통과다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: add 「어디에 하면」 to keys[1].alts (catches the common phrasing 「제출은 어디에 하면 돼요?」)",
-        "선택: add 「보고서」·「리포트」 to keys[0].alts (if this episode's assignment is a report)"
+        "Optional: add 「올리면」 · 「올려야」 to keys[2].alts (accepts online-upload answers such as 「과제는 어디에 올리면 돼요?」 as a sure pass)."
       ],
       "grammarLevels": {
         "claude": [
           {
-            "tag": "-는지 (간접 의문)",
+            "tag": "-는지 (indirect question)",
             "level": "topik2-3",
-            "note": "어디에 내야 하는지"
+            "note": "Same pattern as 「어디에 있는지 아세요」 and 「언제까지인지 궁금해서요」 in the same episode"
           },
           {
             "tag": "-아/어야 하다",
             "level": "topik1",
-            "note": "내야 하다"
+            "note": "Beginner obligation pattern"
           },
           {
-            "tag": "-아/어도 되다 + -(으)ㄹ까요",
+            "tag": "-아/어도 될까요",
             "level": "topik1",
-            "note": "여쭤봐도 될까요 — asking permission politely"
+            "note": "Asking permission; beginner-to-intermediate pattern"
           },
           {
-            "tag": "여쭙다 (높임 어휘)",
+            "tag": "여쭙다 · 여쭤보다 (humble verb)",
             "level": "topik2-3",
-            "note": "honorific for 묻다; covered by this episode's speech-style card"
+            "note": "Honorific vocabulary used when asking a superior; on the episode's speech-style card"
           }
         ],
         "argon": [
           {
             "level": "topik1",
-            "note": "초급 당위 문형이나 간접의문과 결합해 과제 제출 상황을 자연스럽게 나타냄",
-            "tag": "-어야 하다"
+            "note": "과제를 제출해야 하는 의무를 나타내는 초급 기본 문형이다.",
+            "tag": "-아/어야 하다"
           },
           {
-            "level": "topik1",
-            "note": "초급 후반 의문사 간접의문 문형으로 공손한 질문 구성의 뼈대가 됨",
-            "tag": "-는지"
+            "level": "topik2-3",
+            "note": "초급 후반에서 3급으로 이어지는 간접의문문 어미로, 의문사 절을 안겨 완곡하게 질문할 때 쓰인다.",
+            "tag": "의문사+-는지 (간접의문문)"
           },
           {
-            "level": "topik1",
-            "note": "허락 요청 문형에 높임 어휘(여쭤보다)와 -(으)ㄹ까요를 결합해 1화 교수님 상대 담화로 적절함",
-            "tag": "-아/어도 되다"
+            "level": "topik2-3",
+            "note": "허락을 구하는 초급 문형 '-아/어도 될까요'에 높임 어휘 '여쭤보다'를 결합해 윗사람에게 격식 있게 질문을 청하는 3급 수준의 공손 표현이다.",
+            "tag": "여쭤봐도 될까요 (-아/어도 되다)"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r27",
+      "reviewedAt": "2026-12-04T18:02:45.682Z"
     },
     {
       "id": "s1e01-t9",
       "episode": "s1e01",
       "kind": "unseen",
-      "hash": "da74298ac00f6e98",
+      "hash": "e40c8967ec773947",
       "verdict": "pass",
-      "rubric": "drama-spec-r6",
+      "rubric": "drama-spec-r7",
       "by": [
         {
           "stage": "claude",
@@ -1082,51 +1119,51 @@
         },
         {
           "stage": "argon",
-          "model": "gemini-4-argon-high",
+          "model": "gemini-4-carbon-high",
           "verdict": "pass"
         }
       ],
       "reasons": {
-        "claude": "처음 보는 대사로, 처음 인사한 선배에게 편의점 위치를 공손히 묻는 과제다. 핵심 말(편의점 · 어디에 있는지)과 alts가 위치 질문을 넓게 받으면서 다른 장소 · 다른 정보는 확실한 통과로 세지 않는다. 반말 「있어」는 끝맺음 노트, 한두 낱말은 길이 노트로 걸린다. 판정 시험과 블라인드 시험 말에서 오노트도 너그러움도 없어 pass다. 선배님 없이 말한 「이 근처에 편의점 있어요?」 꼴을 variants에 더하는 것은 선택 다듬기다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 3 · 다른 노트 0",
-        "argon": "처음 인사한 선배께 편의점 위치를 묻는 처음 보는 대사로, 위치·길 찾기 허용 표현과 최소 음절이 잘 설계되어 오노트와 너그러움 없이 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+        "claude": "처음 보는 대사 s1e01-t9의 명세는 쓸 만하다. 선배에게 polite·formal만 받고, 핵심 말은 「편의점」과 위치 물음 두 정보로 잡혀 있다. 찾는 곳이 틀린 말은 확실한 통과가 되지 않는다. 판정 시험과 블라인드 시험 말에서 오노트와 너그러움이 없어 pass로 둔다. 짧은 해요체 「어디요」와 부르는 말 없는 「근처에 편의점 있어요?」를 더하는 것은 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 1 · 다른 노트 0",
+        "argon": "듣는 사람에 맞는 높임, 핵심 말과 폭넓은 위치·길 허용 표현, 최소 음절 6 설정이 모두 알맞고, 시험 말에서도 오노트와 너그러움이 없어 그대로 학습 근거로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
       },
       "fixes": [
-        "선택: variants에 「혹시 이 근처에 편의점 있어요?」 더함(선배님 없이 말한 흔한 말을 확실한 통과로 세기 위해)",
-        "선택: variants에 「이 근처에 편의점 있나요?」 더함"
+        "선택: keys[1].alts에 「어디요」 더함 — 「편의점 어디요?」 같은 짧은 해요체 물음이 확신 없음으로 빠지지 않게 한다.",
+        "선택: variants에 「혹시 근처에 편의점 있어요?」 더함 — 부르는 말 없이 「근처에 편의점 있어요?」로 묻는 흔한 말도 확실한 통과로 세게 한다."
       ],
       "grammarLevels": {
         "claude": [
           {
             "tag": "-는지 알다(간접 의문)",
             "level": "topik2-3",
-            "note": "「어디에 있는지 아세요?」 — 의문사 + -는지 + 알다, 3급 핵심 문형"
+            "note": "「어디에 있는지 아세요?」 — 중급 초입 간접 의문 문형이다. TOPIK II 읽기 문법의 「-는지」와 잇는다."
           },
           {
-            "tag": "-(으)세요/-(으)시-(주체 높임)",
+            "tag": "-(으)세요(높임 물음)",
             "level": "topik1",
-            "note": "「아세요」 — 알다의 높임, 초급"
+            "note": "「아세요?」 — 주체 높임. 초급 문형이지만 선배에게 쓰는 높임 연습으로 쓸모가 있다."
           },
           {
-            "tag": "N이/가 어디에 있어요?",
+            "tag": "N이/가 어디에 있어요",
             "level": "topik1",
-            "note": "변형 · alts의 기본 위치 질문, 초급"
+            "note": "허용 변형의 기본 위치 물음이다. 짧게 바꿔 말할 때 쓰인다."
           }
         ],
         "argon": [
           {
-            "level": "topik1",
-            "note": "초급 후반 간접의문 질문 문형으로 혹시·높임과 결합해 처음 만난 선배께 공손히 묻는 1화 과제로 알맞음",
+            "level": "topik2-3",
+            "note": "의문사절을 안긴문장으로 이어 상대가 아는지 공손하게 묻는 간접의문 문형(어디에 있는지 아세요?)",
             "tag": "-는지 알다"
           },
           {
             "level": "topik1",
-            "note": "주체 높임 선어말어미로 아세요에 쓰여 상대 높임을 자연스럽게 실현함",
-            "tag": "-(으)시-"
+            "note": "주체 높임·해요체 의문 종결(아세요?) 및 허용 변형의 기본 위치 의문문(어디예요?, 어디에 있어요?)",
+            "tag": "-(으)세요 / 어디예요?"
           }
         ]
       },
-      "packet": "drama-ep01-u14-r17",
-      "reviewedAt": "2026-11-03T14:04:17.653Z"
+      "packet": "drama-ep01-r26",
+      "reviewedAt": "2026-12-04T18:02:38.049Z"
     },
     {
       "id": "u14-f01",
@@ -3495,5 +3532,5 @@
       "reviewedAt": "2026-12-04T14:33:53.705Z"
     }
   ],
-  "updatedAt": "2026-12-04T14:33:53.705Z"
+  "updatedAt": "2026-12-04T18:02:45.682Z"
 }

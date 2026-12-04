@@ -1,0 +1,81 @@
+{
+  "reviewPackets": [
+    "drama-ep01-r26",
+    "drama-ep01-r27"
+  ],
+  "pilotSourceSha256": "971f4034ed0899606e5625f8df75c85b5f1d35a2fb8951cfcb8d2e3ff76d979f",
+  "reviews": {
+    "s1e01-1": {
+      "verdict": "pass",
+      "hash": "dab8b98bed25cbf6"
+    },
+    "s1e01-2": {
+      "verdict": "pass",
+      "hash": "a1e169334566faa4"
+    },
+    "s1e01-3": {
+      "verdict": "pass",
+      "hash": "1b8fb10325e7a98d"
+    },
+    "s1e01-4": {
+      "verdict": "pass",
+      "hash": "20c39b83c15850b5"
+    },
+    "s1e01-5": {
+      "verdict": "pass",
+      "hash": "52449ff32b9212ca"
+    },
+    "s1e01-6": {
+      "verdict": "pass",
+      "hash": "3115bd7c9db5c103"
+    },
+    "s1e01-7": {
+      "verdict": "pass",
+      "hash": "f3c4a1d9fdfba752"
+    },
+    "s1e01-8": {
+      "verdict": "pass",
+      "hash": "db02b126b397e662"
+    },
+    "s1e01-9": {
+      "verdict": "pass",
+      "hash": "3dc78898476f0fbe"
+    },
+    "s1e01-t1": {
+      "verdict": "pass",
+      "hash": "93b2b5e22f3c4b6f"
+    },
+    "s1e01-t2": {
+      "verdict": "pass",
+      "hash": "13ee2d335ec7b90f"
+    },
+    "s1e01-t3": {
+      "verdict": "pass",
+      "hash": "91e72f1f569280d0"
+    },
+    "s1e01-t4": {
+      "verdict": "pass",
+      "hash": "755b5d8922cfef0f"
+    },
+    "s1e01-t5": {
+      "verdict": "pass",
+      "hash": "673e0a33f13695c5"
+    },
+    "s1e01-t6": {
+      "verdict": "pass",
+      "hash": "87b6e058eaaa5510"
+    },
+    "s1e01-t7": {
+      "verdict": "pass",
+      "hash": "c2567167a70b2b4b"
+    },
+    "s1e01-t8": {
+      "verdict": "pass",
+      "hash": "1b832369852fdbf4"
+    },
+    "s1e01-t9": {
+      "verdict": "pass",
+      "hash": "e40c8967ec773947"
+    }
+  }
+}
