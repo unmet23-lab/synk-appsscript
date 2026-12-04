@@ -27,7 +27,9 @@ if (!(Test-Path -LiteralPath $script)) { throw "아침점검.js missing: $script
 if (!(Test-Path -LiteralPath $pythonw)) { throw "pythonw missing: $pythonw" }
 if ($DailyAt -notmatch '^([01]\d|2[0-3]):[0-5]\d$') { throw "DailyAt must be HH:mm: $DailyAt" }
 
-$arguments = '-X utf8 -B "{0}" "{1}"' -f $launcher, $script
+# 숨김실행 기본 한도 280초로는 Claude 앱 예약 하루 요약(바쁜 PC에서 2분 남짓, 12-04)까지 기다리지 못해 아침 점검 전체가 끊길 수 있다.
+# 예약 한도 15분 안에서 14분을 준다.
+$arguments = '-X utf8 -B "{0}" --한도 840 "{1}"' -f $launcher, $script
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $action = New-ScheduledTaskAction -Execute $pythonw -Argument $arguments -WorkingDirectory $workRoot
 $trigger = New-ScheduledTaskTrigger -Daily -At ([datetime]::ParseExact($DailyAt, 'HH:mm', $null))

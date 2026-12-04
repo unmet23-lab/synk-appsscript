@@ -1012,6 +1012,7 @@ def _run_locked(ctx, bundle, heartbeat, report):
     report['issues'] += errors
     report['waiting'] = waiting
     if blocked:
+        report['cutShort'] = True  # 새 조각을 못 만든 회차다 — 남은 조각이 나중에 올라가도 오늘 판은 덜 됐다(settle이 오류를 지우지 않는다)
         if bundle.name == '열쇠':
             report['issues'] += publish_key_files(ctx, bundle, ledger)
         return
@@ -1065,6 +1066,7 @@ def _run_locked(ctx, bundle, heartbeat, report):
         report['issues'] += problems
         report['waiting'] += int(part_wait)
         if not sidecar.get('committed'):  # 어느 곳에도 못 갔으면 멈춘다. 한쪽만 막혔으면 다음 조각을 잇는다
+            report['cutShort'] = True
             break
         if part_wait and temp_backlog(ctx, bundle) > TEMP_BACKLOG_BYTES:
             report['issues'].append('BUNDLE_TEMP_BACKLOG')
@@ -1089,6 +1091,26 @@ def settle(ctx, table, reports, tries=SETTLE_TRIES, wait=SETTLE_SECONDS):
                 continue
             reports[name]['waiting'] = left
             reports[name]['issues'] = list(dict.fromkeys(reports[name].get('issues', []) + errors))
+            if not left and not errors:
+                clear_late_deliveries(ctx, table[name], reports[name])
+
+
+# G:가 늦게 대조된 일은 조각이 끝내 올라가도 알린다(G: 동기화가 밀리는 신호다). 나머지 목적지 오류만 늦은 배달로 지운다.
+LATE_KEEP = ('UNMET23_NOT_VERIFIED', 'UNMET23_METADATA_UNAVAILABLE')
+
+
+def clear_late_deliveries(ctx, bundle, report):
+    """같은 회차 안에서 남은 조각이 모두 올라갔으면, 그 조각들이 앞서 받은 목적지 오류(예: 77yuhbs:DRIVE_UPLOAD_HTTP_403)를 지우고
+    lateDelivered에 옮겨 적는다. 자료는 다 올라갔는데 영수증만 실패로 남던 일(12-04 05:30~05:53 403, 05:55 같은 조각 배달)을 막는다.
+    회차가 끊겨 새 조각을 덜 만든 날(cutShort)과, settle이 다시 보내지 않는 열쇠 파일 오류가 섞이는 열쇠 묶음은 그대로 둔다."""
+    if report.get('cutShort') or bundle.name == '열쇠':
+        return
+    late = [i for i in report.get('issues', []) if str(i).partition(':')[0] in bundle.dests and str(i).partition(':')[2] not in LATE_KEEP]
+    if not late:
+        return
+    report['issues'] = [i for i in report['issues'] if i not in late]
+    report['lateDelivered'] = list(dict.fromkeys(report.get('lateDelivered', []) + late))
+    ctx.log(json.dumps({'묶음': bundle.name, '늦게배달': report['lateDelivered']}, ensure_ascii=False))
 
 
 def confirm_zip(ctx, state, report):

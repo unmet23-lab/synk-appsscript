@@ -54,10 +54,14 @@ function 브라우저수신(config, importedIds, missingSlots) {
   return JSON.parse(data);
 }
 
-function PC지도생성(folder, map) {
+// 지도 만들기는 바쁜 PC에서 30초를 넘긴다(12-03 21:00 · 12-04 09:30 회차가 옛 30초 한도에 끊겼고, 손으로 재니 30.5초).
+// 예약 한도(20분) 안에서 자격 확인 몫을 쓴 뒤 남은 시간만큼, 1분에서 3분 사이로 기다린다.
+const PC지도한도ms = 180000;
+
+function PC지도생성(folder, map, timeout = PC지도한도ms) {
   const rendered = spawnSync(process.execPath, [
     path.join(__dirname, '공모지도.js'), '--보관함', folder, '--출력', map,
-  ], { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  ], { encoding: 'utf8', windowsHide: true, timeout });
   if (rendered.status !== 0 || !fs.existsSync(map)) {
     throw Error('PC 공모 지도를 만들지 못했습니다. ' + (rendered.error?.message || rendered.stderr || '').trim());
   }
@@ -124,7 +128,7 @@ async function 동기화실행(folder, config, { 수신 = 브라우저수신, �
       summary.eligibilityError = 오류문구(error, '응모 자격을 확인하지 못했습니다.');
     }
     try {
-      PC지도생성(folder, map);
+      PC지도생성(folder, map, Math.max(60000, Math.min(PC지도한도ms, runDeadline - Date.now())));
       summary.pc = 'rendered';
     } catch (error) {
       summary.pc = 'error';

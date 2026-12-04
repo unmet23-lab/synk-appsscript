@@ -1069,6 +1069,140 @@ class Settle(Base):
         M.settle(self.ctx, {'비공개문서': bundle}, reports, tries=2, wait=0)
         self.assertEqual(reports['비공개문서']['waiting'], 1)
 
+    def test_late_delivery_in_same_run_clears_the_earlier_error(self):
+        # 12-04: 77yuhbs 조각 전송이 05:30~05:53 403을 받다가 05:55에 같은 회차에서 올라갔는데 영수증은 partial_failure로 남았다
+        self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[M.Root(self.home / 'projects')])
+        reports = {'비공개문서': M.run_bundle(self.ctx, bundle)}
+        self.assertEqual(reports['비공개문서']['issues'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
+        self.assertEqual(reports['비공개문서']['waiting'], 1)
+        calls = []
+
+        def sleep(_):
+            calls.append(1)
+            if len(calls) >= 2:
+                self.b.fail = None
+        self.ctx.sleep = sleep
+        M.settle(self.ctx, {'비공개문서': bundle}, reports, tries=5, wait=0)
+        report = reports['비공개문서']
+        self.assertEqual(report['waiting'], 0)
+        self.assertEqual(report['issues'], [], '첫 settle 회차의 같은 403도 함께 지운다')
+        self.assertEqual(report['lateDelivered'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
+        self.assertEqual(len(self.b.puts), 1)
+        file = self.base / 'r.json'
+        M.Receipt(file).finish([i for r in reports.values() for i in r['issues']], reports)
+        self.assertEqual(json.loads(file.read_text(encoding='utf-8'))['status'], 'success')
+
+    def test_cut_short_run_keeps_the_error_even_if_the_part_goes_later(self):
+        # 한 곳에도 못 간 조각에서 멈춘 회차는 남은 파일을 오늘 못 묶었다 — 조각이 뒤늦게 올라가도 실패로 남긴다
+        self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('작업기록', 'incremental', ('77yuhbs',), roots=[M.Root(self.home / 'projects')])
+        reports = {'작업기록': M.run_bundle(self.ctx, bundle)}
+        self.assertTrue(reports['작업기록']['cutShort'])
+        self.ctx.sleep = lambda *_: setattr(self.b, 'fail', None)
+        M.settle(self.ctx, {'작업기록': bundle}, reports, tries=3, wait=0)
+        self.assertEqual(reports['작업기록']['waiting'], 0)
+        self.assertEqual(reports['작업기록']['issues'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
+        self.assertNotIn('lateDelivered', reports['작업기록'])
+
+    def test_clearing_keeps_g_drive_checks_other_issues_and_key_files(self):
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[])
+        report = {'issues': ['77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded', 'unmet23:UNMET23_NOT_VERIFIED', 'unmet23:UNMET23_METADATA_UNAVAILABLE',
+                             'BUNDLE_LIST_ERROR', '비공개문서:OSError', 'unmet23:OSError', '77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded']}
+        M.clear_late_deliveries(self.ctx, bundle, report)
+        self.assertEqual(report['issues'], ['unmet23:UNMET23_NOT_VERIFIED', 'unmet23:UNMET23_METADATA_UNAVAILABLE', 'BUNDLE_LIST_ERROR', '비공개문서:OSError'])
+        self.assertEqual(report['lateDelivered'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded', 'unmet23:OSError'])
+        keys = M.Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), roots=[])
+        key_report = {'issues': ['77yuhbs:DRIVE_UPLOAD_HTTP_403']}
+        M.clear_late_deliveries(self.ctx, keys, key_report)
+        self.assertEqual(key_report['issues'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'], '열쇠 파일 오류는 settle이 다시 보내지 않으므로 남긴다')
+
+
+class FakeResponse:
+    def __init__(self, status, body=None, headers=None):
+        self.status_code, self._body, self.headers = status, body, headers or {}
+        self.text = json.dumps(body) if isinstance(body, dict) else (body or '')
+
+    def json(self):
+        if isinstance(self._body, dict):
+            return self._body
+        raise ValueError('JSON 아님')
+
+
+class FakeSession:
+    """토큰 · 올리기 열기는 늘 통과하고, 조각 PUT(이어 갈 자리 묻기 포함)에는 answers를 차례로 준다."""
+
+    def __init__(self, answers):
+        self.answers, self.ranges = list(answers), []
+
+    def post(self, url, **kw):
+        return FakeResponse(200, {'access_token': '시험', 'expires_in': 3600})
+
+    def request(self, method, url, **kw):
+        return FakeResponse(200, {}, {'Location': 'https://upload.invalid/session'})
+
+    def put(self, url, **kw):
+        self.ranges.append(kw['headers']['Content-Range'])
+        return self.answers.pop(0)
+
+
+class DriveRefusal(unittest.TestCase):
+    """조각 전송의 403: 호출 한도는 기다렸다 이어 올리고, 그 밖의 사유는 코드에 붙여 바로 멈춘다(12-04)."""
+
+    def setUp(self):
+        self.dir = Path(tempfile.mkdtemp(prefix='드라이브403시험'))
+        self.file = self.dir / '조각.enc'
+        self.file.write_bytes(b'abc' * 100)
+        self.md5 = M.드라이브.file_hashes(self.file)[0]
+        self.slept = []
+
+    def tearDown(self):
+        shutil.rmtree(self.dir, ignore_errors=True)
+
+    def drive(self, answers):
+        session = FakeSession(answers)
+        return M.드라이브.Drive({'client_id': 'a', 'client_secret': 'b', 'refresh_token': 'c'}, '시험@example.invalid', session=session,
+                               sleep=self.slept.append), session
+
+    def refusal(self, reason):
+        return FakeResponse(403, {'error': {'code': 403, 'message': '거절', 'errors': [{'domain': 'usageLimits', 'reason': reason}]}})
+
+    def test_rate_limit_waits_and_resumes(self):
+        done = FakeResponse(200, {'id': 'x', 'size': str(self.file.stat().st_size), 'md5Checksum': self.md5})
+        drive, session = self.drive([self.refusal('userRateLimitExceeded'), FakeResponse(308), done])
+        finished, md5, _ = drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual((finished['id'], md5), ('x', self.md5))
+        self.assertEqual(session.ranges, ['bytes 0-299/300', 'bytes */300', 'bytes 0-299/300'])
+        self.assertEqual(len(self.slept), 1)
+
+    def test_other_reasons_stop_at_once_with_the_reason_in_the_code(self):
+        drive, session = self.drive([self.refusal('storageQuotaExceeded')])
+        with self.assertRaises(RuntimeError) as caught:
+            drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual(M.error_code(caught.exception), 'DRIVE_UPLOAD_HTTP_403_storageQuotaExceeded')
+        self.assertEqual(self.slept, [])
+        newer = FakeResponse(403, {'error': {'code': 403, 'status': 'PERMISSION_DENIED', 'details': [{'reason': 'ACCESS:DENIED'}]}})
+        self.assertEqual(M.드라이브.refusal_reason(newer), 'ACCESSDENIED', '코드에 붙일 수 있게 영문 · 숫자만 남긴다')
+
+    def test_unreadable_refusal_is_tried_three_more_times(self):
+        blank = FakeResponse(403, '<html>Forbidden</html>')
+        drive, session = self.drive([blank, FakeResponse(308), blank, FakeResponse(308), blank, FakeResponse(308), blank])
+        with self.assertRaises(RuntimeError) as caught:
+            drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual(str(caught.exception), 'DRIVE_UPLOAD_HTTP_403')
+        self.assertEqual(len(self.slept), 3)
+        self.assertEqual(session.answers, [])
+
+    def test_rate_limit_that_never_clears_names_the_reason(self):
+        answers = [x for _ in range(13) for x in (self.refusal('rateLimitExceeded'), FakeResponse(308))]
+        drive, session = self.drive(answers)
+        with self.assertRaises(RuntimeError) as caught:
+            drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual(str(caught.exception), 'DRIVE_UPLOAD_HTTP_403_rateLimitExceeded')
+        self.assertEqual(len(self.slept), 12)
+
 
 class Hotspot(Base):
     def setUp(self):

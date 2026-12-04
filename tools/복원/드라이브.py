@@ -4,6 +4,7 @@ import hashlib
 import json
 import os
 import random
+import re
 import socket
 import subprocess
 import threading
@@ -128,6 +129,27 @@ def q(text):
     return text.replace('\\', '\\\\').replace("'", "\\'")
 
 
+def refusal_reason(response):
+    """403 본문에서 Drive가 밝힌 사유(error.errors[].reason, 없으면 error.details[].reason이나 error.status)를 꺼낸다.
+    오류 코드에 붙여 쓰므로 영문과 숫자만 남긴다(암호묶음.error_code가 ':' 앞까지만 적는다). 못 읽으면 빈 글이다."""
+    try:
+        body = response.json()
+    except ValueError:
+        return ''
+    error = body.get('error') if isinstance(body, dict) else None
+    if not isinstance(error, dict):
+        return ''
+    found = [item.get('reason') for key in ('errors', 'details') for item in (error.get(key) or []) if isinstance(item, dict)]
+    found.append(error.get('status'))
+    return re.sub(r'[^A-Za-z0-9]', '', next((str(r) for r in found if r), ''))[:60]
+
+
+def passes_with_time(reason):
+    """기다리면 풀리는 403인가. 호출 한도(rateLimitExceeded · userRateLimitExceeded · RATE_LIMIT_EXCEEDED)만 그렇다.
+    저장 공간 · 권한 · 하루 상한 같은 사유는 다시 보내도 같아서 바로 멈춘다(12-04 새벽 조각 전송 403이 사유 없이 굳은 일)."""
+    return 'ratelimit' in reason.lower()
+
+
 def read_clasp(auth_file):
     tokens = json.loads(Path(auth_file).read_text(encoding='utf-8'))['tokens']['default']
     return {key: tokens[key] for key in ('client_id', 'client_secret', 'refresh_token')}
@@ -235,7 +257,8 @@ class Drive:
             start = self.call('POST', UP + '?uploadType=resumable&fields=id,name,size,md5Checksum', json=meta,
                               headers={'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': str(size)})
         uri = start.headers['Location']
-        offset, finished, failures = 0, None, 0
+        offset, finished, failures, blank = 0, None, 0, 0
+        last = 'DRIVE_UPLOAD_RETRIES_EXHAUSTED'
         with open(path, 'rb') as source:
             while finished is None:
                 source.seek(offset)
@@ -256,11 +279,20 @@ class Drive:
                     got = response.headers.get('Range')
                     offset = int(got.split('-')[1]) + 1 if got else 0
                     continue
-                if response is not None and response.status_code not in RETRYABLE and response.status_code != 401:
+                if response is not None and response.status_code == 403:
+                    # 호출 한도면 429처럼 기다렸다 이어 올린다. 사유를 못 읽은 403은 세 번까지만 다시 해 본다. 멈출 때는 사유를 코드에 붙인다.
+                    reason = refusal_reason(response)
+                    blank += not reason
+                    last = f'DRIVE_UPLOAD_HTTP_403_{reason}' if reason else 'DRIVE_UPLOAD_HTTP_403'
+                    if not passes_with_time(reason) and (reason or blank > 3):
+                        raise RuntimeError(last)
+                elif response is not None and response.status_code not in RETRYABLE and response.status_code != 401:
                     raise RuntimeError(f'DRIVE_UPLOAD_HTTP_{response.status_code}')
+                else:
+                    last = 'DRIVE_UPLOAD_RETRIES_EXHAUSTED'
                 failures += 1
                 if failures > 12:
-                    raise RuntimeError('DRIVE_UPLOAD_RETRIES_EXHAUSTED')
+                    raise RuntimeError(last)
                 if response is not None and response.status_code == 401:
                     self.token(force=True)
                 self.sleep(min(60, 3 * failures) + random.random() * 3)
