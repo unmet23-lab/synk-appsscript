@@ -1076,3 +1076,32 @@ test('쉬던 SYNK 세션의 첫 요청도 업무 칸 권한을 먼저 본다',as
   for(const path of ['/api/teaching/status','/api/client-projects'])assert.equal((await c.request(path)).status,403,'쓰는 중인 세션은 '+path+'을 막는다');
   for(const path of ['/api/teaching/status','/api/client-projects']){await idleFor(f,tick,10*60_000);assert.equal((await c.request(path)).status,403,'쉬던 세션의 첫 요청도 '+path+'을 막는다');}
 });
+
+// 기기 알림을 켠 쉬는 SYNK 세션(2026-12-04): 30초 배달 차례도 보낼 알림이 없으면 중앙에 묻지 않고, 알림이 생기면 보내기 전에 묻는다.
+// 알림은 손님(PULSE)의 지원 요청으로 만들어 그 직원 세션을 쓰는 중으로 되돌리지 않는다. 마지막 중앙 확인의 만료(1시간) 안에서 잰다.
+async function idleWithPush(f,tick,ms){for(let spent=15_000;spent<=ms;spent+=15_000){f.advance(15_000);await tick();if(spent%30_000===0)await f.app.deviceNotifications.tick();}}
+async function pushDevice(c){const registered=await c.request('/api/device-notifications',{body:{subscription:{endpoint:'https://fcm.googleapis.com/fcm/send/SYNTHETIC-IDLE-PUSH'}}});assert.equal(registered.status,201);return registered.data.subscription.id;}
+
+test('기기 알림을 켠 쉬는 SYNK 세션은 보낼 알림이 없으면 배달 차례가 중앙 계정 API를 부르지 않고, 알림이 생기면 보내기 전에 묻는다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify,webPushEnabled:true}),c=f.client();await c.link();await pushDevice(c);
+  let rested;
+  await supportNotification(f,c,'PRIVATE idle push fixture',{deferPush:false,async beforeAction(){
+    await idleWithPush(f,tick,3*60_000);rested=central.checks;
+    await idleWithPush(f,tick,50*60_000);
+    assert.equal(central.checks,rested,'보낼 알림이 없는 배달 차례 100번이 중앙 확인을 한 번도 부르지 않는다');assert.equal(f.sent.length,0);
+  }});
+  await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,1,'새 알림은 보낸다');assert.ok(central.checks>rested,'보내기 전에 중앙에 먼저 묻는다');
+});
+
+test('기기 알림을 켠 채 쉬는 동안 중앙에서 취소된 SYNK 로그인은 알림이 생겨도 받지 못하고 기기가 꺼진다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify,webPushEnabled:true}),c=f.client();await c.link();const id=await pushDevice(c);
+  let rested;
+  await supportNotification(f,c,'PRIVATE revoked push fixture',{deferPush:false,async beforeAction(){
+    await idleWithPush(f,tick,3*60_000);rested=central.checks;central.revoked=true;
+    await idleWithPush(f,tick,10*60_000);assert.equal(central.checks,rested,'쉬는 동안은 아직 아무도 중앙에 묻지 않는다');
+  }});
+  await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,0,'취소된 로그인에는 보내지 않는다');assert.ok(central.checks>rested,'알림이 생긴 첫 차례가 중앙에 묻는다');
+  assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null});
+});

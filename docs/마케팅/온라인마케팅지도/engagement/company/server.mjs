@@ -758,7 +758,10 @@ export function createCompanyApp(options={}) {
   function providerStates(){return providers(Object.fromEntries(['youtube','instagram','facebook','tiktok'].map(p=>[p,providerConfig(p)]))).map(p=>({...p,label:p.label||p.name,redirectUri:origin+`/api/oauth/${p.id}/callback`,publicApiConfigured:p.id==='youtube'&&!!providerConfig(p.id).apiKey}));}
   function rawSession(req){const raw=/\bsynk_company_session=([^;]+)/.exec(req.headers.cookie||'')?.[1];const row=store.readToken(raw,'session');if(!row)return null;const user=store.get('users',row.userId);return user?.active?{...row,user,raw}:null;}
   function session(req){const row=rawSession(req);return row&&synkIdentity.sessionAllowed(row)?row:null;}
-  async function currentPushSession(userId,sessionHash){
+  // localOnly(2026-12-04): 기기 알림 배달 차례가 맨 먼저 묻는 확인으로, 이 서버의 기록만 보고 중앙 SYNK ID에는 묻지 않는다. 끝난 로그인
+  // (로그아웃 · 만료 · 비활성 계정)은 false로 알려 알림 원본을 읽기 전에 기기를 끄게 한다. 중앙 확인은 보낼 알림이 있을 때만 그 뒤에 한다.
+  // PULSE 갈래는 원래 이 서버의 기록만 본다.
+  async function currentPushSession(userId,sessionHash,{localOnly=false}={}){
     if(stopRequested)return null;
     if(userId.startsWith('pulse:')){
       const remembered=clientProjects.devices.current(sessionHash);
@@ -775,6 +778,7 @@ export function createCompanyApp(options={}) {
       return user?.active?{...stored,body:JSON.parse(stored.body),user}:null;
     };
     const row=read();if(!row)return false;
+    if(localOnly)return true;
     let valid;try{valid=await synkIdentity.validateSession(row);}catch{return null;}
     if(stopRequested)return null;
     if(valid!==true)return valid===false?false:null;

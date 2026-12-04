@@ -257,7 +257,7 @@ test('logout, inactive sessions and explicit deletion prevent sends and ownershi
 
 test('a switched-on device with nothing to send never asks the identity service, however many passes run', async t => {
   let checks = 0, code = 201;
-  const f = await fixture(t, { service: { currentSession: async () => { checks++; return true; } }, send: async () => ({ statusCode: code }) });
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (!options?.localOnly) checks++; return true; } }, send: async () => ({ statusCode: code }) });
   f.add('before-opt-in'); await f.register(); f.advance(1); f.add('delivered'); await f.service.tick();
   f.add('read-on-arrival', 'u1', { readAt: f.time }); f.add('no-device', 'u2');
   // A retry whose source is read meanwhile is closed by one checked pass instead of staying open.
@@ -274,7 +274,8 @@ test('a switched-on device with nothing to send never asks the identity service,
 
 test('new work is checked with the identity service before it is sent, and a login revoked while idle never receives it', async t => {
   const events = [];
-  const f = await fixture(t, { service: { currentSession: async (id, hash) => { events.push(`check ${hash}`); return f.sessions.has(`${id}:${hash}`); } },
+  // This server's own records still hold both logins; only the identity service learns of the revocation.
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (options?.localOnly) return true; events.push(`check ${hash}`); return f.sessions.has(`${id}:${hash}`); } },
     send: async request => { if (!await request.authorize()) return { statusCode: 401 }; events.push(`send ${request.endpoint}`); return { statusCode: 201 }; } });
   const { subscription: kept } = await f.register(1); f.advance(1); const { subscription: revoked } = await f.register(2, 'u1', 's2');
   events.length = 0;
@@ -296,9 +297,52 @@ test('new work is checked with the identity service before it is sent, and a log
   assert.deepEqual(events, []);
 });
 
+test('an idle pass still switches off a device whose login has ended on this server, without asking the identity service', async t => {
+  const ended = new Set(); let checks = 0;
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (!options?.localOnly) checks++; return !ended.has(hash); } } });
+  const { subscription } = await f.register(); f.advance(30000); await f.service.tick();
+  assert.equal((await f.service.state('u1', 's1')).subscriptions[0].enabled, true);
+  checks = 0; ended.add('s1'); f.advance(30000); await f.service.tick();
+  assert.equal(checks, 0); assert.equal(f.sent.length, 0);
+  assert.deepEqual({ ...f.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(subscription.id) }, { enabled: 0, endpoint: null });
+});
+
+test('a login ended on this server switches its device off before its sources are read, even when they would refuse', async t => {
+  let ended = false, lookups = 0, code = 503;
+  const f = await fixture(t, {
+    notifications: async (id, sources) => { lookups++; if (ended) throw Object.assign(new Error('account switched off'), { status: 401 }); return sources.get(id) || []; },
+    service: { currentSession: async (id, hash, options) => !(ended && options?.localOnly) },
+    send: async () => ({ statusCode: code }),
+  });
+  const { subscription } = await f.register(); f.advance(1); f.add('retrying'); await f.service.tick();
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='retrying'").get().state, 'pending');
+  ended = true; lookups = 0; f.advance(15000); await f.service.tick();
+  assert.equal(lookups, 0); assert.equal(f.sent.length, 1);
+  assert.deepEqual({ ...f.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(subscription.id) }, { enabled: 0, endpoint: null });
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='retrying'").get().state, 'skipped');
+});
+
+test('a source hidden when a pass looks for work but shown again by the time it is checked is still sent', async t => {
+  // A room muted while a mention waits for its retry and unmuted during the identity check: the queue follows the sources
+  // read after the check, so the mention is neither closed nor lost.
+  let hidden = false, code = 503;
+  const f = await fixture(t, {
+    notifications: async (id, sources) => (sources.get(id) || []).filter(row => !(hidden && row.id === 'muted-then-unmuted')),
+    service: { currentSession: async (id, hash, options) => { if (!options?.localOnly) hidden = false; return true; } },
+    send: async () => ({ statusCode: code }),
+  });
+  await f.register(); f.advance(1); f.add('muted-then-unmuted'); await f.service.tick();
+  hidden = true; code = 201; f.advance(15000); await f.service.tick();
+  assert.equal(f.sent.length, 2);
+  assert.equal(f.db.prepare("SELECT state FROM web_push_queue WHERE notification_id='muted-then-unmuted'").get().state, 'accepted');
+});
+
+// Each pass first asks this server's own records ({ localOnly: true }). The identity tests below answer that with true and
+// number only the identity service's checks, which follow it.
 for (const unavailable of ['null', 'throw']) test(`identity ${unavailable} preserves consent and queues, rejects ambiguous state and registration, and resumes the same subscription`, async t => {
   let mode = 'valid';
-  const f = await fixture(t, { service: { currentSession: async () => {
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => {
+    if (options?.localOnly) return true;
     if (mode === 'throw') throw Object.assign(new Error('synthetic identity outage'), { retryable: true, status: 503 });
     return mode === 'null' ? null : true;
   } } });
@@ -320,7 +364,8 @@ for (const unavailable of ['null', 'throw']) test(`identity ${unavailable} prese
 
 for (const stage of [1, 2, 3]) test(`identity outage at delivery check ${stage} never sends or loses the source and recovery uses the original subscription`, async t => {
   let calls = 0, failAt = 0; const delivered = [];
-  const f = await fixture(t, { service: { currentSession: async () => {
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => {
+    if (options?.localOnly) return true;
     if (++calls === failAt) throw Object.assign(new Error('synthetic verification failure'), { retryable: true, status: 503 });
     return true;
   } }, send: async request => { if (!await request.authorize()) return { statusCode: 401 }; delivered.push(request.endpoint); return { statusCode: 201 }; } });
@@ -348,7 +393,7 @@ for (const stage of [1, 2]) test(`registration identity check ${stage} becoming 
 
 test('repeated pre-send identity outages preserve the provider retry budget and original expiry', async t => {
   let calls = 0, unavailable = false; const delivered = [];
-  const f = await fixture(t, { service: { currentSession: async () => ++calls % 3 === 0 && unavailable ? null : true }, send: async request => {
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => options?.localOnly || (++calls % 3 === 0 && unavailable ? null : true) }, send: async request => {
     if (!await request.authorize()) return { statusCode: 401 }; delivered.push(request.endpoint); return { statusCode: 201 };
   } });
   await f.register(); f.advance(1); f.add('retry-identity'); const expires = new Date(Date.parse(f.time) + 3600000).toISOString();
@@ -365,7 +410,7 @@ test('repeated pre-send identity outages preserve the provider retry budget and 
 
 for (const stage of [1, 2, 3]) test(`explicit invalid identity at delivery check ${stage} still disables the subscription`, async t => {
   let calls = 0, invalidAt = 0; const delivered = [];
-  const f = await fixture(t, { service: { currentSession: async () => ++calls !== invalidAt }, send: async request => {
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => options?.localOnly || ++calls !== invalidAt }, send: async request => {
     if (!await request.authorize()) return { statusCode: 401 }; delivered.push(request.endpoint); return { statusCode: 201 };
   } });
   await f.register(); f.add('revoked-source'); calls = 0; invalidAt = stage; await f.service.tick();
@@ -376,7 +421,7 @@ for (const stage of [1, 2, 3]) test(`explicit invalid identity at delivery check
 for (const stage of [1, 2, 3]) for (const result of [true, false]) test(`stopping while identity check ${stage} is awaiting ${result} preserves subscription data`, async t => {
   let calls = 0, pauseAt = 0, release, entered, delivered = 0;
   const waiting = new Promise(resolve => { release = resolve; }), began = new Promise(resolve => { entered = resolve; });
-  const f = await fixture(t, { service: { currentSession: async () => { if (++calls === pauseAt) { entered(); return waiting; } return true; } }, send: async request => {
+  const f = await fixture(t, { service: { currentSession: async (id, hash, options) => { if (options?.localOnly) return true; if (++calls === pauseAt) { entered(); return waiting; } return true; } }, send: async request => {
     if (!await request.authorize()) return { statusCode: 401 }; delivered++; return { statusCode: 201 };
   } });
   await f.register(); f.add('shutdown-work'); const before = f.db.prepare('SELECT * FROM web_push_subscriptions').get();

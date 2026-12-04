@@ -119,9 +119,11 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
   const controllers = new Map();
   let stopped = false, running = null, again = false;
   const unavailable = () => Object.assign(fail(503, '기기 알림의 로그인 상태를 알 수 없어요. 잠시 뒤 다시 해 주세요.'), { code: 'PUSH_IDENTITY_UNAVAILABLE' });
-  const live = async (userId, sessionHash) => {
+  // { localOnly: true } asks the host to answer from its own records and never the identity service: false means the login
+  // has already ended here. Each delivery pass asks that way first, and only to switch such a device off.
+  const live = async (userId, sessionHash, options) => {
     if (stopped) return null;
-    try { const value = await currentSession(userId, sessionHash); return stopped ? null : value === true || value === false ? value : null; }
+    try { const value = await (options ? currentSession(userId, sessionHash, options) : currentSession(userId, sessionHash)); return stopped ? null : value === true || value === false ? value : null; }
     catch { return null; }
   };
   const requireLive = async (userId, sessionHash) => {
@@ -223,14 +225,21 @@ export function createWebPushService({ db, enabled = false, publicKey = null, pr
   }
   async function deliver(subscription) {
     if (!usable(subscription) || stopped) return;
-    // Look for work before asking whether the login is still valid (2026-12-04). A switched-on device with nothing to send
-    // no longer costs a central SYNK ID check every 30 seconds. Everything that can lead to a send still passes the two
-    // identity checks below and the sender's own authorization.
+    // Look for work before asking the identity service (2026-12-04): a switched-on device with nothing to send no longer
+    // costs a central SYNK ID check every 30 seconds. This server's own records come first, so a login that has ended here
+    // (signed out, expired, account switched off) switches its device off before its sources are read, as before. One
+    // revoked only at the identity service is switched off by the first pass with work, before anything is queued or sent.
+    const local = await live(subscription.user_id, subscription.session_hash, { localOnly: true });
+    if (local !== true || stopped) { if (local === false) disable(subscription.id); return; }
     let sources;
     try { sources = await sourceList(subscription.user_id); } catch { return; }
     if (stopped || !needsPass(subscription, sources, now())) return;
+    // From here on, a pass is what it was: check, read the sources, queue, check again, read again, and the sender's own
+    // authorization.
     const initialSession = await live(subscription.user_id, subscription.session_hash);
     if (initialSession !== true || stopped) { if (initialSession === false) disable(subscription.id); return; }
+    try { sources = await sourceList(subscription.user_id); } catch { return; }
+    if (stopped) return;
     const at = now(), rows = pendingSources(subscription, sources, at);
     if (!rows.length || stopped) return;
     // Repeat both identity and original source checks after asynchronous work.
