@@ -1,0 +1,106 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>SYNK Workspace 젤리 유리 시안</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="./앱.css">
+<link rel="stylesheet" href="./보기.css">
+</head>
+<body data-bg="yellow" data-mat="clear" data-motion="full">
+<div class="device" id="device">
+<div class="scroller" id="scroller">
+<div class="world" aria-hidden="true"></div>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true" focusable="false">
+  <defs>
+    <!-- 끝낸 일 구슬이 줄에 닿으면 녹아 붙는다 -->
+    <filter id="gooF" x="-10%" y="-60%" width="120%" height="220%" color-interpolation-filters="sRGB">
+      <feGaussianBlur in="SourceGraphic" stdDeviation="4" result="b"/>
+      <feColorMatrix in="b" mode="matrix" values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 22 -9" result="g"/>
+      <feComposite in="SourceGraphic" in2="g" operator="atop"/>
+    </filter>
+  </defs>
+</svg>
+<div class="status" aria-hidden="true"><span id="sbTime">9:41</span><span class="sb"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="currentColor"/><rect x="24" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div>
+<!-- 휴대폰에서 끝낸 일 줄이 위로 올라가면 붙는 작은 머리 줄. 같은 내용이 화면에 이미 있어 읽기 도구에는 숨긴다 -->
+<div class="mini" id="mini" aria-hidden="true"><b id="miniT">사무실</b><p><span>끝낸 일</span><b id="miniN">0</b><small id="miniOf">/ 8</small></p></div>
+
+<!-- 들어오기 전: 목에 거는 사원증(지금 로비 그대로) -->
+<section class="lobby" id="lobby" aria-label="로그인">
+  <header class="lobby-head"><img class="logo" id="lobbyLogo" alt="SYNK"><span>Workspace</span><span class="lobby-chip lg">팀 업무 공간</span></header>
+  <p class="bigword" aria-hidden="true">Workspace</p>
+  <div class="hang" id="hang">
+    <i class="strap l"></i><i class="strap r"></i>
+    <form class="idcard mk" id="idcard" autocomplete="off" novalidate>
+      <span class="clip"></span>
+      <div class="face-login">
+        <p class="eyebrow">회사 계정 로그인</p>
+        <h1>다시 만나 반가워요</h1>
+        <p class="sub">회사 계정으로 대화, 마케팅, 제작 업무를 함께 이어가세요.</p>
+        <label class="field"><span>회사 계정 이메일</span><input id="mail" type="email" placeholder="초대받은 회사 계정 이메일"></label>
+        <label class="field"><span>회사 비밀번호</span><input id="pw" type="password" placeholder="회사 비밀번호를 입력해 주세요"></label>
+        <button class="jb" type="submit" id="enter">로그인</button>
+        <p class="help">로그인이 막혔나요? 회사 관리자에게 초대를 다시 요청해 주세요.</p>
+      </div>
+      <div class="face-badge" aria-hidden="true">
+        <div class="b-head"><img id="badgeLogo" alt=""><span>STAFF</span></div>
+        <div class="b-main"><span class="b-face" id="bFace">유</span><div><p class="b-name" id="bName">유호</p><p class="b-role" id="bRole"></p></div></div>
+        <div class="b-foot"><span class="stamp" id="stamp">출근 <b id="stampTime">09:12</b></span><span>SYNK WORKSPACE</span></div>
+      </div>
+    </form>
+  </div>
+</section>
+
+<!-- 들어온 뒤 -->
+<div class="app" id="app" hidden>
+  <nav class="dock lg" id="dock" aria-label="메뉴"></nav>
+  <main class="stage" id="stage">
+    <section class="screen home" id="home" data-screen="home" aria-label="사무실">
+      <div class="top-m"><img class="logo" id="mLogo" alt="SYNK"><button class="me" type="button" data-pop="me" aria-label="내 사원증"><span class="clip"></span><i>유</i><span>유호</span></button></div>
+      <div class="home-left">
+        <p class="clock" id="clock" aria-live="off"></p>
+        <p class="when"><span id="today"></span><span id="clockin"></span></p>
+        <h1 class="greet" id="greet"></h1>
+        <p class="lede" id="lede"></p>
+        <button class="room-all wb sm" type="button" id="shelfAll" hidden>모든 카드 보기</button>
+        <div class="meter" id="meter">
+          <p><span>오늘 끝낸 일</span><b id="doneN">0</b><small id="doneOf">/ 8</small></p>
+          <div class="track groove"><div class="goo" id="goo"></div></div>
+        </div>
+      </div>
+      <div class="deck" id="deck" aria-label="오늘 일 카드">
+        <div class="deck-empty mk" id="deckEmpty"><div class="de-tx"><h3>오늘 카드를 다 넘겼어요</h3><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p><ul class="tally" id="tally"></ul><button class="wb sm" type="button" data-undo>마지막 일 되돌리기</button></div></div>
+      </div>
+      <div class="shelf" id="shelf" aria-label="방별로 보기">
+        <div class="shelf-in"><div class="plank lg" aria-hidden="true"></div><div class="rooms" id="rooms"></div></div>
+      </div>
+    </section>
+    <section class="screen people" id="people" data-screen="people" aria-label="사람">
+      <header class="p-head">
+        <div><h1>사람</h1><p id="pSub"></p></div>
+        <button class="jb" type="button" id="invite">동료 초대</button>
+      </header>
+      <div class="p-tools">
+        <div class="seg groove" id="pSeg" role="tablist" aria-label="회사"></div>
+        <label class="search groove"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></svg><input id="pFind" type="search" placeholder="이름이나 맡은 일로 찾기" aria-label="사람 찾기"></label>
+        <div class="seg groove sm view" id="pView" role="tablist" aria-label="보기"></div>
+      </div>
+      <div class="wall" id="wall"><div class="plist" id="plist"></div></div>
+      <aside class="sheet mk" id="sheet" aria-label="업무 정보"></aside>
+    </section>
+    <section class="screen soon" id="soon" data-screen="soon"><div class="mk"><h1 id="soonT"></h1><p id="soonP"></p><button class="jb" type="button" data-tab="home">사무실로 돌아가기</button></div></section>
+  </main>
+  <div class="scrim" id="scrim" aria-hidden="true"></div>
+  <div class="tab-edge" aria-hidden="true"></div>
+  <nav class="tabbar lg" id="tabbar" aria-label="메뉴"></nav>
+</div>
+</div>
+<div class="island" id="island" role="status" aria-live="polite"></div>
+<div class="pop mk" id="pop" hidden></div>
+</div>
+<script src="./자료.js"></script>
+<script src="./앱.js"></script>
+<script src="./보기.js"></script>
+</body>
+</html>

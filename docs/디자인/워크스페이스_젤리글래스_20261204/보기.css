@@ -1,0 +1,58 @@
+/* 시안 보기 막대(2026-12-04). 제품 화면이 아니라 시안을 보여 주는 틀이다. 앱.html?demo=1이나 짓기.cjs가 만든 배포본에서만 켜진다.
+   위쪽 어두운 막대 한 줄: PC와 휴대폰 틀, 처음부터, 지금 화면과 비교, 참고한 시안, 바탕과 질감, 움직임 줄이기, 소리. */
+.demo{position:fixed;z-index:200;left:0;right:0;top:0;height:52px;display:flex;align-items:center;gap:6px;padding:0 max(12px,env(safe-area-inset-right,0px)) 0 max(12px,env(safe-area-inset-left,0px));
+  background:#121212;color:#F3F1EC;font:600 13px/1 var(--sans);overflow-x:auto;overflow-y:hidden;scrollbar-width:none;white-space:nowrap}
+.demo::-webkit-scrollbar{display:none}
+.demo .brand{display:flex;align-items:baseline;gap:8px;margin-right:10px;padding-left:4px}
+.demo .brand b{font:700 14px/1 var(--num);letter-spacing:-.01em}
+.demo .brand span{font-weight:500;color:rgba(243,241,236,.56)}
+.demo .gap{flex:1 0 8px}
+.demo .rule{flex:none;width:1px;height:22px;margin:0 6px;background:rgba(255,255,255,.12)}
+.dbtn{flex:none;display:inline-flex;align-items:center;gap:7px;height:34px;padding:0 13px;border-radius:999px;color:rgba(243,241,236,.86);transition:background .2s,color .2s}
+.dbtn:hover{background:rgba(255,255,255,.08);color:#fff}
+.dbtn svg{width:16px;height:16px}
+.dbtn[aria-pressed="true"]{background:#F3F1EC;color:#141414}
+.dbtn.hi{background:#FED027;color:#141414}
+.dbtn.hi:hover{background:#FFDB4D}
+.dbtn b{font:600 12px/1 var(--num);opacity:.6}
+.dseg{flex:none;display:inline-flex;gap:2px;padding:3px;border-radius:999px;background:rgba(255,255,255,.07)}
+.dseg .dbtn{height:28px;padding:0 11px;font-size:12.5px}
+.demo .lbl{flex:none;margin:0 4px 0 6px;font-weight:500;color:rgba(243,241,236,.5)}
+.demo :focus-visible{outline:2px solid #FED027;outline-offset:2px;border-radius:999px}
+@media (max-width:1180px){.demo .brand span{display:none}}
+@media (max-width:980px){.demo .brand,.demo .lbl{display:none}}
+
+/* 휴대폰 틀: 앱이 390 × 844 틀 안으로 들어가 휴대폰 배치로 바뀐다. 화면이 낮으면 틀째 줄인다 */
+body.ws-framed{background:#E7E1D3}
+body.ws-framed[data-bg="night"]{background:#0C0C0C}
+body.ws-framed .device{inset:auto;left:50%;top:calc(var(--demo-h,0px) + var(--fy,24px));width:390px;height:844px;border-radius:54px;
+  transform:translateX(-50%) scale(var(--fs,1));transform-origin:50% 0;box-shadow:0 0 0 11px #0E0E0E,0 0 0 12.5px #3B3B3B,0 60px 100px -36px rgba(0,0,0,.5)}
+
+/* 지금 라이브 화면: 같은 자리 위에 덮어 번갈아 본다 */
+.was{position:absolute;z-index:95;inset:0;background:#F6F2E6;overflow:hidden}
+.was img{width:100%;height:100%;object-fit:cover;object-position:top center}
+.was p{position:absolute;inset:auto 0 0 0;margin:0;padding:40px 24px;text-align:center;font:500 15px/1.6 var(--sans);color:#555}
+.was .was-tag{position:absolute;left:50%;top:14px;transform:translateX(-50%);display:inline-flex;align-items:center;gap:8px;height:34px;padding:0 14px;border-radius:999px;
+  font:700 13px/1 var(--sans);color:#FED027;background:rgba(18,18,18,.9);box-shadow:0 10px 24px -10px rgba(0,0,0,.5)}
+body.ws-framed .was .was-tag{top:58px}
+
+/* 참고한 시안: 오른쪽에서 나오는 판. 원본 움직임을 열 장면으로 잘라 붙인 띠와 가져온 것, 시안에서 보기 */
+.refs{position:fixed;z-index:190;top:var(--demo-h,52px);right:0;bottom:0;width:min(460px,100vw);overflow:auto;overscroll-behavior:contain;padding:22px 22px 40px;
+  background:#171717;color:#F3F1EC;box-shadow:-30px 0 60px -30px rgba(0,0,0,.6);transform:translateX(0);transition:transform .45s var(--ease-big)}
+.refs[hidden]{display:block!important;transform:translateX(105%);visibility:hidden;transition:transform .35s var(--ease-ui),visibility 0s .35s}
+.refs header{display:flex;align-items:flex-start;justify-content:space-between;gap:16px}
+.refs h2{margin:0;font:300 26px/1.25 var(--serif);letter-spacing:-.02em}
+.refs .intro{margin:10px 0 18px;font:400 14px/1.65 var(--sans);color:rgba(243,241,236,.66)}
+.refs .x{flex:none;width:36px;height:36px;border-radius:50%;display:grid;place-items:center;color:#F3F1EC;background:rgba(255,255,255,.08)}
+.refs .x:hover{background:rgba(255,255,255,.14)}
+.refs .x svg{width:16px;height:16px}
+.ref{padding:18px 0;border-top:1px solid rgba(255,255,255,.08)}
+.ref img{width:100%;height:auto;border-radius:12px;background:#222;margin-bottom:14px}
+.ref h3{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap;margin:0;font:700 15px/1.3 var(--num);letter-spacing:-.01em}
+.ref h3 span{font:500 13px/1 var(--sans);color:rgba(243,241,236,.5)}
+.ref dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 12px;margin:12px 0 0;font:400 14px/1.6 var(--sans)}
+.ref dt{color:rgba(243,241,236,.5);font-weight:600}
+.ref dd{margin:0;color:rgba(243,241,236,.9)}
+.ref .row{display:flex;gap:8px;margin-top:14px}
+.ref .row a{color:rgba(243,241,236,.7);text-decoration:none}
+.ref .row a:hover{color:#fff;background:rgba(255,255,255,.08)}
