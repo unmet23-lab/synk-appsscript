@@ -23,7 +23,7 @@ if (-not $python) { throw 'pythonw.exe not found.' }
 foreach ($f in @($launcher, $script)) {
     if (-not (Test-Path -LiteralPath $f -PathType Leaf)) { throw "Missing file in the operations copy: $f" }
 }
-$arguments = '-X utf8 -B "{0}" "{1}"' -f $launcher, $script
+$arguments = '-X utf8 -B "{0}" --한도 540 "{1}"' -f $launcher, $script
 if (-not $Apply) {
     Write-Output "Preview: $name every 60 minutes"
     Write-Output "  $python $arguments"
