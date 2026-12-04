@@ -53,7 +53,7 @@ node 내장 모듈만 쓴다(서버에 npm 꾸러미가 없다). 시험은 `node
 {
   "workspaceUrl": "https://workspace.synk.im",
   "sections": ["contest", "content", "info", "benchmark"],
-  "gpt": { "accounts": ["bake1"] },
+  "gpt": { "accounts": ["bake1", "bake2", "bake3"] },
   "grok": { "maxTurns": 40 },
   "muse": { "accounts": ["muse1"], "model": "muse-spark-1.3" },
   "gws": { "bin": "/opt/synk-google-workspace-cli/0.22.5-musl/bin/gws" },
