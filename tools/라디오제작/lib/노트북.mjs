@@ -260,7 +260,7 @@ const exactly = (s) => '^' + String(s).replace(/[.*+?^$()|[\]{}\\]/g, '\\$&') + 
 const SUBMIT = String.raw`
 await openPage('https://notebook.google.com/');
 // 1) 새 노트북
-const create = await find({ sel: 'button[aria-label="노트북 만들기"]' }) || await waitFind({ sel: 'button, [role="button"]', text: '노트북 만들기|새로 만들기|Create new' }, '「노트북 만들기」', 30000);
+const create = await find({ sel: 'button[aria-label="새 노트북"], button[aria-label="노트북 만들기"]' }) || await waitFind({ sel: 'button, [role="button"]', text: '새 노트북|노트북 만들기|새로 만들기|Create new' }, '「새 노트북」', 30000);
 await cdpClick(create);
 const NOTEBOOK = /\/notebook\/[0-9a-f-]{20,}(?:[/?#]|$)/i; // 만드는 동안 잠깐 뜨는 /notebook/creating은 아직 주소가 아니다
 for (let i = 0; !NOTEBOOK.test(await page.url()); i += 1) { if (i >= 120) throw new Error('새 노트북 주소로 넘어가지 않았습니다.'); await sleep(500); }

@@ -2715,7 +2715,7 @@ test('NB1: ego 스크립트는 없는 도우미를 쓰지 않고, 문법이 맞�
     assert.match(script, /mouseMoved[\s\S]*mousePressed[\s\S]*mouseReleased/);
   }
   assert.match(s.submit, /https:\/\/notebook\.google\.com\//);
-  for (const part of ['button[aria-label="노트북 만들기"]', 'button[aria-label="출처 추가"], button[aria-label="Add sources"]', 'waitForFileChooser', 'setFiles(J.sources)', 'section.source-panel', '[data-artifact-type="1"]', "HTMLTextAreaElement.prototype, 'value'", '^(?:지금 생성|Generate)$', "not: '나중에|later'", '이모티콘']) assert.ok(s.submit.includes(part), part);
+  for (const part of ['button[aria-label="새 노트북"], button[aria-label="노트북 만들기"]', 'button[aria-label="출처 추가"], button[aria-label="Add sources"]', 'waitForFileChooser', 'setFiles(J.sources)', 'section.source-panel', '[data-artifact-type="1"]', "HTMLTextAreaElement.prototype, 'value'", '^(?:지금 생성|Generate)$', "not: '나중에|later'", '이모티콘']) assert.ok(s.submit.includes(part), part);
   for (const part of ['studio-panel, section.studio-panel', 'button[aria-label="재생"], button[aria-label="Play"]', 'button[aria-label="더보기"], button[aria-label="More"]', '오류가 발생', 'offsetParent !== null']) assert.ok(s.check.includes(part), part);
   for (const part of ["'Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: J.downloadDir, eventsEnabled: true }", "pick: 'last'", '.mat-mdc-menu-item, [role="menuitem"]', '다운로드|download']) assert.ok(s.download.includes(part), part);
 });
