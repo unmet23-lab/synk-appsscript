@@ -440,12 +440,13 @@ export function 남은잠금치우기(p, id) {
 
 // ---------- 얇은 리포 ----------
 
-// 글과 코드는 모두 받고, 크기만 큰 그림 · 소리 · 영상 · 글꼴은 뺀다. 앱 폴더(experiences)의 작은 그림은 시험이 읽으므로 남긴다.
+// 글과 코드는 모두 받고, 크기만 큰 그림 · 소리 · 영상 · 글꼴은 뺀다. 앱 폴더(experiences)의 작은 그림과 PATH 공개 시험이 복사하는 브랜드 폰트는 남긴다.
 export const SPARSE = Object.freeze([
   '/*',
   '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', '!/output/',
   ...['png', 'jpg', 'jpeg', 'webp', 'avif', 'gif', 'mp4', 'webm', 'mov', 'mp3', 'wav', 'm4a', 'pdf', 'ttf', 'otf', 'woff', 'woff2', 'onnx', 'psd', 'zip']
     .flatMap((e) => [`!/docs/**/*.${e}`]),
+  '/docs/브랜드_폰트/**',
   '!/experiences/path-vr/models/',
 ]);
 
