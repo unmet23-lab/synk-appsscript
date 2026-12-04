@@ -1,4 +1,4 @@
-// 아르곤 웹 — Gemini 웹 「카본」 · 사고 수준 하위 메뉴의 가장 높은 단계(11-11 「전부 카본(max)」, 그 전은 「4 Argon」 높음) 새 대화에 파일(사진 · 글 · 영상)을 올리고 지시문을 보내 답을 파일로 받는 ego 페이지 스크립트.
+// 아르곤 웹 — Gemini 웹 「카본」 · 사고 수준 하위 메뉴의 가장 높은 단계(11-11 「전부 카본(max)」, 그 전은 「4 Argon」 높음. 맹검이 사라진 뒤 한 번 다시 보낼 때만 JOB.수준 「보통」 — 12-05) 새 대화에 파일(사진 · 글 · 영상)을 올리고 지시문을 보내 답을 파일로 받는 ego 페이지 스크립트.
 // 부르는 쪽이 tools/아르곤웹.js 페이지글()로 globalThis.JOB과 판단 함수(글정규화 · 대화견주기 · 표시풀까 …, 시험은 그쪽)를 앞에 붙여
 // `ego-browser nodejs` 표준 입력으로 돌린다(한글 경로는 -e import가 안 된다):
 //   tools/아르곤웹.js(사진 · 지시문 검수 — 공용 차례를 잡고 부른다) · tools/오마주.js 아르곤(원본 영상 첫 분석).
@@ -456,8 +456,26 @@ const 첫화면 = async () => {
   return s;
 };
 
+// 접힌 사이드바 펴기 — 11-30부터 첫 화면의 사이드바가 접힌 채 뜨고(「사이드바 열기」 aria-expanded=false, side-navigation-v2), 접혀 있으면
+// 대화 링크가 하나도 그려지지 않는다. 그 뒤 읽기 23번이 모두 링크 0개로 끝나 보냄 표시를 풀지 못했다(12-05 실측 — 펴자 같은 꼴
+// /u/N/app/<번호> 링크 28개). 링크가 없을 때만 그 단추를 한 번 누른다(대화를 열거나 보내지 않는다). 펴면 단추의 aria-expanded가 없어진다.
+const 사이드바펴기 = async () => {
+  const 접힘 = await page.evaluate(() => {
+    document.querySelectorAll('[data-synk="sidenav"]').forEach((e) => e.removeAttribute("data-synk"));
+    const b = [...document.querySelectorAll("button, [role=button]")]
+      .find((x) => /^(사이드바 열기|Open sidebar|Main menu|기본 메뉴)$/i.test((x.getAttribute("aria-label") || "").trim()) && x.getAttribute("aria-expanded") === "false");
+    if (b) b.setAttribute("data-synk", "sidenav");
+    return !!b;
+  }).catch(() => false);
+  if (!접힘) return false;
+  await page.click('loc=css:[data-synk="sidenav"]', { timeout: 15000, label: "open sidebar" }).catch(() => {});
+  log({ step: "sidebar-open" });
+  return true;
+};
+
 // 사이드바의 대화 링크 — 호스트가 gemini.google.com이고 경로가 정확히 /u/<u>/app/<번호>인 것만, 위(최근)부터 깊이까지.
 // 글자에 대화 번호가 들어 있기만 보면 계정 메뉴의 「로그아웃 옵션」 링크(continue에 지금 주소)를 집는다(10-25). 덜 떴으면 목록을 내려 더 불러온다.
+// 1.5초 뒤에도 링크가 없으면 접힌 사이드바를 한 번 편다(위 사이드바펴기, 12-05).
 const 사이드바링크 = async (깊이) => {
   const 읽어 = () => page.evaluate((n) => {
     const re = new RegExp(`^/u/${n}/app/([0-9a-f]+)$`);
@@ -473,7 +491,13 @@ const 사이드바링크 = async (깊이) => {
     return 목록;
   }, u).catch(() => []);
   let links = [];
-  for (let i = 0; i < 20; i++) { links = await 읽어(); if (links.length >= 깊이 || (links.length && i >= 3)) break; await page.waitForTimeout(1500); }
+  let 폄 = false;
+  for (let i = 0; i < 20; i++) {
+    links = await 읽어();
+    if (links.length >= 깊이 || (links.length && i >= 3)) break;
+    if (!links.length && !폄 && i >= 1) 폄 = await 사이드바펴기();
+    await page.waitForTimeout(1500);
+  }
   for (let k = 0; k < 3 && links.length && links.length < 깊이; k++) {
     const 내림 = await page.evaluate(() => {
       const a = [...document.querySelectorAll('a[href*="/app/"]')].pop();
@@ -680,7 +704,8 @@ if (mode === "읽기") {
   };
   // 모드 고르기(11-11 유호님 「제미나이 관련한 검수나 이미지 생성 · 딥리서치 전부 카본(max)」) — 모델 「카본」 + 사고 수준 하위 메뉴의 가장 높은 단계.
   // 단계 이름은 판마다 바뀌어 와서(낮음 · 보통 · 높음 ↔ 최저가 · 보통 · 최고가) 하위 메뉴를 열어 읽은 항목에 순위를 매겨 가장 높은 것을 누르고,
-  // 모드 칸에 「카본」과 그 단계 이름이 있는지로 대조한다(카본인가 · 수준순위 · 가장높은수준 · 카본모드맞나 — tools/아르곤웹.js 판단 함수, 시험은 그쪽).
+  // 모드 칸에 「카본」과 그 단계 이름이 있는지로 대조한다(카본인가 · 수준순위 · 가장높은수준 · 고를수준 · 카본모드맞나 — tools/아르곤웹.js 판단 함수, 시험은 그쪽).
+  // JOB.수준이 「보통」이면(보낸 글이 사라져 한 번 다시 보내는 맹검, 12-05 유호님 「그렇게 해」) 가장 높은 단계 대신 「보통」을 고른다 — 못 찾으면 보내지 않고 멈춘다.
   // 「확인」도 보내기 없이 여기까지 해 본다 — 로그인 · 메뉴가 바뀐 뒤 고를 수 있는지 먼저 가린다.
   let 고른수준 = null; // { 글, 순위, 차례 } — 이번 탭에서 하위 메뉴를 열어 읽은 가장 높은 단계
   const OK = (m) => 카본모드맞나(m, 고른수준 && 고른수준.글);
@@ -711,11 +736,11 @@ if (mode === "읽기") {
         await page.click('loc=css:[data-synk="think"]', { timeout: 15000, label: "open thinking submenu" });
         await page.waitForTimeout(1300);
         const 글들 = await 단계글들();
-        const 높은 = 가장높은수준(글들);
-        log({ step: "levels", 단계: 글들.filter((g) => 수준순위(g) >= 0).map((g) => g.split(/\r?\n/)[0].trim()), 고름: 높은 ? 높은.글 : null });
-        if (높은) {
-          고른수준 = 높은;
-          if (await 단계표시(높은.글)) { await page.click('loc=css:[data-synk="lvl"]', { timeout: 15000, label: "choose top thinking level" }); await page.waitForTimeout(1300); }
+        const 고를 = 고를수준(글들, JOB.수준);
+        log({ step: "levels", 단계: 글들.filter((g) => 수준순위(g) >= 0).map((g) => g.split(/\r?\n/)[0].trim()), 고름: 고를 ? 고를.글 : null, ...(JOB.수준 ? { 바람: JOB.수준 } : {}) });
+        if (고를) {
+          고른수준 = 고를;
+          if (await 단계표시(고를.글)) { await page.click('loc=css:[data-synk="lvl"]', { timeout: 15000, label: JOB.수준 === "보통" ? "choose thinking level 보통" : "choose top thinking level" }); await page.waitForTimeout(1300); }
         }
       }
       await page.keyboard.press("Escape").catch(() => {});
@@ -724,7 +749,7 @@ if (mode === "읽기") {
     await openTools();
   };
   await chooseCarbon();
-  if (!OK(s.mode)) await fail(`모드가 카본 · 사고 수준 가장 높은 단계(${고른수준 ? 고른수준.글 : "하위 메뉴에서 단계를 못 읽음"})가 아님: ${s.mode}`);
+  if (!OK(s.mode)) await fail(`모드가 카본 · 사고 수준 ${JOB.수준 === "보통" ? "「보통」" : "가장 높은 단계"}(${고른수준 ? 고른수준.글 : "하위 메뉴에서 단계를 못 읽음"})가 아님: ${s.mode}`);
   log({ step: "mode", mode: s.mode, level: 고른수준.글, rank: 고른수준.순위 });
   if (mode === "확인") {
     // 넣은 「.」만 지우고 닫는다 — 보내기 · 올리기 없음

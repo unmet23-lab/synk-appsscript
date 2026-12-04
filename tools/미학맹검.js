@@ -574,13 +574,18 @@ function 막힘읽기(답파일, 출력꼬리 = '', 작업이름 = '') {
 /* ── 부르기 ─────────────────────────────────────────────────────────── */
 
 /** 아르곤웹 보내기 → (답 없는 작업만) 읽기. 출력은 그대로 흘리며 꼬리를 남긴다.
- *  11-12부터 --여러줄 — 공용 차례의 모든 줄 가운데 먼저 비는 줄로 보낸다. 읽기는 아르곤웹이 보냄 표시의 줄로만 선다. */
-async function 아르곤부르기(작업들) {
+ *  11-12부터 --여러줄 — 공용 차례의 모든 줄 가운데 먼저 비는 줄로 보낸다. 읽기는 아르곤웹이 보냄 표시의 줄로만 선다.
+ *  12-05 유호님 「그렇게 해」 — 보낸 글이 사라진 묶음(보냄 표시가 남았는데 대화 주소가 없다)은 아르곤웹이 표시를 풀 수 있는 때(보낸 지 풀기기다림 20분)를
+ *  1분 넘겨 기다렸다가 보내기를 한 번 더 부른다. 아르곤웹이 사이드바까지 보고 「안 보내짐」으로 옮긴 뒤 작업 파일의 「사라지면: 보통」대로 사고 수준
+ *  「보통」으로 한 번 다시 보낸다(사이드바에서 대화를 찾으면 그 답을 읽고 다시 보내지 않는다). 11-30부터 카본 높음은 300초 안에 대화를 못 만들면
+ *  사라진다(현장노트 gemini_사진 「사라짐」 절 12-05 덧붙임). 끼움은 시험용 — { 한번(명령), 쉬기(ms), 지금() }. */
+async function 아르곤부르기(작업들, 끼움 = {}) {
   const 아르곤 = path.join(뿌리, 'tools', '아르곤웹.js');
   // 답이 있나는 아르곤웹과 같은 잣대로 — 앞 판이 Gemini 오류 · 거절 문구를 답으로 써 둔 묶음도 다시 보낸다(11-13 Fable 설계 검토 ③)
   const { 답있음 } = require('./아르곤웹.js');
+  const { 표시읽기, 보낸때, 풀기기다림 } = require('./아르곤웹.js');
   let 꼬리 = '';
-  const 한번 = (명령) => new Promise((resolve) => {
+  const 한번 = 끼움.한번 || ((명령) => new Promise((resolve) => {
     const 남은 = 작업들.filter(w => !답있음(w.답)).map(w => w.작업);
     if (!남은.length) return resolve(0);
     const c = spawn(process.execPath, [아르곤, 명령, ...남은, '--여러줄'], { cwd: 뿌리, stdio: ['inherit', 'pipe', 'pipe'] });
@@ -589,9 +594,18 @@ async function 아르곤부르기(작업들) {
     c.stderr.on('data', 흘림(process.stderr));
     c.on('error', (e) => { 꼬리 += `\n${e.message}`; resolve(1); });
     c.on('close', (code) => resolve(code ?? 1));
-  });
+  }));
   await 한번('보내기');
   if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
+  const 사라진때 = 작업들.filter(w => !답있음(w.답)).map(w => 표시읽기(w.답)).filter(p => p && !p.대화).map(보낸때).filter(Number.isFinite);
+  if (사라진때.length) {
+    // 표시를 풀 수 있는 때까지 — 보낸 때가 이상해도 25분을 넘겨 기다리지 않는다
+    const 기다림 = Math.min(Math.max(...사라진때) + 풀기기다림 + 60_000 - (끼움.지금 || Date.now)(), 풀기기다림 + 5 * 60_000);
+    console.log(`  보낸 글이 사라진 묶음 ${사라진때.length}개 — ${기다림 > 0 ? `${Math.ceil(기다림 / 60_000)}분 기다렸다가 ` : ''}사고 수준 「보통」으로 한 번 더 보낸다(12-05)`);
+    if (기다림 > 0) await (끼움.쉬기 || ((ms) => new Promise(r => setTimeout(r, ms))))(기다림);
+    await 한번('보내기');
+    if (작업들.some(w => !답있음(w.답))) await 한번('읽기');
+  }
   return 꼬리;
 }
 
@@ -895,7 +909,8 @@ async function main(argv, 손 = {}) {
     const 지시파일 = path.join(폴더, `지시_${꼬리}.md`); fs.writeFileSync(지시파일, 지시);
     const 답 = path.join(폴더, o.눈 === '아르곤' ? `답_${꼬리}.md` : `${o.눈}_답_${꼬리}.md`);
     const 작업 = path.join(폴더, `작업_${꼬리}.json`);
-    fs.writeFileSync(작업, JSON.stringify({ files: [...이.map(h => h.보낸파일), 기준파일], promptFile: path.basename(지시파일), out: path.basename(답) }, null, 1));
+    // 사라지면: 보통 — 보낸 글이 사라진 뒤 한 번 다시 보낼 때만 사고 수준 「보통」(12-05 유호님 「그렇게 해」, 아르곤웹 작업 파일)
+    fs.writeFileSync(작업, JSON.stringify({ files: [...이.map(h => h.보낸파일), 기준파일], promptFile: path.basename(지시파일), out: path.basename(답), 사라지면: '보통' }, null, 1));
     return { k: k + 1, 번호들: 묶음, 이, 지시, 작업, 답, 꼬리 };
   });
   fs.writeFileSync(path.join(폴더, '화면.json'), JSON.stringify(화면들.map(({ 번호, 컷, 파일, 설명, 종류, 지문, 격자 }) => ({ 번호, 컷, 파일, 설명, 종류, 지문, 격자 })), null, 1));
@@ -1085,4 +1100,4 @@ if (require.main === module) { main(process.argv.slice(2)).then((c) => { process
 
 module.exports = { 화면맹검, 기준읽기, 통과읽기, 모음읽기, 매체가르기, 기준글, 인자, 묶음나누기, 지시문, 답모으기, 끝코드, 결과글, 한대화, 저장소경로,
   띠간격, 띠프레임, 띠이름, 대조필터, 띠화면만들기, 이어받기, 같은컷, 지난기록읽기, 줄꺼짐, 막힘읽기, 채점, 적중요약, 적중시험, GPT글, opus질문, 묶음이름, main, 지시문한도,
-  지난정리, 영상재기, 영상바뀜, 순간모자람 };
+  지난정리, 영상재기, 영상바뀜, 순간모자람, 아르곤부르기 };

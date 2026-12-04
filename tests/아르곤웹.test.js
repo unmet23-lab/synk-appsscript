@@ -317,6 +317,46 @@ test('페이지 스크립트 — 사이드바 찾기: 대화 링크는 정확한
   assert.match(s, /const promptHead = norm\(prompt\)\.slice\(0, 40\);/, '표시의 지시문앞은 그대로 정규화 앞 40자');
 });
 
+test('페이지 스크립트 — 사이드바 찾기(12-05): 첫 화면 사이드바가 접혀 대화 링크가 없으면 「사이드바 열기」를 한 번 눌러 펴고 읽는다 · 링크가 있거나 이미 펴져 있으면 누르지 않는다', async () => {
+  const s = 페이지();
+  const AsyncFunction = (async () => {}).constructor;
+  // 접힌 판: 「사이드바 열기」 aria-expanded=false, 링크 없음 → 누르면 aria-expanded가 없어지고 /u/2/app/<번호> 링크가 뜬다(12-05 실측 꼴)
+  const 화면 = ({ 접힘 = true, 링크처음 = false, 단추펼침 = 'false' } = {}) => {
+    const 화 = { 접힘, 누름: [], 표시: null };
+    const 대화 = ['abc1', 'abc2', 'abc3'].map((id) => ({ getAttribute: (k) => (k === 'href' ? `/u/2/app/${id}` : null), innerText: `대화 ${id}` }));
+    const 다른 = [{ getAttribute: (k) => (k === 'href' ? 'https://accounts.google.com/SignOutOptions?continue=https://gemini.google.com/u/2/app/abc9' : null), innerText: '로그아웃 옵션' }];
+    const doc = {
+      querySelectorAll: (q) => {
+        if (q === 'a[href]') return [...다른, ...(링크처음 || !화.접힘 ? 대화 : [])];
+        if (q === 'button, [role=button]') return [{ getAttribute: (k) => ({ 'aria-label': '사이드바 열기', 'aria-expanded': 화.접힘 ? 단추펼침 : null })[k] ?? null, setAttribute: (k, v) => { 화.표시 = v; } }];
+        return [];
+      },
+    };
+    const page = {
+      evaluate: async (fn, arg) => new Function('document', 'location', 'arg', `return (${fn.toString()})(arg);`)(doc, { href: 'https://gemini.google.com/u/2/app', pathname: '/u/2/app' }, arg),
+      waitForTimeout: async () => {},
+      click: async (sel) => { 화.누름.push(sel); if (sel.includes('data-synk="sidenav"') && 화.표시 === 'sidenav') 화.접힘 = false; },
+    };
+    return { 화, page };
+  };
+  const 읽기 = async (판) => {
+    const 단계 = [];
+    const 함수 = new AsyncFunction('page', 'u', 'log', `${덩이(s, 'const 사이드바펴기 = async () => {')}\n${덩이(s, 'const 사이드바링크 = async (깊이) => {')}\nreturn await 사이드바링크(15);`);
+    const links = await 함수(판.page, 2, (x) => 단계.push(x.step));
+    return { links, 단계 };
+  };
+  const 접힌 = 화면();
+  const 가 = await 읽기(접힌);
+  assert.deepEqual(가.links.map((l) => l.path), ['/u/2/app/abc1', '/u/2/app/abc2', '/u/2/app/abc3'], '펴고 나서 같은 계정 대화만 읽는다(로그아웃 옵션 링크는 빼고)');
+  assert.deepEqual([접힌.화.누름.length, 가.단계], [1, ['sidebar-open']], '한 번만 누르고 단계에 남긴다');
+  const 열린 = 화면({ 링크처음: true });
+  assert.equal((await 읽기(열린)).links.length, 3);
+  assert.equal(열린.화.누름.length, 0, '링크가 이미 있으면 누르지 않는다');
+  const 빈 = 화면({ 단추펼침: null });
+  assert.deepEqual((await 읽기(빈)).links, []);
+  assert.equal(빈.화.누름.length, 0, '이미 펴진 사이드바(aria-expanded 없음)에 대화가 없으면 누르지 않는다');
+});
+
 // ── 보낸 대화 알아보기 · 표시 풀기 판단(페이지 스크립트에 그대로 들어가는 함수) ──
 
 // 미학맹검 꼴 — 긴 틀 + 화면 목록 + 답 꼴. 묶음끼리는 화면 목록만 다르다(11-07 · 11-08 「크리에이티브 디렉터의 시각 디자인 평가」)
@@ -1601,7 +1641,8 @@ const 카본화면 = ({ 모델 = 'Argon', 단계 = '높음', 단계들 = ['낮�
   };
   return { 화, page };
 };
-const 확인돌리기 = async (화면) => {
+// 덧은 JOB에 더할 칸(12-05 수준 — 확인 부름에는 페이지글이 수준을 안 붙이니 첫 줄의 JOB에 직접 더한다)
+const 확인돌리기 = async (화면, 덧 = null) => {
   const dir = 임시();
   const job = { 이름: '계정 확인', files: [], prompt: '', out: path.join(dir, '확인.md'), shots: dir, space: 웹.기본공간, head: '계정 확인', answerMin: 1 };
   const steps = [];
@@ -1612,7 +1653,9 @@ const 확인돌리기 = async (화면) => {
   try {
     const AsyncFunction = (async () => {}).constructor;
     let 오류 = null;
-    try { await new AsyncFunction(웹.페이지글(job, 1, '확인', 'acct'))(); } catch (e) { 오류 = e; }
+    let 글 = 웹.페이지글(job, 1, '확인', 'acct');
+    if (덧) 글 = 글.replace(/^globalThis\.JOB = (.*);$/m, (m, j) => `globalThis.JOB = ${JSON.stringify({ ...JSON.parse(j), ...덧 })};`);
+    try { await new AsyncFunction(글)(); } catch (e) { 오류 = e; }
     return { steps, 오류 };
   } finally {
     globalThis.taskSpace = old.taskSpace; globalThis.listTaskSpaces = old.listTaskSpaces; globalThis.JOB = old.JOB; console.log = old.log;
@@ -1639,6 +1682,23 @@ test('페이지 스크립트(카본 고르기) — max가 없는 판은 그 판�
   assert.equal(오류, null, 오류 && 오류.message);
   assert.deepEqual([steps.find((x) => x.step === 'mode').level, steps.find((x) => x.step === 'mode').rank], ['높음', 2]);
   assert.ok(!화면.화.누름.some((s) => s.includes('data-synk="carbon"')), '이미 카본이면 모델 항목을 누르지 않는다');
+});
+
+test('페이지 스크립트(카본 고르기 12-05) — JOB.수준이 「보통」이면 가장 높은 단계 대신 보통을 고르고, 하위 메뉴에 보통이 없으면 높은 단계로 물러서지 않고 멈춘다', async () => {
+  const 화면 = 카본화면();
+  const { steps, 오류 } = await 확인돌리기(화면, { 수준: '보통' });
+  assert.equal(오류, null, 오류 && 오류.message);
+  const 모드 = steps.find((x) => x.step === 'mode');
+  assert.deepEqual([모드.level, 모드.rank], ['보통', 1]);
+  assert.match(모드.mode, /현재 카본 보통 모드/);
+  assert.deepEqual([steps.find((x) => x.step === 'levels').고름, steps.find((x) => x.step === 'levels').바람], ['보통', '보통']);
+  const 없음 = 카본화면({ 단계들: ['낮음', '높음\n매우 철저함', 'Max\n가장 깊게'] });
+  const 막힘 = await 확인돌리기(없음, { 수준: '보통' });
+  assert.ok(막힘.오류, '멈춘다');
+  assert.match(막힘.오류.message, /모드가 카본 · 사고 수준 「보통」\(하위 메뉴에서 단계를 못 읽음\)가 아님/);
+  assert.notEqual(없음.화.단계, 'Max', '가장 높은 단계를 누르지 않는다');
+  const 그냥 = await 확인돌리기(카본화면());
+  assert.equal(그냥.steps.find((x) => x.step === 'levels').바람, undefined, '수준이 없으면 예전 그대로(가장 높은 단계)');
 });
 
 test('페이지 스크립트(카본 고르기) — 모드 칸에 고른 단계가 안 보이면 맞다고 하지 않고 멈춘다(보내지 않음)', async () => {
@@ -1776,7 +1836,7 @@ let s = '';
 process.stdin.on('data', (d) => { s += d; });
 process.stdin.on('end', () => {
   const J = JSON.parse(s.split('\\n')[0].replace(/^globalThis\\.JOB = /, '').replace(/;$/, ''));
-  fs.appendFileSync(path.join(process.env.FAKE_DIR, 'ego부름.log'), JSON.stringify({ 어느, mode: J.mode, u: J.u, account: J.account, space: J.space, profile: J.profile, 줄: J.줄 || null, out: path.basename(J.out) }) + '\\n');
+  fs.appendFileSync(path.join(process.env.FAKE_DIR, 'ego부름.log'), JSON.stringify({ 어느, mode: J.mode, u: J.u, account: J.account, space: J.space, profile: J.profile, 줄: J.줄 || null, out: path.basename(J.out), 수준: J.수준 || null }) + '\\n');
   if (process.env.FAKE_NO_CONNECT === 어느) { console.error('Error: Failed to connect to ego_cli bootstrap'); process.exit(1); }
   // 읽기가 보낸 지 20분 지난 표시를 사이드바까지 보고 옮김(안 보내짐) — 한 번만
   if (process.env.FAKE_UNSENT_ONCE === J.account && J.mode === '읽기' && !fs.existsSync(path.join(process.env.FAKE_DIR, 'unsent-once'))) {
@@ -2098,6 +2158,47 @@ test('안 보내짐 뒤 다시 보내기(11-13) — 보내기 부름에서 옛 �
     assert.deepEqual(본.ego().map((x) => x.mode), ['읽기'], '읽기만 시킨 부름은 다시 보내지 않는다');
     assert.ok(!fs.existsSync(j.out));
   }, { 환경: { FAKE_UNSENT_ONCE: '77yuhbs' } });
+});
+
+test('사라지면 보통(12-05 유호님 「그렇게 해」) — 작업 「사라지면: 보통」은 안 보내짐 뒤 한 번 다시 보낼 때만 사고 수준 「보통」, 처음 보내기 · Gemini 오류 뒤 · 표시 없는 작업은 그대로', async () => {
+  // 판단 함수 — 「보통」은 순위 1인 첫 항목, 없으면 null(높은 단계로 물러서지 않는다), 바람이 없으면 가장 높은 단계
+  assert.deepEqual(웹.고를수준(['낮음\nFast', '보통\n균형 잡힌 깊이', '높음\n매우 철저함'], '보통'), { 글: '보통', 순위: 1, 차례: 1 });
+  assert.deepEqual(웹.고를수준(['낮음', '보통', '높음']), { 글: '높음', 순위: 2, 차례: 2 });
+  assert.equal(웹.고를수준(['낮음', '높음', 'Max'], '보통'), null);
+  const 판단 = new Function(`${웹.판단머리()}\nreturn { 고를수준 };`)();
+  assert.deepEqual(판단.고를수준(['낮음', '보통'], '보통'), { 글: '보통', 순위: 1, 차례: 1 }, '페이지 스크립트에 소스째 붙는다');
+  // 작업 파일 — 「보통」만 받는다
+  const d = 임시();
+  const 맹 = 웹.작업만들기({ files: [], prompt: '질문', out: '답.md', 사라지면: '보통' }, d, '맹');
+  assert.equal(맹.사라지면, '보통');
+  assert.deepEqual(웹.작업문제(맹), []);
+  assert.equal(웹.작업만들기({ files: [], prompt: '질문', out: '답.md' }, d, '그냥').사라지면, undefined);
+  assert.match(웹.작업문제(웹.작업만들기({ files: [], prompt: '질문', out: '답.md', 사라지면: '낮음' }, d, '틀림')).join('\n'), /「사라지면」은 「보통」만 쓴다/);
+  // JOB — 보내기에만, 「보통」일 때만 붙는다
+  const JOB = (job, mode) => JSON.parse(웹.페이지글(job, 1, mode, 'acct').split('\n')[0].replace(/^globalThis\.JOB = /, '').replace(/;$/, ''));
+  assert.equal(JOB({ ...맹, 수준: '보통' }, '보내기').수준, '보통');
+  assert.equal(JOB({ ...맹, 수준: '보통' }, '읽기').수준, undefined);
+  assert.equal(JOB(맹, '보내기').수준, undefined, '작업 파일의 「사라지면」만으로는 처음 보내기가 보통이 되지 않는다');
+  // 돌리기 — 표시가 남은 맹검 작업이 안 보내짐이면 보통으로 한 번 다시 보낸다
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = { ...줄작업(dir, 1), 사라지면: '보통' };
+    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 시각: '2026-12-05 01:00:00', 공간: 웹.기본공간, 계정: 2, 계정이름: '77yuhbs', 줄: 'gemini-a' }));
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'unsent-normal' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.수준]), [['읽기', null], ['보내기', '보통']]);
+    assert.match(찍힘.join('\n'), /작업1: 안 보내짐 — \d+초 쉬고 한 번 다시 보낸다\(사고 수준 「보통」\)/);
+    assert.ok(fs.existsSync(j.out));
+  }, { 환경: { FAKE_UNSENT_ONCE: '77yuhbs' } });
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = 줄작업(dir, 1);
+    fs.writeFileSync(웹.표시경로(j.out), JSON.stringify({ 시각: '2026-12-05 01:00:00', 공간: 웹.기본공간, 계정: 2, 계정이름: '77yuhbs', 줄: 'gemini-a' }));
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'unsent-plain' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.수준]), [['읽기', null], ['보내기', null]], '「사라지면」이 없는 작업은 예전 그대로 가장 높은 단계');
+  }, { 환경: { FAKE_UNSENT_ONCE: '77yuhbs' } });
+  await 여러줄시험(async (dir, 찍힘, 본) => {
+    const j = { ...줄작업(dir, 1), 사라지면: '보통' };
+    assert.equal(await 웹.돌리기([j], { _: [], 파일: [], 이름: 'error-normal' }, '보내기'), 0, 찍힘.join('\n'));
+    assert.deepEqual(본.ego().map((x) => [x.mode, x.수준]), [['보내기', null], ['보내기', null]], 'Gemini 오류(대화는 생겼다) 뒤 다시 보내기는 그대로');
+  }, { 환경: { FAKE_GEMINI_ERROR_OUTS: '답1.md' } });
 });
 
 test('사라짐이 두 번 이어지면 묶음을 멈춘다(11-13) — 사라진 건은 표시를 둔 「보냄」(1분 뒤 다시 읽기 안 함), 남은 건은 「안 함」, 줄은 끄지 않는다 · 사이에 받으면 다시 센다', async () => {
