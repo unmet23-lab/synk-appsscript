@@ -11,6 +11,8 @@
  *   14일 넘게 손대지 않은 C 드라이브 작업 사본이 있으면 1줄로 알린다(지우지 않는다).
  * - 12-02: 워크플로우 계기판 스냅샷을 워크스페이스에 하루 한 번 올린다(tools/워크플로우계기판.js syncToWorkspace).
  *   결과는 반환 요약의 workflowBoardSync에만 남기고, 실패해도 점검과 알림을 막지 않는다.
+ * - 12-04: 끝 보고 없이 멈췄거나 시작하지 못한 Claude 앱 예약 작업을 지난 하루치 한 줄로 싣는다(tools/예약멈춤.js --json).
+ *   10분마다 보던 감시 예약이 12-02에 꺼진 뒤로 아무도 보지 않았다(유호님 12-04 「웅」).
  *
  *   node tools/아침점검.js                실제 점검 + 백업 1회 되살리기 + 문제 시 무음 텔레그램
  *   node tools/아침점검.js --마른실행     되살리기·텔레그램 발송·상태 저장 없이 결과만 출력
@@ -224,6 +226,64 @@ function 본문만들기(항목들, 되살림) {
     줄들.push(`그 밖에 ${항목들.length - 8}건 더 있어요.`);
   }
   return 줄들.join('\n');
+}
+
+/**
+ * Claude 앱 예약 작업의 지난 30시간 회차(tools/예약멈춤.js --json)를 따로 띄워 읽는다(12-04). 앱 기록을 읽는 데
+ * 바쁜 PC에서 2분 넘게 걸려(12-04 오전 140초) 상한에서 끊는다. 끊기거나 결과를 못 읽으면 { 상태: '모름', 이유 }.
+ */
+function 앱예약읽기({ 상한ms = 300_000, 띄우기 = spawnSync } = {}) {
+  const r = 띄우기(process.execPath, [path.join(__dirname, '예약멈춤.js'), '--json'],
+    { encoding: 'utf8', windowsHide: true, timeout: 상한ms, maxBuffer: 64 * 1024 * 1024 });
+  if (r.error) {
+    return { 상태: '모름', 이유: r.error.code === 'ETIMEDOUT' ? `${Math.round(상한ms / 60_000)}분 안에 앱 기록을 다 읽지 못함` : clean(r.error.message || r.error, 120) };
+  }
+  try {
+    const 값 = JSON.parse(r.stdout);
+    if (typeof 값?.상태 === 'string' && Array.isArray(값.회차들)) return 값;
+  } catch { /* 아래에서 모름으로 돌려준다 */ }
+  return { 상태: '모름', 이유: clean(r.stderr || `결과를 읽지 못함(종료 ${r.status})`, 120) };
+}
+
+/**
+ * 26시간 전부터 2시간 전 사이에 예정됐거나 시작한 회차 가운데 알릴 것 — 매일 같은 시각에 돌면 하루씩 겹치지도 비지도 않는다.
+ * 작업·날짜마다 하나만, 그날 다시 돌려 잘 끝난 것은 빼는 규칙은 예약멈춤.js 알림계획을 그대로 쓴다. 창 밖에서 멈춘 회차는 알리지 않을
+ * 종류로 바꿔 넣고, 하루 한 번만 보므로 9분 이어 보기는 마친 것(확실)으로 둔다.
+ */
+function 앱예약고르기(지금, 지금ms) {
+  const { 알림계획, 알릴종류 } = require('./예약멈춤.js');
+  const 회차들 = 지금.회차들.map((x) => {
+    if (!알릴종류.has(x.판정.종류)) return x;
+    const 기준 = x.예정 ?? x.시작;
+    const 창안 = 기준 >= 지금ms - 26 * 3600_000 && 기준 < 지금ms - 2 * 3600_000;
+    return { ...x, 판정: { ...x.판정, ...(창안 ? { 확실: true } : { 종류: '창 밖' }) } };
+  });
+  return 알림계획(null, { ...지금, 회차들 }, 지금ms).새것들;
+}
+
+/** 앱 예약 상태를 아침 점검 한 줄로. 알릴 것이 없으면 null. 못 읽었으면 감시가 조용히 멈추지 않게 그것도 한 줄로 알린다. */
+function 앱예약이벤트(지금, 지금ms) {
+  if (지금?.상태 !== '읽음') {
+    return {
+      id: 'app-task-watch', kind: 'app_tasks', needs_attention: true, notify: true,
+      title: 'Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요', detail: clean(지금?.이유 || '까닭을 모름', 200),
+    };
+  }
+  const 항목들 = 앱예약고르기(지금, 지금ms);
+  if (!항목들.length) return null;
+  const 이름 = (x) => String(x.제목 || '이름 없는 작업').replace(/^【[^】]*】\s*/, '').split(' — ')[0];
+  const 때 = (x) => new Date((x.예정 ?? x.시작) + 지금.오프셋분 * 60_000).toISOString().slice(5, 16).replace('T', ' ');
+  const 보기 = 항목들.slice(0, 3).map((x) => `${이름(x)}(${때(x)} 회차) ${x.판정.종류}`).join(', ');
+  const 멈춘것 = 항목들.filter((x) => x.판정.종류 !== '시작 안 함');
+  const 안내 = [
+    멈춘것.length ? `멈춘 것은 /이어서로 다시 깨울 수 있어요${멈춘것.some((x) => x.판정.한도) ? '(한도로 끊긴 것은 풀린 뒤에)' : ''}` : '',
+    멈춘것.length < 항목들.length ? '시작하지 못한 회차는 앱 예약 작업의 「지금 실행」으로 돌릴 수 있어요' : '',
+  ].filter(Boolean).join('. ');
+  return {
+    id: 'app-task-stalls', kind: 'app_tasks', needs_attention: true, notify: true,
+    title: `Claude 앱 예약 작업 ${항목들.length}건이 멈췄거나 시작하지 못한 것 같아요(지난 하루)`,
+    detail: `${보기}${항목들.length > 3 ? ` 말고도 ${항목들.length - 3}건` : ''}. ${안내}.`,
+  };
 }
 
 /**
@@ -516,6 +576,17 @@ async function 실행(옵션 = {}) {
     }
   } catch { /* 사본 점검 실패가 아침 점검을 막지 않게 한다 */ }
 
+  // Claude 앱 예약 작업 멈춤 (건강하면 0건, 12-04). 시험에서는 함수를 넘겼을 때만 본다(이 PC의 실제 앱 기록을 읽지 않게).
+  if (옵션.skipAppTaskCheck !== true && (옵션.appTaskCheck || !process.env.NODE_TEST_CONTEXT)) {
+    let 이벤트;
+    try {
+      이벤트 = 앱예약이벤트(옵션.appTaskCheck ? await 옵션.appTaskCheck({ 지금: now }) : 앱예약읽기(), now.getTime());
+    } catch (error) {
+      이벤트 = 앱예약이벤트({ 상태: '모름', 이유: error.message }); // 아침 점검은 막지 않되, 감시가 조용히 멈추지도 않게 한다
+    }
+    if (이벤트) 수집이벤트.push(이벤트);
+  }
+
   // 허깅페이스 PRO 매일 자동 운영 (건강하면 0건). 시험에서는 함수나 폴더를 넘겼을 때만 본다(이 PC의 실제 상태를 읽지 않게).
   if (옵션.skipHfCheck !== true && (옵션.hfHealthCheck || 옵션.hfStateDir || !process.env.NODE_TEST_CONTEXT)) {
     try {
@@ -630,7 +701,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검, 앱예약읽기 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);

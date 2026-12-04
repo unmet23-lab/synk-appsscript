@@ -545,6 +545,115 @@ test('1-d: 계기판 동기화가 예외를 던지거나 끝나지 않아도 아
   }
 });
 
+// 예약멈춤.js --json의 회차 하나(아침 점검이 쓰는 칸만). 때는 KST
+function 앱회차(작업, 때, 종류, { 제목 = `【매일】 ${작업}`, 세션 = null, 한도 } = {}) {
+  const 예정 = Date.parse(`${때}+09:00`);
+  return {
+    작업, 제목, 예정, 시작: 세션 ? 예정 + 60_000 : null, 세션, 열쇠: `${작업}|${때.slice(0, 10)}`, 회차열쇠: `${작업}|${예정}`,
+    판정: { 종류, 확실: false, ...(한도 ? { 한도: true } : {}) },
+  };
+}
+const 앱상태 = (...회차들) => ({ 상태: '읽음', 오프셋분: 540, 회차들 });
+
+// 임시장환경의 지금은 12-01 09:00 KST라 11-30 07:00부터 12-01 07:00 앞까지를 본다
+async function 앱예약시험(상태) {
+  const 환경 = 임시장환경();
+  try {
+    const sent = [];
+    const appTaskCheck = typeof 상태 === 'function' ? 상태 : async () => 상태;
+    const r = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, appTaskCheck });
+    return { r, sent };
+  } finally {
+    환경.지우기();
+  }
+}
+
+test('앱 예약: 지난 하루에 멈추거나 시작하지 못한 회차가 있으면 무음 알림에 한 줄 싣고, 없으면 조용하며, 못 읽었으면 그것을 알린다(12-04)', async () => {
+  const 조용 = await 앱예약시험(앱상태(앱회차('잘됨', '2026-11-30T12:00:00', '끝남', { 세션: 's0' })));
+  assert.equal(조용.r.status, 'ok');
+  assert.equal(조용.sent.length, 0);
+
+  const 멈춤 = await 앱예약시험(앱상태(
+    앱회차('고른기획', '2026-11-30T15:10:00', '멈춤', { 제목: '【매일 07:10·15:10】 yuhobuilds 고른 기획 제작', 세션: 's1', 한도: true }),
+    앱회차('공모감시', '2026-12-01T00:17:00', '시작 안 함', { 제목: '【3시간마다】 공모 멈춤 감시' }),
+    앱회차('자료확인', '2026-11-30T16:30:00', '보고 없음', { 제목: '【매일 04:30·16:30】 PATH 자료 확인 — 원문 대조 · 딥리서치 …', 세션: 's2' }),
+    앱회차('넷째', '2026-12-01T05:00:00', '멈춤', { 세션: 's3' }),
+  ));
+  assert.equal(멈춤.r.status, 'sent');
+  assert.deepEqual(멈춤.r.attentionIds, ['app-task-stalls']);
+  assert.equal(멈춤.sent[0].opts.silent, true);
+  const 글 = 멈춤.sent[0].text;
+  assert.match(글, /- Claude 앱 예약 작업 4건이 멈췄거나 시작하지 못한 것 같아요\(지난 하루\)/);
+  assert.match(글, /yuhobuilds 고른 기획 제작\(11-30 15:10 회차\) 멈춤, 공모 멈춤 감시\(12-01 00:17 회차\) 시작 안 함, PATH 자료 확인\(11-30 16:30 회차\) 보고 없음 말고도 1건/);
+  assert.match(글, /\/이어서로 다시 깨울 수 있어요\(한도로 끊긴 것은 풀린 뒤에\)/);
+  assert.match(글, /「지금 실행」/);
+  assert.doesNotMatch(글, /넷째|node tools/);
+
+  const 시작만 = await 앱예약시험(앱상태(앱회차('혼자', '2026-12-01T04:00:00', '시작 안 함')));
+  assert.doesNotMatch(시작만.sent[0].text, /이어서/);
+
+  const 모름 = await 앱예약시험({ 상태: '모름', 이유: '5분 안에 앱 기록을 다 읽지 못함', 회차들: [] });
+  assert.deepEqual(모름.r.attentionIds, ['app-task-watch']);
+  assert.match(모름.sent[0].text, /Claude 앱 예약 작업이 멈췄는지 확인하지 못했어요\n {2}5분 안에 앱 기록을 다 읽지 못함/);
+});
+
+test('앱 예약: 26시간 전~2시간 전 회차에서 작업·날짜마다 하나씩 고르고, 그날 다시 돌려 끝난 것은 뺀다', async () => {
+  const { sent } = await 앱예약시험(앱상태(
+    앱회차('창밖', '2026-11-30T06:59:00', '시작 안 함'), // 어제 아침 점검이 실었다
+    앱회차('앞뒤', '2026-11-30T06:30:00', '멈춤', { 세션: 's1' }),
+    앱회차('앞뒤', '2026-11-30T12:00:00', '멈춤', { 세션: 's2' }), // 같은 날 창 밖에서 멈춘 회차가 창 안 회차를 가리지 않는다
+    앱회차('멈춘것', '2026-11-30T07:00:00', '멈춤', { 세션: 's3' }),
+    앱회차('멈춘것', '2026-11-30T15:00:00', '멈춤', { 세션: 's4' }), // 같은 작업·같은 날 둘째
+    앱회차('건너뜀', '2026-11-30T21:17:00', '시작 안 함'),
+    앱회차('건너뜀', '2026-11-30T23:00:00', '끝남', { 세션: 's5' }), // 그날 돈 회차가 있다
+    앱회차('다시돌림', '2026-12-01T06:00:00', '보고 없음', { 세션: 's6' }),
+    앱회차('다시돌림', '2026-12-01T08:00:00', '끝남', { 세션: 's7' }), // 2시간 안이어도 다시 돌려 끝난 것은 안다
+    앱회차('늦음', '2026-12-01T07:00:00', '시작 안 함'), // 2시간 안 — 내일 아침 점검이 싣는다
+  ));
+  assert.match(sent[0].text, /작업 2건이/);
+  assert.match(sent[0].text, /앞뒤\(11-30 12:00 회차\) 멈춤, 멈춘것\(11-30 07:00 회차\) 멈춤\. /);
+});
+
+test('앱 예약: 확인이 예외를 던지면 아침 점검은 끝까지 돌고 못 본 것을 알리며, 주입이 없는 시험 실행과 끄기 옵션에서는 이 PC의 앱 기록을 읽지 않는다', async () => {
+  const 깨짐 = await 앱예약시험(async () => { throw new Error('망가짐'); });
+  assert.equal(깨짐.r.status, 'sent');
+  assert.deepEqual(깨짐.r.attentionIds, ['app-task-watch']);
+  assert.match(깨짐.sent[0].text, /확인하지 못했어요\n {2}망가짐/);
+
+  const 환경 = 임시장환경();
+  try {
+    const sent = [];
+    let 불림 = 0;
+    const 주입없음 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true });
+    const 끔 = await 아침점검.실행({ ...계기판공통(환경, sent), skipWorkflowBoardSync: true, skipAppTaskCheck: true,
+      appTaskCheck: async () => { 불림 += 1; return { 상태: '모름', 이유: '불리면 안 됨' }; } });
+    assert.equal(주입없음.status, 'ok');
+    assert.equal(끔.status, 'ok');
+    assert.equal(불림, 0);
+    assert.equal(sent.length, 0);
+  } finally {
+    환경.지우기();
+  }
+});
+
+test('앱 예약: 실제 예약멈춤.js --json을 띄워 읽고, 상한을 넘기거나 결과가 깨지면 「모름」과 까닭을 준다', () => {
+  const 빈폴더 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-앱예약-'));
+  try {
+    const 실제 = 아침점검.앱예약읽기({ 띄우기: (명령, 인자, 설정) =>
+      spawnSync(명령, 인자, { ...설정, env: { ...process.env, SYNK_CLAUDE_SESSIONS: path.join(빈폴더, '없음') } }) });
+    assert.deepEqual(실제, { 상태: '모름', 이유: '앱 세션 기록 폴더(claude-code-sessions)를 못 찾았다', 회차들: [] });
+  } finally {
+    fs.rmSync(빈폴더, { recursive: true, force: true });
+  }
+
+  const 답 = (결과, 덧 = {}) => 아침점검.앱예약읽기({ ...덧, 띄우기: () => 결과 });
+  assert.deepEqual(답({ status: 1, stdout: '{"상태":"읽음","회차들":[]}', stderr: '' }), { 상태: '읽음', 회차들: [] }, '알릴 것이 있으면 종료 1이다');
+  assert.deepEqual(답({ error: Object.assign(new Error('spawnSync node ETIMEDOUT'), { code: 'ETIMEDOUT' }) }, { 상한ms: 240_000 }),
+    { 상태: '모름', 이유: '4분 안에 앱 기록을 다 읽지 못함' });
+  assert.deepEqual(답({ status: 1, stdout: '{"반쪽"', stderr: '앱 기록 폴더 없음' }), { 상태: '모름', 이유: '앱 기록 폴더 없음' });
+  assert.deepEqual(답({ status: 3, stdout: '', stderr: '' }), { 상태: '모름', 이유: '결과를 읽지 못함(종료 3)' });
+});
+
 async function 허깅페이스시험(파일들, 확인) {
   const 환경 = 임시장환경();
   try {
