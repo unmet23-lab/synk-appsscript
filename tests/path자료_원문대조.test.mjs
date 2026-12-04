@@ -174,9 +174,11 @@ test('확정 — 같음과 판단 항목만 그날로 고치고, 출처 기준�
   const 지금 = Date.parse('2026-12-05T05:40:00+09:00');
   // 법무부를 쓰는 항목 가운데 하나만 판단 → 그 항목 확인일은 오르고, 출처 기준은 미룬다
   fs.writeFileSync(판단파일, JSON.stringify({ 항목: { [mojItems[0]]: { 닻: ['1,600만원'] }, work24: { 제목: '고용24' } } }));
+  // 복사해 온 실제 자료의 확인일이 시험 날짜(12-05)와 같을 수 있으니, 날짜 글자 대신 파일이 그대로인지 본다(2026-12-05 자료 회차)
+  const 앞글 = fs.readFileSync(path.join(뿌리, 'experiences/path-app/content.mjs'), 'utf8');
   const 앞 = await 확정({ 판단: 판단파일, 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: false });
   assert.equal(앞.미리보기, true);
-  assert.equal(fs.readFileSync(path.join(뿌리, 'experiences/path-app/content.mjs'), 'utf8').includes("checkedAt: '2026-12-05'"), false, '미리 보기는 쓰지 않는다');
+  assert.equal(fs.readFileSync(path.join(뿌리, 'experiences/path-app/content.mjs'), 'utf8'), 앞글, '미리 보기는 쓰지 않는다');
   const r = await 확정({ 판단: 판단파일, 장부파일 }, { 장부: 장, 받은, 뿌리폴더: 뿌리, 지금, 쓰기: true });
   assert.deepEqual(r.확정, [mojItems[0], 'work24'].sort());
   assert.ok(r.미룬출처.includes(moj), '쓰는 항목이 다 확정되지 않은 출처는 기준을 올리지 않는다');
