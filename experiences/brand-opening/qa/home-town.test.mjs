@@ -125,6 +125,20 @@ test('places show progress, the next lesson is the one coral place, and a finish
  assert.equal(pins.home.state,'door');assert.match(pins.home.label,/우리 집 들어가기/);
 });
 
+test('a record that could not be read shows names only: no counts, no coral place, never undefined',async t=>{
+ // 첫 세우기가 실패하면 셸은 마친 수가 없는 팩 목록(빈 요약)에 「읽지 못함」을 단다. 앞 요약이 남은 주인도 읽지 못하면 수와 「지금」을 다시 켜지 않는다.
+ const ids=['greetings','cafe','store','directions','transit','plans'];
+ const empty={status:{phase:'unreadable'},nextLesson:null,packs:ids.map(id=>({id}))};
+ const kept={status:{phase:'unreadable'},nextLesson:{packId:'store',label:'계산대 앞 세 마디'},packs:ids.map((id,n)=>({id,completed:n===1?2:0,total:n===1?7:3}))};
+ for(const progress of [empty,kept]){
+  const page=await townPage(t,{width:1280,height:800,layout:'landscape',progress});
+  const pins=await page.evaluate(()=>[...document.querySelectorAll('.town-pin')].filter(b=>b.dataset.townPlace!=='home').map(b=>({place:b.dataset.townPlace,state:b.dataset.state,label:b.getAttribute('aria-label'),count:b.querySelector('.town-pin-count').textContent})));
+  assert.equal(pins.length,6);
+  for(const pin of pins){assert.equal(pin.state,'idle',pin.place);assert.equal(pin.count,'',pin.place);assert.doesNotMatch(pin.label,/undefined|지금 할 차례/,pin.place);}
+  if(progress===empty)for(const pin of pins)assert.doesNotMatch(pin.label,/레슨/,`${pin.place}: 수를 모르면 레슨 수를 말하지 않는다`);
+ }
+});
+
 test('tapping a place or its building opens it once, closes the first-visit hint for good, and nothing opens while inactive',async t=>{
  const page=await townPage(t,{width:390,height:844});
  assert.equal(await page.locator('.town-hint').isVisible(),true);

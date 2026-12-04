@@ -158,19 +158,21 @@ export function createHomeTown({container,asset,onPlace=()=>{},obstacle=null,hea
  }
  function render(){
   const packs=new Map((progress?.packs||[]).map(p=>[p.id,p]));
-  const loading=!progress||progress.status?.phase==='loading';
+  // 진도를 아직 읽지 못한 동안(불러오는 중 · 읽지 못함)은 레슨 수와 「지금」 없이 이름만 보인다. 읽지 못한 요약은 마친 수가 없는 팩 목록이거나
+ // 앞 요약이라, 튜터 카드가 막힌 동안 수를 다시 켜지 않는다. 수는 마친 수와 전체 수가 숫자인 팩만 말한다.
+ const loading=!progress||progress.status?.phase==='loading'||progress.status?.phase==='unreadable';
   const nowPack=loading?null:progress?.nextLesson?.packId||null;
   for(const place of TOWN_PLACES){
    const button=buttons.get(place.id),count=button.querySelector('.town-pin-count');
    button.dataset.nowLabel=t('town.nowBadge');
    if(!place.pack){button.dataset.state='door';count.textContent='';button.setAttribute('aria-label',t('town.enter',{place:t(`town.place.${place.id}`),note:t('town.homeNote')}));continue;}
-   const p=packs.get(place.pack),done=p&&p.total>0&&p.completed>=p.total;
-   const state=loading?'idle':nowPack===place.pack?'now':done?'done':p?.completed?'doing':'new';
+   const p=packs.get(place.pack),counted=Number.isFinite(p?.completed)&&Number.isFinite(p?.total),done=counted&&p.total>0&&p.completed>=p.total;
+   const state=loading?'idle':nowPack===place.pack?'now':done?'done':counted&&p.completed?'doing':'new';
    button.dataset.state=state;
-   count.textContent=loading||!p||done?'':`${p.completed}/${p.total}`;
+   count.textContent=loading||!counted||done?'':`${p.completed}/${p.total}`;
    if(done)count.innerHTML=CHECK;
    const next=state==='now'?progress?.nextLesson?.label||progress?.nextLesson?.title||'':'';
-   button.setAttribute('aria-label',[t(`town.place.${place.id}`),state==='now'?t('town.nowTurn'):'',next,p?t('town.lessons',{done:p.completed,total:p.total}):'',done?t('town.allDone'):''].filter(Boolean).join(' · '));
+   button.setAttribute('aria-label',[t(`town.place.${place.id}`),state==='now'?t('town.nowTurn'):'',next,counted?t('town.lessons',{done:p.completed,total:p.total}):'',done?t('town.allDone'):''].filter(Boolean).join(' · '));
    if(next)button.title=t('town.nowTitle',{next});else button.removeAttribute('title');
   }
  }
