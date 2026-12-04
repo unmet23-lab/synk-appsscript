@@ -154,29 +154,63 @@ function windowsTool(...parts) {
   return path.join(systemRoot, 'System32', ...parts);
 }
 
-function execTool(file, args) {
+function execTool(file, args, timeout = 15000) {
   return new Promise((resolve, reject) => {
-    execFile(file, args, { shell: false, windowsHide: true, timeout: 15000, maxBuffer: 1024 * 1024 }, (error, stdout) => {
+    execFile(file, args, { shell: false, windowsHide: true, timeout, maxBuffer: 1024 * 1024 }, (error, stdout) => {
       if (error) reject(error);
       else resolve(String(stdout));
     });
   });
 }
 
+function windowsChildrenScript(pid) {
+  const parentPid = Number(pid);
+  if (!Number.isSafeInteger(parentPid) || parentPid <= 0) throw new Error('Invalid parent PID');
+  // [wmisearcher] is built into .NET; Get-CimInstance first loads CimCmdlets, which can take over
+  // 15 seconds on a cold, busy CI runner. CreationDate stays the raw DMTF string: converting it to a
+  // local DateTime in PowerShell loses the offset and shifts an hour inside the repeated DST hour.
+  return "([wmisearcher]'SELECT ProcessId,CreationDate FROM Win32_Process WHERE ParentProcessId=" + parentPid + "').Get() | " +
+    "ForEach-Object { if ($_.CreationDate) { '{0} {1}' -f $_.ProcessId, $_.CreationDate } }";
+}
+
+const DMTF_LINE = /^(\d+)\s+(\d{4})(\d{2})(\d{2})(\d{2})(\d{2})(\d{2})\.(\d{6})([+-])(\d{3})$/;
+
+// "YYYYMMDDHHMMSS.ffffff±mmm" (offset in minutes east of UTC) -> UTC microseconds, or null if invalid.
+function dmtfToUtcMicros(parts) {
+  const [year, month, day, hour, minute, second] = parts.slice(0, 6).map(Number);
+  const micros = Number(parts[6]);
+  const sign = parts[7] === '-' ? -1 : 1;
+  const offsetMin = Number(parts[8]);
+  if (offsetMin > 840) return null;
+  const baseUtcMs = Date.UTC(year, month - 1, day, hour, minute, second);
+  const d = new Date(baseUtcMs);
+  if (d.getUTCFullYear() !== year || d.getUTCMonth() !== month - 1 || d.getUTCDate() !== day ||
+    d.getUTCHours() !== hour || d.getUTCMinutes() !== minute || d.getUTCSeconds() !== second) return null;
+  const utcMs = baseUtcMs - sign * offsetMin * 60_000;
+  return BigInt(utcMs) * 1000n + BigInt(micros);
+}
+
+// Lines are "<pid> <DMTF CreationDate>"; only processes created at or after sinceMs count.
+function parseWindowsChildren(output, sinceMs) {
+  if (!Number.isFinite(sinceMs)) throw new Error('Invalid sinceMs');
+  const sinceUs = BigInt(Math.floor(sinceMs)) * 1000n;
+  const children = [];
+  for (const line of String(output).split(/\r?\n/)) {
+    const match = DMTF_LINE.exec(line.trim());
+    if (!match) continue;
+    const createdUs = dmtfToUtcMicros(match.slice(2));
+    if (createdUs !== null && createdUs >= sinceUs) children.push(Number(match[1]));
+  }
+  return children;
+}
+
 // Windows keeps an orphan's ParentProcessId after its parent exits, but taskkill /T cannot walk from a
 // PID that no longer exists. The creation time guards against an unrelated process that reused the PID.
 async function windowsChildren(pid, sinceMs) {
-  const script = "Get-CimInstance Win32_Process -Filter 'ParentProcessId=" + Number(pid) + "' | " +
-    "ForEach-Object { if ($_.CreationDate) { '{0} {1}' -f $_.ProcessId, $_.CreationDate.ToUniversalTime().ToFileTimeUtc() } }";
+  const script = windowsChildrenScript(pid);
   const output = await execTool(windowsTool('WindowsPowerShell', 'v1.0', 'powershell.exe'),
-    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script]);
-  const since = (BigInt(Math.floor(sinceMs)) + 11644473600000n) * 10000n;
-  const children = [];
-  for (const line of output.split(/\r?\n/)) {
-    const match = /^(\d+) (\d+)$/.exec(line.trim());
-    if (match && BigInt(match[2]) >= since) children.push(Number(match[1]));
-  }
-  return children;
+    ['-NoLogo', '-NoProfile', '-NonInteractive', '-Command', script], 45000);
+  return parseWindowsChildren(output, sinceMs);
 }
 
 async function taskkillTree(pids) {
@@ -271,4 +305,7 @@ function runCommand(command, options, signalRemainingGroup = WINDOWS ? null : pr
   });
 }
 
-module.exports = { installedCommand, isWithin, runCommand, stageEnvironment, stopWindowsDescendants, toolPath };
+module.exports = {
+  installedCommand, isWithin, parseWindowsChildren, runCommand, stageEnvironment, stopWindowsDescendants, toolPath,
+  windowsChildren, windowsChildrenScript,
+};

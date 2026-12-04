@@ -8,7 +8,9 @@ const os = require('node:os');
 const { createHash } = require('node:crypto');
 const { spawnSync } = require('node:child_process');
 const { verifyCleanup } = require('../src/harness-clean-verify.cjs');
-const { installedCommand, runCommand, stopWindowsDescendants } = require('../src/harness-clean-verify-command.cjs');
+const {
+  installedCommand, parseWindowsChildren, runCommand, stopWindowsDescendants, windowsChildren, windowsChildrenScript,
+} = require('../src/harness-clean-verify-command.cjs');
 
 const digest = bytes => createHash('sha256').update(bytes).digest('hex');
 const node = source => ({ file: process.execPath, args: ['-e', source] });
@@ -423,6 +425,64 @@ test('Windows descendant cleanup ignores an already-ended root and reclaims surv
   // A survivor cannot be hidden behind a successful exit status.
   const stubborn = fake([[7], [7], [7]]);
   await assert.rejects(stopWindowsDescendants(42, 1000, stubborn.tools), /survived cleanup: 7/);
+});
+
+test('Windows child listing reads raw DMTF times and keeps only children created at or after the command start', () => {
+  // US Eastern DST end: 01:30 happens twice. -240 is the first (EDT, 05:30Z), -300 the second (EST, 06:30Z).
+  const dst = ['21 20261101013000.000000-240', '22 20261101013000.000000-300'].join('\r\n');
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T05:29:59.000Z')), [21, 22]);
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T05:30:00.000Z')), [21, 22]);
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T05:30:01.000Z')), [22]);
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T06:29:59.000Z')), [22]);
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T06:30:00.000Z')), [22]);
+  assert.deepEqual(parseWindowsChildren(dst, Date.parse('2026-11-01T06:30:01.000Z')), []);
+
+  // Positive offset: 09:00 KST (+540) is 00:00Z.
+  const kst = '31 20261205090000.000000+540';
+  assert.deepEqual(parseWindowsChildren(kst, Date.parse('2026-12-05T00:00:00.000Z')), [31]);
+  assert.deepEqual(parseWindowsChildren(kst, Date.parse('2026-12-05T00:00:00.001Z')), []);
+  assert.deepEqual(parseWindowsChildren('32 20261205093341.123456+540', Date.parse('2026-12-05T00:33:41.123Z')), [32]);
+  assert.deepEqual(parseWindowsChildren('32 20261205093341.123456+540', Date.parse('2026-12-05T00:33:41.124Z')), []);
+
+  // Microsecond boundary: sinceMs is floored to whole milliseconds.
+  const sinceMs = Date.parse('2026-12-05T00:00:00.000Z');
+  const micro = ['41 20261204235959.999999+000', '42 20261205000000.000000+000', '43 20261205000000.000999+000'].join('\n');
+  assert.deepEqual(parseWindowsChildren(micro, sinceMs), [42, 43]);
+  assert.deepEqual(parseWindowsChildren(micro, sinceMs + 0.9), [42, 43]);
+  assert.deepEqual(parseWindowsChildren(micro, sinceMs + 1), []);
+
+  // Impossible dates, out-of-range offsets, CRLF and noise lines.
+  const noisy = [
+    '51 20260230000000.000000+000', // February 30th
+    '52 20261305000000.000000+000', // month 13
+    '53 20261205250000.000000+000', // hour 25
+    '54 20261205000000.000000+841', // beyond UTC+14
+    '55 20261205000000.000000-999',
+    ` 56 20261205000000.000000+000 \r`,
+    '',
+    'garbage line',
+    '57 133000000000000000', // the old FILETIME form is not accepted any more
+    '58 20261205000000.000000+000 extra',
+    '59 20261205000000.000000+00',
+    '60 20261205000000.000000+840',
+    '61 20261205000000.000000-720',
+  ].join('\r\n');
+  assert.deepEqual(parseWindowsChildren(noisy, Date.parse('2026-12-04T00:00:00.000Z')), [56, 60, 61]);
+  assert.deepEqual(parseWindowsChildren('', sinceMs), []);
+  for (const bad of [NaN, Infinity, -Infinity, undefined, '1000']) {
+    assert.throws(() => parseWindowsChildren(dst, bad), /Invalid sinceMs/, String(bad));
+  }
+});
+
+test('Windows child listing uses the built-in WMI searcher, prints raw DMTF times and refuses an invalid parent PID', async () => {
+  const script = windowsChildrenScript('4242');
+  assert.equal(script, "([wmisearcher]'SELECT ProcessId,CreationDate FROM Win32_Process WHERE ParentProcessId=4242').Get() | " +
+    "ForEach-Object { if ($_.CreationDate) { '{0} {1}' -f $_.ProcessId, $_.CreationDate } }");
+  assert.doesNotMatch(script, /Get-CimInstance|ManagementDateTimeConverter|ToUniversalTime|ToFileTimeUtc/);
+  for (const pid of [0, -1, 1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 2, '1 OR 1=1', "1' OR '1'='1", undefined, null]) {
+    assert.throws(() => windowsChildrenScript(pid), /Invalid parent PID/, String(pid));
+    await assert.rejects(windowsChildren(pid, 0), /Invalid parent PID/, String(pid));
+  }
 });
 
 test('Windows exits reclaim a detached descendant on success, failure and leaked pipes', { skip: process.platform !== 'win32' }, async t => {

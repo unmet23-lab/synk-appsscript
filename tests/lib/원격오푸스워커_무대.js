@@ -249,6 +249,17 @@ kill -"$sig" $L 2>/dev/null; exit 0
 const 가짜id = '#!/bin/bash\nif [ "$1" = -u ] && [ "$2" = claude-worker ]; then echo 1001; exit 0; fi\nexec /usr/bin/id "$@"\n';
 // 가짜 stat — 로그인 자리를 RAM(tmpfs)으로 답한다(서버의 /dev/shm 대신).
 const 가짜stat = '#!/bin/bash\nif [ "$1" = -f ]; then echo tmpfs; else exec /usr/bin/stat "$@"; fi\n';
+// 가짜 findmnt — 로그인 자리(대상)를 -T로 물을 때만 스왑되지 않는다(noswap)고 답한다(스왑이 켜진 CI 러너에서도 서버처럼 돈다).
+// 다른 자리를 물으면 noswap이 없다고 답해, 명령이 엉뚱한 자리를 살피면 스왑 검사에 걸린다.
+const 가짜findmnt = 대상 => [
+  '#!/bin/bash',
+  'if [ "$1" = -no ] && [ "$2" = OPTIONS ] && [ "$3" = -T ]; then',
+  `  if [ "$4" = '${대상}' ]; then echo rw,nosuid,noswap; else echo rw,relatime; fi`,
+  '  exit 0',
+  'fi',
+  'exec /usr/bin/findmnt "$@"',
+  '',
+].join('\n');
 const 그냥됨 = '#!/bin/bash\nexit 0\n'; // chown(사용자를 바꾸지 못한다) · systemctl · crontab
 
 /** 살아 있는가 — ps -o stat=을 쓸 수 있으면 좀비(Z · X)는 죽은 것으로 본다. 못 쓰는 곳(Git Bash)은 kill -0으로 본다. */
@@ -285,7 +296,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
   fs.writeFileSync(path.join(빈, 'fake.js'), 가짜claude);
   fs.writeFileSync(path.join(빈, 'claude'), `#!/bin/bash\nexport FAKE_LOG='${로그.replaceAll('\\', '/')}' FAKE_PLAN_FILE='${계획파일.replaceAll('\\', '/')}'\nexec node '${러너}/bin/fake.js' "$@"\n`, { mode: 0o755 });
   const pid기록 = `${러너}/claude-worker.pids`;
-  for (const [이름, 글] of [['ps', 가짜ps(집, pid기록)], ['stat', 가짜stat], ['sudo', 가짜sudo(집, sudo기록.replaceAll('\\', '/'), pid기록)], ['pkill', 가짜pkill], ['id', 가짜id],
+  for (const [이름, 글] of [['ps', 가짜ps(집, pid기록)], ['stat', 가짜stat], ['findmnt', 가짜findmnt(`${집}/ram-auth`)], ['sudo', 가짜sudo(집, sudo기록.replaceAll('\\', '/'), pid기록)], ['pkill', 가짜pkill], ['id', 가짜id],
     ['chown', 그냥됨], ['systemctl', 그냥됨], ['crontab', 그냥됨]]) fs.writeFileSync(path.join(빈, 이름), 글, { mode: 0o755 });
   if (윈도우) fs.writeFileSync(path.join(빈, 'flock'), 가짜flock);
   if (서버저장소) git(러너집, 'clone', '-q', 뿌리, path.join(러너집, 'repo'));
@@ -447,6 +458,6 @@ module.exports = {
   윈도우, 부모git변수, 원격, 오푸스, 일꾼서버,
   배시, 배시환경, 배시돌기, 차례로, 기한, 소스글, 해시, 방, git환경, git, 쓰기, 읽기, 있음, 저장소,
   조용히, 부르면안됨, 항목, 끝까지, 잠깐, 나올때까지, 살아있나, 못죽임, 떠돌이, 무대, 비밀샘없음,
-  설정방, 가짜claude, 가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 가짜id, 가짜stat, 그냥됨,
+  설정방, 가짜claude, 가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 가짜id, 가짜stat, 가짜findmnt, 그냥됨,
   첫EPERM, 디스크오류, 잠금자리, 회수엿보기, 회수돌리기, 추적풀기, 길더하기, 파일글,
 };

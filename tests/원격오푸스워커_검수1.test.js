@@ -58,9 +58,39 @@ test('GA6 · 로그인 자리가 RAM(tmpfs)이 아니거나 링크면 로그인�
   assert.equal(판.셸(명령, { env, input: 입력 }).status, 95);
   assert.ok(!있음(판.서버집, 'shm/c-1-1'));
   가짜stat('tmpfs');
-  const 됨 = 판.셸(명령, { env, input: 입력 });
-  assert.equal(됨.status, 0, 됨.stderr);
-  assert.ok(있음(판.서버집, 'shm/c-1-1/.credentials.json'));
+  // RAM이어도 스왑이 켜져 있고 자리에 noswap이 없으면 로그인이 디스크로 샐 수 있으니 쓰지 않는다.
+  // 가짜 findmnt는 명령이 로그인 자리(대상)를 -T로 물을 때만 옵션을 답하고, 다른 자리를 물으면 실패한다.
+  const 가짜findmnt = (옵션, 대상 = 자리) => fs.writeFileSync(path.join(판.빈, 'findmnt'),
+    `#!/bin/bash\nif [ "$1" = -no ] && [ "$2" = OPTIONS ] && [ "$3" = -T ] && [ "$4" = '${대상}' ]; then echo ${옵션}; exit 0; fi\nexit 1\n`, { mode: 0o755 });
+  const 가짜swapon = 켜짐 => fs.writeFileSync(path.join(판.빈, 'swapon'),
+    켜짐 ? '#!/bin/bash\necho "/swapfile file 2G 0B -2"\n' : '#!/bin/bash\nexit 0\n', { mode: 0o755 });
+  const 막힘 = 까닭 => {
+    const r = 판.셸(명령, { env, input: 입력 });
+    assert.equal(r.status, 95, `${까닭}\n${r.stderr}`);
+    assert.match(r.stderr, /auth root may swap/, 까닭);
+    assert.ok(!있음(판.서버집, 'shm/c-1-1'), 까닭);
+  };
+  const 씀 = 까닭 => {
+    const r = 판.셸(명령, { env, input: 입력 });
+    assert.equal(r.status, 0, `${까닭}\n${r.stderr}`);
+    assert.ok(있음(판.서버집, 'shm/c-1-1/.credentials.json'), 까닭);
+  };
+  // 1) 스왑 켜짐 · 자리에 noswap 없음 → 막는다.
+  가짜findmnt('rw,relatime');
+  가짜swapon(true);
+  막힘('스왑 켜짐 · noswap 없음');
+  // 명령이 로그인 자리 대신 다른 자리를 물으면 noswap 답을 받지 못해 막힌다.
+  가짜findmnt('rw,nosuid,noswap', `${자리}-다른자리`);
+  막힘('noswap이 다른 자리에만 있음');
+  // 2) 스왑 꺼짐 · 자리에 noswap 없음 → 쓴다.
+  가짜findmnt('rw,relatime');
+  가짜swapon(false);
+  씀('스왑 꺼짐 · noswap 없음');
+  fs.rmSync(path.join(판.서버집, 'shm', 'c-1-1'), { recursive: true, force: true });
+  // 3) 스왑 켜짐 · 자리에 noswap 있음 → 쓴다.
+  가짜findmnt('rw,nosuid,noswap');
+  가짜swapon(true);
+  씀('스왑 켜짐 · noswap 있음');
   if (!윈도우) {
     fs.rmSync(path.join(판.서버집, 'shm'), { recursive: true });
     const 밖 = 방(t, 'shm-out');
