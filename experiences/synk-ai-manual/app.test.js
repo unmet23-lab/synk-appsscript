@@ -12,9 +12,26 @@ const C = require('./src/copy.js');
 const RESERVE = require('../synk-reserve/src/copy.js');
 const FIX = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/patchnotes.json'), 'utf8'));
 const BOOK = JSON.parse(fs.readFileSync(path.join(HERE, 'test-fixtures/book.json'), 'utf8'));
+const REAL_KIT_DIR = path.join(HERE, 'src/kit/하네스_스타터킷');
 const clone = v => JSON.parse(JSON.stringify(v));
+// 본편 자료는 커밋되어 있어야 한다. 없으면 건너뛰지 않고 실패한다(설계 E17).
+const realJSON = rel => { const f = path.join(HERE, rel); assert.ok(fs.existsSync(f), `${rel}이 없다(본편 자료는 커밋되어 있어야 한다)`); return JSON.parse(fs.readFileSync(f, 'utf8')); };
+const realBook = () => realJSON('src/data/book.json');
+const realPatch = () => realJSON('src/data/patchnotes.json');
+const py = args => spawnSync('python', args, { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+const 파이썬 = (() => { try { return spawnSync('python', ['-c', '1'], { windowsHide: true }).status === 0; } catch { return false; } })();
 // 글꼴 줄이기는 fontTools와 woff2용 brotli가 있어야 한다. 없는 서버에서는 빌드 시험을 건너뛴다(tests/글자검사.test.js와 같은 방식)
 const 글꼴도구 = () => { try { return spawnSync("python", ["-c", "import fontTools, brotli"], { windowsHide: true }).status === 0; } catch { return false; } };
+const fixKit = () => fs.readdirSync(path.join(HERE, 'test-fixtures/kit')).map(n => ({ name: n.normalize('NFC'), path: `하네스_스타터킷/${n.normalize('NFC')}`, text: fs.readFileSync(path.join(HERE, 'test-fixtures/kit', n), 'utf8') }));
+// 실제 킷 ZIP은 커밋하지 않고 빌드처럼 원본 폴더로 그때그때 짓는다(저장 용량 규칙, 12-04). 시험이 끝나면 지운다.
+const realZip = t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-realkit-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const zip = path.join(tmp, 'harness-starter-kit-v1.2.zip');
+  const r = py([path.join(HERE, 'kit.py'), 'make', REAL_KIT_DIR, zip]);
+  assert.equal(r.status, 0, r.stderr);
+  return zip;
+};
 
 test('코드 바꾸기: 소문자 · 띄어쓰기 · 하이픈 · 전각 하이픈', () => {
   assert.equal(M.normalizeCode(' abcd-efgh jkmn '), 'ABCDEFGHJKMN');
@@ -38,13 +55,31 @@ test('해시: 소금을 붙인 SHA-256, 목록에 없으면 null', async () => {
   assert.equal(await M.checkCode('ABCD', { ...R, hashes: [h] }), null);
 });
 
+// 이름은 tools/conditional-qa/cases.json S256에 등록되어 있다. 바꾸면 그 등록도 같은 커밋에서 바꿔야 한다. 평문 코드가 이 폴더 어디에도 없는지도 함께 본다.
 test('보관함의 실제 코드가 copy.js 해시와 맞는다(보관함이 있는 PC에서만)', async t => {
   const vault = path.join(os.homedir(), 'Documents/SYNK-보관함/AI매뉴얼/열람코드.txt');
   if (!fs.existsSync(vault)) { t.skip('보관함 없음'); return; }
   const code = (/코드: ([2-9A-Z-]{14})/.exec(fs.readFileSync(vault, 'utf8')) || [])[1];
   assert.ok(code, '보관함 파일에 코드 줄이 없다');
   assert.ok(await M.checkCode(code), '해시가 맞지 않는다');
-  assert.ok(!fs.readFileSync(path.join(HERE, 'src/copy.js'), 'utf8').includes(code), 'copy.js에 평문 코드가 있다');
+  const plain = M.normalizeCode(code);
+  // 공개 저장소에 오를 이 폴더의 파일 모두(git이 추적하거나, 추적하지 않아도 무시하지 않는 것)를 본다. 그림 · 글꼴 같은 바이너리는 건너뛰고,
+  // 독자가 받는 킷 ZIP은 빌드처럼 원본 폴더로 지어 풀어서 본다.
+  const ls = spawnSync('git', ['ls-files', '-z', '-co', '--exclude-standard', '--', '.'], { cwd: HERE, encoding: 'utf8' });
+  assert.equal(ls.status, 0, ls.stderr);
+  const files = ls.stdout.split('\0').filter(Boolean);
+  for (const must of ['src/manual.css', 'src/data/book.json', 'build.mjs']) assert.ok(files.includes(must), `파일 목록에 ${must}가 없다`);
+  const texts = [];
+  for (const f of files) {
+    const buf = fs.readFileSync(path.join(HERE, f));
+    if (!buf.subarray(0, 8000).includes(0)) texts.push([f, buf.toString('utf8')]);
+  }
+  if (파이썬) {
+    const z = py([path.join(HERE, 'kit.py'), 'read', realZip(t)]);
+    assert.equal(z.status, 0, z.stderr);
+    for (const k of JSON.parse(z.stdout).files) texts.push([`ZIP ${k.path}`, k.text]);
+  }
+  for (const [f, text] of texts) assert.ok(!text.includes(code) && !M.normalizeCode(text).includes(plain), `${f}에 평문 코드가 있다`);
 });
 
 test('패치노트 꼴: 시험 자료는 통과', () => {
@@ -66,11 +101,73 @@ test('패치노트 꼴: 틀린 것은 멈춘다', () => {
   bad(d => { d.weeks = []; }, /한 주 이상/);
 });
 
-test('책 본문 꼴: 스위치 열둘 · 점검표 넷 · 킷 안내', () => {
+test('책 본문 꼴(판 2): 시험 자료는 통과', () => {
   assert.deepEqual(M.validateBook(BOOK), []);
-  const b = clone(BOOK); b.switches.pop(); b.checklist.push({ id: 'c5', text: '더' });
-  const e = M.validateBook(b);
-  assert.ok(e.some(x => /열두/.test(x)) && e.some(x => /네 개/.test(x)));
+});
+
+test('책 본문 꼴(판 2): 틀린 것은 멈춘다(설계 E13)', () => {
+  const bad = (f, re) => { const d = clone(BOOK); f(d); const e = M.validateBook(d); assert.ok(e.some(x => re.test(x)), `${re} 없음: ${e.join(' | ')}`); };
+  bad(d => { d.version = 1; }, /^version: 2여야/);
+  bad(d => { d.extra = 1; }, /^book\.extra: 모르는 칸/);
+  // 요청문 열둘
+  bad(d => { d.switches.pop(); }, /^switches: 12개여야 해요\(지금 11개\)/);
+  bad(d => { d.switches[0].group = 'nope'; }, /없는 묶음이에요\(nope\)/);
+  bad(d => { d.switches[0].ready = ' '; }, /^switches\[0\]\.ready: 비었어요/);
+  bad(d => { delete d.switches[0].guard; }, /^switches\[0\]\.guard: 비었어요/);
+  bad(d => { d.switches[1].id = 's01'; }, /겹쳐요\(s01\)/);
+  bad(d => { d.switches[0].id = 'S01'; }, /영소문자/);
+  bad(d => { d.switches[0].extra = 1; }, /^switches\[0\]\.extra: 모르는 칸/);
+  bad(d => { d.groups.push({ id: 'empty', name: '빈 묶음', from: '책' }); }, /^groups\(empty\): 요청문이 하나도 없어요/);
+  // 점검표 넷 × 네다섯 항목, 항목 id는 목록을 건너 겹치지 않는다
+  bad(d => { d.checklists.pop(); }, /^checklists: 4개여야 해요/);
+  bad(d => { d.checklists[3].items.push({ id: 'c6', text: '더' }); }, /^checklists\[3\]\.items: 4~5개여야 해요\(지금 6개\)/);
+  bad(d => { d.checklists[0].items.pop(); }, /^checklists\[0\]\.items: 4~5개여야 해요\(지금 3개\)/);
+  bad(d => { d.checklists[1].items[0].id = 'w1'; }, /겹쳐요\(w1\)/);
+  bad(d => { delete d.checklists[0].from; }, /^checklists\[0\]\.from: 비었어요/);
+  // 킷
+  bad(d => { d.kit.files.pop(); }, /^kit\.files: 6개여야/);
+  bad(d => { d.kit.files[1].name = d.kit.files[0].name.normalize('NFD'); }, /^kit\.files\[1\]\.name: 겹쳐요/);
+  bad(d => { d.kit.howto = []; }, /^kit\.howto/);
+  // 실습
+  bad(d => { delete d.lab; }, /^lab: 객체여야 해요/);
+  bad(d => { d.lab.frame.empty = '아직\n안 정함'; }, /^lab\.frame\.empty: \[ \] 괄호와 줄바꿈/);
+  bad(d => { d.lab.frame.situation = '내\r상황'; }, /^lab\.frame\.situation: \[ \] 괄호와 줄바꿈/);   // CR 하나만 있어도(GPT C10)
+  bad(d => { delete d.lab.frame.close; }, /^lab\.frame\.close: 비었어요/);
+  bad(d => { d.lab.roles.pop(); }, /^lab\.roles: 4개여야 해요/);
+  bad(d => { d.lab.roles.pop(); }, /없는 직무예요\(dev\)/);
+  bad(d => { d.lab.tasks[4].role = 'shop'; }, /^lab\.roles\(shop\): 일이 넷이어야 해요\(지금 5\)/);
+  bad(d => { d.lab.tasks[0].fields[1].key = 'item'; }, /겹쳐요\(item\)/);
+  bad(d => { d.lab.tasks[0].fields[0].key = 'Item'; }, /영소문자와 숫자/);
+  bad(d => { d.lab.tasks[0].fields[0].label = '파는 상품]'; }, /label: \[ \] 괄호와 줄바꿈/);
+  bad(d => { d.lab.tasks[0].fields = []; }, /fields: 1~4개여야/);
+  bad(d => { d.lab.tasks[0].fields.push({ key: 'a', label: '가', hint: '가' }, { key: 'b', label: '나', hint: '나' }); }, /fields: 1~4개여야 해요\(지금 5개\)/);
+  bad(d => { d.lab.tasks[0].make = ['하나']; }, /make: 둘~다섯 줄/);
+  bad(d => { d.lab.tasks[0].steps.length = 2; }, /steps: 3~6개여야/);
+  bad(d => { d.lab.tasks[0].steps[1].see = 's99'; }, /없는 요청문이에요\(s99\)/);
+  bad(d => { d.lab.tasks[0].steps[2].check = 'zz'; }, /없는 점검표예요\(zz\)/);
+  bad(d => { d.lab.tasks[0].steps[1].check = 'ship'; }, /see와 check를 함께 두지 않아요/);
+  bad(d => { d.lab.tasks[0].rules.push('nope'); }, /없는 규칙이에요\(nope\)/);
+  bad(d => { d.lab.tasks[0].rules.push('secret'); }, /rules: 겹쳐요/);
+  bad(d => { d.lab.rules[0].file = '빼둘것.txt'; }, /규칙\.md 또는 작업순서\.md여야/);
+  bad(d => { d.lab.tasks[0].ask = '{item}의 상세페이지를 써 줘.'; }, /\{열쇠\}는 쓰지 않아요/);
+  bad(d => { d.lab.tasks[0].make[0] = '{tone} 말투로'; }, /\{열쇠\}는 쓰지 않아요/);
+  bad(d => { d.lab.tasks[0].extra = 1; }, /모르는 칸/);
+  bad(d => { d.lab.tasks[0].steps[0].note = '더'; }, /steps\[0\]\.note: 모르는 칸/);
+  // 자리 글
+  bad(d => { d.switches[0].prompt = 'TODO 채우기'; }, /자리 글/);
+  bad(d => { d.lab.tasks[0].fields[0].hint = '여기에 적기'; }, /자리 글/);
+});
+
+test('킷 대조: 실습 규칙 글과 점검표 항목 글이 킷 파일에 글자 그대로 있다(설계 「스타터 킷」)', () => {
+  assert.deepEqual(M.validateKit(BOOK, fixKit()), []);
+  const bad = (f, re) => { const files = fixKit(); f(files); const e = M.validateKit(BOOK, files); assert.ok(e.some(x => re.test(x)), `${re} 없음: ${e.join(' | ')}`); };
+  bad(fs_ => { const f = fs_.find(x => x.name === '규칙.md'); f.text = f.text.replace('지우기 전에 묻는다.', '지우기 전에 물어본다.'); }, /^규칙 noerase: 규칙\.md에 같은 글이 없어요/);
+  bad(fs_ => { const f = fs_.find(x => x.name === '점검표.md'); f.text = f.text.replace('휴대폰 화면으로', '폰으로'); }, /^점검표 c3: /);
+  bad(fs_ => { fs_[0].text = fs_[0].text.replace(/\n/g, '\r\n'); }, /줄끝이 LF여야/);
+  bad(fs_ => { fs_.push({ name: '더.md', path: '하네스_스타터킷/더.md', text: '' }); }, /^book\.json에 없는 파일: 더\.md/);
+  bad(fs_ => { fs_.splice(fs_.findIndex(x => x.name === '빼둘것.txt'), 1); }, /^ZIP에 없는 파일: 빼둘것\.txt/);
+  bad(fs_ => { fs_[0].path = fs_[0].name; }, /한 폴더 안에/);
+  assert.deepEqual(M.validateKit(BOOK, 'x'), ['킷 파일 목록이 아니에요']);
 });
 
 test('폴백 넣기: </script> · <!-- 로 끊기지 않는다(D7)', () => {
@@ -99,6 +196,11 @@ test('회차 셈(D8)', () => {
   assert.equal(M.countLabel(weeks, { name: '2027년 상반기', start: '2027-01-04', promised: 24 }), '2027년 상반기 24회 가운데 2회');
 });
 
+test('채우기는 자기 열쇠만 쓴다(constructor 따위가 함수 글을 넣지 않는다, 설계 E13)', () => {
+  assert.equal(M.fill('{constructor}{n}{toString}', { n: 1 }), '{constructor}1{toString}');
+  assert.equal(M.fill('{a}', null), '{a}');
+});
+
 test('검색 거르기와 굵게 할 마디', () => {
   assert.equal(M.filterWeeks(FIX.weeks, '').length, 3);
   assert.deepEqual(M.filterWeeks(FIX.weeks, '래퍼').map(w => w.week), ['2026-12-21']);
@@ -120,6 +222,14 @@ test('날짜 · 용량 · 링크 코드', () => {
   assert.equal(M.codeFromHash('#x=1&k=AB%20CD'), 'AB CD');
 });
 
+test('구역 주소 읽기: 구역 · 요청문 칸 · 점검표 탭(설계 E12)', () => {
+  assert.deepEqual(M.parseRoute('#lab'), { section: 'lab' });
+  assert.deepEqual(M.parseRoute('#week'), { section: 'week' });
+  assert.deepEqual(M.parseRoute('#sw-s04'), { section: 'switches', sw: 's04' });
+  assert.deepEqual(M.parseRoute('#check-ship'), { section: 'check', list: 'ship' });
+  for (const h of ['', '#', '#k=ABCD', '#sw-', '#check-', '#Lab', '#nope', '#lab-x', 'lab', '#sw-s04 ']) assert.equal(M.parseRoute(h), null, h);
+});
+
 test('강의장 화면: 주차 제목과 날짜 도장', () => {
   assert.equal(M.weekTitle('2026-12-07'), '12월 1주차 업데이트');
   assert.equal(M.weekTitle('2026-12-21'), '12월 3주차 업데이트');
@@ -130,9 +240,203 @@ test('강의장 화면: 주차 제목과 날짜 도장', () => {
   assert.equal(M.stamp('2027-01-04'), '1.4');
 });
 
-test('점검표 저장 값 읽기', () => {
-  assert.deepEqual([...M.readChecks('["c1","zz","c3"]', BOOK.checklist)], ['c1', 'c3']);
-  assert.deepEqual([...M.readChecks('깨짐', BOOK.checklist)], []);
+test('점검표 저장 값 읽기: 네 목록의 합집합으로 거른다(설계 E3)', () => {
+  const all = BOOK.checklists.flatMap(c => c.items);
+  assert.deepEqual([...M.readChecks('["c1","zz","w1","a3"]', all)], ['c1', 'w1', 'a3']);
+  assert.deepEqual([...M.readChecks('깨짐', all)], []);
+  assert.deepEqual([...M.readChecks('{"c1":true}', all)], []);
+  // 한 목록만 고른 옛 저장 값(c1~c4)도 그대로 읽힌다
+  assert.deepEqual([...M.readChecks('["c1","c2","c3","c4"]', all)], ['c1', 'c2', 'c3', 'c4']);
+});
+
+test('칸 값 다듬기: 줄바꿈 · 탭 · 제어 문자 · 120자(코드 포인트, 설계 E23)', () => {
+  assert.equal(M.cleanValue('  딸기\n\n잼\t200g  '), '딸기 잼 200g');
+  assert.equal(M.cleanValue('a\u0000b\u0007c\u001bd\u007f'), 'abcd');
+  assert.equal(M.cleanValue(null), '');
+  assert.equal(M.cleanValue(undefined), '');
+  assert.equal(M.cleanValue(12), '12');
+  assert.equal(Array.from(M.cleanValue('가'.repeat(130))).length, 120);
+  const emo = M.cleanValue('a'.repeat(119) + '😀😀');
+  assert.equal(emo, 'a'.repeat(119) + '😀', '이모지를 반으로 자르지 않는다');
+  assert.doesNotMatch(emo, /[\uD800-\uDBFF](?![\uDC00-\uDFFF])/);
+  assert.equal(M.cleanValue('a'.repeat(119) + ' b'), 'a'.repeat(119), '자른 뒤 끝 빈칸을 지운다');
+  assert.equal(M.clipRaw(' 앞뒤 '), ' 앞뒤 ');
+  assert.equal(M.clipRaw(3), '');
+  assert.equal(Array.from(M.clipRaw('😀'.repeat(130))).length, 120);
+});
+
+test('실습 요청문: [내 상황] 줄 · 빈 칸 표시 · 만들 것 · 지킬 것 · 닫는 글 · 굵게 볼 소제목 줄(설계 E2)', () => {
+  const s = M.buildLab(BOOK, 'shop-detail', { item: '  딸기잼\n200g ', tone: '' });
+  assert.equal(s, [
+    '내 가게 상품의 상세페이지 글을 써 줘.',
+    '',
+    '[내 상황]',
+    '- 파는 상품: 딸기잼 200g',
+    '- 주로 사는 손님: [아직 안 정함]',
+    '- 말투: [아직 안 정함]',
+    '',
+    '[만들어 줄 것]',
+    '1. 손님이 멈추는 첫 줄 세 가지',
+    '2. 사진마다 붙일 설명 다섯 줄',
+    '',
+    '[지킬 것]',
+    '- 작업 폴더에 규칙.md가 있으면 먼저 읽고 함께 지킨다.',
+    '- 비밀값은 적지 않는다.',
+    '- 끝나면 확인한다.',
+    '',
+    BOOK.lab.frame.close,
+  ].join('\n'));
+  // 칸 값은 글 속에 끼우지 않는다: {shop} 꼴 글이나 꺾쇠도 적은 그대로 한 줄에 들어간다
+  const r = M.buildLab(BOOK, 'shop-review', { review: '{shop} 최고 <b>맛</b>', shop: '달빛잼' });
+  assert.ok(r.includes('- 받은 리뷰: {shop} 최고 <b>맛</b>\n- 가게 이름: 달빛잼'), r);
+  assert.equal(M.buildLab(BOOK, 'nope', {}), '');
+  assert.equal(M.buildLab({}, 'shop-detail', {}), '');
+  // 화면은 한 줄 전체가 [이름]인 소제목 줄만 굵게 본다. 적은 값이 [ ]만으로 되어 있어도 「- 라벨: 값」 줄 안이라 소제목이 되지 않는다
+  const parts = M.promptParts(M.buildLab(BOOK, 'shop-detail', { item: '[내 상황]', tone: '[지킬 것] <b>x</b>' }));
+  assert.deepEqual(parts.filter(p => p.head).map(p => p.text), ['[내 상황]', '[만들어 줄 것]', '[지킬 것]']);
+  assert.equal(parts.map(p => p.text).join('\n'), M.buildLab(BOOK, 'shop-detail', { item: '[내 상황]', tone: '[지킬 것] <b>x</b>' }));
+  assert.deepEqual(M.promptParts('[a]\n[a] b\n[[a]]\n - [a]\n'), [{ text: '[a]', head: true }, { text: '[a] b', head: false }, { text: '[[a]]', head: false }, { text: ' - [a]', head: false }, { text: '', head: false }]);
+  assert.deepEqual(M.promptParts(null), [{ text: '', head: false }]);
+});
+
+test('실습: constructor 같은 열쇠가 함수 글을 넣지 않는다(설계 E13)', () => {
+  const b = clone(BOOK);
+  b.lab.tasks[0].fields[0].key = 'constructor';
+  assert.deepEqual(M.validateBook(b), []);
+  const s = M.buildLab(b, 'shop-detail', {});
+  assert.match(s, /- 파는 상품: \[아직 안 정함\]/);
+  assert.doesNotMatch(s, /function|native code/);
+  const st = M.readLab(JSON.stringify({ drafts: { 'shop-detail': { constructor: 'x', toString: 'y' } } }), b);
+  assert.deepEqual(st.drafts, { 'shop-detail': { constructor: 'x' } });
+  assert.deepEqual(M.readLab(JSON.stringify({ drafts: { constructor: { item: 'x' } } }), BOOK).drafts, {});
+});
+
+test('실습 저장 값 읽기: 깨짐 · 모르는 일과 칸 · 서명 · 범위 · 여섯 개(설계 E19)', () => {
+  const d = M.readLab(null, BOOK);
+  assert.deepEqual(d, { role: 'shop', task: 'shop-detail', drafts: {}, done: {}, saved: [] });
+  assert.deepEqual(M.readLab('{깨짐', BOOK), d);
+  assert.deepEqual(M.readLab('[1,2]', BOOK), d);
+  assert.deepEqual(M.readLab('"글"', BOOK), d);
+  assert.equal(M.readLab(JSON.stringify({ cur: { role: 'shop', task: 'dev-bug' } }), BOOK).role, 'dev', '일이 맞으면 직무는 일을 따른다');
+  const o = M.readLab(JSON.stringify({ cur: { role: 'office', task: 'nope' } }), BOOK);
+  assert.deepEqual([o.role, o.task], ['office', 'office-sheet']);
+  const t0 = BOOK.lab.tasks[0];
+  const raw = {
+    drafts: { 'shop-detail': { item: '가'.repeat(130), buyer: 3, tone: '   ', zz: 'x' }, nope: { item: 'x' } },
+    done: { 'shop-detail': { sig: M.stepsSig(t0), steps: [2, 0, 0, 9, -1, 1.5, '1'] }, 'shop-review': { sig: 'deadbeef', steps: [0] } },
+    saved: Array.from({ length: 8 }, (_, i) => ({ task: 'shop-detail', values: { item: `v${i}`, zz: 'x' }, at: '2026-12-04' })),
+  };
+  // 날짜가 글자가 아니면(한 칸짜리 배열처럼 정규식은 통과하는 꼴도) 버린다. 남기면 지우기 단추가 그 줄을 못 찾는다
+  raw.saved.splice(1, 0, { task: 'shop-detail', values: {}, at: '12월 4일' }, { task: 'nope', values: {}, at: '2026-12-04' }, null, { task: 'shop-detail', values: { item: '배열 날짜' }, at: ['2026-12-04'] });
+  const s = M.readLab(JSON.stringify(raw), BOOK);
+  assert.deepEqual(s.drafts, { 'shop-detail': { item: '가'.repeat(120) } });
+  assert.deepEqual(s.done, { 'shop-detail': { sig: M.stepsSig(t0), steps: [0, 2] } });
+  assert.deepEqual(s.saved.map(e => e.values), ['v0', 'v1', 'v2', 'v3', 'v4', 'v5'].map(item => ({ item })));
+  assert.deepEqual(M.readLab(M.labJSON(s), BOOK), s, '저장 꼴로 쓰고 다시 읽어도 같다');
+  assert.equal(JSON.parse(M.labJSON(s)).v, 1);
+});
+
+test('실습 저장: 같은 값은 합쳐 앞으로, 일곱째는 가장 옛것을 버린다(설계 E11)', () => {
+  const e = (item, at) => ({ task: 'shop-detail', values: { item }, at });
+  let r = M.saveLab([], e('a', '2026-12-01'));
+  assert.deepEqual(r, { saved: [e('a', '2026-12-01')], dropped: 0, merged: false });
+  r = M.saveLab(r.saved, e('b', '2026-12-02'));
+  r = M.saveLab(r.saved, e('a', '2026-12-03'));
+  assert.equal(r.merged, true);
+  assert.deepEqual(r.saved.map(x => x.values.item + x.at), ['a2026-12-03', 'b2026-12-02']);
+  let s = r.saved;
+  for (const x of ['c', 'd', 'e', 'f']) s = M.saveLab(s, e(x, '2026-12-04')).saved;
+  assert.equal(s.length, 6);
+  r = M.saveLab(s, e('g', '2026-12-05'));
+  assert.equal(r.dropped, 1);
+  assert.deepEqual(r.saved.map(x => x.values.item), ['g', 'f', 'e', 'd', 'c', 'a']);
+  const v = { item: 'x' };
+  const r2 = M.saveLab([], { task: 'shop-detail', values: v, at: '2026-12-05' });
+  v.item = 'y';
+  assert.equal(r2.saved[0].values.item, 'x', '값을 베껴 둔다');
+  assert.equal(M.sameValues({ a: '1', b: '2' }, { b: '2', a: '1' }), true);
+  assert.equal(M.sameValues({ a: '1' }, { a: '1', b: '' }), false);
+});
+
+test('실습: 저장한 요청문마다 체크를 따로 기억한다(GPT C4)', () => {
+  const t0 = BOOK.lab.tasks[0], sig = M.stepsSig(t0), id = t0.id;
+  // 읽기: 서명이 같은 체크만, 순서 수 안의 정수만 남긴다
+  const raw = { saved: [
+    { task: id, values: { item: 'a' }, at: '2026-12-04', done: { sig, steps: [2, 0, 0, 99, -1, 1.5] } },
+    { task: id, values: { item: 'b' }, at: '2026-12-04', done: { sig: 'deadbeef', steps: [0] } },
+    { task: id, values: { item: 'c' }, at: '2026-12-04', done: { sig, steps: [] } },
+  ] };
+  const s = M.readLab(JSON.stringify(raw), BOOK);
+  assert.deepEqual(s.saved.map(x => x.done || null), [{ sig, steps: [0, 2] }, null, null]);
+  assert.deepEqual(M.readLab(M.labJSON(s), BOOK), s, '저장 꼴로 쓰고 다시 읽어도 같다');
+  // 저장: 지금 체크를 그 저장본에 함께 남기고(베껴 둔다), 같은 값을 다시 저장하면 새 체크로 바뀐다
+  const done = { sig, steps: [1] };
+  let r = M.saveLab([], { task: id, values: { item: 'a' }, at: '2026-12-04', done });
+  done.steps.push(2);
+  assert.deepEqual(r.saved[0].done, { sig, steps: [1] });
+  r = M.saveLab(r.saved, { task: id, values: { item: 'a' }, at: '2026-12-05', done: null });
+  assert.equal(r.merged, true);
+  assert.equal('done' in r.saved[0], false, '체크가 없으면 done 칸을 두지 않는다');
+  // 체크를 바꾸면 지금 값과 같은 저장본의 체크만 따라 바뀐다
+  const st = { drafts: { [id]: { item: ' b ' } }, done: { [id]: { sig, steps: [3] } }, saved: s.saved };
+  const synced = M.syncSavedDone(BOOK, st, id);
+  assert.deepEqual(synced.map(x => x.done || null), [{ sig, steps: [0, 2] }, { sig, steps: [3] }, null]);
+  assert.equal(s.saved[1].done, undefined, '받은 목록은 고치지 않는다');
+  assert.deepEqual(M.syncSavedDone(BOOK, { drafts: { [id]: { item: 'a' } }, done: {}, saved: s.saved }, id)[0], { task: id, values: { item: 'a' }, at: '2026-12-04' }, '체크를 모두 풀면 그 저장본의 체크도 비운다');
+});
+
+test('실습: 저장하지 않은 값이나 체크가 있으면 불러오기 전에 한 번 더 묻는다(GPT C3)', () => {
+  const t0 = BOOK.lab.tasks[0], sig = M.stepsSig(t0), id = t0.id;
+  const A = { task: id, values: { item: 'a' }, at: '2026-12-04' };
+  const B2 = { task: id, values: { item: 'b' }, at: '2026-12-04', done: { sig, steps: [0] } };
+  const st = (item, steps) => ({ drafts: item ? { [id]: { item } } : {}, done: steps ? { [id]: { sig, steps } } : {}, saved: [A, B2] });
+  assert.equal(M.labUnsaved(BOOK, st(null, null), id, A), false, '적은 것도 체크도 없으면 묻지 않는다');
+  assert.equal(M.labUnsaved(BOOK, st('새 값', null), id, A), true, '저장 목록에 없는 값');
+  assert.equal(M.labUnsaved(BOOK, st(null, [1]), id, A), true, '값은 비었어도 저장하지 않은 체크');
+  assert.equal(M.labUnsaved(BOOK, st('  a ', null), id, A), false, '불러올 저장본과 같은 값(다듬으면 같다)');
+  assert.equal(M.labUnsaved(BOOK, st('b', [0]), id, A), false, '다른 저장본에 값과 체크가 그대로 있다');
+  assert.equal(M.labUnsaved(BOOK, st('b', [0, 1]), id, A), true, '값은 저장했지만 체크가 다르다');
+  assert.equal(M.labUnsaved(BOOK, st('새 값', null), 'nope', A), false, '모르는 일');
+});
+
+test('실습: 저장 줄에는 적은 값을 칸 순서대로 모두 보여, 첫 칸이 같은 저장본도 가려진다(Fable F2)', () => {
+  const t = clone(BOOK.lab.tasks[0]);
+  const [k0, k1] = t.fields.map(f => f.key);
+  assert.equal(M.savedText(t, { [k1]: '레몬청 500g', [k0]: '달빛 수제청' }), '달빛 수제청, 레몬청 500g', '칸 순서대로(저장 순서와 상관없이)');
+  assert.notEqual(M.savedText(t, { [k0]: '달빛 수제청', [k1]: '레몬청' }), M.savedText(t, { [k0]: '달빛 수제청', [k1]: '자몽청' }));
+  assert.equal(M.savedText(t, {}), '');
+  assert.equal(M.savedText(t, { nope: '모르는 칸', [k0]: 'a' }), 'a', '모르는 칸은 빼고');
+  assert.equal(M.savedText(t, JSON.parse(`{"constructor":"x","${k0}":"a"}`)), 'a');
+  assert.equal(M.savedText(null, { [k0]: 'a' }), '');
+});
+
+test('킷 탭 순서: 책 자료의 순서(처음 펴는 파일이 먼저), 없는 파일은 ZIP 순서로 뒤에(Fable F3)', () => {
+  const zip = ['규칙.md', '빼둘것.txt', '작업순서.md', '작업실안내.md', '점검표.md', '프로젝트한장.md'].map(name => ({ name, text: name }));
+  const book = BOOK.kit.files;
+  assert.equal(book[0].name.normalize('NFC'), '작업실안내.md', '시험 자료도 처음 펴는 파일이 맨 앞');
+  assert.deepEqual(M.kitOrder(book, zip).map(f => f.name), book.map(f => f.name.normalize('NFC')));
+  // 이름의 꼴(NFD)이 달라도 같은 파일로 본다. 책 자료에 없는 파일은 ZIP 순서 그대로 맨 뒤
+  const nfd = zip.map(f => ({ name: f.name.normalize('NFD'), text: f.text })).concat({ name: '덤.txt', text: '' }, { name: '덤2.txt', text: '' });
+  const got = M.kitOrder([{ name: '작업실안내.md' }, { name: '규칙.md' }], nfd).map(f => f.name.normalize('NFC'));
+  assert.deepEqual(got, ['작업실안내.md', '규칙.md', '빼둘것.txt', '작업순서.md', '점검표.md', '프로젝트한장.md', '덤.txt', '덤2.txt']);
+  assert.deepEqual(M.kitOrder(null, zip).map(f => f.name), zip.map(f => f.name), '책 자료가 없으면 ZIP 순서');
+  assert.deepEqual(M.kitOrder(book, null), []);
+  // 실제 자료도 처음 펴는 파일이 첫 탭이다
+  assert.equal(M.kitOrder(realBook().kit.files, zip)[0].name, '작업실안내.md');
+});
+
+test('할 순서 서명 · 이 기기의 날짜(설계 E19)', () => {
+  const t = clone(BOOK.lab.tasks[0]);
+  const a = M.stepsSig(t);
+  assert.match(a, /^[0-9a-f]{8}$/);
+  assert.equal(M.stepsSig(clone(t)), a);
+  t.steps[0].text += '!';
+  assert.notEqual(M.stepsSig(t), a);
+  const t2 = clone(BOOK.lab.tasks[0]);
+  t2.steps[1].see = 's05';
+  assert.notEqual(M.stepsSig(t2), a);
+  assert.equal(M.localDay(new Date(2026, 11, 4, 0, 30)), '2026-12-04');
+  assert.equal(M.localDay(new Date(2027, 0, 9, 23, 59)), '2027-01-09');
 });
 
 test('메일 폼 값: 사전예약과 같은 폼 · 고정 문장 · 세 줄 꼴(D4)', () => {
@@ -148,10 +452,18 @@ test('메일 폼 값: 사전예약과 같은 폼 · 고정 문장 · 세 줄 꼴
   assert.equal(M.validEmail('가@b.co'), false);
 });
 
+test('저장 열쇠 셋과 화면 글: 실습 열쇠가 있고, 화면이 쓰는 글은 copy.js에 모두 있다', () => {
+  assert.deepEqual(Object.keys(C.STORE).sort(), ['checklist', 'lab', 'reader']);
+  assert.equal(new Set(Object.values(C.STORE)).size, 3);
+  const js = fs.readFileSync(path.join(HERE, 'src/manual.js'), 'utf8');
+  const used = new Set([...js.matchAll(/\bT\.([a-zA-Z0-9]+)/g)].map(m => m[1]));
+  for (const k of used) assert.ok(typeof C.T[k] === 'string' && C.T[k].trim(), `copy.js T.${k}가 없다`);
+});
+
 test('킷 ZIP 읽기: CP949 한글 이름 · UTF-8 깃발 · CRLF · BOM(D10)', () => {
   const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-kit-'));
   const zip = path.join(tmp, 'k.zip');
-  const py = [
+  const pyText = [
     'import zipfile,sys',
     'z=zipfile.ZipFile(sys.argv[1],"w")',
     // 윈도에서 만든 ZIP처럼 이름을 CP949 바이트로, UTF-8 깃발 없이 쓴다
@@ -164,42 +476,136 @@ test('킷 ZIP 읽기: CP949 한글 이름 · UTF-8 깃발 · CRLF · BOM(D10)', 
     'z.writestr("하네스/.DS_Store", b"x")',
     'z.close()',
   ].join('\n');
-  let r = spawnSync('python', ['-c', py, zip], { encoding: 'utf8' });
+  let r = spawnSync('python', ['-c', pyText, zip], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr);
-  r = spawnSync('python', [path.join(HERE, 'kit.py'), 'read', zip], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  r = py([path.join(HERE, 'kit.py'), 'read', zip]);
   assert.equal(r.status, 0, r.stderr);
   const files = JSON.parse(r.stdout).files;
   assert.deepEqual(files.map(f => f.path), ['하네스/규칙.md', '하네스/안내.md', '하네스/.gitignore']);
   assert.equal(files[0].text, '줄1\r\n줄2\r\n');
   assert.equal(files[1].text, '# 안내\n');
+  assert.equal(files[0].utf8, false);
   fs.rmSync(tmp, { recursive: true, force: true });
 });
 
-test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 킷 여섯', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, () => {
+test('kit.py make: 같은 폴더면 두 번 지어도 같은 바이트, 이름 순(설계 E16)', { skip: !파이썬 && 'python 없음' }, t => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-kitmake-'));
+  t.after(() => fs.rmSync(tmp, { recursive: true, force: true }));
+  const a = path.join(tmp, 'a.zip'), b = path.join(tmp, 'b.zip');
+  for (const z of [a, b]) { const r = py([path.join(HERE, 'kit.py'), 'make', REAL_KIT_DIR, z]); assert.equal(r.status, 0, r.stderr); }
+  assert.ok(fs.readFileSync(a).equals(fs.readFileSync(b)), '두 번 지은 ZIP이 같다');
+  const r = py([path.join(HERE, 'kit.py'), 'read', a]);
+  const names = JSON.parse(r.stdout).files.map(f => f.name);
+  assert.deepEqual(names, [...names].sort());
+});
+
+test('실제 스타터 킷: 원본 폴더로 지은 ZIP이 원본과 같고, 여섯 파일 모두 UTF-8 이름 · LF · BOM 없음(설계 E16 · E17)', { skip: !파이썬 && 'python 없음' }, t => {
+  const zip = realZip(t);
+  const book = realBook();
+  const r = py([path.join(HERE, 'kit.py'), 'read', zip]);
+  assert.equal(r.status, 0, r.stderr);
+  const files = JSON.parse(r.stdout).files;
+  assert.deepEqual(files.map(f => f.name).sort(), book.kit.files.map(f => f.name.normalize('NFC')).sort());
+  assert.ok(files.every(f => f.path === `하네스_스타터킷/${f.name}`), files.map(f => f.path).join(', '));
+  assert.ok(files.every(f => f.utf8), 'UTF-8 이름 깃발');
+  assert.deepEqual(fs.readdirSync(REAL_KIT_DIR).map(n => n.normalize('NFC')).sort(), files.map(f => f.name).sort(), '원본 폴더에 다른 파일이 없다');
+  for (const f of files) {
+    const raw = fs.readFileSync(path.join(REAL_KIT_DIR, f.name));
+    assert.equal(raw.subarray(0, 3).equals(Buffer.from([0xef, 0xbb, 0xbf])), false, `${f.name} 원본 BOM`);
+    assert.equal(f.text, raw.toString('utf8'), `${f.name}: 지은 ZIP이 원본 폴더와 다르다(kit.py make를 본다)`);
+    assert.doesNotMatch(f.text, /\r/, `${f.name} CR`);
+  }
+  assert.deepEqual(M.validateKit(book, files), []);
+  const meta = py(['-c', 'import sys,zipfile,json\nz=zipfile.ZipFile(sys.argv[1])\nprint(json.dumps([[list(i.date_time),i.create_system,i.external_attr>>16,i.flag_bits&0x800,z.read(i)[:3]==b"\\xef\\xbb\\xbf",b"\\r" in z.read(i)] for i in z.infolist()]))', zip]);
+  assert.equal(meta.status, 0, meta.stderr);
+  const rows = JSON.parse(meta.stdout);
+  assert.equal(rows.length, 6);
+  for (const m of rows) assert.deepEqual(m, [[2026, 12, 4, 0, 0, 0], 3, 0o100644, 0x800, false, false]);
+});
+
+test('실제 자료: 책 본문 · 패치노트 꼴이 맞고, 실습은 직무 넷 × 일 넷', () => {
+  const book = realBook(), patch = realPatch();
+  assert.deepEqual(M.validateBook(book), []);
+  assert.deepEqual(M.validatePatchnotes(patch), []);
+  assert.equal(book.lab.tasks.length, 16);
+  const empty = `[${book.lab.frame.empty}]`;
+  const inClose = book.lab.frame.close.split(empty).length - 1;
+  for (const t of book.lab.tasks) {
+    const s = M.buildLab(book, t.id, {});
+    assert.ok(s.startsWith(t.ask + '\n'), t.id);
+    assert.equal(s.split(empty).length - 1, t.fields.length + inClose, `${t.id}: 빈 칸마다 [${book.lab.frame.empty}]`);
+  }
+  // 화면 제목과 안내 글에는 하네스 · 지휘 스위치를 쓰지 않는다(DESIGN 5). 받는 파일 이름은 copy.js KIT에만 있다.
+  assert.doesNotMatch(JSON.stringify(book) + JSON.stringify(patch), /하네스|지휘 스위치/);
+  const html = fs.readFileSync(path.join(HERE, 'src/index.html'), 'utf8').replace(/<!--[\s\S]*?-->/g, '');
+  assert.doesNotMatch(html, /하네스|지휘 스위치/);
+});
+
+test('실제 자료: 첫 주 패치노트는 숫자 주장 없이 쓴다(뉴스 수집 없이 쓴 주, 설계 E20)', () => {
+  const patch = realPatch();
+  const first = patch.weeks[patch.weeks.length - 1];
+  const text = [first.verdict.headline, first.verdict.body, first.waste.name, first.waste.why, first.waste.instead, first.recipe.title, first.recipe.when, first.recipe.prompt, ...first.summary].join('\n');
+  assert.doesNotMatch(text, /[0-9%]/);
+});
+
+test('공개 저장소에 둘 수 없는 글이 없다: PC 경로 · 계정 이름 · 비밀값(설계 E17)', () => {
+  const files = [
+    'src/data/book.json', 'src/data/patchnotes.json', 'src/copy.js', 'src/manual.js', 'src/index.html', 'src/manual.css',
+    'README.md', '설계.md', 'build.mjs', 'kit.py', 'font.py', 'art.py', 'test-fixtures/book.json', 'test-fixtures/patchnotes.json',
+    'qa/확인.mjs', 'qa/serve.mjs', 'qa/엿보기.mjs',
+    ...fs.readdirSync(REAL_KIT_DIR).map(n => `src/kit/하네스_스타터킷/${n}`),
+    ...fs.readdirSync(path.join(HERE, 'test-fixtures/kit')).map(n => `test-fixtures/kit/${n}`),
+  ];
+  const bad = [
+    [/[A-Za-z]:[\\/]+Users[\\/]/i, 'PC 경로'], [/q1212/i, '계정 이름'], [/Documents[\\/]+SYNK-appsscript/i, 'PC 경로'], [/SYNK-worktrees/i, 'PC 경로'],
+    [/\bsk-[A-Za-z0-9_-]{20,}/, 'API 키'], [/\bAKIA[0-9A-Z]{16}\b/, 'AWS 키'], [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, '개인 키'],
+    [/\bghp_[A-Za-z0-9]{30,}/, '깃허브 토큰'], [/\bAIza[0-9A-Za-z_-]{35}\b/, '구글 키'], [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, '슬랙 토큰'],
+  ];
+  for (const f of files) {
+    const p = path.join(HERE, f);
+    assert.ok(fs.existsSync(p), `${f}가 없다`);
+    const text = fs.readFileSync(p, 'utf8');
+    for (const [re, what] of bad) assert.doesNotMatch(text, re, `${f}: ${what}`);
+  }
+});
+
+test('시험 자료 빌드: 폴백 · 토큰 · 글꼴 이름 · 보충 글꼴 · 실습 칸 · 킷 여섯', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, () => {
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--시험자료'], { encoding: 'utf8' });
   assert.equal(r.status, 0, r.stderr + r.stdout);
   const out = path.join(HERE, 'qa/build/ai/manual');
   const html = fs.readFileSync(path.join(out, 'index.html'), 'utf8');
   assert.match(html, /<meta name="robots" content="noindex">/);
-  for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'data/patchnotes.json?v=', 'data/kit.json?v=', 'assets/hall.webp?v=']) assert.ok(html.includes(ref), ref);
+  for (const ref of ['manual.css?v=', 'copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'manual-sans-x.woff2?v=', 'data/patchnotes.json?v=', 'data/kit.json?v=', 'assets/hall.webp?v=']) assert.ok(html.includes(ref), ref);
+  assert.match(html, /font-family:'SYNK Sans';src:url\(assets\/manual-sans-x\.woff2\?v=[0-9a-f]{12}\) format\('woff2'\);font-weight:100 900;font-display:swap;unicode-range:U\+[0-9A-F]{4}/, '보충 글꼴은 쓰일 때만 받는다(설계 E1)');
+  assert.ok(html.indexOf('manual-sans-x.woff2') > html.indexOf('assets/manual-sans.woff2'), '보충 글꼴을 뒤에 둬 그 범위에서 먼저 고른다');
+  assert.match(html, /<section id="lab" class="mn-sec mn-grid mn-lab"/);
   assert.ok(fs.existsSync(path.join(out, 'assets/hall.webp')), '강의장 그림을 이 쪽에 옮겼다');
   assert.equal(/\/assets\/v1[12]\//.test(html), false, '공용 v11 · v12 파일에 기대지 않는다(강의실 판)');
   const fb = /<script type="application\/json" id="pn-fallback">([^<]*)<\/script>/.exec(html);
   assert.ok(fb, '폴백 자리');
   assert.deepEqual(JSON.parse(fb[1]), FIX.weeks[0]);
+  const bd = /<script type="application\/json" id="book-data">([^<]*)<\/script>/.exec(html);
+  assert.ok(bd, '책 본문 자리');
+  assert.deepEqual(JSON.parse(bd[1]), BOOK);
   assert.equal((html.match(/<\/script>/g) || []).length, (html.match(/<script/g) || []).length, '스크립트가 끊기지 않았다');
   assert.equal(html.includes('mailto:'), false, '메일 링크를 두지 않는다(D3)');
   assert.equal(html.includes('/en/'), false, '영어 링크를 두지 않는다(D11)');
   assert.equal(/visit-count|social-conversion/.test(html), false, '방문 기록 스크립트를 옮기지 않는다');
+  assert.doesNotMatch(html, /<!--/, '원천 주석을 싣지 않는다');
+  const css = fs.readFileSync(path.join(out, 'manual.css'), 'utf8');
+  assert.match(css, /\.mn-labpanel\{/, '책판 CSS 묶음을 싣는다');
+  assert.doesNotMatch(css, /\/\*/);
   const kit = JSON.parse(fs.readFileSync(path.join(out, 'data/kit.json'), 'utf8'));
   assert.equal(kit.files.length, 6);
   assert.ok(fs.existsSync(path.join(out, C.KIT.file)));
-  const names = spawnSync('python', ['-c', 'import sys\nfrom fontTools.ttLib import TTFont\nprint("|".join(r.toUnicode() for r in TTFont(sys.argv[1])["name"].names if r.nameID in (1,4,6)))', path.join(out, 'assets/manual-sans.woff2')], { encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
-  assert.equal(names.status, 0, names.stderr);
-  assert.ok(!/SUIT/.test(names.stdout) && /SYNK Manual Sans/.test(names.stdout), names.stdout);
+  for (const f of ['manual-sans.woff2', 'manual-sans-x.woff2']) {
+    const names = py(['-c', 'import sys\nfrom fontTools.ttLib import TTFont\nprint("|".join(r.toUnicode() for r in TTFont(sys.argv[1])["name"].names if r.nameID in (1,4,6)))', path.join(out, 'assets', f)]);
+    assert.equal(names.status, 0, names.stderr);
+    assert.ok(!/SUIT/.test(names.stdout) && /SYNK Manual Sans/.test(names.stdout), `${f}: ${names.stdout}`);
+  }
 });
 
-test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자리 · 자료 · 스크립트를 싣지 않는다', t => {
+test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자리 · 자료 · 스크립트 · 실습 CSS를 싣지 않는다', t => {
   if (!C.PREORDER.on) { t.skip('사전예약 판이 꺼져 있다'); return; }
   if (!글꼴도구()) { t.skip('fontTools · brotli가 없다'); return; }
   const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-pre-'));
@@ -211,18 +617,38 @@ test('사전예약 판(12-01): 자료 없이 정적 쪽을 짓고 책 판의 자
   assert.match(html, /<span class="num">2027\.2<\/span> 출시/);
   assert.match(html, /현재 사전예약 중/);
   assert.match(html, /<meta name="synk-visit-scope" content="excluded">/, '방문 기록 스크립트를 싣지 않는 독립 쪽(설계 D3)이라 방문 측정에서 뺀다');
-  assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:DATA-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
+  assert.doesNotMatch(html, /id="gate"|src="(copy|manual)\.js|<!--BUILD:(DATA|FONTX)-->|pn-fallback|<!--\/?(FULL|PRE)-->/);
+  assert.doesNotMatch(html, /manual-sans-x|unicode-range|id="lab"/, '보충 글꼴과 실습 칸은 책판에만');
   for (const f of ['hall.webp', 'book-blur.webp', 'peek-wide.webp', 'peek-tall.webp', 'manual-sans.woff2']) assert.match(html, new RegExp(`assets/${f.replace('.', '\\.')}\\?v=[0-9a-f]{12}`), f);
   assert.deepEqual(fs.readdirSync(dir).sort(), ['assets', 'index.html', 'manual.css'], '자료 · 킷 · 스크립트를 싣지 않는다');
+  assert.ok(!fs.readdirSync(path.join(dir, 'assets')).includes('manual-sans-x.woff2'));
   assert.doesNotMatch(html, /<!--/, '원천 주석(내부 메모)을 싣지 않는다');
-  assert.doesNotMatch(fs.readFileSync(path.join(dir, 'manual.css'), 'utf8'), /\/\*/, 'CSS 주석도 싣지 않는다');
+  const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
+  assert.doesNotMatch(css, /\/\*/, 'CSS 주석도 싣지 않는다');
+  assert.doesNotMatch(css, /mn-lab|mn-tabs2|mn-filerole|mn-steplink|mn-checkfrom/, '책판 CSS 묶음을 싣지 않는다(설계 E5)');
+  assert.ok(css.endsWith('}\n'));
 });
 
-test('책 판 실제 빌드는 실제 자료가 없으면 멈춘다', t => {
-  if (fs.existsSync(path.join(HERE, 'src/data/patchnotes.json'))) { t.skip('실제 자료가 있다'); return; }
-  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-full-'));
+test('책판 빌드(--책판): 실제 자료로 실습 칸과 보충 글꼴까지 짓고, 원본 폴더로 지은 ZIP을 싣는다(설계 E4)', { skip: !글꼴도구() && 'python fontTools · brotli 없음' }, t => {
+  const out = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-manual-book-'));
   t.after(() => fs.rmSync(out, { recursive: true, force: true }));
   const r = spawnSync(process.execPath, [path.join(HERE, 'build.mjs'), '--책판'], { encoding: 'utf8', env: { ...process.env, SYNK_MANUAL_OUT: out } });
-  assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /패치노트 파일이 없어요/);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /책판/);
+  const dir = path.join(out, 'ai', 'manual');
+  const html = fs.readFileSync(path.join(dir, 'index.html'), 'utf8');
+  for (const ref of ['copy.js?v=', 'manual.js?v=', 'manual-sans.woff2?v=', 'manual-sans-x.woff2?v=', 'data/patchnotes.json?v=', 'data/kit.json?v=']) assert.ok(html.includes(ref), ref);
+  assert.match(html, /unicode-range:U\+[0-9A-F]{4}/);
+  assert.match(html, /<section id="lab"[^>]*>/);
+  assert.match(html, /id="lab-body"/);
+  assert.doesNotMatch(html, /<!--|id="pre-title"|2027\.2/);
+  const bd = /<script type="application\/json" id="book-data">([^<]*)<\/script>/.exec(html);
+  assert.ok(bd);
+  assert.deepEqual(JSON.parse(bd[1]), realBook());
+  const css = fs.readFileSync(path.join(dir, 'manual.css'), 'utf8');
+  assert.match(css, /\.mn-labpanel\{/);
+  assert.doesNotMatch(css, /\/\*/);
+  assert.ok(fs.readFileSync(path.join(dir, C.KIT.file)).equals(fs.readFileSync(realZip(t))), '원본 폴더로 kit.py make가 지은 ZIP과 같은 바이트를 싣는다');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(dir, 'data/kit.json'), 'utf8')).files.length, 6);
+  assert.ok(fs.statSync(path.join(dir, 'assets/manual-sans-x.woff2')).size > 100 * 1024, '상용 한글 보충 글꼴');
 });

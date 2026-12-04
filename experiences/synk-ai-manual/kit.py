@@ -1,15 +1,22 @@
 """AI 매뉴얼 웹북 — 스타터 킷 ZIP을 풀어 뷰어 글(kit.json 꼴)로 낸다. build.mjs가 부른다.
 
-  python kit.py read <zip>             → 표준 출력에 JSON {"files":[{"name","path","text","bytes"}]}
-  python kit.py make <폴더> <나갈 zip>  → 폴더 안 글 파일로 ZIP을 짓는다(시험 자료용, 이름 순)
+  python kit.py read <zip>             → 표준 출력에 JSON {"files":[{"name","path","text","bytes","utf8","sha256"}]}
+                                         (utf8: 이름 UTF-8 깃발, sha256: BOM을 빼기 전 항목 바이트 그대로의 해시)
+  python kit.py make <폴더> <나갈 zip>  → 폴더 안 글 파일로 ZIP을 짓는다(원본 킷과 시험 자료 모두, 정해진 꼴)
+
+make의 꼴(설계 「스타터 킷」 E16): 이름은 NFC로 맞춰 이름 순, 폴더 하네스_스타터킷/ 아래, 날짜 2026-12-04 00:00,
+권한 0o100644, 만든 곳 유닉스(create_system=3), UTF-8 이름 깃발. 파일 시각 · 이 PC의 권한을 싣지 않아 같은 글이면 같은 항목이 된다.
+압축 바이트는 Python · zlib 판에 따라 다를 수 있어 견주지 않는다. 빌드는 이름과, 압축을 푼 항목 바이트 그대로(sha256)를 원본 파일과 견준다.
 
 이름: UTF-8 깃발(0x800)이 있으면 UTF-8, 없으면 윈도에서 만든 ZIP이 흔히 쓰는 CP949로 읽는다(Python은 깃발이 없으면 CP437로 읽어
 글자가 깨진다 — 설계 D10). 글: UTF-8(BOM 뺌)만 받는다. 다른 인코딩이면 멈춘다. 줄끝은 바꾸지 않고 그대로 낸다(뷰어 글 = ZIP 안 바이트).
 폴더 항목, __MACOSX, .DS_Store · Thumbs.db · desktop.ini는 뺀다. .gitignore 같은 점 파일은 킷의 파일이라 남긴다.
 """
+import hashlib
 import json
 import os
 import sys
+import unicodedata
 import zipfile
 
 sys.stdout.reconfigure(encoding='utf-8')
@@ -35,24 +42,38 @@ def read(zip_path):
             parts = name.replace('\\', '/').split('/')
             if any(p == '__MACOSX' for p in parts) or parts[-1] in ('.DS_Store', 'Thumbs.db', 'desktop.ini'):
                 continue
-            data = z.read(info)
-            if data.startswith(b'\xef\xbb\xbf'):
-                data = data[3:]
+            raw = z.read(info)
+            data = raw[3:] if raw.startswith(b'\xef\xbb\xbf') else raw
             try:
                 text = data.decode('utf-8')
             except UnicodeDecodeError:
                 raise SystemExit(f'UTF-8 글이 아니에요: {name}')
-            out.append({'name': parts[-1], 'path': '/'.join(parts), 'text': text, 'bytes': len(data)})
+            parts = [unicodedata.normalize('NFC', x) for x in parts]
+            out.append({'name': parts[-1], 'path': '/'.join(parts), 'text': text, 'bytes': len(data), 'utf8': bool(info.flag_bits & 0x800),
+                        'sha256': hashlib.sha256(raw).hexdigest()})
     return {'files': out}
 
 
+FOLDER = '하네스_스타터킷'
+STAMP = (2026, 12, 4, 0, 0, 0)
+
+
 def make(folder, out_zip):
-    names = sorted(os.listdir(folder))
+    files = []
+    for n in os.listdir(folder):
+        p = os.path.join(folder, n)
+        if os.path.isfile(p) and n not in ('.DS_Store', 'Thumbs.db', 'desktop.ini'):
+            files.append((unicodedata.normalize('NFC', n), p))
+    files.sort()
     with zipfile.ZipFile(out_zip, 'w', zipfile.ZIP_DEFLATED) as z:
-        for n in names:
-            p = os.path.join(folder, n)
-            if os.path.isfile(p):
-                z.write(p, arcname='하네스_스타터킷/' + n)
+        for name, p in files:
+            info = zipfile.ZipInfo(FOLDER + '/' + name, date_time=STAMP)
+            info.create_system = 3
+            info.external_attr = 0o100644 << 16
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.flag_bits |= 0x800
+            with open(p, 'rb') as f:
+                z.writestr(info, f.read())
 
 
 if __name__ == '__main__':

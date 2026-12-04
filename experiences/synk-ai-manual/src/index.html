@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>독자 전용 웹북 · 실전 AI &amp; 바이브 코딩 매뉴얼 · SYNK</title>
-<!--FULL--><meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』을 산 독자가 매주 바뀐 것만 보는 곳입니다."><!--/FULL-->
+<!--FULL--><meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』을 산 독자가 매주 바뀐 것을 보고, 책의 요청문을 내 일에 바로 써 보는 곳입니다."><!--/FULL-->
 <!--PRE--><meta name="description" content="『실전 AI &amp; 바이브 코딩 매뉴얼』은 2027년 2월에 나옵니다. 지금 사전예약을 받고 있습니다."><!--/PRE-->
 <meta name="robots" content="noindex">
 <meta name="synk-visit-scope" content="excluded">
@@ -13,6 +13,7 @@
 <link rel="icon" type="image/png" sizes="16x16" href="/assets/favicon-synk-20260919-16.png"><link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-synk-20260919-32.png"><link rel="icon" type="image/png" sizes="48x48" href="/assets/favicon-synk-20260919-48.png">
 <link rel="preload" href="assets/manual-sans.woff2" as="font" type="font/woff2" crossorigin>
 <style>@font-face{font-family:'SYNK Sans';src:url(assets/manual-sans.woff2) format('woff2');font-weight:100 900;font-display:swap}@font-face{font-family:'SYNK Mono';src:url(assets/manual-mono.woff2) format('woff2');font-weight:500;font-display:swap}</style>
+<!--FULL--><!--BUILD:FONTX--><!--/FULL-->
 <link rel="stylesheet" href="manual.css">
 <!--FULL--><script src="copy.js" defer></script>
 <script src="manual.js" defer></script><!--/FULL-->
@@ -88,11 +89,18 @@
 
   <div id="book" hidden>
     <nav class="mn-toc" aria-label="이 쪽 차례">
-      <a href="#week">이번 주</a><a href="#archive">지난 주</a><a href="#kit">스타터 킷</a><a href="#switches">지휘 스위치</a><a href="#check">발행 전 점검</a>
+      <a href="#week">이번 주</a><a href="#lab">내 일에 써 보기</a><a href="#archive">지난 주</a><a href="#kit">스타터 킷</a><a href="#switches">요청문</a><a href="#check">점검표</a>
     </nav>
     <section id="week" class="mn-sec mn-week" aria-labelledby="week-title">
       <h2 id="week-title" class="mn-sr">이번 주</h2>
       <div id="week-body"></div>
+    </section>
+    <section id="lab" class="mn-sec mn-grid mn-lab" aria-labelledby="lab-title">
+      <div class="mn-sechead">
+        <h2 id="lab-title" class="mn-h2">내 일에 바로 써 보기</h2>
+        <p class="mn-sub">직무와 오늘 줄이고 싶은 일을 고르고 내 상황을 적으면, AI에게 보낼 요청문과 할 순서가 바로 나옵니다.</p>
+      </div>
+      <div id="lab-body"></div>
     </section>
     <section id="archive" class="mn-sec mn-grid" aria-labelledby="archive-title">
       <div class="mn-sechead">
@@ -111,7 +119,7 @@
     <section id="kit" class="mn-sec mn-grid" aria-labelledby="kit-title">
       <div class="mn-sechead">
         <h2 id="kit-title" class="mn-h2">스타터 킷</h2>
-        <p class="mn-sub">책 8장의 하네스 파일 여섯 개입니다. 아래에서 바로 읽고 복사할 수도 있습니다.</p>
+        <p class="mn-sub">AI가 일을 시작하기 전에 먼저 읽는 기본 파일 여섯 개입니다. 받아서 작업 폴더에 넣고 작업실안내.md의 첫 요청문을 한 번 돌리면, 새 대화를 열 때마다 같은 규칙을 다시 칠 필요가 없습니다.</p>
       </div>
       <div>
         <div class="mn-zip">
@@ -125,15 +133,15 @@
     </section>
     <section id="switches" class="mn-sec mn-grid" aria-labelledby="switches-title">
       <div class="mn-sechead">
-        <h2 id="switches-title" class="mn-h2">지휘 스위치</h2>
-        <p class="mn-sub">책 부록 1 · 5장 · 6장의 지시문 열두 개입니다. 누르면 바로 복사됩니다.</p>
+        <h2 id="switches-title" class="mn-h2">바로 쓰는 요청문 열두 개</h2>
+        <p class="mn-sub">책 부록 1, 5장, 6장에 나오는 문장입니다. 상황에 맞는 것을 골라 그대로 붙여 넣으세요.</p>
       </div>
       <div id="switches-body"></div>
     </section>
     <section id="check" class="mn-sec mn-grid" aria-labelledby="check-title">
       <div class="mn-sechead">
-        <h2 id="check-title" class="mn-h2">발행 3분 전 점검</h2>
-        <p class="mn-sub">올리기 직전에 하나씩 확인합니다. 이 브라우저가 체크를 기억합니다.</p>
+        <h2 id="check-title" class="mn-h2">작업 전후 점검표</h2>
+        <p class="mn-sub">작업실을 열 때, 일을 맡기기 전과 받은 뒤, 올리기 직전에 하나씩 확인합니다. 이 브라우저가 체크를 기억합니다.</p>
       </div>
       <div id="check-body"></div>
     </section>

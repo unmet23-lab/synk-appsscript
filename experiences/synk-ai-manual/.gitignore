@@ -1,0 +1,6 @@
+# 책판 확인 빌드(12-04, node build.mjs --책판). 시험 자료 빌드 qa/build/와 나눠 둔다. 공개하지 않는다.
+qa/build-book/
+# 받는 킷 ZIP은 빌드가 src/kit/하네스_스타터킷/으로 짓는다. 손으로 지은 ZIP이 남아도 올리지 않는다(저장 용량 규칙이 .zip을 막는다).
+src/kit/*.zip
+# 공개용 빌드(node build.mjs). 공용 작업본에서 그때그때 지어 tools/공개.js로 올린다. 저장소에는 원천만 둔다.
+dist/

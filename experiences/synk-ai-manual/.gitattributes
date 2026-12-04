@@ -1,0 +1,3 @@
+# AI 매뉴얼 웹북(12-04): 스타터 킷 원본 글은 이 PC의 core.autocrlf와 상관없이 늘 LF로 꺼낸다. 받는 ZIP은 커밋하지 않고 빌드가 짓는다.
+src/kit/** text eol=lf
+test-fixtures/kit/** text eol=lf
