@@ -473,7 +473,7 @@ function mountLifeLearning({owner,progress,keep}){
  // 새 판 겉으로 적는다(learning.next).
  const atlasNext=keep('atlasNext',lazyAtlasNext(owner));
  const lifeDue=progress&&typeof worldLearning.life.watchLifeDue==='function'?keep('lifeDue',worldLearning.life.watchLifeDue({open:()=>atlasNext.lifeCoach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),reopened:fn=>atlasNext.reopened(fn),progress,lessons:LESSONS,note:(kind,outcome)=>atlasNext.note(kind,outcome)})):null;
- const lifeNext=lifeDue?{coach:()=>lifeDue.coach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),note:(kind,outcome)=>atlasNext.note(kind,outcome),nextAt:id=>lifeDue.nextAt(id),state:()=>lifeDue.state()}:null;
+ const lifeNext=lifeDue?{coach:()=>lifeDue.coach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),note:(kind,outcome)=>atlasNext.note(kind,outcome),nextAt:id=>lifeDue.nextAt(id),state:()=>lifeDue.state(),closed:()=>learningClosed()}:null;
  // 새 길 홈(4-3 — 단계4_계획 §20-4): 생활 판정이 있을 때만. 홈은 생활 판정의 판을 따르고(ask — 열지 못한 판이면 단추를 누를 때 다시 묻는다), 홈 코치 ·
  // 플래너는 입구가 준다. 「내 성향」 답과 손님이 열 수 있는 게임은 createPlan과 같은 값이다.
  const homeNext=lifeDue?{coach:pool=>atlasNext.homeCoach(pool),planner:()=>atlasNext.homePlanner(),retired:(coach,fn)=>atlasNext.retired(coach,fn),planLog:coach=>atlasNext.planLog(coach),lookback:coach=>atlasNext.lookbackOf(coach),firstAnswers:coach=>atlasNext.firstAnswersOf(coach),note:(kind,outcome)=>atlasNext.note(kind,outcome),life:()=>lifeDue.state(),ask:()=>lifeDue.coach(),

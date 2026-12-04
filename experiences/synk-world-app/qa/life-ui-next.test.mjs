@@ -1327,7 +1327,7 @@ test('새 길 생활 화면 원문 — 「내일쯤」은 달력의 다음 날, 
   assert.ok(dayOnly.length > 50, '새 길 날 셈을 찾았다');
   assert.doesNotMatch(dayOnly, /now\+86400000/, '새 길 날 셈은 24시간 뒤로 재지 않는다');
   // 자정이 지나면 「내일쯤」이 「오늘 중」이 된다 — 표지가 같으면 열린 복습 화면을 다시 그리지 않았다.
-  assert.ok(source.includes("const reviewSign=s=>[s.dueState??'',s.dueCount,(s.dueIds||[]).join(','),s.nextReviewAt??'',new Date().toDateString()].join('|');"), '복습 화면 표지에 오늘 날짜');
+  assert.ok(source.includes("const reviewSign=s=>[s.dueState==='checking'&&closedText()?'closed':s.dueState??'',s.dueCount,(s.dueIds||[]).join(','),s.nextReviewAt??'',new Date().toDateString()].join('|');"), '복습 화면 표지에 오늘 날짜');
   // 허브의 「내 위치」 단추는 data-view만 있다 — 빠지면 초점이 닫기 단추로 가서 엔터가 허브를 닫았다.
   assert.match(source, /find\(a=>a\.name\.startsWith\('data-life-'\)\|\|a\.name==='data-view'\)/);
 });

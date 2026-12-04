@@ -1065,6 +1065,7 @@ export default {
  'life.reviewSubNone':{ko:'레슨을 하나 마치면 복습할 표현이 생겨요.',en:'Finish a lesson and you’ll have expressions to review.',mn:'Нэг хичээл дуусгавал давтах хэллэгтэй болно.'},
  // 새 길(4-2 — §19-1 ⑤ M7): 판정을 넣었는데 아직 확인 중(생활 코치를 여는 중 · 이 기기에 요약이 아직 없음) — 수 · 날짜를 그리지 않는 동안의 글.
  'life.reviewChecking':{ko:'복습할 표현을 확인하고 있어요.',en:'Checking which expressions to review.',mn:'Давтах хэллэгүүдийг шалгаж байна.'},
+ 'life.reviewFailed':{ko:'복습할 표현을 불러오지 못했어요. 잠시 뒤 다시 열어 주세요.',en:'Couldn’t load your reviews. Please open this again in a moment.',mn:'Давтах хэллэгүүдийг ачаалж чадсангүй. Түр хүлээгээд дахин нээнэ үү.'},
  'life.reviewStart':{ko:'복습 시작하기',en:'Start review',mn:'Давтлага эхлэх'},
  'life.doNextLesson':{ko:'다음 레슨 하기',en:'Do the next lesson',mn:'Дараагийн хичээлийг хийх'},
  'life.reviewResultTitle':{ko:'복습 결과',en:'Review results',mn:'Давтлагын үр дүн'},

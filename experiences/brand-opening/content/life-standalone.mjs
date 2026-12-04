@@ -18573,6 +18573,16 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
     }
     return value === "engine" || value === "failed" ? value : "checking";
   };
+  const closedText = () => {
+    if (!nextPath || pathNow() !== "failed") return null;
+    let shut = null;
+    try {
+      shut = nextPath.closed?.() ?? null;
+    } catch {
+      shut = null;
+    }
+    return shut?.pc ? `${shut.title}. ${shut.body}` : t("life.reviewFailed");
+  };
   const book = nextPath ? life.createLifeNext({ coach: () => nextPath.coach(), watch: (made, fn) => nextPath.retired(made, fn), snapshot: () => getProgress().exportSnapshot(), note: (axis, detail) => nextPath.note?.(axis, detail), onRetired: () => retiredClose() }) : life ? life.createLifeTrail({ coach: () => {
     try {
       return learning2?.coach?.() || null;
@@ -18692,7 +18702,7 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
   };
   const photo = (speaker, size = "") => friends[speaker] ? `<img class="life-friend ${size}" src="${asset("home/" + friends[speaker].file)}" alt="${friends[speaker].name}" width="384" height="384">` : "";
   const cut = (speaker) => friends[speaker] ? `<img class="life-friend" src="${asset("tutors/" + friends[speaker].cut + "-\uAE30\uBCF8.webp")}" alt="${friends[speaker].name}" width="480" height="480" decoding="async">` : "";
-  const reviewSign = (s) => [s.dueState ?? "", s.dueCount, (s.dueIds || []).join(","), s.nextReviewAt ?? "", (/* @__PURE__ */ new Date()).toDateString()].join("|");
+  const reviewSign = (s) => [s.dueState === "checking" && closedText() ? "closed" : s.dueState ?? "", s.dueCount, (s.dueIds || []).join(","), s.nextReviewAt ?? "", (/* @__PURE__ */ new Date()).toDateString()].join("|");
   const tutorBusy = () => {
     try {
       const m = companion?.metrics?.();
@@ -18710,7 +18720,7 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
           review({ again: true });
           return;
         }
-        if (String(reviewMark).startsWith("checking|") && value.dueState === "engine") {
+        if (/^(?:checking|closed)\|/.test(String(reviewMark)) && value.dueState === "engine") {
           if (screenView === "packs") {
             packs({ again: true });
             return;
@@ -19121,7 +19131,7 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
   }
   function next() {
     if (!ensureReadable()) return;
-    if (onNext) return onNext();
+    if (onNext && !closedText()) return onNext();
     const s = summary();
     if (s.nextLesson) return start(s.nextLesson.id);
     if (s.dueCount) return review();
@@ -19474,7 +19484,11 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
     reviewRun = null;
     const s = summary();
     reviewMark = reviewSign(s);
-    const future = Number.isFinite(s.nextReviewAt) ? whenOf(s, s.nextReviewAt) : "", snapshot = getProgress().exportSnapshot(), checking = s.dueState === "checking", resume = !s.dueCount && !!s.dueState && resumableReview();
+    const future = Number.isFinite(s.nextReviewAt) ? whenOf(s, s.nextReviewAt) : "", snapshot = getProgress().exportSnapshot(), checking = s.dueState === "checking", shut = checking ? closedText() : null, resume = !s.dueCount && !!s.dueState && resumableReview();
+    if (shut && !again) try {
+      void nextPath.coach?.();
+    } catch {
+    }
     const items = reviewRowsByExpression(s.dueReviews.map((r) => {
       const l = lessonById(r.lessonId), q2 = l?.questions.find((x) => x.id === r.questionId);
       return { korean: expressionOf(l, q2).korean, origin: reviewOrigin(r, snapshot) };
@@ -19500,7 +19514,7 @@ function createLifeExperience({ home, getProgress, show = (title, html, options)
         if (upcoming.length >= 6) break;
       }
     }
-    paint(t("life.reviewTitle"), `<div class="life-review-summary life-heading" tabindex="-1"><section class="life-poster life-review-poster">${print("review")}<small class="life-poster-label">REVIEW${s.dueCount ? ` \xB7 ${pad(backCount(s))}` : ""}</small><h3 class="life-poster-word">${s.dueCount ? t("life.reviewWordCount", { n: backCount(s) }) : t(future || checking ? "life.reviewWordNext" : "life.reviewWordNone")}</h3><p class="life-poster-sub">${s.dueCount ? s.dueCount > s.dueReviews.length ? t("life.reviewSubFirst", { n: s.dueReviews.length }) : t("life.reviewSubScenes", { n: s.dueCount }) : checking ? t("life.reviewChecking") : future ? t("life.reviewSubOpens", { date: escape2(future) }) : t("life.reviewSubNone")}</p></section>${items.length ? `<section class="life-review-list" aria-label="${t("life.backWord")}"><p class="life-section-label${listHead()}">${t(s.dueCount > s.dueReviews.length ? "life.reviewFirstList" : "life.backWord")}</p>${backList.origin ? `<p class="life-review-origin">${escape2(backList.origin)}</p>` : ""}<ul>${backList.rows.map((i) => {
+    paint(t("life.reviewTitle"), `<div class="life-review-summary life-heading" tabindex="-1"><section class="life-poster life-review-poster">${print("review")}<small class="life-poster-label">REVIEW${s.dueCount ? ` \xB7 ${pad(backCount(s))}` : ""}</small><h3 class="life-poster-word">${s.dueCount ? t("life.reviewWordCount", { n: backCount(s) }) : t(future || checking ? "life.reviewWordNext" : "life.reviewWordNone")}</h3><p class="life-poster-sub">${s.dueCount ? s.dueCount > s.dueReviews.length ? t("life.reviewSubFirst", { n: s.dueReviews.length }) : t("life.reviewSubScenes", { n: s.dueCount }) : shut ? escape2(shut) : checking ? t("life.reviewChecking") : future ? t("life.reviewSubOpens", { date: escape2(future) }) : t("life.reviewSubNone")}</p></section>${items.length ? `<section class="life-review-list" aria-label="${t("life.backWord")}"><p class="life-section-label${listHead()}">${t(s.dueCount > s.dueReviews.length ? "life.reviewFirstList" : "life.backWord")}</p>${backList.origin ? `<p class="life-review-origin">${escape2(backList.origin)}</p>` : ""}<ul>${backList.rows.map((i) => {
       const note2 = [i.origin, i.scenes > 1 ? t("life.reviewScenes", { n: i.scenes }) : ""].filter(Boolean).join(" \xB7 ");
       return `<li><strong lang="ko">${escape2(i.korean)}</strong>${note2 ? `<small>${escape2(note2)}</small>` : ""}</li>`;
     }).join("")}</ul></section>` : ""}${upcoming.length ? `<section class="life-review-list" data-upcoming aria-label="${t("life.comingBack")}"><p class="life-section-label${listHead()}">${t("life.comingBack")}</p><ul>${upcoming.map((i) => `<li><strong lang="ko">${escape2(i.korean)}</strong><small>${escape2(i.when)}</small></li>`).join("")}</ul></section>` : ""}${restLine("review")}</div><div class="life-actions">${s.dueCount || resume ? `<button class="felt-button" data-life-review-start>${t(resume ? "life.continue" : "life.reviewStart")} <span aria-hidden="true">\u2192</span></button><button class="quiet-button" data-life-next>${t("life.doNextLesson")}</button>` : `<button class="felt-button" data-life-next>${t("life.doNextLesson")} <span aria-hidden="true">\u2192</span></button><button class="quiet-button" data-life-home>${t("life.toTown")}</button>`}</div>`, { type: "life-review", tutorPhase: s.dueCount ? "reviewDue" : checking ? null : future ? "reviewNext" : "reviewEmpty", screen: "review", ...again ? { keepScroll: true, focus: null, keepFocus: focusedKey() } : {} });

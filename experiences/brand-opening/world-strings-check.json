@@ -11385,6 +11385,15 @@
    "grammar": "정상",
    "spelling": [],
    "status": "세 겹 깨끗 · 표시 꼴로 검문, 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
+  },
+  {
+   "source": "world-strings",
+   "key": "life.reviewFailed",
+   "mnHash": "a66670007a",
+   "batch": "mn-check-20261204-atlas/line-04.txt",
+   "grammar": "정상",
+   "spelling": [],
+   "status": "세 겹 깨끗 · 뜻 대조는 한국어 원문 ↔ 역번역으로 Claude"
   }
  ]
 }

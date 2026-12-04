@@ -1,5 +1,6 @@
 // 생활 화면(life-ui.mjs): 새 길 입구를 받은 문서(WORLD)의 시도는 늘 새 판 겉에 적히는가(신판 한 길 — 유호님 12-04), 홈 「이 표현 같이 연습」이 엔진
-// 판정일 때만 그 표현을 바로 여는가, 확인 중에 연 복습 화면이 판정이 서면 다시 그려지는가. 화면은 가짜 문서 위에 세운다(그리기 내용은 보인 글만 본다).
+// 판정일 때만 그 표현을 바로 여는가, 확인 중에 연 복습 화면이 판정이 서면 다시 그려지는가, 새 길을
+// 열지 못하면 확인 중에 머물지 않고 까닭을 알리는가. 화면은 가짜 문서 위에 세운다(그리기 내용은 보인 글만 본다).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -81,7 +82,7 @@ function missedProgress() {
   progress.recordAnswer({ lessonId: lesson.id, questionId: q1.id, correct: false });
   return { progress, lesson, question: q1, reviewId: q1.review.id };
 }
-function lifeOn({ progress, state = { now: 'engine' }, entry = true }) {
+function lifeOn({ progress, state = { now: 'engine' }, entry = true, closed = () => null, onNext = null }) {
   const log = [];
   const oldTrail = recorder('old', log);
   const newTrail = { ...recorder('next', log), prepare: () => log.push('next:prepare') };
@@ -107,6 +108,7 @@ function lifeOn({ progress, state = { now: 'engine' }, entry = true }) {
     home,
     getProgress: () => progress,
     asset: path => path,
+    onNext,
     learning: {
       coach: () => null,
       prepare: () => {
@@ -131,6 +133,7 @@ function lifeOn({ progress, state = { now: 'engine' }, entry = true }) {
               note() {},
               nextAt: () => null,
               state: () => state.now,
+              closed,
             },
           }
         : {}),
@@ -201,6 +204,49 @@ test('확인 중에 연 복습 화면은 판정이 서면 다시 그려진다 �
   assert.ok(!w.shows.at(-1).html.includes(checking), '더는 확인 중이 아니다');
   assert.ok(w.shows.at(-1).html.includes('data-life-review-start') || w.shows.at(-1).html.includes('REVIEW · 01'), '돌아온 복습 하나');
   w.ui.dispose();
+});
+
+test('새 길을 열지 못한 문서의 복습 화면은 확인 중에 머물지 않는다 — PC 앱 창은 휴대폰 · 브라우저로, 그 밖에는 잠시 뒤 다시 열라고 알리고 다음 레슨은 그대로 연다', () => {
+  const pc = { code: 'TRAIL_NOT_READY', pc: true, title: t('learning.pc.title'), body: t('learning.pc.body') };
+  const other = { code: 'ENTRY_IMPORT', pc: false, title: t('msg.hostOpenFailed'), body: '' };
+  for (const [name, shut, text] of [
+    ['PC 앱 창', pc, `${pc.title}. ${pc.body}`],
+    ['잠깐 끊김', other, t('life.reviewFailed')],
+    ['까닭을 모름', null, t('life.reviewFailed')],
+  ]) {
+    const { progress } = missedProgress();
+    progress.setDueSource(() => ({ state: 'checking' }));
+    const state = { now: 'checking' };
+    const asked = [];
+    const w = lifeOn({ progress, state, closed: () => shut, onNext: () => asked.push('next') });
+    w.ui.review();
+    assert.ok(w.shows.at(-1).html.includes(t('life.reviewChecking')), `${name}: 정하는 동안은 확인 중`);
+    assert.equal(w.counts.ask, 0, `${name}: 확인 중에는 다시 묻지 않는다`);
+    // 생활 판정이 새 길을 열지 못한 채 끝난다 — 판정은 확인 중 그대로이고 화면을 다시 그리라고 알린다(world-life-next attach).
+    state.now = 'failed';
+    w.ui.refresh();
+    const html = w.shows.at(-1).html;
+    assert.ok(html.includes(text), `${name}: 까닭을 알린다`);
+    assert.ok(!html.includes(t('life.reviewChecking')), `${name}: 더는 확인 중이 아니다`);
+    const painted = w.shows.length;
+    w.ui.refresh();
+    assert.equal(w.shows.length, painted, `${name}: 그대로면 다시 그리지 않는다`);
+    // 다시 열면 새 길을 한 번 더 묻고, 열리면 화면이 돌아온다.
+    w.ui.review();
+    assert.equal(w.counts.ask, 1, `${name}: 다시 열 때 한 번 묻는다`);
+    state.now = 'engine';
+    w.ui.refresh();
+    assert.ok(w.shows.at(-1).html.includes(t('life.reviewChecking')), `${name}: 열리면 판정이 설 때까지 확인 중`);
+    // 「다음 레슨 하기」 — 열린 문서는 홈의 다음 연습이 고르고, 닫힌 문서는 다음 레슨을 바로 연다.
+    w.ui.next();
+    assert.deepEqual(asked, ['next'], `${name}: 열린 문서는 홈이 고른다`);
+    state.now = 'failed';
+    const lesson = w.ui.summary().nextLesson;
+    w.ui.next();
+    assert.deepEqual(asked, ['next'], `${name}: 닫힌 문서는 홈에 묻지 않는다`);
+    assert.equal(w.ui.metrics().lessonId, lesson.id, `${name}: 다음 레슨을 연다`);
+    w.ui.dispose();
+  }
 });
 
 test('셸 없이 여는 생활 묶음(새 길 입구 없음)은 배움의 거울에 적고, 열린 복습 화면을 진도가 바뀌어도 다시 그리지 않는다', () => {
