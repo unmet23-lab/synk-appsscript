@@ -123,13 +123,13 @@
       "단계": ["공개", "배포"],
       "도구": ["공개.js", "world-config.json", "world/index.html", "app-shell.mjs", "world-account.bundle.mjs", "build-world-app-public"],
       "스택": "synk_im_pages",
-      "상태": "활성",
-      "중요도": "높음",
-      "확인일": "2026-12-03",
-      "유통일": 60,
-      "제목": "12-03 켜는 공개 뒤 WORLD의 features.atlasNext와 셸 판 표시는 라이브에만 있어, master에서 지은 HTML·설정을 올리면 조용히 빠진다",
-      "행동": "WORLD HTML 셋과 world-config.json은 공개본 사본 위에서 고치고, 미리 후보에서 atlasNext 네 곳과 셸 판 표시가 남았는지 본다. master의 app-shell.mjs와 계정·생활 묶음은 핀 풀기 공개 전까지 올리지 않는다. 깃발을 일부러 내리기 전에 Atlas 설계 주인에게 알린다.",
-      "원문": "docs/현장노트/배포_공개.md#켜는-공개12-03-뒤-world의-featuresatlasnext와-셸-판-표시는-라이브에만-있다--html-셋과-world-configjson은-공개본-사본-위에서-고친다-2026-12-03-claude"
+      "상태": "은퇴",
+      "중요도": "낮음",
+      "확인일": "2026-12-04",
+      "유통일": 180,
+      "제목": "WORLD의 atlasNext 깃발은 신판 한 길(12-04)로 없어졌다",
+      "행동": "셸과 설정은 이 깃발을 읽지 않는다. HTML이나 설정에 다시 넣지 않는다.",
+      "원문": "docs/현장노트/지난기록/배포_공개.md#켜는-공개12-03-뒤-world의-featuresatlasnext와-셸-판-표시는-라이브에만-있다--html-셋과-world-configjson은-공개본-사본-위에서-고친다-2026-12-03-claude"
     },
     {
       "id": "DEP-GAS-01",
