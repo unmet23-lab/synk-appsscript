@@ -27,10 +27,44 @@ export const DEFAULT_PRONUNCIATION = {
 };
 
 // ── 스키마 검사(카드스키마.json을 그대로 읽어 쓰는 작은 검사기) ─────────────────
+const textUrl = (first = {}, last = {}) => {
+  const properties = { ...first, text: { type: 'string' }, url: { type: ['string', 'null'] }, ...last };
+  return { type: 'array', items: { type: 'object', additionalProperties: false, required: Object.keys(properties), properties } };
+};
+// 수집 서버 카드스키마.json이 아직 라디오 v2 칸을 모르는 판일 때만 메모리에서 채우는 계약(서버 정본에 있으면 서버 것을 쓴다).
+const RADIO_V2_PROPERTIES = {
+  debate: {
+    type: 'object', additionalProperties: false,
+    required: ['motion', 'keyFacts', 'policy', 'sideA', 'sideB', 'fit', 'fitWhy'],
+    properties: {
+      motion: { type: ['string', 'null'] },
+      keyFacts: textUrl({}, { date: { type: ['string', 'null'] } }),
+      policy: textUrl({ where: { type: ['string', 'null'] } }),
+      sideA: textUrl(),
+      sideB: textUrl(),
+      fit: { type: ['string', 'null'] },
+      fitWhy: { type: ['string', 'null'] },
+    },
+  },
+  mediaRefs: {
+    type: 'array',
+    items: {
+      type: 'object', additionalProperties: false, required: ['url', 'type', 'label', 'sourceName'],
+      properties: { url: { type: 'string' }, type: { type: 'string', enum: ['video', 'gif', 'image'] }, label: { type: 'string' }, sourceName: { type: 'string' } },
+    },
+  },
+};
 let schemaCache = null;
 export function loadCardSchema() {
-  if (!schemaCache) schemaCache = readJson(CARD_SCHEMA_PATH);
-  return schemaCache;
+  if (schemaCache) return schemaCache;
+  const raw = readJson(CARD_SCHEMA_PATH);
+  const missing = Object.keys(RADIO_V2_PROPERTIES).filter((key) => !raw.properties.cards.items.properties[key]);
+  if (!missing.length) return (schemaCache = raw);
+  const schema = structuredClone(raw);
+  const item = schema.properties.cards.items;
+  for (const key of missing) item.properties[key] = structuredClone(RADIO_V2_PROPERTIES[key]);
+  item.required = [...new Set([...(item.required || []), ...missing])];
+  return (schemaCache = schema);
 }
 const typeOf = (v) => (v === null ? 'null' : Array.isArray(v) ? 'array' : typeof v === 'number' ? (Number.isInteger(v) ? 'integer' : 'number') : typeof v);
 export function validateSchema(value, schema, where = '$') {

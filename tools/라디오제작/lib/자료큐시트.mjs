@@ -2,11 +2,10 @@
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { spawnSync } from 'node:child_process';
 import net from 'node:net';
 import dns from 'node:dns/promises';
 import https from 'node:https';
-import { sha256, writeJsonAtomic, inputArgs, runFfmpeg, ffprobeBin, renameWithRetry } from './공용.mjs';
+import { sha256, writeJsonAtomic, inputArgs, runFfmpeg, runFfprobe, renameWithRetry } from './공용.mjs';
 import { SURNAME, GIVEN, isNamedComment, isPersonLabel } from './브리프.mjs';
 
 export const MAX_BYTES = 50 * 1024 * 1024;
@@ -226,8 +225,7 @@ export function extractHtmlCandidates(html, type, baseUrl) {
 
 /** 파일에 진짜 영상 트랙이 있는지(소리만 든 M4A · 표지 그림은 아니다). ffprobe가 없거나 못 읽으면 거절한다. */
 export function probeVideoFile(file) {
-  const r = spawnSync(ffprobeBin(), ['-protocol_whitelist', 'file,pipe', '-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', file],
-    { encoding: 'utf8', windowsHide: true, timeout: 30000 });
+  const r = runFfprobe(['-protocol_whitelist', 'file,pipe', '-v', 'error', '-select_streams', 'V:0', '-show_entries', 'stream=codec_type', '-of', 'csv=p=0', file]);
   return !r.error && r.status === 0 && /^video\b/m.test(String(r.stdout || ''));
 }
 async function hasVideoTrack(body, probeVideo) {

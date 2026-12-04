@@ -11,7 +11,7 @@ const childProcess = require('node:child_process');
 const REPO = path.resolve(__dirname, '..');
 const TMP = path.join(REPO, 'tmp');
 let ROOT;
-let C, B, N, H, S, A, K, F, I, X, P;
+let C, B, N, H, S, A, K, F, I, T, R, X, P;
 const hasFfmpeg = childProcess.spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status === 0;
 
 before(async () => {
@@ -19,7 +19,7 @@ before(async () => {
   ROOT = fs.mkdtempSync(path.join(TMP, 'radio-test-'));
   process.env.SYNK_RADIO_BUDGET_FILE = path.join(ROOT, '기본장부.json'); // CB9: 빠뜨려도 실제 운영 장부를 건드리지 않는다
   const load = (f) => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', f)).href);
-  [C, B, N, H, S, A, K, F, I] = await Promise.all(['lib/공용.mjs', 'lib/브리프.mjs', 'lib/노트북.mjs', 'lib/합본.mjs', 'lib/자막.mjs', 'lib/자료큐시트.mjs', 'lib/발행패키지.mjs', 'lib/사실.mjs', 'index.mjs'].map(load));
+  [C, B, N, H, S, A, K, F, I, T, R] = await Promise.all(['lib/공용.mjs', 'lib/브리프.mjs', 'lib/노트북.mjs', 'lib/합본.mjs', 'lib/자막.mjs', 'lib/자료큐시트.mjs', 'lib/발행패키지.mjs', 'lib/사실.mjs', 'index.mjs', 'lib/번역.mjs', 'lib/렌더.mjs'].map(load));
   X = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '수집서버', 'lib', '내보내기.mjs')).href);
   P = require('../tools/lib/sns-publisher.js');
 });
@@ -67,8 +67,33 @@ test('v2 카드는 그대로, 구버전 v1(mediaRefs 없음)은 PC 입력 계층
   assert.ok(B.normalizeAndValidateCard(strongCard({ mediaRefs: [{ url: 'https://x', type: 'audio', label: 'l', sourceName: 's' }] })).errors.length > 0);
 });
 
+// 수집 서버 라디오 v2 내보내기(라디오json · 토론md)가 아직 없는 판에서만 쓰는 같은 꼴의 로컬 계약 포매터.
+const localReportMd = (raw) => {
+  const nation = { kr: '한국', us: '미국', cn: '중국', eu: 'EU', jp: '일본', other: '그 밖' };
+  const fitName = { strong: '높음', some: '보통', weak: '낮음' };
+  const link = (url) => (url ? ` — ${url}` : '');
+  const out = [`# 서버 수집 ${raw.job}`, '', `- 결과: ${raw.status}`, '', '## 보고', '', raw.text, '', '## 카드'];
+  raw.cards.forEach((c, i) => {
+    const d = c.debate;
+    out.push('', `### ${i + 1}. ${c.title}`, `- 공식 원문: ${c.officialUrl}`, `- 찾은 곳: ${c.url}`, `- 주최 · 기관 · 브랜드: ${c.organizer}`, `- 회차: ${c.round}`, `- 요약: ${c.summary}`);
+    for (const f of c.facts) out.push(`- ${f.name}: ${f.value ?? '확인 못 함'}${link(f.sourceUrl)}${f.quote ? ` 「${f.quote}」` : ''}`);
+    out.push(`- 우리에게: ${c.whyUs}`, `- 토론 안건: ${d.motion}`);
+    out.push('- ① 핵심 사실과 수치:', ...d.keyFacts.map((k) => `  - ${k.text} (${k.date ? `${k.date} 발표` : '발표일 확인 필요'})${link(k.url)}`));
+    out.push('- ② 한국 정책과 해외 비교:', ...d.policy.map((p) => `  - ${nation[p.where]}: ${p.text}${link(p.url)}`));
+    out.push('- ③ 입장 A 논리:', ...d.sideA.map((s) => `  - ${s.text}${link(s.url)}`));
+    out.push('- ④ 입장 B 논리:', ...d.sideB.map((s) => `  - ${s.text}${link(s.url)}`));
+    out.push(`- ⑤ 토론 적합: ${fitName[d.fit]} (${d.fit}). ${d.fitWhy}`);
+    out.push('- 화면 자료:', ...c.mediaRefs.map((m) => `  - [${m.type}] ${m.label} (출처: ${m.sourceName || '확인 필요'})${link(m.url)}`));
+  });
+  return out.join('\n') + '\n';
+};
+const localRadioJson = ({ job, who, slot, text = '', cards }) => ({ schema: 'synk-collect-radio/v1', job, who, slot, answer: { report: text, unavailable: [], cards } });
+
 test('수집 서버 보고서md · 라디오 json 내보내기를 다시 읽어 같은 카드로 돌린다', () => {
-  const md = X.보고서md({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', status: 'ok', text: '보고', cards: [strongCard()] });
+  const serverV2 = typeof X.라디오json === 'function' && typeof X.토론md === 'function';
+  const reportMd = serverV2 ? X.보고서md : localReportMd;
+  const radioJson = serverV2 ? X.라디오json : localRadioJson;
+  const md = reportMd({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', status: 'ok', text: '보고', cards: [strongCard()] });
   const back = B.parseReportMarkdown(md).cards[0];
   assert.deepEqual(B.normalizeAndValidateCard(back).errors, []);
   assert.equal(back.debate.motion, strongCard().debate.motion);
@@ -77,7 +102,7 @@ test('수집 서버 보고서md · 라디오 json 내보내기를 다시 읽어 
   assert.equal(back.debate.fit, 'strong');
   assert.deepEqual(back.mediaRefs, strongCard().mediaRefs);
   const f = path.join(dir('collect'), 'radio.json');
-  fs.writeFileSync(f, JSON.stringify(X.라디오json({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', cards: [strongCard(), v1Card()] })));
+  fs.writeFileSync(f, JSON.stringify(radioJson({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', cards: [strongCard(), v1Card()] })));
   const r = B.readCollection(f);
   assert.equal(r.cards.length, 2);
   assert.deepEqual(r.cards[0].mediaRefs, strongCard().mediaRefs, 'GB11');
@@ -657,6 +682,9 @@ test('render_manifest: 16x9는 hardsubs [] · 9x16은 한국어 hardsubs와 0초
   assert.equal(C.readWavInfo(s.audioPath).totalSamples, 45 * 48000);
   assert.deepEqual(s.manifest.cueSheet.map((c) => [c.startSec, c.durationSec, c.tier]), [[5, 10, 2]], '2순위 누적 10초 — 66초 큐는 빠짐');
   assert.equal(s.manifest.chapters[0].cornerIndex, 2);
+  const cornerMeta = { 1: { sideALabel: '다른 코너' }, 2: { subtitle: '안건', sideALabel: '빠른 도입', sideBLabel: '신중론' } };
+  const labeled = K.buildShortsManifest({ episodeDir: ep, highlight, sentences, cuesKo, speakerSegments: segs, assets, chapters, cornerMeta, outDir: path.join(ep, 'shorts-label') }).manifest.chapters[0];
+  assert.deepEqual([labeled.subtitle, labeled.sideALabel, labeled.sideBLabel], ['안건', '빠른 도입', '신중론'], '쇼츠에도 입장 글이 실린다');
   for (const c of s.manifest.cueSheet) for (const a of c.assets) assert.ok(fs.existsSync(path.resolve(ep, 'shorts', a.path)));
   assert.deepEqual(K.validateRenderManifest(s.manifest), []);
   assert.throws(() => K.buildShortsManifest({ episodeDir: ep, highlight: { id: 'x', startSec: 0, endSec: 20 }, sentences, cuesKo, assets, chapters }), /35~55초/);
@@ -1084,7 +1112,14 @@ test('GB13: 작업 공간은 Profile 7에서만 열고, 이미 있으면 프로�
   const AsyncFunction = (async () => {}).constructor;
   const run = async ({ open, spaces = [], label = null, expectedEmail, failText }) => {
     const out = [], opened = [];
-    const page = { goto: async () => {}, getByText: () => { throw new Error('CA5: 페이지 전체에서 실패 문구를 찾으면 안 됨'); }, getByRole: () => ({ isVisible: async () => !failText }), locator: (sel) => ({ first: () => ({ getAttribute: async () => label }), getByText: () => ({ first: () => ({ isVisible: async () => !!failText && sel.includes('aside') }) }) }) };
+    // CA5: 실패 문구는 스튜디오 칸에서만 찾는다 — 가짜 문서는 다른 선택자로 찾으면 던진다
+    const button = { offsetParent: {} };
+    const studio = { innerText: failText ? '오디오를 생성하지 못했습니다' : '', querySelectorAll: () => (failText ? [] : [button]) };
+    const document = {
+      querySelector: (sel) => { assert.equal(sel, '[aria-label*="@"]'); return label === null ? null : { getAttribute: () => label }; },
+      querySelectorAll: (sel) => { assert.equal(sel, 'studio-panel, section.studio-panel'); return [studio]; },
+    };
+    const page = { goto: async () => {}, evaluate: async (fn, arg) => new Function('document', `return (${fn})`)(document)(arg) };
     const taskSpace = async (name, o) => { opened.push(o ? o.profileId : null); if (o && open) throw new Error(open); return { newPage: async () => page }; };
     await new AsyncFunction('taskSpace', 'listTaskSpaces', 'console', N.buildEgoScript('check', { space: 's', profile: 'Profile 7', notebookUrl: 'u', timeoutMs: 1000, expectedEmail }))(taskSpace, async () => spaces, { log: (x) => out.push(x) });
     try { return { r: N.parseEgoResult(out.join('\n')), opened }; } catch (e) { return { error: e.message, opened }; }
@@ -1203,11 +1238,12 @@ test('GB9 · CB5 · CB1 · GB15: 패키지는 근거 파일이 하나라도 없�
   files['chapters.json'] = { ...files['chapters.json'], verdict: { status: 'ok' }, episodeWavSha256: wavSha, briefSha256: C.sha256(JSON.stringify(files['brief.json'])) };
   for (const name of ['fact_mismatch.json', 'cue_sheet.json']) files[name].episodeWavSha256 = wavSha;
   files['render_manifest.json'] = { mode: '16x9' };
-  files['render_manifest.meta.json'] = { audioWavSha256: wavSha, renderManifestSha256: C.sha256(JSON.stringify(files['render_manifest.json'])) };
+  files['render_manifest.meta.json'] = { audioWavSha256: wavSha, renderManifestSha256: C.sha256(JSON.stringify(files['render_manifest.json'])), cueSheetSha256: C.sha256(JSON.stringify(files['cue_sheet.json'])) };
   files['subtitles-ko.meta.json'] = { episodeWavSha256: wavSha, koSrtSha256: C.sha256(files['subtitles-ko.srt']) };
   files['assembly_verdict.json'] = { status: 'ok', episodeWavSha256: wavSha };
   files['episode_state.json'] = { corners: [] };
   files['subtitles-en.meta.json'] = { episodeWavSha256: wavSha, enSrtSha256: C.sha256(files['subtitles-en.srt']) };
+  files['render/episode_16x9.meta.json'] = { episodeWavSha256: wavSha, manifestSha256: files['render_manifest.meta.json'].renderManifestSha256, mp4Sha256: C.sha256('새 영상') };
   for (const [k, v] of Object.entries(files)) put(k, v);
   assert.equal(await cli(['패키지', d]), 0);
   const video = path.join(d, '발행', '01-synkbrief-youtube', 'video.mp4');
@@ -1233,7 +1269,11 @@ test('GB9 · CB5 · CB1 · GB15: 패키지는 근거 파일이 하나라도 없�
   const outside = path.join(d, '다른.mp4');
   fs.writeFileSync(outside, '바깥 영상');
   for (const sec of [2403, 1200, NaN]) await assert.rejects(cli(['패키지', d, '--영상', outside], { probeDuration: () => sec }), /다른 회차 영상/);
-  for (const sec of [2401.5, null]) assert.equal(await cli(['패키지', d, '--영상', outside], { probeDuration: () => sec }), 0);
+  for (const sec of [2401.5, null]) {
+    const logs = [];
+    assert.equal(await cli(['패키지', d, '--영상', outside], { probeDuration: () => sec, log: (x) => logs.push(x) }), 0);
+    assert.ok(logs.some((x) => /렌더 지문은 확인하지 않았습니다/.test(x)), 'CA4');
+  }
   // GA31: 합본이 도는 동안에는 읽지 않는다
   put('assemble.lock', `assemble pid=${process.pid} x`);
   for (const step of ['패키지', '매니페스트']) await assert.rejects(cli([step, d]), (e) => e.code === 'LOCK_BUSY');
@@ -1241,10 +1281,13 @@ test('GB9 · CB5 · CB1 · GB15: 패키지는 근거 파일이 하나라도 없�
   // CB4 · GB1: 차단 값이 CLI를 거쳐 묶음까지 간다
   for (const [name, over] of [['fact_mismatch.json', { hasFactMismatch: true }], ['cue_sheet.json', { publishBlockedReason: 'unverified_tier2_assets' }], ['shorts/shorts.json', [{ id: 'hl_1', publishBlockedReason: 'unverified_tier2_assets' }]]]) {
     put(name, Array.isArray(over) ? over : { ...files[name], ...over });
+    if (name === 'cue_sheet.json') await assert.rejects(cli(['패키지', d, '--초안']), /지금 cue_sheet\.json으로 만든 것이 아닙니다/, 'GB2: 매니페스트보다 새로운 큐시트');
+    put('render_manifest.meta.json', { ...files['render_manifest.meta.json'], cueSheetSha256: C.sha256File(path.join(d, 'cue_sheet.json')) });
     await assert.rejects(cli(['패키지', d]), (e) => e.code === 'PUBLISH_BLOCKED', name);
     assert.equal(await cli(['패키지', d, '--초안']), 0);
     assert.equal(C.readJson(path.join(path.dirname(video), '원고.json')).draft, true);
     put(name, files[name]);
+    put('render_manifest.meta.json', files['render_manifest.meta.json']);
   }
   for (const [name, bad] of [['fact_mismatch.json', {}], ['cue_sheet.json', { cues: [] }]]) {
     put(name, bad);
@@ -1562,7 +1605,13 @@ test('CA4 · GA31: 렌더 매니페스트에는 계약 칸만 두고 지문은 �
   assert.equal(await cli(['매니페스트', d]), 0);
   const file = path.join(d, 'render_manifest.json');
   assert.equal('audioWavSha256' in C.readJson(file), false);
-  assert.deepEqual(C.readJson(path.join(d, 'render_manifest.meta.json')), { audioWavSha256: chapters.episodeWavSha256, renderManifestSha256: C.sha256File(file) });
+  assert.deepEqual(C.readJson(path.join(d, 'render_manifest.meta.json')), { audioWavSha256: chapters.episodeWavSha256, renderManifestSha256: C.sha256File(file), cueSheetSha256: null });
+  // GB2: 어느 큐시트로 만들었는지 적는다 · 입장 글은 본편 챕터에 실린다
+  C.writeJsonAtomic(path.join(d, 'cue_sheet.json'), { cues: [] });
+  C.writeJsonAtomic(path.join(d, 'brief', 'corner_01', 'corner.json'), { motion: '안건', card: { debate: { sideA: [{ text: '주소 없음' }, { text: '빠른  도입', url: 'https://a' }], sideB: [{ text: '신중론', url: 'https://b' }] } } });
+  assert.equal(await cli(['매니페스트', d]), 0);
+  assert.equal(C.readJson(path.join(d, 'render_manifest.meta.json')).cueSheetSha256, C.sha256File(path.join(d, 'cue_sheet.json')));
+  assert.deepEqual(C.readJson(file).chapters[0], { cornerIndex: 1, title: 'x', subtitle: '안건', sideALabel: '빠른 도입', sideBLabel: '신중론', audioStartSec: 0, jingleStartSec: null });
   C.writeJsonAtomic(path.join(d, 'chapters.json'), { ...chapters, episodeWavSha256: 'x' });
   await assert.rejects(cli(['매니페스트', d]), /다른 소리/);
 });
@@ -1606,11 +1655,11 @@ const hfFake = () => { const calls = []; return { calls, fn: async ({ corner, re
 /** 자막 CLI를 돌릴 수 있는 한 코너 회차. words마다 자막 한 줄이 된다(틈 0.8초 넘김). */
 function subsEpisode(name, texts = ['안녕']) {
   const d = dir(name);
-  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: texts.length * 2, freq: 200 }); // 낱말 시각이 모두 소리 안에 있다
   const st = N.createEpisodeState({ episodeId: 'x', corners: [B.DEFAULT_CORNERS[0]] });
-  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 48000 });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: texts.length * 96000 });
   N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
-  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 4800000, episodeWavSha256: 'E', corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 180 * 48000, episodeWavSha256: 'E', corners: [0, 60, 120].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
   const words = texts.map((text, i) => ({ text, start: i * 2, end: i * 2 + 0.4, type: 'word', speaker_id: 'speaker_0' }));
   const fetchImpl = async (url) => (url === S.SUBSCRIPTION_URL ? new Response(JSON.stringify({ character_limit: 100000, character_count: 0 })) : new Response(JSON.stringify({ words })));
   const logs = [];
@@ -1628,8 +1677,13 @@ test('HF1: diarize.json을 Scribe 꼴로 바꾸고, 낱말이 없으면 고르�
   assert.deepEqual(r.words.map((w) => [w.text, w.start, w.end, w.speaker_id]), [
     ['안녕', 0.1, 0.5, 'host_left'], ['하세요', 0.9, 0.9, 'host_left'],
     ['하나', 2, 3, 'host_right'], ['둘', 3, 4, 'host_right'], ['셋', 4, 5, 'host_right'],
-    ['깨진', 5, 5.5, 'host_right'], ['낱말', 5.5, 6, 'host_right'], ['말', 0, 0, 'speaker_0']]);
+    ['깨진', 5, 5.2, 'host_right'], ['낱말', 5.5, 6, 'host_right'], ['말', 0, 0, 'speaker_0']]);
   assert.deepEqual([r.source, r.engine, r.speakerMode, r.fallbackReason, r.words.every((w) => w.type === 'word')], ['hf_fallback', 'E', 'split', '까닭', true]);
+  // GC8: 확인된 시각은 그대로 두고 빈 낱말만 앞뒤 사이에 넣는다
+  const times = (words) => L.diarizeJsonToScribeData({ segments: [{ start: 10, end: 16, text: 'x', words: words.map(([start, end], i) => ({ word: `w${i}`, start, end })) }] }).words.map((w) => [w.start, w.end]);
+  assert.deepEqual(times([[10, 11], [null, null], [15.5, 16]]), [[10, 11], [11, 15.5], [15.5, 16]]);
+  assert.deepEqual(times([[null, null], [12, 13], [null, null], [null, null]]), [[10, 12], [12, 13], [13, 14.5], [14.5, 16]]);
+  assert.deepEqual(times([[10, null], [12, 13], [null, 16]]), [[10, 12], [12, 13], [13, 16]]);
   assert.deepEqual(L.diarizeJsonToScribeData(null).words, []);
   assert.deepEqual(['1', 'TRUE', 'yes', ' on ', '0', '', undefined].map((v) => L.isHfDisabled({ SYNK_HF_DISABLE: v })), [true, true, true, true, false, false, false]);
 });
@@ -1843,9 +1897,16 @@ test('HF12: 시험에서는 주입 없이 자동 번역이 돌지 않고, 어긋
   await cli(['자막', ep.d], ep.deps);
   assert.deepEqual([C.readJson(ep.todo), fs.existsSync(ep.at('subtitles-en.srt'))], [{ 안녕: '' }, false]);
   for (const off of ['--영어자동끄기', '--허깅페이스안씀']) await assert.rejects(cli(['자막', ep.d, '--영어자동', off], ep.deps), /함께 쓸 수 없습니다/);
-  const hfTranslator = async () => { C.writeJsonAtomic(ep.at('subtitles-ko.meta.json'), { koSrtSha256: '다른 실행' }); return ['Hello']; };
-  assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator }), 0);
-  assert.equal(fs.existsSync(ep.at('subtitles-en.srt')), false);
+  // 한국어 자막이 바뀐 경우와, 글은 같고 소리만 바뀐 경우(GC3)
+  for (const over of [{ koSrtSha256: '다른 실행' }, { episodeWavSha256: '새 소리' }]) {
+    let calls = 0;
+    const hfTranslator = async () => { calls += 1; C.writeJsonAtomic(ep.at('subtitles-ko.meta.json'), { ...ep.json('subtitles-ko.meta.json'), ...over }); return ['Hello']; };
+    C.writeJsonAtomic(ep.todo, {});
+    assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator }), 0);
+    assert.deepEqual([calls, fs.existsSync(ep.at('subtitles-en.srt'))], [1, false]);
+    for (const [k, v] of Object.entries(over)) assert.equal(ep.json('subtitles-ko.meta.json')[k], v, '번역하는 사이에 실제로 바뀌었다');
+    assert.ok(ep.logs.some((l) => /한국어 자막이나 소리가 바뀌어/.test(l)));
+  }
 });
 
 // ── 허깅페이스 연동 교차 검수 회귀 ────────────────────────────────────
@@ -1855,9 +1916,14 @@ test('HF 검수 GA1: 개인 자료 경로 회차는 영어 자동 번역을 한 
   const ep = subsEpisode('학생_녹음');
   let calls = 0;
   const hfTranslator = async () => { calls += 1; return ['Hello']; };
-  for (const flags of [[], ['--영어자동']]) assert.equal(await cli(['자막', ep.d, ...flags], { ...ep.deps, hfTranslator }), 0);
+  const askImpl = async () => { calls += 1; return { 답: '{"translations":["Hello"]}' }; };
+  for (const flags of [[], ['--영어자동'], ['--자동번역']]) assert.equal(await cli(['자막', ep.d, ...flags], { ...ep.deps, hfTranslator, askImpl }), 0);
   assert.deepEqual([calls, fs.existsSync(ep.at('subtitles-ko.srt')), fs.existsSync(ep.at('subtitles-en.srt')), C.readJson(ep.todo)], [0, true, false, { 안녕: '' }]);
-  assert.equal(ep.logs.filter((l) => l === '⚠ 개인 자료 경로로 보이는 회차는 영어 자동 번역을 보내지 않습니다(번역할줄.json만 저장)').length, 2);
+  assert.equal(ep.logs.filter((l) => l === '⚠ 개인 자료 경로로 보이는 회차는 영어 자동 번역을 보내지 않습니다(번역할줄.json만 저장)').length, 3);
+  // GB1: 발행 문구도 보내지 않는다
+  C.writeJsonAtomic(ep.at('brief.json'), { corners: [{ index: 1, motion: '안건' }] });
+  assert.equal(await cli(['발행정보', ep.d, '--자동번역'], { askImpl }), 0);
+  assert.deepEqual([calls, 'en' in ep.json('발행정보.json')], [0, false]);
   // 회차 폴더는 평범해도 코너 WAV 경로가 개인 자료면 막는다
   const mixed = subsEpisode('hf-private-wav');
   fs.mkdirSync(mixed.at('고객'));
@@ -1866,6 +1932,8 @@ test('HF 검수 GA1: 개인 자료 경로 회차는 영어 자동 번역을 한 
   st.corners[0].wavPath = '고객/c.wav';
   N.saveEpisodeState(mixed.at('episode_state.json'), st);
   await cli(['자막', mixed.d], { ...mixed.deps, hfTranslator });
+  C.writeJsonAtomic(mixed.at('brief.json'), { corners: [{ index: 1, motion: '안건' }] });
+  await cli(['발행정보', mixed.d, '--자동번역'], { askImpl });
   assert.equal(calls, 0);
   // 수동 번역 파일은 로컬이라 된다
   C.writeJsonAtomic(ep.todo, { 안녕: 'Hi' });
@@ -1874,14 +1942,16 @@ test('HF 검수 GA1: 개인 자료 경로 회차는 영어 자동 번역을 한 
 });
 
 test('HF 검수 GA2: 늦게 끝난 자동 번역과 다시 돌린 자동 번역은 수동 영어 자막을 덮지 않는다', async () => {
-  for (const mode of ['기본', '영어자동']) {
+  for (const mode of ['기본', '영어자동', '자동번역']) {
     const ep = subsEpisode(`hf-manual-${mode}`);
     const manual = ep.at('manual.json');
     C.writeJsonAtomic(manual, { 안녕: 'Manual hello' });
     const runManual = () => cli(['자막', ep.d, '--번역파일', manual], ep.deps);
     let calls = 0;
-    const deps = { ...ep.deps, hfTranslator: async () => { calls += 1; await runManual(); return ['Auto hello']; } };
-    const flags = mode === '영어자동' ? ['--영어자동'] : [];
+    const deps = { ...ep.deps,
+      hfTranslator: async () => { calls += 1; await runManual(); return ['Auto hello']; },
+      askImpl: async () => { calls += 1; await runManual(); return { 답: '{"translations":["Auto hello"]}' }; } };
+    const flags = mode === '기본' ? [] : [`--${mode}`];
     const isManual = () => {
       assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Manual hello/);
       const meta = ep.json('subtitles-en.meta.json');
@@ -1910,12 +1980,32 @@ test('HF 검수 GA2: 늦게 끝난 자동 번역과 다시 돌린 자동 번역�
   let running;
   await C.withFileLock(held.at('subtitles.lock'), 'other', async () => {
     running = cli(['자막', held.d], held.deps);
-    for (let i = 0; i < 500 && !fs.existsSync(held.at('cues_ko.json')); i += 1) await new Promise((r) => setTimeout(r, 10));
-    await new Promise((r) => setTimeout(r, 100));
-    assert.deepEqual([fs.existsSync(held.at('cues_ko.json')), fs.existsSync(held.at('subtitles-ko.srt'))], [true, false]);
+    // GC2: 받아쓰기를 마치고 잠금을 기다리는 동안에는 판정도 자막도 쓰지 않는다
+    const got = () => fs.existsSync(held.at('transcripts')) && fs.readdirSync(held.at('transcripts')).some((f) => /^transcript_01_.*\.json$/.test(f));
+    for (let i = 0; i < 500 && !got(); i += 1) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.equal(got(), true);
+    assert.deepEqual(['fact_mismatch.json', 'speakers.json', 'sentences.json', 'speaker_segments.json', 'cues_ko.json', 'highlights.json', 'subtitles-ko.srt', 'subtitles-ko.meta.json'].filter((f) => fs.existsSync(held.at(f))), []);
   });
   await running;
-  assert.equal(fs.existsSync(held.at('subtitles-ko.srt')), true);
+  assert.deepEqual(['fact_mismatch.json', 'subtitles-ko.srt'].map((f) => fs.existsSync(held.at(f))), [true, true]);
+  // GC1: 옛 판의 수동 자막(meta에 소리 · 영어 파일 지문만 있음)도 자동 번역이 덮지 않는다
+  const legacy = subsEpisode('hf-legacy-manual');
+  await cli(['자막', legacy.d], legacy.deps);
+  const manualSrt = '1\n00:00:00,000 --> 00:00:00,400\nChecked by hand\n';
+  const putLegacy = (over = {}) => { fs.writeFileSync(legacy.at('subtitles-en.srt'), manualSrt); C.writeJsonAtomic(legacy.at('subtitles-en.meta.json'), { episodeWavSha256: 'E', enSrtSha256: C.sha256(manualSrt), ...over }); };
+  const boom = async () => { throw new Error('부르면 안 됨'); };
+  putLegacy();
+  for (const flags of [[], ['--자동번역']]) {
+    assert.equal(await cli(['자막', legacy.d, ...flags], { ...legacy.deps, hfTranslator: boom, askImpl: boom }), 0);
+    assert.equal(fs.readFileSync(legacy.at('subtitles-en.srt'), 'utf8'), manualSrt);
+    assert.match(legacy.logs.at(-1), /수동 번역본을 그대로 둠/);
+  }
+  for (const over of [{ enSrtSha256: 'x' }, { episodeWavSha256: 'x' }]) {
+    putLegacy(over);
+    await cli(['자막', legacy.d], legacy.deps);
+    assert.equal(fs.existsSync(legacy.at('subtitles-en.srt')), false, '지문이 다르면 치운다');
+  }
 });
 
 test('HF 검수 GA3: 구독 조회의 402 · 429 · 401 quota_exceeded는 안전망으로 넘기고, 잘못된 키 401은 그대로 실패한다', async () => {
@@ -1973,7 +2063,7 @@ test('HF 검수 CA1: 점검이 필요하면 요약에 「완료」라 적지 않
   await assert.rejects(cli(['자막', ep.d, '--영어자동', '--번역파일', ep.todo], ep.deps), /--영어자동은 --번역파일과 함께 쓸 수 없습니다/);
   const old = process.env.SYNK_HF_DISABLE;
   process.env.SYNK_HF_DISABLE = '1';
-  try { await assert.rejects(cli(['자막', ep.d, '--영어자동'], ep.deps), /SYNK_HF_DISABLE/); } finally { if (old === undefined) delete process.env.SYNK_HF_DISABLE; else process.env.SYNK_HF_DISABLE = old; }
+  try { for (const argv of [['자막', ep.d, '--영어자동'], ['자막', ep.d, '--자동번역'], ['발행정보', ep.d, '--자동번역'], ['전체실행', ep.d, '--자동번역']]) await assert.rejects(cli(argv, { ...ep.deps, askImpl: async () => { throw new Error('부르면 안 됨'); } }), /SYNK_HF_DISABLE/, argv.join(' ')); } finally { if (old === undefined) delete process.env.SYNK_HF_DISABLE; else process.env.SYNK_HF_DISABLE = old; }
 });
 
 test('HF 검수 Fable 3: 화자를 못 나눈 로컬 안전망 결과는 캐시하지 않고, 다음 실행에서 Space에 다시 묻는다', async () => {
@@ -2153,9 +2243,10 @@ test('HF 최종 검수 GA1 패키지: 사실 판정이 다른 판본의 한국�
   let running;
   await C.withFileLock(fresh.at('subtitles.lock'), 'other', async () => {
     running = cli(['자막', fresh.d], fresh.deps);
-    for (let i = 0; i < 500 && !fs.existsSync(fresh.at('cues_ko.json')); i += 1) await new Promise((r) => setTimeout(r, 10));
-    await new Promise((r) => setTimeout(r, 100));
-    assert.deepEqual([fs.existsSync(fresh.at('cues_ko.json')), fs.existsSync(fresh.at('fact_mismatch.json'))], [true, false]);
+    const got = () => fs.existsSync(fresh.at('transcripts')) && fs.readdirSync(fresh.at('transcripts')).some((f) => /^transcript_01_.*\.json$/.test(f));
+    for (let i = 0; i < 500 && !got(); i += 1) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 300));
+    assert.deepEqual([got(), fs.existsSync(fresh.at('fact_mismatch.json'))], [true, false]);
   });
   await running;
   assert.equal(fs.existsSync(fresh.at('fact_mismatch.json')), true);
@@ -2277,4 +2368,789 @@ test('HF 최종 검수 GA9: 같은 회차에서 자동 번역 둘이 함께 돌�
   assert.equal(calls, 1);
   assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Hello/);
   assert.equal(fs.existsSync(ep.at('en-translate.lock')), false);
+});
+
+// ── 자동 번역(번역.mjs) ───────────────────────────────────────────────
+/** 묻는 줄마다 fn(줄)로 답하는 가짜 묻기. */
+const askLines = (fn, over = {}) => {
+  const calls = [];
+  const ask = async (prompt, options) => { const { items } = JSON.parse(prompt); const lines = Object.values(items); assert.deepEqual(Object.keys(items), lines.map((_, i) => String(i))); calls.push({ lines, options }); const r = fn(lines, calls.length); return { 답: typeof r === 'string' ? r : JSON.stringify({ translations: r }), 모델: 'm', 비용usd: 0.001, ...over }; };
+  return { ask, calls };
+};
+
+test('TR1: 채워진 번역은 다시 쓰고, 남은 줄만 중복 없이 15줄씩 묶어 옮긴다', async () => {
+  const texts = Array.from({ length: 30 }, (_, i) => `문장${'가'.repeat(i + 1)}`);
+  const cues = [...texts, texts[3], '이미 있음'].map((text) => ({ text }));
+  const { ask, calls } = askLines((lines) => `\`\`\`json\n${JSON.stringify({ translations: lines.map((l) => ` E ${l.length} `) })}\n\`\`\``);
+  const r = await T.translateCuesWithHf(cues, { existing: { '이미 있음': 'Already', [texts[0]]: '  ' }, glossary: { pronunciationMap: { 깃허브: 'GitHub', 오퍼스: '오푸스' } }, askImpl: ask });
+  assert.deepEqual(calls.map((c) => c.lines.length), [15, 15]);
+  assert.deepEqual([r.translatedCount, r.reusedCount, r.model, r.table['이미 있음'], r.table[texts[0]]], [30, 1, 'm', 'Already', 'E 3']);
+  assert.ok(Math.abs(r.totalCostUsd - 0.002) < 1e-9);
+  const o = calls[0].options;
+  assert.deepEqual([o.모델, o.json모드, o.온도, o.최대토큰], ['빠름', true, 0.1, 4096]);
+  assert.match(o.시스템, /깃허브 = GitHub/);
+  assert.doesNotMatch(o.시스템, /오푸스/);
+  const again = await T.translateCuesWithHf(cues, { existing: r.table, askImpl: async () => { throw new Error('부르면 안 됨'); } });
+  assert.deepEqual([again.translatedCount, again.reusedCount, again.totalCostUsd], [0, 31, 0]);
+  await assert.rejects(T.translateCuesWithHf(cues, { model: '대형', askImpl: ask }), /번역 모델/);
+  await assert.rejects(async () => T.createHfAsk()('x', {}), /주입/, '시험에서는 실제 허깅페이스를 부르지 않는다');
+});
+
+test('TR2: 줄 수 · 빈 줄 · 꼴 · 숫자가 틀리면 한 번 다시 묻고, 또 틀리면 쪼개고, 한 줄도 틀리면 멈춘다', async () => {
+  const cues = [{ text: '예산은 300억 원입니다' }, { text: '2026년에 35% 늘었습니다' }];
+  const good = ['The budget is 30 billion won.', 'It grew 35% in 2026.'];
+  for (const bad of [[good[0]], [...good, 'extra'], [good[0], ' '], [good[0], 5], 'JSON 아님', '{"lines":["a","b"]}', JSON.stringify({ translations: { 0: good[0] } }), JSON.stringify({ translations: { 1: good[0], 2: good[1] } }), [good[0], '2026년 35%'], ['The budget is 3 billion won.', good[1]], [good[0], 'It grew 53% in 2026.'], [good[0], 'It grew a lot.']]) {
+    const once = askLines((_, n) => (n === 1 ? bad : good));
+    assert.deepEqual(Object.values((await T.translateCuesWithHf(cues, { askImpl: once.ask })).table), good, JSON.stringify(bad));
+    assert.equal(once.calls.length, 2);
+    const always = askLines(() => bad);
+    await assert.rejects(T.translateCuesWithHf(cues, { askImpl: always.ask }), (e) => /실패\(2번 시도\)/.test(e.message));
+    assert.ok(always.calls.length <= 5, '묶음 2번 + 첫 줄 1~2번 + 둘째 줄 2번까지');
+  }
+  await assert.rejects(T.translateCuesWithHf(cues, { askImpl: askLines(() => good, { 잘림: true }).ask }), /잘렸습니다/);
+  for (const en of ['The budget is 30,000,000,000 won.', 'The budget is ₩30B.', 'The budget is thirty billion won.']) await T.translateCuesWithHf([cues[0]], { askImpl: askLines(() => [en]).ask });
+});
+
+test('TR3: 한도 초과 · 멈춤 · 망 오류는 다시 부르지 않고, 빈 답만 다시 묻는다', async () => {
+  for (const [name, message, times] of [['추론한도초과', '상한', 1], ['추론멈춤', '빈 답 402', 1], ['추론오류', '추론 망 오류', 1], ['추론오류', '모델이 빈 답을 줬다', 2]]) {
+    let calls = 0;
+    const askImpl = async () => { calls += 1; throw Object.assign(new Error(message), { name }); };
+    await assert.rejects(T.translateCuesWithHf([{ text: '가' }], { askImpl }));
+    assert.equal(calls, times, name + message);
+  }
+  // GC9: 과금된 빈 답의 비용도 합계에 든다. 문구는 실제 추론 모듈이 쓰는 글에서 가져온다(CA6)
+  const real = /`(모델이 빈 답을 줬다[^`]*)`/.exec(fs.readFileSync(path.join(REPO, 'tools', 'lib', '허깅페이스추론.js'), 'utf8'))[1].replace('${비용.toFixed(6)}', '0.001234').replace('${모델id}', 'm');
+  for (const fail of [Object.assign(new Error(real), { name: '추론오류' }), Object.assign(new Error('모델이 빈 답을 줬다'), { 비용usd: 0.001234 })]) {
+    let k = 0;
+    const paid = await T.translateCuesWithHf([{ text: '가' }], { askImpl: async () => { k += 1; if (k === 1) throw fail; return { 답: '{"translations":["ok"]}', 비용usd: 0.0001 }; } });
+    assert.ok(Math.abs(paid.totalCostUsd - 0.001334) < 1e-9, String(paid.totalCostUsd));
+  }
+  // 고품질이 빈 답을 주면 그 묶음부터 같은 무료 몫의 빠름으로 잇는다
+  const models = [];
+  const r = await T.translateCuesWithHf([{ text: '가' }, { text: '나' }], { model: '고품질', batchSize: 1, askImpl: async (p, o) => { models.push(o.모델); if (o.모델 === '고품질') throw new Error('모델이 빈 답을 줬다'); return { 답: '{"translations":["ok"]}' }; } });
+  assert.deepEqual([models, r.table], [['고품질', '빠름', '빠름'], { 가: 'ok', 나: 'ok' }]);
+  let n = 0;
+  const saved = [];
+  const askImpl = async (p) => { n += 1; if (n === 2) throw Object.assign(new Error('상한'), { name: '추론한도초과' }); return { 답: JSON.stringify({ translations: Object.values(JSON.parse(p).items).map(() => 'ok') }) }; };
+  await assert.rejects(T.translateCuesWithHf([{ text: '가' }, { text: '나' }], { batchSize: 1, askImpl, onBatch: (t) => saved.push(t) }), (e) => e.name === '추론한도초과' && e.partialTable.가 === 'ok');
+  assert.deepEqual(saved, [{ 가: 'ok' }]);
+});
+
+test('TR4: 발행 문구는 챕터 시각이 순서 · 개수 · 값까지 같아야 하고, 제목은 100자에서 낱말 단위로 자른다', async () => {
+  const chaptersText = '00:00 브리핑\n14:58 산업 토론\n1:02:03 정책 토론\n';
+  const en = { title: 'AI debate', intro: 'Hello', chapters: '00:00 Briefing\n14:58 Industry\n1:02:03 Policy' };
+  const run = (answer, over = {}) => { let n = 0; return T.translatePublishInfoWithHf({ title: 'AI 토론', intro: '안녕', chaptersText, askImpl: async () => { n += 1; const a = typeof answer === 'function' ? answer(n) : answer; return { 답: JSON.stringify(a), 비용usd: 0.001 }; }, ...over }); };
+  assert.deepEqual(await run(en), { title: 'AI 토론', intro: '안녕', chapters: chaptersText.trim(), en, costUsd: 0.001 });
+  for (const chapters of ['00:00 A\n1:02:03 C\n14:58 B', '00:00 A\n14:58 B', '00:00 A\n14:59 B\n1:02:03 C', '0:00 A\n14:58 B\n1:02:03 C', '00:00 A\n14:58\n1:02:03 C', [1]]) await assert.rejects(run({ ...en, chapters }), /발행 문구 번역 실패/, String(chapters));
+  for (const bad of [{ ...en, title: ' ' }, { ...en, intro: '' }]) await assert.rejects(run(bad), /비었습니다/);
+  assert.equal((await run((n) => (n === 1 ? { ...en, chapters: 'x' } : en))).costUsd, 0.002);
+  const long = (await run({ ...en, title: 'abcdefg '.repeat(20) })).en.title;
+  assert.equal(long, 'abcdefg '.repeat(12).trim(), '앞 100자만 자르면 abcd에서 끊긴다');
+  // GC6: 100자로 자르면서 숫자가 떨어진 제목 · GC7: 원문에 없는 소개
+  await assert.rejects(run({ ...en, title: `${'Long words about the market '.repeat(4)}rose 25 percent` }, { title: 'AI 시장 25% 성장' }), /숫자/);
+  await assert.rejects(run(en, { intro: '  ' }), /원문에 없는 영어 소개/);
+  assert.equal((await run({ ...en, intro: '' }, { intro: '' })).en.intro, '');
+  let calls = 0;
+  await assert.rejects(run(en, { askImpl: async () => { calls += 1; throw Object.assign(new Error('상한'), { name: '추론한도초과' }); } }), /상한/);
+  assert.equal(calls, 1);
+});
+
+test('TR5: 자막 --자동번역은 채운 줄을 지켜 영어 자막과 번역할줄을 함께 남긴다', async () => {
+  const ep = subsEpisode('tr-cli', ['안녕', '반가워요', '시작합니다']);
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Human hello', 옛줄: 'Old' });
+  const { ask, calls } = askLines((lines) => { C.writeJsonAtomic(ep.todo, { ...C.readJson(ep.todo), 반가워요: 'Human nice' }); return lines.map((l) => ({ 반가워요: 'Auto nice', 시작합니다: 'Start' })[l]); });
+  assert.equal(await cli(['자막', ep.d, '--자동번역', '--번역모델', '빠름'], { ...ep.deps, askImpl: ask, hfTranslator: async () => { throw new Error('다른 번역기는 부르지 않는다'); } }), 0);
+  assert.deepEqual([calls.length, calls[0].lines, calls[0].options.모델], [1, ['반가워요', '시작합니다'], '빠름']);
+  assert.deepEqual(C.readJson(ep.todo), { 안녕: 'Human hello', 옛줄: 'Old', 반가워요: 'Human nice', 시작합니다: 'Start' });
+  assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Human hello[\s\S]*Human nice[\s\S]*Start/);
+  assert.deepEqual(ep.json('subtitles-en.meta.json'), { episodeWavSha256: 'E', enSrtSha256: C.sha256File(ep.at('subtitles-en.srt')), koSrtSha256: C.sha256File(ep.at('subtitles-ko.srt')), transcriptionSource: 'scribe_v2', translationSource: 'hf_auto', qaVerdict: 'ok', qaIssueCount: 0 });
+  assert.equal(ep.json('subtitles-en.qa.json').verdict, 'ok');
+  // --번역파일이 있으면 그것이 먼저다
+  await cli(['자막', ep.d, '--자동번역', '--번역파일', ep.todo], { ...ep.deps, askImpl: async () => { throw new Error('부르면 안 됨'); } });
+  for (const off of ['--영어자동끄기', '--허깅페이스안씀']) await assert.rejects(cli(['자막', ep.d, '--자동번역', off], ep.deps), /함께 쓸 수 없습니다/);
+  await assert.rejects(cli(['자막', ep.d, '--자동번역', '--번역모델', '대형'], ep.deps), /번역모델/);
+});
+
+test('TR6: 자막 --자동번역이 도중에 멈추면 옮긴 묶음은 남고 옛 영어 자막은 치워지며, 다시 돌리면 남은 줄부터 잇는다', async () => {
+  const texts = Array.from({ length: 26 }, (_, i) => '가'.repeat(i + 1));
+  const ep = subsEpisode('tr-cli-stop', texts);
+  fs.writeFileSync(ep.at('subtitles-en.srt'), '옛것');
+  let n = 0;
+  const askImpl = async (p) => { n += 1; if (n === 2) throw Object.assign(new Error('상한 hf_ABCDEFGH12345'), { name: '추론한도초과' }); return { 답: JSON.stringify({ translations: Object.values(JSON.parse(p).items).map(() => 'ok') }) }; };
+  await assert.rejects(cli(['자막', ep.d, '--자동번역'], { ...ep.deps, askImpl }), (e) => e.name === '추론한도초과' && /번역할줄/.test(e.message) && !/ABCDEFGH/.test(e.message));
+  assert.deepEqual([fs.existsSync(ep.at('subtitles-en.srt')), fs.existsSync(ep.at('subtitles-en.meta.json')), fs.existsSync(ep.at('subtitles-ko.srt'))], [false, false, true]);
+  assert.deepEqual([Object.values(C.readJson(ep.todo)).filter(Boolean).length, C.readJson(ep.todo)[texts[25]]], [15, '']);
+  const { ask, calls } = askLines((lines) => lines.map(() => 'rest'));
+  assert.equal(await cli(['자막', ep.d, '--자동번역'], { ...ep.deps, askImpl: ask }), 0);
+  assert.deepEqual(calls.map((c) => c.lines), [texts.slice(15)]);
+});
+
+test('TR7: 발행정보는 없을 때만 만들고, --자동번역이면 영어까지 채우며, 실패하면 파일을 만들지 않는다', async () => {
+  const d = dir('tr-info'), file = path.join(d, '발행정보.json');
+  await assert.rejects(cli(['발행정보', d]), /자막 단계/);
+  fs.writeFileSync(path.join(d, 'youtube_chapters.txt'), '00:00 브리핑\r\n10:00 토론\r\n');
+  await assert.rejects(cli(['발행정보', d]), /제목/);
+  C.writeJsonAtomic(path.join(d, 'brief.json'), { corners: [{ index: 1, title: '금주의 브리핑', motion: '공개 모델을 써야 하나', cardTitle: 'x' }, { index: 2, title: 'b', cardTitle: '카드 둘' }] });
+  await assert.rejects(cli(['발행정보', d, '--자동번역'], { askImpl: async () => { throw new Error('상한'); } }), /상한/);
+  assert.equal(fs.existsSync(file), false);
+  assert.equal(await cli(['발행정보', d]), 0);
+  const ko = C.readJson(file);
+  assert.equal(ko.title, '공개 모델을 써야 하나 | SYNK 브리핑 AI 토론 라디오');
+  assert.match(ko.intro, /- 카드 둘/);
+  assert.deepEqual([ko.chapters, 'en' in ko], ['00:00 브리핑\n10:00 토론', false]);
+  const askImpl = async () => ({ 답: JSON.stringify({ title: 'T', intro: 'I', chapters: '00:00 Briefing\n10:00 Debate' }), 비용usd: 0 });
+  // GB5: 한국어만 있으면 그대로 두고 빠진 영어만 채운다
+  const enInfo = { title: 'T', intro: 'I', chapters: '00:00 Briefing\n10:00 Debate' };
+  const mine = { ...ko, title: '사람이 고친 제목', note: '메모', en: { title: 'My title', chapters: '' } };
+  C.writeJsonAtomic(file, mine);
+  await assert.rejects(cli(['발행정보', d, '--자동번역'], { askImpl: async () => { throw new Error('상한'); } }), /상한/);
+  assert.deepEqual(C.readJson(file), mine, '실패하면 그대로다');
+  await assert.rejects(cli(['발행정보', d, '--자동번역', '--허깅페이스안씀'], { askImpl }), /함께 쓸 수 없습니다/);
+  let asked;
+  await cli(['발행정보', d, '--자동번역'], { askImpl: async (q) => { asked = JSON.parse(q); return askImpl(); } });
+  assert.deepEqual([asked.title, C.readJson(file)], ['사람이 고친 제목', { ...mine, en: { ...enInfo, title: 'My title' } }]);
+  const full = C.readJson(file);
+  await cli(['발행정보', d, '--자동번역'], { askImpl: async () => { throw new Error('다 있으면 부르지 않는다'); } });
+  assert.deepEqual(C.readJson(file), full);
+  // 번역하는 사이 사람이 고쳤으면 덮지 않는다
+  C.writeJsonAtomic(file, ko);
+  await cli(['발행정보', d, '--자동번역'], { askImpl: async () => { C.writeJsonAtomic(file, mine); return askImpl(); } });
+  assert.deepEqual(C.readJson(file), mine);
+  await cli(['발행정보', d, '--자동번역', '--덮어쓰기', '--제목', '직접', '--소개', '소개'], { askImpl });
+  assert.deepEqual(C.readJson(file), { title: '직접', intro: '소개', chapters: ko.chapters, en: { title: 'T', intro: 'I', chapters: '00:00 Briefing\n10:00 Debate' } });
+});
+
+// ── 렌더러 호출(렌더.mjs) ─────────────────────────────────────────────
+const fakeRender = (over = {}) => {
+  const calls = [];
+  const spawnImpl = (exe, args, options) => {
+    calls.push({ exe, args, options });
+    const out = args[args.indexOf('--out') + 1], manifest = args[args.indexOf('--manifest') + 1];
+    // 실제 렌더러처럼 명세가 가리키는 소리 파일을 찾는다
+    const audio = C.readJson(manifest).audioWavPath;
+    if (!audio || !fs.existsSync(path.resolve(path.dirname(manifest), audio))) return { status: 1, stdout: '', stderr: 'audioWavPath 없음' };
+    if (!over.noFile) fs.writeFileSync(out, over.empty ? '' : `mp4 ${path.basename(out)}`);
+    return { status: 0, stderr: '', stdout: `${JSON.stringify({ ok: true, encoder: 'h264_nvenc', frames: 10, fps: 300, driftMs: 0, peakRssMb: 12.5, probe: { width: 1 } }, null, 2)}\n`, ...over.result };
+  };
+  return { calls, spawnImpl };
+};
+const tmpOut = (f) => f.replace(/\.mp4$/, `.tmp.${process.pid}.mp4`);
+const fakeBin = () => { const f = path.join(dir('bin'), 'synk-radio-render.exe'); fs.writeFileSync(f, 'x'); return f; };
+const renderEp = (name, shorts = []) => {
+  const d = dir(name);
+  const wav = tone(path.join(d, 'episode_full.wav'), { sec: 1, freq: 200 });
+  const sha = C.sha256File(wav);
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { episodeWavSha256: sha });
+  C.writeJsonAtomic(path.join(d, 'render_manifest.json'), { mode: '16x9', audioWavPath: 'episode_full.wav' });
+  C.writeJsonAtomic(path.join(d, 'render_manifest.meta.json'), { audioWavSha256: sha, renderManifestSha256: C.sha256File(path.join(d, 'render_manifest.json')), cueSheetSha256: 'cue' });
+  for (const id of shorts) C.writeJsonAtomic(path.join(d, 'shorts', `${id}_render_manifest.json`), { mode: '9x16', audioWavPath: '../episode_full.wav' });
+  C.writeJsonAtomic(path.join(d, 'shorts', 'shorts.json'), shorts.map((id) => ({ id, manifestPath: `shorts/${id}_render_manifest.json`, episodeWavSha256: sha, manifestSha256: C.sha256File(path.join(d, 'shorts', `${id}_render_manifest.json`)) })));
+  return { d, sha, at: (...p) => path.join(d, ...p) };
+};
+
+test('RN1: 렌더러는 인자 → 환경 변수 → 저장소 빌드 순서로 찾고, 없으면 빌드 명령을 알린다', () => {
+  const bin = fakeBin(), repo = dir('bin-repo');
+  const saved = process.env.SYNK_RADIO_RENDER_BIN;
+  try {
+    delete process.env.SYNK_RADIO_RENDER_BIN;
+    assert.throws(() => R.findRenderBinary({ repoRoot: repo }), /cargo \+1\.99\.1-x86_64-pc-windows-msvc build --release --locked/);
+    const built = path.join(repo, 'tools', 'synkbrief-radio-render', 'target', 'release', process.platform === 'win32' ? 'synk-radio-render.exe' : 'synk-radio-render');
+    fs.mkdirSync(path.dirname(built), { recursive: true });
+    fs.writeFileSync(built, 'x');
+    assert.equal(R.findRenderBinary({ repoRoot: repo }), built);
+    process.env.SYNK_RADIO_RENDER_BIN = bin;
+    assert.equal(R.findRenderBinary({ repoRoot: repo }), bin);
+    assert.equal(R.findRenderBinary({ bin: built, repoRoot: repo }), built);
+    assert.throws(() => R.findRenderBinary({ bin: `${bin}없음`, repoRoot: repo }), /없습니다/);
+  } finally { if (saved === undefined) delete process.env.SYNK_RADIO_RENDER_BIN; else process.env.SYNK_RADIO_RENDER_BIN = saved; }
+});
+
+test('RN2: renderManifest는 계약대로 인자를 넘기고, 펼친 JSON을 읽으며, 실패를 모두 오류로 낸다', () => {
+  const d = dir('render-one'), bin = fakeBin();
+  const manifestPath = path.join(d, 'm.json'), outputPath = path.join(d, '새폴더', 'o.mp4'), previewDir = path.join(d, 'frames');
+  fs.writeFileSync(path.join(d, 'a.wav'), '소리');
+  fs.writeFileSync(manifestPath, '{}');
+  assert.throws(() => R.renderManifest({ manifestPath, outputPath, bin, spawnImpl: fakeRender().spawnImpl }), /audioWavPath 없음/);
+  fs.writeFileSync(manifestPath, '{"audioWavPath":"a.wav"}');
+  const ok = fakeRender();
+  const r = R.renderManifest({ manifestPath, outputPath, encoder: 'nvenc', pipeFormat: 'rgb24', previewDir, skipFfprobe: true, bin, spawnImpl: ok.spawnImpl });
+  assert.deepEqual(ok.calls[0].args, ['--manifest', manifestPath, '--out', tmpOut(outputPath), '--encoder', 'nvenc', '--pipe-format', 'rgb24', '--preview-frames', previewDir, '--skip-ffprobe']);
+  assert.deepEqual([ok.calls[0].exe, ok.calls[0].options.shell, ok.calls[0].options.windowsHide, ok.calls[0].options.timeout, ok.calls[0].options.maxBuffer], [bin, false, true, 3600000, 32 * 1024 * 1024]);
+  assert.deepEqual([r.mp4Sha256, r.bytes, r.result.frames, r.result.maxRssMb, fs.existsSync(previewDir)], [C.sha256File(outputPath), fs.statSync(outputPath).size, 10, 12.5, true]);
+  let n = 0;
+  const call = (over, args = {}) => R.renderManifest({ manifestPath, outputPath: path.join(d, `x${n += 1}.mp4`), bin, spawnImpl: fakeRender(over).spawnImpl, ...args });
+  assert.throws(() => call({ result: { status: 2, stdout: '{"ok":false}', stderr: 'FFmpeg 꼬리' } }), /종료 2[\s\S]*FFmpeg 꼬리/);
+  assert.throws(() => call({ result: { stdout: '{"ok":false,"error":"드리프트"}' } }), /드리프트/);
+  assert.throws(() => call({ result: { stdout: 'JSON 없음' } }), /JSON/);
+  assert.throws(() => call({ result: { error: new Error('ETIMEDOUT') } }), /ETIMEDOUT/);
+  assert.throws(() => call({ noFile: true }), /없거나 비었습니다/);
+  assert.throws(() => call({ empty: true }), /없거나 비었습니다/);
+  assert.throws(() => call({}, { encoder: 'av1' }), /인코더/);
+  assert.throws(() => call({}, { pipeFormat: 'nv12' }), /프레임 형식/);
+  assert.throws(() => call({}, { manifestPath: path.join(d, '없음.json') }), /매니페스트/);
+  assert.deepEqual(fs.readdirSync(d).filter((x) => x.includes('.mp4')), [], '실패한 렌더는 임시 파일을 남기지 않는다');
+  assert.equal(R.parseRenderJson('{"ok":true,"a":1}\n[경고]\n{"ok":true,"a":2}\n끝').a, 2);
+});
+
+test('RN3: renderEpisode는 본편과 쇼츠를 렌더해 지문을 남기고, 소리나 명세가 어긋나면 렌더 전에 멈춘다', async () => {
+  const e = renderEp('render-ep', ['hl_1']), bin = fakeBin(), f = fakeRender();
+  const r = R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: f.spawnImpl });
+  assert.deepEqual(f.calls.map((c) => c.args[c.args.indexOf('--out') + 1]), [e.at('render', 'episode_16x9.mp4'), e.at('shorts', 'hl_1.mp4')].map(tmpOut));
+  assert.deepEqual(f.calls.map((c) => c.args[c.args.indexOf('--preview-frames') + 1]), [e.at('render', 'frames'), e.at('shorts', 'frames', 'hl_1')]);
+  const meta = C.readJson(e.at('render', 'episode_16x9.meta.json'));
+  assert.deepEqual([meta.schema, meta.episodeWavSha256, meta.manifestSha256, meta.mp4Sha256, meta.encoder, meta.cueSheetSha256], ['synkbrief-radio-render-meta/v1', e.sha, C.sha256File(e.at('render_manifest.json')), C.sha256File(e.at('render', 'episode_16x9.mp4')), 'h264_nvenc', 'cue']);
+  assert.equal(C.readJson(e.at('shorts', 'render_results.json'))[0].mp4Sha256, C.sha256File(e.at('shorts', 'hl_1.mp4')));
+  assert.equal(r.shorts.length, 1);
+  assert.equal(fs.existsSync(e.at('assemble.lock')), false);
+  const g = fakeRender();
+  assert.equal(await cli(['렌더', e.d, '--인코더', 'x264', '--미리보기없음', '--쇼츠제외', '--덮어쓰기', '--바이너리', bin, '--시간제한분', '150'], { renderSpawnImpl: g.spawnImpl }), 0);
+  assert.equal(g.calls[0].options.timeout, 150 * 60000, 'CB5');
+  for (const min of ['0', 'x', '1441']) await assert.rejects(cli(['렌더', e.d, '--시간제한분', min]), /시간제한분/);
+  assert.deepEqual([g.calls.length, g.calls[0].args.includes('--preview-frames'), g.calls[0].args.includes('x264')], [1, false, true]);
+  await assert.rejects(cli(['렌더', e.d, '--인코더', 'av1']), /인코더/);
+  const none = fakeRender();
+  const bad = (file, v, re) => { const keep = fs.readFileSync(e.at(file)); fs.writeFileSync(e.at(file), typeof v === 'string' ? v : JSON.stringify(v)); assert.throws(() => R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: none.spawnImpl }), re, file); fs.writeFileSync(e.at(file), keep); };
+  bad('episode_full.wav', '다른 소리', /합본/);
+  bad('render_manifest.meta.json', { audioWavSha256: 'x' }, /매니페스트/);
+  bad('render_manifest.json', { mode: '9x16' }, /매니페스트/);
+  bad(path.join('shorts', 'shorts.json'), [{ id: '../x' }], /이름/);
+  bad(path.join('shorts', 'shorts.json'), [{ id: 'hl_1', manifestPath: '../밖.json' }], /밖/);
+  bad(path.join('shorts', 'shorts.json'), [{ id: 'hl_1', episodeWavSha256: 'x' }], /맞지 않습니다/);
+  // GB3: 지문이 없는 옛 목록 · 하나만 있는 목록도 막는다
+  const { episodeWavSha256, manifestSha256, ...legacy } = C.readJson(e.at('shorts', 'shorts.json'))[0];
+  for (const s of [legacy, { ...legacy, episodeWavSha256 }, { ...legacy, manifestSha256 }]) bad(path.join('shorts', 'shorts.json'), [s], /맞지 않습니다/);
+  fs.writeFileSync(e.at('assemble.lock'), `assemble pid=${process.pid} x`);
+  assert.throws(() => R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: none.spawnImpl }), (x) => x.code === 'LOCK_BUSY');
+  assert.equal(none.calls.length, 0);
+});
+
+test('RN4: 패키지는 렌더한 뒤 바뀐 영상, 옛 소리나 옛 명세로 만든 영상, 시각이 다른 영어 챕터를 막는다', async () => {
+  const d = dir('render-package');
+  const put = (name, v) => { fs.mkdirSync(path.dirname(path.join(d, name)), { recursive: true }); fs.writeFileSync(path.join(d, name), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const ch = '00:00 A\n10:00 B\n20:00 C', srt = '1\n00:00:00,000 --> 00:00:01,000\na\n', sha = C.sha256('소리');
+  const meta = { episodeWavSha256: sha, mp4Sha256: C.sha256('영상'), manifestSha256: C.sha256('{}') };
+  const info = { title: 'ko', intro: 'i', en: { title: 'en', intro: 'i', chapters: ch } };
+  const files = {
+    'chapters.json': { sampleRate: 48000, totalSamples: 2400 * 48000, corners: [], verdict: { status: 'ok' }, episodeWavSha256: sha }, 'youtube_chapters.txt': ch, '발행정보.json': info,
+    'fact_mismatch.json': { hasFactMismatch: false, episodeWavSha256: sha }, 'cue_sheet.json': { cues: [], publishBlockedReason: null, episodeWavSha256: sha }, 'episode_full.wav': '소리',
+    'subtitles-ko.srt': srt, 'subtitles-en.srt': srt, 'subtitles-ko.meta.json': { episodeWavSha256: sha, koSrtSha256: C.sha256(srt) }, 'subtitles-en.meta.json': { episodeWavSha256: sha, enSrtSha256: C.sha256(srt) },
+    'render_manifest.json': '{}', 'render/episode_16x9.mp4': '영상', 'render/episode_16x9.meta.json': meta,
+  };
+  files['render_manifest.meta.json'] = { audioWavSha256: sha, cueSheetSha256: C.sha256(JSON.stringify(files['cue_sheet.json'])) };
+  for (const [k, v] of Object.entries(files)) put(k, v);
+  assert.equal(await cli(['패키지', d]), 0);
+  for (const over of [{ mp4Sha256: 'x' }, { episodeWavSha256: 'x' }, { manifestSha256: 'x' }]) {
+    put('render/episode_16x9.meta.json', { ...meta, ...over });
+    await assert.rejects(cli(['패키지', d]), /렌더 단계를 다시/);
+  }
+  put('render/episode_16x9.meta.json', meta);
+  put('render/episode_16x9.mp4', '바뀐 영상');
+  await assert.rejects(cli(['패키지', d]), /렌더한 뒤 바뀌었습니다/);
+  put('render/episode_16x9.mp4', '영상');
+  put('발행정보.json', { ...info, en: { ...info.en, chapters: '00:00 A\n10:01 B\n20:00 C' } });
+  await assert.rejects(cli(['패키지', d]), /챕터 시각/);
+  put('발행정보.json', { title: 'ko', intro: 'i' });
+  await assert.rejects(cli(['패키지', d]), /영어\(en\)/);
+});
+
+test('RN5: 전체실행은 정해진 순서로 돌고, 보류(2)나 실패(1)면 바로 멈춰 그 코드를 낸다', async () => {
+  const d = dir('run-all');
+  const order = ['브리프', '노트북', '합본', '자막', '발행정보', '자료받기', '큐시트', '매니페스트', '렌더', '패키지'];
+  const seen = [];
+  let codes = {};
+  const mocks = order.map((name) => mock.method(I.commands, name, async (o) => { seen.push({ name, o }); return codes[name] || 0; }));
+  const names = () => seen.splice(0).map((s) => s.name);
+  const run = (extra = [], logs = []) => I.main(['전체실행', d, ...extra], { log: (x) => logs.push(x), preflight: () => {} });
+  try {
+    await assert.rejects(run(), /--카드/);
+    assert.equal(await run(['--카드', 'a.json', 'b.md', '--수집일', '2026-12-04', '--자동번역', '--인코더', 'x264', '--초안']), 0);
+    assert.deepEqual(seen[0].o._, ['a.json', 'b.md']);
+    assert.deepEqual([seen[0].o['--회차'], seen[0].o['--수집일']], [d, '2026-12-04']);
+    assert.ok(seen.slice(1).every((s) => s.o._[0] === d && s.o['--자동번역'] && s.o['--인코더'] === 'x264'));
+    assert.deepEqual(names(), order);
+    C.writeJsonAtomic(path.join(d, 'brief.json'), { corners: [], held: [] });
+    await assert.rejects(run(['--카드', 'a.json', '--렌더생략']), /--초안/);
+    await assert.rejects(run(['--자동번역', '--영어자동']), /함께 쓸 수 없습니다/);
+    assert.deepEqual(names(), [], '아무 단계도 돌리기 전에 멈춘다');
+    assert.equal(await run(['--카드', 'a.json', '--렌더생략', '--초안']), 0);
+    assert.deepEqual(names(), order.filter((n) => !['브리프', '렌더'].includes(n)), '브리프가 있으면 다시 쓰지 않는다');
+    assert.equal(await run(['--카드', 'a.json', '--덮어쓰기']), 0);
+    assert.equal(seen.find((s) => s.name === '발행정보').o['--덮어쓰기'], false);
+    assert.deepEqual(names(), order);
+    for (const [step, code] of [['합본', 2], ['노트북', 1], ['렌더', 2]]) {
+      codes = { [step]: code };
+      const logs = [];
+      assert.equal(await run([], logs), code);
+      assert.equal(names().at(-1), step);
+      assert.match(logs.at(-1), new RegExp(`「${step}」에서 멈췄습니다\\(종료 코드 ${code}\\).*다시 돌리세요`));
+    }
+    codes = {};
+    // 보류된 브리프는 카드를 다시 주기 전까지 넘어가지 않는다
+    C.writeJsonAtomic(path.join(d, 'brief.json'), { corners: [], held: [{ index: 3 }] });
+    assert.equal(await run(), 2);
+    assert.deepEqual(names(), []);
+    codes = { 브리프: 2 };
+    assert.equal(await run(['--카드', 'a.json']), 2);
+    assert.deepEqual(names(), ['브리프']);
+    codes = {};
+    // 예비 5부가 더해졌으면 브리프를 예비까지 다시 쓴다
+    C.writeJsonAtomic(path.join(d, 'brief.json'), { corners: [], held: [] });
+    C.writeJsonAtomic(path.join(d, 'episode_state.json'), { corners: [1, 2, 3, 4, 5].map((index) => ({ index })) });
+    assert.equal(await run(), 2);
+    assert.equal(await run(['--카드', 'a.json', '--예비추가']), 0);
+    assert.equal(seen[0].o['--예비'], true);
+    await assert.rejects(run(['--인코더', 'av1']), /인코더/);
+    assert.throws(() => I.parseArgs(['--카드', '--초안']), /값이 필요/);
+  } finally { mocks.forEach((m) => m.mock.restore()); }
+});
+
+// ── Notebook 화면 · 받기 · FFmpeg 격리 ────────────────────────────────
+test('NB1: ego 스크립트는 없는 도우미를 쓰지 않고, 문법이 맞으며, 실물에서 확인한 요소와 클릭 방법을 쓴다', () => {
+  const AsyncFunction = (async () => {}).constructor;
+  const job = { space: 's', profile: 'Profile 7', sources: ['C:/a/01_x.txt'], prompt: 'p', format: '토론', length: '더 길게', notebookUrl: 'u', timeoutMs: 1000, downloadDir: 'd', saveAs: 'f' };
+  const s = Object.fromEntries(['submit', 'check', 'download'].map((a) => [a, N.buildEgoScript(a, job)]));
+  for (const script of Object.values(s)) {
+    assert.doesNotMatch(script, /page\.locator|getByRole|getByText|waitForEvent|setInputFiles/);
+    assert.doesNotThrow(() => new AsyncFunction(script));
+    assert.match(script, /mouseMoved[\s\S]*mousePressed[\s\S]*mouseReleased/);
+  }
+  assert.match(s.submit, /https:\/\/notebook\.google\.com\//);
+  for (const part of ['button[aria-label="노트북 만들기"]', 'button[aria-label="출처 추가"], button[aria-label="Add sources"]', 'waitForFileChooser', 'setFiles(J.sources)', 'section.source-panel', '[data-artifact-type="1"]', "HTMLTextAreaElement.prototype, 'value'", '^(?:지금 생성|Generate)$', "not: '나중에|later'", '이모티콘']) assert.ok(s.submit.includes(part), part);
+  for (const part of ['studio-panel, section.studio-panel', 'button[aria-label="재생"], button[aria-label="Play"]', 'button[aria-label="더보기"], button[aria-label="More"]', '오류가 발생', 'offsetParent !== null']) assert.ok(s.check.includes(part), part);
+  for (const part of ["'Browser.setDownloadBehavior', { behavior: 'allow', downloadPath: J.downloadDir, eventsEnabled: true }", "pick: 'last'", '.mat-mdc-menu-item, [role="menuitem"]', '다운로드|download']) assert.ok(s.download.includes(part), part);
+});
+
+test('CB8: 받은 오디오는 격리 폴더의 새 파일 하나만 인정한다', () => {
+  const d = dir('pick');
+  const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(20000)]);
+  const put = (n, body = mp3, at = Date.now()) => { const f = path.join(d, n); fs.writeFileSync(f, body); fs.utimesSync(f, at / 1000, at / 1000); return f; };
+  const since = Date.now() - 1000;
+  const pick = (o = {}) => N.pickDownloadedAudio(d, { sinceMs: since, ...o });
+  assert.deepEqual(N.pickDownloadedAudio(path.join(d, '없는폴더')), { status: 'pending' });
+  put('old.mp3', mp3, since - 60000);
+  put('small.mp3', mp3.subarray(0, 500));
+  assert.deepEqual(pick(), { status: 'pending' }, '옛 파일과 너무 작은 파일은 보지 않는다');
+  const a = put('a.mp3');
+  for (const name of ['b.crdownload', 'c.tmp']) { const part = put(name); assert.deepEqual(pick(), { status: 'pending' }); fs.rmSync(part); }
+  assert.deepEqual(pick(), { status: 'ok', file: a, format: 'mp3', size: mp3.length });
+  const b = put('b.mp3');
+  assert.deepEqual(pick(), { status: 'ambiguous', files: [a, b] });
+  assert.equal(pick({ exclude: new Set(['b.mp3']) }).file, a);
+  fs.rmSync(a); fs.rmSync(b);
+  const html = put('login.mp3', '<html>'.padEnd(20000, 'x'));
+  const bad = pick();
+  assert.equal(bad.status, 'invalid_header');
+  assert.match(path.basename(bad.file), /^_섞임_/);
+  assert.deepEqual([fs.existsSync(html), fs.existsSync(bad.file), pick().status], [false, true, 'pending']);
+});
+
+test('CB8: 받기는 코너 전용 폴더에서 확인한 뒤 옮기고, 섞인 파일은 남긴 채 실패한다', async () => {
+  const d = dir('runner-dl');
+  const runner = (files) => N.createEgoRunner({ baseDir: d, executor: async (script) => {
+    const job = JSON.parse(/globalThis\.JOB = (.*);/.exec(script)[1]);
+    const startedAt = Date.now();
+    for (const [n, body] of files) { fs.writeFileSync(path.join(job.downloadDir, n), body); fs.utimesSync(path.join(job.downloadDir, n), 1e9, 1e9); } // CB4: 크롬은 서버의 옛 시각을 파일에 적기도 한다
+    return { out: JSON.stringify({ result: { startedAt } }) };
+  } });
+  const mp3 = Buffer.concat([Buffer.from('ID3'), Buffer.alloc(20000)]);
+  const r = await runner([['x.mp3', mp3]]).download({ corner: { notebookUrl: 'u' }, saveAs: 'raw/c1' });
+  assert.deepEqual([r.rawPath, r.format, fs.statSync(r.rawPath).size], [path.join(d, 'raw', 'c1'), 'mp3', mp3.length]);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'raw')), ['c1'], '빈 받기 폴더는 치운다');
+  await assert.rejects(runner([['a.mp3', mp3], ['b.mp3', mp3]]).download({ corner: {}, saveAs: 'raw/c2' }), /2개/);
+  const left = fs.readdirSync(path.join(d, 'raw')).filter((x) => x.startsWith('받기_c2_'));
+  assert.equal(left.length, 1);
+  assert.deepEqual(fs.readdirSync(path.join(d, 'raw', left[0])).sort(), ['a.mp3', 'b.mp3'], 'GA6: 섞인 파일을 남긴다');
+  await assert.rejects(runner([['a.mp3', 'x'.repeat(20000)]]).download({ corner: {}, saveAs: 'raw/c3' }), /오디오가 아닙니다/);
+  assert.equal(fs.existsSync(path.join(d, 'raw', 'c3')), false);
+});
+
+test('CB10: runFfmpeg · runFfprobe는 -protocol_whitelist file,pipe가 없는 입력이면 실행하지 않는다', () => {
+  let runs = 0;
+  const spawnImpl = () => { runs += 1; return { status: 0, stdout: '' }; };
+  for (const args of [['-i', 'a.wav', 'b.wav'], ['-protocol_whitelist', 'file,pipe,https', '-i', 'a.wav', 'b.wav'], C.inputArgs('https://evil/x.m3u8')]) assert.throws(() => C.runFfmpeg(args, { spawnImpl }));
+  for (const args of [['-v', 'error', 'a.mp4'], ['-show_format', 'a.mp4'], ['a.mp4', '-protocol_whitelist', 'file,pipe'], ['-protocol_whitelist', 'file,pipe,http', 'a.mp4'], ['-protocol_whitelist', 'file,pipe', '-v', 'error', 'https://evil/x.m3u8'], ['-i', 'a.mp4'], ['-v', 'error'], ['-모르는깃발', 'a.mp4']]) assert.throws(() => C.runFfprobe(args, { spawnImpl }), undefined, args.join(' '));
+  assert.equal(runs, 0);
+  C.runFfmpeg([...C.inputArgs('a.wav'), 'b.wav'], { spawnImpl });
+  C.runFfprobe(['-protocol_whitelist', 'file,pipe', '-v', 'error', '-of', 'csv=p=0', 'C:\\a\\x.mp4'], { spawnImpl });
+  C.runFfprobe(C.inputArgs('a.wav'), { spawnImpl });
+  assert.equal(runs, 3);
+  for (const f of ['합본.mjs', '자료큐시트.mjs']) assert.doesNotMatch(fs.readFileSync(path.join(REPO, 'tools', '라디오제작', 'lib', f), 'utf8'), /child_process|spawnSync/, f);
+});
+
+// ── 2026-12-04 설계 검토 · 파일럿 회귀 ────────────────────────────────
+test('TR8: 두 줄을 합쳐 돌려줘도 묶음을 반으로 쪼개 끝까지 옮기고, 끝내 안 되는 한 줄에서만 멈춘다', async () => {
+  const texts = Array.from({ length: 15 }, (_, i) => '가'.repeat(i + 1));
+  const cues = texts.map((text) => ({ text }));
+  const sizes = [];
+  // 한 줄(texts[10])이 낀 묶음은 늘 한 줄을 빠뜨린다 — 혼자 물으면 된다
+  const merge = (allow1) => async (p, o) => {
+    const lines = Object.values(JSON.parse(p).items);
+    sizes.push(lines.length);
+    assert.match(o.시스템, /"translations": \{"0"/);
+    const out = lines.map((l) => `E${l.length}`);
+    if (lines.includes(texts[10]) && (lines.length > 1 || !allow1)) out.pop();
+    return { 답: JSON.stringify({ translations: Object.fromEntries(out.map((x, i) => [i, x])) }), 비용usd: 0.001 };
+  };
+  const r = await T.translateCuesWithHf(cues, { askImpl: merge(true) });
+  assert.deepEqual(texts.map((t) => r.table[t]), texts.map((t) => `E${t.length}`));
+  assert.deepEqual(sizes, [15, 15, 8, 7, 7, 4, 4, 2, 2, 2, 1, 1, 3]);
+  assert.ok(sizes.length < 15 && Math.abs(r.totalCostUsd - sizes.length * 0.001) < 1e-9);
+  const saved = {};
+  await assert.rejects(T.translateCuesWithHf(cues, { askImpl: merge(false), onBatch: (t) => Object.assign(saved, t) }), (e) => /11~11번째 줄 실패/.test(e.message) && Object.keys(e.partialTable).length === 10);
+  assert.equal(Object.keys(saved).length, 10);
+  // 쪼개던 중 한도 · 망 오류는 더 부르지 않고 바로 멈춘다
+  for (const name of ['추론한도초과', '추론멈춤', '추론오류']) {
+    let n = 0;
+    const askImpl = async () => { n += 1; if (n === 3) throw Object.assign(new Error('망 오류'), { name }); return { 답: '{"translations":{}}' }; };
+    await assert.rejects(T.translateCuesWithHf(cues, { askImpl }), (e) => e.name === name);
+    assert.equal(n, 3);
+  }
+});
+
+test('TR9: 한글이 남은 번역은 받지 않고, 재사용할 줄에 한글이 남았으면 다시 옮긴다', async () => {
+  const cues = ['안녕', '반가워요', '시작합니다'].map((text) => ({ text }));
+  const { ask, calls } = askLines((lines) => lines.map((l) => ({ 반가워요: 'Nice', 시작합니다: 'Start' })[l]));
+  const r = await T.translateCuesWithHf(cues, { existing: { 안녕: 'Hello', 반가워요: 'Nice 반가', 시작합니다: ' ' }, askImpl: ask });
+  assert.deepEqual([calls[0].lines, r.table, r.reusedCount], [['반가워요', '시작합니다'], { 안녕: 'Hello', 반가워요: 'Nice', 시작합니다: 'Start' }, 1]);
+  await assert.rejects(T.translateCuesWithHf([{ text: '안녕' }], { askImpl: askLines(() => ['Hello 안녕']).ask }), /한글이 남아/);
+  const pub = { title: 'T', intro: 'I', chapters: '00:00 브리핑' };
+  await assert.rejects(T.translatePublishInfoWithHf({ title: '제목', intro: '소개', chaptersText: '00:00 브리핑', askImpl: async () => ({ 답: JSON.stringify(pub) }) }), /한글이 남아/);
+  // CLI: 번역할줄.json에 남은 깨진 줄도 새 번역으로 바뀐다
+  const ep = subsEpisode('tr-hangul', ['안녕', '반가워요']);
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Hello', 반가워요: 'Nice 반가' });
+  assert.equal(await cli(['자막', ep.d, '--자동번역'], { ...ep.deps, askImpl: askLines((lines) => lines.map(() => 'Nice')).ask }), 0);
+  assert.deepEqual(C.readJson(ep.todo), { 안녕: 'Hello', 반가워요: 'Nice' });
+  assert.doesNotMatch(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /[가-힣]/);
+  await assert.rejects(cli(['자막', ep.d, '--자동번역', '--영어자동'], ep.deps), /--자동번역과 --영어자동은 함께 쓸 수 없습니다/);
+});
+
+test('TR10: 천 · 백이 섞인 큰 수를 끝까지 더해 견준다', async () => {
+  for (const [norm, want] of [['2만5000명', 25000], ['2만 5천', 25000], ['3천5백만', 35000000], ['1조2000억원', 1.2e12], ['1억2천만', 1.2e8], ['1만2천5백', 12500], ['5000명', null]]) assert.equal(T.koLargeValue(norm), want, norm);
+  const run = (ko, en) => T.translateCuesWithHf([{ text: ko }], { askImpl: askLines(() => [en]).ask });
+  for (const ko of ['참가자는 2만 5천 명입니다', '참가자가 2만5천여 명', '규모는 2만 5천 정도']) {
+    await run(ko, 'There are 25,000 participants.');
+    await assert.rejects(run(ko, 'There are 20,000 participants.'), /숫자/, ko);
+  }
+});
+
+test('RN6: 렌더가 실패하면 옛 영상은 그대로 두고 임시 파일만 지우며, 성공해야 바꿔 넣는다', () => {
+  const d = dir('render-atomic'), bin = fakeBin(), manifestPath = path.join(d, 'm.json'), outputPath = path.join(d, 'o.mp4');
+  fs.writeFileSync(path.join(d, 'a.wav'), '소리');
+  fs.writeFileSync(manifestPath, '{"audioWavPath":"a.wav"}');
+  fs.writeFileSync(outputPath, '옛 영상');
+  for (const over of [{ result: { status: 2 } }, { result: { error: new Error('ETIMEDOUT') } }, { result: { stdout: '{"ok":false}' } }, { empty: true }]) {
+    assert.throws(() => R.renderManifest({ manifestPath, outputPath, bin, spawnImpl: fakeRender(over).spawnImpl }));
+    assert.deepEqual([fs.readFileSync(outputPath, 'utf8'), fs.existsSync(tmpOut(outputPath))], ['옛 영상', false]);
+  }
+  const r = R.renderManifest({ manifestPath, outputPath, bin, spawnImpl: fakeRender().spawnImpl });
+  assert.deepEqual([r.outputPath, r.mp4Sha256 === C.sha256File(outputPath), fs.existsSync(tmpOut(outputPath))], [outputPath, true, false]);
+});
+
+test('RN7: 지문이 모두 같은 본편은 건너뛰고, 하나라도 다르거나 --덮어쓰기면 다시 렌더하며, 실패하면 옛 영상과 meta가 남는다', () => {
+  const e = renderEp('render-skip', ['hl_1']), bin = fakeBin();
+  const metaFile = e.at('render', 'episode_16x9.meta.json'), mp4 = e.at('render', 'episode_16x9.mp4');
+  const run = (over = {}, fake = fakeRender()) => { const r = R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: fake.spawnImpl, ...over }); return { r, n: fake.calls.length }; };
+  assert.deepEqual([run().n, fs.existsSync(metaFile)], [2, true]);
+  const meta = C.readJson(metaFile);
+  const again = run();
+  assert.deepEqual([again.n, again.r.main.skipped, again.r.main.bytes, again.r.main.result.frames], [1, true, fs.statSync(mp4).size, 10], '쇼츠만 다시 렌더한다');
+  assert.deepEqual(C.readJson(metaFile), meta);
+  assert.deepEqual([run({ overwrite: true }).n, run({ includeShorts: false }).n], [2, 0]);
+  for (const key of ['episodeWavSha256', 'manifestSha256', 'mp4Sha256']) {
+    C.writeJsonAtomic(metaFile, { ...meta, [key]: 'x' });
+    assert.equal(run({ includeShorts: false }).n, 1, key);
+  }
+  fs.writeFileSync(metaFile, '{깨짐');
+  assert.equal(run({ includeShorts: false }).n, 1);
+  fs.writeFileSync(mp4, '바뀜');
+  assert.equal(run({ includeShorts: false }).n, 1);
+  // 실행 파일이 없거나 렌더하다 실패하면 옛 영상과 meta가 그대로라 다시 쓸 수 있다
+  const kept = () => [fs.readFileSync(metaFile, 'utf8'), fs.readFileSync(mp4, 'utf8')];
+  const before = kept();
+  assert.throws(() => run({ overwrite: true, bin: `${bin}없음` }), /없습니다/);
+  assert.throws(() => run({ overwrite: true, includeShorts: false }, { calls: [], spawnImpl: (_, args) => { assert.deepEqual(kept(), before); fs.writeFileSync(args[args.indexOf('--out') + 1], '반쯤 쓴 영상'); return { status: 3, stdout: '', stderr: '' }; } }), /종료 3/);
+  assert.deepEqual([kept(), run({ includeShorts: false }).r.main.skipped], [before, true]);
+});
+
+const packageEp = (name) => {
+  const d = dir(name);
+  const put = (f, v) => { fs.mkdirSync(path.dirname(path.join(d, f)), { recursive: true }); fs.writeFileSync(path.join(d, f), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const ch = '00:00 A\n10:00 B\n20:00 C', srt = '1\n00:00:00,000 --> 00:00:01,000\na\n', sha = C.sha256('소리');
+  const files = {
+    'chapters.json': { sampleRate: 48000, totalSamples: 2400 * 48000, corners: [], verdict: { status: 'ok' }, episodeWavSha256: sha }, 'youtube_chapters.txt': ch, '발행정보.json': { title: 'ko', intro: 'i', en: { title: 'en', intro: 'i', chapters: ch } },
+    'fact_mismatch.json': { hasFactMismatch: false, episodeWavSha256: sha }, 'cue_sheet.json': { cues: [], publishBlockedReason: null, episodeWavSha256: sha }, 'episode_full.wav': '소리',
+    'subtitles-ko.srt': srt, 'subtitles-en.srt': srt, 'subtitles-ko.meta.json': { episodeWavSha256: sha, koSrtSha256: C.sha256(srt) }, 'subtitles-en.meta.json': { episodeWavSha256: sha, enSrtSha256: C.sha256(srt) },
+    'render_manifest.json': '{}', 'render/episode_16x9.mp4': '영상',
+    'render/episode_16x9.meta.json': { episodeWavSha256: sha, mp4Sha256: C.sha256('영상'), manifestSha256: C.sha256('{}') },
+  };
+  files['render_manifest.meta.json'] = { audioWavSha256: sha, cueSheetSha256: C.sha256(JSON.stringify(files['cue_sheet.json'])) };
+  for (const [k, v] of Object.entries(files)) put(k, v);
+  return { d, put, files, rm: (f) => fs.rmSync(path.join(d, f)) };
+};
+
+test('RN8: 기본 렌더는 meta가 있고 세 지문이 다 있어야 묶고, 다른 파일을 --영상으로 주면 meta를 보지 않는다', async () => {
+  const p = packageEp('package-meta'), metaName = 'render/episode_16x9.meta.json', meta = p.files[metaName];
+  assert.equal(await cli(['패키지', p.d]), 0);
+  for (const key of Object.keys(meta)) {
+    const { [key]: _, ...rest } = meta;
+    p.put(metaName, rest);
+    await assert.rejects(cli(['패키지', p.d]), /렌더 단계를 다시/, key);
+  }
+  p.put(metaName, meta);
+  // CA2: 점검에 걸린 자동 번역은 초안으로만 묶는다
+  const enMeta = p.files['subtitles-en.meta.json'], draftReasons = () => C.readJson(path.join(p.d, '발행', '01-synkbrief-youtube', '원고.json')).draftReasons;
+  for (const qa of [{ verdict: 'review_needed', enSrtSha256: enMeta.enSrtSha256 }, { verdict: 'ok', enSrtSha256: '옛 자막' }, null]) {
+    p.put('subtitles-en.meta.json', { ...enMeta, translationSource: 'hf_auto' });
+    if (qa) p.put('subtitles-en.qa.json', qa); else p.rm('subtitles-en.qa.json');
+    await assert.rejects(cli(['패키지', p.d]), (e) => e.code === 'PUBLISH_BLOCKED' && /en_subtitle_qa_review_needed.*--번역파일/.test(e.message));
+    assert.equal(await cli(['패키지', p.d, '--초안']), 0);
+    assert.deepEqual(draftReasons(), ['en_subtitle_qa_review_needed']);
+  }
+  p.put('subtitles-en.qa.json', { verdict: 'ok', enSrtSha256: enMeta.enSrtSha256 });
+  assert.equal(await cli(['패키지', p.d]), 0, '점검을 통과한 자동 번역');
+  p.put('subtitles-en.qa.json', { verdict: 'review_needed' });
+  p.put('subtitles-en.meta.json', { ...enMeta, translationSource: 'manual' });
+  assert.equal(await cli(['패키지', p.d]), 0, '사람이 확인한 번역');
+  p.rm('subtitles-en.qa.json');
+  p.put('subtitles-en.meta.json', enMeta);
+  p.rm('render_manifest.json');
+  await assert.rejects(cli(['패키지', p.d]), /렌더 단계를 다시/, '명세가 사라져도 통과시키지 않는다');
+  p.put('render_manifest.json', '{}');
+  p.rm(metaName);
+  const probe = { probeDuration: () => 2400 };
+  for (const extra of [[], ['--초안'], ['--영상', path.join(p.d, 'render', 'episode_16x9.mp4')]]) await assert.rejects(cli(['패키지', p.d, ...extra], probe), /episode_16x9\.meta\.json이 없어/);
+  p.put('직접.mp4', '직접 만든 영상');
+  assert.equal(await cli(['패키지', p.d, '--영상', path.join(p.d, '직접.mp4')], probe), 0);
+});
+
+test('RN9: 전체실행은 렌더 전에 영어 자막 · 발행 문구 · 발행 차단을 먼저 보고 멈춘다', async () => {
+  const p = packageEp('preflight');
+  const seen = [];
+  const mocks = ['노트북', '합본', '자막', '발행정보', '자료받기', '큐시트', '매니페스트', '렌더', '패키지'].map((name) => mock.method(I.commands, name, async () => { seen.push(name); return 0; }));
+  p.put('brief.json', { corners: [], held: [] });
+  p.put('chapters.json', { ...p.files['chapters.json'], briefSha256: C.sha256File(path.join(p.d, 'brief.json')) });
+  const run = (...extra) => { seen.length = 0; return cli(['전체실행', p.d, ...extra]); };
+  try {
+    p.rm('render/episode_16x9.mp4');
+    assert.equal(await run(), 0, '영상은 아직 없어도 된다');
+    assert.deepEqual(seen.slice(-2), ['렌더', '패키지']);
+    for (const [name, bad, re] of [['subtitles-en.srt', null, /영어 자막/], ['subtitles-en.meta.json', null, /subtitles-en/], ['subtitles-en.srt', '바뀜', /바뀌었습니다/], ['발행정보.json', { title: 'ko', intro: 'i' }, /영어\(en\)/]]) {
+      if (bad === null) p.rm(name); else p.put(name, bad);
+      for (const extra of [[], ['--초안']]) {
+        await assert.rejects(run(...extra), re, name);
+        assert.equal(seen.at(-1), '매니페스트', '렌더를 시작하지 않는다');
+      }
+      p.put(name, p.files[name]);
+    }
+    p.put('subtitles-en.qa.json', { verdict: 'review_needed' });
+    await assert.rejects(run(), (e) => e.code === 'PUBLISH_BLOCKED' && /en_subtitle_qa_review_needed/.test(e.message));
+    assert.equal(seen.includes('렌더'), false);
+    p.rm('subtitles-en.qa.json');
+    p.put('fact_mismatch.json', { ...p.files['fact_mismatch.json'], hasFactMismatch: true });
+    await assert.rejects(run(), (e) => e.code === 'PUBLISH_BLOCKED' && /--초안/.test(e.message));
+    assert.equal(seen.includes('렌더'), false);
+    assert.equal(await run('--초안'), 0);
+    assert.equal(fs.existsSync(path.join(p.d, 'assemble.lock')), false);
+    // --렌더생략은 초안이거나 이미 만든 영상이 있어야 한다
+    await assert.rejects(run('--렌더생략'), /--초안/);
+    assert.deepEqual(seen, []);
+    assert.equal(await run('--렌더생략', '--초안'), 0);
+    assert.equal(await run('--렌더생략', '--영상', 'x.mp4'), 0);
+    p.put('render/episode_16x9.mp4', '영상');
+    assert.equal(await run('--렌더생략'), 0);
+    // CA3: 렌더를 생략해도 실제 패키지가 발행 차단과 없는 영상을 막는다
+    mocks.at(-1).mock.restore();
+    await assert.rejects(run('--렌더생략'), (e) => e.code === 'PUBLISH_BLOCKED');
+    p.put('fact_mismatch.json', p.files['fact_mismatch.json']);
+    await assert.rejects(run('--렌더생략', '--영상', path.join(p.d, '없는.mp4')), /영상 파일 없음/);
+    assert.equal(await run('--렌더생략'), 0);
+    // GB5 · GA1: 한국어만 든 발행정보로 막힌 회차도 전체실행 --자동번역으로 다시 이어 간다
+    mocks[3].mock.restore();
+    const { en, ...koInfo } = p.files['발행정보.json'];
+    p.put('발행정보.json', koInfo);
+    await assert.rejects(run(), /영어\(en\)/);
+    assert.equal(await cli(['전체실행', p.d, '--자동번역', '--덮어쓰기'], { askImpl: async () => ({ 답: JSON.stringify(en) }) }), 0);
+    assert.deepEqual(C.readJson(path.join(p.d, '발행정보.json')), { ...koInfo, en });
+  } finally { mocks.forEach((m) => m.mock.restore()); }
+});
+
+/** ego 스크립트를 가짜 page로 실제로 돌린다. */
+const runEgo = async (action, page, job = {}) => {
+  const AsyncFunction = (async () => {}).constructor;
+  const out = [];
+  await new AsyncFunction('taskSpace', 'listTaskSpaces', 'console', 'setTimeout', N.buildEgoScript(action, { space: 's', profile: 'Profile 7', notebookUrl: 'u', sources: [], timeoutMs: 1000, ...job }))(async () => ({ newPage: async () => page }), async () => [], { log: (x) => out.push(x) }, (fn) => setImmediate(fn));
+  return out.join('\n');
+};
+test('NB2: 어떤 실패로 끝나도 탭을 닫고, 받기 폴더 설정을 되돌린 뒤 닫는다', async () => {
+  for (const action of ['submit', 'check', 'download']) {
+    for (const closeFails of [false, true]) {
+      const did = [];
+      const page = { goto: async () => { throw new Error('접속 실패'); }, close: async () => { did.push('close'); if (closeFails) throw new Error('닫기 실패'); }, cdp: async () => { did.push('cdp'); } };
+      const out = await runEgo(action, page);
+      assert.throws(() => N.parseEgoResult(out), /접속 실패/, action);
+      assert.deepEqual(did, ['close'], '받기 설정을 바꾸기 전이면 되돌릴 것도 없다');
+    }
+  }
+  // 받기: 성공 · 누르다 실패 · 되돌리기 실패
+  const d = dir('nb2-dl');
+  for (const mode of ['ok', 'clickFail', 'resetFail']) {
+    const did = [];
+    const page = {
+      goto: async () => {}, evaluate: async () => ({ x: 1, y: 1, name: 'x' }), close: async () => { did.push('close'); },
+      cdp: async (m, a) => {
+        if (m === 'Browser.setDownloadBehavior') { did.push(a); if (a.behavior === 'default' && mode === 'resetFail') throw new Error('되돌리기 실패'); return; }
+        if (mode === 'clickFail') throw new Error('누르기 실패');
+        fs.writeFileSync(path.join(d, 'a.mp3'), 'ID3');
+      },
+    };
+    const out = await runEgo('download', page, { downloadDir: d, timeoutMs: 60000 });
+    if (mode === 'clickFail') assert.throws(() => N.parseEgoResult(out), /누르기 실패/); else {
+      const r = N.parseEgoResult(out);
+      assert.ok(r.startedAt);
+      assert.match(r.cleanupWarning ?? '없음', mode === 'resetFail' ? /되돌리기 실패/ : /^없음$/);
+    }
+    assert.deepEqual(did, [{ behavior: 'allow', downloadPath: d, eventsEnabled: true }, { behavior: 'default' }, 'close'], mode);
+  }
+  // GA3: 되돌리지 못한 것은 받기 결과까지 이어진다 · GB7: 안쪽 대기 합은 바깥 제한보다 1분 넘게 짧다
+  let limit;
+  const runner = N.createEgoRunner({ baseDir: d, executor: async (script, o) => {
+    limit = o.timeoutMs;
+    fs.writeFileSync(path.join(JSON.parse(/globalThis\.JOB = (.*);/.exec(script)[1]).downloadDir, 'x.mp3'), Buffer.concat([Buffer.from('ID3'), Buffer.alloc(20000)]));
+    return { out: '{"result":{"startedAt":1}}\n{"progress":{"cleanupWarning":"되돌리기 실패"}}' };
+  } });
+  assert.equal((await runner.download({ corner: {}, saveAs: 'raw/w' })).cleanupWarning, '되돌리기 실패');
+  assert.ok(limit >= 300000 && limit - Object.values(N.DOWNLOAD_WAIT_MS).reduce((a, b) => a + b) >= 60000);
+  const script = N.buildEgoScript('download', {});
+  for (const key of ['play', 'more', 'menu']) assert.ok(script.includes(`', ${N.DOWNLOAD_WAIT_MS[key]});`), key);
+});
+
+test('NB3: 제출이 중간에 실패해도 노트북 주소를 남기고, 「지금 생성」을 눌렀으면 새로 만들지 않고 그 노트북을 확인한다', async () => {
+  assert.deepEqual(N.parseEgoProgress('잡음 {"progress":{"notebookUrl":"u1"}}\n{"progress":{깨짐\n{"progress":{"notebookUrl":"u1","generateClicked":true}}'), { notebookUrl: 'u1', generateClicked: true });
+  assert.deepEqual(N.parseEgoProgress(''), {});
+  const script = N.buildEgoScript('submit', { sources: [] });
+  const order = ['const NOTEBOOK', 'log({ progress: { notebookUrl: await page.url() } })', '2) 소스 올리기', 'generateClicked: true', 'cdpClick(go)'].map((x) => script.indexOf(x));
+  assert.ok(order.every((x, i) => x > (order[i - 1] ?? 0)), order.join());
+  const url = 'https://notebook.google.com/notebook/0123456789abcdef01234567';
+  const out = (clicked) => `{"progress":{"notebookUrl":"${url}"${clicked ? ',"generateClicked":true' : ''}}}\n`;
+  const make = (clicked, result) => N.createEgoRunner({ executor: async () => ({ out: out(clicked) + result }) });
+  for (const result of ['{"result":{"error":"창이 닫히지 않음"}}', '']) {
+    await assert.rejects(make(true, result).submit({ corner: {}, sources: [], prompt: '' }), (e) => e.notebookUrl === url && e.generateClicked === true);
+  }
+  await assert.rejects(N.createEgoRunner({ executor: async () => ({ out: '' }) }).submit({ corner: {}, sources: [], prompt: '' }), (e) => !('notebookUrl' in e));
+  const start = async (name, clicked, over = {}) => {
+    const e = oneCorner(name), logs = [];
+    let submits = 0;
+    const waits = [];
+    const runner = okRunner({ async submit(a) { submits += 1; return submits === 1 ? make(clicked, '{"result":{"error":"실패"}}').submit(a) : { notebookUrl: 'new' }; }, async waitReady({ corner }) { waits.push(corner.notebookUrl); return { ready: true }; }, ...over(waits) });
+    const r = await N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner, log: (x) => logs.push(x) });
+    return { r, e, waits, logs, submits };
+  };
+  const none = () => ({});
+  const clicked = await start('nb3-clicked', true, none);
+  assert.deepEqual([clicked.r.status, clicked.submits, clicked.waits], ['ok', 1, [url]]);
+  assert.deepEqual([clicked.e.state().notebookUrl, 'generateClicked' in clicked.e.state()], [url, false]);
+  assert.ok(clicked.logs.some((x) => x.failed === 'submit' && x.notebookUrl === url));
+  const draft = await start('nb3-draft', false, none);
+  assert.deepEqual([draft.r.status, draft.submits, draft.waits], ['ok', 2, ['new']], '생성 전에 멈춘 노트북은 기다리지 않는다');
+  assert.ok(draft.logs.some((x) => x.notebookUrl === url));
+  // 눌렀지만 생성되지 않았으면 한 번 기다린 뒤 버리고 새로 만든다
+  const dead = await start('nb3-dead', true, (waits) => ({ async waitReady({ corner }) { waits.push(corner.notebookUrl); return { ready: corner.notebookUrl === 'new' }; } }));
+  assert.deepEqual([dead.r.status, dead.submits, dead.waits], ['ok', 2, [url, 'new']]);
+  // 멈춘 채 저장된 상태에는 주소가 남는다
+  const kept = oneCorner('nb3-kept');
+  const failing = okRunner({ async submit() { throw Object.assign(new Error('x'), { notebookUrl: url, generateClicked: false }); } });
+  assert.equal((await N.runEpisodeCorners({ episodeDir: kept.d, lockPath: kept.lockPath, normalize: copyNormalize, runner: failing })).status, 'failed');
+  assert.deepEqual([kept.state().draftNotebookUrl, kept.state().notebookUrl], [url, undefined]);
+  assert.equal(N.decideCornerAction({ state: 'failed', retries: 1, failedAt: 'submit', notebookUrl: '옛 주소' }), 'generate');
+});
+
+test('NB4: 계정 확인은 운영 실행의 Profile 7에서 기본으로 켜지고, 환경 변수가 먼저다', async () => {
+  const saved = [process.env.SYNK_RADIO_NOTEBOOK_EMAIL, process.env.NODE_TEST_CONTEXT];
+  const email = async (over) => { let job; await N.createEgoRunner({ executor: async (s) => { job = JSON.parse(/globalThis\.JOB = (.*);/.exec(s)[1]); return { out: '{"result":{}}' }; }, ...over }).submit({ corner: {}, sources: [], prompt: '' }); return job.expectedEmail ?? null; };
+  try {
+    delete process.env.SYNK_RADIO_NOTEBOOK_EMAIL;
+    process.env.NODE_TEST_CONTEXT = 'child';
+    assert.equal(await email(), null);
+    delete process.env.NODE_TEST_CONTEXT;
+    assert.deepEqual([await email(), await email({ profile: 'Profile 2' }), await email({ expectedEmail: null })], [N.notebookEmail('Profile 7'), null, null]);
+    const accountsFile = path.join(dir('nb4'), 'a.json'), from = (loginAlias) => { C.writeJsonAtomic(accountsFile, { accounts: { 'synkbrief-youtube': { loginAlias } } }); return N.notebookEmail('Profile 7', { env: {}, accountsFile }); };
+    assert.deepEqual([from('radio'), from('a@b.example')], ['radio' + '@' + 'gmail.com', 'a@b.example']);
+    for (const alias of ['', undefined]) assert.throws(() => from(alias), /SYNK_RADIO_NOTEBOOK_EMAIL/, '확인할 계정이 없으면 멈춘다');
+    assert.doesNotMatch(fs.readFileSync(path.join(REPO, 'tools', '라디오제작', 'lib', '노트북.mjs'), 'utf8'), /[\w.]+@gmail\.com'/);
+    process.env.SYNK_RADIO_NOTEBOOK_EMAIL = 'radio@example.com';
+    assert.equal(await email(), 'radio@example.com');
+  } finally { ['SYNK_RADIO_NOTEBOOK_EMAIL', 'NODE_TEST_CONTEXT'].forEach((k, i) => { if (saved[i] === undefined) delete process.env[k]; else process.env[k] = saved[i]; }); }
+});
+
+test('GC4 · GC5 · CC1 · CC2 · CC4: 수량 · 날짜 · 금액 · 통화의 값을 견주고, 영어 낱말로 쓴 수도 값으로 읽는다', async () => {
+  const L = await loadHf();
+  const found = (ko, en) => L.evaluateEnglishSubtitles([ko], [en]).issues.map((x) => x.type).join();
+  for (const [ko, en] of [['25개 기업이 신청했습니다', '75 companies applied'], ['25개 기업', 'a lot of companies'], ['25개', '25K'], ['25명', 'one hundred twenty-five people'], ['3개 기업', '5 companies'],
+    ['2026년 12월 4일', 'February 1, 2026'], ['12월 4일', 'December 5'], ['12월 4일', 'December 14, 4 people'],
+    ['한 회사에 300억원을 지원합니다', 'One company will receive 3 billion won'], ['한 곳에만 300억 원을 투자했습니다', 'They invested 3 billion won in just one place.'], ['3억 5천만', '300 million'],
+    ['300억 원', '30 billion dollars'], ['300억 원', '$30 billion'], ['30억 달러', '3 billion won']]) assert.equal(found(ko, en), 'number_missing', `${ko} → ${en}`);
+  for (const [ko, en] of [['25개 기업', 'twenty-five companies'], ['105명', 'one hundred and five people'], ['1500명', 'fifteen hundred people'], ['12개', 'a dozen'], ['30년', 'three decades'], ['3.5배', 'three and a half times'], ['2배', 'doubled'],
+    ['2026년 12월 4일', 'December 4, 2026'], ['12월 4일', 'the 4th of December'], ['12월 21일', 'Dec. twenty-first'], ['2026.12.4', '12/4/2026'], ['14시 30분', '2:30 p.m.'],
+    ['2026년에 100만 명이 썼습니다', 'In 2026, a million people used it.'], ['3억 5천만 원', '350 million won'], ['5억 원', 'half a billion won'], ['20만', 'two hundred thousand'], ['1조 2000억 원', '1 trillion 200 billion won'],
+    ['10억에서 20억 원', 'one to two billion won'], ['300억 달러', '$30 billion'], ['상금 100만 달러', 'They won $1 million'], ['제24조', 'Article 24'], ['70B 모델 8개', 'eight 70B models']]) assert.equal(found(ko, en), '', `${ko} → ${en}`);
+  assert.equal(L.koLargeValue('3억 5천만'), 3.5e8);
+  const run = (en) => T.translateCuesWithHf([{ text: '한 회사에 300억원을 지원합니다' }], { askImpl: askLines(() => [en]).ask });
+  for (const bad of ['One company will receive 3 billion won', 'One company will receive 30 billion dollars']) await assert.rejects(run(bad), /숫자/, bad);
+  await run('One company will receive thirty billion won');
+});
+
+test('GB6: 「지금 생성」을 누른 사실과 주소는 작업이 끝나기 전에 저장돼, 그때 죽어도 다시 만들지 않는다', async () => {
+  const url = 'https://notebook.google.com/notebook/0123456789abcdef01234567';
+  const { EventEmitter } = require('node:events');
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: Object.assign(new EventEmitter(), { end() {} }), exitCode: null, kill() {} });
+  const e = oneCorner('gb6-progress');
+  const snaps = [];
+  const executor = (script, o) => {
+    const p = N.spawnEgo(script, { ...o, spawnImpl: () => child });
+    const say = (text) => { child.stdout.emit('data', Buffer.from(text)); snaps.push(e.state()); };
+    say(`{"progress":{"notebookUrl":"${url}"}}\n`);
+    say('{"progress":{"notebookUrl":"');
+    say(`${url}","generateClicked":true}}\n`);
+    child.emit('close', 1); // 결과 줄 없이 죽는다
+    return p;
+  };
+  const ego = N.createEgoRunner({ executor, expectedEmail: null });
+  const waits = [];
+  let submits = 0;
+  const runner = okRunner({ async submit(a) { submits += 1; return ego.submit(a); }, async waitReady({ corner }) { waits.push(corner.notebookUrl); return { ready: true }; } });
+  const r = await N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner });
+  assert.deepEqual(snaps.map((s) => [s.state, s.draftNotebookUrl, s.notebookUrl, s.generateClicked]), [['pending', url, undefined, undefined], ['pending', url, undefined, undefined], ['submitted', url, url, true]]);
+  assert.equal(N.decideCornerAction(snaps[2]), 'check_submitted', '이 상태로 다시 시작하면 그 노트북을 확인한다');
+  assert.deepEqual([r.status, submits, waits], ['ok', 1, [url]]);
+});
+
+test('CB3: 고른 값이 화면에서 확인되지 않으면 생성 전에 멈추고, 상태가 적히지 않은 단추는 눌러서 고른다', async () => {
+  const submit = async (verify) => {
+    const clicked = [];
+    let last = null;
+    const page = {
+      goto: async () => {}, close: async () => {}, url: async () => 'https://notebook.google.com/notebook/0123456789abcdef01234567', waitForFileChooser: async () => ({ setFiles: async () => {} }),
+      cdp: async (m, a) => { if (a.type === 'mousePressed') clicked.push(last); },
+      evaluate: async (fn, q) => {
+        if (Array.isArray(q)) return true; // 소스가 다 올라옴
+        if (typeof q === 'string') return undefined; // 지시문 쓰기
+        const at = { x: 1, y: 1, state: null, dropdown: false, value: 'p', disabled: false };
+        if (q.checked) return verify(q) ? at : null;
+        if (String(q.sel).startsWith('mat-option')) return null;
+        if (q.text === '^(?:지금 생성|Generate)$') { if (clicked.includes('지금 생성')) return null; last = '지금 생성'; } // 펼친 목록은 없다
+        else if (/^mat-select, \[role="combobox"\], button\[aria-haspopup\]$/.test(q.sel)) return null; // 펼치는 칸도 없다
+        else last = /한국어/.test(q.text || '') ? '한국어' : /짧게/.test(q.text || '') ? '짧게' : q.line || q.text || q.sel;
+        return { ...at, name: last };
+      },
+    };
+    return { out: await runEgo('submit', page, { sources: ['C:/a.txt'], prompt: 'p', format: '토론', length: '짧게' }), clicked };
+  };
+  const ok = await submit(() => true);
+  assert.match(N.parseEgoResult(ok.out).notebookUrl, /\/notebook\//);
+  for (const x of ['토론', '한국어', '짧게', '지금 생성']) assert.ok(ok.clicked.includes(x), `${x} · ${ok.clicked}`);
+  for (const [verify, re] of [[() => false, /형식 토론.*확인할 수 없습니다/], [(q) => !!q.line, /언어 값.*확인할 수 없습니다/], [(q) => !!q.line || /한국어/.test(q.text), /길이 값.*확인할 수 없습니다/]]) {
+    const bad = await submit(verify);
+    assert.throws(() => N.parseEgoResult(bad.out), re);
+    assert.equal(bad.clicked.includes('지금 생성'), false);
+  }
 });

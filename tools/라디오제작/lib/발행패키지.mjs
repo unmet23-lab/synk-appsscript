@@ -25,6 +25,9 @@ const renderSegments = (segs, offset = 0, end = Infinity) => segs
   .map((s) => ({ startSec: Math.max(0, s.startSec - offset), endSec: Math.min(end, s.endSec - offset), speaker: speakerOf(s.speaker) }))
   .filter((s) => s.endSec > s.startSec);
 
+/** 챕터 제목과 화면 글(안건 · 두 입장). 빈 칸은 적지 않는다. */
+const chapterLabels = (corner, meta = {}) => ({ title: meta.title || corner.title, ...Object.fromEntries(['subtitle', 'sideALabel', 'sideBLabel'].filter((k) => meta[k]).map((k) => [k, meta[k]])) });
+
 /** 16:9 본편: 소프트섭 전용이라 hardsubs는 언제나 빈 배열. */
 export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, chapters, cornerMeta = {}, speakerSegments = [], cueSheet = { cues: [] }, title = BRAND_LABEL, outputPath = 'render/episode_16x9.mp4', fonts }) {
   return {
@@ -32,10 +35,7 @@ export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, 
     audioWavPath: relPosix(manifestDir, path.join(episodeDir, 'episode_full.wav')),
     outputPath, title, brandLabel: BRAND_LABEL, ...(fonts ? { fonts } : {}),
     chapters: chapters.corners.map((c) => ({
-      cornerIndex: c.index, title: cornerMeta[c.index]?.title || c.title,
-      ...(cornerMeta[c.index]?.subtitle ? { subtitle: cornerMeta[c.index].subtitle } : {}),
-      ...(cornerMeta[c.index]?.sideALabel ? { sideALabel: cornerMeta[c.index].sideALabel } : {}),
-      ...(cornerMeta[c.index]?.sideBLabel ? { sideBLabel: cornerMeta[c.index].sideBLabel } : {}),
+      cornerIndex: c.index, ...chapterLabels(c, cornerMeta[c.index]),
       audioStartSec: c.audioStartSec, jingleStartSec: c.jingleStartSec,
     })),
     speakerSegments: renderSegments(speakerSegments),
@@ -48,7 +48,7 @@ export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, 
  * 9:16 파생 쇼츠: 하이라이트(문장 경계 35~55초) 구간 오디오를 PCM 그대로 잘라 0초 기준으로 다시 맞추고, 한국어 하드섭을 싣는다.
  * B-roll은 같은 구간만으로 큐시트를 새로 만들어 2순위 누적 10초를 쇼츠 안에서 다시 센다.
  */
-export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, speakerSegments = [], assets = [], chapters, outDir = path.join(episodeDir, 'shorts'), title = BRAND_LABEL }) {
+export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, speakerSegments = [], assets = [], chapters, cornerMeta = {}, outDir = path.join(episodeDir, 'shorts'), title = BRAND_LABEL }) {
   const dur = highlight.endSec - highlight.startSec;
   if (dur < 35 - 1e-6 || dur > 55 + 1e-6) throw new Error(`쇼츠 구간이 35~55초 밖입니다(${dur.toFixed(2)}초).`);
   const startSample = Math.round(highlight.startSec * SAMPLE_RATE), endSample = Math.round(highlight.endSec * SAMPLE_RATE);
@@ -69,7 +69,7 @@ export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, 
   const corner = chapters ? [...chapters.corners].reverse().find((c) => c.audioStartSec <= highlight.startSec) : null;
   const manifest = {
     mode: '9x16', audioWavPath: relPosix(outDir, wav), outputPath: `${highlight.id}_9x16.mp4`, title, brandLabel: BRAND_LABEL,
-    chapters: [{ cornerIndex: corner?.index || 1, title: corner?.title || title, audioStartSec: 0, jingleStartSec: null }],
+    chapters: [{ cornerIndex: corner?.index || 1, ...chapterLabels({ title: corner?.title || title }, cornerMeta[corner?.index]), audioStartSec: 0, jingleStartSec: null }],
     speakerSegments: renderSegments(speakerSegments, offset, length),
     cueSheet: rebased.cues.map(renderCue(outDir, episodeDir)),
     hardsubs,
@@ -121,14 +121,15 @@ function readSrt({ file, text, label }) {
   return body;
 }
 
+export const EN_REVIEW_HINT = ' 영어 자막은 subtitles-en.qa.json의 줄을 확인해 번역할줄.json을 고친 뒤 자막 --번역파일 번역할줄.json으로 다시 만드세요.';
 /**
  * sns-발행.js가 읽는 묶음 폴더(<outRoot>/01-synkbrief-youtube/)를 만든다. 사실 불일치나 미승인 2순위 자산이 있으면
  * 자동 공개 묶음을 만들지 않고, --초안(draft)일 때만 비공개 초안(원고.json draft: true)으로 만든다.
  */
 export function buildPublishBundle({ outRoot, packageId = '01-synkbrief-youtube', title, description, en, srtKo, srtEn, srtKoPath = null, srtEnPath = null, durationSec = null, videoPath = null, thumbnailPath = null,
-  hasFactMismatch = false, publishBlockedReason = null, draft = false, playlist = null }) {
-  const reasons = [hasFactMismatch ? 'fact_mismatch' : null, publishBlockedReason].filter(Boolean);
-  if (reasons.length && !draft) throw Object.assign(new Error(`자동 공개 묶음을 만들지 않습니다(${reasons.join(', ')}). 사람 확인 뒤 다시 하거나 --초안으로 비공개 초안만 만드세요.`), { code: 'PUBLISH_BLOCKED', reasons });
+  hasFactMismatch = false, publishBlockedReason = null, enReviewNeeded = false, draft = false, playlist = null }) {
+  const reasons = [hasFactMismatch ? 'fact_mismatch' : null, publishBlockedReason, enReviewNeeded ? 'en_subtitle_review_needed' : null].filter(Boolean);
+  if (reasons.length && !draft) throw Object.assign(new Error(`자동 공개 묶음을 만들지 않습니다(${reasons.join(', ')}). 사람 확인 뒤 다시 하거나 --초안으로 비공개 초안만 만드세요.${enReviewNeeded ? EN_REVIEW_HINT : ''}`), { code: 'PUBLISH_BLOCKED', reasons });
   const { chapterErrors } = require('../../lib/sns-publisher.js');
   const chapterOptions = { required: true, totalDurationSec: durationSec };
   const errors = [...chapterErrors(description, 'ko 설명', chapterOptions), ...chapterErrors(en?.description, 'en 설명', chapterOptions)];

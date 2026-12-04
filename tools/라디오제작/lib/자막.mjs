@@ -542,6 +542,9 @@ export function hasManualEnglish(episodeDir, koSrtSha256, sinceMs = Infinity, ep
 function keepsManualEnglish(episodeDir, koSrtSha256, episodeWavSha256) {
   if (!hasManualEnglish(episodeDir, koSrtSha256, Infinity, episodeWavSha256)) return false;
   const meta = readJson(path.join(episodeDir, 'subtitles-en.meta.json'));
+  // 한국어 지문을 적지 않던 옛 메타는 지금 한국어 자막 파일도 그대로일 때만 남긴다.
+  const koSrt = path.join(episodeDir, 'subtitles-ko.srt');
+  if (!meta.koSrtSha256 && fs.existsSync(koSrt) && sha256File(koSrt) !== koSrtSha256) return false;
   return meta.episodeWavSha256 === episodeWavSha256 && meta.enSrtSha256 === sha256File(path.join(episodeDir, 'subtitles-en.srt'));
 }
 /** 같은 영어 자막이 자동 번역 때 점검에 걸렸던 기록(지금 파일과 치워 둔 이전_ 파일). 없으면 null. */
@@ -553,7 +556,7 @@ function priorReview(episodeDir, enSrtSha256) {
   return meta ? { verdict: 'review_needed', issueCount: meta.qaIssueCount ?? null, enSrtSha256 } : null;
 }
 /**
- * 영어 자막 세트를 잠금 안에서 쓴다. 번역하는 사이 한국어 자막이 바뀌었으면 ko_changed,
+ * 영어 자막 세트를 잠금 안에서 쓴다. 번역하는 사이 한국어 자막이나 소리가 바뀌었으면 ko_changed,
  * 자동 번역인데 수동 번역이 먼저 있으면 manual_kept로 쓰지 않고 돌아온다.
  */
 export async function writeEnglishSubtitles({ episodeDir, cues, en, episodeWavSha256 = null, transcriptionSource = null, translationSource, startedAt }) {
@@ -562,7 +565,8 @@ export async function writeEnglishSubtitles({ episodeDir, cues, en, episodeWavSh
   const autoQa = translationSource === 'manual' ? null
     : { ...evaluateEnglishSubtitles(cues.map((c) => c.text), en.map((c) => c.text)), koSrtSha256, enSrtSha256, transcriptionSource };
   return withSubtitlesLock(episodeDir, () => {
-    if (readJson(at('subtitles-ko.meta.json'), {}).koSrtSha256 !== koSrtSha256) return { status: 'ko_changed' };
+    const koMeta = readJson(at('subtitles-ko.meta.json'), {});
+    if (koMeta.koSrtSha256 !== koSrtSha256 || (koMeta.episodeWavSha256 ?? null) !== episodeWavSha256) return { status: 'ko_changed' };
     if (translationSource !== 'manual' && hasManualEnglish(episodeDir, koSrtSha256, startedAt, episodeWavSha256)) return { status: 'manual_kept' };
     // 점검에 걸린 자동 번역을 고치지 않고 번역 파일로 넘겼으면 보류를 풀지 않는다(runSubtitles가 먼저 치운 이전_ 파일도 본다).
     const qa = autoQa || priorReview(episodeDir, enSrtSha256);
@@ -612,18 +616,22 @@ export async function runSubtitles({ episodeDir, corners, chapters, glossary, tr
   const hidden = detectFactMismatches(buildSentences(mergeTimeline(rawPerCorner, chapters)), anchors).mismatches.filter((m) => !seenFacts.has(`${m.type} ${m.norm}`));
   facts.mismatches.push(...hidden.map((m) => ({ ...m, beforeCorrection: true })));
   Object.assign(facts, { count: facts.mismatches.length, hasFactMismatch: facts.mismatches.length > 0, episodeWavSha256, koSrtSha256 });
-  writeJsonAtomic(path.join(episodeDir, 'speakers.json'), { schema: 'synkbrief-radio-speakers/v1', corners: speakers, corrections, transcriptionSource: tx.transcriptionSource, fallbackReason: tx.fallbackReason || null });
-  writeJsonAtomic(path.join(episodeDir, 'sentences.json'), sentences);
-  writeJsonAtomic(path.join(episodeDir, 'speaker_segments.json'), speakerTurns(words, { gapMs: 300 }).map((t) => ({ startSec: t.startMs / 1000, endSec: t.endMs / 1000, speaker: t.speaker })));
-  writeJsonAtomic(path.join(episodeDir, 'cues_ko.json'), cues);
+  const highlights = selectHighlights(sentences, { keywords });
   const manualRun = !!translator && translationSource === 'manual';
+  const save = (name, value) => writeJsonAtomic(path.join(episodeDir, name), value);
+  // 겹쳐 돈 두 실행의 판정과 자막이 섞이지 않게 한 잠금 안에서 모두 쓴다.
   // 옛 영어 자막이 새 한국어 자막과 섞이지 않게 먼저 치운다. 한국어 자막이 그대로면 사람이 만든 영어 자막은 남긴다.
   const manualKept = await withSubtitlesLock(episodeDir, () => {
     const keep = !manualRun && keepsManualEnglish(episodeDir, koSrtSha256, episodeWavSha256);
     if (!keep) archiveEnglish(episodeDir);
-    writeJsonAtomic(path.join(episodeDir, 'fact_mismatch.json'), facts);
+    save('speakers.json', { schema: 'synkbrief-radio-speakers/v1', corners: speakers, corrections, transcriptionSource: tx.transcriptionSource, fallbackReason: tx.fallbackReason || null });
+    save('sentences.json', sentences);
+    save('speaker_segments.json', speakerTurns(words, { gapMs: 300 }).map((t) => ({ startSec: t.startMs / 1000, endSec: t.endMs / 1000, speaker: t.speaker })));
+    save('fact_mismatch.json', facts);
+    save('cues_ko.json', cues);
+    save('highlights.json', highlights);
     writeFileAtomic(path.join(episodeDir, 'subtitles-ko.srt'), koSrt);
-    writeJsonAtomic(path.join(episodeDir, 'subtitles-ko.meta.json'), { episodeWavSha256, koSrtSha256 });
+    save('subtitles-ko.meta.json', { episodeWavSha256, koSrtSha256 });
     return keep;
   });
   let en = null, english = { status: manualKept ? 'manual_kept' : 'none' };
@@ -636,7 +644,5 @@ export async function runSubtitles({ episodeDir, corners, chapters, glossary, tr
   }
   const chaptersText = buildYoutubeChapters(chapters, titles);
   writeFileAtomic(path.join(episodeDir, 'youtube_chapters.txt'), `${chaptersText}\n`);
-  const highlights = selectHighlights(sentences, { keywords });
-  writeJsonAtomic(path.join(episodeDir, 'highlights.json'), highlights);
   return { facts, cues, en, english, chaptersText, highlights, speakers, gate: tx.gate, transcriptionSource: tx.transcriptionSource, fallbackReason: tx.fallbackReason, fallbackEngines: [...new Set(tx.results.filter((r) => r.source === 'hf_fallback').map((r) => r.data.engine).filter(Boolean))] };
 }

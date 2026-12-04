@@ -144,23 +144,35 @@ export const ffprobeBin = () => process.env.FFPROBE || 'ffprobe';
 /** 로컬 파일 입력 하나. 모든 -i 앞에 -protocol_whitelist file,pipe를 붙여 HLS/M3U8 원격 참조(2차 SSRF)를 막는다. */
 export const inputArgs = (file, before = []) => [...before, '-protocol_whitelist', 'file,pipe', '-i', file];
 
-export function assertWhitelisted(args) {
-  args.forEach((a, i) => {
-    if (a !== '-i') return;
-    const j = args.lastIndexOf('-protocol_whitelist', i);
-    const between = args.slice(j + 2, i);
-    if (j < 0 || args[j + 1] !== 'file,pipe' || between.includes('-i')) throw new Error(`FFmpeg 입력 ${args[i + 1]} 앞에 -protocol_whitelist file,pipe가 없습니다.`);
-    if (/^[a-z][a-z0-9+.-]+:/i.test(String(args[i + 1])) && !/^[a-z]:[\\/]/i.test(String(args[i + 1]))) throw new Error(`FFmpeg에 원격·프로토콜 입력은 넘기지 않습니다: ${args[i + 1]}`);
-  });
+const FFPROBE_FLAGS = new Set(['-hide_banner', '-show_format', '-show_streams', '-show_packets', '-show_frames', '-show_chapters', '-show_programs', '-show_error', '-show_data', '-count_frames', '-count_packets', '-pretty', '-unit', '-prefix', '-byte_binary_prefix', '-sexagesimal', '-private', '-noprivate', '-bitexact']);
+const positionals = (args) => args.map((a, i) => ({ a: String(a), i })).filter(({ a, i }) => !a.startsWith('-') && (i === 0 || !String(args[i - 1]).startsWith('-') || FFPROBE_FLAGS.has(args[i - 1]))).map(({ i }) => i);
+function assertInput(args, at, i) {
+  const j = args.lastIndexOf('-protocol_whitelist', i);
+  if (j < 0 || j + 1 >= at || args[j + 1] !== 'file,pipe' || args.slice(j + 2, i).includes('-i')) throw new Error(`FFmpeg 입력 ${args[at]} 앞에 -protocol_whitelist file,pipe가 없습니다.`);
+  if (/^[a-z][a-z0-9+.-]+:/i.test(String(args[at])) && !/^[a-z]:[\\/]/i.test(String(args[at]))) throw new Error(`FFmpeg에 원격·프로토콜 입력은 넘기지 않습니다: ${args[at]}`);
+}
+/**
+ * 모든 입력 앞에 -protocol_whitelist file,pipe가 있는지 본다. -i 없이 부르는 ffprobe는 위치 인자가 입력이므로 그것도 본다
+ * (-i가 있는 ffmpeg의 위치 인자는 출력이다).
+ */
+export function assertWhitelisted(args, { positionalInputs = !args.includes('-i') } = {}) {
+  args.forEach((a, i) => { if (a === '-i') assertInput(args, i + 1, i); });
+  if (positionalInputs) for (const i of positionals(args)) assertInput(args, i, i);
   return args;
 }
 
-export function runFfmpeg(args, { bin = ffmpegBin(), timeoutMs = 60 * 60 * 1000 } = {}) {
+export function runFfmpeg(args, { bin = ffmpegBin(), timeoutMs = 60 * 60 * 1000, spawnImpl = spawnSync } = {}) {
   const full = ['-hide_banner', '-nostdin', '-loglevel', 'error', '-y', ...assertWhitelisted(args)];
-  const r = spawnSync(bin, full, { encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
+  const r = spawnImpl(bin, full, { encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: 64 * 1024 * 1024 });
   if (r.error) throw new Error(`FFmpeg 실행 실패: ${r.error.message}`);
   if (r.status !== 0) throw new Error(`FFmpeg 오류(${r.status}): ${String(r.stderr || '').trim().slice(-2000)}`);
   return r;
+}
+/** ffprobe 결과를 그대로 돌려준다(없거나 못 읽은 경우를 부른 쪽이 가린다). 입력을 찾지 못하는 호출은 검사할 수 없으므로 막는다. */
+export function runFfprobe(args, { bin = ffprobeBin(), timeoutMs = 30000, spawnImpl = spawnSync } = {}) {
+  assertWhitelisted(args, { positionalInputs: true });
+  if (!args.includes('-i') && !positionals(args).length) throw new Error('ffprobe 입력 파일을 찾지 못했습니다(-protocol_whitelist 검사 불가).');
+  return spawnImpl(bin, args, { encoding: 'utf8', windowsHide: true, timeout: timeoutMs, maxBuffer: 16 * 1024 * 1024 });
 }
 
 // ── PCM WAV ────────────────────────────────────────────────────────
@@ -302,4 +314,6 @@ export function chapterTime(sec) {
   const h = Math.floor(t / 3600), m = Math.floor((t % 3600) / 60), s = t % 60;
   return h ? `${h}:${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}` : `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
 }
+/** 「1:02:03」 · 「14:58」 → 초. */
+export const chapterSeconds = (stamp) => String(stamp).split(':').reduce((n, x) => n * 60 + Number(x), 0);
 export const relPosix = (from, to) => path.relative(from, to).split(path.sep).join('/');
