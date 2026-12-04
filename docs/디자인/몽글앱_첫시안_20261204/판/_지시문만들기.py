@@ -6,6 +6,8 @@
 참고 그림(커밋하지 않음 — 굽는 세션의 스크래치에 만든다):
   (1) 몽글 정본 docs/캐릭터/정본_4K/몽글_본체.png를 흰 바탕 1024 jpg로 줄인 것
   (2) 결 참고: LAB 방빵팡 s10(docs/마케팅/LAB_방빵팡_20261201/판/s10_173106.png) — 펠트 미니어처의 결 · 렌즈 · 빛만
+  (3) 둘째 날 장면만: 일주일 길 그림(자산/street.webp)에서 오린 빵집 — 길에서 본 가게와 장면 속 가게가 같은 곳으로 보이게
+  (4) key · dayend2만: LAB 방빵팡 s3v3에서 오린 방 열쇠(구멍 없는 둥근 머리와 빈 나무 꼬리표) — 릴스를 본 사람이 알아보게
 굽기: node tools/그림굽기.js docs/디자인/몽글앱_첫시안_20261204 판/<이름>.txt <이름> <참고1> <참고2>
 """
 from pathlib import Path
@@ -26,8 +28,20 @@ TAIL_SIGN = """Everything is needle-felt and wool craft, no glossy realistic sur
 
 TAIL_STREET = """Everything is needle-felt and wool craft, no glossy realistic surfaces. The ONLY writing anywhere in the image is the seven short Korean words on the seven shop signs listed above — 가방, 빵, 꽃, 커피, 라면, 책, 학교 — each spelled exactly, in big chunky cream or white felt letters that fill its sign. No other text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every other board, window and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites."""
 
+TAIL_PPANG = """Everything is needle-felt and wool craft, no glossy realistic surfaces. The ONLY writing anywhere in the image is the one Korean syllable 빵 on the bakery sign — no other text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every other sign, window and board is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no sesame seeds, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites."""
+
+# 둘째 날 장면의 참고 그림 설명(붙이는 차례가 곧 번호다)
+REF_BAKERY = REFS + " (3) the bakery — this is the same shop on our app's map: copy its terracotta felt roof, deep maroon signboard, orange-and-cream striped scalloped awning, two bread shelves and small wooden door."
+REF_KEY = REF_BAKERY + " (4) the room key — copy the golden felt key with its solid flat round head (no hole) and its big blank pale-wood tag; ignore everything else in that image."
+
+REF_KEYONLY = REF_BAKERY + " (4) the room key — copy ONLY the golden felt key itself with its solid flat round head (no hole); ignore its pale tag and everything else in that image."
+REF_BAGSHOP = REFS + " (3) the bag shop — this is the same shop as in our app's first scene: copy its cream felt walls, deep navy signboard colour, warm wooden shelves and small felt bags; ignore its sign and the street."
+
+REF_THINGS = "Attached images in order: (1) a still from our short videos — match ONLY its needle-felt craft, wool textures and warm lighting quality; do not copy its place, objects or characters, (2) a sheet with the four objects to make — copy each object's silhouette, pose and colours exactly, but make the felt cleaner and the edges crisp; ignore any pale smudge or glow around them."
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
+LAND = "landscape 3:2"
 
 PANELS = {
     # 오늘의 장면(1일째) — 간판 「가방」의 「가」만 또렷해지는 자리. 간판은 정면 · 평평 · 크게(글자 자리를 재서 흐림을 벗긴다).
@@ -76,12 +90,69 @@ LAYOUT: leave calm space all around Mongle and the bag."""),
 LIGHT: dusk, warm shop light from outside, cosy.
 SCENE: MONGLE sits on the window seat looking out of the window, content and calm, its eyes softly closed in two gentle curved lines (a quiet smile).
 LAYOUT: keep the TOP 22% calm (bus ceiling, soft out of focus) and the BOTTOM 26% calm (seat back and floor, soft) — words and buttons will sit there."""),
+
+    # ── 둘째 날, 빵집(유호님 12-04 「가,나,다 다 좋네. 다 쓰면 안될까」 뒤). 이야기는 LAB 「방 · 빵 · 팡」 편(빵을 달랬더니 방 열쇠) ──
+    # 오늘의 장면(2일째) — 간판 「빵」. 어제 배운 ㅏ는 처음부터 켜 두므로 ㅃ, ㅏ, ㅇ이 따로 떨어진 펠트 조각이어야 한다.
+    "day2": (PORTRAIT, TAIL_PPANG, """PLACE: the little bakery in the bakery reference image, seen straight from the street in front of it: terracotta felt roof, orange-and-cream striped scalloped awning, a window with two shelves of felt bread (round loaves above, croissants below), a small wooden door with a warm lit pane on the right, round green bushes beside it. One felt cherry branch with a few pale pink blossoms reaches into the top left corner.
+LIGHT: soft morning sun, pale blue sky, long gentle shadows, the shop window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly ONE large Korean Hangul syllable made of thick cream felt: 빵 (the Korean word for 'bread'). Spell it exactly: the double consonant ㅃ (two ㅂ side by side), then the vowel ㅏ to its right, and the round consonant ㅇ underneath — nothing else on the board. The letter parts are separate pieces of felt: leave a clear narrow gap of dark board between ㅃ and ㅏ, and between them and the ㅇ below. The board itself is deep maroon felt.
+SCENE: MONGLE stands on the pavement in front of the bakery, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round — it has followed the smell of bread.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_BAKERY),
+
+    # 몽글 도와주기(2일째) — 빵을 달랬는데 방 열쇠가 나왔다.
+    "key": (SQUARE, TAIL_NO_TEXT, """PLACE: at the open serving window of the same little bakery: a wide plain wooden ledge in front, two shelves of felt bread softly out of focus behind.
+LIGHT: soft warm morning light.
+SCENE: MONGLE in close-up, centred, filling about half of the frame, standing on the ledge with its whole dome leaning back in surprise, eyes round. On the ledge right in front of Mongle, where a loaf of bread should be, lies one big golden felt room key (copy the key in the key reference; the key head is solid, with no hole). A short thick navy wool cord ties it to one key tag like the ones small guesthouses use: a long, narrow, fully rounded bar of plain deep-navy felt, as long as the key and only as wide as a finger, completely blank. It must read at once as a key tag and look nothing like a slice of bread or any food. Mongle stares down at the key, baffled, as if it had asked the shop for something else. No other objects on the ledge.
+LAYOUT: Mongle and the key both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_KEYONLY),
+
+    # (크림색 이름표는 식빵 조각처럼 보여 남색 긴 이름표로 바꿨다. 이은 판 미학 맹검, 12-04)
+    # 몽글 도와주기(2일째) — 메모를 「빵」으로 고쳐 빵을 받았다.
+    "gotbread": (SQUARE, TAIL_NO_TEXT, """PLACE: the same open serving window of the little bakery: the wide plain wooden ledge in front, two shelves of felt bread softly out of focus behind.
+LIGHT: bright, warm morning light.
+SCENE: MONGLE in close-up, centred, filling about half of the frame, caught in a small happy hop on the ledge, its dome squashed a little wider. Right beside Mongle stands one big golden loaf of felt milk bread with three soft round bumps on top, still warm (Mongle has no arms, so the bread simply stands next to it). Mongle keeps its normal plain glossy black bead eyes, open and round — NOT stars, NOT hearts, NOT closed, and no mouth. The joy shows only in the hop and the squash. There is no key in this image.
+LAYOUT: Mongle and the bread both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_BAKERY),
+
+    # ㅂ과 ㅃ — 입 앞에 휴지를 대고 말하면 「방」은 휴지가 흔들리고 「빵」은 가만히 있다(LAB 편의 휴지 장면). 휴지만 오려 흔든다.
+    "puff": (LAND, TAIL_NO_TEXT, """PLACE: on the wide plain wooden ledge of the same little bakery. Behind it there is only one plain warm cream felt wall, completely empty and softly out of focus.
+LIGHT: soft warm morning light from the left.
+SCENE: on the LEFT, MONGLE in a three-quarter side view, facing right, filling about 60% of the image height, eyes open and round, concentrating hard, as if about to say a word. On the RIGHT, a hand's width in front of its face, stands one tiny plain wooden stand with a short arm reaching towards Mongle; from the end of that arm one single thin white tissue hangs from one small wooden clothespin, perfectly straight and still, its whole lower part hanging free in the air at the height of Mongle's face. The tissue is plain white with one soft fold. It does not touch Mongle, the pole of the stand or the ledge: behind the tissue there is only the plain blurred wall.
+LAYOUT: leave calm space around everything; nothing else on the ledge.""", REF_BAKERY),
+
+    # 글자 만들기(1일째) — 가방 가게의 빈 천 가방. 가게마다 글자를 만드는 자리가 다르다(가방 가게는 천 가방, 빵집은 글자판).
+    "tote": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little bag shop. On the counter stands one big new tote bag made of warm oatmeal-cream felt, upright, its flat front facing the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The front is one wide flat rectangle, wider than it is tall, with softly rounded corners and one thin deep-navy felt edge around it. The front is completely EMPTY — plain even felt with no pocket, letters, patches, buttons, stitches or marks. Two simple deep-navy felt handles stand up from the top edge, one near each side. Behind the bag, one shelf with a few small felt bags, softly out of focus.
+LIGHT: soft early-morning light from the left, even across the whole front of the bag.
+SCENE: MONGLE peeks out of the top of the bag from inside it, a little right of the centre, between the two handles: only the upper half of its dome and its two round eyes show above the edge, looking down at the empty front of the bag, curious and eager. Nothing else is on or around the bag.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with the handles and Mongle's head; the flat front of the bag fills from 28% to 73% of the height and about 86% of the width; the bottom 27% is the plain wooden counter top in front of the bag, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the bag by the app, so keep both perfectly clear.""", REF_BAGSHOP),
+
+    # 글자 만들기(2일째) — 빵집 글자판. 흰 화면에서 조각만 끼우면 빵집에 온 느낌이 사라진다는 지적(이은 판 따라가기 시험, 12-04)으로
+    # 글자를 빵집 안에서 만든다. 판은 비워 굽고, 글자 조각은 앱이 올린다.
+    "board": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little bakery. On the counter stands one big felt menu board like the ones small bakeries write their menu on: a thick rounded pale-oak frame around one single flat panel of plain warm oatmeal-cream felt. The board leans back a little so that its face is exactly parallel to the camera: perfectly straight on, no tilt, no perspective, edges vertical and horizontal. The felt panel is completely EMPTY — plain even felt with no letters, lines, grooves, stitches, pins or marks. Behind the board, two shelves of felt bread, softly out of focus.
+LIGHT: soft warm morning light from the left, even across the whole felt panel.
+SCENE: MONGLE peeks over the top edge of the board from behind it, a little right of the centre: only the upper half of its dome and its two round eyes show above the oak frame, looking down at the empty panel, curious and eager. Nothing else is on or around the board.
+LAYOUT, from top to bottom of the image: the top 24% is the soft background with Mongle's head; the board fills from 24% to 72% of the height and about 88% of the width; the bottom 28% is the plain wooden counter top in front of the board, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the panel by the app, so keep both perfectly clear.""", REF_BAKERY),
+
+    # 글자를 닮은 물건 넷(ㄱ 가로등 · ㄴ 노트북 · ㅂ 바구니 · ㅇ 공). 한글 단계의 그림은 오린 자리가 거칠고 작아서, 같은 생김새로 크고 깨끗하게 다시 굽는다.
+    "things": (SQUARE, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly four separate needle-felt objects in a tidy 2 by 2 grid, one centred in each quarter of the image, all about the same size, each filling about 70% of its quarter, with wide empty white space between them. Every object is seen straight from the front.
+TOP LEFT, a street lamp: one straight dark slate-blue felt post on the right standing on a small round foot, one straight horizontal arm going left from the very top of the post, and a small round warm-yellow felt lamp hanging from the left end of the arm. The lamp is a solid felt ball, not shining: no glow, no halo, no light around it. The post and the arm together make one clean right-angle corner.
+TOP RIGHT, an open laptop seen from its side: the screen stands straight up on the left, the keyboard half lies flat towards the right, so the two halves make one clean L-shaped corner. Coral felt shell, cream inside, dark plain screen, a few plain dark felt keys.
+BOTTOM LEFT, a honey-brown woven felt basket seen straight from the front: a square woven body with two thick upright posts rising above it at its left and right edges, and one straight bar across between the posts; the top between the posts is open.
+BOTTOM RIGHT, a perfectly round felt ball made of a few wide plain panels in coral, cream and soft blue, meeting at one small cream felt dot.
+LIGHT: soft, even light from the upper left. Under each object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_THINGS),
+
+    # 하루 끝(2일째) — 오늘 읽은 두 낱말이 한 장면에: 방에서 빵과 쉬는 저녁.
+    # (첫 판의 크림색 이름표만 dayend2_열쇠고침.txt로 바꿔 그렸다. 앞 장면의 열쇠와 같은 열쇠로 보이게, 12-04)
+    "dayend2": (PORTRAIT, TAIL_NO_TEXT, """PLACE: a tiny cosy guesthouse room in the evening: a low floor mattress with a folded felt blanket beside one big window; outside the window a warm-lit Seoul felt street with a small tower on a distant hill. On the floor next to the mattress stands a small plain wooden tray with one big golden loaf of felt milk bread. On the wall, from one wooden peg, hangs one big golden felt room key with its long narrow deep-navy felt tag (copy the key in the key reference; its head is solid, with no hole).
+LIGHT: dusk outside, one warm lamp inside, very cosy.
+SCENE: MONGLE sits on the mattress next to the bread tray, full and content, its eyes softly closed in two gentle curved lines (a quiet smile).
+LAYOUT: Mongle, the bread and the key all sit in the middle of the image, between 24% and 74% of its height. Keep the TOP 20% calm (plain ceiling, soft out of focus) and the BOTTOM 24% calm (plain wooden floor, soft) — words and buttons will sit there.""", REF_KEY),
 }
 
 
 def main():
-    for name, (shape, tail, body) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + "\n" + MONGLE + "\n\n" + REFS + "\n\n" + tail + "\n"
+    for name, (shape, tail, body, *refs) in PANELS.items():
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name != "things" else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
 

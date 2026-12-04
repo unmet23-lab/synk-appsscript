@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a240b7-4b30-7761-8567-cede998652ab"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt bakery scene, with 빵 clearly readable and Mongle above the calm space reserved for buttons.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle gazes up at the felt bakery’s 빵 sign in soft morning light."}}
+{"type":"turn.completed","usage":{"input_tokens":124219,"cached_input_tokens":101888,"cache_write_input_tokens":0,"output_tokens":1547,"reasoning_output_tokens":130}}

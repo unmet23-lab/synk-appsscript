@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows the room key as it looks in our previous scene.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, bread and tray, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: the golden key hanging on the wall has a pale cream tag. Replace that tag with the deep-navy felt tag from Image 2: a long, narrow, fully rounded bar of plain navy felt hanging straight down from the key on a short navy wool cord, completely blank. The golden key itself stays the same: solid round head with no hole.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.
