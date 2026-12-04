@@ -245,15 +245,15 @@
   },
   "reserve/play/index.html": {
     "bytes": 1311,
-    "sha256": "202c03a145fe364cedf35360792eae6115190a7bf6ef6bad732f6eaad91c2144"
+    "sha256": "8fbd5a7383353340aca73fffa044f10cca96d661990f5930955174a1d2c913e7"
   },
   "reserve/play/play.css": {
     "bytes": 4481,
     "sha256": "366df548f2bd5f719905d1bca54ea30e084306fcb98975fc820744fd7f610cf5"
   },
   "reserve/play/play.mjs": {
-    "bytes": 10078,
-    "sha256": "51af3a7c1074e1cc2363b0b63682762138f716b0a92311611619ed2caf599250"
+    "bytes": 10103,
+    "sha256": "8eb83b6ec5b20edcf4d4c5cf61a4b5c23a11c307673676cd0035a0ddb345562d"
   },
   "reserve/reserve.css": {
     "bytes": 18005,

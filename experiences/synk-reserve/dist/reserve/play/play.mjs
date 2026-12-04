@@ -167,6 +167,7 @@ function start() {
     openEpisode,
     // 참이면 내 길 끝 단추가 「오늘은 여기까지 · 오늘 마무리하기」다 — 이 체험에는 우리 동네가 없다.
     front: () => true,
+    school: () => false,
     leave() { location.assign(reserve); },
   });
 
