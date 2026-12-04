@@ -108,3 +108,5 @@ tools/수집서버/** text eol=lf
 tools/서버자동화/** text eol=lf
 # 자동화 전용 서버(synk-auto-1)에 그대로 까는 코드와 systemd 단위. 위와 같은 까닭으로 LF다(2026-12-04).
 tools/자동화서버/** text eol=lf
+# 코랩 노트북은 원고에서 만든 바이트와 똑같은지 검사한다. Windows 체크아웃도 LF로 받는다.
+tools/colab/notebooks/*.ipynb text eol=lf

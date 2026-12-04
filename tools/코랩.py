@@ -1,0 +1,280 @@
+"""구글 코랩 통합 실행기. PC에서 작업을 준비해 드라이브에 놓고, 코랩에서 돌린 결과를 확인해 가져온다.
+
+왜 있나:
+  한국 계정은 아직 무료 T4만 된다. 지금은 T4로 쓰고, 유료 GPU가 열리면 --gpu만 바꿔 같은 흐름으로 쓴다.
+  유료 GPU가 닫혔거나 남은 단위가 모자라면 기다리거나 결제하지 않고 끝 코드 2(FALLBACK_LOCAL)로 돌아온다.
+
+사용:
+  python -X utf8 tools/코랩.py 열렸나 [--응답파일 ccu.txt | --응답 '<글>' | --표준입력 | --초기화] [--json]
+  python -X utf8 tools/코랩.py 상태 [--json]
+  python -X utf8 tools/코랩.py 준비 라디오 <wav…> [--브리프 f] [--용어사전 f] [--챕터 f] [--대본 f…] [--언어 ko] [--정렬] --공개안전확인
+  python -X utf8 tools/코랩.py 준비 후반공방 <영상|프레임폴더…> [--작업 mask,color_grade,rife_blur,upscale_seedvr2]
+         [--대상 face|skin_hand|person] [--프롬프트 글] [--노출 0.25] [--흐림 18] [--보간 24fps_shutter_blur|30fps|60fps] --공개안전확인
+  python -X utf8 tools/코랩.py 준비 자동검수 <영상…> [--참조얼굴 f] [--대본 f] [--컷초 3.9,5.87] [--종류 말|노래] --공개안전확인
+  python -X utf8 tools/코랩.py 준비 패턴분석 [--모드 pattern_analysis|finetune_prepare|finetune_unsloth] [--저장소 루트]
+         [--수집파일 f… --공개안전확인] [--최근일수 90] [--대상모델 qwen3-4b|qwen3-8b|qwen3-14b]
+         (준비는 모두 [--gpu auto|t4|l4|a100|h100|g4] [--노트북갱신] [--json])
+         드라이브에 이미 있는 노트북은 고쳐 두었을 수 있어 덮지 않는다. 새 판으로 바꿀 때만 --노트북갱신을 붙인다
+  python -X utf8 tools/코랩.py 회수 <작업폴더|job_id> --받을곳 <폴더> [--덮어쓰기] [--검증만] [--json]
+  python -X utf8 tools/코랩.py 노트북빌드 [--검증만] [--드라이브복사]
+  python -X utf8 tools/코랩.py 노트북동기화 [--json]     (드라이브의 네 노트북을 새 판으로 덮는다)
+  python -X utf8 tools/코랩.py 원격 상태|도구목록|실행 [<py|ipynb>] [--gpu t4] [--시간 3600] [--토큰파일 f] [--공개안전확인]
+         (원격 실행은 짧은 코드용이다. 네 노트북은 드라이브 연결 때 사람이 승인해야 해서 코랩 화면에서 돌린다)
+
+끝 코드: 0 됨(열렸나는 유료 열림) / 1 실패 / 2 막음(안전 가드, 유료 닫힘, 잔액 모자람)
+상태 자리: %LOCALAPPDATA%/synk/코랩/ (시험은 SYNK_COLAB_STATE). 드라이브 자리: SYNK_COLAB_DRIVE_ROOT.
+시험: python -X utf8 tests/코랩.test.py   쓰는 법: docs/코랩_자동화_가이드.md
+"""
+import argparse
+import datetime as dt
+import json
+import sys
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+
+from colab import build_notebooks, common, job_specs, remote_client  # noqa: E402
+
+
+def _출력(args, 값, 글):
+    print(json.dumps(값, ensure_ascii=False, indent=2) if getattr(args, "json", False) else 글)
+
+
+def _구독글(info):
+    if info.get("error"):
+        return f"유료 코랩을 확인하지 못했거나 오래됐다: {info['error']} (무료 T4로 본다)"
+    머리 = "유료 코랩이 열렸다" if info["paidUnlocked"] else "아직 무료 T4만 된다"
+    return f"{머리}. 남은 단위 {info['currentBalance']:g}, 쓸 수 있는 GPU {', '.join(info['eligibleGpus']) or '없음'}"
+
+
+def 열렸나(args):
+    글 = None
+    if args.응답파일:
+        글 = Path(args.응답파일).read_text(encoding="utf-8-sig")
+    elif args.응답 is not None:
+        글 = args.응답
+    elif args.표준입력:
+        글 = sys.stdin.read()
+    if args.초기화:                  # 저장본을 지워 다시 확인할 때까지 무료로 본다
+        (common.state_dir() / "ccu_snapshot.json").unlink(missing_ok=True)
+    if 글 is None:
+        info = common.load_ccu_snapshot()
+    else:
+        info = common.parse_ccu_info(글)
+        if not info["ok"]:           # 저장하지 않았으므로 앞으로도 직전 저장본을 쓴다. 안내도 그대로 말한다
+            전 = common.load_ccu_snapshot()
+            _출력(args, {**info, "saved": False, "kept_snapshot": 전},
+                f"응답이 깨져 저장하지 않았습니다(직전 저장본 유지): {info['error']}\n지금 쓰는 저장본: {_구독글(전)}\n무료로 되돌리려면 열렸나 --초기화를 쓴다.")
+            return common.EXIT_FAIL
+        common.save_ccu_snapshot(info)
+    _출력(args, info, _구독글(info))
+    return common.EXIT_OK if info["paidUnlocked"] else common.EXIT_BLOCKED
+
+
+def _만든때(path):
+    """작업을 만든 시각(초). 기록에 없거나 깨졌으면 파일 시각을 쓴다."""
+    try:
+        at = dt.datetime.fromisoformat(common.read_json(path)["created_at"])
+        return (at if at.tzinfo else at.replace(tzinfo=common.KST)).timestamp()
+    except (ValueError, TypeError, KeyError, OSError):
+        try:
+            return path.stat().st_mtime
+        except OSError:
+            return 0.0
+
+
+def 상태(args):
+    info, root = common.load_ccu_snapshot(), common.drive_root()
+    jobs = []
+    for path in sorted((root / "jobs").glob("*/*/manifest.json"), key=_만든때, reverse=True)[:20]:
+        try:
+            result = path.with_name("result.json")
+            jobs.append({"job_id": path.parent.name, "status": common.read_json(result).get("status") if result.exists() else "waiting"})
+        except (ValueError, OSError, AttributeError):
+            jobs.append({"job_id": path.parent.name, "status": "unreadable"})
+    값 = {"subscription": info, "drive_root": str(root), "drive_ready": root.parent.exists(), "jobs": jobs}
+    글 = [_구독글(info), f"드라이브: {root} ({'쓸 수 있음' if 값['drive_ready'] else '드라이브 앱이 꺼져 있음'})"]
+    글 += [f"  {j['job_id']}: {j['status']}" for j in jobs] or ["  작업 없음"]
+    _출력(args, 값, "\n".join(글))
+    return common.EXIT_OK
+
+
+def 준비(args):
+    if args.일 == "라디오":
+        r = job_specs.prepare_radio(args.입력, args.브리프, args.용어사전, args.챕터, args.대본 or (), args.언어, args.정렬, args.공개안전확인, args.gpu, update_notebook=args.노트북갱신)
+    elif args.일 == "후반공방":
+        steps = [s.strip() for s in args.작업.split(",") if s.strip()] if args.작업 is not None else None
+        r = job_specs.prepare_post(args.입력, steps, args.대상, args.프롬프트, args.노출, args.흐림, args.보간, args.프레임속도, args.공개안전확인, args.gpu,
+                                   update_notebook=args.노트북갱신)
+    elif args.일 == "자동검수":
+        r = job_specs.prepare_qa(args.입력, args.참조얼굴, args.대본, args.컷초, args.종류, args.언어, args.공개안전확인, args.gpu, update_notebook=args.노트북갱신)
+    else:
+        r = job_specs.prepare_pattern(args.모드, args.저장소, args.수집파일 or (), args.최근일수, args.대상모델, args.gpu, args.공개안전확인, update_notebook=args.노트북갱신)
+    if not r["ok"]:
+        까닭 = "고른 단계가 모두 더 큰 GPU에서만 된다" if r["reason"] == "requires_paid_gpu" else f"{args.gpu}를 쓸 수 없다"
+        _출력(args, r, f"FALLBACK_LOCAL: {까닭}({r['reason']}). 기다리거나 결제하지 않았다. 로컬로 돌린다.")
+        return r["exit_code"]
+    plan = r["gpu_plan"]
+    글 = [f"준비됨: {r['job_id']} (GPU {plan['gpu']})", f"코랩에서 열 노트북: {r['notebook']}"]
+    글 += [f"  미룬 단계: {d['step']} ({d['reason']})" for d in plan["deferred_steps"]]
+    if r["notebook_differs"]:
+        글.append("  드라이브의 노트북이 새 판과 다르다. 직접 고친 것이면 그대로 쓰고, 새 판으로 바꾸려면 --노트북갱신을 붙이거나 노트북동기화를 돌린다")
+    _출력(args, r, "\n".join(글))
+    return common.EXIT_OK
+
+
+def 회수(args):
+    r = job_specs.recover(args.작업, args.받을곳, args.덮어쓰기, args.검증만)
+    _출력(args, r, f"{'확인만 함' if args.검증만 else '가져옴'}: {r['job_id']} 산출물 {r['files']}개, 작업 상태 {r['job_status']}")
+    return common.EXIT_OK
+
+
+def 노트북빌드(args):
+    report = build_notebooks.build_all(check_only=args.검증만)
+    나쁨 = any(r["problems"] for r in report)
+    if args.드라이브복사 and not 나쁨:
+        root = common.ensure_drive_layout()
+        for r in report:
+            common.atomic_copy(build_notebooks.OUT_DIR / r["notebook"], common.assert_drive_write_path(root / "notebooks" / r["notebook"]))
+    글 = "\n".join(f"{r['notebook']}: 셀 {r['cells']}개, {'문제 ' + '; '.join(r['problems']) if r['problems'] else '이상 없음'}" for r in report)
+    _출력(args, report, 글)
+    return common.EXIT_FAIL if 나쁨 else common.EXIT_OK
+
+
+def 노트북동기화(args):
+    paths = job_specs.sync_notebooks()
+    _출력(args, {"ok": True, "notebooks": paths}, "\n".join(["드라이브의 노트북을 새 판으로 바꿨다"] + [f"  {p}" for p in paths]))
+    return common.EXIT_OK
+
+
+def 원격(args):
+    if args.할일 == "실행":            # 토큰을 읽거나 런타임을 켜기 전에 보낼 파일과 GPU 조건부터 본다
+        if not args.파일:
+            raise common.ColabError("돌릴 py나 ipynb 파일이 필요하다")
+        if args.시간 <= 0:
+            raise common.ColabError("--시간은 1초 이상이다")
+        path = common.assert_safe_input_path(args.파일)
+        if not args.공개안전확인:
+            raise common.SafetyError("공개해도 되는 자료인지 확인한 뒤 --공개안전확인을 붙인다")
+        if path.suffix.lower() not in (".py", ".ipynb"):
+            raise common.ColabError("py나 ipynb만 돌린다")
+        text = path.read_bytes().decode("utf-8-sig").replace("\r\n", "\n")      # 한 번만 읽어, 검사한 글을 그대로 보낸다
+        common.check_public_text(text, path.name, code=True)
+        hours = max(0.5, args.시간 / 3600.0)
+        ccu_need = None if args.gpu == "auto" else round(hours * common.GPU_CCU_PER_HOUR[args.gpu.upper()], 2)
+        plan = common.resolve_gpu_plan(args.gpu, common.load_ccu_snapshot(), (), estimated_ccu=ccu_need)
+        if plan["status"] != "OK":
+            _출력(args, {"ok": False, **plan}, f"FALLBACK_LOCAL: {args.gpu}를 쓸 수 없다({plan['reason']})")
+            return plan["exit_code"]
+    client = remote_client.ColabMcpClient(remote_client.load_access_token(args.토큰파일))
+    if args.할일 == "실행":
+        일 = {"notebook": json.loads(text)} if path.suffix.lower() == ".ipynb" else {"code": text}
+        r = remote_client.run_remote_job(client, plan["gpu"], timeout=args.시간, **일)
+        common.append_usage({"kind": "원격", "gpu": plan["gpu"], "ok": r["ok"], "cleanup": r["cleanup"], "runtime_id": r["runtime_id"]})
+        _출력(args, r, f"{'됨' if r['ok'] else '실패: ' + str(r['error'])} (런타임 정리: {r['cleanup']})")
+        return common.EXIT_OK if r["ok"] else common.EXIT_FAIL
+    client.initialize()
+    if args.할일 == "도구목록":
+        names = [t.get("name") for t in client.list_tools()]
+        _출력(args, names, "\n".join(names))
+    else:
+        info = client.subscription_info()
+        _출력(args, info, f"등급 {info['tier']}, 쓸 수 있는 GPU {', '.join(info['eligibleGpus']) or '없음'} (잔액은 이 길로 알 수 없다)")
+    return common.EXIT_OK
+
+
+def 인자틀():
+    ap = argparse.ArgumentParser(description="SYNK 코랩 통합 실행기")
+    sub = ap.add_subparsers(dest="명령", required=True)
+
+    def 새(이름, 함수, 부모=sub):
+        p = 부모.add_parser(이름)
+        p.add_argument("--json", action="store_true")
+        p.set_defaults(함수=함수)
+        return p
+    p = 새("열렸나", 열렸나)
+    g = p.add_mutually_exclusive_group()
+    g.add_argument("--응답파일")
+    g.add_argument("--응답")
+    g.add_argument("--표준입력", action="store_true")
+    g.add_argument("--초기화", action="store_true")
+    새("상태", 상태)
+    일들 = sub.add_parser("준비").add_subparsers(dest="일", required=True)
+
+    def 새일(이름):
+        p = 새(이름, 준비, 일들)
+        p.add_argument("--gpu", default="auto", choices=common.GPU_CHOICES)
+        p.add_argument("--공개안전확인", action="store_true")
+        p.add_argument("--노트북갱신", action="store_true")
+        return p
+    p = 새일("라디오")
+    p.add_argument("입력", nargs="+")
+    for 칸 in ("--브리프", "--용어사전", "--챕터"):
+        p.add_argument(칸)
+    p.add_argument("--대본", nargs="+")
+    p.add_argument("--언어", default="ko")
+    p.add_argument("--정렬", action="store_true")
+    p = 새일("후반공방")
+    p.add_argument("입력", nargs="+")
+    p.add_argument("--작업")
+    p.add_argument("--대상", default="person", choices=("face", "skin_hand", "person"))
+    p.add_argument("--프롬프트")
+    p.add_argument("--노출", type=float, default=0.25)
+    p.add_argument("--흐림", type=float, default=18)
+    p.add_argument("--보간", default="24fps_shutter_blur", choices=("24fps_shutter_blur", "30fps", "60fps"))
+    p.add_argument("--프레임속도", type=float, default=24)
+    p = 새일("자동검수")
+    p.add_argument("입력", nargs="+")
+    for 칸 in ("--참조얼굴", "--대본", "--컷초"):
+        p.add_argument(칸)
+    p.add_argument("--종류", default="말", choices=("말", "노래"))
+    p.add_argument("--언어", default="ko")
+    p = 새일("패턴분석")
+    p.add_argument("--모드", default="pattern_analysis", choices=("pattern_analysis", "finetune_prepare", "finetune_unsloth"))
+    p.add_argument("--저장소")
+    p.add_argument("--수집파일", nargs="+")
+    p.add_argument("--최근일수", type=int, default=90)
+    p.add_argument("--대상모델", default="qwen3-4b", choices=job_specs.MODELS)
+    p = 새("회수", 회수)
+    p.add_argument("작업")
+    p.add_argument("--받을곳")
+    p.add_argument("--덮어쓰기", action="store_true")
+    p.add_argument("--검증만", action="store_true")
+    p = 새("노트북빌드", 노트북빌드)
+    p.add_argument("--검증만", action="store_true")
+    p.add_argument("--드라이브복사", action="store_true")
+    새("노트북동기화", 노트북동기화)
+    p = 새("원격", 원격)
+    p.add_argument("할일", choices=("상태", "도구목록", "실행"))
+    p.add_argument("파일", nargs="?")
+    p.add_argument("--gpu", default="t4", choices=common.GPU_CHOICES)
+    p.add_argument("--시간", type=int, default=3600)
+    p.add_argument("--토큰파일")
+    p.add_argument("--공개안전확인", action="store_true")
+    return ap
+
+
+def main(argv=None):
+    for s in (sys.stdout, sys.stderr):
+        if hasattr(s, "reconfigure"):
+            s.reconfigure(encoding="utf-8")
+    try:
+        args = 인자틀().parse_args(argv)
+    except SystemExit as e:          # 끝 코드 2는 안전 막음에만 쓴다. 인자 잘못은 1이다.
+        return common.EXIT_FAIL if e.code else common.EXIT_OK
+    try:
+        return args.함수(args)
+    except common.ColabError as e:
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "error": str(e), "exit_code": e.exit_code}, ensure_ascii=False))
+        print(f"{'막음' if e.exit_code == common.EXIT_BLOCKED else '실패'}: {e}", file=sys.stderr)
+        return e.exit_code
+    except (OSError, ValueError, SyntaxError) as e:
+        if getattr(args, "json", False):
+            print(json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}", "exit_code": common.EXIT_FAIL}, ensure_ascii=False))
+        print(f"실패: {type(e).__name__}: {e}", file=sys.stderr)
+        return common.EXIT_FAIL
+
+
+if __name__ == "__main__":
+    sys.exit(main())
