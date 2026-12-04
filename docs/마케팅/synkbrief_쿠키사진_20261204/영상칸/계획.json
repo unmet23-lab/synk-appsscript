@@ -1,0 +1,5 @@
+{
+  "_예산": 120,
+  "o1": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_shoot", "key": "the thumb presses the round shutter button once" },
+  "o2": { "model": "Omni 1.2 Flash", "n": 1, "cost": "12", "dur": "4초", "proj": "omni", "start": "i_shoot", "key": "a quick tap on the white shutter dot" }
+}

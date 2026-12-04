@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1204,
+  "lufs": -17
+ },
+ "made": "2026-12-04T00:40:53.391Z",
+ "lines": [
+  {
+   "id": "N1",
+   "text": "집에서 구운 쿠키, 판매 사진은 이렇게 만들었어요.",
+   "dur": 2.68,
+   "syllablesPerSec": 7.46,
+   "src": "N1.wav",
+   "key": "61ca8cd077dc1cc87d820a96ecf1307d",
+   "words": 7
+  },
+  {
+   "id": "N2",
+   "text": "밤 식탁에서 찍은 사진에, 제미나이로 이 한 줄만 보냈어요.",
+   "dur": 3.154,
+   "syllablesPerSec": 7.29,
+   "src": "N2.wav",
+   "key": "d739c71da916f6f38841e29305c51e94",
+   "words": 9
+  },
+  {
+   "id": "N3",
+   "text": "쿠키 모양은 그대로, 흰 대리석 위 창가 빛으로 바꿔 줘.",
+   "dur": 3.157,
+   "syllablesPerSec": 6.65,
+   "src": "N3.wav",
+   "key": "615ac2808d3e64f1e8c8ef8d7dc26969",
+   "words": 10
+  },
+  {
+   "id": "N4",
+   "text": "사십 초쯤 만에, 쿠키 아홉 개가 무늬까지 그대로 왔는데요.",
+   "dur": 3.148,
+   "syllablesPerSec": 7.31,
+   "src": "N4.wav",
+   "key": "c5c04793c1e89b51c922b788579c1337",
+   "words": 9
+  },
+  {
+   "id": "N5",
+   "text": "거품기랑 먹던 커피까지 그대로라, 쿠키 말고 다 치워 달랬더니,",
+   "dur": 3.531,
+   "syllablesPerSec": 7.08,
+   "src": "N5.wav",
+   "key": "081ba87ef0f0e47ad157778f9b3c345c",
+   "words": 9
+  },
+  {
+   "id": "N6",
+   "text": "한 입 먹은 쿠키는, 쿠키라서 남았어요.",
+   "dur": 2.159,
+   "syllablesPerSec": 6.95,
+   "src": "N6.wav",
+   "key": "1c0c74810f9133b3d09bc7704b389683",
+   "words": 6
+  },
+  {
+   "id": "N7",
+   "text": "쿠키는 안 건드려서 파는 거랑 똑같아요. 올릴 땐 배경만 바꾼 연출 사진이라고 적고요.",
+   "dur": 4.758,
+   "syllablesPerSec": 7.15,
+   "src": "N7.wav",
+   "key": "61102d3ad8da59940c00e2a6ba125a1b",
+   "words": 13
+  },
+  {
+   "id": "N8",
+   "text": "한 번에 쓰는 한 줄, 영상 아래 설명에 남겨 뒀어요.",
+   "dur": 2.738,
+   "syllablesPerSec": 6.94,
+   "src": "N8.wav",
+   "key": "a9dfe6c744a5d63ab1a182a32b5322e5",
+   "words": 10
+  }
+ ]
+}

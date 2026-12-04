@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "집에서 구운 쿠키, 판매 사진은 이렇게 만들었어요.",
+ "dur": 2.68,
+ "words": [
+  {
+   "text": "집에서",
+   "start": 0.02,
+   "end": 0.298
+  },
+  {
+   "text": "구운",
+   "start": 0.36,
+   "end": 0.561
+  },
+  {
+   "text": "쿠키,",
+   "start": 0.607,
+   "end": 0.87
+  },
+  {
+   "text": "판매",
+   "start": 1.194,
+   "end": 1.41
+  },
+  {
+   "text": "사진은",
+   "start": 1.456,
+   "end": 1.719
+  },
+  {
+   "text": "이렇게",
+   "start": 1.765,
+   "end": 1.966
+  },
+  {
+   "text": "만들었어요.",
+   "start": 2.012,
+   "end": 2.68
+  }
+ ],
+ "source": {
+  "key": "61ca8cd077dc1cc87d820a96ecf1307d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 160
+ }
+}

@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "한 입 먹은 쿠키는, 쿠키라서 남았어요.",
+ "dur": 2.159,
+ "words": [
+  {
+   "text": "한",
+   "start": 0.03,
+   "end": 0.139
+  },
+  {
+   "text": "입",
+   "start": 0.202,
+   "end": 0.233
+  },
+  {
+   "text": "먹은",
+   "start": 0.296,
+   "end": 0.499
+  },
+  {
+   "text": "쿠키는,",
+   "start": 0.545,
+   "end": 0.936
+  },
+  {
+   "text": "쿠키라서",
+   "start": 1.123,
+   "end": 1.513
+  },
+  {
+   "text": "남았어요.",
+   "start": 1.576,
+   "end": 2.159
+  }
+ ],
+ "source": {
+  "key": "1c0c74810f9133b3d09bc7704b389683",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 151
+ }
+}

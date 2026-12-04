@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "쿠키 모양은 그대로, 흰 대리석 위 창가 빛으로 바꿔 줘.",
+ "dur": 3.157,
+ "words": [
+  {
+   "text": "쿠키",
+   "start": 0.02,
+   "end": 0.249
+  },
+  {
+   "text": "모양은",
+   "start": 0.295,
+   "end": 0.57
+  },
+  {
+   "text": "그대로,",
+   "start": 0.616,
+   "end": 0.876
+  },
+  {
+   "text": "흰",
+   "start": 1.38,
+   "end": 1.518
+  },
+  {
+   "text": "대리석",
+   "start": 1.579,
+   "end": 1.916
+  },
+  {
+   "text": "위",
+   "start": 1.961,
+   "end": 2.007
+  },
+  {
+   "text": "창가",
+   "start": 2.099,
+   "end": 2.359
+  },
+  {
+   "text": "빛으로",
+   "start": 2.405,
+   "end": 2.649
+  },
+  {
+   "text": "바꿔",
+   "start": 2.695,
+   "end": 2.909
+  },
+  {
+   "text": "줘.",
+   "start": 2.955,
+   "end": 3.157
+  }
+ ],
+ "source": {
+  "key": "615ac2808d3e64f1e8c8ef8d7dc26969",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 170
+ }
+}

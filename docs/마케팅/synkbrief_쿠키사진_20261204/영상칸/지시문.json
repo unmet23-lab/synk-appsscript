@@ -1,0 +1,14 @@
+{
+  "모델": "B82 쿠키사진 — o1 · o2: 밤 식탁, 오른손이 휴대폰을 쿠키 위에 들고 셔터를 한 번 누른 뒤 휴대폰을 화면 밖으로 치워 쿠키 아홉 개가 다 드러난다(「원래는 밤 식탁 사진」 칸). 두 판을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same warm yellow ceiling lamp light, colours and objects as the start frame to the last frame. The nine cookies on the parchment never move, never change, never multiply: the same icing patterns, and the bottom-right snowflake cookie keeps its bite mark and crumbs. The whisk, bowl, mug and towel stay where they are. Only one right hand in a dark grey knit sleeve, five fingers, the same size and shape the whole time; no second hand, no face, no head. Nothing new appears that is not in the start frame. No text, no captions, no logos, no app icons. No speed lines, no cartoon effects. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "Night kitchen table, seen from above a right shoulder: the right hand holds a black phone level above nine iced cookies, its screen shows the camera preview, from the start frame. ACTION: from 0 to 0.6 s the hand steadies the phone with a tiny natural sway; from 0.6 s to 1.2 s the thumb presses the round shutter button once, and the phone screen blinks white for a split second; from 1.2 s to 2.6 s the hand lifts the phone up and away to the upper right, out of the frame, the knit sleeve following; from 2.6 s to the end the table is left alone and the full nine cookies on the parchment are seen clearly under the warm lamp, nothing moves except a faint steam wisp from the mug."
+    },
+    {
+      "id": "o2",
+      "prompt": "Over-the-shoulder view at night: a hand holds a phone flat over a tray of nine homemade iced cookies on parchment, screen showing the camera view, exactly as in the start frame. ACTION: from 0 to 0.5 s the phone hovers, breathing slightly; from 0.5 s to 1.1 s a quick tap on the white shutter dot, the screen flashes white once; from 1.1 s to 2.4 s the arm draws the phone back up and out of the top right of the frame; from 2.4 s to the end the camera stays still on the uncovered cookies, parchment and table, the lamp light steady."
+    }
+  ]
+}
