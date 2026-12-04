@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,START_URL_KEY,startUrlOf,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet} from './request-data.mjs';
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
 
 // 고객이 초대 없이 직접 시작하는 의뢰서(2026-11-04 — 의뢰 → 준비할 것 작성 → 함께 확인 → 1차 전달 뒤 수정 → 제작).
@@ -160,11 +160,10 @@ function calendarView(a,page){
 // 확인 단계는 손님이 고친 것을 다시 찾는 줄만 둔다(11-26 세 막). 전체 의뢰서는 위 「적은 내용」에 그대로 있다.
 const REVIEW_KEYS=[k('광고할 것'),k('올릴 곳'),k('길이 · 구성'),k('받은 자료'),k('마무리'),k('모델'),k('받고 싶은 날'),k('연락처')];
 const reviewRows=(a,hasModel)=>briefRows(a).filter(item=>REVIEW_KEYS.includes(item.key)&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length)));
-// 막의 그림(11-26): 솔리오 여섯 장(인사 · 갈래 넷 — 노란 바탕, 눈은 화면이 얹는다), 시스루의 문 장면(5.30~6.46초), 그 문이 선 하늘.
-// 눈 자리는 film.css의 .sx-q-scene[data-scene] .sx-eyes에 있다(굽고 잰 값 — 설계 F판). 앱의 CSP가 인라인 style을 막는다.
-const SOLIO_SCENES=['hello','product','place','app','brand'];
-const DOOR_AT={name:0,files:.36,more:.72,model:.72,who:1.08};
-const stageMedia=()=>`<div class="sx-q-media" aria-hidden="true"><div class="sx-q-solio" data-solio>${SOLIO_SCENES.map(id=>`<div class="sx-q-scene" data-scene="${id}"><img src="${ASSET}solio-${id}.webp" alt="" decoding="async"><span class="sx-eyes"><i></i><i></i></span></div>`).join('')}</div><video class="sx-q-door" data-door src="${ASSET}door-opalin.mp4" muted playsinline preload="auto" disablepictureinpicture disableremoteplayback tabindex="-1"></video><img class="sx-q-sky" src="${ASSET}sky-opalin.webp" alt="" decoding="async"><i class="sx-q-shade"></i><p class="sx-q-skydate" data-sky-date></p></div>`;
+// 단계의 그림(12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 모든 단계의 바탕은 하늘 사진 한 장이다.
+// 고르기 단계 왼쪽에는 남긴 작품 「시스루」의 한 장면(11-26 결정: 내린 작품은 쓰지 않는다), 보내기 단계에는 고른 날이 선다. 11-26 세 막의 솔리오와 문 장면은 걷었다.
+const EXAMPLE_AD='./assets/request/still-opalin.webp';
+const stageMedia=()=>`<div class="sx-q-media" aria-hidden="true"><figure class="sx-q-ex"><img src="${EXAMPLE_AD}" alt="" width="960" height="1706" decoding="async"><figcaption class="sx-small" data-ex-note>${esc(t('저희가 만든 뮤직비디오 「시스루」의 한 장면이에요'))}</figcaption></figure><p class="sx-q-skydate" data-sky-date></p></div>`;
 // 메일 주소 오타(11-26): 흔한 메일 주소와 한두 글자만 다르면 고친 주소를 돌려준다.
 // 끝이 두 글자 나라 주소(hotmail.ca · outlook.cl)는 .com과 두 글자만 달라도 실제 주소라, 두 글자 차이로는 고치지 않는다(11-27 후속 P2).
 const MAIL_DOMAINS=['gmail.com','naver.com','daum.net','hanmail.net','kakao.com','nate.com','outlook.com','icloud.com','hotmail.com','yahoo.com']; // i18n-skip
@@ -367,6 +366,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 맞춤 인물 스위치(판 3, 서버가 허락한 값 — request-backend). 꺼져 있으면 저장돼 있던 「맞춤 인물」 고름은 비운다(서버가 보내기를 409로 막는다).
   // 실제 인물 출연은 그 스위치가 켜져 있을 때만 — 꺼져 있으면 새 가상 인물로 돌린다. photos: 인물 사진을 받는 길(공개 의뢰서)인가.
   const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos};
+  // 첫 화면에 적은 제품 주소(12-04 하늘 1쪽): 공개 의뢰서(backend.startUrl)에서만, 비어 있는 칸에 넣고 한 번 읽으면 지운다. 다음 저장(saved)에 함께 실린다.
+  if(backend.startUrl){try{const handed=startUrlOf(sessionStorage.getItem(START_URL_KEY));sessionStorage.removeItem(START_URL_KEY);if(handed&&!a.pageUrl)a.pageUrl=handed;}catch{}}
   if(!a.personaRequest||typeof a.personaRequest!=='object')a.personaRequest=emptyAnswers().personaRequest;
   // 꺼진 스위치로 비우는 것은 공개 초안 길(photos)뿐이다 — 프로젝트 길 의뢰서는 진행 중인 인물 요청 · 내 모델 다시 쓰기를 그대로 둔다(판 3 화면 검수 F3, 판 4 D8).
   if(ctx.photos&&a.modelChoice==='custom'&&!ctx.flags.request)a.modelChoice='';
@@ -449,8 +450,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     revealWords(title,{delay:40});
     riseAll(form.querySelectorAll('[data-in]'),{start:120,gap:34,y:14*direction});
     if(focus)title.focus({preventScroll:true});
-    const parts=[...new Set(steps.map(item=>item.part))];
-    host.querySelectorAll('[data-part]').forEach(li=>{const at=parts.indexOf(li.dataset.part),now=parts.indexOf(s.part);li.classList.toggle('is-now',at===now);li.classList.toggle('is-done',at<now);});
+    const parts=[...new Set(steps.map(item=>item.part))],now=parts.indexOf(s.part),inPart=steps.filter(item=>item.part===s.part),fill=(inPart.indexOf(s)+1)/inPart.length;
+    host.querySelectorAll('[data-part]').forEach(li=>{const at=parts.indexOf(li.dataset.part);li.classList.toggle('is-now',at===now);li.classList.toggle('is-done',at<now);li.style.setProperty('--fill',String(at<now?1:at===now?fill:0));});
     const bar=$('[data-progress]'),to=(index+1)/steps.length;
     bar.animate?.([{transform:`scaleX(${bar.dataset.at||0})`},{transform:`scaleX(${to})`}],{duration:620,easing:ease.move,fill:'forwards'});bar.dataset.at=to;
     $('[data-do="back"]').hidden=index===0;
@@ -485,27 +486,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(id==='model'){monSwap(allModels?allWall(a):wall(a));if(!allModels&&!choiceText(a))leadFilm(modelOf(a.models[0])||picksOf(a)[0]);stage();return;}
     monSwap('');stage();
   }
-  // 막의 그림(11-26): 1막은 고른(가리킨) 갈래의 솔리오, 2막은 다음을 누를 때마다 문 뒤의 사람이 한 걸음씩 나오는 작품 장면, 3막은 하늘과 고른 날.
-  function stage(){
-    const act=host.dataset.act,group=view.peek||view.group||'hello';
-    host.querySelectorAll('[data-scene]').forEach(scene=>scene.classList.toggle('is-on',scene.dataset.scene===group));
-    const door=$('[data-door]');if(door){const to=DOOR_AT[step().id];if(act==='2'&&to!=null)doorTo(door,to);}
-    skyDate();
-  }
-  function skyDate(){const box=$('[data-sky-date]');if(!box)return;const on=!!a.date&&!a.dateFree;box.classList.toggle('is-on',on);if(on){const [y,m,d]=a.date.split('-').map(Number);box.textContent=`${m}.${String(d).padStart(2,'0')}`;}}
-  // 문 장면: 앞으로 갈 때만 그 자리까지 틀고, 뒤로 가거나 움직임을 줄인 기기에서는 그 자리로 옮기기만 한다.
-  let doorFrame=0;
-  function doorTo(film,to){
-    cancelAnimationFrame(doorFrame);film.pause();
-    if(reduced()||to<=film.currentTime+.02||film.readyState<2){try{film.currentTime=to;}catch{}return;}
-    film.play().then(()=>{const tick=()=>{if(!film.isConnected)return;if(film.currentTime>=to||film.ended){film.pause();return;}doorFrame=requestAnimationFrame(tick);};tick();}).catch(()=>{try{film.currentTime=to;}catch{}});
-  }
-  // 솔리오의 눈: 손님이 가리키거나 고른 칸 쪽을 본다(1막에서만, 눈만 움직인다 — 11-20 큰 움직임 멀미).
-  function lookAt(el){
-    if(host.dataset.act!=='1'||!el)return;const eyes=host.querySelector('[data-scene].is-on .sx-eyes');if(!eyes)return;
-    const r1=el.getBoundingClientRect(),r2=eyes.getBoundingClientRect(),dx=r1.left+r1.width/2-(r2.left+r2.width/2),dy=r1.top+r1.height/2-(r2.top+r2.height/2),d=Math.hypot(dx,dy)||1;
-    eyes.style.setProperty('--ex',`${(dx/d*14).toFixed(1)}%`);eyes.style.setProperty('--ey',`${(dy/d*70).toFixed(1)}%`);
-  }
+  function stage(){skyDate();}
+  function skyDate(){const box=$('[data-sky-date]');if(!box)return;box.dataset.label=t('받고 싶은 날');const on=!!a.date&&!a.dateFree;box.classList.toggle('is-on',on);if(on){const [y,m,d]=a.date.split('-').map(Number);box.textContent=`${m}.${String(d).padStart(2,'0')}`;}}
   function updateCopy(){const box=$('[data-copy]');if(!box)return;const text=step().id==='words'?(a.screenText||a.name||''):(a.oneThing||a.name||'');box.textContent='';text.split('\n').slice(0,3).forEach((line,i)=>{const p=document.createElement('p');p.textContent=line;box.append(p);});}
   // 의뢰서 탭(11-13): 글자 화면 광고 틀 아래쪽의 고지 문구 자리 · 모델 화면의 목소리 칩 다시 그리기(「사람 없이」면 「모델이 직접」이 빠진다).
   function updateNoticeLine(){const line=$('[data-notice-line]');if(!line)return;const on=noticeOn(a);line.hidden=!on;line.textContent=on?(a.noticeText||t('고지 문구가 들어갈 자리')):'';}
@@ -568,10 +550,10 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       const changed=view.group!==group.id;view.group=group.id;view.peek='';
       if(group.id!=='product')a.kind=group.kinds[0];else if(!group.kinds.includes(a.kind))a.kind='';
       if(changed||!a.package||!a.channels.length){a.channels=[group.channel];a.package=group.package;}
-      render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});lookAt(form.querySelector(`[data-do="group"][data-id="${group.id}"]`));blink();saved();
+      render(0,{focus:false});form.querySelector(`[data-do="group"][data-id="${group.id}"]`)?.focus({preventScroll:true});saved();
     },
     guessopen(){view.guess={...view.guess,open:true};render(0,{focus:false});form.querySelector('[data-guess]')?.focus();},
-    guessgo(){const box=form.querySelector('[data-guess]'),text=box?.value.trim()||'';if(!text)return;view.guess={open:true,text,tried:true,group:guessGroup(text)};view.peek=view.guess.group;render(0,{focus:false});form.querySelector('[data-guess-out]')?.focus({preventScroll:true});lookAt(form.querySelector(`[data-do="group"][data-id="${view.guess.group}"]`));blink();},
+    guessgo(){const box=form.querySelector('[data-guess]'),text=box?.value.trim()||'';if(!text)return;view.guess={open:true,text,tried:true,group:guessGroup(text)};view.peek=view.guess.group;render(0,{focus:false});form.querySelector('[data-guess-out]')?.focus({preventScroll:true});},
     finish(el){a.finish=el.dataset.id;render(0,{focus:false});form.querySelector(`[data-do="finish"]`)?.focus({preventScroll:true});saved();},
     end(el){a.endCard=a.endCard===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="end"]').forEach(item=>setChip(item,item.dataset.id===a.endCard));const line=form.querySelector('[data-end-line]');if(line)line.hidden=a.endCard==='logo';renderSlate();saved();},
     day(el){if(el.disabled)return;a.date=el.dataset.id;a.dateFree=false;form.querySelectorAll('[data-do="day"]').forEach(item=>item.setAttribute('aria-pressed',item===el?'true':'false'));syncDatePicks();updateDateAdvice();skyDate();renderSlate();saved();},
@@ -581,9 +563,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     goto(el){const to=steps.findIndex(item=>item.id===el.dataset.id);if(to>=0)go(to,-1);},
     async later(){if(await writeNow()){backend.later?.(a,step().id);toast(t('저장했어요. 이 기기에서 다시 열면 여기부터 이어서 쓸 수 있어요.'));}else toast(t('지금은 저장하지 못했어요. 인터넷 연결을 확인해 주세요.'));},
     sheet(){setSheet(!host.classList.contains('sheet-open'));},
-    kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));lookAt(el);renderSlate();saved();},
-    channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));lookAt(el);renderSlate();saved();},
-    package(el){a.package=el.dataset.id;setRows('package',a.package);lookAt(el);renderSlate();saved();},
+    kind(el){a.kind=el.dataset.id;showError('');form.querySelectorAll('[data-do="kind"]').forEach(item=>setChip(item,item.dataset.id===a.kind));renderSlate();saved();},
+    channel(el){toggleIn(a.channels,el.dataset.id);setChip(el,a.channels.includes(el.dataset.id));renderSlate();saved();},
+    package(el){a.package=el.dataset.id;setRows('package',a.package);renderSlate();saved();},
     action(el){a.action=a.action===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="action"]').forEach(item=>setChip(item,item.dataset.id===a.action));renderSlate();saved();},
     avoid(el){toggleIn(a.avoid,el.dataset.id);setChip(el,a.avoid.includes(el.dataset.id));saved();},
     // 계속 도는 영상(모델의 4초 · 예시 작품)의 멈춤 · 재생. 큰 칸에서 멈춰 두면 사람을 바꿔도 첫 장면에 선다. 글은 play · pause 사건이 맞춘다.
@@ -628,7 +610,6 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     },
   };
   function syncDatePicks(){const rec=form.querySelector('[data-do="recdate"]');if(rec)rec.setAttribute('aria-pressed',a.date&&a.date===recDay(a)?'true':'false');const free=form.querySelector('[data-do="datefree"]');if(free){free.classList.toggle('is-on',a.dateFree);free.setAttribute('aria-pressed',a.dateFree?'true':'false');}}
-  function blink(){const box=$('[data-solio]');if(!box||reduced())return;box.classList.add('is-blink');setTimeout(()=>box.classList.remove('is-blink'),130);}
   // 칸 찾기: 업종 준비물 칸, 또는 맞춤 인물 사진 칸(판 3).
   const slotOf=id=>slotsFor(a.kind).find(item=>item.id===id)||PERSONA_SLOTS.find(item=>item.id===id);
   // 내 모델 인물을 풀면(다른 모델 · 다른 길을 고르면) 그 칩을 뺀다 — 저장하면 서버가 붙임을 지우므로 이 화면에서 다시 고를 수 없다. 다시 쓰려면 내 모델에서 다시 고른다(설계 5-4).
@@ -747,6 +728,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     const open=$('.sx-q-open-credits');if(open?.firstChild)open.firstChild.nodeValue=t('적은 내용')+' ';
     $('[data-do="later"]').textContent=t('나중에 이어서');
     $('.sx-q-credits-head').textContent=t('의뢰서');
+    const exNote=$('[data-ex-note]');if(exNote)exNote.textContent=t('저희가 만든 뮤직비디오 「시스루」의 한 장면이에요');
     $('[data-do="back"]').textContent=t('이전');
     const mark=$('[data-saved]');if(mark?.textContent)mark.textContent=mark.classList.contains('is-error')?t('저장하지 못했어요. 다시 시도할게요'):t('저장됨');
     const menu=$('.locale-menu');if(menu)menu.outerHTML=localeMenu();
@@ -794,8 +776,6 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const previewCast=event=>{const cast=event.target.closest?.('.sx-cast');if(cast){clearTimeout(castBack);showModel(cast.dataset.id);}};
   const leaveCast=event=>{if(!event.target.closest?.('.sx-cast')||event.relatedTarget?.closest?.('.sx-cast'))return;clearTimeout(castBack);if(!choiceText(a)&&!a.models.length)return;castBack=setTimeout(()=>{if(host.isConnected)showChoice();},160);};
   host.addEventListener('mouseover',previewCast);host.addEventListener('focusin',previewCast);
-  host.addEventListener('mouseover',event=>{if(host.dataset.act!=='1')return;const row=event.target.closest?.('[data-do="group"]'),peek=row?.dataset.id||'';if(row||!event.target.closest?.('.sx-q-body')){if(peek!==view.peek){view.peek=peek;stage();}}const spot=event.target.closest?.('.sx-row,.sx-tile,.sx-chip,.sx-go');if(spot)lookAt(spot);});
-  const blinkTimer=setInterval(()=>{if(host.isConnected&&host.dataset.act==='1')blink();},4300);
   host.addEventListener('mouseout',leaveCast);host.addEventListener('focusout',leaveCast);
   host.addEventListener('mouseover',event=>{const tile=event.target.closest?.('.sx-wall .sx-cast');if(!tile||tile.contains(event.relatedTarget))return;clearTimeout(tileTimer);tileTimer=setTimeout(()=>startTile(tile),150);});
   host.addEventListener('mouseout',event=>{const tile=event.target.closest?.('.sx-wall .sx-cast');if(!tile||tile.contains(event.relatedTarget))return;clearTimeout(tileTimer);tile.querySelectorAll('video').forEach(stopTile);});
@@ -828,5 +808,5 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   trap();addEventListener('popstate',onPop);
   render(1);
   return {answers:a,goto:id=>{const to=steps.findIndex(item=>item.id===(OLD_STEPS[id]||id));if(to>=0){index=to;render(1);}},receipt:showReceipt,
-    unmount(){closed=true;clearInterval(blinkTimer);cancelAnimationFrame(doorFrame);removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
+    unmount(){closed=true;removeEventListener('popstate',onPop);removeEventListener(LOCALE_EVENT,onLocale);if(saveTimer)writeNow();clearTimeout(slateTimer);clearTimeout(toastTimer);blobs.forEach(url=>URL.revokeObjectURL(url));blobs.clear();}};
 }

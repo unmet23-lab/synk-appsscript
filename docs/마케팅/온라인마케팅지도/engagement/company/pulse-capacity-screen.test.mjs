@@ -18,7 +18,8 @@ const HEAD='지금은 잠시 접수를 쉬어요';
 // 꼬리표 하나(여는 꼬리표부터 닫는 꼬리표까지)를 떼어 본다 — 안내 칸과 단추.
 // 11-24 시안 A: 1쪽 자리는 문 판 아래(data-paused-door — 알림 메일 칸 · 작품 줄 없이 머리 · 다시 여는 날 · 안내), 끝 쪽 자리는 그대로다.
 const slots=html=>[...html.matchAll(/<div class="sx-paused" data-paused( data-paused-works)?( data-paused-door)? data-in tabindex="-1" data-key="[^"]*"( hidden)?>(.*?)<\/div>/gs)].map(m=>({door:!!m[2],works:!!m[1],hidden:!!m[3],inner:m[4]}));
-const starts=html=>[...html.matchAll(/<button type="button" class="sx-go[^"]*" data-entry="start"( data-in)?( hidden)?>/g)].map(m=>!!m[2]);
+// 12-04 하늘 입구: 1쪽 단추는 주소 칸 양식의 보내기 단추다(Enter로도 의뢰서가 열린다). 끝 쪽 단추는 그대로 button.
+const starts=html=>[...html.matchAll(/<button type="(?:button|submit)" class="sx-go[^"]*" data-entry="start"( data-in)?( hidden)?>/g)].map(m=>!!m[2]);
 const text=html=>html.replace(/<[^>]+>/g,' ').replace(/\s+/g,' ');
 
 test('열려 있으면 첫 화면에 아무것도 더하지 않는다 — 안내 칸은 비어 숨고 단추는 그대로다',()=>{
@@ -46,7 +47,7 @@ test('쉬는 중이면 「광고 의뢰하기」 두 자리에 안내가 서고 
   for(const slot of found)assert.doesNotMatch(slot.inner,/data-entry="works"/);
   assert.doesNotMatch(found[0].inner,/data-form="waitlist"/);
   assert.match(html,/<p class="sx-small" data-start-note data-in hidden>/,'시작을 권하는 한 줄은 쉬는 동안 숨는다');
-  assert.equal(html.split('data-work="').length-1,3,'완성 광고 쪽은 그대로다');
+  assert.equal(html.split('data-work="').length-1,4,'완성 광고 쪽(세 편)과 1쪽 예시(「시스루」)는 그대로다');
   // 다시 여는 날이 없으면 그 자리에서 다시 시작할 수 있다는 말을, 담당자 안내가 없으면 그 줄을 두지 않는다.
   const bare=slots(entryView({paused:{state:'paused',until:'',note:'',noteEn:''}}))[1].inner;
   assert.match(bare,/다시 열리면 이 화면에서 바로 시작하실 수 있어요\./);assert.doesNotMatch(bare,/sx-paused-note/);
@@ -227,7 +228,7 @@ test('1쪽은 쇼릴 위가 아니다 — 빈 곳을 눌러 상영하거나 커�
   const home=read('film-home.mjs');
   assert.doesNotMatch(home,/watch\(reelApi\.current\(\)\)/,'빈 곳을 눌러 쇼릴 작품을 상영하지 않는다');
   assert.doesNotMatch(home,/sx-cursor/,'「소리와 함께 보기」 커서가 없다');
-  assert.match(entryView({}),/<section class="sx-p is-door" data-i="0" data-layer="none">/,'1쪽은 쇼릴 층이 아니다');
+  assert.match(entryView({}),/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'1쪽은 쇼릴 층이 아니다(12-04부터 의뢰서와 같은 하늘 층)');
 });
 
 test('쉬는 안내가 선 채 열려 있던 화면은 다시 열렸는지 스스로 다시 묻는다(화면으로 돌아올 때 · 첫 화면을 다시 붙일 때 · 보이는 동안 1분마다)',()=>{

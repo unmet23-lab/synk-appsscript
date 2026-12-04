@@ -81,7 +81,9 @@ test('the reel credits every film it shows: own films as virtual brands, the con
   for(const film of FINISHED_FILMS){assert.ok(filmLine(film),film.id);assert.ok(filmNote(film),film.id);}
   assert.deepEqual(FINISHED_FILMS.map(filmNote),['공모전 당선작','AI 아이돌 뮤직비디오','가상 브랜드로 만든 자체 작품']);
   assert.equal(filmNote({entry:'공모전'}),'공모전 출품작');
-  assert.equal(entryView({}).split('data-work="').length-1,3);
+  // 2쪽 목록 세 편과 1쪽 예시 「시스루」 한 편(12-04 하늘 입구). 예시도 남긴 작품 가운데서만 고른다.
+  assert.equal(entryView({}).split('data-work="').length-1,4);
+  for(const [,id] of entryView({}).matchAll(/data-work="([^"]+)"/g))assert.ok(FINISHED_FILMS.some(film=>film.id===id&&film.featured),id);
   assert.doesNotMatch(entryView({}),/is-contest/,'the entry list is the reel films');
   // 쇼릴 컷은 남긴 작품만 가리킨다(내린 작품 이름이 쇼릴 시간표에 남으면 이름 줄이 비거나 옛 작품을 부른다).
   const home=read('film-home.mjs'),reel=[...home.match(/const REEL=\[(.*?)\]\.map/)[1].matchAll(/'([a-z-]+)'/g)].map(match=>match[1]);
@@ -397,8 +399,8 @@ test('on a portrait phone the first page keeps its copy off the faces in the ree
   // 폭 360 미만(320 · 폴드 커버): 36px 첫 줄 288px이 콘텐츠 폭 280px을 넘어 네 줄로 접혔다(Fable 11-10 P2) — 첫 화면 큰 제목만 32px.
   assert.ok(narrow.includes('@media (max-width:359.98px) and (max-aspect-ratio:1/1){.sx-home .sx-display{font-size:32px}}'),'the narrowest phones keep the title at three lines');
   const html=entryView({});
-  // 2026-11-24 시안 A: 1쪽 제목은 문 판의 「내 광고 방」(문서의 h1 하나), 승인 원고의 세 줄 제목은 끝 쪽에 그대로다.
-  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-display sx-door-title" data-door-title>내 광고 방</h1>']);
+  // 2026-12-04 하늘 한 벌: 1쪽 제목은 하늘 입구의 한 줄(문서의 h1 하나), 승인 원고의 세 줄 제목은 끝 쪽에 그대로다.
+  assert.deepEqual(html.match(/<h1\b[\s\S]*?<\/h1>/g),['<h1 class="sx-door-title" data-door-title>사진 한 장 보내면 광고가 돼요</h1>']);
   assert.match(html,/<div class="sx-end"><p class="sx-display">(<span class="sx-ln"><span>[^<]+<\/span><\/span>){3}<\/p>/,'the approved three-line title stays on the end page');
 });
 // 11-10 큰 모니터 인물 장면 배율 시험은 저장소 시험 tests/pulse-film-scale.test.mjs에 있다 — 저장소 전용 도구 tools/화면배율.mjs를

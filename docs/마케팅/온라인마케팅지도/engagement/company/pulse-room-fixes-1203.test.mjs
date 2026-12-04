@@ -179,17 +179,17 @@ test('서버 검수 GA4: 받으실 날은 확인한 날이 아니라 입금한 �
   assert.deepEqual([resent.request.payment.paidOn,resent.request.payment.dueDate],['2026-12-01','2026-12-11']);
 });
 
-test('휴대폰 첫 화면: 처음 온 사람의 「광고 의뢰하기」 줄이 모델 띠 바로 아래(문 판 맨 위)에 선다',()=>{
+// 12-04 하늘 한 벌: 12-03의 발판 줄 옮기기(휴대폰에서 「광고 의뢰하기」 줄을 문 판 머리 앞으로)는 문 판과 함께 걷었다.
+// 이제 「광고 의뢰하기」는 처음부터 유리 판 첫 칸에 있고, 휴대폰은 제목 → 유리 판 → 예시로 쌓여 보이는 차례가 문서 차례와 같다.
+test('휴대폰 첫 화면: 「광고 의뢰하기」가 유리 판 첫 칸에 서고, 보이는 차례가 문서 차례와 같다(제목 → 유리 판 → 예시)',async()=>{
   const css=read('film.css');
-  assert.match(css,/@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{\.sx-door-foot\{order:-1;[^}]*border-bottom:1px solid var\(--sx-rule\)\}\}/);
-  // 맨 위에서는 쪽 번호를 피할 오른쪽 자리가 필요 없다. 남기면 접수를 쉬는 안내가 좁게 서서 「코드 받기」가 쪽 번호와 겹쳤다(Fable F1).
-  assert.doesNotMatch(css,/\.sx-door-foot\{padding-right:/);
-  // 보이는 차례와 문서 차례가 같다: 휴대폰에서는 발판 줄을 문 판 머리 앞으로, 넓은 화면에서는 양식 아래로 옮기고, 떠날 때 듣개를 뗀다(Fable F2).
-  const home=code(read('film-home.mjs')),mount=between(home,'export function mountEntry','\n    unmount(){');
-  assert.match(mount,/narrowDoor=typeof matchMedia==='function'\?matchMedia\('\(max-width:820px\),\(max-aspect-ratio:1\/1\)'\)/);
-  assert.match(mount,/narrowDoor\?\.matches\?doorBox\?\.querySelector\('\.sx-door-head'\):doorBox\?\.querySelector\('\[data-door-say\]'\)/);
-  assert.match(mount,/placeFoot\(\);narrowDoor\?\.addEventListener\?\.\('change',placeFoot\)/);
-  assert.match(between(home,'\n    unmount(){','\n    },'),/narrowDoor\?\.removeEventListener\?\.\('change',placeFoot\)/);
+  assert.ok(css.includes('\n  .sx-p.is-door{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:76px 12px calc(var(--sx-m) + 56px)}'),'휴대폰은 한 줄로 쌓는다');
+  assert.doesNotMatch(css,/\.sx-door-foot|\.sx-door[^{]*\{[^}]*\border:/,'1쪽 순서를 CSS로 바꾸지 않는다');
+  assert.doesNotMatch(code(read('film-home.mjs')),/placeFoot|narrowDoor/,'자리를 옮기는 스크립트도 없다');
+  const {entryView}=await import('./public/pulse-app/film-home.mjs');
+  const html=entryView({}),at=mark=>{const i=html.indexOf(mark);assert.ok(i>=0,mark);return i;};
+  assert.ok(at('class="sx-door-hero"')<at('class="sx-door" data-door')&&at('class="sx-door" data-door')<at('class="sx-door-film"'),'제목 → 유리 판 → 예시');
+  assert.ok(at('data-door-tabs')<at('data-entry-start')&&at('data-entry-start')<at('class="sx-door-checks"'),'판 안은 두 칸 → 주소와 「광고 의뢰하기」 → 약속 세 줄');
 });
 
 test('예시 접수 번호도 날짜처럼 오늘 기준이다: 예시 방은 첫째 날, 예시 접수증은 오늘의 월일(Fable F3)',()=>{

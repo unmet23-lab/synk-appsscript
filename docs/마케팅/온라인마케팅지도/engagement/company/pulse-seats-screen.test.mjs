@@ -25,7 +25,8 @@ const YEAR=new Date().getFullYear(),D=(m,d)=>`${YEAR}-${String(m).padStart(2,'0'
 
 const FULL={state:'full',kinds:['video','photo'],noticeDate:''};
 const slots=html=>[...html.matchAll(/<div class="sx-paused" data-paused( data-paused-works| data-paused-door)? data-in tabindex="-1" data-key="([^"]*)"( hidden)?>(.*?)<\/div>/gs)].map(m=>({door:m[1]===' data-paused-door',works:m[1]===' data-paused-works',key:m[2].replaceAll('&quot;','"'),hidden:!!m[3],inner:m[4]}));
-const starts=html=>[...html.matchAll(/<button type="button" class="sx-go[^"]*" data-entry="start"( data-in)?( hidden)?>/g)].map(m=>!!m[2]);
+// 12-04 하늘 입구: 1쪽 단추는 주소 칸 양식의 보내기 단추다(Enter로도 의뢰서가 열린다). 끝 쪽 단추는 그대로 button.
+const starts=html=>[...html.matchAll(/<button type="(?:button|submit)" class="sx-go[^"]*" data-entry="start"( data-in)?( hidden)?>/g)].map(m=>!!m[2]);
 
 test('첫 화면: 대기까지 차면 「광고 의뢰하기」 두 자리에 「지금은 예약이 찼어요」가 서고 단추는 숨는다 — 담당자 글 없이, 날짜를 알면 그 무렵',()=>{
   const html=entryView({paused:FULL}),[one,end]=slots(html);

@@ -5,8 +5,7 @@ import {FINISHED_FILMS,filmLine,filmNote,filmTitle} from './films-view.mjs';
 import {CASTING_BOOK_URL} from './casting-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {reduced} from './motion.mjs';
-import {sceneSet} from './request-data.mjs';
-import {hallView,mountHall,inHall} from './hall.mjs';
+import {sceneSet,START_URL_KEY,startUrlOf} from './request-data.mjs';
 
 // 첫 화면(2026-11-05): 들어오자마자 작품이 화면 전부다. 쇼릴 위에 제목, 다음 쪽은 작품 이름, 그다음 세 번 확인 · 약속 · 진행 · 사람 · 끝.
 // 글은 승인 원고(docs/마케팅/PULSE_소개글_20261103/README.md 1절 · 5절)이고 낱말을 바꾸지 않는다. 짜임의 근거는 docs/마케팅/PULSE_프론트재구성_20261104/README.md.
@@ -209,15 +208,28 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
   if(from>=0)(shown?slots[from]:starts[from])?.focus?.({preventScroll:true});
 }
 
-// 1쪽(2026-11-24, 시안 A 「캐스팅 복도」): 왼쪽 문 판에 「내 광고 방」과 다시 여는 양식(한 벌), 오른쪽에 모델 띠 복도.
-// 처음 온 사람의 「광고 의뢰하기」는 문 판 아래. 설계: docs/디자인/PULSE고객앱_다시짓기_20261124/옮기기_설계.md 「1쪽 왼쪽 판」.
-// 승인 원고의 제목(HERO_TITLE)은 끝 쪽에 그대로 있다.
-const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):t('처음이세요?');
+// 1쪽(2026-12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 하늘 무대 위 왼쪽에 제목, 그 아래 남긴 작품 「시스루」 한 편(누르면 본편),
+// 오른쪽 남색 유리 판은 젤리 홈 두 칸이다. 「새 광고 맡기기」는 제품 주소 한 줄과 「광고 의뢰하기」(주소는 의뢰서의 제품 페이지 주소 칸에 들어간다),
+// 「내 광고 방」은 다시 여는 양식이다. 받은 링크 오류가 있으면 방 칸이 열린 채 그린다. 문서 차례는 제목 → 유리 판 → 예시라 휴대폰은 그 차례로 쌓인다.
+// 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
+const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
+const DOOR_CAST=['F01','F02','M01','F04','M02'];
+// 1쪽 예시는 남긴 세 편 가운데 「시스루」 한 편이다(11-26 결정: 내린 작품은 어디에도 보이지 않는다). 누르면 2쪽과 같은 상영 창이 열린다.
+const DOOR_FILM=OWN.find(film=>film.id==='opalin-seethrough');
+const PLAY_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10z" fill="currentColor"/></svg>';
+const DOOR_CHECKS=[k('글 콘티를 먼저 보고 결제해요'),k('장면을 확정하기 전에 그만두시면 전액 돌려드려요'),k('제품과 로고는 보내 주신 파일 그대로 합성해요')];
+const CHECK_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const doorCast=()=>DOOR_CAST.map(modelCard).filter(Boolean).map(m=>`<li><img src="${esc(m.image)}" alt="" width="540" height="720" loading="lazy" decoding="async"><span>${esc(t(m.name,null,'model'))}</span></li>`).join('');
 const pages=({start,demoHref,paused=null,resume=false,entryError=null})=>[
-  {layer:'none',cls:'is-door',html:`<div class="sx-door" data-door><div class="sx-door-head"><p class="sx-kicker" data-door-kicker data-in>${esc(t('SYNK PULSE · AI 광고 제작'))}</p><h1 class="sx-display sx-door-title" data-door-title>${esc(t('내 광고 방'))}</h1><p class="sx-body sx-door-lead" data-door-lead data-in>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p></div>
-    ${inviteForm(entryError)}
-    <div class="sx-door-foot" data-in><span class="sx-small" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</span><button type="button" class="sx-go sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</div><p class="sr" role="status" data-door-say></p></div>
-    ${hallView()}`},
+  {layer:'sky',cls:'is-door',html:`<div class="sx-door-hero"><p class="sx-kicker" data-door-kicker data-in>${esc(t('SYNK PULSE · AI 광고 제작'))}</p><h1 class="sx-door-title" data-door-title>${esc(t('사진 한 장 보내면 광고가 돼요'))}</h1><p class="sx-door-sub" data-in>${esc(t('모델과 목소리, 음악까지 저희가 맡아요.'))}</p></div>
+    <div class="sx-door" data-door><div class="sx-door-tabs" role="tablist" aria-label="${esc(t('바로 가기'))}" data-door-tabs data-on="${entryError?'room':'new'}"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="${entryError?'false':'true'}" tabindex="${entryError?'-1':'0'}" data-door-tab="new">${esc(t('새 광고 맡기기'))}</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="${entryError?'true':'false'}" tabindex="${entryError?'0':'-1'}" data-door-tab="room">${esc(t('내 광고 방'))}</button></div>
+      <div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new"${entryError?' hidden':''}>
+        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><label class="sx-door-url" data-start-note${paused?' hidden':''}><span>${esc(t('제품 · 서비스 페이지 주소'))}</span><input name="url" type="text" inputmode="url" maxlength="1000" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="door-url-help" data-entry-url></label><p class="sx-small sx-door-url-help" id="door-url-help" data-start-note${paused?' hidden':''}>${esc(t('스마트스토어나 인스타그램 주소면 돼요. 없으면 비워 두셔도 돼요.'))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
+        <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>
+        <div class="sx-door-cast"><p class="sx-door-cast-head">${esc(t('광고에 나올 모델'))}</p><ol>${doorCast()}</ol><p class="sx-small">${esc(t('이름과 얼굴이 정해진 AI 모델 21명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'))}</p></div></div>
+      <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}><p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
+        ${inviteForm(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
+    ${DOOR_FILM?`<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note"><img src="${esc(DOOR_FILM.poster)}" alt="" width="1280" height="720" decoding="async"><span class="sx-door-play-tag">${PLAY_MARK}<span>${esc(t('영상 보기'))}</span><span class="sx-door-play-time">${esc(t(DOOR_FILM.full.duration))}</span></span></button><figcaption class="sx-small" id="door-film-note">${esc(t('저희가 만든 뮤직비디오 「시스루」예요. 여기 나온 모델도 광고에 쓰실 수 있어요.'))}</figcaption></figure>`:''}`},
   {layer:'reel',cls:'is-works',veil:true,html:`<header class="sx-works-head"><p class="sx-kicker" data-in>${esc(t('완성 광고'))}</p><h2 class="sx-body" data-in>${esc(t('SYNK가 끝까지 만든 작품이에요. 공모전 당선작과 AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요. 새 작품은 완성되는 대로 더해요.'))}</h2></header>
     <div class="sx-works-wrap"><ol class="sx-works">${OWN.map(workRow).join('')}</ol>${CONTEST?`<button type="button" class="sx-work is-contest" data-work="${esc(CONTEST.id)}" data-in><span class="sx-small">${esc(t('공모전 출품작'))}</span><span class="sx-work-name sx-serif">${esc(filmTitle(CONTEST))}</span><span class="sx-work-line sx-small">${esc(filmLine(CONTEST))}</span></button>`:''}</div>`},
   {layer:'none',cls:'is-check',html:`<div class="sx-check"><p class="sx-kicker" data-in>${esc(t('이렇게 만들어요'))}</p><h2 class="sx-display">${lines([k('영상 전에 세 번 확인해요')])}</h2><p class="sx-body sx-check-lead" data-in>${esc(t(CHECK_LEAD))}</p>
@@ -235,14 +247,14 @@ const pages=({start,demoHref,paused=null,resume=false,entryError=null})=>[
   {layer:'end',cls:'is-end',html:`<div class="sx-end"><p class="sx-display">${lines(HERO_TITLE)}</p><button type="button" class="sx-go is-solid is-large" data-entry="start" data-in${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused)}<p class="sx-small" data-start-note data-in${paused?' hidden':''}>${esc(t(HERO_NOTE))}</p>
     <footer class="sx-foot" data-in><p class="sx-small">${esc(t(FOOT_NOTE))}</p><a class="sx-small sx-link" href="?mode=staff">${esc(t('제작자 공간'))}</a></footer></div>`},
 ];
-const LAYERS=[{id:'reel'},{id:'none'},{id:'shard',image:`${A}shard.webp`},{id:'end',image:`${A}end.webp`}];
+const LAYERS=[{id:'sky',image:`${A}sky-opalin.webp`},{id:'reel'},{id:'none'},{id:'shard',image:`${A}shard.webp`},{id:'end',image:`${A}end.webp`}];
 const startLabel=resume=>resume?t('쓰던 의뢰서 이어 쓰기'):t('광고 의뢰하기');
 
 export function entryView({demoHref='?demo=film',entryError=null,resume=false,paused=null}={}){
   const list=pages({start:startLabel(resume),demoHref,paused:paused&&!resume?paused:null,resume,entryError});
   return `<div class="sx-home${entryError?' has-entry-error':''}">
     <div class="sx-stage" aria-hidden="true">${LAYERS.map(layer=>`<div class="sx-layer sx-layer-${layer.id}" data-layer="${layer.id}">${layer.image?`<img data-src="${layer.image}" alt="" decoding="async">`:''}${layer.id==='reel'?'<video data-reel></video>':''}</div>`).join('')}<div class="sx-shade"></div><div class="sx-veil" data-veil></div></div>
-    <header class="sx-top"><a class="sx-logo" href="./" aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="./assets/request/logo-paper.webp" alt="SYNK PULSE" width="164" height="44"></a><nav class="sx-top-nav" aria-label="${esc(t('바로 가기'))}"><button type="button" data-entry="open">${esc(t('내 프로젝트 다시 열기'))}</button>${demoOn()?`<a href="${esc(demoHref)}" data-entry-demo>${DEMO_LABEL.top}</a>`:''}${localeMenu()}</nav></header>
+    <header class="sx-top"><a class="sx-logo" href="./" aria-label="${esc(t('SYNK PULSE 처음으로'))}"><img src="./assets/request/logo-paper.webp" alt="SYNK PULSE" width="164" height="44"><img class="sx-logo-white" src="./assets/request/logo-white.webp" alt="" width="164" height="44"></a><nav class="sx-top-nav" aria-label="${esc(t('바로 가기'))}"><button type="button" data-entry="open">${esc(t('내 광고 방'))}</button>${demoOn()?`<a href="${esc(demoHref)}" data-entry-demo>${DEMO_LABEL.top}</a>`:''}${localeMenu()}</nav></header>
     <p class="sr" role="status" data-paused-say></p>
     <div class="sx-reel" tabindex="-1">${list.map((page,i)=>`<section class="sx-p ${page.cls||''}" data-i="${i}" data-layer="${page.layer}">${page.html}</section>`).join('')}</div>
     <nav class="sx-nums" aria-label="${esc(t('쪽'))}">${list.map((_,i)=>`<button type="button" data-go="${i}" aria-label="${esc(t('{n}쪽',{n:i+1}))}"><span>${i+1}</span></button>`).join('')}<i class="sx-nums-bar" aria-hidden="true"></i></nav>
@@ -258,12 +270,16 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   if(!animate)host.classList.add('no-enter');
   document.documentElement.classList.add('view-entry');
   let hold=held;
-  // 쇼릴은 1쪽(문 판)에 없다 — 처음에는 받지 않고 쇼릴 쪽(완성 광고 · 만드는 사람)에 와서 처음 틀 때 붙는다.
+  // 쇼릴은 1쪽(하늘 입구)에 없다 — 처음에는 받지 않고 쇼릴 쪽(완성 광고 · 만드는 사람)에 와서 처음 틀 때 붙는다.
   const reelApi=mountReel($('[data-reel]'),{held:true});
   const layers=new Map($$('.sx-layer').map(el=>[el.dataset.layer,el]));
   const numbers=$$('.sx-nums button'),sections=$$('.sx-p'),reel=$('.sx-reel');
-  let current=-1,screening=null,hallApi=null,arriving=null;
+  let current=-1,screening=null;
   const smooth=()=>reduced()?'auto':'smooth';
+  // 1쪽이 화면보다 길면(휴대폰 · 낮은 창) 내릴 때 칸이 위 줄 밑으로 지나간다 — 1쪽이 창보다 길고 1쪽에서 내린 동안만 위 줄에 남색 유리를 깐다(film.css .is-scrolled, 의뢰서와 같은 띠).
+  // 1쪽이 창에 꼭 맞는 넓은 화면은 깔지 않는다(2쪽으로 넘어가는 사이에 띠가 깜박였다).
+  const markScroll=()=>host.classList.toggle('is-scrolled',current===0&&reel.scrollTop>4&&sections[0].offsetHeight>reel.clientHeight+4);
+  reel.addEventListener('scroll',markScroll,{passive:true});
   // 첫 방문 무게(11-11): 뒤쪽 무대 그림(shard 449KB · end)과 「세 번 확인」 창 그림 16장(약 1MB)은 data-src로 그려 두고 가까이 왔을 때 붙인다 —
   // 지금 쪽부터 두 쪽 앞까지의 무대 그림, 지금 쪽과 다음 쪽 안의 그림. 덮개(의뢰서 · 예시) 뒤에서는 붙이지 않는다(판 6 점검 E에서
   // 의뢰서 밑 첫 화면 그림 1.4MB가 의뢰서 그림과 같이 받아졌다). 느리지 않은 연결이면 문서 load 뒤 쉴 때 남은 그림을 다 붙여 둔다
@@ -273,7 +289,7 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   const warm=i=>{if(hold||i<0)return;for(let k=i;k<=i+2&&k<list.length;k++)hydrate(layers.get(list[k].layer));hydrate(sections[i]);hydrate(sections[i+1]);};
   const warmAll=()=>{if(!hold&&!slowData())hydrate(host);};
   const later=()=>{clearTimeout(idleTimer);idleTimer=setTimeout(()=>{if(typeof requestIdleCallback==='function')requestIdleCallback(warmAll,{timeout:4000});else warmAll();},1200);};
-  if(pageLoaded())later();else{onLoad=()=>{onLoad=null;later();hallApi?.refresh();};addEventListener('load',onLoad,{once:true});}
+  if(pageLoaded())later();else{onLoad=()=>{onLoad=null;later();};addEventListener('load',onLoad,{once:true});}
   // 세 번 확인: 줄마다 오른쪽 화면이 바뀐다. 쪽에 머무는 동안 천천히 저절로 넘어가고, 손을 대면 멈춘다.
   const panes=$$('.sx-pane'),rows=$$('[data-check]');
   let checkAt=0,checkTimer=0;
@@ -293,11 +309,13 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
     $('[data-veil]').classList.toggle('is-on',!!page.veil);
     numbers.forEach((button,k)=>{button.classList.toggle('is-now',k===i);if(k===i)button.setAttribute('aria-current','true');else button.removeAttribute('aria-current');});
     $('.sx-nums-bar').style.setProperty('--x',String(i));
-    host.dataset.page=String(i);
+    // 쪽 번호는 1쪽에서만 유리 알약이고 넓은 화면에서는 자리도 왼쪽 끝이다. 1쪽을 드나들 때 한 번에 건너뛰어 보이지 않게 새 자리에서 살며시 나타난다(처음 켤 때는 하지 않는다).
+    const was=host.dataset.page;
+    if(was&&(was==='0')!==(i===0)&&!reduced())$('.sx-nums').animate?.([{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});
+    host.dataset.page=String(i);markScroll();
     host.classList.toggle('on-paper',page.cls==='is-paper');
     host.classList.toggle('on-maker',page.cls==='is-maker');
     host.classList.toggle('on-end',page.cls==='is-end');
-    hallApi?.refresh();
   }
   // 화면 가운데 줄에 걸린 쪽을 켠다. 창보다 긴 쪽도 놓치지 않는다.
   const observer=typeof IntersectionObserver==='function'?new IntersectionObserver(entries=>{for(const entry of entries)if(entry.isIntersecting){entry.target.classList.add('is-in');activate(Number(entry.target.dataset.i));}},{root:reel,rootMargin:'-50% 0px -50% 0px',threshold:0}):null;
@@ -334,17 +352,24 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   // 작품 이름에 손을 올리면 뒤 화면이 그 작품으로.
   $$('.sx-work').forEach(button=>{const on=()=>{host.classList.add('has-work');$$('.sx-work').forEach(item=>item.classList.toggle('is-on',item===button));reelApi.focus(button.dataset.work,{ask:true});};button.addEventListener('pointerenter',on);button.addEventListener('focus',on);});
   $('.sx-works-wrap')?.addEventListener('pointerleave',()=>{clearWork();reelApi.focus(null);});
-  const watch=film=>{reelApi.pause();screening=openScreening(film,{onClose:()=>{screening=null;if(list[current]?.layer==='reel'&&!hold)reelApi.play();hallApi?.refresh();}});hallApi?.refresh();};
-  // 다시 열기 칸(1쪽 문 판): 메일 양식이 먼저고, 받은 링크 칸은 「담당자에게 받은 링크로 열기」를 누르거나 메일로 열기가 꺼졌거나 오류가 있을 때 펼친다.
-  // 머리의 「내 프로젝트 다시 열기」와 메일의 ?open=mail은 1쪽으로 올라가 보이는 첫 칸에 초점을 둔다.
+  const watch=film=>{reelApi.pause();screening=openScreening(film,{onClose:()=>{screening=null;if(list[current]?.layer==='reel'&&!hold)reelApi.play();}});};
+  // 다시 열기 칸(1쪽 유리 판의 「내 광고 방」): 메일 양식이 먼저고, 받은 링크 칸은 「담당자에게 받은 링크로 열기」를 누르거나 메일로 열기가 꺼졌거나 오류가 있을 때 펼친다.
+  // 머리의 「내 광고 방」과 메일의 ?open=mail은 1쪽으로 올라가 보이는 첫 칸에 초점을 둔다.
   const invite=$('[data-entry-invite]'),linkForm=$('form[data-form="invite"]'),linkButton=$('[data-door-link]');
+  // 1쪽 유리 판의 두 칸(12-04 하늘): 고른 칸만 흰 젤리 알약이다. 좌우 화살표 · Home · End로 옮겨 간다.
+  const doorTabs=$$('[data-door-tab]'),doorPanels=$$('[data-door-panel]'),doorTabBox=$('[data-door-tabs]');
+  const showTab=(id,{focus=false}={})=>{doorTabs.forEach(tab=>{const on=tab.dataset.doorTab===id;tab.setAttribute('aria-selected',on?'true':'false');tab.tabIndex=on?0:-1;if(on&&focus)tab.focus();});doorPanels.forEach(panel=>{panel.hidden=panel.dataset.doorPanel!==id;});doorTabBox?.setAttribute('data-on',id);};
+  doorTabs.forEach((tab,at)=>{tab.addEventListener('click',()=>showTab(tab.dataset.doorTab));tab.addEventListener('keydown',event=>{const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];if(to===undefined)return;event.preventDefault();showTab(doorTabs[(to+doorTabs.length)%doorTabs.length].dataset.doorTab,{focus:true});});});
+  // 제품 주소 한 줄: 「광고 의뢰하기」(또는 칸에서 Enter)를 누르면 다듬은 주소를 이 탭에만 남기고 의뢰서를 연다. 빈칸이면 남은 주소도 지운다.
+  const handUrl=()=>{const url=startUrlOf($('[data-entry-url]')?.value);try{if(url)sessionStorage.setItem(START_URL_KEY,url);else sessionStorage.removeItem(START_URL_KEY);}catch{}};
+  $('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();if($('.sx-door-start')?.hidden)return;handUrl();onStart?.();});
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};
-  const goDoor=()=>{sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
+  const goDoor=()=>{showTab('room');sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
   host.addEventListener('click',event=>{
     if(onDemo&&event.target.closest('[data-entry-demo]')){event.preventDefault();onDemo();return;}
     const work=event.target.closest('[data-work]');if(work){watch(filmOf(work.dataset.work));return;}
     const what=event.target.closest('[data-entry]')?.dataset.entry;
-    if(what==='start'){onStart?.();return;}
+    if(what==='start'){if(event.target.closest('[data-entry-start]'))return;handUrl();onStart?.();return;}
     if(what==='models'){onModels?.();return;}
     if(what==='works'){sections[1]?.scrollIntoView({behavior:smooth()});return;}
     if(what==='wait'){const end=$('.sx-end');(end?.closest('.sx-p')||end)?.scrollIntoView({behavior:smooth()});$('.sx-end form[data-form="waitlist"] input[name="email"]')?.focus({preventScroll:true});return;}
@@ -354,15 +379,6 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   // 링크 칸에서 Esc는 칸을 접는다(메일 양식이 있을 때만 — 꺼졌으면 링크 칸이 유일한 길이다).
   linkForm.addEventListener('keydown',event=>{if(event.key!=='Escape'||$('[data-entry-mail]')?.hidden)return;showLink(false);linkButton.focus();});
   if(onInvite)$('[data-entry-invite]').addEventListener('submit',event=>{if(event.target.dataset.form!=='invite')return;event.preventDefault();onInvite(event.target.invite.value);});
-  // 12-03 휴대폰 첫 화면: 「처음이세요? 광고 의뢰하기」 줄은 휴대폰에서 문 판 맨 위에 보인다(film.css order:-1). 문서에서도 그 자리(문 판 머리 앞)로 옮겨
-  // 키보드와 화면 낭독기가 보이는 차례대로 닿게 하고, 넓은 화면에서는 원래 자리(다시 여는 양식 아래)로 되돌린다. 옮기는 동안 잡혀 있던 초점은 그대로 둔다(12-03 화면 검수 F2).
-  const doorBox=$('[data-door]'),doorFoot=doorBox?.querySelector('.sx-door-foot'),narrowDoor=typeof matchMedia==='function'?matchMedia('(max-width:820px),(max-aspect-ratio:1/1)'):null;
-  const placeFoot=()=>{const anchor=narrowDoor?.matches?doorBox?.querySelector('.sx-door-head'):doorBox?.querySelector('[data-door-say]');if(!doorFoot||!anchor||doorFoot.nextElementSibling===anchor)return;
-    const held=typeof document==='object'&&doorFoot.contains(document.activeElement)?document.activeElement:null;anchor.before(doorFoot);held?.focus?.({preventScroll:true});};
-  placeFoot();narrowDoor?.addEventListener?.('change',placeFoot);
-  // 복도(1쪽 오른쪽): 광고 띠를 누르면 소리와 함께 상영한다. 1쪽 밖 · 덮개 아래 · 움직임 줄이기 · 데이터 절약 · 문서 load 전에는 그림만.
-  const quiet=()=>hold||current!==0||!!screening;
-  hallApi=mountHall(sections[0],{onFilm:id=>{const film=filmOf(id);if(film)watch(film);},quiet,still:()=>quiet()||reduced()||slowData()||!pageLoaded()});
   activate(0);sections[0].classList.add('is-in');
   // 접수 상태(운영 조각 3): 앱이 이어 쓰기 · 접수 상태를 읽은 뒤 update로 알려 준다.
   // 처음 그려진 안내의 열쇠에서 시작한다 — 쉬는 채로 그려진 화면에 같은 안내가 다시 오면 다시 쓰지 않는다.
@@ -373,35 +389,21 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
     openInvite(){goDoor();},
     // 메일로 열기 확인이 끝났을 때(app.mjs applyMailOpen). 꺼졌으면 메일 양식을 숨기고 링크 칸을 편다.
     mail(available){const box=$('[data-entry-mail]');if(!box)return;box.removeAttribute('data-checking');box.hidden=!available;linkButton.hidden=!available;if(!available){showLink(true);const lead=$('[data-door-lead]');if(lead)lead.textContent=t('담당자에게 받은 링크를 붙여 넣으면 열려요.');}},
-    // 들어가는 순간(설계 「들어가는 순간」): 복도가 그 프로젝트의 모델에게 멈추고 나머지가 접힌다. 최대 1.8초, 떼어지면 · 숨은 탭 · 움직임 줄이기면 바로 끝난다.
-    arrive(id,{title=''}={}){
-      return new Promise(resolve=>{
-        let timer=0;const done=()=>{clearTimeout(timer);if(arriving===done)arriving=null;resolve();};
-        if(gone||!hallApi||!inHall(id)||reduced()||document.hidden){done();return;}
-        arriving?.();arriving=done;timer=setTimeout(done,1800);
-        // 휴대폰 1쪽은 화면보다 길어 입력 칸 쪽으로 내려가 있다 — 쪽과 상관없이 1쪽 맨 위로 올리고 입력 초점을 뗀다(모델 얼굴이 화면 위로 잘리지 않게).
-        if(host.contains(document.activeElement))document.activeElement.blur?.();
-        sections[0].scrollIntoView({behavior:'auto',block:'start'});
-        const door=$('[data-door]');door?.classList.add('is-arriving');
-        const kicker=$('[data-door-kicker]'),head=$('[data-door-title]'),say=$('[data-door-say]');
-        if(kicker)kicker.textContent=t('열렸어요');if(head&&title)head.textContent=title;if(say)say.textContent=title?t('열렸어요. {title}',{title}):t('열렸어요');
-        hallApi.focus(id);
-        setTimeout(done,1500);
-      });
-    },
+    // 들어가는 순간(11-24 복도)은 12-04 하늘 1쪽에서 복도와 함께 걷었다. 앱은 기다리지 않고 바로 방을 그린다.
+    arrive(){return Promise.resolve();},
     // 「내 모델」 입구(PULSE 인물 판 4): 넓은 화면 머리(다시 열기 옆)와 휴대폰 1쪽(다시 열기 아래)에 한 번만 붙인다.
     showModels(){
       if($('[data-entry="models"]'))return;
       const top=document.createElement('button');top.type='button';top.dataset.entry='models';top.textContent=t('내 모델');
       $('.sx-top-nav [data-entry="open"]')?.after(top);
-      // 휴대폰(머리 단추가 숨는 폭)은 문 판의 링크 칸 뒤 — 「담당자에게 받은 링크로 열기」와 그 칸 사이를 가르지 않는다.
+      // 휴대폰(머리 단추가 숨는 폭)은 유리 판 「내 광고 방」 칸의 링크 칸 뒤 — 「담당자에게 받은 링크로 열기」와 그 칸 사이를 가르지 않는다.
       const phone=document.createElement('button');phone.type='button';phone.className='sx-door-link sx-small sx-models-m';phone.dataset.entry='models';phone.textContent=t('내 모델');
       linkForm.after(phone);
     },
     // 받은 링크 오류 · 이어 쓰기는 쇼릴을 끊지 않고 글만 바꾼다.
     // 예시 · 의뢰서 덮개가 열리고 닫힐 때(app.mjs overlayState).
-    pause(){hold=true;reelApi.suspend();hallApi?.refresh();},
-    resume(){hold=false;warm(current);later();if(list[current]?.layer==='reel'&&!screening)reelApi.play();hallApi?.refresh();},
+    pause(){hold=true;reelApi.suspend();},
+    resume(){hold=false;warm(current);later();if(list[current]?.layer==='reel'&&!screening)reelApi.play();},
     update({resume,entryError,busy,paused}={}){
       if(resume!==undefined||paused!==undefined){if(resume!==undefined)intake.resume=!!resume;if(paused!==undefined)intake.paused=paused||null;syncStart();}
       if(busy!==undefined){const send=$('[data-form="invite"] button[type=submit]');if(send){send.disabled=!!busy;send.querySelector('span').textContent=busy?t('확인하고 있어요'):t('열기',null,'open');}}
@@ -409,15 +411,15 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
       if(entryError!==undefined){
         host.classList.toggle('has-entry-error',!!entryError);
         const form=$('[data-entry-invite]');form.querySelector('.sx-invite-alert')?.remove();
-        if(entryError){const box=document.createElement('div');box.className='sx-invite-alert';box.setAttribute('role','alert');const title=document.createElement('strong');title.textContent=entryError.title;const text=document.createElement('p');text.textContent=entryError.text;box.append(title,text);form.prepend(box);showLink(true);}
+        if(entryError){const box=document.createElement('div');box.className='sx-invite-alert';box.setAttribute('role','alert');const title=document.createElement('strong');title.textContent=entryError.title;const text=document.createElement('p');text.textContent=entryError.text;box.append(title,text);form.prepend(box);showLink(true);showTab('room');}
       }
     },
     unmount(){
       document.documentElement.classList.remove('view-entry');
       gone=true;clearTimeout(idleTimer);if(onLoad)removeEventListener('load',onLoad);
-      observer?.disconnect();clearInterval(checkTimer);clearTimeout(wheelIdle);
-      removeEventListener('keydown',onKey);narrowDoor?.removeEventListener?.('change',placeFoot);
-      screening?.close();reelApi.stop();hallApi?.stop();arriving?.();
+      observer?.disconnect();clearInterval(checkTimer);clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
+      removeEventListener('keydown',onKey);
+      screening?.close();reelApi.stop();
     },
   };
 }

@@ -42,6 +42,8 @@ export async function publicBackend({personaPick=null}={}){
     hasDraft:!!draft&&(draft.status!=='draft'||resumableDraft(draft)),
     // 인물 사진은 초안 길로만 받는다(접수 뒤에는 고객 방의 인물 카드에서).
     personaPhotos:true,personaFlags:()=>personaFlagsOf(features),personaPick,
+    // 첫 화면에 적은 제품 주소(12-04 하늘 1쪽)는 이 공개 의뢰서만 받는다(request-flow의 startUrl). 고객 방 자료 길 · 예시는 받지 않는다.
+    startUrl:true,
     save(values,step){return again(async()=>{const current=await ensure(),result=await send('/pulse/api/request/save',{csrf:current.csrf,body:{answers:answersForServer(values),step}});draft={...result.draft,csrf:current.csrf};});},
     upload(slot,file,onProgress){return again(async()=>{const current=await ensure(),result=await uploadWithProgress('/pulse/api/request/media',file,{csrf:current.csrf,slot,onProgress});return {...result.file,preview:draftPreview(result.file)};});},
     // 지우려던 파일이 초안과 함께 이미 사라졌으면 더 할 일이 없다.

@@ -194,7 +194,12 @@ export const MODEL_PICKS=Object.freeze({
   place:['F05','F07','M05','F06'],
   brand:['F03','M01','F06','M02'],
 });
-// 세 막(2026-11-26, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/의뢰서_설계.md 「F판」): 고르기(노란 바탕 · 솔리오) → 적기(흰 문 · 작품 장면) → 보내기(하늘).
+// 첫 화면의 제품 주소 한 줄(12-04 하늘 1쪽): 의뢰서를 열 때까지 이 탭에만 두고, 의뢰서가 비어 있는 「제품 · 서비스 페이지 주소」 칸에 넣는다.
+// http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
+// 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
+export const START_URL_KEY='pulse-start-url';
+export const startUrlOf=value=>{const text=String(value||'').trim();if(!text||text.length>1000||/\s/.test(text))return '';const raw=/^https?:\/\//i.test(text)?text:/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(text)?`https://${text}`:'';if(!raw||raw.length>1000)return '';try{const url=new URL(raw);return /^https?:$/.test(url.protocol)&&url.hostname.includes('.')&&!url.username&&!url.password?raw:'';}catch{return '';}};
+// 세 마디(2026-11-26, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/의뢰서_설계.md 「F판」): 고르기 → 적기 → 보내기. 12-04부터 세 마디 모두 하늘 한 벌이다(하늘_짓기.md).
 // 모델 단계는 내 모델 · 맞춤 인물로 들어온 의뢰서만 보인다(11-25 결정 「의뢰서에서 모델 질문을 뺀다」 — request-flow가 거른다).
 export const STEPS=Object.freeze([
   {id:'what',part:k('고르기'),act:1},{id:'where',part:k('고르기'),act:1},
