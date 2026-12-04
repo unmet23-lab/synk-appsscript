@@ -98,6 +98,41 @@ export function createContestsView(host, send, doc = host.ownerDocument) {
     }
     return sec;
   }
+  /* 추천 공고 출처 꾸러미 세 단: 금빛 번호와 영역, 이름, 한 줄 설명, 들어 있는 출처, 꾸러미째 넣는 단추 */
+  function packs(sc) {
+    const set = sc.settings;
+    if (!set.presets.length) return null;
+    const sec = el('section', 'ct-packs'); sec.setAttribute('aria-label', '추천 공고 출처');
+    sec.append(el('h3', 'fx-h', '추천 공고 출처'));
+    const grid = el('div', 'ct-packgrid');
+    for (const [i, p] of set.presets.entries()) {
+      const card = el('article', 'ct-pack'), head = el('div', 'ct-packh'), mark = el('span', 'ct-packmark');
+      mark.append(num(String(i + 1).padStart(2, '0')));
+      if (p.field) mark.append(el('span', '', p.field));
+      head.append(mark, num(`${p.addedCount} / ${p.total}`, 'ct-packn'));
+      const ul = el('ul', 'ct-packlist');
+      for (const s of p.sources) {
+        const li = el('li'); li.append(el('span', 'ct-srcname', s.label));
+        if (s.added) li.append(el('span', 'ct-added', '담김'));
+        else { const b = btn('+ 넣기', 'ct-pack-one', s.key, 'ct-one', !!sc.busy); b.setAttribute('aria-label', s.label + ' 넣기'); li.append(b); }
+        ul.append(li);
+      }
+      const b = btn(p.full ? '모두 들어 있음' : '이 꾸러미 넣기', 'ct-pack', p.id, 'oss-ghost ct-packgo', p.full || !!sc.busy);
+      b.setAttribute('aria-label', p.name + (p.full ? ' 모두 들어 있음' : ' 이 꾸러미 넣기'));
+      card.append(head, el('h4', 'ct-packname', p.name), el('p', 'ct-packdesc', p.description), ul, b);
+      grid.append(card);
+    }
+    sec.append(grid);
+    return sec;
+  }
+  /* 아직 결과가 없을 때의 주 행동. 출처와 사업 요약이 갖춰지면 켜진다 */
+  function goRow(sc) {
+    if (!sc.settings.go) return null;
+    const r = el('div', 'oss-row ct-go');
+    r.append(btn('공모전 찾아보기', 'ct-scan', '', 'oss-pill', !!sc.busy || !sc.canScan));
+    if (!sc.canScan) r.append(el('p', 'oss-note', sc.settings.needBoth ? '공고 출처를 넣고 아래 우리 사업 요약을 저장하면 찾아볼 수 있습니다.' : sc.settings.needAbout ? '아래 우리 사업 요약을 저장하면 찾아볼 수 있습니다.' : '공고 출처를 하나 이상 넣으면 찾아볼 수 있습니다.'));
+    return r;
+  }
   function settings(sc) {
     const set = sc.settings, out = el('div', 'ct-settings');
     const src = el('section', 'fx-panel');
@@ -111,9 +146,8 @@ export function createContestsView(host, send, doc = host.ownerDocument) {
     const form = el('div', 'ct-form');
     const u = el('input', 'fx-in'); u.type = 'url'; u.dataset.fxF = 'ct-url'; u.placeholder = 'https://'; u.maxLength = 2048; u.setAttribute('aria-label', '공고 출처 주소');
     const n = el('input', 'fx-in'); n.type = 'text'; n.dataset.fxF = 'ct-label'; n.placeholder = '출처 이름(비워도 됩니다)'; n.maxLength = 80; n.setAttribute('aria-label', '출처 이름');
-    const first = set.first && !set.sources.length;
-    form.append(u, n, btn(first ? '공고 출처 추가하기' : '출처 넣기', 'ct-source-add', '', first ? 'oss-pill' : 'oss-ghost', !!sc.busy));
-    src.append(ul, form, el('p', 'oss-note', '공공 지원사업 공고 목록이나 공모전 소식 피드처럼 로그인 없이 열리는 https 주소를 넣어 주세요. 열 곳까지입니다.'));
+    form.append(u, n, btn('출처 넣기', 'ct-source-add', '', 'oss-ghost', !!sc.busy));
+    src.append(ul, el('h4', 'ct-h ct-direct', '직접 주소 넣기'), form, el('p', 'oss-note', '공공 지원사업 공고 목록이나 공모전 소식 피드처럼 로그인 없이 열리는 https 주소를 넣어 주세요. 열 곳까지입니다.'));
     const about = el('section', 'fx-panel');
     about.append(el('h3', 'fx-h', '우리 사업 요약'));
     about.append(el('p', 'oss-note', set.fromPlan ? '사업계획서에서 읽은 내용으로 채웠습니다. 직접 고쳐 쓰면 그 글이 먼저입니다.' : '사업계획서를 넣으면 저절로 채워집니다. 지금은 직접 적어 주세요.'));
@@ -155,7 +189,7 @@ export function createContestsView(host, send, doc = host.ownerDocument) {
     const parts = [header(sc), say(sc.say)];
     if (sc.stage === 'loading' || sc.stage === 'error') return [...parts, liveSpot()];
     parts.push(levels(sc));
-    if (sc.settingsOpen && sc.settings) return [...parts, liveSpot(), settings(sc)];
+    if (sc.settingsOpen && sc.settings) return [...parts, liveSpot(), goRow(sc), packs(sc), settings(sc)];
     const recent = sc.recentFail ? el('p', 'fx-wait ct-recent', sc.recentFail) : null;
     return [...parts, liveSpot(), recent, body(sc)];
   }

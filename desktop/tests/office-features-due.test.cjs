@@ -1,7 +1,7 @@
 'use strict';
 const test=require('node:test');
 const assert=require('node:assert/strict');
-const {lastSlot,defaultQuota,readQuota,decideWeekly,createFeatureClock}=require('../src/office-features-due.cjs');
+const {lastSlot,scheduleOf,defaultQuota,readQuota,decideWeekly,createFeatureClock}=require('../src/office-features-due.cjs');
 const day=86400_000, minute=60_000, slot=+new Date(2026,10,30,9);
 const list={weekly:{on:true,day:1,hour:9,since:slot-28*day},rivals:[{pages:[{}]}]};
 const quota={weekly:{left:20,reset:slot+day},session:{left:20,reset:slot+5*3600_000}};
@@ -91,4 +91,58 @@ test('구독 남은 양 조회가 던지거나 비면 「모름」으로 답하�
   }
   assert.deepEqual(await readQuota(()=>quota,'claude',slot),quota);
   assert.equal(choose({quota:await readQuota(()=>{throw busy();},'claude',slot)}).weekly.reason,'UNKNOWN');
+});
+
+test('3일 · 커스텀 주기는 정한 날부터 달력 날짜로 세고, 7일은 요일을 그대로 쓴다',()=>{
+  const since=+new Date(2026,11,4,8), at=(d,h=9,m=0)=>+new Date(2026,11,d,h,m);
+  const three={on:true,intervalDays:3,hour:9,since};
+  assert.equal(lastSlot(three,at(4,8,59)),null);
+  for(const [now,want] of [[at(4),at(4)],[at(6,23),at(4)],[at(7,8,59),at(4)],[at(7),at(7)],[at(20),at(19)]])assert.equal(lastSlot(three,now),want);
+  // 정한 시각이 이미 지났으면 첫 자리는 다음 주기다
+  const late={...three,since:at(4,10)};
+  assert.equal(lastSlot(late,at(7,8,59)),null);assert.equal(lastSlot(late,at(7)),at(7));
+  assert.equal(lastSlot({...three,intervalDays:1},at(9)),at(9));
+  assert.equal(lastSlot({...three,intervalDays:30},at(31)),at(4));
+  assert.equal(lastSlot({...three,on:false},at(9)),null);
+  assert.equal(lastSlot(three,since-day),null,'시계를 되돌린 경우');
+  assert.equal(lastSlot({...list.weekly,intervalDays:7},slot+2*day),slot);
+  assert.equal(lastSlot({...list.weekly,intervalDays:31},slot+2*day),slot,'범위 밖은 요일 계산');
+  const l={...list,schedule:three};
+  assert.deepEqual(choose({list:l,now:at(7,9,1)}),{enqueue:true,slot:at(7),tries:1});
+  assert.equal(choose({list:{...l,schedule:{...three,on:false}},now:at(7,9,1)}),null,'주기가 있으면 주기를 따른다');
+  assert.equal(choose({list:{...list,schedule:{on:true,intervalDays:7,hour:9,since:list.weekly.since}}}).slot,slot,'7일 주기의 요일은 weekly에서 온다');
+});
+test('3일 주기는 서머타임 전환을 지나도 같은 시각을 지킨다',()=>{
+  const script=`const {lastSlot}=require(process.argv[1]);
+    const s={on:true,intervalDays:3,hour:9,since:Date.parse('2026-03-06T13:00:00Z')};
+    console.log(JSON.stringify(['2026-03-09T12:59:00Z','2026-03-09T13:00:00Z'].map(t=>new Date(lastSlot(s,Date.parse(t))).toISOString())));`;
+  const out=require('node:child_process').execFileSync(process.execPath,['-e',script,require.resolve('../src/office-features-due.cjs')],
+    {env:{...process.env,TZ:'America/New_York'},encoding:'utf8',windowsHide:true});
+  assert.deepEqual(JSON.parse(out),['2026-03-06T14:00:00.000Z','2026-03-09T13:00:00.000Z']);
+});
+
+test('REM-B1 P1-6: 요일을 정한 매주와 설정일부터 세는 7일 반복을 나눈다',()=>{
+  const at=(d,h=9)=>+new Date(2026,11,d,h); // 12월 4일은 금요일
+  const since=at(4,8), weekly={on:true,day:1,hour:9,since};
+  const l={...list,weekly,schedule:{on:true,intervalDays:7,hour:9,since,mode:'interval'}};
+  assert.equal(scheduleOf(l).day,null);
+  assert.equal(lastSlot(scheduleOf(l),at(4,8)),null);
+  assert.equal(lastSlot(scheduleOf(l),at(4)),at(4));
+  assert.equal(lastSlot(scheduleOf(l),at(7)),at(4));
+  assert.equal(lastSlot(scheduleOf(l),at(11)),at(11));
+  const old={...l,schedule:{on:true,intervalDays:7,hour:9,since}};
+  assert.equal(lastSlot(scheduleOf(old),at(4)),null);
+  assert.equal(lastSlot(scheduleOf(old),at(7)),at(7),'앞선 판의 매주 저장본');
+  assert.equal(lastSlot({on:true,intervalDays:7,day:null,hour:9,since},at(4)),at(4));
+});
+test('REM-B1 P1-7: 기록을 지운 시각은 지난 자리만 건너뛰고 반복의 첫날을 옮기지 않는다',()=>{
+  const at=(d,h=9)=>+new Date(2026,11,d,h), since=at(1,8);
+  const l={...list,weekly:{on:true,day:1,hour:9,since},schedule:{on:true,intervalDays:3,hour:9,since},clearedThrough:at(5,10)};
+  const s=scheduleOf(l);
+  assert.deepEqual([s.since,s.clearedThrough],[since,at(5,10)]);
+  assert.equal(lastSlot(s,at(5,11)),null);
+  assert.equal(lastSlot(s,at(7,8)),null);
+  assert.equal(lastSlot(s,at(7)),at(7));
+  assert.equal(lastSlot(s,at(10)),at(10));
+  assert.equal(scheduleOf({...l,clearedThrough:undefined,weekly:{...l.weekly,since:at(4)+1}}).since,since,'앞선 판이 옮긴 weekly.since');
 });

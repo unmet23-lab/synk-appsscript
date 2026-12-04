@@ -195,6 +195,39 @@ export const CMP_CODE_SAY = Object.freeze({
   NOT_AVAILABLE: '이 판에서는 쓸 수 없습니다.', VALUE: '적은 값을 확인해 주세요.', BROKEN: '목록 파일을 읽지 못했습니다.',
   DRAFT_STALE: '그사이 사업계획서나 목록이 바뀌었습니다. 새로 찾은 경쟁사를 다시 확인해 주세요.',
 });
+/* 조사 깊이 1 · 2 · 3단계(본체 LEVELS와 같은 이름). use는 AI 한도를 얼마나 쓰는지 한마디다 */
+export const CMP_LEVELS = Object.freeze([
+  Object.freeze({ level: 1, name: '빠른 확인', description: '가벼운 모델로 가격과 공지 변동을 빠르게 훑습니다.', use: 'AI 한도를 가장 아껴 씁니다.' }),
+  Object.freeze({ level: 2, name: '표준 비교', description: '부서의 기본 모델로 가격, 배송 조건, 새 글을 비교합니다.', use: 'AI 한도를 균형 있게 씁니다.' }),
+  Object.freeze({ level: 3, name: '심층 분석', description: '가장 깊은 모델로 변동을 꼼꼼히 읽고, 대응을 부탁할 때 전략의 근거까지 정리하게 합니다.', use: 'AI 한도를 가장 넉넉히 씁니다.' }),
+]);
+export function cmpLevels(snap) {
+  const given = Array.isArray(snap?.levels) ? snap.levels : [];
+  return CMP_LEVELS.map(l => {
+    const g = given.find(x => x?.level === l.level), name = typeof g?.name === 'string' && g.name ? g.name : l.name;
+    return { level: l.level, label: `${l.level}단계 ${name}`, desc: `${typeof g?.description === 'string' && g.description ? g.description : l.description} ${l.use}` };
+  });
+}
+/* 자동 확인 주기. 새 판은 schedule을, 옛 판은 weekly만 준다 */
+export function cmpSchedule(snap) {
+  const w = { on: false, day: 1, hour: 9, ...(snap?.list?.weekly || {}) }, s = snap?.schedule;
+  const ok = s && typeof s === 'object' && Number.isInteger(s.intervalDays) && s.intervalDays >= 1 && s.intervalDays <= 30;
+  return { on: ok ? s.on === true : w.on === true, intervalDays: ok ? s.intervalDays : 7, hour: ok && Number.isInteger(s.hour) ? s.hour : w.hour, day: w.day };
+}
+export const cmpCycleOf = days => (days === 3 ? 'three' : days === 1 ? 'daily' : days === 7 ? 'weekly' : 'custom');
+const clock = h => String(h).padStart(2, '0') + ':00';
+export function cmpWhen({ intervalDays, hour, day }) {
+  return (intervalDays === 7 ? `매주 ${days[day] || '월요일'}` : intervalDays === 1 ? '매일' : `${intervalDays}일마다`) + ' ' + clock(hour);
+}
+/* 매주가 아닌 주기에서는 본체 문구의 「매주」 · 요일을 지금 주기로 바꿔 말한다 */
+function cmpCycleSay(view, say) {
+  const s = cmpSchedule(view), now = stage(view);
+  if (s.intervalDays === 7) return say;
+  if (now === 'first') return [say[0], s.on ? `${cmpWhen(s)}에 읽고 바뀐 것만 알려 드립니다.` : '자동 확인을 켜면 다음부터 바뀐 것만 알려 드립니다.'];
+  if (now === 'same') return [say[0], s.on ? `자동 확인은 ${cmpWhen(s)}입니다.` : '자동 확인은 꺼져 있습니다.'];
+  if (now === 'start') return [say[0], '값, 배송 조건, 새 글 제목을 다시 읽고 바뀐 것만 알려 드립니다.'];
+  return say.map(t => t.replace(/이번 주 읽기/g, '이번 읽기').replace(/이번 주에는/g, '이번에는'));
+}
 /* 첫 읽기 요약(B2-P2-4): 읽지 못한 가게를 읽은 것으로 세지 않는다. 페이지가 있는 가게마다 하나라도 읽었으면 적어 둔 것으로 친다 */
 export function cmpFirstSummary(view) {
   const list = view?.list || {}, pages = Array.isArray(view?.read?.pages) ? view.read.pages : [];
@@ -204,7 +237,7 @@ export function cmpFirstSummary(view) {
 }
 /* 화면 제목. 본체 문구(headline)를 쓰되, 첫 읽기는 읽은 가게와 확인하지 못한 가게를 나누어 말한다 */
 export function cmpHeadline(view) {
-  const say = headline(view);
+  const say = cmpCycleSay(view, headline(view));
   if (stage(view) !== 'first') return say;
   const { total, ok, miss } = cmpFirstSummary(view);
   if (!miss || !total) return say;

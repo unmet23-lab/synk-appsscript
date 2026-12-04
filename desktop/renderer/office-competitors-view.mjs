@@ -18,6 +18,14 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
     ];
     return top('cmp-close', '조사관', '경쟁사', right);
   }
+  /* 조사 깊이: 한 번 누르면 바로 바뀌고 그 단계의 설명 한 줄이 따라온다 */
+  function levels(sc) {
+    const box = el('div', 'cmp-levels');
+    box.append(jelly('조사 깊이', sc.levels.map(l => [l.label, String(l.level), null, !!sc.busy || sc.running]), String(sc.level), 'cmp-level'));
+    const d = el('p', 'cmp-ldesc', sc.levelDesc); d.setAttribute('aria-live', 'polite');
+    box.append(d);
+    return box;
+  }
   function list(sc) {
     const nav = el('nav', 'oss-list'); nav.setAttribute('aria-label', sc.tab === 'all' ? '전체 가게' : '바뀐 것');
     // 옮기기 글쇠 안내는 목록 바로 위 머리말에 붙여 둔다. 오른쪽 끝에 떠 있지 않는다
@@ -123,22 +131,23 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
     for (const [label, v] of set.owners) { const o = el('option', '', label); o.value = v; sel.append(o); }
     form.append(u, sel, n, btn('주소 넣기', 'cmp-add', '', 'oss-ghost', !!sc.busy));
     add.append(form, el('p', 'oss-note', '상품 하나의 페이지, 배송 안내, 공지 목록 주소를 넣어 주세요. 경쟁 가게는 다섯 곳까지입니다.'));
-    // 자동 확인 주기와 조사 깊이
+    // 자동 확인: 켜고 끄기, 간격, 시각
     const cyc = el('section', 'fx-panel');
     cyc.append(el('h3', 'fx-h', '자동 확인'));
-    cyc.append(jelly('켜고 끄기', [['켜짐', 'on'], ['꺼짐', 'off']], set.weekly.on ? 'on' : 'off', set.weekly.on ? 'cmp-weekly-off' : 'cmp-weekly-on'));
-    cyc.append(jelly('주기', [['매주', 'weekly'], ['3일마다', 'three', null, true], ['직접 지정', 'custom']], set.cycle, 'cmp-cycle'));
+    cyc.append(jelly('켜고 끄기', [['켜짐', 'on', null, !!sc.busy], ['꺼짐', 'off', null, !!sc.busy]], set.weekly.on ? 'on' : 'off', 'cmp-schedule-set'));
+    cyc.append(jelly('간격', [['3일마다 (추천)', 'three'], ['매일', 'daily'], ['매주', 'weekly'], ['직접 입력', 'custom']], set.cycle, 'cmp-cycle'));
+    if (set.cycle === 'weekly') cyc.append(jelly('요일', set.days.map((d, i) => [d, i]), set.weekly.day, 'cmp-day'));
+    const row = el('div', 'oss-row cmp-cycrow');
     if (set.cycle === 'custom') {
-      cyc.append(jelly('요일', set.days.map((d, i) => [d, i]), set.weekly.day, 'cmp-day'));
-      const hr = el('select', 'fx-in fx-num'); hr.dataset.fxF = 'cmp-hour'; hr.setAttribute('aria-label', '시각');
-      for (let h = 0; h < 24; h++) { const o = el('option', '', String(h).padStart(2, '0') + ':00'); o.value = String(h); if (h === set.weekly.hour) o.selected = true; hr.append(o); }
-      const row = el('div', 'oss-row'); row.append(hr, btn('이 때로 저장', 'cmp-weekly-save', '', 'oss-ghost', !!sc.busy));
-      cyc.append(row);
-    } else cyc.append(el('p', 'oss-note', set.weekly.on ? set.when + '에 읽습니다.' : '꺼져 있습니다. 켜면 ' + set.when + '에 읽습니다.'));
-    cyc.append(el('p', 'oss-note', '「3일마다」는 곧 열립니다.'));
-    cyc.append(el('h3', 'fx-h', '조사 깊이'));
-    cyc.append(jelly('조사 깊이', [['1단계 가볍게', '1'], ['2단계 꼼꼼히', '2', null, true], ['3단계 심층', '3', null, true]], '1', 'cmp-depth'));
-    cyc.append(el('p', 'oss-note', '지금은 값, 배송 조건, 새 글 제목을 가볍게 읽습니다. 꼼꼼히와 심층 단계는 곧 열립니다.'));
+      const w = el('label', 'cmp-days'), n = el('input', 'fx-in fx-num');
+      n.type = 'number'; n.min = '1'; n.max = '30'; n.step = '1'; n.value = set.interval; n.dataset.fxF = 'cmp-days'; n.setAttribute('aria-label', '며칠마다 읽을지, 1일에서 30일');
+      w.append(n, el('span', '', '일마다'));
+      row.append(w);
+    }
+    const hr = el('select', 'fx-in fx-num'); hr.dataset.fxF = 'cmp-hour'; hr.setAttribute('aria-label', '확인 시각');
+    for (let h = 0; h < 24; h++) { const o = el('option', '', String(h).padStart(2, '0') + ':00'); o.value = String(h); if (h === set.weekly.hour) o.selected = true; hr.append(o); }
+    row.append(hr, btn('이 때로 저장', 'cmp-schedule-save', '', 'oss-ghost', !!sc.busy));
+    cyc.append(row, el('p', 'oss-note', set.weekly.on ? set.when + '에 읽습니다.' : '꺼져 있습니다. 켜면 고른 때마다 저절로 읽습니다.'));
     out.append(plan, add, cyc);
     if (!set.first) { const row = el('div', 'oss-row'); row.append(btn('결과로 돌아가기', 'cmp-settings', '', 'oss-link')); out.append(row); }
     return out;
@@ -157,6 +166,7 @@ export function createCompetitorsView(host, send, doc = host.ownerDocument) {
   }
   function build(sc) {
     const parts = [header(sc), say(sc.say)];
+    if (sc.levels && sc.stage !== 'broken') parts.push(levels(sc));
     // 설정이 열려 있으면 깨진 목록 화면보다 먼저 선다(B2-P1-4)
     if (sc.settingsOpen && sc.settings) return [...parts, settings(sc), liveSpot()];
     if (sc.stage === 'loading' || sc.stage === 'error' || sc.stage === 'broken') return [...parts, liveSpot()];

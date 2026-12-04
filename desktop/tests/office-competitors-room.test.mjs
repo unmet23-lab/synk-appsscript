@@ -72,10 +72,10 @@ test('첫 화면 할 일: 보지 않은 바뀜이 있을 때만, 깨졌을 때�
 test('부서 줄: 마케팅부와 한 번 쓴 부서에 「경쟁사」 기능 줄이 선다', () => {
   const snap = used => ({ ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null,
     departments: [{ id: 'dmkt', name: '마케팅부', folder: 'C:\\m' }, { id: 'dsal', name: '영업부', folder: 'C:\\s' }], tasking: { tasks: [], ...(used ? { used } : {}) } });
-  const names = (v, id) => v.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature').map(m => [m[1], m[4]]);
-  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dmkt'), [['경쟁사', 'competitors'], ['브랜딩', 'branding'], ['홈페이지 제작', 'homepage'], ['자동 답장', 'autoreply']]);
-  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dsal'), [['자동 답장', 'autoreply']]);
-  assert.deepEqual(names(officeRoom(snap(['competitors/dsal']), {}, Date.now()), 'dsal'), [['경쟁사', 'competitors'], ['자동 답장', 'autoreply']]);
+  const names = (v, id) => v.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature' && !['auto-reply', 'branding'].includes(m[4])).map(m => [m[1], m[4]]);
+  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dmkt'), [['경쟁사', 'competitors']]);
+  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dsal'), []);
+  assert.deepEqual(names(officeRoom(snap(['competitors/dsal']), {}, Date.now()), 'dsal'), [['경쟁사', 'competitors']]);
 });
 
 test('방: 열면 판을 읽고, 바뀐 것 화면은 숫자 비교 상세와 봤음 한 번을 보낸다. J K로 옮긴다', async () => {
@@ -340,4 +340,204 @@ test('J와 K 안내는 왼쪽 목록 머리에 붙는다', async () => {
   assert.ok(hint, '목록 안 첫 줄');
   assert.equal(hint.parentNode.firstChild, hint);
   assert.equal(host.querySelector('.oss-bar .oss-hint'), null, '탭 줄 오른쪽 끝에는 두지 않는다');
+});
+
+/* ── 12-04 조사 깊이와 자동 확인 주기 ── */
+async function cmpView(h) {
+  const { createMiniWindow } = await import('./fixtures/mini-dom.mjs');
+  const { createCompetitorsView } = await import('../renderer/office-competitors-view.mjs');
+  const { document } = createMiniWindow(), host = document.createElement('div');
+  document.body.append(host);
+  const view = createCompetitorsView(host, p => h.room.handle(p), document);
+  return { host, draw: () => view.render(h.room.scene(null, { deptName: '마케팅부' })) };
+}
+const SCHED = (schedule, patch = {}) => SNAP({ level: 2, schedule: { on: true, intervalDays: 3, hour: 9, since: 0, ...schedule }, ...patch });
+
+test('깊이: 한 번 누르면 바로 바뀌어 보이고 level을 보낸다. 실패하면 되돌린다', async () => {
+  const h = harness({ level: () => { h.set(SCHED({}, { level: 3 })); return { ok: true }; } });
+  h.set(SCHED({})); h.room.open('dmkt'); await flush();
+  const v = await cmpView(h); v.draw();
+  assert.deepEqual([...v.host.querySelectorAll('[data-fx-act="cmp-level"]')].map(b => [b.textContent, b.getAttribute('aria-pressed')]), [['1단계 빠른 확인', 'false'], ['2단계 표준 비교', 'true'], ['3단계 심층 분석', 'false']]);
+  const p = h.room.handle({ act: 'cmp-level', arg: '3' });
+  assert.equal(h.room.scene(null, {}).level, 3);
+  await p;
+  assert.deepEqual(h.calls.find(c => c[0] === 'level'), ['level', { level: 3 }]);
+  assert.match(h.room.scene(null, {}).levelDesc, /가장 깊은 모델.*AI 한도를 가장 넉넉히 씁니다\.$/);
+  assert.equal(h.room.scene(null, {}).live, '3단계 심층 분석으로 바꿨습니다.');
+  const bad = harness({ level: { ok: false, code: 'STORAGE' } });
+  bad.set(SCHED({})); bad.room.open('dmkt'); await flush();
+  await bad.room.handle({ act: 'cmp-level', arg: '1' });
+  assert.equal(bad.room.scene(null, {}).level, 2);
+  await bad.room.handle({ act: 'cmp-level', arg: '9' });
+  assert.equal(bad.calls.filter(c => c[0] === 'level').length, 1);
+});
+
+test('깊이: 이름과 설명이 본체와 같다', async () => {
+  const { createRequire } = await import('node:module');
+  const { LEVELS } = createRequire(import.meta.url)('../src/office-feature-competitors.cjs');
+  assert.deepEqual(R.CMP_LEVELS.map(({ level, name, description }) => ({ level, name, description })), LEVELS.map(l => ({ ...l })));
+});
+
+test('주기: 3일마다 · 매일 · 매주(요일) · 직접 입력을 schedule로 저장한다', async () => {
+  const h = harness();
+  h.set(SCHED({ intervalDays: 7 })); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  const v = await cmpView(h); v.draw();
+  assert.deepEqual([...v.host.querySelectorAll('[data-fx-act="cmp-cycle"]')].map(b => b.textContent), ['3일마다 (추천)', '매일', '매주', '직접 입력']);
+  assert.equal(v.host.querySelectorAll('[data-fx-act="cmp-day"]').length, 7, '매주에서만 요일을 고른다');
+  const last = () => h.calls.filter(c => c[0] === 'schedule').at(-1)?.[1];
+  await h.room.handle({ act: 'cmp-cycle', arg: 'three' }); v.draw();
+  assert.equal(v.host.querySelectorAll('[data-fx-act="cmp-day"]').length, 0);
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '8' } });
+  assert.deepEqual(last(), { on: true, intervalDays: 3, hour: 8 });
+  assert.equal(h.room.scene(null, {}).live, '3일마다 08:00에 읽습니다.');
+  await h.room.handle({ act: 'cmp-cycle', arg: 'daily' });
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '0' } });
+  assert.deepEqual(last(), { on: true, intervalDays: 1, hour: 0 });
+  await h.room.handle({ act: 'cmp-cycle', arg: 'weekly' });
+  await h.room.handle({ act: 'cmp-day', arg: '5' });
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '18' } });
+  assert.deepEqual(last(), { on: true, intervalDays: 7, hour: 18, day: 5 });
+  await h.room.handle({ act: 'cmp-cycle', arg: 'custom' }); v.draw();
+  assert.ok(v.host.querySelector('[data-fx-f="cmp-days"]'));
+  const n = h.calls.filter(c => c[0] === 'schedule').length;
+  for (const bad of ['0', '31', '', '2.5']) await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-days': bad, 'cmp-hour': '9' } });
+  assert.equal(h.calls.filter(c => c[0] === 'schedule').length, n, '1에서 30일만 보낸다');
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-days': '10', 'cmp-hour': '9' } });
+  assert.deepEqual(last(), { on: true, intervalDays: 10, hour: 9 });
+});
+
+test('주기: 켜고 끄기는 간격을 지키고, 꺼진 채 저장하면 꺼진 채다', async () => {
+  const h = harness();
+  h.set(SCHED({ intervalDays: 10, hour: 7 })); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  assert.deepEqual([h.room.scene(null, {}).settings.cycle, h.room.scene(null, {}).settings.interval], ['custom', '10']);
+  await h.room.handle({ act: 'cmp-schedule-off' });
+  assert.deepEqual(h.calls.find(c => c[0] === 'schedule'), ['schedule', { on: false, intervalDays: 10, hour: 7 }]);
+  h.set(SCHED({ on: false })); await h.room.reload();
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '6' } });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'schedule').at(-1)[1], { on: false, intervalDays: 3, hour: 6 });
+  assert.match(h.room.scene(null, {}).live, /자동 확인은 꺼져 있습니다/);
+});
+
+test('주기: 매주가 아니면 제목도 지금 주기로 말하고, 새 화면 글에 가운뎃점과 줄표가 없다', async () => {
+  const same = { ...READ, changes: [] };
+  assert.equal(R.cmpHeadline(SCHED({}, { read: same }))[1], '자동 확인은 3일마다 09:00입니다.');
+  assert.equal(R.cmpHeadline(SCHED({ on: false, intervalDays: 1 }, { read: same }))[1], '자동 확인은 꺼져 있습니다.');
+  assert.deepEqual(R.cmpHeadline(SCHED({ intervalDays: 7 }, { read: same })), R.headline(SCHED({}, { read: same })));
+  const h = harness();
+  h.set(SCHED({})); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  const v = await cmpView(h);
+  for (const c of ['three', 'daily', 'weekly', 'custom']) { await h.room.handle({ act: 'cmp-cycle', arg: c }); v.draw(); for (const bad of ['·', '—', '토큰', 'JSON']) assert.ok(!v.host.textContent.includes(bad), bad); }
+});
+
+/* ── REM-U1 회귀 ── */
+test('REM-U1 P1-2: 적다 만 주기가 있어도 끄기는 저장해 둔 주기 그대로 바로 보낸다', async () => {
+  const h = harness();
+  h.set(SCHED({ intervalDays: 7, hour: 9 })); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  await h.room.handle({ act: 'cmp-cycle', arg: 'custom' });
+  await h.room.handle({ act: 'cmp-schedule-off', fields: { 'cmp-days': '', 'cmp-hour': '' } });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'schedule').map(c => c[1]), [{ on: false, intervalDays: 7, hour: 9, day: 1 }]);
+  assert.equal(h.room.scene(null, {}).settings.cycle, 'custom', '고르던 값은 남는다');
+  await h.room.handle({ act: 'cmp-schedule-on', fields: { 'cmp-days': '' } });
+  assert.equal(h.calls.filter(c => c[0] === 'schedule').length, 1, '켤 때는 올바른 날 수가 있어야 한다');
+});
+
+test('REM-U1 P1-3: 저장 답을 기다리는 사이 새로 고른 주기, 요일, 시각은 지우지 않는다', async () => {
+  let give;
+  const h = harness({ schedule: () => new Promise(r => { give = r; }) });
+  h.set(SCHED({ intervalDays: 7, hour: 9 })); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  await h.room.handle({ act: 'cmp-cycle', arg: 'three', fields: { 'cmp-hour': '8' } });
+  const p = h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '8' } });
+  await h.room.handle({ act: 'cmp-cycle', arg: 'weekly', fields: { 'cmp-hour': '20' } });
+  await h.room.handle({ act: 'cmp-day', arg: '5', fields: { 'cmp-hour': '20' } });
+  h.set(SCHED({ intervalDays: 3, hour: 8 }));
+  give({ ok: true }); await p;
+  const s = h.room.scene(null, {}).settings;
+  assert.deepEqual([s.cycle, s.weekly.day, s.weekly.hour], ['weekly', 5, 20]);
+  const q = h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '20' } });
+  h.set(SCHED({ intervalDays: 10, hour: 20 })); give({ ok: true }); await q;
+  assert.equal(h.room.scene(null, {}).settings.cycle, 'custom', '그사이 바꾸지 않았으면 저장된 값으로 정리한다');
+});
+
+test('미학 02: 조사 깊이 설명이 「구독」 대신 AI 한도로 말한다', () => {
+  assert.deepEqual(R.CMP_LEVELS.map(l => l.use), ['AI 한도를 가장 아껴 씁니다.', 'AI 한도를 균형 있게 씁니다.', 'AI 한도를 가장 넉넉히 씁니다.']);
+  assert.ok(R.cmpLevels(SNAP()).every(l => !l.desc.includes('구독')));
+});
+
+/* ── REM-R2 회귀 ── */
+test('REM-R2-U1 P1-1: 켜짐은 켜기만, 꺼짐은 끄기만 보내고, 이미 그 상태면 보내지 않는다', async () => {
+  for (const on of [true, false]) {
+    const h = harness();
+    h.set(SCHED({ on })); h.room.open('dmkt'); await flush();
+    await h.room.handle({ act: 'cmp-settings' });
+    const v = await cmpView(h); v.draw();
+    const b = [...v.host.querySelectorAll('[data-fx-act="cmp-schedule-set"]')], sent = () => h.calls.filter(c => c[0] === 'schedule').map(c => c[1].on);
+    assert.deepEqual(b.map(x => [x.textContent, x.dataset.fxArg]), [['켜짐', 'on'], ['꺼짐', 'off']]);
+    b[on ? 0 : 1].click(); await flush();
+    assert.deepEqual(sent(), []);
+    b[on ? 1 : 0].click(); await flush();
+    assert.deepEqual(sent(), [!on]);
+  }
+});
+
+/* ── REM-R3-UI ── */
+test('REM-R3-UI P0-1: 거절은 조회 차례와 유예보다 먼저 보고 곧바로 비운다', async () => {
+  for (const code of ['AUTH_CHANGED', 'NOT_ALLOWED', 'FORBIDDEN', 'SIGN_IN_REQUIRED']) {
+    const h = harness(); h.room.open('dmkt'); await flush();
+    h.set({ ok: false, code }); await h.room.reload();
+    const sc = h.room.scene(null, {});
+    assert.deepEqual([sc.stage, sc.items, sc.detail], ['error', undefined, undefined], code);
+    const a = harness({ read: { ok: false, code }, 'response-draft': { ok: true, text: '대응 초안' } }); a.room.open('dmkt'); await flush();
+    const key = a.room.scene(null, {}).items[0].key;
+    await a.room.handle({ act: 'cmp-respond', arg: key });
+    assert.equal(a.room.scene(null, {}).detail.draft.text, '대응 초안');
+    await a.room.handle({ act: 'cmp-read' });
+    assert.deepEqual([a.room.scene(null, {}).stage, a.room.busy()], ['error', null], code);
+  }
+  // 뒤에 떠난 조회가 있어도 먼저 온 거절로 비우고, 늦게 온 앞 계정의 판이 되살리지 않는다
+  const gives = []; let hold = false;
+  const room = createCompetitorsRoom({ api: { featureSnapshot: () => (hold ? new Promise(r => gives.push(r)) : Promise.resolve(SNAP())), featureAction: async () => ({ ok: true }) }, setTimer: () => 0, clearTimer: () => {} });
+  room.open('dmkt'); await flush(); hold = true;
+  const all = [room.reload(), room.reload()];
+  gives[0]({ ok: false, code: 'AUTH_CHANGED' }); await flush();
+  assert.equal(room.scene(null, {}).stage, 'error');
+  gives[1](SNAP()); await Promise.all(all);
+  assert.equal(room.scene(null, {}).stage, 'error');
+});
+
+test('REM-R3-UI P1-3: 주기를 저장한 뒤 다시 읽지 못해도 끄기가 옛 시각을 보내지 않는다', async () => {
+  let snap;
+  const h = harness({ schedule: () => { h.set(snap); return { ok: true }; } });
+  h.set(SCHED({ hour: 9 })); h.room.open('dmkt'); await flush();
+  await h.room.handle({ act: 'cmp-settings' });
+  snap = { ok: false };
+  await h.room.handle({ act: 'cmp-schedule-save', fields: { 'cmp-hour': '11' } });
+  assert.equal(h.room.scene(null, {}).settings.weekly.hour, 11);
+  await h.room.handle({ act: 'cmp-schedule-off' });
+  assert.deepEqual(h.calls.filter(c => c[0] === 'schedule').map(c => [c[1].on, c[1].hour]), [[true, 11], [false, 11]]);
+  assert.equal(h.room.scene(null, {}).settings.weekly.on, false);
+  // 다시 읽으면 본체의 값을 따른다
+  h.set(SCHED({ hour: 7 })); await h.room.reload();
+  assert.deepEqual([h.room.scene(null, {}).settings.weekly.hour, h.room.scene(null, {}).settings.weekly.on], [7, true]);
+});
+
+test('REM-R3-UI P1-4: 봤음을 적지 못했으면 다음 조회에서 다시 보낸다', async () => {
+  for (const bad of [{ ok: false, code: 'STORAGE' }, () => Promise.reject(new Error('x'))]) {
+    let answer = bad;
+    const h = harness({ seen: () => (typeof answer === 'function' ? answer() : answer) }), seen = () => h.calls.filter(c => c[0] === 'seen').length;
+    h.room.open('dmkt'); await flush();
+    h.room.scene(null, {}); await flush();
+    assert.equal(seen(), 1);
+    answer = { ok: true };
+    await h.room.reload(); h.room.scene(null, {}); await flush();
+    h.room.scene(null, {}); await flush();
+    assert.equal(seen(), 2);
+  }
+  const h = harness({ seen: { ok: false, code: 'AUTH_CHANGED' } });
+  h.room.open('dmkt'); await flush(); h.room.scene(null, {}); await flush();
+  assert.equal(h.room.scene(null, {}).stage, 'error');
 });

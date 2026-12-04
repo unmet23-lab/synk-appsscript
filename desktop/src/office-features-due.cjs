@@ -6,8 +6,42 @@ const LOGIN_DELAY = 6 * 60 * MINUTE;
 const active = row => ['queued', 'running', 'terminal'].includes(row.status);
 const liveRead = (row, dept) => row.departmentId === dept && row.feature === 'competitors' && active(row);
 
+/* "weekly" reads on a weekday, "interval" counts N days from the day it was set. Seven days without a mode was saved
+   before the two were told apart and stays weekly. */
+const modeOf = schedule => {
+  const n = schedule.intervalDays;
+  if (!Number.isInteger(n) || n < 1 || n > 30) return 'weekly';
+  if (schedule.mode === 'interval' || n !== 7) return 'interval';
+  return schedule.mode === 'weekly' || schedule.day != null ? 'weekly' : 'interval';
+};
+/* The schedule in force. Lists saved before "schedule" existed only have "weekly"; the weekday always lives there.
+   Clearing a weekly schedule moves weekly.since past the slot already read. An interval keeps its first day, so
+   clearing only sets clearedThrough: slots up to that time are skipped. */
+function scheduleOf(list) {
+  const s = list.schedule;
+  if (!s) return list.weekly;
+  if (modeOf({...s, day: list.weekly.day}) === 'weekly') return {...s, mode: 'weekly', day: list.weekly.day, since: Math.max(s.since, list.weekly.since)};
+  // An earlier build moved weekly.since for interval schedules as well.
+  const moved = list.weekly.since > s.since ? list.weekly.since - 1 : 0;
+  return {...s, mode: 'interval', day: null, clearedThrough: Math.max(list.clearedThrough || 0, moved)};
+}
+/* Whether a slot was dropped by a later setting or by clearing the records. */
+const slotDropped = (schedule, slot) => schedule.since > slot || (schedule.clearedThrough || 0) >= slot;
+
+/* Every N days, counted in calendar days from the day the schedule was set, at the chosen local hour. */
+function intervalSlot(schedule, now) {
+  const start = new Date(schedule.since), today = new Date(now), n = schedule.intervalDays;
+  const dayNumber = d => Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / 86_400_000;
+  const turns = Math.floor((dayNumber(today) - dayNumber(start)) / n);
+  const candidate = k => new Date(start.getFullYear(), start.getMonth(), start.getDate() + k * n, schedule.hour).getTime();
+  let slot = candidate(turns);
+  if (slot > now) slot = candidate(turns - 1);
+  return slotDropped(schedule, slot) ? null : slot;
+}
+
 function lastSlot(schedule, now) {
   if (!schedule?.on) return null;
+  if (modeOf(schedule) === 'interval') return intervalSlot(schedule, now);
   const today = new Date(now);
   const daysBack = (today.getDay() - schedule.day + 7) % 7;
   // Construct each candidate at the requested local hour on its own date. A DST gap on
@@ -46,7 +80,7 @@ async function readQuota(quota, provider, at) {
 
 // Return an operation to perform while holding the account's feature-store queue.
 function decideWeekly({list, state, dept, tasks, quota, now, proxy}) {
-  const slot = lastSlot(list.weekly, now);
+  const slot = lastSlot(scheduleOf(list), now);
   if (slot === null || slot <= (state.lastSlotDone || 0) || !list.rivals.some(r => r.pages.length)) return null;
   const previous = state.weekly?.slot === slot ? state.weekly : null;
   const tries = previous?.tries || 0;
@@ -102,4 +136,4 @@ function createFeatureClock({account, available, tick, now=Date.now, schedule=se
   void poll().catch(()=>{});
   return {poll, close(){closed=true; clear(timer);}};
 }
-module.exports={lastSlot,defaultQuota,readQuota,decideWeekly,createFeatureClock,liveRead};
+module.exports={lastSlot,scheduleOf,slotDropped,defaultQuota,readQuota,decideWeekly,createFeatureClock,liveRead};

@@ -113,17 +113,20 @@ function officeCompetitorArgs(action, input={}){
   const fields={
     'page-add':['url','owner','name','kind','label'],'page-edit':['owner','page','url','kind','label'],
     'page-remove':['owner','page'],'owner-rename':['owner','name'],'owner-remove':['owner'],
-    weekly:['on','day','hour'],read:['requestId'],clear:['confirm'],seen:[],
+    weekly:['on','day','hour'],level:['level'],schedule:['on','intervalDays','hour','day'],read:['requestId'],clear:['confirm'],seen:[],
     'response-draft':['ref','index'],'response-submit':['text','confirm'],
     // 계획서 초안 채우기: 보기는 넘기는 값이 없고, 넣기는 손님의 확인(true)만 건너간다
     'plan-draft':[],'plan-fill':['confirm','draftToken']
   };
   const short=v=>officeText(v,80)&&!!v.trim(), id=v=>typeof v==='string'&&/^[a-z0-9_-]{1,64}$/i.test(v);
   const validators={url:v=>officeText(v,2048)&&!!v,owner:id,page:id,name:short,label:short,kind:v=>['auto','product','shipping','posts'].includes(v),
-    requestId:officeTaskId,on:v=>typeof v==='boolean',day:v=>Number.isInteger(v)&&v>=0&&v<=6,
+    requestId:officeTaskId,level:v=>[1,2,3].includes(v),intervalDays:v=>Number.isInteger(v)&&v>=1&&v<=30,on:v=>typeof v==='boolean',day:v=>(action==='schedule'&&v===null)||(Number.isInteger(v)&&v>=0&&v<=6),
     hour:v=>Number.isInteger(v)&&v>=0&&v<24,confirm:v=>action==='clear'?officeTaskId(v):v===true,draftToken:v=>typeof v==='string'&&/^[a-f0-9]{64}$/.test(v),
     ref:v=>typeof v==='string'&&/^\d{8}T\d{6}Z-[a-f0-9-]{36}$/.test(v),index:v=>Number.isInteger(v)&&v>=0&&v<100,
     text:v=>officeText(v,2000)&&!!v.trim()};
+  // 깊이와 주기는 칸이 빠지면 건너가지 않는다(day만 고르는 칸)
+  const need={level:['level'],schedule:['on','intervalDays','hour']};
+  if(Object.hasOwn(need,action)&&need[action].some(k=>input[k]===undefined))return null;
   return Object.hasOwn(fields,action)&&Object.entries(input).every(([k,v])=>fields[action].includes(k)&&validators[k](v))?{...input}:null;
 }
 // 기획부 「시장 수요 조사관」: 나라 1~5개, 조사 · 복구, 빈 [출처] 칸 대조만 건너간다. 회원과 회차는 본체가 붙인다
@@ -174,6 +177,11 @@ function officeContestsArgs(action,a){
   if(action==='level')return keys.length===1&&[1,2,3].includes(a.level)?{level:a.level}:null;
   if(action==='source-add')return only(['url','label'])&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeContestText(a.label,80))
     ?{url:a.url,...(a.label===undefined?{}:{label:a.label})}:null;
+  if(action==='preset-apply'){
+    if(keys.length!==1)return null;
+    if(keys[0]==='packId')return typeof a.packId==='string'&&/^[a-z_]{1,32}$/.test(a.packId)?{packId:a.packId}:null;
+    return keys[0]==='sourceKeys'&&Array.isArray(a.sourceKeys)&&a.sourceKeys.length>=1&&a.sourceKeys.length<=10&&a.sourceKeys.every(k=>typeof k==='string'&&/^[a-z][a-z0-9-]{1,39}$/.test(k))?{sourceKeys:[...a.sourceKeys]}:null;
+  }
   if(action==='source-remove')return keys.length===1&&typeof a.id==='string'&&OFFICE_CONTEST_SOURCE.test(a.id)?{id:a.id}:null;
   if(action==='scan')return only(['provider'])&&(a.provider===undefined||['claude','codex'].includes(a.provider))?(a.provider===undefined?{}:{provider:a.provider}):null;
   if(action==='hide'||action==='unhide')return keys.length===1&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{contestId:a.contestId}:null;
@@ -181,92 +189,72 @@ function officeContestsArgs(action,a){
   if(action==='prepare')return keys.length===2&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&typeof a.contestId==='string'&&OFFICE_CONTEST_ID.test(a.contestId)?{readId:a.readId,contestId:a.contestId}:null;
   return null;
 }
-// 브랜딩 · 홈페이지 제작 · 자동 답장(12-04): 동작마다 정해진 칸만 새 객체로 건너간다. 파일 이름 · 경로 · 회원 번호는 어느 동작에도 없다
-// 결합 이모지를 잇는 \u200c · \u200d는 둔다. 본체의 CONTROL_LINE · CONTROL_TEXT와 같다
-const officeNextLine=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/.test(v);
-const officeRichText=(v,max)=>typeof v==='string'&&v.length<=max&&!/[\u0000-\u0009\u000b-\u001f\u007f-\u009f\u200b\u200e\u200f\u2028-\u202e\u2060-\u2069\ufeff]/.test(v);
-const officePlainArgs=a=>a==null?{}:typeof a==='object'&&!Array.isArray(a)?a:null;
-const officePickKeys=(a,keys)=>Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,a[k]]));
-const officeReadOption=a=>typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&['a','b'].includes(a.optionId);
-const OFFICE_BRAND_ABOUT={name:60,work:400,target:400,strength:400,toneHint:120};
-function officeBrandingArgs(action,input){
-  const a=officePlainArgs(input);
-  if(!a)return null;
-  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k));
-  if(action==='about-save')return keys.length&&only(Object.keys(OFFICE_BRAND_ABOUT))&&keys.every(k=>officeNextLine(a[k],OFFICE_BRAND_ABOUT[k]))?officePickKeys(a,keys):null;
-  if(action==='generate')return only(['mode','provider'])&&(a.mode===undefined||['draft','ai'].includes(a.mode))&&(a.provider===undefined||['claude','codex'].includes(a.provider))?officePickKeys(a,['mode','provider']):null;
-  // 확정(select)은 다듬은 값을 함께 실어 한 번에 저장할 수 있다
-  if(action==='select'||action==='customize'){
-    const pick=action==='select'?['readId','optionId']:[];
-    if(!keys.length||!only([...pick,'name','slogan','palette','toneWords'])||pick.length&&!officeReadOption(a))return null;
-    if(a.name!==undefined&&!officeNextLine(a.name,60)||a.slogan!==undefined&&!officeNextLine(a.slogan,120))return null;
-    if(a.palette!==undefined&&!(Array.isArray(a.palette)&&a.palette.length>=1&&a.palette.length<=4&&a.palette.every(h=>typeof h==='string'&&/^#[0-9A-Fa-f]{6}$/.test(h))))return null;
-    if(a.toneWords!==undefined&&!(Array.isArray(a.toneWords)&&a.toneWords.length===3&&a.toneWords.every(w=>officeNextLine(w,30)&&w.trim())))return null;
-    return {...officePickKeys(a,[...pick,'name','slogan']),...(a.palette?{palette:[...a.palette]}:{}),...(a.toneWords?{toneWords:[...a.toneWords]}:{})};
-  }
-  if(action==='export-guide')return only(['format'])&&(a.format===undefined||['md','json'].includes(a.format))?officePickKeys(a,['format']):null;
-  return null;
+// 「자동 답장 비서」(12-04): 동작마다 정해진 칸만, 길이(글자 수)와 제어 글자를 보고 새 객체로 건너간다. 본체가 비밀값까지 다시 본다
+const OFFICE_REPLY_TONES=['polite_warm','concise_polite','formal'],OFFICE_REPLY_PLATFORMS=['instagram','youtube','threads','x','blog'];
+const officeReplyLine=(v,max,empty=false)=>typeof v==='string'&&v.length<=max*2&&[...v].length<=max&&(empty||!!v.trim())&&officeContestText(v,max*2);
+const officeReplyBody=(v,max)=>officeRulesText(v,max)&&!!v.trim();
+function officeAutoReplyArgs(action,a){
+  if(!a||typeof a!=='object'||Array.isArray(a))return null;
+  const keys=Object.keys(a),shape=(need,opt=[])=>need.every(k=>a[k]!==undefined)&&keys.every(k=>need.includes(k)||opt.includes(k));
+  const pick=()=>Object.fromEntries(keys.filter(k=>a[k]!==undefined).map(k=>[k,Array.isArray(a[k])?[...a[k]]:a[k]]));
+  const settings=()=>typeof a.on==='boolean'&&Number.isInteger(a.intervalMinutes)&&a.intervalMinutes>=15&&a.intervalMinutes<=1440&&OFFICE_REPLY_TONES.includes(a.tone)&&
+    Array.isArray(a.rules)&&a.rules.length<=10&&a.rules.every(r=>officeReplyLine(r,160));
+  const channel=()=>a.channel==='mail'||a.channel==='sns';
+  let ok=false;
+  if(action==='mail-settings')ok=shape(['on','intervalMinutes','tone','signature','rules'])&&settings()&&officeReplyLine(a.signature,120,true);
+  else if(action==='sns-settings')ok=shape(['on','intervalMinutes','tone','rules'])&&settings();
+  else if(action==='sns-page-add')ok=shape(['platform','label','handle'])&&OFFICE_REPLY_PLATFORMS.includes(a.platform)&&officeReplyLine(a.label,60)&&officeReplyLine(a.handle,100);
+  else if(action==='sns-page-toggle')ok=shape(['pageId'],['active'])&&officeTaskId(a.pageId)&&(a.active===undefined||typeof a.active==='boolean');
+  else if(action==='sns-page-remove')ok=shape(['pageId'])&&officeTaskId(a.pageId);
+  else if(action==='draft-create')ok=shape(['channel','sender','incomingText'],['pageId','subject'])&&channel()&&officeReplyLine(a.sender,120)&&officeReplyBody(a.incomingText,3000)&&
+    (a.pageId===undefined||a.channel==='sns'&&officeTaskId(a.pageId))&&(a.subject===undefined||officeReplyLine(a.subject,200,true));
+  else if(action==='draft-edit')ok=shape(['draftId','replyText'])&&officeTaskId(a.draftId)&&officeReplyBody(a.replyText,2000);
+  else if(action==='draft-status')ok=shape(['draftId','status'])&&officeTaskId(a.draftId)&&['pending','failed','approved','sent','dismissed'].includes(a.status);
+  else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
+  else if(action==='check-now')ok=shape(['channel'])&&channel();
+  return ok?pick():null;
 }
-const OFFICE_HOME_FACTS={brandName:60,tagline:120,summary:600,hours:200,address:200,contactLink:400,contactLabel:40},OFFICE_HOME_COPY={headline:120,intro:600,action:40};
-// 연락 링크. 본체 safeContact와 같은 규칙이다(주소는 양쪽 모두 URL로 읽는다)
-const OFFICE_DOMAIN_HOST=/^[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?)*\.(?:[a-z]{2,63}|xn--[a-z0-9](?:[a-z0-9-]{0,57}[a-z0-9])?)$/i;
-function officeHomeContact(value){
-  const s=value.trim();
-  if(/^tel:/i.test(s)){
-    const v=s.slice(4),n=v.replace(/\D/g,'').length;
-    return /^\+?\d[\d ().-]{1,30}$/.test(v)&&/[\d)]$/.test(v)&&!/[-. ]{2}|\(\D|\D\)/.test(v)&&/^[^()]*(?:\([^()]*\)[^()]*)*$/.test(v)&&n>=3&&n<=15;
-  }
-  if(/^mailto:/i.test(s)){const m=/^mailto:[A-Z0-9_+-]+(?:\.[A-Z0-9_+-]+)*@([^@]+)$/i.exec(s);return !!m&&OFFICE_DOMAIN_HOST.test(m[1]);}
-  if(!/^https:\/\//i.test(s)||/[\s<>"'`\\\u200c\u200d]/.test(s))return false;
-  try{const u=new URL(s);return u.protocol==='https:'&&!u.username&&!u.password&&OFFICE_DOMAIN_HOST.test(u.hostname)&&u.href.length<=OFFICE_HOME_FACTS.contactLink;}catch{return false;}
+// 「브랜딩 시안」(유료 5) · 「홈페이지 제작」(유료 4)(12-04): 동작마다 정해진 칸만 새 객체로 건너간다. 저장할 경로와 HTML은 건너가지 않는다
+const OFFICE_BRAND_COLORS=['primary','secondary','accent','surface','ink'];
+const officeMakerPlain=a=>!!a&&typeof a==='object'&&!Array.isArray(a);
+const officeMakerProvider=v=>v===undefined||['claude','codex'].includes(v);
+function officeBrandingArgs(action,a){
+  if(a==null)a={};
+  if(!officeMakerPlain(a))return null;
+  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k)&&a[k]!==undefined),copy=()=>Object.fromEntries(keys.map(k=>[k,officeMakerPlain(a[k])?{...a[k]}:a[k]]));
+  let ok=false;
+  if(action==='about-save')ok=keys.length>0&&only(['brandName','work','target','audienceMood','avoidColors'])&&keys.every(k=>officeReplyLine(a[k],k==='brandName'?60:400,true));
+  else if(action==='generate')ok=only(['provider'])&&officeMakerProvider(a.provider);
+  else if(action==='select')ok=keys.length===2&&only(['readId','optionId'])&&typeof a.readId==='string'&&OFFICE_CONTEST_READ.test(a.readId)&&typeof a.optionId==='string'&&/^[a-f0-9]{12}$/.test(a.optionId);
+  else if(action==='customize')ok=keys.length>0&&only(['brandName','tagline','palette','voice'])&&(a.brandName===undefined||officeReplyLine(a.brandName,60,true))&&(a.tagline===undefined||officeReplyLine(a.tagline,100))&&(a.voice===undefined||officeReplyLine(a.voice,200))&&
+    (a.palette===undefined||officeMakerPlain(a.palette)&&Object.keys(a.palette).length>0&&Object.entries(a.palette).every(([k,v])=>OFFICE_BRAND_COLORS.includes(k)&&typeof v==='string'&&/^#[0-9a-f]{6}$/i.test(v)));
+  else if(action==='export-css')ok=!keys.length;
+  else if(action==='save-file')ok=only(['format'])&&(a.format===undefined||['css','md'].includes(a.format));
+  else if(action==='handoff-prepare')ok=only(['to'])&&(a.to===undefined||['marketing','development'].includes(a.to));
+  return ok?copy():null;
 }
-function officeHomepageArgs(action,input){
-  const a=officePlainArgs(input);
-  if(!a)return null;
-  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k));
-  if(action==='facts-save'){
-    const facts=Object.keys(OFFICE_HOME_FACTS).filter(k=>a[k]!==undefined);
-    if(!keys.length||!only([...Object.keys(OFFICE_HOME_FACTS),'offerItems','useBrandGuide'])||!facts.every(k=>officeNextLine(a[k],OFFICE_HOME_FACTS[k])))return null;
-    // 연락 링크는 https, mailto, tel만 건너간다(본체가 다시 거른다)
-    if(a.contactLink!==undefined&&a.contactLink.trim()&&!officeHomeContact(a.contactLink))return null;
-    if(a.offerItems!==undefined&&!(Array.isArray(a.offerItems)&&a.offerItems.length<=6&&a.offerItems.every(x=>officeNextLine(x,120))))return null;
-    if(a.useBrandGuide!==undefined&&typeof a.useBrandGuide!=='boolean')return null;
-    return {...officePickKeys(a,facts),...(a.offerItems?{offerItems:[...a.offerItems]}:{}),...officePickKeys(a,['useBrandGuide'])};
-  }
-  if(action==='generate'||action==='export-html')return keys.length?null:{};
-  if(action==='select')return keys.length===2&&officeReadOption(a)?{readId:a.readId,optionId:a.optionId}:null;
-  if(action==='refine'){
-    const copy=Object.keys(OFFICE_HOME_COPY).filter(k=>a[k]!==undefined);
-    return only(['readId','optionId',...Object.keys(OFFICE_HOME_COPY)])&&officeReadOption(a)&&copy.length&&copy.every(k=>officeNextLine(a[k],OFFICE_HOME_COPY[k]))?{readId:a.readId,optionId:a.optionId,...officePickKeys(a,copy)}:null;
-  }
-  return null;
+function officeHomepageArgs(action,a){
+  if(a==null)a={};
+  if(!officeMakerPlain(a))return null;
+  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k)&&a[k]!==undefined),copy=()=>Object.fromEntries(keys.map(k=>[k,Array.isArray(a[k])?[...a[k]]:a[k]]));
+  const record=v=>typeof v==='string'&&OFFICE_CONTEST_READ.test(v);
+  let ok=false;
+  if(action==='about-save')ok=keys.length>0&&only(['siteType','goal','pagesNote'])&&(a.siteType===undefined||['brand','product','service','portfolio'].includes(a.siteType))&&(a.goal===undefined||officeReplyLine(a.goal,400,true))&&(a.pagesNote===undefined||officeReplyLine(a.pagesNote,600,true));
+  else if(action==='preset-apply')ok=keys.length===1&&['dark_tech','editorial_saas','modern_studio'].includes(a.packId);
+  else if(action==='references-select')ok=keys.length===1&&Array.isArray(a.referenceIds)&&a.referenceIds.length<=4&&a.referenceIds.every(k=>typeof k==='string'&&/^(?:[a-z]{2,16}|[a-f0-9]{12})$/.test(k));
+  else if(action==='source-add')ok=only(['url','label'])&&typeof a.url==='string'&&a.url.length<=2048&&/^https:\/\/[^\s/@]+(?:[/?#]\S*)?$/i.test(a.url)&&(a.label===undefined||officeReplyLine(a.label,80,true));
+  else if(action==='source-remove')ok=keys.length===1&&typeof a.id==='string'&&OFFICE_CONTEST_SOURCE.test(a.id);
+  else if(action==='generate')ok=only(['provider','proceedWithoutReferences'])&&officeMakerProvider(a.provider)&&(a.proceedWithoutReferences===undefined||typeof a.proceedWithoutReferences==='boolean');
+  else if(action==='select')ok=keys.length===2&&record(a.runId)&&['A','B'].includes(a.draftId);
+  else if(action==='revise')ok=only(['instruction','provider'])&&officeReplyBody(a.instruction,1000)&&officeMakerProvider(a.provider);
+  else if(action==='revert')ok=keys.length===1&&record(a.revisionId);
+  else if(action==='export-html'||action==='handoff-prepare')ok=!keys.length;
+  return ok?copy():null;
 }
-const OFFICE_REPLY_CHANNELS=['mail','businessMessage','snsComment'],OFFICE_REPLY_DRAFT=/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
-function officeAutoreplyArgs(action,input){
-  const a=officePlainArgs(input);
-  if(!a)return null;
-  const keys=Object.keys(a),only=list=>keys.every(k=>list.includes(k)),hour=v=>Number.isInteger(v)&&v>=0&&v<=23,draft=typeof a.draftId==='string'&&OFFICE_REPLY_DRAFT.test(a.draftId);
-  if(action==='config-save'){
-    if(!keys.length||!only(['tone','cadenceMinutes','quietHours','signature','forbiddenTopics']))return null;
-    if(a.tone!==undefined&&!['polite','friendly','concise'].includes(a.tone)||a.cadenceMinutes!==undefined&&![30,60,180,0].includes(a.cadenceMinutes)||a.signature!==undefined&&!officeRichText(a.signature,200))return null;
-    const q=a.quietHours;
-    if(q!==undefined&&!(q&&typeof q==='object'&&!Array.isArray(q)&&Object.keys(q).length===3&&typeof q.enabled==='boolean'&&hour(q.startHour)&&hour(q.endHour)))return null;
-    if(a.forbiddenTopics!==undefined&&!(Array.isArray(a.forbiddenTopics)&&a.forbiddenTopics.length<=20&&a.forbiddenTopics.every(t=>officeNextLine(t,40)&&t.trim())))return null;
-    return {...officePickKeys(a,['tone','cadenceMinutes','signature']),...(q?{quietHours:{enabled:q.enabled,startHour:q.startHour,endHour:q.endHour}}:{}),...(a.forbiddenTopics?{forbiddenTopics:[...a.forbiddenTopics]}:{})};
-  }
-  // 공식 발송 동의(officialConsent)는 건너가는 칸이 아니다. auto_send는 본체가 동의를 보고 CONSENT_REQUIRED로 거절한다
-  if(action==='channel-update')return keys.length>=2&&only(['channelId','enabled','mode'])&&OFFICE_REPLY_CHANNELS.includes(a.channelId)&&(a.enabled===undefined||typeof a.enabled==='boolean')&&
-    (a.mode===undefined||['draft_only','auto_send'].includes(a.mode))?officePickKeys(a,['channelId','enabled','mode']):null;
-  if(action==='draft-create')return keys.length===2&&OFFICE_REPLY_CHANNELS.includes(a.channelId)&&officeRichText(a.inquiry,2000)&&a.inquiry.trim()?{channelId:a.channelId,inquiry:a.inquiry}:null;
-  if(action==='draft-edit')return keys.length===2&&draft&&officeRichText(a.reply,3000)&&a.reply.trim()?{draftId:a.draftId,reply:a.reply}:null;
-  if(action==='draft-status')return only(['draftId','status','reply'])&&draft&&['approved','dismissed'].includes(a.status)&&(a.reply===undefined||officeRichText(a.reply,3000)&&a.reply.trim())?officePickKeys(a,['draftId','status','reply']):null;
-  if(action==='draft-delete')return keys.length===1&&draft?{draftId:a.draftId}:null;
-  return null;
-}
-const OFFICE_FEATURE_ARGS={competitors:officeCompetitorArgs,'market-demand':officeMarketDemandArgs,'harness-clean':officeHarnessCleanArgs,contests:officeContestsArgs,branding:officeBrandingArgs,homepage:officeHomepageArgs,autoreply:officeAutoreplyArgs};
+const OFFICE_FEATURE_ARGS={branding:officeBrandingArgs,homepage:officeHomepageArgs,'auto-reply':officeAutoReplyArgs,competitors:officeCompetitorArgs,'market-demand':officeMarketDemandArgs,'harness-clean':officeHarnessCleanArgs,contests:officeContestsArgs};
 // 솔리오 기본 6(보고 스타일 · 실행 권한 · 처음 안내), 유료 9(워크플로우 지도), 유료 3(직원 규칙 · MD): 정해진 값과 꼴만 새 객체로 건너간다. 계정 번호는 건너가지 않는다
 const SOLIO_REPORT_STYLES=['detailed','brief','ultrabrief'],SOLIO_PERMISSION_MODES=['readonly','confirm','auto_scoped'];
-const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','branding','homepage','autoreply'];
+const SOLIO_FEATURE_TUTORIALS=['office','competitors','market-demand','harness-clean','contests','pc-audit','workflows','export','employee-rules','auto-reply','branding','homepage'];
 const SOLIO_WORKFLOW_NODES=['writer','reviewPrimary','reviewFinal','collectDesign','collectOss','collectContests'];
 const SOLIO_WORKFLOW_MODELS=['claude-opus-5-5','claude-fable-5-2','claude-haiku-5-5','gpt-6.2-sol-max','gpt-6.2-astra','gpt-6-luna','gemini-4-neon','gemini-4-carbon-high'];
 const SOLIO_WORKFLOW_PRESETS=['solio_recommended','speed_saving','gpt_lead','claude_lead'];

@@ -2,6 +2,7 @@
 const path = require('node:path');
 const {randomUUID} = require('node:crypto');
 const {validatePageUrl} = require('./office-page-fetch.cjs');
+const {scheduleOf} = require('./office-features-due.cjs');
 const REF = /^\d{8}T\d{6}Z-[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 const idOK = id => typeof id==='string' && /^[a-z0-9_-]{1,64}$/i.test(id) && !['__proto__','constructor','prototype'].includes(id);
 const fail = code => Object.assign(new Error(code),{code});
@@ -12,8 +13,12 @@ const kinds = ['auto','product','shipping','posts'];
 const ownersOf = list => [{...list.own,id:'own'},...list.rivals];
 const pagesOf = list => ownersOf(list).flatMap(owner => owner.pages.map(page=>({...page,owner:owner.id})));
 const slotOK = (day,hour) => Number.isInteger(day)&&day>=0&&day<=6&&Number.isInteger(hour)&&hour>=0&&hour<=23;
+const intervalOK = n => Number.isInteger(n)&&n>=1&&n<=30;
+// level and schedule are optional: lists from before 12-04 have neither and stay valid.
+const scheduleOK = s => s===undefined || !!s&&typeof s==='object'&&typeof s.on==='boolean'&&intervalOK(s.intervalDays)&&slotOK(0,s.hour)&&Number.isSafeInteger(s.since)&&
+  (s.mode===undefined||s.mode==='interval'||s.mode==='weekly'&&s.intervalDays===7);
 function checkList(list){
-  if(list?.v!==1 || typeof list.weekly?.on!=='boolean' || !slotOK(list.weekly.day,list.weekly.hour) ||
+  if(list?.v!==1 || list.level!==undefined&&![1,2,3].includes(list.level) || !scheduleOK(list.schedule) || list.clearedThrough!==undefined&&!Number.isSafeInteger(list.clearedThrough) || typeof list.weekly?.on!=='boolean' || !slotOK(list.weekly.day,list.weekly.hour) ||
      !Number.isSafeInteger(list.weekly.since) || !Array.isArray(list.rivals) || list.rivals.length>5 ||
      !list.own || list.rivals.some(r=>!r||r.id==='own')) throw fail('BROKEN');
   const owners=ownersOf(list), ids=new Set(), urls=new Set();
@@ -44,8 +49,26 @@ function updateList(list,action,a,at){
   const requireValue=ok=>{if(!ok)throw fail('VALUE');};
   if(action==='weekly'){
     requireValue(keys(['on','day','hour'])&&typeof a.on==='boolean' && slotOK(a.day,a.hour));
-    if(list.weekly.on!==a.on||list.weekly.day!==a.day||list.weekly.hour!==a.hour)
+    if(list.weekly.on!==a.on||list.weekly.day!==a.day||list.weekly.hour!==a.hour||list.schedule&&(list.schedule.intervalDays!==7||list.schedule.mode==='interval')){
       list.weekly={...list.weekly,on:a.on,day:a.day,hour:a.hour,since:at};
+      list.schedule={on:a.on,intervalDays:7,hour:a.hour,since:at};
+      delete list.clearedThrough;
+    }
+  }else if(action==='level'){
+    requireValue(keys(['level'])&&[1,2,3].includes(a.level));
+    list.level=a.level;
+  }else if(action==='schedule'){
+    requireValue(keys(['on','intervalDays','hour','day'])&&typeof a.on==='boolean'&&intervalOK(a.intervalDays)&&slotOK(a.day??0,a.hour));
+    // Seven days with a weekday is "every Monday"; without one it is "every seven days from today".
+    const mode=a.intervalDays===7&&a.day==null?'interval':undefined;
+    const day=a.day??list.weekly.day, was=list.schedule||{...list.weekly,intervalDays:7};
+    // Saving the same choice again must not move the starting day. The weekday only counts when the schedule uses one.
+    const weekly=a.intervalDays===7&&mode!=='interval';
+    if(was.on!==a.on||was.intervalDays!==a.intervalDays||was.hour!==a.hour||weekly&&list.weekly.day!==day||(was.mode==='interval')!==(mode==='interval')){
+      list.schedule={on:a.on,intervalDays:a.intervalDays,hour:a.hour,since:at,...(mode?{mode}:{})};
+      delete list.clearedThrough;
+      list.weekly={...list.weekly,on:a.on,day,hour:a.hour,since:at};
+    }
   }else if(action==='page-add'){
     requireValue(keys(['url','owner','name','label','kind']) && (a.owner===undefined||owner) &&
       (a.name===undefined||textOK(a.name,80)) && (a.label===undefined||textOK(a.label,80)) && kinds.includes(a.kind??'auto'));
@@ -99,7 +122,14 @@ function repository(store,member,departmentId,current){
   }
   async function finish(pending){
     if(pending.clear){
-      if(Number.isSafeInteger(pending.handledThrough) && pending.handledThrough>0){
+      if(Number.isSafeInteger(pending.clearedThrough) && pending.clearedThrough>0){
+        // The first day of an N-day schedule must not move, only the slots before the clear are skipped.
+        const list=checkList(await read('list.json',emptyList()));
+        if(scheduleOf(list).mode==='interval' && (list.clearedThrough||0)<pending.clearedThrough){
+          list.clearedThrough=pending.clearedThrough;
+          await write('list.json',list);
+        }
+      }else if(Number.isSafeInteger(pending.handledThrough) && pending.handledThrough>0){
         const list=checkList(await read('list.json',emptyList()));
         if(list.weekly.on && list.weekly.since<=pending.handledThrough){
           list.weekly.since=pending.handledThrough+1;

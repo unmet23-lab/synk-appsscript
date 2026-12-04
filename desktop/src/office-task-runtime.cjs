@@ -212,7 +212,12 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   const authorized=async a=>{const service=await office();return await service.allowed(a)&&await ownsWorkers(userData,service,a.synk_user_id);};
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
-  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,authorized,isCurrent,quota,
+  const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,
+    mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
+    openExternal:featureOptions.openExternal,inquiryChannels:['mail'],
+    // 자동 답장 비서가 새 문의를 읽는 길. 메일은 연결된 받은편지함을 읽기만 하고, SNS 댓글을 읽는 연결은 아직 없어 null이다
+    fetchInquiries:async(a,channel,{knownIds=[],deprioritizeIds=[]}={})=>channel==='mail'&&mail?
+      mail.recentInbox(a,{after:new Date(Date.now()-3*86_400_000).toISOString().slice(0,10),limit:10,knownIds,deprioritizeIds,signal:AbortSignal.timeout(60_000)}):null,
     departments:async a=>{const s=await (await office()).snapshot(a);return s?.available&&Array.isArray(s.departments)?s.departments:[];}});
   async function context(a,departmentId,{folder=true}={}){
     const s=await (await office()).snapshot(a);

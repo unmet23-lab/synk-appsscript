@@ -402,3 +402,145 @@ test('Claude 추가 사용량으로 미룬 뒤 수동 복구에서 실제 확인
     assert.equal(after.state.weekly.until,at+(expected==='LOGIN'?6*60:30)*60_000);
   }
 });
+
+test('깊이와 주기: 옛 목록은 2단계와 매주 주기로 읽히고, 잘못된 값은 거절하며 깨진 값은 BROKEN이다',async t=>{
+  const f=await setup(t);await f.add();
+  const s=await f.snap();
+  assert.equal(s.level,2);assert.deepEqual(s.schedule,{on:false,intervalDays:7,hour:9,since:0});
+  assert.deepEqual(s.levels.map(x=>[x.level,x.name]),[[1,'빠른 확인'],[2,'표준 비교'],[3,'심층 분석']]);
+  for(const x of s.levels)assert.doesNotMatch(x.name+x.description,/[·—]/);
+  assert.equal('level' in s.list||'schedule' in s.list,false,'읽기만으로 목록을 바꾸지 않는다');
+  for(const level of [1,2,3]){await f.act('level',{level});assert.equal((await f.snap()).level,level);}
+  for(const [action,args] of [['level',{level:4}],['level',{level:'1'}],['level',{}],['level',{level:1,on:true}],['schedule',{on:true,intervalDays:0,hour:9}],['schedule',{on:true,intervalDays:31,hour:9}],
+    ['schedule',{on:true,intervalDays:3.5,hour:9}],['schedule',{on:true,intervalDays:3,hour:24}],['schedule',{on:1,intervalDays:3,hour:9}],['schedule',{on:true,intervalDays:3,hour:9,day:7}],['schedule',{on:true,intervalDays:3,hour:9,since:1}]])
+    await assert.rejects(f.act(action,args),{code:'VALUE'},JSON.stringify(args));
+  const file=path.join(f.folder,'list.json'),good=JSON.parse(await fs.readFile(file));
+  for(const bad of [{level:9},{schedule:null},{schedule:{on:true,intervalDays:99,hour:9,since:1}}]){
+    await fs.writeFile(file,JSON.stringify({...good,...bad}));
+    assert.equal((await f.snap()).broken,true,JSON.stringify(bad));
+  }
+});
+test('주기와 매주 설정은 서로 맞추고, 같은 값을 다시 저장하면 시작일을 옮기지 않는다',async t=>{
+  const f=await setup(t);await f.add();
+  f.ctx.quota=async()=>({weekly:{left:90},session:{left:90}});
+  let at=+new Date(2026,11,4,8);f.ctx.now=()=>at;
+  await f.act('schedule',{on:true,intervalDays:3,hour:9});
+  let s=await f.snap();
+  assert.deepEqual(s.schedule,{on:true,intervalDays:3,hour:9,since:at});
+  assert.deepEqual(s.list.weekly,{on:true,day:1,hour:9,since:at});
+  const first=at;at+=60_000;
+  await f.act('schedule',{on:true,intervalDays:3,hour:9});
+  assert.equal((await f.snap()).schedule.since,first);
+  await f.act('weekly',{on:true,day:1,hour:9});
+  assert.deepEqual((await f.snap()).schedule,{on:true,intervalDays:7,hour:9,since:at});
+  await f.act('schedule',{on:true,intervalDays:7,hour:10,day:5});
+  s=await f.snap();assert.equal(s.list.weekly.day,5);assert.equal(s.list.weekly.hour,10);
+  await f.act('schedule',{on:false,intervalDays:14,hour:10});
+  s=await f.snap();assert.equal(s.list.weekly.on,false);assert.deepEqual([s.schedule.on,s.schedule.intervalDays],[false,14]);
+  f.ctx.quota=async()=>({});
+  assert.deepEqual(await f.act('schedule',{on:true,intervalDays:3,hour:9}),{ok:true,warning:'UNKNOWN'});
+});
+test('3일 주기는 사흘 뒤 한 번 예약되고, 예약된 읽기가 그 자리를 마친다. 기록을 지워도 다시 읽지 않는다',async t=>{
+  const f=await setup(t);await f.add();
+  f.ctx.quota=async()=>({weekly:{left:90},session:{left:90}});
+  let at=+new Date(2026,11,4,8);f.ctx.now=()=>at;
+  await f.act('schedule',{on:true,intervalDays:3,hour:9});
+  const jobs=[];const due=()=>feature.due({...f.ctx,env:{},submitFeature:async(p,o)=>{jobs.push(o);return {ok:true};}});
+  await due();assert.equal(jobs.length,0);
+  at=+new Date(2026,11,4,9,1);await due();assert.equal(jobs[0].slot,+new Date(2026,11,4,9));
+  await f.run(async()=>f.rss(),{},{now:f.ctx.now});
+  assert.equal((await f.snap()).state.lastSlotDone,+new Date(2026,11,4,9));
+  at=+new Date(2026,11,6,9,1);await due();assert.equal(jobs.length,1);
+  at=+new Date(2026,11,7,9,1);await due();
+  assert.equal(jobs.length,2);assert.equal(jobs[1].slot,+new Date(2026,11,7,9));
+  const done=await feature.run({...f.spec,id:jobs[1].id,trigger:'weekly',slot:jobs[1].slot},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},
+    {store:f.ctx.store,now:f.ctx.now,fetcher:{newRun:()=>({read:async()=>f.rss()})},turn:()=>assert.fail()});
+  assert.equal(done.counted,true);
+  const {confirm}=await f.act('clear');await f.act('clear',{confirm});
+  await due();assert.equal(jobs.length,2,'지운 뒤에도 마친 자리는 다시 읽지 않는다');
+  at=+new Date(2026,11,10,9,1);await due();assert.equal(jobs.length,3);
+  await f.act('schedule',{on:false,intervalDays:3,hour:9});
+  await assert.rejects(feature.run({...f.spec,trigger:'weekly',slot:jobs[2].slot},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},{store:f.ctx.store,now:f.ctx.now}),{code:'CANCELLED'});
+});
+test('단계마다 정해진 모델로 부르고 Claude는 별칭이 아닌 정식 이름을 쓴다',async t=>{
+  const want={1:{claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}},2:{claude:{model:'old'},codex:{model:'old',effort:'medium'}},3:{claude:{model:'claude-opus-5-5'},codex:{model:'gpt-6.2-sol',effort:'max'}}};
+  for(const level of [undefined,1,2,3])for(const provider of ['claude','codex']){
+    const f=await setup(t);
+    await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
+    if(level)await f.act('level',{level});
+    let seen;
+    await feature.run({...f.spec,provider},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},{store:f.ctx.store,model:{model:'old',allow:()=>true},
+      fetcher:{newRun:()=>({read:url=>html(url,'<p>배송비 3,000원</p>')})},turn:async(p,s,o)=>{seen=o;return {price:'',shipping:'배송비 3,000원',posts:[]};}});
+    const {signal,onUsage,allow,timeoutMs,...model}=seen;
+    assert.deepEqual(model,want[level||2][provider],level+provider);
+    assert.equal(timeoutMs,level===3?180_000:90_000);assert.equal(allow(),true,'추가 사용량 확인은 그대로 남는다');
+  }
+});
+test('심층 분석에서는 대응 초안에 근거를 함께 적게 한다',async t=>{
+  const f=await setup(t);await f.add();
+  const list=(await f.snap()).list,rival=list.rivals[0];
+  const read={pages:[],changes:[{owner:rival.id,page:rival.pages[0].id,field:'price',was:100,now:90}]};
+  assert.doesNotMatch(feature.responseText(list,read,0),/근거/);
+  assert.match(feature.responseText({...list,level:3},read,0),/근거를 함께/);
+});
+
+test('REM-B1 P1-6: 금요일 8시에 요일 없이 7일로 저장하면 그날 9시부터, 요일을 정하면 그 요일에 읽는다',async t=>{
+  const f=await setup(t);await f.add();
+  f.ctx.quota=async()=>({weekly:{left:90},session:{left:90}});
+  let at=+new Date(2026,11,4,8);f.ctx.now=()=>at;
+  const jobs=[],due=()=>feature.due({...f.ctx,env:{},submitFeature:async(p,o)=>{jobs.push(o.slot);return {ok:true};}});
+  await f.act('schedule',{on:true,intervalDays:7,hour:9});
+  assert.equal((await f.snap()).schedule.mode,'interval');
+  await due();at=+new Date(2026,11,4,9,1);await due();
+  assert.deepEqual(jobs,[+new Date(2026,11,4,9)]);
+  await f.act('schedule',{on:true,intervalDays:7,hour:9,day:1});
+  const s=await f.snap();
+  assert.equal(s.schedule.mode,undefined);assert.equal(s.list.weekly.day,1);
+  await due();assert.equal(jobs.length,1);
+  at=+new Date(2026,11,7,9,1);await due();
+  assert.equal(jobs[1],+new Date(2026,11,7,9));
+  // 매주에서 요일 없는 7일로 다시 바꾸면 새로 센다
+  await f.act('schedule',{on:true,intervalDays:7,hour:9});
+  assert.deepEqual([(await f.snap()).schedule.mode,(await f.snap()).schedule.since],['interval',at]);
+  await f.act('weekly',{on:true,day:1,hour:9});
+  assert.equal((await f.snap()).schedule.mode,undefined);
+});
+test('REM-B1 P1-7: 3일 주기에서 기록을 지워도 시작일은 그대로이고 다음 읽기는 12월 7일 9시다',async t=>{
+  const f=await setup(t);await f.add();
+  f.ctx.quota=async()=>({weekly:{left:90},session:{left:90}});
+  let at=+new Date(2026,11,1,8);f.ctx.now=()=>at;
+  const jobs=[],due=()=>feature.due({...f.ctx,env:{},submitFeature:async(p,o)=>{jobs.push(o.slot);return {ok:true};}});
+  await f.act('schedule',{on:true,intervalDays:3,hour:9});
+  const since=at;
+  at=+new Date(2026,11,5,10);
+  const {confirm}=await f.act('clear');await f.act('clear',{confirm});
+  const s=await f.snap();
+  assert.equal(s.schedule.since,since);assert.equal(s.list.weekly.since,since);assert.equal(s.list.clearedThrough,at);
+  await due();at=+new Date(2026,11,7,8,59);await due();assert.deepEqual(jobs,[]);
+  at=+new Date(2026,11,7,9);await due();assert.deepEqual(jobs,[at]);
+  const file=path.join(f.folder,'list.json'),good=JSON.parse(await fs.readFile(file));
+  await fs.writeFile(file,JSON.stringify({...good,clearedThrough:'x'}));
+  assert.equal((await f.snap()).broken,true);
+});
+test('REM-B1 P1-8: 단계는 정해진 칸만 덮고 받은 나머지 옵션을 남기며, 업무 줄은 2단계에 가벼운 모델을 넘기지 않는다',async t=>{
+  const allow=()=>true,base={model:'mine',effort:'low',allow,maxTokens:7};
+  assert.deepEqual(feature.turnOptions({level:2},'claude',base),{timeoutMs:90_000,...base});
+  assert.deepEqual(feature.turnOptions({level:2},'codex',{allow}),{effort:'medium',timeoutMs:90_000,allow});
+  assert.deepEqual(feature.turnOptions({level:1},'claude',base),{...base,model:'claude-haiku-5-5',timeoutMs:90_000});
+  assert.deepEqual(feature.turnOptions({level:3},'codex',base),{...base,model:'gpt-6.2-sol',effort:'max',timeoutMs:180_000});
+  const f=await setup(t);await f.act('page-add',{url:'https://shop.example/delivery',kind:'shipping'});
+  let seen;
+  const office=createOfficeFeatures({userData:f.root,departments:async()=>[f.ctx.dept],fetcher:{newRun:()=>({read:url=>html(url,'<p>배송비 3,000원</p>')})}});
+  await office.run({...f.spec,feature:'competitors',provider:'claude'},{signal:new AbortController().signal,checkpoint:async()=>true,current:()=>true},
+    {turn:async(p,s,o)=>{seen=o;return {price:'',shipping:'배송비 3,000원',posts:[]};}});
+  assert.ok(seen);assert.equal(seen.model,undefined);
+});
+
+test('REM-R2-B1 P2-6: 요일을 쓰지 않는 주기는 요일이 바뀌어도 시작한 날이 그대로다',()=>{
+  const S=require('../src/office-competitors-store.cjs'),set=(list,day,at,extra={})=>S.updateList(list,'schedule',{on:true,intervalDays:3,hour:9,day,...extra},at);
+  const list=set(S.emptyList(),1,1000);
+  assert.equal(set(list,5,2000).schedule.since,1000);
+  assert.equal(set(list,null,3000).schedule.since,1000);
+  assert.equal(set(list,5,4000,{intervalDays:7}).schedule.since,4000);
+  assert.equal(set(list,6,5000,{intervalDays:7}).schedule.since,5000,'a weekly schedule does use its weekday');
+});

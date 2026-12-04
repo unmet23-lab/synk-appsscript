@@ -16,9 +16,9 @@ import { createCompetitorsView } from './office-competitors-view.mjs';
 import { createMarketDemandView } from './office-market-demand-view.mjs';
 import { createHarnessCleanView } from './office-harness-clean-view.mjs';
 import { createContestsView } from './office-contests-view.mjs';
+import { createAutoReplyView } from './office-auto-reply-view.mjs';
 import { createBrandingView } from './office-branding-view.mjs';
 import { createHomepageView } from './office-homepage-view.mjs';
-import { createAutoreplyView } from './office-autoreply-view.mjs';
 import { createEmployeeRulesView } from './office-employee-rules-view.mjs';
 import { mountFeatureTour } from './solio-feature-tour.mjs';
 import { mountWorkflowMap } from './solio-workflow-map-view.mjs';
@@ -278,9 +278,9 @@ function markup() {
       <div class="biz-host oss-host fx-host" data-off-mkt hidden></div>
       <div class="biz-host oss-host fx-host" data-off-hcl hidden></div>
       <div class="biz-host oss-host fx-host" data-off-contests hidden></div>
+      <div class="biz-host oss-host fx-host" data-off-reply hidden></div>
       <div class="biz-host oss-host fx-host" data-off-branding hidden></div>
       <div class="biz-host oss-host fx-host" data-off-homepage hidden></div>
-      <div class="biz-host oss-host fx-host" data-off-autoreply hidden></div>
       <div class="biz-host oss-host fx-host" data-off-rules hidden></div>
       <div class="biz-host oss-host fx-host ftour-host" data-off-tour hidden></div>
     </div>
@@ -1441,8 +1441,8 @@ export function createOrbFaceView(root, { options = {}, look = {}, onAction = ()
   // 화면 연결 12-03: 경쟁사 · 시장 수요 · 안 쓰는 코드 정리(부서 기능). 오픈소스와 같이 제 자리에 그린다
   const fxHost = sel => { const h = $(sel); return { host: h, send: payload => onAction('room', { room: 'solio-office', key: 'd:' + (h.dataset.dept || ''), ...payload }) }; };
   const featureViews = [['competitors', '[data-off-cmp]', createCompetitorsView], ['market-demand', '[data-off-mkt]', createMarketDemandView],
-    ['harness-clean', '[data-off-hcl]', createHarnessCleanView], ['contests', '[data-off-contests]', createContestsView],
-    ['branding', '[data-off-branding]', createBrandingView], ['homepage', '[data-off-homepage]', createHomepageView], ['autoreply', '[data-off-autoreply]', createAutoreplyView], ['employee-rules', '[data-off-rules]', createEmployeeRulesView]]
+    ['harness-clean', '[data-off-hcl]', createHarnessCleanView], ['contests', '[data-off-contests]', createContestsView], ['auto-reply', '[data-off-reply]', createAutoReplyView],
+    ['branding', '[data-off-branding]', createBrandingView], ['homepage', '[data-off-homepage]', createHomepageView], ['employee-rules', '[data-off-rules]', createEmployeeRulesView]]
     .map(([kind, sel, make]) => { const { host, send } = fxHost(sel); return { kind, host, view: make(host, send, doc) }; });
   let featureWas = '';
   // 기능별 첫 진입 안내(solio-feature-tour.mjs): 처음 여는 기능이면 그 기능 화면 대신 이 자리에 안내 한 장이 선다

@@ -18,13 +18,13 @@ import { marketTaskLine, attachesMarketDemand, MARKET_FEATURE } from './office-m
 import { createHarnessCleanRoom } from './office-harness-clean-room.mjs';
 import { cleanTaskLine, attachesHarnessClean, CLEAN_FEATURE } from './office-harness-clean-model.mjs';
 import { createContestsRoom } from './office-contests-room.mjs';
-import { contestsTaskLine, attachesContests, CONTESTS_FEATURE, CONTESTS_NAME } from './office-contests-model.mjs';
+import { createAutoReplyRoom } from './office-auto-reply-room.mjs';
+import { replyTaskLine, attachesAutoReply, REPLY_FEATURE, REPLY_NAME } from './office-auto-reply-model.mjs';
 import { createBrandingRoom } from './office-branding-room.mjs';
-import { brandingTaskLine, attachesBranding, BRANDING_FEATURE, BRANDING_NAME } from './office-branding-model.mjs';
+import { brandTaskLine, attachesBranding, BRANDING_FEATURE, BRANDING_NAME } from './office-branding-model.mjs';
 import { createHomepageRoom } from './office-homepage-room.mjs';
-import { homepageTaskLine, attachesHomepage, HOMEPAGE_FEATURE, HOMEPAGE_NAME } from './office-homepage-model.mjs';
-import { createAutoreplyRoom } from './office-autoreply-room.mjs';
-import { autoreplyTaskLine, attachesAutoreply, AUTOREPLY_FEATURE, AUTOREPLY_NAME } from './office-autoreply-model.mjs';
+import { homeTaskLine, attachesHomepage, HOMEPAGE_FEATURE, HOMEPAGE_NAME } from './office-homepage-model.mjs';
+import { contestsTaskLine, attachesContests, CONTESTS_FEATURE, CONTESTS_NAME } from './office-contests-model.mjs';
 import { createEmployeeRulesRoom } from './office-employee-rules-room.mjs';
 import { rulesLine, RULES_KIND, RULES_NAME } from './office-employee-rules-model.mjs';
 import { floorHandoffPhase, floorHandoffSay } from './office-floor.mjs';
@@ -440,18 +440,19 @@ function departmentRow(d, staff, ui, tasking, tasks = [], place = {}, used = new
     const l = contestsTaskLine(featureTask(tasks, CONTESTS_FEATURE, d.id));
     more.push(['item', CONTESTS_NAME, l.line, false, CONTESTS_FEATURE, l.when, 'feature']);
   }
-  // 12-04: 「브랜딩」(유료 5) · 「홈페이지 제작」(유료 4) · 「자동 답장」(무료 1). 본체 attach와 같은 이름이거나 한 번 쓴 부서면 선다
+  // 12-04: 마케팅부 · 고객지원부 · 운영부 · 영업부 「자동 답장 비서」(무료 1 · 2)
+  if (tasking && (attachesAutoReply(d) || used.has(REPLY_FEATURE + '/' + d.id))) {
+    const l = replyTaskLine(featureTask(tasks, REPLY_FEATURE, d.id));
+    more.push(['item', REPLY_NAME, l.line, false, REPLY_FEATURE, l.when, 'feature']);
+  }
+  // 12-04: 기획부 · 마케팅부 「브랜딩 시안」(유료 5), 개발부 · 기획부 「홈페이지 제작」(유료 4)
   if (tasking && (attachesBranding(d) || used.has(BRANDING_FEATURE + '/' + d.id))) {
-    const l = brandingTaskLine(featureTask(tasks, BRANDING_FEATURE, d.id));
+    const l = brandTaskLine(featureTask(tasks, BRANDING_FEATURE, d.id));
     more.push(['item', BRANDING_NAME, l.line, false, BRANDING_FEATURE, l.when, 'feature']);
   }
   if (tasking && (attachesHomepage(d) || used.has(HOMEPAGE_FEATURE + '/' + d.id))) {
-    const l = homepageTaskLine();
+    const l = homeTaskLine(featureTask(tasks, HOMEPAGE_FEATURE, d.id));
     more.push(['item', HOMEPAGE_NAME, l.line, false, HOMEPAGE_FEATURE, l.when, 'feature']);
-  }
-  if (tasking && (attachesAutoreply(d) || used.has(AUTOREPLY_FEATURE + '/' + d.id))) {
-    const l = autoreplyTaskLine();
-    more.push(['item', AUTOREPLY_NAME, l.line, false, AUTOREPLY_FEATURE, l.when, 'feature']);
   }
   // 12-04: 「직원 특징과 규칙」(유료 3). 직원 규칙 다리가 있는 판이면 어느 부서에서든 선다
   if (ui.rules) more.push(['item', RULES_NAME, rulesLine(d), false, RULES_KIND, '', 'feature']);
@@ -581,12 +582,12 @@ export function createOfficeRoom({ api = null, rulesApi = null, snapshot = () =>
   const hcl = createHarnessCleanRoom({ api, changed, hidden });
   // 12-04: 기획부 「공모전 조사관」과 부서마다의 「직원 특징과 규칙」. 공모전 준비 초안은 그 부서의 도구로 일감이 된다
   const ctr = createContestsRoom({ api, changed, hidden, providerOf: id => (departments().find(d => d.id === id)?.tool === 'codex' ? 'codex' : 'claude') });
-  const brd = createBrandingRoom({ api, changed, hidden });
-  const hmp = createHomepageRoom({ api, changed, hidden });
-  const arp = createAutoreplyRoom({ api, changed, hidden });
+  const reply = createAutoReplyRoom({ api, changed, hidden });
+  // 브랜딩과 홈페이지는 다른 부서(마케팅부 · 개발부)에도 일감을 넘긴다
+  const brand = createBrandingRoom({ api, changed, hidden, departments: () => departments() });
+  const home = createHomepageRoom({ api, changed, hidden, departments: () => departments() });
   const err = createEmployeeRulesRoom({ api: rulesApi, changed, departmentName: id => departments().find(d => d.id === id)?.name || '' });
-  const DEPT_FEATURES = Object.freeze([['oss', oss, 'oss'], [COMPETITORS_FEATURE, cmp, 'cmp'], [MARKET_FEATURE, mkt, 'mkt'], [CLEAN_FEATURE, hcl, 'hcl'], [CONTESTS_FEATURE, ctr, 'ct'],
-    [BRANDING_FEATURE, brd, 'br'], [HOMEPAGE_FEATURE, hmp, 'hp'], [AUTOREPLY_FEATURE, arp, 'ar'], [RULES_KIND, err, 'er']]);
+  const DEPT_FEATURES = Object.freeze([['oss', oss, 'oss'], [COMPETITORS_FEATURE, cmp, 'cmp'], [MARKET_FEATURE, mkt, 'mkt'], [CLEAN_FEATURE, hcl, 'hcl'], [CONTESTS_FEATURE, ctr, 'ct'], [REPLY_FEATURE, reply, 'ar'], [BRANDING_FEATURE, brand, 'br'], [HOMEPAGE_FEATURE, home, 'hp'], [RULES_KIND, err, 'er']]);
   const closeFeatures = () => { biz.close(); for (const [, r] of DEPT_FEATURES) r.close(); };
   const openDeptId = () => biz.departmentId || DEPT_FEATURES.map(([, r]) => r.departmentId).find(Boolean) || null;
   const fresh = () => ({ grps: new Set(), asking: null, notes: new Map(), busy: null, addName: '', addSeq: 0, view: null, viewSeq: 0, roomNote: '',
@@ -760,15 +761,6 @@ export function createOfficeRoom({ api = null, rulesApi = null, snapshot = () =>
     if (p.act === 'rules-open' && st.rules) { const id = String(p.arg || '') || String(p.key || '').replace(/^d:/, ''); if (deptOf(id)) { closeFeatures(); err.open(id); changed(); } return true; }
     // 기능별 첫 진입 안내(solio-feature-tour.mjs): 「이해하고 시작하기」
     if (p.act === 'tour-done') { if (tour) await tour.complete(String(p.arg || '')); changed(); return true; }
-    // 「홈페이지 제작에 넘기기」: 브랜딩을 닫고 홈페이지 방을 연다. 이 부서에 그 기능이 없으면 붙는 부서 가운데 첫 부서다
-    if (p.act === 'br-homepage' && brd.departmentId) {
-      const depts = departments(), usedNow = new Set(Array.isArray(snapshot()?.tasking?.used) ? snapshot().tasking.used : []);
-      const can = d => attachesHomepage(d) || usedNow.has(HOMEPAGE_FEATURE + '/' + d.id), here = depts.find(d => d.id === brd.departmentId);
-      const to = here && can(here) ? here : depts.find(can);
-      if (!to) { brd.tell('홈페이지 제작은 디자인부나 개발부, 마케팅부에서 엽니다. 부서를 먼저 더해 주세요.'); return true; }
-      closeFeatures(); hmp.open(to.id); changed();
-      return true;
-    }
     for (const [feature, room, prefix] of DEPT_FEATURES) {
       if (p.act === 'feature-open' && String(p.key || '').startsWith('d:') && p.arg === feature) { if (feature === RULES_KIND && !st.rules) return true; closeFeatures(); room.open(String(p.key).slice(2)); changed(); return true; }
       if (p.act === prefix + '-close') { const back = room.departmentId; room.close(); if (back && deptOf(back)) pickChat('d:' + back); focusReq = ask({ say: true }); changed(); return true; }

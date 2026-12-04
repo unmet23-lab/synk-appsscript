@@ -380,3 +380,119 @@ test('R2-N3-P2-7: 마감한 공고는 진행 중 공고 뒤에, 최근 마감한
   const s = SNAP({ read: { ...SNAP().read, picks: [item('오래전', '2026-11-01'), item('어제', '2026-12-03'), item('나중', '2027-03-01')] } });
   assert.deepEqual(M.contestItems(s, 'all', NOW).map(i => i.title), ['나중', '어제', '오래전']);
 });
+
+/* ── 12-04 추천 공고 출처 꾸러미 ── */
+const PACKS = (added = []) => [['gov_startup', '정부 지원사업과 창업', ['mss-rss', 'bizinfo-list', 'nipa-list', 'jbtp-list']], ['korea_contests', '국내 종합 공모전', ['wevity-startup', 'linkareer-contest', 'contestkorea-startup']], ['ai_global', 'AI 영상과 글로벌 대회', ['wevity-video', 'chroma-awards', 'ai-fieldnotes', 'drivendata']]]
+  .map(([id, name, keys]) => ({ id, name, description: name + '을 살핍니다.', addedCount: keys.filter(k => added.includes(k)).length, sources: keys.map(key => ({ key, label: key + ' 공고', url: 'https://x.example/' + key, added: added.includes(key) })) }));
+const START = (patch = {}) => SNAP({ sourcesReady: false, list: { ...SNAP().list, sources: [] }, read: null, presets: PACKS(), ...patch });
+const pills = host => [...host.querySelectorAll('.oss-pill')].map(b => [b.textContent, b.disabled]);
+
+test('꾸러미: 처음 화면에 세 장이 서고, 한 번 누르면 알림과 함께 「공모전 찾아보기」가 켜진다', async () => {
+  const GOV = ['mss-rss', 'bizinfo-list', 'nipa-list', 'jbtp-list'];
+  const h = harness({ 'preset-apply': () => { h.set(START({ sourcesReady: true, presets: PACKS(GOV) })); return { ok: true, added: 4, skipped: 0, limitReached: false }; } }, START());
+  h.room.open('plan01'); await flush();
+  const v = await contestsView(h); v.draw();
+  assert.deepEqual([...v.host.querySelectorAll('.ct-packname')].map(n => n.textContent), ['정부 지원사업과 창업', '국내 종합 공모전', 'AI 영상과 글로벌 대회']);
+  assert.equal(v.host.querySelectorAll('[data-fx-act="ct-pack-one"]').length, 11);
+  assert.deepEqual(pills(v.host), [['공모전 찾아보기', true]]);
+  assert.ok(v.host.querySelector('[data-fx-f="ct-url"]'), '직접 주소 넣기도 그대로 있다');
+  v.host.querySelector('[data-fx-f="ct-work"]').value = '쓰던 업종';
+  v.host.querySelector('[data-fx-act="ct-pack"][data-fx-arg="gov_startup"]').click(); await flush(); v.draw();
+  assert.deepEqual(h.calls.find(c => c[0] === 'preset-apply'), ['preset-apply', { packId: 'gov_startup' }]);
+  assert.equal(h.room.scene(null).live, '4개 공고 출처를 넣었습니다.');
+  assert.deepEqual(pills(v.host), [['공모전 찾아보기', false]]);
+  assert.equal(v.host.querySelectorAll('.ct-added').length, 4);
+  const full = v.host.querySelector('[data-fx-act="ct-pack"][data-fx-arg="gov_startup"]');
+  assert.deepEqual([full.textContent, full.disabled], ['모두 들어 있음', true]);
+  assert.equal(v.host.querySelector('[data-fx-f="ct-work"]').value, '쓰던 업종');
+  v.host.querySelector('.ct-go .oss-pill').click(); await flush();
+  assert.deepEqual(h.calls.find(c => c[0] === 'scan'), ['scan', {}]);
+});
+
+test('꾸러미: 출처 하나씩 넣고, 이미 있거나 모르는 것은 보내지 않으며 거절되면 비운다', async () => {
+  const h = harness({ 'preset-apply': { ok: true, added: 1 } }, START({ presets: PACKS(['mss-rss']) }));
+  h.room.open('plan01'); await flush();
+  await h.room.handle({ act: 'ct-pack-one', arg: 'nipa-list' });
+  assert.deepEqual(h.calls.find(c => c[0] === 'preset-apply'), ['preset-apply', { sourceKeys: ['nipa-list'] }]);
+  for (const arg of ['mss-rss', 'nope', '']) await h.room.handle({ act: 'ct-pack-one', arg });
+  await h.room.handle({ act: 'ct-pack', arg: 'nope' });
+  assert.equal(h.calls.filter(c => c[0] === 'preset-apply').length, 1);
+  const bad = harness({ 'preset-apply': { ok: false, code: 'NOT_ALLOWED' } }, START());
+  bad.room.open('plan01'); await flush();
+  await bad.room.handle({ act: 'ct-pack', arg: 'ai_global' });
+  assert.equal(bad.room.scene(null).stage, 'error');
+});
+
+test('꾸러미: 설정 안에도 서고 결과가 있으면 흰 알약을 더하지 않는다. 요약이 비면 먼저 적게 한다', async () => {
+  const h = harness({}, SNAP({ presets: PACKS() }));
+  h.room.open('plan01'); await flush();
+  await h.room.handle({ act: 'ct-settings' });
+  const v = await contestsView(h); v.draw();
+  assert.equal(v.host.querySelectorAll('.ct-pack').length, 3);
+  assert.deepEqual(pills(v.host), []);
+  for (const bad of ['·', '—', 'https://x.example']) assert.ok(!v.host.querySelector('.ct-packs').textContent.includes(bad), bad);
+  const a = harness({}, SNAP({ presets: PACKS(), read: null, list: { ...SNAP().list, effective: { work: '', target: '', strength: '' } } }));
+  a.room.open('plan01'); await flush();
+  const w = await contestsView(a); w.draw();
+  assert.deepEqual(pills(w.host), [['공모전 찾아보기', true]]);
+  assert.match(w.host.querySelector('.ct-go').textContent, /우리 사업 요약을 저장하면/);
+});
+
+test('꾸러미: 한도와 중복을 알리는 말, 카드 세 열과 좁은 창 한 열, 본체 꾸러미 11곳', async () => {
+  assert.equal(M.contestPresetSay({ added: 2, limitReached: true }), '2개 공고 출처를 넣었습니다. 10개 한도까지 넣었습니다.');
+  assert.match(M.contestPresetSay({ added: 0, limitReached: true }), /^10개 한도까지 넣었습니다\./);
+  assert.equal(M.contestPresetSay({ added: 0, skipped: 3 }), '이미 모두 들어 있습니다.');
+  const css = fs.readFileSync(new URL('../renderer/office-contests.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ct-packgrid\{display:grid;grid-template-columns:repeat\(3,minmax\(0,1fr\)\)/);
+  assert.match(css, /@media \(max-width:900px\)\{#portal-entry \.ct \.ct-packgrid\{grid-template-columns:minmax\(0,1fr\)/);
+  const { createRequire } = await import('node:module');
+  const { CONTEST_SOURCE_PRESETS } = createRequire(import.meta.url)('../src/office-feature-contests.cjs');
+  assert.deepEqual(CONTEST_SOURCE_PRESETS.map(p => [p.id, p.sources.length]), PACKS().map(p => [p.id, p.sources.length]));
+});
+
+test('REM-U1 P2-1과 미학 01: 꾸러미가 있으면 한 줄로, 없으면 출처 설정으로 안내한다', () => {
+  assert.deepEqual(M.contestsHeadline(START()), ['추천 출처 꾸러미를 고르면 우리 사업에 맞는 공모전을 바로 찾아 드립니다.', '']);
+  for (const presets of [[], undefined]) {
+    const say = M.contestsHeadline(START({ presets }));
+    assert.equal(say[1], '출처 설정에서 공고 게시판 주소를 넣으면 바로 찾아 드립니다.');
+    assert.ok(!say.join('').includes('꾸러미'));
+  }
+});
+
+test('미학 01: 꾸러미마다 금빛 번호와 영역이 서고, 출처 이름과 작은 동작 캡슐이 갈린다', async () => {
+  const h = harness({}, START({ presets: PACKS(['mss-rss']) }));
+  h.room.open('plan01'); await flush();
+  const v = await contestsView(h); v.draw();
+  assert.deepEqual([...v.host.querySelectorAll('.ct-packmark')].map(n => n.textContent), ['01지원사업', '02국내 공모전', '03해외 AI']);
+  assert.equal(v.host.querySelector('.ct-added').textContent, '담김');
+  assert.equal(v.host.querySelectorAll('.ct-srcname').length, 11);
+  const css = fs.readFileSync(new URL('../renderer/office-contests.css', import.meta.url), 'utf8');
+  assert.match(css, /\.ct-srcname\{[^}]*500 14px[^}]*color:#F3F1EC/);
+  assert.match(css, /\.ct-one,[^{]*\{[^}]*padding:3px 10px;border:1px solid var\(--hair\);border-radius:999px[^}]*400 12px/);
+});
+
+/* ── REM-R2 회귀 ── */
+test('REM-R2-U1 P2-1: 사업 요약이 비면 꾸러미만으로 바로 찾는다고 말하지 않는다', async () => {
+  const list = { ...SNAP().list, sources: [], effective: { work: '', target: ' ', strength: '' } };
+  assert.deepEqual(M.contestsHeadline(START({ list })), ['추천 출처 꾸러미를 고르고 사업 요약을 적으면 맞는 공모전을 찾아 드립니다.', '']);
+  assert.match(M.contestsHeadline(START())[0], /바로 찾아 드립니다/);
+  assert.ok(!M.contestsHeadline(START({ list, presets: [] })).join('').includes('바로'));
+  const h = harness({}, START({ list })); h.room.open('plan01'); await flush();
+  const v = await contestsView(h); v.draw();
+  assert.match(v.host.querySelector('.ct-go').textContent, /공고 출처를 넣고 아래 우리 사업 요약을 저장하면/);
+});
+
+test('REM-R2-U2 P0-1: 뒤에 떠난 조회가 있어도 먼저 온 거절로 곧바로 비우고, 늦은 동작 답도 버린다', async () => {
+  const gives = [];
+  let hold = false, done;
+  const api = { featureSnapshot: () => (hold ? new Promise(r => gives.push(r)) : Promise.resolve(SNAP())), featureAction: (f, d, a) => (a === 'scan' ? new Promise(r => { done = r; }) : Promise.resolve({ ok: true })) };
+  const room = createContestsRoom({ api, now: () => NOW, setTimer: () => 0, clearTimer: () => {} });
+  room.open('plan01'); await flush();
+  const act = room.handle({ act: 'ct-scan' });
+  hold = true;
+  const all = [room.reload(), room.reload()];
+  gives[0]({ ok: false, code: 'AUTH_CHANGED' }); await flush();
+  assert.equal(room.scene(null).stage, 'error');
+  gives[1](SNAP()); done({ ok: true }); await Promise.all([...all, act]);
+  assert.deepEqual([room.scene(null).stage, room.busy()], ['error', null]);
+});

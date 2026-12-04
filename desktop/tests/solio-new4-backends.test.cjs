@@ -71,7 +71,7 @@ test('prefs: defaults, update, tutorial, feature tutorials and reset are saved p
   assert.deepEqual(await prefs.snapshot(), {ok: false, code: 'SIGN_IN_REQUIRED'});
   assert.deepEqual(await prefs.update({reportStyle: 'brief'}), {ok: false, code: 'SIGN_IN_REQUIRED'});
   assert.equal(await prefs.promptGuidance(held()), null, 'after logout no guidance from the old member');
-  assert.deepEqual(FEATURE_TUTORIALS, ['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules', 'branding', 'homepage', 'autoreply']);
+  assert.deepEqual(FEATURE_TUTORIALS, ['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules', 'auto-reply', 'branding', 'homepage']);
 });
 
 test('prefs: an account change while writing never renames the old member file into place and leaves no temp file', async () => {
@@ -240,8 +240,8 @@ function turnFor(calls, pickAll = true) {
 test('contests: registered as a paid planning feature next to bizplan and market-demand', () => {
   assert.equal(features().contests.name, '공모전 조사관');
   assert.equal(features().contests.tier, 'paid');
-  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests', 'branding']);
-  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors', 'branding', 'homepage', 'autoreply']);
+  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests', 'branding', 'homepage']);
+  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors', 'auto-reply', 'branding']);
 });
 
 test('contests: without sources or an injected collector the scan honestly answers NO_SOURCES', async () => {
@@ -1291,4 +1291,113 @@ test('R2-N1b P2-3: a clock that went back still makes a newer read id', async ()
     assert.ok(second.readId > first.readId);
     assert.equal((await o.snap()).read.id, second.readId);
   } finally { require.cache[at] = old; }
+});
+
+/* ── 공모전 출처 꾸러미(12-04) ── */
+test('presets: three packs of valid public sources with plain labels, and the snapshot marks the added ones', async () => {
+  const packs = contests.CONTEST_SOURCE_PRESETS, all = packs.flatMap(p => p.sources);
+  assert.deepEqual(packs.map(p => [p.id, p.sources.length]), [['gov_startup', 4], ['korea_contests', 3], ['ai_global', 4]]);
+  assert.equal(new Set(all.map(s => s.key)).size, 11);
+  assert.equal(new Set(all.map(s => contests.sourceUrl(s.url).href)).size, 11);
+  for (const t of packs.flatMap(p => [p.name, p.description, ...p.sources.map(s => s.label)])) assert.doesNotMatch(t, /[·—]/, t);
+  const o = contestFixture();
+  assert.deepEqual((await o.snap()).presets.map(p => p.addedCount), [0, 0, 0]);
+  await o.act('source-add', {url: 'https://www.chromaawards.com', label: '손으로 넣은 출처'});
+  const ai = (await o.snap()).presets[2];
+  assert.equal(ai.addedCount, 1);
+  assert.deepEqual(ai.sources.map(s => s.added), [false, true, false, false], 'compared as normalised addresses');
+});
+
+test('presets: a pack or chosen sources are added once, in order and within ten sources', async () => {
+  const o = contestFixture();
+  assert.deepEqual(await o.act('preset-apply', {packId: 'gov_startup'}), {ok: true, added: 4, skipped: 0, limitReached: false});
+  assert.deepEqual(await o.act('preset-apply', {packId: 'gov_startup'}), {ok: true, added: 0, skipped: 4, limitReached: false});
+  assert.deepEqual(await o.act('preset-apply', {sourceKeys: ['mss-rss', 'drivendata', 'drivendata']}), {ok: true, added: 1, skipped: 1, limitReached: false});
+  assert.deepEqual(await o.act('preset-apply', {packId: 'korea_contests'}), {ok: true, added: 3, skipped: 0, limitReached: false});
+  assert.deepEqual(await o.act('preset-apply', {packId: 'ai_global'}), {ok: true, added: 2, skipped: 1, limitReached: true});
+  const s = await o.snap();
+  assert.equal(s.list.sources.length, 10);
+  assert.deepEqual(s.list.sources.slice(-2).map(x => x.label), ['위비티 영상과 AI 공모전', 'Chroma Awards']);
+  assert.deepEqual(s.presets.map(p => p.addedCount), [4, 3, 3]);
+  for (const bad of [{}, {packId: 'x'}, {packId: '__proto__'}, {sourceKeys: []}, {sourceKeys: ['nope']}, {sourceKeys: Array(11).fill('mss-rss')}, {sourceKeys: 'mss-rss'}, {packId: 'gov_startup', sourceKeys: ['mss-rss']}])
+    assert.deepEqual(await o.act('preset-apply', bad), {ok: false, code: 'VALUE'}, JSON.stringify(bad));
+  const {api, calls} = loadPreload();
+  for (const args of [{packId: 'gov_startup'}, {sourceKeys: ['mss-rss']}]) { await api.office.featureAction('contests', 'plan01', 'preset-apply', args); assert.deepEqual(plain(calls.at(-1)[4]), args); }
+  const n = calls.length;
+  for (const bad of [{}, {packId: 1}, {sourceKeys: []}, {sourceKeys: ['../x']}, {packId: 'a', url: 'https://x.example.com'}]) await api.office.featureAction('contests', 'plan01', 'preset-apply', bad);
+  assert.equal(calls.length, n);
+});
+
+test('presets: a switched account adds nothing', async () => {
+  const o = contestFixture();
+  o.switchTo(held(OTHER, 2));
+  assert.deepEqual(await o.act('preset-apply', {packId: 'gov_startup'}), {ok: false, code: 'NOT_ALLOWED'});
+});
+
+test('contests parser: entities in titles and summaries are decoded and skip links are dropped', () => {
+  const titles = html => contests.pageCandidates(html, 'https://c.example.org/list').map(r => r.title);
+  assert.deepEqual(titles('<a href="/1">창업&middot;벤처&nbsp;공모전 &amp; &lt;모집&gt; &quot;가&quot; &#39;나&#39; &#183; &#x41;</a>'), ['창업 벤처 공모전 & <모집> "가" \'나\' A']);
+  const skips = ['본문 바로가기', '본문으로 바로가기', '주메뉴 바로가기', '전체메뉴 바로가기', '홈페이지 바로가기', '메인으로 이동', '팝업 알림 닫기', 'Skip to content', 'Skip To Main Content', 'RSS 피드', '[본문 바로가기]'];
+  assert.deepEqual(titles(skips.map((t, i) => `<a href="/s${i}">${t}</a>`).join('') + '<a href="/k">창업 공모전 홈페이지 바로가기</a>'), ['창업 공모전 홈페이지 바로가기']);
+  const rows = contests.feedCandidates('<rss><channel><item><title>창업&amp;middot;지원 공고</title><link>https://c.example.org/1</link><description>&lt;p&gt;기술&amp;nbsp;지원 &amp;amp; 교육&lt;/p&gt;</description></item>' +
+    '<item><title>RSS 피드</title><link>https://c.example.org/rss</link></item></channel></rss>', 'https://c.example.org/rss');
+  assert.deepEqual(rows.map(r => [r.title, r.summary.trim()]), [['창업 지원 공고', '기술 지원 & 교육']]);
+});
+
+/* ── GPT 6.2 교차 검수 REM-B1 회귀(12-04) ── */
+test('REM-B1 P2-1: CDATA 제목의 꺾쇠는 글이라 남고, CDATA가 아닌 제목의 꼬리표는 지운다', () => {
+  const {feedCandidates} = require('../src/office-feature-contests.cjs');
+  const feed = t => feedCandidates(`<rss><channel><item><title>${t}</title><link>https://c.example.org/1</link></item></channel></rss>`, 'https://c.example.org/')[0].title;
+  assert.equal(feed('<![CDATA[청년 창업 <AI 부문> 모집]]>'), '청년 창업 <AI 부문> 모집');
+  assert.equal(feed('<![CDATA[ R&amp;D   <AI 부문>\n모집 ]]>'), 'R&D <AI 부문> 모집');
+  assert.equal(feed('&lt;b&gt;청년&lt;/b&gt; 창업'), '청년 창업');
+  assert.equal(feed('2027 <![CDATA[<AI>]]> 모집'), '2027 <AI> 모집');
+});
+test('REM-B1 P2-2: 빈 자리가 있는 sourceKeys는 거절하고 아무것도 넣지 않는다', async () => {
+  const o = contestFixture();
+  const holes = ['mss-rss', 'drivendata'];
+  holes.length = 3;
+  for (const sourceKeys of [new Array(2), holes, [, 'mss-rss'], {length: 1, 0: 'mss-rss'}]) assert.deepEqual(await o.act('preset-apply', {sourceKeys}), {ok: false, code: 'VALUE'});
+  assert.deepEqual((await o.snap()).list.sources, []);
+});
+test('REM-B1 P1-1: the task runtime reads the connected inbox, answers null for SNS and hands over openExternal', async () => {
+  const paths = ['office-tasks', 'office-features', 'office-mail', 'office-task-runtime'].map(n => require.resolve('../src/' + n + '.cjs')), runtimePath = paths[3];
+  for (const p of paths) require(p);
+  const real = paths.map(p => require.cache[p]), asked = [];
+  let given;
+  const swap = (i, exports) => { require.cache[paths[i]] = {...real[i], exports: {...real[i].exports, ...exports}}; };
+  swap(0, {createOfficeTasks: () => ({close() {}})});
+  swap(1, {createOfficeFeatures: o => { given = o; return {tick() {}}; }});
+  swap(2, {createOfficeMail: () => ({recentInbox: async (a, q) => { asked.push([a, q]); return [{externalId: 'gmail:1'}]; }})});
+  delete require.cache[runtimePath];
+  try {
+    const openExternal = () => {}, base = {userData: temp(), current: () => null, changed() {}, office: async () => ({}), model: async () => ({}), featureOptions: {openExternal}};
+    let runtime = require(runtimePath).createTaskRuntime({...base, mailOptions: {}});
+    assert.deepEqual(await given.fetchInquiries(held(), 'mail'), [{externalId: 'gmail:1'}]);
+    assert.equal(await given.fetchInquiries(held(), 'sns'), null);
+    assert.deepEqual([asked.length, given.openExternal, given.inquiryChannels], [1, openExternal, ['mail']]);
+    assert.match(asked[0][1].after, /^\d{4}-\d\d-\d\d$/);
+    runtime.close();
+    runtime = require(runtimePath).createTaskRuntime(base);
+    assert.equal(await given.fetchInquiries(held(), 'mail'), null);
+    runtime.close();
+  } finally { paths.forEach((p, i) => { require.cache[p] = real[i]; }); }
+});
+test('REM-B1: preload와 본체의 첫 진입 안내 이름이 같고 새 기능 셋이 들어 있다', () => {
+  for (const key of ['auto-reply', 'branding', 'homepage']) assert.ok(FEATURE_TUTORIALS.includes(key));
+  const line = fs.readFileSync(path.join(__dirname, '..', 'src', 'preload.cjs'), 'utf8').split(/\r?\n/).find(l => l.startsWith('const SOLIO_FEATURE_TUTORIALS='));
+  assert.deepEqual(JSON.parse(line.slice(line.indexOf('['), line.lastIndexOf(']') + 1).replaceAll("'", '"')), [...FEATURE_TUTORIALS]);
+});
+
+test('REM-R2-B1 P2-5: 평문 꺾쇠 제목은 남고 실제 꼬리표만 지운다', () => {
+  const {feedCandidates} = require('../src/office-feature-contests.cjs');
+  const feed = t => feedCandidates(`<rss><channel><item><title>${t}</title><link>https://c.example.org/1</link></item></channel></rss>`, 'https://c.example.org/')[0].title;
+  assert.equal(feed('&lt;AI 영상 공모전&gt;'), '<AI 영상 공모전>');
+  assert.equal(feed('&lt;A 부문&gt; &lt;b&gt;모집&lt;/b&gt;'), '<A 부문> 모집');
+  assert.equal(feed('&lt;a href="https://x.example"&gt;공고&lt;/a&gt;&lt;br/&gt;&lt;span class=x&gt;둘&lt;/span&gt;&lt;p&gt;셋&lt;/p&gt;'), '공고 둘 셋');
+});
+test('REM-R2-B1 P1-3: 업무 실행기가 아는 메일 번호를 받은편지함 읽기에 넘긴다', () => {
+  const src = n => fs.readFileSync(path.join(__dirname, '..', 'src', n), 'utf8');
+  assert.match(src('office-task-runtime.cjs'), /recentInbox\(a,\{[^\n]*knownIds,/);
+  assert.match(src('office-features.cjs'), /\(channel,options\)=>fetchInquiries\(a,channel,options\)/);
 });

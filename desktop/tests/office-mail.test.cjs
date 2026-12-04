@@ -617,3 +617,141 @@ test('자동 검색 결과를 암호화 파일로 교체하기 직전 바뀐 연
   await f.mail.connect(owner,'outlook');wait.resolve();
   const changed=await f.row(job.id,'failed');assert.equal(changed.reason,'MAIL_CHOOSE');assert.equal(changed.mailDecisionReason,'MAIL_CHANGED');assert.equal(await f.mail.vault.read(owner.synk_user_id,job.id),null);
 });
+
+/* ── 자동 답장 비서의 읽기 전용 받은편지함(12-04) ── */
+test('recentInbox: 받은편지함만 읽고 자기 메일과 자동 발송을 빼며, 다시 읽어도 같은 번호를 준다',async t=>{
+  const asked=[];
+  const item=(sourceId,from,extra={})=>({id:randomUUID(),sourceId,subject:'문의',from,date:'2026-12-04T00:00:00Z',snippet:'본문',...extra});
+  const f=await fixture(t,{mail:{search:async q=>{asked.push(q);return q.provider==='gmail'?{more:false,items:[
+    item('a1','손님 <guest@example.test>',{date:'2026-12-04T03:00:00Z'}),item('a2','Gmail@example.test'),item('a3','x <no-reply@shop.test>'),item('a4','MAILER-DAEMON@x.test'),item('a5','do_not_reply@x.test'),
+    item('a6','noreply@x.test'),item('a7','donotreply+1@x.test'),item('a8','b@example.test',{snippet:''}),item('a9','주소 없음')]}:
+    {more:false,items:[{id:randomUUID(),graphId:'g1',subject:'문의',from:'김 손님 kim@example.test',date:'2026-12-04T02:00:00Z',snippet:'본문'}]};}}});
+  assert.deepEqual(await f.mail.recentInbox(owner,{}),{items:[],failed:[]},'연결된 메일함이 없다');
+  await f.mail.connect(owner,'gmail');await f.mail.connect(owner,'outlook');
+  const {items:rows}=await f.mail.recentInbox(owner,{after:'2026-12-01'});
+  assert.deepEqual(rows.map(r=>[r.externalId,r.sender,r.incomingText]),[['gmail:a1','손님 <guest@example.test>','본문'],['outlook:g1','김 손님 <kim@example.test>','본문'],['gmail:a8','b@example.test','문의']]);
+  assert.deepEqual(Object.keys(rows[0]).sort(),['externalId','incomingText','receivedAt','sender','subject']);
+  for(const q of asked)assert.deepEqual(q.plan,{terms:[],from:'',after:'2026-12-01',before:'',folder:'inbox',provider:'all',attachment:''});
+  assert.deepEqual((await f.mail.recentInbox(owner,{limit:1})).items.map(r=>r.externalId),['gmail:a1']);
+  await assert.rejects(f.mail.recentInbox(other,{}),{code:'NOT_ALLOWED'});
+  const stop=new AbortController();stop.abort();
+  await assert.rejects(f.mail.recentInbox(owner,{signal:stop.signal}),{code:'CANCELLED'});
+});
+test('recentInbox: 한 메일함이 실패해도 나머지를 주고, 모두 실패하거나 계정이 바뀌면 빈 결과로 답하지 않는다',async t=>{
+  let mode='one';
+  const f=await fixture(t,{mail:{search:async({provider})=>{
+    if(mode==='switch')f.state.account=other;
+    if(mode==='all'||mode==='one'&&provider==='gmail')throw fail('MAIL_LIMIT');
+    return {items:[{id:randomUUID(),graphId:'g1',sourceId:'a1',subject:'s',from:'a@b.test',date:'2026-12-04T00:00:00Z',snippet:'x'}],more:false};}}});
+  await f.mail.connect(owner,'gmail');await f.mail.connect(owner,'outlook');
+  const one=await f.mail.recentInbox(owner,{});assert.equal(one.items.length,1);assert.deepEqual(one.failed,[{provider:'gmail',code:'MAIL_LIMIT'}]);
+  mode='all';await assert.rejects(f.mail.recentInbox(owner,{}),{code:'MAIL_LIMIT'});
+  mode='switch';await assert.rejects(f.mail.recentInbox(owner,{}),{code:'NOT_ALLOWED'});
+  f.state.account=owner;
+});
+
+test('REM-R2-B1 P1-1 · P2-1: 주소는 통째로만 쓰고, 자동 발신은 이름의 경계에서만 거른다',async t=>{
+  let from='';
+  const f=await fixture(t,{mail:{search:async()=>({more:false,items:[{id:randomUUID(),sourceId:'1',subject:'s',from,date:'2026-12-04T00:00:00Z',snippet:'x'}]})}});
+  await f.mail.connect(owner,'gmail');
+  const long='a'.repeat(60)+'@'+'b'.repeat(60)+'.example.com';
+  for(const [text,want] of [["Pat o'connor@example.com","Pat <o'connor@example.com>"],["Pat <o'connor@example.com>","Pat <o'connor@example.com>"],["o'connor@example.com","o'connor@example.com"],
+    ['juno.reply@example.com','juno.reply@example.com'],['Juno <juno.reply@example.com>','Juno <juno.reply@example.com>'],['postmasterkim@example.com','postmasterkim@example.com'],['긴 주소 <'+long+'>',long],
+    ['"john doe"@example.com'],['Name <a b@example.com>'],['x <a@b@example.com>'],['a@localhost'],['.a@example.com'],
+    ['noreply@x.test'],['no-reply@x.test'],['shop.no_reply@x.test'],['alerts+donotreply@x.test'],['do-not-reply@x.test'],['mailer-daemon@x.test'],['postmaster@x.test']]){
+    from=text;
+    assert.equal((await f.mail.recentInbox(owner,{})).items[0]?.sender,want,text);
+  }
+});
+test('REM-R2-B1 P1-2: 돌려주기 바로 앞에 연결이 끊기거나 멈추면 읽은 글을 넘기지 않는다',async t=>{
+  for(const mode of ['disconnect','abort']){
+    let calls=0,hit=-1,fired=0;
+    const stop=new AbortController();
+    const f=await fixture(t,{mail:{authorized:async()=>{if(++calls===hit){fired++;if(mode==='abort')stop.abort();else await f.mail.disconnect(owner,'gmail');}return true;},
+      search:async()=>({more:false,items:[{id:randomUUID(),sourceId:'1',subject:'s',from:'a@b.test',date:'2026-12-04T00:00:00Z',snippet:'x'}]})}});
+    await f.mail.connect(owner,'gmail');
+    calls=0;
+    assert.equal((await f.mail.recentInbox(owner,{})).items.length,1);
+    hit=calls;calls=0; // 바로 마지막 확인이다
+    await assert.rejects(f.mail.recentInbox(owner,{signal:stop.signal}),{code:mode==='abort'?'CANCELLED':'MAIL_CHANGED'});
+    assert.equal(fired,1);
+  }
+});
+test('REM-R2-B1 P1-3: 아는 메일은 건너뛰고 다섯 쪽까지 읽어 새 문의를 채운다',async t=>{
+  const asked=[],item=n=>({id:randomUUID(),sourceId:'m'+n,subject:'s',from:'a@b.test',date:new Date(Date.UTC(2026,11,4)-n*1000).toISOString(),snippet:'x'});
+  const f=await fixture(t,{mail:{search:async q=>{asked.push({...q,before:q.previousItems?.length});const p=q.cursor?.p||0;return {items:Array.from({length:10},(_,i)=>item(p*10+i)),more:true,cursor:{p:p+1}};}}});
+  await f.mail.connect(owner,'gmail');
+  const known=n=>Array.from({length:n},(_,i)=>'gmail:m'+i);
+  assert.deepEqual((await f.mail.recentInbox(owner,{limit:3,knownIds:known(10)})).items.map(r=>r.externalId),['gmail:m10','gmail:m11','gmail:m12']);
+  assert.equal(asked.length,2);assert.equal(asked[1].before,10);assert.equal(asked[0].asOf,asked[1].asOf);
+  asked.length=0;
+  assert.deepEqual(await f.mail.recentInbox(owner,{limit:3,knownIds:known(60)}),{items:[],failed:[],more:true});
+  assert.equal(asked.length,5);
+});
+
+/* ── REM-R3-BA ── */
+const inboxItem=(n,extra={})=>({id:randomUUID(),sourceId:'m'+n,subject:'s',from:'a@b.test',date:new Date(Date.UTC(2026,11,4)-n*1000).toISOString(),snippet:'x',...extra});
+test('REM-R3-BA P1-1: 다 읽지 못하고 건수도 못 채우면 more를 알리고, 채웠거나 끝까지 읽었으면 알리지 않는다',async t=>{
+  let total=100;
+  const f=await fixture(t,{mail:{search:async q=>{const p=q.cursor?.p||0;return {items:Array.from({length:10},(_,i)=>inboxItem(p*10+i)),more:(p+1)*10<total,cursor:{p:p+1}};}}});
+  await f.mail.connect(owner,'gmail');
+  const known=n=>Array.from({length:n},(_,i)=>'gmail:m'+i);
+  const part=await f.mail.recentInbox(owner,{limit:5,knownIds:known(48)});
+  assert.deepEqual([part.items.map(r=>r.externalId),part.more],[['gmail:m48','gmail:m49'],true]);
+  assert.equal((await f.mail.recentInbox(owner,{limit:5,knownIds:known(45)})).more,undefined);
+  total=50;
+  assert.equal((await f.mail.recentInbox(owner,{limit:5,knownIds:known(48)})).more,undefined);
+});
+test('REM-R3-BA P1-2: 답장 받을 주소가 유효하면 함께 주고, 아니면 주지 않는다',async t=>{
+  let replyTo;
+  const f=await fixture(t,{mail:{search:async q=>{assert.equal(q.replyTo,true);return {more:false,items:[inboxItem(1,{replyTo})]};}}});
+  await f.mail.connect(owner,'gmail');
+  for(const [given,want] of [['구매팀 <Buy@Shop.test>','buy@shop.test'],['buy@shop.test','buy@shop.test'],['"Kim, Buyer" <buy@shop.test>','buy@shop.test'],['x@y.test, z@y.test','x@y.test'],[[{emailAddress:{address:'buy@shop.test'}}],'buy@shop.test'],
+    [undefined],[''],['주소 없음'],['a@b.test'],['gmail@example.test'],['no-reply@x.test']]){
+    replyTo=given;
+    assert.equal((await f.mail.recentInbox(owner,{})).items[0].replyTo,want,String(given));
+  }
+});
+test('REM-R3-BA P1-2: 메일함에서 Reply-To를 실제로 받아 오고, 회원의 메일 찾기는 그대로 둔다',async()=>{
+  const {searchMailbox}=require('../src/office-mail-api.cjs');
+  const plan={terms:[],from:'',after:'',before:'',folder:'inbox',provider:'all',attachment:''},date='2026-12-04T00:00:00.000Z',urls=[];
+  const fetch=async u=>{
+    const url=new URL(u);urls.push(url.href);
+    let body;
+    if(url.hostname==='graph.microsoft.com')body={value:[{id:'g1',subject:'s',from:{emailAddress:{name:'A',address:'a@b.test'}},replyTo:[{emailAddress:{address:'buy@shop.test'}}],receivedDateTime:date,bodyPreview:'x',isDraft:false}]};
+    else if(url.pathname.endsWith('/messages'))body={messages:[{id:'a1'}]};
+    else if(url.searchParams.get('format')==='metadata')body={id:'a1',payload:{headers:[{name:'From',value:'a@b.test'},{name:'Subject',value:'s'},{name:'Reply-To',value:'Buy <buy@shop.test>'}]}};
+    else body={id:'a1',internalDate:String(Date.parse(date)),snippet:'x'};
+    return new Response(JSON.stringify(body));
+  };
+  for(const provider of ['gmail','outlook']){
+    const read=async replyTo=>(await searchMailbox({provider,address:'me@example.test',access:'t',plan,fetch,asOf:'2026-12-04T01:00:00.000Z',...(replyTo?{replyTo}:{})})).items[0];
+    urls.length=0;
+    assert.match((await read(true)).replyTo,/buy@shop\.test/);
+    assert.match(urls.join(' '),provider==='gmail'?/metadataHeaders=Reply-To/:/replyTo/);
+    urls.length=0;
+    assert.equal((await read(false)).replyTo,undefined);
+    assert.doesNotMatch(urls.join(' '),/reply-?to/i);
+  }
+});
+test('REM-R3-BA P1-3: 처음 보는 문의를 앞에 두고 앞서 쓰지 못한 문의는 남는 자리에만 싣는다',async t=>{
+  const f=await fixture(t,{mail:{search:async q=>{const p=q.cursor?.p||0;return {items:Array.from({length:10},(_,i)=>inboxItem(p*10+i)),more:p<1,cursor:{p:p+1}};}}});
+  await f.mail.connect(owner,'gmail');
+  const deprioritizeIds=Array.from({length:10},(_,i)=>'gmail:m'+i);
+  assert.deepEqual((await f.mail.recentInbox(owner,{limit:3,deprioritizeIds})).items.map(r=>r.externalId),['gmail:m10','gmail:m11','gmail:m12'],'둘째 쪽까지 읽는다');
+  assert.deepEqual((await f.mail.recentInbox(owner,{limit:12,deprioritizeIds})).items.slice(-2).map(r=>r.externalId),['gmail:m0','gmail:m1']);
+});
+test('REM-R3-BA P1-4: 느린 메일함은 제한 시간에 멈추고, 읽은 메일함의 문의는 돌려준다',async t=>{
+  let slow='outlook';
+  const f=await fixture(t,{mail:{inboxMs:150,search:async({provider})=>(provider===slow||slow==='all'?new Promise(()=>{}):{more:false,items:[inboxItem(1)]})}});
+  await f.mail.connect(owner,'gmail');await f.mail.connect(owner,'outlook');
+  for(slow of ['outlook','gmail']){
+    const r=await f.mail.recentInbox(owner,{signal:AbortSignal.timeout(20_000)});
+    assert.deepEqual([r.items.length,r.failed],[1,[{provider:slow,code:'MAIL_TIMEOUT'}]]);
+  }
+  slow='all';
+  await assert.rejects(f.mail.recentInbox(owner,{}),{code:'MAIL_TIMEOUT'});
+  const stop=new AbortController(),p=f.mail.recentInbox(owner,{signal:stop.signal});
+  stop.abort();
+  await assert.rejects(p,{code:'CANCELLED'});
+});

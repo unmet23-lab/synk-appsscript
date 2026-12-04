@@ -107,6 +107,11 @@ test('office feature actions are whitelisted per feature; unknown features fall 
   assert.equal(await crosses('harness-clean', 'dev001', 'save-patch', {paths: ['a.js'], rootId: '0123456789abcdef', extra: 1}), false);
   assert.equal(await crosses('competitors', 'mkt001', 'plan-fill', {confirm: true, draftToken: 'a'.repeat(64)}), true);
   assert.equal(await crosses('competitors', 'mkt001', 'plan-fill', {confirm: true, draftToken: 'not-a-token'}), false);
+  for (const level of [1, 2, 3]) assert.equal(await crosses('competitors', 'mkt001', 'level', {level}), true);
+  for (const bad of [{}, {level: 0}, {level: '2'}, {level: 1, on: true}]) assert.equal(await crosses('competitors', 'mkt001', 'level', bad), false);
+  for (const ok of [{on: true, intervalDays: 3, hour: 9}, {on: false, intervalDays: 30, hour: 0, day: 6}]) assert.equal(await crosses('competitors', 'mkt001', 'schedule', ok), true);
+  for (const bad of [{on: true, hour: 9}, {on: true, intervalDays: 0, hour: 9}, {on: true, intervalDays: 31, hour: 9}, {on: true, intervalDays: 3, hour: 24}, {on: true, intervalDays: 3, hour: 9, day: 7}, {on: true, intervalDays: 3, hour: 9, since: 1}])
+    assert.equal(await crosses('competitors', 'mkt001', 'schedule', bad), false);
   assert.equal(await crosses('harness-clean', 'dev001', 'run', {}), false);
   assert.equal(await crosses('oss', 'dev001', 'scan', {provider: 'claude'}), true, 'existing features keep their rules');
   assert.equal(await crosses('oss', 'dev001', 'scan', {provider: 'claude', path: 'C:\\x'}), false);
@@ -124,4 +129,15 @@ test('officeRules.saveMarkdown needs the folder token and refuses a malformed on
   const {expectedSha256, ...noSha} = base;
   assert.deepEqual(plain(await api.officeRules.saveMarkdown({...noSha, expectedFolderToken: token})), {ok: false, code: 'VALUE'});
   assert.equal(calls.length, n);
+});
+
+test('REM-R2-B1 P1-7: 경쟁사 주기는 요일 없음(null)을 받고, 요일을 쓰는 주간 설정은 받지 않는다', () => {
+  const source = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', 'src', 'preload.cjs'), 'utf8');
+  const from = source.indexOf('const officeText='), to = source.indexOf('// 기획부 「시장 수요 조사관」');
+  const competitor = new Function('officeTaskId', source.slice(from, to) + '\nreturn officeCompetitorArgs;')(() => true);
+  const input = {on: true, intervalDays: 7, hour: 9, day: null};
+  assert.deepEqual(competitor('schedule', input), input);
+  assert.equal(competitor('weekly', {on: true, hour: 9, day: null}), null);
+  const S = require('../src/office-competitors-store.cjs');
+  assert.equal(S.updateList(S.emptyList(), 'schedule', input, 1000).schedule.mode, 'interval');
 });

@@ -52,7 +52,7 @@ test('처음 안내: PC 앱 본체가 회원 설정을 주면 보고 스타일�
 });
 
 test('기능별 첫 진입 안내: 대상 기능 열하나마다 제목, 하는 일 한 문장, 번호 붙은 핵심 세 줄이 있다', () => {
-  assert.deepEqual([...TOUR_FEATURES].sort(), ['competitors', 'contests', 'employee-rules', 'export', 'harness-clean', 'market-demand', 'pc-audit', 'workflows', 'branding', 'homepage', 'autoreply'].sort());
+  assert.deepEqual([...TOUR_FEATURES].sort(), ['auto-reply', 'branding', 'competitors', 'contests', 'employee-rules', 'export', 'harness-clean', 'homepage', 'market-demand', 'pc-audit', 'workflows'].sort());
   for (const id of TOUR_FEATURES) {
     const sc = featureTourScene(id, PREFS({ reportStyle: 'ultrabrief', permissionMode: 'auto_scoped' }));
     assert.equal(sc.points.length, 3, id);
@@ -115,6 +115,18 @@ test('문지기: 저장에 실패하면 안내가 남고 까닭을 알린다. �
   assert.equal(g3.needs('pc-audit'), true);
   g3.dispose();
   assert.equal(h3.listeners.length, 0, 'dispose가 듣기를 푼다');
+});
+
+test('문지기: 본체가 모르는 기능(VALUE)이면 안내에 갇히지 않고 이번 로그인 동안만 넘어간다', async () => {
+  const h = prefsApi(PREFS(), { mark: () => Promise.resolve({ ok: false, code: 'VALUE' }) });
+  const gate = createFeatureTourGate({ api: h.api });
+  gate.sync('acct-a'); await flush();
+  assert.equal(gate.scene('auto-reply').title, '자동 답장 비서');
+  assert.equal(await gate.complete('auto-reply'), true);
+  await gate.reload();
+  assert.equal(gate.needs('auto-reply'), false, '다시 읽어도 서지 않는다');
+  gate.reset(); await flush();
+  assert.equal(gate.needs('auto-reply'), true, '안내를 되돌리면 다시 선다');
 });
 
 test('설정 방: 회원 설정이 있을 때만 「보고 스타일과 실행 권한」 · 「기능별 처음 안내」 줄이 선다', () => {

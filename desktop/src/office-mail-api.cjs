@@ -707,9 +707,9 @@ function gmailQuery(p,asOf){
   const list=new URL(GMAIL);list.search=new URLSearchParams({q:q.filter(Boolean).join(' '),fields:'messages(id),nextPageToken',maxResults:String(LIMIT+1),includeSpamTrash:'false'});
   return list;
 }
-async function gmailItem(id,p,asOf,get) {
+async function gmailItem(id,p,asOf,get,replyTo=false) {
   const headers=new URL(GMAIL+'/'+id),summary=new URL(headers);
-  headers.search=new URLSearchParams([['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','From'],['fields','id,payload/headers']]);
+  headers.search=new URLSearchParams([['format','metadata'],['metadataHeaders','Subject'],['metadataHeaders','From'],...(replyTo?[['metadataHeaders','Reply-To']]:[]),['fields','id,payload/headers']]);
   summary.search=new URLSearchParams({format:'full',fields:'id,internalDate,snippet'});
   const meta=await get(headers);
   if(meta.id!==id||!Array.isArray(meta.payload?.headers))throw fail('MAIL_NETWORK');
@@ -719,9 +719,10 @@ async function gmailItem(id,p,asOf,get) {
   if(m.id!==id||typeof m.internalDate!=='string'||!/^\d{1,15}$/.test(m.internalDate))throw fail('MAIL_NETWORK');
   const date=new Date(Number(m.internalDate)).toISOString();if(!within(date,p,asOf))return null;
   const subject=meta.payload.headers.find(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='subject');
-  return {id:randomUUID(),sourceId:id,subject:text(subject?.value),from:text(from[0]?.value),date,snippet:decodeSnippet(m.snippet)};
+  const reply=replyTo?text(meta.payload.headers.find(h=>typeof h?.name==='string'&&h.name.toLowerCase()==='reply-to')?.value,1000):'';
+  return {id:randomUUID(),sourceId:id,subject:text(subject?.value),from:text(from[0]?.value),date,snippet:decodeSnippet(m.snippet),...(reply?{replyTo:reply}:{})};
 }
-async function gmailPage({plan,asOf,get,positions,seen}){
+async function gmailPage({plan,asOf,get,positions,seen,replyTo}){
   const s=positions.streams.gmail,initial=gmailQuery(plan,asOf);
   if(s.next && !token(s.next)||!s.pending.every(gmailId))throw fail('MAIL_PAGE_RESTART');
   const items=[],retry=[],attempted=new Set();let issue,pages=0,reads=0,rebuilt=false;
@@ -761,7 +762,7 @@ async function gmailPage({plan,asOf,get,positions,seen}){
     if(attempted.has(key)||seen.ids.has(key))continue;
     attempted.add(key);reads++;
     try{
-      const item=await gmailItem(id,plan,asOf,get);
+      const item=await gmailItem(id,plan,asOf,get,replyTo);
       if(item){items.push(item);seen.add(item);}
     }catch(e){
       if(!transient(e.code))throw e;
@@ -777,12 +778,13 @@ async function gmailPage({plan,asOf,get,positions,seen}){
   const more=s.pending.length>0||s.next!==null;
   return {items,more,...(more?{cursor:positions}:{}),...(issue?{code:issue}:{})};
 }
-function outlookQuery(p,asOf,pageSize){
+function outlookQuery(p,asOf,pageSize,replyTo=false){
   const direct=['inbox','sent'].includes(p.folder);
   const path=direct?'/mailFolders/'+(p.folder==='inbox'?'inbox':'sentitems')+'/messages':'/messages';
   const url=new URL(GRAPH+path);
   const params=new URLSearchParams({'$select':'id,subject,from,receivedDateTime,sentDateTime,bodyPreview,webLink,parentFolderId,isDraft','$top':String(pageSize)});
   if(p.attachment==='has')params.set('$select',params.get('$select')+',hasAttachments');
+  if(replyTo)params.set('$select',params.get('$select')+',replyTo');
   const dateKey=p.folder==='sent'?'sentDateTime':'receivedDateTime';
   const phrase=value=>value.includes(' ')?'"'+value+'"':value;
   const terms=p.terms.map(phrase);
@@ -851,21 +853,22 @@ function folderCheck(p,get){
   }
   return {prepare,omittedMessage};
 }
-function graphRow(m,p,asOf){
+function graphRow(m,p,asOf,replyTo=false){
   if(!graphId(m?.id))throw fail('MAIL_NETWORK');
   const sender=m.from?.emailAddress;
   if(addressValid(p.from)&&(typeof sender?.address!=='string'||sender.address.trim().toLowerCase()!==p.from.toLowerCase()))return null;
   if(p.attachment==='has'&&m.hasAttachments!==true)throw fail('MAIL_NETWORK');
   const date=p.folder==='sent'?m.sentDateTime:m.receivedDateTime;
   if(m.isDraft||!within(date,p,asOf))return null;
+  const reply=replyTo&&Array.isArray(m.replyTo)?text(m.replyTo.map(r=>r?.emailAddress?.address).find(addressValid),320):'';
   return {rank:Date.parse(date),item:{id:randomUUID(),graphId:m.id,subject:text(m.subject),from:[text(sender?.name),text(sender?.address)].filter(Boolean).join(' '),
-    date:new Date(date).toISOString(),snippet:text(m.bodyPreview,280),webLink:typeof m.webLink==='string'&&m.webLink.length<=4096?m.webLink:''}};
+    date:new Date(date).toISOString(),snippet:text(m.bodyPreview,280),webLink:typeof m.webLink==='string'&&m.webLink.length<=4096?m.webLink:'',...(reply?{replyTo:reply}:{})}};
 }
 function ordered(left,right){
   if(left.rank!==right.rank)return right.rank-left.rank;
   return left.item.graphId<right.item.graphId?-1:left.item.graphId>right.item.graphId?1:0;
 }
-async function outlookPage({plan,asOf,get,positions,seen,cursor}){
+async function outlookPage({plan,asOf,get,positions,seen,cursor,replyTo}){
   // A small provider page is normal. Keep reading during this operation, but
   // checkpoint slow networks before the interactive job becomes unresponsive.
   const scanDeadline=Date.now()+120_000;
@@ -880,7 +883,7 @@ async function outlookPage({plan,asOf,get,positions,seen,cursor}){
       if(cursor){state.next='';state.history=[];state.pending=[];delete state.anchor;delete state.boundary;delete state.remaining;}
       state.receiveOrder=2;
     }
-    const base=outlookQuery(p,asOf,receiveOrder?100:LIMIT+1);
+    const base=outlookQuery(p,asOf,receiveOrder?100:LIMIT+1,replyTo);
     if(cursor&&state.next){
       const saved=new URL(nextGraphLink(state.next,base));
       if(numericGraphOffset(saved)){
@@ -960,7 +963,7 @@ async function outlookPage({plan,asOf,get,positions,seen,cursor}){
       const rank=Date.parse(orderDate);
       if(Number.isFinite(rank))boundary=boundary===undefined?rank:Math.min(boundary,rank);
       let r;
-      try{r=graphRow(m,p,asOf);}catch(e){issue=e.code;continue;}
+      try{r=graphRow(m,p,asOf,replyTo);}catch(e){issue=e.code;continue;}
       if(!r||seen.has(r.item)||verifyOnly)continue;
       if(!stream.receiveOrder&&Number.isFinite(rank))r.rank=rank;
       // Defer classification until the row could actually be displayed. For the
@@ -1086,7 +1089,8 @@ async function outlookPage({plan,asOf,get,positions,seen,cursor}){
   if(issue&&!items.length&&!interrupted&&(!cursor||streams.every(s=>!s.state.history.length&&!s.state.pending.length)))throw fail(issue);
   return {items,more,...(more?{cursor:positions}:{}),...(issue?{code:issue}:{})};
 }
-async function searchMailbox({provider,address='',access,plan,fetch=globalThis.fetch,signal,cursor,previousItems=[],asOf=''}){
+// replyTo: 답장 받을 주소(Reply-To)도 함께 읽는다. 자동 답장 비서만 켠다. 저장된 검색의 다음 쪽 주소는 바뀌지 않는다
+async function searchMailbox({provider,address='',access,plan,fetch=globalThis.fetch,signal,cursor,previousItems=[],asOf='',replyTo=false}){
   current(signal);
   if(!providers.includes(provider)||!['all','received','inbox','sent','inbox_sent'].includes(plan?.folder)||!Array.isArray(previousItems)||
     asOf&&(typeof asOf!=='string'||!Number.isFinite(Date.parse(asOf))))throw fail('MAIL_PLAN');
@@ -1101,7 +1105,7 @@ async function searchMailbox({provider,address='',access,plan,fetch=globalThis.f
       },url,{method:'GET',headers},signal);
     }catch(e){e.httpStatus=status;throw e;}
   };
-  const options={plan,asOf,get,positions,seen,cursor};
+  const options={plan,asOf,get,positions,seen,cursor,replyTo};
   const result=provider==='gmail'?await gmailPage(options):await outlookPage(options);
   current(signal);
   if(result.cursor&&seen.verified.size)result.cursor.legacyIds=[...seen.verified];

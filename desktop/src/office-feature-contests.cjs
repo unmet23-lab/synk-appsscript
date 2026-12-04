@@ -44,6 +44,32 @@ async function modelOpts(o, level, provider) {
   const cli = typeof chosen === 'string' && Object.hasOwn(WORKFLOW_CLI, chosen) ? WORKFLOW_CLI[chosen] : null;
   return cli?.provider === provider ? {...cli.opts} : {...LEVEL_MODELS[level][provider]};
 }
+/* 공고 출처 꾸러미(2026-12-04에 createPageFetcher로 HTTP 200 · robots.txt 통과 · 실제 공고 추출을 확인한 주소만) */
+const preset = (key, label, url) => Object.freeze({key, label, url});
+const CONTEST_SOURCE_PRESETS = Object.freeze([
+  Object.freeze({id: 'gov_startup', name: '정부 지원사업과 창업', description: '중소벤처기업부 공식 RSS와 기업마당, NIPA, 전북테크노파크 지원사업 공고를 함께 살핍니다.', sources: Object.freeze([
+    preset('mss-rss', '중소벤처기업부 사업공고', 'https://www.mss.go.kr/rss/smba/board/310.do'),
+    preset('bizinfo-list', '기업마당 지원사업 공고', 'https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C128/AS/74/list.do'),
+    preset('nipa-list', '정보통신산업진흥원 사업공고', 'https://www.nipa.kr/home/2-2'),
+    preset('jbtp-list', '전북테크노파크 사업공고', 'https://www.jbtp.or.kr/board/list.jbtp?boardId=BBS_0000006&menuCd=DOM_000000102001000000')])}),
+  Object.freeze({id: 'korea_contests', name: '국내 종합 공모전', description: '위비티, 링커리어, 콘테스트코리아의 최신 창업과 아이디어 공모전을 모읍니다.', sources: Object.freeze([
+    preset('wevity-startup', '위비티 창업과 아이디어 공모전', 'https://www.wevity.com/?c=find&s=1&gub=1&cidx=20'),
+    preset('linkareer-contest', '링커리어 공모전', 'https://linkareer.com/list/contest'),
+    preset('contestkorea-startup', '콘테스트코리아 창업 공모전', 'https://www.contestkorea.com/sub/list.php?int_gbn=1&Txt_bcode=030210001')])}),
+  Object.freeze({id: 'ai_global', name: 'AI 영상과 글로벌 대회', description: '위비티 영상과 AI 부문, Chroma Awards, AI Field Notes, DrivenData를 살핍니다.', sources: Object.freeze([
+    preset('wevity-video', '위비티 영상과 AI 공모전', 'https://www.wevity.com/?c=find&s=1&gub=1&cidx=22'),
+    preset('chroma-awards', 'Chroma Awards', 'https://www.chromaawards.com/'),
+    preset('ai-fieldnotes', 'AI Field Notes 영화제', 'https://ai-fieldnotes.com/'),
+    preset('drivendata', 'DrivenData 경진대회', 'https://www.drivendata.org/competitions/')])}),
+]);
+const PRESET_SOURCES = new Map(CONTEST_SOURCE_PRESETS.flatMap(p => p.sources.map(s => [s.key, s])));
+function presetsView(list) {
+  const have = new Set(list.sources.map(s => sourceUrl(s.url)?.href || s.url));
+  return CONTEST_SOURCE_PRESETS.map(p => {
+    const sources = p.sources.map(s => ({key: s.key, label: s.label, url: s.url, added: have.has(sourceUrl(s.url)?.href)}));
+    return {id: p.id, name: p.name, description: p.description, sources, addedCount: sources.filter(s => s.added).length};
+  });
+}
 const LEVEL_NAMES = Object.freeze({1: '빠른 탐색', 2: '꼼꼼히 비교', 3: '심층 전략'});
 const LEVEL_PROGRESS = Object.freeze({1: n => `1단계: 공고 ${n}건을 빠르게 훑는 중`, 2: n => `2단계: 공고 ${n}건을 꼼꼼히 비교하는 중`, 3: n => `3단계: 공고 ${n}건의 심사 공략을 정리하는 중`});
 const READ_ID = /^\d{8}T\d{6}Z-[0-9a-f-]{36}$/;
@@ -183,6 +209,8 @@ function xmlNotPage(text, contentType) {
   if (isFeed(body)) return true;
   return /^(?:application|text)\/xml$/.test(type) && !/^<(?:[a-z0-9_-]+:)?html\b/i.test(body);
 }
+/* 제목에 섞인 실제 HTML 꼬리표와 주석. 「<AI 영상 공모전>」처럼 꺾쇠로 묶은 글은 꼬리표가 아니다 */
+const TITLE_MARKUP = /<!--[\s\S]*?-->|<\/(?:a|abbr|b|big|br|center|cite|code|del|div|em|font|h[1-6]|i|img|ins|mark|p|s|small|span|strike|strong|sub|sup|u|wbr)\s*>|<(?:a|abbr|b|big|br|center|cite|code|del|div|em|font|h[1-6]|i|img|ins|mark|p|s|small|span|strike|strong|sub|sup|u|wbr)(?:\s+[a-z_:][\w:.-]*\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'<>]+))*\s*\/?>/gi;
 /* RSS · Atom 글을 후보로. DOCTYPE가 있으면 거절한다 */
 function feedCandidates(xml, base) {
   const {SaxesParser} = require('./office-feed-xml.cjs');
@@ -194,23 +222,31 @@ function feedCandidates(xml, base) {
     if (!stack.length) { root = name; if (!['rss', 'feed', 'rdf'].includes(name)) throw Error('not a feed'); }
     if (!item && (name === 'item' || name === 'entry')) item = {depth: stack.length};
     else if (item && stack.length === item.depth + 1 && ['title', 'link', 'description', 'summary', 'content', 'pubdate', 'updated', 'published', 'deadline', 'enddate', 'author'].includes(name)) {
-      part = {name, text: '', depth: stack.length};
+      part = {name, text: '', runs: [], depth: stack.length};
       if (name === 'link' && (root === 'feed' || tag.uri === 'http://www.w3.org/2005/Atom')) { const rel = tag.attributes.rel?.value || 'alternate'; part.text = rel === 'alternate' ? tag.attributes.href?.value || '' : ''; }
     }
     stack.push(name);
   });
-  const append = t => { if (part && part.text.length < 4000) part.text += t.slice(0, 4000 - part.text.length); };
-  parser.on('text', append);
-  parser.on('cdata', append);
+  // CDATA로 온 제목의 「<AI 부문>」은 꼬리표가 아니라 글이다. 어디서 온 글인지 나눠 둔다
+  const append = cdata => t => {
+    if (!part || part.text.length >= 4000) return;
+    const piece = t.slice(0, 4000 - part.text.length), last = part.runs.at(-1);
+    part.text += piece;
+    if (last?.cdata === cdata) last.text += piece; else part.runs.push({cdata, text: piece});
+  };
+  parser.on('text', append(false));
+  parser.on('cdata', append(true));
   parser.on('closetag', () => {
     stack.pop();
-    if (part && stack.length === part.depth) { if (!item[part.name]) item[part.name] = part.text.trim(); part = null; }
+    if (part && stack.length === part.depth) { if (!item[part.name]) { item[part.name] = part.text.trim(); if (part.name === 'title') item.titleRuns = part.runs; } part = null; }
     if (item && stack.length === item.depth) {
       let link = item.link || '';
       // 링크가 없는 글은 피드 주소로 풀지 않고 버린다
       try { link = link ? new URL(link, base).href : ''; } catch { link = ''; }
-      const summary = (item.description || item.summary || item.content || '').replace(/<[^>]*>/g, ' ');
-      out.push({title: item.title, url: link, summary, deadline: item.deadline || item.enddate || null, organizer: item.author || ''});
+      const summary = decodeEntities((item.description || item.summary || item.content || '').replace(/<[^>]*>/g, ' '));
+      const title = typeof item.title === 'string' ? decodeEntities((item.titleRuns || []).map(r => (r.cdata ? r.text : r.text.replace(TITLE_MARKUP, ' '))).join('')).replace(/\s+/g, ' ').trim() : item.title;
+      if (title && isSkipLink(title)) { item = null; return; }
+      out.push({title, url: link, summary, deadline: item.deadline || item.enddate || null, organizer: item.author || ''});
       item = null;
       if (out.length >= 200) throw Object.assign(Error('enough'), {enough: true});
     }
@@ -219,12 +255,16 @@ function feedCandidates(xml, base) {
   return out;
 }
 /* HTML 글자 표기를 글자로. 한 번만 푼다(&amp;lt;는 &lt;로 남는다) */
-const ENTITY = Object.freeze({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' '});
-const decodeEntities = text => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos|nbsp));/gi, (whole, hex, dec, name) => {
+const ENTITY = Object.freeze({amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ', middot: ' '});
+const decodeEntities = text => text.replace(/&(?:#x([0-9a-f]{1,6})|#(\d{1,7})|(amp|lt|gt|quot|apos|nbsp|middot));/gi, (whole, hex, dec, name) => {
   if (name) return ENTITY[name.toLowerCase()];
   const code = hex ? parseInt(hex, 16) : +dec;
+  if (code === 0xb7 || code === 0xa0) return ' ';
   return code > 0 && code <= 0x10ffff && !(code >= 0xd800 && code <= 0xdfff) ? String.fromCodePoint(code) : whole;
 });
+/* 화면 읽기용 건너뛰기 링크와 장식 링크. 글 전체가 이 말일 때만 뺀다(「공모전 홈페이지 바로가기」 같은 공고는 남는다) */
+const SKIP_LINK = /^(?:본문(?:으로)?바로가기|주메뉴바로가기|전체메뉴바로가기|홈페이지바로가기|메인으로이동|팝업알림닫기|skipto(?:main)?content|rss피드)$/i;
+const isSkipLink = text => SKIP_LINK.test(text.replace(/[\s[\](){}<>«»‹›>.,:!|→]+/g, ''));
 /* 주석 · 스크립트 · 메뉴 자리(nav, header, footer, aside)를 뺀 글. 글을 한 번만 훑는다. 닫지 않은 메뉴 자리는 빼지 않는다.
    <article> 안의 header는 공고 제목 자리라 남긴다 */
 function dropChrome(html) {
@@ -296,7 +336,7 @@ function pageCandidates(source, base) {
   let m;
   while ((m = re.exec(html)) && out.length < 2000) {
     const text = decodeEntities((m[2] || '').replace(/<[^>]*>/g, ' ')).replace(/\s+/g, ' ').trim();
-    if (text.length < 6) continue;
+    if (text.length < 6 || isSkipLink(text)) continue;
     const href = hrefOf(m[1]);
     if (href === null) continue;
     let url;
@@ -333,9 +373,8 @@ async function collectFromSources(sources, {fetcher, signal, current}) {
 }
 /* 공고 페이지의 글만(꼬리표 · 스크립트 없이) */
 function plainText(html) {
-  const s = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|head|nav|footer)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ')
-    .replace(/&nbsp;/gi, ' ').replace(/&lt;/gi, '<').replace(/&gt;/gi, '>').replace(/&quot;/gi, '"').replace(/&#0*39;/g, "'").replace(/&amp;/gi, '&');
-  return cleanLine(s, DETAIL.max);
+  const s = html.replace(/<!--[\s\S]*?-->/g, ' ').replace(/<(script|style|noscript|template|head|nav|footer)\b[\s\S]*?<\/\1\s*>/gi, ' ').replace(/<[^>]*>/g, ' ');
+  return cleanLine(decodeEntities(s), DETAIL.max);
 }
 /* 2 · 3단계: 목록 글이 짧은 앞쪽 후보의 상세 공고를 같은 공개 주소 규칙으로 읽어 붙인다. 읽지 못한 후보에는 detailUnavailable을 붙인다 */
 async function readDetails(candidates, level, {run, fetchPage, signal, current}) {
@@ -610,6 +649,7 @@ async function snapshot(ctx) {
       sources: list.sources.map(s => ({id: s.id, label: s.label, url: s.url})), hidden: list.hidden.slice()},
     plan: {ready: plan.ready, industry: plan.industry, targetCustomers: plan.targetCustomers, differentiators: plan.differentiators, products: plan.products},
     levels: [1, 2, 3].map(n => ({level: n, name: LEVEL_NAMES[n]})),
+    presets: presetsView(list),
     sourcesReady: list.sources.length > 0 || typeof ctx.fetchContests === 'function',
     read: ok ? readView(ok, list.hidden) : null,
     last: last && last !== ok ? {id: last.id, at: last.at, status: last.status, reason: last.reason || null} : null,
@@ -662,6 +702,33 @@ async function act(ctx) {
         list.sources.push(source);
         await saveList(list);
         return {ok: true, source: {id: source.id, label: source.label, url: source.url}};
+      });
+    }
+    case 'preset-apply': {
+      const keys = Object.keys(args);
+      if (keys.length !== 1) return {ok: false, code: 'VALUE'};
+      let chosen;
+      if (keys[0] === 'packId') chosen = CONTEST_SOURCE_PRESETS.find(p => p.id === args.packId)?.sources;
+      else if (keys[0] === 'sourceKeys') {
+        const given = args.sourceKeys;
+        if (!Array.isArray(given) || given.length < 1 || given.length > LIMIT.sources) return {ok: false, code: 'VALUE'};
+        // every는 빈 자리(희소 배열)를 건너뛰므로 자리마다 본다
+        for (let i = 0; i < given.length; i++) if (!(i in given) || typeof given[i] !== 'string' || !PRESET_SOURCES.has(given[i])) return {ok: false, code: 'VALUE'};
+        chosen = [...new Set(given)].map(k => PRESET_SOURCES.get(k));
+      }
+      const ready = chosen?.map(s => ({...s, href: sourceUrl(s.url)?.href}));
+      if (!ready || ready.some(s => !s.href)) return {ok: false, code: 'VALUE'};
+      return withList(async list => {
+        const have = new Set(list.sources.map(s => sourceUrl(s.url)?.href || s.url)), at = (ctx.now || Date.now)();
+        let added = 0, skipped = 0, limitReached = false;
+        for (const s of ready) {
+          if (have.has(s.href)) { skipped++; continue; }
+          if (list.sources.length >= LIMIT.sources) { limitReached = true; continue; }
+          list.sources.push({id: hash(s.href).slice(0, 12), url: s.href, label: s.label, addedAt: at});
+          have.add(s.href); added++;
+        }
+        if (added) await saveList(list);
+        return {ok: true, added, skipped, limitReached};
       });
     }
     case 'source-remove':
@@ -734,4 +801,4 @@ async function run(spec, hooks, tools) {
 
 module.exports = {id, name: '공모전 조사관', tier: 'paid', attach: dept => dept?.name === '기획부', snapshot, act, run,
   // 시험용
-  scanNow, scanPrompt, scanSchema, takePicks, sourceUrl, candidateOf, feedCandidates, pageCandidates, deadlineIn, xmlNotPage, nextAt, draftTokenOf, dayOf, isFeed, readDetails, draftText, pruneReads, LEVEL_MODELS, LEVEL_NAMES, LIMIT, emptyList, validList};
+  scanNow, scanPrompt, scanSchema, takePicks, sourceUrl, candidateOf, feedCandidates, pageCandidates, deadlineIn, xmlNotPage, nextAt, draftTokenOf, dayOf, isFeed, readDetails, draftText, pruneReads, CONTEST_SOURCE_PRESETS, LEVEL_MODELS, LEVEL_NAMES, LIMIT, emptyList, validList};

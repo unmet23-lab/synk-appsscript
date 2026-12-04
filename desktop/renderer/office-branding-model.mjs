@@ -1,58 +1,77 @@
-/* 「브랜딩」(유료 5, 12-04) 작업 화면의 줄 자료. DOM이 없다.
-   본체(desktop/src/office-feature-branding.cjs snapshot)의 판을 화면이 쓸 꼴로 옮긴다. 시험: desktop/tests/office-next3-rooms.test.mjs */
-import { roomCodeSay, roomRefused, roomUnsynced } from './office-feature-room-core.mjs';
+/* 「브랜딩 시안」(유료 5, 12-04) 작업 화면의 줄 자료. DOM이 없다.
+   본체(desktop/src/office-feature-branding.cjs snapshot)의 판을 화면이 쓸 꼴로 옮긴다: 시안 탭, 다섯 색, 대비비 표, 글꼴과 말투, 큰 결론 문장.
+   대비비와 등급은 본체가 계산한 값만 쓴다. 화면 글에는 가운뎃점과 줄표, 개발자 말을 쓰지 않는다. 시험: desktop/tests/office-branding-room.test.mjs */
+import { MAKER_SAY, arr, count, makerRefused, makerStage, sayOf, str, texts } from './office-maker-kit.mjs';
 
 export const BRANDING_FEATURE = 'branding';
-export const BRANDING_NAME = '브랜딩';
-export const attachesBranding = d => /디자인|브랜드|브랜딩|마케팅|기획/i.test(d?.name || '');
-export const BRAND_ROLES = Object.freeze({ background: '바탕색', text: '글자색', accent: '강조색', support: '보조색' });
-export const brandHex = v => (/^#[0-9A-Fa-f]{6}$/.test(String(v || '').trim()) ? String(v).trim().toUpperCase() : null);
-/* 손님이 샵 없이 적은 색 값도 받는다 */
-export const typedHex = v => { const s = String(v || '').trim(); return brandHex(s.startsWith('#') ? s : '#' + s); };
+export const BRANDING_NAME = '브랜딩 시안';
+export const BRAND_COLORS = Object.freeze([['primary', '주색', '버튼과 큰 강조'], ['secondary', '보조색', '선과 작은 장식'], ['accent', '강조색', '핵심 낱말'], ['surface', '바탕색', '화면 바탕'], ['ink', '글자색', '본문 글자']]);
+export const BRAND_ABOUT = Object.freeze([['brandName', '브랜드 이름', 60, '예: 온결 공방'], ['work', '하는 일', 400, '예: 손으로 빚은 생활 도자기를 팝니다'], ['target', '주요 고객', 400, '예: 집밥을 즐기는 30대 부부'],
+  ['audienceMood', '고객이 느꼈으면 하는 분위기', 400, '예: 차분하고 믿음이 간다'], ['avoidColors', '피하고 싶은 색', 400, '예: 형광색, 새빨간 색']]);
+export const BRAND_LIMIT = Object.freeze({ brandName: 60, tagline: 100, voice: 200 });
+export const HEX = /^#[0-9a-f]{6}$/i;
+const FONT = /^[\p{L}\p{N}][\p{L}\p{N} .-]{0,39}$/u;
+const CONTRAST = Object.freeze([['inkOnSurface', '바탕 위 글자', 'ink', 'surface'], ['primaryOnSurface', '바탕 위 주색', 'primary', 'surface'], ['accentOnSurface', '바탕 위 강조색', 'accent', 'surface'], ['buttonTextOnPrimary', '주색 위 버튼 글자', null, 'primary']]);
 
-export const brandingCodeSay = roomCodeSay({
-  ABOUT_EMPTY: '우리 사업 요약을 먼저 적어 주세요. 사업계획서를 넣으면 저절로 채워집니다.',
-  BUSY: '이미 시안을 만들고 있습니다. 끝나면 여기에 섭니다.',
-  HEX: '색 값은 #과 여섯 글자로 적어 주세요. 예: #1A2B3C',
-  NOT_SELECTED: '시안을 먼저 확정해 주세요.',
-  NOT_FOUND: '그 시안을 찾지 못했습니다. 화면을 다시 읽었습니다.',
-});
+const SAY = Object.freeze({ ...MAKER_SAY, ABOUT_EMPTY: '하는 일이나 주요 고객을 먼저 적어 주세요. 사업계획서를 넣으면 저절로 채워집니다.', NO_KIT: '먼저 시안 하나를 골라 브랜드로 확정해 주세요.' });
+export const brandCodeSay = code => sayOf(SAY, code);
 
-const str = v => (typeof v === 'string' ? v : '');
-const list = v => (Array.isArray(v) ? v.map(str).filter(Boolean) : []);
-export function brandOption(o) {
-  return { id: o.id === 'b' ? 'b' : 'a', label: str(o.label), concept: str(o.concept), toneWords: list(o.toneWords), slogans: list(o.slogans), doList: list(o.doList), dontList: list(o.dontList),
-    fonts: { display: str(o.fonts?.display), body: str(o.fonts?.body) }, ai: o.source === 'ai',
-    palette: (Array.isArray(o.palette) ? o.palette : []).map(p => ({ role: BRAND_ROLES[p?.role] || '색', name: str(p?.name), hex: brandHex(p?.hex) || '#000000' })) };
+/* 시안 하나(또는 확정한 브랜드)를 그릴 꼴로. 색이 온전하지 않으면 null */
+export function brandOption(o, brandName = '') {
+  const p = o?.palette;
+  if (!p || !BRAND_COLORS.every(([k]) => HEX.test(str(p[k])))) return null;
+  const c = o.contrast || {}, t = o.typography || {}, btn = HEX.test(str(c.buttonTextOnPrimary?.color)) ? c.buttonTextOnPrimary.color : p.surface;
+  const font = v => (FONT.test(str(v)) ? v : '');
+  return { id: str(o.id), code: str(o.code), name: str(o.name), summary: str(o.summary), tagline: str(o.tagline), voice: str(o.voice), keywords: texts(o.keywords), brandName: str(brandName),
+    palette: Object.fromEntries(BRAND_COLORS.map(([k]) => [k, p[k].toUpperCase()])), buttonText: btn,
+    contrast: CONTRAST.filter(([k]) => Number.isFinite(c[k]?.ratio)).map(([k, label, fg, bg]) => ({ key: k, label, value: c[k].ratio, ratio: c[k].ratio.toFixed(1) + ':1', grade: str(c[k].grade), tone: c[k].grade === 'AAA' ? 'gold' : c[k].grade === 'AA' ? '' : 'block', fg: fg ? p[fg] : btn, bg: p[bg] })),
+    typography: { heading: font(t.heading), body: font(t.body), numeral: font(t.numeral), note: str(t.note) },
+    doList: texts(o.doList), dontList: texts(o.dontList), hero: { headline: str(o.heroCopy?.headline), subline: str(o.heroCopy?.subline), cta: str(o.heroCopy?.cta) } };
 }
-export function brandOptions(snap) { return (Array.isArray(snap?.read?.options) ? snap.read.options : []).filter(o => o && typeof o === 'object').map(brandOption); }
-
-/* loading · error · broken · about(사업 요약 없음) · running · ready(시안 없음) · list */
-export function brandingStage(snap, task = null) {
-  if (!snap) return 'loading';
-  if (snap.ok === false) return 'error';
-  if (snap.broken) return 'broken';
-  if (snap.running || (task && ['queued', 'running'].includes(task.status))) return 'running';
-  if (brandOptions(snap).length === 2) return 'list';
-  return snap.briefReady ? 'ready' : 'about';
+/* 확인한 짝의 수와 가장 낮은 대비비로 말한다. 화면에 보이는 반올림 값이 아니라 본래 값으로 가른다 */
+export function brandContrastSay(list) {
+  const n = list.length;
+  if (!n) return '아직 확인한 짝이 없습니다.';
+  const min = Math.min(...list.map(c => c.value)), all = n === CONTRAST.length;
+  if (min >= 4.5) return all ? '네 짝 모두 작은 글을 읽기 좋습니다.' : `확인한 ${n}짝은 작은 글을 읽기 좋습니다.`;
+  const say = min >= 3 ? '큰 제목에는 괜찮지만 작은 글에는 조정이 필요합니다.' : '글자가 바탕에 묻힐 수 있어 색을 조정해 주세요.';
+  return all ? say : `네 짝 가운데 ${n}짝을 확인했습니다. ${say}`;
 }
-/* 큰 결론 문장. confirmed: 지금 보는 시안이 확정한 시안인가 */
-export function brandingHeadline(snap, stage, { confirmed = false } = {}) {
-  switch (stage) {
-    case 'loading': return ['브랜딩을 여는 중입니다.', ''];
-    case 'error': return roomUnsynced(snap) ? ['최신 화면을 다시 읽지 못했습니다.', '저장한 내용은 반영됐습니다. 다시 불러와 이어서 진행해 주세요.'] : ['브랜딩을 읽지 못했습니다.', roomRefused(snap?.code) ? brandingCodeSay(snap.code) : '잠시 뒤 다시 불러와 주세요.'];
-    case 'broken': return ['저장해 둔 브랜딩 설정을 읽지 못했습니다.', '사업 요약을 다시 저장하면 새로 시작합니다.'];
-    case 'about': return ['우리 사업을 알려 주시면 브랜드 시안 두 가지를 보여 드립니다.', '사업계획서가 있으면 이 칸은 저절로 채워집니다.'];
-    case 'running': return ['브랜드 시안 두 가지를 그리고 있습니다.', '끝나면 여기에 나란히 섭니다.'];
-    case 'ready': return ['사업 요약을 읽었습니다. 시안 두 가지를 만들 수 있습니다.', '차분한 시안과 선명한 시안을 견주어 고르시면 됩니다.'];
-    default: {
-      if (confirmed) return ['이 시안을 우리 브랜드로 확정했습니다.', '색과 문구는 언제든 다듬을 수 있고, 홈페이지가 이 값을 이어받습니다.'];
-      return ['브랜드 시안 두 가지를 준비했습니다.', snap?.guide ? '지금은 앞서 확정한 시안을 쓰고 있습니다.' : '마음에 드는 쪽을 골라 확정해 주세요.'];
-    }
+/* 바탕색 위에서 더 잘 읽히는 버튼 글자색(상대 휘도) */
+export function brandInk(hex) {
+  if (!HEX.test(hex)) return '#111111';
+  const lum = h => { const [r, g, b] = [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16) / 255).map(v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4)); return 0.2126 * r + 0.7152 * g + 0.0722 * b; };
+  const bg = lum(hex), ratio = ink => { const i = lum(ink); return (Math.max(bg, i) + 0.05) / (Math.min(bg, i) + 0.05); };
+  return ratio('#111111') >= ratio('#FFFFFF') ? '#111111' : '#FFFFFF';
+}
+/* 시안 탭. 확정한 시안의 자리에는 다듬은 브랜드를 그린다. 확정 뒤 새 시안을 만들었으면 앞 브랜드가 따로 선다 */
+export function brandTabs(snap) {
+  const read = snap?.read, kit = snap?.activeKit || null, name = str(snap?.list?.effective?.brandName), out = [];
+  for (const o of arr(read?.options)) {
+    const on = !!kit && kit.readId === read.id && kit.id === o.id, v = brandOption(on ? kit : o, on ? kit.brandName || name : name);
+    if (v) out.push({ ...v, key: v.id, label: '시안 ' + v.code, chosen: on });
   }
+  if (kit && !out.some(t => t.chosen)) { const v = brandOption(kit, kit.brandName || name); if (v) out.push({ ...v, key: 'kit', label: '지금 쓰는 브랜드', chosen: true }); }
+  return out;
 }
-export function brandingTaskLine(task) {
-  if (task && ['queued', 'running'].includes(task.status)) return { line: '브랜드 시안을 그리고 있습니다', when: '' };
-  if (task?.status === 'done' && task.summary) return { line: String(task.summary).slice(0, 60), when: '' };
-  return { line: '색과 글꼴, 슬로건 시안을 골라 정합니다', when: '' };
+export const brandRunning = (snap, task) => snap?.running === true || (!!task && ['queued', 'running'].includes(task.status));
+
+export function brandHeadline(snap, running = false) {
+  const stage = makerStage(snap), intro = '사업계획서를 바탕으로 브랜드 컬러와 시안 3개를 만들어 드립니다.';
+  if (stage === 'loading') return ['브랜딩 시안을 여는 중입니다.', ''];
+  if (stage === 'error') return ['브랜딩 시안을 읽지 못했습니다.', makerRefused(snap?.code) ? brandCodeSay(snap.code) : '잠시 뒤 다시 열어 주세요.'];
+  if (running) return ['브랜드 시안 3개를 만들고 있습니다.', '다른 화면에 다녀와도 이어집니다.'];
+  const kit = snap.activeKit;
+  if (kit?.name) return [`지금 쓰는 브랜드는 「${kit.name}」입니다.`, '홈페이지 제작에서도 이 색을 바로 씁니다.'];
+  if (arr(snap.read?.options).length) return ['우리 사업에 맞는 브랜드 시안 3개를 만들었습니다.', '화면과 명함에 입힌 모습을 보고 하나를 골라 주세요.'];
+  return [intro, ''];
+}
+/* 사업계획서가 이어졌는지 알리는 배지 */
+export const brandPlan = snap => (snap?.plan?.ready ? { on: true, text: '사업계획서와 이어졌습니다. 비워 둔 칸은 사업계획서로 채웁니다.' } : { on: false, text: '이어진 사업계획서가 없습니다. 브랜드 정보를 직접 적어 주세요.' });
+export const tooLong = (v, n) => count(v) > n;
+
+/* 본체 attach와 같은 부서에 선다 */
+export const attachesBranding = d => ['기획부', '마케팅부'].includes(d?.name);
+export function brandTaskLine(task) {
+  return { line: task && ['queued', 'running'].includes(task.status) ? '브랜드 시안 3개를 만들고 있습니다' : '사업계획서로 브랜드 색과 시안 3개를 만듭니다', when: '' };
 }

@@ -10,6 +10,30 @@ const quotes=require('./office-quote-providers.cjs');
 const {ungrounded,acknowledgement}=require('./office-quote-draft.cjs');
 const same=(a,b)=>!!a&&!!b&&a.synk_user_id===b.synk_user_id&&a.sessionGeneration===b.sessionGeneration;
 const problem=error=>({ok:false,code:typeof error?.code==='string'&&/^(MAIL_|CANCELLED|AUTH_CHANGED|NOT_ALLOWED)/.test(error.code)?error.code:'MAIL_NETWORK'});
+const AUTOMATED=/(?:^|[._+-])(?:(?:no|do[._-]?not)[._-]?reply|mailer[._-]?daemon|postmaster(?![a-z]))/i;
+/* 메일 주소 하나 전체. 일부만 맞으면 주소로 보지 않는다 */
+const ADDRESS=/^[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+(?:\.[\p{L}\p{N}!#$%&'*+/=?^_`{|}~-]+)*@[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?(?:\.[\p{L}\p{N}](?:[\p{L}\p{N}-]*[\p{L}\p{N}])?)+$/u;
+/* Gmail은 「이름 <주소>」, Outlook은 「이름 주소」로 준다. 답장 주소를 알아보게 「이름 <주소>」로 모은다 */
+function inboxSender(from){
+  const raw=(typeof from==='string'?from:'').slice(0,1000).trim(),angle=raw.endsWith('>')?raw.lastIndexOf('<'):-1;
+  // 꺾쇠가 있으면 그 안 전체, 없으면 마지막 빈칸 뒤 전체가 주소다. 주소의 가운데를 잘라 쓰지 않는다
+  const part=angle>=0?raw.slice(angle+1,-1).trim():raw.split(/\s/).at(-1),address=part.length<=254&&ADDRESS.test(part)?part:'';
+  const name=address?raw.slice(0,angle>=0?angle:raw.length-part.length).trim():'';
+  const room=Math.max(0,117-address.length);
+  return {address:address.toLowerCase(),text:name&&room&&name!==address?[...name].slice(0,room).join('').trim()+' <'+address+'>':address};
+}
+/* 답장 받을 주소(Reply-To) 하나. 글, 주소 객체, 목록을 받고 쓸 수 있는 첫 주소만 준다 */
+function replyAddress(value){
+  for(const v of Array.isArray(value)?value:[value]){
+    const raw=typeof v==='string'?v:typeof v?.emailAddress?.address==='string'?v.emailAddress.address:typeof v?.address==='string'?v.address:'';
+    // 따옴표 친 이름 속의 쉼표는 주소를 나누지 않는다
+    for(const part of raw.slice(0,1000).replace(/"(?:[^"\\]|\\.)*"/g,' ').split(/[,;]/)){
+      const {address}=inboxSender(part);
+      if(address&&!AUTOMATED.test(address.split('@')[0]))return address;
+    }
+  }
+  return '';
+}
 function visibleReceipt(receipt) {
   return {scope:receipt.scope,...(receipt.omittedConditions?.length?{omittedConditions:receipt.omittedConditions}:{}),
     ...(receipt.outcome==='member-excluded'?{outcome:receipt.outcome,excludedMailboxes:receipt.excludedMailboxes}:{}),groups:receipt.groups.map(g=>({
@@ -35,7 +59,7 @@ function summary(receipt) {
 }
 function createOfficeMail({userData,secrets,current,authorized,openExternal,changed=()=>{},clients=readMailClients,vault=createMailVault(userData,secrets),
   fetch=globalThis.fetch,authorize=oauth.authorize,refresh=oauth.refreshGrant,search=searchMailbox,
-  scanQuotes=quotes.scanQuotes,confirmQuote=quotes.confirmQuote}) {
+  scanQuotes=quotes.scanQuotes,confirmQuote=quotes.confirmQuote,inboxMs=25_000}) {
   let queue=Promise.resolve(),closed=false;
   const pending=new Map(),pages=new Map(),refreshes=new Map(),revoked=new Set(),inUse=new Map(),versions=new Map();
   function bindingState(memberId){
@@ -320,6 +344,74 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
       return await op.done;
     }catch(e){return problem(e);}
   }
+  // 자동 답장 비서의 읽기 전용 받은편지함 확인. 보내거나 고치거나 지우지 않고 저장도 하지 않는다.
+  // item.id는 조회마다 새로 짓는 번호라 같은 메일을 알아보지 못한다. 메일함이 준 번호(Gmail sourceId, Outlook graphId)를 쓴다.
+  // knownIds에 든 메일은 건너뛰고, 모자라면 메일함마다 다섯 쪽까지 읽어 처음 보는 문의를 limit건까지 모은다.
+  // deprioritizeIds는 앞서 쓰지 못해 다시 볼 문의다. 처음 보는 문의를 앞에 두고 남는 자리에만 싣는다.
+  // {items, failed}를 준다. failed는 다 읽지 못한 메일함이다. 건수를 채우지 못했는데 읽지 않은 쪽이 남았으면 more:true를 더한다.
+  // 메일함마다 제한 시간(inboxMs)이 있어, 느린 메일함 하나가 다른 메일함에서 읽은 문의를 버리게 하지 않는다.
+  async function recentInbox(a,{after='',limit=5,knownIds=[],deprioritizeIds=[],signal}={}){
+    await guard(a);
+    const cap=Number.isInteger(limit)?Math.max(0,Math.min(limit,20)):5;
+    const version=bindingState(member(a)),startGen=version.id,selected=await bindings(a),conf=await clients(),out=[],failed=[];
+    const known=new Set(knownIds),later=new Set(deprioritizeIds),asOf=new Date().toISOString();
+    let read=0,more=false;
+    for(const b of selected){
+      const use=new AbortController(),limited=new AbortController();
+      const stop=AbortSignal.any([use.signal,limited.signal,version.controller.signal,...(signal?[signal]:[])]);
+      if(!inUse.has(b.id))inUse.set(b.id,new Set());
+      inUse.get(b.id).add(use);
+      const timer=setTimeout(()=>limited.abort(),inboxMs);
+      let onStop;
+      const stopped=new Promise((_,reject)=>{onStop=()=>reject(fail('CANCELLED'));stop.addEventListener('abort',onStop,{once:true});});
+      stopped.catch(()=>{});
+      const readBox=async()=>{
+        checkSignal(stop);
+        const {access,address}=await refreshed(a,b,conf[b.provider],stop);
+        let cursor=null,fresh=0;
+        const previousItems=[];
+        for(let page=0;page<5;page++){
+          const result=await search({provider:b.provider,address,access,fetch,signal:stop,asOf,replyTo:true,...(cursor!=null?{cursor,previousItems}:{}),
+            plan:{terms:[],from:'',after,before:'',folder:'inbox',provider:'all',attachment:''}});
+          checkSignal(stop);
+          await getGrant(a,b,conf[b.provider]);
+          checkSignal(stop);
+          if(!page)read++;
+          const items=Array.isArray(result?.items)?result.items:[];
+          previousItems.push(...items);
+          for(const item of items){
+            const sender=inboxSender(item.from),externalId=b.provider+':'+(item.sourceId||item.graphId||item.id);
+            if(known.has(externalId)||!sender.address||sender.address===address.toLowerCase()||AUTOMATED.test(sender.address.split('@')[0]))continue;
+            known.add(externalId);if(!later.has(externalId))fresh++;
+            const reply=replyAddress(item.replyTo);
+            out.push({externalId,sender:sender.text,...(reply&&reply!==sender.address&&reply!==address.toLowerCase()?{replyTo:reply}:{}),subject:item.subject||'',incomingText:item.snippet||item.subject||'',receivedAt:item.date||null});
+          }
+          if(result?.code){failed.push({provider:b.provider,code:problem({code:result.code}).code});break;}
+          if(fresh>=cap||result?.more!==true||result.cursor==null)break;
+          if(page===4)more=true;
+          cursor=result.cursor;
+        }
+      };
+      try{
+        if(stop.aborted)onStop();
+        await Promise.race([readBox(),stopped]);
+      }catch(e){
+        if(signal?.aborted)throw fail('CANCELLED');
+        if(use.signal.aborted||version.controller.signal.aborted)throw fail('MAIL_CHANGED');
+        if(['NOT_ALLOWED','AUTH_CHANGED','MAIL_CHANGED'].includes(e.code))throw e;
+        failed.push({provider:b.provider,code:limited.signal.aborted?'MAIL_TIMEOUT':problem(e).code});
+      }finally{clearTimeout(timer);stop.removeEventListener('abort',onStop);const set=inUse.get(b.id);set?.delete(use);if(!set?.size)inUse.delete(b.id);}
+    }
+    // 한 메일함이 실패해도 읽은 메일함의 문의는 돌려준다. 하나도 읽지 못하면 「새 문의 없음」으로 답하지 않는다
+    if(!read&&failed.length)throw fail(failed[0].code);
+    await guard(a);
+    // 마지막 확인을 기다리는 동안 멈췄거나 메일함 연결이 바뀌었으면 읽은 글을 넘기지 않는다
+    if(signal?.aborted)throw fail('CANCELLED');
+    if(!atGeneration(member(a),startGen)||selected.some(b=>revoked.has(b.id)))throw fail('MAIL_CHANGED');
+    const again=x=>+later.has(x.externalId);
+    const filled=out.filter(x=>!again(x)).length>=cap;
+    return {items:out.sort((x,y)=>again(x)-again(y)||(Date.parse(y.receivedAt)||0)-(Date.parse(x.receivedAt)||0)).slice(0,cap),failed,...(more&&!filled?{more:true}:{})};
+  }
   async function openResult(a,taskId,itemId){
     try{
       await guard(a);if(!goodId(taskId)||!goodId(itemId))throw fail('MAIL_NOT_FOUND');
@@ -335,6 +427,6 @@ function createOfficeMail({userData,secrets,current,authorized,openExternal,chan
   function accountChanged(next){
     for(const operations of [pending,pages])for(const op of operations.values())if(!same(next,op.account))op.controller.abort();
   }
-  return {vault,snapshot,connect,disconnect,bindings,generation,atGeneration,run,openResult,moreMail,valid,accountChanged,close(){closed=true;accountChanged(null);}};
+  return {vault,snapshot,connect,disconnect,bindings,generation,atGeneration,run,recentInbox,openResult,moreMail,valid,accountChanged,close(){closed=true;accountChanged(null);}};
 }
 module.exports={createOfficeMail,visibleReceipt,summary};

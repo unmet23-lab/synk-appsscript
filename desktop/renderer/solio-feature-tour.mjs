@@ -46,22 +46,22 @@ export const FEATURE_TOURS = Object.freeze({
     '정리할 프로젝트 폴더를 고릅니다.',
     '지우기 전에 후보 목록과 그렇게 본 까닭을 먼저 보여 드립니다.',
     '직접 확인하고 고른 것만 정리합니다.']),
+  'auto-reply': tour('자동 답장 비서', '받은 메일과 SNS 댓글에 공손한 답장 초안을 써 드립니다.', ['준비', '확인', '안전'], [
+    '말투와 서명, 하지 말아야 할 것을 한 번 정해 두면 다음 초안부터 그대로 따릅니다.',
+    '받은 글을 붙여 넣으면 초안이 서고, 고친 뒤 복사하거나 메일 앱에서 엽니다.',
+    '직접 보내기 전에는 아무것도 나가지 않고, 확인되지 않은 약속은 붉게 알려 드립니다.']),
+  branding: tour('브랜딩 시안', '사업계획서를 바탕으로 결이 다른 브랜드 시안 세 개를 색과 글꼴, 말투까지 만들어 드립니다.', ['준비', '비교', '연계'], [
+    '사업계획서가 있으면 하는 일과 고객이 저절로 채워집니다.',
+    '세 시안을 홈페이지 첫 화면과 명함에 입혀 보고, 글이 잘 읽히는지 숫자로 확인합니다.',
+    '하나를 확정해 다듬으면 홈페이지 제작에서 그 색을 바로 쓰고 다른 부서에도 넘길 수 있습니다.']),
+  homepage: tour('홈페이지 제작', '마음에 드는 디자인 사이트를 읽고 홈페이지 초안 두 개를 만들어 함께 고쳐 갑니다.', ['준비', '비교', '완성'], [
+    '참고할 사이트를 네 곳까지 고르면 구성과 색의 쓰임을 실제로 읽어 옵니다.',
+    '초안 두 개를 나란히 보고 하나를 고릅니다. 사업계획서와 확정한 브랜드가 함께 들어갑니다.',
+    '고칠 점을 말로 적으면 새 판이 서고, 언제든 앞 판으로 돌아갈 수 있습니다.']),
   workflows: tour('AI 협업 흐름', '작성, 검수, 수집을 어느 AI 모델이 맡는지 한 장의 지도로 보고 한 번에 바꿉니다.', ['원칙', '선택', '추천'], [
     '작성과 1차 검수는 서로 다른 회사 모델에 맡길수록 놓친 문제를 잘 찾습니다.',
     '지도에서 단계를 누르고 아래에서 모델을 한 번 누르면 바로 바뀝니다.',
     '추천 구성을 누르면 여섯 단계를 한 번에 바꿉니다.']),
-  branding: tour('브랜딩', '사업계획서를 읽고 색과 글꼴, 슬로건을 담은 브랜드 시안 두 가지를 보여 드립니다.', ['준비', '선택', '연계'], [
-    '사업계획서가 있으면 우리 사업 요약은 저절로 채워집니다.',
-    '두 시안을 견주어 하나를 확정하고, 색과 문구를 직접 다듬습니다.',
-    '확정한 브랜드는 홈페이지 제작에 그대로 이어집니다.']),
-  homepage: tour('홈페이지 제작', '확정한 브랜드를 이어받아 인터넷 없이도 열리는 홈페이지 한 장을 만들어 드립니다.', ['준비', '안심', '저장'], [
-    '상호와 영업시간, 연락 방법처럼 알고 있는 정보를 적습니다.',
-    '모르는 정보는 지어내지 않고 빈자리로 남깁니다.',
-    '두 초안을 미리 보고 마음에 드는 쪽을 파일로 저장합니다.']),
-  autoreply: tour('자동 답장', '메일과 사업자 메시지, SNS 댓글에 쓸 답장 말투를 정하고 초안을 준비해 드립니다.', ['준비', '시험', '안전'], [
-    '말투와 서명, 답하지 않을 주제를 정합니다.',
-    '문의 하나를 적으면 그 말투로 초안을 만듭니다.',
-    '솔리오가 대신 보내지 않습니다. 확인한 초안을 복사해 직접 보냅니다.']),
   'employee-rules': tour('직원 특징과 규칙', '부서 직원이 일할 때 따르는 규칙을 적용 순서대로 보고 직접 고칩니다.', ['순서', '수정', '안전'], [
     '공통 기준이 먼저, 이 부서 규칙이 다음, 폴더 지침 파일이 마지막으로 적용됩니다.',
     '부서 역할과 금지 사항을 고쳐 저장하면 다음 일부터 따릅니다.',
@@ -96,7 +96,7 @@ export function featureTourScene(featureId, prefs = null, { busy = false, error 
    gen: 계정이 바뀔 때마다 오른다. opGen: 안내를 되돌릴 때마다 올라, 되돌리기 전에 보낸 「이해하고 시작하기」의 늦은 답이 안내를 다시 「봤음」으로 만들지 못한다 */
 export function createFeatureTourGate({ api = null, changed = () => {} } = {}) {
   const has = name => !!api && typeof api[name] === 'function';
-  let gen = 0, opGen = 0, seq = 0, account = null, prefs = null, loading = false, failed = false, busy = new Set(), errors = new Map(), off = null, pending = null;
+  let gen = 0, opGen = 0, seq = 0, account = null, prefs = null, loading = false, failed = false, busy = new Set(), errors = new Map(), off = null, pending = null, seenHere = new Set();
   const call = (name, ...a) => { try { return Promise.resolve(api[name](...a)).catch(() => null); } catch { return Promise.resolve(null); } };
   const take = res => { if (res && res.ok === true && res.preferences && typeof res.preferences === 'object') { prefs = { ...res.preferences, featureTutorialsSeen: Array.isArray(res.preferences.featureTutorialsSeen) ? [...res.preferences.featureTutorialsSeen] : [] }; return true; } return false; };
   function load() {
@@ -116,7 +116,7 @@ export function createFeatureTourGate({ api = null, changed = () => {} } = {}) {
   const union = (...lists) => [...new Set(lists.flatMap(l => (Array.isArray(l) ? l : [])))];
   /* 저장 답을 받아들였다. 그보다 먼저 떠난 조회의 옛 답이 덮지 않게 다시 읽는다 */
   const fresher = () => { failed = false; if (loading) void load(); };
-  const clearOps = () => { opGen += 1; busy = new Set(); errors = new Map(); };
+  const clearOps = () => { opGen += 1; seenHere = new Set(); busy = new Set(); errors = new Map(); };
   function listen() {
     if (off || !has('onChanged')) return;
     try { const o = api.onChanged(() => { if (account) void load(); }); off = typeof o === 'function' ? o : null; } catch { off = null; }
@@ -147,7 +147,7 @@ export function createFeatureTourGate({ api = null, changed = () => {} } = {}) {
       return my === gen;
     },
     /* 이 기능을 처음 여는가. 설정을 아직 모르면(읽는 중 · 실패) 막지 않는다 */
-    needs(featureId) { return !!prefs && Object.hasOwn(FEATURE_TOURS, featureId) && !prefs.featureTutorialsSeen.includes(featureId); },
+    needs(featureId) { return !!prefs && Object.hasOwn(FEATURE_TOURS, featureId) && !seenHere.has(featureId) && !prefs.featureTutorialsSeen.includes(featureId); },
     scene(featureId) { return this.needs(featureId) ? featureTourScene(featureId, prefs, { busy: busy.has(featureId), error: errors.get(featureId) || '' }) : null; },
     /* 「이해하고 시작하기」: 저장이 되면 본 기능으로 적고 참을 돌려준다 */
     async complete(featureId) {
@@ -164,6 +164,8 @@ export function createFeatureTourGate({ api = null, changed = () => {} } = {}) {
         changed();
         return true;
       }
+      // 본체가 아직 모르는 기능(VALUE)이면 저장할 자리가 없다. 안내에 갇히지 않게 이번 로그인 동안만 본 것으로 친다
+      if (res?.code === 'VALUE') { seenHere.add(featureId); changed(); return true; }
       errors.set(featureId, res?.code === 'AUTH_CHANGED' ? '로그인이 바뀌어 저장하지 않았습니다.' : '저장하지 못했습니다. 잠시 뒤 다시 눌러 주세요.');
       changed();
       return false;

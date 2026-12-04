@@ -215,6 +215,8 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
     }
     return tasks;
   }
+  // 초안을 만드는 기능은 자기 기록의 「쓰는 중」을 이 줄의 상태로 맞춘다
+  const DRAFT_FEATURES=['auto-reply','branding','homepage'];
   // Weekly scheduling needs states and permits, never encrypted mail, console transcripts or task prompts.
   function featureRows(a){
     return safe(async()=>{
@@ -231,8 +233,14 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
       }
       if(!present(a))return problem('AUTH_CHANGED');
       if(dirty)await store.write(member,tasks,()=>present(a));
-      return {ok:true,tasks:tasks.filter(t=>t.feature==='competitors' || t.status==='queued'&&same(permits.get(key(member,t.id)),a))
-        .map(({id,feature,departmentId,trigger,status,reason,featureCounted})=>({id,feature,departmentId,trigger,status,reason,featureCounted}))};
+      // A draft row that nothing in this session holds was cut off by a restart or another sign-in. Report it as stopped without rewriting it here.
+      const held=t=>same(permits.get(key(member,t.id)),a)||same(live.get(key(member,t.id))?.account,a);
+      return {ok:true,tasks:tasks.filter(t=>t.feature==='competitors' || DRAFT_FEATURES.includes(t.feature) || t.status==='queued'&&held(t))
+        .map(t=>{
+          const {id,feature,departmentId,trigger,reason,featureCounted}=t;
+          const lost=DRAFT_FEATURES.includes(feature)&&['queued','running','terminal','paused'].includes(t.status)&&!held(t);
+          return {id,feature,departmentId,trigger,status:lost?'interrupted':t.status,reason,featureCounted};
+        })};
     });
   }
   function snapshot(a) {
@@ -279,12 +287,17 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
   }
   /* 셋째 조각의 기능 업무(기능줄_경쟁사_설계.md 2.3, 사업계획서_설계.md 4.2).
      부서 폴더를 쓰지 않고(cwd 빈칸, 옛 빌드는 FOLDER로 멈춘다), 한 부서에 같은 기능은 하나씩, 끝난 기능 줄은 여섯만 남긴다 */
-  const FEATURE_PROMPT={competitors:'경쟁사 페이지를 다시 읽습니다',bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다',contests:'맞는 공모전과 지원사업을 찾습니다',branding:'브랜드 시안 두 가지를 만듭니다'};
-  // 기능 업무의 갈래(사업계획서 설계 14.7 지적 1). 읽기 · 다시 심사 · 짓기 · 말로 고치기. 실패는 갈래의 기록에만 남는다
-  const FEATURE_KINDS=['read','score','compose','revise'];
+  const FEATURE_PROMPT={competitors:'경쟁사 페이지를 다시 읽습니다',bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다',
+    contests:'우리 사업에 맞는 공모전을 고릅니다','auto-reply':'답장 초안을 씁니다',
+    branding:'브랜드 시안을 만듭니다',homepage:'홈페이지 초안을 만듭니다'};
+  // 기능 업무의 갈래(사업계획서 설계 14.7 지적 1). 읽기 · 다시 심사 · 짓기 · 말로 고치기 · 시안 만들기. 실패는 갈래의 기록에만 남는다
+  const FEATURE_KINDS=['read','score','compose','revise','generate'];
+  // 시안 만들기는 브랜딩과 홈페이지 제작만, 그 둘은 자기 갈래만 받는다
+  const MAKER_KINDS={branding:['generate'],homepage:['generate','revise']};
+  const kindFits=(feature,kind)=>Object.hasOwn(MAKER_KINDS,feature)?MAKER_KINDS[feature].includes(kind):kind!=='generate';
   function submitFeature(a,input){
     const feature=input?.feature,departmentId=input?.departmentId,provider=input?.provider,kind=input?.kind??'read',others=input?.others===true;
-    if(!goodId(input?.id??input?.requestId)||(input?.requestId!=null&&input?.id!=null&&input.requestId!==input.id)||!Object.hasOwn(FEATURE_PROMPT,feature)||!['claude','codex'].includes(provider)||!FEATURE_KINDS.includes(kind)||(input?.others!=null&&typeof input.others!=='boolean')||typeof departmentId!=='string'||!/^[A-Za-z0-9_-]{4,32}$/.test(departmentId))return Promise.resolve(problem('VALUE'));
+    if(!goodId(input?.id??input?.requestId)||(input?.requestId!=null&&input?.id!=null&&input.requestId!==input.id)||!Object.hasOwn(FEATURE_PROMPT,feature)||!['claude','codex'].includes(provider)||!FEATURE_KINDS.includes(kind)||!kindFits(feature,kind)||(input?.others!=null&&typeof input.others!=='boolean')||typeof departmentId!=='string'||!/^[A-Za-z0-9_-]{4,32}$/.test(departmentId))return Promise.resolve(problem('VALUE'));
     const id=(input.id??input.requestId).toLowerCase(), trigger=input.trigger??'manual';
     if(input.previousId!=null || !['weekly','manual'].includes(trigger) || trigger==='weekly' && (feature!=='competitors'||!Number.isSafeInteger(input.slot)) ||
        feature==='competitors' && (kind!=='read'||others))return Promise.resolve(problem('VALUE'));
@@ -622,6 +635,11 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
         previousId:sharesHistory?t.previousId:null,providerTag:t.providerTag,providerSalt:t.providerSalt ?? t.id,
         ...(ctx.permissionMode?{permissionMode:ctx.permissionMode}:{})};
       if(t.feature)hooks.changed=notify;
+      if(DRAFT_FEATURES.includes(t.feature)){
+        hooks.current=runningHere;
+        // 업무를 멈춘 뒤에도 같은 로그인이면 자기 기록의 「쓰는 중」을 지울 수 있다
+        hooks.present=()=>present(a);
+      }
       if(t.feature==='competitors'){
         if(t.trigger==='weekly')spec.slot=t.slot;
         hooks.current=runningHere;

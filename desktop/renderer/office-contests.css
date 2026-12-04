@@ -54,6 +54,35 @@
 #portal-entry .ct .ct-draft{display:grid;gap:10px;margin-top:18px;padding-top:16px;border-top:1px solid var(--hair)}
 #portal-entry .ct .ct-draft label{font:500 14px/1.3 var(--orb-sans)}
 #portal-entry .ct .ct-go{margin-top:clamp(18px,3vh,28px)}
+#portal-entry .ct .oss-say{max-width:none}
+/* 추천 공고 출처 꾸러미: 상자 없이 윗선과 금빛 번호로 나눈 세 단. 단추는 단 바닥에 맞춰 선다 */
+#portal-entry .ct .ct-packs{margin-top:clamp(18px,3vh,30px)}
+#portal-entry .ct .ct-packgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px clamp(28px,3.6vw,52px)}
+#portal-entry .ct .ct-pack{display:flex;flex-direction:column;min-width:0;padding:14px 0 0;border:0;border-top:1px solid var(--hair-strong);border-radius:0;background:none;transition:border-color .2s ease}
+#portal-entry .ct .ct-pack:hover{border-top-color:rgba(217,194,154,.6)}
+#portal-entry .ct .ct-packmark{display:inline-flex;align-items:baseline;gap:8px;font:500 12.5px/1.3 var(--orb-sans);letter-spacing:.02em;color:var(--gold)}
+#portal-entry .ct .ct-packh{display:flex;align-items:baseline;justify-content:space-between;gap:10px}
+#portal-entry .ct .ct-packname{margin:18px 0 0;font:500 19px/1.3 var(--orb-sans);color:var(--paper)}
+#portal-entry .ct .ct-packn{flex:none;font-size:12.5px;color:var(--dim)}
+#portal-entry .ct .ct-packdesc{min-height:3.1em;margin:8px 0 20px;font:400 13.5px/1.55 var(--orb-sans);color:rgba(243,241,236,.64);word-break:keep-all}
+#portal-entry .ct .ct-packlist{list-style:none;margin:0 0 16px;padding:0}
+#portal-entry .ct .ct-packlist li{display:flex;align-items:center;justify-content:space-between;gap:14px;min-height:44px;overflow-wrap:anywhere}
+#portal-entry .ct .ct-packlist li+li{border-top:1px solid rgba(243,241,236,.07)}
+#portal-entry .ct .ct-srcname{min-width:0;font:500 14px/1.4 var(--orb-sans);color:#F3F1EC}
+/* 동작은 이름보다 작고 어두운 캡슐. 누르는 자리는 위아래로 넓힌다 */
+#portal-entry .ct .ct-one,#portal-entry .ct .ct-added{flex:none;display:inline-flex;align-items:center;padding:3px 10px;border:1px solid var(--hair);border-radius:999px;background:none;font:400 12px/1.4 var(--orb-sans);white-space:nowrap}
+#portal-entry .ct .ct-one{appearance:none;position:relative;font-size:12px;color:rgba(243,241,236,.64);cursor:pointer;transition:border-color .2s ease,color .2s ease}
+#portal-entry .ct .ct-one::after{content:'';position:absolute;inset:-9px -4px}
+#portal-entry .ct .ct-one:hover,#portal-entry .ct .ct-one:focus-visible{border-color:var(--paper);color:var(--paper);outline:none}
+#portal-entry .ct .ct-one[disabled]{opacity:.5;cursor:default}
+#portal-entry .ct .ct-added{border-color:rgba(217,194,154,.45);color:var(--gold)}
+#portal-entry .ct .ct-packgo{align-self:flex-start;margin-top:auto}
+#portal-entry .ct .ct-packgo[disabled]{opacity:1;color:var(--dim);border-color:var(--hair)}
+#portal-entry .ct .ct-direct{margin-top:18px}
+#portal-entry .ct .ct-go .oss-note{flex:1 1 14em}
+#portal-entry .ct .oss-pill[disabled],#portal-entry .ct .oss-pill[disabled]:hover{background:rgba(243,241,236,.12);color:rgba(243,241,236,.52)!important;border-color:rgba(243,241,236,.18);opacity:1}
+@media (max-width:900px){#portal-entry .ct .ct-packgrid{grid-template-columns:minmax(0,1fr)}}
+@media (prefers-reduced-motion:reduce){#portal-entry .ct .ct-pack,#portal-entry .ct .ct-one{transition:none}}
 /* 출처와 사업 요약 서랍 */
 #portal-entry .ct .ct-settings{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:0 clamp(20px,3vw,44px);margin-top:clamp(16px,2.6vh,26px)}
 #portal-entry .ct .ct-settings .fx-panel{border-top:1px solid var(--hair);padding-top:16px}

@@ -2,7 +2,7 @@
    api: window.synkDesktop.office(featureSnapshot, featureAction, submitTask). 동작 이름과 값은 preload의 officeContestsArgs와 같다.
    한 번에 한 동작만 보낸다. 방을 열고 닫을 때마다 세대(gen)가, 보낸 동작마다 요청 번호(reqSeq)가 올라 늦게 온 답이 지금 화면을 덮지 못한다.
    「기획부에 지원 준비 맡기기」: prepare로 받은 준비 초안을 펼쳐 손님이 확인하고 고친 뒤 기획부 일감(submitTask)으로 넘긴다 */
-import { CONTESTS_FEATURE, CONTEST_LEVELS, contestLevel, contestItems, contestCounts, contestsStage, contestsHeadline, contestsCodeSay, contestSourceOk, contestsRefused, contestsRecentFail } from './office-contests-model.mjs';
+import { CONTESTS_FEATURE, CONTEST_LEVELS, contestLevel, contestItems, contestCounts, contestHasAbout, contestsStage, contestsHeadline, contestsCodeSay, contestSourceOk, contestsRefused, contestsRecentFail, contestPresets, contestPresetSay } from './office-contests-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
 
 const uuid = () => (globalThis.crypto?.randomUUID ? globalThis.crypto.randomUUID() : '00000000-0000-4000-8000-' + String(Date.now()).padStart(12, '0').slice(-12));
@@ -15,10 +15,11 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
   let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0, draftSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
 
-  /* 로그인이나 권한이 거절됐다. 앞 결과와 쓰던 초안을 곧바로 비우고, 먼저 떠난 조회의 늦은 답도 버린다 */
+  /* 로그인이나 권한이 거절됐다. 앞 결과와 쓰던 글을 곧바로 비우고, 세대를 올려 먼저 떠난 조회와 동작의 늦은 답도 모두 버린다 */
   function refuse(code) {
-    loadSeq += 1; draftSeq += 1;
-    st.snap = { ok: false, code }; st.cur = null; st.draft = null; st.aboutDraft = null; st.settings = false; st.levelWant = null; st.misses = 0; st.live = '';
+    gen += 1; loadSeq += 1; reqSeq += 1; draftSeq += 1;
+    if (timer) clearTimer(timer); timer = null;
+    st = { ...fresh(), departmentId: st.departmentId, snap: { ok: false, code }, fieldSeq: st.fieldSeq + 1, clearSeq: st.clearSeq };
     changed();
   }
   const refused = res => !!res && res.ok === false && contestsRefused(res.code);
@@ -26,13 +27,14 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
     if (!st.departmentId) return;
     const my = gen, dept = st.departmentId, seq = ++loadSeq;
     const snap = await call('featureSnapshot', CONTESTS_FEATURE, dept);
-    if (my !== gen || st.departmentId !== dept || seq !== loadSeq) return;
+    if (my !== gen || st.departmentId !== dept) return;
     const next = snap && typeof snap === 'object' ? snap : { ok: false };
-    // 로그인이나 권한이 거절됐으면 유예하지 않고 앞 결과와 쓰던 초안을 곧바로 비운다
+    // 로그인이나 권한이 거절됐으면 조회 차례와 상관없이, 유예하지 않고 앞 결과와 쓰던 초안을 곧바로 비운다
     if (refused(next)) {
       refuse(next.code);
       return;
     }
+    if (seq !== loadSeq) return;
     // 이미 읽은 판이 있으면 실패한 다시 읽기 두 번까지는 버린다(다른 조사관 방과 같다)
     if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return; }
     if (next.ok !== false) st.misses = 0;
@@ -135,6 +137,18 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
           if (okNow(res, my)) { st.clearSeq += 1; changed(); }
           return true;
         }
+        // 추천 꾸러미: 꾸러미째(ct-pack) 또는 출처 하나씩(ct-pack-one) 넣는다. 설정 화면과 쓰던 사업 요약은 그대로 둔다
+        case 'ct-pack': case 'ct-pack-one': {
+          const packs = contestPresets(st.snap);
+          let args = null;
+          if (a === 'ct-pack') { const p = packs.find(x => x.id === arg); if (p && !p.full) args = { packId: p.id }; }
+          else { const s = packs.flatMap(p => p.sources).find(x => x.key === arg); if (s && !s.added) args = { sourceKeys: [s.key] }; }
+          if (!args || st.busy) return true;
+          st.settings = true;
+          st.aboutDraft = aboutOf(f, st.aboutDraft);
+          await act('preset-apply', args, contestPresetSay);
+          return true;
+        }
         case 'ct-source-remove': if (SOURCE_ID.test(arg)) { st.aboutDraft = aboutOf(f, st.aboutDraft); await act('source-remove', { id: arg }, '출처를 뺐습니다.'); } return true;
         case 'ct-about-save': {
           const args = {};
@@ -201,7 +215,7 @@ export function createContestsRoom({ api = null, changed = () => {}, hidden = ()
       if (pick && stage === 'list') out.detail = { ...pick, dday: pick.dday.label, tone: pick.dday.tone, level: s.read?.level ?? level, draftSummary: pick.draft, handoff: st.draft && st.draft.id === pick.id ? { text: st.draft.text } : null };
       if (settingsOpen) {
         const eff = s.list?.effective || {}, mine = s.list?.about || {}, plan = s.plan || {};
-        out.settings = { first: stage === 'start' || stage === 'about', sources: (s.list?.sources || []).map(x => ({ id: x.id, label: x.label, url: x.url })),
+        out.settings = { first: stage === 'start' || stage === 'about', go: !out.hasResults && stage !== 'running' && stage !== 'broken', needAbout: stage === 'about', needBoth: stage === 'start' && !contestHasAbout(s), presets: contestPresets(s), sources: (s.list?.sources || []).map(x => ({ id: x.id, label: x.label, url: x.url })),
           about: { work: mine.work || eff.work || '', target: mine.target || eff.target || '', strength: mine.strength || eff.strength || '', ...(st.aboutDraft || {}) },
           fromPlan: !!plan.ready, planWords: { industry: (plan.industry || []).join(', '), target: (plan.targetCustomers || []).join(', '), strength: (plan.differentiators || []).join(', ') } };
       }

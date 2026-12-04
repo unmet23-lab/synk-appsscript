@@ -40,28 +40,25 @@ function createFeatureStore(userData,io=fs){
   async function writeJson(folder,name,value,current=()=>true){
     await io.mkdir(folder,{recursive:true,mode:0o700});
     const temp=path.join(folder,'.'+name+'.'+randomUUID()+'.tmp');
-    let done=false;
     try{
       const handle=await io.open(temp,'wx',0o600);
       try{await handle.writeFile(JSON.stringify(value),'utf8');await handle.sync();}finally{await handle.close();}
       if(!current())throw fail('AUTH_CHANGED');
       (io.renameSync||renameSync)(temp,path.join(folder,name));
-      done=true;
-    // 이름을 바꿔 넣었으면 치울 임시 파일이 없다. 여기서 기다리면 저장을 마친 뒤 답하기 전에 로그인이 바뀔 틈이 생긴다
-    }finally{if(!done)await io.rm(temp,{force:true}).catch(()=>{});}
+    }finally{await io.rm(temp,{force:true}).catch(()=>{});}
   }
   return {dir,line,readJson,writeJson,io};
 }
 
 /* 기능 목록. 둘째 기능부터 이 줄에 더한다. oss는 개발부의 「오픈소스」(조사관_오픈소스_설계.md)
    market-demand는 기획부의 「시장 수요 조사관」(기능줄_시장수요_설계.md), harness-clean은 개발부의 「안 쓰는 코드 정리」(하네스_비우기_설계.md),
-   contests는 기획부의 「공모전 조사관」(유료 1, 12-04),
-   branding은 「브랜딩」(유료 5), homepage는 「홈페이지 제작」(유료 4), autoreply는 「자동 답장」(무료 1, 12-04) */
+   contests는 기획부의 「공모전 조사관」(유료 1, 12-04), auto-reply는 마케팅부 · 고객지원부 · 운영부 · 영업부의 「자동 답장 비서」(무료 1 · 2, 12-04),
+   branding은 기획부 · 마케팅부의 「브랜딩 시안」(유료 5, 12-04), homepage는 개발부 · 기획부의 「홈페이지 제작」(유료 4, 12-04) */
 function features(){
   return {competitors:require('./office-feature-competitors.cjs'),bizplan:require('./office-feature-bizplan.cjs'),oss:require('./office-feature-oss.cjs'),
     'market-demand':require('./office-feature-market-demand-host.cjs'),'harness-clean':require('./office-feature-harness-clean-host.cjs'),
-    contests:require('./office-feature-contests.cjs'),branding:require('./office-feature-branding.cjs'),
-    homepage:require('./office-feature-homepage.cjs'),autoreply:require('./office-feature-autoreply.cjs')};
+    contests:require('./office-feature-contests.cjs'),'auto-reply':require('./office-feature-auto-reply.cjs'),
+    branding:require('./office-feature-branding.cjs'),homepage:require('./office-feature-homepage.cjs')};
 }
 /* 한 번 쓴 기능(설정 파일이 있는 부서)을 'oss/<부서>' 꼴로 모은다. 부서 이름을 바꿔도 줄이 남게 attached()의 used로 넘긴다(오픈소스 설계 2절) */
 async function usedFeatures(userData,member,io=fs){
@@ -97,9 +94,13 @@ function attached(department,used=new Set()){
 
 const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model:'gpt-6-luna',effort:'low'}});
 /* chooseFolder · saveFile은 본체의 고르기 · 저장 창(경로는 본체에만), readCountry는 시장 수요의 나라별 조사 어댑터다. 없으면 그 기능이 NOT_AVAILABLE · NOT_CONFIGURED로 답한다.
-   fetchContests는 공모전 조사관의 공고 수집 어댑터, fetchPage는 그 어댑터의 후보 상세 공고를 읽는 함수(url, {signal}) → {status, text, finalUrl}, contestsTurn · brandingTurn은 업무 줄을 거치지 않고 바로 부르는 조사관 · 브랜딩 차례다(시험 · 확장용). 없으면 출처 읽기와 업무 줄을 쓴다 */
+   fetchContests는 공모전 조사관의 공고 수집 어댑터, fetchPage는 그 어댑터의 후보 상세 공고를 읽는 함수(url, {signal}) → {status, text, finalUrl}, contestsTurn은 업무 줄을 거치지 않고 바로 부르는 조사관 차례다(시험 · 확장용). 없으면 출처 읽기와 업무 줄을 쓴다.
+   replyTurn은 자동 답장의 바로 부르는 AI 차례(없으면 업무 줄), mailConnected(a)는 메일함 연결 여부, fetchInquiries(a, channel)는 새 문의를 읽는 어댑터다(없으면 자동으로 읽지 않는다. null을 돌려주면 그 통로는 읽는 연결이 없는 것이다).
+   inquiryChannels는 fetchInquiries가 실제로 읽는 통로, openExternal은 손님의 메일 프로그램을 여는 본체 함수다.
+   brandingTurn · homepageTurn은 브랜딩과 홈페이지 제작의 바로 부르는 AI 차례다(시험 · 확장용). 없으면 업무 줄을 쓴다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
-  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, brandingTurn=null, workflowModel=null}){
+  authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, workflowModel=null,
+  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
@@ -112,7 +113,10 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
   }
   function context(a,dept,feature,current){
     const member=a.synk_user_id, departmentId=dept.id;
-    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,brandingTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
+    return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
+      replyTurn,mailConnected:async()=>{try{return !!mailConnected&&await mailConnected(a)===true;}catch{return false;}},fetchInquiries:fetchInquiries?(channel,options)=>fetchInquiries(a,channel,options):null,inquiryChannels,openExternal:openExternal?url=>openExternal(url):null,
+      brandingTurn,homepageTurn,
+      pageFetcher:feature==='homepage'&&!fetchPage?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       contestsFetcher:feature==='contests'&&!fetchContests?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       quota:provider=>quota(provider,now()),departments:()=>departments(a),
       taskRows:async()=>{
@@ -130,6 +134,8 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     for(const dept of await departments(a)){
       if(!isCurrent(a))return;
       if(used.has('competitors/'+dept.id))await list.competitors.due(context(a,dept,'competitors')).catch(()=>{});
+      if(!isCurrent(a))return;
+      if(used.has('auto-reply/'+dept.id))await list['auto-reply'].due(context(a,dept,'auto-reply')).catch(()=>{});
     }
   }
   async function snapshot(a,{feature,departmentId}){
@@ -163,7 +169,8 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     try{
       if(spec.feature==='competitors'){
         fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
-        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,model:LIGHT_MODELS[spec.provider]});
+        // 모델은 손님이 고른 깊이(1 · 2 · 3)가 정한다. 여기서 가벼운 모델을 넘기면 2단계의 기본 모델을 덮는다
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher});
       }
       if(spec.feature==='contests'){
         if(!fetchContests)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
@@ -172,12 +179,11 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
         return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchContests,fetchPage,departments:departmentsOf,
           workflowModel:nodeId=>workflowModel?workflowModel({synk_user_id:spec.member},nodeId):null});
       }
-      if(spec.feature==='branding'){
-        // 공모전 조사관과 같다: 업무 줄에는 로그인 묶음이 없어 사업계획서를 읽은 부서를 그 회원의 기능 폴더에서 찾는다
-        const departmentsOf=async()=>{try{return (await io.readdir(path.join(userData,'Office',spec.member,'features','bizplan'))).filter(d=>DEPT_ID.test(d)).slice(0,40).map(d=>({id:d}));}catch{return [];}};
-        return await f.run(spec,withProgress,{...tools,store,io,now,departments:departmentsOf});
+      if(spec.feature==='homepage'){
+        if(!fetchPage)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchPage});
       }
-      return await f.run(spec,withProgress,{...tools,store,io,gpuMemMb:()=>gpuMemMb(userData,io)});}
+      return await f.run(spec,withProgress,{...tools,store,io,...(['auto-reply','branding'].includes(spec.feature)?{now}:{}),gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}
   }
   return {snapshot,act,run,tick,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};
