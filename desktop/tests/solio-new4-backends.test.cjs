@@ -656,8 +656,10 @@ test('N1-P0-3: the sign-in check and the swap are one synchronous step, and acco
   for (const make of [createSolioUserPrefs, createSolioWorkflowConfig]) {
     const userData = temp(), a = auth();
     let svc, signal = false, checks = 0, turns = 0, checksAtRename = null, pending = false;
+    // 워크플로우 설정은 같은 로그인의 재통지로는 저장을 깨지 않는다(WFCLI-R11 P1-2). 그래서 실제로 세대가 바뀐 통지를 보낸다
+    const flip = make === createSolioWorkflowConfig;
     const io = {...fs.promises,
-      open: async (p, ...rest) => { const h = await fs.promises.open(p, ...rest); if (signal && String(p).endsWith('.tmp')) svc.accountChanged(); return h; },
+      open: async (p, ...rest) => { const h = await fs.promises.open(p, ...rest); if (signal && String(p).endsWith('.tmp')) { if (flip) a.as(YUHO, 2); svc.accountChanged(); } return h; },
       renameSync: (from, to) => { checksAtRename = {checks, turns, pending}; fs.renameSync(from, to); },
       rename: async () => { throw Error('the async rename must not be used'); }};
     // 로그인을 볼 때마다 마이크로태스크를 하나 건다. 마지막 확인과 rename 사이에 기다림이 있으면 그것이 먼저 돌아 pending이 풀린다
@@ -1036,7 +1038,9 @@ test('main: the new channels are handled, go through the signed-in gates, and ev
   for (const channel of ['office-rules-snapshot', 'office-rules-save-dept', 'office-rules-save-md']) assert.match(main, new RegExp(`^ {4}'synk:${channel}':[^\\n]*=>officeCall\\(`, 'm'), channel);
   for (const event of ['solio-prefs-changed', 'solio-workflow-changed', 'office-rules-changed']) assert.ok(main.includes(`sendDesktop('synk:${event}')`), event);
   const hosts = main.split(/\r?\n/).find(l => l.startsWith('function solioHostsAccountChanged('));
-  for (const service of ['solioUserPrefsService', 'solioWorkflowService', 'officeRulesService']) assert.ok(hosts.includes(service + '?.accountChanged()'), service);
+  for (const service of ['solioUserPrefsService', 'officeRulesService']) assert.ok(hosts.includes(service + '?.accountChanged()'), service);
+  // 워크플로우 지도는 화면을 열지 않은 콜드 스타트에서도 만들어 알린다(WFCLI-R1 P0-1)
+  assert.ok(hosts.includes("(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();"), 'solioWorkflow cold start');
   assert.match(main, /getAuthState:accountStatus,onChanged:\(\)=>sendDesktop\('synk:solio-prefs-changed'\)/);
   assert.match(main, /getUserPolicy:account=>solioUserPrefs\(\)\.executionPolicy\(account\)/);
   assert.match(main, /workflowModel:\(account,nodeId\)=>solioWorkflow\(\)\.assignedModel\(account,nodeId\)/);
@@ -1400,4 +1404,729 @@ test('REM-R2-B1 P1-3: 업무 실행기가 아는 메일 번호를 받은편지�
   const src = n => fs.readFileSync(path.join(__dirname, '..', 'src', n), 'utf8');
   assert.match(src('office-task-runtime.cjs'), /recentInbox\(a,\{[^\n]*knownIds,/);
   assert.match(src('office-features.cjs'), /\(channel,options\)=>fetchInquiries\(a,channel,options\)/);
+});
+
+/* ── 솔리오 유료 9 워크플로우 지도 실연동(12-04): 공용 옮김표와 외부 CLI Live IPC ── */
+const workflowCfg = require('../src/solio-workflow-config.cjs');
+const 수집모델 = require('../../tools/수집/모델.js');
+const net = require('node:net');
+const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+const live = [];
+after(() => { for (const wf of live) wf.dispose(); });
+/* 시험마다 새 userData와 그 IPC 서버. 끝나면 after에서 dispose한다 */
+async function liveWf({a = auth(), fsImpl, allowed, userData = temp()} = {}) {
+  const wf = createSolioWorkflowConfig({userData, getAuthState: a.get, ...(fsImpl ? {fsImpl} : {}), ...(allowed ? {allowed} : {})});
+  live.push(wf);
+  assert.equal(await wf.ipcReady(), true, 'the IPC server listens');
+  return {wf, a, userData};
+}
+/* CLI처럼 접속해 받은 글 그대로(연결 실패면 오류 코드) */
+function rawRead(endpoint) {
+  return new Promise(resolve => {
+    const s = net.connect(endpoint);
+    let text = '';
+    s.setEncoding('utf8');
+    s.on('data', d => { text += d; });
+    s.on('end', () => resolve({text}));
+    s.on('error', e => resolve({error: e.code}));
+  });
+}
+const cliRead = wf => 수집모델.워크플로우읽기({엔드포인트: wf.ipcEndpoint});
+/* 한 번 열고 닫는 문. wait()는 open() 전까지 기다린다 */
+function gate() { let open; const p = new Promise(r => { open = r; }); return {wait: () => p, open}; }
+
+test('workflow CLI: one shared table maps the six Claude and GPT models, and Gemini or other vendors fall back', async () => {
+  assert.ok(Object.isFrozen(workflowCfg.WORKFLOW_CLI));
+  assert.deepEqual(plain(workflowCfg.WORKFLOW_CLI), {
+    'claude-opus-5-5': {provider: 'claude', opts: {model: 'claude-opus-5-5'}}, 'claude-fable-5-2': {provider: 'claude', opts: {model: 'claude-fable-5-2'}}, 'claude-haiku-5-5': {provider: 'claude', opts: {model: 'haiku'}},
+    'gpt-6.2-sol-max': {provider: 'codex', opts: {model: 'gpt-6.2-sol', effort: 'max'}}, 'gpt-6.2-astra': {provider: 'codex', opts: {model: 'gpt-6.2-astra', effort: 'high'}}, 'gpt-6-luna': {provider: 'codex', opts: {model: 'gpt-6-luna', effort: 'low'}}});
+  const r = workflowCfg.resolveWorkflowTurnOptions;
+  const asked = [];
+  assert.deepEqual(await r(async n => { asked.push(n); return 'gpt-6.2-astra'; }, 'collectOss', 'codex', {effort: 'medium'}), {model: 'gpt-6.2-astra', effort: 'high'});
+  assert.deepEqual(asked, ['collectOss']);
+  assert.deepEqual(await r(n => 'claude-haiku-5-5', 'writer', 'claude'), {model: 'haiku'}, 'a plain function works too');
+  const fallback = {model: 'haiku'};
+  for (const fn of [null, async () => null, async () => 'gemini-4-neon', async () => 'gpt-6-luna', async () => 'toString', async () => { throw Error('x'); }, () => { throw Error('y'); }]) {
+    const got = await r(fn, 'collectOss', 'claude', fallback);
+    assert.deepEqual(got, fallback);
+    assert.notEqual(got, fallback, 'a copy, never the caller object');
+  }
+  const out = await r(async () => 'gpt-6.2-sol-max', 'collectContests', 'codex');
+  out.model = 'changed';
+  assert.equal(workflowCfg.WORKFLOW_CLI['gpt-6.2-sol-max'].opts.model, 'gpt-6.2-sol', 'the shared table cannot be changed through a result');
+  assert.equal(require('../src/office-feature-contests.cjs').WORKFLOW_CLI, undefined, 'contests keeps no copy of its own');
+});
+
+
+test('features: oss, branding and homepage task runs get the member workflow model like contests', async () => {
+  const userData = temp(), seen = [];
+  const f = createOfficeFeatures({userData, workflowModel: async (account, nodeId) => { seen.push([account.synk_user_id, nodeId]); return 'gpt-6-luna'; }});
+  const list = features();
+  const keep = {};
+  for (const id of ['oss', 'branding', 'homepage']) {
+    keep[id] = list[id].run;
+    list[id].run = async (_spec, _hooks, tools) => ({model: await tools.workflowModel('collectOss')});
+  }
+  try {
+    for (const id of ['oss', 'branding', 'homepage']) {
+      const out = await f.run({id: crypto.randomUUID(), feature: id, member: YUHO.synk_user_id, departmentId: 'dev001', provider: 'codex'}, {}, {});
+      assert.equal(out.model, 'gpt-6-luna', id);
+    }
+  } finally { for (const id of Object.keys(keep)) list[id].run = keep[id]; }
+  assert.deepEqual(seen, [[YUHO.synk_user_id, 'collectOss'], [YUHO.synk_user_id, 'collectOss'], [YUHO.synk_user_id, 'collectOss']]);
+});
+
+
+test('Live IPC: a saved choice is served at once over the real endpoint with only node and model ids, and the CLI reads it', async () => {
+  const {wf, userData} = await liveWf();
+  assert.equal(wf.ipcEndpoint, workflowCfg.workflowIpcEndpoint(userData), 'the endpoint is derived from userData');
+  if (process.platform === 'win32') {
+    assert.match(wf.ipcEndpoint, /^\\\\\.\\pipe\\synk-solio-wf-[0-9a-f]{16}$/);
+    assert.equal(wf.ipcEndpoint, workflowCfg.workflowIpcEndpoint(userData.toUpperCase()), 'Windows paths are case-insensitive');
+  }
+  assert.equal(수집모델.활성엔드포인트({SOLIO_WORKFLOW_USER_DATA: userData}), wf.ipcEndpoint, 'the CLI computes the same endpoint');
+  assert.deepEqual(await rawRead(wf.ipcEndpoint), {text: JSON.stringify({v: 1, active: false}) + '\n'}, 'nothing chosen yet');
+  assert.equal(await cliRead(wf), null);
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'})).ok, true);
+  assert.equal((await wf.setAssignment({nodeId: 'collectContests', modelId: 'claude-fable-5-2'})).ok, true);
+  const {text} = await rawRead(wf.ipcEndpoint);
+  assert.ok(text.endsWith('\n') && text.indexOf('\n') === text.length - 1, 'one line');
+  const sent = JSON.parse(text);
+  assert.deepEqual(Object.keys(sent), ['v', 'active', 'sessionId', 'assignments', 'chosen', 'updatedAt']);
+  assert.match(sent.sessionId, UUID_RE);
+  assert.deepEqual(sent.chosen, ['collectOss', 'collectContests']);
+  assert.deepEqual(sent.assignments, {...DEFAULT_ASSIGNMENTS, collectOss: 'gpt-6.2-astra', collectContests: 'claude-fable-5-2'});
+  for (const secret of [YUHO.synk_user_id, YUHO.display_name, 'synk_user_id', 'sessionGeneration']) assert.ok(!text.includes(secret), secret);
+  assert.deepEqual(await cliRead(wf), sent);
+  assert.deepEqual(await 수집모델.노드모델('collectOss', 'sol', {기본: 수집모델.SOL, 엔드포인트: wf.ipcEndpoint}),
+    {...수집모델.SOL, 모델: 'gpt-6.2-astra', 추론: 'high', 출처: 'solio', 선택모델ID: 'gpt-6.2-astra', 세션ID: sent.sessionId});
+  assert.deepEqual(await 수집모델.노드모델('collectOss', 'carbon', {기본: 수집모델.카본, 엔드포인트: wf.ipcEndpoint}), {...수집모델.카본, 출처: '기본', 선택모델ID: null}, 'another vendor keeps the default');
+  assert.equal((await 수집모델.노드모델('collectContests', 'opus', {엔드포인트: wf.ipcEndpoint})).모델, 'claude-fable-5-2');
+  assert.equal((await 수집모델.노드모델('collectDesign', 'sol', {엔드포인트: wf.ipcEndpoint})).출처, '기본', 'a node the member did not choose');
+  // 같은 로그인 세션에서는 다른 자리를 저장해도 세션 번호가 그대로다(R9 P1-4)
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  assert.equal((await cliRead(wf)).sessionId, sent.sessionId);
+});
+
+test('Live IPC: a failed reset keeps the served state, and a saved reset turns it inactive at once', async () => {
+  const lock = {on: false};
+  const io = {...fs.promises, renameSync: (from, to) => {
+    if (lock.on && path.basename(String(to)).startsWith('m-')) throw Object.assign(new Error('EPERM'), {code: 'EPERM'});
+    return fs.renameSync(from, to);
+  }};
+  const {wf} = await liveWf({fsImpl: io});
+  assert.equal((await wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6-luna'})).ok, true);
+  const before = await cliRead(wf);
+  assert.equal(before.assignments.collectContests, 'gpt-6-luna');
+  lock.on = true;
+  assert.deepEqual(await wf.reset(), {ok: false, code: 'STORAGE'});
+  assert.deepEqual(await cliRead(wf), before, 'the CLI keeps matching the saved map');
+  assert.deepEqual(wf.liveSnapshot(), before);
+  lock.on = false;
+  const done = wf.reset();
+  assert.equal((await done).ok, true);
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  assert.deepEqual(await rawRead(wf.ipcEndpoint), {text: '{"v":1,"active":false}\n'});
+  assert.equal(await cliRead(wf), null);
+});
+
+test('Live IPC: logout, A to B and cold start clear the state in the same tick, the server keeps the endpoint, and nobody else can take it', async () => {
+  const {wf, a, userData} = await liveWf();
+  assert.equal((await wf.setAssignment({nodeId: 'collectDesign', modelId: 'gpt-6-luna'})).ok, true);
+  assert.equal((await cliRead(wf)).assignments.collectDesign, 'gpt-6-luna');
+  // 로그아웃: 같은 틱에서 비활성
+  a.as(null);
+  const out = wf.accountChanged();
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'cleared before any await');
+  await out;
+  assert.deepEqual(await rawRead(wf.ipcEndpoint), {text: '{"v":1,"active":false}\n'}, 'the server stays up after logout');
+  // 다른 프로세스 · 다른 서비스가 같은 이름을 열 수 없다
+  const thief = net.createServer(c => c.end('{"v":1,"active":true}\n'));
+  const code = await new Promise(resolve => { thief.once('error', e => resolve(e.code)); thief.listen(wf.ipcEndpoint, () => resolve('LISTENING')); });
+  try { thief.close(); } catch {}
+  assert.equal(code, 'EADDRINUSE');
+  const twin = createSolioWorkflowConfig({userData, getAuthState: a.get});
+  assert.equal(await twin.ipcReady(), false, 'a second service on the same userData cannot bind');
+  twin.dispose();
+  // A → B: B의 배정이 없으니 비활성 그대로
+  a.as(YUHO);
+  await wf.accountChanged();
+  assert.equal((await cliRead(wf)).assignments.collectDesign, 'gpt-6-luna', 'A signed in again');
+  a.as(OTHER);
+  const toB = wf.accountChanged();
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  await toB;
+  assert.equal(await cliRead(wf), null, 'B never sees A');
+  // 콜드 스타트: 저장된 A의 배정이 새 서비스의 첫 accountChanged에서 올라온다
+  wf.dispose();
+  const b = auth(YUHO, 2);
+  const cold = createSolioWorkflowConfig({userData, getAuthState: b.get});
+  live.push(cold);
+  await cold.accountChanged();
+  await cold.ipcReady();
+  assert.equal((await cliRead(cold)).assignments.collectDesign, 'gpt-6-luna');
+  // 쓸 수 없는 계정이면 올리지 않는다
+  const denied = createSolioWorkflowConfig({userData: temp(), getAuthState: b.get, allowed: () => false});
+  live.push(denied);
+  await denied.accountChanged();
+  assert.deepEqual(denied.liveSnapshot(), {v: 1, active: false});
+});
+
+test('R8 P1-2: a sign-in reload waiting while a save or reset of the same member finishes never brings back the older state', async () => {
+  const holds = [];
+  let hold = false;
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); await g.wait(); } return true; };
+  const {wf} = await liveWf({allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  // 1) 다시 읽기가 기다리는 사이 새 저장이 끝나면, 그 저장의 세션이 그대로 남는다
+  hold = true;
+  const reload = wf.accountChanged();
+  assert.equal(holds.length, 1);
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'})).ok, true);
+  const saved = await cliRead(wf);
+  assert.equal(saved.assignments.collectOss, 'gpt-6.2-astra');
+  holds[0].open();
+  await reload;
+  assert.deepEqual(await cliRead(wf), saved, 'the late reload did not republish over the newer save');
+  // 2) 다시 읽기가 기다리는 사이 초기화가 끝나면 비활성 그대로다
+  hold = true;
+  const reload2 = wf.accountChanged();
+  assert.equal(holds.length, 2);
+  assert.equal((await wf.reset()).ok, true);
+  holds[1].open();
+  await reload2;
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  assert.equal(await cliRead(wf), null);
+});
+
+test('Live IPC: dispose stops saves and reloads in flight from publishing, closes the server, and the CLI falls back at once', async () => {
+  const opening = gate(), release = gate();
+  let stall = false;
+  const io = {...fs.promises, open: async (p, ...rest) => {
+    const h = await fs.promises.open(p, ...rest);
+    if (stall && String(p).endsWith('.tmp')) { stall = false; opening.open(); await release.wait(); }
+    return h;
+  }};
+  const holds = [];
+  let hold = false;
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); await g.wait(); } return true; };
+  const {wf} = await liveWf({fsImpl: io, allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6-luna'})).ok, true);
+  stall = true;
+  const saving = wf.setAssignment({nodeId: 'collectContests', modelId: 'gpt-6.2-astra'});
+  await opening.wait();
+  hold = true;
+  const reload = wf.accountChanged();
+  wf.dispose();
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  release.open();
+  for (const g of holds) g.open();
+  assert.deepEqual(await saving, {ok: false, code: 'AUTH_CHANGED'});
+  await reload;
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'nothing published after dispose');
+  const t0 = Date.now();
+  const got = await rawRead(wf.ipcEndpoint);
+  assert.ok(['ENOENT', 'ECONNREFUSED'].includes(got.error), JSON.stringify(got));
+  assert.equal(await cliRead(wf), null);
+  assert.ok(Date.now() - t0 < 1000, 'no waiting for a timeout');
+  if (process.platform !== 'win32') assert.equal(fs.existsSync(wf.ipcEndpoint), false, 'the socket file is removed');
+  assert.equal(await wf.ipcReady(), false, 'a disposed service never listens again');
+});
+
+test('R9 P1-3: the snapshot publishes the CLI state only after its last permission check, and a save revoked right after the swap publishes nothing', async () => {
+  const userData = temp();
+  const a = auth();
+  // 저장된 배정이 있는 회원. 새 서비스는 다시 읽기 전이라 비활성이다
+  const first = createSolioWorkflowConfig({userData, getAuthState: a.get, startIpc: false});
+  assert.equal((await first.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  first.dispose();
+  let calls = 0;
+  const lastDenied = createSolioWorkflowConfig({userData, getAuthState: a.get, startIpc: false, allowed: async () => ++calls < 2});
+  live.push(lastDenied);
+  assert.deepEqual(await lastDenied.snapshot(), {ok: false, code: 'NOT_ALLOWED'});
+  assert.equal(calls, 2, 'the snapshot checked twice');
+  assert.deepEqual(lastDenied.liveSnapshot(), {v: 1, active: false}, 'nothing published before the last permit');
+  // 대조: 마지막 확인도 지나면 채운다
+  const ok = createSolioWorkflowConfig({userData, getAuthState: a.get, startIpc: false});
+  live.push(ok);
+  assert.equal((await ok.snapshot()).ok, true);
+  assert.equal(ok.liveSnapshot().assignments.collectOss, 'gpt-6-luna');
+  // 저장 바로 뒤 권한이 거두어지면 CLI 상태는 비고 NOT_ALLOWED
+  let revoked = false;
+  const io = {...fs.promises, renameSync: (from, to) => { fs.renameSync(from, to); if (path.basename(String(to)).startsWith('m-')) revoked = true; }};
+  const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: a.get, startIpc: false, fsImpl: io, allowed: async () => !revoked});
+  live.push(wf);
+  assert.deepEqual(await wf.setAssignment({nodeId: 'collectDesign', modelId: 'gpt-6-luna'}), {ok: false, code: 'NOT_ALLOWED'});
+  assert.equal(revoked, true, 'the member file was swapped');
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+});
+
+test('R9 P1-4: the session id stays for one sign-in across saves of other nodes, and changes only after logout, an account switch or a reset', async () => {
+  const {wf, a} = await liveWf();
+  assert.equal((await wf.setAssignment({nodeId: 'collectDesign', modelId: 'claude-fable-5-2'})).ok, true);
+  const first = wf.liveSnapshot().sessionId;
+  assert.match(first, UUID_RE);
+  assert.equal((await wf.setAssignment({nodeId: 'writer', modelId: 'gpt-6.2-astra'})).ok, true);
+  assert.equal((await wf.applyPreset('claude_lead')).ok, true);
+  assert.equal(wf.liveSnapshot().sessionId, first, 'saving other nodes keeps the session');
+  assert.equal((await wf.snapshot()).ok, true);
+  await wf.accountChanged(); // 같은 로그인이 다시 알려 온 것
+  assert.equal(wf.liveSnapshot().sessionId, first, 'the same sign-in announced again keeps the session');
+  assert.equal((await cliRead(wf)).sessionId, first);
+  // 로그아웃 뒤 다시 로그인
+  a.as(null); await wf.accountChanged();
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  a.as(YUHO, 2); await wf.accountChanged();
+  const second = wf.liveSnapshot().sessionId;
+  assert.match(second, UUID_RE);
+  assert.notEqual(second, first, 'a new sign-in gets a new session');
+  // 계정 전환
+  a.as(OTHER, 3); await wf.accountChanged();
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  const third = wf.liveSnapshot().sessionId;
+  assert.ok(![first, second].includes(third), 'another member never reuses a session id');
+  // 초기화 뒤 다시 고르면 새 세션
+  assert.equal((await wf.reset()).ok, true);
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  assert.ok(![first, second, third].includes(wf.liveSnapshot().sessionId), 'a reset starts a new session');
+});
+
+test('R9 P0-3: an ipcEndpoint with .. or NUL is refused before resolving, and only the checked path is used', async () => {
+  const a = auth();
+  for (const bad of ['/tmp/../x.sock', '/tmp/a/../../etc/x.sock', 'C:\\x\\..\\y.sock', '/tmp/a\0b.sock', '\\\\.\\pipe\\synk-solio-wf-..\\x', '\\\\.\\pipe\\synk-solio-wf-a b']) {
+    assert.equal(workflowCfg.cleanIpcEndpoint(bad), null, JSON.stringify(bad));
+    const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: a.get, ipcEndpoint: bad});
+    live.push(wf);
+    assert.equal(wf.ipcEndpoint, null, JSON.stringify(bad));
+    assert.equal(await wf.ipcReady(), false);
+  }
+  assert.equal(workflowCfg.cleanIpcEndpoint('\\\\.\\pipe\\synk-solio-wf-ok-1', 'win32'), '\\\\.\\pipe\\synk-solio-wf-ok-1');
+  assert.equal(workflowCfg.cleanIpcEndpoint('/tmp//a/./b.sock', 'linux'), '/tmp/a/b.sock');
+  // POSIX 소켓 폴더는 $TMPDIR · XDG_RUNTIME_DIR과 상관없이 고정 /tmp 아래라 데스크톱과 CLI가 같다(R10 P1-6)
+  if (process.platform !== 'win32') {
+    const ud = temp();
+    assert.equal(workflowCfg.workflowIpcEndpoint(ud, {env: {XDG_RUNTIME_DIR: '/run/user/1'}}), workflowCfg.workflowIpcEndpoint(ud));
+    assert.ok(workflowCfg.workflowIpcEndpoint(ud).startsWith(path.posix.join(fs.realpathSync.native('/tmp'), 'synk-wf-' + process.getuid()) + '/'));
+  }
+});
+
+test('R9 P1-2: a live socket of another service is never unlinked, and dispose removes only the socket this service bound', {skip: process.platform === 'win32' && 'Unix socket files are a POSIX contract'}, async () => {
+  const dir = temp();
+  fs.chmodSync(dir, 0o700);
+  const sock = path.join(dir, 'w.sock');
+  const other = net.createServer(c => c.end('{"v":1,"active":false}\n'));
+  await new Promise((res, rej) => { other.once('error', rej); other.listen(sock, res); });
+  try {
+    const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, ipcEndpoint: sock});
+    live.push(wf);
+    assert.equal(await wf.ipcReady(), false, 'EADDRINUSE: the live service keeps its socket');
+    assert.ok(fs.existsSync(sock));
+    assert.deepEqual(await rawRead(sock), {text: '{"v":1,"active":false}\n'}, 'the other service still answers');
+    wf.dispose();
+    assert.ok(fs.existsSync(sock), 'dispose of a service that never bound removes nothing');
+  } finally { await new Promise(r => other.close(() => r())); }
+  // 죽은 잔여 소켓은 listen() 앞에서만 지우고 바인딩한다. 닫을 때는 손으로 지우지 않고 server.close()가 정리한다(R10 P1-2)
+  const mine = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, ipcEndpoint: sock});
+  live.push(mine);
+  assert.equal(await mine.ipcReady(), true);
+  assert.ok(fs.lstatSync(sock).isSocket());
+  mine.dispose();
+  assert.equal(fs.existsSync(sock), false, 'server.close() cleaned up its own socket');
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-workflow-config.cjs'), 'utf8');
+  const closer = src.slice(src.indexOf('function closeIpc('), src.indexOf('async function connectedNow'));
+  assert.ok(closer.length > 0 && !/unlinkSync/.test(closer), 'dispose never unlinks by hand before server.close()');
+});
+
+test('R10 P0-4: endpoints are checked per platform, and binding follows the checked kind', async () => {
+  const v = workflowCfg.validateIpcEndpoint;
+  assert.deepEqual(v('\\\\.\\pipe\\synk-solio-wf-abc', 'win32'), {kind: 'pipe', path: '\\\\.\\pipe\\synk-solio-wf-abc'});
+  for (const bad of ['\\\\.\\pipe\\other-pipe', '\\\\.\\pipe\\synk-solio-wf-', 'C:\\x\\y.sock', '/tmp/x.sock', '', '\\\\server\\pipe\\synk-solio-wf-a', null]) {
+    assert.equal(v(bad, 'win32'), null, JSON.stringify(bad));
+  }
+  for (const platform of ['linux', 'darwin']) {
+    for (const bad of ['\\\\.\\pipe\\synk-solio-wf-abc', '//./pipe/synk-solio-wf-abc', 'rel.sock', '/tmp/../x.sock', '/tmp/a\0b.sock', '']) {
+      assert.equal(v(bad, platform), null, platform + ' ' + JSON.stringify(bad));
+    }
+    assert.deepEqual(v('/tmp//a/./b.sock', platform), {kind: 'sock', path: '/tmp/a/b.sock'});
+  }
+  // 이 플랫폼에서 받지 않는 꼴이면 서비스는 아무 데도 바인딩하지 않는다
+  const a = auth();
+  const wrong = process.platform === 'win32' ? '\\\\.\\pipe\\other-pipe' : '\\\\.\\pipe\\synk-solio-wf-abc';
+  const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: a.get, ipcEndpoint: wrong});
+  live.push(wf);
+  assert.equal(wf.ipcEndpoint, null);
+  assert.equal(await wf.ipcReady(), false);
+});
+
+test('R10 P1-3: permission taken away while accountChanged reads the file clears the served state and session', async () => {
+  let calls = 0, revokeAt = Infinity;
+  const allowed = async () => ++calls < revokeAt;
+  const {wf} = await liveWf({allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  assert.equal(wf.liveSnapshot().active, true);
+  // 같은 로그인의 재통지: 읽기 앞 권한은 통과하고, 읽은 뒤의 권한 확인에서 거두어진다
+  revokeAt = calls + 2;
+  await wf.accountChanged();
+  assert.equal(calls, revokeAt, 'permission was checked again after the file read');
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  assert.equal(await cliRead(wf), null);
+  // 다시 허용되면 새 세션으로 돌아온다
+  revokeAt = Infinity;
+  await wf.accountChanged();
+  assert.equal(wf.liveSnapshot().active, true);
+});
+
+test('R10 P1-4: the same member and sign-in announced again keeps the served state while the file is read again', async () => {
+  const holds = [];
+  let hold = false;
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); await g.wait(); } return true; };
+  const {wf, a} = await liveWf({allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectDesign', modelId: 'claude-fable-5-2'})).ok, true);
+  const before = wf.liveSnapshot();
+  hold = true;
+  const again = wf.accountChanged();
+  assert.equal(holds.length, 1, 'the reload is waiting on the permission check');
+  assert.deepEqual(wf.liveSnapshot(), before, 'no flicker to inactive in the same tick');
+  assert.deepEqual(await cliRead(wf), before, 'the CLI keeps the same session while reading');
+  holds[0].open();
+  await again;
+  assert.deepEqual(wf.liveSnapshot(), before);
+  // 대조: 다른 세대는 같은 틱에서 비운다
+  a.as(YUHO, 2);
+  const next = wf.accountChanged();
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  await next;
+  assert.notEqual(wf.liveSnapshot().sessionId, before.sessionId);
+});
+
+/* ── GPT 6.2 SOL MAX 11차 검수(WFCLI-R11) ── */
+test('R11 P1-1: a reload of the same sign-in whose permission check fails late never clears a newer saved assignment', async () => {
+  const holds = [];
+  let hold = false;
+  // 붙잡은 확인은 open(값)으로 그 값을 돌려준다
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); return g.wait(); } return true; };
+  const {wf} = await liveWf({allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  hold = true;
+  const reload = wf.accountChanged(); // 같은 로그인의 재통지. 첫 권한 확인에서 붙잡힌다
+  assert.equal(holds.length, 1);
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'})).ok, true);
+  const saved = await cliRead(wf);
+  assert.equal(saved.assignments.collectOss, 'gpt-6.2-astra');
+  holds[0].open(false); // 먼저 시작한 확인이 늦게 거절로 끝난다
+  await reload;
+  assert.deepEqual(await cliRead(wf), saved, 'the late failure did not clear the newer save');
+  assert.equal(wf.liveSnapshot().sessionId, saved.sessionId);
+});
+
+test('R11 P1-2: the same member and sign-in announced again during the first save of an empty map never breaks that save', async () => {
+  const opening = gate(), release = gate();
+  let stall = false;
+  const io = {...fs.promises, open: async (p, ...rest) => {
+    const h = await fs.promises.open(p, ...rest);
+    if (stall && String(p).endsWith('.tmp')) { stall = false; opening.open(); await release.wait(); }
+    return h;
+  }};
+  const {wf} = await liveWf({fsImpl: io});
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'nothing chosen yet');
+  stall = true;
+  const saving = wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'});
+  await opening.wait();
+  const again = wf.accountChanged(); // 같은 회원 · 같은 세대
+  release.open();
+  const out = await saving;
+  assert.equal(out.ok, true, JSON.stringify(out));
+  await again;
+  assert.equal(wf.liveSnapshot().assignments.collectOss, 'gpt-6-luna');
+  assert.equal((await cliRead(wf)).assignments.collectOss, 'gpt-6-luna');
+});
+
+test('R11 P1-3: permission taken away while signed in makes snapshot answer NOT_ALLOWED and turns the CLI state off at once', async () => {
+  let allow = true;
+  const {wf} = await liveWf({allowed: async () => allow});
+  assert.equal((await wf.setAssignment({nodeId: 'collectDesign', modelId: 'claude-fable-5-2'})).ok, true);
+  const before = wf.liveSnapshot();
+  assert.equal(before.active, true);
+  allow = false;
+  assert.deepEqual(await wf.snapshot(), {ok: false, code: 'NOT_ALLOWED'});
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'the IPC state is off right after the refusal');
+  assert.equal(await cliRead(wf), null);
+  // 다시 허용되면 새 세션으로 돌아온다
+  allow = true;
+  assert.equal((await wf.snapshot()).ok, true);
+  assert.equal(wf.liveSnapshot().active, true);
+  assert.notEqual(wf.liveSnapshot().sessionId, before.sessionId);
+});
+
+test('R11 P1-4: on POSIX the installed app userData gives one fixed socket whatever XDG_CONFIG_HOME is, and other userData keep their own hash', () => {
+  const ep = workflowCfg.workflowIpcEndpoint;
+  const fixed = /^\/(?:private\/)?tmp\/synk-wf-[^/]+\/im\.synk\.platform\.preview\.sock$/;
+  const gui = 수집모델.기본userData({XDG_CONFIG_HOME: '/custom-gui'}, 'linux', '/home/u');
+  const cron = 수집모델.기본userData({}, 'linux', '/home/u');
+  assert.notEqual(gui, cron, 'the two processes see different userData');
+  const guiOpts = {platform: 'linux', env: {XDG_CONFIG_HOME: '/custom-gui'}, homedir: '/home/u'};
+  const cronOpts = {platform: 'linux', env: {}, homedir: '/home/u'};
+  assert.match(ep(gui, guiOpts), fixed);
+  assert.equal(ep(gui, guiOpts), ep(cron, cronOpts), 'GUI and cron find the same socket');
+  // CLI는 userData를 적지 않은 기본 앱 자동 탐색일 때만 고정 이름이다(WFCLI-R13 P0-1)
+  assert.equal(수집모델.엔드포인트이름(gui, 'linux', {기본탐색: true}), ep(cron, cronOpts), 'the CLI computes the same name');
+  assert.equal(수집모델.엔드포인트이름(cron, 'linux', {기본탐색: true}), ep(gui, guiOpts));
+  const mac = 수집모델.기본userData({}, 'darwin', '/Users/u');
+  assert.equal(ep(mac, {platform: 'darwin', homedir: '/Users/u'}), ep(gui, guiOpts));
+  // 임시 userData는 경로 해시라 서로 다르다
+  const t1 = ep('/tmp/solio-a/u', {platform: 'linux'}), t2 = ep('/tmp/solio-b/u', {platform: 'linux'});
+  assert.notEqual(t1, t2);
+  for (const t of [t1, t2]) assert.match(t, /\/[0-9a-f]{16}\.sock$/);
+  assert.equal(수집모델.엔드포인트이름('/tmp/solio-a/u', 'linux'), t1);
+  assert.equal(ep('/x/SYNK Desktop/IM.SYNK.PLATFORM.PREVIEW', {platform: 'linux'}).endsWith('/im.synk.platform.preview.sock'), false, 'POSIX names are case sensitive');
+  // 판별과 Windows는 그대로
+  assert.equal(workflowCfg.isDefaultAppUserData('C:\\Users\\u\\AppData\\Roaming\\synk desktop\\IM.SYNK.PLATFORM.PREVIEW', 'win32'), true);
+  assert.equal(수집모델.기본앱userData인지('/home/u/.config/SYNK Desktop/im.synk.platform.preview', 'linux'), true);
+  assert.equal(수집모델.기본앱userData인지('/home/u/.config/SYNK Desktop/other', 'linux'), false);
+  const win = 'C:\\Users\\u\\AppData\\Roaming\\SYNK Desktop\\im.synk.platform.preview';
+  assert.match(ep(win, {platform: 'win32'}), /^\\\\\.\\pipe\\synk-solio-wf-[0-9a-f]{16}$/);
+  assert.equal(수집모델.엔드포인트이름(win, 'win32'), ep(win, {platform: 'win32'}));
+});
+
+test('R11 P0-4: a group or world writable non-sticky folder above the socket folder is refused', {skip: process.platform === 'win32' && 'POSIX folder modes'}, async () => {
+  const open = temp();
+  fs.chmodSync(open, 0o777); // 남이 그 아래 조각을 바꿔 넣을 수 있다
+  const sub = path.join(open, 's');
+  fs.mkdirSync(sub, {mode: 0o700});
+  const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, ipcEndpoint: path.join(sub, 'w.sock')});
+  live.push(wf);
+  assert.equal(await wf.ipcReady(), false);
+  assert.equal(fs.existsSync(path.join(sub, 'w.sock')), false);
+  // 대조: sticky면(/tmp 1777처럼) 받아들인다
+  fs.chmodSync(open, 0o1777);
+  const ok = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, ipcEndpoint: path.join(sub, 'w.sock')});
+  live.push(ok);
+  assert.equal(await ok.ipcReady(), true);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'solio-workflow-config.cjs'), 'utf8');
+  const prep = src.slice(src.indexOf('async function preparePosixSocket('), src.indexOf('function liveOf('));
+  assert.ok(prep.indexOf('sameTrustedDir(first)') > prep.indexOf('await probeSocket(') && prep.indexOf('sameTrustedDir(first)') < prep.indexOf('unlinkSync'), 'the folder is checked again after the probe and before unlink');
+});
+
+/* ── GPT 6.2 SOL MAX 12차 검수(WFCLI-R12) ── */
+const ticks = async (n = 5) => { for (let i = 0; i < n; i++) await new Promise(r => setImmediate(r)); };
+
+test('R12 P1-1: a late refusal from an older permission check never clears a newer state, on the reload path and after a save', async () => {
+  // ① 같은 로그인의 두 재통지: 첫 확인이 붙잡힌 사이 두 번째가 허용 · 게시를 끝내고, 그 뒤 첫 확인이 거절로 끝난다
+  {
+    const holds = [];
+    let hold = false;
+    const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); return g.wait(); } return true; };
+    const {wf} = await liveWf({allowed});
+    assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+    const before = wf.liveSnapshot();
+    hold = true;
+    const first = wf.accountChanged();
+    assert.equal(holds.length, 1, 'the first reload waits on its permission check');
+    await wf.accountChanged(); // 나중에 시작한 재통지가 허용으로 끝나 게시한다
+    assert.deepEqual(wf.liveSnapshot(), before);
+    holds[0].open(false);
+    await first;
+    assert.deepEqual(wf.liveSnapshot(), before, 'the stale refusal did not clear the newer state');
+    assert.deepEqual(await cliRead(wf), before);
+  }
+  // ② 저장 뒤 권한 확인: 그 확인이 붙잡힌 사이 나중에 시작한 확인(재통지)이 허용으로 끝나면, 늦은 거절이 상태를 지우지 않는다
+  {
+    const holds = [];
+    let hold = false, armAfterRename = false, grants = 0;
+    const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); return g.wait(); } grants += 1; return true; };
+    const io = {...fs.promises, renameSync: (from, to) => {
+      const out = fs.renameSync(from, to);
+      if (armAfterRename && path.basename(String(to)).startsWith('m-')) { armAfterRename = false; hold = true; }
+      return out;
+    }};
+    const {wf} = await liveWf({allowed, fsImpl: io});
+    assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+    const before = wf.liveSnapshot();
+    armAfterRename = true;
+    const saving = wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'});
+    while (!holds.length) await ticks(1);
+    const seen = grants;
+    const reload = wf.accountChanged(); // 같은 로그인. 첫 권한 확인은 차례 밖이라 곧바로 허용으로 끝난다
+    while (grants === seen) await ticks(1);
+    holds[0].open(false); // 저장 뒤의 확인이 늦게 거절로 끝난다
+    assert.deepEqual(await saving, {ok: false, code: 'NOT_ALLOWED'});
+    assert.deepEqual(wf.liveSnapshot(), before, 'the stale refusal after the save did not clear the served state');
+    await reload;
+    const after = wf.liveSnapshot();
+    assert.equal(after.assignments.collectOss, 'gpt-6.2-astra', 'the reload publishes the saved map');
+    assert.equal(after.sessionId, before.sessionId, 'the same sign-in keeps its session');
+  }
+});
+
+test('R12 P1-2: assignedModel answers null when permission is taken away while the member file is read', async () => {
+  const userData = temp();
+  const first = createSolioWorkflowConfig({userData, getAuthState: auth().get, startIpc: false});
+  assert.equal((await first.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  first.dispose();
+  const run = async revoke => {
+    const opening = gate(), release = gate();
+    let stall = true, allow = true;
+    const io = {...fs.promises, open: async (p, ...rest) => {
+      if (stall && /[\\/]m-[0-9a-f]{64}\.json$/.test(String(p))) { stall = false; opening.open(); await release.wait(); }
+      return fs.promises.open(p, ...rest);
+    }};
+    const wf = createSolioWorkflowConfig({userData, getAuthState: auth().get, fsImpl: io, allowed: async () => allow, startIpc: false});
+    live.push(wf);
+    const asked = wf.assignedModel(YUHO, 'collectOss');
+    await opening.wait();
+    if (revoke) allow = false;
+    release.open();
+    return asked;
+  };
+  assert.equal(await run(false), 'gpt-6-luna', 'control: still allowed');
+  assert.equal(await run(true), null);
+});
+
+test('R12 P1-3: a saved reset turns the CLI state off before the last permission check answers', async () => {
+  const holds = [];
+  let hold = false, armAfterRename = false;
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); return g.wait(); } return true; };
+  const io = {...fs.promises, renameSync: (from, to) => {
+    const out = fs.renameSync(from, to);
+    if (armAfterRename && path.basename(String(to)).startsWith('m-')) { armAfterRename = false; hold = true; }
+    return out;
+  }};
+  const {wf} = await liveWf({allowed, fsImpl: io});
+  assert.equal((await wf.setAssignment({nodeId: 'collectDesign', modelId: 'claude-fable-5-2'})).ok, true);
+  assert.equal(wf.liveSnapshot().active, true);
+  armAfterRename = true;
+  const resetting = wf.reset();
+  while (!holds.length) await ticks(1);
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'inactive while the last permission check is still waiting');
+  assert.deepEqual(await rawRead(wf.ipcEndpoint), {text: '{"v":1,"active":false}\n'});
+  assert.equal(await cliRead(wf), null);
+  holds[0].open(true);
+  assert.equal((await resetting).ok, true);
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+});
+
+test('R12 P2-1: on POSIX a backslash is part of a folder name, so "SYNK Desktop\\im.synk.platform.preview" is not the installed app', () => {
+  const odd = '/tmp/SYNK Desktop\\im.synk.platform.preview';
+  const real = '/tmp/SYNK Desktop/im.synk.platform.preview';
+  assert.equal(workflowCfg.isDefaultAppUserData(odd, 'linux'), false);
+  assert.equal(workflowCfg.isDefaultAppUserData(odd, 'darwin'), false);
+  assert.equal(수집모델.기본앱userData인지(odd, 'linux'), false);
+  assert.equal(workflowCfg.isDefaultAppUserData(real, 'linux'), true, 'control');
+  assert.equal(수집모델.기본앱userData인지(real, 'linux'), true, 'control');
+  const ep = workflowCfg.workflowIpcEndpoint(odd, {platform: 'linux'});
+  assert.match(ep, /\/[0-9a-f]{16}\.sock$/, 'a hashed socket, not the fixed app socket');
+  assert.equal(수집모델.엔드포인트이름(odd, 'linux'), ep, 'the CLI computes the same hashed name');
+  assert.match(workflowCfg.workflowIpcEndpoint(real, {platform: 'linux', useDefaultSocketName: true}), /\/im\.synk\.platform\.preview\.sock$/);
+  assert.equal(workflowCfg.workflowIpcEndpoint(odd, {platform: 'linux', useDefaultSocketName: true}), ep, 'the flag alone does not make an odd folder the app');
+  // Windows는 \와 /가 모두 구분자이고 대소문자를 가리지 않는다
+  assert.equal(workflowCfg.isDefaultAppUserData('C:\\x\\synk desktop/IM.SYNK.PLATFORM.PREVIEW', 'win32'), true);
+  assert.equal(수집모델.기본앱userData인지('C:\\x\\synk desktop/IM.SYNK.PLATFORM.PREVIEW', 'win32'), true);
+  assert.equal(workflowCfg.isDefaultAppUserData('/', 'linux'), false);
+  assert.equal(수집모델.기본앱userData인지('/', 'linux'), false);
+});
+
+test('R13 P0-1: the fixed POSIX socket name is only for the real default app profile; other profiles and explicit CLI userData use the full path hash', () => {
+  const ep = workflowCfg.workflowIpcEndpoint;
+  const fixed = /\/im\.synk\.platform\.preview\.sock$/, hashed = /\/[0-9a-f]{16}\.sock$/;
+  const home = '/home/u', real = '/home/u/.config/SYNK Desktop/im.synk.platform.preview';
+  const profileA = '/srv/profileA/SYNK Desktop/im.synk.platform.preview', profileB = '/srv/profileB/SYNK Desktop/im.synk.platform.preview';
+  assert.match(ep(real, {platform: 'linux', env: {}, homedir: home}), fixed);
+  assert.match(ep('/xdg/SYNK Desktop/im.synk.platform.preview', {platform: 'linux', env: {XDG_CONFIG_HOME: '/xdg'}, homedir: home}), fixed);
+  assert.match(ep('/Users/u/Library/Application Support/SYNK Desktop/im.synk.platform.preview', {platform: 'darwin', homedir: '/Users/u'}), fixed);
+  for (const p of [profileA, profileB]) assert.match(ep(p, {platform: 'linux', env: {}, homedir: home}), hashed, p);
+  assert.notEqual(ep(profileA, {platform: 'linux', env: {}, homedir: home}), ep(profileB, {platform: 'linux', env: {}, homedir: home}), 'two profiles never share a socket');
+  assert.match(ep(profileA, {platform: 'linux', useDefaultSocketName: true}), fixed, 'the explicit default flag still names the app socket');
+  // CLI: 적은 userData는 기본 앱 꼴로 끝나도 해시, 자동 탐색만 고정 이름
+  assert.match(수집모델.엔드포인트이름(real, 'linux'), hashed);
+  assert.equal(수집모델.엔드포인트이름(profileA, 'linux'), ep(profileA, {platform: 'linux', env: {}, homedir: home}), 'desktop and CLI agree on the hashed name');
+  assert.match(수집모델.엔드포인트이름(real, 'linux', {기본탐색: true}), fixed);
+});
+
+/* 권한 확인을 차례대로 붙잡는 대역. plan에 'hold'를 넣으면 그 차례의 확인이 gate가 열릴 때까지 기다린다 */
+function plannedAllowed() {
+  const plan = [], holds = [];
+  let calls = 0;
+  const allowed = async () => { calls += 1; if (plan.shift() === 'hold') { const g = gate(); holds.push(g); return g.wait(); } return true; };
+  return {allowed, plan, holds, calls: () => calls};
+}
+
+test('R13 P1-1: assignedModel reads the latest config again when a save finishes during its last permission check', async () => {
+  const p = plannedAllowed();
+  const wf = createSolioWorkflowConfig({userData: temp(), getAuthState: auth().get, allowed: p.allowed, startIpc: false});
+  live.push(wf);
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  p.plan.push('pass', 'hold'); // 첫 확인은 지나고, 읽은 뒤의 마지막 확인을 붙잡는다
+  const asked = wf.assignedModel(YUHO, 'collectOss');
+  while (!p.holds.length) await ticks(1);
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'})).ok, true);
+  p.holds[0].open(true);
+  assert.equal(await asked, 'gpt-6.2-astra', 'the saved model, not the one read before the save');
+  // 초기화가 끝났으면 null
+  p.plan.push('pass', 'hold');
+  const again = wf.assignedModel(YUHO, 'collectOss');
+  while (p.holds.length < 2) await ticks(1);
+  assert.equal((await wf.reset()).ok, true);
+  p.holds[1].open(true);
+  assert.equal(await again, null);
+});
+
+test('R13 P1-2: snapshot brings the CLI state up to the saved map after a late refusal left an older map served', async () => {
+  const holds = [];
+  let hold = false, armAfterRename = false;
+  const allowed = async () => { if (hold) { hold = false; const g = gate(); holds.push(g); return g.wait(); } return true; };
+  const io = {...fs.promises, renameSync: (from, to) => {
+    const out = fs.renameSync(from, to);
+    if (armAfterRename && path.basename(String(to)).startsWith('m-')) { armAfterRename = false; hold = true; }
+    return out;
+  }};
+  const {wf} = await liveWf({allowed, fsImpl: io});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  const before = wf.liveSnapshot();
+  armAfterRename = true;
+  const saving = wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6.2-astra'});
+  while (!holds.length) await ticks(1);
+  const shown = wf.snapshot(); // 나중에 시작한 확인이 허용으로 끝나, 저장 뒤의 늦은 거절은 지난 답이 된다
+  await ticks(5);
+  holds[0].open(false);
+  assert.deepEqual(await saving, {ok: false, code: 'NOT_ALLOWED'});
+  assert.equal(wf.liveSnapshot().assignments.collectOss, 'gpt-6-luna', 'the stale refusal left the older map');
+  assert.equal((await shown).ok, true);
+  const after = wf.liveSnapshot();
+  assert.equal(after.assignments.collectOss, 'gpt-6.2-astra', 'snapshot published the saved map');
+  assert.equal(after.sessionId, before.sessionId, 'the same sign-in keeps its session');
+  assert.equal((await cliRead(wf)).assignments.collectOss, 'gpt-6.2-astra');
+});
+
+test('R13 P1-3: a later accountChanged whose own checks pass republishes after an older check refuses late', async () => {
+  const p = plannedAllowed();
+  const {wf} = await liveWf({allowed: p.allowed});
+  assert.equal((await wf.setAssignment({nodeId: 'collectOss', modelId: 'gpt-6-luna'})).ok, true);
+  p.plan.push('hold'); // 먼저 시작한 화면 읽기의 확인
+  const shown = wf.snapshot();
+  while (p.holds.length < 1) await ticks(1);
+  p.plan.push('hold'); // 나중에 시작한 재통지의 첫 확인
+  const reload = wf.accountChanged();
+  while (p.holds.length < 2) await ticks(1);
+  p.holds[0].open(false); // 먼저 시작한 확인이 거절로 끝나 상태를 비운다
+  assert.deepEqual(await shown, {ok: false, code: 'NOT_ALLOWED'});
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false});
+  p.holds[1].open(true); // 나중에 시작한 확인은 허용이다
+  await reload;
+  const after = wf.liveSnapshot();
+  assert.equal(after.active, true, 'the newer reload republished');
+  assert.equal(after.assignments.collectOss, 'gpt-6-luna');
+  assert.equal((await cliRead(wf)).assignments.collectOss, 'gpt-6-luna');
+  // 대조: 재통지의 마지막 확인보다 나중에 시작한 확인의 거절은 그대로 상태를 비운다
+  p.plan.push('pass', 'hold');
+  const reload2 = wf.accountChanged();
+  while (p.holds.length < 3) await ticks(1);
+  const refusing = wf.snapshot();
+  p.plan.push('hold');
+  while (p.holds.length < 4) await ticks(1);
+  p.holds[3].open(false);
+  await refusing;
+  p.holds[2].open(true);
+  await reload2;
+  assert.deepEqual(wf.liveSnapshot(), {v: 1, active: false}, 'a newer refusal is not undone');
 });

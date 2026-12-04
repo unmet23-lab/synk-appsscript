@@ -174,18 +174,21 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
         // 모델은 손님이 고른 깊이(1 · 2 · 3)가 정한다. 여기서 가벼운 모델을 넘기면 2단계의 기본 모델을 덮는다
         return await f.run(spec,withProgress,{...tools,store,io,now,fetcher});
       }
+      const workflowOf=nodeId=>workflowModel?workflowModel({synk_user_id:spec.member},nodeId):null;
       if(spec.feature==='contests'){
         if(!fetchContests)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
         // 업무 줄에는 로그인 묶음이 없다. 사업계획서를 읽은 부서는 그 회원의 기능 폴더(features/bizplan/<부서>)에서 찾는다
         const departmentsOf=async()=>{try{return (await io.readdir(path.join(userData,'Office',spec.member,'features','bizplan'))).filter(d=>DEPT_ID.test(d)).slice(0,40).map(d=>({id:d}));}catch{return [];}};
         return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchContests,fetchPage,departments:departmentsOf,
-          workflowModel:nodeId=>workflowModel?workflowModel({synk_user_id:spec.member},nodeId):null});
+          workflowModel:workflowOf});
       }
       if(spec.feature==='homepage'){
         if(!fetchPage)fetcher??=require('./office-page-fetch.cjs').createPageFetcher();
-        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchPage});
+        return await f.run(spec,withProgress,{...tools,store,io,now,fetcher,fetchPage,workflowModel:workflowOf});
       }
-      return await f.run(spec,withProgress,{...tools,store,io,...(['auto-reply','branding'].includes(spec.feature)?{now}:{}),gpuMemMb:()=>gpuMemMb(userData,io)});}
+      // 오픈소스 수집과 브랜딩도 워크플로우 지도에서 고른 모델을 읽는다(공모전과 같은 방식)
+      const workflow=['oss','branding'].includes(spec.feature)?{workflowModel:workflowOf}:{};
+      return await f.run(spec,withProgress,{...tools,store,io,...(['auto-reply','branding'].includes(spec.feature)?{now}:{}),...workflow,gpuMemMb:()=>gpuMemMb(userData,io)});}
     finally{progress.delete(k);hooks.changed?.();}
   }
   return {snapshot,act,run,tick,store,attached,used:a=>usedFeatures(userData,a?.synk_user_id,io)};

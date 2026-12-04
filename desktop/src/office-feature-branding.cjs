@@ -8,6 +8,7 @@
  */
 const {randomBytes} = require('node:crypto');
 const F = require('./office-feature-files.cjs');
+const {resolveWorkflowTurnOptions} = require('./solio-workflow-config.cjs');
 const {fail, clean, tidy, tidyList, plainObject, only, lineOK, hasSecret, BAD, BUSY, SECRET} = F;
 
 const id = 'branding';
@@ -184,10 +185,12 @@ function takeOptions(answer) {
 }
 const aboutEmpty = a => !a.work && !a.target;
 /* 시안 셋을 만들어 남긴다. accept가 거짓이면(그사이 업무가 바뀌었으면) 남기지 않고 null이다 */
-async function makeRun(repo, {turn, provider, about, plan, now, signal, current, accept = () => true}) {
+async function makeRun(repo, {turn, provider, about, plan, now, signal, current, workflowModel = null, accept = () => true}) {
   // 저장본에서 읽은 자료도 보내기 전에 다시 본다
   if ([...Object.values(about), ...Object.values(plan).flat()].some(hasSecret)) throw fail('SECRET_DETECTED');
-  const options = takeOptions(await F.ask(turn, brandingPrompt(about, plan), SCHEMA, {provider, timeoutMs: TURN_MS, signal, current}));
+  // 워크플로우 지도의 「작성과 구현」에 고른 모델
+  const {model, effort} = await resolveWorkflowTurnOptions(workflowModel, 'writer', provider);
+  const options = takeOptions(await F.ask(turn, brandingPrompt(about, plan), SCHEMA, {provider, model, effort, timeoutMs: TURN_MS, signal, current}));
   if (signal?.aborted) throw fail('CANCELLED');
   return repo.line(async () => {
     const list = await readList(repo);
@@ -281,7 +284,7 @@ async function perform(ctx) {
         const plan = await F.planBrief(ctx), about = aboutNow(list.about, plan), provider = args.provider || F.providerOf(ctx.dept);
         repo.check();
         if (aboutEmpty(about)) return {ok: false, code: 'ABOUT_EMPTY'};
-        if (typeof ctx.brandingTurn === 'function') return {ok: true, read: runView(await makeRun(repo, {turn: ctx.brandingTurn, provider, about, plan, now, current: ctx.current}))};
+        if (typeof ctx.brandingTurn === 'function') return {ok: true, read: runView(await makeRun(repo, {turn: ctx.brandingTurn, provider, about, plan, now, current: ctx.current, workflowModel: ctx.workflowModel}))};
         // 맡길 때 확인한 자료를 업무에 함께 남긴다. 기다리는 동안 칸을 비워도 맡긴 자료로 만든다
         return await F.enqueue(ctx, repo, readList, provider, F.newJob('generate', now(), {about, plan}));
       } finally { running.delete(key); }
@@ -359,7 +362,7 @@ async function run(spec, hooks, tools) {
     if (hooks.signal?.aborted) throw fail('CANCELLED');
     if (hooks.current && !hooks.current()) throw fail('AUTH_CHANGED');
     hooks.progress?.({part: 2, total: 2, title: '브랜드 시안 셋을 만드는 중'});
-    const made = await makeRun(repo, {turn: tools.turn, provider: spec.provider, about, plan, now, signal: hooks.signal, current: live, accept: mine});
+    const made = await makeRun(repo, {turn: tools.turn, provider: spec.provider, about, plan, now, signal: hooks.signal, current: live, workflowModel: tools.workflowModel, accept: mine});
     return made ? {summary: '브랜드 시안 셋을 만들었습니다.', ref: made.id, alert: true} : none;
   } catch (e) {
     if (hooks.signal?.aborted || e.code === 'CANCELLED') {

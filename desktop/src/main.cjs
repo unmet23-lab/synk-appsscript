@@ -724,7 +724,8 @@ async function officeHandoffInto(view,account){
   return {...rest,handoff:host.map(account)};
 }
 function solioHostCall(make,work){if(runtime.clientId!=='platform'||smoke)return {ok:false,code:'LAUNCHER_ONLY'};const status=accountStatus();if(status?.signedIn!==true||!status.account)return {ok:false,code:'SIGN_IN_REQUIRED'};return Promise.resolve().then(()=>work(make())).catch(()=>({ok:false,code:'NOT_AVAILABLE'}));}
-function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();solioUserPrefsService?.accountChanged();solioWorkflowService?.accountChanged();officeRulesService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
+// 워크플로우 지도는 화면을 한 번도 열지 않았어도 만들어 알린다. 외부 CLI에 주는 메모리 상태(Live IPC)를 로그아웃 · 계정 전환 즉시 비활성으로 바꾸고, 콜드 스타트에서 로그인 회원의 배정을 올린다
+function solioHostsAccountChanged(state){solioExportService?.accountChanged();pcAuditService?.accountChanged();solioUserPrefsService?.accountChanged();(solioWorkflowService??(runtime.clientId==='platform'&&!smoke?solioWorkflow():null))?.accountChanged();officeRulesService?.accountChanged();officeHandoffService?.accountChanged(officeLoginOf(state));try{require('./office-feature-harness-clean-host.cjs').keepOnly(officeLoginOf(state)?.synk_user_id??null);}catch{}}
 const SOLIO_BIZPLAN_ACTIONS=new Set(['pick','drop','consent','cancel','dismiss','stop','revoke','save','choose','reveal','open','rescore','refresh']);
 function solioBizplanArgs(action,args){
   if(!SOLIO_BIZPLAN_ACTIONS.has(action))return null;
@@ -810,7 +811,7 @@ app.on('quit',()=>billingAssistant?.close());
 app.on('before-quit',()=>{chatgptConnection?.close();chatgptConnection=undefined;});
 app.on('before-quit',()=>estimateWindow?.close());
 app.on('before-quit',()=>officeService?.close());
-app.on('before-quit',()=>{officeEmployeeTasks?.close();solioBizplanService?.dispose();});
+app.on('before-quit',()=>{officeEmployeeTasks?.close();solioBizplanService?.dispose();solioWorkflowService?.dispose();});
 // 앱이 끝날 때 호스트에 bye만 보낸다. 죽이지 않는다. 하던 되살리기 · 옮겨 오기는 호스트가 마친다(SOLIO_ONE_CLIENT.md 2.1 「끝」)
 app.on('before-quit',()=>{try{solioDoorService?.dispose();}catch{}});
 app.on('before-quit',()=>{try{workflowBoardDoorService?.dispose();}catch{}});

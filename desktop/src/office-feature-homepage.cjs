@@ -7,6 +7,15 @@
  */
 const {createHash, randomBytes} = require('node:crypto');
 const F = require('./office-feature-files.cjs');
+const {resolveWorkflowTurnOptions} = require('./solio-workflow-config.cjs');
+/* 워크플로우 지도에서 고른 모델. 초안 HTML 생성과 고치기 모두 「작성과 구현」(writer)이다. 디자인 참고 AI 수집(collectDesign)은 tools/수집/디자인참고.js가 맡는다 */
+async function chosenModel(ctx, provider, nodes) {
+  for (const nodeId of nodes) {
+    const got = await resolveWorkflowTurnOptions(ctx?.workflowModel, nodeId, provider);
+    if (got.model) return {model: got.model, effort: got.effort};
+  }
+  return {model: undefined, effort: undefined};
+}
 const {sanitizeHomepageHtml, extractDesignSignals, sectionsOf, designPrint, fits, tokens, MAX_BYTES} = require('./office-homepage-html.cjs');
 const {fail, clean, tidy, tidyList, plainObject, only, lineOK, bodyOK, hasSecret, BAD, BUSY, SECRET} = F;
 
@@ -189,7 +198,9 @@ async function makeRun(repo, {ctx, list, given = null, turn, provider, read, pro
   // 한 곳도 읽지 못했으면 까닭을 남기고 멈춘다
   if (missed) throw Object.assign(fail('REFERENCES_FAILED'), {crawled});
   progress({part: 2, total: 3, title: '홈페이지 초안 둘을 만드는 중'});
-  const drafts = takeDrafts(await F.ask(turn, generatePrompt({...m, crawled}), GENERATE_SCHEMA, {provider, timeoutMs: GENERATE_MS, signal, current: ctx.current}), crawled);
+  // 참고 사이트 읽기(crawlDesignReferences)는 AI를 부르지 않는 HTTP 수집이고, 초안 HTML 생성은 makeRevision과 같은 작성(writer) 자리다(GPT 검수 WFCLI-R2 P1-1)
+  const {model, effort} = await chosenModel(ctx, provider, ['writer']);
+  const drafts = takeDrafts(await F.ask(turn, generatePrompt({...m, crawled}), GENERATE_SCHEMA, {provider, model, effort, timeoutMs: GENERATE_MS, signal, current: ctx.current}), crawled);
   if (signal?.aborted) throw fail('CANCELLED');
   progress({part: 3, total: 3, title: '초안을 남기는 중'});
   return repo.line(async () => {
@@ -275,7 +286,8 @@ async function makeRevision(repo, {ctx, list, baseId, instruction, turn, provide
   const m = await materials(ctx, list.about);
   repo.check();
   progress({part: 1, total: 2, title: '요청대로 홈페이지를 고치는 중'});
-  const answer = await F.ask(turn, revisePrompt({...m, base, instruction}), REVISE_SCHEMA, {provider, timeoutMs: REVISE_MS, signal, current: ctx.current});
+  const {model, effort} = await chosenModel(ctx, provider, ['writer']);
+  const answer = await F.ask(turn, revisePrompt({...m, base, instruction}), REVISE_SCHEMA, {provider, model, effort, timeoutMs: REVISE_MS, signal, current: ctx.current});
   if (signal?.aborted) throw fail('CANCELLED');
   const html = safeHtml(answer?.html), changeSummary = tidy(answer?.changeSummary, 400);
   if (!changeSummary || hasSecret(changeSummary) || !wholePage(html, base.html)) throw fail('AI');
@@ -506,7 +518,7 @@ async function run(spec, hooks, tools) {
   const gate = async () => { if (hooks.signal?.aborted || (hooks.checkpoint && !await hooks.checkpoint())) throw fail('CANCELLED'); };
   const now = tools.now || Date.now, none = {summary: '만들 것이 없습니다.', ref: null, alert: false};
   let job = null;
-  const ctx = {store: tools.store, io: tools.io, member: spec.member, dept: {id: spec.departmentId}, current: live, departments: async () => (Array.isArray(job?.depts) ? job.depts : []).map(x => ({id: x}))};
+  const ctx = {store: tools.store, io: tools.io, member: spec.member, dept: {id: spec.departmentId}, current: live, workflowModel: tools.workflowModel, departments: async () => (Array.isArray(job?.depts) ? job.depts : []).map(x => ({id: x}))};
   const repo = repoOf(ctx), mine = list => list.pending?.taskId === spec.id;
   try {
     await gate();

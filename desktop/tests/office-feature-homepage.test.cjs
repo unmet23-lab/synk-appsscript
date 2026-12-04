@@ -43,12 +43,12 @@ function say({drafts = two(), revise = n => ({html: html('고친 판 ' + n), sec
   let n = 0;
   return async (prompt, schema, opts) => { calls.push({prompt, schema, opts}); return schema.properties.drafts ? (typeof drafts === 'function' ? drafts() : drafts) : revise(++n); };
 }
-function fixture({turn, fetchPage = pages(), saveFile, submit, rows = () => [], brandingTurn, plan = true} = {}) {
+function fixture({turn, fetchPage = pages(), saveFile, submit, rows = () => [], brandingTurn, plan = true, workflowModel = null} = {}) {
   const userData = temp(), depts = [{id: 'dev001', name: '개발부', tool: 'claude'}, {id: 'plan01', name: '기획부', tool: 'codex'}];
   if (plan) seedPlan(userData);
   const o = {userData, live: held(), at: Date.UTC(2026, 11, 4), submitted: []}, a = held();
   o.f = createOfficeFeatures({userData, departments: async () => depts, now: () => o.at, isCurrent: x => x.synk_user_id === o.live?.synk_user_id && x.sessionGeneration === o.live.sessionGeneration,
-    tasks: {featureRows: async () => ({ok: true, tasks: rows(o)}), submitFeature: (_a, s) => { o.submitted.push(s); return submit ? submit(s) : {ok: true, id: s.id}; }}, saveFile, fetchPage, homepageTurn: turn, brandingTurn});
+    tasks: {featureRows: async () => ({ok: true, tasks: rows(o)}), submitFeature: (_a, s) => { o.submitted.push(s); return submit ? submit(s) : {ok: true, id: s.id}; }}, saveFile, fetchPage, homepageTurn: turn, brandingTurn, workflowModel});
   o.dir = createFeatureStore(userData).dir(YUHO.synk_user_id, 'homepage', 'dev001');
   return Object.assign(o, {act: (action, args = {}, dept = 'dev001', feature = 'homepage') => o.f.act(a, {feature, departmentId: dept, action, args}), snap: (dept = 'dev001') => o.f.snapshot(a, {feature: 'homepage', departmentId: dept})});
 }
@@ -790,4 +790,49 @@ test('REM-R3-BB P1-5: 값이 없는 칸이 섞여도 나머지를 저장한다',
   const o = fixture();
   assert.deepEqual(await o.act('about-save', {goal: '제품 소개', pagesNote: undefined, siteType: undefined}), {ok: true, about: {siteType: 'brand', goal: '제품 소개', pagesNote: ''}});
   assert.deepEqual(await o.act('about-save', {goal: undefined}), {ok: false, code: 'VALUE'});
+});
+
+test('워크플로우 지도: 초안과 고치기 모두 작성과 구현(writer)에 고른 같은 회사 모델로 부르고, 디자인 참고 수집 자리는 보지 않는다', async () => {
+  const strip = ({timeoutMs, signal, ...rest}) => rest;
+  for (const [map, want] of [
+    [{collectDesign: 'claude-fable-5-2', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
+    [{writer: 'claude-haiku-5-5'}, {model: 'haiku'}],
+    [{collectDesign: 'claude-fable-5-2'}, {}],
+    [{collectDesign: 'gpt-6.2-sol-max', writer: 'claude-opus-5-5'}, {model: 'claude-opus-5-5'}],
+    [{collectDesign: 'gemini-4-carbon-high'}, {}],
+    [{}, {}],
+  ]) {
+    const asked = [], calls = [];
+    const workflowModel = async (account, nodeId) => { asked.push([account.synk_user_id, nodeId]); return map[nodeId] ?? null; };
+    const o = await chosen({turn: say({}, calls), workflowModel});
+    await o.act('revise', {instruction: '제목을 크게'});
+    assert.deepEqual([strip(calls[0].opts), strip(calls[1].opts)], [want, want], JSON.stringify(map));
+    assert.ok(asked.every(([member]) => member === YUHO.synk_user_id));
+    assert.ok(asked.every(([, nodeId]) => nodeId === 'writer'), JSON.stringify(asked));
+    // 업무 줄도 같은 자리를 읽는다
+    const rows = q => q.submitted.slice(-1).map(x => ({id: x.id, status: q.status || 'running'}));
+    const q = fixture({rows, workflowModel}), run = [], turn = say({}, run), job = await q.act('generate');
+    assert.equal((await q.f.run(spec(job.id, 'generate'), hooks(), {turn})).alert, true);
+    q.status = 'completed';
+    const {draftRun} = await q.snap();
+    await q.act('select', {runId: draftRun.id, draftId: 'A'});
+    const fix = await q.act('revise', {instruction: '제목을 크게'});
+    q.status = 'running';
+    await q.f.run(spec(fix.id, 'revise'), hooks(), {turn});
+    assert.deepEqual([strip(run[0].opts), strip(run[1].opts)], [want, want], 'task line ' + JSON.stringify(map));
+  }
+});
+
+test('WFCLI-R2 P1-1: collectDesign=GPT 6 Luna, writer=GPT 6.2 SOL MAX면 초안 HTML 생성은 SOL MAX(gpt-6.2-sol · max)로 부른다', async () => {
+  const strip = ({timeoutMs, signal, ...rest}) => rest;
+  const asked = [], calls = [];
+  const map = {collectDesign: 'gpt-6-luna', writer: 'gpt-6.2-sol-max'};
+  const workflowModel = async (account, nodeId) => { asked.push(nodeId); return map[nodeId] ?? null; };
+  const o = fixture({turn: say({}, calls), workflowModel});
+  const made = await o.act('generate', {}, 'plan01');
+  assert.ok(made.draftRun, JSON.stringify(made));
+  assert.equal(calls.length, 1);
+  assert.deepEqual(strip(calls[0].opts), {model: 'gpt-6.2-sol', effort: 'max'});
+  assert.notEqual(calls[0].opts.model, 'gpt-6-luna');
+  assert.deepEqual(asked, ['writer']);
 });

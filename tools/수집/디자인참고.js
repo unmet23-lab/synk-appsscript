@@ -26,6 +26,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const 조사 = require('./오픈소스조사.js');
+const 수집모델 = require('./모델.js');
 const 올 = require('./워크스페이스올리기.js');
 
 const 기본보관함 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '디자인수집');
@@ -154,14 +155,24 @@ function 브라우저옵션(env = process.env, platform = process.platform) {
   return platform === 'win32' ? { channel: 'chrome', headless: true } : 서버인자;
 }
 
-/** 읽기 단계가 부를 조사관. SYNK_DESIGN_REVIEWERS(쉼표, none이면 아무도 안 부름)가 없으면 SOL · 카본 둘 다. */
+/* 「디자인 참고 수집」 자리에 고른 Claude 모델(배정이 없으면 기본 Opus, 출처 '기본') */
+function 클로드모델(env, 설정) {
+  return 수집모델.노드모델('collectDesign', 'claude', { 기본: 조사.보조조사관.claude, 엔드포인트: 설정?.엔드포인트, userData: 설정?.userData, env });
+}
+/* 디자인 참고 수집 자리에서 이 조사관이 이번에 쓸 모델(배정이 없으면 기본) */
+function 디자인모델(누가, env, 설정) {
+  const 기본 = 조사.조사관들[누가] || 조사.보조조사관[누가] || {};
+  return 수집모델.노드모델('collectDesign', 누가, { 기본, 엔드포인트: 설정?.엔드포인트, userData: 설정?.userData, env });
+}
+/** 읽기 단계가 부를 조사관(동기). SYNK_DESIGN_REVIEWERS(쉼표: sol · carbon · claude, none이면 아무도 안 부름)를 적으면 그대로이고,
+ *  적지 않으면 SOL · 카본 둘이다. 솔리오 워크플로우 지도의 Claude 배정으로 Claude를 더하는 일은 읽기단계가 비동기로 한다(WFCLI-R9 P1-8) */
 function 조사관고르기(env = process.env) {
   const 값 = String(env.SYNK_DESIGN_REVIEWERS || '').trim();
   if (!값) return ['sol', 'carbon'];
   const 줄 = [...new Set(값.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean))];
   if (줄.length === 1 && 줄[0] === 'none') return [];
-  const 모름 = 줄.filter((x) => !['sol', 'carbon'].includes(x));
-  if (모름.length || !줄.length) throw new Error('SYNK_DESIGN_REVIEWERS는 sol · carbon(쉼표) 또는 none');
+  const 모름 = 줄.filter((x) => !['sol', 'carbon', 'claude'].includes(x));
+  if (모름.length || !줄.length) throw new Error('SYNK_DESIGN_REVIEWERS는 sol · carbon · claude(쉼표) 또는 none');
   return 줄;
 }
 
@@ -200,6 +211,21 @@ async function 재기(o, { 브라우저열기 } = {}) {
 }
 
 /* ── 3. 읽기 ─────────────────────────────────────────────── */
+
+/* 읽기단계가 돌려주는 답들에 붙이는 조사관별 출처 기록({누가: {모델출처, 세션ID}}). 열거되지 않는 심볼이라
+   답들[누가]의 꼴 · Object.keys · deepEqual은 예전과 같고, 판을 짓기 직전 메모리 답도 세션으로 거를 수 있다(WFCLI-R11 P0-1) */
+const 세션메타 = Symbol.for('synk.디자인참고.답세션');
+function 메타붙이기(답들, 출처들) {
+  Object.defineProperty(답들, 세션메타, { value: Object.fromEntries(Object.keys(답들).map((k) => [k, { 모델출처: 출처들[k]?.모델출처 || null, 세션ID: 출처들[k]?.세션ID || null }])), enumerable: false, configurable: true });
+  return 답들;
+}
+/** 메모리 답들 가운데 솔리오 출처이면서 허용세션ID와 다른 세션의 답을 뺀 사본(메타 유지). 메타가 없는 답은 그대로다 */
+function 세션거른답들(답들, 허용세션ID) {
+  if (!답들 || typeof 답들 !== 'object') return 답들;
+  const 메타 = 답들[세션메타] || {};
+  const 남은 = Object.fromEntries(Object.entries(답들).filter(([k]) => !메타[k] || 수집모델.세션맞는답(메타[k], 허용세션ID)));
+  return 메타붙이기(남은, 메타);
+}
 
 /** 사실 칸(모으기 · 재기가 읽은 값만) */
 function 사실칸(a, m) {
@@ -244,37 +270,85 @@ function 답고르기(답, ids) {
   return out;
 }
 
-async function 읽기단계(o, { 부르기 = 조사.부르기 } = {}) {
+/** 읽기 단계. 조사관마다 이번에 쓸 모델을 정해 오늘 답을 다시 쓸지 보고, 아니면 부른다.
+ *  답 파일에는 부르기가 실제로 띄운 모델 · 추론을 적는다. 건너뛴 조사관의 답 파일은 건드리지 않는다. 늦게 끝난 옛 회차가
+ *  새 회차의 답 파일을 지우지 않는다(WFCLI-R10 P1-1). 이번 회차의 답은 돌려주는 답들로만 판에 싣고(main이 디자인판에 넘긴다),
+ *  모든 조사관이 끝난 뒤 세션을 한 번 더 봐 그사이 바뀌었으면 솔리오 출처 답을 뺀다(WFCLI-R10 P0-2) */
+async function 읽기단계(o, { 부르기 = 조사.부르기, 엔드포인트, userData, 설정env } = {}) {
   const 모음 = 읽기(path.join(날폴더(o), '모음.json'));
   const 실측 = new Map((읽기(path.join(날폴더(o), '실측.json')) || []).map((m) => [m.id, m]));
   const 재료 = [...모음.어워즈, ...모음.리센트].map((a) => ({ id: a.id, 이름: a.이름, 주소: a.주소, 사실: 사실칸(a, 실측.get(a.id)).map((f) => `${f.label}: ${f.value}`) }));
   const ids = new Set(재료.map((x) => x.id));
   const 답들 = {};
-  if (!재료.length) return 답들;
-  await Promise.all(조사관고르기().map(async (누가) => {
+  const 출처들 = {}; // 누가 → 답의 모델출처 · 세션ID. 마지막 세션 확인과 판 짓기 직전 확인에 쓴다
+  if (!재료.length) return 메타붙이기(답들, 출처들);
+  const 환경 = 설정env || process.env;
+  const 설정 = { 엔드포인트, userData };
+  // SYNK_DESIGN_REVIEWERS를 적지 않았을 때만 Claude 배정을 읽어, 손님이 Claude 모델을 직접 골랐으면 Claude를 더한다
+  const 클로드선택 = String(환경.SYNK_DESIGN_REVIEWERS || '').trim() ? undefined : await 클로드모델(환경, 설정);
+  const 목록 = 조사관고르기(환경);
+  if (클로드선택?.출처 === 'solio' && !목록.includes('claude')) 목록.push('claude');
+  const 건너뜀 = new Set();
+  await Promise.all(목록.map(async (누가) => {
+    const 자동클로드 = 누가 === 'claude' && 클로드선택 !== undefined;
+    // 오늘 답을 다시 쓸지 판단할 모델. 자동 Claude는 고를 때 읽은 배정(세션 번호 포함)이고, 부르기가 띄우기 직전 같은 세션인지 다시 본다
+    const 쓸것 = 자동클로드 ? { ...클로드선택, 자동추가: true } : await 디자인모델(누가, 환경, 설정);
     const 파일 = path.join(날폴더(o), `답_${누가}.json`);
     const 앞 = 읽기(파일);
-    if (앞?.결과 === '받음') { 답들[누가] = 앞.고른답; return; }
-    const r = await 부르기(누가, 지시문(재료), o.시간분 * 60_000);
+    if (앞?.결과 === '받음' && 조사.답재사용(앞, 쓸것)) { 답들[누가] = 앞.고른답; 출처들[누가] = 앞; return; }
+    // 이 회차가 조사관을 부르기 시작한 때. 겹친 회차끼리 누가 더 최신인지 답 파일에서 견준다(WFCLI-R12 P1-4)
+    const 시작시각 = Date.now();
+    // 엔드포인트: ''도 그대로 넘긴다. 빈 값이 기본 엔드포인트로 새지 않는다(WFCLI-R9 P2-2)
+    let r = await 부르기(누가, 지시문(재료), o.시간분 * 60_000, { 노드: 'collectDesign', 선택모델: 쓸것,
+      ...(엔드포인트 !== undefined ? { 엔드포인트 } : {}), ...(userData !== undefined ? { userData } : {}), ...(설정env !== undefined ? { 설정env } : {}) });
+    // 저장하기 바로 앞에서 솔리오 세션을 한 번 더 본다. 실행 중 로그아웃 · 회원 전환이면 이 답은 쓰지 않는다(WFCLI-R9 P0-1)
+    if (r && !r.건너뜀 && r.모델출처 === 'solio' && !(await 수집모델.세션그대로(r.세션ID, { 엔드포인트, userData, env: 환경 }))) {
+      r = { ...수집모델.세션바뀜, 초: r.초 || 0 };
+    }
+    if (r?.건너뜀) { 건너뜀.add(누가); console.log(`${이름[누가] || 누가}: 건너뜀 — ${r.까닭}`); return; }
     const 고른답 = r.답글 ? 답고르기(조사.JSON꺼내기(r.답글), ids) : null;
-    쓰기(파일, 고른답 ? { 결과: '받음', 고른답, 초: r.초 } : { 결과: r.막힘 ? '못 부름' : '꼴 아님', 까닭: r.까닭 || '답이 정한 JSON 꼴이 아니다', 초: r.초 });
-    if (고른답) 답들[누가] = 고른답;
-    console.log(`${조사.조사관들[누가].이름}: ${고른답 ? `${Object.keys(고른답).length}곳` : `못 받음 — ${r.까닭 || '꼴 아님'}`}`);
+    // 부르기가 실제로 띄운 모델과 추론을 남긴다. 같은 날 모델을 바꾸면 이 기록이 달라 새로 부른다
+    const 모델기록 = { 모델: typeof r.사용모델 === 'string' ? r.사용모델 : null, 추론: r.사용추론 || null,
+      ...(typeof r.사용모델 === 'string' ? { 모델출처: r.모델출처 || null } : {}), ...(r.모델출처 === 'solio' && r.세션ID ? { 세션ID: r.세션ID } : {}) };
+    // 쓰기 바로 앞에서 디스크를 다시 본다. 더 나중에 시작한 회차가 이미 받은 답을 써 두었으면 공용 답 파일은 그 회차 것을 두고,
+    // 이 회차의 답은 메모리로만 돌려준다(WFCLI-R12 P1-4)
+    const 지금파일 = 읽기(파일);
+    if (지금파일?.결과 === '받음' && Number.isFinite(지금파일.시작시각) && 지금파일.시작시각 > 시작시각) {
+      console.log(`${이름[누가] || 누가}: 더 나중에 시작한 회차가 이미 오늘 답을 저장해 이 회차 결과로 덮어쓰지 않음`);
+    } else {
+      쓰기(파일, 고른답 ? { 결과: '받음', 고른답, ...모델기록, 시작시각, 초: r.초 } : { 결과: r.막힘 ? '못 부름' : '꼴 아님', 까닭: r.까닭 || '답이 정한 JSON 꼴이 아니다', ...모델기록, 시작시각, 초: r.초 });
+    }
+    if (고른답) { 답들[누가] = 고른답; 출처들[누가] = 모델기록; }
+    console.log(`${조사.조사관들[누가]?.이름 || 조사.보조조사관[누가]?.이름 || 누가}: ${고른답 ? `${Object.keys(고른답).length}곳` : `못 받음 — ${r.까닭 || '꼴 아님'}`}`);
   }));
-  return 답들;
+  // 모두 끝난 뒤 집계 바로 앞에서 세션을 다시 본다. 먼저 끝난 조사관의 솔리오 답도 세션이 바뀌었으면 돌려주지 않는다
+  const 최종세션 = await 수집모델.현재세션({ 엔드포인트, userData, env: 환경 });
+  for (const 누가 of Object.keys(답들)) {
+    if (!수집모델.세션맞는답(출처들[누가], 최종세션)) { delete 답들[누가]; console.log(`${이름[누가] || 누가}: 건너뜀 — ${수집모델.세션바뀜.까닭}`); }
+  }
+  return 메타붙이기(답들, 출처들);
 }
 
 /* ── 4. 판과 올리기 ──────────────────────────────────────── */
 
-const 이름 = { sol: 'SOL', carbon: '카본' };
-/** 하루치 줄들 */
-function 하루줄들(보관함, 날, 본것) {
+const 이름 = { sol: 'SOL', carbon: '카본', claude: 'Claude' };
+/** 하루치 줄들. 옵션 답들({sol, carbon, claude} 고른답)을 주면 디스크 대신 그 답만 합친다.
+ *  디스크 답은 허용조사관(주면 그 목록만, 예: SYNK_DESIGN_REVIEWERS=none이면 [])의 파일만 읽고,
+ *  솔리오 출처 답은 허용세션ID와 같은 세션일 때만 싣는다(WFCLI-R10 P0-1). 넘겨받은 메모리 답들도 허용세션ID를 주면(null 포함)
+ *  읽기단계가 붙인 세션 기록으로 같은 규칙을 따른다(WFCLI-R11 P0-1) */
+function 하루줄들(보관함, 날, 본것, { 답들: 받은답들, 허용조사관, 허용세션ID } = {}) {
+  const 준답들 = 받은답들 && 허용세션ID !== undefined ? 세션거른답들(받은답들, 허용세션ID) : 받은답들;
   const 모음 = 읽기(path.join(보관함, 날, '모음.json'));
   if (!모음) return [];
   const 실측 = new Map((읽기(path.join(보관함, 날, '실측.json')) || []).map((m) => [m.id, m]));
-  const 답들 = Object.fromEntries(['sol', 'carbon'].map((k) => [k, 읽기(path.join(보관함, 날, `답_${k}.json`))?.고른답 || null]));
+  const 디스크답 = (k) => {
+    if (Array.isArray(허용조사관) && !허용조사관.includes(k)) return null;
+    const 앞 = 읽기(path.join(보관함, 날, `답_${k}.json`));
+    return 앞 && 수집모델.세션맞는답(앞, 허용세션ID) ? 앞.고른답 || null : null;
+  };
+  const 답들 = Object.fromEntries(['sol', 'carbon', 'claude'].map((k) => [k, 준답들 ? 준답들[k] || null : 디스크답(k)]));
   return [...(모음.어워즈 || []), ...(모음.리센트 || [])].map((a) => {
-    const 의견 = ['sol', 'carbon'].map((k) => (답들[k]?.[a.id] ? { 누가: k, ...답들[k][a.id] } : null)).filter(Boolean);
+    const 의견 = ['sol', 'carbon', 'claude'].map((k) => (답들[k]?.[a.id] ? { 누가: k, ...답들[k][a.id] } : null)).filter(Boolean);
     const 첫 = 의견[0] || {};
     const m = 실측.get(a.id);
     return {
@@ -286,14 +360,15 @@ function 하루줄들(보관함, 날, 본것) {
     };
   }).filter((r) => r.url);
 }
-/** 지난 30일 판(새것부터, 같은 id는 새 회차 것) */
-function 디자인판(보관함, { 오늘 = 서울날(), 일수 = 30, 한도 = 200 } = {}) {
+/** 지난 30일 판(새것부터, 같은 id는 새 회차 것). 답들(이번 회차 읽기단계 결과)은 오늘 날 것으로만 쓰고 그날은 디스크를 읽지 않는다.
+ *  허용조사관 · 허용세션ID는 하루줄들에 그대로 넘긴다 */
+function 디자인판(보관함, { 오늘 = 서울날(), 일수 = 30, 한도 = 200, 답들, 허용조사관, 허용세션ID } = {}) {
   const 끝 = Date.parse(오늘) - 일수 * 86400e3;
   let 날들 = [];
   try { 날들 = fs.readdirSync(보관함).filter((n) => 날꼴.test(n) && n <= 오늘 && Date.parse(n) >= 끝).sort().reverse(); } catch { /* 없음 */ }
   const 본것 = 읽기(path.join(보관함, '본것.json')) || {};
   const rows = [], 본 = new Set();
-  for (const 날 of 날들) for (const r of 하루줄들(보관함, 날, 본것)) if (!본.has(r.id) && rows.length < 한도) { 본.add(r.id); rows.push(r); }
+  for (const 날 of 날들) for (const r of 하루줄들(보관함, 날, 본것, { ...(답들 && 날 === 오늘 ? { 답들 } : {}), 허용조사관, 허용세션ID })) if (!본.has(r.id) && rows.length < 한도) { 본.add(r.id); rows.push(r); }
   return rows;
 }
 function 본것적기(o) {
@@ -303,17 +378,39 @@ function 본것적기(o) {
   쓰기(path.join(o.보관함, '본것.json'), 본것);
 }
 
-async function main(argv) {
+/** 딸린: 부르기 · 엔드포인트 · userData · 설정env(시험과 데스크톱 연동용) */
+async function main(argv, 딸린 = {}) {
   const o = 인자(argv);
+  const 환경 = 딸린.설정env || process.env;
+  const 찾기 = { 엔드포인트: 딸린.엔드포인트, userData: 딸린.userData };
   const 요약 = { 때: new Date().toISOString(), 날짜: o.날짜 };
   let 모음 = 읽기(path.join(날폴더(o), '모음.json'));
   if (['전부', '모으기'].includes(o.명령) && !모음) 모음 = await 모으기(o);
   if (o.명령 === '모으기') { console.log(JSON.stringify({ ...요약, 결과: 모음.어워즈.length + 모음.리센트.length ? '받음' : '못 모음', 어워즈: 모음.어워즈.length, 리센트: 모음.리센트.length })); return 0; }
   if (!모음) throw new Error(`모음이 없다 — 먼저 모으기: ${날폴더(o)}`);
   if (['전부', '재기'].includes(o.명령)) await 재기(o);
-  if (['전부', '읽기'].includes(o.명령) && o.조사함) await 읽기단계(o);
+  let 이번답들;
+  if (['전부', '읽기'].includes(o.명령) && o.조사함) {
+    이번답들 = await 읽기단계(o, { ...(딸린.부르기 ? { 부르기: 딸린.부르기 } : {}), ...(딸린.엔드포인트 !== undefined ? { 엔드포인트: 딸린.엔드포인트 } : {}),
+      ...(딸린.userData !== undefined ? { userData: 딸린.userData } : {}), ...(딸린.설정env !== undefined ? { 설정env: 딸린.설정env } : {}) });
+  }
   if (o.명령 === '전부') 본것적기(o);
-  const rows = 디자인판(o.보관함, { 오늘: o.날짜 });
+  // 판에 실을 디스크 답: SYNK_DESIGN_REVIEWERS를 적었으면 그 조사관만, 솔리오 출처 답은 지금 세션 것만(WFCLI-R10 P0-1)
+  const 허용조사관 = String(환경.SYNK_DESIGN_REVIEWERS || '').trim() ? 조사관고르기(환경) : undefined;
+  // 판.json을 쓰기 바로 앞에서 지금 세션을 다시 본다. 읽기단계가 돌려준 메모리 답도 이 세션 것만 싣는다(WFCLI-R11 P0-1)
+  let 허용세션ID = await 수집모델.현재세션({ ...찾기, env: 환경 });
+  const 판짓기 = (세션) => 디자인판(o.보관함, { 오늘: o.날짜, 답들: 이번답들 && 세션거른답들(이번답들, 세션), 허용조사관, 허용세션ID: 세션 });
+  let rows = 판짓기(허용세션ID);
+  // 30일치 파일을 읽어 판을 짓는 사이 세션이 바뀌었을 수 있다. 판.json 쓰기 · 올리기 바로 앞에서 한 번 더 보고,
+  // 바뀌었으면 새 세션 기준으로 다시 짓는다. 두 번 다시 지어도 계속 바뀌면 솔리오 답을 모두 뺀다(WFCLI-R12 P0-2)
+  for (let 번 = 0; ; 번 += 1) {
+    const 지금 = (await 수집모델.워크플로우읽기({ ...찾기, env: 환경 }))?.sessionId || null;
+    if (지금 === 허용세션ID) break;
+    console.log('디자인 판: 판을 짓는 사이 솔리오 세션이 바뀌어 지금 세션 기준으로 다시 짓는다');
+    if (번 >= 2) { 허용세션ID = null; rows = 판짓기(null); break; }
+    허용세션ID = 지금;
+    rows = 판짓기(지금);
+  }
   쓰기(path.join(날폴더(o), '판.json'), rows);
   let 올림 = '안 함';
   if (['전부', '올리기'].includes(o.명령) && o.올림) {
@@ -329,4 +426,4 @@ if (require.main === module) {
   try { require('../현장주입.js').도구안내({ 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js'], 최대: 3, 머리말: '디자인 참고 수집 주의', argv: process.argv.slice(2) }); } catch {}
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 }
-module.exports = { 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함 };
+module.exports = { main, 읽기단계, 재기, 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함, 세션메타, 세션거른답들 };

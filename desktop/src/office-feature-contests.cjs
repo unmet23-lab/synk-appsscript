@@ -33,17 +33,9 @@ const LEVEL_MODELS = Object.freeze({
   3: Object.freeze({claude: Object.freeze({model: 'claude-opus-5-5'}), codex: Object.freeze({model: 'gpt-6.2-sol', effort: 'max'})}),
 });
 /* 워크플로우 지도의 「공모전과 지원사업 수집」에 손님이 고른 모델을 이 부서의 도구(Claude · Codex)가 부르는 이름으로 옮긴다.
-   고르지 않았거나 다른 회사 모델이면 단계별 기본 모델이다 */
-const WORKFLOW_CLI = Object.freeze({
-  'claude-opus-5-5': {provider: 'claude', opts: {model: 'claude-opus-5-5'}}, 'claude-fable-5-2': {provider: 'claude', opts: {model: 'claude-fable-5-2'}}, 'claude-haiku-5-5': {provider: 'claude', opts: {model: 'haiku'}},
-  'gpt-6.2-sol-max': {provider: 'codex', opts: {model: 'gpt-6.2-sol', effort: 'max'}}, 'gpt-6.2-astra': {provider: 'codex', opts: {model: 'gpt-6.2-astra', effort: 'high'}}, 'gpt-6-luna': {provider: 'codex', opts: {model: 'gpt-6-luna', effort: 'low'}},
-});
-async function modelOpts(o, level, provider) {
-  let chosen = null;
-  try { chosen = typeof o.workflowModel === 'function' ? await o.workflowModel('collectContests') : null; } catch { chosen = null; }
-  const cli = typeof chosen === 'string' && Object.hasOwn(WORKFLOW_CLI, chosen) ? WORKFLOW_CLI[chosen] : null;
-  return cli?.provider === provider ? {...cli.opts} : {...LEVEL_MODELS[level][provider]};
-}
+   옮김표는 solio-workflow-config.cjs의 WORKFLOW_CLI 한 곳이다. 고르지 않았거나 다른 회사 모델이면 단계별 기본 모델이다 */
+const {resolveWorkflowTurnOptions} = require('./solio-workflow-config.cjs');
+const modelOpts = (o, level, provider) => resolveWorkflowTurnOptions(o.workflowModel, 'collectContests', provider, LEVEL_MODELS[level][provider]);
 /* 공고 출처 꾸러미(2026-12-04에 createPageFetcher로 HTTP 200 · robots.txt 통과 · 실제 공고 추출을 확인한 주소만) */
 const preset = (key, label, url) => Object.freeze({key, label, url});
 const CONTEST_SOURCE_PRESETS = Object.freeze([

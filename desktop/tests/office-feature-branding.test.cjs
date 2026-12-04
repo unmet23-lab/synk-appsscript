@@ -35,12 +35,12 @@ const option = (code, patch = {}) => ({code, name: {A: '차분한 장인 공방'
   doList: ['여백을 넉넉히', '사진은 한 장만'], dontList: ['형광색 금지', '느낌표 남발 금지'], heroCopy: {headline: '퇴근 뒤 한 시간', subline: '나에게 맞춘 수업', cta: '수업 보기'}, ...patch});
 const answer = (patch = {}) => ({options: ['A', 'B', 'C'].map(c => option(c, patch[c]))});
 const say = (value = answer(), calls = []) => async (prompt, schema, opts) => { calls.push({prompt, schema, opts}); return typeof value === 'function' ? value() : value; };
-function fixture({turn, saveFile, submit, tool = 'claude', plan = true, rows = () => []} = {}) {
+function fixture({turn, saveFile, submit, tool = 'claude', plan = true, rows = () => [], workflowModel = null} = {}) {
   const userData = temp(), depts = [{id: 'plan01', name: '기획부', tool}, {id: 'mkt001', name: '마케팅부', tool}];
   if (plan) seedPlan(userData);
   const o = {userData, live: held(), at: Date.UTC(2026, 11, 4), submitted: []}, a = held();
   o.f = createOfficeFeatures({userData, departments: async () => depts, now: () => o.at, isCurrent: x => x.synk_user_id === o.live?.synk_user_id && x.sessionGeneration === o.live.sessionGeneration,
-    tasks: {featureRows: async () => ({ok: true, tasks: rows(o)}), submitFeature: (_a, spec) => { o.submitted.push(spec); return submit ? submit(spec) : {ok: true, id: spec.id}; }}, saveFile, brandingTurn: turn});
+    tasks: {featureRows: async () => ({ok: true, tasks: rows(o)}), submitFeature: (_a, spec) => { o.submitted.push(spec); return submit ? submit(spec) : {ok: true, id: spec.id}; }}, saveFile, brandingTurn: turn, workflowModel});
   o.dir = createFeatureStore(userData).dir(YUHO.synk_user_id, 'branding', 'plan01');
   o.ctx = {store: createFeatureStore(userData), member: YUHO.synk_user_id, dept: depts[0], departments: async () => depts, current: () => true};
   return Object.assign(o, {act: (action, args, dept = 'plan01') => o.f.act(a, {feature: 'branding', departmentId: dept, action, args}), snap: (dept = 'plan01') => o.f.snapshot(a, {feature: 'branding', departmentId: dept})});
@@ -578,4 +578,30 @@ test('REM-R2 P2-2 · P2-3: 글이 아닌 색과 번호는 VALUE다', async () =>
     assert.equal(B.validKit({...o.kit, palette: {...o.kit.palette, ink: v}}), false);
   }
   assert.deepEqual(await o.act('select', {readId: [o.made.id], optionId: [o.kit.id]}), {ok: false, code: 'VALUE'});
+});
+
+test('워크플로우 지도: 작성과 구현(writer)에 고른 같은 회사 모델이 바로 만들기와 업무 줄 모두에 실린다', async () => {
+  for (const [chosen, tool, want] of [
+    ['claude-opus-5-5', 'claude', {model: 'claude-opus-5-5'}],
+    ['claude-haiku-5-5', 'claude', {model: 'haiku'}],
+    ['gpt-6.2-astra', 'codex', {model: 'gpt-6.2-astra', effort: 'high'}],
+    ['gpt-6.2-astra', 'claude', {}],
+    ['gemini-4-neon', 'codex', {effort: 'medium'}],
+    [null, 'claude', {}],
+    [null, 'codex', {effort: 'medium'}],
+  ]) {
+    const asked = [], calls = [];
+    const o = fixture({turn: say(answer(), calls), tool, workflowModel: async (account, nodeId) => { asked.push([account.synk_user_id, nodeId]); return chosen; }});
+    assert.equal((await o.act('generate', {})).ok, true);
+    const {timeoutMs, ...opts} = calls[0].opts;
+    assert.deepEqual(opts, want, `${chosen} on ${tool}`);
+    assert.deepEqual(asked, [[YUHO.synk_user_id, 'writer']]);
+    // 업무 줄도 같은 자리를 읽는다
+    const q = fixture({tool, workflowModel: async (account, nodeId) => { asked.push([account.synk_user_id, nodeId]); return chosen; }});
+    const queued = await q.act('generate', {}), run = [];
+    assert.equal((await q.f.run({...spec(queued.id), provider: tool}, hooks(), {turn: say(answer(), run)})).alert, true);
+    const {timeoutMs: t2, signal, ...runOpts} = run[0].opts;
+    assert.deepEqual(runOpts, want, `task line: ${chosen} on ${tool}`);
+    assert.deepEqual(asked.at(-1), [YUHO.synk_user_id, 'writer']);
+  }
 });

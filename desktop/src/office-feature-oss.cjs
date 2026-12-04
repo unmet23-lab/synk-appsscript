@@ -10,6 +10,7 @@ const path = require('node:path');
 const C = require('./oss-collect.cjs');
 const { heavyFor } = require('./oss-filter.cjs');
 const P = require('./oss-plan.cjs');
+const { resolveWorkflowTurnOptions } = require('./solio-workflow-config.cjs');
 
 const fail = (code, detail) => Object.assign(new Error(code), { code, ...(detail ? { detail } : {}) });
 const RUN_MS = 20 * 60_000, TURN_MS = 5 * 60_000;
@@ -528,7 +529,8 @@ async function run(spec, hooks, tools) {
   const sameGh = (set, c) => Number.isInteger(c.ghId) && set.has(c.ghId);
   const shortIds = kept.filter(c => !recommended.has(c.id) && !sameGh(recommendedGh, c) && !hidden.has(c.id) && !sameGh(hiddenGh, c) && (c.source !== 'github' || c.detail)).map(c => c.id);
   const prov = spec.provider;
-  const opts = (level === 1 ? LIGHT : FULL)[prov] || {};
+  // 워크플로우 지도의 「GitHub와 허깅페이스 수집」에 손님이 고른 모델이 이 도구로 부를 수 있으면 그것을, 아니면 단계별 기본 모델이다
+  const opts = await resolveWorkflowTurnOptions(tools.workflowModel, 'collectOss', prov, (level === 1 ? LIGHT : FULL)[prov] || {});
   hooks.progress?.({ part: 3, total: 5, title: '조사관이 고르는 중' });
   let picked;
   try {

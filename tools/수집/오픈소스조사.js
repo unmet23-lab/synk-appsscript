@@ -49,6 +49,39 @@ const 조사관들 = Object.freeze({
   carbon: { 이름: '카본', 모델: 수집모델.카본.모델 },
   sol: { 이름: 'GPT', 모델: 수집모델.SOL.모델, 추론: 수집모델.SOL.추론 },
 });
+/* 기본 조사관 둘 밖의 조사관. 솔리오 워크플로우 지도에서 손님이 그 자리에 Claude 모델을 직접 고른 때만 부른다(GPT 검수 WFCLI-R5 P1-2) */
+const 보조조사관 = Object.freeze({ claude: Object.freeze({ 이름: 'Claude', 모델: 'claude-opus-5-5' }) });
+/* 아는 조사관 전부(기본 둘 + Claude). 인자 · 보고 · 답 파일은 이 차례로 본다 */
+const 모든조사관 = Object.freeze(['carbon', 'sol', 'claude']);
+const 조사관이름 = (k) => 조사관들[k]?.이름 || 보조조사관[k]?.이름 || k;
+/** 이번 실행에 부를 조사관과 자동으로 더한 Claude의 모델.
+ *  명시조사관(--조사관 · 조사 <누가>)을 주면 그대로 부른다. 주지 않으면 SOL · 카본이고, 솔리오 워크플로우 지도의
+ *  「오픈소스 수집」(collectOss)에 손님이 Claude 모델을 직접 골랐으면 Claude를 더한다(자동추가 표시와 세션 번호를 함께 둔다).
+ *  → { 누가들, 선택모델들 } */
+async function 조사관고르기(명시조사관, { 엔드포인트, userData, 설정env } = {}) {
+  if (Array.isArray(명시조사관) && 명시조사관.length) return { 누가들: [...new Set(명시조사관)], 선택모델들: {} };
+  const 클로드선택 = await 수집모델.노드모델('collectOss', 'claude', { 기본: 보조조사관.claude, 엔드포인트, userData, env: 설정env });
+  if (클로드선택.출처 === 'solio') return { 누가들: ['sol', 'carbon', 'claude'], 선택모델들: { claude: { ...클로드선택, 자동추가: true } } };
+  return { 누가들: ['sol', 'carbon'], 선택모델들: {} };
+}
+/* 자동으로 더한 Claude를 띄우기 직전에 다시 읽은 값이 고를 때와 같은 세션 · 같은 모델인지 */
+const 자동건너뜀 = Object.freeze({ 건너뜀: true, 까닭: '솔리오 세션이 바뀌어 자동 Claude 호출을 건너뜀', 초: 0 });
+const 자동그대로 = (현재, 선택모델) => 현재?.출처 === 'solio' && !!선택모델?.세션ID && 현재.세션ID === 선택모델.세션ID &&
+  현재.선택모델ID === 선택모델.선택모델ID && 현재.모델 === 선택모델.모델;
+/* Claude CLI 자리. SYNK_CLAUDE_BIN이 없으면 ~/.local/bin의 claude(.exe)를, 그것도 없으면 PATH의 claude를 부른다(WFCLI-R9 P1-5) */
+function 클로드실행파일(env = process.env, platform = process.platform, homedir = os.homedir()) {
+  if (env.SYNK_CLAUDE_BIN) return env.SYNK_CLAUDE_BIN;
+  return [path.join(homedir, '.local', 'bin', platform === 'win32' ? 'claude.exe' : 'claude')].find((p) => fs.existsSync(p)) || 'claude';
+}
+/* 오늘 받은 답 파일을 다시 써도 되는지. 모델을 적어 둔 답은 이번 모델 · 추론과 똑같을 때만,
+   모델을 적지 않은 예전 답은 이번이 기본 모델일 때만 쓴다(솔리오 모델이 배정되었으면 새로 부른다) */
+function 답재사용(앞, 쓸것) {
+  if (!앞 || !쓸것) return false;
+  if (앞.모델 === undefined) return 쓸것.출처 === '기본';
+  // 솔리오 출처로 받은 답은 지금도 같은 솔리오 세션일 때만 다시 쓴다. 로그아웃 · 회원 전환 뒤에는 옛 회원의 답을 쓰지 않는다(WFCLI-R9 P0-2)
+  if (앞.모델출처 === 'solio' && (쓸것.출처 !== 'solio' || !앞.세션ID || 앞.세션ID !== 쓸것.세션ID)) return false;
+  return 앞.모델 === 쓸것.모델 && (앞.추론 || null) === (쓸것.추론 || null);
+}
 const 기본보관함 = path.join(os.homedir(), 'Documents', 'SYNK-보관함', '오픈소스조사');
 const 지시문한도 = 28_000; // agy는 지시문을 명령줄 인자로 받는다. Windows 명령줄은 32,767자까지다
 const 한도말 = /usage limit|rate limit|quota|resource_exhausted|429|한도|credit balance/i;
@@ -63,7 +96,7 @@ const 날만 = (s) => (typeof s === 'string' && /^\d{4}-\d{2}-\d{2}/.test(s) ? s
 const 명령들 = Object.freeze(['전부', '모으기', '조사', '보고', '올리기']);
 
 function 인자(argv) {
-  const o = { 명령: '', 누가: '', 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false, 시험자료: false, 워크스페이스: false };
+  const o = { 명령: '', 누가: '', 조사관: null, 보관함: 기본보관함, 날짜: '', 시간분: 45, 답: '', 지시문만: false, 다시: false, 알림: false, 시험자료: false, 워크스페이스: false };
   for (let i = 0; i < argv.length; i += 1) {
     const a = argv[i];
     const 값 = () => { const v = argv[i + 1]; if (v === undefined || /^--/.test(v)) throw new Error(`${a} 뒤에 값이 없다`); i += 1; return v; };
@@ -71,6 +104,13 @@ function 인자(argv) {
     else if (a === '--날짜') o.날짜 = 값();
     else if (a === '--시간분') o.시간분 = Math.max(1, Number(값()) || 45);
     else if (a === '--답') o.답 = 값();
+    else if (a === '--조사관') {
+      // 쉼표로 여럿: sol · carbon · claude(WFCLI-R6 P1-1)
+      const 줄 = [...new Set(값().toLowerCase().split(',').map((x) => x.trim()).filter(Boolean))];
+      const 모름 = 줄.filter((x) => !모든조사관.includes(x));
+      if (!줄.length || 모름.length) throw new Error(`--조사관은 ${모든조사관.join(' · ')}(쉼표): ${모름.join(', ') || '빈 값'}`);
+      o.조사관 = 줄;
+    }
     else if (a === '--지시문만') o.지시문만 = true;
     else if (a === '--다시') o.다시 = true;
     else if (a === '--알림') o.알림 = true;
@@ -78,11 +118,11 @@ function 인자(argv) {
     // 경로를 받지 않는다. 뒤에 경로가 오면 넘기지 않고 멈춘다(Fable 설계 검토 C)
     else if (a === '--시험자료') { o.시험자료 = true; const v = argv[i + 1]; if (v !== undefined && !/^--/.test(v) && !명령들.includes(v)) throw new Error(`--시험자료는 값을 받지 않는다. 쓰는 자리는 보관함의 ${시험자료이름}이다: ${v}`); }
     else if (!o.명령 && 명령들.includes(a)) o.명령 = a;
-    else if (o.명령 === '조사' && !o.누가 && 조사관들[a]) o.누가 = a;
+    else if (o.명령 === '조사' && !o.누가 && 모든조사관.includes(a)) o.누가 = a;
     else throw new Error(`모르는 인자: ${a}`);
   }
-  if (!o.명령) throw new Error('무엇을 할지 적어 주세요: 전부 | 모으기 | 조사 <carbon|sol> | 보고 | 올리기');
-  if (o.명령 === '조사' && !o.누가) throw new Error(`조사관을 적어 주세요: ${Object.keys(조사관들).join(' | ')}`);
+  if (!o.명령) throw new Error('무엇을 할지 적어 주세요: 전부 | 모으기 | 조사 <carbon|sol|claude> | 보고 | 올리기');
+  if (o.명령 === '조사' && !o.누가 && !o.조사관) throw new Error(`조사관을 적어 주세요: ${모든조사관.join(' | ')}`);
   if (o.날짜 && !/^\d{4}-\d{2}-\d{2}$/.test(o.날짜)) throw new Error(`--날짜 꼴이 아니다: ${o.날짜}`);
   o.날짜 = o.날짜 || 서울().slice(0, 10);
   return o;
@@ -362,24 +402,50 @@ function 깨끗한환경() {
   return env;
 }
 
-/** 조사관을 부른다 → { 답글, 초 } 또는 { 막힘: '한도' | '로그인' | '설치' | '실패', 까닭, 초 } */
-async function 부르기(누가, 글내용, 시간ms) {
+/** 조사관을 부른다 → { 답글, 초, 사용모델, 사용추론, 모델출처 } 또는 { 막힘: '한도' | '로그인' | '설치' | '실패', 까닭, 초, … } 또는 { 건너뜀: true, 까닭, 초: 0 }
+ *  노드: 솔리오 워크플로우 지도의 자리(기본 collectOss, 디자인 참고는 collectDesign). 그 자리에 고른 같은 회사 모델이 있으면 그것을 쓴다.
+ *  임시 폴더 준비가 끝나고 프로세스를 띄우기 바로 직전에 배정을 다시 읽어 최신 값으로 부른다. 자동으로 더한 Claude(선택모델.자동추가)는
+ *  그때 같은 세션 · 같은 모델이 아니면 부르지 않고 건너뛴다. 엔드포인트 · userData · 설정env는 데스크톱 앱 IPC 찾기, 실행은 자식 프로세스 돌리기(시험용) */
+async function 부르기(누가, 글내용, 시간ms, { 노드 = 'collectOss', 선택모델, 엔드포인트, userData, 설정env, 실행 = 돌리기 } = {}) {
+  const 바탕 = 조사관들[누가] || 보조조사관[누가];
+  if (!바탕) throw new Error(`모르는 조사관: ${누가}`);
+  let 쓸것 = null, 띄움 = false;
+  const 직전 = async () => { 쓸것 = await 수집모델.노드모델(노드, 누가, { 기본: 바탕, 엔드포인트, userData, env: 설정env }); return 쓸것; };
+  // 실제로 프로세스를 띄웠을 때만(실행 파일이 없어 127이면 아니다) 쓴 모델 · 출처를 붙인다
+  const 붙임 = (결과) => (쓸것 && 띄움 && !결과.건너뜀
+    ? { ...결과, 사용모델: 쓸것.모델, 사용추론: 쓸것.추론 || null, 모델출처: 쓸것.출처, ...(쓸것.출처 === 'solio' && 쓸것.세션ID ? { 세션ID: 쓸것.세션ID } : {}) } : 결과);
+  const 돌림 = async (...a) => { const r = await 실행(...a); 띄움 = r?.code !== 127; return r; };
   // Codex에는 정션을 거치지 않은 실제 경로를 준다(현장 노트 AI_CLI 「먼저 볼 것」)
   const 방 = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), `synk-oss-${누가}-`)));
   const env = 깨끗한환경();
   try {
+    const 결과 = await (async () => {
     let r, 답글 = '';
-    if (누가 === 'sol') {
+    if (누가 === 'claude') {
+      const exe = 클로드실행파일();
+      // 자동으로 더한 Claude는 띄우기 바로 앞에서 다시 읽은 배정이 고를 때와 같은 세션 · 같은 자리 모델이어야 부른다
+      const 현재 = await 직전();
+      if (선택모델?.자동추가 === true && !자동그대로(현재, 선택모델)) { 쓸것 = null; return { ...자동건너뜀 }; }
+      r = await 돌림(exe, ['-p', '--model', 쓸것.모델, '--allowedTools', 'WebSearch', 'WebFetch',
+        '--disallowedTools', 'Bash', 'Edit', 'Write', 'NotebookEdit', 'Task', '--output-format', 'json', '--max-turns', '40',
+        '--no-session-persistence'], { 입력: 글내용, cwd: 방, env, 시간ms });
+      let j = null;
+      try { j = JSON.parse(r.out.trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 실패로 */ }
+      if (j && !j.is_error) 답글 = String(j.result || '');
+      else if (j?.result) r.err += `\n${j.result}`;
+    } else if (누가 === 'sol') {
       const 답파일 = path.join(방, '답.txt');
-      r = await 돌리기(process.execPath, [path.join(뿌리, 'tools', 'codex계정.js'), 'exec', '--skip-git-repo-check', '-C', 방, '-s', 'read-only',
-        '-m', 조사관들.sol.모델, '-c', `model_reasoning_effort="${조사관들.sol.추론}"`, '-c', 'web_search="live"', '-o', 답파일, '-'],
+      await 직전();
+      r = await 돌림(process.execPath, [path.join(뿌리, 'tools', 'codex계정.js'), 'exec', '--skip-git-repo-check', '-C', 방, '-s', 'read-only',
+        '-m', 쓸것.모델, '-c', `model_reasoning_effort="${쓸것.추론 || 조사관들.sol.추론}"`, '-c', 'web_search="live"', '-o', 답파일, '-'],
       { 입력: 글내용, cwd: 방, env, 시간ms });
       if (r.code === 3) return { 막힘: '한도', 까닭: 'Codex 계정이 모두 막힘(codex계정.js 종료 3)', 초: r.초 };
       답글 = fs.existsSync(답파일) ? fs.readFileSync(답파일, 'utf8') : '';
     } else if (누가 === 'carbon') {
       const exe = process.env.SYNK_AGY_BIN || [path.join(os.homedir(), 'AppData', 'Local', 'agy', 'bin', 'agy.exe')].find((p) => fs.existsSync(p)) || 'agy';
       const 초 = Math.max(60, Math.floor(시간ms / 1000) - 30);
-      r = await 돌리기(exe, ['-p', 글내용, '--model', 조사관들.carbon.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
+      await 직전();
+      r = await 돌림(exe, ['-p', 글내용, '--model', 쓸것.모델, '--sandbox', '--disable-slash-commands', '--output-format', 'json', '--print-timeout', `${초}s`],
         { cwd: 방, env: { ...env, AGY_CLI_DISABLE_AUTO_UPDATE: 'true' }, 시간ms });
       let j = null;
       try { j = JSON.parse(r.out.trim().split(/\r?\n/).filter(Boolean).pop() || ''); } catch { /* 아래에서 실패로 */ }
@@ -395,6 +461,12 @@ async function 부르기(누가, 글내용, 시간ms) {
     if (한도말.test(말)) return { 막힘: '한도', 까닭: 글(말.match(new RegExp(`.{0,80}(${한도말.source}).{0,80}`, 'i'))?.[0] || 말, 200), 초: r.초 };
     if (로그인말.test(말)) return { 막힘: '로그인', 까닭: 글(말, 200), 초: r.초 };
     return { 막힘: '실패', 까닭: 글(/시간 넘김/.test(말) ? '시간 넘김' : 말.split(/\r?\n/).map((l) => l.trim()).filter(Boolean).pop() || `종료 ${r.code}`, 200), 초: r.초 };
+    })();
+    // 솔리오 출처 모델로 띄웠으면, 끝난 뒤 그 세션이 아직 살아 있는지 본다. 실행 중 로그아웃 · 회원 전환이면 답을 돌려주지 않는다(WFCLI-R9 P0-1)
+    if (띄움 && !결과.건너뜀 && 쓸것?.출처 === 'solio' && !(await 수집모델.세션그대로(쓸것.세션ID, { 엔드포인트, userData, env: 설정env }))) {
+      return { ...수집모델.세션바뀜, 초: 결과.초 || 0 };
+    }
+    return 붙임(결과);
   } finally {
     try { fs.rmSync(방, { recursive: true, force: true }); } catch { /* 남겨도 된다 */ }
   }
@@ -442,7 +514,7 @@ function 지금줄(c, 오늘 = '') {
   return [`좋아요 ${천(c.좋아요)}`, c.만든날 ? `만든 날 ${c.만든날}` : ''].filter(Boolean).join(' · ');
 }
 const 표칸 = (s) => String(s || '').replace(/\|/g, '/').replace(/\r?\n/g, ' ');
-const 이름들 = (키들) => 키들.map((k) => 조사관들[k]?.이름 || k).join(' · ');
+const 이름들 = (키들) => 키들.map(조사관이름).join(' · ');
 
 /** 보고서 글(마크다운). 첫 문장이 결론이다. */
 function 보고글({ 날짜, 합침, 후보목록, 조사, 못받음 = [], 처음본 = new Set(), 뺀것 = [] }) {
@@ -461,8 +533,8 @@ function 보고글({ 날짜, 합침, 후보목록, 조사, 못받음 = [], 처�
     const 갈래 = (말) => 뺀것.filter((x) => x.까닭.startsWith(말)).length;
     줄.push(`모으면서 ${뺀것.length}개를 걸렀습니다. 같은 것을 베낀 무리 ${갈래('복제 무리')}개, 해로운 낱말이 든 것 ${갈래('거름 낱말')}개, 갓 만든 빈 계정 무리 ${갈래('갓 만든')}개입니다.`);
   }
-  줄.push(`조사관은 ${Object.keys(조사).filter((k) => 조사[k]).map((k) => `${조사관들[k].이름}(${조사[k].결과}${조사[k].걸린초 ? `, ${Math.round(조사[k].걸린초 / 60)}분` : ''})`).join(', ')}입니다. 숫자와 라이선스는 조사관의 말이 아니라 두 곳에서 직접 읽은 값입니다.`);
-  for (const k of 못한) 줄.push(`${조사관들[k].이름}의 답은 받지 못했습니다. 까닭은 「${조사[k].까닭 || 조사[k].결과}」입니다.`);
+  줄.push(`조사관은 ${Object.keys(조사).filter((k) => 조사[k]).map((k) => `${조사관이름(k)}(${조사[k].결과}${조사[k].걸린초 ? `, ${Math.round(조사[k].걸린초 / 60)}분` : ''})`).join(', ')}입니다. 숫자와 라이선스는 조사관의 말이 아니라 두 곳에서 직접 읽은 값입니다.`);
+  for (const k of 못한) 줄.push(`${조사관이름(k)}의 답은 받지 못했습니다. 까닭은 「${조사[k].까닭 || 조사[k].결과}」입니다.`);
   const 인용 = 합침.fit.flatMap((f) => f.의견.filter((o) => o.evidence.quote).map((o) => o.evidence.확인));
   const 세기 = (v) => 인용.filter((x) => x === v).length;
   if (인용.some((v) => v === true || v === false)) 줄.push(`조사관이 든 인용 ${인용.length}개 가운데 ${세기(true)}개를 README에서 그대로 찾았습니다.${세기(false) ? ` ${세기(false)}개는 찾지 못했습니다.` : ''}${인용.length - 세기(true) - 세기(false) ? ` ${인용.length - 세기(true) - 세기(false)}개는 README를 받지 못해 견주지 못했습니다.` : ''}`);
@@ -520,6 +592,14 @@ function 쓰기(파일, 값) {
   const 임시 = `${파일}.${process.pid}.tmp`;
   fs.writeFileSync(임시, typeof 값 === 'string' ? 값 : JSON.stringify(값, null, 1));
   fs.renameSync(임시, 파일);
+}
+/** 조사관 답 파일을 쓴다. 쓰기 바로 앞에서 디스크를 다시 보고, 더 나중에 시작한 회차가 이미 받은 답을 써 두었으면 덮어쓰지 않는다(WFCLI-R12 P1-4).
+ *  → 썼으면 참. 쓰지 않은 옛 회차의 결과는 부른 쪽이 메모리로만 돌려준다 */
+function 답쓰기(답파일, 결과, 시작시각) {
+  const 앞 = 읽기(답파일);
+  if (앞?.결과 === '받음' && Number.isFinite(앞.시작시각) && 앞.시작시각 > 시작시각) return false;
+  쓰기(답파일, 결과);
+  return true;
 }
 const 본것읽기 = (o) => 읽기(path.join(o.보관함, '본것.json')) || {};
 const 시험자료이름 = path.join('시험자료', 'oss-filter-fixture.json');
@@ -607,26 +687,54 @@ function 추천한것(o) {
   return Object.entries(본것읽기(o)).filter(([, v]) => Array.isArray(v.추천) && v.추천.some((d) => d < o.날짜)).map(([id]) => id);
 }
 
-/** 조사관 한 명. → { 결과: '받음' | '못 부름' | '꼴 아님', … } 를 답 파일에 쓰고 돌려준다. */
-async function 명령_조사(o, 누가) {
+/** 조사관 한 명. → { 결과: '받음' | '못 부름' | '꼴 아님' | '건너뜀', … } 를 답 파일에 쓰고 돌려준다.
+ *  오늘 받은 답은 이번에 쓸 모델 · 추론과 같을 때만 다시 쓴다. 건너뛰면 답 파일을 건드리지 않고 메모리 결과만 돌려준다.
+ *  늦게 끝난 옛 회차가 새 회차의 답 파일을 지우지 않는다(WFCLI-R10 P1-1). 옛 세션 답은 보고가 세션 번호로 거른다 */
+async function 명령_조사(o, 누가, { 선택모델, 부르기: 부름 = 부르기, 엔드포인트, userData, 설정env } = {}) {
   const 답파일 = path.join(날폴더(o), `답_${누가}.json`);
   const 앞 = 읽기(답파일);
-  if (앞?.결과 === '받음' && !o.다시 && !o.답) { console.log(`${조사관들[누가].이름}: 오늘 답을 이미 받음(다시 부르려면 --다시)`); return 앞; }
+  if (앞?.결과 === '받음' && !o.다시 && !o.답) {
+    const 바탕 = 조사관들[누가] || 보조조사관[누가];
+    const 쓸것 = 선택모델 !== undefined ? 선택모델 : await 수집모델.노드모델('collectOss', 누가, { 기본: 바탕, 엔드포인트, userData, env: 설정env });
+    if (답재사용(앞, 쓸것)) { console.log(`${조사관이름(누가)}: 오늘 답을 이미 받음(다시 부르려면 --다시)`); return 앞; }
+  }
   const 모은 = 읽기(path.join(날폴더(o), '후보.json')) || { 후보: (await 명령_모으기(o)).후보 };
   const 맵 = new Map(모은.후보.map((c) => [c.id, c]));
   const 뺄것 = 안씀목록(o);
   const { 글: 요청, 실은후보 } = 지시문(모은.후보.filter((c) => !뺄것.has(c.id)), { 추천한것: 추천한것(o) });
   if (o.지시문만) { process.stdout.write(요청); return { 결과: '지시문만' }; }
-  const 기록 = { 누가, 때: new Date().toISOString(), 실은후보, 지시문길이: 요청.length };
+  // 이 회차가 조사관을 부르기 시작한 때. 겹친 회차끼리 누가 더 최신인지 답 파일에서 견준다(WFCLI-R12 P1-4)
+  const 시작시각 = Date.now();
+  const 기록 = { 누가, 때: new Date().toISOString(), 시작시각, 실은후보, 지시문길이: 요청.length };
+  const 저장 = (결과) => {
+    if (답쓰기(답파일, 결과, 시작시각)) return true;
+    console.log(`${조사관이름(누가)}: 더 나중에 시작한 회차가 이미 오늘 답을 저장해 이 회차 결과로 덮어쓰지 않음`);
+    return false;
+  };
   let 답글 = '';
-  if (o.답) 답글 = fs.readFileSync(o.답, 'utf8');
+  if (o.답) { 기록.입력출처 = '파일'; 답글 = fs.readFileSync(o.답, 'utf8'); }
   else {
-    const r = await 부르기(누가, 요청, o.시간분 * 60_000);
+    // main이 받은 엔드포인트 · 설정env를 실제 부르기까지 넘긴다. 조사관 고르기와 부르기가 같은 앱을 본다
+    // 엔드포인트: ''도 그대로 넘긴다. 빈 값이 기본 엔드포인트로 새지 않는다(WFCLI-R9 P2-2)
+    const 찾기 = { ...(엔드포인트 !== undefined ? { 엔드포인트 } : {}), ...(userData !== undefined ? { userData } : {}), ...(설정env !== undefined ? { 설정env } : {}) };
+    let r = await 부름(누가, 요청, o.시간분 * 60_000, { 노드: 'collectOss', ...(선택모델 !== undefined ? { 선택모델 } : {}), ...찾기 });
+    // 저장하기 바로 앞에서 솔리오 세션을 한 번 더 본다. 실행 중 바뀌었으면 이 답은 쓰지 않는다(WFCLI-R9 P0-1)
+    if (!r.건너뜀 && r.모델출처 === 'solio' && !(await 수집모델.세션그대로(r.세션ID, { 엔드포인트, userData, env: 설정env }))) {
+      r = { ...수집모델.세션바뀜, 초: r.초 || 0 };
+    }
+    if (r.건너뜀) {
+      console.log(`${조사관이름(누가)}: 건너뜀 — ${r.까닭}`);
+      return { 결과: '건너뜀', 까닭: r.까닭 };
+    }
     기록.걸린초 = r.초 || 0;
+    // 실제로 띄운 모델 · 추론을 남긴다. 같은 날 모델을 바꾸면 이 기록이 달라 새로 부른다
+    if (typeof r.사용모델 === 'string') Object.assign(기록, { 모델: r.사용모델, 추론: r.사용추론 || null });
+    // 못 부름 · 꼴 아님 기록에도 출처와 세션을 남긴다. 보고 · 올리기가 받음과 똑같이 지금 세션 것만 싣는다(WFCLI-R12 P0-3)
+    if (typeof r.사용모델 === 'string' || r.모델출처 !== undefined) Object.assign(기록, { 모델출처: r.모델출처 || null, ...(r.모델출처 === 'solio' && r.세션ID ? { 세션ID: r.세션ID } : {}) });
     if (r.막힘) {
       const 결과 = { ...기록, 결과: '못 부름', 막힘: r.막힘, 까닭: `${r.막힘}: ${r.까닭}` };
-      쓰기(답파일, 결과);
-      console.log(`${조사관들[누가].이름}: 못 부름(${r.막힘}) — ${r.까닭}`);
+      저장(결과);
+      console.log(`${조사관이름(누가)}: 못 부름(${r.막힘}) — ${r.까닭}`);
       return 결과;
     }
     답글 = r.답글;
@@ -635,10 +743,10 @@ async function 명령_조사(o, 누가) {
   const 결과 = 고른답
     ? { ...기록, 결과: '받음', 뜸: 고른답.hot.length, 맞음: 고른답.fit.length, 밖: 고른답.extra.length, 버림: 고른답.버림, 못연곳: 고른답.못연곳, 고른답, 답글 }
     : { ...기록, 결과: '꼴 아님', 까닭: '답이 정한 JSON 꼴이 아니다', 답글 };
-  쓰기(답파일, 결과);
+  저장(결과);
   console.log(고른답
-    ? `${조사관들[누가].이름}: 뜨는 것 ${결과.뜸} · 쓸 만한 것 ${결과.맞음} · 후보 밖 ${결과.밖}${결과.버림.length ? ` · 버림 ${결과.버림.length}` : ''}${기록.걸린초 ? ` · ${Math.round(기록.걸린초 / 60)}분` : ''}`
-    : `${조사관들[누가].이름}: 답이 JSON 꼴이 아님 — ${답파일}`);
+    ? `${조사관이름(누가)}: 뜨는 것 ${결과.뜸} · 쓸 만한 것 ${결과.맞음} · 후보 밖 ${결과.밖}${결과.버림.length ? ` · 버림 ${결과.버림.length}` : ''}${기록.걸린초 ? ` · ${Math.round(기록.걸린초 / 60)}분` : ''}`
+    : `${조사관이름(누가)}: 답이 JSON 꼴이 아님 — ${답파일}`);
   return 결과;
 }
 
@@ -688,16 +796,43 @@ async function 인용대조(fit, 옵션 = {}) {
   return fit;
 }
 
-async function 명령_보고(o) {
+/** 보고. 답들(전부 명령이 이번 회차 명령_조사에서 직접 받은 결과)을 주면 디스크를 다시 읽지 않고 조사관목록의 그 답만 합친다.
+ *  겹친 다른 회차가 그사이 답_<누가>.json을 덮어써도 섞이지 않는다(WFCLI-R9 P0-2). 주지 않으면(보고 단독) 오늘 답 파일 전부다.
+ *  어느 쪽이든 솔리오 출처 답은 지금 솔리오 세션과 같은 세션 것만 싣는다. A 회원 답이 남은 날 B로 바꿔 보고를 단독으로 돌려도
+ *  A의 답이 섞이지 않는다(WFCLI-R10 P0-1). 누가들은 조사관목록의 예전 이름이다 */
+async function 명령_보고(o, { 답들: 준답들, 조사관목록, 누가들, 엔드포인트, userData, 설정env, 밖확인: 밖 = 밖확인 } = {}) {
   const 모은 = 읽기(path.join(날폴더(o), '후보.json'));
   if (!모은) throw new Error(`후보가 없다 — 먼저 모으기: ${날폴더(o)}`);
-  const 조사 = Object.fromEntries(Object.keys(조사관들).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
-  const 답들 = Object.fromEntries(Object.entries(조사).map(([k, v]) => [k, v?.결과 === '받음' ? v.고른답 : null]));
-  const 합침 = 합치기(답들, 모은.후보);
+  const 목록 = 조사관목록 || 누가들 || (준답들 ? Object.keys(준답들) : 모든조사관);
+  const 세션보기 = () => 수집모델.현재세션({ 엔드포인트, userData, env: 설정env });
+  const 현재세션 = await 세션보기();
+  let 조사 = Object.fromEntries(모든조사관.filter((k) => 목록.includes(k))
+    .map((k) => [k, 준답들 ? (준답들[k] || null) : 읽기(path.join(날폴더(o), `답_${k}.json`))])
+    .map(([k, v]) => [k, 수집모델.세션맞는답(v, 현재세션) ? v : null]));
   const 뺄것 = 안씀목록(o);
-  합침.fit = 합침.fit.filter((f) => !뺄것.has(f.id));
-  합침.extra = await 밖확인(합침.extra);
-  await 인용대조(합침.fit);
+  const 집계 = async () => {
+    const 답들 = Object.fromEntries(Object.entries(조사).map(([k, v]) => [k, v?.결과 === '받음' ? v.고른답 : null]));
+    const 합 = 합치기(답들, 모은.후보);
+    합.fit = 합.fit.filter((f) => !뺄것.has(f.id));
+    합.extra = await 밖(합.extra);
+    await 인용대조(합.fit);
+    return 합;
+  };
+  let 합침 = await 집계();
+  // 밖확인 · 인용대조(네트워크)를 기다리는 사이 세션이 바뀌었을 수 있다. 쓰기 바로 앞에서 다시 보고, 그사이 만료된 솔리오 답을 빼고 다시 집계한다(WFCLI-R11 P0-2)
+  for (let 번 = 0; ; 번 += 1) {
+    const 지금 = await 세션보기();
+    const 만료 = Object.keys(조사).filter((k) => 조사[k] && !수집모델.세션맞는답(조사[k], 지금));
+    if (!만료.length) break;
+    for (const k of 만료) { 조사[k] = null; console.log(`${조사관이름(k)}: 건너뜀 — ${수집모델.세션바뀜.까닭}`); }
+    // 세 번 넘게 바뀌면 남은 솔리오 답을 모두 빼고 한 번만 더 집계한다(솔리오 답이 없으니 더 볼 것이 없다)
+    if (번 >= 2) { 조사 = Object.fromEntries(Object.entries(조사).map(([k, v]) => [k, v && v.모델출처 === 'solio' ? null : v])); 합침 = await 집계(); break; }
+    합침 = await 집계();
+  }
+  // 이번 보고에 쓴 답의 출처. 올리기 · 알림이 보내기 직전 지금 세션과 견준다(WFCLI-R11 P0-3)
+  합침.답세션 = 답세션목록(조사);
+  // 이 보고에 지정한 조사관. 올리기가 다시 집계할 때 그대로 지켜 sol만으로 만든 보고에 다른 조사관이 끼지 않는다(WFCLI-R13 P1-6)
+  합침.지정조사관 = 모든조사관.filter((k) => 목록.includes(k));
   const 본것 = 본것읽기(o);
   const 처음본 = new Set(모은.후보.filter((c) => 본것[c.id]?.처음 === o.날짜).map((c) => c.id));
   for (const f of 합침.fit) {
@@ -711,6 +846,51 @@ async function 명령_보고(o) {
   const 답한 = Object.values(조사).filter((v) => v?.결과 === '받음').length;
   console.log(`보고: 쓸 만한 것 ${합침.fit.length} · 뜨는 것 ${합침.hot.length} · 후보 밖 ${합침.extra.length} — ${보고파일}`);
   return { 보고파일, 답한, 합침, 조사 };
+}
+
+/* 보고에 실리는 기록(받음과 실패 사유). 건너뜀은 파일에 남지 않고 보고에도 실리지 않는다 */
+const 실린기록 = (v) => !!v && ['받음', '못 부름', '꼴 아님'].includes(v.결과);
+/** 보고에 실린 기록(받음 · 못 부름 · 꼴 아님)마다 { 누가, 결과, 모델출처, 세션ID }.
+ *  실패 기록도 넣어 올리기 · 알림의 다시 집계 판정이 실패 사유의 세션 바뀜도 잡는다(WFCLI-R12 P0-3) */
+function 답세션목록(조사) {
+  return Object.entries(조사 || {}).filter(([, v]) => 실린기록(v))
+    .map(([누가, v]) => ({ 누가, 결과: v.결과, 모델출처: v.모델출처 || null, 세션ID: v.모델출처 === 'solio' ? (v.세션ID || null) : null }));
+}
+const 출처같음 = (a, b) => a.누가 === b.누가 && a.결과 === b.결과 && a.모델출처 === b.모델출처 && a.세션ID === b.세션ID;
+/** 저장한 보고를 보내도 되는지(WFCLI-R11 P0-3). 보고에 쓴 솔리오 답이 지금 세션 것이고, 오늘 디스크의 지금 세션에서 유효한 솔리오 답 집합과 같아야 한다.
+ *  답세션이 없는 옛 보고는 솔리오 답이 디스크에 하나라도 있으면 확인할 수 없어 다시 집계한다. → { 그대로, 목록 } */
+function 보고그대로인지(합침, 디스크, 지금) {
+  const 유효솔리오 = 답세션목록(Object.fromEntries(Object.entries(디스크).filter(([, v]) => v && 수집모델.세션맞는답(v, 지금)))).filter((x) => x.모델출처 === 'solio');
+  if (!Array.isArray(합침?.답세션)) {
+    const 솔리오있음 = Object.values(디스크).some((v) => 실린기록(v) && v.모델출처 === 'solio');
+    return { 그대로: !솔리오있음, 목록: null };
+  }
+  const 쓴솔리오 = 합침.답세션.filter((x) => x?.모델출처 === 'solio');
+  const 그대로 = 쓴솔리오.every((x) => !!지금 && x.세션ID === 지금) && 쓴솔리오.length === 유효솔리오.length && 쓴솔리오.every((x) => 유효솔리오.some((y) => 출처같음(x, y)));
+  const 목록 = [...new Set([...합침.답세션.map((x) => x?.누가).filter((k) => 모든조사관.includes(k)), ...유효솔리오.map((x) => x.누가)])];
+  return { 그대로, 목록 };
+}
+/** 전부 명령: 보고를 만든 뒤 워크스페이스 · 알림으로 보내기 바로 앞에서 세션을 다시 본다. 바뀌었으면 이번 회차 답 가운데 지금 세션 것만으로 다시 집계한다 */
+async function 보낼보고(o, r, 설정, 밖) {
+  for (let 번 = 0; 번 < 3; 번 += 1) {
+    const 지금 = await 수집모델.현재세션({ 엔드포인트: 설정.엔드포인트, userData: 설정.userData, env: 설정.설정env });
+    if (!(r.합침.답세션 || []).some((x) => x.모델출처 === 'solio' && x.세션ID !== 지금)) return r;
+    const 답들 = Object.fromEntries(Object.entries(r.조사).filter(([, v]) => v && 수집모델.세션맞는답(v, 지금)));
+    r = await 명령_보고(o, { 답들, 조사관목록: Object.keys(r.조사), ...설정, ...(밖 ? { 밖확인: 밖 } : {}) });
+  }
+  return r;
+}
+
+/** 디스크 답으로 지은 보고(보고 명령 + --알림)를 보내기 직전, 지금 세션 · 디스크 답과 견주어 다르면 다시 집계한다(WFCLI-R12 P0-1) */
+async function 디스크보고맞추기(o, r, 설정, 밖) {
+  for (let 번 = 0; 번 < 3; 번 += 1) {
+    const 지금 = await 수집모델.현재세션({ 엔드포인트: 설정.엔드포인트, userData: 설정.userData, env: 설정.설정env });
+    const 디스크 = Object.fromEntries(Object.keys(r.조사).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
+    const 판정 = 보고그대로인지(r.합침, 디스크, 지금);
+    if (판정.그대로) return r;
+    r = await 명령_보고(o, { 조사관목록: Object.keys(r.조사), ...설정, ...(밖 ? { 밖확인: 밖 } : {}) });
+  }
+  return r;
 }
 
 /** 텔레그램 한 통에 실을 글. 첫 줄이 결론이고, 쓸 만한 것 다섯까지와 보고서 자리를 싣는다. */
@@ -772,10 +952,33 @@ async function 명령_올리기(o, 딸린 = {}) {
     return 2;
   }
   합침.hot = Array.isArray(합침.hot) ? 합침.hot : [];
-  const 조사 = Object.fromEntries(Object.keys(조사관들).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
-  const 모은 = 읽기(path.join(날폴더(o), '후보.json')) || { 후보: [] };
+  const 설정 = { 엔드포인트: 딸린.엔드포인트, userData: 딸린.userData, 설정env: 딸린.설정env };
+  // 보내기 바로 앞에서 지금 세션을 보고, 저장한 보고가 다른 세션의 솔리오 답으로 만들어졌거나 지금 유효한 답과 다르면
+  // 그대로 보내지 않고 지금 세션 기준으로 다시 집계한다(WFCLI-R11 P0-3). → 조사(그대로 쓸 기록) 또는 null(후보 없음)
+  const 맞추기 = async () => {
+    const 지금 = await 수집모델.현재세션({ 엔드포인트: 설정.엔드포인트, userData: 설정.userData, env: 설정.설정env });
+    // 보고에 지정한 조사관이 있으면 그 조사관의 답만 보고 그 목록 그대로 다시 집계한다(WFCLI-R13 P1-6)
+    const 지정 = Array.isArray(합침.지정조사관) ? 모든조사관.filter((k) => 합침.지정조사관.includes(k)) : null;
+    const 디스크 = Object.fromEntries((지정 || 모든조사관).map((k) => [k, 읽기(path.join(날폴더(o), `답_${k}.json`))]));
+    const 판정 = 보고그대로인지(합침, 디스크, 지금);
+    if (지정) 판정.목록 = 지정;
+    if (판정.그대로) return Object.fromEntries(Object.entries(디스크).filter(([k]) => !판정.목록 || 판정.목록.includes(k)).map(([k, v]) => [k, 수집모델.세션맞는답(v, 지금) ? v : null]));
+    console.log('올리기: 저장한 보고가 지금 솔리오 세션과 맞지 않아 지금 세션 기준으로 다시 집계한다');
+    if (!읽기(path.join(날폴더(o), '후보.json'))) return null;
+    const r = await 명령_보고(o, { ...(판정.목록 ? { 조사관목록: 판정.목록 } : {}), ...설정, ...(딸린.밖확인 ? { 밖확인: 딸린.밖확인 } : {}) });
+    for (const k of Object.keys(합침)) delete 합침[k];
+    Object.assign(합침, r.합침);
+    return r.조사;
+  };
+  const 후보없음 = () => { console.log(JSON.stringify({ ...요약, 결과: '오류', 까닭: `후보가 없다 — 먼저 모으기: ${날폴더(o)}` })); return 2; };
+  let 조사 = await 맞추기();
+  if (!조사) return 후보없음();
   const 결과 = {};
   if (o.워크스페이스) 결과.워크스페이스 = (await 워크스페이스올리기(o, 딸린.워크스페이스)).ok ? '올림' : '못 올림';
+  // 워크스페이스 응답을 기다리는 사이 세션이 바뀌었을 수 있다. 알림 바로 앞에서 다시 보고, 바뀌었으면 지금 세션 기준으로 다시 집계해 보낸다(WFCLI-R12 P0-1)
+  // --워크스페이스 없이 --알림만 켰어도 알림 바로 앞에서 디스크 답과 한 번 더 견준다(WFCLI-R13 P1-5)
+  if (o.알림) { 조사 = await 맞추기(); if (!조사) return 후보없음(); }
+  const 모은 = 읽기(path.join(날폴더(o), '후보.json')) || { 후보: [] };
   if (o.알림) {
     const 알림 = (딸린.알리기 || 알리기)(o, { 합침, 조사, 보고파일 }, 모은);
     console.log(`알림: ${알림}`);
@@ -794,22 +997,48 @@ async function main(argv, 딸린 = {}) {
     console.log(JSON.stringify({ ...요약, 결과: r.후보.length ? '받음' : '오류', 후보: r.후보.length, 못받음: r.못받음.length }));
     return r.후보.length ? 0 : 2;
   }
+  const 설정 = { 엔드포인트: 딸린.엔드포인트, userData: 딸린.userData, 설정env: 딸린.설정env };
   if (o.명령 === '조사') {
-    const r = await 명령_조사(o, o.누가);
-    if (r.결과 === '지시문만') return 0;
-    const { 고른답, 답글, ...찍을것 } = r;
-    console.log(JSON.stringify({ ...요약, ...찍을것 }));
-    return r.결과 === '받음' ? 0 : r.결과 === '꼴 아님' ? 1 : 3;
+    const 누가들 = o.누가 ? [...new Set([o.누가, ...(o.조사관 || [])])] : o.조사관;
+    // 답 파일 하나를 여러 조사관 이름으로 저장하지 않는다
+    if (o.답 && 누가들.length !== 1) throw new Error('--답은 조사관 한 명과 함께 써야 합니다');
+    const 결과들 = [];
+    for (const 누가 of 누가들) {
+      const r = await 명령_조사(o, 누가, { 부르기: 딸린.부르기, ...설정 });
+      if (r.결과 === '지시문만') return 0;
+      const { 고른답, 답글, ...찍을것 } = r;
+      console.log(JSON.stringify({ ...요약, ...찍을것 }));
+      결과들.push(r.결과);
+    }
+    return 결과들.includes('받음') ? 0 : 결과들.includes('꼴 아님') ? 1 : 3;
   }
+  let 이번 = null; // 전부 명령: 이번 회차에 실제로 답을 낸(건너뛰지 않은) 조사관과 명령_조사가 돌려준 그 답
   if (o.명령 === '전부') {
+    // --답 파일은 조사관 한 명의 답이다. --조사관을 여럿 적었을 때만 거절하고, 적지 않았으면 예전처럼 sol 한 명으로 받는다(WFCLI-R9 P1-7)
+    if (o.답 && Array.isArray(o.조사관) && o.조사관.length > 1) throw new Error('--답은 조사관 한 명과 함께 써야 합니다');
     if (!읽기(path.join(날폴더(o), '후보.json')) || o.다시) await 명령_모으기(o);
-    await Promise.all(Object.keys(조사관들).map((k) => 명령_조사(o, k)));
+    const { 누가들, 선택모델들 } = o.답 ? { 누가들: o.조사관?.length ? [...o.조사관] : ['sol'], 선택모델들: {} } : await 조사관고르기(o.조사관, 설정);
+    const 결과들 = await Promise.all(누가들.map((k) => 명령_조사(o, k, { 부르기: 딸린.부르기, ...설정,
+      ...(Object.hasOwn(선택모델들, k) ? { 선택모델: 선택모델들[k] } : {}) })));
+    // 모든 조사관이 끝난 뒤 집계 바로 앞에서 세션을 한 번 더 본다. 먼저 끝난 조사관의 솔리오 답도 그사이 세션이 바뀌었으면 뺀다(WFCLI-R10 P0-2)
+    const 최종세션 = await 수집모델.현재세션({ 엔드포인트: 설정.엔드포인트, userData: 설정.userData, env: 설정.설정env });
+    const 조사관목록 = 누가들.filter((k, i) => 결과들[i]?.결과 !== '건너뜀' && 수집모델.세션맞는답(결과들[i], 최종세션));
+    for (const k of 누가들.filter((x) => !조사관목록.includes(x))) if (결과들[누가들.indexOf(k)]?.결과 !== '건너뜀') console.log(`${조사관이름(k)}: 건너뜀 — ${수집모델.세션바뀜.까닭}`);
+    const 이번답들 = Object.fromEntries(누가들.map((k, i) => [k, 결과들[i] || null]).filter(([k]) => 조사관목록.includes(k)));
+    이번 = { 답들: 이번답들, 조사관목록 };
   }
   if (o.명령 === '올리기') return 명령_올리기(o, 딸린);
-  const r = await 명령_보고(o);
+  let r = await 명령_보고(o, { ...(이번 || {}), ...설정, ...(딸린.밖확인 ? { 밖확인: 딸린.밖확인 } : {}) });
+  // 보내기(워크스페이스 · 알림) 바로 앞에서 세션을 다시 보고, 바뀌었으면 지금 세션 답만으로 다시 집계한 보고를 보낸다(WFCLI-R11 P0-3)
+  if (o.워크스페이스 || o.알림) r = await 보낼보고(o, r, 설정, 딸린.밖확인);
   // --워크스페이스: 지난 30일 추천을 워크스페이스 「수집 → 오픈소스」 칸에 올리고, 사람이 남긴 판단을 받아 적는다(12-01).
   // 올리기가 실패해도 조사 결과와 알림은 그대로 둔다.
   if (o.워크스페이스) await 워크스페이스올리기(o, 딸린.워크스페이스);
+  // 워크스페이스 응답을 기다리는 사이 세션이 바뀌었을 수 있다. 알림 바로 앞에서 한 번 더 보고, 바뀌었으면 지금 세션 기준으로 다시 집계한 보고를 보낸다(WFCLI-R12 P0-1).
+  // 전부는 디스크가 아니라 이번 회차가 직접 받은 답으로 보고를 지으므로(WFCLI-R9 P0-2), 그 답의 세션(합침.답세션)을 지금 세션과 견준다.
+  // 보고 단독 · 올리기처럼 디스크 답으로 지은 보고면 디스크 답과도 견준다
+  // --워크스페이스 없이 --알림만 켠 보고 단독도 알림 바로 앞에서 디스크의 지금 세션 답과 견준다(WFCLI-R13 P1-5)
+  if (o.알림 && (o.워크스페이스 || !이번)) r = 이번 ? await 보낼보고(o, r, 설정, 딸린.밖확인) : await 디스크보고맞추기(o, r, 설정, 딸린.밖확인);
   if (o.알림) console.log(`알림: ${(딸린.알리기 || 알리기)(o, r, 읽기(path.join(날폴더(o), '후보.json')))}`);
   const 결과들 = Object.fromEntries(Object.entries(r.조사).map(([k, v]) => [k, v?.결과 || '없음']));
   console.log(JSON.stringify({ ...요약, 결과: r.답한 ? '받음' : Object.values(결과들).includes('꼴 아님') ? '꼴 아님' : '못 부름', 조사관: 결과들, 쓸만한것: r.합침.fit.length, 뜨는것: r.합침.hot.length, 보고: r.보고파일 }));
@@ -818,4 +1047,4 @@ async function main(argv, 딸린 = {}) {
 
 if (require.main === module) main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 
-module.exports = { main, 명령_올리기, 명령들, 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 인용대조, 조사관들, 부르기 };
+module.exports = { main, 명령_올리기, 명령들, 인자, 깃허브뜨는줄, 모으기, 거르기, 시험자료, 시험자료자리, 새로쓰기, 기본보관함, 후보줄, 지시문, JSON꺼내기, 주소에서id, id찾기, 답고르기, 합치기, 보고글, 알림글, 밖확인, 답세션목록, 보고그대로인지, 인용대조, 조사관들, 보조조사관, 모든조사관, 조사관고르기, 부르기, 명령_조사, 명령_보고, 답재사용, 클로드실행파일 };

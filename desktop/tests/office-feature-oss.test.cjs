@@ -51,7 +51,7 @@ function fakeNet() {
   return { get, calls };
 }
 
-async function setup({ net = fakeNet(), gpuMb = 8192 } = {}) {
+async function setup({ net = fakeNet(), gpuMb = 8192, workflowModel = null } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'oss-'));
   roots.push(root);
   const userData = path.join(root, 'ud');
@@ -60,7 +60,7 @@ async function setup({ net = fakeNet(), gpuMb = 8192 } = {}) {
   const dept = { id: 'dev001', name: '개발부', folder: root };
   const member = 'm1234567';
   const submitted = [];
-  const features = createOfficeFeatures({ userData, departments: async () => [dept, { id: 'plan01', name: '기획부', folder: root }],
+  const features = createOfficeFeatures({ userData, workflowModel, departments: async () => [dept, { id: 'plan01', name: '기획부', folder: root }],
     tasks: { submitFeature: async (a, x) => { submitted.push(['feature', x]); return { ok: true, id: x.id }; }, submit: async (a, x) => { submitted.push(['task', x]); return { ok: true, id: x.id }; } } });
   const a = { synk_user_id: member };
   const dir = path.join(userData, 'Office', member, 'features', 'oss', dept.id);
@@ -896,4 +896,69 @@ test('둘째 판: 계획서를 따르던 칸은 더 새 계획서에 그 칸이 
   assert.equal(v.plan.state, 'failed');
   assert.deepEqual(v.list.about, { work: '', make: '', tools: '' });
   assert.deepEqual(await act(t, 'scan', { provider: 'claude' }), { ok: false, code: 'ABOUT_EMPTY' });
+});
+
+test('워크플로우 지도: collectOss에 고른 같은 회사 모델만 조사관 차례에 실리고, 고르지 않았거나 다른 회사면 단계 기본값이다', async () => {
+  for (const [chosen, provider, level, want] of [
+    ['gpt-6.2-astra', 'codex', 1, { model: 'gpt-6.2-astra', effort: 'high' }],
+    ['claude-fable-5-2', 'claude', 1, { model: 'claude-fable-5-2' }],
+    ['claude-haiku-5-5', 'claude', 2, { model: 'haiku' }],
+    ['gemini-4-carbon-high', 'codex', 1, { model: 'gpt-6-luna', effort: 'low' }],
+    ['gpt-6-luna', 'claude', 1, { model: 'haiku' }],
+    [null, 'claude', 1, { model: 'haiku' }],
+    [null, 'codex', 2, { effort: 'medium' }],
+  ]) {
+    const asked = [];
+    const s = await setup({ workflowModel: async (account, nodeId) => { asked.push([account.synk_user_id, nodeId]); return chosen; } });
+    await act(s, 'about-save', ABOUT);
+    await act(s, 'level', { level });
+    const log = [];
+    await s.features.run(spec(s, provider), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), httpGet: s.net.get, now: () => NOW });
+    assert.ok(log.length >= 1, `${chosen} on ${provider}`);
+    for (const call of log) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, want, `${chosen} on ${provider} level ${level}`); }
+    assert.deepEqual(asked, [[s.member, 'collectOss']]);
+  }
+  // 읽다 실패해도 기본값으로 돈다
+  const s = await setup({ workflowModel: async () => { throw new Error('x'); } });
+  await act(s, 'about-save', ABOUT);
+  await act(s, 'level', { level: 1 });
+  const log = [];
+  await s.features.run(spec(s, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, log }), httpGet: s.net.get, now: () => NOW });
+  assert.deepEqual(log[0].options, { model: 'gpt-6-luna', effort: 'low', timeoutMs: 300000 });
+});
+
+test('WFCLI-R3 P1-1: office-features 경유 oss 실행에서 워크플로우 지도의 Codex gpt-6.2-sol-max가 1단계 · 2단계 기본 모델을 덮어 실제 차례에 실린다', async () => {
+  const { createSolioWorkflowConfig } = require('../src/solio-workflow-config.cjs');
+  for (const [level, base] of [[1, { model: 'gpt-6-luna', effort: 'low' }], [2, { effort: 'medium' }]]) {
+    // 실제 워크플로우 지도 서비스의 assignedModel을 본체(main.cjs)와 같은 꼴로 잇는다
+    let s;
+    const wfRoot = await fs.mkdtemp(path.join(os.tmpdir(), 'oss-wf-'));
+    roots.push(wfRoot);
+    const auth = { signedIn: true, sessionGeneration: 1, account: { synk_user_id: 'm1234567' } };
+    const wf = createSolioWorkflowConfig({ userData: wfRoot, getAuthState: () => auth });
+    // 고르기 전에는 단계 기본값이다
+    s = await setup({ workflowModel: (account, nodeId) => wf.assignedModel(account, nodeId) });
+    await act(s, 'about-save', ABOUT);
+    await act(s, 'level', { level });
+    const before = [];
+    await s.features.run(spec(s, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log: before }), httpGet: s.net.get, now: () => NOW });
+    assert.ok(before.length >= 1);
+    for (const call of before) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, base, `level ${level} default`); }
+    // collectOss에 GPT 6.2 SOL MAX를 고르면 그 단계의 기본 모델을 덮는다
+    assert.equal((await wf.setAssignment({ nodeId: 'collectOss', modelId: 'gpt-6.2-sol-max' })).ok, true);
+    s = await setup({ workflowModel: (account, nodeId) => wf.assignedModel(account, nodeId) });
+    await act(s, 'about-save', ABOUT);
+    await act(s, 'level', { level });
+    const log = [];
+    await s.features.run(spec(s, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log }), httpGet: s.net.get, now: () => NOW });
+    assert.ok(log.length >= 1, `level ${level}`);
+    for (const call of log) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, { model: 'gpt-6.2-sol', effort: 'max' }, `level ${level}`); }
+    // 다른 회원의 업무 줄에는 이 회원의 고름이 실리지 않는다
+    const other = await setup({ workflowModel: (account, nodeId) => wf.assignedModel({ ...account, synk_user_id: 'someone-else' }, nodeId) });
+    await act(other, 'about-save', ABOUT);
+    await act(other, 'level', { level });
+    const otherLog = [];
+    await other.features.run(spec(other, 'codex'), hooks(), { turn: turnWith({ pick: pickAll, write: goodWrite, log: otherLog }), httpGet: other.net.get, now: () => NOW });
+    for (const call of otherLog) { const { timeoutMs, ...opts } = call.options; assert.deepEqual(opts, base, `level ${level} other member`); }
+  }
 });

@@ -170,12 +170,14 @@ const recordFailure = (repo, readList, taskId, code, at) => repo.line(async () =
 /* 멈춘 업무의 표시를 바로 지운다. 업무의 신호는 이미 끊겼으므로 로그인만 보는 repo를 받는다 */
 const recordStopped = (repo, readList, taskId, at) => recordFailure(repo, readList, taskId, 'STOPPED', at);
 /* AI 차례 하나. 멈춰야 하는 까닭(한도 · 로그인 · 취소)은 그대로 올리고 나머지는 AI 실패다 */
-async function ask(turn, prompt, schema, {provider, timeoutMs, signal, current}) {
+async function ask(turn, prompt, schema, {provider, model, effort, timeoutMs, signal, current}) {
   // 파일에서 읽은 값까지 합친 마지막 글에 비밀값 꼴이 있으면 AI에 보내지 않는다
   if (hasSecret(prompt)) throw fail('SECRET_DETECTED');
   if (signal?.aborted) throw fail('CANCELLED');
   if (current && !current()) throw fail('AUTH_CHANGED');
-  try { return await turn(prompt, schema, {...(provider === 'codex' ? {effort: 'medium'} : {}), timeoutMs, ...(signal ? {signal} : {})}); }
+  // 워크플로우 지도에서 고른 모델(model · effort)이 있으면 그것을 싣는다. 없으면 공급자 기본값이다
+  const chosen = {...(typeof model === 'string' && model ? {model} : {}), ...(typeof effort === 'string' && effort ? {effort} : {})};
+  try { return await turn(prompt, schema, {...(provider === 'codex' ? {effort: 'medium'} : {}), ...chosen, timeoutMs, ...(signal ? {signal} : {})}); }
   catch (e) { if (signal?.aborted) throw fail('CANCELLED'); throw STOP.has(e?.code) ? e : fail('AI'); }
 }
 
