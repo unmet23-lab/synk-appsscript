@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows how the tulips of this shop look.
+
+Keep Image 1 exactly as it is — the same square frame, camera, ledge, shop, background and light, the same cream wrapping with its rose-pink ribbon in the same place — and change TWO things only: (1) the ball is gone, and the wrapping now holds a full bunch of five smooth felt tulips in rose, cream and yellow with a few plain green leaves; (2) the mascot is caught in a small happy hop just above the ledge: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the ledge under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

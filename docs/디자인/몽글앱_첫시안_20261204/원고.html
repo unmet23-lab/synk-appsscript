@@ -40,12 +40,12 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .pw figcaption b i{font-style:normal;font:800 13px/1 'SUIT Variable';background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 7px}
 .nav{display:none;gap:10px;justify-content:center;margin-top:12px}
 .phones[data-mode=scroll]~.nav{display:flex}
-.flow .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 48px}
+.flow .wrap{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 40px}
 .flow h2{grid-column:1/-1;margin-bottom:10px}
 .flow h3{font:760 17px/1.3 'SUIT Variable',sans-serif;margin:0 0 6px}
 .flow div p{margin:0;font:500 15.5px/1.65 'SUIT Variable',sans-serif;max-width:60ch}
 .flow .note{grid-column:1/-1;font:500 14px/1.6 'SUIT Variable',sans-serif;color:var(--sub);margin:14px 0 0}
-@media(max-width:760px){.flow .wrap{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:900px){.flow .wrap{grid-template-columns:minmax(0,1fr);row-gap:20px}}
 
 /* ── 휴대폰 안쪽(고정 팔레트) ───────────────────────────── */
 .phone{--k:#000;--paper:#fff;--c4:#AE322A;--c2:#FD9C87;--butter:#F5C445;--g1:#F4F4F3;--g2:#E4E4E2;--g5:#5f5f5f;position:relative;width:390px;height:844px;border-radius:53px;overflow:hidden;background:#fff;color:#000;font:450 16px/1.45 'Inter Tight','SUIT Variable',sans-serif;-webkit-user-select:none;user-select:none;isolation:isolate;word-break:keep-all;overflow-wrap:break-word}
@@ -111,6 +111,8 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .phone:lang(ko) .ear{font-family:'SUIT Variable',sans-serif}
 .ear svg{width:19px;height:19px}
 .ear.on{background:#fff;box-shadow:inset 0 0 0 2px #000}
+/* 누르면 바로 답이 되는 줄 알고 망설였다(셋째 날 따라가기, 12-05): 고르기 전에는 단추 자리에 하는 법을 적어 둔다 */
+.how{position:absolute;left:24px;right:24px;bottom:51px;margin:0;text-align:center;font:500 15px/1.3 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);transition:opacity .2s}
 .brand{position:absolute;z-index:3;left:24px;top:62px;font:800 44px/1 'SUIT Variable',sans-serif;letter-spacing:-.025em}
 
 /* 첫 화면: 가 장면 한 편(게임 첫 화면처럼 장면이 꽉 차고, 어디를 눌러도 몽글이 폴짝 뛰며 시작)
@@ -161,6 +163,9 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .phone:lang(ko) .place.today{font-family:'SUIT Variable',sans-serif}
 .place.today .mono{font-size:12.5px;opacity:.7}
 .place.next{background:#000;color:#fff}
+/* 이름표가 어느 가게 것인지 꼭지로 가리킨다(위 가게와 아래 가게 사이에 걸쳐 보였다, 셋째 날 미학 맹검, 12-05) */
+.place.next::before{content:"";position:absolute;left:50%;top:-4px;width:12px;height:12px;margin-left:-6px;border-radius:3px;background:#000;transform:rotate(45deg)}
+.place.next span{position:relative}
 
 /* 첫 화면: 다 오늘 한 장 */
 .home-c{background:#fff}
@@ -180,9 +185,14 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .cj canvas{position:absolute;left:0;top:0}
 .cj.did{background:var(--butter)}
 /* 빵처럼 조각이 셋인 글자: 네 칸이 한 줄에 들어오게 */
+.cj:not(.did)+i:has(+.cj.did){transform:translateX(-5px)}
+.cj.did+i:has(+.cj:not(.did)){transform:translateX(5px)}
 .c-eq.four{margin-left:-2px;gap:3px}
 .c-eq.four i{width:20px;font-size:24px}
 .c-eq.four .cj{width:66px;height:66px;border-radius:18px}
+/* 조각마다 바로 아래에 소리를 적는다(kk + o + t = kkot) */
+.c-eq.cap .cj,.c-eq.cap i{margin-bottom:21px}
+.cj small{position:absolute;left:0;right:0;top:100%;margin-top:6px;text-align:center;font:600 14px/1 'Inter Tight',sans-serif;color:var(--g5)}
 .link.bk::after{content:none}
 .home-c .act{bottom:22px}
 
@@ -193,9 +203,19 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .duo .ob{display:block;width:auto;filter:drop-shadow(0 7px 6px rgba(60,40,24,.2))}
 .glyphbox canvas{position:absolute;left:0;top:0}
 .row2{display:flex;justify-content:center;align-items:center;gap:18px}
-/* 글자를 만드는 자리: 가게 장면 속 빈 판에 자모를 붙이고, 다 만들면 빈 탁자에 식이 나온다 */
-.play{position:relative;width:358px;height:477px;margin:16px 0 0 -8px}
-.play .bg{position:absolute;inset:0;width:100%;height:100%;border-radius:22px;display:block}
+/* 글자를 만드는 자리: 가게 장면 속 빈 판에 자모를 붙인다. 다 만들면 빈 탁자를 거두고 그 자리에 글자를 이룬 조각들이 나온다
+   (그림 위에 얹은 식과 설명이 급히 붙인 자막 같았다. 셋째 날 미학 맹검, 12-05) */
+.play{position:relative;width:358px;height:477px;margin:16px 0 0 -8px;transition:margin-bottom .36s cubic-bezier(.3,1,.4,1)}
+.play .bg{position:absolute;left:0;top:0;width:100%;height:100%;display:block;clip-path:inset(0 0 0 0 round 22px);transition:clip-path .36s cubic-bezier(.3,1,.4,1)}
+.play.fin{margin-bottom:calc(var(--cut)*-1)}
+.play.fin .bg{clip-path:inset(0 0 var(--cut) 0 round 22px)}
+.res{position:relative;z-index:9;margin-top:20px;opacity:0;transition:opacity .3s}
+.res.on{opacity:1}
+.res .c-eq{margin-top:0}
+.res .body{margin-top:14px;font-size:15.5px;line-height:1.4}
+/* 다 만들면 봉오리 위로 꽃이 하나씩 핀다 */
+.play .bl{position:absolute;display:block;opacity:0;transform:scale(.78);transform-origin:50% 86%;transition:opacity .3s ease,transform .5s cubic-bezier(.3,1.25,.5,1)}
+.play .bl.on{opacity:1;transform:none}
 .play .ob{position:absolute;display:block;height:auto;filter:drop-shadow(0 5px 5px rgba(74,40,16,.4));transition:opacity .25s}
 .blk{position:absolute}
 .blk canvas{position:absolute;left:0;top:0;filter:drop-shadow(0 1px 0 rgba(60,24,12,.45)) drop-shadow(0 2px 2px rgba(74,40,16,.28))}
@@ -204,21 +224,18 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .pc canvas{position:absolute;pointer-events:none;transition:filter .2s;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.55)) drop-shadow(0 6px 5px rgba(74,40,16,.4))}
 .pc.in{cursor:default}
 .pc.in canvas{filter:drop-shadow(0 1px 0 rgba(60,24,12,.45)) drop-shadow(0 2px 2px rgba(74,40,16,.28))}
-.tbl{position:absolute;left:0;right:0;bottom:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:9px;color:#20130a;pointer-events:none}
-.tbl .eq{pointer-events:auto;cursor:pointer}
-.tbl .eq .r{color:#5b3b1c}
-.tbl .jg{margin:0;min-height:0;font-size:14.5px;color:#3d2611;opacity:0;transition:opacity .3s}
 .pc.go{transition:left .28s cubic-bezier(.3,1.2,.5,1),top .28s cubic-bezier(.3,1.2,.5,1)}
-.eq{font:760 27px/1 'SUIT Variable',sans-serif;letter-spacing:.02em;text-align:center;opacity:0;transition:opacity .3s}
-.eq.on{opacity:1}
-.eq .r{font:600 16px/1 'Inter Tight',sans-serif;color:var(--g5);letter-spacing:0;margin-left:8px}
-.ans{appearance:none;width:160px;height:160px;border-radius:26px;border:1.5px solid var(--g2);background:#fff;color:#000;font:700 70px/1 'SUIT Variable',sans-serif;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+/* 고를 글자도 펠트다: 오늘 배우는 글자는 코랄, 이미 아는 글자는 짙은 갈색, 맞히면 버터 바탕 */
+.ans{appearance:none;position:relative;width:160px;height:160px;border:0;border-radius:30px;background:#F3F0EB;color:#000;padding:0;font:700 70px/1 'SUIT Variable',sans-serif;cursor:pointer;transition:background .2s,box-shadow .2s}
+.ans canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(60,20,10,.4)) drop-shadow(0 3px 4px rgba(60,20,10,.16))}
 /* 방과 빵: 글자 아래에 뜻을 작게 */
-.ans.two{position:relative;height:136px;padding-bottom:20px;border-width:2px}
+.ans.two{height:136px}
+.ans.two canvas{top:-24px}
 .ans.two span{position:absolute;left:0;right:0;bottom:15px;font:600 14px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5)}
-.ans.two.on{border-color:#000}
-.ans.ok{background:#000;color:#fff;border-color:#000}
-.ans.no{border-color:var(--c4);animation:shake .32s}
+.ans.two.on{background:#fff;box-shadow:inset 0 0 0 2px #000}
+.ans.ok{background:var(--butter)}
+.ans.ok canvas{filter:none}
+.ans.no{animation:shake .32s}
 @keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
 .fb{min-height:24px;margin-top:14px;font:600 15.5px/1.4 'Inter Tight','SUIT Variable',sans-serif;text-align:center}
 .fb.no{color:var(--c4)}
@@ -235,6 +252,10 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 .noterow{margin-top:16px}
 .note{display:flex;align-items:flex-end;gap:12px;margin-top:2px}
 .note .glyphbox{margin:0}
+/* 셋째 날은 종이 메모가 아니라 문자라서 말풍선에 담는다 */
+.note.msg{margin-top:10px;padding-left:16px;gap:20px;align-items:center}
+.note.msg .gloss{padding:0}
+.note.msg .glyphbox::before{content:"";position:absolute;inset:-3px -4px 0 -16px;border:1.5px solid var(--g2);border-radius:22px 22px 22px 6px}
 .gloss{font:600 16px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);padding-bottom:17px;transition:opacity .3s}
 /* 물음과 듣기: 들려주는 말이 메모가 아니라 물음 속 「가방」이라는 것이 자리로 보이게 물음 바로 옆에 둔다 */
 .qrow{display:flex;align-items:center;gap:10px;margin-top:18px}
@@ -250,6 +271,8 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
    (3판: 기성 퀴즈 단추 같다 → 4판: 받침 없이 떠 있어 전시 모형 같고, 고른 것과 안 고른 것이 다른 종류로 보였다, 12-04) */
 .piece{appearance:none;position:relative;width:116px;height:116px;border:0;border-radius:26px;background:#F3F0EB;padding:0;cursor:pointer;transition:transform .15s,background .25s,opacity .3s}
 /* 그림자는 짧고 진하게: 펠트 조각의 두께가 보이게(4판 맹검: 얇은 조각에 회색 그림자만 넓게 번져 스티커 같았다, 12-04) */
+.pieces.three{gap:14px}
+.pieces.three .piece{width:104px;height:104px;border-radius:24px}
 .piece canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.5)) drop-shadow(0 3px 4px rgba(60,20,10,.16))}
 .piece:hover{transform:translateY(-2px)}
 .piece.no{animation:shake .32s}
@@ -306,7 +329,7 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
   <header class="band top">
     <div class="wrap">
       <h1>몽글 앱 첫 시안</h1>
-      <p class="lead">세 화면을 한 앱으로 이었어요. 앱을 처음 여는 날은 가 화면이 맞아 주고, 그 뒤로는 나 화면의 길이 늘 첫 화면이에요. 길에서 오늘 갈 가게를 누르면 다 화면이 열려요. 왼쪽 휴대폰부터 눌러 보시면 첫날 가방 가게에서 둘째 날 빵집까지 쭉 이어져요.</p>
+      <p class="lead">세 화면을 한 앱으로 이었어요. 앱을 처음 여는 날은 가 화면이 맞아 주고, 그 뒤로는 나 화면의 길이 늘 첫 화면이에요. 길에서 오늘 갈 가게를 누르면 다 화면이 열려요. 왼쪽 휴대폰부터 눌러 보시면 첫날 가방 가게, 둘째 날 빵집, 셋째 날 꽃집까지 쭉 이어져요.</p>
     </div>
   </header>
 
@@ -331,11 +354,11 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
         </figure>
         <figure class="pw" data-v="b">
           <div class="sc"><div class="device"><div class="phone" lang="en"></div></div></div>
-          <figcaption><b><i>나</i>그 뒤로 늘 첫 화면</b>하루에 간판 하나씩 읽으며 올라가는 길이에요. 어제 읽은 글자 가는 간판에서 불이 켜져 있고, 몽글은 오늘 갈 빵집 앞에 와 있어요.</figcaption>
+          <figcaption><b><i>나</i>그 뒤로 늘 첫 화면</b>하루에 간판 하나씩 읽으며 올라가는 길이에요. 이틀 동안 읽은 가방과 빵 간판에는 불이 들어와 있고, 몽글은 오늘 갈 꽃집 앞에 와 있어요.</figcaption>
         </figure>
         <figure class="pw" data-v="c">
           <div class="sc"><div class="device"><div class="phone" lang="en"></div></div></div>
-          <figcaption><b><i>다</i>오늘 가게를 누르면</b>오늘 읽을 간판과 그 글자를 이루는 조각이 나와요. 어제 배운 ㅏ는 벌써 켜져 있고, 조각을 누르면 소리가 나요.</figcaption>
+          <figcaption><b><i>다</i>오늘 가게를 누르면</b>오늘 읽을 간판과 그 글자를 이루는 조각이 나와요. 조각을 누르면 소리가 나서, 수업을 시작하기 전에 미리 들어 볼 수 있어요.</figcaption>
         </figure>
       </div>
       <div class="nav">
@@ -345,14 +368,16 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
     </div>
   </section>
 
-  <section class="band flow" aria-label="이틀 동안 배우는 것">
+  <section class="band flow" aria-label="사흘 동안 배우는 것">
     <div class="wrap">
-      <h2>이틀 동안 배우는 것</h2>
+      <h2>사흘 동안 배우는 것</h2>
       <div><h3>첫날 가방 가게</h3>
         <p>간판에서 반짝이는 가를 눌러 시작해요. ㅏ와 ㄱ을 만나 새 천 가방에 가를 붙이고, ㄴ으로 바꿔 나도 만들어요. 써 보고 들어 본 뒤에는 가방을 달랬다가 나방을 받은 몽글의 메모를 고쳐 줘요. 마지막에는 간판의 가를 스스로 읽고, 맞히면 불이 들어와요.</p></div>
       <div><h3>둘째 날 빵집</h3>
         <p>어제 글자를 한 번 떠올리고 ㅂ과 받침 ㅇ을 만나 빵집 글자판에 방을 만들어요. 같은 자리에 ㅂ을 하나 더 붙이면 빵이 되고, 두 소리가 어떻게 다른지는 휴지가 보여 줘요. 빵을 달랬다가 방 열쇠를 받은 몽글을 도와준 뒤 간판을 스스로 읽어요. 길로 돌아오면 어제 반만 읽던 가방까지 켜져요.</p></div>
-      <p class="note">소리는 한글 단계에서 승인된 목소리와 효과음을 그대로 써요. 아직 만들지 않은 것은 몽골어 화면과 셋째 날부터의 수업이에요.</p>
+      <div><h3>셋째 날 꽃집</h3>
+        <p>첫날 배운 ㅏ를 눌러 눕히면 ㅗ가 돼요. 화분에 공을 만들면 탁자에 공이 놓이고, 거기에 ㄱ을 하나 더 붙이고 받침을 ㅊ으로 바꾸면 꽃이 되면서 봉오리가 하나씩 피어요. 문자로 꽃을 주문했다가 꽃다발처럼 포장한 공을 받은 몽글의 문자를 고쳐 준 뒤, 간판을 스스로 읽어요.</p></div>
+      <p class="note">소리는 한글 단계에서 승인된 목소리와 효과음을 그대로 쓰고, 꽃 소리 하나만 같은 목소리로 새로 만들었어요. 아직 만들지 않은 것은 몽골어 화면과 넷째 날부터의 수업이에요.</p>
     </div>
   </section>
 </main>
@@ -364,9 +389,9 @@ h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
 const ye=x=>(x.charCodeAt(x.length-1)-0xAC00)%28?'이에요':'예요';
 const T={
 en:{a_say:'You just landed in Seoul. Read your first sign today.',tapStart:'Tap to start',cueSub:'Day 1, 5 min',already:'I can read Hangul',min5:'5 min',dayN:n=>`Day ${n}`,start:n=>`Start Day ${n}`,replay:n=>`Replay Day ${n}`,
-places:['Bag shop','Bakery','Flower shop','Café','Ramen shop','Bookshop','School'],goTo:['To the bag shop','To the bakery'],opensOn:n=>`Opens on Day ${n}.`,tomorrow:'Tomorrow',
-mapSay:['One sign a day.\nThe whole street in a week.','You can read 가 now.','It smells like bread.','You can read 빵 and 가방 now.'],
-cSay:{1:['Today, read the first letter of this sign.','You read the first letter, 가.','Now you can read this whole sign.'],2:['Today, read this whole sign.','You read this whole sign.']},
+places:['Bag shop','Bakery','Flower shop','Café','Ramen shop','Bookshop','School'],goTo:['To the bag shop','To the bakery','To the flower shop'],opensOn:n=>`Opens on Day ${n}.`,tomorrow:'Tomorrow',
+mapSay:['One sign a day.\nThe whole street in a week.','You can read 가 now.','It smells like bread.','You can read 빵 and 가방 now.','The tulips just came in.','You can read 꽃 now.'],
+cSay:{1:['Today, read the first letter of this sign.','You read the first letter, 가.','Now you can read this whole sign.'],2:['Today, read this whole sign.','You read this whole sign.'],3:['Today, read this whole sign.','You read this whole sign.']},
 street:'Back to the street',night:'Preview: skipping the night',endPrev:'This preview ends here.',
 introSay:"Mongle can't read this sign yet.",introBody:'Tap the glowing letter to learn it. About 5 minutes.',
 next:'Next',listen:'Listen',newLetter:'New letter',aSay:'This is ㅏ. It sounds like a.',aBody:'Like the a in father. Its short stroke points right.',
@@ -374,8 +399,8 @@ gSay:'This is ㄱ. It sounds like g.',gBody:'Its shape is a street lamp, 가로�
 build:'Build a letter',gaSay:'Drag ㄱ next to ㅏ.',gaBody:"It's the same ㄱ. Beside ㅏ, it leans a little.",gaDone:'You made 가.',naSay:'Tap ㄴ to join ㅏ.',naDone:'You made 나.',naBody:'ㄴ sounds like n. Its shape is a laptop, 노트북 in Korean.',
 write:'Write',trSay:'Trace 가 with your finger.',clear:'Clear',trDone:"That's 가. Nicely done.",
 hear:'Listen',liSay:'Which one did you hear?',again:'Play again',right:x=>`Yes, that's ${x}.`,wrong:x=>`That one is ${x}. Listen again.`,
-teach:'Help Mongle',teSay:'Mongle asked for a\xa0bag and got a\xa0moth.',wrote:"Mongle's note",fix:'Which piece makes it 가방?',fixDone:'Hear the new word.',teRight:'Now it says 가방. Mongle gets its bag.',teWrong:"That's the piece Mongle used. It sounds like n.",want:'gabang',glossBefore:'moth',glossAfter:'bag',
-sgAsk:['How do you read this letter?','How do you read this sign?'],ear:n=>`Sound ${n}`,earOk:'This one',earNo:x=>`That was ${x}. Try the other one.`,sgSay:'You read 가, the first letter of 가방.',sgBody:'가방 means bag.',notYet:'You learn this one tomorrow.',
+teach:'Fix the note',teSay:'Mongle asked for a\xa0bag and got a\xa0moth.',wrote:"Mongle's note",fix:'Which piece makes it 가방?',fixDone:'Hear the new word.',teRight:'Now it says 가방. Mongle gets its bag.',teWrong:"That's the piece Mongle used. It sounds like n.",want:'gabang',glossBefore:'moth',glossAfter:'bag',
+sgAsk:['How do you read this letter?','How do you read this sign?'],ear:n=>`Sound ${n}`,earHow:'Listen to both, then choose one.',earOk:'This one',earNo:x=>`That was ${x}. Try the other one.`,sgSay:'You read 가, the first letter of 가방.',sgBody:'가방 means bag.',notYet:'You learn this one tomorrow.',
 endSay:n=>`Day ${n} done`,canReadNow:'You can read now',
 warmLbl:"Yesterday's letters",bSay:'This is ㅂ. It sounds like b.',bBody:'Its shape is a basket, 바구니 in Korean.',
 ngSay:'At the bottom, ㅇ sounds like ng.',ngBody:'Its shape is a ball, 공 in Korean. Listen to how 공 ends.',
@@ -383,11 +408,17 @@ bangSay:'Put ㅂ beside ㅏ, and ㅇ below.',bangGloss:'방 means room.',ppSay:'
 puffLbl:'Listen and look',puffSay:'Tap both. Watch the tissue.',puffDone:'방 moves the tissue. 빵 keeps it still.',puffTip:'Try it with a hand in front of your mouth.',room:'room',bread:'bread',
 te2Say:'Mongle asked for bread and got a\xa0room\xa0key.',fix2:'Which piece makes it 빵?',te2Right:'Now it says 빵. Mongle gets its bread.',te2Wrong:"ㄴ doesn't fit here. Add the same letter again.",want2:'bbang',
 sg2Say:'You read the whole sign, 빵.',sg2Body:'빵 means bread.',
+oAsk:'Tap ㅏ to lay it down.',oSay:'This is ㅗ. It sounds like o.',oBody:'Like the o in go, but keep your lips still. Its short stroke points up.',
+gongSay:'Slide ㅗ in under ㄱ.',gongGloss:'공 means ball.',gongNote:'ㅗ goes below, not beside.',
+chSay:'At the bottom, ㅊ sounds like t.',chBody:'Its shape is two flowers hung up to dry. Listen to how 꽃 ends.',
+kkotSay:'Add one more ㄱ. Swap ㅇ for ㅊ.',kkotGloss:'꽃 means flower.',kkotNote:'Say ㄲ tight, with no puff, like the ㅃ in 빵.',
+teach3:'Fix the message',wrote3:"Mongle's message",te3Say:'Mongle texted for flowers and got a\xa0ball.',ball:'ball',flower:'flower',fix3:'Which two pieces make it 꽃?',oneMore:'Good. One more piece.',te3Right:'Now it says 꽃. The\xa0flowers are here.',te3Wrong:"There's no ㄴ in 꽃. Listen again.",want3:'kkot',
+sg3Say:'You read the whole sign, 꽃.',sg3Body:'꽃 means flower. It even looks like one.',
 hoSay:'Already reading Hangul?',hoBody:'Then SYNK WORLD is your next step. Learn real conversation through drama scenes, up to TOPIK level 4. Your account and progress come with you.',hoGo:'Open SYNK WORLD',hoStay:'Stay here',hoMock:'In the real app, SYNK WORLD opens here with your account.',back:'Back'},
 ko:{a_say:'서울에 막 도착했어요. 오늘 첫 간판을 읽어요.',tapStart:'눌러서 시작해요',cueSub:'1일째, 5분',already:'한글을 읽을 줄 알아요',min5:'5분',dayN:n=>`${n}일째`,start:n=>`${n}일째 시작`,replay:n=>`${n}일째 다시 하기`,
-places:['가방 가게','빵집','꽃집','카페','라면집','책방','학교'],goTo:['가방 가게로 가기','빵집으로 가기'],opensOn:n=>`${n}일째에 열려요.`,tomorrow:'내일',
-mapSay:['하루에 간판 하나,\n일주일이면 이 길을 다 읽어요.','이제 가를 읽을 수 있어요.','어디서 빵 냄새가 나요.','이제 빵과 가방을 읽을 수 있어요.'],
-cSay:{1:['오늘은 이 간판의 첫 글자를 읽어요.','이 간판의 첫 글자, 가를 읽었어요.','이제 이 간판을 다 읽을 수 있어요.'],2:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.']},
+places:['가방 가게','빵집','꽃집','카페','라면집','책방','학교'],goTo:['가방 가게로 가기','빵집으로 가기','꽃집으로 가기'],opensOn:n=>`${n}일째에 열려요.`,tomorrow:'내일',
+mapSay:['하루에 간판 하나,\n일주일이면 이 길을 다 읽어요.','이제 가를 읽을 수 있어요.','어디서 빵 냄새가 나요.','이제 빵과 가방을 읽을 수 있어요.','꽃집에 튤립이 들어왔어요.','이제 꽃을 읽을 수 있어요.'],
+cSay:{1:['오늘은 이 간판의 첫 글자를 읽어요.','이 간판의 첫 글자, 가를 읽었어요.','이제 이 간판을 다 읽을 수 있어요.'],2:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.'],3:['오늘은 이 간판을 다 읽어요.','이 간판을 다 읽었어요.']},
 street:'길로 돌아가기',night:'시안이라 하룻밤을 바로 넘길게요',endPrev:'이 시안은 여기까지예요.',
 introSay:'몽글은 이 간판을 아직 못 읽어요.',introBody:'반짝이는 글자를 눌러 배워 봐요. 5분쯤 걸려요.',
 next:'다음',listen:'듣기',newLetter:'새 글자',aSay:'ㅏ예요. 아 소리가 나요.',aBody:'짧은 획이 오른쪽을 가리켜요.',
@@ -395,8 +426,8 @@ gSay:'ㄱ이에요. 그 소리가 나요.',gBody:'가로등처럼 생겼어요.'
 build:'글자 만들기',gaSay:'ㄱ을 끌어 ㅏ 옆에 놓아요.',gaBody:'같은 ㄱ이에요. ㅏ 옆에서는 살짝 기울어요.',gaDone:'가를 만들었어요.',naSay:'ㄴ을 눌러 ㅏ 옆에 붙여요.',naDone:'나를 만들었어요.',naBody:'ㄴ은 느 소리가 나요. 노트북처럼 생겼어요.',
 write:'쓰기',trSay:'손가락으로 가를 따라 써요.',clear:'지우기',trDone:'가를 썼어요. 잘했어요.',
 hear:'듣기',liSay:'들린 글자를 골라요.',again:'다시 듣기',right:x=>`맞아요, ${x}${ye(x)}.`,wrong:x=>`그건 ${x}${ye(x)}. 다시 들어 봐요.`,
-teach:'몽글 도와주기',teSay:'가방을 달랬는데 나방이 왔어요.',wrote:'몽글의 메모',fix:'어떤 조각이면 가방이 될까요?',fixDone:'바뀐 낱말을 들어 봐요.',teRight:'이제 가방이에요. 몽글이 가방을 받았어요.',teWrong:'그건 몽글이 쓴 조각이에요. 느 소리가 나요.',want:'가방',glossBefore:'moth',glossAfter:'bag',
-sgAsk:['이 글자는 어떻게 읽을까요?','이 간판은 어떻게 읽을까요?'],ear:n=>`소리 ${n}`,earOk:'이 소리예요',earNo:x=>`그건 ${x}${ye(x)}. 다른 소리를 골라 봐요.`,sgSay:'가방의 첫 글자, 가를 읽었어요.',sgBody:'가방은 bag이라는 뜻이에요.',notYet:'이 글자는 내일 배워요.',
+teach:'메모 고치기',teSay:'가방을 달랬는데 나방이 왔어요.',wrote:'몽글의 메모',fix:'어떤 조각이면 가방이 될까요?',fixDone:'바뀐 낱말을 들어 봐요.',teRight:'이제 가방이에요. 몽글이 가방을 받았어요.',teWrong:'그건 몽글이 쓴 조각이에요. 느 소리가 나요.',want:'가방',glossBefore:'moth',glossAfter:'bag',
+sgAsk:['이 글자는 어떻게 읽을까요?','이 간판은 어떻게 읽을까요?'],ear:n=>`소리 ${n}`,earHow:'둘 다 들어 보고 하나를 골라요.',earOk:'이 소리예요',earNo:x=>`그건 ${x}${ye(x)}. 다른 소리를 골라 봐요.`,sgSay:'가방의 첫 글자, 가를 읽었어요.',sgBody:'가방은 bag이라는 뜻이에요.',notYet:'이 글자는 내일 배워요.',
 endSay:n=>`${n}일째 끝`,canReadNow:'이제 읽을 수 있어요',
 warmLbl:'어제 글자',bSay:'ㅂ이에요. 브 소리가 나요.',bBody:'바구니처럼 생겼어요.',
 ngSay:'글자 아래의 ㅇ은 콧소리가 나요.',ngBody:'공처럼 생겼어요. 공의 끝소리를 들어 봐요.',
@@ -404,6 +435,12 @@ bangSay:'ㅂ은 ㅏ 옆에, ㅇ은 아래에 놓아요.',bangGloss:'방은 room�
 puffLbl:'듣고 보기',puffSay:'방과 빵을 누르며 휴지를 봐요.',puffDone:'방은 휴지가 흔들리고, 빵은 가만히 있어요.',puffTip:'입 앞에 손을 대고 따라 해 봐요.',room:'room',bread:'bread',
 te2Say:'빵을 달랬는데 방 열쇠가 나왔어요.',fix2:'어떤 조각이면 빵이 될까요?',te2Right:'이제 빵이에요. 몽글이 빵을 받았어요.',te2Wrong:'ㄴ은 여기 못 붙어요. 같은 글자를 하나 더 붙여요.',want2:'빵',
 sg2Say:'간판을 다 읽었어요. 빵이에요.',sg2Body:'빵은 bread라는 뜻이에요.',
+oAsk:'ㅏ를 눌러 눕혀 봐요.',oSay:'ㅗ예요. 오 소리가 나요.',oBody:'입술을 둥글게 모아요. 짧은 획이 위를 가리켜요.',
+gongSay:'ㅗ를 ㄱ 아래에 끼워 넣어요.',gongGloss:'공은 ball이라는 뜻이에요.',gongNote:'ㅗ는 옆이 아니라 아래에 놓여요.',
+chSay:'글자 아래의 ㅊ은 소리를 딱 멈춰요.',chBody:'말리려고 매단 꽃 두 송이처럼 생겼어요. 꽃의 끝소리를 들어 봐요.',
+kkotSay:'ㄱ을 더하고 ㅇ을 ㅊ으로 바꿔요.',kkotGloss:'꽃은 flower라는 뜻이에요.',kkotNote:'ㄲ은 빵의 ㅃ처럼 바람 없이 힘주어 말해요.',
+teach3:'문자 고치기',wrote3:'몽글이 보낸 문자',te3Say:'문자로 꽃을 주문했는데 공이 왔어요.',ball:'ball',flower:'flower',fix3:'어떤 조각 둘이면 꽃이 될까요?',oneMore:'좋아요. 조각 하나 더요.',te3Right:'이제 꽃이에요. 꽃다발이 왔어요.',te3Wrong:'꽃에는 ㄴ이 없어요. 다시 들어 봐요.',want3:'꽃',
+sg3Say:'간판을 다 읽었어요. 꽃이에요.',sg3Body:'꽃은 flower라는 뜻이에요. 생김새도 꽃 같아요.',
 hoSay:'한글을 이미 읽나요?',hoBody:'그럼 SYNK WORLD가 다음 걸음이에요. 드라마 장면으로 실제 회화를 배우고 TOPIK 4급까지 가요. 계정과 기록은 그대로 이어져요.',hoGo:'SYNK WORLD 열기',hoStay:'여기 있을게요',hoMock:'실제 앱에서는 여기서 계정 그대로 SYNK WORLD가 열려요.',back:'돌아가기'}
 };
 
@@ -411,15 +448,20 @@ hoSay:'한글을 이미 읽나요?',hoBody:'그럼 SYNK WORLD가 다음 걸음�
    LIT는 제 빛깔로 남길 가게의 가운데, MG는 그날 몽글이 서 있는 자리(발끝 가운데와 크기), PIN은 그날 가게로 가는 단추 자리, TAG는 내일 갈 가게의 이름표 자리(둘 다 가게 발치).
    MAP은 휴대폰 안에서 그림이 놓인 자리(px). */
 const PLACES=[[79,75.5],[26,61],[77,48],[26.5,39],[76.5,25],[30,21],[76.5,11.5]];
-const LIT=[[79,81.5],[26,66],[77,53]];
-const MG=[[33,95.2,1],[51,73.8,.84]],ROAD={2:[[33,95.2],[42.5,88.6],[48.8,81.2],[51,73.8]]};
-const PIN=[[43.4,82.3],[29.5,79.6]],TAG={1:[26,77.6],2:[77,62.8]};
+const LIT=[[79,81.5],[26,66],[77,53],[26.5,46]];
+const MG=[[33,95.2,1],[51,73.8,.84],[46.6,63.4,.74]],ROAD={2:[[33,95.2],[42.5,88.6],[48.8,81.2],[51,73.8]],3:[[51,73.8],[51.8,69.8],[49.6,66.3],[46.6,63.4]]};
+const PIN=[[43.4,82.3],[29.5,79.6],[77,67.6]],TAG={1:[26,77.6],2:[77,62.8],3:[26,56.4]};
 const MAP={x:-40.8,y:163.8,w:453.5,h:680.2};
-const FLOW={1:['intro','meetA','meetG','buildGa','buildNa','trace','listen','teach','sign','end'],2:['warm','meetB','meetNg','build2','puff','listen2','teach2','sign2','end2']};
-const STEPS={1:FLOW[1].slice(1,8),2:FLOW[2].slice(0,7)};
+const FLOW={1:['intro','meetA','meetG','buildGa','buildNa','trace','listen','teach','sign','end'],2:['warm','meetB','meetNg','build2','puff','listen2','teach2','sign2','end2'],
+  3:['warm3','meetO','meetCh','build3','teach3','sign3','end3']};
+const STEPS={1:FLOW[1].slice(1,8),2:FLOW[2].slice(0,7),3:FLOW[3].slice(0,5)};
 /* 세 화면이 맡는 순간: 가는 앱을 처음 여는 날, 나는 그 뒤로 늘 첫 화면, 다는 나에서 오늘 가게를 눌렀을 때.
    쪽의 휴대폰 세 대는 각각 그 순간에서 시작하고, 어느 휴대폰이든 끝까지 이어진다. */
-const OPEN={a:{at:'title',day:1},b:{at:'map',day:2},c:{at:'card',day:2}};
+const OPEN={a:{at:'title',day:1},b:{at:'map',day:3},c:{at:'card',day:3}};
+/* 글자를 이루는 조각: [글자, 소리, 이미 아는 조각인지]. 맨 끝이 완성된 글자다. 다 화면과 글자 만들기의 결과가 함께 쓴다 */
+const EQ={가:[['ㄱ','g'],['ㅏ','a'],['가','ga']],나:[['ㄴ','n'],['ㅏ','a'],['나','na']],방:[['ㅂ','b'],['ㅏ','a',1],['ㅇ','ang'],['방','bang']],빵:[['ㅃ','bb'],['ㅏ','a',1],['ㅇ','ang'],['빵','bbang']],
+  공:[['ㄱ','g',1],['ㅗ','o'],['ㅇ','ang',1],['공','gong']],꽃:[['ㄲ','kk'],['ㅗ','o'],['ㅊ','at'],['꽃','kkot']]};
+const ROMA={ang:'ng',at:'t'}; // 글자 아래에 놓일 때 나는 소리
 let LANG='en',MUTED=false;
 const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -453,7 +495,19 @@ const feltReady=new Promise(res=>{const im=new Image();im.onload=()=>{FELT=im;
   const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);
   const d=g.getImageData(0,0,c.width,c.height),a=d.data;for(let i=0;i<a.length;i+=4){a[i+3]=Math.max(0,Math.min(255,(a[i]-138)*5));a[i]=a[i+1]=a[i+2]=0}
   g.putImageData(d,0,0);FUZZ=c;res()};im.onerror=()=>res();im.src=IMG.felt});
-function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=Math.max(.42,Math.min(1,W/(260*DPR)));
+/* 획의 바깥 모서리를 둥글린다(글꼴을 그대로 오려 얹은 것처럼 날카로웠다, 셋째 날 미학 맹검, 12-05). 곧은 변의 자리는 그대로다 */
+const felS=c=>Math.max(.42,Math.min(1,c.width/(260*DPR)));
+function soften(c){const W=c.width,H=c.height,m=document.createElement('canvas');m.width=W;m.height=H;const g=m.getContext('2d');
+  g.filter=`blur(${(2.3*DPR*felS(c)).toFixed(2)}px)`;g.drawImage(c,0,0);g.filter='none';
+  const d=g.getImageData(0,0,W,H),a=d.data;for(let i=3;i<a.length;i+=4)a[i]=a[i]<100?0:a[i]>156?255:(a[i]-100)*4.55;g.putImageData(d,0,0);
+  const q=c.getContext('2d');q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='destination-in';q.drawImage(m,0,0);q.restore();return c}
+/* 가장자리 안쪽에 위는 밝고 아래는 어두운 결을 주어 도톰하게 보인다 */
+function plump(c){const W=c.width,H=c.height,s=felS(c),q=c.getContext('2d');
+  for(const[col,x,y,o]of[['#ffd9b4',1,1.5,.17],['#1a0603',-1,-1.6,.34]]){const e=document.createElement('canvas');e.width=W;e.height=H;const g=e.getContext('2d');
+    g.filter=`blur(${(1.1*DPR*s).toFixed(2)}px)`;g.fillStyle=col;g.fillRect(-9,-9,W+18,H+18);g.globalCompositeOperation='destination-out';g.drawImage(c,x*DPR*s,y*DPR*s);
+    q.save();q.setTransform(1,0,0,1,0,0);q.globalCompositeOperation='source-atop';q.globalAlpha=o;q.drawImage(e,0,0);q.restore()}
+  return c}
+function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=felS(c);soften(c);
   const pat=(g,src)=>{const p=g.createPattern(src,'repeat');p.setTransform(new DOMMatrix().scale(s));return p};
   const t=document.createElement('canvas');t.width=W;t.height=H;const g=t.getContext('2d');
   g.fillStyle=pat(g,FELT);g.fillRect(0,0,W,H);g.globalCompositeOperation='destination-in';g.drawImage(c,0,0);
@@ -461,7 +515,7 @@ function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=Math.max
   fg.filter=`blur(${(.9*DPR*s).toFixed(2)}px)`;fg.drawImage(c,0,0);fg.filter='none';
   if(FUZZ){fg.globalCompositeOperation='destination-in';fg.fillStyle=pat(fg,FUZZ);fg.fillRect(0,0,W,H)}
   const cg=c.getContext('2d');cg.save();cg.setTransform(1,0,0,1,0,0);
-  cg.globalAlpha=k*(.65+.35*s);cg.globalCompositeOperation='overlay';cg.drawImage(t,0,0);
+  cg.globalAlpha=k*(.65+.35*s);cg.globalCompositeOperation='overlay';cg.drawImage(t,0,0);plump(c);
   cg.globalAlpha=1;cg.globalCompositeOperation='destination-over';cg.drawImage(f,0,0);cg.restore();return c}
 /* 잉크 위의 한 점(무게중심에서 가장 가까운 획의 가운데): 손가락 시범이 빈 곳이 아니라 조각 위를 누르게 */
 function inkPoint(c){const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,A=(x,y)=>d[(y*W+x)*4+3];let sx=0,sy=0,n=0;
@@ -499,7 +553,7 @@ function chunks(ch,px,color,size){
   const my=o=>o.box[1]+o.box[3],last=(ch.charCodeAt(0)-0xAC00)%28?out.reduce((a,b)=>my(b)>my(a)?b:a):null,row=out.filter(o=>o!==last).sort((a,b)=>a.box[0]-b.box[0]);
   return last?[...row,last]:row}
 /* 조각이 들어갈 빈자리: 판의 천을 눌러 놓은 자국처럼, 같은 모양을 짙은 베이지로 깔고 위쪽 안에 그늘을 준다 */
-function dent(lo,hi){const g=lo.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.filter=`blur(${1.6*DPR}px)`;g.drawImage(hi,0,2.4*DPR);g.restore();return lo}
+function dent(lo,hi){soften(lo);soften(hi);const g=lo.getContext('2d');g.save();g.setTransform(1,0,0,1,0,0);g.globalCompositeOperation='source-atop';g.filter=`blur(${1.6*DPR}px)`;g.drawImage(hi,0,2.4*DPR);g.restore();return lo}
 
 /* ── 휴대폰 한 대 ── */
 function Phone(fig){
@@ -517,6 +571,9 @@ function Phone(fig){
   const begin=d=>{st.lesson=d;go(FLOW[d][0])};
   const nextOf=at=>{const f=FLOW[st.lesson];return f[f.indexOf(at)+1]||'map'};
   const top=at=>{const s=STEPS[st.lesson],i=s.indexOf(at);return`<button class="x" data-x aria-label="Close">${XI}</button><div class="prog"><b style="width:${((i+1)/s.length*100).toFixed(1)}%"></b></div>`};
+  // 글자를 이루는 조각들과 완성된 글자: 누르면 저마다 소리가 난다. did면 완성된 글자도 버터 바탕, cap이면 조각마다 소리를 적는다
+  const eqRow=(ch,did,cap)=>{const q=EQ[ch],n=q.length;return`<div class="c-eq${n>3?' four':''}${cap?' cap':''}">${q.map(([c,s,on],i)=>(i?`<i>${i===n-1?'=':'+'}</i>`:'')+`<button class="cj${on||(did&&i===n-1)?' did':''}" data-snd="${s}" data-g="${c}" aria-label="${c}">${cap?`<small>${ROMA[s]||s}</small>`:''}</button>`).join('')}</div>`};
+  const eqDraw=r=>r.querySelectorAll('.cj').forEach(b=>{const four=b.parentNode.classList.contains('four'),on=b.classList.contains('did'),c=glyph(b.dataset.g,four?48:58,on?'#2a1f19':'#AE322A',four?66:80);felted(c,on?.5:.62);b.prepend(c);b.onclick=()=>play(b.dataset.snd)});
   const spk=(label,key)=>`<button class="pillbtn" data-snd="${key}">${SPK}<span>${esc(label)}</span></button>`;
 
   /* 나에서 가게를 누르면 그 가게 자리에서 사진이 자라며 다가 열린다(길은 그 아래에서 종이로 덮인다) */
@@ -554,7 +611,7 @@ function Phone(fig){
       const at=p=>`left:${(MAP.x+p[0]/100*MAP.w).toFixed(1)}px;top:${(MAP.y+p[1]/100*MAP.h).toFixed(1)}px`;
       // 간판이 곧 이름표라 평소에는 누름 자리만 둔다
       const spots=PLACES.map((p,i)=>`<button class="spot" data-place="${i}" style="${at(p)}" aria-label="${esc(t().places[i])}"></button>`).join('');
-      const lits=(F>=1?['litGa']:[]).concat(F>=2?['litPpang','litBang']:[]).map(k=>`<img class="lit" id="${k}" src="${IMG[k]}" alt="" style="${box(X[k])}">`).join('');
+      const lits=[['litGa'],['litPpang','litBang'],['litKkot']].slice(0,F).flat().map(k=>`<img class="lit" id="${k}" src="${IMG[k]}" alt="" style="${box(X[k])}">`).join('');
       const tag=st.done?`<button class="place next" data-place="${D}" style="${at(TAG[D])}"><span>${esc(t().places[D])}</span><span class="mono">${esc(t().tomorrow)}</span></button>`:'';
       const pin=st.done?'':`<button class="place today" id="pin" data-place="${D-1}" style="${at(PIN[D-1])}"><span>${esc(t().goTo[D-1])}</span></button>`;
       return{bar:'k',hi:'k',html:`<div class="scr home-b"><div class="map" style="--sx:${lit[0]}%;--sy:${lit[1]}%"><img class="m0" src="${IMG.street}" alt=""><img class="m1" src="${IMG.street}" alt="">${lits}
@@ -570,23 +627,24 @@ function Phone(fig){
             im.animate([{transform:'translateY(0)'},{transform:'translateY(-11px)',offset:.5},{transform:'translateY(0)'}],{duration:ms,delay:d0,iterations:n,easing:'ease-in-out'});
             p.animate([{opacity:0},{opacity:1}],{duration:260,delay:d0+ms*n,fill:'backwards'})}}
           // 막 마친 날: 오늘 읽은 글자가 간판에서 하나씩 켜진다(둘째 날에는 어제의 가 옆 방까지 켜져 가방이 완성된다)
-          if(st.done&&!st.shown['lit'+D]){st.shown['lit'+D]=1;const q=D===1?[['litGa','ga']]:[['litPpang','bbang'],['litBang','gabang']];
+          if(st.done&&!st.shown['lit'+D]){st.shown['lit'+D]=1;const q=[[['litGa','ga']],[['litPpang','bbang'],['litBang','gabang']],[['litKkot','kkot']]][D-1];
             q.forEach(([id,s],i)=>{const e=r.querySelector('#'+id),d=500+i*1100;if(!RM)e.animate([{opacity:0,transform:'scale(1.18)'},{opacity:1,transform:'scale(1)'}],{duration:420,delay:d,fill:'backwards',easing:'cubic-bezier(.3,1.3,.5,1)'});later(()=>{if(e.isConnected)play(s)},d+60)})}
           if(p&&!st.shown.pin){st.shown.pin=1;later(()=>{if(!p.isConnected)return;const bb=p.getBoundingClientRect(),x=(bb.left-pr.left)/k+bb.width/k*.34,y=(bb.top-pr.top)/k+bb.height/k*.6;
             hint([[x+46,y+80],[x+46,y+80],[x,y],[x,y]],1500)},wait)}}}},
 
     // 다: 나에서 가게를 누르면 열리는 오늘 한 장. 이미 아는 조각은 사진 속 간판에서도, 아래 식에서도 켜져 있다
-    card(){const d=st.card,F=fin(),did=F>=d,two=d===2,say=t().cSay[d][did?(d===1&&F>=2?2:1):0];
-      const eq=two?[['ㅃ','bb'],['ㅏ','a',1],['ㅇ','ang'],['빵','bbang',did]]:[['ㄱ','g'],['ㅏ','a'],['가','ga',did]];
-      const row=eq.map(([c,s,on],i)=>(i?`<i>${i===eq.length-1?'=':'+'}</i>`:'')+`<button class="cj${on?' did':''}" data-snd="${s}" data-g="${c}" aria-label="${c}"></button>`).join('');
-      const dims=did?(two?['litBread']:F>=2?['litA','litB']:['litA','dimB']):two?['dimPP','dimNG']:['dimB'];
+    card(){const d=st.card,F=fin(),did=F>=d,say=t().cSay[d][did?(d===1&&F>=2?2:1):0];
+      // off는 아직 못 읽는 간판 조각, on은 읽고 나서 켜지는 조각
+      const C=[{pic:'day1',snd:'gabang',word:'가방',ch:'가',off:['dimB'],on:F>=2?['litA','litB']:['litA','dimB']},
+        {pic:'day2',snd:'bbang',word:'빵',ch:'빵',off:['dimPP','dimNG'],on:['litBread']},
+        {pic:'day3',snd:'kkot',word:'꽃',ch:'꽃',off:['dimKK','dimO','dimCH'],on:['litFlower']}][d-1];
       return{bar:'k',hi:'k',html:`<div class="scr home-c"><div class="chead"><div class="brand">${esc(t().places[d-1])}</div><div class="mono">${esc(t().dayN(d))}<span style="opacity:.55">/7</span></div></div>
-        <div class="photo"><img src="${IMG[two?'day2':'day1']}" alt="">${dims.map(k=>`<img class="ov" data-ov="${k}" src="${IMG[k]}" alt="">`).join('')}<button class="hitp" data-snd="${two?'bbang':'gabang'}" aria-label="${two?'빵':'가방'}"></button></div>
-        <div class="c-body"><p class="say">${esc(say)}</p><div class="c-eq${two?' four':''}">${row}</div></div>
+        <div class="photo"><img src="${IMG[C.pic]}" alt="">${(did?C.on:C.off).map(k=>`<img class="ov" data-ov="${k}" src="${IMG[k]}" alt="">`).join('')}<button class="hitp" data-snd="${C.snd}" aria-label="${C.word}"></button></div>
+        <div class="c-body"><p class="say">${esc(say)}</p>${eqRow(C.ch,did)}</div>
         <div class="act"><button class="cta k split" data-start><span>${esc(did?t().replay(d):t().start(d))}</span><span class="mono">${esc(t().min5)}</span></button><button class="link bk" data-street style="padding-bottom:0">${esc(t().street)}</button></div></div>`,
-        mount(r){const z=two?66:80;r.querySelectorAll('.cj').forEach(b=>{const on=b.classList.contains('did'),c=glyph(b.dataset.g,two?48:58,on?'#2a1f19':'#AE322A',z);felted(c,on?.5:.62);b.appendChild(c)});
+        mount(r){eqDraw(r);
           // 꺼진 글자 그림을 사진의 object-fit: cover(가운데, 위 20%) 자리에 맞춰 얹는다
-          const ph=r.querySelector('.photo'),G=two?SIGN.day2:SIGN,[W0,H0]=G.size,bw=ph.clientWidth,bh=ph.clientHeight,s=Math.max(bw/W0,bh/H0),rw=W0*s,rh=H0*s,ox=(bw-rw)*.5,oy=(bh-rh)*.2;
+          const ph=r.querySelector('.photo'),G=d===1?SIGN:SIGN[C.pic],[W0,H0]=G.size,bw=ph.clientWidth,bh=ph.clientHeight,s=Math.max(bw/W0,bh/H0),rw=W0*s,rh=H0*s,ox=(bw-rw)*.5,oy=(bh-rh)*.2;
           r.querySelectorAll('[data-ov]').forEach(o=>{const q=G[o.dataset.ov];Object.assign(o.style,{left:(ox+q.l/100*rw)+'px',top:(oy+q.t/100*rh)+'px',width:(q.w/100*rw)+'px',height:(q.h/100*rh)+'px'})})}}},
 
     /* ── 첫날 ── */
@@ -601,8 +659,8 @@ function Phone(fig){
         const sr=stemRight(c);const grow=()=>{if(RM)return;c.style.transition='none';c.style.clipPath=`inset(0 ${280-sr}px 0 0)`;c.getBoundingClientRect();c.style.transition='clip-path .5s cubic-bezier(.3,1,.4,1) .15s';c.style.clipPath='inset(0 0 0 0)'};
         grow();play('a');bx.onclick=()=>{grow();play('a')}}}},
     meetG(){return meet('meetG',{say:t().gSay,body:t().gBody,ch:'ㄱ',snd:'g',img:'lamp',h:246,word:'가로등',wsnd:'garodeung'})},
-    buildGa(){return make('buildGa',{pic:'tote',body:t().gaBody,steps:[{ch:'가',move:[0],known:[],snd:'ga',say:t().gaSay,done:t().gaDone,eq:'ㄱ + ㅏ = 가',r:'ga'}]})},
-    buildNa(){return make('buildNa',{pic:'tote',obj:'laptop',hear:'n',body:t().naBody,steps:[{ch:'나',move:[0],known:[],snd:'na',say:t().naSay,done:t().naDone,eq:'ㄴ + ㅏ = 나',r:'na'}]})},
+    buildGa(){return make('buildGa',{pic:'tote',body:t().gaBody,steps:[{ch:'가',move:[0],known:[],snd:'ga',say:t().gaSay,done:t().gaDone}]})},
+    buildNa(){return make('buildNa',{pic:'tote',obj:'laptop',hear:'n',body:t().naBody,steps:[{ch:'나',move:[0],known:[],snd:'na',say:t().naSay,done:t().naDone}]})},
     trace(){return{bar:'k',hi:'k',html:`<div class="scr">${top('trace')}<div class="lesson"><div class="lbl">${esc(t().write)}</div><p class="say">${esc(t().trSay)}</p>
       <div class="trace" id="tr"><button class="clear" data-clear>${esc(t().clear)}</button></div><p class="fb" id="fb"></p></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,mount(r){traceMount(r)}}},
@@ -618,27 +676,47 @@ function Phone(fig){
     // 받침 ㅇ: 글자 아래라는 자리가 보이게 방의 ㅂ ㅏ 자리를 옅게 깔고 ㅇ만 펠트로 놓는다
     meetNg(){return meet('meetNg',{say:t().ngSay,body:t().ngBody,ch:'방',lab:'ㅇ',under:true,snd:'ang',img:'ball',h:140,word:'공',wsnd:'gong'})},
     // 방을 만든 자리에서 바로 ㅂ을 하나 더 붙여 빵이 된다. 한 글자만 다르다는 것이 손으로 느껴지게
-    build2(){return make('build2',{pic:'board',steps:[{ch:'방',move:[0,2],known:[1],ms:['b','ang'],snd:'bang',say:t().bangSay,done:t().bangGloss,eq:'ㅂ + ㅏ + ㅇ = 방',r:'bang'},
-      {ch:'빵',move:[1],known:[2],from:[0,null,1,2],snd:'bbang',say:`${t().bangGloss} ${t().ppSay}`,done:t().ppGloss,eq:'방 + ㅂ = 빵',r:'bbang',note:t().ppNote}]})},
+    build2(){return make('build2',{pic:'board',steps:[{ch:'방',move:[0,2],known:[1],ms:['b','ang'],snd:'bang',say:t().bangSay,done:t().bangGloss},
+      {ch:'빵',move:[1],known:[2],from:[0,null,1,2],snd:'bbang',say:`${t().bangGloss} ${t().ppSay}`,done:t().ppGloss,note:t().ppNote}]})},
     // 방과 빵의 다른 점은 귀로만 가르기 어려워서, 방에는 흔들리고 빵에는 가만히 있는 휴지로 보여 준다
     puff(){const P=SIGN.puff;return{bar:'k',hi:'k',html:`<div class="scr">${top('puff')}<div class="lesson"><div class="lbl">${esc(t().puffLbl)}</div><p class="say">${esc(t().puffSay)}</p>
       <div class="puffpic"><img class="base" src="${IMG.puff}" alt=""><img id="ts" class="ts" src="${IMG.tissue}" alt="" style="${box(P.tissue)}"><img src="${IMG.pinjaw}" alt="" style="${box(P.jaw)}"></div>
-      <div class="row2" style="margin-top:20px"><button class="ans two" data-w="bang">방<span>${esc(t().room)}</span></button><button class="ans two" data-w="bbang">빵<span>${esc(t().bread)}</span></button></div><p class="fb" id="fb"></p></div>
+      <div class="row2" style="margin-top:20px"><button class="ans two" data-w="bang" data-c="방"><span>${esc(t().room)}</span></button><button class="ans two" data-w="bbang" data-c="빵"><span>${esc(t().bread)}</span></button></div><p class="fb" id="fb"></p></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
-      mount(r){const ts=r.querySelector('#ts'),seen={};r.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{const w=b.dataset.w;seen[w]=1;play(w);b.classList.remove('on');void b.offsetWidth;b.classList.add('on');
+      mount(r){const ts=r.querySelector('#ts'),seen={};r.querySelectorAll('.ans').forEach(b=>b.prepend(felted(glyph(b.dataset.c,76,'#AE322A',160))));r.querySelectorAll('[data-w]').forEach(b=>b.onclick=()=>{const w=b.dataset.w;seen[w]=1;play(w);b.classList.remove('on');void b.offsetWidth;b.classList.add('on');
         ts.getAnimations().forEach(a=>a.cancel());
         if(w==='bang'&&!RM)ts.animate([0,-15,5,-8,3,-3,0].map(a=>({transform:`rotate(${a}deg)`})),{duration:1500,delay:70,easing:'ease-in-out'});
         if(seen.bang&&seen.bbang){const fb=r.querySelector('#fb');if(!fb.textContent){later(()=>{fb.innerHTML=`${esc(t().puffDone)}<br><span class="tip">${esc(t().puffTip)}</span>`;r.querySelector('[data-next]').disabled=false},RM?0:700)}}})}}},
     listen2(){return quiz('listen2',t().hear,[['bang','방'],['bbang','빵']],2)},
     teach2(){return help('teach2',{say:t().te2Say,img:['key','gotbread'],hi:230,note:a=>[[a?'빵':'방','#AE322A']],gl:[t().room,t().bread],fix:t().fix2,snd:'bbang',want:t().want2,ps:[['n','ㄴ'],['b','ㅂ']],ok:'b',right:t().te2Right,wrong:t().te2Wrong})},
-    sign2(){const s=SIGN.day2;return{bar:'k',hi:'k',html:`<div class="scr scene"><div class="stage s2"><img class="base" src="${IMG.day2}" alt=""><img class="ov" id="dP" src="${IMG.dimPP}" alt="" style="${box(s.dimPP)}"><img class="ov" id="dN" src="${IMG.dimNG}" alt="" style="${box(s.dimNG)}"><img class="ov lt" id="lt" src="${IMG.litBread}" alt="" style="${box(s.litBread)}">
-      <img class="ov glow" id="gl" src="${IMG.glowPpang}" alt="" style="${box(s.glowPpang)}"><button class="hit" aria-label="빵" style="${box(s.word)}"></button></div><button class="x f" data-x aria-label="Close">${XI}</button>
-      ${readSheet(t().sgAsk[1],t().sg2Body)}</div>`,
-      // 어제 배운 ㅏ는 처음부터 켜져 있고, 스스로 읽어 맞히면 오늘 만난 ㅃ과 ㅇ이 차례로 켜지며 낱말이 된다
-      mount(r){const q=id=>r.querySelector(id),n=RM?0:1;let open=false;q('.hit').onclick=()=>{if(open)play('bbang')};
-        readSign(r,{ps:[['bang','방'],['bbang','빵']],ok:'bbang',say:t().sg2Say,right(){open=true;q('#dP').style.opacity=0;later(()=>{q('#dN').style.opacity=0},450*n);
-          later(()=>{q('#gl').style.opacity=.4;light(r);play('bbang');later(()=>play('achieve'),650)},900*n)}})}}},
-    end2(){return dayEnd('dayend2',[['방','bang','ㅂ<i>+</i>ㅏ<i>+</i>ㅇ'],['빵','bbang','ㅃ<i>+</i>ㅏ<i>+</i>ㅇ']])}
+    // 어제 배운 ㅏ는 처음부터 켜져 있고, 스스로 읽어 맞히면 오늘 만난 ㅃ과 ㅇ이 차례로 켜지며 낱말이 된다
+    sign2(){return signDay('day2',{off:['dimPP','dimNG'],on:'litBread',glow:'glowPpang',word:'빵',snd:'bbang',ps:[['bang','방'],['bbang','빵']],say:t().sg2Say,body:t().sg2Body})},
+    end2(){return dayEnd('dayend2',[['방','bang','ㅂ<i>+</i>ㅏ<i>+</i>ㅇ'],['빵','bbang','ㅃ<i>+</i>ㅏ<i>+</i>ㅇ']])},
+
+    /* ── 셋째 날 꽃집 ── */
+    warm3(){return quiz('warm3',t().warmLbl,[['bang','방'],['bbang','빵']],1)},
+    // 서 있던 ㅏ를 누르면 그 자리 바닥에 누워 ㅗ가 된다. 한 번만 작게 눕고, 움직임을 줄인 기기에서는 바로 바뀐다
+    meetO(){return{bar:'k',hi:'k',html:`<div class="scr">${top('meetO')}<div class="lesson"><div class="lbl">${esc(t().newLetter)}</div><p class="say" id="os">${esc(t().oAsk)}</p>
+      <div class="glyphbox" id="gO" style="width:280px;height:280px;margin-top:22px;cursor:pointer"></div>
+      <div id="ob" style="visibility:hidden"><div class="center" style="gap:14px">${spk('ㅏ','a')}${spk('ㅗ','o')}</div><p class="body bal" style="margin-top:24px">${esc(t().oBody)}</p></div></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
+      mount(r){const q=id=>r.querySelector(id),bx=q('#gO'),Z=280,PX=220,A=felted(glyph('ㅏ',PX,'#2a1f19',Z),.5),O=felted(glyph('ㅗ',PX,'#AE322A',Z)),a=ink(glyph('ㅏ',PX,'#000',Z)).box,o=ink(glyph('ㅗ',PX,'#000',Z)).box,c=Z/2;
+        // ㅗ의 긴 획을 ㅏ가 서 있던 바닥에 맞추고, 눕힌 ㅏ의 긴 획이 바로 그 자리에 오게 자리와 길이를 맞춘다
+        const gy=a[3]-o[3],k=(o[2]-o[0])/(a[3]-a[1]),rx=((a[1]+a[3])/2-c)*k,ry=(c-a[0])*k,dx=(o[0]+o[2])/2-c-rx,dy=a[3]-c-ry,lay=`translate(${dx.toFixed(1)}px,${dy.toFixed(1)}px) rotate(-90deg) scale(${k.toFixed(3)})`;
+        O.style.top=gy+'px';O.style.opacity=0;bx.append(A,O);q('#os').style.minHeight=q('#os').offsetHeight+'px';let done=false;
+        const show=()=>{A.style.opacity=0;O.style.opacity=1;play('o');q('#os').textContent=t().oSay;q('#ob').style.visibility='';q('[data-next]').disabled=false};
+        bx.onclick=()=>{if(done){play('o');return}done=true;el.querySelectorAll('.hint').forEach(n=>n.remove());if(RM){show();return}
+          A.animate([{transform:'none'},{transform:lay}],{duration:480,easing:'cubic-bezier(.45,0,.3,1)',fill:'forwards'});
+          later(()=>{if(!A.isConnected)return;O.style.transition=A.style.transition='opacity .18s';show()},470)};
+        if(!st.shown.layO){st.shown.layO=1;const x=24+bx.offsetLeft+(a[0]+a[2])/2,y=104+bx.offsetTop+(a[1]+a[3])/2;later(()=>{if(bx.isConnected&&!done)hint([[x+44,y+90],[x+44,y+90],[x,y],[x,y]],1500)},900)}}}},
+    meetCh(){return meet('meetCh',{say:t().chSay,body:t().chBody,ch:'꽃',lab:'ㅊ',under:true,snd:'at',img:'hung',h:148,word:'꽃',wsnd:'kkot'})},
+    // 공을 만들면 공이 나오고, 그 자리에서 ㄱ을 하나 더 붙이고 받침을 바꾸면 꽃이 핀다. 조각 차례는 ㅗ, ㄱ, 받침(꽃은 ㅗ, ㄱ, ㄱ, ㅊ)
+    // 둘째 ㄱ을 놓을 때는 ㄱ과 ㄲ의 소리를 이어 들려준다(붙이기 앞뒤의 소리를 견주고 싶다는 말, 셋째 날 따라가기, 12-05)
+    build3(){return make('build3',{pic:'planter',bloom:true,steps:[{ch:'공',move:[0],known:[1,2],snd:'gong',say:t().gongSay,done:t().gongGloss,note:t().gongNote,thing:'ball'},
+      {ch:'꽃',move:[2,3],known:[],from:{0:0,1:1},ms:[['g','kk'],'at'],snd:'kkot',say:t().kkotSay,done:t().kkotGloss,note:t().kkotNote}]})},
+    teach3(){return help('teach3',{lbl:t().teach3,wrote:t().wrote3,say:t().te3Say,img:['gotball','gotflower'],hi:230,note:(n,g)=>[[!n?'공':n>1?'꽃':g.has('g')?'꽁':'곷','#AE322A']],gl:[t().ball,t().flower],fix:t().fix3,snd:'kkot',want:t().want3,ps:[['ch','ㅊ'],['n','ㄴ'],['g','ㄱ']],ok:['g','ch'],right:t().te3Right,wrong:t().te3Wrong})},
+    sign3(){return signDay('day3',{off:['dimKK','dimO','dimCH'],on:'litFlower',glow:'glowKkot',word:'꽃',snd:'kkot',ps:[['gong','공'],['kkot','꽃']],say:t().sg3Say,body:t().sg3Body})},
+    end3(){return dayEnd('dayend3',[['공','gong','ㄱ<i>+</i>ㅗ<i>+</i>ㅇ'],['꽃','kkot','ㄲ<i>+</i>ㅗ<i>+</i>ㅊ']])}
   };
 
   // 글자 만나기: 펠트 글자 옆에 닮은 물건을 놓고, 저마다 바로 아래에서 소리를 듣는다
@@ -650,7 +728,7 @@ function Phone(fig){
         // 잉크 크기를 물건과 비슷하게 맞추고 잉크 가운데를 칸 가운데에 놓는다
         let px=196;if(!o.under){const b=ink(glyph(o.ch,px,'#000',Z)).box;px*=Math.min(148/(b[2]-b[0]),176/(b[3]-b[1]))}
         const all=ink(glyph(o.ch,o.under?178:px,'#000',Z)).box,put=c=>{c.style.left=(84-(all[0]+all[2])/2)+'px';c.style.top=(128-(all[1]+all[3])/2)+'px';bx.appendChild(c)};
-        if(o.under){const n=chs.length-1;chunks(o.ch,178,'#DCDCD9',Z).forEach((p,i)=>{if(i<n)put(p.c)});put(felted(chs[n].c))}
+        if(o.under){const n=chs.length-1;chunks(o.ch,178,'#CBC8C1',Z).forEach((p,i)=>{if(i<n)put(p.c)});put(felted(chs[n].c))}
         else put(felted(glyph(o.ch,px,'#AE322A',Z)));
         play(o.snd);bx.onclick=()=>play(o.snd)}}}
 
@@ -687,14 +765,22 @@ function Phone(fig){
     readSign(r,{ps:[['ga','가'],['na','나']],ok:'ga',say:t().sgSay,right(){open=true;calm();A.style.opacity=0;G.style.opacity=.55;light(r);play('ga');later(()=>play('achieve'),650)}})}
   const light=r=>{const e=r.querySelector('#lt');e.style.opacity=1;if(!RM)e.animate([{transform:'scale(1)'},{transform:'scale(1.07)'},{transform:'scale(1)'}],{duration:420,easing:'ease-out'})};
 
+  /* 간판 하나를 통째로 읽는 장면(둘째 날부터): 아직 못 읽는 조각은 꺼 두고, 맞히면 차례로 켜지며 낱말이 된다 */
+  function signDay(pic,o){const s=SIGN[pic];return{bar:'k',hi:'k',html:`<div class="scr scene"><div class="stage s2"><img class="base" src="${IMG[pic]}" alt="">${o.off.map(k=>`<img class="ov" data-off src="${IMG[k]}" alt="" style="${box(s[k])}">`).join('')}<img class="ov lt" id="lt" src="${IMG[o.on]}" alt="" style="${box(s[o.on])}">
+      <img class="ov glow" id="gl" src="${IMG[o.glow]}" alt="" style="${box(s[o.glow])}"><button class="hit" aria-label="${o.word}" style="${box(s.word)}"></button></div><button class="x f" data-x aria-label="Close">${XI}</button>
+      ${readSheet(t().sgAsk[1],o.body)}</div>`,
+      mount(r){const n=RM?0:1,off=[...r.querySelectorAll('[data-off]')],gap=off.length>2?300:450;let open=false;r.querySelector('.hit').onclick=()=>{if(open)play(o.snd)};
+        readSign(r,{ps:o.ps,ok:o.snd,say:o.say,right(){open=true;off.forEach((e,i)=>later(()=>{e.style.opacity=0},gap*i*n));
+          later(()=>{r.querySelector('#gl').style.opacity=.4;light(r);play(o.snd);later(()=>play('achieve'),650)},gap*off.length*n)}})}}}
+
   /* 간판 스스로 읽기: 소리 둘을 들어 보고 이 간판의 소리를 고르면 불이 켜진다
      (간판이 저절로 켜지며 읽어 주면 스스로 읽었다는 느낌이 없었다. 이은 판 따라가기와 미학 맹검, 12-04) */
   const readSheet=(ask,body)=>`<div class="sheet"><p class="say" id="ss">${esc(ask)}</p><div class="pick"><div class="two" id="ears"></div><p class="body" id="sb">${esc(body)}</p></div>
-      <button class="cta k" data-next disabled>${esc(t().earOk)}</button></div>`;
+      <p class="how" id="how">${esc(t().earHow)}</p><button class="cta k" data-next disabled>${esc(t().earOk)}</button></div>`;
   function readSign(r,o){const q=id=>r.querySelector(id),ks=Math.random()<.5?o.ps:[...o.ps].reverse(),ears=q('#ears'),nx=q('[data-next]');let sel=null,ok=false;
     ears.innerHTML=ks.map((k,i)=>`<button class="ear" data-k="${k[0]}">${SPK}<span>${esc(t().ear(i+1))}</span></button>`).join('');
     const bs=[...ears.children],mark=b=>bs.forEach(x=>x.classList.toggle('on',x===b));
-    bs.forEach(b=>b.onclick=()=>{if(ok)return;sel=b.dataset.k;mark(b);play(sel);q('#ss').textContent=o.ask;nx.disabled=false});o.ask=q('#ss').textContent;
+    bs.forEach(b=>b.onclick=()=>{if(ok)return;sel=b.dataset.k;mark(b);play(sel);q('#ss').textContent=o.ask;q('#how').style.opacity=0;nx.disabled=false});o.ask=q('#ss').textContent;
     nx.onclick=()=>{if(nx.disabled)return;if(ok){go(nextOf(st.at));return}
       if(sel!==o.ok){q('#ss').textContent=t().earNo(o.ps.find(k=>k[0]===sel)[1]);sel=null;mark(null);nx.disabled=true;return}
       ok=true;nx.disabled=true;ears.classList.add('off');o.right();
@@ -703,34 +789,41 @@ function Phone(fig){
   /* 글자 만들기: 가게 장면 안의 빈 판에 자모를 맞춰 붙인다. 첫날은 가방 가게의 천 가방, 둘째 날은 빵집의 글자판.
      (흰 바탕의 회색 빈칸은 기성 퀴즈 판처럼 보였다. 이은 판 미학 맹검, 12-04)
      놓을 자리와 조각은 완성된 글자에서 그대로 오린 같은 모양이다(3판 맹검: 따로 선 곧은 ㄱ과 가 속의 기운 ㄱ이 어긋나 보였다, 12-04) */
-  function make(at,o){const W=358,H=477,X=SIGN.play[o.pic];return{bar:'k',hi:'k',html:`<div class="scr">${top(at)}<div class="lesson"><div class="lbl">${esc(t().build)}</div><p class="say" id="bs"></p>${o.body?`<p class="body bal" id="nb" style="margin-top:6px">${esc(o.body)}</p>`:''}
-      <div class="play" id="play"><img class="bg" src="${IMG[o.pic]}" alt="">${o.obj?`<img class="ob" id="lap" src="${IMG[o.obj]}" alt="" style="width:106px;left:210px;top:${(X.table/100*H+19).toFixed(0)}px">`:''}
-      <div class="tbl" style="top:${X.table}%"><div class="eq" id="eq"></div><p class="fb jg" id="jg"></p></div></div></div>
+  function make(at,o){const W=358,H=477,X=SIGN.play[o.pic],cut=Math.round((1-X.table/100)*H-30);return{bar:'k',hi:'k',html:`<div class="scr">${top(at)}<div class="lesson"><div class="lbl">${esc(t().build)}</div><p class="say" id="bs"></p>${o.body?`<p class="body bal" id="nb" style="margin-top:6px">${esc(o.body)}</p>`:''}
+      <div class="play" id="play" style="--cut:${cut}px"><img class="bg" src="${IMG[o.pic]}" alt="">${o.bloom?X.bloom.map((b,i)=>`<img class="bl" src="${IMG['bloom'+(i+1)]}" alt="" style="${box(b)}">`).join(''):''}${o.obj?`<img class="ob" id="lap" src="${IMG[o.obj]}" alt="" style="width:106px;left:210px;top:${(X.table/100*H+19).toFixed(0)}px">`:''}</div>
+      <div class="res" id="res"></div></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
-      mount(r){const q=id=>r.querySelector(id),pl=q('#play'),bs=q('#bs'),eq=q('#eq'),jg=q('#jg'),Z=240,px=174,pad=12,cx=(X.panel.l+X.panel.w/2)/100*W,cy=(X.panel.t+X.panel.h/2)/100*H,ty=(X.table/100*H+H)/2;
+      mount(r){const q=id=>r.querySelector(id),pl=q('#play'),bs=q('#bs'),res=q('#res'),Z=240,px=174,pad=12,cx=(X.panel.l+X.panel.w/2)/100*W,cy=(X.panel.t+X.panel.h/2)/100*H,ty=(X.table/100*H+H)/2;
         // 문장이 바뀌어도 그림 자리가 움직이지 않게 가장 긴 문장의 높이를 잡아 둔다
         let mh=0;o.steps.forEach(s=>[s.say,s.done].forEach(x=>{bs.textContent=x;mh=Math.max(mh,bs.offsetHeight)}));bs.style.minHeight=mh+'px';
-        const ls=q('.lesson'),ox=ls.offsetLeft+pl.offsetLeft,oy=ls.offsetTop+pl.offsetTop;let old=null;
-        const run=n=>{const s=o.steps[n],cut=c=>chunks(s.ch,px,c,Z),P=cut('#AE322A'),K=cut('#2a1f19'),lo=cut('#9e6738'),hi=cut('#c8945e');
+        const ls=q('.lesson'),ox=ls.offsetLeft+pl.offsetLeft,oy=ls.offsetTop+pl.offsetTop;let old=null,thing=null;
+        const run=n=>{const s=o.steps[n],chs=c=>chunks(s.ch,px,c,Z),P=chs('#AE322A'),K=chs('#2a1f19'),lo=chs('#9e6738'),hi=chs('#c8945e');
           const B=[0,1].map(i=>Math.min(...P.map(p=>p.box[i]))).concat([2,3].map(i=>Math.max(...P.map(p=>p.box[i])))),L=Math.round(cx-(B[0]+B[2])/2),U=Math.round(cy-(B[1]+B[3])/2);
           const blk=document.createElement('div');blk.className='blk';Object.assign(blk.style,{left:L+'px',top:U+'px',width:Z+'px',height:Z+'px'});pl.appendChild(blk);
-          const boxes=P.map(p=>[p.box[0]+L,p.box[1]+U,p.box[2]+L,p.box[3]+U]),mine=[blk];bs.textContent=s.say;eq.classList.remove('on');jg.style.opacity=0;
+          const boxes=P.map(p=>[p.box[0]+L,p.box[1]+U,p.box[2]+L,p.box[3]+U]),mine=[blk],cv=[];bs.textContent=s.say;
+          if(thing){const g=thing;thing=null;g.style.opacity=0;later(()=>g.remove(),280)}
           // 놓여 있던 조각은 새 글자의 제자리로 옮겨 앉는다(ㅂ 곁에 하나가 더 설 자리가 나면서 스스로 날씬해진다)
-          P.forEach((p,i)=>{if(s.move.includes(i))return;const c=felted(s.known.includes(i)?K[i].c:p.c);blk.appendChild(c);
+          P.forEach((p,i)=>{if(s.move.includes(i))return;const c=felted(s.known.includes(i)?K[i].c:p.c);cv[i]=c;blk.appendChild(c);
             if(!old||RM)return;const a=old.boxes[s.from[i]],kx=(a[2]-a[0])/(p.box[2]-p.box[0]),ky=(a[3]-a[1])/(p.box[3]-p.box[1]);c.style.transformOrigin='0 0';
             c.animate([{transform:`translate(${a[0]-L-kx*p.box[0]}px,${a[1]-U-ky*p.box[1]}px) scale(${kx},${ky})`},{transform:'translate(0,0) scale(1,1)'}],{duration:460,easing:'cubic-bezier(.3,1,.4,1)'})});
-          if(old)old.mine.forEach(e=>e.remove());
-          const wd=s.move.map(i=>P[i].box[2]-P[i].box[0]),gap=40;let x=(o.obj?124:W/2)-(wd.reduce((a,b)=>a+b,0)+gap*(wd.length-1))/2,left=s.move.length;
+          // 새 글자에 없는 옛 조각은 자리에서 옅어지며 사라진다(공의 ㅇ)
+          if(old){const keep=Object.values(s.from);old.cv.forEach((c,i)=>{if(keep.includes(i)||RM)return;const g=document.createElement('div');g.className='blk';g.style.left=old.blk.style.left;g.style.top=old.blk.style.top;g.appendChild(c);pl.appendChild(g);g.animate([{opacity:1},{opacity:0}],{duration:300,fill:'forwards'}).onfinish=()=>g.remove()});old.mine.forEach(e=>e.remove())}
+          const wd=s.move.map(i=>P[i].box[2]-P[i].box[0]),gap=40,end=!o.steps[n+1];let x=(o.obj?124:W/2)-(wd.reduce((a,b)=>a+b,0)+gap*(wd.length-1))/2,left=s.move.length;
           const fin=()=>{if(!RM)mine.forEach(e=>e.animate([{transform:'scale(1)'},{transform:'scale(1.035)'},{transform:'scale(1)'}],{duration:260}));
-            play(s.snd);bs.textContent=s.done;eq.innerHTML=`${s.eq}<span class="r">${s.r}</span>`;eq.onclick=()=>play(s.snd);eq.classList.add('on');if(s.note){jg.textContent=s.note;jg.style.opacity=1}
-            const lap=q('#lap');if(lap)lap.style.opacity=0;
-            if(o.steps[n+1])later(()=>{if(pl.isConnected){old={boxes,mine};run(n+1)}},2300);else q('[data-next]').disabled=false};
+            play(s.snd);bs.textContent=s.done;const lap=q('#lap');if(lap)lap.style.opacity=0;
+            const tell=()=>{res.innerHTML=eqRow(s.ch,true,true)+(s.note?`<p class="body">${esc(s.note)}</p>`:'');eqDraw(res);res.classList.add('on')};
+            if(n&&!RM){res.classList.remove('on');later(tell,240)}else tell();
+            // 만든 낱말의 물건이 빈 탁자에 놓인다(공)
+            if(s.thing){thing=document.createElement('img');thing.className='ob';thing.alt='';thing.src=IMG[s.thing];thing.style.cssText=`width:100px;left:${(W-100)/2}px;top:${(ty-54).toFixed(0)}px`;pl.appendChild(thing);
+              if(!RM)thing.animate([{transform:'translateY(-30px)',opacity:0},{transform:'translateY(0)',opacity:1,offset:.55},{transform:'scale(1.05,.95)',offset:.72},{transform:'none'}],{duration:460,easing:'ease-out'})}
+            if(end){pl.classList.add('fin');pl.querySelectorAll('.bl').forEach((e,i)=>later(()=>e.classList.add('on'),RM?0:350+i*320));q('[data-next]').disabled=false}
+            else later(()=>{if(pl.isConnected){old={boxes,mine,cv,blk};run(n+1)}},2900)};
           s.move.forEach((i,k)=>{const[x0,y0,x1,y1]=P[i].box,w=x1-x0+pad*2,h=y1-y0+pad*2,slot=dent(lo[i].c,hi[i].c),J=felted(P[i].c),pc=document.createElement('div');slot.className='slot';blk.insertBefore(slot,blk.querySelector('canvas:not(.slot)'));
             pc.className='pc';Object.assign(pc.style,{width:w+'px',height:h+'px'});J.style.left=(pad-x0)+'px';J.style.top=(pad-y0)+'px';pc.appendChild(J);pl.appendChild(pc);mine.push(pc);
             const home=[x-pad,ty-h/2],tgt=[L+x0-pad,U+y0-pad],ip=inkPoint(J),tip=[ip[0]-x0+pad,ip[1]-y0+pad];x+=wd[k]+gap;pc.style.transformOrigin=`${cx-tgt[0]}px ${cy-tgt[1]}px`;
             const put=(p,anim)=>{pc.classList.toggle('go',!!anim&&!RM);pc.style.left=p[0]+'px';pc.style.top=p[1]+'px'};put(home,false);if(n&&!RM)pc.animate([{opacity:0},{opacity:1}],{duration:260,delay:260,fill:'backwards'});
             let on=false,drag=null;
-            const lock=()=>{if(on)return;on=true;el.querySelectorAll('.hint').forEach(e=>e.remove());put(tgt,true);pc.classList.add('in');left--;if(left)play(s.ms[k]);
+            const lock=()=>{if(on)return;on=true;el.querySelectorAll('.hint').forEach(e=>e.remove());put(tgt,true);pc.classList.add('in');left--;if(left)[].concat(s.ms[k]).forEach((m,j)=>later(()=>{if(left)play(m)},j*620));
               later(()=>{slot.style.opacity=0;if(!left&&pl.isConnected)fin()},RM?0:290)};
             pc.onpointerdown=e=>{if(on)return;pc.setPointerCapture(e.pointerId);const[a,b]=local(e);drag={x:a,y:b,l:parseFloat(pc.style.left),t:parseFloat(pc.style.top),moved:false};pc.classList.remove('go');pc.style.cursor='grabbing'};
             pc.onpointermove=e=>{if(!drag)return;const[a,b]=local(e),dx=a-drag.x,dy=b-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;pc.style.left=(drag.l+dx)+'px';pc.style.top=(drag.t+dy)+'px'};
@@ -759,10 +852,11 @@ function Phone(fig){
 
   // 듣고 고르기: 두 글자 가운데 들린 것을 n번 고른다
   function quiz(at,label,pair,n){return{bar:'k',hi:'k',html:`<div class="scr">${top(at)}<div class="lesson"><div class="lbl" style="justify-content:space-between"><span>${esc(label)}</span><span class="mono" id="rd">${n>1?'1/'+n:''}</span></div>
-      <p class="say">${esc(t().liSay)}</p><div class="center" style="margin-top:44px"><button class="pillbtn" id="pl" style="height:56px;border-radius:28px;padding:0 24px 0 18px;font-size:16px">${SPK}<span>${esc(t().again)}</span></button></div>
-      <div class="row2" style="margin-top:44px">${pair.map(p=>`<button class="ans" data-a="${p[0]}">${p[1]}</button>`).join('')}</div><p class="fb" id="fb"></p></div>
+      <p class="say">${esc(t().liSay)}</p><div class="center" style="margin-top:92px"><button class="pillbtn" id="pl" style="height:56px;border-radius:28px;padding:0 24px 0 18px;font-size:16px">${SPK}<span>${esc(t().again)}</span></button></div>
+      <div class="row2" style="margin-top:44px">${pair.map(p=>`<button class="ans" data-a="${p[0]}" data-c="${p[1]}" aria-label="${p[1]}"></button>`).join('')}</div><p class="fb" id="fb"></p></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
       mount(r){const ch=Object.fromEntries(pair),ks=pair.map(p=>p[0]);if(Math.random()<.5)ks.reverse();const order=ks.slice(0,n);let i=0,busy=false;const fb=r.querySelector('#fb');
+        r.querySelectorAll('.ans').forEach(b=>b.appendChild(n>1?felted(glyph(b.dataset.c,92,'#AE322A',160)):felted(glyph(b.dataset.c,92,'#2a1f19',160),.5)));
         const ask=()=>{fb.textContent='';fb.className='fb';if(n>1)r.querySelector('#rd').textContent=`${i+1}/${n}`;r.querySelectorAll('.ans').forEach(b=>b.className='ans');later(()=>play(order[i]),250)};
         r.querySelector('#pl').onclick=()=>play(order[Math.min(i,n-1)]);
         r.querySelectorAll('.ans').forEach(b=>b.onclick=()=>{if(busy||i>=n)return;const a=b.dataset.a;
@@ -772,25 +866,33 @@ function Phone(fig){
         ask()}}}
 
   // 몽글 도와주기: 잘못 온 물건을 메모의 글자 하나로 바로잡는다
-  function help(at,o){return{bar:'k',hi:'k',html:`<div class="scr">${top(at)}<div class="lesson"><div class="lbl">${esc(t().teach)}</div><p class="say" id="tsay">${esc(o.say)}</p>
+  function help(at,o){return{bar:'k',hi:'k',html:`<div class="scr">${top(at)}<div class="lesson"><div class="lbl">${esc(o.lbl||t().teach)}</div><p class="say" id="tsay">${esc(o.say)}</p>
       <div class="scenepic"${o.hi?` style="height:${o.hi}px"`:''}><img src="${IMG[o.img[0]]}" alt="" id="mp"><img src="${IMG[o.img[1]]}" alt="" id="mh" style="opacity:0"></div>
-      <div class="noterow"><div class="lbl">${esc(t().wrote)}</div><div class="note"><div class="glyphbox" id="gw" style="width:${o.note(0).length*54+4}px;height:66px"></div><span class="gloss" id="gloss">${esc(o.gl[0])}</span></div></div>
+      <div class="noterow"><div class="lbl">${esc(o.wrote||t().wrote)}</div><div class="note${o.wrote?' msg':''}"><div class="glyphbox" id="gw" style="width:${o.note(0).length*54+4}px;height:66px"></div><span class="gloss" id="gloss">${esc(o.gl[0])}</span></div></div>
       <div id="fixq"><div class="qrow"><p class="say q">${esc(o.fix)}</p><button class="qspk" data-snd="${o.snd}" aria-label="${esc(o.want)}">${SPK}</button></div>
-      <div class="row2 pieces">${o.ps.map(p=>`<button class="piece" data-p="${p[0]}" data-c="${p[1]}" aria-label="${p[1]}"></button>`).join('')}</div></div><p class="fb" id="fb"></p></div>
+      <div class="row2 pieces${o.ps.length>2?' three':''}">${o.ps.map(p=>`<button class="piece" data-p="${p[0]}" data-c="${p[1]}" aria-label="${p[1]}"></button>`).join('')}</div></div><p class="fb" id="fb"></p></div>
       <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
       mount(r){
         // 메모는 바꿀 글자만 코랄. 옆의 작은 뜻도 함께 바뀐다
-        const bx=r.querySelector('#gw'),w=o.note(0).length*54+4,note=a=>glyphs(o.note(a),52,w,66);let c=note(0);bx.appendChild(c);let ok=false;const fb=r.querySelector('#fb'),gl=r.querySelector('#gloss'),ps=r.querySelectorAll('.piece');
+        const bx=r.querySelector('#gw'),w=o.note(0).length*54+4,need=[].concat(o.ok),got=new Set(),note=()=>glyphs(o.note(got.size,got),52,w,66);let c=note();bx.appendChild(c);const fb=r.querySelector('#fb'),gl=r.querySelector('#gloss'),ps=r.querySelectorAll('.piece'),Z=ps.length>2?104:116;
         // 고를 조각은 글자 만들기의 조각과 같은 펠트 자모
-        ps.forEach(b=>b.appendChild(felted(glyph(b.dataset.c,86,'#AE322A',116))));
-        ps.forEach(b=>b.onclick=()=>{if(ok)return;
-          if(b.dataset.p===o.ok){ok=true;ps.forEach(x=>{x.classList.remove('no');if(x!==b)x.classList.add('off')});b.classList.add('ok');
-            const n=note(1);n.style.opacity=0;n.style.transition='opacity .35s';bx.appendChild(n);requestAnimationFrame(()=>{n.style.opacity=1;c.style.transition='opacity .35s';c.style.opacity=0});
-            gl.style.opacity=0;later(()=>{gl.textContent=o.gl[1];gl.style.opacity=1},300);
-            r.querySelector('#mh').style.opacity=1;r.querySelector('#mp').style.opacity=0;play(o.snd);later(()=>play('mii'),700);fb.className='fb';fb.textContent='';r.querySelector('#tsay').textContent=o.right;
-            // 답을 고른 뒤에는 물음을 거두고, 옆 단추가 바뀐 낱말을 들려주는 줄로 바꾼다(4판 맹검: 정답 뒤에도 굵은 물음이 남아 다시 골라야 할 것 같았다, 12-04)
-            const q=r.querySelector('.qrow .q');q.textContent=t().fixDone;q.classList.add('done');
-            r.querySelector('[data-next]').disabled=false}
+        ps.forEach(b=>b.appendChild(felted(glyph(b.dataset.c,Z*.74,'#AE322A',Z))));
+        // 고른 조각이 메모의 글자까지 날아가 붙는다(메모와 조각이 따로 노는 것 같았다, 셋째 날 미학 맹검, 12-05). 바뀌는 글자는 늘 첫 글자다
+        const fly=b=>{if(RM)return;const s=b.querySelector('canvas'),E=el.getBoundingClientRect(),k=E.width/390,f=s.getBoundingClientRect(),g=bx.getBoundingClientRect(),c=document.createElement('canvas');c.width=s.width;c.height=s.height;c.getContext('2d').drawImage(s,0,0);
+          Object.assign(c.style,{position:'absolute',zIndex:20,pointerEvents:'none',left:(f.left-E.left)/k+'px',top:(f.top-E.top)/k+'px',width:Z+'px',height:Z+'px'});el.appendChild(c);
+          const x=(g.left-f.left)/k+27-Z/2,y=(g.top-f.top)/k+33-Z/2;
+          c.animate([{transform:'none',opacity:1},{transform:`translate(${x}px,${y}px) scale(.46)`,opacity:.95,offset:.82},{transform:`translate(${x}px,${y}px) scale(.42)`,opacity:0}],{duration:430,easing:'cubic-bezier(.4,0,.25,1)'}).onfinish=()=>c.remove()};
+        ps.forEach(b=>b.onclick=()=>{if(got.size===need.length||got.has(b.dataset.p))return;
+          if(need.includes(b.dataset.p)){got.add(b.dataset.p);ps.forEach(x=>x.classList.remove('no'));b.classList.add('ok');fly(b);fb.className='fb';fb.textContent='';gl.style.opacity=0;
+            const all=got.size===need.length,now=note();if(all)ps.forEach(x=>{if(!need.includes(x.dataset.p))x.classList.add('off')});
+            later(()=>{if(!bx.isConnected)return;const was=c;c=now;now.style.opacity=0;now.style.transition='opacity .25s';bx.appendChild(now);requestAnimationFrame(()=>{now.style.opacity=1;was.style.transition='opacity .25s';was.style.opacity=0});
+              // 조각이 더 있어야 하는 날: 메모는 바로 바뀌지만 아직 낱말이 아니라 뜻은 비워 둔다
+              if(!all){r.querySelector('.qrow .q').textContent=t().oneMore;return}
+              later(()=>{gl.textContent=o.gl[1];gl.style.opacity=1},300);
+              r.querySelector('#mh').style.opacity=1;r.querySelector('#mp').style.opacity=0;play(o.snd);later(()=>play('mii'),700);r.querySelector('#tsay').textContent=o.right;
+              // 답을 고른 뒤에는 물음을 거두고, 옆 단추가 바뀐 낱말을 들려주는 줄로 바꾼다(4판 맹검: 정답 뒤에도 굵은 물음이 남아 다시 골라야 할 것 같았다, 12-04)
+              const q=r.querySelector('.qrow .q');q.textContent=t().fixDone;q.classList.add('done');
+              r.querySelector('[data-next]').disabled=false},RM?0:330)}
           else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');fb.className='fb no';fb.textContent=o.wrong;play('miyu')}})}}}
 
   function sheetHand(){
@@ -838,6 +940,6 @@ const start=()=>{
   document.getElementById('reset').onclick=()=>phones.forEach(p=>p.reset());
 };
 let started=false;const go1=()=>{if(started)return;started=true;start()};
-Promise.race([Promise.all([document.fonts.load('760 100px "SUIT Variable"','가나ㅏㄱㄴ방빵ㅂㅃㅇ'),feltReady]),new Promise(r=>setTimeout(r,1500))]).then(go1,go1);
+Promise.race([Promise.all([document.fonts.load('760 100px "SUIT Variable"','가나ㅏㄱㄴ방빵ㅂㅃㅇ공꽃ㅗㄲㅊ'),feltReady]),new Promise(r=>setTimeout(r,1500))]).then(go1,go1);
 }
 </script>

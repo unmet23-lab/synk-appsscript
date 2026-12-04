@@ -39,6 +39,15 @@ REF_BAGSHOP = REFS + " (3) the bag shop — this is the same shop as in our app'
 
 REF_THINGS = "Attached images in order: (1) a still from our short videos — match ONLY its needle-felt craft, wool textures and warm lighting quality; do not copy its place, objects or characters, (2) a sheet with the four objects to make — copy each object's silhouette, pose and colours exactly, but make the felt cleaner and the edges crisp; ignore any pale smudge or glow around them."
 
+# 셋째 날 장면의 참고 그림 설명(붙이는 차례가 곧 번호다). (3)은 길 그림에서 오린 꽃집이다.
+REF_FLOWER = REFS + " (3) the flower shop — this is the same shop on our app's map: copy its rose-pink felt roof, deep forest-green signboard colour, cream scalloped awning, three big tulips (rose, cream, yellow) in plain cream pots, and small wooden door with warm lit panes; ignore the writing on its sign."
+REF_FLOWERSIGN = REF_FLOWER + " (4) the exact letter for the sign — copy the shape, position and spacing of its four separate pieces, but make them out of thick cream felt. (5) another shop on the same street from the same app — match ONLY its camera height, distance, framing, sign size and morning light, so the two scenes feel like one street; do not copy its building, colours, bread or letter."
+REF_FLOWERBOX = REF_FLOWER + " (4) the same kind of scene in another shop of our app — match ONLY its camera and layout: the exact position and size of the big flat empty panel and of the empty counter in front of it; do not copy its board, bread or colours."
+REF_FLOWERBALL = REF_FLOWER + " (4) the felt ball — copy this ball exactly: wide plain panels in coral, cream and soft blue."
+REF_HUNG = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) a letter shape — the silhouette and proportions the object must follow. Never draw the letter itself."
+
+TAIL_KKOT = TAIL_PPANG.replace("빵 on the bakery sign", "꽃 on the flower shop sign").replace("no sesame seeds", "no tiny scattered blossoms")
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -147,14 +156,68 @@ There is NO mascot, no character and no face anywhere in this image.""", REF_THI
 LIGHT: dusk outside, one warm lamp inside, very cosy.
 SCENE: MONGLE sits on the mattress next to the bread tray, full and content, its eyes softly closed in two gentle curved lines (a quiet smile).
 LAYOUT: Mongle, the bread and the key all sit in the middle of the image, between 24% and 74% of its height. Keep the TOP 20% calm (plain ceiling, soft out of focus) and the BOTTOM 24% calm (plain wooden floor, soft) — words and buttons will sit there.""", REF_KEY),
+
+    # ── 셋째 날, 꽃집(유호님 12-04 「응, 이어서 만들어줘」). 꽃을 달랬는데 꽃다발처럼 포장한 공이 나온다 ──
+    # 오늘의 장면(3일째) — 간판 「꽃」. ㄱ 둘, ㅗ, ㅊ이 따로 떨어진 펠트 조각이어야 차례로 켤 수 있다.
+    "day3": (PORTRAIT, TAIL_KKOT, """PLACE: the little flower shop in the flower shop reference image, seen straight from the street in front of it: rose-pink felt roof, cream scalloped awning, a wide warm window, a small wooden door with a warm lit pane on the right, round green bushes beside it. In front of the window stand three big felt tulips in plain cream pots: rose, cream and yellow, each with smooth plain petals and two long leaves.
+LIGHT: soft morning sun, pale blue sky, long gentle shadows, the shop window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly ONE large Korean Hangul syllable made of thick cream felt: 꽃 (the Korean word for 'flower'). Copy it exactly from the letter reference image: two separate ㄱ side by side on top, below them the vowel ㅗ (one long flat bar with one short upright stroke standing on its middle), and ㅊ at the bottom. They are four separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep forest-green felt.
+SCENE: MONGLE stands on the pavement in front of the flower shop, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_FLOWERSIGN),
+
+    # 글자 만들기(3일째) — 꽃집의 화분 상자. 꽃을 다 만들면 봉오리가 피어난다(planter2.txt로 봉오리만 피운다).
+    "planter": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little flower shop. On the counter stands one long flower box made of warm oatmeal-cream felt, its flat front facing the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The front is one wide flat rectangle, wider than it is tall, with softly rounded corners and one thin deep forest-green felt edge around it. The front is completely EMPTY — plain even felt with no letters, patches, buttons, stitches or marks. Three felt tulips grow out of the top of the box on short thick green stems with long plain leaves: two on the left half of the box, one near the right end. All three are still tightly CLOSED buds: slim, smooth, green pointed buds that show only a hint of colour at the very tip. Behind the box, the warm shop window, softly out of focus.
+LIGHT: soft warm morning light from the left, even across the whole front of the box.
+SCENE: MONGLE peeks over the top edge of the box from behind it, right of the centre, between the buds: only the upper half of its dome and its two round eyes show, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is on or around the box.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with the buds and Mongle's head; the flat front of the box fills from 28% to 72% of the height and about 86% of the width; the bottom 28% is the plain wooden counter top in front of the box, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_FLOWERBOX),
+
+    # 몽글 도와주기(3일째) — 꽃을 달랬는데 공이 꽃다발처럼 포장되어 나왔다.
+    "gotball": (SQUARE, TAIL_NO_TEXT, """PLACE: at the open front counter of the same little flower shop: a wide plain wooden ledge in front, two or three big felt tulips and the warm shop window softly out of focus behind.
+LIGHT: soft warm morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the ledge with its whole dome leaning back in surprise, eyes round. On the ledge right next to Mongle, to the right, stands one bouquet just wrapped by the florist: a cone of plain cream felt wrapping paper, tied around its waist with one rose-pink wool ribbon, standing upright by itself, almost as tall as Mongle. But there is not a single flower in it: out of the top of the wrapping, exactly where the flowers should be, sits one big round felt ball (copy the ball in the ball reference image). It must read at once as a ball wrapped up like a bouquet of flowers. Mongle stares at the ball, baffled, as if it had asked for something else. No other objects on the ledge.
+LAYOUT: Mongle and the bouquet both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_FLOWERBALL),
+
+    # 글자를 닮은 물건(3일째) — 받침 ㅊ은 말리려고 거꾸로 매단 꽃 두 송이. 물건 이름(꽃)도 ㅊ으로 끝난다.
+    "hung": (SQUARE, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 72% of the image, seen straight from the front: two felt tulips hung upside down to dry from one short wooden stick, the way flower shops do. From top to bottom: one short thick upright wooden peg in the middle; directly below it, attached to it, one thick straight horizontal wooden stick; from the middle of that stick two thick green felt stems hang down and spread apart, one to the lower left and one to the lower right, in two smooth symmetrical curves like an upside-down V; each stem ends in one smooth closed tulip pointing down and outwards — rose on the left, yellow on the right. No leaves, no string, no ribbon.
+SILHOUETTE: the whole object must follow the letter shape in the second reference image: one short upright stroke on top, one horizontal bar under it, and two legs spreading out below. Keep it simple and chunky so the shape reads at a glance.
+LIGHT: soft, even light from the upper left. No shadow on the background.
+There is NO mascot, no character and no face anywhere in this image.""", REF_HUNG),
+}
+
+
+# 있는 그림에서 한 가지만 바꿔 그리는 지시문(첫 참고 그림이 고칠 장면이다). 나머지는 화면에서 그대로 겹쳐 바뀐다.
+EDIT = """Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+"""
+EDIT_TAIL = """
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.
+"""
+EDITS = {
+    # 화분 상자의 봉오리가 피어난 모습
+    "planter2": """Image 1 is the finished picture to edit. Image 2 shows how the open tulips of this shop look.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, flower box, empty front, green edge, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the three closed green buds have just opened into three big, round, full tulips with smooth plain petals: from left to right rose, cream and yellow. They grow from the same stems in the same places, and the leaves stay the same. The flowers do not cover any part of the mascot's face and do not hang over the front of the box.""",
+    # 포장 속 공이 진짜 꽃으로
+    "gotflower": """Image 1 is the finished picture to edit. Image 2 shows how the tulips of this shop look.
+
+Keep Image 1 exactly as it is — the same square frame, camera, ledge, shop, background and light, the same cream wrapping with its rose-pink ribbon in the same place — and change TWO things only: (1) the ball is gone, and the wrapping now holds a full bunch of five smooth felt tulips in rose, cream and yellow with a few plain green leaves; (2) the mascot is caught in a small happy hop just above the ledge: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the ledge under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(3일째): 같은 방에 꽃과 공이 늘었다
+    "dayend3": """Image 1 is the finished picture to edit. Image 2 shows the felt ball, Image 3 shows how the tulips look.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the same sleeping mascot with its closed eyes, the same colours and evening light — and change TWO things only: (1) the loaf of bread is gone; on the same small wooden tray there now stands one plain round cream felt vase with three smooth felt tulips: rose, cream and yellow; (2) the round felt ball from Image 2 rests on the wooden floor just in front of the mattress, between the mattress and the tray, about a third as tall as the mascot.""",
 }
 
 
 def main():
     for name, (shape, tail, body, *refs) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name != "things" else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
+    for name, body in EDITS.items():
+        (HERE / f"{name}.txt").write_text(EDIT + body + EDIT_TAIL, encoding="utf-8")
+        print(name, len(body))
 
 
 if __name__ == "__main__":

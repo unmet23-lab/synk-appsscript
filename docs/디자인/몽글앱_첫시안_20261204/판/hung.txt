@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one still for a Korean-learning phone app that lives in the same world as our short videos: a needle-felt miniature diorama photographed with a macro lens, square 1:1, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults who are about to move to Korea).
+
+PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 72% of the image, seen straight from the front: two felt tulips hung upside down to dry from one short wooden stick, the way flower shops do. From top to bottom: one short thick upright wooden peg in the middle; directly below it, attached to it, one thick straight horizontal wooden stick; from the middle of that stick two thick green felt stems hang down and spread apart, one to the lower left and one to the lower right, in two smooth symmetrical curves like an upside-down V; each stem ends in one smooth closed tulip pointing down and outwards — rose on the left, yellow on the right. No leaves, no string, no ribbon.
+SILHOUETTE: the whole object must follow the letter shape in the second reference image: one short upright stroke on top, one horizontal bar under it, and two legs spreading out below. Keep it simple and chunky so the shape reads at a glance.
+LIGHT: soft, even light from the upper left. No shadow on the background.
+There is NO mascot, no character and no face anywhere in this image.
+
+Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) a letter shape — the silhouette and proportions the object must follow. Never draw the letter itself.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, clocks with digits, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every sign, window, board and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.

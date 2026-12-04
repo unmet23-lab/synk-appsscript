@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows the felt ball, Image 3 shows how the tulips look.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the same sleeping mascot with its closed eyes, the same colours and evening light — and change TWO things only: (1) the loaf of bread is gone; on the same small wooden tray there now stands one plain round cream felt vase with three smooth felt tulips: rose, cream and yellow; (2) the round felt ball from Image 2 rests on the wooden floor just in front of the mattress, between the mattress and the tray, about a third as tall as the mascot.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.
