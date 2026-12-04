@@ -13,15 +13,15 @@ const password='fixture-company-password-2026';
 const ids={one:'11111111-1111-4111-8111-111111111111',two:'22222222-2222-4222-8222-222222222222'};
 const access={one:'synthetic-access-one-not-for-operation',two:'synthetic-access-two-not-for-operation'};
 async function fixture(t,{enabled=true,browser=false,verify,fetcher,webPushEnabled=false}={}){
-  const dir=await mkdtemp(join(tmpdir(),'synk-id-company-'));let stamp=Date.now(),rejected=false;const sent=[];
+  const dir=await mkdtemp(join(tmpdir(),'synk-id-company-'));let stamp=Date.now(),rejected=false,clockRead=null;const sent=[];
   const verifier=verify===false?null:verify|| (async value=>{if(rejected)throw Object.assign(Error('revoked'),{status:401});return {synkUserId:value===access.one?ids.one:ids.two,expiresAt:stamp+3600_000};});
-  const options={dataDir:dir,port:0,allowTestHost:true,schedule:false,synkIdentityConfig:enabled?{accountApiUrl:'https://identity.example.test/functions/v1/synk-account',publishableKey:'fixture-public',issuer:browser?'https://identity.example.test':null,clientId:browser?'messenger-browser':null}:null,synkIdentityVerifier:verifier,synkIdentityFetch:fetcher,synkIdentityNow:()=>stamp,messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})}};
+  const options={dataDir:dir,port:0,allowTestHost:true,schedule:false,synkIdentityConfig:enabled?{accountApiUrl:'https://identity.example.test/functions/v1/synk-account',publishableKey:'fixture-public',issuer:browser?'https://identity.example.test':null,clientId:browser?'messenger-browser':null}:null,synkIdentityVerifier:verifier,synkIdentityFetch:fetcher,synkIdentityNow:()=>{clockRead?.();return stamp;},messengerDriveStorage:{active:async()=>null,status:async()=>({provider:'local'})}};
   if(webPushEnabled)Object.assign(options,{webPushEnabled:true,origin:'https://workspace.example.test',clock:()=>new Date(stamp).toISOString(),webPushSend:async value=>{assert.equal(await value.authorize(),true);sent.push(value);return {statusCode:201};}});
   let app=createCompanyApp(options),address=await app.start();
   t.after(async()=>{await app.stop();assert.ok(resolve(dir).startsWith(resolve(tmpdir())+sep));await rm(dir,{recursive:true,force:true});});
   const staff=app.store.createUser({name:'회사 크루',email:'same@example.test',password,role:'member'});
   const admin=app.store.createUser({name:'회사 관리자',email:'admin@example.test',password,role:'admin'});
-  const fx={get app(){return app;},get base(){return `http://127.0.0.1:${address.port}`;},directory:dir,sent,staff,admin,advance:ms=>stamp+=ms,get now(){return stamp;},revoke:()=>{rejected=true;},async restart(changes={}){await app.stop();Object.assign(options,changes);app=createCompanyApp(options);address=await app.start();},client(){
+  const fx={get app(){return app;},get base(){return `http://127.0.0.1:${address.port}`;},directory:dir,sent,staff,admin,advance:ms=>stamp+=ms,get now(){return stamp;},nextIdentityCheck:()=>new Promise(resolve=>{clockRead=()=>{clockRead=null;setImmediate(resolve);};}),revoke:()=>{rejected=true;},async restart(changes={}){await app.stop();Object.assign(options,changes);app=createCompanyApp(options);address=await app.start();},client(){
     const jar=new Map();return {jar,csrf:'',async request(path,{body,token,origin=app.origin,csrf=this.csrf,method=body===undefined?'GET':'POST'}={}){
       const headers={Cookie:[...jar].map(([key,value])=>key+'='+value).join('; ')};
       if(method==='POST'){headers.Origin=origin;headers['Content-Type']='application/json';if(csrf)headers['X-CSRF-Token']=csrf;}
@@ -1024,7 +1024,9 @@ test('쉬기 전에 떠난 확인이 쉬기 시작한 뒤에 끝나도 쉬던 �
   await idleFor(f,tick,90_000);const before=central.checks,rows=sessionRows(f);
   gated=true;f.advance(15_000);const flight=tick();assert.equal(central.checks,before+1,'105초의 확인이 떠났다');
   central.revoked=true;f.advance(20_000);
-  const me=c.request('/api/me');await new Promise(resolve=>setTimeout(resolve,1500));
+  const arrived=f.nextIdentityCheck(),me=c.request('/api/me');
+  // 요청은 hold와 중앙 확인을 한 번에 이어 부르고 둘 다 이 시계를 읽는다. 읽은 다음 박자면 요청이 도는 확인을 기다리고 있다.
+  await Promise.race([arrived,me]);
   release();await flight;
   assert.equal((await me).data.user,null,'쉬기 전에 떠난 승인으로 쉬던 세션을 통과시키지 않는다');
   assert.equal(central.checks,before+2,'그 확인이 끝난 뒤 중앙에 한 번 더 묻는다');assert.ok(sessionRows(f)<rows);
