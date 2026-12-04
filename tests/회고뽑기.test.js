@@ -15,9 +15,14 @@ const { spawnSync } = require('node:child_process');
 process.env.SYNK_RETRO_KNOWN = path.join(os.tmpdir(), `retro-known-none-${process.pid}-${Date.now()}`, '알던줄.jsonl');
 const 회고 = require('../tools/회고뽑기.js');
 const { 프로젝트폴더이름 } = require('../tools/현장주입.js');
+const { 공용작업본 } = require('../tools/lib/공용작업본.js');
 
 const 저장소 = path.join(__dirname, '..');
 const 도구 = path.join(저장소, 'tools', '회고뽑기.js');
+// 가짜 기록을 둘 프로젝트 폴더 이름. CLI가 쓰는 기본 폴더 규칙(회고.기본폴더규칙)은 공용 작업본의 폴더 이름을 첫 접두로 안다.
+// 이 저장소의 폴더 이름은 공용 작업본 안이나 D: 워크트리 자리일 때만 그 규칙에 맞는다. 일꾼 서버의 시험 자리(~/slot/N)는 그 밖에
+// 있는 ~/repo의 워크트리라 맞지 않아, 이 이름으로 둔 CLI 시험 열다섯이 서버에서만 깨졌다(12-05). 이 PC와 CI에서는 두 이름 모두 맞는다.
+const 기록폴더 = 프로젝트폴더이름(공용작업본(저장소));
 const 접두 = 'C--fake-SYNK';
 const 규칙 = { 접두: [접두], 꼴: [] };
 const 편 = 'docs/마케팅/LAB_테스트_20261201';
@@ -583,7 +588,7 @@ test('CLI는 환경 변수로 받은 가짜 기록만 읽고, 대기 출력에 �
   const 임시 = 임시폴더(t, 'cli');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 경로 = 영상세션('a1b2c3d4-0000-0000-0000-000000000000', Date.now() - 3 * 3600000).쓰기(뿌리, 폴더);
   fs.utimesSync(경로, new Date(Date.now() - 7 * 3600000), new Date(Date.now() - 7 * 3600000));
   영상세션('a1b2c3d4-0000-0000-0000-00000000ffff', Date.now() - 3 * 3600000).쓰기(뿌리, 'C--Other-project');
@@ -1260,7 +1265,7 @@ test('origin이 human이고 다른 칸이 붙은 줄은 말씀으로 싣고 칸 
   const 임시 = 임시폴더(t, 'origin-shape');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 8 * 3600000;
   // 예약 회차처럼 사람 말이 없는 바탕. 12-02 실측의 사람 아닌 꼴(열쇠가 더 붙은 작업 알림 · 다른 세션 글, origin 없는 알림)을 모두 담는다.
   const 바탕 = (끝자리) => {
@@ -1773,7 +1778,7 @@ test('대기의 사람이 읽는 출력은 막힌 세션 줄과 합계 아래 �
   const 임시 = 임시폴더(t, 'reason-counts');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   // 가: 처음 보는 첨부 종류 한 줄과 깨진 줄 한 줄(사람 말 0). 나: 사람 말 하나와 처음 보는 맨 위 type 한 줄.
   const 가 = 기록짓기('8a8a8a8a-0000-0000-0000-000000000000', 시작);
@@ -2126,7 +2131,7 @@ test('__proto__ · constructor 같은 이름도 모르는 줄로 세고, 모르�
   const 임시 = 임시폴더(t, 'proto-names');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   줄든세션(뿌리, '0f0f0f01-0000-0000-0000-000000000000', 시작, [
@@ -2174,7 +2179,7 @@ test('막힌 세션은 직접 줘도 발췌를 쓰지 않고 목록의 세션에
   const 임시 = 임시폴더(t, 'blocked');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   const 모름줄 = `{"type":"voice-note","sessionId":"s","timestamp":"${ts}"}`;
@@ -2317,7 +2322,7 @@ test('모르는 줄 · 덧칸 · 모드의 이름이 이름 꼴이 아니면 「
   const 임시 = 임시폴더(t, 'no-text');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   const 가짜키 = `sk-ant-api03-${'A'.repeat(24)}`; // 시험용 가짜 키 꼴
@@ -2603,7 +2608,7 @@ test('가르친 종류: 알던줄에 더하면 캐시가 있어도 그 종류의
   const 임시 = 임시폴더(t, 'teach');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   const 파일 = path.join(임시, 'known', '알던줄.jsonl');
@@ -2666,7 +2671,7 @@ test('가르친 것을 지운 뒤에는 그 전에 뽑은 목록을 마침 --목
   const 임시 = 임시폴더(t, 'teach-list');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   const 파일 = path.join(임시, 'known', '알던줄.jsonl');
@@ -2715,7 +2720,7 @@ test('뽑기와 마침은 14보다 좁은 --일수를 세 길(뽑기 --다음 ·
   const 임시 = 임시폴더(t, 'narrow-days');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 지금 = Date.now();
   // 이틀 전 사람 말 하나뿐인 세션(검토 기록의 재현), 사흘 전 모르는 줄이 있는 세션, 스무 날 전 말과 오늘 말이 함께 있는 세션.
   const 이틀 = 기록짓기('7a7a7a01-0000-0000-0000-000000000000', 지금 - 2 * 86400000);
@@ -2790,7 +2795,7 @@ test('뽑기에서 한 기록을 열다 난 오류는 그 세션만 못읽은세
   const 임시 = 임시폴더(t, 'record-error');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const 경로 = {};
   for (const k of ['1', '2', '3']) {
@@ -2867,7 +2872,7 @@ test('대기가 합계 아래 드러내는 줄 일곱(사람 표식 줄 · 막�
   const 임시 = 임시폴더(t, 'surface');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 지금 = Date.now();
   const 일 = 86400000;
   const 시 = 3600000;
@@ -2985,7 +2990,7 @@ test('대기 --json의 모르는종류는 종류마다 까닭 · 이름 · 줄 �
   const 임시 = 임시폴더(t, 'unknown-shape');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = new Date(시작 + 60000).toISOString();
   const 가짜비밀 = 'sk-ant-api03-FAKEFAKEFAKEFAKEFAKE1234';
@@ -3155,7 +3160,7 @@ test('기록의 모든 글 잎(값과 칸 이름)과 편 폴더 이름에 서로
   const 임시 = 임시폴더(t, 'all-leaves');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const 세션id = (n) => `c0de${n.toString(16).padStart(4, '0')}-0000-0000-0000-000000000000`;
   const 쓰기 = (n, 줄들) => {
@@ -4577,7 +4582,7 @@ test('대기 --json의 모르는종류는 막고 있는 줄을 하나도 빼지 
   const 임시 = 임시폴더(t, 'unknown-all-lines');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 3 * 3600000;
   const ts = (분) => new Date(시작 + 분 * 60000).toISOString();
   // 지어낸 글(80자 메모, 300자 안내). 앞 판의 긴글은 둘 가운데 긴 안내만 가리켰다.
@@ -4846,7 +4851,7 @@ test('CLI 대기 --json --조용 0은 조용하지 않은 기록까지 훑어 �
   const 임시 = 임시폴더(t, 'unknown-evidence-cli');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 시작 = Date.now() - 9 * 3600000;
   const 가경로 = 낯선종류기록(뿌리, 'e6e6e631-0000-0000-0000-000000000000', 시작, ['radar-kind'], { 폴더 });
   const 나경로 = 낯선종류기록(뿌리, 'e6e6e632-0000-0000-0000-000000000000', 시작, ['radar-kind'], { 조용: false, 폴더 });
@@ -5697,7 +5702,7 @@ test('CLI 대기는 목록에 올리지 못한 자리를 합계 아래 「목록
   const 임시 = 임시폴더(t, 'unlisted-cli');
   const 뿌리 = path.join(임시, 'projects');
   const 진행경로 = path.join(임시, 'state', '진행.json');
-  const 폴더 = 프로젝트폴더이름(저장소);
+  const 폴더 = 기록폴더;
   const 가 = 기록짓기('f1f1f131-0000-0000-0000-000000000000', Date.now() - 9 * 3600000);
   가.사람(0, '조용한 기록의 말');
   const 때 = new Date(Date.now() - 7 * 3600000);
