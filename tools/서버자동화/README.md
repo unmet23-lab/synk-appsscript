@@ -88,7 +88,7 @@ AI 질문 세트 `질문세트_v1.json`, `.tmp/사이트방문/AI재기.jsonl`. 
 유튜브 · 틱톡이 바뀌어 demand-scan이 실패하면 `설치.mjs --ytdlp갱신`으로 yt-dlp를 올리고 `--지금실행 demand-scan`으로 확인한다(서버에서는 `SYNK_OPS_UPGRADE_YTDLP=1`. 새 판은 `venv-releases/`에 깔아 확인한 뒤 심볼릭 링크만 원자 교체하고, 실패하면 쓰던 판을 그대로 둔다).
 
 전제: 자동화 노드에 `synk-argon-ultra`와 `/opt/synk-argon-77yuhbs/bin/{node,agy}`가 있고, `git`이 깔려 있으며, `gcs-media-gc.json` 서비스 계정에 작업실 영상 버킷 읽기 권한이 있다
-(`bin/gcs토큰.mjs`가 Node 내장 `crypto.sign` RS256 JWT로 `devstorage.read_only` 토큰을 받는다. 자격 파일이 없으면 메타데이터로 넘어가지 않고 `SA_FILE_MISSING`으로 멈춘다).
+(`bin/gcs토큰.mjs`가 Node 내장 `crypto.sign` RS256 JWT로 `devstorage.read_write` 토큰을 받으며, 실제 버킷 IAM은 `objectViewer` · `objectCreator`로 제한해 `gc/runs/*.json` 영수증 생성만 허용하고 삭제 · 덮어쓰기는 차단한다. 자격 파일이 없으면 메타데이터로 넘어가지 않고 `SA_FILE_MISSING`으로 멈춘다).
 주 노드(`34.64.75.9`) → 자동화 노드(`34.47.95.47`) 22번이 열려 있어야 한다(다른 VPC라 공인 주소로 보낸다. 주 노드 `known_hosts`는 `34.47.95.47 <고정 키>` 한 줄). 작업실 영상 정리의 상태(처음 본 후보)는 리포 사본의 `.tmp/company-media-cloud-gc/`(git 밖)에 남는다.
 
 ## PC 받기

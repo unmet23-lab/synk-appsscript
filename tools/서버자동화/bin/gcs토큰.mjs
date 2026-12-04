@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 작업실 영상 버킷을 읽을 접근 토큰을 표준 출력에 한 줄로 낸다(작업실영상정리.js의 tokenCommand).
 // 1. 최소권한 서비스 계정 JSON이 있으면(SYNK_GCS_CREDENTIAL_FILE → $CREDENTIALS_DIRECTORY/gcs-media-gc.json) 그 키로 RS256 JWT를 만들어
-//    devstorage.read_only 범위의 토큰으로 바꾼다. 자동화 노드(synk-auto-1)는 VM 서비스 계정을 붙이지 않는다(serviceAccounts: []).
+//    devstorage.read_write 범위의 토큰으로 바꾼다(버킷 IAM은 objectViewer · objectCreator만 부여해 gc/runs/*.json 영수증 신규 생성만 허용하고 덮어쓰기 · 삭제는 막는다). 자동화 노드(synk-auto-1)는 VM 서비스 계정을 붙이지 않는다(serviceAccounts: []).
 // 2. 자격 파일이 없으면 SA_FILE_MISSING으로 실패한다(GA5). 자동화 노드에는 VM 서비스 계정이 없어 메타데이터로 폴백할 곳이 없고,
 //    systemd LoadCredential도 파일이 없으면 단위를 243/CREDENTIALS로 멈춘다. 설치.mjs --자격올리기로 gcs-media-gc.json을 꼭 올린다.
 //    메타데이터 헬퍼(토큰받기)는 옛 노드 진단용으로만 남기고 기본 실행 경로(토큰)는 부르지 않는다.
@@ -12,7 +12,7 @@ import crypto from 'node:crypto';
 import { fileURLToPath } from 'node:url';
 
 export const 주소 = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token';
-export const 범위 = 'https://www.googleapis.com/auth/devstorage.read_only';
+export const 범위 = 'https://www.googleapis.com/auth/devstorage.read_write';
 export const 토큰주소 = 'https://oauth2.googleapis.com/token';
 export const 자격이름 = 'gcs-media-gc.json';
 

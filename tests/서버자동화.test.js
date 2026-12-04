@@ -2853,7 +2853,7 @@ function 가짜SA(t, d, extra = {}) {
   return { file, publicKey, pem };
 }
 
-test('auto1 gcs토큰: 서비스 계정 JSON이 있으면 RS256 JWT로 devstorage.read_only 토큰을 받고, 없으면 SA_FILE_MISSING으로 멈추며(GA5) 키 · 토큰을 내지 않는다', async (t) => {
+test('auto1 gcs토큰: 서비스 계정 JSON이 있으면 RS256 JWT로 devstorage.read_write 토큰을 받고, 없으면 SA_FILE_MISSING으로 멈추며(GA5) 키 · 토큰을 내지 않는다', async (t) => {
   const g = await imp('tools/서버자동화/bin/gcs토큰.mjs');
   const d = tmp(t, 'gcs-sa');
   const { file, publicKey, pem } = 가짜SA(t, d);
@@ -2869,7 +2869,7 @@ test('auto1 gcs토큰: 서비스 계정 JSON이 있으면 RS256 JWT로 devstorag
   const [h, c, s] = body.get('assertion').split('.');
   assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'RS256', typ: 'JWT' });
   const claims = JSON.parse(Buffer.from(c, 'base64url'));
-  assert.deepEqual(claims, { iss: 'media-gc@p.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/devstorage.read_only', aud: 'https://oauth2.googleapis.com/token', iat: now / 1000, exp: now / 1000 + 3600 });
+  assert.deepEqual(claims, { iss: 'media-gc@p.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/devstorage.read_write', aud: 'https://oauth2.googleapis.com/token', iat: now / 1000, exp: now / 1000 + 3600 });
   assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${h}.${c}`), publicKey, Buffer.from(s, 'base64url')), 'Node 내장 crypto.sign RS256 서명');
   // 자리 고르기: SYNK_GCS_CREDENTIAL_FILE → $CREDENTIALS_DIRECTORY/gcs-media-gc.json → 메타데이터
   const cred = path.join(d, 'cred');
