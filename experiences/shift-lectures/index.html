@@ -1,0 +1,128 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self' https:; base-uri 'none'; form-action 'none'">
+<title>AI 강의 일곱, 우리 조직에 맞게 고르기 | SYNK SHIFT</title>
+<meta name="description" content="수업이 끝나면 완성물 하나를 가져가는 AI 강의 일곱을 살펴보고, 우리 조직에 맞는 강의와 문의 글을 바로 받아 보세요.">
+<meta property="og:title" content="AI 강의 일곱, 우리 조직에 맞게 고르기">
+<meta property="og:description" content="강의마다 가져가는 완성물을 보고, 1분 안에 우리 조직에 맞는 강의를 골라 보세요.">
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://synk.im/shift/lectures/">
+<link rel="canonical" href="https://synk.im/shift/lectures/">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="theme-color" content="#ffffff">
+<link rel="preload" href="./assets/SUIT-Variable.woff2?v=1" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="./style.css?v=1">
+<script type="module" src="./app.js?v=1"></script>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 바로 가기</a>
+<header class="top">
+  <a class="brand" href="https://synk.im/shift/" lang="en">SYNK SHIFT</a>
+  <nav aria-label="이 페이지">
+    <a href="#lectures">강의</a>
+    <a href="#try">맛보기</a>
+    <a class="nav-cta" href="#find">출강 문의</a>
+  </nav>
+</header>
+<main id="main" tabindex="-1">
+  <section class="hero" aria-labelledby="hero-title">
+    <div class="hero-say">
+    <p class="status">2027년 1월부터 직접 출강 접수 중</p>
+    <h1 id="hero-title">수업이 끝나면<br>완성물 하나를 가져가요</h1>
+    <p class="lead">보고서, 업무 도구, 광고 영상까지. 일곱 가지 AI 강의 가운데 우리 조직에 맞는 것을 <span class="nowrap">1분 안에</span> 찾아보세요.</p>
+    <div class="actions">
+      <a class="primary" href="#find">우리에게 맞는 강의 찾기</a>
+      <a class="text-link" href="#lectures">일곱 강의 먼저 보기</a>
+    </div>
+    </div>
+    <div class="sample" role="group" aria-labelledby="sample-title">
+      <h2 class="sample-title" id="sample-title">수업 뒤 이런 걸 가져가요 <span>가상 예시</span></h2>
+      <div class="groove tabs" id="sample-mode" role="group" aria-label="완성물 견본 고르기"></div>
+      <div class="sample-card" id="sample-card" aria-live="polite"></div>
+    </div>
+    <dl class="facts">
+      <div><dt>대표 강사</dt><dd>양유호</dd></div>
+      <div><dt>날짜와 지역</dt><dd>문의 뒤 협의</dd></div>
+      <div><dt>강의료</dt><dd>의뢰마다 견적</dd></div>
+    </dl>
+  </section>
+
+  <section id="lectures" class="block ruled" aria-labelledby="lectures-title">
+    <h2 id="lectures-title">무엇을 가져가고 싶으세요?</h2>
+    <p class="sub">강의를 누르면 수업 순서와 준비물을 볼 수 있어요.</p>
+    <div class="filters">
+      <div class="groove chips" id="f-audience" role="group" aria-label="누구를 위한 강의인지 고르기"></div>
+      <div class="groove chips" id="f-duration" role="group" aria-label="강의 길이 고르기"></div>
+    </div>
+    <p class="count" id="lecture-count" role="status"></p>
+    <ul class="rows" id="lecture-list"></ul>
+    <aside class="pilot" id="pilot" aria-label="학교 시범 수업" hidden></aside>
+  </section>
+
+  <section id="try" class="tint" aria-labelledby="try-title">
+    <div class="block">
+      <h2 id="try-title">수업을 1분만 맛보세요</h2>
+      <p class="sub">모두 이 화면을 위해 지어낸 가상 예시예요.</p>
+      <div class="groove g2" id="try-mode" role="group" aria-label="맛보기 고르기"></div>
+      <div id="try-panel"></div>
+    </div>
+  </section>
+
+  <section id="find" class="block" aria-labelledby="find-title">
+    <h2 id="find-title">네 가지만 고르면 강의를 추천해 드려요</h2>
+    <p class="sub">고르는 대로 추천과 문의 글이 바뀌어요. 적은 내용은 보내거나 저장하지 않아요.</p>
+    <div class="find">
+      <div class="ask">
+        <p class="q" id="q-org">누가 듣나요?</p>
+        <div class="groove g4" id="a-org" role="group" aria-labelledby="q-org"></div>
+        <p class="q" id="q-goal">무엇을 배우고 싶나요?</p>
+        <div class="groove g2" id="a-goal" role="group" aria-labelledby="q-goal"></div>
+        <p class="q" id="q-time">시간은 얼마나 되나요?</p>
+        <div class="groove g3" id="a-duration" role="group" aria-labelledby="q-time"></div>
+        <label class="q" for="a-people">몇 명이 듣나요?</label>
+        <div class="people"><input id="a-people" type="text" inputmode="numeric" maxlength="4" autocomplete="off" placeholder="예: 20" aria-describedby="people-hint"><span>명</span></div>
+        <p class="hint" id="people-hint">모르면 비워 두세요.</p>
+      </div>
+      <div>
+        <p class="sr" id="answer-live" role="status"></p>
+        <div class="answer" id="answer"></div>
+      </div>
+    </div>
+
+    <div class="draft" id="draft">
+      <h3 id="draft-title" tabindex="-1">문의 글이 준비됐어요</h3>
+      <p class="chosen" id="chosen-note" role="status"></p>
+      <button class="ghost release" id="release" type="button" hidden>고른 강의 풀기(추천으로 돌아가기)</button>
+      <div class="draft-grid">
+        <div class="draft-fields">
+          <label for="d-name" id="d-name-label">회사·학교·기관 이름</label>
+          <input id="d-name" type="text" maxlength="40" autocomplete="organization" placeholder="예: 우리 회사 교육팀">
+          <label for="d-month">희망 시기</label>
+          <select id="d-month"></select>
+          <label for="d-notes">덧붙일 내용</label>
+          <textarea id="d-notes" rows="4" maxlength="300" placeholder="예: 사무직이고 노트북은 각자 가져와요"></textarea>
+        </div>
+        <div class="draft-out">
+          <label for="d-text">복사할 문의 글</label>
+          <textarea id="d-text" rows="20" readonly></textarea>
+        </div>
+      </div>
+      <div class="actions">
+        <button class="primary" id="copy" type="button">문의 글 복사</button>
+        <a class="text-link" href="https://synk.im/shift/">SHIFT 문의하러 가기</a>
+      </div>
+      <p class="hint" id="copy-note" role="status"></p>
+    </div>
+  </section>
+</main>
+<footer class="foot">
+  <p>수업이 끝난 뒤 2주 동안 그 수업 내용에 대한 질문을 메일로 받아요.</p>
+  <a href="https://synk.im/shift/" lang="en">SYNK SHIFT</a>
+</footer>
+<dialog id="drawer" aria-labelledby="drawer-title"><div class="drawer-body" id="drawer-body"></div></dialog>
+<noscript><p class="noscript">강의 목록과 추천을 보려면 자바스크립트를 켜 주세요. 문의는 synk.im/shift/에서 받아요.</p></noscript>
+</body>
+</html>
