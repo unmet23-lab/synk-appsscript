@@ -1,0 +1,588 @@
+<title>WORLD 맞춤 시안</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<!--FONT--><style>@font-face{font-family:'SUIT Variable';src:url(../../브랜드_폰트/SUIT/SUIT-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap}</style><!--/FONT-->
+<style>
+/* VOICE everyday learning app shown to its owner: calm, warm, exact
+   IDEA one learner's Atlas day reaching them three ways: a morning card, a map of where they stand, a night note
+   PICTURE the three working phone screens side by side, switching days together; the PC version beside one when chosen
+   COLOUR WORLD paper and ink; pen red only where Atlas points at something; navy for what I did myself; night glass for the evening
+   TYPE SUIT Variable throughout, 500 against 800
+   LAYOUT laptop: short header with two jelly tab rows, three phones in a row; phone: header, then one screen edge to edge */
+:root{color-scheme:light dark;--bg:light-dark(#E9E3D8,#151412);--ink:light-dark(#161513,#EEE9E0);--ink2:light-dark(#5b564f,#b3aca1);--line:light-dark(rgba(22,21,19,.13),rgba(238,233,224,.16));--groove:light-dark(rgba(22,21,19,.08),rgba(238,233,224,.1));--pill:light-dark(#fff,#34312d);--paper:#F3EEE6;--panel:#FBF9F4;--k:#161513;--k2:#4c4842;--k3:#7a746b;--k4:#bcb5a9;--kl:rgba(22,21,19,.12);--pen:#c2412d;--navy:#1d2547;--st:#FBEFD9;--nt:#f4f5f8;--nt2:rgba(244,245,248,.66);--warm:#f3c56b;--sp:cubic-bezier(.2,.8,.2,1);--h:clamp(640px,calc(100svh - 225px),820px);--pr:#DFE3EF;--prb:#97A0C0}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 'SUIT Variable','SUIT',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;overflow-x:clip;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:anywhere}
+button{font:inherit;color:inherit;cursor:pointer;-webkit-tap-highlight-color:transparent}
+button:focus-visible{outline:2px solid var(--pen);outline-offset:2px}
+img{display:block;max-width:100%}
+.top{max-width:1440px;margin:0 auto;padding-block:22px 10px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));display:flex;flex-wrap:wrap;align-items:flex-end;justify-content:space-between;gap:16px 40px}
+.top h1{margin:0;font-size:clamp(26px,3vw,34px);line-height:1.1;letter-spacing:-.02em;font-weight:800}
+.top p{margin:8px 0 0;max-width:56ch;color:var(--ink2);font-size:15px}
+.ctl{display:flex;flex-direction:column;gap:8px}
+@media(min-width:1000px){.ctl{align-items:flex-end}}
+.jelly{display:inline-flex;flex-wrap:wrap;gap:2px;padding:3px;border-radius:999px;background:var(--groove)}
+.jelly button{border:0;background:transparent;min-height:40px;padding:0 15px;border-radius:999px;font-size:14px;font-weight:650;color:var(--ink2);white-space:nowrap}
+.jelly button[aria-selected=true]{background:var(--pill);color:var(--ink);box-shadow:0 1px 2px rgba(0,0,0,.12)}
+.jelly .lt{font-weight:800;margin-right:6px}
+.cg{display:flex;align-items:center;gap:10px}
+.gl{font-size:13px;font-weight:650;color:var(--ink2);white-space:nowrap}
+@media(max-width:599px){.ctl{width:100%}.cg{flex-direction:column;align-items:stretch;gap:4px}.jelly{display:grid;width:100%;border-radius:16px}.vt{grid-template-columns:repeat(3,minmax(0,1fr))}.jelly.dt{grid-template-columns:repeat(4,minmax(0,1fr))}.jelly button{border-radius:13px;padding:4px 6px}.vt .lt{margin:0;font-size:15px}.vt .nm{display:none}.top{padding-block:18px 10px}.top h1{font-size:24px}.top p{display:none}}
+.stage{max-width:1440px;margin:0 auto;padding-block:8px 32px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));display:grid;gap:28px}
+.stage[data-view=side]{grid-template-columns:repeat(3,minmax(0,1fr));grid-template-rows:auto auto;row-gap:12px}
+.stage[data-view=side] .dir{display:grid;grid-row:span 2;grid-template-rows:subgrid;justify-items:center;align-items:start}
+.stage:not([data-view=side]) .dir:not(.on){display:none}
+.dir{display:flex;flex-direction:column;align-items:center;gap:12px}
+.cap{width:100%;max-width:390px}
+.stage[data-pc="1"] .cap{max-width:1474px}
+.cap h2{margin:0;font-size:18px;line-height:1.3;font-weight:800;letter-spacing:-.01em}
+.cap .lt{margin-right:6px;color:var(--ink2)}
+.cap p{margin:4px 0 0;color:var(--ink2);font-size:14px}
+.frames{width:100%;display:flex;gap:24px;align-items:flex-start;justify-content:center}
+.fr{display:flex;flex-direction:column;gap:6px}
+.fr.m{width:min(390px,100%)}
+.fr.p{flex:1;max-width:1060px}
+.lb{font-size:13px;color:var(--ink2)}
+.stage:not([data-pc="1"]) .lb{display:none}
+.phone{width:100%;height:var(--h);border-radius:28px;overflow:hidden;position:relative;box-shadow:0 0 0 1px var(--line);background:var(--paper);isolation:isolate}
+.pcw{height:var(--h);border-radius:14px;overflow:hidden;box-shadow:0 0 0 1px var(--line);display:flex;flex-direction:column;background:var(--paper);isolation:isolate}
+.pcw .url{flex:none;height:34px;display:flex;align-items:center;padding:0 14px;background:var(--pill);border-bottom:1px solid var(--line);font-size:13px;color:var(--ink2)}
+.host{position:relative;height:100%}
+.pcw .host{flex:1;height:auto;min-height:0}
+@media(max-width:599px){:root{--h:max(640px,min(800px,calc(100svh - 8px)))}.stage{padding-left:0;padding-right:0;gap:12px}.cap{padding-inline:16px;max-width:none}.fr.m{width:100%}.phone{border-radius:0;box-shadow:none}}
+.notes{max-width:1440px;margin:0 auto;padding-block:8px 48px;padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px));display:grid;gap:10px 32px;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));color:var(--ink2);font-size:14px}
+.notes p{margin:0}
+.notes b{color:var(--ink)}
+.app{position:absolute;inset:0;display:flex;flex-direction:column;background:var(--paper);color:var(--k);font-size:16px;line-height:1.5;overflow:hidden}
+:where(.app) :where(button){border:0;background:none;padding:0}
+.app .scroll{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin}
+.a .scroll,.b .scroll,.c .scroll{padding-bottom:20px;-webkit-mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent);mask-image:linear-gradient(to bottom,#000 calc(100% - 14px),transparent)}
+.pt{font-style:normal;color:var(--pen);font-weight:700}
+.tutor{display:flex;align-items:center;gap:8px}
+.tutor img{width:30px;height:30px;border-radius:50%;object-fit:cover;flex:none}
+.tutor b{font-size:15px;font-weight:700}
+.tutor .when{margin-left:auto;font-size:13px;color:var(--k3);white-space:nowrap}
+.wave{width:22px;height:22px;flex:none;fill:currentColor}
+.wave rect{transform-box:fill-box;transform-origin:center}
+.playing .wave rect{animation:eq .8s ease-in-out infinite alternate}
+.playing .wave rect:nth-child(2){animation-delay:-.2s}
+.playing .wave rect:nth-child(3){animation-delay:-.4s}
+.playing .wave rect:nth-child(4){animation-delay:-.6s}
+@keyframes eq{to{transform:scaleY(.45)}}
+.dock{flex:none;position:relative;z-index:2;background:var(--paper);border-top:1px solid var(--kl);padding:10px 16px 0}
+.prog{margin:0 0 8px;text-align:center;font-size:13px;color:var(--k3)}
+.prog b{color:var(--k);font-weight:800}
+.go{width:100%;min-height:54px;display:flex;align-items:center;gap:10px;padding:0 18px;border-radius:14px;background:var(--k)!important;color:#fff!important;font-size:16px;font-weight:750;text-align:left}
+.go .t{margin-left:auto;font-size:14px;font-weight:500;color:rgba(255,255,255,.62)}
+.go svg{flex:none}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));margin-top:4px}
+.tabs button{position:relative;min-height:50px;text-align:center;font-size:14px;color:var(--k3)}
+.tabs button.on{color:var(--k);font-weight:800}
+.tabs button.on::before{content:"";position:absolute;top:4px;left:50%;width:22px;height:3px;margin-left:-11px;border-radius:2px;background:var(--pen)}
+.toast{position:absolute;left:16px;right:16px;bottom:132px;z-index:6;margin:0;padding:11px 14px;border-radius:12px;background:var(--k);color:#fff;font-size:14px;text-align:center}
+.w .toast{bottom:auto;top:72px;left:50%;right:auto;width:min(360px,80%);transform:translateX(-50%)}
+.pnav{flex:none;display:flex;align-items:center;gap:20px;height:60px;padding:0 24px;border-bottom:1px solid var(--kl);background:var(--paper)}
+.pnav .br{font-weight:800;font-size:16px;letter-spacing:-.01em;white-space:nowrap}
+.pnav .pj{margin-left:auto;display:flex;gap:2px;padding:3px;border-radius:999px;background:rgba(22,21,19,.07)}
+.pnav .pj button{min-height:36px;padding:0 14px;border-radius:999px;font-size:14px;color:var(--k3);white-space:nowrap}
+.pnav .pj button.on{background:#fff;color:var(--k);font-weight:750;box-shadow:0 1px 2px rgba(0,0,0,.1)}
+.a .hero{margin:0;flex:none;height:300px;background:#d8d0c4;overflow:hidden}
+.a .hero img{width:100%;height:100%;object-fit:cover;object-position:54% 28%}
+.a .card{padding:18px 20px 24px}
+.a .lead{margin:14px 0 2px;font-size:15px;color:var(--k3)}
+.a .title{margin:0;font-size:25px;line-height:1.3;letter-spacing:-.02em;font-weight:500;text-wrap:balance}
+.a .title b{font-weight:800}
+.why{margin:10px 0 0;font-size:15px;line-height:1.55;color:var(--k2)}
+.why+.why{margin-top:4px}
+.phr{list-style:none;margin:16px 0 0;padding:0}
+.phr li{border-top:1px solid var(--kl)}
+.phr li:last-child{border-bottom:1px solid var(--kl)}
+.phr button{width:100%;display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:11px 0;min-height:58px;text-align:left}
+.phr .ko{font-size:19px;font-weight:650;letter-spacing:-.01em}
+.phr .tg{display:inline-block;margin-left:8px;padding:0 7px;border-radius:6px;background:var(--st);color:var(--pen);font-size:13px;font-weight:700;line-height:22px;vertical-align:2px;white-space:nowrap}
+.phr .mean{grid-column:1;font-size:13px;color:var(--k3);line-height:1.45}
+.phr .pl{grid-column:2;grid-row:1/span 2;display:inline-flex;align-items:center;gap:5px;min-height:32px;padding:0 12px 0 10px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--pen);color:var(--pen);font-size:13px;font-weight:750;white-space:nowrap}
+.phr .pl .wave{width:16px;height:16px}
+.ply{width:12px;height:12px;flex:none;fill:currentColor}
+.all{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:6px;color:var(--pen);font-size:15px;font-weight:750}
+.blk{margin-top:20px}
+.blk-h{display:flex;align-items:baseline;gap:4px 8px;flex-wrap:wrap}
+.blk-h h4{margin:0;font-size:16px;font-weight:800}
+.blk-h small{font-size:13px;color:var(--k3)}
+.blk-h .lk{margin-left:auto;min-height:40px;color:var(--k2);font-size:14px;font-weight:750}
+.strip{list-style:none;margin:8px 0 0;padding:0}
+.strip li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;align-items:baseline;gap:0 10px;padding:9px 0;border-top:1px solid var(--kl)}
+.strip li:last-child{border-bottom:1px solid var(--kl)}
+.strip .k{font-size:13px;color:var(--k3)}
+.strip .dt{font-size:15px;font-weight:700;line-height:1.3;white-space:nowrap}
+.strip .s{font-size:14px;color:var(--k3);white-space:nowrap}
+.strip li.done .s{color:var(--navy);font-weight:700}
+.strip li.today .s,.strip li.again .s,.strip li.helped .s{color:var(--pen);font-weight:700}
+.nextl{margin:8px 0 0;font-size:14px;color:var(--k2)}
+.where{padding-top:16px;border-top:1px solid var(--kl)}
+.sum{margin:2px 0 0;font-size:13px;color:var(--k3)}
+.stack{display:flex;gap:2px;height:10px;margin-top:10px;border-radius:5px;overflow:hidden}
+.stack i{display:block;min-width:4px;background:rgba(188,181,169,.5)}
+.stack i.solo{background:var(--navy)}
+.stack i.prac{background:var(--prb)}
+.fl{margin:8px 0 0;font-size:14px;color:var(--k2)}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;margin:8px 0 0;font-size:14px;color:var(--k2)}
+.lg span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.lg i{width:12px;height:12px;border-radius:3px;box-shadow:inset 0 0 0 1px var(--k4)}
+.lg i.prac{background:var(--prb);box-shadow:none}
+.lg i.solo{background:var(--navy);box-shadow:none}
+.lg i.focus{background:transparent;box-shadow:inset 0 0 0 2px var(--pen)}
+.lg b{font-weight:800;color:var(--k)}
+.bars{display:grid;grid-template-columns:40px minmax(0,1fr);align-items:center;gap:10px;margin-top:8px}
+.bars span{font-size:13px;color:var(--k3)}
+.bars .r{display:grid;grid-template-columns:repeat(8,minmax(0,1fr));gap:4px}
+.bars i{height:8px;border-radius:4px;background:rgba(188,181,169,.5)}
+.bars i.prac{background:var(--prb)}
+.bars i.solo{background:var(--navy)}
+.bars i.focus{background:var(--pen)}
+.honest{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--st);font-size:14px;color:var(--k2)}
+.b .in{padding:16px 18px 24px}
+.b .bt{margin:14px 0 0;font-size:30px;line-height:1.15;letter-spacing:-.02em;font-weight:800}
+.rule{margin:10px 0 0;font-size:13px;color:var(--k3)}
+.mine{margin:6px 0 0;font-size:15px;line-height:1.6;color:var(--k2)}
+.mine b{color:var(--k);font-weight:750}
+.grp{margin-top:14px}
+.grp h4{margin:0 0 8px;font-size:14px;font-weight:800;color:var(--k2)}
+.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
+.tile{position:relative;display:flex;flex-direction:column;justify-content:space-between;gap:4px;min-height:64px;padding:8px 7px 7px;border-radius:10px;box-shadow:inset 0 0 0 1px var(--kl);text-align:left;font-size:13px;line-height:1.3}
+.tile .nm{font-weight:650;color:var(--k2)}
+.tile .st{color:var(--k3)}
+.tile.none:not(.focus){box-shadow:none;background:transparent}
+.tile.none:not(.focus) .nm{font-weight:500}
+.tile.prac{background:var(--pr);box-shadow:none}
+.tile.prac .nm{color:var(--navy)}
+.tile.prac .st{color:rgba(29,37,71,.72)}
+.tile.solo{background:var(--navy);box-shadow:none}
+.tile.solo .nm{color:#fff}
+.tile.solo .st{color:rgba(255,255,255,.74)}
+.tile.focus{box-shadow:inset 0 0 0 2px var(--pen)}
+.tile .now{color:var(--pen);font-weight:750}
+.tile.solo .now{color:#ffbcae}
+.tile[aria-pressed=true]:not(.focus){outline:2px solid var(--k);outline-offset:2px}
+.empty{margin:10px 0 0;font-size:14px;line-height:1.55;color:var(--k2)}
+.ksub{margin:4px 0 0;font-size:14px;color:var(--k3)}
+.empty>p{margin:0}
+.dtl{margin-top:16px;padding:14px 14px 16px;border-radius:14px;background:var(--panel);box-shadow:inset 0 0 0 1px var(--kl)}
+.dtl .dh{display:flex;align-items:center;flex-wrap:wrap;gap:6px 8px}
+.dtl .dh b{font-size:17px;font-weight:800;margin-right:2px}
+.dst{font-size:14px;font-weight:700;color:var(--k3);white-space:nowrap}
+.dst.prac,.dst.solo{color:var(--navy)}
+.dst .fo{color:var(--pen)}
+.dtl>p{margin:8px 0 0;font-size:15px;color:var(--k2)}
+.dtl ul{list-style:none;margin:10px 0 0;padding:0}
+.dtl li{position:relative;padding:3px 0 3px 14px;font-size:14px;color:var(--k2)}
+.dtl li::before{content:"";position:absolute;left:0;top:13px;width:8px;height:2px;border-radius:1px;background:var(--k4)}
+.go2{display:flex;align-items:center;justify-content:center;width:100%;min-height:46px;margin-top:12px;border-radius:12px;box-shadow:inset 0 0 0 1.5px var(--k)!important;font-size:15px;font-weight:750}
+.know{margin-top:24px}
+.know .kh{margin:0;font-size:17px;font-weight:800}
+.know h5{margin:14px 0 2px;font-size:13px;font-weight:700;color:var(--k3)}
+.kv{display:grid;grid-template-columns:72px minmax(0,1fr) auto;align-items:center;gap:8px;min-height:48px;border-top:1px solid var(--kl);font-size:15px}
+.kv .l{font-size:14px;color:var(--k3)}
+.kv .v{font-weight:700}
+.kv .v.off{color:var(--k3);font-weight:600}
+.kv button{min-height:36px;padding:0 14px;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--k4);color:var(--k);font-size:14px;font-weight:700}
+.fact{padding:10px 0;border-top:1px solid var(--kl)}
+.fact p{margin:0;font-size:15px}
+.fact.no p{color:var(--k3)}
+.yn{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:8px}
+.yn button{min-height:36px;padding:0 13px;border-radius:999px;box-shadow:inset 0 0 0 1px var(--k4)!important;font-size:14px;font-weight:650;color:var(--k2)}
+.yn button[aria-pressed=true]{background:var(--k);color:#fff;box-shadow:none!important}
+.yn small{font-size:13px;color:var(--pen);font-weight:700}
+.knote{margin:10px 0 0;font-size:13px;color:var(--k3)}
+.c{background:#060608;color:var(--nt)}
+.c .bg{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 100%}
+.c .shade{position:absolute;inset:0;background:linear-gradient(180deg,rgba(6,6,8,.94) 0%,rgba(6,6,8,.86) 46%,rgba(6,6,8,.34) 55%,rgba(6,6,8,.88) 64%,rgba(6,6,8,.97) 100%)}
+.c .scroll{position:relative;z-index:1}
+.c .in{min-height:100%;display:flex;flex-direction:column;padding:20px}
+.cdate{margin:0;font-size:13px;color:var(--nt2)}
+.kick{margin:20px 0 6px;font-size:16px;color:var(--nt2)}
+.did{margin:0;font-size:24px;line-height:1.32;letter-spacing:-.02em;font-weight:750;text-wrap:balance}
+.did+.did{margin-top:6px}
+.did.sub{margin-top:10px;font-size:16px;line-height:1.5;font-weight:500;letter-spacing:0;color:var(--nt2);text-wrap:wrap}
+.wm{font-style:normal;color:var(--warm)}
+.tl{margin-top:22px;padding-top:12px;border-top:1px solid rgba(255,255,255,.16)}
+.tlh{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:0 0 4px}
+.tl h4{margin:0;font-size:14px;font-weight:700;color:var(--nt2)}
+.c .rem{flex:none;min-height:36px;padding:0 12px;border-radius:999px;box-shadow:inset 0 0 0 1px rgba(255,255,255,.28);color:var(--nt);font-size:13px;font-weight:700}
+.c .rem[aria-pressed=true]{background:rgba(243,197,107,.16);box-shadow:inset 0 0 0 1px rgba(243,197,107,.6);color:var(--warm)}
+.remn{margin:6px 0 0;font-size:14px;color:var(--warm)}
+.tl ol{list-style:none;margin:0;padding:0}
+.tl li{position:relative;display:grid;grid-template-columns:auto minmax(0,1fr);gap:0 12px;align-items:baseline;padding:8px 0 8px 22px}
+.tl li::before{content:"";position:absolute;left:4px;top:0;bottom:0;width:1px;background:rgba(255,255,255,.22)}
+.tl li:first-child::before{top:50%}
+.tl li:last-child::before{bottom:50%}
+.tl li::after{content:"";position:absolute;left:0;top:calc(50% - 1.5px);width:10px;height:3px;border-radius:2px;background:#5d5f66}
+.tl li.done::after{background:var(--nt)}
+.tl li.today::after,.tl li.again::after,.tl li.helped::after{background:var(--warm)}
+.tl .d{font-size:15px;font-weight:750;white-space:nowrap}
+.tl .s{font-size:14px;color:rgba(244,245,248,.82)}
+.tl li{text-shadow:0 1px 10px rgba(6,6,8,.7)}
+.tl li.done .s{color:var(--nt)}
+.tl li.today .s,.tl li.again .s,.tl li.helped .s{color:var(--warm)}
+.c .gap{flex:1;min-height:56px}
+.say{display:grid;grid-template-columns:38px minmax(0,1fr);gap:2px 10px;align-items:start}
+.say img{grid-row:1/span 2;width:38px;height:38px;border-radius:50%;object-fit:cover}
+.say b{font-size:13px;font-weight:700;color:var(--warm)}
+.say p{margin:0;font-size:18px;line-height:1.45;font-weight:650}
+.ask{margin:14px 0 0 48px}
+.ask p{margin:0 0 8px;font-size:15px;color:var(--nt2)}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.c .chips button{min-height:40px;padding:0 14px;border-radius:999px;background:rgba(255,255,255,.1);box-shadow:inset 0 0 0 1px rgba(255,255,255,.18);color:var(--nt);font-size:14px;font-weight:650}
+.c .cdock{position:relative;z-index:2;flex:none;padding:12px 20px 10px;background:linear-gradient(to bottom,rgba(6,6,8,0),rgba(6,6,8,.9) 26%)}
+.c .cdock .pill{margin-top:0}
+.c .pill{display:block;width:100%;min-height:54px;margin-top:18px;border-radius:999px;background:#f4efe6;color:#141311;font-size:16px;font-weight:800;text-align:center}
+.c .pill[aria-disabled=true]{background:rgba(255,255,255,.14);color:var(--nt2);cursor:default}
+.capl{margin:10px 0 0;text-align:center;font-size:15px;color:var(--warm)}
+.c .lnk{display:block;width:100%;min-height:46px;margin-top:4px;color:rgba(244,245,248,.82);font-size:15px;font-weight:650;text-align:center}
+.shw{position:absolute;inset:0;z-index:10;display:flex;align-items:flex-end;background:rgba(22,21,19,.38)}
+.c .shw{background:rgba(0,0,0,.55)}
+.sheet{width:100%;max-height:90%;overflow-y:auto;overscroll-behavior:contain;padding:14px 20px 22px;border-radius:20px 20px 0 0;background:var(--panel);color:var(--k)}
+.sheet.enter{animation:up .24s var(--sp)}
+@keyframes up{from{transform:translateY(24px);opacity:0}}
+.w .shw{align-items:center;justify-content:center;padding:24px}
+.w .sheet{max-width:560px;max-height:100%;border-radius:20px}
+.sh-top{display:flex;align-items:center;gap:8px}
+.sh-top .kd{font-size:13px;font-weight:700;color:var(--k3)}
+.sh-top .x{margin-left:auto;min-height:40px;padding:0 6px;font-size:14px;font-weight:700;color:var(--k2)}
+.scene{margin:2px 0 0;font-size:13px;color:var(--k3)}
+.listen{display:inline-flex;align-items:center;gap:8px;min-height:44px;margin-top:10px;padding:0 16px 0 12px!important;border-radius:999px;box-shadow:inset 0 0 0 1.5px var(--pen);color:var(--pen)!important;font-size:15px;font-weight:750}
+.ctx{margin:12px 0 0;padding:12px 14px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--kl);font-size:16px;line-height:1.55}
+.q{margin:14px 0 0;font-size:19px;line-height:1.4;font-weight:750;letter-spacing:-.01em}
+.ch{list-style:none;margin:12px 0 0;padding:0;display:grid;gap:8px}
+.ch button{width:100%;display:flex;align-items:center;gap:10px;min-height:52px;padding:10px 14px!important;border-radius:12px;background:#fff!important;box-shadow:inset 0 0 0 1px var(--kl);font-size:16px;text-align:left}
+.ch .n{flex:none;width:24px;height:24px;display:grid;place-items:center;border-radius:7px;background:rgba(22,21,19,.07);font-size:13px;font-weight:800}
+.ch .m{margin-left:auto;font-size:13px;font-weight:750;white-space:nowrap}
+.ch button.right{box-shadow:inset 0 0 0 2px var(--navy)}
+.ch button.right .m{color:var(--navy)}
+.ch button.picked{box-shadow:inset 0 0 0 2px var(--pen)}
+.ch button.picked .m{color:var(--pen)}
+.ch button:disabled{cursor:default;color:var(--k)}
+.help{display:inline-flex;align-items:center;min-height:44px;margin-top:8px;font-size:14px;font-weight:700;color:var(--k2)}
+.hbox{margin:10px 0 0;padding:10px 12px;border-radius:10px;background:var(--st);font-size:14px;color:var(--k2)}
+.hbox p{margin:0}
+.hbox p+p{margin-top:4px}
+.hbox b{color:var(--k)}
+.res{margin-top:16px;padding-top:14px;border-top:1px solid var(--kl)}
+.res .rt{margin:0;font-size:16px}
+.res .rt b{font-weight:800}
+.res .rw{margin:8px 0 0;font-size:15px;color:var(--k2)}
+.res .nx{margin:10px 0 0;font-size:14px;font-weight:750;color:var(--navy)}
+.tline{display:grid;grid-template-columns:28px minmax(0,1fr);gap:8px;margin-top:12px;align-items:start}
+.tline img{width:28px;height:28px;border-radius:50%;object-fit:cover}
+.tline p{margin:3px 0 0;font-size:15px;color:var(--k)}
+.rbtn{display:flex;gap:8px;margin-top:14px}
+.rbtn button{flex:1;min-height:48px;border-radius:12px;font-size:15px;font-weight:750;text-align:center}
+.rbtn .p1{background:var(--k)!important;color:#fff}
+.rbtn .p2{box-shadow:inset 0 0 0 1.5px var(--k4);color:var(--k2)}
+.a.w{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:auto minmax(0,1fr) auto}
+.a.w .pnav{grid-column:1/-1}
+.a.w .hero{grid-column:1;grid-row:2/4;height:auto}
+.a.w .scroll{grid-column:2;grid-row:2}
+.a.w .dock{grid-column:2;grid-row:3;padding:12px 28px 16px}
+.a.w .card{max-width:520px;margin:0 auto;padding:26px 28px 28px}
+.w .dock .go{max-width:520px;margin:0 auto}
+.b.w{display:grid;grid-template-rows:auto minmax(0,1fr) auto}
+.b.w .in{display:grid;grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);gap:28px;align-items:start;padding:24px 28px 28px}
+.b.w .tile{min-height:84px;font-size:14px;padding:10px 9px 8px}
+.b.w .dock{display:flex;align-items:center;gap:16px;padding:12px 28px}
+.b.w .dock .prog{margin:0;text-align:left}
+.b.w .dock .go{max-width:300px;margin:0 0 0 auto}
+.c.w .bg{object-position:50% 30%}
+.c.w .shade{background:linear-gradient(90deg,rgba(6,6,8,.94) 0%,rgba(6,6,8,.8) 46%,rgba(6,6,8,.32) 100%),linear-gradient(0deg,rgba(6,6,8,.55),transparent 42%)}
+.c.w .in{display:grid;grid-template-columns:minmax(0,1.1fr) minmax(0,.9fr);gap:40px;padding:40px 48px}
+.c.w .cl{display:flex;flex-direction:column}
+.c.w .cr{align-self:start}
+.c.w .did{font-size:30px}
+.c.w .did.sub{font-size:18px}
+.c.w .tl{margin-top:0}
+.c.w .pill,.c.w .lnk,.c.w .capl{max-width:420px}
+@media(prefers-reduced-motion:reduce){.sheet.enter,.playing .wave rect{animation:none}}
+</style>
+
+<header class="top">
+  <div>
+    <h1>WORLD 맞춤 화면 시안</h1>
+    <p>레슨을 마친 학생이 여는 맞춤 화면을 세 가지로 그렸어요. 날짜를 바꾸면 세 화면이 같은 학생의 같은 날로 함께 바뀌어요.</p>
+  </div>
+  <div class="ctl">
+    <div class="cg"><span class="gl" id="vt-l">시안 보기</span><div class="jelly vt" id="vt" role="tablist" aria-labelledby="vt-l">
+      <button type="button" role="tab" data-act="view" data-v="side">나란히</button>
+      <button type="button" role="tab" data-act="view" data-v="a"><b class="lt">가</b><span class="nm">오늘 한 장</span></button>
+      <button type="button" role="tab" data-act="view" data-v="b"><b class="lt">나</b><span class="nm">내 지도</span></button>
+      <button type="button" role="tab" data-act="view" data-v="c"><b class="lt">다</b><span class="nm">하루 끝 쪽지</span></button>
+    </div></div>
+    <div class="cg"><span class="gl" id="dt-l">학생의 날짜, 세 화면 함께</span><div class="jelly dt" id="dt" role="tablist" aria-labelledby="dt-l">
+      <button type="button" role="tab" data-act="day" data-v="d1">첫날</button>
+      <button type="button" role="tab" data-act="day" data-v="d2">다음 날</button>
+      <button type="button" role="tab" data-act="day" data-v="d7">7일 뒤</button>
+      <button type="button" role="tab" data-act="day" data-v="d30">30일 뒤</button>
+    </div></div>
+  </div>
+</header>
+
+<main class="stage" id="stage" data-view="side">
+  <article class="dir" id="dir-a" aria-label="가 오늘 한 장">
+    <div class="cap"><h2><span class="lt">가</span>오늘 한 장</h2><p>아침에 열면 오늘 할 한 가지와 그 까닭, 다시 만날 날이 한 장에 있어요.</p></div>
+    <div class="frames">
+      <div class="fr m"><span class="lb">휴대폰</span><div class="phone"><div class="host" data-f="am"></div></div></div>
+      <div class="fr p" hidden><span class="lb">PC</span><div class="pcw"><div class="url">synk.im/world</div><div class="host" data-f="ap"></div></div></div>
+    </div>
+  </article>
+  <article class="dir" id="dir-b" aria-label="나 내 지도">
+    <div class="cap"><h2><span class="lt">나</span>내 지도</h2><p>TOPIK I 16가지 실력에서 내 자리를 보고, 목표와 관심을 고쳐요.</p></div>
+    <div class="frames">
+      <div class="fr m"><span class="lb">휴대폰</span><div class="phone"><div class="host" data-f="bm"></div></div></div>
+      <div class="fr p" hidden><span class="lb">PC</span><div class="pcw"><div class="url">synk.im/world</div><div class="host" data-f="bp"></div></div></div>
+    </div>
+  </article>
+  <article class="dir" id="dir-c" aria-label="다 하루 끝 쪽지">
+    <div class="cap"><h2><span class="lt">다</span>하루 끝 쪽지</h2><p>밤에 오늘 한 것과 다시 만날 날을 서하 언니가 짚어 줘요.</p></div>
+    <div class="frames">
+      <div class="fr m"><span class="lb">휴대폰</span><div class="phone"><div class="host" data-f="cm"></div></div></div>
+      <div class="fr p" hidden><span class="lb">PC</span><div class="pcw"><div class="url">synk.im/world</div><div class="host" data-f="cp"></div></div></div>
+    </div>
+  </article>
+</main>
+
+<footer class="notes">
+  <p><b>보기 학습자는 예시예요.</b> 날짜, 칸 상태, 기록은 시안을 위해 지었고 실제 학생이 아니에요.</p>
+  <p><b>문장과 문항은 진짜예요.</b> 까닭 문장은 Atlas 새 엔진의 문장 함수가 지은 그대로이고, 문항과 녹음은 생활 레슨 「버스 타기 전후」와 TOPIK I 공개 문항이에요.</p>
+  <p><b>인물은 PULSE 하린이에요.</b> 서하 언니 역으로, 12월 4일 WORLD 겉모습 투표와 같은 그림을 썼어요.</p>
+  <p><b>다시 만날 날</b>은 1일, 7일, 30일 간격으로 그렸어요. 12월 4일 낮에 켜진 새 엔진은 잊을 때쯤으로 날짜를 잡아서, 실제 화면에서는 날짜가 달라져요.</p>
+</footer>
+
+<script>
+{
+const D = /*DATA*/null;
+const S = {view: 'side', day: 'd1', ans: {}, help: {}, tile: {}, know: {}, sheet: null, enter: false, playing: null, toast: null, interest: true, helpFirst: false, remind: null, capped: {}};
+const stage = document.getElementById('stage');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'}[c]));
+const hl = (s, cls, nums) => esc(s).replace(nums ? /(「[^」]*」|\d+(?:문항|칸|일|번))/g : /(「[^」]*」)/g, `<em class="${cls}">$1</em>`);
+const josa = (w, a, b) => { const c = w.charCodeAt(w.length - 1) - 0xAC00; return c >= 0 && c < 11172 && c % 28 ? a : b; };
+const SHORT = l => l.replace(/^(듣고|읽고) /, '');
+const STT = {solo: '혼자 해냄', prac: '연습 중', none: '아직'};
+const SLOT = {done: '혼자 맞힘', today: '지금 확인', later: '날짜 잡힘', again: '다시 만나요', helped: '도움 받고 맞힘'};
+const SLOT_LONG = {done: '혼자 맞혔어요', today: '오늘 확인해요', later: '', again: '다른 장면에서 다시 만나요', helped: '도움 받고 맞혔어요'};
+const TILE_WHY = {solo: '처음 보는 문제를 혼자 맞힌 칸이에요.', prac: '풀어 봤지만 혼자 맞힌 첫 답이 아직 모자라요.', none: '아직 풀어 본 문제가 없어요.'};
+const FOCUS = D.phrases.findIndex(p => p.ko.startsWith(D.unit));
+const C = {
+  d1: {lead: '그럼 지금', title: [D.unit, ' 다시 보기'], night: '첫날 밤', tag: '방금 놓침', time: '1분', go: '한 번 더 풀기', know: [], tileWhy: '오늘 레슨에서 처음 만났어요. 아직 한 번 풀어 본 것뿐이에요.'},
+  d2: {lead: '오늘은', title: [D.unit, '부터 해요'], night: '둘째 날 밤', tag: '어제 놓침', time: '2분', go: '오늘 연습 시작', know: ['「다음 정류장에서 내려요」를 어제 한 번 놓쳤어요', '짧은 진단으로 9칸의 시작점을 잡았어요']},
+  d7: {lead: '오늘은', title: [D.unit, ' 다시 확인'], night: '8일째 밤', tag: '7일 전에 봄', time: '2분', go: '오늘 연습 시작', know: ['「다음 정류장에서 내려요」를 1일 뒤에 혼자 맞혔어요', '「읽고 세부 정보 찾기」를 3번 이어서 혼자 맞혔어요', '지하철 안내 방송 듣기 게임에서 한 번 놓쳤어요']},
+  d30: {lead: '오늘은', title: ['TOPIK 듣기 한\u00a0문제', '로 한\u00a0달 돌아보기'], night: '31일째 밤', tag: '한 달 전에 놓침', time: '3분', go: '오늘 연습 시작', know: ['한 달 전에 2번 놓친 「다음 정류장에서 내려요」를 그 뒤로 3번 모두 혼자 맞혔어요', '혼자 해낸 칸이 6칸이 됐어요', '한 달 동안 19일을 연습했어요']},
+};
+const TABS = ['이야기', '맞춤', '배우기', '놀이'];
+const WAVE = '<svg class="wave" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="9" width="2.6" height="6" rx="1.3"/><rect x="8" y="4.5" width="2.6" height="15" rx="1.3"/><rect x="13" y="7" width="2.6" height="10" rx="1.3"/><rect x="18" y="9.5" width="2.6" height="5" rx="1.3"/></svg>';
+const CHEV = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M6 3l5 5-5 5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const st = () => D.states[S.day];
+const ans = () => S.ans[S.day] || null;
+const slot = i => {
+  const s = st().recheck[i], a = ans();
+  if (s !== 'today' || !a) return s;
+  return a.right ? (a.helped ? 'helped' : 'done') : 'again';
+};
+const dayWord = s => s.day === 1 ? '첫날' : `${s.day}일째`;
+
+const tutor = when => `<div class="tutor"><img src="img/harin.webp" alt=""><b>서하 언니</b>${when ? `<span class="when">${esc(when)}</span>` : ''}</div>`;
+const pnav = () => `<nav class="pnav" aria-label="WORLD"><span class="br">SYNK WORLD</span><div class="pj">${TABS.map(t => `<button type="button" data-act="tab" class="${t === '맞춤' ? 'on' : ''}">${t}</button>`).join('')}</div></nav>`;
+const tabs = () => `<nav class="tabs" aria-label="WORLD">${TABS.map(t => `<button type="button" data-act="tab" class="${t === '맞춤' ? 'on' : ''}">${t}</button>`).join('')}</nav>`;
+const toast = fk => S.toast && S.toast.fk === fk ? `<p class="toast" role="status">${esc(S.toast.msg)}</p>` : '';
+const PLAY = '<svg class="ply" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4.8v14.4a1.2 1.2 0 0 0 1.84 1.01l11.3-7.2a1.2 1.2 0 0 0 0-2.02L8.84 3.79A1.2 1.2 0 0 0 7 4.8z"/></svg>';
+const prog = () => `<p class="prog">오늘 할 것 1개 중 <b>${ans() ? 1 : 0}개</b> 했어요</p>`;
+const goBtn = d => ans()
+  ? `<button type="button" class="go" data-act="go" data-d="${d}">오늘 연습 끝, 다시 보기<span class="t"></span>${CHEV}</button>`
+  : `<button type="button" class="go" data-act="go" data-d="${d}">${esc(C[S.day].go)}<span class="t">${esc(C[S.day].time)}</span>${CHEV}</button>`;
+const legend = (focus = true) => {
+  const c = st().count;
+  return `<div class="lg"><span><i class="solo"></i>혼자 해냄 <b>${c.solo}</b></span><span><i class="prac"></i>연습 중 <b>${c.prac}</b></span><span><i></i>아직 <b>${c.none}</b></span>${focus ? '<span><i class="focus"></i>오늘 연습</span>' : ''}</div>`;
+};
+const dayLong = d => d.replace(/ (.)$/, ' $1요일');
+const nextLine = () => {
+  const s = st(), a = ans(), nx = s.next ? dayLong(s.next) : '';
+  if (S.day === 'd1') {
+    if (!a) return '오늘 놓친 말이라 다시 만날 날을 잡아 뒀어요.';
+    return a.right && !a.helped ? `혼자 맞혔어요. ${nx}에 처음 보는 장면으로 다시 만나요.` : `${nx}에 다른 장면에서 다시 만나요.`;
+  }
+  if (!a) return nx ? `오늘 확인을 마치면 다음은 ${nx}이에요.` : '오늘 확인을 마치면 다음 날짜를 다시 잡아요.';
+  if (a.right && !a.helped) return nx ? `혼자 맞혔어요. 다음 확인은 ${nx}이에요.` : '혼자 맞혔어요. 다음 날짜는 오늘 답으로 다시 잡아요.';
+  return '다른 장면에서 한 번 더 만나요.';
+};
+const nextShort = () => {
+  const s = st(), a = ans();
+  if (a.right && !a.helped) return s.next ? `다음 확인 ${s.next}` : '다음 날짜는 오늘 답으로 다시 잡아요.';
+  return S.day === 'd1' ? `다음 확인 ${s.next}, 다른 장면에서` : '다른 장면에서 한 번 더 만나요.';
+};
+
+function sheet(d, fk) {
+  if (S.sheet !== d) return '';
+  const it = st().item, a = ans(), helped = !!S.help[S.day], isT = !!it.audio;
+  const script = isT ? it.script.map(l => `<p><b>${esc(l.speaker)}</b> ${esc(l.text)}</p>`).join('') : '';
+  const helpBox = helped ? `<div class="hbox">${isT ? script : `<p><b>${esc(D.phrases[FOCUS].ko)}</b> ${esc(D.phrases[FOCUS].mean)}</p>`}</div>` : '';
+  const choices = it.choices.map((t, i) => {
+    let cls = '', m = '';
+    if (a && i === it.answer) { cls = 'right'; m = '정답'; } else if (a && i === a.pick) { cls = 'picked'; m = '고른 답'; }
+    return `<li><button type="button" class="${cls}" data-act="pick" data-i="${i}"${a ? ' disabled' : ''}><span class="n">${i + 1}</span><span>${esc(t)}</span>${m ? `<span class="m">${m}</span>` : ''}</button></li>`;
+  }).join('');
+  let tail = helped ? '' : '<button type="button" class="help" data-act="help">도움 보기</button>';
+  if (a) {
+    const head = a.right ? (a.helped ? '<b>도움을 보고 맞혔어요.</b> 도움 받은 답은 혼자 푼 답과 따로 남겨요.' : '<b>혼자 맞혔어요.</b> 처음 보는 문제를 도움 없이 푼 첫 답이라 내 위치에 남겼어요.') : '<b>이번엔 놓쳤어요.</b> 놓친 것도 기록에 남겼어요.';
+    const line = a.right && !a.helped ? D.reasons.idle : '';
+    tail = `<div class="res" aria-live="polite"><p class="rt">${head}</p><p class="rw">${esc(it.why)}</p>${isT && !helped ? `<div class="hbox">${script}</div>` : ''}<p class="nx">${esc(nextShort())}</p>${line ? `<div class="tline"><img src="img/harin.webp" alt=""><p>${hl(line, 'pt')}</p></div>` : ''}<div class="rbtn"><button type="button" class="p2" data-act="retry">처음부터 다시 풀기</button><button type="button" class="p1" data-act="close">닫기</button></div></div>`;
+  }
+  return `<div class="shw" data-act="backdrop"><div class="sheet${S.enter ? ' enter' : ''}" role="dialog" aria-modal="true" aria-label="오늘 연습" data-k="${fk}s"><div class="sh-top"><span class="kd">${esc(it.kind)}</span><button type="button" class="x" data-act="close">닫기</button></div><p class="scene">${esc(it.scene)}</p>${isT ? `<button type="button" class="listen${S.playing === 'q' ? ' playing' : ''}" data-act="q">${WAVE}${S.playing === 'q' ? '듣는 중' : '문제 듣기'}</button>` : ''}${it.context ? `<p class="ctx">${esc(it.context)}</p>` : ''}<h4 class="q">${esc(it.prompt)}</h4><ol class="ch">${choices}</ol>${helpBox}${tail}</div></div>`;
+}
+
+function A(w, fk) {
+  const s = st(), c = C[S.day];
+  const reasons = [s.reason];
+  if (s.goal && S.interest) reasons.push(s.goal);
+  const phr = D.phrases.map((p, i) => `<li><button type="button" data-act="say" data-i="${i}" class="${S.playing === 'say' + i ? 'playing' : ''}" aria-label="${esc(p.ko)} 듣기"><span class="ko">${esc(p.ko)}${i === FOCUS ? `<span class="tg">${esc(c.tag)}</span>` : ''}</span><span class="mean">${esc(p.mean)}</span><span class="pl">${S.playing === 'say' + i ? WAVE + '듣는 중' : PLAY + '듣기'}</span></button></li>`).join('');
+  const strip = `<ol class="strip">${D.recheck.map((r, i) => {
+    const sl = slot(i);
+    return `<li class="${sl}"><span class="k">${esc(r.k)}</span><span class="dt">${esc(r.date)}</span><span class="s">${SLOT[sl]}</span></li>`;
+  }).join('')}</ol>`;
+  const n = s.count, fs = D.skills.find(k => k.id === s.focus), fl = SHORT(fs.label);
+  const stack = `<div class="stack" role="img" aria-label="혼자 해냄 ${n.solo}, 연습 중 ${n.prac}, 아직 ${n.none}">${[['solo', n.solo], ['prac', n.prac], ['none', n.none]].filter(x => x[1] > 0).map(([k, v]) => `<i class="${k}" style="flex:${v}"></i>`).join('')}</div>`;
+  const where = `<section class="blk where"><div class="blk-h"><h4>내 위치</h4><button type="button" class="lk" data-act="view" data-v="b">모두 보기 ›</button></div><p class="sum">한국어능력시험 TOPIK I의 듣기와 읽기 16가지 실력이에요.</p>${stack}${legend(false)}<p class="fl">오늘 연습할 실력은 ${esc(fs.part)}의 ${hl(`「${fl}」`, 'pt')}${josa(fl, '이에요', '예요')}.</p>${S.day === 'd1' ? '<p class="honest">첫날이라 아직 모르는 실력이 많아요. 내일 짧은 진단 16문항을 풀면 시작점이 잡혀요.</p>' : ''}</section>`;
+  const again = `<section class="blk"><div class="blk-h"><h4>다시 만날 날</h4><small>잊을 때쯤, 처음 보는 장면으로</small></div>${strip}<p class="nextl">${esc(nextLine())}</p></section>`;
+  const card = `<div class="card">${tutor(`${s.date} 아침`)}<p class="lead">${esc(c.lead)}</p><h3 class="title"><b>${esc(c.title[0])}</b>${esc(c.title[1])}</h3>${reasons.map(r => `<p class="why">${hl(r, 'pt')}</p>`).join('')}${again}<ul class="phr">${phr}</ul><button type="button" class="all${S.playing === 'all' ? ' playing' : ''}" data-act="all">${WAVE}${S.playing === 'all' ? '듣는 중' : '모두 듣기'}</button>${where}</div>`;
+  const hero = '<figure class="hero"><img src="img/greet.webp" alt="복도에서 손을 흔드는 서하 언니"></figure>';
+  if (w) return `<div class="app a w">${pnav()}${hero}<div class="scroll" data-k="${fk}">${card}</div><div class="dock">${prog()}${goBtn('a')}</div>${toast(fk)}${sheet('a', fk)}</div>`;
+  return `<div class="app a"><div class="scroll" data-k="${fk}">${card}</div><div class="dock">${prog()}${goBtn('a')}${tabs()}</div>${toast(fk)}${sheet('a', fk)}</div>`;
+}
+
+function B(w, fk) {
+  const s = st(), c = C[S.day], a = ans(), sel = S.tile[S.day] || s.focus;
+  const tile = k => {
+    const p = s.pos[k.id], f = k.id === s.focus;
+    const tag = f && a ? (a.right ? (a.helped ? '도움 받고 맞힘' : '오늘 맞힘') : '오늘 놓침') : '';
+    return `<button type="button" class="tile ${p}${f ? ' focus' : ''}" data-act="tile" data-id="${k.id}" aria-pressed="${sel === k.id}" aria-label="${esc(k.label)}, ${STT[p]}${f ? ', 오늘 연습' : ''}"><span class="nm">${esc(SHORT(k.label))}</span>${tag ? `<span class="now">${tag}</span>` : p !== 'none' ? `<span class="st">${STT[p]}</span>` : ''}</button>`;
+  };
+  const board = ['듣기', '읽기'].map(part => `<div class="grp"><h4>${part}</h4><div class="tiles">${D.skills.filter(k => k.part === part).map(tile).join('')}</div></div>`).join('');
+  const honest = S.day === 'd1' ? `<p class="empty">첫날이라 아직 빈 칸이 많아요. ${esc(D.reasons.start)} 진단은 <b>내일</b> 열려요.</p>` : '';
+  const k = D.skills.find(x => x.id === sel), p = s.pos[sel], f = sel === s.focus;
+  const why = f ? (s.skillWhy || c.tileWhy) : TILE_WHY[p];
+  const log = f ? [...s.log, ...(a ? [`${s.date}, ${a.right ? (a.helped ? '도움 받고 맞힘' : '혼자 맞힘') : '놓침'}`] : [])] : [];
+  const dtl = `<section class="dtl" aria-live="polite"><div class="dh"><b>${esc(k.label)}</b><span class="dst ${p}">${STT[p]}${f ? '<span class="fo">, 오늘 연습</span>' : ''}</span></div><p>${hl(why, 'pt')}</p>${log.length ? `<ul>${log.map(l => `<li>${esc(l)}</li>`).join('')}</ul>` : ''}</section>`;
+  const facts = c.know.length ? c.know.map((t, i) => {
+    const v = S.know[S.day + i];
+    return `<div class="fact${v === 'no' ? ' no' : ''}"><p>${hl(t, 'pt')}</p><div class="yn"><button type="button" data-act="yn" data-i="${i}" data-v="yes" aria-pressed="${v === 'yes'}">맞아요</button><button type="button" data-act="yn" data-i="${i}" data-v="no" aria-pressed="${v === 'no'}">아니에요</button>${v === 'no' ? '<small>맞춤에서 뺐어요</small>' : ''}</div></div>`;
+  }).join('') : '<p class="empty">아직 한 번 풀어 본 것뿐이라 단정하지 않아요. 며칠 더 풀면 여기에 보여 드릴게요.</p>';
+  const interest = S.day === 'd1' ? '관심 주제는 아직 없어요.' : S.interest ? '관심 주제는 <b>버스 타기</b>예요.' : '관심 주제 <b>버스 타기</b>는 꺼 두었어요.';
+  const mine = `<p class="mine">목표는 <b>TOPIK I</b>, 도움은 <b>필요할 때만</b> 보기로 했어요. ${interest}</p><div class="yn"><button type="button" data-act="edit">고치기</button>${S.day === 'd1' ? '' : `<button type="button" data-act="interest">${S.interest ? '버스 타기 끄기' : '버스 타기 켜기'}</button>`}</div>`;
+  const know = `<section class="know"><h4 class="kh">Atlas가 아는 나</h4><p class="ksub">Atlas는 SYNK의 맞춤 엔진이에요. 연습을 고를 때 이것을 쓰니, 틀리면 바로 고쳐 주세요.</p><h5>내가 알려 준 것</h5>${mine}<h5>풀면서 읽은 것</h5>${facts}<p class="knote">고른 것과 풀면서 읽은 것은 따로 둬요. 아니라고 하면 그 내용은 맞춤에서 빼요.</p></section>`;
+  const left = `${tutor(`${s.date}, ${dayWord(s)}`)}<h3 class="bt">내 위치</h3>${legend()}${honest}${board}<p class="rule">한국어능력시험 TOPIK I의 듣기와 읽기 16가지 실력이에요. 처음 보는 문제를 도움 없이 푼 첫 답만 세요.</p>`;
+  if (w) return `<div class="app b w">${pnav()}<div class="scroll" data-k="${fk}"><div class="in"><div>${left}</div><div>${dtl}${know}</div></div></div><div class="dock">${prog()}${goBtn('b')}</div>${toast(fk)}${sheet('b', fk)}</div>`;
+  return `<div class="app b"><div class="scroll" data-k="${fk}"><div class="in">${left}${dtl}${know}</div></div><div class="dock">${prog()}${goBtn('b')}${tabs()}</div>${toast(fk)}${sheet('b', fk)}</div>`;
+}
+
+function Cn(w, fk) {
+  const s = st(), c = C[S.day], a = ans(), capped = !!S.capped[S.day];
+  // 밤 쪽지는 하루를 마친 뒤라, 따로 풀지 않았으면 오늘 확인은 혼자 맞힌 것으로 그린다. 풀었으면 그 답을 따른다.
+  const ti = s.recheck.indexOf('today');
+  const nslot = i => i !== ti ? s.recheck[i] : !a ? 'done' : a.right ? (a.helped ? 'helped' : 'done') : 'again';
+  const tn = ti >= 0 ? nslot(ti) : null;
+  const did = s.did.slice();
+  if (tn === 'helped' && s.didHelped) did[0] = s.didHelped;
+  if (tn === 'again' && s.didAgain) did[0] = s.didAgain;
+  const TODAY_LONG = {done: '오늘 혼자 맞혔어요', helped: '오늘 도움 받고 맞혔어요', again: '오늘 놓쳐서 다른 장면에서 다시 만나요'};
+  const head = `<p class="cdate">${esc(s.date)}, ${esc(c.night)}</p><p class="kick">오늘, 한국어로</p>${did.map((t, i) => i ? `<p class="did sub">${esc(t)}</p>` : `<p class="did">${hl(t, 'wm', true)}</p>`).join('')}`;
+  const rem = `<button type="button" class="rem" data-act="remind" data-v="${S.remind === 'yes' ? 'no' : 'yes'}" aria-pressed="${S.remind === 'yes'}">${S.remind === 'yes' ? '아침 8시 알림 켜 둠' : '아침 8시에 알려 줘요'}</button>`;
+  const tl = `<section class="tl"><div class="tlh"><h4>${S.day === 'd1' ? '다시 만날 날을 잡아 뒀어요' : '다시 만날 날'}</h4>${rem}</div><ol>${D.recheck.map((r, i) => { const sl = nslot(i), lab = i === ti ? TODAY_LONG[sl] : SLOT_LONG[sl]; return `<li class="${sl}"><span class="d">${esc(r.date)}</span><span class="s">${esc(r.k)}${lab ? ', ' + lab : ''}</span></li>`; }).join('')}</ol>${S.remind === 'yes' ? '<p class="remn">다시 만날 날 아침 8시에 알려 드릴게요.</p>' : ''}</section>`;
+  const why = tn === 'again' ? D.reasons.d1 : tn === 'helped' ? D.reasons.idle : (s.nightWhy || s.reason);
+  const say = `<div class="say"><img src="img/harin.webp" alt=""><b>서하 언니</b><p>${hl(why, 'wm')}</p></div>`;
+  const end = `<button type="button" class="pill" data-act="capped"${capped ? ' aria-disabled="true"' : ''}>${capped ? '내일 만나요' : '오늘은 여기까지'}</button>${capped ? `<p class="capl">${esc(D.reasons.capped)}</p>` : ''}<button type="button" class="lnk" data-act="go" data-d="c">${a ? '푼 문제 다시 보기 ›' : '오늘 문제 다시 풀어 보기 ›'}</button>`;
+  // 휴대폰에서는 마치는 단추를 화면 바닥에 붙여, 알림 물음과 떨어뜨리고 어느 높이에서도 보이게 한다.
+  const inner = w ? `<div class="in"><div class="cl">${head}<div class="gap"></div>${say}${end}</div><div class="cr">${tl}</div></div>` : `<div class="in">${head}${tl}<div class="gap"></div>${say}</div>`;
+  return `<div class="app c${w ? ' w' : ''}"><img class="bg" src="img/night.webp" alt=""><div class="shade"></div><div class="scroll" data-k="${fk}">${inner}</div>${w ? '' : `<div class="cdock">${end}</div>`}${toast(fk)}${sheet('c', fk)}</div>`;
+}
+
+const R = {a: A, b: B, c: Cn};
+const sig = el => el && el.dataset && el.dataset.act ? [el.closest('[data-f]')?.dataset.f || '', el.dataset.act, el.dataset.i || '', el.dataset.v || '', el.dataset.id || '', el.dataset.d || ''].join('|') : null;
+function paint() {
+  const keep = {};
+  document.querySelectorAll('[data-k]').forEach(el => { keep[el.dataset.k] = el.scrollTop; });
+  const fsig = sig(document.activeElement);
+  const side = innerWidth >= 1240;
+  if (!side && S.view === 'side') S.view = 'a';
+  const pc = innerWidth >= 1280 && S.view !== 'side';
+  stage.dataset.view = S.view;
+  stage.dataset.pc = pc ? '1' : '0';
+  document.querySelectorAll('#vt button').forEach(b => { b.hidden = b.dataset.v === 'side' && !side; b.setAttribute('aria-selected', String(b.dataset.v === S.view)); });
+  document.querySelectorAll('#dt button').forEach(b => b.setAttribute('aria-selected', String(b.dataset.v === S.day)));
+  for (const d of ['a', 'b', 'c']) {
+    const dir = document.getElementById('dir-' + d);
+    dir.classList.toggle('on', S.view === d);
+    if (S.view !== 'side' && S.view !== d) continue;
+    dir.querySelector('[data-f="' + d + 'm"]').innerHTML = R[d](false, d + 'm');
+    const pf = dir.querySelector('.fr.p');
+    pf.hidden = !pc;
+    pf.querySelector('.host').innerHTML = pc ? R[d](true, d + 'p') : '';
+  }
+  document.querySelectorAll('[data-k]').forEach(el => { const v = keep[el.dataset.k]; if (v) el.scrollTop = v; });
+  if (fsig) { const t = [...document.querySelectorAll('[data-act]')].find(x => sig(x) === fsig); if (t && t !== document.activeElement) t.focus({preventScroll: true}); }
+  S.enter = false;
+}
+
+let au = null, tt = 0, rz = 0;
+function stop() { if (au) { au.onended = null; au.onerror = null; au.pause(); au = null; } S.playing = null; }
+function play(list, key) {
+  stop();
+  S.playing = key;
+  let i = 0;
+  const end = () => { if (S.playing === key) { S.playing = null; au = null; paint(); } };
+  const next = () => {
+    if (S.playing !== key) return;
+    if (i >= list.length) return end();
+    au = new Audio(list[i++]);
+    au.onended = next;
+    au.onerror = end;
+    au.play().catch(end);
+  };
+  next();
+  paint();
+}
+
+document.addEventListener('click', e => {
+  const el = e.target.closest('[data-act]');
+  if (!el) return;
+  const act = el.dataset.act, fk = el.closest('[data-f]')?.dataset.f;
+  if (act === 'backdrop' && e.target !== el) return;
+  if (el.getAttribute('aria-disabled') === 'true') return;
+  if (act === 'say') { const k = 'say' + el.dataset.i; if (S.playing === k) { stop(); paint(); } else play([D.phrases[+el.dataset.i].audio], k); return; }
+  if (act === 'all') { if (S.playing === 'all') { stop(); paint(); } else play(D.phrases.map(p => p.audio), 'all'); return; }
+  if (act === 'q') { if (S.playing === 'q') { stop(); paint(); } else play([st().item.audio], 'q'); return; }
+  if (act === 'view') { S.view = el.dataset.v; S.sheet = null; stop(); }
+  else if (act === 'day') { S.day = el.dataset.v; S.sheet = null; stop(); }
+  else if (act === 'go') { S.sheet = el.dataset.d; S.enter = true; }
+  else if (act === 'close' || act === 'backdrop') { S.sheet = null; stop(); }
+  else if (act === 'pick') { const i = +el.dataset.i; S.ans[S.day] = {pick: i, right: i === st().item.answer, helped: !!S.help[S.day]}; }
+  else if (act === 'help') S.help[S.day] = true;
+  else if (act === 'retry') { delete S.ans[S.day]; delete S.help[S.day]; }
+  else if (act === 'tile') S.tile[S.day] = el.dataset.id;
+  else if (act === 'yn') { const k = S.day + el.dataset.i; S.know[k] = S.know[k] === el.dataset.v ? undefined : el.dataset.v; }
+  else if (act === 'interest') S.interest = !S.interest;
+  else if (act === 'remind') S.remind = el.dataset.v;
+  else if (act === 'capped') S.capped[S.day] = true;
+  else if (act === 'helpmode') S.helpFirst = !S.helpFirst;
+  else if (act === 'tab' || act === 'edit') {
+    if (el.classList.contains('on')) return;
+    S.toast = {fk, msg: act === 'tab' ? '이 시안은 맞춤 탭만 그렸어요.' : '이 시안은 고르는 화면까지는 그리지 않았어요.'};
+    clearTimeout(tt);
+    tt = setTimeout(() => { S.toast = null; paint(); }, 1800);
+  }
+  paint();
+  if (act === 'go') document.querySelector(`[data-f="${fk}"] .sheet .x`)?.focus({preventScroll: true});
+  if (act === 'close' || act === 'backdrop') document.querySelector(`[data-f="${fk}"] [data-act="go"]`)?.focus({preventScroll: true});
+});
+document.addEventListener('keydown', e => { if (e.key === 'Escape' && S.sheet) { S.sheet = null; stop(); paint(); } });
+addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(paint, 120); });
+if (innerWidth < 1240) S.view = 'a';
+paint();
+}
+</script>

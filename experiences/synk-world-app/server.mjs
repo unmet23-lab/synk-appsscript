@@ -117,7 +117,7 @@ const server=http.createServer(async(req,res)=>{
   else if(pathname.startsWith('/synk-world-home/')){pathname=pathname.slice('/synk-world-home'.length);base=home;}
   else if(pathname==='/enrollment.mjs'){base=path.resolve(root,'../synk-account/src');}
   // 말하기 연습 시범(10-21, 플래그 꺼짐 · 공개 빌드 목록에는 아직 없다): 모듈·글·문항과 3번 문항 그림 칸.
-  else if(['/world-speaking-practice.mjs','/world-speaking-items.json','/world-speaking.css'].includes(pathname)||/^\/speaking-assets\/[a-z0-9-]+\.webp$/.test(pathname))base=root;
+  else if(['/world-speaking-practice.mjs','/world-pronunciation.mjs','/world-speaking-items.json','/world-speaking.css'].includes(pathname)||/^\/speaking-assets\/[a-z0-9-]+\.webp$/.test(pathname))base=root;
   // 「제2의 나」 내 사진으로 만들기(11-04): 모듈 · 글 · 동의 글 · 이 기기 얼굴 찾기 도구.
   // 옷 가게(11-05): 가게 모듈 · 글 · 소리 · 손글씨 서체 조각, 봉 끌기 공용 부품.
   else if(['/me2-shop.mjs','/me2-shop.css','/me2-shop-items.mjs','/me2-shop-sound.mjs','/me2-assets/shop-pencil.woff2'].includes(pathname))base=root;

@@ -23,6 +23,8 @@ import {tutorPhoto} from '../brand-opening/tutor-photos.mjs';
 // 마이크가 열린 동안 나란히 띄운 마을 창은 소리를 0으로 둔다(싱크타운 W7b). 이름 공간으로 읽어, 공개 직후 10분 캐시에 옛 world-sound.mjs가
 // 남아도 이 모듈이 뜬다(그때는 알림만 없다).
 import * as worldSound from '../brand-opening/world-sound.mjs';
+// 발화 전달력 칸의 「내 말에서 소리가 바뀌는 곳」(12-04): 받아 적은 말에서 표준 발음 규칙으로 고른다. 학생 발음을 판정하지 않는다.
+import {soundSpots,SOUND_LETTERS} from './world-pronunciation.mjs';
 const micSignal=open=>{try{worldSound.recordingSignal?.(open);}catch{}};
 // 화면 글은 공용 글 표(brand-opening/world-strings.mjs)의 speaking.* 줄이다(10-21 운영 통로와 함께 시범 글 표에서 옮김).
 const st=(key,vars)=>t(key==='mic.failed'&&!hasString('speaking.mic.failed')?'speaking.task.retry':`speaking.${key}`,vars);
@@ -332,12 +334,26 @@ export function createSpeakingPractice({show,home,getOwner=()=>'guest',tutor=()=
   const gt=e=>e.withheld?`<p class="wsp-note">${esc(st(`fb.withheld.${e.withheld}`))}</p>`:`${e.good?`<p><small>${esc(st('fb.good'))}</small> ${explain(e.good)}</p>`:''}${e.try?`<p><small>${esc(st('fb.try'))}</small> ${explain(e.try)}</p>`:''}`;
   const covers=`<ul class="wsp-covered">${it.covers.map((c,i)=>`<li data-done="${f.covered.includes(i)}"><span class="wsp-tag">${esc(st(f.covered.includes(i)?'fb.covered':'fb.missing'))}</span> <span lang="ko">${esc(c)}</span></li>`).join('')}</ul>`;
   const lang=el.language.withheld?gt(el.language):`${gt(el.language)}${el.language.quote?`<p class="wsp-quote" lang="ko"><mark>${esc(el.language.quote)}</mark> → ${esc(el.language.better)}</p>`:''}`;
+  // 발화 전달력: 짧거나 잘 안 들려서 보지 않은 때는 그 말만 둔다. 그 밖에는 소리가 바뀌는 곳을 더하고, 덧붙일 말이 없던 때는 그 자리를 대신한다.
+  const sound=el.delivery.withheld&&el.delivery.withheld!=='nothing'?'':soundHtml(f.heard?.transcript);
+  const delivery=sound&&el.delivery.withheld==='nothing'?sound:gt(el.delivery)+sound;
   return `<h3 class="wsp-section-title">${esc(st('fb.title'))}</h3><p class="wsp-note">${esc(st('fb.reference'))}</p>`
    +(f.partlyUnclear?`<p class="wsp-note">${esc(st('fb.partly'))}</p>`:'')
    +`<div class="wsp-heard"><p class="wsp-label">${esc(st('fb.heard'))}</p><p lang="ko">${esc(f.heard.transcript)}</p>${r.misheard?`<p class="wsp-note" role="status">${esc(st('fb.misheardDone'))}</p>`:`<button class="quiet-button" data-wsp-misheard>${esc(st('fb.misheard'))}</button>`}</div>`
-   +(r.misheard?'':`<ul class="wsp-els">${cell('task',covers+gt(el.task))}${cell('language',lang)}${cell('delivery',gt(el.delivery))}</ul>`
+   +(r.misheard?'':`<ul class="wsp-els">${cell('task',covers+gt(el.task))}${cell('language',lang)}${cell('delivery',delivery)}</ul>`
    +(f.modelLine?`<p class="wsp-label">${esc(st('fb.modelLine'))}</p><p class="wsp-model-text" lang="ko">${esc(f.modelLine)}</p>`:'')
    +(f.note?`<p class="wsp-note">${explain(f.note)}</p>`:''));
+ }
+ // 「내 말에서 소리가 바뀌는 곳」: 받아 적은 말에서 세 곳까지, 글자 → [소리]와 그 규칙. 맞고 틀림은 학생이 녹음을 다시 들어 확인한다.
+ // 같은 규칙으로 바뀐 말은 한 칸에 모아 규칙 설명을 한 번만 보인다. 공개 직후 옛 글 표가 남아 이 글이 없으면 그리지 않는다.
+ function soundHtml(transcript){
+  if(!hasString('speaking.fb.sound.title'))return '';
+  const spots=soundSpots(transcript);if(!spots.length)return '';
+  const groups=[];
+  for(const x of spots){const key=x.rules.join('+'),g=groups.find(g=>g.key===key);if(g)g.spots.push(x);else groups.push({key,rules:x.rules,spots:[x]});}
+  const pair=x=>`<p class="wsp-sound-pair"><span lang="ko">${esc(x.written)}</span> <span aria-hidden="true">→</span> <span lang="ko" class="wsp-sound-said">[${esc(x.sound)}]</span></p>`;
+  const item=g=>`<li>${g.spots.map(pair).join('')}${g.rules.map(rule=>`<p class="wsp-sound-why">${explain(st(`fb.sound.rule.${rule}`,SOUND_LETTERS))}</p>`).join('')}</li>`;
+  return `<div class="wsp-sound"><p class="wsp-label">${esc(st('fb.sound.title'))}</p><ul>${groups.map(item).join('')}</ul><p class="wsp-note">${esc(st('fb.sound.check'))}</p></div>`;
  }
  // 설명 칸(화면 언어)에 섞인 짧은 한국어 인용(「…」)은 lang="ko" 칸으로 감싼다 — 한 자리 한 언어.
  const KO_RUN=/(「[^」]*」|[-~(]*[0-9]*[가-힣ㄱ-ㅎㅏ-ㅣ]+(?:[\s\-~·()/.,?!0-9]*[가-힣ㄱ-ㅎㅏ-ㅣ]+)*[)]?)/g;

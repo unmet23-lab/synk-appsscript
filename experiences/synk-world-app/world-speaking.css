@@ -86,6 +86,13 @@
 .wsp-tag{flex-shrink:0;padding:1px 8px;border-radius:999px;font-size:var(--t-label);background:var(--w-check-wash);color:var(--w-check-text)}
 .wsp-covered li[data-done=true] .wsp-tag{background:var(--w-ok-wash);color:var(--w-ok-text)}
 .wsp-quote mark{padding:1px 6px;border-radius:6px;background:var(--w-check-wash);color:var(--w-ink)}
+/* 발화 전달력의 「내 말에서 소리가 바뀌는 곳」(12-04): 글자 → [소리] 한 줄과 그 규칙 한두 줄. 바탕색 · 밑줄 없이 소리만 굵게. */
+.wsp-sound{display:grid;gap:8px;padding-top:2px}
+.wsp-sound ul{display:grid;gap:10px;padding:0;list-style:none}
+.wsp-sound li{display:grid;gap:2px}
+.wsp-sound-pair{font-size:var(--t-body);line-height:1.5;word-break:keep-all}
+.wsp-sound-said{font-weight:var(--wt-strong);color:var(--w-ink)}
+.wsp-sound-why{font-size:var(--t-label);line-height:1.6;color:var(--w-ink-2);word-break:keep-all;text-wrap:pretty}
 .wsp-model:not([hidden]){display:grid;gap:8px;padding-top:12px;border-top:1px solid var(--w-line)}
 .wsp-model[hidden]{display:none}
 .wsp-model-text{font-size:var(--t-lead);line-height:1.8;word-break:keep-all}

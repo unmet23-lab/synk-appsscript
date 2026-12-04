@@ -251,7 +251,9 @@ test('켜짐: 플래그 없이 기본으로 켜지고, 이 기기 설정 synk.wo
  assert.doesNotMatch(shell,/speaking=preview|get\('speaking'\)|speaking\.preview'\)==='1'/,'주소 미리 보기 플래그는 걷었다');
  const build=fs.readFileSync(path.join(root,'tools/build-world-app-public.mjs'),'utf8');
  // app-shell이 부르는 모듈이 공개 빌드에 없으면 빌드가 missing으로 멈춘다(10-21 ④ 세션 보고) — 파일을 싣고 기본으로 켠다(10-21 공개 판).
- for(const name of ['world-speaking-practice.mjs','world-speaking.css','world-speaking-items.json'])assert.ok(build.includes(`'${name}'`),name);
+ // 발화 전달력의 「소리가 바뀌는 곳」(12-04)은 말하기 모듈이 정적으로 부르는 world-pronunciation.mjs다. 리허설 서버도 같은 파일을 내준다.
+ for(const name of ['world-speaking-practice.mjs','world-pronunciation.mjs','world-speaking.css','world-speaking-items.json'])assert.ok(build.includes(`'${name}'`),name);
+ assert.ok(fs.readFileSync(path.join(app,'server.mjs'),'utf8').includes("'/world-pronunciation.mjs'"),'리허설 서버');
  assert.match(build,/speaking-assets/);assert.doesNotMatch(build,/speaking-dev-host/,'개발 서버 몫은 싣지 않는다');
  // 은행이 부르는 소리·그림은 은행 파일 자리 기준으로 푼다(asset()). 공개본에서 은행은 world/ 맨 위라 brand-opening/이 바로 옆이다 —
  // 바깥을 가리키는 경로는 ../brand-opening/뿐이어야 하고, 공개 사본은 그것을 ./brand-opening/으로 바꾼다(10-21 공개 전 실제 주소 확인에서 6곳 404).

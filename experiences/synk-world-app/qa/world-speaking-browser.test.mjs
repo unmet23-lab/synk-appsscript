@@ -36,7 +36,7 @@ function voicedWav(file){
 const FEEDBACK={status:'ok',counted:true,heard:{transcript:'저는 주말에 보통 집에서 쉬어요. 지난 주말에는 친구를 만났어요.',speech:'clear',language:'ko',syllables:26},covered:[0,1],
  elements:{task:{good:'두 가지 질문에 모두 대답했어요.',try:'한 일의 이유나 느낌을 한 문장 더해 봐요.'},language:{good:'지금 하는 일과 지난 일을 나눠 말했어요.',try:'「그리고」 같은 이어 주는 말을 써 봐요.',quote:'지난 주말에는 친구를 만났어요',better:'지난 주말에는 친구를 만나서 영화를 봤어요'},delivery:{good:'속도가 알맞았어요.',try:''}},
  modelLine:'다음 주말에는 친구와 한강 공원에 가고 싶어요.',note:''};
-const localized=lang=>({...FEEDBACK,elements:{task:{good:lang==='mn'?'Хоёр асуултад хоёуланд нь хариулсан.':'You answered both questions.',try:lang==='mn'?'Яагаад гэдгийг нэг өгүүлбэрээр нэмээрэй.':'Add one more sentence about why.'},
+const localized=lang=>({...FEEDBACK,heard:{...FEEDBACK.heard,transcript:`${FEEDBACK.heard.transcript} 한국말도 공부했어요.`},elements:{task:{good:lang==='mn'?'Хоёр асуултад хоёуланд нь хариулсан.':'You answered both questions.',try:lang==='mn'?'Яагаад гэдгийг нэг өгүүлбэрээр нэмээрэй.':'Add one more sentence about why.'},
  language:{good:lang==='mn'?'Одоо болон өнгөрсөн цагийг ялгасан.':'You kept present and past apart.',try:lang==='mn'?'«그리고» гэх мэт холбох үг хэрэглээрэй.':'Try a linking word like 「그리고」.',quote:FEEDBACK.elements.language.quote,better:FEEDBACK.elements.language.better},
  delivery:{good:lang==='mn'?'Хурд тохиромжтой байсан.':'Your pace was comfortable.',try:''}}});
 const TURNS={order:{heard:'따뜻한 차 두 잔 주세요.',next:{step:'confirm',hint:null}},confirm:{heard:'네, 맞아요.',next:{step:'place',hint:null}},place:{heard:'가져갈게요.',next:{step:'place',hint:'place'}},placeAgain:{heard:'여기서 마실게요.',next:{step:'done',hint:null}}};
@@ -173,6 +173,9 @@ test('리허설 WORLD 「말하기 연습」: 기본 켜짐·끄는 스위치·�
    assert.equal(sent.consent,'send-once');assert.equal(sent.item,'s1-weekend');assert.equal(sent.version,BANK_HASH,'문항 판 지문을 보낸다');assert.match(sent.mime,/^audio\/(webm|ogg|mp4)/);assert.ok(sent.bytes>1000,'소리 몸통이 실렸다');assert.ok(sent.seconds>=2&&sent.seconds<=35);
    checks[`${tag}-feedback`]=await page.evaluate(()=>document.querySelector('#panel-content .wsp-feedback').innerText);
    assert.match(checks[`${tag}-feedback`],/참고/);assert.match(checks[`${tag}-feedback`],/내용 및 과제 수행/);assert.match(checks[`${tag}-feedback`],/발화 전달력/);assert.doesNotMatch(checks[`${tag}-feedback`],/\d+\s*점|[1-6]\s*급|합격/);
+   // 발화 전달력의 「내 말에서 소리가 바뀌는 곳」(12-04): 받아 적은 말에서 고른 세 곳을 글 차례로, 같은 규칙 설명은 한 번만.
+   assert.match(checks[`${tag}-feedback`],/내 말에서 소리가 바뀌는 곳\s+주말에 → \[주마레\]\s+집에서 → \[지베서\]\s+만났어요 → \[만나써요\]\s+받침이 뒤 모음으로 넘어가 소리 나요\./);
+   assert.equal(checks[`${tag}-feedback`].split('받침이 뒤 모음으로 넘어가 소리 나요.').length,2,'같은 규칙 설명은 한 번');
    await page.evaluate(()=>document.querySelector('#panel-content .wsp-feedback')?.scrollIntoView({block:'start'}));await record(`${tag}-task1-feedback`);
    if(tag==='1280'){
     // 「제가 한 말과 달라요」: 이 녹음의 피드백 기록이 「세지 않음」으로 바뀌고, 스스로 확인을 열어 둔다.
@@ -247,6 +250,12 @@ test('리허설 WORLD 「말하기 연습」: 기본 켜짐·끄는 스위치·�
    await page.waitForSelector('#panel-content [data-wsp-skip]');await page.locator('#panel-content [data-wsp-skip]').click();await page.waitForSelector('#panel-content [data-wsp-stop]');await speakFor(1600);
    await page.locator('#panel-content [data-wsp-stop]').click();await page.waitForSelector('#panel-content [data-wsp-send]');await page.locator('#panel-content [data-wsp-send]').click();await page.waitForSelector('#panel-content .wsp-els');
    assert.equal(calls.filter(c=>c.action==='feedback').at(-1).lang,lang);
+   checks[`${lang}-sound`]=await page.evaluate(()=>document.querySelector('#panel-content .wsp-sound')?.innerText||'');
+   assert.match(checks[`${lang}-sound`],lang==='en'?/Where the sound changes in what you said/:/Таны хэлсэн үгэнд дуудлага өөрчлөгдөх хэсэг/);
+   assert.match(checks[`${lang}-sound`],/주말에 → \[주마레\]/);
+   // 규칙 설명의 자모는 글 표가 아니라 값 자리에서 오고, 화면에서는 lang="ko" 칸에 든다.
+   assert.match(checks[`${lang}-sound`],lang==='en'?/한국말 → \[한궁말\]\s+Before ㄴ or ㅁ, a final ㄱ, ㄷ, or ㅂ sound becomes \[ㅇ, ㄴ, ㅁ\]\./:/한국말 → \[한궁말\]\s+ㄴ, ㅁ үсгийн өмнөх эцсийн гийгүүлэгч ㄱ, ㄷ, ㅂ авиа \[ㅇ, ㄴ, ㅁ\] болж дуудагдана\./);
+   assert.equal(await page.evaluate(()=>[...document.querySelectorAll('#panel-content .wsp-sound-why')].some(p=>[...p.childNodes].some(n=>n.nodeType===3&&/[ㄱ-ㅎㅏ-ㅣ가-힣]/.test(n.data)))),false,`${lang} 설명의 한글은 lang="ko" 칸에만`);
    await page.evaluate(()=>document.querySelector('#panel-content .wsp-feedback')?.scrollIntoView({block:'start'}));await record(`390-${lang}-feedback`);
   }
   // 6. 금액이 막히면(budget) 그 녹음은 스스로 확인으로 남기고, 다음 녹음부터는 보낼 단추 없이 그 안내만(10-21 아르곤 검수).
