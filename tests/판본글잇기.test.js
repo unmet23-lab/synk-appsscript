@@ -491,6 +491,10 @@ test('렌더 자산 지문 — 원본 그림 · 소리 · 틀이 바뀌면 달�
   fs.mkdirSync(path.join(리모션, 'node_modules', 'x'), { recursive: true });
   const 그림 = path.join(리모션, 'public', 'img', 'dusk.jpg');
   const 틀파일 = path.join(리모션, 'src', 'm99', 'Film.tsx');
+  // 자산지문은 이름 · 크기 · 수정 시각이 그대로면 앞 결과를 쓴다. 리눅스 파일의 수정 시각은 몇 ms 단위라, 같은 크기로 곧바로 다시 쓴 파일은
+  // 시각까지 같을 수 있다(12-04 일꾼 서버에서 늘 깨져 올리기마다 PC가 관련 시험을 모두 다시 돌렸다) — 다시 쓸 때마다 1초씩 뒤로 적는다
+  let 때 = Date.now() / 1000;
+  const 다시쓰기 = (파일, 값) => { fs.writeFileSync(파일, 값); 때 += 1; fs.utimesSync(파일, 때, 때); };
   fs.writeFileSync(그림, Buffer.from([0xff, 0xd8, 0x00, 0x0d, 0x0a, 0x01])); // 바이너리(NUL) — 안의 CR LF는 그대로 센다
   fs.writeFileSync(틀파일, 'export const a = 1;\nexport const b = 2;\n');
   fs.writeFileSync(path.join(리모션, 'node_modules', 'x', 'index.js'), 'x');
@@ -506,10 +510,10 @@ test('렌더 자산 지문 — 원본 그림 · 소리 · 틀이 바뀌면 달�
   fs.writeFileSync(path.join(리모션, 'public', '.DS_Store'), 'x');
   assert.equal(잇기.자산지문(편).지문, 처음);
   // 틀 글자 하나 · 그림 바이트 하나 · 새 파일은 다른 지문
-  fs.writeFileSync(틀파일, 'export const a = 1;\r\nexport const b = 3;\r\n');
+  다시쓰기(틀파일, 'export const a = 1;\r\nexport const b = 3;\r\n');
   const 틀바뀜 = 잇기.자산지문(편).지문;
   assert.notEqual(틀바뀜, 처음);
-  fs.writeFileSync(그림, Buffer.from([0xff, 0xd8, 0x00, 0x0a, 0x01, 0x02]));
+  다시쓰기(그림, Buffer.from([0xff, 0xd8, 0x00, 0x0a, 0x01, 0x02]));
   const 그림바뀜 = 잇기.자산지문(편).지문;
   assert.notEqual(그림바뀜, 틀바뀜);
   fs.writeFileSync(path.join(리모션, 'public', 'img', 'new.jpg'), Buffer.from([0, 1]));
