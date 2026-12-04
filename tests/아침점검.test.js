@@ -631,3 +631,39 @@ test('허깅페이스: 동기화를 건너뛴 새 회차가 멈춘 동기화를 
     assert.equal(sent.length, 0);
   });
 });
+
+test('오리진 매일 동기화: 정상이면 0건이고, 오류 · 36시간 넘김 · 손상 · 없음을 무음 알림 한 줄로 알린다', async () => {
+  const 환경 = 임시장환경();
+  try {
+    const 파일 = path.join(환경.dir, '매일동기화_상태.json');
+    const 전 = (시간) => new Date(환경.now.getTime() - 시간 * 3600_000).toISOString();
+    const 값 = (더 = {}) => ({ 판: 1, 실행때: 전(4), 반응: { 상태: '정상' }, 수집: { 상태: '정상' }, ...더 });
+    const 점검 = (글) => {
+      fs.writeFileSync(파일, typeof 글 === 'string' ? 글 : JSON.stringify(글), 'utf8');
+      return 아침점검.오리진매일동기화점검({ 상태파일: 파일, 지금: 환경.now });
+    };
+    const 하나 = (문제, 식) => { assert.equal(문제.length, 1, 문제.join()); assert.match(문제[0], 식); };
+    하나(아침점검.오리진매일동기화점검({ 상태파일: 파일, 지금: 환경.now }), /없음/);
+    assert.deepEqual(점검(값()), []);
+    assert.deepEqual(점검(값({ 실행때: 전(36) })), [], '꼭 36시간은 넘은 것이 아니다');
+    하나(점검(값({ 실행때: 전(37) })), /37시간 넘게 멈춤/);
+    하나(점검(값({ 반응: { 상태: '오류', 오류: '요약 깨짐' } })), /반응 장부 오류: 요약 깨짐/);
+    하나(점검(값({ 수집: { 상태: '잠김' } })), /수집 연계 잠김/);
+    하나(점검(값({ 수집: undefined })), /수집 연계 상태 없음/);
+    for (const 깨진 of ['{깨짐', '', 'null', '[]', JSON.stringify(값({ 실행때: 'x' }))]) 하나(점검(깨진), /읽지 못함/);
+
+    const sent = [];
+    const 공통 = { ...계기판공통(환경, sent), skipWorkflowBoardSync: true, originSyncStateFile: 파일 };
+    점검(값());
+    assert.equal((await 아침점검.실행(공통)).status, 'ok');
+    점검(값({ 반응: { 상태: '오류', 오류: '요약 깨짐' } }));
+    assert.equal((await 아침점검.실행({ ...공통, skipOriginSyncCheck: true })).status, 'ok');
+    const r = await 아침점검.실행(공통);
+    assert.deepEqual(r.attentionIds, ['origin-daily-sync']);
+    assert.equal(sent.length, 1);
+    assert.equal(sent[0].opts.silent, true);
+    assert.match(sent[0].text, /오리진 매일 동기화 점검 필요/);
+  } finally {
+    환경.지우기();
+  }
+});

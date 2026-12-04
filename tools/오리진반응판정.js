@@ -357,7 +357,7 @@ function 같은파일(a, b) {
 function 판정하기(o = {}) {
   const 지금ms = 판.지금ms(o);
   // 장부를 쓰기 전에 받은 값을 모두 본다.
-  for (const k of ['판', '요약', '하루', '행동목록', '걸주소']) if (o[k] && !fs.existsSync(path.resolve(o[k]))) throw new RSI.RSI오류(`--${k}의 자리가 없다`);
+  for (const k of ['판', '요약', '하루', '행동목록', '걸주소']) if (o[k] && !(k === '요약' && o.요약값 !== undefined) && !fs.existsSync(path.resolve(o[k]))) throw new RSI.RSI오류(`--${k}의 자리가 없다`);
   관찰일수확인(o.일수);
   // 기본값까지 자리를 모두 정한 뒤, 쓰는 장부가 읽는 파일 가운데 하나와 같으면 멈춘다.
   const 공용 = 공용작업본(저장소);
@@ -372,7 +372,7 @@ function 판정하기(o = {}) {
   const 장들 = 판.판읽기({ 폴더: 판.판폴더({ 폴더: o.판 }) });
   if (o.id && !장들.some((x) => x.id === o.id)) throw new RSI.RSI오류(`그런 장이 없다: ${o.id}`);
   const 운영보호 = !o.장부 && ['판', '요약', '하루', '급증'].some((k) => o[k]);
-  const 요약 = 요약도구.요약읽기(자리.요약);
+  const 요약 = o.요약값 !== undefined ? o.요약값 : 요약도구.요약읽기(자리.요약);
   const 하루 = 줄읽기(자리.하루);
   const 장부 = 줄읽기(장부파일);
   const 걸주소파일 = 자리.걸주소;
@@ -415,5 +415,5 @@ function main(argv = process.argv.slice(2)) {
   }
 }
 
-module.exports = { 기준, 유효일, 일별병합, 반응장부갱신, 목표풀기, 장경로, 경로정규화, 주소켜짐, 주소켜진날수, 카드반응판정, 초안, 판정하기, 인자읽기, main };
+module.exports = { 기준, 유효일, 일별병합, 줄읽기, 장부줄인가, 반응장부갱신, 목표풀기, 장경로, 경로정규화, 주소켜짐, 주소켜진날수, 카드반응판정, 초안, 판정하기, 인자읽기, main };
 if (require.main === module) process.exitCode = main();

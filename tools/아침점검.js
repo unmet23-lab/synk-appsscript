@@ -275,6 +275,27 @@ function 허깅페이스건강점검({ 상태폴더, 지금 = new Date(), uptime
   return 문제;
 }
 
+/**
+ * 오리진 매일 동기화(tools/오리진매일동기화.js, 매일 04:50)의 상태 파일만 읽어 문제 글 목록을 준다(네트워크·AI 호출 없음).
+ * 예약이 돌지 않은 것도 알아야 하므로 파일이 없어도 문제다.
+ */
+function 오리진매일동기화점검({ 상태파일, 지금 = new Date() } = {}) {
+  const 파일 = 상태파일 || path.join(공용작업본(path.join(__dirname, '..')), '.tmp', '오리진', '매일동기화_상태.json');
+  if (!fs.existsSync(파일)) return ['오리진 매일 동기화 상태 파일이 없음'];
+  let 값 = null;
+  try { 값 = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '')); } catch { /* 아래에서 알린다 */ }
+  const 때 = Date.parse(값?.실행때);
+  if (!Number.isFinite(때)) return ['오리진 매일 동기화 상태 파일을 읽지 못함'];
+  const 문제 = [];
+  const 경과시간 = (지금.getTime() - 때) / 3600_000;
+  if (경과시간 > 36) 문제.push(`오리진 매일 동기화가 ${Math.floor(경과시간)}시간 넘게 멈춤`);
+  for (const [칸, 이름] of [['반응', '반응 장부'], ['수집', '수집 연계']]) {
+    const 단계 = 값[칸];
+    if (단계?.상태 !== '정상') 문제.push(`${이름} ${단계?.상태 || '상태 없음'}${단계?.오류 ? `: ${단계.오류}` : ''}`);
+  }
+  return 문제;
+}
+
 async function 실행(옵션 = {}) {
   const now = 옵션.now ? new Date(옵션.now) : new Date();
   const dryRun = Boolean(옵션.dryRun);
@@ -514,6 +535,25 @@ async function 실행(옵션 = {}) {
     } catch { /* 허깅페이스 점검 실패가 아침 점검을 막지 않게 한다 */ }
   }
 
+  // 오리진 매일 동기화 (건강하면 0건). 시험에서는 함수나 파일을 넘겼을 때만 본다.
+  if (옵션.skipOriginSyncCheck !== true && (옵션.originSyncCheck || 옵션.originSyncStateFile || !process.env.NODE_TEST_CONTEXT)) {
+    try {
+      const 상태파일 = 옵션.originSyncStateFile
+        || path.join(공용작업본(옵션.mainRepoRoot || path.join(__dirname, '..')), '.tmp', '오리진', '매일동기화_상태.json');
+      const 동기문제 = await (옵션.originSyncCheck || 오리진매일동기화점검)({ 상태파일, 지금: now });
+      if (Array.isArray(동기문제) && 동기문제.length > 0) {
+        수집이벤트.push({
+          id: 'origin-daily-sync',
+          kind: 'origin_sync',
+          needs_attention: true,
+          notify: true,
+          title: `오리진 매일 동기화 점검 필요 (${동기문제.length}건)`,
+          detail: 동기문제.slice(0, 5).join(' · '),
+        });
+      }
+    } catch { /* 오리진 동기화 점검 실패가 아침 점검을 막지 않게 한다 */ }
+  }
+
   // git 잠금 치움 안내: 이미 한 번 알린 notice id는 다시 알리지 않는다.
   const 본알림파일 = path.join(점검방, 'seen-notices.json');
   const 본알림 = new Set(JSON읽기(본알림파일, []));
@@ -590,7 +630,7 @@ async function 실행(옵션 = {}) {
   return { ...요약, status: 상태, sent: Boolean(sendResult?.ok), message_id: sendResult?.message_id ?? null, text };
 }
 
-module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검 };
+module.exports = { 실행, 본문만들기, 기본점검방, kst날짜, 임시폴더정리, 문서건강점검, 오래된사본점검, 허깅페이스건강점검, 오리진매일동기화점검 };
 
 if (require.main === module) {
   const args = process.argv.slice(2);
