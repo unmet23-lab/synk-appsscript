@@ -335,9 +335,9 @@ init_repo() {
   "${G[@]}" config core.autocrlf false
   "${G[@]}" config gc.auto 0
   printf '%s\n' "$patterns" | runuser -u "$BASE" -g "$SHARED" -- sh -c 'umask 027 && cat > "$1"' sh "$repo/.git/info/sparse-checkout"
-  "${G[@]}" config remote.origin.promisor true
-  "${G[@]}" config remote.origin.partialclonefilter blob:none
-  "${G[@]}" fetch -q --filter=blob:none --depth 1 origin master
+  "${G[@]}" config --unset remote.origin.promisor 2>/dev/null || true
+  "${G[@]}" config --unset remote.origin.partialclonefilter 2>/dev/null || true
+  "${G[@]}" fetch -q --depth 1 origin master
   "${G[@]}" -c advice.detachedHead=false checkout -q -B master origin/master
   "${G[@]}" reset -q --hard origin/master
   [ -z "$commit" ] || check_commit "$commit" "$ignore" "${G[@]}"
