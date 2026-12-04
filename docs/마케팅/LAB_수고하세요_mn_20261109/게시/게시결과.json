@@ -431,14 +431,16 @@
     },
     {
       "계정": "lab-jp-instagram",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-04T13:00:00+09:00",
       "지문": "03acea0902a829dcbd5e810fabdb9611fd702d0fd86360909ffd0cf693eb41be",
       "게시글지문": "5a4eca9ea12b310851ef6f271ab00ecdbf1959ebc87e463d1a2e6cc5876784be",
       "방법": "ego",
-      "확인": "instagram.com/scheduled_content/ 주간 보기 Fri 4 칸 「1:00 PM」(한국 13:00) 한 줄 · 글 첫 줄 「韓国語の 수고하세요（sugohaseyo）は、日本語の「ご苦労様です」に近いことば。…」 · 계정 synk.jp · 2026-12-03 KST 읽음",
+      "확인": "로그인 없는 앱 안 브라우저로 instagram.com/synk.jp/reels/ 맨 위 릴스 https://www.instagram.com/synk.jp/reel/DggzAqxPF0o/ · time 2026-12-04T04:00:08Z(한국 13:00:08) · 작성자 synk.jp(SYNK LAB Japan) · media_id 4044456811673967912 · og 글 첫 줄 「韓国語の 수고하세요（sugohaseyo）は、日本語の「ご苦労様です」に近いことば。…」 = 판본/JP/원고_instagram.json caption 첫 줄, 글 전체 321자 공백 뺀 SHA-256 62383b30…가 caption과 같음 · 2026-12-05 07:35~07:39 한국 시각 읽음(ego Profile 16은 열지 않음 — 로그인 없는 공개 화면으로 읽힘)",
       "승인": "유호님 11-02 묻지 말고 걸어(상시) · 자체검수 통과",
-      "기록시각": "2026-12-03T12:56:21.300Z"
+      "기록시각": "2026-12-03T12:56:21.300Z",
+      "주소": "https://www.instagram.com/reel/DggzAqxPF0o/",
+      "게시물ID": "DggzAqxPF0o"
     },
     {
       "계정": "lab-jp-youtube",

@@ -328,14 +328,16 @@
     },
     {
       "계정": "lab-cn-xiaohongshu",
-      "상태": "예약됨",
+      "상태": "게시됨",
       "시각": "2026-12-03T22:00:00+09:00",
       "지문": "b0be896561554b09c807365b071c8ebd09789d0152d07bf3f3c4d528f554abfa",
       "게시글지문": "f52a828ba037637666cd74493296416ccfc82a70cf93d7c7c107a38b8fb16bc9",
       "방법": "ego",
-      "확인": "크리에이터 센터 노트 관리 새 줄 「累成狗的时候，韩语怎么说？😴 定时发布 2026/12/3 22:00」(예약 칸 시간대 Asia/Seoul · 한국 22:00) · 계정 Synk Lab yuho teacher · 公开可见 · 전체 37 → 38 · 2026-12-03 20:56 KST 읽음",
+      "확인": "creator.rednote.com 笔记管理(계정 이름 Synk Lab yuho teacher, 全部 42, 경고 글 없음, 브라우저 시간대 Asia/Seoul) 줄 「累成狗的时候，韩语怎么说？😴 2026/12/3 21:00 284 0 14 4 1」(定时发布 · 审核中 꼬리표 없음, 「已发布」 거르개에도 있음) · 화면 베이징 21:00 = 한국 22:00 · 쪽이 부른 posted API(tab=1 已发布) 노트 id 6b1158ea000000001a01f3aa · display_title 원고 title과 같음 · tab_status 1 · schedule_post_time 0 · visible_time 1796302805(= 2026-12-03 22:00:05 KST) · permission_code 0(공개 제한 없음) · 조회 284 · 좋아요 14 · 수집 4 · 2026-12-05 07:39 KST 읽음(ego Profile 5 공간 45, cv-02-xhs.mjs). 공개 노트 쪽(xiaohongshu.com/explore/<id> + 관리 화면의 xsec_token으로 열었더니 www.rednote.com/discovery/item/6b1158ea000000001a01f3aa로 옮겨 감, 로그인 · 확인 창 없음)에서 작성자 Synk Lab yuho teacher · 제목 「累成狗的时候，韩语怎么说？😴」 · 글 첫 줄 「졸려（jol-lyeo）——好困」 = 원고_xiaohongshu.json caption 첫 줄 · 날짜 표시 「2d ago 韩国」 · 07:40 KST 읽음(cv-03-xhs-note.mjs). 주소는 xsec_token을 뺀 꼴로 적었다",
       "승인": "유호님 11-02 묻지 말고 걸어(상시) · 자체검수 통과",
-      "기록시각": "2026-12-03T11:59:34.662Z"
+      "기록시각": "2026-12-03T11:59:34.662Z",
+      "주소": "https://www.rednote.com/discovery/item/6b1158ea000000001a01f3aa",
+      "게시물ID": "6b1158ea000000001a01f3aa"
     },
     {
       "계정": "lab-mm-tiktok",

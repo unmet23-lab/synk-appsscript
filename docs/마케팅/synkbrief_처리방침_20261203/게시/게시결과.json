@@ -23,6 +23,29 @@
         "유튜브 표지 그림은 서버가 못 올린다 — 첫 화면이 표지"
       ],
       "편ID": "synkbrief_처리방침_20261203"
+    },
+    {
+      "계정": "synkbrief-tiktok",
+      "상태": "예약됨",
+      "시각": "2026-12-07T21:00:00+09:00",
+      "주소": "https://www.tiktok.com/@synkbrief/video/7715586879764139282",
+      "방법": "ego-browser · Profile 10(TikTok synkbrief) · 공간 「게시 1205-0655 tiktok synkbrief」(48) · TikTok Studio 업로드(영상 docs/마케팅/synkbrief_처리방침_20261203/최종.mp4, 판 영상) · 표지 그림 올림(판 표지와 회색 차이 1.1) · 캡션 03-synkbrief-tiktok/원고.json caption 그대로, 넣기 insertText(클립보드 안 씀) · AI 표시 켬 · 스크립트 C:/Users/q1212/ego/publish-20261205-0655/tiktok/run-sb-1207-21.mjs · 원고 alteredContent true · 판 AI표시 true라 앞 회차 synkbrief 틱톡(sb-1206-21)처럼 AI-generated content 스위치를 켬(「Turn on」 확인 창은 뜨지 않았고 스위치가 켜진 것을 다시 읽음). Content check lite 「No issues found」를 기다린 뒤 한 번 눌러 걸었다(기록 sb-1207-21.txt)",
+      "확인": "TikTok Studio 콘텐츠 목록(@synkbrief) 줄 「Dec 7, 9:00 PM (GMT+9) Seoul Everyone」 · 글 첫 줄 「해외 쇼핑 앱 가입 전에 개인정보 처리방침을 통째로 ChatGPT에 붙이고 끝에 한 줄을 더했더니, 1만 5천 자가 세 줄로 왔어요.」(목록 줄 글에 원고 첫 줄 있음) · 그 날짜 · 시각 줄 1개 · 누르기 전 칸 Dec 7, 2026 21:00 input:(GMT+9) Local Time · 캡션 일치 true · AI 표시 켬",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-05 07시 회차 — 최종 확인 「작은 흠 — 등록 가능」 · 모아보기 24장 · 음량 −14.5~−14.6 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200)",
+      "게시물ID": "7715586879764139282"
+    },
+    {
+      "계정": "shift-naverblog",
+      "상태": "예약됨",
+      "시각": "2026-12-08T21:10:00+09:00",
+      "주소": "https://blog.naver.com/synkshift",
+      "방법": "Aside 기본 프로필(Default, u0:aec20a23…) 예약 발행 — aside mcp 상주 실행기(mcpd.cjs · send.cjs) · probe.js(synkshift 확인) → res-list-c.js(예약 목록) → nv-gen.cjs(12-03 사본, 워크트리만 adoring-chatterjee로 · 그림은 공용 작업본 게시/blog/에서 img/<편>/에 옮김 · --heads=rev) dry 단계 00-open → (연결 오류 뒤) nv-open2.js · nv-cancel-resume.js · nv-body2.js(제목 · 본문 칸 커서 확인 뒤 넣기) → 02~05 그림 4 · 3 · 2 · 1 → 06~10 소제목 → 인용 뒤 그림 1 자리에 남은 빈 글 칸 하나는 empty-fix-last.js로 지움 → 11~15 소제목 다시 훑기 → 16-publish(dry, 발행 창 값 · 태그만 채움) → confirm.js(값 다시 읽고 창 안 「발행」 한 번) · 확인 res-list-c.js · C:/Users/q1212/ego/publish-20261205-0655/blog/ (단계 파일 nv-처리방침_20261203-dry/)",
+      "확인": "건 뒤 08:00 synkshift 글쓰기 화면 「예약 발행 4건 · 저장 0」 목록 맨 위: 「가입 누르기 전에, 개인정보 처리방침 1만 5천 자를 세 줄로 — ChatGPT에 붙이는 한 줄 2026.12.08 21:10」(다른 줄은 12.07 연말할일 · 12.06 목도리색 · 12.05 경력칸 각 21:10 그대로). 걸기 전 07:39 목록은 3건(12.05~12.07)이라 12-08 21:10 칸이 비어 있었고 같은 제목도 없었다. 계정: Aside 기본 프로필에서 MyBlog 넘김 → blog.naver.com/synkshift, 탭 제목 「SYNK 브리핑 · AI 때문에 벌어진 일 : 네이버 블로그」, 글쓰기 주소 blog.naver.com/synkshift?Redirect=Write. 누르기 전 점검: 제목 원고 그대로 · 소제목 5/5 · 그림 4/4(01_한줄 · 02_그냥요약 · 03_세줄 · 04_원문확인, 공용 작업본 게시/blog/ 파일과 크기 같음) · 그림 설명 4/4(원고의 *설명* 글) · 인용 1 · 번호 목록 1(3줄) · 점 목록 1(3줄) · 짜임 sectionTitle,quotation,image,sectionTitle,image,sectionTitle,image,sectionTitle,image,sectionTitle(원고와 같음) · 본문 글이 원고와 같음(공백 뺀 1022자, 글자 단위 대조, 끝 줄 「직접 해보기 https://synk.im/shift/ai-one-task/」 포함) · 남은 〔〕 0 · 빈 문단 0 · 카테고리 작업 기록(원고 「지난 synkbrief 활용 글과 같은 곳」, 앞 회차와 같음) · 전체공개 · 댓글 허용 · 공지 아님 · 태그 6/6 원고 차례 그대로(#ChatGPT #챗지피티 #개인정보 #개인정보처리방침 #해외직구 #AI활용) · 예약 2026. 12. 08 21:10(발행 창 날짜 처음 값이 오늘 2026. 12. 05). 원고 머리말(# · > 줄)은 넣지 않았다. 창 안 「발행」을 한 번 누른 뒤 탭 주소는 글쓰기 주소에 남았지만(11-15 노트와 같은 꼴) 다시 누르지 않았고, 목록에 한 줄만 생겼다. 예약 글이라 글 번호는 발행 시각 전까지 나오지 않는다. 도중에 첫 글쓰기 탭이 그림 넣기 단계의 「Could not connect to Aside」(CPU 100%)로 사라져, 새 탭에서 처음부터 다시 넣었다(그 탭의 자동 저장 글은 「작성 중인 글이 있습니다」 창에서 「취소」로 이어쓰지 않았고, 저장 0 그대로).",
+      "승인": "유호님 11-02 「묻지 말고 걸어」(상시) · 자체검수 통과(12-05 07시 회차 — 최종 확인 「작은 흠 — 등록 가능」 · 모아보기 24장 · 음량 −14.5~−14.6 LUFS · 무음 없음 · 글과 영상 맞음 · 링크 200)",
+      "후속": [
+        "쇼츠 공개(12-08 21:00) 뒤 영상 칸 넣기(〔유튜브 쇼츠〕 칸을 빼고 예약했다)",
+        "〔유튜브 쇼츠〕 자리는 첫 문단 「…이 글에는 저희가 직접 보내 보고 받은 결과만 적었어요. 앱 이름은 가렸어요.」 뒤 · 첫 소제목 「처리방침 아래에 붙인 한 줄」 앞"
+      ]
     }
   ]
 }
