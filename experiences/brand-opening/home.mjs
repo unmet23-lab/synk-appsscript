@@ -3,6 +3,8 @@ import {createFirstRun,createHangulStep} from './first-run.mjs';
 import {createGameTutor} from './game-tutor.mjs';
 import {createLifeTutor} from './life-tutor.mjs';
 import {createHomeTutor} from './home-tutor.mjs';
+// 쥐어 두기는 이름 없이 꺼내 쓴다: 공개 직후 캐시에 createLearningHold가 없는 옛 home-tutor.mjs가 남아 있어도 홈은 뜨고, 그동안만 전처럼 그린다.
+import * as homeTutorKit from './home-tutor.mjs';
 import {createHomeScene} from './home-scene.mjs';
 import {createHomeTown} from './home-town.mjs';
 import {createHomeMemory} from './home-memory.mjs';
@@ -266,6 +268,8 @@ async function callLearning(command){
  await Promise.resolve(ran).catch(()=>{});
 }
 async function callLearningReady(command){
+ // 조용히 다시 읽는 동안 누른 길은 새 계획이 선 뒤에 연다(앞 기록의 학습 화면은 이미 버려졌다 — 시작 단추는 0.3초 뒤 「여는 중이에요」를 보인다).
+ if(command!=='initialize'&&learningHold.active())await learningHold.wait();
  if(command==='learn'&&education)return education.next();
  if(command==='study'&&education)return education.open();
  // 「내 위치」(10-19 결정): 홈의 「내 위치 보기」·배우기 판의 줄·학습 목표 창의 줄이 같은 판을 연다.
@@ -292,7 +296,17 @@ function refreshOpenPlay(){
  panel.scrollTop=top;
  if(name)(content.querySelector(name)||content.querySelectorAll('.play-list>[data-game]')[at])?.focus({preventScroll:true});
 }
+// 조용히 다시 읽기(12-05 — home-tutor.mjs createLearningHold): 앱 껍데기가 같은 주인의 계정 기록을 다시 세우기 직전에 holdLearning을 부르면, 새 계획이 설
+// 때까지 홈은 앞 요약 · 앞 계획을 그대로 두고 시작 단추가 눌린다. 그사이 누른 학습 길(callLearningReady)은 새 계획이 선 뒤에 연다.
+const learningHold=(homeTutorKit.createLearningHold||(()=>({start:()=>false,learning:()=>false,study:()=>false,active:()=>false,wait:()=>Promise.resolve()})))({paintLearning:(summary,details)=>updateLearning(summary,details),paintStudy:plan=>updateStudy(plan)});
+// 앞 계획이 서 있을 때만 쥔다: 그 주인의 요약을 읽었고 시작 단추가 눌리는 홈.
+function holdLearning(owner){
+ const summary=learningData.summary;
+ if(!summary||summary.owner!==owner||summary.status?.phase==='loading'||['loading','unavailable'].includes(homeTutor?.metrics().recommendation.kind))return false;
+ return learningHold.start(owner);
+}
 function updateLearning(summary,details){
+ if(learningHold.learning(summary,details))return;
  homeTutor?.update(summary,details);town.setProgress(summary);
  learningData={summary,snapshot:details?.snapshot,lessons:details?.lessons,details};
  void memory.update({owner:accountOwner,...learningData});
@@ -379,6 +393,7 @@ function renderToday(today){
  box.replaceChildren(...parts);
 }
 function updateStudy(plan){
+ if(learningHold.study(plan))return;
  const next=plan?.selected,reason=$('#study-reason');
  todayNow=plan?.today||null;renderToday(todayNow);paintReviewCount();
  const step=next?null:emptyStep(todayNow),button=$('#life-next-button');
@@ -504,7 +519,7 @@ export const home={
  connectHost(callbacks){host=callbacks||null;document.documentElement.dataset.connected=String(Boolean(host));},
  // 게임·레슨 결과의 「우리 동네로」: 방에 있었으면 문이 맞물리며 동네가 된다. 시트를 닫는 소리가 났으면 문 소리는 더하지 않는다.
  place:()=>place,goTown:()=>{const closing=panel.open;if(closing)closePanel();return go('town',{sound:closing?'':'close'});},
- updateAccount,updateLearning,updateStudy,
+ updateAccount,updateLearning,updateStudy,holdLearning,
  // 활동 이름표(화면 언어) — 배우기 허브의 새 길 포스터가 홈과 같은 이름을 쓴다(4-3 — 단계4_계획 §20-8).
  planLabel:next=>planLabel(next),
  // 사진은 3D 방에서 찍는다. 동네에서 부르면 문 열림 없이 바로 방으로 들어간다(capture는 방이 다 불러질 때까지 기다린다).

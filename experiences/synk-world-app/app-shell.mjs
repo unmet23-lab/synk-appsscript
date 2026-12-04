@@ -458,9 +458,11 @@ async function setHangulReading(answer,owner,{via='question'}={}){
 // 한 번에 하나, 보내는 사이 계정이 바뀌면 옛 진도를 다시 세우지 않는다). 손님·저장 충돌로 막힌 기록은 건드리지 않는다.
 // 계정 진도를 1분 안에 읽어 세운 기록이면 보낼 줄만 보내고 다시 읽지 않는다(fresh) — 창을 오갈 때마다 시작 단추가 5초쯤 「기록 확인 중」으로 꺼지던 것
 // (12-05). 게임을 연 뒤에는 그 한도를 풀어(openGame의 life.stale) 돌아올 때 전처럼 다시 읽는다.
+// 다시 읽게 되면 그 직전에 홈에 알려(home.holdLearning) 새 계획이 설 때까지 앞 계획을 그대로 두고 시작 단추가 눌리게 한다 — 1분을 넘기거나 게임 뒤에
+// 돌아오면 단추가 2.7초쯤 꺼졌다(12-05 라이브에서 잼). 그사이 누른 시작은 홈이 새 계획이 선 뒤에 연다. 옛 홈 모듈이 캐시에 남았으면 전처럼 꺼진다.
 function refreshTutorAccount(){
  if(!client.snapshot||tutorStatus().blocked)return;
- return life.refresh({rebuild:()=>!home.openPanel(),fresh:60000});
+ return life.refresh({rebuild:()=>{if(home.openPanel())return false;home.holdLearning?.(life.owner);return true;},fresh:60000});
 }
 // 생활 진도: 계정 통로가 있으면 그 저장소·저장으로, 없으면 이 기기 저장소로. 계정 진도를 못 읽어 기기 기록으로 이어 갈 때(fallback)는 저장 줄이 그렇게 알린다.
 function lifeProgressFor({owner,port,guard,fallback}){

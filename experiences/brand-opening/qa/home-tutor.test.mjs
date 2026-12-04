@@ -4,7 +4,7 @@ import {homeTutorRecommendation,homeTutorPracticeRecommendation,homeTutorLine} f
 import {LESSONS,PACKS} from '../../synk-world-app/life-content.mjs';
 import {createLifeProgress} from '../../synk-world-app/life-progress.mjs';
 import {readFileSync} from 'node:fs';
-import {createPressWait} from '../home-tutor.mjs';
+import {createPressWait,createLearningHold} from '../home-tutor.mjs';
 
 const DAY=86400000;
 const greeting=LESSONS.find(l=>l.id==='greetings-expressions');
@@ -270,4 +270,91 @@ test('홈은 시작 단추의 길 약속을 튜터 카드에 넘기고, 그 약�
  const call=home.slice(home.indexOf('async function callLearning(command){'),home.indexOf('async function callLearningReady(command){'));
  assert.match(call,/await openTutor\(\{then:\(\)=>\(ran=callLearningReady\(command\)\)\}\);/,'튜터 창이 곧바로 부른 길을 붙잡는다');
  assert.match(call,/await Promise\.resolve\(ran\)\.catch\(\(\)=>\{\}\);/,'그 길이 끝날 때 풀리고, 오류는 전처럼 알리지 않는다');
+});
+
+// 조용히 다시 읽기(12-05): 같은 주인의 계정 기록을 다시 세우는 동안 홈은 앞 계획을 그대로 두고, 새 계획이 서면 한 번에 바꿔 그린다.
+function holdFixture(options={}){
+ const painted=[],timers={pending:new Map(),next:1,setTimeout(fn){const id=this.next++;this.pending.set(id,fn);return id;},clearTimeout(id){this.pending.delete(id);},fire(){for(const [id,fn] of [...this.pending]){this.pending.delete(id);fn();}}};
+ const hold=createLearningHold({paintLearning:(summary,details)=>painted.push(['learning',summary,details]),paintStudy:plan=>painted.push(['study',plan]),timers,...options});
+ return {hold,painted,timers};
+}
+const heldSummary=(owner,phase='synced',extra={})=>({owner,completed:2,total:22,status:{phase,...extra}});
+const heldPlan=state=>({selected:state==='engine'?{id:'a'}:null,today:{items:[],state}});
+
+test('조용히 다시 읽기 — 쥐지 않았으면 아무것도 삼키지 않는다',async()=>{
+ const {hold,painted}=holdFixture();
+ assert.equal(hold.active(),false);
+ assert.equal(hold.learning(heldSummary('a','loading')),false);
+ assert.equal(hold.study(heldPlan('checking')),false);
+ assert.equal(hold.release(),false);
+ await hold.wait();
+ assert.deepEqual(painted,[]);
+});
+
+test('조용히 다시 읽기 — 불러오는 중 요약과 확인 중 계획은 그리지 않고, 새 계획이 서면 쥔 요약을 먼저 그리고 놓는다',async()=>{
+ const {hold,painted,timers}=holdFixture();
+ assert.equal(hold.start('a'),true);
+ assert.equal(hold.learning(heldSummary('a','loading')),true,'불러오는 중은 삼킨다');
+ assert.equal(hold.study(null),true,'통로가 서기 전의 빈 계획도 삼킨다');
+ const summary=heldSummary('a'),details={snapshot:{owner:'a',revision:3}};
+ assert.equal(hold.learning(summary,details),true,'새 기록의 요약은 쥔다');
+ assert.equal(hold.study(heldPlan('checking')),true,'확인 중 계획은 쥔다');
+ assert.deepEqual(painted,[],'그사이 홈은 그대로다');
+ let opened=false;const waiting=hold.wait().then(()=>{opened=true;});
+ await Promise.resolve();assert.equal(opened,false,'그사이 누른 길은 기다린다');
+ assert.equal(hold.study(heldPlan('engine')),false,'선 계획은 부른 쪽이 그린다');
+ assert.deepEqual(painted,[['learning',summary,details]],'쥔 요약을 먼저 그린다 — 쥔 확인 중 계획은 버린다');
+ assert.equal(hold.active(),false);
+ await waiting;assert.equal(opened,true,'새 계획이 서면 누른 길이 열린다');
+ assert.equal(timers.pending.size,0,'한도 시계를 거둔다');
+ assert.equal(hold.learning(heldSummary('a','loading')),false,'놓은 뒤에는 삼키지 않는다');
+});
+
+test('조용히 다시 읽기 — 읽지 못함 · 맞지 않음 · 거절 · 다른 주인의 요약이 오면 쥔 것을 버리고 그 요약을 그대로 그리게 한다',async()=>{
+ for(const next of [heldSummary('a','unreadable'),heldSummary('a','conflict'),heldSummary('a','unsaved',{rejected:1}),heldSummary('a','offline',{code:'LIFE_PROGRESS_REJECTED'}),heldSummary('b','loading'),heldSummary('guest')]){
+  const {hold,painted}=holdFixture();
+  hold.start('a');hold.learning(heldSummary('a'),{snapshot:{owner:'a'}});hold.study(heldPlan('checking'));
+  const waiting=hold.wait();
+  assert.equal(hold.learning(next),false,JSON.stringify(next.status)+' '+next.owner);
+  assert.deepEqual(painted,[],'쥔 것은 그리지 않는다');
+  assert.equal(hold.active(),false);
+  await waiting;
+ }
+});
+
+test('조용히 다시 읽기 — 다시 세우기가 겹치면 앞 기록의 것을 버리고, 한도가 지나면 쥔 것을 요약 → 계획 차례로 그리고 놓는다',async()=>{
+ const {hold,painted,timers}=holdFixture();
+ hold.start('a');
+ hold.learning(heldSummary('a'),{snapshot:{owner:'a',revision:1}});hold.study(heldPlan('checking'));
+ assert.equal(hold.start('a'),true,'같은 주인을 다시 쥐어도 하나다');
+ assert.equal(timers.pending.size,1);
+ assert.equal(hold.learning(heldSummary('a','loading')),true);
+ timers.fire();
+ assert.deepEqual(painted,[],'새 기록이 서기 시작하면 앞 기록의 요약 · 계획은 버린다');
+ assert.equal(hold.active(),false);
+ hold.start('a');
+ const summary=heldSummary('a'),plan=heldPlan('checking');
+ hold.learning(summary,undefined);hold.study(plan);
+ const waiting=hold.wait();
+ timers.fire();
+ assert.deepEqual(painted,[['learning',summary,undefined],['study',plan]]);
+ await waiting;
+ // 다른 주인으로 다시 쥐면 앞 것을 놓는다.
+ hold.start('a');const first=hold.wait();hold.start('b');await first;assert.equal(hold.active(),true);
+ assert.equal(hold.learning(heldSummary('a')),false,'앞 주인의 요약은 쥐지 않는다');
+ assert.equal(hold.active(),false);
+});
+
+test('조용히 다시 읽기 — 홈이 요약 · 계획을 그리기 전에 묻고, 학습 길은 쥔 동안 기다렸다 연다(고정)',()=>{
+ const home=readFileSync(new URL('../home.mjs',import.meta.url),'utf8');
+ assert.match(home,/function updateLearning\(summary,details\)\{\r?\n if\(learningHold\.learning\(summary,details\)\)return;/);
+ assert.match(home,/function updateStudy\(plan\)\{\r?\n if\(learningHold\.study\(plan\)\)return;/);
+ assert.match(home,/if\(command!=='initialize'&&learningHold\.active\(\)\)await learningHold\.wait\(\);\r?\n if\(command==='learn'&&education\)return education\.next\(\);/);
+ assert.match(home,/updateAccount,updateLearning,updateStudy,holdLearning,/);
+ // 이름 없이 꺼내 쓴다 — 공개 직후 캐시에 옛 home-tutor.mjs가 남아 있어도 홈이 뜨고 그동안은 쥐지 않는다.
+ assert.ok(home.includes("import * as homeTutorKit from './home-tutor.mjs';"));
+ assert.doesNotMatch(home,/import \{[^}]*createLearningHold[^}]*\} from/);
+ assert.ok(home.includes('const learningHold=(homeTutorKit.createLearningHold||(()=>({start:()=>false,learning:()=>false,study:()=>false,active:()=>false,wait:()=>Promise.resolve()})))('));
+ // 앞 계획이 서 있을 때만 쥔다 — 불러오는 중이거나 읽지 못한 홈은 전처럼 그린다.
+ assert.match(home,/if\(!summary\|\|summary\.owner!==owner\|\|summary\.status\?\.phase==='loading'\|\|\['loading','unavailable'\]\.includes\(homeTutor\?\.metrics\(\)\.recommendation\.kind\)\)return false;/);
 });

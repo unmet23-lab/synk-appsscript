@@ -22,6 +22,45 @@ export function createPressWait({delay=300,onChange=()=>{},timers=globalThis}={}
  return Object.freeze({arm,stop,shown:()=>!!current?.shown});
 }
 
+// 조용히 다시 읽기(12-05): 같은 주인의 계정 기록을 다시 세우는 동안(1분 넘겨 창으로 돌아옴 · 게임 뒤) 홈은 앞 계획을 그대로 두고 시작 단추가 눌린다 —
+// 다시 세울 때마다 단추가 2.7초쯤(느린 날 5초대) 「기록 확인 중」으로 꺼졌다(12-05 라이브에서 잼). start(owner)부터 그 주인의 「불러오는 중」 요약과
+// 「확인 중」 계획은 그리지 않고 마지막 것만 쥔다(learning · study가 참을 돌려주면 홈은 그리지 않는다). 새 계획이 서면(확인 중이 아닌 계획) 쥐어 둔 요약을
+// 먼저 그리고 놓는다 — 그 계획은 부른 쪽이 이어서 그린다. 읽지 못함 · 맞지 않음 · 다른 주인의 요약이 오면 쥔 것을 버리고 놓아 그 요약을 그대로 그리게 한다.
+// 그사이 누른 시작은 wait()가 풀린 뒤(새 계획이 선 뒤)에 연다 — 앞 기록의 학습 화면은 이미 버려졌다. limit(ms)가 지나도 계획이 서지 않으면 쥔 것을
+// 요약 → 계획 차례로 그리고 놓는다(그때는 전처럼 「기록 확인 중」이 보인다).
+export function createLearningHold({paintLearning=()=>{},paintStudy=()=>{},limit=15000,timers=globalThis}={}){
+ let held=null;
+ function release({paint=true}={}){
+  const mine=held;if(!mine)return false;
+  held=null;timers.clearTimeout(mine.timer);
+  try{if(paint&&mine.learning)paintLearning(...mine.learning);if(paint&&mine.study)paintStudy(...mine.study);}
+  finally{mine.open();}
+  return true;
+ }
+ function start(owner){
+  if(held?.owner===owner)return true;
+  release();
+  let open=()=>{};const done=new Promise(resolve=>{open=resolve;});
+  const mine={owner,learning:null,study:null,done,open,timer:0};
+  mine.timer=timers.setTimeout(()=>{if(held===mine)release();},limit);
+  held=mine;return true;
+ }
+ function learning(summary,details){
+  if(!held)return false;
+  const status=summary?.status;
+  if(summary?.owner!==held.owner||['unreadable','conflict'].includes(status?.phase)||status?.rejected||status?.code==='LIFE_PROGRESS_REJECTED'){release({paint:false});return false;}
+  // 새 기록이 서기 시작했다 — 앞서 쥔 것은 버려진 기록의 것이다.
+  if(status?.phase==='loading'){held.learning=held.study=null;return true;}
+  held.learning=[summary,details];return true;
+ }
+ function study(plan){
+  if(!held)return false;
+  if(plan&&plan.today?.state!=='checking'){held.study=null;release();return false;}
+  held.study=[plan];return true;
+ }
+ return Object.freeze({start,learning,study,release:()=>release(),active:()=>!!held,wait:()=>held?held.done:Promise.resolve()});
+}
+
 export function createHomeTutor({container,getTutor,learn,choose,profile,reduced=()=>false}){
  let data=null,companion=null,identity='',recommendation={kind:'loading'},practiceRecommendation=null,completed='',active=true,practiceRecord=null,recap=null,days=homeTutorDays(null),dayButton=null,practiceButton=null,reviewButton=null;
  const practised=new Map();

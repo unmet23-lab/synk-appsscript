@@ -39,6 +39,8 @@ function harness(){
     // 실제 놀이 갱신 함수도 함께 읽되, 주인 전환 시험에서는 놀이 목록을 열지 않는다.
     const panel={open:false};
     const t=key=>key,tMessage=key=>key,currentLang=()=>'ko',onLang=()=>()=>{},town={setProgress(){}};
+    // 조용히 다시 읽기(12-05)의 쥐어 두기는 이 시험에서 쥐지 않는 빈 것으로 둔다(home.mjs가 옛 home-tutor.mjs와 짝이 될 때의 길).
+    const homeTutorKit={};
     let accountOwner='guest',learningData={},panelKind='',lastAccount=null;
     function closePanel(){panelKind='';ports.panelClosed();}
     ${controller}
