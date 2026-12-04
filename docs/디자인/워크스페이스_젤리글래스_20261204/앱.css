@@ -187,7 +187,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 /* ── 사무실(홈) ── */
 .home{--cardH:calc(var(--k) * 400);--peek:calc(var(--k) * 46);--left:calc(var(--k) * 530)}
 .home-left{position:absolute;left:calc(var(--k) * 28);top:calc(var(--k) * 30);width:var(--left);height:calc(var(--peek) * 3 + var(--cardH) - var(--k) * 2);display:flex;flex-direction:column}
-.clock{margin:0;font:300 calc(var(--k) * 150)/.86 var(--display);letter-spacing:-.05em;color:var(--fg);display:flex;height:calc(var(--k) * 132);overflow:hidden;transition:color .8s var(--ease-ui) .3s}
+/* 숫자 글꼴의 왼쪽 여백만큼 당겨 첫 숫자가 아래 날짜, 인사와 한 선에서 시작한다. PC 7px, 휴대폰 4px 안쪽에서 시작했다(12-04 마지막 확인) */
+.clock{margin:0 0 0 -.044em;font:300 calc(var(--k) * 150)/.86 var(--display);letter-spacing:-.05em;color:var(--fg);display:flex;height:calc(var(--k) * 132);overflow:hidden;transition:color .8s var(--ease-ui) .3s}
 .clock .dg{position:relative;display:inline-block;overflow:hidden}
 .clock .dg span{display:block}
 /* 오늘 카드를 다 넘기면 시계를 옅게 물려 영수증의 끝낸 장수가 화면 한가운데가 되게 한다. 다 끝낸 순간에도 큰 시계가 눈을 붙잡았다(12-04 맹검 사무실 5차) */
@@ -538,7 +539,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   /* 맨 아래까지 내리면 선반 이름표가 탭 막대 바로 위에 선다. 선반과 탭 막대 사이에 넓은 노란 빈자리가 남아 선반이 떨어진 장식 같았다(12-04 맹검 사무실 6차) */
   .home{--cardH:452px;--peek:30px;padding:0 16px calc(104px + env(safe-area-inset-bottom,0px))}
   .top-m{display:flex!important;align-items:center;justify-content:space-between;height:56px}
-  .top-m .logo{height:26px}
+  .top-m .logo{height:26px;margin-left:-2px}
   .top-m .me{margin:0;width:44px;height:54px;padding-top:7px}
   .top-m .me i{width:24px;height:24px;font-size:14px;border-radius:7px}
   .top-m .me span{display:none}
@@ -634,7 +635,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   /* 소속 줄은 홈 없이 화면 끝까지 밀리게 둔다. 홈 안에서 끝을 흐리니 마지막 글자가 번진 인쇄처럼 보였다(12-04 맹검 5차) */
   .p-tools #pSeg{width:calc(100% + 32px);margin:0 -16px;padding:3px 16px;border-radius:0;background:none;box-shadow:none;-webkit-mask-image:none;mask-image:none}
   /* 탭 막대 둘레만 바탕색으로 덮고 흐리지 않는다. 140px 흐림 띠는 막대 윗변을 넘어 사원증과 카드까지 누렇게 번졌고(12-04 맹검 사람 6차), 걷으니 막대 아래와 옆으로 카드 글이 비어져 나와 화면 끝이 어수선했다(7차). 띠는 막대 윗변에서 사라진다 */
-  .app .tab-edge{display:block;height:calc(82px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--bg) calc(18px + env(safe-area-inset-bottom,0px)),transparent);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
+  .app .tab-edge{display:block;height:calc(82px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--bg) calc(46px + env(safe-area-inset-bottom,0px)),transparent);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
   .lg-only{display:none}
   .search{order:1;max-width:none;flex:1 1 0;height:40px}
   .p-tools .seg.view{order:2;margin-left:0}
