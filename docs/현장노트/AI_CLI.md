@@ -30,7 +30,7 @@
 
 ## 목차
 
-[그록(Grok Build)](#그록grok-build) · [Gemini·agy](#geminiagy) · [Claude API](#claude-api) · [Claude Code 자동 모드](#claude-code-자동-모드) · [Claude 앱 세션](#claude-앱-세션) · [Claude 서브에이전트](#claude-서브에이전트) · [Hermes(텔레그램 팁 봇)](#hermes텔레그램-팁-봇) · [Codex 예약](#codex-예약) · [Codex 세션 기록](#codex-세션-기록) · [Codex 데스크톱 앱](#codex-데스크톱-앱) · [Claude Code·공식 CLI 읽기(계정판)](#claude-code공식-cli-읽기계정판) · [OpenAI 실시간 음성(GPT-Live · Realtime)](#openai-실시간-음성gpt-live--realtime) · [지난 기록](지난기록/AI_CLI.md)
+[그록(Grok Build)](#그록grok-build) · [Muse(Meta)](#musemeta) · [Gemini·agy](#geminiagy) · [Claude API](#claude-api) · [Claude Code 자동 모드](#claude-code-자동-모드) · [Claude 앱 세션](#claude-앱-세션) · [Claude 서브에이전트](#claude-서브에이전트) · [Hermes(텔레그램 팁 봇)](#hermes텔레그램-팁-봇) · [Codex 예약](#codex-예약) · [Codex 세션 기록](#codex-세션-기록) · [Codex 데스크톱 앱](#codex-데스크톱-앱) · [Claude Code·공식 CLI 읽기(계정판)](#claude-code공식-cli-읽기계정판) · [OpenAI 실시간 음성(GPT-Live · Realtime)](#openai-실시간-음성gpt-live--realtime) · [지난 기록](지난기록/AI_CLI.md)
 
 ## 그록(Grok Build)
 
@@ -49,6 +49,14 @@
 - 다시 확인: `.tmp/검수/atlas-redesign-design-20261110/그록-A.json`의 `상태` 실패 · `오류` 글.
 - 11-17 다시 겪음(Claude · Atlas 4-4d 끝 판 — 처음에는 Fable 대신으로 보냈으나, 설계 주인 답대로 덤으로만 센다): 118 ~ 144KB 묶음 일곱을 `--수준 high`로 보냈다. A(135KB) · B(118KB) · D(135KB)는 40초 안팎에 같은 꼴 답 실패였고, C(141KB)는 843초 만에 항목 셋을 빼고 읽었다. 그래서 크기만의 문제는 아니다. E(144KB)는 551초 뒤 「그록 로그인이 필요하다」로 막혀 F · G는 보내지 않았는데, 몇 시간 뒤 `node tools/lib/그록호출.js --점검`은 `ok: true`였다. 실행 중에 로그인이 풀렸다가 돌아온 것으로 보이며 까닭은 확인하지 못했다. 그록을 Fable 대신 쓸 때는 보내기 전에 `--점검`으로 로그인부터 보고, 실패하거나 막힌 묶음만 `--묶음 <이름…>`으로 다시 보낸다. 실패 원문은 다시 보내기 전에 따로 복사해 둔다(`.tmp/검수/atlas-redesign-stage4-mock-final-20261117/그록-*.json`).
 - 11-17 저녁 덧붙임(Claude): 읽지 못한 묶음을 다시 보냈다. E · F(high)는 70초 안팎, A · D(medium)는 40 ~ 70초에 같은 꼴 답 실패였다. B(medium, 118KB)는 1,011초 만에 항목 몇을 빼고 읽어 지적 둘을 냈고, 작은 묶음 G(high)는 39초에 다 읽었다. 그래서 medium으로 낮춰도 큰 묶음이 꼴 답을 내는지는 묶음마다 다르다. 그록은 Fable 역할을 대신하지 못한다(설계 주인 11-17 — 일곱 가운데 둘만 읽었다). Fable 몫을 말하기 전에는 `get_usage`로 지금 계정의 값을 읽는다. 계정을 바꾼 뒤 앞 계정의 「96%」를 다시 읽지 않고 써서 Fable 검수를 미룰 뻔했다.
+
+## Muse(Meta)
+
+### `muse exec`의 기본 도구는 파일을 읽는다 — 웹 글을 읽히는 회차는 `-c run.toolset=["web_search","web_fetch"]`로 웹 둘만 남긴다 (2026-12-04 Claude)
+- 증상: 수집 서버 Muse 줄을 만들며 PC에서 muse 1.4.25 `exec`를 시험하니, 쓰기와 셸을 끈(`--disable-write` · `--disable-shell`) 회차도 기본 도구 `read_file` · `search`로 작업 폴더 밖 파일을 실제로 읽었다. 웹 글의 지시에 속으면 로그인 파일(`<XDG_CONFIG_HOME>/muse/auth.json`)도 읽힐 수 있는 꼴이다.
+- 원인: 끄기 깃발은 쓰기 · 셸 · 사용자 묻기 · 알림만 끈다. 읽기와 찾기는 기본 도구 묶음에 그대로 남는다.
+- 고침: `-c run.toolset=["web_search","web_fetch"]`를 늘 넘겨 도구를 웹 둘로 줄이고 `--contributor-mode off` · `-c telemetry.enabled=false`를 함께 준다. 환경은 처음부터 만들어 `META_API_KEY`를 넘기지 않는다(있으면 구독 로그인보다 먼저 써서 유료 API로 넘어간다). 회차마다 빈 작업 폴더를 새로 만들고 지시문은 그 밖에 둔다(`tools/수집서버/lib/부르기muse.mjs`). 자바스크립트로 그리는 게시판(K-Startup 상세 같은)은 `web_fetch`로 읽지 못한다.
+- 다시 확인: `node --test tests/수집서버_muse.test.js`가 인자에 두 `-c`와 `--contributor-mode off`가 늘 들어가는지, 자식 환경에 API 키 꼴 이름이 없는지 본다.
 
 ## Gemini·agy
 
@@ -1082,6 +1090,14 @@
 - 고침: 거절은 「로그인으로 막힘」이 아니라 `집계`가 카본 대신 검수를 받지 않는다(「필수 GPT 검수 미완료」). 먼저 같은 묶음을 `--다시`로 한 번 더 보낸다. 그사이 카본(`검수묶음.mjs 카본 <이름>`)에도 보내 지적을 미리 받아 고칠 수 있다. 고친 뒤 범위가 커졌으면 새 `준비`로 한 묶음을 만들어 GPT에 다시 보낸다.
 - 다시 확인: `GPT-<묶음>.json`의 `상태`가 `읽음`이고 `집계`의 GPT 줄에 「실패」가 없다.
 - 덧붙임(2026-11-26 Claude): talk 리허설 왕복 대본 묶음(atlas-rt-script-20261125 — 시험 계정 비밀번호 돌리기, 로그아웃, 비밀값 켜고 지우기가 든 글)도 784초 만에 같은 글로 거절됐다. 글을 바꾸지 않고 `--묶음 A --다시`로 한 번 더 보내자 1237초에 읽고 15건을 냈다.
+
+<a id="codex-server-device-login"></a>
+### 서버에서 `codex login --device-auth`가 한 번의 전송 오류로 로그인 전체를 끝낸다 — PC에서 새 CODEX_HOME으로 받고 auth.json만 옮긴다 (2026-12-03 Claude)
+- 증상: 12-03 수집 서버(예비 노드 synk-company-2)의 codex 0.172.0에서 기기 로그인 단위가 코드를 낸 뒤 승인 전에 failed로 끝났다. 같은 서버의 grok 기기 로그인은 끝까지 기다렸다.
+- 원인: codex는 `/deviceauth/token`을 몇 초마다 묻는데, 그 사이 전송 오류가 한 번만 나도 다시 묻지 않고 로그인을 통째로 끝낸다. 망 탓은 아니었다(같은 서버에서 HTTP/2로 5초마다 40번 물어 오류 0건).
+- 고침: 서버에서 codex 기기 로그인을 띄우는 길은 없애고 `node tools/수집서버/설치.mjs --로그인 gpt <계정>` 하나로 PC에서 받는다. PC에서 임시 CODEX_HOME(`forced_login_method = "chatgpt"`, `cli_auth_credentials_store = "file"`, API 키 환경 지움)으로 기기 로그인을 받고, auth.json이 장부의 그 계정 메일인지와 API 키가 없는지 본 뒤 서버 준비 글과 같은 표준 입력에 한 줄로 실어 보낸다(서버 `/tmp`에 사본이 남지 않는다). `서버준비.sh install-gpt-auth`는 도는 GPT 회차가 끝나기를 기다린 뒤 줄 사용자 권한으로 계정 자리 안의 따로 둔 폴더에 쓰고, 그 자리에서 `codex login status`가 통과해야 옛 auth.json과 이름 바꾸기로 바꾼다. PC 임시 폴더는 끝에 지운다.
+- 다시 확인: `설치.mjs --로그인확인`의 gpt 줄이 로그인 있음이고, 서버 `codex login status`(메일은 가려 찍음)가 ChatGPT 로그인으로 나온다.
+- 12-04 덧붙임: 승인 화면에 「ChatGPT 보안 설정에서 … 기기 코드 로그인을 활성화」가 뜨고 「계속」이 눌리지 않으면 그 계정에서 기기 코드 로그인이 꺼진 것이다. 보안 설정을 바꾸지 않고 `--로그인 gpt <계정> --브라우저`로 다시 띄운다. 이 PC 브라우저에 로그인 화면이 저절로 뜨고 「계속」 한 번으로 끝난다(`codex login`, localhost:1455).
 
 ## Codex 세션 기록
 

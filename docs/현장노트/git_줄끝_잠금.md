@@ -216,6 +216,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: autocrlf=true 작업본에서 새 `eol` 속성은 파일이 다시 쓰일 때만 적용된다. checkout은 정규화한 뒤 같다고 보고 다시 쓰지 않는다.
 - 고침: 파일을 지운 뒤 `git checkout HEAD -- <파일>`로 다시 받는다.
 - 다시 확인: `tr -cd '\r' < <파일> | wc -c`가 0이고 그 시험이 통과한다.
+- 12-04 덧붙임(Claude, 새 폴더를 속성 줄과 한 커밋에 올린 경우): `tools/자동화서버`를 `eol=lf` 줄과 함께 올리자, 따라간 공용 작업본에는 파일 37개가 CRLF로 펼쳐졌다. `git status`는 깨끗한데 `tests/자동화서버.test.js`와 그 설치 도구의 CRLF 검사가 이 PC에서만 깨져, 상관없는 커밋까지 막혔다. `git ls-files --eol <폴더>`에서 `w/crlf`이고 `eol=lf`인 것만 `git cat-file blob HEAD:<파일>` 바이트로 바꿔 쓰고(내용이 다르면 두고 간다) 같은 파일들로 `git checkout HEAD -- <파일…>`을 불러 인덱스에 적힌 크기를 맞췄다. 파일이 비는 틈이 없고 상태도 깨끗하게 남는다.
 
 ### 내용이 HEAD와 같은데 `git status`에 M이 남는다
 - 증상: `git apply -R`로 HEAD 내용에 되돌린 파일이 `git diff`·`git hash-object`로는 HEAD와 같은데 `git status`·`update-index --refresh`에는 「needs update」(M)로 남는다(10-14).
