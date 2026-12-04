@@ -1,0 +1,2919 @@
+{
+  "schema": "topik-mock-part-1",
+  "part": "tii-l1",
+  "author": "claude-opus-5-5 · Claude Code 하위 작성자 · 2026-12-04",
+  "items": [
+    {
+      "id": "tii-m01-l01",
+      "rev": 3,
+      "family": "tii-m01-l01",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 1,
+      "points": 2,
+      "officialType": "TII-L-01",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "picture",
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "오늘 회의에 손님이 네 분 오시니까 컵을 네 개 놓으면 되지요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "한 분은 못 오신다고 연락이 왔어요. 세 개만 놓으세요."
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 그리고 꽃병은 탁자 가운데에 둘까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "서류를 펼쳐 놓으려면 탁자가 넓어야 하니까 창문 앞 선반에 올려 주세요."
+        }
+      ],
+      "question": "다음을 듣고 가장 알맞은 그림 또는 그래프를 고르십시오.",
+      "choices": [
+        "컵 네 개가 탁자 위에 있고 꽃병이 탁자 가운데에 있는 그림",
+        "컵 세 개가 탁자 위에 있고 꽃병이 탁자 가운데에 있는 그림",
+        "컵 네 개가 탁자 위에 있고 꽃병이 창문 앞 선반 위에 있는 그림",
+        "컵 세 개가 탁자 위에 있고 꽃병이 창문 앞 선반 위에 있는 그림"
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "negation",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "남자는 한 분이 못 오신다며 컵을 「세 개만 놓으세요」라고 했고, 꽃병은 「창문 앞 선반에 올려 주세요」라고 했어요. 그래서 탁자 위에 컵 세 개가 있고 꽃병이 선반 위에 있는 그림이 맞아요. 꽃병을 탁자 가운데에 두자는 것은 여자의 생각이었는데, 남자가 서류를 펼칠 자리가 있어야 한다며 바꿨어요.",
+        "en": "The man says one guest can't come, so 「세 개만 놓으세요」 (put out just three), and for the vase he says 「창문 앞 선반에 올려 주세요」 (put it up on the shelf in front of the window). So the right picture has three cups on the table and the vase on the shelf. Putting the vase in the middle of the table was the woman's idea, but the man changed it because they need room on the table to spread out papers.",
+        "mn": "Эрэгтэй нэг зочин ирэхгүй болсон гээд 「세 개만 놓으세요」 (гурвыг л тавиарай) гэж хэлсэн. Ваарны тухайд 「창문 앞 선반에 올려 주세요」 (цонхны өмнөх тавиур дээр тавиарай) гэж хэлсэн. Тиймээс ширээн дээр гурван аяга, тавиур дээр ваар байгаа зураг зөв. Ваарыг ширээний голд тавья гэдэг нь эмэгтэйн санаа байсан. Харин эрэгтэй бичиг баримт дэлгэх зай хэрэгтэй гээд үүнийг өөрчилсөн."
+      },
+      "choiceNotes": [
+        "남자가 「세 개만 놓으세요」, 「창문 앞 선반에 올려 주세요」라고 했어요. 컵 수와 꽃병 자리가 모두 바뀌기 전 모습이에요.",
+        "컵 수는 맞지만, 꽃병을 탁자 가운데에 두자는 여자의 말을 남자가 「창문 앞 선반에」로 바꿨어요.",
+        "꽃병 자리는 맞지만 한 분이 못 오셔서 컵은 「세 개만」 놓아요.",
+        "「세 개만 놓으세요」와 「창문 앞 선반에 올려 주세요」가 모두 맞는 그림이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The man said 「세 개만 놓으세요」 (put out just three) and 「창문 앞 선반에 올려 주세요」 (put it up on the shelf in front of the window). In this picture, both the number of cups and the vase's place are as they were before he changed them.",
+          "The number of cups is right, but the woman wanted the vase in the middle of the table, and the man changed that to 「창문 앞 선반에」 (on the shelf in front of the window).",
+          "The vase's place is right, but one guest can't come, so they put out 「세 개만」 (just three) cups.",
+          "This picture fits both 「세 개만 놓으세요」 (put out just three) and 「창문 앞 선반에 올려 주세요」 (put it up on the shelf in front of the window)."
+        ],
+        "mn": [
+          "Эрэгтэй 「세 개만 놓으세요」 (гурвыг л тавиарай), 「창문 앞 선반에 올려 주세요」 (цонхны өмнөх тавиур дээр тавиарай) гэж хэлсэн. Энэ зурагт аяганы тоо, ваарны байр хоёулаа өөрчлөгдөхөөс өмнөх хэвээрээ байна.",
+          "Аяганы тоо зөв. Харин эмэгтэй ваарыг ширээний голд тавья гэхэд эрэгтэй үүнийг өөрчилж, 「창문 앞 선반에」 (цонхны өмнөх тавиур дээр) гэж хэлсэн.",
+          "Ваарны байр зөв. Харин нэг зочин ирэхгүй болсон тул эрэгтэй аяганы тухайд 「세 개만」 (гурвыг л) гэж хэлсэн.",
+          "Эрэгтэй 「세 개만 놓으세요」 (гурвыг л тавиарай), 「창문 앞 선반에 올려 주세요」 (цонхны өмнөх тавиур дээр тавиарай) гэж хэлсэн. Энэ зураг нь дээрх үгтэй бүрэн таарч байна."
+        ]
+      },
+      "media": {
+        "choicePictures": [
+          {
+            "scene": "정면에서 조금 내려다본 회의실 한쪽(사람 없음). 가운데에 긴 나무 탁자가 있고, 뒤쪽 벽 오른쪽에 창문이 하나 있다. 창문 바로 앞에는 낮은 나무 선반이 하나 놓여 있다. 탁자 앞쪽 가장자리를 따라 흰 컵 네 개가 간격을 두고 한 줄로 놓여 있다. 노란 꽃이 꽂힌 파란 꽃병 하나가 탁자 한가운데, 컵들 뒤쪽에 서 있다. 선반 위는 비어 있다.",
+            "alt": {
+              "ko": "탁자 위에 흰 컵 네 개가 있고, 탁자 가운데에 꽃병이 있다. 창문 앞 선반은 비어 있다.",
+              "en": "Four white cups are on the table, and a vase stands in the middle of the table. The shelf in front of the window is empty.",
+              "mn": "Ширээн дээр дөрвөн цагаан аяга байгаа бөгөөд голд нь ваар байна. Цонхны өмнөх тавиур хоосон байна."
+            },
+            "file": "img/tii-m01-l01-1.svg"
+          },
+          {
+            "scene": "정면에서 조금 내려다본 회의실 한쪽(사람 없음). 가운데에 긴 나무 탁자가 있고, 뒤쪽 벽 오른쪽에 창문이 하나 있다. 창문 바로 앞에는 낮은 나무 선반이 하나 놓여 있다. 탁자 앞쪽 가장자리를 따라 흰 컵 세 개가 간격을 두고 한 줄로 놓여 있다. 노란 꽃이 꽂힌 파란 꽃병 하나가 탁자 한가운데, 컵들 뒤쪽에 서 있다. 선반 위는 비어 있다.",
+            "alt": {
+              "ko": "탁자 위에 흰 컵 세 개가 있고, 탁자 가운데에 꽃병이 있다. 창문 앞 선반은 비어 있다.",
+              "en": "Three white cups are on the table, and a vase stands in the middle of the table. The shelf in front of the window is empty.",
+              "mn": "Ширээн дээр гурван цагаан аяга байгаа бөгөөд голд нь ваар байна. Цонхны өмнөх тавиур хоосон байна."
+            },
+            "file": "img/tii-m01-l01-2.svg"
+          },
+          {
+            "scene": "정면에서 조금 내려다본 회의실 한쪽(사람 없음). 가운데에 긴 나무 탁자가 있고, 뒤쪽 벽 오른쪽에 창문이 하나 있다. 창문 바로 앞에는 낮은 나무 선반이 하나 놓여 있다. 탁자 앞쪽 가장자리를 따라 흰 컵 네 개가 간격을 두고 한 줄로 놓여 있다. 노란 꽃이 꽂힌 파란 꽃병 하나가 창문 앞 선반 위에 있다. 탁자 가운데는 비어 있다.",
+            "alt": {
+              "ko": "탁자 위에 흰 컵 네 개가 있고, 꽃병은 창문 앞 선반 위에 있다.",
+              "en": "Four white cups are on the table, and the vase is on the shelf in front of the window.",
+              "mn": "Ширээн дээр дөрвөн цагаан аяга байгаа бөгөөд ваар нь цонхны өмнөх тавиур дээр байна."
+            },
+            "file": "img/tii-m01-l01-3.svg"
+          },
+          {
+            "scene": "정면에서 조금 내려다본 회의실 한쪽(사람 없음). 가운데에 긴 나무 탁자가 있고, 뒤쪽 벽 오른쪽에 창문이 하나 있다. 창문 바로 앞에는 낮은 나무 선반이 하나 놓여 있다. 탁자 앞쪽 가장자리를 따라 흰 컵 세 개가 간격을 두고 한 줄로 놓여 있다. 노란 꽃이 꽂힌 파란 꽃병 하나가 창문 앞 선반 위에 있다. 탁자 가운데는 비어 있다.",
+            "alt": {
+              "ko": "탁자 위에 흰 컵 세 개가 있고, 꽃병은 창문 앞 선반 위에 있다.",
+              "en": "Three white cups are on the table, and the vase is on the shelf in front of the window.",
+              "mn": "Ширээн дээр гурван цагаан аяга байгаа бөгөөд ваар нь цонхны өмнөх тавиур дээр байна."
+            },
+            "file": "img/tii-m01-l01-4.svg"
+          }
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l01.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 19.1,
+        "scriptHash": "bb55a01c6e63341f",
+        "sha256": "cb60a7e4f8495a3f0682f7149154a748ccfd318d5252bb9e146b9bf76c4073c4"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 2×2 오답 설계가 그럴듯합니다. 대본 길이·꼴·해설 세 언어가 모두 기준에 맞아 그대로 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "04f351bb28390db4",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "회의실 컵 수와 꽃병 위치 변경을 2×2 그림 보기로 깔끔하게 구현한 양질의 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "04f351bb28390db4",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l02",
+      "rev": 4,
+      "family": "tii-m01-l02",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 2,
+      "points": 2,
+      "officialType": "TII-L-01",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "picture",
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "방 정리는 다 했어요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 책상을 문 옆에서 창문 아래로 옮겼어요. 훨씬 밝아요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그런데 오후에는 햇빛 때문에 눈이 부시지 않을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "그래서 창문에 커튼도 새로 달았어요."
+        }
+      ],
+      "question": "다음을 듣고 가장 알맞은 그림 또는 그래프를 고르십시오.",
+      "choices": [
+        "책상이 문 옆에 있고 창문에 커튼이 없는 그림",
+        "책상이 창문 아래에 있고 창문에 커튼이 없는 그림",
+        "책상이 창문 아래에 있고 창문에 커튼이 달려 있는 그림",
+        "책상이 문 옆에 있고 창문에 커튼이 달려 있는 그림"
+      ],
+      "answer": 2,
+      "traps": [
+        "negation",
+        "negation",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "남자는 「책상을 문 옆에서 창문 아래로 옮겼어요」라고 했고, 햇빛 때문에 「창문에 커튼도 새로 달았어요」라고 했어요. 그래서 책상이 창문 아래에 있고 창문에 커튼이 달린 그림이 맞아요. 책상이 문 옆에 있는 그림은 옮기기 전의 모습이에요.",
+        "en": "The man says 「책상을 문 옆에서 창문 아래로 옮겼어요」 (I moved the desk from beside the door to under the window), and because of the sunlight he says 「창문에 커튼도 새로 달았어요」 (I also put new curtains on the window). So the right picture shows the desk under the window and curtains on the window. A desk beside the door is how the room looked before he moved it.",
+        "mn": "Эрэгтэй 「책상을 문 옆에서 창문 아래로 옮겼어요」 (ширээг хаалганы хажуугаас цонхны доор зөөж тавьсан) гэж хэлсэн. Мөн нарны гэрлээс болоод 「창문에 커튼도 새로 달았어요」 (цонхонд хөшиг ч бас шинээр өлгөсөн) гэж хэлсэн. Тиймээс ширээ цонхны доор байгаа, цонхонд хөшиг өлгөсөн зураг зөв. Ширээ хаалганы хажууд байгаа зураг бол зөөхөөс өмнөх байдал юм."
+      },
+      "choiceNotes": [
+        "책상은 「창문 아래로 옮겼어요」라고 했고, 커튼도 「새로 달았어요」라고 했어요. 책상 자리와 커튼이 모두 틀렸어요.",
+        "책상 자리는 맞지만 남자가 「창문에 커튼도 새로 달았어요」라고 했어요.",
+        "「창문 아래로 옮겼어요」와 「커튼도 새로 달았어요」가 모두 맞는 그림이에요.",
+        "커튼은 맞지만 책상은 「문 옆에서 창문 아래로」 옮겼어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "About the desk he said 「창문 아래로 옮겼어요」 (I moved it to under the window), and about the curtains 「새로 달았어요」 (I put up new ones). Both the desk's place and the curtains are wrong here.",
+          "The desk's place is right, but the man said 「창문에 커튼도 새로 달았어요」 (I also put new curtains on the window).",
+          "This picture fits both 「창문 아래로 옮겼어요」 (I moved it to under the window) and 「커튼도 새로 달았어요」 (I also put up new curtains).",
+          "The curtains are right, but the desk was moved 「문 옆에서 창문 아래로」 (from beside the door to under the window)."
+        ],
+        "mn": [
+          "Эрэгтэй ширээний тухайд 「창문 아래로 옮겼어요」 (цонхны доор зөөж тавьсан) гэж хэлсэн. Хөшигний тухайд 「새로 달았어요」 (шинээр өлгөсөн) гэж хэлсэн. Энэ зурагт ширээний байрлал, хөшиг хоёулаа буруу байна.",
+          "Ширээний байрлал зөв байна. Харин эрэгтэй 「창문에 커튼도 새로 달았어요」 (цонхонд хөшиг ч бас шинээр өлгөсөн) гэж хэлсэн.",
+          "Эрэгтэй 「창문 아래로 옮겼어요」 (цонхны доор зөөж тавьсан), 「커튼도 새로 달았어요」 (хөшиг ч бас шинээр өлгөсөн) гэж хэлсэн. Энэ зураг нь дээрх үгтэй бүрэн таарч байна.",
+          "Хөшиг зөв байна. Харин ширээг хаалганы хажуугаас цонхны доор зөөж тавьсан. Эрэгтэй 「문 옆에서 창문 아래로」 (хаалганы хажуугаас цонхны доод тал руу) гэж хэлсэн."
+        ]
+      },
+      "media": {
+        "choicePictures": [
+          {
+            "scene": "정면에서 본 작은 방(사람 없음). 뒤쪽 벽 왼쪽에 창문이 하나, 오른쪽에 닫힌 나무 문이 하나 있다. 나무 책상 하나와 의자 하나가 문 바로 왼쪽 옆에 있다. 창문에는 커튼이 없고, 창문 아래 바닥은 비어 있다.",
+            "alt": {
+              "ko": "책상과 의자가 문 옆에 있고, 창문에는 커튼이 없다.",
+              "en": "The desk and chair are next to the door, and there are no curtains on the window.",
+              "mn": "Ширээ, сандал хаалганы хажууд байгаа бөгөөд цонхонд хөшиг алга."
+            },
+            "file": "img/tii-m01-l02-1.svg"
+          },
+          {
+            "scene": "정면에서 본 작은 방(사람 없음). 뒤쪽 벽 왼쪽에 창문이 하나, 오른쪽에 닫힌 나무 문이 하나 있다. 나무 책상 하나와 의자 하나가 창문 바로 아래에 있다. 창문에는 커튼이 없고, 문 옆 바닥은 비어 있다.",
+            "alt": {
+              "ko": "책상과 의자가 창문 아래에 있고, 창문에는 커튼이 없다.",
+              "en": "The desk and chair are under the window, and there are no curtains on the window.",
+              "mn": "Ширээ, сандал цонхны доор байгаа бөгөөд цонхонд хөшиг алга."
+            },
+            "file": "img/tii-m01-l02-2.svg"
+          },
+          {
+            "scene": "정면에서 본 작은 방(사람 없음). 뒤쪽 벽 왼쪽에 창문이 하나, 오른쪽에 닫힌 나무 문이 하나 있다. 나무 책상 하나와 의자 하나가 창문 바로 아래에 있다. 창문 양쪽에 연두색 커튼이 달려 있고, 문 옆 바닥은 비어 있다.",
+            "alt": {
+              "ko": "책상과 의자가 창문 아래에 있고, 창문에 커튼이 달려 있다.",
+              "en": "The desk and chair are under the window, and curtains hang on the window.",
+              "mn": "Ширээ, сандал цонхны доор байгаа бөгөөд цонхонд хөшиг өлгөөтэй байна."
+            },
+            "file": "img/tii-m01-l02-3.svg"
+          },
+          {
+            "scene": "정면에서 본 작은 방(사람 없음). 뒤쪽 벽 왼쪽에 창문이 하나, 오른쪽에 닫힌 나무 문이 하나 있다. 나무 책상 하나와 의자 하나가 문 바로 왼쪽 옆에 있다. 창문 양쪽에 연두색 커튼이 달려 있고, 창문 아래 바닥은 비어 있다.",
+            "alt": {
+              "ko": "책상과 의자가 문 옆에 있고, 창문에 커튼이 달려 있다.",
+              "en": "The desk and chair are next to the door, and curtains hang on the window.",
+              "mn": "Ширээ, сандал хаалганы хажууд байгаа бөгөөд цонхонд хөшиг өлгөөтэй байна."
+            },
+            "file": "img/tii-m01-l02-4.svg"
+          }
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l02.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 15.1,
+        "scriptHash": "d84d235b2189a113",
+        "sha256": "53ea92a2320bedf2b690ab32939400b033d42b5ea25ecf9f55de0c398db5891b"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "책상 위치와 커튼 유무 두 단서로 정답이 하나로 갈리는 깔끔한 그림 문항이다. 대본·그림 명세·세 언어 해설 모두 기준에 맞아 그대로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "55c11fcdbee4a310",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "방 정리 후 책상 위치와 커튼 유무를 묻는 그림 문항으로 대본·장면 명세·해설이 모두 자연스럽고 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "55c11fcdbee4a310",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l03",
+      "rev": 4,
+      "family": "tii-m01-l03",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 3,
+      "points": 2,
+      "officialType": "TII-L-01",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "chart",
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "퇴근 후에 무언가를 배우는 직장인이 늘고 있습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "한 연구소의 조사에 따르면 이런 직장인은 이천이십이 년부터 해마다 늘었습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "배우는 것으로는 운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다."
+        }
+      ],
+      "question": "다음을 듣고 가장 알맞은 그림 또는 그래프를 고르십시오.",
+      "choices": [
+        "퇴근 후 무언가를 배우는 직장인이 해마다 줄어든 그래프",
+        "퇴근 후 무언가를 배우는 직장인이 늘다가 줄어든 그래프",
+        "직장인이 외국어, 운동, 요리 순으로 많이 배우는 그래프",
+        "직장인이 운동, 외국어, 요리 순으로 많이 배우는 그래프"
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "detail",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "보도에서 「배우는 것으로는 운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」라고 했어요. 그래서 운동, 외국어, 요리 순으로 막대가 낮아지는 그래프가 맞아요. 퇴근 후 무언가를 배우는 직장인은 「해마다 늘었습니다」라고 했으니 줄어들거나 늘다가 줄어든 그래프는 틀려요.",
+        "en": "The report says 「배우는 것으로는 운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」 (as for what they learn, exercise came first, followed by foreign languages and then cooking). So the right graph has bars that get shorter from exercise to foreign languages to cooking. The number of office workers who learn something 「해마다 늘었습니다」 (went up every year), so the graphs that go down, or go up and then down, are wrong.",
+        "mn": "Мэдээнд 「배우는 것으로는 운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」 (сурдаг зүйлсээс спорт хамгийн их байсан бөгөөд үүний дараа гадаад хэл, хоол хийх орсон) гэж хэлсэн. Тиймээс багана нь спорт, гадаад хэл, хоол хийх гэсэн дарааллаар намссан график зөв. Юм сурдаг ажилтнуудын тухай 「해마다 늘었습니다」 (жил бүр нэмэгдсэн) гэж хэлсэн. Тиймээс буурсан график болон өсөөд буурсан график буруу."
+      },
+      "choiceNotes": [
+        "무언가를 배우는 직장인은 「해마다 늘었습니다」라고 했어요. 줄어든 그래프가 아니에요.",
+        "「이천이십이 년부터 해마다 늘었습니다」라서 중간에 줄어들면 안 돼요.",
+        "가장 많이 배우는 것은 외국어가 아니라 「운동」이에요.",
+        "「운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」와 같은 그래프예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The report said the number of office workers who learn something 「해마다 늘었습니다」 (went up every year). So it isn't a graph that goes down.",
+          "It said 「이천이십이 년부터 해마다 늘었습니다」 (went up every year from 2022), so the line can't drop partway.",
+          "The thing they learn most is not foreign languages but 「운동」 (exercise).",
+          "This graph matches 「운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」 (exercise came first, followed by foreign languages and then cooking)."
+        ],
+        "mn": [
+          "Мэдээнд ажлын дараа юм сурдаг ажилтнуудын тоог 「해마다 늘었습니다」 (жил бүр нэмэгдсэн) гэж хэлсэн. Тиймээс буурсан график тохирохгүй.",
+          "Мэдээнд 「이천이십이 년부터 해마다 늘었습니다」 (2022 оноос хойш жил бүр нэмэгдсэн) гэж хэлсэн. Тиймээс график дундаасаа буурах ёсгүй.",
+          "Хамгийн олон хүний сурдаг зүйл нь гадаад хэл биш, харин 「운동」 (спорт) юм.",
+          "Мэдээнд 「운동이 가장 많았고, 그다음은 외국어, 요리 순이었습니다」 (спорт хамгийн их байсан бөгөөд үүний дараа гадаад хэл, хоол хийх гэсэн дарааллаар орсон) гэж хэлсэн. Энэ график нь дээрх үгтэй таарч байна."
+        ]
+      },
+      "media": {
+        "choiceCharts": [
+          {
+            "type": "line",
+            "title": "퇴근 후 무언가를 배우는 직장인 비율",
+            "unit": "%",
+            "source": "도토리생활연구소(가상 자료)",
+            "categories": [
+              "2022년",
+              "2023년",
+              "2024년",
+              "2025년"
+            ],
+            "series": [
+              {
+                "name": "비율",
+                "values": [
+                  34,
+                  29,
+                  25,
+                  21
+                ]
+              }
+            ]
+          },
+          {
+            "type": "line",
+            "title": "퇴근 후 무언가를 배우는 직장인 비율",
+            "unit": "%",
+            "source": "도토리생활연구소(가상 자료)",
+            "categories": [
+              "2022년",
+              "2023년",
+              "2024년",
+              "2025년"
+            ],
+            "series": [
+              {
+                "name": "비율",
+                "values": [
+                  21,
+                  27,
+                  33,
+                  26
+                ]
+              }
+            ]
+          },
+          {
+            "type": "bar",
+            "title": "직장인이 퇴근 후 배우는 것",
+            "unit": "%",
+            "source": "도토리생활연구소(가상 자료)",
+            "categories": [
+              "외국어",
+              "운동",
+              "요리"
+            ],
+            "series": [
+              {
+                "name": "비율",
+                "values": [
+                  38,
+                  29,
+                  16
+                ]
+              }
+            ]
+          },
+          {
+            "type": "bar",
+            "title": "직장인이 퇴근 후 배우는 것",
+            "unit": "%",
+            "source": "도토리생활연구소(가상 자료)",
+            "categories": [
+              "운동",
+              "외국어",
+              "요리"
+            ],
+            "series": [
+              {
+                "name": "비율",
+                "values": [
+                  38,
+                  29,
+                  16
+                ]
+              }
+            ]
+          }
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l03.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 18.1,
+        "scriptHash": "9ade1a10b6075a25",
+        "sha256": "82ac57d87c6ce6cbc49bb178789975137b2b9537d23260c32a05ae0708135e26"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Unique answer, distractors match the real exam style, and the explanations in all three languages are accurate. Pass. Optional: clarify the line graph title as 「퇴근 후 배우는 직장인 비율」.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "d2faf605fd31d41d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 듣기 3번 그래프 유형과 작성덧장 규칙에 잘 맞고 정답 유일성과 세 언어 해설 모두 정확하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "d2faf605fd31d41d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하다. 그래프 넷의 차이가 공식 3번 꼴에 맞고, 대본·해설·그래프 명세 모두 문제가 없어 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "90a7e91a927875c6",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 설계와 정답 유일성은 좋으나, 화면에 노출되는 그래프 제목 「배우는 직장인 비율」 등에 타동사 ‘배우다’의 목적어가 빠져 어색하므로 ‘퇴근 후 무언가를 배우는 직장인’으로 다듬어야 한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "90a7e91a927875c6",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 4번이 유일하다. 그래프 오답이 추세와 순위를 한 가지씩 바꿔 고르게 설계되었고, 대본·해설·그래프 명세가 서로 맞아 그대로 써도 된다. 사소한 점으로, 대본은 사람 수가 「늘었다」고 했는데 그래프 제목은 「비율」이다. 학습자에게 해는 없다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 4,
+          "hash": "969e2779d7895fc3",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "덧장 §1.3의 단일 그래프 스키마 안에서 추이 정보와 순위 정보를 모두 듣게 짜였으며 대본·수치·세 언어 해설 모두 정확해 통과(pass)한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 4,
+          "hash": "969e2779d7895fc3",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l04",
+      "rev": 2,
+      "family": "tii-m01-l04",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 4,
+      "points": 2,
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "요즘 회의가 너무 길어서 일할 시간이 모자라요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그래서 다음 주부터는 모든 회의를 삼십 분 안에 끝내기로 했대요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 이번 주 회의부터 금방 끝나겠네요.",
+        "그럼 회의 전에 할 말을 미리 정리해 둬야겠어요.",
+        "회의 시간이 그대로라니 일할 시간이 계속 모자라겠네요.",
+        "회의를 아예 없앤다니 일할 시간이 많아지겠네요."
+      ],
+      "answer": 1,
+      "traps": [
+        "detail",
+        null,
+        "negation",
+        "scope"
+      ],
+      "explanation": {
+        "ko": "남자는 「다음 주부터는 모든 회의를 삼십 분 안에 끝내기로 했대요」라고 했어요. 회의가 짧아지니까 할 말을 미리 정리해 두겠다는 대답이 자연스러워요. 회의가 짧아지는 것은 이번 주가 아니라 「다음 주부터」라서 ①은 맞지 않아요.",
+        "en": "The man says 「다음 주부터는 모든 회의를 삼십 분 안에 끝내기로 했대요」 (they've decided that from next week every meeting will end within thirty minutes). Since meetings will be short, the natural reply is that she should sort out what she wants to say beforehand. Choice ① is wrong because the change starts 「다음 주부터」 (from next week), not this week.",
+        "mn": "Эрэгтэй 「다음 주부터는 모든 회의를 삼십 분 안에 끝내기로 했대요」 (ирэх долоо хоногоос бүх хурлыг гучин минутын дотор дуусгахаар болсон гэнэ) гэж хэлсэн. Хурал богиносох тул хэлэх үгээ урьдчилан цэгцэлнэ гэсэн хариулт тохирно. Хурал энэ долоо хоногоос богиносохгүй. Эрэгтэй 「다음 주부터」 (ирэх долоо хоногоос) гэж хэлсэн тул ① тохирохгүй."
+      },
+      "choiceNotes": [
+        "회의가 짧아지는 것은 이번 주가 아니라 「다음 주부터」예요.",
+        "회의를 「삼십 분 안에」 끝내야 하니까 할 말을 미리 정리하겠다는 말이 자연스러워요.",
+        "회의 시간이 그대로가 아니라 「삼십 분 안에 끝내기로」 바뀌었어요.",
+        "회의를 없애는 것이 아니라 「삼십 분 안에 끝내기로」 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Meetings get shorter 「다음 주부터」 (from next week), not this week.",
+          "Meetings have to end 「삼십 분 안에」 (within thirty minutes), so it's natural for her to say she'll sort out what to say beforehand.",
+          "Meeting time isn't staying the same. It changed to 「삼십 분 안에 끝내기로」 (ending within thirty minutes).",
+          "They aren't getting rid of meetings. They decided on 「삼십 분 안에 끝내기로」 (ending them within thirty minutes)."
+        ],
+        "mn": [
+          "Хурлын хугацаа энэ долоо хоногоос богиносохгүй. Эрэгтэй 「다음 주부터」 (ирэх долоо хоногоос) гэж хэлсэн.",
+          "Хурлыг гучин минутын дотор дуусгах ёстой болсон. Эрэгтэй 「삼십 분 안에」 (гучин минутын дотор) гэж хэлсэн. Тиймээс хэлэх үгээ урьдчилан цэгцэлнэ гэсэн хариулт тохирно.",
+          "Хурлын хугацаа хэвээрээ үлдээгүй. Эрэгтэй 「삼십 분 안에 끝내기로」 (гучин минутын дотор дуусгахаар) гэж хэлсэн.",
+          "Хурлыг цуцлаагүй. Эрэгтэй 「삼십 분 안에 끝내기로」 (гучин минутын дотор дуусгахаар) гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l04.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 9.1,
+        "scriptHash": "a8f6dc39c032d39b",
+        "sha256": "bc5d2f0491ec18da18e0ae4d05078e7237bf0b38291846a39c708e45dbfc81d0"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer (②) is unique, each distractor changes one fact from the script, and the explanation is accurate in all three languages. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7d756445dccb9a75",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대화 맥락에 따른 응답 유일성이 분명하고 오답 구성·어휘 수준·다국어 해설 모두 기준에 부합하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7d756445dccb9a75",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 대본·해설·세 언어 근거가 모두 맞아요. 오답이 사실을 뒤집는 쪽이라 조금 쉽지만 연습용으로 쓸 만해서 통과로 봐요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "0a3d461aab1bad05",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대본·보기·해설 세 언어 모두 기준에 부합하는 깔끔한 TII-L-04 문항임.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "0a3d461aab1bad05",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l05",
+      "rev": 3,
+      "family": "tii-m01-l05",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 5,
+      "points": 2,
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "지난주에 맡긴 자전거를 찾으러 왔는데요."
+        },
+        {
+          "speaker": "여자",
+          "text": "브레이크는 다 고쳤어요. 그런데 새로 달아 달라고 하신 바구니가 아직 안 들어왔어요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 브레이크는 아직 못 고치셨다는 말씀이지요?",
+        "바구니까지 벌써 달아 주셔서 정말 감사해요.",
+        "그럼 바구니를 먼저 달고 브레이크를 고쳐 주세요.",
+        "그럼 자전거는 오늘 타고 가고 바구니는 다음에 달게요."
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "negation",
+        "sequence",
+        null
+      ],
+      "explanation": {
+        "ko": "여자는 「브레이크는 다 고쳤어요」라고 했지만 바구니는 「아직 안 들어왔어요」라고 했어요. 그래서 고친 자전거는 오늘 가져가고 바구니는 다음에 달겠다는 대답이 자연스러워요. 바구니가 아직 없으니 벌써 달아 줘서 고맙다는 ②는 맞지 않아요.",
+        "en": "The woman says 「브레이크는 다 고쳤어요」 (the brakes are all fixed), but the basket 「아직 안 들어왔어요」 (hasn't come in yet). So the natural reply is to ride the bike home today and have the basket put on another time. Choice ② thanks her for putting the basket on already, but it hasn't arrived.",
+        "mn": "Эмэгтэй 「브레이크는 다 고쳤어요」 (тоормосыг бүрэн зассан) гэж хэлсэн. Харин сагсны тухай 「아직 안 들어왔어요」 (хараахан ирээгүй байна) гэж хэлсэн. Тиймээс зассан дугуйгаа өнөөдөр авч яваад сагсыг дараа суурилуулна гэсэн хариулт тохирно. Сагс одоогоор байхгүй байна. Тиймээс сагсыг аль хэдийн суурилуулж өгсөнд баярлалаа гэсэн ② тохирохгүй."
+      },
+      "choiceNotes": [
+        "여자는 「브레이크는 다 고쳤어요」라고 했어요.",
+        "바구니는 「아직 안 들어왔어요」라서 달지 못했어요.",
+        "브레이크는 이미 고쳤고 바구니는 아직 없어서 먼저 달 수 없어요.",
+        "브레이크는 고쳤고 바구니만 「아직 안 들어왔어요」라서 자전거부터 가져가는 말이 자연스러워요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The woman said 「브레이크는 다 고쳤어요」 (the brakes are all fixed).",
+          "The basket 「아직 안 들어왔어요」 (hasn't come in yet), so it couldn't be put on.",
+          "The brakes are already fixed, and there is no basket yet, so it can't be put on first.",
+          "The brakes are fixed, and only the basket 「아직 안 들어왔어요」 (hasn't come in yet), so it's natural to say he'll take the bike first."
+        ],
+        "mn": [
+          "Эмэгтэй 「브레이크는 다 고쳤어요」 (тоормосыг бүрэн зассан) гэж хэлсэн.",
+          "Эмэгтэй сагсны тухай 「아직 안 들어왔어요」 (хараахан ирээгүй байна) гэж хэлсэн. Тиймээс сагсыг суурилуулаагүй байна.",
+          "Тоормосыг аль хэдийн зассан. Харин сагс хараахан ирээгүй тул түрүүлж суурилуулах боломжгүй.",
+          "Тоормосыг зассан. Харин эмэгтэй сагсны талаар 「아직 안 들어왔어요」 (хараахан ирээгүй байна) гэж хэлсэн. Тиймээс эхлээд дугуйгаа авч явна гэсэн хариулт тохирно."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l05.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.4,
+        "scriptHash": "167b95f62bbe75a8",
+        "sha256": "6cb1c457a7bdceb64224d75eda45801cdb17ccb0386453e1baf8e2ab4e9f262d"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고 오답은 대본의 사실을 바꿔 만들었다. 한국어와 세 언어 해설이 바르다. 기출 유사도는 흔한 장면이라 확인 필요로 두되, 학습자에게 해가 없어 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "89846723882a5bed",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "수리 완료 항목과 미입고 항목을 정확히 가르는 응답 문항으로 오답 매력도와 다국어 해설 모두 깔끔하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "89846723882a5bed",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고, 오답 셋은 대본의 사실을 각각 뒤집어 만들었다. 꼴·난도·해설 모두 기준에 맞아 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ae59a2045ede3bed",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "수리 완료와 부품 미입고 정보를 잘 대비시켜 정답 유일성과 오답 매력도가 모두 우수한 문항임.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ae59a2045ede3bed",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l06",
+      "rev": 3,
+      "family": "tii-m01-l06",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 6,
+      "points": 2,
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "실례지만 주차장에 있는 흰색 차 주인이세요? 그 차가 제 차 앞을 막고 있어서요."
+        },
+        {
+          "speaker": "남자",
+          "text": "아, 죄송해요. 어젯밤에 자리가 없어서 잠깐만 세워 두려고 했는데 깜빡했어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "제가 지금 아이를 데리러 가야 하거든요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 아이를 데리고 오신 다음에 차를 뺄게요.",
+        "지금 바로 열쇠를 가지고 나가서 차를 뺄게요.",
+        "어젯밤에는 자리가 많아서 거기에 세웠어요.",
+        "제 차는 흰색이 아니라서 다른 분 차일 거예요."
+      ],
+      "answer": 1,
+      "traps": [
+        "sequence",
+        null,
+        "negation",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "남자의 차가 여자의 차 앞을 막고 있는데, 여자는 「지금 아이를 데리러 가야 하거든요」라고 했어요. 그래서 지금 바로 나가서 차를 빼겠다는 대답이 자연스러워요. 여자는 지금 나가야 하니까 아이를 데려온 다음에 차를 빼겠다는 ①은 맞지 않아요.",
+        "en": "The man's car is blocking hers, and the woman says 「지금 아이를 데리러 가야 하거든요」 (I have to go pick up my child now). So the natural reply is that he'll go out right away and move his car. Choice ① is wrong because she has to leave now, not after she gets back with her child.",
+        "mn": "Эрэгтэйн машин эмэгтэйн машины урд талыг хааж зогссон байна. Эмэгтэй 「지금 아이를 데리러 가야 하거든요」 (би одоо хүүхдээ авахаар явах ёстой юм) гэж хэлсэн. Тиймээс одоо шууд гарч машинаа холдуулна гэсэн хариулт тохирно. Эмэгтэй яг одоо явах ёстой. Тиймээс эмэгтэйг хүүхдээ аваад ирсний дараа машинаа холдуулна гэсэн ① тохирохгүй."
+      },
+      "choiceNotes": [
+        "여자는 「지금」 아이를 데리러 가야 해서 차를 바로 빼야 해요.",
+        "「지금 아이를 데리러 가야 하거든요」에 맞게 바로 나가서 차를 빼겠다는 말이에요.",
+        "남자는 「자리가 없어서」 잠깐 세워 두려고 했다고 했어요.",
+        "남자는 「아, 죄송해요」라고 사과하며 자기가 세워 둔 차라고 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The woman has to go pick up her child 「지금」 (now), so the car has to be moved right away.",
+          "It fits 「지금 아이를 데리러 가야 하거든요」 (I have to go pick up my child now): he says he'll go out right away and move the car.",
+          "The man said he meant to park there just for a moment 「자리가 없어서」 (because there was no space).",
+          "The man apologized, 「아, 죄송해요」 (oh, I'm sorry), and said it was the car he had parked."
+        ],
+        "mn": [
+          "Эмэгтэй 「지금」 (одоо) гэж хэлсэн. Тэр яг одоо хүүхдээ авахаар явах ёстой тул машиныг даруй холдуулах хэрэгтэй.",
+          "Эмэгтэй 「지금 아이를 데리러 가야 하거든요」 (би одоо хүүхдээ авахаар явах ёстой юм) гэж хэлсэн. Одоо шууд гарч машинаа холдуулна гэсэн хариулт үүнд тохирно.",
+          "Эрэгтэй 「자리가 없어서」 (зогсоох зай байгаагүй учраас) гэж хэлсэн. Тэр машинаа түр зогсоох гэсэн юм.",
+          "Эрэгтэй 「아, 죄송해요」 (өө, уучлаарай) гэж уучлалт гуйсан. Мөн тэр машиныг өөрөө зогсоосон гэдгээ хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l06.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 17.1,
+        "scriptHash": "502ed4024117900a",
+        "sha256": "e63c530f7a2091cb982829a5a5511fb7e52c22e0b85eb37596db92255504c6b0"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 오답이 대본의 말을 바꿔 만들어졌습니다. 해설 세 언어도 정확하고 대본 길이·꼴이 덧장에 맞아 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98caf5aac52ae019",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세 줄 대화의 흐름과 정답 유일성, 오답 설계, 세 언어 해설 번역 일치까지 모두 기준에 맞아 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98caf5aac52ae019",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 오답이 대본의 말로 그럴듯하게 짜였다. 해설 세 언어가 같은 근거를 말하고 대본 길이도 상한 안이라 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "bb9654905d85c1a0",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "3턴 대화의 맥락 전개와 오답 구성, 세 언어 해설이 모두 기준을 충실히 충족하는 문항임.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "bb9654905d85c1a0",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l07",
+      "rev": 2,
+      "family": "tii-m01-l07",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 7,
+      "points": 2,
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "선생님, 지난주에 아파서 수업에 못 왔는데요. 그날 자료가 남아 있을까요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "종이 자료는 다 나눠 줬어요. 파일은 수업 게시판에 있고, 다음 주 시험 범위도 거기에 적어 놨어요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 게시판에서 자료하고 시험 범위를 확인할게요.",
+        "그럼 남은 종이 자료를 한 부만 주시겠어요?",
+        "파일이 게시판에 없다니 친구한테 받아야겠네요.",
+        "이번 주에 시험을 본다니 서둘러야겠네요."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "negation",
+        "negation",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "여자는 「파일은 수업 게시판에 있고」, 「다음 주 시험 범위도 거기에 적어 놨어요」라고 했어요. 그래서 게시판에서 자료와 시험 범위를 확인하겠다는 대답이 자연스러워요. 종이 자료는 「다 나눠 줬어요」라고 했으니 남은 종이를 달라는 ②는 맞지 않아요.",
+        "en": "The woman says 「파일은 수업 게시판에 있고」 (the file is on the class board) and 「다음 주 시험 범위도 거기에 적어 놨어요」 (I also wrote next week's test range there). So the natural reply is that he'll check the materials and the test range on the board. Choice ② asks for a paper copy, but she said 「다 나눠 줬어요」 (I handed them all out).",
+        "mn": "Эмэгтэй 「파일은 수업 게시판에 있고」 (файл хичээлийн мэдээллийн самбарт байгаа), 「다음 주 시험 범위도 거기에 적어 놨어요」 (ирэх долоо хоногийн шалгалтад орох сэдвийг ч бас тэнд бичсэн) гэж хэлсэн. Тиймээс самбараас материал болон шалгалтын сэдвийг харна гэсэн хариулт тохирно. Цаасан материалын тухай эмэгтэй 「다 나눠 줬어요」 (бүгдийг нь тарааж өгсөн) гэж хэлсэн. Тиймээс үлдсэн цаасыг өгөөч гэсэн ② тохирохгүй."
+      },
+      "choiceNotes": [
+        "「수업 게시판에 있고」, 「시험 범위도 거기에 적어 놨어요」에 맞는 대답이에요.",
+        "종이 자료는 「다 나눠 줬어요」라서 남은 것이 없어요.",
+        "파일은 「수업 게시판에 있고」라고 했어요.",
+        "시험은 이번 주가 아니라 「다음 주」예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "This reply fits 「수업 게시판에 있고」 (it's on the class board) and 「시험 범위도 거기에 적어 놨어요」 (I also wrote the test range there).",
+          "She said of the paper handouts, 「다 나눠 줬어요」 (I handed them all out), so none are left.",
+          "She said the file 「수업 게시판에 있고」 (is on the class board).",
+          "The test is 「다음 주」 (next week), not this week."
+        ],
+        "mn": [
+          "Эмэгтэй 「수업 게시판에 있고」 (хичээлийн мэдээллийн самбарт байгаа), 「시험 범위도 거기에 적어 놨어요」 (шалгалтад орох сэдвийг ч бас тэнд бичсэн) гэж хэлсэн. Энэ хариулт үүнд тохирно.",
+          "Эмэгтэй цаасан материалын тухай 「다 나눠 줬어요」 (бүгдийг нь тарааж өгсөн) гэж хэлсэн. Тиймээс үлдсэн материал байхгүй.",
+          "Эмэгтэй файлын тухай 「수업 게시판에 있고」 (хичээлийн мэдээллийн самбарт байгаа) гэж хэлсэн.",
+          "Шалгалт энэ долоо хоногт болохгүй. Эмэгтэй 「다음 주」 (ирэх долоо хоног) гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l07.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 13.3,
+        "scriptHash": "b305abc13fab28e3",
+        "sha256": "0c1014ce83478cc90259e1c529e21a80f2fb73917bf021ae14aa4011509b8198"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답이 대본의 말을 써서 그럴듯하다. 해설 세 언어도 바르다. 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "88c624a271eef9a4",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "결석한 학생과 교사의 짧은 대화를 듣고 이어질 응답을 고르는 문항으로, 정답 유일성·오답 구성·언어 수준·3개 국어 해설 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "88c624a271eef9a4",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답은 대본의 말을 바꿔 그럴듯하다. 세 언어 해설도 정확하다. 그대로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "a8bec8915bf05b0c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "결석 후 수업 자료와 시험 범위 안내에 응답하는 TII-L-04(난도 1) 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "a8bec8915bf05b0c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l08",
+      "rev": 2,
+      "family": "tii-m01-l08",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 8,
+      "points": 2,
+      "officialType": "TII-L-04",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.response",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "제임스 씨, 다음 주 신입 사원 환영회에서 사회를 좀 봐 줄 수 있어요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "사회는 자신이 없는데요. 대신 사진은 제가 찍을게요."
+        },
+        {
+          "speaker": "여자",
+          "text": "사진은 홍보팀에서 찍기로 했어요. 그럼 음식 주문을 맡아 줄래요?"
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "사진은 제가 찍을 테니까 음식은 다른 분께 부탁하세요.",
+        "사회를 보기로 했으니까 음식 주문까지는 어렵겠어요.",
+        "홍보팀에서 음식도 준비해 준다니 다행이네요.",
+        "그건 할 수 있으니까 몇 명이 오는지 알려 주세요."
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "negation",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "여자는 사진은 「홍보팀에서 찍기로 했어요」라고 하고 남자에게 「음식 주문을 맡아 줄래요?」라고 부탁했어요. 그래서 음식 주문을 맡겠다며 올 사람 수를 묻는 대답이 자연스러워요. 사진은 홍보팀이 찍으니까 자기가 사진을 찍겠다는 ①은 맞지 않아요.",
+        "en": "The woman says the photos 「홍보팀에서 찍기로 했어요」 (the PR team is going to take them) and asks him 「음식 주문을 맡아 줄래요?」 (will you take care of ordering the food?). So the natural reply is to agree and ask how many people are coming. Choice ① is wrong because the PR team, not the man, will take the photos.",
+        "mn": "Эмэгтэй зургийн тухай 「홍보팀에서 찍기로 했어요」 (сурталчилгааны баг авахаар болсон) гэж хэлсэн. Дараа нь эрэгтэйгээс 「음식 주문을 맡아 줄래요?」 (хоол захиалах ажлыг хариуцаж өгөх үү?) гэж хүссэн. Тиймээс хоол захиалах ажлыг хариуцъя гээд хэдэн хүн ирэхийг асуусан хариулт тохирно. Зургийг сурталчилгааны баг авна. Тиймээс би зураг авна гэсэн ① тохирохгүй."
+      },
+      "choiceNotes": [
+        "사진은 「홍보팀에서 찍기로 했어요」라서 남자가 찍지 않아요.",
+        "남자는 「사회는 자신이 없는데요」라고 하며 사회를 맡지 않았어요.",
+        "홍보팀은 사진을 맡았고, 음식 주문은 여자가 남자에게 부탁했어요.",
+        "「음식 주문을 맡아 줄래요?」라는 부탁을 받아들이는 자연스러운 대답이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "For the photos, 「홍보팀에서 찍기로 했어요」 (the PR team is going to take them), so the man won't take them.",
+          "The man said 「사회는 자신이 없는데요」 (I'm not confident about hosting) and didn't take on the hosting.",
+          "The PR team is handling the photos, and the woman asked the man to take care of the food order.",
+          "It's a natural reply that accepts the request 「음식 주문을 맡아 줄래요?」 (will you take care of ordering the food?)."
+        ],
+        "mn": [
+          "Эмэгтэй зургийн тухай 「홍보팀에서 찍기로 했어요」 (сурталчилгааны баг авахаар болсон) гэж хэлсэн. Тиймээс эрэгтэй зураг авахгүй.",
+          "Эрэгтэй 「사회는 자신이 없는데요」 (хөтлөгч хийж чадна гэдэгтээ итгэлгүй байна) гэж хэлсэн. Тэр хөтлөгчийн үүргийг аваагүй.",
+          "Сурталчилгааны баг зураг авах ажлыг хариуцсан. Харин хоол захиалах ажлыг хариуцахыг эмэгтэй эрэгтэйгээс хүссэн.",
+          "Эмэгтэй 「음식 주문을 맡아 줄래요?」 (хоол захиалах ажлыг хариуцаж өгөх үү?) гэж хүссэн. Энэ бол уг хүсэлтийг хүлээж авсан тохиромжтой хариулт юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l08.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 14.9,
+        "scriptHash": "c7dea68cc518ee0a",
+        "sha256": "ec80faeb96c043b9daa29311e4d3cc2318049c935acecf31c2fd9c79ee738f47"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하다. 오답 셋은 각각 사진, 사회, 홍보팀의 역할을 바꿔 그럴듯하게 만들었고, 대본 길이와 해설 세 언어 모두 기준에 맞아 통과로 판정한다. 다만 traps 칸이 입력에 보이지 않으니 파일에 들어 있는지는 따로 확인해야 하고, 인물 이름 「제임스」가 이 묶음에 배정된 이름인지도 청사진에서 확인해야 한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0a1fa1bb1991f8cd",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "환영회 준비 역할을 조율하는 3턴 대화에서 이어질 응답을 묻는 문항으로, 정보 전환을 활용한 오답 설계와 해설 번역이 모두 깔끔하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0a1fa1bb1991f8cd",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer (④) is unique and each wrong choice contradicts a specific line of the script. The script length, level and three-language explanations all fit, so the item passes.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "bc6bdf5aa566f875",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "환영회 준비 역할을 조율한 뒤 이어질 말을 고르는 TII-L-04(난도 2) 문항으로, 역할 전환을 활용한 오답 매력도와 세 언어 해설이 모두 우수하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "bc6bdf5aa566f875",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l09",
+      "rev": 2,
+      "family": "tii-m01-l09",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 9,
+      "points": 2,
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "그 휴대 전화는 누구 거예요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "엘리베이터에 떨어져 있었어요. 잠겨 있어서 주인한테 연락할 수가 없네요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 관리사무소에 맡기는 게 어때요? 안내 방송을 해 줘서 주인을 금방 찾을 거예요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그게 좋겠네요. 경찰서에 갖다줄까 했는데 지금 바로 내려가서 맡기고 올게요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 여자가 이어서 할 행동으로 알맞은 것을 고르십시오.",
+      "choices": [
+        "관리사무소에 휴대 전화를 맡기러 간다.",
+        "경찰서에 휴대 전화를 가져다준다.",
+        "안내 방송으로 휴대 전화 주인을 찾는다.",
+        "휴대 전화로 주인에게 연락한다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "negation",
+        "detail",
+        "negation"
+      ],
+      "explanation": {
+        "ko": "남자가 관리사무소에 맡기자고 하자 여자는 「그게 좋겠네요」라고 하고 「지금 바로 내려가서 맡기고 올게요」라고 했어요. 그래서 여자는 이어서 관리사무소에 휴대 전화를 맡기러 가요. 경찰서에 가져다주는 것은 「갖다줄까 했는데」처럼 생각을 바꾸기 전에 하려던 일이에요.",
+        "en": "When the man suggests leaving it at the management office, the woman says 「그게 좋겠네요」 (that's a good idea) and 「지금 바로 내려가서 맡기고 올게요」 (I'll go down right now and leave it there). So her next action is taking the phone to the management office. The police station was her plan before she changed her mind, as 「갖다줄까 했는데」 (I was going to take it there, but) shows.",
+        "mn": "Эрэгтэй утсыг байрны конторт өгье гэж санал болгосон. Эмэгтэй 「그게 좋겠네요」 (тэгсэн нь дээр юм байна) гээд 「지금 바로 내려가서 맡기고 올게요」 (одоо шууд доош бууж өгчихөөд ирье) гэж хэлсэн. Тиймээс эмэгтэй одоо утсыг байрны конторт өгөхөөр явна. Цагдаагийн газарт аваачих тухай эмэгтэй 「갖다줄까 했는데」 (аваачиж өгөх үү гэж бодож байсан боловч) гэж хэлсэн. Энэ бол бодлоо өөрчлөхөөс өмнө хийх гэж байсан ажил юм."
+      },
+      "choiceNotes": [
+        "「지금 바로 내려가서 맡기고 올게요」라고 했으니 바로 다음에 할 일이에요.",
+        "경찰서에 「갖다줄까 했는데」 생각을 바꿨어요.",
+        "안내 방송은 관리사무소에서 「해 줘서」라고 했어요. 여자가 하는 일이 아니에요.",
+        "휴대 전화가 「잠겨 있어서」 주인에게 연락할 수가 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "She said 「지금 바로 내려가서 맡기고 올게요」 (I'll go down right now and leave it there), so this is what she does next.",
+          "She thought of the police station, 「갖다줄까 했는데」 (I was going to take it there, but), and then changed her mind.",
+          "The man said the management office makes the announcement, 「해 줘서」 (since they do it for you). It isn't something the woman does.",
+          "Because the phone is 「잠겨 있어서」 (locked), she can't contact the owner."
+        ],
+        "mn": [
+          "Эмэгтэй 「지금 바로 내려가서 맡기고 올게요」 (одоо шууд доош буугаад өгчихөөд ирье) гэж хэлсэн. Тиймээс тэр үүнийг яг одоо хийнэ.",
+          "Эмэгтэй цагдаагийн газарт өгөх талаар 「갖다줄까 했는데」 (аваачиж өгөх үү гэж бодож байсан боловч) гэж хэлсэн. Тэр бодлоо өөрчилсөн.",
+          "Эрэгтэй зарлалын тухай 「해 줘서」 (хийж өгдөг учраас) гэж хэлсэн. Зарлалыг байрны контор хийдэг болохоос эмэгтэй хийхгүй.",
+          "Эмэгтэй утасны тухай 「잠겨 있어서」 (түгжээтэй байгаа учраас) гэж хэлсэн. Тиймээс эзэнтэй нь холбогдох боломжгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l09.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 20.8,
+        "scriptHash": "df9058267bbffc28",
+        "sha256": "6c4c094a16cb4b9b3f8c7d66552f7ab45c705833496547308c825b529e2ee200"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답이 대본의 말로 잘 짜인 TII-L-09 문항입니다. 남자 대사 「안내 방송을 해 줘서 주인을 금방 찾을 거예요」를 「해 주니까 주인을 금방 찾을 수 있을 거예요」로 다듬으면 더 자연스럽지만, 그대로 써도 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7eaf9963eb2e445d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "습득한 휴대 전화를 관리사무소에 맡기기로 하는 대화를 듣고 여자의 이어질 행동을 고르는 문항으로, 변경 전 계획 등 오답 설계와 3개 국어 해설이 모두 우수하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7eaf9963eb2e445d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답은 대본의 말을 써서 그럴듯하게 어긋나며, 해설 세 언어가 같은 근거를 말합니다. 셋째 줄 「해 줘서 … 찾을 거예요」가 조금 어색한 것 말고는 문제가 없어 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f54fc692eaca20ed",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "주운 휴대 전화를 관리사무소에 맡기러 가는 여자의 이어질 행동을 묻는 TII-L-09(난도 1) 문항으로, 오답 설계와 세 언어 해설 모두 깔끔하여 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f54fc692eaca20ed",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l10",
+      "rev": 3,
+      "family": "tii-m01-l10",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 10,
+      "points": 2,
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "이 책을 두 권 주문하려고 하는데요. 다음 주 월요일 전에 받을 수 있을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "출판사에 책이 남아 있으면 금요일에 와요. 지금 전화해서 확인해 볼게요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요."
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 확인되면 불러 드릴게요. 계산은 그때 해 드릴게요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 여자가 이어서 할 행동으로 알맞은 것을 고르십시오.",
+      "choices": [
+        "출판사에 전화해서 책이 있는지 묻는다.",
+        "잡지를 보면서 남자의 확인을 기다린다.",
+        "주문할 책 두 권의 값을 먼저 낸다.",
+        "금요일에 서점에 와서 책을 받아 간다."
+      ],
+      "answer": 1,
+      "traps": [
+        "detail",
+        null,
+        "sequence",
+        "sequence"
+      ],
+      "explanation": {
+        "ko": "남자가 출판사에 「지금 전화해서 확인해 볼게요」라고 하자 여자는 「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」라고 했어요. 그래서 여자는 이어서 잡지를 보며 기다려요. 출판사에 전화하는 것은 남자가 할 일이고, 계산은 확인이 끝난 「그때」 해요.",
+        "en": "The man says 「지금 전화해서 확인해 볼게요」 (I'll call now and check), and the woman says 「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」 (while you check, I'll look at some magazines over there). So her next action is reading magazines while she waits. Calling the publisher is the man's job, and paying happens 「그때」 (then), once he has checked.",
+        "mn": "Эрэгтэй хэвлэлийн газрын тухай 「지금 전화해서 확인해 볼게요」 (одоо утасдаж шалгаад үзье) гэж хэлсэн. Эмэгтэй 「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」 (таныг шалгах хооронд би тэнд сэтгүүл үзэж байя) гэж хариулсан. Тиймээс эмэгтэй одоо сэтгүүл үзэж хүлээнэ. Хэвлэлийн газар луу эрэгтэй утасдана. Шалгаж дууссаны дараа тооцоо хийнэ. Эрэгтэй энэ тухай 「그때」 (тэр үед) гэж хэлсэн."
+      },
+      "choiceNotes": [
+        "출판사에는 남자가 「지금 전화해서 확인해 볼게요」라고 했어요.",
+        "「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」와 같은 행동이에요.",
+        "남자가 「계산은 그때 해 드릴게요」라고 해서 지금 돈을 내지 않아요.",
+        "책이 금요일에 오더라도 그것은 나중 일이에요. 지금은 확인을 기다려요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "As for the publisher, the man said 「지금 전화해서 확인해 볼게요」 (I'll call now and check).",
+          "This matches 「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」 (while you check, I'll look at some magazines over there).",
+          "The man said 「계산은 그때 해 드릴게요」 (I'll take your payment then), so she doesn't pay now.",
+          "Even if the books come on Friday, that happens later. Right now she is waiting for him to check."
+        ],
+        "mn": [
+          "Хэвлэлийн газар луу эрэгтэй утасдана. Тэр 「지금 전화해서 확인해 볼게요」 (одоо утасдаж шалгаад үзье) гэж хэлсэн.",
+          "Эмэгтэй 「확인하시는 동안 저는 저쪽에서 잡지 좀 보고 있을게요」 (таныг шалгах хооронд би тэнд сэтгүүл үзэж байя) гэж хэлсэн. Энэ үйлдэл дээрх үгтэй таарч байна.",
+          "Эрэгтэй 「계산은 그때 해 드릴게요」 (тооцоог тэр үед хийж өгье) гэж хэлсэн. Тиймээс эмэгтэй одоо мөнгө төлөхгүй.",
+          "Ном баасан гарагт ирлээ ч энэ нь дараа болох явдал юм. Эмэгтэй одоо эрэгтэйг шалгаж дуустал хүлээнэ."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l10.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 21.1,
+        "scriptHash": "761986383d29d4c4",
+        "sha256": "62fb249384dcf8182953121cf9b0260ec0da68d36675042590a4244e0d420b79"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답 셋이 대본의 말로 각각 지워집니다. 해설 세 언어도 바릅니다. ko 해설의 「남자가 출판사에 …라고 하자」를 「남자가 「출판사에 … 」」 쪽으로 다듬으면 더 좋지만 통과에 지장은 없습니다. 입력에 traps 칸이 보이지 않으니 묶음 파일에 들어 있는지 확인하십시오.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b3d603979dde0dd2",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "서점에서 도서 재고 확인을 기다리며 잡지를 보기로 하는 대화로, 주체·시점 함정 오답과 3개 국어 해설 모두 기준을 충족한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b3d603979dde0dd2",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답은 대본의 말로 다른 사람의 행동이나 나중 일을 가리키도록 잘 짜였다. 해설의 작은 표현 말고는 문제가 없어 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "3763ba7d4233cb45",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "서점 도서 주문 상황에서 여자가 이어서 할 행동을 묻는 문항으로, 대본·오답 구성·3개 국어 해설 모두 기준에 잘 맞아 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "3763ba7d4233cb45",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l11",
+      "rev": 2,
+      "family": "tii-m01-l11",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 11,
+      "points": 2,
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "이력서에 붙일 사진을 찍으려고 하는데요. 이 옷 그대로 찍어도 될까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "티셔츠보다는 재킷을 입으시는 게 좋아요. 이력서 사진은 보통 깔끔하게 찍거든요."
+        },
+        {
+          "speaker": "여자",
+          "text": "재킷을 안 가져왔는데, 집에 가서 입고 올까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "저기 탈의실에 빌려 드리는 재킷이 있어요. 그걸 입고 나오시면 바로 찍어 드릴게요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 여자가 이어서 할 행동으로 알맞은 것을 고르십시오.",
+      "choices": [
+        "입고 온 티셔츠를 입은 채로 사진을 찍는다.",
+        "집에 가서 재킷을 입고 다시 온다.",
+        "탈의실에 가서 사진관의 재킷을 입는다.",
+        "찍은 사진을 이력서에 붙인다."
+      ],
+      "answer": 2,
+      "traps": [
+        "negation",
+        "detail",
+        null,
+        "sequence"
+      ],
+      "explanation": {
+        "ko": "남자는 「재킷을 입으시는 게 좋아요」라고 하고, 재킷을 안 가져왔다는 여자에게 「탈의실에 빌려 드리는 재킷이 있어요」라고 했어요. 그래서 여자는 이어서 탈의실에 가서 사진관의 재킷을 입어요. 집에 가서 입고 오는 것은 여자가 물어본 방법인데, 남자가 빌려주는 재킷이 있다고 했어요.",
+        "en": "The man says 「재킷을 입으시는 게 좋아요」 (it's better to wear a jacket), and when she says she didn't bring one, he says 「탈의실에 빌려 드리는 재킷이 있어요」 (there's a jacket we lend in the changing room). So her next action is going to the changing room and putting on the studio's jacket. Going home for her own jacket was only her question; the man answered that they lend one.",
+        "mn": "Эрэгтэй 「재킷을 입으시는 게 좋아요」 (пиджак өмссөн нь дээр) гэж хэлсэн. Эмэгтэй пиджак авчраагүй гэхэд эрэгтэй 「탈의실에 빌려 드리는 재킷이 있어요」 (хувцас солих өрөөнд түр хэрэглүүлдэг пиджак байгаа) гэж хэлсэн. Тиймээс эмэгтэй одоо хувцас солих өрөөнд орж зургийн газрын пиджакийг өмсөнө. Гэртээ очиж өмсөөд ирэх үү гэж эмэгтэй асуусан. Харин эрэгтэй түр хэрэглүүлдэг пиджак байгаа гэж хариулсан."
+      },
+      "choiceNotes": [
+        "남자가 「티셔츠보다는 재킷을 입으시는 게 좋아요」라고 했어요.",
+        "「탈의실에 빌려 드리는 재킷이 있어요」라서 집에 갈 필요가 없어요.",
+        "「빌려 드리는 재킷이 있어요」, 「그걸 입고 나오시면」에 맞는 행동이에요.",
+        "사진은 재킷을 입고 찍은 뒤에야 이력서에 붙일 수 있어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The man said 「티셔츠보다는 재킷을 입으시는 게 좋아요」 (it's better to wear a jacket than a T-shirt).",
+          "The man said 「탈의실에 빌려 드리는 재킷이 있어요」 (there's a jacket we lend in the changing room), so she doesn't need to go home.",
+          "This action fits 「빌려 드리는 재킷이 있어요」 (there's a jacket we lend) and 「그걸 입고 나오시면」 (once you put it on and come out).",
+          "She can put the photo on her résumé only after it's taken with the jacket on."
+        ],
+        "mn": [
+          "Эрэгтэй 「티셔츠보다는 재킷을 입으시는 게 좋아요」 (футболкоос илүү пиджак өмссөн нь дээр) гэж хэлсэн.",
+          "Эрэгтэй 「탈의실에 빌려 드리는 재킷이 있어요」 (хувцас солих өрөөнд түр хэрэглүүлдэг пиджак байгаа) гэж хэлсэн. Тиймээс эмэгтэй гэр лүүгээ явах шаардлагагүй.",
+          "Эрэгтэй 「빌려 드리는 재킷이 있어요」 (түр өмсүүлдэг пиджак байгаа), 「그걸 입고 나오시면」 (түүнийг өмсөөд гарч ирвэл) гэж хэлсэн. Энэ үйлдэл дээрх үгтэй таарч байна.",
+          "Эмэгтэй эхлээд пиджак өмсөж зургаа авахуулна. Үүний дараа л зургаа анкетдаа наах боломжтой."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l11.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 21.7,
+        "scriptHash": "e53cfec16a674776",
+        "sha256": "b11e912928bf2da82250b3587436cd03208cc80594fc4263f63a7b89d9bc6e6a"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 대본으로 하나로 정해지고, 오답 셋이 대본의 말로 각각 지워져요. 꼴·길이·해설도 기준에 맞아요. 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b35bfc2a6555e4ee",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "사진관 대여 재킷 안내 대화에서 여자의 다음 행동을 묻는 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 기준에 맞는다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b35bfc2a6555e4ee",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답이 대본의 말로 그럴듯하게 어긋나며, 꼴·난도·해설 모두 적합하다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "cc4b77417825478c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "사진관에서 이력서 사진을 찍기 전 대여 재킷을 입으러 가는 상황을 자연스럽고 명쾌하게 구성한 문항으로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "cc4b77417825478c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l12",
+      "rev": 2,
+      "family": "tii-m01-l12",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 12,
+      "points": 2,
+      "officialType": "TII-L-09",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "볼로르 씨, 내일 발표 준비는 잘돼 가요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "자료는 다 만들었어요. 지금 회의실에 가서 연습을 한번 해 보려고요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그 전에 판매량 그래프를 다시 봐요. 지난달 숫자가 빠져 있던데요."
+        },
+        {
+          "speaker": "여자",
+          "text": "아, 정말 그렇네요. 그것부터 채워 넣고 바로 갈게요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 회의실 화면은 제가 먼저 켜 둘게요."
+        }
+      ],
+      "question": "다음 대화를 잘 듣고 여자가 이어서 할 행동으로 알맞은 것을 고르십시오.",
+      "choices": [
+        "회의실에 가서 발표 연습을 한다.",
+        "그래프에 지난달 판매량을 넣는다.",
+        "회의실에 가서 화면을 켜 둔다.",
+        "발표 자료를 처음부터 다시 만든다."
+      ],
+      "answer": 1,
+      "traps": [
+        "sequence",
+        null,
+        "detail",
+        "scope"
+      ],
+      "explanation": {
+        "ko": "남자가 판매량 그래프에 「지난달 숫자가 빠져 있던데요」라고 하자 여자는 「그것부터 채워 넣고 바로 갈게요」라고 했어요. 그래서 여자는 이어서 그래프에 지난달 판매량을 넣어요. 회의실에서 연습하는 것은 그다음 일이고, 화면은 남자가 「제가 먼저 켜 둘게요」라고 했어요.",
+        "en": "The man points out that in the sales graph 「지난달 숫자가 빠져 있던데요」 (last month's numbers are missing), and the woman says 「그것부터 채워 넣고 바로 갈게요」 (I'll fill that in first and then go right away). So her next action is adding last month's sales to the graph. Practicing in the meeting room comes after that, and for the screen the man says 「제가 먼저 켜 둘게요」 (I'll go turn it on first).",
+        "mn": "Эрэгтэй борлуулалтын графикийн тухай 「지난달 숫자가 빠져 있던데요」 (өнгөрсөн сарын тоо орхигдсон байна лээ) гэж хэлсэн. Эмэгтэй 「그것부터 채워 넣고 바로 갈게요」 (эхлээд түүнийг нөхөж оруулаад шууд очъё) гэж хариулсан. Тиймээс эмэгтэй одоо графикт өнгөрсөн сарын борлуулалтыг оруулна. Хурлын өрөөнд давтлага хийх нь үүний дараах ажил юм. Харин дэлгэцийн тухайд эрэгтэй 「제가 먼저 켜 둘게요」 (би түрүүлээд асаачихъя) гэж хэлсэн."
+      },
+      "choiceNotes": [
+        "연습은 「그것부터 채워 넣고」 난 다음에 할 일이에요.",
+        "「지난달 숫자가 빠져 있던데요」, 「그것부터 채워 넣고」에 맞는 행동이에요.",
+        "회의실 화면은 남자가 「제가 먼저 켜 둘게요」라고 했어요.",
+        "자료는 「다 만들었어요」라고 했고, 고칠 곳은 그래프의 지난달 숫자뿐이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Practicing comes after 「그것부터 채워 넣고」 (filling that in first).",
+          "This action fits 「지난달 숫자가 빠져 있던데요」 (last month's numbers are missing) and 「그것부터 채워 넣고」 (filling that in first).",
+          "For the meeting room screen, the man said 「제가 먼저 켜 둘게요」 (I'll go turn it on first).",
+          "She said 「다 만들었어요」 (I've finished making them all), and the only thing to fix is last month's numbers in the graph."
+        ],
+        "mn": [
+          "Эмэгтэй 「그것부터 채워 넣고」 (эхлээд түүнийг нөхөж оруулаад) гэж хэлсэн. Тиймээс давтлагыг үүний дараа хийнэ.",
+          "Эрэгтэй 「지난달 숫자가 빠져 있던데요」 (өнгөрсөн сарын тоо орхигдсон байна лээ) гэж хэлсэн. Эмэгтэй 「그것부터 채워 넣고」 (эхлээд түүнийг нөхөж оруулаад) гэж хариулсан. Энэ үйлдэл дээрх үгтэй таарч байна.",
+          "Хурлын өрөөний дэлгэцийн тухайд эрэгтэй 「제가 먼저 켜 둘게요」 (би түрүүлээд асаачихъя) гэж хэлсэн.",
+          "Материалын тухайд эмэгтэй 「다 만들었어요」 (бүгдийг нь хийж дууссан) гэж хэлсэн. Засах зүйл нь зөвхөн график дахь өнгөрсөн сарын тоо юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l12.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 22.6,
+        "scriptHash": "5c8a9d291c4cb2eb",
+        "sha256": "9fc61b9bda6c1c01b9c6fad6e80a47717b3a3d5983971d89be14adc0b97f982c"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique and the distractors cover order swap, the other speaker's action, and a contradiction of the script. The format, the explanations in all three languages, and the script length are all appropriate, so the item passes.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "d9bb3ec3a910cd8a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "발표 연습 전 누락된 그래프 수치를 먼저 채워 넣기로 하는 직장 대화 문항으로, 선후·주체 함정 설계와 다국어 해설 모두 깔끔하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "d9bb3ec3a910cd8a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답 셋이 순서·사람·사실을 각각 바꿔 잘 짜였다. 대본 길이·말투·해설이 모두 기준에 맞아 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "1cce537190950ce8",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "발표 연습 전 누락된 그래프 수치를 먼저 채워 넣기로 계획을 바꾸는 직장 대화 문항으로, 난도 2에 맞는 정보 구성과 3개 국어 해설이 모두 정확해 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "1cce537190950ce8",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l13",
+      "rev": 4,
+      "family": "tii-m01-l13",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 13,
+      "points": 2,
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "태민 씨, 우리 동네 탁구 모임에 같이 나가 볼래요? 화요일하고 목요일 저녁에 주민 센터에서 쳐요."
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 탁구를 쳐 본 적이 없어요. 라켓도 없고요."
+        },
+        {
+          "speaker": "여자",
+          "text": "처음 한 달은 모임에서 라켓을 빌려줘요. 치는 법도 회원들이 가르쳐 주고요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 화요일은 야근이 있으니까 이번 주 목요일에 가 볼게요."
+        }
+      ],
+      "question": "다음을 듣고 들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "남자는 전에 탁구를 쳐 본 적이 있다.",
+        "이 모임은 주말마다 주민 센터에서 모인다.",
+        "남자는 이번 주 화요일에 모임에 나갈 것이다.",
+        "이 모임은 새로 온 회원에게 라켓을 빌려준다."
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "detail",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "여자는 「처음 한 달은 모임에서 라켓을 빌려줘요」라고 했어요. 그래서 새로 온 회원에게 라켓을 빌려준다는 ④가 맞아요. 남자는 화요일에 야근이 있어서 「이번 주 목요일에 가 볼게요」라고 했으니 ③은 틀려요.",
+        "en": "The woman says 「처음 한 달은 모임에서 라켓을 빌려줘요」 (for the first month, the club lends you a paddle). So ④, which says the club lends paddles to new members, is right. The man works late on Tuesday and says 「이번 주 목요일에 가 볼게요」 (I'll go this Thursday), so ③ is wrong.",
+        "mn": "Эмэгтэй 「처음 한 달은 모임에서 라켓을 빌려줘요」 (эхний нэг сард клубээс цохиур түр хэрэглүүлдэг) гэж хэлсэн. Тиймээс шинэ гишүүнд цохиур түр хэрэглүүлдэг гэсэн ④ зөв. Эрэгтэй мягмар гарагт илүү цагаар ажиллана. Тиймээс тэр 「이번 주 목요일에 가 볼게요」 (энэ долоо хоногийн пүрэв гарагт очиж үзье) гэж хэлсэн. Иймд ③ буруу."
+      },
+      "choiceNotes": [
+        "남자는 「탁구를 쳐 본 적이 없어요」라고 했어요.",
+        "모임은 주말이 아니라 「화요일하고 목요일 저녁에」 해요.",
+        "남자는 「화요일은 야근이 있으니까」 목요일에 가 본다고 했어요.",
+        "「처음 한 달은 모임에서 라켓을 빌려줘요」와 같은 내용이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The man said 「탁구를 쳐 본 적이 없어요」 (I've never played table tennis).",
+          "The club meets 「화요일하고 목요일 저녁에」 (on Tuesday and Thursday evenings), not on weekends.",
+          "The man said he'd go on Thursday because 「화요일은 야근이 있으니까」 (I work late on Tuesday).",
+          "This matches 「처음 한 달은 모임에서 라켓을 빌려줘요」 (for the first month, the club lends you a paddle)."
+        ],
+        "mn": [
+          "Эрэгтэй 「탁구를 쳐 본 적이 없어요」 (ширээний теннис тоглож үзээгүй) гэж хэлсэн.",
+          "Клуб амралтын өдрүүдэд цугладаггүй. Эмэгтэй 「화요일하고 목요일 저녁에」 (мягмар, пүрэв гарагийн орой) гэж хэлсэн.",
+          "Эрэгтэй 「화요일은 야근이 있으니까」 (мягмар гарагт илүү цагаар ажиллах учраас) гэж хэлсэн. Тиймээс тэр пүрэв гарагт очно.",
+          "Эмэгтэй 「처음 한 달은 모임에서 라켓을 빌려줘요」 (эхний нэг сард клубээс цохиур түр хэрэглүүлдэг) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил агуулгатай."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l13.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 22.2,
+        "scriptHash": "b124a2a3d20ce064",
+        "sha256": "87e9318a96dd7b08cf5cd0c8109684bb3bea3d0c3d7420f7d232868038309038"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답은 대본의 말을 써서 사실을 바꿨습니다. 해설 세 언어도 일치하고 대본 길이도 상한 안이어서 그대로 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "65719ce8d0899b4e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "동네 탁구 모임 대화를 듣고 세부 내용을 파악하는 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 흠잡을 데 없이 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "65719ce8d0899b4e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l14",
+      "rev": 3,
+      "family": "tii-m01-l14",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 14,
+      "points": 2,
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "관객 여러분께 안내 말씀드립니다. 오늘 공연은 쉬는 시간 없이 두 시간 동안 이어집니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "공연 중에는 사진을 찍으실 수 없지만, 공연이 끝나고 배우들이 인사할 때는 찍으셔도 됩니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "가방이나 겉옷은 일 층 물품 보관소에 무료로 맡기실 수 있습니다."
+        }
+      ],
+      "question": "다음을 듣고 들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "공연 중간에 쉬는 시간이 한 번 있다.",
+        "배우들이 인사할 때도 사진을 찍을 수 없다.",
+        "겉옷은 돈을 내지 않고 맡길 수 있다.",
+        "물품 보관소는 공연장 이 층에 있다."
+      ],
+      "answer": 2,
+      "traps": [
+        "negation",
+        "negation",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "방송에서 「가방이나 겉옷은 일 층 물품 보관소에 무료로 맡기실 수 있습니다」라고 했어요. 무료라서 겉옷을 맡길 때 돈을 내지 않아요. 배우들이 인사할 때는 「찍으셔도 됩니다」라고 했으니 ②는 틀려요.",
+        "en": "The announcement says 「가방이나 겉옷은 일 층 물품 보관소에 무료로 맡기실 수 있습니다」 (you can leave bags or coats at the first-floor cloakroom for free). Since it's free, you don't pay to leave your coat. When the actors take their bows, 「찍으셔도 됩니다」 (you may take photos), so ② is wrong.",
+        "mn": "Зарлалд 「가방이나 겉옷은 일 층 물품 보관소에 무료로 맡기실 수 있습니다」 (цүнх, гадуур хувцсаа нэгдүгээр давхрын эд зүйл хадгалах газарт үнэгүй хадгалуулж болно) гэж хэлсэн. Үнэгүй учраас гадуур хувцсаа хадгалуулахад мөнгө төлөхгүй. Жүжигчид мэндчилэх үеэр бол 「찍으셔도 됩니다」 (зураг авч болно) гэж зарлалд хэлсэн. Тиймээс ② буруу."
+      },
+      "choiceNotes": [
+        "공연은 「쉬는 시간 없이」 두 시간 동안 이어져요.",
+        "배우들이 인사할 때는 「찍으셔도 됩니다」라고 했어요.",
+        "「무료로 맡기실 수 있습니다」라고 했으니 돈을 내지 않아요.",
+        "물품 보관소는 이 층이 아니라 「일 층」에 있어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The show runs for two hours 「쉬는 시간 없이」 (without a break).",
+          "It said that when the actors take their bows, 「찍으셔도 됩니다」 (you may take photos).",
+          "It said 「무료로 맡기실 수 있습니다」 (you can leave them for free), so you don't pay.",
+          "The cloakroom is on the 「일 층」 (first floor), not the second floor."
+        ],
+        "mn": [
+          "Зарлалд 「쉬는 시간 없이」 (завсарлагагүйгээр) гэж хэлсэн. Тоглолт хоёр цаг тасралтгүй үргэлжилнэ.",
+          "Жүжигчид мэндчилэх үеэр бол 「찍으셔도 됩니다」 (зураг авч болно) гэж зарлалд хэлсэн.",
+          "Зарлалд 「무료로 맡기실 수 있습니다」 (үнэгүй хадгалуулж болно) гэж хэлсэн. Тиймээс мөнгө төлөхгүй.",
+          "Эд зүйл хадгалах газар хоёрдугаар давхарт байдаггүй. Зарлалд 「일 층」 (нэгдүгээр давхар) гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l14.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 21.7,
+        "scriptHash": "54ab7ed74c098117",
+        "sha256": "8934a31d83550b862b4cdfa39f90dc756678728be708e90707fbb54dbfa55488"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "공연장 안내 방송의 내용 일치 문항이다. 정답이 유일하고 오답 셋이 각각 대본의 한 말로 지워진다. 해설 세 언어와 대본 길이·표기 모두 기준에 맞다. 다만 받은 JSON에 traps 칸이 보이지 않으므로 파일에 들어 있는지 확인하면 된다(제안: [\"negation\",\"negation\",null,\"detail\"]).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "30f4bf89ff16324a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "공연장 안내 방송의 세부 내용 일치 문항으로, 대본·보기·다국어 해설 모두 흠잡을 곳 없이 기준을 충족한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "30f4bf89ff16324a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The single answer is clear, each wrong choice changes one fact from the script, and the three-language explanations are accurate. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "2b6ae2197ca5adb5",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "공연장 안내 방송의 세부 사실 일치를 묻는 문항으로, 대본·보기·다국어 해설이 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "2b6ae2197ca5adb5",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l15",
+      "rev": 5,
+      "family": "tii-m01-l15",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 15,
+      "points": 2,
+      "officialType": "TII-L-13",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "한 상가 거리의 빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다."
+        },
+        {
+          "speaker": "남자",
+          "text": "가게마다 이 지역에 사는 화가와 학생들이 그린 그림이 걸려 있습니다."
+        },
+        {
+          "speaker": "남자",
+          "text": "구청은 문을 닫는 가게가 늘면서 거리가 어두워지자 이 행사를 마련했습니다. 그림은 저녁 아홉 시까지 무료로 볼 수 있습니다."
+        }
+      ],
+      "question": "다음을 듣고 들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "그림은 다른 지역의 유명한 화가들이 그렸다.",
+        "문을 닫은 가게들이 그림을 보여 주는 곳이 되었다.",
+        "그림을 보려면 입장료를 내야 한다.",
+        "이 행사는 거리에 가게가 늘어나자 시작되었다."
+      ],
+      "answer": 1,
+      "traps": [
+        "detail",
+        null,
+        "negation",
+        "reason"
+      ],
+      "explanation": {
+        "ko": "보도에서 「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」라고 했어요. 문을 닫아 비어 있던 가게가 그림을 보여 주는 곳이 된 거예요. 행사는 가게가 늘어서가 아니라 「문을 닫는 가게가 늘면서 거리가 어두워지자」 마련했으니 ④는 틀려요.",
+        "en": "The report says 「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」 (ten empty shops have become small galleries for this month). So shops that had closed and stood empty became places that show paintings. The event was not started because more shops opened; it was set up 「문을 닫는 가게가 늘면서 거리가 어두워지자」 (as more shops closed and the street grew dark), so ④ is wrong.",
+        "mn": "Мэдээнд 「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」 (хоосон арван дэлгүүр энэ сарын турш жижиг уран зургийн галерей болсон) гэж хэлсэн. Хаагдаад хоосон болсон дэлгүүрүүд зураг үзүүлдэг газар болсон гэсэн үг юм. Энэ арга хэмжээг дэлгүүр олширсон учраас зохион байгуулсан юм биш. Мэдээнд 「문을 닫는 가게가 늘면서 거리가 어두워지자」 (хаагдаж буй дэлгүүр олшрохын хэрээр гудамж бүүдгэр болоход) гэж хэлсэн. Тиймээс ④ буруу."
+      },
+      "choiceNotes": [
+        "그림은 「이 지역에 사는 화가와 학생들이」 그렸어요.",
+        "「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」와 같은 내용이에요.",
+        "그림은 「무료로 볼 수 있습니다」라고 했어요.",
+        "가게가 늘어서가 아니라 「문을 닫는 가게가 늘면서」 행사를 마련했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The paintings were made by 「이 지역에 사는 화가와 학생들이」 (painters and students who live in this area).",
+          "This matches 「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」 (ten empty shops have become small galleries for this month).",
+          "The report said the paintings 「무료로 볼 수 있습니다」 (can be seen for free).",
+          "The event wasn't set up because shops increased. It was set up 「문을 닫는 가게가 늘면서」 (as more shops closed)."
+        ],
+        "mn": [
+          "Зургуудыг хэн зурсан тухай мэдээнд 「이 지역에 사는 화가와 학생들이」 (энэ нутагт амьдардаг зураачид, сурагчид) гэж хэлсэн.",
+          "Мэдээнд 「빈 가게 열 곳이 이번 달 동안 작은 미술관으로 바뀌었습니다」 (хоосон арван дэлгүүр энэ сарын турш жижиг уран зургийн галерей болсон) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил агуулгатай.",
+          "Мэдээнд зургуудын тухай 「무료로 볼 수 있습니다」 (үнэгүй үзэж болно) гэж хэлсэн.",
+          "Энэ арга хэмжээг дэлгүүр олширсон учраас зохион байгуулсан юм биш. Мэдээнд 「문을 닫는 가게가 늘면서」 (хаагдаж буй дэлгүүр олшрохын хэрээр) гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l15.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 19,
+        "scriptHash": "891dcdd18244198e",
+        "sha256": "78067c4793f5bfc9cc0f53fde046878f01ab4b25c38bebc0eb5d19c82029c95d"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The single answer is clear, and each wrong choice changes a different fact from the script. Level, format and the three-language explanations are all suitable. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b885df9868b770cf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-13(15번) 짧은 보도 유형과 4급·난도 2 기준에 잘 맞고 정답 유일성·오답 매력도·3개 국어 해설 모두 문제없어 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b885df9868b770cf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나뿐이고 오답 설계와 대본, 난도가 모두 알맞습니다. 몽골어 해설에서 「빈 가게」를 「эзэнгүй」(주인 없는)로 옮긴 곳만 「хоосон」으로 고치면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "21d12e5a73c6a3a5",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빈 가게를 작은 미술관으로 바꾼 지역 행사 보도 문항으로, 난도 2 수준과 오답 설계·다국어 해설이 모두 우수하여 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "21d12e5a73c6a3a5",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하다. 오답은 대본의 말로 사실을 바꿔 그럴듯하고, 해설 세 언어도 정확하다. 고칠 것 없이 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 4,
+          "hash": "41eab65e916c99d4",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 15번 짧은 보도 세부 내용 파악 문항으로 정답 유일성, 오답 구성, 대본 규격, 세 언어 해설 모두 기준에 맞음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 4,
+          "hash": "41eab65e916c99d4",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 그럴듯하며, 보도 꼴·난도·해설 모두 기준에 맞아 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T15:03:30.923Z",
+          "rev": 5,
+          "hash": "22db5adbad1f79a7",
+          "packet": "topik-mock-m01-r8",
+          "packetAt": "2026-12-04T14:57:20.759Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "짧은 보도를 듣고 세부 내용을 파악하는 TOPIK II 15번 문항으로, 대본 구성·오답 설계·3개 국어 해설 모두 기준을 충족한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T15:03:30.923Z",
+          "rev": 5,
+          "hash": "22db5adbad1f79a7",
+          "packet": "topik-mock-m01-r8",
+          "packetAt": "2026-12-04T14:57:20.759Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l16",
+      "rev": 2,
+      "family": "tii-m01-l16",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 16,
+      "points": 2,
+      "officialType": "TII-L-13",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "사장님 가게에서는 모양이 고르지 않은 과일만 판다고요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 맛은 똑같은데 모양 때문에 버려지는 과일이 많거든요. 그런 과일을 농장에서 직접 사 와서 삼십 퍼센트쯤 싸게 팝니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "손님들 반응은 어떤가요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "처음에는 망설이는 분이 많았는데, 한번 드셔 보신 분들은 거의 다시 오세요."
+        }
+      ],
+      "question": "다음을 듣고 들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "이 가게는 과일을 보통보다 비싸게 판다.",
+        "이 가게는 과일을 시장에서 사 온다.",
+        "이 가게를 다시 찾는 손님이 많다.",
+        "처음부터 이 과일을 찾는 손님이 많았다."
+      ],
+      "answer": 2,
+      "traps": [
+        "detail",
+        "detail",
+        null,
+        "negation"
+      ],
+      "explanation": {
+        "ko": "남자는 「한번 드셔 보신 분들은 거의 다시 오세요」라고 했어요. 그래서 이 가게를 다시 찾는 손님이 많다는 ③이 맞아요. 처음에는 「망설이는 분이 많았는데」라고 했으니 처음부터 손님이 많았다는 ④는 틀려요.",
+        "en": "The owner says 「한번 드셔 보신 분들은 거의 다시 오세요」 (almost everyone who has tried them once comes back). So ③, which says many customers come back, is right. At first 「망설이는 분이 많았는데」 (many people hesitated), so ④, which says lots of customers wanted this fruit from the start, is wrong.",
+        "mn": "Эрэгтэй 「한번 드셔 보신 분들은 거의 다시 오세요」 (нэг удаа амсаж үзсэн хүмүүс бараг бүгд дахин ирдэг) гэж хэлсэн. Тиймээс энэ дэлгүүрт дахин ирдэг үйлчлүүлэгч олон гэсэн ③ зөв. Эхэн үеийн тухай эрэгтэй 「망설이는 분이 많았는데」 (эргэлзсэн хүн олон байсан) гэж хэлсэн. Тиймээс анхнаасаа үйлчлүүлэгч олон байсан гэсэн ④ буруу."
+      },
+      "choiceNotes": [
+        "남자는 과일을 「삼십 퍼센트쯤 싸게 팝니다」라고 했어요.",
+        "과일은 「농장에서 직접 사 와서」 팔아요.",
+        "「한번 드셔 보신 분들은 거의 다시 오세요」와 같은 내용이에요.",
+        "처음에는 「망설이는 분이 많았는데」라고 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The man said 「삼십 퍼센트쯤 싸게 팝니다」 (I sell them about 30 percent cheaper).",
+          "He sells fruit that he buys 「농장에서 직접 사 와서」 (directly from farms).",
+          "This matches 「한번 드셔 보신 분들은 거의 다시 오세요」 (almost everyone who has tried them once comes back).",
+          "He said that at first 「망설이는 분이 많았는데」 (many people hesitated)."
+        ],
+        "mn": [
+          "Эрэгтэй 「삼십 퍼센트쯤 싸게 팝니다」 (гуч орчим хувиар хямд зардаг) гэж хэлсэн.",
+          "Эрэгтэй жимсний тухай 「농장에서 직접 사 와서」 (фермээс шууд худалдаж авчраад) гэж хэлсэн. Тэр жимсээ фермээс авдаг.",
+          "Эрэгтэй 「한번 드셔 보신 분들은 거의 다시 오세요」 (нэг удаа амсаж үзсэн хүмүүс бараг бүгд дахин ирдэг) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил агуулгатай.",
+          "Эрэгтэй эхэн үеийн тухай 「망설이는 분이 많았는데」 (эргэлзсэн хүн олон байсан) гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l16.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 22.4,
+        "scriptHash": "9afccc6d6a44f0a5",
+        "sha256": "47d652e39b663ad6394773dd5a8ea0ec7ac82c7e6143df252d38ec8aa064fffb"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하다. 오답 셋은 모두 대본의 말과 어긋나게 짜였고, 해설 세 언어와 대본 길이도 기준에 맞아 통과로 판정한다(받은 JSON에 traps 칸이 보이지 않으니 묶음 파일에 들어 있는지 확인 필요).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "75ca026db34d9c8b",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-13(16번) 인터뷰 유형에 알맞게 구성되었으며 대본·보기·다국어 해설 모두 기준을 충족하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "75ca026db34d9c8b",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하다. 오답은 대본의 사실을 바꾼 그럴듯한 보기이고, 해설 세 언어가 일치한다. 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "ffb9f3ea87a0a2b2",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-13(16번) 세부 내용 일치 문항으로 대본·보기·3개 국어 해설 모두 기준에 맞음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "ffb9f3ea87a0a2b2",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l17",
+      "rev": 2,
+      "family": "tii-m01-l17",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 17,
+      "points": 2,
+      "officialType": "TII-L-17",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "장 보러 가기 전에 살 것을 적어 놨어요. 양파, 두부, 사과요."
+        },
+        {
+          "speaker": "남자",
+          "text": "냉장고는 확인해 봤어요? 지난번에도 목록대로 샀는데 집에 양파가 아직 많이 남아 있었잖아요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 목록이 있으니까 필요 없는 건 안 샀잖아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "목록을 쓰는 건 좋아요. 다만 쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요."
+        }
+      ],
+      "question": "다음을 듣고 남자의 중심 생각을 고르십시오.",
+      "choices": [
+        "장보기 목록은 냉장고를 확인한 뒤에 써야 한다.",
+        "냉장고에 있는 재료를 다 먹은 뒤에 장을 봐야 한다.",
+        "목록이 있으면 필요 없는 물건을 사지 않게 된다.",
+        "양파처럼 자주 쓰는 재료는 많이 사 두는 것이 좋다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "scope",
+        "main",
+        "main"
+      ],
+      "explanation": {
+        "ko": "남자는 「목록을 쓰는 건 좋아요」라고 하면서도 「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」라고 했어요. 장보기 목록은 냉장고를 확인하고 써야 한다는 것이 남자의 중심 생각이에요. 목록이 있으면 필요 없는 것을 안 사게 된다는 ③은 여자의 말이에요.",
+        "en": "The man agrees that 「목록을 쓰는 건 좋아요」 (writing a list is good), but adds 「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」 (you have to look in the fridge before you write it, so you don't buy the same thing twice). His main idea is that you should check the fridge before writing a shopping list. Choice ③, that a list keeps you from buying things you don't need, is what the woman says.",
+        "mn": "Эрэгтэй 「목록을 쓰는 건 좋아요」 (жагсаалт бичих нь сайн) гэж хэлсэн. Гэхдээ 「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」 (бичихээсээ өмнө эхлээд хөргөгчөө харвал нэг юмыг хоёр удаа авахгүй) гэж бас хэлсэн. Худалдан авах зүйлийн жагсаалтыг хөргөгчөө шалгасны дараа бичих ёстой гэдэг нь эрэгтэйн гол санаа юм. Жагсаалттай бол хэрэггүй юм авахгүй гэсэн ③ бол эмэгтэйн хэлсэн үг юм."
+      },
+      "choiceNotes": [
+        "「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」와 같은 생각이에요.",
+        "남자는 재료를 다 먹으라는 것이 아니라 목록을 쓰기 전에 냉장고를 「봐야」 한다고 했어요.",
+        "「필요 없는 건 안 샀잖아요」는 여자의 말이에요.",
+        "남자는 양파가 집에 「아직 많이 남아 있었잖아요」라며 같은 것을 두 번 사지 말자고 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "This is the same idea as 「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」 (you have to look in the fridge before you write it, so you don't buy the same thing twice).",
+          "The man isn't saying to eat up all the food. He said you 「봐야」 (have to look) in the fridge before writing the list.",
+          "「필요 없는 건 안 샀잖아요」 (we didn't buy anything we didn't need) is what the woman said.",
+          "The man reminded her that the onions at home 「아직 많이 남아 있었잖아요」 (there were still plenty left), and said not to buy the same thing twice."
+        ],
+        "mn": [
+          "Эрэгтэй 「쓰기 전에 냉장고 안부터 봐야 같은 걸 두 번 사지 않아요」 (бичихээсээ өмнө эхлээд хөргөгчөө харвал нэг юмыг хоёр удаа авахгүй) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил санаатай.",
+          "Эрэгтэй хүнсээ идэж дуусга гэж хэлээгүй. Тэр жагсаалт бичихээс өмнө хөргөгчөө харах ёстой гэсэн утгаар 「봐야」 (харах ёстой) гэж хэлсэн.",
+          "「필요 없는 건 안 샀잖아요」 (хэрэггүй юм аваагүй шүү дээ) гэдэг нь эмэгтэйн хэлсэн үг юм.",
+          "Эрэгтэй гэрт байсан сонгинын тухай 「아직 많이 남아 있었잖아요」 (их үлдсэн хэвээр байсан шүү дээ) гэж сануулсан. Тэрээр нэг юмыг хоёр удаа авахгүй байя гэж хэлсэн."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l17.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 24.4,
+        "scriptHash": "4a19fb1b223a0b8f",
+        "sha256": "c7e13876fba6d668b7e7b317b1fe5963b03c8ff4f0806de2a203b0b80954333b"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답이 대본의 말을 활용해 그럴듯하며, 해설 세 언어도 정확하다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "3a1d9618b52cb706",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(17번) 중심 생각 파악 문항으로서 3급·난도 1 수준과 출제 기준을 고루 충족하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "3a1d9618b52cb706",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고, 여자의 생각을 오답으로 쓴 설계가 적절합니다. 대본·해설도 바릅니다. 기출 유사도는 특정 기출을 옮긴 흔적은 없으나 흔한 화제라 대조하지 못해 「확인 필요」로 남겼습니다. 다른 아홉 항목은 모두 기준을 충족하고 고칠 점이 없어 통과로 판정합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3fac2055051c98d7",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(17번) 중심 생각 문항으로 대화 설계, 오답 구성, 3개 국어 해설 모두 기준에 맞음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3fac2055051c98d7",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l18",
+      "rev": 3,
+      "family": "tii-m01-l18",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 18,
+      "points": 2,
+      "officialType": "TII-L-17",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "점심시간에는 엘리베이터를 너무 오래 기다려야 해요."
+        },
+        {
+          "speaker": "남자",
+          "text": "두세 층 올라가는 사람들까지 다 타니까 그래요. 가까운 층은 계단으로 다니면 좋을 텐데요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 계단은 오르내리기 힘들잖아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "한두 층쯤은 금방이에요. 그래야 짐이 많거나 다리가 불편한 사람들이 엘리베이터를 편하게 탈 수 있어요."
+        }
+      ],
+      "question": "다음을 듣고 남자의 중심 생각을 고르십시오.",
+      "choices": [
+        "가까운 층에 갈 때는 계단을 이용하는 것이 좋다.",
+        "계단을 오르내리는 것은 생각보다 힘든 일이다.",
+        "엘리베이터는 다리가 불편한 사람만 타야 한다.",
+        "점심시간에는 엘리베이터를 오래 기다리게 된다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "main",
+        "scope",
+        "main"
+      ],
+      "explanation": {
+        "ko": "남자는 「가까운 층은 계단으로 다니면 좋을 텐데요」라고 하고, 그래야 「짐이 많거나 다리가 불편한 사람들이 엘리베이터를 편하게 탈 수 있어요」라고 했어요. 가까운 층은 계단을 이용하자는 것이 남자의 중심 생각이에요. 엘리베이터를 그런 사람들만 타야 한다는 ③은 남자의 말보다 지나쳐요.",
+        "en": "The man says 「가까운 층은 계단으로 다니면 좋을 텐데요」 (it would be good to take the stairs for nearby floors), because then 「짐이 많거나 다리가 불편한 사람들이 엘리베이터를 편하게 탈 수 있어요」 (people carrying a lot or who have trouble walking can use the elevator easily). His main idea is to use the stairs for nearby floors. Choice ③ goes too far: he never says that only those people should ride the elevator.",
+        "mn": "Эрэгтэй 「가까운 층은 계단으로 다니면 좋을 텐데요」 (ойрхон давхар луу шатаар явбал сайн байх сан) гэж хэлсэн. Тэгж байж л 「짐이 많거나 다리가 불편한 사람들이 엘리베이터를 편하게 탈 수 있어요」 (ачаа ихтэй эсвэл хөл муутай хүмүүс цахилгаан шатанд тухтай сууж чадна) гэж бас хэлсэн. Ойрхон давхар луу шатаар явъя гэдэг нь эрэгтэйн гол санаа юм. Цахилгаан шатанд зөвхөн тийм хүмүүс суух ёстой гэсэн ③ нь эрэгтэйн хэлсэн санааг хэтрүүлсэн байна."
+      },
+      "choiceNotes": [
+        "「가까운 층은 계단으로 다니면 좋을 텐데요」와 같은 생각이에요.",
+        "「계단은 오르내리기 힘들잖아요」는 여자의 말이고, 남자는 「금방이에요」라고 했어요.",
+        "남자는 그런 사람들이 「편하게 탈 수 있어요」라고 했을 뿐, 그 사람들만 타라고 하지 않았어요.",
+        "엘리베이터를 오래 기다리는 것은 여자가 말한 불편이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "This is the same idea as 「가까운 층은 계단으로 다니면 좋을 텐데요」 (it would be good to take the stairs for nearby floors).",
+          "「계단은 오르내리기 힘들잖아요」 (stairs are hard to go up and down) is what the woman said, and the man answered 「금방이에요」 (it only takes a moment).",
+          "The man only said such people 「편하게 탈 수 있어요」 (can ride it easily). He didn't say only they should ride it.",
+          "Waiting a long time for the elevator is the problem the woman talked about."
+        ],
+        "mn": [
+          "Эрэгтэй 「가까운 층은 계단으로 다니면 좋을 텐데요」 (ойрхон давхар луу шатаар явбал сайн байх сан) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил санаатай.",
+          "「계단은 오르내리기 힘들잖아요」 (шатаар өгсөж уруудах хэцүү шүү дээ) гэдэг нь эмэгтэйн хэлсэн үг юм. Харин эрэгтэй 「금방이에요」 (хурдхан л болчихно) гэж хариулсан.",
+          "Эрэгтэй тийм хүмүүсийн тухай 「편하게 탈 수 있어요」 (тухтай сууж чадна) гэж л хэлсэн. Зөвхөн тэд суух ёстой гэж хэлээгүй.",
+          "Цахилгаан шатыг удаан хүлээдэг нь эмэгтэйн ярьсан бэрхшээл юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l18.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 21.5,
+        "scriptHash": "a4f0117da01e28c2",
+        "sha256": "c9a215e164fe313f55212306a57dcdb3524eea9f955b0cb20721940027abf8cd"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하다. 오답은 여자의 반론, 범위를 과장한 말, 현상을 중심으로 놓은 말로 고르게 짜였고, 대본 길이·문형·해설 세 언어 모두 기준에 맞아 통과다. 다만 받은 JSON에 traps 칸이 보이지 않는다. 묶음 파일에는 [null, \"stance\", \"scope\", \"main\"]처럼 들어 있는지 확인이 필요하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bee100437a2b0da9",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(18번) 중심 생각 파악 문항으로서 대화 구성, 오답 설계, 다국어 해설이 모두 기준에 부합하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bee100437a2b0da9",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 유일하고 오답이 화자·범위·중심을 바꿔 그럴듯하며, 대본·해설·난도가 모두 기준에 맞아 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "e5aaa205becfe6dc",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(18번) 중심 생각 문항으로 대본·보기·3개 국어 해설 모두 기준에 맞음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "e5aaa205becfe6dc",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l19",
+      "rev": 2,
+      "family": "tii-m01-l19",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 19,
+      "points": 2,
+      "officialType": "TII-L-17",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "이번 여행 일정은 제가 다 짰어요. 친구들이 다들 바빠서 제가 하기로 했거든요."
+        },
+        {
+          "speaker": "남자",
+          "text": "혼자 다 정하면 나중에 힘들 거예요. 저도 그랬다가 여행 가서 친구들 불만을 많이 들었어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 한 사람이 정하는 게 빠르잖아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "좀 늦어지더라도 같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야 다들 즐겁게 다닐 수 있어요."
+        }
+      ],
+      "question": "다음을 듣고 남자의 중심 생각을 고르십시오.",
+      "choices": [
+        "여행 일정은 한 사람이 빨리 정하는 것이 좋다.",
+        "여행을 가면 가고 싶은 곳을 모두 가 봐야 한다.",
+        "여행 중에는 친구들의 불만을 잘 들어 줘야 한다.",
+        "여행 일정은 같이 가는 사람들의 뜻을 모아 정해야 한다."
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "scope",
+        "main",
+        null
+      ],
+      "explanation": {
+        "ko": "남자는 「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야 다들 즐겁게 다닐 수 있어요」라고 했어요. 여행 일정은 같이 가는 사람들의 뜻을 모아 정해야 한다는 것이 남자의 중심 생각이에요. 한 사람이 정하는 게 빠르다는 ①은 여자의 생각이에요.",
+        "en": "The man says 「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야 다들 즐겁게 다닐 수 있어요」 (only if you include at least one place each person wants to go can everyone enjoy the trip). His main idea is that a travel schedule should be made by bringing together what everyone going wants. Choice ①, that it's faster for one person to decide, is the woman's view.",
+        "mn": "Эрэгтэй 「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야 다들 즐겁게 다닐 수 있어요」 (хамт явах хүмүүсийн очихыг хүссэн газраас ядаж нэг нэгийг оруулж байж бүгд хөгжилтэй аялна) гэж хэлсэн. Аяллын хөтөлбөрийг хамт явах хүмүүсийн саналыг нэгтгэж гаргах ёстой гэдэг нь эрэгтэйн гол санаа юм. Нэг хүн шийдвэл хурдан гэсэн ① бол эмэгтэйн бодол юм."
+      },
+      "choiceNotes": [
+        "「한 사람이 정하는 게 빠르잖아요」는 여자의 생각이에요.",
+        "남자는 모두 가 보자는 것이 아니라 가고 싶은 곳을 「하나씩은」 넣자고 했어요.",
+        "친구들의 「불만」은 남자가 겪은 일을 말한 예예요.",
+        "「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야」와 같은 생각이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「한 사람이 정하는 게 빠르잖아요」 (it's faster for one person to decide) is the woman's view.",
+          "The man didn't say to visit every place. He said to include 「하나씩은」 (at least one each) of the places people want to go.",
+          "The friends' 「불만」 (complaints) are an example from the man's own experience.",
+          "This is the same idea as 「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야」 (you have to include at least one place that each person going wants to visit)."
+        ],
+        "mn": [
+          "「한 사람이 정하는 게 빠르잖아요」 (нэг хүн шийдвэл хурдан шүү дээ) гэдэг нь эмэгтэйн бодол юм.",
+          "Эрэгтэй бүх газраар явъя гэж хэлээгүй. Тэрээр хүмүүсийн очихыг хүссэн газрын тухай 「하나씩은」 (ядаж нэг нэгээр нь) гэж хэлсэн.",
+          "「불만」 (гомдол) гэдэг үг нь эрэгтэйг өөрт тохиолдсон явдлынхаа тухай ярихад гарсан. Энэ бол жишээ юм.",
+          "Эрэгтэй 「같이 가는 사람들이 가고 싶은 곳을 하나씩은 넣어야」 (хамт явах хүмүүсийн очихыг хүссэн газраас ядаж нэг нэгийг оруулж байж) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил санаатай."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l19.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 23.4,
+        "scriptHash": "3ee41e85606a9e16",
+        "sha256": "f1b0fad82eeb64348e52eba1c43c73e5ef6b9f96dca92b2f2fa0cf8680fd4271"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The single correct answer is clear, the wrong choices are well built (opposing speaker's view, overstated scope, example mistaken for the main idea), the script length is within the cap, and the explanations in all three languages are accurate. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b005857a2a231b2f",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(19번) 유형과 난도에 잘 맞고 대본·오답·세 언어 해설 모두 정확한 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b005857a2a231b2f",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "남자의 중심 생각(④)이 유일하게 맞고, 오답은 화자·범위·곁가지를 바꿔 그럴듯하다. 해설과 대본 길이 모두 기준에 맞아 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "36f6fc7c85e57c51",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "남자의 중심 생각을 묻는 TOPIK II 듣기 19번 문항으로 대본, 오답 구성, 세 언어 해설 모두 기준에 맞아 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "36f6fc7c85e57c51",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-l20",
+      "rev": 2,
+      "family": "tii-m01-l20",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "number": 20,
+      "points": 2,
+      "officialType": "TII-L-17",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "동네에서 삼십 년 동안 수선집을 하셨는데요. 옷을 고칠 때 가장 중요하게 여기시는 게 뭔가요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "손님 이야기를 먼저 듣는 거예요. 같은 바지라도 하루 종일 앉아서 일하는 분과 서서 일하는 분은 고칠 곳이 다르거든요."
+        },
+        {
+          "speaker": "여자",
+          "text": "치수만 재서는 알 수 없겠네요."
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 어떻게 입는지 알아야 오래 편하게 입도록 고칠 수 있습니다."
+        }
+      ],
+      "question": "다음을 듣고 남자의 중심 생각을 고르십시오.",
+      "choices": [
+        "옷을 고치기 전에 손님이 어떻게 입는지 들어야 한다.",
+        "옷을 잘 고치려면 오래 일한 경험이 가장 중요하다.",
+        "앉아서 일하는 사람은 바지를 자주 고쳐야 한다.",
+        "옷은 수선집에 맡겨야 오래 편하게 입을 수 있다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "main",
+        "main",
+        "scope"
+      ],
+      "explanation": {
+        "ko": "남자는 옷을 고칠 때 가장 중요한 것이 「손님 이야기를 먼저 듣는 거예요」라고 했어요. 그리고 「어떻게 입는지 알아야」 오래 편하게 입도록 고칠 수 있다고 했어요. 오래 일한 경험이 가장 중요하다는 ②는 남자의 말과 달라요.",
+        "en": "The man says the most important thing when fixing clothes is 「손님 이야기를 먼저 듣는 거예요」 (listening to the customer first). He adds that only 「어떻게 입는지 알아야」 (when he knows how they wear them) can he fix clothes so they stay comfortable for a long time. Choice ②, that long experience matters most, is not what he says.",
+        "mn": "Эрэгтэй хувцас засахад хамгийн чухал зүйлийн тухай 「손님 이야기를 먼저 듣는 거예요」 (эхлээд үйлчлүүлэгчийн яриаг сонсох явдал юм) гэж хэлсэн. Мөн 「어떻게 입는지 알아야」 (яаж өмсдөгийг нь мэдэж байж) гэж хэлсэн. Тэгж байж л удаан, тухтай өмсөхөөр засаж чадна гэсэн үг юм. Удаан ажилласан туршлага хамгийн чухал гэсэн ② нь эрэгтэйн хэлсэнтэй таарахгүй."
+      },
+      "choiceNotes": [
+        "「손님 이야기를 먼저 듣는 거예요」, 「어떻게 입는지 알아야」와 같은 생각이에요.",
+        "「삼십 년 동안」은 여자가 소개한 말이고, 남자는 손님 이야기를 먼저 듣는 것이 가장 중요하다고 했어요.",
+        "앉아서 일하는 분은 고칠 곳이 「다르거든요」라는 예일 뿐이에요.",
+        "남자는 「어떻게 입는지 알아야」 오래 편하게 입도록 고칠 수 있다고 했을 뿐, 옷을 수선집에 맡겨야 한다고 하지 않았어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "This is the same idea as 「손님 이야기를 먼저 듣는 거예요」 (listening to the customer first) and 「어떻게 입는지 알아야」 (when he knows how they wear them).",
+          "「삼십 년 동안」 (for thirty years) is how the woman introduced him. The man said listening to the customer first matters most.",
+          "Customers who work sitting down are only an example of how the places to fix 「다르거든요」 (are different).",
+          "The man only said that 「어떻게 입는지 알아야」 (when he knows how they wear them) he can fix clothes so they stay comfortable for a long time. He didn't say clothes must be taken to a repair shop."
+        ],
+        "mn": [
+          "Эрэгтэй 「손님 이야기를 먼저 듣는 거예요」 (эхлээд үйлчлүүлэгчийн яриаг сонсдог юм), 「어떻게 입는지 알아야」 (яаж өмсдөгийг нь мэдэж байж) гэж хэлсэн. Энэ хариулт дээрх үгтэй ижил санаатай.",
+          "「삼십 년 동안」 (гучин жилийн турш) гэдэг нь эмэгтэйн танилцуулахдаа хэлсэн үг юм. Харин эрэгтэй эхлээд үйлчлүүлэгчийн яриаг сонсох нь хамгийн чухал гэж хэлсэн.",
+          "Сууж ажилладаг хүний тухай эрэгтэй жишээ болгож л ярьсан. Тэрээр засах хэсгийн тухай 「다르거든요」 (өөр байдаг юм) гэж хэлсэн.",
+          "Эрэгтэй 「어떻게 입는지 알아야」 (яаж өмсдөгийг нь мэдэж байж) гэж хэлсэн. Тэгж байж л удаан, тухтай өмсөхөөр засаж чадна гэсэн үг юм. Хувцсаа заавал хувцас засварын газарт өгөх ёстой гэж хэлээгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/tii-m01-l20.mp3",
+        "plays": 1,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 22.7,
+        "scriptHash": "02a220f4c72112c2",
+        "sha256": "c0a062bdbb073100ce61533ca2c64f991e851eab3c82e6a2018549a99a3f9991"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, 오답은 예시·소개 말·결과를 중심 생각으로 비튼 그럴듯한 보기입니다. 해설 세 언어도 정확하여 그대로 통과합니다. (받은 JSON에 traps 칸이 보이지 않으니 묶음 파일에서 [null, \"main\", \"main\", \"main\"] 꼴로 들어 있는지 확인하면 좋습니다.)",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2283fcd3c988ca67",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-17(20번) 인터뷰 담화 특성과 오답 구성이 탄탄하고 세 언어 해설도 정확한 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2283fcd3c988ca67",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답 설계도 전형적이다(중심 바꿈·예 일반화·다른 주장). 대본은 글자 수 상한 안이고 해설 세 언어도 일치하므로 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "554342bb847922f0",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "인터뷰 담화에서 남자의 중심 생각을 묻는 TOPIK II 듣기 20번 문항으로 정답 유일성, 오답 매력도, 번역 해설 모두 이상 없어 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "554342bb847922f0",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    }
+  ]
+}

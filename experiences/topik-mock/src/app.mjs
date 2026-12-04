@@ -1,0 +1,1441 @@
+// 시험장 화면 — 첫 화면 · 안내 · 시험장(듣기 방송 · 답안지 · 원고지) · 결과 · 연습 · 쓰기 스스로 매기기.
+// 상태 계산과 창 자리 규칙은 exam.mjs, 글은 copy.mjs, 그래프는 chart.mjs, 원고지는 writing.mjs가 맡는다. 여기서는 DOM과 시계 · 소리만 다룬다.
+// 엄격한 CSP: innerHTML · style 속성을 쓰지 않는다. 길이 값은 CSS 변수(style.setProperty)로만 준다.
+// 실전 시험 중에는 대본 · 정답 · 해설을 화면에 그리지 않는다(대본은 합성 음성으로 읽을 때만 쓴다).
+import {
+  itemsOf, pagesOf, newSession, currentSection, remainingMs, startClock, pauseClock, submitSection, closedKey, advance, skipBreak,
+  choose, setWriting, reveal, unanswered, nextUnanswered, isAnswered, setFocus, scoreSection, scoredSections, resultLeadKeys, weakness, missedTraps, wrongNotes,
+  writingSelfScore, setSelfScore, levelPoints, broadcastPlan, broadcastReady, broadcastStep, roomTick, recordBook, createSeat, shortcut,
+  underlineParts, mmss, WARN_MS, SECTION_ORDER, STORAGE_KEY,
+} from './exam.mjs';
+import { t, LANGS, LANG_NAMES } from './copy.mjs';
+import { chartTree, renderTree } from './chart.mjs';
+import { manuscript, marks, sheetRows, checkMockWriting, COLS } from './writing.mjs';
+
+const EXAM_FILES = { 'topik-i': 'data/topik-i-m01.json', 'topik-ii': 'data/topik-ii-m01.json' };
+const EXAM_NAMES = { 'topik-i': 'TOPIK I', 'topik-ii': 'TOPIK II' };
+const PLAN_ROWS = {
+  'topik-i': [['listening', 1, 30, 40], ['reading', 1, 40, 60]],
+  'topik-ii': [['listening', 1, 50, 60], ['writing', 1, 4, 50], ['reading', 2, 50, 70]],
+};
+const LANG_KEY = `${STORAGE_KEY}.lang`;
+const TAB = Math.random().toString(36).slice(2);
+const store = (() => { try { const s = window.localStorage; s.getItem('x'); return s; } catch { return null; } })();
+const memory = new Map();
+const storage = store || { getItem: k => memory.get(k) ?? null, setItem: (k, v) => { memory.set(k, v); }, removeItem: k => { memory.delete(k); } };
+const reduced = () => Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches);
+const phone = () => Boolean(window.matchMedia?.('(max-width: 760px)').matches);
+const FIELD_SIZING = Boolean(window.CSS?.supports?.('field-sizing', 'content'));
+
+const ui = {
+  lang: pickLang(), view: 'entry', pick: { exam: 'topik-ii', scope: 'all' },
+  forms: {}, form: null, state: null, plan: null,
+  sheetOpen: false, dialog: null, notice: store ? null : 'blocked', paused: false, warnSaid: null, loadError: false,
+  gapMark: 0, needTap: false, speaking: null, playFailed: null, scrollTo: null, focusItem: false, bigSheet: false,
+  ephemeral: false, back: null,
+};
+
+function pickLang() {
+  try { const saved = storage.getItem(LANG_KEY); if (LANGS.includes(saved)) return saved; } catch { /* 저장소가 막혀 있다 */ }
+  const nav = String(navigator.language || 'ko').slice(0, 2);
+  return LANGS.includes(nav) ? nav : 'ko';
+}
+const T = (key, vars) => t(ui.lang, key, vars);
+
+// ── DOM 돕개 ──
+function h(tag, props, ...kids) {
+  const el = document.createElement(tag);
+  for (const [key, value] of Object.entries(props || {})) {
+    if (value == null || value === false) continue;
+    if (key === 'style') throw new Error('style 속성은 쓰지 않는다(CSP)');
+    if (key === 'class') el.className = value;
+    else if (key.startsWith('on')) el.addEventListener(key.slice(2), value);
+    else if (key === 'vars') {
+      for (const [name, v] of Object.entries(value)) {
+        if (!name.startsWith('--')) throw new Error(`vars에는 CSS 변수만 준다: ${name}`);
+        el.style.setProperty(name, String(v));
+      }
+    }
+    else el.setAttribute(key, value === true ? '' : String(value));
+  }
+  for (const kid of kids.flat(Infinity)) if (kid != null && kid !== false) el.append(kid instanceof Node ? kid : document.createTextNode(String(kid)));
+  return el;
+}
+const num = (value, cls = '') => h('span', { class: `num ${cls}`.trim() }, value);
+// 단위 글자(분 · min · мин)는 본문 글꼴로 두고 숫자만 고정폭 글꼴로 쓴다(고정폭 글꼴에는 한글 · 키릴 글자가 없다).
+const numIn = (key, n) => {
+  const [before, after = ''] = T(key, { n: '\u0000', count: n }).split('\u0000');
+  return [before, num(n), after];
+};
+let sayClear = 0;
+function say(text) {
+  const box = document.getElementById('say');
+  if (!box) return;
+  box.textContent = '';
+  window.clearTimeout(sayClear);
+  window.setTimeout(() => { box.textContent = text; }, 40);
+  sayClear = window.setTimeout(() => { if (box.textContent === text) box.textContent = ''; }, 6000);
+}
+let lastScreen = '';
+function clearSayOnNewScreen() {
+  const s = ui.state;
+  const key = [ui.view, ui.paused, s?.mode, s?.stage, s ? currentSection(s) : '', s?.mode === 'practice' ? s.practiceAt : ''].join('|');
+  if (key === lastScreen) return;
+  lastScreen = key;
+  const box = document.getElementById('say');
+  if (box) box.textContent = '';
+}
+
+// ── 저장과 창 자리 ──
+// 적기 전에 늘 두 가지를 본다: 이 창이 아직 그 시험의 주인인지(seat), 저장본이 이 창이 마지막으로 본 그대로인지(book).
+// 하나라도 아니면 적지 않고 멈춘 화면으로 간다. 다른 창에서 푼 답을 옛 답으로 덮지 않는다.
+const book = recordBook(storage);
+const seat = createSeat({
+  tab: TAB, storage: store, locks: navigator.locks,
+  onLeave: (exam, { last }) => {
+    if (ui.state?.exam !== exam || ui.paused) return;
+    if (last && !ui.ephemeral) book.save(ui.state, performance.now());
+    stepAside();
+  },
+});
+// 첫 화면은 그릴 때 본 기록만 지운다. 지울지 묻는 동안에는 새로 그리지 않아서, 그사이 다른 창에서 적은 답이 있으면 지우지 않고 다시 고르게 한다.
+function refreshEntry() { if (ui.view === 'entry' && !busy && !ui.dialog) render(); }
+window.addEventListener('storage', () => { seat.heard(); refreshEntry(); });
+
+let saveTimer = 0, refused = false;
+// 글을 이어 쓰는 동안에도 0.3초마다 적는다.
+function saveSoon() { saveTimer ||= window.setTimeout(saveNow, 300); }
+// 이 창에서 계속 풀어도 되면 true. 틀린 문제 연습(ephemeral)은 적지 않고 자리만 확인한다.
+function saveNow() {
+  window.clearTimeout(saveTimer);
+  saveTimer = 0;
+  if (!ui.state || ui.paused) return false;
+  const done = !seat.keep(ui.state.exam) ? 'changed' : ui.ephemeral ? 'saved' : book.save(ui.state, performance.now());
+  if (done === 'changed') { stepAside(); return false; }
+  if (done === 'blocked' && !refused) {
+    ui.notice = 'blocked';
+    document.querySelector('.notice')?.remove();
+    document.querySelector('.desk, .wdesk')?.before(noticeView()); // 글을 쓰는 중에는 화면을 새로 그리지 않으므로 안내만 끼운다
+  }
+  refused = done === 'blocked';
+  return true;
+}
+// 자리를 잃은 창: 시계 · 소리 · 확인 창 · 답안지를 멈추고 닫는다. 이 창에 남은 답은 더 쓰지 않고, 이어서 풀 때는 저장본에서 연다.
+function stepAside() {
+  if (ui.paused) return;
+  seat.leave();
+  holdEverything();
+  Object.assign(ui, { paused: true, dialog: null, sheetOpen: false, needTap: false });
+  render();
+}
+function update(next) {
+  if (next === ui.state) return;
+  ui.state = next;
+  if (saveNow()) render();
+}
+
+// ── 시험지 불러오기 ──
+// 응답이 오다 멈춰도 불러오는 화면에 갇히지 않게 본문까지 45초 안에 받는다. 넘으면 불러오기 실패로 첫 화면에 알린다.
+const LOAD_MS = 45000;
+async function loadForm(exam) {
+  if (ui.forms[exam]) return ui.forms[exam];
+  const stop = new AbortController();
+  const timer = window.setTimeout(() => stop.abort(), LOAD_MS);
+  try {
+    const res = await fetch(EXAM_FILES[exam], { cache: 'no-cache', signal: stop.signal });
+    if (!res.ok) throw new Error(String(res.status));
+    const form = await res.json();
+    if (form.schema !== 'topik-mock-1' || form.exam !== exam || !Array.isArray(form.items)) throw new Error('시험지 꼴');
+    ui.forms[exam] = form;
+    return form;
+  } finally { window.clearTimeout(timer); }
+}
+
+// ── 시작 · 이어 풀기 · 넘겨받기 ──
+// 시험을 열고 넘겨받고 지우는 일은 한 번에 하나만 한다(끝나기 전에 또 누른 것은 받지 않는다).
+let busy = false;
+const alone = job => async (...args) => {
+  if (busy) return;
+  busy = true;
+  try { await job(...args); } finally { busy = false; }
+};
+
+// 새 시험이나 저장본을 열 때와 첫 화면으로 갈 때: 이 창에 남은 소리 · 확인 창 · 답안지 · 지난 알림을 치운다.
+function resetRoom() {
+  silence();
+  Object.assign(ui, {
+    paused: false, ephemeral: false, back: null, dialog: null, sheetOpen: false, needTap: false, playFailed: null, warnSaid: null,
+    notice: ui.notice === 'blocked' ? 'blocked' : null,
+  });
+}
+
+function toEntry(notice = null) {
+  resetRoom();
+  seat.leave();
+  ui.state = null;
+  ui.view = 'entry';
+  if (notice) ui.notice = notice;
+  window.scrollTo({ top: 0 });
+  render();
+}
+
+// 저장본에서 화면을 다시 세운다. 이어 풀기 · 지난 결과 · 다른 창에서 넘겨받기가 모두 이 길로 연다.
+function openSaved(mode) {
+  const found = book.load(ui.form, mode);
+  if (!found.state) { toEntry(found.notice || 'gone'); return; }
+  resetRoom();
+  // 창 이름을 바꿔 바로 적어 둔다. 얼어 있던 앞 창이 깨어나도 저장본이 달라져 있어서 옛 답으로 덮지 못한다.
+  ui.state = { ...found.state, tabId: TAB };
+  ui.view = 'exam';
+  if (saveNow()) goOn();
+}
+
+// 시험장에 들어오거나 돌아왔을 때: 시계를 다시 흘리고, 듣던 방송을 잇는다.
+function goOn() {
+  if (!document.hidden) {
+    ui.gapMark = performance.now();
+    ui.state = startClock(ui.state, ui.gapMark);
+    const s = ui.state;
+    if (s.stage === 'section' && currentSection(s) === 'listening' && s.broadcast?.phase === 'playing') playOn();
+    // 연습에서 듣던 구운 음성은 숨기기 전에 멈춘 자리에서 잇는다. 멈춤을 눌렀거나 끝까지 들었거나 다른 문제로 갔으면 track이 비어 있다.
+    // 브라우저가 이어 틀기를 막으면 멈춘 채로 두고(재생 실패로 알리지 않는다), 다시 누르면 처음부터 듣는다.
+    else if (s.mode === 'practice' && ui.view === 'exam' && track && track.key === practiceItem()?.id) audio.play().catch(() => {});
+  }
+  render();
+}
+
+const begin = alone(async ({ resume = false, only = null, mode = 'real' } = {}) => {
+  if (ui.state && !saveNow()) return; // 저장을 미뤄 둔 것(방금 연 결과 등)부터 적는다
+  const exam = ui.pick.exam;
+  const back = only ? ui.state : null;
+  ui.view = 'loading'; ui.dialog = null;
+  render();
+  let form;
+  try { form = await loadForm(exam); } catch { ui.loadError = true; toEntry(); return; }
+  ui.loadError = false;
+  if (!(await seat.take(exam))) { toEntry('otherTab'); return; }
+  ui.form = form; ui.plan = broadcastPlan(form);
+  if (resume) { openSaved(mode); return; }
+  // 새로 시작하면 같은 방식의 옛 기록만 지운다. 화면이 보여 준 기록과 달라졌으면 지우지 않고 첫 화면에서 다시 고르게 한다.
+  if (!only && !book.remove(exam, mode)) { toEntry('changed'); return; }
+  let state = newSession(form, { mode, scope: only ? 'all' : ui.pick.scope, only, tabId: TAB });
+  if (only) {
+    const sections = [...new Set(form.items.filter(item => only.includes(item.id)).map(item => item.section))];
+    state = { ...state, order: SECTION_ORDER[exam].filter(id => sections.includes(id)) };
+  }
+  resetRoom();
+  Object.assign(ui, { state, back, ephemeral: Boolean(only), view: 'exam' });
+  saveNow();
+  window.scrollTo({ top: 0 });
+  render();
+});
+
+// 풀던 기록과 지난 결과는 지우기 전에 한 번 묻는다. go는 지우기로 했을 때 할 일이다(새로 시작 · 기록만 지우기 · 이 연습을 처음부터).
+// here면 지울 기록이 지금 화면에 열려 있고, result면 지울 것이 끝낸 결과다.
+function askRestart(mode, go, { here = false, result = false } = {}) {
+  ui.dialog = { kind: 'restart', mode, go, here, result, from: document.activeElement?.dataset?.key };
+  render();
+}
+function startNew(mode) {
+  const go = () => begin({ mode });
+  const saved = book.peek(ui.pick.exam, mode);
+  if (saved) askRestart(mode, go, { result: saved === 'result' }); else go();
+}
+
+// 멈춘 창에서 계속하기. 틀린 문제 연습을 하던 창은 그 바탕인 결과를 연다.
+const takeOver = alone(async () => {
+  const { mode } = ui.back || ui.state;
+  if (await seat.take(ui.form.exam)) openSaved(mode);
+});
+
+// 첫 화면에서 기록 지우기: 자리를 받은 뒤, 화면이 보여 준 기록 그대로일 때만 지운다.
+const discard = alone(async mode => {
+  const exam = ui.pick.exam;
+  ui.dialog = null;
+  if (!(await seat.take(exam))) ui.notice = 'otherTab';
+  else if (!book.remove(exam, mode)) ui.notice = 'changed';
+  seat.leave();
+  render();
+  document.querySelector(`[data-key="${mode === 'real' ? 'start' : 'start-practice'}"]`)?.focus({ preventScroll: true });
+});
+
+// ── 소리: 구운 음성(audio) 또는 기기의 합성 음성 ──
+// track은 지금 audio에 올린 소리 하나다. 소식(playing 들린다 · blocked 눌러야 들린다 · ended · error)은 이 소리 것만 듣고,
+// 끝나거나 끊긴 소식은 한 번만 전한다(파일이 없으면 error 사건과 play()의 거절이 함께 온다).
+const audio = new Audio();
+audio.preload = 'auto';
+let track = null;
+function news(from, event) {
+  if (!from || from !== track) return;
+  if (event === 'ended' || event === 'error') track = null;
+  from.on(event);
+}
+audio.addEventListener('ended', () => news(track, 'ended'));
+audio.addEventListener('error', () => { if (audio.error) news(track, 'error'); });
+function playTrack(key, file, on) {
+  stopSpeaking();
+  track = { key, on };
+  audio.src = file;
+  audio.currentTime = 0;
+  resumeTrack();
+}
+function resumeTrack() {
+  const mine = track;
+  audio.play().then(() => news(mine, 'playing'), error => {
+    if (error?.name === 'AbortError') return; // 우리가 멈추거나 다른 소리로 바꿔서 끊긴 재생이다
+    news(mine, error?.name === 'NotAllowedError' ? 'blocked' : 'error');
+  });
+}
+// 소리를 모두 멈추고 올려 둔 것도 내린다. 잠깐 멈췄다 이을 때는 holdEverything을 쓴다.
+function silence() {
+  track = null;
+  audio.pause();
+  audio.removeAttribute('src');
+  stopSpeaking();
+  ui.speaking = null;
+}
+
+const synth = 'speechSynthesis' in window ? window.speechSynthesis : null;
+function koVoices() { try { return (synth?.getVoices() || []).filter(voice => /^ko/i.test(voice.lang)); } catch { return []; } }
+// 음성 목록은 늦게 채워질 수 있다. 한국어 음성이 오거나 2초가 지나야 「있다 · 없다」를 정한다.
+let voicesLate = false;
+const voiceWaiters = [];
+const voicesPending = () => Boolean(synth) && !voicesLate && !koVoices().length;
+function whenVoicesReady(go) { if (voicesPending()) voiceWaiters.push(go); else go(); }
+function voicesChanged() {
+  if (!voicesPending()) voiceWaiters.splice(0).forEach(go => go());
+  if (!ui.state || (ui.state.mode === 'real' && ui.state.stage === 'section')) return;
+  if (document.activeElement?.matches?.('input, textarea')) return;
+  render();
+}
+koVoices(); // 크롬 계열은 처음 부를 때 목록을 채우기 시작한다
+synth?.addEventListener?.('voiceschanged', voicesChanged);
+window.setTimeout(() => { voicesLate = true; voicesChanged(); }, 2000);
+
+function voicePair() {
+  const voices = koVoices();
+  if (!voices.length) return null;
+  const male = voices.find(v => /injoon|hyunsu|\bmale\b|남/i.test(v.name)) || voices[0];
+  const female = voices.find(v => v !== male && /sunhi|heami|yuna|seoyeon|jimin|female|여/i.test(v.name)) || voices.find(v => v !== male) || voices[0];
+  return { male, female };
+}
+let speakToken = 0;
+function speakLines(lines, { onLine, onEnd, onError } = {}) {
+  const pair = voicePair();
+  if (!synth || !pair || !lines.length) return false;
+  stopSpeaking();
+  const token = speakToken;
+  lines.forEach((line, i) => {
+    const utter = new SpeechSynthesisUtterance(line.text);
+    utter.lang = 'ko-KR';
+    utter.voice = line.speaker === '남자' ? pair.male : pair.female;
+    if (pair.male === pair.female) utter.pitch = line.speaker === '남자' ? 0.82 : 1.12;
+    utter.rate = 0.96;
+    utter.onstart = () => { if (token === speakToken) onLine?.(line); };
+    utter.onerror = event => {
+      if (token !== speakToken || event.error === 'interrupted' || event.error === 'canceled') return;
+      stopSpeaking(); // 남은 줄이 대기열에 남아 쉼 도중에 들리지 않게 비운다
+      onError?.(event.error);
+    };
+    if (i === lines.length - 1) utter.onend = () => { if (token === speakToken) onEnd?.(); };
+    synth.speak(utter);
+  });
+  return true;
+}
+function stopSpeaking() { speakToken += 1; try { synth?.cancel(); } catch { /* 이미 멈췄다 */ } }
+
+function holdEverything() {
+  if (ui.state) ui.state = pauseClock(ui.state, performance.now());
+  audio.pause();
+  stopSpeaking();
+  ui.speaking = null;
+}
+
+function needTap(on) { if (ui.needTap !== on) { ui.needTap = on; render(); } }
+
+// 방송 소리의 소식. 끊기면 같은 회차를 처음부터 한 번만 다시 튼다(broadcastStep이 정한다).
+function onAudio(event) {
+  if (event === 'playing' || event === 'blocked') { needTap(event === 'blocked'); return; }
+  const s = ui.state;
+  if (!s?.broadcast || ui.paused || s.stage !== 'section' || currentSection(s) !== 'listening') return;
+  const next = broadcastStep(s.broadcast, ui.plan, event);
+  if (next === s.broadcast) return;
+  ui.state = { ...s, broadcast: next };
+  ui.needTap = false;
+  ui.gapMark = performance.now();
+  if (event === 'error') say(T(next.phase === 'playing' ? 'listen.retry' : 'listen.failed'));
+  if (next.phase === 'playing') playUnit();
+  saveSoon();
+  render();
+}
+
+const unitItem = unit => itemsOf(ui.form, 'listening').find(item => item.number === unit.numbers[0]);
+const usesSynth = unit => !(unit.ready && unit.file);
+// 방송 안의 한 소리: 단위 · 회차 · 끊겨서 다시 튼 수.
+const turnOf = b => `${b.idx}.${b.play}.${b.restart || 0}`;
+
+// 지금 차례의 소리를 처음부터 튼다. 화면이 숨어 있으면 틀지 않고, 돌아왔을 때 goOn이 튼다.
+// 다른 창이 이 시험을 넘겨받았는데 저장소 소식이 아직 오지 않았을 수 있어서, 틀기 직전에 자리를 한 번 더 본다.
+function playUnit() {
+  const b = ui.state?.broadcast;
+  const unit = b && ui.plan[b.idx];
+  if (!unit || document.hidden || ui.paused) return;
+  if (!seat.keep(ui.state.exam)) { stepAside(); return; }
+  if (!usesSynth(unit)) { playTrack(turnOf(b), unit.file, onAudio); return; }
+  silence();
+  ui.needTap = false;
+  if (voicesPending()) {
+    whenVoicesReady(() => {
+      const now = ui.state?.broadcast;
+      if (now?.phase === 'playing' && turnOf(now) === turnOf(b) && !ui.paused) playUnit();
+    });
+    return;
+  }
+  const ok = speakLines(scriptLines(unitItem(unit)), {
+    onEnd: () => onAudio('ended'),
+    onError: error => onAudio(error === 'not-allowed' ? 'blocked' : 'error'),
+  });
+  if (!ok) onAudio('error');
+}
+// 멈췄던 방송을 잇는다. 올려 둔 소리가 지금 차례의 것일 때만 멈춘 자리에서, 아니면 그 소리의 처음부터 튼다.
+function playOn() { if (track?.key === turnOf(ui.state.broadcast)) resumeTrack(); else playUnit(); }
+
+function startBroadcast() {
+  const s = ui.state;
+  if (!s?.broadcast) return;
+  ui.needTap = false;
+  ui.gapMark = performance.now();
+  ui.state = { ...s, broadcast: broadcastStep(s.broadcast, ui.plan, 'start') };
+  if (ui.state.broadcast.phase === 'playing') playOn();
+  render();
+}
+
+function loop() {
+  const s = ui.state;
+  if (!s || ui.view !== 'exam' || ui.paused || document.hidden || s.mode !== 'real' || s.stage !== 'section') return;
+  const now = performance.now();
+  const beat = roomTick(s, ui.plan, now, ui.gapMark);
+  ui.gapMark = now;
+  ui.state = beat.state;
+  if (beat.expired) { endSection(beat.state); return; }
+  if (beat.step) {
+    if (beat.state.focus.listening !== s.focus.listening) ui.scrollTo = beat.state.focus.listening;
+    if (beat.step === 'play') playUnit(); else say(T('listen.done'));
+    saveSoon();
+    render();
+    return;
+  }
+  const id = currentSection(ui.state);
+  if (beat.warn && ui.warnSaid !== id) { ui.warnSaid = id; say(T('room.warnSay')); }
+  paintClock(beat.left);
+}
+window.setInterval(loop, 250);
+
+// 영역이 끝났다(시간이 다 됐거나 답안지를 냈다). 끝난 까닭은 화면과 낭독이 같은 글로 말한다.
+function endSection(next) {
+  silence();
+  ui.state = next;
+  ui.dialog = null; ui.sheetOpen = false;
+  window.scrollTo({ top: 0 });
+  if (saveNow()) { render(); say(T(closedKey(next))); }
+}
+
+// 시계와 「5분 남음」 표시만 고친다. 쓰는 중에 화면을 새로 그리면 조합하던 한글이 끊긴다.
+function paintClock(left) {
+  const s = ui.state;
+  const clock = document.querySelector('[data-clock]');
+  if (!clock || !s || !ui.form) return;
+  const id = currentSection(s);
+  const total = (ui.form.sections.find(x => x.id === id)?.minutes || 1) * 60000;
+  const value = left ?? remainingMs(s.sections[id], performance.now());
+  clock.textContent = mmss(value);
+  if (value <= WARN_MS && !clock.nextElementSibling) clock.after(h('span', { class: 'tag pen' }, T('room.warn')));
+  document.querySelector('[data-timebar]')?.style.setProperty('--left', String(Math.max(0, Math.min(1, value / total))));
+}
+
+// 화면이 숨으면 시계와 소리를 멈추고 저장한다. 돌아오면 아직 이 창의 자리인지 본 뒤 이어 간다.
+function onVisibility() {
+  if (ui.view === 'loading' || ui.paused) return;
+  if (!ui.state) { if (!document.hidden) refreshEntry(); return; }
+  if (document.hidden) { holdEverything(); saveNow(); render(); } else if (saveNow()) goOn();
+}
+document.addEventListener('visibilitychange', onVisibility);
+window.addEventListener('pageshow', event => { if (event.persisted) onVisibility(); });
+window.addEventListener('pagehide', () => { if (ui.state && !ui.paused) { holdEverything(); saveNow(); } });
+
+// ── 키보드 ──
+document.addEventListener('keydown', event => {
+  if (ui.dialog && event.key === 'Escape') { closeDialog(); return; }
+  if (ui.dialog && event.key === 'Tab') { trapFocus(event); return; }
+  if (ui.sheetOpen && event.key === 'Escape') { closeSheet(); return; }
+  if (ui.sheetOpen && event.key === 'Tab') { trapFocus(event, '.omr.as-sheet'); return; }
+  if (ui.view !== 'exam' || !ui.state || ui.paused || ui.dialog || ui.sheetOpen) return;
+  const action = shortcut(event);
+  if (!action) return;
+  const s = ui.state;
+  const section = s.mode === 'practice' ? practiceItem()?.section : currentSection(s);
+  if (s.mode === 'real' && (s.stage !== 'section' || section === 'writing')) return;
+  if (s.mode === 'practice' && (!section || section === 'writing')) return;
+  event.preventDefault();
+  if (action.type === 'choose') {
+    const item = s.mode === 'practice' ? practiceItem() : focusedItem();
+    if (item) pick(item, action.choice);
+  } else if (s.mode === 'practice') movePractice(action.by);
+  else moveFocus(action.by);
+});
+
+// GB9: Tab으로 다른 문항의 보기로 옮기면 지금 문항(숫자 단축키 · 답안지의 지금 줄)도 그 문항을 따라간다(마우스로 고를 때는 pick이 옮긴다).
+let restored = null; // 화면을 새로 그리며 초점을 되돌린 단추. 학생이 옮긴 것이 아니다.
+document.addEventListener('focusin', event => {
+  const s = ui.state;
+  if (event.target === restored || !s || ui.view !== 'exam' || ui.paused || ui.dialog || s.mode !== 'real' || s.stage !== 'section' || !event.target.matches(':focus-visible')) return;
+  const number = Number(event.target.closest('.page [data-item]')?.dataset.item);
+  const section = currentSection(s);
+  if (!Number.isInteger(number) || number <= 0 || number === focusedNumber(section)) return;
+  if (!itemsOf(ui.form, section).some(item => item.number === number)) return;
+  ui.state = setFocus(s, section, number);
+  saveSoon();
+  window.requestAnimationFrame(render);
+});
+
+// 마우스로 누르고 있는 사이 화면을 새로 그리면(방송이 넘어갈 때 등) 눌린 단추가 사라져 클릭이 생기지 않는다. 뗀 자리가 같은 단추면 대신 누른다.
+let held = null;
+document.addEventListener('pointerdown', event => { held = event.pointerType === 'mouse' && event.button === 0 ? event.target.closest('[data-key]') : null; });
+document.addEventListener('pointerup', event => {
+  const gone = held && !held.isConnected ? held.dataset.key : null;
+  held = null;
+  if (gone) event.target.closest?.(`[data-key="${CSS.escape(gone)}"]`)?.click();
+});
+
+// ── 답 고르기 ──
+function pick(item, choice) {
+  const next = choose(ui.state, item, choice, performance.now());
+  if (next === ui.state) return;
+  ui.state = setFocus(next, item.section, item.number);
+  if (!saveNow()) return;
+  say(T('room.marked', { n: item.number, c: choice + 1 }));
+  render();
+  focusAnswer();
+}
+// 연습에서 답을 확정하면 고른 단추가 잠기거나 사라지므로, 키보드 자리를 해설의 첫머리로 옮긴다.
+const ANSWER_SPOT = { tabindex: '-1', 'data-key': 'answer' };
+function focusAnswer() {
+  const spot = document.querySelector('[data-key="answer"]');
+  spot?.focus({ preventScroll: true });
+  if (spot?.matches(':focus-visible')) spot.scrollIntoView({ block: 'nearest' }); // 키보드로 풀 때만 화면이 따라간다
+}
+const focusedNumber = section => ui.state.focus[section] ?? itemsOf(ui.form, section)[0]?.number;
+function focusedItem() {
+  const section = currentSection(ui.state);
+  return itemsOf(ui.form, section).find(item => item.number === focusedNumber(section));
+}
+function moveFocus(by) {
+  const section = currentSection(ui.state);
+  const items = itemsOf(ui.form, section);
+  const index = items.findIndex(item => item.number === focusedNumber(section));
+  const next = items[Math.max(0, Math.min(items.length - 1, index + by))];
+  if (!next || next.number === focusedNumber(section)) return;
+  ui.state = setFocus(ui.state, section, next.number);
+  ui.scrollTo = next.number;
+  ui.focusItem = Boolean(document.activeElement?.matches('.page [data-item] :focus-visible')); // 키보드로 보기를 짚고 있었으면 함께 간다
+  saveSoon();
+  render();
+}
+function goTo(number) {
+  if (number == null) return;
+  const section = currentSection(ui.state);
+  ui.state = setFocus(ui.state, section, number);
+  ui.sheetOpen = false; ui.dialog = null;
+  ui.scrollTo = number;
+  ui.focusItem = true;
+  saveSoon();
+  render();
+}
+function scrollToItem(number, focus = false) {
+  const target = document.querySelector(`[data-item="${number}"]`);
+  if (!target) return;
+  const page = target.closest('.page, .wdesk');
+  const anchor = page && page.querySelector('[data-item]') === target ? page : target;
+  const rect = anchor.getBoundingClientRect();
+  const strip = document.querySelector('.strip')?.getBoundingClientRect().bottom || 0;
+  if (rect.top < strip + 8 || rect.top > window.innerHeight * 0.6) anchor.scrollIntoView({ block: 'start', behavior: reduced() ? 'auto' : 'smooth' });
+  if (focus) target.querySelector('.choices button, input, textarea')?.focus({ preventScroll: true });
+}
+// 답안지 안에서 지금 줄이 보이게(바깥 쪽은 움직이지 않는다).
+function keepRowVisible() {
+  for (const rows of document.querySelectorAll('.rows')) {
+    const row = rows.querySelector('.r.now');
+    if (!row) continue;
+    const top = row.getBoundingClientRect().top - rows.getBoundingClientRect().top + rows.scrollTop;
+    const bottom = top + row.offsetHeight;
+    if (top < rows.scrollTop + 8) rows.scrollTop = Math.max(0, top - 36);
+    else if (bottom > rows.scrollTop + rows.clientHeight - 8) rows.scrollTop = bottom - rows.clientHeight + 36;
+  }
+}
+
+const pageOf = (section, number) => pagesOf(itemsOf(ui.form, section)).find(page => page.items.some(item => item.number === number));
+
+// ── 그리기 ──
+function render() {
+  const root = document.getElementById('app');
+  const active = document.activeElement;
+  const keep = active?.dataset?.key;
+  const caret = active && 'selectionStart' in active && typeof active.selectionStart === 'number' ? [active.selectionStart, active.selectionEnd] : null;
+  const unfolded = new Set([...root.querySelectorAll('details[open]')].map(el => el.dataset.fold));
+  document.documentElement.lang = ui.lang;
+  document.title = T('app.title');
+  root.className = `app lang-${ui.lang}`;
+  root.replaceChildren(screen());
+  if (ui.dialog) root.append(dialogView());
+  for (const el of root.querySelectorAll('details')) el.open = unfolded.has(el.dataset.fold);
+  if (keep) {
+    const again = root.querySelector(`[data-key="${CSS.escape(keep)}"]`);
+    if (again) {
+      restored = again;
+      again.focus({ preventScroll: true });
+      restored = null;
+      if (caret && 'setSelectionRange' in again) { try { again.setSelectionRange(...caret); } catch { /* 고를 수 없는 칸 */ } }
+    }
+  }
+  if (ui.dialog) {
+    const box = root.querySelector('.dialog');
+    if (!box.contains(document.activeElement)) box.querySelector('[data-first]').focus();
+  } else if (ui.sheetOpen) {
+    const sheet = root.querySelector('.omr.as-sheet');
+    if (sheet && !sheet.contains(document.activeElement)) sheet.querySelector('button')?.focus({ preventScroll: true });
+  }
+  clearSayOnNewScreen();
+  if (ui.view === 'exam' && ui.state?.stage === 'section' && ui.state.mode === 'real') paintClock();
+  keepRowVisible();
+  if (!FIELD_SIZING) for (const box of root.querySelectorAll('.wbox')) fitBox(box);
+  if (ui.scrollTo != null) {
+    const number = ui.scrollTo, focus = ui.focusItem;
+    ui.scrollTo = null; ui.focusItem = false;
+    window.requestAnimationFrame(() => scrollToItem(number, focus));
+  }
+}
+
+function screen() {
+  if (ui.view === 'loading') return h('p', { class: 'boot' }, T('app.loading'));
+  if (ui.view === 'entry' || !ui.state) return entryView();
+  if (ui.paused) return pausedView();
+  const s = ui.state;
+  if (ui.view === 'self' && s.stage === 'result') return selfView();
+  if (s.mode === 'practice') return practiceView();
+  if (s.stage === 'guide') return guideView();
+  if (s.stage === 'ready') return readyView();
+  if (s.stage === 'section') return currentSection(s) === 'writing' ? writingRoom() : choiceRoom();
+  if (s.stage === 'closed') return closedView();
+  if (s.stage === 'break') return breakView();
+  return resultView();
+}
+
+function noticeView() {
+  if (!ui.notice) return null;
+  return h('div', { class: 'notice', role: 'status' }, h('p', {}, T(`notice.${ui.notice}`)),
+    h('button', { type: 'button', class: 'notice-x', 'data-key': 'notice-x', onclick: () => { ui.notice = null; render(); } }, T('room.close')));
+}
+
+// 펼치는 글: 화면을 다시 그려도 펼쳐 둔 것은 펼친 채로 남는다(key가 같은 것끼리).
+function fold(key, label, body, cls = null) {
+  return h('details', { class: cls, 'data-fold': key }, h('summary', { 'data-key': `fold-${key}` }, label), body);
+}
+
+// 젤리 알약 고르기 줄: 회색 홈 하나, 고른 칸만 흰 알약.
+function picker(label, options, value, onPick, { compact = false } = {}) {
+  const index = options.findIndex(option => option.value === value);
+  return h('div', { class: compact ? 'pick compact' : 'pick', role: 'group', 'aria-label': label, vars: { '--n': options.length, '--i': Math.max(0, index) } },
+    index >= 0 ? h('span', { class: 'thumb', 'aria-hidden': 'true' }) : null,
+    options.map(option => h('button', {
+      type: 'button', class: [option.value === value ? 'on' : '', option.cls || ''].filter(Boolean).join(' ') || null, 'aria-pressed': String(option.value === value), 'aria-label': option.aria || null,
+      'data-key': `pick-${label}-${option.value}`, lang: option.lang || null, onclick: () => onPick(option.value),
+    }, option.label)));
+}
+
+function langSwitch() {
+  return h('div', { class: 'lang', role: 'group', 'aria-label': T('lang.label') },
+    LANGS.map(code => h('button', { type: 'button', lang: code, class: code === ui.lang ? 'on' : null, 'aria-pressed': String(code === ui.lang), 'data-key': `lang-${code}`, onclick: () => setLang(code) }, LANG_NAMES[code])));
+}
+function setLang(code) {
+  ui.lang = code;
+  try { storage.setItem(LANG_KEY, code); } catch { /* 저장이 막혀도 이번 화면은 바뀐다 */ }
+  render();
+}
+const sectionName = (exam, id) => {
+  const row = PLAN_ROWS[exam].find(([sid]) => sid === id);
+  return `${T('entry.period', { n: row ? row[1] : 1 })} ${T(`section.${id}`)}`;
+};
+
+// ── 첫 화면: 사진 없이 글과 시간표(맹검 12-04에서 사진 판이 시작 단추를 밀어내 글 판을 골랐다) ──
+function entryView() {
+  const exam = ui.pick.exam;
+  const sections = SECTION_ORDER[exam];
+  if (ui.pick.scope !== 'all' && !sections.includes(ui.pick.scope)) ui.pick.scope = 'all';
+  return h('main', { class: 'entry' }, h('div', { class: 'txt' },
+    noticeView(),
+    ui.loadError ? h('div', { class: 'notice', role: 'alert' }, h('p', {}, T('notice.loadFail'))) : null,
+    h('p', { class: 'eyebrow' }, T('entry.eyebrow')),
+    h('h1', {}, T('entry.headline')),
+    savedView(exam, 'real'), savedView(exam, 'practice'),
+    h('div', { class: 'exam-pick' },
+      picker(T('entry.exam'), [{ value: 'topik-i', label: 'TOPIK I', lang: 'en' }, { value: 'topik-ii', label: 'TOPIK II', lang: 'en' }], exam, value => { ui.pick.exam = value; ui.loadError = false; render(); })),
+    h('p', { class: 'about' }, h('b', { lang: 'en' }, EXAM_NAMES[exam]), ' ', T(exam === 'topik-i' ? 'entry.aboutI' : 'entry.aboutII')),
+    h('p', { class: 'label' }, T('entry.structure')),
+    h('ul', { class: 'plan' }, PLAN_ROWS[exam].map(([id, period, items, minutes]) => h('li', { class: ui.pick.scope === 'all' || ui.pick.scope === id ? null : 'off' },
+      h('span', { class: 'per' }, T('entry.period', { n: period })),
+      h('span', { class: 'sec' }, T(`section.${id}`)),
+      h('span', {}, T('entry.items', { n: items })),
+      h('span', {}, T('entry.minutes', { n: minutes }))))),
+    h('div', { class: 'scope-row' },
+      h('span', {}, T('entry.scope')),
+      picker(T('entry.scope'), [{ value: 'all', label: T('scope.all') }, ...sections.map(id => ({ value: id, label: T(`section.${id}`) }))], ui.pick.scope, value => { ui.pick.scope = value; render(); }, { compact: true })),
+    h('div', { class: 'starts' },
+      h('div', { class: 'mode' },
+        h('button', { type: 'button', class: 'go', 'data-key': 'start', onclick: () => startNew('real') }, T('entry.startReal')),
+        h('p', {}, T('entry.modeReal'))),
+      h('div', { class: 'mode' },
+        h('button', { type: 'button', class: 'second', 'data-key': 'start-practice', onclick: () => startNew('practice') }, T('entry.practiceBtn')),
+        h('p', {}, T('entry.modePractice')))),
+    book.peek(exam, 'real') === 'result' ? h('button', { type: 'button', class: 'plain last', 'data-key': 'last', onclick: () => begin({ resume: true }) }, T('entry.lastResult')) : null,
+    h('div', { class: 'foot' }, h('p', { class: 'fine' }, T('app.notOfficial')), langSwitch())));
+}
+
+// 이 기기에 풀던 기록이 있으면 실전과 연습을 따로 보이고 따로 지운다.
+function savedView(exam, mode) {
+  if (book.peek(exam, mode) !== 'open') return null;
+  const real = mode === 'real';
+  return h('div', { class: 'resume' },
+    h('p', {}, T(real ? 'entry.resumeNote' : 'entry.resumePracticeNote', { exam: EXAM_NAMES[exam] })),
+    h('div', { class: 'resume-do' },
+      h('button', { type: 'button', class: 'go small', 'data-key': real ? 'resume' : 'resume-practice', onclick: () => begin({ resume: true, mode }) }, T(real ? 'entry.resume' : 'entry.resumePractice')),
+      h('button', { type: 'button', class: 'plain', 'data-key': `discard-${mode}`, onclick: () => askRestart(mode, () => discard(mode)) }, T('entry.discard'))));
+}
+
+function pausedView() {
+  return h('main', { class: 'center' }, h('div', { class: 'card narrow' },
+    h('p', { class: 'lead-line' }, T('notice.otherTab')),
+    h('button', { type: 'button', class: 'go', 'data-key': 'take', onclick: takeOver }, T('notice.takeOver'))));
+}
+
+// ── 안내 · 준비 · 쉬는 시간 · 영역 끝 ──
+function stripView(title) {
+  return h('header', { class: 'strip' }, h('div', { class: 'strip-in' },
+    h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[ui.state.exam]), h('span', {}, title))),
+  h('div', { class: 'timebar idle' }, h('i', {})));
+}
+
+function guideView() {
+  const s = ui.state, exam = s.exam;
+  return h('div', { class: 'shell' }, stripView(T('guide.title')),
+    h('main', { class: 'center' }, h('article', { class: 'card' },
+      noticeView(),
+      h('h1', { class: 'title' }, T('guide.title')),
+      h('h2', { class: 'label' }, T('guide.order')),
+      h('ol', { class: 'plan' }, s.order.map(id => {
+        const sec = ui.form.sections.find(x => x.id === id);
+        return h('li', {}, h('b', {}, `${T('entry.period', { n: sec.period })} ${T(`section.${id}`)}`), h('span', {}, T('entry.items', { n: sec.items })), h('span', {}, T('entry.minutes', { n: sec.minutes })));
+      })),
+      s.order.includes('listening') ? h('ul', { class: 'rules' }, h('li', {}, T(exam === 'topik-i' ? 'guide.playsI' : 'guide.playsII'))) : null,
+      h('h2', { class: 'label' }, T('guide.differ')),
+      h('ul', { class: 'rules' },
+        h('li', {}, T('guide.differClock')),
+        h('li', {}, T('guide.differAway')),
+        s.order.includes('writing') ? h('li', {}, T('guide.differCells')) : null,
+        h('li', {}, T('guide.local'))),
+      h('p', { class: 'fine' }, T('app.notOfficial')),
+      h('button', { type: 'button', class: 'go', 'data-key': 'guide-go', onclick: () => update(advance(ui.state)) }, T('guide.begin')))));
+}
+
+function readyView() {
+  const s = ui.state, id = currentSection(s);
+  const sec = ui.form.sections.find(x => x.id === id);
+  const listening = id === 'listening';
+  const baked = broadcastReady(ui.plan);
+  const bySynth = listening && !baked;
+  const waiting = bySynth && voicesPending();
+  const locked = bySynth && !waiting && !voicePair();
+  return h('div', { class: 'shell' }, stripView(`${T('entry.period', { n: sec.period })} ${T(`section.${id}`)}`),
+    h('main', { class: 'center' }, h('article', { class: 'card narrow' },
+      noticeView(),
+      h('h1', { class: 'title' }, T(`section.${id}`)),
+      h('p', { class: 'meta' }, h('span', {}, T('entry.items', { n: sec.items })), h('span', {}, T('entry.minutes', { n: sec.minutes }))),
+      h('p', { class: 'lead-line' }, listening ? T('ready.listenHint') : T('ready.hint')),
+      bySynth && !locked ? h('p', { class: 'synth-note', role: 'note' }, T('listen.synthReal')) : null,
+      locked ? h('p', { class: 'warn-box', role: 'note' }, T('listen.lockedReal')) : null,
+      locked
+        ? h('div', { class: 'row-do' },
+          h('button', { type: 'button', class: 'go', 'data-key': 'to-practice', onclick: () => { ui.pick.scope = 'listening'; startNew('practice'); } }, T('mode.practice')),
+          h('button', { type: 'button', class: 'plain', 'data-key': 'skip', onclick: skipListening }, T('listen.skip')))
+        : h('button', { type: 'button', class: 'go', 'data-key': 'ready-go', disabled: waiting, onclick: startSection }, T(`ready.start.${id}`)))));
+}
+
+// 듣기 소리를 낼 수 없을 때 실전에서 듣기를 건너뛴다(결과에서 점수를 매기지 않는다).
+function skipListening() {
+  const s = ui.state;
+  const sections = { ...s.sections, listening: { ...s.sections.listening, closed: true, closedBy: 'skip', runningSince: null } };
+  update(advance({ ...s, sections, stage: 'closed', broadcast: s.broadcast ? { ...s.broadcast, phase: 'done' } : null }));
+}
+
+function startSection() {
+  if (!saveNow()) return;
+  const now = performance.now();
+  ui.state = startClock(advance(ui.state), now);
+  ui.warnSaid = null;
+  const id = currentSection(ui.state);
+  const first = itemsOf(ui.form, id)[0];
+  if (first && ui.state.focus[id] == null) ui.state = setFocus(ui.state, id, first.number);
+  window.scrollTo({ top: 0 });
+  if (id === 'listening' && ui.state.broadcast) startBroadcast();
+  saveNow();
+  render();
+}
+
+function closedView() {
+  const s = ui.state, id = currentSection(s);
+  const last = s.current + 1 >= s.order.length;
+  return h('div', { class: 'shell' }, stripView(T(`section.${id}`)),
+    h('main', { class: 'center' }, h('article', { class: 'card narrow' },
+      h('h1', { class: 'title' }, T(`section.${id}`)),
+      h('p', { class: 'lead-line' }, T(closedKey(s))),
+      h('button', { type: 'button', class: 'go', 'data-key': 'closed-go', onclick: () => { window.scrollTo({ top: 0 }); update(advance(ui.state)); } }, T(last ? 'closed.result' : 'closed.next')))));
+}
+
+function breakView() {
+  return h('div', { class: 'shell' }, stripView(T('break.title')),
+    h('main', { class: 'center' }, h('article', { class: 'card narrow' },
+      h('h1', { class: 'title' }, T('break.title')),
+      h('p', { class: 'lead-line' }, T('break.body')),
+      h('button', { type: 'button', class: 'go', 'data-key': 'break-go', onclick: () => update(skipBreak(ui.state)) }, T('break.go')))));
+}
+
+// ── 시험장 위 띠 ──
+function roomStrip(id) {
+  const s = ui.state, sec = ui.form.sections.find(x => x.id === id);
+  const left = remainingMs(s.sections[id], performance.now());
+  const open = unanswered(s, ui.form, id).length;
+  return h('header', { class: 'strip' },
+    h('div', { class: 'strip-in' },
+      h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam]), h('span', {}, `${T('entry.period', { n: sec.period })} ${T(`section.${id}`)}`)),
+      h('div', { class: 'clock' }, h('span', { class: 'lab' }, T('room.left')), h('b', { class: 'num', 'data-clock': '', role: 'timer', 'aria-label': T('room.left') }, mmss(left))),
+      id === 'writing' ? h('div', { class: 'left-count' }, h('span', {}, T('room.unanswered')), num(open)) : null,
+      h('button', { type: 'button', class: 'submit', 'data-key': 'submit', onclick: openSubmit }, h('span', { class: 'long' }, T('room.submit')), h('span', { class: 'short' }, T('room.submitShort')))),
+    h('div', { class: 'timebar', 'data-timebar': '' }, h('i', {})));
+}
+
+// ── 듣기 방송 줄 ──
+function broadcastLine() {
+  const s = ui.state, b = s.broadcast;
+  if (!b) return null;
+  const unit = ui.plan[b.idx];
+  let text;
+  if (b.phase === 'done') text = T('listen.done');
+  else if (b.phase === 'idle') text = T('listen.idle');
+  else if (document.hidden) text = T('listen.paused');
+  else if (b.phase === 'answerGap') text = T('listen.gap');
+  else if (b.phase === 'replayGap') text = T('listen.again');
+  else text = unit.numbers.length > 1 ? T('listen.playingSet', { a: unit.numbers[0], b: unit.numbers.at(-1) }) : T('listen.playing', { n: unit.numbers[0] });
+  return h('div', { class: `onair ${b.phase}`, role: 'status' },
+    h('span', { class: 'onair-dot', 'aria-hidden': 'true' }),
+    h('p', {}, text, b.phase === 'playing' && b.play > 0 ? h('span', { class: 'tag' }, T('listen.again')) : null),
+    ui.needTap ? h('button', { type: 'button', class: 'go small', 'data-key': 'tap', onclick: startBroadcast }, T('listen.tap')) : null);
+}
+
+// ── 고르기 영역 시험장 ──
+function choiceRoom() {
+  const s = ui.state, id = currentSection(s);
+  const items = itemsOf(ui.form, id);
+  const number = focusedNumber(id);
+  const page = pageOf(id, number) || pagesOf(items)[0];
+  const open = unanswered(s, ui.form, id).length;
+  const index = items.findIndex(item => item.number === number);
+  return h('div', { class: 'shell room' },
+    roomStrip(id),
+    noticeView(),
+    id === 'listening' ? broadcastLine() : null,
+    h('div', { class: 'desk' },
+      h('article', { class: 'paper', 'aria-label': T(`section.${id}`) }, pageView(page, { focus: number }),
+        h('nav', { class: 'step' },
+          h('button', { type: 'button', 'data-key': 'prev', disabled: index <= 0 ? true : null, onclick: () => moveFocus(-1) }, T('room.prev')),
+          h('span', { class: 'num' }, `${number} / ${items.at(-1).number}`),
+          h('button', { type: 'button', 'data-key': 'next', disabled: index >= items.length - 1 ? true : null, onclick: () => moveFocus(1) }, T('room.next')))),
+      omrView(id, number)),
+    h('nav', { class: 'bar' },
+      h('button', { type: 'button', class: 'prev', 'data-key': 'bar-prev', disabled: index <= 0 ? true : null, onclick: () => moveFocus(-1) }, T('room.prevShort')),
+      h('button', { type: 'button', class: 'sheet-btn', 'data-key': 'sheet-btn', 'aria-expanded': String(ui.sheetOpen), 'aria-label': open ? `${T('room.sheet')}, ${T('room.unanswered')} ${open}` : T('room.sheet'), onclick: () => { ui.sheetOpen = !ui.sheetOpen; render(); } }, T('room.sheetShort'), open ? num(open) : null),
+      h('button', { type: 'button', class: 'next', 'data-key': 'bar-next', disabled: index >= items.length - 1 ? true : null, onclick: () => moveFocus(1) }, T('room.nextShort'))),
+    ui.sheetOpen ? h('div', { class: 'sheet-wrap', onclick: event => { if (event.target === event.currentTarget) closeSheet(); } }, omrView(id, number, true)) : null);
+}
+
+// 답안지: 다섯 줄씩 묶어 두 단(앞 절반 | 뒤 절반). 숫자만 두고 표시한 칸만 먹으로 채운다.
+function omrView(id, now, asSheet = false) {
+  const s = ui.state;
+  const items = itemsOf(ui.form, id);
+  const open = unanswered(s, ui.form, id);
+  const groups = [];
+  for (let i = 0; i < items.length; i += 5) groups.push(items.slice(i, i + 5));
+  const half = Math.ceil(groups.length / 2);
+  const column = list => h('div', { class: 'col' }, list.map(group => h('div', { class: 'grp' }, group.map(item => {
+    const mine = s.answers[item.id];
+    return h('div', { class: ['r', Number.isInteger(mine) ? 'done' : '', item.number === now ? 'now' : ''].filter(Boolean).join(' ') },
+      h('button', { type: 'button', class: 'rn num', 'data-key': `rn-${asSheet}-${item.number}`, 'aria-label': T('result.question', { n: item.number }), onclick: () => goTo(item.number) }, item.number),
+      h('div', { class: 'cells' }, [0, 1, 2, 3].map(c => h('button', {
+        type: 'button', class: mine === c ? 'c on' : 'c', 'aria-pressed': String(mine === c), 'data-key': `omr-${asSheet}-${item.number}-${c}`,
+        'aria-label': T(mine === c ? 'room.cellOn' : 'room.cell', { n: item.number, c: c + 1 }), onclick: () => pick(item, c),
+      }, c + 1))));
+  }))));
+  return h('aside', { class: asSheet ? 'omr as-sheet' : 'omr', 'aria-label': T('room.sheet'), role: asSheet ? 'dialog' : null, 'aria-modal': asSheet ? 'true' : null },
+    h('div', { class: 'omr-head' },
+      h('div', { class: 't' }, h('b', {}, T('room.sheet')), h('span', { class: 'left' }, open.length ? [T('room.unanswered'), ' ', num(open.length)] : T('room.allDone'))),
+      open.length || asSheet ? h('div', { class: 'do' },
+        open.length ? h('button', { type: 'button', class: 'jump', 'data-key': `jump-${asSheet}`, onclick: () => goTo(nextUnanswered(s, ui.form, id, now)) }, T('room.jump')) : h('span', {}),
+        asSheet ? h('button', { type: 'button', class: 'plain close', 'data-key': 'sheet-close', onclick: closeSheet }, T('room.close')) : null) : null),
+    h('div', { class: 'rows' }, column(groups.slice(0, half)), column(groups.slice(half))),
+    asSheet ? h('div', { class: 'omr-foot' }, h('button', { type: 'button', class: 'go', 'data-key': 'sheet-submit', onclick: openSubmit }, T('room.submit'))) : null);
+}
+
+// 문제지 한 장.
+function pageView(page, { focus = null, practice = false } = {}) {
+  const first = page.items[0], last = page.items.at(-1);
+  const range = page.items.length > 1 ? `[${first.number}~${last.number}]` : `[${first.number}]`;
+  const shared = page.items.length > 1 && !page.set;
+  const head = page.set
+    ? `${range} ${first.section === 'listening' ? '다음을 듣고 물음에 답하십시오.' : '다음을 읽고 물음에 답하십시오.'}`
+    : shared ? `${range} ${first.question}` : null;
+  return h('section', { class: 'page', lang: 'ko' },
+    head ? h('p', { class: 'guide' }, '※ ', markedParts(head)) : null,
+    page.set && first.passage ? passageView(first) : null,
+    page.items.map(item => itemView(item, { shared, focus, practice, inSet: page.set })));
+}
+
+function itemView(item, { shared, focus, practice, inSet }) {
+  const s = ui.state;
+  const mine = s.answers[item.id];
+  const revealed = practice && s.revealed[item.id];
+  return h('div', { class: `q${item.number === focus && !practice ? ' now' : ''}`, 'data-item': item.number },
+    h('h2', { lang: 'ko' }, h('span', { class: 'qn num' }, `${item.number}.`), shared ? null : h('span', {}, questionParts(item.question))),
+    !inSet && item.passage ? passageView(item) : null,
+    item.media?.chart ? chartView(item.media.chart) : null,
+    item.section === 'listening' && practice ? listenControls(item) : null,
+    choicesView(item, mine, { revealed }),
+    revealed ? feedbackView(item, mine) : null);
+}
+
+// 빈칸 「(    )」은 HTML이 띄어쓰기를 하나로 줄여 「( )」로 붙어 보인다 — 실제 시험지처럼 넓은 빈칸으로 그린다.
+const blankParts = text => String(text).split(/(\(\s{2,}\))/u).map((part, i) => (i % 2 ? h('span', { class: 'bl' }, '(', h('span', { class: 'bl-gap' }), ')') : part)).filter(part => part !== '');
+const markedParts = text => underlineParts(String(text ?? '')).map(part => (part.underline ? h('u', {}, part.text) : blankParts(part.text)));
+const questionParts = markedParts;
+
+function passageView(item) {
+  const kind = item.kind || 'plain';
+  const lines = String(item.passage).split('\n');
+  return h('div', { class: `passage k-${kind}`, lang: 'ko' }, lines.map(line => {
+    const trimmed = line.trim();
+    if (!trimmed) return h('div', { class: 'gap', 'aria-hidden': 'true' });
+    let cls = null;
+    if (/^〈.+〉$/.test(trimmed)) cls = 'title';
+    else if (/^•/.test(trimmed)) cls = 'bullet';
+    else if (/^(받는 사람|보내는 사람|제목)\s*:/.test(trimmed)) cls = 'mailhead';
+    else if (/^\[넣을 문장\]/.test(trimmed)) cls = 'insert';
+    return h('p', { class: cls }, markedParts(line));
+  }));
+}
+
+function chartView(spec, compact = false) {
+  return h('figure', { class: compact ? 'chart compact' : 'chart', lang: 'ko' }, renderTree(chartTree(spec, { compact, low: phone() }), document));
+}
+
+function choicesView(item, mine, { revealed }) {
+  const pictures = item.media?.choicePictures, charts = item.media?.choiceCharts;
+  const short = item.choices.every(choice => [...String(choice)].length <= 14);
+  const cls = pictures ? 'choices figs' : charts ? 'choices figs charts' : short ? 'choices two' : 'choices';
+  return h('ol', { class: cls, lang: 'ko' }, item.choices.map((choice, c) => {
+    const state = revealed ? (c === item.answer ? 'right' : c === mine ? 'wrong' : 'dim') : (mine === c ? 'on' : '');
+    const alt = pictures ? (pictures[c].alt?.[ui.lang] || pictures[c].alt?.ko || choice) : null;
+    return h('li', {}, h('button', {
+      type: 'button', class: state || null, lang: pictures ? ui.lang : null, 'aria-pressed': String(mine === c), 'data-key': `choice-${item.number}-${c}`,
+      'aria-label': pictures ? `${T('room.figure', { c: c + 1 })}: ${alt}` : null,
+      disabled: revealed ? true : null, onclick: () => pick(item, c),
+    },
+    h('span', { class: 'n num' }, c + 1),
+    pictures ? (pictures[c].file ? h('img', { src: pictures[c].file, alt: '', loading: 'lazy', width: 480, height: 320 }) : h('span', { class: 't', lang: 'ko' }, choice))
+      : charts ? chartView(charts[c], true) : h('span', { class: 't' }, choice)));
+  }));
+}
+
+// ── 연습: 소리 · 맞음/틀림 · 해설 ──
+function listenControls(item) {
+  const baked = item.audio?.status === 'ready' && item.audio.file;
+  const silent = !baked && !voicesPending() && !voicePair();
+  const failed = ui.playFailed === item.id;
+  // 들려줄 수 없으면 답을 고르기 전에도 대본을 펼쳐 읽게 한다(고른 뒤에는 해설에 대본이 있다). 실전은 준비 화면에서 막는다.
+  const script = (silent || failed) && !ui.state.revealed[item.id] ? scriptFold(item) : null;
+  if (silent) return h('div', { class: 'listen' }, h('p', { class: 'fine' }, T('notice.noVoice')), script);
+  return h('div', { class: 'listen' },
+    h('button', { type: 'button', class: 'go small', 'data-key': `play-${item.number}`, onclick: () => playPractice(item) }, T('listen.play')),
+    h('button', { type: 'button', class: 'plain', 'data-key': 'stop', onclick: stopPractice }, T('listen.stop')),
+    baked ? null : h('span', { class: 'tag soft' }, T('listen.synth')),
+    failed ? h('p', { class: 'fine', role: 'status' }, T('listen.playFailed')) : null,
+    script,
+    ui.speaking ? h('span', { class: 'speaking', role: 'status' }, T('listen.speaking', { who: speakerName(ui.speaking) })) : null);
+}
+const speakerName = who => (who === '남자' ? T('listen.male') : who === '여자' ? T('listen.female') : who);
+
+function scriptLines(item) {
+  const script = item?.script;
+  if (Array.isArray(script)) return script.map(line => ({ speaker: line.speaker || null, text: String(line.text || '') })).filter(line => line.text);
+  return String(script || '').split('\n').filter(Boolean).map(line => { const m = /^(남자|여자)\s*:\s*(.*)$/.exec(line); return m ? { speaker: m[1], text: m[2] } : { speaker: null, text: line }; });
+}
+
+function playPractice(item) {
+  stopPractice();
+  if (ui.playFailed) { ui.playFailed = null; render(); }
+  const failed = () => { stopPractice(); ui.playFailed = item.id; render(); };
+  if (item.audio?.status === 'ready' && item.audio.file) {
+    playTrack(item.id, item.audio.file, event => { if (event === 'error' || event === 'blocked') failed(); });
+    return;
+  }
+  const token = speakToken;
+  whenVoicesReady(() => {
+    if (token !== speakToken) return; // 기다리는 사이 멈췄거나 다른 문제로 갔다
+    const speaking = who => { ui.speaking = who; paintSpeaking(); };
+    if (!speakLines(scriptLines(item), { onLine: line => speaking(line.speaker), onEnd: () => speaking(null), onError: failed })) failed();
+  });
+}
+function stopPractice() { silence(); paintSpeaking(); }
+function paintSpeaking() {
+  const box = document.querySelector('.listen');
+  if (!box) return;
+  box.querySelector('.speaking')?.remove();
+  if (ui.speaking) box.append(h('span', { class: 'speaking', role: 'status' }, T('listen.speaking', { who: speakerName(ui.speaking) })));
+}
+
+function choiceNotesFor(item) {
+  if (ui.lang !== 'ko' && item.choiceNotesI18n?.[ui.lang]) return { notes: item.choiceNotesI18n[ui.lang], lang: ui.lang };
+  return { notes: item.choiceNotes || [], lang: 'ko' };
+}
+const explanationOf = item => item.explanation?.[ui.lang] || item.explanation?.ko || '';
+
+function feedbackView(item, mine) {
+  const right = mine === item.answer;
+  const { notes, lang } = choiceNotesFor(item);
+  return h('div', { class: 'feedback', role: 'status' },
+    h('p', { class: right ? 'verdict right' : 'verdict wrong', ...ANSWER_SPOT }, right ? T('practice.right') : T('practice.wrong', { c: item.answer + 1 })),
+    h('h3', {}, T('result.explain')),
+    h('p', { lang: ui.lang }, explanationOf(item)),
+    h('h3', {}, T('result.why')),
+    h('ol', { class: 'why', lang }, notes.map((note, c) => h('li', { class: c === item.answer ? 'right' : c === mine ? 'mine' : null }, h('span', { class: 'n' }, c + 1), h('span', {}, note)))),
+    item.script ? scriptFold(item) : null);
+}
+
+const scriptFold = item => fold(`script-${item.id}`, T('listen.script'), scriptView(item), 'script');
+function scriptView(item) {
+  return h('div', { class: 'script-lines', lang: 'ko' }, scriptLines(item).map(line => h('p', {}, line.speaker ? h('b', {}, `${line.speaker}: `) : null, line.text)));
+}
+
+// ── 쓰기 ──
+function writingRoom() {
+  const id = 'writing';
+  const items = itemsOf(ui.form, id);
+  const number = focusedNumber(id);
+  const item = items.find(x => x.number === number) || items[0];
+  return h('div', { class: 'shell room' },
+    roomStrip(id),
+    noticeView(),
+    h('div', { class: 'wdesk' },
+      h('article', { class: 'wq' },
+        picker(T('section.writing'), items.map(x => ({ value: x.number, label: String(x.number), ...writingPill(x) })), item.number, value => { ui.state = setFocus(ui.state, id, value); saveSoon(); render(); }),
+        writingQuestion(item)),
+      writingAnswer(item, { locked: false })));
+}
+
+function writingQuestion(item) {
+  const nodes = [h('p', { class: 'guide' }, h('span', { class: 'num' }, `${item.number}. `), item.instruction)];
+  if (item.number <= 52) {
+    nodes.push(h('div', { class: 'passage k-blanks' },
+      item.heading ? h('p', { class: 'title' }, `〈${item.heading}〉`) : null,
+      (item.passage || []).map(paragraph => h('p', {}, (Array.isArray(paragraph) ? paragraph : [paragraph]).map(part => (typeof part === 'string' ? part : h('span', { class: 'blank' }, '(', h('b', {}, item.blanks.find(b => b.id === part.blank)?.mark || ''), ')')))))));
+  } else if (item.number === 53) {
+    nodes.push(dataView(item.data || {}));
+  } else {
+    nodes.push(h('div', { class: 'prompt' }, h('p', {}, item.prompt), h('ul', {}, (item.questions || []).map(q => h('li', {}, `• ${q}`)))));
+  }
+  return h('div', { class: 'wquestion', lang: 'ko' }, nodes);
+}
+
+function dataView(data) {
+  return h('div', { class: 'data' },
+    (data.charts || []).map(spec => chartView(spec)),
+    (data.tables || []).map(table => h('table', { class: 'dtable' },
+      table.caption ? h('caption', {}, table.caption) : null,
+      h('thead', {}, h('tr', {}, (table.columns || []).map(col => h('th', { scope: 'col' }, col)))),
+      h('tbody', {}, (table.rows || []).map(row => h('tr', {}, row.map(cell => h('td', {}, cell))))))),
+    (data.lists || []).map(list => h('div', { class: 'dlist' }, h('b', {}, `〈${list.caption}〉`), h('ul', {}, (list.items || []).map(text => h('li', { class: /^[①-⑨]/u.test(text) ? 'numbered' : null }, text))))),
+    data.source && !data.charts?.some(spec => spec.source === data.source) ? h('p', { class: 'source' }, `※ 출처: ${data.source}`) : null);
+}
+
+function countView(item, result) {
+  return h('div', { class: result.cells > item.max ? 'count over' : 'count', 'data-count': '' }, num(result.cells), h('span', { class: 'of' }, `${T('writing.cells')} ${T('writing.target', { min: item.min, max: item.max })}`));
+}
+
+function writingAnswer(item, { locked }) {
+  const mine = ui.state.writing[item.id] || {};
+  if (item.number <= 52) {
+    const result = checkMockWriting(item, { a: mine.a || '', b: mine.b || '' });
+    return h('section', { class: 'wans', 'data-item': item.number }, item.blanks.map(blank => h('label', { class: 'blank-in' },
+      h('span', { class: 'mark', lang: 'ko' }, blank.mark),
+      h('input', { type: 'text', lang: 'ko', autocomplete: 'off', spellcheck: 'false', 'data-key': `w-${item.number}-${blank.id}`, value: mine[blank.id] || '', disabled: locked ? true : null, 'aria-label': T('writing.blank', { mark: blank.mark }), oninput: event => onWrite(item, { [blank.id]: event.target.value }) }))),
+    checksView(item, result));
+  }
+  const text = mine.text || '';
+  const result = checkMockWriting(item, text);
+  return h('section', { class: 'wans', 'data-item': item.number },
+    h('textarea', { class: 'wbox', lang: 'ko', rows: 9, spellcheck: 'false', autocomplete: 'off', 'data-key': `w-${item.number}`, 'aria-label': T('writing.box', { n: item.number }), disabled: locked ? true : null, oninput: event => { fitBox(event.target); onWrite(item, { text: event.target.value }); } }, text),
+    countView(item, result),
+    h('div', { class: ui.bigSheet ? 'sheet big' : 'sheet' },
+      h('div', { class: 'sheet-head' }, h('span', {}, T('writing.sheet')),
+        h('button', { type: 'button', class: 'plain zoom', 'data-key': 'zoom', 'aria-pressed': String(ui.bigSheet), onclick: () => { ui.bigSheet = !ui.bigSheet; render(); } }, T(ui.bigSheet ? 'writing.zoomOut' : 'writing.zoomIn'))),
+      h('div', { 'data-sheet': '' }, sheetView(text, item.max))),
+    checksView(item, result));
+}
+
+function fitBox(box) {
+  if (FIELD_SIZING || !box) return;
+  box.style.setProperty('--h', 'auto');
+  box.style.setProperty('--h', `${box.scrollHeight + 2}px`);
+}
+
+function sheetView(text, max) {
+  const sheet = manuscript(text);
+  const rows = sheetRows(sheet.used, max);
+  const eyes = new Map(marks(rows).map(m => [m.row, m.value]));
+  const at = new Map(sheet.cells.map(cell => [`${cell.row}:${cell.col}`, cell]));
+  const grid = h('div', { class: 'mgrid', role: 'img', 'aria-label': `${T('writing.sheet')} ${sheet.used}` });
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < COLS; c++) {
+      const cell = at.get(`${r}:${c}`);
+      // 줄표는 두 칸에 걸쳐 한 줄로 긋는다(선은 app.css의 .dash가 그린다). 그래서 줄표 글자는 칸에 따로 적지 않는다.
+      const dash = cell?.kind === 'dash' ? 'dash' : cell?.kind === 'dash-end' ? 'dash end' : '';
+      // 줄 끝에 매달린 닫는 부호(「—)」처럼 줄표 뒤 칸에 붙은 것)는 칸 오른쪽에 붙이고 선은 그 앞에서 끝낸다(app.css .dash.end.hang).
+      const cls = ['m', c === 0 ? 'first' : '', r === 0 ? 'top' : '', cell && /^[0-9a-z]+$/.test(cell.text) ? 'lat' : '', dash, dash && cell.hang ? 'hang' : ''].filter(Boolean).join(' ');
+      grid.append(h('span', { class: cls }, cell && cell.kind !== 'dash' ? cell.text : ''));
+    }
+    grid.append(h('span', { class: 'eye' }, eyes.has(r) ? eyes.get(r) : ''));
+  }
+  return grid;
+}
+
+const checkKey = entry => (entry.id === 'style' ? `writing.check.style.${entry.style}` : `writing.check.${entry.id}`);
+function checksView(item, result) {
+  const entries = result.items.filter(entry => entry.id !== 'empty');
+  return h('div', { class: 'checks', 'data-checks': '' },
+    h('b', {}, T('writing.check.heading')),
+    h('p', { class: 'fine' }, T('writing.check.lead')),
+    entries.length ? h('ul', {}, entries.map(entry => h('li', { class: entry.level === 'note' ? 'note' : null },
+      entry.blank ? h('span', { class: 'mark', lang: 'ko' }, `${item.blanks?.find(b => b.id === entry.blank)?.mark || ''} `) : null,
+      T(checkKey(entry), { n: entry.length ?? entry.count ?? '', min: entry.min ?? item.min, max: entry.max ?? item.max }),
+      entry.id === 'short' && entry.far ? ` ${T('writing.check.shortFar')}` : null,
+      entry.quote ? [' ', h('q', { lang: 'ko' }, entry.quote)] : null,
+      (entry.spans || []).slice(0, 2).map(span => [' ', h('q', { lang: 'ko' }, span.quote || span.text || '')]),
+      entry.labels?.length ? h('span', { class: 'fine', lang: 'ko' }, ` ${entry.labels.slice(0, 4).join(', ')}`) : null))) : h('p', { class: 'fine' }, T('writing.check.none')));
+}
+
+let writeTimer = 0;
+function onWrite(item, patch) {
+  const next = setWriting(ui.state, item, patch, performance.now());
+  if (next === ui.state) return;
+  ui.state = next;
+  saveSoon();
+  window.clearTimeout(writeTimer);
+  writeTimer = window.setTimeout(() => repaintWriting(item), 120);
+}
+// 쓰기 알약: 쓴 문항에는 작은 체크를 붙이고(app.css .pick button.done), 아직 안 쓴 문항은 화면 읽기 프로그램에 「안 푼 문제」로 읽힌다.
+// 휴대폰 폭은 위 띠의 안 푼 문제 수를 숨기므로 남은 문항은 이 알약에서 본다.
+const writingPill = item => (isAnswered(ui.state, item) ? { cls: 'done', aria: null } : { cls: null, aria: `${item.number}, ${T('room.unanswered')}` });
+function repaintWriting(item) {
+  const section = document.querySelector(`.wans[data-item="${item.number}"]`);
+  if (!section) return;
+  const mine = ui.state.writing[item.id] || {};
+  if (item.number <= 52) {
+    const result = checkMockWriting(item, { a: mine.a || '', b: mine.b || '' });
+    section.querySelector('[data-checks]')?.replaceWith(checksView(item, result));
+  } else {
+    const text = mine.text || '';
+    const result = checkMockWriting(item, text);
+    section.querySelector('[data-count]')?.replaceWith(countView(item, result));
+    section.querySelector('[data-sheet]')?.replaceChildren(sheetView(text, item.max));
+    section.querySelector('[data-checks]')?.replaceWith(checksView(item, result));
+  }
+  const strip = document.querySelector('.left-count .num');
+  if (strip && ui.state.mode === 'real') strip.textContent = String(unanswered(ui.state, ui.form, currentSection(ui.state)).length);
+  // 쓰는 동안에는 다시 그리지 않으므로(한글 조합이 끊긴다) 이 문항 알약의 체크만 바꾼다.
+  const pill = document.querySelector(`.wq .pick [data-key="pick-${T('section.writing')}-${item.number}"]`), now = writingPill(item);
+  pill?.classList.toggle('done', now.cls === 'done');
+  if (now.aria) pill?.setAttribute('aria-label', now.aria); else pill?.removeAttribute('aria-label');
+}
+
+// ── 제출 확인 창 ──
+function openSubmit() {
+  ui.dialog = { kind: 'submit', from: document.activeElement?.dataset?.key || 'submit' };
+  ui.sheetOpen = false;
+  render();
+}
+function closeDialog() {
+  const back = ui.dialog?.from;
+  ui.dialog = null;
+  render();
+  const target = back && document.querySelector(`[data-key="${CSS.escape(back)}"]`);
+  (target || document.querySelector('[data-key="sheet-btn"]'))?.focus();
+}
+function closeSheet() {
+  ui.sheetOpen = false;
+  render();
+  document.querySelector('[data-key="sheet-btn"]')?.focus();
+}
+// 화면이 넓어져 아래 막대가 사라지면 서랍도 닫는다.
+window.matchMedia?.('(max-width: 760px)').addEventListener?.('change', event => { if (!event.matches && ui.sheetOpen) { ui.sheetOpen = false; render(); } });
+const dialogBox = (title, ...kids) => h('div', { class: 'scrim' }, h('div', { class: 'dialog', role: 'dialog', 'aria-modal': 'true', 'aria-labelledby': 'dlg-title' },
+  h('h2', { id: 'dlg-title' }, title), kids));
+const dialogView = () => (ui.dialog.kind === 'restart' ? restartView(ui.dialog) : submitView());
+function restartView({ mode, go, here, result }) {
+  const real = mode === 'real';
+  return dialogBox(T('restart.title'),
+    h('p', {}, here || result ? null : [T(real ? 'entry.resumeNote' : 'entry.resumePracticeNote', { exam: EXAM_NAMES[ui.pick.exam] }), ' '], T(result ? 'restart.loseResult' : 'restart.lose')),
+    h('div', { class: here ? 'row-do' : 'row-do stack' },
+      h('button', { type: 'button', class: 'plain', 'data-key': 'dlg-close', 'data-first': here ? '' : null, onclick: closeDialog }, T('room.close')),
+      h('button', { type: 'button', class: here ? 'go small' : 'plain', 'data-key': 'dlg-new', onclick: go }, T('entry.discard')),
+      here ? null : h('button', { type: 'button', class: 'go small', 'data-key': 'dlg-resume', 'data-first': '', onclick: () => begin({ resume: true, mode }) }, T(result ? 'entry.lastResult' : real ? 'entry.resume' : 'entry.resumePractice'))));
+}
+function submitView() {
+  const s = ui.state, id = currentSection(s);
+  const open = unanswered(s, ui.form, id);
+  return dialogBox(T('confirm.title'),
+    open.length ? h('p', {}, T('confirm.left', { n: open.length })) : null,
+    open.length ? h('div', { class: 'go-list' }, open.slice(0, 12).map(n => h('button', { type: 'button', class: 'plain', 'data-key': `dlg-goto-${n}`, onclick: () => goTo(n) }, T('confirm.goto', { n })))) : null,
+    h('p', { class: 'fine' }, T('confirm.lock')),
+    h('div', { class: 'row-do' },
+      h('button', { type: 'button', class: 'plain', 'data-key': 'dlg-back', 'data-first': '', onclick: closeDialog }, T('confirm.back')),
+      h('button', { type: 'button', class: 'go small', 'data-key': 'dlg-submit', onclick: doSubmit }, T('confirm.submit'))));
+}
+function trapFocus(event, selector = '.dialog') {
+  const box = document.querySelector(selector);
+  if (!box) return;
+  const items = [...box.querySelectorAll('button')];
+  if (!items.length) return;
+  const first = items[0], last = items.at(-1);
+  if (!box.contains(document.activeElement)) { event.preventDefault(); first.focus(); }
+  else if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
+  else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
+}
+function doSubmit() {
+  if (!saveNow()) return;
+  const next = submitSection(ui.state, performance.now());
+  if (next !== ui.state) { endSection(next); return; }
+  ui.dialog = null;
+  render();
+}
+
+// ── 결과: 점수(실전에서만) · 능력별 약점 · 자주 놓친 정보 · 오답 노트. 등수나 남과의 비교는 없다. ──
+function resultView() {
+  const s = ui.state, form = ui.form;
+  const choiceSections = s.order.filter(id => id !== 'writing');
+  const scored = scoredSections(s);
+  const name = scored.length ? T(`section.${scored[0]}`) : '';
+  const self = s.order.includes('writing') ? writingSelfScore(form, s) : null;
+  const notes = wrongNotes(form, s, scored);
+  const traps = missedTraps(form, s, scored);
+  return h('div', { class: 'shell' },
+    h('header', { class: 'strip' }, h('div', { class: 'strip-in' }, h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam])))),
+    h('main', { class: 'result' },
+      h('h1', { class: 'title' }, T('result.title')),
+      h('p', { class: 'lead-line' }, resultLeadKeys(s).map(key => T(key, { name })).join(' ')),
+      h('div', { class: 'scores' },
+        choiceSections.map(id => {
+          if (!scored.includes(id)) return h('div', { class: 'score skipped' }, h('span', { class: 'lab' }, sectionName(s.exam, id)), h('b', {}, '–'));
+          const sc = scoreSection(form, s, id);
+          return h('div', { class: 'score' }, h('span', { class: 'lab' }, sectionName(s.exam, id)),
+            h('b', {}, num(sc.points, 'big'), h('span', { class: 'of' }, `/ ${sc.max}`)),
+            h('span', { class: 'spent' }, `${T('result.answered')} `, num(`${sc.answered} / ${sc.total}`)),
+            h('span', { class: 'spent' }, `${T('result.spent')} `, numIn('entry.minutes', Math.max(1, Math.round((s.sections[id].spentMs || 0) / 60000)))));
+        })),
+      self ? h('div', { class: 'self-row' },
+        // 다 매기기 전에는 영역 이름과 「아직」을 보여 끝난 채점처럼 읽히지 않게 한다(맹검 12-05).
+        h('p', {}, h('b', {}, self.scored === self.total ? T('result.selfWriting') : sectionName(s.exam, 'writing')),
+          self.scored === self.total ? h('span', { class: 'self-score' }, num(self.points), h('span', { class: 'of' }, `/ ${self.max}`))
+            : h('span', { class: 'fine' }, self.started ? T('result.selfPartial', { n: self.scored, total: self.total }) : T('result.selfNotYet')),
+          h('span', { class: 'fine' }, T('result.selfNote'))),
+        h('button', { type: 'button', class: self.scored === self.total ? 'plain' : 'second small', 'data-key': 'self', onclick: () => { ui.view = 'self'; window.scrollTo({ top: 0 }); render(); } }, T(self.scored === self.total ? 'result.selfReview' : self.started ? 'result.selfContinue' : 'result.selfStart'))) : null,
+      scored.map(id => skillsView(id)),
+      traps.length ? h('section', { class: 'block' }, h('h2', {}, T('result.traps')), h('p', { class: 'fine' }, T('result.trapsLead')),
+        h('ul', { class: 'traps' }, traps.map(row => h('li', {}, h('span', {}, T(`trap.${row.code}`)), h('b', {}, numIn('result.trapCount', row.count)))))) : null,
+      scored.length ? h('section', { class: 'block' }, h('h2', {}, T('result.notes')),
+        notes.wrong.length ? notes.wrong.map(({ item, mine }) => noteView(item, mine)) : h('p', { class: 'ok-line' }, T('result.notesNone')),
+        notes.missed.length ? fold('missed', T('result.missedCount', { n: notes.missed.length }), notes.missed.map(({ item }) => noteView(item, null)), 'missed') : null) : null,
+      h('div', { class: 'row-do' },
+        notes.wrong.length ? h('button', { type: 'button', class: 'go', 'data-key': 'retry', onclick: () => begin({ mode: 'practice', only: notes.wrong.map(x => x.item.id) }) }, T('result.retryWrong')) : null,
+        h('button', { type: 'button', class: 'plain', 'data-key': 'again', onclick: () => askRestart('real', () => { ui.pick.scope = s.scope; begin({ mode: 'real' }); }, { here: true, result: true }) }, T('result.again')),
+        h('button', { type: 'button', class: 'plain', 'data-key': 'home', onclick: goHome }, T('result.home'))),
+      h('div', { class: 'row-do' }, langSwitch())));
+}
+
+function goHome() { saveNow(); toEntry(); }
+
+function skillsView(id) {
+  const w = weakness(ui.form, ui.state, id);
+  return h('section', { class: 'block' },
+    h('h2', {}, `${T(`section.${id}`)}, ${T('result.skills')}`),
+    w.allCorrect ? h('p', { class: 'ok-line' }, T('result.noneMissed')) : w.nothingToCompare ? h('p', { class: 'fine' }, T('result.nothingToCompare')) : null,
+    h('ul', { class: 'skills' }, w.rows.filter(row => row.answered > 0).map(row => h('li', { class: row.weakest ? 'weak' : row.compared ? null : 'faint' },
+      h('span', { class: 'name' }, T(`skill.${row.skill}`)),
+      h('span', { class: 'meter', 'aria-hidden': 'true', vars: { '--rate': row.answered ? (row.correct / row.answered).toFixed(3) : 0 } }, h('i', {})),
+      h('span', { class: 'val' }, row.answered ? T('result.skillRow', { n: row.answered, m: row.correct }) : T('result.notCompared')),
+      h('span', { class: 'tag pen' }, T('result.weakest'))))),
+    w.rows.some(row => !row.answered) ? h('p', { class: 'fine' }, T('result.noAnswerSkills', { list: w.rows.filter(row => !row.answered).map(row => T(`skill.${row.skill}`)).join(', ') })) : null);
+}
+
+// 빈칸이 든 한 줄이나 밑줄 친 문장처럼 짧은 지문은 무엇을 틀렸는지 읽는 데 꼭 필요해서 오답 노트에서 문제 바로 아래에 펼쳐 둔다. 묶음 지문과 긴 지문만 접는다.
+const SHORT_PASSAGE = 90;
+function noteView(item, mine) {
+  const { notes, lang } = choiceNotesFor(item);
+  const short = !item.script && !item.set && Boolean(item.passage) && String(item.passage).length <= SHORT_PASSAGE;
+  return h('article', { class: 'wrongnote' },
+    h('header', {}, h('span', { class: 'qn' }, numIn('result.question', item.number)), h('span', {}, T(`section.${item.section}`)), h('span', {}, T(`skill.${item.skillId.split('.').pop()}`))),
+    h('p', { class: 'nq', lang: 'ko' }, questionParts(item.question)),
+    short ? passageView(item) : null,
+    h('ul', { class: 'pair' },
+      mine != null ? h('li', { class: 'mine' }, h('span', { class: 'tag pen' }, T('result.mine')), h('span', { lang: 'ko' }, `${mine + 1}. ${item.choices[mine]}`)) : null,
+      h('li', { class: 'right' }, h('span', { class: 'tag ink' }, T('result.correct')), h('span', { lang: 'ko' }, `${item.answer + 1}. ${item.choices[item.answer]}`))),
+    noteFigures(item, mine),
+    h('p', { lang: ui.lang }, explanationOf(item)),
+    fold(`why-${item.id}`, T('result.why'), h('ol', { class: 'why', lang }, notes.map((note, c) => h('li', { class: c === item.answer ? 'right' : c === mine ? 'mine' : null }, h('span', { class: 'n' }, c + 1), h('span', {}, note))))),
+    item.script ? fold(`script-${item.id}`, T('listen.script'), scriptView(item)) : item.passage && !short ? fold(`passage-${item.id}`, T('result.passage'), passageView(item)) : null);
+}
+
+// 그림 · 그래프가 보기인 문항: 내가 고른 것과 정답을 시험 화면과 같은 그림으로 나란히 둔다.
+function noteFigures(item, mine) {
+  const pictures = item.media?.choicePictures, charts = item.media?.choiceCharts;
+  if (!pictures && !charts) return null;
+  const figureOf = c => (pictures ? (pictures[c]?.file ? h('img', { src: pictures[c].file, alt: pictures[c].alt?.[ui.lang] || pictures[c].alt?.ko || item.choices[c], loading: 'lazy', width: 480, height: 320 }) : null)
+    : charts[c] ? chartView(charts[c], true) : null);
+  const shown = [mine, item.answer].filter((c, k, all) => c != null && all.indexOf(c) === k);
+  return h('div', { class: charts ? 'note-figs charts' : 'note-figs' }, shown.map(c => h('figure', { class: c === item.answer ? 'right' : 'mine' },
+    figureOf(c),
+    h('figcaption', {}, h('span', { class: c === item.answer ? 'tag ink' : 'tag pen' }, T(c === item.answer ? 'result.correct' : 'result.mine')), h('span', { class: 'num' }, c + 1)))));
+}
+
+// ── 쓰기 스스로 매기기 ──
+function selfView() {
+  const s = ui.state, items = itemsOf(ui.form, 'writing');
+  const total = writingSelfScore(ui.form, s);
+  return h('div', { class: 'shell' },
+    h('header', { class: 'strip' }, h('div', { class: 'strip-in' }, h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam]), h('span', {}, T('self.title'))))),
+    h('main', { class: 'result' },
+      h('h1', { class: 'title' }, T('self.title')),
+      h('p', { class: 'lead-line' }, T('self.lead')),
+      items.map(item => selfItem(item)),
+      h('div', { class: 'row-do' },
+        h('p', { class: 'self-total' }, num(total.running, 'big'), `/ ${total.max}`),
+        h('button', { type: 'button', class: 'go', 'data-key': 'self-done', onclick: () => { ui.view = 'exam'; window.scrollTo({ top: 0 }); render(); } }, T('self.done')))));
+}
+
+function selfItem(item) {
+  const s = ui.state, mine = s.writing[item.id] || {}, scored = s.selfScore[item.id] || {};
+  const setScore = patch => update(setSelfScore(ui.state, item, patch));
+  if (item.number <= 52) {
+    return h('article', { class: 'wrongnote' }, h('header', {}, h('span', { class: 'qn' }, numIn('result.question', item.number))),
+      item.blanks.map(blank => h('div', { class: 'self-blank' },
+        h('p', {}, h('span', { class: 'mark', lang: 'ko' }, blank.mark), ' ', h('span', { lang: 'ko' }, mine[blank.id] || '–')),
+        h('p', { class: 'model' }, h('span', { class: 'tag ink' }, T('writing.model')), h('span', { lang: 'ko' }, blank.model)),
+        fold(`accept-${item.id}-${blank.id}`, T('writing.accept'), h('p', { class: 'essay', lang: 'ko' }, blank.accept)),
+        String(mine[blank.id] ?? '').trim()
+          ? picker(`${T('result.question', { n: item.number })} ${blank.mark}`, [{ value: 5, label: `${T('self.right')} 5` }, { value: 0, label: `${T('self.wrong')} 0` }], scored[blank.id] ?? null, value => setScore({ [blank.id]: value }), { compact: true })
+          : h('p', { class: 'fine' }, T('self.emptyBlank')))));
+  }
+  return h('article', { class: 'wrongnote' }, h('header', {}, h('span', { class: 'qn' }, numIn('result.question', item.number))),
+    fold(`mine-${item.id}`, T('result.mine'), h('p', { class: 'essay', lang: 'ko' }, mine.text || '–')),
+    fold(`model-${item.id}`, T('writing.model'), h('p', { class: 'essay', lang: 'ko' }, item.model)),
+    !String(mine.text ?? '').trim() ? h('p', { class: 'fine' }, T('self.emptyEssay')) : item.rubric.map((area, i) => h('div', { class: 'self-area' },
+      h('p', {}, h('b', {}, T(`self.area.${area.area}`)), num(String(area.points))),
+      h('ol', { class: 'levels' }, area.levels.map((text, level) => h('li', {}, h('button', {
+        type: 'button', class: scored[i] === level ? 'on' : null, 'aria-pressed': String(scored[i] === level), 'data-key': `lv-${item.number}-${i}-${level}`, onclick: () => setScore({ [i]: level }),
+      }, h('span', { class: 'lv' }, T(`self.level.${level}`), num(levelPoints(area.points, level))), h('span', { class: 't', lang: 'ko' }, text))))))));
+}
+
+// ── 연습 ──
+function practiceItems() {
+  const s = ui.state;
+  const items = s.order.flatMap(id => itemsOf(ui.form, id));
+  return s.only ? items.filter(item => s.only.includes(item.id)) : items;
+}
+// 지금 푸는 자리는 저장본과 함께 움직인다(이어 풀기 · 넘겨받기에서 같은 문제를 연다).
+const practiceAt = items => Math.min(ui.state.practiceAt, items.length - 1);
+function practiceItem() { const items = practiceItems(); return items[practiceAt(items)] || null; }
+function movePractice(by) {
+  const items = practiceItems(), at = practiceAt(items);
+  const next = Math.max(0, Math.min(items.length - 1, at + by));
+  if (next === at) return;
+  stopPractice();
+  update({ ...ui.state, practiceAt: next });
+  window.scrollTo({ top: 0 });
+}
+function practiceAgain() {
+  stopPractice();
+  ui.dialog = null;
+  window.scrollTo({ top: 0 });
+  update({ ...ui.state, answers: {}, revealed: {}, writing: {}, practiceAt: 0 });
+}
+function backToResult() {
+  if (!saveNow()) return;
+  const result = ui.back;
+  resetRoom();
+  ui.state = result;
+  window.scrollTo({ top: 0 });
+  render();
+}
+
+function practiceView() {
+  const s = ui.state, items = practiceItems(), at = practiceAt(items), item = items[at];
+  if (!item) return entryView();
+  const section = item.section;
+  const setItems = item.set ? itemsOf(ui.form, section).filter(x => x.set?.id === item.set.id) : [item];
+  const lead = setItems[0];
+  return h('div', { class: 'shell room practice' },
+    h('header', { class: 'strip' }, h('div', { class: 'strip-in' },
+      h('div', { class: 'where' }, h('b', { lang: 'en' }, EXAM_NAMES[s.exam]), h('span', {}, `${T('mode.practice')} ${T(`section.${section}`)}`)),
+      h('div', { class: 'pos num' }, `${at + 1} / ${items.length}`),
+      ui.back
+        ? h('button', { type: 'button', class: 'plain', 'data-key': 'back-result', onclick: backToResult }, T('practice.backResult'))
+        : h('button', { type: 'button', class: 'plain', 'data-key': 'practice-home', onclick: goHome }, T('practice.home')))),
+    noticeView(),
+    h('div', { class: 'desk single' },
+      h('article', { class: 'paper' },
+        section === 'writing' ? practiceWriting(item) : h('section', { class: 'page' },
+          item.set ? h('p', { class: 'guide', lang: 'ko' }, `※ [${setItems[0].number}~${setItems.at(-1).number}] ${section === 'listening' ? '다음을 듣고 물음에 답하십시오.' : '다음을 읽고 물음에 답하십시오.'}`) : null,
+          item.set && lead.passage ? passageView(lead) : null,
+          itemView(item, { shared: false, focus: item.number, practice: true, inSet: Boolean(item.set) })),
+        h('nav', { class: 'step' },
+          h('button', { type: 'button', 'data-key': 'p-prev', disabled: at === 0, onclick: () => movePractice(-1) }, h('span', { class: 'long' }, T('practice.prev')), h('span', { class: 'short' }, T('room.prevShort'))),
+          h('span', { class: 'pos' }, numIn('practice.position', item.number)),
+          at + 1 < items.length
+            ? h('button', { type: 'button', 'data-key': 'p-next', onclick: () => movePractice(1) }, h('span', { class: 'long' }, T('practice.next')), h('span', { class: 'short' }, T('room.nextShort')))
+            : h('button', { type: 'button', 'data-key': 'p-again', onclick: () => askRestart('practice', practiceAgain, { here: true }) }, T('practice.restart'))))));
+}
+
+function practiceWriting(item) {
+  const open = ui.state.revealed[item.id];
+  const show = () => { update(reveal(ui.state, item)); focusAnswer(); };
+  return h('div', { class: 'practice-w' },
+    writingQuestion(item),
+    writingAnswer(item, { locked: open }),
+    open ? h('div', { class: 'feedback' },
+      item.number <= 52
+        ? item.blanks.map((blank, i) => h('div', i ? {} : ANSWER_SPOT, h('p', {}, h('span', { class: 'mark', lang: 'ko' }, blank.mark), ' ', h('span', { class: 'tag ink' }, T('writing.model')), ' ', h('span', { lang: 'ko' }, blank.model)), h('p', { class: 'fine', lang: 'ko' }, blank.accept)))
+        : [h('h3', ANSWER_SPOT, T('writing.model')), h('p', { class: 'essay', lang: 'ko' }, item.model),
+          h('h3', {}, T('writing.rubric')), h('ul', { class: 'rubric' }, item.rubric.map(area => h('li', {}, h('b', {}, T(`self.area.${area.area}`)), h('span', { lang: 'ko' }, area.levels[0]))))],
+      h('h3', {}, T('result.explain')), h('p', { lang: ui.lang }, explanationOf(item)))
+      : h('div', { class: 'row-do' },
+        h('button', { type: 'button', class: 'go', 'data-key': `w-done-${item.number}`, onclick: show }, T('writing.done')),
+        h('button', { type: 'button', class: 'plain', 'data-key': `w-peek-${item.number}`, onclick: show }, T('writing.peek'))));
+}
+
+// ── 시작 ──
+render();

@@ -1,0 +1,2255 @@
+{
+  "schema": "topik-mock-part-1",
+  "part": "ti-l1",
+  "author": "claude-opus-5-5 · Claude Code 하위 작성자 · 2026-12-04",
+  "items": [
+    {
+      "id": "ti-m01-l01",
+      "rev": 2,
+      "family": "ti-m01-l01",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 1,
+      "points": 4,
+      "officialType": "TI-L-01",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "집 열쇠가 있어요?"
+        }
+      ],
+      "question": "듣고 물음에 맞는 대답을 고르십시오.",
+      "choices": [
+        "네, 열쇠예요.",
+        "네, 열쇠가 있어요.",
+        "아니요, 열쇠가 아니에요.",
+        "아니요, 열쇠가 있어요."
+      ],
+      "answer": 1,
+      "traps": [
+        "form",
+        null,
+        "form",
+        "negation"
+      ],
+      "explanation": {
+        "ko": "「집 열쇠가 있어요?」는 열쇠를 가지고 있는지 묻는 말이에요. 그래서 「있어요」로 대답한 「네, 열쇠가 있어요」가 맞아요. ①은 「네」로 시작하지만 「열쇠예요」는 「이게 뭐예요?」 같은 물음에 하는 대답이라서 틀려요.",
+        "en": "「집 열쇠가 있어요?」(Do you have the house key?) asks whether you have the key. So the right answer uses 「있어요」(I have it): 「네, 열쇠가 있어요」(Yes, I have the key). Choice ① starts with 「네」(yes), but 「열쇠예요」(it's a key) is how you answer 「이게 뭐예요?」(What is this?), not a question about having something.",
+        "mn": "「집 열쇠가 있어요?」(Гэрийн түлхүүр байгаа юу?) гэдэг нь түлхүүр байгаа эсэхийг асуусан асуулт юм. Тиймээс 「있어요」(байгаа) гэж хариулсан 「네, 열쇠가 있어요」(тийм, түлхүүр байгаа) гэсэн хариулт зөв. ① нь 「네」(тийм) гэж эхэлсэн боловч 「열쇠예요」(энэ бол түлхүүр) гэдэг нь 「이게 뭐예요?」(Энэ юу вэ?) гэх мэт асуултад өгдөг хариулт тул буруу."
+      },
+      "choiceNotes": [
+        "「열쇠예요」는 「이게 뭐예요?」 같은 물음에 하는 대답이라서 열쇠가 있는지 묻는 말에 맞지 않아요.",
+        "「네」 뒤에 「열쇠가 있어요」가 와서 물음에 맞는 대답이에요.",
+        "「열쇠가 아니에요」도 무엇인지 묻는 물음에 하는 대답이라서 맞지 않아요.",
+        "「아니요」라고 하고 「열쇠가 있어요」라고 해서 앞뒤가 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「열쇠예요」(it's a key) answers a question like 「이게 뭐예요?」(What is this?), not whether you have the key.",
+          "「네」(yes) is followed by 「열쇠가 있어요」(I have the key), so it matches the question.",
+          "「열쇠가 아니에요」(it isn't a key) also answers a question about what something is, so it doesn't fit.",
+          "It says 「아니요」(no) but then 「열쇠가 있어요」(I have the key), so the two parts contradict each other."
+        ],
+        "mn": [
+          "「열쇠예요」(энэ бол түлхүүр) гэдэг нь 「이게 뭐예요?」(Энэ юу вэ?) гэх мэт асуултад өгдөг хариулт тул түлхүүр байгаа эсэхийг асуусан асуултад тохирохгүй.",
+          "「네」(тийм) гэсний дараа 「열쇠가 있어요」(түлхүүр байгаа) гэж хэлсэн тул асуултад тохирсон хариулт юм.",
+          "「열쇠가 아니에요」(энэ түлхүүр биш) гэдэг нь мөн юу болохыг асуусан асуултад өгдөг хариулт тул тохирохгүй.",
+          "「아니요」(үгүй) гэчхээд 「열쇠가 있어요」(түлхүүр байгаа) гэсэн тул хоорондоо зөрчилдөж байна."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l01.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 2.4,
+        "scriptHash": "154ee221ebb58d73",
+        "sha256": "90821d8fe40e841a99e193d0490191911c2671c4409bc5d35e7f7c25596dfade"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 꼴·급·해설 모두 TI-L-01 1~2번형에 맞는다. 다만 받은 JSON에 traps·choiceNotesI18n·audio 칸이 보이지 않는다. 묶음 파일에 실제로 들어 있는지는 문항검사 도구로 확인 필요하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b593a81aa33cce47",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 1번 네/아니요 호응 유형에 정확히 맞고 오답 구성과 세 언어 해설 모두 깔끔하여 그대로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b593a81aa33cce47",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「집 열쇠가 있어요?」에 맞는 대답을 고르는 정형 1번 문항이다. 정답이 하나뿐이고 오답 설계, 난도, 세 언어 해설이 모두 바르다. 보기 짜임은 공식 1번형의 정형이지만 낱말은 새로워 통과로 판정한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f001af28f1775c9e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 1번(네/아니요 대답형)의 꼴·난도·오답 구성·3개 국어 해설이 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f001af28f1775c9e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l02",
+      "rev": 4,
+      "family": "ti-m01-l02",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 2,
+      "points": 4,
+      "officialType": "TI-L-01",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "이분이 민수 씨 형이에요?"
+        }
+      ],
+      "question": "듣고 물음에 맞는 대답을 고르십시오.",
+      "choices": [
+        "네, 형이 없어요.",
+        "네, 형이 많아요.",
+        "아니요, 형이 좋아요.",
+        "아니요, 형이 아니에요."
+      ],
+      "answer": 3,
+      "traps": [
+        "form",
+        "form",
+        "form",
+        null
+      ],
+      "explanation": {
+        "ko": "「이분이 민수 씨 형이에요?」는 이 사람이 민수 씨의 형인지 묻는 말이에요. 그래서 「아니에요」로 대답한 「아니요, 형이 아니에요」가 맞아요. ①의 「형이 없어요」는 「형이 있어요?」 같은 물음에 하는 대답이라서 틀려요.",
+        "en": "「이분이 민수 씨 형이에요?」(Is this your older brother, Minsu?) asks Minsu whether this person is his older brother. So the right answer uses 「아니에요」(he isn't): 「아니요, 형이 아니에요」(No, he isn't my older brother). In choice ①, 「형이 없어요」(I don't have an older brother) is how you answer 「형이 있어요?」(Do you have an older brother?), so it is wrong.",
+        "mn": "「이분이 민수 씨 형이에요?」(Минсү, энэ хүн таны ах уу?) гэдэг нь энэ хүн Минсүгийн ах мөн эсэхийг асуусан асуулт юм. Тиймээс 「아니에요」(биш) гэж хариулсан 「아니요, 형이 아니에요」(үгүй, миний ах биш) гэсэн хариулт зөв. ①-т байгаа 「형이 없어요」(надад ах байхгүй) гэдэг нь 「형이 있어요?」(Та ахтай юу?) гэх мэт асуултад өгдөг хариулт тул буруу."
+      },
+      "choiceNotes": [
+        "「형이 없어요」는 「형이 있어요?」 같은 물음에 하는 대답이라서 맞지 않아요.",
+        "「형이 많아요」는 형이 몇 명인지 물을 때 하는 대답이라서 맞지 않아요.",
+        "「형이 좋아요」는 형을 좋아한다는 말이라서 이 사람이 형인지 묻는 말에 맞지 않아요.",
+        "「아니요」 뒤에 「형이 아니에요」가 와서 물음에 맞는 대답이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「형이 없어요」(I don't have an older brother) answers a question like 「형이 있어요?」(Do you have an older brother?), so it doesn't fit.",
+          "「형이 많아요」(I have many older brothers) answers a question about how many brothers you have, so it doesn't fit.",
+          "「형이 좋아요」(I like my older brother) is about liking him, so it doesn't answer whether this person is your brother.",
+          "「아니요」(no) is followed by 「형이 아니에요」(he isn't my older brother), so it matches the question."
+        ],
+        "mn": [
+          "「형이 없어요」(надад ах байхгүй) гэдэг нь 「형이 있어요?」(Та ахтай юу?) гэх мэт асуултад өгдөг хариулт тул тохирохгүй.",
+          "「형이 많아요」(би олон ахтай) гэдэг нь хэдэн ахтайг асуухад өгдөг хариулт тул тохирохгүй.",
+          "「형이 좋아요」(би ахдаа дуртай) гэдэг нь ахдаа дуртай гэсэн үг тул энэ хүн ах мөн эсэхийг асуусан асуултад тохирохгүй.",
+          "「아니요」(үгүй) гэсний дараа 「형이 아니에요」(миний ах биш) гэж хэлсэн тул асуултад тохирсон хариулт юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l02.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 2.4,
+        "scriptHash": "933c1e5bfa555c2c",
+        "sha256": "e8bab3627681e8d6c4c23ab30c3443bf1f1b7019e2be90f8e85616ad231bbc00"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「이분이 민수 씨 형이에요?」에 「아니요, 제 형이 아니에요」가 유일한 정답이다. 오답은 공식 1~2번형다운 네/아니요–용언 어긋남으로 고르게 짜였고, 해설 세 언어도 바르다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "e16a80317039ef62",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "명사 의문문에 대한 네/아니요 호응과 어휘 대조가 명확하며 세 언어 해설도 자연스러워 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "e16a80317039ef62",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하다. 자리 꼴, 1급 낱말, 세 언어 해설이 모두 맞는다. 오답이 네/아니요 짝 어긋남에 몰려 조금 단조롭지만 학습자에게 해가 없어 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3708dd166ef11ae7",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 2번(네/아니요 부정 대답형)으로 정답 유일성, 매력적인 오답, 3개 국어 해설이 모두 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3708dd166ef11ae7",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 유일하고 꼴·급·해설도 바르다. 다만 오답 ②③이 정답을 뒤집은 거울 오답이라 덧장 7절에 걸리고, 네/아니요 짝 맞추기만으로 풀린다. 용언이 갈리는 오답으로 바꾸면 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 3,
+          "hash": "4202fbe670731ab0",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 2번 자리의 네/아니요 호응 문항으로, 정답의 유일성과 매력적인 오답 구성, 세 언어 해설까지 모두 흠잡을 데 없이 깔끔합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 3,
+          "hash": "4202fbe670731ab0",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④는 유일하다. 1~2번형 꼴과 난도에 맞고 해설 세 언어도 일치해 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 4,
+          "hash": "9792451c22035604",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 2번(네/아니요 응답) 유형에 맞게 1급 어휘·문형·오답 구성·3개 국어 해설이 모두 깔끔하게 갖춰진 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 4,
+          "hash": "9792451c22035604",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l03",
+      "rev": 3,
+      "family": "ti-m01-l03",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 3,
+      "points": 3,
+      "officialType": "TI-L-01",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "무슨 요일에 수영장에 가요?"
+        }
+      ],
+      "question": "듣고 물음에 맞는 대답을 고르십시오.",
+      "choices": [
+        "수요일 저녁에 가요.",
+        "학교 옆 수영장에 가요.",
+        "일주일에 한 번 가요.",
+        "친구하고 같이 가요."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "detail",
+        "detail",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "「무슨 요일에」는 어느 요일인지 묻는 말이에요. 그래서 「수요일 저녁에 가요」처럼 요일을 말한 대답이 맞아요. ③ 「일주일에 한 번」은 무슨 요일인지가 아니라 몇 번 가는지를 말해요.",
+        "en": "「무슨 요일에」(on what day of the week) asks which day. So the answer that names a day, 「수요일 저녁에 가요」(I go on Wednesday evenings), is right. Choice ③ 「일주일에 한 번」(once a week) tells how often, not which day.",
+        "mn": "「무슨 요일에」(аль гарагт) гэдэг нь долоо хоногийн аль өдөр болохыг асуусан үг юм. Тиймээс 「수요일 저녁에 가요」(лхагва гарагт орой явдаг) гэх мэтээр өдрийг хэлсэн хариулт зөв. ③-т байгаа 「일주일에 한 번」(долоо хоногт нэг удаа) гэдэг нь аль өдөр болохыг биш, хэдэн удаа явдгийг хэлж байна."
+      },
+      "choiceNotes": [
+        "「수요일 저녁에」는 요일을 말해서 「무슨 요일에」에 맞는 대답이에요.",
+        "「학교 옆 수영장에」는 어디에 가는지를 말해서 요일을 묻는 말에 맞지 않아요.",
+        "「일주일에 한 번」은 몇 번 가는지를 말해서 요일을 묻는 말에 맞지 않아요.",
+        "「친구하고 같이」는 누구와 가는지를 말해서 요일을 묻는 말에 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「수요일 저녁에」(on Wednesday evenings) names a day, so it answers 「무슨 요일에」(on what day).",
+          "「학교 옆 수영장에」(to the pool next to the school) tells where, not which day.",
+          "「일주일에 한 번」(once a week) tells how often, not which day.",
+          "「친구하고 같이」(together with a friend) tells who with, not which day."
+        ],
+        "mn": [
+          "「수요일 저녁에」(лхагва гарагийн орой) гэж аль өдөр болохыг хэлсэн тул 「무슨 요일에」(аль гарагт) гэсэн асуултад тохирно.",
+          "「학교 옆 수영장에」(сургуулийн хажуугийн усан бассейн руу) гэдэг нь хаашаа явдгаа хэлж байгаа тул аль өдөр болохыг асуусан асуултад тохирохгүй.",
+          "「일주일에 한 번」(долоо хоногт нэг удаа) гэдэг нь хэдэн удаа явдгаа хэлж байгаа тул аль өдөр явдгийг асуусан асуултад тохирохгүй.",
+          "「친구하고 같이」(найзтайгаа хамт) гэдэг нь хэнтэй явдгаа хэлж байгаа тул аль өдөр явдгийг асуусан асуултад тохирохгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l03.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 2.9,
+        "scriptHash": "87b8848279240cbe",
+        "sha256": "aed0e5061c06b77ca4b6a48a706413674591bfaa2f5bfbb9740a74e0caba6f42"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "요일을 묻는 의문사 물음에 요일·장소·횟수·동행 대답을 맞세운 깔끔한 3번형 문항이다. 정답이 하나뿐이고 오답이 그럴듯하며, 세 언어 해설이 정확하다. 이번 검수 자료에는 traps·choiceNotesI18n·audio 칸이 보이지 않으니 원본에 있는지만 확인하면 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "84a4c84b621a2efb",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "요일 의문사 물음과 빈도·장소·동반자 오답의 대비가 뚜렷하고 번역 해설도 정확하여 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "84a4c84b621a2efb",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나뿐이고, 꼴·난도·오답 설계가 모두 알맞습니다. 몽골어 해설의 요일 표기(гаргийн→гарагийн, 대문자) 한 군데만 고치면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "d4dba85fddfae202",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 3번(의문사 대답형)에 알맞은 문항으로 오답 설계와 세 언어 해설 모두 흠잡을 데 없다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "d4dba85fddfae202",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "요일 물음에 요일로 답한 보기가 하나뿐이고, 오답은 다른 의문사에 맞는 대답으로 그럴듯하게 짜였어요. 낱말 수준과 세 언어 해설 모두 알맞아서 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 3,
+          "hash": "dde93968df11f1a8",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 3번 의문사 물음 문항으로, 요일·장소·빈도·동반자로 나눈 보기 설계와 세 언어 해설이 모두 정확해 그대로 쓸 수 있습니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 3,
+          "hash": "dde93968df11f1a8",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l04",
+      "rev": 2,
+      "family": "ti-m01-l04",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 4,
+      "points": 3,
+      "officialType": "TI-L-01",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "지난 주말에 누구하고 박물관에 갔어요?"
+        }
+      ],
+      "question": "듣고 물음에 맞는 대답을 고르십시오.",
+      "choices": [
+        "누나하고 같이 갔어요.",
+        "지하철을 타고 갔어요.",
+        "토요일 오후에 갔어요.",
+        "박물관에서 사진을 찍었어요."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "detail",
+        "detail",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "「누구하고」는 같이 간 사람을 묻는 말이에요. 그래서 사람을 말한 「누나하고 같이 갔어요」가 맞아요. ④ 「박물관에서 사진을 찍었어요」는 물음에 나온 「박물관」을 다시 말하지만 누구와 갔는지는 말하지 않아요.",
+        "en": "「누구하고」(with whom) asks about the person someone went with. So 「누나하고 같이 갔어요」(I went with my older sister), which names a person, is right. Choice ④ 「박물관에서 사진을 찍었어요」(I took pictures at the museum) repeats 「박물관」(museum) from the question, but it doesn't say who he went with.",
+        "mn": "「누구하고」(хэнтэй) гэдэг нь хамт явсан хүнийг асуусан үг юм. Тиймээс хүнийг хэлсэн 「누나하고 같이 갔어요」(эгчтэйгээ хамт явсан) гэсэн хариулт зөв. ④-т байгаа 「박물관에서 사진을 찍었어요」(музейд зураг авсан) гэдэг нь асуултад гарсан 「박물관」(музей) гэдэг үгийг дахин хэлсэн боловч хэнтэй явснаа хэлээгүй."
+      },
+      "choiceNotes": [
+        "「누나하고 같이」는 같이 간 사람을 말해서 「누구하고」에 맞는 대답이에요.",
+        "「지하철을 타고」는 무엇을 타고 갔는지를 말해서 사람을 묻는 말에 맞지 않아요.",
+        "「토요일 오후에」는 언제 갔는지를 말해서 사람을 묻는 말에 맞지 않아요.",
+        "「박물관에서 사진을 찍었어요」는 박물관에서 한 일을 말해서 사람을 묻는 말에 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「누나하고 같이」(with my older sister) names a person, so it answers 「누구하고」(with whom).",
+          "「지하철을 타고」(by subway) tells how he got there, not who with.",
+          "「토요일 오후에」(on Saturday afternoon) tells when, not who with.",
+          "「박물관에서 사진을 찍었어요」(I took pictures at the museum) tells what he did there, not who with."
+        ],
+        "mn": [
+          "「누나하고 같이」(эгчтэйгээ хамт) гэж хамт явсан хүнээ хэлсэн тул 「누구하고」(хэнтэй) гэсэн асуултад тохирно.",
+          "「지하철을 타고」(метронд сууж) гэдэг нь юугаар явснаа хэлж байгаа тул хэнтэй явсныг асуусан асуултад тохирохгүй.",
+          "「토요일 오후에」(бямба гарагийн үдээс хойш) гэдэг нь хэзээ явснаа хэлж байгаа тул хэнтэй явсныг асуусан асуултад тохирохгүй.",
+          "「박물관에서 사진을 찍었어요」(музейд зураг авсан) гэдэг нь музейд юу хийснээ хэлж байгаа тул хэнтэй явсныг асуусан асуултад тохирохгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l04.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 3.3,
+        "scriptHash": "ac138753392a5ce2",
+        "sha256": "bb1b33de452a091aab700d749877731b0f813e433c76ebf8e31970e8736075ff"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "의문사 「누구」에 맞는 대답을 고르는 1급 문항으로, 정답이 하나뿐이고 오답이 고르게 갈리며 해설 세 언어가 정확합니다. 받은 JSON에 traps·choiceNotesI18n·audio 칸이 보이지 않으니 묶음 파일에 있는지만 확인하면 됩니다(예상 traps: [null, \"detail\", \"detail\", \"detail\"] 또는 form).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98c81175a4cfb623",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "인물 의문사 물음에 대한 정답 유일성과 오답 매력도가 우수하고 세 언어 해설도 바르게 작성되어 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98c81175a4cfb623",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "의문사 「누구하고」에 맞는 대답을 고르는 깔끔한 1급 문항입니다. 정답은 ① 하나이고, 오답은 다른 의문사에 답하게 만들어져 그럴듯하며, 세 언어 해설도 바릅니다. 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f6a63438bb76e50d",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "의문사 「누구하고」에 대한 응답을 묻는 TOPIK I 4번 문항으로, 정답 유일성·오답 매력도·난도·다국어 해설 모두 기준에 부합해 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "f6a63438bb76e50d",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l05",
+      "rev": 3,
+      "family": "ti-m01-l05",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 5,
+      "points": 4,
+      "officialType": "TI-L-05",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "저 내일 고향에 가요. 한 달 뒤에 돌아와요."
+        }
+      ],
+      "question": "듣고 이어지는 말을 고르십시오.",
+      "choices": [
+        "네, 어서 오세요.",
+        "네, 잘 다녀왔어요.",
+        "네, 잘 다녀오세요.",
+        "네, 안녕히 계세요."
+      ],
+      "answer": 2,
+      "traps": [
+        "form",
+        "form",
+        null,
+        "form"
+      ],
+      "explanation": {
+        "ko": "여자는 내일 고향에 가고 「한 달 뒤에 돌아와요」라고 말해요. 길을 떠나는 사람에게는 「잘 다녀오세요」라고 인사해요. ②의 「잘 다녀왔어요」는 다녀온 사람이 돌아와서 하는 말이라서 맞지 않아요.",
+        "en": "The woman says she is going to her hometown tomorrow and 「한 달 뒤에 돌아와요」(I'll be back in a month). To someone who is about to set off, you say 「잘 다녀오세요」(have a good trip and come back safely). Choice ② 「잘 다녀왔어요」(I'm back) is what the traveler says after returning, so it doesn't fit.",
+        "mn": "Эмэгтэй нь маргааш нутаг руугаа явна гээд 「한 달 뒤에 돌아와요」(нэг сарын дараа буцаж ирнэ) гэж хэлж байна. Замд гарч байгаа хүнд 「잘 다녀오세요」(сайн яваад ирээрэй) гэж хэлдэг. ②-т байгаа 「잘 다녀왔어요」(сайн яваад ирлээ) гэдэг нь яваад буцаж ирсэн хүний хэлдэг үг тул тохирохгүй."
+      },
+      "choiceNotes": [
+        "「어서 오세요」는 손님이 왔을 때 하는 말이라서 떠나는 사람에게 맞지 않아요.",
+        "「잘 다녀왔어요」는 다녀온 사람이 돌아와서 하는 말이라서 맞지 않아요.",
+        "떠나는 사람에게 하는 인사 「잘 다녀오세요」라서 맞아요.",
+        "「안녕히 계세요」는 떠나는 사람이 남는 사람에게 하는 말인데, 떠나는 사람은 여자예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「어서 오세요」(welcome) is said when a guest arrives, not to someone who is leaving.",
+          "「잘 다녀왔어요」(I'm back) is said by the traveler after coming back, so it doesn't fit.",
+          "「잘 다녀오세요」(have a good trip) is the greeting for someone who is setting off, so it fits.",
+          "「안녕히 계세요」(goodbye, said to someone staying) is what the person leaving says, but here the woman is the one leaving."
+        ],
+        "mn": [
+          "「어서 오세요」(тавтай морил) гэдэг нь зочин ирэхэд хэлдэг үг тул явах гэж байгаа хүнд тохирохгүй.",
+          "「잘 다녀왔어요」(сайн яваад ирлээ) гэдэг нь яваад буцаж ирсэн хүний хэлдэг үг тул тохирохгүй.",
+          "「잘 다녀오세요」(сайн яваад ирээрэй) гэдэг нь явах гэж байгаа хүнд хэлдэг мэндчилгээ тул зөв.",
+          "「안녕히 계세요」(сайн сууж байгаарай) гэдэг нь явж байгаа хүн үлдэж байгаа хүнд хэлдэг үг юм. Харин энд эмэгтэй нь явах гэж байгаа юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l05.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 4.9,
+        "scriptHash": "7e7b03944a56beff",
+        "sha256": "b6de750ceab685e5400428401f8d2d574f5a7551010e99a8a8e18e3ad49cadaa"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "떠나는 사람에게 「잘 다녀오세요」로 답하는 인사 문항으로, 정답이 하나뿐이다. 오답·해설·난도가 모두 적절해 통과한다. 받은 JSON에 traps와 choiceNotesI18n 칸은 보이지 않으니 파일에 있는지 확인이 필요하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "8e2c500b4b642082",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "떠나는 사람에게 건네는 인사 표현을 묻는 TOPIK I 5번 문항으로, 정답 유일성·오답 구성·3개 국어 해설 모두 기준에 부합함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "8e2c500b4b642082",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "떠나는 사람에게 하는 인사 「잘 다녀오세요」를 고르는 깔끔한 TI-L-05 문항입니다. 정답이 하나뿐이고 오답도 헷갈리기 쉬운 인사말로 짜여 있어 그대로 써도 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "70e894e800010361",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "출타 알림에 알맞은 배웅 인사를 고르는 TOPIK I 5번 문항으로, 화자 방향을 바꾼 인사말 오답 설계와 세 언어 해설 모두 깔끔해 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "70e894e800010361",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l06",
+      "rev": 2,
+      "family": "ti-m01-l06",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 6,
+      "points": 3,
+      "officialType": "TI-L-05",
+      "targetGrade": 1,
+      "skillId": "ko.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "저기요, 휴지 좀 주세요."
+        }
+      ],
+      "question": "듣고 이어지는 말을 고르십시오.",
+      "choices": [
+        "네, 잘 먹겠습니다.",
+        "네, 고맙습니다.",
+        "네, 여기 있어요.",
+        "아니요, 괜찮아요."
+      ],
+      "answer": 2,
+      "traps": [
+        "form",
+        "form",
+        null,
+        "form"
+      ],
+      "explanation": {
+        "ko": "남자는 「휴지 좀 주세요」라고 부탁해요. 부탁한 물건을 건네줄 때는 「여기 있어요」라고 말해요. ②의 「고맙습니다」는 휴지를 받은 남자가 할 말이라서 맞지 않아요.",
+        "en": "The man asks, 「휴지 좀 주세요」(Could I have some tissues, please?). When you hand over what someone asked for, you say 「여기 있어요」(Here you are). Choice ② 「고맙습니다」(thank you) is what the man would say after getting the tissues, so it doesn't fit.",
+        "mn": "Эрэгтэй нь 「휴지 좀 주세요」(амны цаас өгөөч) гэж хүсэж байна. Хүний хүссэн юмыг өгөхдөө 「여기 있어요」(энэ байна, аваарай) гэж хэлдэг. ②-т байгаа 「고맙습니다」(баярлалаа) гэдэг нь амны цаас авсан эрэгтэйн хэлэх үг тул тохирохгүй."
+      },
+      "choiceNotes": [
+        "「잘 먹겠습니다」는 음식을 먹기 전에 하는 말이라서 맞지 않아요.",
+        "「고맙습니다」는 휴지를 받은 사람이 하는 말이라서 맞지 않아요.",
+        "부탁한 휴지를 주면서 하는 말 「여기 있어요」라서 맞아요.",
+        "「아니요, 괜찮아요」는 주는 것을 받지 않겠다고 할 때 하는 말이라서 부탁에 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「잘 먹겠습니다」(I'll enjoy the meal) is said before eating, so it doesn't fit.",
+          "「고맙습니다」(thank you) is what the person who gets the tissues says, so it doesn't fit.",
+          "「여기 있어요」(here you are) is what you say as you hand over the tissues, so it fits.",
+          "「아니요, 괜찮아요」(no, thanks) is said when you turn down an offer, so it doesn't fit a request."
+        ],
+        "mn": [
+          "「잘 먹겠습니다」(сайхан хооллоё) гэдэг нь хоол идэхийн өмнө хэлдэг үг тул тохирохгүй.",
+          "「고맙습니다」(баярлалаа) гэдэг нь амны цаас авсан хүний хэлдэг үг тул тохирохгүй.",
+          "「여기 있어요」(энэ байна, аваарай) гэдэг нь гуйсан амны цаасыг нь өгөхдөө хэлдэг үг тул зөв.",
+          "「아니요, 괜찮아요」(үгүй ээ, зүгээр) гэдэг нь өгсөн зүйлээс татгалзахдаа хэлдэг үг тул хүсэлтэд тохирохгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l06.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 2.6,
+        "scriptHash": "63b9111f770f79a0",
+        "sha256": "a110d3903700c611ed83008e6ac5736468f12a0794f6d13e7eebf2291ba96fa0"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "부탁 「휴지 좀 주세요」에 「네, 여기 있어요」로 답하는 단순하고 명확한 TI-L-05 문항입니다. 정답이 하나뿐이고, 오답은 역할 혼동과 상황 혼동으로 그럴듯하며, 해설 세 언어도 정확합니다. 입력에 traps와 choiceNotesI18n 칸이 보이지 않으니 묶음 파일에 들어 있는지만 확인하면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "cec6d53409f91bfa",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "물건 부탁에 이어지는 응답을 고르는 TOPIK I 6번 문항으로, 문항 완성도와 다국어 해설이 모두 깔끔함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "cec6d53409f91bfa",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "부탁 「휴지 좀 주세요」에 「네, 여기 있어요」가 유일한 정답이다. 오답·해설·급 모두 적절해 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "febff8c57fe7f3d3",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "물건 부탁에 이어지는 말을 고르는 TOPIK I 6번 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 기준을 충족해 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "febff8c57fe7f3d3",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l07",
+      "rev": 2,
+      "family": "ti-m01-l07",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 7,
+      "points": 3,
+      "officialType": "TI-L-07",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "이 빵은 언제 만들었어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "한 시간 전에 만들었어요. 아직 따뜻해요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 이 빵 두 개하고 케이크 하나 주세요."
+        }
+      ],
+      "question": "여기는 어디입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "식당",
+        "꽃집",
+        "약국",
+        "빵집"
+      ],
+      "answer": 3,
+      "traps": [
+        "detail",
+        "detail",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "여자가 빵을 「한 시간 전에 만들었어요」라고 하고, 남자는 「빵 두 개하고 케이크 하나」를 사요. 빵과 케이크를 만들어 파는 곳은 빵집이에요. ①의 식당에서도 음식을 만들지만 빵과 케이크를 사 가는 곳은 아니에요.",
+        "en": "The woman says the bread was made 「한 시간 전에」(an hour ago), and the man buys 「빵 두 개하고 케이크 하나」(two pieces of bread and one cake). A shop that makes and sells bread and cake is a 「빵집」(bakery). At choice ① 「식당」(restaurant) food is cooked too, but it isn't a place where you buy bread and cake to take home.",
+        "mn": "Эмэгтэй нь талхыг 「한 시간 전에 만들었어요」(нэг цагийн өмнө хийсэн) гэж хэлсэн. Эрэгтэй нь 「빵 두 개하고 케이크 하나」(хоёр талх, нэг бялуу) гэж хэлээд худалдаж авч байна. Талх, бялуу хийж зардаг газар бол талхны дэлгүүр юм. ①-т байгаа хоолны газарт ч бас хоол хийдэг боловч тэр нь талх, бялуу худалдаж аваад явдаг газар биш."
+      },
+      "choiceNotes": [
+        "「식당」도 음식을 만들지만 남자는 빵과 케이크를 사 가니까 맞지 않아요.",
+        "「꽃집」은 꽃을 파는 곳인데 대화에는 「빵」과 「케이크」만 나와요.",
+        "「약국」은 약을 사는 곳인데 남자는 「빵」과 「케이크」를 사요.",
+        "빵을 「한 시간 전에 만들었어요」라고 하고 빵과 「케이크」를 사니까 빵집이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "A 「식당」(restaurant) also makes food, but the man is buying bread and cake to take away.",
+          "A 「꽃집」(flower shop) sells flowers, but they only talk about 「빵」(bread) and 「케이크」(cake).",
+          "A 「약국」(pharmacy) sells medicine, but the man buys 「빵」(bread) and 「케이크」(cake).",
+          "The bread was made 「한 시간 전에」(an hour ago), and the man buys bread and 「케이크」(cake), so it's a bakery."
+        ],
+        "mn": [
+          "「식당」 буюу хоолны газарт ч бас хоол хийдэг боловч эрэгтэй нь талх, бялуу худалдаж аваад явж байгаа тул тохирохгүй.",
+          "「꽃집」(цэцгийн дэлгүүр) гэдэг нь цэцэг зардаг газар юм. Харин ярианд зөвхөн 「빵」(талх), 「케이크」(бялуу) гэсэн үг гарч байна.",
+          "「약국」(эмийн сан) гэдэг нь эм авдаг газар юм. Харин эрэгтэй нь 「빵」(талх) болон 「케이크」(бялуу) худалдаж авч байна.",
+          "Эмэгтэй нь талхыг 「한 시간 전에 만들었어요」(нэг цагийн өмнө хийсэн) гэж хэлсэн бөгөөд эрэгтэй нь талх, 「케이크」(бялуу) худалдаж авч байгаа тул энэ бол талхны дэлгүүр юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l07.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 9.1,
+        "scriptHash": "ab2c5980251491bc",
+        "sha256": "742623b4bdf90c9d0b98daf0c29dc7bbd1027c86f5f42023329deff8a93590e9"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답은 빵집 하나로 분명하다. 1급 장소 문항으로 꼴·난도·해설 모두 알맞다. 다만 받은 JSON에 덧장이 요구하는 traps·choiceNotesI18n 칸이 보이지 않는다. 묶음 파일에 실제로 있는지 확인이 필요하다(traps 예: [\"detail\",\"detail\",\"detail\",null]).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5434df165edc1ab9",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빵과 케이크 구매 단서로 빵집을 추론하는 TOPIK I 7번 문항으로, 1급 난도와 유형 기준에 잘 맞음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5434df165edc1ab9",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빵집 장면의 단서(갓 만든 빵, 빵과 케이크 구매)가 분명하고 정답이 하나뿐입니다. 1급 낱말과 대본 길이, 세 언어 해설 모두 기준에 맞아 그대로 써도 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "dbc02c9f10678b3e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "1급 장소 찾기(TI-L-07) 형식과 난도에 잘 맞고, 대본·보기·3개 국어 해설 모두 정확하고 자연스러운 문항임.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "dbc02c9f10678b3e",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l08",
+      "rev": 3,
+      "family": "ti-m01-l08",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 8,
+      "points": 3,
+      "officialType": "TI-L-07",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "이 편지를 친구한테 보내고 싶어요."
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 여기에 친구 주소를 쓰세요."
+        },
+        {
+          "speaker": "여자",
+          "text": "다 썼어요. 우표도 두 장 주세요."
+        }
+      ],
+      "question": "여기는 어디입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "은행",
+        "서점",
+        "도서관",
+        "우체국"
+      ],
+      "answer": 3,
+      "traps": [
+        "detail",
+        "detail",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "여자는 「편지」를 친구에게 「보내고 싶어요」라고 하고, 주소를 쓴 뒤 「우표」도 사요. 편지를 보내고 우표를 사는 곳은 우체국이에요. ①의 은행에서도 종이에 글을 쓰지만 편지를 보내거나 우표를 사지는 않아요.",
+        "en": "The woman wants to send a 「편지」(letter) to a friend, writes the address, and buys 「우표」(stamps). The place where you send letters and buy stamps is the 「우체국」(post office). At choice ① 「은행」(bank) you may also write on a form, but you don't send letters or buy stamps there.",
+        "mn": "Эмэгтэй нь найздаа 「편지」 буюу захидал 「보내고 싶어요」(явуулмаар байна) гэж хэлээд хаяг бичсэний дараа 「우표」 буюу марк ч бас худалдаж авч байна. Захидал явуулж, марк авдаг газар бол шуудан юм. ①-т байгаа банкинд ч бас цаасан дээр юм бичдэг боловч тэндээс захидал явуулдаггүй бөгөөд марк худалдаж авдаггүй."
+      },
+      "choiceNotes": [
+        "「은행」에서도 종이에 글을 쓰지만 편지를 보내거나 「우표」를 사지 않아요.",
+        "「서점」은 책을 사는 곳인데 여자는 「편지」를 보내려고 해요.",
+        "「도서관」은 책을 읽는 곳인데 여자는 「우표」를 사요.",
+        "「편지」를 「보내고 싶어요」라고 하고 「우표」를 사니까 우체국이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "At a 「은행」(bank) you may write on a form, but you don't send letters or buy 「우표」(stamps).",
+          "A 「서점」(bookstore) sells books, but the woman wants to send a 「편지」(letter).",
+          "A 「도서관」(library) is for reading books, but the woman buys 「우표」(stamps).",
+          "She wants to send a 「편지」(letter) and buys 「우표」(stamps), so it's a post office."
+        ],
+        "mn": [
+          "「은행」 буюу банкинд ч бас цаасан дээр юм бичдэг боловч тэндээс захидал явуулдаггүй бөгөөд 「우표」 буюу марк худалдаж авдаггүй.",
+          "「서점」(номын дэлгүүр) гэдэг нь ном авдаг газар юм. Харин эмэгтэй нь 「편지」(захидал) явуулах гэж байна.",
+          "「도서관」(номын сан) гэдэг нь ном уншдаг газар юм. Харин эмэгтэй нь 「우표」(марк) худалдаж авч байна.",
+          "Эмэгтэй нь 「편지」(захидал) 「보내고 싶어요」(явуулмаар байна) гэж хэлээд 「우표」(марк) худалдаж авч байгаа тул энэ бол шуудан юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l08.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.1,
+        "scriptHash": "abba20ee4bfca6ed",
+        "sha256": "4ae85f5599a24cb58e121079d4568e7949d77859c223404a1c2a6cb0d8522dff"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "우표·편지·주소 단서로 우체국을 고르는 전형적인 1급 장소 문항입니다. 정답이 유일하고 해설 세 언어가 일치합니다. 덧장의 traps·choiceNotesI18n 칸은 받은 JSON에 보이지 않으니 묶음 파일에 들어 있는지만 확인하면 됩니다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "f79b669f1c6ae046",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "편지 발송과 우표 구매 단서로 우체국을 찾는 TOPIK I 8번 문항으로, 유형 원칙과 해설 모두 충실함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "f79b669f1c6ae046",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "우체국 단서(편지·주소·우표)가 분명하고 오답 셋이 고르다. 언어 수준·대본 길이·해설이 모두 기준에 맞아 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ce7f863b41779c8b",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "편지 발송과 우표 구매 단서로 우체국을 고르는 깔끔한 1급 문항이며, 세 언어 해설의 일치도와 자연스러움도 좋음.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ce7f863b41779c8b",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l09",
+      "rev": 3,
+      "family": "ti-m01-l09",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 9,
+      "points": 3,
+      "officialType": "TI-L-07",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "머리가 너무 길어요. 조금 잘라 주세요."
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 이 의자에 앉으세요. 이만큼 자를까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "아니요, 더 짧게 해 주세요."
+        }
+      ],
+      "question": "여기는 어디입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "병원",
+        "옷 가게",
+        "미용실",
+        "식당"
+      ],
+      "answer": 2,
+      "traps": [
+        "detail",
+        "detail",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "남자가 「머리가 너무 길어요」라고 하고 「조금 잘라 주세요」, 「더 짧게 해 주세요」라고 부탁해요. 머리를 자르는 곳은 미용실이에요. ②의 옷 가게에서도 「길어요」, 「짧게」 같은 말을 하지만 여기서는 옷이 아니라 머리를 잘라요.",
+        "en": "The man says 「머리가 너무 길어요」(my hair is too long) and asks the woman to 「조금 잘라 주세요」(cut it a little) and then 「더 짧게 해 주세요」(make it shorter). A place where hair is cut is a 「미용실」(hair salon). At choice ② 「옷 가게」(clothing store) people might also say 「길어요」(it's long) or 「짧게」(shorter), but here it's hair being cut, not clothes.",
+        "mn": "Эрэгтэй нь 「머리가 너무 길어요」(үс минь хэтэрхий урт байна) гээд 「조금 잘라 주세요」(жаахан тайраад өгөөч), 「더 짧게 해 주세요」(илүү богино болгоод өгөөч) гэж хүсэж байна. Үс тайрдаг газар бол үсчний газар юм. ②-т байгаа хувцасны дэлгүүрт ч бас 「길어요」(урт байна), 「짧게」(богино) гэх мэт үг хэлдэг боловч энд хувцасны тухай биш, үс тайруулах тухай ярьж байна."
+      },
+      "choiceNotes": [
+        "「병원」에서도 의자에 앉지만 남자는 「머리」를 잘라 달라고 해요.",
+        "「옷 가게」에서도 「짧게」라고 할 수 있지만 여기서는 옷이 아니라 「머리」를 잘라요.",
+        "「머리가 너무 길어요」라고 하고 「잘라 주세요」라고 부탁하니까 미용실이에요.",
+        "「식당」에서도 의자에 앉지만 음식 이야기는 없고 「머리」를 잘라요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "You sit on a chair at a 「병원」(hospital) too, but the man asks to have his 「머리」(hair) cut.",
+          "At a 「옷 가게」(clothing store) you might say 「짧게」(shorter), but here it's 「머리」(hair) being cut, not clothes.",
+          "He says 「머리가 너무 길어요」(my hair is too long) and asks 「잘라 주세요」(please cut it), so it's a hair salon.",
+          "You sit on a chair at a 「식당」(restaurant) too, but there's no talk of food; his 「머리」(hair) is being cut."
+        ],
+        "mn": [
+          "「병원」 буюу эмнэлэгт ч бас сандал дээр суудаг боловч эрэгтэй нь 「머리」 буюу үсээ тайруулахыг хүсэж байна.",
+          "「옷 가게」(хувцасны дэлгүүр) буюу хувцас зардаг дэлгүүрт ч бас 「짧게」(богино) гэж хэлж болох боловч энд хувцасны тухай биш, 「머리」 буюу үс тайруулах тухай ярьж байна.",
+          "Эрэгтэй нь 「머리가 너무 길어요」(үс минь хэтэрхий урт байна) гээд 「잘라 주세요」(тайраад өгөөч) гэж хүсэж байгаа тул энэ бол үсчний газар юм.",
+          "「식당」 буюу хоолны газарт ч бас сандал дээр суудаг боловч энд хоолны тухай яриагүй, харин 「머리」 буюу үс тайруулах тухай ярьж байна."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l09.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.1,
+        "scriptHash": "7dac5be9b65688ca",
+        "sha256": "dff18e35f4f715c5c27fd9933b5add755aa8f1107b87f7034fda4f238a85671e"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "단서가 분명하고 정답이 하나뿐인 1급 장소 문항입니다. 오답은 그럴듯하고 해설 세 언어도 바릅니다. traps와 choiceNotesI18n 칸이 파일에 있는지만 확인하면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "3a8e88160a6179e7",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 장소 추론(TI-L-07) 1급 문항으로 단서 배치, 오답 매력도, 세 언어 해설 모두 기준에 부합함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "3a8e88160a6179e7",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "머리를 자르는 대화로 미용실을 고르는 1급 장소 문항입니다. 정답이 하나뿐이고 오답도 적당히 그럴듯하며, 세 언어 해설도 바르므로 그대로 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "889cba237862d138",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "미용실 장면을 자연스러운 3턴 대화로 구현했고 오답('옷 가게') 설계와 한·영·몽 해설 모두 완성도가 높아 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "889cba237862d138",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l10",
+      "rev": 5,
+      "family": "ti-m01-l10",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 10,
+      "points": 4,
+      "officialType": "TI-L-07",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "경주까지 표 두 장 주세요."
+        },
+        {
+          "speaker": "남자",
+          "text": "세 시 기차는 자리가 없어요. 네 시 기차는 괜찮아요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 네 시 기차로 주세요."
+        }
+      ],
+      "question": "여기는 어디입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "공항",
+        "극장",
+        "정류장",
+        "역"
+      ],
+      "answer": 3,
+      "traps": [
+        "detail",
+        "detail",
+        "detail",
+        null
+      ],
+      "explanation": {
+        "ko": "여자가 「경주까지 표 두 장」을 사고, 남자는 「세 시 기차」와 「네 시 기차」의 자리를 말해요. 기차표를 사는 곳은 역이에요. ②의 극장에서도 표와 자리를 말하지만 「기차」를 타지는 않아요.",
+        "en": "The woman buys 「경주까지 표 두 장」(two tickets to Gyeongju), and the man talks about seats on the 「세 시 기차」(three o'clock train) and the 「네 시 기차」(four o'clock train). The place where you buy train tickets is the 「역」(station). At choice ② 「극장」(theater) people also talk about tickets and seats, but nobody takes a 「기차」(train) there.",
+        "mn": "Эмэгтэй нь 「경주까지 표 두 장」(Кёнжү хүртэлх хоёр тасалбар) гэж хэлээд тасалбар авч байна. Эрэгтэй нь 「세 시 기차」(гурван цагийн галт тэрэг) болон 「네 시 기차」(дөрвөн цагийн галт тэрэг) гэсэн хоёр галт тэрэгний суудлын тухай хэлж байна. Галт тэрэгний тасалбар авдаг газар бол галт тэрэгний буудал юм. ②-т байгаа театрт ч бас тасалбар, суудлын тухай ярьдаг боловч тэнд 「기차」 буюу галт тэргэнд суудаггүй."
+      },
+      "choiceNotes": [
+        "「공항」에서도 표를 사지만 비행기가 아니라 「기차」 이야기를 해요.",
+        "「극장」에서도 표와 자리를 말하지만 「기차」를 타지는 않아요.",
+        "「정류장」은 버스를 타는 곳인데 여자는 「기차」 표를 사요.",
+        "「세 시 기차」, 「네 시 기차」 이야기를 하며 기차표를 사니까 역이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "You buy tickets at an 「공항」(airport) too, but they are talking about a 「기차」(train), not a plane.",
+          "At a 「극장」(theater) people talk about tickets and seats too, but you don't take a 「기차」(train) there.",
+          "A 「정류장」(bus stop) is where you catch a bus, but the woman buys 「기차」(train) tickets.",
+          "They talk about the 「세 시 기차」 (three o'clock train) and the 「네 시 기차」 (four o'clock train) while she buys train tickets, so it is a station."
+        ],
+        "mn": [
+          "「공항」 буюу нисэх онгоцны буудалд ч бас тасалбар авдаг боловч энд онгоцны тухай биш, 「기차」 буюу галт тэрэгний тухай ярьж байна.",
+          "「극장」 буюу театрт ч бас тасалбар, суудлын тухай ярьдаг боловч тэнд 「기차」 буюу галт тэргэнд суудаггүй.",
+          "「정류장」(автобусны буудал) гэдэг нь автобусанд суудаг газар юм. Харин эмэгтэй 「기차」 буюу галт тэрэгний тасалбар авч байна.",
+          "「세 시 기차」 (гурван цагийн галт тэрэг), 「네 시 기차」 (дөрвөн цагийн галт тэрэг) гэж ярилцаад галт тэрэгний тасалбар авч байгаа тул энэ бол галт тэрэгний буудал юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l10.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.3,
+        "scriptHash": "63308ad252101c35",
+        "sha256": "632b7b8c86f1c1c73523765f266821ecb0be26b104ce657c7f1bd609b3ad37bf"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "기차표 매표 대화로 「역」을 고르는 문항입니다. 정답이 하나뿐이고, 오답도 그럴듯하며, 1급 낱말·길이·해설 세 언어 모두 기준에 맞습니다. 다만 받은 JSON에는 traps(예: [\"detail\",\"detail\",\"detail\",null])와 choiceNotesI18n 칸이 보이지 않습니다. 묶음 파일에 들어 있는지는 확인이 필요합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "adb86e3e03214ff0",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체와 한국어·영어 해설은 좋으나, 몽골어 해설에서 '기차를 타다'를 'галт тэрэг унах'로 잘못 옮긴 연어 오류가 있어 수정이 필요함. / 역번역 불일치: 영어 해설은 일치하나, 몽골어 해설 마지막 문장에서 한국어 '타다'를 대중교통 탑승('суух')이 아닌 'унах'로 직역해 원문 의미와 어긋남.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "adb86e3e03214ff0",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved the item independently and got ④ 역. The ticket counter, 「세 시 기차」 and 「네 시 기차」 point only to a station. 공항, 극장 and 정류장 are each ruled out by 「기차」. The answer is unique, the distractors are plausible, and the item fits the type, level 1 and the detail skill. The script is well under the 90-character limit and contains no symbols. The Korean and English explanations are accurate. Reviewer B is right about the Mongolian explanation. It renders 기차를 타다 as 「기차」 унадаггүй. The usual way to say you board a train or other public transport is суух. унах is mainly for horses and bicycles, and it can also be read as \"to fall\", so a learner might misread the sentence. That should be fixed before the item reaches students. Reviewer A's point that traps and choiceNotesI18n are missing does not apply: the supplement says those fields were deliberately removed from the review material.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "adb86e3e03214ff0",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "기차표 구매 대화에서 역을 고르는 문항으로, 정답이 하나뿐이고 오답도 그럴듯합니다. 급·난도·해설 모두 기준에 맞아 그대로 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 5,
+          "hash": "0f775f525e376bb4",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "기차표 구매 단서로 「역」을 고르는 TI-L-07 문항으로, 오답 구성·대본 표기·3개 국어 해설 모두 기준에 맞아 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 5,
+          "hash": "0f775f525e376bb4",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l11",
+      "rev": 3,
+      "family": "ti-m01-l11",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 11,
+      "points": 3,
+      "officialType": "TI-L-11",
+      "targetGrade": 1,
+      "skillId": "ko.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "사라 씨는 시간이 있을 때 뭐 해요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "저는 영화를 봐요. 민수 씨는요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 집에서 요리를 해요. 요리가 재미있어요."
+        }
+      ],
+      "question": "무엇에 대해 말하고 있습니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "영화",
+        "음식",
+        "취미",
+        "시간"
+      ],
+      "answer": 2,
+      "traps": [
+        "main",
+        "main",
+        null,
+        "main"
+      ],
+      "explanation": {
+        "ko": "남자가 「시간이 있을 때 뭐 해요?」라고 묻고, 여자는 「영화를 봐요」, 남자는 「요리를 해요」라고 대답해요. 시간이 있을 때 즐겨 하는 일을 이야기하니까 취미예요. ①의 영화는 여자의 말에만, ②의 음식은 남자의 말에만 맞아요.",
+        "en": "The man asks 「시간이 있을 때 뭐 해요?」(What do you do when you have free time?). The woman says 「영화를 봐요」(I watch movies), and the man says 「요리를 해요」(I cook). They are talking about what they enjoy doing in their free time, so the topic is 「취미」(hobbies). Choice ① 「영화」(movies) fits only the woman's answer, and ② 「음식」(food) fits only the man's.",
+        "mn": "Эрэгтэй нь 「시간이 있을 때 뭐 해요?」(Завтай үедээ юу хийдэг вэ?) гэж асуухад эмэгтэй нь 「영화를 봐요」(кино үздэг) гэж хариулж, харин эрэгтэй нь 「요리를 해요」(хоол хийдэг) гэж хэлж байна. Завтай үедээ хийх дуртай зүйлийнхээ тухай ярьж байгаа тул сэдэв нь хобби юм. ①-т байгаа кино нь зөвхөн эмэгтэйн үгтэй, ②-т байгаа хоол нь зөвхөн эрэгтэйн үгтэй таарна."
+      },
+      "choiceNotes": [
+        "「영화」는 여자의 「영화를 봐요」에만 맞고 남자의 요리 이야기와는 맞지 않아요.",
+        "「음식」은 남자의 「요리를 해요」에만 맞고 여자의 영화 이야기와는 맞지 않아요.",
+        "「시간이 있을 때 뭐 해요?」에 두 사람이 즐겨 하는 일을 말하니까 취미예요.",
+        "「시간이 있을 때」는 물음에 나온 말일 뿐이고 시간에 대한 이야기는 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「영화」(movies) fits only the woman's 「영화를 봐요」(I watch movies), not the man's cooking.",
+          "「음식」(food) fits only the man's 「요리를 해요」(I cook), not the woman's movies.",
+          "Both answer 「시간이 있을 때 뭐 해요?」(What do you do in your free time?) with something they enjoy, so the topic is hobbies.",
+          "「시간이 있을 때」(when you have time) is just part of the question; they don't talk about time itself."
+        ],
+        "mn": [
+          "「영화」(кино) гэдэг нь зөвхөн эмэгтэйн 「영화를 봐요」(кино үздэг) гэсэн үгтэй таарах бөгөөд эрэгтэйн хоол хийдэг тухай ярьсантай таарахгүй.",
+          "「음식」(хоол) гэдэг нь зөвхөн эрэгтэйн 「요리를 해요」(хоол хийдэг) гэсэн үгтэй таарах бөгөөд эмэгтэйн киноны тухай ярьсантай таарахгүй.",
+          "「시간이 있을 때 뭐 해요?」(Завтай үедээ юу хийдэг вэ?) гэсэн асуултад хоёулаа хийх дуртай зүйлээ хэлж байгаа тул сэдэв нь хобби юм.",
+          "「시간이 있을 때」(завтай үедээ) гэдэг нь зөвхөн асуултад гарсан үг бөгөөд цаг хугацааны тухай яриа байхгүй."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l11.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 9.7,
+        "scriptHash": "26ee51e6bb7388d6",
+        "sha256": "b28d1ef53956d2b2e60c0b2915fcd9bf09d4cdab5e2d5e551025651bc41d977e"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "영화(여자)와 요리(남자)를 묶어 「취미」를 고르게 하는 전형적인 TI-L-11 화제 문항이다. 정답이 유일하고, 오답은 부분 단서로 매력이 있으며, 해설 세 언어도 정확하다. 입력에 traps·choiceNotesI18n 칸이 보이지 않으니 원본 파일에 있는지만 확인하면 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "dec22d55d5f6419a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 화제 파악(TI-L-11) 1급 문항으로 부분 정보를 활용한 오답 설계와 세 언어 해설이 모두 깔끔함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "dec22d55d5f6419a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "취미 화제를 묻는 1급 듣기 문항입니다. 정답이 하나뿐이고, 오답은 대화의 부분만 잡은 그럴듯한 보기입니다. 대본·해설 세 언어 모두 바르므로 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ef3ffb6e69d272b2",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "여가 활동을 묻고 답하는 대화에서 중심 화제 「취미」를 고르는 TI-L-11 문항으로, 모든 검수 기준을 충족하여 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 3,
+          "hash": "ef3ffb6e69d272b2",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l12",
+      "rev": 2,
+      "family": "ti-m01-l12",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 12,
+      "points": 3,
+      "officialType": "TI-L-11",
+      "targetGrade": 1,
+      "skillId": "ko.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "지영 씨는 몇 월에 태어났어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "사월에 태어났어요. 바트 씨는요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "저도 사월이에요. 사월 이십 일이에요."
+        }
+      ],
+      "question": "무엇에 대해 말하고 있습니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "나이",
+        "이름",
+        "생일",
+        "약속"
+      ],
+      "answer": 2,
+      "traps": [
+        "main",
+        "main",
+        null,
+        "main"
+      ],
+      "explanation": {
+        "ko": "남자가 「몇 월에 태어났어요?」라고 묻고, 두 사람이 「사월」, 「사월 이십 일」처럼 태어난 날을 말해요. 태어난 날은 생일이에요. ①의 나이는 몇 살인지 말할 때의 화제인데 대화에 몇 살인지는 나오지 않아요.",
+        "en": "The man asks 「몇 월에 태어났어요?」(What month were you born in?), and they give dates like 「사월」(April) and 「사월 이십 일」(April 20th). The day you were born is your 「생일」(birthday). Choice ① 「나이」(age) would be about how old they are, and no one says their age.",
+        "mn": "Эрэгтэй нь 「몇 월에 태어났어요?」(Хэдэн сард төрсөн бэ?) гэж асуухад тэр хоёр 「사월」(дөрөвдүгээр сар), 「사월 이십 일」(дөрөвдүгээр сарын хорин) гэх мэтээр төрсөн өдрөө хэлж байна. Тиймээс сэдэв нь төрсөн өдөр юм. ①-т байгаа нас бол хэдэн настай болохоо хэлэх үеийн сэдэв юм. Харин ярианд хэдэн настай болох тухай үг гараагүй."
+      },
+      "choiceNotes": [
+        "「나이」는 몇 살인지에 대한 화제인데 두 사람은 태어난 달과 날만 말해요.",
+        "「지영 씨」, 「바트 씨」처럼 이름을 부르지만 이름에 대해 이야기하지는 않아요.",
+        "「몇 월에 태어났어요?」라고 묻고 태어난 날을 말하니까 생일이에요.",
+        "만날 「약속」을 정하는 말은 없고 「사월 이십 일」은 태어난 날이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「나이」(age) is about how old someone is, but they only say the month and day they were born.",
+          "They call each other by name, like 「지영 씨」(Jiyoung) and 「바트 씨」(Bat), but they don't talk about names.",
+          "He asks 「몇 월에 태어났어요?」(What month were you born in?) and they give their birth dates, so the topic is birthdays.",
+          "Nobody makes a 「약속」(plan to meet); 「사월 이십 일」(April 20th) is a birth date."
+        ],
+        "mn": [
+          "「나이」(нас) гэдэг нь хэдэн настай болох тухай сэдэв юм. Харин тэр хоёр зөвхөн төрсөн сар, өдрөө хэлж байна.",
+          "「지영 씨」(Жиён), 「바트 씨」(Бат) гэж нэрээр нь дуудаж байгаа боловч нэрийн тухай яриагүй.",
+          "「몇 월에 태어났어요?」(Хэдэн сард төрсөн бэ?) гэж асуухад тэр хоёр төрсөн өдрөө хэлж байгаа тул сэдэв нь төрсөн өдөр юм.",
+          "Тэр хоёр 「약속」 буюу уулзах цаг товлоогүй бөгөөд 「사월 이십 일」(дөрөвдүгээр сарын хорин) гэдэг нь төрсөн өдөр юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l12.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 8.8,
+        "scriptHash": "f6e7c96d38f3ad5e",
+        "sha256": "8a36489bed638aa51f4decdd3bd8e929f5c74bf5cf9e00e3710a85766976f325"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "생일 화제를 고르는 1급 문항으로 정답이 분명하고 오답도 대화의 말에서 나와 그럴듯하다. 해설 세 언어가 같은 근거를 짚는다. 받은 JSON에 traps·choiceNotesI18n 칸이 보이지 않으니 파일에 있는지 확인 필요하다(문항 내용 판정에는 영향 없음).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "45d59a41ff6e5a01",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 듣기 화제 파악(TI-L-11) 1급 문항으로 한글 날짜 표기, 오답 구성, 세 언어 해설 모두 기준을 잘 지킴.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "45d59a41ff6e5a01",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "생일을 화제로 한 1급 수준 대화이다. 정답 「생일」이 유일하고, 오답들이 대화의 낱말을 살려 그럴듯하며, 해설 세 언어도 같은 근거를 짚는다. 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3ae2d696c61e7f6c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "태어난 달과 날을 묻고 답하며 화제 「생일」을 고르는 TI-L-11 문항으로, 대본 표기와 오답 설계, 3개 국어 해설이 모두 깔끔하여 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "3ae2d696c61e7f6c",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l13",
+      "rev": 2,
+      "family": "ti-m01-l13",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 13,
+      "points": 4,
+      "officialType": "TI-L-11",
+      "targetGrade": 1,
+      "skillId": "ko.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "지영 씨는 여름이 좋아요, 겨울이 좋아요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "저는 겨울이 좋아요. 겨울에는 스키를 타요."
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 봄이 좋아요. 봄에는 꽃이 많아요."
+        }
+      ],
+      "question": "무엇에 대해 말하고 있습니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "운동",
+        "날씨",
+        "방학",
+        "계절"
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "main",
+        "main",
+        null
+      ],
+      "explanation": {
+        "ko": "두 사람이 「여름」, 「겨울」, 「봄」 가운데 무엇을 좋아하는지 이야기해요. 봄, 여름, 가을, 겨울은 계절이에요. ②의 날씨는 덥다, 춥다, 비가 온다 같은 이야기인데 대화에는 그런 말이 나오지 않아요.",
+        "en": "The two talk about which they like among 「여름」(summer), 「겨울」(winter) and 「봄」(spring). Spring, summer, autumn and winter are 「계절」(seasons). Choice ② 「날씨」(weather) would be about things like hot, cold or rainy days, and they don't say anything like that.",
+        "mn": "Тэр хоёр 「여름」(зун), 「겨울」(өвөл), 「봄」(хавар) гэсэн гурваас алинд нь дуртайгаа ярьж байна. Хавар, зун, намар, өвөл бол улирал юм. ②-т байгаа цаг агаарын тухай ярихад халуун байна, хүйтэн байна, бороо орж байна гэх мэт үг хэлдэг. Харин ярианд тийм үг гараагүй."
+      },
+      "choiceNotes": [
+        "「운동」은 여자의 「스키를 타요」에만 맞고 남자의 꽃 이야기와는 맞지 않아요.",
+        "「날씨」는 덥다, 춥다 같은 이야기인데 두 사람은 「여름」, 「겨울」, 「봄」 가운데 좋아하는 것을 말해요.",
+        "「겨울」이 나오지만 학교 방학 이야기는 없어요.",
+        "「여름」, 「겨울」, 「봄」 가운데 좋아하는 것을 말하니까 계절이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「운동」(sports) fits only the woman's 「스키를 타요」(I go skiing), not the man's talk about flowers.",
+          "「날씨」(weather) would be about hot or cold days, but they are saying which of 「여름」(summer), 「겨울」(winter) and 「봄」(spring) they like.",
+          "「겨울」(winter) comes up, but nobody talks about school vacation.",
+          "They say which of 「여름」(summer), 「겨울」(winter) and 「봄」(spring) they like, so the topic is seasons."
+        ],
+        "mn": [
+          "「운동」(спорт) гэдэг нь зөвхөн эмэгтэйн 「스키를 타요」(цанаар гулгадаг) гэсэн үгтэй таарах бөгөөд эрэгтэйн цэцгийн тухай ярьсантай таарахгүй.",
+          "「날씨」 буюу цаг агаарын тухай ярихад халуун, хүйтэн гэх мэт үг хэлдэг. Харин тэр хоёр 「여름」(зун), 「겨울」(өвөл), 「봄」(хавар) гэсэн гурваас алинд нь дуртайгаа хэлж байна.",
+          "「겨울」(өвөл) гэдэг үг гарсан боловч сургуулийн амралтын тухай яриагүй.",
+          "「여름」(зун), 「겨울」(өвөл), 「봄」(хавар) гэсэн гурваас алинд нь дуртайгаа хэлж байгаа тул сэдэв нь улирал юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l13.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 11,
+        "scriptHash": "f534402c26d769cd",
+        "sha256": "71e59a7c6550ebc2e107924d09917c6d42e2391ef5be89dbbb7dc56268a17e22"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "계절 선호 대화로 화제 「계절」을 고르는 1급 문항이다. 정답이 하나로 정해지고, 오답(운동·날씨·방학)은 대화 일부에 걸치는 그럴듯한 곁가지이며, 해설 세 언어도 바르다. 받은 JSON에 traps·choiceNotesI18n 칸이 보이지 않으니 묶음 파일에 있는지만 확인하면 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0c2269b277910a23",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "좋아하는 계절을 주고받는 1급 화제 고르기 문항으로, 유형 규칙·오답 구성·세 언어 해설이 모두 깔끔하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0c2269b277910a23",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "좋아하는 계절을 말하는 짧은 대화에서 「계절」을 고르는 문항이에요. 정답이 하나뿐이고, 오답이 그럴듯하며, 급과 꼴에 맞아 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "5d4f7a01d8a9695a",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "좋아하는 계절을 주고받는 1급 듣기 화제 파악 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "5d4f7a01d8a9695a",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l14",
+      "rev": 2,
+      "family": "ti-m01-l14",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 14,
+      "points": 3,
+      "officialType": "TI-L-11",
+      "targetGrade": 1,
+      "skillId": "ko.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "바트 씨는 병원에서 일해요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 저는 의사예요. 사라 씨는요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "저는 버스를 운전해요. 주말에도 일해요."
+        }
+      ],
+      "question": "무엇에 대해 말하고 있습니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "직업",
+        "건강",
+        "교통",
+        "주말"
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "main",
+        "main",
+        "main"
+      ],
+      "explanation": {
+        "ko": "남자는 「저는 의사예요」, 여자는 「버스를 운전해요」라고 하며 서로 무슨 일을 하는지 말해요. 하는 일이 화제니까 직업이에요. ③의 교통은 여자의 말에 나오는 「버스」에만 맞아요.",
+        "en": "The man says 「저는 의사예요」(I'm a doctor), and the woman says 「버스를 운전해요」(I drive a bus), so they are telling each other what work they do. That makes the topic 「직업」(jobs). Choice ③ 「교통」(transportation) only fits the 「버스」(bus) in the woman's answer.",
+        "mn": "Эрэгтэй нь 「저는 의사예요」(би эмч), эмэгтэй нь 「버스를 운전해요」(автобус жолооддог) гэж хэлээд ямар ажил хийдгээ бие биедээ ярьж байна. Хийдэг ажлынхаа тухай ярьж байгаа тул сэдэв нь ажил мэргэжил юм. ③-т байгаа зам тээвэр нь зөвхөн эмэгтэйн хэлсэн 「버스」(автобус) гэдэг үгтэй л таарна."
+      },
+      "choiceNotes": [
+        "「의사예요」, 「버스를 운전해요」처럼 두 사람이 하는 일을 말하니까 직업이에요.",
+        "「병원」, 「의사」가 나오지만 아프거나 몸에 대한 이야기는 없어요.",
+        "「버스」는 여자가 하는 일에 나오는 말일 뿐이고 길이나 교통 이야기는 없어요.",
+        "「주말에도」는 여자가 언제 일하는지 덧붙인 말이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "They tell each other their work, like 「의사예요」(I'm a doctor) and 「버스를 운전해요」(I drive a bus), so the topic is jobs.",
+          "「병원」(hospital) and 「의사」(doctor) come up, but nobody talks about being sick or about health.",
+          "「버스」(bus) is just part of the woman's job; they don't talk about roads or getting around.",
+          "「주말에도」(on weekends too) just adds when the woman works."
+        ],
+        "mn": [
+          "「의사예요」(би эмч), 「버스를 운전해요」(автобус жолооддог) гэж хоёулаа хийдэг ажлаа хэлж байгаа тул сэдэв нь ажил мэргэжил юм.",
+          "「병원」(эмнэлэг), 「의사」(эмч) гэсэн үг гарсан боловч өвдсөн тухай эсвэл биеийн байдлын тухай яриагүй.",
+          "「버스」(автобус) гэдэг бол эмэгтэй нь хийдэг ажлаа хэлэхэд л гарсан үг бөгөөд зам, тээврийн тухай яриагүй.",
+          "「주말에도」(амралтын өдрүүдэд ч) гэдэг нь эмэгтэй хэзээ ажилладгаа нэмж хэлсэн үг юм."
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l14.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.2,
+        "scriptHash": "acd329b0d9876a3f",
+        "sha256": "dff982c8b6e87350294a701bb523b0e0ba5e7fdb8962e232b02bb773b0609968"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "A clear jobs-topic item: the answer is unique, each distractor uses a word from the script, the level is right, and all three explanation languages agree. Pass. (The traps and choiceNotesI18n fields are not in the item given, so they could not be checked here; the checking tool should confirm them.)",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "1f1e4dbfd5702517",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "서로 무슨 일을 하는지 묻고 답하는 1급 화제 고르기 문항으로, 대본·오답·세 언어 해설 모두 흠잡을 데 없어 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "1f1e4dbfd5702517",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "두 사람이 하는 일을 말하는 짧은 대화로 정답 「직업」이 유일하다. 오답은 대본 낱말에서 끌어와 그럴듯하고, 해설 세 언어가 일치한다. 그대로 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "02659dac1b009872",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "두 사람이 하는 일을 말하는 1급 듣기 화제 파악 문항으로, 문항 설계와 세 언어 해설 모두 깔끔하여 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 2,
+          "hash": "02659dac1b009872",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l15",
+      "rev": 5,
+      "family": "ti-m01-l15",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 15,
+      "points": 4,
+      "officialType": "TI-L-15",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "picture",
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "이 가방을 의자 위에 놓을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "아니요, 의자에는 제가 앉을 거예요. 책상 밑에 놓으세요."
+        }
+      ],
+      "question": "대화를 듣고 알맞은 그림을 고르십시오.",
+      "choices": [
+        "가방이 책상 밑에 있는 그림",
+        "가방이 의자 위에 있는 그림",
+        "가방이 책상 위에 있는 그림",
+        "가방이 의자 밑에 있는 그림"
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "negation",
+        "detail",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "여자가 「의자 위에 놓을까요?」라고 묻자 남자는 「아니요」라고 하고 「책상 밑에 놓으세요」라고 말해요. 그래서 가방이 책상 밑에 있는 그림이 맞아요. ②는 여자가 처음에 말한 자리라서 틀려요.",
+        "en": "The woman asks 「의자 위에 놓을까요?」(Shall I put it on the chair?), and the man says 「아니요」(no) and then 「책상 밑에 놓으세요」(put it under the desk). So the right picture shows the bag under the desk. Picture ② shows the spot the woman first suggested, which the man turned down.",
+        "mn": "Эмэгтэй нь 「의자 위에 놓을까요?」(Сандал дээр тавих уу?) гэж асуухад эрэгтэй нь 「아니요」(үгүй) гээд 「책상 밑에 놓으세요」(ширээн доор тавиарай) гэж хэлж байна. Тиймээс цүнх ширээн доор байгаа зураг зөв. ② нь эмэгтэйн эхлээд хэлсэн байрлалыг харуулсан зураг тул буруу."
+      },
+      "choiceNotes": [
+        "남자가 「책상 밑에 놓으세요」라고 해서 가방이 책상 밑에 있는 그림이 맞아요.",
+        "「의자 위」는 여자가 처음에 물어본 자리인데 남자가 「아니요」라고 했어요.",
+        "「책상」은 맞지만 「위」가 아니라 「밑」에 놓으라고 했어요.",
+        "「밑」은 맞지만 「의자」가 아니라 「책상」 밑에 놓으라고 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The man says 「책상 밑에 놓으세요」(put it under the desk), so the picture with the bag under the desk is right.",
+          "「의자 위」(on the chair) is where the woman first offered to put it, but the man said 「아니요」(no).",
+          "「책상」(desk) is right, but he said 「밑」(under), not 「위」(on top).",
+          "「밑」(under) is right, but he said under the 「책상」(desk), not the 「의자」(chair)."
+        ],
+        "mn": [
+          "Эрэгтэй нь 「책상 밑에 놓으세요」(ширээн доор тавиарай) гэж хэлсэн тул цүнх ширээн доор байгаа зураг зөв.",
+          "「의자 위」(сандал дээр) гэдэг нь эмэгтэйн эхлээд асуусан газар боловч эрэгтэй нь 「아니요」(үгүй) гэж хариулсан.",
+          "「책상」(ширээ) гэдэг нь зөв боловч эрэгтэй нь 「위」(дээр) гэж биш, 「밑」(доор) гэж хэлээд доор нь тавихыг хүссэн.",
+          "「밑」(доор) гэдэг нь зөв боловч эрэгтэй нь 「의자」(сандал) гэж биш, 「책상」(ширээ) гэж хэлээд ширээн доор тавихыг хүссэн."
+        ]
+      },
+      "media": {
+        "choicePictures": [
+          {
+            "scene": "정면에서 본 방 한쪽(사람 없음). 왼쪽에 나무 책상, 그 오른쪽에 나무 의자가 나란히 있다. 책상 위 왼쪽 끝에 흰 컵 하나. 갈색 가방 하나가 책상 밑 바닥 가운데에 놓여 있다. 책상 위의 다른 자리와 의자 위, 의자 밑은 비어 있다.",
+            "alt": {
+              "ko": "책상 밑 바닥에 갈색 가방이 있다. 책상 위에는 흰 컵이 있고 의자는 비어 있다.",
+              "en": "A brown bag sits on the floor under the desk. A white cup is on the desk, and the chair is empty.",
+              "mn": "Ширээний доорх шалан дээр бор цүнх байна. Ширээн дээр цагаан аяга байгаа бөгөөд сандал хоосон байна."
+            },
+            "file": "img/ti-m01-l15-1.svg"
+          },
+          {
+            "scene": "정면에서 본 방 한쪽(사람 없음). 왼쪽에 나무 책상, 그 오른쪽에 나무 의자가 나란히 있다. 책상 위 왼쪽 끝에 흰 컵 하나. 갈색 가방 하나가 의자의 앉는 자리 위에 놓여 있다. 책상 밑과 의자 밑은 비어 있다.",
+            "alt": {
+              "ko": "갈색 가방이 의자 위에 있다. 책상 위에는 흰 컵이 있고 책상 밑은 비어 있다.",
+              "en": "A brown bag is on the seat of the chair. A white cup is on the desk, and nothing is under the desk.",
+              "mn": "Бор цүнх сандал дээр байна. Ширээн дээр цагаан аяга байгаа бөгөөд доор нь юу ч алга."
+            },
+            "file": "img/ti-m01-l15-2.svg"
+          },
+          {
+            "scene": "정면에서 본 방 한쪽(사람 없음). 왼쪽에 나무 책상, 그 오른쪽에 나무 의자가 나란히 있다. 책상 위 왼쪽 끝에 흰 컵 하나. 갈색 가방 하나가 책상 위 흰 컵 오른쪽에 놓여 있다. 책상 밑과 의자 위, 의자 밑은 비어 있다.",
+            "alt": {
+              "ko": "갈색 가방이 책상 위 흰 컵 옆에 있다. 책상 밑은 비어 있고 의자도 비어 있다.",
+              "en": "A brown bag is on the desk next to a white cup. Nothing is under the desk, and the chair is empty.",
+              "mn": "Бор цүнх ширээн дээр цагаан аяганы хажууд байна. Ширээний доор юу ч байхгүй бөгөөд сандал ч хоосон байна."
+            },
+            "file": "img/ti-m01-l15-3.svg"
+          },
+          {
+            "scene": "정면에서 본 방 한쪽(사람 없음). 왼쪽에 나무 책상, 그 오른쪽에 나무 의자가 나란히 있다. 책상 위 왼쪽 끝에 흰 컵 하나. 갈색 가방 하나가 의자 밑 바닥에 놓여 있다. 책상 밑과 의자 위는 비어 있다.",
+            "alt": {
+              "ko": "의자 밑 바닥에 갈색 가방이 있다. 책상 위에는 흰 컵이 있고 책상 밑은 비어 있다.",
+              "en": "A brown bag sits on the floor under the chair. A white cup is on the desk, and nothing is under the desk.",
+              "mn": "Сандлын доорх шалан дээр бор цүнх байна. Ширээн дээр цагаан аяга байгаа бөгөөд доор нь юу ч алга."
+            },
+            "file": "img/ti-m01-l15-4.svg"
+          }
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l15.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 7.3,
+        "scriptHash": "7e13404d0c4b8f27",
+        "sha256": "837e3ce75f3de70beeec92d879ed6f183f7d8d005169918cb3a5418696cd5593"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "A short dialogue about where to put a bag, with location pictures. The answer is unique, the distractors each change one attribute, and the explanations in all three languages are accurate. Passes as is.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 5,
+          "hash": "a5fac3c4e77c0f10",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "가방 놓을 위치를 묻고 답하는 1급 그림 고르기 문항으로, 작성덧장의 그림 명세 규칙과 세 언어 해설 기준을 모두 충실히 지켰다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 5,
+          "hash": "a5fac3c4e77c0f10",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-l16",
+      "rev": 5,
+      "family": "ti-m01-l16",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "listening",
+      "number": 16,
+      "points": 4,
+      "officialType": "TI-L-15",
+      "targetGrade": 1,
+      "skillId": "ko.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "picture",
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "오렌지 세 개 주세요."
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 바나나도 드릴까요? 오늘 아주 싸요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래요? 그럼 바나나는 두 개만 주세요."
+        }
+      ],
+      "question": "대화를 듣고 알맞은 그림을 고르십시오.",
+      "choices": [
+        "오렌지 두 개와 바나나 세 개가 있는 그림",
+        "오렌지 세 개와 바나나 두 개가 있는 그림",
+        "오렌지 세 개만 있는 그림",
+        "오렌지 두 개와 바나나 두 개가 있는 그림"
+      ],
+      "answer": 1,
+      "traps": [
+        "detail",
+        null,
+        "negation",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "여자는 먼저 「오렌지 세 개」를 달라고 하고, 남자가 바나나를 권하자 「바나나는 두 개만 주세요」라고 해요. 그래서 오렌지 세 개와 바나나 두 개가 있는 그림이 맞아요. ①은 오렌지와 바나나의 수가 서로 바뀌었어요.",
+        "en": "The woman first asks for 「오렌지 세 개」(three oranges). When the man offers bananas, she says 「바나나는 두 개만 주세요」(just two bananas, please). So the right picture has three oranges and two bananas. In picture ①, the numbers of oranges and bananas are switched.",
+        "mn": "Эмэгтэй нь эхлээд 「오렌지 세 개」(гурван жүрж) гэж хэлээд жүрж өгөхийг хүссэн. Дараа нь эрэгтэй нь банан санал болгоход 「바나나는 두 개만 주세요」(бананаас хоёрыг л өгөөрэй) гэж хэлсэн. Тиймээс гурван жүрж, хоёр банан байгаа зураг зөв. ①-т жүрж, банан хоёрын тоо хоорондоо солигдсон байна."
+      },
+      "choiceNotes": [
+        "오렌지가 「세 개」, 바나나가 「두 개」인데 이 그림은 수가 서로 바뀌었어요.",
+        "「오렌지 세 개」와 「바나나는 두 개만」이 모두 맞는 그림이에요.",
+        "여자가 「그럼 바나나는 두 개만 주세요」라고 해서 바나나도 사요.",
+        "바나나 두 개는 맞지만 오렌지는 두 개가 아니라 「세 개」예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The numbers are switched: she wants 「세 개」(three) oranges and 「두 개」(two) bananas.",
+          "It matches both 「오렌지 세 개」(three oranges) and 「바나나는 두 개만」(just two bananas).",
+          "She says 「그럼 바나나는 두 개만 주세요」(then just two bananas, please), so she buys bananas too.",
+          "Two bananas is right, but she wants 「세 개」(three) oranges, not two."
+        ],
+        "mn": [
+          "Жүрж 「세 개」(гурван ширхэг), банан 「두 개」(хоёр ширхэг) байх ёстой боловч энэ зурагт тоо нь хоорондоо солигдсон байна.",
+          "Энэ зураг 「오렌지 세 개」(гурван жүрж) болон 「바나나는 두 개만」(бананаас хоёрыг л) гэсэн хоёр хэллэгт хоёуланд нь тохирч байна.",
+          "Эмэгтэй нь 「그럼 바나나는 두 개만 주세요」(тэгвэл бананаас хоёрыг л өгөөрэй) гэж хэлсэн тул банан бас авна.",
+          "Хоёр банан гэдэг нь зөв боловч жүрж хоёр биш, 「세 개」(гурван ширхэг) байх ёстой."
+        ]
+      },
+      "media": {
+        "choicePictures": [
+          {
+            "scene": "정면에서 본 가게의 나무 탁자 위(사람 없음). 왼쪽에 주황색 오렌지 두 개, 오른쪽에 노란 바나나 세 개가 한 줄로 따로따로 놓여 있다. 다른 물건은 없다.",
+            "alt": {
+              "ko": "탁자 위에 오렌지 두 개와 바나나 세 개가 있다.",
+              "en": "Two oranges and three bananas are on a table.",
+              "mn": "Ширээн дээр хоёр жүрж, гурван банан байна."
+            },
+            "file": "img/ti-m01-l16-1.svg"
+          },
+          {
+            "scene": "정면에서 본 가게의 나무 탁자 위(사람 없음). 왼쪽에 주황색 오렌지 세 개, 오른쪽에 노란 바나나 두 개가 한 줄로 따로따로 놓여 있다. 다른 물건은 없다.",
+            "alt": {
+              "ko": "탁자 위에 오렌지 세 개와 바나나 두 개가 있다.",
+              "en": "Three oranges and two bananas are on a table.",
+              "mn": "Ширээн дээр гурван жүрж, хоёр банан байна."
+            },
+            "file": "img/ti-m01-l16-2.svg"
+          },
+          {
+            "scene": "정면에서 본 가게의 나무 탁자 위(사람 없음). 왼쪽에 주황색 오렌지 세 개가 한 줄로 놓여 있고 바나나는 없다. 다른 물건은 없다.",
+            "alt": {
+              "ko": "탁자 위에 오렌지 세 개만 있고 바나나는 없다.",
+              "en": "Only three oranges are on a table. There are no bananas.",
+              "mn": "Ширээн дээр зөвхөн гурван жүрж байгаа бөгөөд банан алга."
+            },
+            "file": "img/ti-m01-l16-3.svg"
+          },
+          {
+            "scene": "정면에서 본 가게의 나무 탁자 위(사람 없음). 왼쪽에 주황색 오렌지 두 개, 오른쪽에 노란 바나나 두 개가 한 줄로 따로따로 놓여 있다. 다른 물건은 없다.",
+            "alt": {
+              "ko": "탁자 위에 오렌지 두 개와 바나나 두 개가 있다.",
+              "en": "Two oranges and two bananas are on a table.",
+              "mn": "Ширээн дээр хоёр жүрж, хоёр банан байна."
+            },
+            "file": "img/ti-m01-l16-4.svg"
+          }
+        ]
+      },
+      "audio": {
+        "file": "audio/ti-m01-l16.mp3",
+        "plays": 2,
+        "status": "ready",
+        "voices": {
+          "남자": "범수",
+          "여자": "하나"
+        },
+        "seconds": 10.3,
+        "scriptHash": "d30ac562ae6cfc4f",
+        "sha256": "91bcec5f8a71d6ea8c74b82a2ab347a1755f6fdc1dfa65916d6ea011c832b5ff"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "수량 세부를 묻는 1급 그림 문항으로, 정답 ②가 유일하고 오답도 그럴듯해요. 몽골어 「банан/банана」 표기만 갈리는 사소한 점이 있어 통과로 봐요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "ac37f58002e5fc5a",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "수량 단서와 그림 명세, 세 언어 해설이 모두 정확하고 작성덧장의 그림 문항 규칙을 잘 지킨 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:43:10.366Z",
+          "rev": 4,
+          "hash": "ac37f58002e5fc5a",
+          "packet": "topik-mock-m01-r3l",
+          "packetAt": "2026-12-04T11:56:19.711Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 오답이 수만 바꾼 고른 그림 보기예요. 1급 수준이고 대본·해설·그림 명세 모두 바르므로 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 5,
+          "hash": "316d3ee9cb293908",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "덧장의 그림 보기 규정에 맞춰 사람 없이 과일 수량만으로 분명하게 변별한 TOPIK I 듣기 16번 문항으로, 대본·장면 명세·세 언어 해설 모두 통과 기준을 충족합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:42.205Z",
+          "rev": 5,
+          "hash": "316d3ee9cb293908",
+          "packet": "topik-mock-m01-r4l",
+          "packetAt": "2026-12-04T12:44:19.681Z"
+        }
+      ]
+    }
+  ]
+}

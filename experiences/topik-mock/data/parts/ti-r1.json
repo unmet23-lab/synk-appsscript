@@ -1,0 +1,2083 @@
+{
+  "schema": "topik-mock-part-1",
+  "part": "ti-r1",
+  "author": "claude-opus-5-5 · Claude Code 하위 작성자 · 2026-12-04",
+  "items": [
+    {
+      "id": "ti-m01-r31",
+      "rev": 2,
+      "family": "ti-m01-r31",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 31,
+      "points": 2,
+      "officialType": "TI-R-31",
+      "targetGrade": 1,
+      "skillId": "ko.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "리나 씨의 부모님은 고향에 계십니다. 리나 씨는 한국에서 언니와 같이 삽니다.",
+      "script": null,
+      "question": "무엇에 대한 이야기입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "고향",
+        "이름",
+        "나라",
+        "가족"
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "main",
+        "main",
+        null
+      ],
+      "explanation": {
+        "ko": "「부모님」과 「언니」는 리나 씨의 가족이에요. 두 문장 모두 리나 씨 가족이 어디에 사는지 말하니까 「가족」에 대한 내용이에요. 「고향」이라는 말이 나오지만 부모님이 계신 곳을 알려 줄 뿐이고, 고향이 어떤 곳인지는 말하지 않아요.",
+        "en": "「부모님」 (parents) and 「언니」 (older sister) are members of Lina’s family. Both sentences tell where her family members live, so the text is about 「가족」 (family). The word 「고향」 (hometown) appears, but it only says where her parents are; it says nothing about what the hometown is like.",
+        "mn": "「부모님」 (аав ээж), 「언니」 (эгч) бол Линагийн гэр бүлийн гишүүд юм. Хоёр өгүүлбэрт хоёуланд нь Линагийн гэр бүлийнхэн хаана амьдардгийг хэлсэн тул энэ бол 「가족」 (гэр бүл) гэсэн сэдвийн тухай бичвэр юм. 「고향」 (төрсөн нутаг) гэдэг үг гарсан боловч энэ нь зөвхөн аав ээж нь хаана байгааг хэлсэн үг бөгөөд нутаг нь ямар газар болохыг бичвэрт хэлээгүй."
+      },
+      "choiceNotes": [
+        "「고향」은 부모님이 계신 곳을 말할 때만 나와요. 고향이 어떤 곳인지는 말하지 않아요.",
+        "「리나」는 이름이지만 글은 이름이 아니라 리나 씨의 가족을 말해요.",
+        "「한국」은 리나 씨가 언니와 사는 곳일 뿐이에요. 나라에 대한 글이 아니에요.",
+        "「부모님」 「언니」는 가족이에요. 두 문장 모두 리나 씨 가족 이야기라서 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「고향」 (hometown) only tells where her parents live; the text says nothing about what the hometown is like.",
+          "「리나」 is a name, but the text is about Lina’s family, not about names.",
+          "「한국」 (Korea) is only where Lina lives with her sister; the text is not about countries.",
+          "「부모님」 (parents) and 「언니」 (older sister) are family members, and both sentences are about Lina’s family."
+        ],
+        "mn": [
+          "「고향」 (төрсөн нутаг) гэдэг үг зөвхөн аав ээж нь хаана байгааг хэлэхэд л гарсан. Нутаг нь ямар газар болохыг хэлээгүй.",
+          "「리나」 бол хүний нэр юм. Гэхдээ энэ бичвэрт нэрийн тухай биш, Линагийн гэр бүлийн тухай өгүүлсэн.",
+          "「한국」 (Солонгос) бол зөвхөн Линагийн эгчтэйгээ хамт амьдардаг газар юм. Энэ бол улс орны тухай бичвэр биш.",
+          "「부모님」 (аав ээж), 「언니」 (эгч) бол гэр бүлийн гишүүд юм. Хоёр өгүүлбэрт хоёуланд нь Линагийн гэр бүлийн тухай өгүүлсэн тул энэ зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「가족」이 유일하다. 오답(고향·이름·나라)은 글의 낱말에서 나와 그럴듯하다. 급·꼴·해설 세 언어가 모두 기준에 맞아 그대로 통과한다. (받은 JSON에 traps·choiceNotesI18n 칸이 보이지 않으니 원본에 있는지만 확인할 것)",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bc94f478835f3c19",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지문 속 낱말과 연결되는 갈래 명사 오답을 고르게 배치한 깔끔한 TOPIK I 31번 중심 화제 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bc94f478835f3c19",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "A natural, Grade 1-level item with one clear answer (가족) and plausible distractors. Exam similarity is only a low suspicion because the family topic is a common pattern; no specific past item is apparent, so it can be used as is.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "79faec4ff9e03c64",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "가족 구성원의 거주지를 말하는 두 문장으로 화제 「가족」을 묻는 완성도 높은 TOPIK I 31번 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "79faec4ff9e03c64",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r32",
+      "rev": 2,
+      "family": "ti-m01-r32",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 32,
+      "points": 2,
+      "officialType": "TI-R-31",
+      "targetGrade": 1,
+      "skillId": "ko.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "일요일 아침에는 하늘이 맑았습니다. 그런데 오후에는 눈이 많이 왔습니다.",
+      "script": null,
+      "question": "무엇에 대한 이야기입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "요일",
+        "날씨",
+        "시간",
+        "계절"
+      ],
+      "answer": 1,
+      "traps": [
+        "main",
+        null,
+        "main",
+        "main"
+      ],
+      "explanation": {
+        "ko": "「하늘이 맑았습니다」와 「눈이 많이 왔습니다」는 모두 날씨가 어땠는지 말해요. 그래서 「날씨」에 대한 내용이에요. 「일요일」 「아침」 「오후」는 언제였는지 알려 주는 말이라서 「요일」이나 「시간」은 답이 아니에요.",
+        "en": "「하늘이 맑았습니다」 (the sky was clear) and 「눈이 많이 왔습니다」 (it snowed a lot) both describe what the weather was like, so the text is about 「날씨」 (weather). 「일요일」 (Sunday), 「아침」 (morning) and 「오후」 (afternoon) only tell when it happened, so 「요일」 (day of the week) and 「시간」 (time) are not the answer.",
+        "mn": "「하늘이 맑았습니다」 (тэнгэр цэлмэг байсан), 「눈이 많이 왔습니다」 (цас их орсон) гэсэн хоёр өгүүлбэрт хоёуланд нь цаг агаар ямар байсныг хэлсэн. Тиймээс энэ бол 「날씨」 (цаг агаар) гэсэн сэдвийн тухай бичвэр юм. 「일요일」 (ням гараг), 「아침」 (өглөө), 「오후」 (үдээс хойш) гэдэг нь энэ явдал хэзээ болсныг заасан үг тул 「요일」 (долоо хоногийн өдөр) болон 「시간」 (цаг) гэсэн сонголт зөв хариулт биш."
+      },
+      "choiceNotes": [
+        "「일요일」은 언제인지 알려 줄 뿐이에요. 글은 요일이 아니라 날씨를 말해요.",
+        "「하늘이 맑았습니다」 「눈이 많이 왔습니다」는 날씨 이야기라서 맞아요.",
+        "「아침」 「오후」는 때를 알려 주는 말이에요. 몇 시인지 말하는 글이 아니에요.",
+        "「눈」이 나오지만 하루 동안의 날씨를 말해요. 봄, 여름 같은 계절 이야기는 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「일요일」 (Sunday) only tells when; the text describes the weather, not the days of the week.",
+          "「하늘이 맑았습니다」 (the sky was clear) and 「눈이 많이 왔습니다」 (it snowed a lot) are about the weather, so this is right.",
+          "「아침」 (morning) and 「오후」 (afternoon) only mark when; the text is not about what time it is.",
+          "「눈」 (snow) appears, but the text describes one day’s weather; it does not talk about seasons like spring or summer."
+        ],
+        "mn": [
+          "「일요일」 (ням гараг) гэдэг үг зөвхөн энэ явдал хэзээ болсныг заана. Энэ бичвэрт долоо хоногийн өдрийн тухай биш, цаг агаарын тухай өгүүлсэн.",
+          "「하늘이 맑았습니다」 (тэнгэр цэлмэг байсан), 「눈이 많이 왔습니다」 (цас их орсон) гэсэн хоёр өгүүлбэрт цаг агаарын тухай өгүүлсэн тул энэ зөв.",
+          "「아침」 (өглөө), 「오후」 (үдээс хойш) гэдэг нь цаг хугацаа заасан үг юм. Энэ бичвэрт хэдэн цаг болж байгааг хэлээгүй.",
+          "「눈」 (цас) гэдэг үг гарсан боловч энэ бичвэрт нэг өдрийн цаг агаарын тухай өгүүлсэн. Хавар, зун зэрэг улирлын тухай дурдаагүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "화제가 날씨로 분명하고 오답이 글의 말(일요일·아침/오후·눈)에서 나와 그럴듯합니다. 급·꼴·해설 세 언어 모두 적절해 통과입니다(traps·choiceNotesI18n 칸은 검수 입력에 보이지 않아 파일에서 따로 확인하면 좋습니다).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7e284e47e3708aec",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "하루 아침과 오후의 기상 변화를 통해 화제를 묻고 시간·요일·계절 오답을 정교하게 배치한 좋은 초급 읽기 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "7e284e47e3708aec",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「날씨」가 유일하고 오답이 글의 낱말에서 나와 그럴듯합니다. 1급 어휘이고 해설 세 언어도 정확해 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "1ee1cd6208cb002b",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "아침과 오후의 기상 변화를 통해 화제 「날씨」를 고르게 한 깔끔한 TOPIK I 32번 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "1ee1cd6208cb002b",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r33",
+      "rev": 2,
+      "family": "ti-m01-r33",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 33,
+      "points": 2,
+      "officialType": "TI-R-31",
+      "targetGrade": 1,
+      "skillId": "ko.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "아마르 씨는 자전거를 타고 학교에 갑니다. 하은 씨는 지하철을 타고 갑니다.",
+      "script": null,
+      "question": "무엇에 대한 이야기입니까? 알맞은 것을 고르십시오.",
+      "choices": [
+        "운동",
+        "공부",
+        "친구",
+        "교통"
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "main",
+        "main",
+        null
+      ],
+      "explanation": {
+        "ko": "「자전거를 타고」와 「지하철을 타고」는 두 사람이 무엇을 타고 학교에 가는지 말해요. 그래서 「교통」에 대한 내용이에요. 「자전거」를 보고 「운동」을 고르기 쉽지만, 여기에서 자전거는 운동이 아니라 학교에 갈 때 타는 거예요.",
+        "en": "「자전거를 타고」 (by bicycle) and 「지하철을 타고」 (by subway) tell how each person gets to school, so the text is about 「교통」 (transportation). 「자전거」 (bicycle) may make you think of 「운동」 (exercise), but here the bicycle is simply how Amar gets to school.",
+        "mn": "「자전거를 타고」 (дугуй унаж), 「지하철을 타고」 (метронд сууж) гэдэг нь хоёр хүн сургуульдаа юугаар явдгийг хэлсэн хэллэг юм. Тиймээс энэ бол 「교통」 (тээвэр) гэсэн сэдвийн тухай бичвэр юм. 「자전거」 (унадаг дугуй) гэдэг үгийг хараад 「운동」 (дасгал хөдөлгөөн) гэсэн сонголтыг сонгож магадгүй. Гэвч энд Амар дасгал хийх гэж биш, сургуульдаа явахдаа дугуй унадаг гэж бичсэн."
+      },
+      "choiceNotes": [
+        "「자전거」가 나오지만 운동을 하는 것이 아니라 학교에 갈 때 타는 거예요.",
+        "「학교」가 나오지만 무엇을 공부하는지는 말하지 않아요. 학교에 가는 방법을 말해요.",
+        "두 사람이 나오지만 친구 사이인지는 말하지 않아요. 무엇을 타는지 말하는 글이에요.",
+        "「자전거」 「지하철」을 타고 학교에 간다고 하니까 교통에 대한 글이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「자전거」 (bicycle) appears, but Amar rides it to get to school, not for exercise.",
+          "「학교」 (school) appears, but the text says nothing about studying; it tells how they get to school.",
+          "Two people are mentioned, but the text never says they are friends; it tells what they ride.",
+          "They go to school by 「자전거」 (bicycle) and 「지하철」 (subway), so the text is about transportation."
+        ],
+        "mn": [
+          "「자전거」 (унадаг дугуй) гэдэг үг гарсан боловч Амар дасгал хийх гэж биш, сургуульдаа явахдаа дугуй унадаг гэж бичсэн.",
+          "「학교」 (сургууль) гэдэг үг гарсан боловч энэ бичвэрт юу сурдгийг хэлээгүй. Сургуульдаа яаж явдгийг л хэлсэн.",
+          "Хоёр хүний тухай бичсэн боловч тэд найзууд мөн эсэхийг хэлээгүй. Энэ бичвэрт тэд юугаар явдгийг хэлсэн.",
+          "「자전거」 (унадаг дугуй), 「지하철」 (метро) гэсэн хоёр унаагаар сургуульдаа явдаг гэж бичсэн тул энэ бол тээврийн хэрэгслийн тухай бичвэр юм."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "두 사람의 등교 수단을 말하는 두 문장에서 화제 「교통」을 고르는 1급 문항입니다. 정답이 하나로 분명하고 오답이 그럴듯하며, 세 언어 해설도 정확해 그대로 써도 됩니다. 단, 받은 JSON에는 traps·choiceNotesI18n 칸이 보이지 않으므로 묶음 파일에 있는지 확인이 필요합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "c73236c03011221a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "통학 교통수단을 다룬 두 문장으로 화제 「교통」을 묻는 문항이며, 보기 구성과 세 언어 해설 모두 정확해 그대로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "c73236c03011221a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "화제 「교통」이 분명하게 하나뿐이고, 오답이 글의 낱말에서 나와 그럴듯함. 난도 1에 맞는 쉬운 낱말이며 세 언어 해설이 같은 근거를 말함. 그대로 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e437fb59edff1ea6",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "두 사람의 통학 수단을 제시해 화제 「교통」을 묻는 자연스럽고 정확한 TOPIK I 33번 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e437fb59edff1ea6",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r34",
+      "rev": 4,
+      "family": "ti-m01-r34",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 34,
+      "points": 2,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "이 가게는 월요일부터 토요일까지 김밥, 라면, 만두를 팝니다. 하지만 일요일에는 김밥(    ) 팝니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "도",
+        "만",
+        "부터",
+        "까지"
+      ],
+      "answer": 1,
+      "traps": [
+        "form",
+        null,
+        "form",
+        "form"
+      ],
+      "explanation": {
+        "ko": "월요일부터 토요일까지는 「김밥, 라면, 만두」를 파는데, 「하지만 일요일에는」이라고 했으니 일요일에는 그중에서 김밥 하나를 판다는 뜻이에요. 그래서 다른 것은 빼고 그것 하나라고 말할 때 쓰는 「만」이 맞아요. 「도」를 넣으면 일요일에 다른 음식도 판다는 뜻이 되어서 「하지만」과 맞지 않아요.",
+        "en": "From Monday to Saturday the shop sells 「김밥, 라면, 만두」 (gimbap, ramen and dumplings), and 「하지만 일요일에는」 (but on Sundays) tells you Sunday is different: the shop sells just one of them. 「만」 (only) picks out that one thing and leaves out the rest, so it is correct. With 「도」 (also), the sentence would mean other food is sold on Sundays too, which does not fit 「하지만」 (but).",
+        "mn": "Даваа гарагаас бямба гараг хүртэл 「김밥, 라면, 만두」 (кимбап, рамён, банш) зардаг. Харин 「하지만 일요일에는」 (гэвч ням гарагт) гэж бичсэн тул ням гарагт тэдгээрээс ганц кимбапыг л зардаг гэсэн утгатай. Тиймээс бусдыг нь хасаад ганц тэр зүйлийг хэлэхэд хэрэглэдэг 「만」 (зөвхөн) гэдэг нөхцөл зөв. 「도」 (бас) гэдэг нөхцөлийг оруулбал ням гарагт өөр хоол бас зардаг гэсэн утга гарах тул 「하지만」 (гэвч) гэдэг үгтэй таарахгүй."
+      },
+      "choiceNotes": [
+        "「도」는 다른 것에 더할 때 써요. 일요일에 다른 음식도 판다는 뜻이 되어 「하지만」과 맞지 않아요.",
+        "다른 날과 달리 일요일에는 김밥 하나만 판다는 뜻이라서 「만」이 맞아요.",
+        "「부터」는 무엇이 시작되는 곳을 말해요. 김밥을 먼저 팔고 다른 것도 판다는 이상한 뜻이 돼요.",
+        "「까지」를 쓰면 김밥까지 다 판다는 뜻이 되어 「하지만」과 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「도」 (also) adds to something else, so it would mean other food is sold on Sunday too, which clashes with 「하지만」 (but).",
+          "Unlike the other days, only gimbap is sold on Sunday, so 「만」 (only) is right.",
+          "「부터」 (starting from) marks where something begins; it would oddly mean gimbap is sold first and other things after.",
+          "「까지」 (even, as far as) would mean the shop sells everything, even gimbap, which clashes with 「하지만」 (but)."
+        ],
+        "mn": [
+          "「도」 (бас) гэдэг нөхцөлийг өөр зүйл дээр нэмж хэлэхэд хэрэглэдэг. Үүнийг оруулбал ням гарагт өөр хоол бас зардаг гэсэн утга гарах тул 「하지만」 (гэвч) гэдэг үгтэй таарахгүй.",
+          "Бусад өдрөөс ялгаатай нь ням гарагт зөвхөн кимбап л зардаг гэсэн утгатай тул 「만」 (зөвхөн) гэдэг нөхцөл зөв.",
+          "「부터」 (-аас эхлэн) гэдэг нөхцөл ямар нэг зүйл хаанаас эхэлж байгааг заадаг. Үүнийг оруулбал эхлээд кимбап зараад дараа нь өөр зүйл бас зардаг гэсэн утга гарах тул өгүүлбэр утгагүй болно.",
+          "「까지」 (хүртэл) гэдэг нөхцөлийг оруулбал кимбап хүртэл бүгдийг зардаг гэсэн утга гарах тул 「하지만」 (гэвч) гэдэг үгтэй таарахгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「하지만」 대조로 「만」 하나만 정답이 되는 깔끔한 조사 빈칸 문항입니다. 급·난도·해설 모두 맞습니다. 다만 받은 JSON에 traps·choiceNotesI18n이 보이지 않으므로, 파일에 실제로 있는지 확인해야 합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0d4060ed4c24f9f1",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "요일별 판매 메뉴 대조를 통해 보조사 「만」을 묻는 깔끔한 1급 문항으로, 오답 구성과 세 언어 해설 모두 이상 없다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0d4060ed4c24f9f1",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 「만」이 유일하고, 보기와 난도도 자리에 잘 맞습니다. 몽골어 해설의 오타 「гаргаас」 하나만 「гарагаас」로 고치면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "dca0ba2f1e17f88a",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대조 접속부사 「하지만」을 단서로 한정 보조사 「만」을 고르는 깔끔한 1급 문법 문항이며, 세 언어 해설 모두 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "dca0ba2f1e17f88a",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「하지만」이 대조를 만들어 「만」만 정답이 된다. 오답은 글 속 조사를 다시 써서 그럴듯하다. 급·난도·해설 세 언어가 모두 맞아 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "a7c3ad8aa9b827a1",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "보조사 「만」을 묻는 TOPIK I 1급 문법 빈칸 문항으로 정답 유일성, 오답 구성, 3개 국어 해설 모두 흠잡을 데 없어 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "a7c3ad8aa9b827a1",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r35",
+      "rev": 2,
+      "family": "ti-m01-r35",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 35,
+      "points": 2,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "방이 어두워서 열쇠가 잘 보이지 않았습니다. 그래서 (    )을 켰습니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "창문",
+        "안경",
+        "에어컨",
+        "불"
+      ],
+      "answer": 3,
+      "traps": [
+        "form",
+        "form",
+        "form",
+        null
+      ],
+      "explanation": {
+        "ko": "「방이 어두워서 열쇠가 잘 보이지 않았습니다」라고 했으니까 방을 밝게 하는 것을 켰다는 말이 와야 해요. 그래서 「불」이 맞아요. 「창문」은 켜지 않고 여는 것이고, 「에어컨」은 켤 수 있지만 방이 밝아지지 않아요.",
+        "en": "The text says 「방이 어두워서 열쇠가 잘 보이지 않았습니다」 (the room was dark, so I couldn’t see the keys well), so the writer needs to turn on something that makes the room bright. That makes 「불」 (the light) right. A 「창문」 (window) is opened, not turned on, and an 「에어컨」 (air conditioner) can be turned on but does not make the room any brighter.",
+        "mn": "「방이 어두워서 열쇠가 잘 보이지 않았습니다」 (өрөө харанхуй байсан учраас түлхүүр сайн харагдаагүй) гэж бичсэн тул өрөөг гэрэлтэй болгодог зүйлийг асаасан гэсэн үг орох ёстой. Тиймээс 「불」 (гэрэл) гэсэн сонголт зөв. 「창문」 (цонх) бол асаадаг биш, онгойлгодог зүйл юм. 「에어컨」 (агааржуулагч) бол асааж болдог зүйл боловч асаасан ч өрөө гэрэлтэй болохгүй."
+      },
+      "choiceNotes": [
+        "창문은 켜지 않고 열어요. 「창문을 켰습니다」는 맞지 않는 말이에요.",
+        "안경은 켜지 않고 써요. 잘 보이게 해 주어도 「안경을 켰습니다」라고 하지 않아요.",
+        "에어컨은 켤 수 있지만 방이 밝아지지 않아서 열쇠를 찾는 데 도움이 안 돼요.",
+        "어두운 방을 밝게 하려고 불을 켰다는 뜻이라서 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "You open a window rather than turn it on, so 「창문을 켰습니다」 (turned on the window) doesn’t work.",
+          "You wear glasses rather than turn them on, so 「안경을 켰습니다」 (turned on the glasses) doesn’t work, even though glasses help you see.",
+          "You can turn on an air conditioner, but it doesn’t make the room bright, so it won’t help find the keys.",
+          "It means the light was turned on to brighten the dark room, so this is right."
+        ],
+        "mn": [
+          "Цонхыг асаадаггүй, харин онгойлгодог. Тиймээс 「창문을 켰습니다」 (цонх асаасан) гэж хэлж болохгүй.",
+          "Нүдний шилийг асаадаггүй, харин зүүдэг. Нүдний шил сайн харахад тусалдаг боловч 「안경을 켰습니다」 (нүдний шил асаасан) гэж хэлдэггүй.",
+          "Агааржуулагчийг асааж болно. Гэвч өрөө гэрэлтэй болохгүй тул түлхүүр олоход тус болохгүй.",
+          "Харанхуй өрөөг гэрэлтэй болгох гэж гэрэл асаасан гэсэн утгатай тул энэ зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "어두운 방에서 「불」을 켠다는 명사 빈칸 문항으로, 정답이 하나뿐이고 오답 셋이 문법상 다 맞되 뜻으로만 갈린다. 낱말·문형도 1급 앞쪽에 맞고 해설 세 언어가 같은 근거를 말한다. 받은 JSON에는 traps·choiceNotesI18n 칸이 보이지 않아 묶음 파일에 있는지 따로 확인하면 좋다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "07a86c5f255ea8c4",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "어두운 방에서 불을 켜는 상황을 다룬 1급 어휘 문항으로, 조사 「을」의 형태 통일과 오답 유인 설계, 세 언어 해설 모두 우수하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "07a86c5f255ea8c4",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer 「불」 is unique, the distractors rest on collocation and meaning in a reasonable way, the level and form fit, and the explanation is accurate in all three languages. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "1bf4e6a2d141e0ca",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "앞 문장의 상황 단서와 뒤 서술어 「켰습니다」를 모두 고려해 「불」을 고르게 한 완성도 높은 1급 어휘 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "1bf4e6a2d141e0ca",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r36",
+      "rev": 3,
+      "family": "ti-m01-r36",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 36,
+      "points": 3,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "오늘은 해가 아주 뜨겁습니다. 그래서 하은 씨는 모자를 (    ) 밖에 나갔습니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "입고",
+        "신고",
+        "벗고",
+        "쓰고"
+      ],
+      "answer": 3,
+      "traps": [
+        "form",
+        "form",
+        "form",
+        null
+      ],
+      "explanation": {
+        "ko": "「해가 아주 뜨겁습니다. 그래서」라고 했으니까 모자를 머리에 쓰고 나갔다는 말이 와야 해요. 모자는 「쓰다」와 같이 써서 「쓰고」가 맞아요. 「입고」 「신고」는 옷과 신발에 쓰는 말이고, 「벗고」는 해가 뜨거운 날에 할 일과 반대예요.",
+        "en": "The text says 「해가 아주 뜨겁습니다. 그래서」 (the sun is very hot, so), so Haeun must have put on a hat before going out. In Korean you use 「쓰다」 (to put on, to wear) for a hat, so 「쓰고」 (putting on) is right. 「입고」 (putting on) is used for clothes and 「신고」 (putting on) for shoes, and 「벗고」 (taking off) is the opposite of what you would do when the sun is hot.",
+        "mn": "「해가 아주 뜨겁습니다. 그래서」 (нар маш хурц байна. Тиймээс) гэж бичсэн тул малгайгаа толгойдоо өмсөөд гарсан гэсэн үг орох ёстой. Малгайд 「쓰다」 (малгай өмсөх) гэдэг үйл үгийг хэрэглэдэг тул 「쓰고」 (малгай өмсөөд) гэсэн сонголт зөв. 「입고」 (хувцас өмсөөд), 「신고」 (гутал өмсөөд) гэдэг нь хувцас, гуталд хэрэглэдэг үг юм. Харин 「벗고」 (тайлаад) гэдэг нь нар хурц өдөр хийх зүйлийн эсрэг юм."
+      },
+      "choiceNotes": [
+        "「입다」는 옷에 쓰는 말이에요. 모자는 입지 않고 써요.",
+        "「신다」는 신발이나 양말에 쓰는 말이에요. 모자에는 쓰지 않아요.",
+        "「벗고」는 모자를 머리에서 내린다는 뜻이에요. 해가 뜨거운데 모자를 벗고 나가는 것은 「그래서」와 맞지 않아요.",
+        "모자는 「쓰다」와 같이 써요. 해가 뜨거워서 모자를 쓰고 나갔다는 뜻이라서 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「입다」 (to wear) is used for clothes; you don’t use it for a hat.",
+          "「신다」 (to put on) is used for shoes and socks, not for a hat.",
+          "「벗고」 (taking off) means removing the hat, which doesn’t follow 「그래서」 (so) when the sun is hot.",
+          "A hat goes with 「쓰다」 (to put on), and putting on a hat because the sun is hot makes sense. This is right."
+        ],
+        "mn": [
+          "「입다」 (хувцас өмсөх) гэдэг үгийг хувцсанд хэрэглэдэг. Малгайд энэ үгийг биш, өөр үйл үг хэрэглэдэг.",
+          "「신다」 (гутал өмсөх) гэдэг үгийг гутал, оймсонд хэрэглэдэг. Малгайд хэрэглэдэггүй.",
+          "「벗고」 (тайлаад) гэдэг нь малгайгаа толгойноосоо авна гэсэн утгатай. Нар хурц байхад малгайгаа тайлаад гарах нь 「그래서」 (тиймээс) гэдэг үгтэй таарахгүй.",
+          "Малгайд 「쓰다」 (малгай өмсөх) гэдэг үйл үгийг хэрэглэдэг. Нар хурц байсан учраас малгайгаа өмсөөд гарсан гэсэн утгатай тул энэ зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「쓰고」가 하나뿐이고, 착용 동사 오답들도 그럴듯해요. 급·난도·자리 꼴과 세 언어 해설 모두 적절해서 통과예요. (traps·choiceNotesI18n 칸은 이 입력에 없어 따로 확인 필요)",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2c4299954452b19d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 본문과 보기는 1급 착용 동사 변별 문항으로 잘 짜였으나, 몽골어 해설의 구문 오류(「모자를 쓰는 것을」이 「모자를」로 줄어 명사와 동사가 등치됨)와 영·몽 해설의 「모자를」 인용 누락을 고쳐야 한다. / 역번역 불일치: 영어 해설은 뜻이 통하나 지문 단서 「모자를」 인용이 빠졌고, 몽골어 해설은 「모자는 『쓰다』와 같이 써서」를 「малгайг 『쓰다』 гэж хэлдэг」(모자를 『쓰다』라고 말한다)로 잘못 옮겼다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2c4299954452b19d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "The item itself is sound. The sun is hot, then 「그래서」, then 「모자를 (    )」, so only 「쓰고」 fits. 「입고」 and 「신고」 are wrong because they go with clothes and shoes, and 「벗고」 breaks the cause-and-effect of 「그래서」. The level, the format for this slot, the skill (ko.reading.vocabulary) and difficulty 1 are all right. Reviewer B is right about the Mongolian explanation. 「малгайг 『쓰다』 гэж хэлдэг」 reads as \"a hat is called 쓰다\", so a learner could take 쓰다 to be the word for 'hat'. That is a real mistranslation and needs fixing. The English explanation has no factual error, but the instruction sheet says Korean quotes get a gloss the first time they appear, and 「입고」 「신고」 「쓰고」 have none. Adding them is low-cost, so I adjust it too.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2c4299954452b19d",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답도 적절한 1급 착용 동사 빈칸 문항이다. 영어 해설의 뜻풀이가 겹치는 점은 사소해 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "b9ca5b44e745c59c",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "외국어권 학습자가 자주 헷갈리는 착용 동사 연어(「모자를 쓰다」)와 인과 맥락을 함께 묻는 좋은 1급 어휘 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "b9ca5b44e745c59c",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r37",
+      "rev": 4,
+      "family": "ti-m01-r37",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 37,
+      "points": 3,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "오늘 우리 집에 새 책상이 왔습니다. 책상이 너무 (    ) 혼자 못 들었습니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "무겁고",
+        "무겁지만",
+        "무거워서",
+        "무거우면"
+      ],
+      "answer": 2,
+      "traps": [
+        "form",
+        "form",
+        null,
+        "form"
+      ],
+      "explanation": {
+        "ko": "책상이 무거운 것이 「혼자 못 들었습니다」의 까닭이에요. 까닭을 말할 때 쓰는 「-아서/어서」가 들어간 「무거워서」가 맞아요. 「무겁지만」은 앞뒤가 반대일 때 쓰는데, 무거워서 못 든 것은 반대되는 이야기가 아니에요.",
+        "en": "The desk being heavy is the reason for 「혼자 못 들었습니다」 (I couldn’t lift it alone). 「-아서/어서」 (because) gives a reason, so 「무거워서」 (because it was heavy) is right. 「무겁지만」 (heavy, but) joins two opposite ideas, and being heavy and not being able to lift something are not opposites.",
+        "mn": "Ширээ хүнд байсан нь 「혼자 못 들었습니다」 (ганцаараа өргөж чадсангүй) гэсний шалтгаан юм. Тиймээс шалтгаан хэлэхэд хэрэглэдэг 「-아서/어서」 (учраас) гэдэг нөхцөл орсон 「무거워서」 (хүнд байсан учраас) гэсэн сонголт зөв. 「무겁지만」 (хүнд боловч) гэдэг хэлбэрийг өмнөх, дараах хоёр хэсэг эсрэг утгатай үед хэрэглэдэг. Гэтэл хүнд байсан учраас өргөж чадаагүй нь эсрэг утгатай зүйл биш."
+      },
+      "choiceNotes": [
+        "「-고」는 두 가지를 이어서 말할 때 써요. 무거워서 못 들었다는 까닭이 드러나지 않아요.",
+        "「-지만」은 반대되는 내용을 이을 때 써요. 무거운데 못 든 것은 반대가 아니에요.",
+        "책상이 무거운 것이 혼자 못 든 까닭이라서 「-아서/어서」가 맞아요.",
+        "「-(으)면」은 조건을 말할 때 써요. 여기는 오늘 이미 「못 들었습니다」라고 한 일의 까닭을 말해야 해서 맞지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「-고」 (and) simply links two things, so it doesn’t show that the weight is why the writer couldn’t lift the desk.",
+          "「-지만」 (but) joins opposite ideas, and being heavy and not being able to lift it are not opposites.",
+          "The desk’s weight is the reason the writer couldn’t lift it alone, so 「-아서/어서」 (because) is right.",
+          "「-(으)면」 (if) states a condition, but here the sentence needs the reason for 「못 들었습니다」 (couldn’t lift it), which already happened today."
+        ],
+        "mn": [
+          "「-고」 (бөгөөд) гэдэг нөхцөлийг хоёр зүйлийг зэрэгцүүлэн хэлэхэд хэрэглэдэг. Хүнд байсан учраас өргөж чадаагүй гэсэн шалтгаан үүгээр илрэхгүй.",
+          "「-지만」 (боловч) гэдэг нөхцөлийг эсрэг утгатай зүйлийг холбоход хэрэглэдэг. Ширээ хүнд байсан нь түүнийг өргөж чадаагүйтэй эсрэг утгатай биш.",
+          "Ширээ хүнд байсан нь ганцаараа өргөж чадаагүйн шалтгаан тул 「-아서/어서」 (учраас) гэдэг нөхцөл зөв.",
+          "「-(으)면」 (-вал) гэдэг нөхцөлийг болзол заахад хэрэглэдэг. Энд өнөөдөр нэгэнт болсон 「못 들었습니다」 (өргөж чадсангүй) гэсэн явдлын шалтгааныг хэлэх ёстой тул таарахгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "까닭을 나타내는 연결 어미 「-아서/어서」를 고르는 1급 문법 빈칸 문항으로, 정답이 하나뿐이고 오답도 적절하며 해설 세 언어가 정확하다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "4c49bdb9b68fe4dd",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "이유 연결어미 「-아서/어서」를 묻는 1급·난도 1 문형 빈칸 문항으로 정답 유일성, 오답 구성, 세 언어 해설 모두 기준에 맞는다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "4c49bdb9b68fe4dd",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "까닭의 -아서/어서를 묻는 깔끔한 1급 문법 빈칸이다. 정답이 하나뿐이고 오답은 어미만 달리했으며, 세 언어 해설도 정확해 통과다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "546a76bc678accb3",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체와 정답 유일성·오답 구성은 좋으나, 덧장 §7 규칙(영어·몽골어 해설에서 한국어 인용이 처음 나올 때 뜻을 붙임)에 맞춰 explanation.en의 「무거워서」에 영어 뜻을 덧붙여야 함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "546a76bc678accb3",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "이유 연결 어미 -아서/어서를 묻는 1급 빈칸 문항입니다. 정답이 하나로 분명하고, 오답도 문법만 다르게 고르게 짜였으며, 해설 세 언어가 같은 근거를 바르게 짚습니다. 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "bca748c8090ac124",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "이유 연결 어미 「-아서/어서」를 묻는 1급 문법 빈칸 문항으로 문맥 호응과 오답 변별력, 다국어 해설 모두 정확하여 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "bca748c8090ac124",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r38",
+      "rev": 3,
+      "family": "ti-m01-r38",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 38,
+      "points": 3,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "이 길은 아주 (    ). 그래서 차 두 대가 같이 지나갈 수 없습니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "깁니다",
+        "깨끗합니다",
+        "좁습니다",
+        "조용합니다"
+      ],
+      "answer": 2,
+      "traps": [
+        "form",
+        "form",
+        null,
+        "form"
+      ],
+      "explanation": {
+        "ko": "「차 두 대가 같이 지나갈 수 없습니다」의 까닭이 되려면 길이 넓지 않아야 해요. 그래서 「좁습니다」가 맞아요. 「깁니다」는 길이 얼마나 긴지를 말하는데, 긴 길도 넓으면 차 두 대가 같이 지나갈 수 있어요.",
+        "en": "For 「차 두 대가 같이 지나갈 수 없습니다」 (two cars cannot pass at the same time) to follow, the road must not be wide, so 「좁습니다」 (is narrow) is right. 「깁니다」 (is long) is about length, and a long road can still be wide enough for two cars.",
+        "mn": "「차 두 대가 같이 지나갈 수 없습니다」 (хоёр машин зэрэгцэн өнгөрч чадахгүй) гэдгийн шалтгаан болохын тулд зам өргөн биш байх ёстой. Тиймээс 「좁습니다」 (нарийн) гэсэн сонголт зөв. 「깁니다」 (урт) гэдэг нь зам хэр урт болохыг илэрхийлдэг. Гэтэл зам урт байсан ч өргөн бол хоёр машин зэрэгцэн өнгөрч чадна."
+      },
+      "choiceNotes": [
+        "긴 길도 넓으면 차 두 대가 같이 지나갈 수 있어요. 그래서 까닭이 되지 않아요.",
+        "길이 깨끗한 것은 차가 같이 지나가지 못하는 까닭이 아니에요.",
+        "길이 좁아서 차 두 대가 같이 못 지나간다는 뜻이라서 맞아요.",
+        "길이 조용한 것과 차가 같이 지나갈 수 없는 것은 상관이 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Even a long road lets two cars pass if it is wide enough, so length is not the reason.",
+          "A clean road is no reason two cars cannot pass each other.",
+          "The road is narrow, so two cars cannot pass at the same time. This is right.",
+          "Whether a road is quiet has nothing to do with two cars being unable to pass."
+        ],
+        "mn": [
+          "Зам урт байсан ч өргөн бол хоёр машин зэрэгцэн өнгөрч чадна. Тиймээс энэ нь шалтгаан болохгүй.",
+          "Зам цэвэрхэн байгаа нь хоёр машин зэрэгцэн өнгөрч чадахгүй байгаа шалтгаан биш.",
+          "Зам нарийн учраас хоёр машин зэрэгцэн өнгөрч чадахгүй гэсэн утгатай тул энэ зөв.",
+          "Зам нам гүм байх нь машинууд зэрэгцэн өнгөрч чадахгүй байгаатай ямар ч холбоогүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하다. 오답은 같은 꼴의 그럴듯한 형용사이고, 해설 세 언어가 같은 근거를 말한다. 그대로 통과한다. 다만 받은 JSON에 덧장이 요구하는 traps(예: [\"form\",\"form\",null,\"form\"])와 choiceNotesI18n 칸이 보이지 않는다. 검수용으로 뺀 것인지 확인이 필요하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "72d6683d1455ba49",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "길의 상태를 나타내는 형용사 어휘 빈칸 문항으로 인과 단서가 명확하고 오답 구성과 세 언어 해설이 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "72d6683d1455ba49",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「좁습니다」가 유일하고, 꼴·급·해설 세 언어 모두 바릅니다. 그대로 써도 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "a4d7ea842102a4e4",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "정답 유일성, 매력적인 오답 설계, 1급 어휘·문형 수준, 세 언어 해설의 정확성과 인용 규칙까지 모두 기준을 충족함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "a4d7ea842102a4e4",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r39",
+      "rev": 4,
+      "family": "ti-m01-r39",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 39,
+      "points": 2,
+      "officialType": "TI-R-34",
+      "targetGrade": 1,
+      "skillId": "ko.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "도윤 씨는 어제 책 한 권을 다 읽었습니다. 책이 아주 재미있어서 오늘 처음부터 (    ) 읽습니다.",
+      "script": null,
+      "question": "(    )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "아직",
+        "다시",
+        "먼저",
+        "같이"
+      ],
+      "answer": 1,
+      "traps": [
+        "form",
+        null,
+        "form",
+        "form"
+      ],
+      "explanation": {
+        "ko": "어제 책을 「다 읽었습니다」라고 했고 오늘 「처음부터」 읽는다고 했으니까 한 번 더 읽는다는 뜻이에요. 그래서 「다시」가 맞아요. 「아직」은 일이 끝나지 않았을 때 쓰는데, 도윤 씨는 어제 책을 다 읽었어요.",
+        "en": "Doyun 「다 읽었습니다」 (finished reading) the book yesterday, and today he reads it 「처음부터」 (from the beginning), so he is reading it one more time. That makes 「다시」 (again) right. 「아직」 (still) is used when something isn’t finished yet, but he already finished the book yesterday.",
+        "mn": "Өчигдөр номоо 「다 읽었습니다」 (уншиж дуусгасан) гэж бичсэн бөгөөд өнөөдөр 「처음부터」 (эхнээс нь) уншиж байгаа гэж бичсэн тул дахин нэг удаа уншиж байна гэсэн утгатай. Тиймээс 「다시」 (дахин) гэсэн сонголт зөв. 「아직」 (хараахан) гэдэг үгийг үйлдэл дуусаагүй үед хэрэглэдэг. Гэтэл Доюн өчигдөр номоо уншиж дуусгасан."
+      },
+      "choiceNotes": [
+        "「아직」은 끝나지 않은 일에 써요. 어제 책을 「다 읽었습니다」라고 했으니까 맞지 않아요.",
+        "어제 다 읽은 책을 오늘 처음부터 또 읽으니까 「다시」가 맞아요.",
+        "「먼저」는 다른 일보다 앞에 할 때 써요. 무엇보다 앞인지 글에 없어서 맞지 않아요.",
+        "「같이」는 누구와 함께 할 때 써요. 도윤 씨가 누구와 읽는지 글에 나오지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「아직」 (still) is for something unfinished, but he 「다 읽었습니다」 (finished reading) the book yesterday.",
+          "He finished the book yesterday and reads it from the beginning today, so 「다시」 (again) is right.",
+          "「먼저」 (first) means doing something before something else, but the text doesn’t say what it would come before.",
+          "「같이」 (together) needs someone to do it with, and the text mentions no one reading with Doyun."
+        ],
+        "mn": [
+          "「아직」 (хараахан) гэдэг үгийг дуусаагүй зүйлд хэрэглэдэг. Гэтэл Доюн өчигдөр номоо 「다 읽었습니다」 (уншиж дуусгасан) гэж бичсэн тул таарахгүй.",
+          "Өчигдөр уншиж дуусгасан номоо өнөөдөр эхнээс нь дахиад уншиж байгаа тул 「다시」 (дахин) гэдэг үг зөв.",
+          "「먼저」 (түрүүлж) гэдэг үгийг ямар нэг зүйлийг өөр зүйлээс өмнө хийхэд хэрэглэдэг. Юунаас өмнө хийж байгааг бичвэрт дурдаагүй тул таарахгүй.",
+          "「같이」 (хамт) гэдэг үгийг ямар нэг зүйлийг хэн нэгэнтэй цуг хийхэд хэрэглэдэг. Доюн хэнтэй цуг уншиж байгааг бичвэрт дурдаагүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「다시」가 유일한 정답인 깔끔한 1급 부사 빈칸 문항입니다. 해설과 보기 메모도 정확합니다. 다만 받은 JSON에 traps와 choiceNotesI18n 칸이 보이지 않으니 묶음 파일에 들어 있는지 확인하십시오(traps 예: [\"form\", null, \"form\", \"form\"]).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98c82c0ab6791c51",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "부사 「다시」의 의미를 묻는 1급·난도 1 어휘 빈칸 문항으로 문맥 단서, 오답 매력도, 다국어 해설이 모두 훌륭하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "98c82c0ab6791c51",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「다 읽었습니다」와 「처음부터」로 「다시」를 고르게 하는 깔끔한 1급 부사 빈칸 문항입니다. 정답이 하나뿐이고 해설 세 언어가 같은 근거를 말합니다. 다만 choiceNotes의 「같이」 메모(누구와 읽는지 글에 없다)는 근거가 조금 약하므로, 「재미있어서 한 번 더 읽는다는 흐름」으로 다듬어도 좋습니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "f6ff70b92df102bd",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항과 세 언어 본 해설은 좋으나, choiceNotes[0]의 「어제 책을 「다 읽었습니다」라서」에서 목적어와 인용구 뒤 조사 결합이 어색하므로 바른 인용 표현으로 고쳐야 함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "f6ff70b92df102bd",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「다 읽었습니다」와 「처음부터」로 「다시」가 유일한 답이 되는 깔끔한 1급 부사 빈칸 문항입니다. 「같이」 오답이 조금 약할 뿐 고칠 필요는 없어 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "4e8680d0cf936cb8",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "부사 「다시」의 의미를 묻는 1급 어휘 빈칸 문항으로 문맥 단서가 분명하고 세 언어 해설도 일관되어 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 4,
+          "hash": "4e8680d0cf936cb8",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r40",
+      "rev": 2,
+      "family": "ti-m01-r40",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 40,
+      "points": 3,
+      "officialType": "TI-R-40",
+      "targetGrade": 1,
+      "skillId": "ko.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "notice",
+      "passage": "〈공원 물놀이터 안내〉\n• 기간: 7월 20일~8월 20일\n• 시간: 오전 10시~오후 6시\n• 낮 12시~오후 1시에는 물이 나오지 않습니다.\n• 돈은 받지 않습니다.\n• 수건은 집에서 가지고 오세요.",
+      "script": null,
+      "question": "다음을 읽고 맞지 않는 것을 고르십시오.",
+      "choices": [
+        "물놀이터는 7월 1일에 문을 엽니다.",
+        "낮 12시 30분에는 물이 나오지 않습니다.",
+        "물놀이터에서는 돈을 내지 않고 놀 수 있습니다.",
+        "수건은 집에서 가지고 가야 합니다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "detail",
+        "negation",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "안내문에 「기간: 7월 20일~8월 20일」이라고 했으니까 물놀이터는 7월 1일이 아니라 7월 20일에 문을 열어요. 그래서 ①이 맞지 않아요. 12시 30분은 「낮 12시~오후 1시」 사이라서 물이 안 나오고, 「돈은 받지 않습니다」와 「수건은 집에서 가지고 오세요」를 보면 ③과 ④도 글과 같아요.",
+        "en": "The notice says 「기간: 7월 20일~8월 20일」 (open from July 20 to August 20), so the water play area opens on July 20, not July 1. That makes ① the one that does not match. 12:30 falls within 「낮 12시~오후 1시」 (12 to 1 p.m.), when no water comes out, and 「돈은 받지 않습니다」 (no fee is charged) and 「수건은 집에서 가지고 오세요」 (bring a towel from home) match ③ and ④.",
+        "mn": "Зарлалд 「기간: 7월 20일~8월 20일」 (хугацаа: долдугаар сарын 20-ноос наймдугаар сарын 20 хүртэл) гэж бичсэн тул усан тоглоомын талбай долдугаар сарын 1-нд биш, долдугаар сарын 20-нд нээгдэнэ. Тиймээс ① нь бичвэртэй таарахгүй. 12 цаг 30 минут нь 「낮 12시~오후 1시」 (өдрийн 12 цагаас 1 цаг хүртэл) гэсэн хугацаанд багтах тул тэр үед ус гарахгүй. Мөн 「돈은 받지 않습니다」 (мөнгө авахгүй), 「수건은 집에서 가지고 오세요」 (алчуураа гэрээсээ авчраарай) гэж бичсэнийг харвал ③ болон ④ ч бичвэртэй таарч байна."
+      },
+      "choiceNotes": [
+        "「기간: 7월 20일~8월 20일」이라서 7월 20일에 문을 열어요. 7월 1일이 아니라서 글과 맞지 않아요.",
+        "「낮 12시~오후 1시에는 물이 나오지 않습니다」라고 했으니 12시 30분에는 물이 안 나와요. 글과 같아요.",
+        "「돈은 받지 않습니다」라고 했으니 돈을 내지 않아요. 글과 같아요.",
+        "「수건은 집에서 가지고 오세요」라고 했으니 수건을 가지고 가야 해요. 글과 같아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The period is 「7월 20일~8월 20일」 (July 20 to August 20), so it opens on July 20, not July 1. This one does not match.",
+          "No water comes out during 「낮 12시~오후 1시」 (12 to 1 p.m.), which includes 12:30. This matches the notice.",
+          "「돈은 받지 않습니다」 (no fee is charged) means you don’t pay. This matches the notice.",
+          "「수건은 집에서 가지고 오세요」 (bring a towel from home) means you must bring your own towel. This matches the notice."
+        ],
+        "mn": [
+          "「기간: 7월 20일~8월 20일」 (хугацаа: долдугаар сарын 20-ноос наймдугаар сарын 20 хүртэл) гэж бичсэн тул долдугаар сарын 20-нд нээгдэнэ. Долдугаар сарын 1-нд нээгдэхгүй тул энэ нь бичвэртэй таарахгүй.",
+          "「낮 12시~오후 1시에는 물이 나오지 않습니다」 (өдрийн 12 цагаас 1 цаг хүртэл ус гарахгүй) гэж бичсэн тул 12 цаг 30 минутад ус гарахгүй. Энэ нь бичвэртэй таарч байна.",
+          "「돈은 받지 않습니다」 (мөнгө авахгүй) гэж бичсэн тул мөнгө төлөхгүй. Энэ нь бичвэртэй таарч байна.",
+          "「수건은 집에서 가지고 오세요」 (алчуураа гэрээсээ авчраарай) гэж бичсэн тул алчуураа авч очих хэрэгтэй. Энэ нь бичвэртэй таарч байна."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Solved independently as ①, which matches the answer key. The answer is unique, the distractors are reasonable, and the explanations in all three languages agree. The traps and choiceNotesI18n fields are missing from the item as received; if the source file also lacks them, they should be added: traps [null,\"detail\",\"detail\",\"detail\"] — wait, mark ① as detail, the rest null since they are true statements. Check needed on resemblance to past exam papers (only a general frame was found). Usable as is.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "1a0586f43becdcbf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "공원 물놀이터 안내문에서 맞지 않는 세부 날짜를 고르는 문항으로, 1급 눈높이에 맞춘 쉬운 표현과 보기 설계·다국어 해설이 모두 안정적이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "1a0586f43becdcbf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 유일하고, 안내문 꼴과 1급 수준, 세 언어 해설이 모두 바르다. 이대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e52689be6246b04e",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "개장 날짜 세부 정보로 정답이 명확히 갈리고 오답 패러프레이즈와 세 언어 해설 모두 정확한 양질의 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e52689be6246b04e",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r41",
+      "rev": 4,
+      "family": "ti-m01-r41",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 41,
+      "points": 3,
+      "officialType": "TI-R-40",
+      "targetGrade": 1,
+      "skillId": "ko.reading.negation",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "notice",
+      "passage": "〈문자 메시지〉\n• 보낸 사람: 리나\n• 도윤 씨, 월요일에는 동물원이 문을 닫아요.\n• 그래서 월요일에 못 가요. 화요일에 가요.\n• 오전 10시에 만나요.\n• 점심 도시락은 제가 준비할 거예요.",
+      "script": null,
+      "question": "다음을 읽고 맞지 않는 것을 고르십시오.",
+      "choices": [
+        "동물원은 월요일에 문을 열지 않습니다.",
+        "두 사람은 오전 10시에 만납니다.",
+        "두 사람은 월요일에 동물원에 갑니다.",
+        "리나 씨가 점심 도시락을 준비합니다."
+      ],
+      "answer": 2,
+      "traps": [
+        "negation",
+        "detail",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "「월요일에 못 가요. 화요일에 가요」를 보면 두 사람은 월요일이 아니라 화요일에 동물원에 가요. 그래서 ③이 맞지 않아요. ①은 「월요일에는 동물원이 문을 닫아요」와 같은 뜻이에요. 「오전 10시에 만나요」 「점심 도시락은 제가 준비할 거예요」를 보면 ②와 ④도 글과 같아요.",
+        "en": "Lina writes 「월요일에 못 가요. 화요일에 가요」 (we can't go on Monday; we'll go on Tuesday). So they go on Tuesday, not Monday, and ③ does not match. ① means the same as 「월요일에는 동물원이 문을 닫아요」 (the zoo is closed on Mondays). 「오전 10시에 만나요」 (let's meet at 10 a.m.) and 「점심 도시락은 제가 준비할 거예요」 (I'll prepare the packed lunch) match ② and ④.",
+        "mn": "「월요일에 못 가요. 화요일에 가요」 (даваа гарагт явж чадахгүй. Мягмар гарагт явъя) гэж бичсэнийг харвал хоёр хүн амьтны хүрээлэн рүү даваа гарагт биш, мягмар гарагт явна. Тиймээс ③ нь бичвэртэй таарахгүй. ① нь 「월요일에는 동물원이 문을 닫아요」 (даваа гарагт амьтны хүрээлэн хаадаг) гэсэнтэй ижил утгатай. 「오전 10시에 만나요」 (үдээс өмнө 10 цагт уулзъя), 「점심 도시락은 제가 준비할 거예요」 (үдийн хоолыг би бэлдэнэ) гэж бичсэнийг харвал ② болон ④ ч бичвэртэй таарч байна."
+      },
+      "choiceNotes": [
+        "「월요일에는 동물원이 문을 닫아요」와 같은 뜻이에요. 글과 같아요.",
+        "「오전 10시에 만나요」라고 했어요. 글과 같아요.",
+        "「월요일에 못 가요. 화요일에 가요」라고 했으니 월요일이 아니라 화요일에 가요. 글과 맞지 않아요.",
+        "리나 씨가 「점심 도시락은 제가 준비할 거예요」라고 했어요. 글과 같아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "This means the same as 「월요일에는 동물원이 문을 닫아요」 (the zoo is closed on Mondays). It matches.",
+          "Lina writes 「오전 10시에 만나요」 (let's meet at 10 a.m.). It matches.",
+          "「월요일에 못 가요. 화요일에 가요」 (we can't go on Monday; we'll go on Tuesday) means they go on Tuesday, not Monday. This one does not match.",
+          "Lina writes 「점심 도시락은 제가 준비할 거예요」 (I'll prepare the packed lunch). It matches."
+        ],
+        "mn": [
+          "Энэ нь 「월요일에는 동물원이 문을 닫아요」 (даваа гарагт амьтны хүрээлэн хаадаг) гэсэнтэй ижил утгатай. Бичвэртэй таарч байна.",
+          "「오전 10시에 만나요」 (үдээс өмнө 10 цагт уулзъя) гэж бичсэн. Бичвэртэй таарч байна.",
+          "「월요일에 못 가요. 화요일에 가요」 (даваа гарагт явж чадахгүй, мягмар гарагт явъя) гэж бичсэн тул даваа гарагт биш, мягмар гарагт явна. Энэ нь бичвэртэй таарахгүй.",
+          "Лина 「점심 도시락은 제가 준비할 거예요」 (үдийн хоолыг би бэлдэнэ) гэж бичсэн. Бичвэртэй таарч байна."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하고 변경 정보를 읽게 하는 문자형 안내문으로 꼴·해설 모두 바릅니다. 정보량이 난도 1의 위쪽이라는 점만 사소하게 남깁니다(traps·choiceNotesI18n 칸은 입력에 보이지 않아 따로 확인이 필요합니다).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "ac926dc0444b2090",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성과 해설 번역은 정확하나, 1급·난도 1 문항임에도 작성 기준 §3의 2단계 문형(「-아/어야 하다」)과 「-(이)라서」·「-(으)ㄹ게요」·「그대로」 및 본문 5문장이 쓰여 난도 2 수준이므로 청사진 난도 1에 맞게 지문을 쉽게 줄이는 수정이 필요하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "ac926dc0444b2090",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ③은 하나뿐이고 오답 ①②④도 글과 맞아 정답 유일성에는 문제가 없다. 세 언어 해설도 같은 근거를 바르게 말한다. 다만 이 문항은 청사진에서 난도 1·1급으로 정해졌는데 지문이 그 칸에 맞지 않는다. 작성 기준 §3이 2단계로 꼽은 「-아/어야 하다」(바꿔야 해요)와 「-(이)라서」, 「모레」, 「그대로」가 쓰였다. 본문도 다섯 문장에 바뀐 정보까지 담겨 난도 2의 정의(정보 3개 이상, 바뀐 정보가 있음)에 가깝다. 덧장 §7은 「난도 1은 정보량을 늘리지 않는다」고 하고, 덧장 §1에 따라 난도는 바꿀 수 없다. 그러므로 지문을 1단계 문형으로 낮추는 것이 맞다. 검수자 B의 지적을 받아들이되, 바꾼 글이 자연스럽도록 문장을 다듬는다. 대표 능력(부정·변경)은 「월요일에 못 가요」로 그대로 살아 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "ac926dc0444b2090",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "휴무 때문에 바뀐 약속 요일을 묻는 문자 메시지 문항이다. 정답 ③이 유일하고, 해설 세 언어가 같은 근거를 바르게 짚는다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 4,
+          "hash": "113482cf57d90894",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "부정·변경 정보를 정확히 겨누었고 같은 요일 낱말을 활용한 매력적 오답과 세 언어 해설 모두 흠잡을 데 없다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 4,
+          "hash": "113482cf57d90894",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r42",
+      "rev": 3,
+      "family": "ti-m01-r42",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 42,
+      "points": 3,
+      "officialType": "TI-R-40",
+      "targetGrade": 1,
+      "skillId": "ko.reading.condition",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "notice",
+      "passage": "〈저녁 태권도 교실〉\n• 시간: 화요일, 목요일 저녁 7시~8시\n• 장소: 체육관 2층\n• 스무 살부터 신청할 수 있습니다.\n• 한 달에 40,000원입니다.\n• 친구와 같이 신청하면 한 사람에 35,000원입니다.",
+      "script": null,
+      "question": "다음을 읽고 맞지 않는 것을 고르십시오.",
+      "choices": [
+        "혼자 신청해도 한 달에 35,000원입니다.",
+        "열아홉 살은 이 수업을 신청할 수 없습니다.",
+        "이 수업은 일주일에 두 번 있습니다.",
+        "수업은 저녁에 체육관 2층에서 합니다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "scope",
+        "detail",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "광고에 「친구와 같이 신청하면 한 사람에 35,000원입니다」라고 했으니까 혼자 신청하면 「한 달에 40,000원」을 내요. 그래서 ①이 맞지 않아요. 「스무 살부터」라서 열아홉 살은 신청할 수 없고, 「화요일, 목요일 저녁」 「체육관 2층」을 보면 ③과 ④도 글과 같아요.",
+        "en": "The ad says 「친구와 같이 신청하면 한 사람에 35,000원입니다」 (if you sign up with a friend, it’s 35,000 won each), so someone who signs up alone pays 「한 달에 40,000원」 (40,000 won a month). That makes ① the one that does not match. 「스무 살부터」 (from age 20) means a 19-year-old cannot sign up, and 「화요일, 목요일 저녁」 (Tuesday and Thursday evenings) and 「체육관 2층」 (second floor of the gym) match ③ and ④.",
+        "mn": "Зард 「친구와 같이 신청하면 한 사람에 35,000원입니다」 (найзтайгаа хамт бүртгүүлбэл нэг хүн 35,000 вон төлнө) гэж бичсэн тул ганцаараа бүртгүүлбэл 「한 달에 40,000원」 (сард 40,000 вон) төлнө. Тиймээс ① нь бичвэртэй таарахгүй. 「스무 살부터」 (хорин наснаас эхлэн) гэж бичсэн тул арван есөн настай хүн бүртгүүлж чадахгүй. Мөн 「화요일, 목요일 저녁」 (мягмар, пүрэв гарагийн орой), 「체육관 2층」 (спорт заалны хоёрдугаар давхар) гэж бичсэнийг харвал ③ болон ④ ч бичвэртэй таарч байна."
+      },
+      "choiceNotes": [
+        "35,000원은 「친구와 같이 신청하면」 내는 돈이에요. 혼자 신청하면 40,000원이라서 글과 맞지 않아요.",
+        "「스무 살부터 신청할 수 있습니다」라서 열아홉 살은 신청할 수 없어요. 글과 같아요.",
+        "「화요일, 목요일」에 수업이 있으니 일주일에 두 번이에요. 글과 같아요.",
+        "「저녁 7시~8시」, 「체육관 2층」이라고 했어요. 글과 같아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "35,000 won is the price 「친구와 같이 신청하면」 (if you sign up with a friend). Alone it’s 40,000 won, so this does not match.",
+          "「스무 살부터 신청할 수 있습니다」 (you can sign up from age 20), so a 19-year-old cannot. It matches.",
+          "Classes are on 「화요일, 목요일」 (Tuesday and Thursday), which is twice a week. It matches.",
+          "The ad says 「저녁 7시~8시」 (7 to 8 p.m.) and 「체육관 2층」 (second floor of the gym). It matches."
+        ],
+        "mn": [
+          "35,000 вон бол 「친구와 같이 신청하면」 (найзтайгаа хамт бүртгүүлбэл) төлөх мөнгө юм. Ганцаараа бүртгүүлбэл 40,000 вон төлөх тул энэ нь бичвэртэй таарахгүй.",
+          "「스무 살부터 신청할 수 있습니다」 (хорин наснаас эхлэн бүртгүүлж болно) гэж бичсэн тул арван есөн настай хүн бүртгүүлж чадахгүй. Бичвэртэй таарч байна.",
+          "Хичээл 「화요일, 목요일」 (мягмар, пүрэв гараг) гэсэн хоёр өдөр ордог тул долоо хоногт хоёр удаа болдог. Бичвэртэй таарч байна.",
+          "「저녁 7시~8시」 (оройн 7 цагаас 8 цаг хүртэл), 「체육관 2층」 (спорт заалны хоёрдугаар давхар) гэж бичсэн. Бичвэртэй таарч байна."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "조건 「친구와 같이 신청하면」을 놓치면 고르기 쉬운 ①이 정답인 안내문 문항이에요. 정답이 하나뿐이고 꼴, 해설, 난도가 모두 맞아서 그대로 통과해요. 입력에 traps와 choiceNotesI18n 칸이 보이지 않는데, 덧장이 요구하는 칸이니 검사 도구로 있는지 확인해 주세요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "149c585fac0a163b",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "조건(「-(으)면」)으로 정답이 분명히 갈리고 어휘·형식·세 언어 해설 모두 기준에 부합하는 양호한 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "149c585fac0a163b",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 유일하고 조건 능력을 겨눈 좋은 안내문 문항입니다. 몽골어 해설의 오타(гаргийн → гарагийн) 하나만 고치면 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e7830cac5641a9ef",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "'-(으)면' 조건으로 정답이 깔끔하게 갈리고 고유어 수사·요일 횟수 변환 오답과 세 언어 해설이 모두 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "e7830cac5641a9ef",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique and the condition trap is clear. Format, language level and the three-language explanations are all sound. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 3,
+          "hash": "d27f5b7b22f725ac",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "안내문의 동반 할인 조건을 이용해 맞지 않는 진술을 고르게 한 TI-R-40 문항으로, 정답 유일성·난도·3개 국어 해설 모두 기준에 부합한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 3,
+          "hash": "d27f5b7b22f725ac",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r43",
+      "rev": 3,
+      "family": "ti-m01-r43",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 43,
+      "points": 3,
+      "officialType": "TI-R-43",
+      "targetGrade": 1,
+      "skillId": "ko.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "우리 학교 노래 동아리는 매주 금요일 저녁에 모여서 노래를 부릅니다. 회원은 모두 열두 명이고, 다른 나라 학생도 다섯 명 있습니다. 다음 달에는 학교 축제에서 노래를 부를 겁니다.",
+      "script": null,
+      "question": "다음의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "이 동아리에는 한국 학생만 있습니다.",
+        "이 동아리는 금요일마다 모입니다.",
+        "이 동아리의 회원은 모두 다섯 명입니다.",
+        "이 동아리는 이번 달에 축제에서 노래합니다."
+      ],
+      "answer": 1,
+      "traps": [
+        "scope",
+        null,
+        "detail",
+        "detail"
+      ],
+      "explanation": {
+        "ko": "글에 「매주 금요일 저녁에 모여서」라고 했으니까 이 동아리는 금요일마다 모여요. 그래서 ②가 맞아요. 「다섯 명」은 다른 나라 학생의 수이고 회원은 「모두 열두 명」이라서 ③은 틀려요.",
+        "en": "The text says 「매주 금요일 저녁에 모여서」 (they get together every Friday evening), so the club meets every Friday and ② is right. 「다섯 명」 (five people) is the number of students from other countries; the club has 「모두 열두 명」 (twelve members in all), so ③ is wrong.",
+        "mn": "Бичвэрт 「매주 금요일 저녁에 모여서」 (долоо хоног бүрийн баасан гарагийн орой цуглаад) гэж бичсэн тул энэ дугуйлан баасан гараг бүр цуглардаг. Тиймээс ② зөв. 「다섯 명」 (таван хүн) гэдэг нь өөр орны оюутны тоо юм. Харин гишүүдийн тоог 「모두 열두 명」 (нийт арван хоёр хүн) гэж бичсэн тул ③ буруу."
+      },
+      "choiceNotes": [
+        "「다른 나라 학생도 다섯 명 있습니다」라고 했으니 한국 학생만 있는 것이 아니에요.",
+        "「매주 금요일 저녁에 모여서」 노래를 부르니까 금요일마다 모여요. 맞아요.",
+        "회원은 「모두 열두 명」이에요. 다섯 명은 다른 나라 학생의 수예요.",
+        "축제에서 노래하는 것은 「다음 달」이에요. 이번 달이 아니에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「다른 나라 학생도 다섯 명 있습니다」 (there are also five students from other countries), so it is not only Korean students.",
+          "They meet 「매주 금요일 저녁」 (every Friday evening) to sing, so they get together every Friday. This is right.",
+          "There are 「모두 열두 명」 (twelve members in all); five is only the number of students from other countries.",
+          "They will sing at the festival 「다음 달」 (next month), not this month."
+        ],
+        "mn": [
+          "「다른 나라 학생도 다섯 명 있습니다」 (өөр орны оюутан ч бас тав бий) гэж бичсэн тул зөвхөн солонгос оюутан байдаг гэсэн нь буруу.",
+          "「매주 금요일 저녁에 모여서」 (долоо хоног бүрийн баасан гарагийн орой цуглаад) дуу дуулдаг гэж бичсэн тул баасан гараг бүр цуглардаг. Энэ зөв.",
+          "Гишүүдийн тоог 「모두 열두 명」 (нийт арван хоёр хүн) гэж бичсэн. Тав гэдэг нь өөр орны оюутны тоо юм.",
+          "Сургуулийн баяраар хэзээ дуулахыг 「다음 달」 (ирэх сар) гэж бичсэн. Энэ сард дуулахгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "There is only one correct answer, ②. Each distractor is ruled out by a specific sentence in the passage, and the explanations in all three languages are accurate. Difficulty 1 is slightly dense in information but within the normal range for item 43. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "20807a34dfac320f",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "1급 난도와 세부 정보 파악 유형에 모범적으로 들어맞고 오답 설계 및 다국어 해설도 정확한 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "20807a34dfac320f",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 글의 말로 사실을 바꾼 깔끔한 43번형 문항입니다. 세 언어 해설이 일치합니다. 그대로 써도 됩니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "7526a58689d22f5e",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "1급 난도에 맞는 깔끔한 세부 정보 파악 문항으로, 정답 근거가 분명하고 세 언어 해설도 모두 정확해 그대로 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 2,
+          "hash": "7526a58689d22f5e",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답이 글의 말을 바꿔 그럴듯하며, 세 언어 해설도 정확합니다. 정보량이 난도 1치고 조금 많은 것은 사소해서 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 3,
+          "hash": "5a98f3444cc1f312",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "3문장 동아리 소개 글에서 세부 정보를 확인하는 TI-R-43 난도 1 문항으로, 정답 재진술과 오답 구성·3개 국어 해설 모두 깔끔하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:15.797Z",
+          "rev": 3,
+          "hash": "5a98f3444cc1f312",
+          "packet": "topik-mock-m01-r6",
+          "packetAt": "2026-12-04T13:00:43.059Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r44",
+      "rev": 3,
+      "family": "ti-m01-r44",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 44,
+      "points": 2,
+      "officialType": "TI-R-43",
+      "targetGrade": 2,
+      "skillId": "ko.reading.reason",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "도윤 씨는 보통 버스를 타고 회사에 갑니다. 그런데 오늘 아침에는 늦잠을 자서 택시를 탔습니다. 저녁에는 비가 많이 와서 버스 정류장까지 걸어가고 싶지 않았습니다. 그래서 회사 바로 앞에 있는 지하철역에서 지하철을 타고 집에 왔습니다.",
+      "script": null,
+      "question": "다음의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "도윤 씨는 비가 와서 아침에 택시를 탔습니다.",
+        "도윤 씨는 늦잠을 자서 저녁에 지하철을 탔습니다.",
+        "도윤 씨는 지하철역이 멀어서 저녁에 버스를 탔습니다.",
+        "도윤 씨는 비가 와서 저녁에 지하철을 탔습니다."
+      ],
+      "answer": 3,
+      "traps": [
+        "reason",
+        "reason",
+        "reason",
+        null
+      ],
+      "explanation": {
+        "ko": "아침에 택시를 탄 까닭은 「늦잠을 자서」이고, 저녁에 지하철을 탄 까닭은 「비가 많이 와서」 정류장까지 걸어가기 싫었기 때문이에요. 그래서 ④가 맞아요. ①은 아침의 까닭을 비로, ②는 저녁의 까닭을 늦잠으로 바꿔서 틀려요.",
+        "en": "Doyun took a taxi in the morning because 「늦잠을 자서」 (he overslept), and he took the subway in the evening because 「비가 많이 와서」 (it was raining hard) and he didn’t want to walk to the bus stop. So ④ is right. ① gives rain as the reason for the morning taxi, and ② gives oversleeping as the reason for the evening subway, so both are wrong.",
+        "mn": "Өглөө таксинд суусан шалтгааныг 「늦잠을 자서」 (оройтож сэрсэн учраас) гэж бичсэн байна. Харин орой метронд суусан нь 「비가 많이 와서」 (бороо их орсон учраас) гэж бичсэнчлэн автобусны буудал хүртэл алхахыг хүсээгүйгээс болсон. Тиймээс ④ зөв. ① нь өглөө таксинд суусан шалтгааныг бороо орсон гэж, ② нь орой метронд суусан шалтгааныг оройтож сэрсэн гэж өөрчилсөн тул буруу."
+      },
+      "choiceNotes": [
+        "아침에 택시를 탄 까닭은 비가 아니라 「늦잠을 자서」예요. 비는 저녁에 왔어요.",
+        "저녁에 지하철을 탄 까닭은 늦잠이 아니라 「비가 많이 와서」예요.",
+        "지하철역은 「회사 바로 앞」에 있어요. 그리고 저녁에는 버스가 아니라 지하철을 탔어요.",
+        "「저녁에는 비가 많이 와서」 정류장까지 걷기 싫어서 지하철을 탔어요. 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "He took the taxi in the morning because 「늦잠을 자서」 (he overslept), not because of rain; the rain came in the evening.",
+          "He took the subway in the evening because 「비가 많이 와서」 (it was raining hard), not because he overslept.",
+          "The station is 「회사 바로 앞」 (right in front of the office), and in the evening he took the subway, not the bus.",
+          "Because 「저녁에는 비가 많이 와서」 (it rained hard in the evening), he didn’t want to walk to the bus stop and took the subway. This is right."
+        ],
+        "mn": [
+          "Өглөө таксинд суусан нь борооноос болоогүй. Бичвэрт 「늦잠을 자서」 (оройтож сэрсэн учраас) гэж бичсэн. Бороо орой орсон.",
+          "Орой метронд суусан нь оройтож сэрснээс болоогүй. Бичвэрт 「비가 많이 와서」 (бороо их орсон учраас) гэж бичсэн.",
+          "Метроны буудлын тухай 「회사 바로 앞」 (компанийн яг урд) гэж бичсэн. Мөн Доюн орой автобусанд биш, метронд суусан.",
+          "「저녁에는 비가 많이 와서」 (орой бороо их орсон учраас) гэж бичсэн. Доюн автобусны буудал хүртэл алхахыг хүсээгүй тул метронд суусан. Энэ зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique and the reason-swapping distractors work well. Level, explanations and skill all fit. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "6e059053274dde75",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "이유 교차로 오답 매력도를 잘 살렸고 2급 난도·유형·세 언어 해설 모두 흠잡을 데 없는 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "6e059053274dde75",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 ④ 하나로 분명합니다. 오답은 아침·저녁의 까닭을 엇갈리게 바꿔 매력적이고, 급·난도·해설 모두 기준에 맞아 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "8a4ae45576b1a8c2",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "아침과 저녁의 교통수단 선택 이유를 대조해 이유 파악 능력을 정확히 묻는 2급 문항이며, 오답 설계와 세 언어 해설 모두 훌륭해 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "8a4ae45576b1a8c2",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r45",
+      "rev": 3,
+      "family": "ti-m01-r45",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 45,
+      "points": 3,
+      "officialType": "TI-R-43",
+      "targetGrade": 2,
+      "skillId": "ko.reading.sequence",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "아마르 씨는 아침 9시부터 12시까지 한국어 수업을 듣습니다. 수업이 끝나면 학교 식당에서 점심을 먹고 도서관에 가서 숙제를 합니다. 저녁에는 빵집에서 아르바이트를 합니다. 아르바이트를 하기 전에는 집에 가서 옷을 갈아입습니다.",
+      "script": null,
+      "question": "다음의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "아마르 씨는 점심을 먹은 후에 한국어 수업을 듣습니다.",
+        "아마르 씨는 아르바이트를 하고 나서 숙제를 합니다.",
+        "아마르 씨는 집에서 옷을 갈아입고 도서관에 갑니다.",
+        "아마르 씨는 숙제를 한 다음에 집에 가서 옷을 갈아입습니다."
+      ],
+      "answer": 3,
+      "traps": [
+        "sequence",
+        "sequence",
+        "sequence",
+        null
+      ],
+      "explanation": {
+        "ko": "글을 보면 아마르 씨는 점심을 먹고 「도서관에 가서 숙제를 합니다」라고 했고, 저녁 아르바이트를 「하기 전에는 집에 가서 옷을 갈아입습니다」라고 했어요. 그래서 숙제를 먼저 하고 나중에 집에 가서 옷을 갈아입는 ④가 맞아요. ③은 이 두 일의 순서를 바꿔서 틀려요.",
+        "en": "After lunch Amar 「도서관에 가서 숙제를 합니다」 (goes to the library and does his homework), and in the evening, 「하기 전에는 집에 가서 옷을 갈아입습니다」 (before work he goes home and changes clothes). So he does his homework first and changes clothes later, which makes ④ right. ③ swaps the order of these two things.",
+        "mn": "Бичвэрт Амар үдийн хоолоо идээд 「도서관에 가서 숙제를 합니다」 (номын санд очиж даалгавраа хийдэг) гэж бичсэн байна. Мөн орой хийдэг цагийн ажлын тухайд 「하기 전에는 집에 가서 옷을 갈아입습니다」 (хийхээсээ өмнө гэртээ очиж хувцсаа сольдог) гэж бичсэн байна. Тиймээс эхлээд даалгавраа хийгээд дараа нь гэртээ очиж хувцсаа сольдог гэсэн ④ зөв. ③ нь энэ хоёр үйлдлийн дарааллыг сольсон тул буруу."
+      },
+      "choiceNotes": [
+        "「수업이 끝나면」 점심을 먹어요. 수업이 먼저이고 점심이 나중이에요.",
+        "숙제는 오후에 도서관에서 하고, 아르바이트는 「저녁에」 해요. 숙제가 먼저예요.",
+        "도서관에는 점심을 먹고 가고, 옷은 저녁 아르바이트를 「하기 전에」 갈아입어요. 도서관이 먼저예요.",
+        "오후에 도서관에서 숙제를 하고, 저녁에 아르바이트를 하기 전에 집에서 옷을 갈아입어요. 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "He eats lunch after 「수업이 끝나면」 (class ends), so class comes first and lunch after.",
+          "He does homework in the library in the afternoon and works 「저녁에」 (in the evening), so homework comes first.",
+          "He goes to the library after lunch and changes clothes 「하기 전에」 (before) his evening job, so the library comes first.",
+          "He does homework at the library in the afternoon, then goes home to change before his evening job. This is right."
+        ],
+        "mn": [
+          "「수업이 끝나면」 (хичээл дуусахаар) гэж бичсэн тул Амар хичээлийн дараа үдийн хоолоо иддэг. Эхлээд хичээлдээ сууж, дараа нь хооллодог.",
+          "Амар үдээс хойш номын санд даалгавраа хийдэг. Цагийн ажлаа 「저녁에」 (орой) хийдэг гэж бичсэн. Тиймээс эхлээд даалгавраа хийдэг.",
+          "Амар үдийн хоолны дараа номын санд очдог. Харин хувцсаа орой цагийн ажлаа хийхээсээ өмнө сольдог бөгөөд бичвэрт 「하기 전에」 (хийхээс өмнө) гэж бичсэн байна. Тиймээс эхлээд номын санд очдог.",
+          "Амар үдээс хойш номын санд даалгавраа хийдэг бөгөөд орой цагийн ажлаа хийхээсээ өмнө гэртээ хувцсаа сольдог. Энэ зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is uniquely ④. All wrong choices are order swaps, consistent with the sequence skill, and level and explanations are appropriate. `traps` and `choiceNotesI18n` are not in the review input, so they need checking with the 문항검사 tool.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "432c78bf581bc454",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "시간 순서 재구성을 묻는 TOPIK I 2급 내용 일치 문항으로, 지문·보기·세 언어 해설 모두 기준에 맞아 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "432c78bf581bc454",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "This sequence item is solved by following the order of the daily routine. The key ④ is unique, and each distractor clearly reverses the order of two actions. Level, explanation and the three language versions are all appropriate, so it passes.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "5626b12db1043bcb",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "역순 서술(‘-기 전에는’)을 활용해 2급 수준의 순서 파악 능력을 잘 겨눈 문항으로, 보기 균형과 다국어 해설 모두 바르게 작성되어 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "5626b12db1043bcb",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r46",
+      "rev": 3,
+      "family": "ti-m01-r46",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 46,
+      "points": 3,
+      "officialType": "TI-R-46",
+      "targetGrade": 1,
+      "skillId": "ko.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "저는 가까운 곳에는 버스를 타지 않고 걸어서 갑니다. 걸어서 가면 길에서 예쁜 꽃과 가게를 많이 볼 수 있습니다. 그래서 저는 가까운 곳에 걸어서 가는 것이 좋습니다.",
+      "script": null,
+      "question": "다음을 읽고 중심 내용을 고르십시오.",
+      "choices": [
+        "가까운 곳에는 걸어서 가는 것이 좋습니다.",
+        "버스는 타지 않는 것이 좋습니다.",
+        "길에서 예쁜 꽃을 많이 보고 싶습니다.",
+        "가게에서 물건을 많이 사는 것이 좋습니다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "scope",
+        "main",
+        "main"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 걸어서 가면 꽃과 가게를 볼 수 있어서 「가까운 곳에 걸어서 가는 것이 좋습니다」라고 했어요. 그래서 ①이 중심 내용이에요. 글쓴이는 가까운 곳에 갈 때만 버스를 타지 않으니까, 버스를 타지 않는 것이 좋다는 ②는 글보다 너무 넓게 말한 거예요.",
+        "en": "Walking lets the writer see flowers and shops on the way, and the writer says 「가까운 곳에 걸어서 가는 것이 좋습니다」 (I like walking to places that are close). So ① is the main idea. The writer skips the bus only for nearby places, so ②, which says it is better not to take the bus at all, goes too far.",
+        "mn": "Зохиогч алхаж явбал цэцэг, дэлгүүр харж болдог учраас 「가까운 곳에 걸어서 가는 것이 좋습니다」 (ойрхон газар алхаж явах нь сайхан) гэж бичсэн байна. Тиймээс ① бол гол санаа юм. Зохиогч зөвхөн ойрхон газар явахдаа л автобусанд суудаггүй. Тиймээс автобусанд суухгүй байх нь дээр гэсэн ② нь бичвэрийн агуулгыг хэт ерөнхийлсөн байна."
+      },
+      "choiceNotes": [
+        "「가까운 곳에 걸어서 가는 것이 좋습니다」가 글쓴이의 생각이에요. 맞아요.",
+        "버스를 타지 않는 것은 「가까운 곳에는」 갈 때뿐이에요. 버스를 언제나 타지 말자는 말은 없어요.",
+        "꽃을 보는 것은 걸어서 가면 좋은 점 하나일 뿐이에요. 글 전체의 생각이 아니에요.",
+        "「가게」는 길에서 보는 것으로 나와요. 물건을 많이 사라는 말은 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「가까운 곳에 걸어서 가는 것이 좋습니다」 (I like walking to nearby places) is the writer’s own idea. This is right.",
+          "The writer skips the bus only 「가까운 곳에는」 (for nearby places); there is no claim that you should never ride the bus.",
+          "Seeing flowers is just one good thing about walking, not the idea of the whole text.",
+          "「가게」 (shops) are things the writer sees along the way; nothing is said about buying a lot."
+        ],
+        "mn": [
+          "「가까운 곳에 걸어서 가는 것이 좋습니다」 (ойрхон газар алхаж явах нь сайхан) гэдэг нь зохиогчийн бодол юм. Энэ зөв.",
+          "Зохиогч 「가까운 곳에는」 (ойрхон газар явахдаа) автобусанд суудаггүй гэж бичсэн. Автобусанд хэзээ ч сууж болохгүй гэж бичээгүй.",
+          "Цэцэг харах нь алхаж явахын нэг сайн тал төдий юм. Энэ нь бичвэрийн гол санаа биш.",
+          "「가게」 (дэлгүүр) гэдэг үгийг замд харагддаг зүйлийн жишээ болгож дурдсан. Юм их худалдаж ав гэж бичээгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "A clear, natural grade-1 main-idea item: the conclusion is stated in the last sentence and the distractors test overgeneralisation, side details and distortion. Note that traps and choiceNotesI18n were not in the input, so their presence should be checked separately.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0382af8e1d688f67",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK I 1급 중심 생각 문항으로 난도·보기 균형·세 언어 해설 모두 기준에 맞아 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0382af8e1d688f67",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답은 범위를 넘친 것·곁가지·비튼 것으로 고르게 짜였습니다. 1급 낱말과 문형을 쓰고 해설 세 언어가 같은 근거를 말하므로 통과입니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "e6a7c604849d3c6b",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "1급 난도 1 수준에 맞게 어휘·문형·길이를 잘 통제한 중심 생각 문항이며, 오답 구성과 세 언어 해설 모두 정확하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "e6a7c604849d3c6b",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r47",
+      "rev": 5,
+      "family": "ti-m01-r47",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 47,
+      "points": 3,
+      "officialType": "TI-R-46",
+      "targetGrade": 2,
+      "skillId": "ko.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "저는 매일 밤 자기 전에 그날 있었던 좋은 일을 세 가지씩 일기에 씁니다. 처음에는 쓸 것이 별로 없었지만, 요즘은 힘든 날에도 좋은 일을 쉽게 찾습니다. 하루의 좋은 일을 적어 보면 마음이 편해지고 하루를 기분 좋게 끝낼 수 있습니다.",
+      "script": null,
+      "question": "다음을 읽고 중심 내용을 고르십시오.",
+      "choices": [
+        "일기에는 좋은 일만 써야 합니다.",
+        "힘든 날에는 일기를 쓰지 않는 것이 좋습니다.",
+        "하루의 좋은 일을 적어 보는 것이 좋습니다.",
+        "일기는 아침에 일어나서 쓰는 것이 좋습니다."
+      ],
+      "answer": 2,
+      "traps": [
+        "scope",
+        "main",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 좋은 일을 일기에 쓰면 「마음이 편해지고 하루를 기분 좋게 끝낼 수 있습니다」라고 했어요. 그래서 하루의 좋은 일을 적어 보는 것이 좋다는 ③이 중심 내용이에요. 글쓴이가 좋은 일을 쓰기는 하지만 일기에 좋은 일만 써야 한다고 하지는 않았으니까 ①은 지나치게 말한 거예요.",
+        "en": "The writer says that writing down good things means 「마음이 편해지고 하루를 기분 좋게 끝낼 수 있습니다」 (my mind is at ease and I can end the day in a good mood). So ③, that it is good to write down the good things of the day, is the main idea. The writer does write about good things but never says a diary should hold only good things, so ① goes too far.",
+        "mn": "Зохиогч болсон сайхан зүйлийг өдрийн тэмдэглэлд бичвэл 「마음이 편해지고 하루를 기분 좋게 끝낼 수 있습니다」 (сэтгэл тайвширч, өдрөө өөдрөг сэтгэлээр дуусгаж чадна) гэж бичсэн байна. Тиймээс тухайн өдрийн сайхан зүйлийг бичээд үзэх нь сайн гэсэн ③ бол гол санаа юм. Зохиогч болсон сайхан зүйлийг бичдэг боловч өдрийн тэмдэглэлд зөвхөн сайхан зүйл бичих ёстой гэж хэлээгүй тул ① нь хэтрүүлсэн байна."
+      },
+      "choiceNotes": [
+        "글쓴이는 좋은 일을 쓰지만, 일기에 다른 일을 쓰면 안 된다고 하지는 않았어요. 지나치게 말했어요.",
+        "글쓴이는 「힘든 날에도」 좋은 일을 찾아서 써요. 힘든 날에 쓰지 말자는 생각과 반대예요.",
+        "「하루의 좋은 일을 적어 보면 마음이 편해지고」라고 했으니 글쓴이의 생각과 같아요. 맞아요.",
+        "글쓴이는 「매일 밤 자기 전에」 일기를 써요. 아침에 쓰자는 생각이 아니에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The writer does write good things, but never says a diary must hold nothing else. This goes too far.",
+          "The writer finds good things to write about 「힘든 날에도」 (even on hard days), the opposite of skipping the diary on those days.",
+          "「하루의 좋은 일을 적어 보면 마음이 편해지고」 (writing down the day’s good things puts my mind at ease) matches the writer’s idea. This is right.",
+          "The writer writes the diary 「매일 밤 자기 전에」 (every night before bed), not in the morning."
+        ],
+        "mn": [
+          "Зохиогч сайхан зүйлийг бичдэг боловч өдрийн тэмдэглэлд өөр зүйл бичиж болохгүй гэж хэлээгүй. Энэ нь хэтрүүлсэн байна.",
+          "Зохиогч сайн зүйл олж бичдэг тухайгаа 「힘든 날에도」 (хэцүү өдөр ч гэсэн) гэж бичсэн. Энэ нь хэцүү өдөр тэмдэглэл бичихгүй байя гэсэн бодолтой зөрчилдөж байна.",
+          "「하루의 좋은 일을 적어 보면 마음이 편해지고」 (тухайн өдрийн сайн зүйлийг бичээд үзвэл сэтгэл тайвширдаг) гэж бичсэн тул зохиогчийн бодолтой адил. Энэ зөв.",
+          "Зохиогч өдрийн тэмдэглэл бичдэг цагаа 「매일 밤 자기 전에」 (орой бүр унтахынхаа өмнө) гэж бичсэн. Өглөө бичье гэсэн санаа биш."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique, the wrong choices are plausible and the explanations agree across languages. Only a minor note on the Mongolian wording; passes.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 5,
+          "hash": "ddbe8782860aa509",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "변화와 조건·효과를 담은 2급 수준의 자연스러운 글과 매력적인 오답, 정확한 다국어 해설을 갖춘 문항으로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 5,
+          "hash": "ddbe8782860aa509",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    },
+    {
+      "id": "ti-m01-r48",
+      "rev": 3,
+      "family": "ti-m01-r48",
+      "exam": "topik-i",
+      "format": "pbt",
+      "section": "reading",
+      "number": 48,
+      "points": 2,
+      "officialType": "TI-R-46",
+      "targetGrade": 2,
+      "skillId": "ko.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "혼자 사는 저는 큰 마트에서 채소를 사면 다 먹지 못해서 버릴 때가 많았습니다. 그런데 동네 시장에서는 양파 한 개, 감자 두 개처럼 필요한 만큼만 살 수 있습니다. 그래서 저처럼 혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다.",
+      "script": null,
+      "question": "다음을 읽고 중심 내용을 고르십시오.",
+      "choices": [
+        "혼자 사는 사람에게는 동네 시장이 더 좋습니다.",
+        "동네 시장에서는 채소를 한 개씩만 팝니다.",
+        "채소는 큰 마트에서 사는 것이 더 좋습니다.",
+        "혼자 사는 사람은 채소를 많이 사 두는 것이 좋습니다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "scope",
+        "main",
+        "main"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 시장에서는 「필요한 만큼만 살 수 있습니다」라고 하면서 「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」라고 했어요. 그래서 ①이 중심 내용이에요. 양파 한 개도 살 수 있다는 말은 조금씩 살 수 있다는 뜻이지 한 개씩만 판다는 뜻이 아니라서 ②는 틀려요.",
+        "en": "The writer says you can buy 「필요한 만큼만」 (only as much as you need) at the market and concludes 「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」 (the neighborhood market seems better for people who live alone). So ① is the main idea. Being able to buy a single onion means you can buy small amounts, not that the market sells vegetables only one at a time, so ② is wrong.",
+        "mn": "Зохиогч захын тухай 「필요한 만큼만 살 수 있습니다」 (хэрэгтэй хэмжээгээрээ л авч болно) гэж бичээд 「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」 (ганцаараа амьдардаг хүнд ойр хавийн зах илүү дээр юм шиг санагддаг) гэж бичсэн. Тиймээс ① бол гол санаа юм. Ганц сонгино ч авч болно гэдэг нь бага багаар авч болно гэсэн үг болохоос зөвхөн нэг нэгээр нь зардаг гэсэн үг биш тул ② буруу."
+      },
+      "choiceNotes": [
+        "「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」가 글쓴이의 생각이에요. 맞아요.",
+        "「필요한 만큼만 살 수 있습니다」는 조금 살 수도 있다는 뜻이에요. 한 개씩만 판다는 말이 아니에요.",
+        "글쓴이는 마트에서 산 채소를 「버릴 때가 많았습니다」라고 했어요. 마트가 더 좋다는 생각과 반대예요.",
+        "글쓴이는 많이 사면 「다 먹지 못해서 버릴 때가 많았습니다」라고 했어요. 많이 사 두는 것이 좋다는 생각과 반대예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」 (the neighborhood market seems better for people living alone) is the writer’s idea. This is right.",
+          "「필요한 만큼만 살 수 있습니다」 (you can buy just as much as you need) means small amounts are possible, not that vegetables are sold only one at a time.",
+          "The writer says of the vegetables from the big store 「버릴 때가 많았습니다」 (I often had to throw them away), so preferring the big store is the opposite idea.",
+          "The writer says that buying a lot meant 「다 먹지 못해서 버릴 때가 많았습니다」 (I often couldn't eat it all and threw it away), the opposite of stocking up."
+        ],
+        "mn": [
+          "「혼자 사는 사람에게는 동네 시장이 더 좋은 것 같습니다」 (ганцаараа амьдардаг хүнд ойр хавийн зах илүү дээр юм шиг санагддаг) гэдэг нь зохиогчийн бодол юм. Энэ зөв.",
+          "「필요한 만큼만 살 수 있습니다」 (хэрэгтэй хэмжээгээрээ л авч болно) гэдэг нь бага хэмжээгээр ч авч болно гэсэн утгатай. Зөвхөн нэг нэгээр нь зардаг гэсэн үг биш.",
+          "Зохиогч том дэлгүүрээс авсан ногоогоо 「버릴 때가 많았습니다」 (хаях тохиолдол олон байсан) гэж бичсэн. Энэ нь том дэлгүүр илүү дээр гэсэн бодолтой зөрчилдөж байна.",
+          "Зохиогч ногоо их авдаг байсан үеийнхээ тухай 「다 먹지 못해서 버릴 때가 많았습니다」 (бүгдийг нь идэж чадалгүй хаях тохиолдол олон байсан) гэж бичсэн. Энэ нь ногоо их авч нөөцлөх нь дээр гэсэн бодолтой зөрчилдөж байна."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "중심 생각이 마지막 문장에 분명하고 오답 셋이 글과 어긋나게 잘 만들어졌다. 해설 세 언어도 정확하다. 그대로 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "19183422b051ab65",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대형 마트와 동네 시장의 대조가 명확하고 2급 어휘·문형 및 오답 설계, 세 언어 해설이 모두 탄탄하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:58:58.597Z",
+          "rev": 3,
+          "hash": "19183422b051ab65",
+          "packet": "topik-mock-m01-r3s",
+          "packetAt": "2026-12-04T12:32:44.329Z"
+        }
+      ]
+    }
+  ]
+}

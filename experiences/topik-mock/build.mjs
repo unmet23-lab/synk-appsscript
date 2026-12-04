@@ -1,0 +1,320 @@
+#!/usr/bin/env node
+// TOPIK 실전 모의시험 빌드: 화면과 시험지, 그림, 소리를 experiences/topik-mock/dist/에 모은다.
+//   node experiences/topik-mock/build.mjs
+// 하는 일
+//   1. 문항 묶음(data/parts)에서 두 시험지를 짓는다. 문항 검사와 이중 검수를 모두 통과해야 한다.
+//   2. src를 옮기고, writing.mjs가 부르는 WORLD 앱 글 검사기를 vendor/로 옮겨 경로를 바꾼다(WORLD 앱은 읽기만).
+//   3. 글꼴: SUIT는 tools/lib/브랜드폰트.js의 지문으로, Inter Tight · DM Mono는 정본 TTF의 지문을 확인한 뒤 woff2로 바꾼다.
+//   4. 시험지가 부르는 그림 · 소리 파일을 옮기고, 없는 파일이 있거나 그림이 글과 다르면 멈춘다.
+//   5. 엄격한 CSP 검사: innerHTML류, style 속성, 인라인 스크립트, 바깥 주소를 막는다.
+//   6. 다 만든 뒤에 dist를 한 번에 바꾼다. 도중에 멈추면 앞 dist가 그대로 남는다.
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { createRequire } from 'node:module';
+import { fileURLToPath } from 'node:url';
+import * as acorn from 'acorn';
+import { SaxesParser } from 'saxes';
+import { parse } from 'parse5';
+import { EXAMS } from './blueprint.mjs';
+import { pictureProblems } from './tools/그림만들기.mjs';
+import { checkPart } from './tools/문항검사.mjs';
+import { moveOver, withLock } from './tools/잠금.mjs';
+import { mockOutcome } from './tools/지문.mjs';
+import { buildForm, readParts } from './tools/합치기.mjs';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const ROOT = path.resolve(HERE, '..', '..');
+const OUT = path.join(HERE, 'dist');
+const WORK = path.join(HERE, '.dist-new'); // 만드는 중인 결과물
+const require = createRequire(import.meta.url);
+
+const SRC_FILES = ['index.html', 'app.css', 'fonts.css', 'icon.svg', 'app.mjs', 'exam.mjs', 'copy.mjs', 'chart.mjs', 'writing.mjs'];
+const WORLD_CHECK = path.join(ROOT, 'experiences', 'synk-world-app', 'world-writing-check.mjs');
+const WORLD_IMPORT = '../../synk-world-app/world-writing-check.mjs';
+
+// 정본 TTF의 지문(docs/브랜드_폰트, 2026-12-04에 잰 값). 바뀌면 조용히 다른 글꼴을 싣지 않고 멈춘다.
+const TTF = [
+  { file: 'InterTight/InterTight-Regular.ttf', out: 'InterTight-Regular.woff2', sha: '053de5dcb2af4b7bd2fad68249953df7a58bf7b103a38b59d2d8d89a86ca5699' },
+  { file: 'InterTight/InterTight-Medium.ttf', out: 'InterTight-Medium.woff2', sha: '04a8f56b61c7c10447693b50074c1e55290069c00509b3656ba9f91f527e36b1' },
+  { file: 'InterTight/InterTight-SemiBold.ttf', out: 'InterTight-SemiBold.woff2', sha: '643a335cbb3d5c52b32c9974de8b7fbdc22255edefeb389195641744180dd80c' },
+  { file: 'InterTight/InterTight-Bold.ttf', out: 'InterTight-Bold.woff2', sha: '1ba0c5d0bfd19b5e1171fcbb4e83235331093fb5060bd556ceb1b10c74e4b4ca' },
+  { file: 'DM_Mono/DMMono-Regular.ttf', out: 'DMMono-Regular.woff2', sha: '55b4c98f123daebb3ed27947ba47b2af00554fc6284d639a540bcef5e6258ad2' },
+  { file: 'DM_Mono/DMMono-Medium.ttf', out: 'DMMono-Medium.woff2', sha: 'fd327daf461db87b44a87def475d251bf03b997f7c07d9680592d75dbbfaad0b' },
+];
+const LICENSES = [
+  ['SUIT/LICENSE_OFL.txt', 'SUIT-OFL.txt'],
+  ['InterTight/OFL.txt', 'InterTight-OFL.txt'],
+  ['DM_Mono/OFL.txt', 'DMMono-OFL.txt'],
+];
+const FONT_DIR = path.join(ROOT, 'docs', '브랜드_폰트');
+
+const sha256 = buf => crypto.createHash('sha256').update(buf).digest('hex');
+const rel = file => path.relative(ROOT, file).replace(/\\/g, '/');
+
+function fail(message) {
+  const error = new Error(message);
+  error.build = true;
+  throw error;
+}
+
+// ── 1. 시험지 ── 문항 검사와 이중 검수를 지금 내용으로 모두 통과한 문항만 낸다(설계 8절).
+function readForms() {
+  const parts = readParts(), problems = parts.flatMap(({ name, data }) => checkPart(data, name));
+  if (problems.length) fail(`문항 검사 문제 ${problems.length}개\n  - ${problems.slice(0, 12).join('\n  - ')}`);
+  const open = parts.flatMap(({ data }) => data.items).map(item => [item.id, mockOutcome(item)]).filter(([, outcome]) => outcome !== 'pass');
+  if (open.length) fail(`지금 내용으로 이중 검수를 통과하지 않은 문항 ${open.length}개(tools/검수.mjs 현황): ${open.slice(0, 12).map(([id, outcome]) => `${id}(${outcome})`).join(' ')}`);
+  return Object.keys(EXAMS).map(exam => buildForm(exam, parts));
+}
+
+// 문항이 부르는 파일(그림 · 소리) 경로를 모두 모은다.
+function filesOf(value, found = new Set()) {
+  if (Array.isArray(value)) for (const v of value) filesOf(v, found);
+  else if (value && typeof value === 'object') {
+    for (const [key, v] of Object.entries(value)) {
+      if (key === 'file' && typeof v === 'string' && v) found.add(v);
+      else filesOf(v, found);
+    }
+  }
+  return found;
+}
+
+// ── 3. 글꼴 ──
+function buildFonts(dir) {
+  fs.mkdirSync(dir, { recursive: true });
+  const brand = require(path.join(ROOT, 'tools', 'lib', '브랜드폰트.js'));
+  fs.writeFileSync(path.join(dir, 'SUIT-Variable.woff2'), brand.woff2());
+  const jobs = [];
+  for (const font of TTF) {
+    const source = path.join(FONT_DIR, font.file);
+    if (!fs.existsSync(source)) fail(`글꼴 정본이 없다: ${rel(source)}`);
+    const bytes = fs.readFileSync(source), got = sha256(bytes);
+    if (got !== font.sha) fail(`글꼴 정본의 지문이 다르다: ${rel(source)}\n  못박은 것 ${font.sha}\n  지금 파일 ${got}`);
+    jobs.push({ out: path.join(dir, font.out), bytes });
+  }
+  // 지문을 확인한 바이트를 그대로 건넨다(정본 파일을 다시 읽지 않는다).
+  const script = [
+    'import base64, io, sys',
+    'from fontTools.ttLib import TTFont',
+    'for out, line in zip(sys.argv[1:], sys.stdin):',
+    '    font = TTFont(io.BytesIO(base64.b64decode(line)))',
+    "    font.flavor = 'woff2'",
+    '    font.save(out)',
+  ].join('\n');
+  const run = spawnSync(process.env.PYTHON || 'python', ['-c', script, ...jobs.map(job => job.out)], { input: jobs.map(job => `${job.bytes.toString('base64')}\n`).join(''), encoding: 'utf8', env: { ...process.env, PYTHONIOENCODING: 'utf-8' } });
+  if (run.error || run.status !== 0) fail(`woff2 변환 실패(Python fontTools · brotli 필요): ${run.error?.message || run.stderr}`);
+  for (const font of TTF) {
+    const out = path.join(dir, font.out);
+    const head = fs.readFileSync(out).subarray(0, 4).toString('latin1');
+    if (head !== 'wOF2') fail(`woff2가 아니다: ${font.out}`);
+  }
+  for (const [source, name] of LICENSES) fs.copyFileSync(path.join(FONT_DIR, source), path.join(dir, name));
+}
+
+// ── 5. CSP 검사 ──
+const JS_BANNED = [
+  [/\.innerHTML\b/, 'innerHTML'], [/\.outerHTML\b/, 'outerHTML'], [/insertAdjacentHTML/, 'insertAdjacentHTML'],
+  [/document\.write\s*\(/, 'document.write'], [/\beval\s*\(/, 'eval'], [/new\s+Function\s*\(/, 'new Function'],
+  [/setAttribute\(\s*['"`]style['"`]/, "setAttribute('style')"], [/\.style\.cssText/, 'style.cssText'],
+  [/\.style\.(?!setProperty\()[a-zA-Z]+\s*=(?!=)/, 'style.<속성> ='], [/\.style\.setProperty\(\s*['"`](?!--)/, '사용자 속성이 아닌 setProperty'],
+  [/https?:\/\/(?!www\.w3\.org\/)/, '바깥 주소'],
+];
+const HTML_BANNED = [[/https?:\/\/(?!www\.w3\.org\/)/, '바깥 주소']];
+const CSS_BANNED = [[/@import/i, '@import'], [/image-set\s*\(/i, 'image-set()(주소는 url()로만 부른다)'], [/expression\s*\(/i, 'expression()']];
+// 그림 안의 꾸밈도 CSP(style-src 'self')를 따른다: <style> 요소와 style 속성을 두지 않고 채움과 선은 SVG 속성으로 적는다.
+const SVG_BANNED = [[/<script[\s>]/i, '<script>'], [/\son[a-z]+\s*=/i, 'on* 속성'], [/<foreignObject/i, 'foreignObject'], [/(?:xlink:)?href\s*=\s*['"](?!#)/i, '바깥 참조'],
+  // 이름공간 접두어에는 XML 이름의 어떤 글자든 올 수 있다(s.v:style 같은 것도 style이다).
+  [/<(?:[^\s<>/:!?'"=]+:)?style[\s>/]/i, '<style> 요소'], [/\s(?:[^\s<>/:'"=]+:)?style\s*=/i, 'style 속성']];
+
+// 그림은 XML로도 읽어 요소와 속성의 이름(접두어를 뗀 이름)으로 본다. 위 글자 꼴 규칙은 접두어에 XML 이름에는 되지만 정규식의 \s에 드는 글자
+// (U+1680 같은)를 넣으면 비켜 갈 수 있다. 이 검사가 기준이고, 읽지 못하는 그림은 통과시키지 않는다.
+const SVG_TAGS = new Set(['style', 'script', 'foreignObject']);
+export function svgTreeProblems(text) {
+  const out = [], parser = new SaxesParser({ xmlns: true, position: true });
+  const at = label => out.push([parser.line, label]);
+  parser.on('opentag', node => {
+    if (SVG_TAGS.has(node.local)) at(`<${node.local}> 요소`);
+    for (const a of Object.values(node.attributes)) {
+      if (a.prefix === 'xmlns' || a.name === 'xmlns') continue;
+      if (a.local === 'style') at('style 속성');
+      else if (/^on/i.test(a.local)) at('on* 속성');
+      else if (a.local === 'href' && !a.value.startsWith('#')) at('바깥 참조');
+      // 움직임(set · animate)으로 꾸밈 · 사건 · 참조 속성을 바꾸는 것도 같다.
+      else if (a.local === 'attributeName' && /^(?:[^:]*:)?(?:style|on|href)/i.test(a.value.trim())) at(`움직임이 바꾸는 ${a.value.trim()} 속성`);
+    }
+  });
+  parser.on('processinginstruction', pi => at(`처리 지시 <?${pi.target}?>`));
+  parser.on('doctype', () => at('DOCTYPE'));
+  try { parser.write(text).close(); } catch (error) { at(`XML로 읽지 못함(${String(error.message).split('\n')[0].slice(0, 80)})`); }
+  return out;
+}
+
+// 시험장의 CSP. 바꿀 때는 이 값과 src/index.html을 함께 고친다.
+export const CSP = "default-src 'none'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'";
+
+// 주석은 빼고 본다(설명 글에 innerHTML이라는 낱말이 나온다). 줄바꿈은 남겨야 걸린 줄 번호가 맞는다.
+const blank = found => found.replace(/[^\n]+/g, '');
+const stripBlockComments = code => code.replace(/\/\*[\s\S]*?\*\//g, blank);
+const stripJsComments = code => stripBlockComments(code).replace(/(^|[^:\\])\/\/.*$/gm, '$1');
+
+/** 옮겨 싣는 검사기가 다른 파일을 부르는가(import, 동적 import(), export … from). 글자 맞추기가 아니라 문법을 읽어 찾으므로
+ *  문자열 · 주석 속의 낱말은 걸리지 않고 한글 이름의 다시 내보내기도 놓치지 않는다. 부르는 글을 돌려주고, 없으면 null, 읽지 못하면 그 까닭을 돌려준다. */
+export function vendorLoads(code) {
+  let tree;
+  try { tree = acorn.parse(code, { ecmaVersion: 'latest', sourceType: 'module' }); } catch (error) { return `문법을 읽지 못함(${error.message})`; }
+  const LOADS = ['ImportDeclaration', 'ExportAllDeclaration', 'ImportExpression'];
+  const found = [];
+  const visit = node => {
+    if (LOADS.includes(node.type) || (node.type === 'ExportNamedDeclaration' && node.source)) found.push(code.slice(node.start, node.end));
+    for (const value of Object.values(node)) for (const child of Array.isArray(value) ? value : [value]) if (typeof child?.type === 'string') visit(child);
+  };
+  visit(tree);
+  return found.length ? found[0].replace(/\s+/g, ' ').slice(0, 80) : null;
+}
+
+// name 파일에서 부른 주소가 빌드 결과물 안인가(브라우저처럼 푼다).
+const HOME = 'https://build.invalid/1/2/3/4/5/build-output/';
+const inside = (url, name) => Boolean(URL.parse(url, HOME + name)?.href.startsWith(HOME));
+// CSS의 url() 가운데 빌드 결과물 밖을 부르는 것의 자리. 값은 줄바꿈과 따옴표를 지나 통째로 읽는다. 못 읽는 꼴(\ 이스케이프)도 걸린다.
+const strayUrls = (code, name) => [...code.matchAll(/url\(/gi)].map(hit => hit.index).filter(index => {
+  const value = /^url\(\s*(?:"([^"\\]*)"|'([^'\\]*)'|([^\s"'()\\]*))\s*\)/i.exec(code.slice(index));
+  return !value || !inside(value[1] ?? value[2] ?? value[3], name);
+});
+
+const nodesOf = node => [node, ...(node.childNodes || []).flatMap(nodesOf), ...(node.content ? nodesOf(node.content) : [])];
+const attr = (node, name) => node.attrs.find(a => a.name === name)?.value;
+// HTML이 실제로 만드는 요소와 속성에서 CSP가 막을 것을 찾는다. [줄, 까닭]
+function htmlProblems(html, name) {
+  return nodesOf(parse(html, { sourceCodeLocationInfo: true })).filter(node => node.tagName).flatMap(node => {
+    const found = node.attrs.flatMap(({ name: key, value }) => {
+      if (key === 'style') return ['style 속성'];
+      if (/^on/.test(key)) return ['on* 속성'];
+      if (key === 'srcset') return ['srcset(주소는 src로만 부른다)'];
+      return ['src', 'href', 'poster', 'data', 'action', 'formaction', 'background'].includes(key) && !inside(value, name) ? ['빌드 결과물 밖 주소'] : [];
+    });
+    if (node.tagName === 'style') found.push('<style>');
+    if (node.tagName === 'script' && attr(node, 'src') === undefined) found.push('인라인 스크립트');
+    return found.map(label => [node.sourceCodeLocation?.startLine ?? 1, label]);
+  });
+}
+
+// 브라우저가 실제로 받는 CSP인가: 주석이 아닌 CSP 메타가 하나뿐이고, <head>에서 다른 자원보다 먼저 나오고, 정한 값과 같다.
+function cspApplied(html) {
+  const metas = nodesOf(parse(html)).filter(node => node.tagName === 'meta' && /^content-security-policy$/i.test(attr(node, 'http-equiv')));
+  if (metas.length !== 1 || metas[0].parentNode.tagName !== 'head' || attr(metas[0], 'content') !== CSP) return false;
+  const head = metas[0].parentNode.childNodes.filter(node => node.tagName);
+  return head.slice(0, head.indexOf(metas[0])).every(node => node.tagName === 'meta' || node.tagName === 'title');
+}
+
+export function cspCheck(dir) {
+  const problems = [];
+  const walk = d => fs.readdirSync(d, { withFileTypes: true }).flatMap(e => (e.isDirectory() ? walk(path.join(d, e.name)) : [path.join(d, e.name)]));
+  for (const file of walk(dir)) {
+    const ext = path.extname(file);
+    const name = path.relative(dir, file).replace(/\\/g, '/');
+    if (!['.mjs', '.js', '.html', '.css', '.svg'].includes(ext)) continue;
+    const raw = fs.readFileSync(file, 'utf8');
+    const [code, rules] = ext === '.mjs' || ext === '.js' ? [stripJsComments(raw), JS_BANNED]
+      : ext === '.html' ? [raw.replace(/<meta http-equiv="Content-Security-Policy"[^>]*>/i, blank), HTML_BANNED]
+        : ext === '.css' ? [stripBlockComments(raw), CSS_BANNED] : [raw.replace(/xmlns(:\w+)?="[^"]*"/g, blank), SVG_BANNED];
+    const report = (line, label) => problems.push(`${name}:${line} ${label} — ${code.split('\n')[line - 1].trim().slice(0, 100)}`);
+    const found = (index, label) => report(code.slice(0, index).split('\n').length, label);
+    for (const [re, label] of rules) {
+      const hit = re.exec(code);
+      if (hit) found(hit.index + hit[0].search(/\S/), label);
+    }
+    if (ext === '.html') for (const [line, label] of htmlProblems(raw, name)) report(line, label);
+    if (ext === '.svg') for (const [line, label] of svgTreeProblems(raw)) report(line, label);
+    if (ext === '.css') for (const index of strayUrls(code, name)) found(index, '빌드 결과물 안의 상대 경로가 아닌 url()');
+  }
+  if (!cspApplied(fs.readFileSync(path.join(dir, 'index.html'), 'utf8'))) problems.push(`index.html: CSP 메타는 <head>에서 다른 자원보다 먼저 하나만 있어야 하고 값은 이것이다: ${CSP}`);
+  return problems;
+}
+
+/** 다 만든 폴더(fresh)를 제자리(place)에 넣는다. 못 바꾸면 있던 폴더를 되돌린다. */
+export function replaceDist(fresh, place, { move = moveOver } = {}) {
+  const old = `${fresh}.old`;
+  fs.rmSync(old, { recursive: true, force: true });
+  if (fs.existsSync(place)) move(place, old);
+  try { move(fresh, place); } catch (error) { if (fs.existsSync(old)) moveOver(old, place); throw error; }
+  try { fs.rmSync(old, { recursive: true, force: true }); } catch { /* 누가 열고 있으면 다음 빌드가 치운다 */ }
+}
+
+// ── 빌드 ── 문항을 읽을 때부터 dist를 바꿀 때까지 한 번에 한 빌드만 돈다(먼저 읽은 빌드가 나중에 끝나 옛 문항으로 덮지 않게).
+export function build() {
+  fs.mkdirSync(WORK, { recursive: true });
+  return withLock(path.join(WORK, '빌드.lock'), () => {
+    const fresh = path.join(WORK, 'dist'), forms = readForms();
+    fs.rmSync(fresh, { recursive: true, force: true });
+    const info = fill(fresh, forms);
+    replaceDist(fresh, OUT);
+    return info;
+  }, { waitMs: 180_000, what: '다른 빌드' });
+}
+
+function fill(out, forms) {
+  fs.mkdirSync(path.join(out, 'data'), { recursive: true });
+
+  // 2. 화면 원천
+  for (const name of SRC_FILES) {
+    const source = path.join(HERE, 'src', name);
+    if (!fs.existsSync(source)) fail(`src/${name}이 없다`);
+    let text = fs.readFileSync(source, 'utf8');
+    if (name === 'writing.mjs') {
+      const uses = text.split(WORLD_IMPORT).length - 1;
+      if (uses !== 1) fail(`writing.mjs가 WORLD 글 검사기를 부르는 줄이 ${uses}개다(1개여야 한다)`);
+      text = text.replace(WORLD_IMPORT, './vendor/world-writing-check.mjs');
+    }
+    fs.writeFileSync(path.join(out, name), text);
+  }
+  fs.mkdirSync(path.join(out, 'vendor'), { recursive: true });
+  const vendor = fs.readFileSync(WORLD_CHECK, 'utf8');
+  // 검사기는 이 파일 하나만 옮긴다. 다른 모듈을 부르거나 다시 내보내면 브라우저가 그 파일을 못 찾는다.
+  const loads = vendorLoads(vendor);
+  if (loads) fail(`world-writing-check.mjs가 다른 파일을 부른다(${loads}): vendor에 함께 옮겨야 한다`);
+  fs.writeFileSync(path.join(out, 'vendor', 'world-writing-check.mjs'), `// 원본: experiences/synk-world-app/world-writing-check.mjs (build.mjs가 그대로 옮긴다. 여기서 고치지 않는다)\n${vendor}`);
+
+  // 3. 글꼴
+  buildFonts(path.join(out, 'fonts'));
+
+  // 1 · 4. 시험지와 파일
+  const media = new Set();
+  for (const form of forms) {
+    fs.writeFileSync(path.join(out, 'data', `${form.exam}-${form.round}.json`), JSON.stringify(form));
+    for (const item of form.items) {
+      for (const ref of filesOf({ media: item.media, audio: item.audio?.status === 'ready' ? item.audio : null })) media.add(ref);
+    }
+  }
+  const missing = [];
+  for (const ref of media) {
+    if (!/^(img|audio)\/[\w.-]+$/.test(ref)) { missing.push(`${ref} (img/ · audio/ 아래 이름만 쓴다)`); continue; }
+    const source = path.join(HERE, ref);
+    if (!fs.existsSync(source)) { missing.push(ref); continue; }
+    fs.mkdirSync(path.dirname(path.join(out, ref)), { recursive: true });
+    fs.copyFileSync(source, path.join(out, ref));
+  }
+  if (missing.length) fail(`시험지가 부르는 파일이 없다 ${missing.length}개\n  - ${missing.slice(0, 12).join('\n  - ')}`);
+  // 그림은 방금 옮긴 파일로 검사한다(검사한 뒤 원본이 바뀌어도 내보내는 것은 검사한 그 파일이다).
+  const pictures = pictureProblems(forms.flatMap(form => form.items), { root: out });
+  if (pictures.length) fail(`그림 검사 문제 ${pictures.length}개(tools/그림만들기.mjs --검사)\n  - ${pictures.join('\n  - ')}`);
+
+  // 5. CSP
+  const csp = cspCheck(out);
+  if (csp.length) fail(`CSP 검사 문제 ${csp.length}개\n  - ${csp.join('\n  - ')}`);
+
+  const info = { builtAt: new Date().toISOString(), forms: Object.fromEntries(forms.map(form => [form.exam, { formHash: form.formHash, items: form.items.length }])), media: media.size };
+  fs.writeFileSync(path.join(out, 'build.json'), `${JSON.stringify(info, null, 2)}\n`);
+  return info;
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  try {
+    const info = build();
+    const size = dir => fs.readdirSync(dir, { withFileTypes: true }).reduce((sum, e) => sum + (e.isDirectory() ? size(path.join(dir, e.name)) : fs.statSync(path.join(dir, e.name)).size), 0);
+    console.log(`빌드 끝: ${rel(OUT)} · ${(size(OUT) / 1024).toFixed(0)}KB · ${Object.entries(info.forms).map(([exam, f]) => `${exam} ${f.items}문항`).join(' · ')} · 그림 · 소리 ${info.media}개`);
+  } catch (error) {
+    console.error(error.build ? `빌드 멈춤: ${error.message}` : error.stack);
+    process.exitCode = 1;
+  }
+}

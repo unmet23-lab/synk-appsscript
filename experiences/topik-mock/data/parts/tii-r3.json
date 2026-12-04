@@ -1,0 +1,1946 @@
+{
+  "schema": "topik-mock-part-1",
+  "part": "tii-r3",
+  "author": "claude-opus-5-5 · Claude Code 하위 작성자 · 2026-12-04",
+  "items": [
+    {
+      "id": "tii-m01-r35",
+      "rev": 2,
+      "family": "tii-m01-r35",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 35,
+      "points": 2,
+      "officialType": "TII-R-35",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.main",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "건강을 지키려면 하루에 얼마나 걸어야 하는지에 대한 조언은 넘쳐 난다. 그러나 사람들이 잘 걷지 않는 까닭을 의지가 약한 탓으로만 돌리기는 어렵다. 가까운 가게에 가는 데에도 큰길을 몇 번이나 건너야 하고 그늘 하나 없는 찻길 옆을 한참 따라 걸어야 한다면 누구라도 차에 오르고 싶어질 것이다. 반대로 골목이 촘촘하게 이어져 있고 걷다가 쉬어 갈 곳과 구경할 거리가 있는 동네에서는 사람들이 굳이 마음먹지 않아도 저절로 걷게 된다. 걷기를 개인의 노력에만 맡겨 둘 것이 아니라 걷고 싶어지는 길을 만드는 일부터 시작해야 한다.",
+      "script": null,
+      "question": "다음 글의 주제로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "큰길을 여러 번 건너야 하는 곳은 걷기에 불편하다.",
+        "걷고 싶어지는 길을 만들어야 사람들이 더 걷게 된다.",
+        "걷기 좋은 도시를 만들려면 큰 찻길을 없애야 한다.",
+        "걷기는 개인이 의지를 가지고 꾸준히 실천해야 한다."
+      ],
+      "answer": 1,
+      "traps": [
+        "main",
+        null,
+        "scope",
+        "main"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 사람들이 잘 걷지 않는 까닭을 「의지가 약한 탓으로만 돌리기는 어렵다」고 하고, 마지막에 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」고 정리해요. 그래서 ②가 주제예요. ④는 글쓴이가 반대하는 생각이고, ①은 예로 든 한 부분일 뿐이에요.",
+        "en": "The writer says it is hard to blame people's not walking 「의지가 약한 탓으로만」 (only on weak willpower), and the last sentence concludes 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」 (we should start by making streets that people want to walk on). So ② is the topic. ④ is the view the writer argues against, and ① is only one example from the text.",
+        "mn": "Зохиогч хүмүүс төдийлөн алхдаггүй шалтгааны тухай 「의지가 약한 탓으로만 돌리기는 어렵다」 (зөвхөн хүсэл зориг сул байгаатай холбож тайлбарлахад хэцүү) гэж бичсэн. Төгсгөлд нь 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」 (алхмаар санагдах зам бий болгохоос эхлэх ёстой) гэж дүгнэсэн тул ② бол гол сэдэв юм. ④ бол зохиогчийн эсэргүүцэж буй бодол бөгөөд ① бол жишээ болгож дурдсан нэг хэсэг төдий юм."
+      },
+      "choiceNotes": [
+        "큰길을 여러 번 건너야 하는 불편은 사람들이 걷지 않는 까닭을 보여 주려고 든 예일 뿐이에요.",
+        "마지막 문장의 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」를 바르게 정리했어요.",
+        "글은 찻길을 없애자는 것이 아니라 걷고 싶은 길을 만들자는 것이라 지나친 말이에요.",
+        "걷기를 「개인의 노력에만 맡겨 둘 것이 아니라」고 했으니 글쓴이의 생각과 반대예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Having to cross big roads many times is only an example showing why people do not walk.",
+          "It correctly sums up the last sentence, 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」 (we should start by making streets that people want to walk on).",
+          "The text is not about getting rid of roads for cars but about making streets people want to walk on, so this goes too far.",
+          "The text says walking 「개인의 노력에만 맡겨 둘 것이 아니라」 (should not be left only to personal effort), so this is the opposite of the writer’s view."
+        ],
+        "mn": [
+          "Том замыг олон удаа хөндлөн гарах төвөгтэй байдал бол хүмүүс яагаад алхдаггүйг харуулах гэж дурдсан жишээ төдий юм.",
+          "Сүүлийн өгүүлбэрийн 「걷고 싶어지는 길을 만드는 일부터 시작해야 한다」 (алхмаар санагдах зам бий болгохоос эхлэх ёстой) гэсэн санааг зөв хураангуйлжээ.",
+          "Бичвэрт машины замыг байхгүй болгоё гэж бичээгүй, харин алхмаар санагдах зам бий болгоё гэж бичсэн тул энэ нь хэтрүүлсэн санаа юм.",
+          "「개인의 노력에만 맡겨 둘 것이 아니라」 (зөвхөн хувь хүний хичээл зүтгэлд даатгаж орхих биш) гэж бичсэн тул энэ нь зохиогчийн санааны эсрэг утгатай юм."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 예시·과장·반대 견해로 잘 짜인 주제 문항이다. 해설 세 언어가 같은 근거를 짚어 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "03bd93e2b9957423",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "논설 구조, 오답 설계, 한국어 자연스러움, 세 언어 해설의 정확성이 모두 고르게 잘 갖춰진 통과 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "03bd93e2b9957423",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Topic-selection item on a walking-environment argument. The answer is unique, the distractors are standard types (example, over-extension, reversal), and the explanations are accurate in all three languages. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "33f61a8404f6f433",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "어휘와 정답 재진술이 5급 초반 수준으로 다소 평이하지만, 논증 전개·오답 구성·세 언어 해설이 모두 탄탄하여 그대로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "33f61a8404f6f433",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r36",
+      "rev": 2,
+      "family": "tii-m01-r36",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 36,
+      "points": 2,
+      "officialType": "TII-R-35",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.main",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "물건을 살 때 사람들은 대개 지금 내야 하는 값부터 따진다. 그래서 값은 싸지만 한 군데만 고장 나도 통째로 바꿔야 하는 물건과, 값은 조금 더 나가도 망가진 부품만 갈아 끼우면 되는 물건 가운데 앞의 것을 고르기 쉽다. 그러나 몇 해 동안 들어가는 돈을 모두 더해 보면 계산이 달라지는 경우가 많다. 싼 물건을 두세 번 새로 사다 보면 좋은 물건 하나를 고쳐 가며 쓰는 것보다 돈이 더 드는 일도 생기는 것이다. 물건의 값은 계산대 앞에서 끝나지 않는다. 얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지 따져 보아야 현명한 소비라고 할 수 있다.",
+      "script": null,
+      "question": "다음 글의 주제로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "싼 물건을 여러 번 새로 사는 데에도 돈이 많이 든다.",
+        "값이 비싼 물건을 사야 오래 고쳐 쓸 수 있다.",
+        "물건을 고를 때는 고쳐 쓸 수 있는지까지 따져야 한다.",
+        "물건을 살 때는 지금 내야 하는 값을 먼저 따져야 한다."
+      ],
+      "answer": 2,
+      "traps": [
+        "main",
+        "scope",
+        null,
+        "main"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 「물건의 값은 계산대 앞에서 끝나지 않는다」고 하며, 「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지」 따져 보아야 현명한 소비라고 정리해요. 그래서 ③이 주제예요. ④는 글 첫머리에서 사람들이 흔히 하는 일로 소개한 것이고, 글쓴이는 바로 그 습관을 바꾸자고 말해요.",
+        "en": "The writer says 「물건의 값은 계산대 앞에서 끝나지 않는다」 (the cost of a thing does not end at the checkout) and concludes that spending wisely means considering 「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지」 (even how long and how easily it can be repaired and kept in use). So ③ is the topic. ④ is the common habit described at the start, and the writer is asking us to change exactly that habit.",
+        "mn": "Зохиогч 「물건의 값은 계산대 앞에서 끝나지 않는다」 (барааны үнэ кассын өмнө дуусдаггүй) гэж бичсэн. Мөн 「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지」 (хэр удаан, хэр амархан засаж хэрэглэж болохыг нь хүртэл) гэж бичээд, үүнийг тооцож үзвэл ухаалаг хэрэглээ болно гэж дүгнэсэн тул ③ бол гол сэдэв юм. ④ бол бичвэрийн эхэнд хүмүүсийн түгээмэл хийдэг зүйл гэж танилцуулсан агуулга бөгөөд зохиогч яг тэр зуршлыг өөрчилье гэж байна."
+      },
+      "choiceNotes": [
+        "싼 물건을 여러 번 사는 값은 주장을 뒷받침하려고 든 계산의 한 부분이에요.",
+        "글은 비싼 물건을 사라는 것이 아니라 고쳐 쓸 수 있는지를 보라는 것이라 지나친 말이에요.",
+        "「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지 따져 보아야」 한다는 마지막 문장과 같아요.",
+        "지금 내야 하는 값부터 따지는 것은 사람들의 흔한 습관으로 소개했을 뿐, 글쓴이는 그 습관을 바꾸자고 해요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The cost of buying cheap things several times is just part of a calculation given to support the main point.",
+          "The text does not tell you to buy expensive things; it tells you to check whether they can be repaired, so this goes too far.",
+          "It matches the last sentence: 「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지 따져 보아야」 (we have to consider even how long and how easily a thing can be repaired and kept in use).",
+          "Looking first at the price you pay now is only introduced as a common habit; the writer asks us to change that habit."
+        ],
+        "mn": [
+          "Хямд эдийг хэд хэдэн удаа худалдаж авах зардал бол гол санаагаа батлах гэж хийсэн тооцооны нэг хэсэг юм.",
+          "Бичвэрт үнэтэй зүйл ав гэж бичээгүй, харин засаж хэрэглэж болох эсэхийг нь хар гэж бичсэн тул энэ нь хэтрүүлсэн санаа юм.",
+          "「얼마나 오래, 얼마나 쉽게 고쳐 쓸 수 있는지까지 따져 보아야」 (хэр удаан, хэр амархан засаж хэрэглэж болохыг нь хүртэл тооцож үзэх ёстой) гэсэн сүүлийн өгүүлбэртэй ижил санаа юм.",
+          "Одоо төлөх үнээ түрүүлж боддогийг хүмүүсийн түгээмэл зуршил гэж дурдсан төдий, харин зохиогч тэр зуршлыг өөрчилье гэж бичсэн."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Pass. The answer ③ matches the writer's concluding sentence and is the only correct choice. The wrong choices work well as a detail (①), an overstatement (②) and a reversal of the writer's stance (④). The explanations in all three languages give consistent reasoning. Difficulty 3 is on the easy side but within the range set by the blueprint.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b3b2fe182cfaa970",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "통념에서 결론으로 이어지는 논설 전개와 오답 구성, 띄어쓰기, 세 언어 해설 모두 흠잡을 데 없는 통과 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "b3b2fe182cfaa970",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is clearly ③, the distractors cleanly split into supporting detail, overstatement and the opposite view, and the three-language explanations are accurate. Pass. The topic is a little easy for difficulty 3, but this is within an acceptable range.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "934a5b46121d06be",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "어휘와 정답 보기 표현이 다소 평이한 편이나, 논리 구성과 오답 설계 및 세 언어 해설이 정확해 학습용으로 무리 없이 통과할 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "934a5b46121d06be",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r37",
+      "rev": 3,
+      "family": "tii-m01-r37",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 37,
+      "points": 2,
+      "officialType": "TII-R-35",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.main",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "밤에도 꺼지지 않는 불빛이 생물에게 해를 끼친다는 사실이 알려지면서 '빛 공해'라는 말이 널리 쓰이게 되었다. 많은 생물은 낮과 밤이 바뀌는 것을 신호로 삼아 잠을 자고 먹이를 찾고 꽃을 피운다. 그런데 밤이 충분히 어둡지 않으면 이 신호가 흐려져 몸속의 시계가 어긋나 버린다. 가로등 바로 옆에 선 나무가 가을이 깊어져도 잎을 늦게까지 달고 있는 것도 이 때문이다. 그렇다고 밤의 불빛을 모두 없앨 수는 없다. 문제는 빛 그 자체보다 빛이 필요 없는 곳과 시간에까지 퍼진다는 데 있다. 그래서 조명이 아래쪽만 비추도록 갓을 씌우거나 사람이 거의 다니지 않는 깊은 밤에는 밝기를 낮추는 것만으로도 빛 공해를 크게 줄일 수 있다.",
+      "script": null,
+      "question": "다음 글의 주제로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "가로등 옆에 선 나무는 다른 나무보다 늦게까지 잎을 달고 있다.",
+        "빛을 필요한 곳과 시간에만 비추면 빛 공해를 줄일 수 있다.",
+        "생물을 지키려면 밤에는 거리의 불을 꺼 두는 것이 좋다.",
+        "빛 공해는 조명이 지나치게 밝다는 것 자체에서 비롯된다."
+      ],
+      "answer": 1,
+      "traps": [
+        "main",
+        null,
+        "scope",
+        "main"
+      ],
+      "explanation": {
+        "ko": "글은 「문제는 빛 그 자체보다 빛이 필요 없는 곳과 시간에까지 퍼진다는 데 있다」고 한 뒤, 아래쪽만 비추게 하거나 깊은 밤에 밝기를 낮추면 빛 공해를 크게 줄일 수 있다고 설명해요. 그래서 ②가 주제예요. ③은 「밤의 불빛을 모두 없앨 수는 없다」는 말과 맞지 않고, ①은 예로 든 한 부분이에요.",
+        "en": "The text says 「문제는 빛 그 자체보다 빛이 필요 없는 곳과 시간에까지 퍼진다는 데 있다」 (the problem is not so much the light itself as its spreading to places and hours where it is not needed), then explains that shading lamps so they shine only downward, or dimming them late at night, can greatly reduce light pollution. So ② is the topic. ③ does not fit 「밤의 불빛을 모두 없앨 수는 없다」 (we cannot get rid of all the lights at night), and ① is just one example.",
+        "mn": "Бичвэрт 「문제는 빛 그 자체보다 빛이 필요 없는 곳과 시간에까지 퍼진다는 데 있다」 (асуудал нь гэрэл өөрөө гэхээсээ илүү гэрэл хэрэггүй газар, цагт хүртэл тархдагт байгаа юм) гэж бичсэн. Дараа нь гэрлийг зөвхөн доош тусгах эсвэл шөнө дөлөөр гэрэлтүүлгийг багасгавал гэрлийн бохирдлыг ихээхэн бууруулж болно гэж тайлбарласан тул ② бол гол санаа юм. ③ нь 「밤의 불빛을 모두 없앨 수는 없다」 (шөнийн гэрлийг бүгдийг нь үгүй болгох боломжгүй) гэсэн үгтэй таарахгүй бөгөөд ① бол жишээ болгон дурдсан нэг хэсэг юм."
+      },
+      "choiceNotes": [
+        "가로등 옆 나무 이야기는 몸속의 시계가 어긋나는 예로 든 한 부분이에요.",
+        "문제가 빛이 「필요 없는 곳과 시간에까지 퍼진다는 데」 있다고 하고 그것을 막는 방법을 설명하므로 맞아요.",
+        "「밤의 불빛을 모두 없앨 수는 없다」고 했으니 불을 꺼 두자는 것은 글의 생각과 맞지 않아요.",
+        "「문제는 빛 그 자체보다」 퍼지는 데 있다고 했으니 반대예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The tree next to the streetlight is just one part, given as an example of the body clock getting out of sync.",
+          "The text says the problem lies in light 「필요 없는 곳과 시간에까지 퍼진다는 데」 (spreading even to places and hours where it is not needed), then explains how to prevent that, so this is right.",
+          "The text says 「밤의 불빛을 모두 없앨 수는 없다」 (we cannot get rid of all the lights at night), so turning the lights off does not fit the text’s idea.",
+          "The text says 「문제는 빛 그 자체보다」 (the problem is not so much the light itself) as its spreading, so this is the opposite."
+        ],
+        "mn": [
+          "Гудамжны гэрлийн дэргэдэх модны тухай бичсэн нь биеийн биологийн цаг алдагддагийг жишээ болгон дурдсан хэсэг юм.",
+          "Асуудал юунд байгаа тухай 「필요 없는 곳과 시간에까지 퍼진다는 데」 (хэрэггүй газар, цагт хүртэл тархдагт) гэж бичсэн. Дараа нь үүнээс сэргийлэх аргыг тайлбарласан тул зөв.",
+          "「밤의 불빛을 모두 없앨 수는 없다」 (шөнийн гэрлийг бүгдийг нь үгүй болгох боломжгүй) гэсэн тул гэрлээ унтраалттай байлгая гэдэг нь бичвэрийн санаатай таарахгүй.",
+          "「문제는 빛 그 자체보다」 (асуудал нь гэрэл өөрөө гэхээсээ илүү) гэж бичээд гэрэл тархдагийг асуудал гэсэн тул эсрэг утгатай."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "This is a topic item on light pollution. The answer ② is unique, and the three distractors are cleanly built (an example, a contradiction of the 'can't remove all lights' point, and a reversal). The language and the three-language explanations are accurate. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "52f71d12abf916aa",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빛 공해의 원인과 저감 방안을 다룬 37번 주제 찾기 문항으로, 정답 유일성·오답 구성·세 언어 해설 모두 기준에 맞아 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "52f71d12abf916aa",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 오답이 예시·과잉 해결·반대 주장으로 고르게 짜였다. 해설 세 언어도 근거가 일치하므로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "2a8ecf9859d434ae",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빛 공해의 원인과 저감 방안을 다룬 TII-R-35 주제 찾기 문항으로, 지문 완결성·오답 설계·3개 국어 해설 모두 우수하여 통과(pass).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "2a8ecf9859d434ae",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r38",
+      "rev": 3,
+      "family": "tii-m01-r38",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 38,
+      "points": 2,
+      "officialType": "TII-R-35",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.main",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": null,
+      "passage": "다리나 공원, 버스 정류장처럼 많은 사람이 함께 쓰는 시설을 만들 때 그 결정은 흔히 전문가에게 맡겨진다. 전문가는 비용과 안전, 교통량 같은 자료를 바탕으로 가장 합리적인 안을 내놓을 수 있기 때문이다. 그러나 자료에 잘 잡히지 않는 것도 있다. 아이들이 학교에 갈 때 실제로 어느 골목으로 다니는지, 노인들이 어느 그늘에 모여 앉아 쉬는지는 그곳에 사는 사람들이 가장 잘 안다. 이런 생활의 지식이 빠진 계획은 서류 위에서는 빈틈없어 보여도 막상 완성되고 나면 아무도 찾지 않는 시설이 되기 쉽다. 전문가의 판단이 필요 없다는 말이 아니다. 전문가의 지식에 주민들의 경험이 더해질 때 비로소 사람들이 실제로 쓰는 시설이 만들어진다.",
+      "script": null,
+      "question": "다음 글의 주제로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "주민들은 동네 사람들이 실제로 어느 길로 다니는지 잘 안다.",
+        "공공시설은 자료를 잘 다루는 전문가에게 맡기는 것이 낫다.",
+        "공공시설은 전문가 대신 주민들이 직접 정하는 것이 옳다.",
+        "공공시설에는 전문가의 지식과 주민의 경험이 함께 담겨야 한다."
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "main",
+        "scope",
+        null
+      ],
+      "explanation": {
+        "ko": "글쓴이는 「전문가의 판단이 필요 없다는 말이 아니다」라고 한 뒤, 「전문가의 지식에 주민들의 경험이 더해질 때」 비로소 사람들이 실제로 쓰는 시설이 만들어진다고 말해요. 그래서 ④가 주제예요. ③은 전문가를 빼자는 말이라 글쓴이의 생각보다 지나치고, ①은 예로 든 한 부분이에요.",
+        "en": "The writer notes 「전문가의 판단이 필요 없다는 말이 아니다」 (this does not mean experts' judgment is unnecessary) and says facilities people really use are made only 「전문가의 지식에 주민들의 경험이 더해질 때」 (when residents' experience is added to experts' knowledge). So ④ is the topic. ③ goes too far by leaving out the experts, and ① is just one example.",
+        "mn": "Зохиогч 「전문가의 판단이 필요 없다는 말이 아니다」 (мэргэжилтний дүгнэлт хэрэггүй гэсэн үг биш) гэж бичсэн. Дараа нь 「전문가의 지식에 주민들의 경험이 더해질 때」 (мэргэжилтний мэдлэгт оршин суугчдын туршлага нэмэгдэх үед) гэж бичээд, тэр үед л хүмүүсийн үнэхээр ашигладаг байгууламж бий болно гэсэн тул ④ бол гол санаа юм. ③ бол мэргэжилтнийг оролцуулахгүй байя гэсэн утгатай тул зохиогчийн санааг хэтрүүлсэн бөгөөд ① бол жишээ болгон дурдсан нэг хэсэг юм."
+      },
+      "choiceNotes": [
+        "아이들이 다니는 골목은 주민의 생활 지식을 보여 주려고 든 예일 뿐이에요.",
+        "자료만으로는 「자료에 잘 잡히지 않는 것」을 놓친다고 했으니 글쓴이의 생각과 반대예요.",
+        "「전문가의 판단이 필요 없다는 말이 아니다」라고 했으니 전문가를 빼자는 말은 지나쳐요.",
+        "마지막 문장의 「전문가의 지식에 주민들의 경험이 더해질 때」와 같은 생각이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The alleys children walk through are just an example showing residents’ everyday knowledge.",
+          "The text says data alone misses 「자료에 잘 잡히지 않는 것」 (things that data does not easily capture), so this is the opposite of the writer’s view.",
+          "The text says 「전문가의 판단이 필요 없다는 말이 아니다」 (this does not mean experts’ judgment is unnecessary), so leaving out experts goes too far.",
+          "It is the same idea as 「전문가의 지식에 주민들의 경험이 더해질 때」 (when residents’ experience is added to experts’ knowledge) in the last sentence."
+        ],
+        "mn": [
+          "Хүүхдүүдийн явдаг гудамж бол оршин суугчдын амьдралын мэдлэгийг харуулах гэж дурдсан жишээ төдий юм.",
+          "Зөвхөн тоо баримтад найдвал 「자료에 잘 잡히지 않는 것」 (тоо баримтад сайн тусдаггүй зүйл) гэж бичсэн зүйлсийг орхигдуулна. Тиймээс зохиогчийн бодлын эсрэг санаа юм.",
+          "「전문가의 판단이 필요 없다는 말이 아니다」 (мэргэжилтний дүгнэлт хэрэггүй гэсэн үг биш) гэж хэлсэн тул мэргэжилтнийг оролцуулахгүй байя гэдэг нь хэтрүүлсэн санаа юм.",
+          "Сүүлийн өгүүлбэрийн 「전문가의 지식에 주민들의 경험이 더해질 때」 (мэргэжилтний мэдлэгт оршин суугчдын туршлага нэмэгдэх үед) гэсэн санаатай ижил."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하다. 오답은 예시의 과대화(①), 반대 주장(②), 극단화(③)로 짜임새가 좋다. 해설 세 언어도 정확해 그대로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "e4db85b52cb5f3ca",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "공공시설 계획에서 전문가 지식과 주민 경험의 조화를 다룬 38번 주제 문항으로, 논지 전개와 오답 설계·다국어 해설이 모두 깔끔해 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "e4db85b52cb5f3ca",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "주제 문항의 전형적인 구조(예시, 반대, 과잉, 정답)를 잘 갖췄고 정답이 하나로 분명하다. 해설 세 언어도 정확해 그대로 통과시킨다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "d0a0856803e86696",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "공공시설 계획에서 전문가 지식과 주민 경험의 결합을 논한 TII-R-35 문항으로, 논증 구조와 오답 매력도·다국어 해설이 모두 탄탄하여 통과(pass).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "d0a0856803e86696",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r39",
+      "rev": 2,
+      "family": "tii-m01-r39",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 39,
+      "points": 2,
+      "officialType": "TII-R-39",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.structure",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "insert",
+      "passage": "[넣을 문장] 흔히 빵 속의 물기가 공기 중으로 날아가서 그렇다고 생각하기 쉽다.\n\n빵을 하루쯤 그냥 두면 겉모양은 그대로인데 속은 퍼석하게 굳어 버린다. (㉠) 그러나 물기가 빠져나가지 못하게 비닐로 꼭 싸 둔 빵도 시간이 지나면 똑같이 굳는다. 빵이 굳는 진짜 까닭은 물기가 아니라 밀가루 속의 녹말에 있기 때문이다. (㉡) 녹말은 반죽이 구워지는 동안 물을 머금고 부드럽게 풀어지는데, 빵이 식으면 다시 촘촘하게 뭉치면서 머금었던 물을 밀어낸다. (㉢) 이렇게 녹말이 다시 뭉치는 일은 냉장고 안처럼 차갑지만 얼지는 않는 온도에서 가장 빨리 일어난다. (㉣) 그래서 빵을 며칠 두고 먹으려면 냉장고보다 냉동실에 넣어 두는 편이 낫다.",
+      "script": null,
+      "question": "주어진 문장이 들어갈 곳으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "flow",
+        "flow",
+        "flow"
+      ],
+      "explanation": {
+        "ko": "[넣을 문장]의 「그렇다고」는 빵이 「굳어 버린다」는 첫 문장을 받고, ㉠ 뒤의 「그러나 물기가 빠져나가지 못하게 … 싸 둔 빵도」는 바로 그 생각을 뒤집어요. 그래서 ㉠에 들어가야 해요. ㉡에 넣으면 이미 「진짜 까닭은 물기가 아니라」고 말한 뒤라서 순서가 거꾸로 돼요.",
+        "en": "In the given sentence, 「그렇다고」 (that it happens like that) points back to the first sentence, where bread 「굳어 버린다」 (goes hard). Right after ㉠, 「그러나 물기가 빠져나가지 못하게 … 싸 둔 빵도」 (but even bread wrapped so its moisture cannot escape) overturns that very belief, so the sentence belongs at ㉠. At ㉡, the text would already have said 「진짜 까닭은 물기가 아니라」 (the real reason is not moisture), so the order would be backwards.",
+        "mn": "Оруулах өгүүлбэрийн 「그렇다고」 (тийм болдог гэж) гэсэн үг талхны тухай 「굳어 버린다」 (хатуурчихдаг) гэж бичсэн эхний өгүүлбэрийг зааж байна. ㉠-ийн дараа байгаа 「그러나 물기가 빠져나가지 못하게 … 싸 둔 빵도」 (гэвч чийг гарахааргүй … боож тавьсан талх ч) гэсэн хэсэг яг тэр бодлыг няцааж байна. Тиймээс ㉠-д орох ёстой. ㉡-д оруулбал 「진짜 까닭은 물기가 아니라」 (жинхэнэ шалтгаан нь чийг биш) гэж аль хэдийн хэлсний дараа орох тул дараалал нь урвуу болно."
+      },
+      "choiceNotes": [
+        "㉠ 바로 뒤의 「그러나 … 싸 둔 빵도 … 똑같이 굳는다」가 물기 때문이라는 생각을 뒤집으므로 맞아요.",
+        "㉡ 앞에서 이미 「진짜 까닭은 물기가 아니라」고 했으니 물기 때문이라는 생각이 그 뒤에 올 수 없어요.",
+        "㉢은 녹말이 물을 밀어낸다는 설명과 「이렇게 녹말이 다시 뭉치는 일」 사이라서 흐름이 끊겨요.",
+        "㉣은 빵을 어디에 둘지로 이야기가 넘어가는 자리라 굳는 까닭을 짐작하는 문장이 어울리지 않아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Right after ㉠, 「그러나 … 싸 둔 빵도 … 똑같이 굳는다」 (but even bread that is wrapped … goes hard just the same) overturns the idea that moisture is the cause, so this is right.",
+          "Before ㉡, the text has already said 「진짜 까닭은 물기가 아니라」 (the real reason is not moisture), so the idea that moisture is the cause cannot come after it.",
+          "㉢ falls between the explanation that starch pushes water out and 「이렇게 녹말이 다시 뭉치는 일」 (starch clumping together again like this), so the flow would break.",
+          "At ㉣ the topic moves on to where to keep bread, so a sentence guessing why bread goes hard does not fit there."
+        ],
+        "mn": [
+          "㉠-ийн яг дараа байгаа 「그러나 … 싸 둔 빵도 … 똑같이 굳는다」 (гэвч … боож тавьсан талх ч … адилхан хатуурдаг) гэсэн өгүүлбэр чийгээс болдог гэсэн бодлыг няцааж байгаа тул зөв.",
+          "㉡-ийн өмнө 「진짜 까닭은 물기가 아니라」 (жинхэнэ шалтгаан нь чийг биш) гэж аль хэдийн хэлсэн тул чийгээс болдог гэсэн бодол түүний дараа орж болохгүй.",
+          "㉢ нь цардуул усаа шахаж гаргадаг гэсэн тайлбар болон 「이렇게 녹말이 다시 뭉치는 일」 (цардуул ингэж дахин нягтрах явдал) гэсэн хэсгийн хооронд байгаа тул тэнд оруулбал утгын урсгал тасарна.",
+          "㉣ бол талхыг хаана хадгалах тухай сэдэв рүү шилжиж буй хэсэг тул талх яагаад хатуурдгийг таамагласан өгүүлбэр тэнд тохирохгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "지시어 「그렇다고」와 반박 접속 「그러나」로 ㉠이 유일한 정답이 됩니다. 꼴, 해설 세 언어, 소재 모두 문제없고, 문장 하나의 까닭·때문 겹침만 사소하게 다듬을 만합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "58f8b838268cd51e",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빵이 굳는 까닭을 설명하는 글의 문장 삽입(39번) 문항으로, 앞뒤 결속 단서가 뚜렷하고 해설 세 언어가 모두 정확해 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "58f8b838268cd51e",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「그렇다고」와 「그러나」로 정답이 ㉠ 하나로 정해진다. 오답·해설·난도 모두 적절해 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "2807134e41ecd651",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "빵이 굳는 원리를 소재로 한 TII-R-39 문장 넣기 문항으로, 지시어·역접의 결속력이 명확하고 형식과 3개 국어 해설이 모두 정확하여 통과(pass).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "2807134e41ecd651",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r40",
+      "rev": 3,
+      "family": "tii-m01-r40",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 40,
+      "points": 2,
+      "officialType": "TII-R-39",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.structure",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "insert",
+      "passage": "[넣을 문장] 이러한 규칙을 지키지 않는 승객에게는 승무원이 다른 칸으로 자리를 옮겨 달라고 부탁하게 된다.\n\n한 철도 회사가 다음 달부터 모든 장거리 열차에 '조용한 칸'을 한 칸씩 두기로 했다. (㉠) 이 칸에서는 전화 통화를 할 수 없고, 함께 탄 사람과 이야기를 나눌 때에도 속삭이듯 작은 목소리로 말해야 한다. (㉡) 다만 다른 칸에도 빈자리가 없을 때는 어떻게 할지 아직 정해지지 않아 혼란이 생길 수 있다는 지적도 나온다. (㉢) 회사 측은 열차 안에서 일을 하거나 잠을 청하는 승객이 늘면서 조용히 쉴 수 있는 공간을 바라는 목소리가 커졌다고 설명했다. (㉣) 회사는 석 달 동안 운영해 본 뒤 승객들의 반응을 살펴 조용한 칸을 늘릴지 결정할 계획이다.",
+      "script": null,
+      "question": "주어진 문장이 들어갈 곳으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "answer": 1,
+      "traps": [
+        "flow",
+        null,
+        "flow",
+        "flow"
+      ],
+      "explanation": {
+        "ko": "[넣을 문장]의 「이러한 규칙」은 「전화 통화를 할 수 없고 … 작은 목소리로 말해야 한다」는 내용을 가리키고, ㉡ 뒤의 「다른 칸에도 빈자리가 없을 때」는 [넣을 문장]의 「다른 칸으로 자리를 옮겨」를 이어받아요. 그래서 ㉡이 맞아요. ㉠에 넣으면 아직 규칙이 나오기 전이라 「이러한 규칙」이 가리킬 것이 없어요.",
+        "en": "In the given sentence, 「이러한 규칙」 (these rules) points to 「전화 통화를 할 수 없고 … 작은 목소리로 말해야 한다」 (no phone calls … you must speak in a low voice), and 「다른 칸에도 빈자리가 없을 때」 (when other cars have no free seats either), right after ㉡, follows on from 「다른 칸으로 자리를 옮겨」 (move to another car) in the given sentence. So ㉡ is correct. At ㉠, no rules have been mentioned yet, so 「이러한 규칙」 would have nothing to point to.",
+        "mn": "Оруулах өгүүлбэрийн 「이러한 규칙」 (ийм дүрэм) гэсэн үг нь 「전화 통화를 할 수 없고 … 작은 목소리로 말해야 한다」 (утсаар ярьж болохгүй … намуухан дуугаар ярих ёстой) гэсэн агуулгыг зааж байна. ㉡-ийн дараа байгаа 「다른 칸에도 빈자리가 없을 때」 (бусад вагонд ч сул суудал байхгүй үед) гэсэн хэсэг нь оруулах өгүүлбэрийн 「다른 칸으로 자리를 옮겨」 (өөр вагон руу шилжин сууж) гэсэн хэсгийн утгыг үргэлжлүүлж байна. Тиймээс ㉡ зөв. ㉠-д оруулбал дүрэм хараахан гараагүй байгаа тул 「이러한 규칙」 гэсэн үгийн заах агуулга байхгүй."
+      },
+      "choiceNotes": [
+        "㉠ 앞에는 조용한 칸을 둔다는 말뿐이라 「이러한 규칙」이 가리킬 내용이 없어요.",
+        "통화를 할 수 없다는 규칙 바로 뒤이고, 다음 문장의 「다른 칸에도 빈자리가 없을 때」와도 이어져서 맞아요.",
+        "㉢에 넣으면 「다른 칸에도」라는 말이 자리를 옮기는 이야기보다 먼저 나와서 앞뒤가 맞지 않아요.",
+        "㉣ 앞은 조용한 칸을 만든 까닭이라 규칙을 어긴 승객 이야기가 이어질 자리가 아니에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Before ㉠, the text only says there will be a quiet car, so 「이러한 규칙」 (these rules) would have nothing to point to.",
+          "It comes right after the rule against phone calls and also connects with 「다른 칸에도 빈자리가 없을 때」 (when other cars have no free seats either) in the next sentence, so this is right.",
+          "If you put it at ㉢, the words 「다른 칸에도」 (in other cars too) would come before any mention of moving seats, so the order would not make sense.",
+          "Before ㉣ comes the reason for creating the quiet car, so it is not the place for a sentence about passengers who break the rules."
+        ],
+        "mn": [
+          "㉠-ийн өмнө чимээгүй вагонтой болно гэсэн өгүүлбэр л байгаа тул 「이러한 규칙」 (ийм дүрэм) гэсэн үгээр заах агуулга алга.",
+          "Утсаар ярьж болохгүй гэсэн дүрмийн яг дараа орох бөгөөд дараагийн өгүүлбэрийн 「다른 칸에도 빈자리가 없을 때」 (бусад вагонд ч сул суудал байхгүй үед) гэсэн хэсэгтэй ч холбогдож байгаа тул зөв.",
+          "㉢-д оруулбал 「다른 칸에도」 (бусад вагонд ч) гэсэн үг суудал солих тухай өгүүлбэрээс түрүүлж гарах тул утга нь авцалдахгүй.",
+          "㉣-ийн өмнөх хэсэг чимээгүй вагонтой болсон шалтгааныг өгүүлж байгаа тул дүрэм зөрчсөн зорчигчийн тухай өгүүлбэр орох газар биш."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Only ㉡ works: the reference of 「이러한 규칙」 and the link to 「다른 칸에도」 in the next sentence settle it. The distractors, explanations in all three languages, and the format are all sound, so the item passes. (The `traps` field is not in the input and could not be checked.)",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0e763366c7717b03",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "장거리 열차의 '조용한 칸' 운영 기사를 활용한 40번 문장 삽입 문항으로, 앞뒤 응집 단서와 세 언어 해설 모두 기준에 부합해 통과함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "0e763366c7717b03",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ㉡이 지시어 「이러한 규칙」과 뒤 문장의 「다른 칸에도」로 하나로 정해진다. 오답·해설·세 언어 모두 바르다. 화제가 난도 3치고는 조금 쉬운 편이지만 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "eb07a45b97bdf5ef",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지시어 「이러한 규칙」과 뒤 문장의 「다른 칸에도」가 앞뒤로 긴밀하게 맞물려 정답 ㉡이 유일하게 성립하며, 기사문 어휘·문체와 세 언어 해설 모두 완성도가 높다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "eb07a45b97bdf5ef",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r41",
+      "rev": 4,
+      "family": "tii-m01-r41",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 41,
+      "points": 2,
+      "officialType": "TII-R-39",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.structure",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": null,
+      "kind": "insert",
+      "passage": "[넣을 문장] 그렇다고 지은이가 모든 빈 시간이 값지다고 말하는 것은 아니다.\n\n루카스의 『비어 있는 십 분』은 우리가 서둘러 채우려고만 하는 빈 시간을 다룬 책이다. (㉠) 요즘 사람들은 버스를 기다리는 몇 분조차 견디지 못하고 휴대 전화를 꺼내 든다. (㉡) 지은이는 이런 습관이 빈 시간이 주는 선물을 스스로 내버리는 일이라고 말한다. 할 일 없이 머릿속이 한가해질 때 비로소 흩어져 있던 생각들이 서로 이어지며 새로운 생각이 떠오른다는 것이다. (㉢) 값진 빈 시간과 그렇지 않은 빈 시간을 가르는 것은 그 시간을 누가 골랐느냐이다. 스스로 고른 빈 시간은 생각을 키우지만, 남이 시켜서 억지로 견디는 빈 시간은 사람을 지치게 할 뿐이라는 것이다. (㉣) 빈 시간을 무조건 채우라거나 무조건 비우라고 하지 않고 그 시간을 누가 고르는지를 묻는다는 점에서, 이 책은 흔한 자기 계발서들과 다른 길을 간다.",
+      "script": null,
+      "question": "주어진 문장이 들어갈 곳으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "㉠",
+        "㉡",
+        "㉢",
+        "㉣"
+      ],
+      "answer": 2,
+      "traps": [
+        "flow",
+        "flow",
+        null,
+        "flow"
+      ],
+      "explanation": {
+        "ko": "[넣을 문장]의 「그렇다고」는 빈 시간에 「새로운 생각이 떠오른다」는 좋은 점을 말한 문장 바로 뒤에 와야 하고, ㉢ 뒤 문장은 「값진 빈 시간과 그렇지 않은 빈 시간」을 나누며 [넣을 문장]을 이어받아요. 그래서 ㉢이 맞아요. ㉣에 넣으면 값지지 않은 빈 시간 이야기가 이미 나온 뒤라서 「그렇다고」가 어울리지 않아요.",
+        "en": "「그렇다고」 (that does not mean) in the given sentence has to come right after the line praising empty time, 「새로운 생각이 떠오른다」 (new ideas come to mind). The sentence after ㉢ then picks it up by separating 「값진 빈 시간과 그렇지 않은 빈 시간」 (valuable empty time and empty time that is not). So ㉢ is correct. At ㉣, the text would already have described the empty time that is not valuable, so 「그렇다고」 would not fit.",
+        "mn": "Оруулах өгүүлбэрт 「그렇다고」 (тэглээ гээд) гэсэн үг байгаа тул уг өгүүлбэр нь сул цагийн сайн талыг 「새로운 생각이 떠오른다」 (шинэ санаа төрдөг) гэж хэлсэн өгүүлбэрийн яг дараа орох ёстой. ㉢-ийн дараагийн өгүүлбэр 「값진 빈 시간과 그렇지 않은 빈 시간」 (үнэ цэнэтэй сул цаг ба тийм биш сул цаг) гэж ялгаж, оруулах өгүүлбэрийн санааг үргэлжлүүлж байна. Тиймээс ㉢ зөв. ㉣-д оруулбал үнэ цэнэгүй сул цагийн тухай аль хэдийн бичсэний дараа орох тул 「그렇다고」 гэсэн үг тохирохгүй."
+      },
+      "choiceNotes": [
+        "㉠ 앞은 책을 소개하는 첫 문장뿐이라 「그렇다고」가 받을, 빈 시간이 값지다는 말이 아직 없어요.",
+        "㉡ 앞은 사람들이 휴대 전화를 꺼내 드는 모습이라 빈 시간의 좋은 점에 대한 지은이의 말이 아직 나오지 않았어요.",
+        "빈 시간에 「새로운 생각이 떠오른다」는 말 바로 뒤라 「그렇다고」로 이어지고, 뒤 문장의 「값진 빈 시간과 그렇지 않은 빈 시간」으로 넘어가요.",
+        "㉣ 앞에서 이미 억지로 견디는 빈 시간은 「사람을 지치게 할 뿐」이라고 했으니 「그렇다고」로 다시 이을 까닭이 없어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Before ㉠ there is only the first sentence introducing the book. There is no statement yet that empty time is valuable, which 「그렇다고」 (that does not mean) would need to respond to.",
+          "Before ㉡ the text only shows people taking out their phones, so the author’s view on the good side of empty time has not appeared yet.",
+          "It comes right after the line that in empty time 「새로운 생각이 떠오른다」 (new ideas come to mind), so 「그렇다고」 (that does not mean) follows naturally. It then leads into 「값진 빈 시간과 그렇지 않은 빈 시간」 (valuable empty time and empty time that is not) in the next sentence.",
+          "Before ㉣ the text has already said that empty time you are forced to endure 「사람을 지치게 할 뿐」 (only wears people out), so there is no reason to follow it again with 「그렇다고」 (that does not mean)."
+        ],
+        "mn": [
+          "㉠-ийн өмнө номыг танилцуулсан эхний өгүүлбэр л байна. Тиймээс сул цаг үнэ цэнэтэй гэсэн, 「그렇다고」 (тэглээ гээд) гэсэн үгтэй холбогдох ёстой санаа хараахан гараагүй байна.",
+          "㉡-ийн өмнө хүмүүс гар утсаа гаргаж ирдгийг л дүрсэлсэн тул сул цагийн сайн талын тухай зохиогчийн санаа хараахан гараагүй байна.",
+          "Сул цагийн тухай 「새로운 생각이 떠오른다」 (шинэ санаа төрдөг) гэсэн хэсгийн яг дараа орох тул 「그렇다고」 (тэглээ гээд) гэсэн үгээр холбогдоно. Улмаар дараагийн өгүүлбэрийн 「값진 빈 시간과 그렇지 않은 빈 시간」 (үнэ цэнэтэй сул цаг ба тийм биш сул цаг) гэсэн хэсэг рүү шилжинэ.",
+          "㉣-ийн өмнө хүчээр тэвчдэг сул цагийг 「사람을 지치게 할 뿐」 (хүнийг ядраахаас өөр юмгүй) гэж аль хэдийн хэлсэн тул 「그렇다고」 (тэглээ гээд) гэж дахин холбох шалтгаан алга."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Book-review sentence-insertion item. The 「그렇다고」 sentence fits clearly and only at ㉢. The language, explanations and difficulty are all appropriate, so it passes.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "fdb61e2247223399",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "접속어 '그렇다고'와 앞뒤 문장의 논리적 맞물림이 명확하고 세 언어 해설까지 흠잡을 데 없는 문장 넣기 문항이다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "fdb61e2247223399",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ㉢이 유일하고 흐름 단서가 분명하며 해설 세 언어가 일치한다. 그대로 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "e4dca5043dfaa635",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "「그렇다고 … 것은 아니다」를 축으로 빈 시간의 긍정적 효과에서 자율성에 따른 가치 구분으로 넘어가는 서평의 논리 결속이 뚜렷하며, 세 언어 해설도 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "e4dca5043dfaa635",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「그렇다고」의 앞뒤 단서가 분명해 ㉢만 정답이 된다. 오답도 그럴듯하다. 해설 세 언어가 같은 근거를 바르게 말하므로 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T15:03:30.923Z",
+          "rev": 4,
+          "hash": "c5fa5308e5cc3a8a",
+          "packet": "topik-mock-m01-r8",
+          "packetAt": "2026-12-04T14:57:20.759Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "가상 서평 지문에서 접속어 「그렇다고」와 앞뒤 어휘·지시 결속으로 정답(㉢)이 유일하게 결정되며, 지문 완성도와 세 언어 해설이 모두 우수하여 통과(pass) 판정한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T15:03:30.923Z",
+          "rev": 4,
+          "hash": "c5fa5308e5cc3a8a",
+          "packet": "topik-mock-m01-r8",
+          "packetAt": "2026-12-04T14:57:20.759Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r42",
+      "rev": 4,
+      "family": "tii-m01-r42",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 42,
+      "points": 2,
+      "officialType": "TII-R-42",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr42",
+        "order": 1
+      },
+      "kind": "underline",
+      "passage": "상우가 고등학생이 되던 봄, 나는 아이가 다니는 학교 건너편에 작은 분식집을 열었다. 문을 연 첫날, 가게 앞을 지나던 상우는 나와 눈이 마주치자 고개를 돌리고 걸음을 재촉했다. 그날 밤 상우는 친구들 앞에서는 제발 아는 척하지 말아 달라고 했다. 나는 웃으며 알겠다고 했지만, 괜히 아이 학교 앞에 가게를 냈나 싶어 미안한 마음에 늦게까지 잠을 이루지 못했다. 그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다.\n여름 방학을 며칠 앞둔 비 오는 저녁이었다. 우산을 접으며 교복 차림의 남학생 여럿이 우르르 가게로 들어왔다. 맨 뒤에 들어선 아이가 상우였다. 상우는 자리에 앉기도 전에 친구들을 둘러보며 큰 소리로 말했다.\n“여기가 우리 아빠 가게야. 이 동네에서 김밥은 여기가 제일 맛있어.”\n⟦나는 김밥을 썰던 칼을 내려놓고 한참 동안 도마만 내려다보았다. 눈앞이 자꾸 뿌옇게 흐려졌다.⟧ 아이들이 돌아간 뒤 상우는 남은 김밥 꽁지를 집어 먹으며 다음에는 다른 반 아이들도 데려오겠다고 했다.",
+      "script": null,
+      "question": "밑줄 친 부분에 나타난 '나'의 심정으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "서운하다",
+        "담담하다",
+        "미안하다",
+        "뭉클하다"
+      ],
+      "answer": 3,
+      "traps": [
+        "stance",
+        "stance",
+        "stance",
+        null
+      ],
+      "explanation": {
+        "ko": "봄에는 아는 척하지 말아 달라던 상우가 친구들 앞에서 「여기가 우리 아빠 가게야」라며 가게를 자랑했어요. 그 말을 듣고 칼을 내려놓은 채 「눈앞이 자꾸 뿌옇게 흐려졌다」고 했으니 가슴이 벅차오르는 「뭉클하다」가 맞아요. 「미안하다」는 가게를 연 봄에 느낀 마음이라 밑줄 친 때의 마음과 달라요.",
+        "en": "In spring, Sangwoo asked the narrator ('I', his dad) not to act as if they knew each other in front of his friends, but now he proudly tells them 「여기가 우리 아빠 가게야」 (this is my dad's shop). Hearing this, the narrator puts down the knife, and 「눈앞이 자꾸 뿌옇게 흐려졌다」 (my eyes kept blurring), so 「뭉클하다」 (deeply moved) is correct. 「미안하다」 (feeling sorry) is what the narrator felt in spring after opening the shop, not at the underlined moment.",
+        "mn": "Хавар танихгүй юм шиг байгаарай гэж гуйж байсан Сану найзуудынхаа өмнө 「여기가 우리 아빠 가게야」 (энэ бол манай аавын хоолны газар) гэж хэлээд аавынхаа хоолны газраар бахархсан. Үүнийг сонсоод өгүүлэгч хутгаа тавьсан бөгөөд 「눈앞이 자꾸 뿌옇게 흐려졌다」 (нүд минь байн байн бүрэлзэв) гэж бичсэн тул сэтгэл догдлон уярахыг илэрхийлдэг 「뭉클하다」 (сэтгэл уярах) гэсэн хариулт зөв. 「미안하다」 (буруутай мэт санаа зовох) гэдэг нь хоолны газраа нээсэн хавар төрсөн мэдрэмж тул доогуур нь зурсан хэсгийн мэдрэмжээс өөр."
+      },
+      "choiceNotes": [
+        "봄에 아는 척하지 말아 달라던 상우가 이제 친구들 앞에서 아빠 가게를 자랑하니 서운할 까닭이 없어요.",
+        "칼을 내려놓고 「눈앞이 자꾸 뿌옇게 흐려졌다」고 했으니 아무렇지 않은 담담한 마음이 아니에요.",
+        "미안한 마음은 가게를 연 봄에 느낀 것이라 밑줄 친 때의 마음과 달라요.",
+        "자기를 피하던 아이가 「여기가 우리 아빠 가게야」라고 자랑하자 눈앞이 흐려졌으니 뭉클한 마음이에요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "In spring Sangwoo asked his dad not to act as if they knew each other, and now he is showing off his dad's shop in front of his friends, so the narrator has no reason to feel hurt.",
+          "The narrator puts down the knife and says 「눈앞이 자꾸 뿌옇게 흐려졌다」 (my eyes kept blurring), so it was not a calm, unaffected feeling.",
+          "Feeling sorry is what the narrator felt in spring after opening the shop, so it differs from the feeling at the underlined moment.",
+          "When the boy who used to avoid him proudly said 「여기가 우리 아빠 가게야」 (this is my dad’s shop), the narrator’s eyes blurred, so he was deeply moved."
+        ],
+        "mn": [
+          "Хавар танихгүй юм шиг байгаарай гэж гуйж байсан Сану одоо найзуудынхаа өмнө аавынхаа хоолны газраар бахархаж байгаа тул өгүүлэгч гомдох шалтгаан байхгүй.",
+          "Өгүүлэгч хутгаа тавьсан бөгөөд 「눈앞이 자꾸 뿌옇게 흐려졌다」 (нүд байн байн бүрэлзэв) гэж бичсэн тул энэ бол юу ч болоогүй мэт тайван байдал биш.",
+          "Буруутай мэт санаа зовсон мэдрэмж бол хоолны газраа нээсэн хавар төрсөн тул доогуур зурсан хэсэгт дүрсэлсэн үеийн сэтгэл санаанаас өөр.",
+          "Өөрөөс нь зайлсхийдэг байсан хүү 「여기가 우리 아빠 가게야」 (энэ бол манай аавын хоолны газар) гэж бахархан хэлэхэд өгүүлэгчийн нүд бүрэлзсэн тул энэ бол сэтгэл уярсан байдал юм."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④ 뭉클하다가 유일하다. 미안하다를 시점 함정으로 둔 오답 설계가 좋고, 지문·해설 세 언어가 정확하다. 그대로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2fb9c6de55858764",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체의 완성도는 높으나, 영어·몽골어 해설이 작중 1인칭 화자를 해설자 자신(I/би, my son/хүү маань)으로 옮겼고 몽골어의 '미안하다' 뜻풀이가 부정확하여 해설을 고쳐야 한다. / 역번역 불일치: 정답의 핵심 근거와 결론은 같으나, ko 해설의 3인칭 객관 서술(상우)을 해설자 1인칭(내 아들, 나)으로 바꾸었고 몽골어에서 '미안하다'를 '용서를 구하는 마음'으로 어긋나게 풀이했다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2fb9c6de55858764",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "문항 자체에는 문제가 없다. 정답 ④ 「뭉클하다」는 유일하다. 「미안하다」는 지문에 봄의 마음으로 직접 나오므로 시점을 바꾼 좋은 함정이고, 「서운하다」「담담하다」는 밑줄 앞뒤 맥락(자랑, 눈물)이 분명히 지운다. 자리·난도·능력도 맞다. 다만 B의 지적이 옳다. 영어·몽골어 해설이 작중 화자를 해설하는 사람 자신으로 옮겼다(my son, I / хүү маань, би). 한국어 해설은 「상우」를 3인칭으로 쓰므로 근거의 시점이 서로 다르고, 학습자가 누구의 마음을 묻는지 헷갈릴 수 있다. 또 몽골어에서 「미안하다」를 「уучлал гуйх сэтгэл(용서를 구하는 마음)」로 풀었는데, 지문의 '괜히 가게를 냈나 싶은 미안함·자책'과 뜻이 어긋난다. 해설만 고치면 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "2fb9c6de55858764",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 뭉클하다(3)가 유일하다. 「미안하다」를 때를 바꾼 오답으로 잘 설계했고, 세 언어 해설도 정확하다. 「김밥 꽁지」는 선택적으로 「꽁다리」로 바꿀 수 있는 정도의 사소한 점이라 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 4,
+          "hash": "9285e0e25e184904",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "인물의 태도 변화와 간접적 행동·시각 묘사로 ‘뭉클하다’의 심정을 깔끔하게 드러낸 소설 문항이며, 시점 혼동을 노린 오답과 세 언어 해설 모두 우수하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 4,
+          "hash": "9285e0e25e184904",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r43",
+      "rev": 3,
+      "family": "tii-m01-r43",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 43,
+      "points": 2,
+      "officialType": "TII-R-43",
+      "targetGrade": 5,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr42",
+        "order": 2
+      },
+      "kind": null,
+      "passage": "상우가 고등학생이 되던 봄, 나는 아이가 다니는 학교 건너편에 작은 분식집을 열었다. 문을 연 첫날, 가게 앞을 지나던 상우는 나와 눈이 마주치자 고개를 돌리고 걸음을 재촉했다. 그날 밤 상우는 친구들 앞에서는 제발 아는 척하지 말아 달라고 했다. 나는 웃으며 알겠다고 했지만, 괜히 아이 학교 앞에 가게를 냈나 싶어 미안한 마음에 늦게까지 잠을 이루지 못했다. 그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다.\n여름 방학을 며칠 앞둔 비 오는 저녁이었다. 우산을 접으며 교복 차림의 남학생 여럿이 우르르 가게로 들어왔다. 맨 뒤에 들어선 아이가 상우였다. 상우는 자리에 앉기도 전에 친구들을 둘러보며 큰 소리로 말했다.\n“여기가 우리 아빠 가게야. 이 동네에서 김밥은 여기가 제일 맛있어.”\n⟦나는 김밥을 썰던 칼을 내려놓고 한참 동안 도마만 내려다보았다. 눈앞이 자꾸 뿌옇게 흐려졌다.⟧ 아이들이 돌아간 뒤 상우는 남은 김밥 꽁지를 집어 먹으며 다음에는 다른 반 아이들도 데려오겠다고 했다.",
+      "script": null,
+      "question": "위 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "상우는 한동안 일부러 다른 길로 돌아서 학교에 다녔다.",
+        "나는 아는 척하지 말라는 상우의 말을 듣고 화를 냈다.",
+        "상우의 친구들은 비가 그친 뒤에야 가게를 찾아왔다.",
+        "상우는 친구들에게 가게 주인이 아빠라는 것을 숨겼다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "stance",
+        "detail",
+        "negation"
+      ],
+      "explanation": {
+        "ko": "글에 「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」고 했으니 ①이 맞아요. '나'는 상우의 부탁에 「웃으며 알겠다고」 했으니 화를 내지 않았어요. 친구들은 비가 그친 뒤가 아니라 「비 오는 저녁」에 「우산을 접으며」 들어왔어요. 또 상우는 아빠 가게라는 것을 숨기지 않고 「여기가 우리 아빠 가게야」라고 말했어요.",
+        "en": "The text says 「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」 (after that, Sangwoo deliberately took the long way around to school), so ① is correct. The narrator ('I') did not get angry at Sangwoo's request; he answered 「웃으며 알겠다고」 (smiling, saying all right). Sangwoo's friends came in not after the rain stopped but on 「비 오는 저녁」 (a rainy evening), 「우산을 접으며」 (folding their umbrellas), and Sangwoo did not hide whose shop it was: he said 「여기가 우리 아빠 가게야」 (this is my dad's shop).",
+        "mn": "Бичвэрт 「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」 (түүнээс хойш Сану зориуд хол замаар тойрч сургуульдаа явдаг болсон) гэж бичсэн тул ① зөв. Санугийн гуйлтын хариуг 「웃으며 알겠다고」 (инээмсэглээд за гэж) гэж бичсэн тул өгүүлэгч уурлаагүй. Найзууд нь бороо зогссоны дараа ирээгүй. Тэдний ирсэн үеийг 「비 오는 저녁」 (бороотой орой) гэж бичсэн бөгөөд тэдний тухай 「우산을 접으며」 (шүхрээ эвхэнгээ) гэж бичсэн. Мөн Сану аавынхаа хоолны газар гэдгийг нуугаагүй бөгөөд 「여기가 우리 아빠 가게야」 (энэ бол манай аавын хоолны газар) гэж хэлсэн."
+      },
+      "choiceNotes": [
+        "「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」와 같은 내용이에요.",
+        "'나'는 상우의 부탁에 「웃으며 알겠다고」 했어요. 화를 내지 않았어요.",
+        "친구들은 「비 오는 저녁」에 「우산을 접으며」 들어왔어요.",
+        "상우는 「여기가 우리 아빠 가게야」라고 친구들에게 알려 주었어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "It says the same thing as 「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」 (after that, Sangwoo deliberately took the long way around to school).",
+          "The narrator did not get angry; he answered Sangwoo's request 「웃으며 알겠다고」 (smiling, saying all right).",
+          "The friends came in on 「비 오는 저녁」 (a rainy evening), 「우산을 접으며」 (folding their umbrellas).",
+          "Sangwoo told his friends 「여기가 우리 아빠 가게야」 (this is my dad’s shop)."
+        ],
+        "mn": [
+          "「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」 (түүнээс хойш Сану зориуд хол замаар тойрч сургуульдаа явдаг болсон) гэсэн өгүүлбэртэй ижил агуулгатай.",
+          "Санугийн гуйлтын хариуд 「웃으며 알겠다고」 (инээмсэглэн за гэж) хэмээн бичсэн тул өгүүлэгч уурлаагүй.",
+          "Найзуудынх нь ирсэн үеийг 「비 오는 저녁」 (бороотой орой) гэж бичсэн. Мөн тэдний тухай 「우산을 접으며」 (шүхрээ эвхэнгээ) гэж бичсэн.",
+          "Сану найзууддаа 「여기가 우리 아빠 가게야」 (энэ бол манай аавын хоолны газар) гэж хэлсэн."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답 셋이 각각 지문의 말로 분명히 지워집니다. 소설 지문의 수준과 자연스러움, 세 언어 해설 모두 양호해 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5fd45934b4b6803a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "지문과 보기는 잘 짜였으나, 영·몽 해설에서 인용문 속 고유명사 '상우'를 '내 아들'로 옮기고 서술자 '나'를 해설자 1인칭으로 쓴 부분을 고쳐야 한다. / 역번역 불일치: 정답과 오답 배제의 근거는 같으나, 인용문 안의 고유명사 '상우'를 '내 아들(my son / хүү маань)'로 잘못 옮겼고 작중 서술자를 해설자 1인칭으로 옮겨 주체 표현이 어긋났다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5fd45934b4b6803a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 ①뿐입니다. 오답 셋은 각각 지문의 「웃으며 알겠다고 했」, 「비 오는 저녁」·「우산을 접으며」, 「여기가 우리 아빠 가게야」로 분명히 지워집니다. 지문의 수준과 자연스러움, 능력과 난도에도 문제가 없습니다. 다만 B의 지적이 맞습니다. 영어·몽골어 해설이 인용문 「그 뒤로 상우는…」의 뜻을 붙이면서 고유명사 '상우'를 'my son / хүү маань'로 옮겼습니다. 이러면 학습자가 '상우'를 '내 아들'이라는 뜻으로 오해할 수 있습니다. 또 작중 서술자를 해설자 1인칭('I did not get angry', 'Би … уурлаагүй')으로 써서 누가 주체인지 헷갈립니다. 세 언어 해설을 고친 뒤 내보냅니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5fd45934b4b6803a",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답이 글의 말로 사실을 바꿔 그럴듯하며, 세 언어 해설도 바르다. 그대로 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "9e4fc1e6fa82d4b2",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 완성도와 해설 번역 모두 우수하나 지문의 「여름 방학」을 한 단어인 「여름방학」으로 붙여 써야 하므로(42번 세트 지문 포함) fix 판정함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "9e4fc1e6fa82d4b2",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it first and got ①, the same as the answer key. ① matches 「그 뒤로 상우는 일부러 먼 길로 돌아서 학교에 다녔다」. The other three each contradict a line in the passage: ② 「웃으며 알겠다고」, ③ 「비 오는 저녁」 and 「우산을 접으며」, ④ 「여기가 우리 아빠 가게야」. So the answer is unique, and the distractors, form, level and explanations in all three languages are sound. Reviewer B's point holds, though. 「여름방학」 is a single compound noun in the 표준국어대사전 and should be written without a space, so 「여름 방학」 in the passage is a spacing error. Learners see this text on screen, it is a reading passage, and the fix is cheap, so I accept the correction. Because this is a set passage, item 42 must be changed to match exactly.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "9e4fc1e6fa82d4b2",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z",
+          "basis": {
+            "claude": "33fc968cfb771bd2",
+            "argon": "29cd3b9f7eae23d2"
+          }
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①은 글에 근거가 분명하다. 오답 셋도 각각 글의 말로 지워진다. 해설 세 언어가 같은 근거를 말한다. 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 3,
+          "hash": "9e4fc1e6fa82d4b2",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "소설 지문의 완성도와 보기 구성, 3개 국어 해설이 모두 정확한 문항으로 통과(pass).",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 3,
+          "hash": "9e4fc1e6fa82d4b2",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r44",
+      "rev": 3,
+      "family": "tii-m01-r44",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 44,
+      "points": 2,
+      "officialType": "TII-R-44",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.context",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr44",
+        "order": 1
+      },
+      "kind": null,
+      "passage": "과학 연구는 흔히 성공한 결과로 기억된다. 학술지 역시 예상한 효과가 나타난 연구를 더 반기는 편이어서, 효과가 나타나지 않은 실험은 실험실 서랍 속에 묻히기 일쑤이다. 그러나 실패한 실험도 '이 방법으로는 안 된다'는 귀한 정보를 담고 있다. 이런 결과가 어디에도 남지 않으면 (    ). 누군가 이미 막다른 길임을 확인한 방법을 다른 연구자들이 모른 채 다시 시도하느라 시간과 돈을 쓰게 되는 것이다. 더 큰 문제는 성공한 결과만 모아 놓으면 어떤 방법의 효과가 실제보다 커 보인다는 점이다. 열 번 시도해 한 번 성공했더라도 그 한 번만 알려진다면 사람들은 그 방법이 늘 통한다고 믿게 된다. 그러므로 연구 기관과 학술지는 성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다.",
+      "script": null,
+      "question": "(    )에 들어갈 내용으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "실험에 드는 시간과 돈이 줄어든다",
+        "같은 실패가 여러 곳에서 되풀이된다",
+        "효과가 실제보다 작아 보이게 된다",
+        "성공한 연구까지 의심을 받게 된다"
+      ],
+      "answer": 1,
+      "traps": [
+        "negation",
+        null,
+        "negation",
+        "reason"
+      ],
+      "explanation": {
+        "ko": "빈칸 뒤 문장이 「누군가 이미 막다른 길임을 확인한 방법을 다른 연구자들이 모른 채 다시 시도하느라」 시간과 돈을 쓴다고 빈칸을 풀어 말해요. 그래서 「같은 실패가 여러 곳에서 되풀이된다」가 맞아요. 「실험에 드는 시간과 돈이 줄어든다」는 시간과 돈을 더 쓰게 된다는 뒤 문장과 반대예요.",
+        "en": "The sentence after the blank explains it: other researchers spend time and money because they 「누군가 이미 막다른 길임을 확인한 방법을 … 모른 채 다시 시도하느라」 (try again, without knowing, a method someone has already found to be a dead end). So 「같은 실패가 여러 곳에서 되풀이된다」 (the same failure is repeated in many places) is correct. 「실험에 드는 시간과 돈이 줄어든다」 (less time and money are spent on experiments) is the opposite of what that sentence says.",
+        "mn": "Хоосон зайн дараагийн өгүүлбэр хоосон зайн агуулгыг дэлгэрүүлж тайлбарласан. Тэнд 「누군가 이미 막다른 길임을 확인한 방법을 다른 연구자들이 모른 채 다시 시도하느라」 (хэн нэгний нэгэнт мухардмал зам гэдгийг нь баталсан аргыг бусад судлаачид мэдэлгүйгээр дахин туршиж үзэх гэж) гэж бичээд, ингэж цаг, мөнгө зарцуулдаг гэсэн. Тиймээс 「같은 실패가 여러 곳에서 되풀이된다」 (ижил бүтэлгүйтэл олон газарт давтагдана) гэсэн хариулт зөв. 「실험에 드는 시간과 돈이 줄어든다」 (туршилтад зарцуулах цаг, мөнгө багасна) гэсэн хариулт нь цаг, мөнгө илүү зарцуулна гэсэн дараагийн өгүүлбэрийн агуулгатай зөрчилдөж байна."
+      },
+      "choiceNotes": [
+        "빈칸 뒤에서 다른 연구자들이 「시간과 돈을 쓰게 되는 것이다」라고 했으니 반대예요.",
+        "빈칸 뒤 문장이 이미 실패한 방법을 「모른 채 다시 시도하느라」라고 풀어 말하므로 맞아요.",
+        "뒤에서 성공한 결과만 모으면 효과가 「실제보다 커 보인다」고 했으니 반대예요.",
+        "빈칸 뒤 문장은 의심을 받는 일이 아니라 같은 방법을 다시 시도하는 일을 말하고 있어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "After the blank, the text says other researchers end up 「시간과 돈을 쓰게 되는 것이다」 (spending time and money), so this is the opposite.",
+          "The sentence after the blank spells it out: people 「모른 채 다시 시도하느라」 (try again without knowing) a method that has already failed, so this is right.",
+          "Later the text says that collecting only successful results makes an effect look 「실제보다 커 보인다」 (bigger than it really is), so this is the opposite.",
+          "The sentence after the blank is about trying the same method again, not about research being doubted."
+        ],
+        "mn": [
+          "Хоосон зайн дараа бусад судлаачдын тухай 「시간과 돈을 쓰게 되는 것이다」 (цаг, мөнгө зарцуулахад хүрдэг) гэж бичсэн тул эсрэг утгатай.",
+          "Хоосон зайн дараагийн өгүүлбэрт нэгэнт бүтэлгүйтсэн арга гэдгийг нь 「모른 채 다시 시도하느라」 (мэдэлгүйгээр дахин турших гээд) гэж дэлгэрүүлэн тайлбарласан тул зөв.",
+          "Цааш нь зөвхөн амжилттай үр дүнг цуглуулбал үр нөлөө ямар харагддаг тухай 「실제보다 커 보인다」 (бодит байдлаасаа их харагддаг) гэж бичсэн тул эсрэг утгатай.",
+          "Хоосон зайн дараагийн өгүүлбэрт сэжиглэгдэх тухай биш, харин ижил аргаар дахин оролдох тухай өгүүлж байна."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ② 하나만 맞고, 오답이 글의 말을 뒤집어 그럴듯하며, 6급 논설문 빈칸 꼴과 세 언어 해설이 모두 바르다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bc50b39643fd1675",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "학술 연구의 실패 공유 필요성을 명쾌한 논리로 풀어낸 빈칸 추론 문항으로, 보기 설계와 세 언어 해설 모두 정확하다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "bc50b39643fd1675",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빈칸 뒤 문장이 정답 1번의 근거를 분명히 주고, 오답 셋도 글의 말로 어긋나게 짜인 좋은 논설 빈칸 문항이다. 몽골어 해설의 낱말 하나(мухардмал→мухар)만 다듬으면 더 자연스럽다. 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "ade50d79baa802f6",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지문 논리, 빈칸 추론의 명확성, 오답 구성, 세 언어 해설까지 모든 기준을 충족하여 pass 판정함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "ade50d79baa802f6",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r45",
+      "rev": 3,
+      "family": "tii-m01-r45",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 45,
+      "points": 2,
+      "officialType": "TII-R-45",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.main",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr44",
+        "order": 2
+      },
+      "kind": null,
+      "passage": "과학 연구는 흔히 성공한 결과로 기억된다. 학술지 역시 예상한 효과가 나타난 연구를 더 반기는 편이어서, 효과가 나타나지 않은 실험은 실험실 서랍 속에 묻히기 일쑤이다. 그러나 실패한 실험도 '이 방법으로는 안 된다'는 귀한 정보를 담고 있다. 이런 결과가 어디에도 남지 않으면 (    ). 누군가 이미 막다른 길임을 확인한 방법을 다른 연구자들이 모른 채 다시 시도하느라 시간과 돈을 쓰게 되는 것이다. 더 큰 문제는 성공한 결과만 모아 놓으면 어떤 방법의 효과가 실제보다 커 보인다는 점이다. 열 번 시도해 한 번 성공했더라도 그 한 번만 알려진다면 사람들은 그 방법이 늘 통한다고 믿게 된다. 그러므로 연구 기관과 학술지는 성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다.",
+      "script": null,
+      "question": "위 글의 주제로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "학술지는 효과가 확인된 연구를 먼저 실어야 한다.",
+        "성공한 결과만 모으면 효과가 실제보다 커 보인다.",
+        "실패한 실험은 성공한 실험보다 더 귀한 정보를 준다.",
+        "성공하지 못한 실험의 결과도 기록하고 공개해야 한다."
+      ],
+      "answer": 3,
+      "traps": [
+        "main",
+        "main",
+        "scope",
+        null
+      ],
+      "explanation": {
+        "ko": "글쓴이는 실패한 실험도 「귀한 정보를 담고 있다」고 한 뒤, 마지막 문장에서 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」고 주장해요. 그래서 ④가 주제예요. ②는 실패한 결과를 남기지 않을 때 생기는 문제 가운데 하나로 든 내용이라 글 전체의 주제가 아니에요.",
+        "en": "The writer says failed experiments also 「귀한 정보를 담고 있다」 (contain valuable information) and argues in the last sentence that 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」 (a way must be made to record and publish unsuccessful experiments too). So ④ is the topic. ② is only one of the problems that arise when failed results are not kept, not the topic of the whole text.",
+        "mn": "Зохиогч бүтэлгүйтсэн туршилтын тухай ч 「귀한 정보를 담고 있다」 (үнэ цэнэтэй мэдээлэл агуулдаг) гэж бичсэн. Сүүлийн өгүүлбэрт 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」 (амжилтад хүрээгүй туршилтыг ч бүртгэж, нийтэд мэдээлэх боломжийг бүрдүүлэх ёстой) гэж шаардсан тул ④ бол гол сэдэв юм. ② бол бүтэлгүйтсэн туршилтын үр дүнг бүртгэж үлдээхгүй бол гарах асуудлын нэг болгож дурдсан агуулга тул бичвэрийн ерөнхий сэдэв биш."
+      },
+      "choiceNotes": [
+        "학술지가 효과가 나타난 연구를 더 반기는 것은 글쓴이가 문제로 보는 모습이라 반대예요.",
+        "실패한 결과를 남기지 않을 때 생기는 문제 가운데 하나로 든 내용일 뿐 글 전체의 주제가 아니에요.",
+        "실패한 실험「도」 귀한 정보를 담고 있다고 했을 뿐 성공한 실험보다 더 귀하다고 하지는 않았어요.",
+        "마지막 문장의 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」와 같아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The writer sees it as a problem that journals prefer studies where the expected effect appeared, so this is the opposite.",
+          "This is just one of the problems that arise when failed results are not kept, not the topic of the whole text.",
+          "The text only says failed experiments 「도」 (also) contain valuable information; it does not say they are more valuable than successful ones.",
+          "It is the same as the last sentence, 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」 (a way must be made to record and publish unsuccessful experiments too)."
+        ],
+        "mn": [
+          "Эрдэм шинжилгээний сэтгүүлүүд үр нөлөө нь илэрсэн судалгааг илүүд үздэг явдлыг зохиогч асуудал гэж үзэж байгаа тул эсрэг утгатай.",
+          "Энэ бол амжилтгүй үр дүнг үлдээхгүй бол гарах асуудлын нэг болгож дурдсан агуулга төдий бөгөөд бичвэрийн ерөнхий сэдэв биш.",
+          "Бичвэрт 「도」 (бас) гэсэн нөхцөл хэрэглэж, бүтэлгүйтсэн туршилт бас үнэ цэнэтэй мэдээлэл агуулдаг гэж хэлсэн болохоос амжилттай туршилтаас илүү үнэ цэнэтэй гэж хэлээгүй.",
+          "Сүүлийн өгүүлбэр болох 「성공하지 못한 실험도 기록하고 공개할 수 있는 길을 마련해야 한다」 (амжилтад хүрээгүй туршилтыг ч бүртгэж, нийтэд мэдээлэх боломжийг бүрдүүлэх ёстой) гэсэнтэй ижил."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고, 오답 셋(태도 반대·부분·정도 넘침)이 고르게 그럴듯해요. 세 언어 해설도 정확해서 그대로 써도 돼요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "30dc800f5f900111",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "실패한 실험 결과의 기록·공개 필요성을 다룬 45번 주제 파악 문항으로, 논지 전개와 오답 설계·다국어 해설이 모두 완성도 높아 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "30dc800f5f900111",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고, 오답 셋이 각각 반대·곁가지·범위 과장으로 잘 갈린다. 지문·해설·난도 모두 적절해 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "f8581456100977d1",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세트 지문 정합성, 오답 변별 설계, 세 언어 해설의 정확성이 모두 기준에 부합하여 pass 판정함.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "f8581456100977d1",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r46",
+      "rev": 3,
+      "family": "tii-m01-r46",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 46,
+      "points": 2,
+      "officialType": "TII-R-46",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr46",
+        "order": 1
+      },
+      "kind": null,
+      "passage": "요즘 많은 운동 경기에서는 판정이 애매할 때 경기 장면을 다시 돌려 보는 비디오 판독을 쓴다. 사람의 눈으로는 놓치기 쉬운 순간까지 확인할 수 있게 되면서 억울한 판정이 줄었다는 평가가 많다. 하지만 판독이 잦아지면서 경기가 자주 끊기고, 관중은 점수가 난 순간에도 판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다. 더구나 화면을 아무리 느리게 돌려 보아도 판단이 갈리는 장면은 남기 마련이다. 결국 마지막 판단은 사람이 내릴 수밖에 없는데, 기계가 정답을 알려 줄 것이라는 기대 때문에 판정에 대한 불만은 오히려 커지기도 한다. 판독이 경기의 흐름과 재미까지 해치지 않도록 판독할 수 있는 장면과 횟수를 미리 분명하게 정해 둘 필요가 있다.",
+      "script": null,
+      "question": "위 글에 나타난 필자의 태도로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "비디오 판독이 지나치게 자주 쓰이는 것을 우려하고 있다.",
+        "비디오 판독을 더 많은 경기로 넓혀야 한다고 주장하고 있다.",
+        "심판의 판정을 기계에 맡기게 된 것을 반기고 있다.",
+        "비디오 판독을 아예 없애야 한다고 요구하고 있다."
+      ],
+      "answer": 0,
+      "traps": [
+        null,
+        "stance",
+        "stance",
+        "stance"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 「억울한 판정이 줄었다」는 좋은 점을 인정하면서도 「판독이 잦아지면서 경기가 자주 끊기고」 관중이 마음껏 기뻐하지 못하게 된 것을 걱정해요. 그리고 판독할 수 있는 「장면과 횟수를 미리 분명하게 정해 둘 필요가 있다」고 했으니 ①이 맞아요. 판독을 없애자는 것이 아니라 횟수를 정하자는 것이라 ④는 지나쳐요.",
+        "en": "The writer admits the benefit that 「억울한 판정이 줄었다」 (unfair calls have decreased) but worries that 「판독이 잦아지면서 경기가 자주 끊기고」 (as reviews become frequent, games keep getting interrupted) and fans cannot celebrate freely. The writer then says we need to 「장면과 횟수를 미리 분명하게 정해 둘」 (clearly set in advance which plays can be reviewed and how many times), so ① is correct. The writer wants limits, not an end to video review, so ④ goes too far.",
+        "mn": "Зохиогч 「억울한 판정이 줄었다」 (шударга бус шийдвэр багассан) гэсэн сайн талыг хүлээн зөвшөөрсөн. Гэвч 「판독이 잦아지면서 경기가 자주 끊기고」 (бичлэгээр шалгах нь олшрохын хэрээр тоглолт байн байн тасалдаж) гэж бичээд, үзэгчид чөлөөтэй баярлаж чадахгүй болсонд санаа зовж байна. Мөн шалгаж болох агшин, тооны тухай 「장면과 횟수를 미리 분명하게 정해 둘 필요가 있다」 (агшин болон тоог урьдчилан тодорхой тогтоож өгөх хэрэгтэй) гэж бичсэн тул ① зөв. Зохиогч бичлэгээр шалгахаа больё гэж биш, харин тоог нь тогтооё гэж байгаа тул ④ бол хэтэрсэн дүгнэлт юм."
+      },
+      "choiceNotes": [
+        "판독이 「잦아지면서」 생긴 문제를 짚고 장면과 횟수를 정하자고 했으니 맞아요.",
+        "판독을 늘리자는 것이 아니라 「장면과 횟수를 미리 분명하게 정해 둘」 필요가 있다고 했어요.",
+        "「마지막 판단은 사람이 내릴 수밖에 없는데」라며 기계에 거는 기대를 문제로 보고 있어요.",
+        "좋은 점도 인정하며 횟수를 정하자고 했을 뿐 판독을 없애자고 하지는 않았어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The writer points out the problems that came as reviews 「잦아지면서」 (became more frequent) and suggests deciding which plays and how many times, so this is right.",
+          "The writer does not want more reviews; the writer says we need to 「장면과 횟수를 미리 분명하게 정해 둘」 (clearly set in advance which plays can be reviewed and how many times).",
+          "Saying 「마지막 판단은 사람이 내릴 수밖에 없는데」 (the final call has to be made by a person), the writer sees the hopes placed on machines as a problem.",
+          "The writer also admits the good points and only suggests setting how many times reviews can be used, not getting rid of them."
+        ],
+        "mn": [
+          "Зохиогч 「잦아지면서」 (олшрохын хэрээр) гэж бичээд бичлэгээр шалгах нь олширсноос гарсан асуудлыг дурдсан. Мөн шалгах агшин, тоог тогтооё гэсэн тул зөв.",
+          "Зохиогч бичлэгээр шалгах тоог нэмье гэж хэлээгүй. Харин 「장면과 횟수를 미리 분명하게 정해 둘」 (агшин болон тоог урьдчилан тодорхой тогтоож өгөх) хэрэгтэй гэж бичсэн.",
+          "Зохиогч 「마지막 판단은 사람이 내릴 수밖에 없는데」 (эцсийн шийдвэрийг хүн гаргахаас өөр аргагүй байтал) гэж хэлээд машинд найдаж буйг асуудал гэж үзэж байна.",
+          "Зохиогч сайн талыг нь ч хүлээн зөвшөөрөөд шалгах тоог тогтооё гэсэн болохоос бичлэгээр шалгахаа больё гэж хэлээгүй."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "비디오 판독의 장단점을 다룬 논설문에서 필자의 태도(잦은 판독에 대한 우려와 제한 제안)를 묻는 문항이에요. 정답이 하나뿐이고, 오답은 태도의 방향과 정도를 바꾸어 그럴듯하며, 세 언어 해설도 정확해요. 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "06670d71bf11f2cf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "비디오 판독 남용에 대한 필자의 우려를 묻는 46번 태도 파악 문항으로, 정답 유일성과 오답 대비·번역 해설이 모두 정확해 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "06670d71bf11f2cf",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 유일하다. 오답 셋은 모두 필자의 태도 방향을 바꾼 것이고 해설도 정확하다. 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "a52ae2da66d8ba1e",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "비디오 판독의 순기능과 남용 부작용을 균형 있게 제시한 뒤 제한 기준 마련을 주장하는 논설문으로, 정답 유일성·오답 구성·세 언어 해설 모두 정확하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "a52ae2da66d8ba1e",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r47",
+      "rev": 4,
+      "family": "tii-m01-r47",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 47,
+      "points": 2,
+      "officialType": "TII-R-47",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr46",
+        "order": 2
+      },
+      "kind": null,
+      "passage": "요즘 많은 운동 경기에서는 판정이 애매할 때 경기 장면을 다시 돌려 보는 비디오 판독을 쓴다. 사람의 눈으로는 놓치기 쉬운 순간까지 확인할 수 있게 되면서 억울한 판정이 줄었다는 평가가 많다. 하지만 판독이 잦아지면서 경기가 자주 끊기고, 관중은 점수가 난 순간에도 판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다. 더구나 화면을 아무리 느리게 돌려 보아도 판단이 갈리는 장면은 남기 마련이다. 결국 마지막 판단은 사람이 내릴 수밖에 없는데, 기계가 정답을 알려 줄 것이라는 기대 때문에 판정에 대한 불만은 오히려 커지기도 한다. 판독이 경기의 흐름과 재미까지 해치지 않도록 판독할 수 있는 장면과 횟수를 미리 분명하게 정해 둘 필요가 있다.",
+      "script": null,
+      "question": "위 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "비디오 판독을 쓰면서 억울한 판정을 받는 일이 더 잦아졌다.",
+        "화면을 느리게 돌려 보면 판정을 두고 의견이 엇갈릴 일이 없어진다.",
+        "판독 결과를 기다리느라 관중이 득점의 기쁨을 바로 누리기 어려워졌다.",
+        "비디오 판독 덕분에 최종 판정을 사람이 내릴 필요가 없어졌다."
+      ],
+      "answer": 2,
+      "traps": [
+        "negation",
+        "negation",
+        null,
+        "detail"
+      ],
+      "explanation": {
+        "ko": "글에 관중은 점수가 난 순간에도 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」고 했으니 ③이 맞아요. 억울한 판정은 늘어난 것이 아니라 「줄었다는 평가가 많다」고 했고, 느리게 돌려 보아도 「판단이 갈리는 장면은 남기 마련이다」라고 했어요. 또 「마지막 판단은 사람이 내릴 수밖에 없는데」라고 했으니 ④도 틀려요.",
+        "en": "The text says that even when a point is scored, fans 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」 (can no longer fully celebrate until the review result comes out), so ③ is correct. Unfair calls did not increase; 「줄었다는 평가가 많다」 (many say they have decreased). Even in slow motion, 「판단이 갈리는 장면은 남기 마련이다」 (some plays will always split opinion), and since 「마지막 판단은 사람이 내릴 수밖에 없는데」 (the final call has to be made by a person), ④ is also wrong.",
+        "mn": "Бичвэрт оноо авсан мөчид ч үзэгчид 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」 (бичлэг шалгасны дүн гартал чөлөөтэй баярлаж чадахгүй болсон) гэж бичсэн тул ③ зөв. Шударга бус шийдвэр нэмэгдээгүй бөгөөд 「줄었다는 평가가 많다」 (багассан гэсэн үнэлгээ олон байна) гэж бичсэн. Удаашруулж үзсэн ч 「판단이 갈리는 장면은 남기 마련이다」 (санал зөрөх агшин үлддэг нь зайлшгүй) гэж бичсэн. Мөн 「마지막 판단은 사람이 내릴 수밖에 없는데」 (эцсийн шийдвэрийг хүн гаргахаас өөр аргагүй байтал) гэж бичсэн тул ④ ч буруу."
+      },
+      "choiceNotes": [
+        "억울한 판정이 「줄었다는 평가가 많다」고 했어요.",
+        "아무리 느리게 돌려 보아도 「판단이 갈리는 장면은 남기 마련이다」라고 했어요.",
+        "관중이 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」와 같은 내용이에요.",
+        "「마지막 판단은 사람이 내릴 수밖에 없는데」라고 했어요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The text says 「줄었다는 평가가 많다」 (many say they have decreased) about unfair calls.",
+          "The text says that however slowly you replay it, 「판단이 갈리는 장면은 남기 마련이다」 (some plays will always split opinion).",
+          "It matches 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」 (fans can no longer fully celebrate until the review result comes out).",
+          "The text says 「마지막 판단은 사람이 내릴 수밖에 없는데」 (the final call has to be made by a person)."
+        ],
+        "mn": [
+          "Шударга бус шийдвэрийн тухай 「줄었다는 평가가 많다」 (багассан гэсэн үнэлгээ олон байна) гэж бичсэн.",
+          "Хэчнээн удаашруулж үзсэн ч 「판단이 갈리는 장면은 남기 마련이다」 (санал зөрөх агшин үлдэх нь зайлшгүй) гэж бичсэн.",
+          "Үзэгчдийн тухай бичсэн 「판독 결과가 나올 때까지 마음껏 기뻐하지 못하게 되었다」 (бичлэг шалгасны дүн гартал чөлөөтэй баярлаж чадахгүй болсон) гэсэн хэсэгтэй ижил агуулгатай.",
+          "Бичвэрт 「마지막 판단은 사람이 내릴 수밖에 없는데」 (эцсийн шийдвэрийг хүн гаргахаас өөр аргагүй байтал) гэж бичсэн."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Only one answer is correct and the wrong choices flip facts from the passage in a plausible way. The explanation is accurate in all three languages. The answer copies the passage almost directly, so it is a little easy, but it can be used as is.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5b6afd69c3583999",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "47번 세부 내용 일치 문항으로, 정답 보기의 재진술이 적어 6급치고 평이하나 정답 유일성과 해설·번역의 정확성이 완벽해 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "5b6afd69c3583999",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 ③ 하나로 분명하고 해설도 바릅니다. 다만 정답이 원문을 글자 그대로 옮겼고, 오답도 원문 한 곳만 뒤집은 꼴입니다. 그래서 글자만 맞춰 봐도 풀려 6급 47번으로는 너무 쉽습니다. 보기 넷을 풀어 쓴 말로 바꾸면 쓸 수 있습니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "cfd7ccb0d4e16fa4",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세트 지문의 세부 사실 일치를 묻는 문항으로, 보기 재진술이 적어 6급 문항으로는 다소 평이하나 정답 유일성과 오답 근거, 세 언어 해설이 모두 정확하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "cfd7ccb0d4e16fa4",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it myself and got ③, so the answer is unique and correct. ① is overturned by 「줄었다는 평가가 많다」, ② by 「판단이 갈리는 장면은 남기 마련이다」, and ④ by 「마지막 판단은 사람이 내릴 수밖에 없는데」. The Korean, English and Mongolian explanations all point to the same evidence. Both reviewers agree the item is too easy, though. Answer ③ copies the passage word for word, and each wrong choice just reverses one phrase of the passage. Matching wording alone solves it, which does not fit difficulty 3 (levels 5–6, a slot where choices are paraphrased in the real exam). So difficulty_fit and level_fit are not ok, and I accept A's fix verdict. A's proposed new ①, however, says 「판정이 억울하다는 목소리가 더 많아졌다」. The passage says 「판정에 대한 불만은 오히려 커지기도 한다」, so that wording could be argued to be correct, creating a second answer. ① must be rewritten a different way.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 2,
+          "hash": "cfd7ccb0d4e16fa4",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z",
+          "basis": {
+            "claude": "db9bada0c9882760",
+            "argon": "6014a48b170611d4"
+          }
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하고, 오답 셋은 글의 말로 사실을 뒤집어 그럴듯해요. 해설 세 언어도 같은 근거를 바르게 짚어서 그대로 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 3,
+          "hash": "3d54b10b6763d5dd",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체는 우수하나 몽골어 해설(explanation.mn)에서 '판독 결과'를 '시험 결과(шалгалтын дүн)'로 잘못 옮기고 '점수가 난 순간에도' 근거를 누락하여 수정 필요(fix). / 역번역 불일치: mn 첫 문장에서 '판독 결과'가 'шалгалтын дүн'(시험/검사 결과)으로 잘못 옮겨졌고, ko·en에 모두 있는 '점수가 난 순간에도'가 누락됨.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:29:14.980Z",
+          "rev": 3,
+          "hash": "3d54b10b6763d5dd",
+          "packet": "topik-mock-m01-r5",
+          "packetAt": "2026-12-04T12:57:19.023Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일해요. 오답 셋은 글의 말로 사실을 뒤집어 그럴듯하고, 세 언어 해설도 정확해요. 그대로 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:38:00.356Z",
+          "rev": 4,
+          "hash": "82e784fd0793b869",
+          "packet": "topik-mock-m01-r7",
+          "packetAt": "2026-12-04T13:31:12.290Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "논설문 내용 일치 문항으로서 정답 유일성, 오답 설계, 세 언어 해설 모두 흠잡을 데 없어 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T13:38:00.356Z",
+          "rev": 4,
+          "hash": "82e784fd0793b869",
+          "packet": "topik-mock-m01-r7",
+          "packetAt": "2026-12-04T13:31:12.290Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r48",
+      "rev": 3,
+      "family": "tii-m01-r48",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 48,
+      "points": 2,
+      "officialType": "TII-R-48",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr48",
+        "order": 1
+      },
+      "kind": null,
+      "passage": "오래된 건물이나 유물이 낡고 부서지면 우리는 흔히 처음 만들어졌을 때의 모습으로 되돌려 놓는 것을 복원이라고 생각한다. 그래서 칠이 벗겨진 기둥을 새로 칠하고 금이 간 벽돌을 새것으로 바꾸어 번듯하게 만들어 놓는다. 그러나 이렇게 새것처럼 만든 유물이 정말 옛 모습을 되살린 것인지는 따져 볼 필요가 있다. 처음의 모습을 정확히 알려 주는 기록이 남아 있는 경우는 드물어서, 사라진 부분은 결국 복원하는 사람의 짐작으로 채워질 수밖에 없기 때문이다. ⟦짐작으로 채운 부분이 감쪽같이 옛것처럼 보일수록 보는 사람은 어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다.⟧\n유물에 남은 금과 얼룩, 누군가 고쳐 쓴 자국도 그 자체로 소중한 기록이다. 그 흔적들은 이 물건이 어떤 시대를 지나며 누구의 손에서 어떻게 쓰였는지를 보여 준다. 따라서 복원은 (    ) 방향으로 이루어져야 한다. 최근 새로 덧댄 부분을 가까이에서 보면 옛 부분과 구별할 수 있도록 일부러 조금 다른 색이나 재료를 쓰는 방식이 늘고 있는 것도 이런 까닭에서이다. 무너지지 않게 지키는 일과 지나온 시간을 지우는 일은 다르다. 이제 복원의 목표를 '새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다.",
+      "script": null,
+      "question": "필자가 이 글을 쓴 목적으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "최근 늘고 있는 새로운 복원 방식을 소개하려고",
+        "지나온 흔적을 지우지 않는 복원이 필요함을 주장하려고",
+        "사라진 부분을 짐작으로 채우는 복원을 칭찬하려고",
+        "유물을 처음 모습대로 되돌리는 일의 가치를 알리려고"
+      ],
+      "answer": 1,
+      "traps": [
+        "main",
+        null,
+        "stance",
+        "stance"
+      ],
+      "explanation": {
+        "ko": "글쓴이는 새것처럼 만든 유물이 「정말 옛 모습을 되살린 것인지는 따져 볼 필요가 있다」고 하고, 마지막에 복원의 목표를 「'새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다」고 주장해요. 그래서 ②가 이 글을 쓴 목적이에요. ①의 새로운 복원 방식은 주장을 뒷받침하려고 든 예일 뿐이에요.",
+        "en": "The writer says we need to question 「정말 옛 모습을 되살린 것인지」 (whether a thing made to look new really brings back its old form), and ends by arguing that the goal of restoration should be 「'새것처럼'이 아니라 '있는 그대로 정직하게'」 (not 'like new' but 'honestly, as it is'). So ② is the purpose of the text. The new method in ① is only an example used to support this argument.",
+        "mn": "Зохиогч шинэ юм шиг болгосон дурсгалын тухай 「정말 옛 모습을 되살린 것인지는 따져 볼 필요가 있다」 (хуучин төрхийг үнэхээр сэргээсэн эсэхийг нягталж үзэх хэрэгтэй) гэж бичсэн. Төгсгөлд нь сэргээн засварлалтын зорилгыг 「'새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다」 (шинэ юм шиг биш, байгаагаар нь үнэн зөвөөр гэдэгт чиглүүлэх ёстой) гэж онцолсон тул ② бол энэ бичвэрийг бичсэн зорилго юм. ① хариултад дурдсан сэргээн засварлах шинэ арга бол гол санаагаа батлахын тулд дурдсан жишээ төдий юм."
+      },
+      "choiceNotes": [
+        "다른 색이나 재료를 쓰는 방식은 주장을 뒷받침하려고 든 예일 뿐 글을 쓴 목적이 아니에요.",
+        "「'새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다」는 마지막 문장과 같은 목적이에요.",
+        "짐작으로 채운 부분 때문에 옛것과 새것을 「알 길이 없어진다」고 걱정하고 있으니 칭찬이 아니에요.",
+        "처음 모습으로 되돌리는 복원이 옛 모습을 되살린 것인지 「따져 볼 필요가 있다」고 했으니 반대예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Using a different color or material is just an example given to support the argument, not the purpose of the text.",
+          "It has the same purpose as the last sentence, which says the goal 「'새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다」 (should be to keep it honestly as it is, not to make it like new).",
+          "The writer worries that because of the guessed parts, people 「알 길이 없어진다」 (have no way of knowing) what is old and what is new, so this is not praise.",
+          "The writer says 「따져 볼 필요가 있다」 (we need to question) whether restoring the original look really brings back the old form, so this is the opposite."
+        ],
+        "mn": [
+          "Өөр өнгө, материал хэрэглэх арга бол гол санаагаа батлах гэж дурдсан жишээ төдий болохоос бичвэрийн зорилго биш.",
+          "Сүүлийн өгүүлбэрт зорилгыг 「'새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다」 (шинэ юм шиг биш, байгаагаар нь үнэн зөвөөр харуулахад чиглүүлэх ёстой) гэж бичсэн бөгөөд энэ хариулт дээрх үгтэй ижил зорилгыг хэлж байна.",
+          "Таамгаар нөхсөн хэсгээс болж хуучин, шинийг 「알 길이 없어진다」 (мэдэх аргагүй болно) гэж санаа зовж байгаа тул магтсан хэрэг биш.",
+          "Анхны төрхөд нь буцаан оруулах сэргээн засварлалт нь хуучин төрхийг үнэхээр сэргээсэн эсэхийг 「따져 볼 필요가 있다」 (нягталж үзэх хэрэгтэй) гэж хэлсэн тул эсрэг утгатай."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 마지막 주장 문장과 일치하고 오답 셋이 각각 분명히 지워져요. 고급 논설문 목적 문항으로 꼴·수준·해설 모두 적절해 통과예요.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "098337058bb8d0f5",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유물 복원의 방향을 논한 48번 집필 목적 문항으로, 세트 형식·논증 밀도·오답 매력도·다국어 해설이 모두 훌륭해 통과.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "098337058bb8d0f5",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique. The distractors are plausible and built by swapping a supporting example for the purpose or reversing the stance. The format, level and explanations in all three languages are appropriate. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "db26bf0f1024fc0e",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유물 복원의 통념을 비판하고 시간의 흔적을 살리는 정직한 복원을 주장하는 48~50번 세트 첫 문항으로, 지문 완성도·함정 설계·표식 규격·세 언어 해설 모두 우수하여 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "db26bf0f1024fc0e",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r49",
+      "rev": 3,
+      "family": "tii-m01-r49",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 49,
+      "points": 2,
+      "officialType": "TII-R-49",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.context",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr48",
+        "order": 2
+      },
+      "kind": null,
+      "passage": "오래된 건물이나 유물이 낡고 부서지면 우리는 흔히 처음 만들어졌을 때의 모습으로 되돌려 놓는 것을 복원이라고 생각한다. 그래서 칠이 벗겨진 기둥을 새로 칠하고 금이 간 벽돌을 새것으로 바꾸어 번듯하게 만들어 놓는다. 그러나 이렇게 새것처럼 만든 유물이 정말 옛 모습을 되살린 것인지는 따져 볼 필요가 있다. 처음의 모습을 정확히 알려 주는 기록이 남아 있는 경우는 드물어서, 사라진 부분은 결국 복원하는 사람의 짐작으로 채워질 수밖에 없기 때문이다. ⟦짐작으로 채운 부분이 감쪽같이 옛것처럼 보일수록 보는 사람은 어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다.⟧\n유물에 남은 금과 얼룩, 누군가 고쳐 쓴 자국도 그 자체로 소중한 기록이다. 그 흔적들은 이 물건이 어떤 시대를 지나며 누구의 손에서 어떻게 쓰였는지를 보여 준다. 따라서 복원은 (    ) 방향으로 이루어져야 한다. 최근 새로 덧댄 부분을 가까이에서 보면 옛 부분과 구별할 수 있도록 일부러 조금 다른 색이나 재료를 쓰는 방식이 늘고 있는 것도 이런 까닭에서이다. 무너지지 않게 지키는 일과 지나온 시간을 지우는 일은 다르다. 이제 복원의 목표를 '새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다.",
+      "script": null,
+      "question": "(    )에 들어갈 내용으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "처음 만들어졌을 때의 모습을 되찾는",
+        "옛것과 새것이 하나로 보이게 하는",
+        "사라진 부분을 짐작으로 꼼꼼히 채우는",
+        "지나온 시간의 흔적을 지우지 않는"
+      ],
+      "answer": 3,
+      "traps": [
+        "negation",
+        "negation",
+        "main",
+        null
+      ],
+      "explanation": {
+        "ko": "빈칸 앞에서 금과 얼룩, 고쳐 쓴 자국도 「그 자체로 소중한 기록」이라고 했고, 빈칸 뒤에서는 새로 덧댄 부분을 옛 부분과 「구별할 수 있도록」 하는 방식을 예로 들어요. 그래서 「지나온 시간의 흔적을 지우지 않는」 방향이 맞아요. 「처음 만들어졌을 때의 모습을 되찾는」 것은 글쓴이가 따져 보자고 한 흔한 생각이라 반대예요.",
+        "en": "Before the blank, the writer says cracks, stains and marks of repair are 「그 자체로 소중한 기록」 (valuable records in themselves), and after it gives the example of making new parts 「구별할 수 있도록」 (so they can be told apart) from the old ones. So 「지나온 시간의 흔적을 지우지 않는」 (not erasing the traces of the time it has lived through) is correct. 「처음 만들어졌을 때의 모습을 되찾는」 (getting back the form it had when first made) is the common idea the writer questions, so it is the opposite.",
+        "mn": "Хоосон зайн өмнө ан цав, толбо, засаж хэрэглэсэн ул мөрийг ч 「그 자체로 소중한 기록」 (тэр чигээрээ үнэ цэнэтэй баримт) гэж нэрлэсэн. Хоосон зайн дараа шинээр нөхсөн хэсгийг хуучин хэсгээс ялгаж болохоор хийдэг аргыг жишээ болгосон бөгөөд үүнийг 「구별할 수 있도록」 (ялгаж болохоор) гэж бичсэн. Тиймээс 「지나온 시간의 흔적을 지우지 않는」 (өнгөрсөн цаг хугацааны ул мөрийг арилгахгүй) гэсэн чиглэл зөв. 「처음 만들어졌을 때의 모습을 되찾는」 (анх бүтээгдсэн үеийн төрхийг сэргээх) гэдэг нь зохиогчийн нягталж үзье гэсэн түгээмэл ойлголт тул эсрэг утгатай."
+      },
+      "choiceNotes": [
+        "처음 모습으로 되돌리는 복원은 글쓴이가 「따져 볼 필요가 있다」고 한 생각이라 반대예요.",
+        "빈칸 뒤에서 새로 덧댄 부분을 옛 부분과 「구별할 수 있도록」 한다고 했으니 반대예요.",
+        "짐작으로 채운 부분 때문에 옛것과 새것을 「알 길이 없어진다」고 했으니 글쓴이가 바라는 방향이 아니에요.",
+        "금과 얼룩, 고쳐 쓴 자국도 「그 자체로 소중한 기록」이라는 앞 내용과 이어지므로 맞아요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "Restoring the original look is the idea the writer says 「따져 볼 필요가 있다」 (we need to question), so this is the opposite.",
+          "After the blank, the text says new patches are made 「구별할 수 있도록」 (so they can be told apart) from the old parts, so this is the opposite.",
+          "The text says the guessed parts mean you 「알 길이 없어진다」 (have no way of knowing) what is old and what is new, so this is not the direction the writer wants.",
+          "It connects with what comes before: cracks, stains and marks of repair are also 「그 자체로 소중한 기록」 (valuable records in themselves), so this is right."
+        ],
+        "mn": [
+          "Анхны төрхөд нь буцаан оруулах сэргээн засварлалтын талаар зохиогч 「따져 볼 필요가 있다」 (нягталж үзэх хэрэгтэй) гэж хэлсэн тул эсрэг утгатай.",
+          "Хоосон зайн дараа шинээр нөхсөн хэсгийг хуучин хэсгээс 「구별할 수 있도록」 (ялгаж болохоор) хийдэг гэж бичсэн тул эсрэг утгатай.",
+          "Таамгаар нөхсөн хэсгээс болж аль нь хуучин, аль нь шинэ болохыг 「알 길이 없어진다」 (мэдэх аргагүй болно) гэж хэлсэн тул энэ нь зохиогчийн хүсэж буй чиглэл биш.",
+          "Ан цав, толбо, засаж хэрэглэсэн ул мөр ч 「그 자체로 소중한 기록」 (өөрөө үнэ цэнэтэй баримт) гэсэн өмнөх агуулгатай холбогдож байгаа тул зөв."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 빈칸 앞뒤 근거로 유일하게 정해지고, 오답 셋은 글의 말로 그럴듯하게 짜였습니다. 해설 세 언어도 바릅니다. 통과합니다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "a04c1f0447f75ba5",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유물 복원의 방향을 다룬 논설문 세트(48~50) 중 49번 빈칸 추론 문항으로, 문맥 근거가 분명하고 오답 설계와 3개 국어 해설 모두 완성도가 높아 그대로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "a04c1f0447f75ba5",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Only ④ fits the blank, supported by the context on both sides. The distractors reuse the text's wording while contradicting its argument, and the explanations in all three languages are accurate. Pass.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "cce9fde68337af94",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유물 복원의 방향을 다룬 논설 세트 빈칸 문항으로, 정답 근거가 지문 앞뒤에 뚜렷하고 오답 셋도 지문 내 통념과 문제점을 활용해 균형 있게 설계되어 바로 쓸 수 있다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "cce9fde68337af94",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    },
+    {
+      "id": "tii-m01-r50",
+      "rev": 3,
+      "family": "tii-m01-r50",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "number": 50,
+      "points": 2,
+      "officialType": "TII-R-50",
+      "targetGrade": 6,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 3,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-m01-sr48",
+        "order": 3
+      },
+      "kind": "underline",
+      "passage": "오래된 건물이나 유물이 낡고 부서지면 우리는 흔히 처음 만들어졌을 때의 모습으로 되돌려 놓는 것을 복원이라고 생각한다. 그래서 칠이 벗겨진 기둥을 새로 칠하고 금이 간 벽돌을 새것으로 바꾸어 번듯하게 만들어 놓는다. 그러나 이렇게 새것처럼 만든 유물이 정말 옛 모습을 되살린 것인지는 따져 볼 필요가 있다. 처음의 모습을 정확히 알려 주는 기록이 남아 있는 경우는 드물어서, 사라진 부분은 결국 복원하는 사람의 짐작으로 채워질 수밖에 없기 때문이다. ⟦짐작으로 채운 부분이 감쪽같이 옛것처럼 보일수록 보는 사람은 어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다.⟧\n유물에 남은 금과 얼룩, 누군가 고쳐 쓴 자국도 그 자체로 소중한 기록이다. 그 흔적들은 이 물건이 어떤 시대를 지나며 누구의 손에서 어떻게 쓰였는지를 보여 준다. 따라서 복원은 (    ) 방향으로 이루어져야 한다. 최근 새로 덧댄 부분을 가까이에서 보면 옛 부분과 구별할 수 있도록 일부러 조금 다른 색이나 재료를 쓰는 방식이 늘고 있는 것도 이런 까닭에서이다. 무너지지 않게 지키는 일과 지나온 시간을 지우는 일은 다르다. 이제 복원의 목표를 '새것처럼'이 아니라 '있는 그대로 정직하게'에 두어야 한다.",
+      "script": null,
+      "question": "밑줄 친 부분에 나타난 필자의 태도로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "복원하는 사람의 뛰어난 솜씨에 감탄하고 있다.",
+        "감쪽같은 복원이 보는 이를 헷갈리게 할까 우려하고 있다.",
+        "기록이 부족한 현실을 어쩔 수 없는 일로 받아들이고 있다.",
+        "옛것과 새것을 구별하려는 태도가 지나치다고 비판하고 있다."
+      ],
+      "answer": 1,
+      "traps": [
+        "stance",
+        null,
+        "stance",
+        "stance"
+      ],
+      "explanation": {
+        "ko": "밑줄 친 부분은 짐작으로 채운 부분이 감쪽같을수록 보는 사람이 「어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다」는 말이에요. 새것처럼 고친 복원이 사람들을 헷갈리게 할까 걱정하는 태도라 ②가 맞아요. 글쓴이는 솜씨를 칭찬하는 것이 아니라 그 결과를 문제로 보고 있으니 ①은 틀려요.",
+        "en": "The underlined part says that the more seamlessly the guessed parts look old, the more viewers 「어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다」 (have no way of telling where the old ends and the new begins). It shows worry that a like-new restoration may mislead people, so ② is correct. The writer is not praising the craftsmanship but treating the result as a problem, so ① is wrong.",
+        "mn": "Доогуур зурсан хэсэг нь таамгаар нөхсөн хэсэг хэдий чинээ мэдэгдэхгүй болно, үзэж буй хүн төдий чинээ хуучин, шинийг ялгаж чадахгүй болно гэсэн үг юм. Бичвэрт үүнийг 「어디까지가 옛것이고 어디부터가 새것인지 알 길이 없어진다」 (хаана хүртэл нь хуучин, хаанаас нь шинэ болохыг мэдэх аргагүй болно) гэж бичсэн. Шинэ юм шиг зассан сэргээн засварлалт хүмүүсийг төөрөгдүүлэх вий гэж санаа зовсон хандлага тул ② зөв. Зохиогч ур чадварыг магтаагүй, харин үр дүнг нь асуудал гэж үзэж байгаа тул ① буруу."
+      },
+      "choiceNotes": [
+        "「감쪽같이」 옛것처럼 보이는 것을 솜씨로 칭찬하는 것이 아니라 문제로 보고 있어요.",
+        "옛것과 새것을 「알 길이 없어진다」며 보는 사람이 헷갈리게 되는 것을 걱정하고 있어요.",
+        "밑줄 친 부분은 기록이 부족한 현실을 받아들이는 말이 아니라 그 결과를 걱정하는 말이에요.",
+        "글쓴이는 옛것과 새것을 구별할 수 있게 하자는 쪽이라 반대예요."
+      ],
+      "choiceNotesI18n": {
+        "en": [
+          "The writer does not praise the skill of making it look old 「감쪽같이」 (so well that no one can tell); the writer sees it as a problem.",
+          "Saying people 「알 길이 없어진다」 (have no way of knowing) which is old and which is new, the writer worries that viewers will be confused.",
+          "The underlined part does not accept the lack of records as unavoidable; it worries about what that leads to.",
+          "The writer wants old and new to be told apart, so this is the opposite."
+        ],
+        "mn": [
+          "Зохиогч хуучин мэт харагдуулахыг ур чадвар гэж магтаагүй, харин асуудал гэж үзэж байна. Бичвэрт үүнийг 「감쪽같이」 (ялгахын аргагүй) гэж илэрхийлсэн.",
+          "Зохиогч аль нь хуучин, аль нь шинэ болохыг 「알 길이 없어진다」 (мэдэх аргагүй болно) гэж хэлээд, үзэж буй хүмүүс төөрөлдөх вий гэж санаа зовж байна.",
+          "Доогуур зурсан хэсэг бол баримт дутмаг бодит байдлыг хүлээн зөвшөөрсөн үг биш, харин түүний үр дагаварт санаа зовсон үг юм.",
+          "Зохиогч хуучин, шинийг ялгаж болохоор байлгах ёстой гэсэн байр суурьтай байгаа тул эсрэг утгатай."
+        ]
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "밑줄의 우려 태도를 묻는 정답이 분명하고, 오답이 글의 말을 써서 태도를 바꾼 그럴듯한 보기라 그대로 써도 된다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "baa590bcc22d6625",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "같은 논설문 세트의 50번 필자 태도 문항으로, 밑줄 문장과 정답(②)의 대응이 명확하고 오답 매력도와 다국어 해설 모두 기준에 잘 맞아 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T04:34:04.964Z",
+          "rev": 1,
+          "hash": "baa590bcc22d6625",
+          "packet": "topik-mock-m01-r1",
+          "packetAt": "2026-12-04T02:26:16.330Z"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 오답도 글의 말을 비틀어 그럴듯하다. 6급 논설문 태도 문항 꼴에 맞고 세 언어 해설도 정확하다. 「최근」 위치가 조금 모호한 것 말고는 고칠 곳이 없어 통과로 본다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "e8d65204b1f18bf2",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "밑줄 친 부분에 담긴 필자의 우려를 묻는 50번 문항으로, 매력적인 오답 설계와 세 언어 해설 모두 정확해 수정 없이 통과한다.",
+          "rubric": "topik-mock-review-r1",
+          "at": "2026-12-04T12:54:41.957Z",
+          "rev": 3,
+          "hash": "e8d65204b1f18bf2",
+          "packet": "topik-mock-m01-r3r",
+          "packetAt": "2026-12-04T12:19:07.547Z"
+        }
+      ]
+    }
+  ]
+}
