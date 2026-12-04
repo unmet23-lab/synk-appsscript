@@ -156,6 +156,33 @@ def exercise(root, clean, module):
         assert not candidate.exists(), f"{name}이 ENOSPC여도 확인된 오래된 후보를 회수한다"
         assert not list(candidate.parent.glob(".synk-worker-pack-*")), "가득 찬 디스크의 보관 이름도 남기지 않는다"
 
+    # 같은 폴더 안의 이름 바꾸기마저 ENOSPC면 옮기지 않고 같은 확인 끝에 원래 이름을 지운다(-b GA3).
+    def rename_no_space(src, dst):
+        raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC), str(dst))
+
+    write_old(candidate, b"no rename")
+    with patch.object(tempfile, "mkdtemp", no_space), patch.object(module, "move_noreplace", rename_no_space):
+        assert clean(git_dir, lambda: True), "이름 바꾸기가 ENOSPC여도 정리를 실패로 끝내면 안 된다"
+    assert not candidate.exists(), "이름 바꾸기가 ENOSPC여도 확인된 오래된 후보를 회수한다"
+    assert not list(candidate.parent.glob(".synk-worker-pack-*")), "보관 이름을 남기지 않는다"
+
+    write_old(candidate, b"checked")
+    replacement = candidate.with_name("late-replacement")
+    replacement.write_bytes(b"replacement")
+    original = candidate.with_name("was-checked")
+
+    def swap_then_no_space(src, dst):
+        os.replace(src, original)
+        os.replace(replacement, src)
+        rename_no_space(src, dst)
+
+    with patch.object(tempfile, "mkdtemp", no_space), patch.object(module, "move_noreplace", swap_then_no_space):
+        assert clean(git_dir, lambda: True)
+    assert candidate.read_bytes() == b"replacement" and original.read_bytes() == b"checked", \
+        "이름 바꾸기가 ENOSPC일 때도 확인한 뒤 같은 이름으로 바뀐 파일은 지우지 않는다"
+    original.unlink()
+    candidate.unlink()
+
     move = module.move_noreplace
     for occupied in (False, True):
         write_old(candidate, b"checked")

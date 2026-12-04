@@ -116,6 +116,15 @@ def remove_checked(path, item, seen, gate_ok):
             move_noreplace(path, moved)
         except FileExistsError:
             return
+        except OSError as error:
+            if error.errno not in FULL:
+                raise
+            # 새 이름 하나를 적을 디렉터리 블록마저 없으면(-b GA3) 옮기지 않고, 이름 · inode · 크기 · 시각이 처음 본 그대로이고
+            # 두 임대가 살아 있을 때만 원래 이름을 바로 지운다. git은 tmp_pack_ 이름으로 다른 파일을 옮겨 오지 않는다.
+            if (fingerprint(path.lstat()) == seen and gate_ok()
+                    and fcntl.fcntl(item, fcntl.F_GETLEASE) == fcntl.F_WRLCK):
+                path.unlink()
+            return
         unlink_checked(path, moved, item, seen, gate_ok)
         return
     moved = stage / path.name
