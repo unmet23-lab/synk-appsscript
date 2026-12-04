@@ -150,13 +150,25 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     if(typeof data.access_token!=='string'||data.access_token.length<10||data.access_token.length>16_384||/\s/.test(data.access_token)||!verifyIdentity&&jwtExpiry(data.access_token)<=now())throw unavailable();
     entry.pendingAccessToken=data.access_token;persist(row,entry);
   }
+  // 중앙에 묻지 않고 이 서버의 기록만으로 끝난 로그인을 가리는 검사다. 연결이 바뀌었거나, 갱신할 길 없이 자격 증명의 만료 시각이 지났으면 끝났다.
+  // validateSession의 첫 검사와 checkLocally가 같이 쓴다.
+  const canRefreshEntry=entry=>entry?.source==='browser'&&Boolean(entry.refreshToken&&config?.issuer);
+  const endedHere=(row,entry)=>!enabled||!entry||!entryIsCurrent(row,entry)||entry.expiresAt<=now()&&!canRefreshEntry(entry)&&!entry.pendingAccessToken;
+  // 기기 알림 배달 차례의 첫 확인(2026-12-04): validateSession의 첫 검사만 하고 중앙에는 묻지 않는다. 끝난 로그인은 validateSession처럼
+  // 지우고 false, 종료 중이면 아무것도 바꾸지 않고 null, 그 밖은 true다. true는 「이 서버에서는 아직 끝나지 않았다」일 뿐 통과가 아니다.
+  function checkLocally(row){
+    if(!row?.body.synkIdentity)return true;
+    if(closing)return null;
+    if(endedHere(row,sessions.get(row.hash))){removeSession(row.hash);return false;}
+    return true;
+  }
   // Optional callers can distinguish a credential already unusable at lookup
   // from a session revoked while its central verification was pending.
   async function validateSession(row,{force=false,allowMissing=false}={}){
     if(!row?.body.synkIdentity)return true;
     if(closing)return false;
-    const entry=sessions.get(row.hash),canRefresh=entry?.source==='browser'&&Boolean(entry.refreshToken&&config?.issuer);
-    if(!enabled||!entry||!entryIsCurrent(row,entry)||entry.expiresAt<=now()&&!canRefresh&&!entry.pendingAccessToken){removeSession(row.hash);return allowMissing?null:false;}
+    const entry=sessions.get(row.hash),canRefresh=canRefreshEntry(entry);
+    if(endedHere(row,entry)){removeSession(row.hash);return allowMissing?null:false;}
     if(entry.pendingAccessToken&&jwtExpiry(entry.pendingAccessToken)>0&&jwtExpiry(entry.pendingAccessToken)<=now())entry.pendingAccessToken=null;
     const needsRefresh=canRefresh&&entry.expiresAt<=now()+REFRESH_MS;
     if(!force&&!entry.blocked&&!entry.pendingAccessToken&&!needsRefresh&&entry.checkedAt+CHECK_MS>now())return true;
@@ -302,7 +314,7 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   async function start(req,res,input,auth,getAuth=()=>auth){requireEnabled();if(!config.issuer||!config.clientId)throw fail(503,'BROWSER_NOT_CONFIGURED','브라우저 SYNK ID 로그인이 설정 전입니다.');const reauth=reauthAllowed(req,input,auth),result=await challenge(req,res,input,auth,getAuth),flow=flows.get(hash(result.challenge)),verifier=random();flow.verifier=verifier;const url=new URL('/auth/v1/oauth/authorize',config.issuer);url.search=new URLSearchParams({client_id:config.clientId,response_type:'code',redirect_uri:origin+'/api/synk-id/callback',scope:'openid profile',state:result.challenge,code_challenge:createHash('sha256').update(verifier).digest('base64url'),code_challenge_method:'S256'}).toString();return {...result,authorizationUrl:reauth?portalUrl+'?reauth=1&next='+encodeURIComponent(url.href):url.href};}
   async function callback(req,res,url,getAuth,setSession){requireEnabled();const allowed=['state','code','error','error_description'];if(url.hash||[...url.searchParams.keys()].some(key=>!allowed.includes(key)||url.searchParams.getAll(key).length!==1)||url.searchParams.has('code')&&url.searchParams.has('error'))throw fail(403,'CALLBACK','SYNK ID 콜백 주소를 확인해 주세요.');const flow=takeFlow(req,url.searchParams.get('state'));try{currentForFlow(flow,getAuth);const code=url.searchParams.get('code');if(!flow.verifier||!code||code.length>4000||url.searchParams.has('error'))throw fail(403,'FLOW','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');let data;try{const response=await fetcher(new URL('/auth/v1/oauth/token',config.issuer),{method:'POST',headers:{'Content-Type':'application/x-www-form-urlencoded',apikey:config.publishableKey},body:new URLSearchParams({grant_type:'authorization_code',code,client_id:config.clientId,redirect_uri:origin+'/api/synk-id/callback',code_verifier:flow.verifier}).toString(),redirect:'error',signal:AbortSignal.timeout(8000)});if(!response.ok)throw Error('exchange');data=await response.json();}catch{throw fail(401,'EXCHANGE_FAILED','SYNK ID 로그인을 완료하지 못했습니다. 다시 시작해 주세요.');}return {...await complete(req,res,flow,data.access_token,getAuth,setSession,data,{code,verifier:flow.verifier}),returnTo:flow.returnTo||null};}catch(error){if(flow.returnTo&&error&&typeof error==='object')error.returnTo=flow.returnTo;throw error;}}
   let interval=null;
-  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,refreshSessions,hold,dropUserSynkSessions,logout,
+  return {status,hasActiveCompanyAccount,searchMemberDirectory,callAdminGrants,recentInteractive,challenge,exchange,renew,start,callback,sessionAllowed,validateSession,checkLocally,refreshSessions,hold,dropUserSynkSessions,logout,
     startChecks(){if(!closing&&!interval){interval=setInterval(()=>refreshSessions().catch(()=>{}),CHECK_MS/2);interval.unref();}},
     close(){if(!closeTask){closing=true;clearInterval(interval);interval=null;flows.clear();closeTask=Promise.allSettled([...sessions.values()].map(entry=>entry.checking).filter(Boolean));}return closeTask;},
     // HTTP logout may finish while listeners drain. Keep its credentials and DB access until then.

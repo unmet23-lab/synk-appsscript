@@ -1105,3 +1105,14 @@ test('기기 알림을 켠 채 쉬는 동안 중앙에서 취소된 SYNK 로그�
   assert.equal(f.sent.length,0,'취소된 로그인에는 보내지 않는다');assert.ok(central.checks>rested,'알림이 생긴 첫 차례가 중앙에 묻는다');
   assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null});
 });
+
+// 갱신 토큰이 없는 로그인의 SYNK ID 자격 증명은 중앙이 알려 준 만료 시각이 고정이다. 그 시각이 지나면 이 서버가 중앙에 묻지 않고도
+// 끝난 로그인으로 알아, 보낼 알림이 없는 배달 차례도 기기를 끄고 푸시 주소를 지운다(사용자당 켜진 기기 10개 한도를 비운다, GPT 검수 GA1).
+test('기기 알림을 켠 채 쉬는 동안 갱신할 길 없이 만료된 SYNK 로그인은 보낼 알림이 없어도 중앙에 묻지 않고 기기가 꺼진다',async t=>{
+  const tick=identityTimer(t),central=countingVerify();let expiresAt=null;
+  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{const identity=await central.verify(value);expiresAt??=identity.expiresAt;return {...identity,expiresAt};}}),c=f.client();await c.link();const id=await pushDevice(c);
+  await idleWithPush(f,tick,3*60_000);const rested=central.checks;
+  await idleWithPush(f,tick,60*60_000);
+  assert.ok(f.now>expiresAt,'자격 증명의 만료 시각이 지났다');assert.equal(central.checks,rested,'만료는 중앙에 묻지 않고 알아챈다');
+  assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null},'만료된 로그인의 기기는 꺼지고 푸시 주소를 지운다');
+});
