@@ -1,0 +1,187 @@
+// render_manifest.json(16x9 본편 · 9x16 파생 쇼츠) — tools/synkbrief-radio-render/src/manifest.rs와 같은 칸 · 같은 값.
+// 발행 묶음(원고.json + subtitles-ko/en.srt) — tools/lib/sns-publisher.js buildPlan/validateItem이 그대로 읽는다(설계 v4 §5-4 · §6).
+import fs from 'node:fs';
+import path from 'node:path';
+import { createRequire } from 'node:module';
+import { SAMPLE_RATE, cutWav, relPosix, writeJsonAtomic, writeFileAtomic, renameWithRetry, withFileLockSync } from './공용.mjs';
+import { buildCueSheet } from './자료큐시트.mjs';
+
+const require = createRequire(import.meta.url);
+export const MODES = ['16x9', '9x16'];
+export const SPEAKERS = ['host_left', 'host_right', 'host_shared'];
+export const LAYOUTS = { single_card: 1, split_vs: 2 };
+export const ASSET_KINDS = ['video', 'image'];
+export const CLIP_POLICIES = ['loop', 'hold_last_frame'];
+export const BRAND_LABEL = 'SYNK 브리핑';
+const speakerOf = (s) => (SPEAKERS.includes(s) ? s : 'host_shared');
+
+// 자산 상대 경로는 회차 폴더 기준이므로 매니페스트가 놓인 폴더 기준으로 바꿔 적는다.
+const renderCue = (manifestDir, episodeDir) => (c) => ({
+  id: c.id, startSec: c.startSec, durationSec: c.durationSec, tier: c.tier, layout: c.layout, sourceBadge: c.sourceBadge,
+  assets: c.assets.map((a) => ({ path: relPosix(manifestDir, path.isAbsolute(a.path) ? a.path : path.resolve(episodeDir, a.path)), kind: a.kind, shortClipPolicy: a.shortClipPolicy || c.shortClipPolicy, ...(a.label ? { label: a.label } : {}) })),
+  ...(c.caption ? { caption: c.caption } : {}),
+});
+const renderSegments = (segs, offset = 0, end = Infinity) => segs
+  .map((s) => ({ startSec: Math.max(0, s.startSec - offset), endSec: Math.min(end, s.endSec - offset), speaker: speakerOf(s.speaker) }))
+  .filter((s) => s.endSec > s.startSec);
+
+/** 16:9 본편: 소프트섭 전용이라 hardsubs는 언제나 빈 배열. */
+export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, chapters, cornerMeta = {}, speakerSegments = [], cueSheet = { cues: [] }, title = BRAND_LABEL, outputPath = 'render/episode_16x9.mp4', fonts }) {
+  return {
+    mode: '16x9',
+    audioWavPath: relPosix(manifestDir, path.join(episodeDir, 'episode_full.wav')),
+    outputPath, title, brandLabel: BRAND_LABEL, ...(fonts ? { fonts } : {}),
+    chapters: chapters.corners.map((c) => ({
+      cornerIndex: c.index, title: cornerMeta[c.index]?.title || c.title,
+      ...(cornerMeta[c.index]?.subtitle ? { subtitle: cornerMeta[c.index].subtitle } : {}),
+      ...(cornerMeta[c.index]?.sideALabel ? { sideALabel: cornerMeta[c.index].sideALabel } : {}),
+      ...(cornerMeta[c.index]?.sideBLabel ? { sideBLabel: cornerMeta[c.index].sideBLabel } : {}),
+      audioStartSec: c.audioStartSec, jingleStartSec: c.jingleStartSec,
+    })),
+    speakerSegments: renderSegments(speakerSegments),
+    cueSheet: cueSheet.cues.map(renderCue(manifestDir, episodeDir)),
+    hardsubs: [],
+  };
+}
+
+/**
+ * 9:16 파생 쇼츠: 하이라이트(문장 경계 35~55초) 구간 오디오를 PCM 그대로 잘라 0초 기준으로 다시 맞추고, 한국어 하드섭을 싣는다.
+ * B-roll은 같은 구간만으로 큐시트를 새로 만들어 2순위 누적 10초를 쇼츠 안에서 다시 센다.
+ */
+export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, speakerSegments = [], assets = [], chapters, outDir = path.join(episodeDir, 'shorts'), title = BRAND_LABEL }) {
+  const dur = highlight.endSec - highlight.startSec;
+  if (dur < 35 - 1e-6 || dur > 55 + 1e-6) throw new Error(`쇼츠 구간이 35~55초 밖입니다(${dur.toFixed(2)}초).`);
+  const startSample = Math.round(highlight.startSec * SAMPLE_RATE), endSample = Math.round(highlight.endSec * SAMPLE_RATE);
+  const wav = path.join(outDir, `${highlight.id}.wav`);
+  // 파일 끝에서 잘렸으면 요청한 길이가 아니라 실제로 잘린 길이로 자막과 큐를 맞춘다.
+  const cut = cutWav(path.join(episodeDir, 'episode_full.wav'), wav, startSample, endSample);
+  const offset = startSample / SAMPLE_RATE, length = cut.durationSec;
+  if (length < 35 - 1e-4 || length > 55 + 1e-4) {
+    for (const f of [wav, path.join(outDir, `${highlight.id}_render_manifest.json`), path.join(outDir, `${highlight.id}_cue_sheet.json`)]) fs.rmSync(f, { force: true });
+    throw Object.assign(new Error(`실제로 잘린 쇼츠가 35~55초 밖입니다(${length.toFixed(2)}초).`), { code: 'SHORT_DURATION' });
+  }
+  const actualEndSec = offset + length;
+  const hardsubs = cuesKo.filter((c) => c.endMs / 1000 > offset && c.startMs / 1000 < offset + length)
+    .map((c) => ({ startSec: Math.max(0, c.startMs / 1000 - offset), endSec: Math.min(length, c.endMs / 1000 - offset), text: (c.lines || [c.text]).join('\n'), speaker: speakerOf(c.speaker) }))
+    .filter((s) => s.endSec > s.startSec);
+  const sheet = buildCueSheet({ sentences, assets, windowStartSec: highlight.startSec, windowEndSec: Math.min(highlight.endSec, actualEndSec) });
+  const rebased = { ...sheet, cues: sheet.cues.map((c) => ({ ...c, startSec: Number((c.startSec - offset).toFixed(3)) })) };
+  const corner = chapters ? [...chapters.corners].reverse().find((c) => c.audioStartSec <= highlight.startSec) : null;
+  const manifest = {
+    mode: '9x16', audioWavPath: relPosix(outDir, wav), outputPath: `${highlight.id}_9x16.mp4`, title, brandLabel: BRAND_LABEL,
+    chapters: [{ cornerIndex: corner?.index || 1, title: corner?.title || title, audioStartSec: 0, jingleStartSec: null }],
+    speakerSegments: renderSegments(speakerSegments, offset, length),
+    cueSheet: rebased.cues.map(renderCue(outDir, episodeDir)),
+    hardsubs,
+  };
+  writeJsonAtomic(path.join(outDir, `${highlight.id}_render_manifest.json`), manifest);
+  writeJsonAtomic(path.join(outDir, `${highlight.id}_cue_sheet.json`), rebased);
+  return { manifest, cueSheet: rebased, publishBlockedReason: rebased.publishBlockedReason, audioPath: wav };
+}
+
+/** manifest.rs가 받는 꼴인지 미리 검사한다(렌더 전에 같은 까닭으로 막는다). */
+export function validateRenderManifest(m) {
+  const errors = [];
+  if (!MODES.includes(m.mode)) errors.push(`mode: ${m.mode}`);
+  if (typeof m.audioWavPath !== 'string' || !m.audioWavPath) errors.push('audioWavPath 없음');
+  if (m.mode === '16x9' && (m.hardsubs || []).length) errors.push('16x9 본편 hardsubs는 비어 있어야 함');
+  if (!Array.isArray(m.hardsubs)) errors.push('hardsubs 배열 없음');
+  for (const c of m.chapters || []) if (typeof c.title !== 'string' || !Number.isFinite(c.audioStartSec)) errors.push(`챕터 ${c.cornerIndex} 꼴`);
+  for (const s of m.speakerSegments || []) if (!SPEAKERS.includes(s.speaker) || !(s.endSec >= s.startSec)) errors.push(`화자 구간 ${JSON.stringify(s)}`);
+  for (const c of m.cueSheet || []) {
+    if (![1, 2].includes(c.tier)) errors.push(`큐 ${c.id}: tier`);
+    const names = String(c.sourceBadge || '').split(' / ').filter((b) => /^\s*출처\s*:/.test(b)).map((b) => b.replace(/^\s*출처\s*:/, '').split('·')[0].trim());
+    if (!String(c.sourceBadge || '').trim() || names.some((n) => n.length < 2 || /^(?:확인\s?필요|undefined|null)$/.test(n))) errors.push(`큐 ${c.id}: 출처 배지 없음`);
+    if (!(c.layout in LAYOUTS)) errors.push(`큐 ${c.id}: layout`);
+    else if (c.assets.length !== LAYOUTS[c.layout]) errors.push(`큐 ${c.id}: 자산 ${LAYOUTS[c.layout]}개 필요`);
+    if (c.tier === 2 && c.durationSec > 10 + 1e-9) errors.push(`큐 ${c.id}: 2순위 10초 초과`);
+    if (c.tier === 1 && c.durationSec > 15 + 1e-9) errors.push(`큐 ${c.id}: 1순위 15초 초과`);
+    for (const a of c.assets || []) {
+      if (!ASSET_KINDS.includes(a.kind)) errors.push(`큐 ${c.id}: kind ${a.kind}`);
+      if (a.shortClipPolicy && !CLIP_POLICIES.includes(a.shortClipPolicy)) errors.push(`큐 ${c.id}: shortClipPolicy`);
+      if (/^[a-z][a-z0-9+.-]+:/i.test(a.path) && !/^[a-z]:[\\/]/i.test(a.path)) errors.push(`큐 ${c.id}: 원격 경로 ${a.path}`);
+    }
+  }
+  for (const h of m.hardsubs || []) if (!(h.endSec > h.startSec) || !String(h.text || '').trim() || (h.speaker && !SPEAKERS.includes(h.speaker))) errors.push(`자막 ${JSON.stringify(h).slice(0, 60)}`);
+  return errors;
+}
+
+// ── 발행 묶음 ──────────────────────────────────────────────────────────
+export const AUTO_DUB_POLICY = Object.freeze({ targetLanguages: ['en'], manualReviewFirstEpisodes: 5 });
+// 이번 실행이 새로 만들지 않았으면 이전_ 이름으로 남기는 파일: 지난 영상 · 썸네일과, 원고.json보다 먼저 읽혀 옛 문구를 되살리는 제목 · 게시문안.
+const OWNED_FILE = /^(?:video\.(?:mp4|mov)|thumbnail\.(?:jpe?g|png|webp)|제목\.txt|게시문안\.txt)$/i;
+const SRT_STAMP = /^\d{2}:\d{2}:\d{2},\d{3}\s+-->\s+\d{2}:\d{2}:\d{2},\d{3}/m;
+/** 자막 본문을 읽는다. 시각 줄(-->)이 든 글은 본문, 아니면 경로로 보고 파일이 있어야 한다. 경로 글자를 자막으로 쓰는 일은 없다. */
+function readSrt({ file, text, label }) {
+  const asPath = file || (typeof text === 'string' && text.trim() && !text.includes('-->') ? text.trim() : null);
+  if (!asPath && !(typeof text === 'string' && text.trim())) throw Object.assign(new Error(`${label} 자막이 없습니다(subtitles-ko.srt · subtitles-en.srt 둘 다 필요)`), { code: 'BUNDLE_INVALID' });
+  if (asPath && !(fs.existsSync(asPath) && fs.statSync(asPath).isFile())) throw Object.assign(new Error(`${label} 자막 파일 없음: ${asPath}`), { code: 'BUNDLE_INVALID' });
+  const body = asPath ? fs.readFileSync(asPath, 'utf8') : text;
+  if (!SRT_STAMP.test(body)) throw Object.assign(new Error(`${label} 자막에 시각 줄(-->)이 없습니다${asPath ? `: ${asPath}` : ''}`), { code: 'BUNDLE_INVALID' });
+  return body;
+}
+
+/**
+ * sns-발행.js가 읽는 묶음 폴더(<outRoot>/01-synkbrief-youtube/)를 만든다. 사실 불일치나 미승인 2순위 자산이 있으면
+ * 자동 공개 묶음을 만들지 않고, --초안(draft)일 때만 비공개 초안(원고.json draft: true)으로 만든다.
+ */
+export function buildPublishBundle({ outRoot, packageId = '01-synkbrief-youtube', title, description, en, srtKo, srtEn, srtKoPath = null, srtEnPath = null, durationSec = null, videoPath = null, thumbnailPath = null,
+  hasFactMismatch = false, publishBlockedReason = null, draft = false, playlist = null }) {
+  const reasons = [hasFactMismatch ? 'fact_mismatch' : null, publishBlockedReason].filter(Boolean);
+  if (reasons.length && !draft) throw Object.assign(new Error(`자동 공개 묶음을 만들지 않습니다(${reasons.join(', ')}). 사람 확인 뒤 다시 하거나 --초안으로 비공개 초안만 만드세요.`), { code: 'PUBLISH_BLOCKED', reasons });
+  const { chapterErrors } = require('../../lib/sns-publisher.js');
+  const chapterOptions = { required: true, totalDurationSec: durationSec };
+  const errors = [...chapterErrors(description, 'ko 설명', chapterOptions), ...chapterErrors(en?.description, 'en 설명', chapterOptions)];
+  if (!String(title || '').trim() || title.length > 100) errors.push('ko 제목은 1~100자');
+  if (!String(en?.title || '').trim() || en.title.length > 100) errors.push('en 제목은 1~100자');
+  if (String(description || '').length > 5000 || String(en?.description || '').length > 5000) errors.push('설명은 5000자 이하');
+  if (errors.length) throw Object.assign(new Error(`발행 묶음 검사 실패: ${errors.join(', ')}`), { code: 'BUNDLE_INVALID', errors });
+  const koBody = readSrt({ file: srtKoPath, text: srtKo, label: '한국어' });
+  const enBody = readSrt({ file: srtEnPath, text: srtEn, label: '영어' });
+  for (const [file, label] of [[videoPath, '영상'], [thumbnailPath, '썸네일']]) if (file && !fs.existsSync(file)) throw Object.assign(new Error(`${label} 파일 없음: ${file}`), { code: 'BUNDLE_INVALID' });
+  const dir = path.join(outRoot, packageId);
+  const staging = path.join(outRoot, `.${packageId}.준비.${process.pid}`);
+  const manuscript = {
+    id: packageId, brand: 'synkbrief', platform: 'YouTube', format: 'radio-longform', title, caption: description, language: 'ko', audioLanguage: 'ko',
+    localizations: { en: { title: en.title, description: en.description } }, autoDubPolicy: { ...AUTO_DUB_POLICY, targetLanguages: [...AUTO_DUB_POLICY.targetLanguages] }, alt: [],
+    containsSyntheticMedia: true, ...(Number.isFinite(durationSec) && durationSec > 0 ? { durationSec } : {}),
+    ...(playlist ? { playlist } : {}), ...(draft ? { draft: true, draftReasons: reasons } : {}),
+  };
+  // 제목과 본문의 정본은 원고.json 하나다(제목.txt · 게시문안.txt를 따로 만들지 않는다).
+  // 옆 폴더에 모두 준비한 뒤 이번에 만든 파일만 하나씩 바꾸고 원고.json을 마지막에 바꾼다. 본문.md · 링크.txt · 다른 언어 자막 · 메모는 건드리지 않는다.
+  fs.mkdirSync(outRoot, { recursive: true });
+  withFileLockSync(path.join(outRoot, `${packageId}.bundle.lock`), 'bundle', () => {
+    try {
+      fs.mkdirSync(staging, { recursive: true });
+      writeFileAtomic(path.join(staging, 'subtitles-ko.srt'), koBody);
+      writeFileAtomic(path.join(staging, 'subtitles-en.srt'), enBody);
+      if (videoPath) fs.copyFileSync(videoPath, path.join(staging, 'video.mp4'));
+      if (thumbnailPath) fs.copyFileSync(thumbnailPath, path.join(staging, `thumbnail${path.extname(thumbnailPath).toLowerCase()}`));
+      writeJsonAtomic(path.join(staging, '원고.json'), manuscript);
+      const names = fs.readdirSync(staging).filter((n) => n !== '원고.json');
+      fs.mkdirSync(dir, { recursive: true });
+      const undo = [];
+      try {
+        for (const name of fs.readdirSync(dir)) {
+          if (!OWNED_FILE.test(name) || names.includes(name.toLowerCase())) continue;
+          const from = path.join(dir, name), to = path.join(dir, `이전_${name}`);
+          renameWithRetry(from, to);
+          undo.push(() => renameWithRetry(to, from));
+        }
+        for (const name of [...names, '원고.json']) {
+          const final = path.join(dir, name), keep = path.join(staging, `되돌림_${name}`);
+          const had = fs.existsSync(final);
+          if (had) { try { fs.linkSync(final, keep); } catch { fs.copyFileSync(final, keep); } }
+          renameWithRetry(path.join(staging, name), final);
+          undo.push(() => (had ? renameWithRetry(keep, final) : fs.rmSync(final, { force: true })));
+        }
+      } catch (error) {
+        for (const step of undo.reverse()) step();
+        throw error;
+      }
+    } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+  });
+  return { dir, manuscript, draft: !!draft, reasons };
+}
+
+export const composeDescription = (intro, chaptersText) => `${String(intro || '').trim()}\n\n${chaptersText.trim()}\n`;

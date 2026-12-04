@@ -1,0 +1,64 @@
+# 라디오제작 — SYNK 브리핑 롱폼 AI 토론 라디오 PC 제작기
+
+설계 정본은 [synkbrief AI 토론 라디오 설계 v4](../../docs/마케팅/synkbrief_AI토론라디오_설계.md)입니다. 수집은 회사 서버(`tools/수집서버`), 영상 렌더는 Rust 렌더러(`tools/synkbrief-radio-render`)가 맡고, 이 폴더는 그 사이의 PC 단계(브리프 → Notebook 오디오 → 합본 → 받아쓰기·자막 → 화면 자료 → 큐시트 → 렌더 매니페스트 → 발행 묶음)를 잇습니다. Node 내장 모듈과 로컬 `ffmpeg`·`ffprobe`만 씁니다.
+
+## 한 회차 흐름
+
+회차마다 폴더 하나를 쓰고, 모든 단계가 그 폴더의 파일을 읽고 씁니다. 중간에 끊겨도 같은 명령을 다시 돌리면 끝난 단계는 건너뜁니다.
+
+```bash
+node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <회차폴더> --수집일 2026-12-04 [--예비]
+node tools/라디오제작/index.mjs 노트북 <회차폴더> [--재시도초기화]
+node tools/라디오제작/index.mjs 합본 <회차폴더> [--예비추가]
+node tools/라디오제작/index.mjs 자막 <회차폴더> [--번역파일 en.json]
+node tools/라디오제작/index.mjs 자료받기 <회차폴더>
+node tools/라디오제작/index.mjs 큐시트 <회차폴더>
+node tools/라디오제작/index.mjs 매니페스트 <회차폴더>
+node tools/라디오제작/index.mjs 패키지 <회차폴더> [--초안] [--영상 render/episode_16x9.mp4] [--썸네일 thumb.png]
+```
+
+| 단계 | 쓰는 파일 | 멈추는 조건 |
+|---|---|---|
+| 브리프 | `brief/corner_0N/`(4종 `.txt` · `focus_prompt.txt` · `corner.json`), `brief.json`, `glossary.json`, `episode_state.json` | 토론 게이트 미달 코너는 `held`(종료 코드 2), 맞춤 지시문 500자(UTF-16) 초과 |
+| 노트북 | `raw/corner_0N_raw`, `corners/corner_0N.wav`, `episode_state.json` | 코너당 대기 25분, 소스·지시문 누락이나 보류 코너, 재시도 2회 초과(원인을 고친 뒤 `--재시도초기화`), 같은 회차를 다른 실행이 다루는 중(`episode.lock`) |
+| 합본 | `jingle.wav`, `episode_full.wav`, `episode_full.m4a`, `chapters.json` | 35분 미만 `needs_reserve`, 5코너 뒤에도 미달이거나 60분 초과 `held_duration` |
+| 자막 | `transcripts/transcript_0N_<캐시키>.json`, `speakers.json`, `sentences.json`, `speaker_segments.json`, `fact_mismatch.json`, `cues_ko.json`, `subtitles-ko.srt`, `subtitles-en.srt`, `youtube_chapters.txt`, `highlights.json` | 일레븐랩스 잔여 크레딧 부족(전송 전), 챕터 형식 오류 |
+| 자료받기 | `assets/raw/`, `assets/norm/`, `assets_manifest.json` | 비HTTPS · 비전역 IP · 막힌 출처는 `blocked`, 형식 불일치는 `skipped_type_mismatch_or_no_media` |
+| 큐시트 | `cue_sheet.json` | 미승인 2순위 자산이 있으면 `publishBlockedReason: unverified_tier2_assets` |
+| 매니페스트 | `render_manifest.json`(16x9), `shorts/hl_N_render_manifest.json`(9x16), `shorts/hl_N.wav` | 렌더러 계약 위반 |
+| 패키지 | `발행/01-synkbrief-youtube/`(`원고.json` · `subtitles-ko.srt` · `subtitles-en.srt` · `video.mp4`) | 소리·브리프·사실 판정·큐시트·영어 자막·렌더 매니페스트가 같은 합본에서 나오지 않았거나 35~60분 판정이 없으면 멈춤, `chapters.json`·`fact_mismatch.json`·`cue_sheet.json`이 없거나 하이라이트가 있는데 `shorts/shorts.json`이 없으면 멈춤, `fact_mismatch` 또는 미승인 2순위가 있으면 `--초안`에서만 비공개 초안(공개·예약은 발행기가 막음) |
+
+사람이 채우는 입력 파일은 셋입니다. `발행정보.json`(`{ title, intro, en: { title, intro, chapters } }`), 화면 자료 승인 기록 `자료승인.json`(`{ "<url>": { licenseType, licenseEvidenceUrl, rightsVerified, verifiedDate, approvedBy, sha256 } }`), 우리가 직접 녹화한 화면 목록 `직접녹화.json`(`[{ path, label, keywords }]`)입니다. 영어 자막은 `자막` 단계가 남긴 `번역할줄.json`을 채워 `--번역파일`로 다시 돌리면 같은 타이밍으로 만들어집니다. 다시 돌려도 이미 채운 번역은 남고 새 줄만 빈칸으로 더해지며, 빈 번역은 받지 않습니다. 브리프를 다시 쓰면 내용이 바뀐 코너만 처음 상태로 돌아갑니다. `--영상`을 생략하면 `render/episode_16x9.mp4`를 쓰고, 그 파일도 없으면 지난 묶음의 영상은 `이전_video.mp4`로 치웁니다.
+
+## 지키는 계약
+
+- **카드 입력:** 수집 서버 카드스키마(`tools/수집서버/카드스키마.json`, 읽기만)로 검사합니다. 구버전 v1 카드는 검사 직전에 `mediaRefs: []`로 v2 정규화합니다. 보고서 md(`보고서md`)와 라디오 JSON(`synk-collect-radio/v1`)을 모두 읽습니다.
+- **토론 게이트:** 형식이 `토론`인 모든 코너(2·3부, 예비 5부)는 `fit === 'strong'`, 공식 `url`과 `date`가 있는 `keyFacts` 1건 이상, URL이 있는 `sideA`·`sideB` 각 1건 이상이 필요합니다. 3부 정책 토론은 발표일이 확인된 공식 정책 팩트도 1건 이상 있어야 합니다.
+- **policy 발표일 경계:** URL 없는 항목은 빼고, 발표일이 확인된 `keyFacts`와 같은 원문 주소로 짝지어진 것만 공식 정책 팩트로 싣습니다. 나머지는 수집 기준일을 적은 참고 배경으로 나눕니다.
+- **개인정보:** 커뮤니티·청취자 의견은 아이디·실명·메일 꼴을 지우고 `[커뮤니티 의견]`·`[청취자 의견]`으로만 씁니다.
+- **합본:** 받아쓰기와 합본 모두 같은 전처리 WAV(48kHz 스테레오 16-bit, `loudnorm=I=-16:TP=-1.5:LRA=11`)를 씁니다. 징글은 외부 파일 없이 정확히 86,400샘플로 합성하고, 코너 N개 사이에 N-1개를 PCM 그대로 이어 붙인 뒤 AAC는 마지막 한 번만 굽습니다. `chapters.json`에는 코너마다 `jingleStartSample`(1부는 `null`)과 `audioStartSample`을 따로 적고, 자막·큐시트는 `audioStartSec`만 더합니다.
+- **받아쓰기:** 일레븐랩스 Scribe v2(`scribe_v2`, `kor`, 화자 2명, 낱말 단위)만 씁니다. 키는 `~/SYNK_보안/elevenlabs.txt` 또는 `ELEVENLABS_KEY_FILE`에서만 읽고 OpenAI 키 경로는 쓰지 않습니다. 보내기 전에 구독 잔여를 조회해 `미캐시 분 × creditsPerMin × 1.2`가 넘치면 멈추고, 캐시 키에 모델·설정을 넣어 설정이 바뀌면 다시 받습니다. 코너를 보내기 직전에 그 분량을 장부에서 먼저 차감합니다. 장부는 모든 회차가 같이 쓰는 `~/SYNK_보안/radio_scribe_budget.json`(`SYNK_RADIO_BUDGET_FILE`로 바꿈)이고 첫 코너 실측도 `recordCalibration`으로 여기에 남깁니다.
+- **화자 좌우:** 코너마다 F0 중앙값(65~380Hz 자기상관)을 재서 저음을 `host_left`, 고음을 `host_right`로 맞춥니다. 차이가 15Hz 미만이거나 한 사람만 들리면 `host_shared`로 둡니다.
+- **발음 교정과 사실 검사 분리:** `glossary.json`의 `pronunciationMap`만 자동 치환하고(합쳐질 때 첫 낱말 시작과 마지막 낱말 끝을 그대로 보존), 숫자·금액·날짜·퍼센트·법안명·공공기관명은 고치지 않고 `fact_mismatch.json`에 경고로만 남깁니다. 한 건이라도 있으면 발행 묶음을 막습니다.
+- **화면 자료:** 수집 서버 `mediaRefs`는 언제나 `licenseType: unknown`, `tier: 2`, `rightsVerified: false`로 시작합니다. 1순위는 직접 녹화이거나 근거 URL과 함께 `kogl_1`·`open_license`로 사람이 승인한 자산뿐이고, HTML에서 뽑은 자산은 승인이 있어도 2순위이고, 승인 기록의 `sha256`이 받은 파일과 같을 때만 승인이 남습니다. 다시 받았을 때 파일 지문이 바뀌면 승인을 초기화하고, 승인 기록(`verifiedDate` 등)을 새로 고쳐야 다시 켜집니다.
+- **SSRF 방어:** `https://`만, 443 포트만, 자격 증명이 든 URL은 거부합니다. 매 홉(최대 5번 리다이렉트)마다 DNS를 직접 풀어 모든 IP가 IANA 전역 유니캐스트인지 보고, 검증한 IP로 직접 연결하면서 SNI와 Host 헤더만 원래 이름으로 보냅니다. 8진·10진·줄인 IP 표기와 유튜브·틱톡·인스타 주소는 받기 전에 막습니다. 응답은 50MB(HTML 2MB), 유휴 시간과 전체 시간 모두 30초 상한입니다.
+- **형식 판정:** `text/html`이 아니면 매직바이트(MP4·GIF·PNG·JPEG·WebP)로 판정해 선언 `type`과 맞아야 하고, HTML이면 선언 `type`에 맞는 후보만 같은 방어로 받아 검사합니다. 영상은 `ffprobe`로 실제 영상 트랙이 있는지까지 봅니다.
+- **FFmpeg 입력 격리:** 모든 `-i` 앞에 `-protocol_whitelist file,pipe`를 붙이고(`assertWhitelisted`가 검사), 원격 주소는 FFmpeg에 넘기지 않습니다.
+- **큐시트:** 모든 외부 자산에 출처 배지를 붙이고, 출처가 없거나 개인 실명인 자산은 쓰지 않습니다. 2순위는 해설 문장이 있는 자리에만 그 해설 길이만큼 놓습니다. 1순위 단일 큐는 15초, 2순위는 단일 10초이고 같은 자산의 누적 노출도 본편·쇼츠 각각 10초로 자릅니다. `split_vs`에 2순위가 끼면 10초 상한과 `shortClipPolicy`(GIF는 `loop`, 나머지는 `hold_last_frame`)를 붙입니다.
+- **렌더 매니페스트:** `tools/synkbrief-radio-render/src/manifest.rs`의 칸 이름 그대로(`mode`, `audioWavPath`, `outputPath`, `chapters`, `speakerSegments`, `cueSheet`, `hardsubs`) 씁니다. 16x9 본편은 `hardsubs: []`, 9x16 쇼츠는 35~55초 하이라이트 구간의 오디오를 PCM 그대로 잘라 한국어 하드섭과 0초 기준 큐를 싣습니다.
+- **발행 묶음:** `원고.json`은 `brand: synkbrief`, `platform: YouTube`, `language`·`audioLanguage: ko`, `localizations.en`, `autoDubPolicy`(영어, 첫 5편 수동 검토)를 담고, `tools/sns-발행.js --준비`가 그대로 읽습니다. 다국어 항목은 발행기에서 비공개 선업로드와 처리 완료 확인 뒤에만 공개로 바뀝니다.
+
+## 처음 실제로 돌릴 때 확인할 것
+
+- `노트북` 단계의 ego 스크립트(`buildEgoScript`)는 Notebook 화면의 단추 이름을 추정해 쓴 첫 판입니다. 첫 실행에서 화면을 보며 단추 이름을 확인하고 [현장 노트](../../docs/현장노트/README.md)에 남겨 주세요. 시험은 실행기를 주입해 돌기 때문에 실제 화면은 검증하지 않았습니다.
+- 공유 받기 잠금 경로는 `SYNK_EGO_DOWNLOAD_LOCK`으로 바꿀 수 있고, 기본값은 공유 폴더가 있으면 `tools/플로우영상/lib.mjs`와 같은 파일, 없으면 시스템 임시 폴더입니다. 작업 공간이 이미 있을 때는 ego가 알려 주는 프로필을 확인하고, 프로필을 알 수 없으면 `SYNK_RADIO_NOTEBOOK_EMAIL`에 적은 계정과 맞을 때만 씁니다.
+- 일레븐랩스 Scribe v2 크레딧이 `character_count`에 실제로 반영되는지는 첫 파일럿 코너에서 `recordCalibration`으로 재야 합니다.
+
+## 시험
+
+```bash
+node --test tests/라디오제작.test.js
+node --test tests/sns-발행-다국어.test.js tests/sns-발행.test.js tests/sns-발행-동영상언어.test.js tests/유튜브이어올리기.test.js
+```
+
+`라디오제작` 시험은 실제 `ffmpeg`로 합성 WAV를 정규화·합본해 샘플 오프셋을 바이트 단위로 대조하고, 110Hz·220Hz 사인파로 화자 정렬을 확인합니다. 네트워크(일레븐랩스, 자료 받기, ego)는 모두 가짜로 주입합니다.

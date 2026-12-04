@@ -1,0 +1,1600 @@
+'use strict';
+// SYNK 브리핑 롱폼 AI 토론 라디오 PC 제작기(tools/라디오제작) — 설계 정본 docs/마케팅/synkbrief_AI토론라디오_설계.md v4.
+// 실제 ffmpeg와 합성 WAV로 합본 · 화자 정렬을 재고, 네트워크(일레븐랩스 · 자료 받기 · ego)는 모두 가짜로 주입한다.
+
+const { test, before, after, mock } = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const path = require('node:path');
+const childProcess = require('node:child_process');
+
+const REPO = path.resolve(__dirname, '..');
+const TMP = path.join(REPO, 'tmp');
+let ROOT;
+let C, B, N, H, S, A, K, F, I, X, P;
+const hasFfmpeg = childProcess.spawnSync('ffmpeg', ['-version'], { windowsHide: true }).status === 0;
+
+before(async () => {
+  fs.mkdirSync(TMP, { recursive: true });
+  ROOT = fs.mkdtempSync(path.join(TMP, 'radio-test-'));
+  process.env.SYNK_RADIO_BUDGET_FILE = path.join(ROOT, '기본장부.json'); // CB9: 빠뜨려도 실제 운영 장부를 건드리지 않는다
+  const load = (f) => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', f)).href);
+  [C, B, N, H, S, A, K, F, I] = await Promise.all(['lib/공용.mjs', 'lib/브리프.mjs', 'lib/노트북.mjs', 'lib/합본.mjs', 'lib/자막.mjs', 'lib/자료큐시트.mjs', 'lib/발행패키지.mjs', 'lib/사실.mjs', 'index.mjs'].map(load));
+  X = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '수집서버', 'lib', '내보내기.mjs')).href);
+  P = require('../tools/lib/sns-publisher.js');
+});
+after(() => {
+  assert.equal(path.resolve(ROOT).startsWith(TMP + path.sep), true);
+  fs.rmSync(ROOT, { recursive: true, force: true });
+});
+const dir = (name) => { const d = path.join(ROOT, name); fs.mkdirSync(d, { recursive: true }); return d; };
+
+// ── 카드 꼴 ──────────────────────────────────────────────────────────
+const strongCard = (over = {}) => ({
+  section: 'info', title: '한국 AI 기본법 시행령과 오픈웨이트 모델', url: 'https://news.example.com/a', officialUrl: 'https://www.msit.go.kr/bbs/view.do?n=1', organizer: '과학기술정보통신부',
+  round: '2026', summary: 'AI 기본법 시행령 공개', facts: [{ name: '시행', value: '2026-01-22', sourceUrl: 'https://www.msit.go.kr/bbs/view.do?n=1', quote: '시행' }],
+  deadline: null, eligibility: null, aiClause: null, whyUs: '토론 소재',
+  debate: {
+    motion: '한국은 AI 기본법 규제를 늦추고 오픈웨이트 도입을 앞당겨야 하는가',
+    keyFacts: [
+      { text: '과학기술정보통신부가 AI 기본법 시행령을 공개했다. 투자 규모 1조 원, 점유율 35%', url: 'https://www.msit.go.kr/bbs/view.do?n=1', date: '2026-01-22' },
+      { text: '오픈웨이트 모델 공개', url: 'https://huggingface.co/blog/x', date: null },
+    ],
+    policy: [
+      { where: 'kr', text: 'AI 기본법 시행령 고영향 AI 기준', url: 'https://www.msit.go.kr/bbs/view.do?n=1' },
+      { where: 'eu', text: 'EU AI Act 단계 시행', url: 'https://digital-strategy.ec.europa.eu/x' },
+      { where: 'us', text: '미국 행정명령 철회', url: null },
+    ],
+    sideA: [{ text: '규제 유예로 속도전', url: 'https://a.example.com/1' }],
+    sideB: [{ text: '빅테크 종속 경계', url: 'https://b.example.com/1' }],
+    fit: 'strong', fitWhy: '찬반 뚜렷',
+  },
+  mediaRefs: [{ url: 'https://www.msit.go.kr/chart.png', type: 'image', label: 'AI 기본법 시행 일정 표', sourceName: '과학기술정보통신부' }],
+  ...over,
+});
+const v1Card = () => { const { mediaRefs, ...rest } = strongCard({ title: '구버전 카드' }); return rest; };
+
+// ── 1. 카드 정규화 · 게이트 · policy 경계 · 500자 ────────────────────────
+test('v2 카드는 그대로, 구버전 v1(mediaRefs 없음)은 PC 입력 계층에서 [] 정규화 뒤 같은 스키마를 통과한다', () => {
+  const v2 = B.normalizeAndValidateCard(strongCard());
+  assert.equal(v2.version, 'v2');
+  assert.deepEqual(v2.errors, []);
+  const v1 = B.normalizeAndValidateCard(v1Card());
+  assert.equal(v1.version, 'v1');
+  assert.deepEqual(v1.card.mediaRefs, []);
+  assert.deepEqual(v1.errors, []);
+  assert.ok(B.normalizeAndValidateCard({ ...strongCard(), tier: 1 }).errors.some((e) => e.includes('스키마에 없는 칸')), '저작권 확장 칸은 카드에 못 들어온다');
+  assert.ok(B.normalizeAndValidateCard(strongCard({ mediaRefs: [{ url: 'https://x', type: 'audio', label: 'l', sourceName: 's' }] })).errors.length > 0);
+});
+
+test('수집 서버 보고서md · 라디오 json 내보내기를 다시 읽어 같은 카드로 돌린다', () => {
+  const md = X.보고서md({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', status: 'ok', text: '보고', cards: [strongCard()] });
+  const back = B.parseReportMarkdown(md).cards[0];
+  assert.deepEqual(B.normalizeAndValidateCard(back).errors, []);
+  assert.equal(back.debate.motion, strongCard().debate.motion);
+  assert.deepEqual(back.debate.keyFacts.map((k) => k.date), ['2026-01-22', null]);
+  assert.deepEqual(back.debate.policy.map((p) => p.where), ['kr', 'eu', 'us']);
+  assert.equal(back.debate.fit, 'strong');
+  assert.deepEqual(back.mediaRefs, strongCard().mediaRefs);
+  const f = path.join(dir('collect'), 'radio.json');
+  fs.writeFileSync(f, JSON.stringify(X.라디오json({ job: 'radio', who: 'gpt', slot: '2026-12-04T00:00:00Z', cards: [strongCard(), v1Card()] })));
+  const r = B.readCollection(f);
+  assert.equal(r.cards.length, 2);
+  assert.deepEqual(r.cards[0].mediaRefs, strongCard().mediaRefs, 'GB11');
+  assert.deepEqual(r.rejected, []);
+});
+
+test('형식 기준 게이트: 토론 코너는 strong · 공식 url+date keyFacts · sideA/B(URL) 필수, 3부는 공식 정책 팩트 필수', () => {
+  assert.deepEqual(B.evaluateCornerGate(strongCard(), { format: '토론', role: 'policy' }), { status: 'ok', reasons: [] });
+  const d = strongCard().debate;
+  const g = (debate, opt = { format: '토론' }) => B.evaluateCornerGate(strongCard({ debate: { ...d, ...debate } }), opt);
+  assert.deepEqual(g({ motion: null }), { status: 'excluded', reasons: ['no_motion'] });
+  assert.deepEqual(g({ motion: '  ' }).status, 'excluded');
+  assert.deepEqual(g({ fit: 'some' }).reasons, ['fit_not_strong']);
+  assert.deepEqual(g({ fit: 'great' }).reasons, ['invalid_fit:great', 'fit_not_strong']);
+  assert.deepEqual(g({ keyFacts: [{ text: 'x', url: 'https://a', date: null }, { text: 'y', url: null, date: '2026-01-01' }, { text: 'z', url: 'https://a', date: '2026-02-30' }] }).reasons, ['no_official_keyfact']);
+  assert.deepEqual(g({ sideB: [{ text: 'x', url: null }] }).reasons, ['no_sideB']);
+  assert.deepEqual(g({ sideA: [] }).reasons, ['no_sideA']);
+  assert.deepEqual(g({ policy: [{ where: 'eu', text: 'x', url: 'https://other' }] }, { format: '토론', role: 'policy' }).reasons, ['no_official_policy_fact']);
+  // 심층 분석 · 비평 코너는 토론 조건을 보지 않는다
+  assert.equal(g({ fit: 'weak', sideA: [] }, { format: '심층 분석' }).status, 'ok');
+});
+
+test('예비 5부도 토론 형식이면 같은 게이트를 지난 fit=strong 차순위만 고른다', () => {
+  const used = strongCard({ title: '쓴 카드' });
+  const weak = strongCard({ title: '약한 후보', debate: { ...strongCard().debate, fit: 'some' } });
+  const noDate = strongCard({ title: '날짜 없는 후보', debate: { ...strongCard().debate, keyFacts: [{ text: 'x', url: 'https://a', date: null }] } });
+  const good = strongCard({ title: '좋은 후보' });
+  const r = B.selectReserveCorner([used, weak, noDate, good], { usedTitles: ['쓴 카드'] });
+  assert.equal(r.card.title, '좋은 후보');
+  assert.equal(r.index, 5);
+  assert.equal(r.format, '토론');
+  assert.equal(B.selectReserveCorner([used, weak, noDate], { usedTitles: ['쓴 카드'] }), null);
+});
+
+test('policy[] 발표일 경계: url 없는 항목 제외, 발표일 확인 keyFacts와 짝인 것만 공식 정책 팩트, 나머지는 참고 배경', () => {
+  const { official, background, dropped } = B.splitPolicy(strongCard(), { collectedAt: '2026-12-04' });
+  assert.deepEqual(official.map((p) => [p.where, p.date]), [['kr', '2026-01-22']]);
+  assert.deepEqual(background.map((p) => [p.where, p.collectedAt]), [['eu', '2026-12-04']]);
+  assert.deepEqual(dropped.map((p) => p.where), ['us']);
+  const files = B.buildSources(strongCard(), { collectedAt: '2026-12-04', communityOpinions: ['u/kimdev 이거 좋다 @someone 작성자: 홍길동'], listenerOpinions: ['박지민님 의견입니다'] });
+  assert.deepEqual(Object.keys(files), B.SOURCE_FILES);
+  const policy = files['02_korea_policy_global_comparison.txt'];
+  assert.match(policy, /## 공식 정책 팩트\(발표일 확인\)\n- 한국: AI 기본법 시행령 고영향 AI 기준 \(발표일 2026-01-22\)/);
+  assert.match(policy, /## 참고 배경\(발표일 미확인 · 수집 기준일 2026-12-04\)\n- EU: EU AI Act/);
+  assert.doesNotMatch(policy, /행정명령 철회/);
+  const a = files['03_side_a_speed_deregulation.txt'];
+  assert.match(a, /\[커뮤니티 의견\] 이거 좋다/);
+  assert.match(a, /\[청취자 의견\] 의견입니다/);
+  assert.doesNotMatch(a, /kimdev|someone|홍길동|박지민/);
+});
+
+test('맞춤 지시문: 토론은 side_a/side_b 대립, 나머지는 중립 · UTF-16 500자 초과는 하드 오류', () => {
+  const debate = B.buildFocusPrompt({ format: '토론', motion: strongCard().debate.motion });
+  assert.ok(debate.length <= 500);
+  assert.match(debate, /03_side_a/);
+  assert.match(debate, /04_side_b/);
+  assert.match(B.buildFocusPrompt({ format: '비평', title: 'AI와 교육' }), /중립 진행/);
+  assert.throws(() => B.buildFocusPrompt({ format: '토론', motion: '가'.repeat(300) }), (e) => e.code === 'FOCUS_PROMPT_TOO_LONG');
+  // 이모지(서로게이트 쌍)는 2단위로 센다
+  const base = B.buildFocusPrompt({ format: '토론', motion: '' }).length;
+  const fit = 500 - base;
+  assert.doesNotThrow(() => B.buildFocusPrompt({ format: '토론', motion: 'a'.repeat(fit) }));
+  assert.throws(() => B.buildFocusPrompt({ format: '토론', motion: `${'a'.repeat(fit - 1)}😀` }), /500자/);
+});
+
+test('glossary.json: 발음 변형 사전과 사실 기준표를 분리하고, 사전에 숫자가 들면 거부한다', () => {
+  const g = B.buildGlossary([strongCard()]);
+  assert.equal(g.pronunciationMap['오퍼스'], '오푸스');
+  const nums = g.factAnchors.numbers.map((n) => n.norm);
+  for (const n of ['1조원', '35%', '2026-1-22', '2026-1', '1-22', '2026년', '1월']) assert.ok(nums.includes(n), n);
+  assert.equal(nums.includes('22일'), false);
+  assert.ok(g.factAnchors.laws.some((l) => l.norm === 'ai기본법'));
+  assert.ok(g.factAnchors.orgs.some((o) => o.norm === '과학기술정보통신부'));
+  assert.throws(() => B.buildGlossary([strongCard()], { pronunciationMap: { '삼점오': '3.5' } }), /숫자/);
+});
+
+test('브리프 회차 쓰기: 4부 배정 · 코너별 4종 소스 · focus_prompt · 보류 사유', () => {
+  const out = dir('brief-episode');
+  const cards = [strongCard({ title: '정책 카드' }), strongCard({ title: '산업 카드', debate: { ...strongCard().debate, policy: [] } }), strongCard({ title: '브리핑 카드', debate: { ...strongCard().debate, fit: 'some' } })];
+  const brief = B.writeEpisodeBrief(out, cards, { collectedAt: '2026-12-04' });
+  assert.deepEqual(brief.corners.map((c) => [c.index, c.format, c.cardTitle]), [[1, '심층 분석', '브리핑 카드'], [2, '토론', '산업 카드'], [3, '토론', '정책 카드'], [4, '비평', null]]);
+  assert.deepEqual(brief.held, [{ index: 4, reasons: ['no_candidate'] }]);
+  for (const f of [...B.SOURCE_FILES, 'focus_prompt.txt', 'corner.json']) assert.ok(fs.existsSync(path.join(out, 'brief', 'corner_03', f)), f);
+  assert.ok(fs.existsSync(path.join(out, 'glossary.json')));
+});
+
+// ── 2. episode_state.json 상태 머신 · 재개 ───────────────────────────────
+function tone(file, { sec, freq, rate = C.SAMPLE_RATE, channels = 2, amp = 0.3, segments }) {
+  const n = Math.round(sec * rate);
+  const pcm = new Int16Array(n * channels);
+  for (let i = 0; i < n; i += 1) {
+    const t = i / rate;
+    const f = segments ? segments.find((s) => t >= s.from && t < s.to)?.freq ?? 0 : freq;
+    const v = f ? Math.round(Math.sin(2 * Math.PI * f * t) * amp * 32767) : 0;
+    for (let c = 0; c < channels; c += 1) pcm[i * channels + c] = v;
+  }
+  C.writeWav(file, pcm, { sampleRate: rate, channels });
+  return file;
+}
+
+test('가변 N코너: 기본 4개, 예비 5번째만 추가, 상태 전환 규칙과 원자 저장', () => {
+  const d = dir('state');
+  const file = path.join(d, 'episode_state.json');
+  const st = N.createEpisodeState({ episodeId: 'ep1' });
+  assert.equal(st.corners.length, 4);
+  assert.ok(st.corners.every((c) => c.state === 'pending'));
+  N.addReserveCorner(st);
+  assert.equal(st.corners.length, 5);
+  assert.equal(st.corners[4].reserve, true);
+  assert.throws(() => N.addReserveCorner(st), /5코너/);
+  assert.throws(() => N.updateCorner(st, 1, 'normalized', {}), /허용되지 않습니다/);
+  assert.throws(() => N.updateCorner(st, 1, 'submitted', { notebookUrl: 'u' }), /createdAt/);
+  N.updateCorner(st, 1, 'submitted', { notebookUrl: 'https://notebooklm.google.com/notebook/1', createdAt: 'x' });
+  N.saveEpisodeState(file, st);
+  assert.equal(N.loadEpisodeState(file).corners[0].state, 'submitted');
+  assert.deepEqual(fs.readdirSync(d).filter((f) => f.endsWith('.tmp')), []);
+});
+
+test('재개 규칙: normalized(검증 통과)만 스킵, downloaded는 곧장 정규화, submitted는 확인부터, 재시도 상한 넘으면 포기', () => {
+  const d = dir('decide');
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 0.5, freq: 200 });
+  const raw = tone(path.join(d, 'raw', 'corner_02_raw'), { sec: 0.5, freq: 200 });
+  const good = { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 24000 };
+  assert.equal(N.decideCornerAction(good, { baseDir: d }), 'skip');
+  assert.equal(N.decideCornerAction({ ...good, samples: 24001 }, { baseDir: d }), 'generate');
+  assert.equal(N.decideCornerAction({ ...good, wavSha256: 'x', rawPath: 'raw/corner_02_raw', sha256: C.sha256File(raw) }, { baseDir: d }), 'normalize');
+  assert.equal(N.decideCornerAction({ state: 'downloaded', rawPath: 'raw/corner_02_raw', sha256: C.sha256File(raw) }, { baseDir: d }), 'normalize');
+  assert.equal(N.decideCornerAction({ state: 'submitted', notebookUrl: 'u' }, { baseDir: d }), 'check_submitted');
+  assert.equal(N.decideCornerAction({ state: 'failed', retries: 3, reason: 'x' }, { baseDir: d }), 'give_up');
+  assert.equal(N.decideCornerAction({ state: 'pending' }, { baseDir: d }), 'generate');
+});
+
+const putBrief = (d, n = 1) => {
+  const b = path.join(d, 'brief', `corner_${String(n).padStart(2, '0')}`);
+  fs.mkdirSync(b, { recursive: true });
+  for (const name of B.SOURCE_FILES) fs.writeFileSync(path.join(b, name), '소스');
+  fs.writeFileSync(path.join(b, 'focus_prompt.txt'), '지시');
+  return b;
+};
+
+test('runEpisodeCorners: 코너마다 상태대로 이어 가고, 받기 순간에만 공유 잠금을 쥐며, 실패는 2회까지 다시 한다', async () => {
+  const d = dir('run');
+  const lockPath = path.join(d, 'locks', 'ego_받기.lock');
+  const st = N.createEpisodeState({ episodeId: 'run' });
+  const wav1 = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 0.4, freq: 150 });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav1), samples: 19200 });
+  const raw2 = tone(path.join(d, 'raw', 'corner_02_raw'), { sec: 0.4, freq: 150 });
+  Object.assign(st.corners[1], { state: 'downloaded', notebookUrl: 'nb2', createdAt: 'x', rawPath: 'raw/corner_02_raw', sha256: C.sha256File(raw2) });
+  Object.assign(st.corners[2], { state: 'submitted', notebookUrl: 'nb3', createdAt: 'x' });
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  putBrief(d, 4);
+  const calls = [];
+  let waitFailures = 1;
+  const runner = {
+    async submit({ corner }) { calls.push(`submit ${corner.index}`); return { notebookUrl: `nb${corner.index}` }; },
+    async waitReady({ corner, timeoutMs }) {
+      calls.push(`wait ${corner.index}`);
+      assert.equal(timeoutMs, 25 * 60 * 1000);
+      if (corner.index === 4 && waitFailures-- > 0) throw new Error('일시 오류');
+      assert.equal(fs.existsSync(lockPath), false, '생성 대기 중에는 잠금을 쥐지 않는다');
+      return { ready: true };
+    },
+    async download({ corner, saveAs }) {
+      calls.push(`download ${corner.index}`);
+      assert.equal(fs.existsSync(lockPath), true, '받기 중에는 잠금을 쥔다');
+      tone(saveAs, { sec: 0.4, freq: 150 });
+      return { rawPath: saveAs };
+    },
+  };
+  const normalize = async (src, dst) => { calls.push(`normalize ${path.basename(dst)}`); fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); return { wavSha256: C.sha256File(dst), samples: C.readWavInfo(dst).totalSamples }; };
+  const r = await N.runEpisodeCorners({ episodeDir: d, runner, normalize, lockPath, minCornerSec: 0 });
+  assert.equal(r.status, 'ok');
+  assert.deepEqual(calls, [
+    'normalize corner_02.wav',
+    'wait 3', 'download 3', 'normalize corner_03.wav',
+    'submit 4', 'wait 4', 'wait 4', 'download 4', 'normalize corner_04.wav',
+  ]);
+  const saved = N.loadEpisodeState(path.join(d, 'episode_state.json'));
+  assert.ok(saved.corners.every((c) => c.state === 'normalized'));
+  assert.equal(saved.corners[3].retries, 0, '막힌 단계를 지나면 실패 횟수를 지운다');
+  assert.equal(fs.existsSync(lockPath), false);
+
+  // 계속 실패하면 첫 시도 + 재시도 2회 뒤 멈추고 알린다
+  const d2 = dir('run-fail');
+  putBrief(d2);
+  N.saveEpisodeState(path.join(d2, 'episode_state.json'), N.createEpisodeState({ episodeId: 'f', corners: [B.DEFAULT_CORNERS[0]] }));
+  const notes = [];
+  let submits = 0;
+  const bad = { async submit() { submits += 1; return { notebookUrl: 'nb' }; }, async waitReady() { throw new Error('한도 초과'); }, async download() { throw new Error('안 옴'); } };
+  const f = await N.runEpisodeCorners({ episodeDir: d2, runner: bad, normalize, lockPath, notify: (x) => notes.push(x) });
+  assert.equal(f.status, 'failed');
+  assert.equal(N.loadEpisodeState(path.join(d2, 'episode_state.json')).corners[0].retries, 3);
+  assert.equal(notes.length, 1);
+  assert.equal(submits, 2, 'CC2: 한 번은 같은 Notebook을 다시 확인하고, 또 실패하면 새로 만든다');
+});
+
+test('ego 실행기: Profile 7 스크립트를 만들고 결과 줄을 읽는다(주입 실행기)', async () => {
+  const scripts = [];
+  const runner = N.createEgoRunner({ executor: async (script) => { scripts.push(script); return { code: 0, out: `noise\n{"result":{"notebookUrl":"https://notebooklm.google.com/notebook/abc"}}\n` }; } });
+  const r = await runner.submit({ corner: { format: '토론', length: '기본값' }, sources: ['a.txt'], prompt: 'p' });
+  assert.equal(r.notebookUrl, 'https://notebooklm.google.com/notebook/abc');
+  assert.match(scripts[0], /"profile":"Profile 7"/);
+  assert.throws(() => N.parseEgoResult('{"result":{"error":"sorry"}}'), /sorry/);
+});
+
+// ── 3. 분량 판정 · 실제 ffmpeg 합본 ────────────────────────────────────
+test('35~60분 단일 기준: 미달은 5코너 전까지 needs_reserve, 그 뒤와 60분 초과는 held_duration', () => {
+  const m = (min) => Math.round(min * 60 * 48000);
+  assert.equal(H.judgeDuration(m(34.9), 4).status, 'needs_reserve');
+  assert.equal(H.judgeDuration(m(34.9), 5).status, 'held_duration');
+  assert.equal(H.judgeDuration(m(35), 4).status, 'ok');
+  assert.equal(H.judgeDuration(m(60), 5).status, 'ok');
+  assert.equal(H.judgeDuration(m(60.01), 4).status, 'held_duration');
+});
+
+test('징글은 외부 파일 없이 정확히 86,400샘플(1.800초) 48kHz 스테레오 PCM', () => {
+  const j = H.synthesizeJingle(path.join(dir('jingle'), 'jingle.wav'));
+  const info = C.readWavInfo(j.path);
+  assert.deepEqual([info.sampleRate, info.channels, info.bitsPerSample, info.totalSamples, info.durationSec], [48000, 2, 16, 86400, 1.8]);
+});
+
+test('실제 ffmpeg: 2코너 정규화(48kHz·loudnorm) + 1.800초 징글 무손실 합본, chapters.json PCM 오프셋 0ms 오차', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
+  const d = dir('assemble');
+  const src1 = tone(path.join(d, 'src1.wav'), { sec: 3.3, freq: 180, rate: 44100, channels: 1 });
+  const src2 = tone(path.join(d, 'src2.wav'), { sec: 2.7, freq: 240, rate: 44100, channels: 1 });
+  const c1 = H.normalizeCorner(src1, path.join(d, 'corners', 'corner_01.wav'));
+  const c2 = H.normalizeCorner(src2, path.join(d, 'corners', 'corner_02.wav'));
+  for (const c of [c1, c2]) {
+    const info = C.readWavInfo(c.wavPath);
+    assert.deepEqual([info.audioFormat, info.sampleRate, info.channels, info.bitsPerSample], [1, 48000, 2, 16]);
+    assert.equal(info.totalSamples, c.samples);
+    assert.equal(C.sha256File(c.wavPath), c.wavSha256);
+  }
+  // GB19: 조용한 원본이 실제로 커져야 loudnorm이 돈 것이다(형식 변환만으로는 커지지 않는다)
+  const rms = (f) => { const x = C.readWavMono(f); let sum = 0; for (const v of x) sum += v * v; return Math.sqrt(sum / x.length); };
+  const quietSrc = tone(path.join(d, 'quiet.wav'), { sec: 4, freq: 440, rate: 44100, channels: 1, amp: 0.01 });
+  const gainDb = 20 * Math.log10(rms(H.normalizeCorner(quietSrc, path.join(d, 'corners', 'quiet.wav')).wavPath) / rms(quietSrc));
+  assert.ok(gainDb > 12, `loudnorm 증가 ${gainDb.toFixed(1)}dB`);
+  assert.equal(H.assembleEpisode({ corners: [{ index: 1, ...c1 }, { index: 2, ...c2 }], outDir: d }).status, 'needs_reserve', '기본 한도에서는 짧아서 보류');
+  assert.equal(fs.existsSync(path.join(d, 'episode_full.wav')), false, '판정에 걸리면 아무 파일도 쓰지 않는다');
+  const r = H.assembleEpisode({ corners: [{ index: 1, title: '1부', ...c1 }, { index: 2, title: '2부', ...c2 }], outDir: d, limits: { minSec: 0, maxSec: 3600 } });
+  assert.equal(r.status, 'ok');
+  const full = C.readWavInfo(r.wavPath);
+  assert.equal(full.totalSamples, c1.samples + 86400 + c2.samples);
+  const ch = C.readJson(path.join(d, 'chapters.json'));
+  assert.deepEqual(ch.corners.map((c) => [c.jingleStartSample, c.audioStartSample]), [[null, 0], [c1.samples, c1.samples + 86400]]);
+  assert.equal(ch.corners[1].audioStartSec, (c1.samples + 86400) / 48000);
+  assert.equal(ch.corners[0].jingleStartSec, null);
+  // 0ms 오차: 합본의 해당 샘플 위치 바이트가 코너 · 징글 원본과 같다
+  const bytes = fs.readFileSync(r.wavPath).subarray(full.dataOffset);
+  const pcm = (f) => { const i = C.readWavInfo(f); return fs.readFileSync(f).subarray(i.dataOffset, i.dataOffset + i.dataBytes); };
+  assert.equal(Buffer.compare(bytes.subarray(0, c1.samples * 4), pcm(c1.wavPath)), 0);
+  assert.equal(Buffer.compare(bytes.subarray(c1.samples * 4, (c1.samples + 86400) * 4), pcm(path.join(d, 'jingle.wav'))), 0);
+  assert.equal(Buffer.compare(bytes.subarray(ch.corners[1].audioStartSample * 4), pcm(c2.wavPath)), 0);
+  assert.ok(fs.statSync(r.m4aPath).size > 1000);
+  const probe = childProcess.spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', r.m4aPath], { encoding: 'utf8' });
+  assert.ok(Math.abs(Number(probe.stdout) - r.totalSec) < 0.1);
+});
+
+test('FFmpeg 입력 격리: 모든 -i 앞에 -protocol_whitelist file,pipe, 원격 입력은 거부', () => {
+  assert.doesNotThrow(() => C.assertWhitelisted(A.brollNormalizeArgs('C:\\a\\x.png', 'y.mp4', 'png')));
+  assert.doesNotThrow(() => C.assertWhitelisted(A.brollNormalizeArgs('x.gif', 'y.mp4', 'gif')));
+  assert.throws(() => C.assertWhitelisted(['-i', 'a.wav', 'b.wav']), /protocol_whitelist/);
+  assert.throws(() => C.assertWhitelisted(['-protocol_whitelist', 'file,pipe', '-i', 'a.wav', '-i', 'b.wav']), /protocol_whitelist/);
+  assert.throws(() => C.assertWhitelisted(C.inputArgs('https://evil/x.m3u8')), /원격/);
+});
+
+// ── 4. Scribe v2 · 캐시 · 예산 ────────────────────────────────────────
+function elevenFake({ limit = 100000, count = 0 } = {}) {
+  const calls = [];
+  const fetchImpl = async (url, opts = {}) => {
+    calls.push({ url, method: opts.method || 'GET', body: opts.body, headers: opts.headers });
+    assert.ok(!String(url).includes('openai'), 'OpenAI 주소를 부르면 안 된다');
+    if (url === S.SUBSCRIPTION_URL) return new Response(JSON.stringify({ character_limit: limit, character_count: count }), { status: 200 });
+    if (url === S.SCRIBE_URL) return new Response(JSON.stringify({ language_code: 'kor', text: '안녕', words: [{ text: '안녕', start: 0.1, end: 0.4, type: 'word', speaker_id: 'speaker_0' }] }), { status: 200 });
+    throw new Error(`예상 밖 ${url}`);
+  };
+  return { calls, fetchImpl };
+}
+
+test('Scribe 사전 예산 게이트: 미캐시 분량 × creditsPerMin × 1.2가 잔여를 넘으면 전송 전에 멈춘다', async () => {
+  const d = dir('scribe-budget');
+  const wav = tone(path.join(d, 'corner_01.wav'), { sec: 120, freq: 0 });
+  const corner = { index: 1, wavPath: wav, wavSha256: C.sha256File(wav), samples: 120 * 48000 };
+  const yt = elevenFake({ limit: 10000, count: 9000 }); // 남음 1000 < 2분 × 500 × 1.2 = 1200
+  await assert.rejects(S.transcribeEpisode({ budgetFile: path.join(d, 'budget.json'), corners: [corner], cacheDir: d, key: 'k', fetchImpl: yt.fetchImpl }), (e) => e.code === 'SCRIBE_BUDGET');
+  assert.deepEqual(yt.calls.map((c) => c.url), [S.SUBSCRIPTION_URL]);
+  const ok = elevenFake({ limit: 10000, count: 8700 }); // 남음 1300
+  const r = await S.transcribeEpisode({ budgetFile: path.join(d, 'budget.json'), corners: [corner], cacheDir: d, key: 'k', fetchImpl: ok.fetchImpl });
+  assert.equal(r.gate.needed, 1200);
+});
+
+test('설정 포함 캐시: 같은 WAV · 설정이면 재사용(과금 0), 설정이 바뀌면 키가 바뀌어 다시 보낸다', async () => {
+  const d = dir('scribe-cache');
+  const wav = tone(path.join(d, 'corner_01.wav'), { sec: 1, freq: 200 });
+  const corner = { index: 1, wavPath: wav, wavSha256: C.sha256File(wav), samples: 48000 };
+  const key = S.scribeCacheKey(corner.wavSha256);
+  assert.equal(key, C.sha256(`${corner.wavSha256}scribe_v2kortrue2word`));
+  const first = elevenFake();
+  await S.transcribeEpisode({ budgetFile: path.join(d, 'budget.json'), corners: [corner], cacheDir: d, key: 'secret-key', fetchImpl: first.fetchImpl });
+  const post = first.calls.find((c) => c.method === 'POST');
+  assert.equal(post.headers['xi-api-key'], 'secret-key');
+  assert.deepEqual(['model_id', 'language_code', 'diarize', 'num_speakers', 'timestamps_granularity'].map((k) => post.body.get(k)), ['scribe_v2', 'kor', 'true', '2', 'word']);
+  assert.ok(post.body.get('file') instanceof Blob);
+  assert.ok(fs.existsSync(path.join(d, `transcript_01_${key}.json`)));
+  const second = elevenFake();
+  const again = await S.transcribeEpisode({ budgetFile: path.join(d, 'budget.json'), corners: [corner], cacheDir: d, key: 'k', fetchImpl: second.fetchImpl });
+  assert.equal(second.calls.length, 0, '캐시면 구독 조회도 전송도 없다');
+  assert.equal(again.results[0].cached, true);
+  const third = elevenFake();
+  await S.transcribeEpisode({ budgetFile: path.join(d, 'budget.json'), corners: [corner], cacheDir: d, key: 'k', fetchImpl: third.fetchImpl, settings: { ...S.SCRIBE_SETTINGS, num_speakers: 3 } });
+  assert.equal(third.calls.filter((c) => c.method === 'POST').length, 1);
+  assert.notEqual(S.scribeCacheKey(corner.wavSha256, { ...S.SCRIBE_SETTINGS, num_speakers: 3 }), key);
+});
+
+test('첫 코너 실측: character_count에 반영되면 분당 단가, 아니면 로컬 월간 분량 장부 · 키는 일레븐랩스 파일만', async () => {
+  const d = dir('scribe-cal');
+  const f = path.join(d, 'radio_scribe_budget.json');
+  // CB1: 기본값(500)과 다른 실측 단가를 저장하고 예산 게이트가 그 단가를 쓴다
+  S.recordCalibration(f, { before: { character_count: 1000 }, after: { character_count: 1900 }, minutes: 1.5 });
+  assert.equal(C.readJson(f).creditsPerMin, 600);
+  assert.equal((await S.checkScribeBudget({ minutes: 2, budget: S.loadBudget(f), key: 'k', fetchImpl: elevenFake().fetchImpl })).needed, 1440);
+  const ledger = S.recordCalibration(path.join(d, 'b2.json'), { before: { character_count: 5 }, after: { character_count: 5 }, minutes: 2 });
+  assert.equal(ledger.mode, 'local_ledger');
+  assert.equal(ledger.reflected, false);
+  const keyFile = path.join(d, 'elevenlabs.txt');
+  fs.writeFileSync(keyFile, ' xi-key \n');
+  assert.equal(S.readElevenKey({ env: { ELEVENLABS_KEY_FILE: keyFile } }), 'xi-key');
+  assert.match(S.elevenKeyPath({ env: {}, home: 'H' }), /SYNK_보안[\\/]elevenlabs\.txt$/);
+  const src = fs.readFileSync(path.join(REPO, 'tools', '라디오제작', 'lib', '자막.mjs'), 'utf8');
+  assert.doesNotMatch(src, /OPENAI|openai/);
+});
+
+// ── 5. F0 화자 정렬 ───────────────────────────────────────────────────
+const wordsFor = (spans) => spans.flatMap(({ speaker, from, to }) => {
+  const out = [];
+  for (let t = from; t < to - 0.25; t += 0.5) out.push({ text: '말', startMs: Math.round(t * 1000), endMs: Math.round((t + 0.45) * 1000), speaker });
+  return out;
+});
+
+test('F0 화자 정렬: 저음 110Hz → host_left, 고음 220Hz → host_right로 코너가 달라도 같게, 근접 피치 · 1인은 host_shared', () => {
+  const d = dir('f0');
+  const a = tone(path.join(d, 'a.wav'), { sec: 6, segments: [{ from: 0, to: 3, freq: 110 }, { from: 3, to: 6, freq: 220 }] });
+  const b = tone(path.join(d, 'b.wav'), { sec: 6, segments: [{ from: 0, to: 3, freq: 220 }, { from: 3, to: 6, freq: 110 }] });
+  const spans = [{ speaker: 'speaker_0', from: 0, to: 3 }, { speaker: 'speaker_1', from: 3, to: 6 }];
+  const ra = S.alignCornerSpeakers({ wavPath: a, words: wordsFor(spans) });
+  const rb = S.alignCornerSpeakers({ wavPath: b, words: wordsFor(spans) });
+  assert.equal(ra.mode, 'split');
+  assert.deepEqual(ra.mapping, { speaker_0: 'host_left', speaker_1: 'host_right' });
+  assert.deepEqual(rb.mapping, { speaker_0: 'host_right', speaker_1: 'host_left' });
+  assert.ok(Math.abs(ra.f0.speaker_0 - 110) < 3 && Math.abs(ra.f0.speaker_1 - 220) < 5, JSON.stringify(ra.f0));
+  const close = tone(path.join(d, 'c.wav'), { sec: 6, segments: [{ from: 0, to: 3, freq: 200 }, { from: 3, to: 6, freq: 210 }] });
+  const rc = S.alignCornerSpeakers({ wavPath: close, words: wordsFor(spans) });
+  assert.deepEqual([rc.mode, rc.reason, rc.mapping.speaker_0, rc.mapping.speaker_1], ['shared', 'close_pitch', 'host_shared', 'host_shared']);
+  const solo = S.alignCornerSpeakers({ wavPath: a, words: wordsFor([{ speaker: 'speaker_0', from: 0, to: 6 }]) });
+  assert.deepEqual([solo.mode, solo.reason], ['shared', 'single_speaker']);
+});
+
+// ── 6. 발음 교정 vs fact_mismatch ─────────────────────────────────────
+test('발음 교정: 사전의 동음 · 외래어만 치환하고 병합 시 [첫 startMs, 마지막 endMs]를 보존, 숫자는 손대지 않는다', () => {
+  const w = (text, s, e) => ({ text, startMs: s, endMs: e, speaker: 'speaker_0' });
+  const words = [w('허깅', 100, 300), w('페이스는', 320, 700), w('오퍼스', 800, 1100), w('4.5를', 1150, 1500), w('기트허브에', 1600, 2000), w('삼점오', 2100, 2400)];
+  const { words: out, changes } = S.correctPronunciation(words, { ...B.DEFAULT_PRONUNCIATION, '4.5를': '5.0을', '삼점오': '3.5' });
+  assert.deepEqual(out.map((x) => [x.text, x.startMs, x.endMs]), [['허깅페이스는', 100, 700], ['오푸스', 800, 1100], ['4.5를', 1150, 1500], ['GitHub에', 1600, 2000], ['삼점오', 2100, 2400]]);
+  assert.equal(changes.length, 3);
+});
+
+test('fact_mismatch: 원문과 다른 퍼센트 · 금액 · 법안명 · 기관명은 고치지 않고 경고, 같은 사실은 통과', () => {
+  const anchors = B.buildGlossary([strongCard()]).factAnchors;
+  const seg = (text, i) => ({ text, startMs: i * 1000, endMs: i * 1000 + 900, speaker: 'host_left' });
+  const clean = S.detectFactMismatches([seg('점유율 35%에 투자 규모 1조 원입니다', 0), seg('2026년 1월 22일 AI 기본법 시행, 과기정통부 발표', 1), seg('인공지능 기본법은 중요합니다', 2)], anchors);
+  assert.deepEqual(clean.mismatches, []);
+  assert.equal(clean.hasFactMismatch, false);
+  const bad = S.detectFactMismatches([seg('점유율 45%에 2조 원', 0), seg('AI 진흥법과 NIA 발표', 1)], anchors);
+  assert.equal(bad.hasFactMismatch, true);
+  assert.deepEqual(bad.mismatches.map((m) => [m.type, m.heard]), [['percent', '45%'], ['money', '2조 원'], ['law', 'AI 진흥법'], ['org', 'NIA']]);
+});
+
+// ── 7. 타임라인 병합 · SRT · 챕터 · 하이라이트 ────────────────────────────
+test('audioStartSec만 더해 병합하고 1~2줄 srt · 다국어 srt · 유튜브 챕터 · 하이라이트를 만든다', async () => {
+  const plan = H.planChapters([{ index: 1, title: '브리핑', samples: 48000 * 400 }, { index: 2, title: '산업 토론', samples: 48000 * 700 }, { index: 3, title: '정책 토론', samples: 48000 * 700 }]);
+  const chapters = { sampleRate: 48000, corners: plan.corners };
+  const words = S.mergeTimeline([
+    { index: 1, words: [{ text: '첫', startMs: 0, endMs: 300, speaker: 'speaker_0' }], mapping: { speaker_0: 'host_left' } },
+    { index: 2, words: [{ text: '둘째', startMs: 1000, endMs: 1400, speaker: 'speaker_1' }], mapping: { speaker_1: 'host_right' } },
+  ], chapters);
+  assert.equal(words[1].startMs, plan.corners[1].audioStartSample / 48 + 1000);
+  assert.equal(words[1].speaker, 'host_right');
+  const cues = S.buildCues([{ text: '가나다라마바사아자차카타파하', startMs: 0, endMs: 900, speaker: 'host_left' }, { text: '가나다라마바사아자차카타파하', startMs: 950, endMs: 1800, speaker: 'host_left' }]);
+  assert.equal(cues.length, 1);
+  assert.equal(cues[0].lines.length, 2);
+  assert.match(S.toSrt(cues), /^1\n00:00:00,000 --> 00:00:01,800\n/);
+  const en = await S.translateCues(cues, async (t) => t.map(() => 'Hello there, this is the English line'));
+  assert.equal(en[0].startMs, 0);
+  assert.equal(S.buildYoutubeChapters(chapters), `00:00 브리핑\n06:41 산업 토론\n18:23 정책 토론`);
+  assert.throws(() => S.buildYoutubeChapters({ sampleRate: 48000, corners: H.planChapters([{ samples: 48000 * 5, title: 'a' }, { samples: 48000 * 100, title: 'b' }, { samples: 48000 * 100, title: 'c' }]).corners }), /10초 미만/);
+
+  const sentences = [];
+  for (let i = 0; i < 30; i += 1) sentences.push({ speaker: i % 2 ? 'host_right' : 'host_left', startMs: i * 5000, endMs: i * 5000 + 4800, text: i >= 10 && i < 20 ? '규제 완화 오픈웨이트 쟁점' : '평범한 이야기' });
+  const hl = S.selectHighlights(sentences, { keywords: ['규제', '오픈웨이트'] });
+  assert.ok(hl.length >= 2 && hl.length <= 3);
+  for (const h of hl) {
+    assert.ok(h.durationSec >= 35 && h.durationSec <= 55, String(h.durationSec));
+    assert.ok(sentences.some((s) => s.startMs === h.startMs) && sentences.some((s) => s.endMs === h.endMs), '문장 경계에 붙는다');
+  }
+  for (let i = 1; i < hl.length; i += 1) assert.ok(hl[i].startMs >= hl[i - 1].endMs, '겹치지 않는다');
+  assert.ok(hl[0].keywordHits > 0 || hl[1].keywordHits > 0);
+});
+
+// ── 8. SSRF · 저작권 기본값 · 큐시트 ───────────────────────────────────
+test('전역 유니캐스트 화이트리스트: 비전역 IPv4/IPv6 · 비표준 표기 · http · 막힌 출처를 모두 거부', () => {
+  for (const ip of ['100.64.0.1', '127.0.0.1', '10.1.2.3', '169.254.1.1', '172.16.0.1', '172.31.255.255', '100.127.255.255', '198.19.255.255', '192.0.0.1', '192.0.2.1', '198.51.100.1', '240.0.0.1', '3fff::1', '3fff:fff::1', '192.168.1.1', '198.18.0.1', '203.0.113.5', '224.0.0.1', '255.255.255.255', '0.0.0.0',
+    '::1', '::', 'fc00::1', 'fd12::1', 'fe80::1', 'ff02::1', '::ffff:127.0.0.1', '::ffff:8.8.8.8', '64:ff9b::1', '64:ff9b::8.8.8.8', '2002::1', '2001:db8::1', '100::1', '0177.0.0.1', '2130706433']) {
+    assert.equal(A.isGlobalUnicastIp(ip), false, ip);
+  }
+  for (const ip of ['172.32.0.1', '172.15.255.255', '100.128.0.1', '100.63.255.255', '198.20.0.1', '192.0.1.1', '3ffe::1', '8.8.8.8', '1.1.1.1', '2606:4700:4700::1111', '2a00:1450:4001::200e']) assert.equal(A.isGlobalUnicastIp(ip), true, ip);
+  const reason = (u) => A.checkUrl(u).reason;
+  assert.equal(reason('http://example.com/a.mp4'), 'https_only');
+  assert.equal(reason('ftp://example.com/a'), 'https_only');
+  assert.equal(reason('https://0177.0.0.1/a'), 'nonstandard_ip');
+  assert.equal(reason('https://2130706433/a'), 'nonstandard_ip');
+  assert.equal(reason('https://0x7f.0.0.1/a'), 'nonstandard_ip');
+  assert.equal(reason('https://127.1/a'), 'nonstandard_ip');
+  assert.equal(reason('https://127.0.0.1/a'), 'non_global_ip');
+  assert.equal(reason('https://[::1]/a'), 'non_global_ip');
+  assert.equal(reason('https://[::ffff:127.0.0.1]/a'), 'non_global_ip');
+  assert.equal(reason('https://user:pw@example.com/a'), 'credentials_in_url');
+  assert.equal(reason('https://example.com:8443/a'), 'nonstandard_port');
+  for (const u of ['https://www.youtube.com/watch?v=1', 'https://youtu.be/1', 'https://www.tiktok.com/@a/video/1', 'https://www.instagram.com/reel/1']) assert.equal(reason(u), 'blocked_source', u);
+  assert.equal(A.checkUrl('https://github.com/a.gif').ok, true);
+});
+
+const MP4 = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(40)]);
+const PNG = Buffer.concat([Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]), Buffer.alloc(40)]);
+function net(routes, dnsMap) {
+  const requests = [];
+  const resolver = async (host) => { if (!(host in dnsMap)) throw new Error(`dns ${host}`); return dnsMap[host]; };
+  const request = async (opts) => {
+    requests.push(opts);
+    const r = routes[`${opts.host}${opts.path}`];
+    if (!r) return { statusCode: 404, headers: {}, body: Buffer.alloc(0) };
+    return { statusCode: r.status || 200, headers: r.headers || {}, body: r.body || Buffer.alloc(0) };
+  };
+  return { requests, resolver, request };
+}
+
+test('SSRF: 매 홉 DNS 재해석 · 검증한 IP로 직접 연결(Host/SNI는 원래 이름) · 리다이렉트로 사설망 가면 거기서 멈춘다', async () => {
+  const n = net({
+    'cdn.example.com/a.mp4': { status: 302, headers: { location: 'https://internal.example.com/secret' } },
+    'ok.example.com/b.mp4': { headers: { 'content-type': 'application/octet-stream' }, body: MP4 },
+  }, { 'cdn.example.com': ['93.184.216.34'], 'internal.example.com': ['10.0.0.5'], 'rebind.example.com': ['93.184.216.34', '127.0.0.1'], 'ok.example.com': ['93.184.216.34'] });
+  const r1 = await A.validateAndFetchMedia({ url: 'https://cdn.example.com/a.mp4', type: 'video' }, { resolver: n.resolver, request: n.request });
+  assert.deepEqual([r1.status, r1.reason], ['blocked', 'non_global_ip']);
+  assert.equal(n.requests.length, 1, '사설 IP 홉에는 연결하지 않는다');
+  const r2 = await A.validateAndFetchMedia({ url: 'https://rebind.example.com/x', type: 'video' }, { resolver: n.resolver, request: n.request });
+  assert.equal(r2.reason, 'non_global_ip', 'DNS 결과 가운데 하나라도 비전역이면 거부');
+  const out = dir('fetch');
+  const r3 = await A.validateAndFetchMedia({ url: 'https://ok.example.com/b.mp4', type: 'video' }, { probeVideo: () => true, resolver: n.resolver, request: n.request, outDir: out, assetId: 'a1' });
+  assert.deepEqual([r3.status, r3.kind, r3.fromHtml], ['ok', 'mp4', false], 'application/octet-stream도 매직바이트로 판정');
+  assert.ok(fs.existsSync(r3.localPath) && path.basename(r3.localPath).startsWith('a1_'));
+  const last = n.requests[n.requests.length - 1];
+  assert.deepEqual([last.ip, last.host, last.path], ['93.184.216.34', 'ok.example.com', '/b.mp4']);
+  const r4 = await A.validateAndFetchMedia({ url: 'https://ok.example.com/b.mp4', type: 'image' }, { resolver: n.resolver, request: n.request });
+  assert.equal(r4.status, 'skipped_type_mismatch_or_no_media', '선언 type과 다르면 탈락');
+  const hops = [];
+  const loop = net(Object.fromEntries([0, 1, 2, 3, 4, 5, 6].map((i) => [`loop.example.com/${i}`, { status: 302, headers: { location: `/${i + 1}` } }])), { 'loop.example.com': ['93.184.216.34'] });
+  await assert.rejects(A.safeFetch('https://loop.example.com/0', { resolver: loop.resolver, request: loop.request, hops }), /too_many_redirects/);
+  assert.equal(hops.length, 6, '최대 5홉 리다이렉트');
+});
+
+test('HTML 글 URL: 선언 type에 맞는 후보만, og:image뿐인 video는 탈락, 추출 자산은 tier 2 · rightsVerified false', async () => {
+  const html = (body) => ({ headers: { 'content-type': 'text/html; charset=utf-8' }, body: Buffer.from(body) });
+  const n = net({
+    'blog.example.com/post': html('<html><head><meta property="og:image" content="https://img.example.com/logo.png"></head><body>글</body></html>'),
+    'blog.example.com/video': html('<meta property="og:image" content="/thumb.png"><meta property="og:video" content="https://media.example.com/demo.mp4">'),
+    'blog.example.com/fake': html('<meta name="twitter:player:stream" content="https://media.example.com/embed">'),
+    'blog.example.com/chart': html('<head><meta property="og:image" content="/og.png"></head><body><img src="/chart.png"></body>'),
+    'img.example.com/logo.png': { headers: { 'content-type': 'image/png' }, body: PNG },
+    'media.example.com/demo.mp4': { headers: { 'content-type': 'video/mp4' }, body: MP4 },
+    'media.example.com/embed': html('<iframe></iframe>'),
+    'blog.example.com/chart.png': { headers: { 'content-type': 'image/png' }, body: PNG },
+    'blog.example.com/thumb.png': { headers: { 'content-type': 'image/png' }, body: PNG },
+  }, { 'blog.example.com': ['93.184.216.34'], 'img.example.com': ['93.184.216.35'], 'media.example.com': ['93.184.216.36'] });
+  const opts = { resolver: n.resolver, request: n.request, probeVideo: () => true };
+  assert.equal((await A.validateAndFetchMedia({ url: 'https://blog.example.com/post', type: 'video' }, opts)).status, 'skipped_type_mismatch_or_no_media');
+  const v = await A.validateAndFetchMedia({ url: 'https://blog.example.com/video', type: 'video' }, opts);
+  assert.deepEqual([v.status, v.kind, v.fromHtml, v.tier, v.rightsVerified, v.resolvedMediaUrl], ['ok', 'mp4', true, 2, false, 'https://media.example.com/demo.mp4']);
+  const fake = await A.validateAndFetchMedia({ url: 'https://blog.example.com/fake', type: 'video' }, opts);
+  assert.equal(fake.status, 'skipped_type_mismatch_or_no_media');
+  assert.equal(fake.tried[0].reason, 'html_embed');
+  const img = await A.validateAndFetchMedia({ url: 'https://blog.example.com/chart', type: 'image' }, opts);
+  assert.equal(img.resolvedMediaUrl, 'https://blog.example.com/chart.png', '본문 <img>가 og:image보다 먼저');
+  // 사람이 1순위로 승인해 둔 자산이라도 HTML에서 뽑혔으면 2순위로 강등
+  const manifest = A.initAssetsManifest([{ title: 'c', mediaRefs: [{ url: 'https://blog.example.com/video', type: 'video', label: 'demo', sourceName: '공식 블로그' }] }],
+    { approvals: { 'https://blog.example.com/video': { licenseType: 'open_license', licenseEvidenceUrl: 'https://blog.example.com/license', rightsVerified: true } } });
+  assert.equal(manifest.assets[0].tier, 1);
+  await A.fetchAssets(manifest, opts);
+  assert.deepEqual([manifest.assets[0].tier, manifest.assets[0].rightsVerified, manifest.assets[0].licenseType], [2, false, 'unknown']);
+});
+
+test('assets_manifest 보수 기본값: 공공기관 도메인 · 이름이어도 unknown · tier 2 · false, 승인 근거가 있을 때만 1순위', () => {
+  const m = A.initAssetsManifest([strongCard()], {
+    approvals: { 'https://x.example.com/kogl2.png': { licenseType: 'kogl_2', licenseEvidenceUrl: 'https://x', rightsVerified: true } },
+    ownRecordings: [{ path: 'own.mp4', label: 'SYNK 실측', keywords: ['실측'] }],
+  });
+  assert.deepEqual(['licenseType', 'tier', 'rightsVerified'].map((k) => m.assets[0][k]), ['unknown', 2, false]);
+  assert.deepEqual(['licenseType', 'tier', 'rightsVerified'].map((k) => m.assets[1][k]), ['own_recording', 1, true]);
+  const base = m.assets[0];
+  assert.equal(A.applyApproval(base, { licenseType: 'kogl_1', licenseEvidenceUrl: 'https://www.kogl.or.kr/x', rightsVerified: true }).tier, 1);
+  assert.equal(A.applyApproval(base, { licenseType: 'kogl_1', rightsVerified: true }).tier, 2, '근거 URL이 없으면 1순위 아님');
+  const t2 = A.applyApproval(base, { licenseType: 'kogl_2', licenseEvidenceUrl: 'https://x', rightsVerified: true });
+  assert.deepEqual([t2.tier, t2.rightsVerified], [2, true]);
+});
+
+function cueFixture() {
+  const d = dir('cue-assets');
+  const file = (n) => { const f = path.join(d, n); fs.writeFileSync(f, 'x'); return f; };
+  return [
+    { assetId: 't1', status: 'ok', localPath: file('t1.mp4'), kind: 'mp4', type: 'video', tier: 1, licenseType: 'kogl_1', rightsVerified: true, sourceName: '과학기술정보통신부', label: 'AI 기본법 일정', keywords: ['기본법'] },
+    { assetId: 't2', status: 'ok', localPath: file('t2.gif'), kind: 'gif', type: 'gif', tier: 2, licenseType: 'unknown', rightsVerified: false, sourceName: 'X 시연', label: '라마 데모', keywords: ['라마'] },
+    { assetId: 'own', status: 'ok', localPath: file('own.mp4'), kind: 'mp4', type: 'video', tier: 1, licenseType: 'own_recording', rightsVerified: true, sourceName: 'SYNK', label: '실측', keywords: ['실측'] },
+  ];
+}
+const sent = (sec, text, dur = 14) => ({ startMs: sec * 1000, endMs: (sec + dur) * 1000, speaker: 'host_left', text });
+
+test('큐시트: 출처 배지 필수 · 2순위 단일/누적 10초 · split_vs 상한과 shortClipPolicy · 미승인 2순위면 공개 차단', () => {
+  const assets = cueFixture();
+  const sentences = [sent(0, '기본법 시행 일정'), sent(30, '라마 데모의 한계'), sent(100, '라마 데모 성능 평가'), sent(200, '라마 품질 논란'), sent(300, '실측 결과는 라마 대비 빠르다'), sent(400, '실측 한 번 더')];
+  const sheet = A.buildCueSheet({ sentences, assets });
+  const by = Object.fromEntries(sheet.cues.map((c) => [c.startSec, c]));
+  assert.equal(by[0].durationSec, 14);
+  assert.equal(by[0].sourceBadge, '출처: 과학기술정보통신부 · 공공누리 제1유형');
+  assert.equal(by[30].durationSec, 10, '2순위 단일 큐 10초');
+  assert.equal(by[30].shortClipPolicy, 'loop');
+  assert.equal(by[100], undefined, '같은 2순위 자산은 누적 10초를 다 써서 더 나오지 않는다');
+  const total = sheet.cues.filter((c) => c.assetIds.includes('t2')).reduce((s, c) => s + c.durationSec, 0);
+  assert.ok(total <= 10 + 1e-9);
+  assert.ok(sheet.cues.every((c) => c.sourceBadge.trim()));
+  assert.equal(sheet.publishBlockedReason, 'unverified_tier2_assets');
+  const vs = A.buildCueSheet({ sentences: [sent(0, '실측 결과는 라마 대비 빠르다', 20)], assets });
+  assert.deepEqual([vs.cues[0].layout, vs.cues[0].tier, vs.cues[0].durationSec, vs.cues[0].shortClipPolicy], ['split_vs', 2, 10, 'loop']);
+  assert.deepEqual(vs.cues[0].sourceBadge.split(' / ').sort(), ['SYNK 실측 화면', '출처: X 시연'].sort(), '좌우 두 자산 배지 모두');
+  const verified = A.buildCueSheet({ sentences, assets: assets.map((a) => ({ ...a, rightsVerified: true })) });
+  assert.equal(verified.publishBlockedReason, null);
+  // 쇼츠는 구간 안에서 누적 10초를 따로 센다
+  const shorts = A.buildCueSheet({ sentences, assets, windowStartSec: 95, windowEndSec: 140 });
+  assert.deepEqual(shorts.cues.map((c) => [c.startSec, c.durationSec]), [[100, 10]]);
+});
+
+// ── 9. 렌더 매니페스트 · 발행 묶음 통합 ─────────────────────────────────
+test('render_manifest: 16x9는 hardsubs [] · 9x16은 한국어 hardsubs와 0초 기준 큐, manifest.rs 칸 이름 그대로', () => {
+  const ep = dir('manifest');
+  tone(path.join(ep, 'episode_full.wav'), { sec: 120, freq: 200 });
+  const chapters = { sampleRate: 48000, corners: H.planChapters([{ index: 1, title: '브리핑', samples: 48000 * 40 }, { index: 2, title: '토론', samples: 48000 * 78.2 }]).corners };
+  const assets = cueFixture();
+  const sentences = [sent(2, '기본법 일정'), sent(50, '라마 데모 성능 분석'), sent(66, '라마 데모 한계 평가')];
+  const sheet = A.buildCueSheet({ sentences, assets });
+  const segs = [{ startSec: 0, endSec: 30, speaker: 'host_left' }, { startSec: 30, endSec: 90, speaker: 'speaker_9' }];
+  const main = K.buildRenderManifest16x9({ episodeDir: ep, chapters, speakerSegments: segs, cueSheet: sheet });
+  assert.deepEqual(main.hardsubs, []);
+  assert.equal(main.mode, '16x9');
+  assert.equal(main.audioWavPath, 'episode_full.wav');
+  assert.deepEqual(Object.keys(main.chapters[1]), ['cornerIndex', 'title', 'audioStartSec', 'jingleStartSec']);
+  assert.equal(main.chapters[0].jingleStartSec, null);
+  assert.equal(main.speakerSegments[1].speaker, 'host_shared', '모르는 화자는 host_shared로');
+  assert.deepEqual(Object.keys(main.cueSheet[0]).sort(), ['assets', 'caption', 'durationSec', 'id', 'layout', 'sourceBadge', 'startSec', 'tier']);
+  assert.deepEqual(Object.keys(main.cueSheet[0].assets[0]).sort(), ['kind', 'label', 'path', 'shortClipPolicy']);
+  for (const c of main.cueSheet) for (const a of c.assets) assert.ok(fs.existsSync(path.resolve(ep, a.path)), a.path);
+  assert.deepEqual(K.validateRenderManifest(main), []);
+  assert.ok(K.validateRenderManifest({ ...main, hardsubs: [{ startSec: 0, endSec: 1, text: 'x' }] }).includes('16x9 본편 hardsubs는 비어 있어야 함'));
+
+  const cuesKo = [{ startMs: 46000, endMs: 49000, text: '쇼츠 자막 한 줄', lines: ['쇼츠 자막 한 줄'], speaker: 'host_left' }, { startMs: 200000, endMs: 201000, text: '밖', speaker: 'host_left' }];
+  const highlight = { id: 'hl_1', startSec: 45, endSec: 90 };
+  const s = K.buildShortsManifest({ episodeDir: ep, highlight, sentences, cuesKo, speakerSegments: segs, assets, chapters });
+  assert.equal(s.manifest.mode, '9x16');
+  assert.deepEqual(s.manifest.hardsubs, [{ startSec: 1, endSec: 4, text: '쇼츠 자막 한 줄', speaker: 'host_left' }]);
+  assert.equal(C.readWavInfo(s.audioPath).totalSamples, 45 * 48000);
+  assert.deepEqual(s.manifest.cueSheet.map((c) => [c.startSec, c.durationSec, c.tier]), [[5, 10, 2]], '2순위 누적 10초 — 66초 큐는 빠짐');
+  assert.equal(s.manifest.chapters[0].cornerIndex, 2);
+  for (const c of s.manifest.cueSheet) for (const a of c.assets) assert.ok(fs.existsSync(path.resolve(ep, 'shorts', a.path)));
+  assert.deepEqual(K.validateRenderManifest(s.manifest), []);
+  assert.throws(() => K.buildShortsManifest({ episodeDir: ep, highlight: { id: 'x', startSec: 0, endSec: 20 }, sentences, cuesKo, assets, chapters }), /35~55초/);
+});
+
+test('발행 묶음: sns-publisher buildPlan/validateItem 오류 0건, 사실 불일치 · 미승인 2순위는 --초안에서만', () => {
+  const root = dir('publish');
+  const ch = '00:00 1부 브리핑\n07:12 2부 산업 토론\n21:40 3부 정책 토론\n36:05 4부 내일의 액션';
+  const chEn = '00:00 Part 1 Briefing\n07:12 Part 2 Industry\n21:40 Part 3 Policy\n36:05 Part 4 Actions';
+  const video = path.join(root, 'v.mp4');
+  fs.writeFileSync(video, MP4);
+  const args = { outRoot: root, title: 'AI 토론 라디오 1회', description: K.composeDescription('이번 주 AI 토론', ch), en: { title: 'AI Debate Radio #1', description: K.composeDescription('This week', chEn) },
+    srtKo: '1\n00:00:00,000 --> 00:00:01,000\n안녕\n', srtEn: '1\n00:00:00,000 --> 00:00:01,000\nHello\n', videoPath: video, durationSec: 2400 };
+  const r = K.buildPublishBundle(args);
+  const m = C.readJson(path.join(r.dir, '원고.json'));
+  assert.deepEqual([m.brand, m.platform, m.format, m.language, m.audioLanguage], ['synkbrief', 'YouTube', 'radio-longform', 'ko', 'ko']);
+  assert.deepEqual([m.containsSyntheticMedia, m.durationSec], [true, 2400]);
+  assert.deepEqual(m.autoDubPolicy, { targetLanguages: ['en'], manualReviewFirstEpisodes: 5 });
+  const plan = P.buildPlan({ root, accountsFile: P.DEFAULT_ACCOUNTS });
+  const item = plan.items.find((i) => i.id === '01-synkbrief-youtube');
+  assert.equal(item.accountKey, 'synkbrief-youtube');
+  assert.deepEqual(item.errors, []);
+  assert.deepEqual(P.validateItem(item), []);
+  assert.deepEqual(item.localizations.en.title, 'AI Debate Radio #1');
+  assert.deepEqual(item.subtitles.map((f) => path.basename(f)).sort(), ['subtitles-en.srt', 'subtitles-ko.srt']);
+
+  assert.throws(() => K.buildPublishBundle({ ...args, outRoot: dir('blocked1'), hasFactMismatch: true }), (e) => e.code === 'PUBLISH_BLOCKED' && e.reasons.includes('fact_mismatch'));
+  assert.throws(() => K.buildPublishBundle({ ...args, outRoot: dir('blocked2'), publishBlockedReason: 'unverified_tier2_assets' }), (e) => e.code === 'PUBLISH_BLOCKED');
+  const draft = K.buildPublishBundle({ ...args, outRoot: dir('draft'), hasFactMismatch: true, publishBlockedReason: 'unverified_tier2_assets', draft: true });
+  assert.deepEqual(C.readJson(path.join(draft.dir, '원고.json')).draftReasons, ['fact_mismatch', 'unverified_tier2_assets']);
+  assert.equal(P.buildPlan({ root: path.dirname(draft.dir), accountsFile: P.DEFAULT_ACCOUNTS }).items[0].publish.visibility, 'private', '초안은 비공개');
+  // CB10: 초안은 공개·예약을 발행 검사에서 막는다
+  const draftItem = P.buildPlan({ root: path.dirname(draft.dir), accountsFile: P.DEFAULT_ACCOUNTS }).items[0];
+  assert.equal(draftItem.draft, true);
+  assert.deepEqual(draftItem.errors, []);
+  assert.ok(P.validateItem({ ...draftItem, publish: { visibility: 'public' } }).some((e) => e.includes('초안 묶음')));
+  assert.ok(P.validateItem({ ...draftItem, publish: { visibility: 'private', publishAt: '2099-01-01T00:00:00Z' } }).some((e) => e.includes('초안 묶음')), 'GB4');
+  // GD3 · CD4: 다시 만들면 옛 썸네일은 사라지고, 새 준비가 실패하면 옛 묶음이 그대로다
+  const thumb = path.join(root, 't.png');
+  fs.writeFileSync(thumb, PNG);
+  K.buildPublishBundle({ ...args, thumbnailPath: thumb });
+  fs.writeFileSync(path.join(r.dir, '메모.md'), '메모');
+  const locked = mock.method(fs, 'copyFileSync', () => { throw new Error('복사 중단'); });
+  try { assert.throws(() => K.buildPublishBundle({ ...args, title: '새 제목', thumbnailPath: thumb }), /복사 중단/); } finally { locked.mock.restore(); }
+  assert.equal(C.readJson(path.join(r.dir, '원고.json')).title, args.title);
+  K.buildPublishBundle({ ...args, title: '새 제목', videoPath: path.join(r.dir, 'video.mp4') });
+  assert.deepEqual([fs.existsSync(path.join(r.dir, 'thumbnail.png')), C.readJson(path.join(r.dir, '원고.json')).title, fs.existsSync(path.join(r.dir, '메모.md')), fs.existsSync(path.join(r.dir, 'video.mp4'))], [false, '새 제목', true, true]);
+  assert.deepEqual(fs.readdirSync(root).filter((x) => x.startsWith('.')), []);
+  K.buildPublishBundle(args);
+  assert.deepEqual(P.validateItem({ ...item, publish: { visibility: 'public' } }), []);
+  // GA1 · GB8
+  assert.throws(() => K.buildPublishBundle({ ...args, outRoot: dir('lastch'), durationSec: 36 * 60 + 10 }), /마지막 챕터 구간이 10초 미만/);
+  assert.throws(() => K.buildPublishBundle({ ...args, outRoot: dir('nochapter'), en: { title: 't', description: 'none' } }), /챕터가 3개 미만\(0개\)/);
+  // CB1 · GB14: 없는 자막 경로나 시각 줄 없는 자막은 쓰지 않는다(묶음도 만들지 않는다)
+  const missingSrt = path.join(root, 'subtitles-en.srt');
+  for (const over of [{ srtEn: undefined, srtEnPath: missingSrt }, { srtEn: missingSrt }]) {
+    const out = path.join(ROOT, 'nosrt');
+    assert.throws(() => K.buildPublishBundle({ ...args, ...over, outRoot: out }), /영어 자막 파일 없음: .*subtitles-en\.srt/);
+    assert.equal(fs.existsSync(out), false);
+  }
+  const plainSrt = path.join(root, 'plain.srt');
+  fs.writeFileSync(plainSrt, '자막 아님');
+  assert.throws(() => K.buildPublishBundle({ ...args, srtEn: undefined, srtEnPath: plainSrt, outRoot: dir('plain') }), /시각 줄/);
+  // GB15: 영상 없이 다시 만들면 지난 영상이 발행 자리에 남지 않는다
+  const noVideo = K.buildPublishBundle({ ...args, videoPath: null });
+  assert.equal(fs.existsSync(path.join(noVideo.dir, 'video.mp4')), false);
+  assert.ok(P.buildPlan({ root, accountsFile: P.DEFAULT_ACCOUNTS }).items[0].errors.includes('video.mp4 없음'));
+  assert.throws(() => K.buildPublishBundle({ ...args, outRoot: dir('badch'), description: '00:00 a\n00:05 b' }), (e) => e.code === 'BUNDLE_INVALID');
+});
+
+// ── 10. 1차 교차 검수(2026-12-04) 지적 회귀 ──────────────────────────────
+test('GC1: 호스트 없는 주소는 출처가 아니다', () => {
+  for (const u of ['https://?', 'https://', 'https://#x', 'https://localhost', 'https://a b.com', 'ftp://a.example.com', 'javascript:alert(1)', null]) assert.equal(B.isSourceUrl(u), false, String(u));
+  for (const u of ['https://www.msit.go.kr/a?b=1', 'http://1.2.3.4/x', ' https://한국.kr/a ']) assert.equal(B.isSourceUrl(u), true, u);
+  const d = strongCard().debate;
+  const fake = strongCard({ debate: { ...d, keyFacts: [{ text: 'x', url: 'https://?', date: '2026-01-22' }], sideA: [{ text: 'a', url: 'https://?' }], sideB: [{ text: 'b', url: 'https://?' }] } });
+  assert.deepEqual(B.evaluateCornerGate(fake, { format: '토론' }).reasons, ['no_official_keyfact', 'no_sideA', 'no_sideB']);
+});
+
+test('GC2 · CC4: 한글 계정명과 이름은 지우고 일반 낱말은 그대로 둔다', () => {
+  const t = (x) => B.anonymizeOpinion(x, 'x').replace('[x] ', '');
+  assert.equal(t('@홍길동 의견에 동의합니다'), '의견에 동의합니다');
+  for (const keep of ['video demo 좋다', '좋은 아이디어 입니다', 'nearby 서버', '선생님 말씀', '부모님께 감사', '아저씨가 맑은날씨 좋다', '날씨, 솜씨, 글씨']) assert.equal(t(keep), keep);
+  for (const keep of ['built by Meta, not by OpenAI', 'beaten by Qwen on coding', '클러스터(커뮤니티 배포판)']) assert.equal(t(keep), keep);
+  assert.equal(t('a.b+x@mail.c-d.co.kr 메일'), '메일');
+  for (const [raw, gone] of [['박지민님이 말했다', /박지민/], ['홍길동 씨 의견', /홍길동/], ['작성자: 홍길동 글', /홍길동/], ['닉네임 kim99 글', /kim99/], ['ID: abc123', /abc123/], ['Posted by: kimdev 글', /kimdev/], ['Author: kimdev', /kimdev/], ['김민수(레딧 댓글) 편해졌어요', /김민수|레딧/], ['홍길동 (커뮤니티 작성) 글', /홍길동/], ['「@누구야」', /누구야/]]) assert.doesNotMatch(t(raw), gone);
+});
+
+test('GC3: URL이 없어 소스에서 빠진 주장의 수치는 기준표에 넣지 않는다', () => {
+  const d = strongCard().debate;
+  const g = B.buildGlossary([strongCard({ summary: '요약에만 있는 77%', debate: { ...d, sideA: [...d.sideA, { text: '900억 원 효과', url: null }] } })]);
+  const nums = g.factAnchors.numbers.map((n) => n.norm);
+  assert.equal(nums.includes('900억원'), false);
+  assert.equal(nums.includes('77%'), false);
+  assert.ok(nums.includes('35%'));
+});
+
+test('GC4: 지시문이 500자를 넘으면 지난 회차 파일을 하나도 바꾸지 않는다 · 보류된 코너의 옛 소스는 치운다', () => {
+  const out = dir('brief-atomic');
+  const snapshot = () => Object.fromEntries(fs.readdirSync(out, { recursive: true }).map(String).filter((f) => fs.statSync(path.join(out, f)).isFile()).sort().map((f) => [f, fs.readFileSync(path.join(out, f), 'utf8')]));
+  B.writeEpisodeBrief(out, [strongCard()], { collectedAt: '2026-12-04' });
+  const before = snapshot();
+  assert.ok(fs.existsSync(path.join(out, 'brief', 'corner_03', 'corner.json')), 'CB5: 처음엔 있었다');
+  assert.throws(() => B.writeEpisodeBrief(out, [strongCard({ debate: { ...strongCard().debate, motion: '가'.repeat(400) } })], { collectedAt: '2026-12-05' }), (e) => e.code === 'FOCUS_PROMPT_TOO_LONG');
+  assert.deepEqual(snapshot(), before);
+  B.writeEpisodeBrief(out, [], {});
+  assert.equal(fs.existsSync(path.join(out, 'brief', 'corner_03', 'corner.json')), false);
+});
+
+test('GC5 · GC6 · GC7: 부호 · 완전한 날짜 · 달러 금액을 정확히 비교한다', () => {
+  const norms = (t) => F.extractNumbers(t).map((n) => n.norm);
+  assert.deepEqual(['성장률 5%', '성장률 -5%', '성장률 −5%', '성장률 마이너스 5%', '10-20%', '- 35% 점유'].map((t) => norms(t).join()), ['5%', '-5%', '-5%', '-5%', '10%,20%', '35%']);
+  assert.deepEqual(['2026-01-22', '2026년 1월 22일', '2026.1.22', '2026년 1월', '1월 22일', '2026년'].map((t) => norms(t).join()), ['2026-1-22', '2026-1-22', '2026-1-22', '2026-1', '1-22', '2026년']);
+  for (const t of ['$1 billion', '1bn dollars', '1B달러', '10억 달러', '$1B']) assert.deepEqual(norms(t), ['10억달러'], t);
+  for (const t of ['$1 million', '100만 달러', '1백만달러']) assert.deepEqual(norms(t), ['100만달러'], t);
+  for (const t of ['$1.2 trillion', '1조 2000억 달러', '1조 2천억 달러']) assert.deepEqual(norms(t), ['12000억달러'], t);
+  // CD1 · GD7
+  for (const [t, n] of [['1조 2천억 원', '1조2000억원'], ['1조 9천억 원', '1조9000억원'], ['1.2조 원', '1조2000억원'], ['3천억 원', '3000억원'], ['3,000억원', '3000억원'], ['5천만 원', '5000만원'], ['2천 명', '2000명'], ['5백만 명', '500만명'], ['1천5백억 원', '1500억원'],
+    ['10-30%', '10%,30%'], ['20~30%', '20%,30%'], ['10-20억 원', '10억원,20억원'], ['-5~10%', '-5%,10%']]) assert.equal(norms(t).join(), n, t);
+  const range = F.buildFactAnchors(['도입률 10-30%']);
+  assert.deepEqual(S.detectFactMismatches([{ text: '도입률 20-30%' }], range).mismatches.map((m) => m.norm), ['20%']);
+  const anchors = F.buildFactAnchors(['2026-01-22 발표', '2026-02-15 발표', '성장률 5%', '투자 $1 billion']);
+  const bad = (text) => S.detectFactMismatches([{ text, startMs: 0, endMs: 1 }], anchors).mismatches.map((m) => m.norm);
+  assert.deepEqual(bad('2026년 1월 22일에 10억 달러, 성장률 5%. 1월 22일, 2026년 2월'), []);
+  assert.deepEqual(bad('2026년 2월 22일'), ['2026-2-22']);
+  assert.deepEqual(bad('2월 22일'), ['2-22']);
+  assert.deepEqual(bad('성장률 -5%'), ['-5%']);
+});
+
+test('CC3 · GC17: 기관명과 법안명은 다른 말이나 다른 이름을 같은 것으로 보지 않는다', () => {
+  for (const t of ['AI 교육부터 바꿔야 합니다', '교육부문', '산업부문에서', '산업부터', '금융위기', 'CALIFORNIA']) assert.deepEqual(F.extractOrgs(t), [], t);
+  for (const t of ['교육부는', '교육부에서는', '교육부 발표', '금융위가', '산업부 관계자', '교육부장관은', 'NIA가']) assert.equal(F.extractOrgs(t).length, 1, t);
+  const anchors = F.buildFactAnchors(['AI 기본법']);
+  const bad = (text) => S.detectFactMismatches([{ text, startMs: 0, endMs: 1 }], anchors).mismatches.map((m) => m.norm);
+  assert.deepEqual(bad('어제 AI기본법, 인공지능 기본법은, 한국 AI 기본법 이번 법안'), []);
+  assert.deepEqual(bad('생성AI기본법'), ['생성ai기본법']);
+  assert.deepEqual(bad('생성 AI 기본법'), ['생성ai기본법']);
+});
+
+test('GC21: mediaRefs가 배열이 아니면 버리지 않고 스키마 오류로 남긴다', () => {
+  for (const bad of [null, {}, 'x', 3]) assert.ok(B.normalizeAndValidateCard(strongCard({ mediaRefs: bad })).errors.some((e) => e.includes('mediaRefs')), JSON.stringify(bad));
+});
+
+test('GC8 · CC7: 끝점이 붙은 막힌 도메인도 거부하고 리다이렉트에서도 막는다', async () => {
+  for (const u of ['https://www.youtube.com./watch?v=1', 'https://youtu.be./x']) assert.equal(A.checkUrl(u).reason, 'blocked_source', u);
+  const n = net({ 'ok.example.com/a': { status: 302, headers: { location: 'https://youtu.be./x' } } }, { 'ok.example.com': ['93.184.216.34'] });
+  await assert.rejects(A.safeFetch('https://ok.example.com/a', n), (e) => e.code === 'blocked_source');
+});
+
+test('GC9: 소리만 든 M4A는 영상으로 받지 않고 다음 후보로 넘어간다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, async () => {
+  const d = dir('probe');
+  const run = (args) => assert.equal(childProcess.spawnSync('ffmpeg', ['-y', '-loglevel', 'error', ...args], { windowsHide: true }).status, 0);
+  run(['-f', 'lavfi', '-i', 'sine=d=0.3', '-c:a', 'aac', path.join(d, 'a.m4a')]);
+  run(['-f', 'lavfi', '-i', 'color=s=64x64:d=0.3', '-pix_fmt', 'yuv420p', path.join(d, 'v.mp4')]);
+  const [audio, video] = ['a.m4a', 'v.mp4'].map((f) => fs.readFileSync(path.join(d, f)));
+  const n = net({
+    'e.example.com/p': { headers: { 'content-type': 'text/html' }, body: Buffer.from('<video><source src="/a.m4a"><source src="/v.mp4"></video>') },
+    'e.example.com/a.m4a': { headers: { 'content-type': 'video/mp4' }, body: audio }, 'e.example.com/v.mp4': { headers: { 'content-type': 'video/mp4' }, body: video },
+  }, { 'e.example.com': ['93.184.216.34'] });
+  const r = await A.validateAndFetchMedia({ url: 'https://e.example.com/p', type: 'video' }, n);
+  assert.deepEqual([r.status, r.resolvedMediaUrl, r.tried[0].reason], ['ok', 'https://e.example.com/v.mp4', 'no_video_stream']);
+  assert.equal((await A.validateAndFetchMedia({ url: 'https://e.example.com/a.m4a', type: 'video' }, n)).reason, 'no_video_stream');
+});
+
+test('GC10: 다시 받은 파일이 바뀌면 권리 승인을 지우고, 새 승인 기록이 있어야 다시 켠다', async () => {
+  const url = 'https://e.example.com/p.png';
+  const card = { title: 'c', mediaRefs: [{ url, type: 'image', label: '표', sourceName: 's' }] };
+  const approval = (verifiedDate) => ({ licenseType: 'kogl_1', licenseEvidenceUrl: 'https://e.example.com/l', rightsVerified: true, verifiedDate });
+  const get = async (tail, date, previous) => A.fetchAssets(A.initAssetsManifest([card], { approvals: { [url]: approval(date) } }), {
+    ...net({ 'e.example.com/p.png': { body: Buffer.concat([PNG, Buffer.from(tail)]) } }, { 'e.example.com': ['93.184.216.34'] }), previous });
+  const rights = (m) => [m.assets[0].tier, m.assets[0].rightsVerified, m.assets[0].licenseType];
+  const first = await get('a', 'd1', null);
+  assert.deepEqual(rights(first), [1, true, 'kogl_1']);
+  assert.deepEqual(rights(await get('a', 'd1', first)), [1, true, 'kogl_1'], '그대로면 승인 유지');
+  const changed = await get('b', 'd1', first);
+  assert.deepEqual(rights(changed), [2, false, 'unknown']);
+  const again = await get('b', 'd1', changed);
+  assert.deepEqual(rights(again), [2, false, 'unknown'], '같은 승인으로는 다시 켜지지 않는다');
+  assert.deepEqual(rights(await get('b', 'd2', again)), [1, true, 'kogl_1']);
+  const moved = await A.fetchAssets(A.initAssetsManifest([card], { approvals: { [url]: approval('d1') } }), {
+    ...net({ 'e.example.com/p.png': { status: 302, headers: { location: '/q.png' } }, 'e.example.com/q.png': { body: Buffer.concat([PNG, Buffer.from('a')]) } }, { 'e.example.com': ['93.184.216.34'] }), previous: first });
+  assert.deepEqual(rights(moved), [1, true, 'kogl_1'], 'CD2: 파일이 같으면 서명 주소가 바뀌어도 유지');
+  // GD2: 바뀐 파일을 받아도 승인받은 옛 파일은 그대로 남는다
+  const outDir = dir('rights-out');
+  const fetchTo = async (tail) => (await A.fetchAssets(A.initAssetsManifest([card]), { ...net({ 'e.example.com/p.png': { body: Buffer.concat([PNG, Buffer.from(tail)]) } }, { 'e.example.com': ['93.184.216.34'] }), outDir })).assets[0];
+  const oldFile = await fetchTo('a'), newFile = await fetchTo('b');
+  assert.notEqual(oldFile.localPath, newFile.localPath);
+  assert.equal(C.sha256File(oldFile.localPath), oldFile.sha256);
+  assert.deepEqual(fs.readdirSync(outDir).filter((x) => x.includes('.tmp.')), []);
+});
+
+test('GC11 · CC5: 같은 파일은 주소가 달라도 누적 10초, 최소 길이보다 짧은 큐는 만들지 않는다', () => {
+  const asset = (over) => ({ status: 'ok', localPath: 'x.mp4', kind: 'mp4', type: 'video', tier: 2, rightsVerified: true, sourceName: 'src', keywords: ['라마'], ...over });
+  const total = (assets) => A.buildCueSheet({ sentences: [sent(0, '라마 성능 하나'), sent(70, '라마 성능 둘'), sent(140, '라마 성능 셋')], assets }).cues.reduce((n, c) => n + c.durationSec, 0);
+  assert.equal(A.assetIdFor('https://e.com/v#t=10'), A.assetIdFor('https://e.com/v#t=20'));
+  assert.equal(total([asset({ assetId: 'a', url: 'https://e.com/v#t=10' }), asset({ assetId: 'b', url: 'https://e.com/v#t=20' })]), 10);
+  assert.equal(total([asset({ assetId: 'a', url: 'https://e.com/1', sha256: 'same' }), asset({ assetId: 'b', url: 'https://e.com/2', sha256: 'same' })]), 10);
+  assert.equal(total([asset({ assetId: 'a', sha256: '1' }), asset({ assetId: 'b', sha256: '2' })]), 20);
+  // GD13: 해상도만 다른 같은 원본은 합쳐 10초
+  const pair = (x, y) => total([asset({ assetId: 'a', sha256: '1', cardTitle: 'c', label: x }), asset({ assetId: 'b', sha256: '2', cardTitle: 'c', label: y })]);
+  assert.deepEqual([pair('데모 HD', '데모 720p'), pair('데모 하나', '데모 둘')], [10, 20]);
+  const flicker = A.buildCueSheet({ sentences: [sent(0, '라마 성능 하나', 9.9), sent(70, '라마 성능 둘', 9)], assets: [asset({ assetId: 'a' })] });
+  assert.deepEqual(flicker.cues.map((c) => c.durationSec), [9.9]);
+  assert.deepEqual(A.buildCueSheet({ sentences: [sent(0, '라마')], assets: [asset({ assetId: 'a' })], windowEndSec: 3 }).cues, []);
+});
+
+test('CC6 · GC23: 흔한 낱말과 낱말 일부로는 맞지 않고, 비교 화면 두 번째 자산도 놓이는 시각으로 60초를 잰다', () => {
+  assert.deepEqual(A.assetKeywords({ label: 'AI 모델 데모', cardTitle: 'GPT-5 정책' }), ['gpt-5']);
+  assert.equal(A.keywordMatches('ai', 'openai said'), false);
+  assert.equal(A.keywordMatches('gpt-5', 'GPT-5는 빠르다'), true);
+  const assets = [['one', '하나'], ['two', '둘째']].map(([assetId, k]) => ({ assetId, status: 'ok', localPath: 'x', kind: 'mp4', type: 'video', tier: 1, rightsVerified: true, sourceName: 'src', label: 'l', keywords: [k] }));
+  const sheet = A.buildCueSheet({ sentences: [sent(0, '둘째', 10), sent(55, '하나 비교', 10), sent(62, '둘째 다시', 5)], assets });
+  assert.deepEqual(sheet.cues.find((c) => c.startSec === 55).assetIds, ['one']);
+});
+
+test('GC22: 조금씩 흘려 보내는 응답도 전체 시간으로 끊는다', async () => {
+  const { EventEmitter } = require('node:events');
+  let drip;
+  const guard = setTimeout(() => clearInterval(drip), 3000); // GB5: 끊기지 않아도 시험이 멈추지 않게
+  guard.unref();
+  const requestImpl = (opts, onResponse) => {
+    const req = new EventEmitter();
+    req.destroy = (e) => { clearInterval(drip); req.emit('error', e); };
+    req.end = () => { const res = new EventEmitter(); res.statusCode = 200; res.headers = {}; onResponse(res); drip = setInterval(() => res.emit('data', Buffer.from('x')), 2); drip.unref(); };
+    return req;
+  };
+  await assert.rejects(A.defaultRequest({ ip: '93.184.216.34', host: 'e.com', path: '/', timeoutMs: 1000, totalTimeoutMs: 40, requestImpl }), /download_total_timeout/);
+  clearTimeout(guard); clearInterval(drip);
+  // CB3 · GB2: 검증한 IP로 붙고 SNI · Host는 원래 이름. GD17: HTML은 2MB를 넘는 순간 끊는다
+  let opts, sentBytes = 0;
+  const stream = (type, total) => (o, onResponse) => {
+    opts = o;
+    const req = new EventEmitter();
+    let dead = false;
+    req.destroy = (e) => { dead = true; req.emit('error', e); };
+    req.end = () => { const res = new EventEmitter(); res.statusCode = 200; res.headers = { 'content-type': type }; onResponse(res); sentBytes = 0; while (!dead && sentBytes < total) { sentBytes += 65536; res.emit('data', Buffer.alloc(65536)); } if (!dead) res.emit('end'); };
+    return req;
+  };
+  const go = (type, total, extra) => A.defaultRequest({ ip: '93.184.216.34', host: 'e.com', path: '/p', requestImpl: stream(type, total), ...extra });
+  assert.equal((await go('video/mp4', 5 * 1024 * 1024)).statusCode, 200);
+  assert.deepEqual([opts.host, opts.servername, opts.headers.Host, opts.path, opts.port], ['93.184.216.34', 'e.com', 'e.com', '/p', 443]);
+  await assert.rejects(go('text/html; charset=utf-8', 5 * 1024 * 1024), /too_large/);
+  assert.ok(sentBytes <= A.MAX_HTML_BYTES + 65536);
+  await assert.rejects(go('video/mp4', 200000, { maxBytes: 100000 }), /too_large/);
+});
+
+test('GC12: 셀 수 없는 예산 값이면 유료 요청을 보내지 않는다', async () => {
+  const month = new Date().toISOString().slice(0, 7);
+  const base = { ...S.DEFAULT_BUDGET, mode: 'local_ledger', monthlyMinutesLimit: 300 };
+  const check = (over) => S.checkScribeBudget({ minutes: 1, key: 'k', month, budget: { ...base, ...over }, fetchImpl: async () => { throw new Error('부르면 안 됨'); } });
+  for (const over of [{ monthlyMinutesLimit: '300분' }, { monthlyMinutesLimit: null }, { monthlyMinutesLimit: 0 }, { monthlyMinutesLimit: Infinity }, { ledger: { month, usedMinutes: 'x' } }, { ledger: { month, usedMinutes: -5 } }, { safetyFactor: 'x' }, { mode: 'subscription', creditsPerMin: 'x' }]) {
+    await assert.rejects(check(over), (e) => e.code === 'SCRIBE_BUDGET', JSON.stringify(over));
+  }
+  assert.equal((await check({ ledger: { month, usedMinutes: 10 } })).remaining, 290);
+});
+
+const scribeCorner = (d, index = 1) => { const wavPath = tone(path.join(d, `c${index}.wav`), { sec: 1, freq: 150 + index }); return { index, wavPath, wavSha256: C.sha256File(wavPath), samples: 48000 * 60 }; };
+const SCRIBE_OK = JSON.stringify({ words: [{ text: '안녕', start: 0.1, end: 0.4, type: 'word', speaker_id: 'speaker_0' }] });
+
+test('GC13: 같은 코너를 동시에 받아쓰면 한 번만 보낸다', async () => {
+  const d = dir('scribe-race');
+  const corner = scribeCorner(d);
+  let posts = 0;
+  const fetchImpl = async () => { posts += 1; await new Promise((r) => setTimeout(r, 60)); return new Response(SCRIBE_OK); };
+  const rs = await Promise.all([1, 2, 3].map(() => S.transcribeCorner({ corner, cacheDir: d, key: 'k', fetchImpl, lockOptions: { retryMs: 5 } })));
+  assert.equal(posts, 1);
+  assert.deepEqual(rs.map((r) => r.cached).sort(), [false, true, true]);
+  assert.deepEqual(fs.readdirSync(d).filter((f) => f.endsWith('.lock')), []);
+});
+
+test('GC14 · CC2: 잘린 응답이나 낱말 없는 응답은 캐시하지 않고, 남아 있던 깨진 캐시도 믿지 않는다', async () => {
+  const d = dir('scribe-broken');
+  const corner = scribeCorner(d);
+  const file = S.transcriptPath(d, 1, S.scribeCacheKey(corner.wavSha256));
+  for (const body of ['{"words":[{"te', '', '{}', '{"words":[]}', '{"words":{}}', '{"words":[{"type":"audio_event","text":"(웃음)"}]}', '{"words":[{"type":"word","text":" "}]}',
+    '{"words":[{"type":"word","text":"말"}]}', '{"words":[{"type":"word","text":"말","start":0,"end":null}]}', '{"words":[{"type":"word","text":"말","start":2,"end":1}]}', '{"words":[{"type":"word","text":"말","start":0,"end":1},{"type":"word","text":"말","start":"x","end":2}]}']) {
+    await assert.rejects(S.transcribeCorner({ corner, cacheDir: d, key: 'k', fetchImpl: async () => new Response(body) }), /깨졌거나 낱말이 없습니다/);
+    assert.equal(fs.existsSync(file), false);
+  }
+  fs.writeFileSync(file, '{}');
+  assert.equal((await S.transcribeCorner({ corner, cacheDir: d, key: 'k', fetchImpl: async () => new Response(SCRIBE_OK) })).cached, false);
+});
+
+test('GC15 · CC1: 2부가 실패해도 이미 보낸 1부 분량은 장부에 남는다', async () => {
+  const d = dir('scribe-ledger');
+  const budgetFile = path.join(d, 'budget.json');
+  C.writeJsonAtomic(budgetFile, { mode: 'local_ledger', monthlyMinutesLimit: 300 });
+  const corners = [scribeCorner(d, 1), scribeCorner(d, 2)];
+  let n = 0;
+  await assert.rejects(S.transcribeEpisode({ corners, cacheDir: d, key: 'k', budgetFile, fetchImpl: async () => { n += 1; return n === 1 ? new Response(SCRIBE_OK) : new Response('{"detail":"x"}', { status: 429 }); } }), /429/);
+  assert.equal(C.readJson(budgetFile).ledger.usedMinutes, 1);
+  await S.transcribeEpisode({ corners, cacheDir: d, key: 'k', budgetFile, fetchImpl: async () => new Response(SCRIBE_OK) });
+  assert.equal(C.readJson(budgetFile).ledger.usedMinutes, 2);
+});
+
+test('GC16 · CC8 · CC10 · GC18 · CB4: 화자·코너 경계, 정수 ms, 마지막 챕터, 빈 번역', async () => {
+  const w = (text, startMs, speaker) => ({ text, startMs, endMs: startMs + 200, speaker });
+  const split = [w('오픈', 0, 'a'), w('소스를', 300, 'b')];
+  assert.deepEqual(S.correctPronunciation(split, { '오픈 소스': '오픈소스' }).words, split);
+  assert.equal(S.correctPronunciation([w('오픈', 0, 'a'), w('소스를', 300, 'a')], { '오픈 소스': '오픈소스' }).words.length, 1);
+
+  const merged = S.mergeTimeline([{ index: 1, words: [w('말', 0, 'a')] }], { sampleRate: 48000, corners: [{ index: 1, audioStartSample: 1000001 }] });
+  assert.ok(Number.isInteger(merged[0].startMs) && Number.isInteger(merged[0].endMs));
+  const sentences = S.buildSentences([{ ...w('앞', 0, 'a'), corner: 1 }, { ...w('뒤', 300, 'a'), corner: 2 }]);
+  assert.deepEqual(sentences.map((s) => s.corner), [1, 2]);
+  // 두 코너가 각각 20초라 경계를 넘지 않으면 35초 창이 없다
+  const across = [0, 1, 2, 3, 4, 5, 6, 7].map((i) => ({ speaker: i % 2 ? 'a' : 'b', startMs: i * 5000, endMs: i * 5000 + 4900, text: '말', corner: i < 4 ? 1 : 2 }));
+  assert.deepEqual(S.selectHighlights(across), []);
+  assert.equal(S.selectHighlights(across.map((s) => ({ ...s, corner: 1 }))).length, 1);
+
+  const corners = [0, 1200, 2395].map((audioStartSec, i) => ({ index: i + 1, title: 'x', audioStartSec }));
+  assert.throws(() => S.buildYoutubeChapters({ sampleRate: 48000, totalSamples: 2400 * 48000, corners }), /마지막 챕터 구간이 10초 미만/);
+  assert.match(S.buildYoutubeChapters({ sampleRate: 48000, totalSamples: 2410 * 48000, corners }), /39:55/);
+  for (const bad of ['', '  ', null, 3]) await assert.rejects(S.translateCues([{ text: 'ㄱ' }], async () => [bad]), /빈 줄/);
+});
+
+test('GC19 · GC20 · CC9: 합본은 디스크의 WAV 해시를 적고, AAC가 실패하면 지난 세트를 그대로 둔다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
+  const d = dir('assemble-atomic');
+  const limits = { minSec: 0, maxSec: 3600 };
+  const c = (freq) => { const wavPath = tone(path.join(d, 'c.wav'), { sec: 1, freq }); return [{ index: 1, wavPath, wavSha256: '옛 해시' }]; };
+  const r = H.assembleEpisode({ corners: c(200), outDir: d, limits });
+  assert.equal(r.chapters.corners[0].wavSha256, C.sha256File(path.join(d, 'c.wav')));
+  const set = ['episode_full.wav', 'episode_full.m4a', 'chapters.json'];
+  const hashes = () => set.map((f) => C.sha256File(path.join(d, f)));
+  const before = hashes();
+  assert.throws(() => H.assembleEpisode({ corners: c(300), outDir: d, limits, ffmpeg: '없는-ffmpeg' }));
+  assert.deepEqual(hashes(), before);
+  assert.deepEqual(fs.readdirSync(d).filter((f) => /tmp|bak/.test(f)), []);
+  // 바꾸는 도중에 실패해도 먼저 바꾼 것까지 되돌린다
+  for (const f of set) fs.writeFileSync(path.join(d, `${f}.new`), 'new');
+  let n = 0;
+  assert.throws(() => H.commitTogether(set.map((f) => [path.join(d, `${f}.new`), path.join(d, f)]), { rename: (a, b) => { n += 1; if (n === 4) throw new Error('잠김'); fs.renameSync(a, b); } }), /잠김/);
+  assert.deepEqual(hashes(), before);
+});
+
+test('GC19 · CB13: 자막 단계는 실제 WAV 해시로 캐시를 찾고, 합본 뒤 바뀐 WAV면 멈추며, 상대 경로는 회차 폴더 기준이다', async () => {
+  const d = dir('subs-hash');
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const corners = [{ index: 1, wavPath: 'corners/corner_01.wav', wavSha256: '옛 해시', samples: 1 }];
+  const chapters = { sampleRate: 48000, totalSamples: 48000 * 100, corners: [0, 30, 60].map((audioStartSec, i) => ({ index: i + 1, title: 'x', audioStartSec, audioStartSample: audioStartSec * 48000, ...(i ? {} : { wavSha256: C.sha256File(wav) }) })) };
+  await S.runSubtitles({ budgetFile: path.join(d, 'budget.json'), episodeDir: d, corners, chapters, key: 'k', fetchImpl: elevenFake().fetchImpl });
+  assert.ok(fs.existsSync(S.transcriptPath(path.join(d, 'transcripts'), 1, S.scribeCacheKey(C.sha256File(wav)))));
+  tone(wav, { sec: 1, freq: 300 });
+  await assert.rejects(S.runSubtitles({ budgetFile: path.join(d, 'budget.json'), episodeDir: d, corners, chapters, key: 'k', fetchImpl: elevenFake().fetchImpl }), /합본을 다시/);
+});
+
+test('GB18: 파일 끝에서 잘린 쇼츠는 실제 길이로 자막과 큐를 맞춘다', () => {
+  const ep = dir('short-cut');
+  tone(path.join(ep, 'episode_full.wav'), { sec: 120, freq: 200 });
+  // GB3 · GD18: 실제로 35초가 안 되면 매니페스트도 소리도 남기지 않는다
+  const call = (startSec, endSec) => K.buildShortsManifest({ episodeDir: ep, highlight: { id: 'hl', startSec, endSec }, sentences: [sent(90, '기본법'), sent(125, '실측')],
+    cuesKo: [{ startMs: 118000, endMs: 130000, text: '끝에 걸림' }, { startMs: 125000, endMs: 130000, text: '밖' }], speakerSegments: [{ startSec: 0, endSec: 200, speaker: 'host_left' }], assets: [{ ...cueFixture()[0], localPath: 'assets/demo.mp4' }] });
+  assert.throws(() => call(86, 121.5), (e) => e.code === 'SHORT_DURATION');
+  assert.deepEqual(fs.readdirSync(path.join(ep, 'shorts')), []);
+  const s = call(82, 127);
+  assert.deepEqual(s.manifest.hardsubs.map((h) => [h.startSec, h.endSec]), [[36, 38]]);
+  assert.equal(s.manifest.speakerSegments[0].endSec, 38);
+  assert.ok(s.manifest.cueSheet.every((c) => c.startSec + c.durationSec <= 38 + 1e-9));
+  assert.equal(s.manifest.cueSheet.length, 1);
+  assert.equal(s.manifest.cueSheet[0].assets[0].path, '../assets/demo.mp4', 'GD16');
+  const cut = C.cutWav(path.join(ep, 'episode_full.wav'), path.join(ep, 'x.wav'), 0, 48000);
+  assert.deepEqual([cut.outPath, cut.samples, cut.durationSec], [path.join(ep, 'x.wav'), 48000, 1]);
+});
+
+// ── 노트북 ──
+const okRunner = (over = {}) => ({ async submit() { return { notebookUrl: 'nb' }; }, async waitReady() { return { ready: true }; }, async download({ saveAs }) { tone(saveAs, { sec: 0.4, freq: 150 }); return { rawPath: saveAs }; }, ...over });
+const copyNormalize = async (src, dst) => { fs.mkdirSync(path.dirname(dst), { recursive: true }); fs.copyFileSync(src, dst); return { wavSha256: C.sha256File(dst), samples: C.readWavInfo(dst).totalSamples }; };
+const oneCorner = (name, patch = {}) => {
+  const d = dir(name);
+  putBrief(d);
+  const st = N.createEpisodeState({ episodeId: name, corners: [B.DEFAULT_CORNERS[0]] });
+  Object.assign(st.corners[0], patch);
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  return { d, lockPath: path.join(d, 'l', 'x.lock'), state: () => N.loadEpisodeState(path.join(d, 'episode_state.json')).corners[0] };
+};
+
+test('GB12: 같은 회차는 한 번에 한 실행만 돌고, 주인이 죽은 잠금은 치운다', async () => {
+  const e = oneCorner('ep-lock');
+  let release;
+  const gate = new Promise((r) => { release = r; });
+  const first = N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner: okRunner({ async waitReady() { await gate; return { ready: true }; } }) });
+  await new Promise((r) => setTimeout(r, 20));
+  await assert.rejects(N.runEpisodeNotebooks({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner: okRunner() }), (x) => x.code === 'LOCK_BUSY');
+  release();
+  assert.equal((await first).status, 'ok');
+  assert.equal(fs.existsSync(path.join(e.d, 'episode.lock')), false);
+  fs.writeFileSync(path.join(e.d, 'episode.lock'), 'radio-x 2026 pid=999999999 dead');
+  assert.equal((await N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner: okRunner() })).status, 'ok');
+});
+
+test('GB16 · CB7: 쥔 쪽이 살아 있으면 뺏지 못하고, 낡은 잠금을 여럿이 치워도 한 번에 하나만 쥔다', async () => {
+  const lock = path.join(dir('lock'), 'ego.lock');
+  let holding = 0, max = 0;
+  const hold = (ms) => async () => { holding += 1; max = Math.max(max, holding); await new Promise((r) => setTimeout(r, ms)); holding -= 1; };
+  const opts = { retryMs: 5, staleMs: 400, heartbeatMs: 40, maxWaitMs: 10000 };
+  await Promise.all([N.withDownloadLock(lock, 'a x', hold(1000), opts), N.withDownloadLock(lock, 'b x', hold(10), opts)]);
+  assert.equal(max, 1, 'staleMs보다 오래 쥐어도 갱신하므로 뺏기지 않는다');
+  for (let round = 0; round < 5; round += 1) {
+    fs.writeFileSync(lock, 'dead 2026');
+    fs.utimesSync(lock, new Date(0), new Date(0));
+    await Promise.all(Array.from({ length: 6 }, (_, i) => N.withDownloadLock(lock, `w${i} x`, hold(8), opts)));
+  }
+  // GB9: 서로 다른 프로세스 둘이 낡은 잠금을 두고 다퉈도 겹쳐 쥐지 않는다
+  const logFile = path.join(dir('lock-proc'), 'log.txt');
+  const libUrl = require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', 'lib', '공용.mjs')).href;
+  const code = `import fs from 'node:fs';import {withFileLock} from ${JSON.stringify(libUrl)};for(let i=0;i<5;i++)await withFileLock(${JSON.stringify(lock)},'p',async()=>{fs.appendFileSync(${JSON.stringify(logFile)},'+');await new Promise(r=>setTimeout(r,15));fs.appendFileSync(${JSON.stringify(logFile)},'-');},{retryMs:3,staleMs:20000,maxWaitMs:20000});`;
+  fs.writeFileSync(lock, 'dead 2026');
+  fs.utimesSync(lock, new Date(0), new Date(0));
+  const codes = await Promise.all([1, 2].map(() => new Promise((r) => childProcess.spawn(process.execPath, ['--input-type=module', '-e', code], { windowsHide: true, stdio: 'inherit' }).on('close', r))));
+  assert.deepEqual(codes, [0, 0]);
+  assert.equal(fs.readFileSync(logFile, 'utf8'), '+-'.repeat(10));
+  assert.equal(max, 1);
+  assert.deepEqual(fs.readdirSync(path.dirname(lock)), []);
+});
+
+test('CB14: 공유 받기 잠금 경로에 특정 PC 사용자가 박혀 있지 않다', () => {
+  const src = fs.readFileSync(path.join(REPO, 'tools', '라디오제작', 'lib', '노트북.mjs'), 'utf8');
+  assert.doesNotMatch(src, /Users[\\/][a-z0-9]+[\\/]/i);
+  assert.equal(N.resolveDownloadLock({ env: { SYNK_EGO_DOWNLOAD_LOCK: 'X' } }), 'X');
+  assert.match(N.resolveDownloadLock({ env: { LOCALAPPDATA: path.join('L', 'A') }, exists: () => true }), /^L[\\/]A[\\/]Claude-Data[\\/].*ego_받기\.lock$/);
+  assert.equal(N.resolveDownloadLock({ env: {}, home: 'H', tmp: 'T', exists: () => false }), path.join('T', 'synk-ego', 'ego_받기.lock'));
+});
+
+test('GB13: 작업 공간은 Profile 7에서만 열고, 이미 있으면 프로필이나 계정을 확인한 뒤에만 쓴다', async () => {
+  const AsyncFunction = (async () => {}).constructor;
+  const run = async ({ open, spaces = [], label = null, expectedEmail, failText }) => {
+    const out = [], opened = [];
+    const page = { goto: async () => {}, getByText: () => { throw new Error('CA5: 페이지 전체에서 실패 문구를 찾으면 안 됨'); }, getByRole: () => ({ isVisible: async () => !failText }), locator: (sel) => ({ first: () => ({ getAttribute: async () => label }), getByText: () => ({ first: () => ({ isVisible: async () => !!failText && sel.includes('aside') }) }) }) };
+    const taskSpace = async (name, o) => { opened.push(o ? o.profileId : null); if (o && open) throw new Error(open); return { newPage: async () => page }; };
+    await new AsyncFunction('taskSpace', 'listTaskSpaces', 'console', N.buildEgoScript('check', { space: 's', profile: 'Profile 7', notebookUrl: 'u', timeoutMs: 1000, expectedEmail }))(taskSpace, async () => spaces, { log: (x) => out.push(x) });
+    try { return { r: N.parseEgoResult(out.join('\n')), opened }; } catch (e) { return { error: e.message, opened }; }
+  };
+  assert.deepEqual(await run({}), { r: { ready: true, failed: false }, opened: ['Profile 7'] });
+  assert.deepEqual((await run({ failText: true })).r, { ready: false, failed: true }, 'CC2: 생성 실패 문구');
+  const denied = await run({ open: 'profile not found' });
+  assert.match(denied.error, /profile not found/);
+  assert.deepEqual(denied.opened, ['Profile 7'], '프로필 없이 다시 열지 않는다');
+  const exists = '"s" already exists';
+  assert.match((await run({ open: exists })).error, /확인할 수 없어/);
+  assert.match((await run({ open: exists, spaces: [{ name: 's', profileId: 'Profile 2' }] })).error, /다른 프로필/);
+  assert.deepEqual((await run({ open: exists, spaces: [{ name: 's', profileId: 'Profile 7' }] })).r.ready, true);
+  assert.deepEqual((await run({ open: exists, expectedEmail: 'radio@example.com', label: 'Google 계정: Radio@example.com' })).r.ready, true);
+  assert.match((await run({ open: exists, expectedEmail: 'editor@example.com', label: 'lead-editor@example.com' })).error, /기대한 계정/, 'GC3');
+  assert.match((await run({ open: exists, expectedEmail: 'editor@example.com', label: "lead'editor@example.com" })).error, /기대한 계정/, 'GA11');
+  assert.equal((await run({ open: exists, expectedEmail: 'editor@example.com', label: 'Google 계정: 편집 (editor@example.com)' })).r.ready, true);
+  assert.match((await run({ open: exists, expectedEmail: 'radio@example.com', label: 'other@example.com' })).error, /기대한 계정/);
+  let script;
+  await N.createEgoRunner({ executor: async (s) => { script = s; return { out: '{"result":{"notebookUrl":"u"}}' }; } }).submit({ corner: {}, sources: [], prompt: '' });
+  assert.match(script, /"space":"profile7-/);
+});
+
+test('CB8: 시간이 다 되면 실행 중인 자식 프로세스를 끝낸다', async () => {
+  const { EventEmitter } = require('node:events');
+  let signal;
+  await assert.rejects(N.withTimeout((s) => { signal = s; return new Promise(() => {}); }, 20, 'x'), /시간 초과/);
+  assert.equal(signal.aborted, true);
+  const killed = [];
+  const controller = new AbortController();
+  const child = Object.assign(new EventEmitter(), { stdout: new EventEmitter(), stderr: new EventEmitter(), stdin: Object.assign(new EventEmitter(), { end() {} }), exitCode: null, kill(s) { killed.push(s); this.exitCode = 1; setImmediate(() => this.emit('close', 1)); } });
+  const p = N.spawnEgo('', { signal: controller.signal, spawnImpl: () => child });
+  controller.abort();
+  await p;
+  assert.deepEqual(killed, ['SIGTERM']);
+  assert.ok(N.WAIT_BUFFER_MS >= 90000);
+});
+
+test('CB6: 포기한 코너도 재시도 초기화로 다시 이어 간다', async () => {
+  const e = oneCorner('reset', { state: 'failed', retries: 3, reason: '한도', failedAt: 'wait', notebookUrl: 'nb' });
+  const run = (resetFailed) => N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, normalize: copyNormalize, runner: okRunner(), resetFailed });
+  assert.equal((await run(false)).status, 'failed');
+  assert.equal((await run(true)).status, 'ok');
+  assert.deepEqual([e.state().state, e.state().retries], ['normalized', 0]);
+});
+
+test('GB17: 정규화가 실패하면 깨진 원본을 다시 쓰지 않고 새로 받으며, 계속 실패해도 끝없이 돌지 않는다', async () => {
+  const e = oneCorner('redownload');
+  let downloads = 0, tries = 0;
+  const runner = okRunner({ async download({ saveAs }) { downloads += 1; assert.equal(fs.existsSync(saveAs), false, '옛 파일을 먼저 치운다'); tone(saveAs, { sec: 0.4, freq: 150 }); return { rawPath: saveAs }; } });
+  const normalize = async (src, dst) => { tries += 1; if (tries === 1) throw new Error('본문 깨짐'); return copyNormalize(src, dst); };
+  assert.equal((await N.runEpisodeCorners({ episodeDir: e.d, minCornerSec: 0, lockPath: e.lockPath, runner, normalize })).status, 'ok');
+  assert.deepEqual([downloads, tries, e.state().retries], [2, 2, 0]);
+  const bad = oneCorner('redownload-fail');
+  downloads = 0;
+  const r = await N.runEpisodeCorners({ episodeDir: bad.d, minCornerSec: 0, lockPath: bad.lockPath, runner, normalize: async () => { throw new Error('늘 깨짐'); } });
+  assert.deepEqual([r.status, downloads, bad.state().retries], ['failed', 3, 3]);
+  const raw = tone(path.join(e.d, 'raw', 'x'), { sec: 0.4, freq: 150 });
+  const failed = { state: 'failed', retries: 1, failedAt: 'normalize', rawPath: 'raw/x', sha256: C.sha256File(raw) };
+  assert.equal(N.decideCornerAction({ ...failed, notebookUrl: 'nb' }, { baseDir: e.d }), 'check_submitted');
+  assert.equal(N.decideCornerAction(failed, { baseDir: e.d }), 'generate');
+});
+
+// ── CLI ──
+const cli = (argv, deps = {}) => I.main(argv, { log: () => {}, ...deps });
+
+test('GB10: 브리프가 바뀐 코너만 처음으로 되돌린다', async () => {
+  const d = dir('cli-brief');
+  const write = async (cards) => { fs.writeFileSync(path.join(d, 'in.json'), JSON.stringify(cards)); return cli(['브리프', path.join(d, 'in.json'), '--회차', d, '--수집일', '2026-12-04']); };
+  const policy = strongCard({ title: '정책' });
+  const industry = (text) => strongCard({ title: '산업', debate: { ...strongCard().debate, policy: [], sideA: [{ text, url: 'https://a.example.com/1' }] } });
+  await write([policy, industry('처음')]);
+  const file = path.join(d, 'episode_state.json');
+  const st = N.loadEpisodeState(file);
+  for (const c of st.corners) Object.assign(c, { state: 'normalized', rawPath: 'r', rawKind: 'mp3', sha256: 's', wavPath: 'w', wavSha256: 'h', samples: 1, notebookUrl: 'nb', retries: 2 });
+  N.saveEpisodeState(file, st);
+  await write([policy, industry('처음')]);
+  assert.ok(N.loadEpisodeState(file).corners.every((c) => c.state === 'normalized'), '같은 브리프면 그대로');
+  await write([policy, industry('바뀐 주장')]);
+  const after = N.loadEpisodeState(file).corners;
+  assert.deepEqual(after.map((c) => c.state), ['normalized', 'pending', 'normalized', 'normalized']);
+  assert.deepEqual(['rawPath', 'wavPath', 'wavSha256', 'samples', 'notebookUrl'].filter((k) => k in after[1]), []);
+  assert.equal(after[1].retries, 0);
+  assert.equal(after[1].briefHash, C.readJson(path.join(d, 'brief.json')).corners[1].briefHash);
+});
+
+test('GB11 · CB3 · CB4 · CB13: 자막을 다시 돌려도 채운 번역을 지키고, 빈 번역은 거부하며, 상대 경로로도 돈다', async () => {
+  const d = dir('cli-subs');
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const st = N.createEpisodeState({ episodeId: 'x', corners: [B.DEFAULT_CORNERS[0]] });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 48000 });
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 48000 * 100, corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  const deps = { budgetFile: path.join(d, 'budget.json'), key: 'k', fetchImpl: elevenFake().fetchImpl };
+  const todo = path.join(d, '번역할줄.json');
+  await cli(['자막', d], deps);
+  assert.deepEqual(C.readJson(todo), { '안녕': '' });
+  await assert.rejects(cli(['자막', d, '--번역파일', todo], deps), /빈 줄: 안녕/);
+  C.writeJsonAtomic(todo, { '안녕': 'Hello', '옛 줄': 'Old' });
+  await cli(['자막', d], deps);
+  assert.deepEqual(C.readJson(todo), { '안녕': 'Hello', '옛 줄': 'Old' });
+  await cli(['자막', d, '--번역파일', todo], deps);
+  assert.match(fs.readFileSync(path.join(d, 'subtitles-en.srt'), 'utf8'), /Hello/);
+});
+
+test('GB9 · CB5 · CB1 · GB15: 패키지는 근거 파일이 하나라도 없으면 멈추고, --영상이 없으면 기본 렌더를 쓴다', async () => {
+  const d = dir('cli-package');
+  const put = (name, v) => { fs.mkdirSync(path.dirname(path.join(d, name)), { recursive: true }); fs.writeFileSync(path.join(d, name), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const ch = '00:00 A\n10:00 B\n20:00 C';
+  const files = {
+    '발행정보.json': { title: 'ko', intro: 'i', en: { title: 'en', intro: 'i', chapters: ch } }, 'youtube_chapters.txt': ch, 'chapters.json': { sampleRate: 48000, totalSamples: 2400 * 48000, corners: [] },
+    'fact_mismatch.json': { hasFactMismatch: false }, 'cue_sheet.json': { cues: [], publishBlockedReason: null }, 'highlights.json': [{ id: 'hl_1' }], 'shorts/shorts.json': [],
+    'subtitles-ko.srt': '1\n00:00:00,000 --> 00:00:01,000\nㄱ\n', 'subtitles-en.srt': '1\n00:00:00,000 --> 00:00:01,000\na\n', 'render/episode_16x9.mp4': '새 영상', 'episode_full.wav': '소리', 'brief.json': { corners: [] },
+  };
+  const wavSha = C.sha256('소리');
+  files['chapters.json'] = { ...files['chapters.json'], verdict: { status: 'ok' }, episodeWavSha256: wavSha, briefSha256: C.sha256(JSON.stringify(files['brief.json'])) };
+  for (const name of ['fact_mismatch.json', 'cue_sheet.json']) files[name].episodeWavSha256 = wavSha;
+  files['render_manifest.json'] = { mode: '16x9' };
+  files['render_manifest.meta.json'] = { audioWavSha256: wavSha, renderManifestSha256: C.sha256(JSON.stringify(files['render_manifest.json'])) };
+  files['subtitles-ko.meta.json'] = { episodeWavSha256: wavSha, koSrtSha256: C.sha256(files['subtitles-ko.srt']) };
+  files['assembly_verdict.json'] = { status: 'ok', episodeWavSha256: wavSha };
+  files['episode_state.json'] = { corners: [] };
+  files['subtitles-en.meta.json'] = { episodeWavSha256: wavSha, enSrtSha256: C.sha256(files['subtitles-en.srt']) };
+  for (const [k, v] of Object.entries(files)) put(k, v);
+  assert.equal(await cli(['패키지', d]), 0);
+  const video = path.join(d, '발행', '01-synkbrief-youtube', 'video.mp4');
+  assert.equal(fs.readFileSync(video, 'utf8'), '새 영상');
+  assert.equal(C.readJson(path.join(path.dirname(video), '원고.json')).durationSec, 2400);
+  for (const name of ['fact_mismatch.json', 'cue_sheet.json', 'chapters.json', 'shorts/shorts.json', 'subtitles-en.srt']) {
+    fs.rmSync(path.join(d, name));
+    await assert.rejects(cli(['패키지', d, '--초안']), /없습니다|없음/, name);
+    put(name, files[name]);
+  }
+  // GC1 · CC5 · GD4 · GE7: 하나라도 다른 소리 · 브리프에서 나왔거나 분량 판정이 없으면 멈춘다
+  const ch0 = files['chapters.json'];
+  for (const [name, bad] of [['episode_full.wav', '다른 소리'], ['brief.json', { corners: [1] }], ['fact_mismatch.json', { hasFactMismatch: false, episodeWavSha256: 'x' }], ['cue_sheet.json', { ...files['cue_sheet.json'], episodeWavSha256: null }],
+    ['render_manifest.json', { mode: '9x16' }], ['render_manifest.meta.json', { audioWavSha256: 'x' }], ['subtitles-ko.srt', `${files['subtitles-ko.srt']} `], ['subtitles-ko.meta.json', { ...files['subtitles-ko.meta.json'], episodeWavSha256: 'x' }],
+    ['assembly_verdict.json', { status: 'needs_reserve' }], ['assembly_verdict.json', { status: 'ok', episodeWavSha256: 'x' }], ['episode_state.json', { corners: [{ index: 1, state: 'normalized', wavSha256: 'x' }] }],
+    ['subtitles-en.meta.json', { ...files['subtitles-en.meta.json'], episodeWavSha256: 'x' }], ['subtitles-en.srt', `${files['subtitles-en.srt']} `],
+    ['chapters.json', { ...ch0, verdict: { status: 'needs_reserve' } }], ['chapters.json', { ...ch0, verdict: undefined }], ['chapters.json', { ...ch0, totalSamples: 2000 * 48000 }], ['chapters.json', { ...ch0, totalSamples: 3700 * 48000 }]]) {
+    put(name, bad);
+    await assert.rejects(cli(['패키지', d]), /다시 하세요/, name);
+    put(name, files[name]);
+  }
+  // GA10: --영상은 회차 길이와 2초 안에서 맞아야 한다(ffprobe가 없으면 재지 않는다)
+  const outside = path.join(d, '다른.mp4');
+  fs.writeFileSync(outside, '바깥 영상');
+  for (const sec of [2403, 1200, NaN]) await assert.rejects(cli(['패키지', d, '--영상', outside], { probeDuration: () => sec }), /다른 회차 영상/);
+  for (const sec of [2401.5, null]) assert.equal(await cli(['패키지', d, '--영상', outside], { probeDuration: () => sec }), 0);
+  // GA31: 합본이 도는 동안에는 읽지 않는다
+  put('assemble.lock', `assemble pid=${process.pid} x`);
+  for (const step of ['패키지', '매니페스트']) await assert.rejects(cli([step, d]), (e) => e.code === 'LOCK_BUSY');
+  fs.rmSync(path.join(d, 'assemble.lock'));
+  // CB4 · GB1: 차단 값이 CLI를 거쳐 묶음까지 간다
+  for (const [name, over] of [['fact_mismatch.json', { hasFactMismatch: true }], ['cue_sheet.json', { publishBlockedReason: 'unverified_tier2_assets' }], ['shorts/shorts.json', [{ id: 'hl_1', publishBlockedReason: 'unverified_tier2_assets' }]]]) {
+    put(name, Array.isArray(over) ? over : { ...files[name], ...over });
+    await assert.rejects(cli(['패키지', d]), (e) => e.code === 'PUBLISH_BLOCKED', name);
+    assert.equal(await cli(['패키지', d, '--초안']), 0);
+    assert.equal(C.readJson(path.join(path.dirname(video), '원고.json')).draft, true);
+    put(name, files[name]);
+  }
+  for (const [name, bad] of [['fact_mismatch.json', {}], ['cue_sheet.json', { cues: [] }]]) {
+    put(name, bad);
+    await assert.rejects(cli(['패키지', d]), /판정이 없습니다/);
+    put(name, files[name]);
+  }
+  fs.rmSync(path.join(d, 'render', 'episode_16x9.mp4'));
+  await cli(['패키지', d]);
+  assert.equal(fs.existsSync(video), false, '렌더가 없으면 지난 영상을 발행 자리에 두지 않는다');
+  assert.equal(I.parseArgs(['x', '--재시도초기화'])['--재시도초기화'], true);
+});
+
+test('Windows가 파일을 잠깐 붙잡아 rename이 거절돼도 짧게 다시 해서 저장하고, 다른 오류는 바로 낸다', () => {
+  let n = 0;
+  const busy = (code, until) => () => { n += 1; if (n < until) throw Object.assign(new Error(code), { code }); };
+  C.renameWithRetry('a', 'b', { rename: busy('EPERM', 3) });
+  assert.equal(n, 3);
+  n = 0;
+  assert.throws(() => C.renameWithRetry('a', 'b', { rename: busy('ENOENT', 3) }), /ENOENT/);
+  assert.equal(n, 1);
+  n = 0;
+  assert.throws(() => C.renameWithRetry('a', 'b', { attempts: 2, rename: busy('EBUSY', 9) }), /EBUSY/);
+  assert.equal(n, 2);
+});
+
+// ── 11. 2차 교차 검수 지적 회귀 ──────────────────────────────────────────
+test('GD1: 남은 한도 10분에 8분짜리 둘이 동시에 오면 하나만 보내고, 거절된 전송만 되돌린다', async () => {
+  const d = dir('budget-race'), budgetFile = path.join(d, 'budget.json');
+  const corners = [1, 2].map((i) => ({ ...scribeCorner(d, i), samples: 48000 * 60 * 8 }));
+  const run = async (budget, subscription) => {
+    C.writeJsonAtomic(budgetFile, budget);
+    let posts = 0;
+    const fetchImpl = async (url) => { if (url === S.SUBSCRIPTION_URL) return new Response(JSON.stringify(subscription)); posts += 1; await new Promise((r) => setTimeout(r, 80)); return new Response(SCRIBE_OK); };
+    const rs = await Promise.allSettled(corners.map((c, i) => S.transcribeEpisode({ corners: [c], cacheDir: fs.mkdtempSync(path.join(d, `c${i}-`)), key: 'k', budgetFile, fetchImpl })));
+    assert.deepEqual([posts, rs.map((r) => r.status).sort(), rs.find((r) => r.status === 'rejected').reason.code], [1, ['fulfilled', 'rejected'], 'SCRIBE_BUDGET']);
+  };
+  await run({ mode: 'local_ledger', monthlyMinutesLimit: 10 });
+  assert.equal(C.readJson(budgetFile).ledger.usedMinutes, 8);
+  await run({}, { character_limit: 5000, character_count: 0 }); // 8분 × 500 × 1.2 = 4800
+  assert.deepEqual(C.readJson(budgetFile).reservations, []);
+  C.writeJsonAtomic(budgetFile, { mode: 'local_ledger', monthlyMinutesLimit: 100 });
+  const send = (fetchImpl) => assert.rejects(S.transcribeEpisode({ corners: [corners[0]], cacheDir: fs.mkdtempSync(path.join(d, 'x-')), key: 'k', budgetFile, fetchImpl }));
+  await send(async () => { throw new Error('끊김'); });
+  assert.equal(C.readJson(budgetFile).ledger.usedMinutes, 0);
+  await send(async () => new Response('{}', { status: 500 }));
+  assert.equal(C.readJson(budgetFile).ledger.usedMinutes, 8, '과금됐는지 모르는 5xx는 되돌리지 않는다');
+  assert.equal(S.defaultBudgetFile({ env: {}, home: 'H' }), path.join('H', 'SYNK_보안', 'radio_scribe_budget.json'));
+});
+
+test('GD5 · GD6 · GD19: 값이 서로 바뀐 것, 발음 사전으로 가린 기관명, 낱말 일부 치환을 막는다', async () => {
+  const anchors = F.buildFactAnchors(['예산 30억 원, 집행액 20억 원. 과기부 발표']);
+  const bad = (text) => S.detectFactMismatches([{ text }], anchors).mismatches.map((m) => [m.type, m.noun, m.norm]);
+  assert.deepEqual(bad('예산은 20억 원, 집행액은 약 30억 원'), [['number_context_mismatch', '예산', '20억원'], ['number_context_mismatch', '집행액', '30억원']]);
+  assert.deepEqual(bad('예산은 30억 원이고 집행액이 20억 원'), []);
+  const w = (text) => ({ text, startMs: 0, endMs: 1, speaker: 'a' });
+  const fix = (text, map) => S.correctPronunciation([w(text)], map).words[0].text;
+  assert.equal(fix('노동부가', { 노동부: '과기부' }), '노동부가');
+  assert.equal(fix('진흥법은', { 진흥법: 'AI 기본법' }), '진흥법은');
+  assert.deepEqual(['라마단은', '라마는', '라마에서', '라마'].map((t) => fix(t, B.DEFAULT_PRONUNCIATION)), ['라마단은', 'Llama는', 'Llama에서', 'Llama']);
+  // 두 낱말을 잇는 사전이 기관명을 지워도 교정 전 발화에서 잡는다
+  const d = dir('raw-facts');
+  const wavPath = tone(path.join(d, 'c.wav'), { sec: 1, freq: 200 });
+  const words = ['고용', '노동부'].map((text, i) => ({ text, start: i * 0.3, end: i * 0.3 + 0.2, type: 'word', speaker_id: 's' }));
+  const r = await S.runSubtitles({ episodeDir: d, corners: [{ index: 1, wavPath }], budgetFile: path.join(d, 'b.json'), key: 'k', glossary: { pronunciationMap: { 고용: '과기부', 노동부: '회의' }, factAnchors: anchors },
+    chapters: { sampleRate: 48000, totalSamples: 4800000, episodeWavSha256: 'E', corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) },
+    fetchImpl: async (url) => new Response(url === S.SUBSCRIPTION_URL ? '{"character_limit":100000,"character_count":0}' : JSON.stringify({ words })) });
+  assert.equal(r.facts.hasFactMismatch, true);
+  assert.equal(C.readJson(path.join(d, 'fact_mismatch.json')).episodeWavSha256, 'E');
+});
+
+test('GD4 · CD5 · GC7: 새 한국어 자막 옆에 옛 영어 자막을 남기지 않고, 기다리는 동안 채운 번역은 지킨다', async () => {
+  const d = dir('subs-stale');
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const st = N.createEpisodeState({ episodeId: 'x', corners: [B.DEFAULT_CORNERS[0]] });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 48000 });
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 4800000, episodeWavSha256: 'E', corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  const en = path.join(d, 'subtitles-en.srt'), todo = path.join(d, '번역할줄.json');
+  for (const f of [en, path.join(d, 'subtitles-en.meta.json')]) fs.writeFileSync(f, '{"옛":1}');
+  const fake = elevenFake();
+  const deps = { budgetFile: path.join(d, 'b.json'), key: 'k', fetchImpl: async (u, o) => { if (u === S.SCRIBE_URL) C.writeJsonAtomic(todo, { 안녕: 'Hello' }); return fake.fetchImpl(u, o); } };
+  await cli(['자막', d], deps);
+  assert.deepEqual([fs.existsSync(en), fs.existsSync(path.join(d, 'subtitles-en.meta.json')), fs.existsSync(path.join(d, '이전_subtitles-en.srt'))], [false, false, true]);
+  assert.deepEqual(C.readJson(todo), { 안녕: 'Hello' });
+  await cli(['자막', d, '--번역파일', todo], deps);
+  assert.deepEqual(C.readJson(path.join(d, 'subtitles-en.meta.json')), { episodeWavSha256: 'E', enSrtSha256: C.sha256File(en) });
+  C.writeJsonAtomic(todo, { 안녕: '' });
+  await assert.rejects(cli(['자막', d, '--번역파일', todo], deps), /빈 줄/);
+  assert.equal(fs.existsSync(en), false);
+});
+
+test('GD9: 커뮤니티 글은 날짜가 맞아도 공식 근거가 아니다', () => {
+  for (const u of ['https://www.reddit.com/r/x', 'https://old.reddit.com./r/x', 'https://x.com/a', 'https://news.ycombinator.com/item?id=1']) assert.equal(B.isOfficialUrl(u), false, u);
+  for (const u of ['https://www.msit.go.kr/a', 'https://xx.com/a', 'https://ycombinator.com/a']) assert.equal(B.isOfficialUrl(u), true, u);
+  const url = 'https://www.reddit.com/r/x/1', d = strongCard().debate;
+  const card = strongCard({ debate: { ...d, keyFacts: [{ text: 'x', url, date: '2026-01-22' }], policy: [{ where: 'kr', text: 'x', url }] } });
+  assert.deepEqual(B.evaluateCornerGate(card, { format: '토론', role: 'policy' }).reasons, ['no_official_keyfact', 'no_official_policy_fact']);
+});
+
+test('GD11 · CD3 · GD12 · CB7: 출처를 못 적는 자료와 해설 없는 2순위는 놓지 않고, 1순위는 15초에서 자른다', () => {
+  const asset = (over) => ({ assetId: 'a', status: 'ok', localPath: 'x.mp4', kind: 'mp4', type: 'video', tier: 2, rightsVerified: true, sourceName: '공식 블로그', label: 'l', keywords: ['라마'], ...over });
+  const cues = (sentences, over) => A.buildCueSheet({ sentences, assets: [asset(over)] }).cues;
+  for (const sourceName of ['', undefined, '확인 필요', '김민수(레딧 댓글)', '김민수', '@kim', 'u/kim', 's']) {
+    assert.equal(cues([sent(0, '라마 성능 분석')], { sourceName }).length, 0, String(sourceName));
+    assert.equal(A.sourceBadge(asset({ sourceName })), '출처: 확인 필요');
+  }
+  for (const sourceName of ['과기부', '교육부', 'Meta', '한국은행', '과학기술정보통신부']) assert.equal(cues([sent(0, '라마 성능 분석')], { sourceName }).length, 1, sourceName);
+  const m = (sourceBadge) => K.validateRenderManifest({ mode: '16x9', audioWavPath: 'a', hardsubs: [], cueSheet: [{ id: 'c', tier: 2, layout: 'single_card', durationSec: 8, sourceBadge, assets: [{ path: 'a', kind: 'video' }] }] });
+  for (const b of ['출처:', '출처: undefined', '출처: 확인 필요', 'SYNK 실측 화면 / 출처: ']) assert.deepEqual(m(b), ['큐 c: 출처 배지 없음'], b);
+  assert.deepEqual(m('출처: Meta · 자유 라이선스 / SYNK 실측 화면'), []);
+  assert.deepEqual(cues([sent(0, '라마 데모가 공개됐습니다', 2)]), []);
+  assert.deepEqual(cues([sent(0, '라마 데모가 공개됐습니다', 14)]), []);
+  assert.deepEqual(cues([sent(0, '라마 성능 분석', 2)]), [], '짧은 해설을 6초로 늘리지 않는다');
+  assert.equal(cues([sent(0, '라마 데모가 공개됐습니다', 2), sent(2, '하지만 한계가 있습니다', 6)])[0].durationSec, 8);
+  assert.equal(cues([sent(0, '라마 데모가 공개됐습니다', 14)], { commentaryContextVerified: true })[0].durationSec, 10);
+  assert.equal(cues([sent(0, '라마 소개', 20)], { tier: 1, licenseType: 'kogl_1' })[0].durationSec, 15);
+});
+
+test('GD14 · CD8 · CD7: HTML 자산도 그 파일 지문을 승인하면 유지되고, 후보는 12개까지만 받는다', async () => {
+  const url = 'https://e.example.com/p', dns = { 'e.example.com': ['93.184.216.34'] };
+  const page = (n) => ({ headers: { 'content-type': 'text/html' }, body: Buffer.from(Array.from({ length: n }, (_, i) => `<img src="/${i}.png">`).join('')) });
+  const card = { title: 'c', mediaRefs: [{ url, type: 'image', label: '표', sourceName: '공식' }] };
+  const get = async (approval, previous, body = PNG) => (await A.fetchAssets(A.initAssetsManifest([card], { approvals: approval ? { [url]: { licenseType: 'kogl_1', licenseEvidenceUrl: 'https://e.example.com/l', rightsVerified: true, ...approval } } : {} }),
+    { ...net({ 'e.example.com/p': page(1), 'e.example.com/0.png': { body } }, dns), previous }));
+  const rights = (m) => [m.assets[0].tier, m.assets[0].rightsVerified];
+  const first = await get({}, null);
+  assert.deepEqual(rights(first), [2, false], '지문 없는 승인은 처음 받은 HTML 자산에 쓰지 않는다');
+  const ok = await get({ sha256: first.assets[0].sha256 }, first);
+  assert.deepEqual(rights(ok), [2, true]);
+  assert.deepEqual(rights(await get({ sha256: first.assets[0].sha256 }, ok)), [2, true]);
+  assert.deepEqual(rights(await get({ sha256: first.assets[0].sha256 }, ok, Buffer.concat([PNG, Buffer.from('b')]))), [2, false]);
+  const many = net({ 'e.example.com/p': page(40) }, dns);
+  await A.validateAndFetchMedia({ url, type: 'image' }, many);
+  assert.equal(many.requests.length, 1 + A.MAX_HTML_CANDIDATES);
+});
+
+test('GC11 · GE7 · GE8 · CE4: 나눠 쓰기도 끝까지 쓰고, 보류된 합본은 옛 챕터를 치우며, 동시 합본은 막는다', { skip: !hasFfmpeg && 'ffmpeg 없음' }, () => {
+  const d = dir('asm2');
+  const wavPath = tone(path.join(d, 'c.wav'), { sec: 1, freq: 200 });
+  const out = path.join(d, '새폴더');
+  const run = (limits, extra) => H.assembleEpisode({ corners: [{ index: 1, wavPath }], outDir: out, limits, encodeAac: false, ...extra });
+  const real = fs.writeSync;
+  const partial = mock.method(fs, 'writeSync', (fd, buf, off, len, ...rest) => real(fd, buf, off, Buffer.isBuffer(buf) && len > 12 ? len - 4 : len, ...rest));
+  let r;
+  try { r = run({ minSec: 0, maxSec: 3600 }); C.cutWav(wavPath, path.join(d, 'cut.wav'), 0, 48000); } finally { partial.mock.restore(); }
+  assert.equal(C.readWavInfo(r.wavPath).totalSamples, 48000);
+  assert.equal(fs.statSync(path.join(d, 'cut.wav')).size, 44 + 48000 * 4);
+  assert.equal(r.chapters.episodeWavSha256, C.sha256File(r.wavPath));
+  assert.deepEqual([r.chapters.verdict.status, C.readJson(path.join(out, 'assembly_verdict.json')).episodeWavSha256], ['ok', r.chapters.episodeWavSha256]);
+  fs.writeFileSync(path.join(out, 'assemble.lock'), `assemble pid=${process.pid} x`);
+  assert.throws(() => run({ minSec: 0, maxSec: 3600 }), (e) => e.code === 'LOCK_BUSY');
+  fs.writeFileSync(path.join(out, 'assemble.lock'), 'assemble pid=999999999 x');
+  assert.equal(run().status, 'needs_reserve', '주인이 죽은 잠금은 치운다');
+  assert.deepEqual(['chapters.json', '이전_chapters.json', 'assemble.lock'].map((f) => fs.existsSync(path.join(out, f))), [false, true, false]);
+  assert.equal(C.readJson(path.join(out, 'assembly_verdict.json')).status, 'needs_reserve');
+});
+
+test('GC10 · CC3: 소스가 없거나 지시문이 비었거나 500자를 넘거나 보류된 코너는 제출하지 않는다', async () => {
+  let submits = 0;
+  const go = async (name, spoil, patch) => {
+    const e = oneCorner(name, patch);
+    spoil(path.join(e.d, 'brief', 'corner_01'));
+    const r = await N.runEpisodeCorners({ episodeDir: e.d, lockPath: e.lockPath, normalize: copyNormalize, minCornerSec: 0, runner: okRunner({ async submit() { submits += 1; return { notebookUrl: 'nb' }; } }) });
+    return [r.status, e.state().retries];
+  };
+  const prompt = (text) => (b) => fs.writeFileSync(path.join(b, 'focus_prompt.txt'), text);
+  assert.deepEqual(await go('g1', (b) => fs.rmSync(path.join(b, B.SOURCE_FILES[3]))), ['failed', 0]);
+  assert.deepEqual(await go('g2', prompt(' \n')), ['failed', 0]);
+  assert.deepEqual(await go('g3', prompt('가'.repeat(499) + '😀')), ['failed', 0]);
+  assert.deepEqual(await go('g4', () => {}, { held: true }), ['failed', 0]);
+  assert.equal(submits, 0);
+  assert.deepEqual(await go('g5', prompt('가'.repeat(500))), ['ok', 0]);
+  const held = { index: 1, title: 't', format: 'f', length: 'l', briefHash: null, gate: { status: 'held' } };
+  const st = N.createEpisodeState({ episodeId: 'h', corners: [held] });
+  assert.equal(st.corners[0].held, true);
+  N.applyBriefToState(st, [{ ...held, gate: { status: 'ok' } }]);
+  assert.equal('held' in st.corners[0], false);
+});
+
+test('CC2 · GB10: 생성이 실패한 Notebook은 버리고 새로 만들며, 3분보다 짧은 코너는 한 번만 다시 만든다', async () => {
+  const run = async (name, runner, opt, patch) => {
+    const e = oneCorner(name, patch);
+    let submits = 0;
+    const r = await N.runEpisodeCorners({ episodeDir: e.d, lockPath: e.lockPath, normalize: copyNormalize, ...opt, runner: okRunner({ async submit() { submits += 1; return { notebookUrl: `nb${submits}` }; }, ...runner }) });
+    return [r.status, submits, e.state().notebookUrl];
+  };
+  assert.deepEqual(await run('dead', { async waitReady({ corner }) { return corner.notebookUrl === 'nb1' ? { ready: false, failed: true } : { ready: true }; } }, { minCornerSec: 0 }), ['ok', 2, 'nb2']);
+  assert.deepEqual(await run('reset-url', {}, { minCornerSec: 0, resetFailed: true }, { state: 'failed', retries: 3, failedAt: 'wait', reason: 'x', notebookUrl: '막힘' }), ['ok', 1, 'nb1']);
+  assert.deepEqual((await run('short', {}, {})).slice(0, 2), ['ok', 2]);
+});
+
+// ── 12. 3차 교차 검수 지적 회귀 ──────────────────────────────────────────
+test('GA3 · CA1 · CA6 · GA23: 쌍점이 없어도 작성자 표기를 지우고, 수동태와 일반 낱말은 그대로 둔다', () => {
+  const t = (x) => B.anonymizeOpinion(x, 'x').replace('[x] ', '');
+  for (const [raw, gone, kept] of [
+    ['by kimdev 서비스가 편해졌어요', /kimdev/, /편해졌어요/], ['Posted by kimdev 서비스가 좋다', /kimdev/, /좋다/], ['123 points by kimdev 2 hours ago', /kimdev/, /2 hours ago/],
+    ['Written by kimdev 좋다', /kimdev/, /좋다/], ['좋은 글 - by kimdev', /kimdev/, /좋은 글/], ['좋다. by kimdev', /kimdev/, /좋다/], ['ID abc123 편해졌어요', /abc123/, /편해졌어요/], ['ID: abc123 편해졌어요', /abc123/, /편해졌어요/], ['아이디 abc123 편해졌어요', /abc123/, /편해졌어요/],
+    ['김민수: 편해졌어요', /김민수/, /편해졌어요/], ['좋다. 이지은 : 저도요', /이지은/, /저도요/], ['김훈: 좋아요', /김훈/, /좋아요/], ['이재용: 좋아요', /이재용/, /좋아요/], ['남궁민수: 좋아요', /남궁/, /좋아요/],
+    ['김민수(직장인) 서비스가 편해졌어요', /김민수|직장인/, /편해졌어요/], ['김민수(레딧 댓글) 편해졌어요', /김민수/, /편해졌어요/], ['이지은 (30대) 좋다', /이지은/, /좋다/], ['김훈(개발자) 좋다', /김훈/, /좋다/],
+  ]) { assert.doesNotMatch(t(raw), gone, raw); assert.match(t(raw), kept, raw); }
+  for (const keep of ['built by Meta, not by OpenAI', 'beaten by Qwen on coding', 'made by OpenAI', 'By contrast, it works', 'video demo', '좋은 아이디어 입니다', '전문가(AI) 의견', '사용자(구독자) 반응',
+    '인공지능(AI) 기본법', '전문가: 조심해야', '이유: 빠르다', '문제점: 느리다', '금감원(금융당국) 발표', 'ID verification 필요', '클러스터(커뮤니티 배포판)',
+    '연구팀(서울대) 발표', '정확도: 높다', '신뢰도(낮음)', '서울대(연구팀) 발표', '공정성: 중요', '주식은: 하락']) assert.equal(t(keep), keep);
+});
+
+test('GA6 · GA32: 옛 용어집 값은 다시 펴서 비교하고, 앞 숫자를 줄인 말과 「에서」 범위를 읽는다', () => {
+  const norms = (t) => F.extractNumbers(t).map((n) => n.norm).join();
+  const old = { numbers: [{ norm: '10000명', raw: '10000명', kind: 'count' }, { norm: '2026-1-22', raw: 'x', kind: 'date' }], numberBindings: { 가입자: ['10000명'] } };
+  assert.deepEqual(S.detectFactMismatches([{ text: '가입자 10,000명, 가입자 1만 명, 2026년 1월 22일' }], old).mismatches, []);
+  // 같은 값은 한 글자로 편다: 1조 천억 = 1조 1천억 = 11000억
+  for (const t of ['1조 천억 원', '1조천억 원', '1조 1천억 원', '11000억 원']) assert.equal(norms(t), '1조1000억원', t);
+  for (const [t, n] of [['천억 원', '1000억원'], ['백억 원', '100억원'], ['백만 명', '100만명'], ['천백억 원', '1100억원'], ['1천백억 원', '1100억원'], ['10에서 30%', '10%,30%'], ['20에서 30억 원', '20억원,30억원'], ['천만에요', ''], ['백만장자', '']]) assert.equal(norms(t), n, t);
+  const bad = (src, text) => S.detectFactMismatches([{ text }], F.buildFactAnchors([src])).mismatches.map((m) => m.norm);
+  assert.deepEqual(bad('투자 1조 천억 원', '투자 1조 원'), ['1조원']);
+  assert.deepEqual(bad('도입률 10에서 30%', '도입률 20에서 30%'), ['20%']);
+});
+
+test('GA20: 두 끝값이 원문에 따로 있어도 그 범위를 말한 적이 없으면 불일치다', () => {
+  const bad = (src, text) => S.detectFactMismatches([{ text }], F.buildFactAnchors([src])).mismatches.map((m) => [m.type, m.norm]);
+  const src = '도입률 10~20%, 도입률 30~40%';
+  for (const t of ['도입률 10~40%', '도입률 10-40%', '도입률 10에서 40%', '도입률 10%~40%']) assert.deepEqual(bad(src, t), [['range_mismatch', '10%~40%']], t);
+  for (const t of ['도입률 10~20%', '도입률 30에서 40%', '도입률 10%에서 20%', '도입률 10%']) assert.deepEqual(bad(src, t), [], t);
+  assert.deepEqual(bad('예산 20~30억 원', '예산 20억 원에서 30억 원'), []);
+  assert.deepEqual(bad('도입률 10%에서 20%로', '도입률 10~20%'), []);
+  const { ranges, ...older } = F.buildFactAnchors([src]);
+  assert.deepEqual(S.detectFactMismatches([{ text: '도입률 10~40%' }], older).mismatches, [], '범위를 적지 않던 옛 용어집');
+});
+
+test('GA5 · CA2: 명사는 단위와 짝지어 묶고, 맞는 발화는 불일치로 잡지 않는다', () => {
+  const bad = (src, text) => S.detectFactMismatches([{ text }], F.buildFactAnchors([src])).mismatches.map((m) => [m.noun, m.norm]);
+  const budget = '예산 30억 원, 집행액 20억 원';
+  assert.deepEqual(bad('매출 30억 원, 전년 대비 20% 증가', '매출은 20% 늘었습니다'), []);
+  assert.deepEqual(bad(budget, '30억 원인 예산으로 20억 원을 집행했습니다'), []);
+  assert.deepEqual(bad(budget, '30억 원 예산으로 20억 원을 집행했습니다'), []);
+  assert.deepEqual(bad('A사 점유율 30%, B사는 20%', 'B사 점유율은 20%'), []);
+  assert.deepEqual(bad('애플 점유율 30%, 구글은 20%', '구글 점유율은 20%'), []);
+  for (const t of ['예산 20억 원, 집행액 30억 원', '예산 20억 원 집행액 30억 원', '예산은 20억 원이고 집행액은 30억 원']) assert.deepEqual(bad(budget, t), [['예산', '20억원'], ['집행액', '30억원']], t);
+});
+
+test('GA16: 2xx 뒤에도 사용량 조회에 보일 때까지 보낸 몫을 빼 두고, 보이거나 시간이 지나면 놓는다', async () => {
+  const d = dir('recent-debit'), budgetFile = path.join(d, 'b.json');
+  let count = 0;
+  const fetchImpl = async () => new Response(JSON.stringify({ character_limit: 5000, character_count: count }));
+  const reserve = () => S.reserveScribe({ budgetFile, minutes: 4, key: 'k', fetchImpl }); // 4분 × 500 × 1.2 = 2400(실제 2000)
+  const overBudget = (e) => e.code === 'SCRIBE_BUDGET';
+  await (await reserve()).settle(200);
+  await (await reserve()).settle(200);
+  await assert.rejects(reserve(), overBudget, '조회가 아직 0이어도 두 건을 센다');
+  count = 2000;
+  await assert.rejects(reserve(), overBudget, '한 건만 보였다');
+  const saved = C.readJson(budgetFile);
+  assert.equal(S.unreflectedCredits(saved, 0), 4800);
+  assert.equal(S.unreflectedCredits(saved, 2000), 2400);
+  assert.equal(S.unreflectedCredits(saved, 4000), 0);
+  saved.recentDebits.forEach((x) => { x.at = new Date(Date.now() - S.RECENT_DEBIT_MS - 1000).toISOString(); });
+  assert.equal(S.unreflectedCredits(saved, 0), 0);
+  count = 0;
+  C.writeJsonAtomic(budgetFile, {});
+  await (await reserve()).settle(400);
+  assert.deepEqual(C.readJson(budgetFile).recentDebits, [], '거절된 전송은 남기지 않는다');
+});
+
+test('CA3 · GA25 · GA26: 기관 출처는 통과하고, 먼 비평은 맥락이 아니며, 같은 원본은 10초를 나눠 쓴다', () => {
+  const asset = (over) => ({ assetId: 'a', status: 'ok', localPath: 'x.mp4', kind: 'mp4', type: 'video', tier: 2, rightsVerified: true, sourceName: '공식 블로그', label: 'l', keywords: ['라마'], ...over });
+  for (const sourceName of ['현대차', '신세계', '하이브', '서울시', '민주당', '금감원', '한겨레', '조선일보', 'OpenAI', '전자신문']) assert.equal(A.hasUsableSource(asset({ sourceName })), true, sourceName);
+  for (const sourceName of ['', '확인 필요', 'unknown', '@kim', 'a@b.com', '김민수(댓글)', '김민수(직장인)', '김민수(유저)', '김민수 기자']) assert.equal(A.hasUsableSource(asset({ sourceName })), false, sourceName);
+  const cues = (sentences, assets = [asset({})]) => A.buildCueSheet({ sentences, assets }).cues;
+  assert.equal(cues([sent(0, '정책 비판', 2), sent(100, '라마 공개', 8)]).length, 0);
+  assert.equal(cues([sent(0, '라마 공개', 8), sent(100, '정책 비판', 2)]).length, 0);
+  assert.equal(cues([sent(0, '정책 비판', 2), sent(12, '라마 공개', 8)]).length, 1);
+  assert.equal(cues([sent(0, '정책 비판', 2), sent(12.1, '라마 공개', 8)]).length, 0);
+  assert.equal(cues([{ ...sent(0, '정책 비판', 2), corner: 1 }, { ...sent(3, '라마 공개', 8), corner: 2 }]).length, 0);
+  const total = (x, y) => cues([sent(0, '라마 성능 하나', 8), sent(70, '라마 성능 둘', 8)], [asset({ assetId: 'a', sha256: '1', label: '가', ...x }), asset({ assetId: 'b', sha256: '2', label: '나', ...y })]).reduce((n, c) => n + c.durationSec, 0);
+  assert.deepEqual([total({}, {}), total({ originAssetId: 'o' }, { originAssetId: 'o' })], [16, 8]);
+  const url = 'https://e.example.com/v';
+  const made = A.initAssetsManifest([{ title: 'c', mediaRefs: [{ url, type: 'video', label: 'l', sourceName: 's' }] }], { approvals: { [url]: { rightsVerified: true, originAssetId: 'o' } } }).assets[0];
+  assert.equal(made.originAssetId, 'o');
+  assert.equal(made.approvalKey, A.applyApproval({}, { rightsVerified: true }).approvalKey, '이름표만 더해서는 새 승인이 되지 않는다');
+});
+
+test('GA1 · GA4 · GA17: 묶음을 다시 만들어도 남의 파일은 그대로이고, 중간에 실패하면 옛 묶음으로 되돌린다', () => {
+  const root = dir('bundle-keep');
+  const ch = '00:00 A\n10:00 B\n20:00 C', srt = (x) => `1\n00:00:00,000 --> 00:00:01,000\n${x}\n`;
+  const args = { outRoot: root, title: '첫 제목', description: K.composeDescription('소개', ch), en: { title: 'en', description: K.composeDescription('i', ch) }, srtKo: srt('ㄱ'), srtEn: srt('a'), durationSec: 2400 };
+  const { dir: d } = K.buildPublishBundle(args);
+  assert.deepEqual(fs.readdirSync(d).sort(), ['subtitles-en.srt', 'subtitles-ko.srt', '원고.json'].sort());
+  const mine = { '본문.md': '본문', '링크.txt': 'https://e.com', 'subtitles-ja.srt': srt('ja'), '메모.md': '메모' };
+  for (const [k, v] of Object.entries(mine)) fs.writeFileSync(path.join(d, k), v);
+  fs.writeFileSync(path.join(d, '제목.txt'), '옛 제목');
+  K.buildPublishBundle({ ...args, title: '둘째 제목', srtKo: srt('ㄴ') });
+  for (const [k, v] of Object.entries(mine)) assert.equal(fs.readFileSync(path.join(d, k), 'utf8'), v, k);
+  assert.deepEqual([fs.existsSync(path.join(d, '제목.txt')), fs.readFileSync(path.join(d, '이전_제목.txt'), 'utf8')], [false, '옛 제목']);
+  // 원고.json만 고쳐도 발행 계획에 그대로 간다
+  fs.rmSync(path.join(d, '본문.md'));
+  const m = C.readJson(path.join(d, '원고.json'));
+  C.writeJsonAtomic(path.join(d, '원고.json'), { ...m, title: '고친 제목', caption: `고침\n${m.caption}` });
+  const item = P.buildPlan({ root, accountsFile: P.DEFAULT_ACCOUNTS }).items[0];
+  assert.deepEqual([item.title, item.text.startsWith('고침')], ['고친 제목', true]);
+  const before = fs.readdirSync(d).sort();
+  const real = fs.renameSync;
+  const broken = mock.method(fs, 'renameSync', (a, b) => { if (path.basename(b) === '원고.json' && path.dirname(b) === d) throw Object.assign(new Error('마지막 교체 실패'), { code: 'ENOSPC' }); return real(a, b); });
+  try { assert.throws(() => K.buildPublishBundle({ ...args, srtKo: srt('ㄷ') }), /마지막 교체 실패/); } finally { broken.mock.restore(); }
+  assert.deepEqual(fs.readdirSync(d).sort(), before);
+  assert.match(fs.readFileSync(path.join(d, 'subtitles-ko.srt'), 'utf8'), /ㄴ/);
+  assert.equal(C.readJson(path.join(d, '원고.json')).title, '고친 제목');
+  fs.writeFileSync(path.join(root, '01-synkbrief-youtube.bundle.lock'), `bundle pid=${process.pid} x`);
+  assert.throws(() => K.buildPublishBundle(args), (e) => e.code === 'LOCK_BUSY');
+});
+
+test('CA4 · GA31: 렌더 매니페스트에는 계약 칸만 두고 지문은 옆 파일에 적으며, 소리가 바뀌었으면 만들지 않는다', async () => {
+  const d = dir('cli-manifest');
+  const wav = tone(path.join(d, 'episode_full.wav'), { sec: 1, freq: 200 });
+  const chapters = { sampleRate: 48000, episodeWavSha256: C.sha256File(wav), corners: [{ index: 1, title: 'x', audioStartSec: 0, jingleStartSec: null }] };
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), chapters);
+  assert.equal(await cli(['매니페스트', d]), 0);
+  const file = path.join(d, 'render_manifest.json');
+  assert.equal('audioWavSha256' in C.readJson(file), false);
+  assert.deepEqual(C.readJson(path.join(d, 'render_manifest.meta.json')), { audioWavSha256: chapters.episodeWavSha256, renderManifestSha256: C.sha256File(file) });
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { ...chapters, episodeWavSha256: 'x' });
+  await assert.rejects(cli(['매니페스트', d]), /다른 소리/);
+});
+
+test('GA30: 보류 판정을 쓰다 멈춰도 옛 챕터는 이미 치워져 있다', () => {
+  const d = dir('verdict-order');
+  const wavPath = tone(path.join(d, 'c.wav'), { sec: 1, freq: 200 });
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { verdict: { status: 'ok' } });
+  const real = fs.renameSync;
+  const broken = mock.method(fs, 'renameSync', (a, b) => { if (path.basename(b) === 'assembly_verdict.json') throw Object.assign(new Error('중단'), { code: 'ENOSPC' }); return real(a, b); });
+  try { assert.throws(() => H.assembleEpisode({ corners: [{ index: 1, wavPath }], outDir: d }), /중단/); } finally { broken.mock.restore(); }
+  assert.deepEqual([fs.existsSync(path.join(d, 'chapters.json')), fs.existsSync(path.join(d, '이전_chapters.json'))], [false, true]);
+});
+
+test('GA14: 번역할줄 저장은 잠금을 기다렸다가 그사이 적힌 번역을 합친다', async () => {
+  const d = dir('todo-lock');
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const st = N.createEpisodeState({ episodeId: 'x', corners: [B.DEFAULT_CORNERS[0]] });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 48000 });
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 4800000, corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  const todo = path.join(d, '번역할줄.json');
+  let running;
+  await C.withFileLock(`${todo}.lock`, 'other', async () => {
+    running = cli(['자막', d], { budgetFile: path.join(d, 'b.json'), key: 'k', fetchImpl: elevenFake().fetchImpl });
+    for (let i = 0; i < 500 && !fs.existsSync(path.join(d, 'highlights.json')); i += 1) await new Promise((r) => setTimeout(r, 10));
+    assert.equal(fs.existsSync(path.join(d, 'highlights.json')), true);
+    await new Promise((r) => setTimeout(r, 100));
+    assert.equal(fs.existsSync(todo), false, '잠긴 동안에는 쓰지 않는다');
+    C.writeJsonAtomic(todo, { 안녕: 'Hello', 다른: 'Other' });
+  });
+  await running;
+  assert.deepEqual(C.readJson(todo), { 안녕: 'Hello', 다른: 'Other' });
+  assert.equal(C.readJson(path.join(d, 'subtitles-ko.meta.json')).koSrtSha256, C.sha256File(path.join(d, 'subtitles-ko.srt')));
+});

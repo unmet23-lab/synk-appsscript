@@ -52,11 +52,21 @@ function readJson(file) {
   return JSON.parse(fs.readFileSync(file, 'utf8'));
 }
 
+// Windows는 백신이나 색인이 파일을 잠깐 붙잡으면 rename을 EPERM · EACCES · EBUSY로 거절한다 → 최대 1초쯤 짧게 다시 한다.
+function renameWithRetry(from, to, { attempts = 12, rename = fs.renameSync } = {}) {
+  for (let i = 1; ; i += 1) {
+    try { rename(from, to); return; } catch (error) {
+      if (!['EPERM', 'EACCES', 'EBUSY'].includes(error.code) || i >= attempts) throw error;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, Math.min(15 * i, 100));
+    }
+  }
+}
+
 function writeJsonAtomic(file, value) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   const temp = `${file}.${process.pid}.tmp`;
   fs.writeFileSync(temp, `${JSON.stringify(value, null, 2)}\n`, 'utf8');
-  fs.renameSync(temp, file);
+  renameWithRetry(temp, file);
 }
 
 function readText(file) {
@@ -294,7 +304,19 @@ function packageFromFolder(folder, accountConfig) {
   const thumbnail = findFiles(folder, /^thumbnail\.(?:jpe?g|png|webp)$/i)[0]
     || findFiles(folder, /^cover\.(?:jpe?g|png|webp)$/i)[0] || null;
   const document = findFiles(folder, /\.(?:pdf)$/i)[0] || null;
-  const subtitles = findFiles(folder, /^subtitles-[a-z-]+\.srt$/i);
+  const hasRawLocalizations = raw.localizations !== undefined && raw.localizations !== null;
+  // 다국어 항목만 예전 꼴(subtitles-<글자·줄표>)에 더해 es-419 같은 숫자 지역 태그도 받는다(라디오 설계 v4 §5-2).
+  const subtitles = findFiles(folder, hasRawLocalizations ? /^subtitles-(?:[a-z-]+|[a-z]{2,3}(?:-[A-Za-z0-9]{1,8})*)\.srt$/i : /^subtitles-[a-z-]+\.srt$/i);
+  // 다국어 제목·설명(선택): 원고.json의 localizations { <언어>: { title, description } }. 값이 있으면 싣는다(v4 §6-1).
+  // 꼴이 틀린 값(배열 · 글자 · 빈 객체)도 버리지 않고 그대로 실어 localizationErrors가 발행을 막게 한다.
+  const localizations = hasRawLocalizations && typeof raw.localizations === 'object' && !Array.isArray(raw.localizations)
+    && Object.keys(raw.localizations).length ? Object.fromEntries(Object.keys(raw.localizations).sort().map((lang) => {
+      const entry = raw.localizations[lang];
+      return [lang, entry && typeof entry === 'object' ? { title: entry.title, description: entry.description } : entry];
+    })) : raw.localizations;
+  // 다국어 항목의 태그는 올릴 때 함께 보낸다(기존 항목은 싣지 않는다).
+  const tags = hasRawLocalizations && Array.isArray(raw.tags) && raw.tags.length ? raw.tags.map(String) : null;
+  const extended = hasRawLocalizations || raw.format === 'radio-longform';
   // YouTube 재생목록(선택): 원고.json의 playlist { title, description, visibility, language }. 같은 제목이 채널에 없으면 만든다
   const playlist = raw.playlist && String(raw.playlist.title || '').trim() ? {
     title: String(raw.playlist.title).trim(),
@@ -327,6 +349,7 @@ function packageFromFolder(folder, accountConfig) {
     dependencies: dependencies.map(({ role, path: file, bytes, sha256: digest }) => ({ role, path: file, bytes, sha256: digest })),
     ...(playlist ? { playlist } : {}),
     ...(dm ? { dm } : {}),
+    ...(hasRawLocalizations ? { localizations } : {}),
   };
 
   return {
@@ -340,6 +363,13 @@ function packageFromFolder(folder, accountConfig) {
     language: raw.language || 'ko',
     // YouTube 「동영상 언어」(실제로 말하는 언어, 제작 방식 v2 §4-3). language는 제목·설명 언어다. 원고.json에 있을 때만 싣는다(10-19)
     ...(raw.audioLanguage ? { audioLanguage: String(raw.audioLanguage) } : {}),
+    ...(hasRawLocalizations ? { localizations } : {}),
+    ...(tags ? { tags } : {}),
+    // 다국어·라디오 묶음 전용 칸: 전체 길이(마지막 챕터 검사) · AI 합성 표시 · 비공개 초안 표시. 기존 원고에 같은 이름이 있어도 싣지 않는다.
+    ...(hasRawLocalizations && raw.chaptersRequired === false ? { chaptersRequired: false } : {}),
+    ...(extended && Number.isFinite(raw.durationSec) && raw.durationSec > 0 ? { durationSec: raw.durationSec } : {}),
+    ...(extended && raw.containsSyntheticMedia === true ? { containsSyntheticMedia: true } : {}),
+    ...(extended && raw.draft === true ? { draft: true, ...(Array.isArray(raw.draftReasons) ? { draftReasons: raw.draftReasons } : {}) } : {}),
     title,
     text,
     alt: Array.isArray(raw.alt) ? raw.alt : [],
@@ -376,8 +406,76 @@ function scanPackages(root, accountsFile = DEFAULT_ACCOUNTS) {
   return folders.map((folder) => packageFromFolder(folder, accountConfig)).filter(Boolean);
 }
 
+// 설명란 챕터(줄 머리 타임스탬프): 00:00 시작 · 3개 이상 · 오름차순 · 구간마다 10초 이상(YouTube 챕터 규칙).
+const CHAPTER_LINE = /^\s*(?:(\d{1,2}):)?(\d{1,2}):(\d{2})\s+\S/;
+const chapterStamps = (text) => String(text || '').split(/\r?\n/).map((line) => CHAPTER_LINE.exec(line)).filter(Boolean)
+  .map((m) => Number(m[1] || 0) * 3600 + Number(m[2]) * 60 + Number(m[3]));
+// required: 챕터가 아예 없어도 오류. totalDurationSec: 전체 길이를 알면 마지막 챕터 구간도 10초 이상인지 본다.
+function chapterErrors(text, label, { required = false, totalDurationSec = null } = {}) {
+  const stamps = chapterStamps(text);
+  if (!stamps.length) return required ? [`${label} 챕터가 3개 미만(0개)`] : [];
+  const errors = [];
+  if (stamps[0] !== 0) errors.push(`${label} 챕터 첫 항목이 00:00이 아님`);
+  if (stamps.length < 3) errors.push(`${label} 챕터가 3개 미만(${stamps.length}개)`);
+  for (let i = 1; i < stamps.length; i += 1) {
+    if (stamps[i] <= stamps[i - 1]) { errors.push(`${label} 챕터가 오름차순이 아님(${i + 1}번째)`); break; }
+    if (stamps[i] - stamps[i - 1] < 10) { errors.push(`${label} 챕터 구간이 10초 미만(${i}번째)`); break; }
+  }
+  if (Number.isFinite(totalDurationSec) && totalDurationSec > 0) {
+    const last = stamps[stamps.length - 1];
+    if (last >= totalDurationSec) errors.push(`${label} 마지막 챕터 시각이 전체 길이를 넘음`);
+    if (totalDurationSec - last < 10) errors.push(`${label} 마지막 챕터 구간이 10초 미만`);
+  }
+  return errors;
+}
+
+// 한 글자 하위 태그(x · u 같은 싱글턴)는 뒤에 값이 있어야 한다(en-x-synk는 되고 en-x는 안 된다).
+const BCP47 = /^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8}|-[A-Za-z0-9](?:-[A-Za-z0-9]{1,8})+)*$/;
+// item.localizations가 있는 다국어 항목만 검사한다(없는 기존 항목의 결과는 그대로).
+function localizationErrors(item) {
+  if (item.localizations === undefined || item.localizations === null) return [];
+  const errors = [];
+  const locs = item.localizations;
+  if (item.platform !== 'youtube') errors.push('다국어 제목·설명(localizations)은 YouTube만 지원');
+  if (!item.language) errors.push('다국어 항목에 기본 언어(language)가 없음');
+  else if (!BCP47.test(item.language)) errors.push(`기본 언어 코드가 아님: ${item.language}`);
+  if (!locs || typeof locs !== 'object' || Array.isArray(locs) || !Object.keys(locs).length) {
+    errors.push('localizations는 언어별 { title, description } 객체여야 함');
+    return errors;
+  }
+  // 다국어 항목은 모든 언어에 챕터가 있어야 한다(원고의 chaptersRequired로 끄지 못한다).
+  const chapterOptions = { required: true, totalDurationSec: item.durationSec };
+  for (const [lang, entry] of Object.entries(locs)) {
+    if (!BCP47.test(lang)) errors.push(`다국어 언어 코드가 아님: ${lang}`);
+    if (!entry || typeof entry.title !== 'string' || !entry.title.trim()) errors.push(`${lang} 제목 없음`);
+    else if (entry.title.length > 100) errors.push(`${lang} 제목이 100자 초과`);
+    if (!entry || typeof entry.description !== 'string') errors.push(`${lang} 설명이 문자열이 아님`);
+    else {
+      if (entry.description.length > 5000) errors.push(`${lang} 설명이 5000자 초과`);
+      errors.push(...chapterErrors(entry.description, `${lang} 설명`, chapterOptions));
+    }
+  }
+  errors.push(...chapterErrors(item.text, `${item.language || '기본'} 본문`, chapterOptions));
+  const seen = new Map();
+  for (const file of item.subtitles || []) {
+    const lang = youtubeAdapter.parseSubtitleLanguage(file, { strict: true });
+    if (!lang) { errors.push(`자막 파일명이 subtitles-<언어>.srt 꼴이 아님: ${path.basename(file)}`); continue; }
+    const key = lang.toLowerCase();
+    if (seen.has(key)) errors.push(`자막 언어 중복: ${lang}`);
+    seen.set(key, lang);
+  }
+  for (const lang of new Set([item.language, ...Object.keys(locs)].filter(Boolean))) {
+    if (!seen.has(lang.toLowerCase())) errors.push(`필수 자막 없음: subtitles-${lang}.srt`);
+  }
+  return errors;
+}
+
 function validateItem(item) {
   const errors = [];
+  errors.push(...localizationErrors(item));
+  if (item.draft === true && (item.publish?.publishAt || (item.publish?.visibility && item.publish.visibility !== 'private'))) {
+    errors.push('초안 묶음(draft: true)은 비공개(private)만 허용됩니다');
+  }
   try { if (item.dm) { normalizeDm(item.dm); if (item.platform !== 'instagram') errors.push('DM은 Instagram만 지원'); } } catch(error) { errors.push(error.message); }
   if (!item.title) errors.push('제목 없음');
   if (!item.text) errors.push('본문 없음');
@@ -481,6 +579,16 @@ function publicationHash(item, account, credential = {}) {
   if (item.playlist) itemPart.playlist = item.playlist;
   if (item.audioLanguage) itemPart.audioLanguage = item.audioLanguage; // 동영상 언어도 같은 까닭으로 있는 항목에만
   if (item.dm) itemPart.dm = normalizeDm(item.dm);
+  // 다국어 제목·설명도 있는 항목에만(언어 코드 정렬) — 승인 뒤 번역이 바뀌면 해시가 바뀌어 재승인을 거친다
+  const extended = youtubeAdapter.hasLocalizations(item) || item.format === 'radio-longform';
+  if (extended && item.draft) itemPart.draft = true;
+  if (extended && item.containsSyntheticMedia !== undefined) itemPart.containsSyntheticMedia = Boolean(item.containsSyntheticMedia);
+  if (youtubeAdapter.hasLocalizations(item)) {
+    if (Array.isArray(item.tags)) itemPart.tags = item.tags;
+    if (item.chaptersRequired === false) itemPart.chaptersRequired = false;
+    itemPart.localizations = Object.fromEntries(Object.keys(item.localizations).sort().map((lang) => [lang, {
+      title: item.localizations[lang]?.title ?? null, description: item.localizations[lang]?.description ?? null }]));
+  }
   return sha256(stableJson({
     version: 2,
     item: itemPart,
@@ -754,6 +862,48 @@ function resultFileFor(planFile) {
   return planFile.replace(/\.json$/i, '.결과.json');
 }
 
+// 같은 파일을 읽고 쓰는 짧은 구간을 프로세스끼리 하나씩만 지나게 하는 잠금. 주인 프로세스가 죽은 잠금은 치운다.
+const pidAlive = (pid) => { try { process.kill(pid, 0); return true; } catch (error) { return error.code === 'EPERM'; } };
+const readLock = (file) => { try { return fs.readFileSync(file, 'utf8'); } catch { return null; } };
+function withFileLock(lock, fn, { waitMs = 30000, retryMs = 20, staleMs = 60000 } = {}) {
+  const token = `pid=${process.pid} ${crypto.randomBytes(6).toString('hex')}`;
+  const deadline = Date.now() + waitMs;
+  fs.mkdirSync(path.dirname(lock), { recursive: true });
+  for (;;) {
+    try { fs.writeFileSync(lock, token, { flag: 'wx' }); break; } catch (error) {
+      if (!['EEXIST', 'EPERM', 'EBUSY'].includes(error.code)) throw error; // Windows는 지우는 중인 파일에 EPERM을 준다
+    }
+    const seen = readLock(lock);
+    const pid = Number(/^pid=(\d+) /.exec(seen || '')?.[1] || 0);
+    let age = 0;
+    try { age = Date.now() - fs.statSync(lock).mtimeMs; } catch { /* 이미 풀림 */ }
+    if (seen !== null && (pid ? !pidAlive(pid) : age > staleMs)) {
+      // 옮긴 뒤 본 그 잠금이 맞을 때만 버린다(그사이 다른 쪽이 새로 쥔 것이면 되돌린다).
+      const stale = `${lock}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.stale`;
+      try {
+        fs.renameSync(lock, stale);
+        if (readLock(stale) !== seen) { try { fs.linkSync(stale, lock); } catch { /* 새 잠금이 생김 */ } }
+        fs.rmSync(stale, { force: true });
+      } catch { /* 다른 쪽이 먼저 치움 */ }
+      continue;
+    }
+    if (Date.now() >= deadline) throw Object.assign(new Error(`다른 실행이 결과 파일을 쓰는 중입니다: ${lock}`), { code: 'LOCK_BUSY' });
+    Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, retryMs);
+  }
+  try { return fn(); } finally { if (readLock(lock) === token) fs.rmSync(lock, { force: true }); }
+}
+
+// 결과 파일은 언제나 <결과 파일>.lock 안에서 다시 읽고 고쳐 쓴다(다른 실행이 적은 항목을 지우지 않게).
+function updateResultFile(resultFile, base, update) {
+  return withFileLock(`${resultFile}.lock`, () => {
+    const latest = fs.existsSync(resultFile) ? readJson(resultFile) : base;
+    writeJsonAtomic(resultFile, update({ ...latest, items: { ...latest.items } }));
+  });
+}
+function saveResultItem(resultFile, base, itemId, value) {
+  updateResultFile(resultFile, base, (latest) => ({ ...latest, items: { ...latest.items, [itemId]: value } }));
+}
+
 // A browser publication is an explicit receipt, never an API-post claim.
 function recordInstagramPublication(planFile,itemId,url,note,{accountsFile}={}) {
   if (!String(note||'').trim()) throw new Error('게시 확인 근거가 필요합니다.');
@@ -769,7 +919,7 @@ function recordInstagramPublication(planFile,itemId,url,note,{accountsFile}={}) 
   if(previous?.state==='browser-published')return {resultFile,item:previous};
   const receipt={state:'browser-published',url:canonical,account:item.account,contentHash:item.contentHash,
     publicationHash:approvedHash,confirmedAt:new Date().toISOString(),note:String(note).trim()};
-  result.items[itemId]=receipt;writeJsonAtomic(resultFile,result);return {resultFile,item:receipt};
+  saveResultItem(resultFile,result,itemId,receipt);return {resultFile,item:receipt};
 }
 
 function dmPublicationHandoff(planFile,itemId,{accountsFile}={}) {
@@ -807,32 +957,33 @@ async function publishPlan(planFile, ids, { accountsFile, fetchImpl = fetch, rea
     const approvedHash = verifyApproval(item, account, credential);
     if (account.publisher === 'manual-assisted') {
       result.items[item.id] = { state: 'manual-required', at: new Date().toISOString(), contentHash: item.contentHash, publicationHash: approvedHash };
-      writeJsonAtomic(resultFile, result);
+      saveResultItem(resultFile, result, item.id, result.items[item.id]);
       continue;
     }
     if (!force && previous?.contentHash === item.contentHash && ['published', 'scheduled', 'processing', 'private', 'unlisted', 'public'].includes(previous.state)) {
       continue;
     }
     if (!credential) throw new Error(`${item.id} 공식 계정 연결이 없습니다.`);
+    const save = () => saveResultItem(resultFile, result, item.id, result.items[item.id]);
     const attempt = { contentHash: item.contentHash, publicationHash: approvedHash, startedAt: new Date().toISOString() };
     result.items[item.id] = { ...attempt, state: 'publishing' };
-    writeJsonAtomic(resultFile, result);
+    save();
     try {
       const published = await publishItem(item, account, credential, {
         fetchImpl,
         onProgress: (progress) => {
           result.items[item.id] = { ...attempt, ...progress, updatedAt: new Date().toISOString() };
-          writeJsonAtomic(resultFile, result);
+          save();
         },
       });
       result.items[item.id] = { ...attempt, ...published, finishedAt: new Date().toISOString() };
     } catch (error) {
       const partial = error.partialResult || (result.items[item.id]?.state === 'partial' ? result.items[item.id] : null);
       result.items[item.id] = { ...attempt, ...partial, state: partial ? 'partial' : 'failed', failedAt: new Date().toISOString(), error: error.message };
-      writeJsonAtomic(resultFile, result);
+      save();
       throw error;
     }
-    writeJsonAtomic(resultFile, result);
+    save();
   }
   return { resultFile, result };
 }
@@ -845,7 +996,7 @@ async function publishPlan(planFile, ids, { accountsFile, fetchImpl = fetch, rea
 // 2026-10-08 새벽 구글 인증이 같은 토큰에 무작위로 401을 돌려줬다. 여기 요청은 다시 보내도 같은 값을 쓰므로 YouTube API의 401은 잠시 뒤 다시 묻는다.
 async function youtubeMakePublic(planFile, itemId, note, {
   accountsFile, fetchImpl = fetch, readCredentialImpl = readCredential, publishAt = null, syntheticMedia = false,
-  now = () => new Date(), retry401 = { retries: 5, delayMs: 2000 },
+  now = () => new Date(), retry401 = { retries: 5, delayMs: 2000 }, videoPoll, captionPoll,
 } = {}) {
   if (!String(note || '').trim()) throw new Error('공개 전환에는 --근거(유호님 승인)가 필요합니다.');
   let scheduleAt = null;
@@ -863,6 +1014,7 @@ async function youtubeMakePublic(planFile, itemId, note, {
   if (!item || item.platform !== 'youtube') throw new Error(`계획에 YouTube 항목 ${itemId}가 없습니다.`);
   const account = config.accounts[item.accountKey];
   if (!account) throw new Error(`${item.accountKey} 계정 설정이 없습니다.`);
+  if (item.draft === true) throw new Error(`${itemId}: 초안 묶음(draft: true)은 공개하거나 예약하지 않습니다.`);
   const resultFile = resultFileFor(planFile);
   const result = fs.existsSync(resultFile) ? readJson(resultFile) : null;
   const done = result?.items?.[itemId];
@@ -873,9 +1025,10 @@ async function youtubeMakePublic(planFile, itemId, note, {
   const credential = readCredentialImpl(item.accountKey, { allowLegacy: true });
   const { token, channel } = await youtubeChannel(credential, retrying);
   if (!matchesYoutubeAccount(channel, account)) throw new Error(`${itemId}: YouTube 인증 채널이 다릅니다.`);
-  const auth = { authorization: `Bearer ${token.accessToken}` };
+  // 긴 대기 중 갱신된 토큰을 쓰도록 보낼 때마다 다시 만든다.
+  const auth = () => ({ authorization: `Bearer ${token.accessToken}` });
   const get = async (url, what) => {
-    const response = await fetchWithRetry(url, { headers: auth }, { fetchImpl: retrying });
+    const response = await fetchWithRetry(url, { headers: auth() }, { fetchImpl: retrying });
     const body = await responseJson(response);
     if (!response.ok) throw new Error(`YouTube ${what} 조회 실패 ${response.status}: ${apiMessage(body)}`);
     const found = body.items?.[0];
@@ -883,7 +1036,7 @@ async function youtubeMakePublic(planFile, itemId, note, {
     return found;
   };
   const put = async (url, payload, what) => {
-    const response = await fetchWithRetry(url, { method: 'PUT', headers: { ...auth, 'content-type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload) }, { fetchImpl: retrying });
+    const response = await fetchWithRetry(url, { method: 'PUT', headers: { ...auth(), 'content-type': 'application/json; charset=UTF-8' }, body: JSON.stringify(payload) }, { fetchImpl: retrying });
     const body = await responseJson(response);
     if (!response.ok) throw new Error(`YouTube ${what} 실패 ${response.status}: ${apiMessage(body)}`);
     return body;
@@ -894,9 +1047,19 @@ async function youtubeMakePublic(planFile, itemId, note, {
   const status = { privacyStatus: scheduleAt ? 'private' : 'public', ...(scheduleAt ? { publishAt: scheduleAt } : {}), selfDeclaredMadeForKids: s.selfDeclaredMadeForKids ?? Boolean(account.madeForKids) };
   for (const key of ['embeddable', 'license', 'publicStatsViewable', 'containsSyntheticMedia']) if (s[key] !== undefined) status[key] = s[key];
   if (syntheticMedia) status.containsSyntheticMedia = true;
+  let { containsSyntheticMedia } = status;
   const syntheticChanged = status.containsSyntheticMedia !== s.containsSyntheticMedia;
-  if (scheduleAt) {
-    if (s.privacyStatus !== 'private') throw new Error(`${itemId}: 영상이 이미 ${s.privacyStatus} 상태라 예약할 수 없습니다(예약은 한 번도 공개하지 않은 비공개 영상만).`);
+  // 다국어 항목은 youtubeFinalizeStatus가 같은 규칙(ALREADY_PUBLISHED)으로 막는다.
+  if (scheduleAt && s.privacyStatus !== 'private' && !youtubeAdapter.hasLocalizations(item)) throw new Error(`${itemId}: 영상이 이미 ${s.privacyStatus} 상태라 예약할 수 없습니다(예약은 한 번도 공개하지 않은 비공개 영상만).`);
+  if (youtubeAdapter.hasLocalizations(item)) {
+    // 다국어 항목은 영상 처리와 필수 자막 serving을 확인한 뒤에만 바꾼다.
+    const finalized = await youtubeAdapter.youtubeFinalizeStatus(done.id, { ...item, publish: { visibility: 'public', publishAt: scheduleAt } }, account, token, retrying, {
+      now, videoPoll, captionPoll, syntheticMedia, refreshToken: youtubeAdapter.youtubeTokenRefresher(credential, retrying),
+      expectedCaptionIds: Object.fromEntries((done.captions || []).filter((c) => c.id).map((c) => [youtubeAdapter.normLang(c.language), c.id])),
+    });
+    // 기다리는 동안 원격에서 바뀌었을 수 있으니 전환할 때 읽은 값을 적는다.
+    containsSyntheticMedia = finalized.containsSyntheticMedia;
+  } else if (scheduleAt) {
     if (Date.parse(s.publishAt || '') !== Date.parse(scheduleAt) || syntheticChanged) {
       await put('https://www.googleapis.com/youtube/v3/videos?part=status', { id: done.id, status }, '영상 공개 예약');
     }
@@ -920,10 +1083,10 @@ async function youtubeMakePublic(planFile, itemId, note, {
     state: scheduleAt ? 'scheduled' : 'public',
     ...(scheduleAt ? { publishAt: scheduleAt, scheduledAt: at } : { publicAt: at }),
     ...(confirmingSchedule ? { publicConfirmNote: note } : { publicNote: note }),
-    ...(status.containsSyntheticMedia !== undefined ? { containsSyntheticMedia: status.containsSyntheticMedia } : {}),
+    ...(containsSyntheticMedia !== undefined ? { containsSyntheticMedia } : {}),
     ...(playlist ? { playlist } : {}),
   };
-  writeJsonAtomic(resultFile, result);
+  saveResultItem(resultFile, result, itemId, result.items[itemId]);
   return { resultFile, item: result.items[itemId] };
 }
 
@@ -952,7 +1115,8 @@ function openManualItem(planFile, itemId, accountsFile) {
 }
 
 const youtubeAdapter = require('./sns-adapters/youtube.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
-const { googleAccessToken, youtubeChannel, matchesYoutubeAccount, youtubeAddToPlaylist, retryYoutube401, subtitleLanguage, youtubeSetThumbnail, youtubeUploadCaption, youtubeUpload } = youtubeAdapter;
+const { googleAccessToken, youtubeChannel, matchesYoutubeAccount, youtubeAddToPlaylist, retryYoutube401, subtitleLanguage, youtubeSetThumbnail, youtubeUploadCaption, youtubeUpload,
+  parseSubtitleLanguage, hasForceSslScope, hasLocalizations, requiredCaptionLanguages, approvedSha256, youtubeUpdateLocalizations, youtubeTokenRefresher, normLang, youtubeUpdateCaption, youtubeEnsureCaption, youtubeFinalizeStatus, FORCE_SSL_SCOPE } = youtubeAdapter;
 const telegramAdapter = require('./sns-adapters/telegram.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
 const { splitText, telegramPublish } = telegramAdapter;
 const pinterestAdapter = require('./sns-adapters/pinterest.cjs')({ apiMessage, fetchWithRetry, mimeFor, resolveRepoPath, responseJson });
@@ -996,6 +1160,20 @@ module.exports = {
   responseJson,
   apiMessage,
   subtitleLanguage,
+  parseSubtitleLanguage,
+  hasForceSslScope,
+  hasLocalizations,
+  requiredCaptionLanguages,
+  approvedSha256,
+  saveResultItem,
+  youtubeUpdateLocalizations,
+  youtubeTokenRefresher,
+  normLang,
+  youtubeUpdateCaption,
+  youtubeEnsureCaption,
+  youtubeFinalizeStatus,
+  FORCE_SSL_SCOPE,
+  chapterErrors,
   youtubeSetThumbnail,
   youtubeUploadCaption,
   checkConnection,
