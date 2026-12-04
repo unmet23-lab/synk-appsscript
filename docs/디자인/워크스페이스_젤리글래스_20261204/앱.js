@@ -358,16 +358,24 @@ function paintDeck() {
   }
   fitDeck();
 }
-// 휴대폰에서 세로 표지 카드는 표지와 글 높이만큼만 선다. 고정 높이에서는 단추만 아래로 밀려 가운데가 비었다(12-04 맹검 2차).
-// 넓은 그림 카드와 고칠 점을 적는 동안은 원래 높이를 쓴다.
+// 휴대폰에서 카드는 그림과 글 높이만큼만 선다. 고정 높이에서는 단추만 아래로 밀려 가운데가 비었다(12-04 맹검 2차, 넓은 그림 카드까지 12-04 마지막 확인).
+// 고칠 점을 적는 동안은 원래 높이를 쓴다.
 function fitDeck() {
   const deck = $('#deck'); if (!deck) return;
   const f = deck.querySelector('.card.front');
-  if (!isPhone() || !f || !f.classList.contains('tall') || f.classList.contains('noting')) { deck.style.removeProperty('--cardH'); return; }
+  if (!isPhone() || !f || f.classList.contains('noting')) { deck.style.removeProperty('--cardH'); return; }
   if (!deck.getClientRects().length) return; // 사무실이 가려져 있을 때는 재지 않는다
   const was = f.style.height; f.style.height = 'auto';
   // 높이는 변형 전 자리로 잰다. 앞으로 나오는 카드는 아직 작게 줄어든 채라 둘레 상자로 재면 단추가 잘렸다(12-04 휴대폰 방 고름)
-  const h = f.offsetHeight; f.style.height = was;
+  let h = f.offsetHeight;
+  if (!f.classList.contains('tall')) {
+    // 넓은 그림 카드의 글 칸은 제 높이로 크기를 재지 못한다. 원래 높이로 세워 글과 단추 사이의 남는 빈칸만 걷는다
+    f.style.minHeight = '452px';
+    const a = f.querySelector('.acts'), b = f.querySelector('.body');
+    h = 452 - Math.max(0, a.offsetTop + parseFloat(getComputedStyle(a).paddingTop) - b.offsetTop - b.offsetHeight - 26);
+    f.style.minHeight = '';
+  }
+  f.style.height = was;
   deck.style.setProperty('--cardH', Math.max(300, Math.min(452, h)) + 'px');
 }
 function paintNote(el, id) {
@@ -409,10 +417,30 @@ function finish(id, text) {
   // 카드가 젤리처럼 한 번 눌렸다가 아래로 빠지고, 다음 카드가 스프링으로 앞에 선다
   if (el && !reduced()) el.animate([{ transform: el.style.transform, opacity: 1 }, { transform: 'translateY(4px) scale(1.012,.972)', opacity: 1, offset: .22 }, { transform: 'translateY(calc(var(--peek) * .8)) scale(.92)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' });
   flyBead(from, roomOf(item).color, slot, () => { paintMeter(true); chime('done'); });
-  paintDeck(); paintGreet(false); paintRoomCounts();
+  const hold = holdDeck();
+  paintDeck(); paintGreet(false); paintRoomCounts(); hold();
   const left = queueAll().length;
-  say(left ? text : `${text}. 오늘 카드를 다 넘겼어요`, { undo: true });
+  // 휴대폰에서는 알림 바로 밑 인사가 「오늘 카드를 다 넘겼어요」라고 말하니, 알림에는 방금 한 일만 적는다
+  say(left || isPhone() ? text : `${text}. 오늘 카드를 다 넘겼어요`, { undo: true });
   if (!left) setTimeout(() => chime('all'), 700);
+}
+// 휴대폰에서는 덱의 밑변을 붙잡아, 다음 카드의 단추가 방금 누른 자리에 온다.
+// 카드 높이가 달라 단추가 90px쯤 오르내렸고, 같은 자리를 또 누르면 선반의 방이 골라지거나 단추가 탭 막대 뒤로 숨었다(12-04 마지막 확인)
+function holdDeck() {
+  const sc = $('#scroller'), deck = $('#deck');
+  if (!isPhone()) return () => {};
+  const edge = () => deck.offsetTop + deck.offsetHeight, e0 = edge(), s0 = sc.scrollTop;
+  return () => {
+    const end = performance.now() + 640; let go = true;
+    const stop = () => { go = false; }; // 손가락으로 밀면 놓아 준다
+    ['touchmove', 'wheel'].forEach(ev => sc.addEventListener(ev, stop, { once: true, passive: true }));
+    const run = () => {
+      if (go) sc.scrollTop = s0 + edge() - e0;
+      if (go && performance.now() < end) requestAnimationFrame(run);
+      else ['touchmove', 'wheel'].forEach(ev => sc.removeEventListener(ev, stop));
+    };
+    run();
+  };
 }
 function undo() {
   const id = Q.done.pop(); if (!id) return;
@@ -424,13 +452,22 @@ function undo() {
 
 // ── 알림 섬 ──
 let islandT;
-function say(text, o = {}) {
+function placeIsland() {
   const el = $('#island');
   // 사무실(PC)에서는 방금 넘긴 카드 바로 밑에 뜬다. 가운데 위에 띄우니 뒤에 쌓인 카드 제목을 가렸다(12-04 마지막 확인)
-  const under = Q.screen !== 'lobby' && Q.tab === 'home' && !isPhone(), dv = $('#device').getBoundingClientRect(), dk = $('#deck').getBoundingClientRect();
+  const home = Q.screen !== 'lobby' && Q.tab === 'home', under = home && !isPhone(), dv = $('#device').getBoundingClientRect(), dk = $('#deck').getBoundingClientRect();
   el.style.left = under ? dk.left + dk.width / 2 - dv.left + 'px' : '';
-  el.style.top = under ? dk.bottom - dv.top + 22 + 'px' : '';
-  el.innerHTML = `${o.plain ? '' : `<span class="ok">${ic('check', 2.6)}</span>`}<span>${esc(text)}</span>${o.undo ? '<button type="button" data-undo>되돌리기</button>' : ''}`;
+  // 카드와 선반 사이 빈틈의 가운데에 선다. 옆 패널 폭에서 알림이 선반의 오브제를 덮었다(12-04 마지막 확인)
+  const free = Math.min(...$$('.room .obj').map(o => { const r = o.getBoundingClientRect(); return r.top + r.height * .2; })) - dk.bottom;
+  el.style.top = under ? dk.bottom - dv.top + Math.max(-16, Math.min(22, (free - 48) / 2)) + 'px' : '';
+  // 휴대폰 사무실에서는 머리 줄 바로 밑에 뜬다. 탭 막대 위에 띄우니 카드를 줄줄이 넘길 때 다음 카드의 단추를 세 번에 한 번꼴로 가렸다(12-04 마지막 확인)
+  const top = home && !under, m = $('#mini');
+  if (top) el.style.top = (parseFloat(getComputedStyle(m).top) || 0) + (m.classList.contains('on') ? m.offsetHeight : 0) + 8 + 'px';
+  el.style.bottom = top ? 'auto' : '';
+}
+function say(text, o = {}) {
+  const el = $('#island'); placeIsland();
+  el.innerHTML = `${o.plain ? '' : `<span class="ok">${ic('check', 2.6)}</span>`}<span><i>${esc(text).replace(/\. /g, '.</i> <i>')}</i></span>${o.undo ? '<button type="button" data-undo>되돌리기</button>' : ''}`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   clearTimeout(islandT); islandT = setTimeout(() => el.classList.remove('on'), o.undo ? 5200 : 3200);
 }
@@ -546,7 +583,9 @@ function goTab(id, o = {}) {
   $$('.screen').forEach(s => s.classList.toggle('on', s.dataset.screen === scr));
   markTab(o.instant);
   if (scr === 'people') requestAnimationFrame(() => paintPeople(!o.instant));
-  if (scr === 'home') requestAnimationFrame(() => { paintMeter(); fitDeck(); });
+  // 알림이 뜬 채로 화면을 옮기면 그 화면의 자리로 옮긴다. 카드 밑 자리에 그대로 남아 사원증 위에 떠 있었다(12-04 마지막 확인)
+  placeIsland();
+  if (scr === 'home') requestAnimationFrame(() => { paintMeter(); fitDeck(); placeIsland(); });
   if (isPhone()) $('#scroller').scrollTo({ top: 0, behavior: reduced() ? 'auto' : 'smooth' });
   chime('pill'); tell();
 }
@@ -843,6 +882,7 @@ function leave(quiet) {
     $('#hang').animate([{ transform: `translateX(-50%) translateY(${-.6 * H}px)` }, { transform: 'translateX(-50%)' }], { duration: SPRING.jelly.ms + 260, easing: SPRING.jelly.ease });
   }
   if (!quiet) say('퇴근했어요. 오늘도 고생 많으셨어요', { plain: true });
+  else $('#island').classList.remove('on');
   tell();
 }
 function restart(quiet) {
@@ -901,7 +941,7 @@ document.addEventListener('keydown', e => {
 });
 // 창이 바뀌거나 보기 막대가 틀을 바꾸면 알약, 끝낸 일 줄, 사원증 벽을 다시 맞춘다
 let rz;
-function relayout() { if (Q.screen !== 'lobby') { markTab(true); paintMeter(); fitDeck(); if (Q.tab === 'people') layoutTags(false); } $$('.seg').forEach(s => s._place && s._place(true)); }
+function relayout() { if (Q.screen !== 'lobby') { markTab(true); paintMeter(); fitDeck(); placeIsland(); if (Q.tab === 'people') layoutTags(false); } $$('.seg').forEach(s => s._place && s._place(true)); }
 new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(relayout, 80); }).observe($('#device'));
 document.fonts.ready.then(() => fitDeck());
 // 글꼴이 늦게 들어오면 글자 폭이 바뀌어 고르는 줄의 흰 알약이 옆 칸으로 밀려 보였다(12-04 마지막 확인)
