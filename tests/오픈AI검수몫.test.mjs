@@ -48,6 +48,8 @@ function 서버(처리, 장부 = null) {
         const 보내기 = () => {
           res.writeHead(답.상태 ?? 200, { 'Content-Type': 'application/json', 'x-request-id': 'req_fake', ...(답.머리 || {}) });
           const 몸글 = JSON.stringify(답.json ?? {});
+          // 본문늦게: 머리는 곧바로 내보내고 본문은 그만큼 뒤에 보낸다(본문이 느리게 오는 응답). 보낸 뒤 답.본문보냄()을 부른다
+          if (답.본문늦게) { res.flushHeaders(); setTimeout(() => { 답.본문보냄?.(); res.end(몸글); }, 답.본문늦게); return; }
           if (!답.끊음) { res.end(몸글); return; }
           // 머리와 본문 앞 조각을 내보낸 뒤 연결을 끊는다 — 받는 쪽은 머리를 받고 본문을 읽다 끊긴다
           res.write(몸글.slice(0, 8), () => setTimeout(() => res.socket?.destroy(), 50));
@@ -714,7 +716,7 @@ test('그림 입력: 로컬 base64(png · jpeg · webp)만 받는다 — 밖의 
   assert.deepEqual(줄들(z).map((x) => x.단계), ['예약', '끝', '예약', '끝', '예약', '끝']);
 });
 
-test('그림 입력의 예약 어림: base64 글자를 빼고 한 장 5,000토큰으로 잡는다 — 글만 있는 요청은 요청 바이트 그대로', async (t) => {
+test('그림 입력의 예약 어림: base64 글자를 빼고 크기를 읽지 못한 그림은 한 장 10,000토큰으로 잡는다 — 글만 있는 요청은 요청 바이트 그대로', async (t) => {
   const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_est') }));
   t.after(가짜.닫기);
   const z = 자리(t);
@@ -729,7 +731,7 @@ test('그림 입력의 예약 어림: base64 글자를 빼고 한 장 5,000토�
   });
   const [글만, 그림둘] = 가짜.받은.filter((r) => r.방법 === 'POST').map((r) => Buffer.byteLength(JSON.stringify(r.몸), 'utf8'));
   const 예약 = 줄들(z).filter((x) => x.단계 === '예약').map((x) => x.어림USD);
-  assert.deepEqual(예약, [어림값(글만 + 1000), 어림값(그림둘 - 2 * 큰그림.length + 2 * 5000 + 1000)]);
+  assert.deepEqual(예약, [어림값(글만 + 1000), 어림값(그림둘 - 2 * 큰그림.length + 2 * 10_000 + 1000)]);
   assert.ok(예약[1] < 1, `${예약[1]}`);
 });
 
@@ -1443,7 +1445,8 @@ test('넷째 판 등록 ③~⑥: 401 · 403 · 크레딧 바닥 · 그 밖의 4x
   const 거절 = (상태, code) => ({ 상태, json: { error: { code, message: `refused ${code}` } } });
   const 경우들 = [
     ['401 머리 없음', 거절(401, 'invalid_api_key'), false, [['예약', null], ['취소', null]], false],
-    ['401 머리 있음', 거절(401, 'invalid_api_key'), true, [['예약', null], ['조직표', T], ['취소', T]], true],
+    // 401은 머리가 와도 쓸 수 있는 키가 아니라 「배웠다」로 끝내지 않고(12-04 GA8) 조직표 줄도 적지 않는다(12-04 재검수 r2 GA1)
+    ['401 머리 있음', 거절(401, 'invalid_api_key'), true, [['예약', null], ['취소', null]], false],
     ['403 머리 없음', 거절(403, 'forbidden'), false, [['예약', null], ['취소', null]], false],
     ['바닥 머리 있음', 거절(429, 'credit_balance_exhausted'), true, [['예약', null], ['조직표', T], ['취소', T], ['바닥', T]], true],
     ['바닥 머리 없음', 거절(429, 'credit_balance_exhausted'), false, [['예약', null], ['취소', null], ['바닥', null]], false],
@@ -1809,4 +1812,476 @@ function bat() { return \`\${바탕}/responses\`; }
     assert.ok(s.하루 <= 어림 * 2.5 + 1e-9, `${이름}: 합 ${s.하루} > 상한 ${어림 * 2.5}`);
   }
   assert.equal(fs.existsSync(`${z.장부}.lock`), false, '잠금을 남기지 않는다');
+});
+
+/* ── 12-04 GPT 검수(gpt-review-api-20261204-final) GA1 · GA2 · GA4 · GA5 · GA8 ─────────────────── */
+
+/** 크기 칸만 맞춘 시험 그림(data URL) — JPEG는 APP0 · 큰 APP1(EXIF 자리) 뒤에 SOF0, PNG는 IHDR까지 */
+const 시험JPEG = (가로, 세로) => `data:image/jpeg;base64,${Buffer.concat([
+  Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 1, 1, 0, 0, 1, 0, 1, 0, 0]),
+  Buffer.from([0xff, 0xe1, 0x75, 0x32]), Buffer.alloc(0x7530, 0x11),
+  Buffer.from([0xff, 0xc0, 0x00, 0x11, 0x08, 세로 >> 8, 세로 & 255, 가로 >> 8, 가로 & 255, 0x03, 1, 0x22, 0, 2, 0x11, 1, 3, 0x11, 1]),
+  Buffer.alloc(64, 0x22), Buffer.from([0xff, 0xd9]),
+]).toString('base64')}`;
+const 시험PNG = (가로, 세로) => {
+  const b = Buffer.alloc(33);
+  Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 13]).copy(b, 0);
+  b.write('IHDR', 12, 'latin1'); b.writeUInt32BE(가로, 16); b.writeUInt32BE(세로, 20); b[24] = 8; b[25] = 6;
+  return `data:image/png;base64,${b.toString('base64')}`;
+};
+
+test('GA1 그림 어림은 실제 크기로 잡는다 — 4096×3072 JPEG 넉 장(detail auto)은 장마다 18,432토큰이라 실제(약 58,984토큰)를 덮고, 하루 상한 $10 가까이에서는 보내지 않는다', async (t) => {
+  const 어림값 = (입력) => Math.ceil(Number(((입력 * 2.5 + 검수출력상한기본 * 10) / 1e6 * 1.3 * 1e4).toFixed(6))) / 1e4;
+  const 큰 = 시험JPEG(4096, 3072);
+  const 그림 = (image_url, detail) => ({ type: 'input_image', image_url, ...(detail ? { detail } : {}) });
+  const 글 = { type: 'input_text', text: '고해상도 넉 장' };
+  const 몸들 = {
+    큰넷: { input: [{ role: 'user', content: [글, ...Array.from({ length: 4 }, () => 그림(큰, 'auto'))] }] },
+    작은: { input: [{ role: 'user', content: [글, 그림(시험PNG(1, 1), 'high')] }] },
+    낮음: { input: [{ role: 'user', content: [글, 그림(큰, 'low')] }] },
+  };
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_ga1') }));
+  t.after(가짜.닫기);
+  const z = 자리(t);
+  await 환경(z, 가짜.바탕, async () => {
+    for (const 몸 of Object.values(몸들)) await 차례로부르기(요청(가짜.바탕, 몸), { 용도: '검수' });
+  });
+  // 장부의 예약 = (그림 data URL을 뺀 요청 바이트 + 장마다 그림 토큰 + 머리 1,000)의 어림
+  const 바이트 = 가짜.받은.filter((r) => r.방법 === 'POST').map((r) => Buffer.byteLength(JSON.stringify(r.몸), 'utf8')
+    - r.몸.input.flatMap((m) => m.content).filter((c) => c.type === 'input_image').reduce((a, c) => a + c.image_url.length, 0));
+  const 예약 = 줄들(z).filter((x) => x.단계 === '예약').map((x) => x.어림USD);
+  assert.deepEqual(예약, [어림값(바이트[0] + 4 * 18_432 + 1000), 어림값(바이트[1] + 10_000 + 1000), 어림값(바이트[2] + 5000 + 1000)],
+    '4096×3072는 장마다 18,432(패치 12,288 × 1.5) · 1×1 high는 최소 10,000 · detail low는 5,000');
+  assert.ok(예약[0] >= 어림값(바이트[0] + 58_984 + 1000), '넉 장의 예약이 실제 그림 토큰(58,984)보다 작지 않다');
+  // 하루 상한 $10에서 남은 몫이 옛 어림(장당 5,000)으로는 들어가고 새 어림으로는 넘치는 자리 — 보내지 않는다
+  const 옛어림 = 어림값(바이트[0] + 4 * 5000 + 1000);
+  const z2 = 자리(t);
+  fs.appendFileSync(z2.장부, JSON.stringify({ 때: new Date(Date.now() - 3600e3).toISOString(), 조직: 'synk.yuh', 단계: '예약', 예약: 'ga1-앞', 어림USD: Number((10 - (옛어림 + 예약[0]) / 2).toFixed(4)), 키지문: 지문(키A), 조직표: 표(머리값('synk.yuh')) }) + '\n');
+  const 앞 = 가짜.받은.length;
+  await 환경(z2, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕, 몸들.큰넷), { 용도: '검수' }), (e) => 닫힘(e) && /하루 상한 \$10/.test(e.message));
+  });
+  assert.equal(가짜.받은.length, 앞, '하루 상한을 넘길 수 있는 넉 장은 보내지 않는다');
+});
+
+test('GA2 조직 머리는 본문을 기다리지 않고 곧바로 장부에 적는다 — 다른 조직 머리 뒤 본문이 느린 동안 들어온 둘째 부름은 POST 없이 닫힌다(만들기 · 물어 받기)', async (t) => {
+  const 다른 = 'org-SLOWBILLING1234567890';
+  for (const 어디 of ['만들기', '물어받기']) {
+    const z = 자리(t);
+    let 본문보냄 = false;
+    const 느린답 = (json) => ({ 머리: { 'openai-organization': 다른 }, 본문늦게: 1500, 본문보냄: () => { 본문보냄 = true; }, json });
+    const 가짜 = await 서버((r) => {
+      if (r.url.endsWith('/cancel')) return { json: { id: 'resp_slow', status: 'cancelled' } };
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.방법 === 'POST') return 어디 === '만들기' ? 느린답({ id: 'resp_slow', status: 'queued' }) : { 머리: 머리('synk.yuh'), json: { id: 'resp_slow', status: 'queued' } };
+      return 느린답({ id: 'resp_slow', status: 'in_progress' });
+    });
+    try {
+      const Tb = 표(다른);
+      const 만들기수 = () => 가짜.받은.filter((x) => x.방법 === 'POST' && x.url === '/v1/responses').length;
+      await 환경(z, 가짜.바탕, async () => {
+        const 첫 = 차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5 }).then(() => null, (e) => e);
+        // 본문이 오기 전에 장부에 새 조직표 줄이 생겨야 한다
+        const 처음때 = Date.now();
+        while (!모든줄(z).some((x) => x.단계 === '조직표' && x.조직표 === Tb)) {
+          assert.ok(Date.now() - 처음때 < 1200 && !본문보냄, `${어디}: 본문을 받기 전에 새 조직표 줄이 장부에 적히지 않았다`);
+          await new Promise((r) => setTimeout(r, 10));
+        }
+        const 앞 = 만들기수();
+        await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /둘 이상 적혀 있어 닫는다/.test(e.message), 어디);
+        assert.equal(본문보냄, false, `${어디}: 둘째 부름은 첫 부름의 본문이 오기 전에 닫혔다`);
+        assert.equal(만들기수(), 앞, `${어디}: 둘째 POST는 서버에 닿지 않는다`);
+        const e1 = await 첫;
+        assert.ok(e1 && e1.코드 === 1 && /청구 조직이 장부에 적힌 것과 다르다/.test(e1.message) && /이 키는 닫혔다/.test(e1.message), `${어디}: ${e1?.message}`);
+      });
+      assert.equal(모든줄(z).filter((x) => x.단계 === '조직표' && x.조직표 === Tb).length, 1, `${어디}: 새 조직표 줄은 한 번만 적는다`);
+      assert.equal(만들기수(), 1, 어디);
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('GA4 다른 조직 머리가 붙은 200 응답이 크레딧 바닥(failed · insufficient_quota)으로 끝났으면 그 조직표로 바닥 줄을 적는다 — 그 조직의 다른 키가 닫힌다(만들기 · 물어 받기)', async (t) => {
+  for (const 어디 of ['만들기', '물어받기']) {
+    const z = 자리(t, 두조직());
+    const 가짜 = await 서버((r) => {
+      if (r.키 !== 키A) return { json: 완료('resp_other') };
+      if (r.url.endsWith('/cancel')) return { json: { id: 'resp_g4', status: 'cancelled' } };
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.방법 === 'POST') return 어디 === '만들기' ? { 머리: 머리('bake1'), json: 늦은바닥답('resp_g4') } : { 머리: 머리('synk.yuh'), json: { id: 'resp_g4', status: 'queued' } };
+      return { 머리: 머리('bake1'), json: 늦은바닥답('resp_g4') };
+    });
+    try {
+      let 던진 = null;
+      const 알림 = [];
+      await 환경(z, 가짜.바탕, async () => {
+        try { await 차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5, 알림: (m) => 알림.push(m) }); } catch (e) { 던진 = e; }
+      });
+      assert.ok(던진 && 던진.코드 === 1 && /청구 조직이 장부에 적힌 것과 다르다/.test(던진.message) && /크레딧 바닥도 적었다/.test(던진.message), `${어디}: ${던진?.message}`);
+      const Ts = 표(머리값('synk.yuh')), Tb = 표(머리값('bake1'));
+      assert.deepEqual(모든줄(z).filter((x) => x.키지문 === 지문(키A)).map((x) => [x.단계, x.조직표]),
+        [['조직표', Ts], ['예약', Ts], ['조직표', Tb], ['취소', Ts], ['바닥', Tb]], `${어디}: 바닥 줄은 응답이 알려 준 조직표로 적는다`);
+      assert.ok(검수장부합(모든줄(z), { 이름: 'bake1', 갱신일: null, 지문: 지문(키B) }).바닥까지 > Date.now(), `${어디}: bake1 키가 닫힌다`);
+      assert.ok(가짜.받은.some((x) => x.방법 === 'DELETE' && x.url === '/v1/responses/resp_g4'), `${어디}: 서버 보관분을 지운다`);
+      assert.equal(가짜.받은.some((x) => x.키 === 키B), false, `${어디}: 다음 조직으로 넘어가지 않는다`);
+      for (const 값 of [Ts, Tb, 'org-test']) assert.equal([던진.message, ...알림].join('\n').includes(값), false, 값);
+      const 앞 = 가짜.받은.length;
+      await 환경(z, 가짜.바탕, async () => {
+        await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /bake1: 크레딧 바닥을 본 조직/.test(e.message), 어디);
+      });
+      assert.equal(가짜.받은.length, 앞, `${어디}: 다음 부름은 보내지 않는다`);
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('GA5 같은 청구 조직 별칭들의 갱신일이 다르면 닫는다 — 11월 20일 바닥이면 12월 4일에는 갱신일 1일인 키로도 보내지 않는다', async (t) => {
+  const 원래 = Date.now;
+  t.after(() => { Date.now = 원래; });
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_ga5') }));
+  t.after(가짜.닫기);
+  const 판 = (b표) => {
+    const z = 자리(t, { 조직들: [조직('a', { 갱신일: 15, 결제수단없음확인: '2026-12-01' }), 조직('b', { 갱신일: 1, 결제수단없음확인: '2026-12-01' })],
+      키들: [{ 이름: 'a', 값: 키A }, { 이름: 'b', 값: 키B }], 등록: false });
+    const 때 = '2026-11-01T00:00:00Z';
+    fs.writeFileSync(z.장부, [{ 때, 조직: 'a', 단계: '조직표', 키지문: 지문(키A), 조직표: 'T' }, { 때, 조직: 'b', 단계: '조직표', 키지문: 지문(키B), 조직표: b표 },
+      { 때: '2026-11-20T03:00:00Z', 조직: 'a', 단계: '바닥', 키지문: 지문(키A), 조직표: 'T' }].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    return z;
+  };
+  // 12월 4일: a(15일)는 물론 b(1일)도 닫힌다 — 갱신일이 어긋난 설정이라 바닥 셈 전에 닫힌다(r3 GA5)
+  Date.now = () => Date.parse('2026-12-04T03:00:00Z');
+  await 환경(판('T'), 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /a: 같은 청구 조직에 서로 다른 갱신일/.test(e.message) && /b: 같은 청구 조직에 서로 다른 갱신일/.test(e.message));
+  });
+  assert.equal(가짜.받은.length, 0, '갱신일이 이른 별칭으로 보내지 않는다');
+  // 청구 조직이 다르면 b는 a의 바닥과 상관없이 열린다
+  const r1 = await 환경(판('U'), 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
+  assert.equal(r1.쓴키, 'b');
+  // 12월 16일 · 31일이 지난 12월 22일에도 갱신일을 맞추기 전에는 닫혀 있다(r3 GA5 — 아래 r3-GA5 시험이 자세히 본다)
+  for (const 날 of ['2026-12-16T03:00:00Z', '2026-12-22T03:00:00Z']) {
+    Date.now = () => Date.parse(날);
+    await 환경(판('T'), 가짜.바탕, async () => {
+      await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /서로 다른 갱신일이 적혀 있어 닫는다/.test(e.message), 날);
+    });
+  }
+  assert.equal(가짜.받은.filter((x) => x.방법 === 'POST').length, 1, '청구 조직이 다른 b 한 번만 보냈다');
+});
+
+test('GA8 등록 요청이 401 키 거절이면 조직 머리를 받았어도 「쓸 수 있다」로 끝내지 않는다 — 거절을 돌려주고 명령은 0이 아닌 코드로 끝난다', async (t) => {
+  const 가짜 = await 서버(() => ({ 상태: 401, 머리: 머리('synk.yuh'), json: { error: { code: 'invalid_api_key', message: 'Incorrect API key provided: sk-test-****cdef' } } }));
+  t.after(가짜.닫기);
+  const z = 자리(t, { 등록: false });
+  const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5 }));
+  assert.equal(r.배웠다, false);
+  assert.equal(r.거절, true);
+  assert.match(r.까닭, /키가 거절됐다\(401 invalid_api_key\) — 이 키로는 GPT 검수를 쓸 수 없다/);
+  assert.equal(r.까닭.includes(표(머리값('synk.yuh'))) || r.까닭.includes('org-test'), false);
+  // 명령도 성공으로 끝내지 않는다
+  const z2 = 자리(t, { 등록: false });
+  const env = { ...process.env, SYNK_OPENAI_BASE: 가짜.바탕, SYNK_OPENAI_KEYLIST: z2.목록, SYNK_OPENAI_REVIEW_BUDGET: z2.몫, SYNK_OPENAI_REVIEW_LEDGER: z2.장부 };
+  delete env.OPENAI_KEY_FILE;
+  const p = await new Promise((resolve) => {
+    const c = spawn(process.execPath, [path.join(저장소, 'tools/lib/오픈AI키.mjs'), '검수키등록', 'synk.yuh'], { env, windowsHide: true });
+    let 출력 = '';
+    c.stdout.on('data', (d) => { 출력 += d; });
+    c.stderr.on('data', (d) => { 출력 += d; });
+    const 시계 = setTimeout(() => c.kill(), 60_000);
+    c.on('close', (code) => { clearTimeout(시계); resolve({ code, 출력 }); });
+  });
+  assert.notEqual(p.code, 0, p.출력);
+  assert.match(p.출력, /못 배웠다 — 키가 거절됐다/);
+  assert.doesNotMatch(p.출력, /이제 GPT 검수가 이 키를 쓸 수 있다/);
+});
+
+/* ── 12-04 GPT 재검수(gpt-review-api-20261204-final-r2) GA1 · GA3/GA6 · GA4 · GA5 · GA7 ─────────────────── */
+
+test('r2-GA1 등록 요청이 조직 머리가 붙은 401로 거절되면 본문이 늦는 동안에도 조직표를 적지 않는다 — 그 사이 들어온 일반 검수는 등록 전이라 POST 없이 닫힌다', async (t) => {
+  for (const 상태 of [401, 403]) {
+    const z = 자리(t, { 등록: false });
+    let 본문보냄 = false;
+    const 가짜 = await 서버(() => ({ 상태, 머리: 머리('synk.yuh'), 본문늦게: 1200, 본문보냄: () => { 본문보냄 = true; },
+      json: { error: { code: 상태 === 401 ? 'invalid_api_key' : 'forbidden', message: 'refused' } } }));
+    try {
+      const POST수 = () => 가짜.받은.filter((x) => x.방법 === 'POST').length;
+      await 환경(z, 가짜.바탕, async () => {
+        const 등록됨 = 검수키등록('synk.yuh', { 물음간격ms: 5 });
+        const 처음때 = Date.now();
+        while (POST수() < 1) { assert.ok(Date.now() - 처음때 < 1000, '등록 요청이 서버에 닿지 않았다'); await new Promise((r) => setTimeout(r, 10)); }
+        await new Promise((r) => setTimeout(r, 300));   // 머리는 이미 받았고 본문은 아직이다
+        assert.equal(본문보냄, false, `${상태}: 본문이 오기 전에 일반 검수를 보낸다`);
+        assert.equal(모든줄(z).some((x) => x.단계 === '조직표'), false, `${상태}: 본문 전에 조직표 줄이 적혔다`);
+        await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /청구 조직을 아직 모른다/.test(e.message), String(상태));
+        const r = await 등록됨;
+        assert.equal(r.배웠다, false, String(상태));
+        assert.equal(r.거절, true, String(상태));
+      });
+      assert.equal(POST수(), 1, `${상태}: 등록 POST 한 건만 나간다`);
+      assert.deepEqual(모든줄(z).map((x) => [x.단계, x.조직표 ?? null]), [['예약', null], ['취소', null]], `${상태}: 본문을 받은 뒤에도 조직표를 적지 않는다`);
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('r2-GA3/GA6 A로 등록된 키에 B 머리와 usage가 붙은 200 failed · insufficient_quota가 오면 정산 끝 줄과 바닥 줄 모두 B 조직표로 적는다(만들기 · 물어 받기)', async (t) => {
+  for (const 어디 of ['만들기', '물어받기']) {
+    const z = 자리(t, 두조직());
+    const 바닥답 = 늦은바닥답('resp_r2g3', { usage: 사용 });
+    const 가짜 = await 서버((r) => {
+      if (r.키 !== 키A) return { json: 완료('resp_other') };
+      if (r.url.endsWith('/cancel')) return { json: { id: 'resp_r2g3', status: 'cancelled' } };
+      if (r.방법 === 'DELETE') return { json: {} };
+      if (r.방법 === 'POST') return 어디 === '만들기' ? { 머리: 머리('bake1'), json: 바닥답 } : { 머리: 머리('synk.yuh'), json: { id: 'resp_r2g3', status: 'queued' } };
+      return { 머리: 머리('bake1'), json: 바닥답 };
+    });
+    try {
+      let 던진 = null;
+      await 환경(z, 가짜.바탕, async () => {
+        try { await 차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5 }); } catch (e) { 던진 = e; }
+      });
+      assert.ok(던진 && /크레딧 바닥도 적었다/.test(던진.message), `${어디}: ${던진?.message}`);
+      const Ts = 표(머리값('synk.yuh')), Tb = 표(머리값('bake1'));
+      assert.deepEqual(모든줄(z).filter((x) => x.키지문 === 지문(키A)).map((x) => [x.단계, x.조직표]),
+        [['조직표', Ts], ['예약', Ts], ['조직표', Tb], ['끝', Tb], ['바닥', Tb]], `${어디}: 끝 줄도 응답이 알려 준 조직표(B)다`);
+      const 끝 = 모든줄(z).find((x) => x.단계 === '끝');
+      assert.equal(끝.USD, 값(사용), `${어디}: 실제 토큰 값으로 정산한다`);
+      assert.equal(끝.상태, 'failed');
+    } finally { 가짜.닫기(); }
+  }
+});
+
+test('r2-GA4 다른 조직 머리의 200 failed · insufficient_quota에서 장부가 읽기 전용이라 적지 못하면 「바닥을 적었다」고 거짓 안내하지 않는다', async (t) => {
+  const z = 자리(t, 두조직());
+  const 가짜 = await 서버((r) => {
+    if (r.url.endsWith('/cancel')) return { json: { id: 'resp_r2g4', status: 'cancelled' } };
+    if (r.방법 === 'DELETE') return { json: {} };
+    // 예약을 적은 뒤 장부를 읽기 전용으로 바꾼다 — 그 뒤의 적기()는 모두 실패한다
+    if (r.방법 === 'POST') fs.chmodSync(z.장부, 0o444);
+    return { 머리: 머리('bake1'), json: 늦은바닥답('resp_r2g4', { usage: 사용 }) };
+  });
+  t.after(() => { try { fs.chmodSync(z.장부, 0o666); } catch { /* 이미 지워짐 */ } });
+  try {
+    let 던진 = null;
+    const 알림 = [];
+    await 환경(z, 가짜.바탕, async () => {
+      try { await 차례로부르기(요청(가짜.바탕), { 용도: '검수', 물음간격ms: 5, 알림: (m) => 알림.push(m) }); } catch (e) { 던진 = e; }
+    });
+    fs.chmodSync(z.장부, 0o666);
+    assert.ok(던진 && 던진.코드 === 1, 던진?.message);
+    assert.doesNotMatch(던진.message, /적었다/, '오류 글이 「적었다」고 하지 않는다');
+    assert.match(던진.message, /장부에 적지 못해 응답이 알려 준 조직은 아직 닫히지 않았다/);
+    assert.match(던진.message, /이 키는 아직 닫히지 않았다/);
+    assert.equal(알림.some((m) => /크레딧이 바닥났다 — 그 조직의 키는 이 주기 동안 검수에 쓰지 않는다/.test(m)), false, '닫았다는 알림을 내지 않는다');
+    assert.ok(알림.some((m) => /장부에 적지 못해 그 조직은 아직 닫히지 않았다/.test(m)), 알림.join('\n'));
+    assert.deepEqual(모든줄(z).filter((x) => x.키지문 === 지문(키A)).map((x) => x.단계), ['조직표', '예약'], '읽기 전용 뒤로는 아무 줄도 늘지 않았다');
+  } finally { 가짜.닫기(); }
+});
+
+test('r2-GA5 512×512 PNG(high)와 크기를 읽지 못한 그림은 장마다 적어도 10,000토큰으로 예약한다 — GPT-4o mini의 8,500토큰보다 크다', async (t) => {
+  const 어림값 = (입력) => Math.ceil(Number(((입력 * 2.5 + 검수출력상한기본 * 10) / 1e6 * 1.3 * 1e4).toFixed(6))) / 1e4;
+  const 그림 = (image_url, detail) => ({ type: 'input_image', image_url, ...(detail ? { detail } : {}) });
+  const 글 = { type: 'input_text', text: '그림 최소 어림' };
+  const 모름 = `data:image/png;base64,${'A'.repeat(4000)}`;
+  const 몸들 = [
+    { input: [{ role: 'user', content: [글, 그림(시험PNG(512, 512), 'high')] }] },
+    { input: [{ role: 'user', content: [글, 그림(모름, 'high')] }] },
+    { input: [{ role: 'user', content: [글, 그림(모름)] }] },
+    { input: [{ role: 'user', content: [글, 그림(모름, 'low')] }] },
+  ];
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_r2g5') }));
+  t.after(가짜.닫기);
+  const z = 자리(t);
+  await 환경(z, 가짜.바탕, async () => { for (const 몸 of 몸들) await 차례로부르기(요청(가짜.바탕, 몸), { 용도: '검수' }); });
+  const 바이트 = 가짜.받은.filter((r) => r.방법 === 'POST').map((r) => Buffer.byteLength(JSON.stringify(r.몸), 'utf8')
+    - r.몸.input.flatMap((m) => m.content).filter((c) => c.type === 'input_image').reduce((a, c) => a + c.image_url.length, 0));
+  const 예약 = 줄들(z).filter((x) => x.단계 === '예약').map((x) => x.어림USD);
+  assert.deepEqual(예약, [어림값(바이트[0] + 10_000 + 1000), 어림값(바이트[1] + 10_000 + 1000), 어림값(바이트[2] + 10_000 + 1000), 어림값(바이트[3] + 5000 + 1000)],
+    '512×512 high · 크기 모름(high · detail 없음)은 10,000, low는 5,000');
+  for (const i of [0, 1, 2]) assert.ok(예약[i] > 어림값(바이트[i] + 8500 + 1000), `${i}: GPT-4o mini 8,500토큰보다 크게 잡는다`);
+});
+
+test('r2-GA7 같은 청구 조직 별칭의 갱신일이 모두 비었으면 31일 잠그고, 모두 같을 때만 그 갱신일에 풀린다(충돌은 r3-GA5)', async (t) => {
+  const 원래 = Date.now;
+  t.after(() => { Date.now = 원래; });
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_r2g7') }));
+  t.after(가짜.닫기);
+  const 판 = (갱a, 갱b) => {
+    const z = 자리(t, { 조직들: [조직('a', { 갱신일: 갱a, 결제수단없음확인: '2026-12-01' }), 조직('b', { 갱신일: 갱b, 결제수단없음확인: '2026-12-01' })],
+      키들: [{ 이름: 'a', 값: 키A }, { 이름: 'b', 값: 키B }], 등록: false });
+    const 때 = '2026-11-01T00:00:00Z';
+    fs.writeFileSync(z.장부, [{ 때, 조직: 'a', 단계: '조직표', 키지문: 지문(키A), 조직표: 'T' }, { 때, 조직: 'b', 단계: '조직표', 키지문: 지문(키B), 조직표: 'T' },
+      { 때: '2026-11-20T03:00:00Z', 조직: 'a', 단계: '바닥', 키지문: 지문(키A), 조직표: 'T' }].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    return z;
+  };
+  const 닫힘판 = async (z, 날) => 환경(z, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && new RegExp(`a: 크레딧 바닥을 본 조직이라 ${날}까지`).test(e.message) && new RegExp(`b: 크레딧 바닥을 본 조직이라 ${날}까지`).test(e.message));
+  });
+  // 12월 16일: 두 별칭 모두 갱신일이 비었으면 바닥에서 31일(12월 21일)까지 닫힌다
+  Date.now = () => Date.parse('2026-12-16T03:00:00Z');
+  await 닫힘판(판(undefined, undefined), '2026-12-21');
+  assert.equal(가짜.받은.length, 0, '빈 갱신일로는 12월 16일에 보내지 않는다');
+  // 두 별칭이 모두 15일이면 12월 15일 갱신 뒤라 풀린다
+  const r1 = await 환경(판(15, 15), 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
+  assert.equal(r1.쓴키, 'a');
+  // 12월 22일: 모두 빈 갱신일도 바닥에서 31일이 지나 풀린다
+  Date.now = () => Date.parse('2026-12-22T03:00:00Z');
+  const r2 = await 환경(판(undefined, undefined), 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
+  assert.equal(r2.쓴키, 'a');
+});
+
+/* ── 12-04 GPT 재검수(gpt-review-api-20261204-final-r3) GA1 · GA2 · GA3 · GA5 ─────────────────── */
+
+test('r3-GA1 detail low는 앞 판처럼 장마다 5,000토큰으로 예약한다 — 2048×2048 JPEG 여덟 장(low)은 하루 $9.91을 쓴 뒤에는 보내지 않는다', async (t) => {
+  const 출력 = 100;
+  const 어림값 = (입력) => Math.ceil(Number(((입력 * 2.5 + 출력 * 10) / 1e6 * 1.3 * 1e4).toFixed(6))) / 1e4;
+  const 사진 = 시험JPEG(2048, 2048);
+  const 몸 = { max_output_tokens: 출력, input: [{ role: 'user', content: [{ type: 'input_text', text: '낮은 해상도 여덟 장' },
+    ...Array.from({ length: 8 }, () => ({ type: 'input_image', image_url: 사진, detail: 'low' }))] }] };
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_r3g1') }));
+  t.after(가짜.닫기);
+  // 빈 장부에서는 보내고, 예약은 장마다 5,000토큰이다
+  const z = 자리(t);
+  await 환경(z, 가짜.바탕, () => 차례로부르기(요청(가짜.바탕, 몸), { 용도: '검수' }));
+  const 보낸 = 가짜.받은.find((r) => r.방법 === 'POST');
+  const 바이트 = Buffer.byteLength(JSON.stringify(보낸.몸), 'utf8') - 8 * 사진.length;
+  const 예약 = 줄들(z).find((x) => x.단계 === '예약').어림USD;
+  assert.equal(예약, 어림값(바이트 + 8 * 5000 + 1000), 'low 여덟 장은 40,000토큰으로 잡는다');
+  // 하루 $9.91을 쓴 자리: 장당 3,000이면 넣었을 몫이지만 5,000으로는 하루 상한 $10을 넘는다 — 보내지 않는다
+  assert.ok(9.91 + 어림값(바이트 + 8 * 3000 + 1000) <= 10, '장당 3,000 어림이었다면 보냈을 자리다');
+  assert.ok(9.91 + 예약 > 10);
+  const z2 = 자리(t);
+  fs.appendFileSync(z2.장부, JSON.stringify({ 때: new Date(Date.now() - 3600e3).toISOString(), 조직: 'synk.yuh', 단계: '예약', 예약: 'r3g1-앞', 어림USD: 9.91, 키지문: 지문(키A), 조직표: 표(머리값('synk.yuh')) }) + '\n');
+  const 앞 = 가짜.받은.length;
+  await 환경(z2, 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕, 몸), { 용도: '검수' }), (e) => 닫힘(e) && /하루 상한 \$10/.test(e.message));
+  });
+  assert.equal(가짜.받은.length, 앞, '$9.91 뒤의 low 여덟 장은 보내지 않는다');
+});
+
+test('r3-GA2 A로 등록된 키를 다시 등록할 때 B 머리가 붙은 403이 오면 B 조직표를 적어 키를 닫는다 — 다음 일반 검수는 POST 없이 닫힌다', async (t) => {
+  const z = 자리(t);
+  const 가짜 = await 서버(() => ({ 상태: 403, 머리: 머리('bake1'), json: { error: { code: 'forbidden', message: 'refused' } } }));
+  t.after(가짜.닫기);
+  const Ts = 표(머리값('synk.yuh')), Tb = 표(머리값('bake1'));
+  await 환경(z, 가짜.바탕, async () => {
+    const r = await 검수키등록('synk.yuh', { 물음간격ms: 5 });
+    assert.equal(r.배웠다, false);
+    const 표들 = 모든줄(z).filter((x) => x.단계 === '조직표' && x.키지문 === 지문(키A)).map((x) => x.조직표);
+    assert.deepEqual(표들, [Ts, Tb], '이미 있던 A에 더해 응답이 알려 준 B 조직표를 적는다');
+    const 앞 = 가짜.받은.length;
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /청구 조직이 장부에 둘 이상/.test(e.message));
+    assert.equal(가짜.받은.length, 앞, '닫힌 키로 POST를 보내지 않는다');
+  });
+  assert.equal(가짜.받은.filter((x) => x.방법 === 'POST').length, 1, '재등록 POST 한 건만 나갔다');
+});
+
+test('r3-GA3 미등록 키 등록의 POST가 머리 없는 200 queued이고 첫 GET이 조직 머리가 붙은 403에 본문이 늦으면, 그 사이 일반 검수는 POST 없이 닫히고 끝난 뒤에도 조직표를 적지 않는다', async (t) => {
+  const z = 자리(t, { 등록: false });
+  let 본문보냄 = false, 물음 = 0;
+  const 가짜 = await 서버((r) => {
+    if (r.방법 === 'DELETE') return { json: {} };
+    if (r.url.endsWith('/cancel')) return { json: { id: 'resp_r3g3', status: 'cancelled' } };
+    if (r.방법 === 'POST') return { json: { id: 'resp_r3g3', status: 'queued' } };
+    const 거절 = { 상태: 403, 머리: 머리('synk.yuh'), json: { error: { code: 'forbidden', message: 'refused' } } };
+    return ++물음 === 1 ? { ...거절, 본문늦게: 1200, 본문보냄: () => { 본문보냄 = true; } } : 거절;
+  });
+  t.after(가짜.닫기);
+  const 만들기수 = () => 가짜.받은.filter((x) => x.방법 === 'POST' && x.url === '/v1/responses').length;
+  await 환경(z, 가짜.바탕, async () => {
+    const 등록됨 = 검수키등록('synk.yuh', { 물음간격ms: 5 });
+    const 처음때 = Date.now();
+    while (!가짜.받은.some((x) => x.방법 === 'GET')) { assert.ok(Date.now() - 처음때 < 1000, '첫 GET이 서버에 닿지 않았다'); await new Promise((r) => setTimeout(r, 10)); }
+    await new Promise((r) => setTimeout(r, 300));   // GET의 머리는 받았고 본문은 아직이다
+    assert.equal(본문보냄, false, '본문이 오기 전에 일반 검수를 보낸다');
+    assert.equal(모든줄(z).some((x) => x.단계 === '조직표'), false, 'GET 본문 전에 조직표 줄이 적혔다');
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /청구 조직을 아직 모른다/.test(e.message));
+    assert.equal(만들기수(), 1, '지연 중 일반 검수가 POST를 보내지 않았다');
+    const r = await 등록됨;
+    assert.equal(r.배웠다, false);
+  });
+  assert.equal(만들기수(), 1, '등록 POST 한 건만 나간다');
+  assert.equal(모든줄(z).some((x) => x.단계 === '조직표'), false, '끝난 뒤에도 조직표 줄이 없다');
+});
+
+test('r3-GA5 같은 청구 조직 별칭의 갱신일이 서로 다르거나 한쪽만 적혀 있으면 31일이 지나도 닫고, 하나로 맞추면 열린다', async (t) => {
+  const 원래 = Date.now;
+  t.after(() => { Date.now = 원래; });
+  const 가짜 = await 서버((r) => (r.방법 === 'DELETE' ? { json: {} } : { json: 완료('resp_r3g5') }));
+  t.after(가짜.닫기);
+  const 판 = (갱a, 갱b) => {
+    const z = 자리(t, { 조직들: [조직('a', { 갱신일: 갱a, 결제수단없음확인: '2026-12-01' }), 조직('b', { 갱신일: 갱b, 결제수단없음확인: '2026-12-01' })],
+      키들: [{ 이름: 'a', 값: 키A }, { 이름: 'b', 값: 키B }], 등록: false });
+    const 때 = '2026-11-01T00:00:00Z';
+    fs.writeFileSync(z.장부, [{ 때, 조직: 'a', 단계: '조직표', 키지문: 지문(키A), 조직표: 'T' }, { 때, 조직: 'b', 단계: '조직표', 키지문: 지문(키B), 조직표: 'T' },
+      { 때: '2026-11-20T03:00:00Z', 조직: 'a', 단계: '바닥', 키지문: 지문(키A), 조직표: 'T' }].map((x) => JSON.stringify(x)).join('\n') + '\n');
+    return z;
+  };
+  const 충돌닫힘 = (e) => 닫힘(e) && ['a', 'b'].every((n) => e.message.includes(`${n}: 같은 청구 조직에 서로 다른 갱신일이 적혀 있어 닫는다 — 허용 목록의 갱신일을 하나로 맞춘다`));
+  for (const 날 of ['2026-12-04', '2026-12-16', '2026-12-22']) {
+    Date.now = () => Date.parse(`${날}T03:00:00Z`);
+    for (const [갱a, 갱b] of [[15, 1], [15, undefined]]) {
+      await 환경(판(갱a, 갱b), 가짜.바탕, async () => {
+        await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), 충돌닫힘, `${날} ${갱a}/${갱b}`);
+      });
+    }
+  }
+  assert.equal(가짜.받은.length, 0, '갱신일이 어긋난 동안에는 한 번도 보내지 않는다');
+  // 두 별칭의 갱신일을 15일로 맞추면 12월 22일에는 열린다(12월 15일 갱신 뒤)
+  const r = await 환경(판(15, 15), 가짜.바탕, () => 차례로부르기(요청(가짜.바탕), { 용도: '검수' }));
+  assert.equal(r.쓴키, 'a');
+  // 12월 4일에는 맞춰도 아직 바닥 주기 안이라 갱신일까지 닫혀 있다
+  Date.now = () => Date.parse('2026-12-04T03:00:00Z');
+  await 환경(판(15, 15), 가짜.바탕, async () => {
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /2026-12-1[45]까지 닫혀 있다/.test(e.message));
+  });
+});
+
+/* ── 12-04 GPT 재검수(gpt-review-api-20261204-final-r4) GA1/GA4 · GA2 ─────────────────── */
+
+test('r4-GA1/GA4 미등록 키 등록의 POST가 A 머리 200 queued로 조직표를 배운 뒤 GET이 B 머리 403에 본문이 늦으면, 지연 중에도 A · B가 함께 적혀 일반 검수는 POST 없이 닫히고 등록은 거절로 끝난다', async (t) => {
+  const z = 자리(t, { 등록: false });
+  let 본문보냄 = false;
+  const 가짜 = await 서버((r) => {
+    if (r.방법 === 'DELETE') return { json: {} };
+    if (r.url.endsWith('/cancel')) return { json: { id: 'resp_r4g1', status: 'cancelled' } };
+    if (r.방법 === 'POST') return { 머리: 머리('synk.yuh'), json: { id: 'resp_r4g1', status: 'queued' } };
+    return { 상태: 403, 머리: 머리('bake1'), 본문늦게: 1200, 본문보냄: () => { 본문보냄 = true; }, json: { error: { code: 'forbidden', message: 'refused' } } };
+  });
+  t.after(가짜.닫기);
+  const Ta = 표(머리값('synk.yuh')), Tb = 표(머리값('bake1'));
+  const 만들기수 = () => 가짜.받은.filter((x) => x.방법 === 'POST' && x.url === '/v1/responses').length;
+  const 조직표들 = () => 모든줄(z).filter((x) => x.단계 === '조직표' && x.키지문 === 지문(키A)).map((x) => x.조직표);
+  await 환경(z, 가짜.바탕, async () => {
+    const 등록됨 = 검수키등록('synk.yuh', { 물음간격ms: 5 });
+    const 처음때 = Date.now();
+    while (!가짜.받은.some((x) => x.방법 === 'GET')) { assert.ok(Date.now() - 처음때 < 1000, '첫 GET이 서버에 닿지 않았다'); await new Promise((r) => setTimeout(r, 10)); }
+    await new Promise((r) => setTimeout(r, 300));   // GET의 머리는 받았고 본문은 아직이다
+    assert.equal(본문보냄, false, '본문이 오기 전에 일반 검수를 보낸다');
+    assert.deepEqual(조직표들(), [Ta, Tb], 'GET 본문 전에 POST가 알려 준 A와 GET이 알려 준 B가 함께 적혀야 한다');
+    await assert.rejects(차례로부르기(요청(가짜.바탕), { 용도: '검수' }), (e) => 닫힘(e) && /청구 조직이 장부에 둘 이상/.test(e.message));
+    assert.equal(만들기수(), 1, '지연 중 일반 검수가 POST를 보내지 않았다');
+    const r = await 등록됨;
+    assert.equal(r.배웠다, false);
+    assert.equal(r.거절, true, '등록은 거절로 끝난다');
+  });
+  assert.equal(만들기수(), 1, '등록 POST 한 건만 나간다');
+  assert.deepEqual(조직표들(), [Ta, Tb], '끝난 뒤에도 A · B가 남아 키가 닫혀 있다');
+  assert.ok(가짜.받은.some((x) => x.방법 === 'POST' && x.url.endsWith('/cancel')), '거절된 바탕 응답을 취소한다');
+});
+
+test('r4-GA2 A로 등록된 키의 재등록 POST가 A 머리 403을 보낸 뒤 본문 도중에 끊기면 성공으로 끝내지 않고 { 배웠다: false, 거절: true }를 돌려준다', async (t) => {
+  for (const 상태 of [401, 403]) {
+    const z = 자리(t);
+    const 가짜 = await 서버(() => ({ 상태, 머리: 머리('synk.yuh'), 끊음: true, json: { error: { code: 'forbidden', message: 'refused' } } }));
+    try {
+      const r = await 환경(z, 가짜.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5 }));
+      assert.equal(r.배웠다, false, `${상태}: 본문이 끊긴 거절을 성공으로 돌려줬다`);
+      assert.equal(r.거절, true, String(상태));
+      assert.ok(r.까닭.includes(`키가 거절됐다(${상태}`), `${상태}: ${r.까닭}`);
+      assert.equal(가짜.받은.filter((x) => x.방법 === 'POST').length, 1, `${상태}: 재등록 POST 한 건만 나간다`);
+    } finally { 가짜.닫기(); }
+  }
+  // JSON이 아닌 403 본문(HTML 오류 쪽)도 거절로 끝나고 예약은 취소된다
+  const zh = 자리(t);
+  const 가짜h = await 서버(() => ({ 상태: 403, 머리: 머리('synk.yuh'), json: '<html>forbidden</html>' }));
+  t.after(가짜h.닫기);
+  const rh = await 환경(zh, 가짜h.바탕, () => 검수키등록('synk.yuh', { 물음간격ms: 5 }));
+  assert.deepEqual([rh.배웠다, rh.거절], [false, true]);
+  assert.deepEqual(모든줄(zh).filter((x) => x.단계 !== '조직표').map((x) => x.단계), ['예약', '취소'], 'JSON이 아닌 403도 예약을 취소한다');
 });
