@@ -1302,7 +1302,7 @@ async function runReview(lineId) {
   let mistake = (S.cards?.plan?.mistakes || []).find((m) => m.lineId === lineId) || null;
   if (S.today?.review?.lineId === lineId) {
    // 「오늘」이 연 복습: 단추를 누른 때 남긴 실수가 아니라 지금 기록의 실수를 쓴다 — 탭을 닫았다 같은 날 다시 열면 그사이 앞 시도로
-   // 닫혔거나 기준일이 옮겨졌을 수 있다(11-15 Fable 검수 P2-3). 지금 기록을 모르면 남긴 값을 쓴다.
+   // 닫혔거나 기준일이 옮겨졌을 수 있다(11-15 검수 P2-3). 지금 기록을 모르면 남긴 값을 쓴다.
    const plan = inWorld() && S.trail ? cardsNow().plan : null;
    mistake = plan ? plan.mistakes.find((m) => m.lineId === lineId) || null : S.today.review.mistake || null;
   }
