@@ -289,7 +289,8 @@ def prepare_radio(wavs, brief=None, glossary=None, chapters=None, scripts=(), la
     def fill(b):
         corners = []
         for i, p in enumerate(wav_paths):
-            corners.append({**chap["corners"][i], "wav": b.add(p, "corner")["staged"],
+            rec = b.add(p, "corner")
+            corners.append({**chap["corners"][i], "wav": rec["staged"], "wavSha256": rec["sha256"],
                             "script": b.add(script_ps[i], "script")["staged"] if script_ps else None})
         opts = {"language": language, "align": bool(align), "chapters": {**chap, "corners": corners},
                 "brief": b.add(brief_p, "brief")["staged"] if brief_p else None}

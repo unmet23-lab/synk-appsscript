@@ -18,6 +18,14 @@
   python -X utf8 tools/코랩.py 회수 <작업폴더|job_id> --받을곳 <폴더> [--덮어쓰기] [--검증만] [--json]
   python -X utf8 tools/코랩.py 노트북빌드 [--검증만] [--드라이브복사]
   python -X utf8 tools/코랩.py 노트북동기화 [--json]     (드라이브의 네 노트북을 새 판으로 덮는다)
+  python -X utf8 tools/코랩.py 오리진반영 <job_id|회수폴더> [--출력 폴더] [--실행] [--덮어쓰기]
+  python -X utf8 tools/코랩.py 라디오준비 <회차폴더> [--gpu auto] [--정렬 --대본 f…] --공개안전확인 [--노트북갱신]
+  python -X utf8 tools/코랩.py 라디오적용 <회차폴더> <job_id|회수폴더> [--실행] [--덮어쓰기]
+  python -X utf8 tools/코랩.py 편준비 <편폴더> (--검수|--후반) [--영상 f…] [--참조얼굴 f] [--대본 f] [--종류 말|노래] [--언어 ko]
+         [--대상 person] [--노출 0.25] [--흐림 18] [--보간 24fps_shutter_blur] [--컷표적용] [--gpu auto] --공개안전확인 [--노트북갱신]
+         (--영상을 생략해 최종.mp4가 골렸을 때만 컷표.json을 기본 적용한다. 게시본이나 직접 고른 영상이 같은 타이밍이면 --컷표적용을 붙인다)
+  python -X utf8 tools/코랩.py 검수적용 <편폴더> <job_id|회수폴더> [--실행] [--덮어쓰기]
+         (적용하는 세 명령은 --실행이 없으면 아무것도 쓰지 않고 미리 보기만 한다. 모두 [--json])
   python -X utf8 tools/코랩.py 원격 상태|도구목록|실행 [<py|ipynb>] [--gpu t4] [--시간 3600] [--토큰파일 f] [--공개안전확인]
          (원격 실행은 짧은 코드용이다. 네 노트북은 드라이브 연결 때 사람이 승인해야 해서 코랩 화면에서 돌린다)
 
@@ -33,7 +41,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from colab import build_notebooks, common, job_specs, remote_client  # noqa: E402
+from colab import build_notebooks, common, integrations, job_specs, remote_client  # noqa: E402
 
 
 def _출력(args, 값, 글):
@@ -110,15 +118,112 @@ def 준비(args):
         r = job_specs.prepare_qa(args.입력, args.참조얼굴, args.대본, args.컷초, args.종류, args.언어, args.공개안전확인, args.gpu, update_notebook=args.노트북갱신)
     else:
         r = job_specs.prepare_pattern(args.모드, args.저장소, args.수집파일 or (), args.최근일수, args.대상모델, args.gpu, args.공개안전확인, update_notebook=args.노트북갱신)
+    return _준비결과(args, r)
+
+
+def _준비결과(args, r, 덧=()):
     if not r["ok"]:
         까닭 = "고른 단계가 모두 더 큰 GPU에서만 된다" if r["reason"] == "requires_paid_gpu" else f"{args.gpu}를 쓸 수 없다"
         _출력(args, r, f"FALLBACK_LOCAL: {까닭}({r['reason']}). 기다리거나 결제하지 않았다. 로컬로 돌린다.")
         return r["exit_code"]
     plan = r["gpu_plan"]
-    글 = [f"준비됨: {r['job_id']} (GPU {plan['gpu']})", f"코랩에서 열 노트북: {r['notebook']}"]
+    글 = [f"준비됨: {r['job_id']} (GPU {plan['gpu']})", f"코랩에서 열 노트북: {r['notebook']}", *덧]
     글 += [f"  미룬 단계: {d['step']} ({d['reason']})" for d in plan["deferred_steps"]]
     if r["notebook_differs"]:
         글.append("  드라이브의 노트북이 새 판과 다르다. 직접 고친 것이면 그대로 쓰고, 새 판으로 바꾸려면 --노트북갱신을 붙이거나 노트북동기화를 돌린다")
+    _출력(args, r, "\n".join(글))
+    return common.EXIT_OK
+
+
+def 오리진반영(args):
+    r = integrations.reflect_origin(args.작업, args.출력, args.실행, args.덮어쓰기)
+    s = r["summary"]
+    글 = [f"{'썼다' if args.실행 else '미리 보기(쓰지 않음)'}: {r['out_dir']}",
+         f"  잘된 무리 {len(s['top_clusters'])}개, 반복 흠 {len(s['watch_flaws'])}개, 차트 {len(s['charts'])}장"
+         f"{'' if r['verified'] else ' (로컬 회수 폴더라 해시 검증 없음)'}"]
+    if r["conflicts"]:
+        글.append(f"  이미 있는 파일: {', '.join(r['conflicts'])}{'' if args.덮어쓰기 else ' (쓰려면 --덮어쓰기)'}")
+    if not args.실행:
+        글.append("  쓰려면 --실행을 붙인다")
+    _사용기록경고(r, 글)
+    if not args.실행 and not getattr(args, "json", False):
+        # 정규식이 못 거르는 이름이나 낯선 연락처를 반영 전에 눈으로 보도록 쓸 요약 본문을 그대로 보여 준다.
+        글 += ["", "──── 쓸 요약 본문(latest.md) ────", r["markdown"].rstrip(), "────"]
+    _출력(args, r, "\n".join(글))
+    return common.EXIT_OK
+
+
+def _사용기록경고(r, 글):
+    if r.get("recovered_journal"):
+        글.append("  알림: 앞선 적용이 커밋 도중 끊겨 남긴 저널을 읽어, 그 적용 전 상태로 되돌린 뒤 적용했다")
+    elif r.get("pending_journal"):
+        글.append("  알림: 앞선 적용이 커밋 도중 끊긴 흔적(저널)이 있다. --실행하면 먼저 그 적용 전 상태로 되돌린다")
+    if r.get("usage_warning"):
+        글.append(f"  경고: 결과는 들였지만 {r['usage_warning']}")
+
+
+def 라디오준비(args):
+    r = integrations.prepare_radio_episode(args.회차, args.gpu, args.정렬, args.공개안전확인, args.노트북갱신, scripts=args.대본 or ())
+    e = r.get("episode") or {}
+    덧 = [f"  회차 코너 {len(e.get('corners', []))}개, 브리프 {'넘김' if e.get('brief') else '없음'}, 용어 {e.get('glossary_terms', 0)}개, 챕터 {e.get('chapters')}"] if e else []
+    return _준비결과(args, r, 덧)
+
+
+def 라디오적용(args):
+    r = integrations.apply_radio(args.회차, args.작업, args.실행, args.덮어쓰기)
+    글 = [f"{'들였다' if args.실행 else '미리 보기(쓰지 않음)'}: 코너 {len(r['corners'])}개{'' if r['verified'] else ' (로컬 회수 폴더라 해시 검증 없음)'}"]
+    글 += [f"  {x['index']}부: 낱말 {x['words']}개 → {x['file']}" for x in r["corners"]]
+    글.append(f"  보관: {', '.join(r['colab_post'])}")
+    if r["hold_publish"] is True:
+        글.append("  사실 불일치가 있어 사람이 들어 보기 전에는 올리지 않는다(colab_post/fact_mismatch.json)")
+    elif r["hold_publish"] is None:
+        글.append("  주의: 사실 대조 결과(fact_mismatch.json)가 없어 발행 보류 여부를 확인하지 못했다. 사람이 확인하기 전에는 올리지 않는다")
+    if r["missing"]:
+        글.append("  빠진 결과 파일: " + ", ".join(r["missing"]))
+    if r.get("removed_stale"):
+        글.append("  이번 결과에 없어 지운 옛 보관본: " + ", ".join(r["removed_stale"]))
+    elif r.get("stale") and not args.실행:
+        글.append("  이번 결과에 없는 옛 보관본(--덮어쓰기로 적용하면 지운다): " + ", ".join(r["stale"]))
+    if r["conflicts"]:
+        글.append(f"  이미 있는 파일: {', '.join(r['conflicts'])}{'' if args.덮어쓰기 else ' (쓰려면 --덮어쓰기)'}")
+    _사용기록경고(r, 글)
+    _출력(args, r, "\n".join(글))
+    return common.EXIT_OK
+
+
+def 편준비(args):
+    r = integrations.prepare_episode_video(args.편, "qa" if args.검수 else "post", args.영상, args.참조얼굴, args.대본, args.대상, args.노출, args.흐림,
+                                           args.보간, args.종류, args.gpu, args.공개안전확인, args.노트북갱신, language=args.언어,
+                                           apply_cut_table=args.컷표적용)
+    e, 덧 = r.get("episode") or {}, []
+    if e:
+        덧.append(f"  영상: {', '.join(Path(v).name for v in e['videos'])}")
+        if e.get("cut_table") is not None:
+            t = e["cut_table"]
+            덧.append(f"  컷 경계 {len(t['cuts'])}곳" + (f" (컷표를 못 읽음: {t['error']})" if t.get("error") else "")
+                     + (f" ({t['note']})" if t.get("note") else ""))
+    return _준비결과(args, r, 덧)
+
+
+def 검수적용(args):
+    r = integrations.apply_qa(args.편, args.작업, args.실행, args.덮어쓰기)
+    n = r["counts"]
+    글 = [f"{'들였다' if args.실행 else '미리 보기(쓰지 않음)'}: {r['dest']} (걸림 {n['걸림']}, 확인 {n['확인']}, 통과 {n['통과']})"]
+    머리 = "  최종본검사: " if args.실행 else "  적용 뒤 최종본검사(--실행 필요): "
+    글 += [f"{머리}{cmd}" for cmd in r["commands"]] or ["  최종본검사에 넘길 검증된 낱말 시각이 없다"]
+    글 += [f"  경고: {w['file']}은 최종본검사 명령에서 뺐다. {w['note']}" for w in r["words"] if not w["final_check_compatible"]]
+    글 += [f"  들이지 않음(미검증): {u['file']}" for u in r["unverified_words"]]
+    if r.get("removed_stale"):
+        글.append("  이번 결과에 없어 지운 옛 낱말 시각: " + ", ".join(r["removed_stale"]))
+    elif r.get("stale") and not args.실행:
+        글.append("  이번 결과에 없는 옛 낱말 시각(--덮어쓰기로 적용하면 지운다): " + ", ".join(r["stale"]))
+    if r.get("kept_modified"):
+        글.append("  들인 뒤 고쳤거나 고쳤는지 알 수 없어 지우지 않고 남긴 옛 낱말 시각: " + ", ".join(r["kept_modified"]))
+    if r["conflicts"]:
+        글.append(f"  이미 있는 파일: {', '.join(r['conflicts'])}{'' if args.덮어쓰기 else ' (쓰려면 --덮어쓰기)'}")
+    if not args.실행:
+        글.append("  쓰려면 --실행을 붙인다")
+    _사용기록경고(r, 글)
     _출력(args, r, "\n".join(글))
     return common.EXIT_OK
 
@@ -235,6 +340,46 @@ def 인자틀():
     p.add_argument("--수집파일", nargs="+")
     p.add_argument("--최근일수", type=int, default=90)
     p.add_argument("--대상모델", default="qwen3-4b", choices=job_specs.MODELS)
+    p = 새("오리진반영", 오리진반영)
+    p.add_argument("작업")
+    p.add_argument("--출력")
+    p.add_argument("--실행", action="store_true")
+    p.add_argument("--덮어쓰기", action="store_true")
+    p = 새("라디오준비", 라디오준비)
+    p.add_argument("회차")
+    p.add_argument("--gpu", default="auto", choices=common.GPU_CHOICES)
+    p.add_argument("--정렬", action="store_true")
+    p.add_argument("--대본", nargs="+")
+    p.add_argument("--공개안전확인", action="store_true")
+    p.add_argument("--노트북갱신", action="store_true")
+    p = 새("라디오적용", 라디오적용)
+    p.add_argument("회차")
+    p.add_argument("작업")
+    p.add_argument("--실행", action="store_true")
+    p.add_argument("--덮어쓰기", action="store_true")
+    p = 새("편준비", 편준비)
+    p.add_argument("편")
+    g = p.add_mutually_exclusive_group(required=True)
+    g.add_argument("--검수", action="store_true")
+    g.add_argument("--후반", action="store_true")
+    p.add_argument("--영상", nargs="+")
+    for 칸 in ("--참조얼굴", "--대본"):
+        p.add_argument(칸)
+    p.add_argument("--대상", default="person", choices=("face", "skin_hand", "person"))
+    p.add_argument("--노출", type=float, default=0.25)
+    p.add_argument("--흐림", type=float, default=18)
+    p.add_argument("--보간", default="24fps_shutter_blur", choices=("24fps_shutter_blur", "30fps", "60fps"))
+    p.add_argument("--종류", default="말", choices=("말", "노래"))
+    p.add_argument("--언어", default="ko")
+    p.add_argument("--컷표적용", action="store_true")
+    p.add_argument("--gpu", default="auto", choices=common.GPU_CHOICES)
+    p.add_argument("--공개안전확인", action="store_true")
+    p.add_argument("--노트북갱신", action="store_true")
+    p = 새("검수적용", 검수적용)
+    p.add_argument("편")
+    p.add_argument("작업")
+    p.add_argument("--실행", action="store_true")
+    p.add_argument("--덮어쓰기", action="store_true")
     p = 새("회수", 회수)
     p.add_argument("작업")
     p.add_argument("--받을곳")
