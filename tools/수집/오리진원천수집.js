@@ -299,7 +299,9 @@ function 요청초점(요청글, 부서) {
   const 결과 = [];
   for (let j = i + 1; j < 줄들.length && !/^##\s/.test(줄들[j]) && 결과.length < 2; j += 1) {
     const m = 줄들[j].match(/^\s*[-*]\s+\[ \]\s+(.+?)\s*$/);
-    if (m) 결과.push(m[1]);
+    // 줄 끝의 <!-- 카드:… --> 표식은 수집 AI에게 보이지 않는다.
+    const 글 = m ? m[1].replace(/(?:\s*<!--(?:(?!-->).)*-->)+\s*$/, '').trim() : '';
+    if (글) 결과.push(글);
   }
   return 결과;
 }

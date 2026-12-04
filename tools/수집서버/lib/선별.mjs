@@ -16,6 +16,7 @@ import { 판만들기 } from './판만들기.mjs';
 import { 내보내기, 내보내기정리 } from './내보내기.mjs';
 import { 원문꼴 } from './줄.mjs';
 import { 선별상태읽기 } from './상태.mjs';
+import { 오리진벤치마크내보내기 } from './오리진연계.mjs';
 
 export { 판단들 };
 const 원문한도 = 2 * 1024 * 1024;
@@ -283,6 +284,8 @@ export async function 선별돌리기(옵션 = {}) {
     if (!처음받은때[칸] && Object.keys(stores[칸]).length) 처음받은때[칸] = iso(now);
     원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], cards: stores[칸] });
   }
+  // 오리진 기획이 읽는 벤치마킹 스냅샷(바뀐 때만). 실패해도 선별은 이어 간다.
+  try { 오리진벤치마크내보내기(뿌리, stores.benchmark, now); } catch (e) { 알림(선별, 'ORIGIN_EXPORT_FAILED', `오리진 벤치마크 스냅샷 내보내기 실패: ${e.code || e.message}`, now); }
   원자쓰기(곳.aliases, { version: 1, updatedAt: iso(now), map: aliases });
 
   // 7. 판(바뀐 칸만 새 판으로). 카드를 한 번도 받지 않은 칸은 판을 쓰지 않는다('none').

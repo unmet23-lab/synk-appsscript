@@ -10,8 +10,8 @@ import { 실행, 명령꼴 } from './실행.mjs';
 export const GPT모델 = 'gpt-6.2-sol';
 export const 도구끄기 = Object.freeze(['--ignore-user-config', '--ignore-rules', '--disable', 'shell_tool', '--disable', 'apps', '--disable', 'plugins',
   '--disable', 'memories', '--disable', 'browser_use', '--disable', 'computer_use', '--disable', 'in_app_browser']);
-/** 주간 몫 문턱(설계 6-10): 벤치마킹 85, 수집 95, 판정 98. */
-export const 문턱 = Object.freeze({ benchmark: 85, 수집: 95, 판정: 98 });
+/** 주간 몫 문턱(설계 6-10, 벤치마킹은 오리진 RSI v2 1.2에서 85 → 90): 벤치마킹 90, 수집 95, 판정 98. */
+export const 문턱 = Object.freeze({ benchmark: 90, 수집: 95, 판정: 98 });
 
 const 한도문구 = /(hit|reached) your usage limit|usage_limit_reached/i;
 const 로그인문구 = /not logged in|please (re-?)?log ?in|401 unauthorized|refresh token|token (has )?expired/i;

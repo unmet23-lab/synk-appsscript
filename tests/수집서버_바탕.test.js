@@ -81,12 +81,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 15개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 17개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 15);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 15);
+  assert.equal(목록.length, 17);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 17);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);
@@ -94,6 +94,11 @@ test('예약표: 목록.json의 일 15개가 꼴에 맞고, 요일 · 회차 · 
   }
   const 벤치 = 목록.find((j) => j.id === 'benchmark-gpt');
   assert.deepEqual(회차들(벤치, 서울에서('2026-12-01'), 서울에서('2026-12-07', '23:59')), [서울에서('2026-12-01', '16:30'), 서울에서('2026-12-04', '16:30')], '화 · 금 16:30');
+  const 제품 = 목록.find((j) => j.id === 'benchmark-product-gpt'), 제품그록 = 목록.find((j) => j.id === 'benchmark-product-grok');
+  assert.deepEqual(목록.slice(-2), [제품, 제품그록], '제품 벤치마킹 두 일은 맨 끝에 있다');
+  assert.deepEqual(회차들(제품, 서울에서('2026-11-30'), 서울에서('2026-12-06', '23:59')), ['2026-11-30', '2026-12-02', '2026-12-05'].map((날) => 서울에서(날, '16:30')), '월 · 수 · 토 16:30');
+  assert.deepEqual(회차들(제품그록, 서울에서('2026-11-30'), 서울에서('2026-12-06', '23:59')), ['2026-12-01', '2026-12-04'].map((날) => 서울에서(날, '21:30')), '화 · 금 21:30');
+  assert.deepEqual([제품.export, 제품그록.export, 제품.deadlineMin, 제품그록.deadlineMin], ['none', 'none', 990, 690]);
   const 공모 = 목록.find((j) => j.id === 'contest-gpt');
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:29')), 서울에서('2026-12-02', '10:30'));
   assert.equal(최근회차(공모, 서울에서('2026-12-03', '10:30')), 서울에서('2026-12-03', '10:30'));

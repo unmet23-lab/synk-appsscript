@@ -61,9 +61,15 @@ node 내장 모듈만 쓴다(서버에 npm 꾸러미가 없다). 시험은 `node
 - `gpt.accounts`는 줄 사용자 HOME의 `.codex-<이름>` 로그인을 차례로 쓴다(기본 `["bake1"]`). 계정을 더하려면 `설치.mjs --로그인 gpt <이름>` 한 번과 이 목록 한 줄이다.
 - `docs`는 Gemini 일 id → 결과 구글 문서 id다. 없는 일은 읽지 않는다. `pauseWindows`(한국 시각, 기본 04:55~06:00)에는 05:00 조사와 겹치지 않게 읽지 않는다.
 
+## 오리진으로 나가는 벤치마킹
+
+- `benchmark-product-gpt`(월 · 수 · 토 16:30)와 `benchmark-product-grok`(화 · 금 21:30)이 네 부서의 잘된 제품을 모은다. 요청문은 `요청문/benchmark-product-{gpt,grok}.md`이고 원문은 내보내지 않는다.
+- 선별이 `cards/benchmark.json`을 쓴 뒤 `lib/오리진연계.mjs`가 스냅샷을 한 번 쓴다. 자리는 `exports/benchmark/<날짜>/오리진-<순번6>-<해시12>.(json|md)`, 상태는 `state/origin-export.json`이다. 앞과 내용이 같으면 쓰지 않는다. 실패해도 선별은 이어지고 `ORIGIN_EXPORT_FAILED` 알림만 남는다.
+- PC의 `받기.cjs`는 `benchmark` 칸에서 이 이름만 받고, 서버와 같은 검사(`tools/lib/오리진스냅샷.cjs`)를 지난 파일만 저장한다. 그다음은 [RSI v2 설계](../../docs/오리진/설계_RSI_v2.md)의 `tools/오리진수집연계.js`가 맡는다.
+
 ## 몫과 멈춤
 
-- **GPT:** 회차 전에 계정마다 주간 몫을 읽어(codex app-server `account/rateLimits/read`, 토큰 0) 벤치마킹 85%, 수집 95%, 판정 98% 아래인 첫 계정을 쓴다. 벤치마킹만 넘으면 그 회차를 건너뛴다(`QUOTA_LOW`). 모두 넘거나 한도 오류면 줄이 `stopped`(`QUOTA`)가 되고, 풀리는 시각(모르면 6시간 뒤)에 저절로 다시 돈다. 멈춘 동안에도 98% 아래 계정이 있으면 판정은 돈다.
+- **GPT:** 회차 전에 계정마다 주간 몫을 읽어(codex app-server `account/rateLimits/read`, 토큰 0) 벤치마킹 90%, 수집 95%, 판정 98% 아래인 첫 계정을 쓴다. 벤치마킹만 넘으면 그 회차를 건너뛴다(`QUOTA_LOW`). 모두 넘거나 한도 오류면 줄이 `stopped`(`QUOTA`)가 되고, 풀리는 시각(모르면 6시간 뒤)에 저절로 다시 돈다. 멈춘 동안에도 98% 아래 계정이 있으면 판정은 돈다.
 - **그록:** 답의 `total_cost_usd`는 구독으로 불러도 실리는 셈값이라 `quota.billedUsd`에 쌓아 적기만 한다. 줄을 멈추는 것은 CLI 오류 글이다. 결제 · 크레딧 낱말이면 `BILLING`(사람이 다시 켬), 한도 낱말이면 `QUOTA`(6시간 뒤 저절로).
 - **docs:** gws 로그인이 풀리면(`LOGIN_EXPIRED`) 그 바퀴의 문서 읽기를 그치고 알림만 남긴다. 줄을 멈추지 않으므로 gws에 다시 로그인하면 다음 바퀴에 저절로 읽는다. 그 밖에 못 읽은 문서는 `DOC_UNREADABLE` · `DOC_TIMEOUT` · `DOC_TOO_LARGE`다.
 - **로그인 풀림(`LOGIN_EXPIRED`) · 결제 오류(`BILLING`)** 는 사람이 다시 켠다(gpt · grok 줄). 로그인을 다시 한 뒤 그 줄 사용자로 아래를 부르면 상태만 되돌리고 끝나며, 다음 타이머(2분 안)가 돈다(grok이면 `gpt` 자리를 `grok`으로).

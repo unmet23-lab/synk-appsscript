@@ -44,6 +44,8 @@ docs/_ops/마찰신호.md.lock
 # 오리진 판 도구가 장마다 쥐는 잠금과 쓰다 만 임시 파일(죽은 회차의 잠금이 올라가면 모든 사본에서 그 장이 잠긴다)
 docs/오리진/판/.*.lock
 docs/오리진/판/.*.tmp
+docs/오리진/수집함/*.lock
+docs/오리진/수집함/.*.tmp
 .claude/agent-registry.json
 .claude/agent-memory-local
 .claude/first-run

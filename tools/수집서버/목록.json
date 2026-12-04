@@ -180,6 +180,30 @@
       "prompt": "요청문/benchmark-gpt.md",
       "export": "none",
       "readers": "워크스페이스 벤치마킹 칸(유호님, 오리진 기획 회차)"
+    },
+    {
+      "id": "benchmark-product-gpt",
+      "section": "benchmark",
+      "who": "gpt",
+      "lane": "gpt",
+      "schedule": { "times": ["16:30"], "weekdays": [1, 3, 6] },
+      "deadlineMin": 990,
+      "timeoutMin": 75,
+      "prompt": "요청문/benchmark-product-gpt.md",
+      "export": "none",
+      "readers": "워크스페이스 벤치마킹 칸, 오리진 기획 회차(4부서 제품 벤치마킹)"
+    },
+    {
+      "id": "benchmark-product-grok",
+      "section": "benchmark",
+      "who": "grok",
+      "lane": "grok",
+      "schedule": { "times": ["21:30"], "weekdays": [2, 5] },
+      "deadlineMin": 690,
+      "timeoutMin": 30,
+      "prompt": "요청문/benchmark-product-grok.md",
+      "export": "none",
+      "readers": "워크스페이스 벤치마킹 칸, 오리진 기획 회차(4부서 제품 벤치마킹)"
     }
   ]
 }

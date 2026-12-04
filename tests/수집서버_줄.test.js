@@ -334,37 +334,47 @@ test('gpt 계정: 설정이 없으면 bake1, 수집은 95% 문턱 아래인 첫 
   assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['idle', null, null]);
 });
 
-test('gpt 계정: 벤치마킹은 85% 문턱이라 넘으면 그 회차만 건너뛰고(QUOTA_LOW) 줄은 멈추지 않는다', async (t) => {
-  const { 상태문서 } = await 부르기('lib/상태.mjs');
-  const p = await 판(t, { 일들: ['benchmark-gpt'] });
-  p.계정('bake1');
-  p.도구설정('codex', { quota: { bake1: { weekly: 90 } } });
-  p.때('2026-12-04', '09:00');
-  await p.돌리기();
-  p.때('2026-12-04', '16:31');
-  assert.deepEqual(await p.돌리기(), { 한일: 'skipped', job: 'benchmark-gpt', code: 'QUOTA_LOW' });
-  assert.equal(p.상태().state, 'idle');
-  assert.equal(p.실행들().length, 0);
-  const doc = 상태문서(p.뿌리, { 목록: p.목록, now: p.지금() });
-  assert.deepEqual(doc.jobs.map((j) => [j.result, j.code]), [['skipped', 'quota-low']]);
-});
+for (const [일, 날] of [['benchmark-gpt', '2026-12-04'], ['benchmark-product-gpt', '2026-12-05']]) {
+  test(`gpt 계정: ${일}는 89%에서 돌고, 90%와 91%에서는 그 회차만 건너뛰며(QUOTA_LOW) 줄은 멈추지 않는다`, async (t) => {
+    const { 상태문서 } = await 부르기('lib/상태.mjs');
+    for (const [몫, 건너뜀] of [[89, false], [90, true], [91, true]]) {
+      const p = await 판(t, { 일들: [일] });
+      p.계정('bake1');
+      p.도구설정('codex', { answer: { report: '사례', unavailable: [], cards: [] }, quota: { bake1: { weekly: 몫 } } });
+      p.때(날, '09:00');
+      await p.돌리기();
+      p.때(날, '16:31');
+      const r = await p.돌리기();
+      if (!건너뜀) {
+        assert.deepEqual([r.한일, r.job, r.result], ['ran', 일, 'empty'], `${몫}%`);
+        assert.equal(p.실행들().length, 1, `${몫}%`);
+        continue;
+      }
+      assert.deepEqual(r, { 한일: 'skipped', job: 일, code: 'QUOTA_LOW' }, `${몫}%`);
+      assert.equal(p.상태().state, 'idle');
+      assert.equal(p.실행들().length, 0);
+      const doc = 상태문서(p.뿌리, { 목록: p.목록, now: p.지금() });
+      assert.deepEqual(doc.jobs.map((j) => [j.result, j.code]), [['skipped', 'quota-low']]);
+    }
+  });
+}
 
-test('gpt 계정: 벤치마킹 중 계정이 막혀 85% 문턱으로 다음 계정을 못 찾아도, 일반 수집 문턱(95%) 아래 계정이 있으면 줄을 멈추지 않고 다음 날 정보 회차를 그 계정으로 돈다', async (t) => {
+test('gpt 계정: 벤치마킹 중 계정이 막혀 90% 문턱으로 다음 계정을 못 찾아도, 일반 수집 문턱(95%) 아래 계정이 있으면 줄을 멈추지 않고 다음 날 정보 회차를 그 계정으로 돈다', async (t) => {
   const p = await 판(t, { 일들: ['benchmark-gpt', 'info-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
   p.계정('bake1');
   p.계정('bake2');
   const 풀림2 = p.b.서울에서('2026-12-07', '09:00');
-  p.도구설정('codex', { exec: { bake1: 'login', bake2: 'answer' }, answer: { report: '정보', unavailable: [], cards: [] }, quota: { bake1: { weekly: 84 }, bake2: { weekly: 90, weeklyResetsAt: 초(풀림2) } } });
+  p.도구설정('codex', { exec: { bake1: 'login', bake2: 'answer' }, answer: { report: '정보', unavailable: [], cards: [] }, quota: { bake1: { weekly: 89 }, bake2: { weekly: 90, weeklyResetsAt: 초(풀림2) } } });
   p.때('2026-12-04', '14:05');
   await p.돌리기();
   p.때('2026-12-04', '16:31');
   assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'benchmark-gpt', result: 'failed', code: 'LOGIN_EXPIRED' });
-  assert.deepEqual(p.실행들().map((x) => x.계정), ['bake1'], '90% 계정은 벤치마킹(85%)에 쓰지 않는다');
+  assert.deepEqual(p.실행들().map((x) => x.계정), ['bake1'], '90% 계정은 벤치마킹(90%)에 쓰지 않는다');
   const s = p.상태();
   assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['idle', null, null], '90% 계정이 일반 수집 문턱 아래라 줄을 멈추지 않는다');
   assert.equal(s.quota.accounts.bake1.login, false);
   p.때('2026-12-05', '02:01');
-  assert.deepEqual(await p.돌리기(), { 한일: 'skipped', job: 'benchmark-gpt', code: 'QUOTA_LOW' }, '막혔던 벤치마킹 회차는 85% 문턱이라 건너뛴다');
+  assert.deepEqual(await p.돌리기(), { 한일: 'skipped', job: 'benchmark-gpt', code: 'QUOTA_LOW' }, '막혔던 벤치마킹 회차는 90% 문턱이라 건너뛴다');
   p.때('2026-12-05', '02:03');
   const r = await p.돌리기();
   assert.deepEqual([r.한일, r.job, r.result], ['ran', 'info-gpt', 'empty'], '다음 날 02시 정보 회차를 돈다');

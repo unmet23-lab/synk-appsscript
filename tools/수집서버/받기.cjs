@@ -17,7 +17,9 @@
  *     (SYNK_PATH_REFRESH_ROOT 또는 <공용 작업본>/.tmp/path자료, tools/path자료/와 같은 곳)
  *   exports/content/<YYYY-MM-DD>/<이름>.md → <수요스캔 뿌리>/<YYYY-MM-DD>/서버_<이름>.md
  *     (SYNK_SCAN_ROOT 또는 <공용 작업본>/.tmp/수요스캔, tools/수요스캔/과 같은 곳)
- *   exports/benchmark/ 와 그 밖은 받지 않는다(워크스페이스에만 간다).
+ *   exports/benchmark/<YYYY-MM-DD>/오리진-<순번6>-<해시12>.(json|md) → <오리진 뿌리>/<YYYY-MM-DD>/<같은 이름>
+ *     (SYNK_ORIGIN_SERVER_COLLECT_DIR 또는 <공용 작업본>/.tmp/오리진/수집서버, tools/오리진수집연계.js가 읽는 곳. json은 스냅샷 검사기를, md는 첫 줄의 순번 · 해시 표식을 통과해야 둔다)
+ *   exports/benchmark/의 다른 이름과 그 밖은 받지 않는다(워크스페이스에만 간다).
  * 함께 도는 동안 PC 결과를 덮지 않게 글 이름 앞에 서버_를 붙인다(이미 붙어 있으면 그대로).
  * 같은 이름이 있으면 덮지 않는다: 크기와 sha256이 같으면 「이미있음」, 다르면 꼴틀림(EXISTS_DIFFERENT)으로 알린다.
  * 파일은 임시 이름에 다 쓴 뒤에만 제 이름을 붙인다(하드 링크, 안 되는 곳은 이름 바꾸기). 공모 보고서는 넣기 전에 grok-contests.cjs의
@@ -37,6 +39,7 @@ const { spawnSync } = require('node:child_process');
 const { acquireLock, atomicJson } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const 그록 = require('../lib/grok-contests.cjs');
+const { 스냅샷파일식, 스냅샷표식, 오리진스냅샷검사 } = require('../lib/오리진스냅샷.cjs');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
 const 기본 = Object.freeze({
@@ -59,12 +62,12 @@ const need = (ok, code, 연결 = false) => { if (!ok) throw new 받기오류(cod
 const 코드만 = (e) => { const 첫 = String(e?.message || '').split(/\s/)[0]; return /^[A-Z][A-Z0-9_]{1,80}$/.test(첫) ? 첫 : 'FAILED'; };
 const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
 
-// 서버에서 도는 읽기 전용 원문. 목록(list)은 contest/(한 겹)와 info/ · content/(날짜 폴더 두 겹)의 이름 · 종류 · 크기만,
+// 서버에서 도는 읽기 전용 원문. 목록(list)은 contest/(한 겹)와 benchmark/ · info/ · content/(날짜 폴더 두 겹)의 이름 · 종류 · 크기만,
 // 본문(read)은 고른 파일만 base64로 돌려준다. 링크는 따라가지 않고, 점 이름과 쓰는 중인 임시 이름은 건너뛴다. 출력은 ASCII JSON 한 덩이다.
 const 원격틀 = String.raw`import base64, hashlib, json, os, stat, sys
 P = json.loads(base64.b64decode('__PAYLOAD__').decode('utf-8'))
 ROOT = P['root']
-KINDS = {'contest': 1, 'content': 2, 'info': 2}
+KINDS = {'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2}
 MAX_ENTRIES = 20000
 FLAGS = os.O_RDONLY | getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0) | getattr(os, 'O_BINARY', 0)
 
@@ -216,6 +219,7 @@ function 설정(옵션 = {}) {
     공모폴더: 옵션.공모폴더 || process.env.SYNK_GRANTS_DIR || path.join(os.homedir(), 'Documents', 'SYNK-보관함', '지원사업'),
     path뿌리: 옵션.path뿌리 || process.env.SYNK_PATH_REFRESH_ROOT || path.join(작업본, '.tmp', 'path자료'),
     수요뿌리: 옵션.수요뿌리 || process.env.SYNK_SCAN_ROOT || path.join(작업본, '.tmp', '수요스캔'),
+    오리진뿌리: 옵션.오리진뿌리 || process.env.SYNK_ORIGIN_SERVER_COLLECT_DIR || path.join(작업본, '.tmp', '오리진', '수집서버'),
     원격뿌리: 옵션.원격뿌리 || 기본.원격뿌리,
     상한바이트: 옵션.상한바이트 ?? 기본.상한바이트,
     파일상한: 옵션.파일상한 ?? 기본.파일상한,
@@ -284,6 +288,14 @@ function 자리정하기(rel, c) {
     const 이름 = parts[2].startsWith('서버_') ? parts[2] : '서버_' + parts[2];
     return { 칸, 이름, 자리: path.join(칸 === 'info' ? c.path뿌리 : c.수요뿌리, parts[1], 이름) };
   }
+  if (칸 === 'benchmark') {
+    if (parts.length === 1) return { 틀림: 'PLACE' }; // 칸 자체가 폴더가 아니다(링크 등)
+    const m = parts.length === 3 ? 스냅샷파일식.exec(parts[2]) : null;
+    if (!m) return { 안받음: true }; // 다른 벤치마킹 파일은 알리지 않고 지나간다
+    const d = /^(\d{4})-(\d{2})-(\d{2})$/.exec(parts[1]);
+    if (!d || !날인가(d[1], d[2], d[3])) return { 틀림: 'DATE_FOLDER' };
+    return { 칸, 이름: parts[2], 순번: m[1], 해시12: m[2], 꼴: m[3], 자리: path.join(c.오리진뿌리, parts[1], parts[2]) };
+  }
   return { 안받음: true };
 }
 
@@ -324,6 +336,28 @@ function 공모검사(buf) {
     fs.rmSync(임시, { recursive: true, force: true });
   }
 }
+
+/** 오리진 스냅샷: 서버가 쓴 것과 같은 검사기로 꼴 · 순번 · 내용 해시를 다시 본다. */
+const 오리진검사 = (buf, 해시12, 순번) => 오리진스냅샷검사(buf, 해시12, 순번).까닭;
+
+/** 오리진 요약(.md): 글 검사에 더해, 첫 줄의 표식이 파일 이름의 순번 · 해시와 같아야 한다. */
+function 오리진글검사(buf, 해시12, 순번) {
+  const 까닭 = 글검사(buf);
+  if (까닭) return 까닭;
+  return buf.toString('utf8').split(/\r?\n/, 1)[0] === 스냅샷표식(순번, 해시12) ? null : 'MARKER';
+}
+
+/** 칸마다 본문을 보는 법 → 까닭 글이나 null(괜찮음). */
+const 검사표 = Object.freeze({
+  contest: (buf) => 공모검사(buf),
+  info: (buf) => 글검사(buf),
+  content: (buf) => 글검사(buf),
+  benchmark: (buf, f) => (f.꼴 === 'json' ? 오리진검사(buf, f.해시12, f.순번) : 오리진글검사(buf, f.해시12, f.순번)),
+});
+
+const 칸차례 = ['contest', 'info', 'content', 'benchmark'];
+/** 받는 차례: 칸 우선순위, 벤치마킹 안에서는 새 순번 먼저, 그 밖에는 이름 차례. */
+const 받는차례 = (a, b) => 칸차례.indexOf(a.칸) - 칸차례.indexOf(b.칸) || (a.칸 === 'benchmark' ? Number(b.순번) - Number(a.순번) : 0) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0);
 
 /** PC 자리에 있는 것의 크기: 없으면 null, 일반 파일이 아니면 -1. */
 function 있는크기(file) {
@@ -376,7 +410,7 @@ function 상태읽기(file) {
 
 /**
  * 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다:
- * 확인 · 상태파일 · 공모폴더 · path뿌리 · 수요뿌리 · 원격뿌리 · 상한바이트 · 파일상한 · 시한ms · 주소(async () => IPv4) · ssh { 명령, 앞인자 } · 열쇠 · 알려진 · 별칭.
+ * 확인 · 상태파일 · 공모폴더 · path뿌리 · 수요뿌리 · 오리진뿌리 · 원격뿌리 · 상한바이트 · 파일상한 · 시한ms · 주소(async () => IPv4) · ssh { 명령, 앞인자 } · 열쇠 · 알려진 · 별칭.
  */
 async function 받기(옵션 = {}) {
   const c = 설정(옵션);
@@ -424,10 +458,11 @@ async function 받기(옵션 = {}) {
       if (있는것 !== null && 있는것 !== e.size) { 틀림.push({ rel: e.rel, 까닭: 'EXISTS_DIFFERENT' }); continue; }
       새것.push({ ...e, ...곳 });
     }
-    // 한 번에 받는 상한 — 오래된 것부터 담고, 넘치는 첫 파일부터는 다음 회차로 미룬다(파일 하나는 늘 상한 안이라 밀리기만 하지 않는다).
+    // 한 번에 받는 상한 — 칸 차례(공모 → 정보 → 콘텐츠 → 벤치마킹)로 담고, 넘치는 첫 파일부터는 다음 회차로 미룬다
+    // (파일 하나는 늘 상한 안이라 밀리기만 하지 않는다). 쌓인 벤치마킹이 공모 보고서를 밀어내지 못하고, 벤치마킹은 새 순번부터 받는다.
     const 고름 = [];
     let 합 = 0;
-    for (const f of 새것.sort((a, b) => (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0))) {
+    for (const f of 새것.sort(받는차례)) {
       if (합 + f.size > c.상한바이트) break;
       합 += f.size;
       고름.push(f);
@@ -463,7 +498,7 @@ async function 받기(옵션 = {}) {
           const buf = typeof got.body === 'string' ? Buffer.from(got.body, 'base64') : Buffer.alloc(0);
           const 해시 = sha256(buf);
           if (buf.length !== got.size || buf.length > c.파일상한 || 해시 !== got.sha256) { 요약.바뀜.push(f.rel); continue; }
-          const 까닭 = f.칸 === 'contest' ? 공모검사(buf) : 글검사(buf);
+          const 까닭 = 검사표[f.칸](buf, f);
           if (까닭) { 틀림.push({ rel: f.rel, 까닭 }); continue; }
           const 자리 = f.칸 === 'contest' ? 공모자리(f.폴더, 해시) : f.자리;
           const 결과 = 넣기(자리, buf);
@@ -501,7 +536,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 넣기, 기본 };
+module.exports = { 받기, 원격원문, 인자읽기, 자리정하기, 공모검사, 글검사, 오리진검사, 오리진글검사, 받는차례, 넣기, 기본 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${코드만(e)})`); process.exitCode = 1; });
 }

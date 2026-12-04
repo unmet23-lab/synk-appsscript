@@ -48,7 +48,7 @@ function 판(바탕 = {}) {
     return f;
   };
   const 옵션 = (how = 'ok', 더 = {}) => ({
-    상태파일: path.join(pc, 'state', '받기상태.json'), 공모폴더: path.join(pc, 'grants'), path뿌리: path.join(pc, 'path자료'), 수요뿌리: path.join(pc, '수요스캔'),
+    상태파일: path.join(pc, 'state', '받기상태.json'), 공모폴더: path.join(pc, 'grants'), path뿌리: path.join(pc, 'path자료'), 수요뿌리: path.join(pc, '수요스캔'), 오리진뿌리: path.join(pc, '오리진'),
     원격뿌리, 주소: async () => '203.0.113.5', ssh: { 명령: process.execPath, 앞인자: [가짜, 기록, how] }, 열쇠, 알려진, 시한ms: 60000, ...바탕, ...더,
   });
   const 부름 = () => (fs.existsSync(기록) ? fs.readFileSync(기록, 'utf8').trim().split('\n').filter(Boolean).map((l) => JSON.parse(l)) : []);
@@ -73,7 +73,7 @@ const 공모 = (finder, 더 = {}) => JSON.stringify({
 }, null, 2) + '\n';
 const 글 = (f) => fs.readFileSync(f, 'utf8');
 
-test('새 파일만 받아 지금 PC 자리에 두고, 글 이름 앞에 서버_를 붙이며, 벤치마킹과 쓰는 중인 임시 파일은 받지 않는다', async () => {
+test('새 파일만 받아 지금 PC 자리에 두고, 글 이름 앞에 서버_를 붙이며, 오리진 스냅샷이 아닌 벤치마킹 파일과 쓰는 중인 임시 파일은 받지 않는다', async () => {
   const t = 판();
   try {
     const 공모본 = 공모('sol');
@@ -349,11 +349,11 @@ test('--확인은 받을 것만 보이고 받지도, 받은 목록을 쓰지도 
   }
 });
 
-test('원격 원문은 서버에 쓰지 않고, 정해진 세 칸만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다', () => {
+test('원격 원문은 서버에 쓰지 않고, 정해진 네 칸만 읽으며, 링크 · 위로 가는 경로 · 상한을 넘는 본문은 돌려주지 않는다', () => {
   const 원문 = 원격원문({ mode: 'list', root: '/srv/synk-collect/exports' });
   assert.match(원문, /^FLAGS = os\.O_RDONLY \| getattr\(os, 'O_NOFOLLOW', 0\)/m);
   assert.doesNotMatch(원문, /O_WRONLY|O_RDWR|O_CREAT|O_TRUNC|O_APPEND|open\([^)]*['"][wax+]|os\.(remove|unlink|rename|replace|mkdir|makedirs|rmdir|chmod|chown|symlink|link|truncate|utime|write)\b|shutil|subprocess|sudo/);
-  assert.match(원문, /^KINDS = \{'contest': 1, 'content': 2, 'info': 2\}$/m);
+  assert.match(원문, /^KINDS = \{'benchmark': 2, 'contest': 1, 'content': 2, 'info': 2\}$/m);
   assert.equal((원문.match(/__PAYLOAD__/g) || []).length, 0);
 
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-remote-'));
@@ -376,12 +376,12 @@ test('원격 원문은 서버에 쓰지 않고, 정해진 세 칸만 읽으며, 
     put('../outside.md', 'o');
     const 목록 = 돌림({ mode: 'list' });
     assert.deepEqual(목록.entries.map((e) => [e.rel, e.type, e.size]), [
-      ['contest/report-20261203-1030-server-sol.json', 'file', 2], ['contest/sub', 'folder', 0],
+      ['benchmark/2026-12-03/서버_bench-0900.md', 'file', 1], ['contest/report-20261203-1030-server-sol.json', 'file', 2], ['contest/sub', 'folder', 0],
       ['info/2026-12-03/서버_a-0100.md', 'file', 40], ['info/2026-12-03/서버_b-0200.md', 'file', 40], ['info/stray.md', 'file', 1],
     ]);
-    const 본문 = 돌림({ mode: 'read', fileLimit: 100, cap: 60, rels: ['info/2026-12-03/서버_a-0100.md', 'info/2026-12-03/서버_b-0200.md', '../outside.md', 'info/../../outside.md', 'benchmark/2026-12-03/서버_bench-0900.md', 'info/2026-12-03/서버_gone-0400.md'] }).files;
+    const 본문 = 돌림({ mode: 'read', fileLimit: 100, cap: 60, rels: ['info/2026-12-03/서버_a-0100.md', 'info/2026-12-03/서버_b-0200.md', '../outside.md', 'info/../../outside.md', 'benchmark/../서버_bench-0900.md', 'other/2026-12-03/서버_x-0900.md', 'info/2026-12-03/서버_gone-0400.md'] }).files;
     assert.equal(Buffer.from(본문[0].body, 'base64').toString(), 'a'.repeat(40));
-    assert.deepEqual(본문.slice(1).map((x) => x.error), ['OVER_CAP', 'BAD_PATH', 'BAD_PATH', 'BAD_PATH', 'GONE']);
+    assert.deepEqual(본문.slice(1).map((x) => x.error), ['OVER_CAP', 'BAD_PATH', 'BAD_PATH', 'BAD_PATH', 'BAD_PATH', 'GONE']);
     assert.ok(본문.slice(1).every((x) => x.body === undefined));
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
