@@ -268,7 +268,7 @@ test('페이지 스크립트 — 읽기는 열린 탭을 옮기거나 누르지 
   assert.match(보내기, /^\n\} else \{\r?\n\s*page = await 빈탭\(\);/, '보내기 · 확인은 빈 탭 — 답이 생기는 중인 탭을 옮기지 않는다');
   assert.ok(보내기.indexOf('await 첫화면()') < 보내기.indexOf('await writeMark(null)'), '계정 대조(첫화면)는 올리기 · 보내기 전에');
   assert.ok(보내기.indexOf('await writeMark(null)') < 보내기.indexOf('page.click(\'loc=css:[aria-label="메시지 보내기"]\''), '보내기를 누르기 전에 표시를 쓴다');
-  assert.match(s, /const chipN = files\.filter\(\(f\) => kind\(f\) !== "글"\)\.length/, '「첨부파일 닫기」로는 사진 · 영상만 센다(10-31 글 칩)');
+  assert.match(s, /const chipN = files\.filter\(\(f\) => kind\(f\) !== "글"\)\.length/, '첨부 칩은 사진 · 영상 수와 맞춘다 — 글 파일은 이름으로 본다(10-31 글 칩)');
   assert.match(s, /insertText\("\."\)/, '빈 입력창 모드 단추(10-31) — 「.」을 먼저 넣는다');
   assert.doesNotMatch(s, /\/u\/4\//, '계정 번호는 JOB.u로만');
   // 11-07 계정 대조 · 확인 모드 — 계정이 다르면 올리기 전에 멈추고, 확인은 화면만 열고 닫는다
@@ -815,6 +815,7 @@ test('빈 Gemini 재사용 — 초안 · 첨부 · 대화 · 진행 중 · 다�
       const doc = {
         querySelector: () => state.noEditor ? null : { innerText: state.draft || '' },
         querySelectorAll: s => s === 'user-query, model-response' ? (state.conversation ? [{}] : [])
+          : s === 'uploader-file-preview' ? (state.chips ? [{}] : [])
           : s.includes('contenteditable') ? [{ innerText: state.draft || '' }]
           : s === 'button' ? (state.buttons || []).map(label => ({ getAttribute: () => label }))
           : s.includes('progressbar') ? [{ getBoundingClientRect: () => ({ width: state.busy ? 20 : 0, height: state.busy ? 20 : 0 }) }] : [],
@@ -823,7 +824,7 @@ test('빈 Gemini 재사용 — 초안 · 첨부 · 대화 · 진행 중 · 다�
     },
     close: async () => assert.fail('기존 탭을 닫음'), goto: async () => assert.fail('기존 탭을 옮김'),
   });
-  const blocked = [{ draft: '.' }, { buttons: ['첨부파일 닫기'] }, { buttons: ['메시지 보내기'] },
+  const blocked = [{ draft: '.' }, { chips: 1 }, { buttons: ['메시지 보내기'] },
     { buttons: ['대답 생성 중지'] }, { conversation: true }, { busy: true }, { noEditor: true }, { error: true },
     { url: 'https://gemini.google.com/u/5/app' }, { url: 'https://gemini.google.com/u/1/app/abcdef' }, { url: '' }].map(make);
   const budget = new Error('PageBudgetError: Page budget reached (8/8)');
@@ -869,6 +870,38 @@ test('멈춤 단추(11-19) — 사이드바 「<제목> 옵션 더보기」의 S
   assert.match(기다림, /step: "answer-read-error"/, '화면 읽기 실패를 단계 기록에 남긴다(0자 늦음을 가른다)');
   assert.match(기다림, /step: "busy-label"/, '멈춤으로 잡힌 단추 이름을 남긴다');
   assert.match(s, /log\(\{ step: "sent", url, 근거 \}\)/, '보냄으로 본 근거(주소 · 멈춤 단추 · 보낸 글)를 남긴다');
+});
+
+test('첨부 칩 세기(12-04) — 사진 · 영상은 칩의 미리보기 그림으로 센다 · 닫기 단추의 이름이 바뀌거나 단추가 없어도 같다 · 글 파일 칩은 세지 않는다', async () => {
+  // 12-02 낮부터 그림 보내기가 모두 「첨부 칸의 사진 · 영상이 0/N개」로 멈췄다 — 세던 단추의 이름이 「첨부파일 닫기」에서 「첨부파일 삭제」로 바뀌었다
+  const s = 페이지();
+  const AsyncFunction = (async () => {}).constructor;
+  // 12-04에 읽은 칩의 꼴 — 안의 요소([태그, src])와 닫기 단추 이름
+  const 사진 = { 요소: [['gem-media-attachment'], ['img', 'blob:https://gemini.google.com/0a1b']], 단추: '첨부파일 삭제' };
+  const 영상 = { 요소: [['gem-media-attachment'], ['img', 'data:image/png;base64,AA']], 단추: '첨부파일 삭제' };
+  const 글 = { 요소: [['gem-attachment'], ['img', 'https://example.com/text-icon.png'], ['span']], 단추: 'close 유호님_기준' };
+  const 맞음 = (요소, q) => q.split(',').some((x) => {
+    const m = /^([a-z-]+)(?:\[src\^="([^"]+)"\])?$/.exec(x.trim());
+    assert.ok(m, `이 시험이 모르는 고르개: ${x}`); // 모르는 꼴을 「없음」으로 넘기면 세기가 틀려도 통과한다
+    return 요소.some(([태그, src = '']) => 태그 === m[1] && src.startsWith(m[2] || ''));
+  });
+  const 세기 = async (...칩들) => {
+    const doc = {
+      body: { innerText: '' }, querySelector: () => ({ innerText: '' }),
+      querySelectorAll: (q) => q === 'uploader-file-preview' ? 칩들.map((c) => ({ querySelector: (x) => 맞음(c.요소, x) ? {} : null }))
+        : q === 'button' ? 칩들.filter((c) => c.단추).map((c) => ({ getAttribute: () => c.단추 })) : [],
+    };
+    const page = { evaluate: async (fn) => new Function('document', 'location', `return (${fn.toString()})();`)(doc, { pathname: '/u/2/app' }) };
+    return (await new AsyncFunction('page', `${덩이(s, 'const state = () => page.evaluate(')}\nreturn await state();`)(page)).chips;
+  };
+  assert.equal(await 세기(사진, 사진, 사진, 사진, 글), 4, '그림 넷 + 글 하나(카본 맹검 꼴)는 4');
+  assert.equal(await 세기(영상, 글), 1, '영상 칩도 센다');
+  assert.equal(await 세기(글), 0, '글 파일 칩은 종류 아이콘뿐이라 세지 않는다 — 이름으로 따로 본다');
+  assert.equal(await 세기(), 0);
+  assert.equal(await 세기({ ...사진, 단추: '' }, { ...사진, 단추: '첨부파일 닫기' }, { ...사진, 단추: 'Remove' }), 3, '닫기 단추가 없거나 이름이 달라도 센다');
+  assert.equal(await 세기({ 요소: [사진.요소[1]] }, { 요소: [사진.요소[0]] }), 2, '칩 틀 이름이 바뀌거나 미리보기 그림이 늦어도 한쪽으로 센다');
+  // 올린 수를 대 보는 줄이 다른 이름을 보면 undefined < N이 거짓이라 그림 없이 보낸다
+  assert.match(갈래(s).보내기, /if \(s\.chips < chipN\) await fail\(`첨부 칸의 사진 · 영상이 \$\{s\.chips\}\/\$\{chipN\}개`\);/);
 });
 
 test('올리기 잠금 — 멈춘 주인 판단: 죽은 pid · 살아 있어도 상한 + 3분 넘김 · 줄 없이 쥔 옛 판은 치우고, 상한 안 · 줄을 쥔 옛 판 · 못 읽음은 기다린다', () => {

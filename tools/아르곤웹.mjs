@@ -14,7 +14,7 @@
 // - 보내기는 빈 탭이나 새 탭에서 한다: 답이 생기는 중인 탭을 다른 주소로 옮기면 대화가 통째로 사라진다(10-27). 받으면 그 탭을 닫는다.
 // - 보내기를 누르기 직전에 표시 파일(mark)을 쓴다 — 표시가 남은 작업은 부르는 쪽이 다시 보내지 않고 「읽기」로 받는다(10-29 두 번 보냄).
 // - 보냈는지는 대화 주소만으로 보지 않는다 — 보낸 글(user-query)의 지시문 앞머리 · 멈춤 단추로도 본다(10-26~10-31 주소가 늦게 붙음).
-// - 글 파일(.txt) 칩에는 「첨부파일 닫기」 단추가 안 잡힌다 — 사진 · 영상만 그 단추로 세고, 글 파일은 칩의 이름(확장자 뺀)으로 본다(10-31).
+// - 사진 · 영상은 첨부 칩의 미리보기 그림으로 세고(12-04), 글 파일은 칩의 이름(확장자 뺀)으로 본다(10-31). 칩 단추의 이름은 화면 개편마다 바뀐다.
 // - 답을 기다리다 보낸 글이 화면에서 사라지고 새 채팅으로 돌아가면 대화가 안 남은 것으로 보고 일찍 끝낸다(11-07 그림 8장 — 12분을 헛기다림).
 // - 읽기(11-08): ① 같은 공간의 탭을 화면만 읽어 찾는다 — 지시문 앞머리만이 아니라 전체 · 그림 수로(같은 틀의 다른 지시문과 섞이지 않게).
 //   ② 탭에 없고 보냄 표시가 있으면 빈 탭 하나로 같은 계정 첫 화면의 사이드바 최근 대화(보낸 지 20분 안 8개 · 지나면 15개)를 차례로 열어 찾고,
@@ -79,7 +79,9 @@ const fail = async (why, kind_ = "실패", more = {}) => {
 const state = () => page.evaluate(() => {
   const labs = [...document.querySelectorAll("button")].map((b) => b.getAttribute("aria-label") || "");
   const mode = labs.find((t) => t.startsWith("모드 선택 도구 열기")) || "";
-  const closes = labs.filter((t) => t === "첨부파일 닫기").length;
+  // 첨부 칩 — 파일마다 uploader-file-preview가 하나 생긴다. 사진 · 영상 칩에는 미리보기 그림이, 글 파일 칩에는 종류 아이콘만 있다(글 파일은 이름으로 따로 본다).
+  // 칩의 닫기 단추로 세지 않는다 — 12-02 낮에 단추 이름이 「첨부파일 닫기」에서 「첨부파일 삭제」로 바뀌자 붙은 그림이 0개로 읽혀 그림 보내기가 모두 멈췄다(12-04 실측)
+  const chips = [...document.querySelectorAll("uploader-file-preview")].filter((c) => c.querySelector('gem-media-attachment, img[src^="blob:"], img[src^="data:"]')).length;
   // 멈춤 단추 — 사이드바 대화마다 「<제목> 옵션 더보기」 단추가 있어, 제목에 Stop · 생성 중지가 든 대화(11-16 밤 「Stop-Motion End Card Creation」)가
   // 목록에 있으면 화면이 늘 「답하는 중」으로 보였다(11-16 22시~11-19 — 사라짐을 12분 「늦음」으로 보고, 200자 아래 답은 끝내지 못함). 그 단추는 빼고 본다
   const 중지 = labs.filter((t) => /대답 생성 중지|생성 중지|Stop/.test(t) && !/옵션 더보기$/.test(t));
@@ -89,7 +91,7 @@ const state = () => page.evaluate(() => {
   const text = document.body.innerText;
   const uqs = [...document.querySelectorAll("user-query")];
   return {
-    mode, closes, busy, busyLabel: 중지[0] || "", len, path: location.pathname, uqN: uqs.length,
+    mode, chips, busy, busyLabel: 중지[0] || "", len, path: location.pathname, uqN: uqs.length,
     uq: uqs.length ? uqs[uqs.length - 1].innerText.slice(0, 3000) : "",
     failed: /업로드에 실패|실패한 파일/.test(text),
     limit: /한도는 .*초기화|사용량 한도/.test(text),
@@ -396,7 +398,8 @@ const 빈탭 = async () => {
       const ed = document.querySelector('[aria-label="Gemini 프롬프트 입력"]');
       if (!ed || document.querySelectorAll('user-query, model-response').length) return false;
       if ([...document.querySelectorAll('[contenteditable="true"], textarea')].some(e => String(e.innerText || e.value || '').trim())) return false;
-      if ([...document.querySelectorAll('button')].some(b => { const l = b.getAttribute('aria-label') || ''; return !/옵션 더보기$/.test(l) && /첨부파일 닫기|메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false; // 사이드바 「<제목> 옵션 더보기」는 뺀다(11-19)
+      if (document.querySelectorAll('uploader-file-preview').length) return false; // 남은 첨부 칩
+      if ([...document.querySelectorAll('button')].some(b => { const l = b.getAttribute('aria-label') || ''; return !/옵션 더보기$/.test(l) && /메시지 보내기|대답 생성 중지|생성 중지|Stop|Send message/i.test(l); })) return false; // 사이드바 「<제목> 옵션 더보기」는 뺀다(11-19)
       return ![...document.querySelectorAll('[role="progressbar"], mat-spinner, mat-progress-spinner')].some(e => {
         const r = e.getBoundingClientRect(); return r.width > 0 && r.height > 0;
       });
@@ -751,11 +754,11 @@ if (mode === "읽기") {
       const chooser = await chooserP.catch((e) => fail("파일 선택 창이 안 뜸(동의 창일 수 있다 — 누르지 않는다): " + e.message, "멈춤"));
       await 마감확인(); // 파일 넣기 바로 앞 — 고르기 창을 기다리는 사이 마감이 왔으면 넣지 않는다
       await chooser.setFiles(files);
-      for (let i = 0; i < 40; i++) { await page.waitForTimeout(1500); s = await state(); if (s.closes >= chipN || s.failed || s.consent) break; }
-      if (s.consent && await 동의누르기()) { for (let i = 0; i < 20; i++) { s = await state(); if (s.closes >= chipN || s.failed || s.consent) break; await page.waitForTimeout(1500); } }
+      for (let i = 0; i < 40; i++) { await page.waitForTimeout(1500); s = await state(); if (s.chips >= chipN || s.failed || s.consent) break; }
+      if (s.consent && await 동의누르기()) { for (let i = 0; i < 20; i++) { s = await state(); if (s.chips >= chipN || s.failed || s.consent) break; await page.waitForTimeout(1500); } }
       if (s.consent) await fail("영상 권리 동의 창이 떴다 — 누르지 않고 멈춤(유호님 손)", "멈춤");
       if (s.failed) await fail("업로드 실패 표시 — 멈춤(보안 확인 신호일 수 있음)", "멈춤");
-      if (s.closes < chipN) await fail(`첨부 칸의 사진 · 영상이 ${s.closes}/${chipN}개`);
+      if (s.chips < chipN) await fail(`첨부 칸의 사진 · 영상이 ${s.chips}/${chipN}개`);
       // 글 파일 칩은 「TXT」 + 확장자 없는 이름으로 보인다 — 보낸 글 · 사이드바 대화 이름은 빼고 찾는다(10-25)
       const seen = () => page.evaluate((names) => {
         let t = document.body.innerText;
@@ -765,7 +768,7 @@ if (mode === "읽기") {
       let got = [];
       for (let i = 0; i < 20 && got.length < docNames.length; i++) { got = await seen().catch(() => got); if (got.length < docNames.length) await page.waitForTimeout(1500); }
       if (got.length < docNames.length) await fail("글 파일 칩이 안 보임: " + docNames.filter((n) => !got.includes(n)).join(", "));
-      log({ step: "uploaded", 사진영상: s.closes, 글: got.length });
+      log({ step: "uploaded", 사진영상: s.chips, 글: got.length });
       // 썸네일이 뜬 뒤에도 올리는 중이다 — 수가 맞은 뒤 더 기다린다(10-25). 영상은 칩이 먼저 뜬다(10-28). 큰 묶음은 크기만큼 더(11-08 — 올리기뒤기다림)
       await page.waitForTimeout(올리기뒤기다림(올릴바이트, files.length, files.some((f) => kind(f) === "영상")));
       await page.keyboard.press("Escape").catch(() => {});
@@ -808,7 +811,7 @@ if (mode === "읽기") {
     누름 = true;
     if (감시) clearTimeout(감시);
     await writeMark(null); // 이 뒤로 끝나면 부르는 쪽은 다시 보내지 않는다
-    log({ step: "clicking", 첨부단추: s.closes, 모드: s.mode });
+    log({ step: "clicking", 첨부칩: s.chips, 모드: s.mode });
     await 올리기풀기(); // 올리기 · 썸네일 뒤 기다림 · 지시문 넣기가 끝났다 — 누르기 전에 다음 올리기에 넘긴다(답을 기다리는 동안 쥐지 않는다)
     let clickErr = "";
     await 진단걸기();
