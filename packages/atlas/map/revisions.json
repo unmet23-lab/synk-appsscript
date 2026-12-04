@@ -18051,6 +18051,125 @@
         "added": [],
         "retired": []
       }
+    },
+    {
+      "edition": 8,
+      "hash": "4cb904f38c230871",
+      "items": {
+        "changed": [
+          {
+            "n": 3046,
+            "from": {
+              "f": 2895,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0070",
+                "ko.word.w0375",
+                "ko.life.plans-time"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 2895,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0070",
+                "ko.word.w0375"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "n": 3047,
+            "from": {
+              "f": 2896,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0521",
+                "ko.word.w0069",
+                "ko.life.plans-time"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 2896,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0521",
+                "ko.word.w0069"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "n": 3058,
+            "from": {
+              "f": 2904,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0375",
+                "ko.word.w0070",
+                "ko.life.plans-time"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 2904,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0375",
+                "ko.word.w0070"
+              ],
+              "unknownOption": false
+            }
+          },
+          {
+            "n": 3059,
+            "from": {
+              "f": 2905,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0375",
+                "ko.word.w0069",
+                "ko.life.plans-time"
+              ],
+              "unknownOption": false
+            },
+            "to": {
+              "f": 2905,
+              "skillId": "ko.reading.detail",
+              "difficulty": 1,
+              "responseFormat": "single-choice",
+              "units": [
+                "ko.word.w0375",
+                "ko.word.w0069"
+              ],
+              "unknownOption": false
+            }
+          }
+        ],
+        "added": [],
+        "retired": []
+      },
+      "templates": {
+        "changed": [],
+        "added": [],
+        "retired": []
+      }
     }
   ]
 }

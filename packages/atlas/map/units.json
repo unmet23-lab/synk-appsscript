@@ -242,7 +242,6 @@
     ["ko.life.transit-destination","life","이 버스는 공원에 가요?",null],
     ["ko.life.transit-alight","life","다음 정류장에서 내려요.",null],
     ["ko.life.transit-card","life","교통카드를 찍으세요.",null],
-    ["ko.life.plans-time","life","내일 오후 세 시에 만나요.",null],
     ["ko.life.plans-place","life","어디에서 만날까요?",null],
     ["ko.life.plans-delay","life","조금 늦을 것 같아요.",null],
     ["ko.hangul.v-a","hangul","ㅏ",null],
@@ -295,5 +294,5 @@
     ["ko.hangul.v-ye","hangul","ㅖ",null],
     ["ko.hangul.v-yae","hangul","ㅒ",null]
   ],
-  "hash": "7f5cd7d0ea989447"
+  "hash": "c8fee4d2a92169ed"
 }

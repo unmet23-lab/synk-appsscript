@@ -3048,8 +3048,8 @@
     [3043,"life.transit-apply-alight-transfer",2891,"ko.reading.detail",1,"single-choice",["ko.life.transit-alight","ko.word.w0187","ko.word.w0224"],111,"world-life",8],
     [3044,"life.transit-apply-card",2887,"ko.reading.vocabulary",1,"single-choice",["ko.life.transit-card"],112,"world-life",8],
     [3045,"life.transit-apply-card-transfer",2887,"ko.reading.vocabulary",1,"single-choice",[],113,"world-life",8],
-    [3046,"life.plans-expressions-time",2895,"ko.reading.detail",1,"single-choice",["ko.word.w0070","ko.word.w0375","ko.life.plans-time"],114,"world-life",8],
-    [3047,"life.plans-expressions-time-transfer",2896,"ko.reading.detail",1,"single-choice",["ko.word.w0521","ko.word.w0069","ko.life.plans-time"],115,"world-life",8],
+    [3046,"life.plans-expressions-time",2895,"ko.reading.detail",1,"single-choice",["ko.word.w0070","ko.word.w0375"],114,"world-life",8],
+    [3047,"life.plans-expressions-time-transfer",2896,"ko.reading.detail",1,"single-choice",["ko.word.w0521","ko.word.w0069"],115,"world-life",8],
     [3048,"life.plans-expressions-place",2897,"ko.reading.vocabulary",1,"single-choice",["ko.word.w0214","ko.word.w0544"],116,"world-life",8],
     [3049,"life.plans-expressions-place-transfer",2897,"ko.reading.vocabulary",1,"single-choice",["ko.life.plans-place","ko.word.w0214","ko.grammar.G207"],117,"world-life",8],
     [3050,"life.plans-expressions-delay",2898,"ko.reading.vocabulary",1,"single-choice",["ko.life.plans-delay","ko.word.w0466"],118,"world-life",8],
@@ -3060,8 +3060,8 @@
     [3055,"life.plans-story-place-transfer",2901,"ko.reading.negation",1,"single-choice",["ko.word.w1715","ko.word.w0697"],123,"world-life",8],
     [3056,"life.plans-story-delay",2902,"ko.reading.detail",2,"single-choice",["ko.word.w0105"],124,"world-life",8],
     [3057,"life.plans-story-delay-transfer",2903,"ko.reading.detail",1,"single-choice",["ko.word.w0466"],125,"world-life",8],
-    [3058,"life.plans-apply-time",2904,"ko.reading.detail",1,"single-choice",["ko.word.w0375","ko.word.w0070","ko.life.plans-time"],126,"world-life",8],
-    [3059,"life.plans-apply-time-transfer",2905,"ko.reading.detail",1,"single-choice",["ko.word.w0375","ko.word.w0069","ko.life.plans-time"],127,"world-life",8],
+    [3058,"life.plans-apply-time",2904,"ko.reading.detail",1,"single-choice",["ko.word.w0375","ko.word.w0070"],126,"world-life",8],
+    [3059,"life.plans-apply-time-transfer",2905,"ko.reading.detail",1,"single-choice",["ko.word.w0375","ko.word.w0069"],127,"world-life",8],
     [3060,"life.plans-apply-place",2906,"ko.reading.negation",1,"single-choice",["ko.grammar.S115","ko.word.w0162"],128,"world-life",8],
     [3061,"life.plans-apply-place-transfer",2907,"ko.reading.negation",1,"single-choice",["ko.grammar.S115"],129,"world-life",8],
     [3062,"life.plans-apply-delay",2898,"ko.reading.vocabulary",1,"single-choice",["ko.life.plans-delay"],130,"world-life",8],
@@ -6991,6 +6991,6 @@
   "shared": [],
   "retired": {"items":[],"families":[[2840,"life.ans.7ef88a38"],[2841,"life.ans.6a552a6f"],[2842,"life.ans.417e20ef"],[2848,"life.ans.f43e0fdc"],[2879,"life.ans.23b04b49"],[2886,"life.ans.c5aada53"],[2892,"life.ans.3be66f57"],[2893,"life.ans.dd772f5f"]]},
   "renames": {"units":{},"items":{},"families":{"life.ans.1f74dcfd":"life.expr.transit-alight"}},
-  "edition": 7,
-  "hash": "628c64e372defbd0"
+  "edition": 8,
+  "hash": "4cb904f38c230871"
 }

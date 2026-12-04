@@ -68,7 +68,9 @@ function hangulUnits(root) {
 // 문항이 하나도 물리지 않는 표현은 단위로 세우지 않는다 — 그런 단위는 간격 복습에 한 번도 들지 않고 「내 위치」에 빈 칸으로만 남는다(B 전
 // 묶음 5 · 지도 판 7, 12-04). cafe-soldout: 품절이 나오는 문항(cafe-visit-soldout-menu와 그 복습)은 안내문이 「주문할 수 있어요」로 답을 바로
 // 말해 품절을 몰라도 고를 수 있어 이 표현을 싣지 않는다(11-10 2중 검수와 같은 까닭). 품절을 읽어야 고르는 문항이 생기면 여기서 뺀다.
-const LIFE_UNITS_WITHOUT_ITEMS = new Set(['cafe-soldout']);
+// plans-time: 약속 시각 문항 넷(plans-expressions-time · plans-apply-time과 그 복습)은 정답이 시각이라는 사실 답이라 이 표현을 싣지
+// 않는다(12-04 묶음 map7-life-20261204 2중 검수와 판정, 기준 r2 생활 표현 줄). 표현 자체를 답으로 고르는 문항이 생기면 여기서 뺀다.
+const LIFE_UNITS_WITHOUT_ITEMS = new Set(['cafe-soldout', 'plans-time']);
 async function lifeUnits(root) {
   const { LESSONS } = await load(root, 'experiences/synk-world-app/life-content.mjs');
   const units = new Map();
