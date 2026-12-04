@@ -29,6 +29,8 @@ import * as freshness from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 import { createSettleController } from './settle-app.mjs';
 import { createCareController } from './care-app.mjs';
+import { createArrivalController } from './settle-90d-ui.mjs';
+import { createLadderController } from './career-ladder-app.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -254,7 +256,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     validateTranslateReply: translateShape.validateTranslateReply, validateCheckReply: translateShape.validateCheckReply, draftRows: translateShape.draftRows,
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
-    createAskController, createSettleController, createCareController, handleServiceFeesEvent,
+    createAskController, createSettleController, createCareController, createArrivalController, createLadderController, handleServiceFeesEvent,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
     location: { assign: to => { visits.push(to); } },
     createPathSession: options => {
@@ -1946,4 +1948,117 @@ test('주간 안부: 스위치가 켜지고 반에 든 학생에게만 입구가
   assert.match(pageText(app), /주간 안부를 시작할까요/);
   assert.match(pageText(app), /나이를 고르면 시작할 수 있어요/);
   assert.equal(app.root.querySelector('nav.tabs').querySelectorAll('button').find(b => b.getAttribute('data-page') === 'today').getAttribute('aria-current'), 'page');
+});
+
+/* ── 입국 첫 90일 · 일자리 사다리 ── */
+import { ARRIVAL_KEY } from './settle-90d.mjs';
+test('입국 첫 90일: 입국일을 누르면 날짜가 생기고 내 날짜 할 일에 한 번만 들어간다', async t => {
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  app.click('arrivalOpen');
+  app.click('arrivalQuick', '#sd-arr-q0');
+  assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, '2026-11-30');
+  app.click('arrivalAdd', '#sd-arr-add-arc-apply');
+  app.click('arrivalAdd', '#sd-arr-add-arc-apply');
+  assert.deepEqual(JSON.parse(app.record(SETTLE_KEY)).tasks.map(x => [x.text, x.day]), [['외국인등록증 신청하기 (90일 넘게 머물 때)', '2027-02-28']]);
+  assert.match(pageText(app), /이미 내 날짜 할 일에 있어요/);
+  app.click('arrivalToggle', '#sd-arr-done-arc-apply');
+  assert.match(pageText(app), /1 \/ 7 완료/);
+  const input = app.root.querySelector('#sd-arr-date');
+  input.value = '0002-11-30'; app.event('change', input);
+  assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, '2026-11-30', '치는 도중의 해는 받지 않는다');
+  input.value = '2026-11-01'; app.event('change', input);
+  assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, '2026-11-01');
+  assert.ok(app.root.querySelector('#sd-arr-date') === input, '날짜 칸을 다시 만들지 않는다');
+  input.value = '2010-01-01'; app.event('change', input);
+  assert.deepEqual([input.getAttribute('aria-invalid'), input.getAttribute('aria-describedby')], ['true', 's90-err']);
+  assert.ok(app.root.querySelector('#s90-err'));
+  input.value = ''; app.event('change', input);
+  assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, null, '칸을 비우면 입국일도 비운다');
+  assert.ok(!input.getAttribute('aria-invalid') && !input.getAttribute('aria-describedby'));
+  app.click('arrivalAdd', '#sd-arr-add-topik-validity'); app.click('arrivalAdd', '#sd-arr-add-topik-validity');
+  assert.match(pageText(app), /이미 내 날짜 할 일에 있어요/);
+  app.click('arrivalQuick', '#sd-arr-q2');
+  assert.equal(JSON.parse(app.record(ARRIVAL_KEY)).arrivalDate, '2026-10-30', '달력으로 한 달 전');
+  app.click('nav', '#sd-arr-back');
+  assert.match(pageText(app), /외국인등록증 신청하기/);
+  assert.ok(app.root.querySelector('#sd-arr-entry'));
+  app.click('nav', '[data-page="profile"]'); app.click('clear');
+  assert.equal(app.record(ARRIVAL_KEY), undefined);
+});
+test('입국 첫 90일: 입국일을 고치면 있던 할 일의 날짜를 맞춘다', async t => {
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  app.click('arrivalOpen'); app.click('arrivalQuick', '#sd-arr-q0'); app.click('arrivalAdd', '#sd-arr-add-arc-apply');
+  assert.match(app.root.querySelector('#sd-arr-add-arc-apply').textContent, /내 날짜에 있음/);
+  const input = app.root.querySelector('#sd-arr-date'); input.value = '2026-11-01'; app.event('change', input);
+  assert.match(app.root.querySelector('#sd-arr-add-arc-apply').textContent, /내 날짜 기한 맞추기/);
+  app.click('arrivalAdd', '#sd-arr-add-arc-apply');
+  assert.deepEqual(JSON.parse(app.record(SETTLE_KEY)).tasks.map(x => x.day), ['2027-01-30']);
+  assert.match(pageText(app), /내 날짜 할 일의 날짜를 맞췄어요/);
+  assert.match(app.root.querySelector('#sd-arr-add-arc-apply').textContent, /내 날짜에 있음/);
+});
+test('입국 첫 90일: 정착 화면을 쓰는 사람에게만 입구가 있고 눌러도 같은 조건을 본다', async t => {
+  const other = await boot(t, { raw: JSON.stringify({ ...createPathDocument('ko'), state: stateModel.updateProfile(stateModel.createInitialState('ko'), { onboarded: true, primaryGoal: 'job' }, '2026-11-21T00:00:00.000Z') }), clock: SETTLE_CLOCK });
+  assert.ok(!other.root.querySelector('#sd-arr-entry'));
+  let on = false, page = null;
+  const ctl = createArrivalController({ root: other.root, session: { status: () => ({ accountId: null }) }, storage: null, render() {}, go: p => { page = p; }, say() {}, lang: () => 'ko', confirm: () => true, now: SETTLE_CLOCK, signedOut: () => false, tasks: () => [], enabled: () => on });
+  assert.equal(ctl.cardHtml(), ''); ctl.actions.arrivalOpen(); assert.equal(page, null);
+  on = true; assert.match(ctl.cardHtml(), /arrivalOpen/); ctl.actions.arrivalOpen(); assert.equal(page, 'arrival');
+  const student = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  student.click('arrivalOpen', '#sd-arr-entry');
+  assert.ok(student.root.querySelector('#sd-arr-date'));
+});
+test('입국 첫 90일의 주인: 다른 계정이나 확실한 로그아웃이면 지운다', async t => {
+  const seed = owner => ({ [ARRIVAL_KEY]: JSON.stringify({ v: 1, arrivalDate: '2026-11-01', done: [], owner }) });
+  const same = await boot(t, { signedIn: true, seed: seed('qa-account'), clock: SETTLE_CLOCK });
+  assert.ok(same.record(ARRIVAL_KEY));
+  same.click('nav', '[data-page="profile"]'); same.click('clearGuest');
+  assert.equal(JSON.parse(same.record(ARRIVAL_KEY)).arrivalDate, '2026-11-01', '임시 자료 초기화는 계정 주인의 값을 남긴다');
+  same.switchOwner('other'); await settle();
+  assert.equal(same.record(ARRIVAL_KEY), undefined);
+  const out = await boot(t, { seed: seed('qa-account'), clock: SETTLE_CLOCK });
+  assert.equal(out.record(ARRIVAL_KEY), undefined);
+});
+test('일자리 사다리: 손님이 누르면 바로 다시 세고, 글은 종이에 이스케이프되어 나오고, 복사가 막히면 글 칸을 낸다', async t => {
+  const app = await boot(t, { clock: SETTLE_CLOCK });
+  app.click('ladderOpen');
+  assert.equal(app.root.querySelector('h1').textContent, '일자리까지 남은 칸');
+  app.click('ladderSet', '#cl-topik-4');
+  assert.equal(app.root.querySelector('#cl-topik-4').getAttribute('aria-pressed'), 'true');
+  assert.match(app.announcer.textContent, /남은 칸 4개/);
+  const box = app.root.querySelector('#cl-key-name'); box.checked = true; app.event('change', box);
+  const name = app.root.querySelector('#cl-in-name'); name.value = '<b>Marin</b>'; app.event('input', name);
+  assert.match(app.root.querySelector('#cl-paper').textContent, /<b>Marin<\/b>/);
+  assert.ok(app.root.querySelector('#cl-in-name') === name, '치는 칸을 다시 만들지 않는다');
+  app.click('ladderCopy'); await settle();
+  assert.match(app.root.querySelector('#cl-plain').textContent, /\(TOPIK\): 4급/);
+  app.click('setLang', '[data-id="en"]');
+  assert.match(app.root.querySelector('#cl-paper').textContent, /Level 4/);
+  assert.doesNotMatch(app.root.querySelector('section.sx-ladder').textContent, /[가-힣]/, '영어 화면에 한글이 남지 않는다');
+  assert.ok(!app.keys().some(k => /Marin/.test(app.record(k))), '저장소에 적은 글을 남기지 않는다');
+});
+test('일자리 사다리: 찾기와 준비에서도 열리고 로그인 계정이 바뀌면 비운다', async t => {
+  const app = await boot(t, { signedIn: true, clock: SETTLE_CLOCK });
+  for (const page of ['explore', 'prepare']) { app.click('nav', `[data-page="${page}"]`); app.click('ladderOpen'); }
+  app.click('ladderSet', '#cl-topik-4');
+  app.click('nav', '[data-page="profile"]'); app.click('clearGuest');
+  app.click('nav', '[data-page="explore"]'); app.click('ladderOpen');
+  assert.equal(app.root.querySelector('#cl-topik-4').getAttribute('aria-pressed'), 'true', '로그인한 사람의 값은 임시 자료 초기화로 지우지 않는다');
+  app.switchOwner('other'); await settle();
+  app.click('ladderOpen');
+  assert.equal(app.root.querySelector('#cl-topik-4').getAttribute('aria-pressed'), 'false');
+});
+test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이다', async t => {
+  const app = await boot(t, { raw: studentGoalDocument(), clock: SETTLE_CLOCK });
+  for (const page of ['explore', 'today', 'prepare']) {
+    app.click('nav', `[data-page="${page}"]`); app.click('ladderOpen');
+    for (const bar of ['nav.tabs', 'nav.tabbar']) assert.deepEqual(app.root.querySelector(bar).querySelectorAll('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.getAttribute('data-page')), [page]);
+    assert.equal(app.root.querySelector('#cl-back').getAttribute('data-page'), page);
+    app.click('nav', '#cl-back');
+    assert.ok(app.root.querySelector('#cl-entry'));
+  }
+  app.click('ladderOpen');
+  const sel = app.root.querySelector('#cl-target');
+  assert.doesNotMatch(app.root.querySelector('#cl-paper').textContent, /희망 분야/);
+  sel.value = 'tech-e71'; app.event('change', sel);
+  assert.match(app.root.querySelector('#cl-paper').textContent, /E-7-1/);
 });

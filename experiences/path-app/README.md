@@ -231,3 +231,9 @@ node --test experiences/path-app/state.test.mjs experiences/path-app/document.te
 - 공개 뒤 실제 브라우저에서 기존 SYNK ID 세션으로 OAuth 왕복과 PATH 복귀를 확인했다. 인증된 `synk-path` 조회는 GET 200, `resource: path-app`, 저장 자료 없음으로 화면과 일치했다. 게스트 초안은 새로고침 후 유지됐고 계정에 자동 이관되지 않았다. 390·1440px 화면 8장과 관측 구간에서 넘침·콘솔 오류·실패 요청 0을 확인했다. 계정 자료쓰기·가져오기·로그아웃은 하지 않았다. 증거: `.tmp/path-live-20261110/qa-public/results.final.json`, `remote-read.json`.
 - 원격 회사 시험이 새 교사 연결 묶음의 검수 hash 등록 누락을 발견했다. 기존 검수된 원천에서 생긴 유일한 차이가 PATH 제품 이름 23바이트임을 대조하고, 기존 두 판을 보존하면서 새 hash와 검수 사슬 근거를 시험 표에 추가했다. 해당 시험 3/3과 계정 묶음 전체 검사를 통과했다. 실행 코드·화면·공개 후보는 바꾸지 않았다. 미완료 로컬 Git 시험은 최종 소스와 의존 24개가 모두 동일한 성공 CI에서 135/135 실제 완료됨을 확인했다. 원래 시간 초과와 실패 기록은 별도로 보존한다.
 - 서버·계정 등록·공개 묶음·PNG 검수 도구의 실제 검수 합계는 GPT 0건, Claude 6건(반영 0·후속 5·재현 안 됨 1)이며 P0·P1은 없다. 초기 서버 아르곤 대체 검수도 0건이다. 범위별 지적과 이유는 `path-live-backend-20261110`, `path-live-backend-cli-20261110`, `path-live-backend-jobs-off-20261110`, `path-live-provision-20261110`, `path-packager-20261110`, `path-png-cost-20261110` 원문에 보존한다.
+
+## 입국 첫 90일 · 일자리 사다리(2026-12-04)
+
+- 「입국 첫 90일」: `settle-90d.mjs`(자료와 셈, 탭 저장) · `settle-90d-ui.mjs`(화면과 조정자). 「한국에서 유학 중」 카드의 오늘과 「내 날짜」에서 연다. 값은 이 탭에만 두고 주인 규칙은 「내 날짜」와 같다. 할 일 넣기는 `settleCtl.addTask`, 입국일을 고친 뒤 날짜 맞추기는 `settleCtl.updateTaskDay`를 거친다. 여기서 넣은 할 일에는 `origin: 'arrival-90d'`와 `itemId`를 적고, 그 표시가 있는 할 일만 날짜를 고친다(직접 적은 할 일은 제목이 같아도 두고 새로 넣는다). 입구와 열기는 `settleOn()` 하나를 따른다.
+- 체류지 변경 신고(`address-report`)는 이사한 날부터 15일(출입국관리법 제36조)이라 입국일로 세지 않는다. 건강보험은 고정 기한 없이 입국 6개월 뒤 참고일만 보인다.
+- 「일자리까지 남은 칸 · 내 기록 한 장」: `career-ladder.mjs`(자료와 셈) · `career-ladder-ui.mjs` · `career-ladder-app.mjs`. 로그인 없이 쓰고 적은 것은 메모리에만 있다. 희망 분야는 「내 기록 한 장」에서 따로 고르고, 비자 길 탭과 이어지지 않는다. 근거는 `docs/PATH_정착관리/조사/8_부족직종과_자격조건.md`이고, 조건이 바뀌면 `CAREER_TRACKS`와 `RULES`를 고친다. 권장 항목(`bonus`)은 칸 수에 넣지 않고, 아무것도 고르지 않은 동안에는 칸 수를 보이지 않는다. KIIP 칸은 이수 단계이고 TOPIK 연계 배정과 섞지 않는다.

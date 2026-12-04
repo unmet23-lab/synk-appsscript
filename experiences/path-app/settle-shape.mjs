@@ -24,6 +24,10 @@ export const BAR_DAYS = 365;
 const DAY_MS = 86400000;
 const TASK_ID_RE = /^t[1-9][0-9]{0,5}$/;
 const OWNER_RE = /^[A-Za-z0-9][A-Za-z0-9_.:@-]{0,127}$/;
+// 다른 화면이 넣은 할 일의 표시. 이 표시가 있는 할 일만 그 화면이 날짜를 고칠 수 있다.
+export const ARRIVAL_ORIGIN = 'arrival-90d';
+const ITEM_ID_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
+const markOf = (t) => (t?.origin === ARRIVAL_ORIGIN && typeof t.itemId === 'string' && ITEM_ID_RE.test(t.itemId) ? { origin: t.origin, itemId: t.itemId } : {});
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const intIn = (v, min, max) => Number.isInteger(v) && v >= min && v <= max;
 
@@ -62,7 +66,7 @@ function cleanTask(t) {
   if (!isObj(t) || typeof t.id !== 'string' || !TASK_ID_RE.test(t.id) || typeof t.text !== 'string') return null;
   const text = cleanText(t.text);
   if (!text) return null;
-  return { id: t.id, text, day: isDay(t.day) ? t.day : null, done: isDay(t.done) ? t.done : null };
+  return { id: t.id, text, day: isDay(t.day) ? t.day : null, done: isDay(t.done) ? t.done : null, ...markOf(t) };
 }
 
 /** 저장값을 고쳐 읽는다. 틀린 칸은 비우고, 꼴이 아예 다르면 빈 값을 낸다. 던지지 않는다. */
@@ -136,7 +140,7 @@ export function addTask(settle, entry, today) {
   const next = s.tasks.reduce((m, t) => Math.max(m, Number(t.id.slice(1))), 0) + 1;
   const id = 't' + next;
   if (!TASK_ID_RE.test(id)) return { settle: s, added: false, full: true, id: null };
-  s.tasks.push({ id, text, day, done: null });
+  s.tasks.push({ id, text, day, done: null, ...markOf(entry) });
   return { settle: s, added: true, full: false, id };
 }
 /** 끝냄 표시를 바꾼다. 끝낸 날은 서울 날짜로 적는다. */

@@ -3,7 +3,7 @@
 // 넣은 값은 이 탭(sessionStorage)에만 두고 서버로 보내지 않는다. 다른 계정으로 바뀌거나 로그아웃한 것이 확실하면 지운다.
 import {
   DATE_KEYS, ROW_KEYS, GUEST_OWNER, createSettle, createSettleStore, seoulDay, setDate, setCap, addWork, clearWork,
-  addTask, toggleTask, removeTask, tidySettle, workNow, hoursText, settleIcs, isEmptySettle
+  addTask, toggleTask, removeTask, tidySettle, workNow, hoursText, settleIcs, isEmptySettle, inRange, ARRIVAL_ORIGIN
 } from './settle-shape.mjs';
 import { renderSettle, renderSettleEntry, QUICK_TASKS } from './settle-ui.mjs';
 
@@ -205,8 +205,27 @@ export function createSettleController(d) {
     sync,
     page() { const html = renderSettle(view()); ui.pop = false; return html; },
     cardHtml: () => renderSettleEntry(view()),
+    /** 「입국 첫 90일」이 쓴다: 지금 사람의 할 일, 할 일 하나 넣기('added' · 'full' · 'fail'). 화면은 부른 쪽이 그린다. */
+    tasks: () => mine().tasks,
+    addTask({ text, day, origin, itemId }) {
+      sync();
+      if (waiting()) return 'fail';
+      let r;
+      try { r = addTask(mine(), { text, day, origin, itemId }, today()); } catch { return 'fail'; }
+      if (r.full) return 'full';
+      return write(r.settle) ? 'added' : 'fail';
+    },
+    /** 「입국 첫 90일」이 넣은 할 일의 날짜만 바꾼다('updated' · 'fail'). 사용자가 직접 적은 할 일은 바꾸지 않는다. 글과 끝냄 표시는 그대로 둔다. */
+    updateTaskDay({ id, day }) {
+      sync();
+      const s = mine();
+      if (waiting() || !inRange(day, today()) || !s.tasks.some((t) => t.id === id && t.origin === ARRIVAL_ORIGIN)) return 'fail';
+      return write({ ...s, tasks: s.tasks.map((t) => (t.id === id ? { ...t, day } : t)) }) ? 'updated' : 'fail';
+    },
     /** 「이 탭의 PATH 데이터 지우기」가 함께 부른다. */
     clear() { store.clear(); ui = freshUi(); },
+    /** 「로그인 전 임시 자료 초기화」: 값의 주인이 손님일 때만 비운다(계정 확인 중에 손님으로 보여도 계정 기록은 남긴다). */
+    clearGuest() { if (store.owner() === GUEST_OWNER) { store.clear(); ui = freshUi(); } },
     /** 보이던 화면의 서울 날짜가 지났는지(탭으로 돌아왔을 때 다시 그릴지 정한다). */
     dayChanged: () => shownDay !== null && shownDay !== today(),
     /** 글자를 넣는 동안에는 다시 그리지 않는다(한글 입력 중에 칸을 덮지 않게). 값은 여기 담아 두어 다른 일로 다시 그려도 남는다. 처리했으면 true. */

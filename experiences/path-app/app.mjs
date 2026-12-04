@@ -22,6 +22,8 @@ import { freshText } from './freshness.mjs';
 import { createAskController } from './ask-app.mjs';
 import { createSettleController } from './settle-app.mjs';
 import { createCareController } from './care-app.mjs';
+import { createArrivalController } from './settle-90d-ui.mjs';
+import { createLadderController } from './career-ladder-app.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, condHint, STUDY_FILTERS, GRADE_MAX, FUNDS_MAX_MAN } from './study-ui.mjs';
 
 void SCHEMA_VERSION; void STORAGE_KEY;
@@ -96,7 +98,7 @@ const DICT = {
   pageAnn: ['페이지', 'page'],
   datesStore: ['「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
   studyStore: ['「내 조건」(한국어 · 성적 · 준비한 돈)과 「다가오는 날」은 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My conditions” (Korean level, grades, funds) and “Coming up” dates are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
-  settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out.'],
+  settleStore: ['「내 날짜」(체류 기간 · TOPIK 유효기간 · 시간제 취업 시간 · 할 일)는 계정에 저장되지 않고 이 탭에만 있어요. 탭을 닫거나 로그아웃하면 사라져요. 「입국 첫 90일」의 입국일과 완료 표시도 같아요.', '“My dates” (period of stay, TOPIK validity, part-time hours, tasks) are not saved to your account; they stay in this tab only and disappear when you close the tab or sign out. The same goes for your arrival date and checks in “First 90 days”.'],
   toolsLead: ['공식 안내와 별개인 SYNK 페이지예요. 새 탭에서 열리고 PATH 저장 내용과 분리돼요.', 'Separate SYNK pages, not official sources. They open in a new tab, apart from PATH data.']
 };
 const t = (k) => (DICT[k] || [k, k])[state.lang === 'en' ? 1 : 0];
@@ -306,7 +308,7 @@ const session = createPathSession({
 state = session.document()?.state || createInitialState('ko');
 hadDoc = !!session.document()?.state;
 
-const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, drop: MOTION, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false };
+const S = { consentAsk: false, consentRefused: false, consentMinor: null, consentGuardian: false, consentBusy: false, consentError: '', consentReturn: null, studyChoice: false, page: state.onboarded ? 'today' : 'onboard', step: 1, draft: null, filter: state.primaryGoal || 'all', compare: [], oppId: null, taskId: null, help: state.primaryGoal || 'study', flash: null, copyMsg: null, error: null, drop: MOTION, practiceOpen: false, univId: null, univFilter: 'all', studyText: {}, studyErrors: {}, channelId: null, postId: null, dateNote: null, docFull: false, ladderFrom: 'today' };
 activeOwner = ownerKey(); wasOnboarded = !!state.onboarded;
 S.workHours = {}; resetPathDraft(null);
 
@@ -408,7 +410,7 @@ function shell(main) {
 ${nav ? `<nav class="tabs" aria-label="${t('navLabel')}">${tabs}</nav>` : ''}<div class="bar-right"><button type="button" class="ask-open" data-action="askOpen"${S.page === 'ask' || S.page === 'askBrief' ? ' aria-current="page"' : ''}>${t('ask')}</button>${lang}${acct}</div></header>
 ${main}${nav ? `<nav class="tabbar" aria-label="${t('navLabel')}">${bar}</nav>` : ''}</div>`;
 }
-function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (p === 'today' && (S.page === 'path' || S.page === 'settle' || S.page === 'care')); }
+function navActive(p) { return S.page === p || (p === 'explore' && S.page === 'detail') || (p === 'prepare' && S.page === 'editor') || (p === 'univ' && UNIV_PAGES.includes(S.page)) || (p === 'channels' && S.page === 'post') || (S.page === 'ladder' && p === S.ladderFrom) || (p === 'today' && ['path', 'settle', 'care', 'arrival'].includes(S.page)); }
 
 // quiet = 첫 실행에서는 「로그인하지 않은 상태」 안내를 빼고(첫 화면을 카드에 양보), 오류 · 저장 실패 · 막힘만 보인다
 function notices(quiet = false, noFlash = false) {
@@ -482,7 +484,7 @@ ${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}<div class="home
   const off = g.id === 'job' && jobsFeed.snapshot().status === 'disabled' ? `<p class="off"><i aria-hidden="true"></i>${t('jobsOff')}</p>` : '';
   return `<main class="home" id="main"><aside class="stage home-stage" aria-label="${t('myCard')}"><div class="rod" aria-hidden="true"></div>${hang(g.id, { kicker: t('myCard'), mode: 'next' })}<div class="home-cap"><span></span><button type="button" class="link" data-action="changeGoal">${t('changeCard')}</button></div></aside>
 <div class="home-main">${notices()}<p class="eyebrow">${t('today')}</p><h1 class="title page-title" tabindex="-1"><span>${h1a}</span> <span class="title-2">${h1b}</span></h1>
-${stamps(st, g.steps.map(pick))}${card}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + careCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
+${stamps(st, g.steps.map(pick))}${card}${g.id === 'student' || g.id === 'job' ? ladderCtl.cardHtml() : ''}${g.id === 'study' && STUDY_ON ? renderStudyEntry(studyView()) : ''}${g.id === 'student' ? settleCtl.cardHtml() + arrivalCtl.cardHtml() + careCtl.cardHtml() : ''}${pathHtml()}${askCtl.casesHtml()}${upcomingHtml()}${newsHtml()}
 <div class="home-grid">${sec(t('homeOpps'), t('demoSub'), `<ul class="rows">${opps.map(oppRow).join('')}</ul>`)}${sec(t('official'), t('offSub'), officialList(g.id) + off)}</div></div></main>`;
 }
 
@@ -502,7 +504,7 @@ function explore() {
   const filt = ['all', ...GOALS.map((g) => g.id)].map((id) => `<button type="button" class="chip" aria-pressed="${f === id}" data-action="filter" data-id="${id}">${id === 'all' ? t('all') : esc(pick(goalById(id).description))}</button>`).join('');
   const list = OPPORTUNITIES.filter((o) => f === 'all' || o.goal === f);
   const full = S.compare.length >= 3;
-  let h = head(t('exploreTitle'), t('explore'), '', t('exploreT2'));
+  let h = head(t('exploreTitle'), t('explore'), '', t('exploreT2')) + ladderCtl.cardHtml();
   h += `<div role="group" aria-label="${t('filter')}" class="chips filters">${filt}</div>`;
   if (['all', 'job', 'student'].includes(f)) h += jobsHtml(jobsFeed.snapshot());
   h += `<details class="practice"${S.practiceOpen ? ' open' : ''}><summary><span>${t('practice')}</span><small>${t('demoSub')}</small></summary><p class="meta">${t('demoNote')}</p>`;
@@ -531,7 +533,7 @@ ${sec(t('official'), t('offSub'), officialList(o.goal))}`;
 /* ── 내 준비 · 쓰기 ── */
 const statusHtml = (task) => `<span class="status" data-state="${task.confirmedAt ? 'done' : 'draft'}">${task.confirmedAt ? t('done') : t('draft')}</span>`;
 function prepare() {
-  let h = head(t('prepareTitle'), t('prepare'), '', t('prepareT2'));
+  let h = head(t('prepareTitle'), t('prepare'), '', t('prepareT2')) + ladderCtl.cardHtml();
   if (!state.tasks.length) return h + `<p class="empty">${t('noTasks')}</p><div class="actions"><button type="button" class="btn" data-action="nav" data-page="explore">${t('exploreTitle')} ${ICON.arrow}</button></div>`;
   for (const g of GOALS) {
     const ts = state.tasks.filter((x) => x.goal === g.id);
@@ -798,7 +800,7 @@ async function trRunCheck(tr) {
   const n = tr.rows.filter((r) => r.verdict === 'differs' || r.verdict === 'unsure').length;
   say(reply.compared ? accL(`견주기를 마쳤어요. 뜻이 달라 보이는 줄 ${n}곳.`, `Check finished. ${n} line(s) may differ in meaning.`) : accL('자동 대조를 하지 못했어요. 원문과 다시 옮긴 몽골어를 직접 견줘 보세요.', 'The automatic check did not run. Compare the original and the back-translation yourself.'));
 }
-const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page(), care: () => careCtl.page() };
+const PAGES = { today, path, channels, post, univ, univDetail, univCompare, cond, explore, detail, prepare, editor, help, profile, studyConsent, translate, doccheck, ask: () => askCtl.page(), askBrief: () => askCtl.briefPage(), settle: () => settleCtl.page() + arrivalCtl.cardHtml(), arrival: () => arrivalCtl.page(), ladder: () => ladderCtl.page(), care: () => careCtl.page() };
 const LOCKED_ACTIONS = ['pickGoal', 'step2', 'toggle', 'finish', 'skip', 'prepareThis', 'confirm', 'body', 'loc', 'setLang', 'changeGoal', 'prepareJob', 'saveJob', 'removeJob'];
 function render(focus = true) {
   if (composingEl && root.contains(composingEl) && document.activeElement === composingEl) { deferredRender = true; deferredFocus = deferredFocus || focus; return; }
@@ -807,7 +809,9 @@ function render(focus = true) {
   syncStudyAccount();
   askCtl.sync();
   settleCtl.sync();
-  if (S.page === 'settle' && !settleOn()) S.page = 'today';
+  arrivalCtl.sync();
+  ladderCtl.sync();
+  if ((S.page === 'settle' || S.page === 'arrival') && !settleOn()) S.page = 'today';
   careCtl.sync();
   if (S.page === 'care' && (!settleOn() || !careCtl.open())) S.page = 'today';
   if (!STUDY_ON && (S.page === 'univ' || UNIV_PAGES.includes(S.page))) S.page = 'today';
@@ -949,6 +953,20 @@ const settleCtl = createSettleController({
     a.href = url; a.download = filename; document.body.appendChild(a); a.click(); a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 30000);
   }
+});
+// 정착 동행 「입국 첫 90일」(settle-90d-ui.mjs): 「내 날짜」와 같은 사람에게 열고 같은 주인 규칙으로 이 탭에만 둔다.
+const arrivalCtl = createArrivalController({
+  root, session, storage: tabStorage(), render, go, say, lang: () => state.lang, confirm: (m) => confirm(m), now: () => Date.now(),
+  signedOut: () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus),
+  tasks: () => settleCtl.tasks(), addTask: (x) => settleCtl.addTask(x), updateTaskDay: (x) => settleCtl.updateTaskDay(x), enabled: () => settleOn(), workPost: CHANNEL_ON ? 'jobs-parttime-d2-d4' : null
+});
+// 「일자리 사다리 · 내 기록 한 장」(career-ladder-app.mjs): 로그인 없이 쓴다. 적은 것은 메모리에만 있다.
+const ladderCtl = createLadderController({
+  root, session, signedOut: () => studySettled && ['signed-out', 'unconfigured'].includes(session.status().accountStatus), render, say, lang: () => state.lang, from: () => S.ladderFrom, today: () => new Date(Date.now() + 9 * 3600000).toISOString().slice(0, 10),
+  copy: (text) => (navigator.clipboard?.writeText ? navigator.clipboard.writeText(text) : Promise.reject(new Error('clipboard'))),
+  // 어느 탭에서 열었는지 기억해 돌아가기와 활성 탭을 맞춘다.
+  go: (p) => { S.ladderFrom = ['explore', 'prepare'].includes(S.page) ? S.page : 'today'; go(p); },
+  print: () => globalThis.print()
 });
 // 정착 동행 3조각 「주간 안부」(care-app.mjs): 로그인한 학생 가운데 중앙 반에 들고 안부가 열린 사람에게만 입구가 있다.
 // 스위치가 꺼졌거나 공유가 꺼졌거나 수업이 거절하면 아무것도 그리지 않는다. 저장소는 쓰지 않는다. 설계: docs/디자인/PATH_정착동행_20261130/안부_설계.md
@@ -1266,6 +1284,7 @@ const ACT = {
 };
 for (const [k, f] of Object.entries(askCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('ask action name clash: ' + k); ACT[k] = f; }
 for (const [k, f] of Object.entries(settleCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('settle action name clash: ' + k); ACT[k] = f; }
+for (const [k, f] of [...Object.entries(arrivalCtl.actions), ...Object.entries(ladderCtl.actions)]) { if (Object.hasOwn(ACT, k)) throw new Error('arrival/ladder action name clash: ' + k); ACT[k] = f; }
 for (const [k, f] of Object.entries(careCtl.actions)) { if (Object.hasOwn(ACT, k)) throw new Error('care action name clash: ' + k); ACT[k] = f; }
 
 function sayStudyCount() {
@@ -1478,7 +1497,7 @@ Object.assign(ACT, {
   clearGuest: () => {
     if (!confirm(accL('이 탭에 저장된 게스트 자료를 지울까요? 계정에 저장된 자료에는 영향이 없습니다.', 'Clear the guest data saved in this tab? Data saved in your account is not affected.'))) return;
     const r = session.clearGuest();
-    if (accOk(r)) { study.clear(); settleCtl.clear(); S.workHours = {}; resetPathDraft(null); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
+    if (accOk(r)) { study.clear(); settleCtl.clearGuest(); arrivalCtl.clearGuest(); ladderCtl.clearGuest(); S.workHours = {}; resetPathDraft(null); S.studyText = {}; S.studyErrors = {}; S.flash = accL('이 탭의 게스트 자료를 지웠습니다.', 'Cleared guest data in this tab.'); say(S.flash); }
     render(false);
   },
 });
@@ -1521,6 +1540,7 @@ root.addEventListener('input', (e) => {
   if (e.target.dataset.action === 'jobQuery') { S.jobQueryText = e.target.value; return; }
   if (askCtl.input(e.target)) return;
   if (settleCtl.input(e.target)) return;
+  if (ladderCtl.input(e.target)) return;
   if (e.target.dataset.action === 'trText') {
     // 다시 그리지 않고 글자 수와 단추만 고친다(한글 · 키릴 입력 중에 칸을 덮지 않게).
     if (!S.tr || S.tr.phase === 'sending') return;
@@ -1575,6 +1595,7 @@ root.addEventListener('change', (e) => {
   }
   if (askCtl.change(e.target)) return;
   if (settleCtl.change(e.target)) return;
+  if (arrivalCtl.change(e.target) || ladderCtl.change(e.target)) return;
   if (careCtl.change(e.target)) return;
   if (a === 'loc') { if (session.status().canEdit) S.draft.location = e.target.value; }
   else if (a === 'jobBoard') { S.jobBoard = e.target.value || 'all'; S.jobPage = 0; render(false); root.querySelector('[data-action="jobBoard"]')?.focus(); }
@@ -1632,7 +1653,8 @@ void session.init().catch((err) => { const m = getAccountErrorMessage(err, state
     // 로그인을 그만두고 손님으로 돌아온 것이 확실할 때만 지운다(일시 연결 오류나 로그인 이동 중에는 남긴다).
     if (['signed-out', 'unconfigured'].includes(session.status().accountStatus)) trReturnClear();
     // 「내 날짜」도 이때 주인을 정한다(로그아웃이 확실하면 지우고, 같은 계정이면 가렸던 값을 다시 보인다).
-    const studyCleared = syncStudyOwner(), settleShown = settleOn() && (S.page === 'today' || S.page === 'settle');
-    if (settleCtl.sync() || studyCleared || settleShown) render(false);
+    const studyCleared = syncStudyOwner(), settleShown = settleOn() && ['today', 'settle', 'arrival'].includes(S.page);
+    const arrivalCleared = arrivalCtl.sync(), ladderCleared = ladderCtl.sync();
+    if (ladderCleared || settleCtl.sync() || arrivalCleared || studyCleared || settleShown) render(false);
   });
 void jobsFeed.load();
