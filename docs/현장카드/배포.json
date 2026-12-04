@@ -34,10 +34,10 @@
       "스택": "synk_im_pages",
       "상태": "활성",
       "중요도": "높음",
-      "확인일": "2026-12-01",
+      "확인일": "2026-12-05",
       "유통일": 60,
       "제목": "synk.im 공개는 공개.js 전용이며, 새 쪽·바뀐 쪽은 방문 측정 범위를 정해야 올라간다",
-      "행동": "synk-policy main에 직접 push하지 말고 node tools/공개.js로만 올린다. 새 .html이나 바뀐 소개 쪽은 tools/사이트방문/site-visit-scope.json 등록 또는 head에 synk-visit-scope=excluded를 명시한다.",
+      "행동": "synk-policy main에 직접 push하지 말고 node tools/공개.js로만 올린다. 새 .html이나 바뀐 소개 쪽은 tools/사이트방문/site-visit-scope.json 등록 또는 head에 synk-visit-scope=excluded를 명시한다. 등록표의 excluded나 retiredMeasured를 고치면 같은 줄을 site-visit-scope-20261202.json에도 넣는다(두 목록이 다르면 tests/사이트방문행동.test.js가 깨진다).",
       "원문": "docs/현장노트/배포_공개.md#12-01부터-새-쪽--바뀐-쪽을-올리면-방문-측정-범위--소개-페이지의-공개-주소에-측정-또는-제외를-정해-주세요로-멈춘다-2026-12-01-claude"
     },
     {
