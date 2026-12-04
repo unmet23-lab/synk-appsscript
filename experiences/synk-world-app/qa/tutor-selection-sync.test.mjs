@@ -128,21 +128,22 @@ test('guest choices stay local and status distinguishes loading, syncing and rec
 // life session (world-session.mjs), without loading a DOM or starting account
 // traffic. The session's stages stand in for the account life port: port=null
 // is an account whose life port failed, so it continues on the device record.
-async function reconnectContext({panel='',port={},flush=async()=>{},blocked=false}={}){
+// age: 기록을 세운 뒤 창으로 돌아오기까지 지난 시간(ms). 셸은 1분 안에 읽어 세운 기록을 다시 읽지 않는다(12-05) — 기본은 그 한도를 넘긴 복귀다.
+async function reconnectContext({panel='',port={},flush=async()=>{},blocked=false,age=61000}={}){
  const statements=sourceStatements(readFileSync(new URL('../app-shell.mjs',import.meta.url),'utf8'));
  const callback=statements.function('refreshTutorAccount');
  const listeners=new Map(),focusListener=statements.call('window.addEventListener',{0:'focus'});
- const counts={flushes:0,loads:0};let generation=1;
- const life=createLifeSession({identity:()=>({owner:OWNER,generation}),
+ const counts={flushes:0,loads:0};let generation=1,clock=1000000;
+ const life=createLifeSession({identity:()=>({owner:OWNER,generation}),now:()=>clock,
   openPort:async()=>{if(!port)throw failure('NETWORK_UNAVAILABLE');return {...port,dispose(){}};},
   createProgress:()=>({flush:async()=>{counts.flushes++;await flush();},stop(){}}),
   onLoading:()=>{counts.loads++;}});
- await life.ensure();assert.equal(life.mounted,true);
+ await life.ensure();assert.equal(life.mounted,true);clock+=age;
  const context={client:{snapshot:{accountId:OWNER},busy:false},home:{openPanel:()=>panel},life,tutorStatus:()=>({blocked}),
   document:{hidden:false},window:{addEventListener:(event,fn)=>listeners.set(event,fn)}};
  vm.createContext(context);vm.runInContext(callback,context);vm.runInContext(focusListener,context);
  return {context,life,counts,reinitializations:()=>counts.loads-1,changeAccount:()=>{generation++;assert.equal(life.sync(),true);},
-  run:()=>vm.runInContext('refreshTutorAccount()',context),focus:()=>listeners.get('focus')()};
+  run:()=>vm.runInContext('refreshTutorAccount()',context),focus:()=>listeners.get('focus')(),wait:ms=>{clock+=ms;}};
 }
 
 test('reconnection flushes a durable tutor choice even while a cafe panel stays open',async()=>{
@@ -171,6 +172,33 @@ test('visible desktop refocus fetches the latest tutor without requiring a visib
  const f=await reconnectContext();
  f.focus();await f.life.refreshing;
  assert.equal(f.context.document.hidden,false);assert.equal(f.counts.flushes,1);assert.equal(f.reinitializations(),1);
+});
+
+// 12-05: 창을 오갈 때마다 계정 기록을 통째로 다시 세워 홈의 시작 단추가 5초쯤 꺼졌다. 1분 안에 읽어 세운 기록은 보낼 줄만 보낸다.
+test('창으로 돌아와도 1분 안에 읽은 계정 기록은 다시 세우지 않고 보낼 줄만 보낸다. 1분이 지나면 다시 읽는다',async()=>{
+ const f=await reconnectContext({age:5000});
+ f.focus();await f.life.refreshing;
+ assert.equal(f.counts.flushes,1,'보낼 줄은 늘 보낸다');assert.equal(f.reinitializations(),0,'방금 읽은 기록은 그대로 둔다');
+ f.wait(54000);f.focus();await f.life.refreshing;
+ assert.equal(f.counts.flushes,2);assert.equal(f.reinitializations(),0,'59초째도 그대로다');
+ f.wait(2000);f.focus();await f.life.refreshing;
+ assert.equal(f.reinitializations(),1,'1분이 지나면 계정 진도를 다시 읽는다');
+ f.wait(5000);f.focus();await f.life.refreshing;
+ assert.equal(f.reinitializations(),1,'다시 읽은 때부터 다시 1분을 센다');
+});
+
+test('게임을 연 뒤(life.stale)에는 1분 안이어도 돌아올 때 계정 진도를 다시 읽는다',async()=>{
+ const f=await reconnectContext({age:5000});
+ f.life.stale();f.focus();await f.life.refreshing;
+ assert.equal(f.reinitializations(),1);
+ f.wait(5000);f.focus();await f.life.refreshing;
+ assert.equal(f.reinitializations(),1,'다시 세운 기록은 방금 읽은 것이다');
+});
+
+test('기기 기록으로 이어 가던 계정은 1분 안이어도 돌아올 때 계정 진도를 다시 잇는다',async()=>{
+ const f=await reconnectContext({port:null,age:5000});
+ f.focus();await f.life.refreshing;
+ assert.equal(f.reinitializations(),1);assert.equal(f.counts.flushes,0);
 });
 
 test('duplicate focus events share one refresh and preserve an open cafe while flushing queued selection',async()=>{

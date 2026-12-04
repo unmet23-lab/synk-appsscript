@@ -26,7 +26,7 @@ const disposeOf=value=>value?.dispose?.();
 //  mountView({owner,progress,keep})            배우기 화면. keep(name,value,dispose?)로 붙인 조각을 이 기록이 갖는다(이름마다 하나).
 //  onLoading({owner}) · onStatus(status) · onReady() · onAnswers() · onError(error) — 모두 지금 기록일 때만 부른다.
 export function createLifeSession({identity,openPort,createProgress,prepareHost=()=>null,readAnswers=()=>null,mountView=()=>{},
- onLoading=()=>{},onStatus=()=>{},onReady=()=>{},onAnswers=()=>{},onError=()=>{}}){
+ onLoading=()=>{},onStatus=()=>{},onReady=()=>{},onAnswers=()=>{},onError=()=>{},now=()=>Date.now()}){
  let current=null,epoch=0,ready=null,refreshing=null,closed=false;
  const same=(record,next)=>record.owner===next.owner&&record.generation===next.generation;
  const active=record=>!closed&&!record.retired&&record===current&&same(record,identity());
@@ -71,7 +71,7 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
   if(pending(answers))answers.then(value=>{if(value&&active(record)){record.answers={owner,...value};onAnswers();}},()=>{});
   mountView({owner,progress:record.progress,keep:(name,value,dispose)=>keep(record,name,value,dispose)});
   guard();
-  record.mounted=true;onReady();
+  record.mounted=true;record.readAt=now();onReady();
  }
  function start(next){
   const previous=current;epoch++;
@@ -79,7 +79,7 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
    if(previous.owner!==next.owner)release(value=>value?.forgetPending?.(),previous.parts.get('reminders')?.value);
    retire(previous);
   }
-  const record={owner:next.owner,generation:next.generation,epoch,port:null,host:null,progress:null,answers:null,parts:new Map(),mounted:false,recoveryShown:false,retired:false};
+  const record={owner:next.owner,generation:next.generation,epoch,port:null,host:null,progress:null,answers:null,parts:new Map(),mounted:false,readAt:0,recoveryShown:false,retired:false};
   record.guard=()=>{if(!active(record))throw accountChanged();};
   current=record;
   onLoading({owner:record.owner});
@@ -107,7 +107,10 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
  }
  // 다시 연결·창으로 돌아옴: 보낼 줄을 보내고 rebuild()가 참이면 계정 진도를 다시 읽는다. 한 번에 하나만 돌고(겹친 부름은 같은 약속),
  // 보내는 사이 기록이 바뀌었으면 다시 세우지 않는다. 계정 통로 없이 기기 기록으로 이어 가던 기록은 보낼 줄 없이 다시 잇는다.
- function refresh({rebuild=()=>true}={}){
+ // fresh(ms): 계정 통로가 선 기록을 그 시간 안에 세웠으면(계정 진도를 방금 읽었다) 보낼 줄만 보내고 다시 읽지 않는다 — 창을 오갈 때마다 기록을
+ // 통째로 다시 세워 홈의 시작 단추가 5초쯤 「기록 확인 중」으로 꺼졌다(12-05 라이브에서 잼: 5.2~5.5초, 함수 요청 11건). 게임처럼 이 통로 밖에서
+ // 계정 기록을 바꾸는 것을 연 뒤에는 stale()로 이 한도를 푼다. 기기 기록으로 이어 가던 기록(통로 없음)은 한도와 상관없이 다시 잇는다.
+ function refresh({rebuild=()=>true,fresh=0}={}){
   if(refreshing)return refreshing;
   const record=current;
   if(!record||!record.mounted||!active(record))return Promise.resolve();
@@ -115,16 +118,18 @@ export function createLifeSession({identity,openPort,createProgress,prepareHost=
    try{
     if(!record.port){if(rebuild())await reload();return;}
     await record.progress.flush();
-    if(active(record)&&rebuild())await reload();
+    if(active(record)&&!(fresh>0&&record.readAt>0&&now()-record.readAt<fresh)&&rebuild())await reload();
    }catch{/* 보낼 줄과 지금 화면은 그대로 둔다. */}
   })();
   refreshing=task;
   task.then(()=>{if(refreshing===task)refreshing=null;});
   return task;
  }
+ // 지금 기록의 「방금 읽음」을 거둔다 — 다음 refresh가 fresh 한도와 상관없이 계정 진도를 다시 읽는다.
+ function stale(){if(current)current.readAt=0;}
  // pagehide: 지금 기록을 버리고 닫는다. 그 뒤로는 sync·ensure·reload가 다시 세우지 않는다. 몇 번 불러도 한 번만 돈다.
  function close(){if(closed)return;closed=true;epoch++;const record=current;if(record)retire(record);current=null;}
- return Object.freeze({sync,ensure,reload,remount,refresh,close,
+ return Object.freeze({sync,ensure,reload,remount,refresh,stale,close,
   get epoch(){return epoch;},get ready(){return ready;},get refreshing(){return refreshing;},get closed(){return closed;},
   get owner(){return current?.owner??null;},get mounted(){return !!current?.mounted;},
   get port(){return current?.port??null;},get progress(){return current?.progress??null;},get answers(){return current?.answers??null;},

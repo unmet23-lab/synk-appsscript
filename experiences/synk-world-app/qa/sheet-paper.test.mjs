@@ -35,7 +35,7 @@ test('놀이 목록은 판 종류 없이 종이로 열려 계정 진도 다시 �
   assert.match(call[1], /paper:true/);
   assert.doesNotMatch(call[1], /type:/);
   // 열린 판 종류가 없을 때만 다시 읽는다 — 놀이 목록이 종류를 가지면 다른 기기 진도로 바뀐 잠김이 그대로 남는다.
-  assert.match(shell, /life\.refresh\(\{rebuild:\(\)=>!home\.openPanel\(\)\}\)/);
+  assert.match(shell, /life\.refresh\(\{rebuild:\(\)=>!home\.openPanel\(\),fresh:60000\}\)/);
   assert.match(home, /openPanel:\(\)=>panelKind/);
   // 종이 놀이 목록의 겉은 판 종류 꼬리표(play-panel)가 아니라 is-paper로 고른다.
   assert.doesNotMatch(read('brand-opening/home.css'), /\.play-panel\.is-paper/);

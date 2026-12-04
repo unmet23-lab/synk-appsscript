@@ -455,9 +455,11 @@ async function setHangulReading(answer,owner,{via='question'}={}){
 }
 // 다시 연결·창으로 돌아옴: 계정 진도의 보낼 줄을 보내고, 시트가 열려 있지 않을 때만 계정 진도를 다시 읽는다(life.refresh —
 // 한 번에 하나, 보내는 사이 계정이 바뀌면 옛 진도를 다시 세우지 않는다). 손님·저장 충돌로 막힌 기록은 건드리지 않는다.
+// 계정 진도를 1분 안에 읽어 세운 기록이면 보낼 줄만 보내고 다시 읽지 않는다(fresh) — 창을 오갈 때마다 시작 단추가 5초쯤 「기록 확인 중」으로 꺼지던 것
+// (12-05). 게임을 연 뒤에는 그 한도를 풀어(openGame의 life.stale) 돌아올 때 전처럼 다시 읽는다.
 function refreshTutorAccount(){
  if(!client.snapshot||tutorStatus().blocked)return;
- return life.refresh({rebuild:()=>!home.openPanel()});
+ return life.refresh({rebuild:()=>!home.openPanel(),fresh:60000});
 }
 // 생활 진도: 계정 통로가 있으면 그 저장소·저장으로, 없으면 이 기기 저장소로. 계정 진도를 못 읽어 기기 기록으로 이어 갈 때(fallback)는 저장 줄이 그렇게 알린다.
 function lifeProgressFor({owner,port,guard,fallback}){
@@ -1155,6 +1157,8 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
  dramaHost=id==='drama'?mountDramaHost({guest:seoulGuest}):null;
  show(game.title,`<iframe class="game-frame" title="${game.title}" src="${worldUrl(game.path)}" allow="autoplay; fullscreen${game.microphone?'; microphone':''}" allowfullscreen></iframe>`,'game');
  launchTicket=gameLaunch;
+ // 게임은 생활 진도 통로 밖에서 계정 기록을 바꿀 수 있다 — 닫고 돌아올 때 계정 진도를 다시 읽게 「방금 읽음」을 거둔다(refreshTutorAccount의 fresh).
+ life.stale?.();
  companion=home.mountGameTutor?.(id,{frame:document.querySelector('.game-frame')});
  if(session)activeGameSession=session;
  home.attachPanelResource({dispose:()=>{gameMiss?.();closeDoor(gameDoor);companion?.dispose();dramaHost?.dispose();if(session){if(activeGameSession===session)activeGameSession=null;session.closeGame();}if(trialHost){if(window.SYNKPlayHost===trialHost)delete window.SYNKPlayHost;trialHost.stop();}queueMicrotask(()=>refreshLife());}});
