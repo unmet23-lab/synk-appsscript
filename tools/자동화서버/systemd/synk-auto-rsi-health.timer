@@ -1,0 +1,12 @@
+# 시스템 건강 재기와 문서 정리: KST 매일 03:40
+[Unit]
+Description=SYNK auto rsi-health timer
+
+[Timer]
+OnCalendar=*-*-* 03:40:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-rsi-health.service
+
+[Install]
+WantedBy=timers.target

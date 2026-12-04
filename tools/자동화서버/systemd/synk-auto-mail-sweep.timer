@@ -1,0 +1,12 @@
+# 메일 훑기(읽기 전용): KST 매일 18:30
+[Unit]
+Description=SYNK auto mail-sweep timer
+
+[Timer]
+OnCalendar=*-*-* 18:30:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-mail-sweep.service
+
+[Install]
+WantedBy=timers.target

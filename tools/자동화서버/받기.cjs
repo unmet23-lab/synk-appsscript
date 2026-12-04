@@ -1,0 +1,501 @@
+#!/usr/bin/env node
+'use strict';
+/* 자동화 서버 받기(PC). synk-auto-1의 /srv/synk-auto/exports/를 읽기만 해서 이 PC의 제자리에 둔다.
+ * 「SYNK 자동화 서버 받기」 예약(받기예약.ps1)이 PC가 켜져 있는 동안 30분마다 부른다. 서버에는 아무것도 쓰지 않는다.
+ *
+ *   node tools/자동화서버/받기.cjs                    받기
+ *   node tools/자동화서버/받기.cjs --미리보기          무엇을 어디에 둘지만 보인다
+ *   node tools/자동화서버/받기.cjs --패치목록          검토를 기다리는 패치와 막힌 패치
+ *   node tools/자동화서버/받기.cjs --패치보기 <patchId>  패치 하나의 내용과 검사 결과
+ *
+ * 자리:
+ *   design/<날짜>/*        → ~/Documents/SYNK-보관함/디자인수집/<날짜>/ (shot__x.jpg → shots/x.jpg. 다르면 서버가 더 새로울 때만 바꾼다)
+ *   mail-sweep/<날짜>.md   → %LOCALAPPDATA%\synk\mail-sweep\ (git 밖)
+ *   rsi/<날짜>.json        → %LOCALAPPDATA%\synk\rsi\snapshots\ (없을 때만)
+ *   rsi/workspace-decisions.json → 자기개선동기.js의 잠금 안에서 PC 판단과 합친다
+ *   patches/<patchId>/     → 글만 바꾸는 auto-doc 패치는 임시 작업본에 적용해 바로올리기로 올린다. 패치 속 코드는 한 줄도 실행하지 않는다.
+ *                            코드가 든 staged-review 패치는 .tmp/자동화서버/대기패치/에 두기만 한다(적용 · 실행 안 함).
+ *                            네트워크처럼 잠깐의 실패는 다음 회차에 다시 하고(연속 세 번까지), 못 올린 패치는 .tmp/자동화서버/충돌/에 두고 텔레그램 무음 한 통을 한 번만 보낸다.
+ * 끝 코드: 0 성공 · 2 서버에 못 붙음 · 1 그 밖. 시험: node --test tests/자동화서버.test.js
+ */
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
+const { acquireLock } = require('../lib/backup-primitives.cjs');
+const { 공용작업본 } = require('../lib/공용작업본.js');
+
+const 저장소 = path.resolve(__dirname, '..', '..');
+const 기본 = Object.freeze({ 상한바이트: 24 * 1024 * 1024, 파일상한: 8 * 1024 * 1024, 파일수상한: 2000, 시한ms: 240000 });
+const 패치모듈 = () => import(pathToFileURL(path.join(__dirname, 'lib', '패치.mjs')).href);
+const 노드모듈 = () => import(pathToFileURL(path.join(__dirname, '노드.mjs')).href);
+
+class 받기오류 extends Error { constructor(code, 연결 = false) { super(code); this.연결 = 연결; } }
+const need = (ok, code, 연결 = false) => { if (!ok) throw new 받기오류(code, 연결); };
+const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('hex');
+
+const ID = '[a-z][a-z0-9-]{1,40}-\\d{14}-[0-9a-f]{8}';
+const 패치칸 = new RegExp(`^patches/(${ID})/(manifest\\.json|patch\\.diff)$`);
+const 디자인칸 = /^design\/(\d{4}-\d{2}-\d{2})\/(모음\.json|실측\.json|판\.json|shot__([A-Za-z0-9가-힣_-][A-Za-z0-9가-힣_.-]{0,119}\.jpg))$/;
+const 메일칸 = /^mail-sweep\/(\d{4}-\d{2}-\d{2}\.md)$/;
+const RSI칸 = /^rsi\/(\d{4}-\d{2}-\d{2}\.json|workspace-decisions\.json)$/;
+const 받을칸인가 = (rel) => typeof rel === 'string' && [패치칸, 디자인칸, 메일칸, RSI칸].some((r) => r.test(rel));
+
+/**
+ * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수). 코드도 뿌리 경로도 보내지 않는다(GC2 · GE1).
+ */
+function 원격요청(짐) {
+  if (짐?.mode === 'list') return JSON.stringify({ mode: 'list' });
+  need(짐?.mode === 'read' && Array.isArray(짐.rels), 'BAD_REQUEST');
+  return JSON.stringify({ mode: 'read', rels: 짐.rels, fileLimit: 짐.fileLimit, cap: 짐.cap, maxFiles: 짐.maxFiles });
+}
+
+function 설정(옵션 = {}) {
+  const 작업본 = 옵션.작업본 || 공용작업본(저장소);
+  const 집 = 옵션.집 || os.homedir();
+  const 로컬 = 옵션.로컬 || process.env.LOCALAPPDATA || path.join(집, 'AppData', 'Local');
+  const 방 = path.join(작업본, '.tmp', '자동화서버');
+  return {
+    미리보기: 옵션.미리보기 === true, 작업본, 방,
+    잠금: 옵션.잠금 || path.join(방, '받기.lock'),
+    자리: {
+      디자인: path.join(집, 'Documents', 'SYNK-보관함', '디자인수집'), 메일: path.join(로컬, 'synk', 'mail-sweep'), RSI: path.join(로컬, 'synk', 'rsi'),
+      재시도: path.join(방, '재시도'), 적용: path.join(방, '적용'), 충돌: path.join(방, '충돌'), 대기: path.join(방, '대기패치'), 사본: path.join(방, '사본'), 판단지문: path.join(방, 'rsi-판단.json'),
+    },
+    읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
+    올리기: 옵션.올리기 || 바로올리기,
+    알림: 옵션.알림 || 텔레그램,
+    판단합치기: 옵션.판단합치기 || ((방, 판단) => require('../크레딧작업/자기개선동기.js').판단쓰기(방, 판단)),
+    노드: 옵션.노드 || null,
+    실행: 옵션.실행 || spawnSync,
+    패치검사: 옵션.패치검사 || null,
+    직전: 옵션.직전 || null, // 시험: 디자인 파일을 바꾸기 바로 전에 부른다
+  };
+}
+
+async function 원격(c, 짐) {
+  if (c.읽기) return c.읽기(짐);
+  const n = c.노드 || await 노드모듈();
+  if (!c.주소) {
+    try { c.주소 = await n.currentAddress(); } catch (e) { throw new 받기오류(String(e?.message || 'ADDRESS').split(/\s/)[0], true); }
+  }
+  // 관리(sudo) 열쇠는 쓰지 않는다. exports/를 읽기만 하는 사용자로 붙는다(GC2).
+  for (const f of [n.PULL_KEY, n.KNOWN]) need(fs.existsSync(f), 'SSH_FILE_MISSING', true);
+  // 명령은 주지 않는다. 서버가 이 열쇠에 묶어 둔 강제 명령이 JSON 요청을 읽는다.
+  const p = c.실행('ssh', n.pullSshArgs(c.주소), { input: 원격요청(짐), encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024 });
+  need(!p.error, 'SSH_START_FAILED', true);
+  need(p.status === 0, p.status === 255 ? 'SSH_FAILED' : 'REMOTE_EXIT', true);
+  let v;
+  try { v = JSON.parse(p.stdout); } catch { throw new 받기오류('REMOTE_OUTPUT_INVALID', true); }
+  need(v && typeof v === 'object' && v.error === undefined, /^[A-Z][A-Z0-9_]{1,60}$/.test(String(v?.error)) ? v.error : 'REMOTE_FAILED');
+  return v;
+}
+
+// ---------- 쓰기 ----------
+
+function 원자쓰기(file, buf) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = path.join(path.dirname(file), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try { fs.writeFileSync(tmp, buf, { flag: 'wx' }); fs.renameSync(tmp, file); } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/**
+ * 디자인 파일 바꾸기: 임시 파일을 다 쓴 뒤 바꾸기 직전에 로컬을 다시 본다 → 바꿨나(GC7).
+ * 그새 PC 수집기가 내용을 바꿨거나 서버본보다 새로워졌으면 덮지 않는다.
+ */
+function 새것만쓰기(file, buf, 본것, 때, 직전) {
+  const tmp = path.join(path.dirname(file), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, buf, { flag: 'wx' });
+    if (직전) 직전(file);
+    const 지금 = 있으면(file);
+    if (!지금 || !지금.equals(본것) || (mtime(file) ?? Infinity) >= 때) return false;
+    fs.renameSync(tmp, file);
+    return true;
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+/**
+ * 보존 쓰기: 그 자리에 파일이 없을 때만 둔다 → 두었나. 다 쓴 임시 파일을 linkSync로 걸므로 계획과 저장 사이에 PC가 만든 파일을
+ * 덮지 않는다(EEXIST면 기존 것을 둔다). 하드 링크를 못 거는 파일 시스템이면 O_EXCL(wx)로 만든다.
+ */
+function 보존쓰기(file, buf) {
+  fs.mkdirSync(path.dirname(file), { recursive: true });
+  const tmp = path.join(path.dirname(file), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+  try {
+    fs.writeFileSync(tmp, buf, { flag: 'wx' });
+    try { fs.linkSync(tmp, file); return true; } catch (e) {
+      if (e.code === 'EEXIST') return false;
+      if (!['EPERM', 'ENOTSUP', 'EOPNOTSUPP', 'ENOSYS', 'EXDEV', 'EMLINK', 'EACCES'].includes(e.code)) throw e;
+    }
+    try { fs.writeFileSync(file, buf, { flag: 'wx' }); return true; } catch (e) { if (e.code === 'EEXIST') return false; throw e; }
+  } finally { fs.rmSync(tmp, { force: true }); }
+}
+
+const 있으면 = (f) => { try { return fs.readFileSync(f); } catch (e) { if (e && e.code === 'ENOENT') return null; throw e; } };
+const mtime = (f) => { try { return fs.statSync(f).mtimeMs; } catch { return null; } };
+const JSON글 = (v) => Buffer.from(JSON.stringify(v, null, 1) + '\n');
+const JSON파일 = (f) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch { return null; } };
+
+/** 이미 처리한 패치인가(올림 · 막힘 · 검토 대기). */
+const 처리됨 = (c, id) => fs.existsSync(path.join(c.자리.적용, `${id}.json`)) || fs.existsSync(path.join(c.자리.충돌, id, 'manifest.json')) || fs.existsSync(path.join(c.자리.대기, id, 'manifest.json'));
+
+/** 서버 rel → PC 자리(패치 · 판단 합치기는 null). */
+function PC자리(rel, c) {
+  let m;
+  if ((m = 디자인칸.exec(rel))) return m[3] ? path.join(c.자리.디자인, m[1], 'shots', m[3]) : path.join(c.자리.디자인, m[1], m[2]);
+  if ((m = 메일칸.exec(rel))) return path.join(c.자리.메일, m[1]);
+  if ((m = RSI칸.exec(rel)) && m[1] !== 'workspace-decisions.json') return path.join(c.자리.RSI, 'snapshots', m[1]);
+  return null;
+}
+
+/** 받을 순서(패치 → 메일 → 건강 → 디자인, 새 날짜부터)와 상한. 패치 두 파일은 함께만 고른다. */
+function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 = 기본.상한바이트, 파일수상한 = 기본.파일수상한 } = {}) {
+  const 순위 = (r) => ['patches/', 'mail-sweep/', 'rsi/', 'design/'].findIndex((x) => r.startsWith(x));
+  const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
+    .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (a.rel.startsWith('patches/') ? (a.rel < b.rel ? -1 : 1) : (a.rel < b.rel ? 1 : -1)));
+  const 짝수 = new Map();
+  for (const e of list) { const m = 패치칸.exec(e.rel); if (m) 짝수.set(m[1], (짝수.get(m[1]) || 0) + 1); }
+  const 받을 = [], 누락 = [];
+  let 이미 = 0, 쓴 = 0;
+  const 뺀짝 = new Set();
+  for (const e of list) {
+    const m = 패치칸.exec(e.rel);
+    if (m && 처리됨(c, m[1])) { 이미 += 1; continue; }
+    if (m && 짝수.get(m[1]) !== 2) continue; // 아직 다 내보내지 않은 패치
+    if (m && 뺀짝.has(m[1])) continue;
+    const 자리 = m ? null : PC자리(e.rel, c);
+    if (자리) {
+      let st = null; try { st = fs.statSync(자리); } catch { /* 없음 */ }
+      if (st && (RSI칸.test(e.rel) || (st.size === e.size && st.mtimeMs >= (Number(e.mtime) || 0)))) { 이미 += 1; continue; }
+    }
+    const 큼 = e.size > 파일상한 ? 'TOO_LARGE' : 쓴 + e.size > 예산 ? 'BUDGET' : 받을.length >= 파일수상한 ? 'COUNT' : null;
+    if (큼) {
+      누락.push(`${e.rel}(${큼})`);
+      if (m) { 뺀짝.add(m[1]); for (let i = 받을.length - 1; i >= 0; i -= 1) if (패치칸.exec(받을[i].rel)?.[1] === m[1]) { 쓴 -= 받을[i].size; 받을.splice(i, 1); } }
+      continue;
+    }
+    쓴 += e.size;
+    받을.push(e);
+  }
+  return { 받을, 이미, 누락 };
+}
+
+// ---------- 패치 ----------
+
+// 훅과 외부 프로그램을 끄고 줄끝을 바꾸지 않는다. 패치 내용이 실행될 길을 남기지 않는다.
+function git(dir, args, { input, timeout = 300000 } = {}) {
+  const r = spawnSync('git', ['-c', 'core.hooksPath=/dev/null', '-c', 'core.fsmonitor=false', '-c', 'core.autocrlf=false', '-c', 'core.quotepath=false', '-c', 'core.symlinks=false', '-C', dir, ...args],
+    { input, encoding: 'utf8', timeout, windowsHide: true, maxBuffer: 32 * 1024 * 1024, env: { ...process.env, GIT_TERMINAL_PROMPT: '0' } });
+  return { code: r.status ?? 1, out: r.stdout || '', err: r.stderr || String(r.error?.message || '') };
+}
+
+/** 올리기: 임시 작업본에 있는 origin/master의 바로올리기를 부른다(패치는 글 파일만 바꾸므로 이 코드는 master 그대로다). */
+const 바로올리기인자 = (사본, 파일들, 메시지) => [path.join(사본, 'tools', '바로올리기.js'), ...파일들, '-m', 메시지, '--실행'];
+function 바로올리기(사본, 파일들, 메시지) {
+  const r = spawnSync(process.execPath, 바로올리기인자(사본, 파일들, 메시지), { cwd: 사본, encoding: 'utf8', timeout: 40 * 60000, windowsHide: true, maxBuffer: 32 * 1024 * 1024 });
+  return { ok: r.status === 0, error: r.status === 0 ? null : `${r.error?.code ? `${r.error.code} ` : ''}${String(r.stderr || r.stdout || '').trim().slice(-600)}`.trim() };
+}
+
+function 텔레그램(글) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-auto-recv-'));
+  try {
+    const f = path.join(dir, '글.txt');
+    fs.writeFileSync(f, 글);
+    const r = spawnSync(process.execPath, [path.join(저장소, 'tools', 'lib', '텔레그램보내기.js'), '--파일', f, '--무음'], { encoding: 'utf8', timeout: 90000, windowsHide: true });
+    let j = null; try { j = JSON.parse(String(r.stdout).trim().split(/\r?\n/).pop()); } catch { /* 아래 */ }
+    return { ok: r.status === 0 && j?.ok === true };
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+}
+
+// 글 시험이 읽는 파일은 다 있어야 하므로 큰 그림 폴더만 뺀다(바로올리기 「가볍게」와 같은 폴더).
+const 사본무늬 = ['/*', '!/docs/캐릭터/', '!/docs/홍보물/', '!/docs/라디오/', ...['png', 'jpg', 'webp', 'wav', 'mp3', 'mp4'].map((e) => `!/docs/마케팅/**/*.${e}`)];
+
+// 다시 해도 같은 까닭으로 막히는 실패. 그 밖(네트워크 · 시한 · 앞선 push · 잠금)은 다음 회차에 다시 한다(CC2).
+const 잠깐실패 = /ETIMEDOUT|ECONN|ENOTFOUND|timed? ?out|시간 ?(?:을|만)? ?넘|non-fast-forward|fetch first|Could not resolve|unable to access|잠금|\.lock|진행 중/i;
+const 늘실패 = /시험[^\n]{0,20}(?:실패|깨)|✗|비밀값|개인정보|공개 ?검사|미공개|금지|짝 파일|커밋[^\n]{0,20}(?:실패|거절)|hook declined|protected branch|계획 표/i;
+const 재시도상한 = 3;
+
+/** 올리기가 실패했을 때 다시 할지 정한다. 횟수는 문서패치가 센다. */
+function 올리기실패(error) {
+  const 글 = String(error || '').slice(0, 300);
+  return 늘실패.test(글) && !잠깐실패.test(글) ? { 결과: '막힘', 까닭: `PUSH_FAILED ${글}` } : { 결과: '미룸', 까닭: 'PUSH_RETRY', 글 };
+}
+
+/** 문서 패치 하나. 어떤 까닭으로든 연속 세 번 미뤄지면 막힘으로 바꿔 따로 두고 알리게 한다(CE1 · GE12). */
+function 문서패치(c, m, buf, 파일들) {
+  let r;
+  // 디스크가 가득 찬 것처럼 예외로 끝난 것도 미룸으로 센다.
+  try { r = 문서패치적용(c, m, buf, 파일들); } catch (e) { r = { 결과: '미룸', 까닭: `APPLY_ERROR ${e?.code || 'UNKNOWN'}` }; }
+  const 표 = path.join(c.자리.재시도, `${m.patchId}.json`);
+  if (r.결과 !== '미룸') { fs.rmSync(표, { force: true }); return r; }
+  const 횟수 = (Number(JSON파일(표)?.횟수) || 0) + 1;
+  const 글 = r.글 ? ` ${r.글}` : '';
+  if (횟수 >= 재시도상한) { fs.rmSync(표, { force: true }); return { 결과: '막힘', 까닭: `${r.까닭 === 'PUSH_RETRY' ? 'PUSH_FAILED' : r.까닭}${글} (연속 ${횟수}번)` }; }
+  원자쓰기(표, JSON글({ 횟수, 까닭: `${r.까닭}${글}`, at: new Date().toISOString() }));
+  return { 결과: '미룸', 까닭: `${r.까닭} ${횟수}/${재시도상한}${글}` };
+}
+
+/** auto-doc 패치를 깨끗한 임시 작업본에 적용하고 올린다 → { 결과: '올림' | '이미' | '미룸' | '막힘', 까닭 }. */
+function 문서패치적용(c, m, buf, 파일들) {
+  // 공용 FETCH_HEAD는 옆 세션의 fetch가 바꿀 수 있다. 이 패치만의 ref로 받고 끝나면 지운다(GC6).
+  const ref = `refs/synk-auto-pull/${m.patchId}`;
+  const ref지우기 = () => git(c.작업본, ['update-ref', '-d', ref]);
+  const f = git(c.작업본, ['fetch', '-q', '--no-write-fetch-head', 'origin', `+refs/heads/master:${ref}`], { timeout: 180000 });
+  if (f.code !== 0) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_FAILED' }; }
+  const 머리 = git(c.작업본, ['rev-parse', '--verify', '-q', ref]).out.trim();
+  if (!/^[0-9a-f]{40}$/.test(머리)) { ref지우기(); return { 결과: '미룸', 까닭: 'FETCH_REF' }; }
+  const 사본 = path.join(c.자리.사본, m.patchId);
+  const 치우기 = () => {
+    if (git(c.작업본, ['worktree', 'remove', '--force', 사본]).code !== 0) { fs.rmSync(사본, { recursive: true, force: true, maxRetries: 5, retryDelay: 200 }); git(c.작업본, ['worktree', 'prune']); }
+  };
+  if (fs.existsSync(사본)) 치우기(); // 앞 회차가 중간에 끊긴 사본
+  fs.mkdirSync(c.자리.사본, { recursive: true });
+  try {
+    if (git(c.작업본, ['worktree', 'add', '-q', '--no-checkout', '--detach', 사본, 머리]).code !== 0) return { 결과: '미룸', 까닭: 'WORKTREE_FAILED' };
+    if (git(사본, ['sparse-checkout', 'set', '--no-cone', '--stdin'], { input: 사본무늬.join('\n') + '\n' }).code !== 0) return { 결과: '미룸', 까닭: 'SPARSE_FAILED' };
+    if (git(사본, ['checkout', '-q', '-f', '--detach', 머리], { timeout: 900000 }).code !== 0) return { 결과: '미룸', 까닭: 'CHECKOUT_FAILED' };
+    const 점검 = git(사본, ['apply', '--check', '--whitespace=nowarn', '-'], { input: buf });
+    if (점검.code !== 0) {
+      if (git(사본, ['apply', '--check', '-R', '--whitespace=nowarn', '-'], { input: buf }).code === 0) return { 결과: '이미', 까닭: null };
+      return { 결과: '막힘', 까닭: `APPLY_CONFLICT ${점검.err.trim().split('\n')[0].slice(0, 200)}` };
+    }
+    if (git(사본, ['apply', '--whitespace=nowarn', '-'], { input: buf }).code !== 0) return { 결과: '막힘', 까닭: 'APPLY_FAILED' };
+    // 적용한 뒤 실제로 바뀐 파일이 검사한 목록과 한 글자도 다르지 않은지 본다.
+    const 바뀐 = git(사본, ['status', '--porcelain=v1', '-z', '-uall', '--no-renames']).out.split('\0').filter(Boolean).map((x) => x.slice(3)).sort();
+    if (JSON.stringify(바뀐) !== JSON.stringify([...파일들].sort())) return { 결과: '막힘', 까닭: 'APPLIED_FILES_MISMATCH' };
+    for (const p of 파일들) { const st = fs.lstatSync(path.join(사본, ...p.split('/'))); if (!st.isFile() || st.isSymbolicLink()) return { 결과: '막힘', 까닭: 'APPLIED_NOT_FILE' }; }
+    const u = c.올리기(사본, 파일들, m.commitMessage);
+    if (!u.ok) return 올리기실패(u.error);
+    return { 결과: '올림', 까닭: null };
+  } finally { 치우기(); ref지우기(); }
+}
+
+function 패치두기(방, id, manifestBuf, buf, 더할 = {}) {
+  원자쓰기(path.join(방, id, 'patch.diff'), buf);
+  for (const [n, v] of Object.entries(더할)) 원자쓰기(path.join(방, id, n), JSON글(v));
+  원자쓰기(path.join(방, id, 'manifest.json'), manifestBuf); // 마지막에 둔다. 이 파일이 있으면 처리한 것이다.
+}
+
+/** 막힌 패치마다 텔레그램을 한 번만 보낸다. 못 보냈으면 다음 회차가 다시 보낸다. */
+function 막힘알리기(c) {
+  let ids = [];
+  try { ids = fs.readdirSync(c.자리.충돌); } catch { return 0; }
+  let n = 0;
+  for (const id of ids.filter((x) => new RegExp(`^${ID}$`).test(x))) {
+    const 표 = path.join(c.자리.충돌, id, '알림.json');
+    if (fs.existsSync(표) || !fs.existsSync(path.join(c.자리.충돌, id, 'manifest.json'))) continue;
+    const 까닭 = JSON파일(path.join(c.자리.충돌, id, '까닭.json'))?.까닭 || '까닭 모름';
+    let r = null;
+    try { r = c.알림(`[자동화 서버] 서버가 만든 문서 변경을 올리지 못해 따로 두었어요.\n${id}\n까닭: ${까닭.slice(0, 200)}\n보기: node tools/자동화서버/받기.cjs --패치보기 ${id}`); } catch { r = null; }
+    if (r?.ok) { 원자쓰기(표, JSON글({ at: new Date().toISOString() })); n += 1; }
+  }
+  return n;
+}
+
+async function 패치하나(c, id, manifestBuf, buf, 요약) {
+  const { 패치검사 } = c.패치검사 ? c : await 패치모듈();
+  let m = null;
+  try { m = JSON.parse(manifestBuf.toString('utf8')); } catch { /* 아래 */ }
+  let 검 = 패치검사(m, buf);
+  if (검.ok && m.patchId !== id) 검 = { ok: false, code: 'PATCH_ID', error: 'PATCH_ID: 폴더 이름과 다르다' };
+  if (c.미리보기) { 요약.패치.push({ id, 할일: !검.ok ? `막음(${검.code})` : 검.mode === 'auto-doc' ? '올림' : 검.mode === 'staged-review' ? '검토 대기' : '막음(UNKNOWN_MODE)' }); return; }
+  if (!검.ok) {
+    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: ${검.error}` } });
+    요약.패치.push({ id, 할일: `막음(${검.code})` });
+    return;
+  }
+  if (검.mode === 'staged-review') {
+    패치두기(c.자리.대기, id, manifestBuf, buf);
+    요약.패치.push({ id, 할일: '검토 대기' });
+    return;
+  }
+  // 자동으로 올리는 것은 auto-doc뿐이다. 모르는 값은 올리지 않고 따로 둔다(CC4).
+  if (검.mode !== 'auto-doc') {
+    패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: `검사에서 막힘: UNKNOWN_MODE ${String(검.mode)}` } });
+    요약.패치.push({ id, 할일: '막음(UNKNOWN_MODE)' });
+    return;
+  }
+  const r = 문서패치(c, m, buf, 검.files);
+  요약.패치.push({ id, 할일: r.까닭 ? `${r.결과}(${r.까닭})` : r.결과 });
+  if (r.결과 === '미룸') { 요약.미룸.push(id); return; }
+  if (r.결과 === '막힘') { 패치두기(c.자리.충돌, id, manifestBuf, buf, { '까닭.json': { 까닭: r.까닭 } }); return; }
+  원자쓰기(path.join(c.자리.적용, `${id}.json`), JSON글({ id, 결과: r.결과, 파일: 검.files, at: new Date().toISOString() }));
+}
+
+// ---------- 자료 ----------
+
+const 판단때 = (d) => { for (const k of ['decidedAt', '시각', 'at', 'updatedAt', '판단시각', '날짜']) { const t = Date.parse(d?.[k] ?? ''); if (Number.isFinite(t)) return t; } return null; };
+const 판단열쇠 = (d) => { for (const k of ['id', '항목', '대상']) if (typeof d?.[k] === 'string' && d[k]) return d[k]; return null; };
+
+/**
+ * 서버 판단과 이 PC의 판단을 항목마다 견줘 합칠 목록을 만든다(순수, GE6).
+ * 워크스페이스에서 온 줄만 고른다. 솔리오 줄은 판단쓰기가 잠금 안에서 시각을 견줘 지킨다.
+ * PC 줄이 더 새로우면 PC 것을 둔다. PC에만 있는 줄도 두되, 더 새로운 서버 판에서 이미 빠진 옛 줄(웹에서 지운 판단)은 되살리지 않는다.
+ */
+function 판단고르기(서버판, PC판) {
+  const 서버 = 서버판.판단.filter((d) => d && typeof d === 'object');
+  const 로컬 = (Array.isArray(PC판?.판단) ? PC판.판단 : []).filter((d) => d && typeof d === 'object' && (!d.출처 || d.출처 === '워크스페이스'));
+  const 서버때 = Date.parse(서버판.받은때 ?? ''), PC때 = Date.parse(PC판?.받은때 ?? '');
+  const out = [...서버];
+  for (const d of 로컬) {
+    const k = 판단열쇠(d);
+    if (k === null) continue;
+    const i = out.findIndex((x) => 판단열쇠(x) === k), t = 판단때(d);
+    if (i < 0) { if (!(서버때 >= PC때 && t !== null && t <= 서버때)) out.push(d); } else {
+      const s = 판단때(out[i]);
+      if (t !== null && (s === null || t > s)) out[i] = d;
+    }
+  }
+  return out;
+}
+
+/** PC 수집기와 함께 쓰는 디자인 폴더 잠금 안에서 fn을 돌린다. 1초 안에 못 잡으면 던져 다음 회차로 미룬다(GE7). */
+function 디자인잠금에서(c, fn) {
+  const file = path.join(c.자리.디자인, '.design.lock');
+  let 풀기 = null;
+  for (let i = 0; i < 20 && !(풀기 = acquireLock(file)); i += 1) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 50);
+  if (!풀기) throw Object.assign(new Error('DESIGN_BUSY'), { code: 'DESIGN_BUSY' });
+  try { return fn(); } finally { 풀기(); }
+}
+
+function 자료하나(c, rel, buf, 때, 요약) {
+  if (rel === 'rsi/workspace-decisions.json') {
+    let v = null; try { v = JSON.parse(buf.toString('utf8')); } catch { /* 아래 */ }
+    if (!v || !Array.isArray(v.판단)) { 요약.꼴틀림.push(`${rel}(SHAPE)`); return; }
+    const 지문 = sha256(buf);
+    if (JSON파일(c.자리.판단지문)?.지문 === 지문) { 요약.그대로 += 1; return; }
+    if (!c.미리보기) { c.판단합치기(c.자리.RSI, 판단고르기(v, JSON파일(path.join(c.자리.RSI, 'workspace-decisions.json')))); 원자쓰기(c.자리.판단지문, JSON글({ 지문 })); }
+    요약.바꿈.push({ rel, 할일: '합침' });
+    return;
+  }
+  const 자리 = PC자리(rel, c);
+  const 지금 = 있으면(자리);
+  if (지금 && (지금.equals(buf) || RSI칸.test(rel) || 때 <= (mtime(자리) || 0))) { 요약.그대로 += 1; return; }
+  if (!c.미리보기) {
+    if (!지금 && !메일칸.test(rel)) { if (!보존쓰기(자리, buf)) { 요약.그대로 += 1; return; } } else if (디자인칸.test(rel)) { if (!디자인잠금에서(c, () => 새것만쓰기(자리, buf, 지금, 때, c.직전))) { 요약.그대로 += 1; return; } } else 원자쓰기(자리, buf);
+    const t = new Date(때); try { fs.utimesSync(자리, t, t); } catch { /* 시각만 */ }
+  }
+  요약.바꿈.push({ rel, 자리, 할일: 지금 ? '바꿈' : '둠' });
+}
+
+/** 받기 한 번 → { 코드, 요약, 알림 }. 옵션은 시험이 바꿔 끼운다. */
+async function 받기(옵션 = {}) {
+  const c = 설정(옵션);
+  const 요약 = { 미리보기: c.미리보기, 바꿈: [], 그대로: 0, 패치: [], 꼴틀림: [], 미룸: [], 누락: [], 실패: [], 경보: 0 };
+  const 알림 = [];
+  let 풀기 = null;
+  if (!c.미리보기) {
+    fs.mkdirSync(path.dirname(c.잠금), { recursive: true });
+    풀기 = acquireLock(c.잠금);
+    if (!풀기) return { 코드: 1, 요약, 알림: ['다른 받기가 돌고 있어 이번에는 받지 않았습니다.'] };
+  }
+  try {
+    let 코드 = 0;
+    try { 코드 = await 본체(c, 요약, 알림); } catch (e) {
+      if (!(e instanceof 받기오류)) throw e;
+      알림.push(e.연결 ? `자동화 서버에 붙지 못했습니다(${e.message}).` : `자동화 서버 내보내기를 읽지 못했습니다(${e.message}).`);
+      코드 = e.연결 ? 2 : 1;
+    }
+    if (!c.미리보기) 요약.경보 = 막힘알리기(c);
+    return { 코드, 요약, 알림 };
+  } finally { if (풀기) 풀기(); }
+}
+
+async function 본체(c, 요약, 알림) {
+  const 목록 = await 원격(c, { mode: 'list' });
+  if (!목록.present) { 요약.없음 = true; return 0; }
+  const 고름 = 받을목록(목록.entries || [], c);
+  요약.이미받음 = 고름.이미;
+  요약.누락 = [...고름.누락];
+  const 본 = new Map();
+  if (고름.받을.length) {
+    const 답 = await 원격(c, { mode: 'read', rels: 고름.받을.map((e) => e.rel), fileLimit: 기본.파일상한, cap: 기본.상한바이트, maxFiles: 기본.파일수상한 });
+    for (const f of Array.isArray(답.files) ? 답.files : []) {
+      if (!f || !받을칸인가(f.rel)) continue;
+      if (f.error) { (['TOO_LARGE', 'GONE'].includes(f.error) ? 요약.누락 : 요약.꼴틀림).push(`${f.rel}(${f.error})`); 본.set(f.rel, null); continue; }
+      const buf = Buffer.from(String(f.body || ''), 'base64');
+      if (buf.length !== f.size || sha256(buf) !== f.sha256) { 요약.꼴틀림.push(`${f.rel}(CHANGED)`); 본.set(f.rel, null); continue; }
+      본.set(f.rel, { buf, 때: Number(f.mtime) || 0 });
+    }
+    for (const e of 고름.받을) if (!본.has(e.rel)) 요약.누락.push(`${e.rel}(NOT_RETURNED)`);
+  }
+  for (const e of 고름.받을) {
+    const v = 본.get(e.rel);
+    if (!v) continue;
+    const m = 패치칸.exec(e.rel);
+    try {
+      if (!m) { 자료하나(c, e.rel, v.buf, v.때, 요약); continue; }
+      if (m[2] !== 'manifest.json') continue;
+      const diff = 본.get(`patches/${m[1]}/patch.diff`);
+      if (diff) await 패치하나(c, m[1], v.buf, diff.buf, 요약);
+    } catch (err) { 요약.실패.push(`${e.rel}(${err?.code || String(err?.message || 'ERROR').split(/\s/)[0]})`); }
+  }
+  for (const [이름, 줄] of [['꼴이 틀려 두지 않은 파일', 요약.꼴틀림], ['다음 회차로 미룬 패치', 요약.미룸], ['읽거나 쓰지 못한 것', 요약.실패], ['이번에 받지 못한 파일', 요약.누락]]) if (줄.length) 알림.push(`${이름} ${줄.length}개: ${줄.join(', ')}`);
+  return 요약.누락.length || 요약.실패.length || 요약.미룸.length || 요약.꼴틀림.length ? 1 : 0;
+}
+
+/** 화면에 낼 글: 터미널을 바꾸는 제어 글자와 글 방향을 바꾸는 글자를 지운다. 한 줄 글은 줄바꿈도 지운다(CE2). */
+const 씻기 = (v, 여러줄 = false) => {
+  const s = String(v ?? '').replace(/[\u0000-\u0008\u000b-\u001f\u007f-\u009f\u061c\u200e\u200f\u2028\u2029\u202a-\u202e\u2066-\u2069]/g, '');
+  return 여러줄 ? s : s.replace(/[\t\n]/g, ' ').slice(0, 400);
+};
+
+/** 검토 대기 · 막힌 패치 목록. */
+function 패치목록(옵션 = {}) {
+  const c = 설정(옵션);
+  const out = [];
+  for (const [상태, 방] of [['검토 대기', c.자리.대기], ['막힘', c.자리.충돌]]) {
+    let ids = []; try { ids = fs.readdirSync(방).sort(); } catch { /* 없음 */ }
+    for (const id of ids) {
+      if (!fs.existsSync(path.join(방, id, 'manifest.json'))) continue;
+      const m = JSON파일(path.join(방, id, 'manifest.json')), 까닭 = JSON파일(path.join(방, id, '까닭.json'))?.까닭;
+      const 줄 = { 상태, id: 씻기(id), 까닭: 까닭 ? 씻기(까닭) : null };
+      // 깨진 manifest로 막힌 패치도 빠뜨리지 않는다.
+      out.push(m === null ? { ...줄, 작업: '(깨진 manifest)', 파일수: 0, 만든때: null } : { ...줄, 작업: 씻기(m.jobId), 파일수: Array.isArray(m.files) ? m.files.length : 0, 만든때: m.createdAt == null ? null : 씻기(m.createdAt) });
+    }
+  }
+  return out;
+}
+
+/** 패치 하나를 다시 검사해 글로 보인다. 적용하거나 실행하지 않는다. */
+async function 패치보기(id, 옵션 = {}) {
+  if (!new RegExp(`^${ID}$`).test(String(id))) return null;
+  const c = 설정(옵션);
+  const 방 = [c.자리.대기, c.자리.충돌].map((d) => path.join(d, id)).find((d) => fs.existsSync(path.join(d, 'manifest.json')));
+  if (!방) return null;
+  const m = JSON파일(path.join(방, 'manifest.json'));
+  const buf = 있으면(path.join(방, 'patch.diff')) || Buffer.alloc(0);
+  let 검 = (await 패치모듈()).패치검사(m, buf);
+  if (검.ok && m.patchId !== id) 검 = { ok: false, code: 'PATCH_ID', error: 'PATCH_ID: 폴더 이름과 다르다' };
+  const 까닭 = JSON파일(path.join(방, '까닭.json'))?.까닭;
+  const 파일들 = Array.isArray(m?.files) ? m.files : ['(files 형식 오류)'];
+  return [`${id}`, `작업 ${씻기(m?.jobId)} · 바탕 ${씻기(m?.baseSha).slice(0, 12)} · ${씻기(m?.createdAt)}`, `검사: ${검.ok ? '통과' : `막힘 ${씻기(검.error)}`}`, ...(까닭 ? [`까닭: ${씻기(까닭)}`] : []), ...파일들.map((f) => `  ${씻기(f)}`), '', 씻기(buf.toString('utf8'), true),
+    '', `반영하려면 새 작업 사본에서 내용을 확인한 뒤: git apply --check "${path.join(방, 'patch.diff')}"`].join('\n');
+}
+
+async function main(argv = process.argv.slice(2)) {
+  if (argv[0] === '--패치목록' && argv.length === 1) {
+    const l = 패치목록();
+    console.log(l.length ? l.map((x) => `[${x.상태}] ${x.id} · 파일 ${x.파일수}개${x.까닭 ? ` · ${x.까닭}` : ''}`).join('\n') : '기다리는 패치가 없습니다.');
+    return 0;
+  }
+  if (argv[0] === '--패치보기' && argv.length === 2) {
+    const t = await 패치보기(argv[1]);
+    if (t === null) { console.error('그 패치가 없습니다(--패치목록으로 확인).'); return 1; }
+    console.log(t);
+    return 0;
+  }
+  if (argv.some((a) => a !== '--미리보기')) { console.error('쓰임: node tools/자동화서버/받기.cjs [--미리보기 | --패치목록 | --패치보기 <patchId>]'); return 1; }
+  const r = await 받기({ 미리보기: argv.includes('--미리보기') });
+  console.log(JSON.stringify(r.요약, null, 2));
+  for (const line of r.알림) console.error(line);
+  return r.코드;
+}
+
+module.exports = { 받기, 패치목록, 패치보기, 원격요청, 바로올리기인자, 판단고르기, 받을칸인가, 받을목록, PC자리, 설정, 기본 };
+if (require.main === module) {
+  main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
+}

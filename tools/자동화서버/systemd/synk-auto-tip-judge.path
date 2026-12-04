@@ -1,0 +1,10 @@
+# 새 팁 판단과 참고 카드: 새 팁이 오면 바로 돈다(tip-sync가 이 파일에 시각을 쓴다).
+[Unit]
+Description=SYNK auto tip-judge path
+
+[Path]
+PathChanged=/srv/synk-auto/state/tip-judge.trigger
+Unit=synk-auto-tip-judge.service
+
+[Install]
+WantedBy=paths.target

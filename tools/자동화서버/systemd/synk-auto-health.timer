@@ -1,0 +1,12 @@
+# 건강 점검(문제 있을 때만 알림): KST 매일 09:10
+[Unit]
+Description=SYNK auto health timer
+
+[Timer]
+OnCalendar=*-*-* 09:10:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-health.service
+
+[Install]
+WantedBy=timers.target

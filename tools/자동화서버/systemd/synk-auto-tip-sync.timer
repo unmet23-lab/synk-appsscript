@@ -1,0 +1,12 @@
+# 팁 장부 동기와 새 링크 받기: KST 30분마다(:05 · :35)
+[Unit]
+Description=SYNK auto tip-sync timer
+
+[Timer]
+OnCalendar=*:05,35:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-tip-sync.service
+
+[Install]
+WantedBy=timers.target

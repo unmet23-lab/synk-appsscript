@@ -106,3 +106,5 @@ tools/collect-watch/*.timer text eol=lf
 tools/수집서버/** text eol=lf
 # 예비 노드에 그대로 까는 서버 운영 자동화(스크립트 · systemd 단위 · 주 노드 내보내기) — 설치 도구가 바이트를 그대로 옮기므로 LF다(2026-12-04).
 tools/서버자동화/** text eol=lf
+# 자동화 전용 서버(synk-auto-1)에 그대로 까는 코드와 systemd 단위. 위와 같은 까닭으로 LF다(2026-12-04).
+tools/자동화서버/** text eol=lf

@@ -1,0 +1,12 @@
+# 새 팁 판단과 참고 카드: KST 1시간마다(:20) · 새 팁이 오면 바로
+[Unit]
+Description=SYNK auto tip-judge timer
+
+[Timer]
+OnCalendar=*:20:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-tip-judge.service
+
+[Install]
+WantedBy=timers.target

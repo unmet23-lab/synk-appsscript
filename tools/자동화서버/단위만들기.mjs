@@ -1,0 +1,174 @@
+#!/usr/bin/env node
+// 목록.json에서 systemd 단위(synk-auto.slice · 서비스 11 · 타이머 11 · 경로 1 = 24파일)를 만든다. PC에서만 쓴다.
+//   node tools/자동화서버/단위만들기.mjs [--쓰기]  systemd/를 다시 쓰고, 목록에 없는 synk-auto 단위는 지운다
+//   node tools/자동화서버/단위만들기.mjs --검사    지금 파일과 다르거나 남는 파일이 있으면 끝 코드 1
+import fs from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = path.dirname(fileURLToPath(import.meta.url));
+const OUT = path.join(HERE, 'systemd');
+const NODE = '/opt/synk-auto/bin/node';
+const RUN = '/opt/synk-auto/app/tools/자동화서버/bin/실행.mjs';
+const R = '/srv/synk-auto';
+export const AGENT = 'synk-auto-agent', MAIL = 'synk-auto-mail', BASE = 'synk-auto';
+
+// 단위마다 쓰기를 여는 자리. state/는 모두 연다(메일 상태만 메일 사용자 것이다). 공용 리포는 synk-auto만 쓴다.
+export const 쓰기자리 = {
+  'tip-sync': ['repo', 'data/tip-cache', 'data/tip-sync-state'],
+  'tip-judge': ['work', 'data/tip-cache', 'data/tip-sync-state', 'exports/patches'],
+  'design-ref': ['repo', 'data/design', 'exports/design'],
+  'rsi-health': ['work', 'data/rsi', 'exports/rsi', 'exports/patches'],
+  'seoul-day': ['work', 'exports/patches'],
+  'origin-plan': ['work', 'exports/patches'],
+  'origin-chief': ['work', 'exports/patches'],
+  'origin-build': ['work', 'exports/patches'],
+  'path-refresh': ['work', 'data/path-refresh', 'exports/patches'],
+  'mail-sweep': ['exports/mail-sweep'],
+  health: [],
+};
+
+const 비밀환경 = 'OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN SYNK_ALLOW_PAID_API';
+
+export function 서비스글(u) {
+  const rw = [`${R}/state`, ...쓰기자리[u.id].map((x) => `${R}/${x}`)];
+  return [
+    `# ${u.title}. KST ${u.kst}. 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).`,
+    '[Unit]',
+    `Description=SYNK auto ${u.id}`,
+    'Wants=network-online.target',
+    'After=network-online.target',
+    'ConditionPathExists=!/etc/synk-auto/off',
+    'ConditionPathExists=!/etc/synk-auto/off.install',
+    `ConditionFileIsExecutable=${NODE}`,
+    '',
+    '[Service]',
+    'Type=oneshot',
+    `User=${u.user}`,
+    `Group=${u.user}`,
+    'SupplementaryGroups=synk-auto-shared',
+    `WorkingDirectory=${R}`,
+    'Environment=TZ=Asia/Seoul',
+    'Environment=LANG=C.UTF-8',
+    `Environment=SYNK_AUTO_ROOT=${R}`,
+    'Environment=SYNK_AUTO_ETC=/etc/synk-auto',
+    'Environment=PATH=/opt/synk-auto/bin:/opt/synk-auto/venv/bin:/usr/local/bin:/usr/bin:/bin',
+    ...(u.id === 'design-ref' ? ['Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/synk-auto/playwright', 'Environment=NODE_PATH=/opt/synk-auto/cli/node_modules'] : []),
+    `UnsetEnvironment=${비밀환경}`,
+    ...u.credentials.map((c) => `LoadCredential=${c}:/etc/synk-auto/secrets/${c}`),
+    // 세 사용자가 state와 팁 캐시를 그룹으로 나눠 쓴다. 다른 사용자(other)는 아무것도 못 읽는다.
+    'UMask=0007',
+    `ExecStart=${NODE} ${RUN} ${u.id}`,
+    `ExecStopPost=-${NODE} ${RUN} ${u.id} --정리`,
+    `TimeoutStartSec=${u.timeoutMin}min`,
+    'TimeoutStopSec=60s',
+    `MemoryMax=${u.memoryMax}`,
+    'KillMode=control-group',
+    'Restart=no',
+    'Slice=synk-auto.slice',
+    'Nice=10',
+    'NoNewPrivileges=yes',
+    'PrivateTmp=yes',
+    'PrivateDevices=yes',
+    'ProtectSystem=strict',
+    'ProtectHome=yes',
+    'ProtectProc=invisible',
+    // 에이전트 단위는 Claude와 시험을 bwrap 안에서 돌린다. /proc 일부를 덮는 두 설정이 있으면 커널이 bwrap의 새 /proc을 막으므로 뺀다.
+    // 이 사용자는 권한(capability)이 없어 커널 값을 어차피 바꾸지 못한다.
+    ...(u.user === AGENT ? [] : ['ProtectKernelTunables=yes', 'ProtectKernelLogs=yes']),
+    'ProtectKernelModules=yes',
+    'ProtectControlGroups=yes',
+    'ProtectClock=yes',
+    'ProtectHostname=yes',
+    'RestrictSUIDSGID=yes',
+    'RestrictRealtime=yes',
+    'LockPersonality=yes',
+    'CapabilityBoundingSet=',
+    `ReadWritePaths=${rw.join(' ')}`,
+    `ReadWritePaths=-/var/lib/${u.user}`,
+    'InaccessiblePaths=-/etc/synk-auto/secrets',
+    // GA2: Claude가 도는 사용자는 메일 요약과 메일 상태를 운영체제 수준에서 볼 수 없다.
+    ...(u.user === AGENT ? [`InaccessiblePaths=${R}/exports/mail-sweep ${R}/state/mail`] : []),
+    '',
+  ].join('\n');
+}
+
+export function 타이머글(u) {
+  return [
+    `# ${u.title}: KST ${u.kst}`,
+    '[Unit]',
+    `Description=SYNK auto ${u.id} timer`,
+    '',
+    '[Timer]',
+    ...u.calendar.map((x) => `OnCalendar=${x}`),
+    'AccuracySec=1min',
+    `Persistent=${u.persistent === false ? 'false' : 'true'}`,
+    `Unit=${u.unit}.service`,
+    '',
+    '[Install]',
+    'WantedBy=timers.target',
+    '',
+  ].join('\n');
+}
+
+export function 경로글(u) {
+  return [
+    `# ${u.title}: 새 팁이 오면 바로 돈다(tip-sync가 이 파일에 시각을 쓴다).`,
+    '[Unit]',
+    `Description=SYNK auto ${u.id} path`,
+    '',
+    '[Path]',
+    `PathChanged=${u.pathChanged}`,
+    `Unit=${u.unit}.service`,
+    '',
+    '[Install]',
+    'WantedBy=paths.target',
+    '',
+  ].join('\n');
+}
+
+export const 슬라이스글 = [
+  '# SYNK 자동화 서버(tools/자동화서버) 전체 상한.',
+  '[Unit]',
+  'Description=SYNK automation node',
+  '',
+  '[Slice]',
+  'MemoryMax=3.2G',
+  'CPUQuota=160%',
+  'TasksMax=1024',
+  '',
+].join('\n');
+
+export function 단위들(목록 = JSON.parse(fs.readFileSync(path.join(HERE, '목록.json'), 'utf8'))) {
+  const files = { 'synk-auto.slice': 슬라이스글 };
+  for (const u of 목록.units) {
+    files[`${u.unit}.service`] = 서비스글(u);
+    files[`${u.unit}.timer`] = 타이머글(u);
+    if (u.pathChanged) files[`${u.unit}.path`] = 경로글(u);
+  }
+  return files;
+}
+
+/** systemd/ 안에서 목록에 없는 synk-auto 단위(잉여). 폴더가 없을 때만 빈 목록이다. */
+export function 잉여단위(files, dir = OUT) {
+  let names = [];
+  try { names = fs.readdirSync(dir); } catch (e) { if (e && e.code === 'ENOENT') return []; throw e; }
+  return names.filter((n) => /^synk-auto[-.].*\.(service|timer|slice|path)$|^synk-auto\.slice$/.test(n) && !Object.hasOwn(files, n)).sort();
+}
+
+if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  const files = 단위들();
+  if (process.argv.includes('--검사')) {
+    const bad = Object.entries(files).filter(([n, t]) => { try { return fs.readFileSync(path.join(OUT, n), 'utf8') !== t; } catch { return true; } }).map(([n]) => n);
+    const extra = 잉여단위(files);
+    if (bad.length) console.error(`목록.json과 다른 단위: ${bad.join(', ')}`);
+    if (extra.length) console.error(`목록.json에 없는 단위가 남아 있다(--쓰기로 지운다): ${extra.join(', ')}`);
+    if (bad.length || extra.length) process.exitCode = 1; else console.log(`단위 ${Object.keys(files).length}개 같음`);
+  } else {
+    fs.mkdirSync(OUT, { recursive: true });
+    for (const [n, t] of Object.entries(files)) fs.writeFileSync(path.join(OUT, n), t);
+    const extra = 잉여단위(files);
+    for (const n of extra) fs.rmSync(path.join(OUT, n), { force: true });
+    console.log(`단위 ${Object.keys(files).length}개 씀: ${OUT}${extra.length ? ` · 잉여 ${extra.length}개 지움(${extra.join(', ')})` : ''}`);
+  }
+}

@@ -1,0 +1,8 @@
+# SYNK 자동화 서버(tools/자동화서버) 전체 상한.
+[Unit]
+Description=SYNK automation node
+
+[Slice]
+MemoryMax=3.2G
+CPUQuota=160%
+TasksMax=1024

@@ -1,0 +1,148 @@
+# 자동화 서버 synk-auto-1
+
+PC가 꺼져 있어도 24시간 도는 자동화 서버다. 설계와 까닭은 [자동화서버 24시간 설계](../../docs/자동화서버_24시간_설계.md)에 있다.
+구글 클라우드 `synk-id-unmet23` 프로젝트의 서울(`asia-northeast3-a`) `e2-medium`(4GB 메모리 + 4GB 스왑, 디스크 50GB)이고, 한 달에 약 38달러가 든다.
+
+## 비상 정지
+
+```
+node tools/자동화서버/설치.mjs --끄기      # 모든 일을 바로 멈춘다. 다시 켤 때: --켜기
+node tools/자동화서버/노드.mjs --끄기      # 서버 자체를 끈다
+```
+
+PC 쪽 받기까지 멈추려면 `powershell -File tools/자동화서버/받기예약.ps1 -Remove`.
+
+## 무엇이 도나
+
+시각은 모두 한국 시각이다. 단위 이름 앞에는 `synk-auto-`가 붙는다.
+
+| 단위 | 언제 | 사용자 | 하는 일 | 결과가 가는 곳 |
+| --- | --- | --- | --- | --- |
+| `tip-sync` | 30분마다 | synk-auto | 팁 장부 동기, 새 링크 받기(로컬 받아쓰기) | 워크스페이스. 새 팁이 오면 `tip-judge`를 바로 깨운다 |
+| `tip-judge` | 1시간마다 + 새 팁이 오면 바로 | synk-auto-agent | 새 팁 판단, 참고 카드 쓰기 | 카드는 PC가 자동으로 올림, 팁 시트, 텔레그램 |
+| `design-ref` | 매일 06:30에 깨어 3일마다 실행 | synk-auto | 디자인 사이트 모으기와 첫 화면 찍기 | 워크스페이스, PC 보관함 |
+| `rsi-health` | 매일 03:40 | synk-auto-agent | 시스템 건강 재기. 수 · 일요일은 문서 정리 | 워크스페이스, 문서 정리는 검토 대기 |
+| `seoul-day` | 매일 10:30 | synk-auto-agent | 서울 하루 자료가 9일 안에 만료되면 다시 확인 | 검토 대기 |
+| `origin-plan` | 매일 05:20 | synk-auto-agent | 오리진 기획 | PC가 자동으로 올림 |
+| `origin-chief` | 매일 21:10 | synk-auto-agent | 오리진 총괄(작업 장부) | PC가 자동으로 올림 |
+| `origin-build` | 02:40 · 10:40 · 18:40 | synk-auto-agent | 판의 장 하나 구현과 시험 | 검토 대기 |
+| `path-refresh` | 04:30 · 16:30 | synk-auto-agent | PATH 공식 자료 대조 | 검토 대기 |
+| `mail-sweep` | 매일 18:30 | synk-auto-mail | 메일 요약(읽기 전용) | PC `%LOCALAPPDATA%\synk\mail-sweep\` |
+| `health` | 매일 09:10 | synk-auto | 위 열 가지와 디스크 · 스왑 · Claude 키 점검 | 문제 있을 때만 텔레그램 한 통 |
+
+할 일이 없거나, 오늘 이미 했거나, 같은 일의 패치가 아직 PC로 오지 않았으면 Claude를 부르지 않는다. 그래서 비용이 들지 않는다.
+Claude는 결제 수단이 없는 조직의 무료 크레딧 키로만 돈다. 카드가 붙은 조직의 키(「한도키」)는 서버로 보내지 않고, 섞여 있으면 거절한다.
+
+## 설치하고 켜기
+
+1. **서버를 켜기(`--켜기`) 전에 PC의 옛 예약을 먼저 끈다.** 같은 장부를 두 곳이 쓰면 서로 덮어쓴다. 끌 것: `SYNK tip ledger sync`, `SYNK 팁 적용안`, `SYNK 서울 하루 자료 재확인`, `SYNK 자기 개선`. 실행 중인 것이 없는지도 본다.
+2. 코드를 커밋하고 push한 뒤 올린다. 커밋하지 않은 파일이 있으면 멈춘다.
+   ```
+   node tools/자동화서버/노드.mjs                     # 서버 상태(없으면 --세우기)
+   node tools/자동화서버/설치.mjs --실행
+   node tools/자동화서버/설치.mjs --자격올리기
+   ```
+3. 켜고 하나씩 돌려 본다. 꺼져 있으면 돌지 않으므로 켜기가 먼저다.
+   ```
+   node tools/자동화서버/설치.mjs --켜기
+   node tools/자동화서버/설치.mjs --지금실행 health
+   node tools/자동화서버/설치.mjs --지금실행 tip-sync
+   node tools/자동화서버/설치.mjs --확인
+   ```
+4. PC 받기를 건다.
+   ```
+   node tools/자동화서버/받기.cjs --미리보기
+   powershell -File tools/자동화서버/받기예약.ps1 -Apply
+   ```
+
+5. 서버에서 처음 성공한 것(Claude 앱 예약 네 개는 24시간 그림자 검증까지)을 `--확인`으로 본 뒤, 나머지 PC 작업을 하나씩 끈다. 성공을 보기 전에 끄면 그사이 아무 데서도 돌지 않는다.
+   - `design-ref`가 성공하면 `tools/수집/목록.json`에서 `디자인참고`를 끈다. 켜 두면 두 곳에서 워크스페이스에 올린다.
+   - Claude 앱 예약 네 개(`origin-daily-plan`, `origin-daily-chief`, `origin-daily-build`, `path-official-data-refresh`)는 짝이 되는 서버 단위(`origin-plan`, `origin-chief`, `origin-build`, `path-refresh`)를 24시간 그림자 검증한 뒤 Claude 데스크톱 화면에서 끈다. 그림자 검증은 앱 예약을 켜 둔 채 24시간을 보내며, 정기 예약 시각에 서버가 실제로 돈 것을 `--확인`으로 보는 일이다. `--지금실행`이 한 번 성공한 것만으로는 끄지 않는다.
+   - `synk-daily-mail-sweep`은 `메일연결.mjs --연결`, `설치.mjs --자격올리기`, 서버 `mail-sweep`의 첫 성공까지 마친 뒤 끈다.
+
+서버에서 실패하면 `--끄기`를 한 뒤 PC 예약을 다시 켠다. 처음 켜면 밀린 시각의 단위가 곧바로 돌 수 있다. `path-refresh`만은 놓친 시각을 보충하지 않는다(오전 회차가 낮에 돌아 오후 회차 자리를 차지하지 않게).
+
+## 자격
+
+`--자격올리기`는 아래만 뽑아 SSH 표준 입력으로 보낸다. 디스크에 임시 파일을 만들지 않고, 화면에는 이름과 크기만 보인다. 두 올리기가 엇갈려도 먼저 읽은 옛 묶음이 나중에 닿으면 서버가 `STALE_CREDS`로 거절한다. 서버에서는 `/etc/synk-auto/secrets/`(root만 읽음)에 두고, systemd가 단위마다 필요한 것만 넘긴다.
+
+| 파일 | PC에서 읽는 곳 |
+| --- | --- |
+| `workspace.json` | 자격 보관소 `SYNK/SNS/workspace-automation`(이메일 · 비밀번호) |
+| `telegram.env` | `%LOCALAPPDATA%\synk\telegram.env`에서 두 줄만 |
+| `tip-ledger.json` | `%LOCALAPPDATA%\synk\tip-ledger.json`(주소 · 토큰) |
+| `tip-ledger-status.json` | 자격 보관소 `SYNK/SNS/tip-ledger-status` |
+| `rsi-upload-token.json` | 자격 보관소 `SYNK/RSI/workspace-upload-token` |
+| `claude-keys.json` | `~/SYNK_보안/클로드_키목록.json`의 「키」만 |
+| `mail-accounts.json` | 자격 보관소 `SYNK/AUTO/mail-accounts`(연결했을 때만) |
+
+같은 길로 이 PC의 최근 60일 디자인 자료(`~/Documents/SYNK-보관함/디자인수집/<날짜>/`의 JSON, 그림 뺌)도 보낸다. 서버에 없는 파일만 두므로, 서버가 처음 올릴 때 워크스페이스의 옛 카드가 사라지지 않는다. 그래서 켜기 전에 먼저 해야 한다.
+
+## 메일 연결(유호님이 한 번)
+
+```
+node tools/자동화서버/메일연결.mjs --연결      # 계정마다 한 번. 브라우저에서 구글 계정을 고르고 허용한다
+node tools/자동화서버/메일연결.mjs --목록
+node tools/자동화서버/설치.mjs --자격올리기
+```
+
+- 메일을 읽기만 한다. 보내거나 지우는 권한은 받지 않는다.
+- 토큰은 Windows 자격 보관소에만 둔다. 한 칸에 2,560바이트까지만 들어가서 계정마다 칸을 나눴다(`SYNK/AUTO/mail-accounts`와 `SYNK/AUTO/mail-accounts/<번호>`).
+- `founder@synk.im`은 보낸 곳 종류(손님 · 기관 · 플랫폼)와 건수만 센다. 제목과 본문은 서버가 받지도 않는다.
+- 연결한 계정이 없으면 `NO_ACCOUNTS`로 조용히 끝난다. 읽지 못한 계정은 다음 회차가 이어서 읽는다(최대 7일). 한 번에 150통까지 오래된 것부터 요약하고, 남은 편지는 다음 회차가 잇는다(최대 14일).
+- 인증번호, 비밀번호, 주소 속 토큰, 전화번호는 Claude에 보내기 전에 가린다.
+
+## 패치 보기
+
+서버는 깃허브 열쇠가 없다. 바꾼 것은 패치로 내보내고 PC가 받는다.
+
+- **자동으로 올리는 것(auto-doc)**: `tip-judge`의 새 카드, `origin-plan`의 판 · 수집함, `origin-chief`의 작업 장부뿐이다. PC는 패치를 다시 검사해 임시 작업본에 적용하고 `바로올리기.js`로 올린다. 글 파일만 바뀌므로 패치 속 코드는 실행되지 않는다.
+- **사람이 볼 때까지 두는 것(staged-review)**: 코드가 든 나머지. PC는 `.tmp/자동화서버/대기패치/`에 두기만 한다.
+- **못 올린 것**: `.tmp/자동화서버/충돌/`에 두고 텔레그램을 한 번만 보낸다. 인터넷이 끊긴 것처럼 잠깐의 문제면 두지 않고 다음 회차가 다시 한다. 어떤 까닭이든 연속 세 번 미뤄지면 그때 따로 두고 알린다.
+
+```
+node tools/자동화서버/받기.cjs --패치목록
+node tools/자동화서버/받기.cjs --패치보기 <patchId>
+```
+
+같은 일의 패치가 아직 반영되지 않았으면 서버는 그 일을 다시 하지 않는다. `origin/master`에 들어갔거나 7일이 지나면 다시 할 수 있다.
+
+## 사용자 셋을 나눈 까닭
+
+Claude가 읽는 웹 글에 나쁜 지시가 들어 있어도 피해가 번지지 않게 사용자(리눅스 계정)를 나눴다.
+
+| 사용자 | 할 수 있는 것 | 할 수 없는 것 |
+| --- | --- | --- |
+| `synk-auto` | 공용 리포 갱신, 팁 동기, 디자인 수집 | 메일 |
+| `synk-auto-agent` | 자기 작업 사본에서 Claude 실행, 패치 내보내기 | 공용 리포 고치기, 메일(`InaccessiblePaths`로도 막음) |
+| `synk-auto-mail` | 메일 읽기와 요약 | 공용 리포 고치기, 패치 |
+
+셋 다 sudo와 docker를 쓸 수 없다. PC 받기는 `synk-auto-pull` 계정과 따로 만든 열쇠(`~/.ssh/synk_auto_pull`)로 `exports/`를 읽기만 한다. 이 열쇠로 붙으면 root 소유의 `bin/내보내기읽기.py`만 돌고, 그 프로그램은 JSON 요청만 받는다. 설치에 쓰는 관리 열쇠(`synk_auto`)는 받기에 쓰지 않는다. 열쇠만 다시 심으려면 `설치.mjs --받기열쇠`.
+`/etc/synk-auto/secrets`는 어느 단위에서도 보이지 않는다. Claude 키는 잠깐 펼쳤다가 모델을 띄우기 전에 지운다.
+Claude와 Claude가 고친 코드의 시험은 bwrap(프로그램을 작은 방에 가두는 리눅스 도구) 안에서만 돈다. 방 안에서는 자격, 상태, 내보내기 폴더가 보이지 않고 이번 작업 사본만 고칠 수 있다. 작업 사본의 `.git`은 늘 읽기 전용이다. 시험은 작업 사본의 복제에서 돌고 인터넷도 쓸 수 없다. bwrap이 없으면 `SANDBOX_MISSING`으로 멈춘다.
+에이전트 단위에는 `ProtectKernelTunables`와 `ProtectKernelLogs`가 없다. 둘이 있으면 리눅스가 bwrap의 새 /proc을 막기 때문이다.
+
+## 자리
+
+| 자리 | 쓰임 |
+| --- | --- |
+| `/opt/synk-auto/app` | 이 폴더의 서버 몫(root만 고침) |
+| `/opt/synk-auto/{bin,cli,venv,playwright}` | Node 24 · Claude CLI · yt-dlp · whisper · Chromium |
+| `/srv/synk-auto/repo` | 공개 저장소의 얇은 사본(synk-auto만 고침) |
+| `/srv/synk-auto/work` | 회차마다 만들고 지우는 격리 작업 사본 |
+| `/srv/synk-auto/state` | 실행 기록, 잠금, 대기 패치. `state/mail`은 메일 사용자만 |
+| `/srv/synk-auto/data` | 팁 캐시, 디자인 원자료, 건강 스냅샷 |
+| `/srv/synk-auto/exports` | PC가 가져갈 것 |
+| `/etc/synk-auto/off` | 있으면 아무것도 돌지 않는다 |
+
+Claude · 브라우저 · 받아쓰기는 `state/heavy.lock`으로 한 번에 하나만 돈다. 기다리다 못 돈 회차는 `HEAVY_BUSY`로 남고 다음 시각에 다시 돈다.
+
+## 고칠 때
+
+단위는 손으로 고치지 않는다. `목록.json`을 고치고 다시 만든다.
+
+```
+node tools/자동화서버/단위만들기.mjs
+node tools/자동화서버/단위만들기.mjs --검사
+node --test tests/자동화서버.test.js
+```

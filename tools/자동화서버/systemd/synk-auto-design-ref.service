@@ -1,0 +1,53 @@
+# 디자인 참고 모으기와 화면 찍기. KST 매일 06:30(3일마다 실행). 목록.json에서 만든 단위다(tools/자동화서버/단위만들기.mjs).
+[Unit]
+Description=SYNK auto design-ref
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/etc/synk-auto/off
+ConditionPathExists=!/etc/synk-auto/off.install
+ConditionFileIsExecutable=/opt/synk-auto/bin/node
+
+[Service]
+Type=oneshot
+User=synk-auto
+Group=synk-auto
+SupplementaryGroups=synk-auto-shared
+WorkingDirectory=/srv/synk-auto
+Environment=TZ=Asia/Seoul
+Environment=LANG=C.UTF-8
+Environment=SYNK_AUTO_ROOT=/srv/synk-auto
+Environment=SYNK_AUTO_ETC=/etc/synk-auto
+Environment=PATH=/opt/synk-auto/bin:/opt/synk-auto/venv/bin:/usr/local/bin:/usr/bin:/bin
+Environment=PLAYWRIGHT_BROWSERS_PATH=/opt/synk-auto/playwright
+Environment=NODE_PATH=/opt/synk-auto/cli/node_modules
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY ANTHROPIC_AUTH_TOKEN ANTHROPIC_BASE_URL CLAUDE_CODE_OAUTH_TOKEN SYNK_ALLOW_PAID_API
+LoadCredential=workspace.json:/etc/synk-auto/secrets/workspace.json
+UMask=0007
+ExecStart=/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs design-ref
+ExecStopPost=-/opt/synk-auto/bin/node /opt/synk-auto/app/tools/자동화서버/bin/실행.mjs design-ref --정리
+TimeoutStartSec=30min
+TimeoutStopSec=60s
+MemoryMax=2G
+KillMode=control-group
+Restart=no
+Slice=synk-auto.slice
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectProc=invisible
+ProtectKernelTunables=yes
+ProtectKernelLogs=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/srv/synk-auto/state /srv/synk-auto/repo /srv/synk-auto/data/design /srv/synk-auto/exports/design
+ReadWritePaths=-/var/lib/synk-auto
+InaccessiblePaths=-/etc/synk-auto/secrets

@@ -1,0 +1,12 @@
+# 서울 하루 장소 자료 다시 확인: KST 매일 10:30
+[Unit]
+Description=SYNK auto seoul-day timer
+
+[Timer]
+OnCalendar=*-*-* 10:30:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-seoul-day.service
+
+[Install]
+WantedBy=timers.target

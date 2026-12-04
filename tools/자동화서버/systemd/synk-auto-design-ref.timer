@@ -1,0 +1,12 @@
+# 디자인 참고 모으기와 화면 찍기: KST 매일 06:30(3일마다 실행)
+[Unit]
+Description=SYNK auto design-ref timer
+
+[Timer]
+OnCalendar=*-*-* 06:30:00 Asia/Seoul
+AccuracySec=1min
+Persistent=true
+Unit=synk-auto-design-ref.service
+
+[Install]
+WantedBy=timers.target
