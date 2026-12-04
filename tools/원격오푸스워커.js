@@ -1,0 +1,2032 @@
+#!/usr/bin/env node
+'use strict';
+/**
+ * 원격 오푸스 워커 — `claude -p`를 이 PC 대신 일꾼 서버(synk-worker-1, 32코어 리눅스)에서 돌리고, 바뀐 파일만 안전하게 되받는다.
+ *
+ *   node tools/원격오푸스워커.js [--점검 [--json]] [--model <모델>] [--지시문 <파일>] [--작업폴더 <경로>] [--100포함]
+ *                                [--로컬대체] [--유지] [--시간한도 <초>] [-- <claude 인자...>]
+ *   --로컬대체: 지시문을 보내기 전에 서버를 쓸 수 없으면 이 PC의 tools/오푸스워커.js로 대신 돈다(없으면 종료 1).
+ *
+ * 차례: 이 PC의 구독 계정 검사 → 서버 켜기 → 전용 저장소 동기화 → 이 PC의 미커밋 변경 보내기 → 계정마다 [로그인 보내기 → 0토큰 점검 →
+ *   지시문 → 로그인 갱신분 되받기 → 로그인 지우기] → 바뀐 파일 되받기 → 이 PC에 반영.
+ *
+ * 경계
+ * - 통제면은 모두 runner다. 모든 SSH는 runner로 들어가고, 잠금 · 미러 · 작업 폴더 준비 · 멈추기 · 로그인 자리 관리도 runner가 한다.
+ *   claude-worker는 SSH가 없는(DenyUsers · nologin · 홈은 root 것 555로 비움) 순수 비특권 실행 주체로, runner가 `sudo -n -u claude-worker env -i`로
+ *   내려 보낼 때만 돈다. 빈 환경에 작업마다 따로인 HOME(<작업 폴더>/home)만 주고 /bin/sh로 들어가므로 ~/.bashrc · ~/.profile · ~/.ssh/rc · ~/.gitconfig를
+ *   하나도 읽지 않는다 — 앞 작업이 그런 자리에 지속 스크립트를 남길 곳도, 그것이 다음 작업에서 돌 길도 없다.
+ * - 서버의 ~/repo와 ~/slot(tools/일꾼시험.js · runner 것)은 바꾸지 않는다. ~/repo는 미러 /opt/synk-worker/claude-repo.git을 처음 채울 때 읽기만 한다.
+ *   미러와 node_modules 캐시(/opt/synk-worker/claude-node-cache)는 runner 것이고 claude-worker는 읽기만 한다.
+ *   작업 폴더 /opt/synk-worker/claude-jobs/<작업ID>는 runner가 빈 폴더로 만들어 claude-worker에게 넘기고(700), 미러에서 꺼내기와 이 PC의 미커밋 변경을
+ *   기준 커밋으로 만드는 일은 claude를 띄우기 전에 claude-worker로 내려가서 한다. 그때의 .git/index는 runner 전용 잠금 자리에 남겨 회수가 stat 캐시로 쓴다.
+ *   넘긴 뒤에는 runner가 그 안에서 git이나 node를 runner 권한으로 돌리지 않는다 — 되받기(회수글)도 claude-worker로 내려가서 한다.
+ * - 작업 하나가 시작부터 로그인 삭제까지 서버의 OS 잠금(/opt/synk-worker/claude-lock/coding.lock, flock)을 쥐므로 두 원격 코딩 작업의 로그인이 함께 놓이지 않는다.
+ *   잠금 자리(700)의 coding.owner · coding.dirty는 runner 전용이라 claude-worker는 읽지도 못한다. 사용자 전체를 멈추거나 로그인 · 작업 폴더를 다루는 명령은
+ *   coding.owner가 이 작업이고 coding.lock에 실제로 살아 있는 flock이 걸려 있을 때만 돈다(잠금 셸이 죽어 표시만 남았으면 막는다).
+ *   이 PC가 정리를 마치지 못하고 끊기면 잠금 명령이 잠금을 놓기 전에 claude-worker를 모두 멈추고 이 작업의 로그인을 지운다.
+ *   그 전에 coding.op.lock을 배타로 쥐어, 이미 확인을 통과해 도는 이 작업의 통제 명령(공유 잠금을 끝까지 쥔다)이 모두 끝나기를 기다린다 — 놓은 뒤에 뒤늦게 도는 명령이 없다.
+ * - 로그인 파일은 SSH stdin으로만 보내 RAM(tmpfs) /dev/shm/synk-claude-auth/<작업ID>-<시도>(claude-worker 것 0700, 파일 0600)에 두고, 시도가 끝날 때마다 지운다(--유지여도 지운다).
+ *   뿌리(runner 것 711)가 tmpfs인지 쓰기 직전에 보고 아니면 멈춘다(서버 환경변수로 자리를 바꿀 수 없다). 처음과 되받을 때 서버의 auth status가 같은 계정이고
+ *   조직이 같을 때만(양쪽 orgId가 있으면 orgId로, 둘 다 없으면 orgName으로) 갱신분을 이 PC에 되돌린다. 되받기는 한 SSH 안에서 확인 · 읽기를 잇따라 하고,
+ *   응답을 받아 판정한 뒤에 따로 지운다(되받기 응답이 끊겨도 다시 받을 수 있다).
+ * - 멈추기는 예외가 없다 — runner가 sudo로 claude-worker의 사용자 slice를 멈추고 crontab을 지운 뒤 pkill -TERM/-KILL -u claude-worker로 이름 · cgroup과 상관없이 모두 죽인다.
+ *   모두 죽은 것을 ps로 확인하지 못하면 다음 계정으로 넘어가지 않고 끝내며, coding.dirty를 남겨 다음 작업이 로그인을 쓰기 전에 다시 멈추게 한다.
+ *   .credentials.json은 claudeAiOauth만, .claude.json은 계정 표시에 필요한 칸만 보낸다(MCP 설정 · API 키 · 프로젝트 기록은 보내지 않는다).
+ * - 한계(설계 검토 Fable 5.2 r4): ① 일꾼 서버는 우리만 쓰는 VM이고 runner는 비밀번호 없는 sudo를 가진 VM 관리자와 같은 신뢰 경계다(이 설계는 그 sudo를 전제로
+ *   claude-worker를 떼어 둔다). ② OS에 「바뀌지 않았을 때만 갈아 끼우기」를 한 번에 하는 파일 호출이 없어, 이 PC에 반영할 때는 갈아 끼우기 바로 앞에서
+ *   다시 확인해 틈을 줄일 뿐이다. ③ 한 작업 안에서 계정을 이어 하면 같은 work 폴더를 함께 쓴다 — 같은 주인의 계정끼리는 서로 믿는 경계로 본다.
+ * - 계정 검사 · 차례 · 0토큰 판정 · 고정 계정은 tools/오푸스워커.js가 내보내는 함수를 그대로 쓴다. 내보내지 않는 작은 도우미와
+ *   SSH로 한 번 돌리는 흐름(한번돌리기)은 이 파일에 따로 둔다. 비울환경은 오푸스워커와 같아야 한다(시험이 견준다).
+ * - --resume/-r은 서버의 새 작업 폴더에 앞 세션 기록이 없어 거절한다(종료 2).
+ * - 되받은 파일은 경로 · 크기 · SHA-256을 모두 확인하고, 그 사이 이 PC에서 같은 파일이 바뀌었으면 아무것도 덮어쓰지 않고
+ *   <저장소>/.tmp/원격오푸스워커/<작업ID>/(.tmp가 링크면 임시 폴더)에 남긴 뒤 종료 1로 끝낸다.
+ * - 이 PC 쪽 문제(HEAD 이동 · 비밀 이름이 든 커밋 · 저장소 오류)는 --로컬대체로도 넘어가지 않는다. HEAD는 서버를 부르기 전에 커밋과 브랜치를 함께 고정하고,
+ *   잠금을 쥔 뒤 · 준비한 뒤 · 미커밋 변경을 찍은 뒤 · 지시문을 보내기 직전 · 이 PC에서 대신 돌기 직전 · 반영 직전에 다시 본다.
+ * - 지시문을 보내기 시작한 뒤에는 이 PC에서 다시 돌리지 않는다. 그때 실패하면 서버의 작업 폴더를 남긴다(남긴 때부터 3시간 뒤 다음 작업이 치운다 —
+ *   남긴 때는 runner 전용 $LOCK_DIR/.keep.<작업ID>에 적는다).
+ * - 반영하는 동안에도 지우기 · 갈아 끼우기 직전마다 HEAD와 브랜치를 다시 보고, 바뀌면 되돌린 뒤 결과를 남긴다. 희소 체크아웃(skip-worktree) 경로는 충돌로 남긴다.
+ */
+
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawn, spawnSync } = require('node:child_process');
+const { DatabaseSync } = require('node:sqlite');
+const 기본오푸스 = require('./오푸스워커.js');
+const { 셸따옴, 안전상대경로 } = require('./일꾼렌더.js');
+
+const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
+const MiB = 1 << 20;
+const 보낼파일최대 = 10 * MiB;
+const 보낼전체최대 = 100 * MiB;
+const 받을파일최대 = 20 * MiB;
+const 받을전체최대 = 50 * MiB;
+const 꾸러미최대 = 300 * MiB;
+const 기본시간한도초 = 7200;
+const 명령최대 = 7900; // Windows ssh는 원격 명령을 약 8KB에서 자른다(tools/일꾼시험.js 12-03 실측)
+const 원격PATH줄 = 'export PATH="$PATH:/usr/local/bin"';
+const 잠금대기초 = 900; // 다른 원격 코딩 작업이 끝나기를 기다리는 시간
+const 기준커밋글 = '[synk-remote-base]';
+
+const 알림 = 글 => process.stderr.write(`[원격오푸스워커] ${글}\n`);
+const 해시 = buf => crypto.createHash('sha256').update(buf).digest('hex');
+
+// ── 오푸스워커가 내보내지 않는 작은 도우미 ─────────────────────────────
+class 인자오류 extends Error { constructor(m) { super(m); this.종료 = 2; } }
+/** 서버 탓이 아니라 이 PC의 상태나 안전 때문에 멈춘 것 — --로컬대체로도 넘어가지 않는다. */
+class 원격차단오류 extends Error { constructor(m) { super(m); this.로컬대체불가 = true; } }
+
+const 짧게 = (s, n = 160) => { const t = String(s).replace(/\s+/g, ' ').trim(); return t.length > n ? `${t.slice(0, n)}…` : t; };
+const 제어대기ms = 20000;
+const 인증대기ms = 20000;
+const 앞글최대 = 4000;
+
+// 구독 로그인을 덮거나 API · 클라우드 청구로 새는 환경변수 — tools/오푸스워커.js와 같은 목록이다(다르면 시험이 깨진다).
+const 비울환경 = new Set([
+  'ANTHROPIC_API_KEY', 'CLAUDE_API_KEY', 'ANTHROPIC_AUTH_TOKEN', 'ANTHROPIC_BASE_URL',
+  'ANTHROPIC_PROFILE', 'ANTHROPIC_CUSTOM_HEADERS',
+  'ANTHROPIC_MODEL', 'ANTHROPIC_SMALL_FAST_MODEL',
+  'ANTHROPIC_DEFAULT_FABLE_MODEL', 'ANTHROPIC_DEFAULT_OPUS_MODEL',
+  'ANTHROPIC_DEFAULT_SONNET_MODEL', 'ANTHROPIC_DEFAULT_HAIKU_MODEL',
+  'CLAUDE_CODE_USE_BEDROCK', 'CLAUDE_CODE_USE_VERTEX', 'CLAUDE_CODE_USE_FOUNDRY',
+  'CLAUDE_CODE_OAUTH_TOKEN', 'CLAUDE_CODE_SUBAGENT_MODEL',
+  'CLAUDECODE', 'CLAUDE_CODE_ENTRYPOINT',
+  'ANTHROPIC_FOUNDRY_API_KEY', 'ANTHROPIC_BEDROCK_BASE_URL', 'CLAUDE_CONFIG_DIR',
+]);
+
+// 종료 3으로 셀 수 있는 걸림(반대 증거가 있다). 그 밖(확인실패 · 권한)은 모든 계정이 막혔다고 말하지 못하게 한다.
+const 막힌종류 = new Set(['한도', '종량제', '인증', '로그인']);
+
+/** 차례 표시 — 숫자는 보드 값이다(낡을 수 있다). */
+const 표시 = a => {
+  const 값 = [];
+  if (a.사용률 != null) 값.push(`보드 ${a.사용률}%`);
+  if (a.세션사용률 != null && a.세션사용률 >= 100) 값.push(`5시간 ${a.세션사용률}%`);
+  return `${a.이름}${값.length ? `(${값.join(', ')})` : ''}`;
+};
+
+const 이어하기지시문 = (원래, 앞글) => `${기본오푸스.이어하기머리말}${앞글 ? `\n\n[앞 워커의 마지막 글]\n${앞글.slice(-앞글최대)}` : ''}\n\n[원래 지시]\n${원래}`;
+
+/** 비교용 경로 — 실제 경로, Windows는 소문자. */
+function 실제경로(p) {
+  if (!p) return null;
+  try { return fs.realpathSync.native(p); } catch { return path.resolve(p); }
+}
+function 경로정규화(p) {
+  const r = 실제경로(p);
+  return r && process.platform === 'win32' ? r.toLowerCase() : r;
+}
+
+/** 고정 값과 계정이 같은 폴더(기본이면 기본)를 가리키는가. */
+function 고정자리일치(고정, 계정) {
+  if (!고정 || !계정) return false;
+  if (고정.kind === 'default') return 계정.configDir == null;
+  if (고정.kind === 'dir') return Boolean(고정.configDir && 계정.configDir && 경로정규화(고정.configDir) === 경로정규화(계정.configDir));
+  return false;
+}
+
+/** 고정 값과 계정이 같은가 — 같은 폴더(기본이면 기본)이고, 지문이 같아야 한다(한쪽만 지문이 있어도 다르다고 본다). */
+function 고정일치(고정, 계정) {
+  if (!고정자리일치(고정, 계정)) return false;
+  const 지문 = 기본오푸스.계정지문(계정);
+  const 앞 = 고정.subHash || null;
+  if (앞 || 지문) return 앞 === 지문;
+  return true;
+}
+
+/**
+ * 처음 검사 결과로 고정이 낡았는지 본다. 일시 확인실패는 낡은 것이 아니다.
+ * 후보가 없음(폴더 삭제 · 로그인 만료) · 확실한 로그인 풀림이나 비구독 · 같은 폴더에 다른 계정 · 다른 후보와 중복이면 낡았다.
+ */
+function 고정낡음(고정, 후보, 후보사유) {
+  // 후보 목록을 다 읽지 못했을 때는 폴더가 실제로 사라졌을 때만 낡은 것으로 본다.
+  if (!후보) return !(후보사유 && 고정.kind === 'dir' && fs.existsSync(고정.configDir));
+  if (후보.상태 === '인증') return 후보.인증종류 === '인증';
+  return 후보.상태 === '중복' || !고정일치(고정, 후보);
+}
+
+/** 고정 파일에 지금 이 계정이 적혀 있으면 그 고정, 아니면 null. */
+const 같은고정 = (고정, 계정) => (고정 && 고정일치(고정, 계정) ? 고정 : null);
+
+const 고정별칭 = 계정 => {
+  const email = 계정?.email;
+  return (email && email.includes('@') ? email.slice(0, email.indexOf('@')) : '') || (계정?.folder ? String(계정.folder) : '') || String(계정?.이름 || '').replace(/@.*$/, '') || '기본';
+};
+
+// tools/오푸스워커.js의 표와 같아야 한다(시험이 견준다).
+const 고정표만들기 = 'CREATE TABLE IF NOT EXISTS active_pin (id INTEGER PRIMARY KEY CHECK (id = 1), version INTEGER NOT NULL, kind TEXT NOT NULL, config_dir TEXT, alias TEXT NOT NULL, sub_hash TEXT, pin_id TEXT NOT NULL, updated_at TEXT NOT NULL)';
+
+/** 실제 고정 DB — 파일이 예전 JSON이면 오푸스워커와 같이 옆의 <실제 경로>.sqlite다. */
+function 고정DB파일(파일) {
+  try {
+    const buf = fs.readFileSync(파일);
+    if (!buf.length || buf.subarray(0, 16).equals(Buffer.from('SQLite format 3\0', 'ascii'))) return 파일;
+    return JSON.parse(buf.toString('utf8'))?.version === 1 ? `${실제경로(파일)}.sqlite` : 파일;
+  } catch { return 파일; }
+}
+
+/**
+ * 고정이 비어 있을 때만 이 계정을 적는다 — { 새로, 고정 }. 쓰기 잠금(BEGIN IMMEDIATE) 안의 INSERT가 실제로 한 줄을 넣었을 때만 새로: true다.
+ * 이미 있으면(다른 워커가 먼저 적음) 새로: false와 지금 고정을 준다. 적지 못하면 고정은 그대로 두고 { 새로: false, 고정: null }.
+ */
+function 원자고정저장(고정파일, 계정, 오푸스 = 기본오푸스) {
+  if (!고정파일) return { 새로: false, 고정: null };
+  let db = null;
+  try {
+    // 예전 JSON이나 예전 표는 오푸스워커가 먼저 옮기게 한다 — 있을 수 없는 세대를 대므로 아무 고정도 지워지지 않는다.
+    if (오푸스.고정계정읽기(고정파일)) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: { pinId: 'migrate-only', kind: 'none' } });
+    const 자리 = 고정DB파일(고정파일);
+    fs.mkdirSync(path.dirname(자리), { recursive: true });
+    db = new DatabaseSync(자리);
+    db.exec('PRAGMA busy_timeout = 3000;');
+    db.exec('BEGIN IMMEDIATE');
+    db.exec(고정표만들기);
+    // pin_id 열이 없던 예전 표(비어 있어 오푸스워커가 옮기지 않은 것)는 같은 잠금 안에서 열을 더한다.
+    if (!db.prepare('PRAGMA table_info(active_pin)').all().some(c => c.name === 'pin_id')) db.exec("ALTER TABLE active_pin ADD COLUMN pin_id TEXT NOT NULL DEFAULT ''");
+    // 예전 표에 이미 고정이 있었으면 빈 pin_id로 남는다 — 같은 잠금 안에서 새 세대를 채워, 뒤의 INSERT OR IGNORE가 그 고정을 그대로 두게 한다.
+    db.prepare("UPDATE active_pin SET pin_id = ? WHERE id = 1 AND (pin_id IS NULL OR trim(pin_id) = '')").run(crypto.randomUUID());
+    const { changes } = db.prepare('INSERT OR IGNORE INTO active_pin (id, version, kind, config_dir, alias, sub_hash, pin_id, updated_at) VALUES (1, 1, ?, ?, ?, ?, ?, ?)')
+      .run(계정.configDir ? 'dir' : 'default', 계정.configDir ? 실제경로(계정.configDir) : null, 고정별칭(계정), 오푸스.계정지문(계정), crypto.randomUUID(), new Date().toISOString());
+    const 행 = db.prepare('SELECT kind, config_dir, alias, sub_hash, pin_id, updated_at FROM active_pin WHERE id = 1').get();
+    db.exec('COMMIT');
+    return { 새로: Number(changes) === 1, 고정: { version: 1, kind: 행.kind, configDir: 행.config_dir, alias: 행.alias, subHash: 행.sub_hash || null, pinId: 행.pin_id, updatedAt: 행.updated_at } };
+  } catch (e) {
+    try { db?.exec('ROLLBACK'); } catch { /* 이미 되돌려졌다 */ }
+    알림(`고정 계정을 적지 못했다(${e?.message || e}) · 이번 실행은 그대로 간다`);
+    return { 새로: false, 고정: null };
+  } finally { db?.close(); }
+}
+
+/** 자식 정리 — Windows는 cmd.exe 아래 손자까지 taskkill /T /F로, 아니면 kill(). */
+function 자식끄기(child) {
+  if (!child || child.exitCode != null) return;
+  const 그냥 = () => { try { child.kill(); } catch { /* 이미 끝남 */ } };
+  if (process.platform === 'win32' && Number.isInteger(child.pid) && child.pid > 0) {
+    try {
+      const k = spawn('taskkill', ['/PID', String(child.pid), '/T', '/F'], { windowsHide: true, stdio: 'ignore' });
+      k.on('error', 그냥); k.on('close', 그냥);
+      return;
+    } catch { /* 아래 */ }
+  }
+  그냥();
+}
+
+const 인증출력최대 = 1024 * 1024; // spawnSync의 기본 maxBuffer와 같다
+const 인증실패 = 사유 => ({ 됨: false, 종류: '확인실패', email: null, orgId: null, orgName: null, 사유 });
+
+/** auth status 실행 결과({ error, stdout }) 판정 — 구독(claude.ai · firstParty) 로그인만 됨. */
+function 인증답판정(r) {
+  const 실패 = 인증실패;
+  if (r.error) return 실패(`auth status 실행 실패(${r.error.code || r.error.message})`);
+  let j;
+  try { j = JSON.parse(String(r.stdout || '').trim()); } catch { return 실패('auth status 출력을 읽지 못했다'); }
+  if (!j || typeof j !== 'object') return 실패('auth status 출력을 읽지 못했다');
+  if (typeof j.loggedIn !== 'boolean') return 실패('auth status 응답에 loggedIn이 없다');
+  const 글값 = v => (typeof v === 'string' && v.trim() ? v : null);
+  // 같은 email이라도 개인 구독과 Team 조직은 한도가 따로다 — 조직 UUID와 이름을 따로 읽는다.
+  const 값 = { email: 글값(j.email), orgId: 글값(j.orgId), orgName: 글값(j.orgName) };
+  if (j.loggedIn !== true) return { 됨: false, 종류: '인증', ...값, 사유: '로그인 안 됨' };
+  if (j.authMethod !== 'claude.ai') return { 됨: false, 종류: '인증', ...값, 사유: `구독 로그인이 아님(authMethod ${j.authMethod ?? '없음'})` };
+  if (j.apiProvider !== 'firstParty') return { 됨: false, 종류: '인증', ...값, 사유: `Anthropic 직접 연결이 아님(apiProvider ${j.apiProvider ?? '없음'})` };
+  return { 됨: true, 종류: null, ...값, 사유: null };
+}
+
+const 소문자 = v => (typeof v === 'string' ? v.trim().toLowerCase() : '');
+
+/**
+ * 조직이 확실히 같은가 — tools/오푸스워커.js의 다시인증점검과 같은 규칙이다. 양쪽 orgId가 있으면 그것만 본다(표시 이름은 같은 조직에서도 바뀐다).
+ * 한쪽만 orgId가 있으면 같음을 증명할 수 없어 거짓, 둘 다 없으면 양쪽 orgName이 모두 있고 같을 때만 참이다.
+ */
+function 조직같음(a, b) {
+  const [aId, bId, aName, bName] = [a?.orgId, b?.orgId, a?.orgName, b?.orgName].map(소문자);
+  if (aId && bId) return aId === bId;
+  if (aId || bId) return false;
+  if (aName && bName) return aName === bName;
+  return false;
+}
+
+/** 로그인을 이 PC에 되돌려도 되는 조직인가 — 이 PC의 계정 · 서버의 처음 확인 · 되받을 때 확인이 모두 같은 조직일 때만. 아니면 그 까닭. */
+function 조직걸림(계정, 처음, 회수) {
+  if (!조직같음(계정, 회수)) return '조직 정보가 비었거나 처음 계정과 다르다';
+  if (처음 && !조직같음(처음, 회수)) return '조직 정보가 서버의 처음 확인과 다르다';
+  return null;
+}
+
+/** `claude auth status`를 본다. 기다리는 동안 이벤트 루프를 막지 않는다. 띄운 자식은 자식받기로 넘겨 부른 쪽이 먼저 끌 수 있다. */
+function 인증확인비동기(띄우기, { 자식받기 = null } = {}) {
+  return new Promise(resolve => {
+    let 시계 = null;
+    let 끝냄 = false;
+    const 끝 = v => { if (끝냄) return; 끝냄 = true; clearTimeout(시계); resolve(v); };
+    try {
+      const child = 띄우기(['auth', 'status'], ['ignore', 'pipe', 'ignore']);
+      let stdout = '';
+      let stdoutBytes = 0;
+      child.stdout.setEncoding('utf8');
+      child.stdout.on('data', d => {
+        if (끝냄) return;
+        stdoutBytes += Buffer.byteLength(d, 'utf8');
+        if (stdoutBytes > 인증출력최대) {
+          자식끄기(child);
+          child.stdout.destroy();
+          끝(인증실패('auth status 출력이 1MB를 넘는다'));
+          return;
+        }
+        stdout += d;
+      });
+      child.on('error', error => 끝(인증답판정({ error })));
+      // 종료 코드와 신호까지 본다 — SSH가 끊기거나(255) 신호로 죽었으면, 또는 로그인된 것처럼 보이는 JSON을 내고도 0이 아닌 코드로 끝났으면 믿지 않는다.
+      // 로그인 안 됨(loggedIn: false)을 0이 아닌 코드로 알리는 정상 응답은 그대로 「인증」이다.
+      child.on('close', (code, signal) => {
+        if (signal || code === 255) { 끝(인증실패(`auth status 비정상 종료(${signal || code})`)); return; }
+        const 판정 = 인증답판정({ stdout });
+        if (code !== 0 && 판정.됨) { 끝(인증실패(`auth status 비정상 종료(${code})`)); return; }
+        끝(판정);
+      });
+      시계 = setTimeout(() => {
+        자식끄기(child);
+        child.stdout.destroy();
+        끝(인증답판정({ error: { code: 'ETIMEDOUT' } }));
+      }, 인증대기ms);
+      if (자식받기) 자식받기(child);
+    } catch (e) { 끝(인증실패(`auth status 확인 실패(${e?.message || e})`)); }
+  });
+}
+
+/** 이 PC의 계정 폴더로 `claude auth status`를 본다(오푸스워커의 인증확인과 같은 환경 · 이벤트 루프를 막지 않는다). */
+const 로컬인증확인 = (계정, env, { cwd = process.cwd() } = {}) => 인증확인비동기((args, stdio) => {
+  const { command, argv, verbatim } = 기본오푸스.claude명령(args, env);
+  return spawn(command, argv, { env: 기본오푸스.자식환경(env, 계정.configDir), cwd, stdio, windowsHide: true, windowsVerbatimArguments: Boolean(verbatim) });
+});
+
+/**
+ * 한 계정으로 한 번 돌린다 — { code, 결과, is_error, 오류배열, 도구수, 마지막글, session_id, 남은글, 막힘, 막힘사유, 지시문시도, 지시문보냄 }.
+ * 띄우기(args, stdio)는 서버의 claude에 SSH로 이은 자식을 준다. tools/오푸스워커.js의 같은 흐름처럼 --input-format stream-json으로 띄워, 지시문을 보내기 전에 initialize → get_usage →
+ * auth status 다시 보기를 차례로 확인한다. 어긋나면 지시문 없이 자식을 끄고 막힘을 채운다.
+ * 지시문보내기직전()이 까닭 글을 돌려주거나 던지면 지시문을 보내지 않고 막힘 '차단'으로 끝낸다(지시문시도는 거짓 그대로).
+ */
+function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전 = () => {}, 지시문보냄직후 = () => {} }) {
+  return new Promise(resolve => {
+    const args = ['-p', '--model', 옵션.model, '--permission-mode', 'auto', '--output-format', 'stream-json', '--input-format', 'stream-json', '--verbose', ...옵션.넘길];
+    const 상태 = { 결과: null, is_error: false, 오류배열: '', 도구수: 0, 마지막글: '', session_id: null, 남은글: '', 막힘: null, 막힘사유: null, 지시문시도: false, 지시문보냄: false };
+    let child;
+    try {
+      child = 띄우기(args, ['pipe', 'pipe', 'pipe']);
+    } catch (e) {
+      resolve({ ...상태, code: 1, 남은글: String(e?.message || e) });
+      return;
+    }
+    const initId = `init-${process.pid}-${Date.now()}`;
+    const usageId = `usage-${process.pid}-${Date.now()}`;
+    let 기다림 = initId;
+    let 종료됨 = false;
+    let 재인증자식 = null;
+    let 시계 = null;
+    const 시계걸기 = () => { clearTimeout(시계); 시계 = setTimeout(() => 막기('확인실패', `제어 응답이 ${제어대기ms / 1000}초 안에 오지 않았다`), 제어대기ms); };
+    const 막기 = (종류, 사유) => {
+      if (상태.막힘) return;
+      상태.막힘 = 종류; 상태.막힘사유 = 사유; 기다림 = null; clearTimeout(시계);
+      자식끄기(child);
+      자식끄기(재인증자식);
+    };
+    const 쓰기 = o => { try { child.stdin.write(`${JSON.stringify(o)}\n`); } catch { 막기('확인실패', 'stdin에 쓰지 못했다'); } };
+    let 버퍼 = '';
+    let 오류글 = '';
+    let 지시문쓰기시작 = false;
+    let 지시문쓰기오류 = false;
+    const 지시문확정 = () => {
+      if (상태.지시문보냄 || 지시문쓰기오류 || 상태.막힘) return;
+      상태.지시문보냄 = true;
+      try { 지시문보냄직후(); } catch { /* 고정 기록 실패로 실행을 막지 않는다 */ }
+    };
+    const 줄처리 = line => {
+      if (!line.trim()) return;
+      let m;
+      try { m = JSON.parse(line); } catch { 상태.남은글 += `${line}\n`; return; }
+      if (상태.막힘) return;
+      if (m.session_id && !상태.session_id) 상태.session_id = m.session_id;
+      // 실행 중 안전망 — 구독 한도를 넘어 사용량 크레딧으로 넘어갔으면 곧바로 끊는다.
+      if (m.type === 'rate_limit_event' && m.rate_limit_info?.isUsingOverage === true) { 막기('종량제', '실행 중 사용량 크레딧(종량제)으로 넘어갔다'); return; }
+      // system/init은 제어 응답이나 재인증을 기다리는 동안에도 올 수 있어 기다림 분기보다 먼저 본다.
+      if (m.type === 'system' && m.subtype === 'init' && m.apiKeySource && m.apiKeySource !== 'none') { 막기('인증', `API 키로 돈다(apiKeySource ${m.apiKeySource})`); return; }
+      if (m.type === 'system' && m.subtype === 'init' && m.permissionMode != null && m.permissionMode !== 'auto') { 막기('권한', `권한 모드가 auto가 아니다(${m.permissionMode})`); return; }
+      if (기다림) {
+        if (m.type === 'system' || m.type === 'rate_limit_event') return; // 훅 · 상태 알림은 제어 응답보다 먼저 올 수 있다
+        if (기다림 === '재인증' || m.type !== 'control_response' || m.response?.request_id !== 기다림) { 막기('확인실패', `제어 응답 대신 ${m.type || '알 수 없는'} 줄이 왔다`); return; }
+        if (기다림 === initId) {
+          const 초기걸림 = 기본오푸스.초기화점검(m, 계정);
+          if (초기걸림) { 막기(초기걸림.종류, 초기걸림.사유); return; }
+          기다림 = usageId; 시계걸기();
+          쓰기({ type: 'control_request', request_id: usageId, request: { subtype: 'get_usage', skip_behaviors: true } });
+          return;
+        }
+        const 걸림 = 기본오푸스.사용량점검(m, { 소진포함: 옵션.소진포함 });
+        if (걸림) { 막기(걸림.종류, 걸림.사유); return; }
+        기다림 = '재인증'; clearTimeout(시계); // 재인증은 제 시간 제한(인증대기ms)을 따로 둔다
+        // 지시문 직전에 같은 환경 · 같은 폴더로 auth status를 한 번 더 본다(앞 계정이 오래 일한 사이 다시 로그인된 폴더를 막는다).
+        인증확인비동기(띄우기, { 자식받기: c => { 재인증자식 = c; } }).then(다시 => {
+          // 한 바퀴 돌려 이미 도착한 실행 자식의 줄과 종료를 먼저 처리한 뒤 판정한다.
+          setImmediate(() => {
+            재인증자식 = null;
+            if (상태.막힘 || child.exitCode != null || child.signalCode != null || 종료됨) return; // 종료는 close가 마무리한다
+            const 다시걸림 = 기본오푸스.다시인증점검(다시, 계정);
+            if (다시걸림) { 막기(다시걸림.종류, 다시걸림.사유); return; }
+            // 닫힌 stdin에 쓰면 예외 없이 사라지므로 먼저 본다(자식 종료는 위에서 걸렀다).
+            if (child.stdin.destroyed || child.stdin.writableEnded) { 막기('확인실패', '지시문을 보내기 전에 stdin이 닫혔다'); return; }
+            // 부른 쪽의 마지막 확인(이 PC의 HEAD · 브랜치) — 까닭 글을 돌려주거나 던지면 지시문을 보내지 않고 차단으로 끝낸다.
+            let 차단 = null;
+            try { const v = 지시문보내기직전(); if (typeof v === 'string' && v) 차단 = v; } catch (e) { 차단 = `지시문을 보내기 직전 확인이 실패했다(${e?.message || e})`; }
+            if (차단) { 막기('차단', 차단); return; }
+            기다림 = null;
+            지시문쓰기시작 = true;
+            상태.지시문시도 = true;
+            try {
+              child.stdin.write(`${JSON.stringify({ type: 'user', session_id: '', parent_tool_use_id: null, message: { role: 'user', content: 지시문 } })}\n`, 'utf8', err => {
+                if (err) { 지시문쓰기오류 = true; 막기('확인실패', 'stdin에 지시문을 쓰지 못했다'); return; }
+                지시문확정();
+              });
+              child.stdin.end();
+            } catch {
+              지시문쓰기오류 = true;
+              막기('확인실패', 'stdin에 지시문을 쓰지 못했다');
+              return;
+            }
+          });
+        });
+        return;
+      }
+      if (m.type === 'assistant' && Array.isArray(m.message?.content)) {
+        const 글들 = [];
+        for (const b of m.message.content) {
+          if (b?.type === 'text' && b.text) { 글들.push(b.text); process.stderr.write(`  ┊ ${짧게(b.text)}\n`); }
+          else if (b?.type === 'tool_use') { 상태.도구수++; process.stderr.write(`  ┊ [도구] ${b.name}\n`); }
+        }
+        if (글들.length) 상태.마지막글 = 글들.join('\n');
+      } else if (m.type === 'result') {
+        상태.결과 = typeof m.result === 'string' ? m.result : (m.result == null ? '' : JSON.stringify(m.result));
+        if (Array.isArray(m.errors)) 상태.오류배열 = m.errors.map(e => (typeof e === 'string' ? e : JSON.stringify(e))).join('\n');
+        상태.is_error = Boolean(m.is_error) || Boolean(m.subtype && m.subtype !== 'success');
+        if (m.session_id) 상태.session_id = m.session_id;
+      }
+    };
+    child.stdout.setEncoding('utf8');
+    child.stdout.on('data', d => { 버퍼 += d; let i; while ((i = 버퍼.indexOf('\n')) >= 0) { 줄처리(버퍼.slice(0, i)); 버퍼 = 버퍼.slice(i + 1); } });
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', d => { 오류글 += d; if (오류글.length > 20000) 오류글 = 오류글.slice(-20000); });
+    child.stdin.on('error', () => {
+      if (지시문쓰기시작 && !상태.지시문보냄) { 지시문쓰기오류 = true; 막기('확인실패', 'stdin에 지시문을 쓰지 못했다'); }
+    });
+    child.on('error', e => { 오류글 += `\n${e?.message || e}`; });
+    child.on('close', code => {
+      종료됨 = true;
+      clearTimeout(시계);
+      if (버퍼) 줄처리(버퍼);
+      if (기다림 === '재인증') 막기('확인실패', '지시문을 보내기 전에 자식이 끝났다'); // 진행 중인 재인증 자식도 끈다
+      resolve({ ...상태, code: code == null ? 1 : code, 남은글: `${상태.남은글}${오류글}` });
+    });
+    시계걸기();
+    쓰기({ type: 'control_request', request_id: initId, request: { subtype: 'initialize' } });
+  });
+}
+
+// ── 인자 ─────────────────────────────────────────────────────────────
+// 값을 받는 인자 바로 뒤의 낱말은 값이다(--지시문 --json 같은 모양을 잘못 떼지 않는다).
+const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도']);
+
+function 인자읽기(argv) {
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초 };
+  for (let i = 0; i < argv.length; i++) {
+    const a = argv[i];
+    if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
+    const 값 = () => { if (i + 1 >= argv.length) throw new 인자오류(`${a} 뒤에 값이 없다`); return argv[++i]; };
+    if (a === '--model') 옵션.model = 값();
+    else if (a === '--지시문') 옵션.지시문 = 값();
+    else if (a === '--작업폴더') 옵션.작업폴더 = 값();
+    else if (a === '--100포함') 옵션.소진포함 = true;
+    else if (a === '--점검') 옵션.점검 = true;
+    else if (a === '--json') 옵션.json = true;
+    else if (a === '--로컬대체') 옵션.로컬대체 = true;
+    else if (a === '--유지') 옵션.유지 = true;
+    else if (a === '--시간한도') {
+      const 초 = Number(값());
+      if (!Number.isInteger(초) || 초 < 60 || 초 > 21600) throw new 인자오류('--시간한도는 60~21600 사이의 정수(초)여야 한다');
+      옵션.시간한도 = 초;
+    } else throw new 인자오류(`모르는 인자: ${a}`);
+  }
+  if (옵션.json && !옵션.점검) throw new 인자오류('--json은 --점검과 함께 쓴다');
+  if (기본오푸스.넘길인자검사(옵션.넘길)) {
+    throw new 인자오류('--resume/-r은 원격에서 쓸 수 없다(서버의 새 작업 폴더에는 앞 세션 기록이 없다) · '
+      + '이 PC에서 node tools/오푸스워커.js -- --resume <세션 ID>로 부른다');
+  }
+  return 옵션;
+}
+
+/** 이 PC에서 대신 돌 때 넘길 인자 — 원격에만 뜻이 있는 것을 뺀다(값을 받는 인자는 값까지). `--` 뒤는 그대로 둔다. */
+function 로컬인자(argv) {
+  const 끝 = argv.indexOf('--');
+  const 앞 = 끝 < 0 ? argv : argv.slice(0, 끝);
+  const 남김 = [];
+  for (let i = 0; i < 앞.length; i++) {
+    const 조각 = 값받는인자.has(앞[i]) ? 앞.slice(i, i + 2) : [앞[i]];
+    if (!['--로컬대체', '--유지', '--시간한도'].includes(앞[i])) 남김.push(...조각);
+    i += 조각.length - 1;
+  }
+  return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
+}
+
+/** 이 PC의 오푸스워커로 대신 돈다. stdin은 이미 읽었으므로 그 글을 나만 읽는 임시 파일로 넘기고 끝나면 지운다. */
+async function 로컬실행(argv, env, { 원래글, 지시문파일 = null, 오푸스 = 기본오푸스 }) {
+  if (지시문파일) return 오푸스.실행(argv, env);
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-opus-prompt-'));
+  try {
+    const 파일 = path.join(방, 'prompt.md');
+    fs.writeFileSync(파일, 원래글, { flag: 'wx', mode: 0o600 });
+    return await 오푸스.실행(['--지시문', 파일, ...argv], env);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+}
+
+// ── 경로 ─────────────────────────────────────────────────────────────
+const 막은폴더 = new Set(['.git', 'node_modules', '.tmp']);
+
+/** 비밀일 수 있는 파일 이름이면 true. 경로의 어느 칸이든 걸리면 막는다. */
+function 비밀경로(rel) {
+  return String(rel).normalize('NFC').toLowerCase().split('/').some(s =>
+    s === '.env' || s.startsWith('.env.') || s === '.credentials.json' || s === '.claude.json' || s === '.clasprc.json'
+    || s === '로그인.txt' || s.includes('비밀번호') || s.includes('password') || s.endsWith('.pem') || s.endsWith('.key') || s === 'secrets'
+    || 자격설정파일.has(s));
+}
+// 패키지 · 저장소 · 도커 로그인을 담는 표준 설정 파일(v3 GPT GD3).
+const 자격설정파일 = new Set(['.npmrc', '.pypirc', '.netrc', '.git-credentials', '.dockercfg']);
+
+const 막은폴더경로 = rel => String(rel).toLowerCase().split('/').some(s => 막은폴더.has(s));
+
+/** 서버가 준 경로를 이 PC에 써도 되는지 본다. 안 되면 던진다. */
+function 받을경로검사(rel) {
+  if (typeof rel !== 'string' || rel.includes('\\')) throw new Error(`허용되지 않는 경로다: ${JSON.stringify(rel)}`);
+  if (안전상대경로(rel) !== rel) throw new Error(`앞뒤 공백이 있는 경로다: ${JSON.stringify(rel)}`);
+  for (const s of rel.split('/')) {
+    // Windows가 다른 이름으로 푸는 모양(대체 스트림 a:b · 끝 점/공백 · 8.3 짧은 이름 · 장치 이름)도 막는다.
+    if (/[\x00-\x1f<>:"|?*]/.test(s) || /[. ]$/.test(s) || /^git~\d+$/i.test(s) || /^(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$)/i.test(s)) {
+      throw new Error(`Windows에서 안전하지 않은 경로다: ${JSON.stringify(rel)}`);
+    }
+  }
+  if (막은폴더경로(rel)) throw new Error(`막은 폴더의 경로다(.git · node_modules · .tmp): ${rel}`);
+  if (비밀경로(rel)) throw new Error(`비밀 파일일 수 있는 이름이다: ${rel}`);
+  return rel;
+}
+
+/** 뿌리 아래 부모 폴더가 모두 진짜 폴더인지 본다. 심볼릭 링크 · 정션 · 파일이 끼면 그 까닭, 없으면 null. */
+function 부모걸림(뿌리, rel) {
+  let 자리 = 뿌리;
+  for (const s of rel.split('/').slice(0, -1)) {
+    자리 = path.join(자리, s);
+    let st;
+    try { st = fs.lstatSync(자리); } catch (e) { if (e.code === 'ENOENT') return null; return e.code; }
+    if (st.isSymbolicLink()) return '부모 경로에 심볼릭 링크나 정션이 있다';
+    if (!st.isDirectory()) return '부모 경로가 폴더가 아니다';
+  }
+  return null;
+}
+
+/** 파일 하나의 지금 상태 — 없으면 '없음', 보통 파일이면 sha256, 그 밖이면 '다름:…'. */
+function 지금상태(뿌리, rel) {
+  if (부모걸림(뿌리, rel)) return '다름:부모';
+  const p = path.join(뿌리, ...rel.split('/'));
+  let st;
+  try { st = fs.lstatSync(p); } catch (e) { if (e.code === 'ENOENT') return '없음'; throw e; }
+  if (st.isSymbolicLink()) return '다름:링크';
+  if (!st.isFile()) return '다름:폴더';
+  return 해시(fs.readFileSync(p));
+}
+
+// ── 이 PC의 git ──────────────────────────────────────────────────────
+function git(cwd, args, { input, 허용실패 = false } = {}) {
+  const env = { ...process.env };
+  for (const k of ['GIT_DIR', 'GIT_WORK_TREE', 'GIT_INDEX_FILE', 'GIT_PREFIX']) delete env[k];
+  const r = spawnSync('git', ['-c', 'core.quotePath=false', ...args], { cwd, env, input, encoding: 'utf8', windowsHide: true, maxBuffer: 256 * MiB, timeout: 300000 });
+  if (r.error || r.status !== 0) {
+    if (허용실패) return null;
+    throw new Error(`git ${args[0]} 실패: ${짧게(r.error?.message || r.stderr || r.status, 300)}`);
+  }
+  return r.stdout;
+}
+
+/** 지금 HEAD 커밋(못 읽으면 null). */
+const 지금머리 = 폴더 => git(폴더, ['rev-parse', '--verify', 'HEAD^{commit}'], { 허용실패: true })?.trim() || null;
+
+/** 지금 HEAD의 브랜치와 커밋을 함께 — 「refs/heads/x@<커밋>」(브랜치가 아니면 「DETACHED@<커밋>」). 커밋을 못 읽으면 null. 같은 커밋의 다른 브랜치로 옮겨도 달라진다. */
+function 지금헤드지문(폴더) {
+  const 머리 = 지금머리(폴더);
+  if (!머리) return null;
+  const ref = git(폴더, ['symbolic-ref', '--quiet', 'HEAD'], { 허용실패: true })?.trim() || 'DETACHED';
+  return `${ref}@${머리}`;
+}
+
+/** 작업 폴더의 git 자리 — { 뿌리, 머리, 앞길, 지문 }. git 저장소가 아니면 null. 앞길은 뿌리에서 작업 폴더까지의 상대 경로, 지문은 지금헤드지문이다. */
+function 저장소자리(폴더) {
+  try { if (!fs.statSync(폴더).isDirectory()) return null; } catch { return null; }
+  const 뿌리 = git(폴더, ['rev-parse', '--show-toplevel'], { 허용실패: true })?.trim();
+  const 머리 = git(폴더, ['rev-parse', '--verify', 'HEAD^{commit}'], { 허용실패: true })?.trim();
+  if (!뿌리 || !/^[0-9a-f]{40,64}$/.test(머리 || '')) return null;
+  const ref = git(폴더, ['symbolic-ref', '--quiet', 'HEAD'], { 허용실패: true })?.trim() || 'DETACHED';
+  return { 뿌리: path.resolve(뿌리), 머리, 앞길: git(폴더, ['rev-parse', '--show-prefix']).trim().replace(/\/$/, ''), 지문: `${ref}@${머리}` };
+}
+
+const 글0나누기 = s => s.split('\0').filter(Boolean);
+
+/**
+ * 이 PC의 미커밋 변경을 찍는다 — { 상태들: Map(경로 → sha256 | '없음' | '다름:…'), 보낼: [{ path, buf, mode, 강제 }], 지울: [경로], 제외: [{ path, 까닭 }] }.
+ * 제외한 경로는 보내지 않았으므로, 나중에 서버가 그 경로를 바꿔 오면 충돌로 본다.
+ * git이 지웠다(D)고 보는 추적 파일의 자리에 폴더가 생겼거나(entry → entry/child.txt) 부모가 파일로 바뀌었으면(d/x → d) 그 추적 파일은 지울 것으로 보낸다
+ * — 서버가 먼저 지우고 새 파일을 써 파일 ↔ 폴더 치환을 그대로 옮긴다.
+ * 파일은 링크를 따라가지 않고 열어(O_NOFOLLOW) 연 그 핸들로 확인하고 읽는다 — 확인과 읽기 사이에 링크로 바꿔치기해도 밖을 읽지 않는다.
+ * 강제: 인덱스에 새로 올렸지만 .gitignore에 걸리는 파일(git add -f) — 서버의 기준 커밋에도 git add -f로 넣는다.
+ */
+function 로컬스냅샷(뿌리) {
+  const 상태들 = new Map();
+  const 보낼 = [], 지울 = [], 제외 = [];
+  let 전체 = 0;
+  const 표들 = new Map(); // 경로 → 앞 두 글자(XY)들
+  for (const x of 글0나누기(git(뿌리, ['status', '--porcelain=v1', '-z', '--no-renames', '--untracked-files=all']))) {
+    const p = x.slice(3);
+    표들.set(p, [...(표들.get(p) || []), x.slice(0, 2)]);
+  }
+  let realRoot = null;
+  try { realRoot = fs.realpathSync(뿌리); } catch { /* 아래에서 경로마다 다시 본다 */ }
+  const 안인가 = 자리 => {
+    if (!realRoot) return false;
+    const r = fs.realpathSync(자리);
+    const [가, 나] = process.platform === 'win32' ? [r.toLowerCase(), realRoot.toLowerCase()] : [r, realRoot];
+    return 가.startsWith(나.endsWith(path.sep) ? 나 : 나 + path.sep);
+  };
+  const 새로올림 = [];
+  let 인덱스모드표 = null;
+  const 인덱스모드 = () => {
+    if (!인덱스모드표) {
+      인덱스모드표 = new Map();
+      for (const 줄 of 글0나누기(git(뿌리, ['ls-files', '-s', '-z']))) {
+        const 탭 = 줄.indexOf('\t');
+        const [모드, , 단계] = 줄.slice(0, 탭).split(' ');
+        if (단계 === '0') 인덱스모드표.set(줄.slice(탭 + 1), 모드);
+      }
+    }
+    return 인덱스모드표;
+  };
+  for (const [p, 표] of 표들) {
+    if (막은폴더경로(p)) { 제외.push({ path: p, 까닭: '막은 폴더' }); continue; }
+    if (비밀경로(p)) { 제외.push({ path: p, 까닭: '비밀 파일 이름' }); continue; }
+    if (p.endsWith('/')) { 제외.push({ path: p, 까닭: '안에 든 다른 git 저장소' }); continue; }
+    const 지운추적 = 표.some(xy => xy[0] === 'D' || xy[1] === 'D');
+    const 부모 = 부모걸림(뿌리, p);
+    if (부모) {
+      // 부모가 파일로 바뀐 추적 파일(d/x → 파일 d)은 지울 것이다. 부모가 링크면 그대로 뺀다.
+      if (지운추적 && 부모 === '부모 경로가 폴더가 아니다') { 지울.push(p); 상태들.set(p, 지금상태(뿌리, p)); continue; }
+      제외.push({ path: p, 까닭: '부모 경로의 링크' }); continue;
+    }
+    const 자리 = path.join(뿌리, ...p.split('/'));
+    let st = null;
+    try { st = fs.lstatSync(자리); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    if (!st) { 상태들.set(p, '없음'); 지울.push(p); continue; }
+    // Windows에서 대소문자만 바꾼 이름(Name.txt → name.txt) — lstat은 새 이름의 파일을 읽지만 옛 대소문자 이름은 디스크에 없다(v3 GPT GD7).
+    if (지운추적 && process.platform === 'win32' && !실제이름있음(뿌리, p)) { 상태들.set(p, '없음'); 지울.push(p); continue; }
+    if (st.isSymbolicLink()) { 제외.push({ path: p, 까닭: '심볼릭 링크' }); continue; }
+    if (st.isDirectory() && 지운추적) { 지울.push(p); 상태들.set(p, '다름:폴더'); continue; } // 추적 파일 entry → 폴더 entry/
+    if (!st.isFile()) { 제외.push({ path: p, 까닭: '보통 파일이 아님' }); continue; }
+    let fd;
+    try { fd = fs.openSync(자리, fs.constants.O_RDONLY | (fs.constants.O_NOFOLLOW || 0)); } catch (e) {
+      if (e.code === 'ELOOP') { 제외.push({ path: p, 까닭: '심볼릭 링크' }); continue; }
+      throw e;
+    }
+    let buf, 실행;
+    try {
+      const fst = fs.fstatSync(fd);
+      if (!fst.isFile()) { 제외.push({ path: p, 까닭: '보통 파일이 아님' }); continue; }
+      if (fst.size > 보낼파일최대) { 제외.push({ path: p, 까닭: '10 MiB 초과' }); continue; }
+      // Windows에는 O_NOFOLLOW가 없다 — 실제 경로가 저장소 안인지도 본다.
+      if (!안인가(자리)) { 제외.push({ path: p, 까닭: '부모 경로의 링크' }); continue; }
+      buf = fs.readFileSync(fd);
+      실행 = (fst.mode & 0o111) !== 0;
+    } finally { fs.closeSync(fd); }
+    if (buf.length > 보낼파일최대) { 제외.push({ path: p, 까닭: '10 MiB 초과' }); continue; }
+    전체 += buf.length;
+    if (전체 > 보낼전체최대) throw new Error('보낼 미커밋 변경이 모두 합쳐 100 MiB를 넘는다');
+    상태들.set(p, 해시(buf));
+    // 실행 비트를 양쪽(100755 · 100644)으로 모두 보낸다 — HEAD의 실행 파일에서 비트를 뺀 것도 서버에 옮긴다(v3 GPT GD6).
+    // Windows 파일에는 실행 비트가 없어 인덱스의 모드를 따른다(인덱스에 없으면 보통 파일).
+    const 모드 = process.platform === 'win32' ? (인덱스모드().get(p) === '100755' ? '100755' : '100644') : (실행 ? '100755' : '100644');
+    const f = { path: p, buf, mode: 모드, 강제: false };
+    보낼.push(f);
+    if (표.some(xy => xy[0] === 'A')) 새로올림.push(f);
+  }
+  // 인덱스에 새로 올린 파일 가운데 .gitignore에 걸리는 것(git add -f로 올린 것) — 없으면 check-ignore가 1로 끝난다.
+  if (새로올림.length) {
+    const 걸림 = git(뿌리, ['check-ignore', '--no-index', '-z', '--stdin'], { input: `${새로올림.map(f => f.path).join('\0')}\0`, 허용실패: true });
+    const 무시 = new Set(글0나누기(걸림 || ''));
+    for (const f of 새로올림) f.강제 = 무시.has(f.path);
+  }
+  return { 상태들, 보낼, 지울, 제외 };
+}
+
+const 접기 = p => String(p).normalize('NFC').toLowerCase().replace(/\/$/, '');
+
+/** 부모 자리를 막고 있는 보통 파일의 상대 경로. 링크거나 막은 것이 없으면 null. */
+function 막은조상파일(뿌리, rel) {
+  const 칸 = rel.split('/');
+  for (let i = 1; i < 칸.length; i++) {
+    const p = 칸.slice(0, i).join('/');
+    let st;
+    try { st = fs.lstatSync(path.join(뿌리, ...칸.slice(0, i))); } catch { return null; }
+    if (st.isSymbolicLink()) return null;
+    if (!st.isDirectory()) return st.isFile() ? p : null;
+  }
+  return null;
+}
+
+/** 폴더 안의 것이 모두 지울 파일(과 그것만 든 폴더)인가. 무시된 파일이나 링크가 하나라도 있으면 거짓. */
+function 모두삭제될폴더(뿌리, rel, 삭제들) {
+  return fs.readdirSync(path.join(뿌리, ...rel.split('/')), { withFileTypes: true }).every(e => {
+    const p = `${rel}/${e.name}`;
+    if (e.isSymbolicLink()) return false;
+    return e.isDirectory() ? 모두삭제될폴더(뿌리, p, 삭제들) : e.isFile() && 삭제들.has(p);
+  });
+}
+
+/** 대소문자만 다른 이름 바꾸기 쌍 — Map(경로 → 짝 경로). 같은 접은 이름에 D 하나와 A 하나가 있고 이름이 다를 때만(묶음검사가 그 밖은 거절한다). */
+function 대소문자쌍(항목들) {
+  const 무리 = new Map();
+  for (const f of 항목들) { const k = 접기(f.path); 무리.set(k, [...(무리.get(k) || []), f]); }
+  const 쌍 = new Map();
+  for (const fs2 of 무리.values()) {
+    if (fs2.length !== 2) continue;
+    const d = fs2.find(f => f.status === 'D'), a = fs2.find(f => f.status === 'A');
+    if (d && a && d.path !== a.path) { 쌍.set(d.path, a.path); 쌍.set(a.path, d.path); }
+  }
+  return 쌍;
+}
+
+/**
+ * 뿌리부터 모든 부모 폴더와 마지막 이름까지 정확히 같은 이름(대소문자까지)으로 있는가. 대소문자를 가리지 않는 파일 시스템에서
+ * 다른 대소문자의 파일이나 폴더(Docs/a.txt와 docs/a.txt)와 가른다(v3 GPT GD8).
+ */
+function 실제이름있음(뿌리, rel) {
+  let 자리 = 뿌리;
+  try {
+    for (const s of rel.split('/')) {
+      if (!fs.readdirSync(자리).includes(s)) return false;
+      자리 = path.join(자리, s);
+    }
+    return true;
+  } catch { return false; }
+}
+const 같은이름있음 = 실제이름있음; // 예전 이름
+
+/**
+ * 되받은 파일 가운데 이 PC에서 그 사이 바뀐 것 — { 충돌: [{ path, 까닭 }], 지금: Map(경로 → 상태) }.
+ * 기준지문(지금헤드지문)을 주면 같은 커밋의 다른 브랜치로 옮긴 것도 충돌로 본다.
+ */
+function 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 기준지문 = null) {
+  const 충돌 = [];
+  const 지금 = new Map();
+  const 걸기 = (p, 까닭) => 충돌.push({ path: p, 까닭 });
+  if (git(뿌리, ['rev-parse', 'HEAD']).trim() !== 머리) 걸기('(HEAD)', '이 PC의 HEAD가 시작할 때와 다르다');
+  else if (기준지문 && 지금헤드지문(뿌리) !== 기준지문) 걸기('(HEAD)', '이 PC의 브랜치가 시작할 때와 다르다');
+  const 나무 = new Map();
+  for (const 줄 of 글0나누기(git(뿌리, ['ls-tree', '-r', '-z', '--full-tree', 머리]))) {
+    const 탭 = 줄.indexOf('\t');
+    나무.set(줄.slice(탭 + 1), 줄.slice(0, 탭).split(' ')[2]);
+  }
+  // 희소 체크아웃(skip-worktree, ls-files -v의 S · s)으로 일부러 내려받지 않은 경로는 자동 반영하지 않는다 — 지우기를 조용히 빠뜨리거나 숨긴 자리에 쓰지 않게 충돌로 남긴다.
+  const 건너뜀파일 = 항목들.length ? new Set(글0나누기(git(뿌리, ['ls-files', '-v', '-z'])).filter(x => /^[Ss] /.test(x)).map(x => x.slice(2))) : new Set();
+  const 제외들 = 스냅샷.제외.map(x => 접기(x.path));
+  const 깨끗후보 = [];
+  const 삭제들 = new Set(항목들.filter(f => f.status === 'D').map(f => f.path));
+  const 쌍 = 대소문자쌍(항목들);
+  for (const { path: p, status } of 항목들) {
+    if (건너뜀파일.has(p)) { 걸기(p, '희소 체크아웃(skip-worktree) 경로라 자동 반영하지 않는다'); continue; }
+    // 스냅샷과는 아래 치환(빈자리로 보기) 전의 지금 실제 상태로 견준다 — 치환은 반영 계획에만 쓴다(v3 GPT GD9).
+    const 실제값 = 지금상태(뿌리, p);
+    let 값 = 실제값;
+    // 대소문자만 바꾼 이름(D Name.txt + A name.txt) — 대소문자를 가리지 않는 파일 시스템에서는 새 이름이 지울 파일을 가리킨다.
+    // 그 자리에 정확히 같은 이름이 따로 없으면 빈자리로 본다(지울 파일의 내용은 그 D 줄이 기준과 견준다).
+    if (status === 'A' && 쌍.has(p) && 값 !== '없음' && !같은이름있음(뿌리, p)) 값 = '없음';
+    // 파일 ↔ 폴더 치환 — 자리를 막은 것이 모두 이 묶음이 지우는 파일이면, 지운 뒤에는 빈자리다(그 파일들의 충돌은 각자 줄에서 본다).
+    if (status !== 'D' && ((값 === '다름:부모' && 삭제들.has(막은조상파일(뿌리, p))) || (값 === '다름:폴더' && [...삭제들].some(x => x.startsWith(`${p}/`)) && 모두삭제될폴더(뿌리, p, 삭제들)))) 값 = '없음';
+    지금.set(p, 값);
+    const 접은 = 접기(p);
+    if (제외들.some(x => x === 접은 || 접은.startsWith(`${x}/`) || x.startsWith(`${접은}/`))) { 걸기(p, '서버로 보내지 않은 이 PC의 변경이 있다'); continue; }
+    if (값.startsWith('다름:')) { 걸기(p, '심볼릭 링크나 폴더가 그 자리에 있다'); continue; }
+    if (스냅샷.상태들.has(p)) {
+      if (스냅샷.상태들.get(p) !== 실제값) 걸기(p, '이 PC에서 그 사이 바뀌었다');
+    } else if (!나무.has(p)) {
+      if (값 !== '없음') 걸기(p, '이 PC에 같은 이름의 파일이 이미 있다');
+    } else if (값 === '없음') 걸기(p, '이 PC에서 그 사이 지워졌다');
+    else 깨끗후보.push(p);
+  }
+  // 커밋된 그대로인지는 줄끝 변환까지 거친 git blob으로 견준다(Windows 체크아웃의 CRLF를 변경으로 보지 않는다).
+  if (깨끗후보.length) {
+    const 해시들 = 더할 => git(뿌리, ['hash-object', ...더할, '--stdin-paths'], { input: `${깨끗후보.join('\n')}\n` }).trim().split('\n');
+    const 걸러 = 해시들([]), 날것 = 해시들(['--no-filters']);
+    깨끗후보.forEach((p, i) => { if (![걸러[i], 날것[i]].includes(나무.get(p))) 걸기(p, '이 PC에서 그 사이 바뀌었다'); });
+  }
+  return { 충돌, 지금 };
+}
+
+// ── 되받은 묶음 ──────────────────────────────────────────────────────
+/** 서버가 준 묶음을 하나하나 확인해 항목들([{ path, status, sha256, size, mode, buf }])로 바꾼다. 하나라도 어긋나면 던진다. */
+function 묶음검사(묶음) {
+  if (!묶음 || !Array.isArray(묶음.files)) throw new Error('되받은 묶음의 모양이 다르다');
+  const 본것 = new Map(); // 접은 이름 → [{ path, status }]
+  let 전체 = 0;
+  // 같은 접은 이름은 대소문자만 바꾼 이름 바꾸기(D 하나 + A 하나, 이름이 다름)일 때만 둘을 받는다. 그 밖의 겹침은 모두 거절한다.
+  const 겹침검사 = (p, status) => {
+    const 접은 = 접기(p);
+    const 앞 = 본것.get(접은) || [];
+    if (앞.length) {
+      const 쌍됨 = 앞.length === 1 && 앞[0].path !== p && new Set([앞[0].status, status]).size === 2 && [앞[0].status, status].every(x => x === 'D' || x === 'A');
+      if (!쌍됨) throw new Error(`같은 경로가 두 번 왔다(대소문자만 다른 이름 포함): ${p}`);
+    }
+    본것.set(접은, [...앞, { path: p, status }]);
+  };
+  const 기준모드꼴 = /^(?:000000|100644|100755|120000|160000)$/;
+  return 묶음.files.map(f => {
+    const p = 받을경로검사(f?.path);
+    겹침검사(p, f.status);
+    if (f.status === 'D') return { path: p, status: 'D', sha256: null, size: 0, mode: null, baseMode: null, buf: null };
+    if (f.status !== 'A' && f.status !== 'M') throw new Error(`모르는 변경 종류다(${f.status}): ${p}`);
+    if (f.mode !== '100644' && f.mode !== '100755') throw new Error(`보통 파일이 아니다(심볼릭 링크나 다른 저장소): ${p}`);
+    if (!Number.isInteger(f.size) || f.size < 0 || f.size > 받을파일최대) throw new Error(`파일이 20 MiB를 넘는다: ${p}`);
+    전체 += f.size;
+    if (전체 > 받을전체최대) throw new Error('되받을 파일이 모두 합쳐 50 MiB를 넘는다');
+    if (typeof f.data !== 'string') throw new Error(`파일 내용이 없다: ${p}`);
+    const buf = Buffer.from(f.data, 'base64');
+    if (buf.length !== f.size || 해시(buf) !== f.sha256) throw new Error(`SHA-256이 맞지 않는다: ${p}`);
+    if (f.baseMode != null && !기준모드꼴.test(f.baseMode)) throw new Error(`기준 모드가 이상하다: ${p}`);
+    return { path: p, status: f.status, sha256: f.sha256, size: f.size, mode: f.mode, baseMode: f.baseMode ?? null, buf };
+  });
+}
+
+/**
+ * 결과와 백업을 둘 자리 — <뿌리>/.tmp/원격오푸스워커/<이름>. 그 길에 링크나 정션(또는 폴더가 아닌 것)이 있으면 따라가지 않고
+ * 임시 폴더의 synk-remote-opus-conflicts/<이름>으로 간다. 그 길도 믿을 수 없으면 새로 만든 임시 폴더를 쓴다.
+ */
+function 보관자리(뿌리, 이름) {
+  const 만들기 = (바탕, 칸들) => {
+    let 자리 = 바탕;
+    for (const s of 칸들) {
+      자리 = path.join(자리, s);
+      try { fs.mkdirSync(자리, { mode: 0o700 }); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+      const st = fs.lstatSync(자리);
+      if (st.isSymbolicLink() || !st.isDirectory()) return null;
+      if (process.platform !== 'win32' && st.uid !== process.getuid()) return null;
+    }
+    return 자리;
+  };
+  return 만들기(뿌리, ['.tmp', '원격오푸스워커', 이름])
+    || 만들기(os.tmpdir(), ['synk-remote-opus-conflicts', 이름])
+    || fs.mkdtempSync(path.join(os.tmpdir(), 'synk-remote-opus-conflicts-'));
+}
+
+/** 보관 자리 아래에 쓴다. 그 아래 폴더가 링크면 던진다. */
+function 보관쓰기(자리, rel, 쓰기) {
+  const 걸림 = 부모걸림(자리, rel);
+  if (걸림) throw new Error(`${걸림}: ${rel}`);
+  const p = path.join(자리, ...rel.split('/'));
+  fs.mkdirSync(path.dirname(p), { recursive: true });
+  let st = null;
+  try { st = fs.lstatSync(p); } catch { /* 없다 */ }
+  if (st?.isSymbolicLink()) throw new Error(`보관 자리에 링크가 있다: ${rel}`);
+  쓰기(p);
+}
+
+/** 반영하지 못한 결과를 보관 자리에 남기고 그 자리를 돌려준다. */
+function 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌 = [], 결과 = null } = {}) {
+  const 자리 = 보관자리(뿌리, 작업ID);
+  const 놓기 = (rel, 값) => 보관쓰기(자리, rel, p => fs.writeFileSync(p, 값));
+  for (const f of 항목들) if (f.buf) 놓기(`files/${f.path}`, f.buf);
+  const files = 항목들.map(({ path: p, status, sha256, size, mode }) => ({ path: p, status, sha256, size, mode }));
+  놓기('manifest.json', `${JSON.stringify({ 작업ID, baseHead: 머리, 충돌, files }, null, 2)}\n`);
+  if (결과 != null) 놓기('결과.txt', `${결과}\n`);
+  return 자리;
+}
+
+/** Windows에서 백신 · 편집기가 잠깐 쥔 파일은 조금 기다려 다시 바꾼다. 사전검증은 시도할 때마다 바로 앞에서 돌고, 던지면 바꾸지 않는다. */
+function 원자교체(앞, 뒤, { 사전검증 = () => {} } = {}) {
+  for (let i = 0; ; i++) {
+    사전검증();
+    try { fs.renameSync(앞, 뒤); return; } catch (e) {
+      if (i >= 5 || !['EPERM', 'EACCES', 'EBUSY'].includes(e.code)) throw e;
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+  }
+}
+
+const 임시이름 = p => path.join(path.dirname(p), `.synk-remote-${crypto.randomBytes(6).toString('hex')}.tmp`);
+
+/** 빈 폴더만 든 폴더를 지운다. 파일이나 링크가 있으면 던진다. */
+function 빈폴더지우기(p) {
+  for (const e of fs.readdirSync(p, { withFileTypes: true })) {
+    if (!e.isDirectory()) throw new Error(`지우려는 폴더에 다른 파일이 있다: ${e.name}`);
+    빈폴더지우기(path.join(p, e.name));
+  }
+  fs.rmdirSync(p);
+}
+
+/**
+ * Windows에서 실행 비트를 인덱스에 옮긴다 — 서버가 모드를 바꾼 파일(기준 모드와 다름)과 실행 파일로 온 새 파일만. 바꾼 것은 되돌림에 앞 값을 적는다.
+ * 추적 파일은 인덱스의 내용(blob)은 그대로 두고 모드만 바꾼다(update-index --cacheinfo). 새 파일은 반영한 내용을 실행 모드로 올린다.
+ */
+function 실행비트반영(뿌리, 넣을것, 되돌림) {
+  for (const f of 넣을것) {
+    if (f.mode !== '100755' && f.mode !== '100644') continue;
+    const 새파일 = f.status === 'A' || f.baseMode === '000000';
+    if (!새파일 && (!f.baseMode || f.baseMode === f.mode)) continue; // 서버가 모드를 바꾸지 않았다(이 PC의 모드를 그대로 둔다)
+    const 줄 = git(뿌리, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', f.path]).split('\0').find(x => x.endsWith(`\t${f.path}`));
+    if (줄) {
+      const [모드, blob, 단계] = 줄.slice(0, 줄.indexOf('\t')).split(' ');
+      if (단계 !== '0') throw new Error(`병합 중인 파일이라 실행 비트를 바꾸지 않는다: ${f.path}`);
+      if (모드 === f.mode || !['100644', '100755'].includes(모드)) continue;
+      git(뿌리, ['update-index', '--cacheinfo', `${f.mode},${blob},${f.path}`]);
+      되돌림.push({ path: f.path, 앞: `${모드},${blob}`, 뒤: `${f.mode},${blob}` });
+    } else if (f.mode === '100755') {
+      // 상위 · 하위 추적 경로와 부딪히면(tool과 tool/run.sh) 인덱스에 못 올린다 — 작업 트리의 반영은 그대로 두고 알리기만 한다(v3 GPT GD10).
+      try {
+        const blob = git(뿌리, ['hash-object', '-w', '--path', f.path, '--', path.join(뿌리, ...f.path.split('/'))]).trim();
+        git(뿌리, ['update-index', '--add', '--cacheinfo', `100755,${blob},${f.path}`]);
+        되돌림.push({ path: f.path, 앞: null, 뒤: `100755,${blob}` });
+        알림(`실행 파일로 온 새 파일을 실행 모드로 인덱스에 올렸다(Windows 파일에는 실행 비트가 없다): ${f.path}`);
+      } catch (e) {
+        알림(`실행 파일로 온 새 파일을 인덱스에 올리지 못했다 · 파일은 반영했다(실행 비트는 직접 git add --chmod=+x로 남긴다): ${f.path} · ${짧게(e.message, 200)}`);
+      }
+    }
+  }
+}
+
+/**
+ * 충돌이 없다고 확인된 항목들을 반영한다. 모두 백업하고, 지울 것을 먼저 지우고(파일과 폴더가 서로 바뀌는 자리를 비운다),
+ * 새 내용을 모두 임시 파일에 써 둔 뒤 하나씩 갈아 끼운다. 중간에 어긋나면 지운 파일까지 앞 내용으로 되돌린다.
+ * 지금은 충돌찾기가 읽은 상태다 — 지우기와 갈아 끼우기 직전에 한 번 더 견준다.
+ * 기준지문(지금헤드지문)을 주면 시작할 때와 지우기 · 갈아 끼우기 직전마다 이 PC의 HEAD와 브랜치를 다시 보고, 바뀌었으면 던져 앞 내용으로 되돌린다.
+ * 대소문자만 바꾼 이름(D Name.txt + A name.txt)은 옛 이름을 임시 이름으로 옮겨 두고 새 이름을 쓴 뒤 임시 파일을 지운다(실패하면 옛 이름으로 돌려놓는다).
+ * Windows는 파일에 실행 비트를 담지 못한다 — 서버가 실행 비트를 바꿨으면(기준 모드와 다르면) 이 PC의 인덱스 모드만 바꾼다(내용은 스테이징하지 않는다).
+ * 인덱스에 없는 새 파일이 실행 파일로 왔으면 그 내용을 실행 모드로 인덱스에 올린다(Windows에서 실행 비트를 남길 곳이 인덱스뿐이다). 실패하면 인덱스도 되돌린다.
+ */
+function 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문 = null, 윈도우 = process.platform === 'win32' } = {}) {
+  const 머리확인 = () => { if (기준지문 && 지금헤드지문(뿌리) !== 기준지문) throw new Error('반영하는 동안 이 PC의 HEAD가 바뀌었다'); };
+  const 쌍 = 대소문자쌍(항목들);
+  const 대피들 = new Map(); // 대소문자 쌍의 옛 이름 → 임시 자리
+  const 모드되돌림 = []; // [{ path, 앞: 'mode,sha' | null }] — 바꾼 인덱스 모드
+  const 백업자리 = 보관자리(뿌리, `${작업ID}.backup`);
+  const 임시들 = new Map();
+  const 바꾼 = [];
+  const 만든폴더 = [];
+  const 자리 = p => path.join(뿌리, ...p.split('/'));
+  const 백업 = p => path.join(백업자리, ...p.split('/'));
+  const 지울것 = 항목들.filter(f => f.status === 'D');
+  const 넣을것 = 항목들.filter(f => f.status !== 'D');
+  const 그대로인가 = f => { if (지금상태(뿌리, f.path) !== 지금.get(f.path)) throw new Error(`반영 직전에 파일이 바뀌었다: ${f.path}`); };
+  const 부모만들기 = p => {
+    const 걸림 = 부모걸림(뿌리, p);
+    if (걸림) throw new Error(`${걸림}: ${p}`);
+    const 칸 = p.split('/');
+    for (let i = 1; i < 칸.length; i++) {
+      const d = path.join(뿌리, ...칸.slice(0, i));
+      try { fs.mkdirSync(d); 만든폴더.push(d); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+    }
+  };
+  /**
+   * POSIX에서 갈아 끼울 파일의 권한 — 있던 파일은 그 권한(0600 등)을 지키고 서버가 실행 비트를 바꿨을 때만 그 비트를 반영한다.
+   * 새 파일은 umask를 따르고 실행 파일이면 읽기 비트에 맞춰 실행 비트를 더한다(v3 GPT GD4).
+   */
+  const 줄권한 = f => {
+    const 실행으로 = m => m | ((m & 0o444) >> 2);
+    let 옛 = null;
+    try { const st = fs.lstatSync(자리(f.path)); if (st.isFile()) 옛 = st.mode & 0o777; } catch { /* 없다 */ }
+    if (옛 == null || 지금.get(f.path) === '없음') {
+      const 새 = 0o666 & ~process.umask();
+      return f.mode === '100755' ? 실행으로(새) : 새;
+    }
+    if (!f.baseMode || f.baseMode === f.mode) return 옛;
+    return f.mode === '100755' ? 실행으로(옛) : 옛 & ~0o111;
+  };
+  /**
+   * 대소문자를 가리지 않는 파일 시스템에서 부모 폴더의 대소문자만 바뀐 이름(Docs/a.txt → docs/a.txt) — 옛 폴더에 빈 폴더만 남았으면
+   * 임시 이름을 거쳐 새 대소문자로 바꾼다. 옮기지 않는 파일이 남았으면 던진다(v3 GPT GD7).
+   */
+  const 폴더바꿈 = [];
+  const 빈폴더뿐 = p => fs.readdirSync(p, { withFileTypes: true }).every(e => e.isDirectory() && !e.isSymbolicLink() && 빈폴더뿐(path.join(p, e.name)));
+  const 폴더대소문자맞추기 = rel => {
+    const 칸 = rel.split('/');
+    for (let i = 0; i < 칸.length - 1; i++) {
+      const 부모 = path.join(뿌리, ...칸.slice(0, i));
+      let 이름들;
+      try { 이름들 = fs.readdirSync(부모); } catch { return; }
+      if (이름들.includes(칸[i])) continue;
+      const 실제 = 이름들.find(x => 접기(x) === 접기(칸[i]));
+      const 앞 = 실제 && path.join(부모, 실제), 뒤 = path.join(부모, 칸[i]);
+      if (!실제 || !fs.existsSync(뒤)) return; // 없거나 대소문자를 가리는 파일 시스템이다 — 부모만들기가 새로 만든다
+      const st = fs.lstatSync(앞);
+      if (st.isSymbolicLink() || !st.isDirectory()) return; // 부모만들기가 거절한다
+      if (!빈폴더뿐(앞)) throw new Error(`대소문자만 다른 폴더(${실제})에 옮기지 않는 파일이 있어 반영하지 않는다: ${rel}`);
+      const 임시 = 임시이름(앞);
+      fs.renameSync(앞, 임시);
+      try { fs.renameSync(임시, 뒤); } catch (e) { fs.renameSync(임시, 앞); throw e; }
+      폴더바꿈.push({ 앞, 뒤 });
+    }
+  };
+  let 되돌림실패 = false;
+  try {
+    머리확인();
+    for (const f of 항목들) {
+      if (지금.get(f.path) === '없음') continue;
+      보관쓰기(백업자리, f.path, p => fs.copyFileSync(자리(f.path), p));
+      if (해시(fs.readFileSync(백업(f.path))) !== 지금.get(f.path)) throw new Error(`반영 직전에 파일이 바뀌었다: ${f.path}`);
+    }
+    for (const f of 지울것) {
+      머리확인();
+      그대로인가(f);
+      if (지금.get(f.path) === '없음') continue;
+      if (쌍.has(f.path)) {
+        // 부모 폴더의 대소문자도 바뀌면(Docs/a.txt → docs/a.txt) 옛 폴더를 비워 이름을 바꿀 수 있게 뿌리에 옮겨 둔다.
+        const 같은부모 = path.posix.dirname(f.path) === path.posix.dirname(쌍.get(f.path));
+        const 대피 = 임시이름(같은부모 ? 자리(f.path) : path.join(뿌리, '_'));
+        fs.renameSync(자리(f.path), 대피);
+        대피들.set(f.path, 대피);
+      } else fs.rmSync(자리(f.path));
+      바꾼.push(f);
+    }
+    for (const f of 넣을것) {
+      if (쌍.has(f.path)) 폴더대소문자맞추기(f.path);
+      부모만들기(f.path);
+      if (지금상태(뿌리, f.path) === '다름:폴더') {
+        // 이 묶음이 안의 파일을 지워 비운 폴더만 지운다. 원래 빈자리에 반영 직전 새로 생긴 폴더는 남의 것이라 건드리지 않는다.
+        if (!지울것.some(x => x.path.startsWith(`${f.path}/`))) throw new Error(`반영 직전에 그 자리에 새 폴더가 생겼다: ${f.path}`);
+        빈폴더지우기(자리(f.path));
+      }
+      const 임시 = 임시이름(자리(f.path));
+      임시들.set(f.path, 임시);
+      // 임시 파일은 남이 못 읽게 0600으로 만들고, 갈아 끼우기 전에 맞는 권한을 준다(v3 GPT GD4).
+      fs.writeFileSync(임시, f.buf, { flag: 'wx', mode: 0o600 });
+      if (process.platform !== 'win32') fs.chmodSync(임시, 줄권한(f));
+    }
+    for (const f of 넣을것) {
+      원자교체(임시들.get(f.path), 자리(f.path), { 사전검증: () => { 머리확인(); 그대로인가(f); } });
+      임시들.delete(f.path);
+      바꾼.push(f);
+      if (지금상태(뿌리, f.path) !== f.sha256) throw new Error(`반영 뒤 SHA-256이 맞지 않는다: ${f.path}`);
+    }
+    if (윈도우) 실행비트반영(뿌리, 넣을것, 모드되돌림);
+    머리확인();
+  } catch (e) {
+    for (const { path: mp, 앞, 뒤 } of 모드되돌림.reverse()) {
+      try {
+        // 지금 인덱스가 이 실행이 적은 (모드, blob) 그대로일 때만 되돌린다 — 그 사이 직접 git add한 스테이징은 덮지 않는다(v3 GPT GD5).
+        const 줄 = git(뿌리, ['--literal-pathspecs', 'ls-files', '-s', '-z', '--', mp]).split('\0').find(x => x.endsWith(`\t${mp}`));
+        const 지금값 = 줄 ? 줄.slice(0, 줄.indexOf('\t')).split(' ').slice(0, 2).join(',') : null;
+        if (지금값 !== 뒤) { 알림(`인덱스가 그 사이 바뀌어 실행 모드를 되돌리지 않았다: ${mp}`); continue; }
+        git(뿌리, 앞 ? ['update-index', '--cacheinfo', `${앞},${mp}`] : ['update-index', '--force-remove', '--', mp]);
+      } catch { 되돌림실패 = true; }
+    }
+    const 되돌리기 = f => {
+      try {
+        // 내가 쓴 내용일 때만 되돌린다 — 그 사이 다른 사람이 또 바꿨으면 그대로 둔다.
+        const 내것인가 = () => { if (지금상태(뿌리, f.path) !== (f.status === 'D' ? '없음' : f.sha256)) throw new Error('그 사이 또 바뀌었다'); };
+        내것인가();
+        if (대피들.has(f.path)) { // 대소문자 쌍의 옛 이름은 옮겨 둔 그 파일을 그대로 돌려놓는다
+          fs.renameSync(대피들.get(f.path), 자리(f.path));
+          대피들.delete(f.path);
+          return;
+        }
+        if (지금.get(f.path) === '없음') { fs.rmSync(자리(f.path), { force: true }); return; }
+        if (부모걸림(뿌리, f.path)) throw new Error('부모 경로가 바뀌었다');
+        fs.mkdirSync(path.dirname(자리(f.path)), { recursive: true });
+        const 임시 = 임시이름(자리(f.path));
+        임시들.set(임시, 임시);
+        fs.copyFileSync(백업(f.path), 임시);
+        원자교체(임시, 자리(f.path), { 사전검증: 내것인가 });
+        임시들.delete(임시);
+      } catch { 되돌림실패 = true; }
+    };
+    바꾼.filter(f => f.status !== 'D').reverse().forEach(되돌리기);
+    for (const [열쇠, t] of 임시들) { try { fs.rmSync(t, { force: true }); 임시들.delete(열쇠); } catch { /* 아래에서 다시 */ } }
+    for (const { 앞, 뒤 } of 폴더바꿈.reverse()) {
+      try { const t = 임시이름(뒤); fs.renameSync(뒤, t); fs.renameSync(t, 앞); } catch { 되돌림실패 = true; }
+    }
+    for (const d of 만든폴더.reverse()) { try { fs.rmdirSync(d); } catch { /* 이미 없거나 다른 파일이 들어왔다 */ } }
+    바꾼.filter(f => f.status === 'D').reverse().forEach(되돌리기);
+    if (되돌림실패) e.message += ` · 되돌리지 못한 파일이 있다(앞 내용: ${백업자리})`;
+    e.되돌림실패 = 되돌림실패;
+    throw e;
+  } finally {
+    for (const t of 임시들.values()) { try { fs.rmSync(t, { force: true }); } catch { /* 잠긴 임시 파일은 남는다 */ } }
+    // 옮겨 둔 옛 이름 — 성공했으면 지우고, 돌려놓지 못했으면 백업 자리에 앞 내용이 남는다.
+    for (const t of 대피들.values()) { try { fs.rmSync(t, { force: true }); } catch { /* 잠긴 임시 파일은 남는다 */ } }
+    if (!되돌림실패) { try { fs.rmSync(백업자리, { recursive: true, force: true }); } catch { /* 잠긴 백업은 남는다 */ } }
+  }
+  // 파일을 지워 빈 폴더가 된 자리를 정리한다(git처럼).
+  for (const f of 지울것) {
+    for (let d = path.posix.dirname(f.path); d !== '.'; d = path.posix.dirname(d)) {
+      try { fs.rmdirSync(자리(d)); } catch { break; }
+    }
+  }
+}
+
+// ── 로그인 파일 ──────────────────────────────────────────────────────
+const 보낼계정칸 = ['oauthAccount', 'userID', 'hasCompletedOnboarding', 'lastOnboardingVersion', 'hasAvailableSubscription'];
+const 갱신토큰지문 = oauth => (typeof oauth?.refreshToken === 'string' && oauth.refreshToken ? 해시(oauth.refreshToken) : null);
+const JSON읽기 = 글 => JSON.parse(String(글).replace(/^﻿/, ''));
+
+/** 이 PC의 계정 폴더에서 보낼 로그인 파일을 읽는다 — { 파일, 원래해시, 보낸해시, 갱신토큰지문, 파일들 }. 갱신토큰지문은 refreshToken의 SHA-256이다(원문은 남기지 않는다). */
+function 로그인읽기(계정, { home = os.homedir() } = {}) {
+  const 폴더 = 계정.configDir || path.join(home, '.claude');
+  const 파일 = path.join(폴더, '.credentials.json');
+  const 원글 = fs.readFileSync(파일);
+  let j;
+  try { j = JSON읽기(원글); } catch { throw new Error('.credentials.json이 깨졌다'); }
+  if (typeof j?.claudeAiOauth?.accessToken !== 'string' || !j.claudeAiOauth.accessToken) throw new Error('.credentials.json에 구독 로그인이 없다');
+  const 보낼글 = JSON.stringify({ claudeAiOauth: j.claudeAiOauth });
+  const 파일들 = { '.credentials.json': 보낼글 };
+  for (const p of [path.join(폴더, '.claude.json'), ...(계정.configDir ? [] : [path.join(home, '.claude.json')])]) {
+    try {
+      const c = JSON읽기(fs.readFileSync(p));
+      파일들['.claude.json'] = JSON.stringify(Object.fromEntries(보낼계정칸.filter(k => c[k] !== undefined).map(k => [k, c[k]])));
+      break;
+    } catch { /* 없거나 못 읽으면 보내지 않는다 */ }
+  }
+  return { 파일, 원래해시: 해시(원글), 보낸해시: 해시(Buffer.from(보낼글)), 갱신토큰지문: 갱신토큰지문(j.claudeAiOauth), 파일들 };
+}
+
+/**
+ * 서버에서 갱신된 로그인을 이 PC에 되돌린다 — '같음' | '반영' | '로컬이새것' | '못씀'.
+ * 이 PC의 파일이 보낼 때 그대로이거나, refreshToken이 보낸 것과 같고(다른 칸만 바뀜) 서버 것의 만료 시각이 확실히 더 뒤일 때만 바꾼다.
+ * refreshToken이 없거나 다르면 이 PC에서 갱신했거나 다른 계정으로 로그인한 것이라 만료 시각과 상관없이 덮지 않는다. claudeAiOauth 말고 다른 칸은 그대로 둔다.
+ */
+function 로그인역동기화(로그인, 받은) {
+  if (!Buffer.isBuffer(받은) || !받은.length) return '못씀';
+  if (해시(받은) === 로그인.보낸해시) return '같음';
+  let 새;
+  try { 새 = JSON읽기(받은).claudeAiOauth; } catch { return '못씀'; }
+  if (typeof 새?.accessToken !== 'string' || !새.accessToken || typeof 새.refreshToken !== 'string' || !새.refreshToken) return '못씀';
+  let 원글, 지금;
+  try { 원글 = fs.readFileSync(로그인.파일); 지금 = JSON읽기(원글); } catch { return '로컬이새것'; } // 그 사이 로그아웃했거나 쓰는 중이다
+  const 때 = v => (Number.isFinite(v?.expiresAt) ? v.expiresAt : null);
+  const 더새것 = 때(새) != null && 때(지금?.claudeAiOauth) != null && 때(새) > 때(지금.claudeAiOauth);
+  if (해시(원글) !== 로그인.원래해시) {
+    const 같은로그인 = 로그인.갱신토큰지문 != null && 갱신토큰지문(지금?.claudeAiOauth) === 로그인.갱신토큰지문;
+    if (!같은로그인 || !더새것) return '로컬이새것';
+  }
+  const 임시 = `${로그인.파일}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp`;
+  try {
+    fs.writeFileSync(임시, JSON.stringify({ ...지금, claudeAiOauth: 새 }), { flag: 'wx', mode: 0o600 });
+    // 판정한 뒤 갈아 끼우기 직전에(다시 시도할 때마다) 이 PC에서 또 로그인했으면 그쪽을 지킨다.
+    원자교체(임시, 로그인.파일, { 사전검증: () => {
+      let 다시 = null;
+      try { 다시 = fs.readFileSync(로그인.파일); } catch { /* 로그아웃했다 */ }
+      if (!다시?.equals(원글)) throw Object.assign(new Error('이 PC의 로그인이 그 사이 바뀌었다'), { 로컬이새것: true });
+    } });
+  } catch (e) {
+    if (e.로컬이새것) return '로컬이새것';
+    throw e;
+  } finally { fs.rmSync(임시, { force: true }); }
+  return '반영';
+}
+
+// ── 서버 명령 ────────────────────────────────────────────────────────
+// 모든 SSH는 runner로 들어간다(통제면). claude-worker는 SSH가 없는 순수 비특권 실행 주체로, runner가 sudo -n -u claude-worker env -i로 내려 보낼 때만 돈다.
+// 자리는 운영에서 늘 아래 값이다(서버 환경변수로 바꿀 수 없다). 다른 자리는 node --test 안에서만 실행의 덧.테스트…로 받는다.
+const 인증뿌리 = '/dev/shm/synk-claude-auth'; // RAM(tmpfs) · runner 것(711) — claude-worker는 넘겨받은 제 시도 자리만 지나간다
+const 잠금뿌리 = '/opt/synk-worker/claude-lock'; // runner 것(700) — coding.lock · coding.owner · coding.dirty. claude-worker는 읽지도 못한다
+const 작업뿌리 = '/opt/synk-worker/claude-jobs'; // runner 것(711) — 작업 폴더는 runner가 준비한 뒤 claude-worker에게 넘긴다
+const 미러뿌리 = '/opt/synk-worker/claude-repo.git'; // runner 것 · claude-worker는 읽기만
+const 노드캐시뿌리 = '/opt/synk-worker/claude-node-cache'; // runner 것 · claude-worker는 읽기만
+const 실행사용자 = 'claude-worker';
+const 원격사용자 = 실행사용자; // 예전 이름
+
+/** 서버 자리 — 운영은 늘 기본 자리다. 다른 자리는 node --test 안에서만 받는다. */
+function 시험자리(루트, 기본, 이름) {
+  if (루트 == null || 루트 === 기본) return 기본;
+  if (!process.env.NODE_TEST_CONTEXT) throw new Error(`${이름} 자리는 ${기본}만 쓴다`);
+  if (!/^\/?[A-Za-z0-9._:/-]+$/.test(String(루트)) || String(루트).split('/').includes('..')) throw new Error(`시험 ${이름} 자리 형식 오류: ${루트}`);
+  return String(루트);
+}
+const 인증루트확인 = 루트 => 시험자리(루트, 인증뿌리, '로그인');
+const 잠금루트확인 = 루트 => 시험자리(루트, 잠금뿌리, '잠금');
+const 작업루트확인 = 루트 => 시험자리(루트, 작업뿌리, '작업');
+const 미러루트확인 = 루트 => 시험자리(루트, 미러뿌리, '미러');
+const 노드캐시확인 = 루트 => 시험자리(루트, 노드캐시뿌리, 'node_modules 캐시');
+const ID확인 = id => { if (!작업ID꼴.test(String(id || ''))) throw new Error(`작업 ID 형식 오류: ${id}`); return id; };
+
+const 잠금자리줄 = 루트 => `LOCK_DIR=${셸따옴(잠금루트확인(루트))}`;
+/** 작업 자리 줄. 시도(1부터)를 주면 그 시도만의 로그인 자리 AUTH_DIR을 정한다 — 계정을 바꿀 때 앞 시도의 자리를 다시 쓰지 않는다. */
+const 작업자리줄 = (id, { 시도 = null, 인증루트 = null, 작업루트 = null, 미러루트 = null, 노드캐시 = null } = {}) => {
+  ID확인(id);
+  if (시도 != null && !(Number.isInteger(시도) && 시도 > 0 && 시도 < 1000)) throw new Error(`시도 번호 형식 오류: ${시도}`);
+  return `JOBS_ROOT=${셸따옴(작업루트확인(작업루트))}; JOB_DIR="$JOBS_ROOT/${id}"; AUTH_ROOT=${셸따옴(인증루트확인(인증루트))}${시도 != null ? `; AUTH_DIR="$AUTH_ROOT/${id}-${시도}"` : ''}; `
+    + `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}`;
+};
+/** 이 작업의 모든 시도의 로그인 자리를 지우는 줄(자리는 claude-worker 것이라 sudo로 지운다 — 링크는 따라가지 않는다). */
+const 작업로그인지우기 = id => `sudo -n rm -rf "$AUTH_ROOT/${id}" "$AUTH_ROOT/${id}"-[0-9]*`;
+/** 로그인을 쓰기 직전 검사 — 링크가 아니고 runner 것이며 RAM(tmpfs)이고 스왑으로 내려가지 않아야 한다. 아니면 그 자리에서 끝낸다. */
+const 인증루트검사줄 = [
+  '[ ! -L "$AUTH_ROOT" ] && mkdir -p "$AUTH_ROOT" && [ -O "$AUTH_ROOT" ] && chmod 711 "$AUTH_ROOT" || { echo "auth root not mine" >&2; exit 94; }',
+  '[ "$(stat -f -c %T "$AUTH_ROOT")" = "tmpfs" ] || { echo "auth root is not tmpfs" >&2; exit 95; }',
+  // 스왑으로 내려가지 않는 tmpfs(noswap)이거나 스왑이 아예 꺼져 있어야 한다(v3 GPT GE7).
+  'findmnt -no OPTIONS -T "$AUTH_ROOT" 2>/dev/null | grep -qw noswap || [ -z "$(swapon --noheadings 2>/dev/null)" ] || { echo "auth root may swap" >&2; exit 95; }',
+].join('\n');
+/**
+ * claude-worker로 내려가는 앞머리 — 빈 환경(env -i)에 작업마다 따로인 HOME(=$JOB_DIR/home)과 runner의 PATH만 준다.
+ * 로그인 셸도 bash도 거치지 않아 ~/.bashrc · ~/.profile · ~/.ssh/rc · ~/.gitconfig를 하나도 읽지 않는다. 부르는 쪽이 앞에 `cd / &&`를 붙인다
+ * (runner의 지금 자리 /home/runner(700)를 물려주지 않는다).
+ */
+const 내려가기 = `sudo -n -u ${실행사용자} env -i HOME="$JOB_DIR/home" PATH="$PATH"`;
+
+/** 원격 명령을 ASCII로 만든다 — 한글이 든 명령은 base64로 감싼다. 너무 길면 던진다(조용히 잘리지 않게). */
+function 원격명령(글) {
+  const 낼 = /^[\x00-\x7f]*$/.test(글) ? 글 : `eval "$(printf %s '${Buffer.from(글, 'utf8').toString('base64')}' | base64 -d)"`;
+  if (낼.length > 명령최대) throw new Error(`원격 명령이 너무 길다(${낼.length}바이트) — claude 인자를 줄이고 긴 글은 지시문에 넣는다`);
+  return 낼;
+}
+
+/**
+ * 셸 함수 synk_alive · synk_stop — runner가 sudo로 claude-worker의 프로세스를 하나도 남김없이 멈춘다. 예외가 없다(이름 · cgroup · 세션을 보지 않는다).
+ * runner가 통제하므로 claude-worker 쪽에는 지킬 세션이 없다 — 이름을 sshd로 바꾸거나, 사용자 관리자처럼 보이는 cgroup에 있거나, env -i로 빠져나간 데몬이어도 잡는다.
+ * synk_alive: claude-worker의 살아 있는(좀비 아닌) PID. id나 ps 자체가 실패하면(ps의 종료 1은 「하나도 없음」) 실패다.
+ * synk_stop: 사용자 slice(systemd --user와 그 서비스)를 멈추고 crontab을 지운 뒤, pkill -TERM으로 4초까지 기다리고 남으면 -KILL을 8초까지 되풀이한다.
+ * 다시 보아 하나도 없을 때만 0이고 $LOCK_DIR/coding.dirty를 지운다. 하나라도 남거나 ps · sudo가 실패하면 coding.dirty를 남기고 1이다
+ * (coding.dirty는 runner 전용 700 자리라 claude-worker가 지우지 못한다 — 다음 작업이 로그인을 쓰기 전에 다시 멈춘다). 잠금을 쥔 명령에서만 부른다.
+ */
+const 멈추기함수 = [
+  'synk_alive() {',
+  '  local o rc',
+  `  id -u ${실행사용자} >/dev/null 2>&1 || return 1`,
+  `  o=$(ps -u ${실행사용자} -o pid=,stat= 2>/dev/null) && rc=0 || rc=$?`,
+  '  [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; } || return 1',
+  "  printf '%s\\n' \"$o\" | awk '$1 ~ /^[0-9]+$/ && $2 !~ /^[ZX]/ {print $1}'",
+  '}',
+  'synk_stop() {',
+  '  local U L n t0',
+  `  U=$(id -u ${실행사용자}) || return 1`,
+  '  sudo -n systemctl stop "user-${U}.slice" 2>/dev/null || true',
+  `  sudo -n crontab -r -u ${실행사용자} 2>/dev/null || true`,
+  '  L=$(synk_alive) || { : > "$LOCK_DIR/coding.dirty"; return 1; }',
+  '  if [ -n "$L" ]; then',
+  `    sudo -n pkill -TERM -u ${실행사용자} 2>/dev/null || true`,
+  '    n=0; t0=$SECONDS',
+  '    while L=$(synk_alive) && [ -n "$L" ] && [ "$n" -lt 16 ] && [ $((SECONDS-t0)) -lt 4 ]; do n=$((n+1)); sleep 0.25; done',
+  '    n=0; t0=$SECONDS',
+  `    while L=$(synk_alive) && [ -n "$L" ] && [ "$n" -lt 32 ] && [ $((SECONDS-t0)) -lt 8 ]; do n=$((n+1)); sudo -n pkill -KILL -u ${실행사용자} 2>/dev/null || true; sleep 0.25; done`,
+  '  fi',
+  '  L=$(synk_alive) && [ -z "$L" ] || { : > "$LOCK_DIR/coding.dirty"; return 1; }',
+  '  rm -f "$LOCK_DIR/coding.dirty"',
+  '}',
+].join('\n');
+
+/**
+ * 이 작업이 지금 잠금을 쥐고 있는지 본다 — runner가 쥐면서 적어 둔 작업 ID(coding.owner)가 같고, coding.lock에 실제로 살아 있는 flock이 걸려 있어야 한다.
+ * 잠금 셸이 강제로 죽어 coding.owner만 낡아 남았으면 flock이 비어 있어 막힌다(종료 92). flock이 없거나 다른 까닭으로 실패해도 막는다
+ * (충돌 종료 코드 75일 때만 통과). 사용자 전체를 멈추거나 로그인 · 작업 폴더를 다루는 명령은 모두 이것을 먼저 본다.
+ * 확인하기 전에 coding.op.lock에 공유 잠금(fd 8)을 잡고, 그 원격 명령이 끝날 때까지 쥔다. 잠금 명령은 coding.lock을 놓기 전에 같은 파일에 배타 잠금을 잡으므로,
+ * 이미 확인을 통과해 도는 이 작업의 통제 명령(멈추기 · 로그인 쓰기 · 정리 …)이 모두 끝난 뒤에야 놓는다 — 놓은 뒤에 뒤늦게 도는 명령이 다음 작업에 끼어들지 못한다.
+ * 오래 도는 클로드명령만은 확인한 뒤 fd 8을 닫는다(잠금 명령이 끊김 정리를 기다리며 멈춰 서지 않게).
+ * 배타: 로그인 쓰기와 정리는 서로 배타(-x)로 잡는다 — 시간 초과로 끊긴 로그인 쓰기가 끝나기 전에는 정리가 @@READY를 내지 못한다(v3 GPT GD1).
+ */
+const 잠금확인줄 = (작업ID, { 잠금루트 = null, 배타 = false } = {}) => `${잠금자리줄(잠금루트)}; [ ! -L "$LOCK_DIR" ] && [ ! -L "$LOCK_DIR/coding.lock" ] && [ ! -L "$LOCK_DIR/coding.owner" ] && [ ! -L "$LOCK_DIR/coding.op.lock" ] && [ -f "$LOCK_DIR/coding.lock" ] `
+  + `&& { exec 8>>"$LOCK_DIR/coding.op.lock"; } && flock -w 120 ${배타 ? '-x' : '-s'} 8 `
+  + `&& [ "$(cat "$LOCK_DIR/coding.owner" 2>/dev/null)" = ${ID확인(작업ID)} ] && { flock -n -E 75 "$LOCK_DIR/coding.lock" true && false || [ $? = 75 ]; } || { echo "coding lock not held" >&2; exit 92; }`;
+
+/**
+ * 작업 내내 잠금을 쥐고 있는 명령 — runner로 돈다. $LOCK_DIR(700)의 coding.lock(600)에 flock을 쥐고, 쥔 작업 ID를 coding.owner(600)로 갈아 끼운 뒤 @@LOCKED를 낸다.
+ * stdin에서 @@CLEAN_RELEASE 줄을 받거나 stdin이 닫힐 때까지 쥔다(이 PC가 끊겨도 닫힌다). 쥔 뒤에는 자식 프로세스를 두지 않는다(read 내장 명령으로 기다린다).
+ * @@CLEAN_RELEASE 없이 끊겼으면(이 PC가 정리를 마치지 못했다) 잠금 fd 9를 놓기 전에 claude-worker를 모두 멈추고 이 작업의 로그인을 지운다.
+ * 멈추지 못했으면 coding.dirty가 남는다(다음 작업이 로그인을 쓰기 전에 다시 멈춘다).
+ */
+const 잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 = {}) => ['set -u', "trap '' PIPE HUP", 'umask 077', 원격PATH줄, 잠금자리줄(자리.잠금루트), 작업자리줄(작업ID, 자리),
+  '[ ! -L "$LOCK_DIR" ] && mkdir -p "$LOCK_DIR" && [ -d "$LOCK_DIR" ] && [ ! -L "$LOCK_DIR" ] && [ -O "$LOCK_DIR" ] && chmod 700 "$LOCK_DIR" && [ ! -L "$LOCK_DIR/coding.lock" ] || exit 96',
+  'exec 9>>"$LOCK_DIR/coding.lock" || exit 96',
+  'chmod 600 "$LOCK_DIR/coding.lock" 2>/dev/null || true',
+  `flock -n 9 || { echo "@@WAIT"; flock -w ${Number(대기초)} 9; } || exit 75`,
+  `o="$LOCK_DIR/.owner.$$"; rm -f "$o"; printf %s ${작업ID} > "$o" && chmod 600 "$o" && mv -f "$o" "$LOCK_DIR/coding.owner" || { rm -f "$o"; exit 96; }`,
+  'echo "@@LOCKED"',
+  'clean=0; while IFS= read -r line; do [ "$line" = "@@CLEAN_RELEASE" ] && clean=1 && break; done',
+  'rm -f "$LOCK_DIR/coding.owner"; echo "@@RELEASED"',
+  // coding.lock(fd 9)을 놓기 전에 배타로 쥔다 — 이미 확인을 통과해 도는 이 작업의 통제 명령이 모두 끝나기를 기다린다(그 뒤에 오는 것은 표시가 없어 92로 막힌다).
+  // 그것도 120초 안에 못 쥐면 무시하지 않고 coding.dirty를 남긴다 — 다음 작업이 로그인을 쓰기 전에 다시 멈춘다(v3 GPT GD1).
+  'opl=0; { [ ! -L "$LOCK_DIR/coding.op.lock" ] && exec 8>>"$LOCK_DIR/coding.op.lock" && flock -w 120 -x 8; } && opl=1 || : > "$LOCK_DIR/coding.dirty"',
+  멈추기함수,
+  `if [ "$clean" != 1 ] || [ -e "$LOCK_DIR/coding.dirty" ]; then synk_stop </dev/null || true; ${작업로그인지우기(작업ID)} </dev/null; rm -f "$LOCK_DIR/.base-index.${작업ID}"; fi`,
+  '[ "$opl" = 1 ] || : > "$LOCK_DIR/coding.dirty"',
+].join('\n');
+
+/**
+ * 잠금을 쥐자마자 앞 작업이 남긴 것을 치운다. claude-worker의 남은 프로세스를 모두 멈추고(못 멈추면 실패), 남은 로그인 자리를 모두 지운다.
+ * 프로세스가 하나도 없으니 산 작업은 없다 — 작업 폴더는 3시간 지난 것만 지운다(--유지나 실패로 남긴 폴더를 그동안 볼 수 있게).
+ */
+const 버린작업치우기 = [
+  '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
+  'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
+  'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
+  '  [ -e "$a" ] || [ -L "$a" ] || continue',
+  '  sudo -n rm -rf -- "$a" </dev/null',
+  'done',
+  '[ ! -L "$JOBS_ROOT" ] && mkdir -p "$JOBS_ROOT" && [ -O "$JOBS_ROOT" ] && chmod 711 "$JOBS_ROOT" || { echo "jobs root not mine" >&2; exit 94; }',
+  // 남긴 작업은 남긴 때(runner 전용 $LOCK_DIR/.keep.<작업ID>의 mtime)부터, 표시가 없으면 폴더의 mtime부터 3시간을 센다.
+  'for d in "$JOBS_ROOT"/*; do',
+  '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
+  '  k="$LOCK_DIR/.keep.${d##*/}"; [ -f "$k" ] && [ ! -L "$k" ] || k="$d"',
+  '  if [ -n "$(find "$k" -maxdepth 0 -mmin +180 2>/dev/null || true)" ]; then',
+  '    sudo -n rm -rf -- "$d" </dev/null; rm -f "$LOCK_DIR/.keep.${d##*/}"; git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}" 2>/dev/null || true',
+  '  fi',
+  'done',
+  // 끊겨 정리하지 못한 작업의 기준 인덱스와 폴더 없이 남은 보존 표시도 3시간이 지나면 지운다(runner 전용 자리).
+  'find "$LOCK_DIR" -maxdepth 1 \\( -name ".base-index.*" -o -name ".keep.*" \\) -type f -mmin +180 -delete 2>/dev/null || true',
+].join('\n');
+
+/** origin 주소를 로그인 정보 없는 https 주소로 바꾼다. 바꿀 수 없으면 null. */
+function 공개주소(url) {
+  const s = String(url || '').trim();
+  const ssh = /^(?:ssh:\/\/)?git@([A-Za-z0-9.-]+)[:/]([A-Za-z0-9._/-]+)$/.exec(s);
+  if (ssh) return `https://${ssh[1]}/${ssh[2]}`;
+  const web = /^https:\/\/(?:[^@/]*@)?([A-Za-z0-9.-]+\/[A-Za-z0-9._/-]+)$/.exec(s);
+  return web ? `https://${web[1]}` : null;
+}
+
+/**
+ * 준비 — runner로 돈다. 도구와 sudo -n -u claude-worker를 확인하고, 잠금 · 멈추기 · 청소를 거쳐 작업 폴더를 만든다.
+ * 미러는 runner 것이고 누구나 읽기만 한다(umask 022 · core.sharedRepository 0644 · chmod -R a+rX). 처음에는 runner의 ~/repo(push 전 시험 저장소)를 읽기만 해서 채우고,
+ * 없으면 origin, 그것도 없으면 빈 미러로 둔다(뒤의 묶음 보내기가 기준 커밋을 채운다). 채우다 끊긴 미러(synk-filling)는 비우고 다시 채운다.
+ */
+function 준비명령({ 작업ID, 머리, 원본주소, ...자리 }) {
+  // 원본이 비공개라 로그인 없이 받지 못해도 멈추지 않는다 — 빈 미러로 두면 뒤의 동기화가 이 PC의 커밋 묶음으로 채운다.
+  const 복제 = 원본주소 ? `GIT_TERMINAL_PROMPT=0 git -C "$M" fetch -q --no-tags ${셸따옴(원본주소)} "+refs/*:refs/*" || true` : ':';
+  // 이미 있는 미러도 이미 push된 커밋을 따라잡는다(되도록만 — 실패해도 이어 간다). 그러면 서버에 있는 커밋을 다시 묶지 않고, 비밀 이름 검사도 그 커밋을 다시 보지 않는다.
+  const 따라잡기 = 원본주소 ? `timeout 20 env GIT_TERMINAL_PROMPT=0 git -C "$M" fetch -q --no-tags ${셸따옴(원본주소)} "+refs/heads/*:refs/remotes/origin/*" 2>/dev/null || true` : ':';
+  return ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리),
+    'for c in claude git node flock ps pkill sudo; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 90; }; done',
+    `sudo -n -u ${실행사용자} true </dev/null || { echo "cannot run as ${실행사용자}" >&2; exit 90; }`,
+    잠금확인줄(작업ID, 자리),
+    멈추기함수,
+    버린작업치우기,
+    'mkdir -m 700 "$JOB_DIR"',
+    'M="$MIRROR"',
+    '(',
+    '  umask 022',
+    '  flock -w 500 9',
+    '  [ ! -L "$M" ] && mkdir -p "$M" && [ -O "$M" ] || exit 96',
+    '  if [ ! -d "$M/objects" ] || [ -e "$M/synk-filling" ]; then',
+    '    find "$M" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} +',
+    '    touch "$M/synk-filling"',
+    '    git init -q --bare "$M"',
+    '    git -C "$M" config gc.auto 0',
+    '    git -C "$M" config core.sharedRepository 0644',
+    `    if [ -d "$HOME/repo/.git" ]; then git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/*:refs/*" || true; else ${복제}; fi`,
+    '    rm -f "$M/synk-filling"',
+    '  else',
+    '    if [ -d "$HOME/repo/.git" ]; then timeout 120 git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/heads/*:refs/heads/*" "+refs/remotes/*:refs/remotes/*" 2>/dev/null || true; fi',
+    `    ${따라잡기}`,
+    '  fi',
+    '  git -C "$M" config core.sharedRepository 0644',
+    '  chmod -R a+rX "$M"',
+    ') 9>>"$LOCK_DIR/.mirror.lock"',
+    `if git -C "$M" cat-file -e ${머리}^{commit} 2>/dev/null; then echo "@@HAS"; fi`,
+    // 최근 동기화 지점을 맨 앞에 낸다 — 참조가 많아 200개에서 잘려도 빠지지 않는다.
+    'for r in refs/synk-base/last refs/remotes/origin/master refs/heads/master; do git -C "$M" rev-parse -q --verify "$r^{commit}" | sed "s/^/@@TIP /" || true; done',
+    'git -C "$M" for-each-ref --format="@@TIP %(objectname)" refs/heads refs/remotes refs/synk-claude | sort -u | awk "NR<=200"',
+    'echo "@@READY"',
+  ].join('\n');
+}
+
+/** 묶음으로 미러에 없는 커밋을 채운다 — runner로 돈다. 묶음은 runner 전용 $LOCK_DIR에 잠깐 둔다. */
+const 동기화명령 = ({ 작업ID, 머리, ...자리 }) => ['set -euo pipefail', 'umask 022', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 'M="$MIRROR"',
+  'B=$(mktemp "$LOCK_DIR/.bundle.XXXXXX")', 'trap \'rm -f "$B"\' EXIT', 'cat > "$B"',
+  '(', '  flock -w 300 9',
+  `  if ! git -C "$M" cat-file -e ${머리}^{commit} 2>/dev/null; then git -C "$M" fetch -q --no-tags "$B" "+refs/synk-claude/${작업ID}:refs/synk-claude/${작업ID}"; fi`,
+  // 작업 참조는 정리 때 지워진다 — 다음 작업이 여기서부터 증분만 보내게 지우지 않는 기준 참조를 남긴다.
+  `  git -C "$M" update-ref refs/synk-base/last ${머리}`,
+  '  chmod -R a+rX "$M"',
+  ') 9>>"$LOCK_DIR/.mirror.lock"',
+  `git -C "$M" cat-file -e ${머리}^{commit}`, 'echo "@@READY"'].join('\n');
+
+/**
+ * 빈 작업 폴더(와 작업별 HOME)만 claude-worker에게 넘긴다 — 저장소 내용은 넘긴 뒤 claude-worker가 꺼낸다(11GB를 chown -hR로 훑지 않고,
+ * 파일 소유자와 .git/index의 stat 캐시가 처음부터 claude-worker로 맞는다). 넘긴 뒤에는 runner가 그 안에서 git이나 node를 runner 권한으로 돌리지 않는다.
+ */
+const 넘기기줄 = `sudo -n chown ${실행사용자}:${실행사용자} "$JOB_DIR" "$JOB_DIR/home" </dev/null && sudo -n chmod 700 "$JOB_DIR" "$JOB_DIR/home" </dev/null`;
+/** claude를 띄우기 전의 깨끗한 .git/index를 runner 전용 $LOCK_DIR에 남긴다 — 회수가 이것으로 stat 캐시를 이어 받아 바뀐 파일만 다시 해싱한다. */
+const 기준인덱스 = id => `"$LOCK_DIR/.base-index.${ID확인(id)}"`;
+const 기준인덱스남기기 = id => `cd / && ${내려가기} cat "$JOB_DIR/work/.git/index" </dev/null > ${기준인덱스(id)} && chmod 600 ${기준인덱스(id)}`;
+
+// 작업 폴더를 꺼내는 claude-worker 쪽 셸 — $1 작업 폴더 · $2 미러 · $3 node_modules 캐시 · $4 앞길(있을 때만). 작은따옴표를 쓰지 않는다.
+const 꺼내기조각 = 머리 => ['set -eu', 'umask 077', 'cd "$1"',
+  'git -c safe.directory="$2" clone -q --no-checkout --shared -c core.autocrlf=false -c core.quotePath=false -c gc.auto=0 "$2" work 2>/dev/null',
+  'cd work', 'git config user.name synk-worker', 'git config user.email worker@synk.invalid',
+  'git remote set-url --push origin no-push-from-remote-worker',
+  `git checkout -q --detach ${머리}`,
+  // 작업마다 따로 베껴 쓴다 — 한 작업이 node_modules를 고쳐도 공용 캐시와 다음 작업에 번지지 않는다.
+  'mkdir -p .git/info', 'echo /node_modules >> .git/info/exclude',
+  'if [ -d "$3/node_modules" ] && [ ! -e node_modules ] && [ ! -L node_modules ]; then cp -a "$3/node_modules" node_modules; fi',
+  '[ "$#" -lt 4 ] || mkdir -p -- "$4"'].join('; ');
+
+/**
+ * 작업 폴더를 만든다 — runner는 미러에 작업 참조를 잡고 빈 폴더만 넘긴 뒤, 꺼내기는 claude-worker로 내려가서 한다.
+ * 넘김이면(이 PC의 미커밋 변경이 없으면) claude를 띄우기 전의 인덱스를 남긴다(있으면 변경쓰기명령이 기준 커밋을 만든 뒤 남긴다).
+ */
+const 작업본명령 = ({ 작업ID, 머리, 앞길, 넘김 = true, ...자리 }) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 'M="$MIRROR"',
+  `(umask 022; git -C "$M" update-ref refs/synk-claude/${작업ID} ${머리})`, // 일하는 동안 이 커밋이 지워지지 않게 잡아 둔다
+  'mkdir -m 700 "$JOB_DIR/home"', // claude-worker의 작업별 HOME — 고정 홈(/home/claude-worker, root 것 555)은 쓰지 않는다
+  넘기기줄,
+  `cd / && ${내려가기} /bin/sh -c '${꺼내기조각(머리)}' sh "$JOB_DIR" "$M" "$NODE_CACHE"${앞길 ? ` ${셸따옴(앞길)}` : ''}`,
+  ...(넘김 ? [기준인덱스남기기(작업ID)] : []),
+  'echo "@@READY"'].join('\n');
+
+// 서버의 node에서 도는 조각들 — 명령으로 실려 가므로 ASCII로만 적는다.
+const 읽기조각 = 'const R=f=>{let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>f(JSON.parse(s)))};';
+
+const 로그인쓰기조각 = `${읽기조각}const fs=require("fs"),d=process.argv[1];R(o=>{for(const k of [".credentials.json",".claude.json"])if(o[k]!==undefined){fs.writeFileSync(d+"/"+k,o[k],{mode:0o600,flag:"wx"});fs.chmodSync(d+"/"+k,0o600)}console.log("@@READY")})`;
+
+/**
+ * 이 시도의 로그인을 RAM에 쓴다 — runner가 잠금 · 멈추기(coding.dirty 포함) · 로그인 뿌리(runner 것 · 711 · tmpfs)를 확인하고 시도 자리를 만들어 넘긴 뒤,
+ * 파일 쓰기만 claude-worker로 내려가서 한다(wx · 0600). 앞 작업 · 앞 시도의 프로세스가 하나라도 남았으면 먼저 모두 멈추고, 못 멈추면 쓰지 않는다.
+ */
+const 로그인쓰기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }),
+  잠금확인줄(작업ID, { ...자리, 배타: true }),
+  멈추기함수,
+  'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
+  '[ ! -e "$LOCK_DIR/coding.dirty" ] || { echo "dirty stop marker remains" >&2; exit 93; }',
+  // 남이 먼저 만든 자리나 RAM이 아닌 곳에는 쓰지 않는다.
+  인증루트검사줄,
+  `sudo -n rm -rf "$AUTH_DIR" </dev/null && mkdir -m 700 "$AUTH_DIR" && sudo -n chown ${실행사용자}:${실행사용자} "$AUTH_DIR" </dev/null`,
+  `cd / && ${내려가기} node -e ${셸따옴(로그인쓰기조각)} "$AUTH_DIR"`].join('\n');
+
+const 로그인읽기조각 = 'const fs=require("fs"),p=process.argv[1]+"/.credentials.json";let o={none:true};try{const s=fs.lstatSync(p);if(s.isFile()&&s.size<262144)o={data:fs.readFileSync(p).toString("base64")}}catch(e){}console.log("@@SYNK "+JSON.stringify(o))';
+
+/**
+ * 되받기 — runner가 한 SSH 안에서 claude-worker의 프로세스를 모두 멈춘 것을 확인한 뒤 곧바로 auth status를 claude-worker로 보고, 그 뒤에도 하나도 없음을 다시 확인하고,
+ * .credentials.json을 claude-worker 권한으로 읽는다(lstat으로 보통 파일만). 확인과 읽기 사이에 다른 프로세스가 파일을 바꿀 틈이 없다.
+ * auth status의 출력은 runner 전용 $LOCK_DIR의 임시 파일에 받는다(claude-worker는 그 자리를 열 수 없다).
+ * auth status는 종료 코드까지 본다(시간 초과 124 등이면 @@AUTH_ERR <코드>만 내고 끝낸다). 정상이면 @@AUTH(base64) · @@SYNK · @@PULL_OK를 낸다.
+ * 로그인 자리는 여기서 지우지 않는다 — 응답이 끊겨도 다시 되받을 수 있게, 이 PC가 판정을 마친 뒤 로그인폐기명령으로 지운다.
+ */
+const 로그인회수명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 멈추기함수,
+  'synk_stop </dev/null || { echo "worker processes still running" >&2; exit 93; }',
+  'AS_OUT=$(mktemp "$LOCK_DIR/.auth-status.XXXXXX") || exit 96',
+  `(cd / && ${내려가기} CLAUDE_CONFIG_DIR="$AUTH_DIR" DISABLE_AUTOUPDATER=1 timeout -k 5 25 claude auth status) </dev/null >"$AS_OUT" 2>/dev/null; AS_RC=$?`,
+  'L=$(synk_alive) && [ -z "$L" ] || { rm -f "$AS_OUT"; echo "worker processes left after auth status" >&2; exit 93; }',
+  'if [ "$AS_RC" != 0 ]; then rm -f "$AS_OUT"; echo "@@AUTH_ERR $AS_RC"; exit 0; fi',
+  `a=$(head -c 1048576 "$AS_OUT" | base64 | tr -d '\\n'); rm -f "$AS_OUT"; echo "@@AUTH $a"`,
+  `cd / && ${내려가기} node -e ${셸따옴(로그인읽기조각)} "$AUTH_DIR" </dev/null && echo "@@PULL_OK"`].join('\n');
+
+const 로그인폐기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => [작업자리줄(작업ID, { 시도, ...자리 }), 'sudo -n rm -rf "$AUTH_DIR"', '[ ! -e "$AUTH_DIR" ] && [ ! -L "$AUTH_DIR" ] && echo "@@READY"'].join('\n');
+
+/** SSH가 끊겨도 서버에 남은 claude와 그 자식을 멈춘다. 잠금을 쥔 동안에만 돌고, 모두 죽은 것을 확인했을 때만 @@STOPPED_OK를 낸다. */
+const 멈추기명령 = (작업ID, 자리 = {}) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수, 'synk_stop </dev/null && echo "@@STOPPED_OK"'].join('\n');
+
+/** 끝 정리 — 잠금을 쥔 동안에만 남은 프로세스를 멈추고, 이 작업의 모든 시도의 로그인을 지운다. 멈췄고 로그인 자리가 하나도 남지 않았을 때만 @@READY. */
+const 정리명령 = (작업ID, { 남김, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수, 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
+  // 남기면 남긴 때를 runner 전용 자리에 적는다 — 3시간은 시작한 때가 아니라 이때부터 센다.
+  ...(남김 ? [`touch "$LOCK_DIR/.keep.${작업ID}"`] : [`rm -f "$LOCK_DIR/.keep.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; git -C "$MIRROR" update-ref -d refs/synk-claude/${작업ID} 2>/dev/null || true; fi`]),
+  `left=0; for d in "$AUTH_ROOT/${작업ID}" "$AUTH_ROOT/${작업ID}"-[0-9]*; do if [ -e "$d" ] || [ -L "$d" ]; then left=1; fi; done`,
+  'if [ "$ok" = 0 ] && [ "$left" = 0 ]; then echo "@@READY"; fi'].join('\n');
+
+const 변경쓰기조각 = `${읽기조각}const fs=require("fs"),path=require("path"),W=process.argv[1];
+const T=(r,mk)=>{const s=r.split("/");let p=W;for(const x of s.slice(0,-1)){p=path.join(p,x);let t=null;try{t=fs.lstatSync(p)}catch(e){if(e.code!=="ENOENT")throw e}
+if(!t){if(!mk)return null;fs.mkdirSync(p)}else if(!t.isDirectory()||t.isSymbolicLink()){if(mk)throw Error("parent "+r);return null}}return path.join(p,s[s.length-1])};
+R(o=>{for(const r of o.deletes){const p=T(r,false);if(!p)continue;fs.rmSync(p,{force:true});
+let d=path.posix.dirname(r);while(d!=="."){try{fs.rmdirSync(path.join(W,d))}catch(e){break}d=path.posix.dirname(d)}}
+const E=p=>{for(const x of fs.readdirSync(p)){const q=path.join(p,x),t=fs.lstatSync(q);if(t.isSymbolicLink()||!t.isDirectory())throw Error("not empty "+q);E(q)}fs.rmdirSync(p)};
+for(const f of o.files){const p=T(f.path,true);let old=null;try{old=fs.lstatSync(p)}catch(e){}
+if(old&&old.isSymbolicLink())fs.rmSync(p);else if(old&&old.isDirectory())E(p);fs.writeFileSync(p,Buffer.from(f.data,"base64"));if(f.mode==="100755")fs.chmodSync(p,0o755);else if(f.mode==="100644")fs.chmodSync(p,0o644)}
+if(o.force&&o.force.length)require("child_process").execFileSync("git",["add","-f","--",...o.force],{cwd:W,stdio:"ignore"})})`;
+
+const 제외경로들 = [':(exclude,glob)**/node_modules', ':(exclude,glob)**/node_modules/**', ':(exclude,glob)**/.tmp/**'];
+
+// 기준 커밋을 만드는 claude-worker 쪽 셸 — $1 작업 폴더 · $2 변경쓰기조각. stdin(이 PC의 변경)은 node가 읽는다. 작은따옴표를 쓰지 않는다.
+const 기준커밋조각 = ['set -eu', 'umask 077', 'cd "$1/work"', 'node -e "$2" "$1/work"',
+  `git add -A -- . ${제외경로들.map(x => `"${x}"`).join(' ')}`,
+  `git -c core.hooksPath=/dev/null -c commit.gpgSign=false commit -q --allow-empty --no-verify -m "${기준커밋글}"`,
+  'git rev-parse HEAD'].join('; ');
+
+/**
+ * 이 PC의 미커밋 변경을 기준 커밋으로 만든다 — 작업 폴더는 이미 claude-worker 것이라 claude-worker로 내려가서 쓴다(claude는 아직 돌지 않았다).
+ * 커밋한 뒤 claude를 띄우기 전의 인덱스를 runner 전용 $LOCK_DIR에 남긴다.
+ */
+const 변경쓰기명령 = (작업ID, 자리 = {}) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리),
+  `b=$(cd / && ${내려가기} /bin/sh -c '${기준커밋조각}' sh "$JOB_DIR" ${셸따옴(변경쓰기조각)})`,
+  '[ -n "$b" ]', 기준인덱스남기기(작업ID), 'echo "@@BASE $b"'].join('\n');
+
+/**
+ * claude를 서버에서 부르는 명령 — runner SSH가 잠금을 확인한 뒤 sudo -n -u claude-worker env -i로 곧바로 내려간다(bash · 로그인 셸을 거치지 않는다).
+ * 빈 환경에 작업별 HOME($JOB_DIR/home) · PATH · $AUTH_DIR(RAM) 로그인만 주므로 과금 · 중첩 환경변수가 하나도 넘어가지 않고,
+ * ~/.bashrc · ~/.profile · ~/.ssh/rc · ~/.gitconfig 같은 지속 스크립트를 읽지 않는다. 작업 폴더로는 /bin/sh가 들어간다.
+ */
+function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1, ...자리 }) {
+  const 들어갈곳 = `"$JOB_DIR/work"${앞길 ? `/${셸따옴(앞길)}` : ''}`;
+  // 확인한 뒤 공유 잠금(fd 8)을 닫는다 — 오래 도는 claude가 쥐고 있으면 끊김 정리가 그만큼 기다린다(끊기면 이 PC가 이 SSH를 끊고 잠금 명령이 모두 멈춘다).
+  return ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 'exec 8>&-',
+    `cd / && exec ${내려가기} CLAUDE_CONFIG_DIR="$AUTH_DIR" SYNK_REMOTE_JOB=${작업ID} DISABLE_AUTOUPDATER=1 /bin/sh -c 'cd "$1" || exit 97; shift; exec "$@"' sh ${들어갈곳} `
+      + `${한도초 ? `timeout -k 30 ${한도초} ` : ''}claude ${args.map(셸따옴).join(' ')}`,
+  ].join('\n');
+}
+
+/**
+ * 바뀐 파일을 모으는 명령 — runner가 잠금과 멈추기(0개)를 확인한 뒤 회수글을 claude-worker로 내려가서 돌린다(stdin으로 받는다).
+ * claude가 고친 .git/config나 .gitattributes 필터가 있어도 runner 권한으로는 돌지 않는다.
+ * 멈춘 뒤(claude-worker 프로세스 0개) $JOB_DIR/.collect-index를 지우고(claude가 심은 링크도 링크만 지운다) runner 전용 자리의 기준 인덱스를 새로 베껴 둔다 —
+ * 회수글이 그 stat 캐시로 바뀐 파일만 다시 해싱한다. 기준 인덱스가 없거나 베끼지 못하면 지운 채로 두어 회수글이 HEAD에서 새로 읽는다.
+ */
+const 회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수,
+  'synk_stop </dev/null || { echo "worker processes still running" >&2; exit 93; }',
+  `cd / && sudo -n rm -f "$JOB_DIR/.collect-index" </dev/null; X=${기준인덱스(작업ID)}`,
+  `if [ -f "$X" ] && [ ! -L "$X" ]; then ${내려가기} /bin/sh -c 'umask 077; cat > "$1"' sh "$JOB_DIR/.collect-index" < "$X" || sudo -n rm -f "$JOB_DIR/.collect-index" </dev/null; fi`,
+  `cd / && exec ${내려가기} SYNK_JOB_DIR="$JOB_DIR" node -`].join('\n');
+
+/**
+ * 바뀐 파일을 모아 내는 서버 쪽 node 글(stdin으로 보낸다 — claude-worker로 돈다). claude가 커밋했든 안 했든 작업 폴더의 지금 모습을 기준 커밋과 견준다.
+ * 작업 폴더는 $HOME이 아니라 runner가 넘긴 SYNK_JOB_DIR이고, 그 이름이 이 작업 ID여야 한다.
+ * git이 지웠다(D)고 해도 작업 폴더에 보통 파일이 그대로 있으면(git rm --cached로 추적만 푼 무시 파일) 지운 것으로 내지 않는다 —
+ * git이 정규화한 해시(hash-object --path — .gitattributes의 줄끝 변환 포함)가 기준과 같으면 빼고, 다르면 고친 것(M)으로 낸다(이 PC의 경로 · 비밀 이름 · 크기 검사는 그대로 받는다).
+ * 부모 경로 가운데 링크나 폴더 아닌 것이 끼면 작업 폴더 밖을 읽지 않고 지운 것(D)으로 본다. 읽는 파일은 모두 실제 경로가 작업 폴더 안이어야 한다.
+ * 없음(ENOENT · ENOTDIR)만 지운 것으로 보고, 권한 오류 같은 다른 실패는 되받기를 멈춘다(이 PC의 파일을 잘못 지우지 않게).
+ * 회수명령이 기준 인덱스를 .collect-index로 베껴 두었으면 그 stat 캐시를 그대로 쓰고(claude가 커밋해 HEAD가 기준과 다르면 reset --mixed로 HEAD 트리에 맞춘다),
+ * 없거나 맞추지 못하면 HEAD에서 새로 읽는다(read-tree). 어느 쪽이든 인덱스는 HEAD 트리와 같아 결과가 같다.
+ */
+function 회수글({ 작업ID, 기준 }) {
+  ID확인(작업ID);
+  return `const fs=require("fs"),path=require("path"),cp=require("child_process"),crypto=require("crypto");
+const J=process.env.SYNK_JOB_DIR||"",W=J+"/work",I=J+"/.collect-index",BASE="${기준}";
+const env={...process.env,GIT_INDEX_FILE:I};
+const git=(...a)=>{const r=cp.spawnSync("git",["-C",W,"-c","core.quotePath=false","-c","core.fsmonitor=false","-c","core.hooksPath=/dev/null",...a],{env,maxBuffer:268435456});if(r.status!==0)throw Error("git "+a[0]+": "+String(r.error||r.stderr).slice(0,300));return r.stdout};
+const out=o=>console.log("@@SYNK "+JSON.stringify(o));
+try{
+if(!J||path.basename(J)!=="${작업ID}")throw Error("job dir");
+const fresh=()=>{fs.rmSync(I,{force:true});git("read-tree","HEAD")},addAll=()=>git("add","-A","--",".",...${JSON.stringify(제외경로들)});
+let seeded=false;try{if(fs.lstatSync(I).isFile())seeded=true}catch(e){}
+if(seeded){try{if(git("rev-parse","HEAD").toString("utf8").trim()!==BASE)git("reset","--mixed","-q","HEAD")}catch(e){seeded=false}}
+if(!seeded)fresh();
+try{addAll()}catch(e){if(!seeded)throw e;fresh();addAll()}
+const s=git("diff-index","--cached","--raw","-z","--no-renames","--no-abbrev",BASE,"--",".",...${JSON.stringify(제외경로들)}).toString("utf8").split("\\0");
+const files=[];let total=0;
+const realW=fs.realpathSync(W);
+const inW=q=>{const r=fs.realpathSync(q);if(!r.startsWith(realW+path.sep))throw Error("outside work: "+q)};
+const gone=e=>e&&(e.code==="ENOENT"||e.code==="ENOTDIR");
+const add=(p,status,mode,bm)=>{const f={path:p,status,mode,baseMode:bm,size:0,sha256:null};files.push(f);
+if(mode!=="100644"&&mode!=="100755")return;
+const q=path.join(W,p),st=fs.lstatSync(q);if(!st.isFile())throw Error("not a file: "+p);inW(q);
+total+=st.size;if(st.size>${받을파일최대})throw Error("file too large: "+p);if(total>${받을전체최대})throw Error("total too large");
+const b=fs.readFileSync(q);f.size=b.length;f.sha256=crypto.createHash("sha256").update(b).digest("hex");f.data=b.toString("base64")};
+const left=p=>{let q=W;for(const x of p.split("/").slice(0,-1)){q=path.join(q,x);let t;try{t=fs.lstatSync(q)}catch(e){if(gone(e))return null;throw e}
+if(t.isSymbolicLink()||!t.isDirectory())return null}
+const fp=path.join(W,p);let st;try{st=fs.lstatSync(fp)}catch(e){if(gone(e))return null;throw e}
+if(!st.isFile())return null;inW(fp);return{fp,st}};
+for(let i=0;i+1<s.length;i+=2){const m=/^:(\\d+) (\\d+) (\\w+) \\w+ ([A-Z])/.exec(s[i]),p=s[i+1];if(!m)throw Error("diff format");
+if(m[4]!=="D"){add(p,m[4]==="A"?"A":"M",m[2],m[1]);continue}
+const h=left(p);
+if(!h){files.push({path:p,status:"D"});continue}
+if((m[1]==="100644"||m[1]==="100755")&&git("hash-object","--path",p,"--",h.fp).toString("utf8").trim()===m[3])continue;
+add(p,"M",h.st.mode&0o111?"100755":"100644",m[1])}
+out({files})}catch(e){out({error:String(e.message||e)})}finally{if(J)fs.rmSync(I,{force:true})}
+`;
+}
+
+/** 서버 점검 — runner로 돈다. claude-worker로 내려갈 수 있을 때만 @@READY(못 하면 @@NO_RUNAS). */
+const 점검글 = ({ 미러루트 = null, 노드캐시 = null } = {}) => [원격PATH줄, `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}`,
+  'echo "@@CLAUDE $(claude --version 2>/dev/null | head -n 1)"',
+  'if [ -d "$MIRROR/objects" ]; then echo "@@REPO"; fi',
+  'if [ -d "$NODE_CACHE/node_modules" ]; then echo "@@NODE"; fi',
+  `if sudo -n -u ${실행사용자} true </dev/null 2>/dev/null; then echo "@@READY"; else echo "@@NO_RUNAS"; fi`].join('\n');
+
+/** 출력에서 「@@SYNK {…}」 줄을 찾아 읽는다. 없으면 null. */
+function 답읽기(stdout) {
+  const m = /^@@SYNK (.*?)\r?$/m.exec(String(stdout || ''));
+  try { return m ? JSON.parse(m[1]) : null; } catch { return null; }
+}
+const 준비됨 = r => /^@@READY\r?$/m.test(String(r.stdout || ''));
+
+// ── SSH ──────────────────────────────────────────────────────────────
+/** 원격 코딩 워커의 SSH 인자 — 늘 runner다(claude-worker는 SSH로 들어오지 못한다). */
+const 원격ssh인자 = (일꾼서버, 주소) => 일꾼서버.ssh인자(주소);
+
+/** SSH 실행 · 띄우기 — 모두 runner로 들어간다. claude-worker로는 명령 안에서 sudo -n -u로만 내려간다. */
+const 기본ssh = 일꾼서버 => ({
+  ssh실행: (주소, 명령, { input, timeout = 120000, maxBuffer = 128 * MiB } = {}) =>
+    spawnSync('ssh', [...원격ssh인자(일꾼서버, 주소), 명령], { input, encoding: 'utf8', timeout, maxBuffer, windowsHide: true }),
+  ssh스폰: (주소, 명령, stdio) => spawn('ssh', [...원격ssh인자(일꾼서버, 주소), 명령], { stdio, windowsHide: true }),
+});
+
+/**
+ * 서버의 코딩 잠금을 쥔 SSH 세션을 띄우고, 쥔 뒤에 { 끊김, 끊김때, 확인(), 풀기({ 깨끗 }) }를 준다. 풀기를 부르기 전에 세션이 끝나면 끊김이 참이 되고 끊김때를 부른다.
+ * 풀기({ 깨끗: true })는 이 PC가 서버 정리를 확인했을 때만 쓴다 — 그때만 @@CLEAN_RELEASE를 보내고, 아니면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다.
+ */
+function 잠금잡기(ssh, 주소, 작업ID, 대기초 = 잠금대기초, 자리 = {}) {
+  return new Promise((resolve, reject) => {
+    const child = ssh.ssh스폰(주소, 원격명령(잠금명령(작업ID, 대기초, 자리)), ['pipe', 'pipe', 'pipe']);
+    let 글 = '', 오류 = '', 잡음 = false, 푸는중 = false;
+    const 닫힘 = new Promise(r => child.once('close', r));
+    const 잠금 = { 끊김: false, 끊김때: null,
+      /** 동기 호출 뒤에 밀린 종료 소식을 먼저 받고, 잠금이 끊겼으면 던진다. */
+      확인: async () => {
+        await new Promise(r => setTimeout(r, 0));
+        await new Promise(r => setImmediate(r));
+        if (잠금.끊김) throw new Error('서버의 작업 잠금이 끊겼다');
+      },
+      /** 세션을 닫아 잠금을 놓는다. 서버 쪽이 끝날 때까지 잠깐 기다린다. */
+      풀기: async ({ 깨끗 = false } = {}) => {
+        푸는중 = true;
+        try { if (깨끗 && child.exitCode == null && !child.stdin.destroyed && !child.stdin.writableEnded) child.stdin.write('@@CLEAN_RELEASE\n'); } catch { /* 이미 닫혔다 */ }
+        try { child.stdin.end(); } catch { /* 이미 닫혔다 */ }
+        let t;
+        await Promise.race([닫힘, new Promise(r => { t = setTimeout(r, 20000); })]);
+        clearTimeout(t);
+        자식끄기(child);
+      } };
+    const 시계 = setTimeout(() => 자식끄기(child), (대기초 + 60) * 1000);
+    const 실패 = 까닭 => { clearTimeout(시계); if (!잡음) reject(new Error(`서버의 작업 잠금을 잡지 못했다(${까닭})`)); };
+    child.stdin.on('error', () => {});
+    child.on('error', e => 실패(e?.code || e?.message));
+    child.stderr.setEncoding('utf8');
+    child.stderr.on('data', d => { 오류 = (오류 + d).slice(-2000); });
+    child.stdout.setEncoding('utf8');
+    let 기다린다 = false;
+    const 끊겼다 = () => { if (!푸는중 && !잠금.끊김) { 잠금.끊김 = true; 잠금.끊김때?.(); } };
+    child.stdout.on('data', d => {
+      글 += d;
+      if (잡음) { if (/^@@RELEASED\r?$/m.test(글)) 끊겼다(); return; } // 서버가 놓기 시작했다(정리는 뒤에 끝난다)
+      if (!기다린다 && /^@@WAIT\r?$/m.test(글)) { 기다린다 = true; 알림(`서버에서 다른 코딩 작업이 돌고 있어 끝나기를 기다린다(최대 ${대기초}초)`); }
+      if (/^@@LOCKED\r?$/m.test(글)) { 잡음 = true; clearTimeout(시계); resolve(잠금); }
+    });
+    child.on('close', code => {
+      if (!잡음) { 실패(code === 75 ? '다른 코딩 작업이 아직 쓰고 있다' : `종료 ${code} ${짧게(오류, 300)}`); return; }
+      끊겼다();
+    });
+  });
+}
+
+/** 서버를 쓸 수 없는 까닭(없으면 null). 네트워크는 부르지 않는다. */
+function 원격못쓰는까닭(env, 열쇠있음) {
+  if (env.SYNK_일꾼 === '끔') return 'SYNK_일꾼=끔';
+  if (!열쇠있음()) return '이 PC에 일꾼 열쇠(~/.ssh/synk_worker)가 없다';
+  return null;
+}
+
+const 기본열쇠있음 = () => fs.existsSync(path.join(os.homedir(), '.ssh', 'synk_worker'));
+
+async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠있음, 자리: 도구자리 = {} }) {
+  const 서버 = { 이름: 일꾼서버.서버이름 || 'synk-worker-1', 상태: null, 까닭: null, claude: null, 저장소미러: null, 노드캐시: null };
+  const 까닭 = 원격못쓰는까닭(env, 열쇠있음);
+  if (까닭) Object.assign(서버, { 상태: '못씀', 까닭 });
+  else {
+    try {
+      const 주소 = await 일꾼서버.주소얻기({ 켜기: false });
+      const r = 주소 ? ssh.ssh실행(주소, 원격명령(점검글(도구자리)), { timeout: 60000 }) : null;
+      if (!r) 서버.상태 = '꺼짐';
+      else if (!r.error && r.status === 0 && /^@@NO_RUNAS\r?$/m.test(r.stdout || '')) Object.assign(서버, { 상태: '확인실패', 까닭: `runner가 ${실행사용자}로 내려 보내지 못한다(sudo -n -u)` });
+      else if (r.error || r.status !== 0 || !준비됨(r)) Object.assign(서버, { 상태: '확인실패', 까닭: '서버에 들어가 보지 못했다' });
+      else {
+        Object.assign(서버, { 상태: '켜짐', claude: /^@@CLAUDE (.+?)\r?$/m.exec(r.stdout)?.[1].trim() || null,
+          저장소미러: /^@@REPO/m.test(r.stdout), 노드캐시: /^@@NODE/m.test(r.stdout) });
+      }
+    } catch (e) { Object.assign(서버, { 상태: '확인실패', 까닭: 짧게(e?.message || e) }); }
+  }
+  const 고정 = 오푸스.고정계정읽기(오푸스.고정파일경로(env));
+  const 고정계정 = 고정 ? { 별칭: 고정.alias, 때: 고정.updatedAt } : null;
+  if (옵션.json) { process.stdout.write(`${JSON.stringify({ 서버, 고정계정 }, null, 2)}\n`); return 0; }
+  process.stdout.write(`서버 ${서버.이름}: ${서버.상태}${서버.까닭 ? ` (${서버.까닭})` : ''}\n`);
+  if (서버.상태 === '켜짐') process.stdout.write(`  Claude Code: ${서버.claude || '없음'} · 저장소 미러: ${서버.저장소미러 ? '있음' : '없음'} · node_modules 캐시: ${서버.노드캐시 ? '있음' : '없음'}\n`);
+  process.stdout.write(`고정 구독 계정: ${고정계정 ? `${고정계정.별칭} (${고정계정.때})` : '없음'}\n`);
+  return 0;
+}
+
+// ── 본 실행 ──────────────────────────────────────────────────────────
+/** 서버에서 도는 본 흐름. 흐름.지시문시도가 참이 된 뒤의 실패는 이 PC에서 다시 돌리지 않는다. */
+async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
+  const { 일꾼서버, ssh, 오푸스 } = 도구;
+  const 폴더 = path.resolve(옵션.작업폴더 || process.cwd());
+  // 서버 주소를 얻고 잠금을 기다리기 전에 이 PC의 HEAD(커밋과 브랜치)를 고정한다 — 기다리는 사이 브랜치가 바뀌면 그 뒤 어디서도 돌지 않는다.
+  if (!흐름.기준머리 || !흐름.기준지문) {
+    const 자리 = 저장소자리(폴더);
+    흐름.기준머리 ||= 자리?.머리 || null;
+    흐름.기준지문 ||= 자리?.지문 || null;
+  }
+  if (!흐름.기준머리 || !흐름.기준지문) throw new 원격차단오류('작업 폴더의 git 저장소를 읽지 못했다');
+
+  // 쓸 수 없는 것이 뻔하면 계정 검사 전에 끝낸다(이 PC에서 대신 돌 때 검사를 두 번 하지 않게).
+  const 못씀 = 원격못쓰는까닭(env, 도구.열쇠있음);
+  if (못씀) throw new Error(못씀);
+
+  // 계정 검사 — 고정은 검사보다 먼저 읽는다(오푸스워커 실행로컬과 같은 순서).
+  const 고정파일 = 옵션.소진포함 ? null : 오푸스.고정파일경로(env);
+  let 고정 = 오푸스.고정계정읽기(고정파일);
+  const 검사 = 오푸스.계정검사(env, { cwd: 폴더 });
+  if (검사.후보사유) 알림(`후보 목록이 완전하지 않을 수 있다 · ${검사.후보사유}`);
+  for (const a of 검사.filter(x => x.상태 === '인증')) 알림(`계정 ${a.이름} 건너뜀 · ${a.사유}`);
+  const 중복 = 검사.filter(x => x.상태 === '중복');
+  if (중복.length) 알림(`같은 계정 중복 제외: ${중복.map(a => a.이름).join(', ')}`);
+  const 걸림들 = 검사.filter(x => x.상태 === '인증').map(a => ({ 이름: a.이름, 종류: a.인증종류 || '인증', 사유: a.사유 }));
+  if (고정) {
+    const 후보 = 검사.find(a => 고정자리일치(고정, a));
+    if (고정낡음(고정, 후보, 검사.후보사유)) { 오푸스.고정계정지우기(고정파일, 후보, { 앞고정: 고정 }); 고정 = null; }
+  }
+  const 차례 = 오푸스.계정차례(env, { 검사, 고정 });
+  if (!차례.length) { 알림('돌릴 수 있는 구독 계정이 없다'); return 오푸스.끝코드(걸림들); }
+  if (고정 && 고정일치(고정, 차례[0])) 알림(`고정 계정 유지: ${차례[0].이름} (한도 다 닳을 때까지 계속 사용)`);
+  알림(`계정 차례: ${차례.map(표시).join(' → ')}`);
+
+  const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
+  if (!주소) throw new Error('일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
+
+  const 작업ID = `c-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
+  // 로그인을 쓰기 전부터 지운 뒤까지 쥐고 있는다 — 이 잠금을 쥔 작업만 서버에 로그인을 둔다.
+  // 잠금 자리 · 쥔 작업 표시 · 멈추기 표식은 runner 전용(700)이라 claude-worker가 읽지도 바꾸지도 못한다.
+  const 잠금 = await 잠금잡기(ssh, 주소, 작업ID, 도구.잠금대기초, 도구.자리);
+  흐름.정리확인 = null; // null: 서버에 아무것도 보내지 않았다 · false: 보냈고 정리를 아직 확인하지 못했다 · true: 정리를 확인했다
+  try {
+    if (지금헤드지문(폴더) !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
+    return await 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들 });
+  } finally { await 잠금.풀기({ 깨끗: 흐름.정리확인 !== false }); }
+}
+
+async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들 }) {
+  const { ssh, 오푸스, home, 자리 } = 도구;
+  const 저장소 = 저장소자리(폴더);
+  if (!저장소) throw new 원격차단오류('작업 폴더의 git 저장소를 읽지 못했다');
+  const { 뿌리, 머리, 앞길 } = 저장소;
+  if (머리 !== 흐름.기준머리 || 저장소.지문 !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
+  // 같은 커밋의 다른 브랜치로 옮긴 것까지 본다.
+  const 머리그대로 = () => 지금헤드지문(뿌리) === 흐름.기준지문;
+  let 마무리 = false;      // 결과를 반영했거나 이 PC에 남겼다
+  let 로그인있음 = false;  // 서버에 .auth가 있을 수 있다
+  let 지금로그인 = null;   // { 계정, 로그인, 시도, 처음, 초기인증통과 }
+  let 지금자식 = null;     // 돌고 있는 본 실행의 SSH
+  let 지금시도 = 0;        // 계정 시도 번호(1부터) — 시도마다 서버의 로그인 자리가 따로다
+  const 시켜보기 = (글, 덧) => ssh.ssh실행(주소, 원격명령(글), 덧);
+  const 부르기 = (이름, 글, 덧 = {}) => {
+    const r = 시켜보기(글, 덧);
+    if (r.error || r.status !== 0) throw new Error(`${이름} 실패(${r.error?.code || `종료 ${r.status}`}) ${짧게(r.stderr || '', 300)}`);
+    return r;
+  };
+  const 두번시켜보기 = (글, 덧, 됨) => {
+    for (let i = 0; i < 2; i++) {
+      const r = 시켜보기(글, 덧);
+      const 값 = !r.error && r.status === 0 ? 됨(r) : null;
+      if (값) return 값;
+    }
+    return null;
+  };
+
+  /**
+   * 서버의 프로세스를 멈추고 로그인을 되받고 지운다. 지우는 일은 꼭 한다. 던지지 않는다.
+   * 프로세스가 모두 죽었거나 로그인이 지워진 것을 확인하지 못하면 그 까닭을 돌려준다 — 그때는 다음 계정으로 넘어가면 안 된다.
+   * 되받기는 한 SSH 안에서 [모두 멈춤 확인 → auth status(종료 코드까지) → 다시 모두 멈춤 확인 → .credentials.json 읽기]를 잇따라 한다.
+   * 로그인 자리는 응답을 받아 판정한 뒤에 따로 지운다 — 되받기 응답이 끊겨도 두 번째 시도가 같은 자리에서 갱신분을 다시 받는다.
+   * 처음과 되받을 때 모두 같은 계정이고 조직이 같을 때만(조직같음) 이 PC에 되돌린다.
+   */
+  const 로그인거두기 = () => {
+    const 보냄 = 지금로그인;
+    지금로그인 = null;
+    let 문제 = null;
+    try {
+      if (보냄) {
+        const 이름 = `계정 ${보냄.계정.이름}`;
+        // SSH를 끊어도 서버의 claude는 돌 수 있다 — 로그인을 읽기 전에 확실히 멈춘다.
+        if (!두번시켜보기(멈추기명령(작업ID, 자리), { timeout: 60000 }, r => /^@@STOPPED_OK\r?$/m.test(String(r.stdout || '')))) {
+          문제 = '서버의 claude가 멈췄는지 확인하지 못했다';
+          알림(`${이름} · 서버의 로그인을 되받지 않는다(${문제})`);
+        } else if (보냄.초기인증통과) {
+          let 답 = null, 걸림 = null, 인증오류 = null;
+          for (let i = 0; i < 2 && !답; i++) {
+            const r = 시켜보기(로그인회수명령(작업ID, { 시도: 보냄.시도, ...자리 }), { timeout: 90000 });
+            if (r.error || r.status !== 0) continue;
+            const 글 = String(r.stdout || '');
+            const 오류 = /^@@AUTH_ERR (\d+)\r?$/m.exec(글);
+            if (오류) { 인증오류 = 오류[1]; continue; } // 시간 초과(124) 등 — 출력이 있어도 믿지 않는다
+            const 상태글 = /^@@AUTH ([A-Za-z0-9+/=]*)\r?$/m.exec(글);
+            if (!상태글 || !/^@@PULL_OK\r?$/m.test(글)) continue;
+            답 = { 인증: 인증답판정({ stdout: Buffer.from(상태글[1], 'base64').toString('utf8') }), 파일: 답읽기(글) };
+          }
+          if (!답) 걸림 = `서버의 로그인을 확인하지 못했다${인증오류 ? `(auth status 종료 ${인증오류})` : ''}`;
+          else 걸림 = 오푸스.다시인증점검(답.인증, 보냄.계정)?.사유 || 조직걸림(보냄.계정, 보냄.처음, 답.인증);
+          if (걸림) 알림(`${이름} · 서버의 로그인이 같은 계정인지 확인되지 않아 되받지 않는다(${걸림})`);
+          else {
+            const 됨 = 답.파일?.data ? 로그인역동기화(보냄.로그인, Buffer.from(답.파일.data, 'base64')) : '못씀';
+            if (됨 === '반영') 알림(`${이름} · 서버에서 갱신된 로그인을 이 PC에 반영했다`);
+            else if (됨 === '로컬이새것') 알림(`${이름} · 이 PC의 로그인이 더 새것이라 그대로 둔다`);
+            else if (됨 === '못씀') 알림(`${이름} · 서버의 로그인을 되받지 못했다(서버에서 갱신됐다면 이 PC에서 다시 로그인해야 할 수 있다)`);
+          }
+        }
+      }
+    } catch (e) { 알림(`갱신된 로그인을 이 PC에 쓰지 못했다(${e?.code || '쓰기 실패'}) · 이 PC에서 다시 로그인해야 할 수 있다`); } finally {
+      if (로그인있음) {
+        if (두번시켜보기(로그인폐기명령(작업ID, { 시도: 지금시도, ...자리 }), { timeout: 30000 }, 준비됨)) 로그인있음 = false;
+        else { 알림('🔴 서버의 로그인 파일을 지웠는지 확인하지 못했다'); 문제 ||= '서버의 로그인 파일을 지웠는지 확인하지 못했다'; }
+      }
+    }
+    return 문제;
+  };
+  let 정리함 = false;
+  const 정리 = () => {
+    if (정리함) return;
+    정리함 = true;
+    로그인거두기();
+    const 남김 = 옵션.유지 || (흐름.지시문시도 && !마무리);
+    if (!두번시켜보기(정리명령(작업ID, { 남김, ...자리 }), { timeout: 60000 }, 준비됨)) {
+      알림(`🔴 서버 정리를 확인하지 못했다(${자리.작업루트}/${작업ID}) · 잠금을 놓기 전에 서버가 다시 멈추고 로그인을 지운다. 그것도 못 하면 다음 원격 작업이 시작할 때 다시 치운다`);
+    } else {
+      흐름.정리확인 = true;
+      if (남김) 알림(`서버 작업 폴더를 남겼다: ${자리.작업루트}/${작업ID}/work (로그인 파일은 지웠다 · 3시간 뒤 치워진다)`);
+    }
+  };
+  const 신호 = () => { 알림('중단 신호를 받아 서버를 정리한다'); 정리(); process.exit(130); };
+  process.once('SIGINT', 신호);
+  process.once('SIGTERM', 신호);
+  잠금.끊김때 = () => 자식끄기(지금자식);
+
+  흐름.정리확인 = false;
+  try {
+    // 1) 저장소 — 서버 미러에 기준 커밋이 없을 때만 없는 만큼 보낸다.
+    const 준비 = 부르기('원격 준비', 준비명령({ 작업ID, 머리, 원본주소: 공개주소(git(뿌리, ['remote', 'get-url', 'origin'], { 허용실패: true })), ...자리 }), { timeout: 600000 });
+    if (!준비됨(준비)) throw new Error('원격 준비가 끝났다는 표시가 없다');
+    if (!머리그대로()) throw new 원격차단오류('준비하는 동안 이 PC의 HEAD가 바뀌었다');
+    if (!/^@@HAS\r?$/m.test(준비.stdout)) {
+      const 끝들 = [...new Set([...준비.stdout.matchAll(/^@@TIP ([0-9a-f]{40,64})\r?$/gm)].map(m => m[1]))].slice(0, 200);
+      부르기('저장소 동기화', 동기화명령({ 작업ID, 머리, ...자리 }), { input: 커밋묶음(뿌리, 작업ID, 머리, 끝들), timeout: 600000 });
+    }
+    // 2) 이 PC의 미커밋 변경 — 빈 폴더를 넘긴 뒤 claude-worker로 내려가 기준 커밋을 만든다.
+    const 스냅샷 = 로컬스냅샷(뿌리);
+    const 보낼변경 = 스냅샷.보낼.length || 스냅샷.지울.length;
+    부르기('작업 폴더 만들기', 작업본명령({ 작업ID, 머리, 앞길, 넘김: !보낼변경, ...자리 }), { timeout: 300000 });
+    if (!머리그대로()) throw new 원격차단오류('준비하는 동안 이 PC의 HEAD가 바뀌었다');
+    if (스냅샷.제외.length) 알림(`서버로 보내지 않은 변경 ${스냅샷.제외.length}개: ${스냅샷.제외.slice(0, 20).map(x => `${x.path}(${x.까닭})`).join(', ')}${스냅샷.제외.length > 20 ? ' …' : ''}`);
+    let 기준 = 머리;
+    if (보낼변경) {
+      // 강제: 이 PC에서 git add -f로 올린 무시 대상 파일 — 서버의 기준 커밋에도 넣어야 claude가 고친 것을 되받는다.
+      const input = JSON.stringify({ deletes: 스냅샷.지울, files: 스냅샷.보낼.map(f => ({ path: f.path, mode: f.mode, data: f.buf.toString('base64') })),
+        force: 스냅샷.보낼.filter(f => f.강제).map(f => f.path) });
+      const r = 부르기('미커밋 변경 보내기', 변경쓰기명령(작업ID, 자리), { input, timeout: 600000 });
+      기준 = /^@@BASE ([0-9a-f]{40,64})\r?$/m.exec(r.stdout)?.[1];
+      if (!기준) throw new Error('서버의 기준 커밋을 읽지 못했다');
+      알림(`미커밋 변경 ${스냅샷.보낼.length + 스냅샷.지울.length}개를 서버에 올렸다`);
+    }
+
+    // 3) 계정 돌리기
+    let 일했음 = false, 앞글 = '', 성공 = null;
+    for (let i = 0; i < 차례.length; i++) {
+      const 계정 = 차례[i];
+      const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
+      알림(`${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}`);
+      let 시도고정 = 같은고정(고정, 계정);
+      const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
+      const 건너뜀 = (종류, 사유) => {
+        알림(`계정 ${계정.이름} 건너뜀 · 지시문을 보내기 전 ${종류}(${사유})`);
+        걸림들.push({ 이름: 계정.이름, 종류, 사유 });
+        고정비우기(종류);
+      };
+      let 로그인;
+      try { 로그인 = 로그인읽기(계정, { home }); } catch (e) { 건너뜀('확인실패', `이 PC의 로그인 파일을 쓸 수 없다(${e?.code || e.message})`); continue; }
+      // 서버에 보내기 직전에 읽은 그 계정 폴더가 지금도 같은 email · 같은 조직의 로그인인지 이 PC에서 다시 보고, 그 사이 파일이 바뀌지 않았는지 해시까지 본다
+      // — 잠금을 기다리는 동안 다른 조직으로 다시 로그인한 토큰을 서버에 보내지 않는다(v3 GPT GD2).
+      if (typeof 오푸스.인증확인 === 'function') {
+        const 지금인증 = await 오푸스.인증확인(계정, env, { cwd: 뿌리 });
+        const 걸림 = 오푸스.다시인증점검(지금인증, 계정) || (조직같음(계정, 지금인증) ? null : { 종류: '인증', 사유: '조직 정보가 비었거나 처음 계정과 다르다' });
+        if (걸림) { 건너뜀(걸림.종류, `이 PC에서 ${걸림.사유}`); continue; }
+        let 그대로 = false;
+        try { 그대로 = 해시(fs.readFileSync(로그인.파일)) === 로그인.원래해시; } catch { /* 그 사이 로그아웃했다 */ }
+        if (!그대로) { 건너뜀('확인실패', '이 PC의 로그인 파일이 확인하는 사이 바뀌었다'); continue; }
+      }
+      let r = null;
+      let 시간초과 = false;
+      try {
+        await 잠금.확인();
+        지금시도 = i + 1;
+        로그인있음 = true;
+        const 씀 = 부르기('로그인 보내기', 로그인쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify(로그인.파일들), timeout: 60000 });
+        if (!준비됨(씀)) throw new Error('로그인 보내기를 확인하지 못했다');
+        지금로그인 = { 계정, 로그인, 시도: 지금시도, 처음: null, 초기인증통과: false };
+        let 시계 = null;
+        const 띄우기 = (args, stdio) => {
+          const 본실행 = args[0] === '-p';
+          const child = ssh.ssh스폰(주소, 원격명령(클로드명령({ 작업ID, 앞길, args, 한도초: 본실행 ? 옵션.시간한도 + 60 : null, 시도: 지금시도, ...자리 })), stdio);
+          if (본실행) 지금자식 = child;
+          if (본실행) 시계 = setTimeout(() => { 시간초과 = true; 자식끄기(child); }, 옵션.시간한도 * 1000);
+          return child;
+        };
+        let 인증자식 = null;
+        const 처음 = await 인증확인비동기(띄우기, { 자식받기: c => { 인증자식 = c; } });
+        if (인증자식?.exitCode === 255) throw new Error('SSH 연결이 끊겼다');
+        const 걸림 = 오푸스.다시인증점검(처음, 계정);
+        if (걸림) { 건너뜀(걸림.종류, `서버에서 ${걸림.사유}`); continue; }
+        지금로그인.처음 = 처음;
+        지금로그인.초기인증통과 = true;
+        await 잠금.확인();
+        // 인증을 다시 보는 사이 이 PC의 HEAD나 브랜치가 바뀌었으면 지시문을 보내지 않는다(까닭을 돌려주면 한번돌리기가 차단으로 끝낸다).
+        const 지시문보내기직전 = () => {
+          if (!머리그대로()) return '지시문을 보내기 직전에 이 PC의 HEAD가 바뀌었다';
+          흐름.지시문시도 = true;
+          return null;
+        };
+        const 지시문보냄직후 = () => {
+          if (!고정파일) return;
+          // 내가 넣은 것이 확실할 때만 내 고정이다. 남이 먼저 적었으면(세대가 다르면) 한도에 걸려도 지우지 않는다.
+          const { 새로, 고정: 지금고정 } = 원자고정저장(고정파일, 계정, 오푸스);
+          if (새로) { 시도고정 = 지금고정; 알림(`고정 계정 설정: ${계정.이름}`); } else if (지금고정?.pinId !== 시도고정?.pinId) 시도고정 = null;
+        };
+        try { r = await 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내기직전, 지시문보냄직후 }); } finally { clearTimeout(시계); 지금자식 = null; }
+        if (r.지시문시도) 흐름.지시문시도 = true;
+      } finally {
+        const 문제 = 로그인거두기();
+        // 살아 있을지 모르는 앞 프로세스가 작업 파일이나 다음 로그인에 닿지 않게 여기서 끝낸다.
+        if (문제) {
+          if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${r.결과}`);
+          // 잠금이 끊겼으면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다(잠금 없는 이 작업의 명령은 서버가 거절한다).
+          const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
+          throw r?.막힘 === '차단' ? new 원격차단오류(글) : new Error(글); // eslint-disable-line no-unsafe-finally
+        }
+      }
+      // 이 PC의 상태 때문에 지시문을 보내지 않았다 — 다른 계정이나 이 PC에서 대신 돌지 않는다.
+      if (r.막힘 === '차단') throw new 원격차단오류(r.막힘사유);
+      if (r.session_id) 알림(`session_id ${r.session_id}`);
+      if (시간초과) {
+        if (!흐름.지시문시도) throw new Error('지시문을 보내기 전에 시간 한도를 넘겼다');
+        알림(`시간 한도 ${옵션.시간한도}초를 넘겨 멈췄다 · 다음 계정으로 넘기지 않는다`);
+        return 1;
+      }
+      if (잠금.끊김 && !(r.code === 0 && r.결과 != null)) throw new Error('서버의 작업 잠금이 끊겼다');
+      if (r.막힘 && !r.지시문보냄) {
+        if (!r.지시문시도 && r.code === 255) throw new Error('SSH 연결이 끊겼다');
+        건너뜀(r.막힘, r.막힘사유);
+        continue;
+      }
+      if (!r.막힘 && !r.is_error && r.code === 0 && r.결과 != null) { 성공 = { 계정, r }; break; }
+      const 종류 = r.막힘 || 오푸스.막힘종류(r);
+      if (!종류) {
+        const 사유 = 짧게([r.결과, r.오류배열, r.남은글].filter(Boolean).join('\n'), 2000);
+        if (!흐름.지시문시도) throw new Error(`서버의 claude가 지시문을 받기 전에 끝났다(종료 ${r.code}) ${사유}`);
+        알림(`계정 ${계정.이름}에서 한도 아닌 실패(종료 ${r.code}) · 다음 계정으로 넘기지 않는다\n${사유}`);
+        return r.code === 255 ? 1 : r.code || 1;
+      }
+      알림(`계정 ${계정.이름} ${r.막힘 ? `실행 중단 · ${r.막힘}(${r.막힘사유})` : `${종류} 문제`} · 도구 호출 ${r.도구수}번 · 곧바로 다음 계정으로`);
+      걸림들.push({ 이름: 계정.이름, 종류, 사유: r.막힘사유 || null });
+      고정비우기(종류);
+      if (r.도구수 > 0) { 일했음 = true; if (r.마지막글) 앞글 = r.마지막글; }
+    }
+    if (!성공) {
+      // 서버에서만 확인이 안 된 것일 수 있다 — 지시문을 아직 안 보냈으면 이 PC에서 다시 확인하게 한다.
+      if (!흐름.지시문시도 && 옵션.로컬대체 && 걸림들.some(x => !막힌종류.has(x.종류))) throw new Error('서버에서 구독 상태를 확인하지 못했다');
+      if (!일했음) 마무리 = true; // 되받을 일이 없다
+      return 오푸스.끝코드(걸림들);
+    }
+
+    // 4) 되받아 반영
+    let 항목들;
+    try {
+      // claude-worker로 내려가서 모은다 — claude가 고친 git 설정이나 필터가 runner 권한으로 돌지 않는다.
+      const 답 = 두번시켜보기(회수명령(작업ID, 자리), { input: 회수글({ 작업ID, 기준 }), timeout: 600000 }, r => 답읽기(r.stdout));
+      if (!답) throw new Error('서버에서 결과를 되받지 못했다');
+      if (답.error) throw new Error(`서버가 결과를 묶지 못했다(${짧게(답.error, 300)})`);
+      항목들 = 묶음검사(답);
+    } catch (e) {
+      알림(`🔴 결과를 반영하지 않았다 · ${e.message}\n[claude의 마지막 글]\n${성공.r.결과}`);
+      return 1;
+    }
+    const 남기기 = 충돌 => {
+      const 자리 = 보존하기(뿌리, 작업ID, 항목들, { 머리, 충돌, 결과: 성공.r.결과 });
+      마무리 = true;
+      return `되받은 파일: ${자리}`;
+    };
+    const { 충돌, 지금 } = 충돌찾기(뿌리, 머리, 스냅샷, 항목들, 흐름.기준지문);
+    if (충돌.length) {
+      알림(`🔴 서버가 일하는 동안 이 PC가 바뀌어 반영하지 않았다 · 이 PC의 파일은 그대로다\n${충돌.map(c => `  ${c.path}: ${c.까닭}`).join('\n')}\n  ${남기기(충돌)}`);
+      return 1;
+    }
+    try { 반영하기(뿌리, 작업ID, 항목들, 지금, { 기준지문: 흐름.기준지문 }); } catch (e) {
+      알림(`🔴 반영하다 멈췄다${e.되돌림실패 ? '' : ' · 앞 내용으로 되돌렸다'} · ${e.message}\n  ${남기기([])}`);
+      return 1;
+    }
+    마무리 = true;
+    process.stdout.write(`${성공.r.결과}\n`);
+    알림(`완료 · 계정 ${성공.계정.이름} · 바뀐 파일 ${항목들.length}개 반영`);
+    return 0;
+  } finally {
+    process.removeListener('SIGINT', 신호);
+    process.removeListener('SIGTERM', 신호);
+    정리();
+  }
+}
+
+/** 보낼 커밋들이 건드린 경로(나중 커밋에서 지운 것 포함) 가운데 비밀 이름 하나. 없으면 null. 병합 커밋은 어느 부모에도 없던 변경만 본다(나머지는 부모 커밋에서 본다). */
+function 커밋비밀경로(뿌리, 머리, 있는) {
+  const 글 = git(뿌리, ['log', '-c', '--root', '--no-renames', '--name-only', '--format=', '-z', 머리, ...있는.map(s => `^${s}`), '--']);
+  return 글.split(/[\0\n]/).find(p => p && 비밀경로(p)) || null;
+}
+
+/** 서버에 없는 커밋만 담은 git 묶음을 만든다. 서버와 겹치는 커밋이 없으면 HEAD 전체를 담는다. */
+function 커밋묶음(뿌리, 작업ID, 머리, 끝들) {
+  const 있는 = 끝들.length ? git(뿌리, ['cat-file', '--batch-check'], { input: `${끝들.join('\n')}\n` }).split('\n').filter(l => / commit \d+$/.test(l)).map(l => l.split(' ')[0]) : [];
+  const 비밀 = 커밋비밀경로(뿌리, 머리, 있는);
+  if (비밀) throw new 원격차단오류(`아직 서버에 없는 커밋 이력에 비밀 파일일 수 있는 이름이 있어 보내지 않는다: ${비밀}`);
+  const 참조 = `refs/synk-claude/${작업ID}`;
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-claude-bundle-'));
+  const 파일 = path.join(방, 'b.bundle');
+  try {
+    git(뿌리, ['update-ref', 참조, 머리]);
+    try { git(뿌리, ['bundle', 'create', '-q', 파일, 참조, ...있는.map(s => `^${s}`)]); } finally { git(뿌리, ['update-ref', '-d', 참조], { 허용실패: true }); }
+    if (fs.statSync(파일).size > 꾸러미최대) throw new Error('보낼 커밋 묶음이 300 MiB를 넘는다');
+    return fs.readFileSync(파일);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+}
+
+/**
+ * 덧(시험용): { 일꾼서버, ssh실행, ssh스폰, 오푸스, 로컬실행(argv, env, { 원래글, 지시문파일 }), 열쇠있음, 원래글, home, 잠금대기초,
+ *   테스트인증루트, 테스트잠금루트, 테스트작업루트, 테스트미러루트, 테스트노드캐시 }(테스트… 자리는 node --test 안에서만 받는다).
+ */
+async function 실행(argv, env = process.env, 덧 = {}) {
+  // 운영(덧.오푸스 없음)은 로그인을 보내기 직전의 로컬 재확인을 늘 켠다. 시험의 가짜 오푸스는 인증확인을 줄 때만 쓴다.
+  const 오푸스 = { ...(덧.오푸스 ? {} : { 인증확인: 로컬인증확인 }), ...기본오푸스, ...(덧.오푸스 || {}) };
+  let 옵션;
+  try {
+    옵션 = 인자읽기(argv);
+    // 명령 길이처럼 인자만 보고 알 수 있는 문제는 서버를 켜기 전에 거른다.
+    원격명령(클로드명령({ 작업ID: 'c-0000000000000-00000000', 앞길: '가'.repeat(100), args: ['-p', '--model', 옵션.model, ...옵션.넘길], 한도초: 옵션.시간한도 }));
+  } catch (e) { 알림(e?.message || e); return 2; }
+  const 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
+  const 본ssh = 기본ssh(일꾼서버);
+  // 서버 자리는 운영에서 늘 /dev/shm/synk-claude-auth와 /opt/synk-worker/claude-*다. node --test 안에서 덧.테스트…를 줄 때만 시험 자리를 쓴다.
+  const 자리 = { 인증루트: 인증뿌리, 잠금루트: 잠금뿌리, 작업루트: 작업뿌리, 미러루트: 미러뿌리, 노드캐시: 노드캐시뿌리 };
+  try {
+    if (process.env.NODE_TEST_CONTEXT) {
+      for (const [열쇠, 덧열쇠, 확인] of [['인증루트', '테스트인증루트', 인증루트확인], ['잠금루트', '테스트잠금루트', 잠금루트확인], ['작업루트', '테스트작업루트', 작업루트확인],
+        ['미러루트', '테스트미러루트', 미러루트확인], ['노드캐시', '테스트노드캐시', 노드캐시확인]]) if (덧[덧열쇠]) 자리[열쇠] = 확인(덧[덧열쇠]);
+    }
+  } catch (e) { 알림(e?.message || e); return 2; }
+  const 도구 = { 일꾼서버, 오푸스, 자리, home: 덧.home || os.homedir(), 열쇠있음: 덧.열쇠있음 || 기본열쇠있음, 잠금대기초: 덧.잠금대기초 || 잠금대기초,
+    ssh: { ssh실행: 덧.ssh실행 || 본ssh.ssh실행, ssh스폰: 덧.ssh스폰 || 본ssh.ssh스폰 } };
+  if (옵션.점검) return 점검하기(env, 옵션, 도구);
+  const 폴더 = path.resolve(옵션.작업폴더 || process.cwd());
+  const 처음저장소 = 저장소자리(폴더); // 지시문을 읽거나 서버를 부르기 전의 HEAD — 이 PC에서 대신 돌 때도 이것과 같아야 한다
+  if (!처음저장소) { 알림(`작업 폴더가 커밋이 있는 git 저장소가 아니다: ${폴더}`); return 2; }
+  let 원래;
+  try { 원래 = 덧.원래글 != null ? 덧.원래글 : fs.readFileSync(옵션.지시문 || 0, 'utf8').replace(/^﻿/, ''); } catch (e) { 알림(`지시문을 읽지 못했다(${e?.code || e?.message})`); return 2; }
+  if (!원래.trim()) { 알림('지시문이 비었다'); return 2; }
+  const 흐름 = { 지시문시도: false, 기준머리: 처음저장소.머리, 기준지문: 처음저장소.지문 };
+  try { return await 원격으로(env, 옵션, 원래, 흐름, 도구); } catch (e) {
+    const 까닭 = 짧게(e?.message || e, 400);
+    if (흐름.지시문시도) { 알림(`🔴 지시문을 보낸 뒤 실패했다 · 이 PC에서 다시 돌리지 않는다 · ${까닭}`); return 1; }
+    if (e?.로컬대체불가) { 알림(`🔴 이 PC의 상태 때문에 멈췄다 · 이 PC에서 대신 돌지도 않는다 · ${까닭}`); return 1; }
+    if (!옵션.로컬대체) { 알림(`🔴 서버를 쓰지 못했다 · ${까닭}`); return 1; }
+    // 잠금을 기다리다 시간이 다 된 사이 브랜치가 바뀌었을 수 있다 — 처음 HEAD가 아니면 이 PC에서도 돌지 않는다.
+    if (지금헤드지문(폴더) !== 흐름.기준지문) { 알림(`🔴 서버를 쓰지 못했고, 그 사이 이 PC의 HEAD가 바뀌어 이 PC에서 대신 돌지도 않는다 · ${까닭}`); return 1; }
+    알림(`서버를 쓰지 못해 이 PC에서 돈다 · ${까닭}`);
+    return (덧.로컬실행 || 로컬실행)(로컬인자(argv), env, { 원래글: 원래, 지시문파일: 옵션.지시문, ...(덧.로컬실행 ? {} : { 오푸스 }) });
+  }
+}
+
+module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍, 실제이름있음, 로컬인증확인, 로컬인자, 비밀경로, 받을경로검사, 부모걸림, 저장소자리, 로컬스냅샷, 충돌찾기, 묶음검사, 보존하기, 반영하기,
+  로그인읽기, 로그인역동기화, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
+  로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
+  잠금명령, 멈추기명령, 로그인쓰기명령, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
+  잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글 };
+
+if (require.main === module) {
+  실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {
+    알림(e?.message || e);
+    process.exitCode = 2;
+  });
+}

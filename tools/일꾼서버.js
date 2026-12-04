@@ -42,6 +42,15 @@ const 허용머신꼴 = /^(?:c2d|c3|n2d|n2|e2)-(?:highcpu|standard|highmem)-(?:2
 // GitHub CI의 실행 사용자와 같은 이름이다 — 이 PC 사용자 이름을 가리는 시험이 경로 속 SYNK 폴더까지 가리지 않게(11-26 tests/크레딧작업-알림고침.test.js GA10이
 // 사용자 synk에서만 깨졌다). 바꾸면 --시작글로 서버의 열쇠 줄을 맞추고, 서버 안 집 폴더를 옮긴다(현장 노트 worker-tests).
 const 사용자 = 'runner';
+// 원격 코딩 워커(tools/원격오푸스워커.js)가 claude를 돌릴 때만 쓰는 실행 주체 — SSH로 들어오지 못하고(DenyUsers · nologin) 홈은 root 것(555)으로 비어 있다.
+// sudo · docker 그룹에 넣지 않는다. 통제(잠금 · 미러 · 작업 폴더 준비 · 멈추기 · 로그인 자리)는 모두 runner가 하고, claude-worker는 sudo -n -u로 내려가서만 돈다.
+const 클로드사용자 = 'claude-worker';
+const 클로드로그인뿌리 = '/dev/shm/synk-claude-auth'; // RAM(tmpfs) · runner 것(711) — 디스크에 로그인이 남지 않는다
+// 아래는 모두 root 것(755)인 /opt/synk-worker 안의 runner 자리다 — claude-worker는 이름을 바꾸거나 링크로 바꿔치기할 수 없다.
+const 클로드잠금뿌리 = '/opt/synk-worker/claude-lock'; // 700 — coding.lock · coding.owner · coding.dirty(claude-worker는 읽지도 못한다)
+const 클로드작업뿌리 = '/opt/synk-worker/claude-jobs'; // 711 — claude-worker는 넘겨받은 제 작업 폴더만 지나간다
+const 클로드저장소미러 = '/opt/synk-worker/claude-repo.git'; // 755 — claude-worker는 읽기만
+const 클로드노드캐시 = '/opt/synk-worker/claude-node-cache'; // 755 — claude-worker는 읽기만
 const 열쇠 = path.join(os.homedir(), '.ssh', 'synk_worker');
 const 주소장 = path.join(os.homedir(), '.ssh', 'known_hosts_synk_worker');
 const 별칭 = 'synk-worker';
@@ -53,13 +62,48 @@ mkdir -p /opt/synk-worker
 cat > /opt/synk-worker/쉬면끄기.sh <<'SH'
 #!/bin/bash
 # 일꾼 사용자(${사용자})의 SSH 세션이 있으면 지금을 「마지막으로 일한 때」로 적는다. 그 뒤로 ${쉬면끄기분}분 동안 없으면 서버를 끈다.
+# ${클로드사용자}는 SSH로 들어오지 못한다(원격 코딩 워커의 모든 SSH도 ${사용자}다).
 # 22번에 붙은 연결 수는 세지 않는다 — 인터넷의 SSH 훑기는 인증 전에 끊겨도 늘 붙어 있어 서버가 꺼지지 않는다(일꾼몰이 GPT GA7).
 f=/opt/synk-worker/마지막일.txt
 # 세션 프로세스(OpenSSH 9.8부터 sshd-session, 그 전은 sshd)만 센다 — 남은 시험 프로세스나 사용자 관리자(systemd --user)가 서버를 켜 두지 않게
 # (Fable 설계 검토 일꾼몰이 P2). 시험은 늘 SSH 세션 안에서 돈다.
-if pgrep -u ${사용자} -x 'sshd|sshd-session' >/dev/null; then date +%s > "$f"; fi
+# 사용자마다 따로 본다 — 아직 없는 이름이 섞이면 pgrep이 통째로 실패한다. 조회가 실패하면(1이 아닌 실패) 세션이 있는 것으로 본다.
+has_session() { id -u "$1" >/dev/null 2>&1 || return 1; pgrep -u "$1" -x 'sshd|sshd-session' >/dev/null; [ $? -ne 1 ]; }
+any_session() { has_session ${사용자}; }
+if any_session; then date +%s > "$f"; fi
 [ -f "$f" ] || date +%s > "$f"
-if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ]; then echo "쉬어서 끔 $(date -Is)" >> /opt/synk-worker/켜짐.log; shutdown -h now; fi
+# 원격 코딩 작업은 시작부터 로그인 삭제까지 ${사용자}의 잠금 SSH가 코딩 잠금(flock)을 쥔다 — 잠금이 비어 있으면 RAM의 로그인은 모두 끊겨 남은 것이다.
+lock_free() { [ ! -e ${클로드잠금뿌리}/coding.lock ] || flock -n ${클로드잠금뿌리}/coding.lock true; }
+# 폴더 안으로 들어가 진짜 자리인지 확인한 뒤 상대 경로로만 지운다(사이에 링크로 바꿔치기해도 다른 곳을 지우지 않는다).
+# all이 아니면 하나 지울 때마다 잠금을 다시 본다 — 훑는 사이에 새 작업이 잠금을 쥐면 그 작업의 로그인은 건드리지 않고 멈춘다.
+wipe_auth() (
+  a=${클로드로그인뿌리}
+  [ -d "$a" ] && [ ! -L "$a" ] && cd -P "$a" 2>/dev/null && [ "$(pwd -P)" = "$a" ] || exit 0
+  for x in * .[!.]*; do
+    [ -e "$x" ] || [ -L "$x" ] || continue
+    if [ "$1" != all ] && ! lock_free; then exit 0; fi
+    rm -rf -- "./$x"
+  done
+)
+wipe_auth
+if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ] && ! any_session; then
+  # 끄기 전에 코딩 잠금을 배타로 쥔다 — 쥔 채로(fd 9) 세션을 다시 보고 정리부터 끄기까지 하므로, 그 사이 새 코딩 작업이 잠금을 쥐고 로그인을 쓸 수 없다.
+  # 잠금이 이미 쥐여 있으면(돌고 있는 작업) 끄지 않는다. 새로 만든 잠금 파일은 ${사용자} 것(600)으로 맞춰 다음 작업이 열 수 있게 한다.
+  L=${클로드잠금뿌리}
+  if [ -e "$L" ] || [ -L "$L" ]; then
+    [ -d "$L" ] && [ ! -L "$L" ] && [ ! -L "$L/coding.lock" ] || exit 0
+    exec 9>>"$L/coding.lock" || exit 0
+    chown ${사용자}:${사용자} "$L/coding.lock" 2>/dev/null; chmod 600 "$L/coding.lock" 2>/dev/null
+    flock -n 9 || exit 0
+  fi
+  if any_session; then exit 0; fi
+  # 끄기 직전 — ${클로드사용자}의 프로세스를 모두 죽이고 로그인을 남김없이 지운다(잠금 fd 9를 쥔 채로).
+  pkill -KILL -u ${클로드사용자} 2>/dev/null || true
+  wipe_auth all
+  if any_session; then exit 0; fi
+  echo "쉬어서 끔 $(date -Is)" >> /opt/synk-worker/켜짐.log
+  shutdown -h now
+fi
 SH
 chmod +x /opt/synk-worker/쉬면끄기.sh
 cat > /etc/systemd/system/synk-idle-stop.service <<'U'
@@ -90,7 +134,7 @@ command -v resize2fs >/dev/null 2>&1 && { resize2fs /dev/sda1 || true; }
 if [ ! -f /opt/synk-worker/준비.txt ]; then
   export DEBIAN_FRONTEND=noninteractive
   apt-get update -y \
-    && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg unzip jq rsync zstd cloud-guest-utils e2fsprogs \
+    && apt-get install -y git curl ca-certificates python3 python3-venv ffmpeg unzip jq rsync zstd cloud-guest-utils e2fsprogs iptables \
     && curl -fsSL https://deb.nodesource.com/setup_26.x | bash - \
     && apt-get install -y nodejs \
     && NODE_VER=$(node -v) \
@@ -110,6 +154,117 @@ if [ ! -f /opt/synk-worker/준비_렌더도커.txt ]; then
     && { resize2fs /dev/sda1 || true; } \
     && echo "렌더·도커 준비 끝 $(date -Is)" > /opt/synk-worker/준비_렌더도커.txt \
     || { echo "렌더·도커 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+fi
+# 원격 코딩 워커(tools/원격오푸스워커.js)의 실행 주체와 Claude Code CLI. 로그인 정보는 두지 않는다(작업마다 RAM으로 보내고 바로 지운다).
+# 켤 때마다 맞춘다 — ${클로드사용자}는 SSH 없는 순수 비특권 실행 주체다(${사용자}가 sudo -n -u로만 내려 보낸다). 홈은 root 것(555)으로 비워
+# 지속 스크립트(~/.ssh/rc · ~/.bashrc · ~/.profile · ~/.gitconfig)가 남을 자리를 없애고, 통제 자리(잠금 · 작업 폴더 뿌리 · 미러 · node_modules 캐시 ·
+# RAM 로그인 뿌리)는 모두 ${사용자} 것으로 둔다.
+synk_claude_dir() { # 자리 모드 — 링크가 아닌 ${사용자} 것 폴더로 맞춘다
+  [ ! -L "$1" ] && mkdir -p "$1" && [ -d "$1" ] && [ ! -L "$1" ] && chown ${사용자}:${사용자} "$1" && chmod "$2" "$1"
+}
+synk_claude_move() { # $1 옛 홈의 자리 → $2 새 자리(새 자리가 비었을 때만). $3=mirror면 저장소 미러로 다룬다. 옮겼으면 moved=1
+  moved=0
+  # 곧바로 새 자리에 놓지 않는다 — $2.migrating에서 검사 · 권한 · 설정을 모두 끝낸 뒤에만 한 번에 이름을 바꾼다(중간에 끊겨도 새 자리에 반쯤 고친 것이 남지 않는다).
+  t="$2.migrating"
+  [ ! -L "$2" ] && [ ! -L "$t" ] || return 1
+  # 새 자리가 이미 찼으면 중간 자리의 잔여만 치운다.
+  if [ -d "$2" ] && [ -n "$(ls -A "$2" 2>/dev/null)" ]; then rm -rf -- "$t"; return 0; fi
+  # 중간 자리가 이미 있으면 앞 부팅이 mv 직후 끊긴 것이다(스팟 중단) — 지우지 않고 이어서 검사 · 정리 · 승격한다(v3 GPT GE2).
+  if [ ! -e "$t" ]; then
+    [ -d "$1" ] && [ ! -L "$1" ] || return 0
+    mv -T "$1" "$t" && [ ! -L "$t" ] || return 1
+  fi
+  [ -d "$t" ] || { rm -rf -- "$t"; return 0; }
+  # 옛 자리는 ${클로드사용자}가 쓰던 것이다 — 링크가 하나라도 있으면 버리고, 남기면 ${사용자} 것 · 누구나 읽기만으로 바꾼다.
+  if [ -n "$(find "$t" -type l -print -quit)" ]; then rm -rf -- "$t"; return 0; fi
+  chown -hR ${사용자}:${사용자} "$t" && chmod -R a+rX,go-w "$t" || { rm -rf -- "$t"; return 1; }
+  if [ "$3" = mirror ]; then
+    # 옮긴 미러의 설정 · 훅 · 대체 저장소는 ${클로드사용자}가 쓴 것이라 믿지 않는다 — 자료(객체 · 참조)만 남기고 설정을 새로 쓴다.
+    rm -rf -- "$t/hooks" "$t/info" "$t/commondir" "$t/objects/info/alternates" "$t/objects/info/http-alternates"
+    printf '[core]\\n\\trepositoryformatversion = 0\\n\\tbare = true\\n\\tsharedRepository = 0644\\n[gc]\\n\\tauto = 0\\n' >"$t/config" && chmod 644 "$t/config" && chown ${사용자}:${사용자} "$t/config" || { rm -rf -- "$t"; return 1; }
+    # 대체 저장소를 떼었으니 부분 복제(.promisor)가 아니어도 빠진 객체가 있을 수 있다 — 모든 이관 미러에서 하나라도 빠졌거나 확인이 실패하면
+    # 불완전한 미러라 버린다. 다음 준비가 믿을 원본에서 새로 채운다(v3 GPT GE3).
+    if { git -c safe.directory="$t" -C "$t" rev-list --all --objects --missing=print 2>/dev/null || echo '?rev-list-failed'; } | grep -q '^?'; then rm -rf -- "$t"; return 0; fi
+    rm -f -- "$t"/objects/pack/*.promisor
+  fi
+  rmdir "$2" 2>/dev/null || true
+  [ ! -e "$2" ] && mv -T "$t" "$2" && [ ! -L "$2" ] || { rm -rf -- "$t"; return 1; }
+  moved=1
+}
+setup_claude_user() {
+  if id -u ${클로드사용자} >/dev/null 2>&1; then usermod -s /usr/sbin/nologin ${클로드사용자} || return 1
+  else useradd -m -s /usr/sbin/nologin ${클로드사용자} || return 1; fi
+  # 앞 판이 남긴 프로세스 · 사용자 서비스 · crontab부터 멈춘다(홈을 고치는 동안 되살아나지 못하게).
+  u=$(id -u ${클로드사용자}) || return 1
+  systemctl stop "user-$u.slice" 2>/dev/null || true
+  crontab -r -u ${클로드사용자} 2>/dev/null || true
+  pkill -KILL -u ${클로드사용자} 2>/dev/null || true
+  h=/home/${클로드사용자}
+  if [ -L "$h" ]; then rm -f "$h"; fi
+  mkdir -p "$h" && chown root:root /home/${클로드사용자} && chmod 555 /home/${클로드사용자} || return 1
+  # 처음 켤 때는 구글 에이전트가 ${사용자}를 조금 늦게 만든다. ${사용자}의 홈은 ${클로드사용자}에게 닫는다.
+  for _ in $(seq 1 30); do [ -d /home/${사용자} ] && break; sleep 2; done
+  chmod 700 /home/${사용자} || return 1
+  chown root:root /opt/synk-worker && chmod 755 /opt/synk-worker || return 1
+  synk_claude_dir ${클로드잠금뿌리} 700 && synk_claude_dir ${클로드작업뿌리} 711 || return 1
+  # 옛 판(홈 안)의 미러와 캐시는 새 자리가 비었을 때만 옮긴다.
+  synk_claude_move "$h/claude-repo.git" ${클로드저장소미러} mirror || return 1
+  synk_claude_dir ${클로드저장소미러} 755 || return 1
+  synk_claude_move "$h/claude-node-cache" ${클로드노드캐시} || return 1
+  synk_claude_dir ${클로드노드캐시} 755 || return 1
+  # 홈을 비운다 — authorized_keys(.ssh) · .bashrc · .profile · .bash_logout · .gitconfig · .config와 옛 작업 폴더까지 남김없이(링크는 따라가지 않고 링크만 지운다).
+  rm -rf -- /home/${클로드사용자}/.ssh
+  find "$h" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || return 1
+  [ -z "$(ls -A "$h")" ] || return 1
+  # 방화벽과 sshd 설정을 로그인 뿌리보다 먼저 맞춘다 — 하나라도 실패하면 로그인 뿌리가 아예 생기지 않는다(fail-closed · v3 GPT GE7 · Fable E).
+  # ${클로드사용자}가 GCP 메타데이터 서버(서비스 계정 토큰 · 게스트 속성)에 닿지 못하게 커널 방화벽으로 막는다. 켤 때마다 다시 건다(규칙은 재부팅에 남지 않는다).
+  # IPv4(169.254.169.254)와 IPv6(fd20:ce::254)를 모두 막아야 한다 — iptables와 ip6tables가 둘 다 있으면 둘로, 하나라도 없거나 실패하면 nft의 inet 표로 둘 다 막는다.
+  # 어느 쪽으로도 둘 다 막지 못하면 준비 실패로 둔다 — 원격 워커가 쓰지 않게(v3 GPT GE4).
+  { command -v iptables >/dev/null 2>&1 && command -v ip6tables >/dev/null 2>&1; } || command -v nft >/dev/null 2>&1 || DEBIAN_FRONTEND=noninteractive apt-get install -y iptables >/dev/null 2>&1 || true
+  fw=0
+  if command -v iptables >/dev/null 2>&1 && command -v ip6tables >/dev/null 2>&1; then
+    { iptables -C OUTPUT -m owner --uid-owner ${클로드사용자} -d 169.254.169.254 -j REJECT 2>/dev/null || iptables -I OUTPUT 1 -m owner --uid-owner ${클로드사용자} -d 169.254.169.254 -j REJECT; } \
+      && { ip6tables -C OUTPUT -m owner --uid-owner ${클로드사용자} -d fd20:ce::254 -j REJECT 2>/dev/null || ip6tables -I OUTPUT 1 -m owner --uid-owner ${클로드사용자} -d fd20:ce::254 -j REJECT; } \
+      && fw=1
+  fi
+  if [ "$fw" != 1 ] && command -v nft >/dev/null 2>&1; then
+    nft delete table inet synk_meta_block 2>/dev/null || true
+    printf 'table inet synk_meta_block {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid %s ip daddr 169.254.169.254 reject
+    meta skuid %s ip6 daddr fd20:ce::254 reject
+  }
+}
+' "$u" "$u" | nft -f - && fw=1
+  fi
+  [ "$fw" = 1 ] || return 1
+  # ${클로드사용자}는 SSH로 들어오지 못한다. 노트북 전원이 나가면 서버는 끊긴 줄 모른다 — ${사용자}(잠금 SSH)의 세션을 30초마다 물어 세 번 답이 없으면 끊는다.
+  # 임시 파일에 쓰고 한 번에 갈아 끼운다 — 쓰기나 교체가 실패하면 기존 설정을 그대로 두고 준비 실패다(v3 GPT GE5).
+  printf 'DenyUsers ${클로드사용자}
+Match User ${사용자}
+  ClientAliveInterval 30
+  ClientAliveCountMax 3
+' > /etc/ssh/sshd_config.d/.60-synk-claude.tmp && mv -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp /etc/ssh/sshd_config.d/60-synk-claude.conf || { rm -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp; return 1; }
+  # 소켓 활성화로 sshd가 아직 한 번도 돌지 않았으면 /run/sshd가 없어 sshd -t가 실패한다 — 런타임 자리를 먼저 맞춘다(v3 GPT GE6).
+  install -d -m 755 -o root -g root /run/sshd || return 1
+  # ssh.service가 아직 비활성(소켓 활성화 대기)이면 다음 접속이 새 설정을 읽는다 — 문법만 통과하면 실패로 치지 않는다.
+  if sshd -t; then if systemctl is-active --quiet ssh; then systemctl reload ssh || return 1; fi; else rm -f /etc/ssh/sshd_config.d/60-synk-claude.conf; return 1; fi
+  # RAM 로그인 뿌리 — ${사용자} 것(711). ${클로드사용자}는 넘겨받은 제 자리만 지나가고 목록 · 만들기 · 이름 바꾸기 · 링크 바꿔치기를 못 한다.
+  # 스왑으로 내려가지 않는 tmpfs(noswap)로 따로 마운트한다. 커널이 noswap을 모르면 평문 스왑이 꺼져 있을 때만 /dev/shm의 tmpfs를 그대로 쓴다(v3 GPT GE7).
+  [ ! -L ${클로드로그인뿌리} ] && mkdir -p ${클로드로그인뿌리} || return 1
+  if ! findmnt -no OPTIONS -T ${클로드로그인뿌리} 2>/dev/null | grep -qw noswap; then
+    mount -t tmpfs -o mode=0711,size=64m,noswap tmpfs ${클로드로그인뿌리} 2>/dev/null \
+      || { [ "$(stat -f -c %T ${클로드로그인뿌리})" = tmpfs ] && [ -z "$(swapon --noheadings 2>/dev/null)" ]; } || return 1
+  fi
+  synk_claude_dir ${클로드로그인뿌리} 711 || return 1
+  # RAM(tmpfs)이 아니면 로그인 자리로 쓰지 않는다 — 원격 워커도 쓰기 직전에 다시 본다.
+  [ "$(stat -f -c %T ${클로드로그인뿌리})" = tmpfs ] || return 1
+}
+setup_claude_user || { echo "클로드 사용자 준비 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
+# 누구나 읽고 실행하되 root만 고치는 자리에 깐다.
+if [ ! -f /opt/synk-worker/준비_클로드공용.txt ]; then
+  (umask 022; mkdir -p /opt/synk-claude && npm install -g --no-audit --no-fund --prefix /opt/synk-claude @anthropic-ai/claude-code)     && chown -R root:root /opt/synk-claude     && chmod -R u=rwX,go=rX /opt/synk-claude     && ln -sfn /opt/synk-claude/bin/claude /usr/local/bin/claude     && runuser -u ${사용자} -- /usr/local/bin/claude --version     && echo "클로드 준비 끝 $(date -Is)" > /opt/synk-worker/준비_클로드공용.txt     || { echo "클로드 설치 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 fi
 exit $rc
 `;
@@ -177,29 +332,67 @@ function 서버요약(s) {
  * 고정은 서버의 인스턴스 id(서버를 만들 때마다 새로 받는다)에 묶는다(<known_hosts>.id). 같은 서버의 열쇠가 고정한 것과 다르면 접속하지 않는다 —
  * 게스트 속성은 서버 안의 관리자 아닌 프로세스도 쓸 수 있다(일꾼몰이 GPT GA6). 처음 보는 서버(지웠다 새로 세운 서버)는 그 열쇠를 새로 고정한다
  * — 새 서버의 열쇠가 늦게 올라와도 다음 접속이 고정한다(일꾼몰이-2 GPT GA3). */
-async function 열쇠지문고정(tok, s) {
-  const id = String(s.j.id || '');
-  const r = await 부르기(tok, 'GET', `${기본}/zones/${s.존}/instances/${서버이름}/getGuestAttributes?queryPath=hostkeys/`);
-  const ed = (r.ok ? (r.j.queryValue?.items || []) : []).find((x) => x.key === 'ssh-ed25519');
-  if (!ed || !id) return false;
-  const 줄 = `${별칭} ssh-ed25519 ${ed.value.trim()}\n`;
-  const id자리 = `${주소장}.id`;
+function 고정읽기(고정자리) {
   let 있던 = null, 있던id = null;
-  try { 있던 = fs.readFileSync(주소장, 'utf8'); 있던id = fs.readFileSync(id자리, 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
-  // 같은 서버이거나, 인스턴스 id 표가 생기기 전의 고정(.id 없음)이면 있던 열쇠와 대조한다 — 덮어쓰지 않는다(일꾼몰이-3 GPT GA3)
-  if (있던 !== null && (있던id === id || 있던id === null)) {
-    if (있던 !== 줄) throw new Error(`서버(${id}) SSH 열쇠가 고정한 것과 다르다 — 접속하지 않는다(${주소장}). 서버를 새로 세운 것이 확실하면 그 파일과 .id를 지우고 다시 접속한다`);
-    if (있던id === null) fs.writeFileSync(id자리, `${id}\n`);
-    return true;
-  }
-  fs.writeFileSync(주소장, 줄);
-  fs.writeFileSync(id자리, `${id}\n`);
-  return true;
+  try { 있던 = fs.readFileSync(고정자리, 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  try { 있던id = fs.readFileSync(`${고정자리}.id`, 'utf8').trim(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  return { 있던, 있던id: 있던 === null ? null : 있던id };
 }
 
-function ssh인자(주소) {
+/** 임시 파일에 쓰고 한 번에 갈아 끼운다 — 끊겨도 반쯤 쓴 고정이 남지 않는다. */
+function 원자쓰기(p, 글) {
+  const 임시 = `${p}.${process.pid}.${Date.now().toString(36)}.tmp`;
+  try { fs.writeFileSync(임시, 글, { flag: 'wx', mode: 0o600 }); fs.renameSync(임시, p); } finally { fs.rmSync(임시, { force: true }); }
+}
+
+/** <고정자리>.lock(wx)을 쥔 채로 일을 한다. 10초 넘은 낡은 잠금은 치우고, 15초 안에 못 쥐면 던진다. */
+async function 고정잠금(고정자리, 일) {
+  const 잠금 = `${고정자리}.lock`;
+  const 끝 = Date.now() + 15000;
+  for (;;) {
+    try { fs.writeFileSync(잠금, `${process.pid}\n`, { flag: 'wx' }); break; } catch (e) {
+      if (e.code !== 'EEXIST') throw e;
+      try { if (Date.now() - fs.statSync(잠금).mtimeMs > 10000) { fs.rmSync(잠금, { force: true }); continue; } } catch (e2) { if (e2.code === 'ENOENT') continue; throw e2; }
+      if (Date.now() > 끝) throw new Error(`열쇠 고정 잠금을 쥐지 못했다(${잠금})`);
+      await 잠깐(50 + Math.floor(Math.random() * 100));
+    }
+  }
+  try { return 일(); } finally { fs.rmSync(잠금, { force: true }); }
+}
+
+async function 열쇠지문고정(tok, s, { 부르기: 부르기함수 = 부르기, 주소장: 고정자리 = 주소장 } = {}) {
+  const id = String(s.j.id || '');
+  if (!id) return false;
+  const id자리 = `${고정자리}.id`;
+  const 처음 = 고정읽기(고정자리);
+  // 같은 인스턴스의 열쇠가 이미 고정돼 있으면 게스트 속성을 다시 읽지 않는다 — 서버 안의 비관리자 프로세스가 게스트 속성을 바꿔도
+  // 정상 접속이 막히지 않고(고정한 열쇠는 ssh의 StrictHostKeyChecking이 그대로 대조한다) API 호출도 준다(remote-opus-worker v2 GPT GD4).
+  if (처음.있던 !== null && 처음.있던id === id) return true;
+  const r = await 부르기함수(tok, 'GET', `${기본}/zones/${s.존}/instances/${서버이름}/getGuestAttributes?queryPath=hostkeys/`);
+  const ed = (r.ok ? (r.j.queryValue?.items || []) : []).find((x) => x.key === 'ssh-ed25519');
+  if (!ed) return false;
+  const 줄 = `${별칭} ssh-ed25519 ${ed.value.trim()}\n`;
+  // 응답을 기다리는 사이 다른 실행이 먼저 고정했을 수 있다 — 잠금 안에서 다시 읽고 판정한다(v3 GPT GE1).
+  return 고정잠금(고정자리, () => {
+    const { 있던, 있던id } = 고정읽기(고정자리);
+    // 같은 서버이거나, 인스턴스 id 표가 생기기 전의 고정(.id 없음)이면 있던 열쇠와 대조한다 — 덮어쓰지 않는다(일꾼몰이-3 GPT GA3)
+    if (있던 !== null && (있던id === id || 있던id === null)) {
+      if (있던 !== 줄) throw new Error(`서버(${id}) SSH 열쇠가 고정한 것과 다르다 — 접속하지 않는다(${고정자리}). 서버를 새로 세운 것이 확실하면 그 파일과 .id를 지우고 다시 접속한다`);
+      if (있던id === null) 원자쓰기(id자리, `${id}\n`);
+      return true;
+    }
+    // 열쇠를 먼저, id를 나중에 쓴다 — 사이에 끊기면 id가 옛 것이라 다음 접속이 다시 새로 고정한다(새 id에 옛 열쇠가 묶이지 않는다).
+    원자쓰기(고정자리, 줄);
+    원자쓰기(id자리, `${id}\n`);
+    return true;
+  });
+}
+
+/** 접속 인자. 사용자를 주지 않으면 runner다. */
+function ssh인자(주소, { 사용자: 대상사용자 = 사용자 } = {}) {
+  if (!/^[a-z][a-z0-9-]{0,31}$/.test(대상사용자)) throw new Error(`접속 사용자 이름 형식 오류: ${대상사용자}`);
   return ['-i', 열쇠, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', `UserKnownHostsFile=${주소장.replaceAll('\\', '/')}`,
-    '-o', `HostKeyAlias=${별칭}`, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=30', `${사용자}@${주소}`];
+    '-o', `HostKeyAlias=${별칭}`, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=30', `${대상사용자}@${주소}`];
 }
 
 /* 다른 도구용: 켜져 있으면 주소, 아니면 null. 켜기 = true면 꺼진 서버를 켜고 sshd가 받을 때까지 기다린다. */
@@ -511,4 +704,4 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { 주소얻기, ssh인자, 프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
+module.exports = { 주소얻기, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시, 프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
