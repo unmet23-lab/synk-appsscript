@@ -13,7 +13,7 @@
 //   path                  → 지금 고른 과정의 「내 길」(비자 서류 묶음은 고른 과정의 비자를 따른다)
 //   profile · help        → nav(data-page)
 import { RULES, PROGRAMS, accreditationLine, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
-import { PROGRAM_DOCS, VISA_DOCS } from './docs-data.mjs';
+import { PROGRAM_DOCS, VISA_DOCS, visaFor, visaDocsFor } from './docs-data.mjs';
 import { POSTS } from './channel-data.mjs';
 import { ASK_HELP } from './ask-help.mjs';
 
@@ -108,6 +108,25 @@ export function scholarshipLine(program, step) {
     `For ${who.en}, the calculated first-year scholarship is ${wonEn(firstYear)}. ${basis.en}`);
 }
 
+const AFTER_LABEL = {
+  interview: L('면접', 'Interview'), result: L('합격 발표', 'Results'), pay: L('등록금', 'Tuition'),
+  letter: L('표준입학허가서', 'Admission letter'), visa: L('비자 신청', 'Visa application'), start: L('입학', 'Entry')
+};
+/** 원서를 낸 뒤의 일정(study-data의 afterApply)을 차수마다 한 줄로. 준비 탭의 다섯 단계와 같은 날이다. */
+function afterLines(p) {
+  const a = p.afterApply;
+  if (!a) return [];
+  const span = ([from, to]) => (from === to ? L(from, from) : L(`${from}부터 ${to}까지`, `${from} to ${to}`));
+  const rounds = a.rounds.map((r, i) => {
+    const parts = [r.interview && ['면접', 'interview', span(r.interview)], ['합격 발표', 'results', L(r.result, r.result)],
+      r.pay && ['등록금', 'tuition', span(r.pay)], r.letter && ['표준입학허가서', 'admission letter', L(r.letter, r.letter)]].filter(Boolean);
+    const head = a.rounds.length > 1 ? L(`${i + 1}차에 원서를 낸 뒤`, `After applying in round ${i + 1}`) : L('원서를 낸 뒤', 'After applying');
+    return L(`${head.ko}: ${parts.map(([ko, , d]) => `${ko} ${d.ko}`).join(', ')}.`, `${head.en}: ${parts.map(([, en, d]) => `${en} ${d.en}`).join(', ')}.`);
+  });
+  return [...rounds, L(`수업 시작: ${a.starts}.`, `Classes start: ${a.starts}.`),
+    ...Object.entries(a.notes).map(([k, n]) => L(`${AFTER_LABEL[k].ko}: ${n.ko}`, `${AFTER_LABEL[k].en}: ${n.en}`))];
+}
+
 function programItems(p) {
   const n = fullName(p), docs = PROGRAM_DOCS[p.id] || null, ask = docs && docs.ask ? docs.ask : null;
   const base = { kind: 'program', program: p.id, source: p.source.url, checked: p.checkedAt, screen: 'univDetail/' + p.id, ask };
@@ -156,8 +175,8 @@ function programItems(p) {
     if (closes) dates.push({ date: closes, kind: 'close', label: L(`${k.ko} 마감`, `${k.en} close`) });
   });
   const apply = entry({
-    ...base, id: 'prog-' + p.id + '-apply', title: L(`${n.ko} · 원서 접수 일정`, `${n.en}: application dates`),
-    ...split([...(roundLines.length ? roundLines : [L('원서 접수 날짜는 아직 확인하지 못했어요.', 'Application dates have not been confirmed yet.')]), p.applyNote || null]),
+    ...base, id: 'prog-' + p.id + '-apply', title: L(`${n.ko} · 원서 접수와 그 뒤 일정`, `${n.en}: application dates and what follows`),
+    ...split([...(roundLines.length ? roundLines : [L('원서 접수 날짜는 아직 확인하지 못했어요.', 'Application dates have not been confirmed yet.')]), p.applyNote || null, ...afterLines(p)]),
     dates
   });
   return [overview, costs, scholarship, apply];
@@ -172,9 +191,9 @@ function docLines(d) {
     d.from ? L(`구하는 곳: ${d.from.ko}`, `Where to get it: ${d.from.en}`) : null,
     d.when ? L(`날짜 조건: ${d.when.ko}`, `Date rule: ${d.when.en}`) : null,
     d.note || null,
-    // 화면(path-ui)과 같은 머리: 비자 서류는 「KVAC에 확인할 것」, 대학 서류는 「요강에서 두 가지로 읽혀요」와 「대학에 먼저 물어보세요」.
-    !d.unclear ? null : d.stage === 'visa' ? L(`KVAC에 확인할 것: ${d.unclear.ko}`, `Check with KVAC: ${d.unclear.en}`)
-      : L(`요강에서 두 가지로 읽혀요: ${d.unclear.ko} 대학에 먼저 물어보세요.`, `The guide can be read two ways: ${d.unclear.en} Ask the university first.`)
+    // 화면(path-ui · prep-ui)과 같은 머리.
+    !d.unclear ? null : d.stage === 'visa' ? L(`KVAC에 물어볼 것: ${d.unclear.ko}`, `Ask KVAC: ${d.unclear.en}`)
+      : L(`대학에 물어볼 것: ${d.unclear.ko}`, `Ask the university: ${d.unclear.en}`)
   ]);
 }
 
@@ -189,8 +208,9 @@ function programDocItems(p) {
       L(`${pd.term.ko}.`, `${pd.term.en}.`),
       pd.status || null,
       pd.how,
+      pd.mail ? L(`서류 보낼 곳: ${pd.mail.ko}.`, `Send documents to: ${pd.mail.en}.`) : null,
       ...(pd.rules || []),
-      ...(pd.unclear || []).map((u) => L(`요강에서 두 가지로 읽혀요: ${u.ko}`, `The guide can be read two ways: ${u.en}`)),
+      ...(pd.unclear || []).map((u) => L(`대학에 물어볼 것: ${u.ko}`, `Ask the university: ${u.en}`)),
       ...pd.deadlines.map((x) => L(`${x.label.ko}: ${x.start}.`, `${x.label.en}: ${x.start}.`)),
       ask ? L(`요강 문의처: ${ask.ko}.`, `Contact in the guide: ${ask.en}.`) : null
     ]),
@@ -202,9 +222,17 @@ function programDocItems(p) {
   return [set, ...rows];
 }
 
-function visaDocItems(visas) {
-  return visas.flatMap((key) => {
-    const vd = VISA_DOCS[key];
+const ALL_FOR_VISA = L('PATH에서 이 비자로 가는 대학은 모두', 'Every university in PATH for this visa is');
+/** 비자 서류 묶음. 그 비자로 가는 과정의 인증 결과가 모두 같으면 「우수 인증 대학은 해당되지 않음」 물음을 그 결과로 풀고, 하나라도 다르면 KVAC 원문의 물음을 그대로 둔다. */
+function visaSet(key, programs) {
+  const own = programs.filter((p) => visaFor(p) === key);
+  const same = new Set(own.map((p) => JSON.stringify([p.accreditation?.status ?? null, p.accreditation?.round ?? null]))).size === 1;
+  return same ? visaDocsFor(own[0], ALL_FOR_VISA) : VISA_DOCS[key];
+}
+
+function visaDocItems(programs) {
+  return [...new Set(programs.map(visaFor))].sort().flatMap((key) => {
+    const vd = visaSet(key, programs);
     // 비자 서류의 물을 곳은 KVAC 몽골이다(서류 목록을 읽은 그 누리집). 전화 · 메일은 누리집에서 확인하게 한다.
     const base = { kind: 'doc', program: null, source: vd.source.url, checked: vd.checkedAt, screen: 'path',
       ask: L(`KVAC 몽골(한국 비자 신청 센터) — ${vd.source.url}`, `KVAC Mongolia (Korea Visa Application Center) — ${vd.source.url}`) };
@@ -245,12 +273,11 @@ function helpItems(help) {
 /** 모든 근거 항목(신선도와 상관없이). 공개판 규칙(programsFor(…, true))으로 예시 과정은 싣지 않는다. */
 export function allAskSources() {
   const programs = programsFor(PROGRAMS, true);
-  const visas = [...new Set(programs.map((p) => (p.level === 'language' ? 'D-4-1' : 'D-2')))].sort();
   return [
     ...ruleItems(RULES),
     ...programs.flatMap(programItems),
     ...programs.flatMap(programDocItems),
-    ...visaDocItems(visas),
+    ...visaDocItems(programs),
     ...postItems(POSTS),
     ...helpItems(ASK_HELP),
     programListItem(programs)

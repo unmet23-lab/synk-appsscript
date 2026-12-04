@@ -998,14 +998,15 @@ body:has(.jb){background:#f2f3f5}
 
 /* 검정 숫자 판 */
 .jb-hero{position:relative;min-height:172px;padding:18px 20px 20px;border-radius:var(--jb-r-lg);background:#000;color:#fff;overflow:hidden;box-shadow:var(--jb-sh)}
-.jb-jelly{position:absolute;right:-6px;bottom:-14px;width:auto;height:186px;max-width:none!important;-webkit-mask:linear-gradient(90deg,transparent,#000 34%);mask:linear-gradient(90deg,transparent,#000 34%);pointer-events:none}
+/* 깃발 끝이 그림 끝에 닿아 있어 안쪽에 두고, 아래쪽 빛이 끊긴 자리만 양옆에서 흐린다. */
+.jb-jelly{position:absolute;right:6px;bottom:-14px;width:auto;height:186px;max-width:none!important;--jb-fade:linear-gradient(#000,#000) top/100% 49% no-repeat,linear-gradient(90deg,transparent,#000 34%,#000 94%,transparent) bottom/100% 53% no-repeat;-webkit-mask:var(--jb-fade);mask:var(--jb-fade);pointer-events:none}
 .jb-hero-in{position:relative;z-index:1;max-width:calc(100% - 112px)}
 .jb-hero-k{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 10px;font:650 12.5px/1.3 var(--kr);color:rgba(255,255,255,.72)}
 .jb-hero-k .sx-tag.wait{height:22px;padding:0 9px;background:rgba(255,255,255,.13);color:rgba(255,255,255,.9);font-size:11.5px}
 .jb .jb-h1{font:750 22px/1.3 var(--kr);letter-spacing:-.02em;color:#fff}
 .jb-h1 span{display:inline-block}
 .jb-num{display:flex;align-items:flex-end;gap:10px;margin:12px 0 0}
-.jb-num b{font:750 58px/.86 var(--kr);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.jb-num b{flex:none;white-space:nowrap;font:750 58px/.86 var(--kr);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
 .jb-num span{max-width:9em;padding-bottom:1px;font:650 14px/1.35 var(--kr);color:rgba(255,255,255,.84);text-wrap:balance}
 .jb-hero-lead{max-width:16em;margin:12px 0 0;font:650 15px/1.5 var(--kr);color:rgba(255,255,255,.9);text-wrap:balance}
 .jb-hero-note{max-width:19em;margin:10px 0 0;font:550 12.5px/1.45 var(--kr);color:#f4cfa4;text-wrap:balance}
@@ -1023,7 +1024,7 @@ body:has(.jb){background:#f2f3f5}
 .jb-mine div{min-width:0;padding:9px 10px;border-radius:12px;background:#f4f5f7}
 .jb-mine dt{font:600 11.5px/1.25 var(--kr);color:var(--gray)}
 .jb-mine dd{margin:3px 0 0;font:700 13.5px/1.3 var(--kr);color:var(--ink)}
-.jb-more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin-top:8px;padding:0 12px 0 16px;border:0;border-radius:var(--jb-r-sm);background:#e9ecef;text-align:left;font:650 13.5px/1.3 var(--kr);color:var(--ink-2)}
+.jb-more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin-top:8px;padding:0 12px 0 16px;border:0;border-radius:var(--jb-r-sm);background:#e9ecef;text-align:left;font:650 13.5px/1.3 var(--kr);color:var(--ink-2);text-decoration:none}
 .jb-more svg{flex:none;width:17px;height:17px}
 
 /* 젤리 홈: 회색 홈 하나에 고른 칸만 흰 알약(급수 · 학력 · 거르기) */
@@ -1097,7 +1098,7 @@ body:has(.jb){background:#f2f3f5}
 .jb-stg{display:flex;flex-wrap:wrap;gap:4px 16px;margin:10px 0 0;padding:0;list-style:none;font:600 12.5px/1.4 var(--kr);color:var(--gray)}
 .jb-stg b{font-weight:700;color:var(--ink);font-variant-numeric:tabular-nums}
 .jb-docs .sx-lead{margin-top:16px;font-size:14.5px}
-.jb .sx-stage{margin-top:26px}
+.jb .sx-stage,.jb .sx-service-fees{margin-top:26px}
 .jb .sx-stage-head,.jb .sx-stage>.sx-src,.jb .sx-stage .sx-prog-row{padding:0 4px}
 .jb .sx-stage-head .sx-h{margin:0 0 4px;font-size:18.5px}
 .jb .sx-rules{border-radius:var(--jb-r-sm);background:#fff;box-shadow:var(--jb-sh)}
@@ -1110,8 +1111,8 @@ body:has(.jb){background:#f2f3f5}
 .jb-doc.is-on .jb-sheet::before{background:#93b99d;box-shadow:0 5px 0 #93b99d,0 10px 0 #93b99d}
 .jb .sx-doc-main{flex:1;min-width:0;padding-top:4px}
 .jb .sx-doc-name{font:700 15px/1.4 var(--kr)}
-.jb .sx-docbtn{flex:none;align-self:flex-start;min-height:40px;padding:0 14px;border-radius:999px;background:#eef0f3;font:700 13px/1 var(--kr);color:var(--ink-2)}
-.jb .sx-docbtn[aria-pressed=true]{background:var(--jb-ok);color:#fff}
+.jb .sx-docbtn{flex:none;align-self:flex-start;min-height:40px;padding:0 14px;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line-2);font:700 13px/1 var(--kr);color:var(--ink)}
+.jb .sx-docbtn[aria-pressed=true]{background:var(--jb-ok-soft);box-shadow:none;color:var(--jb-ok)}
 .jb .sx-docbtn[aria-pressed=true] .sx-on svg{width:15px;height:15px}
 .jb-doc-body{margin:2px 0 0 36px}
 .jb-doc-body:empty{display:none}
@@ -1126,13 +1127,69 @@ body:has(.jb){background:#f2f3f5}
 .jb-docs .sx-row2{margin-top:24px}
 .jb-docs .sx-btn2:not(.sx-docbtn):not([aria-pressed=true]){background:#fff;box-shadow:var(--jb-sh)}
 
+/* 준비 탭의 여정 줄(시안 A, 2026-12-04 유호님 「A로 지어줘」): 흰 카드 하나에 다섯 단계를 잇고 편 단계만 날짜와 서류를 보인다.
+   단계 표시는 꽉 찬 작은 점과 가는 선이다. 검정 = 지금, 초록 = 마침 · 준비됨, 파랑 = 날짜, 호박 = 물어볼 것 */
+.pv-k{margin:0 4px 8px;font:650 12.5px/1.3 var(--kr);color:var(--gray)}
+.pv .jb-h1{text-wrap:balance}
+.pv .jb-num span{max-width:10em}
+.pv .jb-hero-lead{max-width:14em}
+.pv-steps,.pv-facts,.pv-docs,.pv-src{margin:0;padding:0;list-style:none}
+.pv-step{position:relative;padding-left:30px}
+.pv-step::before{content:'';position:absolute;left:9px;top:20px;bottom:-20px;width:2px;border-radius:1px;background:var(--line)}
+.pv-step:last-child::before{display:none}
+.pv-pin{position:absolute;left:5px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--line-2)}
+.pv-step.is-now .pv-pin{background:var(--ink)}
+.pv-step.is-done .pv-pin{background:var(--jb-ok)}
+.pv-step h3{margin:0}
+.pv-btn{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;padding:8px 2px;border:0;background:none;text-align:left;font:700 15.5px/1.35 var(--kr);letter-spacing:-.01em}
+.pv-btn>span{flex:1;min-width:0}
+.pv-btn em{display:inline-block;margin-left:4px;padding:0 8px;border-radius:999px;background:var(--ink);font:650 11.5px/22px var(--kr);letter-spacing:0;color:#fff}
+.pv-btn small{display:block;margin-top:2px;font:550 12.5px/1.4 var(--kr);letter-spacing:0;color:var(--gray)}
+.pv-btn svg{flex:none;width:17px;height:17px;color:var(--gray-2)}
+.pv-btn[aria-expanded=true] svg,.pv-fold[open]>summary svg{transform:rotate(180deg)}
+.pv-body{padding-bottom:14px}
+.pv-body>p{margin:0 0 10px;font:550 13.5px/1.6 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.pv-bar{--meadow-deep:var(--jb-ok);display:flex;align-items:center;gap:10px;margin:2px 0 10px;font:700 13px/1 var(--kr);font-variant-numeric:tabular-nums}
+.pv-bar .sx-prog{flex:1;width:auto;height:7px}
+.pv-sent{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 10px;padding:8px 8px 8px 14px;border-radius:var(--jb-r-sm);background:#f4f5f7}
+.pv-sent p{margin:0;font:650 13.5px/1.4 var(--kr)}
+.pv-sent div{display:flex;flex-wrap:wrap;gap:6px}
+.pv-facts{display:grid;gap:6px;margin:10px 0}
+.pv-facts li{display:flex;align-items:flex-start;gap:8px;padding:9px 11px;border-radius:12px;background:#f4f5f7;font:550 13px/1.55 var(--kr);color:var(--ink-2)}
+.pv-facts b{font-weight:700;color:var(--ink)}
+.pv-date{flex:none;padding:0 8px;border-radius:999px;background:var(--jb-study-soft);font:650 11.5px/22px var(--kr);color:var(--jb-study)}
+.pv-date.is-past{background:#e4e7ea;color:var(--gray)}
+.pv-doc{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:0 12px;padding:12px 0;border-top:1px solid var(--line)}
+.pv-doc .sx-docbtn{align-self:center}
+.pv-doc-t>b{display:block;font:700 15px/1.4 var(--kr);letter-spacing:-.01em;text-wrap:pretty}
+.pv-meta{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:4px}
+.pv-kind{font:600 12px/22px var(--kr);color:var(--gray)}
+.pv-doc-x{grid-column:1/-1}
+.pv-doc-x p{margin:8px 0 0;font:550 12.5px/1.55 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.pv .pv-ask{display:block;padding:9px 11px;border-radius:12px;background:var(--jb-warn-soft);color:#5f3210}
+.pv .pv-ask b{display:block;margin-bottom:2px;font-weight:700;color:var(--jb-warn)}
+.pv-fold summary{cursor:pointer}
+.pv-fold summary::-webkit-details-marker{display:none}
+.pv-fold .pv-docs{margin-top:8px}
+.pv-fold .pv-doc:first-child{border-top:0}
+.pv-sub{margin:14px 0 4px;font:700 13.5px/1.4 var(--kr)}
+.pv-body .jb-more{margin-bottom:12px}
+.pv>.jb-more{margin-top:12px;background:#fff;box-shadow:var(--jb-sh)}
+.pv .sx-fine{margin:12px 6px 0;font-size:12.5px}
+.pv .sx-fine+.sx-fine{margin-top:2px}
+.pv-src{margin:12px 6px 0;font-size:12.5px;line-height:1.6;color:var(--gray)}
+.pv-src li+li{margin-top:4px}
+.pv-src a{font-weight:650;color:var(--ink-2);text-decoration:none}
+.pv-src a:hover{text-decoration:underline}
+.pv-rest{max-width:720px;margin:32px auto 0}
+
 @media (min-width:768px){
   .jb-hero{min-height:212px;padding:26px 30px 28px}
-  .jb-jelly{height:250px;right:10px;bottom:-20px}
+  .jb-jelly{height:232px;right:14px;bottom:-20px}
   .jb-hero-in{max-width:calc(100% - 220px)}
   .jb .jb-h1{font-size:30px}
   .jb-num b{font-size:76px}
-  .jb-num span{max-width:none;font-size:15.5px}
+  .jb-num span,.pv .jb-num span{max-width:none;font-size:15.5px}
   .jb-find .jb-cond{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:0 22px;align-items:end}
   .jb-find .jb-cond .jb-ch{grid-column:1/-1}
   .jb-find .jb-cond .jb-lab,.jb-find .jb-cond .sx-seg{grid-column:1}
@@ -1146,6 +1203,16 @@ body:has(.jb){background:#f2f3f5}
 }
 @media (max-width:359px){
   .jb .sx-chip{padding:2px 7px;font-size:12.5px}
+  /* 320px 휴대폰: 머리 줄과 검정 판의 글이 글자 중간에서 갈라지지 않게 한다. */
+  .bar{gap:6px;padding:0 14px}
+  .bar-right{gap:2px}
+  .logo{gap:7px;font-size:14px;letter-spacing:.1em}
+  .logo,.lang button,.account,.ask-open{white-space:nowrap}
+  .lang button{padding:0 6px;font-size:13px}
+  .account{padding:0 9px;font-size:12.5px}
+  .ask-open{padding:0 9px;font-size:13px}
+  .jb-num{flex-wrap:wrap}
+  .jb-num>span{flex:1 0 100%}
 }
 
 /* ── 정착 동행 1조각 「내 날짜」(2026-11-30). 결: 시안 B의 검정 무대 · 큰 숫자 하나 · 젤리 조각. 새 규칙은 .sd 아래에만 둔다.

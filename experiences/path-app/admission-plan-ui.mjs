@@ -17,20 +17,20 @@ function field(key, title, options, selected) {
 }
 
 /**
- * 차수를 직접 고르지 않은 기본 화면에서, 보이는 차수보다 앞서 마감한 차수의 서류 기한 가운데 아직 지나지 않은 것.
+ * 차수를 고르지 않은 기본 화면에서, 보이는 차수보다 앞서 마감한 차수의 서류 기한 가운데 아직 지나지 않은 것.
  * 앞 차수에 원서를 낸 학생이 다음 차수 일정만 보고 남은 서류 기한을 놓치지 않게 한다.
- * 학생이 차수를 고르면 그 차수 일정만 보이므로 빈 목록이다. 엔진(buildAdmissionPlan)의 결과는 바꾸지 않는다.
+ * 학생이 차수를 고르거나 「냈어요」로 표시하면(roundStart) 그 차수 일정만 보이므로 빈 목록이다. 엔진(buildAdmissionPlan)의 결과는 바꾸지 않는다.
  */
-export function earlierRoundDocs(view, { program, plan }, asOf) {
-  if (plan.status !== 'available' || view.admission?.roundStart) return [];
+export function earlierRoundDocs({ program, plan, roundStart }, asOf) {
+  if (plan.status !== 'available' || roundStart) return [];
   const earlier = plan.rounds.filter(round => round.start < plan.round.start && round.status.state === 'past');
   if (!earlier.length) return [];
-  return programDates(program).filter(d => d.docsDue
+  return programDates(program).filter(d => d.docsDue && !d.anyRound
     && earlier.some(round => d.id.startsWith(round.id + '-'))
     && dateStatus(d, asOf).state !== 'past');
 }
 
-export function renderAdmissionControls(view, { program, plan }, T) {
+export function renderAdmissionControls(view, { program, plan, roundStart }, T) {
   const form = view.admission || {};
   const publishedYear = Number(program.intake.slice(0, 4));
   const terms = [publishedYear, publishedYear + 1].flatMap(year => Object.keys(seasons).map(season => `${year}-${season}`));
@@ -39,7 +39,7 @@ export function renderAdmissionControls(view, { program, plan }, T) {
   const options = [field('targetTerm', T.L('목표 입학 학기', 'Target intake'), terms.map(term => [term, termLabel(term, T)]), plan.targetTerm)];
   if (plan.status === 'available' || plan.rounds.length) {
     const rounds = plan.rounds.map(round => [round.start, `${T.pick(round.label)} (${T.md(round.start)} – ${T.md(round.end)})`]);
-    options.push(field('roundStart', T.L('지원 차수', 'Application round'), [['', T.L('현재 또는 다음 차수', 'Current or next round')], ...rounds], form.roundStart));
+    options.push(field('roundStart', T.L('지원 차수', 'Application round'), [['', T.L('현재 또는 다음 차수', 'Current or next round')], ...rounds], roundStart));
   }
   if (plan.status === 'available') {
     const lead = PREPARATION_DAYS.map(n => [n, n === 0 ? T.L('마감 당일', 'On the deadline') : T.L(`마감 ${n}일 전`, `${n} days before the deadline`)]);
@@ -62,7 +62,7 @@ export function renderPlanDates(view, target, T) {
   const { plan } = target;
   const official = plan.timeline.filter(event => event.basis === 'guide');
   const personal = plan.timeline.filter(event => event.basis === 'personal');
-  const earlier = earlierRoundDocs(view, target, T.asOf)
+  const earlier = earlierRoundDocs(target, T.asOf)
     .map(event => ({ ...event, source: plan.documentGuide.source, checkedAt: plan.documentGuide.checkedAt }));
   const guideSources = [...new Map([...official, ...earlier].map(event => [event.source.url + event.checkedAt, event])).values()];
   const sources = guideSources.map(({ source, checkedAt }) => `<p class="sx-src"><a href="${esc(source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(checkedAt)}</p>`).join('');

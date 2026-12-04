@@ -68,7 +68,7 @@ test('대학 소식: 실제 과정마다 한 편, 날은 접수 차수와 같고
   const jjDates = univPosts([jj])[0].dates;
   assert.deepEqual(jjDates.filter((d) => d.docsDue).map((d) => d.id), ['univ-jj-ug-2026-12-01-docs', 'univ-jj-ug-2027-01-04-docs']);
   assert.ok(jjDates.every((d, i) => i === 0 || jjDates[i - 1].start <= d.start), '날짜순');
-  assert.match(jjDates.find((d) => d.docsDue).label.ko, /2차 원서를 낸 사람만 · 대학 도착 기준/);
+  assert.match(jjDates.find((d) => d.docsDue).label.ko, /2차 원서를 낸 사람만, 대학 도착 기준/);
   // 원서가 끝난 차수의 서류 기한은 채널 맨 위 글을 고르지 않는다(12-13: 전주대 서류 도착 12-18보다 원광대 어학 접수 마감 12-24).
   assert.equal(featuredPost(ALL.filter((p) => p.channel === 'univ'), new Date('2026-12-13T12:00:00+09:00')).id, 'univ-wku-lang');
 });

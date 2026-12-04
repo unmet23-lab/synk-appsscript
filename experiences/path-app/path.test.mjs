@@ -101,8 +101,8 @@ test('내 길 화면: 고른 과정이 없으면 대학 탭으로, 있으면 세
   assert.match(text, /원광대학교 학부/);
   for (const s of ['apply', 'admitted', 'visa']) assert.match(html, new RegExp(`id="sx-stage-${s}"`));
   assert.match(html, /<progress class="sx-prog" value="1" max="7"/, '원서 묶음 1/7(접힌 서류 3개는 세지 않는다)');
-  assert.match(html, /aria-pressed="true" data-action="docToggle" data-id="wku-ug-forms"><span class="sx-on">[\s\S]*?<\/span>준비했어요<span class="sr-only"> 입학원서 · 개인정보 수집 및 이용 동의서\(대학 서식\)<\/span>/);
-  assert.match(text, /요강에서 두 가지로 읽혀요/);
+  assert.match(html, /aria-pressed="true" data-action="docToggle" data-id="wku-ug-forms"><span class="sx-on">[\s\S]*?<\/span>준비했어요<span class="sr-only"> 입학원서와 개인정보 동의서<\/span>/);
+  assert.match(text, /대학에 물어볼 것/);
   assert.match(text, /요강 파일 이름에 「\(안\)」이 붙어 있어/);
   assert.match(text, /원광대 국제교류과\(063-850-5843/);
   const section = (s) => html.match(new RegExp(`<section class="sx-stage" aria-labelledby="sx-stage-${s}">[\\s\\S]*?</section>`))[0];
@@ -110,9 +110,10 @@ test('내 길 화면: 고른 과정이 없으면 대학 탭으로, 있으면 세
   assert.match(renderPath(view(withTarget('wku-ug', { docs: [{ id: 'wku-ug-arc', doneAt: NOW.toISOString() }] }))), /해당하는 사람만 내는 서류 3개 · 1개 표시<\/summary>/, '접힌 채로도 표시한 수가 보인다');
   assert.match(section('visa'), /해당하는 사람만 내는 서류 2개[\s\S]*data-id="visa-d2-crime"/);
   assert.doesNotMatch(section('apply'), /visa-d2-crime/);
-  assert.match(section('visa'), /<b>KVAC에 확인할 것<\/b> KVAC 누리집에/, '비자 서류의 확인 상자는 요강 이야기가 아니다');
-  assert.doesNotMatch(section('visa'), /요강에서 두 가지로 읽혀요|대학에 먼저 물어보세요/);
-  assert.match(section('apply'), /<b>요강에서 두 가지로 읽혀요<\/b>[^<]*<\/p><p>대학에 먼저 물어보세요\.<\/p>/);
+  assert.match(section('visa'), /<b>KVAC에 물어볼 것<\/b> KVAC 누리집에는 재정능력 총액이 97만 원/, '비자 서류의 물음은 KVAC에 묻는다');
+  assert.doesNotMatch(section('visa'), /대학에 물어볼 것/);
+  assert.match(section('apply'), /<b>대학에 물어볼 것<\/b> [^<]*<\/p><\/div>/);
+  assert.doesNotMatch(section('apply'), /KVAC에 물어볼 것/);
   assert.match(text, /날짜 조건 여권이 6개월 이상 남아 있어야 해요/);
   assert.match(text, /비자신청센터\(KVAC\)에 내요/);
   assert.match(text, /내가 표시한 것이에요\. 대학이나 비자신청센터\(KVAC\)가 확인한 것이 아니에요/);
@@ -134,7 +135,7 @@ test('접수가 끝나면 남은 서류 기한을 알리고, 접수 전과 접�
 
 test('다른 차수가 남아도 선택한 전주대 2차 서류 마감을 한국 마감일이 끝날 때까지 먼저 보여 준다', () => {
   const selected = now => view(withTarget('jj-ug'), { now: new Date(now), admission: { roundStart: '2026-12-01' } });
-  const deadline = '2차 서류 도착 기한(2차 원서를 낸 사람만 · 대학 도착 기준) 12월 18일';
+  const deadline = '2차 서류 도착 기한(2차 원서를 낸 사람만, 대학 도착 기준) 12월 18일';
   for (const now of ['2026-12-12T00:00:00+09:00', '2026-12-18T23:59:59+09:00']) {
     const v = selected(now);
     const html = renderPath(v);
@@ -153,7 +154,7 @@ test('다른 차수가 남아도 선택한 전주대 2차 서류 마감을 한�
 test('차수를 고르지 않으면 앞 차수에 원서를 낸 학생의 남은 서류 기한도 보이고, 차수를 고르면 그 차수 일정만 보인다', () => {
   const now = new Date('2026-12-15T12:00:00+09:00');
   const docsId = 'univ-jj-ug-2026-12-01-docs';
-  const label = '2차 서류 도착 기한(2차 원서를 낸 사람만 · 대학 도착 기준)';
+  const label = '2차 서류 도착 기한(2차 원서를 낸 사람만, 대학 도착 기준)';
   const base = view(withTarget('jj-ug'), { now });
   const html = renderPath(base);
   assert.match(html, /data-action="dateIcs" data-id="univ-jj-ug-2027-01-04"/, '기본 차수는 3차 원서 접수');
@@ -201,13 +202,13 @@ test('요강 출처 링크는 새 탭에서 열린다고 읽어 준다', () => {
   assert.match(en, /<span class="sr-only"> \(opens in new tab\)<\/span><\/a>/);
 });
 
-test('원서 묶음을 다 표시하면 접힌 서류와 둘로 읽히는 곳의 수를 함께 적는다', () => {
+test('원서 묶음을 다 표시하면 접힌 서류와 대학에 물어볼 것의 수를 함께 적는다', () => {
   const set = docsFor(programById(REAL, 'jbnu-ug'), createProfile());
   const docs = set.mine.filter((d) => d.stage === 'apply').map((d) => ({ id: d.id, doneAt: NOW.toISOString() }));
   const prof = withTarget('jbnu-ug', { docs });
   assert.deepEqual(stageCounts(set, prof).apply, { n: docs.length, total: docs.length });
   const text = textOf(renderPath(view(prof)));
-  assert.match(text, /원서 서류를 다 표시했어요\. 해당하는 사람만 내는 서류 2개, 요강이 두 가지로 읽히는 곳 3개는 따로 확인하세요/);
+  assert.match(text, /원서 서류를 다 표시했어요\. 해당하는 사람만 내는 서류 2개, 대학에 물어볼 것 3가지는 따로 확인하세요/);
 });
 
 test('영어 화면에는 요강의 한국어 서류 이름을 함께 보이고, 오늘 카드와 고르기 상자', () => {
@@ -221,7 +222,7 @@ test('영어 화면에는 요강의 한국어 서류 이름을 함께 보이고,
   assert.equal(pathTarget(view(withTarget('example-a-ug'))), null, '예시나 없는 과정은 내 길이 없다');
   const pick = renderPathPick(view(withTarget('jj-ug')), programById(REAL, 'jj-ug'));
   assert.match(pick, /aria-pressed="true" data-action="pathPick" data-id="jj-ug"/);
-  assert.match(pick, /data-page="path"/);
+  assert.match(pick, /data-page="prepare"/);
   assert.match(renderPathPick(view(createProfile()), programById(REAL, 'jbnu-lang')), /어학연수\(D-4-1\)/);
   assert.equal(renderPathPick(view(createProfile()), PROGRAMS.find((p) => p.example)), '');
 });
@@ -292,10 +293,12 @@ test('비자 서류: 인증 대학이지만 우수 인증이 아니면 「우수
   const d2 = byId(visaDocsFor(ug)), d4 = byId(visaDocsFor(lang));
   assert.equal(d2.get('visa-d2-deposit').unclear, null, '예치증명서는 더 물을 것이 없다');
   assert.match(d2.get('visa-d2-deposit').note.ko, /학위과정 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요\.$/);
-  assert.match(d2.get('visa-d2-sponsor').unclear.ko, /^97만 원이 한 달 소득인지/, '97만 원 물음은 남는다');
+  assert.match(d2.get('visa-d2-sponsor').unclear.ko, /97만 원 이상이라고만 적혀 있어요\. 한 달 소득을 말하는지/, '97만 원 물음은 남는다');
   assert.doesNotMatch(d2.get('visa-d2-sponsor').unclear.ko, /우수 인증/);
-  assert.match(d2.get('visa-d2-essay').note.ko, /우수 인증 대학 예외는 받을 수 없어요/, '전액 장학생 예외가 따로 있어 「내야 해요」라고 못 박지 않는다');
-  assert.match(d2.get('visa-d2-essay').unclear.ko, /전액 장학생/);
+  assert.match(d2.get('visa-d2-essay').note.ko, /전액 장학생이 아니면 이 서류를 내야 해요\.$/, 'KVAC가 빼 주는 두 사람 가운데 우수 인증 대학이 아닌 것은 알므로 전액 장학생만 남는다');
+  assert.equal(d2.get('visa-d2-essay').unclear, null, '결론이 나서 KVAC에 물을 것이 없다');
+  assert.equal(d2.get('visa-d2-essay').brief.ko, '전액 장학생이 아니면 내야 해요.');
+  assert.match(visaDocsFor(ug, { ko: '모든 대학은', en: 'Every university is' }).docs.find((d) => d.id === 'visa-d2-deposit').note.ko, /모든 대학은 2025년 평가에서/, '여러 과정이 함께 쓰는 자리는 주어를 넘긴다');
   assert.match(d4.get('visa-d4-deposit').note.ko, /어학연수과정 인증 대학/);
   assert.equal(d4.get('visa-d4-deposit').unclear, null);
   for (const d of visaDocsFor(ug).docs) if (!d.top) assert.equal(d, VISA_DOCS['D-2'].docs.find((x) => x.id === d.id), '우수 인증과 상관없는 서류는 그대로다');
@@ -308,13 +311,33 @@ test('비자 서류: 인증 대학이지만 우수 인증이 아니면 「우수
     const d = topSet.all.find((x) => x.id === id);
     assert.ok(topSet.notMine.includes(d), id);
     assert.match(d.note.ko, /우수 인증 대학이라 KVAC 안내대로면 이 서류를 내지 않아요/);
-    assert.equal(d.unclear, null, '내지 않는 서류에 남는 물음(97만 원, 전액 장학생)을 붙이지 않는다');
+    assert.equal(d.unclear, null, '내지 않는 서류에 남는 물음(97만 원)을 붙이지 않는다');
+    assert.deepEqual([d.paper, d.due], [null, null]);
+    assert.match(d.brief.ko, /^우수 인증 대학이라 KVAC 안내대로면 내지 않아요\.$/, '준비 탭의 짧은 줄도 금액이나 날짜 조건을 말하지 않는다');
   }
 });
 
-test('비자 서류: 2027년 1월 1일부터 KVAC 접수만 받는다는 대사관 공고를 두 비자 묶음 모두 알린다', () => {
+test('비자 서류: 신청하는 곳은 날짜 순서로 한 줄에 적고, 두 비자 묶음 모두 2027년부터 KVAC에서만 받는다고 알린다', () => {
   for (const vd of Object.values(VISA_DOCS)) {
-    assert.ok(vd.rules.some((r) => /2027년 1월 1일부터는 KVAC에서만 신청을 받고/.test(r.ko) && /2026-11-23 공고/.test(r.ko)), vd.id);
-    assert.ok(vd.rules.some((r) => /From Jan 1, 2027, applications are accepted only at KVAC/.test(r.en)), vd.id);
+    const place = vd.rules.filter((r) => /KVAC/.test(r.ko));
+    assert.equal(place.length, 1, `${vd.id}: 앞뒤가 다른 두 줄로 적지 않는다`);
+    assert.match(place[0].ko, /2026년 12월 31일까지는 비자신청센터\(KVAC\)나 공인대행법인, 2027년 1월 1일부터는 KVAC에서만 받아요\. .*2026-11-23 공고/);
+    assert.match(place[0].en, /from Jan 1, 2027, only at KVAC\./);
+    assert.equal(vd.place.rule, place[0]);
+    assert.match(vd.place.say.ko, /^2027년 1월 1일부터 비자신청센터\(KVAC\)에서만 받아요\./);
   }
+});
+
+test('준비 탭의 짧은 줄: 모양이 맞고 숫자는 온 글에 있는 숫자여야 한다', () => {
+  const swap = (id, change) => ({ ...VISA_DOCS, 'D-2': { ...VISA_DOCS['D-2'], docs: VISA_DOCS['D-2'].docs.map((d) => (d.id === id ? { ...d, ...change } : d)) } });
+  const run = (change, id = 'visa-d2-deposit') => () => validateDocsData(PROGRAM_DOCS, swap(id, change), REAL.map((p) => p.id));
+  assert.doesNotThrow(run({}));
+  // 요강의 금액이나 날짜가 바뀌어 온 글만 고치면 짧은 줄이 낡은 값을 말한다. 그때 검사가 멈춰야 한다.
+  assert.throws(run({ brief: { local: { ko: '수도권 밖 대학이라 1,700만 원 이상이에요.', en: '₩16,000,000 or more.' }, metro: { ko: '2,000만 원', en: '₩20,000,000' } } }), /short line visa-d2-deposit/);
+  assert.throws(run({ due: [{ ko: '신청일 14일 안 발급', en: 'Issued within 21 days' }] }), /short line/, '영어도 같은 말의 온 글과 댄다');
+  assert.throws(run({ due: [] }), /short line/);
+  assert.throws(run({ paper: '원본' }), /short line/);
+  assert.throws(run({ brief: { local: { ko: '1,600만 원', en: '₩16,000,000' } } }), /short line/, '지역을 나누면 둘 다 있어야 한다');
+  const noPlace = { ...VISA_DOCS, 'D-2': { ...VISA_DOCS['D-2'], place: undefined } };
+  assert.throws(() => validateDocsData(PROGRAM_DOCS, noPlace, REAL.map((p) => p.id)), /visa place/);
 });

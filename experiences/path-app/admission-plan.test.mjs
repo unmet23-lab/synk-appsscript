@@ -7,7 +7,7 @@ import { MAX_DOCS, normalizeProfile } from './study-profile.mjs';
 
 // 공개 요강에서 옮긴 차수와 그 차수에 붙은 서류 기한. 엔진의 날짜 선택 로직을 사용하지 않는다.
 const rounds = [
-  ['jbnu-ug', '2026-09-21', '2026-10-02', []],
+  ['jbnu-ug', '2026-09-21', '2026-10-02', ['2027-02-19']],
   ['jbnu-ug', '2026-11-09', '2026-11-20', ['2026-11-27', '2027-02-19']],
   ['jbnu-lang', '2026-11-30', '2026-12-11', []],
   ['jbnu-lang', '2026-12-12', '2026-12-25', []],
@@ -78,7 +78,7 @@ test('마지막 마감 뒤의 서류 기한은 접수가 열린 것으로 해석
   const due = after.timeline.find(d => d.start === '2026-11-27');
   assert.deepEqual(due.status, { state: 'soon', days: 1 });
   assert.match(due.label.ko, /2차 원서를 낸 사람만/);
-  assert.match(after.timeline.find(d => d.start === '2027-02-19').label.ko, /사본을 냈거나 졸업예정자/);
+  assert.match(after.timeline.find(d => d.start === '2027-02-19').label.ko, /아직 내지 않은 원본, 졸업 서류/);
 });
 
 test('자동으로 고른 차수는 마감 당일까지 열려 있고, 그 뒤에는 다음 실제 시작일로 넘어간다', () => {
@@ -137,7 +137,7 @@ test('앱의 서류 표시와 조건부 항목, 확인이 필요한 내용, 자�
   const grad = plan.checklist.find(d => d.id === 'wku-ug-grad');
   assert.equal(grad.selfMarkedAt, doneAt);
   assert.equal(grad.requirement, 'required');
-  assert.ok(grad.unclear.ko);
+  assert.ok(plan.checklist.find(d => d.id === 'wku-ug-verify').unclear.ko);
   assert.equal(grad.source, PROGRAM_DOCS['wku-ug'].source);
   assert.match(plan.checklist.find(d => d.id === 'wku-ug-language').only.cond.ko, /성적이 있는/);
   assert.equal(plan.checklist.find(d => d.id === 'wku-ug-language').requirement, 'conditional');

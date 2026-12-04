@@ -4,13 +4,14 @@ import { renderAccountPanel, renderAccountNotice, getAccountErrorMessage } from 
 import { createJobsFeed, renderJobs, updateJobSections, jobOpportunity } from './jobs-ui.mjs';
 import { SCHEMA_VERSION, STORAGE_KEY, createInitialState, normalizeState, updateProfile, upsertTask, confirmTask, getNextTask } from './state.mjs';
 import { PROGRAMS, RULES, rulesAt, programsFor } from './study-data.mjs';
-import { createProfileStore, createProfile, setField, toggleCompare, parseWhole, GUEST_OWNER, MAX_DATES, addDate, removeDate, confirmDate, keepDates, toggleChannel, setTarget, toggleDoc } from './study-profile.mjs';
+import { createProfileStore, createProfile, setField, toggleCompare, parseWhole, GUEST_OWNER, MAX_DATES, addDate, removeDate, confirmDate, keepDates, toggleChannel, setTarget, toggleDoc, isAppliedMark, toggleApplied } from './study-profile.mjs';
 import { normalizeProfile as normalizeStudyProfile } from './study-profile.mjs';
 import { createStudyAccount } from './study-account.mjs';
 import { renderStudyConsent, renderStudyNotices, renderStudyAccountSettings } from './consent-ui.mjs';
 import { POSTS, allPosts, findDate, endDay, dateStatus } from './channel-data.mjs';
 import { renderChannels, renderPost, renderUpcoming, renderNews, icsText } from './channel-ui.mjs';
-import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts } from './path-ui.mjs';
+import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts, PATH_TEXT } from './path-ui.mjs';
+import { renderPrep, renderPrepStart } from './prep-ui.mjs';
 import { handleServiceFeesEvent } from './service-fees-ui.mjs';
 import { docsFor, translateKindOf, translateKindChoice } from './docs-data.mjs';
 import { renderTranslate, draftText, countText as trCountText, ERROR_TEXT } from './translate-ui.mjs';
@@ -245,7 +246,7 @@ function studyStore() {
 }
 const studyLocked = () => ['blocked', 'wait'].includes(studyStore());
 // 조건 · 날 · 과정 · 표시 · 비교 · 채널을 바꾸는 동작. 막힌 동안에는 받지 않는다(바꾼 것처럼 알리지 않게).
-const STUDY_WRITE_ACTS = new Set(['channelShow', 'dateToggle', 'dateConfirm', 'datesClean', 'studySet', 'studyClear', 'pathPick', 'docToggle', 'studyCompare']);
+const STUDY_WRITE_ACTS = new Set(['channelShow', 'dateToggle', 'dateConfirm', 'datesClean', 'studySet', 'studyClear', 'pathPick', 'docToggle', 'prepApplied', 'studyCompare']);
 function studyStoreNote() {
   const where = studyStore();
   if (where === 'wait') return accL('계정에 저장한 조건을 불러오는 중이에요.', 'Loading the conditions saved to your account.');
@@ -287,7 +288,7 @@ function studyProfile() {
   if (!p) return createProfile();
   return { ...p, compare: p.compare.filter((id) => STUDY_IDS.includes(id)) };
 }
-const STUDY_PAGES = ['today', 'path', 'univ', 'univDetail', 'univCompare', 'cond', 'channels', 'post'];
+const STUDY_PAGES = ['today', 'prepare', 'path', 'univ', 'univDetail', 'univCompare', 'cond', 'channels', 'post'];
 function studyNoticesHtml() {
   if (!STUDY_ON || !studyAcctId || !STUDY_PAGES.includes(S.page)) return '';
   const sn = studyAcct.snapshot();
@@ -532,15 +533,22 @@ ${sec(t('official'), t('offSub'), officialList(o.goal))}`;
 
 /* ── 내 준비 · 쓰기 ── */
 const statusHtml = (task) => `<span class="status" data-state="${task.confirmedAt ? 'done' : 'draft'}">${task.confirmedAt ? t('done') : t('draft')}</span>`;
-function prepare() {
-  let h = head(t('prepareTitle'), t('prepare'), '', t('prepareT2')) + ladderCtl.cardHtml();
-  if (!state.tasks.length) return h + `<p class="empty">${t('noTasks')}</p><div class="actions"><button type="button" class="btn" data-action="nav" data-page="explore">${t('exploreTitle')} ${ICON.arrow}</button></div>`;
+function tasksHtml() {
+  let h = '';
   for (const g of GOALS) {
     const ts = state.tasks.filter((x) => x.goal === g.id);
     if (!ts.length) continue;
     h += sec(esc(pick(g.label)), '', `<ul class="rows">${ts.map((x) => { const so = oppById(x.sourceId); return `<li><button type="button" class="row" data-action="openTask" data-id="${esc(x.id)}"><span><b>${demoBadge(so)}${so ? esc(pick(so.title)) : t('missing')}</b><small>${statusHtml(x)}</small></span><span class="row-go" aria-hidden="true">${ICON.arrow}</span></button></li>`; }).join('')}</ul>`);
   }
   return h;
+}
+// 과정을 골랐으면 원서부터 입학까지의 여정 줄이 먼저 서고, 쓰던 자료는 그 아래에 둔다.
+function prepare() {
+  const journey = STUDY_ON ? renderPrep(prepView()) : '';
+  if (journey) return `${journey}<div class="pv-rest">${tasksHtml()}${ladderCtl.cardHtml()}</div>`;
+  const start = STUDY_ON && !studyLocked() && [null, 'study'].includes(state.primaryGoal) ? renderPrepStart(prepView()) : '';
+  const rest = tasksHtml() || (start ? '' : `<p class="empty">${t('noTasks')}</p><div class="actions"><button type="button" class="btn" data-action="nav" data-page="explore">${t('exploreTitle')} ${ICON.arrow}</button></div>`);
+  return head(t('prepareTitle'), t('prepare'), '', t('prepareT2')) + start + ladderCtl.cardHtml() + rest;
 }
 
 const countText = (v) => `${String(v || '').length.toLocaleString(state.lang === 'en' ? 'en-US' : 'ko-KR')} / 6,000${state.lang === 'en' ? '' : '자'}`;
@@ -618,13 +626,15 @@ const univ = () => renderUniv({ ...studyView(), filter: S.univFilter });
 // 「이 과정으로 준비하기」 상자는 path-ui가 짓고 대학 자세히에 끼운다(study-ui ↔ path-ui가 서로 부르지 않게).
 const univDetail = () => { const v = { ...channelView(), programId: S.univId }; return renderUnivDetail({ ...v, pathPick: renderPathPick(v, STUDY_PROGRAMS.find((p) => p.id === S.univId)) }); };
 function resetPathDraft(target) {
-  S.admission = {}; S.serviceFees = {}; S.pathDraftTarget = target;
+  S.admission = {}; S.serviceFees = {}; S.prepStep = null; S.pathDraftTarget = target;
 }
 function pathView() {
   const view = channelView();
   if (S.pathDraftTarget !== view.profile.target) resetPathDraft(view.profile.target);
   return { ...view, admission: S.admission, serviceFees: S.serviceFees, docFull: S.docFull };
 }
+// 준비 탭: 나라를 묻지 않고 몽골에서 신청하는 몽골 학생의 비자 서류를 먼저 보인다(화면에 누구의 안내인지 적는다). 내 길에서 고른 나라가 있으면 그것을 따른다.
+const prepView = () => ({ ...pathView(), step: S.prepStep, admission: { ...S.admission, nationality: S.admission.nationality || 'MN', visaApplicationCountry: S.admission.visaApplicationCountry || 'MN' } });
 const path = () => renderPath(pathView()) + askCtl.markerHtml();
 const pathHtml = () => (STUDY_ON ? renderPathCard(pathView()) : '');
 const univCompare = () => renderUnivCompare(studyView());
@@ -877,6 +887,7 @@ function go(page) {
     S.dc = null; trReturnClear();
   } else if (!TR_WAIT_PAGES.includes(page)) trReturnClear();
   if (S.page === 'path' && page !== 'path') S.serviceFees = {};
+  S.prepStep = null;
   S.drop = MOTION && page !== S.page && (page === 'onboard' || page === 'today'); S.page = page; S.flash = null; S.dateNote = null; S.docFull = false; S.error = null; S.copyMsg = null; S.studyText = {}; S.studyErrors = {}; render(); toTop(); }
 
 function ensureTask(oppId) {
@@ -1108,13 +1119,14 @@ const ACT = {
       studyWrite(setTarget(cur, null).profile);
       msg = accL('이 과정 준비를 그만했어요. 서류 표시는 남겨 둬요.', 'Stopped preparing for this program. Your marks are kept.');
     } else {
-      const set = docsFor(program, cur), keep = set ? set.all.map((d) => d.id) : [];
+      // 「원서를 냈어요」는 서류가 아니고 과정마다 따로라 지우지 않는다.
+      const set = docsFor(program, cur), keep = [...(set ? set.all : []).map((d) => d.id), ...cur.docs.map((d) => d.id).filter(isAppliedMark)];
       const drop = cur.docs.filter((d) => !keep.includes(d.id)).length;
       // 다른 과정으로 바꾸면 그 과정에 없는 표시를 지운다. 지우기 전에 묻는다.
       if (drop && !confirm(accL(`앞 과정에서 표시한 서류 ${drop}개를 지우고 이 과정으로 바꿀까요?`, `Remove ${drop} mark${drop === 1 ? '' : 's'} from the previous program and switch to this one?`))) return;
       studyWrite(setTarget(cur, id, keep).profile);
       msg = drop ? accL(`이 과정으로 준비해요. 앞 과정의 표시 ${drop}개를 지웠어요.`, `Now preparing for this program. Removed ${drop} earlier mark${drop === 1 ? '' : 's'}.`)
-        : accL('이 과정으로 준비해요. 오늘 화면의 「내 길」에서 서류를 챙길 수 있어요.', 'Now preparing for this program. Track the documents in “My path” on Today.');
+        : accL('이 과정으로 준비해요. 준비 탭에서 원서부터 입학까지 볼 수 있어요.', 'Now preparing for this program. The Prepare tab shows every step from application to your first class.');
     }
     resetPathDraft(studyProfile().target);
     render(false); (root.querySelector(`[data-action="pathPick"][data-id="${id}"]`) || root.querySelector('.page-title'))?.focus(); say(msg);
@@ -1193,9 +1205,9 @@ const ACT = {
   },
   docToggle(el) {
     const id = el.dataset.id, cur = studyProfile(), r = toggleDoc(cur, id, new Date());
-    if (r.full) { S.docFull = true; render(false); root.querySelector(`[data-action="docToggle"][data-id="${id}"]`)?.focus(); say(accL('표시가 예순 개라 더 넣을 수 없어요. 다른 과정의 표시를 뺀 뒤 넣어 주세요.', 'You already have 60 marks. Remove some from another program first.')); return; }
+    if (r.full) { S.docFull = true; render(false); root.querySelector(`[data-action="docToggle"][data-id="${id}"]`)?.focus(); say(accL(...PATH_TEXT.full)); return; }
     S.docFull = false;
-    const next = studyWrite(r.profile), t = pathTarget({ ...pathView(), profile: next });
+    const next = studyWrite(r.profile), t = pathTarget({ ...(S.page === 'prepare' ? prepView() : pathView()), profile: next });
     render(false);
     const btn = root.querySelector(`[data-action="docToggle"][data-id="${id}"]`), fold = btn && btn.closest('details');
     if (fold) fold.open = true;
@@ -1203,6 +1215,26 @@ const ACT = {
     const doc = t && t.set.mine.find((d) => d.id === id), c = doc ? stageCounts(t.set, next)[doc.stage] : null;
     const count = c ? accL(` 이 묶음 ${c.n}/${c.total}.`, ` ${c.n} of ${c.total} in this group.`) : '';
     say((r.on ? accL('준비했어요로 표시했어요.', 'Marked as ready.') : accL('표시를 뺐어요.', 'Mark removed.')) + count);
+  },
+  // 준비 탭의 단계를 펴고 접는다. 위 단계가 접혀도 누른 단추가 손 밑에 남게 화면을 함께 옮긴다.
+  prepStep(el) {
+    const id = el.dataset.id, top = el.getBoundingClientRect?.().top;
+    S.prepStep = el.getAttribute('aria-expanded') === 'true' ? '' : id;
+    render(false);
+    const btn = root.querySelector(`#pv-${id}`), moved = btn?.getBoundingClientRect?.().top - top;
+    btn?.focus({ preventScroll: true });
+    if (moved) scrollBy(0, moved);
+  },
+  // 원서를 낸 차수를 표시하면 다음 날짜와 다음 단계로 넘어간다.
+  prepApplied(el) {
+    const id = el.dataset.id, cur = studyProfile(), program = STUDY_PROGRAMS.find((p) => p.id === cur.target);
+    if (!program) return;
+    const r = toggleApplied(cur, program, id, new Date());
+    S.docFull = r.full;
+    if (!r.full) { studyWrite(r.profile); delete S.admission.roundStart; S.prepStep = null; }
+    render(false);
+    (root.querySelector(`[data-action="prepApplied"][data-id="${id}"]`) || root.querySelector('.pv-btn[aria-expanded="true"]'))?.focus();
+    say(r.full ? accL(...PATH_TEXT.full) : `${r.on ? accL('원서를 냈어요로 표시했어요.', 'Marked as applied.') : accL('표시를 뺐어요.', 'Mark removed.')} ${root.querySelector('h1').textContent}`);
   },
   studyCompare(el) {
     const id = el.dataset.id, cur = studyProfile(), before = cur.compare.length;

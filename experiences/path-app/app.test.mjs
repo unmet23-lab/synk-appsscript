@@ -15,6 +15,7 @@ import * as studyUi from './study-ui.mjs';
 import * as channelData from './channel-data.mjs';
 import * as channelUi from './channel-ui.mjs';
 import * as pathUi from './path-ui.mjs';
+import * as prepUi from './prep-ui.mjs';
 import { handleServiceFeesEvent } from './service-fees-ui.mjs';
 import * as docsData from './docs-data.mjs';
 import * as studyAccount from './study-account.mjs';
@@ -160,7 +161,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, classroom = null, remoteGoal = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -248,7 +249,7 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
   TestURL.createObjectURL = () => `blob:qa-${downloads.length}`;
   TestURL.revokeObjectURL = value => revoked.push(value);
   const context = {
-    ...stateModel, ...content, ...accountUi, ...jobsUi, ...studyData, ...studyMatch, ...studyProfile, ...studyUi, ...channelData, ...channelUi, ...pathUi, ...docsData, ...studyAccount, ...consentUi, normalizeStudyProfile: studyProfile.normalizeProfile,
+    ...stateModel, ...content, ...accountUi, ...jobsUi, ...studyData, ...studyMatch, ...studyProfile, ...studyUi, ...channelData, ...channelUi, ...pathUi, ...prepUi, ...docsData, ...studyAccount, ...consentUi, normalizeStudyProfile: studyProfile.normalizeProfile,
     // 기본은 예시 묶음이다. 실제 과정이 자료에 들어와도 아래 흐름 시험은 같은 묶음으로 돈다.
     PROGRAMS: programs ?? studyData.PROGRAMS.filter(program => program.example),
     renderTranslate: translateUi.renderTranslate, draftText: translateUi.draftText, trCountText: translateUi.countText, ERROR_TEXT: translateUi.ERROR_TEXT,
@@ -275,6 +276,8 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     clearTimeout: id => { if (timers[id - 1]) timers[id - 1].cancelled = true; },
     // clock: 앱이 읽는 Date.now를 시험이 정한다.
     ...(clock ? { Date: class extends Date { static now() { return clock(); } } } : {}),
+    // today: 화면이 읽는 오늘(new Date())을 시험이 정한다.
+    ...(today ? { Date: class extends Date { constructor(...a) { super(...(a.length ? a : [today])); } static now() { return Date.parse(today); } } } : {}),
   };
   vm.runInNewContext(appSource, context, { filename: 'path-app/app.mjs' });
   t.after(() => { session?.dispose(); jobsFeed?.dispose(); });
@@ -949,7 +952,7 @@ test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 �
   const app = await boot(t, { raw: studyGoalDocument(), programs: real });
   app.click('nav', '[data-page="univ"]');
   app.click('univOpen', '[data-id="wku-ug"]');
-  assert.match(pageText(app), /이 과정의 원서 · 합격 뒤 서류와 유학\(D-2\) 비자 서류를 한곳에서 챙겨요/);
+  assert.match(pageText(app), /이 과정의 원서부터 유학\(D-2\) 비자와 입학까지 한곳에서 챙겨요/);
   app.click('pathPick', '[data-id="wku-ug"]');
   assert.match(app.announcer.textContent, /이 과정으로 준비해요/);
   assert.equal(app.root.querySelector('button[data-action="pathPick"][data-id="wku-ug"]').getAttribute('aria-pressed'), 'true');
@@ -993,6 +996,51 @@ test('내 길: 대학 자세히에서 과정을 고르면 오늘에 카드가 �
   app.click('studyClear');
   assert.equal(JSON.parse(app.record(STUDY_KEY)).target, 'jj-ug');
   assert.equal(JSON.parse(app.record(STUDY_KEY)).docs.length, 1);
+});
+
+test('준비 탭: 고른 과정의 다섯 단계를 펴고 접고, 원서를 냈다고 표시하면 다음 날짜와 단계로 넘어간다', async t => {
+  const real = studyData.programsFor(studyData.PROGRAMS, true), program = real.find(p => p.applyRounds.length > 1 && p.afterApply.rounds.at(-1).pay);
+  const other = real.find(p => p !== program), [start, end] = program.applyRounds.at(-1), passport = `${program.id}-passport`;
+  const app = await boot(t, { raw: studyGoalDocument(), programs: real, today: `${end}T03:00:00Z` });
+  const open = () => app.root.querySelectorAll('.pv-btn[aria-expanded="true"]').map(b => b.id);
+  const marks = () => JSON.parse(app.record(STUDY_KEY)).docs.map(d => d.id);
+  app.click('nav', '[data-page="prepare"]');
+  assert.match(pageText(app), /대학을 고르면 입학까지 챙겨 드려요/);
+  app.click('nav', '.sx-entry-btn');
+  app.click('univOpen', `[data-id="${program.id}"]`);
+  app.click('pathPick', `[data-id="${program.id}"]`);
+  app.click('nav', '.sx-link[data-page="prepare"]');
+  assert.equal(app.document.activeElement.id, 'pv-title');
+  assert.deepEqual(open(), ['pv-apply'], '지금 단계가 펴져 있다');
+  app.click('prepStep', '[data-id="visa"]');
+  assert.deepEqual([open(), app.document.activeElement.id], [['pv-visa'], 'pv-visa']);
+  const visa = app.root.querySelector('[data-fold="prep-visa"]').querySelector('button[data-action="docToggle"]').dataset.id;
+  app.root.querySelector('[data-fold="prep-visa"]').open = true;
+  app.click('docToggle', `[data-id="${visa}"]`);
+  assert.match(app.announcer.textContent, /준비했어요로 표시했어요\. 이 묶음 1\/\d+\./, '나라를 고르지 않아도 비자 서류를 센다');
+  assert.equal(app.root.querySelector('[data-fold="prep-visa"]').open, true);
+  app.click('prepStep', '[data-id="visa"]');
+  assert.deepEqual(open(), [], '다시 누르면 접는다');
+  app.click('prepStep', '[data-id="apply"]');
+  app.click('docToggle', `[data-id="${passport}"]`);
+  app.click('prepApplied', `[data-id="${start}"]`);
+  assert.deepEqual(marks(), [visa, passport, `${program.id}-applied-${start}`]);
+  assert.deepEqual(open(), [app.document.activeElement.id], '초점이 새로 열린 지금 단계로 간다');
+  assert.notEqual(open()[0], 'pv-apply');
+  assert.match(app.announcer.textContent, /^원서를 냈어요로 표시했어요\. .+남았어요$/);
+  // 내 길도 낸 차수를 따르고, 돌아오면 지금 단계가 다시 펴진다.
+  app.click('prepStep', '[data-id="start"]');
+  app.click('nav', '[data-page="path"]');
+  assert.equal(app.root.querySelector('[data-admission-field="roundStart"]').querySelectorAll('option').find(o => o.hasAttribute('selected')).getAttribute('value'), start);
+  app.click('nav', '[data-page="prepare"]');
+  assert.notDeepEqual(open(), ['pv-start']);
+  // 과정을 바꿀 때 지우는 것은 서류 표시뿐이고, 돌아오면 낸 차수가 그대로다.
+  app.click('nav', '[data-page="univ"]');
+  app.click('univOpen', `[data-id="${other.id}"]`);
+  app.click('pathPick', `[data-id="${other.id}"]`);
+  assert.match(app.confirmations.at(-1), /표시한 서류 \d개를 지우고/);
+  assert.ok(marks().includes(`${program.id}-applied-${start}`));
+  assert.ok(!marks().includes(passport));
 });
 
 test('계정 저장 동의: 로그인한 학생이 조건을 넣으면 한 번 묻고, 동의 화면에서 18세 미만은 보호자 확인 뒤에만 계정에 저장한다', async t => {
@@ -1232,6 +1280,7 @@ async function openTranslate(t, options = {}) {
   app.click('nav', '[data-page="univ"]');
   app.click('univOpen', '[data-id="wku-ug"]');
   app.click('pathPick', '[data-id="wku-ug"]');
+  app.click('nav', '.sx-link[data-page="prepare"]');
   app.click('nav', '[data-page="path"]');
   return app;
 }
@@ -1686,6 +1735,7 @@ test('면접 연습: 요강에 면접이 있는 과정에만 상자가 있고, �
   app.click('univOpen', '[data-id="jbnu-lang"]');
   app.setConfirmation(true);
   app.click('pathPick', '[data-id="jbnu-lang"]');
+  app.click('nav', '[data-page="prepare"]');
   app.click('nav', '[data-page="path"]');
   assert.match(app.root.querySelector('h1').textContent, /전북대학교/);
   assert.equal(app.root.querySelector('button[data-action="interviewOpen"]'), null);

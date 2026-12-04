@@ -159,6 +159,26 @@ export function hasDoc(profile, id) {
   return normalizeProfile(profile).docs.some((d) => d.id === id);
 }
 
+/*
+ * 「원서를 냈어요」: 서류 표시와 같은 목록에 <과정>-applied-<차수 시작 날>로 적는다(계정 문서의 꼴이 그대로라 서버를 고치지 않는다).
+ * 차수가 열쇠라 요강이 다음 입학으로 바뀌면 옛 표시는 저절로 쓰이지 않는다.
+ */
+export const isAppliedMark = (id) => typeof id === 'string' && /-applied-\d{4}-\d{2}-\d{2}$/.test(id);
+const appliedId = (program, start) => `${program.id}-applied-${start}`;
+const roundStarts = (program) => (program.applyRounds || []).map(([start]) => start);
+/** 이 과정에 원서를 낸 차수의 시작 날. 표시가 없거나 지금 요강에 없는 차수면 null. */
+export function appliedRound(profile, program) {
+  const marks = profileDocumentMarks(profile);
+  return roundStarts(program).find((start) => marks.has(appliedId(program, start))) ?? null;
+}
+/** 낸 차수를 넣거나 뺀다. 한 과정에 한 차수만 남긴다. 같은 차수를 다시 누르면 뺀다(on: false). */
+export function toggleApplied(profile, program, start, now = new Date()) {
+  if (!roundStarts(program).includes(start)) throw new RangeError('round');
+  const id = appliedId(program, start), p = normalizeProfile(profile), was = p.docs.some((d) => d.id === id);
+  p.docs = p.docs.filter((d) => !d.id.startsWith(`${program.id}-applied-`));
+  return was ? { profile: p, on: false, full: false } : toggleDoc(p, id, now);
+}
+
 /** 조건(한국어 · 성적 · 돈 · 학력)만 본다. 비교 · 넣은 날 · 채널 설정은 세지 않는다(오늘 입구가 이 값을 쓴다). */
 export function isEmptyProfile(profile) {
   const p = normalizeProfile(profile);

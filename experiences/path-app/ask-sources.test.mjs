@@ -142,18 +142,33 @@ test('원 자료의 숫자가 lines에 그대로 있다', () => {
   assert.ok(allText(byId.get('docs-jbnu-ug'), 'ko').includes('2026-11-27'));
   // 채널 글의 점은 원문 그대로 실린다.
   for (const p of POSTS) for (const pt of p.points) { assert.ok(byId.get('post-' + p.id).lines.ko.includes(pt.ko)); assert.ok(byId.get('post-' + p.id).lines.en.includes(pt.en)); }
-  // 서류 원문(note)도 그대로 실린다.
-  for (const set of [...Object.values(PROGRAM_DOCS), ...Object.values(VISA_DOCS)]) for (const d of set.docs) if (d.note) assert.ok(byId.get('doc-' + d.id).lines.ko.includes(d.note.ko), d.id);
+  // 서류 원문(note)도 그대로 실린다(비자 서류는 뒤에 인증 결과로 푼 문장이 이어질 수 있다).
+  for (const set of [...Object.values(PROGRAM_DOCS), ...Object.values(VISA_DOCS)]) for (const d of set.docs) if (d.note) assert.ok(byId.get('doc-' + d.id).lines.ko.some((l) => l.startsWith(d.note.ko)), d.id);
+  // 원서를 낸 뒤의 일정도 차수마다 그대로 실린다.
+  const wku = allText(byId.get('prog-wku-ug-apply'), 'ko');
+  assert.ok(wku.includes('2차에 원서를 낸 뒤: 면접 2027-01-08, 합격 발표 2027-01-15, 등록금 2027-01-25부터 2027-01-27까지, 표준입학허가서 2027-01-29.'));
+  assert.ok(wku.includes('수업 시작: 2027-03-02.') && wku.includes('등록금: 이 기간에 내지 않으면 합격이 취소돼요.'));
+  assert.ok(allText(byId.get('prog-wku-lang-apply'), 'ko').includes('\n원서를 낸 뒤: 면접 2026-12-28부터 2026-12-31까지, 합격 발표 2027-01-04'), '차수가 하나면 차수를 말하지 않는다');
+  assert.ok(allText(byId.get('prog-jbnu-ug-apply'), 'en').includes('After applying in round 2: interview 2026-12-17 to 2026-12-18, results 2027-01-06.'), '요강에 날짜가 없는 등록금은 빼고 글로만 알린다');
 });
 
-test('요강이 두 가지로 읽히는 항목은 unclear다', () => {
+test('학생이 물어봐야 하는 항목은 unclear다', () => {
   assert.equal(byId.get('doc-jbnu-ug-grad').unclear, true);
   assert.equal(byId.get('doc-jbnu-ug-passport').unclear, false);
   assert.equal(byId.get('docs-jbnu-ug').unclear, true);
-  assert.equal(byId.get('doc-visa-d2-deposit').unclear, true);
-  assert.ok(allText(byId.get('doc-visa-d2-deposit'), 'ko').startsWith('서류: '));
-  assert.ok(allText(byId.get('doc-visa-d2-deposit'), 'ko').includes('KVAC에 확인할 것'));
-  for (const it of items) if (it.unclear) assert.ok(/두 가지로 읽혀요|KVAC에 확인할 것/.test(allText(it, 'ko')), it.id);
+  assert.equal(byId.get('doc-visa-d2-sponsor').unclear, true);
+  assert.ok(allText(byId.get('doc-visa-d2-sponsor'), 'ko').includes('KVAC에 물어볼 것: KVAC 누리집에는 재정능력 총액이 97만 원'));
+  for (const it of items) if (it.unclear) assert.ok(/대학에 물어볼 것: |KVAC에 물어볼 것: /.test(allText(it, 'ko')), it.id);
+});
+
+test('비자 서류: PATH에 있는 대학의 인증 결과로 「우수 인증 대학은 해당되지 않음」 물음을 풀어 준다', () => {
+  for (const [id, course] of [['doc-visa-d2-deposit', '학위과정'], ['doc-visa-d4-deposit', '어학연수과정']]) {
+    const text = allText(byId.get(id), 'ko');
+    assert.equal(byId.get(id).unclear, false, id);
+    assert.match(text, new RegExp(`PATH에서 이 비자로 가는 대학은 모두 2025년 평가에서 ${course} 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요`), id);
+    assert.doesNotMatch(text, /이 대학은|해당되지 않음|우수인증대학 제외/, id);
+    assert.match(allText(byId.get(id), 'en'), /Every university in PATH for this visa is certified for its/, id);
+  }
 });
 
 test('공식 근거는 실제 대학의 첫 학기 장학금과 그 적용 기간을 두 언어로 전한다', () => {

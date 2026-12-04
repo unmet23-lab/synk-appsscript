@@ -55,7 +55,9 @@ const ACCREDIT_2025 = Object.freeze({
   title: L('교육부 · 법무부 2026-02-12 보도자료(2025년 교육국제화역량 인증 결과)', 'Ministry of Education and Ministry of Justice press release, 2026-02-12 (2025 accreditation results)'),
   url: 'https://www.moj.go.kr/bbs/moj/182/603491/artclView.do'
 });
-const accredited = (status) => Object.freeze({ status, round: 2025, source: ACCREDIT_2025, checkedAt: '2026-12-04' });
+// 이 확인일은 「2025년 결과가 아직 가장 새 결과인가」를 본 날이다. 다음 결과는 새 보도자료로 나와서 요강 대조가 이 날을 올리지 않는다.
+// 오래되면 tools/path유학자료만료.mjs가 알린다(id로 찾는다). 새 결과가 나오면 id · round · 과정마다의 status를 함께 고친다.
+const accredited = (status) => Object.freeze({ id: 'accreditation-2025', status, round: 2025, source: ACCREDIT_2025, checkedAt: '2026-12-04' });
 const ACCREDIT_COURSE = Object.freeze({ language: L('어학연수과정', 'language program'), undergraduate: L('학위과정', 'degree program') });
 
 /** 과정의 인증 한 줄(대학 화면과 상담 자료가 함께 쓴다). 인증 값이 없으면 null. */
@@ -75,6 +77,19 @@ export function accreditationShort(p) {
   return s === 'top' ? L('우수 인증', 'Top-certified') : s === 'certified' ? L('인증', 'Certified')
     : s === 'restricted' ? L('비자정밀 심사', 'Visa-restricted') : s === 'unlisted' ? L('명단에 없음', 'Not listed') : null;
 }
+
+// afterApply: 원서를 낸 뒤의 일정(과정의 source와 같은 모집요강의 전형 일정). 준비 탭의 다섯 단계(prep-ui.mjs)와 물어보기 근거가 함께 읽는다.
+//   rounds: 차수마다 한 줄. round는 applyRounds의 시작 날이라, 접수 날짜를 고치면 여기도 같은 판에서 고쳐야 검사를 지난다.
+//     interview [첫날, 끝날](학생이 나가거나 받아야 하는 면접. 없으면 null) · result 합격 발표 · pay [첫날, 마감](요강에 날짜가 없으면 null) · letter 표준입학허가서(날짜가 없으면 null)
+//   starts: 수업 시작. notes: 그 단계에서 꼭 알아야 할 한두 문장(interview · result · pay · letter · visa · start). 날짜를 글에 되풀이하지 않는다.
+//   payAbout: 요강이 등록금 때를 「1월 중순」처럼만 적은 과정의 그때 마지막 날. 화면에 보이지 않고, 지나면 비자 신청이 「지금」 단계가 된다.
+export const AFTER_NOTES = Object.freeze(['interview', 'result', 'pay', 'letter', 'visa', 'start']);
+const after = (starts, rounds, notes = {}, payAbout = null) => Object.freeze({
+  starts, payAbout, notes: Object.freeze(notes),
+  rounds: Object.freeze(rounds.map(([round, interview, result, pay, letter = null]) => Object.freeze({
+    round, interview: interview && Object.freeze(interview), result, pay: pay && Object.freeze(pay), letter
+  })))
+});
 
 export const MONEY_PERIODS = Object.freeze(['perSemester', 'perYear', 'oneTime']);
 // costs는 비교 화면과 상담 자료도 직접 읽는 연간 원화다. 원자료의 금액은 annualizeWon으로 환산한다.
@@ -157,6 +172,16 @@ export const PROGRAMS = Object.freeze([
       'Freshman scholarships apply to the first semester only. TOPIK level 5 waives 50% of Tuition 2 (₩820,500 for humanities); level 6 waives the full first-semester tuition. Other levels may have Tuition 1 (₩375,000) waived within the budget. For March entry, the score report is due by 2026-12-23.'),
     applyOpens: null, applyRounds: [['2026-09-21', '2026-10-02'], ['2026-11-09', '2026-11-20']],
     applyNote: L('2027년 3월 입학 접수는 2026-11-20에 끝났어요. 9월 입학 요강은 아직 나오지 않았어요.', 'Applications for March 2027 closed on 2026-11-20. The guide for September entry has not been published yet.'),
+    afterApply: after('2027-03-02', [
+      ['2026-09-21', ['2026-10-29', '2026-10-30'], '2026-11-13', null],
+      ['2026-11-09', ['2026-12-17', '2026-12-18'], '2027-01-06', null]
+    ], {
+      interview: L('외국에 있으면 전화나 화상으로 봐요. 시간은 며칠 앞서 이메일과 전북대 누리집으로 알려 줘요.', 'If you are abroad, it is by phone or video call. The time is announced a few days earlier by email and on the university website.'),
+      result: L('이메일과 전북대 누리집으로 알려 줘요.', 'Announced by email and on the university website.'),
+      pay: L('1월 중순에 낼 예정이에요. 정확한 날짜는 대학이 12월에 알려 줘요.', 'Expected in mid-January. The university announces the exact dates in December.'),
+      letter: L('등록금을 내고 원본 서류를 모두 낸 뒤에 받아요. 졸업예정자는 졸업증명서와 학력인증서를 낸 뒤에 받아요.', 'You get it after paying tuition and submitting every original document. If you are about to graduate, after submitting the graduation certificate and diploma verification.'),
+      visa: L('외국에 있는 합격자는 1월에서 2월 사이에 신청해요.', 'Admitted students abroad apply between January and February.')
+    }, '2027-01-20'),
     accreditation: accredited('certified'), checkedAt: '2026-12-04', postedAt: '2026-11-21',
     source: { title: L('전북대학교 2027학년도 전기 학부 외국인특별전형 모집요강', 'Jeonbuk National University, Spring 2027 undergraduate international admissions guide'), url: 'https://ioffice.jbnu.ac.kr/bbs/ioffice/5310/401304/artclView.do' }
   },
@@ -175,6 +200,15 @@ export const PROGRAMS = Object.freeze([
     scholarship: [],
     applyOpens: null, applyRounds: [['2026-11-30', '2026-12-11'], ['2026-12-12', '2026-12-25']],
     applyNote: L('봄학기 접수는 2026-11-30부터예요. 1차 마감은 12-11, 2차 마감은 12-25예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Spring term applications open on 2026-11-30. The first deadline is 12-11 and the second is 12-25. Classes start on 2027-03-02. Dates may change.'),
+    afterApply: after('2027-03-02', [
+      ['2026-11-30', null, '2026-12-23', ['2026-12-23', '2026-12-30']],
+      ['2026-12-12', null, '2027-01-06', ['2027-01-06', '2027-01-13']]
+    ], {
+      interview: L('면접 없이 서류로 뽑아요.', 'There is no interview; places are decided on documents.'),
+      result: L('지원한 사람마다 따로 알려 줘요.', 'Each applicant is told individually.'),
+      letter: L('등록금을 낸 것을 확인한 뒤에 줘요.', 'Issued after your tuition payment is confirmed.'),
+      visa: L('이 비자는 나오는 데 한 달 넘게 걸려요. 여유를 두고 신청하세요.', 'This visa takes a month or more, so apply early.')
+    }),
     accreditation: accredited('certified'), checkedAt: '2026-12-04', postedAt: '2026-11-21',
     source: { title: L('전북대학교 한국어학당 한국어 연수과정 안내', 'Jeonbuk National University Korean Language Institute program guide'), url: 'https://wz3.jbnu.ac.kr/lec_korean/10877/subview.do' }
   },
@@ -196,6 +230,15 @@ export const PROGRAMS = Object.freeze([
     applyOpens: null, applyRounds: [['2026-11-23', '2026-11-27'], ['2026-12-28', '2026-12-31']],
     applyNote: L('1차 접수(2026-11-23~11-27)는 끝났어요. 2차는 2026-12-28부터 12-31까지예요. 방문이나 우편으로 접수해요. 요강 파일 이름에 「(안)」이 붙어 있어 일정이 바뀔 수 있어요.',
       'Round 1 (2026-11-23 to 11-27) has closed. Round 2 runs 2026-12-28 to 12-31. Apply in person or by post. The guide file is marked as a draft, so dates may change.'),
+    afterApply: after('2027-03-02', [
+      ['2026-11-23', ['2026-12-04', '2026-12-04'], '2026-12-11', ['2027-01-25', '2027-01-27'], '2027-01-29'],
+      ['2026-12-28', ['2027-01-08', '2027-01-08'], '2027-01-15', ['2027-01-25', '2027-01-27'], '2027-01-29']
+    ], {
+      interview: L('한국에 있으면 직접 가서, 외국에 있으면 전화나 화상으로 봐요. 시간과 장소는 따로 알려 주지 않고 원광대 누리집에 올려요.', 'In person if you are in Korea, by phone or video call if you are abroad. The time and place are posted on the university website; you are not contacted individually.'),
+      result: L('따로 연락하지 않아요. 원광대 누리집(www.wku.ac.kr)에서 확인하세요.', 'You are not contacted individually. Check the university website (www.wku.ac.kr).'),
+      pay: L('이 기간에 내지 않으면 합격이 취소돼요.', 'If you do not pay in this period, you lose your place.'),
+      letter: L('대학이 잔고증명서를 확인한 뒤에 줘요.', 'Issued after the university checks your bank balance certificate.')
+    }),
     accreditation: accredited('certified'), checkedAt: '2026-12-04', postedAt: '2026-11-21',
     source: { title: L('원광대학교 2027학년도 1학기(3월) 외국인 학부 신(편)입학 모집요강', 'Wonkwang University, Spring 2027 undergraduate international admissions guide'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=qBExJT7yxTZkr1QAFxkj1g%3D%3D&board_seq=9786' }
   },
@@ -219,6 +262,13 @@ export const PROGRAMS = Object.freeze([
       'The guide lists no scholarship for the language program itself. If you complete two or more terms and enter Wonkwang University as an undergraduate, the first semester’s tuition is fully waived.'),
     applyOpens: null, applyRounds: [['2026-12-01', '2026-12-24']],
     applyNote: L('봄학기 서류 접수는 2026-12-01부터 12-24까지예요. 수업은 2027-03-02에 시작해요. 일정은 바뀔 수 있어요.', 'Documents for the spring term are accepted from 2026-12-01 to 12-24. Classes start on 2027-03-02. Dates may change.'),
+    afterApply: after('2027-03-02', [
+      ['2026-12-01', ['2026-12-28', '2026-12-31'], '2027-01-04', ['2027-01-04', '2027-01-08']]
+    ], {
+      interview: L('서류를 통과한 사람만 봐요. 전화나 화상으로도 보고, 부모님과 통화할 때도 있어요.', 'Only for applicants who pass document review. It can be by phone or video call, and the center may also call your parents.'),
+      letter: L('등록금을 낸 뒤에 줘요.', 'Issued after you pay tuition.'),
+      start: L('수업을 시작하고 14일 안에 한국에 들어오지 못하면 등록이 취소돼요.', 'If you cannot enter Korea within 14 days of the first class, your registration is cancelled.')
+    }),
     accreditation: accredited('certified'), checkedAt: '2026-12-04', postedAt: '2026-11-21',
     source: { title: L('2026 원광대학교 한국문화교육센터 모집요강', 'Wonkwang University Korean Culture Education Center admissions guide, 2026'), url: 'https://ipsi.wku.ac.kr/detail.do?menuurl=8pYtphfeWm2Bb85hdKCTcQ%3D%3D&board_seq=7060' }
   },
@@ -239,6 +289,16 @@ export const PROGRAMS = Object.freeze([
       'These apply to the entry semester only. Every freshman gets 40% off tuition; TOPIK level 3 gets 50%, level 4 gets 70%, and level 5 or higher gets 100%. From the next semester, 25% to 100% is decided by TOPIK level and the previous semester’s grades.'),
     applyOpens: null, applyRounds: [['2026-10-12', '2026-10-21'], ['2026-12-01', '2026-12-11'], ['2027-01-04', '2027-01-13']],
     applyNote: L('1차 접수는 끝났어요. 2차는 2026-12-01부터 12-11까지, 3차는 2027-01-04부터 01-13까지예요. 서류는 기한까지 국제처에 도착해야 해요.', 'Round 1 has closed. Round 2 runs 2026-12-01 to 12-11 and round 3 runs 2027-01-04 to 01-13. Documents must arrive at the international office by the deadline.'),
+    afterApply: after('2027-03-02', [
+      ['2026-10-12', null, '2026-11-11', ['2026-11-16', '2026-11-20']],
+      ['2026-12-01', null, '2027-01-06', ['2027-01-11', '2027-01-15']],
+      ['2027-01-04', null, '2027-01-20', ['2027-01-21', '2027-01-25']]
+    ], {
+      interview: L('원서와 함께 올린 면접 동영상으로 봐요. 따로 나가지 않아요.', 'Based on the interview video you upload with the application. There is no separate interview.'),
+      result: L('원서를 낸 사이트(oia.jj.ac.kr)에 로그인해서 확인하세요.', 'Log in to the application site (oia.jj.ac.kr) to check.'),
+      pay: L('내는 방법은 같은 사이트의 공지에 올라와요.', 'How to pay is posted on the same site.'),
+      letter: L('등록금과 재정 서류를 확인한 뒤 차례로 보내 줘요.', 'Sent in turn after your tuition and financial documents are checked.')
+    }),
     accreditation: accredited('certified'), checkedAt: '2026-12-04', postedAt: '2026-11-21',
     source: { title: L('2027학년도 전주대학교 전기 외국인 신 · 편입학 특별전형 모집요강', 'Jeonju University, Spring 2027 international admissions guide'), url: 'https://www.jj.ac.kr/global/admission/guidelines.do' }
   }
@@ -259,9 +319,24 @@ const isWon = (v) => Number.isSafeInteger(v) && v >= 0 && v <= 1000000000;
 const isLevel = (v) => Number.isInteger(v) && v >= 0 && v <= MAX_TOPIK;
 const isHttps = (v) => { try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password; } catch { return false; } };
 const isSource = (v) => isObj(v) && isPair(v.title) && isHttps(v.url);
-const isAccreditation = (a, example) => a === null || (!example && isObj(a) && ACCREDIT_STATUS.includes(a.status) &&
+const isAccreditation = (a, example) => a === null || (!example && isObj(a) && isText(a.id) && ACCREDIT_STATUS.includes(a.status) &&
   Number.isInteger(a.round) && a.round >= 2012 && a.round <= 2100 && isSource(a.source) && isDate(a.checkedAt));
 const fail = (m) => { throw new TypeError('Invalid study data: ' + m); };
+const isSpan = (v) => Array.isArray(v) && v.length === 2 && v.every(isDate) && v[0] <= v[1];
+/** 원서를 낸 뒤의 일정: 차수가 요강의 접수 차수와 하나씩 맞고, 날이 접수 마감 → 면접 → 발표 → 등록금 → 입학허가서 → 수업 차례여야 한다. */
+function isAfterApply(a, p) {
+  if (!isObj(a) || !isDate(a.starts) || !isObj(a.notes) || !Array.isArray(a.rounds) || !Array.isArray(p.applyRounds)) return false;
+  if (!Object.entries(a.notes).every(([k, v]) => AFTER_NOTES.includes(k) && isNote(v))) return false;
+  if (a.rounds.length !== p.applyRounds.length) return false;
+  if (a.payAbout !== null && !(isDate(a.payAbout) && a.payAbout < a.starts && a.rounds.every((r) => r && r.pay === null && r.result < a.payAbout))) return false;
+  return a.rounds.every((r, i) => {
+    const [opens, closes] = p.applyRounds[i];
+    if (!isObj(r) || r.round !== opens || !isDate(r.result)) return false;
+    if (!(r.interview === null || isSpan(r.interview)) || !(r.pay === null || isSpan(r.pay)) || !(r.letter === null || isDate(r.letter))) return false;
+    const days = [closes, ...(r.interview || []), r.result, ...(r.pay || []), ...(r.letter ? [r.letter] : []), a.starts];
+    return days.every((d, j) => j === 0 || days[j - 1] <= d);
+  });
+}
 
 export function financeRule(rules, visa, region) {
   return rules.find((r) => r.kind === 'finance' && r.status === 'in-force' && r.visa === visa && r.region === region) || null;
@@ -390,6 +465,7 @@ export function validateStudyData(rules, programs) {
         prev = r[1];
       }
     }
+    if (p.afterApply !== undefined && (p.example || !isAfterApply(p.afterApply, p))) fail('program schedule after applying ' + p.id);
     if (!p.example && (!isSource(p.source) || !isDate(p.checkedAt))) fail('real program needs a source ' + p.id);
     // postedAt: 이 요강을 처음 실은 날(대학 소식 글의 「새 글」 기준). 확인일은 하루 두 번 오르므로 새 글 판단에 쓰지 않는다(2026-11-27 자료갱신 설계 검토 D3).
     if (!p.example && !isDate(p.postedAt)) fail('real program needs postedAt ' + p.id);
@@ -405,7 +481,10 @@ export function staleItems(rules, programs, now = new Date(), days = 90) {
   const old = (d) => (t - Date.parse(d + 'T00:00:00Z')) / 86400000 > days;
   return [
     ...rules.filter((r) => old(r.checkedAt)).map((r) => ({ type: 'rule', id: r.id, checkedAt: r.checkedAt })),
-    ...programs.filter((p) => !p.example && old(p.checkedAt)).map((p) => ({ type: 'program', id: p.id, checkedAt: p.checkedAt }))
+    ...programs.filter((p) => !p.example && old(p.checkedAt)).map((p) => ({ type: 'program', id: p.id, checkedAt: p.checkedAt })),
+    // 인증 결과는 과정의 확인일과 따로 낡는다(같은 결과를 쓰는 과정이 여럿이라 결과마다 한 줄).
+    ...new Map(programs.filter((p) => !p.example && p.accreditation && old(p.accreditation.checkedAt))
+      .map(({ accreditation: a }) => [a.id, { type: 'accreditation', id: a.id, checkedAt: a.checkedAt }])).values()
   ];
 }
 

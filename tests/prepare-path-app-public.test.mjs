@@ -212,6 +212,7 @@ test('후보 진입점이 읽는 비용 표를 매번 검사하고 그 자료로
     id: 'candidate-ug', name: { ko: '시험 과정', en: 'Candidate program' }, checkedAt: '2027-01-12', image: 'univ-a' };
   const rounds = program.applyRounds;
   delete program.applyRounds;
+  delete program.afterApply; // 원서를 낸 뒤의 일정은 접수 차수에 매달려 있다.
   const rule = RULES.find(r => r.kind === 'finance' && r.visa === program.visa && r.region === program.region);
   const rowsFile = path.join(candidateApp, 'candidate-rows.mjs');
   const writeRow = p => fs.writeFile(rowsFile, `export const PROGRAMS = [${rowLiteral(p)}];\n`);

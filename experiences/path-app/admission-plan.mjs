@@ -28,7 +28,7 @@ export function needsDocumentRecheck(selfMarkedAt, changedAt) {
 }
 
 function planDates(events, round, asOf, prepareDaysBefore, applicationGuide, documentGuide) {
-  const official = [round, ...events.filter(d => d.docsDue && d.id.startsWith(round.id + '-'))];
+  const official = [round, ...events.filter(d => d.docsDue && (d.anyRound || d.id.startsWith(round.id + '-')))];
   const timeline = [];
   for (const event of official) {
     const guide = event.docsDue ? documentGuide : applicationGuide;

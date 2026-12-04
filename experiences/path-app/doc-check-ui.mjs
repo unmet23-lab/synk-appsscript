@@ -95,9 +95,9 @@ ${src.status ? `<p class="sx-note is-box">${esc(pick(src.status))}</p>` : ''}${i
   const markLine = (text, i) => `<li><label class="sx-check"><input type="checkbox" id="dc-m-${i}" data-action="dcMark" data-value="${i}"${marked(i) ? ' checked' : ''}><span>${esc(text)}</span></label></li>`;
   const list = (title, items, from, id) => (items.length ? `<section aria-labelledby="${id}"><h2 class="sx-h" id="${id}">${esc(P(title))}</h2><ul class="sx-dc-list">${items.map((t, i) => markLine(t, from + i)).join('')}</ul></section>` : '');
   const checks = own.length || rules.length ? `${both(en, M.marks, 'p', 'sx-fine')}${list(M.own, own, 0, 'sx-dc-own')}${list(M.rules, rules, own.length, 'sx-dc-rules')}` : '';
-  // 요강이 두 가지로 읽히는 곳은 점검 줄로 만들지 않는다. 글과 문의 안내만 보인다.
+  // 학생이 물어봐야 하는 것은 점검 줄로 만들지 않는다. 내 길 · 준비 탭과 같은 머리를 달아 글만 보인다.
   const unclear = [doc.unclear, ...(src.unclear || [])].filter(Boolean);
-  const unclearBox = unclear.length ? `<div class="sx-unclear"><p><b>${L('요강에서 두 가지로 읽혀요', 'The guide can be read two ways')}</b></p>${unclear.map((u) => `<p>${esc(pick(u))}</p>`).join('')}<p>${L('대학에 먼저 물어보세요.', 'Ask the university first.')}</p></div>` : '';
+  const unclearBox = unclear.length ? `<div class="sx-unclear"><p><b>${L('대학에 물어볼 것', 'Ask the university')}</b></p>${unclear.map((u) => `<p>${esc(pick(u))}</p>`).join('')}</div>` : '';
   return `<div class="sx sx-tr sx-dc">${head}${band}${source}${checks}${unclearBox}${docCheckItems(doc.id) ? renderFind(view, dc, { en, L, P, pick, band }) : ''}</div>`;
 }
 

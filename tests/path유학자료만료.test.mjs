@@ -39,7 +39,8 @@ function 가짜공개본(고치기 = (s) => s, { 죽음 = false } = {}) {
 test('목록: 손 글 · 규칙 · 실제 과정 · 내 길 서류 묶음만 세고 예시 과정은 뺀다', () => {
   const 실제 = PROGRAMS.filter((p) => !p.example);
   const 서류 = Object.keys(PROGRAM_DOCS).length + Object.keys(VISA_DOCS).length;
-  assert.equal(목록.length, POSTS.length + RULES.length + 실제.length + 서류);
+  const 인증 = new Set(실제.map((p) => p.accreditation.id)).size;
+  assert.equal(목록.length, POSTS.length + RULES.length + 실제.length + 서류 + 인증);
   assert.ok(!목록.some((x) => x.id.startsWith('example-')));
   assert.equal(new Set(목록.map((x) => x.id)).size, 목록.length, '항목 id가 겹치지 않는다');
   assert.ok(목록.filter((x) => x.종류 === '서류').every((x) => /^docs-/.test(x.id) && x.이름.startsWith('내 길')));
@@ -174,7 +175,7 @@ test('지난 날을 넣으면 확인일이 문턱 안인 자료가 새로 걸려
     assert.ok(글.includes(`새로 ${모두 - 첫걸림}건 생겼어요(오늘 ${둘째날}, 문턱 ${문턱}일).${모두 > 모두 - 첫걸림 ? ` 지금 걸린 항목은 모두 ${모두}건이에요.` : ''}`), '머리 줄');
     // 같은 날 확인한 자료는 한 줄로 묶고, 그 줄의 날은 그 묶음에서 가장 먼저 닿는 마지막 날이다
     const 묶음 = new Map();
-    for (const x of 확인걸림) 묶음.set(x.checkedAt, [...(묶음.get(x.checkedAt) || []), x]);
+    for (const x of 확인걸림.filter((y) => y.종류 !== '인증')) 묶음.set(x.checkedAt, [...(묶음.get(x.checkedAt) || []), x]);
     for (const [날, xs] of 묶음) {
       if (xs.length < 2) continue;
       const 먼저 = xs.map((x) => 날더하기(x.checkedAt, 마지막날더함[x.종류])).sort()[0];
@@ -182,6 +183,8 @@ test('지난 날을 넣으면 확인일이 문턱 안인 자료가 새로 걸려
       assert.ok(글.includes(`${날}에 확인한 자료 ${xs.length}건(${셈}): ${먼저}이 지나면 앱이 「다시 확인하세요」를 띄워요(${날차이(먼저, 둘째날)}일 남음)`), `${날} 묶음 줄`);
     }
     assert.doesNotMatch(글, /jbnu-ug\): 마지막 접수/, '이미 알린 항목은 다시 싣지 않는다');
+    // 대학 인증은 앱이 「다시 확인하세요」를 띄우지 않으니 묶음 줄이 아니라 제 줄로, 새 결과를 찾아보라고 알린다
+    if (확인걸림.some((x) => x.종류 === '인증')) assert.match(글, /대학 인증 \d{4}년 결과\(accreditation-\d{4}\): \d{4}-\d{2}-\d{2}에 확인했어요\. 교육부와 법무부가 새 결과를 냈는지/);
     assert.equal(t.기록().걸림.length, 모두);
   } finally { t.지우기(); }
 });

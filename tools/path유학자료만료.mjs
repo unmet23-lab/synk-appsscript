@@ -5,6 +5,7 @@
 //   글(channel-data.mjs POSTS): isStalePost가 한국 날짜로 센다 → 확인일 + 90일째까지 「확인됨」.
 //   규칙(study-data.mjs RULES) · 실제 과정(PROGRAMS, example: false): staleItems가 시각으로 센다 → 확인일 + 90일째 09:00(KST)에 넘어간다.
 //   내 길 서류(docs-data.mjs PROGRAM_DOCS · VISA_DOCS): 글과 같은 isStalePost로 센다.
+//   대학의 교육국제화역량 인증(study-data.mjs accreditation): 해마다 새 결과가 새 보도자료로 나온다. 앱은 표시를 띄우지 않고, 이 검사만 새 결과를 찾아보라고 알린다.
 //   그래서 하루 종일 「확인됨」인 마지막 날은 글 · 서류 = 확인일 + 90, 규칙 · 과정 = 확인일 + 89다.
 // 실제 과정은 마지막 접수 차수(applyRounds, 없으면 applyCloses)가 끝나면 다음 요강으로 고쳐야 한다. 마지막 날 = 그 끝 날.
 // 남은 날 = 마지막 날 − 오늘(KST). 문턱(14일) 이하이거나 음수면 걸린다.
@@ -28,7 +29,7 @@ import { 날짜인가, 날더하기, 날차이, 오늘KST, 기본뿌리 } from '
 export { 오늘KST, 기본뿌리 };
 export const 기본문턱 = 14;
 export const 공개주소 = 'https://synk.im/path/app/';
-export const 마지막날더함 = Object.freeze({ 글: 90, 규칙: 89, 과정: 89, 서류: 90 });
+export const 마지막날더함 = Object.freeze({ 글: 90, 규칙: 89, 과정: 89, 서류: 90, 인증: 89 });
 const 자료폴더 = 'experiences/path-app';
 const 자료파일 = Object.freeze({ channel: 'channel-data.mjs', study: 'study-data.mjs', docs: 'docs-data.mjs' });
 
@@ -51,6 +52,8 @@ export function 목록만들기({ POSTS = [], RULES = [], PROGRAMS = [], PROGRAM
       return { 종류: '서류', id: d.id, 이름: `내 길 서류 ${p ? `${p.name.ko}${p.level === 'language' ? '' : ' 학부'}` : pid}`, checkedAt: d.checkedAt, 접수끝: null };
     }),
     ...Object.entries(VISA_DOCS).map(([visa, d]) => ({ 종류: '서류', id: d.id, 이름: `내 길 비자 서류 ${visa}`, checkedAt: d.checkedAt, 접수끝: null })),
+    // 같은 결과를 쓰는 과정이 여럿이라 결과마다 한 항목이다.
+    ...new Map(PROGRAMS.filter((p) => !p.example && p.accreditation).map(({ accreditation: a }) => [a.id, { 종류: '인증', id: a.id, 이름: `대학 인증 ${a.round}년 결과`, checkedAt: a.checkedAt, 접수끝: null }])).values(),
   ];
 }
 
@@ -167,6 +170,7 @@ export function 항목글(x) {
     if (x.마지막날 === null) return `${x.이름}(${x.id}): 접수 날짜가 자료에 없어요${꼬리(x)}.`;
     return `${x.이름}(${x.id}): 마지막 접수 차수가 ${x.마지막날}에 ${x.남은날 < 0 ? '끝났어요' : '끝나요'}(${남은글(x.남은날)}). 다음 요강으로 고쳐야 해요${꼬리(x)}.`;
   }
+  if (x.종류 === '인증') return `${x.이름}(${x.id}): ${x.기준날}에 확인했어요. 교육부와 법무부가 새 결과를 냈는지 찾아보고 study-data.mjs의 인증 값을 고쳐야 해요${꼬리(x)}.`;
   return `${x.이름}(${x.id}): ${x.기준날}에 확인한 자료예요. ${x.마지막날}이 지나면 앱이 「다시 확인하세요」를 띄워요(${남은글(x.남은날)}). 출처를 다시 읽고 checkedAt을 고쳐야 해요${꼬리(x)}.`;
 }
 
@@ -174,7 +178,8 @@ export function 항목글(x) {
 export function 알림글(r, 새것) {
   const 접수 = 새것.filter((x) => x.검사 === '접수').map((x) => `· ${항목글(x)}`);
   const 묶음 = new Map();
-  for (const x of 새것.filter((y) => y.검사 === '확인일')) 묶음.set(x.기준날, [...(묶음.get(x.기준날) || []), x]);
+  const 인증 = 새것.filter((x) => x.종류 === '인증').map((x) => `· ${항목글(x)}`);
+  for (const x of 새것.filter((y) => y.검사 === '확인일' && y.종류 !== '인증')) 묶음.set(x.기준날, [...(묶음.get(x.기준날) || []), x]);
   const 확인 = [...묶음].map(([날, xs]) => {
     if (xs.length === 1) return `· ${항목글(xs[0])}`;
     const 먼저 = xs.reduce((a, b) => (a.남은날 <= b.남은날 ? a : b));
@@ -185,7 +190,7 @@ export function 알림글(r, 새것) {
   const 공개 = r.공개본?.오류 ? [`공개본(synk.im/path/app/)을 못 읽어 저장소 값으로 쟀어요 — ${r.공개본.오류}`] : [];
   return [
     `[PATH 유학] 공식 자료를 다시 확인할 항목이 새로 ${새것.length}건 생겼어요(오늘 ${r.오늘}, 문턱 ${r.문턱}일).${r.걸림.length > 새것.length ? ` 지금 걸린 항목은 모두 ${r.걸림.length}건이에요.` : ''}`,
-    ...접수, ...확인, ...공개,
+    ...접수, ...인증, ...확인, ...공개,
     '고칠 곳: experiences/path-app/channel-data.mjs · study-data.mjs · docs-data.mjs. 전체 목록: node tools/path유학자료만료.mjs',
   ].join('\n');
 }

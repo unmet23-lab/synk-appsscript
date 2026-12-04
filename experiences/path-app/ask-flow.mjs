@@ -7,6 +7,7 @@ import {
   HISTORY_TURNS, MAX_HISTORY_CHARS, BRIEF_TURNS, MAX_BRIEF_CHARS, MAX_QUESTION_CHARS, MAX_ANSWER_CHARS, MAX_NOTE_CHARS,
   MAX_BRIEF_LINE, MAX_EDITS, MAX_CITES, TICKET_TTL_MS, CASE_CONSENT_VERSION
 } from './ask-shape.mjs';
+import { isAppliedMark } from './study-profile.mjs';
 
 /** Workspace(회사 서버) 출처. 공개 묶음에 들어가는 상수 하나다. CSP connect-src에도 이 값을 더한다(tools/prepare-path-app-public.mjs). */
 export const WORKSPACE_ORIGIN = 'https://workspace.synk.im';
@@ -88,7 +89,8 @@ export function askProfile(p) {
   for (const k of ['topik', 'gradePct', 'fundsWon']) if (Number.isInteger(p[k])) out[k] = p[k];
   if (typeof p.education === 'string' && p.education) out.education = p.education;
   if (typeof p.target === 'string' && ID_RE.test(p.target)) out.target = p.target;
-  const docs = (p.docs || []).map((d) => (typeof d === 'string' ? d : d?.id)).filter((d) => typeof d === 'string' && ID_RE.test(d));
+  // 「원서를 냈어요」 표시는 서류가 아니라 보내지 않는다.
+  const docs = (p.docs || []).map((d) => (typeof d === 'string' ? d : d?.id)).filter((d) => typeof d === 'string' && ID_RE.test(d) && !isAppliedMark(d));
   if (docs.length) out.docs = [...new Set(docs)].slice(0, 60);
   return Object.keys(out).length ? out : null;
 }

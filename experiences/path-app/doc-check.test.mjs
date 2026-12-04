@@ -104,7 +104,7 @@ test('화면: 요강 출처 · 확인일 · 기준 학기 · 대학 확인이 �
         assert.ok(html.includes(set.source.url.replace(/&/g, '&amp;')) && text.includes(set.checkedAt), `${programId} ${d.id} 출처`);
         if (set.term) assert.ok(text.includes(set.term[lang]));
         if (set.status) assert.ok(text.includes(set.status[lang]), `${d.id}: 바뀔 수 있다는 표시`);
-        if (d.unclear) assert.ok(plain(html).includes(lang === 'ko' ? '대학에 먼저 물어보세요' : 'Ask the university first'));
+        if (d.unclear) assert.ok(plain(html).includes(`${lang === 'ko' ? '대학에 물어볼 것' : 'Ask the university'} ${d.unclear[lang].replace(/\s+/g, ' ')}`), `${d.id}: 물어볼 것과 그 글`);
         assert.equal(html.includes('data-action="dcSend"'), !!docCheckItems(d.id), `${d.id}: 글을 받는 서류만 보내기 단추가 있다`);
         assert.doesNotMatch(text, /통과했|합격했|합격이에요|충족했|you pass(ed)?\b|you meet/i);
         assert.ok(!/ style=| on[a-z]+=/.test(html));
