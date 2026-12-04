@@ -921,9 +921,10 @@ function 돌리기({ root, 시험, 워크트리 = false, 한도ms = 15 * 60e3, �
  *  도구의 process.platform 윈도우 갈래도 서버(리눅스)에서는 돌지 않는다(Fable 설계 검토 일꾼몰이 — tools/git잠금.js ↔ tests/git잠금.test.js).
  *  못 읽으면 기댄다고 본다(이 PC에서 한 번 더 도는 쪽이 안전하다). */
 const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|chrome|chromium|playwright|process[.]platform|\bplatform\s*\(\s*\)|win32|_git밖/i;
-// 이 시험들은 준비물이 없을 때 skip하지 않고 실패한다. 일꾼의 공용 ~/repo에는
-// 영상의 TypeScript 및 영상기준 원문이 없고, 서버에는 브라우저 시험이 띄우는 Chrome이 없다.
-const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs']);
+// 이 시험들은 준비물이 없을 때 skip하지 않고 실패한다. 일꾼의 자리는 ~/repo의 워크트리라 공용작업본()이 ~/repo를 주는데, ~/repo는
+// 파일을 풀지 않은 클론(tools/일꾼/준비.sh 2)이라 영상의 TypeScript 및 영상기준 원문(.claude/skills/synk-video/SKILL.md 등)이 없고,
+// 서버에는 브라우저 시험이 띄우는 Chrome이 없다. 새편은 명령줄 시험 둘이 tools/영상기준.js를 띄워 그 원문을 읽는다(12-05, 서버에서만 ENOENT).
+const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs', 'tests/새편.test.js']);
 const 이PC전용인가 = (파일) => 이PC전용.has(path.posix.normalize(파일.replace(/\\/g, '/')));
 function 환경시험(root, 시험) {
   const 찾기 = 불러오는파일찾기(root);
