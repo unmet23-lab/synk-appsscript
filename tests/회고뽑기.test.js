@@ -4980,11 +4980,18 @@ test('도구 파일 맨 앞에 #! 줄이나 BOM이 있든 없든 제 글로 뜨�
   const 글 = fs.readFileSync(원사본, 'utf8');
   // 도구 파일은 이미 #! 줄로 시작한다. 그 줄을 뗀 몸에 #! 줄이나 BOM을 붙여 세 꼴을 짓는다. #! 줄이 둘인 글과 BOM 바로 뒤에 #! 줄이
   // 오는 글은 Node(v26)가 도구의 첫 줄을 돌리기 전에 문법 오류로 띄우지 못해(module.exports만 든 파일도 같다) 이 시험에 넣지 않는다.
-  const 머리줄 = '#!/usr/bin/env node\r\n';
+  // 받아 온 작업본의 줄 끝은 곳마다 다르다(Windows는 CRLF, CI의 리눅스는 LF). 원본의 #! 줄은 두 줄 끝을 모두 받고, 사본은 줄 끝을
+  // LF와 CRLF로 저마다 지어 두 줄 끝을 어디서나 본다.
+  const 머리 = /^#!\/usr\/bin\/env node\r?\n/.exec(글);
+  assert.ok(머리, '도구 파일이 #! 줄로 시작하지 않는다');
   const 비오엠 = String.fromCharCode(0xFEFF);
-  assert.ok(글.startsWith(머리줄), '도구 파일이 #! 줄로 시작하지 않는다');
-  const 몸 = `${글.slice(머리줄.length)}${자취줄}\r\n`;
-  const 꼴들 = [['#! 줄 없음', 몸], ['#! 줄', `${머리줄}${몸}`], ['BOM', `${비오엠}${몸}`]];
+  const 몸LF = `${글.slice(머리[0].length).replace(/\r\n/g, '\n')}${자취줄}\n`;
+  const 꼴들 = [];
+  for (const [끝이름, 줄끝] of [['LF', '\n'], ['CRLF', '\r\n']]) {
+    const 몸 = 줄끝 === '\n' ? 몸LF : 몸LF.replace(/\n/g, '\r\n');
+    assert.equal(몸.includes('\r\n'), 줄끝 === '\r\n', `${끝이름}: 사본의 줄 끝이 섞였다`);
+    꼴들.push([`#! 줄 없음(${끝이름})`, 몸], [`#! 줄(${끝이름})`, `#!/usr/bin/env node${줄끝}${몸}`], [`BOM(${끝이름})`, `${비오엠}${몸}`]);
+  }
   꼴들.forEach(([이름, 꼴글], i) => {
     const p = path.join(path.dirname(원사본), `회고뽑기-V${i}.js`);
     fs.writeFileSync(p, 꼴글);
