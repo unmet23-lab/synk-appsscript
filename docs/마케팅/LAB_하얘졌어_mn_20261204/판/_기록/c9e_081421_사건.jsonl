@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23e30-3037-7ab0-9166-b81661972276"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait image of Mongle beaming with relief, using the attached reference.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle beams with relief and pride on a honey-colored felt stool in soft winter light."}}
+{"type":"turn.completed","usage":{"input_tokens":43486,"cached_input_tokens":29568,"cache_write_input_tokens":0,"output_tokens":674,"reasoning_output_tokens":0}}

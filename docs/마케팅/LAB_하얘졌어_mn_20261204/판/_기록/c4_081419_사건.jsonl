@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23e30-2f2e-7ee0-8710-0c12e13451ae"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait image of Mongle’s startled close-up, using the reference and keeping the top clear.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"A panicked, blushing Mongle sits on the felt bench with one blue sweat drop."}}
+{"type":"turn.completed","usage":{"input_tokens":72007,"cached_input_tokens":57984,"cache_write_input_tokens":0,"output_tokens":1241,"reasoning_output_tokens":434}}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "너무 떨려…",
+ "dur": 1.317,
+ "words": [
+  {
+   "text": "너무",
+   "start": 0.25,
+   "end": 0.513
+  },
+  {
+   "text": "떨려…",
+   "start": 0.594,
+   "end": 1.317
+  }
+ ],
+ "source": {
+  "key": "a1714651b9ebc09aa1d7a8a279e7e647",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "어학당 말하기 시험 차례를 기다리는 학생이 복도 의자에 움츠리고 앉아, 잔뜩 긴장해서 작고 떨리는 목소리로 혼잣말한다.",
+   "next": "어떡하지…"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 471
+ }
+}

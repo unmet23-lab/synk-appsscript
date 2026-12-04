@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r8",
+ "text": "천천히 해요~",
+ "dur": 1.256,
+ "words": [
+  {
+   "text": "천천히",
+   "start": 0.06,
+   "end": 0.629
+  },
+  {
+   "text": "해요~",
+   "start": 0.69,
+   "end": 1.256
+  }
+ ],
+ "source": {
+  "key": "28ce16b96fd0e323fe942276548020cc",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "얼어붙은 학생을 본 시험관 선생님이 종이판을 내려놓고, 다정하고 차분하게 안심시켜 준다.",
+   "next": "괜찮아요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 340
+ }
+}

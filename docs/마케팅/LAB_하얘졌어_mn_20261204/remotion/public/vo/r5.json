@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r5",
+ "text": "자기소개 해 보세요~",
+ "dur": 1.619,
+ "words": [
+  {
+   "text": "자기소개",
+   "start": 0.09,
+   "end": 0.799
+  },
+  {
+   "text": "해",
+   "start": 0.859,
+   "end": 0.92
+  },
+  {
+   "text": "보세요~",
+   "start": 1.001,
+   "end": 1.619
+  }
+ ],
+ "source": {
+  "key": "f1030b63cfa96ba5d3792c93a3cb2831",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "말하기 시험이 시작됐다. 시험관 선생님이 종이판을 들고 학생에게 부드럽고 상냥하게 첫 질문을 한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 355
+ }
+}

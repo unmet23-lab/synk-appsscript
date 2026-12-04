@@ -248,7 +248,7 @@ export async function zoomShot(page, round, name, rectFn) {
 // 페이지 안에서 도는 자리 함수(닫힌 변수 없이)
 // 설정 창 자리: 겉 오버레이(화면 전체)도 같은 글을 가지므로, 맞는 것 가운데 안쪽 것(맞는 자식이 없는 것) 중 가장 작은 것
 export const panelRect = () => {
-  const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && /16:9/.test(t) && /9:16/.test(t); });
+  const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && ((/16:9/.test(t) && /9:16/.test(t)) || (/이미지/.test(t) && /동영상/.test(t) && /\bx1\b/.test(t))); });
   if (!all.length) return null;
   const set = new Set(all);
   const inner = all.filter((e) => ![...e.querySelectorAll("*")].some((d) => set.has(d)));
@@ -380,6 +380,10 @@ export async function readCredits(page, round, tag, shotName = null) {
 }
 
 // ── 생성 설정
+// 12-04: Flow 설정 창이 「이미지 · 동영상」 탭 꼴로 바뀌었다 — 이미지 탭으로 열리면 비율이 「9:16 ▾」 고르기 칸 하나라 「16:9」 글이 없어 창을 못 알아보고
+//   「설정 단추 동영상 — 설정 창 없음」으로 접수 전에 멈췄다(LAB M100 c5 · c6 · c7, 크레딧 안 빠짐). 그래서 창을 찾는 세 곳(panelRect · panelInfo · clickInPanel)이
+//   두 탭 글(이미지 · 동영상)과 x1이 함께 있는 창도 설정 창으로 본다. 「동영상」을 고르면 예전 꼴(프레임 · 소재 · 16:9 · 9:16 · 모델 · 720p · 길이 · x1~x4) 그대로다.
+//   현장 노트 브라우저_게시 「Flow 설정 창이 이미지 탭으로 열리면」.
 export const readSettings = (page) => page.evaluate(() => {
   const t = document.body.innerText || "";
   const m = t.match(/생성 시\s*([\d,]+)\s*크레딧/);
@@ -415,7 +419,7 @@ export async function closeSettings(page) {
 // 설정 창 안의 단추 글 · 상태(보기만)
 export const panelInfo = (page) => page.evaluate(() => {
   const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
-  const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && /16:9/.test(t) && /9:16/.test(t); });
+  const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && ((/16:9/.test(t) && /9:16/.test(t)) || (/이미지/.test(t) && /동영상/.test(t) && /\bx1\b/.test(t))); });
   if (!all.length) return { err: "설정 창 없음" };
   all.sort((a, b) => a.innerText.length - b.innerText.length);
   const panel = all[0];
@@ -432,7 +436,7 @@ export async function clickInPanel(page, round, label, throwIfMissing = true) {
   await openSettings(page);
   const r = await page.evaluate((label) => {
     const vis = (e) => { const b = e.getBoundingClientRect(); return b.width > 0 && b.height > 0 && getComputedStyle(e).visibility !== "hidden"; };
-    const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && /16:9/.test(t) && /9:16/.test(t); });
+    const all = [...document.querySelectorAll("body *")].filter((e) => { const t = e.innerText || ""; return /생성 시\s*[\d,]+\s*크레딧/.test(t) && ((/16:9/.test(t) && /9:16/.test(t)) || (/이미지/.test(t) && /동영상/.test(t) && /\bx1\b/.test(t))); });
     if (!all.length) return { err: "설정 창 없음" };
     all.sort((a, b) => a.innerText.length - b.innerText.length);
     const panel = all[0];

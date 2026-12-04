@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m9",
+ "text": "안녕하세요! 몽골에서 왔어요!",
+ "dur": 2.093,
+ "words": [
+  {
+   "text": "안녕하세요!",
+   "start": 0.02,
+   "end": 0.605
+  },
+  {
+   "text": "몽골에서",
+   "start": 0.988,
+   "end": 1.451
+  },
+  {
+   "text": "왔어요!",
+   "start": 1.512,
+   "end": 2.093
+  }
+ ],
+ "source": {
+  "key": "55a0549b2fee874cb3bb0819553a58ed",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "선생님 말에 마음이 놓인 학생이 활짝 웃으며 또박또박, 밝고 자신 있게 자기소개를 시작한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 554
+ }
+}

@@ -1,0 +1,129 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1204,
+  "lufs": -16
+ },
+ "made": "2026-12-03T23:49:53.070Z",
+ "lines": [
+  {
+   "id": "m2",
+   "text": "너무 떨려…",
+   "dur": 1.317,
+   "syllablesPerSec": 3.04,
+   "src": "m2.wav",
+   "key": "a1714651b9ebc09aa1d7a8a279e7e647",
+   "words": 2
+  },
+  {
+   "id": "m2b",
+   "text": "너무, 떨려…",
+   "dur": 1.478,
+   "syllablesPerSec": 2.71,
+   "src": "m2b.wav",
+   "key": "a04a0a3dc465f0589b787dd263031ad3",
+   "words": 2
+  },
+  {
+   "id": "r3",
+   "text": "다음 분, 들어오세요~",
+   "dur": 1.626,
+   "syllablesPerSec": 4.92,
+   "src": "r3.wav",
+   "key": "8eb60c14385fb948ce9515c145540870",
+   "words": 3
+  },
+  {
+   "id": "m4",
+   "text": "가슴이 두근두근해!",
+   "dur": 1.514,
+   "syllablesPerSec": 5.28,
+   "src": "m4.wav",
+   "key": "8ae1a7f4634152d1079ec4fcfce17055",
+   "words": 2
+  },
+  {
+   "id": "m4b",
+   "text": "가슴이, 두근두근해!",
+   "dur": 1.902,
+   "syllablesPerSec": 4.21,
+   "src": "m4b.wav",
+   "key": "bc78568301e0e0ea8403f69ff6dbee73",
+   "words": 2
+  },
+  {
+   "id": "r5",
+   "text": "자기소개 해 보세요~",
+   "dur": 1.619,
+   "syllablesPerSec": 4.94,
+   "src": "r5.wav",
+   "key": "f1030b63cfa96ba5d3792c93a3cb2831",
+   "words": 3
+  },
+  {
+   "id": "m7",
+   "text": "머릿속이 하얘졌어…",
+   "dur": 1.412,
+   "syllablesPerSec": 5.67,
+   "src": "m7.wav",
+   "key": "7c2a13418194845f4427d9ddcda1dc94",
+   "words": 2
+  },
+  {
+   "id": "m7b",
+   "text": "머릿속이, 하얘졌어…",
+   "dur": 1.909,
+   "syllablesPerSec": 4.19,
+   "src": "m7b.wav",
+   "key": "bbf9e1a27b8b0b09ba45bbed6cfbb775",
+   "words": 2
+  },
+  {
+   "id": "r8",
+   "text": "천천히 해요~",
+   "dur": 1.256,
+   "syllablesPerSec": 3.98,
+   "src": "r8.wav",
+   "key": "28ce16b96fd0e323fe942276548020cc",
+   "words": 2
+  },
+  {
+   "id": "m9",
+   "text": "안녕하세요! 몽골에서 왔어요!",
+   "dur": 2.093,
+   "syllablesPerSec": 5.73,
+   "src": "m9.wav",
+   "key": "55a0549b2fee874cb3bb0819553a58ed",
+   "words": 3
+  },
+  {
+   "id": "m10",
+   "text": "…너도 그래?",
+   "dur": 1.298,
+   "syllablesPerSec": 3.08,
+   "src": "m10.wav",
+   "key": "49d88d8bafa9c45902e065821b63d052",
+   "words": 2
+  },
+  {
+   "id": "k10",
+   "text": "머릿속이 하얘졌어…",
+   "dur": 1.707,
+   "syllablesPerSec": 4.69,
+   "src": "k10.wav",
+   "key": "b77e5c6a7c9e3881f76ee0aa1379a7e8",
+   "words": 2
+  }
+ ]
+}

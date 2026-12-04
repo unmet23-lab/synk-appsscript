@@ -1,0 +1,21 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one panel of a vertical comedy short: a handmade needle-felt miniature diorama photographed with a macro lens, portrait 9:16, soft bright winter-morning window light, gentle depth of field, cozy handmade wool-felt textures everywhere, cute but crisp and refined (for young adults learning Korean).
+
+WORLD (same in every panel): a small cozy Korean language school on the morning of a speaking test, entirely crafted from needle-felt and wool, with soft pale-mint and cream felt walls and warm honey-wood felt furniture. Two places:
+- THE HALLWAY: a pale-mint felt wall with one plain honey-wood felt door (closed unless the scene says it is open; plain wood, no sign, no number, no window in it, a simple round honey-wood knob), and right beside the door a long low honey-wood felt bench against the wall. A felt window at the far end of the hallway shows soft out-of-focus falling snow.
+- THE TEST ROOM (behind that door): a small bright room with cream felt walls, a felt window with soft falling snow, one small honey-wood felt desk, and in front of the desk one round low honey-wood felt stool.
+
+CHARACTERS (keep 100% identical to the attached canon reference images in every panel they appear in):
+- MONGLE (the nervous student): the coral-pink needle-felted wool dome-shaped mascot in the Mongle reference image — keep its coral wool colour, fine felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and two glossy black bead eyes with NO whites. At rest Mongle has NO nose and NO mouth; when its feeling changes, its eyes may widen, shrink, curve into happy arcs or squeeze shut into short curved stitched lines, and a small simple stitched felt mouth, ONE single light-blue felt sweat drop or pink blush may appear. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round, and it NEVER holds or grabs any object.
+- MARIN (the friendly examiner): the cute needle-felted mascot in the Marin reference image — keep its deep navy-blue wool-felt diver helmet hood and its two large round plain sunny-yellow matte felt lens eyes (solid matte yellow felt discs with NO inner rings, NO holes, NO pupils), its oatmeal-beige wool-felt body with small felt arms, small hands and short legs. Marin has no mouth. For this story Marin is the examiner: it holds one plain cream felt clipboard with a blank cream felt sheet on it (nothing written on it); its little daisy pouch is not worn.
+- KKAMONG (the next student, only where named): the small dark-brown fluffy needle-felted baby dragon-bat mascot in the Kkamong reference image — two pointed ears, small lime-green felt bat wings, a curled tail with small lime-green triangular felt spikes, round glossy black eyes with a thin lime-green felt rim. Kkamong has NO arms and NO hands — only its two small wings and its tail.
+
+LAYOUT: keep the TOP 22% of the image calm and uncluttered (soft plain pale-mint or cream felt wall) — titles and speech bubbles will be added later.
+
+Attached images in order: (1) Mongle reference.
+
+SCENE:
+EXTREME CLOSE-UP straight on of MONGLE in THE TEST ROOM, sitting on the round honey-wood stool, its coral dome filling most of the frame. Mongle has frozen completely stiff in shock: glossy bead eyes wide and perfectly still, a tiny flat stitched felt mouth, no sweat drop. Its wool is still its normal coral-pink colour. Cream felt wall and soft snowy window light out of focus behind.
+
+Only the characters named in this panel, nobody else. Everything is handmade needle-felt and wool miniature craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, clock faces, signs, speech bubbles, emoji or watermarks anywhere. No real brands, no logos, no flags. No glasses, no rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no grids, no buttons with holes). No steam, no smoke, no fire, no cartoon motion lines. Keep Mongle's open bead eyes plain glossy black with no whites, and Mongle has NO arms and NO legs.

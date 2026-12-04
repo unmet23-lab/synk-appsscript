@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r3",
+ "text": "다음 분, 들어오세요~",
+ "dur": 1.626,
+ "words": [
+  {
+   "text": "다음",
+   "start": 0.02,
+   "end": 0.322
+  },
+  {
+   "text": "분,",
+   "start": 0.423,
+   "end": 0.604
+  },
+  {
+   "text": "들어오세요~",
+   "start": 0.846,
+   "end": 1.626
+  }
+ ],
+ "source": {
+  "key": "8eb60c14385fb948ce9515c145540870",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "시험실 문을 연 친절한 시험관 선생님이 복도의 학생에게 밝고 상냥하게 부른다.",
+   "next": "편하게 앉으세요."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 345
+ }
+}

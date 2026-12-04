@@ -1,0 +1,139 @@
+{
+  "_예산": 220,
+  "_배우는말": [
+    {
+      "말": "너무 떨려",
+      "한글": "너무 떨려…",
+      "읽기": "ному ттоллё…",
+      "뜻": "Их догдолж байна…",
+      "초": 3.8,
+      "칸": [
+        "c2"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "가슴이 두근두근해",
+      "한글": "가슴이 두근두근해!",
+      "읽기": "гасыми дугындугынхэ!",
+      "뜻": "Зүрх минь дэлсэж байна!",
+      "초": 4.3,
+      "칸": [
+        "c4"
+      ],
+      "음성": [
+        "m4",
+        "m4b"
+      ]
+    },
+    {
+      "말": "머릿속이 하얘졌어",
+      "한글": "머릿속이 하얘졌어…",
+      "읽기": "мориссоги хаяжёссо…",
+      "뜻": "Юу ч бодогдохгүй боллоо…",
+      "초": 4.2,
+      "칸": [
+        "c7"
+      ],
+      "음성": [
+        "m7",
+        "m7b"
+      ]
+    }
+  ],
+  "c1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c1",
+    "key": "springs straight up off the bench in fright"
+  },
+  "c2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "c2",
+    "key": "its small glossy bead eyes darting left and right"
+  },
+  "c3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c3",
+    "key": "waves its small free hand toward Mongle in a friendly come-in gesture"
+  },
+  "c4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "c4",
+    "key": "puffs out clearly bigger, about one and a quarter times its size"
+  },
+  "c5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c5",
+    "key": "raises the blank clipboard a little and leans its navy helmet kindly"
+  },
+  "c6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c6",
+    "end": "c6w",
+    "key": "drains to pure snow-white like a colour washing away"
+  },
+  "c7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "c7",
+    "key": "slowly tips over to one side, dazed"
+  },
+  "c8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c8",
+    "key": "raises its other small hand in a calm, gentle take-your-time gesture"
+  },
+  "c9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "c6w",
+    "end": "c9e",
+    "key": "warm coral-pink colour flows back into Mongle's white wool"
+  },
+  "c10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "c10",
+    "key": "its happy arc eyes opening into round surprised bead eyes"
+  }
+}

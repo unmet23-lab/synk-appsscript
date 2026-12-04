@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m4",
+ "text": "가슴이 두근두근해!",
+ "dur": 1.514,
+ "words": [
+  {
+   "text": "가슴이",
+   "start": 0.02,
+   "end": 0.441
+  },
+  {
+   "text": "두근두근해!",
+   "start": 0.522,
+   "end": 1.514
+  }
+ ],
+ "source": {
+  "key": "8ae1a7f4634152d1079ec4fcfce17055",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 2204,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "이름이 불리자 깜짝 놀란 학생이 가슴이 마구 뛰어서, 숨이 차지만 낮은 목소리로 당황해 말한다.",
+   "next": "어떡해!"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 538
+ }
+}

@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m7",
+ "text": "머릿속이 하얘졌어…",
+ "dur": 1.412,
+ "words": [
+  {
+   "text": "머릿속이",
+   "start": 0.02,
+   "end": 0.567
+  },
+  {
+   "text": "하얘졌어…",
+   "start": 0.628,
+   "end": 1.412
+  }
+ ],
+ "source": {
+  "key": "7c2a13418194845f4427d9ddcda1dc94",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1204,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "첫 질문을 듣자마자 아무 생각도 안 나서 넋이 나간 학생이, 멍하고 힘없는 목소리로 중얼거린다.",
+   "next": "하나도 생각이 안 나…"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 525
+ }
+}

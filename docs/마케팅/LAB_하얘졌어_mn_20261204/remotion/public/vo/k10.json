@@ -1,0 +1,45 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k10",
+ "text": "머릿속이 하얘졌어…",
+ "dur": 1.707,
+ "words": [
+  {
+   "text": "머릿속이",
+   "start": 0.04,
+   "end": 0.663
+  },
+  {
+   "text": "하얘졌어…",
+   "start": 0.783,
+   "end": 1.707
+  }
+ ],
+ "source": {
+  "key": "b77e5c6a7c9e3881f76ee0aa1379a7e8",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "sad",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 3204,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 324
+ }
+}
