@@ -420,6 +420,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: 따라가기가 트랙.md를 「origin이 바꾼 줄을 작업본도 고치는 중」으로 남겨, 도구의 바탕이 옛 판에 머물렀다. origin에서는 옆 줄이 이미 새 판이라, 옛 바탕과 비교하면 내 줄과 옆 줄이 한 조각이 된다.
 - 고침: `git worktree add --detach <임시 폴더> origin/master`로 origin 최신판을 따로 꺼내고, 그 폴더의 트랙.md에서 내 줄 하나만 공용 작업본의 내 줄로 바꾼다. 그 폴더에서 `node <공용>/tools/바로올리기.js docs/_ops/트랙.md -m … --실행`(워크트리라 통째로 올려도 바뀐 줄은 내 것 하나)으로 올리고, `git worktree remove --force <임시 폴더>`로 지운다.
 - 다시 확인: `git show origin/master:docs/_ops/트랙.md`에 내 줄의 새 글이 있고, 출력이 「올린 커밋: … · origin 확인 ✓」다(이번 3c037c170).
+- 12-05 덧붙임(Claude) — 워크트리 없이 한 줄만 올리기와 남김 이유 읽기: 트랙의 내 줄이 `.git/바로올리기-남김.json`의 옛 바탕(12-04 23시대 판)에 묶여 `--조각`이 같은 문구로 멈췄다. 워크트리를 꺼내지 않고, 막 받은 origin/master를 바탕으로 별도 인덱스(`GIT_INDEX_FILE`)에 「origin 판에서 내 줄 하나만 바꾼 blob」(줄끝은 origin 판, `git hash-object -w --stdin`)을 넣어 `commit-tree`하고 `node tools/내커밋.js 올리기 <그 커밋>`(미리 보기 → `--실행`)으로 올렸다(39739c6a3). 공용 작업본 HEAD가 origin보다 뒤였지만 멈추지 않았고, 그새 origin이 한 칸 움직인 것도 도구가 다시 쌓았으며 용량 · 공개 · 내 줄만 · 줄끝 검사가 그대로 돌았다. 올린 뒤에도 따라가기 미리 보기는 같은 이유로 트랙을 남겼다. 남김 이유는 git merge-file이 겹친다고 한 뒤 줄 단위로 다시 얹을 때 처음 걸린 조각이라, 실제로 겹친 줄은 다른 세션의 두 줄이었다. 다시 확인: 남김 기록의 바탕 blob, 작업본(CRLF를 LF로), origin 판으로 `git merge-file -p`를 돌려 겹친 자리를 보고, `git diff -U0 HEAD -- docs/_ops/트랙.md`에 내 줄이 없으면 내 몫은 끝난 것이다. 작업본의 내 줄을 옛 바탕 판으로 되돌리지 않는다 — HEAD 대비 차이에 되돌림 조각이 생겨 다른 세션이 함께 올릴 수 있다.
 
 ## 당기기·push
 
