@@ -1010,8 +1010,9 @@ test('노드: 방화벽을 바꾸지 않고, 표준 서버 몸이며, 열쇠가 
   const src = 읽(path.join(AUTO, '노드.mjs'));
   assert.doesNotMatch(src, /'(POST|PUT|PATCH|DELETE)', `\$\{BASE\}\/global\/firewalls/);
   assert.equal((src.match(/firewalls/g) || []).length, 1, '방화벽은 한 번 읽기만');
+  assert.equal(m.PROJECT, 'project-8e081299-8708-4cc1-9aa');
   const 몸 = m.서버몸('ssh-ed25519 AAA x');
-  assert.deepEqual([몸.name, 몸.machineType, 몸.disks[0].initializeParams.diskSizeGb, 몸.scheduling.provisioningModel, 몸.serviceAccounts], ['synk-auto-1', 'zones/asia-northeast3-a/machineTypes/e2-medium', '50', 'STANDARD', undefined]);
+  assert.deepEqual([몸.name, 몸.machineType, 몸.disks[0].initializeParams.diskSizeGb, 몸.scheduling.provisioningModel, 몸.serviceAccounts], ['synk-auto-1', 'zones/asia-northeast3-a/machineTypes/e2-standard-4', '80', 'STANDARD', undefined]);
   assert.match(몸.disks[0].initializeParams.diskType, /pd-balanced$/);
   const d = tmp(t, 'node');
   const known = path.join(d, 'known');

@@ -5,14 +5,14 @@
 //   node tools/자동화서버/노드.mjs --주소      켜져 있으면 IP 한 줄
 //   node tools/자동화서버/노드.mjs --켜기 | --끄기
 //   node tools/자동화서버/노드.mjs --키고정    서버가 구글에 알린 SSH 열쇠를 이 PC에 고정한다
-//   node tools/자동화서버/노드.mjs --세우기    서버가 없을 때만 만든다(월 약 38달러가 든다)
+//   node tools/자동화서버/노드.mjs --세우기    서버가 없을 때만 만든다(yuhobuilds 무료 크레딧 · 4코어 16GB 80GB)
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 
-export const PROJECT = 'synk-id-unmet23', ZONE = 'asia-northeast3-a', NAME = 'synk-auto-1', MACHINE = 'e2-medium', DISK_GB = 50, USER = 'synk';
+export const PROJECT = 'project-8e081299-8708-4cc1-9aa', ZONE = 'asia-northeast3-a', NAME = 'synk-auto-1', MACHINE = 'e2-standard-4', DISK_GB = 80, USER = 'synk';
 export const KEY = path.join(os.homedir(), '.ssh', 'synk_auto');
 // PC 받기 전용: 서버에서 exports/를 읽기만 하는 사용자와 열쇠. 관리(sudo) 열쇠 KEY와 나눈다(GC2).
 export const PULL_USER = 'synk-auto-pull';
@@ -117,7 +117,7 @@ export async function 기다림(tok, op, 초 = 240, { fetch = globalThis.fetch, 
   if (op?.selfLink) throw new Error('작업이 제한 시간 안에 끝나지 않았다');
 }
 
-/** 새 서버 몸(시험이 본다): 표준 비선점형, 50GB, 이 서버 열쇠만. 서비스 계정을 붙이지 않는다. */
+/** 새 서버 몸(시험이 본다): 표준 비선점형, 4코어 16GB, 80GB, 이 서버 열쇠만. 서비스 계정을 붙이지 않는다. */
 export function 서버몸(공개키) {
   return {
     name: NAME, machineType: `zones/${ZONE}/machineTypes/${MACHINE}`,
