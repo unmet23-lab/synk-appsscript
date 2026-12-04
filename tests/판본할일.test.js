@@ -359,6 +359,50 @@ test('인사 카드 — 그림 · 목소리가 없는 MX 판본은 「인사카�
   }
 });
 
+// 12-05 — 12-03부터 LAB 편 폴더의 새 jpg · wav는 git 밖이라 회차 사본에는 없고 공용 작업본에만 있다. 사본에서 돈 판본할일이 이미 구운 카드를
+// 「인사카드없음」으로 다시 굽게 했다. 공용 작업본(.git 폴더)과 회차 사본(.git 파일 → worktrees/<이름> → commondir) 모양만 만든다.
+test('인사 카드 — 회차 사본에 없어도 공용 작업본 같은 자리에 그림 · 목소리 · pop.wav가 있으면 「인사카드없음」을 달지 않고, 공용에도 없는 파일만 짚는다(12-05)', () => {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '판본할일-사본-'));
+  try {
+    const 공용 = path.join(방, '공용');
+    const 사본 = path.join(방, '사본');
+    fs.mkdirSync(path.join(공용, '.git', 'worktrees', '회차'), { recursive: true });
+    fs.writeFileSync(path.join(공용, '.git', 'worktrees', '회차', 'commondir'), '../..\n');
+    fs.mkdirSync(사본, { recursive: true });
+    fs.writeFileSync(path.join(사본, '.git'), `gitdir: ${path.join(공용, '.git', 'worktrees', '회차')}\n`);
+    const piece = 'LAB_가_mn_20261031';
+    const 편 = (뿌리) => path.join(뿌리, 'docs', '마케팅', piece);
+    for (const 뿌리 of [공용, 사본]) {
+      fs.mkdirSync(path.join(편(뿌리), 'remotion', 'src', 'film'), { recursive: true });
+      fs.writeFileSync(path.join(편(뿌리), 'remotion', 'src', 'film', 'Greeting.tsx'), '// 인사\n');
+    }
+    const greet = path.join(편(공용), 'remotion', 'public', 'greet');
+    fs.mkdirSync(greet, { recursive: true });
+    for (const f of ['VN.jpg', 'VN.wav', 'pop.wav']) fs.writeFileSync(path.join(greet, f), f);
+    const 원장6 = { accounts: { 'lab-vn-youtube': { countryCode: 'VN', language: 'vi' } } };
+    const t = { from: '2026-12-05', days: 5, versions: { [piece]: { VN: { ready: false, why: '판본 없음' } } }, cells: [cell('lab-vn-youtube', '2026-12-05T13:00:00+07:00', 못듦('VN', 1))] };
+    const 원본6 = new Map([[piece, 원본들.get(piece)]]);
+    const 폴더 = path.join(사본, 'docs', '마케팅');
+    const out = 할일({ 표: t, 원장: 원장6, 원본들: 원본6, 폴더 });
+    assert.equal(out.줄.length, 1);
+    assert.equal(out.줄[0].인사카드없음, undefined, '공용 작업본에 구운 카드를 다시 굽게 하지 않는다');
+    assert.doesNotMatch(out.줄[0].다음, /인사 카드 없음/);
+    // 공용 작업본에도 pop.wav가 없으면 그것만 짚는다(정본 복사 안내)
+    fs.rmSync(path.join(greet, 'pop.wav'));
+    const 팝 = 할일({ 표: t, 원장: 원장6, 원본들: 원본6, 폴더 }).줄[0];
+    assert.equal(팝.인사카드없음, true);
+    assert.deepEqual(팝.빠진인사파일, ['pop.wav']);
+    assert.doesNotMatch(팝.다음, /인사카드자동\.js --편/);
+    // 그림까지 없으면 굽는 명령
+    fs.rmSync(path.join(greet, 'VN.jpg'));
+    const 그림 = 할일({ 표: t, 원장: 원장6, 원본들: 원본6, 폴더 }).줄[0];
+    assert.deepEqual(그림.빠진인사파일, ['VN.jpg', 'pop.wav']);
+    assert.match(그림.다음, /^인사 카드 없음 → node tools\/인사카드자동\.js --편 \S*LAB_가_mn_20261031 --키 VN /);
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
 // 12-03 교차 검수 GB9 — MX.jpg · MX.wav는 있는데 pop.wav만 빠진 편도 렌더에서 효과음이 빈다. 「인사카드없음」으로 알리되 다시 굽지 않고 정본 복사를 안내한다
 test('인사 카드 pop.wav만 빠짐(GB9) — 「인사카드없음: true」 · 빠진인사파일 [pop.wav] · 정본 복사 안내(제작 명령 아님)', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), '판본할일-팝-'));

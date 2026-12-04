@@ -5,8 +5,10 @@
  * 돌림표는 공용 작업본까지 찾지만(tools/lib/공용작업본.js 미디어경로), 글자 검사의 「판본」 명령과 판본 사슬 확인(tools/판본글잇기.js 확인)은
  * 사본 안만 본다 — 그대로 돌리면 이미 구운 판본은 「영상이 없다」가 되고, 새로 구운 판본은 견줄 기준 판이 하나도 없이 글자 검사를 받는다.
  * 그래서 그 편의 판본 영상 · 표지를 공용 작업본에서 이 사본의 같은 자리로 복사해 둔다.
- * 11-25부터 LAB 편은 샷마다 Omni 영상(remotion/public/vid/*.mp4 — git 밖)으로 만든다. 판본 렌더가 그 영상을 읽고 자산 지문(tools/lib/판본잇기.js
- * 자산지문)도 그 파일을 세므로, 사본에 없으면 렌더가 안 되고 이미 구운 판본은 「원본이 바뀌었다」로 낡는다. 그래서 영상 칸 원천도 함께 들인다.
+ * 판본 렌더는 원본 미디어(remotion public · src)도 읽는다. 사본에 없는 원본 미디어는 공용 작업본에서 함께 들인다(tools/lib/판본잇기.js 빠진미디어 —
+ * 렌더 관문이 공용 작업본까지 세는 목록과 같다). 11-25부터 샷마다 만든 Omni 영상(remotion/public/vid/*.mp4)이 그랬고, 12-03부터는 LAB 편 폴더의
+ * 새 그림 · 소리(인사 그림 · 목소리 remotion/public/greet/<KEY>.jpg · .wav, 새 pop.wav — .gitignore 6c80384135)도 git 밖이다. 사본에 없으면 그 판본은
+ * 인사 없이 굽거나(12-04 밤 회차 VN · NP · UZ · BR) 렌더가 멈춘다. 들일 원본 미디어는 확장자로 가른다(판본잇기 미디어식 — 그림 · 소리 · 영상).
  *
  *   node tools/판본영상들이기.js <편 폴더…> [--json]
  *   시험용: --저장소 <이 사본 뿌리> · --공용 <공용 작업본 뿌리>
@@ -18,9 +20,16 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const { 공용작업본 } = require('./lib/공용작업본.js');
+const 잇기 = require('./lib/판본잇기.js');
 
 const 들일파일 = ['video.mp4', 'cover.png'];
 const 같은곳 = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase();
+
+/** 이 사본의 판본 지도(없거나 못 읽으면 null — 그때 원본 미디어 자리는 remotion/public) */
+function 지도또는없음(편) {
+  if (!잇기.있나(편)) return null;
+  try { return 잇기.지도읽기(편).지도; } catch { return null; }
+}
 
 /** @returns {{ 편: string, 들임: string[], 있음: number, 바이트: number, 까닭?: string }} */
 function 들이기(저장소, 공용, 편폴더) {
@@ -40,14 +49,12 @@ function 들이기(저장소, 공용, 편폴더) {
     out.들임.push(이름);
     out.바이트 += st.size;
   };
-  // 영상 칸 원천(편 전체를 영상으로 만든 LAB 편) — remotion/public/vid 바로 아래 영상
-  const vidFrom = path.join(공용, rel, 'remotion', 'public', 'vid');
-  if (fs.existsSync(vidFrom)) {
-    for (const name of fs.readdirSync(vidFrom).filter((f) => /\.(mp4|webm|mov)$/i.test(f)).sort()) {
-      복사(path.join(vidFrom, name), path.join(abs, 'remotion', 'public', 'vid', name), `vid/${name}`);
-    }
+  // 원본 미디어(remotion public · src — 지도의 자산 자리, 렌더 관문의 빠진미디어와 같은 셈). 이름은 remotion/public/ 아래면 그 뒤만(vid/s1.mp4 · greet/VN.jpg)
+  const 공용편 = path.join(공용, rel);
+  for (const 이름 of 잇기.미디어이름들(공용편, 잇기.미디어자리(지도또는없음(abs)))) {
+    복사(path.join(공용편, ...이름.split('/')), path.join(abs, ...이름.split('/')), 이름.replace(/^remotion\/public\//, ''));
   }
-  const from = path.join(공용, rel, '게시', '판본');
+  const from = path.join(공용편, '게시', '판본');
   if (!fs.existsSync(from)) return { ...out, 까닭: out.들임.length || out.있음 ? undefined : '공용 작업본에 그 편의 판본 폴더가 없다' };
   for (const key of fs.readdirSync(from).filter((k) => /^[A-Z]{2}$/.test(k)).sort()) {
     for (const name of 들일파일) {

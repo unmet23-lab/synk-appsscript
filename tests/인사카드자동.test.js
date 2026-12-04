@@ -1058,6 +1058,51 @@ test('pop.wav만 빠짐(GB9) — runtimeReady는 거짓, 점검은 다시 굽지
   }
 });
 
+// 12-05 — 12-03부터 LAB 편 폴더의 새 jpg · wav는 git 밖이라 공용 작업본에만 있다. 회차 사본에서 돈 --점검 · 판본할일이 그 카드를 「없음」으로 보고
+// 다시 구우라고 했다. 공용 작업본(.git 폴더)과 회차 사본(.git 파일 → worktrees/<이름> → commondir) 모양만 만든다 — git은 부르지 않는다.
+test('회차 사본(12-05) — 그림 · 목소리 · pop.wav · 편별 보관이 공용 작업본 같은 자리에만 있어도 다 갖춘 카드로 보고, 공용에도 없는 파일만 짚는다', () => {
+  const 방 = 임시('인사사본-');
+  try {
+    const 공용 = path.join(방, '공용');
+    const 사본 = path.join(방, '사본');
+    쓰기(path.join(공용, '.git', 'worktrees', '회차', 'commondir'), '../..\n');
+    쓰기(path.join(사본, '.git'), `gitdir: ${path.join(공용, '.git', 'worktrees', '회차')}\n`);
+    const 마케팅 = (뿌리) => path.join(뿌리, 'docs', '마케팅');
+    const piece = 'LAB_사본_mn_20261205';
+    const VN = { hello: 'Jan,', helloName: '베트남!', helloRead: 'be-teu-nam', helloVo: '잔, 베트남!', helloSec: 1.1, _원문: { hello: '잔(컵) — 이 편의 낱말' } };
+    // git에 든 것(Greeting.tsx · 판본 글 · 준비.json)은 두 쪽에, git 밖 그림 · 소리와 편별 보관은 공용에만
+    편만들기(마케팅(공용), piece, { files: ['VN.jpg', 'VN.wav', 'pop.wav'] });
+    const dir = 편만들기(마케팅(사본), piece);
+    for (const 뿌리 of [공용, 사본]) 쓰기(path.join(마케팅(뿌리), piece, 'remotion', 'src', 'film', '판본', 'VN.json'), VN);
+    const greetRoot = (뿌리) => path.join(마케팅(뿌리), 'LAB_하루두편_설계_20261110', '인사카드');
+    쓰기(path.join(greetRoot(공용), '편별', '사본', 'VN.jpg'), 'j');
+    쓰기(path.join(greetRoot(공용), '편별', '사본', 'VN.wav'), 'w');
+
+    // 지나가야 할 경우 — 사본에서 봐도 다 갖췄다
+    const g = 인사.inspectGreeting(dir, 'VN', { greetRoot: greetRoot(사본) });
+    assert.deepEqual([g.artReady, g.runtimeReady, g.ready, g.archiveReady], [true, true, true, true]);
+    assert.deepEqual(g.missingFiles, []);
+    assert.ok(!fs.existsSync(path.join(dir, 'remotion', 'public', 'greet')), '점검은 사본에 아무것도 쓰지 않는다');
+    const 원장 = path.join(방, 'sns-계정.json');
+    쓰기(원장, { accounts: { 'lab-vn-youtube': 활성계정('VN') } });
+    const r = 인사.점검({ 폴더: 마케팅(사본), 원장, greetRoot: greetRoot(사본) });
+    assert.deepEqual([r.ready, r.missing], [1, 0]);
+    assert.equal(r.items[0].command, null, '공용 작업본에 이미 구운 카드를 다시 굽게 하지 않는다');
+
+    // 걸려야 할 경우 — 공용 작업본에도 목소리가 없으면 그것만 짚고 굽는 명령을 낸다
+    fs.rmSync(path.join(마케팅(공용), piece, 'remotion', 'public', 'greet', 'VN.wav'));
+    const 빠짐 = 인사.inspectGreeting(dir, 'VN', { greetRoot: greetRoot(사본) });
+    assert.deepEqual([빠짐.artReady, 빠짐.runtimeReady], [false, false]);
+    assert.deepEqual(빠짐.missingFiles, ['VN.wav']);
+    const r2 = 인사.점검({ 폴더: 마케팅(사본), 원장, greetRoot: greetRoot(사본) });
+    assert.match(r2.items[0].command, /^node tools\/인사카드자동\.js --편 \S*LAB_사본_mn_20261205 --키 VN --말 "잔" --로마자 "Jan" --실행$/);
+    // 공용 작업본 자체에서 보면 전과 같다(사본을 보지 않는다)
+    assert.deepEqual(인사.inspectGreeting(path.join(마케팅(공용), piece), 'VN', { greetRoot: greetRoot(공용) }).missingFiles, ['VN.wav']);
+  } finally {
+    fs.rmSync(방, { recursive: true, force: true });
+  }
+});
+
 // ── 12-03 교차 검수(lab-quality4) GA17 · CA9: 조판.py 글리프 검사 ──
 test('GA17 · CA9: 조판.py — 줄 가운데 「¡」(Hola, ¡amigo!)는 SUIT로 두부를 찍지 않고 InterTight로, 데바나가리(नमस्ते)는 fontTools가 있든 없든 멈춘다', () => {
   const 조판 = path.join(REPO, 'docs', '마케팅', 'LAB_하루두편_설계_20261110', '인사카드', '조판.py');

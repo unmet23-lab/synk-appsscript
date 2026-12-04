@@ -854,6 +854,94 @@ test('나라 인사 — 다른 나라의 인사 그림을 더하거나 고쳐도
   assert.equal(잇기.인사지문(편, 옛, 'MX'), null);
 });
 
+// 공용 작업본(.git 폴더)과 거기 이어진 회차 사본(.git 파일 → worktrees/<이름> → commondir) 모양만 만든다 — git은 부르지 않는다
+function 공용과사본() {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), '판본잇기-사본-'));
+  const 공용 = path.join(방, '공용');
+  const 사본 = path.join(방, '사본');
+  fs.mkdirSync(path.join(공용, '.git', 'worktrees', '회차'), { recursive: true });
+  fs.writeFileSync(path.join(공용, '.git', 'worktrees', '회차', 'commondir'), '../..\n');
+  fs.mkdirSync(사본, { recursive: true });
+  fs.writeFileSync(path.join(사본, '.git'), `gitdir: ${path.join(공용, '.git', 'worktrees', '회차')}\n`);
+  return { 방, 공용, 사본 };
+}
+
+// 12-05 — 12-03부터 LAB 편 폴더의 새 jpg · wav는 .gitignore에 걸려 공용 작업본에만 있다. 회차 사본에서 돈 렌더 관문이 그 파일을 못 봐
+// 인사 켠 판본을 「인사 그림이 없다」로, 새 pop.wav · move.mp4가 있는 편의 판본을 「원본이 바뀌었다」로 뺐다.
+test('git 밖 미디어(12-05) — 사본의 렌더 관문은 공용 작업본에만 있는 인사 그림 · pop.wav · 원본 영상을 세고, 그 파일 없이 사본에서 구운 판은 지나지 못한다', () => {
+  const { 방, 공용, 사본 } = 공용과사본();
+  const 이름 = 'LAB_사본인사_mn_20261205';
+  const 편 = (뿌리) => path.join(뿌리, 'docs', '마케팅', 이름);
+  const 판본폴더 = (뿌리) => path.join(편(뿌리), 'remotion', 'src', 'm99', '판본');
+  const 인사폴더 = (뿌리) => path.join(편(뿌리), 'remotion', 'public', 'greet');
+  try {
+    // git에 든 것(지도 · 판본 글 · 틀 코드 · 렌더 기록)은 두 쪽에 같고, git 밖 미디어(인사 그림 · 목소리 · pop.wav · move.mp4)는 공용에만 있다
+    for (const 뿌리 of [공용, 사본]) {
+      fs.mkdirSync(판본폴더(뿌리), { recursive: true });
+      fs.writeFileSync(path.join(편(뿌리), 잇기.지도이름), JSON.stringify(인사지도(), null, 2));
+      fs.writeFileSync(path.join(판본폴더(뿌리), 'US.json'), JSON.stringify(틀('en', { ...인사틀, ...미국인사 }), null, 2) + '\n');
+      fs.writeFileSync(path.join(판본폴더(뿌리), 'EN.json'), JSON.stringify(틀('en', 인사틀), null, 2) + '\n');
+      fs.writeFileSync(path.join(편(뿌리), 'remotion', 'src', 'Film.tsx'), '// 틀\n');
+    }
+    fs.mkdirSync(인사폴더(공용), { recursive: true });
+    fs.writeFileSync(path.join(인사폴더(공용), 'US.jpg'), Buffer.from([0xff, 0xd8, 0x00, 0x01]));
+    fs.writeFileSync(path.join(인사폴더(공용), 'US.wav'), Buffer.from([0x52, 0x49, 0x00, 0x01]));
+    fs.writeFileSync(path.join(인사폴더(공용), 'pop.wav'), Buffer.from([0x52, 0x49, 0x00, 0x09]));
+    fs.writeFileSync(path.join(편(공용), 'remotion', 'public', 'move.mp4'), '원본 움직임 영상');
+    fs.writeFileSync(path.join(편(공용), 'remotion', 'src', '메모.tsx'), '// 공용에만 있는 커밋 안 한 코드\n');
+    const { 지도: 맵 } = 잇기.지도읽기(편(공용));
+    assert.deepEqual(잇기.빠진미디어(편(사본), 맵).map((f) => f.이름), ['remotion/public/greet/US.jpg', 'remotion/public/greet/US.wav', 'remotion/public/greet/pop.wav', 'remotion/public/move.mp4'], '그림 · 소리 · 영상만 — 코드(메모.tsx)는 미디어가 아니다');
+    assert.deepEqual(잇기.빠진미디어(편(공용), 맵), [], '공용 작업본 안에서는 빠진 것이 없다');
+    fs.rmSync(path.join(편(공용), 'remotion', 'src', '메모.tsx'));
+
+    // 공용 작업본에서 구운 판(판본렌더.mjs와 같은 셈 — 공용까지 세지 않는다). 렌더 기록은 git에 들어 사본에도 같다
+    for (const 키 of ['US', 'EN']) {
+      가짜렌더(편(공용), 판본폴더(공용), 키);
+      const 파일 = path.join(편(공용), '게시', '판본', 키, '렌더.json');
+      const 기록 = JSON.parse(fs.readFileSync(파일, 'utf8'));
+      const 인사 = 잇기.인사지문(편(공용), 맵, 키);
+      if (인사 && 잇기.인사초(맵, 판본글.readJson(path.join(판본폴더(공용), `${키}.json`)), 키)) 기록.인사sha256 = 인사.지문;
+      fs.writeFileSync(파일, JSON.stringify(기록));
+      fs.mkdirSync(path.join(편(사본), '게시', '판본', 키), { recursive: true });
+      fs.copyFileSync(파일, path.join(편(사본), '게시', '판본', 키, '렌더.json'));
+    }
+    assert.equal(잇기.렌더문제(편(공용), 'US'), null);
+
+    // 지나가야 할 경우 — 사본에 git 밖 미디어가 하나도 없어도 공용 것으로 센다
+    assert.equal(잇기.렌더문제(편(사본), 'US'), null, '인사 켠 판본: 공용 작업본의 인사 그림 · 목소리로 센다');
+    assert.equal(잇기.렌더문제(편(사본), 'EN'), null, '인사 끈 판본: 공용 작업본의 pop.wav · move.mp4까지 센다');
+    assert.equal(잇기.인사지문(편(사본), 맵, 'US'), null, '렌더 때의 셈(공용까지 아님)은 사본에 있는 것만');
+    assert.deepEqual(잇기.인사지문(편(사본), 맵, 'US', { 공용까지: true }), 잇기.인사지문(편(공용), 맵, 'US'));
+    assert.notEqual(잇기.자산지문(편(사본), 맵).지문, 잇기.자산지문(편(공용), 맵).지문);
+    assert.equal(잇기.자산지문(편(사본), 맵, { 공용까지: true }).지문, 잇기.자산지문(편(공용), 맵).지문);
+
+    // 걸려야 할 경우 ⓐ 공용 작업본의 인사 그림을 렌더 뒤에 고쳤다
+    fs.writeFileSync(path.join(인사폴더(공용), 'US.jpg'), Buffer.from([0xff, 0xd8, 0x00, 0x02, 0x00]));
+    assert.match(잇기.렌더문제(편(사본), 'US'), /렌더 뒤 이 판본의 인사 그림 · 목소리\(remotion\/public\/greet\/US\.\*\)가 바뀌었다/);
+    fs.writeFileSync(path.join(인사폴더(공용), 'US.jpg'), Buffer.from([0xff, 0xd8, 0x00, 0x01]));
+    assert.equal(잇기.렌더문제(편(사본), 'US'), null);
+    // ⓑ 사본에 다른 인사 그림이 있으면 사본 것이 이긴다(이 회차가 새로 구운 카드 — 공용 것으로 구운 판은 낡는다)
+    fs.mkdirSync(인사폴더(사본), { recursive: true });
+    fs.writeFileSync(path.join(인사폴더(사본), 'US.jpg'), Buffer.from([0xff, 0xd8, 0x00, 0x03, 0x03]));
+    assert.match(잇기.렌더문제(편(사본), 'US'), /인사 그림 · 목소리\(remotion\/public\/greet\/US\.\*\)가 바뀌었다/);
+    fs.rmSync(path.join(인사폴더(사본), 'US.jpg'));
+    // ⓒ 공용 작업본에도 없으면 「인사 그림이 없다」
+    fs.renameSync(path.join(인사폴더(공용), 'US.jpg'), path.join(방, 'US.jpg'));
+    fs.renameSync(path.join(인사폴더(공용), 'US.wav'), path.join(방, 'US.wav'));
+    assert.match(잇기.렌더문제(편(사본), 'US'), /인사가 켜진 판본인데 인사 그림 · 목소리\(remotion\/public\/greet\/US\.\*\)가 없다/);
+    fs.renameSync(path.join(방, 'US.jpg'), path.join(인사폴더(공용), 'US.jpg'));
+    fs.renameSync(path.join(방, 'US.wav'), path.join(인사폴더(공용), 'US.wav'));
+    // ⓓ 공용 작업본의 공통 소리(pop.wav)가 렌더 뒤 바뀌면 모든 판본이 낡는다
+    fs.writeFileSync(path.join(인사폴더(공용), 'pop.wav'), Buffer.from([0x52, 0x49, 0x00, 0x08, 0x08]));
+    assert.match(잇기.렌더문제(편(사본), 'EN'), /렌더 뒤 원본 그림 · 소리 · 틀/);
+    fs.writeFileSync(path.join(인사폴더(공용), 'pop.wav'), Buffer.from([0x52, 0x49, 0x00, 0x09]));
+    assert.equal(잇기.렌더문제(편(사본), 'EN'), null);
+    // ⓔ 미디어를 들이지 않은 사본에서 구운 판(pop.wav · move.mp4 없이 번들) — 렌더 기록의 자산 지문에 그 파일이 없어 관문을 지나지 못한다
+    가짜렌더(편(사본), 판본폴더(사본), 'EN');
+    assert.match(잇기.렌더문제(편(사본), 'EN'), /렌더 뒤 원본 그림 · 소리 · 틀/);
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+});
+
 test('나라 인사 — 판본렌더.mjs 다섯 벌이 인사 지문을 같은 꼴로 적는다', () => {
   const 마케팅 = path.join(REPO, 'docs', '마케팅');
   const 벌 = fs.readdirSync(마케팅).map((d) => path.join(마케팅, d, '판본렌더.mjs')).filter((f) => fs.existsSync(f));

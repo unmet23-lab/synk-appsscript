@@ -33,6 +33,7 @@ const path = require('node:path');
 const { spawnSync } = require('node:child_process');
 const 판본글 = require('./lib/판본글.js');
 const T = require('./lib/계정시간.js');
+const { 미디어경로 } = require('./lib/공용작업본.js');
 
 const REPO = path.resolve(__dirname, '..');
 const 마케팅 = path.join(REPO, 'docs', '마케팅');
@@ -169,11 +170,13 @@ function 빠진칸(j, 대신원문 = null) {
  * artReady = public/greet/<KEY>.jpg · .wav가 있다(다시 굽지 않아도 된다) · runtimeReady = artReady에 pop.wav까지 있다(렌더에 드는 파일 셋 —
  * 판본할일.js가 쓰는 기준, pop.wav만 빠져도 거짓이다 — 12-03 교차 검수 GB9) · ready = runtimeReady · 판본 글 인사 칸이 다 찼다.
  * opts.greetRoot = 인사카드 자산 뿌리(보관 편별/ 자리 — 기본 인사카드 폴더) · opts.publicGreet = 편의 greet 폴더(기본 <편>/remotion/public/greet)
+ * 그림 · 목소리 · pop.wav와 편별 보관은 이 사본에 없으면 공용 작업본의 같은 자리에서 찾는다(12-05 — 12-03부터 LAB 편 폴더의 새 jpg · wav는 git 밖이라
+ * 회차 사본에 없다. 그 사본에서 돈 판본할일 · --점검이 공용 작업본에 이미 구운 카드를 「없음」으로 보고 다시 구우라고 했다).
  */
 function inspectGreeting(dir, key, { greetRoot = 인사뿌리, publicGreet = null } = {}) {
   const k = String(key || '').toUpperCase();
   const greet = publicGreet || path.join(dir, 'remotion', 'public', 'greet');
-  const 있나 = (f) => isFile(path.join(greet, f));
+  const 있나 = (f) => isFile(미디어경로(path.join(greet, f)));
   const missingFiles = [`${k}.jpg`, `${k}.wav`, 'pop.wav'].filter((f) => !있나(f));
   const artReady = 있나(`${k}.jpg`) && 있나(`${k}.wav`);
   const runtimeReady = artReady && 있나('pop.wav');
@@ -192,7 +195,7 @@ function inspectGreeting(dir, key, { greetRoot = 인사뿌리, publicGreet = nul
     missingFiles,
     missingJsonFields,
     jsonPath,
-    archiveReady: isFile(path.join(보관, `${k}.jpg`)) && isFile(path.join(보관, `${k}.wav`)),
+    archiveReady: isFile(미디어경로(path.join(보관, `${k}.jpg`))) && isFile(미디어경로(path.join(보관, `${k}.wav`))),
   };
 }
 

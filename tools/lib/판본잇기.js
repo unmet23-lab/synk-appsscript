@@ -89,20 +89,83 @@ function 자산자리(지도) {
   return [뿌리 ? `${뿌리}/public` : 'public', 뿌리 ? `${뿌리}/src` : 'src'];
 }
 
+// ── git 밖 원본 미디어(12-05) ──────────────────────────────────────────────────────────────────────
+// 12-03부터 LAB 편 폴더의 새 그림 · 소리(.png · .jpg · .wav …)는 .gitignore가 가려 공용 작업본에만 있다(커밋 6c80384135). 판본 영상 · 원본 샷 영상
+// (*.mp4)은 그 전부터 git 밖이다. 그래서 회차 사본 · 세션 워크트리에는 새로 구운 인사 그림(remotion/public/greet/<KEY>.jpg · .wav), 새 pop.wav,
+// 노래 편의 move.mp4가 없다. 렌더 관문(렌더문제)은 그 파일들을 공용 작업본의 같은 자리에서도 센다(공용까지) — 그러지 않으면 사본에서 돈 14시 게시
+// 회차의 돌림표가 공용 작업본에서 멀쩡히 구운 판본을 「인사 그림이 없다」 · 「원본이 바뀌었다」로 뺐다(12-04 밤 판본 회차가 VN · NP · UZ · BR을 인사
+// 없이 만든 까닭). 렌더할 때(판본렌더.mjs)는 공용까지 세지 않는다 — 렌더는 사본에 있는 파일로만 굽기 때문에, 사본에 없던 파일을 지문에 넣으면 그
+// 파일 없이 구운 영상이 관문을 지난다. 렌더 전에 tools/판본영상들이기.js가 같은 목록(빠진미디어)을 사본에 들인다.
+const 미디어식 = /\.(?:png|jpe?g|webp|avif|wav|mp3|m4a|flac|mp4|webm|mov)$/i;
+const { 공용작업본 } = require('./공용작업본.js');
+
+/**
+ * 공용같은자리(p) — p가 워크트리(운영 사본 · 회차 사본 · 세션 워크트리) 안이면 공용 작업본의 같은 경로를 준다. p가 공용 작업본 안이거나
+ * git 작업본 밖이면 null. 있는지는 보지 않는다(tools/lib/공용작업본.js 미디어경로와 같은 짝 찾기).
+ */
+function 공용같은자리(p) {
+  const abs = path.resolve(p);
+  for (let d = abs; ; d = path.dirname(d)) {
+    if (fs.existsSync(path.join(d, '.git'))) {
+      const main = 공용작업본(d);
+      return path.resolve(main) !== path.resolve(d) ? path.join(main, path.relative(d, abs)) : null;
+    }
+    if (path.dirname(d) === d) return null;
+  }
+}
+
+/** 편 폴더 기준 자리들 아래 미디어 파일 이름(편 폴더 기준 · 빗금) — 숨김 파일 · node_modules · out은 뺀다 */
+function 미디어이름들(뿌리, 자리들) {
+  const out = [];
+  const 걷기 = (abs) => {
+    let st;
+    try { st = fs.statSync(abs); } catch { return; }
+    if (st.isDirectory()) {
+      for (const f of fs.readdirSync(abs).sort()) if (!f.startsWith('.') && !자산건너뜀.has(f)) 걷기(path.join(abs, f));
+    } else if (미디어식.test(abs)) out.push(path.relative(뿌리, abs).split(path.sep).join('/'));
+  };
+  for (const 자리 of 자리들) 걷기(path.join(뿌리, 자리));
+  return out.sort();
+}
+
+/**
+ * 공용 편 폴더에는 있고 이 편 폴더에는 없는 미디어 → [{ 이름(편 폴더 기준 · 빗금), 파일(공용 쪽 절대 경로) }] 이름 순.
+ * 자리는 지도의 자산 자리(지도가 없으면 remotion/public)이고, 판본별 인사 그림 · 목소리(<KEY>.jpg · .wav)까지 든다.
+ * 공용편을 주지 않으면 공용 작업본의 같은 자리(이 편이 공용 작업본 안이면 빈 목록).
+ */
+const 미디어자리 = (지도) => (지도 && 지도.판본폴더 ? 자산자리(지도) : ['remotion/public']);
+function 빠진미디어(편, 지도 = null, 공용편 = 공용같은자리(편)) {
+  if (!공용편 || path.resolve(공용편).toLowerCase() === path.resolve(편).toLowerCase() || !fs.existsSync(공용편)) return [];
+  const 뿌리 = path.resolve(편);
+  return 미디어이름들(path.resolve(공용편), 미디어자리(지도))
+    .filter((이름) => !fs.existsSync(path.join(뿌리, 이름)))
+    .map((이름) => ({ 이름, 파일: path.join(path.resolve(공용편), 이름) }));
+}
+
 // ── 나라 인사(11-12) — 판본마다 다른 인사 그림 · 목소리는 지도 「인사」.자산 폴더 바로 아래 <KEY>.<확장자>다 ──
 const 인사파일식 = /^[A-Z]{2}\.[A-Za-z0-9]+$/;
 const 인사폴더 = (지도) => (지도 && 지도.인사 && typeof 지도.인사.자산 === 'string' ? 지도.인사.자산.split('\\').join('/').replace(/\/+$/, '') : '');
 
-/** 이 판본의 인사 자산 지문 → { 지문, 수, 파일: [이름…] }. 지도에 「인사」가 없거나 그 키의 파일이 없으면 null. */
-function 인사지문(편, 지도, 키) {
+/**
+ * 이 판본의 인사 자산 지문 → { 지문, 수, 파일: [이름…] }. 지도에 「인사」가 없거나 그 키의 파일이 없으면 null.
+ * 공용까지 = true(렌더 관문)면 이 편에 없는 그 키의 파일을 공용 작업본 같은 폴더에서 더한다(같은 이름은 이 편 것). 렌더(판본렌더.mjs)는 기본 false.
+ */
+function 인사지문(편, 지도, 키, { 공용까지 = false } = {}) {
   const 자리 = 인사폴더(지도);
   if (!자리) return null;
-  const 폴더 = path.join(path.resolve(편), 자리);
-  if (!fs.existsSync(폴더)) return null;
-  const 파일 = fs.readdirSync(폴더).filter((f) => 인사파일식.test(f) && f.startsWith(`${키}.`)).sort();
+  const 폴더들 = [path.join(path.resolve(편), 자리)];
+  const 공용 = 공용까지 ? 공용같은자리(폴더들[0]) : null;
+  if (공용) 폴더들.push(공용);
+  const 찾음 = new Map(); // 파일 이름 → 절대 경로(앞 폴더가 이긴다)
+  for (const 폴더 of 폴더들) {
+    let 안 = [];
+    try { 안 = fs.readdirSync(폴더); } catch { continue; }
+    for (const f of 안) if (인사파일식.test(f) && f.startsWith(`${키}.`) && !찾음.has(f)) 찾음.set(f, path.join(폴더, f));
+  }
+  const 파일 = [...찾음.keys()].sort();
   if (!파일.length) return null;
   const h = crypto.createHash('sha256');
-  for (const f of 파일) h.update(`${f}\0${자산파일지문(fs.readFileSync(path.join(폴더, f)))}\n`);
+  for (const f of 파일) h.update(`${f}\0${자산파일지문(fs.readFileSync(찾음.get(f)))}\n`);
   return { 지문: h.digest('hex'), 수: 파일.length, 파일 };
 }
 
@@ -117,12 +180,17 @@ function 인사초(지도, 팩, 키 = '') {
   return 초;
 }
 
-/** 자산 파일 목록 — [{ 이름(편 폴더 기준 · 빗금), 파일 }] 이름 순. 판본 글 · 판본별 인사 자산 · 숨김 파일 · node_modules · out은 뺀다. */
-function 자산파일들(편, 지도) {
+/**
+ * 자산 파일 목록 — [{ 이름(편 폴더 기준 · 빗금), 파일 }] 이름 순. 판본 글 · 판본별 인사 자산 · 숨김 파일 · node_modules · out은 뺀다.
+ * 공용까지 = true(렌더 관문)면 이 편에 없는 git 밖 미디어를 공용 작업본 같은 자리에서 더한다(빠진미디어). 렌더(판본렌더.mjs)는 기본 false.
+ */
+function 자산파일들(편, 지도, { 공용까지 = false } = {}) {
   const 뿌리 = path.resolve(편);
   const 판본자리 = String(지도.판본폴더 || '').split('\\').join('/').replace(/\/+$/, '');
   const 인사자리 = 인사폴더(지도);
   const out = [];
+  const 뺄것 = (이름) => (판본자리 && 이름.startsWith(`${판본자리}/`) && /^[A-Z]{2}\.json$/.test(path.posix.basename(이름))) // 판본 글 — 글sha256이 지킨다
+    || (인사자리 && 이름.startsWith(`${인사자리}/`) && 인사파일식.test(이름.slice(인사자리.length + 1))); // 판본별 인사 그림 · 목소리 — 인사sha256이 지킨다
   const 걷기 = (abs) => {
     let st;
     try { st = fs.statSync(abs); } catch { return; }
@@ -134,21 +202,27 @@ function 자산파일들(편, 지도) {
       }
       return;
     }
-    if (판본자리 && 이름.startsWith(`${판본자리}/`) && /^[A-Z]{2}\.json$/.test(path.basename(abs))) return; // 판본 글 — 글sha256이 지킨다
-    if (인사자리 && 이름.startsWith(`${인사자리}/`) && 인사파일식.test(이름.slice(인사자리.length + 1))) return; // 판본별 인사 그림 · 목소리 — 인사sha256이 지킨다
+    if (뺄것(이름)) return;
     out.push({ 이름, 파일: abs, 크기: st.size, 때: st.mtimeMs });
   };
   for (const 자리 of 자산자리(지도)) 걷기(path.join(뿌리, 자리));
+  if (공용까지) {
+    for (const { 이름, 파일 } of 빠진미디어(편, 지도)) {
+      if (뺄것(이름)) continue;
+      const st = fs.statSync(파일);
+      out.push({ 이름, 파일, 크기: st.size, 때: st.mtimeMs, 공용: true });
+    }
+  }
   return out.sort((a, b) => (a.이름 < b.이름 ? -1 : a.이름 > b.이름 ? 1 : 0));
 }
 
 const 자산기억 = new Map(); // 편 폴더 → { 서명(이름 · 크기 · 수정 시각), 결과 } — 돌림표가 판본마다 불러도 파일은 한 번만 읽는다
-/** 지금 자산의 지문 → { 지문, 수 }. 지도는 판본 지도(없으면 { 판본폴더 }만 줘도 된다 — 판본렌더.mjs). */
-function 자산지문(편, 지도 = null) {
+/** 지금 자산의 지문 → { 지문, 수 }. 지도는 판본 지도(없으면 { 판본폴더 }만 줘도 된다 — 판본렌더.mjs). 공용까지는 자산파일들과 같다. */
+function 자산지문(편, 지도 = null, { 공용까지 = false } = {}) {
   const 쓸지도 = 지도 || 지도읽기(편).지도;
-  const 목록 = 자산파일들(편, 쓸지도);
-  const 서명 = 목록.map((f) => `${f.이름}|${f.크기}|${f.때}`).join('\n');
-  const 열쇠 = `${path.resolve(편)}|${자산자리(쓸지도).join(',')}`;
+  const 목록 = 자산파일들(편, 쓸지도, { 공용까지 });
+  const 서명 = 목록.map((f) => `${f.이름}|${f.크기}|${f.때}|${f.공용 ? '공용' : ''}`).join('\n');
+  const 열쇠 = `${path.resolve(편)}|${자산자리(쓸지도).join(',')}|${공용까지 ? '공용까지' : ''}`;
   const 있던 = 자산기억.get(열쇠);
   if (있던 && 있던.서명 === 서명) return 있던.결과;
   const h = crypto.createHash('sha256');
@@ -176,10 +250,11 @@ function 렌더문제(편, 키, { 지도: 준지도 = null, 영상지문 = null 
   if (!fs.existsSync(팩) || !같은글(j.글sha256, 팩)) return `영상이 지금 판본 글로 구운 것이 아니다(렌더 뒤 글이 바뀜) — ${다시}`;
   if (영상지문 && j.영상sha256 !== 영상지문) return `영상이 렌더 기록(렌더.json)과 다르다 — ${다시}`;
   if (!j.자산sha256) return `렌더 기록에 자산 지문이 없다 — 원본 그림 · 소리 · 틀이 렌더 뒤 바뀌었는지 알 수 없다(${다시})`;
-  if (j.자산sha256 !== 자산지문(편, 지도).지문) return `렌더 뒤 원본 그림 · 소리 · 틀(${자산자리(지도).join(' · ')})이 바뀌었다 — ${다시}`;
-  // 나라 인사 — 그 판본의 인사 그림 · 목소리는 공통 자산 지문 밖이라 따로 견준다. 인사가 켜진 판본인데 파일이 없으면 구울 수 없는 판본이다.
+  // 사본(워크트리)에서 볼 때는 git 밖 미디어를 공용 작업본 같은 자리에서도 센다(12-05 — 위 「git 밖 원본 미디어」)
+  if (j.자산sha256 !== 자산지문(편, 지도, { 공용까지: true }).지문) return `렌더 뒤 원본 그림 · 소리 · 틀(${자산자리(지도).join(' · ')})이 바뀌었다 — ${다시}`;
+  // 나라 인사 — 그 판본의 인사 그림 · 목소리는 공통 자산 지문 밖이라 따로 견준다. 인사가 켜진 판본인데 파일이 없으면(공용 작업본에도) 구울 수 없는 판본이다.
   if (지도.인사) {
-    const 지금 = 인사지문(편, 지도, 키);
+    const 지금 = 인사지문(편, 지도, 키, { 공용까지: true });
     let 켜짐 = 0;
     try { 켜짐 = 인사초(지도, 판본글.readJson(팩), 키); } catch (e) { return `${e.message} — ${다시}`; }
     if (켜짐 && !지금) return `인사가 켜진 판본인데 인사 그림 · 목소리(${인사폴더(지도)}/${키}.*)가 없다 — ${다시}`;
@@ -682,4 +757,4 @@ function 채우기(편, 입력) {
   return out;
 }
 
-module.exports = { 인사지문, 인사초, 인사폴더, 지도이름, 플랫폼들, 있나, 지도읽기, 지도검증, 키들, 값꺼내기, 계정들, 원고들, 뽑기, 낡았나, 글낡음, 이음문제, 같은글자리, 자산자리, 자산파일들, 자산지문, 렌더문제, 렌더낡음, 원고고칠것, 맞추기, 검사전, 돌림판본, 준비에넣기, 확인, 채우기, 글상대, 글경로, 팩경로, 같은글 };
+module.exports = { 인사지문, 인사초, 인사폴더, 빠진미디어, 미디어이름들, 미디어자리, 미디어식, 지도이름, 플랫폼들, 있나, 지도읽기, 지도검증, 키들, 값꺼내기, 계정들, 원고들, 뽑기, 낡았나, 글낡음, 이음문제, 같은글자리, 자산자리, 자산파일들, 자산지문, 렌더문제, 렌더낡음, 원고고칠것, 맞추기, 검사전, 돌림판본, 준비에넣기, 확인, 채우기, 글상대, 글경로, 팩경로, 같은글 };

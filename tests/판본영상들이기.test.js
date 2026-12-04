@@ -98,6 +98,48 @@ test('명령줄 — 편 여럿 · --json · 인자 없으면 종료 2', () => {
   } finally { fs.rmSync(base, { recursive: true, force: true }); }
 });
 
+// 12-05 — 12-03부터 LAB 편 폴더의 새 jpg · wav(인사 그림 · 목소리 · pop.wav)도 git 밖이다. 사본에 없으면 판본 회차가 인사를 켠 판본을 구울 수 없다
+test('git 밖 원본 미디어(12-05) — 인사 그림 · 목소리 · pop.wav · public 바로 아래 영상까지 들이고, 코드 · 글 · 사본에 있는 파일은 건드리지 않는다', () => {
+  const { base, 공용, 사본 } = 자리();
+  try {
+    const when = new Date('2026-12-04T13:00:00Z');
+    const 쓰기 = (root, rel, text) => {
+      const f = path.join(root, PIECE, ...rel.split('/'));
+      fs.mkdirSync(path.dirname(f), { recursive: true });
+      fs.writeFileSync(f, text);
+      fs.utimesSync(f, when, when);
+      return f;
+    };
+    for (const root of [공용, 사본]) {
+      쓰기(root, '판본지도.json', JSON.stringify({ 꼴: '판본지도/1', 틀: '이야기', 판본폴더: 'remotion/src/film/판본', 줄: [{ id: 'hook', 칸: '머리', 값: 'hook' }] }));
+      쓰기(root, 'remotion/src/film/판본/VN.json', '{"hello":"Xin chào,"}');
+    }
+    쓰기(공용, 'remotion/public/greet/VN.jpg', '베트남 인사 그림');
+    쓰기(공용, 'remotion/public/greet/VN.wav', '베트남 인사 목소리');
+    쓰기(공용, 'remotion/public/greet/pop.wav', '공용 pop');
+    쓰기(공용, 'remotion/public/move.mp4', '노래 편 움직임');
+    쓰기(공용, 'remotion/src/film/배경.png', 'src 안의 그림');
+    쓰기(공용, 'remotion/public/greet/메모.txt', '미디어가 아니다');
+    쓰기(공용, 'remotion/src/film/새틀.tsx', '// 공용에만 있는 코드');
+    쓰기(공용, 'remotion/public/node_modules/x.png', '건너뛰는 폴더');
+    쓰기(사본, 'remotion/public/greet/pop.wav', '사본 pop');
+    const r = 들이기(사본, 공용, PIECE);
+    assert.deepEqual(r.들임, ['greet/VN.jpg', 'greet/VN.wav', 'move.mp4', 'remotion/src/film/배경.png']);
+    assert.equal(r.있음, 1, '사본에 있던 pop.wav');
+    assert.equal(r.까닭, undefined);
+    const got = (rel) => path.join(사본, PIECE, ...rel.split('/'));
+    assert.equal(fs.readFileSync(got('remotion/public/greet/VN.jpg'), 'utf8'), '베트남 인사 그림');
+    assert.equal(fs.statSync(got('remotion/public/greet/VN.wav')).mtime.toISOString(), when.toISOString());
+    assert.equal(fs.readFileSync(got('remotion/public/greet/pop.wav'), 'utf8'), '사본 pop', '사본에 있는 파일은 덮지 않는다');
+    for (const rel of ['remotion/public/greet/메모.txt', 'remotion/src/film/새틀.tsx', 'remotion/public/node_modules/x.png']) assert.ok(!fs.existsSync(got(rel)), rel);
+    assert.equal(fs.readFileSync(path.join(공용, PIECE, 'remotion', 'public', 'greet', 'pop.wav'), 'utf8'), '공용 pop', '공용 작업본에는 쓰지 않는다');
+    // 들인 뒤 렌더 관문의 빠진미디어는 비고, 다시 돌려도 들일 것이 없다
+    const 잇기 = require('../tools/lib/판본잇기.js');
+    assert.deepEqual(잇기.빠진미디어(path.join(사본, PIECE), 잇기.지도읽기(path.join(사본, PIECE)).지도, path.join(공용, PIECE)), []);
+    assert.deepEqual(들이기(사본, 공용, PIECE).들임, []);
+  } finally { fs.rmSync(base, { recursive: true, force: true }); }
+});
+
 test('편 전체를 영상으로 만든 LAB 편 — remotion/public/vid의 영상 칸 원천도 들인다(판본 폴더가 아직 없어도)', () => {
   const { base, 공용, 사본 } = 자리();
   try {
