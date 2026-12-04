@@ -2,7 +2,7 @@
 // 목록.json에서 예비 노드 systemd 단위(synk-ops-*.service · .timer)를 만든다(PC 전용, 서버에 올리지 않는다).
 //   node tools/서버자동화/단위만들기.mjs [--쓰기]  systemd/를 다시 쓴다(LF). 목록.json에 없는 synk-ops-* 파일은 지운다
 //   node tools/서버자동화/단위만들기.mjs --검사    쓰지 않고 지금 파일과 다르거나 목록에 없는 synk-ops-* 파일이 남아 있으면 끝 코드 1
-// 시각은 UTC로 적는다(예비 노드는 UTC). 사람이 읽는 KST는 주석에 둔다. 단위를 손으로 고치지 말고 목록.json을 고친다.
+// 시각은 UTC로 적는다(자동화 노드 synk-auto-1은 UTC). 사람이 읽는 KST는 주석에 둔다. 단위를 손으로 고치지 말고 목록.json을 고친다.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -20,6 +20,7 @@ export const 쓰기자리 = {
   'account-metrics': ['repo', 'home-metrics'],
   analytics: ['repo', 'data/reaction-report', 'data/site-visits', 'exports/reaction-report', 'exports/site-visits', 'exports/site-visits-ai'],
   'post-perf': ['repo', 'data/post-perf', 'exports/post-perf', 'exports/sns-health'],
+  'channel-followers': ['repo', 'data/channel-followers', 'exports/channel-followers', 'exports/sns-health'],
   'media-gc': ['repo', 'data/media-gc', 'exports/media-gc'],
   'path-diff': ['repo', 'exports/path'],
   'path-expiry': ['repo'],

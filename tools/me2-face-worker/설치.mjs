@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// 「제2의 나」 얼굴 점수 일꾼을 회사 서버 B(synk-company-2)에 깐다 — 2026-11-04. 절차 · 숫자의 뜻은 docs/제2의나_사진아바타_일괄처리_설계_20261103.md 8절.
+// 「제2의 나」 얼굴 점수 일꾼을 회사 서버 B(2026-12-04부터 자동화 노드 synk-auto-1, 옛 synk-company-2)에 깐다 — 2026-11-04. 절차 · 숫자의 뜻은 docs/제2의나_사진아바타_일괄처리_설계_20261103.md 8절.
 //   node tools/me2-face-worker/설치.mjs                                  미리 보기(서버 상태만 읽는다)
 //   node tools/me2-face-worker/설치.mjs --실행                           venv · 모델 · 일꾼 · 단위 파일을 깐다(타이머는 켜지 않는다)
 //   node tools/me2-face-worker/설치.mjs --실행 --황금 <황금.json>        까는 데 더해 황금 세트(지어낸 대역, git 밖)로 같은 숫자가 나는지 본다
@@ -35,9 +35,19 @@ const node = NODES.find((n) => n.role === 'research');
 if (!node) die('회사 서버 B 정보 없음');
 const 키파일 = path.join(os.homedir(), '.ssh', node.key || 'synk_company_20261008');
 
+// 회사 서버 B 자리는 2026-12-04부터 자동화 노드 synk-auto-1(yuhobuilds 프로젝트, auth: 'clasp')이다. 그 프로젝트는 Vertex(bake) 자격으로 읽히지 않아(403)
+// tools/자동화서버/노드.mjs의 토큰()(unmet23 clasp OAuth)과 node.project(x-goog-user-project)로 읽는다. 옛 노드(auth 없음)는 Vertex 토큰 그대로다.
 async function 주소() {
-  const token = await policy.벌텍스토큰();
-  const r = await fetch(`https://compute.googleapis.com/compute/v1/projects/synk-bake-unmet27/zones/${node.zone}/instances/${node.name}`, { headers: { Authorization: `Bearer ${token}` }, redirect: 'error', signal: AbortSignal.timeout(20000) });
+  const project = node.project || 'synk-bake-unmet27';
+  let token;
+  try {
+    token = node.auth === 'clasp' ? await (await import('../자동화서버/노드.mjs')).토큰() : await policy.벌텍스토큰();
+  } catch (e) {
+    // 자격 파일 내용이 오류 문구로 새지 않게 고정 코드만 보인다(GA1).
+    const 코드 = /^(DEPLOY_AUTH_MISSING|DEPLOY_AUTH_INVALID)$/.test(String(e?.message)) ? e.message : 'DEPLOY_AUTH_FAILED';
+    die(`자격 읽기 실패 ${코드}`);
+  }
+  const r = await fetch(`https://compute.googleapis.com/compute/v1/projects/${project}/zones/${node.zone}/instances/${node.name}`, { headers: { Authorization: `Bearer ${token}`, 'x-goog-user-project': project }, redirect: 'error', signal: AbortSignal.timeout(20000) });
   if (!r.ok) die(`GCE ${r.status}`);
   const j = await r.json();
   if (String(j.id) !== String(node.id)) die('인스턴스 id가 다르다');

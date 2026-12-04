@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 // 서버 운영 자동화 작업 하나를 돌린다(systemd synk-ops-*.service의 ExecStart).
 //   node tools/서버자동화/bin/실행.mjs <작업id> [--모드 <이름>] [--강제]
-// 작업id: account-metrics | analytics | post-perf | media-gc | path-watch(--모드 원문대조|만료확인) | contest-alert | contest-elig
+// 작업id: account-metrics | analytics | post-perf | channel-followers | media-gc | path-watch(--모드 원문대조|만료확인) | contest-alert | contest-elig
 //         | contest-map | opensource(--모드 수집|올리기) | health. 유닛 id(path-diff · opensource-collect …)를 바로 줘도 된다.
 // /etc/synk-ops/off · off.install이 있으면 돌지 않는다. 결과는 /srv/synk-ops/state/runs/<id>.json과 history.jsonl에 남는다.
 // 끝 코드: 0 성공 · 건너뜀 · 꺼짐 · 겹침, 1 실패, 2 쓰는 법.

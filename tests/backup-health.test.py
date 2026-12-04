@@ -1110,5 +1110,36 @@ class FrozenArchiveTests(unittest.TestCase):
         summary = health.gather(self.root, lib, {'components': []}, {'space': {'exists': False}}, self.now)
         self.assertEqual((summary['status'], summary['issues']), ('attention', [{'component': 'frozen', 'code': 'FROZEN_ARCHIVE_MISSING'}]))
 
+class ServerStatusTests(unittest.TestCase):
+    """read-status.cjs healthOf: research receipts that checked collect and found it absent are failed (GB1)."""
+
+    def judge(self, source_checks):
+        now = '2026-12-05T03:00:00Z'
+        script = r"""
+const { healthOf } = require(process.argv[1]);
+const now = Date.parse(process.argv[2]);
+const checks = JSON.parse(process.argv[3]);
+const iso = (ms) => new Date(ms).toISOString();
+const unit = { ActiveState: 'active', UnitFileState: 'enabled' };
+const last = { status: 'success', completedAt: iso(now - 3600e3), receipt: { remoteVerifiedAt: iso(now - 3600e3) }, ...(checks === null ? {} : { sourceChecks: checks }) };
+const value = { current: { status: 'success', role: 'research' }, lastSuccess: last, timer: unit, watchTimer: unit,
+  heartbeat: { event: 'SYNK_SERVER_BACKUP_HEALTHY', role: 'research', checkedAt: iso(now - 600e3) } };
+process.stdout.write(healthOf({ role: 'research' }, value, now));
+"""
+        out = subprocess.run(['node', '-e', script, str(REPO / 'tools' / 'server-backup' / 'read-status.cjs'), now, json.dumps(source_checks)],
+                             capture_output=True, text=True, timeout=60)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        return out.stdout
+
+    def test_research_receipt_with_absent_collect_is_failed(self):
+        self.assertEqual(self.judge([{'kind': 'collect', 'present': False}]), 'failed')
+
+    def test_research_receipt_with_present_collect_is_healthy(self):
+        self.assertEqual(self.judge([{'kind': 'collect', 'present': True}, {'kind': 'argon'}]), 'healthy')
+
+    def test_old_research_receipt_without_collect_check_stays_healthy(self):
+        self.assertEqual(self.judge([{'kind': 'argon'}]), 'healthy')
+        self.assertEqual(self.judge(None), 'healthy')
+
 
 if __name__ == '__main__': unittest.main()

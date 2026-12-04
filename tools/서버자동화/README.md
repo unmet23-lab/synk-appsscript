@@ -1,6 +1,9 @@
-# 서버 운영 자동화(예비 노드 24시간)
+# 서버 운영 자동화(자동화 노드 24시간)
 
-PC가 켜져 있어야만 돌던 운영 자동화를 회사 예비 노드(`synk-company-2`, `asia-northeast3-b`, e2-standard-2, Debian 12, **UTC**)로 옮긴다.
+PC가 켜져 있어야만 돌던 운영 자동화를 자동화 노드 `synk-auto-1`(`yuhobuilds` 프로젝트 `project-8e081299-8708-4cc1-9aa`, `asia-northeast3-a`,
+인스턴스 id `2686786313402650558`, 고정 공인 주소 `34.47.95.47`, Debian 12, **UTC**, VM 서비스 계정 없음)에서 돌린다. 2026-12-04까지는 예비 노드 `synk-company-2`였다.
+설치 · 받기는 `tools/자동화서버/노드.mjs`의 `토큰()`(unmet23 clasp OAuth + `x-goog-user-project`) · `currentAddress()`(고정 id `~/.ssh/known_hosts_synk_auto.id` 대조)로 주소를 읽고,
+설치는 관리 열쇠 `~/.ssh/synk_auto`, PC 받기는 받기 전용 열쇠 `~/.ssh/synk_ops_pull`(사용자 `synk-ops-pull`)로, 둘 다 `~/.ssh/known_hosts_synk_auto`(별칭 `synk-auto`)로만 붙는다. 주 노드(`synk-company-1`)는 Vertex 토큰 · `~/.ssh/synk_company_20261008` 그대로다.
 수집 서버(`tools/수집서버`, `synk-collect-*`)와 경로 · 단위 · 사용자가 완전히 따로다. 여기는 `synk-ops`만 만진다.
 
 ## 구조
@@ -10,28 +13,31 @@ PC가 켜져 있어야만 돌던 운영 자동화를 회사 예비 노드(`synk-
 | `/opt/synk-ops/app` | 이 폴더(`tools/서버자동화`)의 서버 몫. 판 폴더 `/opt/synk-ops/releases/<sha256 앞 16자>`를 가리키는 고리 |
 | `/opt/synk-ops/bin/node` | `/opt/synk-argon-77yuhbs/bin/node` 사본(Node 24) |
 | `/etc/synk-ops/` | root:synk-ops-shared 0750. `off` · `off.install`(끔 · 설치 중 표시, root 0644)만 둔다. 서비스 사용자가 이 둘을 읽고, 읽다가 권한 오류가 나면 돌지 않는다(fail-closed) |
-| `/etc/synk-ops/secrets/` | root 0700. 자격 `workspace.json` · `telegram.env`(텔레그램 두 키만) · `clarity_z67ez8kfp3.txt` · `google-site-visits.json`(각 root 0600). systemd `LoadCredential=<이름>:/etc/synk-ops/secrets/<이름>`로만 그 단위에 넘긴다. `synk-argon-ultra` 단위에서는 이 칸이 보이지 않는다 |
+| `/etc/synk-ops/secrets/` | root 0700. 자격 `workspace.json` · `telegram.env`(텔레그램 두 키만) · `clarity_z67ez8kfp3.txt` · `google-site-visits.json` · `lab-youtube.json` · `claude-keys.json` · `gcs-media-gc.json`(media-gc 최소권한 서비스 계정, 각 root 0600). systemd `LoadCredential=<이름>:/etc/synk-ops/secrets/<이름>`로만 그 단위에 넘긴다. `synk-argon-ultra` 단위에서는 이 칸이 보이지 않는다 |
 | `/srv/synk-ops/repo` | 공개 저장소 얇은 사본(depth 1, sparse: `tools/` · `experiences/path-app/` · `desktop/src/` · `docs/_ops/` · 게시 관련 텍스트만, 미디어 제외). 무늬는 `lib/공통.mjs`의 `SPARSE` 한 곳. synk-ops:synk-ops-shared 2750 — 쓰기와 `git fetch` · `reset`은 `synk-ops` 작업만, `synk-argon-ultra`는 읽기만 한다 |
 | `/srv/synk-ops/node_modules` | 묶음에 실어 온 `parse5` · `entities`(계정 통계 · RUTUBE 공개 수집기가 `import('parse5')`). root 0755/0644. 서버에 npm이 없어도 리포의 `tools/*.cjs`가 위로 올라가며 찾는다 |
 | `/srv/synk-ops/state` | `runs/<id>.json` · `history.jsonl` · `<id>.lock` · `repo.lock` · `path-expiry-notified.json` · `opensource-collected.json`(수집만 쓴다) · `opensource-uploaded.json`(올리기만 쓴다) · `health.json` |
 | `/srv/synk-ops/inbox` | 주 노드가 보낸 `post-perf-snapshot.json`(받기 전용 사용자 `synk-ops-ingest`가 쓴다) |
-| `/srv/synk-ops/data` | `reaction-report/` · `site-visits/` · `post-perf/`(서버만 가진 판정 줄 `extra.jsonl`) · `media-gc/` · `opensource/` · `demand-scan/`(14일) · `site-visits-ai/`(AI 재기 장부 · 질문 세트 · 답 원문. 공유 그룹 2770) |
+| `/srv/synk-ops/data` | `reaction-report/` · `site-visits/` · `post-perf/`(서버만 가진 판정 줄 `extra.jsonl`) · `channel-followers/`(서버만 가진 팔로워 줄 `extra.jsonl`) · `media-gc/` · `opensource/` · `demand-scan/`(14일) · `site-visits-ai/`(AI 재기 장부 · 질문 세트 · 답 원문. 공유 그룹 2770) |
 | `/srv/synk-ops/home-metrics` | 계정 통계 루틴의 HOME(`~/.synk/account-metrics/`) |
 | `/srv/synk-ops/contest` | 비공개 공모 보관함 미러(신청현황 · 통합목록 · 신청자조건 · 자격판정 · 공모지도 · 멈춤감시 · 그록공모전/) |
-| `/srv/synk-ops/exports` | synk-ops:synk-ops-export 2750(하위 폴더도 2750, 파일 0640). 읽기 그룹 `synk-ops-export`에는 PC `받기.cjs`가 붙는 `synk`만 든다 — 다른 로컬 사용자(`synk-collect-*` 등)는 읽지 못한다. 쓰는 것은 `synk-ops` 작업뿐이다(`contest/자격판정.json`은 contest-map · contest-alert가, `opensource/<날짜>/`는 opensource 올리기가 베낀다) |
+| `/srv/synk-ops/exports` | synk-ops:synk-ops-export 2750(하위 폴더도 2750, 파일 0640). 읽기 그룹 `synk-ops-export`에는 PC `받기.cjs`가 붙는 받기 전용 `synk-ops-pull`만 든다 — 관리 사용자 `synk`와 다른 로컬 사용자(`synk-collect-*` 등)는 읽지 못한다. 쓰는 것은 `synk-ops` 작업뿐이다(`contest/자격판정.json`은 contest-map · contest-alert가, `opensource/<날짜>/`는 opensource 올리기가 베낀다) |
 
 사용자: `synk-ops`(AI 없는 작업 · 워크스페이스 · 텔레그램 · 리포 맞추기 · 내보내기, UMask 0027), `synk-argon-ultra`(기존, agy 로그인. `contest-elig` · 오픈소스 **수집** · `site-visits-ai`만,
-리포는 읽기만 하고 `contest/` · `data/opensource/` · `data/site-visits-ai/`에만 쓴다. `/etc/synk-ops/secrets`는 보이지 않음, UMask 0007), `synk-ops-ingest`(주 노드 `10.77.0.2`에서 오는 스냅샷 받기만, forced-command).
-공유 그룹 `synk-ops-shared`는 단위의 `SupplementaryGroups`로만 준다. 내보내기 읽기 그룹 `synk-ops-export`에는 `synk`만 넣는다(`usermod -aG synk-ops-export synk`).
+리포는 읽기만 하고 `contest/` · `data/opensource/` · `data/site-visits-ai/`에만 쓴다. `/etc/synk-ops/secrets`는 보이지 않음, UMask 0007), `synk-ops-ingest`(주 노드 `10.77.0.2` · 공인 `34.64.75.9`에서 오는 스냅샷 받기만, forced-command `from="10.77.0.2,34.64.75.9"`).
+`synk-ops-pull`(PC 받기 전용. 그룹은 `synk-ops-export` 하나, 비밀번호 잠금, 홈 `/var/lib/synk-ops-pull`과 `.ssh`는 root 것이고 `authorized_keys`는
+`restrict,command="/usr/bin/python3 -I /opt/synk-ops/app/tools/서버자동화/bin/내보내기읽기.py" <공개키>` 한 줄, `/etc/ssh/sshd_config.d/61-synk-ops-pull.conf`가 포워딩 · 에이전트 · X11 · PTY를 막는다).
+공유 그룹 `synk-ops-shared`는 단위의 `SupplementaryGroups`로만 준다. 내보내기 읽기 그룹 `synk-ops-export`에는 `synk-ops-pull`만 넣고, 관리 사용자 `synk`는 설치 때 그룹에서 뺀다.
 
-## 타이머(예비 노드는 UTC)
+## 타이머(자동화 노드는 UTC)
 
 | 단위 | KST | UTC | 사용자 | 자격 | 대신하는 PC 예약 |
 | --- | --- | --- | --- | --- | --- |
 | synk-ops-account-metrics | 09:20 · 21:20 | 00:20 · 12:20 | synk-ops | workspace.json | SYNK 계정 통계 수집 |
 | synk-ops-analytics | 매 3시간 :15 | 00,03,…,21:15 | synk-ops | clarity · google-site-visits | SYNK 반응 리포트 랜딩 받기 |
-| synk-ops-post-perf | 매 3시간 :34 | 00,03,…,21:34 | synk-ops | — | SYNK 게시 성과 판정(서버는 올리지 않음 — 아래 「게시 성과 판정 전환」) |
-| synk-ops-media-gc | 11:20 | 02:20 | synk-ops | — (GCE 메타데이터 토큰) | SYNK 작업실 영상 정리(미리 보기만) |
+| synk-ops-post-perf | 매 3시간 :34 | 00,03,…,21:34 | synk-ops | — | SYNK 게시 성과 판정(서버는 올리지 않음 — 아래 「PC 예약 끄기 전 확인」) |
+| synk-ops-channel-followers | 10:34 | 01:34 | synk-ops | workspace.json · lab-youtube.json | SYNK 게시 성과 판정 `--팔로워`(서버는 올리지 않음 — 아래 「PC 예약 끄기 전 확인」) |
+| synk-ops-media-gc | 11:20 | 02:20 | synk-ops | gcs-media-gc.json(필수 · 없으면 단위가 시작하지 않는다) | SYNK 작업실 영상 정리(미리 보기만) |
 | synk-ops-path-diff | 03:20 · 15:20 | 18:20 · 06:20 | synk-ops | telegram.env | SYNK PATH 원문 대조 |
 | synk-ops-path-expiry | 10:40 | 01:40 | synk-ops | telegram.env | SYNK PATH 유학 자료 확인 |
 | synk-ops-contest-alert | 매시 :05 · :35 | 매시 :05 · :35 | synk-ops | telegram.env | SYNK 공모 알림 회차 |
@@ -57,8 +63,9 @@ health는 마지막 성공이 기한(매일 작업 36시간 · 3시간 작업 12
 ```
 node tools/서버자동화/설치.mjs --묶음목록            # 올릴 파일만 본다
 node tools/서버자동화/설치.mjs --실행                # 멈춤(도는 작업이 끝나기를 최대 600초 기다림) → 준비 → 코드 · parse5 → 단위 → 얇은 리포(PC 커밋 대조) → 다시 켬
-node tools/서버자동화/설치.mjs --자격올리기          # PC 자격 · 보관함을 SSH 표준 입력으로(디스크 임시 파일 없음)
-node tools/서버자동화/설치.mjs --주노드설치          # 주 노드 스냅샷 내보내기 + 두 노드 키 고정
+node tools/서버자동화/설치.mjs --자격올리기          # PC 자격 · 보관함을 SSH 표준 입력으로(디스크 임시 파일 없음, gcs-media-gc.json 필수 — 없으면 GCS_SA_MISSING으로 멈추고, 서버 --켜기도 그 파일 없이는 media-gc 타이머를 켜지 않는다. 일부만 올릴 때는 --부분허용)
+node tools/서버자동화/설치.mjs --받기열쇠            # PC 받기 전용 열쇠 ~/.ssh/synk_ops_pull(없으면 만듦)을 synk-ops-pull에 심는다(--실행도 함께 한다)
+node tools/서버자동화/설치.mjs --주노드설치          # 자동화 노드 check-ingest 통과 뒤에만 주 노드 스냅샷 내보내기 + 두 노드 키 고정(설치 전 전송 설정 · 타이머 상태를 스냅샷해 두고, 설치 · ingest 키 · 시험 전송 중 하나라도 실패하면 그대로 되살린다. 모두 성공해야 스냅샷을 치운다)
 node tools/서버자동화/설치.mjs --켜기                # 타이머 켜기(자격이 없으면 경고)
 node tools/서버자동화/설치.mjs --지금실행 health     # synk-ops-health.service를 지금 돌리고 기록 20줄(시한은 그 단위 timeoutMin + 3분)
 node tools/서버자동화/설치.mjs --확인                # 사용자 · 폴더 · 자격 있음/없음 · 타이머 · 최근 실행
@@ -71,15 +78,18 @@ node tools/서버자동화/설치.mjs --끄기                # /etc/synk-ops/of
 `node_modules/parse5` · `entities`의 `package.json` · `LICENSE` · `dist/**/*.js`가 sha256과 함께 실리고, 서버가 `/srv/synk-ops/node_modules`에 두고 같은 Node로 불러 본다.
 
 `--자격올리기`가 옮기는 것: 자격 보관소 `SYNK/SNS/workspace-automation` → `workspace.json`, `%LOCALAPPDATA%\synk\telegram.env`(없으면 `hermes\.env` — 어느 쪽이든 `TELEGRAM_BOT_TOKEN` · `TELEGRAM_ALLOWED_USERS` 두 키만 뽑아 보낸다),
-`~/SYNK_보안/clarity_z67ez8kfp3.txt`, `~/SYNK_보안/구글_사이트방문_읽기.json` → `google-site-visits.json`, `~/.synk/account-metrics/config.json`,
+`~/SYNK_보안/clarity_z67ez8kfp3.txt`, `~/SYNK_보안/구글_사이트방문_읽기.json` → `google-site-visits.json`,
+`~/SYNK_보안/gcs_media_gc_standby.json` → `gcs-media-gc.json`(**필수**. `type: service_account` · `client_email`과, RSA 키로 파싱해 실제 서명까지 되는 `private_key`를 PC와 서버가 둘 다 검사하고, 필요한 칸만 보낸다. media-gc 단위에만 보인다.
+자동화 노드에는 VM 서비스 계정이 없고 systemd `LoadCredential=gcs-media-gc.json:/etc/synk-ops/secrets/gcs-media-gc.json`은 파일이 없으면 단위를 `243/CREDENTIALS`로 멈추므로, 이 파일을 꼭 올린다), `~/.synk/account-metrics/config.json`,
 지원사업 폴더(`SYNK_GRANTS_DIR`이 있으면 그 폴더, 없으면 `~/Documents/SYNK-보관함/지원사업/` — `받기.cjs`와 같다)의 신청현황 · 신청자조건 · 자격판정 · 공모지도 · 멈춤감시 · **통합목록**(공모 지도 · 자격 확인이 읽는다)과 60일 안의 그록 보고서,
 `오픈소스조사/본것.json`, 자격 보관소 `SYNK/SNS/lab-youtube` → `lab-youtube.json`, `클로드_키목록.json`의 「키」 배열(결제 수단 없는 조직만, 한도키는 뺌) → `claude-keys.json` 한 파일(묶음 안 키 이름은 영문 · 숫자 · `._-`만, 점 시작과 `..`은 거절, 한글 이름은 `key-<해시>.txt`로 바꿔 담는다),
 AI 질문 세트 `질문세트_v1.json`, `.tmp/사이트방문/AI재기.jsonl`. 서버가 주인인 것(자격판정 · 멈춤감시 · 그록 보고서 · 본것 · AI재기 장부)은 서버에 없을 때만 넣는다.
 
 유튜브 · 틱톡이 바뀌어 demand-scan이 실패하면 `설치.mjs --ytdlp갱신`으로 yt-dlp를 올리고 `--지금실행 demand-scan`으로 확인한다(서버에서는 `SYNK_OPS_UPGRADE_YTDLP=1`. 새 판은 `venv-releases/`에 깔아 확인한 뒤 심볼릭 링크만 원자 교체하고, 실패하면 쓰던 판을 그대로 둔다).
 
-전제: 예비 노드에 `synk-argon-ultra`와 `/opt/synk-argon-77yuhbs/bin/{node,agy}`가 있고, `git`이 깔려 있으며, 예비 노드 서비스 계정에 작업실 영상 버킷 읽기 권한이 있다.
-주 노드 → 예비 노드 사설망 22번이 열려 있어야 한다. 작업실 영상 정리의 상태(처음 본 후보)는 리포 사본의 `.tmp/company-media-cloud-gc/`(git 밖)에 남는다.
+전제: 자동화 노드에 `synk-argon-ultra`와 `/opt/synk-argon-77yuhbs/bin/{node,agy}`가 있고, `git`이 깔려 있으며, `gcs-media-gc.json` 서비스 계정에 작업실 영상 버킷 읽기 권한이 있다
+(`bin/gcs토큰.mjs`가 Node 내장 `crypto.sign` RS256 JWT로 `devstorage.read_only` 토큰을 받는다. 자격 파일이 없으면 메타데이터로 넘어가지 않고 `SA_FILE_MISSING`으로 멈춘다).
+주 노드(`34.64.75.9`) → 자동화 노드(`34.47.95.47`) 22번이 열려 있어야 한다(다른 VPC라 공인 주소로 보낸다. 주 노드 `known_hosts`는 `34.47.95.47 <고정 키>` 한 줄). 작업실 영상 정리의 상태(처음 본 후보)는 리포 사본의 `.tmp/company-media-cloud-gc/`(git 밖)에 남는다.
 
 ## PC 받기
 
@@ -99,7 +109,7 @@ powershell -File tools/서버자동화/받기예약.ps1 -Apply     # 「SYNK 서
 `demand-scan/<날짜>/`는 `.tmp/수요스캔/<날짜>/`에 없으면 두고, 스캔 묶음은 그날 받을 파일이 모두 온전히 왔을 때 서버 파일이 PC보다 새로운 것만 바꾼다(하나라도 빠지면 그날 묶음을 미룬다). 뜨는원본과 도구인기는 본문이 다르면 서버 것으로 바꾼다. 서버는 1단계 스캔 결과를 먼저, 뜨는 원본을 나중에 내보낸다. 19:30 회차가 기획인계를 쓰려면 원자료와 댓글도 있어야 해서 함께 보낸다(`원자료__x.json` · `댓글__브랜드__x.json`을 받을 때 원래 폴더로 되돌린다).
 `site-visits-ai/<날짜>/<서비스>__<질문>.txt`는 보관함 `AI검색_기준선/정기/<날짜>/<서비스>/`에 없을 때만 둔다. AI 재기는 자기 칸(`data/site-visits-ai`)에만 쓰고, 다음 `analytics` 회차가 장부를 합치고 원문을 내보낸다.
 
-## 게시 성과 판정 전환(PC 예약 「SYNK 게시 성과 판정」)
+## 게시 성과 판정(PC 예약 「SYNK 게시 성과 판정」의 판정 몫)
 
 서버 `post-perf`는 주 노드 스냅샷으로 판정하고 `--안올림`이라 origin에 올리지 않는다. 대신 아직 origin에 들지 않은 서버 판정 줄 전부(`extra.jsonl` 전체)를 매 회차 `exports/post-perf/delta.jsonl`로 다시 쓰고(PC가 여러 회차 꺼져 있어도 빠짐없이 받는다. 4MB가 넘으면 `delta-001.jsonl` · `delta-002.jsonl` …로 나눠 PC 받기의 8MB 상한에 걸리지 않게 하고, 남는 옛 조각은 치운다), 판정이 성공한 회차의 요약을
 `exports/post-perf/게시성과.md`로 내보낸다. 서버만 가진 줄은 `data/post-perf/extra.jsonl`에 남겨 다음 회차 장부에 시각 순서로 끼워 넣고, 리포를
@@ -107,14 +117,31 @@ powershell -File tools/서버자동화/받기예약.ps1 -Apply     # 「SYNK 서
 
 PC `받기.cjs`가 `delta.jsonl`(또는 `delta-NNN.jsonl` 조각을 이름 순서대로)을 받으면 `게시성과.js`와 같은 잠금(`<공용 작업본>/output/게시성과/잠금`)을 잡고 `docs/_ops/게시성과.jsonl`에 시각 순서로 합친 뒤,
 새 줄이 있으면 `node tools/게시성과.js --요약 --실행 --저장소 <공용 작업본>`으로 `docs/마케팅/게시성과.md`(07시 제작 · 월요일 스캔 · 금요일 판정이 읽는다)를 다시 만들고
-그 두 경로만 `장부올리기`로 origin에 올린다. 그래서 전환 순서는 이렇다.
+그 두 경로만 `장부올리기`로 origin에 올린다. 전환 순서(팔로워 쪽과 함께 끈다)는 아래 「PC 예약 끄기 전 확인」에 하나로 적는다.
 
-1. 주 노드 내보내기(`--주노드설치`)와 서버 `synk-ops-post-perf` 타이머를 켜고, PC 「SYNK 서버 자동화 받기」 예약(`받기예약.ps1 -Apply`)을 건다.
-2. 받기 한 회차 뒤 공용 작업본 장부에 서버 줄이 들어오고 요약이 다시 만들어졌는지(`받기.cjs --미리보기`의 `post-perf/delta.jsonl`, 요약의 「판정이 마지막으로 바뀐 때」) 본다.
-   로컬 파일만 바뀌고 push가 거절됐을 수 있으므로, **origin에도 실제로 올라갔는지**까지 확인한다:
-   `git fetch origin master && git show origin/master:docs/_ops/게시성과.jsonl | tail -n 5`에 받기 회차가 합친 서버 판정 줄이 실제로 들어 있고(커밋 시각만 보면 되돌림 커밋도 통과한다),
-   `.tmp/서버자동화/post-perf-pending.json`(요약 · 올리기가 남았다는 표시)이 없어야 한다.
-3. 2의 세 가지(로컬 장부 · 요약 갱신, origin/master 반영, 남은 표시 없음)가 모두 확인되면 PC 「SYNK 게시 성과 판정」 예약을 끈다. 두 쪽을 같이 켜 두어도 같은 줄은 한 번만 들어가지만, 판정이 두 번 돌아 차이가 헷갈리므로 끈다.
+## 채널 팔로워 재기(PC 예약 「SYNK 게시 성과 판정」의 `--팔로워` 몫)
+
+서버 `channel-followers`는 매일 10:34에 `post-perf`와 같은 틀로 돈다: 리포 잠금을 쥐고 맞춘 뒤 `data/channel-followers/extra.jsonl`(아직 origin에 없는 서버 팔로워 줄)을
+리포 `docs/_ops/채널성과.jsonl`에 시각순으로 끼우고(맞추기가 깨끗할 때만 원격에 든 줄을 걷는다) `tools/채널성과.js --재기 --안올림 --저장소 <repo>`로 잰다.
+YouTube는 `lab-youtube.json`(`SYNK_YOUTUBE_CREDENTIAL_FILE`), 회사 서버 값은 `workspace.json`(`SYNK_WORKSPACE_CREDENTIAL_FILE`)으로 읽는다. 새 줄만 extra에 더하고 extra 전체를
+`exports/channel-followers/delta.jsonl`(4MB 넘으면 `delta-NNN.jsonl`)로, 재기가 성공한 회차만 `채널성과.md`를 내보내며, `계정건강.js --요약쓰기`로 `sns-health/summary.json`을 다시 쓴다.
+
+PC `받기.cjs`는 `채널성과.js`와 같은 잠금(`<공용 작업본>/output/채널성과/잠금`)을 잡은 안에서 공용 작업본 `docs/_ops/채널성과.jsonl`을 다시 읽어 delta를 겹치지 않게 시각순으로 합친다
+(회사 서버 값은 같은 계정 · 같은 잰 날 줄이 이미 있으면 `at`이 달라도 더하지 않는다). 잠금을 푼 뒤 새 줄이 있으면 `node tools/채널성과.js --요약 --안올림 --저장소 <공용 작업본>`으로
+`docs/마케팅/채널성과.md`를 다시 만들고 두 경로만 `장부올리기`로 올린다. 장부를 바꾸기 직전에 `.tmp/서버자동화/channel-followers-pending.json`을 적어 요약이나 올리기가 실패해도 다음 회차가 잇는다.
+서버 요약 참고본은 `.tmp/서버자동화/채널성과_서버.md`다. `post-perf`와 `channel-followers`는 계정 건강 요약을 쓰기 전에 두 작업의 미반영 delta를 모두 리포 장부에 끼워, 서로의 최신 측정 시각을 되돌리지 않는다.
+
+## PC 예약 끄기 전 확인(「SYNK 게시 성과 판정」 한 예약이 판정과 `--팔로워`를 함께 한다)
+
+PC 예약 하나가 게시 판정과 채널 팔로워를 함께 하므로, **두 쪽이 모두** 서버 → PC 받기 → `origin/master`까지 반영된 것을 확인한 뒤에만 끈다.
+
+0. 옛 노드(`synk-company-2`)에서 옮겨 오는 경우, 새 노드를 켜기 **전에** 옛 노드의 `synk-ops-*.timer`를 끄고(`/etc/synk-ops/off`), 옛 노드에 남은 `/srv/synk-ops/data/post-perf/extra.jsonl` · `/srv/synk-ops/data/channel-followers/extra.jsonl`(그리고 아직 받지 않은 `/srv/synk-ops/exports/`)을 PC 받기 한 회차로 받아 `origin/master`까지 올리거나, 같은 경로로 새 노드 `synk-auto-1`의 `/srv/synk-ops/{data,exports}`에 옮긴다. 이 줄들은 아직 origin에 없는 서버 판정·팔로워 값이라, 옮기지 않고 새 노드를 켜면 그대로 잃는다. 옮김(또는 올림)이 확인된 뒤에만 1로 넘어간다.
+1. 주 노드 내보내기(`--주노드설치`)와 서버 `synk-ops-post-perf` · `synk-ops-channel-followers` 타이머를 켜고, PC 「SYNK 서버 자동화 받기」 예약(`받기예약.ps1 -Apply`)을 건다.
+2. 받기 한 회차(채널은 10:34 KST 다음 회차) 뒤 아래를 **모두** 본다. 로컬 파일만 바뀌고 push가 거절됐을 수 있으므로 origin까지 확인한다(커밋 시각만 보면 되돌림 커밋도 통과한다).
+   - 게시 판정: `git fetch origin master && git show origin/master:docs/_ops/게시성과.jsonl | tail -n 5`에 받기 회차가 합친 서버 판정 줄이 있고, 요약 `docs/마케팅/게시성과.md`가 다시 만들어졌으며, `.tmp/서버자동화/post-perf-pending.json`이 없다.
+   - 팔로워: `git show origin/master:docs/_ops/채널성과.jsonl | tail -n 5`에 서버 팔로워 줄이 있고, 요약 `docs/마케팅/채널성과.md`가 다시 만들어졌으며, `.tmp/서버자동화/channel-followers-pending.json`이 없다.
+3. 2의 두 묶음(게시 판정 · 팔로워 각각 로컬 장부 · 요약 갱신, origin/master 반영, 남은 표시 없음)이 모두 확인되면 PC 「SYNK 게시 성과 판정」 예약을 끈다. 한쪽만 확인됐으면 끄지 않는다.
+   두 쪽을 같이 켜 두어도 같은 줄은 한 번만 들어가지만, 판정이 두 번 돌아 차이가 헷갈리므로 끈다.
    서버나 받기가 멈추면(health 알림) PC 예약을 다시 켜면 된다 — 같은 장부와 잠금을 쓰므로 그대로 이어진다.
 
 시험: `node --test tests/서버자동화.test.js`

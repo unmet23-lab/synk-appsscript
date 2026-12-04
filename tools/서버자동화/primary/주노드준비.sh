@@ -4,6 +4,9 @@
 # 서버에 이 파일을 두지 않는다. 여러 번 불러도 같다(멱등). 비밀값(개인키)은 찍지 않고 공개키만 찍는다.
 #   install  스크립트 · 단위 · 고정 호스트 키를 두고, 보내기 키쌍이 없으면 만든 뒤 공개키를 찍는다(타이머는 켜지 않는다)
 #   enable | disable | status | run-now [clear-off](실패하면 그 끝 코드로 끝난다)
+#   snapshot-save     install 전 전송 설정(스크립트 · 단위 · known_hosts) · 꺼짐 표시 · 타이머 enabled/active 상태를 $SNAP에 둔다(GC1)
+#   snapshot-restore  (= restore) $SNAP의 파일과 타이머 상태를 그대로 되살리고 $SNAP을 치운다
+#   commit-backup     모두 성공한 뒤 $SNAP을 치운다
 # -E: 함수 안에서 난 실패에도 ERR 덫(설치 되돌리기)이 걸린다(3차 GA2).
 set -Eeuo pipefail
 umask 022
@@ -13,6 +16,8 @@ OPT=/opt/synk-ops-primary
 ETC=/etc/synk-ops-primary
 UNITS=/etc/systemd/system
 UNIT=synk-ops-post-perf-export
+# --주노드설치 한 회차가 여러 ssh 호출에 걸쳐 쓰는 설치 전 스냅샷(GC1). 성공하면 commit-backup, 실패하면 restore가 치운다.
+SNAP=/root/.synk-ops-primary-snapshot
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR %s\n' "$*" >&2; exit 1; }
@@ -77,7 +82,8 @@ install_all() {
   b64file "${SYNK_TIMER_B64:-}" "$UNITS/$UNIT.timer" 0644
   b64file "${SYNK_KNOWN_B64:-}" "$ETC/known_hosts" 0644
   unset SYNK_PY_B64 SYNK_SVC_B64 SYNK_TIMER_B64 SYNK_KNOWN_B64
-  grep -Eq '^10\.77\.0\.3 ssh-ed25519 [A-Za-z0-9+/=]{60,}$' "$ETC/known_hosts" || fail_restore "예비 노드 호스트 키 꼴이 틀리다"
+  # 자동화 노드(synk-auto-1)는 다른 VPC라 고정 공인 주소(34.47.95.47)로 보낸다. 옛 예비 노드 사설 주소도 시험 · 되돌리기용으로 받는다.
+  grep -Eq '^(10\.77\.0\.3|34\.47\.95\.47) ssh-ed25519 [A-Za-z0-9+/=]{60,}$' "$ETC/known_hosts" || fail_restore "자동화 노드 호스트 키 꼴이 틀리다"
   if [ ! -s "$ETC/standby_ingest_key" ]; then
     ssh-keygen -q -t ed25519 -N '' -C "synk-ops-primary@$(hostname -s)" -f "$ETC/standby_ingest_key" </dev/null >/dev/null
   elif [ ! -s "$ETC/standby_ingest_key.pub" ]; then
@@ -101,8 +107,59 @@ install_all() {
   say "설치 끝(타이머는 enable로 켠다)"
 }
 
+# 스냅샷이 담는 파일(순서가 곧 파일 번호다).
+snap_files() { printf '%s\n' "$OPT/post-perf-export.py" "$UNITS/$UNIT.service" "$UNITS/$UNIT.timer" "$ETC/known_hosts" "$ETC/off"; }
+
+snapshot_save() {
+  [ -L "$SNAP" ] && die "고리가 끼어 있다: $SNAP"
+  # 앞 회차가 끝나지 않고 남긴 스냅샷은 그 회차 「전」 상태라 덮지 않는다(덮으면 반쯤 바뀐 상태를 원래로 알게 된다).
+  if [ -e "$SNAP/done" ]; then say "앞 회차 스냅샷을 그대로 둔다($SNAP)"; return 0; fi
+  rm -rf -- "$SNAP"
+  local tmp; tmp=$(mktemp -d "$SNAP.XXXXXXXX")
+  chmod 0700 "$tmp"
+  local f i=0
+  while IFS= read -r f; do
+    [ -L "$f" ] && { rm -rf -- "$tmp"; die "고리가 끼어 있다: $f"; }
+    if [ -e "$f" ]; then cp -a -- "$f" "$tmp/$i"; else : > "$tmp/$i.absent"; fi
+    i=$((i + 1))
+  done < <(snap_files)
+  local en ac
+  en=$(systemctl is-enabled "$UNIT.timer" 2>/dev/null) || true
+  ac=$(systemctl is-active "$UNIT.timer" 2>/dev/null) || true
+  printf '%s\n' "${en:-unknown}" > "$tmp/enabled"
+  printf '%s\n' "${ac:-unknown}" > "$tmp/active"
+  : > "$tmp/done"
+  mv -T -- "$tmp" "$SNAP"
+  say "스냅샷 저장(타이머 enabled=${en:-unknown} active=${ac:-unknown})"
+}
+
+snapshot_restore() {
+  [ -e "$SNAP/done" ] || die "되살릴 스냅샷이 없다($SNAP)"
+  systemctl stop "$UNIT.timer" 2>/dev/null || true
+  local f i=0
+  while IFS= read -r f; do
+    rm -f -- "$f.new"
+    if [ -e "$SNAP/$i.absent" ]; then rm -f -- "$f"
+    elif [ -e "$SNAP/$i" ]; then cp -a -- "$SNAP/$i" "$f.restore" && mv -f -- "$f.restore" "$f"; fi
+    i=$((i + 1))
+  done < <(snap_files)
+  systemctl daemon-reload || true
+  local en ac
+  en=$(cat "$SNAP/enabled" 2>/dev/null || echo unknown)
+  ac=$(cat "$SNAP/active" 2>/dev/null || echo unknown)
+  if [ "$en" = enabled ]; then systemctl enable "$UNIT.timer" >/dev/null 2>&1 || true
+  else systemctl disable "$UNIT.timer" >/dev/null 2>&1 || true; fi
+  if [ "$ac" = active ]; then systemctl start "$UNIT.timer" || die "타이머를 다시 켜지 못했다"
+  else systemctl stop "$UNIT.timer" 2>/dev/null || true; fi
+  rm -rf -- "$SNAP"
+  say "설치 전으로 되살림(타이머 enabled=$en active=$ac)"
+}
+
 case "$cmd" in
   install) install_all ;;
+  snapshot-save) snapshot_save ;;
+  snapshot-restore|restore) snapshot_restore ;;
+  commit-backup) rm -rf -- "$SNAP"; say "스냅샷 치움" ;;
   enable)  rm -f "$ETC/off"; systemctl enable --now "$UNIT.timer"; say "켜짐" ;;
   disable) touch "$ETC/off"; systemctl disable --now "$UNIT.timer" 2>/dev/null || true; say "꺼짐($ETC/off)" ;;
   # 시작 실패를 삼키지 않는다: 상태와 최근 기록 20줄을 먼저 보인 뒤 그 끝 코드로 끝낸다(GPT GB4). --주노드설치는 이 실패면 타이머를 켜지 않는다.
@@ -133,5 +190,5 @@ case "$cmd" in
            [ -e "$ETC/off" ] && say "꺼짐 표시 있음($ETC/off)"
            systemctl list-timers --all --no-pager "$UNIT.timer" 2>/dev/null | head -4 || true
            journalctl -u "$UNIT.service" --no-pager -n 5 -o cat 2>/dev/null | tail -5 ;;
-  *) die "명령: install | enable | disable | run-now [clear-off] | status" ;;
+  *) die "명령: install | enable | disable | run-now [clear-off] | status | snapshot-save | snapshot-restore | commit-backup" ;;
 esac

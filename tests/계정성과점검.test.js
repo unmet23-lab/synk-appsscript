@@ -59,3 +59,18 @@ test('읽기가 실패해도 자기 세션은 한 번만 로그아웃하고, 자
  await assert.rejects(main(['--출력',l.out],{connect:async options=>{none.push(options);throw Object.assign(new Error('자격 없음(시험)'),{code:'NO_CREDENTIAL'});},log:()=>{}}),/자격 없음/);
  assert.deepEqual(none,[OWN]);assert.equal(l.calls.length,2);
 });
+
+test('GB7: 읽기 · audit는 넘겨받은 repo의 account-catalog.mjs · analytics.mjs를 읽는다(도구가 든 저장소가 아니라)',async t=>{
+ const repo=fs.mkdtempSync(path.join(os.tmpdir(),'synk-acct-gb7-'));t.after(()=>fs.rmSync(repo,{recursive:true,force:true}));
+ const base=path.join(repo,'docs','마케팅','온라인마케팅지도','engagement');fs.mkdirSync(path.join(base,'company'),{recursive:true});
+ fs.writeFileSync(path.join(base,'company','account-catalog.mjs'),"export const accountCatalog={accounts:[{id:'gb7-only-account',business:'시험',contentTrack:'t',platform:'youtube',handle:'@gb7',publicUrl:'https://x',accountStatus:'operating'}]};export const platformKey=p=>String(p||'').toLowerCase();export const matchAccount=c=>accountCatalog.accounts.find(a=>a.handle===c.handle)||null;\n");
+ const days=[];
+ fs.writeFileSync(path.join(base,'analytics.mjs'),"export const shiftDate=(d,n)=>{globalThis.__gb7shift=(globalThis.__gb7shift||0)+1;const t=new Date(d+'T00:00:00Z');t.setUTCDate(t.getUTCDate()+n);return t.toISOString().slice(0,10);};\n");
+ const connect=async()=>({get:async route=>{days.push(route.split('?')[0]);return route==='/api/state'?{channels:[{id:'s1',platform:'youtube',handle:'@gb7',connected:true}],capabilities:[]}:{start:'2026-11-27',end:'2026-12-03',groups:[{id:'s1',metrics:{followers:{latest:5,latestCount:1,eligible:1,period:{delta:null}}}}]};},post:async()=>({})});
+ const {읽기}=require('../tools/계정성과점검.js');
+ const r=await 읽기({connect,days:[7],repo});
+ assert.deepEqual(r.accounts.map(a=>a.id),['gb7-only-account']);
+ assert.equal(r.accounts[0].periods[7].metrics.followers.latest,5);
+ assert.ok(globalThis.__gb7shift>0,'넘겨받은 repo의 analytics.mjs를 쓴다');
+ assert.deepEqual(days,['/api/state','/api/analytics']);
+});

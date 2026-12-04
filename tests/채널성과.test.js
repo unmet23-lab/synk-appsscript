@@ -239,3 +239,68 @@ test('회사 서버 읽기는 자기 세션으로 GET만 하고 그 세션을 �
   const failed = await measureServer(SERVER_ACCOUNTS, { read: async () => { throw new Error('작업실 자동화 자격이 없습니다(시험)'); } });
   assert.deepEqual(failed, { error: '작업실 자동화 자격이 없습니다(시험)', entries: [] });
 });
+
+test('GB5: --재기는 회사 서버를 못 읽으면 읽은 값과 요약은 다 쓰고 끝 코드 1로 끝난다(성공으로 오인하지 않게)', async (t) => {
+  const { main, 장부잠금자리 } = require('../tools/채널성과.js');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ch-gb5-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(repo, 'docs', '마케팅'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-youtube': { brand: 'LAB', platform: 'youtube', handle: '@synk' } } }));
+  const 재기 = async () => ({ results: [{ account: 'lab-youtube', followers: 12, source: 'youtube-api' }], entries: [{ at: '2026-12-04T01:34:00.000Z', date: '2026-12-04', kind: 'account', account: 'lab-youtube', followers: 12, source: 'youtube-api' }] });
+  const 서버들 = [];
+  const 로그 = t.mock.method(console, 'log', () => {});
+  const 이전 = process.exitCode;
+  t.after(() => { process.exitCode = 이전; });
+  try {
+    process.exitCode = undefined;
+    await main(['--재기', '--저장소', repo, '--안올림'], { measureAll: 재기, measureServer: async (accounts, o) => { 서버들.push(o); return { error: '작업실 자동화 자격이 만료됐습니다(시험)', entries: [] }; } });
+    assert.equal(process.exitCode, 1, '회사 서버 실패는 끝 코드 1');
+    assert.match(fs.readFileSync(path.join(repo, 'docs', '_ops', '채널성과.jsonl'), 'utf8'), /"followers":12/, '이미 읽은 YouTube 값은 적는다');
+    assert.match(fs.readFileSync(path.join(repo, 'docs', '마케팅', '채널성과.md'), 'utf8'), /# 채널 성과/, '요약도 만든다');
+    assert.equal(fs.existsSync(장부잠금자리(repo)), false, '잠금은 푼다');
+    assert.deepEqual(서버들, [{ repo: path.resolve(repo) }], '--저장소를 회사 서버 읽기에 넘긴다(GB7)');
+    // 회사 서버가 되면 0으로 끝난다
+    process.exitCode = undefined;
+    await main(['--재기', '--저장소', repo, '--안올림'], { measureAll: 재기, measureServer: async () => ({ entries: [] }) });
+    assert.equal(process.exitCode, undefined);
+  } finally { 로그.mock.restore(); }
+});
+
+test('GB7: measureServer는 --저장소(repo)를 계정성과점검 읽기에 넘긴다', async () => {
+  const 받은 = [];
+  const r = await measureServer(SERVER_ACCOUNTS, { repo: '/x/repo', read: async (o) => { 받은.push(o); return { checkedAt: '2026-12-04T00:00:00Z', accounts: [] }; } });
+  assert.deepEqual(받은, [{ repo: '/x/repo' }]);
+  assert.deepEqual(r.entries, []);
+  const src = fs.readFileSync(path.join(__dirname, '..', 'tools', '채널성과.js'), 'utf8');
+  assert.match(src, /require\('\.\/계정성과점검\.js'\)\.읽기\(\{ days: \[7\], \.\.\.\(repo \? \{ repo \} : \{\}\) \}\)/);
+});
+
+test('GC7: --재기는 YouTube 인증 · 조회나 Telegram 공개 조회가 실패해도 읽은 값과 요약은 쓰고 끝 코드 1로 끝난다(건너뜀은 성공)', async (t) => {
+  const { main } = require('../tools/채널성과.js');
+  const repo = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ch-gc7-'));
+  t.after(() => fs.rmSync(repo, { recursive: true, force: true }));
+  fs.mkdirSync(path.join(repo, 'docs', '마케팅'), { recursive: true });
+  fs.writeFileSync(path.join(repo, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'lab-youtube': { brand: 'LAB', platform: 'youtube', handle: '@synk' }, 'mn-telegram': { brand: 'MN', platform: 'telegram', handle: 't.me/synkmn' } } }));
+  const 줄 = { at: '2026-12-04T01:34:00.000Z', date: '2026-12-04', kind: 'account', account: 'mn-telegram', followers: 40, source: 'telegram-public-page' };
+  const 서버 = async () => ({ entries: [] });
+  t.mock.method(console, 'log', () => {});
+  const 오류글 = [];
+  t.mock.method(console, 'error', (m) => 오류글.push(String(m)));
+  const 이전 = process.exitCode;
+  t.after(() => { process.exitCode = 이전; });
+  const 경우 = [
+    ['YouTube 인증 실패', [{ account: 'lab-youtube', error: 'LAB YouTube 인증이 없어 조회하지 못했습니다' }, { account: 'mn-telegram', followers: 40, source: 'telegram-public-page' }], [줄], 1],
+    ['Telegram 조회 실패', [{ account: 'lab-youtube', followers: 12, source: 'youtube-api' }, { account: 'mn-telegram', error: 't.me 503' }], [{ ...줄, account: 'lab-youtube', followers: 12, source: 'youtube-api' }], 1],
+    ['Telegram 건너뜀', [{ account: 'lab-youtube', followers: 12, source: 'youtube-api' }, { account: 'mn-telegram', skipped: '공개 페이지에 구독자 수가 없습니다' }], [{ ...줄, account: 'lab-youtube', followers: 12, source: 'youtube-api' }], undefined],
+  ];
+  for (const [이름, results, entries, 끝] of 경우) {
+    process.exitCode = undefined;
+    fs.rmSync(path.join(repo, 'docs', '_ops'), { recursive: true, force: true });
+    await main(['--재기', '--저장소', repo, '--안올림'], { measureAll: async () => ({ results, entries }), measureServer: 서버 });
+    assert.equal(process.exitCode, 끝, 이름);
+    const 장부 = fs.readFileSync(path.join(repo, 'docs', '_ops', '채널성과.jsonl'), 'utf8');
+    assert.match(장부, new RegExp(`"followers":${entries[0].followers}`), `${이름}: 읽은 값은 적는다`);
+    assert.match(fs.readFileSync(path.join(repo, 'docs', '마케팅', '채널성과.md'), 'utf8'), /# 채널 성과/, `${이름}: 요약도 만든다`);
+  }
+  assert.ok(오류글.some((m) => m.includes('lab-youtube')) && 오류글.some((m) => m.includes('mn-telegram')), '어느 플랫폼이 빠졌는지 알린다');
+});

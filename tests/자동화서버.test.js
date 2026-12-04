@@ -2963,3 +2963,61 @@ test('GPT 3차 GA9 민감가리기: 따옴표로 감싼 여러 낱말 비밀번�
   assert.equal(민감가리기('비밀번호 [가림]'), '비밀번호 [가림]');
   assert.equal(민감가리기('password reset required'), 'password reset required');
 });
+
+test('GA1: 노드.mjs 토큰()은 깨진 자격 파일의 원문을 오류에 싣지 않고 고정 코드만 던진다', async (t) => {
+  const { 토큰 } = await imp('노드.mjs');
+  const d = tmp(t, 'ga1');
+  const 비밀 = 'SECRET_SHOULD_NOT_LEAK';
+  const 안부름 = async () => { throw new Error('fetch must not be called'); };
+  const 깨짐 = write(path.join(d, 'broken.json'), `{"tokens":{"default":{"client_id":"a","client_secret":"b","refresh_token":"${비밀}"}}`);
+  const 확인 = async (file, code) => {
+    let err;
+    try { await 토큰({ file, fetch: 안부름 }); } catch (e) { err = e; }
+    assert.ok(err, file);
+    assert.equal(err.message, code);
+    assert.ok(!String(err.stack || '').includes(비밀));
+    assert.equal(err.cause, undefined, '파서 오류를 cause로 달지 않는다');
+    assert.ok(!JSON.stringify({ m: err.message, c: err.cause ?? null }).includes(비밀));
+  };
+  await 확인(깨짐, 'DEPLOY_AUTH_INVALID');
+  await 확인(path.join(d, 'none.json'), 'DEPLOY_AUTH_MISSING');
+  await 확인(write(path.join(d, 'num.json'), JSON.stringify({ client_id: 'a', client_secret: 'b', refresh_token: 12345 })), 'DEPLOY_AUTH_INVALID');
+  await 확인(write(path.join(d, 'null.json'), 'null'), 'DEPLOY_AUTH_INVALID');
+  // 파서 오류 문구에 표식 앞머리가 그대로 실리는 꼴(따옴표 없는 값: V8은 "{"a": SECRET_SHO"... 처럼 원문 조각을 문구에 싣는다)
+  const 표식깨짐 = write(path.join(d, 'marker.json'), `{"a": ${비밀}}`);
+  const 표식앞 = 비밀.slice(0, 10);
+  let 파서문구 = '';
+  try { JSON.parse(fs.readFileSync(표식깨짐, 'utf8')); } catch (e) { 파서문구 = String(e.message); }
+  await 확인(표식깨짐, 'DEPLOY_AUTH_INVALID');
+  // 자식 프로세스 출력에도 비밀이 섞이지 않는다 — 파서 메시지에 표식이 들어가는 파일로 실제 node 자식을 돌려 본다.
+  for (const f of [표식깨짐, 깨짐]) {
+    const c = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(pathToFileURL(path.join(AUTO, '노드.mjs')).href)}).then((m) => m.토큰({ file: ${JSON.stringify(f)} }))`], { encoding: 'utf8' });
+    assert.notEqual(c.status, 0);
+    assert.match(c.stderr, /DEPLOY_AUTH_INVALID/);
+    assert.ok(!(c.stderr + c.stdout).includes(표식앞), c.stderr);
+  }
+  assert.ok(파서문구.includes(표식앞), `파서 문구가 표식을 담아야 이 시험이 뜻이 있다: ${파서문구.replace(표식앞, '…')}`);
+  const r = spawnSync(process.execPath, ['--input-type=module', '-e', `import(${JSON.stringify(pathToFileURL(path.join(AUTO, '노드.mjs')).href)}).then((m) => m.토큰({ file: ${JSON.stringify(깨짐)} }))`], { encoding: 'utf8' });
+  assert.notEqual(r.status, 0);
+  assert.ok(!(r.stdout + r.stderr).includes(비밀), r.stderr);
+  assert.match(r.stderr, /DEPLOY_AUTH_INVALID/);
+});
+
+test('GC4: currentAddress(expectedId)는 GCE 응답 id와 고정 파일(.id) 둘 다 정본과 같아야 주소를 주고, 중간에 .id가 바뀐 레이스는 거절한다', async (t) => {
+  const m = await import(pathToFileURL(path.join(AUTO, '노드.mjs')).href);
+  const d = tmp(t, 'gc4');
+  const known = path.join(d, 'known');
+  const 정본 = '2686786313402650558';
+  let 서 = { id: 정본, name: 'synk-auto-1', status: 'RUNNING', networkInterfaces: [{ accessConfigs: [{ natIP: '34.47.95.47' }] }] };
+  fs.writeFileSync(`${known}.id`, `${정본}\n`);
+  const fetch = async () => 응답(200, 서);
+  assert.equal(await m.currentAddress({ tok: 'x', known, fetch, expectedId: 정본 }), '34.47.95.47');
+  // 레이스: 부른 쪽이 .id를 읽은 뒤 GCE 조회 사이에 .id와 서버가 같은 다른 VM으로 바뀌었다(둘은 서로 같지만 정본이 아니다)
+  const 다른 = '1111111111111111111';
+  const 레이스fetch = async () => { fs.writeFileSync(`${known}.id`, `${다른}\n`); return 응답(200, { ...서, id: 다른 }); };
+  await assert.rejects(m.currentAddress({ tok: 'x', known, fetch: 레이스fetch, expectedId: 정본 }), /NODE_MISMATCH/);
+  assert.equal(await m.currentAddress({ tok: 'x', known, fetch: async () => 응답(200, { ...서, id: 다른 }) }), '34.47.95.47', 'expectedId 없이 부르면 예전처럼 .id와만 대조');
+  // 응답 id만 정본이고 .id가 다르면 거절
+  서 = { ...서, id: 정본 };
+  await assert.rejects(m.currentAddress({ tok: 'x', known, fetch, expectedId: 정본 }), /NODE_MISMATCH/);
+});

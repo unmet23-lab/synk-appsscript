@@ -738,3 +738,61 @@ test('CA1 — 때는 반영 뒤라도 편시작때가 반영 전인 옛 편 넘�
   assert.equal(r새.변화.반영이후막기뒤넘김, 2);
   assert.equal(r새.변화.반영이후영상넘김, 2);
 });
+
+test('GB8 — 자동화 노드로 옮긴 공모지도 · 공모자격(마지막.보는곳)도 PC 산출물이 없거나 사흘 넘게 낡으면 문제로 센다', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gb8-'));
+  try {
+    const 일 = (id) => ({ id, 이름: id, 읽는곳: '공모 지도', 켜짐: true, 주기: { 글: '매일' }, 마지막: { 보는곳: `자동화 노드 synk-ops-${id}` } });
+    const 목록 = [일('공모지도'), 일('공모자격')];
+    const 지원 = path.join(tmp, 'vault', '지원사업');
+    fs.mkdirSync(지원, { recursive: true });
+    // 1) 둘 다 없음 → 파일없음 2개가 문제수에 잡힌다
+    let { r, 항목 } = 수집재기({ tmp, 목록 });
+    assert.deepEqual([항목.공모지도.상태, 항목.공모자격.상태], ['파일없음', '파일없음']);
+    assert.equal(r.수집.문제수, 2);
+    // 2) 지도는 하루 전(정상), 자격판정은 사흘 넘게 낡음(지연)
+    파일쓰기(path.join(지원, '공모지도.html'), '<html></html>');
+    시각맞추기(path.join(지원, '공모지도.html'), '2026-11-30T12:00:00+09:00');
+    파일쓰기(path.join(지원, '자격판정.json'), '{}');
+    시각맞추기(path.join(지원, '자격판정.json'), '2026-11-27T12:00:00+09:00');
+    ({ r, 항목 } = 수집재기({ tmp, 목록 }));
+    assert.deepEqual([항목.공모지도.상태, 항목.공모지도.경과일], ['정상', 1]);
+    assert.equal(항목.공모자격.상태, '지연');
+    assert.equal(r.수집.문제수, 1);
+    // 3) 그 밖의 보는곳 일은 예전처럼 확인불가(문제로 세지 않음)
+    ({ r, 항목 } = 수집재기({ tmp, 목록: [{ ...일('다른일'), id: '다른일' }] }));
+    assert.equal(항목.다른일.상태, '확인불가');
+    assert.equal(r.수집.문제수, 0);
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});
+
+test('GC6 — 공모지도 · 공모자격 산출물은 SYNK_GRANTS_DIR이 있으면 그 자리에서 본다(윈도예약 · 보는곳 두 갈래 모두)', () => {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gc6-'));
+  const 앞값 = process.env.SYNK_GRANTS_DIR;
+  try {
+    const 일 = (id, 마지막) => ({ id, 이름: id, 읽는곳: '공모 지도', 켜짐: true, 주기: { 글: '매일' }, 마지막 });
+    const 따로 = path.join(tmp, 'grants');
+    파일쓰기(path.join(따로, '공모지도.html'), '<html></html>');
+    시각맞추기(path.join(따로, '공모지도.html'), '2026-11-30T12:00:00+09:00');
+    파일쓰기(path.join(따로, '자격판정.json'), '{}');
+    시각맞추기(path.join(따로, '자격판정.json'), '2026-11-30T12:00:00+09:00');
+    fs.mkdirSync(path.join(tmp, 'vault', '지원사업'), { recursive: true });   // 보관함 기본 자리는 비어 있다
+    const 갈래들 = [
+      [일('공모지도', { 보는곳: '자동화 노드 synk-ops-contest-map' }), 일('공모자격', { 보는곳: '자동화 노드 synk-ops-contest-elig' })],
+      [일('공모지도', { 윈도예약: 'SYNK 공모 지도 갱신' }), 일('공모자격', { 윈도예약: 'SYNK 공모 자격 확인' })],
+    ];
+    for (const 목록 of 갈래들) {
+      delete process.env.SYNK_GRANTS_DIR;
+      let { 항목 } = 수집재기({ tmp, 목록, 윈도예약조회: () => undefined });
+      assert.deepEqual([항목.공모지도.상태, 항목.공모자격.상태], ['파일없음', '파일없음'], '환경변수가 없으면 보관함 기본 자리');
+      process.env.SYNK_GRANTS_DIR = 따로;
+      ({ 항목 } = 수집재기({ tmp, 목록, 윈도예약조회: () => undefined }));
+      assert.deepEqual([항목.공모지도.상태, 항목.공모지도.경과일, 항목.공모자격.상태], ['정상', 1, '정상']);
+    }
+  } finally {
+    if (앞값 === undefined) delete process.env.SYNK_GRANTS_DIR; else process.env.SYNK_GRANTS_DIR = 앞값;
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+});

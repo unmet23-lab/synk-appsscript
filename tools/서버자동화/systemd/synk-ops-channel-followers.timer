@@ -1,0 +1,12 @@
+# 채널 팔로워 재기(YouTube · Telegram 공개 · 회사 서버 값, 올리지 않음) · 계정 건강 요약: KST 10:34 = UTC 01:34:00
+[Unit]
+Description=SYNK ops channel-followers timer
+
+[Timer]
+OnCalendar=*-*-* 01:34:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-channel-followers.service
+
+[Install]
+WantedBy=timers.target

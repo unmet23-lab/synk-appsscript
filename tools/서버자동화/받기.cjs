@@ -1,10 +1,12 @@
 #!/usr/bin/env node
 'use strict';
-/* 서버 운영 자동화 받기(PC, 2026-12-04). 예비 노드(synk-company-2)의 /srv/synk-ops/exports/에서 서버가 만든 결과를 읽어
+/* 서버 운영 자동화 받기(PC, 2026-12-04). 자동화 노드(synk-auto-1, 옛 예비 노드 synk-company-2를 대신함)의 /srv/synk-ops/exports/에서 서버가 만든 결과를 읽어
  * 지금 PC 일이 읽는 자리에 안전하게 둔다. 「SYNK 서버 자동화 받기」 예약(받기예약.ps1)이 PC가 켜져 있는 동안 1시간마다 부른다.
  *
- * 읽기 전용: GCE에서 예비 노드 주소를 읽고(argon-schedules/scan-read.cjs), 고정 호스트 키로 synk 사용자에 붙어 python3 -I -로
- * 정한 칸의 목록과 본문만 읽는다. sudo를 쓰지 않고 서버에는 아무것도 쓰지 않는다. exports/는 synk-ops-export 그룹(synk만 든다)만 읽는다.
+ * 읽기 전용: GCE에서 자동화 노드 주소를 읽고(tools/자동화서버/노드.mjs의 clasp 토큰 · currentAddress를 직접 쓰고, 이 파일의 자동화노드 정본으로 이름 · 고정 id · 고정 IP를 대조), 고정 호스트 키로
+ * 받기 전용 사용자 synk-ops-pull(열쇠 ~/.ssh/synk_ops_pull)에 붙는다(GA6). 원격 명령을 주지 않고 표준 입력으로 JSON 요청만 보내며, 서버 authorized_keys의
+ * restrict,command="/usr/bin/python3 -I /opt/synk-ops/app/tools/서버자동화/bin/내보내기읽기.py"가 고정 뿌리의 정한 칸만 읽어 준다. 관리 열쇠(synk_auto)는 쓰지 않는다.
+ * 서버에는 아무것도 쓰지 않는다. exports/는 synk-ops-export 그룹(synk-ops-pull만 든다)만 읽는다.
  *
  *   node tools/서버자동화/받기.cjs                받기
  *   node tools/서버자동화/받기.cjs --미리보기      무엇을 어디에 둘지만 보인다(아무것도 쓰지 않는다)
@@ -25,6 +27,11 @@
  *                              → <공용 작업본>/docs/_ops/게시성과.jsonl (시각 순서로 끼워 합치고, 새 줄이 있으면 게시성과.js --요약 --실행으로
  *                                docs/마케팅/게시성과.md를 다시 만든다. 게시성과.js와 같은 잠금 output/게시성과/잠금을 잡는다)
  *   post-perf/게시성과.md      → <공용 작업본>/.tmp/서버자동화/게시성과_서버.md (서버가 만든 요약 참고본)
+ *   channel-followers/delta.jsonl · delta-NNN.jsonl
+ *                              → <공용 작업본>/docs/_ops/채널성과.jsonl (채널성과.js와 같은 잠금 output/채널성과/잠금 안에서 다시 읽어, 같은 계정 · 같은 날
+ *                                회사 서버 줄은 빼고 겹치지 않게 시각 순서로 합치고, 잠금을 푼 뒤 새 줄이 있으면 채널성과.js --요약 --안올림으로
+ *                                docs/마케팅/채널성과.md를 다시 만든 뒤 두 경로만 장부올리기로 올린다. 남은 일은 channel-followers-pending.json)
+ *   channel-followers/채널성과.md → <공용 작업본>/.tmp/서버자동화/채널성과_서버.md (서버가 만든 요약 참고본)
  * 받는 순서: 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저, 그다음 path/ · opensource/를 최근 날짜부터. 이미 같은 크기로 받은
  * path/ · opensource/ 보관 파일은 다시 받지 않는다. 한 번에 24MB까지라 남은 것은 다음 회차에 받고, 그런 누락이 있으면 끝 코드 1이다.
  * 쓰기는 모두 임시 파일 → 이름 바꾸기다. 잠금: <공용 작업본>/.tmp/서버자동화/받기.lock. 자격판정.json은 contest-eligibility.cjs와 같은
@@ -36,12 +43,33 @@ const os = require('node:os');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const { spawnSync } = require('node:child_process');
+const { pathToFileURL } = require('node:url');
 const { acquireLock } = require('../lib/backup-primitives.cjs');
 const { 공용작업본 } = require('../lib/공용작업본.js');
 const { 글병합 } = require('./lib/장부병합.cjs');
 
 const 저장소 = path.resolve(__dirname, '..', '..');
-const 기본 = Object.freeze({ 원격뿌리: '/srv/synk-ops/exports', 사용자: 'synk', 원격명령: 'python3 -I -', 상한바이트: 24 * 1024 * 1024, 파일상한: 8 * 1024 * 1024, 파일수상한: 2000, 시한ms: 240000 });
+const 기본 = Object.freeze({ 상한바이트: 24 * 1024 * 1024, 파일상한: 8 * 1024 * 1024, 파일수상한: 2000, 시한ms: 240000 });
+
+// 자동화 노드 정본. tools/자동화서버/노드.mjs와 이름 · 프로젝트 · 영역이 같아야 하고, 고정한 호스트 키의 인스턴스 id와 고정 IP도 대조한다.
+const 자동화노드 = Object.freeze({ name: 'synk-auto-1', project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a', id: '2686786313402650558', staticIp: '34.47.95.47' });
+// PC 받기 전용 사용자와 열쇠(GA6). 관리(sudo) 열쇠 ~/.ssh/synk_auto와 나눈다 — 이 열쇠로는 서버의 고정 읽기 프로그램만 돈다.
+const PULL_USER = 'synk-ops-pull';
+const PULL_KEY = path.join(os.homedir(), '.ssh', 'synk_ops_pull');
+const KEY = PULL_KEY;
+const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto');
+const ALIAS = 'synk-auto';
+
+/** 자동화 노드의 지금 공인 주소. 노드.mjs의 토큰() · currentAddress()를 쓰고 정본과 다르면 멈춘다. 노드 모듈은 시험이 바꿔 끼운다. */
+async function 자동화노드주소({ 노드 = null } = {}) {
+  const m = 노드 || await import(pathToFileURL(path.join(__dirname, '..', '자동화서버', '노드.mjs')).href);
+  if (m.PROJECT !== 자동화노드.project || m.NAME !== 자동화노드.name || m.ZONE !== 자동화노드.zone) throw Error('STANDBY_IDENTITY_OR_STATE_MISMATCH');
+  const idFile = `${m.KNOWN || KNOWN}.id`;
+  if (fs.existsSync(idFile) && fs.readFileSync(idFile, 'utf8').trim() !== 자동화노드.id) throw Error('STANDBY_IDENTITY_OR_STATE_MISMATCH');
+  const nat = await m.currentAddress({ tok: await m.토큰(), expectedId: 자동화노드.id });
+  if (nat !== 자동화노드.staticIp) throw Error('STANDBY_IDENTITY_OR_STATE_MISMATCH');
+  return nat;
+}
 
 class 받기오류 extends Error { constructor(code, 연결 = false) { super(code); this.연결 = 연결; } }
 const need = (ok, code, 연결 = false) => { if (!ok) throw new 받기오류(code, 연결); };
@@ -57,145 +85,37 @@ const 칸꼴 = [
   /^contest\/공모지도\.html$/,
   /^opensource\/\d{4}-\d{2}-\d{2}\/(보고\.md|합침\.json|후보\.json)$/,
   /^post-perf\/(delta(?:-\d{3})?\.jsonl|게시성과\.md)$/,
+  /^channel-followers\/(delta(?:-\d{3})?\.jsonl|채널성과\.md)$/,
   /^demand-scan\/\d{4}-\d{2}-\d{2}\/(요약\.md|요약\.json|기획인계\.json|뜨는원본\.(?:json|md)|도구인기\.(?:json|md)|원자료__[a-z-]{1,40}\.json|댓글__[a-z-]{1,40}__(?:우리_)?[A-Za-z0-9_-]{1,80}\.json)$/,
   /^site-visits-ai\/\d{4}-\d{2}-\d{2}\/(Claude|Gemini)__[A-Za-z0-9_-]{1,40}\.txt$/,
 ];
 const 받을칸인가 = (rel) => typeof rel === 'string' && 칸꼴.some((r) => r.test(rel));
 
-// 서버에서 도는 읽기 전용 원문. 목록은 정한 폴더만(두 겹까지) 이름 · 크기 · 바뀐 때, 본문은 고른 파일만 base64. 링크는 따라가지 않는다.
-const 원격틀 = String.raw`import base64, hashlib, json, os, stat, sys
-P = json.loads(base64.b64decode('__PAYLOAD__').decode('utf-8'))
-ROOT = P['root']
-DIRS = {'site-visits': 1, 'sns-health': 1, 'reaction-report': 1, 'path': 2, 'contest': 1, 'opensource': 2, 'post-perf': 1, 'demand-scan': 2, 'site-visits-ai': 2}
-NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
-DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | NOFOLLOW
-FLAGS = os.O_RDONLY | NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)
-
-def hidden(n):
-    return n.startswith('.') or n.endswith(('.tmp', '.part', '~'))
-
-def listing():
-    try:
-        s = os.lstat(ROOT)
-    except FileNotFoundError:
-        return {'present': False, 'entries': []}
-    if not stat.S_ISDIR(s.st_mode):
-        raise RuntimeError('EXPORTS_NOT_FOLDER')
-    out = []
-    def walk(parts, depth):
-        here = os.path.join(ROOT, *parts)
-        try:
-            names = sorted(os.listdir(here))
-        except (FileNotFoundError, PermissionError):
-            return
-        for n in names:
-            if hidden(n):
-                continue
-            p = os.path.join(here, n)
-            try:
-                st = os.lstat(p)
-            except FileNotFoundError:
-                continue
-            if stat.S_ISDIR(st.st_mode) and depth > 1:
-                walk(parts + [n], depth - 1)
-            elif stat.S_ISREG(st.st_mode):
-                out.append({'rel': '/'.join(parts + [n]), 'size': st.st_size, 'mtime': int(st.st_mtime * 1000)})
-            if len(out) > 20000:
-                raise RuntimeError('TOO_MANY_ENTRIES')
-    for d in sorted(DIRS):
-        try:
-            st = os.lstat(os.path.join(ROOT, d))
-        except FileNotFoundError:
-            continue
-        if stat.S_ISDIR(st.st_mode):
-            walk([d], DIRS[d])
-    return {'present': True, 'entries': out}
-
-def read_one(rel, budget):
-    # 경로 문자열로 열지 않는다: exports 뿌리를 dir_fd로 열고 조각마다 O_DIRECTORY|O_NOFOLLOW로 한 단계씩 내려간 뒤
-    # 마지막 파일만 O_NOFOLLOW로 연다. 중간 폴더가 그새 심볼릭 링크로 바뀌어도 밖으로 나가지 않는다(GPT GB8).
-    parts = rel.split('/') if isinstance(rel, str) else []
-    if not parts or parts[0] not in DIRS or len(parts) != DIRS[parts[0]] + 1 or any(x in ('', '.', '..') or '/' in x or '\\' in x or '\x00' in x or hidden(x) for x in parts):
-        return {'rel': rel, 'error': 'BAD_PATH'}
-    try:
-        cur = os.open(ROOT, DIRFLAGS)
-    except FileNotFoundError:
-        return {'rel': rel, 'error': 'GONE'}
-    except OSError:
-        return {'rel': rel, 'error': 'UNREADABLE'}
-    fd = None
-    try:
-        for x in parts[:-1]:
-            try:
-                nxt = os.open(x, DIRFLAGS, dir_fd=cur)
-            except FileNotFoundError:
-                return {'rel': rel, 'error': 'GONE'}
-            except OSError:
-                return {'rel': rel, 'error': 'NOT_FOLDER'}
-            os.close(cur)
-            cur = nxt
-        try:
-            fd = os.open(parts[-1], FLAGS, dir_fd=cur)
-        except FileNotFoundError:
-            return {'rel': rel, 'error': 'GONE'}
-        except OSError:
-            return {'rel': rel, 'error': 'UNREADABLE'}
-        st = os.fstat(fd)
-        if not stat.S_ISREG(st.st_mode):
-            return {'rel': rel, 'error': 'NOT_REGULAR'}
-        if st.st_size > P['fileLimit'] or st.st_size > budget:
-            return {'rel': rel, 'error': 'TOO_LARGE'}
-        blocks, n = [], 0
-        while True:
-            b = os.read(fd, 1 << 20)
-            if not b:
-                break
-            n += len(b)
-            if n > P['fileLimit']:
-                return {'rel': rel, 'error': 'CHANGED'}
-            blocks.append(b)
-    finally:
-        if fd is not None:
-            os.close(fd)
-        os.close(cur)
-    data = b''.join(blocks)
-    return {'rel': rel, 'size': len(data), 'mtime': int(st.st_mtime * 1000), 'sha256': hashlib.sha256(data).hexdigest(), 'body': base64.b64encode(data).decode('ascii')}
-
-def main():
-    if P.get('mode') == 'list':
-        out = listing()
-    elif P.get('mode') == 'read':
-        budget, files = int(P['cap']), []
-        for rel in P['rels'][:P.get('maxFiles', 2000)]:
-            row = read_one(rel, budget)
-            budget -= row.get('size', 0)
-            files.append(row)
-        out = {'files': files}
-    else:
-        raise RuntimeError('USAGE')
-    sys.stdout.write(json.dumps(out))
-
-try:
-    main()
-except Exception as error:
-    t = str(error)
-    sys.stdout.write(json.dumps({'error': t if t.replace('_', '').isalnum() and t.isupper() else 'REMOTE_FAILED'}))
-`;
-
-function 원격원문(짐) { return 원격틀.replace('__PAYLOAD__', Buffer.from(JSON.stringify(짐), 'utf8').toString('base64')); }
+/**
+ * 서버의 강제 명령(bin/내보내기읽기.py)에 보낼 JSON 글(순수, GA6). 코드도 뿌리 경로도 보내지 않는다 — 서버는 고정 뿌리
+ * /srv/synk-ops/exports의 정한 칸만 읽는다. 원격 명령 문자열도 주지 않는다(authorized_keys의 command=가 정한다).
+ */
+function 원격요청(짐) {
+  if (짐?.mode === 'list') return JSON.stringify({ mode: 'list' });
+  need(짐?.mode === 'read' && Array.isArray(짐.rels), 'BAD_REQUEST');
+  return JSON.stringify({ mode: 'read', rels: 짐.rels, fileLimit: 짐.fileLimit, cap: 짐.cap, maxFiles: 짐.maxFiles });
+}
 
 function 설정(옵션 = {}) {
   const 작업본 = 옵션.작업본 || 공용작업본(저장소);
   const 집 = 옵션.집 || os.homedir();
   const 로컬 = 옵션.로컬 || process.env.LOCALAPPDATA || path.join(집, 'AppData', 'Local');
   const 보관함 = path.join(집, 'Documents', 'SYNK-보관함');
-  const 신원 = () => require('../argon-schedules/scan-read.cjs');
   return {
     미리보기: 옵션.미리보기 === true,
     잠금: 옵션.잠금 || path.join(작업본, '.tmp', '서버자동화', '받기.lock'),
     작업본,
     // 게시 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }
     요약다시: 옵션.요약다시 || ((root) => 게시성과요약(root)),
+    // 채널 성과 요약 다시 만들기(시험이 바꿔 끼운다) → { ok, error }
+    채널요약다시: 옵션.채널요약다시 || ((root) => 채널성과요약(root)),
+    // 채널 장부 공용 잠금(<작업본>/output/채널성과/잠금 — 채널성과.js 장부잠금과 같은 것). 잡혀 있으면 채널잠금기다림ms(기본 30초)까지 기다린다.
+    채널잠금: 옵션.채널잠금 || (() => require('../채널성과.js').장부잠금(작업본, { 기다림ms: Number.isFinite(옵션.채널잠금기다림ms) ? 옵션.채널잠금기다림ms : 30_000 })),
     // 장부 · 요약을 origin에 올리기(공용 작업본 · 운영 사본에서만 실제로 올린다 — tools/lib/장부올리기.js). 시험이 바꿔 끼운다.
     올리기: 옵션.올리기 || ((root, 경로들, 메시지) => require('../lib/장부올리기.js').장부올리기(경로들, 메시지, { 저장소: root })),
     자리: {
@@ -212,23 +132,35 @@ function 설정(옵션 = {}) {
       서버요약: path.join(작업본, '.tmp', '서버자동화', '게시성과_서버.md'),
       // 장부에 서버 줄을 쓴 뒤 남은 요약 · 올리기 표시(GPT GC10). 다음 회차가 이어서 한다.
       게시대기: path.join(작업본, '.tmp', '서버자동화', 'post-perf-pending.json'),
+      채널장부: path.join(작업본, 'docs', '_ops', '채널성과.jsonl'),
+      채널서버요약: path.join(작업본, '.tmp', '서버자동화', '채널성과_서버.md'),
+      // 채널 장부에 서버 줄을 쓴 뒤 남은 요약 · 올리기 표시(post-perf와 같은 복구 안전망).
+      채널대기: path.join(작업본, '.tmp', '서버자동화', 'channel-followers-pending.json'),
     },
-    원격뿌리: 옵션.원격뿌리 || 기본.원격뿌리,
     읽기: 옵션.읽기 || null, // 시험: (짐) => 응답
-    주소: 옵션.주소 || (() => 신원().currentAddress()),
-    열쇠: 옵션.열쇠 || (() => 신원().KEY),
-    알려진: 옵션.알려진 || (() => 신원().KNOWN),
-    별칭: 옵션.별칭 || (() => 신원().ALIAS),
+    주소: 옵션.주소 || (() => 자동화노드주소()),
+    열쇠: 옵션.열쇠 || (() => PULL_KEY),
+    실행: 옵션.실행 || spawnSync, // 시험: ssh 대신
+    알려진: 옵션.알려진 || (() => KNOWN),
+    별칭: 옵션.별칭 || (() => ALIAS),
   };
+}
+
+/**
+ * 받기 전용 사용자(synk-ops-pull)로 붙는 ssh 인자(GA6). 관리 열쇠(synk_auto) · synk 사용자는 쓰지 않고, 원격 명령도 주지 않는다 —
+ * 서버 authorized_keys의 restrict,command="… 내보내기읽기.py"가 무엇을 돌릴지 정하고, 표준 입력의 JSON 요청만 읽는다.
+ */
+function ssh인자(주소, { 열쇠 = PULL_KEY, 알려진 = KNOWN, 별칭 = ALIAS } = {}) {
+  return ['-i', 열쇠, '-o', 'BatchMode=yes', '-o', 'IdentitiesOnly=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + 알려진.replaceAll('\\', '/'),
+    '-o', 'HostKeyAlias=' + 별칭, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=10', '-T', `${PULL_USER}@${주소}`];
 }
 
 function 원격(c, 주소, 짐) {
   if (c.읽기) return c.읽기(짐);
   const [열쇠, 알려진, 별칭] = [c.열쇠(), c.알려진(), c.별칭()];
   for (const f of [열쇠, 알려진]) need(fs.existsSync(f), 'SSH_FILE_MISSING', true);
-  const p = spawnSync('ssh', ['-i', 열쇠, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + 알려진.replaceAll('\\', '/'),
-    '-o', 'HostKeyAlias=' + 별칭, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=10', `${기본.사용자}@${주소}`, 기본.원격명령],
-  { input: 원격원문(짐), encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024 });
+  const p = c.실행('ssh', ssh인자(주소, { 열쇠, 알려진, 별칭 }),
+    { input: 원격요청(짐), encoding: 'utf8', timeout: 기본.시한ms, windowsHide: true, maxBuffer: Math.ceil(기본.상한바이트 * 1.4) + 8 * 1024 * 1024 });
   need(!p.error, 'SSH_START_FAILED', true);
   need(p.status === 0, p.status === 255 ? 'SSH_FAILED' : 'REMOTE_EXIT', true);
   let v;
@@ -336,6 +268,7 @@ function 로컬JSON(file) {
 }
 
 const 델타꼴 = /^post-perf\/delta(?:-\d{3})?\.jsonl$/;
+const 채널델타꼴 = /^channel-followers\/delta(?:-\d{3})?\.jsonl$/;
 
 /**
  * PC에 없을 때만 두는 칸(AI 답 원문) → PC 자리, 그 칸이 아니면 null. 서버는 두 겹으로 펴서 내보내므로 여기서 원래 폴더로 되돌린다.
@@ -514,6 +447,19 @@ function 계획(rel, f, c) {
     const r = 글병합(있으면(자리)?.toString('utf8'), buf.toString('utf8'));
     return { 자리, 할일: r.더함 ? '합침' : '그대로', 글: Buffer.from(r.글), 더함: r.더함, 장부: true };
   }
+  if (채널델타꼴.test(rel)) {
+    // 깨지거나 잘린 JSON 줄이 하나라도 있으면 운영 장부에 합치지 않는다(GC5, INVALID_DELTA_JSONL).
+    if (!채널델타온전(buf)) return { 할일: '꼴틀림', 코드: 'INVALID_DELTA_JSONL' };
+    const 자리 = z.채널장부;
+    const 로컬 = 있으면(자리)?.toString('utf8');
+    const r = 글병합(로컬, 채널서버중복빼기(로컬, buf.toString('utf8')));
+    return { 자리, 할일: r.더함 ? '합침' : '그대로', 글: Buffer.from(r.글), 더함: r.더함, 채널장부: true };
+  }
+  if (rel === 'channel-followers/채널성과.md') {
+    const 자리 = z.채널서버요약;
+    const 로컬때 = mtime(자리);
+    return { 자리, 할일: 로컬때 === null || f.mtime > 로컬때 ? '바꿈' : '그대로', 글: buf, 때: f.mtime };
+  }
   if (rel === 'post-perf/게시성과.md') {
     const 자리 = z.서버요약;
     const 로컬때 = mtime(자리);
@@ -530,7 +476,7 @@ function 보관자리(rel, c) {
   return 수요자리(rel, c);
 }
 
-const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^reaction-report\//];
+const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^channel-followers\//, /^reaction-report\//];
 
 /**
  * 받을 순서와 고르기(GPT GB9): 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저, 그다음 path/ · opensource/를 최근 날짜부터.
@@ -658,6 +604,72 @@ function 장부쓰기(c, 서버buf) {
   } finally { 풀기(); }
 }
 
+/**
+ * 채널 장부 쓰기: 받기 잠금 안에서 다시 읽어 합친다(줄끝은 기존 파일을 따른다). → { 할일: '합침'|'그대로', 더함 }
+ * 장부를 바꾸기 「직전에」 channel-followers-pending.json에 요약 · 올리기 남음을 먼저 원자 기록한다(post-perf GB4와 같다).
+ */
+function 채널장부쓰기(c, 서버buf) {
+  if (!채널델타온전(서버buf)) return { 할일: '꼴틀림', 더함: 0, 코드: 'INVALID_DELTA_JSONL' };
+  // 채널성과.js와 같은 잠금(<작업본>/output/채널성과/잠금, GA2 · GB1) 안에서 장부를 다시 읽어 합친다 — 계획() 뒤에 --적기가 더한 줄도 지킨다.
+  // 요약 다시 만들기(채널성과.js --요약)는 같은 잠금을 스스로 잡으므로 여기서 푼 뒤에 부른다(채널남은일).
+  let 풀기;
+  try { 풀기 = c.채널잠금(); } catch (e) { if (e && e.code === 'CHANNEL_LEDGER_LOCKED') return { 할일: '잠김', 더함: 0 }; throw e; }
+  try {
+    const 기존 = 있으면(c.자리.채널장부)?.toString('utf8') || '';
+    const r = 글병합(기존, 채널서버중복빼기(기존, 서버buf.toString('utf8')));
+    if (!r.더함) return { 할일: '그대로', 더함: 0 };
+    const 글 = 기존.includes('\r\n') ? r.글.replace(/\n/g, '\r\n') : r.글;
+    const 앞 = 대기읽기(c.자리.채널대기);
+    대기쓰기(c.자리.채널대기, { summaryPending: true, pushPending: true, at: new Date().toISOString(), lines: (Number(앞?.lines) || 0) + r.더함 });
+    원자쓰기(c.자리.채널장부, Buffer.from(글));
+    return { 할일: '합침', 더함: r.더함 };
+  } finally { 풀기(); }
+}
+
+/**
+ * 서버 channel-followers/delta*.jsonl의 비어 있지 않은 모든 줄이 JSON 객체인가(GC5). 잘린 전송이나 깨진 줄이 하나라도 있으면 false —
+ * 채널서버중복빼기는 JSON이 아닌 줄을 그대로 넘기므로, 여기서 먼저 막지 않으면 깨진 줄이 운영 채널성과.jsonl에 들어간다.
+ */
+function 채널델타온전(buf) {
+  const 글 = Buffer.isBuffer(buf) ? buf.toString('utf8') : String(buf ?? '');
+  for (const l of 글.replace(/^\uFEFF/, '').split(/\r?\n/)) {
+    if (!l.trim()) continue;
+    let v;
+    try { v = JSON.parse(l); } catch { return false; }
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return false;
+  }
+  return true;
+}
+
+/**
+ * 회사 서버 값(source: company-server)은 계정 · 잰 날마다 한 줄이다(채널성과.js unseenServerEntries와 같은 기준, GB6).
+ * PC와 서버가 같은 날 각자 재면 at만 달라 글자 비교로는 겹침이 안 걸리므로, 로컬 장부(또는 delta 앞줄)에 같은 계정 · 같은 날 서버 줄이 있으면 뺀다.
+ * 다른 출처 줄과 JSON이 아닌 줄은 그대로 넘긴다. → 걸러 낸 delta 글
+ */
+function 채널서버중복빼기(로컬글, 서버글) {
+  const 키 = (l) => {
+    let v; try { v = JSON.parse(l); } catch { return null; }
+    return v && v.kind === 'account' && v.source === 'company-server' && typeof v.account === 'string' && typeof v.date === 'string' ? `${v.account}|${v.date}` : null;
+  };
+  const 본 = new Set(String(로컬글 || '').split(/\r?\n/).map((l) => l.trim()).filter(Boolean).map(키).filter(Boolean));
+  const 남김 = String(서버글 || '').split(/\r?\n/).filter((l) => {
+    const k = l.trim() ? 키(l.trim()) : null;
+    if (!k) return true;
+    if (본.has(k)) return false;
+    본.add(k);
+    return true;
+  });
+  return 남김.join('\n');
+}
+
+/** 공용 작업본에서 node tools/채널성과.js --요약 --안올림 --저장소 <작업본> → { ok, error } (올리기는 받기가 장부올리기로 한다) */
+function 채널성과요약(root) {
+  const tool = [path.join(root, 'tools', '채널성과.js'), path.join(저장소, 'tools', '채널성과.js')].find((f) => fs.existsSync(f));
+  if (!tool) return { ok: false, error: 'TOOL_MISSING' };
+  const r = spawnSync(process.execPath, [tool, '--요약', '--안올림', '--저장소', root], { cwd: root, encoding: 'utf8', timeout: 180000, windowsHide: true, maxBuffer: 8 * 1024 * 1024, env: { ...process.env, SYNK_CHANNEL_NO_PUSH: '1' } });
+  return r.status === 0 ? { ok: true } : { ok: false, error: `EXIT_${r.status ?? 'SPAWN'}` };
+}
+
 /** 공용 작업본에서 node tools/게시성과.js --요약 --실행 --저장소 <작업본> → { ok, error } */
 function 게시성과요약(root) {
   const tool = [path.join(root, 'tools', '게시성과.js'), path.join(저장소, 'tools', '게시성과.js')].find((f) => fs.existsSync(f));
@@ -684,13 +696,28 @@ const 대기쓰기 = (file, v) => 원자쓰기(file, Buffer.from(JSON.stringify(
  * → 남은 일 없이 끝났나(true) · 실패가 남았나(false)
  */
 async function 남은일(c, 요약, 알림, 장부더함) {
-  const file = c.자리.게시대기;
+  return 대기잇기(c, 요약, 알림, 장부더함, {
+    file: c.자리.게시대기, 요약다시: c.요약다시, 요약칸: '게시성과요약', 올리기칸: '장부올리기', 이름: '게시 성과',
+    경로들: ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'], 메시지: (n) => `chore(게시 성과): 서버 판정 ${n}줄 받음(서버자동화 받기)`,
+  });
+}
+
+/** 채널 팔로워(channel-followers)의 남은 요약 · 올리기. 남은일과 같은 틀이고 표시는 channel-followers-pending.json이다. */
+async function 채널남은일(c, 요약, 알림, 장부더함) {
+  return 대기잇기(c, 요약, 알림, 장부더함, {
+    file: c.자리.채널대기, 요약다시: c.채널요약다시, 요약칸: '채널성과요약', 올리기칸: '채널장부올리기', 이름: '채널 성과',
+    경로들: ['docs/_ops/채널성과.jsonl', 'docs/마케팅/채널성과.md'], 메시지: (n) => `chore(장부): 채널 성과 — 서버 재기 ${n}줄 받음(서버자동화 받기)`,
+  });
+}
+
+async function 대기잇기(c, 요약, 알림, 장부더함, o) {
+  const file = o.file;
   let v = 대기읽기(file);
   if (!v) return true;
   if (v.summaryPending) {
-    const r = c.요약다시(c.작업본);
-    요약.게시성과요약 = r.ok ? '다시 만듦' : `못 만듦(${r.error || '까닭 모름'})`;
-    if (!r.ok) { 알림.push(`게시 성과 요약을 다시 만들지 못했습니다(${r.error || '까닭 모름'}) — 다음 회차에 다시 합니다.`); return false; }
+    const r = o.요약다시(c.작업본);
+    요약[o.요약칸] = r.ok ? '다시 만듦' : `못 만듦(${r.error || '까닭 모름'})`;
+    if (!r.ok) { 알림.push(`${o.이름} 요약을 다시 만들지 못했습니다(${r.error || '까닭 모름'}) — 다음 회차에 다시 합니다.`); return false; }
     v = { ...v, summaryPending: false, summaryAt: new Date().toISOString() };
     대기쓰기(file, v);
   }
@@ -698,12 +725,12 @@ async function 남은일(c, 요약, 알림, 장부더함) {
     // PC 「SYNK 게시 성과 판정」 예약이 하던 올리기를 대신한다: 그 두 경로만 origin에 올린다(서버 extra.jsonl은 origin에 들어간 줄만 걷는다).
     let u;
     try {
-      u = await c.올리기(c.작업본, ['docs/_ops/게시성과.jsonl', 'docs/마케팅/게시성과.md'], `chore(게시 성과): 서버 판정 ${장부더함 || Number(v.lines) || 0}줄 받음(서버자동화 받기)`);
+      u = await c.올리기(c.작업본, o.경로들, o.메시지(장부더함 || Number(v.lines) || 0));
     } catch (e) { u = { 결과: '실패', 이유: String(e?.message || '').split(/\s/)[0] }; }
     const 결과 = u?.결과 || '모름';
-    요약.장부올리기 = ['올림', '올릴 것 없음'].includes(결과) ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
+    요약[o.올리기칸] = ['올림', '올릴 것 없음'].includes(결과) ? 결과 : `${결과 === '실패' ? '실패' : 결과}${u?.이유 ? `(${String(u.이유).slice(0, 80)})` : ''}`;
     if (!['올림', '올릴 것 없음'].includes(결과)) {
-      알림.push(`게시 성과 장부 · 요약을 origin에 올리지 못했습니다(${요약.장부올리기}) — 다음 회차에 다시 올립니다.`);
+      알림.push(`${o.이름} 장부 · 요약을 origin에 올리지 못했습니다(${요약[o.올리기칸]}) — 다음 회차에 다시 올립니다.`);
       return false;
     }
   }
@@ -726,24 +753,31 @@ async function 받기(옵션 = {}) {
   try {
     const 받음 = await 받기본체(c, 요약, 알림);
     // 서버에 붙지 못했거나 받을 것이 없어도, 앞 회차에 남은 요약 · 올리기는 이어서 한다(GPT GC10).
-    if (c.미리보기) { if (대기읽기(c.자리.게시대기)) 요약.남은게시일 = '있음(미리 보기라 하지 않음)'; return 끝(받음.코드); }
+    if (c.미리보기) {
+      if (대기읽기(c.자리.게시대기)) 요약.남은게시일 = '있음(미리 보기라 하지 않음)';
+      if (대기읽기(c.자리.채널대기)) 요약.남은채널일 = '있음(미리 보기라 하지 않음)';
+      return 끝(받음.코드);
+    }
     const 다함 = await 남은일(c, 요약, 알림, 받음.장부더함);
-    return 끝(Math.max(받음.코드, 다함 ? 0 : 1));
+    // 게시 성과 쪽이 실패해도 채널 쪽 남은 일은 따로 잇는다(서로 다른 장부).
+    const 채널다함 = await 채널남은일(c, 요약, 알림, 받음.채널더함);
+    return 끝(Math.max(받음.코드, 다함 && 채널다함 ? 0 : 1));
   } finally { if (풀기) 풀기(); }
 }
 
 /** 받기의 본체: 목록 → 고르기 → 본문 → 자리마다 쓰기. → { 코드, 장부더함 } */
 async function 받기본체(c, 요약, 알림) {
-  const 끝 = (코드, 장부더함 = 0) => ({ 코드, 장부더함 });
+  let 채널더함 = 0;
+  const 끝 = (코드, 장부더함 = 0) => ({ 코드, 장부더함, 채널더함 });
   let 주소 = null;
   if (!c.읽기) {
     try { 주소 = await c.주소(); need(/^\d{1,3}(\.\d{1,3}){3}$/.test(String(주소)), 'ADDRESS_INVALID', true); }
-    catch (e) { 알림.push(`예비 노드 주소를 읽지 못했습니다(${String(e.message || '').split(/\s/)[0]}).`); return 끝(2); }
+    catch (e) { 알림.push(`자동화 노드 주소를 읽지 못했습니다(${String(e.message || '').split(/\s/)[0]}).`); return 끝(2); }
   }
   let 목록;
-  try { 목록 = 원격(c, 주소, { mode: 'list', root: c.원격뿌리 }); } catch (e) {
+  try { 목록 = 원격(c, 주소, { mode: 'list' }); } catch (e) {
     if (!(e instanceof 받기오류)) throw e;
-    알림.push(e.연결 ? `예비 노드에 붙지 못했습니다(${e.message}).` : `서버 자동화 내보내기를 읽지 못했습니다(${e.message}).`);
+    알림.push(e.연결 ? `자동화 노드에 붙지 못했습니다(${e.message}).` : `서버 자동화 내보내기를 읽지 못했습니다(${e.message}).`);
     return 끝(e.연결 ? 2 : 1);
   }
   if (!목록.present) { 요약.없음 = true; return 끝(0); }
@@ -755,9 +789,9 @@ async function 받기본체(c, 요약, 알림) {
     return 끝(0);
   }
   let 본문;
-  try { 본문 = 원격(c, 주소, { mode: 'read', root: c.원격뿌리, rels: 고름.받을.map((e) => e.rel), fileLimit: 기본.파일상한, cap: 기본.상한바이트, maxFiles: 기본.파일수상한 }); } catch (e) {
+  try { 본문 = 원격(c, 주소, { mode: 'read', rels: 고름.받을.map((e) => e.rel), fileLimit: 기본.파일상한, cap: 기본.상한바이트, maxFiles: 기본.파일수상한 }); } catch (e) {
     if (!(e instanceof 받기오류)) throw e;
-    알림.push(`예비 노드에서 본문을 읽지 못했습니다(${e.message}).`);
+    알림.push(`자동화 노드에서 본문을 읽지 못했습니다(${e.message}).`);
     return 끝(e.연결 ? 2 : 1);
   }
   // 요청한 경로가 응답에 모두 왔는지 대조한다 — 서버 상한 · 그 밖의 까닭으로 빠진 것은 누락으로 적고 1로 끝낸다(GPT GC13).
@@ -786,7 +820,7 @@ async function 받기본체(c, 요약, 알림) {
     if (스캔날) { 스캔날들.set(스캔날, (스캔날들.get(스캔날) || new Map()).set(f.rel, { rel: f.rel, buf, mtime: f.mtime })); continue; }
     try {
       const p = 계획(f.rel, { buf, mtime: f.mtime }, c);
-      if (p.할일 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(SHAPE)`); continue; }
+      if (p.할일 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(${p.코드 || 'SHAPE'})`); continue; }
       if (p.할일 === '그대로') {
         요약.그대로 += 1;
         if (p.시각만 && !c.미리보기 && p.때) { const t = new Date(p.때); try { fs.utimesSync(p.자리, t, t); } catch { /* 그대로 */ } }
@@ -807,6 +841,15 @@ async function 받기본체(c, 요약, 알림) {
         if (됨.할일 === '그대로') { 요약.그대로 += 1; continue; }
         // 남은 일 표시는 장부쓰기가 장부를 바꾸기 직전에 이미 적었다(GPT GB4 · GC10).
         장부더함 += 됨.더함;
+        요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: '합침', 더함: 됨.더함 });
+        continue;
+      }
+      if (p.채널장부) {
+        const 됨 = 채널장부쓰기(c, buf);
+        if (됨.할일 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(${됨.코드 || 'SHAPE'})`); continue; }
+        if (됨.할일 === '잠김') { 요약.미룸.push(`${f.rel}(채널 성과 쓰기가 돌고 있음)`); continue; }
+        if (됨.할일 === '그대로') { 요약.그대로 += 1; continue; }
+        채널더함 += 됨.더함;
         요약.바꿈.push({ rel: f.rel, 자리: p.자리, 할일: '합침', 더함: 됨.더함 });
         continue;
       }
@@ -848,7 +891,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
+module.exports = { 받기, 남은일, 채널남은일, 채널장부쓰기, 채널델타온전, 대기읽기, 보존쓰기, 로컬JSON, 원격요청, ssh인자, 설정, 채널서버중복빼기, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본, 자동화노드, 자동화노드주소, KEY, PULL_KEY, PULL_USER, KNOWN, ALIAS };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

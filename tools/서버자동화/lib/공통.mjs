@@ -1,4 +1,4 @@
-// 서버 운영 자동화(tools/서버자동화) 공통 — 예비 노드에서 Node 24 내장 모듈만으로 돈다.
+// 서버 운영 자동화(tools/서버자동화) 공통 — 자동화 노드(synk-auto-1)에서 Node 24 내장 모듈만으로 돈다.
 // 경로 · 꺼짐 표시 · 잠금 · 원자적 쓰기 · 비밀값 가리기 · 실행 상태 · 얇은 리포 맞추기 · 수집 서버 공모 보고서 합치기.
 // 비밀값(토큰 · 비밀번호 · 키)은 어떤 출력에도 싣지 않는다. 바깥으로 나가는 글은 모두 가리기()를 거친다.
 import fs from 'node:fs';
@@ -381,6 +381,10 @@ export const SPARSE = Object.freeze([
   '/docs/마케팅/게시성과.md',
   '/docs/마케팅/채널성과.md',
   '/docs/마케팅/온라인마케팅지도/engagement/company/',
+  // 채널 팔로워 재기(channel-followers): 계정성과점검.js가 company/account-catalog.mjs와 이 analytics.mjs(shiftDate)를 불러온다.
+  '/docs/마케팅/온라인마케팅지도/engagement/company/account-catalog.mjs',
+  '/docs/마케팅/온라인마케팅지도/engagement/analytics.mjs',
+  '/docs/_ops/채널성과.jsonl',
   '/docs/마케팅/*/기획.md',
   '/docs/마케팅/*/게시글.md',
   '/docs/마케팅/*/게시/*.json',

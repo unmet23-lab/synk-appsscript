@@ -1,12 +1,14 @@
 #!/usr/bin/env node
-// 서버 운영 자동화 설치(PC에서 돈다) — 예비 노드(synk-company-2)에 tools/서버자동화를 올리고, 주 노드(synk-company-1)에 게시 성과 스냅샷 내보내기를 건다.
-// 두 노드의 지금 주소는 GCE에서 읽고(사설 주소 · 인스턴스 id 대조), 고정 호스트 키로만 붙는다. 서버 준비 글은 ssh 표준 입력으로 보내
+// 서버 운영 자동화 설치(PC에서 돈다) — 자동화 노드(synk-auto-1, yuhobuilds 프로젝트)에 tools/서버자동화를 올리고, 주 노드(synk-company-1)에 게시 성과 스냅샷 내보내기를 건다.
+// 두 노드의 지금 주소는 GCE에서 읽고(인스턴스 id · 주소 대조), 고정 호스트 키로만 붙는다. 자동화 노드는 tools/자동화서버/노드.mjs의 clasp 토큰 ·
+// 고정 id(~/.ssh/known_hosts_synk_auto.id)로 주소를 읽고 ~/.ssh/synk_auto 열쇠로, 주 노드는 Vertex 토큰과 ~/.ssh/synk_company_20261008 열쇠로 붙는다. 서버 준비 글은 ssh 표준 입력으로 보내
 // `sudo -n bash -s -- <명령>`으로 돌린다. 수집 서버(tools/수집서버)와 경로 · 단위 · 사용자를 나눈다.
 //
 //   node tools/서버자동화/설치.mjs --확인                 사용자 · 폴더 · 리포 · 자격 있음/없음(값은 안 보임) · 타이머 · 최근 실행
 //   node tools/서버자동화/설치.mjs --실행 [--켜기] [--원격무시]  (미커밋 변경이 있으면 멈춤) 묶음 올림 → 서버 deploy 한 번: 멈춤 → 준비 → 코드(parse5 포함) → 단위 → 얇은 리포(PC 커밋 대조) → 다시 켬
-//   node tools/서버자동화/설치.mjs --자격올리기           PC 자격 · 보관함을 디스크 임시 파일 없이 SSH 표준 입력으로 넣는다
-//   node tools/서버자동화/설치.mjs --주노드설치           주 노드에 스냅샷 내보내기와 타이머를 걸고 두 노드 키를 서로 고정한다
+//   node tools/서버자동화/설치.mjs --자격올리기           PC 자격 · 보관함을 디스크 임시 파일 없이 SSH 표준 입력으로 넣는다(gcs-media-gc.json 필수, 없이 올리려면 --부분허용)
+//   node tools/서버자동화/설치.mjs --받기열쇠             PC 받기 전용 열쇠 ~/.ssh/synk_ops_pull(없으면 만듦)을 synk-ops-pull에 강제 명령으로 심는다(--실행도 함께 한다)
+//   node tools/서버자동화/설치.mjs --주노드설치           자동화 노드 check-ingest를 먼저 본 뒤 주 노드에 스냅샷 내보내기와 타이머를 걸고 두 노드 키를 서로 고정한다
 //   node tools/서버자동화/설치.mjs --지금실행 <이름>      synk-ops-<이름>.service를 지금 돌리고 상태와 최근 기록 20줄을 본다(시한은 그 단위 timeoutMin + 3분)
 //   node tools/서버자동화/설치.mjs --켜기 | --끄기        타이머를 켜고 끈다(끄기는 /etc/synk-ops/off도 만든다)
 //   node tools/서버자동화/설치.mjs --ytdlp갱신              수요 스캔이 쓰는 서버 yt-dlp를 최신 판으로 올린다
@@ -24,13 +26,21 @@ export const REPO = path.resolve(HERE, '..', '..');
 const require = createRequire(import.meta.url);
 
 const PROJECT = 'synk-bake-unmet27';
-export const STANDBY = Object.freeze({ name: 'synk-company-2', zone: 'asia-northeast3-b', id: '8318146427425792493', privateIp: '10.77.0.3' });
-export const PRIMARY = Object.freeze({ name: 'synk-company-1', zone: 'asia-northeast3-a', id: '6695198820229895670', privateIp: '10.77.0.2' });
+// 자동화 노드(옛 예비 노드 synk-company-2를 대신한다). 다른 프로젝트 · VPC라 주 노드는 고정 공인 주소(staticIp)로 스냅샷을 보낸다.
+export const STANDBY = Object.freeze({ name: 'synk-auto-1', project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a', id: '2686786313402650558', staticIp: '34.47.95.47' });
+export const PRIMARY = Object.freeze({ name: 'synk-company-1', zone: 'asia-northeast3-a', id: '6695198820229895670', privateIp: '10.77.0.2', staticIp: '34.64.75.9' });
+// synk-auto-1이 구글에 알린 고정 SSH 호스트 키(공개 값). 주 노드 known_hosts에 넣고, --주노드설치 때 실제 키와 대조한다.
+export const STANDBY_HOST_KEY = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb';
 const KEY = path.join(os.homedir(), '.ssh', 'synk_company_20261008');
-const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_argon');
+const STANDBY_KEY = path.join(os.homedir(), '.ssh', 'synk_auto');
+const STANDBY_KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto');
+const STANDBY_ALIAS = 'synk-auto';
+// PC 받기(받기.cjs) 전용 사용자와 열쇠(GA6). 관리 열쇠 synk_auto와 나누고, 서버 authorized_keys가 고정 읽기 프로그램에 묶는다.
+export const PULL_USER = 'synk-ops-pull';
+export const PULL_KEY = path.join(os.homedir(), '.ssh', 'synk_ops_pull');
 const PREP = path.join(HERE, '서버준비.sh');
 const PRIMARY_PREP = path.join(HERE, 'primary', '주노드준비.sh');
-// 서버(예비 노드 app)에 올리지 않는 파일: PC 도구 · 문서 · 주 노드 몫(primary/는 --주노드설치가 따로 보낸다).
+// 서버(자동화 노드 app)에 올리지 않는 파일: PC 도구 · 문서 · 주 노드 몫(primary/는 --주노드설치가 따로 보낸다).
 export const PC_ONLY = new Set(['설치.mjs', '서버준비.sh', '받기.cjs', '받기예약.ps1', '단위만들기.mjs', 'README.md']);
 const PC_ONLY_DIRS = new Set(['primary']);
 const CODE_EXT = /\.(c|m)?js$/;
@@ -142,7 +152,9 @@ export function scriptWithVars(script, vars) {
 
 // ---------- 서버에 붙기 ----------
 
+/** 노드의 지금 공인 주소. 자동화 노드는 노드.mjs(clasp 토큰 · x-goog-user-project · 고정 id 대조), 주 노드는 Vertex 토큰으로 읽는다. */
 async function gceAddress(node) {
+  if (node === STANDBY) return standbyAddress();
   const { 벌텍스토큰, 벌텍스프로젝트 } = require(path.join(REPO, 'tools', '모델정책.js'));
   if (벌텍스프로젝트() !== PROJECT) throw Error('VERTEX_PROJECT_MISMATCH');
   const url = `https://compute.googleapis.com/compute/v1/projects/${PROJECT}/zones/${node.zone}/instances/${node.name}`;
@@ -155,9 +167,27 @@ async function gceAddress(node) {
   return nat;
 }
 
-/** 고정 호스트 키: 예비 노드는 수집 서버와 같은 ~/.ssh/known_hosts_synk_argon(별칭 synk-argon-standby), 주 노드는 tools/server-backup/read-status.cjs의 고정 키. */
+/** synk-auto-1 주소: 노드.mjs currentAddress(프로젝트 · 이름 · 고정 id 대조)로 읽고, 예약한 고정 주소와도 같아야 한다. 노드 모듈은 시험이 바꿔 끼운다. */
+export async function standbyAddress({ 노드 = null } = {}) {
+  const m = 노드 || await import(new URL('../자동화서버/노드.mjs', import.meta.url).href);
+  if (m.PROJECT !== STANDBY.project || m.NAME !== STANDBY.name || m.ZONE !== STANDBY.zone) throw Error('STANDBY_NODE_MISMATCH');
+  // 고정한 호스트 키의 인스턴스 id가 정본 id와 정확히 같아야 한다(GB3 — 같은 이름으로 다시 만든 다른 VM에 붙지 않게). 받기.cjs와 같은 엄격성이다.
+  const idFile = `${m.KNOWN || STANDBY_KNOWN}.id`;
+  let 고정id = null;
+  try { 고정id = fs.readFileSync(idFile, 'utf8').trim(); } catch { /* 없음 */ }
+  if (고정id !== STANDBY.id) throw Error('STANDBY_ID_MISMATCH');
+  const tok = await m.토큰();
+  const nat = await m.currentAddress({ tok, expectedId: STANDBY.id });
+  if (nat !== STANDBY.staticIp) throw Error('NODE_MISMATCH ' + STANDBY.name);
+  return nat;
+}
+
+/** 붙는 열쇠: 자동화 노드는 ~/.ssh/synk_auto, 주 노드는 ~/.ssh/synk_company_20261008. */
+export function sshKey(which) { return which === 'standby' ? STANDBY_KEY : KEY; }
+
+/** 고정 호스트 키: 자동화 노드는 노드.mjs가 고정한 ~/.ssh/known_hosts_synk_auto(별칭 synk-auto), 주 노드는 tools/server-backup/read-status.cjs의 고정 키. */
 function pinned(which) {
-  if (which === 'standby') return { known: KNOWN, alias: 'synk-argon-standby', temp: null };
+  if (which === 'standby') return { known: STANDBY_KNOWN, alias: STANDBY_ALIAS, temp: null };
   const { NODES } = require(path.join(REPO, 'tools', 'server-backup', 'read-status.cjs'));
   const n = NODES.find((x) => x.role === 'company');
   if (!n || n.id !== PRIMARY.id || n.privateIp !== PRIMARY.privateIp) throw Error('PRIMARY_PIN_MISMATCH');
@@ -166,20 +196,24 @@ function pinned(which) {
   return { known: temp, alias: n.alias, temp };
 }
 
-/** 예비 노드의 고정 호스트 키(주 노드 known_hosts에 넣는다). */
+/** 자동화 노드의 고정 호스트 키(주 노드 known_hosts에 넣는다). read-status.cjs의 같은 노드 고정 키와 어긋나면 멈춘다. */
 export function standbyHostKey() {
   const { NODES } = require(path.join(REPO, 'tools', 'server-backup', 'read-status.cjs'));
   const n = NODES.find((x) => x.id === STANDBY.id);
-  if (!n || !/^ssh-ed25519 [A-Za-z0-9+/=]{60,}$/.test(n.hostKey)) throw Error('STANDBY_PIN_MISSING');
-  return n.hostKey;
+  if (!/^ssh-ed25519 [A-Za-z0-9+/=]{60,}$/.test(STANDBY_HOST_KEY)) throw Error('STANDBY_PIN_MISSING');
+  if (n && n.hostKey !== STANDBY_HOST_KEY) throw Error('STANDBY_PIN_MISMATCH');
+  return STANDBY_HOST_KEY;
 }
+
+/** 주 노드 known_hosts 한 줄: 자동화 노드 고정 공인 주소 + 고정 키(주노드준비.sh가 같은 꼴만 받는다). */
+export function primaryKnownLine() { return `${STANDBY.staticIp} ${standbyHostKey()}\n`; }
 
 export const SSH_DEFAULT_MS = 900000;
 
 function ssh(which, host, remote, input, timeout = SSH_DEFAULT_MS) {
   const pin = pinned(which);
   try {
-    const args = ['-i', KEY, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + pin.known.replaceAll('\\', '/'),
+    const args = ['-i', sshKey(which), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + pin.known.replaceAll('\\', '/'),
       '-o', 'HostKeyAlias=' + pin.alias, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20', 'synk@' + host, remote];
     const r = spawnSync('ssh', args, { input, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
     return { code: r.status, out: r.stdout || '', err: r.stderr || '' };
@@ -189,7 +223,7 @@ function ssh(which, host, remote, input, timeout = SSH_DEFAULT_MS) {
 function upload(host, buf, remote) {
   if (!/^\/tmp\/synk-ops-[a-z0-9.-]+$/.test(remote)) throw Error('올리는 자리 꼴이 틀리다');
   const pin = pinned('standby');
-  const r = spawnSync('ssh', ['-i', KEY, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + pin.known.replaceAll('\\', '/'),
+  const r = spawnSync('ssh', ['-i', sshKey('standby'), '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + pin.known.replaceAll('\\', '/'),
     '-o', 'HostKeyAlias=' + pin.alias, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', 'synk@' + host, `umask 077; cat > ${remote}`], { input: buf, timeout: 1200000, maxBuffer: 1024 * 1024, windowsHide: true });
   if (r.status !== 0) throw Error('올리기 실패 ' + r.status + ' ' + String(r.stderr || '').slice(-300));
 }
@@ -221,13 +255,66 @@ function gitCommit() {
  * 두 설치가 겹쳐도 한쪽의 resume이 다른 쪽의 교체 도중 타이머를 다시 돌리지 않는다. 중간에 실패하면 off.install을 둔 채 던진다.
  * 리포 origin/master에 PC 커밋이 없으면 서버가 REPO_BEHIND_LOCAL로 멈춘다(ignoreRemote: --원격무시일 때만 경고 뒤 잇는다).
  */
-export function installSteps(run, { bundle, enable = false, commit = null, ignoreRemote = false }) {
+export function installSteps(run, { bundle, enable = false, commit = null, ignoreRemote = false, pullKey = null }) {
   if (commit !== null && !/^[0-9a-f]{40}$/.test(commit)) throw Error('커밋 꼴이 틀리다(전체 SHA)');
+  if (pullKey !== null && !받기열쇠꼴.test(pullKey)) throw Error('받기 공개키의 꼴이 틀리다');
   const sha = crypto.createHash('sha256').update(bundle).digest('hex');
   const remote = `/tmp/synk-ops-bundle-${rand()}.json`;
   run.upload(Buffer.from(bundle), remote);
-  run.prep(['deploy', remote, sha, commit || 'none', ...(enable ? ['enable'] : []), ...(commit && ignoreRemote ? ['ignore-remote'] : [])]);
+  // 받기 공개키가 있으면 같은 deploy 안에서 install-pull-key를 함께 한다(GA6 — 앱이 깔린 뒤 강제 명령 열쇠를 심는다).
+  run.prep(['deploy', remote, sha, commit || 'none', ...(enable ? ['enable'] : []), ...(commit && ignoreRemote ? ['ignore-remote'] : [])], ...(pullKey ? [{ SYNK_PULL_PUBKEY_B64: pullKey }] : []));
   return sha;
+}
+
+export const 받기열쇠꼴 = /^ssh-ed25519 [A-Za-z0-9+/=]{50,140}( [A-Za-z0-9@._-]+)?$/;
+
+/** PC 받기 전용 열쇠(~/.ssh/synk_ops_pull)의 공개키. 없으면 ssh-keygen -t ed25519로 만든다(개인키는 이 PC 밖으로 나가지 않는다). */
+export function 받기공개키({ key = PULL_KEY, run = (args) => spawnSync('ssh-keygen', args, { encoding: 'utf8', windowsHide: true, timeout: 60_000 }) } = {}) {
+  const 꼭 = (args) => { const r = run(args); if (r.status !== 0) throw Error(`ssh-keygen 실패: ${String(r.stderr || r.error?.message || '').slice(-200)}`); return String(r.stdout || ''); };
+  if (!fs.existsSync(key)) { fs.mkdirSync(path.dirname(key), { recursive: true, mode: 0o700 }); 꼭(['-t', 'ed25519', '-N', '', '-C', PULL_USER, '-f', key]); }
+  // 디스크의 .pub는 믿지 않는다(GC3): 다른 키쌍의 .pub가 놓여 있으면 서버에 엉뚱한 공개키를 심어 받기가 막힌다. 늘 개인키에서 유도한다.
+  const pub = 꼭(['-y', '-f', key]).trim().split(/\r?\n/)[0].trim();
+  if (!받기열쇠꼴.test(pub)) throw Error('받기 공개키의 꼴이 틀리다');
+  const 몸 = (x) => String(x || '').trim().split(/\s+/).slice(0, 2).join(' ');
+  let 있던 = null;
+  try { 있던 = fs.readFileSync(`${key}.pub`, 'utf8'); } catch { /* 없음 */ }
+  if (몸(있던) !== 몸(pub)) fs.writeFileSync(`${key}.pub`, `${pub}\n`, { mode: 0o644 });
+  return pub;
+}
+
+/**
+ * --주노드설치 차례(GB2, 시험이 부른다). run.standby(args, vars?) · run.primary(args, vars?) → 출력. 실패하면 던진다.
+ * 1. 자동화 노드 호스트 키가 고정 키와 같은지 본다. 2. 자동화 노드 check-ingest(받기 사용자 · 스크립트 · inbox)를 먼저 통과해야 주 노드를 바꾼다.
+ * 3. 주 노드 snapshot-save(설치 전 전송 설정 · 꺼짐 표시 · 타이머 enabled/active를 임시 백업, GC1) → install(타이머는 아직 켜지 않음) → 공개키.
+ * 4. 자동화 노드 install-ingest-key. 5. 주 노드 시험 전송(run-now clear-off) → enable.
+ *    3~5 중 어디서 실패하든 주 노드 restore로 설치 전 설정과 타이머 상태를 그대로 되살린 뒤 던진다
+ *    (옛 판은 disable로 꺼 두어 원래 잘 돌던 기존 전송까지 멈췄다). 모두 성공한 뒤에만 commit-backup으로 백업을 치운다.
+ */
+export function primaryInstallSteps(run, { files, hostKey = standbyHostKey(), knownLine = primaryKnownLine() }) {
+  const hk = /HOSTKEY=(ssh-ed25519 [A-Za-z0-9+/=]+)/.exec(run.standby(['host-key']))?.[1];
+  if (hk !== hostKey) throw Error('자동화 노드 호스트 키가 고정 키와 다르다(멈춤)');
+  run.standby(['check-ingest']);
+  run.primary(['snapshot-save']);
+  const 되살림 = (단계, e) => {
+    let 됨 = true;
+    try { run.primary(['restore']); } catch { 됨 = false; }
+    return Error(`${단계}에서 멈춰 주 노드를 ${됨 ? '설치 전 설정 · 타이머 상태로 되살렸다' : '되살리지 못했다(snapshot-restore를 직접 돌리세요)'}: ${e.message}`);
+  };
+  let pub;
+  try {
+    const out = run.primary(['install'], { SYNK_PY_B64: files.py, SYNK_SVC_B64: files.svc, SYNK_TIMER_B64: files.timer, SYNK_KNOWN_B64: knownLine });
+    pub = /PUBKEY=(ssh-ed25519 [A-Za-z0-9+/=]{60,80})/.exec(out)?.[1];
+    if (!pub) throw Error('주 노드 공개키를 읽지 못했다');
+  } catch (e) { throw 되살림('주 노드 설치', e); }
+  try {
+    run.standby(['install-ingest-key', Buffer.from(pub).toString('base64')]);
+  } catch (e) { throw 되살림('자동화 노드 ingest 키 걸기', e); }
+  try {
+    run.primary(['run-now', 'clear-off']);
+    run.primary(['enable']);
+  } catch (e) { throw 되살림('주 노드 시험 전송', e); }
+  run.primary(['commit-backup']);
+  return pub;
 }
 
 /**
@@ -338,6 +425,43 @@ export function claudeKeysBundle(listFile) {
 }
 
 /**
+ * media-gc 최소권한 서비스 계정 JSON(~/SYNK_보안/gcs_media_gc_standby.json) → Buffer | null(없음).
+ * type === 'service_account' · client_email · private_key가 있어야 하고, 틀리면 값 없이 던진다(서버준비.sh GCS_SA_SHAPE와 같은 검사).
+ * 서버에 필요한 칸(type · project_id · client_email · client_id · private_key_id · private_key · token_uri)만 다시 써서 보낸다.
+ */
+/** RSA 개인키를 실제로 파싱하고 서명까지 해 본다(GB4 — 'PRIVATE KEY' 글자만 든 빈 PEM을 거절). 값은 내지 않는다. → 맞나 */
+export function RSA키맞나(pem) {
+  try {
+    const key = crypto.createPrivateKey(pem);
+    if (key.asymmetricKeyType !== 'rsa') return false;
+    crypto.sign('RSA-SHA256', Buffer.from('synk-key-check'), key);
+    return true;
+  } catch { return false; }
+}
+
+export function gcsCredential(file) {
+  const raw = 있으면(file);
+  if (!raw) return null;
+  let v;
+  try { v = JSON.parse(raw.toString('utf8').replace(/^﻿/, '')); } catch { throw Error('GCS_SA_SHAPE: media-gc 서비스 계정 파일이 JSON이 아니다'); }
+  if (!v || typeof v !== 'object' || Array.isArray(v) || v.type !== 'service_account' || typeof v.client_email !== 'string' || !/^[^@\s]+@[^@\s]+$/.test(v.client_email)
+    || typeof v.private_key !== 'string' || !RSA키맞나(v.private_key) || (v.token_uri !== undefined && v.token_uri !== 'https://oauth2.googleapis.com/token')) {
+    throw Error('GCS_SA_SHAPE: media-gc 서비스 계정 파일에 type(service_account) · client_email · private_key가 맞게 있어야 한다');
+  }
+  const keep = Object.fromEntries(['type', 'project_id', 'client_email', 'client_id', 'private_key_id', 'private_key', 'token_uri'].filter((k) => typeof v[k] === 'string').map((k) => [k, v[k]]));
+  return Buffer.from(JSON.stringify(keep));
+}
+
+/**
+ * --자격올리기 필수 자격 확인(GC2): media-gc 서비스 계정(gcs-media-gc.json)이 PC에 없으면(크기 0) --부분허용 없이는 올리지 않고 멈춘다.
+ * 서버의 enable도 같은 파일이 없으면 GCS_SA_MISSING으로 멈추므로, 여기서 먼저 알려 반쪽 자격 묶음을 보내지 않는다.
+ */
+export function 자격필수확인(목록, { 부분허용 = false } = {}) {
+  const gcs = 목록.find(([n]) => n === 'gcs-media-gc.json');
+  if ((!gcs || !gcs[1]) && !부분허용) throw Error('GCS_SA_MISSING: ~/SYNK_보안/gcs_media_gc_standby.json 없음(일부만 올리려면 --부분허용)');
+}
+
+/**
  * 서버로 보낼 자격 묶음(JSON) — 경로는 바꿔 끼울 수 있다(시험). 그록 보고서는 최근 60일만.
  * → { payload(Buffer), 목록: [이름 · 크기] } 값은 목록에 싣지 않는다.
  */
@@ -352,6 +476,7 @@ export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPP
   add(etc, 'google-site-visits.json', 있으면(path.join(home, 'SYNK_보안', '구글_사이트방문_읽기.json')));
   add(etc, 'lab-youtube.json', youtube());
   add(etc, 'claude-keys.json', claudeKeysBundle(path.join(home, 'SYNK_보안', '클로드_키목록.json')));
+  add(etc, 'gcs-media-gc.json', gcsCredential(path.join(home, 'SYNK_보안', 'gcs_media_gc_standby.json')));
   const contest = {};
   // 받기.cjs와 같은 자리: SYNK_GRANTS_DIR이 먼저다(GPT GB11).
   const 지원 = grants || process.env.SYNK_GRANTS_DIR || path.join(보관함, '지원사업');
@@ -402,29 +527,17 @@ async function main(argv) {
     console.log(`${files.length}개`);
     return 0;
   }
-  const modes = ['--확인', '--실행', '--자격올리기', '--주노드설치', '--지금실행', '--켜기', '--끄기', '--ytdlp갱신'].filter(has);
-  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 14).join('\n')); return 1; }
+  const modes = ['--확인', '--실행', '--자격올리기', '--주노드설치', '--지금실행', '--켜기', '--끄기', '--ytdlp갱신', '--받기열쇠'].filter(has);
+  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 15).join('\n')); return 1; }
 
   if (has('--주노드설치')) {
     const [standby, primary] = [await gceAddress(STANDBY), await gceAddress(PRIMARY)];
-    // 1. 예비 노드의 실제 호스트 키가 고정 키와 같은지 본다 → 주 노드 known_hosts에 고정 키를 넣는다.
-    const hk = /HOSTKEY=(ssh-ed25519 [A-Za-z0-9+/=]+)/.exec(prepOn('standby', standby, ['host-key'], null, true))?.[1];
-    const pin = standbyHostKey();
-    if (hk !== pin) throw Error('예비 노드 호스트 키가 고정 키와 다르다(멈춤)');
+    // 호스트 키 대조 → 자동화 노드 check-ingest(GB2) → 주 노드 install → ingest 키(실패하면 주 노드 disable) → 한 번 보내 본 뒤 켬.
     const read = (f) => fs.readFileSync(path.join(HERE, 'primary', f));
-    const out = prepOn('primary', primary, ['install'], {
-      SYNK_PY_B64: read('post-perf-export.py'),
-      SYNK_SVC_B64: read('synk-ops-post-perf-export.service'),
-      SYNK_TIMER_B64: read('synk-ops-post-perf-export.timer'),
-      SYNK_KNOWN_B64: `${STANDBY.privateIp} ${pin}\n`,
-    });
-    const pub = /PUBKEY=(ssh-ed25519 [A-Za-z0-9+/=]{60,80})/.exec(out)?.[1];
-    if (!pub) throw Error('주 노드 공개키를 읽지 못했다');
-    // 2. 예비 노드 synk-ops-ingest에 forced-command로 건다(주 노드 사설 주소에서만).
-    prepOn('standby', standby, ['install-ingest-key', Buffer.from(pub).toString('base64')]);
-    // 3. 먼저 한 번 보내 본다. 실패하면(prepOn이 던진다) 타이머를 켜지 않고 멈춘다(GPT GB4).
-    prepOn('primary', primary, ['run-now', 'clear-off']);
-    prepOn('primary', primary, ['enable']);
+    primaryInstallSteps({
+      standby: (args, vars = null) => prepOn('standby', standby, args, vars, args[0] === 'host-key'),
+      primary: (args, vars = null) => prepOn('primary', primary, args, vars),
+    }, { files: { py: read('post-perf-export.py'), svc: read('synk-ops-post-perf-export.service'), timer: read('synk-ops-post-perf-export.timer') } });
     return 0;
   }
 
@@ -432,6 +545,7 @@ async function main(argv) {
   if (has('--확인')) { prepOn('standby', host, ['status']); return 0; }
   if (has('--ytdlp갱신')) { prepOn('standby', host, ['upgrade-ytdlp']); return 0; }
   if (has('--끄기')) { prepOn('standby', host, ['disable']); return 0; }
+  if (has('--받기열쇠') && !has('--실행')) { prepOn('standby', host, ['install-pull-key'], { SYNK_PULL_PUBKEY_B64: 받기공개키() }); return 0; }
   if (has('--지금실행')) {
     const name = after('--지금실행');
     if (!name || !/^[a-z][a-z0-9-]{1,40}$/.test(name)) throw Error('--지금실행 <이름>(예: health · post-perf · path-diff)');
@@ -443,6 +557,7 @@ async function main(argv) {
   if (has('--자격올리기')) {
     const { payload, 목록 } = credsPayload();
     for (const [n, size] of 목록) console.log(`${n}: ${size ? `${size}바이트` : '없음(건너뜀)'}`);
+    자격필수확인(목록, { 부분허용: has('--부분허용') });
     prepOn('standby', host, ['install-creds'], { SYNK_CREDS_B64: payload });
     return 0;
   }
@@ -456,7 +571,7 @@ async function main(argv) {
     }
     const deps = collectDeps();
     const bundle = buildBundle(files, REPO, commit, deps);
-    const sha = installSteps({ prep: (args) => prepOn('standby', host, args), upload: (buf, remote) => upload(host, buf, remote) }, { bundle, enable: has('--켜기'), commit, ignoreRemote: has('--원격무시') });
+    const sha = installSteps({ prep: (args, vars = null) => prepOn('standby', host, args, vars), upload: (buf, remote) => upload(host, buf, remote) }, { bundle, enable: has('--켜기'), commit, ignoreRemote: has('--원격무시'), pullKey: 받기공개키() });
     console.log(`올린 파일 ${files.length}개 · 의존 ${deps.length}개, 묶음 ${sha.slice(0, 16)}, 커밋 ${commit.slice(0, 12)}`);
     return 0;
   }

@@ -14,15 +14,52 @@
  * 게시·수정·메시지 발송·서버 설정 변경을 하지 않는다. 자격 값은 출력하지 않는다.
  * 공용 작업본에서 돌면 장부·요약을 쓴 뒤 그 두 파일만 곧바로 origin에 올린다(lib/장부올리기.js · 10-21 — 예약 판정 작업이 쓰고
  * 커밋하지 않은 23줄이 공용 작업본에 남아 따라가기를 막았다). 워크트리에서는 그 세션 커밋에 같이 올린다.
+ * 공통: --저장소 <폴더>(기본: 이 도구가 든 저장소)는 장부·요약·계정 목록을 그 저장소에서 읽고 쓴다.
+ *       --안올림(또는 SYNK_CHANNEL_NO_PUSH=1)은 장부·요약만 쓰고 git push(장부올리기)는 하지 않는다(서버 자동화 · PC 받기, 게시성과.js와 같다).
  */
 const fs = require('node:fs');
 const path = require('node:path');
 const { 장부올리기, 장부올리기글 } = require('./lib/장부올리기.js');
+const { acquireLock } = require('./lib/backup-primitives.cjs');
 
 const REPO_ROOT = path.resolve(__dirname, '..');
-const ACCOUNTS_FILE = path.join(REPO_ROOT, 'docs', '마케팅', 'sns-계정.json');
-const LEDGER_FILE = path.join(REPO_ROOT, 'docs', '_ops', '채널성과.jsonl');
-const SUMMARY_FILE = path.join(REPO_ROOT, 'docs', '마케팅', '채널성과.md');
+
+/**
+ * 장부 · 요약 공용 잠금(GA2 · GB1): <저장소>/output/채널성과/잠금. 게시성과.js의 output/게시성과/잠금과 같은 방식이다.
+ * --적기 · --상담 · --재기 · --서버 · --요약과 서버자동화 받기(받기.cjs 채널장부쓰기)가 모두 이 잠금 안에서만 장부를 다시 읽고 쓴다.
+ * 잡혀 있으면 기다림ms(기본 120초, SYNK_CHANNEL_LOCK_WAIT_MS)까지 기다리고, 그래도 못 잡으면 CHANNEL_LEDGER_LOCKED로 던진다(아무것도 쓰지 않는다).
+ * 죽은 프로세스가 남긴 잠금은 acquireLock이 치운다. → 풀기
+ */
+function 장부잠금자리(root = REPO_ROOT) { return path.join(path.resolve(root), 'output', '채널성과', '잠금'); }
+function 장부잠금(root = REPO_ROOT, { 기다림ms } = {}) {
+  const file = 장부잠금자리(root);
+  const env = Number(process.env.SYNK_CHANNEL_LOCK_WAIT_MS);
+  const 한도 = Number.isFinite(기다림ms) ? 기다림ms : Number.isFinite(env) && env >= 0 ? env : 120_000;
+  const 끝 = Date.now() + 한도;
+  const 쉼 = new Int32Array(new SharedArrayBuffer(4));
+  for (;;) {
+    const 풀기 = acquireLock(file);
+    if (풀기) return 풀기;
+    if (Date.now() >= 끝) { const e = new Error('CHANNEL_LEDGER_LOCKED: 다른 채널 성과 쓰기가 돌고 있습니다(output/채널성과/잠금)'); e.code = 'CHANNEL_LEDGER_LOCKED'; throw e; }
+    Atomics.wait(쉼, 0, 0, Math.min(200, Math.max(1, 끝 - Date.now())));
+  }
+}
+/** 잠금 안에서 fn을 돌리고 늘 푼다. */
+function 잠긴채로(root, fn, o) {
+  const 풀기 = 장부잠금(root, o);
+  try { return fn(); } finally { 풀기(); }
+}
+/** 저장소 하나의 계정 목록 · 장부 · 요약 자리. */
+function repoFiles(root = REPO_ROOT) {
+  const repo = path.resolve(root);
+  return {
+    repo,
+    accounts: path.join(repo, 'docs', '마케팅', 'sns-계정.json'),
+    ledger: path.join(repo, 'docs', '_ops', '채널성과.jsonl'),
+    summary: path.join(repo, 'docs', '마케팅', '채널성과.md'),
+  };
+}
+const { accounts: ACCOUNTS_FILE, ledger: LEDGER_FILE, summary: SUMMARY_FILE } = repoFiles();
 
 // 2026-09-18 당시 상담 집계의 역사적 분류. 현재 Google Form에는 이 문항·연결 시트가 없다.
 const CONSULT_BUCKETS = ['페이스북', '인스타', '틱톡', '유튜브', '텔레그램', '추천', '오픈데이', '학교제휴', '워크인', '기타'];
@@ -222,11 +259,12 @@ function unseenServerEntries(entries, ledger) {
 }
 
 // 기본 읽기: 계정성과점검의 읽기(자기 세션 로그인 · GET만 · 그 세션 로그아웃)로 7일 보고 하나만 받는다.
-const readServer = () => require('./계정성과점검.js').읽기({ days: [7] });
+// repo: 계정 원장 · 분석 모듈을 읽을 저장소(--저장소, GB7). 서버 자동화는 얇은 리포를 넘긴다.
+const readServer = ({ repo } = {}) => require('./계정성과점검.js').읽기({ days: [7], ...(repo ? { repo } : {}) });
 
-async function measureServer(accounts, { read = readServer } = {}) {
+async function measureServer(accounts, { read = readServer, repo } = {}) {
   try {
-    const result = await read();
+    const result = await read({ repo });
     return { entries: serverEntries(result, { accounts }), checkedAt: result.checkedAt };
   } catch (error) {
     return { error: error.message, entries: [] };
@@ -348,10 +386,11 @@ function writeSummary(text, file = SUMMARY_FILE) {
   fs.renameSync(file + '.tmp', file);
 }
 
-/** 장부·요약을 쓴 뒤 그 두 파일만 origin에 올린다(공용 작업본에서만 · 못 올려도 실패로 치지 않는다). */
-async function 올리기(설명) {
-  const 경로 = [LEDGER_FILE, SUMMARY_FILE].map(f => path.relative(REPO_ROOT, f).replace(/\\/g, '/'));
-  const 줄 = 장부올리기글(await 장부올리기(경로, `chore(장부): 채널 성과 — ${설명}`), '채널 성과 장부·요약');
+/** 장부·요약을 쓴 뒤 그 두 파일만 origin에 올린다(공용 작업본에서만 · 못 올려도 실패로 치지 않는다). --안올림이면 올리지 않는다. */
+async function 올리기(설명, { files = repoFiles(), 안올림 = false, 저장소지정 = false } = {}) {
+  if (안올림 || process.env.SYNK_CHANNEL_NO_PUSH === '1') { console.log('올리지 않음(--안올림): 장부·요약은 로컬에만 씀'); return; }
+  const 경로 = [files.ledger, files.summary].map(f => path.relative(files.repo, f).replace(/\\/g, '/'));
+  const 줄 = 장부올리기글(await 장부올리기(경로, `chore(장부): 채널 성과 — ${설명}`, 저장소지정 ? { 저장소: files.repo } : {}), '채널 성과 장부·요약');
   if (줄) console.log(줄);
 }
 
@@ -384,11 +423,17 @@ function usage() {
   node tools/채널성과.js --현재      기존 Hermes 수집 사본의 계정·게시 관측 JSON을 읽는다 (파일·장부 변경 없음)
   node tools/채널성과.js --계정      계정 키 목록
 
+  공통: --저장소 <폴더>  그 저장소의 장부·요약·계정 목록을 쓴다
+        --안올림        (또는 SYNK_CHANNEL_NO_PUSH=1) 장부·요약만 쓰고 origin에 올리지 않는다
+
 인지채널 칸: ${CONSULT_COLUMNS.join(', ')}
 `);
 }
 
-async function main(argv) {
+// deps: 시험이 재는 함수(measureAll · measureServer)를 바꿔 끼운다(실제 네트워크 · 자격 없이).
+async function main(argv, deps = {}) {
+  const 재기 = deps.measureAll || measureAll;
+  const 서버재기 = deps.measureServer || measureServer;
   const args = [...argv];
   const take = flag => {
     const i = args.indexOf(flag);
@@ -397,6 +442,16 @@ async function main(argv) {
     args.splice(i, 2);
     return value;
   };
+  // 공통 옵션은 어느 자리에 와도 먼저 걷는다(--저장소 <폴더> · --안올림).
+  const 저장소 = take('--저장소');
+  if (args.includes('--저장소') || 저장소 === undefined || (저장소 !== null && (!저장소 || 저장소.startsWith('--')))) throw new Error('--저장소 뒤에 폴더를 적어 주세요.');
+  const 안올림 = args.includes('--안올림') || process.env.SYNK_CHANNEL_NO_PUSH === '1';
+  for (let i = args.indexOf('--안올림'); i >= 0; i = args.indexOf('--안올림')) args.splice(i, 1);
+  const files = repoFiles(저장소 || REPO_ROOT);
+  const push = 설명 => 올리기(설명, { files, 안올림, 저장소지정: !!저장소 });
+  const ledgerNow = () => readLedger(files.ledger);
+  const 요약쓰기 = () => writeSummary(summarize({ accounts, ledger: ledgerNow() }), files.summary);
+  const 요약이름 = path.relative(files.repo, files.summary).replace(/\\/g, '/');
   if(args[0] === '--현재'){
     const os=require('node:os'),{readCachedPerformance}=require('./operations-home/performance-summary.cjs');
     const file=take('--사본')||path.join(process.env.LOCALAPPDATA||os.homedir(),'hermes','runtime','synk-overview','sns-cache.json');
@@ -404,7 +459,7 @@ async function main(argv) {
     if(!result.available)process.exitCode=1;
     return;
   }
-  const accounts = loadAccounts();
+  const accounts = loadAccounts(files.accounts);
 
   if (args[0] === '--계정') {
     for (const a of accounts) console.log(`${a.key.padEnd(24)} ${a.brand.padEnd(6)} ${PLATFORM_LABEL[a.platform] || a.platform} ${a.handle}${AUTO_PLATFORMS.has(a.platform) ? ' (자동)' : ''}`);
@@ -414,47 +469,53 @@ async function main(argv) {
     const date = take('--날짜');
     if (date && !/^\d{4}-\d{2}-\d{2}$/.test(date)) throw new Error('--날짜는 YYYY-MM-DD 꼴로 적어 주세요.');
     const entry = handEntry(args[1], args.slice(2), { accounts, date });
-    appendLedger([entry]);
-    writeSummary(summarize({ accounts, ledger: readLedger() }));
+    잠긴채로(files.repo, () => { appendLedger([entry], files.ledger); 요약쓰기(); });
     console.log(`적었습니다: ${entry.account} ${Object.entries(METRICS).filter(([, f]) => entry[f] !== undefined).map(([n, f]) => `${n} ${entry[f]}`).join(' · ')}`);
-    await 올리기(`${entry.account} 손으로 적음`);
+    await push(`${entry.account} 손으로 적음`);
     return;
   }
   if (args[0] === '--상담') {
     const complete = args.includes('--전부');
     const rest = args.filter(a => a !== '--전부');
     const entry = consultEntry(rest[1], rest.slice(2), { complete });
-    appendLedger([entry]);
-    writeSummary(summarize({ accounts, ledger: readLedger() }));
+    잠긴채로(files.repo, () => { appendLedger([entry], files.ledger); 요약쓰기(); });
     console.log(`적었습니다: 상담 ${entry.period} · 합 ${Object.values(entry.counts).reduce((s, n) => s + n, 0)}`);
-    await 올리기(`상담 ${entry.period}`);
+    await push(`상담 ${entry.period}`);
     return;
   }
   if (args[0] === '--요약') {
-    writeSummary(summarize({ accounts, ledger: readLedger() }));
-    console.log('요약을 다시 만들었습니다: docs/마케팅/채널성과.md');
-    await 올리기('요약 다시 만듦');
+    잠긴채로(files.repo, 요약쓰기);
+    console.log(`요약을 다시 만들었습니다: ${요약이름}`);
+    await push('요약 다시 만듦');
     return;
   }
   if (args[0] === '--서버') {
     const file = args[1];
     const server = file
       ? { entries: serverEntries(JSON.parse(fs.readFileSync(path.resolve(file), 'utf8')), { accounts }) }
-      : await measureServer(accounts);
+      : await 서버재기(accounts, { repo: files.repo });
     if (server.error) throw new Error(`회사 서버를 읽지 못했습니다: ${server.error}`);
-    const added = unseenServerEntries(server.entries, readLedger());
-    appendLedger(added);
-    writeSummary(summarize({ accounts, ledger: readLedger() }));
+    // 잠금 안에서 장부를 다시 읽고 같은 날 서버 줄을 거른 뒤 덧붙인다(그사이 받기 · --적기가 쓴 줄을 놓치지 않게).
+    const added = 잠긴채로(files.repo, () => {
+      const fresh = unseenServerEntries(server.entries, ledgerNow());
+      appendLedger(fresh, files.ledger);
+      요약쓰기();
+      return fresh;
+    });
     printServer(server.entries, added);
-    await 올리기(`회사 서버 값 ${added.length}줄`);
+    await push(`회사 서버 값 ${added.length}줄`);
     return;
   }
   if (args[0] === '--재기') {
-    const { results, entries } = await measureAll(accounts);
-    const server = await measureServer(accounts);
-    const added = unseenServerEntries(server.entries, readLedger());
-    appendLedger([...entries, ...added]);
-    writeSummary(summarize({ accounts, ledger: readLedger() }));
+    const { results, entries } = await 재기(accounts);
+    const server = await 서버재기(accounts, { repo: files.repo });
+    // 재는 동안(네트워크)은 잠그지 않고, 장부를 다시 읽어 덧붙이고 요약을 쓰는 동안만 잠근다.
+    const added = 잠긴채로(files.repo, () => {
+      const fresh = unseenServerEntries(server.entries, ledgerNow());
+      appendLedger([...entries, ...fresh], files.ledger);
+      요약쓰기();
+      return fresh;
+    });
     for (const r of results) {
       if (r.error) console.log(`✗ ${r.account}: ${r.error}`);
       else if (r.skipped) console.log(`· ${r.account}: ${r.skipped}`);
@@ -462,8 +523,14 @@ async function main(argv) {
     }
     if (server.error) console.log(`✗ 회사 서버: ${server.error}`);
     else printServer(server.entries, added);
-    console.log(`장부에 ${entries.length + added.length}줄을 더했습니다. 요약: docs/마케팅/채널성과.md`);
-    await 올리기(`공개 숫자 ${entries.length}줄 · 회사 서버 값 ${added.length}줄`);
+    console.log(`장부에 ${entries.length + added.length}줄을 더했습니다. 요약: ${요약이름}`);
+    await push(`공개 숫자 ${entries.length}줄 · 회사 서버 값 ${added.length}줄`);
+    // 회사 서버를 못 읽었거나(작업실 자격 만료 · 조회 오류) YouTube 인증 · 조회, Telegram 공개 조회 중 하나라도 오류면
+    // 읽은 값은 다 적고 요약도 만든 뒤 끝 코드 1로 알린다(GB5 · GC7 — 예약이 플랫폼 누락을 성공으로 오인하지 않게).
+    // 공개 페이지에 숫자가 없어 건너뛴 계정(skipped)은 오류가 아니다.
+    const 플랫폼오류 = results.filter(r => r.error).map(r => r.account);
+    if (플랫폼오류.length) console.error(`플랫폼 조회 오류 ${플랫폼오류.length}개: ${플랫폼오류.join(', ')}`);
+    if (server.error || 플랫폼오류.length) process.exitCode = 1;
     return;
   }
   usage();
@@ -479,5 +546,6 @@ if (require.main === module) {
 module.exports = {
   CONSULT_BUCKETS, CONSULT_COLUMNS, loadAccounts, readLedger, appendLedger, parseTelegramPage, toCount, handEntry,
   consultEntry, measureYoutube, measureTelegram, measureAll, summarize, followerChange, localDate,
-  SERVER_SOURCE, serverEntries, unseenServerEntries, measureServer,
+  SERVER_SOURCE, serverEntries, unseenServerEntries, measureServer, repoFiles, main,
+  장부잠금, 장부잠금자리, 잠긴채로,
 };

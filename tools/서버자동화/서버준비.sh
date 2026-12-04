@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 서버 운영 자동화(예비 노드 synk-company-2) 준비 — PC의 `node tools/서버자동화/설치.mjs`가 이 글을 ssh 표준 입력으로 보내
+# 서버 운영 자동화(자동화 노드 synk-auto-1) 준비 — PC의 `node tools/서버자동화/설치.mjs`가 이 글을 ssh 표준 입력으로 보내
 # `sudo bash -s -- <명령> …`으로 돌린다. 서버에 이 파일을 두지 않는다. 여러 번 불러도 같다(멱등).
 # 수집 서버(tools/수집서버의 경로 · 단위 · 사용자)와 나눈다: 여기는 synk-ops만 만진다.
 # 비밀값은 찍지 않는다(있음 · 없음과 권한만).
@@ -15,12 +15,20 @@ ARGON_USER=synk-argon-ultra
 ARGON_NODE=/opt/synk-argon-77yuhbs/bin/node
 SHARED=synk-ops-shared
 EXPORT_GROUP=synk-ops-export
+# PC 받기(받기.cjs) 전용 사용자(GA6). 내보내기 읽기 그룹에는 이 사용자 하나만 든다. 관리 사용자 synk는 그룹에서 뺀다.
 PC_READER=synk
+PULL_USER=synk-ops-pull
+PULL_HOME=/var/lib/synk-ops-pull
+PULL_CMD="/usr/bin/python3 -I $OPT/app/tools/서버자동화/bin/내보내기읽기.py"
+PULL_SSHD_CONF=/etc/ssh/sshd_config.d/61-synk-ops-pull.conf
 SECRETS=$ETC/secrets
 REPO_URL=https://github.com/unmet23-lab/synk-appsscript.git
 INGEST_CMD="$OPT/app/tools/서버자동화/bin/스냅샷받기.sh"
+# 주 노드(synk-company-1)는 다른 프로젝트 · VPC라 스냅샷은 공인 주소(34.64.75.9)로 온다. 같은 VPC였던 옛 판의 사설 주소도 함께 둔다.
 PRIMARY_IP=10.77.0.2
-CRED_NAMES=(workspace.json telegram.env clarity_z67ez8kfp3.txt google-site-visits.json lab-youtube.json claude-keys.json)
+PRIMARY_PUBLIC_IP=34.64.75.9
+INGEST_FROM="$PRIMARY_IP,$PRIMARY_PUBLIC_IP"
+CRED_NAMES=(workspace.json telegram.env clarity_z67ez8kfp3.txt google-site-visits.json lab-youtube.json claude-keys.json gcs-media-gc.json)
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR %s\n' "$*" >&2; exit 1; }
@@ -34,11 +42,16 @@ timers() { find "$UNITS" -maxdepth 1 -name 'synk-ops-*.timer' -printf '%f\n' 2>/
 
 # 사용자: synk-ops(비AI 작업 · 워크스페이스 · 텔레그램), synk-ops-ingest(주 노드 스냅샷 받기 전용, forced-command),
 # synk-argon-ultra(기존 · agy 로그인 · contest-elig와 opensource 수집만). 공유 그룹은 단위의 SupplementaryGroups로만 준다.
-# 내보내기 읽기 그룹 synk-ops-export에는 PC 받기가 붙는 synk 하나만 넣는다(다른 로컬 사용자 synk-collect-* 등은 exports를 못 읽는다, GPT GA1).
+# 내보내기 읽기 그룹 synk-ops-export에는 PC 받기 전용 synk-ops-pull 하나만 넣는다(다른 로컬 사용자 synk-collect-* 등은 exports를 못 읽는다, GPT GA1).
+# 관리(sudo) 사용자 synk는 그룹에서 뺀다 — PC 받기는 관리 열쇠가 아니라 강제 명령에 묶인 받기 열쇠로만 읽는다(GA6).
 ensure_users() {
   getent group "$SHARED" >/dev/null || groupadd --system "$SHARED"
   getent group "$EXPORT_GROUP" >/dev/null || groupadd --system "$EXPORT_GROUP"
-  if id -u "$PC_READER" >/dev/null 2>&1; then usermod -aG "$EXPORT_GROUP" "$PC_READER"; else say "주의: $PC_READER 사용자가 없다(PC 받기가 exports를 읽지 못한다)"; fi
+  if id -u "$PC_READER" >/dev/null 2>&1 && id -nG "$PC_READER" | tr ' ' '\n' | grep -qx "$EXPORT_GROUP"; then
+    gpasswd -d "$PC_READER" "$EXPORT_GROUP" >/dev/null || die "$PC_READER를 $EXPORT_GROUP에서 빼지 못했다"
+    say "$PC_READER를 $EXPORT_GROUP에서 뺐다(받기는 $PULL_USER만)"
+  fi
+  ensure_pull_user
   if ! id -u synk-ops >/dev/null 2>&1; then
     useradd --system --user-group --home-dir /var/lib/synk-ops --create-home --shell /usr/sbin/nologin synk-ops
   fi
@@ -51,6 +64,91 @@ ensure_users() {
   install -d -o root -g synk-ops-ingest -m 0750 /var/lib/synk-ops-ingest
   install -d -o root -g synk-ops-ingest -m 0750 /var/lib/synk-ops-ingest/.ssh
   id -u "$ARGON_USER" >/dev/null 2>&1 || die "$ARGON_USER 사용자가 없다(05:00 조사 설치가 먼저다)"
+}
+
+# PC 받기 전용 사용자(GA6): 그룹은 자기 그룹과 synk-ops-export뿐이고 sudo도 공유 그룹도 없다. 비밀번호는 잠근다('*').
+# 셸은 /bin/sh다(sshd 강제 명령이 사용자 셸로 돈다). 홈과 .ssh는 root 것이라 이 사용자가 authorized_keys를 바꿔 강제 명령을 벗어나지 못한다.
+ensure_pull_user() {
+  local g
+  getent group "$EXPORT_GROUP" >/dev/null || groupadd --system "$EXPORT_GROUP"
+  id -u "$PULL_USER" >/dev/null 2>&1 || useradd --system --user-group --home-dir "$PULL_HOME" --no-create-home --shell /bin/sh "$PULL_USER"
+  usermod -p '*' -s /bin/sh -G "$EXPORT_GROUP" "$PULL_USER"
+  for g in $(id -nG "$PULL_USER"); do case "$g" in "$PULL_USER"|"$EXPORT_GROUP") ;; *) die "$PULL_USER가 있으면 안 되는 그룹에 있다: $g" ;; esac; done
+  [ -L "$PULL_HOME" ] && die "고리가 끼어 있다: $PULL_HOME"
+  install -d -o root -g root -m 0755 "$PULL_HOME"
+}
+
+# 공개키 글 하나를 검사해 낸다(ssh-ed25519 한 줄만). 꼴이 틀리면 1.
+pull_key_text() {
+  local b64=$1 key
+  [[ "$b64" =~ ^[A-Za-z0-9+/]+={0,2}$ ]] || return 1
+  key=$(printf '%s' "$b64" | base64 -d 2>/dev/null) || return 1
+  [[ "$key" != *$'\n'* && "$key" =~ ^ssh-ed25519\ [A-Za-z0-9+/=]{50,140}(\ [A-Za-z0-9@._-]+)?$ ]] || return 1
+  printf '%s' "$key"
+}
+
+# 받기 열쇠를 강제 명령 한 줄로만 둔다(GA6): 이 열쇠로는 무엇을 부르든 root 소유의 고정 읽기 프로그램이 표준 입력의 JSON 요청만 읽는다.
+# sshd 쪽에서도 이 사용자는 포워딩 · 에이전트 · X11 · PTY 없이 같은 명령만 돈다(61-synk-ops-pull.conf). sshd -t가 실패하면 두 파일을 설치 전 그대로 되돌린다.
+install_pull_key() {
+  local key ak="$PULL_HOME/.ssh/authorized_keys" conf="$PULL_SSHD_CONF" bk f
+  key=$(pull_key_text "${SYNK_PULL_PUBKEY_B64:-}") || die "받기 공개키의 꼴이 틀리다"
+  [ -f "$OPT/app/tools/서버자동화/bin/내보내기읽기.py" ] || die "받기 읽기 프로그램이 없다: $OPT/app/tools/서버자동화/bin/내보내기읽기.py (--실행 먼저)"
+  ensure_pull_user
+  [ -L "$PULL_HOME/.ssh" ] && die "고리가 끼어 있다: $PULL_HOME/.ssh"
+  install -d -o root -g root -m 0755 "$PULL_HOME/.ssh"
+  bk=$(mktemp -d /root/.synk-ops-pull-backup.XXXXXXXX)
+  for f in "$ak" "$conf"; do
+    [ -L "$f" ] && { rm -rf -- "$bk"; die "고리가 끼어 있다: $f"; }
+    if [ -e "$f" ]; then cp -a -- "$f" "$bk/$(basename "$f")"; else : > "$bk/$(basename "$f").absent"; fi
+  done
+  restore_pull() {
+    local f b
+    for f in "$ak" "$conf"; do
+      b="$bk/$(basename "$f")"
+      rm -f -- "$f.new"
+      if [ -e "$b.absent" ]; then rm -f -- "$f"
+      elif [ -e "$b" ]; then cp -a -- "$b" "$f.restore" && mv -f -- "$f.restore" "$f"; fi
+    done
+    rm -rf -- "$bk"
+  }
+  printf 'restrict,command="%s" %s\n' "$PULL_CMD" "$key" > "$ak.new"
+  chown root:root "$ak.new"; chmod 0644 "$ak.new"; mv -f "$ak.new" "$ak"
+  # sshd가 함께 읽는 둘째 열쇠 파일과 로그인 스크립트는 두지 않는다.
+  rm -f -- "$PULL_HOME/.ssh/authorized_keys2" "$PULL_HOME/.ssh/rc" "$PULL_HOME/.ssh/environment"
+  if [ -d /etc/ssh/sshd_config.d ]; then
+    cat > "$conf.new" <<EOF
+# SYNK 서버 운영 자동화: PC 받기 전용 사용자(tools/서버자동화/서버준비.sh install-pull-key)
+Match User $PULL_USER
+    AuthenticationMethods publickey
+    PasswordAuthentication no
+    KbdInteractiveAuthentication no
+    AllowTcpForwarding no
+    AllowStreamLocalForwarding no
+    AllowAgentForwarding no
+    X11Forwarding no
+    PermitTTY no
+    PermitTunnel no
+    PermitUserRC no
+    ForceCommand $PULL_CMD
+EOF
+    mv -f "$conf.new" "$conf"
+    sshd -t || { restore_pull; die "sshd 설정 검사가 실패해 받기 열쇠와 sshd 설정을 설치 전 그대로 되돌렸다"; }
+    systemctl reload ssh 2>/dev/null || systemctl reload sshd 2>/dev/null || true
+  fi
+  rm -rf -- "$bk"
+  if grep -Eqi '^\s*AllowUsers\b' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null && ! grep -Eqi "^\s*AllowUsers\b.*$PULL_USER" /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null; then
+    say "주의: sshd AllowUsers에 $PULL_USER가 없다 — 더해야 받는다"
+  fi
+  say "받기 열쇠를 심었다($PULL_USER)"
+}
+
+# 주 노드 설치 전 확인(GB2): 받기 전용 사용자 synk-ops-ingest와 받기 스크립트가 있어야 주 노드를 바꾼다. 없으면 아무것도 바꾸지 않고 실패한다.
+check_ingest() {
+  id -u synk-ops-ingest >/dev/null 2>&1 || die "INGEST_USER_MISSING: synk-ops-ingest 사용자가 없다(--실행 먼저)"
+  [ -x "$INGEST_CMD" ] || die "INGEST_CMD_MISSING: 받기 스크립트가 없거나 실행할 수 없다: $INGEST_CMD (--실행 먼저)"
+  [ -d /var/lib/synk-ops-ingest/.ssh ] && [ ! -L /var/lib/synk-ops-ingest/.ssh ] || die "INGEST_HOME_INVALID: /var/lib/synk-ops-ingest/.ssh가 없거나 고리다"
+  [ -d "$ROOT/inbox" ] && [ ! -L "$ROOT/inbox" ] || die "INGEST_INBOX_MISSING: $ROOT/inbox가 없다(--실행 먼저)"
+  say "ingest 준비됨"
 }
 
 # 폴더는 tmpfiles 한 장으로 정한다(재부팅 뒤에도 권한이 같다). 내보내기 path/ · opensource/는 90일 지난 것을 치운다.
@@ -73,6 +171,7 @@ d $ROOT/data 2751 synk-ops $SHARED -
 d $ROOT/data/reaction-report 0750 synk-ops synk-ops -
 d $ROOT/data/site-visits 0750 synk-ops synk-ops -
 d $ROOT/data/post-perf 0750 synk-ops synk-ops -
+d $ROOT/data/channel-followers 0750 synk-ops synk-ops -
 d $ROOT/data/media-gc 0750 synk-ops synk-ops -
 d $ROOT/data/opensource 2770 synk-ops $SHARED -
 d $ROOT/data/demand-scan 0750 synk-ops synk-ops 14d
@@ -87,6 +186,7 @@ d $ROOT/exports/demand-scan 2750 synk-ops $EXPORT_GROUP 14d
 d $ROOT/exports/sns-health 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/reaction-report 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/post-perf 2750 synk-ops $EXPORT_GROUP -
+d $ROOT/exports/channel-followers 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/media-gc 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/path 2750 synk-ops $EXPORT_GROUP 90d
 d $ROOT/exports/contest 2750 synk-ops $EXPORT_GROUP -
@@ -384,7 +484,7 @@ init_repo() {
 #    경로를 root가 따라가 검사 범위 밖 파일을 건드리지 않게(GPT GC5). 폴더는 lstat으로 링크가 아닌지 보고, 임시 파일을 O_EXCL|O_NOFOLLOW로 만든다.
 # 3. 서버가 주인인 보존 파일(자격판정 · 멈춤감시 · 본것 · AI재기 장부 · 그록 보고서)은 없을 때만 넣는다. 존재 검사와 저장을 나누지 않고 linkSync(임시, 대상)
 #    한 번으로 원자적으로 만들고, EEXIST면 서버 것을 둔다(GPT GC6). 링크를 못 쓰는 곳은 O_CREAT|O_EXCL|O_NOFOLLOW로 연다.
-# 4. 비밀 파일 6개만 root로 /etc/synk-ops/secrets(root 0700)에 0600으로 쓴다. 값은 찍지 않고 넣은 이름과 크기만 찍는다.
+# 4. 비밀 파일 7개만 root로 /etc/synk-ops/secrets(root 0700)에 0600으로 쓴다. 값은 찍지 않고 넣은 이름과 크기만 찍는다.
 CREDS_JS='
 import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto"; import { spawnSync } from "node:child_process";
 const [root, etc, runnerJson, sharedJs] = process.argv.slice(1);
@@ -393,7 +493,7 @@ const F = fs.constants; const NOFOLLOW = F.O_NOFOLLOW || 0;
 const fail = (m) => { console.error("CREDS_INVALID " + m); process.exit(3); };
 let j; try { j = JSON.parse(fs.readFileSync(0, "utf8")); } catch { console.error("CREDS_NOT_JSON"); process.exit(3); }
 if (!j || typeof j !== "object" || Array.isArray(j) || j.schema !== "synk-ops-creds/v1") { console.error("CREDS_SHAPE"); process.exit(3); }
-const ETC_NAMES = ["workspace.json", "telegram.env", "clarity_z67ez8kfp3.txt", "google-site-visits.json", "lab-youtube.json", "claude-keys.json"];
+const ETC_NAMES = ["workspace.json", "telegram.env", "clarity_z67ez8kfp3.txt", "google-site-visits.json", "lab-youtube.json", "claude-keys.json", "gcs-media-gc.json"];
 const CONTEST_OVERWRITE = ["신청현황.json", "신청자조건.json", "공모지도.json", "통합목록.json"];
 const CONTEST_KEEP = ["자격판정.json", "멈춤감시.json"];
 const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
@@ -406,6 +506,8 @@ const dec = (label, b64) => {
   return buf;
 };
 const json = (label, buf) => { try { return JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(buf)); } catch { fail("NOT_JSON " + label); } };
+// RSA 개인키를 실제로 파싱하고 서명까지 해 본다(GB4). 빈 PEM 본문 · 다른 종류 키는 거절하고, 값은 오류에 싣지 않는다.
+const rsaOk = (pem) => { try { const k = crypto.createPrivateKey(pem); if (k.asymmetricKeyType !== "rsa") return false; crypto.sign("RSA-SHA256", Buffer.from("synk-key-check"), k); return true; } catch { return false; } };
 const obj = (label, v) => { if (v != null && (typeof v !== "object" || Array.isArray(v))) fail("SHAPE " + label); return v || {}; };
 // 폴더 사슬에 링크가 끼어 있으면(있는 데까지) 거절한다. 없는 폴더는 쓰는 쪽이 만든다.
 const safeDirs = (base, relDir) => {
@@ -423,6 +525,8 @@ for (const [name, b64] of Object.entries(obj("etc", j.etc))) {
   if (name.endsWith(".json")) {
     const v = json(name, buf);
     if (name === "workspace.json" && (!v || typeof v.email !== "string" || typeof v.password !== "string" || !v.email || !v.password)) fail("WORKSPACE_SHAPE");
+    // media-gc 최소권한 서비스 계정(자동화 노드에는 VM 서비스 계정이 없다). 형식만 보고 값은 찍지 않는다.
+    if (name === "gcs-media-gc.json" && (!v || typeof v !== "object" || Array.isArray(v) || v.type !== "service_account" || typeof v.client_email !== "string" || !/^[^@\s]+@[^@\s]+$/.test(v.client_email) || typeof v.private_key !== "string" || !rsaOk(v.private_key) || (v.token_uri !== undefined && v.token_uri !== "https://oauth2.googleapis.com/token"))) fail("GCS_SA_SHAPE");
     if (name === "lab-youtube.json" && (!v || !["clientId", "clientSecret", "refreshToken"].every((k) => typeof v[k] === "string" && v[k]))) fail("YOUTUBE_SHAPE");
     if (name === "claude-keys.json" && (!v || v.schema !== "synk-claude-keys-bundle/v1" || !v.list || !Array.isArray(v.list["키"]) || !v.list["키"].length || v.list["한도키"] !== undefined || v.list["키"].some((k) => k && k["한도USD"] != null) || !v.keys || typeof v.keys !== "object" || Array.isArray(v.keys))) fail("CLAUDE_KEYS_SHAPE");
     if (name === "claude-keys.json" && !(Object.keys(v.keys).every(keyName) && v.list["키"].every((k) => k && keyName(k["키파일"]) && Object.hasOwn(v.keys, k["키파일"])))) fail("CLAUDE_KEYS_NAME");
@@ -520,7 +624,7 @@ install_creds() {
   [ "$rc" = 0 ] || die "자격을 넣지 못했다(끝 코드 $rc — 3이면 묶음 검사에서 걸려 아무 파일도 쓰지 않았다)"
 }
 
-# 주 노드의 보내기 공개키를 synk-ops-ingest에 forced-command로 건다. 주 노드 사설 주소에서만, 포워딩 · pty 없이.
+# 주 노드의 보내기 공개키를 synk-ops-ingest에 forced-command로 건다. 주 노드 주소(사설 · 공인 고정 주소)에서만, 포워딩 · pty 없이.
 install_ingest_key() {
   local pub
   pub=$(printf '%s' "${1:-}" | base64 -d 2>/dev/null) || die "공개키를 풀지 못했다"
@@ -544,7 +648,7 @@ install_ingest_key() {
     done
     rm -rf -- "$bk"
   }
-  printf 'from="%s",command="%s",restrict,no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty %s synk-ops-primary\n' "$PRIMARY_IP" "$INGEST_CMD" "$pub" > "$ak.new"
+  printf 'from="%s",command="%s",restrict,no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty %s synk-ops-primary\n' "$INGEST_FROM" "$INGEST_CMD" "$pub" > "$ak.new"
   chown root:synk-ops-ingest "$ak.new"; chmod 0640 "$ak.new"; mv -f "$ak.new" "$ak"
   # sshd 쪽에서도 이 사용자는 받기 스크립트 하나만 돈다(Debian 12는 sshd_config.d를 읽는다).
   if [ -d /etc/ssh/sshd_config.d ]; then
@@ -569,7 +673,7 @@ EOF
   if grep -Eqi '^\s*AllowUsers\b' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null && ! grep -Eqi '^\s*AllowUsers\b.*synk-ops-ingest' /etc/ssh/sshd_config /etc/ssh/sshd_config.d/*.conf 2>/dev/null; then
     say "주의: sshd AllowUsers에 synk-ops-ingest가 없다 — 더해야 받는다"
   fi
-  say "ingest key installed (from=$PRIMARY_IP)"
+  say "ingest key installed (from=$INGEST_FROM)"
 }
 
 host_key() { say "HOSTKEY=$(cut -d' ' -f1,2 /etc/ssh/ssh_host_ed25519_key.pub)"; }
@@ -630,9 +734,13 @@ enable_all() {
   [ ${#missing[@]} = 0 ] || say "주의: 자격이 없다(그 단위는 시작에 실패한다): ${missing[*]} — --자격올리기 먼저"
   # 앞 설치가 끝나지 않았으면(off.install — 커밋 대조 실패 · 중간 실패) 켜지 않는다. off.install은 --실행이 끝까지 마칠 때만 지운다(GPT GC1).
   [ -e "$ETC/off.install" ] && die "앞 설치가 끝나지 않았다($ETC/off.install) — --실행을 끝까지 마친 뒤 켜세요"
-  rm -f "$ETC/off"
   local t; t=$(timers)
   [ -n "$t" ] || die "켤 타이머가 없다(--실행 먼저)"
+  # media-gc는 VM 서비스 계정 없이 이 파일로만 인증한다 — 없으면 경고 뒤 켜지 않고 멈춘다(GC2, 인증 불가능한 타이머를 켜지 않게).
+  if printf '%s\n' $t | grep -qx 'synk-ops-media-gc.timer'; then
+    [ -s "$SECRETS/gcs-media-gc.json" ] || die "GCS_SA_MISSING: $SECRETS/gcs-media-gc.json 없음 — PC에서 --자격올리기(~/SYNK_보안/gcs_media_gc_standby.json) 먼저"
+  fi
+  rm -f "$ETC/off"
   systemctl enable --now $t
   say "켜짐"
 }
@@ -663,7 +771,7 @@ run_now() {
 
 status_all() {
   say "== 사용자"
-  local u; for u in synk-ops synk-ops-ingest "$ARGON_USER"; do printf '%s: %s\n' "$u" "$(id -u "$u" 2>/dev/null || echo 없음)"; done
+  local u; for u in synk-ops synk-ops-ingest "$PULL_USER" "$ARGON_USER"; do printf '%s: %s\n' "$u" "$(id -u "$u" 2>/dev/null || echo 없음)"; done
   printf '%s: %s\n' "$SHARED" "$(getent group "$SHARED" | cut -d: -f3 || echo 없음)"
   say "== 폴더"
   stat -c '%A %U:%G %n' "$ROOT" "$ROOT"/* "$ROOT"/exports/* "$ETC" "$SECRETS" 2>/dev/null || true
@@ -677,6 +785,7 @@ status_all() {
   [ -s "$ROOT/home-metrics/.synk/account-metrics/config.json" ] && say "account-metrics config: 있음" || say "account-metrics config: 없음"
   for n in 신청현황.json 통합목록.json 자격판정.json; do [ -s "$ROOT/contest/$n" ] && say "contest/$n: 있음" || say "contest/$n: 없음"; done
   [ -s /var/lib/synk-ops-ingest/.ssh/authorized_keys ] && say "ingest 키: 있음" || say "ingest 키: 없음"
+  [ -s "$PULL_HOME/.ssh/authorized_keys" ] && say "받기 열쇠: 있음 $(stat -c '%a %U:%G' "$PULL_HOME/.ssh/authorized_keys")" || say "받기 열쇠: 없음(--받기열쇠)"
   [ -s "$ROOT/inbox/post-perf-snapshot.json" ] && say "스냅샷: $(stat -c '%y' "$ROOT/inbox/post-perf-snapshot.json" | cut -d. -f1)" || say "스냅샷: 없음"
   say "== 도구"
   printf 'node: %s\n' "$("$OPT/bin/node" --version 2>/dev/null || echo 없음)"
@@ -721,9 +830,13 @@ deploy_all() {
   done
   DEPLOY_BUNDLE="$bundle"
   trap 'rm -f -- "${DEPLOY_BUNDLE:-}"' EXIT
+  # 받기 공개키가 왔으면 바꾸기 전에 꼴부터 본다(틀리면 아무것도 바꾸지 않고 멈춘다).
+  if [ -n "${SYNK_PULL_PUBKEY_B64:-}" ]; then pull_key_text "$SYNK_PULL_PUBKEY_B64" >/dev/null || die "받기 공개키의 꼴이 틀리다"; fi
   pause_install
   ensure_users; ensure_dirs; ensure_node; ensure_venv; say "준비 끝"
   install_app "$bundle" "$sha" "$commit"
+  # 강제 명령이 가리키는 읽기 프로그램(app 안)이 깔린 뒤에 받기 열쇠를 심는다(GA6).
+  if [ -n "${SYNK_PULL_PUBKEY_B64:-}" ]; then install_pull_key; fi
   install_units
   init_repo "$commit" "$ignore"
   resume_install
@@ -742,10 +855,12 @@ case "$cmd" in
   init-repo)      install_lock; init_repo "${1:-}" "${2:-}" ;;
   install-creds)  install_lock; install_creds ;;
   install-ingest-key) install_lock; install_ingest_key "${1:-}" ;;
+  check-ingest)   check_ingest ;;
+  install-pull-key) install_lock; install_pull_key ;;
   host-key)       host_key ;;
   run-now)        run_now "${1:-}" "${2:-}" ;;
   enable)         install_lock; enable_all ;;
   disable)        install_lock; disable_all ;;
   status)         status_all ;;
-  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | prepare | upgrade-ytdlp | pause | resume | install-app <묶음> <sha256> [커밋] | install-units | init-repo [커밋] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-ingest-key <b64 공개키> | host-key | run-now <이름> [초] | enable | disable | status" ;;
+  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | prepare | upgrade-ytdlp | pause | resume | install-app <묶음> <sha256> [커밋] | install-units | init-repo [커밋] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-ingest-key <b64 공개키> | check-ingest | install-pull-key(SYNK_PULL_PUBKEY_B64) | host-key | run-now <이름> [초] | enable | disable | status" ;;
 esac

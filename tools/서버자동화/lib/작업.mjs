@@ -283,6 +283,34 @@ export function 장부합치기(ledgerFile, extraFile, { synced = false } = {}) 
   return { before: new Set([...origin, ...extra]), extra: extra.length, pruned };
 }
 
+/** 계정 건강 요약이 읽는 두 장부와 그 장부로 가는 내보내기 칸. */
+export const 미반영델타칸 = Object.freeze([['post-perf', '게시성과.jsonl'], ['channel-followers', '채널성과.jsonl']]);
+
+/**
+ * 아직 origin에 들지 않은 두 작업의 delta(exports/post-perf/delta*.jsonl · exports/channel-followers/delta*.jsonl)를 리포 장부에 모두 끼운다(GA3).
+ * post-perf와 channel-followers는 같은 sns-health/summary.json을 다시 쓰므로, 한 작업이 자기 장부만 합친 채 요약을 쓰면
+ * PC가 꺼져 origin 반영이 밀린 동안 다른 작업의 최신 측정 시각을 되돌린다. 리포 작업 사본은 작업 끝에 되돌리므로 원격 장부는 바뀌지 않는다.
+ * → { '<칸>': 더한 줄 수 }
+ */
+export function 미반영델타합치기(c) {
+  const out = {};
+  for (const [칸, 장부이름] of 미반영델타칸) {
+    const dir = path.join(c.p.exports, 칸);
+    let names = [];
+    try { names = fs.readdirSync(dir).filter((n) => /^delta(?:-\d{3})?\.jsonl$/.test(n)).sort(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    const 델타 = [...new Set(names.flatMap((n) => 줄읽기(path.join(dir, n))))];
+    const ledger = path.join(c.p.repo, 'docs', '_ops', 장부이름);
+    const origin = 줄읽기(ledger);
+    const 있던 = new Set(origin);
+    const 더할 = 델타.filter((l) => !있던.has(l));
+    out[칸] = 더할.length;
+    if (!더할.length) continue;
+    fs.mkdirSync(path.dirname(ledger), { recursive: true });
+    fs.writeFileSync(ledger, 시간순병합(origin, 더할).줄.join('\n') + '\n');
+  }
+  return out;
+}
+
 async function postPerf(c) {
   const snapFile = path.join(c.p.inbox, 'post-perf-snapshot.json');
   const snap = 스냅샷확인(snapFile, c.now());
@@ -313,6 +341,8 @@ async function postPerf(c) {
     const 요약내보냄 = r.code === 0 && !r.timedOut
       ? 원자복사(path.join(c.p.repo, 'docs', '마케팅', '게시성과.md'), path.join(c.p.exports, 'post-perf', '게시성과.md'), 0o640)
       : false;
+    // 두 작업의 미반영 delta를 모두 끼운 장부로 건강 요약을 쓴다(GA3 — 서로의 최신 측정 시각을 되돌리지 않게).
+    const 델타합침 = 미반영델타합치기(c);
     const r2 = await 노드(c, 'tools/계정건강.js', ['--요약쓰기', '--자리', path.join(c.p.exports, 'sns-health', 'summary.json'), '--저장소', c.p.repo], { timeoutMs: 5 * 60_000 });
     const a = 결과로(r), b = 결과로(r2);
     const failed = a.status === 'failed' || b.status === 'failed';
@@ -320,10 +350,92 @@ async function postPerf(c) {
       status: failed ? 'failed' : 'ok',
       code: failed ? `JUDGE_${a.code || 'OK'}/HEALTH_${b.code || 'OK'}` : null,
       error: [a.error, b.error].filter(Boolean).join(' | ') || null,
-      detail: { newLines: 새줄.length, extraAdded: 더함, deltaLines: 내보낸줄, extraCarried: merged.extra, extraPruned: merged.pruned, synced, summaryExported: 요약내보냄, repo: sync.head || null, syncWarning: sync.warning || null },
+      detail: { newLines: 새줄.length, extraAdded: 더함, deltaLines: 내보낸줄, extraCarried: merged.extra, extraPruned: merged.pruned, synced, summaryExported: 요약내보냄, deltaMerged: 델타합침, repo: sync.head || null, syncWarning: sync.warning || null },
     };
   } finally {
     try { c.revert(); } finally { fs.rmSync(work, { recursive: true, force: true }); 풀기(); }
+  }
+}
+
+/** 회사 서버 값(source: company-server) 줄의 의미 키(계정|잰 날). 받기.cjs 채널서버중복빼기 · 채널성과.js unseenServerEntries와 같은 기준. 아니면 null. */
+export function 채널서버키(line) {
+  let v; try { v = JSON.parse(line); } catch { return null; }
+  return v && v.kind === 'account' && v.source === 'company-server' && typeof v.account === 'string' && typeof v.date === 'string' ? `${v.account}|${v.date}` : null;
+}
+
+/**
+ * 채널 성과 장부 합치기: 서버만 가진 줄(extra)을 리포 장부에 시각 순서로 끼운다. 걷기 · 끼우기 규칙은 장부합치기(post-perf)와 같되,
+ * 회사 서버 값 줄은 글자가 아니라 의미 키(계정 · 잰 날)로도 겹침을 본다(GB3): PC 받기는 같은 계정 · 같은 날 서버 줄이 이미 있으면
+ * at이나 수치가 달라도 더하지 않으므로, 원격 장부에 그 키가 있으면 extra에서도 걷어 서버 요약과 원격 장부가 어긋나지 않게 한다.
+ */
+export function 채널장부합치기(ledgerFile, extraFile, { synced = false } = {}) {
+  const origin = 줄읽기(ledgerFile);
+  const originSet = new Set(origin);
+  const 본키 = new Set(origin.map(채널서버키).filter(Boolean));
+  const 모든extra = [...new Set(줄읽기(extraFile))];
+  const extra = [];
+  for (const l of 모든extra) {
+    if (originSet.has(l)) continue;
+    const k = 채널서버키(l);
+    if (k && 본키.has(k)) continue;
+    if (k) 본키.add(k);
+    extra.push(l);
+  }
+  let pruned = 0;
+  if (synced && extra.length !== 모든extra.length) {
+    pruned = 모든extra.length - extra.length;
+    원자쓰기(extraFile, extra.length ? extra.join('\n') + '\n' : '', 0o640);
+  }
+  if (extra.length) {
+    const merged = 시간순병합(origin, extra).줄;
+    fs.mkdirSync(path.dirname(ledgerFile), { recursive: true });
+    fs.writeFileSync(ledgerFile, merged.join('\n') + '\n');
+  }
+  return { before: new Set([...origin, ...extra]), extra: extra.length, pruned };
+}
+
+/**
+ * 채널 팔로워 재기(PC 예약 「SYNK 게시 성과 판정 --팔로워」의 서버 몫). postPerf와 같은 안전 틀:
+ * 리포 잠금을 쥐고 맞춘 뒤, 서버만 가진 줄(data/channel-followers/extra.jsonl)을 장부에 끼우고(맞추기가 깨끗할 때만 원격에 든 줄을 걷는다)
+ * tools/채널성과.js --재기 --안올림 --저장소 <repo>로 잰다. 새 줄만 extra에 더하고 extra 전체를 exports/channel-followers/delta.jsonl로 내보내며,
+ * 재기가 성공한 회차만 요약(채널성과.md)을 내보낸다. 계정 건강 요약은 새 팔로워 줄로 다시 쓴다. 끝나면(실패해도) 리포를 되돌린다.
+ * 자격: lab-youtube.json(YouTube 공개 통계) · workspace.json(회사 서버 값을 읽는 작업실 자기 세션). 자식 환경은 CREDENTIALS_DIRECTORY를 넘기지 않으므로 파일 경로로 준다.
+ */
+async function channelFollowers(c) {
+  let 풀기 = null;
+  for (let i = 0; i < 60 && !풀기; i += 1) {
+    풀기 = 잠그기(path.join(c.p.state, 'repo.lock'), { maxAgeMs: 2 * 시간 });
+    if (!풀기) await new Promise((r) => setTimeout(r, c.env.SYNK_OPS_TEST_FAST ? 1 : 5000));
+  }
+  if (!풀기) return { status: 'skipped', code: 'REPO_BUSY' };
+  try {
+    const sync = c.sync({ 잠금쥠: true });
+    const synced = !!(sync && sync.ok && !sync.warning);
+    const ledger = path.join(c.p.repo, 'docs', '_ops', '채널성과.jsonl');
+    const extraFile = path.join(c.p.data, 'channel-followers', 'extra.jsonl');
+    const merged = 채널장부합치기(ledger, extraFile, { synced });
+    const env = { SYNK_CHANNEL_NO_PUSH: '1', SYNK_YOUTUBE_CREDENTIAL_FILE: 자격(c, 'lab-youtube.json'), SYNK_WORKSPACE_CREDENTIAL_FILE: 자격(c, 'workspace.json') };
+    const r = await 노드(c, 'tools/채널성과.js', ['--재기', '--안올림', '--저장소', c.p.repo], { env, timeoutMs: 12 * 60_000 });
+    const 새줄 = 줄읽기(ledger).filter((l) => !merged.before.has(l));
+    const 더함 = 줄더하기(extraFile, 새줄);
+    const 내보낸줄 = 델타내보내기(extraFile, path.join(c.p.exports, 'channel-followers', 'delta.jsonl'));
+    // 재기가 실패한 회차의 리포 요약은 원격의 낡은 판일 수 있어 앞 회차가 낸 새 요약을 덮지 않는다(post-perf GB7과 같다).
+    const 요약내보냄 = r.code === 0 && !r.timedOut
+      ? 원자복사(path.join(c.p.repo, 'docs', '마케팅', '채널성과.md'), path.join(c.p.exports, 'channel-followers', '채널성과.md'), 0o640)
+      : false;
+    // 두 작업의 미반영 delta를 모두 끼운 장부로 건강 요약을 쓴다(GA3 — 서로의 최신 측정 시각을 되돌리지 않게).
+    const 델타합침 = 미반영델타합치기(c);
+    const r2 = await 노드(c, 'tools/계정건강.js', ['--요약쓰기', '--자리', path.join(c.p.exports, 'sns-health', 'summary.json'), '--저장소', c.p.repo], { timeoutMs: 5 * 60_000 });
+    const a = 결과로(r), b = 결과로(r2);
+    const failed = a.status === 'failed' || b.status === 'failed';
+    return {
+      status: failed ? 'failed' : 'ok',
+      code: failed ? `MEASURE_${a.code || 'OK'}/HEALTH_${b.code || 'OK'}` : null,
+      error: [a.error, b.error].filter(Boolean).join(' | ') || null,
+      detail: { newLines: 새줄.length, extraAdded: 더함, deltaLines: 내보낸줄, extraCarried: merged.extra, extraPruned: merged.pruned, synced, summaryExported: 요약내보냄, deltaMerged: 델타합침, repo: sync.head || null, syncWarning: sync.warning || null },
+    };
+  } finally {
+    try { c.revert(); } finally { 풀기(); }
   }
 }
 
@@ -345,8 +457,13 @@ async function mediaGc(c) {
   c.sync();
   const cfgFile = path.join(c.p.data, 'media-gc', 'config.json');
   미디어설정맞추기(cfgFile);
+  // 자동화 노드(synk-auto-1)에는 VM 서비스 계정이 없다 — LoadCredential로 받은 최소권한 SA JSON이 있으면 gcs토큰.mjs가 그것으로 토큰을 받는다.
+  // 작업실영상정리.js가 tokenCommand를 이 환경 그대로 부르므로 경로만 넘긴다. 파일이 없으면 gcs토큰.mjs가 SA_FILE_MISSING으로 멈춘다
+  // (메타데이터 폴백 없음, GA5 — 실제 단위는 LoadCredential이 파일이 없을 때 243/CREDENTIALS로 먼저 멈춘다).
+  const sa = c.p.cred ? path.join(c.p.cred, 'gcs-media-gc.json') : null;
+  const env = sa && fs.existsSync(sa) ? { SYNK_GCS_CREDENTIAL_FILE: sa } : {};
   // --실행은 절대 붙이지 않는다(미리 보기만). 지우기는 PC에서 유호님 승인 뒤에만.
-  const r = await 노드(c, 'tools/작업실영상정리.js', ['--설정', cfgFile, '--json'], { timeoutMs: 15 * 60_000 });
+  const r = await 노드(c, 'tools/작업실영상정리.js', ['--설정', cfgFile, '--json'], { env, timeoutMs: 15 * 60_000 });
   let report = null;
   try { report = JSON.parse(String(r.out).trim().split(/\r?\n/).filter(Boolean).pop()); } catch { /* 아래 */ }
   const 코드 = (String(r.err).match(/SYNK_MEDIA_GC ([A-Z_]+)/) || [])[1] || null;
@@ -634,7 +751,7 @@ export function 건강판정(units, runs, firstSeen = {}, now = Date.now()) {
 
 export function 건강글(걸림) {
   return [
-    `[SYNK 서버 자동화] 예비 노드 점검에서 ${걸림.length}건이 걸렸어요.`,
+    `[SYNK 서버 자동화] 자동화 노드(synk-auto-1) 점검에서 ${걸림.length}건이 걸렸어요.`,
     ...걸림.map((x) => `· ${x.id}: ${x.까닭}`),
     '자세한 상태는 PC에서 node tools/서버자동화/설치.mjs --확인 으로 볼 수 있어요.',
   ].join('\n');
@@ -797,6 +914,7 @@ const 작업표 = {
   'account-metrics': accountMetrics,
   analytics,
   'post-perf': postPerf,
+  'channel-followers': channelFollowers,
   'media-gc': mediaGc,
   'path-diff': pathDiff,
   'path-expiry': pathExpiry,

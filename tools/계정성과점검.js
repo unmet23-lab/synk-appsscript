@@ -13,8 +13,9 @@ const keys=['views','likes','comments','shares','saves','reach','followers'];
 const known=n=>typeof n==='number'&&Number.isFinite(n);
 const clean=s=>String(s??'').replace(/[|\r\n]/g,' ');
 
-async function audit({state,reports,checkedAt=new Date().toISOString()}){
- const {accountCatalog,matchAccount,platformKey}=await import(pathToFileURL(path.join(repo,base,'company/account-catalog.mjs')));
+// repo: 계정 원장(account-catalog.mjs)·분석(analytics.mjs)을 읽을 저장소. 채널성과.js --저장소가 넘긴다(GB7).
+async function audit({state,reports,checkedAt=new Date().toISOString(),repo:root=repo}){
+ const {accountCatalog,matchAccount,platformKey}=await import(pathToFileURL(path.join(path.resolve(root),base,'company/account-catalog.mjs')));
  const byAccount=new Map(),orphans=[];
  for(const c of state.channels||[]){const a=c.catalogAccountId?accountCatalog.accounts.find(a=>a.id===c.catalogAccountId&&managed.has(a.accountStatus)&&platformKey(a.platform)===platformKey(c.platform)):matchAccount(c);if(a)byAccount.set(a.id,c);else orphans.push({platform:c.platform,handle:c.handle,url:c.canonicalUrl});}
  const accounts=accountCatalog.accounts.filter(a=>managed.has(a.accountStatus)).map(a=>{
@@ -55,13 +56,13 @@ function markdown(result){
 // session:null — 환경의 빌린 세션 대신 늘 자격으로 새로 로그인한다. 자격이 없으면 빌린 세션으로 대신하지 않고 멈춘다.
 // 시험은 connect·log만 바꿔 끼운다(실제 네트워크·자격 없음).
 // 읽기 — 자기 세션으로 들어가 GET만 하고 그 세션을 닫은 뒤 대조 결과를 돌려준다. 채널 성과 장부(tools/채널성과.js --서버)도 이 길로 읽는다.
-async function 읽기({connect:open=connect,days=[7,30,60,90]}={}){
- const {shiftDate}=await import(pathToFileURL(path.join(repo,base,'analytics.mjs')));
+async function 읽기({connect:open=connect,days=[7,30,60,90],repo:root=repo}={}){
+ const {shiftDate}=await import(pathToFileURL(path.join(path.resolve(root),base,'analytics.mjs')));
  const end=shiftDate(new Date(Date.now()+9*3600000).toISOString().slice(0,10),-1),ws=await open({origin:'https://workspace.synk.im',session:null});
  try{
   const state=await ws.get('/api/state'),reports=[];
   for(const n of days)reports.push({days:n,report:await ws.get('/api/analytics?'+new URLSearchParams({start:shiftDate(end,1-n),end}))});
-  return await audit({state,reports});
+  return await audit({state,reports,repo:root});
  }finally{await ws.post('/api/logout',{}).catch(()=>{});}
 }
 async function main(argv=process.argv.slice(2),{connect:open=connect,log=line=>console.log(line)}={}){

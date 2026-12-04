@@ -685,13 +685,13 @@ test('systemd: 목록.json과 같은 단위 · UTC 시각(KST 주석과 9시간 
   const slice = fs.readFileSync(path.join(dir, 'synk-ops.slice'), 'utf8');
   assert.match(slice, /^MemoryHigh=2G$/m);
   assert.match(slice, /^MemoryMax=3G$/m);
-  assert.equal(목록.units.length, 15);
-  assert.equal(Object.keys(files).length, 31);
+  assert.equal(목록.units.length, 16);
+  assert.equal(Object.keys(files).length, 33);
   const 기대 = {
     'account-metrics': ['00:20', '12:20'], analytics: ['00,03,06,09,12,15,18,21:15'], 'post-perf': ['00,03,06,09,12,15,18,21:34'], 'media-gc': ['02:20'],
     'path-diff': ['18:20', '06:20'], 'path-expiry': ['01:40'], 'contest-alert': ['*:05', '*:35'], 'contest-elig': ['21:15', '04:10'],
     'contest-map': ['00:30', '06:30', '12:00'], 'opensource-collect': ['22:35'], 'opensource-upload': ['23:30', '00:00'], health: ['00:05'],
-    'demand-scan': ['08:40'], 'tool-trends': ['22:10'], 'site-visits-ai': ['Sun *-*-* 19:15'],
+    'demand-scan': ['08:40'], 'tool-trends': ['22:10'], 'site-visits-ai': ['Sun *-*-* 19:15'], 'channel-followers': ['01:34'],
   };
   for (const u of 목록.units) {
     const svc = fs.readFileSync(path.join(dir, `${u.unit}.service`), 'utf8');
@@ -1059,9 +1059,10 @@ test('GB1 · GB2 서버준비.sh: 타이머가 하나도 없어도 timers()는 0
 
 test('GA1 · GA2 · GA10 · GB3 · GB5 서버준비.sh: exports · repo · /etc 권한, secrets 격리, parse5 설치 검증, PC 커밋 대조', () => {
   const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
-  // GA1: exports는 synk-ops:synk-ops-export 2750, other 0, synk만 그룹에
+  // GA1: exports는 synk-ops:synk-ops-export 2750, other 0, 받기 전용 synk-ops-pull만 그룹에(GA6 — 관리 사용자 synk는 뺀다)
   assert.match(prep, /^EXPORT_GROUP=synk-ops-export$/m);
-  assert.match(prep, /usermod -aG "\$EXPORT_GROUP" "\$PC_READER"/);
+  assert.match(prep, /usermod -p '\*' -s \/bin\/sh -G "\$EXPORT_GROUP" "\$PULL_USER"/);
+  assert.match(prep, /gpasswd -d "\$PC_READER" "\$EXPORT_GROUP"/);
   for (const sub of ['', '/site-visits', '/sns-health', '/reaction-report', '/post-perf', '/media-gc', '/path', '/contest', '/opensource', '/demand-scan', '/site-visits-ai']) {
     assert.match(prep, new RegExp(`^d \\$ROOT/exports${sub} 2750 synk-ops \\$EXPORT_GROUP`, 'm'), `exports${sub}`);
   }
@@ -1129,7 +1130,7 @@ test('GB4 주노드준비.sh run-now: 시작이 실패하면 상태와 기록을
   write(path.join(etc, 'standby_ingest_key'), 'KEY');
   write(path.join(etc, 'known_hosts'), 'HOST');
   const sh = fs.readFileSync(path.join(OPS, 'primary', '주노드준비.sh'), 'utf8').replace(/^ETC=.*$/m, `ETC="${셸경로(etc)}"`);
-  const go = (env = {}) => spawnSync(gitBash(), ['-c', `PATH="${셸경로(bin)}:$PATH"; set -- run-now; ${sh.replace(/^#!.*\n/, '')}`], { encoding: 'utf8', env: { ...process.env, ...env } });
+  const go = (env = {}) => spawnSync(gitBash(), ['-s', '--', 'run-now'], { input: `PATH="${셸경로(bin)}:$PATH"\n${sh.replace(/^#!.*\n/, '')}`, encoding: 'utf8', env: { ...process.env, ...env } });
   const r = go({ START: '5' });
   assert.equal(r.status, 5, `${r.stdout}\n${r.stderr}`);
   assert.match(r.stdout, /start 끝 코드 5/);
@@ -1155,8 +1156,9 @@ test('GB4 주노드준비.sh run-now: 시작이 실패하면 상태와 기록을
   assert.match(원문, /backup_all "\$OPT\/post-perf-export\.py" "\$UNITS\/\$UNIT\.service" "\$UNITS\/\$UNIT\.timer" "\$ETC\/known_hosts"/);
   assert.match(원문, /restore_all\(\) \{[\s\S]*?systemctl daemon-reload/);
   const 설치글 = fs.readFileSync(path.join(OPS, '설치.mjs'), 'utf8');
-  const i = 설치글.indexOf("prepOn('primary', primary, ['run-now', 'clear-off'])");
-  const j = 설치글.indexOf("prepOn('primary', primary, ['enable'])");
+  // GB2 뒤로 차례는 primaryInstallSteps에 있다(차례 자체는 GB2 시험이 실제로 돌려 본다).
+  const i = 설치글.indexOf("run.primary(['run-now', 'clear-off'])");
+  const j = 설치글.indexOf("run.primary(['enable'])");
   assert.ok(i > 0 && j > i, '시험 실행이 성공해야(prepOn이 던지지 않아야) 타이머를 켠다');
 });
 
@@ -1280,21 +1282,28 @@ test('GB7 받기: 자격판정은 contest-eligibility와 같은 자격판정.loc
 });
 
 test('GB8 받기: 원격 읽기는 dir_fd로 한 단계씩 O_NOFOLLOW로 내려가 중간 심볼릭 링크로 빠져나가지 않는다', (t) => {
-  const 받기 = require('../tools/서버자동화/받기.cjs');
-  const src = 받기.원격원문({ mode: 'read' });
-  assert.match(src, /cur = os\.open\(ROOT, DIRFLAGS\)/);
-  assert.match(src, /nxt = os\.open\(x, DIRFLAGS, dir_fd=cur\)/);
-  assert.match(src, /fd = os\.open\(parts\[-1\], FLAGS, dir_fd=cur\)/);
-  assert.match(src, /DIRFLAGS = os\.O_RDONLY \| getattr\(os, 'O_DIRECTORY', 0\) \| NOFOLLOW/);
-  assert.doesNotMatch(src, /os\.open\(p, FLAGS\)/);
-  const python = ['python3', 'python'].find((x) => spawnSync(x, ['-I', '-c', 'import os,sys; sys.exit(0 if os.open in os.supports_dir_fd and hasattr(os, "O_DIRECTORY") else 1)'], { encoding: 'utf8' }).status === 0);
-  if (!python || process.platform === 'win32') { t.diagnostic('dir_fd를 쓰는 python 없음 — 실제 실행은 건너뜀(서버 Debian 12에서 돈다)'); return; }
+  // GA6 뒤로 서버 읽기는 받기.cjs의 원격 원문이 아니라 강제 명령 bin/내보내기읽기.py다(뿌리는 SYNK_OPS_EXPORTS_DIR, 시험만 바꾼다).
+  const PY = path.join(OPS, 'bin', '내보내기읽기.py');
+  const src = fs.readFileSync(PY, 'utf8');
+  assert.match(src, /cur = open_dir\(ROOT\)/);
+  assert.match(src, /nxt = open_dir\(x, cur\)/);
+  assert.match(src, /fd = open_file\(parts\[-1\], cur\)/);
+  assert.match(src, /return os\.open\(name, DIRFLAGS, dir_fd=at\)/);
+  assert.match(src, /return os\.open\(name, FLAGS, dir_fd=at\)/);
+  assert.match(src, /DIRFLAGS = os\.O_RDONLY \| getattr\(os, 'O_DIRECTORY', 0\) \| getattr\(os, 'O_NOFOLLOW', 0\)/);
+});
+
+test('GA5 · GB8 받기: 내보내기읽기.py를 실제로 돌리면 중간 심볼릭 링크 폴더는 NOT_FOLDER로 거절한다', (t) => {
+  const python = ['python3', 'python'].find((x) => spawnSync(x, ['-I', '-c', 'import sys; sys.exit(0)'], { encoding: 'utf8' }).status === 0);
+  if (!python) { t.skip('python 없음'); return; }
+  if (process.platform === 'win32' || spawnSync(python, ['-I', '-c', 'import os,sys; sys.exit(0 if os.open in os.supports_dir_fd and hasattr(os, "O_DIRECTORY") else 1)'], { encoding: 'utf8' }).status !== 0) { t.skip('dir_fd를 쓰는 python 없음(서버 Debian 12에서 돈다)'); return; }
+  const PY = path.join(OPS, 'bin', '내보내기읽기.py');
   const d = tmp(t, 'gb8');
   const root = path.join(d, 'exports');
   write(path.join(root, 'path', '2026-12-04', '원문대조_0320.json'), '{"ok":1}');
   write(path.join(d, 'secret', '원문대조_0320.json'), '{"secret":1}');
   fs.symlinkSync(path.join(d, 'secret'), path.join(root, 'path', '2026-12-05'));
-  const run = (rels) => JSON.parse(spawnSync(python, ['-I', '-'], { input: 받기.원격원문({ mode: 'read', root, rels, fileLimit: 1 << 20, cap: 1 << 20 }), encoding: 'utf8' }).stdout);
+  const run = (rels) => JSON.parse(spawnSync(python, ['-I', PY], { input: JSON.stringify({ mode: 'read', rels, fileLimit: 1 << 20, cap: 1 << 20 }), encoding: 'utf8', env: { ...process.env, SYNK_OPS_EXPORTS_DIR: root } }).stdout);
   const out = run(['path/2026-12-04/원문대조_0320.json', 'path/2026-12-05/원문대조_0320.json']);
   assert.equal(Buffer.from(out.files[0].body, 'base64').toString(), '{"ok":1}');
   assert.equal(out.files[1].error, 'NOT_FOLDER');
@@ -1852,7 +1861,7 @@ test('v3 GA2 · GA3 주노드준비.sh: 공개키만 없으면 개인키로 다�
     .replace('/root/.synk-ops-primary-backup.XXXXXXXX', `${셸경로(bk)}/b.XXXXXXXX`);
   const b64 = (s) => Buffer.from(s).toString('base64');
   const vars = { SYNK_PY_B64: b64('print(1)\n'), SYNK_SVC_B64: b64('[Service]\nNEW\n'), SYNK_TIMER_B64: b64('[Timer]\nNEW\n'), SYNK_KNOWN_B64: b64(`10.77.0.3 ssh-ed25519 ${'A'.repeat(68)}\n`) };
-  const go = (args, env = {}) => spawnSync(gitBash(), ['-c', `PATH="${셸경로(bin)}:$PATH"; set -- ${args}; ${sh.replace(/^#!.*\n/, '')}`], { encoding: 'utf8', env: { ...process.env, ...vars, ...env } });
+  const go = (args, env = {}) => spawnSync(gitBash(), ['-s', '--', ...args.split(' ')], { input: `PATH="${셸경로(bin)}:$PATH"\n${sh.replace(/^#!.*\n/, '')}`, encoding: 'utf8', env: { ...process.env, ...vars, ...env } });
   // 기존 설치(옛 단위) + 개인키만 되살림
   write(path.join(units, 'synk-ops-post-perf-export.service'), 'OLD-SVC\n');
   write(path.join(etc, 'standby_ingest_key'), 'PRIVATE');
@@ -2830,4 +2839,1019 @@ test('GB1 · GB2 · GB3 · CB1 · CB2 · CB3 팁적용안: 틀린 카드는 내�
     const a = m.exports.인자({ 크레딧: true });
     assert.match(a[a.indexOf('--add-dir') + 1], 꼴);
   }
+});
+
+// ---------- 자동화 노드(synk-auto-1) 통합 · 채널 팔로워(channel-followers) · media-gc 서비스 계정 ----------
+
+const AUTO1 = Object.freeze({ project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a', name: 'synk-auto-1', id: '2686786313402650558', ip: '34.47.95.47',
+  hostKey: 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb' });
+
+function 가짜SA(t, d, extra = {}) {
+  const { privateKey, publicKey } = crypto.generateKeyPairSync('rsa', { modulusLength: 2048 });
+  const pem = privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const file = write(path.join(d, 'sa.json'), JSON.stringify({ type: 'service_account', project_id: 'p', client_email: 'media-gc@p.iam.gserviceaccount.com', private_key_id: 'k1', private_key: pem, ...extra }));
+  return { file, publicKey, pem };
+}
+
+test('auto1 gcs토큰: 서비스 계정 JSON이 있으면 RS256 JWT로 devstorage.read_only 토큰을 받고, 없으면 SA_FILE_MISSING으로 멈추며(GA5) 키 · 토큰을 내지 않는다', async (t) => {
+  const g = await imp('tools/서버자동화/bin/gcs토큰.mjs');
+  const d = tmp(t, 'gcs-sa');
+  const { file, publicKey, pem } = 가짜SA(t, d);
+  const now = Date.parse('2026-12-04T02:20:00Z');
+  const 요청 = [];
+  const fetchFn = async (u, o) => { 요청.push([u, o]); return { ok: true, json: async () => ({ access_token: 'ya29.SA-TOKEN', expires_in: 3599 }) }; };
+  assert.equal(await g.계정토큰받기(file, { fetchFn, now }), 'ya29.SA-TOKEN');
+  const [u, o] = 요청[0];
+  assert.equal(u, 'https://oauth2.googleapis.com/token');
+  assert.equal(o.method, 'POST');
+  const body = new URLSearchParams(o.body);
+  assert.equal(body.get('grant_type'), 'urn:ietf:params:oauth:grant-type:jwt-bearer');
+  const [h, c, s] = body.get('assertion').split('.');
+  assert.deepEqual(JSON.parse(Buffer.from(h, 'base64url')), { alg: 'RS256', typ: 'JWT' });
+  const claims = JSON.parse(Buffer.from(c, 'base64url'));
+  assert.deepEqual(claims, { iss: 'media-gc@p.iam.gserviceaccount.com', scope: 'https://www.googleapis.com/auth/devstorage.read_only', aud: 'https://oauth2.googleapis.com/token', iat: now / 1000, exp: now / 1000 + 3600 });
+  assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${h}.${c}`), publicKey, Buffer.from(s, 'base64url')), 'Node 내장 crypto.sign RS256 서명');
+  // 자리 고르기: SYNK_GCS_CREDENTIAL_FILE → $CREDENTIALS_DIRECTORY/gcs-media-gc.json → 메타데이터
+  const cred = path.join(d, 'cred');
+  fs.copyFileSync(file, write(path.join(cred, 'gcs-media-gc.json'), ''));
+  assert.equal(g.자격파일({ CREDENTIALS_DIRECTORY: cred }), path.join(cred, 'gcs-media-gc.json'));
+  assert.equal(g.자격파일({ SYNK_GCS_CREDENTIAL_FILE: file, CREDENTIALS_DIRECTORY: cred }), file);
+  assert.equal(g.자격파일({ CREDENTIALS_DIRECTORY: path.join(d, 'none') }), null);
+  assert.throws(() => g.자격파일({ SYNK_GCS_CREDENTIAL_FILE: path.join(d, 'no.json') }), /SA_FILE_MISSING/, '준 자리가 없으면 메타데이터로 새지 않는다');
+  요청.length = 0;
+  assert.equal(await g.토큰({ env: { CREDENTIALS_DIRECTORY: cred }, fetchFn, now }), 'ya29.SA-TOKEN');
+  assert.equal(요청[0][0], 'https://oauth2.googleapis.com/token');
+  // GA5: 자격 파일이 없으면 메타데이터로 폴백하지 않고 SA_FILE_MISSING(자동화 노드에는 VM 서비스 계정이 없다)
+  const 메타 = [];
+  await assert.rejects(() => g.토큰({ env: {}, fetchFn: async (url, opt) => { 메타.push([url, opt.headers['Metadata-Flavor']]); return { ok: true, json: async () => ({ access_token: 'ya29.META' }) }; } }), /SA_FILE_MISSING/);
+  assert.deepEqual(메타, [], '메타데이터 서버를 부르지 않는다');
+  // 틀린 자격 · 실패 응답은 값 없이 코드만
+  const bad = write(path.join(d, 'bad.json'), JSON.stringify({ type: 'authorized_user', client_email: 'x@y', private_key: pem }));
+  await assert.rejects(() => g.계정토큰받기(bad, { fetchFn }), (e) => e.message === 'SA_SHAPE' && !e.message.includes('PRIVATE'));
+  const uri = write(path.join(d, 'uri.json'), JSON.stringify({ type: 'service_account', client_email: 'x@y', private_key: pem, token_uri: 'https://evil.example/token' }));
+  await assert.rejects(() => g.계정토큰받기(uri, { fetchFn }), /SA_TOKEN_URI/);
+  await assert.rejects(() => g.계정토큰받기(file, { fetchFn: async () => ({ ok: false, status: 400 }) }), /SA_HTTP_400/);
+  await assert.rejects(() => g.계정토큰받기(file, { fetchFn: async () => ({ ok: true, json: async () => ({ access_token: 'a b' }) }) }), /SA_NO_TOKEN/);
+  // 직접 실행: 틀린 파일이면 끝 코드 1, 표준 오류에 까닭 코드 한 줄만(개인키 · 토큰 없음)
+  const r = spawnSync(process.execPath, [path.join(OPS, 'bin', 'gcs토큰.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_GCS_CREDENTIAL_FILE: bad } });
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr.trim(), 'SA_SHAPE');
+});
+
+test('auto1 media-gc: LoadCredential로 받은 gcs-media-gc.json이 있으면 SYNK_GCS_CREDENTIAL_FILE로 넘기고, 목록은 media-gc에만 그 자격을 준다', async (t) => {
+  const { 실행 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { p, deps } = await 환경(t, 'gc-sa');
+  const envs = [];
+  const run = async (cmd, args, opts) => { envs.push(opts.env); return { code: 0, out: JSON.stringify({ status: 'preview' }), err: '' }; };
+  await 실행('media-gc', {}, { ...deps, run });
+  assert.equal(envs[0].SYNK_GCS_CREDENTIAL_FILE, undefined, '자격이 없으면 경로를 넘기지 않는다(gcs토큰.mjs가 SA_FILE_MISSING으로 멈춘다)');
+  write(path.join(p.cred, 'gcs-media-gc.json'), '{}');
+  await 실행('media-gc', {}, { ...deps, run });
+  assert.equal(envs[1].SYNK_GCS_CREDENTIAL_FILE, path.join(p.cred, 'gcs-media-gc.json'));
+  const 목록 = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8'));
+  assert.deepEqual(목록.units.filter((u) => u.credentials.includes('gcs-media-gc.json')).map((u) => u.id), ['media-gc']);
+  assert.deepEqual(목록.units.find((u) => u.id === 'media-gc').credentials, ['gcs-media-gc.json']);
+});
+
+test('auto1 설치 · 서버준비.sh: gcs_media_gc_standby.json은 형식을 본 뒤 gcs-media-gc.json(root 0600)으로만 넣고, 틀리면 값 없이 거절한다', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const d = tmp(t, 'gcs-creds');
+  const home = path.join(d, 'home');
+  const { pem } = 가짜SA(t, d);
+  write(path.join(home, 'SYNK_보안', 'gcs_media_gc_standby.json'), JSON.stringify({ type: 'service_account', client_email: 'media-gc@p.iam.gserviceaccount.com', private_key: pem, client_x509_cert_url: 'drop-me' }));
+  const { payload, 목록 } = 설치.credsPayload({ home, local: path.join(d, 'local'), workspace: () => null, youtube: () => null, shared: path.join(d, 'shared'), grants: path.join(d, 'grants') });
+  const j = JSON.parse(payload);
+  const sa = JSON.parse(Buffer.from(j.etc['gcs-media-gc.json'], 'base64'));
+  assert.deepEqual(Object.keys(sa).sort(), ['client_email', 'private_key', 'type'], '필요한 칸만 보낸다');
+  assert.ok(목록.some(([n, size]) => n === 'gcs-media-gc.json' && size > 0));
+  assert.ok(!JSON.stringify(목록).includes('PRIVATE'), '목록에는 값이 없다');
+  write(path.join(home, 'SYNK_보안', 'gcs_media_gc_standby.json'), JSON.stringify({ type: 'service_account', client_email: 'x@y' }));
+  assert.throws(() => 설치.credsPayload({ home, local: path.join(d, 'local'), workspace: () => null, youtube: () => null, shared: path.join(d, 'shared'), grants: path.join(d, 'grants') }), /GCS_SA_SHAPE/);
+  // 서버준비.sh CREDS_JS: 같은 검사 · secrets/gcs-media-gc.json 0600
+  const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+  assert.match(prep, /^CRED_NAMES=\(.* gcs-media-gc\.json\)$/m);
+  const js = (name) => new RegExp(`^${name}='\\n([\\s\\S]*?)\\n'$`, 'm').exec(prep)[1];
+  const root = path.join(d, 'srv'), etc = path.join(d, 'etc');
+  fs.mkdirSync(path.join(etc, 'secrets'), { recursive: true });
+  fs.mkdirSync(root, { recursive: true });
+  const b = (v) => Buffer.from(JSON.stringify(v)).toString('base64');
+  const go = (payload) => spawnSync(process.execPath, ['--input-type=module', '-e', js('CREDS_JS'), root, etc, JSON.stringify([process.execPath]), js('CREDS_SHARED_JS')], { input: JSON.stringify(payload), encoding: 'utf8' });
+  const 틀림 = go({ schema: 'synk-ops-creds/v1', etc: { 'gcs-media-gc.json': b({ type: 'authorized_user', client_email: 'x@y', private_key: pem }) } });
+  assert.equal(틀림.status, 3, 틀림.stderr);
+  assert.match(틀림.stderr, /GCS_SA_SHAPE/);
+  assert.ok(!틀림.stderr.includes('PRIVATE KEY'));
+  assert.equal(fs.existsSync(path.join(etc, 'secrets', 'gcs-media-gc.json')), false);
+  const 됨 = go({ schema: 'synk-ops-creds/v1', etc: { 'gcs-media-gc.json': j.etc['gcs-media-gc.json'] } });
+  assert.equal(됨.status, 0, 됨.stderr);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(etc, 'secrets', 'gcs-media-gc.json'), 'utf8')), sa);
+  if (process.platform !== 'win32') assert.equal(fs.statSync(path.join(etc, 'secrets', 'gcs-media-gc.json')).mode & 0o777, 0o600);
+  assert.ok(!됨.stdout.includes('PRIVATE KEY'));
+});
+
+test('auto1 실행 channel-followers: 리포 잠금 안에서 서버 줄을 합쳐 채널성과.js --재기 --안올림 --저장소로 재고, 새 줄만 extra · delta에, 성공 회차만 요약을 내보낸 뒤 되돌린다', async (t) => {
+  const { 실행 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { p, deps } = await 환경(t, 'cf');
+  write(path.join(p.cred, 'lab-youtube.json'), '{"clientId":"a","clientSecret":"b","refreshToken":"c"}');
+  const A = (at, n) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: n, source: 'youtube-api' });
+  const ledger = write(path.join(p.repo, 'docs', '_ops', '채널성과.jsonl'), `${A('2026-12-01T01:34:00Z', 10)}\n${A('2026-12-02T01:34:00Z', 11)}\n`);
+  const extraFile = write(path.join(p.data, 'channel-followers', 'extra.jsonl'), `${A('2026-12-02T01:34:00Z', 11)}\n${A('2026-12-03T01:34:00Z', 12)}\n`);
+  const seen = [];
+  let reverted = 0, 재기코드 = 0;
+  const run = async (cmd, args, opts) => {
+    const tool = path.basename(args[0]);
+    seen.push(tool);
+    if (tool === '채널성과.js') {
+      assert.deepEqual(args.slice(1), ['--재기', '--안올림', '--저장소', p.repo]);
+      assert.equal(opts.env.SYNK_CHANNEL_NO_PUSH, '1');
+      assert.equal(opts.env.SYNK_YOUTUBE_CREDENTIAL_FILE, path.join(p.cred, 'lab-youtube.json'), 'measureYoutube가 읽을 자격 자리(자식에는 CREDENTIALS_DIRECTORY가 가지 않는다)');
+      assert.equal(opts.env.SYNK_WORKSPACE_CREDENTIAL_FILE, path.join(p.cred, 'workspace.json'), '계정성과점검 → 작업실예약 connect가 읽을 자격 자리');
+      assert.equal(opts.env.CREDENTIALS_DIRECTORY, undefined);
+      assert.equal(fs.readFileSync(ledger, 'utf8').trim().split('\n').length, 3, '서버만 가진 줄을 끼운 장부로 잰다');
+      assert.ok(fs.existsSync(path.join(p.state, 'repo.lock')), '리포 잠금을 쥔 채로 돈다');
+      fs.appendFileSync(ledger, `${A('2026-12-04T01:34:00Z', 13)}\n`);
+      write(path.join(p.repo, 'docs', '마케팅', '채널성과.md'), '# 채널 성과 새판\n');
+      return { code: 재기코드, out: '', err: 재기코드 ? 'boom' : '' };
+    }
+    if (tool === '계정건강.js') {
+      assert.deepEqual(args.slice(1), ['--요약쓰기', '--자리', path.join(p.exports, 'sns-health', 'summary.json'), '--저장소', p.repo]);
+      assert.ok(fs.readFileSync(ledger, 'utf8').includes('"followers":13'), '새 팔로워 줄 기준으로 건강 요약');
+    }
+    return { code: 0, out: '', err: '' };
+  };
+  const r = await 실행('channel-followers', {}, { ...deps, run, revert: () => { reverted += 1; return true; } });
+  assert.equal(r.결과.status, 'ok', JSON.stringify(r.결과));
+  assert.deepEqual(seen, ['채널성과.js', '계정건강.js']);
+  assert.equal(reverted, 1);
+  assert.equal(fs.readFileSync(extraFile, 'utf8'), `${A('2026-12-03T01:34:00Z', 12)}\n${A('2026-12-04T01:34:00Z', 13)}\n`, '원격에 든 줄은 걷고(맞추기 성공) 새 줄만 더한다');
+  assert.equal(fs.readFileSync(path.join(p.exports, 'channel-followers', 'delta.jsonl'), 'utf8'), fs.readFileSync(extraFile, 'utf8'), 'delta = extra 전체');
+  assert.equal(fs.readFileSync(path.join(p.exports, 'channel-followers', '채널성과.md'), 'utf8'), '# 채널 성과 새판\n');
+  assert.deepEqual([r.결과.detail.newLines, r.결과.detail.extraPruned, r.결과.detail.deltaLines, r.결과.detail.summaryExported], [1, 1, 2, true]);
+  assert.equal(fs.existsSync(path.join(p.state, 'repo.lock')), false, '리포 잠금을 놓는다');
+  // 재기가 실패하면 실패로 적고, 요약은 내보내지 않으며(앞 회차 요약을 지킨다) 그래도 되돌린다
+  write(path.join(p.exports, 'channel-followers', '채널성과.md'), '# 앞 회차\n');
+  fs.writeFileSync(ledger, `${A('2026-12-01T01:34:00Z', 10)}\n${A('2026-12-02T01:34:00Z', 11)}\n`); // 가짜 revert라 리포 장부를 손으로 되돌린다
+  fs.writeFileSync(extraFile, `${A('2026-12-03T01:34:00Z', 12)}\n`);
+  재기코드 = 1;
+  const f = await 실행('channel-followers', {}, { ...deps, run, revert: () => { reverted += 1; return true; } });
+  assert.equal(f.결과.status, 'failed');
+  assert.match(f.결과.code, /^MEASURE_EXIT_1\/HEALTH_OK$/);
+  assert.equal(f.결과.detail.summaryExported, false);
+  assert.equal(fs.readFileSync(path.join(p.exports, 'channel-followers', '채널성과.md'), 'utf8'), '# 앞 회차\n');
+  assert.equal(reverted, 2);
+  // 자격이 없으면 재지 않고 실패(CREDENTIAL_MISSING), 리포는 되돌린다
+  fs.rmSync(path.join(p.cred, 'lab-youtube.json'));
+  const 없음 = await 실행('channel-followers', {}, { ...deps, run: async () => { throw new Error('돌리면 안 된다'); }, revert: () => { reverted += 1; return true; } });
+  assert.deepEqual([없음.결과.status, 없음.결과.code], ['failed', 'CREDENTIAL_MISSING']);
+  assert.equal(reverted, 3);
+  // 맞추기가 실패한 회차는 extra를 걷지 않는다
+  write(path.join(p.cred, 'lab-youtube.json'), '{"clientId":"a","clientSecret":"b","refreshToken":"c"}');
+  재기코드 = 0;
+  fs.writeFileSync(ledger, `${A('2026-12-03T01:34:00Z', 12)}\n`);
+  fs.writeFileSync(extraFile, `${A('2026-12-03T01:34:00Z', 12)}\n`);
+  const 낡음 = await 실행('channel-followers', {}, { ...deps, sync: () => ({ ok: true, head: 'x', warning: 'FETCH_FAILED' }), run: async () => ({ code: 0, out: '', err: '' }) });
+  assert.equal(낡음.결과.status, 'ok', JSON.stringify(낡음.결과));
+  assert.deepEqual([낡음.결과.detail.extraPruned, 낡음.결과.detail.synced], [0, false]);
+  assert.ok(fs.readFileSync(extraFile, 'utf8').includes('"followers":12'));
+});
+
+test('auto1 목록 · 단위: channel-followers는 16번째 단위(KST 10:34 = UTC 01:34, synk-ops, workspace · lab-youtube 자격)이고 쓰기 자리는 리포 · 자기 칸 · sns-health뿐이다', async () => {
+  const 목록 = JSON.parse(fs.readFileSync(path.join(OPS, '목록.json'), 'utf8'));
+  const u = 목록.units.find((x) => x.id === 'channel-followers');
+  assert.equal(목록.units.length, 16);
+  assert.deepEqual(u, {
+    id: 'channel-followers', unit: 'synk-ops-channel-followers', job: 'channel-followers', mode: null, user: 'synk-ops', kst: '10:34', calendarUtc: ['*-*-* 01:34:00'],
+    credentials: ['workspace.json', 'lab-youtube.json'], timeoutMin: 25, maxAgeHours: 36,
+    exports: ['channel-followers/delta.jsonl', 'channel-followers/delta-NNN.jsonl', 'channel-followers/채널성과.md', 'sns-health/summary.json'], replaces: ['SYNK 게시 성과 판정'],
+  });
+  assert.ok(목록.jobs['channel-followers']);
+  const 만들기 = await imp('tools/서버자동화/단위만들기.mjs');
+  assert.deepEqual(만들기.쓰기자리['channel-followers'], ['repo', 'data/channel-followers', 'exports/channel-followers', 'exports/sns-health']);
+  const svc = fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-channel-followers.service'), 'utf8');
+  assert.match(svc, /^ExecStart=\/opt\/synk-ops\/bin\/node \/opt\/synk-ops\/app\/tools\/서버자동화\/bin\/실행\.mjs channel-followers$/m);
+  assert.match(fs.readFileSync(path.join(OPS, 'systemd', 'synk-ops-channel-followers.timer'), 'utf8'), /^OnCalendar=\*-\*-\* 01:34:00 UTC$/m);
+  const r = spawnSync(process.execPath, [path.join(OPS, '단위만들기.mjs'), '--검사'], { encoding: 'utf8' });
+  assert.equal(r.status, 0, r.stderr);
+  // 얇은 리포에 채널 재기가 읽는 파일이 들고, 서버 폴더가 준비된다
+  const { SPARSE } = await imp('tools/서버자동화/lib/공통.mjs');
+  for (const x of ['/docs/마케팅/온라인마케팅지도/engagement/company/account-catalog.mjs', '/docs/마케팅/온라인마케팅지도/engagement/analytics.mjs', '/docs/마케팅/sns-계정.json', '/docs/마케팅/채널성과.md', '/docs/_ops/채널성과.jsonl']) assert.ok(SPARSE.includes(x), x);
+  const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+  assert.match(prep, /^d \$ROOT\/data\/channel-followers 0750 synk-ops synk-ops -$/m);
+  assert.match(prep, /^d \$ROOT\/exports\/channel-followers 2750 synk-ops \$EXPORT_GROUP -$/m);
+});
+
+test('auto1 받기 channel-followers: delta를 채널 장부에 겹치지 않게 시각 순서로 합치고 요약 · 올리기를 하며, 실패는 channel-followers-pending.json으로 다음 회차가 잇는다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  assert.ok(받기.받을칸인가('channel-followers/delta.jsonl') && 받기.받을칸인가('channel-followers/delta-002.jsonl') && 받기.받을칸인가('channel-followers/채널성과.md'));
+  assert.ok(!받기.받을칸인가('channel-followers/extra.jsonl'));
+  assert.match(fs.readFileSync(path.join(OPS, 'bin', '내보내기읽기.py'), 'utf8'), /'channel-followers': 1/);
+  const d = tmp(t, 'recv-cf');
+  const 작업본 = path.join(d, 'repo');
+  const A = (at, n) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: n, source: 'youtube-api' });
+  const ledger = write(path.join(작업본, 'docs', '_ops', '채널성과.jsonl'), `${A('2026-12-01T01:34:00Z', 10)}\n${A('2026-12-03T09:00:00Z', 12)}\n`);
+  let files = { 'channel-followers/delta.jsonl': `${A('2026-12-02T01:34:00Z', 11)}\n${A('2026-12-01T01:34:00Z', 10)}\n${A('2026-12-04T01:34:00Z', 13)}\n`, 'channel-followers/채널성과.md': '# 서버 채널 요약\n' };
+  const 읽기 = (짐) => (짐.mode === 'list'
+    ? { present: true, entries: Object.entries(files).map(([rel, b]) => ({ rel, size: Buffer.byteLength(b), mtime: 5000 })) }
+    : { files: 짐.rels.map((rel) => { const b = Buffer.from(files[rel]); return { rel, size: b.length, mtime: 5000, sha256: crypto.createHash('sha256').update(b).digest('hex'), body: b.toString('base64') }; }) });
+  const 채널요약 = [], 게시요약 = [], 올림 = [];
+  let 올림결과 = '실패', 요약됨 = true;
+  const 옵션 = {
+    작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 지원사업: path.join(d, 'grants'), 읽기,
+    요약다시: (root) => { 게시요약.push(root); return { ok: true }; },
+    채널요약다시: (root) => { 채널요약.push(root); return 요약됨 ? { ok: true } : { ok: false, error: 'EXIT_1' }; },
+    올리기: async (root, 경로들, 메시지) => { 올림.push([root, 경로들, 메시지]); return { 결과: 올림결과, 이유: 'push rejected' }; },
+  };
+  const 대기 = path.join(작업본, '.tmp', '서버자동화', 'channel-followers-pending.json');
+  // 미리 보기는 쓰지 않는다
+  const 미리 = await 받기.받기({ ...옵션, 미리보기: true });
+  assert.ok(미리.요약.바꿈.some((x) => x.rel === 'channel-followers/delta.jsonl' && x.더함 === 2));
+  assert.ok(!fs.readFileSync(ledger, 'utf8').includes('"followers":13'));
+  assert.equal(채널요약.length + 올림.length, 0);
+  // 1회차: 합치고 요약은 되지만 올리기가 실패 → 1, 남은 표시(올리기 남음)
+  const r1 = await 받기.받기(옵션);
+  assert.equal(r1.코드, 1, r1.알림.join(' '));
+  assert.deepEqual(fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l).followers), [10, 11, 12, 13], '시각 순서로 끼우고 같은 줄은 한 번만');
+  assert.deepEqual(채널요약, [작업본]);
+  assert.deepEqual(게시요약, [], '게시 성과 요약은 건드리지 않는다');
+  assert.deepEqual(올림.map((x) => x[1]), [['docs/_ops/채널성과.jsonl', 'docs/마케팅/채널성과.md']], '그 두 경로만 올린다');
+  assert.match(올림[0][2], /채널 성과 — 서버 재기 2줄 받음/);
+  assert.equal(r1.요약.채널성과요약, '다시 만듦');
+  assert.match(r1.요약.채널장부올리기, /^실패/);
+  assert.deepEqual([JSON.parse(fs.readFileSync(대기, 'utf8')).summaryPending, JSON.parse(fs.readFileSync(대기, 'utf8')).pushPending], [false, true]);
+  assert.equal(fs.readFileSync(path.join(작업본, '.tmp', '서버자동화', '채널성과_서버.md'), 'utf8'), '# 서버 채널 요약\n');
+  // 2회차: 새 줄이 없어도 남은 올리기를 다시 하고, 되면 표시를 지운다
+  올림결과 = '올림';
+  const r2 = await 받기.받기(옵션);
+  assert.equal(r2.코드, 0, r2.알림.join(' '));
+  assert.equal(올림.length, 2);
+  assert.equal(채널요약.length, 1, '이미 된 요약은 다시 만들지 않는다');
+  assert.equal(fs.existsSync(대기), false);
+  // 3회차: 같은 delta면 아무것도 하지 않는다
+  const r3 = await 받기.받기(옵션);
+  assert.equal(r3.코드, 0);
+  assert.equal(올림.length, 2);
+  // 장부를 바꾸기 직전에 표시를 먼저 적는다 — 요약이 실패하면 올리지 않고 다음 회차가 요약부터 한다
+  files = { 'channel-followers/delta.jsonl': `${A('2026-12-05T01:34:00Z', 14)}\n` };
+  요약됨 = false;
+  const r4 = await 받기.받기(옵션);
+  assert.equal(r4.코드, 1);
+  assert.equal(올림.length, 2, '요약이 안 되면 올리지 않는다');
+  assert.equal(JSON.parse(fs.readFileSync(대기, 'utf8')).summaryPending, true);
+  assert.ok(fs.readFileSync(ledger, 'utf8').includes('"followers":14'));
+  요약됨 = true;
+  const r5 = await 받기.받기(옵션);
+  assert.equal(r5.코드, 0, r5.알림.join(' '));
+  assert.equal(올림.length, 3);
+  assert.equal(fs.existsSync(대기), false);
+  // 미리 보기는 남은 일을 알리기만 한다
+  write(대기, '{"summaryPending":false,"pushPending":true}');
+  const 미리2 = await 받기.받기({ ...옵션, 미리보기: true });
+  assert.match(미리2.요약.남은채널일, /있음/);
+  assert.equal(올림.length, 3);
+});
+
+test('auto1 채널성과.js: --저장소의 계정 목록 · 장부 · 요약을 쓰고, --안올림 · SYNK_CHANNEL_NO_PUSH=1이면 올리지 않는다', async (t) => {
+  const 채널 = require('../tools/채널성과.js');
+  const d = tmp(t, 'channel-repo');
+  write(path.join(d, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify({ accounts: { 'x-hand': { brand: 'SYNK', platform: 'threads', handle: '@x' } } }));
+  const logs = [];
+  const orig = console.log;
+  console.log = (...a) => logs.push(a.join(' '));
+  try {
+    await withEnv({ SYNK_CHANNEL_NO_PUSH: undefined }, () => 채널.main(['--적기', 'x-hand', '팔로워=5', '--저장소', d, '--안올림']));
+    await withEnv({ SYNK_CHANNEL_NO_PUSH: '1' }, () => 채널.main(['--요약', '--저장소', d]));
+  } finally { console.log = orig; }
+  const rows = fs.readFileSync(path.join(d, 'docs', '_ops', '채널성과.jsonl'), 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(rows.map((r) => [r.account, r.followers, r.source]), [['x-hand', 5, 'hand']]);
+  assert.match(fs.readFileSync(path.join(d, 'docs', '마케팅', '채널성과.md'), 'utf8'), /x-hand/);
+  assert.equal(logs.filter((l) => /올리지 않음\(--안올림\)/.test(l)).length, 2, '두 길 모두 올리지 않는다');
+  assert.ok(logs.some((l) => l.includes('요약을 다시 만들었습니다: docs/마케팅/채널성과.md')));
+  assert.deepEqual(채널.repoFiles(d), { repo: path.resolve(d), accounts: path.join(d, 'docs', '마케팅', 'sns-계정.json'), ledger: path.join(d, 'docs', '_ops', '채널성과.jsonl'), summary: path.join(d, 'docs', '마케팅', '채널성과.md') });
+  await assert.rejects(() => 채널.main(['--요약', '--저장소']), /--저장소 뒤에 폴더/);
+  // 기존 exports 유지
+  for (const k of ['loadAccounts', 'readLedger', 'appendLedger', 'summarize', 'measureAll', 'serverEntries', 'unseenServerEntries', 'measureServer']) assert.equal(typeof 채널[k], 'function', k);
+});
+
+test('auto1 주노드준비.sh: known_hosts는 synk-auto-1 고정 주소(34.47.95.47)를 받고 다른 주소는 되돌리며, 설치.mjs가 그 줄을 만든다', { skip: !gitBash() && 'bash 없음' }, async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  assert.equal(설치.primaryKnownLine(), `${AUTO1.ip} ${AUTO1.hostKey}\n`);
+  assert.equal(설치.standbyHostKey(), AUTO1.hostKey);
+  const d = tmp(t, 'primary-auto1');
+  const bin = path.join(d, 'bin');
+  실행파일(path.join(bin, 'id'), '#!/bin/sh\necho 0\n');
+  실행파일(path.join(bin, 'hostname'), '#!/bin/sh\necho p\n');
+  실행파일(path.join(bin, 'install'), '#!/bin/sh\nfor a; do last=$a; done\nmkdir -p "$last"\n');
+  for (const n of ['chown', 'python3', 'systemd-analyze', 'systemctl']) 실행파일(path.join(bin, n), '#!/bin/sh\nexit 0\n');
+  실행파일(path.join(bin, 'ssh-keygen'), '#!/bin/sh\ncase " $* " in *" -y "*) echo "ssh-ed25519 AAAAREGENERATED";; *) exit 9;; esac\n');
+  const opt = path.join(d, 'opt'), etc = path.join(d, 'etc'), units = path.join(d, 'units'), bk = path.join(d, 'bk');
+  fs.mkdirSync(units, { recursive: true });
+  fs.mkdirSync(bk);
+  write(path.join(etc, 'standby_ingest_key'), 'PRIVATE');
+  const sh = fs.readFileSync(path.join(OPS, 'primary', '주노드준비.sh'), 'utf8')
+    .replace(/^OPT=.*$/m, `OPT="${셸경로(opt)}"`).replace(/^ETC=.*$/m, `ETC="${셸경로(etc)}"`).replace(/^UNITS=.*$/m, `UNITS="${셸경로(units)}"`)
+    .replace('/root/.synk-ops-primary-backup.XXXXXXXX', `${셸경로(bk)}/b.XXXXXXXX`);
+  const b64 = (s) => Buffer.from(s).toString('base64');
+  const go = (known) => spawnSync(gitBash(), ['-s', '--', 'install'], { input: `PATH="${셸경로(bin)}:$PATH"\n${sh.replace(/^#!.*\n/, '')}`, encoding: 'utf8',
+    env: { ...process.env, SYNK_PY_B64: b64('print(1)\n'), SYNK_SVC_B64: b64('[Service]\n'), SYNK_TIMER_B64: b64('[Timer]\n'), SYNK_KNOWN_B64: b64(known) } });
+  const 됨 = go(설치.primaryKnownLine());
+  assert.equal(됨.status, 0, `${됨.stdout}\n${됨.stderr}`);
+  assert.equal(fs.readFileSync(path.join(etc, 'known_hosts'), 'utf8'), 설치.primaryKnownLine());
+  const 옛 = go(`10.77.0.3 ${AUTO1.hostKey}\n`);
+  assert.equal(옛.status, 0, '옛 사설 주소도 받는다(시험 · 되돌리기)');
+  const 남 = go(`1.2.3.4 ${AUTO1.hostKey}\n`);
+  assert.notEqual(남.status, 0);
+  assert.match(남.stderr, /자동화 노드 호스트 키 꼴이 틀리다/);
+  assert.equal(fs.readFileSync(path.join(etc, 'known_hosts'), 'utf8'), `10.77.0.3 ${AUTO1.hostKey}\n`, '틀리면 설치 전 파일로 되돌린다');
+  // 주 노드 내보내기의 기본 받는 곳은 synk-auto-1 고정 주소(환경변수로 바꿀 수 있다)
+  const py = fs.readFileSync(path.join(OPS, 'primary', 'post-perf-export.py'), 'utf8');
+  assert.match(py, /^STANDBY = os\.environ\.get\("SYNK_OPS_STANDBY", "34\.47\.95\.47"\)$/m);
+});
+
+test('auto1 서버준비.sh install_ingest_key: authorized_keys from=에 주 노드 사설 · 공인 주소(10.77.0.2,34.64.75.9)만 넣는다', { skip: !gitBash() && 'bash 없음' }, (t) => {
+  const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+  assert.match(prep, /^PRIMARY_PUBLIC_IP=34\.64\.75\.9$/m);
+  assert.match(prep, /^INGEST_FROM="\$PRIMARY_IP,\$PRIMARY_PUBLIC_IP"$/m);
+  const d = tmp(t, 'ingest');
+  const bin = path.join(d, 'bin');
+  for (const n of ['chown', 'sshd', 'systemctl']) 실행파일(path.join(bin, n), '#!/bin/sh\nexit 0\n');
+  const ak = path.join(d, 'ingest', '.ssh', 'authorized_keys');
+  fs.mkdirSync(path.dirname(ak), { recursive: true });
+  const conf = path.join(d, 'sshd_config.d', '60-synk-ops-ingest.conf');
+  fs.mkdirSync(path.dirname(conf), { recursive: true });
+  const cmd = 실행파일(path.join(d, '스냅샷받기.sh'), '#!/bin/sh\nexit 0\n');
+  const head = prep.slice(0, prep.indexOf('cmd=${1:-}')).replace(/^\[ "\$\(id -u\)" = 0 \].*$/m, '').replace(/^INGEST_CMD=.*$/m, `INGEST_CMD="${셸경로(cmd)}"`);
+  const fn = /install_ingest_key\(\) \{[\s\S]*?\n\}/.exec(prep)[0]
+    .replace('ak=/var/lib/synk-ops-ingest/.ssh/authorized_keys', `ak="${셸경로(ak)}"`)
+    .replace('conf=/etc/ssh/sshd_config.d/60-synk-ops-ingest.conf', `conf="${셸경로(conf)}"`)
+    .replace('[ -d /etc/ssh/sshd_config.d ]', `[ -d "${셸경로(path.dirname(conf))}" ]`)
+    .replace('/root/.synk-ops-ingest-backup.XXXXXXXX', `${셸경로(d)}/bk.XXXXXXXX`);
+  const pub = `ssh-ed25519 ${'B'.repeat(68)}`;
+  const r = spawnSync(gitBash(), ['-c', `PATH="${셸경로(bin)}:$PATH"\n${head}\n${fn}\ninstall_ingest_key "${Buffer.from(pub).toString('base64')}"`], { encoding: 'utf8' });
+  assert.equal(r.status, 0, `${r.stdout}\n${r.stderr}`);
+  assert.equal(fs.readFileSync(ak, 'utf8'), `from="10.77.0.2,34.64.75.9",command="${셸경로(cmd)}",restrict,no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ${pub} synk-ops-primary\n`);
+  assert.match(r.stdout, /ingest key installed \(from=10\.77\.0\.2,34\.64\.75\.9\)/);
+});
+
+test('auto1 노드 정본: 설치 · 받기 · argon · 백업 · me2가 synk-auto-1(clasp · x-goog-user-project · synk_auto 열쇠 · synk-auto 별칭)을 가리킨다', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  assert.deepEqual({ ...설치.STANDBY }, { name: AUTO1.name, project: AUTO1.project, zone: AUTO1.zone, id: AUTO1.id, staticIp: AUTO1.ip });
+  assert.deepEqual({ ...설치.PRIMARY }, { name: 'synk-company-1', zone: 'asia-northeast3-a', id: '6695198820229895670', privateIp: '10.77.0.2', staticIp: '34.64.75.9' });
+  assert.equal(path.basename(설치.sshKey('standby')), 'synk_auto');
+  assert.equal(path.basename(설치.sshKey('primary')), 'synk_company_20261008');
+  // 주소: 노드.mjs의 토큰 · currentAddress를 쓰고, 고정 주소가 아니면 멈춘다
+  const 노드 = await imp('tools/자동화서버/노드.mjs');
+  const 가짜 = (ip) => ({ PROJECT: 노드.PROJECT, NAME: 노드.NAME, ZONE: 노드.ZONE, KNOWN: path.join(os.tmpdir(), 'none-known'), 토큰: async () => 'tok', currentAddress: async ({ tok }) => { assert.equal(tok, 'tok'); return ip; } });
+  // 설치는 고정 id(.id)가 정본과 같아야 한다(GB3) — 맞는 .id를 둔 자리로 본다.
+  const 설치known = path.join(tmp(t, 'auto-std'), 'known');
+  write(`${설치known}.id`, `${AUTO1.id}\n`);
+  const 설치가짜 = (ip) => ({ ...가짜(ip), KNOWN: 설치known });
+  assert.equal(await 설치.standbyAddress({ 노드: 설치가짜(AUTO1.ip) }), AUTO1.ip);
+  await assert.rejects(() => 설치.standbyAddress({ 노드: 설치가짜('9.9.9.9') }), /NODE_MISMATCH/);
+  await assert.rejects(() => 설치.standbyAddress({ 노드: { ...설치가짜(AUTO1.ip), NAME: 'other' } }), /STANDBY_NODE_MISMATCH/);
+  await assert.rejects(() => 설치.standbyAddress({ 노드: 가짜(AUTO1.ip) }), /STANDBY_ID_MISMATCH/, '.id가 없으면 멈춘다');
+  assert.deepEqual([노드.PROJECT, 노드.ZONE, 노드.NAME, 노드.ALIAS, path.basename(노드.KEY), path.basename(노드.KNOWN)], [AUTO1.project, AUTO1.zone, AUTO1.name, 'synk-auto', 'synk_auto', 'known_hosts_synk_auto']);
+  // 받기.cjs 자동화노드 정본: 노드.mjs를 직접 쓰고 이름 · 고정 id · 고정 IP를 대조한다
+  const 받기모듈 = require('../tools/서버자동화/받기.cjs');
+  assert.deepEqual({ ...받기모듈.자동화노드 }, { name: AUTO1.name, project: AUTO1.project, zone: AUTO1.zone, id: AUTO1.id, staticIp: AUTO1.ip });
+  assert.ok(Object.isFrozen(받기모듈.자동화노드));
+  // 받기는 관리 열쇠 synk_auto가 아니라 받기 전용 열쇠 synk_ops_pull로 synk-ops-pull에 붙는다(GA6).
+  assert.deepEqual([path.basename(받기모듈.KEY), path.basename(받기모듈.KNOWN), 받기모듈.ALIAS, 받기모듈.PULL_USER], ['synk_ops_pull', 'known_hosts_synk_auto', 'synk-auto', 'synk-ops-pull']);
+  const d = tmp(t, 'auto-id');
+  const known = path.join(d, 'known');
+  assert.equal(await 받기모듈.자동화노드주소({ 노드: 가짜(AUTO1.ip) }), AUTO1.ip, '.id 파일이 없으면 노드.mjs가 판단한다');
+  write(`${known}.id`, `${AUTO1.id}\n`);
+  assert.equal(await 받기모듈.자동화노드주소({ 노드: { ...가짜(AUTO1.ip), KNOWN: known } }), AUTO1.ip);
+  await assert.rejects(() => 받기모듈.자동화노드주소({ 노드: { ...가짜('9.9.9.9'), KNOWN: known } }), /STANDBY_IDENTITY_OR_STATE_MISMATCH/, '고정 IP가 아니면 멈춘다');
+  await assert.rejects(() => 받기모듈.자동화노드주소({ 노드: { ...가짜(AUTO1.ip), KNOWN: known, NAME: 'other' } }), /STANDBY_IDENTITY_OR_STATE_MISMATCH/, '다른 노드 모듈은 쓰지 않는다');
+  write(`${known}.id`, '123456\n');
+  await assert.rejects(() => 받기모듈.자동화노드주소({ 노드: { ...가짜(AUTO1.ip), KNOWN: known } }), /STANDBY_IDENTITY_OR_STATE_MISMATCH/, '다른 인스턴스에 고정된 키는 쓰지 않는다');
+  assert.doesNotMatch(fs.readFileSync(path.join(REPO, 'tools', '서버자동화', '받기.cjs'), 'utf8'), /scan-read/);
+  // 백업 상태 읽기 · me2 일꾼이 쓰는 research 노드
+  const { NODES } = require('../tools/server-backup/read-status.cjs');
+  const research = NODES.find((n) => n.role === 'research');
+  assert.deepEqual(research, { role: 'research', project: AUTO1.project, id: AUTO1.id, name: AUTO1.name, zone: AUTO1.zone, auth: 'clasp', alias: 'synk-auto', hostKey: AUTO1.hostKey, key: 'synk_auto' });
+  assert.equal(research.privateIp, undefined);
+  assert.equal(NODES.find((n) => n.role === 'company').id, '6695198820229895670');
+  const rs = fs.readFileSync(path.join(REPO, 'tools', 'server-backup', 'read-status.cjs'), 'utf8');
+  assert.match(rs, /'x-goog-user-project':n\.project\|\|PROJECT/);
+  const me2 = fs.readFileSync(path.join(REPO, 'tools', 'me2-face-worker', '설치.mjs'), 'utf8');
+  assert.match(me2, /node\.auth === 'clasp' \? await \(await import\('\.\.\/자동화서버\/노드\.mjs'\)\)\.토큰\(\)/);
+  assert.match(me2, /projects\/\$\{project\}\/zones/);
+  assert.match(me2, /'x-goog-user-project': project/);
+});
+
+test('GA3: post-perf와 channel-followers는 계정 건강 요약 전에 두 작업의 미반영 delta를 모두 리포 장부에 끼워 서로의 최신 측정 시각을 되돌리지 않는다', async (t) => {
+  const { 실행, 미반영델타합치기 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const { p, deps } = await 환경(t, 'ga3');
+  write(path.join(p.cred, 'lab-youtube.json'), '{"clientId":"a","clientSecret":"b","refreshToken":"c"}');
+  const now = Date.parse('2026-12-04T03:34:00Z');
+  const P = (at) => JSON.stringify({ at, kind: '판정', post: 'youtube:A', point: '24h', verdict: at });
+  const C = (at) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: Date.parse(at) % 1000, source: 'youtube-api' });
+  const 게시장부 = path.join(p.repo, 'docs', '_ops', '게시성과.jsonl');
+  const 채널장부 = path.join(p.repo, 'docs', '_ops', '채널성과.jsonl');
+  const 원격 = () => { write(게시장부, `${P('2026-12-01T00:00:00Z')}\n`); write(채널장부, `${C('2026-12-01T01:34:00Z')}\n`); };
+  원격();
+  // 앞 회차들이 낸(아직 origin에 들지 않은) 두 작업의 delta
+  write(path.join(p.exports, 'post-perf', 'delta.jsonl'), `${P('2026-12-03T21:34:00Z')}\n`);
+  write(path.join(p.exports, 'channel-followers', 'delta-001.jsonl'), `${C('2026-12-03T01:34:00Z')}\n`);
+  write(path.join(p.exports, 'channel-followers', 'delta-002.jsonl'), `${C('2026-12-04T01:34:00Z')}\n`);
+  // 각 작업의 extra는 자기 delta와 같다(델타내보내기가 매 회차 extra 전체를 다시 쓴다)
+  write(path.join(p.data, 'post-perf', 'extra.jsonl'), `${P('2026-12-03T21:34:00Z')}\n`);
+  write(path.join(p.data, 'channel-followers', 'extra.jsonl'), `${C('2026-12-03T01:34:00Z')}\n${C('2026-12-04T01:34:00Z')}\n`);
+  write(path.join(p.inbox, 'post-perf-snapshot.json'), JSON.stringify({ checkedAt: new Date(now - 60_000).toISOString(), channels: [], entries: [], posts: [], snapshots: [] }));
+  const 건강때 = [];
+  const run = async (cmd, args) => {
+    if (path.basename(args[0]) === '계정건강.js') 건강때.push({ 게시: fs.readFileSync(게시장부, 'utf8'), 채널: fs.readFileSync(채널장부, 'utf8') });
+    return { code: 0, out: '', err: '' };
+  };
+  const revert = () => { 원격(); return true; };
+  const cf = await 실행('channel-followers', {}, { ...deps, run, revert, now: () => now });
+  assert.equal(cf.결과.status, 'ok', JSON.stringify(cf.결과));
+  assert.ok(건강때[0].게시.includes('2026-12-03T21:34:00Z'), 'channel-followers가 쓴 건강 요약에도 post-perf 최신 시각이 남는다');
+  assert.ok(건강때[0].채널.includes('2026-12-04T01:34:00Z'));
+  assert.equal(cf.결과.detail.deltaMerged['post-perf'], 1);
+  const pp = await 실행('post-perf', {}, { ...deps, run, revert, now: () => now });
+  assert.equal(pp.결과.status, 'ok', JSON.stringify(pp.결과));
+  assert.ok(건강때[1].채널.includes('2026-12-04T01:34:00Z') && 건강때[1].채널.includes('2026-12-03T01:34:00Z'), 'post-perf가 쓴 건강 요약에도 channel-followers 최신 시각이 남는다');
+  assert.ok(건강때[1].게시.includes('2026-12-03T21:34:00Z'));
+  assert.equal(pp.결과.detail.deltaMerged['channel-followers'], 2);
+  // 헬퍼 자체: 시각 순서로 끼우고, 두 번 불러도 같은 줄은 한 번만
+  원격();
+  미반영델타합치기({ p });
+  const 둘째 = 미반영델타합치기({ p });
+  assert.deepEqual(둘째, { 'post-perf': 0, 'channel-followers': 0 });
+  assert.deepEqual(fs.readFileSync(채널장부, 'utf8').trim().split('\n').map((l) => JSON.parse(l).at), ['2026-12-01T01:34:00Z', '2026-12-03T01:34:00Z', '2026-12-04T01:34:00Z']);
+});
+
+// ---------- 교차 검수 consolidate-auto1-wave1 반영(GA2 · GA4 · GA5 · GA6 · GB1 · GB2 · GB3 · GB4 · GB6) ----------
+
+const 채널계정 = { accounts: { 'lab-youtube': { brand: 'LAB', platform: 'youtube', handle: '@synk' }, 'mn-instagram': { brand: 'MN', platform: 'instagram', handle: '@mn' } } };
+
+function 채널받기판(t, name, files) {
+  const d = tmp(t, name);
+  const 작업본 = path.join(d, 'repo');
+  write(path.join(작업본, 'docs', '마케팅', 'sns-계정.json'), JSON.stringify(채널계정));
+  const 읽기 = (짐) => (짐.mode === 'list'
+    ? { present: true, entries: Object.entries(files).map(([rel, b]) => ({ rel, size: Buffer.byteLength(b), mtime: 5000 })) }
+    : { files: 짐.rels.map((rel) => { const b = Buffer.from(files[rel]); return { rel, size: b.length, mtime: 5000, sha256: crypto.createHash('sha256').update(b).digest('hex'), body: b.toString('base64') }; }) });
+  return { d, 작업본, 읽기, ledger: path.join(작업본, 'docs', '_ops', '채널성과.jsonl') };
+}
+
+test('GA2 · GB1: 받기는 계획 뒤 --적기가 더한 손 줄을 채널 잠금 안에서 다시 읽어 지키고, 잠금이 잡혀 있으면 받기는 미루고 --적기는 쓰지 않고 멈춘다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const 채널 = require('../tools/채널성과.js');
+  const A = (at, n) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: n, source: 'youtube-api' });
+  const delta = `${A('2026-12-03T01:34:00Z', 12)}\n${A('2026-12-04T01:34:00Z', 13)}\n`;
+  const { d, 작업본, ledger } = 채널받기판(t, 'ga2', { 'channel-followers/delta.jsonl': delta });
+  write(ledger, `${A('2026-12-01T01:34:00Z', 10)}\n`);
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0 });
+  // 1. 받기가 기존 장부를 미리 읽어 계획을 세운다
+  const p = 받기.계획('channel-followers/delta.jsonl', { buf: Buffer.from(delta), mtime: 5000 }, c);
+  assert.equal(p.할일, '합침');
+  assert.ok(!p.글.toString().includes('"source":"hand"'));
+  // 2. 그사이 다른 프로세스가 --적기로 손 줄을 더한다(같은 잠금을 잡고 쓴다)
+  const 적기 = spawnSync(process.execPath, [path.join(REPO, 'tools', '채널성과.js'), '--적기', 'mn-instagram', '팔로워=77', '--저장소', 작업본, '--안올림'], { encoding: 'utf8', env: { ...process.env, SYNK_CHANNEL_NO_PUSH: '1' } });
+  assert.equal(적기.status, 0, 적기.stderr);
+  // 3. 받기 쓰기는 잠금 안에서 장부를 다시 읽어 합치므로 손 줄이 사라지지 않는다
+  const 됨 = 받기.채널장부쓰기(c, Buffer.from(delta));
+  assert.deepEqual([됨.할일, 됨.더함], ['합침', 2]);
+  const 줄 = fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.ok(줄.some((e) => e.source === 'hand' && e.account === 'mn-instagram' && e.followers === 77), '--적기 손 줄이 남는다');
+  assert.deepEqual(줄.filter((e) => e.account === 'lab-youtube').map((e) => e.followers), [10, 12, 13]);
+  assert.equal(fs.existsSync(채널.장부잠금자리(작업본)), false, '받기는 쓰고 나서 잠금을 푼다(요약 다시 만들기가 같은 잠금을 잡는다)');
+  // 4. 잠금이 잡혀 있으면(살아 있는 다른 프로세스) 받기는 장부를 건드리지 않고 미룬다
+  const 풀기 = 채널.장부잠금(작업본);
+  t.after(() => 풀기());
+  const 앞 = fs.readFileSync(ledger, 'utf8');
+  assert.deepEqual(받기.채널장부쓰기(c, Buffer.from(`${A('2026-12-05T01:34:00Z', 14)}\n`)), { 할일: '잠김', 더함: 0 });
+  assert.equal(fs.readFileSync(ledger, 'utf8'), 앞);
+  // 5. --적기도 잠금을 못 잡으면 장부 · 요약을 쓰지 않고 CHANNEL_LEDGER_LOCKED로 끝난다
+  const 막힘 = spawnSync(process.execPath, [path.join(REPO, 'tools', '채널성과.js'), '--적기', 'mn-instagram', '팔로워=78', '--저장소', 작업본, '--안올림'], { encoding: 'utf8', env: { ...process.env, SYNK_CHANNEL_NO_PUSH: '1', SYNK_CHANNEL_LOCK_WAIT_MS: '300' } });
+  assert.equal(막힘.status, 1);
+  assert.match(막힘.stderr, /CHANNEL_LEDGER_LOCKED/);
+  assert.equal(fs.readFileSync(ledger, 'utf8'), 앞);
+  // 6. 받기 전체 흐름(GA4): 잠금을 쥔 채 받기()를 부르면 채널장부 병합은 미룸으로 적히고 기존 장부 · 남은 일 표시는 그대로다
+  // 3에서 직접 부른 채널장부쓰기가 남긴 표시는 이 흐름과 따로 보도록 치운다
+  const 채널대기 = path.join(작업본, '.tmp', '서버자동화', 'channel-followers-pending.json');
+  fs.rmSync(채널대기, { force: true });
+  const 요약때잠금 = [];
+  let 올린수 = 0;
+  const 옵션 = { 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0, 읽기: 채널받기판(t, 'ga2b', { 'channel-followers/delta.jsonl': `${A('2026-12-06T01:34:00Z', 15)}\n` }).읽기,
+    채널요약다시: () => { 요약때잠금.push(fs.existsSync(채널.장부잠금자리(작업본))); return { ok: true }; }, 올리기: async () => { 올린수 += 1; return { 결과: '올림' }; } };
+  const 잠긴회차 = await 받기.받기(옵션);
+  assert.ok(잠긴회차.요약.미룸.some((x) => x.startsWith('channel-followers/delta.jsonl(')), JSON.stringify(잠긴회차.요약));
+  assert.ok(잠긴회차.알림.some((x) => x.includes('미룬 파일')), '미룸을 알린다');
+  assert.equal(fs.readFileSync(ledger, 'utf8'), 앞, '잠긴 동안 기존 장부는 그대로');
+  assert.deepEqual([요약때잠금.length, 올린수], [0, 0], '병합이 없으면 요약 · 올리기도 없다');
+  assert.equal(fs.existsSync(path.join(작업본, '.tmp', '서버자동화', 'channel-followers-pending.json')), false);
+  // 7. 잠금을 풀고 다시 받기()를 부르면 병합과 요약 · 올리기가 끝나고, 요약 다시 만들기는 잠금 밖에서 부른다
+  풀기();
+  const r = await 받기.받기(옵션);
+  assert.equal(r.코드, 0, r.알림.join(' '));
+  assert.equal(r.요약.미룸.length, 0);
+  assert.deepEqual(요약때잠금, [false], '요약은 잠금 밖에서(데드락 없음)');
+  assert.equal(올린수, 1);
+  assert.ok(fs.readFileSync(ledger, 'utf8').includes('"followers":15'));
+  assert.ok(fs.readFileSync(ledger, 'utf8').startsWith(앞), '기존 줄은 앞에 그대로');
+});
+
+test('GB6: 채널 장부 병합은 같은 계정 · 같은 날 company-server 줄을 at이 달라도 한 줄만 남긴다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const S = (at, n, account = 'mn-instagram', date = '2026-12-04') => JSON.stringify({ at, date, kind: 'account', account, followers: n, source: 'company-server' });
+  const Y = (at, n) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: n, source: 'youtube-api' });
+  // PC 10:34(KST)와 서버 10:34가 서로 다른 at으로 같은 날 같은 계정을 적었다
+  const delta = `${S('2026-12-04T01:34:07Z', 501)}\n${S('2026-12-04T01:34:59Z', 502)}\n${S('2026-12-04T01:34:07Z', 30, 'other', '2026-12-04')}\n${Y('2026-12-04T01:34:10Z', 13)}\n`;
+  const { d, 작업본, ledger } = 채널받기판(t, 'gb6', { 'channel-followers/delta.jsonl': delta });
+  write(ledger, `${S('2026-12-04T01:34:41Z', 500)}\n`);
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local') });
+  const p = 받기.계획('channel-followers/delta.jsonl', { buf: Buffer.from(delta), mtime: 5000 }, c);
+  assert.equal(p.더함, 2, '미리 보기도 의미 중복을 뺀다(other 서버 줄 · YouTube 줄만)');
+  const 됨 = 받기.채널장부쓰기(c, Buffer.from(delta));
+  assert.equal(됨.더함, 2);
+  const 줄 = fs.readFileSync(ledger, 'utf8').trim().split('\n').map((l) => JSON.parse(l));
+  assert.deepEqual(줄.filter((e) => e.account === 'mn-instagram' && e.date === '2026-12-04').map((e) => e.followers), [500], '같은 날 같은 계정 서버 줄은 PC 것 하나만');
+  assert.ok(줄.some((e) => e.account === 'other') && 줄.some((e) => e.account === 'lab-youtube'));
+  // 장부에 없던 날이면 delta 안에서 첫 줄만 남긴다
+  assert.equal(받기.채널서버중복빼기('', `${S('a', 1, 'x', '2026-12-05')}\n${S('b', 2, 'x', '2026-12-05')}`).split('\n').length, 1);
+  // 다음 날 서버 줄은 더한다
+  assert.equal(받기.채널장부쓰기(c, Buffer.from(`${S('2026-12-05T01:34:07Z', 510, 'mn-instagram', '2026-12-05')}\n`)).더함, 1);
+});
+
+test('GA6: 받기는 synk-ops-pull · ~/.ssh/synk_ops_pull로 원격 명령 없이 순수 JSON 요청만 보내고, 서버 읽기 프로그램은 고정 뿌리의 정한 칸만 읽는다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  assert.equal(받기.PULL_USER, 'synk-ops-pull');
+  assert.equal(path.basename(받기.PULL_KEY), 'synk_ops_pull');
+  assert.equal(받기.KEY, 받기.PULL_KEY, '관리 열쇠 synk_auto를 쓰지 않는다');
+  assert.equal(받기.원격원문, undefined, '원격 코드 문자열 주입은 없다');
+  assert.equal(받기.원격요청({ mode: 'list', root: '/etc' }), '{"mode":"list"}', '뿌리 경로를 보내지 않는다');
+  assert.deepEqual(JSON.parse(받기.원격요청({ mode: 'read', root: '/', rels: ['a/b'], fileLimit: 1, cap: 2, maxFiles: 3 })), { mode: 'read', rels: ['a/b'], fileLimit: 1, cap: 2, maxFiles: 3 });
+  assert.throws(() => 받기.원격요청({ mode: 'exec', code: 'x' }), /BAD_REQUEST/);
+  const args = 받기.ssh인자('34.47.95.47', { 열쇠: 'K', 알려진: 'N', 별칭: 'synk-auto' });
+  assert.equal(args[args.length - 1], 'synk-ops-pull@34.47.95.47', '마지막 인자가 사용자@주소 — 원격 명령이 없다');
+  assert.ok(!args.some((a) => /python|sudo|bash/.test(a)));
+  // 실제 받기 흐름의 ssh 호출
+  const d = tmp(t, 'ga6');
+  const 열쇠 = write(path.join(d, 'k'), 'x'), 알려진 = write(path.join(d, 'n'), 'x');
+  const 부름 = [];
+  const 실행 = (cmd, a, o) => { 부름.push({ cmd, a, input: o.input }); return { status: 0, stdout: JSON.stringify({ present: false, entries: [] }) }; };
+  const r = await 받기.받기({ 작업본: path.join(d, 'repo'), 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 주소: async () => '34.47.95.47', 열쇠: () => 열쇠, 알려진: () => 알려진, 별칭: () => 'synk-auto', 실행 });
+  assert.equal(r.코드, 0, r.알림.join(' '));
+  assert.equal(부름.length, 1);
+  assert.equal(부름[0].cmd, 'ssh');
+  assert.equal(부름[0].a[부름[0].a.length - 1], 'synk-ops-pull@34.47.95.47');
+  assert.equal(부름[0].input, '{"mode":"list"}');
+  // 서버 읽기 프로그램: 고정 뿌리 · 정한 칸 · 순수 JSON
+  const py = fs.readFileSync(path.join(OPS, 'bin', '내보내기읽기.py'), 'utf8');
+  assert.match(py, /^ROOT = os\.environ\.get\('SYNK_OPS_EXPORTS_DIR'\) or '\/srv\/synk-ops\/exports'$/m);
+  assert.match(py, /'channel-followers': 1/);
+  assert.doesNotMatch(py, /exec\(|eval\(|__PAYLOAD__|subprocess/);
+  assert.ok(!py.includes('\r'), 'LF');
+  // 서버준비.sh: 받기 전용 사용자 · 강제 명령 · sshd Match · synk는 그룹에서 뺌
+  const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+  assert.match(prep, /^PULL_USER=synk-ops-pull$/m);
+  assert.match(prep, /^PULL_HOME=\/var\/lib\/synk-ops-pull$/m);
+  assert.match(prep, /^PULL_CMD="\/usr\/bin\/python3 -I \$OPT\/app\/tools\/서버자동화\/bin\/내보내기읽기\.py"$/m);
+  assert.match(prep, /useradd --system --user-group --home-dir "\$PULL_HOME" --no-create-home --shell \/bin\/sh "\$PULL_USER"/);
+  assert.match(prep, /usermod -p '\*' -s \/bin\/sh -G "\$EXPORT_GROUP" "\$PULL_USER"/);
+  assert.match(prep, /gpasswd -d "\$PC_READER" "\$EXPORT_GROUP"/);
+  assert.doesNotMatch(prep, /usermod -aG "\$EXPORT_GROUP" "\$PC_READER"/);
+  assert.match(prep, /printf 'restrict,command="%s" %s\\n' "\$PULL_CMD" "\$key" > "\$ak\.new"/);
+  assert.match(prep, /^PULL_SSHD_CONF=\/etc\/ssh\/sshd_config\.d\/61-synk-ops-pull\.conf$/m);
+  for (const k of ['Match User \$PULL_USER', 'AllowTcpForwarding no', 'AllowAgentForwarding no', 'X11Forwarding no', 'PermitTTY no', 'ForceCommand \$PULL_CMD']) assert.ok(prep.includes(k.replace(/\\/g, '')), k);
+  assert.match(prep, /^  install-pull-key\) install_lock; install_pull_key ;;$/m);
+  assert.match(prep, /install_app "\$bundle" "\$sha" "\$commit"\n[^\n]*\n  if \[ -n "\$\{SYNK_PULL_PUBKEY_B64:-\}" \]; then install_pull_key; fi/);
+  // 설치.mjs: 받기 공개키(없으면 ed25519로 만든다) · --실행에 함께 실음 · 묶음에 읽기 프로그램
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  assert.equal(설치.PULL_USER, 'synk-ops-pull');
+  assert.equal(path.basename(설치.PULL_KEY), 'synk_ops_pull');
+  const key = path.join(d, 'ssh', 'synk_ops_pull');
+  const pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb synk-ops-pull';
+  const keygen = [];
+  assert.equal(설치.받기공개키({ key, run: (a) => { keygen.push(a); if (a[0] === '-y') return { status: 0, stdout: `${pub}\n` }; write(key, 'PRIVATE'); write(`${key}.pub`, `${pub}\n`); return { status: 0, stdout: '' }; } }), pub);
+  assert.deepEqual(keygen.map((a) => a.slice(0, 2)), [['-t', 'ed25519'], ['-y', '-f']]);
+  assert.equal(설치.받기공개키({ key, run: (a) => { assert.equal(a[0], '-y', '있으면 다시 만들지 않는다'); return { status: 0, stdout: `${pub}\n` }; } }), pub);
+  const 부른 = [];
+  설치.installSteps({ upload: () => {}, prep: (a, vars) => 부른.push([a[0], vars]) }, { bundle: '{}', commit: null, pullKey: pub });
+  assert.deepEqual(부른, [['deploy', { SYNK_PULL_PUBKEY_B64: pub }]]);
+  assert.throws(() => 설치.installSteps({ upload: () => {}, prep: () => {} }, { bundle: '{}', pullKey: 'ssh-rsa AAAA' }), /받기 공개키/);
+  assert.ok(설치.collectFiles().includes('tools/서버자동화/bin/내보내기읽기.py'));
+  const 설치글 = fs.readFileSync(path.join(OPS, '설치.mjs'), 'utf8');
+  assert.match(설치글, /has\('--받기열쇠'\) && !has\('--실행'\)\) \{ prepOn\('standby', host, \['install-pull-key'\], \{ SYNK_PULL_PUBKEY_B64: 받기공개키\(\) \}\)/);
+  assert.match(설치글, /pullKey: 받기공개키\(\)/);
+});
+
+test('GA5 · GA6 받기: 서버 읽기 프로그램(내보내기읽기.py)을 실제로 돌리면 정한 칸만 순수 JSON으로 읽는다', (t) => {
+  const python = ['python3', 'python'].find((x) => spawnSync(x, ['-I', '-c', 'import sys; sys.exit(0)'], { encoding: 'utf8' }).status === 0);
+  if (!python) { t.skip('python 없음'); return; }
+  const d = tmp(t, 'pull-read');
+  const root = path.join(d, 'exports');
+  write(path.join(root, 'channel-followers', 'delta.jsonl'), '{"a":1}\n');
+  write(path.join(root, 'path', '2026-12-04', '원문대조_0320.json'), '{"ok":1}');
+  write(path.join(root, 'secret', 'x.json'), '{"no":1}');
+  write(path.join(d, 'outside.json'), '{"no":2}');
+  const go = (req) => JSON.parse(spawnSync(python, ['-I', path.join(OPS, 'bin', '내보내기읽기.py')], { input: typeof req === 'string' ? req : JSON.stringify(req), encoding: 'utf8', env: { ...process.env, SYNK_OPS_EXPORTS_DIR: root, PYTHONUTF8: '1' } }).stdout);
+  const 목록 = go({ mode: 'list', root: d });
+  assert.deepEqual(목록.entries.map((e) => e.rel).sort(), ['channel-followers/delta.jsonl', 'path/2026-12-04/원문대조_0320.json'], '정한 칸만 · 요청의 root는 무시');
+  const 본문 = go({ mode: 'read', rels: ['channel-followers/delta.jsonl', 'secret/x.json', '../outside.json', 'path/../../outside.json'] });
+  assert.equal(Buffer.from(본문.files[0].body, 'base64').toString(), '{"a":1}\n');
+  assert.deepEqual(본문.files.slice(1).map((f) => f.error), ['BAD_PATH', 'BAD_PATH', 'BAD_PATH']);
+  assert.deepEqual(go('import os; os.system("x")'), { error: 'BAD_REQUEST' }, '코드는 받지 않는다');
+  assert.deepEqual(go({ mode: 'exec' }), { error: 'BAD_REQUEST' });
+});
+
+test('GB2: --주노드설치는 자동화 노드 check-ingest를 먼저 통과해야 주 노드를 바꾸고, ingest 키가 실패하면 주 노드 내보내기를 끈 채 둔다', async () => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb';
+  const files = { py: Buffer.from('py'), svc: Buffer.from('svc'), timer: Buffer.from('timer') };
+  const 판 = (실패 = {}) => {
+    const 차례 = [];
+    const 돌 = (who) => (args) => {
+      차례.push(`${who}:${args[0]}`);
+      if (실패[`${who}:${args[0]}`]) throw Error(`서버 명령 실패(${who} ${args[0]})`);
+      if (args[0] === 'host-key') return `HOSTKEY=${설치.STANDBY_HOST_KEY}\n`;
+      if (who === 'primary' && args[0] === 'install') return `PUBKEY=${pub}\n`;
+      return '';
+    };
+    return { 차례, run: { standby: 돌('standby'), primary: 돌('primary') } };
+  };
+  const ok = 판();
+  assert.equal(설치.primaryInstallSteps(ok.run, { files }), pub);
+  assert.deepEqual(ok.차례, ['standby:host-key', 'standby:check-ingest', 'primary:snapshot-save', 'primary:install', 'standby:install-ingest-key', 'primary:run-now', 'primary:enable', 'primary:commit-backup']);
+  // check-ingest가 실패하면 주 노드는 하나도 바뀌지 않는다
+  const 사전 = 판({ 'standby:check-ingest': true });
+  assert.throws(() => 설치.primaryInstallSteps(사전.run, { files }), /check-ingest/);
+  assert.deepEqual(사전.차례, ['standby:host-key', 'standby:check-ingest']);
+  assert.ok(!사전.차례.some((x) => x.startsWith('primary:')), '주 노드 미변경');
+  // ingest 키가 실패하면 주 노드를 설치 전 설정 · 타이머 상태로 되살리고(GC1) 켜지 않는다
+  const 키 = 판({ 'standby:install-ingest-key': true });
+  assert.throws(() => 설치.primaryInstallSteps(키.run, { files }), /ingest 키 걸기에서 멈춰 주 노드를 설치 전 설정 · 타이머 상태로 되살렸다/);
+  assert.deepEqual(키.차례, ['standby:host-key', 'standby:check-ingest', 'primary:snapshot-save', 'primary:install', 'standby:install-ingest-key', 'primary:restore']);
+  // 호스트 키가 다르면 아무것도 하지 않는다
+  const 다른키 = 판();
+  assert.throws(() => 설치.primaryInstallSteps(다른키.run, { files, hostKey: 'ssh-ed25519 OTHER' }), /호스트 키/);
+  assert.deepEqual(다른키.차례, ['standby:host-key']);
+  // 서버준비.sh check-ingest
+  const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+  assert.match(prep, /^  check-ingest\)   check_ingest ;;$/m);
+  assert.match(prep, /id -u synk-ops-ingest >\/dev\/null 2>&1 \|\| die "INGEST_USER_MISSING/);
+  assert.match(prep, /\[ -x "\$INGEST_CMD" \] \|\| die "INGEST_CMD_MISSING/);
+  assert.match(fs.readFileSync(path.join(OPS, '설치.mjs'), 'utf8'), /primaryInstallSteps\(\{\n\s+standby:/);
+});
+
+test('GB3: standbyAddress는 고정 호스트 키의 인스턴스 id(.id)가 synk-auto-1 정본과 다르거나 없으면 멈춘다', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const d = tmp(t, 'gb3');
+  const known = path.join(d, 'known_hosts_synk_auto');
+  let 토큰부름 = 0;
+  const 가짜 = { PROJECT: 설치.STANDBY.project, NAME: 설치.STANDBY.name, ZONE: 설치.STANDBY.zone, KNOWN: known, 토큰: async () => { 토큰부름 += 1; return 'tok'; }, currentAddress: async () => 설치.STANDBY.staticIp };
+  await assert.rejects(() => 설치.standbyAddress({ 노드: 가짜 }), /STANDBY_ID_MISMATCH/, '.id 파일이 없으면 멈춘다');
+  write(`${known}.id`, '1234567890123456789\n');
+  await assert.rejects(() => 설치.standbyAddress({ 노드: 가짜 }), /STANDBY_ID_MISMATCH/, '다른 VM id면 멈춘다');
+  assert.equal(토큰부름, 0, 'id가 틀리면 토큰도 받지 않는다');
+  write(`${known}.id`, `${설치.STANDBY.id}\n`);
+  assert.equal(await 설치.standbyAddress({ 노드: 가짜 }), 설치.STANDBY.staticIp);
+});
+
+test('GB4: gcs-media-gc.json의 private_key는 PC · 서버 · 토큰 도구 모두 RSA로 파싱해 실제 서명까지 될 때만 받는다(빈 PEM 본문 거절)', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const g = await imp('tools/서버자동화/bin/gcs토큰.mjs');
+  const d = tmp(t, 'gb4');
+  const 빈 = '-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\n';
+  const ec = crypto.generateKeyPairSync('ec', { namedCurve: 'P-256' }).privateKey.export({ type: 'pkcs8', format: 'pem' });
+  const { pem } = 가짜SA(t, d);
+  for (const [이름, key] of [['빈 PEM', 빈], ['EC 키', ec]]) {
+    const v = { type: 'service_account', client_email: 'media-gc@p.iam.gserviceaccount.com', private_key: key };
+    const home = path.join(d, 이름);
+    write(path.join(home, 'SYNK_보안', 'gcs_media_gc_standby.json'), JSON.stringify(v));
+    assert.throws(() => 설치.gcsCredential(path.join(home, 'SYNK_보안', 'gcs_media_gc_standby.json')), (e) => /GCS_SA_SHAPE/.test(e.message) && !e.message.includes('BEGIN'), `PC ${이름}`);
+    const f = write(path.join(home, 'sa.json'), JSON.stringify(v));
+    assert.throws(() => g.자격읽기(f), (e) => e.message === 'SA_SHAPE', `토큰 도구 ${이름}`);
+    // 서버준비.sh CREDS_JS
+    const prep = fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8');
+    const js = (name) => new RegExp(`^${name}='\\n([\\s\\S]*?)\\n'$`, 'm').exec(prep)[1];
+    const root = path.join(home, 'srv'), etc = path.join(home, 'etc');
+    fs.mkdirSync(path.join(etc, 'secrets'), { recursive: true });
+    fs.mkdirSync(root, { recursive: true });
+    const r = spawnSync(process.execPath, ['--input-type=module', '-e', js('CREDS_JS'), root, etc, JSON.stringify([process.execPath]), js('CREDS_SHARED_JS')], { input: JSON.stringify({ schema: 'synk-ops-creds/v1', etc: { 'gcs-media-gc.json': Buffer.from(JSON.stringify(v)).toString('base64') } }), encoding: 'utf8' });
+    assert.equal(r.status, 3, `서버 ${이름}: ${r.stderr}`);
+    assert.match(r.stderr, /GCS_SA_SHAPE/);
+    assert.ok(!r.stderr.includes('BEGIN'));
+    assert.equal(fs.existsSync(path.join(etc, 'secrets', 'gcs-media-gc.json')), false);
+  }
+  assert.equal(설치.RSA키맞나(pem), true);
+  assert.equal(g.RSA키맞나(pem), true);
+  assert.equal(설치.RSA키맞나(빈), false);
+  for (const src of [fs.readFileSync(path.join(OPS, '설치.mjs'), 'utf8'), fs.readFileSync(path.join(OPS, 'bin', 'gcs토큰.mjs'), 'utf8'), fs.readFileSync(path.join(OPS, '서버준비.sh'), 'utf8')]) {
+    assert.match(src, /createPrivateKey/);
+    assert.match(src, /asymmetricKeyType !== ['"]rsa['"]/);
+    assert.match(src, /crypto\.sign\(['"]RSA-SHA256['"], Buffer\.from\(['"]synk-key-check['"]\)/);
+    assert.doesNotMatch(src, /private_key\.includes\(['"]PRIVATE KEY['"]\)/);
+  }
+});
+
+test('GA5: gcs토큰 토큰()은 자격 파일이 없으면 메타데이터로 새지 않고 SA_FILE_MISSING으로 멈추며, README에도 폴백 안내가 없다', async (t) => {
+  const g = await imp('tools/서버자동화/bin/gcs토큰.mjs');
+  const 부름 = [];
+  const fetchFn = async (u) => { 부름.push(u); return { ok: true, json: async () => ({ access_token: 'ya29.X' }) }; };
+  await assert.rejects(() => g.토큰({ env: {}, fetchFn }), /SA_FILE_MISSING/);
+  await assert.rejects(() => g.토큰({ env: { CREDENTIALS_DIRECTORY: path.join(os.tmpdir(), 'synk-none-cred-dir') }, fetchFn }), /SA_FILE_MISSING/);
+  assert.deepEqual(부름, [], '메타데이터 서버를 부르지 않는다');
+  const r = spawnSync(process.execPath, [path.join(OPS, 'bin', 'gcs토큰.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_GCS_CREDENTIAL_FILE: '', CREDENTIALS_DIRECTORY: '' } });
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr.trim(), 'SA_FILE_MISSING');
+  const readme = fs.readFileSync(path.join(OPS, 'README.md'), 'utf8');
+  assert.doesNotMatch(readme, /없으면 (옛 판처럼 )?GCE 메타데이터|메타데이터 (서버를 본다|토큰\))|메타데이터로 폴백/);
+  assert.match(readme, /gcs-media-gc\.json\(필수/);
+  assert.match(readme, /243\/CREDENTIALS/);
+  assert.match(readme, /--자격올리기/);
+});
+
+test('GA7: README는 PC 「SYNK 게시 성과 판정」을 끄기 전에 게시 판정과 팔로워 두 쪽의 origin/master 반영과 남은 표시 없음을 함께 확인하게 한다', () => {
+  const readme = fs.readFileSync(path.join(OPS, 'README.md'), 'utf8');
+  const i = readme.indexOf('## PC 예약 끄기 전 확인');
+  assert.ok(i > 0);
+  const 절 = readme.slice(i);
+  for (const k of ['docs/_ops/게시성과.jsonl', 'post-perf-pending.json', 'docs/_ops/채널성과.jsonl', 'channel-followers-pending.json', 'origin/master', '두 쪽이 모두', '한쪽만 확인됐으면 끄지 않는다']) assert.ok(절.includes(k), k);
+  assert.equal((readme.match(/PC 「SYNK 게시 성과 판정」 예약을 끈다/g) || []).length, 1, '끄는 절차는 한 곳에만');
+  assert.doesNotMatch(readme, /## 게시 성과 판정 전환|## 채널 팔로워 재기 전환/);
+});
+
+test('GA4: 백업 상태는 research(비 radio) 노드의 watch 하트비트가 없거나 2시간 넘게 낡았거나 남의 것이면 failed로 보고, watch.py는 logging-sa.json이 있으면 sa-token.mjs로 토큰을 받는다', async (t) => {
+  const { healthOf } = require('../tools/server-backup/read-status.cjs');
+  const now = Date.parse('2026-12-05T03:00:00Z');
+  const iso = (ms) => new Date(ms).toISOString();
+  const unit = { ActiveState: 'active', UnitFileState: 'enabled' };
+  const base = (hb) => ({ current: { status: 'success', role: 'research' }, lastSuccess: { status: 'success', completedAt: iso(now - 3600_000), receipt: { remoteVerifiedAt: iso(now - 3600_000) } }, timer: unit, watchTimer: unit, ...(hb === undefined ? {} : { heartbeat: hb }) });
+  const research = { role: 'research' };
+  const beat = (ageSec, extra = {}) => ({ event: 'SYNK_SERVER_BACKUP_HEALTHY', role: 'research', checkedAt: iso(now - ageSec * 1000), ...extra });
+  assert.equal(healthOf(research, base(beat(15 * 60)), now), 'healthy');
+  assert.equal(healthOf(research, base(beat(2 * 3600)), now), 'healthy', '2시간까지는 허용');
+  assert.equal(healthOf(research, base(undefined), now), 'failed', '하트비트가 없으면 failed');
+  assert.equal(healthOf(research, base(null), now), 'failed');
+  assert.equal(healthOf(research, base(beat(2 * 3600 + 1)), now), 'failed', '2시간 넘으면 failed');
+  assert.equal(healthOf(research, base(beat(-120)), now), 'failed', '미래 시각은 failed');
+  assert.equal(healthOf(research, base(beat(60, { role: 'company' })), now), 'failed', '남의 역할');
+  assert.equal(healthOf(research, base(beat(60, { event: 'SYNK_SERVER_BACKUP_FAILED' })), now), 'failed');
+  assert.equal(healthOf({ role: 'radio' }, base(undefined), now), 'healthy', 'radio는 하트비트를 보지 않는다');
+  assert.equal(healthOf(research, { ...base(beat(60)), lastSuccess: null, current: { status: 'failed' } }, now), 'failed');
+  // watch.py: logging-sa.json이 있으면 /opt/synk-auto/bin/node(없으면 node)로 sa-token.mjs, 없을 때만 메타데이터
+  const watch = fs.readFileSync(path.join(REPO, 'tools', 'server-backup', 'watch.py'), 'utf8');
+  assert.match(watch, /LOGGING_SA=pathlib\.Path\('\/etc\/synk-server-backup\/logging-sa\.json'\)/);
+  assert.match(watch, /SA_TOKEN=pathlib\.Path\('\/opt\/synk-server-backup\/sa-token\.mjs'\)/);
+  assert.match(watch, /node='\/opt\/synk-auto\/bin\/node' if os\.path\.exists\('\/opt\/synk-auto\/bin\/node'\) else 'node'/);
+  assert.match(watch, / token=logging_token\(\)/);
+  const 메타 = watch.indexOf("computeMetadata/v1/instance/service-accounts/default/token"), 파일 = watch.indexOf('if LOGGING_SA.exists():');
+  assert.ok(파일 > 0 && 메타 > 파일, '파일이 있으면 먼저 sa-token, 없을 때만 메타데이터');
+  // sa-token.mjs: logging.write 범위 RS256 JWT → access_token만 표준 출력, 오류는 값 없이
+  const sa = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', 'server-backup', 'sa-token.mjs')).href);
+  assert.equal(sa.SA_FILE, '/etc/synk-server-backup/logging-sa.json');
+  assert.equal(sa.SCOPE, 'https://www.googleapis.com/auth/logging.write');
+  const d = tmp(t, 'ga4');
+  const { file, publicKey } = 가짜SA(t, d);
+  const 요청 = [];
+  const tok = await sa.accessToken({ file, now, fetchFn: async (u, o) => { 요청.push([u, o]); return { ok: true, json: async () => ({ access_token: 'ya29.LOG' }) }; } });
+  assert.equal(tok, 'ya29.LOG');
+  const [h, c, s] = new URLSearchParams(요청[0][1].body).get('assertion').split('.');
+  assert.equal(JSON.parse(Buffer.from(c, 'base64url')).scope, 'https://www.googleapis.com/auth/logging.write');
+  assert.equal(JSON.parse(Buffer.from(h, 'base64url')).alg, 'RS256');
+  assert.ok(crypto.verify('RSA-SHA256', Buffer.from(`${h}.${c}`), publicKey, Buffer.from(s, 'base64url')));
+  const 빈 = write(path.join(d, 'empty.json'), JSON.stringify({ type: 'service_account', client_email: 'a@b', private_key: '-----BEGIN PRIVATE KEY-----\n-----END PRIVATE KEY-----\n' }));
+  const r = spawnSync(process.execPath, [path.join(REPO, 'tools', 'server-backup', 'sa-token.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_LOGGING_SA_FILE: 빈 } });
+  assert.equal(r.status, 1);
+  assert.equal(r.stdout, '');
+  assert.equal(r.stderr.trim(), 'SA_SHAPE');
+  const 없음 = spawnSync(process.execPath, [path.join(REPO, 'tools', 'server-backup', 'sa-token.mjs')], { encoding: 'utf8', env: { ...process.env, SYNK_LOGGING_SA_FILE: path.join(d, 'none.json') } });
+  assert.deepEqual([없음.status, 없음.stdout, 없음.stderr.trim()], [1, '', 'SA_FILE_MISSING']);
+});
+
+test('GB3: 채널장부합치기는 원격 장부에 같은 계정 · 같은 날 회사 서버 줄이 있으면 at · 수치가 달라도 extra에서 걷는다(받기.cjs와 같은 의미 키)', async () => {
+  const { 채널장부합치기, 채널서버키 } = await imp('tools/서버자동화/lib/작업.mjs');
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 'gb3-'));
+  try {
+    const S = (at, followers, account = 'yt-main', date = '2026-12-04') => JSON.stringify({ at, kind: 'account', source: 'company-server', account, date, followers });
+    const Y = (at, n) => JSON.stringify({ at, kind: 'account', source: 'youtube', account: 'yt-main', followers: n });
+    const ledger = path.join(d, 'repo', '채널성과.jsonl');
+    const extraFile = path.join(d, 'extra.jsonl');
+    fs.mkdirSync(path.dirname(ledger), { recursive: true });
+    // 원격: PC가 먼저 잰 회사 서버 줄(01:30). 서버 extra: 같은 계정 · 같은 날을 01:34에 다른 수치로 잰 줄 + 다른 날 줄 + YouTube 줄
+    fs.writeFileSync(ledger, `${S('2026-12-04T01:30:00Z', 100)}\n`);
+    const 다른날 = S('2026-12-05T01:34:00Z', 120, 'yt-main', '2026-12-05');
+    fs.writeFileSync(extraFile, `${S('2026-12-04T01:34:00Z', 101)}\n${다른날}\n${Y('2026-12-04T01:34:00Z', 7)}\n`);
+    assert.equal(채널서버키(S('x', 1)), 'yt-main|2026-12-04');
+    assert.equal(채널서버키(Y('x', 1)), null);
+    // 맞추기가 깨끗하지 않으면 파일은 두되, 장부에는 같은 키 줄을 끼우지 않는다
+    let m = 채널장부합치기(ledger, extraFile, { synced: false });
+    assert.equal(m.extra, 2);
+    assert.equal(m.pruned, 0);
+    assert.equal(fs.readFileSync(extraFile, 'utf8').trim().split('\n').length, 3);
+    assert.equal(fs.readFileSync(ledger, 'utf8').split('\n').filter((l) => l.includes('"date":"2026-12-04"')).length, 1, '같은 계정 · 같은 날 서버 줄은 한 줄');
+    // 맞춘 회차: 의미 키로 원격에 든 줄은 extra에서 걷는다
+    fs.writeFileSync(ledger, `${S('2026-12-04T01:30:00Z', 100)}\n`);
+    m = 채널장부합치기(ledger, extraFile, { synced: true });
+    assert.equal(m.pruned, 1);
+    assert.deepEqual(fs.readFileSync(extraFile, 'utf8').trim().split('\n'), [다른날, Y('2026-12-04T01:34:00Z', 7)]);
+  } finally { fs.rmSync(d, { recursive: true, force: true }); }
+});
+
+test('GC5: 받기는 channel-followers/delta*.jsonl에 깨지거나 잘린 JSON 줄이 하나라도 있으면 채널성과.jsonl에 합치지 않고 INVALID_DELTA_JSONL로 거부한다', async (t) => {
+  const 받기 = require('../tools/서버자동화/받기.cjs');
+  const A = (at, n) => JSON.stringify({ at, date: at.slice(0, 10), kind: 'account', account: 'lab-youtube', followers: n, source: 'youtube-api' });
+  const 깨짐 = `${A('2026-12-05T01:34:00Z', 20)}\n{"at":"2026-12-05T01:35:00Z","kind":"acc\n`;
+  const { d, 작업본, ledger, 읽기 } = 채널받기판(t, 'gc5', { 'channel-followers/delta.jsonl': 깨짐 });
+  const 앞 = `${A('2026-12-01T01:34:00Z', 10)}\n`;
+  write(ledger, 앞);
+  assert.equal(받기.채널델타온전(Buffer.from(`${A('2026-12-05T01:34:00Z', 1)}\r\n\r\n`)), true, '빈 줄 · CRLF는 괜찮다');
+  for (const 틀림 of [깨짐, 'not json\n', '[1,2]\n', 'null\n', '"글"\n']) assert.equal(받기.채널델타온전(Buffer.from(틀림)), false, 틀림);
+  const c = 받기.설정({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0 });
+  assert.equal(받기.계획('channel-followers/delta.jsonl', { buf: Buffer.from(깨짐), mtime: 5000 }, c).할일, '꼴틀림');
+  assert.deepEqual(받기.채널장부쓰기(c, Buffer.from(깨짐)), { 할일: '꼴틀림', 더함: 0, 코드: 'INVALID_DELTA_JSONL' });
+  let 올린수 = 0;
+  const r = await 받기.받기({ 작업본, 집: path.join(d, 'home'), 로컬: path.join(d, 'local'), 채널잠금기다림ms: 0, 읽기,
+    채널요약다시: () => ({ ok: true }), 올리기: async () => { 올린수 += 1; return { 결과: '올림' }; } });
+  assert.ok(r.요약.꼴틀림.includes('channel-followers/delta.jsonl(INVALID_DELTA_JSONL)'), JSON.stringify(r.요약));
+  assert.equal(fs.readFileSync(ledger, 'utf8'), 앞, '운영 장부는 그대로');
+  assert.equal(올린수, 0);
+  assert.equal(fs.existsSync(path.join(작업본, '.tmp', '서버자동화', 'channel-followers-pending.json')), false);
+});
+
+test('GC4: standbyAddress · 자동화노드주소는 currentAddress에 정본 id(expectedId)를 넘겨, 대조 뒤 .id가 바뀌는 레이스에도 다른 VM에 붙지 않는다', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const 받기모듈 = require('../tools/서버자동화/받기.cjs');
+  const d = tmp(t, 'gc4');
+  const known = path.join(d, 'known_hosts_synk_auto');
+  write(`${known}.id`, `${AUTO1.id}\n`);
+  const 받은 = [];
+  // 실제 currentAddress처럼 expectedId를 대조하는 가짜: 호출 사이에 .id가 다른 VM으로 바뀌었다
+  const 레이스 = (meta) => ({ ...meta, KNOWN: known, 토큰: async () => 'tok', currentAddress: async ({ tok, expectedId }) => {
+    받은.push(expectedId);
+    assert.equal(tok, 'tok');
+    write(`${known}.id`, '1111111111111111111\n');
+    const id = fs.readFileSync(`${known}.id`, 'utf8').trim();
+    if (expectedId == null || id !== String(expectedId)) throw new Error('NODE_MISMATCH');
+    return AUTO1.ip;
+  } });
+  await assert.rejects(() => 설치.standbyAddress({ 노드: 레이스({ PROJECT: 설치.STANDBY.project, NAME: 설치.STANDBY.name, ZONE: 설치.STANDBY.zone }) }), /NODE_MISMATCH/);
+  write(`${known}.id`, `${AUTO1.id}\n`);
+  await assert.rejects(() => 받기모듈.자동화노드주소({ 노드: 레이스({ PROJECT: AUTO1.project, NAME: AUTO1.name, ZONE: AUTO1.zone }) }), /NODE_MISMATCH/);
+  assert.deepEqual(받은, [AUTO1.id, AUTO1.id]);
+});
+
+test('GC3: 받기공개키는 디스크의 .pub를 믿지 않고 늘 개인키에서 ssh-keygen -y로 유도하며, 다르거나 없는 .pub는 유도한 공개키로 고친다', async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const d = tmp(t, 'gc3');
+  const key = path.join(d, 'ssh', 'synk_ops_pull');
+  const 진짜 = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb synk-ops-pull';
+  const 엉뚱 = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIE1uuTot3Sx+b6VV+7YvI+9MztZOT8BTdvRHv8djNXBh other-pair';
+  write(key, 'PRIVATE');
+  write(`${key}.pub`, `${엉뚱}\n`);
+  const 부른 = [];
+  const run = (a) => { 부른.push(a); assert.deepEqual(a, ['-y', '-f', key]); return { status: 0, stdout: `${진짜}\n` }; };
+  assert.equal(설치.받기공개키({ key, run }), 진짜, '다른 키쌍의 .pub가 아니라 개인키에서 유도한 공개키');
+  assert.equal(fs.readFileSync(`${key}.pub`, 'utf8'), `${진짜}\n`, '.pub를 고친다');
+  fs.rmSync(`${key}.pub`);
+  assert.equal(설치.받기공개키({ key, run }), 진짜);
+  assert.equal(fs.readFileSync(`${key}.pub`, 'utf8'), `${진짜}\n`, '없던 .pub를 만든다');
+  assert.equal(부른.length, 2);
+  assert.throws(() => 설치.받기공개키({ key, run: () => ({ status: 1, stderr: 'bad' }) }), /ssh-keygen 실패/);
+});
+
+test('GC2: --자격올리기는 gcs-media-gc.json이 PC에 없으면 --부분허용 없이 GCS_SA_MISSING으로 멈추고, 서버 enable도 그 파일 없이는 media-gc 타이머를 켜지 않는다', { skip: !gitBash() && 'bash 없음' }, async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  assert.throws(() => 설치.자격필수확인([['workspace.json', 10], ['gcs-media-gc.json', 0]]), /^Error: GCS_SA_MISSING: ~\/SYNK_보안\/gcs_media_gc_standby\.json 없음/);
+  assert.throws(() => 설치.자격필수확인([['workspace.json', 10]]), /GCS_SA_MISSING/);
+  assert.doesNotThrow(() => 설치.자격필수확인([['gcs-media-gc.json', 0]], { 부분허용: true }));
+  assert.doesNotThrow(() => 설치.자격필수확인([['gcs-media-gc.json', 2048]]));
+  const 설치글 = fs.readFileSync(path.join(OPS, '설치.mjs'), 'utf8');
+  const i = 설치글.indexOf("if (has('--자격올리기')) {");
+  const 절 = 설치글.slice(i, 설치글.indexOf('return 0;', i));
+  assert.ok(절.indexOf("자격필수확인(목록, { 부분허용: has('--부분허용') })") > 0 && 절.indexOf('자격필수확인') < 절.indexOf("prepOn('standby'"), '올리기 전에 확인한다');
+  // 서버준비.sh enable_all: media-gc 타이머가 있는데 SA 파일이 없으면 off를 지우지도 켜지도 않고 멈춘다
+  const d = tmp(t, 'gc2');
+  const etc = path.join(d, 'etc'), units = path.join(d, 'units'), bin = path.join(d, 'bin');
+  fs.mkdirSync(path.join(etc, 'secrets'), { recursive: true });
+  write(path.join(units, 'synk-ops-a.timer'), '');
+  write(path.join(units, 'synk-ops-media-gc.timer'), '');
+  실행파일(path.join(bin, 'systemctl'), `#!/bin/sh\necho "$*" >> "${셸경로(d)}/calls"\nexit 0\n`);
+  const fns = bashFn(path.join(OPS, '서버준비.sh'), ['say', 'die', 'timers', 'enable_all']);
+  const go = (body) => spawnSync(gitBash(), ['-c', `set -euo pipefail\nPATH="${셸경로(bin)}:$PATH"\nETC="${셸경로(etc)}"\nSECRETS="$ETC/secrets"\nUNITS="${셸경로(units)}"\nCRED_NAMES=(gcs-media-gc.json)\n${fns}\n${body}`], { encoding: 'utf8' });
+  write(path.join(etc, 'off'), '');
+  const 막힘 = go('enable_all; echo ENABLED');
+  assert.notEqual(막힘.status, 0);
+  assert.match(막힘.stderr, /GCS_SA_MISSING/);
+  assert.doesNotMatch(막힘.stdout, /ENABLED/);
+  assert.ok(fs.existsSync(path.join(etc, 'off')), '꺼짐 표시를 지우지 않는다');
+  assert.equal(fs.existsSync(path.join(d, 'calls')) && /enable/.test(fs.readFileSync(path.join(d, 'calls'), 'utf8')), false, '타이머를 켜지 않는다');
+  write(path.join(etc, 'secrets', 'gcs-media-gc.json'), '{"type":"service_account"}');
+  const 켬 = go('enable_all; echo ENABLED');
+  assert.equal(켬.status, 0, 켬.stderr);
+  assert.match(fs.readFileSync(path.join(d, 'calls'), 'utf8'), /enable --now .*synk-ops-media-gc\.timer/);
+  assert.ok(!fs.existsSync(path.join(etc, 'off')));
+});
+
+test('GC1: --주노드설치는 설치 전 전송 설정 · 타이머 상태를 스냅샷하고, ingest 키나 시험 전송이 실패하면 restore로 그대로 되살리며, 성공한 뒤에만 백업을 치운다', { skip: !gitBash() && 'bash 없음' }, async (t) => {
+  const 설치 = await imp('tools/서버자동화/설치.mjs');
+  const pub = 'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIJHx8dmsD1OQ39xcGOMH8pIXmKb6S7l5cDmTtIcsqJvb';
+  const files = { py: Buffer.from('py'), svc: Buffer.from('svc'), timer: Buffer.from('timer') };
+  const 판 = (실패 = {}) => {
+    const 차례 = [];
+    const 돌 = (who) => (args) => {
+      차례.push(`${who}:${args.join(' ')}`.replace(/install-ingest-key .*/, 'install-ingest-key'));
+      if (실패[`${who}:${args[0]}`]) throw Error(`서버 명령 실패(${who} ${args[0]})`);
+      if (args[0] === 'host-key') return `HOSTKEY=${설치.STANDBY_HOST_KEY}\n`;
+      if (who === 'primary' && args[0] === 'install') return 실패.공개키없음 ? '' : `PUBKEY=${pub}\n`;
+      return '';
+    };
+    return { 차례, run: { standby: 돌('standby'), primary: 돌('primary') } };
+  };
+  const 앞 = ['standby:host-key', 'standby:check-ingest', 'primary:snapshot-save', 'primary:install'];
+  const 시험 = 판({ 'primary:run-now': true });
+  assert.throws(() => 설치.primaryInstallSteps(시험.run, { files }), /시험 전송에서 멈춰 주 노드를 설치 전 설정 · 타이머 상태로 되살렸다/);
+  assert.deepEqual(시험.차례, [...앞, 'standby:install-ingest-key', 'primary:run-now clear-off', 'primary:restore']);
+  const 켜기 = 판({ 'primary:enable': true });
+  assert.throws(() => 설치.primaryInstallSteps(켜기.run, { files }), /시험 전송/);
+  assert.equal(켜기.차례.at(-1), 'primary:restore');
+  const 공개키 = 판({ 공개키없음: true });
+  assert.throws(() => 설치.primaryInstallSteps(공개키.run, { files }), /공개키를 읽지 못했다/);
+  assert.deepEqual(공개키.차례, [...앞, 'primary:restore']);
+  const 되살림실패 = 판({ 'standby:install-ingest-key': true, 'primary:restore': true });
+  assert.throws(() => 설치.primaryInstallSteps(되살림실패.run, { files }), /되살리지 못했다\(snapshot-restore/);
+  for (const x of [시험, 켜기, 공개키, 되살림실패]) assert.ok(!x.차례.includes('primary:commit-backup'), '실패하면 백업을 치우지 않는다');
+
+  // 주노드준비.sh: snapshot-save → (새 설치 · 시험 전송이 off를 지우고 타이머를 끔) → restore가 파일 · off · 타이머 enabled/active를 그대로 되살린다
+  const d = tmp(t, 'gc1');
+  const bin = path.join(d, 'bin');
+  const log = path.join(d, 'log.txt');
+  const state = path.join(d, 'state');
+  실행파일(path.join(bin, 'id'), '#!/bin/sh\necho 0\n');
+  실행파일(path.join(bin, 'systemctl'), `#!/bin/sh
+echo "systemctl $*" >> "${셸경로(log)}"
+S="${셸경로(state)}"
+case "$1" in
+  is-enabled) cat "$S/en" 2>/dev/null || echo disabled; [ "$(cat "$S/en" 2>/dev/null)" = enabled ] ;;
+  is-active) cat "$S/ac" 2>/dev/null || echo inactive; [ "$(cat "$S/ac" 2>/dev/null)" = active ] ;;
+  enable) echo enabled > "$S/en" ;;
+  disable) echo disabled > "$S/en" ;;
+  start) echo active > "$S/ac" ;;
+  stop) echo inactive > "$S/ac" ;;
+esac
+exit 0
+`);
+  fs.mkdirSync(state, { recursive: true });
+  const opt = path.join(d, 'opt'), etc = path.join(d, 'etc'), units = path.join(d, 'units'), snap = path.join(d, 'snap');
+  const sh = fs.readFileSync(path.join(OPS, 'primary', '주노드준비.sh'), 'utf8')
+    .replace(/^OPT=.*$/m, `OPT="${셸경로(opt)}"`).replace(/^ETC=.*$/m, `ETC="${셸경로(etc)}"`).replace(/^UNITS=.*$/m, `UNITS="${셸경로(units)}"`)
+    .replace(/^SNAP=.*$/m, `SNAP="${셸경로(snap)}"`);
+  const go = (args) => spawnSync(gitBash(), ['-s', '--', ...args.split(' ')], { input: `PATH="${셸경로(bin)}:$PATH"\n${sh.replace(/^#!.*\n/, '')}`, encoding: 'utf8' });
+  const 설정 = (en, ac) => { fs.writeFileSync(path.join(state, 'en'), `${en}\n`); fs.writeFileSync(path.join(state, 'ac'), `${ac}\n`); };
+  const 읽기 = (f) => fs.readFileSync(f, 'utf8');
+  // 1) 기존 전송이 켜져 돌던 주 노드(꺼짐 표시 없음): 옛 설정 → 실패 → 그대로
+  write(path.join(opt, 'post-perf-export.py'), 'OLD-PY\n');
+  write(path.join(units, 'synk-ops-post-perf-export.service'), 'OLD-SVC\n');
+  write(path.join(units, 'synk-ops-post-perf-export.timer'), 'OLD-TIMER\n');
+  write(path.join(etc, 'known_hosts'), '10.77.0.3 ssh-ed25519 OLD\n');
+  설정('enabled', 'active');
+  const 저장 = go('snapshot-save');
+  assert.equal(저장.status, 0, 저장.stderr);
+  assert.match(저장.stdout, /enabled=enabled active=active/);
+  // 새 설치가 파일을 바꾸고, 시험 전송 전에 타이머가 꺼지고 off가 생긴 상태를 흉내 낸다
+  write(path.join(opt, 'post-perf-export.py'), 'NEW-PY\n');
+  write(path.join(units, 'synk-ops-post-perf-export.service'), 'NEW-SVC\n');
+  write(path.join(etc, 'known_hosts'), '34.47.95.47 ssh-ed25519 NEW\n');
+  write(path.join(etc, 'off'), '');
+  설정('disabled', 'inactive');
+  // 두 번째 snapshot-save는 앞 회차(설치 전) 스냅샷을 덮지 않는다
+  assert.match(go('snapshot-save').stdout, /앞 회차 스냅샷을 그대로 둔다/);
+  const 되살림 = go('restore');
+  assert.equal(되살림.status, 0, 되살림.stderr);
+  assert.equal(읽기(path.join(opt, 'post-perf-export.py')), 'OLD-PY\n');
+  assert.equal(읽기(path.join(units, 'synk-ops-post-perf-export.service')), 'OLD-SVC\n');
+  assert.equal(읽기(path.join(units, 'synk-ops-post-perf-export.timer')), 'OLD-TIMER\n');
+  assert.equal(읽기(path.join(etc, 'known_hosts')), '10.77.0.3 ssh-ed25519 OLD\n');
+  assert.equal(fs.existsSync(path.join(etc, 'off')), false, '없던 꺼짐 표시는 다시 없앤다');
+  assert.deepEqual([읽기(path.join(state, 'en')).trim(), 읽기(path.join(state, 'ac')).trim()], ['enabled', 'active'], '타이머를 다시 켠다');
+  assert.match(읽기(log), /systemctl daemon-reload/);
+  assert.equal(fs.existsSync(snap), false, '되살린 뒤 스냅샷을 치운다');
+  assert.notEqual(go('restore').status, 0, '스냅샷 없이 restore는 실패한다');
+  // 2) 처음 설치(파일 없음 · 꺼짐 표시 있음 · 타이머 꺼짐): 실패하면 새 파일을 지우고 꺼진 채 둔다
+  for (const f of [path.join(opt, 'post-perf-export.py'), path.join(units, 'synk-ops-post-perf-export.service'), path.join(units, 'synk-ops-post-perf-export.timer'), path.join(etc, 'known_hosts')]) fs.rmSync(f);
+  write(path.join(etc, 'off'), '');
+  설정('disabled', 'inactive');
+  assert.equal(go('snapshot-save').status, 0);
+  write(path.join(opt, 'post-perf-export.py'), 'NEW-PY\n');
+  write(path.join(units, 'synk-ops-post-perf-export.timer'), 'NEW-TIMER\n');
+  fs.rmSync(path.join(etc, 'off'));
+  설정('enabled', 'active');
+  assert.equal(go('snapshot-restore').status, 0);
+  assert.equal(fs.existsSync(path.join(opt, 'post-perf-export.py')), false);
+  assert.equal(fs.existsSync(path.join(units, 'synk-ops-post-perf-export.timer')), false);
+  assert.ok(fs.existsSync(path.join(etc, 'off')), '있던 꺼짐 표시를 되살린다');
+  assert.deepEqual([읽기(path.join(state, 'en')).trim(), 읽기(path.join(state, 'ac')).trim()], ['disabled', 'inactive']);
+  // 3) 성공 확정: commit-backup이 스냅샷만 치우고 파일은 건드리지 않는다
+  assert.equal(go('snapshot-save').status, 0);
+  assert.ok(fs.existsSync(snap));
+  const 확정 = go('commit-backup');
+  assert.equal(확정.status, 0, 확정.stderr);
+  assert.equal(fs.existsSync(snap), false);
+  assert.ok(fs.existsSync(path.join(etc, 'off')));
 });

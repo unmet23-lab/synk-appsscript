@@ -38,6 +38,9 @@ function atomicJson(file, value) {
 // 잠금으로 본다. 살아 있는 실행은 heartbeat를 15초마다 쓰고(긴 동기 git 호출 동안 멈춘 가장 긴 틈이 28분), 적용 실행은 24분·확인 실행은
 // 3시간에 끝난다(10-21).
 const LOCK_HEARTBEAT_STALE_MS = 45 * 60000, LOCK_MAX_AGE_MS = 4 * 3600000;
+// 잠금을 만든 직후(openSync 'wx'와 내용 쓰기 사이) 죽으면 0바이트 잠금이 남는다. 주인(pid)을 읽을 수 없어 예전에는 영원히 null이었다(GC8).
+// 살아 있는 실행은 만든 즉시 내용을 쓰므로, 비어 있는 채 이만큼 지난 잠금은 주인 없는 잠금으로 보고 회수한다.
+const LOCK_EMPTY_STALE_MS = 10 * 60000;
 function abandonedLock(file, owner, now = Date.now()) {
   const started = Date.parse(owner.startedAt);
   if (Number.isFinite(started) && now - started > LOCK_MAX_AGE_MS) return true;
@@ -46,7 +49,7 @@ function abandonedLock(file, owner, now = Date.now()) {
   const beat = Date.parse(receipt.heartbeatAt || receipt.checkedAt);
   return receipt.pid === owner.pid && receipt.status === 'running' && Number.isFinite(beat) && now - beat > LOCK_HEARTBEAT_STALE_MS;
 }
-function acquireLock(file) {
+function acquireLock(file, { now = Date.now, emptyStaleMs = LOCK_EMPTY_STALE_MS } = {}) {
   fs.mkdirSync(path.dirname(file), { recursive: true });
   for (let attempt = 0; attempt < 2; attempt++) {
     try {
@@ -59,15 +62,27 @@ function acquireLock(file) {
       } catch (_) {} };
     } catch (error) {
       if (error.code !== 'EEXIST') throw new Error('GITHUB_LOCK_FAILED');
-      let owner;
-      try { owner = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+      let owner, raw, seen;
+      try { seen = fs.statSync(file); raw = fs.readFileSync(file, 'utf8'); } catch (_) { return null; }
+      if (!raw.trim()) {
+        // 빈 잠금: 오래됐을 때만, 다시 봐도 같은 빈 파일(크기 · 시각)일 때만 지운다 — 막 만든 남의 잠금은 건드리지 않는다.
+        if (now() - seen.mtimeMs <= emptyStaleMs) return null;
+        try {
+          const again = fs.statSync(file);
+          if (again.size !== seen.size || again.mtimeMs !== seen.mtimeMs || fs.readFileSync(file, 'utf8').trim()) return null;
+          fs.unlinkSync(file);
+        } catch (_) { return null; }
+        continue;
+      }
+      try { owner = JSON.parse(raw); } catch (_) { return null; }
       if (!Number.isSafeInteger(owner.pid) || owner.pid < 1) return null;
       let alive = true;
       try { process.kill(owner.pid, 0); } catch (probe) { alive = probe.code !== 'ESRCH'; }
       if (alive && !abandonedLock(file, owner)) return null;
       // Re-read before removing only this stale lock; never kill its process.
-      const current = JSON.parse(fs.readFileSync(file, 'utf8'));
-      if (current.pid !== owner.pid || current.startedAt !== owner.startedAt) return null;
+      let current;
+      try { current = JSON.parse(fs.readFileSync(file, 'utf8')); } catch (_) { return null; }
+      if (!current || current.pid !== owner.pid || current.startedAt !== owner.startedAt) return null;
       fs.unlinkSync(file);
     }
   }
@@ -82,4 +97,4 @@ function localRepositoryIdentity(git) {
   if (process.platform === 'win32') common = common.toLowerCase();
   return 'local/' + crypto.createHash('sha256').update(common).digest('hex');
 }
-module.exports = { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, PREFIX };
+module.exports = { remoteIdentity, localRepositoryIdentity, parseRefs, replaceFile, atomicJson, acquireLock, abandonedLock, PREFIX, LOCK_EMPTY_STALE_MS };

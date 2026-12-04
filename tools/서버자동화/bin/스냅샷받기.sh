@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # 주 노드(synk-company-1)가 보내는 게시 성과 스냅샷을 받는다. synk-ops-ingest 사용자의 authorized_keys forced-command로만 불린다:
-#   from="10.77.0.2",command="/opt/synk-ops/app/tools/서버자동화/bin/스냅샷받기.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 …
+#   from="10.77.0.2,34.64.75.9",command="/opt/synk-ops/app/tools/서버자동화/bin/스냅샷받기.sh",no-port-forwarding,no-X11-forwarding,no-agent-forwarding,no-pty ssh-ed25519 …
 # 보낸 쪽이 적은 명령(SSH_ORIGINAL_COMMAND)은 보지 않는다. 표준 입력에서 20MB까지만 읽어 임시 파일에 두고, 꼴을 검사한 뒤에만
 # /srv/synk-ops/inbox/post-perf-snapshot.json으로 바꿔 놓는다(0640). 내용은 찍지 않는다.
 # 수신이 겹쳐도 늦게 끝난 옛 스냅샷이 새것을 덮지 않게 $INBOX/.post-perf.lock을 flock으로 잡고, 지금 파일보다 checkedAt이 이르면

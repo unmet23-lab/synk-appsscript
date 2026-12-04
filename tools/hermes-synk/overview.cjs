@@ -349,19 +349,22 @@ async function refreshArgon({ root, roles }) {
   // Reuse the canonical backup reader's pinned research-node identity and existing OAuth helper.
   // Only Compute metadata and the run-status files/systemd properties of the docs.json roles are read.
   if (!Array.isArray(roles) || !roles.length || roles.length > 20 || roles.some(role => !/^[a-z][a-z0-9-]{1,30}$/.test(role))) throw new Error('ARGON_SHAPE');
-  const { NODES } = require('../server-backup/read-status.cjs');
+  const { NODES, claspToken } = require('../server-backup/read-status.cjs');
   const policy = require('../모델정책.js');
-  const project = 'synk-bake-unmet27';
   const node = NODES.find(row => row.role === 'research');
-  if (!node || policy.벌텍스프로젝트() !== project) throw new Error('ARGON_IDENTITY');
+  // The research node is synk-auto-1 (deploy-account project, auth:'clasp') since 2026-12-04; older nodes use the Vertex project.
+  const project = node?.project || 'synk-bake-unmet27';
+  if (!node || (node.auth !== 'clasp' && policy.벌텍스프로젝트() !== project)) throw new Error('ARGON_IDENTITY');
+  // read-status.cjs is inside install-automation.cjs's hash contract; tools/자동화서버/노드.mjs is not, so the deploy token comes from there.
+  const bearer = node.auth === 'clasp' ? await claspToken() : await policy.벌텍스토큰();
   const response = await fetch(`https://compute.googleapis.com/compute/v1/projects/${project}/zones/${node.zone}/instances/${node.name}`, {
-    headers: { authorization: 'Bearer ' + await policy.벌텍스토큰() }, redirect: 'error', signal: AbortSignal.timeout(8000),
+    headers: { authorization: 'Bearer ' + bearer, 'x-goog-user-project': project }, redirect: 'error', signal: AbortSignal.timeout(8000),
   });
   if (!response.ok) throw new Error('ARGON_METADATA');
   const instance = await response.json();
   const nic = instance.networkInterfaces?.find(row => row.name === 'nic0');
   const address = nic?.accessConfigs?.[0]?.natIP;
-  if (instance.id !== node.id || instance.name !== node.name || instance.status !== 'RUNNING' || nic?.networkIP !== node.privateIp
+  if (instance.id !== node.id || instance.name !== node.name || instance.status !== 'RUNNING' || !nic || (node.privateIp && nic.networkIP !== node.privateIp)
     || nic.accessConfigs?.length !== 1 || !/^\d{1,3}(?:\.\d{1,3}){3}$/.test(address || '')) throw new Error('ARGON_IDENTITY');
   const known = path.join(os.tmpdir(), 'synk-argon-read-' + randomUUID());
   const source = argonStatusSource(roles);

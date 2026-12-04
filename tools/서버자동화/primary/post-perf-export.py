@@ -6,7 +6,7 @@
 #   python3 /opt/synk-ops-primary/post-perf-export.py            만들고 보낸다(systemd synk-ops-post-perf-export.service)
 #   python3 /opt/synk-ops-primary/post-perf-export.py --출력만     만든 JSON을 표준 출력으로만 낸다(보내지 않음, 점검용)
 #
-# 보내기: /etc/synk-ops-primary/standby_ingest_key(0600) + 고정 호스트 키(/etc/synk-ops-primary/known_hosts)로 synk-ops-ingest@10.77.0.3.
+# 보내기: /etc/synk-ops-primary/standby_ingest_key(0600) + 고정 호스트 키(/etc/synk-ops-primary/known_hosts)로 synk-ops-ingest@34.47.95.47(자동화 노드 synk-auto-1 고정 공인 주소, SYNK_OPS_STANDBY로 바꿀 수 있다).
 # 받는 쪽은 forced-command(스냅샷받기.sh)라 명령을 고를 수 없다.
 import datetime
 import json
@@ -23,7 +23,7 @@ POST_TITLE_MAX = 1000
 PLATS = ["youtube", "instagram", "facebook", "tiktok", "telegram", "xiaohongshu", "threads", "rutube", "douyin", "linkedin", "tistory", "vk", "naver-blog"]
 CONTAINER = "synk-company-company-1"
 ETC = os.environ.get("SYNK_OPS_PRIMARY_ETC", "/etc/synk-ops-primary")
-STANDBY = os.environ.get("SYNK_OPS_STANDBY", "10.77.0.3")
+STANDBY = os.environ.get("SYNK_OPS_STANDBY", "34.47.95.47")
 MAX_BYTES = 20 * 1024 * 1024
 
 

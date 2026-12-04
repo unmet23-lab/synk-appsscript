@@ -19,6 +19,7 @@ Environment=SYNK_OPS_ROOT=/srv/synk-ops
 Environment=SYNK_OPS_ETC=/etc/synk-ops
 Environment=PATH=/opt/synk-ops/bin:/usr/local/bin:/usr/bin:/bin
 UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY SYNK_ALLOW_PAID_API
+LoadCredential=gcs-media-gc.json:/etc/synk-ops/secrets/gcs-media-gc.json
 UMask=0027
 ExecStart=/opt/synk-ops/bin/node /opt/synk-ops/app/tools/서버자동화/bin/실행.mjs media-gc
 TimeoutStartSec=20min

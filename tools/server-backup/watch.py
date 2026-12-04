@@ -14,6 +14,19 @@ def read(p):
 def request(url,data=None,headers=None):
  r=urllib.request.Request(url,data=None if data is None else json.dumps(data).encode(),headers=headers or {})
  with urllib.request.urlopen(r,timeout=30) as s:return json.load(s)
+# synk-auto-1 has no VM service account (serviceAccounts: []), so the metadata server has no token there (GA4).
+# When the logging service-account key is installed, sa-token.mjs signs an RS256 JWT for logging.write and prints only the access token.
+# Nodes without the key keep using the metadata server as before.
+LOGGING_SA=pathlib.Path('/etc/synk-server-backup/logging-sa.json')
+SA_TOKEN=pathlib.Path('/opt/synk-server-backup/sa-token.mjs')
+def logging_token():
+ if LOGGING_SA.exists():
+  node='/opt/synk-auto/bin/node' if os.path.exists('/opt/synk-auto/bin/node') else 'node'
+  r=subprocess.run([node,str(SA_TOKEN)],capture_output=True,text=True,timeout=45)
+  token=r.stdout.strip()
+  if r.returncode!=0 or not token or any(c.isspace() for c in token):raise RuntimeError('LOGGING_SA_TOKEN_FAILED')
+  return token
+ return request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',headers={'Metadata-Flavor':'Google'})['access_token']
 def radio_status(cfg):
  credentials=read(pathlib.Path('/etc/synk-server-backup/credentials.json'))
  cred=credentials.get('drive77Radio',credentials['drive77'])
@@ -70,7 +83,7 @@ def main():
   event={'event':'SYNK_SERVER_BACKUP_FAILED','role':cfg['role'],'error':error,'runId':state.get('runId','none'),'occurredAt':now().isoformat()}
   eventId=hashlib.sha256((event['role']+'|'+event['runId']+'|'+error).encode()).hexdigest()
   if ack.get('eventId')!=eventId:queue={'eventId':eventId,'payload':event};save(ROOT/'alert-pending.json',queue)
- token=request('http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token',headers={'Metadata-Flavor':'Google'})['access_token']
+ token=logging_token()
  if queue and ack.get('eventId')!=queue.get('eventId'):
   request('https://logging.googleapis.com/v2/entries:write',{'logName':'projects/'+PROJECT+'/logs/synk_server_backup','resource':{'type':'global','labels':{'project_id':PROJECT}},'entries':[{'insertId':queue['eventId'],'severity':'ERROR','jsonPayload':queue['payload']}]},{'Authorization':'Bearer '+token,'Content-Type':'application/json'})
   save(ROOT/'alert-ack.json',{'eventId':queue['eventId'],'deliveredToCloudLoggingAt':now().isoformat()})

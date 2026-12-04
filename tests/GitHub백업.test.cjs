@@ -226,3 +226,28 @@ test('oneDriveBackupEnabled reflects whether onedrive is present in backup-healt
   fs.writeFileSync(path.join(dir, 'backup-health-config.json'), JSON.stringify({ components: [{ id: 'github' }, { id: 'onedrive' }] }));
   assert.equal(oneDriveBackupEnabled(dir), true);
 });
+
+test('GC8: a zero-byte lock left by a crash right after creation is reclaimed once it is older than the stale limit', () => {
+  const { LOCK_EMPTY_STALE_MS } = require('../tools/lib/backup-primitives.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-lock-empty-'));
+  try {
+    const file = path.join(dir, 'run.lock');
+    fs.writeFileSync(file, '');
+    assert.equal(acquireLock(file), null, 'a fresh empty lock may be a writer that has not written yet');
+    assert.equal(fs.existsSync(file), true);
+    const old = new Date(Date.now() - LOCK_EMPTY_STALE_MS - 60000);
+    fs.utimesSync(file, old, old);
+    const release = acquireLock(file);
+    assert.equal(typeof release, 'function', 'an old empty lock is reclaimed');
+    assert.equal(JSON.parse(fs.readFileSync(file, 'utf8')).pid, process.pid);
+    release();
+    assert.equal(fs.existsSync(file), false);
+    // whitespace-only counts as empty; a corrupt non-empty lock is still kept
+    fs.writeFileSync(file, '  \n');
+    fs.utimesSync(file, old, old);
+    const again = acquireLock(file); assert.equal(typeof again, 'function'); again();
+    fs.writeFileSync(file, '{"pid":');
+    fs.utimesSync(file, old, old);
+    assert.equal(acquireLock(file), null, 'a non-empty unreadable lock is not guessed away');
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});

@@ -24,8 +24,14 @@ const INSTANCE = `${BASE}/zones/${ZONE}/instances/${NAME}`;
 const 잠깐 = (ms) => new Promise((r) => setTimeout(r, ms));
 
 export async function 토큰({ file = path.join(os.homedir(), '.clasprc.json'), fetch = globalThis.fetch } = {}) {
-  const j = JSON.parse(fs.readFileSync(file, 'utf8'));
-  const t = (j.tokens && j.tokens.default) || j;
+  // 자격 파일의 원문이나 JSON 파싱 오류(본문 조각이 섞일 수 있다)를 내보내지 않고 고정 코드만 던진다(GA1).
+  let 글;
+  try { 글 = fs.readFileSync(file, 'utf8'); } catch { throw new Error('DEPLOY_AUTH_MISSING'); }
+  let j;
+  try { j = JSON.parse(글); } catch { throw new Error('DEPLOY_AUTH_INVALID'); }
+  const t = (j && typeof j === 'object' && j.tokens && j.tokens.default) || j;
+  const 글자 = (v) => typeof v === 'string' && v.length > 0;
+  if (!t || typeof t !== 'object' || !글자(t.client_id) || !글자(t.client_secret) || !글자(t.refresh_token)) throw new Error('DEPLOY_AUTH_INVALID');
   const r = await fetch('https://oauth2.googleapis.com/token', {
     method: 'POST', redirect: 'error', signal: AbortSignal.timeout(20_000), headers: { 'content-type': 'application/x-www-form-urlencoded' },
     body: new URLSearchParams({ client_id: t.client_id, client_secret: t.client_secret, refresh_token: t.refresh_token, grant_type: 'refresh_token' }),
@@ -79,12 +85,17 @@ export async function 키고정(tok, s, { known = KNOWN, ...o } = {}) {
   return true;
 }
 
-/** 켜져 있는 서버의 주소. 프로젝트 · 이름 · 고정한 인스턴스 id가 맞을 때만 준다. */
-export async function currentAddress({ tok = null, known = KNOWN, ...o } = {}) {
+/**
+ * 켜져 있는 서버의 주소. 프로젝트 · 이름 · 고정한 인스턴스 id가 맞을 때만 준다.
+ * expectedId(정본 id)를 주면 GCE 응답의 id와 고정 파일(<known>.id) 둘 다 그 값과 정확히 같아야 한다(GC4) — 부른 쪽이 .id를 먼저 읽고
+ * 여기서 다시 읽는 사이에 파일이 바뀌어도(TOCTOU) 정본이 아닌 VM에 붙지 않는다.
+ */
+export async function currentAddress({ tok = null, known = KNOWN, expectedId = null, ...o } = {}) {
   const s = await 서버(tok || await 토큰(o), o);
   if (!s || s.status !== 'RUNNING' || s.name !== NAME) throw new Error('NODE_NOT_RUNNING');
   let id; try { id = fs.readFileSync(`${known}.id`, 'utf8').trim(); } catch { throw new Error('HOST_KEY_NOT_PINNED'); }
   if (String(s.id) !== id) throw new Error('NODE_MISMATCH');
+  if (expectedId !== null && expectedId !== undefined && (String(s.id) !== String(expectedId) || id !== String(expectedId))) throw new Error('NODE_MISMATCH');
   const a = 주소(s);
   if (!a) throw new Error('ADDRESS_INVALID');
   return a;
