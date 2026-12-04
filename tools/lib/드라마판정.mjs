@@ -3361,6 +3361,27 @@ function clubNameAt(words,at){
  }
  return false;
 }
+const hasFinal=syllable=>(syllable.charCodeAt(0)-0xac00)%28!==0;
+// '쓰신', '읽으실', '만드신', '모으신', '확인하시는'에서 높임 관형형의 기본 어간을 돌려준다.
+// 받침 있는 어간 뒤에는 '-으시-'가 와야 하므로 '입실', '심신', '결실'처럼 받침 뒤 '-신/-실'은 높임 관형형이 아니다.
+function politeAdnominalStem(word){
+ const part=word.match(/^([가-힣]+?)(시는|시던|[신실])$/u);
+ if(!part||word==='지하실')return;
+ const [,stem,suffix]=part,last=stem.slice(-1);
+ if(stem.length>=2&&last==='으'){
+  const base=stem.slice(0,-1);
+  if(hasFinal(base.slice(-1))&&recruitingPredicates.has(base))return base;
+ }
+ if(hasFinal(last))return;
+ // '내신', '사실', '자신', '가신'처럼 두 글자 명사와 겹치지 않게 한 글자 어간은 쓰임이 분명한 것만 받는다.
+ if(suffix.length===1&&stem.length===1)return /^(?:보|쓰|주|하)$/u.test(stem)?stem:undefined;
+ if(recruitingPredicates.has(stem)||stem.endsWith('하'))return stem;
+ // ㄹ 탈락('만드신' → 만들)은 '여신', '노신' 같은 명사를 피하려고 두 글자 이상 어간에서만 되돌린다.
+ if(stem.length>=2){
+  const base=stem.slice(0,-1)+String.fromCharCode(last.charCodeAt(0)+8);
+  if(recruitingPredicates.has(base))return base;
+ }
+}
 function memberRecruitmentTopic(words,at,column,pairs,leadsRows=false){
  const topic=words[at].match(/^([가-힣]+)[은는]$/u),owner=words[at-1];
  if(!topic)return false;
@@ -3375,19 +3396,25 @@ function memberRecruitmentTopic(words,at,column,pairs,leadsRows=false){
   // '첫 칸에 적을 내용은'도 신청서의 항목을 가리킨다. '신청서의 담당자는'은 사람을 가리킨다.
   if(/^(?:빈?칸|란|항목|행|열|내용)$/u.test(noun)){
    // 칸을 읽는 사람과 그 내용을 정하거나 적는 사람은 다르다. '정한 표의 첫 칸'에서는 표를 정했다.
-   let i=at-1;
-   while(i>=0&&!recruitmentAdnominal(words[i])&&!eventPhraseBreak(words[i]))i--;
-   if(!recruitmentAdnominal(words[i]))return false;
-   const verb=words[i];
+   let i=at,verb,polite;
+   while(--i>=0){
+    verb=words[i];
+    polite=politeAdnominalStem(verb);
+    if(recruitmentAdnominal(verb)||polite)break;
+    if(eventPhraseBreak(verb))return false;
+   }
+   if(i<0)return false;
    const authored=!words.slice(i+1,at).some(word=>word.endsWith('의'))&&
-    (applicationRole(verb)==='applicant'||directDecisionStem.exec(verb)?.index===0||/^(?:(?:맡|적)(?:[은을]|는|던)|(?:기입|배정)(?:한|할|하는))$/u.test(verb));
+    (applicationRole(verb)==='applicant'||directDecisionStem.exec(verb)?.index===0||
+     /^(?:쓰|맡|적|만들|기입하|배정하)$/u.test(polite??'')||/^(?:(?:맡|적)(?:[은을]|는|던)|(?:기입|배정)(?:한|할|하는))$/u.test(verb));
    let other;
    for(i--;i>=0;i--){
     const word=words[i];
     const actor=word.match(/^(.+?)(?:께서(?:는|도)?|[은는이가])$/u);
     if(actor){
-     if(!rowSpeaker(word)&&!recruitmentParticipant(actor[1],column.recruiterNames))break;
-     const outsider=!rowSpeaker(word)&&!speakerInRecruitingGroup(words,i,actor[1],column.recruiterNames);
+     const self=rowSpeaker(word);
+     if(!self&&!recruitmentParticipant(actor[1],column.recruiterNames))break;
+     const outsider=!self&&!speakerInRecruitingGroup(words,i,actor[1],column.recruiterNames);
      if(other!==undefined)return outsider; // '지수는 제가 읽을 내용은 … 모집합니다'의 모집자는 지수다.
      other=outsider;
      i=recruitingPersonStart(words,i,actor[1],column.recruiterNames);
