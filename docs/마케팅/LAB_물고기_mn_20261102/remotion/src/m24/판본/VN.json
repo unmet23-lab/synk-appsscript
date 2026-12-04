@@ -141,7 +141,7 @@
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hook": "Nước + thịt =\ntừ tiếng Hàn gì?",
+  "hook": "Nước + thịt =\ngì trong tiếng Hàn?",
   "hookSize": 52,
   "reads": [
     "mul",
@@ -153,7 +153,7 @@
   "water": "nước",
   "meat": "thịt",
   "eye": "mắt",
-  "litFish": "Nghĩa đen:\n“thịt nước”",
+  "litFish": "Nghĩa đen:\n“thịt của nước”",
   "fish": "Nghĩa thật:\nCÁ",
   "tears": "NƯỚC MẮT",
   "mean": 76,
@@ -161,7 +161,7 @@
   "lunchSize": 84,
   "bye": "Bye, bít tết!",
   "byeSize": 62,
-  "endCard": "Bít tết bị 물고기 ăn mất!",
+  "endCard": "Cá (물고기) ăn mất bít tết!",
   "endSize": 52,
   "ask": "",
   "askSize": 40,
@@ -172,15 +172,15 @@
   "helloVo": "",
   "helloSec": 1,
   "_원문": {
-    "hook": "물 + 고기 =\n무슨 한국어 낱말?",
+    "hook": "물 + 고기 =\n한국어로 뭐?",
     "water": "물",
     "meat": "고기",
     "eye": "눈",
-    "litFish": "글자 그대로:\n“물 고기”",
+    "litFish": "글자 그대로:\n“물의 고기”",
     "fish": "진짜 뜻:\n물고기(생선)",
     "tears": "눈물",
     "lunch": "내 음식!!",
     "bye": "안녕, 스테이크!",
-    "endCard": "스테이크가 물고기한테 먹혀 버렸다!"
+    "endCard": "물고기가 스테이크를 먹어 버렸다!"
   }
 }

@@ -554,25 +554,25 @@
       }
     },
     {
-      "id": "게시글.tiktok.본문.1",
+      "id": "게시글.instagram.본문.1",
       "칸": "게시글",
       "글": "내립시다! (nae-rip-si-da) nghe như “cùng xuống thôi nào”, nhưng trên tàu đông người thì nghĩa là “tôi xuống đây, cho qua với!”.",
       "원문": "내립시다!(nae-rip-si-da)는 「같이 내리자」처럼 들리지만, 붐비는 열차에서는 「나 여기서 내려요, 좀 지나갈게요!」라는 뜻이다."
     },
     {
-      "id": "게시글.tiktok.본문.2",
+      "id": "게시글.instagram.본문.2",
       "칸": "게시글",
       "글": "Khi muốn xuống, bạn cứ nói: 잠시만요, 내릴게요 (jam-si-man-yo, nae-ril-ge-yo) = Xin lỗi, cho em xuống ạ.",
       "원문": "내리고 싶을 때는 그냥 이렇게 말해: 잠시만요, 내릴게요(jam-si-man-yo, nae-ril-ge-yo) = 실례합니다, 저 내릴게요."
     },
     {
-      "id": "게시글.tiktok.본문.3",
+      "id": "게시글.instagram.본문.3",
       "칸": "게시글",
       "글": "Mongle đi theo cô ấy xuống tàu, rồi cửa đóng lại và tàu chạy mất 😭",
       "원문": "몽글은 그 아주머니를 따라 내렸고, 문이 닫히고 열차는 떠나 버렸다 😭"
     },
     {
-      "id": "게시글.tiktok.본문.4",
+      "id": "게시글.instagram.본문.4",
       "칸": "게시글",
       "글": "Bạn đã bao giờ nghe nhầm rồi xuống sai trạm hay lỡ trạm chưa? Kể cho tụi mình nghe ở phần bình luận nha 👇",
       "원문": "잘못 듣고 엉뚱한 정류장에서 내리거나 지나친 적 있어? 댓글로 우리한테 얘기해 줘 👇"
@@ -594,6 +594,7 @@
     "글": "remotion/src/m39/판본/VN.json",
     "지도": "판본지도.json",
     "원고": {
+      "instagram": "게시/판본/VN/원고_instagram.json",
       "tiktok": "게시/판본/VN/원고_tiktok.json",
       "youtube": "게시/판본/VN/원고_youtube.json"
     },

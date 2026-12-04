@@ -691,6 +691,12 @@
       "칸": "게시글",
       "글": "«배» kabi koʻp maʼnoli yana qaysi koreyscha soʻzlarni bilasiz?",
       "원문": "«배»처럼 뜻이 여러 개인 한국어 낱말을 또 어떤 걸 알아요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Qorin, nok, qayiq — koreys tilida uchalasi ham “배” 😵 #learnkorean",
+      "원문": "배(몸), 배(과일), 배(탈것) — 한국어로는 셋 다 “배” 😵 #learnkorean"
     }
   ],
   "원천": {
@@ -698,7 +704,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

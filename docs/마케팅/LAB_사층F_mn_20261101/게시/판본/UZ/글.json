@@ -60,8 +60,8 @@
     {
       "id": "hook",
       "칸": "머리",
-      "글": "4-qavat qani?",
-      "원문": "4층은 어디 있어?",
+      "글": "Koreyada 4-qavat yoʻqmi?",
+      "원문": "한국에는 4층이 없나?",
       "초": [
         0.05,
         1.5
@@ -75,7 +75,7 @@
         "가운데": true,
         "x": 116,
         "y": 328,
-        "글자크기": 60,
+        "글자크기": 56,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -216,8 +216,8 @@
     {
       "id": "death",
       "칸": "뜻",
-      "글": "«Oʻlim» =",
-      "원문": "「죽음」이란 말 =",
+      "글": "«Oʻlim» ham =",
+      "원문": "「죽음」도 =",
       "초": [
         5.8,
         7.2
@@ -231,15 +231,15 @@
         "가운데": true,
         "x": 90,
         "y": 1180,
-        "글자크기": 84,
+        "글자크기": 70,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
     {
       "id": "sameSound",
       "칸": "해설",
-      "글": "Talaffuzi bir xil!",
-      "원문": "발음이 같다!",
+      "글": "Omadsiz son!",
+      "원문": "재수 없는 숫자!",
       "초": [
         5.8,
         7.2
@@ -448,6 +448,12 @@
       "칸": "게시글",
       "글": "Siz uchun qaysi raqam omadsiz?",
       "원문": "당신에게는 어떤 숫자가 운이 없어요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Nega Koreya liftlarida 4 raqami yoʻq? 👻 #koreystili",
+      "원문": "한국 엘리베이터에는 왜 숫자 4가 없을까? 👻 #koreystili"
     }
   ],
   "원천": {
@@ -455,7 +461,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

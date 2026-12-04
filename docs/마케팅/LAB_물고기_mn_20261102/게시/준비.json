@@ -2438,6 +2438,7 @@
         "표지": "게시/판본/VN/cover.png",
         "글": "게시/판본/VN/글.json",
         "원고": {
+          "instagram": "게시/판본/VN/원고_instagram.json",
           "tiktok": "게시/판본/VN/원고_tiktok.json",
           "youtube": "게시/판본/VN/원고_youtube.json"
         },

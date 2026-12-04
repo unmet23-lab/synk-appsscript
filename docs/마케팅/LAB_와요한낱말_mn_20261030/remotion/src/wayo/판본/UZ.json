@@ -193,9 +193,9 @@
   "titleSize": 28,
   "lines": [
     "Doʻstim kelyapti",
-    "Yomgʻir quyyapti",
+    "Yomgʻir yogʻyapti",
     "Qor yogʻyapti",
-    "Uyqum kelyapti",
+    "Uyqu bosyapti",
     "Telefon jiringlayapti"
   ],
   "lineSizes": [
@@ -218,15 +218,15 @@
   "endHeadSize": 46,
   "verbs": [
     "kelmoq",
-    "quymoq",
     "yogʻmoq",
+    "bosmoq",
     "jiringlamoq"
   ],
   "verbSize": 46,
   "nouns": [
-    "doʻstim · uyqum",
-    "yomgʻir",
-    "qor",
+    "doʻstim",
+    "yomgʻir · qor",
+    "uyqu",
     "telefon"
   ],
   "nounSize": 32,
@@ -243,18 +243,18 @@
   "_원문": {
     "title": "우즈베크어에서는 동사가 여러 가지, 한국어에서는 낱말 하나",
     "lines.0": "내 친구가 오고 있어",
-    "lines.1": "비가 쏟아지고 있어",
+    "lines.1": "비가 내리고 있어",
     "lines.2": "눈이 내리고 있어",
-    "lines.3": "졸려(직역: 내 잠이 오고 있어)",
+    "lines.3": "졸려(직역: 잠이 덮쳐 와)",
     "lines.4": "전화가 울리고 있어",
     "endHead": "우즈베크어로는:",
-    "verbs.0": "오다(친구가 오다 · 잠이 오다 — 우즈베크어도 이 둘은 같은 동사)",
-    "verbs.1": "붓다 · 쏟아지다(비가)",
-    "verbs.2": "내리다(눈이)",
+    "verbs.0": "오다",
+    "verbs.1": "내리다(비 · 눈이 — 우즈베크어는 비와 눈에 같은 동사를 쓴다)",
+    "verbs.2": "덮치다 · 누르다(잠이 — 졸리다)",
     "verbs.3": "울리다(따르릉)",
-    "nouns.0": "내 친구 · 내 잠",
-    "nouns.1": "비",
-    "nouns.2": "눈",
+    "nouns.0": "내 친구",
+    "nouns.1": "비 · 눈",
+    "nouns.2": "잠",
     "nouns.3": "전화",
     "endKo": "한국어로는: 낱말 하나"
   }

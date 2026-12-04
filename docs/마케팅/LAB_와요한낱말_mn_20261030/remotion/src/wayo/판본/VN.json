@@ -189,7 +189,7 @@
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.15,
-  "title": "Tiếng Việt cần 4 từ, tiếng Hàn chỉ cần 1",
+  "title": "Cả 5 câu, tiếng Hàn chỉ dùng 1 động từ",
   "titleSize": 34,
   "lines": [
     "Bạn tớ đến rồi",
@@ -227,10 +227,10 @@
     "bạn · cuộc gọi",
     "mưa",
     "tuyết",
-    "giấc ngủ"
+    "mình"
   ],
   "nounSize": 32,
-  "endKo": "Tiếng Hàn: chỉ 1 từ",
+  "endKo": "Tiếng Hàn: đều là “đến”",
   "endKoSize": 44,
   "wayoRead": "wa-yo",
   "wayoReadSize": 44,
@@ -241,7 +241,7 @@
   "helloVo": "",
   "helloSec": 1,
   "_원문": {
-    "title": "베트남어는 4개 낱말이 필요하고, 한국어는 1개면 된다",
+    "title": "5문장 모두, 한국어는 동사 1개만 쓴다",
     "lines.0": "내 친구 왔어",
     "lines.1": "비가 쏟아지기 시작했어",
     "lines.2": "눈이 내려",
@@ -255,7 +255,7 @@
     "nouns.0": "친구 · 통화(걸려 온 전화)",
     "nouns.1": "비",
     "nouns.2": "눈",
-    "nouns.3": "잠",
-    "endKo": "한국어로는: 딱 1개 낱말"
+    "nouns.3": "나(졸린 사람)",
+    "endKo": "한국어로는: 모두 「오다」"
   }
 }

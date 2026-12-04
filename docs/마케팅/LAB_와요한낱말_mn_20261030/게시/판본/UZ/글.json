@@ -110,8 +110,8 @@
     {
       "id": "lines.rain",
       "칸": "뜻",
-      "글": "Yomgʻir quyyapti",
-      "원문": "비가 쏟아지고 있어",
+      "글": "Yomgʻir yogʻyapti",
+      "원문": "비가 내리고 있어",
       "초": [
         0,
         7.46
@@ -150,8 +150,8 @@
     {
       "id": "lines.sleep",
       "칸": "뜻",
-      "글": "Uyqum kelyapti",
-      "원문": "졸려(직역: 내 잠이 오고 있어)",
+      "글": "Uyqu bosyapti",
+      "원문": "졸려(직역: 잠이 덮쳐 와)",
       "초": [
         0,
         4.66
@@ -265,8 +265,8 @@
     {
       "id": "means.sleep",
       "칸": "뜻",
-      "글": "Uyqum kelyapti",
-      "원문": "졸려(직역: 내 잠이 오고 있어)",
+      "글": "Uyqu bosyapti",
+      "원문": "졸려(직역: 잠이 덮쳐 와)",
       "초": [
         4.66,
         15.6
@@ -312,8 +312,8 @@
     {
       "id": "means.rain",
       "칸": "뜻",
-      "글": "Yomgʻir quyyapti",
-      "원문": "비가 쏟아지고 있어",
+      "글": "Yomgʻir yogʻyapti",
+      "원문": "비가 내리고 있어",
       "초": [
         7.46,
         15.6
@@ -456,7 +456,7 @@
       "id": "verbs.0",
       "칸": "끝",
       "글": "kelmoq",
-      "원문": "오다(친구가 오다 · 잠이 오다 — 우즈베크어도 이 둘은 같은 동사)",
+      "원문": "오다",
       "초": [
         15.52,
         20
@@ -476,8 +476,8 @@
     {
       "id": "nouns.0",
       "칸": "끝",
-      "글": "doʻstim · uyqum",
-      "원문": "내 친구 · 내 잠",
+      "글": "doʻstim",
+      "원문": "내 친구",
       "초": [
         15.52,
         20
@@ -497,8 +497,8 @@
     {
       "id": "verbs.1",
       "칸": "끝",
-      "글": "quymoq",
-      "원문": "붓다 · 쏟아지다(비가)",
+      "글": "yogʻmoq",
+      "원문": "내리다(비 · 눈이 — 우즈베크어는 비와 눈에 같은 동사를 쓴다)",
       "초": [
         15.6,
         20
@@ -518,8 +518,8 @@
     {
       "id": "nouns.1",
       "칸": "끝",
-      "글": "yomgʻir",
-      "원문": "비",
+      "글": "yomgʻir · qor",
+      "원문": "비 · 눈",
       "초": [
         15.6,
         20
@@ -539,8 +539,8 @@
     {
       "id": "verbs.2",
       "칸": "끝",
-      "글": "yogʻmoq",
-      "원문": "내리다(눈이)",
+      "글": "bosmoq",
+      "원문": "덮치다 · 누르다(잠이 — 졸리다)",
       "초": [
         15.68,
         20
@@ -560,8 +560,8 @@
     {
       "id": "nouns.2",
       "칸": "끝",
-      "글": "qor",
-      "원문": "눈",
+      "글": "uyqu",
+      "원문": "잠",
       "초": [
         15.68,
         20
@@ -696,8 +696,8 @@
     {
       "id": "게시글.instagram.본문.3",
       "칸": "게시글",
-      "글": "Yomgʻir quyyapti → 비가 와요 (bi-ga wa-yo)",
-      "원문": "비가 쏟아지고 있어 → 비가 와요"
+      "글": "Yomgʻir yogʻyapti → 비가 와요 (bi-ga wa-yo)",
+      "원문": "비가 내리고 있어 → 비가 와요"
     },
     {
       "id": "게시글.instagram.본문.4",
@@ -708,8 +708,8 @@
     {
       "id": "게시글.instagram.본문.5",
       "칸": "게시글",
-      "글": "Uyqum kelyapti → 잠이 와요 (ja-mi wa-yo)",
-      "원문": "졸려(내 잠이 와) → 잠이 와요"
+      "글": "Uyqu bosyapti → 잠이 와요 (ja-mi wa-yo)",
+      "원문": "졸려(잠이 덮쳐 와) → 잠이 와요"
     },
     {
       "id": "게시글.instagram.본문.6",
@@ -720,7 +720,7 @@
     {
       "id": "게시글.instagram.본문.7",
       "칸": "예문",
-      "글": "Kechasi serial koʻrib oʻtirganda uyqungiz keladimi? Koreys tilida bu — 잠이 와요 (ja-mi wa-yo).",
+      "글": "Kechasi serial koʻrib oʻtirganda sizni uyqu bosadimi? Koreys tilida bu — 잠이 와요 (ja-mi wa-yo).",
       "원문": "밤에 드라마를 보다가 졸려? 한국어로는 이것이 잠이 와요."
     },
     {
@@ -740,6 +740,12 @@
       "칸": "게시글",
       "글": "“Qor yogʻyapti” koreyschada qanday boʻladi?",
       "원문": "「눈이 내리고 있어」를 한국어로 어떻게 말할까?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Doʻst, yomgʻir, qor, uyqu, telefon — koreyschada bitta feʼl: “와요” 📞 #learnkorean",
+      "원문": "친구, 비, 눈, 잠, 전화 — 한국어로는 동사 하나: “와요” 📞 #learnkorean"
     }
   ],
   "원천": {
@@ -747,7 +753,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

@@ -113,8 +113,8 @@
     {
       "id": "hook",
       "칸": "머리",
-      "글": "Nước + thịt =\ntừ tiếng Hàn gì?",
-      "원문": "물 + 고기 =\n무슨 한국어 낱말?",
+      "글": "Nước + thịt =\ngì trong tiếng Hàn?",
+      "원문": "물 + 고기 =\n한국어로 뭐?",
       "초": [
         0.62,
         3
@@ -217,8 +217,8 @@
     {
       "id": "litFish",
       "칸": "개그",
-      "글": "Nghĩa đen:\n“thịt nước”",
-      "원문": "글자 그대로:\n“물 고기”",
+      "글": "Nghĩa đen:\n“thịt của nước”",
+      "원문": "글자 그대로:\n“물의 고기”",
       "초": [
         3,
         4.3
@@ -499,8 +499,8 @@
     {
       "id": "endCard",
       "칸": "끝",
-      "글": "Bít tết bị 물고기 ăn mất!",
-      "원문": "스테이크가 물고기한테 먹혀 버렸다!",
+      "글": "Cá (물고기) ăn mất bít tết!",
+      "원문": "물고기가 스테이크를 먹어 버렸다!",
       "초": [
         16.2,
         17.5
@@ -519,25 +519,25 @@
       }
     },
     {
-      "id": "게시글.tiktok.본문.1",
+      "id": "게시글.instagram.본문.1",
       "칸": "게시글",
       "글": "Tiếng Hàn ghép các từ ngắn thành từ mới: 물 (mul) nước + 고기 (go-gi) thịt = 물고기 (mul-go-gi), cá.",
       "원문": "한국어는 짧은 낱말을 붙여 새 낱말을 만든다: 물 + 고기 = 물고기."
     },
     {
-      "id": "게시글.tiktok.본문.2",
+      "id": "게시글.instagram.본문.2",
       "칸": "게시글",
       "글": "Đi lặn ngắm san hô ở Nha Trang à? Mấy con đang bơi tung tăng khắp nơi mà bạn thấy chính là 물고기 (mul-go-gi).",
       "원문": "나트랑에서 산호 보러 잠수하러 가? 곳곳에서 신나게 헤엄치는 게 보이는 그것들이 바로 물고기다."
     },
     {
-      "id": "게시글.tiktok.본문.3",
+      "id": "게시글.instagram.본문.3",
       "칸": "게시글",
       "글": "Tương tự: 눈 (nun) mắt + 물 (mul) nước = 눈물 (nun-mul), nước mắt — tiếng Việt cũng ghép nước + mắt đấy!",
       "원문": "마찬가지로: 눈 + 물 = 눈물 — 베트남어도 물 + 눈(느억 맛)을 붙인다!"
     },
     {
-      "id": "게시글.tiktok.본문.4",
+      "id": "게시글.instagram.본문.4",
       "칸": "게시글",
       "글": "눈 còn có nghĩa là tuyết nữa: 눈 (tuyết) + 사람 (người) = gì nhỉ? Đoán thử xem 👇",
       "원문": "눈은 하늘에서 내리는 눈이라는 뜻도 있다: 눈 + 사람 = 뭘까? 맞혀 봐 👇"
@@ -553,6 +553,7 @@
     "글": "remotion/src/m24/판본/VN.json",
     "지도": "판본지도.json",
     "원고": {
+      "instagram": "게시/판본/VN/원고_instagram.json",
       "tiktok": "게시/판본/VN/원고_tiktok.json",
       "youtube": "게시/판본/VN/원고_youtube.json"
     },
