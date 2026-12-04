@@ -3,10 +3,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
+import vm from 'node:vm';
 
 globalThis.location??=new URL('http://localhost/pulse-app/');
-const {entryView}=await import('./public/pulse-app/film-home.mjs');
-const {stepView}=await import('./public/pulse-app/request-flow.mjs');
+const {entryView,mountEntry}=await import('./public/pulse-app/film-home.mjs');
+const {stepView,mountRequestFlow}=await import('./public/pulse-app/request-flow.mjs');
 const {TRUST_GUIDE,trustGuideFor,STEPS,emptyAnswers}=await import('./public/pulse-app/request-data.mjs');
 const {loadLocale,setLocale}=await import('./public/pulse-app/i18n.mjs');
 const {default:en}=await import('./public/pulse-app/i18n/en.mjs');
@@ -19,13 +20,34 @@ const render=(id,answers,ctx={})=>stepView(id,answers,stepOf(id),0,STEPS.length,
 const BANNED=/Claude|Fable|Seedance|Higgsfield|Gemini|GPT|Kling|Sora|Veo|Omni|Suno|아르곤|Argon|페이블|시댄스|힉스필드|실제 촬영|실사 촬영|실사|납기|부가세|세금계산서|같은 얼굴|결제 전|무제한|최고|최초|유일|1위|모루|MORU|드립백|유리결|YURIGYEOL|서리꽃 앰플|霜花|솔서리|CLIENT ROOM|함께 완성해요|연기를 가르칩니다/;
 const textOf=html=>html.replace(/<[^>]+>/g,' ');
 
+// mountEntry · mountRequestFlow의 실제 리스너 연결을 시험하는 최소 DOM 대역(외부 패키지 없음).
+function makeNode(extra={}){
+  const listeners=new Map(),attrs=new Map(),classes=new Set();
+  const node={
+    dataset:{},style:{setProperty(){},removeProperty(){}},hidden:false,open:false,innerHTML:'',textContent:'',value:'',offsetHeight:0,clientHeight:0,scrollTop:0,children:[],
+    classList:{add:(...a)=>a.forEach(c=>classes.add(c)),remove:(...a)=>a.forEach(c=>classes.delete(c)),toggle:(c,on)=>on===undefined?(classes.has(c)?classes.delete(c):classes.add(c)):on?classes.add(c):classes.delete(c),contains:c=>classes.has(c)},
+    setAttribute(k,v){attrs.set(k,String(v));if(k==='open')node.open=true;},
+    getAttribute(k){return attrs.has(k)?attrs.get(k):null;},
+    removeAttribute(k){attrs.delete(k);if(k==='open')node.open=false;},
+    hasAttribute(k){return attrs.has(k);},
+    addEventListener(type,fn){(listeners.get(type)||listeners.set(type,[]).get(type)).push(fn);},
+    removeEventListener(type,fn){const list=listeners.get(type);if(!list)return;const at=list.indexOf(fn);if(at>=0)list.splice(at,1);},
+    dispatchEvent(event){const e=event&&typeof event==='object'?event:{type:String(event)};if(!('target' in e))e.target=node;for(const fn of [...(listeners.get(e.type)||[])])fn(e);return true;},
+    querySelector(){return null;},querySelectorAll(){return [];},closest(){return null;},matches(){return false;},focus(){node.focused=(node.focused||0)+1;},scrollIntoView(arg){node.scrolled=arg;},
+    ...extra,
+  };
+  return node;
+}
+
 test('안내는 다섯 가지이고 질문과 답에 금지어가 없다',()=>{
   assert.deepEqual(TRUST_GUIDE.map(item=>item.id),['commercial','model-rights','compliance','process-refund','fit']);
   assert.ok(Object.isFrozen(TRUST_GUIDE));
   for(const item of TRUST_GUIDE){assert.ok(item.q&&item.a,item.id);assert.doesNotMatch(`${item.q} ${item.a}`,BANNED,item.id);}
+  const refund=TRUST_GUIDE.find(item=>item.id==='process-refund').a;
+  assert.ok(refund.includes('첫 장을 승인하기 전에 그만두시면 결제하셨더라도 전액 돌려드려요'));
 });
 
-test('첫 화면: 1쪽에 안내 단추 하나, 화면 끝에 다섯 가지를 담은 네이티브 다이얼로그',()=>{
+test('첫 화면: 1쪽에 안내 단추 하나, 화면 끝에 다섯 가지를 담은 네이티브 다이얼로그(real 스위치 반영)',()=>{
   const html=entryView({}),door=doorOf(html),dialog=dialogOf(html);
   assert.equal((door.match(/data-trust-open/g)||[]).length,1);
   assert.ok(door.includes('</ul>\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">권리와 안전 안내 보기</button>'),'체크 목록 바로 아래');
@@ -34,19 +56,260 @@ test('첫 화면: 1쪽에 안내 단추 하나, 화면 끝에 다섯 가지를 �
   assert.ok(html.indexOf('<dialog class="sx-trust-dialog"')>html.indexOf('<nav class="sx-nums"'),'.sx-home 끝');
   assert.equal((dialog.match(/<div class="sx-trust-item" data-trust-id="/g)||[]).length,5);
   for(const item of TRUST_GUIDE){assert.ok(dialog.includes(`data-trust-id="${item.id}"><dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);}
-  // 첫 화면에는 값이 없다(기존 약속) — 금지어와 인라인 스타일도 없다.
+  const realHtml=entryView({real:true}),realDialog=dialogOf(realHtml);
+  assert.ok(realDialog.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'));
+  assert.ok(!realDialog.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'));
+  assert.ok(realHtml.includes('data-entry-foot>앱을 설치하지 않아도 휴대폰과 컴퓨터에서 열려요. 영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.</p>'));
+  assert.doesNotMatch(realHtml,/실존 인물을 닮게 만드는 요청은 받지 않아요/);
   assert.doesNotMatch(html,/만원/);
   assert.doesNotMatch(textOf(door)+textOf(dialog),BANNED);
   assert.doesNotMatch(door+dialog,/\sstyle=/);
 });
 
-test('첫 화면 다이얼로그는 열고 닫을 때 초점을 옮기고 되돌리며, 화면을 떠날 때 닫는다',()=>{
-  const home=read('film-home.mjs');
-  assert.match(home,/if\(typeof trustDialog\.showModal==='function'\)trustDialog\.showModal\(\);else trustDialog\.setAttribute\('open',''\);/);
-  assert.match(home,/\(trustDialog\.querySelector\('\[data-trust-close\]'\)\|\|trustDialog\.querySelector\('#trust-dialog-title'\)\)\?\.focus\(\)/);
-  assert.match(home,/if\(event\.target===trustDialog\|\|event\.target\.closest\?\.\('\[data-trust-close\]'\)\)closeTrust\(\);/);
-  assert.match(home,/const onTrustClose=\(\)=>\{if\(!gone\)trustOpen\?\.focus\(\);\};/);
-  assert.match(home,/trustDialog\?\.removeEventListener\('close',onTrustClose\);closeTrust\(\);/);
+test('mountEntry 실제 실행: 열기 · 닫기 · 바깥 누름 · 초점 복귀 · setTrustReal · unmount 정리가 동작한다',()=>{
+  const prevDoc=globalThis.document,prevAdd=globalThis.addEventListener,prevRem=globalThis.removeEventListener,prevMatch=globalThis.matchMedia,prevCaf=globalThis.cancelAnimationFrame,prevRaf=globalThis.requestAnimationFrame;
+  const winListeners=new Map();
+  globalThis.addEventListener=(type,fn)=>(winListeners.get(type)||winListeners.set(type,[]).get(type)).push(fn);
+  globalThis.removeEventListener=(type,fn)=>{const l=winListeners.get(type);if(l){const i=l.indexOf(fn);if(i>=0)l.splice(i,1);}};
+  globalThis.matchMedia=()=>({matches:false});
+  globalThis.cancelAnimationFrame=()=>{};globalThis.requestAnimationFrame=()=>0;
+  const docEl=makeNode();
+  globalThis.document={documentElement:docEl,readyState:'complete',querySelector:()=>null,createElement:()=>makeNode(),activeElement:null};
+  try{
+    const trustClose=makeNode({closest:s=>s==='[data-trust-close]'?trustClose:null});
+    const trustList=makeNode();
+    let modals=0,closes=0;
+    const trustDialog=makeNode({
+      showModal(){modals++;this.open=true;this.setAttribute('open','');},
+      close(){closes++;this.open=false;this.removeAttribute('open');this.dispatchEvent({type:'close',target:this});},
+      querySelector(s){if(s==='[data-trust-close]')return trustClose;if(s==='[data-trust-list]')return trustList;return null;},
+    });
+    const trustOpen=makeNode(),entryFoot=makeNode();
+    const reelVideo=makeNode({muted:false,playsInline:false,pause(){},load(){},play(){return Promise.resolve();}});
+    const modelBtns=[];
+    const addModel=el=>{el.remove=()=>{const i=modelBtns.indexOf(el);if(i>=0)modelBtns.splice(i,1);};modelBtns.push(el);};
+    const topOpen=makeNode({after:addModel}),linkForm=makeNode({after:addModel}),linkButton=makeNode(),veil=makeNode(),bar=makeNode(),reel=makeNode(),sec0=makeNode();
+    const bySel={'[data-reel]':reelVideo,'[data-trust-dialog]':trustDialog,'[data-trust-open]':trustOpen,'[data-entry-foot]':entryFoot,'[data-veil]':veil,'.sx-nums-bar':bar,'.sx-reel':reel,'form[data-form="invite"]':linkForm,'[data-door-link]':linkButton,'.sx-top-nav [data-entry="open"]':topOpen};
+    const host=makeNode({
+      querySelector:s=>s==='[data-entry="models"]'?(modelBtns[0]||null):(bySel[s]||null),
+      querySelectorAll:s=>s==='.sx-p'?[sec0]:s==='[data-entry="models"]'?[...modelBtns]:[],
+    });
+    const root=makeNode({querySelector:s=>s==='.sx-home'?host:null});
+    let trustRefreshes=0;
+    const handle=mountEntry(root,{animate:false,onTrustOpen:()=>{trustRefreshes++;}});
+    // 1) 열기 단추 클릭 -> showModal 호출 + onTrustOpen 갱신 + 닫기 단추로 초점 이동
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(modals,1);assert.equal(trustRefreshes,1);assert.equal(trustDialog.open,true);assert.equal(trustClose.focused,1);
+    // 2) 닫기 단추 클릭 -> close 호출 + close 이벤트로 연 단추에 초점 복귀
+    trustDialog.dispatchEvent({type:'click',target:trustClose});
+    assert.equal(closes,1);assert.equal(trustDialog.open,false);assert.equal(trustOpen.focused,1);
+    // 3) 다시 열어 바깥(dialog 자체) 클릭 -> 닫히고 초점 복귀
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(modals,2);
+    trustDialog.dispatchEvent({type:'click',target:trustDialog});
+    assert.equal(closes,2);assert.equal(trustDialog.open,false);assert.equal(trustOpen.focused,2);
+    // 4) setTrustReal(true/false) -> 다이얼로그와 하단 한 줄을 함께 갱신
+    handle.setTrustReal(true);
+    assert.ok(trustList.innerHTML.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'));
+    assert.ok(entryFoot.textContent.includes('실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'));
+    handle.setTrustReal(false);
+    assert.ok(trustList.innerHTML.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'));
+    assert.ok(entryFoot.textContent.includes('실존 인물을 닮게 만드는 요청은 받지 않아요.'));
+    // 4-b) showModels / hideModels 대칭(r4 GA1): 0 -> 2 -> 0
+    assert.equal(modelBtns.length,0);
+    handle.showModels();assert.equal(modelBtns.length,2);
+    handle.showModels();assert.equal(modelBtns.length,2,'중복 추가 안 함');
+    handle.hideModels();assert.equal(modelBtns.length,0,'스위치 꺼짐 시 상단·모바일 단추 모두 제거');
+    // 5) 열린 채 pause()(의뢰서 덮개 진입) -> 다이얼로그를 닫고 뒤 단추로 초점을 뺏지 않으며, paused 중 열기를 막는다
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(trustDialog.open,true);
+    handle.pause();
+    assert.equal(trustDialog.open,false);assert.equal(trustOpen.focused,2,'pause 뒤 초점 미복귀');
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(trustDialog.open,false,'pause 중 열기 차단');
+    handle.resume();
+    assert.equal(trustRefreshes,4,'resume 시 최신 스위치 다시 확인');
+    // 6) 열린 채 unmount -> 다이얼로그 닫고, 떠난 화면 단추로 초점을 되돌리지 않으며, 리스너를 뗀다
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(trustDialog.open,true);
+    handle.unmount();
+    assert.equal(trustDialog.open,false);assert.equal(trustOpen.focused,2,'unmount 뒤 초점 미복귀');
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(modals,4,'unmount 뒤 클릭 무시');
+    const appSrc=read('app.mjs');
+    assert.match(appSrc,/let trustSeq=0;\r?\nfunction trustEntry\(fresh=false\)\{[^\n]*publicFeatures\(\{fresh\}\)\.then\(features=>\{if\(seq!==trustSeq\|\|handle!==entryHandle\)return;[^\n]*features\?\.personaRequest===true&&features\?\.personaReal===true[^\n]*showModels[^\n]*hideModels/);
+    assert.match(appSrc,/if\(publicFeaturesLast\?\.personaRequest===true&&publicFeaturesLast\?\.personaReal===true\)entryHandle\.setTrustReal\(true\)/);
+    assert.match(appSrc,/function publicFeatures\(\{fresh=false\}=\{\}\)\{[^\n]*publicFeaturesSeq[^\n]*publicFeaturesRead=null/);
+    assert.match(appSrc,/onTrustOpen:\(\)=>trustEntry\(true\)/);
+  }finally{
+    globalThis.document=prevDoc;globalThis.addEventListener=prevAdd;globalThis.removeEventListener=prevRem;globalThis.matchMedia=prevMatch;globalThis.cancelAnimationFrame=prevCaf;globalThis.requestAnimationFrame=prevRaf;
+  }
+});
+
+test('mountEntry 비동기 onTrustOpen: 최신 응답이 반영된 뒤 열리고, 대기 중 pause 되면 열리지 않는다',async()=>{
+  const prevDoc=globalThis.document,prevAdd=globalThis.addEventListener,prevRem=globalThis.removeEventListener,prevMatch=globalThis.matchMedia,prevCaf=globalThis.cancelAnimationFrame,prevRaf=globalThis.requestAnimationFrame;
+  globalThis.addEventListener=()=>{};globalThis.removeEventListener=()=>{};globalThis.matchMedia=()=>({matches:false});globalThis.cancelAnimationFrame=()=>{};globalThis.requestAnimationFrame=()=>0;
+  globalThis.document={documentElement:makeNode(),readyState:'complete',querySelector:()=>null,createElement:()=>makeNode(),activeElement:null};
+  try{
+    const trustClose=makeNode(),trustList=makeNode(),trustOpen=makeNode(),entryFoot=makeNode();
+    let modals=0,resolveWait=null;
+    const trustDialog=makeNode({
+      showModal(){modals++;this.open=true;this.setAttribute('open','');},
+      close(){this.open=false;this.removeAttribute('open');this.dispatchEvent({type:'close',target:this});},
+      querySelector(s){if(s==='[data-trust-close]')return trustClose;if(s==='[data-trust-list]')return trustList;return null;},
+    });
+    const reelVideo=makeNode({muted:false,playsInline:false,pause(){},load(){},play(){return Promise.resolve();}});
+    const bySel={'[data-reel]':reelVideo,'[data-trust-dialog]':trustDialog,'[data-trust-open]':trustOpen,'[data-entry-foot]':entryFoot,'[data-veil]':makeNode(),'.sx-nums-bar':makeNode(),'.sx-reel':makeNode(),'form[data-form="invite"]':makeNode(),'[data-door-link]':makeNode()};
+    const host=makeNode({querySelector:s=>bySel[s]||null,querySelectorAll:s=>s==='.sx-p'?[makeNode()]:[]});
+    const root=makeNode({querySelector:s=>s==='.sx-home'?host:null});
+    const handle=mountEntry(root,{animate:false,onTrustOpen:()=>new Promise(r=>{resolveWait=r;})});
+    // 1) 클릭 직후 아직 응답 전이라 열리지 않고 aria-busy='true'가 걸린다 -> 응답에서 setTrustReal(false) 후 열리고 aria-busy 해제
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(modals,0);assert.equal(trustDialog.open,false);assert.equal(trustOpen.getAttribute('aria-busy'),'true');
+    // 대기 중 중복 클릭은 무시된다
+    const firstResolve=resolveWait;
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(resolveWait,firstResolve,'대기 중 중복 요청 차단');
+    handle.setTrustReal(false);resolveWait();await Promise.resolve();await Promise.resolve();
+    assert.equal(modals,1);assert.equal(trustDialog.open,true);assert.equal(trustOpen.getAttribute('aria-busy'),null);assert.ok(trustList.innerHTML.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'));
+    trustDialog.close();
+    // 2) 대기 중 pause() 되면 뒤늦게 응답이 와도 열리지 않고 aria-busy도 풀린다
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(trustOpen.getAttribute('aria-busy'),'true');
+    handle.pause();assert.equal(trustOpen.getAttribute('aria-busy'),null);
+    resolveWait();await Promise.resolve();await Promise.resolve();
+    assert.equal(modals,1);assert.equal(trustDialog.open,false);
+    handle.resume();
+    // 3) 대기 중 다른 조작(openInvite / goDoor)을 누르면 뒤늦게 응답이 와도 모달이 뜨지 않는다
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(trustOpen.getAttribute('aria-busy'),'true');
+    handle.openInvite();assert.equal(trustOpen.getAttribute('aria-busy'),null);
+    resolveWait();await Promise.resolve();await Promise.resolve();
+    assert.equal(modals,1);assert.equal(trustDialog.open,false);
+    // 4) 응답이 450ms를 넘겨도 안전 기본값(false)으로 먼저 열리고, 뒤늦게 응답이 오면 제자리에서 갱신되며, Esc로 닫은 뒤 늦은 응답이 와도 다시 열리지 않는다(r3 GA1)
+    handle.setTrustReal(true);
+    assert.ok(trustList.innerHTML.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'));
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    assert.equal(modals,1);assert.equal(trustOpen.getAttribute('aria-busy'),'true');
+    await new Promise(r=>setTimeout(r,520));
+    assert.equal(modals,2,'450ms 상한 뒤 자동 열림');assert.equal(trustDialog.open,true);assert.equal(trustOpen.getAttribute('aria-busy'),null);
+    assert.ok(trustList.innerHTML.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'),'타임아웃 시 안전 기본값(false) 적용');
+    handle.setTrustReal(true);resolveWait();await Promise.resolve();await Promise.resolve();
+    assert.equal(modals,2,'이미 열린 다이얼로그 중복 showModal 안 함');
+    assert.ok(trustList.innerHTML.includes('실제 인물 출연은 출연하실 분의 동의를 따로 확인한 뒤에만'),'늦은 응답이 열린 본문 제자리 갱신');
+    trustDialog.close();
+    // 5) 450ms 상한으로 먼저 열린 뒤 Esc(네이티브 close)로 닫으면, 늦게 온 응답이 다이얼로그를 다시 열지 않는다
+    trustOpen.dispatchEvent({type:'click',target:trustOpen});
+    await new Promise(r=>setTimeout(r,520));
+    assert.equal(modals,3);assert.equal(trustDialog.open,true);
+    trustDialog.close();assert.equal(trustDialog.open,false);
+    resolveWait();await Promise.resolve();await Promise.resolve();
+    assert.equal(modals,3,'닫힌 뒤 늦은 응답에 재열림 차단');assert.equal(trustDialog.open,false);
+    handle.unmount();
+  }finally{
+    globalThis.document=prevDoc;globalThis.addEventListener=prevAdd;globalThis.removeEventListener=prevRem;globalThis.matchMedia=prevMatch;globalThis.cancelAnimationFrame=prevCaf;globalThis.requestAnimationFrame=prevRaf;
+  }
+});
+
+test('app.mjs publicFeatures · trustEntry · modelsEntry 실제 실행: 순번 역전 방어 · 늦은 실패 캐시 보호 · 재마운트 공유 갱신',async()=>{
+  const appSrc=read('app.mjs');
+  const fnSlice=(start,end)=>{const a=appSrc.indexOf(start),b=appSrc.indexOf(end,a);assert.ok(a>=0&&b>a,start);return appSrc.slice(a,b);};
+  const snippet=[
+    fnSlice('function modelsEntry(){','// 쓰던 의뢰서가'),
+    fnSlice('let publicFeaturesRead=null,publicFeaturesSeq=0','// 지금 화면의 허락 언어로'),
+    '({publicFeatures,trustEntry,modelsEntry,getCache:()=>publicFeaturesRead,getLast:()=>publicFeaturesLast});',
+  ].join('\n');
+  const calls=[];
+  const pending=()=>new Promise((resolve,reject)=>{calls.push({resolve,reject});});
+  const trustCalls=[],modelsCalls=[];
+  const ctx={s:{mode:'customer'},demo:null,filmDemo:false,entryHandle:{setTrustReal:v=>trustCalls.push(v),showModels:()=>modelsCalls.push('show'),hideModels:()=>modelsCalls.push('hide')},networkRequest:()=>pending()};
+  const api=vm.runInNewContext(snippet,ctx);
+  // 1) 초기 요청 #1이 느리게 진행 중일 때 fresh 요청 #2가 먼저 끝나고, 나중에 #1이 실패해도 새 캐시와 화면을 덮어쓰지 못한다
+  const p1=api.trustEntry(false);
+  const p2=api.trustEntry(true);
+  assert.equal(calls.length,2);
+  calls[1].resolve({features:{personaRequest:true,personaReal:false,myModels:true}});
+  await p2;
+  assert.deepEqual(trustCalls,[false],'최신 응답 #2 반영');
+  calls[0].reject(new Error('late timeout'));
+  await p1;
+  assert.deepEqual(trustCalls,[false],'늦게 실패한 #1 무시');
+  assert.ok(api.getCache()!==null,'늦은 #1 실패가 새 캐시를 지우지 않음');
+  // 2) 역전 테스트: 느린 #3(real=true)보다 빠른 #4(real=false)가 먼저 끝나면 #3의 뒤늦은 real=true는 버려진다
+  const p3=api.trustEntry(true);
+  const p4=api.trustEntry(true);
+  assert.equal(calls.length,4);
+  calls[3].resolve({features:{personaRequest:true,personaReal:false}});
+  await p4;
+  calls[2].resolve({features:{personaRequest:true,personaReal:true}});
+  await p3;
+  assert.deepEqual(trustCalls,[false,false],'늦게 도착한 real=true 폐기');
+  // 3) 재마운트 순서(trustEntry(true) -> modelsEntry()): 네트워크 호출 1번을 둘이 공유해 새 값을 함께 받고, 일시 실패 뒤 trustEntry 재시도로 myModels도 복구된다(r3 GA3)
+  const p5=api.trustEntry(true);
+  api.modelsEntry();
+  assert.equal(calls.length,5,'단일 fresh 요청 공유');
+  calls[4].resolve({features:{personaRequest:true,personaReal:true,myModels:true}});
+  await p5;await Promise.resolve();
+  assert.deepEqual(trustCalls,[false,false,true]);
+  assert.ok(modelsCalls.length>=1);
+  assert.equal(api.getLast()?.personaReal,true);
+  // 4) fresh 실패 시 안전 기본값(false)으로 내리고 캐시와 마지막 확인값을 비워 다음 요청이 다시 묻는다
+  const p6=api.trustEntry(true);
+  calls[5].reject(new Error('500'));
+  await p6;
+  assert.deepEqual(trustCalls,[false,false,true,false],'실패 시 안전 기본값(false)');
+  assert.equal(api.getCache(),null,'실패 시 캐시 비움');
+  assert.equal(api.getLast(),null,'실패 시 마지막 확인값 비움');
+  // 5) 실패 뒤 다시 성공하면 trustEntry가 myModels 입구도 함께 복구하고, 꺼짐 응답이 오면 hideModels로 대칭 제거한다(r4 GA1)
+  const p7=api.trustEntry(true);
+  calls[6].resolve({features:{personaRequest:true,personaReal:false,myModels:true}});
+  await p7;
+  assert.equal(modelsCalls.at(-1),'show','재시도 성공 시 내 모델 입구 복구');
+  const p8=api.trustEntry(true);
+  calls[7].resolve({features:{personaRequest:true,personaReal:false,myModels:false}});
+  await p8;
+  assert.equal(modelsCalls.at(-1),'hide','스위치 꺼짐 응답 시 내 모델 입구 제거');
+  // 6) r5 GA1: 초기 modelsEntry()의 느린 켜짐 응답이 뒤늦은 켜짐->꺼짐 응답 뒤에 도착해도 버튼을 다시 붙이지 않는다(2->0->0)
+  const calls2=[],modelsCalls2=[];
+  const api2=vm.runInNewContext(snippet,{s:{mode:'customer'},demo:null,filmDemo:false,entryHandle:{setTrustReal(){},showModels:()=>modelsCalls2.push('show'),hideModels:()=>modelsCalls2.push('hide')},networkRequest:()=>new Promise((resolve,reject)=>{calls2.push({resolve,reject});})});
+  api2.modelsEntry();
+  const q1=api2.trustEntry(true);
+  calls2[1].resolve({features:{myModels:true}});
+  await q1;
+  const q2=api2.trustEntry(true);
+  calls2[2].resolve({features:{myModels:false}});
+  await q2;
+  assert.deepEqual(modelsCalls2,['show','hide']);
+  calls2[0].resolve({features:{myModels:true}});
+  await Promise.resolve();await Promise.resolve();await Promise.resolve();
+  assert.deepEqual(modelsCalls2,['show','hide'],'초기 modelsEntry 느린 켜짐 응답이 꺼짐 뒤에 버튼을 되살리지 않음');
+});
+
+test('mountRequestFlow 실제 실행: [data-trust-box] 펼치면 스크롤하고 접으면 스크롤하지 않는다',()=>{
+  const prevDoc=globalThis.document,prevAdd=globalThis.addEventListener,prevRem=globalThis.removeEventListener,prevMatch=globalThis.matchMedia,prevHist=globalThis.history;
+  const winListeners=new Map();
+  globalThis.addEventListener=(type,fn)=>(winListeners.get(type)||winListeners.set(type,[]).get(type)).push(fn);
+  globalThis.removeEventListener=(type,fn)=>{const l=winListeners.get(type);if(l){const i=l.indexOf(fn);if(i>=0)l.splice(i,1);}};
+  globalThis.matchMedia=()=>({matches:false});
+  globalThis.history={state:{},pushState(){}};
+  globalThis.document={documentElement:makeNode(),readyState:'complete',querySelector:()=>null,createElement:()=>makeNode(),activeElement:null};
+  try{
+    const form=makeNode({querySelector:s=>s==='[data-title]'?makeNode({getAttribute:()=>'확인'}):null});
+    const mon=makeNode(),lines=makeNode(),stage=makeNode(),screen=makeNode(),ask=makeNode(),live=makeNode(),bar=makeNode(),back=makeNode(),next=makeNode(),nextLabel=makeNode(),err=makeNode(),slateCount=makeNode(),saved=makeNode(),slate=makeNode();
+    const map={'[data-ask]':form,'[data-mon]':mon,'[data-lines]':lines,'.sx-q-stage':stage,'.sx-q-screen':screen,'.sx-q-ask':ask,'[data-live]':live,'[data-progress]':bar,'[data-do="back"]':back,'[data-do="next"]':next,'[data-next-label]':nextLabel,'[data-error]':err,'[data-slate-count]':slateCount,'[data-saved]':saved,'[data-slate]':slate};
+    const host=makeNode({querySelector:s=>map[s]||makeNode(),querySelectorAll:()=>[]});
+    const root=makeNode({querySelector:s=>s==='.sx-q'?host:null});
+    const flow=mountRequestFlow(root,{backend:{answers:emptyAnswers(),step:'review',save(){return Promise.resolve();}}});
+    const box=makeNode({matches:s=>s==='[data-trust-box]',open:true});
+    form.dispatchEvent({type:'toggle',target:box});
+    assert.deepEqual(box.scrolled,{block:'start',behavior:'smooth'});
+    box.scrolled=null;box.open=false;
+    form.dispatchEvent({type:'toggle',target:box});
+    assert.equal(box.scrolled,null);
+    flow.unmount();
+  }finally{
+    globalThis.document=prevDoc;globalThis.addEventListener=prevAdd;globalThis.removeEventListener=prevRem;globalThis.matchMedia=prevMatch;globalThis.history=prevHist;
+  }
 });
 
 test('의뢰서 확인 단계: 약관 바로 아래 접이식 안내가 실제 인물 스위치에 맞춰 다섯 가지를 보여 준다',()=>{
@@ -74,11 +337,15 @@ test('의뢰서 2단계: 사진 상품이 있는 업종에만 사진으로 먼�
   assert.doesNotMatch(textOf(food),BANNED);
 });
 
-test('film.css의 새 .sx-trust 구간은 14px을 쓰지 않고 스크롤 여백을 둔다',()=>{
+test('film.css의 새 .sx-trust 구간은 14px을 쓰지 않고 구형 브라우저 폴백과 스크롤 여백을 둔다',()=>{
   const css=read('film.css'),at=css.indexOf('/* 권리와 안전 안내(12-04)');
   assert.ok(at>0);
   const part=css.slice(at);
-  assert.match(part,/\.sx-trust-dialog\{/);assert.match(part,/\.sx-trust-box\{flex:none;scroll-margin-top:84px;/);assert.match(part,/\.sx-q-starter\{flex:none;/);
+  assert.match(part,/\.sx-trust-dialog:not\(\[open\]\)\{display:none\}/);
+  assert.match(part,/\.sx-trust-dialog\[open\]\{display:block;position:fixed;inset:0;z-index:90\}/);
+  assert.match(part,/\.sx-trust-dialog\{[^}]*max-height:82vh;max-height:min\(82vh,82dvh\)/);
+  assert.match(part,/\.sx-trust-sheet\{[^}]*max-height:82vh;max-height:min\(82vh,82dvh\)/);
+  assert.match(part,/\.sx-trust-box\{flex:none;scroll-margin-top:84px;/);assert.match(part,/\.sx-q-starter\{flex:none;/);
   assert.doesNotMatch(part,/14px/);
   for(const size of part.match(/font-size:[^;}]+/g))assert.match(size,/font-size:(13|15|17)px/,size);
   assert.match(part,/prefers-reduced-motion:reduce/);
@@ -87,6 +354,7 @@ test('film.css의 새 .sx-trust 구간은 14px을 쓰지 않고 스크롤 여백
 test('영어 사전으로 바꾸면 다섯 가지 질문과 답, 단추 · 제목 · 첫 시작 안내가 모두 영어다',async()=>{
   const keys=['권리와 안전 안내 보기','권리와 안전 안내','맡기기 전에 가장 많이 물어보시는 다섯 가지를 먼저 적어 두었어요.','영상이 처음이라 부담되시면 사진 상품으로 제품 느낌부터 먼저 확인해 보실 수 있어요. 첫 장을 먼저 보신 뒤 나머지를 만들어요.',...trustGuideFor({real:false}).flatMap(item=>[item.q,item.a]),...trustGuideFor({real:true}).flatMap(item=>[item.q,item.a])];
   for(const key of keys){assert.ok(en[key],key);assert.doesNotMatch(en[key],/[가-힣]|scene image/,key);assert.doesNotMatch(en[key],BANNED,key);}
+  assert.ok(en[TRUST_GUIDE.find(item=>item.id==='process-refund').a].includes('10:00 to 19:00 KST'));
   assert.equal(await loadLocale('en'),true);
   try{
     await setLocale('en');

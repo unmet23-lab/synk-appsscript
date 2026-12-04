@@ -134,7 +134,7 @@ function mountScreens(){
   if(animate&&s.journalOpen){s.journalOpen=false;journalOpener=null;}
   // PC 앱 창은 예시 주소로 옮겨 가지 못한다(desktop/src/pulse-app.cjs 허용 목록) — 그 창에서는 제자리에서 연다.
   // 예시 · 의뢰서가 곧바로 위에 열리는 주소(?demo=film · ?start=request)에서는 쇼릴을 받지 않고 기다린다(덮개를 닫으면 그때 붙는다).
-  if(entry){if(!entryHandle){entryHandle=mountEntry(main,{animate,onStart:openPublicRequest,onDemo:s.desktopApp?openFilmDemo:null,onModels:()=>openMyModels(),held:!!(filmDemo||startRequest)});entryLocale=locale();mailOpenCheck();modelsEntry();void recheckIntake();}checkResume();watchIntake();}
+  if(entry){if(!entryHandle){entryHandle=mountEntry(main,{animate,onStart:openPublicRequest,onDemo:s.desktopApp?openFilmDemo:null,onModels:()=>openMyModels(),onTrustOpen:()=>trustEntry(true),held:!!(filmDemo||startRequest)});const remount=!!entryLocale;entryLocale=locale();if(publicFeaturesLast?.personaRequest===true&&publicFeaturesLast?.personaReal===true)entryHandle.setTrustReal(true);void trustEntry(remount);mailOpenCheck();modelsEntry();void recheckIntake();}checkResume();watchIntake();}
   if(model)mountDraftScreen(model,animate);
   if(review){const previews=(s.project.versions||[]).filter(v=>v.kind==='preview'),at=previews.findIndex(v=>v.id===(s.versionId||previews.at(-1)?.id)),prior=at>0?previews[at-1]:null;reviewHandle=mountReview(main,{previous:prior?.media?.url?{id:prior.id,src:prior.media.url}:null,onError:()=>{const box=document.querySelector('#video-error');if(box)box.hidden=false;}});}
   if(main.querySelector('[data-final]'))finalHandle=mountFinal(main);
@@ -154,6 +154,9 @@ function mountScreens(){
 }
 // 첫 화면의 「내 모델」 입구(판 4): 공개 스위치(myModels)가 켜져 있을 때만 붙인다. 못 읽으면 붙이지 않는다.
 function modelsEntry(){if(s.mode!=='customer'||demo||filmDemo)return;const handle=entryHandle;void publicFeatures().then(features=>{if(features?.myModels===true&&handle===entryHandle)handle?.showModels?.();});}
+// 첫 화면 권리 안내의 실제 인물 기준 동기화: 순번(trustSeq)으로 늦게 온 옛 응답을 버리고, publicFeatures({fresh}) 단일 캐시 소유자로 읽는다. 실패 시 안전 기본값(false)으로 내리고, myModels 입구도 켜짐·꺼짐 대칭으로 맞춘다.
+let trustSeq=0;
+function trustEntry(fresh=false){if(s.mode!=='customer'||demo||filmDemo)return Promise.resolve();const handle=entryHandle,seq=++trustSeq;return publicFeatures({fresh}).then(features=>{if(seq!==trustSeq||handle!==entryHandle)return;handle?.setTrustReal?.(!!(features?.personaRequest===true&&features?.personaReal===true));if(features?.myModels===true)handle?.showModels?.();else handle?.hideModels?.();});}
 // 쓰던 의뢰서가 있으면 첫 화면 단추가 「이어 쓰기」로 바뀐다. 한 번만 물어본다.
 // 접수 상태(운영 조각 3)도 같이 읽는다 — 쉬는 중이고 쓰던 의뢰서가 없으면 단추 자리에 안내가 선다. 둘을 함께 받아 한 번에 그린다(안내가 떴다가 이어 쓰기로 바뀌지 않게).
 async function checkResume(){if(resumeChecked||s.mode!=='customer'||demo||filmDemo)return;resumeChecked=true;try{const [{draft},intake]=await Promise.all([networkRequest('/pulse/api/request'),readIntake()]),resume=resumableDraft(draft);if(resume!==!!s.requestResume||intakeKey(intake)!==intakeKey(s.intake)){s.requestResume=resume;s.intake=intake;if(!s.project&&canApplyRemote())render();}}catch{}}
@@ -498,9 +501,9 @@ function paintShell(){
   document.querySelector('.app-header .brand')?.setAttribute('aria-label',t('PULSE 처음으로'));
   document.title=t('SYNK PULSE — 카메라 앞에서 10년, 배우가 AI 모델을 연출합니다');
 }
-// 공개 첫 화면(초대 · 프로젝트 없음)의 허락 언어: GET /pulse/api/features를 한 번 읽어 둔다. 못 읽으면 한국어로 두고 다음에 다시 읽는다.
-let publicFeaturesRead=null,projectFeatures=null,localeScreen=null;
-function publicFeatures(){return publicFeaturesRead||=networkRequest('/pulse/api/features').then(result=>result?.features||null,()=>{publicFeaturesRead=null;return null;});}
+// 공개 첫 화면(초대 · 프로젝트 없음)의 허락 언어와 스위치: GET /pulse/api/features 단일 캐시 소유자. 순번으로 늦은 응답·실패가 새 캐시나 호출자(modelsEntry 등)에 옛 값을 돌려주지 않게 하고, 마지막 확인값(publicFeaturesLast)을 함께 갱신한다.
+let publicFeaturesRead=null,publicFeaturesSeq=0,publicFeaturesLast=null,projectFeatures=null,localeScreen=null;
+function publicFeatures({fresh=false}={}){if(fresh||!publicFeaturesRead){const seq=++publicFeaturesSeq,read=networkRequest('/pulse/api/features').then(result=>{const features=result?.features||null;if(publicFeaturesSeq!==seq)return publicFeaturesRead||null;publicFeaturesLast=features;if(!features)publicFeaturesRead=null;return features;},()=>{if(publicFeaturesSeq!==seq)return publicFeaturesRead||null;publicFeaturesLast=null;publicFeaturesRead=null;return null;});publicFeaturesRead=read;}return publicFeaturesRead;}
 // 지금 화면의 허락 언어로 다시 고른다: 프로젝트가 열려 있으면 그 프로젝트 응답의 언어, 아니면 공개 언어. 언어가 바뀌었으면 true.
 async function screenLocale(){
   if(s.mode!=='customer'||demo)return false;
