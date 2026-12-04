@@ -1,7 +1,7 @@
 import test from 'node:test';
 import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
-import { RULES, PROGRAMS, validateStudyData, staleItems, financeRule, announcedRules, daysUntil, programById, proofRule, rulesAt, programsFor, applyWindow } from './study-data.mjs';
+import { RULES, PROGRAMS, ACCREDIT_STATUS, accreditationLine, accreditationShort, validateStudyData, staleItems, financeRule, announcedRules, daysUntil, programById, proofRule, rulesAt, programsFor, applyWindow } from './study-data.mjs';
 import { matchProgram, programCost, countFit, countNeeds, readyToCount, routes, MATCH_KEYS } from './match.mjs';
 import { STUDY_KEY, GUEST_OWNER, createProfile, normalizeProfile, setField, toggleCompare, isEmptyProfile, parseWhole, createProfileStore, MAX_FUNDS_WON } from './study-profile.mjs';
 import { renderUniv, renderUnivDetail, renderUnivCompare, renderCond, renderCondResult, renderStudyEntry, studyCountSay, filterPrograms, condHint } from './study-ui.mjs';
@@ -30,7 +30,7 @@ test('공식 규칙마다 https 출처 · 기준일 · 확인한 날이 있고, 
 
 test('예시 과정은 인증 표시가 없고 이름이 「예시」로 시작한다', () => {
   assert.equal(EX.length, 3);
-  for (const p of EX) { assert.equal(p.example, true); assert.equal(p.certified, false); assert.match(p.name.ko, /^예시/); }
+  for (const p of EX) { assert.equal(p.example, true); assert.equal(p.accreditation, null); assert.match(p.name.ko, /^예시/); }
 });
 
 test('검사는 출처 없는 규칙 · 출처 없는 실제 과정 · 인증 붙은 예시 · 재정 규칙 없는 과정을 거절한다', () => {
@@ -42,7 +42,7 @@ test('검사는 출처 없는 규칙 · 출처 없는 실제 과정 · 인증 �
   bad((r) => { r[1].id = r[0].id; });
   bad((r) => { r.push({ ...r[0], id: 'finance-d2-local-again' }); });
   bad((r, p) => { p[0].example = false; });
-  bad((r, p) => { p[0].certified = true; });
+  bad((r, p) => { p[0].accreditation = { status: 'certified', round: 2025, source: { title: { ko: '가', en: 'a' }, url: 'https://example.com/a' }, checkedAt: '2026-12-04' }; });
   bad((r, p) => { p[0].region = 'metro'; r.splice(1, 1); });
   bad((r, p) => { p[1].visa = 'D-2'; });
   bad((r, p) => { p[0].scholarship = [{ topik: 4, tuitionRate: 0.5 }, { topik: 3, tuitionRate: 0.6 }]; });
@@ -356,7 +356,8 @@ test('실제 과정: 출처와 확인한 날이 있고, 지어낸 그림을 쓰�
   for (const p of REAL) {
     assert.equal(p.image, null, p.id + ': 실제 대학에 지어낸 건물 그림을 쓰지 않는다');
     assert.match(p.source.url, /^https:\/\//); assert.match(p.checkedAt, /^\d{4}-\d{2}-\d{2}$/);
-    assert.equal(p.certified, false, p.id + ': 인증 대학 명단과 대조하기 전에는 인증 표시를 하지 않는다');
+    assert.equal(p.accreditation.source.url, 'https://www.moj.go.kr/bbs/moj/182/603491/artclView.do', p.id + ': 인증은 교육부 · 법무부 발표 명단과 대조한 값이다');
+    assert.ok(ACCREDIT_STATUS.includes(p.accreditation.status), p.id);
     assert.notEqual(p.partner, true, p.id + ': 협약 전에는 협력 대학이 아니다');
     assert.doesNotMatch(p.name.ko, /예시/);
   }
@@ -605,4 +606,45 @@ test('대학 찾기 목록: 네 조건을 다 맞춰 본 과정만 「조건이 
   const all = setField(setField(setField(setField(createProfile(), 'topik', 6), 'gradePct', 90), 'education', 'graduated'), 'fundsWon', 30000000);
   const text = textOf(renderUniv(view(all, { programs: progs })));
   assert.match(text, /조건이 맞아요 \d+개/); assert.doesNotMatch(text, /넣은 조건에는 맞아요/);
+});
+
+test('인증: 다섯 과정은 2025년 평가 명단(학부는 학위과정, 어학당은 어학연수과정)의 인증 대학이고 우수 인증은 아니다', () => {
+  for (const id of ['jbnu-ug', 'jbnu-lang', 'wku-ug', 'wku-lang', 'jj-ug']) {
+    const p = programById(REAL, id);
+    assert.equal(p.accreditation.status, 'certified', id);
+    assert.equal(p.accreditation.round, 2025, id);
+    assert.match(p.accreditation.checkedAt, /^\d{4}-\d{2}-\d{2}$/);
+  }
+  assert.match(accreditationLine(programById(REAL, 'jbnu-lang')).ko, /어학연수과정/);
+  assert.match(accreditationLine(programById(REAL, 'jj-ug')).ko, /학위과정\). 우수 인증 대학은 아니에요/);
+  assert.equal(accreditationLine(A), null, '예시 과정은 인증 이야기를 하지 않는다');
+  const ug = programById(REAL, 'jbnu-ug');
+  const as = (status) => ({ ...ug, accreditation: { ...ug.accreditation, status } });
+  assert.match(accreditationLine(as('top')).ko, /우수 인증 대학으로 뽑혔어요/);
+  assert.match(accreditationLine(as('restricted')).ko, /비자정밀 심사대학/);
+  assert.match(accreditationLine(as('unlisted')).en, /Not on the 2025 certified list/);
+  assert.deepEqual(['top', 'certified', 'restricted', 'unlisted'].map((s) => accreditationShort(as(s)).ko), ['우수 인증', '인증', '비자정밀 심사', '명단에 없음']);
+  assert.equal(accreditationShort(A), null);
+});
+
+test('인증 검사: 상태 · 평가 연도 · 출처 · 확인한 날이 맞지 않으면 거절하고, 아직 대조하지 않은 실제 과정은 null로 둘 수 있다', () => {
+  const ug = programById(REAL, 'jbnu-ug');
+  const bad = (accreditation) => assert.throws(() => validateStudyData(RULES, [{ ...ug, accreditation }]), /Invalid study data/);
+  bad({ ...ug.accreditation, status: 'excellent' }); bad({ ...ug.accreditation, round: '2025' }); bad({ ...ug.accreditation, source: null });
+  bad({ ...ug.accreditation, checkedAt: '어제' }); bad({ ...ug.accreditation, source: { ...ug.accreditation.source, url: 'http://example.com/a' } }); bad(undefined);
+  assert.equal(validateStudyData(RULES, [{ ...ug, accreditation: null }]), true);
+});
+
+test('대학 화면: 인증 줄과 출처를 보이고, 나란히 보기에 인증 칸이 있다', () => {
+  const p = createProfile();
+  const html = renderUnivDetail(view(p, { programs: REAL, programId: 'jbnu-ug' }));
+  assert.match(html, /data-accreditation="certified"/);
+  assert.match(textOf(html), /교육부와 법무부가 인증한 대학이에요\(2025년 평가, 학위과정\)\. 우수 인증 대학은 아니에요\./);
+  assert.ok(html.includes('href="https://www.moj.go.kr/bbs/moj/182/603491/artclView.do"'));
+  assert.doesNotMatch(renderUnivDetail(view(p, { programId: A.id })), /data-accreditation/, '예시 과정에는 인증 줄이 없다');
+  const both = { ...p, compare: ['jbnu-ug', 'wku-lang'] };
+  const cmp = textOf(renderUnivCompare(view(both, { programs: REAL })));
+  assert.match(cmp, /교육국제화역량 인증 인증 인증/);
+  const en = textOf(renderUnivCompare(view(both, { programs: REAL, lang: 'en' })));
+  assert.match(en, /Accreditation Certified Certified/);
 });

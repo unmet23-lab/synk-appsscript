@@ -1,6 +1,6 @@
 // PATH 3단계 「내 길」 화면. 상태를 받아 HTML 글을 내는 순수 함수만 둔다(창, DOM, 저장소를 쓰지 않는다).
 // 결: 시안 2판(.sx). 공개 CSP(style-src 'self')라 인라인 스타일을 쓰지 않는다(진행 줄은 <progress>).
-import { PROGRAM_DOCS, VISA_DOCS, visaFor, translateKindOf } from './docs-data.mjs';
+import { PROGRAM_DOCS, visaDocsFor, visaFor, translateKindOf } from './docs-data.mjs';
 import { buildAdmissionPlan } from './admission-plan.mjs';
 import { PREPARATION_DAYS, earlierRoundDocs, renderAdmissionControls, renderPlanDates } from './admission-plan-ui.mjs';
 import { renderServiceFeesPanel } from './service-fees-ui.mjs';
@@ -73,7 +73,7 @@ export function pathTarget(view, T = ctx(view)) {
     roundStart: form.roundStart || null, prepareDaysBefore: lead ?? null,
     visaApplicationCountry: form.visaApplicationCountry || null, nationality: form.nationality || null });
   const all = plan.checklist;
-  const set = { program: documentGuide, visa: plan.visaGuide ? VISA_DOCS[plan.visa.type] : null, all,
+  const set = { program: documentGuide, visa: plan.visaGuide ? visaDocsFor(program) : null, all,
     mine: all.filter(d => d.requirement === 'required'), notMine: all.filter(d => d.requirement === 'conditional') };
   return { program, plan, set };
 }

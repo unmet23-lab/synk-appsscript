@@ -1,7 +1,7 @@
 // 목표 학기의 대학 요강에서 원서, 서류 도착, 해당자 원본 기한을 고른다.
 // asOf는 한국 달력 날짜다. 준비 기간은 학생이 정하며 요강의 발급 유효기간과 다르다.
 import { PROGRAMS, programById } from './study-data.mjs';
-import { PROGRAM_DOCS, VISA_DOCS, isIntake, visaFor } from './docs-data.mjs';
+import { PROGRAM_DOCS, isIntake, visaFor, visaDocsFor } from './docs-data.mjs';
 import { dateStatus, dueDay, isStalePost, programDates } from './channel-data.mjs';
 import { isDay } from './study-shape.mjs';
 import { profileTarget, profileDocumentMarks } from './study-profile.mjs';
@@ -88,7 +88,7 @@ export function buildAdmissionPlan({
   const documentGuide = guideInfo(programDocs, asOf);
   const hasVisaGuide = visaApplicationCountry === 'MN' && nationality === 'MN';
   const visaType = visaFor(program);
-  const visaDocs = hasVisaGuide ? VISA_DOCS[visaType] : null;
+  const visaDocs = hasVisaGuide ? visaDocsFor(program) : null;
   const visaGuide = visaDocs ? guideInfo(visaDocs, asOf) : null;
   const docs = visaDocs ? [...programDocs.docs, ...visaDocs.docs] : programDocs.docs;
   const marked = profileDocumentMarks(profile, docs);

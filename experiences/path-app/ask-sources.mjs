@@ -12,7 +12,7 @@
 //   path/<과정 id>        → 그 과정을 고른 「내 길」(pathPick 뒤 nav path)
 //   path                  → 지금 고른 과정의 「내 길」(비자 서류 묶음은 고른 과정의 비자를 따른다)
 //   profile · help        → nav(data-page)
-import { RULES, PROGRAMS, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
+import { RULES, PROGRAMS, accreditationLine, programsFor, daysUntil, scholarshipAmount, scholarshipPeriod } from './study-data.mjs';
 import { PROGRAM_DOCS, VISA_DOCS } from './docs-data.mjs';
 import { POSTS } from './channel-data.mjs';
 import { ASK_HELP } from './ask-help.mjs';
@@ -123,6 +123,7 @@ function programItems(p) {
       q.topik ? L(`필요한 한국어: TOPIK ${q.topik}급 이상.`, `Korean needed: TOPIK level ${q.topik} or higher.`) : L('한국어 성적이 없어도 지원할 수 있어요.', 'You can apply without a Korean test score.'),
       q.gradePct ? L(`고교 성적: 평균 ${q.gradePct}% 이상.`, `School grades: average of ${q.gradePct}% or higher.`) : null,
       p.requiresNote || null,
+      accreditationLine(p),
       p.partner ? null : L('SYNK와 협약한 대학은 아니에요. 대학이 공개한 모집 요강에서 옮겼어요.', 'Not a SYNK partner university. Taken from the university’s published admissions guide.')
     ])
   });

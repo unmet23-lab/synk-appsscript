@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { PROGRAM_DOCS, VISA_DOCS, DOC_STAGES, docsFor, visaFor, validateDocsData, deadlineDates } from './docs-data.mjs';
+import { PROGRAM_DOCS, VISA_DOCS, DOC_STAGES, docsFor, visaFor, visaDocsFor, validateDocsData, deadlineDates } from './docs-data.mjs';
 import { renderPath, renderPathCard, renderPathPick, pathTarget, pathPlanSay, stageCounts } from './path-ui.mjs';
 import { allPosts, findDate } from './channel-data.mjs';
 import { PROGRAMS, programsFor, programById } from './study-data.mjs';
@@ -20,7 +20,9 @@ test('서류 자료: 실제 과정마다 출처와 확인한 날이 있고, 학�
   for (const p of REAL) {
     const set = docsFor(p, createProfile());
     assert.ok(set, `${p.id} has docs`);
-    assert.equal(set.visa, VISA_DOCS[visaFor(p)]);
+    const base = VISA_DOCS[visaFor(p)];
+    assert.equal(set.visa.id, base.id); assert.equal(set.visa.source, base.source); assert.equal(set.visa.rules, base.rules);
+    assert.deepEqual(set.visa.docs.map((d) => d.id), base.docs.map((d) => d.id));
     assert.ok(set.all.every((d) => DOC_STAGES.includes(d.stage)));
     assert.ok(set.program.docs.every((d) => d.id.startsWith(p.id + '-')), '과정 서류 id는 과정 id로 시작');
   }
@@ -282,4 +284,37 @@ test('한국에서 자정이 지나면 내 길 카드와 서류 화면이 같은
   assert.match(textOf(renderPathCard(after)), /2차 원서 접수/);
   const first = { ...after, admission: { roundStart: '2026-11-30' } };
   assert.doesNotMatch(textOf(renderPathCard(first)), /2차 원서 접수/);
+});
+
+test('비자 서류: 인증 대학이지만 우수 인증이 아니면 「우수 인증 대학은 해당되지 않음」 물음을 그 대학에 맞게 푼다', () => {
+  const ug = programById(REAL, 'jbnu-ug'), lang = programById(REAL, 'wku-lang');
+  const byId = (set) => new Map(set.docs.map((d) => [d.id, d]));
+  const d2 = byId(visaDocsFor(ug)), d4 = byId(visaDocsFor(lang));
+  assert.equal(d2.get('visa-d2-deposit').unclear, null, '예치증명서는 더 물을 것이 없다');
+  assert.match(d2.get('visa-d2-deposit').note.ko, /학위과정 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요\.$/);
+  assert.match(d2.get('visa-d2-sponsor').unclear.ko, /^97만 원이 한 달 소득인지/, '97만 원 물음은 남는다');
+  assert.doesNotMatch(d2.get('visa-d2-sponsor').unclear.ko, /우수 인증/);
+  assert.match(d2.get('visa-d2-essay').note.ko, /우수 인증 대학 예외는 받을 수 없어요/, '전액 장학생 예외가 따로 있어 「내야 해요」라고 못 박지 않는다');
+  assert.match(d2.get('visa-d2-essay').unclear.ko, /전액 장학생/);
+  assert.match(d4.get('visa-d4-deposit').note.ko, /어학연수과정 인증 대학/);
+  assert.equal(d4.get('visa-d4-deposit').unclear, null);
+  for (const d of visaDocsFor(ug).docs) if (!d.top) assert.equal(d, VISA_DOCS['D-2'].docs.find((x) => x.id === d.id), '우수 인증과 상관없는 서류는 그대로다');
+  // 인증 값이 없거나 명단에 없으면 KVAC에 물어보라는 글이 그대로 남는다.
+  assert.equal(visaDocsFor({ ...ug, accreditation: null }), VISA_DOCS['D-2']);
+  assert.equal(visaDocsFor({ ...ug, accreditation: { ...ug.accreditation, status: 'unlisted' } }), VISA_DOCS['D-2']);
+  // 우수 인증 대학이면 그 서류들은 「해당자만」으로 접힌다.
+  const topSet = docsFor({ ...ug, accreditation: { ...ug.accreditation, status: 'top' } }, createProfile());
+  for (const id of ['visa-d2-deposit', 'visa-d2-sponsor', 'visa-d2-essay']) {
+    const d = topSet.all.find((x) => x.id === id);
+    assert.ok(topSet.notMine.includes(d), id);
+    assert.match(d.note.ko, /우수 인증 대학이라 KVAC 안내대로면 이 서류를 내지 않아요/);
+    assert.equal(d.unclear, null, '내지 않는 서류에 남는 물음(97만 원, 전액 장학생)을 붙이지 않는다');
+  }
+});
+
+test('비자 서류: 2027년 1월 1일부터 KVAC 접수만 받는다는 대사관 공고를 두 비자 묶음 모두 알린다', () => {
+  for (const vd of Object.values(VISA_DOCS)) {
+    assert.ok(vd.rules.some((r) => /2027년 1월 1일부터는 KVAC에서만 신청을 받고/.test(r.ko) && /2026-11-23 공고/.test(r.ko)), vd.id);
+    assert.ok(vd.rules.some((r) => /From Jan 1, 2027, applications are accepted only at KVAC/.test(r.en)), vd.id);
+  }
 });

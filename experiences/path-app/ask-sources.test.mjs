@@ -233,3 +233,7 @@ test('과정 목록 도움말: 근거 묶음의 실제 과정 이름이 모두 �
   assert.ok(progs.length > 0);
   for (const pr of progs) assert.ok(it.lines.ko[0].includes(pr.title.ko.split(' · ')[0]), pr.id);
 });
+
+test('상담 자료: 실제 과정 개요에 교육국제화역량 인증 한 줄이 들어간다', () => {
+  for (const id of ['jbnu-ug', 'wku-lang']) assert.match(allText(byId.get('prog-' + id), 'ko'), /교육부와 법무부가 인증한 대학이에요\(2025년 평가, (학위|어학연수)과정\)/, id);
+});

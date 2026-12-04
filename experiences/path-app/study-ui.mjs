@@ -1,7 +1,7 @@
 // PATH 「내 조건 · 대학」 화면. 상태를 받아 HTML 글을 내는 순수 함수만 둔다(창, DOM, 저장소를 쓰지 않는다).
 // 결: 시안 2판(2026-11-21) — 그림 한 장으로 여는 판, 큰 숫자 하나, 알약 단추. 색은 .sx 아래에서만 쓴다.
 // 공개 CSP가 style-src 'self'라 인라인 스타일을 쓰지 않는다.
-import { RULES, PROGRAMS, announcedRules, applyWindow, programById, proofRule, rulesAt } from './study-data.mjs';
+import { RULES, PROGRAMS, accreditationLine, accreditationShort, announcedRules, applyWindow, programById, proofRule, rulesAt } from './study-data.mjs';
 import { matchProgram, programCost, countFit, countNeeds, readyToCount, routes } from './match.mjs';
 import { isEmptyProfile, MAX_COMPARE } from './study-profile.mjs';
 import { freshText } from './freshness.mjs';
@@ -263,11 +263,12 @@ export function renderUnivDetail(view) {
   const small = (o) => (o ? `<p class="sx-note is-small">${esc(T.pick(o))}</p>` : '');
   const missingNote = c.missing.length ? `<p class="sx-note">${T.L(`합계에는 ${c.missing.length === 2 ? '기숙사비와 생활비가' : c.missing[0] === 'dorm' ? '기숙사비가' : '생활비가'} 빠져 있어요.`, `The total does not include ${c.missing.map((k) => (k === 'dorm' ? 'dormitory fees' : 'living costs')).join(' or ')}.`)}</p>` : '';
   const realSource = !p.example && p.source ? `<p class="sx-src"><b>${T.L('출처', 'Source')}</b> <a href="${esc(p.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(p.source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(p.checkedAt)}</p>` : '';
+  const accLine = accreditationLine(p), acc = accLine ? `<p class="sx-note is-box" data-accreditation="${esc(p.accreditation.status)}"><b>${T.L('인증', 'Accreditation')}</b> ${esc(T.pick(accLine))} <a href="${esc(p.accreditation.source.url)}" target="_blank" rel="noopener noreferrer">${esc(T.pick(p.accreditation.source.title))}${newTab(T)}</a> · ${T.L('확인', 'checked')} ${esc(p.accreditation.checkedAt)}</p>` : '';
   return `<div class="sx">${back}
 <div class="sx-photo is-hero">${image(p)}<span class="sx-photo-top">${exampleTag(p, T)}<span class="sx-tag white">${esc(opensLong(p, T))}</span></span><span class="sx-photo-body"><small>${esc(T.pick(p.place))} · ${T.pair(LEVEL[p.level])} · ${esc(T.pick(p.majors))}${p.term ? ` · ${esc(T.pick(p.term))}` : ''}</small></span></div>
 <h1 class="sx-title page-title" tabindex="-1">${esc(T.pick(p.name))}</h1>
 ${p.example ? `<p class="sx-lead">${T.L('화면을 미리 보이려고 넣은 예시 과정이에요. 금액, 일정, 입학 조건은 실제 대학의 것이 아니에요.', 'An example program to preview the screen. The amounts, dates and admission conditions are not from a real university.')}</p>` : `${p.partner ? '' : `<p class="sx-lead">${T.L('대학이 공개한 모집 요강에서 옮긴 정보예요. SYNK와 협약한 대학은 아니에요. 지원하기 전에 원문을 꼭 확인하세요.', 'Taken from the university’s published admissions guide. This is not a SYNK partner university. Check the original before applying.')}</p>`}${realSource}`}
-${p.applyNote ? `<p class="sx-note is-box"><b>${T.L('원서 접수', 'Applications')}</b> ${esc(T.pick(p.applyNote))}</p>` : ''}${view.pathPick || ''}
+${acc}${p.applyNote ? `<p class="sx-note is-box"><b>${T.L('원서 접수', 'Applications')}</b> ${esc(T.pick(p.applyNote))}</p>` : ''}${view.pathPick || ''}
 <h2 class="sx-h">${T.L('내 조건과 맞춰 보기', 'Compare with my conditions')} ${meter(m, T)}</h2><ul class="sx-match">${items}</ul>${note(p.requiresNote)}
 <h2 class="sx-h">${T.L('한 해에 드는 돈', 'Cost for one year')} ${exampleTag(p, T)}</h2>
 <div class="sx-hero-num"><small>${costLabel(c, T)}</small><b>${T.won(c.total)}</b><small>${esc(schNote)}</small></div>
@@ -286,7 +287,7 @@ export function renderUnivCompare(view) {
   const costsWord = anyMissing ? T.L('확인된 비용의 합', 'Confirmed costs') : T.L('내가 낼 돈', 'What you pay');
   return `<div class="sx sx-wide">${back}${title}
 <div class="sx-cmp-wrap" role="region" tabindex="0" aria-label="${T.L('나란히 보기 표', 'Comparison table')}"><table class="sx-cmp" data-cols="${list.length}"><thead><tr><td></td>${list.map((p) => `<th scope="col"><button type="button" class="sx-cmp-head" data-action="univOpen" data-id="${esc(p.id)}">${image(p)}<span>${esc(T.pick(p.name))}</span></button></th>`).join('')}</tr></thead><tbody>
-${row(T.L('지역', 'Region'), (p) => esc(T.pick(p.place)))}${row(T.L('과정', 'Program'), (p) => T.pair(LEVEL[p.level]))}${row(T.L('한 해 등록금 · 수업료', 'Tuition per year'), (p) => T.won(p.costs.tuition))}
+${row(T.L('지역', 'Region'), (p) => esc(T.pick(p.place)))}${row(T.L('과정', 'Program'), (p) => T.pair(LEVEL[p.level]))}${row(T.L('교육국제화역량 인증', 'Accreditation'), (p) => { const s = accreditationShort(p); return s ? esc(T.pick(s)) : `<span class="sx-cmp-miss">${p.example ? T.L('예시', 'Example') : T.L('확인 전', 'Not checked')}</span>`; })}${row(T.L('한 해 등록금 · 수업료', 'Tuition per year'), (p) => T.won(p.costs.tuition))}
 ${row(T.L('한 해 기숙사', 'Dormitory per year'), (p) => (p.costs.dorm === null ? `<span class="sx-cmp-miss">${T.L('합계에 없음', 'Not in total')}</span>` : `${T.won(p.costs.dorm)}${p.dormLabel ? `<small>${esc(T.pick(p.dormLabel))}</small>` : ''}`))}
 ${row(T.L('지금 급수 장학금', 'Scholarship at your level'), (p) => { const c = programCost(profile, p); return c.scholarship ? `− ${T.won(c.scholarship)}` : T.L('없음', 'None'); })}
 ${row(costsWord, (p) => { const c = programCost(profile, p); return `<b>${T.won(c.total)}</b>${c.missing.length ? `<small>${esc(T.L(`${c.missing.length === 2 ? '기숙사 · 생활비' : c.missing[0] === 'dorm' ? '기숙사비' : '생활비'} 빠짐`, `excludes ${c.missing.map((k) => (k === 'dorm' ? 'dormitory' : 'living costs')).join(' and ')}`))}</small>` : ''}`; })}${row(T.L('필요한 한국어', 'Korean needed'), (p) => needKorean(p, T))}

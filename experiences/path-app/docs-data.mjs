@@ -191,17 +191,23 @@ export const PROGRAM_DOCS = freeze({ 'jbnu-ug': JBNU_UG, 'jbnu-lang': JBNU_LANG,
 
 const SPONSOR_CHECK = L('KVAC 누리집에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 97만 원이 한 달 소득인지 다른 기준인지도 문장만으로는 확실하지 않아요. 둘 다 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. The text also does not make clear whether ₩970,000 is a monthly income or another measure. Ask KVAC about both.');
 const EXEMPT = L('KVAC 누리집에 「우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 내 대학이 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. Ask KVAC whether your university counts.');
+// KVAC가 「우수 인증 대학은 해당되지 않음」이라고 적은 비자 서류에 top을 단다. rest는 우수 인증 여부를 풀고도 남는 물음이다(없으면 null).
+// otherExempt: 우수 인증 말고도 빼 주는 사람이 따로 있다(자기소개서의 전액 장학생). 그때는 「내야 해요」라고 못 박지 않는다.
+// 과정의 인증 값(study-data의 accreditation)을 알면 visaDocsFor가 이 물음을 그 대학에 맞게 풀어 준다.
+const top = (rest = null, otherExempt = false) => freeze({ rest, otherExempt });
+const SPONSOR_REST = L('97만 원이 한 달 소득인지 다른 기준인지 문장만으로는 확실하지 않아요. KVAC에 물어보세요.', 'The text does not make clear whether ₩970,000 is a monthly income or another measure. Ask KVAC.');
+const ESSAY_REST = L('KVAC 누리집에 전액 장학생도 내지 않는다고 적혀 있어요. 전액 장학생이면 KVAC에 물어보세요.', 'KVAC says full scholarship holders do not need it either. If you have a full scholarship, ask KVAC.');
 const EXEMPT_D4 = L('KVAC 누리집에 「* 우수인증대학 제외」라고 적혀 있어요. 내 대학이 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to top-certified universities. Ask KVAC whether your university counts.');
 const visaCommon = (p, src) => [
   doc(`${p}-form`, 'visa', L('사증발급신청서(비자 신청서)', 'Visa application form')),
   doc(`${p}-photo`, 'visa', L('컬러사진(3.5 × 4.5cm)', 'Colour photo (3.5 × 4.5 cm)'), { when: L('최근 6개월 안에 찍은 것', 'Taken within the last 6 months'), note: L('흰색이나 황백색 배경, 정면, 선글라스 · 모자 없이 눈과 귀가 보여야 해요.', 'White or off-white background, facing forward, no sunglasses or hat, eyes and ears visible.') }),
   doc(`${p}-passport`, 'visa', L('여권과 여권 사본 1매', 'Passport and one copy'), { when: L('접수일부터 6개월 이상 남아 있어야 해요.', 'At least 6 months of validity from the application date.') }),
-  doc(`${p}-essay`, 'visa', L('자기소개서(KVAC 서식, 본인 서명)', 'Self-introduction (KVAC form, signed by you)'), { unclear: L('KVAC 누리집에 「전액 장학생 및 우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 내가 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to full scholarship holders and top-certified universities. Ask KVAC whether that includes you.') }),
+  doc(`${p}-essay`, 'visa', L('자기소개서(KVAC 서식, 본인 서명)', 'Self-introduction (KVAC form, signed by you)'), { unclear: L('KVAC 누리집에 「전액 장학생 및 우수 인증 대학은 해당되지 않음」이라고 적혀 있어요. 내가 해당되는지는 KVAC에 물어보세요.', 'KVAC says this does not apply to full scholarship holders and top-certified universities. Ask KVAC whether that includes you.'), top: top(ESSAY_REST, true) }),
   doc(`${p}-admission`, 'visa', L('표준입학허가서', 'Standard certificate of admission'), { from: L('합격한 대학이 보내 줘요.', 'Sent by the university after admission.'), when: L('유효기간 3개월', 'Valid for 3 months') }),
   doc(`${p}-bizreg`, 'visa', L('교육기관 사업자등록증 사본', 'Copy of the school’s business registration'), { from: L('대학에서 받아요.', 'From the university.'), when: L('최근 6개월 안에 발급된 것', 'Issued within the last 6 months') })
 ];
 const visaTail = (p) => [
-  doc(`${p}-sponsor`, 'visa', L('유학경비 부담능력 입증자료', 'Proof that your sponsor can pay'), { note: L('기본은 부모가 입증해요(부모가 없을 때만 형제자매). 유학경비 지원확인서, 신분증과 관계 증명, 사업자는 납세증명서(etax.mta.mn 영문)와 법인상세조회서(E-Mongolia), 직장인은 사회보험료 납부확인서와 재직증명서 원본, 그 밖에는 최근 3개월 은행거래내역서예요. KVAC 누리집에는 「재정능력 총액이 97만 원(250만 투그릭) 이상」이고 최근 6개월 사회보험료 납부내역으로 월평균 소득을 계산한다고 적혀 있어요. 입증하는 사람의 소득 조건으로 읽혀요. KVAC 누리집에서 예치증명서가 아니라 이 서류에 적힌 조건이에요.', 'Usually your parents (siblings only if there are no parents): a support confirmation, IDs and proof of relationship; business owners add a tax certificate (English, etax.mta.mn) and a company record (E-Mongolia); employees add social insurance records and an original employment certificate; otherwise 3 months of bank statements. KVAC says the “total financial ability” must be at least ₩970,000 (MNT 2,500,000), with average monthly income taken from 6 months of social insurance. This reads as the sponsor’s income. It is listed separately from the deposit.'), unclear: SPONSOR_CHECK }),
+  doc(`${p}-sponsor`, 'visa', L('유학경비 부담능력 입증자료', 'Proof that your sponsor can pay'), { note: L('기본은 부모가 입증해요(부모가 없을 때만 형제자매). 유학경비 지원확인서, 신분증과 관계 증명, 사업자는 납세증명서(etax.mta.mn 영문)와 법인상세조회서(E-Mongolia), 직장인은 사회보험료 납부확인서와 재직증명서 원본, 그 밖에는 최근 3개월 은행거래내역서예요. KVAC 누리집에는 「재정능력 총액이 97만 원(250만 투그릭) 이상」이고 최근 6개월 사회보험료 납부내역으로 월평균 소득을 계산한다고 적혀 있어요. 입증하는 사람의 소득 조건으로 읽혀요. KVAC 누리집에서 예치증명서가 아니라 이 서류에 적힌 조건이에요.', 'Usually your parents (siblings only if there are no parents): a support confirmation, IDs and proof of relationship; business owners add a tax certificate (English, etax.mta.mn) and a company record (E-Mongolia); employees add social insurance records and an original employment certificate; otherwise 3 months of bank statements. KVAC says the “total financial ability” must be at least ₩970,000 (MNT 2,500,000), with average monthly income taken from 6 months of social insurance. This reads as the sponsor’s income. It is listed separately from the deposit.'), unclear: SPONSOR_CHECK, top: top(SPONSOR_REST) }),
   doc(`${p}-civil`, 'visa', L('혼인관계증명서(만 19세 미만은 출생등록증명서)', 'Marriage record (under 19: birth registration certificate)'), { from: L('E-Mongolia에서 외국어로 발급해요.', 'Issued in a foreign language from E-Mongolia.') }),
   doc(`${p}-birth`, 'visa', L('출생증명서', 'Birth certificate')),
   doc(`${p}-crime`, 'visa', L('범죄경력증명서', 'Criminal record certificate'), { from: L('E-Mongolia에서 외국어로 발급해요.', 'Issued in a foreign language from E-Mongolia.'), only: only('만 18세 이상이고 처음 신청하는 사람만', 'Only if you are 18 or older and applying for the first time') }),
@@ -210,23 +216,26 @@ const visaTail = (p) => [
   doc(`${p}-language`, 'visa', L('어학능력 입증서류', 'Language proof'), { only: only('어학능력 요건이 있는 대학에 가는 사람만', 'Only if your university has a language requirement') })
 ];
 
+// 주몽골 한국대사관 「사증 대리신청 업체 등록 공고」(2026-11-23). 소식 글 visa-kvac-only-2027과 같은 원문이다.
+const KVAC_ONLY_2027 = L('2027년 1월 1일부터는 KVAC에서만 신청을 받고, 남에게 맡길 때는 대사관에 등록한 업체만 쓸 수 있어요(주몽골 한국대사관 2026-11-23 공고).', 'From Jan 1, 2027, applications are accepted only at KVAC, and anyone filing for you must be an agency registered with the embassy (Korean Embassy in Mongolia notice, 2026-11-23).');
+
 export const VISA_DOCS = freeze({
   'D-2': freeze({
     id: 'docs-visa-d2', name: L('유학(D-2)', 'Student (D-2)'), source: KVAC_D2, checkedAt: '2026-12-04',
-    rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.')],
+    rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.'), KVAC_ONLY_2027],
     docs: [
       ...visaCommon('visa-d2'),
-      doc('visa-d2-deposit', 'visa', L('예치증명서와 몽골 계좌 거래내역서', 'Deposit certificate and Mongolian bank statement'), { when: L('비자 신청일 기준 14일 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 14 days of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 2,000만 원, 비수도권 대학 1,600만 원 이상이에요. 본인이나 부모의 몽골 은행 계좌 거래내역서를 함께 내요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩20,000,000 for Seoul-area universities, ₩16,000,000 elsewhere, plus the statement of your own or a parent’s Mongolian bank account. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT }),
+      doc('visa-d2-deposit', 'visa', L('예치증명서와 몽골 계좌 거래내역서', 'Deposit certificate and Mongolian bank statement'), { when: L('비자 신청일 기준 14일 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 14 days of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 2,000만 원, 비수도권 대학 1,600만 원 이상이에요. 본인이나 부모의 몽골 은행 계좌 거래내역서를 함께 내요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩20,000,000 for Seoul-area universities, ₩16,000,000 elsewhere, plus the statement of your own or a parent’s Mongolian bank account. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT, top: top() }),
       ...visaTail('visa-d2')
     ]
   }),
   'D-4-1': freeze({
     id: 'docs-visa-d4-1', name: L('어학연수(D-4-1)', 'Language trainee (D-4-1)'), source: KVAC_D4, checkedAt: '2026-12-04',
-    rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.')],
+    rules: [L('몽골어 서류는 번역본 원본에 번역자 신분증 사본과 번역자 확인서를 붙여요. 신청은 비자신청센터(KVAC)나 공인대행법인에 본인이 직접 가는 것이 원칙이에요.', 'Mongolian documents need an original translation with the translator’s ID copy and the translator confirmation form. You apply in person at the visa center (KVAC) or an authorized agency as a rule.'), KVAC_ONLY_2027],
     docs: [
       ...visaCommon('visa-d4'),
       doc('visa-d4-plan', 'visa', L('연수계획서와 연수과정 운영 현황', 'Training plan and program overview'), { from: L('대학이 준비해요.', 'Prepared by the university.') }),
-      doc('visa-d4-deposit', 'visa', L('예치증명서와 몽골 은행잔고증명서', 'Deposit certificate and Mongolian bank balance certificate'), { when: L('비자 신청일 기준 2주 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 2 weeks of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 1,000만 원, 비수도권 대학 800만 원 이상이에요. KVAC 누리집의 문장이 「800만원 이상(비」에서 끊겨 있어요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩10,000,000 for Seoul-area universities, ₩8,000,000 elsewhere. The KVAC sentence is cut off after “₩8,000,000 or more (non-”. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT_D4 }),
+      doc('visa-d4-deposit', 'visa', L('예치증명서와 몽골 은행잔고증명서', 'Deposit certificate and Mongolian bank balance certificate'), { when: L('비자 신청일 기준 2주 안에 발급, 같은 금액을 30일 이상 유지', 'Issued within 2 weeks of the visa application; keep the amount for at least 30 days'), note: L('수도권 대학 1,000만 원, 비수도권 대학 800만 원 이상이에요. KVAC 누리집의 문장이 「800만원 이상(비」에서 끊겨 있어요. 대학에 내는 잔고 증명과는 명의 · 기한 · 부수가 다를 수 있어요.', '₩10,000,000 for Seoul-area universities, ₩8,000,000 elsewhere. The KVAC sentence is cut off after “₩8,000,000 or more (non-”. Owner, validity and copies can differ from the bank certificate the university asks for.'), unclear: EXEMPT_D4, top: top() }),
       ...visaTail('visa-d4')
     ]
   })
@@ -252,11 +261,37 @@ export const translateKindChoice = (docId) => translateEntry(docId) === 'either'
 /** 과정의 비자: 학부는 D-2, 어학연수는 D-4-1. */
 export const visaFor = (program) => (program && program.level === 'language' ? 'D-4-1' : 'D-2');
 
+const COURSE = freeze({ language: L('어학연수과정', 'language program'), undergraduate: L('학위과정', 'degree program') });
+
+/**
+ * 과정의 비자 서류 묶음. 과정의 인증 값(accreditation)이 인증 · 우수 인증이면 KVAC의 「우수 인증 대학은 해당되지 않음」 물음을
+ * 그 대학에 맞게 풀어 준다. 인증 값이 없거나 명단에 없으면 VISA_DOCS 그대로다(KVAC에 물어보라는 글이 남는다).
+ */
+export function visaDocsFor(program) {
+  const vd = VISA_DOCS[visaFor(program)];
+  const a = program ? program.accreditation : null;
+  if (!a || (a.status !== 'top' && a.status !== 'certified')) return vd;
+  const isTop = a.status === 'top', course = COURSE[program.level] || COURSE.undergraduate;
+  const why = (d) => (isTop
+    ? L(`이 대학은 ${a.round}년 평가의 우수 인증 대학이라 KVAC 안내대로면 이 서류를 내지 않아요.`, `This university is top-certified in the ${a.round} review, so by the KVAC list you do not need this document.`)
+    : d.top.otherExempt
+      ? L(`이 대학은 ${a.round}년 평가에서 ${course.ko} 인증 대학이지만 우수 인증 대학은 아니라서 우수 인증 대학 예외는 받을 수 없어요.`, `This university is certified for its ${course.en} in the ${a.round} review but is not top-certified, so the top-certified exception does not apply.`)
+      : L(`이 대학은 ${a.round}년 평가에서 ${course.ko} 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요.`, `This university is certified for its ${course.en} in the ${a.round} review but is not top-certified, so you need this document.`));
+  const docs = vd.docs.map((d) => (!d.top ? d : freeze({
+    ...d,
+    note: d.note ? L(`${d.note.ko} ${why(d).ko}`, `${d.note.en} ${why(d).en}`) : why(d),
+    // 우수 인증 대학이면 서류를 내지 않으니 남는 물음(97만 원 기준, 전액 장학생 예외)도 물을 까닭이 없다.
+    unclear: isTop ? null : d.top.rest,
+    only: isTop ? (d.only || only('우수 인증 대학이 아닌 대학에 가는 사람만', 'Only if your university is not top-certified')) : d.only
+  })));
+  return freeze({ ...vd, docs: freeze(docs) });
+}
+
 /** 과정의 서류 묶음. 없으면 null. only가 달린 서류를 따로 둔다(빼지 않는다). */
 export function docsFor(program) {
   const pd = program && PROGRAM_DOCS[program.id];
   if (!pd) return null;
-  const visa = VISA_DOCS[visaFor(program)];
+  const visa = visaDocsFor(program);
   // 접는 것은 출처가 「해당자만」 · 「가진 사람만」이라고 적은 서류뿐이다. 필수 서류는 내 조건과 상관없이 늘 보인다.
   const fits = (d) => !d.only;
   const all = [...pd.docs, ...visa.docs];
@@ -281,6 +316,7 @@ export function validateDocsData(programDocs = PROGRAM_DOCS, visaDocs = VISA_DOC
     for (const k of ['from', 'when', 'note', 'unclear']) if (!(d[k] === null || isPair(d[k]))) fail('doc text ' + d.id + ' ' + k);
     if (!(d.only === null || (isObj(d.only) && isPair(d.only.cond, 200)))) fail('doc only ' + d.id);
     if (!(d.changedAt === undefined || isDay(d.changedAt))) fail('doc changedAt ' + d.id);
+    if (d.top !== undefined && !(d.stage === 'visa' && d.unclear && isObj(d.top) && (d.top.rest === null || isPair(d.top.rest)) && typeof d.top.otherExempt === 'boolean')) fail('doc top ' + d.id);
     ids.add(d.id);
   };
   const checkSet = (set, where, id) => {
