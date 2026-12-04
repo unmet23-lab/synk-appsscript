@@ -60,7 +60,7 @@ async function fullCoach() {
 // 이름 있는 단위로 풀리지 않았다 — 단위가 없거나, 이름 없는 family: 단위이거나, 이름(label)이 비었다(다시 확인 카드의 unitRoutes와 같은 규칙 — GPT 끝 판 GA1).
 const fell = units =>
   !units.length || units.some(row => row.kind === 'family' || typeof row.label !== 'string' || !row.label);
-// 지도에 단위 태그가 없는 진단 문항(11-16 — topik-items 18 · synk-town 4, 12-04 U18 tii-u18-001 — 정답이 지도 밖 관용구 「고개를 갸웃하다」에 달려 2중 검수가 빈 목록으로 정함). 측정은 능력으로 되므로 진단에 남긴다(설계 주인 11-16 물음 6). 태그를
+// 지도에 단위 태그가 없는 진단 문항(11-16 — topik-items 18 · synk-town 4, 12-04 U18 tii-u18-001 — 정답이 지도 밖 관용구 「고개를 갸웃하다」에 달려 2중 검수가 빈 목록으로 정함, 12-05 U21 tii-u21-003 · U23 tii-u23-002 — 정답이 지문 문장을 거의 그대로 옮겨 단위를 몰라도 글자 대조로 답이 나옴, U22 tii-u22-003 · U23 tii-u23-001 — 정답을 가르는 심정어 · 관용구가 지도 밖이라 2중 검수가 빈 목록으로 정함). 측정은 능력으로 되므로 진단에 남긴다(설계 주인 11-16 물음 6). 태그를
 // 채우는 일은 지도 쪽(atlas-1b)이 하고(TOPIK I의 ko.reading.detail 넷 — synk-town 넷을 먼저), 채운 만큼 여기서 지운다. 목록은 줄기만 한다.
 const UNTAGGED = Object.freeze([
   'synk-town.reading-check.town-detail-festival.v1',
@@ -86,6 +86,10 @@ const UNTAGGED = Object.freeze([
   'topik-items.tii-r-a-037.v1',
   'topik-items.tii-r-a-038.v1',
   'topik-items.tii-u18-001.v1',
+  'topik-items.tii-u21-003.v3',
+  'topik-items.tii-u22-003.v3',
+  'topik-items.tii-u23-001.v1',
+  'topik-items.tii-u23-002.v1',
 ]);
 
 test('진단 풀의 문항은 홈 코치가 여는 은행 안에서 지도 전체와 같은 단위로 풀린다 — 뺀 문항(레이싱)과 지도에 태그가 없는 문항은 시험이 목록으로 알고, 태그 없는 목록은 줄기만 한다(설계 주인 11-15 · 11-16 물음 6)', async () => {
@@ -711,8 +715,8 @@ test('진짜 코치 — TOPIK II 중심 내용 문항 가운데 tii-r-a-020 하�
   const { coach, advance } = await homeCoach();
   const pool = worldPosition.items;
   const byId = new Map(pool.map(row => [row.id, row]));
-  // 답한 문항은 중심 내용 문항 가운데 tii-r-a-020만 뺀 전부다(은행에 중심 내용 문항이 늘면 여기에 더한다 — U18 tii-u18-002, 12-04).
-  const answered = ['tii-r-a-007', 'tii-r-a-008', 'tii-r-a-022', 'tii-r-a-043', 'tii-r-a-044', 'tii-u14-002', 'tii-u18-002'];
+  // 답한 문항은 중심 내용 문항 가운데 tii-r-a-020만 뺀 전부다(은행에 중심 내용 문항이 늘면 여기에 더한다 — U18 tii-u18-002, 12-04 · U19 tii-u19-001 · U23 tii-u23-002, 12-05).
+  const answered = ['tii-r-a-007', 'tii-r-a-008', 'tii-r-a-022', 'tii-r-a-043', 'tii-r-a-044', 'tii-u14-002', 'tii-u18-002', 'tii-u19-001', 'tii-u23-002'];
   assert.deepEqual(
     pool.filter(row => !withheldItem(row) && row.skillId === 'ko2.reading.main' && !answered.includes(row.id)).map(row => row.id),
     ['tii-r-a-020'],

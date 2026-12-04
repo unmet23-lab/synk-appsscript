@@ -1,0 +1,448 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u22",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U22 「학보 수필 한 편」의 읽을거리(experiences/topik-units/u22.json). 학보 수필과 짧은 소설은 모두 자체 창작이고 인물 · 사건은 가상이다. 소설 세트(42 · 43)에서 42번형이 겹친 tii-u22-004는 검수에 따라 뺐다.",
+  "items": [
+    {
+      "id": "tii-u22-001",
+      "rev": 2,
+      "family": "tii-u22-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-23",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u22-s01",
+        "order": 1
+      },
+      "passage": "지난봄 나는 거의 매일 저녁 학교 안 카페에서 학보 기사를 썼다. 마감 시간이 다가오면 손님들은 하나둘 떠나고 나만 남았다. 직원들은 설거지를 하면서도 나에게 서두르라는 말을 한 번도 하지 않았다. 나는 그것을 당연하게 여겼다. 그러던 어느 날, 기사가 잘 써지지 않아 문 닫는 시간을 한참 넘기고 말았다. 고개를 들어 보니 의자는 모두 테이블 위에 올라가 있었고, 한 직원이 내 자리 옆에서 조용히 기다리고 있었다. “천천히 하세요. 저도 지금 막 정리가 끝났어요.” 「나는 얼굴이 뜨거워져서 노트북을 급히 덮었다」. 그날 이후 나는 문 닫기 30분 전이면 자리에서 일어났다. 돌아보니 그 카페가 따뜻했던 것은 커피 때문만이 아니었다.",
+      "script": null,
+      "question": "밑줄 친 「나는 얼굴이 뜨거워져서 노트북을 급히 덮었다」에 나타난 ‘나’의 심정으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "서운하다",
+        "뿌듯하다",
+        "부끄럽다",
+        "억울하다"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "직원이 마감 시간이 한참 지나도록 조용히 기다려 준 것을 알고 「천천히 하세요」라는 말까지 듣자, ‘나’는 「얼굴이 뜨거워져서」 노트북을 급히 덮어요. 남을 오래 기다리게 한 것이 부끄러운 마음이에요. 직원은 친절했으니 「서운하다」는 맞지 않아요.",
+        "en": "‘I’ realizes the staff member has quietly waited long past closing time and even hears 「천천히 하세요」 (take your time). Then, with 「얼굴이 뜨거워져서」 (my face growing hot), ‘I’ quickly shuts the laptop. This is the feeling of 「부끄럽다」 (to feel embarrassed) at having made someone wait so long. The staff member was kind, so 「서운하다」 (to feel hurt or let down) does not fit.",
+        "mn": "Ажилтан хаах цаг нэлээд өнгөрсөн ч чимээгүй хүлээж байсныг мэдээд, 「천천히 하세요」 (яаралгүй хийгээрэй) гэсэн үгийг сонсоход ‘би’ 「얼굴이 뜨거워져서」 (нүүр халуу оргиод) зөөврийн компьютераа яаран хаадаг. Энэ нь бусдыг удаан хүлээлгэсэндээ 「부끄럽다」 (ичих) сэтгэл юм. Ажилтан эелдэг байсан тул 「서운하다」 (гомдох) тохирохгүй."
+      },
+      "choiceNotes": [
+        "직원은 친절하게 기다려 주었어요. 서운할 까닭이 없어요.",
+        "기사가 잘 써지지 않았고 남을 기다리게 했으니 뿌듯한 상황이 아니에요.",
+        "남을 오래 기다리게 한 것을 알고 얼굴이 뜨거워진 마음이에요.",
+        "직원은 나를 탓하지 않았어요. 억울할 일이 없어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 「부끄럽다」는 하나뿐이고 자리 꼴과 난도에도 맞습니다. 다만 영어·몽골어 해설이 「부원」을 직원으로 잘못 옮겼고 영어에 '‘I’ says'라는 오역이 있습니다. 글 끝의 「-더군」은 문체가 섞이므로 고쳐야 합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "57eb723699a8b6de",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조와 정답 유일성은 좋으나, 지문의 ‘학교 동아리 카페·부원’ 표현이 어색하고 영어·몽골어 해설의 ‘직원(staff/ажилтан)’과 어긋나며 마지막 문장 어미(‘-더군’)가 문어체(‘-다’)와 맞지 않아 지문과 해설을 다듬어야 한다. / 역번역 불일치: 핵심 근거와 주장은 같으나, ko의 ‘부원’을 en·mn에서는 ‘직원(staff member / ажилтан)’으로 옮겼고 ko가 짚은 「천천히 하세요」 원문이 en·mn에서 빠졌으며 en에서 지문 서술을 “‘I’ says”로 옮겼다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "57eb723699a8b6de",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "수필 속 밑줄 친 행동에서 '부끄럽다'는 심정을 읽게 하는 문항이에요. 정답이 하나로 분명하고 오답도 그럴듯해요. 해설 세 언어가 같은 근거를 짚고 있어 그대로 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "d96049c54d82d818",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "수필 갈래의 자연스러운 서사와 4음절 심정 형용사 보기 구성, 3개 국어 해설 모두 흠잡을 데 없이 기준에 맞음.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "d96049c54d82d818",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u22-002",
+      "rev": 2,
+      "family": "tii-u22-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-24",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u22-s01",
+        "order": 2
+      },
+      "passage": "지난봄 나는 거의 매일 저녁 학교 안 카페에서 학보 기사를 썼다. 마감 시간이 다가오면 손님들은 하나둘 떠나고 나만 남았다. 직원들은 설거지를 하면서도 나에게 서두르라는 말을 한 번도 하지 않았다. 나는 그것을 당연하게 여겼다. 그러던 어느 날, 기사가 잘 써지지 않아 문 닫는 시간을 한참 넘기고 말았다. 고개를 들어 보니 의자는 모두 테이블 위에 올라가 있었고, 한 직원이 내 자리 옆에서 조용히 기다리고 있었다. “천천히 하세요. 저도 지금 막 정리가 끝났어요.” 「나는 얼굴이 뜨거워져서 노트북을 급히 덮었다」. 그날 이후 나는 문 닫기 30분 전이면 자리에서 일어났다. 돌아보니 그 카페가 따뜻했던 것은 커피 때문만이 아니었다.",
+      "script": null,
+      "question": "윗글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "그날 이후로 나는 문을 닫기 30분 전에 자리를 떠났다.",
+        "직원들은 나에게 자주 서두르라고 말했다.",
+        "그날 나는 기사를 빨리 끝내고 일찍 나왔다.",
+        "의자는 내가 직원을 도와 테이블 위에 올렸다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "글에 「그날 이후 나는 문 닫기 30분 전이면 자리에서 일어났다」라는 문장이 있어요. 그래서 그날 뒤로 문을 닫기 30분 전에 자리를 떠났다는 ①이 맞아요. 직원들은 「서두르라는 말을 한 번도 하지 않았다」고 했으니 ②는 틀려요.",
+        "en": "The essay says 「그날 이후 나는 문 닫기 30분 전이면 자리에서 일어났다」 (after that day, I got up from my seat thirty minutes before closing). So ①, which says I left my seat thirty minutes before closing from then on, is correct. The staff 「서두르라는 말을 한 번도 하지 않았다」 (never once told me to hurry), so ② is wrong.",
+        "mn": "Эссэд 「그날 이후 나는 문 닫기 30분 전이면 자리에서 일어났다」 (тэр өдрөөс хойш би хаахаас 30 минутын өмнө суудлаасаа босдог болсон) гэсэн өгүүлбэр бий. Тиймээс тэр өдрөөс хойш хаахаас 30 минутын өмнө явдаг болсон гэсэн ① зөв. Ажилтнууд 「서두르라는 말을 한 번도 하지 않았다」 (яараарай гэж нэг ч удаа хэлээгүй) тул ② буруу."
+      },
+      "choiceNotes": [
+        "글 끝부분의 「그날 이후 … 자리에서 일어났다」와 같아요.",
+        "직원들은 서두르라는 말을 한 번도 하지 않았어요.",
+        "그날은 기사가 잘 써지지 않아 문 닫는 시간을 한참 넘겼어요.",
+        "고개를 들어 보니 의자는 이미 다 올라가 있었어요. 내가 올린 것이 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 ① 하나뿐이고 오답 설계도 좋다. 마지막 문장의 어미가 어색하고, 영어·몽골어 해설이 '부원'을 '직원'으로 잘못 옮겼으니 이 둘을 고치면 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "0aae039195634b10",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "내용 일치 구성과 오답 설계는 우수하나, 세트 공유 지문의 ‘학교 동아리 카페·부원’ 표현과 마지막 문장 ‘-더군’ 어미를 고치고 보기·한국어 해설의 ‘부원’을 ‘직원’으로 통일해야 영어·몽골어 해설과도 정확히 맞는다. / 역번역 불일치: 정답·오답의 근거 문장과 논리는 일치하나, ko의 ‘부원들’을 en은 ‘The staff(직원들)’, mn은 ‘Ажилтнууд(직원들)’로 옮긴 어휘 불일치가 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "0aae039195634b10",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고, 오답 셋은 모두 글과 어긋나게 짜였으며, 세 언어 해설도 정확하다. ①이 글 문장을 거의 그대로 옮긴 점은 사소하다. 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "c0dc537af3563c2a",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세트 지문 정합성, 세부 내용 일치 정답 유일성, 오답 설계, 3개 국어 해설 모두 기준에 부합함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "c0dc537af3563c2a",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u22-003",
+      "rev": 3,
+      "family": "tii-u22-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-42",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u22-s02",
+        "order": 1
+      },
+      "passage": "문을 닫기 십 분 전, 그 할아버지는 오늘도 오지 않았다. 지난 계절 내내 마감 무렵이면 창가 자리에 앉아 유자차 한 잔을 천천히 마시던 손님이었다. 나는 습관처럼 유자차 한 잔을 끓일 물을 따로 남겨 두고 있었다. “오늘도 안 오시네.” 옆에서 컵을 닦던 선배가 혼잣말처럼 말했다. 나는 대답하지 않고 남겨 둔 물을 개수대에 쏟아 버렸다. 「물이 빠져나가는 소리가 유난히 크게 들렸다」. 그때 문이 열리고 처음 보는 청년이 들어왔다. “혹시 여기서 일하시는 유학생 계세요? 저희 할아버지께서 이걸 꼭 전해 달라고 하셔서요.” 청년이 내민 봉투 안에는 짧은 쪽지가 들어 있었다. ‘손자가 사는 도시로 이사하게 되었어요. 그동안 내 유자차를 기억해 줘서 정말 고마웠어요.’ 나는 쪽지를 몇 번이나 다시 읽었다. 텅 빈 창가 자리가 오늘따라 넓어 보였다. 나는 쪽지를 앞치마 주머니에 넣고 다시 유자차 한 잔을 끓이기 시작했다.",
+      "script": null,
+      "question": "밑줄 친 「물이 빠져나가는 소리가 유난히 크게 들렸다」에 나타난 ‘나’의 심정으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "후련하다",
+        "귀찮다",
+        "뿌듯하다",
+        "서운하다"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "할아버지는 지난 계절 내내 마감 무렵에 오던 손님인데 「오늘도 오지 않았다」고 해요. 기다리던 손님이 오지 않아 남겨 둔 물을 쏟자 그 소리가 「유난히 크게 들렸다」고 느낀 것이니 서운한 마음이에요. ‘나’는 할아버지를 계속 기다리고 있었으므로 물을 버렸다고 「후련하다」고 보면 안 돼요.",
+        "en": "The old man had come near closing time all last season, but 「오늘도 오지 않았다」 (he didn't come today either). When ‘I’ pours out the water saved for him, the sound 「유난히 크게 들렸다」 (sounded unusually loud). This shows the sadness of waiting for someone who doesn't come, so 「서운하다」 (to feel sad and let down) fits. Pouring the water out does not mean ‘I’ feels 「후련하다」 (relieved); ‘I’ had kept waiting for him.",
+        "mn": "Өвгөн өнгөрсөн улирлын турш хаах цагийн үеэр ирдэг байсан ч 「오늘도 오지 않았다」 (өнөөдөр ч ирсэнгүй). ‘Би’ түүнд зориулж үлдээсэн усаа асгахад тэр чимээ 「유난히 크게 들렸다」 (онцгой чанга сонсогдов). Хүлээж байсан хүн ирэхгүй байгаад сэтгэл гонсойж, харамсаж буй тул 「서운하다」 (сэтгэл гонсойх, харамсах) тохирно. Усаа асгасан ч 「후련하다」 (сэтгэл уужрах) гэсэн үг биш, учир нь ‘би’ түүнийг үргэлж хүлээж байсан."
+      },
+      "choiceNotes": [
+        "할아버지를 계속 기다리던 마음이라 후련한 상황이 아니에요.",
+        "귀찮아서가 아니라 할아버지가 오지 않아 물을 쏟았어요.",
+        "기다리던 손님이 오지 않았으니 뿌듯할 일이 없어요.",
+        "기다리던 할아버지가 오늘도 오지 않아 서운한 마음이에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 해설 세 언어가 정확하므로 통과입니다. 다만 세트 글에 「 」 표시가 둘 있는 점은 43번 문항과 함께 볼 때 정리하면 좋겠습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "241c9a07d1726c43",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "TII-R-42 문항 자체의 완성도와 해설은 좋으나, 지문에 들어간 두 번째 밑줄 표기(「 」)를 제거하고 ‘일하는 유학생분’의 띄어쓰기·높임 표현을 손질해야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "241c9a07d1726c43",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 「서운하다」 하나로 분명합니다. 할아버지는 「오늘도 오지 않았다」고 했고, 남겨 둔 물을 쏟는 소리가 「유난히 크게 들렸다」는 것은 기다림이 허탕이 된 마음을 보여 줍니다. 오답 셋도 글에 비추어 분명히 지워지고, 해설 세 언어의 근거가 같으며 난도와 대표 능력도 맞습니다. 다만 글에 밑줄 표시(「 」)가 둘 있고, 마지막 「다시 유자차 한 잔을 끓이기 시작했다」는 이 문항에서 묻지 않습니다. 짝 문항 43번은 작성 기준상 내용 일치이므로 이 표시는 쓰이지 않습니다. 학생 화면에 밑줄이 둘 나오면 어느 쪽을 보라는지 헷갈릴 수 있으므로 B의 지적대로 두 번째 표시를 없앱니다. 반면 B가 제안한 「일하는 유학생분 → 일하시는 유학생」은 받아들이지 않습니다. 「유학생분」은 자연스러운 높임 표현이고, 원문에 맞춤법·띄어쓰기 오류도 없습니다. 세트 글은 글자 하나까지 같아야 하므로 짝 문항에도 똑같이 고치고 rev를 올립니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "241c9a07d1726c43",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "밑줄 묘사로 서운한 심정을 읽게 하는 42번형 문항이다. 정답이 유일하고 해설 세 언어가 정확해 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "dbbb85faeec562c4",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 설계와 정답 유일성은 좋으나, 지문의 비규범 표기(‘유학생분’)·높임 호응과 한국어 해설 문장 수, 몽골어 해설의 격조사·어휘 어감을 다듬어야 합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "dbbb85faeec562c4",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved the item independently before checking the key and chose 3 (서운하다), which matches the answer field. The answer is unique. The underlined sentence and the context (pouring out the water kept for the grandfather who did not come again) clearly support 서운하다. 후련하다, 귀찮다 and 뿌듯하다 each contradict the context. The item matches the 42번 slot (novel, character's feelings) and fits level 4 / difficulty 2. 검수자 A's pass on design and answer is right. On the passage, 검수자 B's change to 「유학생분」 is not needed: 「유학생분」 is common spoken Korean and natural in a young man's dialogue. Changing it would also force an edit to the set's sister item, so the passage stays as is. 검수자 B's other two points are valid and get fixed. First, explanation.ko has five sentences, against the 2~3 in 작성 기준 §6, so it is cut down. Second, explanation.mn has two problems. 「өнгөрсөн улирал турш」 should be 「улирлын турш」 (genitive before турш). 「гомдох」 carries a sense of resentment or being offended, which is far from the disappointed, let-down feeling of 서운하다, so 「сэтгэл гонсойх」 fits better. The en explanation is fine.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "dbbb85faeec562c4",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ‘서운하다’가 지문 근거로 분명하고 세 언어 해설이 정확하다. 오답 ‘뿌듯하다’가 다소 약하지만 학습자에게 해가 없어 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "76f7c3186975fff3",
+          "packet": "u17-u24-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "소설 속 간접 묘사를 통해 인물의 서운한 심정을 묻는 문항으로, 지문 완성도·오답 매력도·3개 국어 해설 모두 기준에 잘 맞아 통과(pass)한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "76f7c3186975fff3",
+          "packet": "u17-u24-items-r3"
+        }
+      ]
+    },
+    {
+      "id": "tii-u22-005",
+      "rev": 3,
+      "family": "tii-u22-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-43",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u22-s02",
+        "order": 2
+      },
+      "passage": "문을 닫기 십 분 전, 그 할아버지는 오늘도 오지 않았다. 지난 계절 내내 마감 무렵이면 창가 자리에 앉아 유자차 한 잔을 천천히 마시던 손님이었다. 나는 습관처럼 유자차 한 잔을 끓일 물을 따로 남겨 두고 있었다. “오늘도 안 오시네.” 옆에서 컵을 닦던 선배가 혼잣말처럼 말했다. 나는 대답하지 않고 남겨 둔 물을 개수대에 쏟아 버렸다. 「물이 빠져나가는 소리가 유난히 크게 들렸다」. 그때 문이 열리고 처음 보는 청년이 들어왔다. “혹시 여기서 일하시는 유학생 계세요? 저희 할아버지께서 이걸 꼭 전해 달라고 하셔서요.” 청년이 내민 봉투 안에는 짧은 쪽지가 들어 있었다. ‘손자가 사는 도시로 이사하게 되었어요. 그동안 내 유자차를 기억해 줘서 정말 고마웠어요.’ 나는 쪽지를 몇 번이나 다시 읽었다. 텅 빈 창가 자리가 오늘따라 넓어 보였다. 나는 쪽지를 앞치마 주머니에 넣고 다시 유자차 한 잔을 끓이기 시작했다.",
+      "script": null,
+      "question": "윗글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "할아버지는 오늘 문을 닫기 전에 카페에 왔다.",
+        "나는 선배의 말에 바로 대답했다.",
+        "할아버지는 손자가 있는 도시로 떠나게 되었다.",
+        "쪽지는 할아버지가 직접 카페에 가지고 왔다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "쪽지에 「손자가 사는 도시로 이사하게 되었어요」라고 쓰여 있어요. 그래서 할아버지가 손자가 있는 도시로 떠나게 되었다는 ③이 맞아요. 쪽지는 할아버지가 아니라 「처음 보는 청년」이 가지고 왔으니 ④는 틀려요.",
+        "en": "The note says 「손자가 사는 도시로 이사하게 되었어요」 (I've ended up moving to the city where my grandson lives). So ③, which says he is leaving for the city where his grandson is, is correct. The note was brought not by the old man but by 「처음 보는 청년」 (a young man I'd never seen before), so ④ is wrong.",
+        "mn": "Захидалд 「손자가 사는 도시로 이사하게 되었어요」 (ач хүүгийнхээ амьдардаг хот руу нүүх боллоо) гэж бичсэн байна. Тиймээс өвгөн ач хүүгийнхээ байгаа хот руу явах болсон гэсэн ③ зөв. Захидлыг өвгөн өөрөө биш, 「처음 보는 청년」 (урьд өмнө харж байгаагүй залуу) авчирсан тул ④ буруу."
+      },
+      "choiceNotes": [
+        "글 첫 문장에서 할아버지는 「오늘도 오지 않았다」고 했어요.",
+        "나는 선배의 말에 「대답하지 않고」 물을 쏟아 버렸어요.",
+        "쪽지의 「손자가 사는 도시로 이사하게 되었어요」와 같아요.",
+        "쪽지는 처음 보는 청년이 대신 전해 주었어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 하나뿐이고, 오답은 각각 글의 말로 분명히 지워집니다. 해설 세 언어가 같은 근거를 바르게 말합니다. 세트 order 3은 메타데이터 확인만 필요하므로 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e2cc7afa4685ffb2",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "서사와 정답·해설은 좋으나, 42·43번 소설 세트에서 set.order가 3이고 지문에 구분 기호 없는 밑줄 표기(「 」)가 두 곳 있어 세트 형식 수정이 필요하다(보기의 지문 밖 어휘 '카페'도 함께 정리 권장).",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e2cc7afa4685ffb2",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③은 쪽지의 「손자가 사는 도시로 이사하게 되었어요」와 같은 내용이고, 이 문항의 정답은 하나뿐이다. 오답 셋은 모두 글의 말로 지워진다. ①은 「오늘도 오지 않았다」, ②는 「대답하지 않고」, ④는 「처음 보는 청년」이 쪽지를 가져왔다는 대목과 어긋난다. 해설 세 언어(ko·en·mn)는 같은 근거를 바르게 말한다. 난도 2와 4급 소설 지문도 어울린다. 검수자 B의 지적은 받아들이지 않는다. 첫째, set.order 3과 「 」 두 곳은 세트 앞 문항(42번형 밑줄 심정 문항이 둘일 수 있음)과 엮인 일이다. 세트는 passage가 글자 하나 다르지 않아야 하므로 이 문항만 고칠 수 없고, 이 문항의 정답성에도 영향이 없다. 세트 묶음 검토에서 볼 일이다. 둘째, '카페'는 글에 그대로 나오지 않는다. 그래도 유자차·마감·창가 자리·컵을 닦는 선배·앞치마로 장소가 분명하다. 또 '카페'가 들어간 두 보기는 다른 사실로 틀린 것이어서 다툴 여지가 없다. 학생 화면에 나가도 해가 없다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e2cc7afa4685ffb2",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, 오답은 글의 장면을 바꿔 그럴듯하며, 세 언어 해설이 모두 정확합니다. 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "b4bcda25180a0d73",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체의 정답 유일성과 세 언어 해설은 모두 정확하나, 세트 문항인 u013과 공유하는 지문의 ‘일하는 유학생분’ 표현을 똑같이 고쳐야 합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "b4bcda25180a0d73",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "직접 풀어 보면 ③(인덱스 2)이 정답이고 유일해요. ①은 「오늘도 오지 않았다」, ②는 「대답하지 않고」, ④는 「처음 보는 청년」이 직접 지워요. 오답은 글의 말을 쓰되 사실을 바꿔 그럴듯하고, 세 언어 해설과 choiceNotes도 같은 근거를 짚어요. 4급 소설 내용 일치로서 꼴과 난도도 맞아요. 그러나 B가 세트 짝 문항(u013, 같은 set.id)과 지문 한 구절이 다르다고 지적했어요. 세트 지문은 글자 하나 다르지 않아야 한다는 기준(§4)이 있고, 짝 문항을 직접 볼 수 없어 불일치가 없다고 확신할 수 없어요. 그래서 통과가 아니라 fix로 판정해요. 고친 뒤 rev를 올리고 검사를 다시 돌려 두 문항의 passage가 완전히 같은지 확인해야 해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "b4bcda25180a0d73",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하고, 오답은 글의 장면을 바꿔 그럴듯하게 짰다. 해설 세 언어도 같은 근거를 바르게 짚는다. 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "f0e6000da22c0454",
+          "packet": "u17-u24-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세트 소설 지문의 세부 사실 일치를 묻는 문항으로, 정답의 재진술과 오답의 사실 반전 설계 및 다국어 해설이 모두 적절하여 통과(pass)한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "f0e6000da22c0454",
+          "packet": "u17-u24-items-r3"
+        }
+      ]
+    }
+  ]
+}

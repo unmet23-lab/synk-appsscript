@@ -1,0 +1,349 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u23",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U23 「예산이 깎였다 — 운영진 토론」의 읽을거리 · 듣기(experiences/topik-units/u23.json). 학보 글 · 운영진 토론은 모두 자체 창작이고 예산 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u23-001",
+      "rev": 1,
+      "family": "tii-u23-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u23-s01",
+        "order": 1
+      },
+      "passage": "올해 학생회 지원금이 크게 줄면서 교내 동아리들이 (   ) 있다. 창업 동아리가 운영하는 카페도 예산이 지난해보다 3분의 1 넘게 깎여 음료값을 올리고 디저트 가짓수를 줄이기로 했다. 그러나 무조건 아끼기만 하는 것이 답은 아니다. 손님이 줄면 수입마저 줄어 다음 해 살림은 더 어려워지기 때문이다. 이 동아리 운영진은 여러 차례 토론한 끝에 홍보비와 기계 구입비는 크게 줄이되, 학생들이 가장 아끼는 시험 기간 할인은 지키기로 했다. 예산이 줄었을 때일수록 무엇을 버리고 무엇을 남길지 기준부터 세워야 한다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "손을 놓고",
+        "허리띠를 졸라매고",
+        "발을 넓히고",
+        "한턱을 내고"
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "빈칸 뒤에서 카페가 「음료값을 올리고 디저트 가짓수를 줄이기로」 했고, 이어서 「무조건 아끼기만 하는 것이 답은 아니다」라고 해요. 동아리들이 돈을 아끼고 있다는 뜻이니 「허리띠를 졸라매다」가 맞아요. 「손을 놓다」는 일을 그만두고 아무것도 하지 않는다는 뜻이라 줄일 것을 하나하나 정하는 모습과 맞지 않아요.",
+        "en": "After the blank, the cafe decided 「음료값을 올리고 디저트 가짓수를 줄이기로」 (to raise drink prices and cut the number of desserts), and the next sentence says 「무조건 아끼기만 하는 것이 답은 아니다」 (just cutting back on everything is not the answer). The clubs are saving money, so 「허리띠를 졸라매다」 (to tighten one's belt) is correct. 「손을 놓다」 (to let go, i.e. stop working) means giving up and doing nothing, which does not fit clubs carefully deciding what to cut.",
+        "mn": "Хоосон зайны дараа кафе 「음료값을 올리고 디저트 가짓수를 줄이기로」 (ундааны үнийг нэмж, амттаны төрлийг цөөлөхөөр) шийдсэн гэж, үргэлжлүүлээд 「무조건 아끼기만 하는 것이 답은 아니다」 (зөвхөн хэмнэх нь шийдэл биш) гэжээ. Дугуйлангууд мөнгөө хэмнэж байгаа тул 「허리띠를 졸라매다」 (бүсээ чангалах, зардлаа хумих) зөв. 「손을 놓다」 (гараа сулруулах, ажлаа орхих) нь юу ч хийхгүй болих утгатай тул юуг багасгахаа нэг бүрчлэн шийдэж буй байдалтай таарахгүй."
+      },
+      "choiceNotes": [
+        "「손을 놓다」는 하던 일을 그만둔다는 뜻이에요. 동아리들은 줄일 것을 정하며 일하고 있어요.",
+        "돈을 아낀다는 뜻이라 음료값을 올리고 메뉴를 줄이는 뒤 내용과 맞아요.",
+        "「발을 넓히다」는 아는 사람을 많이 만든다는 뜻이라 예산 이야기와 맞지 않아요.",
+        "「한턱을 내다」는 남에게 음식을 사 준다는 뜻이라 돈을 아끼는 상황과 어긋나요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답·해설·단계가 모두 적절합니다. 다만 해설에서 '음료값을 올리고'를 돈을 아끼는 근거로 든 점은 '홍보비와 기계 구입비는 크게 줄이되'로 바꾸면 더 정확합니다. 사소한 흠이라 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "196df29090e41076",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "문맥 단서, 오답 매력도, 세트 구성, 3개 국어 해설이 모두 탄탄한 관용 표현 빈칸 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "196df29090e41076",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u23-002",
+      "rev": 1,
+      "family": "tii-u23-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u23-s01",
+        "order": 2
+      },
+      "passage": "올해 학생회 지원금이 크게 줄면서 교내 동아리들이 (   ) 있다. 창업 동아리가 운영하는 카페도 예산이 지난해보다 3분의 1 넘게 깎여 음료값을 올리고 디저트 가짓수를 줄이기로 했다. 그러나 무조건 아끼기만 하는 것이 답은 아니다. 손님이 줄면 수입마저 줄어 다음 해 살림은 더 어려워지기 때문이다. 이 동아리 운영진은 여러 차례 토론한 끝에 홍보비와 기계 구입비는 크게 줄이되, 학생들이 가장 아끼는 시험 기간 할인은 지키기로 했다. 예산이 줄었을 때일수록 무엇을 버리고 무엇을 남길지 기준부터 세워야 한다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "예산이 줄었을 때는 무엇을 지킬지 기준부터 세워야 한다.",
+        "동아리 카페는 손님을 위해 음료값을 올리지 말아야 한다.",
+        "예산이 줄면 모든 지출을 똑같이 아끼는 것이 가장 좋다.",
+        "학생회는 동아리 지원금을 지난해만큼 다시 늘려야 한다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "글은 카페가 예산이 깎여 지출을 줄인 일을 소개한 뒤, 마지막 문장에서 「무엇을 버리고 무엇을 남길지 기준부터 세워야 한다」고 맺어요. 이것이 필자의 중심 생각이에요. ③은 글의 「무조건 아끼기만 하는 것이 답은 아니다」와 어긋나요.",
+        "en": "After describing how the cafe cut spending when its budget was reduced, the passage ends with 「무엇을 버리고 무엇을 남길지 기준부터 세워야 한다」 (we must first set criteria for what to drop and what to keep). This is the writer's main idea. Choice ③ contradicts 「무조건 아끼기만 하는 것이 답은 아니다」 (just cutting back on everything is not the answer).",
+        "mn": "Бичвэр төсөв нь танагдсан кафе зардлаа хэрхэн багасгасныг өгүүлээд, сүүлийн өгүүлбэрт 「무엇을 버리고 무엇을 남길지 기준부터 세워야 한다」 (юуг орхиж, юуг үлдээхээ эхлээд шалгуур тогтоох хэрэгтэй) гэж дүгнэжээ. Энэ бол зохиогчийн гол санаа. ③ нь бичвэрийн 「무조건 아끼기만 하는 것이 답은 아니다」 (зөвхөн хэмнэх нь шийдэл биш) гэсэнтэй зөрчилдөнө."
+      },
+      "choiceNotes": [
+        "마지막 문장의 내용이고 앞의 예와 토론 결과를 모두 묶어요.",
+        "글에서 카페는 음료값을 올리기로 했고, 필자는 이것을 잘못이라고 하지 않아요.",
+        "글은 무조건 아끼는 것이 답이 아니라고 하고, 카페도 항목마다 다르게 줄였어요.",
+        "글은 학생회가 지원금을 늘려야 한다고 주장하지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 마지막 문장의 중심 생각과 일치하고 오답도 그럴듯하다. 자리·급·해설이 모두 맞아 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "bb9349ad806982ce",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "u022와 짝을 이루는 중심 생각 문항으로, 보기 균형·정답 유일성·다국어 해설 모두 우수하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "bb9349ad806982ce",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u23-003",
+      "rev": 1,
+      "family": "tii-u23-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-31",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u23-s02",
+        "order": 1
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "원두값마저 올라서 지금 예산으로는 버티기 어렵습니다. 음료값을 삼백 원 올리는 것이 가장 현실적이라고 생각합니다."
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 생각이 다릅니다. 지난 학기 설문에서 학생들은 우리 카페를 찾는 첫 번째 이유로 싼 가격을 꼽았습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 가격을 그대로 두고 다른 방법이 있을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "값을 올리면 손님이 줄거니와 학생들의 부담도 커집니다. 차라리 저녁 영업을 한 시간 줄인다거나 홍보물을 무료 게시판으로 옮긴다거나 해서 나가는 돈을 줄여야 합니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "하지만 영업시간을 줄이면 저녁에 오는 학생들이 불편하지 않을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "여섯 시 넘어서 오는 손님은 많지 않고, 미리 주문을 받아 포장해 드리면 됩니다. 가격은 모든 손님에게 영향을 주지만 영업시간은 일부에게만 영향을 줍니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 저는 시험 기간 할인이라도 지킨다면 값을 조금 올리는 편이 낫다고 봅니다."
+        }
+      ],
+      "question": "남자의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "시험 기간 할인을 없애서 예산을 아껴야 한다.",
+        "저녁 손님을 위해 영업시간을 지금처럼 지켜야 한다.",
+        "원두값이 올랐으니 음료값을 올리는 것이 현실적이다.",
+        "가격을 올리기보다 다른 지출을 줄이는 것이 낫다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "남자는 「값을 올리면 손님이 줄거니와 학생들의 부담도 커집니다」라고 하고, 영업시간이나 홍보물 같은 데서 「나가는 돈을 줄여야 합니다」라고 해요. 그래서 가격보다 다른 지출을 줄이자는 것이 남자의 중심 생각이에요. ③은 여자의 생각이에요.",
+        "en": "The man says 「값을 올리면 손님이 줄거니와 학생들의 부담도 커집니다」 (raising prices will lose customers, and it will also burden students more) and that we should 「나가는 돈을 줄여야 합니다」 (cut what we spend) on things like opening hours and flyers. So his main idea is to cut other spending instead of raising prices. Choice ③ is the woman's view.",
+        "mn": "Эрэгтэй 「값을 올리면 손님이 줄거니와 학생들의 부담도 커집니다」 (үнийг нэмбэл үйлчлүүлэгч цөөрөхийн дээр оюутнуудын ачаа ч нэмэгдэнэ) гэж хэлээд, ажлын цаг, сурталчилгааны хуудас зэргээс 「나가는 돈을 줄여야 합니다」 (гарах зардлаа багасгах хэрэгтэй) гэдэг. Тиймээс үнэ нэмэхийн оронд бусад зардлаа танах нь дээр гэдэг нь эрэгтэйн гол санаа юм. ③ бол эмэгтэйн санаа."
+      },
+      "choiceNotes": [
+        "할인을 없애자는 말은 누구도 하지 않았어요. 여자는 오히려 할인을 지키자고 해요.",
+        "남자는 저녁 영업을 한 시간 줄이자고 했어요.",
+        "원두값을 들어 값을 올리자는 것은 여자의 생각이에요.",
+        "남자가 값을 올리는 대신 나가는 돈을 줄이자고 한 말과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u23-s02.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답이 고르게 매력적이며, 해설 세 언어가 일치합니다. 사이시옷 표기(원둣값·음룟값)는 사소하므로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "2a43b0509b96659d",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "토론 대립 구조, 한글 숫자 표기 등 듣기 대본 규칙, 오답 매력도, 3개 국어 해설이 모두 기준에 잘 맞는다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "2a43b0509b96659d",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u23-004",
+      "rev": 1,
+      "family": "tii-u23-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-32",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.attitude",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u23-s02",
+        "order": 2
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "원두값마저 올라서 지금 예산으로는 버티기 어렵습니다. 음료값을 삼백 원 올리는 것이 가장 현실적이라고 생각합니다."
+        },
+        {
+          "speaker": "남자",
+          "text": "저는 생각이 다릅니다. 지난 학기 설문에서 학생들은 우리 카페를 찾는 첫 번째 이유로 싼 가격을 꼽았습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 가격을 그대로 두고 다른 방법이 있을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "값을 올리면 손님이 줄거니와 학생들의 부담도 커집니다. 차라리 저녁 영업을 한 시간 줄인다거나 홍보물을 무료 게시판으로 옮긴다거나 해서 나가는 돈을 줄여야 합니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "하지만 영업시간을 줄이면 저녁에 오는 학생들이 불편하지 않을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "여섯 시 넘어서 오는 손님은 많지 않고, 미리 주문을 받아 포장해 드리면 됩니다. 가격은 모든 손님에게 영향을 주지만 영업시간은 일부에게만 영향을 줍니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 저는 시험 기간 할인이라도 지킨다면 값을 조금 올리는 편이 낫다고 봅니다."
+        }
+      ],
+      "question": "남자의 태도로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "상대의 의견에 동의하며 구체적인 방법을 덧붙이고 있다.",
+        "조사 결과를 근거로 들며 상대의 의견에 반대하고 있다.",
+        "자신의 의견을 바꾸고 상대의 제안을 받아들이고 있다.",
+        "문제가 생긴 책임이 누구에게 있는지 따지고 있다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "남자는 「저는 생각이 다릅니다」라고 여자의 의견에 반대하고, 「지난 학기 설문」에서 학생들이 싼 가격을 첫 번째 이유로 꼽았다는 것을 근거로 들어요. 남자가 방법을 덧붙이기는 하지만 여자의 의견에 동의하지는 않으니 ①은 틀려요.",
+        "en": "The man opposes the woman by saying 「저는 생각이 다릅니다」 (I see it differently), and he cites 「지난 학기 설문」 (last semester's survey), where students named low prices as their top reason for coming. He does suggest methods, but he does not agree with the woman, so ① is wrong.",
+        "mn": "Эрэгтэй 「저는 생각이 다릅니다」 (би өөрөөр бодож байна) гэж эмэгтэйн саналыг эсэргүүцээд, 「지난 학기 설문」 (өнгөрсөн улирлын санал асуулга)-д оюутнууд хямд үнийг ирэх гол шалтгаанаа гэж нэрлэснийг баримт болгон дурддаг. Тэр арга санал болгож байгаа ч эмэгтэйтэй санал нийлэхгүй байгаа тул ① буруу."
+      },
+      "choiceNotes": [
+        "남자는 방법을 내놓지만 여자의 의견에는 「생각이 다릅니다」라고 반대해요.",
+        "설문 결과를 근거로 들어 값을 올리자는 여자의 의견에 반대하는 태도와 같아요.",
+        "남자는 끝까지 자기 의견을 바꾸지 않아요.",
+        "남자는 누구의 책임인지 따지지 않고 해결 방법을 말해요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u23-s02.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 오답 설계와 해설 세 언어 모두 적절합니다. 「줄거니와」를 입말답게 「줄 뿐만 아니라」로 바꾸면 더 자연스럽겠지만, 고치지 않아도 학습자에게 해가 없어 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "037d8ee68b69e290",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조와 오답 설계·해설은 우수하나, 대본의 띄어쓰기(원두 값·음료 값)와 어색한 연어(할인을 지키다)·문장 호응을 세트 문항(u026)과 함께 고치고 세트 내 번호 순서(31·32번 및 2문항 구성)를 바로잡아야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "037d8ee68b69e290",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "직접 풀어 보아도 정답은 ②(1)이고 답이 하나뿐이다. 남자는 「저는 생각이 다릅니다」로 반대하고 「지난 학기 설문」을 근거로 든다. ①은 남자가 동의하지 않으므로 틀리고, ③은 남자가 끝까지 의견을 바꾸지 않으므로 틀리며, ④는 책임을 따지는 말이 없으므로 틀린다. 오답 꼴과 길이가 고르고, 4급 토론 담화와 태도 능력, 난도 2에 맞다. 해설 세 언어도 같은 근거를 바르게 말한다. B가 지적한 「원두값·음료값」 띄어쓰기는 듣기 대본이라 합성 음성의 읽기에 영향이 없다. 「할인이라도 지킨다면」은 「유지한다면」이 더 낫지만 뜻은 통한다. 「포장해 드리면」은 손님을 높이는 바른 말이라 B의 고침이 오히려 옳지 않다. 세트 번호에 대한 지적은 다른 문항(u026) 쪽 문제로 보이며, 이 문항의 order 2(32번 태도)는 공식 31·32 토론 세트 꼴과 맞다. 「줄거니와」는 바른 어미 결합이다. 학생 화면에 나가도 해가 없다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "037d8ee68b69e290",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    }
+  ]
+}

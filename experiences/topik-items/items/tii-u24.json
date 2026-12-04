@@ -1,0 +1,472 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u24",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U24 「학기 끝 — 데뷔 무대 / 첫 주연 시사회 + 운영 보고」의 4급 자체 모의 문항(experiences/topik-units/u24.json). 글 · 대화는 모두 자체 창작이고 수치는 가상 자료다. 공식 응시권 · 4급 보장이 아니다.",
+  "items": [
+    {
+      "id": "tii-u24-001",
+      "rev": 2,
+      "family": "tii-u24-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "날씨가 갑자기 (   ) 학교 앞 카페에서 따뜻한 음료를 찾는 손님이 부쩍 늘었다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "추워지더라도",
+        "추워지려면",
+        "추워져서인지",
+        "추워지느라고"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "뒤의 내용 「따뜻한 음료를 찾는 손님이 부쩍 늘었다」는 결과예요. 날씨가 추워진 것이 그 까닭일 것이라고 짐작하는 말이 필요하니 「-어서인지」가 맞아요. 「-느라고」도 까닭을 나타내지만 사람이 어떤 일을 하는 것을 말할 때 쓰고 앞뒤 주어가 같아야 해서 날씨에는 쓰지 않아요.",
+        "en": "The second part, 「따뜻한 음료를 찾는 손님이 부쩍 늘었다」 (customers looking for hot drinks rose sharply), is a result. You need an ending that guesses the colder weather was probably the reason, so 「-어서인지」 (perhaps because) is correct. 「-느라고」 (because of being busy doing) also gives a reason, but it is used when a person is doing an activity and both parts have the same subject, so it doesn't fit the weather.",
+        "mn": "Дараагийн хэсэг 「따뜻한 음료를 찾는 손님이 부쩍 늘었다」 (халуун ундаа авах үйлчлүүлэгч огцом нэмэгдсэн) нь үр дүн юм. Цаг агаар хүйтэрсэн нь шалтгаан байж магадгүй гэж таамаглах хэлбэр хэрэгтэй тул 「-어서인지」 (…болохоор ч юм уу) зөв. 「-느라고」 (…хийх гээд) ч шалтгааныг заадаг ч хүн ямар нэг үйл хийж байхад хэрэглэдэг, хоёр хэсгийн эзэн нь ижил байх ёстой тул цаг агаарт тохирохгүй."
+      },
+      "choiceNotes": [
+        "「-더라도」는 앞의 일과 상관없이 뒤의 일이 일어날 때 써요. 추워진 것과 손님이 늘어난 것은 서로 이어져 있어요.",
+        "「-려면」은 앞의 일을 이루려고 할 때 뒤에 필요한 조건이 오는 표현이라 이미 일어난 결과와 맞지 않아요.",
+        "추워진 것을 손님이 늘어난 까닭으로 짐작하는 말이라 맞아요.",
+        "「-느라고」는 사람이 어떤 일을 하느라 뒤의 일이 생길 때 쓰고 앞뒤 주어가 같아야 해요. 날씨에는 쓰지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 유일하고 오답 설계도 좋은 문법 빈칸 문항입니다. 「동아리 카페」라는 어색한 장소와 「-느라고」 제약 설명의 부정확함만 고치면 쓸 수 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "3a5f90dc7793c32c",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체는 TII-R-01에 잘 맞는 깔끔한 문법 문항이나, 언어 난도가 작성 기준 §3의 difficulty 1(3급 근처)에 해당하고 choiceNotes의 「앞일」 표기·「-려면」 설명을 바로잡아야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "3a5f90dc7793c32c",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「추워져서인지」가 유일하고, 오답은 같은 어간에 붙은 그럴듯한 연결 어미들이다. 급·난도·해설 세 언어 모두 적절해 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "9c05764289c2a109",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "문법 변별력, 문장 자연스러움, 세 언어 해설까지 모든 기준을 깔끔하게 충족하는 통과 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "9c05764289c2a109",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u24-002",
+      "rev": 2,
+      "family": "tii-u24-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-16",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.context",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "일회용 컵을 줄이는 방법에는 여러 가지가 있다. 한 대학 동아리 카페의 경험을 보면, 손님에게 일회용 컵을 쓰지 말아 달라고 부탁하는 것보다 (   ) 훨씬 효과가 컸다. 이 카페는 개인 컵을 가져오는 손님에게 음료 값을 300원씩 깎아 주었는데, 한 학기 만에 하루 일회용 컵 사용량이 절반으로 줄었다. 손님의 마음을 바꾸려고 애쓰기보다 손님이 스스로 움직이고 싶어지게 만든 것이다.",
+      "script": null,
+      "question": "(   )에 들어갈 내용으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "일회용 컵의 값을 크게 올리는 것이",
+        "일회용 컵을 쓰지 말라는 안내문을 늘리는 것이",
+        "개인 컵을 카페에서 직접 만들어 파는 것이",
+        "개인 컵을 가져올 이유를 만들어 주는 것이"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "빈칸 뒤에서 이 카페는 개인 컵을 가져오는 손님에게 「음료 값을 300원씩 깎아 주었는데」 사용량이 절반으로 줄었고, 마지막 문장도 이를 손님이 「스스로 움직이고 싶어지게 만든 것」이라고 정리해요. 그래서 개인 컵을 가져올 이유를 만들어 준 것이 효과가 컸다는 ④가 맞아요. ①은 값을 올리는 것이라 카페가 한 일(값을 깎아 줌)과 반대예요.",
+        "en": "After the blank, the passage says the cafe 「음료 값을 300원씩 깎아 주었는데」 (took 300 won off each drink) for customers who brought their own cups, and the last sentence sums this up as 「스스로 움직이고 싶어지게 만든 것」 (making customers want to act on their own). So ④, giving customers a reason to bring their own cups, is correct. ① means raising prices, which is the opposite of what the cafe did (lowering prices).",
+        "mn": "Хоосон зайны дараа энэ кафе өөрийн аягаа авчирсан үйлчлүүлэгчид 「음료 값을 300원씩 깎아 주었는데」 (ундаа бүрийн үнээс 300 вон хасч өгсөн) гэж байна. Сүүлийн өгүүлбэр ч үүнийг 「스스로 움직이고 싶어지게 만든 것」 (үйлчлүүлэгчийг өөрөө хөдлөх хүсэлтэй болгосон явдал) гэж дүгнэжээ. Тиймээс өөрийн аяга авчрах шалтгааныг бий болгож өгсөн нь илүү үр дүнтэй байсан гэсэн ④ зөв. ① нь үнийг нэмэх тухай тул кафегийн хийсэн зүйл буюу үнийг хямдруулсантай эсрэг."
+      },
+      "choiceNotes": [
+        "카페는 값을 올리지 않고 오히려 깎아 주었어요.",
+        "안내문으로 부탁하는 것은 빈칸 앞의 「부탁하는 것」과 같은 쪽이라 견주는 대상이 될 수 없어요.",
+        "카페는 컵을 만들어 판 것이 아니라 가져오는 손님에게 값을 깎아 주었어요.",
+        "값을 깎아 줌으로써 개인 컵을 가져올 이유를 만든 것이라 맞아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고, 오답이 그럴듯하며, 해설 세 언어가 같은 근거를 말합니다. 고칠 것 없이 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "4788c99db3947579",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "지문 구성과 오답 설계가 좋으나, 「음료 값」 띄어쓰기와 한·영·몽 해설의 어간 중간 절단 인용(「…깎아 주었」)·문장 수 및 영문 구문 오류를 고쳐야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "4788c99db3947579",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it independently and got ④. The answer is unique: ① (raising prices) contradicts the cafe's discount, ② (more notices) sits on the same side as 「부탁하는 것」, and ③ (making and selling cups) is not what the cafe did. The distractors, the TII-R-16 format, the grade-4 level, skillId and difficulty 2 all fit. There is no cultural-bias or exam-similarity problem. However, B's points are partly valid. ① The en and mn explanations quote a cut-off stem, 「…깎아 주었」, which leaves learners an incomplete Korean form; it should be the full form as it appears in the text. ② The English sentence 'sums it up as making customers 「…만든 것」 (want to act on their own)' is grammatically clumsy. ③ explanation.ko runs to four sentences, beyond the 2–3-sentence guideline. ④ Under the standard dictionary, 「음료 값」 should be spaced (it is not listed as one word). None of these affects the answer, but since they are cheap to fix and the explanation is what students see, the verdict is fix.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "4788c99db3947579",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique and the distractors are well designed. The fit with the slot, level and difficulty, and the explanations in all three languages, are appropriate. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "847d3cb5c158c4e7",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지문 논리, 오답 매력도, 맞춤법, 다국어 해설이 모두 안정적인 통과 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "847d3cb5c158c4e7",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u24-003",
+      "rev": 2,
+      "family": "tii-u24-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "이번 달 운영 보고서는 다 썼어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "거의요. 그런데 손님이 왜 늘었는지는 아직 확실히 모르겠어요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 짐작되는 이유를 쓰고 더 확인해 보면 어때요?",
+        "이번 달 보고서를 벌써 다 썼다니 정말 빠르네요.",
+        "그럼 손님이 줄어든 이유부터 찾아봐야겠네요.",
+        "보고서는 다음 주부터 쓰기 시작하면 돼요."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "여자는 보고서를 「거의」 다 썼지만 「손님이 왜 늘었는지는 아직 확실히 모르겠어요」라며 걱정해요. 이 걱정에 맞게 짐작되는 이유를 쓰고 더 확인해 보자고 하는 ①이 이어질 말로 알맞아요. ③은 손님이 늘었다는 말을 줄었다고 잘못 들은 대답이에요.",
+        "en": "The woman has 「거의」 (almost) finished the report but worries, saying 「손님이 왜 늘었는지는 아직 확실히 모르겠어요」 (I still don't know for sure why customers increased). Choice ①, suggesting she write the likely reason and check it further, fits this concern. ③ is the reply of someone who misheard 'increased' as 'decreased'.",
+        "mn": "Эмэгтэй тайлангаа 「거의」 (бараг) бичиж дууссан ч 「손님이 왜 늘었는지는 아직 확실히 모르겠어요」 (үйлчлүүлэгч яагаад нэмэгдсэнийг одоо болтол тодорхой мэдэхгүй байна) гэж санаа зовж байна. Энэ санаа зовнилд тохируулан таамаглаж буй шалтгаанаа бичээд нэмж шалгаж үзэхийг санал болгосон ① үргэлжлэх үг болно. ③ бол үйлчлүүлэгч нэмэгдсэнийг буурсан гэж буруу сонссон хүний хариулт."
+      },
+      "choiceNotes": [
+        "여자의 걱정(이유를 확실히 모름)에 맞는 제안이라 맞아요.",
+        "여자는 「거의요」라고 해서 아직 다 쓰지 않았어요.",
+        "여자는 손님이 늘었다고 했어요. 줄어든 이유를 찾을 일이 아니에요.",
+        "여자는 보고서를 거의 다 썼어요. 이제 쓰기 시작할 때가 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u24-003.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 하나로 분명하고 꼴·능력·난도는 모두 맞아요. 다만 학기와 손님 설정이 어색하고 정답 보기만 길어 티가 나요. 대본 첫 줄과 ①·③ 보기를 다듬고 해설을 맞춰 고치면 쓸 수 있어요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "1db34996a32612f3",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답은 유일하나 정답 보기(①)만 36자 복문으로 유독 길어 티가 나고, 두 줄 대화 안에서 '이번 학기'와 '손님'의 상황 맥락이 어긋나며 입말 보기에 '까닭'이 쓰여 보기를 다듬는 수정(fix)이 필요하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "1db34996a32612f3",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, ③이 늘다↔줄다를 노린 좋은 함정이에요. 꼴·급·해설 모두 기준에 맞아 그대로 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "4d8ab52bc8b732bf",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 듣기 TII-L-04(3급, 난도 1)의 형식과 난도에 잘 맞는 자연스러운 직장 대화 문항이며, 정답 유일성·오답 구성·3개 국어 해설 모두 기준을 충족해 통과(pass) 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "4d8ab52bc8b732bf",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u24-004",
+      "rev": 1,
+      "family": "tii-u24-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-21",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u24-s01",
+        "order": 1
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "회장님, 한 학기 결과를 정리해 보니 일회용 컵이 절반으로 줄었어요. 다회용 컵 할인이 효과가 컸던 것 같아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "잘됐네요. 그럼 다음 학기에는 할인을 없애도 되지 않을까요? 이제 다들 컵을 가져오는 게 습관이 됐을 것 같은데요."
+        },
+        {
+          "speaker": "여자",
+          "text": "할인을 갑자기 없애면 손님들이 다시 일회용 컵을 쓸 수도 있어요. 없애지 말고 할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보면 어떨까요? 한 달 동안 컵 수를 보고 다시 정하고요."
+        },
+        {
+          "speaker": "남자",
+          "text": "좋아요. 그럼 다음 학기 첫 달은 그렇게 해 보죠."
+        }
+      ],
+      "question": "여자의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "다음 학기에는 다회용 컵 할인을 없애는 것이 좋다.",
+        "할인을 바로 없애기보다 조금 줄여 보고 정하는 것이 좋다.",
+        "일회용 컵을 쓰는 손님에게 돈을 더 받는 것이 좋다.",
+        "할인 금액을 늘려서 일회용 컵을 더 줄이는 것이 좋다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자는 할인을 「갑자기 없애면」 손님들이 다시 일회용 컵을 쓸 수 있다며, 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보」고 한 달 뒤에 다시 정하자고 해요. 이것이 여자의 중심 생각이에요. 할인을 없애자는 ①은 남자의 생각이에요.",
+        "en": "The woman says that if the discount is 「갑자기 없애면」 (removed suddenly), customers may go back to disposable cups, and suggests they 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보」 (try cutting the discount a little, from 300 won to 200 won) and decide again after a month. That is her main idea. ①, removing the discount, is the man's idea.",
+        "mn": "Эмэгтэй хөнгөлөлтийг 「갑자기 없애면」 (гэнэт цуцалбал) үйлчлүүлэгчид дахин нэг удаагийн аяга хэрэглэж магадгүй гээд, 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보」 (хөнгөлөлтийн хэмжээг 300 воноос 200 вон болгож бага зэрэг багасгаж үзэх)-ийг санал болгож, нэг сарын дараа дахин шийдье гэж байна. Энэ бол эмэгтэйн гол санаа. Хөнгөлөлтийг цуцлах тухай ① бол эрэгтэйн бодол."
+      },
+      "choiceNotes": [
+        "할인을 없애자는 것은 남자의 생각이고, 여자는 반대했어요.",
+        "여자가 제안한 내용과 같아요.",
+        "여자는 손님에게 돈을 더 받자고 하지 않았어요.",
+        "여자는 할인 금액을 늘리는 것이 아니라 줄여 보자고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u24-s01.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "여자의 중심 생각(할인을 바로 없애지 말고 조금 줄여 보고 정하자)이 분명하고, 정답이 하나뿐이며 오답 설계와 세 언어 해설이 바릅니다. 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "3af99b9c737a3f29",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "정답 유일성, 보기 균형, 담화 난도, 3개 국어 해설 정확성이 모두 기준을 충족하여 통과(pass)로 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "3af99b9c737a3f29",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u24-005",
+      "rev": 1,
+      "family": "tii-u24-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-22",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u24-s01",
+        "order": 2
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "회장님, 한 학기 결과를 정리해 보니 일회용 컵이 절반으로 줄었어요. 다회용 컵 할인이 효과가 컸던 것 같아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "잘됐네요. 그럼 다음 학기에는 할인을 없애도 되지 않을까요? 이제 다들 컵을 가져오는 게 습관이 됐을 것 같은데요."
+        },
+        {
+          "speaker": "여자",
+          "text": "할인을 갑자기 없애면 손님들이 다시 일회용 컵을 쓸 수도 있어요. 없애지 말고 할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보면 어떨까요? 한 달 동안 컵 수를 보고 다시 정하고요."
+        },
+        {
+          "speaker": "남자",
+          "text": "좋아요. 그럼 다음 학기 첫 달은 그렇게 해 보죠."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "다회용 컵 할인은 효과가 별로 없었다.",
+        "남자는 할인 금액을 줄이자고 제안했다.",
+        "여자는 할인 금액을 200원으로 바꿔 보자고 했다.",
+        "두 사람은 다음 학기부터 할인을 없애기로 했다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자가 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보면 어떨까요?」라고 말해요. 그래서 ③이 들은 내용과 같아요. 할인 금액을 줄이자고 한 사람은 남자가 아니라 여자라서 ②는 틀려요.",
+        "en": "The woman asks 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보면 어떨까요?」 (how about cutting the discount a little, from 300 won to 200 won?). So ③ matches what you heard. The person who suggested cutting the discount amount is the woman, not the man, so ② is wrong.",
+        "mn": "Эмэгтэй 「할인 금액을 삼백 원에서 이백 원으로 조금 줄여 보면 어떨까요?」 (хөнгөлөлтийн хэмжээг 300 воноос 200 вон болгож бага зэрэг багасгавал ямар вэ?) гэж хэлдэг. Тиймээс ③ сонссон зүйлтэй таарна. Хөнгөлөлтийн хэмжээг багасгах санал гаргасан хүн нь эрэгтэй биш эмэгтэй тул ② буруу."
+      },
+      "choiceNotes": [
+        "여자는 할인이 「효과가 컸던 것 같」다고 했어요.",
+        "남자는 할인을 없애자고 했고, 금액을 줄이자고 한 사람은 여자예요.",
+        "여자의 두 번째 말과 같아요.",
+        "남자도 「첫 달은 그렇게 해 보죠」라고 해서 할인을 없애지 않고 줄여 보기로 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u24-s01.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하고, 오답들이 대본의 말을 써서 사실을 바꾼 그럴듯한 꼴이에요. 몽골어 해설의 시제(хэлдэг→хэлсэн)만 사소하게 아쉬워서 그대로 통과해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e3fda6fb096f2599",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "세트 공유 대본(script)은 그대로 쓸 수 있으나, 같은 세트 1번 문항(u030)과 동일한 발화를 정답 근거로 중복 사용하고 보기 ②·③의 화자 대립 쌍이 1번 문항과 상호 단서를 노출하므로 보기를 다른 세부 정보(일회용 컵 절반 감소 등)로 바꾸는 수정(fix)이 필요하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e3fda6fb096f2599",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "직접 풀어 보면 정답은 ③(index 2) 하나예요. ①은 「효과가 컸던 것 같아요」와, ②는 할인을 없애자고 한 사람이 남자이고 금액을 줄이자고 한 사람이 여자라는 점과, ④는 「첫 달은 그렇게 해 보죠」(없애지 않고 줄여 봄)와 각각 어긋나요. 그래서 「알 수 없음」으로 다툴 여지가 없어요. 오답은 대본의 말을 쓰면서 화자나 사실만 바꿔서 그럴듯하고, 보기 길이도 고르게 맞춰져 있어요. 대본에는 숫자나 기호 없이 「삼백 원」「이백 원」으로 적혀 있어 합성 음성이 읽기에 문제가 없어요. 검수자 B는 세트 1번과 근거가 겹치고 서로 단서를 준다고 지적했어요. 하지만 1번 문항을 확인하지 않은 채 내놓은 추정이에요. 또 실제 TOPIK II 21·22 세트에서도 중심 생각 문항과 내용 일치 문항이 같은 제안 발화와 관련되는 것은 흔한 꼴이라, 보기를 통째로 바꿀 근거로는 약해요. 몽골어 해설의 「хэлдэг」(습관 현재)는 「хэлсэн」이 더 자연스럽지만 뜻 전달에는 지장이 없는 사소한 점이에요. 한국어·영어·몽골어 해설은 모두 같은 근거를 바르게 짚고 있어요. 난도 2(4급 근처)로 볼 때 대본은 다소 쉬운 편이지만, 제안·조건·바뀐 정보가 있어 허용 범위 안이에요. 학생 화면에 내보내도 돼요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e3fda6fb096f2599",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    }
+  ]
+}

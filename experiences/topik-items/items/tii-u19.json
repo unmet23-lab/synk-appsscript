@@ -1,0 +1,431 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u19",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U19 「인턴 면접 준비」의 읽을거리 · 듣기. 인턴 모집 공고 · 학보 기사 · 면접 연습 대화와 그 안의 수치 · 기관은 모두 자체 창작이고 가상이다.",
+  "items": [
+    {
+      "id": "tii-u19-001",
+      "rev": 1,
+      "family": "tii-u19-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-05",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "겨울 방학 6주, 책상 대신 현장에서 배우세요!\n근무 기간 1월 5일~2월 13일 · 활동비 지급\n서류 접수 12월 11일까지",
+      "script": null,
+      "question": "다음은 무엇에 대한 글인지 고르십시오.",
+      "choices": [
+        "취업 특강",
+        "방학 여행",
+        "인턴 모집",
+        "어학 강좌"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "「현장에서 배우세요」, 「근무 기간」, 「활동비 지급」, 「서류 접수」를 보면 방학 동안 일하며 배울 사람을 뽑는 글이에요. 그래서 「인턴 모집」이 맞아요. 「취업 특강」은 강의를 듣는 것이라 근무 기간이나 활동비가 나오지 않아요.",
+        "en": "Looking at 「현장에서 배우세요」 (learn in the field), 「근무 기간」 (work period), 「활동비 지급」 (activity allowance provided), and 「서류 접수」 (application submission), this is a notice looking for people to work and learn during the vacation. So 「인턴 모집」 (internship recruitment) is correct. 「취업 특강」 (special job-seeking lecture) means attending a lecture, so it would not mention a work period or an allowance.",
+        "mn": "「현장에서 배우세요」 (ажлын байран дээр суралцаарай), 「근무 기간」 (ажиллах хугацаа), 「활동비 지급」 (үйл ажиллагааны мөнгө олгоно), 「서류 접수」 (бичиг баримт хүлээн авна) гэдгээс харахад амралтын үеэр ажиллаж суралцах хүн шалгаруулж буй зар юм. Тиймээс 「인턴 모집」 (дадлагажигч элсүүлэх) зөв. 「취업 특강」 (ажилд орох тусгай лекц) бол лекц сонсох зүйл учраас ажиллах хугацаа, мөнгө олгох тухай дурдахгүй."
+      },
+      "choiceNotes": [
+        "강의라면 근무 기간이나 활동비가 나오지 않아요.",
+        "「책상 대신 현장에서 배우세요」는 여행이 아니라 일하며 배우는 것을 말해요.",
+        "근무 기간 · 활동비 · 서류 접수가 모두 인턴 모집과 맞아요.",
+        "외국어를 배운다는 말은 없고 「근무 기간」이 나와요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 자리 꼴·급·해설이 모두 맞는 인턴 모집 광고 문항이다. 그대로 통과시킨다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "919fa2077e866e8b",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "광고·안내 문구의 핵심 단서와 2어절 명사구 보기 구성이 깔끔하며 세 언어 해설도 정확히 일치함(단, u003과 같은 회차에 함께 내면 u003 제목으로 정답이 노출될 수 있어 편성 시 분리 권장).",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "919fa2077e866e8b",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u19-002",
+      "rev": 2,
+      "family": "tii-u19-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "청년 카페 협동조합 겨울 방학 인턴 모집\n\n모집 인원: 4명(매장 운영 2명, 재고·주문 관리 2명)\n근무 기간: 1월 5일~2월 13일, 주 3일 하루 5시간\n지원 자격: 대학 재학생(카페 근무 경험이 있으면 우대)\n서류 접수: 12월 11일(금)까지 이메일로 접수\n\n※ 면접은 서류 합격자만 12월 16일에 봅니다.",
+      "script": null,
+      "question": "다음 안내문의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "카페 근무 경험이 없으면 지원할 수 없다.",
+        "인턴은 일주일에 사흘 일한다.",
+        "서류는 직접 방문해서 내야 한다.",
+        "지원자는 모두 12월 16일에 면접을 본다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "근무 기간 줄의 「주 3일」은 일주일에 사흘 일한다는 뜻이라 ②가 맞아요. 카페 근무 경험은 「우대」라서 없어도 지원할 수 있어요. 면접은 「서류 합격자만」 보니 ④는 틀려요.",
+        "en": "「주 3일」 (three days a week) on the work-period line means interns work three days a week, so ② is correct. Café experience is only 「우대」 (preferred), so you can apply without it. Only 「서류 합격자」 (those who pass the document screening) have interviews, so ④ is wrong.",
+        "mn": "Ажиллах хугацааны мөрөнд байгаа 「주 3일」 (долоо хоногт 3 өдөр) нь долоо хоногт гурван өдөр ажиллана гэсэн үг тул ② зөв. Кафед ажилласан туршлага бол зөвхөн 「우대」 (давуу тал болно) учраас туршлагагүй ч өргөдөл гаргаж болно. Ярилцлагад зөвхөн 「서류 합격자」 (бичиг баримтын шатанд тэнцсэн хүмүүс) орох тул ④ буруу."
+      },
+      "choiceNotes": [
+        "카페 근무 경험은 「우대」라서 없어도 지원할 수 있어요.",
+        "「주 3일」과 같은 뜻이에요.",
+        "서류는 이메일로 접수해요.",
+        "면접은 서류 합격자만 봐요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique, the distractors are well built, and the three-language explanations agree. Only a minor spacing issue around the middle dot remains, so it passes.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "50fefce14a0ec4bc",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체의 정답 유일성·오답 구성·3개 국어 해설은 모두 좋으나, 친숙한 화제의 개조식 안내문이라 작성 기준 §3상 난도 2(4급)가 아닌 난도 1(3급)로 재분류해야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "50fefce14a0ec4bc",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it myself and got ② (index 1). The answer is unique. ① is ruled out by 「우대」, ③ by 「이메일로 접수」, and ④ by 「서류 합격자만」. These distractors keep the notice's wording and change only the fact, so they work well. The ko, en and mn explanations give the same grounds. I checked that 12월 11일 falls on a Friday, so the date is consistent. The problem is the difficulty cell. The text is a list-style notice on a familiar work topic: internship recruitment, working conditions and application method. Its sentences are short and its information is spread out item by item. That matches §3 difficulty 1 (around level 3, familiar daily-life and work topics), not difficulty 2 (around level 4, social topics, articles and explanatory texts dense with connective endings). Reviewer B's point stands. A few words such as 협동조합 and 우대 are slightly above level, but the topic and structure clearly belong in difficulty 1. Separately, the spaces around the middle dot in 「재고 · 주문 관리」 break standard Korean spacing, so remove them while fixing.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "50fefce14a0ec4bc",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Recruitment-notice item: the answer is unique, the distractors change facts from the notice, and the explanations in all three languages agree. No changes needed. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "f0c2f666be425759",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "인턴 모집 안내문의 세부 정보를 「주 3일 ↔ 일주일에 사흘」 대응과 명확한 오답 대립으로 깔끔하게 묻는 양질의 문항으로 통과(pass) 판정함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "f0c2f666be425759",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u19-003",
+      "rev": 2,
+      "family": "tii-u19-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "수진 씨, 어제 모의 면접은 어땠어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "예상 질문에 대한 답을 미리 준비했는데도 막상 질문을 들으니까 긴장돼서 말이 빨라졌어요."
+        },
+        {
+          "speaker": "남자",
+          "text": "처음엔 다 그래요. 다음 주에 한 번 더 하고, 답변은 맡았던 역할, 이유, 배운 점 순서로 정리해 와요."
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 그럼 목요일 저녁 여섯 시에 카페에서 해요."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "여자는 어제 실제 면접을 봤다.",
+        "남자는 다음 주에 시간이 없다고 했다.",
+        "두 사람은 목요일 아침에 만나기로 했다.",
+        "여자는 긴장한 탓에 말을 빨리 했다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "여자가 「긴장돼서 말이 빨라졌어요」라고 했어요. 그래서 ④가 맞아요. 여자가 본 것은 실제 면접이 아니라 「모의 면접」이고, 두 사람은 목요일 「저녁」에 만나기로 했어요.",
+        "en": "The woman says 「긴장돼서 말이 빨라졌어요」 (I got nervous, so I spoke fast). So ④ is correct. What she did was not a real interview but a 「모의 면접」 (mock interview), and the two agreed to meet on Thursday 「저녁」 (evening).",
+        "mn": "Эмэгтэй 「긴장돼서 말이 빨라졌어요」 (сандарсандаа хурдан ярьчихсан) гэж хэлсэн. Тиймээс ④ зөв. Түүний орсон нь жинхэнэ ярилцлага биш 「모의 면접」 (туршилтын ярилцлага) бөгөөд хоёулаа пүрэв гарагийн 「저녁」 (орой) уулзахаар тохирсон."
+      },
+      "choiceNotes": [
+        "여자가 본 것은 실제 면접이 아니라 모의 면접이에요.",
+        "남자가 먼저 다음 주에 한 번 더 하자고 했어요.",
+        "목요일 아침이 아니라 저녁 여섯 시예요.",
+        "여자가 「긴장돼서 말이 빨라졌어요」라고 한 말과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u19-003.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Single correct answer, plausible distractors, and consistent explanations in all three languages. Optionally change 「까닭」 to 「이유」 for more natural speech.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "eefa46a335c9e1e0",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "보기 ①에 대본에 없는 「인턴」이 섞여 있고 정답 ④가 대본 표현 그대로이며 대본의 「역할, 까닭, 배운 점」 표현이 어색함. 또한 담화 수준이 3급(난도 1)에 해당하므로 대본·보기 다듬기와 함께 난도 값을 1로 고쳐야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "eefa46a335c9e1e0",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ④는 하나뿐이고 나머지 보기도 대본과 어긋나서 지워진다. ①은 「모의」와, ②는 남자의 「다음 주에 한 번 더 하고」와, ③은 「저녁 여섯 시」와 어긋난다. 다만 학생 화면에 내기 전에 고칠 곳이 있다. (1) ①의 「인턴」은 대본에 없는 정보다. 「실제」로 이미 틀린 보기이지만, 없는 정보를 섞지 않는다는 기준에 맞춰 뺀다. (2) 정답 ④가 대본 문장을 거의 그대로 옮겨서 소리만 맞춰도 고를 수 있다. 바꿔 말한 표현으로 고친다. (3) 여자의 「질문을 미리 준비하고도」는 면접을 보는 사람의 말로 어색하다. 면접자가 준비하는 것은 답변이다. 남자의 「역할, 까닭, 배운 점」에서 「까닭」은 입말로 어색하고 「역할」은 뜻이 덜 분명하다. (4) 화제가 생활·취업 준비 대화로 친숙하고 문형도 평이하다. 작성 기준 §3의 TOPIK II difficulty 1(3급 근처, 생활·직장의 친숙한 화제)에 맞으므로 B의 난도 지적을 받아들인다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "eefa46a335c9e1e0",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique, the distractors are well built, and the explanations in all three languages agree. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "a96d321ee4b8eedb",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "모의 면접 대화를 바탕으로 세부 내용 일치를 묻는 문항으로, 대본 표기·오답 설계·다국어 해설 모두 흠잡을 데 없어 통과(pass) 판정함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "a96d321ee4b8eedb",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u19-004",
+      "rev": 1,
+      "family": "tii-u19-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-17",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "면접에서 단점을 물어보면 단점이 없다고 하는 게 낫지 않을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "그러면 오히려 준비가 덜 된 것처럼 보일 수 있어요. 실수한 일을 솔직하게 말하고, 그 뒤에 어떻게 고쳤는지까지 말하는 게 좋아요."
+        },
+        {
+          "speaker": "여자",
+          "text": "실수를 말하면 점수가 깎일 것 같은데요."
+        },
+        {
+          "speaker": "남자",
+          "text": "면접관은 실수 자체보다 그다음에 무엇을 바꿨는지를 봐요. 저도 주문을 받고도 잊어버린 일을 말하고, 메모하는 습관을 들였다고 했어요."
+        }
+      ],
+      "question": "남자의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "실수와 그 뒤에 고친 점을 함께 말하는 것이 좋다.",
+        "면접에서는 단점을 말하지 않는 것이 좋다.",
+        "메모하는 습관은 면접 준비에 꼭 필요하다.",
+        "면접 점수는 실수한 횟수로 정해진다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "남자는 단점을 숨기지 말고 「실수한 일을 솔직하게 말하고, 그 뒤에 어떻게 고쳤는지까지 말하는 게 좋아요」라고 해요. 이것이 남자의 중심 생각이에요. ②는 여자가 처음에 한 생각이고, ③의 메모 습관은 남자가 든 예일 뿐이에요.",
+        "en": "The man says not to hide weaknesses: 「실수한 일을 솔직하게 말하고, 그 뒤에 어떻게 고쳤는지까지 말하는 게 좋아요」 (it's good to talk honestly about a mistake and also about how you fixed it afterward). That is his main idea. ② is the woman's first idea, and the memo habit in ③ is only an example he gives.",
+        "mn": "Эрэгтэй сул талаа нуух хэрэггүй гээд 「실수한 일을 솔직하게 말하고, 그 뒤에 어떻게 고쳤는지까지 말하는 게 좋아요」 (гаргасан алдаагаа илэн далангүй хэлээд, дараа нь яаж засснаа хүртэл хэлсэн нь дээр) гэж хэлдэг. Энэ бол эрэгтэйн гол санаа. ② нь эмэгтэйн анх бодсон санаа, ③-ын тэмдэглэл хөтлөх зуршил бол эрэгтэйн дурдсан жишээ л юм."
+      },
+      "choiceNotes": [
+        "남자가 두 번에 걸쳐 강조한 내용과 같아요.",
+        "단점이 없다고 하자는 것은 여자의 생각이에요.",
+        "메모 습관은 남자가 든 예일 뿐 중심 생각이 아니에요.",
+        "남자는 실수 자체보다 그 뒤에 바꾼 것을 본다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u19-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답은 여자의 생각·예시·반대 진술로 잘 짜였어요. 해설 세 언어도 정확해서 그대로 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "7f1774b4b58dbfc3",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "면접에서 단점 질문에 대처하는 방법을 다룬 TII-L-17 문항으로, 중심 생각 정답이 유일하고 오답 설계·어휘 수준·3개 국어 해설 모두 기준에 부합함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "7f1774b4b58dbfc3",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u19-005",
+      "rev": 1,
+      "family": "tii-u19-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "우리 학교 창업 동아리가 지난달부터 매주 목요일 저녁 동아리 카페에서 모의 면접 모임을 열고 있다. 졸업한 선배들이 면접관을 맡고, 참가자는 한 사람당 10분씩 답변을 연습한다. 첫 달에는 15명이 참가했는데, 이 가운데 9명이 동아리 밖 학생이었다. 모임을 이끄는 3학년 학생은 「연습할수록 답이 짧고 분명해진다」며 「다음 달부터는 토요일 오전 모임도 열 계획」이라고 말했다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "모임은 매주 토요일 오전에 열린다.",
+        "재학생 선배들이 면접관을 맡는다.",
+        "참가자의 절반 이상이 동아리 밖 학생이었다.",
+        "참가자는 한 사람당 20분씩 답변을 연습한다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "참가자 15명 가운데 「9명이 동아리 밖 학생」이었으니 절반이 넘어요. 그래서 ③이 맞아요. 토요일 오전 모임은 「다음 달부터」 열 계획이라 ①은 틀려요.",
+        "en": "Of the 15 participants, 「9명이 동아리 밖 학생」 (nine were students from outside the club), which is more than half. So ③ is correct. The Saturday morning meeting is only planned 「다음 달부터」 (from next month), so ① is wrong.",
+        "mn": "Оролцогч 15 хүнээс 「9명이 동아리 밖 학생」 (9 нь дугуйлангийн гишүүн биш оюутан) байсан тул талаас илүү. Тиймээс ③ зөв. Бямба гарагийн өглөөний уулзалтыг 「다음 달부터」 (дараа сараас эхлэн) хийхээр төлөвлөж байгаа тул ① буруу."
+      },
+      "choiceNotes": [
+        "토요일 오전 모임은 다음 달부터 열 계획이에요. 지금은 목요일 저녁이에요.",
+        "면접관은 재학생이 아니라 졸업한 선배들이 맡아요.",
+        "15명 가운데 9명이니 절반이 넘어요.",
+        "한 사람당 20분이 아니라 10분씩 연습해요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 ③ 하나로 분명하고, 오답이 글의 말을 바꿔 그럴듯하게 짜였습니다. 해설 세 언어도 정확합니다. 인용 부호(「」) 정도만 사소한 점이라 그대로 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "8d72d12bfb5bc83e",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대학 창업 동아리의 모의 면접 모임 기사를 활용한 TII-R-09 세부 내용 일치 문항으로, 수치 추론형 정답과 사실 변형 오답이 깔끔하고 3개 국어 해설이 정확함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "8d72d12bfb5bc83e",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    }
+  ]
+}

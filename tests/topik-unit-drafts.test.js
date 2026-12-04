@@ -32,6 +32,15 @@ test('the pilot units U17 and U18 exist', () => {
   assert.deepEqual(present.map(unit => unit.id).filter(id => ['U17', 'U18'].includes(id)), ['U17', 'U18']);
 });
 
+// 12-05: 4급 남은 여섯 단원(U19~U24)도 같은 생성 도구로 만들었다 — 원천과 원고가 모두 있어야 한다.
+test('the rest of 4급 (U19-U24) has a source and a unit file', () => {
+  const ids = ['U19', 'U20', 'U21', 'U22', 'U23', 'U24'];
+  assert.deepEqual(source.units.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  assert.deepEqual(present.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  // 꿈 장면 단원(★)은 U21 의견 · U24 끝 무대다(뼈대 4-2).
+  assert.deepEqual(source.units.filter(unit => unit.dream).map(unit => [unit.id, unit.dream.beat]), [['U17', 'schedule'], ['U21', 'opinion'], ['U24', 'debut']]);
+});
+
 for (const unit of present) {
   const id = unit.id.toLowerCase();
   test(`${unit.id}: unit content passes the U14 checks (data sums, three lines per grammar point, speaking judge, writing length)`, async () => {

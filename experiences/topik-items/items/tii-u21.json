@@ -1,0 +1,544 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u21",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U21 「교환학생 문화 비교 발표」의 읽을거리 · 듣기(experiences/topik-units/u21.json). 학보 기사 · 설명문 · 강연은 모두 자체 창작이고 수치와 학교 행사는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u21-001",
+      "rev": 2,
+      "family": "tii-u21-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-32",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "몽골의 수테차는 찻잎을 끓인 물에 우유와 소금을 조금 넣어 만드는 차이다. 단맛이 나는 밀크티에 익숙한 사람은 처음 마실 때 짭짤한 맛에 놀라기도 한다. 몽골에서는 손님이 오면 가장 먼저 수테차를 내어 대접하는 집이 많다. 최근 한국의 한 대학교 문화 교류 주간에는 동아리 카페가 몽골 유학생들의 도움을 받아 수테차를 하루 50잔으로 제한해 팔았다. 첫날에는 낯선 맛 때문에 망설이는 손님이 많았지만, 사흘째부터는 점심시간 전에 모두 팔렸다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "수테차는 설탕을 넣어 단맛을 낸다.",
+        "동아리 카페는 수테차를 하루에 50잔까지만 팔았다.",
+        "수테차는 첫날부터 점심시간 전에 다 팔렸다.",
+        "몽골에서는 손님이 돌아갈 때 수테차를 대접한다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "글에 「수테차를 하루 50잔으로 제한해 팔았다」고 나와 있어요. 그래서 하루에 50잔까지만 팔았다는 ②가 맞아요. 수테차가 점심시간 전에 다 팔린 것은 첫날이 아니라 「사흘째부터」라서 ③은 틀려요.",
+        "en": "The passage says 「수테차를 하루 50잔으로 제한해 팔았다」 (they limited sales of suutei tsai to 50 cups a day). So ②, which says they sold no more than 50 cups a day, is correct. The tea started selling out before lunchtime not from the first day but 「사흘째부터」 (from the third day on), so ③ is wrong.",
+        "mn": "Бичвэрт 「수테차를 하루 50잔으로 제한해 팔았다」 (сүүтэй цайг өдөрт 50 аягаар хязгаарлан зарсан) гэж бичсэн байна. Тиймээс өдөрт 50 аяга хүртэл л зарсан гэсэн ② зөв. Цай үдийн хоолны цагаас өмнө дуусдаг болсон нь эхний өдрөөс биш, 「사흘째부터」 (гурав дахь өдрөөс эхлэн) байсан тул ③ буруу."
+      },
+      "choiceNotes": [
+        "수테차에는 설탕이 아니라 우유와 소금을 조금 넣어요.",
+        "「하루 50잔으로 제한해 팔았다」와 같아요.",
+        "점심시간 전에 모두 팔린 것은 사흘째부터예요. 첫날에는 망설이는 손님이 많았어요.",
+        "손님이 돌아갈 때가 아니라 오면 가장 먼저 대접해요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 하나뿐이고, 오답이 글의 말을 바꿔 그럴듯하게 짜였어요. 세 언어 해설도 근거가 같아요. 그대로 통과해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e61045db1891fc6a",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "TII-R-32(설명하는 글) 지문 후반부에 1인칭 교내 경험담(「우리 학교 동아리 카페는」)이 섞여 있고, 세 언어 해설 모두 오답 ③ 설명에서 「점심시간 전에」 조건을 누락하여 지문과 해설을 다듬어야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e61045db1891fc6a",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ②는 하나뿐이고 오답 ①·③·④도 글과 분명히 어긋나서 문항의 뼈대는 맞습니다. 다만 B가 짚은 두 가지는 받아들입니다. 첫째, 세 언어 해설과 choiceNotes[2]가 「점심시간 전에」라는 조건을 빼고 「다 팔린 것은 첫날이 아니라 사흘째부터」라고 써서, 첫날에는 아예 다 팔리지 않았다고 글보다 넓게 주장합니다. 글이 말하는 것은 점심시간 전에 다 팔리기 시작한 날이 사흘째라는 것뿐이므로 해설을 바로잡아야 합니다. 둘째, TII-R-32는 설명하는 글 자리인데 「우리 학교 동아리 카페는」이라는 1인칭 경험담이 섞여 있어 글의 꼴이 흐트러집니다. 이 문장을 객관적 서술로 바꾸면 자리 꼴에 맞습니다. 바꾼 뒤에도 ②는 그대로 정답입니다. 몽골어 해설의 「점심시간」은 「үдийн хоолны цаг」로 써야 뜻이 분명합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "e61045db1891fc6a",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하다. 오답은 글의 말을 바꾸어 만들었고, 세 언어 해설이 같은 근거를 짚는다. 몽골 학습자가 배경지식으로 일부 오답을 지울 수 있다는 점만 사소하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "73438447005a8b01",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지문의 완성도, 정답 패러프레이징, 오답 설계, 3개 국어 해설이 모두 기준에 잘 맞는 깔끔한 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "73438447005a8b01",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u21-002",
+      "rev": 2,
+      "family": "tii-u21-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-32",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "우리 학교 학보사가 문화 교류 주간을 맞아 교환학생 20명에게 한국 카페에 처음 갔을 때 가장 놀란 점을 물었다. 가장 많은 8명이 자리에 가방이나 노트북을 두고 주문하러 가는 모습을 꼽았다. 이들은 처음에는 물건을 잃어버릴까 봐 걱정했지만 한 달쯤 지나자 자신도 자연스럽게 따라 하게 되었다고 답했다. 그다음으로는 추운 겨울에도 얼음이 든 음료를 마시는 모습이 신기했다고 답한 학생이 6명이었다. 학보사는 이 결과를 다음 주 문화면에 자세히 싣기로 했다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "교환학생의 절반이 가방을 두고 가는 모습에 가장 놀랐다.",
+        "교환학생들은 처음부터 가방을 두고 주문하러 갔다.",
+        "겨울에 얼음 음료를 마시는 모습을 꼽은 학생이 가장 많았다.",
+        "학보사는 조사 결과를 다음 주 문화면에 실을 계획이다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "마지막 문장에 학보사가 이 결과를 「다음 주 문화면에 자세히 싣기로 했다」고 나와요. 그래서 ④가 맞아요. 가방을 두고 가는 모습을 꼽은 학생은 20명 가운데 8명이라 절반이 아니므로 ①은 틀려요.",
+        "en": "The last sentence says the newspaper 「다음 주 문화면에 자세히 싣기로 했다」 (decided to run it in detail in next week's culture section). So ④ is correct. Only 8 of the 20 students chose leaving bags at the table, which is not half, so ① is wrong.",
+        "mn": "Сүүлийн өгүүлбэрт оюутны сонин энэ үр дүнг 「다음 주 문화면에 자세히 싣기로 했다」 (дараа долоо хоногийн соёлын буланд дэлгэрэнгүй нийтлэхээр шийдсэн) гэж бичжээ. Тиймээс ④ зөв. Цүнхээ орхиод явдгийг дурдсан оюутан 20-иос 8 нь л тул тал хувь болохгүй, иймд ① буруу."
+      },
+      "choiceNotes": [
+        "20명 가운데 8명이라 절반이 안 돼요.",
+        "처음에는 물건을 잃어버릴까 봐 걱정했고, 한 달쯤 지나서 따라 했어요.",
+        "얼음 음료를 꼽은 학생은 6명으로 두 번째였어요.",
+        "마지막 문장의 내용과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고, 오답이 글의 수·때·순위를 바꿔 잘 짜였습니다. 해설 세 언어도 정확합니다. 「처음 가장 놀란 점」의 표현만 조금 어색할 뿐 그대로 써도 됩니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02698aea64c6d8bf",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성·오답 매력도·해설은 좋으나, 지문의 부자연스러운 표현(「처음 가장」, 「응답이 6명이었다」) 수정과 자리(TII-R-32→TII-R-09) 조정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02698aea64c6d8bf",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "직접 풀어도 정답은 ④로 하나뿐이다. ①은 20명 중 8명이라 절반이 아니고, ②는 「처음에는 …걱정했지만 한 달쯤 지나자」와 어긋나며, ③은 6명으로 두 번째다. 오답 매력도, 세 언어 해설, 능력(세부), 난도 2도 맞다. 다만 첫 문장 「한국 카페에서 처음 가장 놀란 점」은 부사가 겹쳐 어색하다. 4문장 「…신기했다는 응답이 6명이었다」도 주술 호응이 매끄럽지 않다. 학생 화면에 나가는 지문이니 B의 표현 수정을 받아들인다. 자리 변경(TII-R-09)은 받아들이지 않는다. 설문 결과를 전하는 정보 글도 32~34번 내용 일치 꼴에 무리 없이 들어가므로 TII-R-32를 그대로 둔다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02698aea64c6d8bf",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 모두 글과 어긋나게 짜인 깔끔한 내용 일치 문항이다. 해설 세 언어가 같은 근거를 말해 그대로 통과시킨다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "b8a2d95255853443",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "설문 수치를 활용한 오답 매력도와 문장 자연스러움, 3개 국어 해설이 모두 기준을 충족하여 바로 사용할 수 있는 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "b8a2d95255853443",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u21-003",
+      "rev": 3,
+      "family": "tii-u21-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-32",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "차를 마시는 방법에는 그 지역의 기후와 생활 모습이 담겨 있다. 날씨가 덥고 기름진 음식을 자주 먹는 곳에서는 식사 뒤에 진한 차를 작은 잔에 여러 번 나누어 마신다. 따뜻한 차가 입안을 깔끔하게 해 주고 소화를 돕는다고 여기기 때문이다. 반면에 겨울이 길고 추운 초원 지역에서는 아침부터 차에 우유와 버터를 넣어 큰 그릇에 담아 마신다. 이렇게 마시는 차는 몸을 따뜻하게 데워 줄 뿐만 아니라 하루를 시작하는 든든한 식사가 되기도 한다.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "기름진 음식을 자주 먹는 곳에서는 식사 뒤에 진한 차를 마신다.",
+        "더운 지역에서는 주로 아침 식사 대신 버터를 넣은 차를 마신다.",
+        "추운 초원 지역에서는 작은 잔에 진한 차만 조금씩 나누어 마신다.",
+        "우유를 넣은 차는 입안을 깔끔하게 하려고 식사 뒤에 마신다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "두 번째 문장에 날씨가 덥고 기름진 음식을 자주 먹는 곳에서는 「식사 뒤에 진한 차를 작은 잔에 여러 번 나누어 마신다」고 나와요. 그래서 ①이 맞아요. 입안을 깔끔하게 해 주려고 식사 뒤에 마시는 것은 우유를 넣은 차가 아니라 「진한 차」라서 ④는 틀려요.",
+        "en": "The second sentence says that in places with hot weather where people often eat oily food, 「식사 뒤에 진한 차를 작은 잔에 여러 번 나누어 마신다」 (people drink strong tea in small cups, several times, after meals). So ① is correct. What people drink after meals to refresh the mouth is 「진한 차」 (strong tea), not tea with milk, so ④ is wrong.",
+        "mn": "Хоёр дахь өгүүлбэрт халуун уур амьсгалтай, тослог хоол их иддэг газарт 「식사 뒤에 진한 차를 작은 잔에 여러 번 나누어 마신다」 (хоолны дараа өтгөн цайг жижиг аягаар хэд хэдэн удаа хувааж уудаг) гэж бичжээ. Тиймээс ① зөв. Амаа сэргээх гэж хоолны дараа уудаг нь сүүтэй цай биш, 「진한 차」 (өтгөн цай) тул ④ буруу."
+      },
+      "choiceNotes": [
+        "두 번째 문장의 내용과 같아요.",
+        "버터를 넣은 차를 아침부터 마시는 곳은 더운 지역이 아니라 추운 초원 지역이에요.",
+        "추운 초원 지역에서는 차에 우유와 버터를 넣어 큰 그릇에 담아 마셔요.",
+        "입안을 깔끔하게 해 주는 것은 식사 뒤에 마시는 진한 차예요. 우유를 넣은 차는 추운 초원 지역에서 아침부터 마셔요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고, 오답이 글의 사실을 고르게 바꿔 그럴듯해요. 해설 세 언어도 근거가 일치해서 그대로 써도 돼요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "5aad84962d857279",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조와 해설은 명확하나, 자리 갈래(TII-R-09 기사문 꼴), 「발표가 열렸다」 연어 어색함, 정답 보기만 긴 편차를 다듬어야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "5aad84962d857279",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ①은 둘째 문장 「사진과 함께 소개했다」로 하나만 맞습니다. ②는 「마지막 날」, ③은 「발표가 끝난 뒤」, ④는 「늘릴 계획」과 어긋나므로 정답은 유일하고, 해설 세 언어도 같은 근거를 말합니다. 다만 B의 표현 지적 두 가지는 맞습니다. 「발표가 열렸다」는 「발표회가 열렸다」가 자연스럽고, 「우유를 넣은 차를 큰 그릇에 마시는」은 「큰 그릇에 담아 마시는」이 바릅니다. 학생 화면에 나가는 지문이므로 고친 뒤 내보내는 것이 맞습니다. 정답 보기의 길이 편차는 크지 않지만 고치기 쉬우므로 함께 다듬습니다. 자리를 TII-R-09로 옮기자는 의견은 행사 보도 성격이 섞인 것은 맞습니다. 그러나 설명하는 글로도 읽히고 학습자에게 해가 되지 않아 필수 수정으로 보지 않습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "5aad84962d857279",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답 셋이 글의 말을 뒤집어 고르게 짜였다. 3급 설명문 내용 일치 문항으로 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "f4eb81ca13458724",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체의 완성도와 3개 국어 해설은 좋으나, TII-R-32(설명하는 글) 자리에 TII-R-09형 짧은 행사 소식 기사가 들어가 담화 갈래가 맞지 않으므로 자리를 TII-R-09로 옮기거나 설명문으로 고쳐야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "f4eb81ca13458724",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "직접 풀어 보니 정답은 ①(0)로 정해진 답과 같다. ②는 「마지막 날」, ③은 「발표가 끝난 뒤」, ④는 「한 시간에서 두 시간으로 늘릴」과 각각 어긋나므로 정답은 하나뿐이다. 오답 셋은 글의 말을 쓰되 때·순서·증감을 바꾸어 그럴듯하고, 보기 길이와 꼴도 고르다. 낱말·문형·길이는 3급 difficulty 1에 맞고, 한국어는 자연스럽다. 해설 세 언어는 같은 근거를 바르게 짚고 몽골어도 자연스럽다. 문화 소재는 나라 이름 없이 글 안에서 풀리며, 기출을 닮았다고 볼 장면도 보이지 않는다. 남는 문제는 검수자 B가 지적한 자리 적합성이고, 이 지적이 맞다. 글은 문화 교류 주간의 한 행사를 알리는 짧은 소식 기사다. TII-R-32(설명하는 글) 자리가 요구하는 대상·현상을 설명하는 글이 아니다. 작성 기준 §4에서 「안내문·짧은 기사 → 내용과 같은 것」은 TII-R-09 자리이고, 3급 difficulty 1 난도도 9~12번 자리에 더 잘 맞는다. 자리 정보만 바꾸면 글·보기·정답·해설을 그대로 쓸 수 있으므로 drop이 아니라 fix로 본다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "f4eb81ca13458724",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Single answer ①. The distractors swap facts from the passage, and the explanation is accurate in all three languages. Optionally, ① could be paraphrased (e.g., 「기름진 음식을 많이 먹는 곳에서는 밥을 먹고 나서 진한 차를 마신다.」) so it is less of a copy, but it can be used as is.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "110812332ba328bd",
+          "packet": "u17-u24-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "지역 기후에 따른 차 문화를 대조한 TII-R-32 읽기 내용 일치 문항으로, 지문 완성도와 교차형 오답 설계, 세 언어 해설 모두 우수하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T22:42:34.621Z",
+          "rev": 3,
+          "hash": "110812332ba328bd",
+          "packet": "u17-u24-items-r3"
+        }
+      ]
+    },
+    {
+      "id": "tii-u21-004",
+      "rev": 1,
+      "family": "tii-u21-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-33",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u21-s01",
+        "order": 1
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "여러분, 다른 나라에서 처음 식사에 초대를 받으면 어떻게 행동해야 할지 몰라 당황할 때가 있지요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "예를 들어 어떤 곳에서는 손님의 잔이 비기 전에 차를 계속 채워 주는 것이 예절입니다. 반대로 어떤 곳에서는 손님이 잔을 다 비울 때까지 기다리는 것이 예절이지요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래서 차를 계속 따라 주는 모습을 보고 더 마시라고 강요한다고 오해하는 사람도 있습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "하지만 두 예절에는 모두 손님을 귀하게 여기는 마음이 담겨 있습니다. 겉으로 보이는 행동은 달라도 그 안에 담긴 뜻은 같을 때가 많습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그러니까 낯선 행동을 만났을 때는 좋고 나쁨을 판단하기 전에 그 행동에 담긴 뜻을 먼저 물어보는 것이 좋습니다. 지난 학기 우리 학교 교환학생 서른 명에게 물어보니, 스물한 명이 이렇게 물어본 뒤에 오해가 풀렸다고 답했습니다."
+        }
+      ],
+      "question": "무엇에 대한 내용인지 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "손님을 식사에 초대할 때 지켜야 하는 예절",
+        "교환학생이 외국 생활에서 겪는 어려움",
+        "낯선 문화의 행동에 담긴 뜻을 먼저 이해하는 태도",
+        "나라마다 차를 마시는 양이 다른 이유"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "강연자는 차를 따르는 예절을 예로 든 뒤 「그 행동에 담긴 뜻을 먼저 물어보는 것이 좋습니다」라고 말해요. 그러니까 낯선 문화의 행동에 담긴 뜻을 이해하는 태도에 대한 강연이에요. 식사 초대와 차 예절은 이 생각을 설명하려고 든 예일 뿐이라 ①은 답이 아니에요.",
+        "en": "After giving tea-pouring manners as an example, the speaker says 「그 행동에 담긴 뜻을 먼저 물어보는 것이 좋습니다」 (it is good to first ask about the meaning behind that behavior). So the lecture is about the attitude of understanding the meaning behind unfamiliar cultural behavior. The dinner invitation and the tea manners are only examples used to explain this idea, so ① is not the answer.",
+        "mn": "Илтгэгч цай аягалах ёсыг жишээ болгон дурдаад 「그 행동에 담긴 뜻을 먼저 물어보는 것이 좋습니다」 (тэр үйлдлийн цаад утгыг эхлээд асуух нь зүйтэй) гэж хэлдэг. Тэгэхээр энэ илтгэл танихгүй соёлын үйлдлийн цаад утгыг ойлгох хандлагын тухай юм. Хоолонд урих, цайны ёс нь энэ санааг тайлбарлах гэж авсан жишээ л тул ① хариулт биш."
+      },
+      "choiceNotes": [
+        "식사 초대와 차 예절은 생각을 설명하려고 든 예일 뿐이에요.",
+        "교환학생의 어려움이 아니라 낯선 행동을 대하는 태도를 말해요.",
+        "강연의 마지막 부분에서 말한 중심 내용이에요.",
+        "차를 마시는 양이 아니라 차를 따르는 예절을 예로 들었어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u21-s01.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The lecture's conclusion clearly signals the main idea, so the answer is unique. The distractors are plausible, and the three explanations agree. Pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "1a28721cdb61fbf6",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "강연 대본, 중심 내용 보기 구성, 다국어 해설 모두 기준에 부합하는 양호한 문항임.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "1a28721cdb61fbf6",
+          "packet": "u19-u24-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u21-005",
+      "rev": 2,
+      "family": "tii-u21-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-34",
+      "targetGrade": 4,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u21-s01",
+        "order": 2
+      },
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "여러분, 다른 나라에서 처음 식사에 초대를 받으면 어떻게 행동해야 할지 몰라 당황할 때가 있지요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "예를 들어 어떤 곳에서는 손님의 잔이 비기 전에 차를 계속 채워 주는 것이 예절입니다. 반대로 어떤 곳에서는 손님이 잔을 다 비울 때까지 기다리는 것이 예절이지요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래서 차를 계속 따라 주는 모습을 보고 더 마시라고 강요한다고 오해하는 사람도 있습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "하지만 두 예절에는 모두 손님을 귀하게 여기는 마음이 담겨 있습니다. 겉으로 보이는 행동은 달라도 그 안에 담긴 뜻은 같을 때가 많습니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "그러니까 낯선 행동을 만났을 때는 좋고 나쁨을 판단하기 전에 그 행동에 담긴 뜻을 먼저 물어보는 것이 좋습니다. 지난 학기 우리 학교 교환학생 서른 명에게 물어보니, 스물한 명이 이렇게 물어본 뒤에 오해가 풀렸다고 답했습니다."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "차를 계속 따라 주는 것을 강요로 오해하는 사람도 있다.",
+        "교환학생 서른 명 가운데 스물한 명은 물어본 뒤에도 오해가 풀리지 않았다.",
+        "잔이 빌 때까지 기다리는 곳에서는 손님을 덜 귀하게 여긴다.",
+        "낯선 행동을 보면 먼저 좋고 나쁨을 판단하는 것이 좋다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "강연자가 「차를 계속 따라 주는 모습을 보고 더 마시라고 강요한다고 오해하는 사람도 있습니다」라고 말해요. 그래서 ①이 맞아요. 「스물한 명이 이렇게 물어본 뒤에 오해가 풀렸다고 답했습니다」라고 했으니까 오해가 풀리지 않았다는 ②는 틀려요.",
+        "en": "The speaker says 「차를 계속 따라 주는 모습을 보고 더 마시라고 강요한다고 오해하는 사람도 있습니다」 (some people see tea being refilled again and again and mistake it for being pressured to drink more). So ① is correct. The speaker says 「스물한 명이 이렇게 물어본 뒤에 오해가 풀렸다고 답했습니다」 (twenty-one students said the misunderstanding was cleared up after asking), so ②, which says it was not cleared up, is wrong.",
+        "mn": "Илтгэгч 「차를 계속 따라 주는 모습을 보고 더 마시라고 강요한다고 오해하는 사람도 있습니다」 (цайг дахин дахин хийж өгөхийг хараад илүү уу гэж шахаж байна гэж буруу ойлгодог хүн ч бий) гэж хэлдэг. Тиймээс ① зөв. Илтгэгч 「스물한 명이 이렇게 물어본 뒤에 오해가 풀렸다고 답했습니다」 (хорин нэг оюутан ингэж асуусны дараа үл ойлголцол арилсан гэж хариулсан) гэж хэлсэн тул үл ойлголцол арилаагүй гэсэн ② буруу."
+      },
+      "choiceNotes": [
+        "차를 계속 따라 주는 모습을 보고 강요한다고 오해하는 사람도 있다고 했어요.",
+        "스물한 명은 물어본 뒤에 오해가 풀렸다고 답했어요.",
+        "두 예절 모두 손님을 귀하게 여기는 마음이 담겨 있다고 했어요.",
+        "좋고 나쁨을 판단하기 전에 뜻을 먼저 물어보라고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u21-s01.mp3",
+        "plays": 2,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ① 유일, 오답은 대본과 분명히 어긋나고 해설 세 언어가 일치한다. 정답이 대본 문장을 거의 그대로 옮긴 점만 사소하여 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02c37398e0ee1964",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "세트 대본과 정답 근거는 좋으나, 오답에 극단어 「모두」(②)가 쓰이고 ③·④를 대본 청취 없이 상식만으로 지울 수 있어 오답 보기를 수정해야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02c37398e0ee1964",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it myself and chose ①, which matches the line 「…강요한다고 오해하는 사람도 있습니다」. ③ contradicts 「두 예절에는 모두 손님을 귀하게 여기는 마음」 and ④ contradicts 「좋고 나쁨을 판단하기 전에 … 먼저 물어보는」, so the answer is unique. Type (TII-L-34 lecture, content match), level, numbers written as spoken, cultural neutrality and the three-language explanations are all fine. ③ and ④ reverse the lecture's claims in the usual TOPIK way, so B's 'eliminable by common sense' point is weak. B's suggested rewrite of ③ (「손님을 여기는 마음」) is also unnatural, so I do not accept it. However, ② is wrong only because of the absolute word 「모두」, which breaks §5.3 ('do not let wrong answers give themselves away with 모두·항상·절대'). The fix keeps the same number and flips only the fact. Since the guideline violation is explicit, the verdict is fix, not pass.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T17:27:15.774Z",
+          "rev": 1,
+          "hash": "02c37398e0ee1964",
+          "packet": "u19-u24-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 대본의 말을 비틀어 그럴듯하다. 4급 강연 세트 꼴과 세 언어 해설이 모두 바르므로 통과로 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "3e8c8c37e8ff7066",
+          "packet": "u17-u24-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "강연 담화의 구성, 합성 음성용 한글 수사 표기, 정답 유일성과 오답 설계, 3개 국어 해설 모두 기준에 부합함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T21:50:28.558Z",
+          "rev": 2,
+          "hash": "3e8c8c37e8ff7066",
+          "packet": "u17-u24-items-r2"
+        }
+      ]
+    }
+  ]
+}
