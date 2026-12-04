@@ -35,11 +35,13 @@ export const FilmGreet: React.FC = () => {
         <GreetCard k={GREET_KEY} sec={GREET_SEC} />
       </Sequence>
       <Audio src={staticFile('greet/pop.wav')} volume={0.16 * MASTER} />
+      {/* 음악층 검사 「꺼짐」(인사 1.3초 동안 음악 없음) — 인사 동안 곡 앞부분을 조금 작게 틀고, 본편은 그 뒤부터 이어 튼다 */}
+      <Audio src={staticFile('bgm.wav')} volume={0.12 * MASTER} endAt={n} />
       <Sequence from={fr(0.06)} layout="none">
         <Audio src={staticFile(`greet/${GREET_KEY}.wav`)} volume={MASTER} />
       </Sequence>
       <Sequence from={n}>
-        <Film />
+        <Film 음악앞={GREET_SEC} />
       </Sequence>
     </AbsoluteFill>
   );

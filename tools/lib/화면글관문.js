@@ -252,7 +252,8 @@ function 영상길이(file) {
 
 function 끝말줄(name, r, prep, where, 길이) {
   if (!/^LAB_/.test(String(name)) || (편날짜(name) || '') < END_FROM || !r || r.못잼 || !(길이 > 0)) return [];
-  const 표 = (r.시간표 || []).map(([글, 시작, 머묾]) => ({ 글: 고른글(글), 끝: (Number(시작) || 0) + (Number(머묾) || 0) }));
+  // 시간표는 새 글만 남긴다 — 끝에 다시 띄운 배운 말은 끝글(화면글검사.js)로 함께 본다
+  const 표 = [...(r.시간표 || []), ...(Array.isArray(r.끝글) ? [r.끝글] : [])].map(([글, 시작, 머묾]) => ({ 글: 고른글(글), 끝: (Number(시작) || 0) + (Number(머묾) || 0) }));
   if (!표.length) return [];
   const 마지막 = 표.reduce((a, b) => (b.끝 > a.끝 ? b : a));
   const 빈 = Math.round((길이 - 마지막.끝) * 10) / 10;

@@ -127,6 +127,16 @@
     "end": "c9e",
     "key": "warm coral-pink colour flows back into Mongle's white wool"
   },
+  "k1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "k1",
+    "end": "k1w",
+    "key": "chocolate-brown wool turns pure snow-white as the colour slips away from the tips of its ears"
+  },
   "c10": {
     "model": "Omni 1.2 Flash",
     "n": 1,

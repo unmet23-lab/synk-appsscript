@@ -13,7 +13,7 @@ import { measureText } from '@remotion/layout-utils';
 import { EN, KO } from '../lib/fonts';
 
 const INK = '#2B1B12';
-const SUB = '#6B5647'; // 읽기 · 뜻 둘째 줄(언제 쓰는지)
+const SUB = '#4A3A30'; // 읽기 · 뜻 둘째 줄 — M100 이해 시험 v1 셋이 흐린 읽기 줄을 못 읽어 한 단계 진하게(본보기 #6B5647)
 const PAPER = '#FFF8EC';
 const MEAN = '#2F4BA0';
 const clamp = { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' } as const;
@@ -23,7 +23,7 @@ const fr = (s: number) => Math.round(s * FPS);
 export type 말풍선말 = {
   key?: string; // 배우는 말(영상칸/계획.json _배우는말의 「말」) — 플로우영상 점검이 이 칸의 at · to를 잰다
   꼬리위?: boolean; // 말풍선을 y 아래에 두고 꼬리를 위(y)로 — 몽글이 위를 다 채운 아주 가까운 칸
-  읽크기?: number; // 읽기 줄 크기(안 적으면 50 — 교훈 L09)
+  읽크기?: number; // 읽기 줄 크기(안 적으면 56 — 교훈 L09 · 이해 시험 v1)
   at: number; // 시작 초
   to: number; // 끝 초
   ko?: string[]; // 한글 줄(두 줄까지)
@@ -106,7 +106,7 @@ export const 말풍선: React.FC<{ w: 말풍선말 }> = ({ w }) => {
   const 뜻크기본 = (i: number, 기준: number) => (i === 0 || w.한문장 ? 기준 : Math.round(기준 * 0.8));
   const 뜻넓이 = Math.max(0, ...뜻줄.map((t, i) => 폭(t, 글, '700', 뜻크기본(i, 뜻기본))));
   const 뜻 = 맞춘크기(뜻기본, 뜻넓이, 글자리, 뜻최소);
-  const 읽기본 = w.읽크기 ?? 50;
+  const 읽기본 = w.읽크기 ?? 56; // M100 이해 시험 v1 — 50 → 56
   const 읽넓이 = w.read ? 폭(w.read, 글, '600', 읽기본) : 0;
   const 읽 = 맞춘크기(읽기본, 읽넓이, 글자리, 읽최소);
   const 뜻크 = (i: number) => 뜻크기본(i, 뜻);

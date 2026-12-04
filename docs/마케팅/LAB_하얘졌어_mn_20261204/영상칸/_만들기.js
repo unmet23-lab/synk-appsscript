@@ -19,6 +19,7 @@ const MBF = " Mongle's sides stay smooth and round: no arms, hands, flippers or 
 const MM = ' When Mongle speaks, its mouth is only a tiny dark felt mouth (a small soft felt oval, no teeth and no tongue).';
 const ST = ' The wooden door stays plain: no sign, no number, no window in it. No signs, no screens, no writing, no numbers and no clock faces anywhere. No sweat beads and no droplets on any surface, only the one felt sweat drop where the start frame shows it. Nothing is drawn over the picture. The camera does not move.';
 const CC = ' Exception for this shot only: Mongle\'s wool colour changes exactly as written in ACTION; everything else keeps its shape, size and colour.';
+const KC = ' Exception for this shot only: Kkamong\'s wool colour changes exactly as written in ACTION; everything else keeps its shape, size and colour. Kkamong has no horns, no spikes on its head, no teeth and no fangs.';
 
 // [칸, 길이(초), a 글, a key, b 글, b key, 몽글 몸 규칙, 마린, 까몽(KD · KW · ''), 색 바뀜]
 const clips = [
@@ -67,6 +68,12 @@ const clips = [
     'warm coral-pink colour flows back into Mongle\'s white wool',
     'Extreme close-up of Mongle from the start frame; the last frame is the given end frame. ACTION: From 0 to 1.2 s warm coral-pink colour seeps back into Mongle\'s white wool, rising steadily from its scalloped hem up to the top of its dome; from 1.2 to 3 s Mongle, coral-pink again, stretches up a little taller and beams, its eyes curving into happy arcs and its wide open happy felt smile moving as it says a few bright confident words, pink blush appearing, exactly as in the end frame. Marin and Kkamong are not in this shot.',
     'warm coral-pink colour seeps back into Mongle\'s white wool', MBS, false, '', true],
+  // 이해 시험 v1 둘이 「끝의 하얀 용이 아까 그 갈색 용인지 · 왜 하얘졌는지」 — 문틈으로 지켜보던 까몽이 자기 차례를 앞두고 새하얗게 질리는 샷(12-04)
+  ['k1', 3,
+    'Close-up of the door gap from the start frame; the last frame is the given end frame. ACTION: From 0 to 0.6 s Kkamong peeks through the narrow door gap, frozen, staring wide-eyed into the room; from 0.6 to 2.2 s its chocolate-brown wool turns pure snow-white as the colour slips away from the tips of its ears down over its whole head, exactly as in the end frame; from 2.2 to 3 s it stays white and frozen. Its shape, eyes and tiny closed mouth never change. Mongle and Marin are not in this shot.',
+    'chocolate-brown wool turns pure snow-white as the colour slips away from the tips of its ears',
+    'Close-up of the door gap from the start frame; the last frame is the given end frame. ACTION: From 0 to 0.6 s Kkamong peeks through the narrow door gap, frozen, staring wide-eyed into the room; from 0.6 to 2.2 s its chocolate-brown wool goes pure snow-white as the colour seeps away from the tips of its ears down over its whole head, exactly as in the end frame; from 2.2 to 3 s it stays white and frozen. Its shape, eyes and tiny closed mouth never change. Mongle and Marin are not in this shot.',
+    'chocolate-brown wool goes pure snow-white as the colour seeps away from the tips of its ears', '', false, KD, 'k'],
   ['c10', 4,
     'Wide shot of the felt hallway from the start frame. ACTION: From 0 to 1.2 s Mongle, coral-pink, bounces happily once on the floor in front of the open door; at 1.2 s it notices the bench and stops, its happy arc eyes opening into round surprised bead eyes, and its tiny felt mouth says a few small words at 1.6 s; Kkamong on the bench, pure snow-white all over, sits stiff and frozen with its white wings clamped to its sides, then from 2.2 s slowly turns its head toward Mongle with small blank eyes, its tiny mouth moving weakly as it mumbles a few words.',
     'its happy arc eyes opening into round surprised bead eyes',
@@ -76,7 +83,7 @@ const clips = [
 
 // 시작 · 끝 그림 이름(영상칸/시작/<이름>.jpg) — c6은 c6w(새하얀 몽글)로 끝나고, c9는 c6w에서 시작해 c9e(산호색 활짝)로 끝난다
 const 시작 = { c9: 'c6w' };
-const 끝 = { c6: 'c6w', c9: 'c9e' };
+const 끝 = { c6: 'c6w', c9: 'c9e', k1: 'k1w' };
 const plan = {
   _예산: 220,
   _배우는말: [
@@ -94,7 +101,7 @@ for (const [id, sec, a, ak, b, bk, mb, marin, kk, cc] of clips.filter((c) => !�
   if (!text.includes(key)) throw new Error(`${id}: key가 글에 없음`);
   if (/tremble|shake|shudder/i.test(text)) throw new Error(`${id}: 떨림 낱말`);
   const 몽글나옴 = mb !== '';
-  const prompt = text + (cc ? CC : '') + (marin ? MD : '') + kk + (몽글나옴 ? mb + MM : '') + ST;
+  const prompt = text + (cc === 'k' ? KC : cc ? CC : '') + (marin ? MD : '') + kk + (몽글나옴 ? mb + MM : '') + ST;
   plan[id] = { model: 'Omni 1.2 Flash', n: 1, cost: String(sec * 3), dur: `${sec}초`, proj: 'omni', start: 시작[id] || id, ...(끝[id] ? { end: 끝[id] } : {}), key };
   지.클립.push({ id, prompt });
 }

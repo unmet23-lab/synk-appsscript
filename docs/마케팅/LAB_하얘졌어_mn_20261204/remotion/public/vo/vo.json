@@ -15,7 +15,7 @@
   "seed": 1204,
   "lufs": -16
  },
- "made": "2026-12-03T23:49:53.070Z",
+ "made": "2026-12-04T03:07:31.298Z",
  "lines": [
   {
    "id": "m2",
@@ -119,10 +119,10 @@
   {
    "id": "k10",
    "text": "머릿속이 하얘졌어…",
-   "dur": 1.707,
-   "syllablesPerSec": 4.69,
+   "dur": 1.608,
+   "syllablesPerSec": 4.98,
    "src": "k10.wav",
-   "key": "b77e5c6a7c9e3881f76ee0aa1379a7e8",
+   "key": "5f4e41b8155062ca43628fef31b7cf44",
    "words": 2
   }
  ]

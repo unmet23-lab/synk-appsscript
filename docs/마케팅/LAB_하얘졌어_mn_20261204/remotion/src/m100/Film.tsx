@@ -48,20 +48,21 @@ const Cuts: React.FC<{ from?: number; to?: number }> = ({ from = 0, to = FILM })
   </>
 );
 
-// 민트 수험표 — 위쪽 가운데, 왼쪽에 짙은 민트 띠(수험표 머리), 크림 바탕. 0초 훅이라 표정먼저 없이 바로 뜬다
+// 민트 수험표 — 위쪽 가운데, 위쪽에 짙은 민트 띠(수험표 머리), 가운데 정렬 · 기울이지 않음(이해 시험 v1 둘이 병원 편의 왼쪽 띠 접수표와 같아 보인다고 짚음).
+// 0초 훅이라 표정먼저 없이 바로 뜬다
 const Head: React.FC = () => {
   const frame = useCurrentFrame();
   if (frame < fr(HEAD.at) || frame >= fr(HEAD.to)) return null;
   const p = pop(frame, HEAD.at);
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
-    <div style={{ position: 'absolute', left: 0, right: 0, top: HEAD.top, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `translateX(-28px) rotate(-1.5deg) scale(${0.9 + 0.1 * p})` }}>
-      <div style={{ display: 'flex', alignItems: 'stretch', borderRadius: 22, border: `5px solid ${INK}`, overflow: 'hidden', boxShadow: '0 12px 24px rgba(0,0,0,0.32)' }}>
-        <div style={{ width: 24, background: MINT_D }} />
-        <div style={{ background: CREAM, padding: '16px 30px 18px', textAlign: 'left' }}>
+    <div style={{ position: 'absolute', left: 0, right: 0, top: HEAD.top, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o, transform: `translateX(-48px) scale(${0.9 + 0.1 * p})` }}>
+      <div style={{ borderRadius: 26, border: `5px solid ${INK}`, overflow: 'hidden', boxShadow: '0 12px 24px rgba(0,0,0,0.32)', background: CREAM, textAlign: 'center' }}>
+        <div style={{ height: 22, background: MINT_D }} />
+        <div style={{ padding: '14px 34px 18px' }}>
           <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 52, color: INK, lineHeight: 1.12, whiteSpace: 'nowrap' }}>{HEAD.l1}</div>
           {HEAD.l2.map((l, i) => (
-            <div key={i} style={{ fontFamily: EN, fontWeight: 700, fontSize: 44, color: MINT_D, lineHeight: 1.2, marginTop: i ? 0 : 8, whiteSpace: 'nowrap' }}>{l}</div>
+            <div key={i} style={{ fontFamily: EN, fontWeight: 700, fontSize: 46, color: MINT_D, lineHeight: 1.2, marginTop: i ? 0 : 8, whiteSpace: 'nowrap' }}>{l}</div>
           ))}
         </div>
       </div>
@@ -69,7 +70,7 @@ const Head: React.FC = () => {
   );
 };
 
-// 긴장 게이지 — 위쪽 가운데 알약: 이름 · 세 칸 · n/3. 3/3에서 새하얗게 질리고, 색이 돌아오는 칸에서 0으로 내려가며 사라진다
+// 긴장 게이지 — 위쪽 가운데 알약: 이름 · 세 칸 · n/3. 3/3까지 빨간 칸으로 차고(이해 시험 v1 — 하얀 칸은 빈 칸으로 읽혔다), 색이 돌아오는 칸에서 0으로 내려가며 사라진다
 const Gauge: React.FC = () => {
   const frame = useCurrentFrame();
   const t = frame / FPS;
@@ -77,13 +78,12 @@ const Gauge: React.FC = () => {
   const n = [...GAUGE.단계].reverse().find(([at]) => t >= at)?.[1] ?? 0;
   const lastAt = [...GAUGE.단계].reverse().find(([at]) => t >= at)?.[0] ?? GAUGE.from;
   const bump = interpolate(frame, [fr(lastAt), fr(lastAt) + 4, fr(lastAt) + 10], [1, 1.12, 1], clamp);
-  const 하양 = t >= GAUGE.하양[0] && t < GAUGE.하양[1];
   const p = pop(frame, GAUGE.from);
   const o = interpolate(frame, [fr(GAUGE.to) - 12, fr(GAUGE.to)], [1, 0], clamp);
-  const fill = 하양 ? '#FFFFFF' : CORAL;
+  const fill = CORAL;
   return (
     <div style={{ position: 'absolute', left: 0, right: 0, top: GAUGE.top, display: 'flex', justifyContent: 'center', opacity: Math.min(1, p * 1.5) * o }}>
-      <div style={{ display: 'flex', alignItems: 'center', gap: 18, background: 하양 ? '#E9EEF2' : MINT, border: `5px solid ${INK}`, borderRadius: 999, padding: '10px 28px', boxShadow: '0 10px 20px rgba(0,0,0,0.3)', transform: `scale(${bump})` }}>
+      <div style={{ display: 'flex', alignItems: 'center', gap: 18, background: MINT, border: `5px solid ${INK}`, borderRadius: 999, padding: '10px 28px', boxShadow: '0 10px 20px rgba(0,0,0,0.3)', transform: `scale(${bump})` }}>
         <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 50, color: INK }}>{GAUGE.이름}</span>
         <div style={{ display: 'flex', gap: 8 }}>
           {[1, 2, 3].map((k) => (
@@ -96,9 +96,9 @@ const Gauge: React.FC = () => {
   );
 };
 
-const Sound: React.FC<{ from: number; to: number; music: boolean }> = ({ from, to, music }) => (
+const Sound: React.FC<{ from: number; to: number; music: boolean; 음악앞?: number }> = ({ from, to, music, 음악앞 = 0 }) => (
   <>
-    {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.15 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
+    {music ? <Audio src={staticFile('bgm.wav')} startFrom={fr(음악앞)} volume={(i) => MASTER * 0.15 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(음악앞) + fr(to - from)} /> : null}
     {/* 방 바탕(합성 잡음)은 두지 않는다 — 11-27 결정 「바탕 소리는 실제 녹음만」 */}
     {VO.filter(([t]) => t >= from - 0.01 && t < to).map(([t, v, vol]) => (
       <Sequence key={v} from={fr(t - from)} layout="none">
@@ -121,13 +121,14 @@ export const SceneBare: React.FC = () => (
   </AbsoluteFill>
 );
 
-export const Film: React.FC = () => (
+// 음악앞 = 앞에 붙은 인사 카드가 이미 튼 배경음 초(Greeting.tsx) — 본편은 곡의 그 자리부터 이어 튼다
+export const Film: React.FC<{ 음악앞?: number }> = ({ 음악앞 = 0 }) => (
   <AbsoluteFill style={{ backgroundColor: '#1d1712' }}>
     <Cuts />
     <Head />
     <Gauge />
     {SAYS.map((s, i) => <말풍선 key={i} w={s} />)}
-    <Sound from={0} to={FILM} music />
+    <Sound from={0} to={FILM} music 음악앞={음악앞} />
   </AbsoluteFill>
 );
 
@@ -135,11 +136,11 @@ export const Film: React.FC = () => (
 export const Cover: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: '#1d1712' }}>
     <Img src={staticFile('still/c7.jpg')} style={{ position: 'absolute', left: 0, top: 0, width: 1080, height: 1920 }} />
-    <div style={{ position: 'absolute', left: 0, right: 0, top: 300, display: 'flex', justifyContent: 'center' }}>
-      <div style={{ display: 'flex', alignItems: 'stretch', borderRadius: 24, border: `6px solid ${INK}`, overflow: 'hidden', boxShadow: '0 12px 24px rgba(0,0,0,0.32)', transform: 'rotate(-1.5deg)' }}>
+    <div style={{ position: 'absolute', left: 0, right: 0, top: 300, display: 'flex', justifyContent: 'center', transform: 'translateX(-48px)' }}>
+      <div style={{ display: 'flex', alignItems: 'stretch', borderRadius: 24, border: `6px solid ${INK}`, overflow: 'hidden', boxShadow: '0 12px 24px rgba(0,0,0,0.32)' }}>
         <div style={{ width: 30, background: MINT_D }} />
         <div style={{ background: CREAM, padding: '22px 40px 26px', textAlign: 'center' }}>
-          <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 96, color: INK, lineHeight: 1.12 }}>머릿속이 하얘졌어…</div>
+          <div style={{ fontFamily: KO, fontWeight: 900, fontSize: 80, color: INK, lineHeight: 1.12, whiteSpace: 'nowrap' }}>머릿속이 하얘졌어…</div>
           <div style={{ fontFamily: EN, fontWeight: 800, fontSize: 54, color: MINT_D, lineHeight: 1.2, marginTop: 10 }}>Сандарсан үедээ хэлэх 3 үг</div>
         </div>
       </div>
