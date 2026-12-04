@@ -191,11 +191,11 @@ function roll(el, text) {
 function paintGreet(fade) {
   const n = visible().length, all = queueAll().length, room = Q.room && roomById(Q.room);
   let g, l;
-  if (!all) { g = `${USER.name}님,<br>오늘 카드를 다 넘겼어요.`; l = '새 일이 오면 맨 앞에 한 장이 놓여요.'; }
+  if (!all) { g = `${USER.name}님, <br>오늘 카드를 다 넘겼어요.`; l = '새 일이 오면 맨 앞에 한 장이 놓여요.'; }
   // 방을 고른 동안은 둘째 줄을 비운다. 인사가 이미 그 방에 남은 장수를 말한 뒤 「그 방에 온 일만 모았어요」가 같은 상태를 되풀이했다(12-04 맹검 4차)
-  else if (room) { g = `${room.name}에<br>남은 카드는 <em class="gn">${n}</em>장이에요.`; l = n ? '' : '이 방의 일은 다 끝냈어요.'; }
+  else if (room) { g = `${room.name}에 <br>남은 카드는 <em class="gn">${n}</em>장이에요.`; l = n ? '' : '이 방의 일은 다 끝냈어요.'; }
   // 「오늘 차례는 8장」은 할 일 장수를 차례라고 불러 어색했다(12-04 맹검 4차). 다 끝낸 날의 「오늘 카드를 다 넘겼어요」와 짝을 맞춘다
-  else { g = `${USER.name}님,<br>오늘 넘길 카드는 <em class="gn">${n}</em>장이에요.`; l = '급한 카드가 맨 앞에 있어요. 한 장을 끝내면 다음 카드가 앞으로 나와요.'; }
+  else { g = `${USER.name}님, <br>오늘 넘길 카드는 <em class="gn">${n}</em>장이에요.`; l = '급한 카드가 맨 앞에 있어요.\n한 장을 끝내면 다음 카드가 앞으로 나와요.'; }
   const h = $('#greet'), p = $('#lede'), key = (room ? room.id : 'all') + (all ? '' : '0');
   if (h.dataset.key === key) { roll(h.querySelector('.gn'), n); p.textContent = l; return; }
   // 방을 고른 동안에만 인사 밑에 「모든 카드 보기」를 둔다(선반 오른쪽 위에 홀로 떠 있었다, 12-04 맹검 2차)
@@ -904,6 +904,8 @@ let rz;
 function relayout() { if (Q.screen !== 'lobby') { markTab(true); paintMeter(); fitDeck(); if (Q.tab === 'people') layoutTags(false); } $$('.seg').forEach(s => s._place && s._place(true)); }
 new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(relayout, 80); }).observe($('#device'));
 document.fonts.ready.then(() => fitDeck());
+// 글꼴이 늦게 들어오면 글자 폭이 바뀌어 고르는 줄의 흰 알약이 옆 칸으로 밀려 보였다(12-04 마지막 확인)
+document.fonts.addEventListener?.('loadingdone', () => { clearTimeout(rz); rz = setTimeout(relayout, 30); });
 // 휴대폰에서 내려 읽는 동안에만 상태 줄 밑 흐림을 길게 늘인다. 맨 위에서 늘이면 내 사원증 윗부분까지 흐려진다(12-04 맹검 3차)
 // 끝낸 일 줄이 위로 다 올라가면 지금 자리와 끝낸 일 수를 적은 작은 머리 줄이 붙는다. 상태 줄 밑에 이름 없는 막대 끝만 남아 로딩 표시처럼 읽혔다(12-04 맹검 4차)
 function paintMini() {

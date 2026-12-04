@@ -70,6 +70,8 @@
       <button class="dbtn" type="button" data-motion aria-pressed="false">움직임 줄이기</button>
       <button class="dbtn" type="button" data-sound aria-pressed="false">소리</button>`;
     body.appendChild(bar);
+    // 막대가 넘치는 좁은 창에서는 마우스 휠로도 옆으로 민다
+    bar.addEventListener('wheel', e => { if (!e.deltaX) bar.scrollLeft += e.deltaY; }, { passive: true });
 
     const was = document.createElement('div');
     was.className = 'was'; was.id = 'was'; was.hidden = true;
