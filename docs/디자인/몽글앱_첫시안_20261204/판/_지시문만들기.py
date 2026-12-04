@@ -48,6 +48,14 @@ REF_HUNG = "Attached images in order: (1) four felt objects from our app — mat
 
 TAIL_KKOT = TAIL_PPANG.replace("빵 on the bakery sign", "꽃 on the flower shop sign").replace("no sesame seeds", "no tiny scattered blossoms")
 
+# 넷째 날 장면의 참고 그림 설명(붙이는 차례가 곧 번호다). (3)은 길 그림에서 오린 카페다.
+REF_CAFE = REFS + " (3) the café — this is the same shop on our app's map: copy its deep navy signboard, sage-green scalloped felt awning, cream felt walls, terracotta roof edge, wide warm window with wooden frames, small round wooden table with two little felt chairs, and wooden door with a warm lit pane; ignore the writing on its sign."
+REF_CAFESIGN = REF_CAFE + " (4) the exact word for the sign — copy the shape, position and spacing of its four separate pieces, but make them out of thick cream felt. (5) another shop on the same street from the same app — match ONLY its camera height, distance, framing, sign size and morning light, so the two scenes feel like one street; do not copy its building, colours, tulips or letter."
+REF_MUGBOX = REF_CAFE + " (4) the same kind of scene in another shop of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty counter in front of it; do not copy its box, flowers or colours."
+REF_KP = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) two letter shapes side by side — the silhouettes and proportions the two objects must follow: the left object follows the left shape, the right object follows the right shape. Never draw the letters themselves."
+
+TAIL_KEOPI = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 커피 on the café sign").replace("no sesame seeds", "no coffee beans")
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -183,6 +191,35 @@ SUBJECT: exactly ONE needle-felt object, centred, filling about 72% of the image
 SILHOUETTE: the whole object must follow the letter shape in the second reference image: one short upright stroke on top, one horizontal bar under it, and two legs spreading out below. Keep it simple and chunky so the shape reads at a glance.
 LIGHT: soft, even light from the upper left. No shadow on the background.
 There is NO mascot, no character and no face anywhere in this image.""", REF_HUNG),
+
+    # ── 넷째 날, 카페(유호님 12-05 「응, 이어서 만들어줘」). 커피를 주문했는데 코피라고 넣어 휴지가 나온다 ──
+    # 오늘의 장면(4일째) — 간판 「커피」. ㅋ, ㅓ, ㅍ, ㅣ가 따로 떨어진 펠트 조각이어야 차례로 켤 수 있다.
+    "day4": (PORTRAIT, TAIL_KEOPI, """PLACE: the little café in the café reference image, seen straight from the street in front of it: terracotta felt roof edge, sage-green scalloped felt awning, cream felt walls, a wide warm window with wooden frames, a small wooden door with a warm lit pane on the right, round green bushes beside it. In front of the window on the left stands a small round wooden table with two little felt chairs, and on the table one plain cream felt cup seen from the side.
+LIGHT: soft morning sun, pale blue sky, long gentle shadows, the café window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 커피 (the Korean word for 'coffee'). Copy them exactly from the word reference image: 커 on the left, made of ㅋ and ㅓ (whose short stroke points LEFT), and 피 on the right, made of ㅍ and ㅣ. They are four separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep navy felt.
+SCENE: MONGLE stands on the pavement in front of the café, a little right of the table, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_CAFESIGN),
+
+    # 글자 만들기(4일째) — 카페 계산대의 커다란 머그. 커피를 다 만들면 김이 오른다(mug2.txt로 김만 그린다).
+    # 몽글은 머그 뒤에서 내다본다. 테두리를 정면 높이에서 봐 머그 안(구멍)이 보이지 않게 한다.
+    "mug": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little café. On the counter stands one big felt coffee mug, much bigger than the mascot: a short, wide cylinder of warm oatmeal-cream felt, wider than it is tall, with one thick rounded handle on its right side. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its rim, so the rim is one straight line and the inside of the mug cannot be seen at all. The front is completely EMPTY — plain even felt with no letters, patches, buttons, stitches or marks; one thin deep-navy felt stripe runs along its rim and one along its base. Behind the mug, the warm café window and a shelf of small cups, softly out of focus.
+LIGHT: soft warm morning light from the left, even across the whole front of the mug.
+SCENE: MONGLE peeks over the rim of the mug from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the rim, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is on or around the mug, and there is no steam.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head; the flat front of the mug fills from 28% to 72% of the height and about 80% of the width, with the handle reaching towards the right edge; the bottom 28% is the plain wooden counter top in front of the mug, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_MUGBOX),
+
+    # 글자를 닮은 물건(4일째) — ㅋ은 캣타워(기둥에 판 둘, ㄱ에 판 하나 더), ㅍ은 장난감 피아노(건반 판과 다리). 한 장에서 반씩 오린다.
+    "things4": (LAND, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly two separate needle-felt objects side by side, one centred in each half of the image, each filling about 70% of the image height, with wide empty white space between them. Each object is seen straight from the front.
+LEFT, a cat tower that follows the left letter shape: one thick upright post on the RIGHT side, wrapped in rough honey-brown jute like a scratching post; from the very top of the post one flat platform reaches out to the left, and from the middle of the post a second flat platform of about the same length reaches out to the left. The platforms are thick soft sage-green felt cushions. The post stands on one small flat sage-green base. Nothing on it — no cat, no toys, no balls.
+RIGHT, a small toy piano that follows the right letter shape: one long flat keyboard bar lying across the top, with cream felt keys and a few plain dark felt keys facing the viewer; under it two short straight upright legs, set a little in from its ends; the legs stand on one long flat bar across the bottom, as long as the keyboard. Between the legs there is only empty white space. Coral felt body, legs and bottom bar.
+LIGHT: soft, even light from the upper left. Under each object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_KP),
+
+    # 몽글 도와주기(4일째) — 커피를 「코피」라고 주문해 휴지 상자가 나왔다(코피는 nosebleed).
+    "tissues": (SQUARE, TAIL_NO_TEXT, """PLACE: at the pickup counter of the same little café: a wide plain wooden counter in front, the warm café window and a shelf of small cups softly out of focus behind.
+LIGHT: soft warm morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, lies one small plain wooden tray, and on the tray, exactly where a cup of coffee should be, stands one small box of tissues made of plain cream felt, with one soft white tissue puffing up out of its top. The box is seen from the front at counter height, so its top opening cannot be seen. It must read at once as a box of tissues handed over instead of a coffee. Mongle stares at the tissues, baffled, as if it had asked for something else. No other objects on the counter.
+LAYOUT: Mongle and the tray both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_CAFE),
 }
 
 
@@ -207,12 +244,25 @@ Keep Image 1 exactly as it is — the same square frame, camera, ledge, shop, ba
     "dayend3": """Image 1 is the finished picture to edit. Image 2 shows the felt ball, Image 3 shows how the tulips look.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the same sleeping mascot with its closed eyes, the same colours and evening light — and change TWO things only: (1) the loaf of bread is gone; on the same small wooden tray there now stands one plain round cream felt vase with three smooth felt tulips: rose, cream and yellow; (2) the round felt ball from Image 2 rests on the wooden floor just in front of the mattress, between the mattress and the tray, about a third as tall as the mascot.""",
+    # 머그에 커피가 차서 김이 오른다(몽글과 겹치지 않게 왼쪽 반에서만)
+    "mug2": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, mug, empty front, navy stripes, handle, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the big mug is now full of hot coffee, so three soft wavy wisps of white felt steam rise from the LEFT half of its rim up into the background (gentle S-shaped wisps — not circles, not loops, not spirals). The steam does not cover any part of the mascot, does not touch the handle and does not hang over the front of the mug.""",
+    # 주문을 고치면 휴지 대신 커피가 나온다. 저녁 방 쟁반의 컵과 같은 테이크아웃 컵
+    # (첫 판의 손잡이 없는 크림색 컵은 마시멜로처럼 읽혀 다시 그렸다, 12-05)
+    "gotcoffee": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same square frame, camera, counter, wooden tray, café, background and light — and change TWO things only: (1) the box of tissues is gone, and on the same tray there now stands one takeaway coffee cup as tall as the box was: plain cream felt with a wide plain chocolate-brown felt sleeve around its middle and a smooth domed cream lid that has no hole and no opening, seen from the side, with one soft wavy wisp of white felt steam rising just above the lid (not a circle, not a loop). It must read at once as a hot coffee to go; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(4일째): 같은 방 쟁반에 커피 컵이 늘었다
+    "dayend4": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips on the tray, the felt ball on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the same small wooden tray, next to the vase, there now stands one small takeaway coffee cup of plain cream felt with a plain brown felt sleeve and a smooth domed cream lid that has no hole and no opening, seen from the side.""",
 }
 
 
 def main():
     for name, (shape, tail, body, *refs) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
     for name, body in EDITS.items():

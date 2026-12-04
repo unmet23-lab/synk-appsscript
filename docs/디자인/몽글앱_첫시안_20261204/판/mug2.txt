@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, mug, empty front, navy stripes, handle, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the big mug is now full of hot coffee, so three soft wavy wisps of white felt steam rise from the LEFT half of its rim up into the background (gentle S-shaped wisps — not circles, not loops, not spirals). The steam does not cover any part of the mascot, does not touch the handle and does not hang over the front of the mug.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

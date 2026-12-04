@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24328-cbeb-75f1-a880-b2c37566876b"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll add three soft white felt steam wisps above the left half of the rim, keeping everything else unchanged.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Three soft white felt steam wisps rise from the mug’s left rim, leaving the mascot unobstructed."}}
+{"type":"turn.completed","usage":{"input_tokens":80519,"cached_input_tokens":61952,"cache_write_input_tokens":0,"output_tokens":691,"reasoning_output_tokens":43}}

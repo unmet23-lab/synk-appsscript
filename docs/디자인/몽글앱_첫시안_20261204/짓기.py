@@ -54,6 +54,17 @@ SOUNDS = {
     "kk": STAGE / "voice" / "ytg.mp3",          # 끄
     "at": STAGE / "voice" / "12yz.mp3",         # 앋(글자 아래 ㅊ의 소리)
     "kkot": 자산 / "kkot.mp3",                   # 꽃
+    # 넷째 날 카페. 「코피」는 승인 목록에 없어 꽃과 같은 목소리 · 같은 설정으로 하나만 새로 만들었다
+    "eo": STAGE / "voice" / "131w.mp3",         # 어
+    "i": STAGE / "voice" / "13ec.mp3",          # 이
+    "k": STAGE / "voice" / "1564.mp3",          # 크
+    "p": STAGE / "voice" / "162s.mp3",          # 프
+    "keo": STAGE / "voice" / "14v8.mp3",        # 커
+    "pi": STAGE / "voice" / "164c.mp3",         # 피
+    "keopi": STAGE / "voice" / "14v8164c.mp3",  # 커피
+    "kaetawo": STAGE / "voice" / "14tf158g139o.mp3",  # 캣타워
+    "piano": STAGE / "voice" / "164c12ysz20.mp3",     # 피아노
+    "kopi": 자산 / "kopi.mp3",                   # 코피
 }
 
 
@@ -528,22 +539,29 @@ def build_things():
     im = Image.open(latest("things")).convert("RGB")
     q = im.width // 2
     for name, (cx, cy) in {"lamp": (0, 0), "laptop": (1, 0), "basket": (0, 1), "ball": (1, 1)}.items():
-        part = im.crop((cx * q, cy * q, cx * q + q, cy * q + q))
-        al = np.asarray(nukki(part.resize((q * 2, q * 2), Image.LANCZOS), f"thing_{name}").split()[3].resize(part.size, Image.LANCZOS)).astype(np.float32) / 255
-        a = np.asarray(part).astype(np.float32)
-        # 발치에 남은 옅은 회색 그림자는 걷는다(물건 속 크림색은 바깥과 이어지지 않아 그대로 남는다)
-        mx, mn = a.max(2), a.min(2)
-        pale = ((mx - mn) / np.maximum(mx, 1) < .09) & (mn > 150)
-        seed = al < .05
-        n, lab = cv2.connectedComponents((pale | seed).astype(np.uint8))
-        al = np.where(np.isin(lab, np.unique(lab[seed])) & pale, 0, al)
-        n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx((al > .5).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
-        body = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
-        al = np.clip(cv2.GaussianBlur((al * cv2.dilate(body, np.ones((5, 5), np.uint8))).astype(np.float32), (0, 0), .7), 0, 1)
-        ys, xs = np.where(al > .06)
-        o = Image.fromarray(np.dstack([a, al * 255]).astype(np.uint8), "RGBA").crop((int(xs.min()) - 2, int(ys.min()) - 2, int(xs.max()) + 3, int(ys.max()) + 3))
-        k = min(1, 452 / o.height)
-        save_webp(o.resize((round(o.width * k), round(o.height * k)), Image.LANCZOS), name, q=90)
+        cut_object(im.crop((cx * q, cy * q, cx * q + q, cy * q + q)), name)
+
+
+def cut_object(part, name):
+    """흰 바탕에 구운 물건 하나를 오려 자산/<name>.webp로 둔다(높이 452 이하). 발치에 남은 옅은 회색 그림자는 걷는다
+    (물건 속 크림색은 바깥과 이어지지 않아 그대로 남는다)."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    al = np.asarray(nukki(part.resize((part.width * 2, part.height * 2), Image.LANCZOS), f"thing_{name}").split()[3].resize(part.size, Image.LANCZOS)).astype(np.float32) / 255
+    a = np.asarray(part).astype(np.float32)
+    mx, mn = a.max(2), a.min(2)
+    pale = ((mx - mn) / np.maximum(mx, 1) < .09) & (mn > 150)
+    seed = al < .05
+    n, lab = cv2.connectedComponents((pale | seed).astype(np.uint8))
+    al = np.where(np.isin(lab, np.unique(lab[seed])) & pale, 0, al)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(cv2.morphologyEx((al > .5).astype(np.uint8), cv2.MORPH_OPEN, np.ones((3, 3), np.uint8)))
+    body = (lab == 1 + int(np.argmax(st[1:, 4]))).astype(np.uint8)
+    al = np.clip(cv2.GaussianBlur((al * cv2.dilate(body, np.ones((5, 5), np.uint8))).astype(np.float32), (0, 0), .7), 0, 1)
+    ys, xs = np.where(al > .06)
+    o = Image.fromarray(np.dstack([a, al * 255]).astype(np.uint8), "RGBA").crop((int(xs.min()) - 2, int(ys.min()) - 2, int(xs.max()) + 3, int(ys.max()) + 3))
+    k = min(1, 452 / o.height)
+    save_webp(o.resize((round(o.width * k), round(o.height * k)), Image.LANCZOS), name, q=90)
 
 
 def build_play():
@@ -551,7 +569,8 @@ def build_play():
     from PIL import Image
     print("[자산] 글자를 만드는 자리")
     top, info = 170, {}
-    for name, panel, table in [("tote", (71, 530, 946, 1110), 1137), ("board", (80, 491, 937, 1091), 1132), ("planter", (60, 542, 964, 1050), 1090)]:
+    for name, panel, table in [("tote", (71, 530, 946, 1110), 1137), ("board", (80, 491, 937, 1091), 1132), ("planter", (60, 542, 964, 1050), 1090),
+                               ("mug", (50, 505, 866, 1060), 1095)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -559,7 +578,45 @@ def build_play():
         info[name] = {"size": list(c.size), "panel": pct([panel[0], panel[1] - top, panel[2], panel[3] - top], *c.size),
                       "table": round((table - top) / c.height * 100, 3)}
     info["planter"]["bloom"] = build_bloom(top)
+    info["mug"]["bloom"] = build_steam(top)
     merge_sign(play=info)
+
+
+def build_steam(top):
+    """카페 머그: 빈 머그(mug)와 같은 구도로 김이 오르는 그림(mug2)에서 테두리 위 왼쪽의 김만 오린다.
+    둘레 빛깔은 빈 머그 그림에 맞춘다. 화면에서는 다 만든 뒤 아래에서 천천히 떠오른다."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("mug")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("mug2")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    x0, y0, x1, y1 = 96, 200, 456, 506  # 테두리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d0 = np.abs(cv2.GaussianBlur(A, (0, 0), 2) - cv2.GaussianBlur(B, (0, 0), 2)).sum(2)
+    known = cv2.erode((d0 < 40).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
+    ks = cv2.GaussianBlur(known, (0, 0), 24) + 1e-4
+    B2 = np.clip(B + cv2.GaussianBlur((A - B) * known[..., None], (0, 0), 24) / ks[..., None], 0, 255)
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.2) - cv2.GaussianBlur(B2, (0, 0), 1.2)).sum(2)
+    # 김은 가늘어서 차이의 크기를 그대로 알파로 쓰되, 작은 얼룩(바탕의 잔결 차이)은 버린다
+    al = np.clip((d - 16) / 54, 0, 1)
+    m = cv2.morphologyEx((al > .3).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    keep = np.isin(lab, [i for i in range(1, n) if st[i, 4] > 220]).astype(np.uint8)
+    al = cv2.GaussianBlur(al * cv2.dilate(keep, np.ones((11, 11), np.uint8)), (0, 0), .8)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B2, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "steam1", q=90)
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "steam1"
+    # 확인용(커밋하지 않음): 빈 머그 위에 김을 얹은 모습과 김 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "steam1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 120, W * 2 + 10, 640)).save(OUT.parent / "김_확인.jpg", quality=90)
+    return [o]
 
 
 def build_bloom(top):
@@ -660,7 +717,8 @@ def build_street():
     for key, box, parts in [("litGa", (660, 1098, 958, 1214), [g for g in ga if g[0][2] < cutx]),
                             ("litBang", (660, 1098, 958, 1214), [g for g in ga if g[0][0] > cutx]),
                             ("litPpang", (138, 898, 338, 988), pp),
-                            ("litKkot", (728, 692, 842, 787), letter_groups(src, (728, 692, 842, 787), 440, 110, 60, 60, green=True))]:
+                            ("litKkot", (728, 692, 842, 787), letter_groups(src, (728, 692, 842, 787), 440, 110, 60, 60, green=True)),
+                            ("litKeopi", (205, 566, 352, 642), letter_groups(src, (205, 566, 352, 642), 480, 96, 70, 60))]:
         am = np.max(np.stack([p[1] for p in parts]), 0)
         yy, xx2 = np.where(am > 20)
         b = [int(xx2.min()) - 12, int(yy.min()) - 12, int(xx2.max()) + 13, int(yy.max()) + 13]
@@ -683,7 +741,7 @@ def build_street():
     merge_sign(street=info)
     # 확인용(커밋하지 않음): 가 · 방 · 빵에 불이 켜지고 몽글이 빵집 앞으로 옮겨 간 모습
     chk = base.convert("RGBA")
-    for key in ("litGa", "litBang", "litPpang", "litKkot"):
+    for key in ("litGa", "litBang", "litPpang", "litKkot", "litKeopi"):
         o = info[key]
         chk.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
     chk.alpha_composite(Image.open(자산 / "streetMongle.webp").convert("RGBA"), (470, 1010))
@@ -871,6 +929,72 @@ def build_day3():
     save_webp(o.resize((round(o.width * k), 452), Image.LANCZOS), "hung", q=90)
 
 
+def build_day4():
+    """넷째 날 카페: 간판의 ㅋ ㅓ ㅍ ㅣ를 하나씩 끄는 조각과 빛, 휴지와 커피 장면, 하루 끝, ㅋ · ㅍ을 닮은 캣타워와 피아노."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 넷째 날 카페")
+    d4 = Image.open(latest("day4")).convert("RGB")
+    W, H = d4.size
+    save_webp(d4, "day4")
+    arr = np.asarray(d4).astype(np.float32)
+    box = (250, 210, 770, 480)
+    parts = letter_groups(d4, box, 470, 96, 60, 900, reach=12)
+    if len(parts) != 4:
+        sys.exit(f"카페 간판의 글자 덩이가 넷이 아니다: {[p[0] for p in parts]}")
+    names = dict(zip(("dimK", "dimEO", "dimP", "dimI"), parts))  # 왼쪽부터 ㅋ ㅓ ㅍ ㅣ
+    # 꺼진 글자는 남색 판보다 조금 밝은 남색 펠트로(판과 글자의 빛깔에서 비율을 잰다).
+    # 1.45배는 짙은 남색에서 획이 결에 묻혔다(넷째 날 미학 맹검 둘): 1.75배로
+    blanks = [(228, 222, 282, 462), (742, 222, 804, 462)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+    dark_k = tuple(float(v) for v in np.clip(board * 1.75 / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, None, blanks, dark_k, (.6, .62, .76), "litCoffee", "glowKeopi", (255, 190, 92)))
+    merge_sign(day4=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (620 * 2 + 10, 340), "white")
+    for k, keys in enumerate([("dimK", "dimEO", "dimP", "dimI"), ("litCoffee",)]):
+        q = d4.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((200, 170, 820, 510)), (k * 630, 0))
+    pv.save(OUT.parent / "카페간판_확인.jpg", quality=90)
+
+    for nm in ("tissues", "gotcoffee"):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * .247), im.width, int(im.height * .919))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend4")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend4")
+    # ㅋ · ㅍ을 닮은 물건: 흰 바탕 한 장의 왼쪽 반은 캣타워, 오른쪽 반은 피아노
+    th = Image.open(latest("things4")).convert("RGB")
+    half = th.width // 2
+    cut_object(th.crop((0, 0, half, th.height)), "cattower")
+    cut_object(th.crop((half, 0, th.width, th.height)), "piano")
+    # 캣타워 받침이 선반과 같은 초록이라 ㅋ의 세 번째 가로획처럼 읽혔다(넷째 날 미학 맹검): 받침만 기둥의 삼끈 빛으로 바꾼다
+    import cv2
+    ct = Image.open(자산 / "cattower.webp").convert("RGBA")
+    a = np.asarray(ct).astype(np.float32)
+    al = a[..., 3]
+    hsv = cv2.cvtColor(a[..., :3].astype(np.uint8), cv2.COLOR_RGB2HSV).astype(np.float32)
+    h_, w_ = al.shape
+    ys, xs = slice(int(h_ * .3), int(h_ * .8)), slice(int(w_ * .72), int(w_ * .92))
+    post = hsv[ys, xs][al[ys, xs] > 200]
+    zone = np.zeros(al.shape, bool)
+    zone[int(h_ * .84):] = True
+    base = zone & (hsv[..., 0] > 25) & (hsv[..., 0] < 75) & (al > 8)
+    if base.sum() < 400:
+        sys.exit(f"캣타워 받침을 못 찾았다({int(base.sum())}점)")
+    new = hsv.copy()
+    new[..., 0] = np.median(post[:, 0])
+    new[..., 1] = np.clip(hsv[..., 1] * np.median(post[:, 1]) / max(np.median(hsv[..., 1][base]), 1), 0, 255)
+    new[..., 2] = np.clip(hsv[..., 2] * np.median(post[:, 2]) / max(np.median(hsv[..., 2][base]), 1), 0, 255)
+    m = cv2.GaussianBlur(base.astype(np.float32), (0, 0), 1.2)[..., None]
+    rgb = a[..., :3] * (1 - m) + cv2.cvtColor(new.astype(np.uint8), cv2.COLOR_HSV2RGB).astype(np.float32) * m
+    save_webp(Image.fromarray(np.dstack([rgb, al]).clip(0, 255).astype(np.uint8), "RGBA"), "cattower", q=90)
+    print("  캣타워 받침", int(base.sum()), "점을 기둥 빛으로")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -890,7 +1014,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):

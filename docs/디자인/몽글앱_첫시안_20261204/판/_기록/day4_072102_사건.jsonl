@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24325-995b-7f42-a0fc-858ab464561a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one felt café scene, using your references for Mongle, the lettering, and the street framing.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle gazes up at the 커피 sign outside a cozy felt café in soft morning light."}}
+{"type":"turn.completed","usage":{"input_tokens":137418,"cached_input_tokens":111616,"cache_write_input_tokens":0,"output_tokens":1924,"reasoning_output_tokens":332}}
