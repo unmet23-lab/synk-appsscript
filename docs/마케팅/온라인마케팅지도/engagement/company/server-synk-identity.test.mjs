@@ -1118,17 +1118,30 @@ test('기기 알림을 켠 채 쉬는 동안 갱신할 길 없이 만료된 SYNK
 });
 
 // 쉬는 세션의 확인 타이머는 15초마다 마지막 확인을 버린다. 알림이 생긴 차례의 중앙 확인이 도는 사이에 타이머가 돌면 그 확인은
-// 승인이어도 적히지 않는다. 그것은 끝난 로그인이 아니므로 기기를 끄지 않고 그 차례만 건너뛰며, 다음 차례가 다시 묻고 보낸다(GPT 검수 GA1, 사슬 -c).
-test('쉬던 SYNK 세션의 첫 알림 확인이 도는 사이 확인 타이머가 돌아도, 중앙이 승인한 기기는 꺼지지 않고 다음 차례에 받는다',async t=>{
-  const tick=identityTimer(t),central=countingVerify();let hold=null,entered=()=>{};
-  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(hold){entered();await hold;}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
+// 승인이어도 적히지 않는다. 그것은 끝난 로그인이 아니므로 기기를 끄지 않는다(GPT 검수 -c GA1). 30초 배달과 15초 타이머의 박자가 맞물리면
+// 차례마다 겹치므로, 한 번 겹치면 곧바로 다시 물어 그 차례에 보낸다(-d GA2). 두 번 다 겹치면 그 차례만 건너뛰고 다음 차례가 보낸다.
+// 겹침은 확인이 도는 중(verify 안)에 타이머를 돌려 만든다.
+test('쉬던 SYNK 세션의 알림 확인이 도는 사이 확인 타이머가 돌아도, 중앙이 승인한 기기는 꺼지지 않고 곧바로 다시 물어 받는다',async t=>{
+  const tick=identityTimer(t),central=countingVerify();let collisions=0;
+  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(collisions>0){collisions--;await tick();}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
   await supportNotification(f,c,'PRIVATE racing push fixture',{async beforeAction(){await idleWithPush(f,tick,3*60_000);}});
-  let release;hold=new Promise(resolve=>{release=resolve;});const asked=new Promise(resolve=>{entered=resolve;});
-  // 차례가 중앙에 묻지 않고 끝나면(회귀) 기다림에 멈추지 않고 실패로 알린다(GPT 검수 -c2 GA1).
-  const pass=f.app.deviceNotifications.tick();await Promise.race([asked,pass.then(()=>assert.fail('알림이 생긴 차례가 중앙에 묻지 않고 끝났다'))]);
-  f.advance(15_000);await tick();release();await pass;hold=null;
-  assert.equal(f.sent.length,0,'확인이 적히지 않은 차례는 보내지 않는다');
-  assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
-  await f.app.deviceNotifications.tick();
-  assert.equal(f.sent.length,1,'다음 차례가 다시 묻고 보낸다');
+  const device=()=>({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)});
+  collisions=2;let before=central.checks;await f.app.deviceNotifications.tick();
+  assert.equal(central.checks,before+2,'겹친 확인 뒤 한 번만 곧바로 다시 묻는다');assert.equal(f.sent.length,0,'두 번 다 적히지 않은 차례는 보내지 않는다');
+  assert.deepEqual(device(),{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
+  collisions=1;before=central.checks;await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,1,'한 번 겹친 차례는 곧바로 다시 물어 그 차례에 보낸다');assert.equal(central.checks,before+2);assert.deepEqual(device(),{enabled:1,kept:1});
+});
+
+// 쉬기 직전의 승인(쓰는 중인 세션을 타이머가 확인한 것)은 15초 타이머가 버리기 전이어도 쉬기 시작한 뒤의 배달 차례가 쓰지 않는다.
+// 그 사이 중앙에서만 취소된 로그인은 알림이 생긴 차례의 확인에서 걸려 받지 못하고 기기가 꺼진다(GPT 검수 -d GA1).
+test('쉬기 직전에 받은 승인은 쉬기 시작한 뒤의 배달 차례가 쓰지 않아, 그 사이 중앙에서 취소된 로그인은 알림을 받지 못한다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify,webPushEnabled:true}),c=f.client();await c.link();const id=await pushDevice(c);
+  await supportNotification(f,c,'PRIVATE pre-rest approval fixture',{deferPush:false,async beforeAction(){
+    // 마지막 직원 요청 뒤 119초에 타이머가 쓰는 중인 세션을 중앙에 확인하고, 121초(쉬기 시작한 뒤 · 다음 타이머 전)에 중앙에서만 취소된다.
+    f.advance(119_000);const before=central.checks;await tick();assert.equal(central.checks,before+1,'쓰는 중인 세션은 타이머가 확인한다');
+    f.advance(2_000);central.revoked=true;
+  }});
+  assert.equal(f.sent.length,0,'쉬기 직전의 승인으로 보내지 않는다');
+  assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null});
 });

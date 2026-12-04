@@ -162,24 +162,28 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     if(endedHere(row,sessions.get(row.hash))){removeSession(row.hash);return false;}
     return true;
   }
+  // 쉬는 세션에서 이 시각(확인이 시작된 때)이 쉬기 시작한 때보다 앞서는가. 쓰는 중인 세션이면 false다. 사용 기록이 없으면 앞선 것으로 본다.
+  function startedBeforeRest(sessionHash,from){const use=uses.get(sessionHash);if(use&&(use.open||use.at+IDLE_MS>now()))return false;return !(from>=(use?use.at+IDLE_MS:Infinity));}
   // Optional callers can distinguish a credential already unusable at lookup
   // from a session revoked while its central verification was pending.
-  async function validateSession(row,{force=false,allowMissing=false}={}){
+  // rested(2026-12-04, 기기 알림 배달): 쉬는 세션이면 쉬기 시작한 뒤에 시작한 중앙 확인만 믿는다. 쉬기 직전의 승인은 15초 타이머가
+  // 버리기 전이어도 쓰지 않고 중앙에 다시 묻는다(GPT 검수 -d GA1). 요청은 hold가 같은 일을 하므로 이 옵션 없이 부른다.
+  async function validateSession(row,{force=false,allowMissing=false,rested=false}={}){
     if(!row?.body.synkIdentity)return true;
     if(closing)return false;
     const entry=sessions.get(row.hash),canRefresh=canRefreshEntry(entry);
     if(endedHere(row,entry)){removeSession(row.hash);return allowMissing?null:false;}
     if(entry.pendingAccessToken&&jwtExpiry(entry.pendingAccessToken)>0&&jwtExpiry(entry.pendingAccessToken)<=now())entry.pendingAccessToken=null;
     const needsRefresh=canRefresh&&entry.expiresAt<=now()+REFRESH_MS;
-    if(!force&&!entry.blocked&&!entry.pendingAccessToken&&!needsRefresh&&entry.checkedAt+CHECK_MS>now())return true;
+    if(!force&&!entry.blocked&&!entry.pendingAccessToken&&!needsRefresh&&entry.checkedAt+CHECK_MS>now()&&!(rested&&startedBeforeRest(row.hash,entry.checkedFrom)))return true;
     // 쉬기 시작하기 전에 떠난 확인은 쉬던 세션의 요청에 쓰지 않는다: 그 확인이 끝나기를 기다린 뒤 중앙에 다시 묻는다(GPT 검수 GA1 다시).
-    if(entry.checking){if(entry.checkingEpoch===entry.epoch)return entry.checking;await entry.checking.catch(()=>{});return validateSession(row,{force:true,allowMissing});}
-    const epoch=entry.epoch;entry.checkingEpoch=epoch;
+    if(entry.checking){if(entry.checkingEpoch===entry.epoch&&!(rested&&startedBeforeRest(row.hash,entry.checkingFrom)))return entry.checking;await entry.checking.catch(()=>{});return validateSession(row,{force:true,allowMissing});}
+    const epoch=entry.epoch,from=now();entry.checkingEpoch=epoch;entry.checkingFrom=from;
     entry.checking=(async()=>{try{
       if(needsRefresh&&!entry.pendingAccessToken)await refreshBrowser(row,entry);
       const candidate=entry.pendingAccessToken||entry.accessToken,identity=await verify(candidate);
       if(!entryIsCurrent(row,entry)||identity.synkUserId!==entry.synkUserId)throw fail(401,'ACCOUNT_CHANGED','회사 로그인 상태가 변경되었습니다.');
-      entry.accessToken=candidate;entry.pendingAccessToken=null;entry.loginEmail=identity.loginEmail||entry.loginEmail||null;entry.currentSessionId=identity.currentSessionId||entry.currentSessionId;entry.checkedAt=entry.epoch===epoch?now():0;entry.expiresAt=identity.expiresAt;entry.blocked=false;persist(row,entry);return true;
+      entry.accessToken=candidate;entry.pendingAccessToken=null;entry.loginEmail=identity.loginEmail||entry.loginEmail||null;entry.currentSessionId=identity.currentSessionId||entry.currentSessionId;entry.checkedAt=entry.epoch===epoch?now():0;entry.checkedFrom=from;entry.expiresAt=identity.expiresAt;entry.blocked=false;persist(row,entry);return true;
     }catch(error){if(sessions.get(row.hash)===entry){if(error.retryable){entry.blocked=true;onRevoked();throw error;}removeSession(row.hash);}return sessionAllowed(row);}finally{entry.checking=null;}})();return entry.checking;
   }
   // 쓰는 중인 세션 표시(2026-12-04): 회사 서버는 SYNK 세션을 쓰는 요청이 시작될 때 hold를 부르고, 응답이 닫힐 때 돌려받은 함수를 부른다.
