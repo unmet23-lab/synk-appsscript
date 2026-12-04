@@ -14,7 +14,7 @@ import {
 } from './공통.mjs';
 import { 클로드실행 } from './클로드실행.mjs';
 import { 패치내보내기, 패치검사, 변경수집, 경로검사, PATCH_POLICIES, 패치오류 } from './패치.mjs';
-import { 메일훑기 } from '../bin/메일훑기.mjs';
+import { 메일훑기, 민감가리기, 링크가리기, 알린묶음읽기, 대기읽기, 대기쓰기, 대기최대 } from '../bin/메일훑기.mjs';
 import * as 지시 from './지시문.mjs';
 
 const 분 = 60_000, 시간 = 3_600_000;
@@ -660,10 +660,125 @@ async function pathRefresh(c) {
 
 // ---------- 메일 · 건강 ----------
 
+export const 알린묶음최대 = 200;
+
+export const 알림줄상한 = 20, 알림글상한 = 3000, 낮출횟수 = 3, 뺄횟수 = 5;
+
+/**
+ * 중요 메일 무음 알림 글(순수). 줄마다 다시 가리고 링크를 지우고 길이를 자른다.
+ * 제목 1줄을 더해 줄수 · 글자수 상한을 넘지 않는다(기본 20줄 · 3000자, 「…(잘림)」 꼬리까지 안에 든다).
+ */
+export function 중요메일글(important, now, { 줄상한 = 알림줄상한, 글상한 = 알림글상한 } = {}) {
+  const 시각 = new Date(now + 9 * 3600_000).toISOString().slice(0, 16).replace('T', ' ');
+  const 줄 = important.filter((l) => typeof l === 'string' && l.trim()).slice(0, Math.max(0, 줄상한 - 1))
+    .map((l) => `- ${가리기(링크가리기(민감가리기(l.replace(/\s+/g, ' ').trim())), 300)}`);
+  const 글 = 가리기([`[중요 메일] ${시각}`, ...줄].join('\n'), Infinity);
+  return 글.length > 글상한 ? `${글.slice(0, 글상한 - 1)}…` : 글;
+}
+
+const 남은꼬리 = (남김) => `\n(남은 중요 알림 ${new Set(남김.flatMap((b) => b.lines)).size}건은 다음 회차에 이어서 보내요.)`;
+const 줄수 = (글) => 글.split('\n').length;
+
+/**
+ * 대기 묶음들을 오래된 순으로 한 통에 담는다(순수) → { 이번, 남김, 글 }.
+ * 제목 1줄 + 알림 줄 + (뒤에 남는 묶음이 있으면) 꼬리 1줄을 합친 실제 글이 20줄 · 3000자 안일 때만 묶음을 싣고, 넘치는 묶음부터는 남김으로 미룬다(GPT GA7).
+ * 첫 묶음 하나는 예산보다 커도 늘 싣되 꼬리 자리를 비우고 잘라 싣는다(영구 정체 방지). 시스템 안내는 맨 앞에 둔다(Fable #1).
+ */
+export function 중요묶음고르기(보낼, now) {
+  const 앞 = (x) => (x.system || x.batchKey == null ? -Infinity : x.at);
+  const 차례 = 보낼.map((b, i) => [b, i]).sort(([x, i], [y, j]) => 앞(x) - 앞(y) || i - j).map(([b]) => b);
+  const 이번 = [], 남김 = [];
+  let 줄 = [];
+  차례.forEach((b, i) => {
+    if (남김.length) { 남김.push(b); return; }
+    // 시스템 안내 · 자동 복구 줄은 다른 묶음과 문구가 같아도 합치지 않는다. 묶음마다 한 줄씩 남아야 몇 묶음을 놓쳤는지 보인다(GPT GA2).
+    const 새줄 = [...new Set(b.lines)];
+    const 합 = b.system || b.downgraded ? [...줄, ...새줄] : [...줄, ...새줄.filter((l) => !줄.includes(l))];
+    const 뒤 = 차례.slice(i + 1);
+    const 후보 = 중요메일글(합, now, { 줄상한: Infinity, 글상한: Infinity }) + (뒤.length ? 남은꼬리(뒤) : '');
+    if (!이번.length || (줄수(후보) <= 알림줄상한 && 후보.length <= 알림글상한)) { 이번.push(b); 줄 = 합; } else 남김.push(b);
+  });
+  const 꼬리 = 남김.length ? 남은꼬리(남김) : '';
+  const 글 = 중요메일글(줄, now, { 줄상한: 알림줄상한 - (꼬리 ? 1 : 0), 글상한: 알림글상한 - 꼬리.length }) + 꼬리;
+  return { 이번, 남김, 글 };
+}
+
+/**
+ * 같은 묶음이 3번 실패하면 안전 평문 1줄로 낮춘다(독성 묶음 격리).
+ * 묶음 열쇠 전체를 붙여, 앞 여섯 자가 같은 서로 다른 묶음도 낮춘 줄이 한 통에서 합쳐지지 않게 한다(GPT GA5 · GA8).
+ */
+const 낮추기 = (b) => {
+  const origCount = b.origCount ?? b.lines.length;
+  const 표식 = typeof b.batchKey === 'string' && b.batchKey ? ` #${b.batchKey}` : '';
+  return { ...b, downgraded: true, origCount, lines: [`[자동 복구${표식}] 중요 알림 ${origCount}건 전송이 반복 실패했어요 — 요약 파일에서 확인해 주세요`] };
+};
+
 async function mailSweep(c) {
   const r = await c.메일({ p: c.p, now: c.now() });
+  // 중요 문구 원문은 실행 기록으로 넘기지 않는다(CA4). 건수(detail.important)와 notified만 남긴다.
+  const 반환 = ({ important: _imp, ...나머지 }) => 나머지;
+  if (r?.status === 'skipped' && r.code === 'NO_ACCOUNTS') return 반환(r);
+  const dir = path.join(c.p.state, 'mail');
+  const now = c.now();
+  const 중요 = Array.isArray(r?.important) ? r.important.filter((l) => typeof l === 'string' && l.trim()) : [];
+  const 키 = typeof r?.batchKey === 'string' && r.batchKey ? r.batchKey : null;
+  const 더적기 = (o) => { r.detail = { ...(r.detail || {}), ...o }; };
+  // 지난 회차에 못 보낸 묶음(pending-alerts.json)과 이번 묶음을 합쳐 보낸다. 같은 batchKey는 한 번만(GA1 · CA1).
+  let 보낸묶음 = [], 대기 = { 묶음: [], 정리할것: false, 만료수: 0, 손상: false };
+  try { 보낸묶음 = 알린묶음읽기(dir); 대기 = 대기읽기(dir, now, 보낸묶음); } catch (e) { c.log(`중요 메일 대기열을 읽지 못함(${가리기(e?.code || e?.message || '', 80)})`); }
+  const 보낼 = [...대기.묶음];
+  let 중복 = false;
+  if (중요.length) {
+    if (키 && 보낸묶음.includes(키)) 중복 = true;
+    else if (!키 || !보낼.some((b) => b.batchKey === 키)) 보낼.push({ batchKey: 키, at: now, lines: 중요 });
+  }
+  // 대기열이 깨졌거나 7일이 지나 빠진 알림이 있으면 침묵하지 않고 안내 한 줄을 싣는다(Fable #1).
+  const 손상 = !!(대기.손상 || r?.detail?.pendingCorrupt);
+  const 만료수 = (대기.만료수 || 0) + (Number(r?.detail?.pendingExpired) || 0);
+  // 안내에도 고유 열쇠를 붙여, 전송이 실패하면 대기열에 남아 다음 회차에 다시 보낸다(GPT GA6).
+  if (손상 || 만료수 > 0) 보낼.unshift({ batchKey: `sys-loss-${now}`, system: true, at: now, lines: [`중요 알림 일부(만료 ${만료수}묶음${손상 ? ' · 대기열 파일 손상' : ''})를 보내지 못했어요 — 요약 파일을 확인해 주세요`] });
+  if (보낼.length) {
+    const { 이번, 남김, 글 } = 중요묶음고르기(보낼, now);
+    const ok = await 알리기(c, 글);
+    let 남은대기 = [], 뺀수 = 0;
+    if (ok) 남은대기 = 남김.filter((b) => b.batchKey);
+    else {
+      // 실패하면 이번에 실었던 묶음만 시도 횟수를 올린다. 3번이면 안전 평문으로 낮추고, 5번이면 대기열에서 뺀다.
+      for (const b of [...이번, ...남김]) {
+        if (!b.batchKey) continue;
+        if (!이번.includes(b)) { 남은대기.push(b); continue; }
+        const tries = (b.tries || 0) + 1;
+        if (tries >= 뺄횟수) { 뺀수 += 1; continue; }
+        남은대기.push(tries >= 낮출횟수 && !b.downgraded ? 낮추기({ ...b, tries }) : { ...b, tries });
+      }
+    }
+    try {
+      let 새보낸묶음 = 보낸묶음;
+      if (ok) {
+        const 키들 = 이번.map((b) => b.batchKey).filter(Boolean);
+        if (키들.length) {
+          새보낸묶음 = [...보낸묶음, ...키들.filter((k) => !보낸묶음.includes(k))].slice(-알린묶음최대);
+          원자JSON(path.join(dir, 'notified-batches.json'), { schema: 'synk-auto-mail-notified/v1', batches: 새보낸묶음 }, 0o600);
+        }
+      }
+      // 보내는 동안 다른 실행이 대기열에 새 묶음을 넣었을 수 있다. 다시 읽어 이번에 다루지 않은 묶음은 덮어쓰지 않고 함께 남긴다(GPT GA1).
+      const 다룬 = new Set(보낼.map((b) => b.batchKey).filter(Boolean));
+      for (const b of 대기읽기(dir, now, 새보낸묶음).묶음) if (!다룬.has(b.batchKey)) { 다룬.add(b.batchKey); 남은대기.push(b); }
+      // 알림이 실패해도 요약과 커서는 되돌리지 않고, 다음 회차가 다시 보낸다. 못 실은 묶음(남김)도 그대로 남겨 이어 보낸다.
+      const { 밀린수 } = 대기쓰기(dir, 남은대기);
+      if (밀린수) { c.log(`중요 메일 대기열이 넘쳐 옛 묶음 ${밀린수}개를 뺐음`); 더적기({ droppedAlerts: (r.detail?.droppedAlerts || 0) + 밀린수 }); }
+    } catch (e) { c.log(`중요 메일 알림 기록을 쓰지 못함(${가리기(e?.code || e?.message || '', 80)})`); }
+    더적기({ notified: ok });
+    if (뺀수) { c.log(`중요 메일 알림 ${뺀수}묶음이 다섯 번 실패해 대기열에서 뺐음`); 더적기({ droppedAlerts: (r.detail?.droppedAlerts || 0) + 뺀수 }); }
+    // 건강 신호: 아직 못 보낸 묶음 수와 가장 오래 기다린 시간.
+    const 남은 = 남은대기.slice(-대기최대);
+    if (남은.length) 더적기({ pendingAlerts: 남은.length, oldestPendingAgeHours: Math.max(0, Math.floor((now - Math.min(...남은.map((b) => b.at))) / 3_600_000)) });
+  } else {
+    if (중복) 더적기({ notified: 'duplicate' });
+    if (대기.정리할것) try { 대기쓰기(dir, []); } catch { /* 다음 회차가 다시 정리한다 */ }
+  }
   if (r.status === 'failed') await 알리기(c, `[메일 훑기] 다 읽지 못했어요(${r.code}). 다음 회차에 이어서 읽어요.`);
-  return r;
+  return 반환(r);
 }
 
 /** 디스크 · 스왑을 읽는다(못 읽으면 null). */

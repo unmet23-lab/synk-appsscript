@@ -27,7 +27,7 @@ PC 쪽 받기까지 멈추려면 `powershell -File tools/자동화서버/받기�
 | `origin-chief` | 매일 21:10 | synk-auto-agent | 오리진 총괄(작업 장부) | PC가 자동으로 올림 |
 | `origin-build` | 02:40 · 10:40 · 18:40 | synk-auto-agent | 판의 장 하나 구현과 시험 | 검토 대기 |
 | `path-refresh` | 04:30 · 16:30 | synk-auto-agent | PATH 공식 자료 대조 | 검토 대기 |
-| `mail-sweep` | 매일 18:30 | synk-auto-mail | 메일 요약(읽기 전용) | PC `%LOCALAPPDATA%\synk\mail-sweep\` |
+| `mail-sweep` | 매일 18:30 | synk-auto-mail | 메일 요약(읽기 전용). 중요 메일(공모전 수상·심사 결과, 기관·손님 답장 필요, 긴급 경고)이 있을 때만 무음 텔레그램 1통(단순 결제·광고 제외, 같은 묶음은 한 번만, 보내지 못하면 `state/mail/pending-alerts.json`에 남겨 다음 회차가 다시 보냄). `founder@synk.im`은 제목·본문을 읽지 않으므로 보낸 주소만 보고 자동 발신자·플랫폼을 뺀 기관·손님 메일 건수만 알림에 넣는다. 한 통에 다 못 실은 묶음은 남겨 다음 회차에 이어 보내고, 세 번 실패한 묶음은 안전한 한 줄로 낮추며 다섯 번이면 뺀다. 전송 성공 직후 기록 전에 끊기면 같은 묶음이 한 번 더 갈 수 있는 최소 1회 전달 방식이다. 자동 발신자 분류(`noreply@` 등)는 제목·본문을 읽지 않는 `founder@synk.im`에만 쓰고, 일반 계정은 제목과 앞글로 중요 여부를 판단한다. 요약 답이 JSON이 아니면 커서를 올리지 않고 다시 읽되, 같은 묶음이 두 번 연속 형식 오류면 커서를 올리고 메일함을 직접 보라고 알린다 | PC `%LOCALAPPDATA%\synk\mail-sweep\` |
 | `health` | 매일 09:10 | synk-auto | 위 열 가지와 디스크 · 스왑 · Claude 키 점검 | 문제 있을 때만 텔레그램 한 통 |
 
 할 일이 없거나, 오늘 이미 했거나, 같은 일의 패치가 아직 PC로 오지 않았으면 Claude를 부르지 않는다. 그래서 비용이 들지 않는다.
