@@ -1,9 +1,10 @@
 // 「PDF 세 개 합치려다 결제 창 — 클로드에 한 줄」 시간표(초). 말 낱말 시각(음성/범수/*.json)에 맞춘 자리다.
 // 실제 화면과 잰 값은 2026-11-30 10:30~10:37 클로드 웹 실험 세 번(시안/실험/)에서 왔다.
 
-/** 인스타 판(키워드 DM) 길이 · 게시글판 길이 — 끝 2.2초는 고정 엔딩. 원본 34.1초의 82% · 80%(나란히 70~140%). */
+/** 인스타 판(키워드 DM) 길이 · 게시글판 길이 · 네이버 클립판 길이 — 끝 2.2초는 고정 엔딩. 원본 34.1초의 82% · 80% · 82%(나란히 70~140%). */
 export const LEN = 28.0;
 export const LEN_POST = 27.2;
+export const LEN_CLIP = 27.8;
 
 export const T = {
   // ① 결과 먼저 — P1 0.30 「PDF 세 개가, 17초 만에 한 파일이 됐어요」
@@ -37,6 +38,8 @@ export const T = {
 /** 키워드 DM이 없는 판의 끝 — 말 P2G 「보낸 두 줄이랑 올리기 전에 가릴 것, 게시글에 적어 뒀어요」. */
 export const P2G_AT = 21.55;
 export const TG = { word: 23.57 } as const; // 21.55 + 2.02
+/** 네이버 클립판의 끝 — 말 P2CLIP 「보낸 두 줄이랑 올리기 전에 가릴 것, 아래 블로그 버튼에 정리해 두었어요」. */
+export const TCLIP = { word: 23.605 } as const; // 21.55 + 2.055
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 0.3 },
@@ -97,9 +100,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 23.44, v: 0.42 }],
   post: [{ file: 'tok', at: 23.57, v: 0.42 }],
+  clip: [{ file: 'tok', at: 23.605, v: 0.42 }],
 };
 
 export const BGM = { file: 'bgm.wav', vol: 0.36, fadeOut: 0.6 };

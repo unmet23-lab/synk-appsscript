@@ -1,0 +1,40 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3011,
+  "lufs": -17
+ },
+ "made": "2026-12-04T10:57:52.592Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "보낸 두 줄이랑 올리기 전에 가릴 것, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 3.568,
+   "syllablesPerSec": 8.13,
+   "src": "P2CLIP.wav",
+   "key": "88dc8158d723248baaf5f77d13fceb33",
+   "words": 12
+  },
+  {
+   "id": "END_SHIFT",
+   "text": "AI 실전 활용은, 싱크시프트에서.",
+   "show": "AI 실전 활용은, SYNK SHIFT에서",
+   "dur": 2.017,
+   "syllablesPerSec": 5.95,
+   "src": "END_SHIFT.wav",
+   "key": "ac9e61f17be6fa62652666da31981f4c",
+   "words": 4
+  }
+ ]
+}

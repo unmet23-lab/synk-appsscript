@@ -1,0 +1,31 @@
+{
+  "note": "SYNK SHIFT 네이버 클립 회차 1(PDF 합치기) 전용 끝 안내(P2CLIP) 및 SHIFT 고정 엔딩(END_SHIFT) 음성. 기존 yuhobuilds_PDF합치기_20261130과 같은 범수 목소리(ssfm-v30 · tempo 1.12 · -17 LUFS). 화면 글은 SYNK SHIFT, 읽는 글은 한글 소리.",
+  "voice": {
+    "id": "tc_5c3c52cb5827e00008dd7f3b",
+    "name": "범수"
+  },
+  "defaults": {
+    "model": "ssfm-v30",
+    "lang": "ko",
+    "emotion": "normal",
+    "intensity": 1,
+    "tempo": 1.12,
+    "seed": 3011,
+    "lufs": -17
+  },
+  "out": "음성",
+  "trim": "both",
+  "lines": [
+    {
+      "id": "P2CLIP",
+      "text": "보낸 두 줄이랑 올리기 전에 가릴 것, 아래 블로그 버튼에 정리해 두었어요.",
+      "speed": 1.08
+    },
+    {
+      "id": "END_SHIFT",
+      "text": "AI 실전 활용은, 싱크시프트에서.",
+      "show": "AI 실전 활용은, SYNK SHIFT에서",
+      "speed": 1.08
+    }
+  ]
+}
