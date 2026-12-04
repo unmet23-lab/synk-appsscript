@@ -6,6 +6,7 @@
 /** 인스타 판(키워드 DM) 길이 · 게시글판 길이 — 끝 2.2초는 고정 엔딩. 원본 18.6초의 130% · 128%(나란히 70~140%). */
 export const LEN = 24.25;
 export const LEN_POST = 23.75;
+export const LEN_CLIP = 25.05;
 
 export const T = {
   // ① 결과 먼저 — P1 0.20 「사진 한 장 올렸더니, 끌어서 돌려 보는 3D가 됐어요」(사실 검수 12-01: PC에서 마우스로 끌었으니 「손가락으로」를 뺐다)
@@ -43,6 +44,8 @@ export const T = {
 /** 키워드 DM이 없는 판의 끝 — 말 P2G 「잘 되는 사진 찍는 법까지, 게시글에 적어 뒀어요」. */
 export const P2G_AT = 18.75;
 export const TG = { word: 20.31 } as const; // 18.75 + 1.56
+/** SYNK SHIFT 네이버 클립 판 — 말 P2CLIP(3.674초) 「잘 되는 사진 찍는 법이랑 무료 주소는, 아래 블로그 버튼에 정리해 두었어요.」 */
+export const TCLIP = { word: 20.83 } as const; // 18.75 + 2.078(「아래」)
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 0.2 },
@@ -108,9 +111,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 20.25, v: 0.42 }],
   post: [{ file: 'tok', at: 20.31, v: 0.42 }],
+  clip: [{ file: 'tok', at: 20.83, v: 0.42 }],
 };
 
 export const BGM = { file: 'bgm.wav', vol: 0.34, fadeOut: 0.6 };

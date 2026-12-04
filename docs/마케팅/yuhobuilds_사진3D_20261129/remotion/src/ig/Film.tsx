@@ -8,14 +8,15 @@ import { AbsoluteFill, Img, interpolate, OffthreadVideo, Sequence, staticFile, u
 import { KO } from '../lib/fonts';
 import { Ending, ENDING_SECONDS } from '../lib/Ending';
 import { clamp, IN_OUT, OUT } from '../lib/motion';
-import { BGM, LEN, LEN_POST, MODE_NAMES, MODES, NUM, P2G_AT, REC, SFX, SFX_END, T, TG, TRIES, TRY_GOOD, VO } from './timeline';
+import { BGM, LEN, LEN_CLIP, LEN_POST, MODE_NAMES, MODES, NUM, P2G_AT, REC, SFX, SFX_END, T, TCLIP, TG, TRIES, TRY_GOOD, VO } from './timeline';
 
-export type Ending_ = 'dm' | 'post';
+export type Ending_ = 'dm' | 'post' | 'clip';
 
 export const FPS = 30;
 export const F = (s: number) => Math.round(s * FPS);
 export const TOTAL = F(LEN);
 export const TOTAL_POST = F(LEN_POST);
+export const TOTAL_CLIP = F(LEN_CLIP);
 
 const INK = '#0A0A0A';
 const WHITE = '#FFFFFF';
@@ -47,6 +48,18 @@ const Small: React.FC<{ t: number; at: number; top: number; left?: number; size?
 };
 
 const Gold: React.FC<{ children: React.ReactNode }> = ({ children }) => <span style={{ color: BUTTER }}>{children}</span>;
+
+const AiBadge: React.FC = () => (
+  <div style={{ position: 'absolute', right: 168, top: 286, padding: '8px 18px', borderRadius: 999, backgroundColor: 'rgba(10,10,10,0.72)', border: '1px solid rgba(255,255,255,0.28)', fontFamily: KO, fontSize: 24, fontWeight: 700, letterSpacing: '-0.02em', lineHeight: 1.15, color: WHITE, whiteSpace: 'nowrap' }}>
+    AI 캐릭터(가상인물)
+  </div>
+);
+
+const ShiftTag: React.FC = () => (
+  <div style={{ position: 'absolute', left: 84, top: 286, fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '0.01em', lineHeight: 1.2, color: WHITE, whiteSpace: 'nowrap' }}>
+    SYNK SHIFT<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>AI 실전교육</span>
+  </div>
+);
 
 const TopShade: React.FC<{ solid: number; fade: number }> = ({ solid, fade }) => (
   <div style={{ position: 'absolute', inset: 0, background: `linear-gradient(180deg, rgba(10,10,10,0.9) 0, rgba(10,10,10,0.82) ${solid}px, rgba(10,10,10,0) ${fade}px)` }} />
@@ -170,12 +183,13 @@ export const Hook: React.FC<{ t: number; bare?: boolean }> = ({ t, bare = false 
 };
 
 /** ② 한 문장 — 몽글이가 탁자 위 납작한 제 사진을 보고 갸웃, 땀방울(Omni o1). */
-const OneLine: React.FC<{ vid: string; from: number }> = ({ vid, from }) => {
+const OneLine: React.FC<{ vid: string; from: number; clip?: boolean }> = ({ vid, from, clip = false }) => {
   const t = useCurrentFrame() / FPS + T.o1;
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid={vid} from={from} zoom={1.12 + 0.06 * interpolate(t, [T.o1, T.use], [0, 1], clamp)} ox={420} oy={1250} />
       <TopShade solid={700} fade={920} />
+      {clip && <AiBadge />}
       <Big t={t} at={T.o1 + 0.08} top={300} size={80}>
         마이크로소프트가
       </Big>
@@ -198,7 +212,7 @@ const GEN_K = (900 / 1080) * 1.35;
 const GEN_H = 330;
 const GEN_OX = 450 - 540 * GEN_K;
 const GEN_OY = GEN_H / 2 - 260 * GEN_K;
-const Use: React.FC<{ t: number }> = ({ t }) => {
+const Use: React.FC<{ t: number; clip?: boolean }> = ({ t, clip = false }) => {
   const cw = 900;
   const cx = 90;
   // 올리기(0.93초) — 녹화 35장을 그 길이에 맞춰
@@ -216,6 +230,11 @@ const Use: React.FC<{ t: number }> = ({ t }) => {
       <Big t={t} at={T.gen} top={384} size={92} out={T.wait}>
         <Gold>Generate</Gold> 한 번
       </Big>
+      {clip && inWin(t, T.use, T.wait) && (
+        <div style={{ position: 'absolute', left: cx, top: 494, width: cw, padding: '8px 16px', borderRadius: 12, backgroundColor: 'rgba(245,196,69,0.16)', border: '1px solid rgba(245,196,69,0.55)', fontFamily: KO, fontSize: 27, fontWeight: 700, letterSpacing: '-0.02em', color: WHITE, textAlign: 'center', boxSizing: 'border-box', whiteSpace: 'nowrap' }}>
+          ※ AI 예시 그림 · 사람 얼굴·개인정보 사진은 올리지 않기
+        </div>
+      )}
       {inWin(t, T.use, T.feat) && (
         <>
           <Small t={t} at={T.use + 0.1} top={1296} size={42} color={WHITE}>
@@ -402,12 +421,13 @@ const Twist: React.FC<{ t: number }> = ({ t }) => {
 };
 
 /** ⑤-2 반응 — 몽글이 놀라 몸을 기울인다(Omni m1b). */
-const React_: React.FC<{ vid: string; from: number }> = ({ vid, from }) => {
+const React_: React.FC<{ vid: string; from: number; clip?: boolean }> = ({ vid, from, clip = false }) => {
   const t = useCurrentFrame() / FPS + T.react;
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       <Shot vid={vid} from={from} zoom={1.32} ox={600} oy={1150} />
       <TopShade solid={420} fade={640} />
+      {clip && <AiBadge />}
       <Big t={t} at={T.react} top={300} size={80}>
         누를 때마다
       </Big>
@@ -457,21 +477,27 @@ const CTA_DY = 300;
 const NOTE = ['잘 나오는 재질', '색이 빠질 때', '하루 무료 한도'];
 const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
   const t = useCurrentFrame() / FPS + T.cta;
-  const len = ending === 'post' ? LEN_POST : LEN;
+  const isClip = ending === 'clip';
+  const len = isClip ? LEN_CLIP : ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
   const note = appear(t, T.cta + 0.3, 0.3);
-  const word = ending === 'post' ? TG.word : T.word;
+  const word = isClip ? TCLIP.word : ending === 'post' ? TG.word : T.word;
+  const arrow = isClip ? appear(t, word + 0.08, 0.25) : 0;
   return (
     <AbsoluteFill style={{ backgroundColor: VIEW }}>
       <AbsoluteFill style={{ transform: `translateY(${CTA_DY}px) scale(${CTA_K * (1 + 0.05 * interpolate(t, [T.cta, end], [0, 1], clamp))})`, transformOrigin: '540px 971px' }}>
         <FullHero from={1.6} />
       </AbsoluteFill>
       <TopShade solid={900} fade={1160} />
-      <Big t={t} at={T.cta + 0.05} top={286} size={72}>
+      <Big t={t} at={T.cta + 0.05} top={286} size={isClip ? 66 : 72}>
         잘 되는 사진 찍는 법
       </Big>
-      <Big t={t} at={word} top={382} size={88}>
-        {ending === 'post' ? (
+      <Big t={t} at={word} top={isClip ? 378 : 382} size={isClip ? 80 : 88}>
+        {isClip ? (
+          <>
+            <Gold>아래 블로그</Gold>에 정리했어요
+          </>
+        ) : ending === 'post' ? (
           <>
             <Gold>게시글</Gold>에 적어 뒀어요
           </>
@@ -481,9 +507,9 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
           </>
         )}
       </Big>
-      <div style={{ position: 'absolute', left: LEFT, top: 520 + (1 - note) * 20, opacity: note }}>
-        <div style={{ fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: SOFT }}>{ending === 'post' ? '게시글에 적어 둔 것' : 'DM으로 받는 PDF 한 장'}</div>
-        <div style={{ marginTop: 10, fontFamily: KO, fontSize: 52, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.28, color: WHITE, whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.6)' }}>
+      <div style={{ position: 'absolute', left: LEFT, top: 516 + (1 - note) * 20, opacity: note }}>
+        <div style={{ fontFamily: KO, fontSize: 34, fontWeight: 700, letterSpacing: '-0.02em', color: SOFT }}>{isClip ? '연결된 블로그 글에 정리한 것' : ending === 'post' ? '게시글에 적어 둔 것' : 'DM으로 받는 PDF 한 장'}</div>
+        <div style={{ marginTop: 10, fontFamily: KO, fontSize: isClip ? 48 : 52, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.28, color: WHITE, whiteSpace: 'nowrap', textShadow: '0 2px 18px rgba(0,0,0,0.6)' }}>
           {NOTE.map((l) => (
             <div key={l}>{l}</div>
           ))}
@@ -492,6 +518,40 @@ const Cta: React.FC<{ ending: Ending_ }> = ({ ending }) => {
       <div style={{ position: 'absolute', left: 640, top: 500 + (1 - note) * 30, opacity: note, transform: 'rotate(4deg)', width: 250, height: 444, borderRadius: 10, overflow: 'hidden', boxShadow: '0 14px 40px rgba(0,0,0,0.6)', outline: '2px solid rgba(255,255,255,0.5)' }}>
         <Img src={staticFile('img/pdf1.png')} style={{ width: 250, height: 444 }} />
       </div>
+      {isClip && arrow > 0 && (
+        <div style={{ position: 'absolute', left: LEFT, top: 822 + (1 - arrow) * 14, opacity: arrow, padding: '12px 22px', borderRadius: 999, backgroundColor: 'rgba(10,10,10,0.84)', border: `2px solid ${BUTTER}`, fontFamily: KO, fontSize: 29, fontWeight: 800, letterSpacing: '-0.03em', color: BUTTER, whiteSpace: 'nowrap', boxShadow: '0 8px 24px rgba(0,0,0,0.45)', display: 'inline-flex', alignItems: 'center', gap: 10 }}>
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+            <path d="M12 4v14m0 0l-6-6m6 6l6-6" stroke={BUTTER} strokeWidth="2.8" strokeLinecap="round" strokeLinejoin="round" />
+          </svg>
+          <span>아래 블로그 버튼에서 바로 보기</span>
+        </div>
+      )}
+    </AbsoluteFill>
+  );
+};
+
+/** SYNK SHIFT 네이버 클립 전용 고정 엔딩(2.2초) — Ending.tsx 원천을 건드리지 않고 같은 A 틀로 닫는다. */
+const ClipEnd: React.FC<{ voice?: boolean }> = ({ voice = true }) => {
+  const frame = useCurrentFrame();
+  const enter = interpolate(frame, [0, 6], [0, 1], clamp);
+  const rise = (from: number) => {
+    const p = interpolate(frame, [from, from + 9], [0, 1], { ...clamp, easing: OUT });
+    return { opacity: p, transform: `translateY(${(1 - p) * 20}px)` };
+  };
+  return (
+    <AbsoluteFill style={{ backgroundColor: INK, opacity: enter }}>
+      <ShiftTag />
+      <div style={{ position: 'absolute', left: 84, top: 760, fontFamily: KO, fontSize: 96, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.1, color: WHITE, whiteSpace: 'nowrap', ...rise(0) }}>
+        AI 실전 활용은,
+      </div>
+      <div style={{ position: 'absolute', left: 84, top: 884, fontFamily: KO, fontSize: 112, fontWeight: 800, letterSpacing: '-0.045em', lineHeight: 1.1, color: WHITE, whiteSpace: 'nowrap', ...rise(5) }}>
+        <Gold>SYNK SHIFT</Gold>에서
+      </div>
+      {voice && (
+        <Sequence from={2} layout="none" name="엔딩 말 SHIFT">
+          <Audio src={staticFile('vo/END_SHIFT.wav')} volume={MASTER} />
+        </Sequence>
+      )}
     </AbsoluteFill>
   );
 };
@@ -503,28 +563,35 @@ export const PICK = { one: { vid: 'o1.mp4', from: 0.4 }, react: { vid: 'm1b.mp4'
 
 export const Film: React.FC<{ bgm?: boolean; voice?: boolean; ending?: Ending_ }> = ({ bgm = true, voice = true, ending = 'dm' }) => {
   const t = useCurrentFrame() / FPS;
-  const len = ending === 'post' ? LEN_POST : LEN;
+  const isClip = ending === 'clip';
+  const len = isClip ? LEN_CLIP : ending === 'post' ? LEN_POST : LEN;
   const end = len - ENDING_SECONDS;
-  const vo = VO.map((v) => (v.id === 'P2' && ending === 'post' ? { ...v, id: 'P2G', at: P2G_AT } : v));
+  const vo = VO.map((v) =>
+    v.id === 'P2' && isClip
+      ? { ...v, id: 'P2CLIP', at: P2G_AT }
+      : v.id === 'P2' && ending === 'post'
+        ? { ...v, id: 'P2G', at: P2G_AT }
+        : v,
+  );
   const sfx = [...SFX, ...SFX_END[ending]];
   return (
     <AbsoluteFill style={{ backgroundColor: INK }}>
       {inWin(t, 0, T.o1) && <Hook t={t} />}
       <Sequence from={F(T.o1)} durationInFrames={F(T.use) - F(T.o1)} name="한 문장 · 몽글이">
-        <OneLine {...PICK.one} />
+        <OneLine {...PICK.one} clip={isClip} />
       </Sequence>
-      {inWin(t, T.use, T.feat) && <Use t={t} />}
+      {inWin(t, T.use, T.feat) && <Use t={t} clip={isClip} />}
       {inWin(t, T.feat, T.twist) && <Feat t={t} />}
       {inWin(t, T.twist, T.react) && <Twist t={t} />}
       <Sequence from={F(T.react)} durationInFrames={F(T.again) - F(T.react)} name="반응 · 몽글이">
-        <React_ {...PICK.react} />
+        <React_ {...PICK.react} clip={isClip} />
       </Sequence>
       {inWin(t, T.again, T.cta) && <Again t={t} />}
       <Sequence from={F(T.cta)} durationInFrames={F(end) - F(T.cta)} name="자료 안내 · 몽글이">
         <Cta ending={ending} />
       </Sequence>
       <Sequence from={F(end)} durationInFrames={F(len) - F(end)} name="고정 엔딩">
-        <Ending channel="yuhobuilds" voice={voice} />
+        {isClip ? <ClipEnd voice={voice} /> : <Ending channel="yuhobuilds" voice={voice} />}
       </Sequence>
 
       {bgm && <Audio src={staticFile(BGM.file)} volume={(f: number) => MASTER * BGM.vol * interpolate(f, [F(end - 0.3), F(end + 0.6)], [1, 0.45], clamp) * interpolate(f, [F(len - BGM.fadeOut), F(len)], [1, 0], clamp)} />}

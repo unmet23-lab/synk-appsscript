@@ -1,0 +1,30 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3022,
+  "lufs": -17
+ },
+ "made": "2026-12-04T12:19:36.416Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "잘 되는 사진 찍는 법이랑 무료 주소는, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 3.674,
+   "syllablesPerSec": 8.17,
+   "src": "P2CLIP.wav",
+   "key": "9f8f64f3a0ca0f5ce4acacaac762efcb",
+   "words": 12
+  }
+ ]
+}

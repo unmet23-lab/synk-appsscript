@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2CLIP",
+ "text": "잘 되는 사진 찍는 법이랑 무료 주소는, 아래 블로그 버튼에 정리해 두었어요.",
+ "dur": 3.674,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.154
+  },
+  {
+   "text": "되는",
+   "start": 0.191,
+   "end": 0.363
+  },
+  {
+   "text": "사진",
+   "start": 0.4,
+   "end": 0.583
+  },
+  {
+   "text": "찍는",
+   "start": 0.62,
+   "end": 0.816
+  },
+  {
+   "text": "법이랑",
+   "start": 0.853,
+   "end": 1.123
+  },
+  {
+   "text": "무료",
+   "start": 1.159,
+   "end": 1.294
+  },
+  {
+   "text": "주소는,",
+   "start": 1.331,
+   "end": 1.65
+  },
+  {
+   "text": "아래",
+   "start": 2.078,
+   "end": 2.213
+  },
+  {
+   "text": "블로그",
+   "start": 2.275,
+   "end": 2.519
+  },
+  {
+   "text": "버튼에",
+   "start": 2.556,
+   "end": 2.801
+  },
+  {
+   "text": "정리해",
+   "start": 2.838,
+   "end": 3.095
+  },
+  {
+   "text": "두었어요.",
+   "start": 3.132,
+   "end": 3.674
+  }
+ ],
+ "source": {
+  "key": "9f8f64f3a0ca0f5ce4acacaac762efcb",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3022,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 145
+ }
+}
