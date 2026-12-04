@@ -1,7 +1,7 @@
 /* 워크스페이스 젤리 유리 시안(2026-12-04). 입장 뒤 화면을 노란 방 안의 유리 독, 지갑 카드, 젤리 단추, 방 선반으로 다시 짓는다.
    정본: 노랑 로비(engagement/company/public/workspace-lobby.css)와 시안 3 「사원증과 하루 카드」. 왜 이렇게 지었는지는 README.md.
    재질 세 겹: 노랑 = 방(바탕) / 맑은 유리 = 누르는 것(독, 고르는 줄, 선반) / 우윳빛 종이 유리 = 읽는 것(카드, 창, 사원증).
-   글자: 시계와 인사 속 큰 수 = Noto Serif Display 300 / 인사와 카드 제목 = Noto Serif KR 300 / 본문과 단추 = SUIT / 작은 수와 날짜 = Inter Tight */
+   글자: 머리의 큰 카드 장수 = Noto Serif Display 300 / 머리 두 줄과 카드 제목 = Noto Serif KR 300 / 본문, 단추, 날짜 = SUIT / 작은 수 = Inter Tight */
 @font-face{font-family:'SUIT';src:url('../../마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/SUIT.woff2') format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'WS Serif';src:url('../../마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/NotoSerifKR-300.woff2') format('woff2');font-weight:300;font-display:swap}
 @font-face{font-family:'WS Display';src:url('../../마케팅/온라인마케팅지도/engagement/company/public/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2') format('woff2');font-weight:300;font-display:swap;unicode-range:U+0000-00FF}
@@ -166,7 +166,15 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .me span{margin-top:6px;font:700 10px/1 var(--sans);letter-spacing:-.01em;color:var(--label)}
 .dock-find{margin-top:14px;width:52px;height:40px;border-radius:999px;display:grid;place-items:center;color:var(--fg);transition:background .2s,transform .5s var(--sp-jelly)}
 .dock-find:hover{background:rgba(255,255,255,.3)}
-.dock-find svg,.dock-it svg{width:22px;height:22px}
+.dock-find svg,.dock-it svg{width:26px;height:26px}
+/* 유리 아이콘: 노란 방의 독에서는 흰 유리, 밤에는 어두운 유리. 흰 유리가 묻히는 밝은 바닥(휴대폰 탭 막대, 종이 바탕, 창이 떠 흐려진 독)과 고른 메뉴, 흰 창에서는 노란 젤리 */
+.gi{--gf:rgba(255,255,255,.6);--gh:rgba(255,255,255,.95);--gb:#6E4B00;--go:.5;overflow:visible;flex:none}
+.tabbar .gi,[data-bg="paper"] .dock .gi,[data-bg="yellow"] .app:has(.scrim.on:is([data-kind="me"],[data-kind="admin"])) .dock .gi{--gf:var(--y);--gh:#fff;--gb:#7A5300;--go:.3}
+[data-bg="night"] .dock .gi,[data-bg="night"] .tabbar .gi{--gf:rgba(255,255,255,.26);--gh:rgba(255,255,255,.6);--gb:#fff;--go:.5}
+.app [aria-current="page"]>.gi.gi,.pop .gi.gi{--gf:var(--y);--gh:rgba(255,255,255,.9);--gb:#7A5300;--go:.3}
+.gi-f{fill:var(--gf);transition:fill .3s}
+.gi-b{filter:blur(1px);opacity:var(--go);color:var(--gb);fill:var(--gb)}
+.gi-h{fill:none;stroke:var(--gh);stroke-width:1.5}
 .dock-rule{width:28px;height:1px;margin:12px 0 8px;background:linear-gradient(90deg,transparent,rgba(var(--shade),.22),transparent)}
 [data-bg="night"] .dock-rule{background:linear-gradient(90deg,transparent,rgba(255,255,255,.16),transparent)}
 .dock-items{position:relative;display:flex;flex-direction:column;gap:4px}
@@ -195,21 +203,24 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 
 /* ── 사무실(홈) ── */
 .home{--cardH:calc(var(--k) * 400);--peek:calc(var(--k) * 46);--left:calc(var(--k) * 530);--pic:40%}
-.home-left{position:absolute;left:calc(var(--k) * 28);top:calc(var(--k) * 30);width:var(--left);height:calc(var(--peek) * 3 + var(--cardH) - var(--k) * 2);display:flex;flex-direction:column}
-/* 숫자 글꼴의 왼쪽 여백만큼 당겨 첫 숫자가 아래 날짜, 인사와 한 선에서 시작한다. PC 7px, 휴대폰 4px 안쪽에서 시작했다(12-04 마지막 확인) */
-.clock{margin:0 0 0 -.044em;font:300 calc(var(--k) * 150)/.86 var(--display);letter-spacing:-.05em;color:var(--fg);display:flex;height:calc(var(--k) * 132);overflow:hidden;transition:color .8s var(--ease-ui) .3s}
-.clock .dg{position:relative;display:inline-block;overflow:hidden}
-.clock .dg span{display:block}
-/* 오늘 카드를 다 넘기면 시계를 옅게 물려 영수증의 끝낸 장수가 화면 한가운데가 되게 한다. 다 끝낸 순간에도 큰 시계가 눈을 붙잡았다(12-04 맹검 사무실 5차) */
-#home.end .clock{color:color-mix(in srgb,var(--fg) 24%,transparent)}
-.when{display:flex;gap:16px;margin:calc(var(--k) * 16) 0 0;font:500 14px/1 var(--num);color:var(--fg2)}
-.greet{margin:calc(var(--k) * 34) 0 0;font:300 calc(var(--k) * 40)/1.28 var(--serif);letter-spacing:-.025em;color:var(--fg)}
-.greet em{font:300 1.1em/1 var(--display);font-style:normal;letter-spacing:-.03em}
-.lede{margin:calc(var(--k) * 12) 0 0;max-width:420px;color:var(--fg2)}
-.lede:empty{display:none}
-.room-all{align-self:flex-start;margin-top:calc(var(--k) * 18)}
-/* 끝낸 일 줄은 인사 바로 밑에 둔다. 카드 바닥에 맞춰 내려 두니 「8장」과 「0 / 8」이 한 묶음으로 읽히지 않았다(12-04 맹검 3차) */
-.meter{margin-top:calc(var(--k) * 30);width:min(400px,100%)}
+/* 세로가 낮은 PC 창(611px 아래)에서는 카드 묶음을 그만큼 낮춘다. 크기 배율은 그대로인데 선반만 올라와, 일을 마친 깃발과 캐릭터 머리가 지갑 밑변에 닿았다(12-05 마지막 확인, 1440x600) */
+@container device (min-width:1020px) and (max-height:640px){
+  .home{--cardH:clamp(280px,calc(100cqh - var(--k) * 384),calc(var(--k) * 400))}
+}
+.home-left{position:absolute;left:calc(var(--k) * 28);top:calc(var(--k) * 30);width:var(--left);height:calc(var(--peek) * 3 + var(--cardH) - var(--k) * 2);display:grid;grid-template-columns:auto minmax(0,1fr);align-content:start;justify-items:start}
+.home-left>*{grid-column:1/-1}
+.when{display:flex;gap:16px;margin:calc(var(--k) * 8) 0 0;font:500 14px/1 var(--sans);color:var(--fg2)}
+.greet{margin:calc(var(--k) * 32) 0 0;font:300 calc(var(--k) * 40)/1.28 var(--serif);letter-spacing:-.025em;color:var(--fg)}
+/* 큰 수는 숫자 글꼴의 왼쪽 여백만큼 당겨 위 두 줄과 한 선에서 시작한다 */
+.count{grid-column:1;display:flex;align-items:baseline;margin:calc(var(--k) * 12) 0 0 -.03em;font:300 calc(var(--k) * 248)/.8 var(--display);letter-spacing:-.05em;color:var(--fg);white-space:nowrap}
+.count b{font-weight:300;display:flex}
+.count .dg{position:relative;display:block}
+.count .dg>span{display:block}
+.count .dg>.off{position:absolute;left:0;top:0}
+.count small{margin-left:.16em;font:300 .26em/1 var(--serif);letter-spacing:0}
+.room-all{grid-column:2;align-self:end;margin:0 0 calc(var(--k) * 8) calc(var(--k) * 24)}
+/* 끝낸 카드 줄은 큰 수 바로 밑에 둔다. 카드 바닥에 맞춰 내려 두니 「8장」과 「0 / 8」이 한 묶음으로 읽히지 않았다(12-04 맹검 3차) */
+.meter{margin-top:calc(var(--k) * 34);width:min(400px,100%)}
 .meter p{display:flex;align-items:baseline;gap:8px;margin:0 0 10px;font:600 13px/1 var(--sans);color:var(--fg2)}
 .meter p b{margin-left:auto;font:500 24px/1 var(--num);color:var(--fg);letter-spacing:-.02em}
 .meter p small{font:500 17px/1 var(--num);color:var(--fg2)}
@@ -241,22 +252,22 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .card .acts .jb:hover{box-shadow:inset 0 1px 0 rgba(255,255,255,.2),inset 0 0 0 .5px rgba(255,255,255,.12),inset 0 -3px 8px rgba(var(--solid-glow),.22),0 1px 1px rgba(0,0,0,.14),0 4px 10px -7px rgba(var(--shade),.45)}
 .card .acts .wb{box-shadow:inset 0 1px 0 #fff,inset 0 -1px 2px rgba(var(--shade),.06),0 0 0 .5px rgba(0,0,0,.08)}
 .card .acts .wb:hover{box-shadow:inset 0 1px 0 #fff,inset 0 -1px 2px rgba(var(--shade),.06),0 0 0 .5px rgba(0,0,0,.12),0 4px 10px -8px rgba(var(--shade),.4)}
-.app-ic{flex:none;width:26px;height:26px;border-radius:8px;
-  background:radial-gradient(120% 90% at 30% 12%,rgba(255,255,255,.6),rgba(255,255,255,0) 46%),linear-gradient(160deg,color-mix(in srgb,var(--c) 72%,#fff),var(--c) 62%,color-mix(in srgb,var(--c) 82%,#000));
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.5),inset 0 -2px 4px rgba(0,0,0,.16),0 1px 2px rgba(0,0,0,.16)}
+.obj-ic{flex:none;width:30px;height:30px;object-fit:contain}
 .card .co{font:600 13px/1 var(--sans);color:var(--label2);white-space:nowrap}
-.card:not(.front) .co{display:none}
+.card:not(.front):not(.leaving) .co{display:none}
 .card .t{flex:1;min-width:0;font:600 14.5px/1.2 var(--sans);letter-spacing:-.012em;color:var(--label);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.card .d{font:500 12.5px/1 var(--num);color:var(--label2);white-space:nowrap}
+.card .d{font:500 12.5px/1 var(--sans);color:var(--label2);white-space:nowrap}
 .card .d.late{color:var(--label)}
-.card .bd{display:grid;grid-template-columns:var(--pic) minmax(0,1fr);min-height:0;transition:opacity .3s}
+.card .bd{display:grid;grid-template-columns:var(--pic) minmax(0,1fr);min-height:0;transition:opacity .2s}
 /* 세로 표지는 카드가 넓고 낮을 때 칸을 좁혀, 표지 속 말풍선이 아래에서 잘리지 않게 한다(12-04 마지막 확인) */
 .card.tall .bd{grid-template-columns:min(var(--pic),calc((var(--cardH) - 54px) * .94)) minmax(0,1fr)}
-.card:not(.front) .bd{opacity:0;visibility:hidden}
-.card.front .hd .t{visibility:hidden}
+/* 넘긴 카드는 사진과 글을 그대로 안고 맨 위에서 내려가고, 그 밑에서 다음 카드가 드러난다. 속이 빈 흰 카드가 잠깐 덮였다(12-05) */
+.card.leaving{z-index:200!important}
+.card:not(.front):not(.leaving) .bd{opacity:0;visibility:hidden}
+.card:is(.front,.leaving) .hd .t{visibility:hidden}
 /* 창이 작아 겹침 폭이 좁아지면 머리 줄도 따라 줄어, 색 표식 아랫변이 다음 카드에 잘리지 않는다(12-04 마지막 확인) */
 .card .hd{transition:height .45s var(--ease-ui)}
-.card:not(.front) .hd{height:min(54px,calc(var(--peek) + 8px))}
+.card:not(.front):not(.leaving) .hd{height:min(54px,calc(var(--peek) + 8px))}
 .pic{position:relative;overflow:hidden;background:var(--c);margin:0}
 .pic img.full{width:100%;height:100%;object-fit:cover}
 /* 세로 표지는 넓은 카드와 같은 칸에 잘라 세우고, 얼굴과 자막이 함께 들도록 위쪽 3분의 1에 맞춘다(제 비율로 세우니 아래 책상만 길게 남아 원본을 끼워 넣은 것 같았다, 12-04 맹검 2차) */
@@ -279,8 +290,6 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .pic.started .prog{opacity:1}
 .pic.started .play{padding:0 12px 0 10px}
 .pic:not(.started) .play b{display:none}
-.pic .blur{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;filter:blur(22px) brightness(.86);transform:scale(1.2)}
-.pic .poster{position:absolute;left:50%;top:50%;height:86%;transform:translate(-50%,-50%);aspect-ratio:9/16;object-fit:cover;border-radius:10px;box-shadow:0 18px 30px -12px rgba(0,0,0,.5)}
 .pic.big{display:flex;align-items:flex-end;padding:22px 24px;background:radial-gradient(120% 80% at 20% 0%,color-mix(in srgb,var(--c) 60%,#fff),transparent 60%),linear-gradient(160deg,color-mix(in srgb,var(--c) 85%,#fff),var(--c) 55%,color-mix(in srgb,var(--c) 75%,#000))}
 .pic.big b{font:200 calc(var(--k) * 104)/.9 var(--num);letter-spacing:-.05em;color:#fff}
 .pic.big small{margin-left:6px;font:500 18px/1 var(--sans);color:rgba(255,255,255,.85)}
@@ -306,24 +315,29 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .deck-empty h3{margin:0;font:300 28px/1.3 var(--serif);color:var(--label)}
 .deck-empty p{margin:0;color:var(--label2)}
 .deck-empty .de-tx{display:grid;gap:14px;justify-items:center}
-.deck-empty .tally{display:none}
-/* 다 끝낸 날은 방 이름과 장수를 한 줄씩 맞춰 적은 영수증 한 장. 솔리오 받침과 확인 상자가 눈보다 커 보여 그림은 뺐다(12-04 맹검 2차) */
-.deck-empty.all{place-content:center stretch;padding:0 clamp(26px,5%,56px);text-align:left;
-  box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--shade),.12),0 2px 4px rgba(var(--shade),.06),0 18px 36px -22px rgba(var(--shade),.42)}
-/* 다 끝낸 날 영수증은 왼쪽에 큰 장수와 되돌리기, 오른쪽에 방별 줄을 둔다. 한 줄로 세우니 판의 절반만 차고 양옆 크림 면이 남았다(12-04 맹검 3차) */
-.deck-empty.all .de-tx{grid-template-columns:200px minmax(0,1fr);grid-template-rows:auto 1fr auto;column-gap:48px;row-gap:0;align-items:start;justify-items:stretch;width:100%;max-width:600px;margin:0 auto}
-.deck-empty.all h3{grid-column:1;grid-row:1;display:flex;flex-wrap:wrap;align-items:baseline;column-gap:4px}
-.deck-empty.all h3 span{flex-basis:100%;margin-bottom:14px;font:600 14px/1 var(--sans);color:var(--label2)}
-.deck-empty.all h3 b{font:300 128px/.84 var(--display);letter-spacing:-.05em;color:var(--label)}
-.deck-empty.all h3 small{font:300 26px/1 var(--serif);color:var(--label)}
-.deck-empty.all .tally{grid-column:2;grid-row:1/4}
-.deck-empty.all p{display:none}
-.deck-empty.all .tally{display:grid;margin:2px 0 8px;padding:0;list-style:none}
-.tally li{display:grid;grid-template-columns:10px minmax(0,1fr) auto;align-items:center;gap:12px;height:40px;border-bottom:.5px solid var(--hair);font:500 15px/1 var(--sans);color:var(--label)}
-.tally li:first-child{border-top:.5px solid var(--hair)}
-.tally i{width:10px;height:10px;border-radius:3px;background:var(--c)}
-.tally b{font:600 15px/1 var(--num);color:var(--label);font-variant-numeric:tabular-nums}
-.deck-empty.all .wb{grid-column:1;grid-row:3;justify-self:start;align-self:end}
+/* 넘길 카드가 없을 때의 유리 지갑: 끝낸 카드가 우윳빛 유리 주머니에 꽂힌 채 부채로 펼쳐진다. 유리 뒤에 꽂힌 쪽은 흐려져 비친다 */
+.deck-empty .fan{display:none}
+.deck-empty.wallet{place-content:stretch;justify-items:stretch;text-align:left;background:none;-webkit-backdrop-filter:none;backdrop-filter:none;box-shadow:none;container-type:size;--fw:min(29cqw,calc((100cqh - var(--pk) * .62) * .68));--fs:8.2cqw;--pk:104px}
+.deck-empty.wallet::after{display:none}
+.deck-empty.wallet::before{content:'';position:absolute;inset:auto 0 0;height:calc(var(--pk) + 46px);border-radius:30px;background:linear-gradient(180deg,rgba(255,255,255,.5),rgba(255,255,255,.22));box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 20px 40px -26px rgba(var(--shade),.6)}
+.deck-empty.wallet .fan{display:block;position:absolute;inset:0;margin:0;padding:0;list-style:none;clip-path:inset(-240px -80px 4px)}
+.fan li{position:absolute;left:50%;bottom:calc(var(--pk) * .62);width:var(--fw);height:calc(var(--fw) * 1.4);margin-left:calc(var(--fw) / -2);transform-origin:50% 100%;
+  --d:calc(var(--i) - var(--m));transform:translate(calc(var(--d) * var(--fs)),calc(var(--d) * var(--d) * 2.2px)) rotate(calc(var(--d) * var(--turn,3.4deg)))}
+.fan button{display:flex;align-items:flex-start;width:100%;height:100%;border-radius:16px;overflow:hidden;background:linear-gradient(165deg,color-mix(in srgb,var(--c) 14%,#fff),color-mix(in srgb,var(--c) 46%,#fff) 72%);
+  box-shadow:0 0 0 3px #fff,0 1px 3px rgba(var(--shade),.3),0 14px 26px -14px rgba(var(--shade),.6);transition:transform var(--sp-jelly-d) var(--sp-jelly)}
+.fan button:hover,.fan button:focus-visible{transform:translateY(-16px)}
+.fan img{width:100%;height:100%;object-fit:cover;object-position:50% 30%}
+/* 사진이 없는 일은 그 방 오브제가 카드를 채운다. 넓은 단색 면에 작게 놓이니 사진 카드 옆에서 비어 보였다(12-05 맹검) */
+.fan img.ob{width:156%;max-width:none;height:auto;margin:-58% 0 0 -28%;object-fit:contain}
+.fan li:not(:last-child) img.ob[src*="path-"]{margin-left:-54%}
+.deck-empty.wallet .de-tx{position:absolute;inset:auto 0 0;height:var(--pk);display:flex;align-items:flex-end;justify-content:space-between;gap:16px;padding:0 20px 20px 28px;border-radius:26px 26px 30px 30px;
+  background:linear-gradient(180deg,rgba(255,255,255,.66),rgba(255,253,246,.9) 62%);-webkit-backdrop-filter:blur(12px) saturate(1.2);backdrop-filter:blur(12px) saturate(1.2);
+  box-shadow:inset 0 1.5px 0 #fff,inset 0 0 0 .5px rgba(255,255,255,.8),0 -10px 22px -16px rgba(var(--shade),.5)}
+.deck-empty.wallet h3{display:none}
+.deck-empty.wallet p{flex:1;min-width:0;font:500 14px/40px var(--sans);color:var(--label2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.deck-empty.wallet p.on{font-weight:600;color:var(--label)}
+.deck-empty.wallet.on .fan li{animation:fan-up .9s var(--sp-soft) backwards;animation-delay:calc(var(--fd,160ms) + var(--i) * var(--fs2,70ms))}
+@keyframes fan-up{from{transform:translate(0,86%) rotate(0)}}
 
 /* 방 선반: 유리 판 위에 젤리 오브제 여섯이 선다 */
 .shelf{position:absolute;left:calc(var(--k) * 20);right:calc(var(--k) * 32);bottom:calc(var(--k) * 18);height:calc(var(--k) * 250)}
@@ -354,12 +368,12 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .room:hover .obj{transform:translateY(-4px)}
 .room .lb{position:absolute;bottom:calc(var(--k) * 8 - 6px);padding:6px 11px;border-radius:999px;transition:background .3s,box-shadow .3s,opacity .3s;display:flex;align-items:baseline;gap:6px;font:700 13px/1 var(--sans);color:var(--fg);white-space:nowrap;text-shadow:0 1px 0 rgba(255,255,255,.35)}
 [data-bg="night"] .room .lb{text-shadow:none}
-.room .lb b{font:600 12px/1 var(--num);color:var(--fg3)}
+.room .lb b{font:500 12px/1 var(--sans);color:var(--fg3)}
 .room .lb b:empty{display:none}
 /* 고른 방은 이름 밑에 흰 젤리 알약이 깔리고 오브제가 들린다. 다른 방은 색을 그대로 두고 조금만 작아진다(색을 빼니 꺼진 단추 같았다, 12-04 맹검 2차) */
 /* 방을 고르면 나머지 방 오브제는 색을 조금 빼고 물러난다. 흰 표시가 이름표만 감싸 고른 오브제와 이름표가 따로 노는 단추처럼 보였다(12-04 맹검 사무실 5차).
    투명하게 하니 노랑이 비쳐 국방색으로 탁해졌고, 이름표까지 옅게 하니 다른 방으로 가는 단추가 꺼진 것처럼 보였다(6차). 이름표는 그대로 둔다 */
-.shelf.picked .room:not(.sel) .obj{transform:scale(.95);filter:saturate(.5) brightness(1.08) contrast(.92)}
+.shelf.picked .room:not(.sel) .obj{transform:scale(.95);filter:saturate(.68) brightness(1.06) contrast(.94)}
 .room.sel .obj{transform:translateY(-6px)}
 .room.sel .lb{color:var(--label);text-shadow:none;background:linear-gradient(180deg,#fff,#FBF8F0);
   box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--shade),.12),0 1px 2px rgba(var(--shade),.12),0 4px 10px -6px rgba(var(--shade),.35)}
@@ -394,7 +408,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .pop .rowbtn{display:flex;align-items:center;gap:12px;width:100%;height:44px;padding:0 12px;border-radius:14px;font:500 14.5px/1 var(--sans);color:var(--label);text-align:left}
 .pop .rowbtn:hover,.pop .rowbtn.hot{background:rgba(60,60,67,.08)}
 .pop .rowbtn svg{width:18px;height:18px;color:var(--label2)}
-.pop .rowbtn small{margin-left:auto;font:500 12px/1 var(--num);color:var(--label3)}
+.pop .rowbtn .gi{width:24px;height:24px;color:var(--label)}
+.pop .rowbtn small{margin-left:auto;font:500 12px/1 var(--sans);color:var(--label3)}
 .pop .badge-big{display:flex;gap:16px;align-items:center;padding:12px 10px 16px;border-bottom:.5px solid var(--hair);margin-bottom:10px}
 .pop .badge-big .b-face{width:56px;height:68px;font-size:28px;border-radius:13px}
 .pop .badge-big .b-name{font-size:24px}
@@ -427,8 +442,11 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .mk .seg button{color:var(--label2)}
 .mk .seg button[aria-selected="true"]{color:var(--label)}
 .seg.sm{height:36px;padding:3px}.seg.sm button{height:30px;padding:0 12px;font-size:13px}
-/* 회사 고르는 줄: 사원증의 회사 색 칸과 같은 색 칸을 앞에 둬 어느 회사인지 이어 보이게 한다 */
-.seg .sw{display:inline-block;width:10px;height:10px;margin-right:7px;border-radius:3px;vertical-align:-1px;background:linear-gradient(165deg,color-mix(in srgb,var(--c) 72%,#fff),var(--c));box-shadow:inset 0 1px 0 rgba(255,255,255,.45)}
+/* 회사 고르는 줄: 사원증 머리와 같은 오브제를 앞에 둬 어느 회사인지 이어 보이게 한다. 사람 창이 열려 줄이 좁아지면 뺀다 */
+.seg .obj-ic{display:inline-block;width:22px;height:22px;margin:-4px 6px -4px -4px;vertical-align:middle}
+@container device (min-width:761px){
+  .people.with-sheet #pSeg .obj-ic{display:none}
+}
 
 /* ── 사람 ── */
 /* 제목, 찾기 줄, 사원증 벽을 차례로 쌓는다. 벽의 윗변을 창 크기로 셈해 두니 노트북 창에서 사원증이 찾기 줄 아랫부분을 덮었다(12-04 마지막 확인) */
@@ -443,32 +461,55 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .search svg{width:18px;height:18px;flex:none}
 .search input{flex:1;min-width:0;text-overflow:ellipsis;border:0;background:none;outline:none;font-size:14.5px;color:var(--fg)}
 .search input::placeholder{color:var(--fg2)}
-/* 찾기 칸은 회색 홈 대신 옅은 흰 판으로 둔다. 겨자색 안내 글이 노랑 위 회색 홈에 묻혀 가장 넓은 조작부가 탁해 보였다(12-04 맹검 사람 6차) */
+/* 찾기 칸은 회색 홈 대신 옅은 흰 판으로 둔다. 겨자색 안내 글이 노랑 위 회색 홈에 묻혀 가장 넓은 조작부가 탁해 보였다(12-04 맹검 사람 6차).
+   조작 줄은 홈 셋이 나란해 화면에서 가장 두꺼운 띠였다(12-05 맹검 GPT). 소속 줄은 홈 없이 바탕에 바로 두고, 찾기 칸은 오른쪽에 작게 둔다 */
 .search.groove{background:rgba(255,255,255,.4);box-shadow:inset 0 1px 2px rgba(var(--shade),.14),inset 0 0 0 .5px rgba(var(--shade),.12)}
 [data-bg="night"] .search.groove{background:rgba(255,255,255,.07);box-shadow:inset 0 1px 2px rgba(0,0,0,.4),inset 0 0 0 .5px rgba(255,255,255,.08)}
-/* 찾기 칸이 보기 전환 바로 앞까지 이어진다. 찾기 칸 뒤 빈자리 때문에 보기 전환이 조작 줄에서 떨어져 보였다(12-04 맹검 5차) */
-.p-tools .seg.view{margin-left:auto}
-.wall{position:relative;flex:1 1 0;min-height:0;margin-top:8px;overflow:hidden auto;padding-bottom:40px}
-.tag{position:absolute;left:0;top:0;width:200px;transition:transform var(--sp-soft-d) var(--sp-soft),opacity .3s var(--ease-ui),filter .3s var(--ease-ui);cursor:pointer}
+.p-tools #pSeg{height:40px;padding:2px 0;background:none;box-shadow:none}
+.p-tools .search{flex:0 1 232px;height:40px;margin-left:auto}
+.p-tools .seg.view{flex:none}
+/* 벽은 양옆으로 --wx만큼 더 넓어, 첫 열과 끝 열 사원증의 그림자가 잘리지 않는다 */
+.wall{--wx:18px;position:relative;flex:1 1 0;min-height:0;margin:8px calc(var(--wx) * -1) 0;overflow:hidden auto;padding:0 var(--wx) 40px;-webkit-mask-image:linear-gradient(180deg,transparent,#000 10px);mask-image:linear-gradient(180deg,transparent,#000 10px)}
+.tag{position:absolute;left:var(--wx,0);top:0;width:200px;transition:transform var(--sp-soft-d) var(--sp-soft),opacity .3s var(--ease-ui),filter .3s var(--ease-ui);cursor:pointer}
 .tag.out{opacity:0;pointer-events:none}
 /* 사원증은 걸이 장식 없이 벽에 바로 붙인다. 봉의 광택, V자 끈, 크림색 집게가 줄마다 되풀이되어 동료 이름보다 걸이가 먼저 보였다(12-04 맹검 3~6차). 누르면 사원증이 젤리처럼 살짝 눌렸다 돌아온다 */
-.tag .card2{position:relative;border-radius:20px;padding:18px 18px 16px;min-height:236px;display:flex;flex-direction:column;transform-origin:50% 60%;transition:box-shadow .25s}
-.tag .card2.mk{box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--shade),.12),0 1px 2px rgba(var(--shade),.08),0 12px 24px -16px rgba(var(--shade),.42)}
-.tag .face{box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 .5px rgba(0,0,0,.08),0 4px 8px -6px color-mix(in srgb,var(--c) 60%,#000)}
-.tag:hover .card2{box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(var(--shade),.16),0 2px 4px rgba(var(--shade),.12),0 22px 40px -16px rgba(var(--shade),.6),0 50px 90px -50px rgba(var(--shade),.6)}
+/* 회사 색 창 앞에 사람이 서고, 이름은 그 앞 유리판에 놓인다. 성 한 글자를 넣은 색 네모는 어디서나 보는 기본 프로필 칸 같았다(12-05 맹검 GPT). --ph는 사진이 보이는 높이로, 앱.js가 사원증 너비에 맞춰 준다 */
+.tag{--ph:150px}
+.tag .card2{position:relative;border-radius:24px;display:flex;flex-direction:column;overflow:hidden;isolation:isolate;transform-origin:50% 60%;transition:box-shadow .25s}
+.tag .card2.mk{box-shadow:0 0 0 .5px rgba(var(--shade),.16),0 1px 2px rgba(var(--shade),.12),0 14px 26px -16px rgba(var(--shade),.6)}
+.tag:hover .card2{box-shadow:0 0 0 .5px rgba(var(--shade),.2),0 2px 4px rgba(var(--shade),.14),0 24px 40px -18px rgba(var(--shade),.75)}
 .tag.press .card2{animation:tag-press .62s ease-in-out}
 @keyframes tag-press{0%{transform:none}24%{transform:scale(.975,.955)}56%{transform:scale(1.012,1.018)}80%{transform:scale(.997,.995)}100%{transform:none}}
-.tag .top{display:flex;align-items:center;gap:8px;font:700 10.5px/1 var(--num);letter-spacing:.08em;color:var(--label2)}
-/* 「나」 표는 위 줄 높이를 키우지 않는다(내 사원증만 이름과 줄이 아래로 밀렸다, 12-04 맹검 3차) */
-.tag .top .me-tag{margin:-4px 0 -4px auto;padding:4px 8px;border-radius:999px;font:700 11px/1 var(--sans);letter-spacing:0;color:var(--y);background:var(--ink)}
-/* 얼굴 칸은 은은한 위 빛 한 줄로 둔다. 왼쪽 위 흰 반사광과 아래 짙은 그늘이 칸마다 똑같아 색만 바꾼 플라스틱 아이콘 같았다(12-04 맹검 3차) */
-.face{display:grid;place-items:center;width:60px;height:60px;margin-top:16px;border-radius:18px;font:800 24px/1 var(--sans);color:#fff;
-  background:linear-gradient(180deg,color-mix(in srgb,var(--c) 80%,#fff) 0%,var(--c) 58%,color-mix(in srgb,var(--c) 92%,#000) 100%);
+.tag .win{position:absolute;inset:0;z-index:-1;
+  background:radial-gradient(78% 44% at 50% 27%,color-mix(in srgb,var(--c) 58%,#fff),transparent 78%),linear-gradient(180deg,color-mix(in srgb,var(--c) 90%,#fff),var(--c) 60%)}
+/* 이름표 유리 뒤로는 회사 색이 차올라, 검은 옷 앞에서도 유리가 잿빛이 되지 않는다 */
+.tag .win::after{content:'';position:absolute;left:0;right:0;top:calc(var(--ph) - 6px);bottom:0;background:linear-gradient(180deg,transparent,color-mix(in srgb,var(--c) 88%,#fff) 62px)}
+.tag .por{position:absolute;inset:0;overflow:hidden}
+.tag .por img{position:absolute;left:50%;top:calc(var(--ph) * .12);width:calc(var(--ph) * 1.7);max-width:none;transform:translateX(-50%);transform-origin:50% 60%;transition:transform var(--sp-jelly-d) var(--sp-jelly)}
+.tag .win.no .por{display:grid;place-items:center;height:var(--ph);font:300 calc(var(--ph) * .42)/1 var(--serif);color:#fff}
+.tag .win.no .por svg{width:calc(var(--ph) * .28);height:calc(var(--ph) * .28)}
+/* 회사 오브제는 사진 오른쪽 위에 배지처럼 달린다 */
+.tag .charm{position:absolute;right:12px;top:12px;width:40px;height:40px;object-fit:contain;filter:drop-shadow(0 4px 6px rgba(0,0,0,.22));transition:transform var(--sp-jelly-d) var(--sp-jelly)}
+/* 사진을 두른 젤리 테: 위는 한 줄 빛, 아래는 안쪽에서 번지는 빛 */
+.tag .card2::after{content:'';position:absolute;inset:0;border-radius:inherit;pointer-events:none;box-shadow:inset 0 1.5px 1px rgba(255,255,255,.62),inset 0 0 0 1px rgba(255,255,255,.2),inset 0 -14px 22px -14px rgba(255,255,255,.42)}
+.tag .plate{margin:var(--ph) 8px 8px;padding:13px 14px 13px;border-radius:16px;display:flex;flex-direction:column;flex:1;
+  background:linear-gradient(180deg,rgba(255,255,255,.84),rgba(255,255,255,.8));-webkit-backdrop-filter:blur(18px) saturate(1.5);backdrop-filter:blur(18px) saturate(1.5);
+  box-shadow:inset 0 1px 0 #fff,inset 0 0 0 .5px rgba(255,255,255,.6),0 10px 20px -14px rgba(0,0,0,.4)}
+/* 가리키면 그 사람이 반 걸음 다가온다. 어느 사원증을 고르는지 보이는 움직임이다 */
+@media (hover:hover){
+  .tag:hover .por img{transform:translateX(-50%) translateY(-3px) scale(1.045)}
+  .tag:hover .charm{transform:rotate(-7deg) scale(1.08)}
+}
+/* 목록 줄과 사람 창의 작은 사진 */
+.face{position:relative;overflow:hidden;display:grid;place-items:center;width:60px;height:60px;border-radius:18px;font:800 24px/1 var(--sans);color:#fff;
+  background:radial-gradient(80% 60% at 50% 30%,color-mix(in srgb,var(--c) 58%,#fff),transparent 80%),linear-gradient(180deg,color-mix(in srgb,var(--c) 90%,#fff),var(--c));
   box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 .5px rgba(0,0,0,.08),0 6px 12px -8px color-mix(in srgb,var(--c) 70%,#000)}
-.tag h3{margin:12px 0 0;font:300 24px/1.2 var(--serif);letter-spacing:-.02em;color:var(--label)}
-.tag .role{margin:4px 0 8px;font-size:13px;color:var(--label2);min-height:21px}
-/* 맡은 일 줄은 단추가 든 사원증의 높이로 맞춰, 옆 사원증과 구분선이 나란히 선다. 6~20px씩 어긋났다(12-04 마지막 확인) */
-.tag .tasks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;box-sizing:border-box;min-height:42.5px;margin-top:auto;padding-top:12px;border-top:.5px solid var(--hair)}
+.face.ph img{position:absolute;left:50%;top:2%;width:178%;max-width:none;transform:translateX(-50%)}
+.tag h3{margin:0;font:300 22px/1.2 var(--serif);letter-spacing:-.02em;color:var(--label)}
+.tag h3 .me-tag{display:inline-block;margin-left:7px;padding:4px 8px;border-radius:999px;vertical-align:4px;font:700 11px/1 var(--sans);letter-spacing:0;color:var(--y);background:var(--ink)}
+.tag .role{margin:3px 0 0;font-size:13px;color:var(--label2)}
+/* 맡은 일 줄은 단추가 든 사원증의 높이로 맞춰, 옆 사원증과 나란히 선다. 6~20px씩 어긋났다(12-04 마지막 확인) */
+.tag .tasks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;box-sizing:border-box;min-height:39px;padding-top:9px}
 .chip{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;font:600 12px/1 var(--sans);color:var(--label);background:linear-gradient(180deg,#fff,#F5F1E6);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.05)}
 /* 맡은 일은 누르는 단추가 아니라 적힌 정보다. 고르는 줄의 흰 알약과 헷갈리지 않게 납작한 글자 칸으로 둔다 */
 .tag .tasks .chip,.prow .tasks2 .chip{height:24px;padding:0 9px;border-radius:8px;font:600 12px/1 var(--sans);color:var(--label2);background:rgba(60,60,67,.07);box-shadow:none}
@@ -481,14 +522,21 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .tag:active .ask{transform:scale(.95,.9);transition-duration:.09s}
 .tag .wb.sm{height:30px;padding:0 13px;font-size:12.5px}
 .tag .ask svg{width:12px;height:12px}
-.tag .perm{margin:8px 0 0;font:500 12px/1 var(--sans);color:var(--label3)}
+/* 맨 아랫줄: 왼쪽은 회사, 오른쪽은 권한 */
+.tag .perm{display:flex;justify-content:space-between;gap:8px;margin:auto 0 0;padding-top:10px;font:600 12px/1 var(--sans);color:var(--label2);white-space:nowrap}
+.tag .perm b{font:inherit;color:var(--label)}
 /* 초대를 보낸 자리: 보낸 편지 모양과 보낸 날을 또렷이(더하기 모양은 새로 초대하는 단추처럼 보였다) */
-.tag.ghost .card2{background:linear-gradient(180deg,rgba(255,255,255,.7),rgba(255,255,255,.5));box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 .5px rgba(var(--shade),.14),0 12px 26px -16px rgba(var(--shade),.45)}
-.tag.ghost .face,.prow.ghost .face,.sheet .who2 .face:has(svg){background:rgba(60,60,67,.07);color:var(--label2);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 .5px rgba(0,0,0,.08)}
+.tag.ghost .win{background:linear-gradient(180deg,rgba(255,255,255,.6),rgba(255,255,255,.34))}
+.tag.ghost .win::after{display:none}
+[data-bg="night"] .tag.ghost .win{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.07))}
+[data-bg="night"] .tag.ghost .win .por{color:rgba(255,255,255,.72)}
+.tag.ghost .win .por{color:var(--label2)}
+.tag.ghost .card2{background:none}
+.prow.ghost .face,.sheet .who2 .face:has(svg){background:rgba(60,60,67,.07);color:var(--label2);box-shadow:inset 0 1px 0 rgba(255,255,255,.9),0 0 0 .5px rgba(0,0,0,.08)}
 .face svg{width:46%;height:46%}
 .tag .role.sent{color:var(--label);font-weight:600}
 .plist{display:none;gap:10px}
-.wall.list .plist{display:grid}
+.wall.list .plist{display:grid;padding-top:10px}
 .wall.list .tag{display:none}
 .prow{display:grid;grid-template-columns:52px 1.3fr 1fr 1.6fr .8fr;align-items:center;gap:16px;min-height:68px;padding:10px 18px 10px 12px;border-radius:20px;cursor:pointer;transition:transform .5s var(--sp-jelly)}
 .prow:hover{transform:translateY(-2px)}
@@ -496,7 +544,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .prow h3{margin:0;font:600 15px/1.2 var(--sans);color:var(--label)}
 .prow p{margin:3px 0 0;font-size:13px;color:var(--label2)}
 .prow .co2{display:flex;align-items:center;gap:8px;font:600 13px/1 var(--sans);color:var(--label)}
-.prow .co2 .app-ic{width:18px;height:18px;border-radius:6px}
+.prow .co2 .obj-ic{width:24px;height:24px}
 .prow .tasks2{display:flex;flex-wrap:wrap;gap:6px}
 .prow .pm{font:500 13px/1 var(--sans);color:var(--label2);text-align:right}
 
@@ -556,20 +604,29 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .stage{position:relative;inset:auto}
   .screen{position:relative;inset:auto;display:none}
   .screen.on{display:block}
+  .home.on{display:flex;flex-direction:column;min-height:100cqh}
+  [data-phone] .home.on{min-height:calc(100cqh - 50px)}
   /* 맨 아래까지 내리면 선반 이름표가 탭 막대 바로 위에 선다. 선반과 탭 막대 사이에 넓은 노란 빈자리가 남아 선반이 떨어진 장식 같았다(12-04 맹검 사무실 6차) */
   .home{--cardH:452px;--peek:30px;padding:0 16px calc(104px + env(safe-area-inset-bottom,0px))}
-  .top-m{display:flex!important;align-items:center;justify-content:space-between;height:56px}
-  .top-m .logo{height:26px;margin-left:-2px}
+  .top-m{display:block!important;position:absolute;right:16px;top:0}
   .top-m .me{margin:0;width:44px;height:54px;padding-top:7px}
   .top-m .me i{width:24px;height:24px;font-size:14px;border-radius:7px}
-  .top-m .me span{display:none}
-  .home-left{position:static;width:auto;height:auto;margin-top:8px}
-  .clock{font-size:84px;height:74px}
-  .when{margin-top:12px;font-size:13px}
-  .greet{margin-top:22px;font-size:28px}
-  .lede{font-size:14.5px;white-space:pre-line}
-  .meter{margin-top:22px;width:100%}
-  .deck{position:relative;right:auto;top:auto;width:auto;margin-top:26px}
+  .top-m .me .clip{display:none}
+  .top-m .me span{margin-top:5px}
+  /* 첫 화면에 맨 앞 카드의 사진과 단추가 들어오게 위쪽을 줄인다. 날짜는 시계 옆에, 끝낸 일은 한 줄에 둔다(사진이 화면 아래로 밀려 글만 보였다). 로고 줄도 웹 머리줄 같아서 걷고, 사원증만 오른쪽 위에 매단다 */
+  .home-left{position:static;width:auto;height:auto;padding-top:14px;align-items:end}
+  .when{gap:12px;margin:0;font-size:13px}
+  .greet{grid-column:1;margin-top:22px;font-size:clamp(23px,7.1cqw,28px)}
+  .count{grid-column:2;margin:0 0 2px 10px;font-size:clamp(84px,28cqw,112px)}
+  .count[data-len="2"]{font-size:clamp(64px,21cqw,84px)}
+  .room-all{grid-column:1/-1;margin:14px 0 0}
+  .meter{display:flex;align-items:center;gap:6px;margin-top:18px;width:100%}
+  .meter p{display:contents}
+  .meter .track{order:1;flex:1;height:14px;margin:0 6px}
+  .goo,.goo i{height:10px}
+  .meter p b{order:2;margin:0;font-size:18px}
+  .meter p small{order:3;font-size:14px}
+  .deck{position:relative;right:auto;top:auto;width:auto;margin-top:20px;margin-bottom:auto;flex:none}
   .card{grid-template-rows:50px 1fr;border-radius:26px;transition:transform var(--sp-soft-d) var(--sp-soft),opacity .35s var(--ease-ui),filter .35s,height .45s var(--ease-ui),top .45s var(--ease-ui)}
   .deck{transition:height .45s var(--ease-ui)}
   .deck{height:calc(var(--peek) * var(--pn,3) + var(--cardH))}
@@ -577,9 +634,10 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .card .hd{height:50px;padding:0 16px;transition:height .45s var(--ease-ui)}
   /* 휴대폰 카드 머리는 순번을 빼고 표식을 줄여 보이는 띠 안에 둔다. 뒤에 쌓인 카드의 표식 밑변이 다음 카드에 잘렸고 제목이 말줄임표로 끝났다(12-04 맹검 사무실 5차) */
   .card .n{display:none}
-  .card .hd .app-ic{width:20px;height:20px;border-radius:6px}
-  .card:not(.front) .hd{height:var(--peek)}
-  .card .bd{grid-template-columns:1fr;grid-template-rows:150px 1fr}
+  .card .hd .obj-ic{width:26px;height:26px}
+  .card:not(.front):not(.leaving) .hd{height:var(--peek)}
+  .card .bd{grid-template-columns:1fr;grid-template-rows:136px 1fr;transition:grid-template-rows .45s var(--ease-ui)}
+  .card.noting:not(.tall) .bd{grid-template-rows:88px 1fr}
   .card .tx{padding:18px 18px 18px}
   .card h2{font-size:22px;margin-top:10px}
   .card .who{font-size:13px}
@@ -592,19 +650,17 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .card.tall .bd{grid-template-columns:112px minmax(0,1fr);grid-template-rows:auto auto 1fr auto auto;column-gap:16px;padding:16px 18px 18px}
   .card.tall .tx{display:contents}
   .card.tall .pic{grid-column:1;grid-row:1/4;align-self:start;width:112px;height:140px;border-radius:12px}
-  .card.tall .pic img.full{position:absolute;inset:0;object-position:50% 58%}
+  .card.tall .pic img.full{position:absolute;inset:0;object-position:50% 42%}
   .card.tall .flag{grid-column:2;grid-row:1;align-self:start;margin-top:2px;line-height:1.35}
   .card.tall .flag span{display:none}
   .card.tall h2{grid-column:2;grid-row:2;font-size:20px}
   .card.tall .who{grid-column:2;grid-row:3;align-self:start;display:block}
   .card.tall .body{grid-column:1/-1;grid-row:4;margin-top:14px;font-size:14px;line-height:1.6}
   .card.tall .acts{grid-column:1/-1;grid-row:5;align-self:end;margin-top:16px}
-  /* 휴대폰 영수증은 카드 폭을 다 쓴다. 가운데 좁은 기둥으로 몰려 왼쪽이 비었다(12-04 사무실 4차 뒤 직접 찾음) */
-  .deck-empty.all{padding:0 26px;place-content:center stretch}
-  .deck-empty.all .de-tx{grid-template-columns:minmax(0,1fr);grid-template-rows:none;row-gap:12px;width:100%;max-width:none}
-  .deck-empty.all h3,.deck-empty.all .tally,.deck-empty.all .wb{grid-column:1;grid-row:auto}
-  .deck-empty.all h3 b{font-size:64px}
-  .deck-empty.all .wb{align-self:start}
+  .deck:has(.deck-empty.wallet.on){--cardH:316px}
+  .deck-empty.wallet{--fw:min(41cqw,calc((100cqh - var(--pk) * .62) * .68));--fs:6.2cqw;--pk:88px}
+  .deck-empty.wallet .fan{--turn:2.9deg}
+  .deck-empty.wallet .de-tx{padding:0 14px 14px 20px}
   /* 작은 표지에서는 재생 단추를 더 작고 옅게 둔다. 크고 짙은 원이 표지 속 자막과 함께 튀었다(12-04 맹검 4차) */
   .pic .play{right:7px;bottom:12px;height:26px;min-width:26px;gap:4px;font-size:11.5px;background:rgba(16,16,16,.3);-webkit-backdrop-filter:blur(10px);backdrop-filter:blur(10px);box-shadow:inset 0 0 0 .5px rgba(255,255,255,.22),0 2px 6px -3px rgba(0,0,0,.3)}
   .pic.started .play{padding:0 9px 0 7px}
@@ -638,17 +694,18 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   /* 머리 줄 밑으로 지나가는 카드 글은 잘리지 않고 스며 사라진다. 머리 줄 바로 밑에서 뒤 카드 제목이 글자 중간부터 잘렸다(12-04 맹검 사무실 6차) */
   .mini::after{content:'';position:absolute;left:0;right:0;top:100%;height:16px;background:linear-gradient(color-mix(in srgb,var(--bg) 94%,transparent),transparent);pointer-events:none}
   .card.tall .pic .play{top:auto;bottom:12px}
-  .people{padding:0 16px 150px}
+  .people{padding:20px 16px 150px}
+  [data-phone] .people{padding-top:4px}
   .p-head h1{font-size:34px}
-  .p-head .jb{height:42px;padding:0 16px;font-size:14px}
+  .p-head .jb,.p-head .wb{height:42px;padding:0 16px;font-size:14px}
   .p-tools{flex-wrap:wrap;margin-top:16px;gap:8px}
   .p-tools .seg{height:40px;padding:3px}
   .p-tools .seg button{height:34px}
   .p-tools .seg:first-child{order:3;width:100%;justify-content:space-between}
   /* 소속 줄은 390px 휴대폰에서 한 줄에 다 들어가게 단추 여백과 글자를 조금 줄인다. 마지막 「소속 없음 1」이 화면 끝에 딱 붙어 급히 잘린 듯 보였다(12-04 맹검 사람 6차). 더 좁은 화면에서는 끝 단추가 가장자리에서 잘려 옆으로 밀린다는 것을 알린다 */
-  .p-tools .seg:first-child button{padding:0 6px;font-size:12px}
+  .p-tools .seg:first-child button{flex:none;padding:0 6px;font-size:12px}
   .p-tools .seg:first-child button b{margin-left:3px;font-size:11px}
-  .seg .sw{width:8px;height:8px;margin-right:5px}
+  .seg .obj-ic{width:17px;height:17px;margin:-3px 3px -3px -2px}
   .p-tools .seg:first-child{overflow-x:auto;overflow-y:hidden;scrollbar-width:none;justify-content:flex-start}
   .p-tools .seg:first-child::-webkit-scrollbar{display:none}
   .p-tools .seg:first-child .pill{box-shadow:inset 0 1px 0 #fff,inset 0 -3px 6px rgba(var(--shade),.1),0 0 0 .5px rgba(0,0,0,.06),0 1px 2px rgba(var(--shade),.2)}
@@ -656,19 +713,19 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .p-tools #pSeg{width:calc(100% + 32px);margin:0 -16px;padding:3px 16px;border-radius:0;background:none;box-shadow:none;-webkit-mask-image:none;mask-image:none}
   /* 탭 막대 둘레만 바탕색으로 덮고 흐리지 않는다. 140px 흐림 띠는 막대 윗변을 넘어 사원증과 카드까지 누렇게 번졌고(12-04 맹검 사람 6차), 걷으니 막대 아래와 옆으로 카드 글이 비어져 나와 화면 끝이 어수선했다(7차). 띠는 막대 윗변에서 사라진다 */
   .app .tab-edge{display:block;height:calc(82px + env(safe-area-inset-bottom,0px));background:linear-gradient(to top,var(--bg) calc(46px + env(safe-area-inset-bottom,0px)),transparent);-webkit-backdrop-filter:none;backdrop-filter:none;-webkit-mask-image:none;mask-image:none}
-  .lg-only{display:none}
-  .search{order:1;max-width:none;flex:1 1 0;height:40px}
+  .p-tools .search{order:1;max-width:none;flex:1 1 0;height:40px;margin-left:0}
   .p-tools .seg.view{order:2;margin-left:0}
-  .wall{margin-top:14px;overflow:visible}
-  /* 휴대폰 사원증은 낮게: 얼굴 칸을 줄여 첫 화면에 세 줄이 들어오게 한다(두 사람만 읽혔다, 12-04 맹검) */
-  .tag .card2{min-height:0;padding:13px 13px 12px;border-radius:18px}
-  .tag .top{font-size:10px;letter-spacing:.04em}
-  .tag .face{width:40px;height:40px;margin-top:11px;border-radius:12px;font-size:16px}
-  .tag h3{margin-top:8px;font-size:19px}
-  .tag .role{font-size:12px;min-height:0;margin:2px 0 8px}
-  .tag .tasks{gap:4px;min-height:34.5px;padding-top:8px;margin-top:auto}
+  .wall{--wx:0px;margin:8px 0 0;overflow:visible;-webkit-mask-image:none;mask-image:none}
+  /* 휴대폰 사원증: 사진은 얼굴이 읽힐 만큼만 두고, 이름표를 낮게 쌓아 첫 화면에 두 줄 반이 들어온다 */
+  .tag .card2{border-radius:20px}
+  .tag .charm{right:8px;top:8px;width:30px;height:30px}
+  .tag .plate{margin:var(--ph) 6px 6px;padding:10px 11px 10px;border-radius:14px}
+  .tag h3{font-size:18px}
+  .tag h3 .me-tag{margin-left:5px;padding:3px 6px;font-size:10px;vertical-align:3px}
+  .tag .role{font-size:12px;margin:2px 0 0}
+  .tag .tasks{gap:4px;min-height:33px;padding-top:7px}
   .tag .tasks .chip{height:22px;padding:0 7px;font-size:11.5px}
-  .tag .perm{margin-top:6px;font-size:11.5px}
+  .tag .perm{padding-top:8px;font-size:11px}
   .tag .ask{height:26px;padding:0 10px 0 8px;font-size:11.5px}
   .tag .wb.sm{height:26px;padding:0 10px;font-size:11.5px}
   /* 아래 탭 막대는 뒤 내용이 비치지 않게 더 뿌옇게(뒤 얼굴 칸 색이 얼룩처럼 번졌다, 12-04 맹검) */
@@ -701,8 +758,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 }
 .top-m{display:none}
 .tabbar{display:none;color:var(--fg);position:fixed;z-index:30;left:14px;right:14px;bottom:calc(env(safe-area-inset-bottom,0px) + 16px);height:66px;border-radius:999px;padding:5px;align-items:center;justify-content:space-between}
-.tabbar button{position:relative;z-index:1;flex:1;height:56px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:var(--fg2)}
-.tabbar button svg{width:22px;height:22px;transition:transform .45s var(--sp-jelly)}
+.tabbar button{position:relative;z-index:1;flex:1;height:56px;border-radius:999px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;color:color-mix(in srgb,var(--fg) 84%,transparent)}
+.tabbar button svg{width:26px;height:26px;transition:transform .45s var(--sp-jelly)}
 .tabbar button:active svg{transform:scale(.86,.8)}
 .tabbar button b{font:600 10.5px/1 var(--sans)}
 .tabbar button[aria-current="page"]{color:var(--label)}
@@ -741,7 +798,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 /* 사람 창이 열리면 벽이 좁아지며 사원증이 다시 걸린다. 고른 사원증은 살짝 앞으로 나온다 */
 @container device (min-width:761px){
   /* 머리 줄과 찾기 줄도 창 앞에서 끝난다(찾기 칸 끝이 창 밑으로 잘렸다, 12-04 맹검) */
-  .people.with-sheet .p-head,.people.with-sheet .p-tools,.people.with-sheet .wall{margin-right:calc(var(--sheet) + 28px - var(--k) * 12)}
+  .people.with-sheet .p-head,.people.with-sheet .p-tools{margin-right:calc(var(--sheet) + 28px - var(--k) * 12)}
+  .people.with-sheet .wall{margin-right:calc(var(--sheet) + 28px - var(--k) * 12 - var(--wx))}
 }
 /* 창을 연 동안에는 고른 사원증만 또렷하고 나머지는 물러난다. 창이 어느 사원증에서 열렸는지 바로 잇는다 */
 /* 물러날 때는 투명하게 하지 않고 제 색 그대로 옅게 한다. 반쯤 비치니 노랑이 섞여 AI 강의의 파랑이 회녹색이 되고 소속 고르는 줄의 색과 어긋났다(12-04 맹검 4차). 밤에는 바탕이 무채색이라 투명하게 둔다 */
@@ -754,7 +812,9 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .tag .card2{transition:box-shadow .25s,translate var(--sp-jelly-d) var(--sp-jelly)}
 /* 고른 사원증과 사람 창의 그림자는 짧고 무채색으로 둔다. 넓게 퍼진 황갈색 그림자 탓에 둘을 화면 위에 오려 붙인 것 같았다(12-04 맹검 4차) */
 /* 고른 사원증은 들어 올리지 않고 먹색 테두리 한 줄로 표시한다. 몇 픽셀 올라간 한 장이 선택보다 정렬 실수로 읽혔다(12-04 맹검 사람 7차) */
-.tag.sel .card2{box-shadow:inset 0 0 0 2px var(--label),0 2px 6px rgba(0,0,0,.08),0 18px 32px -18px rgba(0,0,0,.34)}
+.tag.sel .card2{box-shadow:0 2px 6px rgba(0,0,0,.1),0 18px 32px -18px rgba(0,0,0,.4)}
+.tag.sel .card2::after{z-index:1;box-shadow:inset 0 0 0 2.5px var(--label)}
+[data-bg="night"] .tag.sel .card2::after{box-shadow:inset 0 0 0 2.5px #fff}
 .prow.sel{translate:0 -2px;box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.1),0 12px 24px -14px rgba(0,0,0,.3)}
 .pop{max-height:calc(100cqh - 32px);overflow:auto;overscroll-behavior:contain;scrollbar-width:none}
 /* 휴대폰 아래 탭 막대 둘레 띠. 휴대폰 절에서 막대 높이까지만 바탕색으로 켠다(12-04 맹검 사람 6, 7차) */
@@ -766,29 +826,26 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 /* ── 중간 폭(옆 패널, 태블릿, 반쪽 창) ── */
 /* 800px 안팎에서는 카드가 손바닥만 해져 글과 단추가 카드 밖으로 잘렸다(12-04 마지막 확인). 창이 좁거나 세로로 길면 위에서 아래로 쌓는다 */
 @container device ((min-width:761px) and (max-width:1019px)) or ((min-width:1020px) and (max-width:1100px) and (max-aspect-ratio:5/4)){
-  .home{--peek:32px;--cardH:clamp(300px,calc(100cqh - 520px),420px);display:flex;flex-direction:column;padding:22px 24px 14px 22px;overflow:hidden auto;scrollbar-width:none}
+  .home{--peek:32px;--cardH:clamp(300px,calc(100cqh - 440px),480px);display:flex;flex-direction:column;padding:22px 24px 14px 22px;overflow:hidden auto;scrollbar-width:none}
   .home::-webkit-scrollbar{display:none}
-  .home-left{position:static;flex:none;width:auto;height:auto;display:grid;grid-template-columns:minmax(0,1fr) 260px;column-gap:32px;align-items:end}
-  .clock{font-size:108px;height:95px}
-  .when{grid-column:1;margin-top:12px}
-  .meter{grid-column:2;grid-row:1/3;width:100%;margin:0}
-  .greet{grid-column:1/-1;margin-top:20px;font-size:30px}
-  .greet br{display:none}
-  .lede{grid-column:1/-1;margin-top:6px;max-width:none}
-  .room-all{grid-column:1/-1;justify-self:start;margin-top:10px}
+  .home-left{position:static;flex:none;width:auto;height:auto;display:grid;grid-template-columns:auto auto minmax(0,1fr) 240px;align-items:end}
+  .when{margin:0}
+  .greet{grid-column:1;grid-row:2;margin-top:18px;font-size:32px}
+  .count{grid-column:2;grid-row:2;margin:0 0 4px 18px;font-size:132px}
+  .room-all{position:absolute;right:24px;top:16px;margin:0}
+  .meter{grid-column:4;grid-row:2;width:100%;margin:0 0 8px}
   .deck{position:relative;flex:none;right:auto;top:auto;width:auto;height:calc(var(--peek) * var(--pn,3) + var(--cardH));margin-top:22px}
   .card,.deck-empty{top:calc(var(--peek) * var(--pn,3))}
-  .card:not(.front) .hd{height:var(--peek)}
-  .card:not(.front) .hd .app-ic{width:20px;height:20px;border-radius:6px}
-  .shelf{position:relative;flex:1 1 156px;min-height:156px;max-height:220px;left:auto;right:auto;bottom:auto;height:auto;margin-top:auto}
+  .card:not(.front):not(.leaving) .hd{height:var(--peek)}
+  .card:not(.front) .hd .obj-ic{width:24px;height:24px}
+  .shelf{position:relative;flex:1 1 156px;min-height:156px;max-height:240px;left:auto;right:auto;bottom:auto;height:auto;margin-top:auto}
   .rooms{grid-template-columns:repeat(6,minmax(0,1fr))}
   .room .obj{width:min(100%,126px);height:auto;aspect-ratio:184/212;margin-bottom:9px}
 }
 @container device ((min-width:761px) and (max-width:1019px) and (max-height:819px)) or ((min-width:1020px) and (max-width:1100px) and (max-aspect-ratio:5/4) and (max-height:819px)){
-  .home{--peek:28px;--cardH:clamp(300px,calc(100cqh - 398px),400px);padding-top:18px}
-  .clock{font-size:80px;height:70px}
-  .greet{margin-top:14px;font-size:26px}
-  .lede{display:none}
+  .home{--peek:28px;--cardH:clamp(300px,calc(100cqh - 376px),400px);padding-top:18px}
+  .greet{margin-top:14px;font-size:28px}
+  .count{font-size:112px}
   .deck{margin-top:18px}
   .shelf{flex-basis:118px;min-height:118px}
   .room .obj{width:min(100%,92px)}
@@ -796,7 +853,6 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 /* 가로로 조금 좁은 창: 왼쪽 글을 좁히고 카드에 자리를 더 준다 */
 @container device ((min-width:1020px) and (max-width:1100px) and (aspect-ratio > 5/4)) or ((min-width:1101px) and (max-width:1180px)){
   .home{--left:300px;--pic:36%}
-  .lede{white-space:pre-line}
   .deck{width:calc(100% - var(--left) - var(--k) * 92)}
 }
 /* 글 칸이 좁으면 단추를 조금 줄여 한 줄에 넣는다 */
@@ -817,7 +873,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .people.with-sheet #pSeg::-webkit-scrollbar{display:none}
   /* 셋을 한 줄에 못 넣는 폭에서는 찾기 줄을 두 줄로 나눈다 */
   .people:not(.with-sheet) .p-tools{flex-wrap:wrap;row-gap:10px}
-  .people:not(.with-sheet) .search{order:1;flex:1 1 240px}
+  .people:not(.with-sheet) .search{order:1;flex:1 1 240px;margin-left:0}
   .people:not(.with-sheet) .seg.view{order:2}
   .people:not(.with-sheet) #pSeg{order:3}
 }
@@ -828,3 +884,4 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 @container device (min-width:761px) and (max-width:880px){
   .people.with-sheet #invite{display:none}
 }
+

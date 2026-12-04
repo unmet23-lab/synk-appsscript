@@ -19,6 +19,8 @@
 # 오브제마다 따로 굽는다(한 장에 하나, 가운데). 카메라는 원천과 같은 고도 19° · 85mm · 거리 2.32m로 그 오브제를 본다.
 # 판은 가로 520 × 세로 600px, 크기감은 원천 판(가로 1600px)과 같다. 바탕은 투명이고 바닥은 그림자만 남긴다.
 # 세계 빛은 노란 방처럼 약한 #FED027이라 굴절 가장자리에 노랑이 비친다. 젤리 너머로 비치는 바닥은 따뜻한 흰색이다(아래 바닥 절).
+# 12-04 밤에 빛과 재질을 새로 했다. 노란 바탕에서 색이 회색빛으로 죽고 앞면이 종이처럼 납작해 보여, 보기 변환을 제품 사진용으로 바꾸고
+# 앞면이 위에서 아래로 빛을 비추게 했다. 모양과 움직임은 승인받은 그대로다.
 #
 #   blender -b --factory-startup -P 워크스페이스젤리.py -- <나갈 폴더> <measure|still|clip> <SUIT-ExtraBold.otf> [샘플=256] [id,id…]
 #   measure: 오브제마다 쉬는 모습과 84프레임 전체가 판에서 차지하는 자리(px)를 measure.json에 적는다(굽지 않는다).
@@ -27,7 +29,7 @@
 #   clip   : <id>/f_000.png … f_083.png
 #   JELLY_ART: 원천 장면그림.py가 만든 폴더(태극기 · AI 화면 프레임), JELLY_N: 프레임 수(기본 84 = 2.8초),
 #   JELLY_FRAMES: clip에서 굽을 프레임만(쉼표), JELLY_SIZE: 판 크기(기본 520x600), JELLY_WORLD: 세계 빛 세기(기본 0.3),
-#   JELLY_FLOOR: 젤리 너머로 비치는 바닥 색(기본 #FFF6E3), JELLY_EXPOSURE: 노출(기본 0.55), JELLY_BASE_ROW: 받침 줄(기본 470px)
+#   JELLY_FLOOR: 젤리 너머로 비치는 바닥 색(기본 #FFF6E3), JELLY_EXPOSURE: 노출(기본 0.1), JELLY_BASE_ROW: 받침 줄(기본 470px)
 # 굽은 PNG는 같은 폴더의 젤리다듬기.py가 그림자 색을 고쳐 webp · webm으로 묶는다.
 import bpy, math, os, sys, json
 from mathutils import Vector, Matrix
@@ -38,7 +40,7 @@ OUT = os.path.abspath(argv[0]); MODE = argv[1]; FONT = argv[2]
 SPP = int(argv[3]) if len(argv) > 3 else 256
 KEYS = ['lab', 'shift', 'pulse', 'path', 'lounge', 'desk']
 ONLY = [k for k in argv[4].split(',') if k] if len(argv) > 4 and argv[4] else KEYS
-VIEW = os.environ.get('JELLY_VIEW', 'AgX')
+VIEW = os.environ.get('JELLY_VIEW', 'Khronos PBR Neutral')
 N, FPS = int(os.environ.get('JELLY_N', '84')), 30
 ART = os.environ.get('JELLY_ART', '')   # 장면그림.py가 만든 폴더(taegukgi.png · screen/)
 W, H = [int(v) for v in os.environ.get('JELLY_SIZE', '520x600').lower().split('x')]
@@ -69,12 +71,41 @@ def principled(m):
 GLOW = {}   # 방 → [(입력, 꺼진 값, 켜진 값)]
 
 
-def jelly(key, name, tint, absorb, scatter, da, ds, glow, stripe=None, rest=0.0, emit=None):
-    """젤리: 겉은 매끈한 투과 막, 속은 색을 머금는 부피(흡수 + 약한 산란 + 켜질 때 빛). 원천 그대로."""
+def flow(nt, low, high):
+    """오브제의 아래에서 위로 흐르는 두 색."""
+    tc = nt.nodes.new('ShaderNodeTexCoord'); sx = nt.nodes.new('ShaderNodeSeparateXYZ'); rp = nt.nodes.new('ShaderNodeValToRGB')
+    rp.color_ramp.interpolation = 'EASE'
+    rp.color_ramp.elements[0].position = 0.05; rp.color_ramp.elements[0].color = lin(low)
+    rp.color_ramp.elements[1].position = 0.95; rp.color_ramp.elements[1].color = lin(high)
+    nt.links.new(tc.outputs['Generated'], sx.inputs['Vector']); nt.links.new(sx.outputs['Z'], rp.inputs['Fac'])
+    return rp.outputs['Color']
+
+
+PUFF = 0.05   # 납작한 앞면이 살짝 부푼 듯 빛을 받는 정도(m). 모양은 그대로고 빛을 받는 방향만 굽는다
+
+
+def puffed(nt, b):
+    """가운데가 볼록한 결. 판판한 앞면은 한 색으로 죽어 플라스틱처럼 보였다(12-04 카본)."""
+    tc = nt.nodes.new('ShaderNodeTexCoord'); sx = nt.nodes.new('ShaderNodeSeparateXYZ'); nt.links.new(tc.outputs['Generated'], sx.inputs['Vector'])
+    sq = []
+    for ax in 'XZ':
+        a = nt.nodes.new('ShaderNodeMath'); a.operation = 'SUBTRACT'; a.inputs[1].default_value = 0.5; nt.links.new(sx.outputs[ax], a.inputs[0])
+        q = nt.nodes.new('ShaderNodeMath'); q.operation = 'MULTIPLY'; nt.links.new(a.outputs[0], q.inputs[0]); nt.links.new(a.outputs[0], q.inputs[1]); sq.append(q)
+    h = nt.nodes.new('ShaderNodeMath'); h.operation = 'ADD'; nt.links.new(sq[0].outputs[0], h.inputs[0]); nt.links.new(sq[1].outputs[0], h.inputs[1])
+    bp = nt.nodes.new('ShaderNodeBump'); bp.invert = True; bp.inputs['Strength'].default_value = 1.0; bp.inputs['Distance'].default_value = PUFF
+    nt.links.new(h.outputs[0], bp.inputs['Height'])
+    for k in ('Normal', 'Coat Normal'):
+        if b.inputs.get(k) is not None: nt.links.new(bp.outputs['Normal'], b.inputs[k])
+
+
+def jelly(key, name, tint, absorb, scatter, da, ds, glow, stripe=None, rest=0.0, emit=None, see=None, inner=None, skin=None, puff=True):
+    """젤리: 겉은 매끈한 투과 막, 속은 색을 머금는 부피(흡수 + 약한 산란 + 켜질 때 빛).
+    see=(비친 색, 두께 m): 그 두께를 지나온 빛이 그 색이 되도록 흡수를 맞춘다. inner=(위, 아래): 속 빛의 두 색. skin=(위, 아래): 겉 막의 두 색.
+    puff=False: 이미 둥근 몸(비행기, 방석, 연필). 결을 굽히면 굴절이 거칠게 깨졌다(12-04 시험)."""
     m = bpy.data.materials.new(name); m.use_nodes = True
     nt = m.node_tree; b = principled(m)
-    put(b, 'Base Color', lin(tint)); put(b, 'Roughness', 0.06); put(b, 'IOR', 1.36)
-    put(b, 'Transmission Weight', 1.0); put(b, 'Coat Weight', 0.3); put(b, 'Coat Roughness', 0.03)
+    put(b, 'Base Color', lin(tint)); put(b, 'Roughness', 0.04); put(b, 'IOR', 1.36)
+    put(b, 'Transmission Weight', 1.0); put(b, 'Coat Weight', 0.5); put(b, 'Coat Roughness', 0.03)
     if stripe:   # 슬레이트 막대의 빗금: 겉 색을 두 색으로 번갈아
         co = nt.nodes.new('ShaderNodeTexCoord'); mp = nt.nodes.new('ShaderNodeMapping')
         mp.inputs['Rotation'].default_value = (0, math.radians(-38), 0)
@@ -86,7 +117,11 @@ def jelly(key, name, tint, absorb, scatter, da, ds, glow, stripe=None, rest=0.0,
         nt.links.new(co.outputs['Object'], mp.inputs['Vector']); nt.links.new(mp.outputs['Vector'], wv.inputs['Vector'])
         nt.links.new(wv.outputs['Fac'], rp.inputs['Fac']); nt.links.new(rp.outputs['Color'], b.inputs['Base Color'])
     out = next(n for n in nt.nodes if n.type == 'OUTPUT_MATERIAL')
-    va = nt.nodes.new('ShaderNodeVolumeAbsorption'); put(va, 'Color', lin(absorb)); put(va, 'Density', da)
+    ac = lin(absorb)
+    if see:
+        ab = [-math.log(max(0.004, min(0.998, c))) / see[1] for c in lin(see[0])[:3]]
+        da = max(ab) * 1.02; ac = tuple(1 - x / da for x in ab) + (1.0,)
+    va = nt.nodes.new('ShaderNodeVolumeAbsorption'); put(va, 'Color', ac); put(va, 'Density', da)
     vs = nt.nodes.new('ShaderNodeVolumeScatter'); put(vs, 'Color', lin(scatter)); put(vs, 'Density', ds); put(vs, 'Anisotropy', 0.3)
     ve = nt.nodes.new('ShaderNodeEmission'); put(ve, 'Color', lin(emit or scatter)); put(ve, 'Strength', rest)
     a1 = nt.nodes.new('ShaderNodeAddShader'); a2 = nt.nodes.new('ShaderNodeAddShader')
@@ -94,6 +129,9 @@ def jelly(key, name, tint, absorb, scatter, da, ds, glow, stripe=None, rest=0.0,
     nt.links.new(a1.outputs[0], a2.inputs[0]); nt.links.new(ve.outputs[0], a2.inputs[1])
     nt.links.new(a2.outputs[0], out.inputs['Volume'])
     GLOW.setdefault(key, []).append((ve.inputs['Strength'], rest, glow))
+    if inner: nt.links.new(flow(nt, inner[1], inner[0]), ve.inputs['Color'])
+    if skin and not stripe: nt.links.new(flow(nt, skin[1], skin[0]), b.inputs['Base Color'])
+    if puff: puffed(nt, b)
     return m
 
 
@@ -208,34 +246,35 @@ if FONT and os.path.exists(FONT):
     try: FONTOBJ = bpy.data.fonts.load(FONT)
     except Exception as e: print('글꼴 못 읽음', e)
 
-# ── 재질: 젤리 속 색조는 회사 색을 맑고 밝게 ──
-# 원천은 검은 바닥 위라 흡수 밀도 16~17로도 색이 찼다. 노란 방에서는 젤리 너머로 밝은 바닥이 비쳐 같은 밀도면 색이 바래므로
-# 흡수 밀도를 80~100으로 올리고, 흡수 색은 목표 색보다 밝고 맑게 둔다(두께를 지나며 곱절로 짙어지므로 목표 색을 그대로 넣으면 탁해진다).
-# 쉬는 모습에도 속 빛을 조금(3) 남겨 노란 바탕에서 회색으로 가라앉지 않게 한다. 우윳빛 방석은 속 빛을 60으로 밝혀 크림빛을 낸다.
+# ── 재질: 젤리 속 색조는 회사 색을 맑고 깊게 ──
+# see는 두께를 지나온 빛의 색이다. 회사 색을 그대로 두면 여러 번 튕기며 탁해지므로 조금 맑게 둔다.
+# 속 빛과 겉 막은 위가 밝고 아래가 깊게 흐른다. 한 색으로 채우면 앞면이 종이처럼 납작했다(12-04 카본 뒤).
 M = {
-    'lab': jelly('lab', 'coral', '#FFE6E0', '#FF8A5C', '#FFB3A6', 85, 8, 14.0, rest=3.0, emit='#FF5A44'),
-    'shift': jelly('shift', 'lapis', '#E6EEFF', '#5AA8FF', '#A8C4FF', 100, 8, 14.0, rest=3.0, emit='#3D72F0'),
-    'pulse': jelly('pulse', 'berry', '#FFE4F2', '#D43BBC', '#F2A0D0', 80, 8, 14.0, rest=3.0, emit='#C4358F'),
-    'pulse_bar': jelly('pulse', 'berry-bar', '#FFFFFF', '#FF9AD6', '#FFE6F2', 35, 20, 9.0, stripe=('#FFFFFF', '#B8337A', 0.032), rest=3.0, emit='#F06AA8'),
-    'path': jelly('path', 'sage', '#E6F0EA', '#B9E0C4', '#BFE3C9', 80, 8, 14.0, rest=3.0, emit='#4FB070'),
-    'lounge': jelly('lounge', 'milk', '#FFF6E8', '#FBEFE0', '#FFFBF5', 5, 45, 75.0, rest=60.0, emit='#FFD9A6'),
-    'desk': jelly('desk', 'lilac', '#F2EDFF', '#D6AEFF', '#DCC6FF', 80, 24, 13.0, rest=3.0, emit='#9C82F2'),
-    # 연필 몸통: 타일보다 한 단 진한 라일락. 몸통이 타일 두께의 절반쯤이라 흡수를 더 짙게 두되, 빨강을 덜 먹게 해 파랑으로 기울지 않게 한다
-    'desk_pen': jelly('desk', 'lilac-pen', '#F4E8FF', '#DA94FF', '#D0AEFF', 150, 30, 13.0, rest=3.0, emit='#9C6CF0'),
+    'lab': jelly('lab', 'coral', '#FFE6E0', '#FFFFFF', '#FFBBA8', 0, 12, 5.0, rest=1.2, see=('#FF7058', 0.05), inner=('#FFA27E', '#F2564A'), skin=('#FFEFE6', '#FFD3C6')),
+    'shift': jelly('shift', 'lapis', '#E6EEFF', '#FFFFFF', '#AFC8FF', 0, 12, 14.0, rest=1.1, see=('#4674DA', 0.05), inner=('#86BCFF', '#3C66DC'), skin=('#EEF6FF', '#D0E0FF')),
+    'pulse': jelly('pulse', 'berry', '#FFE4F2', '#FFFFFF', '#E391C8', 0, 10, 14.0, rest=0.9, see=('#9A2C6C', 0.05), inner=('#DE5F9E', '#7E1F52'), skin=('#FFECF5', '#F2C0DA')),
+    'pulse_bar': jelly('pulse', 'berry-bar', '#FFFFFF', '#FFFFFF', '#FFF0F7', 0, 22, 9.0, stripe=('#FFFFFF', '#B8337A', 0.032), rest=0.6, emit='#F06AA8', see=('#FAD2E6', 0.045), puff=False),
+    'path': jelly('path', 'sage', '#E6F0EA', '#FFFFFF', '#B2D4BA', 0, 10, 14.0, rest=2.4, see=('#55906C', 0.06), inner=('#86BE96', '#356B48'), skin=('#F0F8F2', '#CFE4D5'), puff=False),
+    'lounge': jelly('lounge', 'milk', '#FFF6E8', '#FFFFFF', '#FFFDF9', 0, 45, 60.0, rest=20.0, see=('#FFF4E6', 0.06), inner=('#FFF8EE', '#FFE7CB'), skin=('#FFFFFF', '#FFF4E4'), puff=False),
+    'desk': jelly('desk', 'lilac', '#F2EDFF', '#FFFFFF', '#DCCEFF', 0, 14, 13.0, rest=1.1, see=('#957CE8', 0.05), inner=('#C9B6FF', '#8468E2'), skin=('#F7F3FF', '#DFD4FF')),
+    # 연필 몸통은 타일 두께의 절반쯤이라 얇은 두께에서도 한 단 진하게
+    'desk_pen': jelly('desk', 'lilac-pen', '#F4E8FF', '#FFFFFF', '#CDB4FF', 0, 20, 13.0, rest=1.0, see=('#7F58D8', 0.022), inner=('#C2A4FF', '#8A5CE6'), puff=False),
 }
-MILK = solid('milk-solid', '#FFFBF4', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', 0.25))
-MILK2 = solid('milk-solid2', '#FFFBF4', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', 0.25))
-MILK3 = solid('milk-solid3', '#FFFBF4', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', 0.25))   # 「가」
-MILK4 = solid('milk-solid4', '#FFFBF4', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', 0.25))   # 산
+# 우윳빛 글자와 무늬는 쉬는 동안에도 흰빛을 조금 낸다(0.25에서는 노란 방에서 회백색이었다, 12-04 카본 뒤)
+MILK_ON = 0.5
+MILK = solid('milk-solid', '#FFFFFF', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', MILK_ON))
+MILK2 = solid('milk-solid2', '#FFFFFF', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', MILK_ON))
+MILK3 = solid('milk-solid3', '#FFFFFF', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', MILK_ON))   # 「가」
+MILK4 = solid('milk-solid4', '#FFFFFF', rough=0.32, sss=0.25, coat=0.2, emit=('#FFFFFF', MILK_ON))   # 산
 SUNM = solid('sun', '#FFFAF0', rough=0.3, sss=0.25, coat=0.25, emit=('#FFF2D6', 0.3))             # 해 · 연필이 긋는 획
 LEAD = solid('lead', '#5D45C4', rough=0.3, coat=0.35, emit=('#7A60E6', 0.25))                     # 연필 심
-SOLIO = solid('solio', '#17120F', rough=0.55, sheen=0.12); put(principled(SOLIO), 'Specular IOR Level', 0.22)
+SOLIO = solid('solio', '#17120F', rough=0.55, sheen=0.12); put(principled(SOLIO), 'Specular IOR Level', 0.06)   # 새틴 검정이 정본이라 밝아진 방이 윗면을 회색으로 띄우지 않게
 EYE = solid('eye', '#FFFFFF', rough=0.3, emit=('#FFF6EA', 5.0))
-GLOW.setdefault('shift', []).append((principled(MILK).inputs['Emission Strength'], 0.25, 2.2))
-GLOW.setdefault('pulse', []).append((principled(MILK2).inputs['Emission Strength'], 0.25, 1.2))
+GLOW.setdefault('shift', []).append((principled(MILK).inputs['Emission Strength'], MILK_ON, 2.2))
+GLOW.setdefault('pulse', []).append((principled(MILK2).inputs['Emission Strength'], MILK_ON, 1.2))
 GLOW.setdefault('lounge', []).append((principled(EYE).inputs['Emission Strength'], 5.0, 9.0))
-GLOW.setdefault('lab', []).append((principled(MILK3).inputs['Emission Strength'], 0.25, 1.2))
-GLOW.setdefault('desk', []).append((principled(MILK4).inputs['Emission Strength'], 0.25, 0.9))
+GLOW.setdefault('lab', []).append((principled(MILK3).inputs['Emission Strength'], MILK_ON, 1.2))
+GLOW.setdefault('desk', []).append((principled(MILK4).inputs['Emission Strength'], MILK_ON, 0.9))
 SUN_EM = principled(SUNM).inputs['Emission Strength']; SUN_OFF, SUN_ON = 0.3, 1.8
 
 YAW = {'lab': 10, 'shift': 14, 'pulse': -12, 'path': 243, 'lounge': 0, 'desk': -10}
@@ -291,6 +330,7 @@ tri = prism(0.027, 0.009, Matrix.Translation((0.006, -0.0245, 0.05)), 0.0055, 'p
 bar = prim('cube', (0.152, 0.044, 0.027), (0.076, 0, 0.0135), bevel=0.009)   # 메시는 경첩(왼쪽 아래 모서리) 기준
 bar = fuse([bar], 'bar', voxel=0.0018, smooth=(0.6, 6)); bar.data.materials.append(M['pulse_bar'])
 bar.location = (-0.076, 0, 0.1055); OPEN = math.radians(-17); bar.rotation_euler = (0, OPEN, 0)
+bar.visible_glossy = False   # 열린 막대가 몸 윗면에 거친 띠로 비쳤다
 LAT_PARTS['pulse'] = [body, tri, bar]; EXTRA['bar'] = bar
 
 # ── 라운지 · 메신저: 우윳빛 젤리 방석 위의 솔리오(새틴 검정, 작은 점 눈 둘) — 원천 그대로 ──
@@ -867,6 +907,7 @@ floor = bpy.context.active_object; floor.name = 'floor'
 fm = solid('floor', os.environ.get('JELLY_FLOOR', '#FFF6E3'), rough=0.9); put(principled(fm), 'Specular IOR Level', 0.0)
 floor.data.materials.append(fm)
 floor.is_shadow_catcher = True
+floor.visible_glossy = False   # 앞면이 크림색 바닥을 고르게 비춰 뿌옇던 것. 비치는 빛은 아래 「비치는 방」이 맡는다
 
 
 # ── 빛: 왼쪽 위 큰 주광, 뒤에서 젤리를 비추는 역광, 위의 작은 윗빛, 오른쪽 앞의 약한 보조광(원천 그대로, 그림자 켬 · 끔도 원천대로) ──
@@ -893,7 +934,7 @@ def area(name, loc, size, power, color=(1, 1, 1), aim=(0, 0, 0.06), shape='DISK'
     return o
 
 
-area('key', (-0.95, -1.05, 1.25), 0.9, 34, (1.0, 0.965, 0.92))
+area('key', (-0.95, -1.05, 1.25), 0.9, 34, (1.0, 0.98, 0.955))
 area('back', (0.0, 0.85, 0.62), 1.6, 70, (1.0, 0.98, 0.95), shape='RECTANGLE', size_y=0.35, glossy=False)
 area('top', (0.1, -0.15, 1.3), 0.5, 9, (1.0, 1.0, 1.0))
 area('fill', (0.95, -1.15, 0.35), 1.2, 5, (0.92, 0.95, 1.0), shadow=False)
@@ -904,6 +945,22 @@ FLOOR_FILL = area('floor-fill', (0.0, -0.1, 1.6), 2.4, float(os.environ.get('JEL
 world = bpy.data.worlds.new('w'); scene.world = world; world.use_nodes = True
 bg = next(n for n in world.node_tree.nodes if n.type == 'BACKGROUND')
 bg.inputs['Color'].default_value = lin('#FED027'); bg.inputs['Strength'].default_value = WORLD   # 노란 방의 약한 빛
+
+# ── 비치는 방: 매끈한 겉에만 비친다. 위는 흰 빛, 아래는 노란 방바닥이라 볼록한 앞면에 위에서 아래로 빛이 흐르고, 아랫변에 노란 기운이 돈다 ──
+for _o in bpy.data.objects:   # 태극기, 구름, 캐릭터는 젤리 겉에 비치지 않게 한다(거꾸로 비친 태극기가 날개에 얼룩졌다)
+    if _o.type == 'MESH' and any(_q and _q.name in ('flag', 'satin-white', 'cloud', 'pink', 'mint', 'star') for _q in _o.data.materials): _o.visible_glossy = False
+for _m in bpy.data.meshes: _m.use_auto_texspace = True   # 곡선으로 지은 판(말풍선, 사진 타일)은 결 좌표가 돌아가 있어 빛이 흐르지 않았다
+wt = world.node_tree; wout = next(n for n in wt.nodes if n.type == 'OUTPUT_WORLD')
+wc = wt.nodes.new('ShaderNodeTexCoord'); wz = wt.nodes.new('ShaderNodeSeparateXYZ'); wt.links.new(wc.outputs['Generated'], wz.inputs['Vector'])
+wr = wt.nodes.new('ShaderNodeMapRange'); wr.interpolation_type = 'SMOOTHSTEP'
+wr.inputs['From Min'].default_value = 0.1; wr.inputs['From Max'].default_value = 0.8; wr.inputs['To Min'].default_value = 0.0; wr.inputs['To Max'].default_value = 1.0
+wt.links.new(wz.outputs['Z'], wr.inputs['Value'])
+up = wt.nodes.new('ShaderNodeBackground'); up.inputs['Color'].default_value = (1.0, 0.985, 0.96, 1.0); up.inputs['Strength'].default_value = 8.0
+dn = wt.nodes.new('ShaderNodeBackground'); dn.inputs['Color'].default_value = lin('#FED027'); dn.inputs['Strength'].default_value = 0.7
+wm = wt.nodes.new('ShaderNodeMixShader'); wt.links.new(wr.outputs['Result'], wm.inputs['Fac']); wt.links.new(dn.outputs[0], wm.inputs[1]); wt.links.new(up.outputs[0], wm.inputs[2])
+lp = wt.nodes.new('ShaderNodeLightPath'); wm2 = wt.nodes.new('ShaderNodeMixShader')
+wt.links.new(lp.outputs['Is Glossy Ray'], wm2.inputs['Fac']); wt.links.new(bg.outputs[0], wm2.inputs[1]); wt.links.new(wm.outputs[0], wm2.inputs[2])
+wt.links.new(wm2.outputs[0], wout.inputs['Surface'])
 
 # ── 카메라: 멀리서 긴 초점으로 조금 내려다본다(원천과 같은 고도 · 렌즈 · 거리). 판 크기만 오브제 하나에 맞춘다 ──
 DIST = 2.32; ELEV = math.radians(19)
@@ -944,10 +1001,10 @@ r.use_persistent_data = True
 scene.display_settings.display_device = 'sRGB'
 try: scene.view_settings.view_transform = VIEW
 except Exception as e: print('보기 변환 실패', e)
-scene.view_settings.exposure = float(os.environ.get('JELLY_EXPOSURE', '0.55'))   # 밝은 노란 바탕 옆에서 젤리가 칙칙하지 않게 원천(0.45)보다 조금 밝게
+scene.view_settings.exposure = float(os.environ.get('JELLY_EXPOSURE', '0.1'))
 c = scene.cycles; c.samples = SPP; c.use_adaptive_sampling = True; c.adaptive_threshold = 0.01
 c.max_bounces = 24; c.transmission_bounces = 16; c.volume_bounces = 2; c.glossy_bounces = 6; c.diffuse_bounces = 3; c.transparent_max_bounces = 8
-c.caustics_reflective = False; c.caustics_refractive = False; c.blur_glossy = 1.0; c.use_denoising = True; c.seed = 7
+c.caustics_reflective = False; c.caustics_refractive = False; c.blur_glossy = 0.0; c.use_denoising = True; c.seed = 7
 dev = 'CPU'
 try:
     prefs = bpy.context.preferences.addons['cycles'].preferences

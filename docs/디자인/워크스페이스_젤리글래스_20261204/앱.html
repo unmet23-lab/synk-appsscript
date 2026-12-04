@@ -24,7 +24,7 @@
 </svg>
 <div class="status" aria-hidden="true"><span id="sbTime">9:41</span><span class="sb"><svg viewBox="0 0 18 12"><rect x="0" y="8" width="3" height="4" rx="1" fill="currentColor"/><rect x="5" y="5.5" width="3" height="6.5" rx="1" fill="currentColor"/><rect x="10" y="3" width="3" height="9" rx="1" fill="currentColor"/><rect x="15" y="0" width="3" height="12" rx="1" fill="currentColor"/></svg><svg viewBox="0 0 27 12"><rect x=".5" y=".5" width="22" height="11" rx="3.5" fill="none" stroke="currentColor" opacity=".4"/><rect x="2" y="2" width="17" height="8" rx="2" fill="currentColor"/><rect x="24" y="4" width="2" height="4" rx="1" fill="currentColor" opacity=".4"/></svg></span></div>
 <!-- 휴대폰에서 끝낸 일 줄이 위로 올라가면 붙는 작은 머리 줄. 같은 내용이 화면에 이미 있어 읽기 도구에는 숨긴다 -->
-<div class="mini" id="mini" aria-hidden="true"><b id="miniT">사무실</b><p><span>끝낸 일</span><b id="miniN">0</b><small id="miniOf">/ 8</small></p></div>
+<div class="mini" id="mini" aria-hidden="true"><b id="miniT">사무실</b><p><span>끝낸 카드</span><b id="miniN">0</b><small id="miniOf">/ 8</small></p></div>
 
 <!-- 들어오기 전: 목에 거는 사원증(지금 로비 그대로) -->
 <section class="lobby" id="lobby" aria-label="로그인">
@@ -57,20 +57,19 @@
   <nav class="dock lg" id="dock" aria-label="메뉴"></nav>
   <main class="stage" id="stage">
     <section class="screen home" id="home" data-screen="home" aria-label="사무실">
-      <div class="top-m"><img class="logo" id="mLogo" alt="SYNK"><button class="me" type="button" data-pop="me" aria-label="내 사원증"><span class="clip"></span><i>유</i><span>유호</span></button></div>
+      <div class="top-m"><button class="me" type="button" data-pop="me" aria-label="내 사원증"><span class="clip"></span><i>유</i><span>유호</span></button></div>
       <div class="home-left">
-        <p class="clock" id="clock" aria-live="off"></p>
         <p class="when"><span id="today"></span><span id="clockin"></span></p>
         <h1 class="greet" id="greet"></h1>
-        <p class="lede" id="lede"></p>
+        <p class="count" id="count" aria-hidden="true"><b id="countN"></b><small>장</small></p>
         <button class="room-all wb sm" type="button" id="shelfAll" hidden>모든 카드 보기</button>
         <div class="meter" id="meter">
-          <p><span>오늘 끝낸 일</span><b id="doneN">0</b><small id="doneOf">/ 8</small></p>
+          <p><span>끝낸 카드</span><b id="doneN">0</b><small id="doneOf">/ 8</small></p>
           <div class="track groove"><div class="goo" id="goo"></div></div>
         </div>
       </div>
       <div class="deck" id="deck" aria-label="오늘 일 카드">
-        <div class="deck-empty mk" id="deckEmpty"><div class="de-tx"><h3>오늘 카드를 다 넘겼어요</h3><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p><ul class="tally" id="tally"></ul><button class="wb sm" type="button" data-undo>마지막 일 되돌리기</button></div></div>
+        <div class="deck-empty mk" id="deckEmpty"><ul class="fan" id="fan"></ul><div class="de-tx"><h3>오늘 카드를 다 넘겼어요</h3><p>새 일이 오면 맨 앞에 한 장이 놓여요.</p><button class="wb sm" type="button" data-undo>마지막 일 되돌리기</button></div></div>
       </div>
       <div class="shelf" id="shelf" aria-label="방별로 보기">
         <div class="shelf-in"><div class="plank lg" aria-hidden="true"></div><div class="rooms" id="rooms"></div></div>

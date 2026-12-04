@@ -1,6 +1,6 @@
 'use strict';
 // 워크스페이스 젤리 유리 시안의 흐름과 움직임(2026-12-04).
-// 로비 → 사원증 도장 → 사원증이 독 맨 위로 날아가 붙음 → 사무실(시계, 인사, 지갑 카드, 끝낸 일 줄, 방 선반) → 처리 → 다음 카드.
+// 로비 → 사원증 도장 → 사원증이 독 맨 위로 날아가 붙음 → 사무실(인사와 오늘 넘길 카드 장수, 지갑 카드, 끝낸 카드 줄, 방 선반) → 처리 → 다음 카드.
 // 움직임마다 사용자가 알게 되는 것을 README.md 「움직임 표」에 적었다. 움직임 줄이기면 모두 끝 모습으로 바로 옮긴다.
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => [...r.querySelectorAll(s)];
@@ -118,6 +118,37 @@ const IC = {
 };
 const ic = (k, sw = 1.8) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${sw}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${IC[k]}</svg>`;
 
+// ── 자리 아이콘(메뉴, 관리): 먹 조각(b) 위에 유리 조각(f)이 겹친다. 겹친 자리는 먹이 유리 너머로 흐려져 비친다. d는 유리 위에 얹는 먹 무늬 ──
+// 선 아이콘 한 벌이 어느 앱에나 있는 모습이라 우리 것으로 다시 그렸다(12-04 카본과 GPT 모두 지적)
+const LN = 'fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"';
+const HEART = '<path d="M16.6 22.3c-.3 0-.5-.1-.7-.2-2.7-1.7-5-3.9-5-6.5a3.3 3.3 0 0 1 5.7-2.3 3.3 3.3 0 0 1 5.7 2.3c0 2.6-2.3 4.8-5 6.5-.2.1-.4.2-.7.2z"/>';
+const GI = {
+  home: { b: '<path d="M2.3 11c0-.9.4-1.7 1-2.3l5.9-5.3a3.2 3.2 0 0 1 4.3 0l5.9 5.3c.6.6 1 1.4 1 2.3v5.5a3.2 3.2 0 0 1-3.2 3.2H5.5a3.2 3.2 0 0 1-3.2-3.2z"/>', f: '<rect x="11.2" y="11.4" width="10.6" height="10.6" rx="3.4"/>', d: '' },
+  chat: { b: '<path d="M12.2 2.6h5.6a3.9 3.9 0 0 1 3.9 3.9v3.6a3.9 3.9 0 0 1-2.4 3.6v2.2c0 .6-.7.9-1.1.5L15.6 14h-3.4a3.9 3.9 0 0 1-3.9-3.9V6.5a3.9 3.9 0 0 1 3.9-3.9z"/>', f: '<path d="M6.4 8h6.8a4.1 4.1 0 0 1 4.1 4.1v2.8a4.1 4.1 0 0 1-4.1 4.1h-2.9l-3 2.6c-.5.4-1.2.1-1.2-.5V19a4.1 4.1 0 0 1-3.8-4.1v-2.8A4.1 4.1 0 0 1 6.4 8z"/>', d: '' },
+  sns: { b: `<path d="M9.9 3.6 7.7 18.4M17 3.6l-2.2 14.8M4 8.3h16M3 13.9h16" ${LN} stroke-width="2.6"/>`, f: HEART, d: '' },
+  make: { b: '<rect x="2.8" y="9" width="18.4" height="12.2" rx="3.2"/>', f: '<rect x="2.6" y="4.7" width="18.6" height="6.2" rx="2.6" transform="rotate(-11 4 10)"/>', d: `<path d="m8.3 4.9 2 3.9M13.7 3.9l2 3.9" ${LN} stroke-width="1.9"/>` },
+  people: { b: '<circle cx="15.8" cy="6.9" r="3.7"/><path d="M9.4 18.3c0-4.2 2.8-6.6 6.4-6.6s6.4 2.4 6.4 6.6c0 .7-.5 1.2-1.2 1.2H10.6c-.7 0-1.2-.5-1.2-1.2z"/>', f: '<circle cx="8.7" cy="9.1" r="3.9"/><path d="M1.8 20.6c0-4.4 3-6.8 6.9-6.8s6.9 2.4 6.9 6.8c0 .7-.5 1.2-1.2 1.2H3c-.7 0-1.2-.5-1.2-1.2z"/>', d: '' },
+  company: { b: '<rect x="9.6" y="2.4" width="11.6" height="18.8" rx="3"/>', f: '<rect x="2.8" y="9.2" width="11" height="12.6" rx="3"/>', d: `<path d="M6.5 13.3h3.6M6.5 17.2h3.6" ${LN} stroke-width="1.9"/>` },
+  admin: { b: `<path d="M3.4 7.7h17.2M3.4 16.3h17.2" ${LN} stroke-width="2.6"/>`, f: '<circle cx="15.7" cy="7.7" r="4.1"/><circle cx="8.3" cy="16.3" r="4.1"/>', d: '' },
+  find: { b: `<path d="m15.4 15.4 4.8 4.8" ${LN} stroke-width="3.2"/><circle cx="10.6" cy="10.6" r="6.9" fill="none" stroke="currentColor" stroke-width="2.5"/>`, f: '<circle cx="10.6" cy="10.6" r="5.7"/>', d: '' },
+  card: { b: '<rect x="6" y="3" width="15.6" height="11.6" rx="3.2"/>', f: '<rect x="2.4" y="8.4" width="16.2" height="12.4" rx="3.4"/>', d: `<path d="M6.2 13h5.4" ${LN} stroke-width="1.9"/>` },
+  shield: { b: '<path d="M9.6 2.7a2.6 2.6 0 0 1 1.8 0l5.4 2a2.6 2.6 0 0 1 1.7 2.4v4.1c0 4.3-2.7 7.4-6.9 9.2-.7.3-1.5.3-2.2 0-4.2-1.8-6.9-4.9-6.9-9.2V7.1a2.6 2.6 0 0 1 1.7-2.4z"/>', f: '<circle cx="16.6" cy="16.6" r="5.4"/>', d: `<path d="m14.3 16.7 1.7 1.7 2.9-3.2" ${LN} stroke-width="1.9"/>` },
+  heart: { b: '<rect x="2.6" y="2.8" width="15.2" height="15.2" rx="4"/>', f: HEART, d: '' },
+  doc: { b: '<rect x="3" y="2.4" width="14" height="18.4" rx="3.4"/>', f: '<path d="M12.4 9.2h6.8c1 0 1.8.8 1.8 1.8v10.3c0 .8-.9 1.2-1.5.7l-3.7-3-3.7 3c-.6.5-1.5.1-1.5-.7V11c0-1 .8-1.8 1.8-1.8z"/>', d: '' },
+  flow: { b: `<circle cx="6.6" cy="6.2" r="4"/><path d="M6.6 8v4.8a4 4 0 0 0 4 4H16" ${LN} stroke-width="2.6"/>`, f: '<circle cx="16.8" cy="16.6" r="5"/>', d: '' },
+  pulse: { b: `<path d="M2.6 12.4h3.6l3-7 4.8 13.2 2.6-6.2h4.8" ${LN} stroke-width="2.7"/>`, f: '<circle cx="18" cy="12.4" r="4.2"/>', d: '' },
+  gear: { b: '<rect x="2" y="6.8" width="19" height="10.4" rx="5.2"/>', f: '<circle cx="16" cy="12" r="6.4"/>', d: '' },
+};
+let giN = 0;
+// f가 여럿이면(사람, 조절 손잡이) 한 덩어리 유리로 본다
+function gi(k) {
+  const g = GI[k], n = ++giN;
+  return `<svg class="gi" viewBox="0 0 24 24" aria-hidden="true"><defs><mask id="gm${n}" maskUnits="userSpaceOnUse" x="-2" y="-2" width="28" height="28"><rect x="-2" y="-2" width="28" height="28" fill="#fff"/><g fill="#000">${g.f}</g></mask><clipPath id="gc${n}">${g.f}</clipPath></defs><g fill="currentColor" mask="url(#gm${n})">${g.b}</g><g class="gi-f">${g.f}</g><g clip-path="url(#gc${n})"><g class="gi-b">${g.b}</g><g class="gi-h">${g.f}</g></g>${g.d ? `<g fill="currentColor">${g.d}</g>` : ''}</svg>`;
+}
+// 방 오브제 미니: 카드 머리와 사람 줄에서 선반의 그 오브제로 방과 회사를 알린다(색 네모만 두니 얼룩처럼 보였다, 12-04 카본)
+const CO_OBJ = { LAB: 'lab', SHIFT: 'shift', PULSE: 'pulse', PATH: 'path', SYNK: 'lounge' };
+const objIc = id => `<img class="obj-ic" src="${A.jelly}${id}-ic.webp" alt="" width="30" height="30">`;
+
 const TABS = [
   { id: 'home', label: '사무실', ic: 'home' },
   { id: 'messenger', label: '메신저', ic: 'chat', wait: true },
@@ -127,7 +158,7 @@ const TABS = [
   { id: 'company', label: '회사', ic: 'company' },
 ];
 const ADMIN = [
-  { id: 'admin', label: '관리자', ic: 'card' }, { id: 'shared', label: '공유한 게시물', ic: 'heart' }, { id: 'collected', label: '수집 자료', ic: 'doc' },
+  { id: 'admin', label: '관리자', ic: 'shield' }, { id: 'shared', label: '공유한 게시물', ic: 'heart' }, { id: 'collected', label: '수집 자료', ic: 'doc' },
   { id: 'flow', label: '워크플로우 계기판', ic: 'flow' }, { id: 'health', label: '시스템 건강', ic: 'pulse' }, { id: 'settings', label: '설정', ic: 'gear' },
 ];
 const SOON = '이번 시안은 사무실과 사람까지 지었어요. 이 방도 같은 유리 독, 젤리 단추, 우윳빛 창으로 다시 짓습니다.';
@@ -145,36 +176,21 @@ const roomById = id => ROOMS.find(r => r.id === id);
 // 카드는 한 방에만 산다. 카드 이름표, 색, 끝낸 일 집계는 모두 그 방으로 부른다(회사 영문은 처음 보는 사람이 모른다, 12-04 맹검 2차)
 const roomOf = item => roomById(item.rooms[0]);
 
-// ── 시계: 바뀐 숫자만 아래에서 올라온다 ──
+// ── 날짜와 시각 ──
 const fixedT = params.get('t');
 function nowHM() {
   if (fixedT && /^\d{4}$/.test(fixedT)) return fixedT.slice(0, 2) + ':' + fixedT.slice(2);
   const d = new Date(); return String(d.getHours()).padStart(2, '0') + ':' + String(d.getMinutes()).padStart(2, '0');
 }
-function todayText() {
-  const d = new Date(); return `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일`;
+// 휴대폰은 바로 위 상태 줄에 시각이 있으니 날짜만 적는다
+function paintTime() {
+  const d = new Date(), t = `${d.getMonth() + 1}월 ${d.getDate()}일 ${'일월화수목금토'[d.getDay()]}요일${isPhone() ? '' : ' ' + nowHM()}`, el = $('#today');
+  if (el.textContent !== t) el.textContent = t;
 }
-function paintClock(entry) {
-  const el = $('#clock'), s = nowHM();
-  el.setAttribute('aria-label', '지금 ' + s);
-  if (entry || el.children.length !== s.length) {
-    el.innerHTML = [...s].map(ch => `<span class="dg"><span>${ch}</span></span>`).join('');
-    if (entry && !reduced()) $$('.dg > span', el).forEach((sp, i) => sp.animate([{ transform: 'translateY(108%)' }, { transform: 'none' }], { duration: 760, delay: 260 + i * 60, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
-    return;
-  }
-  [...s].forEach((ch, i) => {
-    const box = el.children[i], cur = box.lastElementChild;
-    if (cur.textContent === ch) return;
-    if (reduced()) { cur.textContent = ch; return; }
-    const nu = document.createElement('span'); nu.textContent = ch; Object.assign(nu.style, { position: 'absolute', left: 0, top: 0 }); box.appendChild(nu);
-    cur.animate([{ transform: 'none' }, { transform: 'translateY(-100%)' }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'forwards' });
-    nu.animate([{ transform: 'translateY(100%)' }, { transform: 'none' }], { duration: 560, easing: 'cubic-bezier(.2,.8,.2,1)' }).onfinish = () => { cur.remove(); nu.style.position = ''; };
-  });
-}
-setInterval(() => { if (Q.screen === 'app') paintClock(false); $('#sbTime').textContent = nowHM().replace(/^0/, ''); }, 1000);
+setInterval(() => { if (Q.screen === 'app') paintTime(); $('#sbTime').textContent = nowHM().replace(/^0/, ''); }, 1000);
 $('#sbTime').textContent = nowHM().replace(/^0/, '');
 
-// 수 하나를 굴려 바꾼다(끝낸 일 수, 인사 속 남은 장 수)
+// 수 하나를 굴려 바꾼다(끝낸 카드 수)
 function roll(el, text) {
   if (!el) return;
   if (el.dataset.v === String(text)) return;
@@ -187,26 +203,51 @@ function roll(el, text) {
   };
 }
 
-// ── 인사 ──
-function paintGreet(fade) {
-  const n = visible().length, all = queueAll().length, room = Q.room && roomById(Q.room);
-  let g, l;
-  if (!all) { g = `${USER.name}님, <br>오늘 카드를 다 넘겼어요.`; l = '새 일이 오면 맨 앞에 한 장이 놓여요.'; }
-  // 방을 고른 동안은 둘째 줄을 비운다. 인사가 이미 그 방에 남은 장수를 말한 뒤 「그 방에 온 일만 모았어요」가 같은 상태를 되풀이했다(12-04 맹검 4차)
-  else if (room) { g = `${room.name}에 <br>남은 카드는 <em class="gn">${n}</em>장이에요.`; l = n ? '' : '이 방의 일은 다 끝냈어요.'; }
-  // 「오늘 차례는 8장」은 할 일 장수를 차례라고 불러 어색했다(12-04 맹검 4차). 다 끝낸 날의 「오늘 카드를 다 넘겼어요」와 짝을 맞춘다
-  else { g = `${USER.name}님, <br>오늘 넘길 카드는 <em class="gn">${n}</em>장이에요.`; l = '급한 카드가 맨 앞에 있어요.\n한 장을 끝내면 다음 카드가 앞으로 나와요.'; }
-  const h = $('#greet'), p = $('#lede'), key = (room ? room.id : 'all') + (all ? '' : '0');
-  if (h.dataset.key === key) { roll(h.querySelector('.gn'), n); p.textContent = l; return; }
-  // 방을 고른 동안에만 인사 밑에 「모든 카드 보기」를 둔다(선반 오른쪽 위에 홀로 떠 있었다, 12-04 맹검 2차)
-  const swap = () => { h.innerHTML = g; h.dataset.key = key; const gn = h.querySelector('.gn'); if (gn) gn.dataset.v = String(n); p.textContent = l; $('#shelfAll').hidden = !(room && all); };
-  if (!fade || reduced() || !h.dataset.key) { swap(); return; }
-  Promise.all([h, p].map(x => x.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(4px)' }], { duration: 150, easing: 'ease-in' }).finished)).then(() => {
-    swap(); [h, p, $('#shelfAll')].forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 50, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+// ── 머리: 두 줄 글이 묻고 큰 수가 답한다. 큰 시계를 세우니 급한 카드보다 시각이 먼저 보였다(12-05) ──
+let countR, greetT;
+// 바뀐 자리만 옅게 미끄러져 바뀐다. 줄면 위에서, 늘면 아래에서 온다. 「장」은 숫자 폭이 바뀐 만큼 따라 옮긴다
+function drawCount(n, calm) {
+  const el = $('#countN'), s = String(n), was = el.dataset.v; if (was === s) return;
+  el.dataset.v = s; $('#count').dataset.len = s.length;
+  if (was == null || calm || reduced() || was.length !== s.length) { el.innerHTML = [...s].map(ch => `<span class="dg"><span>${ch}</span></span>`).join(''); return; }
+  const unit = $('#count small'), x0 = unit.offsetLeft, dir = n > Number(was) ? 1 : -1;
+  [...s].forEach((ch, i) => {
+    const box = el.children[i], old = box.lastElementChild; if (old.textContent === ch) return;
+    const nu = document.createElement('span'); nu.textContent = ch; box.appendChild(nu); old.classList.add('off');
+    old.animate([{ transform: 'none', opacity: 1, filter: 'blur(0)' }, { transform: `translateY(${-dir * 12}%)`, opacity: 0, filter: 'blur(5px)' }], { duration: 200, easing: 'ease-in', fill: 'forwards' }).onfinish = () => old.remove();
+    nu.animate([{ transform: `translateY(${dir * 14}%)`, opacity: 0, filter: 'blur(5px)' }, { transform: 'none', opacity: 1, filter: 'blur(0)' }], { duration: 460, delay: 90, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' });
   });
+  const dx = x0 - unit.offsetLeft; if (dx) unit.animate([{ transform: `translateX(${dx}px)` }, { transform: 'none' }], { duration: SPRING.soft.ms, easing: SPRING.soft.ease });
 }
+// beat를 주면 0부터 세어 올라간다. 카드가 한 장씩 놓이거나 지갑에서 올라오는 때(at)와 박자(step)에 맞춘다. 화면이 밀려도 어긋나지 않게 시각으로 센다
+function paintCount(n, beat) {
+  cancelAnimationFrame(countR);
+  if (!beat || reduced() || n < 2) { drawCount(n); return; }
+  drawCount(0, true);
+  const run = now => { const v = Math.min(n, Math.max(0, Math.floor((now - beat.at) / beat.step) + 1)); drawCount(v, v < n); if (v < n) countR = requestAnimationFrame(run); };
+  countR = requestAnimationFrame(run);
+}
+function paintGreet(fade = true) {
+  clearTimeout(greetT);
+  const room = Q.room && roomById(Q.room), n = visible().length, did = Q.done.filter(id => !room || byId(id).rooms.includes(room.id)).length, num = n || did;
+  const a = room ? room.name + (n ? '에' : '에서') : USER.name + '님,', b = (room ? '' : '오늘 ') + (n ? (room ? '남은' : '넘길') : '끝낸') + ' 카드는';
+  const h = $('#greet'), all = $('#shelfAll'), scope = room ? room.id : 'all', key = scope + (n ? '' : '0'), was = h.dataset.key;
+  h.setAttribute('aria-label', `${a} ${b} ${num}장`);
+  // 방을 고른 동안에만 큰 수 옆에 「모든 카드 보기」를 둔다(선반 오른쪽 위에 홀로 떠 있었다, 12-04 맹검 2차)
+  const swap = beat => { h.innerHTML = `${esc(a)} <br>${esc(b)}`; h.dataset.key = key; all.hidden = !room; paintCount(num, beat); };
+  if (was === key) { paintCount(num); return; }
+  if (!fade || reduced() || !was) { swap(); return; }
+  const turn = beat => h.animate([{ opacity: 1, filter: 'blur(0)' }, { opacity: 0, filter: 'blur(4px)' }], { duration: 150, easing: 'ease-in' }).finished.then(() => {
+    if (h.dataset.key === key) return;
+    swap(beat); [h, all].forEach((x, i) => x.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'none' }], { duration: 380, delay: i * 50, easing: 'cubic-bezier(.2,.8,.2,1)', fill: 'backwards' }));
+  }, () => {});
+  // 마지막 카드를 넘기면 수가 0이 된 뒤, 글이 「끝낸 카드는」으로 바뀌고 지갑에서 올라오는 카드를 세어 올라간다
+  if (!n && was === scope && did > 1) { const at = performance.now() + FAN.late + 60; paintCount(0); greetT = setTimeout(() => turn({ at, step: FAN.step }), FAN.late - 130); } else turn();
+}
+// 지갑에서 카드가 올라오는 때: 방을 골라 볼 때는 바로, 마지막 카드를 막 넘겼을 때는 그 카드가 내려간 뒤
+const FAN = { soon: 160, late: 640, step: 70 };
 
-// ── 끝낸 일 줄: 끝낸 카드마다 회사 색 구슬이 날아와 녹아 붙는다 ──
+// ── 끝낸 카드 줄: 끝낸 카드마다 회사 색 구슬이 날아와 녹아 붙는다 ──
 // 녹아 붙는 모습은 구슬이 닿은 때(land)에만 보인다. 처음 그릴 때도 녹이니 이미 끝낸 조각들이 둥글게 겹쳐 울퉁불퉁했다(12-04 맹검 4차)
 function paintMeter(land) {
   const goo = $('#goo'), total = ITEMS.length, seg = goo.clientWidth / total;
@@ -301,12 +342,13 @@ function stopPlay(fig) {
   const btn = fig.querySelector('.play');
   btn.querySelector('b').textContent = btn.dataset.len; btn.setAttribute('aria-label', `재생, ${btn.dataset.len}`);
 }
+let lastCard = false; // 마지막 카드를 막 넘긴 참인지
 function cardEl(item) {
   const el = document.createElement('article');
   el.className = 'card mk' + (item.shape === 'tall' ? ' tall' : ''); el.dataset.id = item.id; el.style.setProperty('--c', roomOf(item).color);
   const acts = item.acts.map(a => `<button class="${a.primary ? 'jb' : 'wb'}" type="button" data-act="${a.k}" data-id="${item.id}">${esc(a.label)}${a.primary ? ARROW : ''}</button>`).join('');
   // 부른 사람 줄은 상태 줄에 같은 이름이 없을 때만 둔다(「김하린」이 제목 위아래에 두 번 나왔다, 12-04 맹검 3차)
-  el.innerHTML = `<header class="hd"><span class="n"></span><span class="app-ic" aria-hidden="true"></span><span class="co">${esc(roomOf(item).name)}</span><span class="t">${esc(item.title)}</span><span class="d${item.late ? ' late' : ''}">${esc(item.due)}${item.late ? ' 지남' : ''}</span></header>
+  el.innerHTML = `<header class="hd"><span class="n"></span>${objIc(roomOf(item).id)}<span class="co">${esc(roomOf(item).name)}</span><span class="t">${esc(item.title)}</span><span class="d${item.late ? ' late' : ''}">${esc(item.due)}${item.late ? ' 지남' : ''}</span></header>
   <div class="bd">${picHTML(item)}<div class="tx">
     <span class="flag${item.rank < 2 ? '' : ' calm'}"><i></i>${esc(item.why)}<span>${esc(item.kind)}</span></span>
     <h2>${esc(item.title)}</h2>
@@ -347,23 +389,26 @@ function paintDeck() {
   });
   const em = $('#deckEmpty');
   em.classList.toggle('on', !vis.length);
-  // 다 끝낸 날은 왼쪽 인사가 같은 말을 하므로, 빈 자리에는 오늘 끝낸 일을 방별로 한 줄씩 적는다
-  const allDone = !queueAll().length;
-  em.classList.toggle('all', allDone);
-  if (!allDone) { em.querySelector('h3').textContent = '이 방의 카드를 다 넘겼어요'; $('#tally').innerHTML = ''; }
-  else {
-    const by = {}; Q.done.forEach(id => { const it = byId(id); if (it) by[it.rooms[0]] = (by[it.rooms[0]] || 0) + 1; });
-    em.querySelector('h3').innerHTML = `<span>오늘 끝낸 일</span><b>${Q.done.length}</b><small>장</small>`;
-    $('#tally').innerHTML = ROOMS.filter(r => by[r.id]).map(r => `<li style="--c:${r.color}"><i aria-hidden="true"></i><span>${esc(r.name)}</span><b>${by[r.id]}장</b></li>`).join('');
+  // 넘길 카드가 없으면 끝낸 카드가 유리 지갑에서 부채로 올라온다. 방별 장수를 줄로 적으니 하루를 마친 순간이 표 한 장으로 끝났다(12-04 카본)
+  const ids = vis.length ? [] : Q.done.filter(id => !Q.room || byId(id).rooms.includes(Q.room)), fan = $('#fan');
+  em.classList.toggle('wallet', !!ids.length);
+  if (!vis.length && fan.dataset.ids !== ids.join()) {
+    fan.dataset.ids = ids.join();
+    // 카드 위에 손을 올리면 그 카드의 제목을 지갑에 적는다
+    const tip = em.querySelector('p'), hint = '카드를 누르면 다시 꺼내요', tell = (t, on) => { tip.textContent = t; tip.classList.toggle('on', on); }; tell(hint, false);
+    fan.onpointerover = fan.onfocusin = e => { const b = e.target.closest('[data-back]'); if (b) tell(byId(b.dataset.back).title, true); };
+    fan.onpointerleave = fan.onfocusout = () => tell(hint, false);
+    fan.style.setProperty('--m', (ids.length - 1) / 2); fan.style.setProperty('--fd', (lastCard ? FAN.late : FAN.soon) + 'ms'); fan.style.setProperty('--fs2', FAN.step + 'ms');
+    fan.innerHTML = ids.map((id, i) => { const it = byId(id); return `<li style="--i:${i};--c:${roomOf(it).color}"><button type="button" data-back="${id}" aria-label="${esc(it.title)}, 다시 꺼내기"><img${it.img ? '' : ' class="ob"'} src="${it.img ? IMG[it.img] : `${A.jelly}${roomOf(it).id}-end.webp`}" alt=""></button></li>`; }).join('');
   }
   fitDeck();
 }
 // 휴대폰에서 카드는 그림과 글 높이만큼만 선다. 고정 높이에서는 단추만 아래로 밀려 가운데가 비었다(12-04 맹검 2차, 넓은 그림 카드까지 12-04 마지막 확인).
-// 고칠 점을 적는 동안은 원래 높이를 쓴다.
+// 고칠 점을 적는 동안도 같다. 원래 높이에서는 제목과 적는 칸 사이가 비고 보내기 단추가 탭 막대 뒤로 숨었다.
 function fitDeck() {
   const deck = $('#deck'); if (!deck) return;
   const f = deck.querySelector('.card.front');
-  if (!isPhone() || !f || f.classList.contains('noting')) { deck.style.removeProperty('--cardH'); return; }
+  if (!isPhone() || !f) { deck.style.removeProperty('--cardH'); return; }
   if (!deck.getClientRects().length) return; // 사무실이 가려져 있을 때는 재지 않는다
   const was = f.style.height; f.style.height = 'auto';
   // 높이는 변형 전 자리로 잰다. 앞으로 나오는 카드는 아직 작게 줄어든 채라 둘레 상자로 재면 단추가 잘렸다(12-04 휴대폰 방 고름)
@@ -371,8 +416,8 @@ function fitDeck() {
   if (!f.classList.contains('tall')) {
     // 넓은 그림 카드의 글 칸은 제 높이로 크기를 재지 못한다. 원래 높이로 세워 글과 단추 사이의 남는 빈칸만 걷는다
     f.style.minHeight = '452px';
-    const a = f.querySelector('.acts'), b = f.querySelector('.body');
-    h = 452 - Math.max(0, a.offsetTop + parseFloat(getComputedStyle(a).paddingTop) - b.offsetTop - b.offsetHeight - 26);
+    const a = f.querySelector('.acts'), end = Math.max(...[...a.parentElement.children].filter(e => e !== a).map(e => e.offsetTop + e.offsetHeight));
+    h = 452 - Math.max(0, a.offsetTop + parseFloat(getComputedStyle(a).paddingTop) - end - (f.classList.contains('noting') ? 14 : 26));
     f.style.minHeight = '';
   }
   f.style.height = was;
@@ -393,7 +438,7 @@ function paintNote(el, id) {
 }
 function bringFront(id) {
   if (Q.room && !byId(id).rooms.includes(Q.room)) pickRoom(Q.room);
-  Q.pin = id; Q.noteFor = ''; paintDeck(); paintGreet(false);
+  Q.pin = id; Q.noteFor = ''; paintDeck(); paintGreet();
 }
 
 // ── 처리 ──
@@ -415,13 +460,16 @@ function finish(id, text) {
   if (Q.pin === id) Q.pin = null;
   Q.done.push(id); Q.noteFor = '';
   // 카드가 젤리처럼 한 번 눌렸다가 아래로 빠지고, 다음 카드가 스프링으로 앞에 선다
-  if (el && !reduced()) el.animate([{ transform: el.style.transform, opacity: 1 }, { transform: 'translateY(4px) scale(1.012,.972)', opacity: 1, offset: .22 }, { transform: 'translateY(calc(var(--peek) * .8)) scale(.92)', opacity: 0 }], { duration: 520, easing: 'cubic-bezier(.3,.7,.2,1)' });
+  if (el && !reduced()) {
+    el.classList.add('leaving');
+    el.animate([{ transform: el.style.transform, opacity: 1 }, { transform: 'translateY(4px) scale(1.012,.972)', opacity: 1, filter: 'blur(0)', offset: .26 }, { transform: 'translateY(44px) scale(.94)', opacity: 0, filter: 'blur(9px)' }], { duration: 460, easing: 'cubic-bezier(.3,.7,.2,1)' }).finished.then(() => el.classList.remove('leaving'), () => el.classList.remove('leaving'));
+  }
   flyBead(from, roomOf(item).color, slot, () => { paintMeter(true); chime('done'); });
   const hold = holdDeck();
-  paintDeck(); paintGreet(false); paintRoomCounts(); hold();
+  lastCard = true; paintDeck(); lastCard = false; paintGreet(); paintRoomCounts(true); hold();
   const left = queueAll().length;
-  // 휴대폰에서는 알림 바로 밑 인사가 「오늘 카드를 다 넘겼어요」라고 말하니, 알림에는 방금 한 일만 적는다
-  say(left || isPhone() ? text : `${text}. 오늘 카드를 다 넘겼어요`, { undo: true });
+  // 마지막 카드를 넘기면 바로 위 지갑에 「마지막 일 되돌리기」가 있으니, 알림에는 되돌리기를 겹쳐 두지 않는다
+  say(left ? text : `${text}. 오늘 카드를 다 넘겼어요`, { undo: !!left });
   if (!left) setTimeout(() => chime('all'), 700);
 }
 // 휴대폰에서는 덱의 밑변을 붙잡아, 다음 카드의 단추가 방금 누른 자리에 온다.
@@ -442,33 +490,49 @@ function holdDeck() {
     run();
   };
 }
-function undo() {
-  const id = Q.done.pop(); if (!id) return;
+// 마지막 일을 되돌리거나(빈손), 지갑에서 고른 카드를 다시 꺼낸다(id)
+function undo(id) {
+  if (id) Q.done = Q.done.filter(x => x !== id); else id = Q.done.pop();
+  if (!id) return;
   Q.pin = id; Q.noteFor = '';
   if (Q.room && !byId(id).rooms.includes(Q.room)) { Q.room = null; paintRoomSel(); }
-  paintDeck(); paintGreet(true); paintMeter(); paintRoomCounts();
+  paintDeck(); paintGreet(); paintMeter(); paintRoomCounts();
   say('되돌렸어요. 그 카드가 다시 맨 앞에 있어요', { plain: true });
 }
 
 // ── 알림 섬 ──
-let islandT;
-function placeIsland() {
+let islandT, islandF = 0;
+// keep을 주면 자리 방식(카드 밑 'under' 또는 머리 줄 밑)은 그대로 두고 자리만 다시 잰다
+function placeIsland(keep) {
   const el = $('#island');
   // 사무실(PC)에서는 방금 넘긴 카드 바로 밑에 뜬다. 가운데 위에 띄우니 뒤에 쌓인 카드 제목을 가렸다(12-04 마지막 확인)
-  const home = Q.screen !== 'lobby' && Q.tab === 'home', under = home && !isPhone(), dv = $('#device').getBoundingClientRect(), dk = $('#deck').getBoundingClientRect();
-  el.style.left = under ? dk.left + dk.width / 2 - dv.left + 'px' : '';
-  // 카드와 선반 사이 빈틈의 가운데에 선다. 옆 패널 폭에서 알림이 선반의 오브제를 덮었다(12-04 마지막 확인)
-  const free = Math.min(...$$('.room .obj').map(o => { const r = o.getBoundingClientRect(); return r.top + r.height * .2; })) - dk.bottom;
-  el.style.top = under ? dk.bottom - dv.top + Math.max(-16, Math.min(22, (free - 48) / 2)) + 'px' : '';
-  // 휴대폰 사무실에서는 머리 줄 바로 밑에 뜬다. 탭 막대 위에 띄우니 카드를 줄줄이 넘길 때 다음 카드의 단추를 세 번에 한 번꼴로 가렸다(12-04 마지막 확인)
+  const home = Q.screen !== 'lobby' && Q.tab === 'home', phone = isPhone(), box = $('#device'), dv = box.getBoundingClientRect(), dk = $('#deck').getBoundingClientRect(), k = dv.width / (box.offsetWidth || 1) || 1;
+  // 카드와 선반 사이 빈틈의 가운데에 선다. 옆 패널 폭에서 알림이 선반의 오브제를 덮었다(12-04 마지막 확인). 휴대폰에서는 카드와 탭 막대 사이가 빈틈이다
+  // 휴대폰에서도 선반이 보이면 오브제 윗부분까지를 빈틈으로 셈한다. 탭 막대까지로 셈하니 알림이 가와 노트북의 윗머리를 덮었다(12-05 마지막 확인)
+  const objTop = Math.min(...$$('.room .obj').map(o => { const r = o.getBoundingClientRect(); return r.top + r.height * .2; }));
+  const tabTop = phone ? $('#tabbar').getBoundingClientRect().top : 0;
+  const free = ((phone ? Math.min(tabTop, objTop) : objTop) - dk.bottom) / k;
+  // 휴대폰에서도 카드 밑에 뜬다. 맨 위에 띄우니 방금 줄어든 큰 장수를 덮었다(12-05). 카드와 탭 막대 사이가 좁으면 머리 줄 밑에 뜬다.
+  // 탭 막대 바로 위에 못 박으니 카드를 줄줄이 넘길 때 다음 카드의 단추를 세 번에 한 번꼴로 가렸다(12-04 마지막 확인)
+  const under = keep ? keep === 'under' : home && (!phone || (tabTop - dk.bottom) / k >= 56);
+  el.style.left = under ? (dk.left + dk.width / 2 - dv.left) / k + 'px' : '';
+  el.style.top = under ? (dk.bottom - dv.top) / k + Math.max(phone ? 4 : -16, Math.min(22, (free - 48) / 2)) + 'px' : '';
   const top = home && !under, m = $('#mini');
   if (top) el.style.top = (parseFloat(getComputedStyle(m).top) || 0) + (m.classList.contains('on') ? m.offsetHeight : 0) + 8 + 'px';
-  el.style.bottom = top ? 'auto' : '';
+  el.style.bottom = top || under ? 'auto' : '';
+  return under ? 'under' : top ? 'top' : '';
 }
 function say(text, o = {}) {
-  const el = $('#island'); placeIsland();
+  const el = $('#island'), mode = placeIsland();
   el.innerHTML = `${o.plain ? '' : `<span class="ok">${ic('check', 2.6)}</span>`}<span><i>${esc(text).replace(/\. /g, '.</i> <i>')}</i></span>${o.undo ? '<button type="button" data-undo>되돌리기</button>' : ''}`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
+  // 휴대폰에서는 카드를 넘기면 카드 묶음 높이가 0.45초에 걸쳐 바뀐다. 그동안 알림도 카드 밑변을 따라간다.
+  // 바뀌기 전 밑변에 한 번만 놓으니 더 긴 다음 카드의 단추를 덮었다(12-05 마지막 확인, 430x932)
+  cancelAnimationFrame(islandF);
+  if (mode === 'under' && isPhone()) {
+    const end = performance.now() + 560, run = () => { placeIsland(mode); if (performance.now() < end) islandF = requestAnimationFrame(run); };
+    islandF = requestAnimationFrame(run);
+  }
   clearTimeout(islandT); islandT = setTimeout(() => el.classList.remove('on'), o.undo ? 5200 : 3200);
 }
 
@@ -488,7 +552,7 @@ function paintRooms() {
     if (v) {
       v.addEventListener('error', () => { if (/-n\.webm$/.test(v.src)) { v.src = v.src.replace(/-n\.webm$/, '.webm'); return; } b.dataset.novideo = ''; });
       if (!v.canPlayType('video/webm; codecs="vp09.00.10.08"')) b.dataset.novideo = '';
-      v.addEventListener('ended', () => { if (b.classList.contains('sel')) b.dataset.play = 'end'; });
+      v.addEventListener('ended', () => { if (stays(b)) b.dataset.play = 'end'; });
     }
   });
   setJelly();
@@ -514,12 +578,24 @@ function setJelly() {
   });
 }
 // 남은 카드가 없는 방은 장수를 비운다. 다 끝낸 날 선반의 「0장」 여섯이 영수증의 끝낸 장수와 같은 단위로 읽혀 서로 대조하게 했다(12-04 맹검 사무실 5차)
-function paintRoomCounts() {
+// 그 방의 마지막 카드를 넘기면 오브제가 제 일을 한 번 하고, 일을 마친 모습으로 남는다. 선반만 봐도 어느 방이 끝났는지 안다
+const roomDone = id => !queueAll().some(i => i.rooms.includes(id));
+const stays = b => b.classList.contains('sel') || roomDone(b.dataset.room);
+function restRoom(b, play) {
+  const done = roomDone(b.dataset.room);
+  if (done && play && b.dataset.play === 'rest') { playRoom(b); return; }
+  if (b.dataset.play === 'play' && done) return;
+  b.dataset.play = done ? 'end' : 'rest'; clearTimeout(b._end);
+  const v = b.querySelector('video'), an = b.querySelector('.anim');
+  if (v) { try { v.pause(); } catch {} } if (an) an.onload = null;
+}
+function paintRoomCounts(play) {
   const q = queueAll();
+  $$('.room:not(.sel)').forEach(b => restRoom(b, play));
   $$('.room').forEach(b => { const r = roomById(b.dataset.room), n = q.filter(i => i.rooms.includes(r.id)).length; b.querySelector('.lb b').textContent = n ? n + '장' : ''; b.setAttribute('aria-label', n ? `${r.name}, 남은 카드 ${n}장` : `${r.name}, 남은 카드 없음`); });
 }
 function paintRoomSel() {
-  $$('.room').forEach(b => { const on = b.dataset.room === Q.room; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); if (!on) { b.dataset.play = 'rest'; clearTimeout(b._end); const v = b.querySelector('video'), an = b.querySelector('.anim'); if (v) { try { v.pause(); } catch {} } if (an) an.onload = null; } });
+  $$('.room').forEach(b => { const on = b.dataset.room === Q.room; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); if (!on) restRoom(b); });
   $('#shelf').classList.toggle('picked', !!Q.room);
 }
 let playN = 0;
@@ -536,33 +612,33 @@ function playRoom(b) {
   const an = b.querySelector('.anim');
   if (an && !b.hasAttribute('data-novideo')) {
     // 한 번만 도는 WebP는 주소가 바뀌어야 첫 장부터 다시 돈다. 다 받은 뒤에 쉬는 그림과 바꿔 끼운다
-    an.onload = () => { if (!b.classList.contains('sel')) return; b.dataset.play = 'play'; clearTimeout(b._end); b._end = setTimeout(() => { if (b.classList.contains('sel')) b.dataset.play = 'end'; }, 2850); };
+    an.onload = () => { if (!stays(b)) return; b.dataset.play = 'play'; clearTimeout(b._end); b._end = setTimeout(() => { if (stays(b)) b.dataset.play = 'end'; }, 2850); };
     an.onerror = () => { an.onload = an.onerror = null; b.dataset.novideo = ''; playRoom(b); };
     an.src = jsrc(b.dataset.room, '-play', 'webp') + '?r=' + (++playN);
     return;
   }
   obj.animate([{ transform: 'none' }, { transform: 'scale(1.06,.9)', offset: .25 }, { transform: 'scale(.97,1.05)', offset: .55 }, { transform: 'none' }], { duration: 720, easing: 'ease-out' });
-  setTimeout(() => { if (b.classList.contains('sel')) b.dataset.play = 'end'; }, 300);
+  setTimeout(() => { if (stays(b)) b.dataset.play = 'end'; }, 300);
 }
 function pickRoom(id) {
   Q.room = Q.room === id ? null : id; Q.noteFor = '';
   paintRoomSel();
   if (Q.room) { playRoom($(`.room[data-room="${id}"]`)); chime('room'); }
-  paintDeck(); paintGreet(true); paintMini();
+  paintDeck(); paintGreet(); paintMini();
 }
 
 // ── 독과 아래 탭 ──
 let dockPill, tabPill;
 function paintDock() {
   $('#dock').innerHTML = `<button class="me" type="button" data-pop="me" aria-label="내 사원증, ${esc(USER.name)}"><span class="clip"></span><i>${esc(USER.initial)}</i><span>${esc(USER.name)}</span></button>
-    <button class="dock-find" type="button" data-pop="find" aria-label="찾기, 컨트롤 K" title="찾기  Ctrl K">${ic('find')}</button>
+    <button class="dock-find" type="button" data-pop="find" aria-label="찾기, 컨트롤 K" title="찾기  Ctrl K">${gi('find')}</button>
     <span class="dock-rule" aria-hidden="true"></span>
-    <div class="dock-items"><span class="pill dock-pill" aria-hidden="true"></span>${TABS.map(t => `<button class="dock-it" type="button" data-tab="${t.id}">${ic(t.ic)}<b>${t.label}</b>${t.wait ? '<i class="wait" title="답을 기다리는 사람이 있어요"></i>' : ''}</button>`).join('')}</div>
+    <div class="dock-items"><span class="pill dock-pill" aria-hidden="true"></span>${TABS.map(t => `<button class="dock-it" type="button" data-tab="${t.id}">${gi(t.ic)}<b>${t.label}</b>${t.wait ? '<i class="wait" title="답을 기다리는 사람이 있어요"></i>' : ''}</button>`).join('')}</div>
     <span class="spacer"></span>
-    <button class="dock-it" type="button" data-pop="admin" aria-label="관리">${ic('admin')}<b>관리</b></button>`;
+    <button class="dock-it" type="button" data-pop="admin" aria-label="관리">${gi('admin')}<b>관리</b></button>`;
   dockPill = new Pill($('.dock-pill'), 'y');
   const mt = ['home', 'messenger', 'sns', 'make', 'people'];
-  $('#tabbar').innerHTML = `<span class="pill" aria-hidden="true"></span>` + mt.map(id => { const t = TABS.find(x => x.id === id); return `<button type="button" data-tab="${t.id}">${ic(t.ic)}<b>${t.label}</b>${t.wait ? '<i class="wait"></i>' : ''}</button>`; }).join('');
+  $('#tabbar').innerHTML = `<span class="pill" aria-hidden="true"></span>` + mt.map(id => { const t = TABS.find(x => x.id === id); return `<button type="button" data-tab="${t.id}">${gi(t.ic)}<b>${t.label}</b>${t.wait ? '<i class="wait"></i>' : ''}</button>`; }).join('');
   tabPill = new Pill($('#tabbar .pill'), 'x');
 }
 function markTab(instant) {
@@ -604,11 +680,11 @@ function openPop(kind, anchor) {
       <div class="line"><span>바탕</span><div class="seg groove sm" id="popBg"></div></div>
       <div class="line"><span>질감</span><div class="seg groove sm" id="popMat"></div></div>
       <div style="height:6px"></div>
-      ${isPhone() ? `<h4>더 보기</h4><button class="rowbtn" type="button" data-tab="company">${ic('company')}회사</button>${ADMIN.map(a => `<button class="rowbtn" type="button" data-tab="${a.id}">${ic(a.ic)}${esc(a.label)}</button>`).join('')}<div style="height:6px"></div>` : ''}
+      ${isPhone() ? `<h4>더 보기</h4><button class="rowbtn" type="button" data-tab="company">${gi('company')}회사</button>${ADMIN.map(a => `<button class="rowbtn" type="button" data-tab="${a.id}">${gi(a.ic)}${esc(a.label)}</button>`).join('')}<div style="height:6px"></div>` : ''}
       <button class="rowbtn" type="button" data-leave>${ic('out')}퇴근하기</button>`;
     p.style.width = '340px';
   } else if (kind === 'admin') {
-    p.innerHTML = `<h4>관리</h4>${ADMIN.map(a => `<button class="rowbtn" type="button" data-tab="${a.id}">${ic(a.ic)}${esc(a.label)}</button>`).join('')}`;
+    p.innerHTML = `<h4>관리</h4>${ADMIN.map(a => `<button class="rowbtn" type="button" data-tab="${a.id}">${gi(a.ic)}${esc(a.label)}</button>`).join('')}`;
     p.style.width = '280px';
   } else if (kind === 'find') {
     p.innerHTML = `<label class="find-box groove">${ic('find')}<input id="findQ" placeholder="카드, 사람, 화면 찾기" aria-label="찾기" autocomplete="off"></label><div class="find-list" id="findList"></div>`;
@@ -637,7 +713,7 @@ function paintFind(qs) {
     ...PEOPLE.filter(p => !p.invited).map(p => ({ k: 'person', id: p.id, label: p.name, sub: p.role || '역할 비어 있음', ic: 'people' })),
     ...TABS.map(t => ({ k: 'tab', id: t.id, label: t.label, sub: '화면', ic: t.ic })),
   ].filter(r => !q || (r.label + r.sub).includes(q)).slice(0, 8);
-  $('#findList').innerHTML = rows.length ? rows.map((r, i) => `<button class="rowbtn${i ? '' : ' hot'}" type="button" data-find="${r.k}:${r.id}">${ic(r.ic)}${esc(r.label)}<small>${esc(r.sub)}</small></button>`).join('') : '<p style="margin:8px 12px 12px;color:var(--label3);font-size:14px">찾는 것이 없어요</p>';
+  $('#findList').innerHTML = rows.length ? rows.map((r, i) => `<button class="rowbtn${i ? '' : ' hot'}" type="button" data-find="${r.k}:${r.id}">${gi(r.ic)}${esc(r.label)}<small>${esc(r.sub)}</small></button>`).join('') : '<p style="margin:8px 12px 12px;color:var(--label3);font-size:14px">찾는 것이 없어요</p>';
 }
 function pickFind(v) {
   const [k, id] = v.split(':'); closePop();
@@ -648,7 +724,7 @@ function pickFind(v) {
 
 // ── 고르는 줄 ──
 function makeSeg(el, opts, cur, onPick) {
-  el.innerHTML = `<span class="pill" aria-hidden="true"></span>` + opts.map(o => `<button type="button" role="tab" data-v="${o.v}" aria-selected="${o.v === cur}"${o.title ? ` title="${esc(o.title)}"` : ''}>${o.c ? `<span class="sw" style="--c:${o.c}" aria-hidden="true"></span>` : ''}${o.pre ? `<span class="lg-only">${esc(o.pre)}</span>` : ''}${esc(o.label)}${o.n != null ? `<b>${o.n}</b>` : ''}</button>`).join('');
+  el.innerHTML = `<span class="pill" aria-hidden="true"></span>` + opts.map(o => `<button type="button" role="tab" data-v="${o.v}" aria-selected="${o.v === cur}"${o.title ? ` title="${esc(o.title)}"` : ''}>${o.obj ? objIc(o.obj) : ''}${esc(o.label)}${o.n != null ? `<b>${o.n}</b>` : ''}</button>`).join('');
   const pill = new Pill(el.querySelector('.pill'), 'x');
   el._place = instant => pillOn(pill, el.querySelector('[aria-selected="true"]'), instant);
   requestAnimationFrame(() => el._place(true));
@@ -660,7 +736,7 @@ function makeSeg(el, opts, cur, onPick) {
   return el;
 }
 
-// ── 사람: 유리 봉에 사원증이 걸린다 ──
+// ── 사람: 회사 색 창 앞에 동료가 서고, 이름은 유리판에 놓인다 ──
 const PV = { co: 'all', q: '', view: 'tag', open: null };
 const person = id => PEOPLE.find(p => p.id === id);
 const pColor = p => (p.co ? CO[p.co].color : '#8E8B85');
@@ -669,19 +745,23 @@ function matchP(p) {
   if (PV.q && !(p.name + p.role + p.team + p.tasks.join(' ')).includes(PV.q)) return false;
   return true;
 }
+// 사진: 우리 AI 모델의 배경을 걷은 사진. 사진을 안 올린 사람은 성 한 글자로 보인다
+const faceIn = p => (p.invited ? ic('mail', 1.6) : p.face ? `<img src="${A.face}${p.face}.webp" alt="" draggable="false">` : esc(p.name[0]));
+const faceHTML = p => `<span class="face${!p.invited && p.face ? ' ph' : ''}" aria-hidden="true">${faceIn(p)}</span>`;
 function tagHTML(p) {
-  // 사원증 위 줄은 회사 이름에 하는 일까지 쓴다(PULSE 광고). 처음 보는 사람도 어느 회사인지 안다.
-  // 위 줄의 색 점은 뺀다. 같은 색의 큰 얼굴 칸과 두 번 겹쳐 이름보다 색이 먼저 보였다(12-04 맹검 사람 7차)
-  const top = `${p.co ? esc(CO[p.co].name) : '소속 없음'}${p.me ? '<span class="me-tag">나</span>' : ''}`;
-  if (p.invited) return `<div class="card2 mk"><div class="top">${top}</div><span class="face" aria-hidden="true">${ic('mail', 1.6)}</span><h3>${esc(p.name)}</h3><p class="role sent">${esc(p.invited)}에 초대를 보냈어요</p><div class="tasks"><button class="wb sm" type="button" data-resend="${p.id}">초대 다시 보내기</button></div><p class="perm">초대 대기</p></div>`;
-  return `<div class="card2 mk"><div class="top">${top}</div><span class="face" aria-hidden="true">${esc(p.name[0])}</span><h3>${esc(p.name)}</h3>
-    <p class="role">${p.role ? `${esc(p.role)}, ${esc(p.team)}` : '<span class="empty">업무 역할이 비어 있어요</span>'}</p>
-    <div class="tasks">${p.tasks.length ? p.tasks.map(t => `<span class="chip">${esc(t)}</span>`).join('') : `<span class="ask">${ic('plus', 2.2)}맡은 일 적기</span>`}</div><p class="perm">${esc(p.perm)}</p></div>`;
+  // 회사는 사진 창의 색, 회사 오브제, 맨 아랫줄의 이름 셋이 함께 말한다. 처음 보는 사람도 어느 회사인지 안다
+  const pic = `<div class="win${!p.invited && p.face ? '' : ' no'}" aria-hidden="true"><span class="por">${faceIn(p)}</span></div>`;
+  const charm = p.co ? `<img class="charm" src="${A.jelly}${CO_OBJ[p.co]}-ic.webp" alt="" draggable="false">` : '';
+  const me = p.me ? '<span class="me-tag">나</span>' : '';
+  const foot = `<p class="perm"><span>${p.co ? esc(CO[p.co].name) : '소속 없음'}</span><b>${p.invited ? '초대 대기' : esc(p.perm)}</b></p>`;
+  const role = p.invited ? `<p class="role sent">${esc(p.invited)}에 초대를 보냈어요</p>` : `<p class="role">${p.role ? `${esc(p.role)}, ${esc(p.team)}` : '<span class="empty">업무 역할이 비어 있어요</span>'}</p>`;
+  const tasks = p.invited ? `<button class="wb sm" type="button" data-resend="${p.id}">초대 다시 보내기</button>` : p.tasks.length ? p.tasks.map(t => `<span class="chip">${esc(t)}</span>`).join('') : `<span class="ask">${ic('plus', 2.2)}맡은 일 적기</span>`;
+  return `<div class="card2 mk">${pic}${charm}<div class="plate"><h3>${esc(p.name)}${me}</h3>${role}<div class="tasks">${tasks}</div>${foot}</div></div>`;
 }
 function rowHTML(p) {
-  return `<article class="prow mk${p.invited ? ' ghost' : ''}" data-pid="${p.id}" style="--c:${pColor(p)}" tabindex="0"><span class="face" aria-hidden="true">${p.invited ? ic('mail', 1.6) : esc(p.name[0])}</span>
+  return `<article class="prow mk${p.invited ? ' ghost' : ''}" data-pid="${p.id}" style="--c:${pColor(p)}" tabindex="0">${faceHTML(p)}
     <div><h3>${esc(p.name)}${p.me ? ' <span class="chip" style="height:20px;font-size:11px;padding:0 7px;margin-left:4px">나</span>' : ''}</h3><p>${p.invited ? `${esc(p.invited)}에 초대를 보냈어요` : p.role ? `${esc(p.role)}, ${esc(p.team)}` : '업무 역할이 비어 있어요'}</p></div>
-    <span class="co2">${p.co ? `<span class="app-ic" aria-hidden="true"></span>${esc(CO[p.co].name)}` : '소속 없음'}</span>
+    <span class="co2">${p.co ? `${objIc(CO_OBJ[p.co])}${esc(CO[p.co].name)}` : '소속 없음'}</span>
     <span class="tasks2">${p.tasks.map(t => `<span class="chip">${esc(t)}</span>`).join('') || `<span style="font-size:13px;color:var(--label3)">${p.invited ? '' : '맡은 일이 비어 있어요'}</span>`}</span>
     <span class="pm">${p.invited ? '초대 대기' : esc(p.perm)}</span></article>`;
 }
@@ -692,7 +772,7 @@ function paintPeople(enter) {
   if (!$('#pSeg').childElementCount) {
     const cnt = c => PEOPLE.filter(p => (c === 'none' ? !p.co : p.co === c)).length;
     // 소속 고르기는 사원증 위 줄의 하는 일 낱말(한국어, 광고)로 짧게 쓴다. 「PULSE 2」는 무슨 소속인지 몰랐고(12-04 맹검 3차), 회사 이름까지 다 쓰면 사람 창을 연 동안 줄이 넘친다
-    makeSeg($('#pSeg'), [{ v: 'all', label: '전체', n: PEOPLE.length }, ...['LAB', 'SHIFT', 'PULSE', 'PATH'].map(c => ({ v: c, label: CO[c].word, n: cnt(c), c: CO[c].color, title: CO[c].name })), { v: 'none', label: '소속 없음', n: cnt('none') }], PV.co, v => { PV.co = v; layoutTags(true); });
+    makeSeg($('#pSeg'), [{ v: 'all', label: '전체', n: PEOPLE.length }, ...['LAB', 'SHIFT', 'PULSE', 'PATH'].map(c => ({ v: c, label: CO[c].word, n: cnt(c), obj: CO_OBJ[c], title: CO[c].name })), { v: 'none', label: '소속 없음', n: cnt('none') }], PV.co, v => { PV.co = v; layoutTags(true); });
     makeSeg($('#pView'), [{ v: 'tag', label: '사원증' }, { v: 'list', label: '목록' }], PV.view, v => { PV.view = v; wall.classList.toggle('list', v === 'list'); layoutTags(false); });
     $('#pFind').addEventListener('input', e => { PV.q = e.target.value.trim(); layoutTags(true); });
     const ps = $('#pSeg'), pf = () => edgeFade(ps); ps.addEventListener('scroll', pf, { passive: true }); new ResizeObserver(pf).observe(ps);
@@ -708,13 +788,15 @@ function paintPeople(enter) {
   layoutTags(false, enter);
 }
 function layoutTags(animate, enter) {
-  const wall = $('#wall'), W = wall.clientWidth, phone = isPhone();
+  const wall = $('#wall'), phone = isPhone(), W = wall.clientWidth - (parseFloat(getComputedStyle(wall).paddingLeft) || 0) * 2;
   // PC에서는 벽 폭을 사원증 열에 고루 나눈다. 200px로 못 박으니 사람 창이 열렸을 때 셋째 열과 창 사이에 카드 한 장 가까운 빈 띠가 남았다(12-04 맹검 사람 6차)
-  const gap = phone ? 14 : 28, per = phone ? 2 : Math.max(1, Math.floor((W + gap) / (200 + gap)));
+  const gap = phone ? 14 : 28, min = W > 1500 ? 240 : 200, per = phone ? 2 : Math.max(1, Math.floor((W + gap) / (min + gap)));
   const bw = phone ? Math.floor((W - gap) / 2) : Math.floor((W - (per - 1) * gap) / per);
+  // 찾기 칸이 좁으면 안내 글도 짧게 쓴다(긴 글이 「이…」로 잘렸다)
+  const fi = $('#pFind'); fi.placeholder = fi.clientWidth >= 148 ? '이름이나 맡은 일로 찾기' : fi.clientWidth >= 110 ? '이름이나 맡은 일' : '찾기';
   const shown = PEOPLE.filter(matchP);
   // 사원증은 키를 맞춰 밑선과 마지막 줄이 나란히 끝나게 한다. 맡은 일 단추가 든 사원증과 초대 사원증의 밑선이 제각각이었다(12-04 맹검 사람 7차)
-  $$('.tag', wall).forEach(t => { t.style.width = bw + 'px'; t.querySelector('.card2').style.minHeight = ''; });
+  $$('.tag', wall).forEach(t => { t.style.width = bw + 'px'; t.style.setProperty('--ph', Math.round(bw * (phone ? .6 : .65)) + 'px'); t.querySelector('.card2').style.minHeight = ''; });
   const tagH = Math.max(...$$('.tag', wall).map(t => t.offsetHeight), phone ? 150 : 230);
   $$('.tag .card2', wall).forEach(c => { c.style.minHeight = tagH + 'px'; });
   const rowH = tagH + (phone ? 16 : 24);
@@ -723,9 +805,14 @@ function layoutTags(animate, enter) {
     t.style.width = bw + 'px';
     if (i < 0) { t.classList.add('out'); t.inert = true; return; }
     t.classList.remove('out'); t.inert = false;
-    const r = Math.floor(i / per), c = i % per, tr = `translate(${c * (bw + gap)}px, ${r * rowH + 10}px)`;
+    // 남는 몇 픽셀은 열 사이에 나눠, 마지막 열이 위 단추의 오른쪽 끝과 맞는다
+    const r = Math.floor(i / per), c = i % per, tr = `translate(${per > 1 ? Math.round(c * (W - bw) / (per - 1)) : 0}px, ${r * rowH + 10}px)`;
     if (!animate || reduced()) { t.style.transition = 'none'; t.style.transform = tr; void t.offsetWidth; t.style.transition = ''; } else t.style.transform = tr;
-    if (enter && !reduced()) t.querySelector('.card2').animate([{ transform: 'translateY(12px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, delay: 80 + i * 55, easing: SPRING.jelly.ease, fill: 'backwards' });
+    if (enter && !reduced()) {
+      t.querySelector('.card2').animate([{ transform: 'translateY(12px) scale(.98)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 700, delay: 80 + i * 55, easing: SPRING.jelly.ease, fill: 'backwards' });
+      // 동료가 창 안으로 들어선다
+      t.querySelector('.por img')?.animate([{ transform: 'translateX(-50%) translateY(26px)' }, { transform: 'translateX(-50%)' }], { duration: SPRING.jelly.ms, delay: 130 + i * 55, easing: SPRING.jelly.ease, fill: 'backwards' });
+    }
   });
   const rows = Math.ceil(shown.length / per);
   // 사원증은 걸이 장식 없이 벽에 바로 붙인다. 봉, V자 끈, 집게가 줄마다 되풀이되어 동료 이름보다 걸이가 먼저 보였다(12-04 맹검 3~6차)
@@ -738,13 +825,12 @@ function layoutTags(animate, enter) {
 // 창이 열리고 닫힐 때 벽 너비가 바뀌므로 사원증을 다시 건다. 고른 사원증이 가려져 있으면 그 줄까지 내려 준다
 function reflowWall(id) {
   const wall = $('#wall');
-  const open = !!PV.open, narrow = open && !isPhone();
+  const open = !!PV.open;
   // 휴대폰에서도 창을 연 동안에는 뒤 사원증이 물러난다. 벽이 좁아지는 것은 PC에서만이다
   $('#people').classList.toggle('with-sheet', open);
-  // 창이 열려 찾기 칸이 좁아지면 안내 글도 짧게 쓴다(긴 글이 「이…」로 잘렸다)
-  $('#pFind').placeholder = narrow ? '찾기' : '이름이나 맡은 일로 찾기';
   // 먹 젤리 단추는 그 순간 할 일 하나에만 쓴다. 창을 연 동안의 할 일은 「저장」이라 「동료 초대」는 흰 단추로 물러난다
   $('#invite').className = open ? 'wb' : 'jb';
+  $('#pSeg')._place?.(true);
   const L = layoutTags(true);
   if (!id || PV.view === 'list') return;
   const i = L.shown.findIndex(p => p.id === id); if (i < 0) return;
@@ -759,7 +845,7 @@ function openSheet(id) {
   if (t && !reduced()) { t.classList.remove('press'); void t.offsetWidth; t.classList.add('press'); }
   // 닫는 길은 오른쪽 위 ×와 Esc로 둔다. 아래 「닫기」가 ×와 같은 일을 두 번 보이고 저장 옆에서 도드라졌다(12-04 맹검 5차)
   sh.innerHTML = `<button class="x" type="button" data-close aria-label="닫기">${ic('x', 2)}</button>
-    <div class="who2"><span class="face" aria-hidden="true">${p.invited ? ic('mail', 1.6) : esc(p.name[0])}</span><div><h2>${esc(p.name)}</h2><p>${p.co ? esc(CO[p.co].name) : '소속 없음'}${p.team ? ', ' + esc(p.team) : ''}</p></div></div>
+    <div class="who2">${faceHTML(p)}<div><h2>${esc(p.name)}</h2><p>${p.co ? esc(CO[p.co].name) : '소속 없음'}${p.team ? ', ' + esc(p.team) : ''}</p></div></div>
     <div class="fs">
       <div class="f"><span>소속 회사</span><div class="seg groove sm" id="sCo"></div></div>
       <label class="f"><span>업무 역할</span><input id="sRole" value="${esc(p.role)}" placeholder="예: 촬영 감독"></label>
@@ -769,7 +855,7 @@ function openSheet(id) {
     <div class="foot"><button class="jb" type="button" id="sSave">저장${ARROW}</button></div>`;
   const draft = { co: p.co, tasks: [...p.tasks], perm: p.perm };
   // 소속 회사는 소속 고르는 줄과 같은 낱말과 색으로 고른다(「LAB」, 「SHIFT」 영문만으로는 처음 고르는 사람이 뜻을 다시 찾아야 했다, 12-04 맹검 4차)
-  makeSeg($('#sCo'), ['LAB', 'SHIFT', 'PULSE', 'PATH'].map(c => ({ v: c, label: CO[c].word, c: CO[c].color, title: CO[c].name })), draft.co, v => { draft.co = v; sh.style.setProperty('--c', CO[v].color); });
+  makeSeg($('#sCo'), ['LAB', 'SHIFT', 'PULSE', 'PATH'].map(c => ({ v: c, label: CO[c].word, obj: CO_OBJ[c], title: CO[c].name })), draft.co, v => { draft.co = v; sh.style.setProperty('--c', CO[v].color); });
   makeSeg($('#sPerm'), ['관리자', '실무자', '보기 전용'].map(v => ({ v, label: v })), draft.perm, v => { draft.perm = v; });
   const paintChips = () => {
     $('#sTasks').innerHTML = draft.tasks.map((t, i) => `<span class="chip">${esc(t)}<button type="button" data-rm="${i}" aria-label="${esc(t)} 빼기">${ic('x', 2.2).replace('<svg', '<svg width="12" height="12"')}</button></span>`).join('') + `<button class="add" type="button" id="sAdd">${ic('plus', 2.2)}맡은 일 더하기</button>`;
@@ -811,16 +897,16 @@ function closeSheet(quiet) {
 // ── 들어오기: 로그인 판이 사원증이 되고, 도장이 찍히고, 독 맨 위로 날아가 붙는다 ──
 function buildHome() {
   paintDock(); paintDeck(); paintRooms(); paintRoomSel(); paintGreet(false);
-  $('#today').textContent = todayText(); $('#clockin').textContent = `출근 ${Q.clockIn}`;
+  paintTime(); $('#clockin').textContent = `출근 ${Q.clockIn}`;
 }
 function showApp(entry) {
   Q.screen = 'app'; $('#app').hidden = false; $('#lobby').hidden = true;
-  goTab(Q.tab, { instant: true }); paintClock(entry); paintMeter();
+  goTab(Q.tab, { instant: true }); paintTime(); paintMeter();
   if (entry && !reduced()) {
     const home = $('#home'), d0 = 120;
     $('#dock').classList.add('arrive');
-    const seq = [['.clock', 'none'], ['.when', 'rise', 1], ['.greet', 'rise', 2], ['.lede', 'rise', 3], ['.meter', 'rise', 4], ['.plank', 'rise', 5]];
-    seq.forEach(([s, cls, i]) => { const el = $(s, home); if (el && cls !== 'none') { el.style.setProperty('--i', i); el.style.setProperty('--d0', d0 + 'ms'); el.classList.add(cls); } });
+    ['.when', '.greet', '.count', '.meter', '.plank'].forEach((s, i) => { const el = $(s, home); el.style.setProperty('--i', i); el.style.setProperty('--d0', d0 + 'ms'); el.classList.add('rise'); });
+    paintCount(visible().length, { at: performance.now() + d0 + 260, step: FAN.step });
     visible().slice(0, 4).reverse().forEach((it, i) => { const c = cardOf(it.id); c.style.setProperty('--i', i); c.style.setProperty('--d0', d0 + 120 + 'ms'); c.classList.add('deal'); });
     $$('.room', home).forEach((r, i) => { r.style.setProperty('--i', i); r.style.setProperty('--d0', d0 + 380 + 'ms'); r.classList.add('grow'); });
     setTimeout(() => $$('.rise,.deal,.grow,.arrive').forEach(el => el.classList.remove('rise', 'deal', 'grow', 'arrive')), 2200);
@@ -910,7 +996,7 @@ function chime(kind) {
 
 // ── 누름과 열쇠 ──
 document.addEventListener('click', e => {
-  const t = e.target.closest('[data-tab],[data-pop],[data-act],[data-cover],[data-send-note],[data-note-cancel],[data-undo],[data-room],[data-leave],[data-find],[data-close],[data-resend],#shelfAll,#invite,.tag,.prow');
+  const t = e.target.closest('[data-tab],[data-pop],[data-act],[data-cover],[data-send-note],[data-note-cancel],[data-undo],[data-back],[data-room],[data-leave],[data-find],[data-close],[data-resend],#shelfAll,#invite,.tag,.prow');
   if (!t) { if (!e.target.closest('#pop')) closePop(); return; }
   if (t.matches('[data-pop]')) { openPop(t.dataset.pop, t); return; }
   if (!t.closest('#pop') && !t.matches('[data-undo]')) closePop();
@@ -920,6 +1006,7 @@ document.addEventListener('click', e => {
   else if (t.matches('[data-send-note]')) sendNote(t.dataset.sendNote);
   else if (t.matches('[data-note-cancel]')) { Q.noteFor = ''; paintDeck(); }
   else if (t.matches('[data-undo]')) { undo(); $('#island').classList.remove('on'); }
+  else if (t.matches('[data-back]')) undo(t.dataset.back);
   else if (t.matches('[data-room]')) pickRoom(t.dataset.room);
   else if (t.id === 'shelfAll') { if (Q.room) pickRoom(Q.room); }
   else if (t.matches('[data-leave]')) leave();
@@ -941,7 +1028,7 @@ document.addEventListener('keydown', e => {
 });
 // 창이 바뀌거나 보기 막대가 틀을 바꾸면 알약, 끝낸 일 줄, 사원증 벽을 다시 맞춘다
 let rz;
-function relayout() { if (Q.screen !== 'lobby') { markTab(true); paintMeter(); fitDeck(); placeIsland(); if (Q.tab === 'people') layoutTags(false); } $$('.seg').forEach(s => s._place && s._place(true)); }
+function relayout() { if (Q.screen !== 'lobby') { paintTime(); markTab(true); paintMeter(); fitDeck(); placeIsland(); if (Q.tab === 'people') layoutTags(false); } $$('.seg').forEach(s => s._place && s._place(true)); }
 new ResizeObserver(() => { clearTimeout(rz); rz = setTimeout(relayout, 80); }).observe($('#device'));
 document.fonts.ready.then(() => fitDeck());
 // 글꼴이 늦게 들어오면 글자 폭이 바뀌어 고르는 줄의 흰 알약이 옆 칸으로 밀려 보였다(12-04 마지막 확인)
@@ -989,7 +1076,7 @@ window.WS = {
 };
 
 // ── 시작: ?at=home이면 로비를 건너뛴다(캡처용) ──
-$('#lobbyLogo').src = LOGO; $('#badgeLogo').src = LOGO; $('#mLogo').src = LOGO; $('#bRole').textContent = USER.role;
+$('#lobbyLogo').src = LOGO; $('#badgeLogo').src = LOGO; $('#bRole').textContent = USER.role;
 $('#stampTime').textContent = nowHM();
 if (params.get('at') === 'home' || params.get('tab')) {
   Q.clockIn = (params.get('in') || '0902').replace(/^(\d\d)(\d\d)$/, '$1:$2');

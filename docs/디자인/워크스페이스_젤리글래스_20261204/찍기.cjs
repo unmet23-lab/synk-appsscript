@@ -72,7 +72,7 @@ const SHOTS = [
           if (r.right > W + 1 && !el.closest('[hidden]')) bad.push((el.className || el.tagName).toString().slice(0, 40) + ' ' + Math.round(r.right));
         }
         const cut = [];
-        for (const el of document.querySelectorAll('.card.front h2,.card.front .body,.card .t,.tag h3,.tag .role,.greet,.lede,.room .lb,.dock-it b,.island span')) {
+        for (const el of document.querySelectorAll('.card.front h2,.card.front .body,.card .t,.tag h3,.tag .role,.greet,.count,.room .lb,.dock-it b,.island span')) {
           if (el.scrollWidth > el.clientWidth + 1 && getComputedStyle(el).textOverflow !== 'ellipsis') cut.push(el.className + ':' + el.textContent.slice(0, 20));
         }
         return { bad: bad.slice(0, 6), cut: cut.slice(0, 6) };

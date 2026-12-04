@@ -10,7 +10,7 @@
         확인용 _미리보기_움직임.jpg: 노란 바탕에 프레임 0 · 20 · 42 · 63 · 83(줄) × 오브제 여섯(칸).
       python -I 젤리다듬기.py preview <굽기 폴더> <나갈 폴더>
         미리보기 세 장만 다시 쓴다.
-두 모드 모두 확인용 한눈 판 _미리보기_노랑.jpg(#FED027, 갈색 그림자)와 _미리보기_밤.jpg(#161616, -n 검은 그림자)를 쓴다.
+두 모드 모두 카드 머리에 쓰는 방 오브제 미니(<id>-ic.webp, 96px, 그림자 없이)와 확인용 한눈 판 _미리보기_노랑.jpg(#FED027, 갈색 그림자)와 _미리보기_밤.jpg(#161616, -n 검은 그림자)를 쓴다.
 위 줄은 쉬는 모습 여섯, 아래 줄은 끝 모습 여섯이다. clip · preview의 미리보기는 몇 개만 다시 다듬어도 늘 굽기 폴더의
 여섯 오브제 프레임(<id>/f_*.png)으로 다시 뽑는다(12-04 desk · lounge만 다시 구웠을 때 두 개짜리 판이 되지 않게).
 
@@ -23,7 +23,7 @@ import shutil, subprocess, sys, tempfile
 from functools import lru_cache
 from pathlib import Path
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 KEYS = ['lab', 'shift', 'pulse', 'path', 'lounge', 'desk']
 BROWN = np.array([0x5A, 0x3F, 0x00], np.float32) / 255
@@ -53,13 +53,45 @@ def edge_ramp(h, w, m=EDGE):
     return r * r * (3 - 2 * r)
 
 
-def shade(im, shadow=BROWN):
-    """그림자 화소의 검정을 shadow 색으로 바꾸고, 그림자의 옅은 얼룩과 틀 가장자리만 알파를 줄인다."""
+def split(im):
+    """색, 알파, 그림자 몫(0~1)으로 나눈다."""
     a = np.asarray(im.convert('RGBA'), np.float32) / 255
     rgb, al = a[..., :3], a[..., 3]
     lum = rgb.max(axis=2)
     keep = grow((al >= 0.98) & (lum < 0.3), 3)
-    w = np.clip((0.16 - lum) / 0.10, 0, 1) * (al < 0.98) * (~keep)
+    return rgb, al, np.clip((0.16 - lum) / 0.10, 0, 1) * (al < 0.98) * (~keep)
+
+
+def talk(im):
+    """라운지 미니: 솔리오에 말풍선을 키워 겹친다. 말풍선을 빼니 검은 공만 남아 메신저로 읽히지 않았고, 방석까지 넣으니 말풍선이 점이 됐다."""
+    yy, xx = np.mgrid[0:im.height, 0:im.width]
+    a = np.asarray(im).copy(); a[..., 3] = (a[..., 3] * np.clip(90 - np.hypot(xx - 260, yy - 328), 0, 1)).astype(np.uint8)
+    out = Image.new('RGBA', (700, 700)); out.alpha_composite(Image.fromarray(a, 'RGBA').crop((169, 237, 351, 419)), (250, 250))
+    b = im.crop((0, 0, im.width, 226)); b = b.crop(b.getchannel('A').point(lambda v: 255 * (v > 76)).getbbox())
+    b = b.resize((int(b.width * 1.2), int(b.height * 1.2)), Image.LANCZOS)
+    rim = Image.new('L', (b.width + 12, b.height + 12)); rim.paste(b.getchannel('A').filter(ImageFilter.MaxFilter(9)), (6, 6))   # 흰 카드 위에서도 말풍선 윤곽이 보이게
+    rim = rim.filter(ImageFilter.MaxFilter(5)).filter(ImageFilter.GaussianBlur(1.2)).point(lambda v: int(v * 0.6))
+    line = Image.new('RGBA', rim.size, (70, 48, 10, 0)); line.putalpha(rim)
+    out.alpha_composite(line, (300, 186)); out.alpha_composite(b, (306, 190))
+    return out
+
+
+def icon(im, k):
+    """카드 머리와 사람 줄에 쓰는 미니: 그림자를 걷고 오브제만 네모 칸에 꽉 채운다."""
+    rgb, al, w = split(im)
+    b = al * (1 - w)
+    b = np.asarray(Image.fromarray((np.clip(b, 0, 1) * 255).astype(np.uint8)).filter(ImageFilter.MedianFilter(7)), np.float32) / 255 * (b > 0)   # 바닥 줄에 남은 점
+    out = Image.fromarray(np.clip(np.dstack([rgb, b]) * 255 + 0.5, 0, 255).astype(np.uint8), 'RGBA')
+    if k == 'lounge': out = talk(out)
+    ys, xs = np.where(np.asarray(out)[..., 3] > 76)
+    n = int(max(ys.max() - ys.min(), xs.max() - xs.min()) * 1.04) + 2
+    l, t = round((xs.min() + xs.max() - n) / 2), round((ys.min() + ys.max() - n) / 2)
+    return out.crop((l, t, l + n, t + n)).resize((96, 96), Image.LANCZOS)
+
+
+def shade(im, shadow=BROWN):
+    """그림자 화소의 검정을 shadow 색으로 바꾸고, 그림자의 옅은 얼룩과 틀 가장자리만 알파를 줄인다."""
+    rgb, al, w = split(im)
     rgb = rgb * (1 - w[..., None]) + shadow * w[..., None]
     fade = edge_ramp(*al.shape) * np.clip((al - 0.004) / 0.012, 0, 1)   # 알파 1/255 안팎의 잡티와 틀 가장자리
     al = al * (1 - w * (1 - fade))
@@ -131,10 +163,12 @@ if mode == 'still':
         for suf, col in SETS:
             for tag, got in (('rest', rest), ('end', end)):
                 im = shade(Image.open(SRC / f'{k}-{tag}.png'), col); webp(im, DEST / f'{k}-{tag}{suf}.webp'); got[suf].append(im)
+        webp(icon(Image.open(SRC / f'{k}-rest.png'), k), DEST / f'{k}-ic.webp')
     previews(rest, end)
 elif mode == 'clip':
     for k in ids:
         raw = [Image.open(p).convert('RGBA') for p in sorted((SRC / k).glob('f_*.png'))]
+        webp(icon(raw[0], k), DEST / f'{k}-ic.webp')
         for suf, col in SETS:
             fr = [shade(im, col) for im in raw]
             webp(fr[0], DEST / f'{k}-rest{suf}.webp'); webp(fr[-1], DEST / f'{k}-end{suf}.webp')
