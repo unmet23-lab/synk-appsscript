@@ -1608,17 +1608,19 @@ const validTerm=term=>choices(term).length>0&&choices(term).every(w=>typeof w===
 const validPairs=pairs=>Array.isArray(pairs)&&pairs.every(p=>Array.isArray(p)&&p.length===2&&p.every(validTerm));
 const columnName=other=>typeof other==='string'?other:other?.name;
 const columnTerms=list=>Array.isArray(list)&&list.length>0&&list.every(term=>typeof term==='string'&&validTerm(term));
+const validRecruiterNames=names=>Array.isArray(names)&&names.length>0&&names.every(name=>typeof name==='string'&&/^[가-힣]+$/u.test(name.normalize('NFC')));
 const documentNames=column=>column?.answerDocument&&[column.answerDocument,...(column.answerDocumentAliases||[])];
 const validPairColumn=(column,pairs)=>Array.isArray(pairs)&&pairs.length>0&&
  typeof column?.target==='string'&&validTerm(column.target)&&Array.isArray(column.others)&&column.others.length>0&&
  (column.answerDocument===undefined||typeof column.answerDocument==='string'&&validTerm(column.answerDocument))&&
  (column.answerDocumentAliases===undefined||Boolean(column.answerDocument)&&columnTerms(column.answerDocumentAliases))&&
+ (column.recruiterNames===undefined||validRecruiterNames(column.recruiterNames))&&
  (column.subjects===undefined||columnTerms(column.subjects))&&
  (column.subjectEvents===undefined||column.subjects!==undefined&&columnTerms(column.subjectEvents))&&
  column.others.every(other=>typeof columnName(other)==='string'&&validTerm(columnName(other))&&columnName(other)!==column.target&&
   (typeof other==='string'||(Array.isArray(other.values)&&other.values.length===pairs.length&&
    other.values.every(value=>typeof value==='string'&&simpleQuantity.test(numberText(value))))));
-const columnError='pairColumn은 순서쌍, 대상 열(target), 비교 열(others)이 필요하며, 지표 표현(subjects)과 이를 꾸미는 행사명(subjectEvents)은 문자열 목록, 답을 작성할 문서명(answerDocument)은 문자열, 같은 문서의 다른 이름(answerDocumentAliases)은 문자열 목록으로 적어야 함';
+const columnError='pairColumn은 순서쌍, 대상 열(target), 비교 열(others)이 필요하며, 지표 표현(subjects)과 이를 꾸미는 행사명(subjectEvents)은 문자열 목록, 답을 작성할 문서명(answerDocument)은 문자열, 같은 문서의 다른 이름(answerDocumentAliases)은 문자열 목록, 모집 배역 이름(recruiterNames)은 한글 이름 목록으로 적어야 함';
 // 같은 명세의 기준·값은 모범과 받아쓰기에서 같은 정규식을 쓴다. 캐시에는 짧은 명세 문구만 둔다.
 const termPatterns=new Map();
 function termPattern(phrase){
@@ -3272,22 +3274,141 @@ const eventNoun=(word,events)=>word==='행사'||events?.includes(word);
 // '다른 한국어학과'의 학과는 이름이고, '다른 대학과 공동으로'의 과는 대학에 붙인 조사다.
 const eventGroup=name=>recruitingGroup(name)||institutionSite.test(name)||name==='반'||name==='과'||
  name.endsWith('학과')&&!institutionSite.test(name.slice(0,-1));
-function ambiguousClubName(word){
- const part=word.match(/^([가-힣]+)[이가을를로]$/u);
- return part&&!word.endsWith('으로')&&!eventGroup(part[1])&&!personalRole.test(part[1])&&!personalOwner.test(part[1]+'의');
+// 국립국어원(2023), ‘국어 기초 어휘 선정 및 어휘 등급화 목록 전체.xlsx’ (공공누리 제1유형).
+// https://www.korean.go.kr/front/reportData/reportDataView.do?report_seq=1160
+// 전체 시트 B열의 한글 명사(D열) 중 앞 음절 받침에 맞게 이/가로 끝나는 표제어를 중복 없이 추렸다.
+// ‘달팽이 동아리의’ 안에서 달팽이를 온전한 명사로 읽는다. 실제 모집 주어나 일반 대사에는 적용하지 않는다.
+const clubLabelNouns=new Set(`가난뱅이 가랑이 가루받이 가슴앓이 가을걷이 가을맞이 각설이 간덩이 간이 감옥살이 갓난쟁이 강냉이 개가 개구쟁이 개량아궁이 갯지렁이 거름종이 거북이 거짓말쟁이
+거짓말투성이 걸음걸이 걸이 검둥이 검정이 겁쟁이 겉넓이 겉절이 게으름뱅이 겨드랑이 겨레붙이 겨우살이 경이 계란말이 고가 고갱이 고기잡이 고래잡이 고무줄놀이
+고싸움놀이 고양이 고자질쟁이 고쟁이 고집쟁이 고추냉이 곡괭이 골뱅이 골잡이 곰팡이 곱사등이 공기놀이 공놀이 공예가 공이 공처가 관등놀이 관자놀이 광대놀이 괭이
+교가 구덩이 구두닦이 구렁이 구렁텅이 국말이 굼벵이 굽이 궁둥이 귀가 귀걸이 귀양살이 귀염둥이 귀퉁이 그루갈이 글쓴이 글쟁이 금덩이 금붙이 기름종이 기름투성이
+기차놀이 길놀이 길라잡이 길모퉁이 길이 길잡이 깊이 까막눈이 깍쟁이 깜빡이 깜찍이 깨순이 깽깽이 꺼벙이 꺾꽂이 껌팔이 꼬맹이 꼬챙이 꼭두각시놀이 꽃가루받이 꽃꽂이
+꽃놀이 꽃목걸이 꽃송이 꾀돌이 꿍꿍이 끈끈이 나들이 나부랭이 낚시걸이 난쟁이 날품팔이 남사당놀이 남의집살이 남향받이 납덩이 내숭쟁이 냉이 넓이 네쌍둥이 논갈이
+놀이 농부가 높낮이 높이 누렁이 눈높이 눈덩이 눈두덩이 눈송이 눈퉁이 늙은이 능구렁이 늦깎이 늦둥이 다듬이 다듬잇방망이 닥종이 단풍놀이 달걀말이 달덩이 달맞이
+달팽이 담쟁이 대가 대강이 대꼬챙이 대장장이 더듬이 더부살이 덜렁이 덩이 도가 도둑고양이 도롱이 도매가 도배장이 독지가 돈놀이 돈벌이 돌덩이 돌맞이 돌멩이
+돌연변이 돌잡이 돌팔이 동강이 동양화가 동이 되풀이 됨됨이 두견이 두해살이 뒤꽂이 뒤풀이 들놀이 들이 등받이 등성이 딸딸이 딸랑이 땀받이 땀투성이 땅덩이 때밀이
+땜장이 땟덩이 떠돌이 떡볶이 떨이 떼쟁이 뚜쟁이 뚱뚱이 뜻풀이 마구잡이 마당놀이 마수걸이 막내둥이 막둥이 만신창이 만화가 맏이 말괄량이 말놀이 말더듬이 말라깽이
+말썽쟁이 망둥이 맞벌이 매잡이 맨몸뚱이 맹꽁이 머슴살이 먹이 먼지떨이 먼지투성이 멋쟁이 멍멍이 멍청이 명절놀이 모눈종이 모래투성이 모퉁이 목걸이 목화송이 몸길이
+몸뚱이 못난이 못뽑이 몽둥이 무말랭이 무허가 문둥이 물갈이 물굽이 물놀이 물동이 물막이 물받이 물웅덩이 뭉텅이 미닫이 미련퉁이 미장이 미치광이 민속놀이 밑넓이
+바깥나들이 바늘꽂이 바람둥이 바람막이 바랭이 바짓가랑이 반닫이 반딧불이 발걸이 밤송이 밥벌이 방망이 밭갈이 배불뚝이 배앓이 뱃놀이 번화가 벌거숭이 벌이 베짱이
+벼슬살이 벽걸이 변덕쟁이 병정놀이 보퉁이 복덩이 복쟁이 본토박이 봄나들이 봄놀이 봄맞이 봉급쟁이 부가 부엉이 부엌살이 부지깽이 분갈이 분풀이 불꽃놀이 불놀이
+불덩이 붙박이 빚쟁이 빨갱이 빨랫방망이 뺀질이 뺑뺑이 뻥쟁이 사면초가 사물놀이 사자놀이 삭정이 산굽이 산대놀이 산등성이 산모퉁이 살림살이 살붙이 살쾡이 살풀이
+삼발이 상이 상처투성이 새해맞이 색종이 서가 서양화가 서예가 석수장이 세도가 세상살이 셋방살이 소금쟁이 소꿉놀이 소매가 소몰이 소용돌이 속앓이 손님맞이 손잡이
+손톱깎이 솜덩이 솜방망이 송이 송충이 쇠붙이 쇳덩이 수다쟁이 수신제가 순둥이 술주정뱅이 승강이 승냥이 시가 시집살이 식충이 신토불이 실랑이 실수투성이 실지렁이
+심술쟁이 심심풀이 십자가 십자말풀이 쌍둥이 씀씀이 아궁이 아지랑이 아편쟁이 안무가 앉은뱅이 알갱이 알궁둥이 알맹이 알몸뚱이 앞잡이 애꾸눈이 애늙은이 애송이 애주가
+애처가 애호가 액막이 야옹이 양동이 양송이 어깨걸이 어린이 어중이떠중이 얼간이 얼갈이 얼음덩이 엄살쟁이 엉덩이 여가 여닫이 여러해살이 여름살이 역사가 연구가
+연주가 연탄아궁이 연필깎이 연필꽂이 옆넓이 오광대놀이 오뚝이 오른손잡이 오막살이 오메가 오이소박이 옥살이 올챙이 옷걸이 옹기장이 옹알이 옹이 왕눈이 외가 외톨이
+왼발잡이 왼손잡이 요가 요술쟁이 욕심쟁이 욕쟁이 우렁쉥이 우렁이 웅덩이 원숭이 월급쟁이 유가 윷놀이 은종이 음높이 응석받이 이갈이 인생살이 자가 잔챙이 잠방이
+장수풍뎅이 재가 재떨이 저가 전갱이 전이 전쟁놀이 절굿공이 절름발이 젊은이 점박이 점쟁이 정강이 정치가 젖먹이 종살이 종이 주가 주둥이 주정뱅이 주제가 중매쟁이
+중저가 쥐불놀이 지렁이 지은이 지킴이 지팡이 질경이 집고양이 집들이 징역살이 짚신장이 짝짝이 쩔뚝발이 쭉정이 찡찡이 차돌멩이 차전놀이 창갈이 책꽂이 처가 처가살이
+첫나들이 초가 초상화가 총알받이 추가 칠푼이 침쟁이 카드놀이 칸막이 코맹맹이 코찡찡이 타향살이 탈놀이 탈춤놀이 탑돌이 턱걸이 턱받이 털갈이 털북숭이 토기장이
+토끼몰이 토박이 투자가 특이 파랑이 판막이 판매가 팔걸이 팔삭둥이 패랭이 팽이 펴낸이 편지꽂이 폐가 포도송이 폭죽놀이 푸른곰팡이 풀이 품앗이 품팔이 풍뎅이
+풍류놀이 풍물놀이 피난살이 피란살이 피붙이 피투성이 핏덩이 하기휴가 하루갈이 하루살이 한살이 한해살이 해돋이 해맞이 허가 허풍쟁이 호랑이 호사가 홀쭉이 화가
+화전놀이 화풀이 휘묻이 휴가 흉내쟁이 흔들이 흙덩이 흙투성이 흥부가 흰둥이`.split(/\s+/u));
+// 명사에서 주격을 뗀 뒤에도 두 음절 이상의 한국어 이름이 되는 경우(위키데이터, CC0).
+// P31 이름, P407 한국어, P1705 한글 표기와 위 명사 목록의 교집합. 한 음절 '종' 때문에 '종이'를 제외하지 않는다.
+const ambiguousLabelStems=new Set('세도 애주 연구 연주 은종 정치 정강 지은 파랑 호랑'.split(' '));
+// 같은 국립국어원 명사 자료의 분야(H열)가 동물 또는 식물인 표제어.
+const biologicalClubNouns=new Set(`가루받이 갯지렁이 겨우살이 고갱이 고양이 고추냉이 골뱅이 구렁이 굼벵이 꽃가루받이 냉이 능구렁이 달팽이 담쟁이 더듬이 두견이 두해살이 망둥이 맹꽁이 몸길이 바랭이 반딧불이
+베짱이 복쟁이 부엉이 살쾡이 소금쟁이 송이 송충이 승냥이 실지렁이 양송이 여러해살이 올챙이 우렁쉥이 우렁이 원숭이 장수풍뎅이 전갱이 지렁이 질경이 패랭이 풍뎅이 하루살이
+한살이 한해살이 호랑이`.split(/\s+/u));
+// 같은 어휘표에서 동물의 생애 단계·친자를 뜻하는 독립 명사. 아기는 사람과 동물 양쪽에 쓴다.
+const animalLifeStage=new Set(['새끼','아기','어미']);
+function clubTopicModifier(word){
+ if(!word||ownsTableEntry(word)||eventGroup(word.replace(/의$/u,''))||recruitingHumanNoun(word))return false;
+ // '백두산 호랑이', '호랑이 돌보기'에서 앞뒤에 따로 붙은 내용어와 동아리 머리를 구별한다.
+ return /^[가-힣]+$/u.test(word)&&!eventPhraseBreak(word);
+}
+// 낱말을 붙여 쓴 '국물떡볶이'도 '국물 떡볶이'와 같은 명사로 읽는다.
+// 두 글자 꼬리만 일치하는 임의의 이름과 인명으로도 쓰이는 꼬리는 복합 명사의 근거로 삼지 않는다.
+const maxClubNounLength=Math.max(...Array.from(clubLabelNouns,word=>word.length));
+function compoundClubLabel(word){
+ for(let i=Math.max(1,word.length-maxClubNounLength);i<=word.length-3;i++){
+  const head=word.slice(i);
+  if(clubLabelNouns.has(head)&&!ambiguousLabelStems.has(head.slice(0,-1)))return true;
+ }
+ return false;
+}
+function ambiguousClubName(word,teamIsSubject=false,previous,next){
+ const part=word.match(/^([가-힣]+)([이가을를로])$/u);
+ if(!part||word.endsWith('으로')||eventGroup(part[1])||personalRole.test(part[1])||personalOwner.test(part[1]+'의'))return false;
+ // ‘우리 반 지수가 동아리의 …’에서 뒤의 동아리가 앞 사람의 주격을 지우지 않는다.
+ // ‘종이 공예’의 ‘종이’는 완전한 명사이므로 끝 글자를 조사로 떼지 않는다.
+ const [,stem,ending]=part;
+ if(ending==='이'||ending==='가'){
+  const nominative=(stem.charCodeAt(stem.length-1)-0xac00)%28===0?'가':'이';
+  // ‘저희 꽃꽂이 동아리가’에서는 명칭 뒤의 동아리에 이미 주격이 붙어 있다.
+  // ‘우리 신입생 지수가’의 앞 두 낱말은 지수가 동아리 이름이라는 근거가 아니다.
+  if(teamIsSubject||ending!==nominative)return true;
+  // ‘지은이’와 ‘연주가’는 명사로 읽어도, 사람 이름에 주격을 붙여 읽어도 문장이 된다.
+  if(lessonPeople.has(stem)||ambiguousLabelStems.has(stem)){
+   if(!biologicalClubNouns.has(word))return false;
+   if(animalLifeStage.has(previous))return true;
+   return !recruitingHumanNoun(previous)&&(clubTopicModifier(previous)||clubTopicModifier(next));
+  }
+  return clubLabelNouns.has(word)||compoundClubLabel(word)||/(?:놀이|고양이|지킴이|꽂이|맞이|걸이|잡이)$/u.test(word);
+ }
+ return true;
 }
 const eventPhraseBreak=word=>excludedAlternative.test(word)||!/^\p{L}+$/u.test(word)||/^(?:달리|함께|같이|대신)$/u.test(word)||
  /(?:[은는이가을를와과]|보다|처럼|에서|에게|한테|로|에|하고|지만|해서)$/u.test(word);
 function clubNameAt(words,at){
- if(!ambiguousClubName(words[at]))return false;
+ if(!ambiguousClubName(words[at],false,words[at-1],words[at+1]))return false;
  for(let i=at+1;i<words.length;i++){
   const word=words[i];
   if(word.endsWith('의'))return applicationTeam.test(word.slice(0,-1));
-  if(ownsTableEntry(word)||separateEvent.test(word)||/[가-힣](?:한|할|된|될|던)$/u.test(word)||eventPhraseBreak(word)&&!ambiguousClubName(word))break;
+  if(ownsTableEntry(word)||separateEvent.test(word)||/[가-힣](?:한|할|된|될|던)$/u.test(word)||eventPhraseBreak(word)&&!ambiguousClubName(word,false,words[i-1],words[i+1]))break;
  }
  return false;
 }
-function recruitmentEventOwner(words,at,events,target){
+function memberRecruitmentTopic(words,at,column,pairs,leadsRows=false){
+ const topic=words[at].match(/^([가-힣]+)[은는]$/u),owner=words[at-1];
+ if(!topic)return false;
+ const noun=topic[1];
+ // ‘우리 반 지수는’은 사람을 화제로 삼지만 ‘우리 동아리는’, ‘우리 시식회에서는’은 다르다.
+ if(/(?:에서|에|으로|부터|까지)$/u.test(noun)||(!leadsRows||ownsTableEntry(owner))&&eventGroup(noun)||eventNoun(noun,column.subjectEvents)||
+   speakerNoun.test(noun)||column.subjects?.includes(noun)||recruitmentVenue(noun)||pairs.some(([label])=>choices(label).includes(noun)))return false;
+ if(leadsRows){
+  // '수필가는 아침에는 … 저녁에는 … 모집합니다'의 첫 화제는 두 행에 걸린다.
+  // 표의 지표나 시점 자체는 모집자를 밝히지 않는다.
+  const lead=words.slice(0,at+1).join(' ');
+  // '첫 칸에 적을 내용은'도 신청서의 항목을 가리킨다. '신청서의 담당자는'은 사람을 가리킨다.
+  if(/^(?:빈?칸|란|항목|행|열|내용)$/u.test(noun)){
+   // 칸을 읽는 사람과 그 내용을 정하거나 적는 사람은 다르다. '정한 표의 첫 칸'에서는 표를 정했다.
+   let i=at-1;
+   while(i>=0&&!recruitmentAdnominal(words[i])&&!eventPhraseBreak(words[i]))i--;
+   if(!recruitmentAdnominal(words[i]))return false;
+   const verb=words[i];
+   const authored=!words.slice(i+1,at).some(word=>word.endsWith('의'))&&
+    (applicationRole(verb)==='applicant'||directDecisionStem.exec(verb)?.index===0||/^(?:(?:맡|적)(?:[은을]|는|던)|(?:기입|배정)(?:한|할|하는))$/u.test(verb));
+   let other;
+   for(i--;i>=0;i--){
+    const word=words[i];
+    const actor=word.match(/^(.+?)(?:께서(?:는|도)?|[은는이가])$/u);
+    if(actor){
+     if(!rowSpeaker(word)&&!recruitmentParticipant(actor[1],column.recruiterNames))break;
+     const outsider=!rowSpeaker(word)&&!speakerInRecruitingGroup(words,i,actor[1],column.recruiterNames);
+     if(other!==undefined)return outsider; // '지수는 제가 읽을 내용은 … 모집합니다'의 모집자는 지수다.
+     other=outsider;
+     i=recruitingPersonStart(words,i,actor[1],column.recruiterNames);
+     continue;
+    }
+    if(other!==undefined&&linkedRecruiter(word,column.recruiterNames))continue;
+    if(!opinionAdverb.test(word)&&!/(?:[을를에]|에서|에게|한테)$/u.test(word))break;
+   }
+   return authored&&other===true;
+  }
+  const adnominal=recruitingPredicates.has(noun)&&/(?:[이가을를에]|에서|보다)$/u.test(owner??'');
+  return !adnominal&&!recruitmentTimeHeading.test(words[at])&&
+   commentPrefix.exec(words[at]+' ')[0].trim()!==words[at]&&!column.target.split(' ').includes(noun)&&
+   !participantCount.test(noun)&&!countSubject.test(words[at])&&!countArgument.test(words[at])&&
+   !column.subjects?.some(label=>label.split(' ').includes(noun))&&
+   !documentNames(column)?.some(doc=>lead.endsWith(doc+words[at].at(-1)));
+ }
+ return lessonPeople.has(noun)||column.recruiterNames?.some(name=>name.normalize('NFC')===noun)||recruitingHumanNoun(noun)||
+  Boolean(owner&&(ownsTableEntry(owner)||eventGroup(owner)));
+}
+function recruitmentEventOwner(words,at,events,target,teamIsSubject=false){
  // ‘다른 교내 시식 행사’는 별개지만 ‘이번 학교 시식 행사’에서 학교는 행사 이름을 꾸민다.
  const current=target==='올해'||target?.startsWith('이번 ');
  let owned=false,groupNeedsOwner=false;
@@ -3316,9 +3437,10 @@ function recruitmentEventOwner(words,at,events,target){
    break;
   }
   if(events?.includes(name)||group)continue;
-  if(groupNeedsOwner&&/[가-힣](?:한|할|된|될|던)$/u.test(word))break;
+  if(groupNeedsOwner&&(/[가-힣](?:한|할|된|될|던)$/u.test(word)||
+   teamIsSubject&&previous&&anotherClaimActor(previous)&&!ambiguousClubName(previous,false,words[at-2],word)&&recruitmentAdnominal(word)))break;
   // 동아리 이름의 '놀이·요가·마을·진로' 끝 글자만으로는 조사라고 단정할 수 없다.
-  if(groupNeedsOwner&&ambiguousClubName(word))continue;
+  if(groupNeedsOwner&&ambiguousClubName(word,teamIsSubject,previous,words[at+1]))continue;
   if(eventPhraseBreak(word))break;
  }
  return owned?'speaker':groupNeedsOwner?'other':undefined;
@@ -3328,6 +3450,7 @@ const targetQuantity=new RegExp('^'+measuredQuantity+'(?:씩)?(?:[을를]|만|�
 const recruitmentAdjunct=/^(?:에서|에는|에선|은|는|에|쪽(?:은|에서는|에서도|에서만)|각각|모두|총|약)$/u;
 const participantNoun=/^(참가자|참석자|참여자|지원자|신청자|사람|분|학생|회원|인원)(?:들)?(?:[을를]|(?:으)?로)$/u;
 const recruitmentPeriod=new RegExp('(?:^|\\s)'+calendarPeriod+timeParticle.source+'$','u');
+const recruitmentTimeHeading=new RegExp('^'+timeEnding+'$','u');
 const recruitmentTerm='(?:'+calendarPeriod+'|(?:다다음|저번|이전|차기)\\s*(?:학기|분기|주|달|해))';
 const comparedRecruitmentTime=new RegExp('(?<![가-힣\\d])'+recruitmentTerm+
  '(?:'+comparedTo+'|보다(?:는|도)?|[과와](?:는|도)?\\s+(?:달리|다르게|비교'+compareEnding.source+')|(?:[이가은는을를])?\\s+(?:아닌|아니라|아니고|말고|대신(?:에)?))(?=[\\s,，]|$)','gu');
@@ -3399,14 +3522,15 @@ function ownRecruitmentTarget(clause,rows,events,target){
  else if(/^(?:사람|분|학생|회원|인원)$/u.test(person))return false;
  return eventNoun(words[event]?.replace(/(?:의|에)$/u,''),events)&&recruitmentEventOwner(words,event,events,target)==='speaker';
 }
-function speakerRecruits(clause,rows,column){
+function speakerRecruits(clause,rows,spec){
+ const column=spec.pairColumn;
  let speaker=false,recruiter=false,unresolved=false,otherEvent=false;
  // 비교·부정한 학기는 모집일이 아니다. 행 위치는 원문 좌표를 유지한다.
  clause=clause.replace(comparedRecruitmentTime,match=>' '.repeat(match.length));
  if(hasOtherRecruitmentTime(clause,rows,column.target))return false;
  // 명세의 행 이름 바로 뒤 '쪽은 40명'은 수량의 대상이다. '학교 쪽에서'는 모집 주체일 수도 있다.
  const roles=clause.includes('쪽')?clause.replace(rowSideTopic,(topic,at)=>rows.some(row=>row.end===at)?' ':topic):clause;
- const words=roles.trim().split(/[\s,，]+/u);
+ const words=recruiterWords(roles);
  for(const [i,word] of words.entries()){
   const role=word.match(/^(.+?)(에서(?:는|도|만|가)?|[이가은는])$/u);
   if(role&&excludedAlternative.test(words[i+1]))continue;
@@ -3418,6 +3542,9 @@ function speakerRecruits(clause,rows,column){
   if(role&&/^[이가]$/u.test(role[2])&&clubNameAt(words,i))continue; // '놀이 동아리의'에서 '놀이'는 모집 주어가 아니다.
   const head=role?.[1],side=head?.match(/^(.*?)(쪽|측)$/u);
   const name=side?side[1]||words[i-1]:head,owner=words[side&&!side[1]?i-2:i-1];
+  if(role&&/^[이가은는]$/u.test(role[2])&&speakerInRecruitingGroup(words,i,head,column.recruiterNames)){
+   recruiter=true;speaker=true;continue;
+  }
   if(role&&teamOwnedBySpeaker(name,owner)){
    if(/^[이가]$/u.test(role[2]))recruiter=true;
    speaker=true;continue;
@@ -3430,7 +3557,7 @@ function speakerRecruits(clause,rows,column){
    }
    // ‘학교 쪽에서 자체적으로’의 보고자는 알지만 모집 주체는 모른다. ‘강당 쪽에서’는 방향이다.
    if(side?.[2]==='측'||!spatialPosition.test(head)&&!recruitmentVenue(name))unresolved=true;
-  }else if(side||recruitingGroup(name)||role&&owner==='다른'||anotherClaimActor(word))return false;
+  }else if(side||recruitingGroup(name)||role&&owner==='다른'||anotherClaimActor(word)||memberRecruitmentTopic(words,i,column,spec.orderedPairs))return false;
  }
  if(!speaker||unresolved&&!recruiter)return false;
  if(!otherEvent)return true;
@@ -3493,7 +3620,7 @@ function instructionSources(line,spec){
   // '결정했다'는 종결과 '결정했다는 공지/결정했던 안' 안의 수는 역할이 다르다.
   const decided=rest[clause.length]!=='?'&&clause.match(currentTableDecision);
   const proposal=clause.match(/기로\s+(?:정|결정|확정)?(?:했|하였|한)(?:던|다는|다고|다던|는지)(?=[\s,，]|$)/u);
-  if(proposal?.[0].endsWith('다고')&&rest[clause.length]!=='?'&&speakerRecruits(clause.slice(0,proposal.index),rows,column)&&
+  if(proposal?.[0].endsWith('다고')&&rest[clause.length]!=='?'&&speakerRecruits(clause.slice(0,proposal.index),rows,spec)&&
    ownsDecisionReport(clause.slice(proposal.index+proposal[0].length),documentNames(column))){
    // 한 문장에 표 전체를 직접 보고했다면, '했다고 신청서에 적었다'가 꾸민 두 수를 함께 확정한다.
    if(new Set(rows.filter(row=>row.end<=proposal.index).map(row=>row.index)).size===spec.orderedPairs.length){
@@ -3726,6 +3853,725 @@ function outsideRow(prefix){
  const lead=prefix.split(speechBoundary).at(-1).trim();
  const from=lead.match(/([가-힣]+?)(?:에(?:서)?(?:는)?|[은는의])$/u);
  return pastFrame.test(lead)||externalTopic(prefix)||/["“‘「]$/u.test(lead)||Boolean(from&&messageNoun.test(from[1]));
+}
+// 동아리 모집문에서 이름과 관형 서술어를 구분할 기초 용언 어간(국립국어원, strata/topik-i.words.json의 동·형·보).
+// talk 사본도 같은 표를 사용한다. 한자어 행동 명사는 -하다에서 떼어 -하고와 -한/할에 함께 쓴다.
+const recruitingPredicates=new Set((
+ '가 가깝 가꾸 가르치 가리 가리키 가볍 가져오 가지 갈 감 갖 같 건너 걷 걸 걸리 걸어가 걸어오 검 견디 계시 고르 고맙 고치 고프 곱 괜찮 굵 굽 ' +
+ '귀엽 그렇 그리 그만두 그치 기다리 기르 기쁘 길 깊 깎 깨 꺼내 꾸미 끄 끄덕이 끊 끌 끓이 끝나 끝내 끼 나 나가 나누 나쁘 나서 나오 나타나 ' +
+ '나타내 날 날아가 낡 남 남기 낫 낮 낯설 낳 내 내놓 내려가 내려오 내리 내밀 넓 넘 넘어가 넘어서 넘치 넣 놀 놀라 놀랍 높 높아지 높이 놓 놓이 ' +
+ '놓치 누르 눕 느껴지 느끼 늘 늘리 늘어나 늙 늦 다가가 다가오 다녀오 다니 다르 닦 닫 달 달라지 달려가 달려오 달리 달아나 닮 담 담기 닿 던지 ' +
+ '덥 덮 데리 도와주 돌 돌리 돌아가 돌아보 돌아오 돕 되 두 둘러보 둥글 드리 듣 들 들려오 들르 들리 들어가 들어서 들어오 들여다보 따 따라가 따르 ' +
+ '떠나 떠오르 떠올리 떨 떨리 떨어뜨리 떨어지 떼 똑같 뛰 뛰어들 뜨 뜨겁 마르 마시 마치 막 막히 만나 만들 만들어지 만지 많 많아지 말 맑 맛없 ' +
+ '맛있 맞 맞추 맡 맡기 맵 머무르 먹 먹이 멀 멈추 모르 모시 모으 모이 몰 무겁 무섭 묶 묻 물 물어보 미치 믿 밀 바꾸 바뀌 바라 바라보 바르 ' +
+ '바쁘 반갑 받 받아들이 밝 밝히 밟 배고프 배부르 배우 버리 벌 벌리 벌어지 벌이 벗 벗기 보 보내 보이 볶 부끄럽 부드럽 부딪치 부럽 부르 불 불리 ' +
+ '붉 붓 붙 붙이 비싸 빌리 빠르 빠지 빨갛 빼 뻗 뽑 뿌리 사 사라지 살 살리 살펴보 생각나 생겨나 생기 서 서두르 섞 섞이 세우 세워지 소리치 수많 ' +
+ '숙이 숨 쉬 쉽 슬프 시키 신 싣 싫 심 싶 싸 싸우 쌓 쌓이 썰 쏘 쏟 쏟아지 쓰 씻 아니 아름답 아프 안 안타깝 앉 않 알 알려지 알리 알맞 ' +
+ '알아듣 앓 앞서 어둡 어떻 어렵 어리 어울리 어쩌 얻 없 없애 없어지 열 열리 예쁘 오 오르 올라가 올라오 옮기 옳 울 울리 움직이 웃 이기 이끌 ' +
+ '이렇 이루 이루어지 이뤄지 이르 일어나 일으키 읽 잃 잃어버리 입 있 잊 잊어버리 자 자라 자랑스럽 자르 자연스럽 자유롭 작 잠들 잠자 잡 잡수시 ' +
+ '잡히 재미없 재미있 적 전해지 젊 젓 젖 조그맣 좁 좋 주 죽 죽이 줄이 쥐 즐겁 즐기 지 지나 지나가 지나치 지내 지르 지우 지치 지키 집 짓 짙 ' +
+ '짜 짧 찌르 찍 차 차갑 차리 참 찾 찾아가 찾아내 찾아보 찾아오 채우 챙기 쳐다보 추 춤추 춥 치 커다랗 커지 켜 크 키우 타 태어나 터뜨리 털 틀 ' +
+ '틀리 틀림없 팔 펴 펼쳐지 푸르 풀 풀리 피 피우 하 하얗 헤어지 흐르 흔들 흘리 희 힘들'
+).split(' '));
+const recruitingHada=new Set((
+ '가난 가능 간단 감사 강 강조 개발 걱정 건강 결정 결혼 경험 계속 고려 공부 공유 관 관련 관찰 교류 구 궁금 권 그러 급 기대 기록 기억 깨끗 ' +
+ '노래 노력 논의 논쟁 다 다양 단순 담당 답답 당연 당황 대 대단 대답 대면 대화 더 도착 동의 동행 따뜻 마련 말 말씀 면담 못 무시 미안 반대 ' +
+ '발견 발달 발생 발전 발표 방문 변 변화 보관 복잡 부족 분석 불가능 불안 불편 비교 비슷 비판 사랑 사용 상 상담 상봉 상의 생각 생활 선물 선택 ' +
+ '설명 성공 소개 소통 속 솔직 순수 시도 시원 시작 식사 신선 실례 싫어 심 심각 안녕 약 약속 양해 얘기 어떠 여행 연결 연구 연락 연습 완벽 요구 ' +
+ '요리 운동 운전 원 위 위치 위험 유명 의 의논 의미 이러 이상 이야기 이용 이해 인사 일 잘 잘못 적당 적용 전 전달 전화 정 정리 정확 제공 조사 ' +
+ '조심 조용 조율 졸업 좋아 죄송 주장 준비 중요 진행 질문 착 참가 참석 청소 초대 축하 출발 출연 충분 취 친절 토의 통 통화 특별 편 편리 편안 ' +
+ '포기 포함 표현 피곤 필요 합류 합의 해결 행동 행복 향 협력 협상 협업 협의 협조 화려 확대 확실 확인 활동 활발 활용 회의 훌륭'
+).split(' '));
+function recruitmentAdnominal(word){
+ if(!word)return false;
+ if(/(?:는|던)$/u.test(word))return true;
+ const noun=word.endsWith('인')&&word.slice(0,-1);
+ if(noun&&(noun==='동갑'||personalRole.test(noun)||personalOwner.test(noun+'의')))return true;
+ const form=word.normalize('NFD');
+ if(!/[ᆫᆯ]$/u.test(form))return false;
+ const root=form.slice(0,-1),stem=root.normalize('NFC');
+ // '온/오는'의 원형은 오다, '만든/만드는'의 원형은 만들다. 이름 '유진'의 '유지다'는 기초 용언이 아니다.
+ if(recruitingPredicates.has(stem)||recruitingPredicates.has((root+'ᆯ').normalize('NFC')))return true;
+ if(stem.endsWith('하')||stem.endsWith('되')||/(?:아|어|여|워|해)지$/u.test(stem))return true;
+ if(word.endsWith('은')||word.endsWith('을')){
+  const base=word.slice(0,-1);
+  if(/[ᆨ-ᇂ]$/u.test(base.normalize('NFD'))&&recruitingPredicates.has(base))return true;
+ }
+ // '가까운/가까울'의 ㅂ 불규칙. '가을'처럼 명사의 마지막 글자를 어미로 취급하지 않는다.
+ return stem.endsWith('우')&&recruitingPredicates.has((stem.slice(0,-1).normalize('NFD')+'ᆸ').normalize('NFC'));
+}
+// '기획부장·운영위원장'은 부서 이름이 붙은 직책이다. '설명회장' 같은 행사 장소는 회장으로 해석하지 않는다.
+const compoundTeamRole='(?:[가-힣]+(?:부장|팀장|위원장)|[가-힣]*(?:학생회|자치회|학회|동호회|동문회|협회|연합회|연구회|친목회)장)';
+const teamRole='(?:부?(?:대표|회장|팀장|부장)|위원장|총무|회계|서기|운영진|임원|회원|부원|'+compoundTeamRole+')';
+const teamRoleAs=teamRole+'(?:으)?로';
+const teamRoleMarker=new RegExp('^'+teamRoleAs+'$','u');
+const membershipState=String.raw`(?:속해|소속(?:되어|돼)|가입해|${teamRoleAs})\s+있`;
+// 같은 주어가 '소속돼 있고 활동하는' 단체. 앞 동사와 끝 관형절이 모두 현재 소속을 밝혀야 한다.
+const connectedRelation=String.raw`(?:${membershipState}(?:고|으며)|(?:운영|활동)(?:을\s+|\s*)하(?:고|며))`;
+const teamRelation=new RegExp(String.raw`^(?:${connectedRelation}\s+)*(?:(?:운영|활동)(?:(?:을\s+|\s*)(?:하는|하고\s+있는|(?:해|하여)\s*온)|\s+중인)|속한|소속된|가입한|${membershipState}는|${teamRole}인|(?:${teamRole}[을를]|운영을)\s+(?:직접\s+)?(?:맡은|맡고\s+있는))(?=\s|$)`,'u');
+// '공방 바로 건너', '카페 지하실에서'처럼 시설과 다른 공간을 가리키는 표현.
+const relativeLocation=/^(?:(?:바로|맨)?(?:앞|뒤|옆|안|밖|바깥|위|아래|밑|왼|오른|건너|맞은|반대|동|서|남|북)(?:쪽|편)?|너머|대각선|맞은편|가운데|한가운데|사이|주위|주변|인근|부근|근방|일대|지하|지상|옥상|옥탑|(?:위|윗|아래|아랫|밑|중간|중|상|하|최상|최하|(?:지상|지하)?(?:\d+|[일이삼사오육칠팔구십백]+))층|(?:별|본|신|구)관|별채|별동|정문|후문|출입구|복도|계단|로비)$/u;
+// 같은 국립국어원(2023) 명사에서 용도·공간 뜻이 있는 '-실'을 추렸다. '사실', '열매 과실'과 구별한다.
+const clubRooms=new Set(`강의실 객실 거실 경비실 공작실 과학실 관리실 교실 교장실 급식실 기관실 냉동실 냉장실 대기실 대합실 도서실 독서실 면회실 목욕실 무용실 미용실 밀실 방송실 별실 병실 보건실
+보일러실 분만실 분장실 비서실 사무실 산실 상황실 서무실 선실 세탁실 수술실 수위실 숙직실 실험실 암실 양실 연구실 열람실 영사실 영안실 오락실 온실 요리실 욕실 음악실 응급실
+응접실 의상실 입원실 자료실 작업실 전시실 전자오락실 조리실 조명실 조사실 조제실 조종실 주조정실 중환자실 지하실 진료실 진찰실 집무실 치료실 침실 탈의실 특실 편집실 표본실 화실
+화장실 회의실 휴게실 흡연실`.split(/\s+/u));
+const sitePart=/(?:(?:앞|뒤|뒷|옆|위|윗|아래|아랫|밑|안|바깥|건너|건넌|건넛|지하|옥탑)(?:실|방|칸|채|집|가게|매장|층)|주차장|창고|마당|뜰|출입문|현관|테라스|승강장|입구|출구|통로|정원|건물|종점|정류장|골목|광장|사거리|공터|거점|건너편|별채|맞은쪽)$/u;
+const clubFacility=word=>physicalSite.test(word)||/(?:공방|가게|점포|매장|공장|작업장|문화원|연습장|베이커리|[가-힣]+(?:집|점|숍|샵|세탁소))$/u.test(word);
+// 국립국어원(2023, 위 clubLabelNouns와 같은 원본)의 뜻풀이에 학문, 악기, 예술, 종목 등이 명시된 명사.
+// 교육·예체능 분야 낱말이어도 '자리·모서리'처럼 종목이나 활동을 뜻하지 않는 말은 이 근거로 쓰지 않는다.
+const clubTopics=new Set(`가극 가야금 간주곡 간호학 거문고 건축학 검도 검술 겉뜨기 게이트볼 게임 격투기 견직물 경마 경보 경영학 경음악 경제 경제학 계주 고고학 고생물학 고취 골프 공학 관악
+관악기 관현악 교육학 구기 국문학 국악 국어학 군사학 군악 권투 기마전 기악 기타 기하 기하학 꽹과리 나각 나발 나전 나팔 논리 논리학 농구 농학 높이뛰기 다이빙 단소
+단식 단체전 당초무늬 대수학 대풍류 데칼코마니 도예 도학 동물학 드럼 뜀뛰기 뜀틀 럭비 레슬링 리코더 마라톤 멀리뛰기 멜로디언 면직물 모자이크 모직 목공예 무도 무용 문과
+문법 문법론 문학 문학사 물들이기 물레 물리 물리학 미술 미술사 미식축구 미학 민속학 바늘방석 바둑 바라춤 바리톤 바순 바이올린 박공예 발레 발야구 배드민턴 백자 백파이프
+법학 베이스 복싱 볼레로 볼링 봅슬레이 비브라폰 비올라 비파 사물놀이 사학 사회학 색소폰 생물 생물학 생화학 생황 서양장기 서예 서학 성악 세팍타크로 셔틀 소고 소조
+소프트볼 수공 수구 수련법 수의학 수학 스카이다이빙 스크래치 스키 스킬 스텐실 승마 시나위 식물학 신학 실로폰 실학 심리 심리학 심벌즈 십자수 씨름 아이스하키 아쟁
+아코디언 안뜨기 알토 야구 약학 양궁 양금 양탄자 어학 어휘론 언어학 역도 역사 역사학 역학 연극 연장전 영문학 영화 예학 오목 오버랩 오보에 오페라 오픈 용머리 용상
+우쿨렐레 원반던지기 원예학 유도 유학 육종학 윤리 융단 음성학 음악 음운론 의미론 의학 이두 이어달리기 인류학 인문학 인상 인조견 임학 자바라 자유형 작은북 장거리 장구
+장기 재즈 전반전 점프 정구 정치학 제례악 제자리멀리뛰기 조각 조소 족구 종교학 좌고 죽공예 준결승 준결승전 줄넘기 중거리 지리 지리학 지진학 지질학 진혼곡 집짓기
+창던지기 천문 천문학 철금 철학 청자 체스 체육학 체조 첼로 초벌구이 축구 축국 축산학 취주악 칠보 카펫 캐스터네츠 컬링 코넷 콘트라베이스 큰북 클라리넷 클래식 클레이
+탁구 태권 태권도 태평소 탬버린 턱걸이 테너 테니스 통계학 통사론 투각 투우 퉁소 튜바 튜브 트라이앵글 트럼펫 트럼프 트롬본 패러글라이딩 펜싱 편경 편종 편직물 평균대
+평행봉 포환던지기 풍금 풍물 풍악 플루트 피구 피아노 필드하키 하모니카 하키 하프 학춤 한국학 한문학 한학 해금 핸드볼 행정법 행정학 행진곡 향악 허들 현악 현악기 호른
+홀짝 화각 회화 후반전`.split(/\s+/u));
+// 시설 뒤에 실제 활동·과목이 제시되어야 '제가 운영하는'을 동아리에 연결한다. 앞말이 바뀌는 합성 활동명도 받는다.
+const clubActivityHead=/(?:창업|경영|기획|설계|연구|조사|실험|실습|체험|학습|분석|평가|탐구|탐방|탐사|개발|관찰|재배|재활용|보전|보존|보호|돌봄|교육|지도|교류|봉사|상담|토론|독서|회화|작문|문예|문학|예술|공예|작품|창작|그림|사진|촬영|편집|제작|출판|디자인|염색|미술|요리|시식|차림|제과|제빵|베이킹|로스팅|바리스타|원예|음악|악기|오케스트라|합창|합주|연주|밴드|재즈|공연|연극|영화|감상|무용|체육|축구|야구|농구|배구|수영|요가|운동|게임|수집|코딩|연습|놀이|뜨개질|국어|한국어|영어|중국어|일본어|외국어|과학|사회|문화)$/u;
+const clubActivityNominal=/(?:하기|만들기|가꾸기|기르기|모으기|나누기|꾸미기|그리기|접기|배우기|읽기|듣기|쓰기|찍기|굽기|걷기|달리기|짓기|돕기)$/u;
+// 위 국립국어원 목록의 동사에 '-기'를 붙인다. '공방 그릇 빚기'의 빚다는 동사이며 '카페 크기'의 크기는 따로 등재된 명사다.
+// '-하기'는 앞에서 처리한다. 끝 글자가 같은 어간은 묶어서 talk 사본에도 원문을 한 번만 싣는다.
+const clubVerbStemGroups=[
+ ['',`가 가꾸 가누 가다듬 가두 가라앉 가라앉히 가려내 가려듣 가려보 가로막 가로막히 가로맡 가로젓 가로지르 가로채 가르 가르치 가리키 가만두 가만있 가물 가시 가져가 가져다주 가져오 간지럽히
+갇히 갈겨쓰 갈고닦 갈기 갈라내 갈라놓 갈라서 갈마들 갈아엎 갈아입 갈아입히 갈아타 갉 갉아먹 감겨들 감기 감돌 감싸 감질나 감추 감치 값나가 강요받 갖 갖추 갚 개 개기 개키 거닐 거두
+거들 거들떠보 거들뜨 거듭나 거르 거리끼 거머쥐 거스르 거울삼 거저줍 거치 건너 건너가 건너다니 건너다보 건너뛰 건너서 건너오 건너지르 건네 건네받 건네주 건들 걷어차 걷어채 걷잡 걷히 걸
+걸려들 걸어가 걸어오 걸치 걸터앉 검잡 겁나 겁내 겁먹 겁주 겉늙 겉돌 겨누 겪 견디 견주 겯 결딴내 결론짓 결정짓 결판나 결판내 겹치 경치 계시 고러 고르 고쳐먹 고치 고함치 고해바치
+곤두박 곤두박질치 곤두서 곧이듣 곧추 곧추서 골 골나 골내 골라내 골라잡 곪 곯 곰삭 곱씹 공갈치 공들 관두 관련짓 광나 괴 괴롭히 괴어들 구기 구르 굳 굴 굴러가 굴러다니 굶 굶기 굽
+굽어보 굽이치 굽히 귀담 귀담아듣 귀먹 그러 그러안 그러쥐 그르 그르치 그만두 그을 그치 긁 긁어놓 긁어모으 긁히 긋 기대서 기르 기어가 기어들 기어오르 기억나 기죽 긷 길 길들 깁 깃들
+까 까놓 까먹 까무러치 까부르 까부수 까불 깎 깔 깔보 깔아뭉개 깨 깨닫 깨물 깨어나 깨우치 깨치 꺼내 꺾 껴안 껴입 꼬 꼬드기 꼬시 꼬집 꼽 꼽히 꽂 꽂히 꽃피 꾀 꾸 꾸기 꾸미 꾸짖 꿇
+꿇어앉 꿈꾸 꿰 꿰뚫 꿰매 뀌 끄 끄르 끄집 끄집어내 끊 끊기 끌 끌려가 끌려오 끌어가 끌어내 끌어당기 끌어안 끌어오 끓 끓어오르 끝나 끝내 끝내주 끝닿 끝마치 끝맺 끝장나 끼 끼어들 끼얹
+끼치 나 나가 나뉘 나다니 나돌 나뒹굴 나들 나르 나무라 나부끼 나붙 나서 나아가 나앉 나오 나타나 나타내 낚 낚아채 날 날뛰 날아가 날아다니 날아들 날아오 날아오르 낡 남 남기 남모르
+남아돌 낫 낮잡 낮추 낯모르 낯익히 낳 내가 내걸 내깔기 내놓 내다보 내닫 내동댕이치 내두르 내디디 내딛 내려가 내려놓 내려다보 내려보내 내려서 내려쓰 내려앉 내려오 내려찍 내려치 내리감
+내리긋 내리깔 내리꽂 내리누르 내리닫 내리덮 내리뜨 내리밟 내리붓 내리뻗 내리쏟 내리쓸 내리지르 내리쬐 내리치 내맡기 내몰 내밀 내뱉 내버려두 내보 내보내 내비치 내빼 내뻗 내뿜 내쉬 내쏘
+내어놓 내오 내젓 내주 내지르 내쫓 내쫓기 내치 내키 내팽개치 내흔들 냄새나 널 널어놓 넓히 넘 넘겨다보 넘겨주 넘겨짚 넘기 넘나들 넘보 넘어가 넘어다보 넘어서 넘어오 넘쳐흐르 넘치 넣
+노닐 노려보 녹 녹슬 녹아들 놀 놀고먹 놀라 놀래 놀아나 농사짓 농익 놓 놓아기르 놓아두 놓아주 놓치 놔두 뇌 누 누비 눅 눈감 눈뜨 눈멀 눈물짓 눈여겨보 눈여기 눈웃음치 눈치채 눋 눌러쓰
+눌러앉 눌어붙 눕 눕히 뉘 뉘우치 느끼 늘 늘어나 늘어놓 늘어서 늙 늦 늦추 다가가 다가서 다가앉 다가오 다그 다그치 다녀가 다녀오 다니 다다르 다듬 다루 다물 다시 다잡 다치 다투 닥쳐오
+닥치 닦 닫 닫히 달 달구 달라붙 달래 달려가 달려들 달려오 달아나 달아매 달아오르 달음질치 닮 닳 담 담그 담기 담아내 당기 닿 대들 대보 댕기 더듬 더럽히 더불 덜 덤벼들 덤비 덥히
+덧나 덧보태 덧붙 덧입 덩달 덮 덮어놓 덮어쓰 덮쳐들 덮치 데 데려가 데려다주 데려오 데치 도둑맞 도려내 도망가 도망치 도맡 도와주 돋 돋아나 돋치 돌려놓 돌려받 돌려보내 돌려쓰 돌려주
+돌보 돌아가 돌아눕 돌아다니 돌아다보 돌아들 돌아보 돌아서 돌아앉 돌아오 돌이키 돕 동글 동나 동댕이치 동여매 동트 돼먹 되 되감 되뇌 되돌 되돌아가 되돌아보 되돌아서 되돌아오 되묻 되받
+되받아치 되살 되살아나 되새기 되씹 되짚 되찾 되팔 두 두들기 두르 둘러놓 둘러막 둘러메 둘러보 둘러서 둘러싸 둘러쓰 둘러앉 둘러치 둘째가 둥개 둥글 뒤덮 뒤돌 뒤돌아보 뒤돌아서 뒤따라가
+뒤따라오 뒤따르 뒤바꾸 뒤바뀌 뒤서 뒤섞 뒤얽히 뒤엉키 뒤엎 뒤잇 뒤집어쓰 뒤집어엎 뒤집히 뒤쫓 뒤치 뒤틀 뒤흔들 뒷걸음치 뒹굴 드나들 드러나 드러내 드러눕 드새 들 들고나 들고일어나 들끓
+들뜨 들러붙 들려오 들려주 들르 들볶 들쑤시 들어가 들어내 들어맞 들어붓 들어붙 들어서 들어앉 들어오 들어주 들어차 들여놓 들여다보 들여보내 들여오 들오 들이닥치 들이마시 들이밀 들이박
+들이받 들이쉬 들이치 들이켜 들추 들추어내 들치 들키 들통나 디디 디밀 딛 따 따내 따라가 따라나서 따라다니 따라붙 따라오 따라잡 따르 따먹 따시 땅기 땋 때 때려눕히 때려잡 때맞추
+땡땡이치 떠가 떠나 떠나가 떠나보내 떠나오 떠내 떠내려가 떠넘기 떠다니 떠다밀 떠돌 떠돌아다니 떠들 떠맡 떠맡기 떠먹 떠메 떠밀 떠받 떠받들 떠받치 떠보 떠안 떠오 떠오르 떨구 떨치 떼
+떼밀 떼쓰 떼어먹 뚫 뚱기 뛰 뛰놀 뛰어나가 뛰어나오 뛰어넘 뛰어놀 뛰어다니 뛰어들 뛰어오 뛰어오르 뛰쳐나가 뛰쳐나오 뜨 뜯 뜯기 뜯어고치 뜯어내 뜯어먹 뜯어보 띄 띠 마르 마시 마음먹
+마음잡 마주나 마주치 마치 막 막아서 막히 만나 만들 말라붙 말려들 말미암 말아먹 맘먹 망보 망치 맞 맞닿 맞들 맞먹 맞물 맞바꾸 맞받 맞받아치 맞부딪치 맞붙 맞서 맞잡 맞장구치 맞추 맞히
+맡 맡기 맡아보 매 매기 매달 매듭짓 맴돌 맺 맺히 머금 머무르 머물 먹 먹고살 먹혀들 먹히 멀 멈추 멋들 멋모르 멍들 멎 메기 메꾸 메아리치 메어치 모르 모시 모양내 모여들 모으 모자라
+목마르 목매 목매달 목메 목쉬 몰 몰라보 몰라주 몰려가 몰려나오 몰려다니 몰려들 몰려오 몰아가 몰아내 몰아넣 몰아쉬 몰아치 몸담 몸부림치 몸서리나 몸서리치 몸져눕 못나 못살 못생기 못쓰
+무르 무르익 무릅쓰 무찌르 무치 묵 묵어가 묵히 묶 문지르 묻 묻어나 묻히 물결치 물들 물러가 물러나 물러서 물려받 물려주 물리치 물밀 물어내 물어뜯 물어보 물오르 물장구치 뭉개 뭉치 미루
+미치 믿 믿기 밀 밀려가 밀려나 밀려들 밀려오 밀어닥치 밀어주 밀치 밑돌 바꾸 바뀌 바닥나 바라 바라다보 바라보 바래 바래다주 바로잡 바로잡히 바르 바치 박 박차 박타 박히 반기 받 받들
+받아넘기 받아먹 받치 받히 발가벗 발가벗기 발라내 발맞추 밝혀내 밝히 밟 밟히 밤새 배 배기 배어들 뱉 버금가 버려두 버림받 버티 벅차오르 번갈 벋 벌 벌거벗 벌서 벌주 벗 벗기 벗어나 베
+베끼 베풀 벼르 병나 병들 보내 보내오 보듬 보살피 보아주 보채 보태 복받치 볶 본받 봐주 뵈 뵙 부닥치 부대끼 부둥켜안 부딪 부딪치 부딪히 부르 부르짖 부르트 부릅뜨 부수 부시 부어오르
+부여안 부여잡 부추기 부치 부풀 북돋 북받치 분지르 붇 불나 불러내 불러오 불러일으키 불붙 불사르 불어나 불어넣 불어오 불타 불타오르 불티나 붉 붉히 붐비 붓 붙 붙들 붙잡 붙잡히 비 비기
+비껴가 비꼬 비끼 비비 비웃 비집 비추 비취 비치 비켜나 비키 비틀 빌 빌려주 빌붙 빌어먹 빗 빗기 빗나가 빗맞 빗발치 빚 빚어내 빛나 빛내 빠개 빠져나가 빠져나오 빠져들 빨 빨가벗 빨아내
+빨아먹 빻 빼내 빼놓 빼닮 빼먹 빼물 빼앗 빼앗기 뺏 뺏기 뺑소니치 뺨치 뻐기 뻗 뻗치 뻥치 뽐내 뽑 뽑아내 뽑히 뿌리박 뿌리치 뿔나 뿜 뿜어내 삐 삐져나오 삐치 사고팔 사귀 사그라들
+사로잡 사로잡히 사뢰 사르 사무치 사위 삭 삭히 살아가 살아나 살아남 살아오 살찌 살판나 살펴보 살피 삶 삼 삼가 삼키 새 새겨듣 새기 샘내 샘솟 생각나 생겨나 생기 생색내 서두르 서둘
+서슴 섞 선보 설레 설익 설치 섬기 성나 성내 세주 소리치 소문나 소문내 소스라치 소용돌이치 솎 손꼽 손꼽히 손들 손보 손쓰 손잡 솟 솟구 솟구치 솟아나 솟아오르 솟치 쇠 수그러들 수놓
+수지맞 숨 숨기 숨어들 쉬 스며들 스미 스치 시들 시중들 시집가 시집보내 시집오 시치 시키 식히 신기 신나 싣 싸 싸고돌 싸다니 싸매 싸잡 쌓 쌔 써내 써넣 써먹 썩 썩히 썰 쏘 쏘다니
+쏘아보 쏟 쏟아붓 쏠 쐬 쑤 쑤시 쓰다듬 쓸 씌 씹 씹히 씻 씻기 아끼 아로새기 아뢰 아물 아우르 악물 악쓰 안 안기 안치 앉 앉히 않 알 알아내 알아듣 알아맞히 알아보 알아주 알아채 앓
+앓아눕 앗 앞다투 앞당기 앞두 앞서 앞서가 앞장서 애끊 애끓 애달 애쓰 애타 야단나 야단맞 야단치 야물 야위 얕보 얕잡 어긋나 어기 어르 어림잡 어우르 어지럽히 어지르 어쩌 억누르 얹 얹히
+얻 얻어듣 얻어맞 얻어먹 얼 얼싸안 얼어붙 얽 얽매 얽어매 얽히 엄살떨 업 업신여기 업히 없애 엇걸 엇나가 엇바꾸 엉겨들 엉기 엉클 엉키 엎 엎디 엎지르 엎치 에 에돌 에워싸 여겨보 여기
+여닫 여물 여미 여위 여의 여쭈 여쭙 엮 연달 연잇 열나 엿듣 엿보 영글 오가 오그라들 오래가 오르 오므라들 올라가 올라서 올라앉 올라오 올라타 올려놓 올려다보 올려치 옭 옭아매 옮 옮기
+옮아가 옴츠러들 외 외치 요동치 요절나 욕먹 욕심내 용솟음치 용쓰 우기 우러나 우러나오 우러러보 우러르 우려내 우려먹 우짖 울 울부짖 움츠러들 움켜잡 움켜쥐 움키 움트 웃 웃기 웃돌 웃자라
+으깨 으뜸가 으르 윽박지르 을러메 읊 이기 이끌 이러 이루 이르 이름나 이보 이어받 이울 익 익히 인정받 일구 일러바치 일삼 일어나 일어서 일으키 일컫 읽히 잃 입히 잇달 잇닿 잇따르 있
+잊 잊히 자라 자라나 자랑삼 자르 자시 자아내 잘나 잘나가 잘살 잘생기 잠그 잠기 잠들 잠자 잡수 잡수시 잡숫 잡아가 잡아끌 잡아내 잡아넣 잡아당기 잡아떼 잡아매 잡아먹 잡아먹히 잡아채
+잡아타 잡치 잡혀가 잡히 잣 장가가 장난삼 장난치 잦아들 재미나 저러 저물 저미 저지르 적시 적히 점찍 점치 접 접어놓 접어들 접히 젓 정들 젖 젖히 제일가 제치 조각나 조러 조르 조여들
+족치 졸 졸라매 졸아들 좀먹 좁히 종잡 좇 좇아가 좇아오 죄 죄어들 죄짓 주고받 주름잡 주무르 주무시 주워듣 주워섬기 주저앉 죽치 줄어들 줄잡 줄짓 줍 쥐 쥐어뜯 쥐어뜯기 쥐어박 쥐어짜
+즐기 지나 지나가 지나다니 지나오 지나치 지내 지니 지르 지새 지어내 지저귀 지지르 지치 지켜보 지키 지피 진력나 질러가 집어내 집어넣 집어먹 집어삼키 집히 짓 짓누르 짓무르 짓뭉개 짓밟
+짓밟히 짓이기 짓찧 짖 짚 짜 짜개 짜내 째 째려보 쩔쩔매 쪄내 쪼 쪼개 쪼그라들 쫒 쫓 쫓겨나 쫓기 쫓아가 쫓아내 쫓아다니 쫓아오 쬐 찌들 찌르 찍 찍히 찢 찢기 찢어발기 찧 차려입
+차오르 참 참고삼 찾 찾아가 찾아내 찾아다니 찾아들 찾아뵈 찾아뵙 찾아오 채 챙기 처넣 처매 처박 처박히 철나 철들 철모르 쳐내 쳐다보 쳐들 쳐들어가 쳐들어오 쳐부수 쳐주 추 추스르 추켜들
+추키 축나 축내 춤추 치닫 치뜨 치르 치밀 치받 치받치 치솟 치우치 치켜들 치켜뜨 치키 캐 캐내 캐묻 케케묵 켕기 켜 큰소리치 큰코다치 타고나 타들 타오르 타이르 탐나 탐내 태어나 터놓 털
+털어놓 털어먹 통틀 퉁기 튀기 튀어나오 튕기 트 틀 틀어막 틀어박히 틈나 틈타 틔 파 파고들 파내 파도치 파먹 파묻 파묻히 파헤치 판치 팔 팔아넘기 팔아먹 팽개치 퍼내 퍼먹 퍼붓 펴 펴내
+펴놓 편들 펼치 포개 푸 풀려나 풀어내 풀어놓 풀어헤치 품 풍기 피 피나 피맺히 피어나 피어오르 핀잔주 한눈팔 한물가 한숨짓 한턱내 할퀴 핥 합치 해내 해묵 해치 허물 허비 헐 헐뜯 헐벗
+헛나가 헛돌 헛듣 헛디디 헛살 헝클 헤 헤매 헤어나 헤엄치 헤집 헤치 헹구 혼나 혼내 혼쭐내 홀치 화나 화내 후려갈기 후려치 후비 훑 훑어보 훔쳐보 훔치 휘 휘갈기 휘감 휘감기 휘덮 휘돌
+휘두르 휘둘러보 휘말 휘몰 휘몰아치 휘어잡 휘젓 휩싸 휩쓸 흉보 흐느끼 흐르 흔들 흘겨보 흘기 흘러가 흘러나오 흘러들 흘러오 흘려보내 흠잡 흩 힘내 힘닿 힘쓰 힘입 힘주`],
+ ['거리',`가물 갸우뚱 갸웃 거드럭 거들먹 거치적 건들 걸리적 겅정 구시렁 굽신 굽실 그렁 그르렁 근질 글썽 긁적 기우뚱 기웃 까딱 까물 깐족 깐죽 깔깔 깜박 깜짝 깝죽 깡충 꺽꺽 껄껄 껌벅 껌뻑
+꼬물 꼼지락 꾸물 꾸벅 꿀꿀 꿈지럭 꿈틀 끄덕 끄적 끈적 끔벅 끔적 끙끙 끼적 낄낄 낑낑 나불 나풀 날름 너덜 너울 너풀 넘실 노닥 능글 니글 다독 달그락 달랑 대롱 더듬 덜거덕 덜덜 덜렁
+덜커덕 덜커덩 덜컹 덤벙 도닥 도란 동동 두근 두런 두리번 뒤뚱 뒤적 드르렁 득실 들락 들먹 들썩 따끔 딱딱 딸그락 땍땍 떠듬 떵떵 떽떽 뜨끔 만지작 매끈 머무적 머뭇 멀뚱 멈칫 메슥 물렁
+물컹 뭉클 미끈 바글 바동 바삭 바스락 반들 반짝 방글 방실 버둥 버석 번들 번쩍 벌렁 벌름 법석 벙글 벙긋 부글 부스럭 북적 붕붕 비비적 비아냥 비쭉 비틀 빈둥 빈정 빌빌 빤질 빤짝 빨빨
+빵빵 빽빽 뺀질 삐걱 삐죽 사각 살랑 새근 생글 서걱 서성 소곤 속닥 속살 수군 수런 숙덕 술렁 스멀 시시덕 시큰 식식 실룩 싱글 쌔근 쑤군 쑥덕 씨근 씨근덕 씩씩 씰룩 아롱 아른 아물
+아삭 알랑 알짱 앙알 앵앵 야옹 어기적 어른 어물 어슬렁 어정 얼씬 얼쩡 오물 옹알 와글 왈가닥 우글 우물 우쭐 욱신 울렁 울먹 움찔 웅성 윙윙 으르렁 으쓱 이글 이죽 재잘 재재 저벅 절뚝
+절룩 절름 조잘 졸졸 종알 주물럭 주절 주춤 중얼 지끈 지분 지절 질겅 질금 질척 질퍽 집적 징징 짹짹 쩔뚝 쫑알 쭈뼛 쭝긋 찍찍 찔끔 찰랑 찰싹 철렁 철썩 첨벙 촐랑 추근 출렁 치근 칭얼
+캑캑 콜록 쿡쿡 쿨럭 쿨룩 쿵쾅 쿵쿵 킁킁 키득 킥킥 킬킬 탈탈 터덜 토닥 통통 투덜 툭탁 툴툴 파닥 팔딱 팔랑 퍼덕 퍼드덕 펄떡 펄럭 푸덕 푸드덕 하늘 한들 할딱 해롱 허둥 허우적 헉헉
+헐떡 헐레벌떡 홀짝 화끈 후끈 후들 후비적 훌쩍 휘청 흐느적 흔들 흥얼 흥청 희번덕 희희낙락 히죽 히히 힐끔`],
+ ['대',`기 깔깔 꺽꺽 끙끙 낑낑 나 나불 덧 둘러 들이 맞 머뭇 문 미적 법석 비비 빗 뻗 손 우글 웅얼 으스 을러 잇 조잘 종알 주워 찰랑 치 투덜 허둥 흥청`],
+ ['되',`가결 가공 가동 가미 가열 가입 가중 각질화 간소화 간직 간행 감금 감소 감염 감전 감화 강매 강압 강조 강탈 강행 강화 개량 개막 개발 개방 개봉 개선 개입 개정 개척 개최 개통 개폐
+개화 거듭 거래 거론 거행 걱정 건립 건설 건축 검출 게시 게양 게재 격리 격앙 격하 결렬 결박 결부 결성 결여 결정 결핍 결합 경작 경직 경질 계산 계속 계승 계획 고갈 고려 고립 고속화
+고안 고정 고조 공개 공급 공산화 공업화 공인 공통 공포 과대평가 과열 과장 과학화 관계 관련 관리 관찰 관철 관측 광복 교차 교체 교환 구별 구분 구비 구성 구속 구전 구조 구체화 구축
+구출 국한 굴절 권장 규정 그릇 그리 극복 근대화 금지 기계화 기대 기록 기억 기재 긴장 나열 나포 낙오 낙후 난파 납북 납치 낭비 내재 내포 냉각 노출 녹음 논의 농축 누락 누적 누출 늦
+다양화 다운 단결 단련 단장 단절 단축 단합 달성 당선 당첨 대두 대립 대비 대응 대조 대중화 대체 대치 도달 도입 도착 도취 도치 도태 독립 동결 동원 동화 되풀이 뒤범벅 뒷거래 뒷받침
+등록 등분 등용 등재 마감 마련 마멸 마모 마무리 마비 마취 만료 매료 매몰 매장 매혹 면제 멸종 명시 모금 모순 몰수 묘사 무산 무시 무장 문제시 미달 미완성 미화 미확인 밀매 밀봉 밀수
+밀수입 밀수출 밀집 밀착 밀폐 반대 반복 반사 반영 반입 반출 반포 발각 발견 발굴 발급 발달 발령 발명 발사 발생 발전 발탁 발표 발행 발효 발휘 방송 방영 방출 방치 방해 배달 배반
+배설 배속 배열 배척 배출 배치 배포 번역 변경 변모 변색 변성 변질 변형 변화 병합 병행 보고 보관 보급 보도 보석 보완 보장 보전 보존 보편화 보호 복구 복원 복제 복합 부각 부결 부과
+부속 부수 부식 부여 부착 부패 부합 분단 분류 분리 분비 분산 분석 분업화 분열 분출 분포 분해 분화 불통 붕괴 비공개 비교 비롯 비유 비치 사살 사용 사정 삭제 산성화 산재 산출 살해
+상기 상반 상비 상속 상연 상영 상징 상충 상품화 생각 생략 생산 생성 생활화 서술 석방 선발 선임 선정 선출 선택 설계 설득 설립 설명 설정 설치 성립 성숙 성취 소개 소독 소멸 소모
+소비 소속 소외 소요 소용 소탕 소통 소화 손상 손실 송출 송환 수감 수리 수립 수반 수복 수습 수여 수용 수입 수정 수집 수출 숙달 숙련 숙성 순화 승격 승인 승화 시작 시정 시판 시해
+시행 신고 신설 신장 실례 실시 실종 실천 실추 실행 실현 심화 악화 안 안내 안심 안정 압송 압축 애창 약속 약화 양단 얘기 억압 억제 언급 역전 연결 연계 연관 연구 연기 연상 연소
+연속 연장 연재 연주 연행 열거 염려 영입 예고 예금 예상 예정 예측 오도 오염 와전 와해 완결 완공 완료 완비 완성 완충 완쾌 완화 왜곡 요구 요청 용납 용인 용해 우려 운반 운영 운행
+위배 위축 유괴 유래 유배 유실 유입 유전 유지 유출 유통 유행 융합 융해 응결 응고 응용 응집 의논 의심 이동 이등분 이룩 이상화 이식 이용 이해 인도 인멸 인쇄 인식 인정 일관 일반화
+일치 임명 입력 입양 입증 잉태 자극 자동화 자화 작곡 작동 작성 잘 잘못 잠재 장기화 장려 장식 장착 재개 재건 재구성 재방송 재배 재조정 재조직 재현 재활용 저장 저촉 저하 적발 적용
+적응 전개 전달 전도 전래 전문화 전승 전시 전염 전이 전입 전파 전환 절약 절제 절종 점철 접수 접착 정당화 정돈 정리 정반대 정복 정비 정비례 정전 정제 정지 정착 정체 정화 제거 제공
+제기 제시 제안 제외 제작 제정 제창 제출 제한 조각 조립 조사 조성 조작 조절 조준 조직 조화 존속 존중 종결 종료 좌우 좌절 좌천 좌초 주 주목 주장 준비 중단 중독 중복 중시 중요시
+중지 중화 증가 증대 증명 증발 증설 증축 증폭 지급 지명 지목 지불 지속 지연 지적 지정 지출 직결 진압 진열 진전 진척 진행 짐작 집중 집행 징용 징집 차단 착색 창설 창시 창안 창작
+창제 창조 채취 채택 처단 처리 처벌 처치 처형 철거 철수 철폐 첨가 청소 체결 체포 초과 초대 초래 초청 촉진 총집결 총집합 추가 추대 추서 추정 추진 추천 추출 추측 축소 축약 축적
+출간 출력 출시 출토 출판 출품 충전 충족 충혈 취급 취소 취직 측정 치료 침몰 침식 침체 타살 탄생 탈락 탈피 토착화 통과 통용 통일 통제 통풍 통합 퇴색 퇴적 퇴출 투옥 투입 투하 파견
+파괴 파급 파생 파선 파손 파악 판단 판매 판별 편성 편입 편중 편찬 평가 폐쇄 폐지 폐차 폐출 포위 포장 포착 포함 폭로 폭파 표기 표시 표출 표현 풀이 풍화 피살 하옥 한정 할인 함락
+함몰 함유 합격 합선 해결 해당 해방 해석 해소 해제 해체 행방불명 행사 향상 허가 허락 허비 허여 허용 현대화 현혹 형성 호전 혼합 확대 확립 확보 확산 확인 확장 확정 활성화 활용 황폐
+회복 후회 훈련 훼손 휴간 흡수 흥분 희생`],
+ ['지',`가 가까워 가려 가벼워 가빠 갈라 같아 거꾸러 거세 거칠어 건 걸머 겹쳐 경사 고꾸라 고부라 곯아떨어 구겨 구부러 굳어 굴러떨어 귀빠 그늘 그리워 기울어 길어 김빠 깊어 까 까라 까매
+까부라 깨 깨어 꺼 꺾어 꼬부라 끊어 나가떨어 나누어떨어 나동그라 나둥그러 나빠 나아 나자빠 남겨 낮아 내던 내려 내리쏟아 널브러 넓어 넘어 높아 누그러 누레 느려 늘어 늦어 다 다듬어
+달라 닳아빠 더러워 더워 던 덩어리 덩이 도 도드라 동그래 되가 되바라 두드러 두려워 둥그레 뒈 뒤 뒤떨어 뒤집어 뒤처 뒤쳐 드리워 등 따 떨어 뚫어 뜨거워 만 많아 맑아 망가 망울
+맞아떨어 매만 맺어 멀어 무거워 무너 문드러 뭉개 미끄러 미어 미어터 밑 바스러 발개 밝아 버려 번 벌게 벌어 벗겨 벗어 부끄러워 부러 부서 부스러 불거 붉어 비뚤어 비틀어 빚 빚어 빠
+빠개 빨개 뻐드러 삐 삐뚤어 사그라 사라 새빨개 세 수그러 숙어 숨 쉬워 스러 슬퍼 싫어 써 쏟아 쓰러 아롱 알려 앵돌아 어그러 어루만 어우러 어지러워 얼룩 얼빠 없어 엉클어 엎더 엎드러
+엎어 엎질러 예뻐 오그라 오므라 우거 우그러 우라 움츠러 으스러 이루어 이뤄 이어 이지러 일그러 자빠 자지러 작아 잦아 잦혀 적어 젊어 정떨어 젖혀 좁아 좋아 주어 줄어 지 짊어 집어던
+짙어 짜부라 짧아 째 쪼개 쭈그러 찌그러 찢어 차가워 책임 처 추워 커 켜 터 토라 퉁겨 틀어 파래 퍼 펴 펼쳐 포개 풀어 하얘 해 해어 허기 허물어 헝클어 헤벌어 헤어 휘둥그레 휘어 흐려
+흐트러 흩어 힘들어`],
+ ['리',`간추 갈 감아올 거꾸러뜨 거느 거슬 건드 걸 결 고집부 곧이들 골 곯 구부 구슬 굴 굶주 그슬 그을 기 기다 까발 깔 깨뜨 깨트 꺼 꺼뜨 꼬부 꾀부 꾸 꾸부 꿀 꿇 끌 끌어내 끌어올 날
+낯가 내 내걸 내달 내려뜨 내몰 내버 널 넘어뜨 노 녹아내 놀 뇌까 누 누그러뜨 눌 늘 늘어뜨 다 다물 다스 대물 데 도 도사 도와드 돌 돌아내 되돌 되살 되울 두드 둘 둥글 뒤틀 드 드날
+들 들날 따돌 딸 때 떠밀 떠벌 떠올 떨 떨어뜨 떨어트 뚜드 뚫 뛰어내 뜯어말 말 말씀드 망가뜨 망가트 맞물 매달 모셔다드 몰 무너뜨 무너트 문안드 물 뭉그러뜨 뭉뚱그 미끄러뜨 밀 받들
+배짱부 버 버무 벌 부 부라 부러뜨 부러트 부서뜨 부스러뜨 부풀 불 붙들 비틀 빌 빠뜨 빠트 빨 빨아올 빼돌 뿌 뿌리내 사 사과드 살 서 수그 시달 신들 실 심술부 쏠 쓰러뜨 쓸 알 알아차
+어 어울 억눌 얼 얼버무 엇갈 엎드 열 열어젖뜨 오 오그 오르내 오므 올 옴츠 옹크 우 우그 울 움츠 웅크 읊조 이끌 일그러뜨 잃어버 잊어버 잘 저 저버 조아 졸 주 지 질 짓눌 쪼그 쪼들
+쪽팔 쫑그 쭈그 찌푸 찔 찡그 차 쳐올 추 추어올 추켜올 터뜨 터트 털 틀 팔 퍼뜨 퍼트 풀 허물어뜨 헐 헤아 헷갈 홀 후 휘날 휘돌 휘둘 휘말 휩쓸 흐 흐트러뜨 흔들 흘 흘러내 흩날 흩뜨
+흩뿌`],
+ ['이',`가로놓 간질 거두어들 거둬들 건너다보 걷어붙 곁들 고 곤두박 공들 글썽 긁적 기울 길들 깃들 깎 깜박 깜빡 꺾 껌벅 꼬 끄덕 끄떡 끊 끌어들 끓 끔벅 끼 끼적 낚 내다보 내려다보 내리쪼
+내보 녹 높 놓 누 눅 늘 다독 닦 달 달싹 덧붙 덮 돋보 동 둘러싸 뒤덮 뒤섞 뒤적 뒤척 드높 들 들먹 들볶 들썩 들여다보 떼 뜨 망설 맞붙 맞아들 매 먹 모 모아들 몰아붙 묶 물먹
+밀어붙 밉보 바꾸 박 반짝 받아들 발붙 번득 번뜩 번쩍 벌 벌어들 베 보 불러들 붙 빤짝 빨아들 삐죽 사들 삭 서성 섞 선보 속 속삭 숙 술렁 숨죽 싸 쌓 썩 쏘 쏘아붙 쓰 얽매 에워싸 엮
+엿보 울먹 움직 웅성 일렁 잡아들 쟁 절 조 졸 죽 줄 지껄 짚 짜 쪼 차 축 출렁 치 토닥 트 파 파닥 퍼덕 펄럭 할딱 허덕 헐떡 휩싸 힘들`],
+ ['우',`걷어치 게 곤두세 곧추세 깨 꽃피 끼 내세 늘어세 닦아세 덧세 덧씌 덮어씌 데 돋 돌려세 뒤집어씌 드리 때 때려치 띄 맞싸 메 몰아세 바람피 밤새 배 북돋 불태 비 살찌 새 세 시새 싸 씌
+앞세 앞장세 애태 에 외 일깨 잠재 재 지 지새 집어치 채 추켜세 치 치켜세 키 태 틔 피 해치`]
+];
+let clubVerbStems;
+function nominalizedClubVerb(word){
+ if(!word.endsWith('기'))return false;
+ if(!clubVerbStems){
+  clubVerbStems=new Set();
+  for(const [ending,prefixes] of clubVerbStemGroups)for(const prefix of prefixes.split(/\s+/u))clubVerbStems.add(prefix+ending);
+ }
+ return clubVerbStems.has(word.slice(0,-1));
+}
+const quotedClubName=/^([가-힣]+?)(?:이?라는|이란)$/u;
+function hasClubNameEvidence(head){
+ return clubTopics.has(head)||clubActivityHead.test(head)||clubActivityNominal.test(head)||nominalizedClubVerb(head)||quotedClubName.test(head);
+}
+// '분관'에 조사가 없어도 두 시설을 나열한 구문이다. 뒤에 동아리 이름을 인용해도 첫 시설의 운영을 넘기지 않는다.
+// 반대로 사진의 '세계관 연구'나 '현실 탐구'에서 관·실은 건물이 아니다. 실제 활동을 명시한 경우에만 이 해석을 쓴다.
+const abstractClubSubject=/^(?:(?:세계|가치|인생|인간|도덕|직업|경제|국가|종교|역사|예술|가족|교육|문학)관|습관|사실|진실|현실)$/u;
+// 국립국어원 목록의 '-방' 명사 중 방(房)이나 위치를 뜻하지 않는 것. '가방 만들기'는 둘째 장소가 아니다.
+const nonRoomNouns=new Set('가방 가석방 건방 공공칠가방 공방 나방 낙방 내방 누에나방 돌하르방 만방 모방 백방 비방 상대방 석방 소방 순방 승방 시방 신라방 쌍방 예방 우방 일방 제방 중구난방 처방 최전방 탐방 표방 합방 해방'.split(' '));
+function secondClubFacility(place,word,head){
+ if(place.endsWith('방')&&!nonRoomNouns.has(place)&&!clubActivityHead.test(place))return true;
+ return clubFacility(place)&&!(place===word&&abstractClubSubject.test(place)&&!quotedClubName.test(head)&&hasClubNameEvidence(head));
+}
+function confirmsClubName(modifiers){
+ let venueIndex=-1;
+ for(const [index,word] of modifiers.entries()){
+  const place=word.replace(/(?:에서부터|에서|에|의|(?:으)?로|부터|까지)(?:는|도|만)?$/u,'');
+  if(spatialPosition.test(place)||relativeLocation.test(place))return false;
+  // '카페 이웃'은 카페를 기준으로 잡지만 '이웃 돕기'의 이웃은 돕는 대상이다.
+  // '그 쪽 사진'의 쪽처럼 어느 쪽인지 앞에서 지목한 맨말도 장소로 남겨 둔다.
+  if(/^(?:이웃|쪽|편)$/u.test(place)){
+   const anchored=venueIndex>=0||place!==word||place!=='이웃'&&index>0;
+   if(anchored||index===modifiers.length-1||!hasClubNameEvidence(modifiers.at(-1)))return false;
+  }
+  if((venueIndex>=0||place!==word)&&(clubRooms.has(place)||sitePart.test(place)))return false;
+  if(venueIndex>=0&&secondClubFacility(place,word,modifiers.at(-1)))return false;
+  if(venueIndex<0&&clubFacility(place))venueIndex=index;
+ }
+ if(venueIndex<0||venueIndex===modifiers.length-1)return true;
+ // '카페 모루'는 시설과 미확인 명사일 뿐이다. '카페 모루라는 동아리'나 '카페 창업 동아리'는 이름·활동을 밝힌다.
+ return hasClubNameEvidence(modifiers.at(-1));
+}
+function speakerRunsOrBelongsToTeam(words,at,name,column){
+ const owners=words.slice(0,at);
+ for(let i=0;i<at;i++){
+  const subject=words[i].match(/^(.+?)[이가은는]$/u);
+  if(!rowSpeaker(words[i])&&!(subject&&speakerInRecruitingGroup(words,i,subject[1],column.recruiterNames)))continue;
+  let start=i+1;
+  while(start<at&&!(teamRoleMarker.test(words[start])&&words[start+1]?.startsWith('있'))&&(degreeAdverb.test(words[start])||opinionAdverb.test(words[start])||/^(?:현재|지금)$/u.test(words[start])))start++;
+  const relation=teamRelation.exec(owners.slice(start).join(' '));
+  if(!relation)continue;
+  const end=start+relation[0].split(' ').length-1;
+  // '카페 창업 동아리'에서는 창업이 주제이고 '공방 위층 동아리'에서는 앞 공방을 기준으로 장소를 정했다.
+  if(confirmsClubName(owners.slice(end+1))){
+   owners[end]='우리';
+   // 마지막 '모루라는'은 동아리 이름을 인용한 말이므로 새 절의 '-는'으로 자르지 않는다.
+   owners[at-1]=owners[at-1].replace(quotedClubName,'$1');
+  }
+ }
+ // '제가 속한 요가 동아리'는 '우리 요가 동아리'와 같은 소유 표현이다.
+ owners.push(name+'의');
+ return recruitmentEventOwner(owners,owners.length,column.subjectEvents,undefined,true)==='speaker';
+}
+// TOPIK 문항(experiences/topik-items/items)과 strata/topik-i.situation-examples.json에서 '이름 씨'로 명시한 배역.
+const lessonPeople=new Set('김민수 김준호 나디아 다니엘 도현 루카 리나 마리아 마이클 미나 민수 민지 민호 바야르 바트 사라 소희 수빈 수진 아마라 유나 유진 은서 은정 응우옌 준호 지수 지안 지영 지은 카밀라 태민 하산'.split(' '));
+// 위키데이터(CC0)의 한국어 이름(P407=Q9176, P1705 한국어 표기)과 민준(Q6862481).
+// 같은 첫 음절의 실제 두 음절 이름을 한 줄로 묶어 검사한다. 서로 다른 이름의 음절을 새로 조합하지 않는다.
+// CC0 원본 응답 SHA256 d1271fd3ec4676f8a10465f902b6fba766bd8a5c4f88d70b5a596f5b0dd83a0f. 고정 목록 5,820개.
+// https://www.wikidata.org/wiki/Property:P1705
+const givenNameEndings=new Map(`가경람령미연영원유윤은을인정준진한향현흔희 각경수 감찬 갑상석성수순용종주희 강건국균근남래록륜률모민배백산서석선성수식온우욱운원율인일재조준진찬철태표하한해헌혁현호환후훈휘희 개울호 거정
+건국규도률만명모무부빈수승식안엽영오용우욱웅윤율의일재주준중찬창철춘태표필하학한혁현형호홍환후훈희 검재 겨라레루운울 격호 견우 결희 겸재
+경건구규균근기남대덕도돈동두득란래량렬로록률린림만명모목무묵문미민배범병보복빈삼상서석선섭성세손수숙순승식신실심아애언업여열엽영오옥완용우욱운원유윤율은의익인일자재전조종주준중직진징찬채천철춘탁태택표필하한헌현혜호화환회후훈휘흠희
+계군남덕룡범봉선숙순영용원월철현형호환훈희 고건성운윤은태훈 공명수주철청 관률명석선수순식용우욱웅유율일주진철태표현형호후훈휘희
+광고교국규균근기남노덕도래렬로록림만명모문민범보복사상석선섭성수순식연영옥용우욱운웅원윤은인일자재정제조종주준지진찬철춘태필한혁현협호화환회훈휘희 교덕문성승언영원익재준진찬창한현환훈
+구국권락리민성수연영완원윤율준택현홍환 국양영원인일진찬철태헌현화환희 군생 궁도민영옥 권능률민빈수영우율준혁호후 귀남령리미비선연영원자주화
+규갑광나남대도동래리명민백범병보복봉빈상서석선설섭성수승식언연열영오옥완용웅원은인일정종준진찬창철탁태택풍하학한항헌혁현형호홍화환훈희 균상성하호희 그루림 극관성영
+근기래령만명모민배백범상석수식아안애영우욱원율일준찬창철태택표행혁현형혜호홍화환후휘희 금강란룡봉빈빛산석선성손수숙순식영옥이일자재주진찬철택형화희 긍섭호
+기건광구권남담대덕도동두락람량룡륜름리만명문방배백범병보복봉빈쁜쁨산상서석선섭성세수숙순승식안언연열영옥완왕용우욱운웅원윤율은인일재정제조종주준중진찬창천철춘탁태택표풍하학한헌혁현형호홍화환훈흥
+길남로룡부상선섭성수순승영용우자재주준중창태현형호훈 깊은 꽃님 나건경균나단라래루리미연영예온원윤은인일준진한혁현훈희 낙건곤규균길성순연영용원윤준현 난순
+남건경구국규균기길석선성수숙순식신열영옥용우율일정조주준진철춘택표풍혁현형호훈희 내경리무영현훈 녕군 노경랑민상수식아양을준진찬풍현 녹안주호 누나리 늘찬 능욱화후 니나엘
+다건경노누니다래름리미비빈빗솔솜슬승연영예온우운움원윈윗은인일정준지찬혁현혜환훈희 단비우유태테하호후 달래성수승식영용준중호훈희 담덕비수현호
+대건겸경곤관광교권귀규균근기길남니두련령로룡륜림명민범복봉산상석선섭성송수순승식안양언업연열엽영오완용우욱운웅원위유윤율은익인일장정종준중진찬철춘탁택한항해헌혁현협형호홍화환후훈휘희
+덕계구귀규균근기룡민배부상선수순여열영용우원윤인일임재제주준중진천철한해현혜호홍화환회훈희
+도건결겸경권규균근년담도률명빈석선섭성수순아안양언연열엽영완우욱운움웅원윤은일준창한향헌혁현협형호화환후훈훤흔희 돈구규명희 돌쇠순
+동건걸겸경관교구국권규균근기길녕녘렬령륜률리림만면명목문민범빈산석선섭성수순식신언연열엽영오옥완용우욱운원유윤율은의이익인일재제조주준진찬채천철춘하학한헌혁현협형혜호화환회효후훈휘흔희
+두갑겸경관권나리만봉빛산석선섭성수승식언연열영완용원율익일재종준진찬창철표하한헌혁현협형호환흥희 득구민수신종진환 라건나니라미연영옥온윤은익임준한혁호훈희 란사 래건경군영오전준혁협호환훈 레오온이
+려원준훈 령군우 로건민운준한훈 록기주현호 룡국 루기다오크한호 류건진한환 륜우 르샤 릉군 리나리사수스아안야오원 린아 릴리 마리을주
+만갑규기길년리만복석섭성수식영용우운원익재종준중채춘택표형호희 말봉 맑은음 매리불순 맹우 면식우
+명건곤관구국군규균근기길남덕도래련렬룡리묵미박보빈석선섭성세수숙순승식신아애연예오옥완용우욱운원윤은익인자정제주준중지직진찬창철태하학한행혁현호화환회훈흠희 모나모범세아임현 목일 몽규룡우인필 묘정
+무건경관구규근모방사상생성송식열영와인전제진하학현협환희 문경구권규근기덕배석성수숙순술식연영용웅원재정종주지철태표학헌혁현형호화환회희 물빛
+미경나도라란래령례룡리림미선섭성소수숙순아애연영예옥원은자정주증지진향현형화희 민경관교구국규기도배상서석선섭성수순승시식아열영용우욱웅원자재정제종주준중지진찬채철춘태택표하학행혁현형혜호환후희 믿음
+밀라 바다른름울위 반석 밝은음 방간번석신연용우원의현 배석숙신영용진 백경권규균만선순신영원일준현호 범계관규근기도동래룡모서석선수순식용우재준진찬철호희 법래 별이
+병건걸곤관교구국권규균근기길노대덕도돈두득렬로률립만모무묵문민배삼상서석선섭성세수숙순승식연열엽영오옥완용우욱운원윤의익인일임재조주준지직진찬채천철춘탁태택하학헌혁현호화환훈흠희
+보검경고군균근기나라람랑래령름리린명무미민배석선성송승아연영욱원윤은인정지통하현형혜화환희 복근기남동래례성수순실심영원인주진희 본수승영웅준창혁
+봉건곤구규균근기길덕래룡서석선성수순식애영옥우원의재조주준진철하학한혁호환훈희 부건겸관근길열영완용원일자혁현형 분식희 비나누룡류빔야 빛나내
+사강공권도라람랑량리명문미민보석연영용유익인정종준철하향훈 산군보수하호 삼권규룡봉석수순식혁혜호
+상건경곤교구국군권규균근기길남대덕도돈동두득래렬로록룡률린만면명모목무묵문미민배백번범벽병복봉빈선설섭성수숙순식아억업연열엽영오옥완용우욱운웅원유윤은의이익인일재정조주준중지직진채천철춘태택표필하학한해헌혁현협호홍화환훈휘희
+새록론롬벽봄 샛별 서경구규비빈안양연영용우원윤율은인일준진하현희
+석경교구권규균근기남두래린만모문민배범보복봉빈수순양연열영오옥용우원윤의인일재정제조종주준중지진찬창채천철춘태필하한헌현형호홍화환황훈흥희
+선경관구군권규균근기길녀덕도동란명묵미민빈섭수숙신아애업엽영오옥용우욱웅유이일임자재정종주준지진태택필하행형혜호홍화환회휘희 설경아야영옥은주현희
+성갑걸경곤관광교구국권규균근금기길남대덕도동두득락란래렬령록룡률린만모무문미민배범보봉부빈삼서석수숙순식신실심아애언연열엽영옥용우욱운웅원윤은익인일자재정제조종주준중지진찬천철춘태택표필하학한해헌혁현혜호홍화환회효후훈휘희
+세갑걸겸경공광권균근기나덕도돌동득라랑령림만문미민범보복봉빈빛실아연영옥완용욱운웅원윤은응이인일정종주준중직진찬창철필하헌혁현형호홍화환황훈희
+소공녀니담도동라리미민보앙연영예울원유윤율은응이정진헌현형혜희 손하 솔미빈이 송래송아엽웅원월이주하학호화희
+수강경공관광교권근길남도동란련로리린림만면명묵미민범병보복봉비빈생석선성수아안애언연열영예완용욱웅원은이인일임자잔장정종준지진찬창천철하학한항행향헌혁현형혜호홍화환훈훤흥희 숙경녀영일자정주향환희
+순갑걸경권규길남달대덕득례명모목묵민배범봉석선식신실애언영옥용우욱원이일자재정조주지진창천철탁태택표학현형호화훤흥희 숭인조 스안코트퍼 슬기비아주
+승건경관구국권규균근기길남대덕도락래렬로록룡리만모목무문미민배범보복봉빈석선섭수숙식신아언업연열엽영옥완용우욱운원유윤율은인일자장재정제조종주준지진찬채천철춘칠태택표필하학한해행헌혁현형혜호홍화환효훈휘희
+시공나내노덕도라명목몬민백보수아안양언연열영온완우운원유윤율은인종준중진찬창춘태학헌혁현형호홍화환황후훈 신국군규명범성아애업열엽영예용우욱일자재정조지철혁형혜호환 심원
+아남담라란람랑름리린미성연영윤인정중진현형 안군나사석섭성승중 애경라란리무선신심정주 야성 약수 양건곤구국균근도래모수숙순식양우원자재준하호홍희 어령선지 억령 언경군니영정종주충학호 에덴바
+여경름리빈상성송우운울인자정주준중진창해홍화훈 연경구국두명미상서석선성수숙순승식아옥우재정주준지창철태하호홍화환훈희 열심음
+영갑건걸경곤관광교구국권규균근기길남달대덕도돈동두득락란래렬로록롱린림립만명모목무묵문미민배범보복봉분붕빈삼상서석선섭성세수숙순승식신실심아안암애양오옥완우욱운웅원유윤은의익인일임자재전정제조종주준중지직진찬창철춘탁태택표필하학한해혁현혜호화환회효후훈휘희
+예경나담라랑리린림무별빈빛쁜쁨서선성솔수숙슬신연영온원윤은인정종주준중지진찬현환훈휘희 오갑권규남랑록름리만미민봉석성승영용윤정준철현 옥경균금례빈빛선성숙윤은임자정주준진찬창현화환희 온리열유율조
+완구군규기서선섭수순영용종주혁호 왕근기용재 요기나람리림상섭셉숙안요운한환훈
+용각갑건걸검관광구국규균근기길남달대덕득락래만명모목무묵미민배범보복부빈삼상서석선섭성수순식신애연오옥완우욱운웅원의익인일재제조주준중직진찬채철태택하학한헌현호화환훈휘휴희
+우갑걸경규근기남덕동람량룡리림만민봉빈상석선섭성수순식신여연열엽영용원유익일재정제종주준진찬창철치태택혁현형호홍희 욱진찬창철희 운경교규기룡봉성영용재찬택하학해형호 웅규렬모용재진철평
+원건경계곤관구국규균근기길대도동래량룡만목묵민배복봉빈상생석선섭성수숙순술식영용우욱웅익일자장재정제조종주준중지진찬창철춘치탁태택하형혜호홍화효후훈희 월환 위상
+유건걸경관구권근기나녕동라란람랑룡리린림미민방복봉비빈상석선섭성수숙식신아안연영옥용원유은인자정주준진찬천철청택하한현호화환훈 육권
+윤걸겸경구국근기길나남덕동명모문미민배복상서석선섭성수숙승식심아열영오옥우원의일재정제조종주준중지진찬철태택표하학행현형혜호홍화환희 율미하희 으뜸
+은경교국군규기나녕래령례리미배범별분비빈빛상샘서석선성세솔수숙순식실심아애영옥우원이인일임재정종주준중지진찬채철총택하혁형혜호화환효희 을나병분수호 응거국기룡모민선성수순식인정조준찬천태현환
+의건겸경근기도돈동립민상석선섭성손수식영용윤재정제조종준중진찬철태한현환 이갑건경교권나남니담든디라런름린만미민반브삭서석섭성소수순스슬식아안영온우원윤은재주준즈지진징찬택혁현화환
+익경균래렬상선성수순원준중진찬창철태표하한현환훈희
+인간갑걸검겸경곤구국권규균근기길덕득래로명모무문민배범벽보복봉비상석선섭성손수숙순승식실아열엽영옥용우욱원자재정제종주준지진찬창천철태택평표하한행혁협형혜호홍화환회후희
+일갑경곤관구국권규근남도동두룡민범봉상선섭성수순식신엽영용우웅원재제주진천철청표한해혁현형호홍화환훈희 임학헌 자경당록룡명미민선성야연영옥완운원유윤은인준지철춘향현형혜호홍훈흥 잔디
+장경교근대무미생석선섭수식열영용우욱원표혁현호환회훈흠희
+재갑건걸경곤관광교구국권규균근기덕도돌동량록룡륜림만명무문미민백범복봉상서석선섭성수숙순승식신앙억연열엽영옥완왕용우욱운웅원유윤율은이익인일정종준중진찬창천철청춘택필하학한항헌혁현형호홍화환황효후훈흥희
+전식혁 점식
+정각갑강건경곤관광구국권규균근기길남대덕도동두락란래렬례로록룡륜리린림립만명모목무묵문미민방배백범보복봉부빈상서석선섭성소수숙순승식신실아애양언연열영옥완용우욱운웅원윤은음의익인일임자재제주준진찬철춘치탁태택필하학한해행헌혁현협혜호화환효후훈휴희
+제강국규균남덕동두무민범상석선성세승연영왕우운원이하헌혁현형호환황훈 조미순식아안영운윤은이현형 존수화
+종갑건걸경관구국권규근기길남대덕도두락래렬록룡률린만명무묵문민배백범복봉부빈삼상서석선설섭성수숙순승식신아양억열엽영오옥완왕우욱운원윤은응익일임주준진찬창천철태택표필하학한해헌혁현협형호홍화환회효후훈희
+좌기 죄앙왕인 주건경관나남란령룡리만명미민봉빈상석선섭성수승식아애억언연열엽영와완용우원은익인일주찬천철택하한향헌혁현형혜호홍화환훈흥희
+준경교구규기길만모민배범병보상서석선섭성수승식아양연열엽영오용우원이익일재철태택평표하학한행헌혁현협형혜호홍환후희 중광국권근기길동락로문배부빈서석선섭손수식연원은혁현호화환회훈휘희 증남대미한현
+지겸광규근나남노담량룡만문미민범빈산상서석선섭성수숙순슬승아안애양언연열영예오완용우운웅원유윤율은인일찬창철태풍하한해행향헌혁현형혜호홍화환효후훈희
+진갑걸경곤관교구국권균근기길나남덕동래례록룡만명모목무미민백범보복봉부빈산삼상생서석선설섭성세솔수숙순승식실아애양열엽영오옥완용우욱웅원유응의이일장재종주준진찬창천철춘탁태택표하학한해행헌혁현형호홍화환후훈휘흥희
+차미연욱운원윤 찬가경기덕도동미민사서석선성송수숙식양열엽영오옥용우욱운웅윤종주진해혁현형호휘희
+창건경구국권규균근기길남덕동두렬룡림명모무묵민배범보복석선섭성손수숙순식언업연열엽영옥완용우욱운원윤의익일재제조종주준진평하학한헌혁현호화환회효훈흠희
+채경기령린림만민상서섭성연영옥용원윤은이임정진하헌현호 천계국군기모사서석수식우일택호 철건곤구권규균기래만민상석성수순승식언용우욱웅원주중진하학한현형호홍환훈희 청도보소수아옥용원일조천호 체리
+초랑록롱아안연원월윤은하현혜화희 축복 춘광군규근기남란방복삼석선섭성수식옥욱원위일자재택향호화흠희히 충교구길남대렬모무선수식우원현호환훈희 치구국규상성열영왕용우욱운원윤인정중형호홍화환훈
+칠권성승 카이 케이 탁현형희
+태강건겸경곤관구권규균근기남년동령리림망명문민범복봉상서석선섭성수순술승식아악양연열엽영오옥완왕용우욱운웅원유윤은이인일임정제조종주준중지진철춘평하한항향헌혁현형호홍화환후훈희
+택규근기상수열영우욱진현형환 토미 틀맨 파랑 판규석 팔권용 평구래우호효 푸른름 풍연조 필곤근립모상선성수순용우주준중현호화휴
+하경국권균나늘늬니다담라람랑련령룡루리린림민봉빈석선섭성수얀양연영와운원유윤율은이정준진 학규기년도래림만문민봉선성수순승연영용원자재주준진철
+한갑결경교구국규근글기길나동들량림만민별복봉비빈빛상새샘서섭성솔수슬승식신아얼열영용우욱울위일재정조종주준중진철필협호홍희 항길래로복석섭준진
+해경구근나남랑룡른리린림명무미민상선성솔송수숙승식심연영용욱운웅원은익인일정종주준진창철현 행검리석준진 향기미숙순욱이자희 헌구만수식영오일재정조진태표 혁교권규래명민발배봉상수순승신오인재주진철
+현경곤관광교구국규균근기덕도돈동룡만명모무미민배백범보빈산상서석선섭성수숙순승식아애영옥우욱웅일재전정제조종주준중지직진찬창채철탁태택하협호화희
+형곤교구국권규근기남도돈두래렬로록룡만모목무묵민배범보부산상서석선섭수숙순식용우욱운원윤은익인일조종주준중직진찬철탁태택표필호환
+혜경교근나동라란랑련령리린림미민빈상석선성수숙승신연영옥온원윤은이인자전정주준지진찬훈희 호건경곤균근기길남동랑룡림문민범봉산상석선섭성수승양언연열영왕용우웅원익인일재정제조준중진찬창철택
+홍걸구규균근기길도렬만목묵배범복빈석선섭수순식열영우욱원위윤일장재제종주준직진집천철희 화가갑길동랑룡리린선섭성수숙식연영용원자정준진평 환경규기동수영진희 황근보식제 회경성수열정찬
+효경곤근기남동리린림만민범빈상서석선섭성수숙순실심언연영원은이인일재정제종주준진찬철희 후란연영완원조 훈교기만석재정철현희 휘동성인준찬 흥군기길동래렬민배선섭수식신왕재주준진천철
+희갑경곤관구규균근나남덕도동두라락량련령로룡린목문범보봉상서석선섭성소수숙순승아연열영옥완용우욱웅원윤은인재정제종주준중지진찬창채천철춘탁태택팔헌현훈희 힘찬`.split(/\s+/u).map(row=>[row[0],row.slice(1)]));
+const longerGivenNames=new Set(`꽃노을 다누리 다니엘 맑은샘 미리내 미카엘 보드래 보라미 빛가람 빛나라 빛내리 사무엘 산다라 수잔나 어덕둥 온누리 요안나 요한나 유복자`.split(/\s+/u));
+// 위 이름에 성을 붙인 형태가 국립국어원 어휘(명사 혹은 용언 어간)와 겹치면 양쪽 해석을 남긴다.
+// 통계청 2015 인구주택총조사 성씨 상위 10개. https://kosis.kr/webtoon/images/idx103/103.html
+const familyInitials='김이박최정강조윤장임';
+const ambiguousFullNames=new Set(`강건하 강경하 강성하 강수일 강연하 강우량 강원도 강인하 강제성 박수하 이동하 이미지 이민국 이민자 이민하 이사하 이상하 이상화 이스트 이슬비 이양하 이어지 이용원 이용하 이유식
+이재민 이주민 이주하 이차원 이태리 이해심 임명식 임명하 임종하 장기화 장보기 장사하 장성하 장수하 장승제 장지문 정나미 정미소 정보원 정보지 정보통 정보화 정상인 정수리 정수장
+정연하 정원수 정정하 정지선 정지하 정진하 정치인 정화수 조리사 조바위 조사하 조상하 조선업 조성하 조아리 조용하 조인하 조정자 조정하 조제하 조종석 조종하 조준하 최대한 최신형
+최우선 최우수 최종회`.split(/\s+/u));
+function listedGivenName(name){
+ return name.length===2?Boolean(givenNameEndings.get(name[0])?.includes(name[1])):longerGivenNames.has(name);
+}
+function knownGivenName(name){
+ return lessonPeople.has(name)||listedGivenName(name)||
+  name.length===3&&familyInitials.includes(name[0])&&!ambiguousFullNames.has(name)&&listedGivenName(name.slice(1));
+}
+// 일반 이름이라도 '수영하고'는 수영하다의 활용일 수 있다. 원고의 배역 이름, 호칭, 명백한 공동 주어는 따로 확인한다.
+const predicateNameStems=new Set(`가미 가정 강건 강성 강인 강조 건국 건의 건재 경건 경기 경애 경영 경유 경주 경직 경호 공명 관용 관철 광고 광복 교환 구성 구수 구원 구현 귀화 규명 규정 기구 기권 기대
+기도 기만 기상 기용 기원 기인 기재 기진 기탁 남진 다운 다정 단호 달성 대기 대두 대련 대령 대범 대성 대우 대항 대화 도도 도안 도우 동경 동석 동원 동의 동일 동조 동화
+마주 만만 명석 명중 명철 무관 무모 무방 무사 무상 무성 무식 미령 미미 미숙 미진 미화 배신 보고 보람 보석 복수 복원 봉기 사랑 사용 사정 상경 상기 상대 상봉 상연 상영
+상용 상의 상이 상조 상주 석연 선동 선명 선임 선정 선택 선호 선회 성교 성대 성숙 성실 성원 성화 소담 소리 소원 소유 수도 수련 수리 수복 수비 수선 수수 수영 수용 수정
+수하 수학 수행 수호 순례 순애 순진 순화 승리 승복 승선 승인 승진 승화 시도 시원 시인 신성 신호 아담 애무 양순 양식 양양 양호 연구 연명 연상 연재 연주 영광 영구 영도
+영롱 영민 영원 예리 예정 예찬 오만 온유 완수 완주 요리 용서 용인 우람 우선 우수 우연 운영 원대 원만 원숙 원조 유구 유람 유랑 유리 유복 유수 유식 유연 유용 유인 유정
+유한 윤택 응모 응수 의도 의식 이만 이민 이식 이주 인수 인식 인용 인자 인정 인지 인하 인화 일관 일신 일주 자명 자옥 자원 자인 장대 장생 장수 장식 재건 재기 재수 재연
+재청 재현 정대 정렬 정리 정립 정복 정숙 정연 정의 정제 정진 정치 정화 주관 주선 준수 중화 증대 지순 지양 지연 지원 지향 진기 진동 진부 진상 진솔 진실 진열 진진 진학
+진행 진화 찬동 찬성 찬양 창건 창제 창조 채용 철수 청소 청아 청원 초록 초월 축복 충원 치열 치중 태연 태평 하산 하선 한정 항복 해명 행진 현명 현상 현숙 형용 환기 환영
+후원 희원`.split(/\s+/u));
+function ambiguousHadaName(name){
+ return recruitingHada.has(name)||predicateNameStems.has(name)||ambiguousFullNames.has(name);
+}
+// 국립국어원(2023), 국어 기초 어휘 선정 및 어휘 등급화 목록 전체(공공누리 제1유형). 출처는 clubLabelNouns 위에 있다.
+// XLSX SHA256 6eec715bca39d1006702da020f5c61a7a1f3db81fdb6101619f68d0b0ff70b53. 전체 시트 40,000행 B·D·F·G·H열.
+// 학교·동아리 직책을 확인하고, 한자 원어가 師·士·官·員으로 끝나며 다른 동형 명사 행이 없고 첫 뜻의
+// 첫 문장이 사람·직원·교사 등의 명사로 끝나는 직업을 더했다. 사람을 언급한 물건이나 관용구까지 뽑지 않는다.
+const recruitmentTitles=new Set(`가족원 간부 간호사 감독 감독관 감시원 감정사 강사 건축사 경비원 경호원 곡예사 공무원 관리원 관원 교감 교관 교도관
+교사 교수 교원 교육자 교장 교직원 구성원 궁사 기관사 노조원 논설위원 단원 단장 담당관 담당자 담임 당원 대변인
+대원 대의원 대표 대표자 도박사 도사 도우미 리더 마법사 마술사 미용사 미화원 반장 배달원 배심원 법관 변리사 변호사
+봉사자 부반장 부원 부장 부회장 분장사 비서관 비행사 사무원 사무장 사서 사장 사진사 사회자 상담원 생원 서기 선교사
+선생 선수 선장 세관원 소대원 소방대원 수간호사 수행원 순국열사 승무원 신입생 실장 심령술사 악사 안내원 약사 역무원 연구원
+연구자 연사 열사 영양사 외판원 요리사 용사 우편집배원 운동원 운전사 원장 위원 은행원 이발사 이사장 인턴 일원 임원
+재단사 재봉사 재판관 저명인사 점원 정보원 정원사 제빵사 조교 조련사 조리사 조사원 조원 조율사 조장 조종사 조합원 종업원
+주번 주인 주인장 주장 주재원 지방관 지휘관 지휘자 집배원 차관 책사 척척박사 총무 총장 코치 통신원 통역사 투사
+투우사 특파원 팀원 팀장 판매원 학부장 학사 학생회장 학장 한의사 환경미화원 회계 회계사 회사원 회원 회장 흥행사`.split(/\s+/u));
+// 상담사는 한국어기초사전 600148에서 확인한 직업 명사. https://krdict.korean.go.kr/kor/dicSearch/SearchView?ParaWordNo=600148
+recruitmentTitles.add('상담사');
+// 학습자·참가자·가족 등 명시적인 사람 명사. ‘저와 동갑’처럼 비교의 상대를 나타내는 술어는 공동 주어 근거가 아니다.
+const recruitmentMembers=new Set(`가입자 가족 간병인 고객 고모 고모님 고모부 고모할머니 고조할머니 고조할아버지 구경꾼 근로자 급우 기숙생 남동생 남매 남자 남편
+누나 누님 누이 단골 단골손님 대학생 대학원생 동급생 동기 동료 동문 동생 동창 동창생 따님 딸 딸아이 마누라
+매부 매형 며느리 모범생 방문객 배우자 벗 보호자 복학생 부모 부모님 부부 사돈 사위 사촌 삼촌 새내기 선배
+성인 손녀 손녀딸 손님 손자 수험생 숙모 스승 시누이 시동생 시아버지 시어머니 신랑 신부 실습생 아내 아들 아버님
+아버지 아빠 아우 아이 아저씨 아주머니 아줌마 어린이 어머니 어머님 언니 엄마 여동생 여자 연구생 연수생 오누이 오라버니
+오빠 외동딸 외동아들 외삼촌 외손녀 외손자 외숙모 외조모 외조부 외할머니 외할아버지 원생 유학생 이모 이모부 자녀 자매 자식
+장남 장녀 장모 장모님 장인 장학생 재학생 전학생 조부 조부모 조카 졸업생 지원자 직원 짝꿍 참가자 참석자 처남
+처제 친구 친동생 친언니 친척 친형 큰아버지 큰어머니 파트너 편입생 학부모 학생 학우 할머니 할아버님 할아버지 형 형님
+형부 형수 형수님 형제 후배 훈련생`.split(/\s+/u));
+// 위 어휘 중 일상적인 X하다 동사·형용사가 있거나 행위·과정의 뜻도 있는 말. ‘인턴하고’의 신분/과정은 발음이 같다.
+const actionRoleHeads=new Set(`감독 교감 단장 담임 대표 동기 벗 선수 인턴 조장 주장 코치 형 회계`.split(/\s+/u));
+// 같은 자료의 교육·체육·예술·전문 교과 분야 또는 행사·강의·활동을 뜻하는 명사. 확인된 사람 머리 앞에서만 수식어로 읽는다.
+const schoolRoleEvents=new Set(`가 가감승제 가곡 가공업 가극 가드 가락 가로대 가로축 가부키 가분수 가불 가사 가산 가성 가야금 가요 가요계 가요제 가운뎃점
+가위표 가장무도회 가장조 가정 가정일 가차 각계 각광 각기둥 각도 각본 각뿔 각형 간결체 간담회 간주곡 간호학 갈등 갈래 감독
+감상문 감탄문 감탄사 감탄형 갑 강건체 강당 강독 강세 강속구 강습료 강습반 강습생 강습소 강습회 강연회 강좌 강타 개강 개관식
+개교식 개막식 개원식 개인기 개인전 개인주의 개학 개학식 개회식 갤러리 거듭제곱 거문고 거센소리 건축술 건축학 검도 검산 검술 검열 겉넓이
+게이트 게이트볼 겨루기 격 격몽요결 격음 격투기 견우 견우직녀 결승선 결정타 결혼식 겹낫표 겹받침 경량급 경로잔치 경마 경마장 경보 경시대회
+경영학 경음 경음악 경제 경제계 경제학 경주 경주로 경주마 계급 계산법 계이름 계제 계주 계통 고고학 고교 고구려어 고동 고등학교
+고발정신 고생물학 고유어 고적대 고전주의 고차원적 고취 고풍 곡면 곡명 곡목 곡선 곡선형 곡집 곤봉 골 골대 골무 골문 골인
+골잡이 골키퍼 골프 골프공 골프장 골프채 곱 곱셈 곱셈표 곱하기 공 공격수 공고 공교육 공교육비 공납금 공배수 공식 공약수 공연회
+공작 공제 공집합 공청회 공통분모 공통어 공학 과 과거형 과목 과목낙제 과외 과정 과제 과학계 과학관 과학실 관 관계 관계식
+관악 관악기 관용구 관용어 관현악 관현악단 관형사 관형사형 관형어 괄호 광학 괘도 교감 교과 교과목 교과서 교관 교단 교대 교도
+교련 교목 교무 교무실 교본 교사 교생 교수 교수요목 교수용 교실 교양 교원 교육 교육가 교육감 교육계 교육법 교육부 교육비
+교육세 교육열 교육자 교육장 교육적 교육청 교육학 교육학자 교육회 교의 교장 교재 교재원 교직 교집합 교탁 교편 교향곡 교향악 교향악단
+교화 교훈 교훈가 구 구간 구개음 구개음화 구구 구구표 구기 구단 구도 구두점 구름판 구성 구어 구어체 구운몽 구음 구절
+구조 구호 국면 국문학 국민가요 국민학교 국세 국악 국악기 국어학 국제어 군사학 군악 굳히기 굴곡 굴절 굿거리장단 권투 귀동냥 그라운드
+그래프 그룹사운드 그리기 그림그래프 그림물감 그림씨 극 극대 극본 극시 극음악 극한 근 글감 글러브 글말 글방 금와 금혼식 급수
+급훈 기공식 기념식 기대치 기도 기록화 기마전 기말고사 기본기 기본형 기사문 기성회비 기수 기악 기악곡 기역 기울기 기타 기하 기하학
+기행문 긴소리 길 깍지 껍질 꼭짓점 꽹과리 꾸밈 꾸밈음 끝소리 끝자리 끝점 끼인각 나각 나누기 나눗셈 나발 나선 나이프 나팔
+낚시걸이 낚싯줄 난타 남고 남보라 남색 남성 남중 낭독회 낭만주의 낮은음자리표 낮춤 낮춤말 낱말 낱자 내각 내간체 내과 내신 내야
+내야수 내재율 내포문 네모 네모꼴 네트 노랑 노래 노랫가락 노어 노출 노크 노트 녹색 논리 논리학 논설 논설문 놀부 놀부전
+놀잇감 농고 농과 농구 농도 농부가 농악 농학 높은음자리표 높이뛰기 높임 높임말 높임법 누드 누르기 느낌표 늑목 능동태 늴리리야 니은
+다각형 다과회 다면체 다운 다의어 다이빙 다장조 다큐멘터리 단과 단군 단군왕검 단답형 단락 단소 단수 단식 단심가 단어 단역 단원
+단위 단음 단음계 단일어 단조 단체전 단타 단편 닮은꼴 닮음 닮음비 담채 담채화 담화 당구 당국 당김음 당파 닿소리 대
+대각선 대금 대단원 대동 대련 대면 대명사 대본 대분수 대비 대사 대수학 대응 대응각 대응변 대응점 대입 대중가요 대중문화 대중음악
+대취타 대칭 대칭축 대타 대풍류 대하드라마 대하소설 대학 대학교 대학원 대화체 대회 더하기 덤 덧셈 덩 데생 데칼코마니 도 도덕의식
+도돌이표 도레미 도레미파 도롱뇽 도루 도선 도수 도안 도움닫기 도입 도입부 도치 도핑 도학 도형 독립어 독백체 독서회 독어 독일어
+독주 독주곡 독주회 독창 독창곡 독창회 돋을새김 돌개바람 돌잔치 동격 동기 동기생 동등 동몽선습 동문회 동물학 동사 동시 동심 동심원
+동양화 동영상 동요 동음어 동음이의어 동의어 동조 동창회 동판화 동호회 동화 동회 되치기 된소리 두께 둔각 뒤집기 뒷소리 뒷자리 듀엣
+드라마 드라이버 드라이브 드라큘라 드럼 드롭 드리블 드릴 드림 듣기 들배지기 들이 등식 등차 등판 등호 디귿 디스플레이 디테일 땅볼
+때매김 뛰어가기 뜀뛰기 뜀틀 뜬공 뜻글자 뜻풀이 띄어쓰기 띠그래프 띠씨름 라 라단조 라운드 라이트 라이트급 라인 라켓 라틴 래프팅 랩
+러닝 러시아어 럭비 레 레게 레슬링 레이스 레인 레코드 레포츠 로마자 로맨스 롤러 롤러스케이트 루프 르포 리그 리드 리듬 리메이크
+리바운드 리사이틀 리을 리코더 릴레이 링 링크 마 마단조 마디 마라톤 마름모 마리오네트 마방진 마술피리 마우스피스 마운드 마이너스 마인드맵 마작
+마침꼴 마침표 마크 막대그래프 막돌 만장 만주어 만파식적 말 말소리 말없음표 말줄임표 말하기 맘보 망년회 맞춤법 매스 매체 맹모삼천 맹모삼천지교
+머플러 멀리뛰기 멍군 메달리스트 메조소프라노 멜로디 멜로디언 면적 명도 명령문 명사 명사형 명암 모눈 모눈종이 모데라토 모델 모둠 모방 모빌
+모사 모서리 모어 모음 모음곡 모음자 모자이크 모형 목가 목각 목공예 목마 목적격 목적어 목청소리 목탄 목판화 몫 몽고어 몽타주
+묘수 무기정학 무도 무도회 무드 무리 무성 무술 무시험 무용 무용곡 무채색 무한 무한대 묵화 묶음표 문과 문단 문맥 문법
+문법론 문어 문어체 문예 문예반 문자 문장 문제집 문체 문학 문학사 문화계 문화부 문화비 문화어 물감 물결 물구나무서기 물리 물리학
+물음표 뮤지컬 미 미개척지 미뉴에트 미대 미래 미래형 미로 미사 미술 미술사 미스터리 미식축구 미음 미지수 미팅 미학 민담 민속춤
+민속학 민예품 민요 민요풍 민족어 민족주의 민화 밀어내기 밀집 밑각 밑그림 밑넓이 밑면 밑변 밑자리 밑줄 바나나킥 바다색 바둑 바둑돌
+바둑알 바라춤 바른씨름 바리톤 바순 바스켓 바이엘 바이올린 바인딩 바장조 바탕색 박 박동 박물관 박사 박자 박타령 반구 반대말 반대색
+반말 반비례 반사판 반어 반올림 반원 반음 반의어 반전 반점 반주 반지름 반직선 반칙패 반향 반환점 받침소리 발라드 발레 발상
+발야구 발음 발차기 발코니 발표회 방면 방사선과 방송극 방언 방정식 방학 배경 배구 배드민턴 배따라기 배수 배양 배역 배영 배우
+배지기 배턴 배트 백업 백일잔치 백일장 백파이프 밴드 밸브 뱃노래 번트 법조계 법칙 법학 베이스 벨 변 변성 변수 변역
+변장술 변주 변주곡 변형 변환 별주부전 병창 병행 보고부르기 보모 보상 보색 보수 보어 보육원 보조사 보조선 보통학교 복선 복수
+복식 복싱 복합어 본능 본동사 본루 본문 본용언 볼 볼레로 볼륨 볼링 봅슬레이 봉체조 부각 부교수 부녀회 부등식 부등호 부사
+부사어 부심 부인과 부정문 부정형 부조 부채꼴 부채춤 부총리 부총장 부피 부호 북 북면 북장단 분 분과 분교 분단 분모
+분산 분수 분자 불가 불능 불문학 불사조 불안 불어 불연속 불협화음 붙임표 브리핑 브이 블레이드 블로킹 블루스 비 비교 비교급
+비극영화 비극적 비뇨기과 비례 비례식 비밀회의 비브라폰 비올라 비율 비읍 비트 비파 빗금 빗면 빗변 빙고 빠르기 빨강 빼기 뺄셈
+사 사각 사각기둥 사각뿔 사각형 사건 사계 사관 사관생도 사관후보생 사교육 사교육비 사다리꼴 사동사 사면 사물놀이 사범 사변형 사사조 사생화
+사선 사설시조 사실주의 사씨남정기 사역 사은회 사이시옷 사장조 사중주 사중창 사진기 사진술 사차원 사투리 사행시 사회 사회과 사회권 사회성 사회주의
+사회학 산림 산림녹화 산문 산문시 산부인과 산수 산수화 산술 산업 살풀이 삼각기둥 삼각뿔 삼각형 삼국지연의 삼색 삼원색 삼인칭 삼중주 삼중창
+삼진 삼차원 삼천리 삼총사 삼화음 상고 상관 상량식 상상도 상상화 상수 상징 상행 샅바 새말 색상 색상환 색소폰 색조 생도
+생물 생물학 생산성 생화학 생황 샤프 샹송 서간문 서곡 서당 서도 서동요 서문 서브 서사시 서술부 서술어 서술형 서양장기 서양화
+서예 서울 서유기 서재 서정시 서편제 서학 석고상 석사 석전 석판화 선 선교회 선발 선분 선생 선수 선수권 선수단 선수촌
+선율 선집 선풍 설명문 설장구 설화 성 성교육 성년식 성부 성분 성악 성악가 성악곡 성적 성조 성형외과 성화 성화대 세계관
+세계사 세단뛰기 세레나데 세례 세로줄 세로축 세모 세모꼴 세미나 세이프 세제곱 세트 세팅 세팍타크로 셈 셈여림 셔터 셔틀콕 소고 소괄호
+소나타 소년단 소년원 소도구 소리굽쇠 소리글자 소묘 소설 소수 소수점 소승 소싸움 소아과 소유격 소장 소재 소절 소조 소집 소켓
+소품 소프라노 소프트볼 소학 소학교 속공 속도 손 손오공 손질 솔 솔로 송년회 송별회 수 수강 수공 수구 수궁가 수능
+수동태 수렴 수로 수묵 수묵화 수비수 수사법 수상식 수식 수식어 수심가 수업 수업료 수영 수의학 수직 수직면 수직선 수채 수채화
+수치 수평 수평면 수평선 수필 수학 수학여행 수형도 수화 숙어 순발력 순색 순서쌍 술대 술어 숨쉬기 쉼표 슈팅 슛 스냅
+스노보드 스위치 스카이다이빙 스케이트 스케이트보드 스케이트장 스케이팅 스케치 스케치북 스코어 스코틀랜드 스크래치 스크린 스키 스타디움 스타일 스타카토 스텐실 스톱 스트라이크
+스트레스 스파이크 스펀지 스페이스 스펙트럼 스포츠 스푼 스핑크스 슬라이드 슬라이딩 슬로프 습관 승마 승무 승점 시 시구 시나리오 시나위 시드니
+시리즈 시무식 시사회 시상식 시선 시어 시업식 시옷 시조 시트콤 시행착오 식 식물학 신경과 신교육 신극 신기술 신데렐라 신뢰도 신문학
+신시 신조어 신좌익 신체시 신춘문예 신학 신학교 신화 실과 실기 실내악 실내악단 실로폰 실록 실책 실체 실학 심령술 심리 심리학
+심벌즈 심상 심청 심청가 심청전 심판원 심포니 십진법 십진수 쌍곡선 쌍기역 쌍디귿 쌍비읍 쌍시옷 쌍점 쌍지읒 쑥대머리 쓰기 씨름 아니리
+아동극 아랫변 아령 아리랑 아리아 아악 아웃 아이러니 아이스하키 아이큐 아쟁 아코디언 아테나 아폴론 아프로디테 악곡 악공 악기 악단 악대
+악보 악사 악센트 악장 안과 안다리 안단테 안드로메다 안무 안전사고 안타 안테나 알레그로 알토 알파 알파벳 암시 암전 앞소리 애국가
+애니메이션 액션 앤드 앵커 야간 야구 야구공 야구장 야구팀 야유회 야학 약어 약학 약혼식 양 양각 양감 양궁 양금 양반전
+양변 양성소 양수 양심 어간 어군 어근 어두 어린 어린이회 어미 어법 어부사시사 어순 어시스트 어원 어절 어조 어족 어학
+어학연수 어학원 어휘 어휘론 억양 언어학 업계 엇시조 에러 에세이 에스페란토 에어로빅 에이스 에피소드 엑스축 엠피스리 여고 여상 여성 여음
+여중 여학교 여행기 역광 역기 역도 역사 역사성 역삼각형 역학 역행 엮음 연 연결 연구개음 연극 연두 연등 연등회 연산
+연속 연속극 연속성 연수원 연습장 연승 연시조 연예계 연장 연장전 연주법 연주회 연중행사 연지 연출 연합 연합고사 연합회 연회 염불
+영 영결식 영문 영문법 영문학 영사기 영사실 영산회상 영어 영자 영패 영화 영화계 영화제 옆면 옆줄 예 예각 예배 예사소리
+예술계 예술제 예식 예학 옛시조 오각기둥 오각뿔 오각형 오너 오래달리기 오르간 오른씨름 오리엔테이션 오리온 오목 오버랩 오보에 오선지 오차 오케스트라
+오페라 오픈 옥타브 온음 온점 올려본각 올림말 올림표 올림피아드 올림픽 옹고집전 옹헤야 와아 와이축 왈츠 외과 외국어 외래어 외야 외야수
+외화 왼씨름 요들송 요소 요청 용상 용언 용적 우 우변 우승자 우이독경 우익 우쿨렐레 우화 운 운동감 운동회 운문 운율
+울림소리 울림통 웅녀 웅변대회 워킹 원 원그래프 원근감 원근법 원급 원기둥 원둘레 원말 원무 원반 원반던지기 원뿔 원뿔형 원색 원소
+원예 원예학 원운동 원음 원작 원점 원주율 원추 원통 원형 월드컵 월반 월사금 위기감 위상 윗변 유격수 유네스코 유년기 유도
+유리수 유미주의 유의어 유채색 유추 유치원 유토피아 유학 유화 유희 육각기둥 육각형 육면체 육상 육성회비 육자배기 육종학 윤리 율 율명
+으뜸음 은막 은유 은유법 은혼식 음 음각 음계 음높이 음량 음률 음색 음성 음성학 음소 음수 음악 음악계 음악극 음악실
+음악제 음악학 음악회 음역 음운 음운론 음이름 음자리표 음절 음정 음조 음표 음화 응답 의례 의문문 의문사 의미론 의성어 의술
+의식 의의 의인법 의태어 의학 의학계 이두 이름씨 이미지 이벤트 이비과 이비인후과 이어달리기 이응 이인칭 이젤 이중 이중주 이중창 이차
+이차원 이태리어 이행시 인당수 인라인스케이트 인류학 인문학 인물 인물도 인물화 인상 인쇄술 인수 인용문 인칭 인화 인화지 일 일급 일본어
+일어 일인칭 일차 일차원 일치 읽기 임명식 임원회 임학 입말 입술소리 입체 입학시험 입학식 잉여 자동사 자릿수 자모 자바라 자살골
+자서전 자습 자연 자연과 자연수 자연주의 자유시 자유주의 자유투 자유형 자음 자의식 자장가 자전 자주 자책골 자축연 자취 자치회 자칭
+자화상 작곡 작곡가 작곡자 작문 작은따옴표 작은북 잡가 잡색 장거리 장고 장구 장군 장기 장끼전 장단 장대높이뛰기 장례식 장르 장방형
+장송곡 장시 장음 장음계 장조 장타 장편 장학관 장학사 장화홍련전 재개 재교육 재생 재즈 재현 재회 잼버리 저변 저음부 저장품
+저학력 적시타 전개 전개도 전개식 전경 전공 전과 전달식 전람회 전력투구 전문 전문학교 전반전 전선 전시회 전우치전 전이 전쟁시 전주
+전주곡 전항 절 절단 절정 점보 점프 접두사 접미사 접사 접선 접속사 접속어 접영 접점 접촉 정계 정구 정규군 정다각형
+정돈 정물 정물화 정비례 정사각뿔 정사각형 정삼각형 정서법 정석 정수 정식 정신과 정악 정오각형 정육각형 정육면체 정점 정착 정치계 정치학
+정학 정형시 정형외과 정화 정확도 제곱 제례악 제사 제시 제시어 제우스 제위보 제자리걸음 제자리멀리뛰기 제작진 제전 제창 제트 조각 조각상
+조교 조교수 조기회 조깅 조동사 조련사 조례 조리개 조사 조소 조어 조연 조연출 조합 조형미 조회 족구 존재사 존칭 졸
+졸업 졸업생 졸업식 종강 종교계 종교학 종성 종속 종장 종점 좌고 좌담회 좌변 좌익 좌표 좌표축 주간 주객 주격 주니어
+주동 주법 주성분 주심 주어 주어부 주입 주자 주장 주제 주체 주축 죽도 죽창 준결승 준결승전 준공식 준말 줄글 줄넘기
+줄임표 줄표 줄풍류 중 중간고사 중거리 중견 중고등학교 중국어 중단원 중등 중등학교 중량급 중성 중심 중심각 중심선 중앙선 중엽 중장
+중주 중창 중창단 중퇴 중편 중학 중학교 중화 즉위식 즉흥곡 증명 지그재그 지도 지름 지리 지리학 지배 지수 지시문 지역
+지읒 지정사 지진아 지진학 지질학 지표 지휘 지휘법 지휘봉 지휘자 직각 직경 직녀 직사각형 직삼각형 직선 직육면체 진가 진도 진도표
+진동 진분수 진주 진행 진행형 진혼곡 질감 질풍노도 집단 집안일 집중 집짓기 집합 집회 징 짝수 짧은소리 차 차시 차용
+차용어 차원 착복식 착수 착지 참값 참고서 창 창던지기 창작품 채 채도 채색화 채편 챔피언 천문 천문학 천자문 철금 철봉
+철자 철자법 철퇴 철학 첨자 첫소리 청년회 청록 청록파 청문회 청사진 청음 청주 체급 체스 체언 체육 체육부 체육학 체육회
+체적 체전 체조 첼로 초단 초등학교 초상화 초서 초성 초장 초점 초크 초현실주의 총장 총집합 총회 최대치 최상급 최소치 최적화
+추도식 추모식 추상화 추임새 추정 추출 추측 축구 축구공 축국 축산학 축약 축전 축제 축하식 축하연 춘향 춘향가 춘향전 출발선
+출장 춤곡 춤사위 충혈 취임식 취주악 취타 취학 측면 치과 치사 치읓 친목회 카메라 카메오 카시오페이아 카타르시스 카트 칼춤 캉캉
+캐스터네츠 캠페인 커버 커브 커서 커트 컨트롤 컬링 케이오 코너 코넷 코러스 코미디 코스 코치 코트 콘서트 콘테스트 콘트라베이스 콜라주
+콧소리 콩트 쿠션 쿵후 큐레이터 큐피드 크레용 크레파스 크로키 크리스마스트리 큰따옴표 큰말 큰북 클라리넷 클라이맥스 클래식 클럽 클레이 클로버 클립
+키보드 키읔 킥 킬러 타 타격 타구 타동사 타령 타석 타선 타수 타악기 타원 타원형 타율 타이 타이머 타이탄 타이틀
+타임 타임아웃 타자 타점 탁구 탁구공 탁아소 탈락 탈춤 탐미주의 탑돌이 태권 태권도 태그 태극권 태극무늬 태껸 태클 태평소 택견
+탬버린 탱고 터널 터치아웃 턱걸이 텀블링 텃세 테 테너 테니스 테라스 테마 텍스트 템포 토 토끼전 토너먼트 토론회 토박이말 토스
+토씨 톤 통계 통계학 통사론 통신 통일부 통지표 통찰 통합 퇴임식 투각 투구 투수 투스텝 투시도 투우 퉁소 튜바 트라이앵글
+트랙 트럼펫 트럼프 트레이닝 트로트 트롬본 트리오 특강 특징 특활 티읕 팀 팀파니 팁 파 파국 파랑 파생 파생어 파스텔
+파울 파트 파티 판소리 판정승 판정패 판타지 판화 팔각 팔각형 팔걸이 팔등신 팔레트 팔모 팝송 패널 패러글라이딩 패스 패스볼 팩
+팬클럽 펀치 페가수스 페널티 페르세우스 페스티벌 펜싱 편경 편곡 편종 평균 평균값 평균대 평균치 평면 평면도 평서문 평시조 평양말 평영
+평행 평행봉 평행선 폐막식 폐회식 포물선 포볼 포세이돈 포수 포인트 포환 포환던지기 폭주 폴 폴카 표기법 표면적 표본 표상 표제어
+표준말 표준어 표창 풀이 품사 품새 품세 품평회 풋고추 풍경화 풍금 풍란 풍물 풍물놀이 풍속도 풍속화 풍악 프랑스어 프로듀서 프로젝트
+플라멩코 플래시 플랫 플랫폼 플러스 플레이 플롯 플루트 피구 피그말리온 피날레 피노키오 피동 피동문 피동사 피부과 피스 피아노 피아니스트 피에로
+피읖 필기시험 필드 필드하키 필름 하모니 하모니카 하이라이트 하키 하트 하프 학계 학과 학교 학교생활 학군 학군단 학급 학기 학년
+학년도 학당 학력 학령기 학사 학생부 학생회 학습서 학습장 학습지 학예회 학용품 학우회 학원 학원비 학위 학장 학적 학적부 학점
+학춤 학칙 학회 한국말 한국어 한국학 한국화 한문학 한시 한판 한학 함수 함축 합 합기도 합동 합성 합성어 합주 합주곡
+합집합 합창 합창곡 항 항법 해결 해금 해머 해모수 해프닝 핸드볼 핸디캡 행 행렬 행정법 행정직 행정학 행진곡 향가 향악
+향연 향피리 허 허구 허들 허무 허생전 허수 허용 헤딩 헤르쿨레스 헬스 현 현상 현악 현악기 현재형 협공 협연 협의회
+협주곡 협회 형용사 형태론 형태소 호 호구 호국단 호른 호수 호응 혼례 혼례식 혼성 혼영 혼인식 홀소리 홀수 홀짝 홈런
+홍길동 홍길동전 홍익인간 화각 화법 화용론 화음 화장술 화조 화학 화훼 확률 환상곡 환영회 환웅 환인 환조 활동사진 활쏘기 활용
+활용형 회 회갑연 회견 회동 회문 회식 회오리바람 회의 회장 회장단 회전체 회전축 회전판 회합 회화 획 횡영 효과음 후렴
+후반전 후원회 후프 후항 훈련 훈몽자회 훈민정음 훈장 휘슬 휴교 휴머니즘 휴학 흉부외과 흉상 흑백 흥부 흥부가 흥부전 희곡 히읗
+히트 힙합`.split(/\s+/u));
+function inflectedRecruiter(name,known){
+ if(!name)return false;
+ // ‘손님’은 한 단어다. ‘손님들’, ‘조교님들’도 각 단계에서 먼저 온전한 명사를 찾는다.
+ if(known(name))return true;
+ const singular=name.replace(/들$/u,'');
+ if(singular!==name&&known(singular))return true;
+ const base=singular.replace(/(?:님|분)$/u,'');
+ return base!==singular&&known(base);
+}
+function recruitingHumanNoun(name){
+ return inflectedRecruiter(name,word=>recruitmentMembers.has(word)||recruitmentTitles.has(word)||personalRole.test(word));
+}
+function recruitingTitle(name){
+ return inflectedRecruiter(name,word=>recruitmentTitles.has(word));
+}
+function recruitingName(name,cast){
+ const known=person=>cast?.some(actor=>actor.normalize('NFC')===person)||knownGivenName(person);
+ return known(name)||name.endsWith('이')&&known(name.slice(0,-1));
+}
+function recruitmentParticipant(name,cast,withHago=false){
+ if(!name)return false;
+ if(withHago&&actionRoleHeads.has(name))return false;
+ return /^(?:저|나|우리|저희|씨|님)$/u.test(name)||recruitingHumanNoun(name)||recruitingName(name.replace(/(?:씨|님)$/u,''),cast);
+}
+// 배역에 실제 쓰인 ‘박 조교’, ‘축제 담당자’처럼 앞말이 붙은 호칭과 ‘총무 하린’을 한 사람으로 읽는다.
+// ‘저와 만난 조교 둘이’의 ‘만난’은 앞 절에 속하므로 주어 명사구의 시작이 될 수 없다.
+function recruitingPersonStart(words,at,person,cast){
+ const modifier=words[at-1];
+ if(!modifier)return at;
+ // 배역과 학습 어휘의 한 단어(‘단골손님’)는 띄어서 말해도 같은 사람이다.
+ if(recruitingHumanNoun(modifier+person))return at-1;
+ if(recruitmentAdnominal(modifier))return at;
+ if(recruitingHumanNoun(person)){
+  if(eventGroup(modifier))return at-(ownsTableEntry(words[at-2])?2:1);
+  // ‘하린 동생’, ‘남자 친구’처럼 조사 없이 이어진 사람 명사구도 동반자 한 명을 가리킨다.
+  if(ownsTableEntry(modifier)||recruitingName(modifier,cast)||modifier==='남자'||modifier==='여자')return at-1;
+ }
+ if(recruitingTitle(person)){
+  // ‘카페 주인’, ‘공방 사장님’은 시설을 운영하는 사람 한 명이다. 앞의 ‘만난’ 같은 관형절은 넘지 않는다.
+  if(clubFacility(modifier)||eventNoun(modifier)||schoolRoleEvents.has(modifier))return at-1;
+  if(modifier.length===1&&familyInitials.includes(modifier)||recruitingTitle(modifier))return at-1;
+ }
+ return recruitingTitle(modifier)&&recruitingName(person,cast)?at-1:at;
+}
+// 국립국어원의 ‘-오다’ 동사에서 오다를 뗀 앞말과, 위 두 음절 이상 인명의 교집합.
+const namesBeforeMotionWa=new Set(['지나']);
+function linkedRecruiter(word,cast){
+ const link=word?.match(/^([가-힣]+?)(하고|이랑|랑|와|과)$/u);
+ if(!link)return false;
+ const [,name,particle]=link;
+ // '돌아와'는 동사이고 '하린과'는 사람을 잇는다. '지나와'는 지나(인명)와 지나오다가 겹친다.
+ if(particle==='하고'&&ambiguousHadaName(name)||particle==='와'&&namesBeforeMotionWa.has(name))return false;
+ return recruitmentParticipant(name,cast,particle==='하고')||recruitingGroup(name);
+}
+// ‘나와, 지수가’는 잠깐 쉰 공동 주어와 선행 이동을 글만으로 구별하기 어렵다. 그 쉼표만 단어에 남긴다.
+function recruiterWords(text){
+ return text.match(/나와\s*[,，]|[^\s,，]+/gu)??[];
+}
+function speakerInRecruitingGroup(words,at,name,cast){
+ let i=at-1;
+ const collective=/^(?:모두|모두들|전부|전체|둘|셋)$/u.test(name);
+ if(eventGroup(words[i]??'')&&ownsTableEntry(words[i-1])){
+  // 우리 반 모두는 화자를 포함하지만 우리 반 둘은 반의 일부일 수 있다.
+  if(collective&&!/^(?:둘|셋)$/u.test(name))return true;
+  i-=2;
+ }
+ if(collective&&/^(?:우리|저희)(?:들)?$/u.test(words[i]))return true;
+ if(collective&&i>1&&/^(?:씨|님)$/u.test(words[i])&&linkedRecruiter(words[i-2],cast)&&!recruitmentAdnominal(words[i-1]))i-=2;
+ if(!collective)i=Math.min(i,recruitingPersonStart(words,at,name,cast)-1);
+ else if(i>=1&&recruitmentParticipant(words[i],cast)){
+  const start=recruitingPersonStart(words,i,words[i],cast);
+  if(start<i&&linkedRecruiter(words[start-1],cast))i=start-1;
+ }
+ if(collective&&i>0&&linkedRecruiter(words[i-1],cast)){
+  // '지수와 저 둘이'는 마지막 구성원이 화자다. '저와 지수 둘이'는 앞 구성원도 확인한다.
+  if(/^(?:저|나)$/u.test(words[i]))return true;
+  const member=words[i];
+  if(recruitmentAdnominal(member))return false;
+  // '저와 하린 둘이'는 함께 모집하지만 '저와 상의하고 둘이'의 화자는 상의한 상대다.
+  if(recruitmentParticipant(member,cast))i--;
+ }
+ // '저하고 지수가'의 '하고'는 조사다. '저와 상의하고 지수가'처럼 앞 절의 동사일 수도 있는 말은 넘지 않는다.
+ for(;i>=0;i--){
+  if(/^나와\s*[,，]$/u.test(words[i])){
+   const role=words[i-1];
+   return Boolean(role?.endsWith('인')&&recruitingHumanNoun(role.slice(0,-1)));
+  }
+  if(/^(?:저|나|우리|저희)(?:와|과|하고|랑|이랑)$/u.test(words[i])){
+   // '나와 지수가'의 나는 공동 주어다. '카페에서 나와 지수가'의 나와는 이동을 나타낸다.
+   if(words[i]!=='나와'||i===0)return true;
+   const previous=words[i-1];
+   // 두 번째 이후의 '나와'를 공동 주어로 보려면 앞에도 실제 구성원이 있어야 한다.
+   // '집을 나와/카페에서 나와'는 출발점을, '지수와 나와'는 이어진 사람을 가리킨다.
+   if(previous.endsWith('인')&&recruitingHumanNoun(previous.slice(0,-1)))return true; // '시식 담당자인 나와 지수'
+   if(/^(?:저|나|저희|우리)(?:와|과|랑|이랑|하고)$/u.test(previous)||!linkedRecruiter(previous,cast))return false;
+   // ‘교실에서 천천히 동생과 나와’처럼 동반자와 출발점 사이에 부사가 들어갈 수 있다.
+   let before=i-1;
+   while(before>=0&&linkedRecruiter(words[before],cast)){
+    const person=words[before].replace(/(?:이랑|하고|랑|와|과)$/u,'');
+    before=recruitingPersonStart(words,before,person,cast)-1;
+   }
+   // 앞 절·주어를 만나면 멈춘다. ‘방을 … 나와’의 출발점은 시설 이름 목록에 없어도 드러난다.
+   for(;before>=0;before--){
+    const word=words[before];
+    if(targetQuantity.test(word))break; // '20명을 하린과 나와 수빈이가 모집한다'의 인원은 장소가 아니다.
+    if(/에서(?:는|도|만)?$/u.test(word)||/[을를]$/u.test(word)&&!participantNoun.test(word))return false;
+    if(rowSpeaker(word)||recruitmentAdnominal(word)||consultsMaterial.test(word)||/(?:대로|따라|뒤|후|해서|하고|려고|지만|므로)$/u.test(word))break;
+   }
+   return true;
+  }
+  if(!linkedRecruiter(words[i],cast))break;
+  if(i&&/^(?:씨|님)(?:와|과|하고|랑|이랑)$/u.test(words[i])&&!recruitmentAdnominal(words[i-1]))i--;
+  else i=recruitingPersonStart(words,i,words[i].replace(/(?:이랑|하고|랑|와|과)$/u,''),cast);
+ }
+ return false;
+}
+// 주어가 행 이름이나 수량의 앞·뒤 어느 곳에 와도 같은 모집 술어에 속한다.
+function otherRecruitmentSubject(frame,column,pairs,topicAt){
+ const words=recruiterWords(frame);
+ for(let i=words.length-1;i>=0;i--){
+  const word=words[i];
+  if(rowSpeaker(word))return false;
+  if(/므로$/u.test(word))break; // ‘신청자가 많으므로’는 모집의 이유를 말한 절이다.
+  if(/^\d/u.test(word)||recruitmentAdjunct.test(word)||clubNameAt(words,i))continue;
+  if(anotherClaimActor(word)||memberRecruitmentTopic(words,i,column,pairs,i===topicAt)){
+   const name=word.replace(/(?:께서(?:는|도)?|[은는이가])$/u,'');
+   if(speakerInRecruitingGroup(words,i,name,column.recruiterNames))return false;
+   // ‘저희 요가 동아리가’의 소유자는 같은 동아리 이름 전체에서 찾는다.
+   return !applicationTeam.test(name)||!speakerRunsOrBelongsToTeam(words,i,name,column);
+  }
+  const period=recruitmentPeriod.exec(words.slice(Math.max(0,i-3),i+1).join(' '));
+  if(period){i-=period[0].trim().split(/\s+/u).length-1;continue;}
+  // '지수가 지원금 신청서에 … 모집하기로 했다'의 문서명과 조사는 모집 주어를 바꾸지 않는다.
+  const location=word.match(/^(.+?)(?:에서|에)(?:는|도|만)?$/u)?.[1];
+  if(location){
+   const forms=documentNames(column);
+   const start=forms.reduce((first,form)=>{
+    const parts=form.split(' '),from=i-parts.length+1;
+    return from>=0&&parts.at(-1)===location&&parts.slice(0,-1).every((part,k)=>part===words[from+k])?Math.min(first,from):first;
+   },i+1);
+   if(start<=i){
+    // '지수가 낼 신청서에'만으로는 화자가 결정했다고 확정할 수 없다. 뒤에서 '제가'를 밝히면 먼저 읽힌다.
+    i=start;
+    const modifier=words[i-1];
+    // '선생님이 보실/읽으실 신청서'에서는 높임 -(으)시- 앞의 어간이 문서의 관형절에 속한다.
+    const polite=modifier?.match(/^(.+?)(?:으)?[실신]$/u)?.[1];
+    if(recruitmentAdnominal(modifier)||polite&&(recruitingPredicates.has(polite)||/(?:하|되)$/u.test(polite))){
+     i--;
+     const inner=i-1;
+     if(inner>0&&rowActor(words[inner])){
+      const subjectStart=recruitingPersonStart(words,inner,words[inner].replace(/(?:께서|[은는이가])$/u,''),column.recruiterNames);
+      if(subjectStart>0&&rowActor(words[subjectStart-1]))i=subjectStart;
+     }
+    }
+    continue;
+   }
+   if(clubFacility(location)&&i>=2&&rowActor(words[i-2])&&recruitmentAdnominal(words[i-1])){
+    i-=2;continue; // '제가 일하는 카페에서'의 제가만 장소 수식에 속한다.
+   }
+   if(eventNoun(location,column.subjectEvents)||physicalSite.test(location))continue;
+  }
+  if(participantNoun.test(word)&&/^(?:참가|참석|참여)(?:할|하는|하려는)$/u.test(words[i-1])){
+   i--;continue; // '시식 행사에 참여할 사람을'은 모집 대상이다.
+  }
+  if(consultsMaterial.test(word)&&/(?:해|해서|하여|하여서)$/u.test(word)&&/[을를]$/u.test(words[i-1]??'')){
+   i--;continue; // '표를 참고해'에서 참고한 자료는 목적어이고 같은 절의 모집 주어는 남는다.
+  }
+  if(opinionAdverb.test(word))continue;
+  const name=word.replace(/(?:의|에서(?:는|만|도)?|[을를])$/u,'');
+  if(ownsTableEntry(word)||eventGroup(name)||eventNoun(name,column.subjectEvents)||recruitmentVenue(name)||
+   /(?:의|에서(?:는|만|도)?|[을를])$/u.test(word))continue;
+  break; // ‘지수가 추천한 행사’의 지수는 추천한 사람이다.
+ }
+ return false;
+}
+function anotherPersonsRecruitment(line,rows,column,pairs){
+ if(!column.answerDocument||!rows.length||!line.includes('모집'))return false;
+ const outside=new Set();
+ let start=0;
+ for(const verb of line.matchAll(/(?<![가-힣])모집[가-힣]+/gu)){
+  const ending=verb[0].slice(2),end=verb.index+verb[0].length;
+  const sentence=line.slice(end).split(speechBoundary,1)[0];
+  if(!statedEnding.test(ending)&&!(ending==='하기로'&&currentTableDecision.test('기로'+sentence)))continue;
+  const frame=line.slice(start,verb.index).split(speechBoundary).at(-1);
+  start=end;
+  const offset=verb.index-frame.length,targets=rows.filter(row=>row.at>=offset&&row.end<=verb.index);
+  if(!targets.length)continue;
+  const text=applyEvidence(frame,targets.map(row=>({at:row.at-offset,end:row.end-offset,text:' '})));
+  // 표의 행 바로 앞에 남은 화제만 판별한다. 그 뒤에 붙은 ‘이번 학기에’는 시점이고,
+  // ‘신청서를 읽은 뒤’, ‘시식회에 참여하는 학생들을’의 읽은/참여하는은 앞 구절의 용언이다.
+  const lead=frame.slice(0,targets[0].at-offset).trimStart().replace(/[\s,，]+$/u,'');
+  const beforeRow=lead.replace(recruitmentPeriod,'').replace(/[\s,，]+$/u,'');
+  const topicAt=beforeRow?beforeRow.split(/[\s,，]+/u).length-1:-1;
+  const other=otherRecruitmentSubject(text,column,pairs,topicAt);
+  for(const row of targets)if(other)outside.add(row.index);else outside.delete(row.index);
+ }
+ return outside.size>0;
 }
 function columnEvidence(spec,line,actions,goals,isTableMetric,models){
  const column=spec.pairColumn,pairs=spec.orderedPairs;
@@ -4004,9 +4850,10 @@ function columnEvidence(spec,line,actions,goals,isTableMetric,models){
    const stop=reached?.[2]&&/(?:습니다|어요|다)$/.test(reached[2])&&!/^[.!?]/.test(after.slice(reached[0].length))?'.':'';
    edits.push({at:label.end,end,text:start+column.target+' '+total+stop});
  }
+ const otherRecruiter=anotherPersonsRecruitment(line,rows,column,pairs);
  const negationLine=negationEdits.length?applyEvidence(line,[...edits,...negationEdits]):undefined;
  line=applyEvidence(line,edits);
- return {line,uncertain:resolution.uncertain||otherRowQuestion,negationLine:negationLine??(edits.some(edit=>edit.negated)?line:undefined)};
+ return {line,uncertain:resolution.uncertain||otherRowQuestion||otherRecruiter,negationLine:negationLine??(edits.some(edit=>edit.negated)?line:undefined)};
 }
 const differenceStatement=new RegExp('(?<![\\p{L}\\p{N}.])(\\d+(?:\\.\\d+)?)('+counters+')'+
  '(?:이|가|이나|나|만큼)?\\s*(?:더\\s*)?(많|적|늘|줄|증가|감소)[가-힣]*(?:[.!?])?$', 'u');
@@ -4113,7 +4960,7 @@ export function gate({transcript,seconds=0,language=''}={}){
 /**
  * 대사 한 줄의 판정. spec: 칸 명세 {id, line, to, ending?, keys:[{word, alts?}], names?(장면에 나오는 사람 이름 모두 — 학습자 배역 포함), variants?, minSyllables?,
  * orderedPairs?(절 순서대로 [기준, 값]. 각 자리는 표면형 문자열 또는 같은 뜻의 문자열 배열),
- * pairColumn?(순서쌍을 읽을 표의 열 이름 {target, others:[다른 열 이름], subjects?:[행의 비교 지표 표현], subjectEvents?:[지표 앞에 붙는 행사명], answerDocument?:학습자가 답을 적는 문서 이름, answerDocumentAliases?:같은 문서의 다른 이름들}),
+ * pairColumn?(순서쌍을 읽을 표의 열 이름 {target, others:[다른 열 이름], subjects?:[행의 비교 지표 표현], subjectEvents?:[지표 앞에 붙는 행사명], answerDocument?:학습자가 답을 적는 문서 이름, answerDocumentAliases?:같은 문서의 다른 이름들, recruiterNames?:[모집 대화에 등장하는 배역의 이름·별칭]}),
  * free?(학습자가 스스로 만드는 말 — 일반 핵심 말의 누락만으로 노트를 주지 않는다)}.
  * heard: {transcript, seconds?(녹음 길이), speechSeconds?(실제로 말한 시간), language?}.
  * 돌려주는 것: {status:'ok'|'no_speech'|'not_korean'|'too_fast'|'unclear', verdict:'pass'|'note'|null, note:null|{kind:'ending'|'length'|'missing',…}, sure, checks}

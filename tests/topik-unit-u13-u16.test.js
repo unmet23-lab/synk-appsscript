@@ -2495,6 +2495,73 @@ test('U15-B에서 부정한 신청서 주인과 실제로 확인한 주인을 �
   }
 });
 
+test('U15-B는 같은 반 학생의 모집 결정을 전한 답과 자기 동아리의 모집 결정을 구분한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const [phrase, independent] of [
+    ['우리 반 지수가 동아리의', false],
+    ['저희 학과 유진이 동아리의', false],
+    ['우리 반 지수는', false],
+    ['저희 학과 유진은', false],
+    ['우리 지수가 동아리의', false],
+    ['지수가 동아리의', false],
+    ['제가 저희 동아리의', true],
+    ['우리 반 전통 놀이 동아리의', true],
+    ['우리 반 요가 동아리의', true],
+    ['저희 종이 공예 동아리의', true],
+    ['우리 어린이 요리 동아리의', true],
+    ['우리 길고양이 돌봄 동아리의', true],
+    ['저희 환경 지킴이 동아리의', true],
+    ['저희 전통 팽이 동아리의', true],
+    ['저희 꽃꽂이 동아리의', true],
+    ['우리 반 친구 지수가 동아리의', false],
+    ['우리 신입생 지수가 동아리의', false],
+    ['우리 초급반 유진이 동아리의', false],
+    ['우리 동네 지수가 요리 동아리의', false],
+    ['우리 반 요리 길잡이 동아리의', true],
+    ['저희 나들이 동아리의', true],
+    ['저희 달팽이 동아리의', true],
+    ['저희 멸종위기 호랑이 보호 동아리의', true],
+    ['저희 호랑이 보호 동아리의', true],
+    ['저희 야생 호랑이 관찰 동아리의', true],
+    ['저희 백두산 호랑이 동아리의', true],
+    ['저희 아기 호랑이 돌보기 동아리의', true],
+    ['저희 새끼 호랑이 관찰 동아리의', true],
+    ['저희 어미 호랑이 보호 동아리의', true],
+    ['저희 호랑이 사랑 동아리의', true],
+    ['저희 호랑이 돌보기 동아리의', true],
+    ['저희 호랑이 지키기 동아리의', true],
+    ['저희 국물떡볶이 만들기 동아리의', true],
+    ['저희 국물 떡볶이 만들기 동아리의', true],
+    ['우리 반 연주가 요리 동아리의', false],
+    ['저희 파랑이 요리 동아리의', false],
+    ['우리 반 반딧불이 관찰 동아리의', true],
+    ['저희 거북이 동아리의', true],
+    ['우리 반 달맞이 동아리의', true],
+    ['우리 반 지은이 동아리의', false],
+    ['우리 반 조교 호랑이 동아리의', false],
+    ['우리 신입생 호랑이 동아리의', false],
+    ['우리 반 총무 호랑이 보호 동아리의', false],
+    ['우리 반 교수님 호랑이 동아리의', false],
+    ['우리 반 연주가 동아리의', false],
+    ['저희 파랑이 동아리의', false],
+    ['우리 신입생 가을이 동아리의', false],
+    ['우리 반 지수가 요리 동아리의', false],
+  ]) {
+    for (const count of [20, 25]) {
+      const transcript = `학교에서 받은 안내에 적힌 대로, 저는 ${phrase} 시식 행사에서 아침에는 40명, 저녁에는 ${count}명을 모집하기로 했다고 말씀드립니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      const expected = count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true];
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers], expected, transcript);
+    }
+  }
+  for (const [subject, independent] of [['우리 반 지수가', false], ['제가', true]]) {
+    const transcript = `${subject} 아침에는 40명, 저녁에는 20명을 모집하기로 했습니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+    const { verdict, sure, note } = judgeLine(spec, { transcript });
+    assert.deepEqual([verdict, sure, note], ['pass', independent, null], transcript);
+  }
+});
+
 test('U15-B는 모집 대상 뒤에 오는 행사 장소와 모집 시기를 분리한다', async () => {
   const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
   const spec = specOf(loadUnit('U15').measure.B);
@@ -2608,4 +2675,320 @@ test('U15-B는 차기 소유자를 30번 되풀이해도 바로 판정한다', a
     assert.ok(took < 50, place + ' ' + took + 'ms');
   }
   assert.equal(run('바로 이 차기 가의 차기 가의 회의에서').result.sure, true);
+});
+
+test('U15-B 모집 주어는 수량 앞뒤에서 같은 사람을 가리키며 추천절의 주어와 구분한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const [statement, independent] of [
+    ['우리 반 지수는 이번 학기에 아침에는 40명, 저녁에는 20명을 모집하기로 했습니다.', false],
+    ['저와 상의하고, 우리 반 지수가 아침에는 40명, 저녁에는 20명을 모집하기로 했습니다.', false],
+    ['아침에는 40명, 저녁에는 20명을 우리 반 지수가 모집하기로 했습니다.', false],
+    ['아침에는 제가 40명을 모집합니다. 저녁에는 지수가 20명을 모집합니다.', false],
+    ['우리 반 지수가 아니라 제가 아침에는 40명, 저녁에는 20명을 모집하기로 했습니다.', true],
+    ['지수가 추천한 동아리의 시식 행사에서 아침에는 40명, 저녁에는 20명을 모집합니다.', true],
+    ['신청자가 많으므로 저희 요가 동아리가 아침에는 40명, 저녁에는 20명을 모집합니다.', true],
+    ['저희 종이 공예 동아리가 아침에는 40명, 저녁에는 20명을 모집합니다.', true],
+    ['저희 환경 지킴이 동아리가 아침에는 40명, 저녁에는 20명을 모집합니다.', true],
+    ['저희 달맞이 동아리가 아침에는 40명, 저녁에는 20명을 모집합니다.', true],
+    ['우리 반 지수가 만든 동아리가 아침에는 40명, 저녁에는 20명을 모집합니다.', false],
+  ]) {
+    const transcript = statement + ' 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.';
+    const { verdict, sure, note } = judgeLine(spec, { transcript });
+    assert.deepEqual([verdict, sure, note], ['pass', independent, null], statement);
+  }
+});
+
+test('U15-B는 화자가 운영하거나 속한 동아리와 다른 사람이 운영하는 동아리를 구분한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const [subject, independent] of [
+    ['제가 대표를 맡은 동아리가', true], ['저희가 운영하는 동아리가', true],
+    ['저희가 운영하는 동아리는', true], ['제가 속한 동아리가', true],
+    ['저희가 함께 운영하는 요가 동아리가', true], ['지수가 대표를 맡은 동아리가', false],
+    ['지수가 운영하는 동아리가', false], ['저희가 방문한 동아리가', false],
+    ['저와 지수가 운영하는 동아리가', true], ['우리 모두가 운영하는 동아리가', true],
+    ['저와 만난 지수가 운영하는 동아리가', false],
+    ['제가 운영하는 카페 맞은편 동아리가', false], ['제가 운영하는 카페 앞 동아리가', false],
+    ['제가 운영하는 카페 동아리가', true], ['제가 운영을 맡은 동아리가', true],
+    ['제가 활동하는 동아리가', true], ['지수가 활동하는 동아리가', false],
+    ['제가 운영을 하는 동아리가', true], ['제가 활동을 하는 동아리가', true],
+    ['저희가 소속돼 있는 동아리가', true], ['지수가 소속돼 있는 동아리가', false],
+    ['제가 운영을 맡은 카페 뒤쪽 동아리가', false], ['제가 운영하는 카페 왼편 동아리가', false],
+    ['제가 활동하는 체육관 뒤쪽의 동아리가', false],
+    ['제가 운영을 맡은 카페 위층 동아리가', false], ['제가 운영하는 카페 지하 동아리가', false],
+    ['제가 운영하는 카페 창업 동아리가', true], ['제가 운영하는 카페 연구 동아리가', true],
+    ['제가 운영하는 공방 체험 동아리가', true], ['제가 운영하는 공방 위층 동아리가', false],
+    ['제가 운영하는 공방 별관 동아리가', false], ['제가 운영하는 공방 옥상 동아리가', false],
+    ['제가 운영하는 카페 바로 건너 동아리가', false], ['제가 운영하는 카페 지하실 동아리가', false],
+    ['제가 운영하는 카페 지하실의 우리 동아리가', true], ['제가 운영하는 카페 바로 건너의 우리 동아리가', true],
+    ['제가 운영하는 카페 주차장 동아리가', false], ['제가 운영하는 공방 탈의실 동아리가', false],
+    ['제가 운영하는 카페 사진 동아리가', true], ['제가 운영하는 공방 공예 동아리가', true],
+    ['제가 운영하는 카페 쪽 동아리가', false], ['제가 운영하는 카페 이웃 동아리가', false],
+    ['제가 운영하는 이웃 돕기 동아리가', true], ['제가 속한 이웃 사랑 봉사 동아리가', true],
+    ['지수가 운영하는 이웃 돕기 동아리가', false], ['제가 운영하는 이웃 동아리가', false],
+    ['제가 운영하는 쪽 염색 동아리가', true], ['제가 운영하는 그 쪽 사진 동아리가', false],
+    ['제가 운영하는 공방 도예 동아리가', true], ['제가 운영하는 체육관 레슬링 동아리가', true],
+    ['제가 운영하는 공방 그릇 빚기 동아리가', true], ['제가 운영하는 공방 종이 엮기 동아리가', true],
+    ['제가 운영하는 도서관 분관 책벌레라는 동아리가', false], ['제가 운영하는 도서관 분관의 우리 동아리가', true],
+    ['제가 운영하는 카페 끝방 독서 동아리가', false], ['제가 운영하는 카페 끝방 소리모음이라는 동아리가', false],
+    ['제가 운영하는 카페 끝방의 우리 동아리가', true], ['제가 운영하는 공방 가방 만들기 동아리가', true],
+    ['제가 운영하는 카페 크기 동아리가', false], ['지수가 운영하는 체육관 레슬링 동아리가', false],
+    ['제가 운영하는 편 가르기 놀이 동아리가', true], ['제가 운영하는 카페 이웃 돕기 동아리가', false],
+    ['제가 운영하는 카페 중간층 동아리가', false], ['제가 운영하는 카페 창업 이웃 동아리가', false],
+    ['제가 운영하는 카페 모루 동아리가', false], ['제가 운영하는 카페 모루 지질학 동아리가', true],
+    ['제가 운영하는 카페 모서리 동아리가', false], ['제가 운영하는 카페 가야금 동아리가', true],
+    ['제가 운영하는 카페 모루 만들기 동아리가', true], ['제가 운영하는 카페 모루라는 동아리가', true],
+    ['제가 운영하는 카페 모루 이웃 사진 동아리가', false], ['제가 운영하는 카페 이웃의 우리 동아리가', true],
+    ['제가 운영하는 공방 위층의 우리 동아리가', true],
+    ['제가 운영하는 카페 위층의 우리 동아리가', true], ['제가 계속 운영하고 있는 동아리가', true],
+    ['제가 활동을 해 온 동아리가', true], ['지수가 활동을 해 온 동아리가', false],
+    ['제가 대표로 있는 동아리가', true], ['지수가 대표로 있는 동아리가', false],
+    ['제가 대표로 활동하는 동아리가', true], ['지수가 회장으로 활동하는 동아리가', false],
+    ['제가 총무를 맡은 동아리가', true], ['지수가 총무를 맡은 동아리가', false],
+    ['제가 기획부장을 맡은 동아리가', true], ['지수가 기획부장을 맡은 동아리가', false],
+    ['제가 운영위원장을 맡고 있는 동아리가', true], ['제가 설명회장을 맡은 동아리가', false],
+    ['제가 회계를 맡고 있는 동아리가', true], ['제가 회계를 맡았던 동아리가', false],
+    ['제가 소속돼 있고 활동하는 동아리가', true], ['지수가 소속돼 있고 활동하는 동아리가', false],
+    ['제가 대표로 있었던 동아리가', false], ['제가 소속돼 있다가 탈퇴한 동아리가', false],
+    ['제가 직접 운영하는 동아리가', true], ['저희가 함께 운영하는 동아리가', true],
+    ['저희가 공동으로 운영하는 동아리가', true], ['제가 정식으로 가입한 동아리가', true],
+  ]) {
+    for (const count of [20, 25]) {
+      const transcript = `${subject} 아침에는 40명, 저녁에는 ${count}명을 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+        count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+    }
+  }
+});
+
+test('U15-B는 공동 모집 주어에 화자가 포함된 경우와 제3자끼리 모집한 경우를 구분한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const [subject, independent] of [
+    ['저와 지수가', true], ['지수와 제가', true], ['우리 모두가', true],
+    ['저와 우리 반 지수가', true], ['지수와 유진이', false],
+    ['저와 만난 지수가', false], ['지수네 반 모두가', false],
+    ['저와 상의하고, 우리 반 지수가', false], ['저와 통화하고 지수가', false],
+    ['저하고 지수가', true], ['저하고 선생님하고 지수가', true],
+    ['저와 지수 둘이', true], ['지수와 저 둘이', true], ['지수와 민수 둘이', false],
+    ['저와 유진 둘이', true], ['저와 가을 둘이', true], ['저와 만난 둘이', false],
+    ['저하고 지수하고 유진이가', true], ['저하고 대화하고 지수가', false],
+    ['저와 온 둘이', false], ['저와 사는 둘이', false], ['저와 싸운 둘이', false],
+    ['저와 가까운 둘이', false], ['저와 동갑인 둘이', false], ['저와 친해진 둘이', false],
+    ['저와 문자하고 지수가', false], ['저와 조정하고 지수가', false], ['저와 검토하고 지수가', false],
+    ['저하고 다정 씨하고 지수가', true], ['저와 다정 씨 둘이', true],
+    ['저와 친한 둘이', false], ['저와 함께한 둘이', false], ['저와 선발된 둘이', false],
+    ['저와 상의하고 둘이', false], ['저와 통화하고 둘이', false], ['저와 상의해서 둘이', false],
+  ]) {
+    for (const count of [20, 25]) {
+      const transcript = `${subject} 아침에는 40명, 저녁에는 ${count}명을 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+        count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+    }
+  }
+});
+
+test('U15-B는 원고 배역 이름과 별칭을 공동 모집 주어로 읽는다', async () => {
+  const { checkSpec, judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const unit = loadUnit('U15'), spec = specOf(unit.measure.B);
+  const { recruiterNames, ...column } = spec.pairColumn;
+  const namedCast = Object.keys(unit.cast).filter(name => /^[가-힣]+$/u.test(name));
+  assert.deepEqual(namedCast, ['하린', '수빈', '권태오']);
+  assert.deepEqual(recruiterNames, [...namedCast, '권태오'.slice(1)]);
+  const counts = ' 아침에는 40명, 저녁에는 20명을 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.';
+  const check = (subject, expected, target = spec) => {
+    const result = judgeLine(target, { transcript: subject + counts });
+    assert.deepEqual([result.verdict, result.sure, result.note], ['pass', expected, null], subject);
+  };
+  for (const name of recruiterNames) {
+    check('저하고 ' + name + '하고 수빈이가', true);
+    check('저와 ' + name + ' 둘이', true);
+  }
+  check('하린하고 태오하고 수빈이가', false);
+  check('나와 지수가', true);
+  check('나와, 지수가', false); // 글의 쉼표만으로는 휴지와 앞선 이동을 구별하기 어렵다.
+  check('우리 반 둘이', false);
+  check('저희 학과 셋이', false);
+  check('우리 반 모두가', true);
+  check('우리 둘이', true);
+  check('카페에서 나와 지수가', false);
+  check('집을 나와 지수가', false);
+  check('시식 담당자인 나와 지수가', true);
+  check('시식 담당자인 나와, 지수가', true);
+  check('동아리 회장인 나와，하린이가', true);
+  check('동아리 회장인 나와 하린이가', true);
+  check('카페를 나와 둘이', false);
+  check('강의실을 나와 하린이가', false);
+  check('저와 나와 지수가', false);
+  check('지수와 나와 유진이가', true);
+  check('표를 참고해 지수와 나와 유진이가', true);
+  check('시식 자리를 늘리려고 지수와 나와 유진이가', true);
+  for (const rows of ['아침에는 40명, 저녁에는 20명을', '아침에는 마흔 명, 저녁에는 스무 명을']) {
+    const transcript = rows + ' 하린과 나와 수빈이가 모집합니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.';
+    const { verdict, sure, note } = judgeLine(spec, { transcript });
+    assert.deepEqual([verdict, sure, note], ['pass', true, null], transcript);
+  }
+  for (const [subject, independent] of [
+    ['저하고 민재하고 유진이가', true],
+    ['저와 민준 둘이', true],
+    ['저하고 은우하고 지수가', true],
+    ['저하고 김민재하고 수빈이가', true],
+    ['저와 다정하고 수빈이가', false],
+    ['저하고 다정 씨하고 수빈이가', true],
+    ['저와 이미지하고 지수가', false],
+    ['저와 조정하고 지수가', false],
+  ]) check(subject, independent);
+  check('저하고 하린하고 수빈이가 운영하는 동아리가', true);
+  const legacy = { ...spec, pairColumn: column };
+  assert.deepEqual(checkSpec(legacy), []);
+  const addCast = names => ({ ...spec, pairColumn: { ...column, recruiterNames: names } });
+  for (const invalid of [null, [], '하린', [42], ['  '], ['하린 수빈']]) {
+    assert.ok(checkSpec(addCast(invalid)).some(error => error.includes('recruiterNames')));
+  }
+  const guest = '해문도라';
+  check('저하고 ' + guest + '하고 하린이가', false, legacy);
+  check('저하고 ' + guest + '하고 하린이가', true, addCast([guest.normalize('NFD')]));
+  check(guest + '는', false, addCast([guest.normalize('NFD')]));
+  const swimmer = addCast(['수영']);
+  check('저와 수영하고 지수가', false, swimmer);
+  check('저하고 수영 씨하고 지수가', true, swimmer);
+  for (const [subject, independent] of [
+    ['저하고 하린하고 수빈이가', true], ['저와 하린 둘이', true],
+    ['저와 돌아와 지수가', false],
+    ['저와 들어와 지수가', false],
+    ['저와 다녀와 지수가', false],
+    ['저와 따라와 지수가', false],
+    ['저와 돌아와 둘이', false],
+    ['저와 지나와 지수가', false],
+    ['저와 지나 씨와 지수가', true],
+    ['나와 지수가', false], // 보고자 ‘저는’ 뒤에서 이동과 공동 주어의 해석이 남는다.
+    ['저와 하린과 지수가', true],
+    ['우리 지수가 동아리의 시식 행사에서', false], ['저와 상의하고 지수가', false],
+  ]) {
+    for (const count of [20, 25]) {
+      const transcript = `학교에서 받은 안내에 적힌 대로, 저는 ${subject} 아침에는 40명, 저녁에는 ${count}명을 모집하기로 했다고 말씀드립니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+        count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+    }
+  }
+});
+
+test('U15-B는 신청서와 행사 설명을 사이에 두어도 실제 모집자의 결정을 대조한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const [subject, independent] of [
+    ['우리 반 지수가 신청서에', false], ['우리 반 지수가 이번 학기 지원금 신청서에', false],
+    ['우리 반 지수가 시식 행사에 참여할 사람을', false], ['우리 반 지수가 표를 참고해', false],
+    ['우리 반 지수가 제가 일하는 카페에서', false], ['우리 반 지수가 학교에 낼 신청서에', false],
+    ['제가 이번 학기 지원금 신청서에', true], ['저와 지수가 시식 행사에 참여할 사람을', true],
+    ['제가 표를 참고해', true], ['지수가 낸 신청서에 제가', true], ['제가 지수가 일하는 카페에서', true],
+    ['우리 반 지수가 제가 작성한 신청서에', false], ['제가 지수가 낸 신청서에', true],
+    ['저는 지원팀 선생님이 검토하는 신청서에', true],
+    ['저는 지원팀 선생님께서 보실 신청서에', true], ['저는 지원팀 선생님이 읽으실 신청서에', true],
+    ['제가 선생님이 확인하실 신청서에', true], ['우리 반 지수가 선생님이 검토하실 신청서에', false],
+  ]) {
+    for (const count of [20, 25]) {
+      const transcript = `${subject} 아침에는 40명, 저녁에는 ${count}명을 모집하기로 했습니다. 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.`;
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+        count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+    }
+  }
+});
+
+test('U15-B는 총무와 조교의 공동 모집을 인정하고 앞 절에서 화자와 상의한 모집자와 구분한다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const unit = loadUnit('U15'), spec = specOf(unit.measure.B);
+  for (const role of ['박 조교', '지원팀 선생님', '축제 담당자']) {
+    assert.ok(Object.hasOwn(unit.cast, role), role);
+  }
+  for (const [subject, independent] of [
+    ['저와 총무 둘이', true], ['저와 조교 둘이', true], ['저와 서기 둘이', true],
+    ['지수는', false], ['하린은', false], ['수빈은', false], ['권태오는', false],
+    ['박 조교는', false], ['단골손님은', false], ['저와 하린은', true], ['저와 박 조교는', true],
+    ['수필가는', false], ['작곡가는,', false], ['수영은 이번 학기에,', false],
+    ['수영은 제가', true], ['저와 작곡가는', true],
+    ['인원은', true], ['모집 인원은', true], ['수량은', true], ['모집 기간은', true], ['시식 행사는', true],
+    ['저와 조원 둘이', true], ['저와 학부모 둘이', true], ['저와 조교님들 모두가', true],
+    ['저와 박 조교 둘이', true], ['저와 지원팀 선생님 둘이', true], ['저와 축제 담당자 둘이', true],
+    ['저와 학과 조교 둘이', true], ['저와 하린 총무 둘이', true], ['저와 조교 하린 둘이', true],
+    ['저하고 총무하고 하린이가', true], ['저하고 담임 선생님하고 수빈이가', true],
+    ['저하고 감독님하고 하린이가', true], ['저와 대표 둘이', true],
+    ['총무와 조교 둘이', false], ['우리 반 조교가', false], ['저와 만난 조교 둘이', false],
+    ['저와 상의한 총무 둘이', false], ['저와 상의하고 둘이', false], ['저와 감독하고 하린이가', false],
+    ['저하고 손님하고 하린이가', true], ['저와 손님과 하린이가', true], ['저와 손님들 모두가', true],
+    ['저랑 동생이랑 지수가', true], ['저랑 아버지랑 하린이가', true], ['저랑 여동생이랑 지수가', true],
+    ['저와 상담사 둘이', true], ['저와 특강 강사 둘이', true], ['저하고 특강 강사하고 하린이가', true],
+    ['저와 교감 둘이', true], ['저와 교감님하고 지수가', true], ['저와 교감하고 지수가', false],
+    ['저와 만난 강사 둘이', false], ['저와 상담하고 강사 둘이', false], ['저와 상담한 강사 둘이', false],
+    ['저와 상담실 둘이', false], ['저와 가방 둘이', false], ['저와 접수 둘이', false], ['동생과 지수가', false],
+    ['저와 맞은편 지수가', false], ['저와 주위 조교가', false],
+    ['저와 국밥 둘이', false], ['저와 초인종 둘이', false], ['저와 함흥차사 둘이', false],
+    ['저와 동갑 친구가', false], ['저와 동갑 둘이', false], ['저와 동년배 둘이', false],
+    ['저와 파트너인 지수가', false], ['저와 제 파트너 둘이', true], ['저랑 파트너랑 하린이가', true],
+    ['저와 숙직하고 지수가', false], ['지난달에 저와 인턴하고, 지수가', false],
+    ['저와 인턴 둘이', true], ['저랑 인턴이랑 지수가', true],
+    ['하린이가 지난달에 저와 인턴하고, 지수가', false], ['저와 인턴과 지수가', true],
+    ['저하고 학교 친구하고 하린이가', true], ['저하고 우리 반 친구들하고 하린이가', true],
+    ['저와 하린 동생 둘이', true], ['저와 하린 친구 둘이', true], ['저와 남자 친구 둘이', true], ['저와 여자 친구 둘이', true],
+    ['저와 만난 친구 둘이', false], ['저와 만난 남자 친구 둘이', false], ['저와 같은 반인 친구 둘이', false],
+    ['저와 동갑 친구 둘이', false], ['하린 동생과 지수가', false], ['하린과 여자 친구 둘이', false],
+    ['저와 단골 손님 둘이', true], ['저와 단골손님 둘이', true], ['저하고 단골 손님하고 하린이가', true],
+    ['저와 만난 단골 손님 둘이', false], ['단골 손님과 지수가', false], ['저와 찾은 손님 둘이', false],
+    ['저와 카페 주인 둘이', true], ['저와 공방 주인 둘이', true], ['저하고 카페 사장님하고 하린이가', true],
+    ['저와 만난 카페 주인 둘이', false], ['저와 만난 공방 주인 둘이', false], ['카페 주인과 하린이가', false],
+    ['교실에서 천천히 동생과 나와 지수가', false], ['방을 동생과 나와 지수가', false],
+    ['교실에서 아주 천천히 동생과 나와 지수가', false], ['방을 얼른 동생과 나와 지수가', false],
+    ['동생과 나와, 지수가', false], ['동생과 나와，지수가', false], ['지수와 나하고 유진이가', true],
+    ['교실에서 동생과 나와, 지수가', false], ['카페에서 동생과 나와 둘이', false],
+    ['집을 동생과 나와 지수가', false], ['교실에서 동생과 하린과 나와 지수가', false],
+    ['지수와 나와 유진이가', true], ['시식 담당자인 나와 지수가', true],
+    ['저하고 우리 반 친구하고 하린이가', true], ['우리 반 친구하고 하린이가', false],
+  ]) {
+    for (const count of [20, 25]) {
+      const rows = `${subject} 아침에는 40명, 저녁에는 ${count}명을 모집`;
+      for (const claim of [rows + '합니다.', '학교에서 받은 안내에 적힌 대로, 저는 ' + rows + '하기로 했다고 말씀드립니다.']) {
+        const transcript = claim + ' 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.';
+        const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+        assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+          count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+      }
+    }
+  }
+});
+
+test('U15-B는 신청서의 칸과 담당자를 구분하고 예산 비교절 뒤의 모집 인원을 읽는다', async () => {
+  const { judgeLine } = await import('../tools/lib/드라마판정.mjs');
+  const spec = specOf(loadUnit('U15').measure.B);
+  for (const count of [20, 25]) {
+    const rows = `아침에는 40명, 저녁에는 ${count}명을 모집합니다.`;
+    for (const [claim, independent] of [
+      ['신청서의 모집 인원 칸은 ' + rows, true], ['제 신청서의 첫 번째 칸은 ' + rows, true],
+      ['표의 첫 번째 칸은 ' + rows, true], ['모집 인원 칸은 ' + rows, true],
+      ['첫 칸은 ' + rows, true], ['첫 칸에 적을 내용은 ' + rows, true],
+      ['빈칸은 ' + rows, true], ['인원 칸은 ' + rows, true], ['표에 적는 내용은 ' + rows, true],
+      ['신청서에 적을 내용은 ' + rows, true], ['첫 칸을 적을 담당자는 ' + rows, false],
+      ['지수가 정한 내용은 ' + rows, false], ['하린이 맡은 칸은 ' + rows, false],
+      ['하린이 신청서에 적을 내용은 ' + rows, false], ['우리 반 지수가 정한 첫 칸은 ' + rows, false],
+      ['제가 정한 내용은 ' + rows, true], ['제가 신청서에 직접 적을 내용은 ' + rows, true],
+      ['저와 지수가 정한 내용은 ' + rows, true], ['지수가 정한 내용은 제가 ' + rows, true],
+      ['저는 지원팀 선생님이 읽을 내용은 ' + rows, true], ['저는 지원팀 선생님이 확인하시는 첫 칸은 ' + rows, true],
+      ['지수가 정리한 표의 첫 칸은 ' + rows, true], ['지수가 정한 표의 첫 칸은 ' + rows, true],
+      ['지수는 제가 읽을 내용은 ' + rows, false], ['우리 반 지수가 제가 읽을 내용은 ' + rows, false],
+      ['지수는 제가 정한 내용은 ' + rows, false], ['저와 지수는 제가 읽을 내용은 ' + rows, true],
+      ['지수와 하린은 제가 읽을 내용은 ' + rows, false],
+      ['첫 번째 칸은 제가 ' + rows, true], ['신청서의 담당자는 ' + rows, false],
+      ['제 신청서의 모집 담당자는 ' + rows, false],
+      [`아침에는 40명을 모집합니다. 예산이 지난 학기보다 많은 저녁에는 ${count}명을 모집합니다.`, true],
+    ]) {
+      const transcript = claim + ' 신청자가 많은 시간에 시식 자리를 더 마련하고자 합니다.';
+      const { verdict, sure, note, checks } = judgeLine(spec, { transcript });
+      assert.deepEqual([verdict, sure, note?.word ?? null, checks.numbers],
+        count === 20 ? ['pass', independent, null, false] : ['note', false, '저녁 … 20명', true], transcript);
+    }
+  }
 });

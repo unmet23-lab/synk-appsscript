@@ -627,6 +627,7 @@
           "target": "이번 학기",
           "answerDocument": "신청서",
           "answerDocumentAliases": ["지원금 신청서"],
+          "recruiterNames": ["하린", "수빈", "권태오", "태오"],
           "subjectEvents": ["시식", "시식회"],
           "subjects": [
             "시식 희망 인원", "희망 인원", "희망자", "신청자", "신청 인원",
