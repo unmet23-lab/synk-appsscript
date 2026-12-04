@@ -10,7 +10,7 @@
 node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <회차폴더> --수집일 2026-12-04 [--예비]
 node tools/라디오제작/index.mjs 노트북 <회차폴더> [--재시도초기화]
 node tools/라디오제작/index.mjs 합본 <회차폴더> [--예비추가]
-node tools/라디오제작/index.mjs 자막 <회차폴더> [--번역파일 en.json]
+node tools/라디오제작/index.mjs 자막 <회차폴더> [--번역파일 en.json] [--영어자동|--영어자동끄기] [--허깅페이스안씀]
 node tools/라디오제작/index.mjs 자료받기 <회차폴더>
 node tools/라디오제작/index.mjs 큐시트 <회차폴더>
 node tools/라디오제작/index.mjs 매니페스트 <회차폴더>
@@ -22,13 +22,13 @@ node tools/라디오제작/index.mjs 패키지 <회차폴더> [--초안] [--영�
 | 브리프 | `brief/corner_0N/`(4종 `.txt` · `focus_prompt.txt` · `corner.json`), `brief.json`, `glossary.json`, `episode_state.json` | 토론 게이트 미달 코너는 `held`(종료 코드 2), 맞춤 지시문 500자(UTF-16) 초과 |
 | 노트북 | `raw/corner_0N_raw`, `corners/corner_0N.wav`, `episode_state.json` | 코너당 대기 25분, 소스·지시문 누락이나 보류 코너, 재시도 2회 초과(원인을 고친 뒤 `--재시도초기화`), 같은 회차를 다른 실행이 다루는 중(`episode.lock`) |
 | 합본 | `jingle.wav`, `episode_full.wav`, `episode_full.m4a`, `chapters.json` | 35분 미만 `needs_reserve`, 5코너 뒤에도 미달이거나 60분 초과 `held_duration` |
-| 자막 | `transcripts/transcript_0N_<캐시키>.json`, `speakers.json`, `sentences.json`, `speaker_segments.json`, `fact_mismatch.json`, `cues_ko.json`, `subtitles-ko.srt`, `subtitles-en.srt`, `youtube_chapters.txt`, `highlights.json` | 일레븐랩스 잔여 크레딧 부족(전송 전), 챕터 형식 오류 |
+| 자막 | `transcripts/transcript_0N_<캐시키>.json`, `speakers.json`, `sentences.json`, `speaker_segments.json`, `fact_mismatch.json`, `cues_ko.json`, `subtitles-ko.srt`, `subtitles-en.srt`, `subtitles-en.qa.json`(자동 번역일 때), `youtube_chapters.txt`, `highlights.json` | 일레븐랩스 잔여 크레딧 부족(전송 전, 안전망을 껐거나 안전망도 실패했을 때), 챕터 형식 오류 |
 | 자료받기 | `assets/raw/`, `assets/norm/`, `assets_manifest.json` | 비HTTPS · 비전역 IP · 막힌 출처는 `blocked`, 형식 불일치는 `skipped_type_mismatch_or_no_media` |
 | 큐시트 | `cue_sheet.json` | 미승인 2순위 자산이 있으면 `publishBlockedReason: unverified_tier2_assets` |
 | 매니페스트 | `render_manifest.json`(16x9), `shorts/hl_N_render_manifest.json`(9x16), `shorts/hl_N.wav` | 렌더러 계약 위반 |
-| 패키지 | `발행/01-synkbrief-youtube/`(`원고.json` · `subtitles-ko.srt` · `subtitles-en.srt` · `video.mp4`) | 소리·브리프·사실 판정·큐시트·영어 자막·렌더 매니페스트가 같은 합본에서 나오지 않았거나 35~60분 판정이 없으면 멈춤, `chapters.json`·`fact_mismatch.json`·`cue_sheet.json`이 없거나 하이라이트가 있는데 `shorts/shorts.json`이 없으면 멈춤, `fact_mismatch` 또는 미승인 2순위가 있으면 `--초안`에서만 비공개 초안(공개·예약은 발행기가 막음) |
+| 패키지 | `발행/01-synkbrief-youtube/`(`원고.json` · `subtitles-ko.srt` · `subtitles-en.srt` · `video.mp4`) | 소리·브리프·사실 판정·큐시트·영어 자막·렌더 매니페스트가 같은 합본에서 나오지 않았거나 35~60분 판정이 없으면 멈춤, `chapters.json`·`fact_mismatch.json`·`cue_sheet.json`이 없거나 하이라이트가 있는데 `shorts/shorts.json`이 없으면 멈춤, `fact_mismatch`, 미승인 2순위, 영어 자막 점검 필요(`en_subtitle_qa_review_needed`) 중 하나라도 있으면 `--초안`에서만 비공개 초안(공개·예약은 발행기가 막음) |
 
-사람이 채우는 입력 파일은 셋입니다. `발행정보.json`(`{ title, intro, en: { title, intro, chapters } }`), 화면 자료 승인 기록 `자료승인.json`(`{ "<url>": { licenseType, licenseEvidenceUrl, rightsVerified, verifiedDate, approvedBy, sha256 } }`), 우리가 직접 녹화한 화면 목록 `직접녹화.json`(`[{ path, label, keywords }]`)입니다. 영어 자막은 `자막` 단계가 남긴 `번역할줄.json`을 채워 `--번역파일`로 다시 돌리면 같은 타이밍으로 만들어집니다. 다시 돌려도 이미 채운 번역은 남고 새 줄만 빈칸으로 더해지며, 빈 번역은 받지 않습니다. 브리프를 다시 쓰면 내용이 바뀐 코너만 처음 상태로 돌아갑니다. `--영상`을 생략하면 `render/episode_16x9.mp4`를 쓰고, 그 파일도 없으면 지난 묶음의 영상은 `이전_video.mp4`로 치웁니다.
+사람이 채우는 입력 파일은 셋입니다. `발행정보.json`(`{ title, intro, en: { title, intro, chapters } }`), 화면 자료 승인 기록 `자료승인.json`(`{ "<url>": { licenseType, licenseEvidenceUrl, rightsVerified, verifiedDate, approvedBy, sha256 } }`), 우리가 직접 녹화한 화면 목록 `직접녹화.json`(`[{ path, label, keywords }]`)입니다. 영어 자막은 기본으로 자동 번역됩니다(아래 「영어 자막 자동화」). 직접 옮기려면 `자막` 단계가 남긴 `번역할줄.json`을 채워 `--번역파일`로 다시 돌리면 같은 타이밍으로 만들어집니다. 다시 돌려도 이미 채운 번역은 남고 새 줄만 빈칸으로 더해지며, 빈 번역은 받지 않습니다. 브리프를 다시 쓰면 내용이 바뀐 코너만 처음 상태로 돌아갑니다. `--영상`을 생략하면 `render/episode_16x9.mp4`를 쓰고, 그 파일도 없으면 지난 묶음의 영상은 `이전_video.mp4`로 치웁니다.
 
 ## 지키는 계약
 
@@ -37,7 +37,11 @@ node tools/라디오제작/index.mjs 패키지 <회차폴더> [--초안] [--영�
 - **policy 발표일 경계:** URL 없는 항목은 빼고, 발표일이 확인된 `keyFacts`와 같은 원문 주소로 짝지어진 것만 공식 정책 팩트로 싣습니다. 나머지는 수집 기준일을 적은 참고 배경으로 나눕니다.
 - **개인정보:** 커뮤니티·청취자 의견은 아이디·실명·메일 꼴을 지우고 `[커뮤니티 의견]`·`[청취자 의견]`으로만 씁니다.
 - **합본:** 받아쓰기와 합본 모두 같은 전처리 WAV(48kHz 스테레오 16-bit, `loudnorm=I=-16:TP=-1.5:LRA=11`)를 씁니다. 징글은 외부 파일 없이 정확히 86,400샘플로 합성하고, 코너 N개 사이에 N-1개를 PCM 그대로 이어 붙인 뒤 AAC는 마지막 한 번만 굽습니다. `chapters.json`에는 코너마다 `jingleStartSample`(1부는 `null`)과 `audioStartSample`을 따로 적고, 자막·큐시트는 `audioStartSec`만 더합니다.
-- **받아쓰기:** 일레븐랩스 Scribe v2(`scribe_v2`, `kor`, 화자 2명, 낱말 단위)만 씁니다. 키는 `~/SYNK_보안/elevenlabs.txt` 또는 `ELEVENLABS_KEY_FILE`에서만 읽고 OpenAI 키 경로는 쓰지 않습니다. 보내기 전에 구독 잔여를 조회해 `미캐시 분 × creditsPerMin × 1.2`가 넘치면 멈추고, 캐시 키에 모델·설정을 넣어 설정이 바뀌면 다시 받습니다. 코너를 보내기 직전에 그 분량을 장부에서 먼저 차감합니다. 장부는 모든 회차가 같이 쓰는 `~/SYNK_보안/radio_scribe_budget.json`(`SYNK_RADIO_BUDGET_FILE`로 바꿈)이고 첫 코너 실측도 `recordCalibration`으로 여기에 남깁니다.
+- **받아쓰기:** 일레븐랩스 Scribe v2(`scribe_v2`, `kor`, 화자 2명, 낱말 단위)를 기본으로 씁니다. 키는 `~/SYNK_보안/elevenlabs.txt` 또는 `ELEVENLABS_KEY_FILE`에서만 읽고 OpenAI 키 경로는 쓰지 않습니다. 보내기 전에 구독 잔여를 조회해 `미캐시 분 × creditsPerMin × 1.2`가 넘치면 멈추고, 캐시 키에 모델·설정을 넣어 설정이 바뀌면 다시 받습니다. 코너를 보내기 직전에 그 분량을 장부에서 먼저 차감합니다. 장부는 모든 회차가 같이 쓰는 `~/SYNK_보안/radio_scribe_budget.json`(`SYNK_RADIO_BUDGET_FILE`로 바꿈)이고 첫 코너 실측도 `recordCalibration`으로 여기에 남깁니다.
+- **크레딧 안전망:** 일레븐랩스 크레딧이나 월간 분량이 모자라거나, 키가 없거나, 402·429(또는 401 `quota_exceeded`)로 거절될 때만 우리 비공개 Space `q121235/synk-audio-diarize`(`tools/허깅페이스.py 화자분리`)로 남은 코너를 받습니다. 이미 받은 Scribe 코너는 그대로 두고 안전망 결과는 다른 캐시 키로 저장합니다. 화자를 나누지 못한 로컬 결과는 캐시하지 않아 다음 실행에서 Space에 다시 요청합니다. 어느 길로 받았는지는 `speakers.json`의 `transcriptionSource`(`scribe_v2`·`hf_fallback`·`mixed`)와 `fallbackReason`에 남습니다. 예산 값이 깨졌거나 입력이 잘못됐을 때는 넘기지 않고 멈춥니다. 일레븐랩스 크레딧이 회복되면 다음 실행에서 Scribe v2가 다시 우선 사용되며, `번역할줄.json`의 기존 번역 키는 보존됩니다.
+- **영어 자막 자동화:** `--번역파일`이 없으면 `번역할줄.json`의 빈 줄만 월 무료 추론 몫(`tools/lib/허깅페이스추론.js`, `빠름` = `gemma-4-26b-a4b-it`)으로 옮겨 `subtitles-en.srt`까지 만듭니다. 한글 잔존, 빈 줄, 숫자 누락, 반복, 140자 초과를 검사해 `subtitles-en.qa.json`에 적고, `review_needed`면 경고를 냅니다. 연도나 퍼센트 값이 한 건이라도 빠지거나 바뀌면 `review_needed`입니다. 이때는 확인해서 유호님께 보고합니다. `패키지`는 `en_subtitle_qa_review_needed`로 자동 공개를 막고 `--초안`만 허용하며, `--번역파일`로 수동 교체하면 풀립니다. 한국어 자막이 바뀌면 자막 단계를 다시 해야 합니다. 번역이 중간에 실패해도 한국어 자막은 그대로이고, 다시 돌리면 남은 줄부터 잇습니다. 마음에 들지 않는 줄은 빈칸으로 바꾸면 다시 옮깁니다.
+- **끄고 켜기:** `--영어자동끄기`는 번역만, `--허깅페이스안씀`은 안전망과 번역을 모두 끕니다. `SYNK_HF_DISABLE=1`도 둘 다 끄며, 이때 `--영어자동`을 주면 오류를 냅니다. `--영어자동`은 `--번역파일`과도 함께 쓸 수 없습니다.
+- **개인 자료와 수동 번역 보호:** 회차 폴더나 코너 WAV 경로(링크와 정션을 푼 실제 경로 포함)에 개인 자료 낱말(`학생`, `고객`, `녹음` 등)이 있으면 영어 자동 번역을 보내지 않고 `번역할줄.json`만 남깁니다. 같은 한국어 자막에 `--번역파일`로 만든 영어 자막이 있으면 자동 번역이 덮지 않습니다. 자동으로 다시 만들려면 `subtitles-en.srt`를 먼저 치웁니다. 어느 쪽인지는 `subtitles-en.meta.json`의 `translationSource`(`manual`, `hf_auto`)에 남고, 자막 파일은 `subtitles.lock` 안에서 씁니다.
 - **화자 좌우:** 코너마다 F0 중앙값(65~380Hz 자기상관)을 재서 저음을 `host_left`, 고음을 `host_right`로 맞춥니다. 차이가 15Hz 미만이거나 한 사람만 들리면 `host_shared`로 둡니다.
 - **발음 교정과 사실 검사 분리:** `glossary.json`의 `pronunciationMap`만 자동 치환하고(합쳐질 때 첫 낱말 시작과 마지막 낱말 끝을 그대로 보존), 숫자·금액·날짜·퍼센트·법안명·공공기관명은 고치지 않고 `fact_mismatch.json`에 경고로만 남깁니다. 한 건이라도 있으면 발행 묶음을 막습니다.
 - **화면 자료:** 수집 서버 `mediaRefs`는 언제나 `licenseType: unknown`, `tier: 2`, `rightsVerified: false`로 시작합니다. 1순위는 직접 녹화이거나 근거 URL과 함께 `kogl_1`·`open_license`로 사람이 승인한 자산뿐이고, HTML에서 뽑은 자산은 승인이 있어도 2순위이고, 승인 기록의 `sha256`이 받은 파일과 같을 때만 승인이 남습니다. 다시 받았을 때 파일 지문이 바뀌면 승인을 초기화하고, 승인 기록(`verifiedDate` 등)을 새로 고쳐야 다시 켜집니다.

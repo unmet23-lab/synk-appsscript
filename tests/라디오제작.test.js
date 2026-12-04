@@ -1330,7 +1330,7 @@ test('GD4 · CD5 · GC7: 새 한국어 자막 옆에 옛 영어 자막을 남기
   assert.deepEqual([fs.existsSync(en), fs.existsSync(path.join(d, 'subtitles-en.meta.json')), fs.existsSync(path.join(d, '이전_subtitles-en.srt'))], [false, false, true]);
   assert.deepEqual(C.readJson(todo), { 안녕: 'Hello' });
   await cli(['자막', d, '--번역파일', todo], deps);
-  assert.deepEqual(C.readJson(path.join(d, 'subtitles-en.meta.json')), { episodeWavSha256: 'E', enSrtSha256: C.sha256File(en) });
+  assert.deepEqual(C.readJson(path.join(d, 'subtitles-en.meta.json')), { episodeWavSha256: 'E', enSrtSha256: C.sha256File(en), koSrtSha256: C.sha256File(path.join(d, 'subtitles-ko.srt')), transcriptionSource: 'scribe_v2', translationSource: 'manual' });
   C.writeJsonAtomic(todo, { 안녕: '' });
   await assert.rejects(cli(['자막', d, '--번역파일', todo], deps), /빈 줄/);
   assert.equal(fs.existsSync(en), false);
@@ -1597,4 +1597,684 @@ test('GA14: 번역할줄 저장은 잠금을 기다렸다가 그사이 적힌 �
   await running;
   assert.deepEqual(C.readJson(todo), { 안녕: 'Hello', 다른: 'Other' });
   assert.equal(C.readJson(path.join(d, 'subtitles-ko.meta.json')).koSrtSha256, C.sha256File(path.join(d, 'subtitles-ko.srt')));
+});
+
+// ── 허깅페이스 안전망 · 영어 자막 자동화 ──────────────────────────────
+const loadHf = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', 'lib', '허깅페이스연동.mjs')).href);
+const hfData = (text = '안전망') => ({ words: [{ text, start: 0.1, end: 0.5, speaker_id: 'host_left', type: 'word' }], source: 'hf_fallback', engine: '허깅페이스 q121235/synk-audio-diarize' });
+const hfFake = () => { const calls = []; return { calls, fn: async ({ corner, reason }) => { calls.push({ index: corner.index, reason }); return hfData(`안전망${corner.index}`); } }; };
+/** 자막 CLI를 돌릴 수 있는 한 코너 회차. words마다 자막 한 줄이 된다(틈 0.8초 넘김). */
+function subsEpisode(name, texts = ['안녕']) {
+  const d = dir(name);
+  const wav = tone(path.join(d, 'corners', 'corner_01.wav'), { sec: 1, freq: 200 });
+  const st = N.createEpisodeState({ episodeId: 'x', corners: [B.DEFAULT_CORNERS[0]] });
+  Object.assign(st.corners[0], { state: 'normalized', wavPath: 'corners/corner_01.wav', wavSha256: C.sha256File(wav), samples: 48000 });
+  N.saveEpisodeState(path.join(d, 'episode_state.json'), st);
+  C.writeJsonAtomic(path.join(d, 'chapters.json'), { sampleRate: 48000, totalSamples: 4800000, episodeWavSha256: 'E', corners: [0, 30, 60].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  const words = texts.map((text, i) => ({ text, start: i * 2, end: i * 2 + 0.4, type: 'word', speaker_id: 'speaker_0' }));
+  const fetchImpl = async (url) => (url === S.SUBSCRIPTION_URL ? new Response(JSON.stringify({ character_limit: 100000, character_count: 0 })) : new Response(JSON.stringify({ words })));
+  const logs = [];
+  return { d, logs, todo: path.join(d, '번역할줄.json'), at: (f) => path.join(d, f), json: (f) => C.readJson(path.join(d, f)), deps: { budgetFile: path.join(d, 'b.json'), key: 'k', fetchImpl, log: (x) => logs.push(x) } };
+}
+
+test('HF1: diarize.json을 Scribe 꼴로 바꾸고, 낱말이 없으면 고르게 나누며, 거꾸로 된 시각을 바로잡는다', async () => {
+  const L = await loadHf();
+  const r = L.diarizeJsonToScribeData({ 엔진: 'E', speaker_mode: 'split', segments: [
+    { start: 0, end: 2, speaker: 'host_left', text: '안녕 하세요', words: [{ word: ' 안녕 ', start: 0.1, end: 0.5 }, { word: '', start: 0.5, end: 0.6 }, { word: '하세요', start: 0.9, end: 0.7 }] },
+    { start: 2, end: 5, speaker: 'host_right', text: ' 하나 둘  셋 ', words: [] },
+    { start: 5, end: 6, speaker: 'host_right', text: '깨진 낱말', words: [{ word: '깨진', start: null, end: 5.2 }, { word: '낱말', start: 5.5, end: 6 }] },
+    { start: -1, end: null, text: '말' }, { start: 7, end: 8, text: '  ' },
+  ] }, { fallbackReason: '까닭' });
+  assert.deepEqual(r.words.map((w) => [w.text, w.start, w.end, w.speaker_id]), [
+    ['안녕', 0.1, 0.5, 'host_left'], ['하세요', 0.9, 0.9, 'host_left'],
+    ['하나', 2, 3, 'host_right'], ['둘', 3, 4, 'host_right'], ['셋', 4, 5, 'host_right'],
+    ['깨진', 5, 5.5, 'host_right'], ['낱말', 5.5, 6, 'host_right'], ['말', 0, 0, 'speaker_0']]);
+  assert.deepEqual([r.source, r.engine, r.speakerMode, r.fallbackReason, r.words.every((w) => w.type === 'word')], ['hf_fallback', 'E', 'split', '까닭', true]);
+  assert.deepEqual(L.diarizeJsonToScribeData(null).words, []);
+  assert.deepEqual(['1', 'TRUE', 'yes', ' on ', '0', '', undefined].map((v) => L.isHfDisabled({ SYNK_HF_DISABLE: v })), [true, true, true, true, false, false, false]);
+});
+
+test('HF2: Space 안전망은 정해진 인자로 파이썬을 부르고, 성공 · 실패 모두 임시 폴더를 치우며 토큰을 가린다', async () => {
+  const L = await loadHf();
+  const seen = [];
+  const ok = L.createHfSpaceFallback({ repoRoot: REPO, pythonBin: 'py', env: {}, execFileImpl: (bin, args, opts, cb) => {
+    const out = args[args.indexOf('--출력폴더') + 1];
+    seen.push({ bin, args, opts, out });
+    const json = path.join(out, 'c.diarize.json');
+    fs.writeFileSync(json, JSON.stringify({ 엔진: 'E', segments: [{ start: 0, end: 1, speaker: 'a', text: '말' }] }));
+    cb(null, `알림\n${JSON.stringify({ json, 조각수: 1 })}\n`, '');
+  } });
+  const r = await ok({ corner: { index: 1, wavPath: 'C:/x/c.wav' }, reason: '부족' });
+  assert.deepEqual([r.words[0].text, r.fallbackReason], ['말', '부족']);
+  assert.deepEqual(seen[0].args, ['-X', 'utf8', path.join(REPO, 'tools', '허깅페이스.py'), '화자분리', 'C:/x/c.wav', '--출력폴더', seen[0].out, '--언어', 'ko', '--화자수', '2', '--덮어쓰기', '--json']);
+  assert.deepEqual([seen[0].opts.windowsHide, seen[0].opts.maxBuffer, seen[0].opts.timeout], [true, 10 * 1024 * 1024, 600000]);
+  assert.equal(fs.existsSync(seen[0].out), false);
+  let out;
+  const bad = L.createHfSpaceFallback({ repoRoot: REPO, env: { HF_TOKEN: 'secret-token-value' }, execFileImpl: (bin, args, opts, cb) => { out = args[args.indexOf('--출력폴더') + 1]; cb(Object.assign(new Error('x'), { code: 1 }), '', '로그인 실패 secret-token-value hf_ABCDEFGH12345'); } });
+  await assert.rejects(bad({ corner: { index: 3, wavPath: 'a' } }), (e) => /코너 3/.test(e.message) && /로그인 실패/.test(e.message) && !/secret-token|ABCDEFGH/.test(e.message));
+  assert.equal(fs.existsSync(out), false);
+  const empty = L.createHfSpaceFallback({ repoRoot: REPO, env: {}, execFileImpl: (bin, args, opts, cb) => cb(null, '결과 없음', '') });
+  await assert.rejects(empty({ corner: { index: 1, wavPath: 'a' } }), /결과 JSON 줄/);
+});
+
+test('HF3: 크레딧이 있으면 Scribe만, 모자라면 안전망으로 바꾸고 다른 캐시 키로 저장해 다시 쓴다', async () => {
+  const L = await loadHf();
+  const d = dir('hf-switch');
+  const corner = scribeCorner(d);
+  const base = { corners: [corner], cacheDir: d, key: 'k', budgetFile: path.join(d, 'b.json') };
+  const rich = hfFake();
+  const a = await S.transcribeEpisode({ ...base, cacheDir: dir('hf-switch-rich'), fetchImpl: elevenFake().fetchImpl, fallbackTranscriber: rich.fn });
+  assert.deepEqual([rich.calls.length, a.transcriptionSource, a.fallbackReason], [0, 'scribe_v2', null]);
+  C.writeJsonAtomic(base.budgetFile, {});
+  const poor = elevenFake({ limit: 10, count: 10 });
+  const hf = hfFake(), notes = [];
+  const b = await S.transcribeEpisode({ ...base, fetchImpl: poor.fetchImpl, fallbackTranscriber: hf.fn, onFallback: (x) => notes.push(x) });
+  assert.deepEqual([b.transcriptionSource, hf.calls.length, notes.length, notes[0].corner], ['hf_fallback', 1, 1, 1]);
+  assert.match(b.fallbackReason, /크레딧 부족/);
+  assert.equal(poor.calls.some((c) => c.method === 'POST'), false);
+  const hfKey = S.scribeCacheKey(corner.wavSha256, L.HF_FALLBACK_SETTINGS);
+  assert.notEqual(hfKey, S.scribeCacheKey(corner.wavSha256));
+  assert.ok(fs.existsSync(S.transcriptPath(d, 1, hfKey)));
+  assert.equal(fs.existsSync(S.transcriptPath(d, 1, S.scribeCacheKey(corner.wavSha256))), false);
+  const c = await S.transcribeEpisode({ ...base, fetchImpl: poor.fetchImpl, fallbackTranscriber: hf.fn });
+  assert.deepEqual([hf.calls.length, c.results[0].cached, c.transcriptionSource], [1, true, 'hf_fallback']);
+  // 크레딧이 돌아오면 안전망 캐시 대신 Scribe로 받는다
+  assert.equal((await S.transcribeEpisode({ ...base, fetchImpl: elevenFake().fetchImpl, fallbackTranscriber: hf.fn })).transcriptionSource, 'scribe_v2');
+  // 낱말이 없는 안전망 답은 캐시하지 않는다
+  const d2 = dir('hf-empty');
+  await assert.rejects(S.transcribeEpisode({ ...base, cacheDir: d2, budgetFile: path.join(d2, 'b.json'), fetchImpl: poor.fetchImpl, fallbackTranscriber: async () => ({ words: [] }) }), /안전망도 실패.*크레딧 부족/);
+  assert.deepEqual(fs.readdirSync(d2).filter((f) => /transcript|lock/.test(f)), []);
+});
+
+test('HF4: 예산 값이 깨졌거나 사용량을 못 읽었거나 400 · 손상된 응답이면 안전망으로 넘기지 않는다', async () => {
+  const d = dir('hf-unreadable');
+  const corners = [scribeCorner(d)];
+  const budgetFile = path.join(d, 'b.json');
+  const hf = hfFake();
+  const run = (fetchImpl) => S.transcribeEpisode({ corners, cacheDir: d, key: 'k', budgetFile, fetchImpl, fallbackTranscriber: hf.fn });
+  C.writeJsonAtomic(budgetFile, { safetyFactor: 'x' });
+  await assert.rejects(run(elevenFake().fetchImpl), (e) => e.code === 'SCRIBE_BUDGET' && e.reason === 'unreadable');
+  fs.writeFileSync(budgetFile, '{깨짐');
+  await assert.rejects(run(elevenFake().fetchImpl));
+  C.writeJsonAtomic(budgetFile, {});
+  await assert.rejects(run(async () => new Response('{}')), (e) => e.reason === 'unreadable');
+  const post = (body, status) => async (u, o) => (u === S.SCRIBE_URL ? new Response(body, { status }) : elevenFake().fetchImpl(u, o));
+  await assert.rejects(run(post('{"detail":"bad wav"}', 400)), /400/);
+  await assert.rejects(run(post('{"detail":{"status":"invalid_api_key"}}', 401)), /401/);
+  await assert.rejects(run(post('{"words":[]}', 200)), /깨졌거나/);
+  assert.equal(hf.calls.length, 0);
+  assert.deepEqual([{ code: 'ELEVEN_KEY_MISSING' }, { status: 402 }, { status: 429 }, { status: 401, message: 'quota_exceeded' }, { status: 500 }, { status: 400, message: 'quota' }, null].map((e) => S.isFallbackEligibleError(e)), [true, true, true, true, false, false, false]);
+  // 월간 분량 장부가 모자란 것은 실제 부족이다
+  C.writeJsonAtomic(budgetFile, { mode: 'local_ledger', monthlyMinutesLimit: 0.5 });
+  assert.equal((await run(elevenFake().fetchImpl)).transcriptionSource, 'hf_fallback');
+});
+
+test('HF5: 1부는 Scribe로 받고 2부에서 402가 나면 2부부터 안전망으로 잇는다', async () => {
+  for (const status of [402, 429]) {
+    const d = dir(`hf-mixed-${status}`);
+    const corners = [1, 2, 3].map((i) => scribeCorner(d, i));
+    const hf = hfFake();
+    let posts = 0;
+    const fetchImpl = async (u, o) => { if (u !== S.SCRIBE_URL) return elevenFake().fetchImpl(u, o); posts += 1; return posts === 1 ? new Response(SCRIBE_OK) : new Response('{"detail":"quota"}', { status }); };
+    const r = await S.transcribeEpisode({ corners, cacheDir: d, key: 'k', budgetFile: path.join(d, 'b.json'), fetchImpl, fallbackTranscriber: hf.fn });
+    assert.deepEqual([r.transcriptionSource, posts, hf.calls.map((c) => c.index).join()], ['mixed', 2, '2,3']);
+    assert.deepEqual(r.results.map((x) => x.data.words[0].text), ['안녕', '안전망2', '안전망3']);
+    assert.match(r.fallbackReason, new RegExp(String(status)));
+  }
+});
+
+test('HF6: 키가 없으면 안전망이 이어받고, --허깅페이스안씀이면 오류를 낸다', async () => {
+  const ep = subsEpisode('hf-nokey');
+  const old = process.env.ELEVENLABS_KEY_FILE;
+  process.env.ELEVENLABS_KEY_FILE = ep.at('없는키.txt');
+  try {
+    assert.throws(() => S.readElevenKey(), (e) => e.code === 'ELEVEN_KEY_MISSING' && /키 파일이 없습니다/.test(e.message));
+    const { key, ...deps } = ep.deps;
+    await assert.rejects(cli(['자막', ep.d, '--허깅페이스안씀'], deps), /키 파일이 없습니다/);
+    const hf = hfFake();
+    assert.equal(await cli(['자막', ep.d], { ...deps, hfFallback: hf.fn, fetchImpl: async () => { throw new Error('부르면 안 됨'); } }), 0);
+    assert.equal(hf.calls.length, 1);
+    assert.equal(ep.json('speakers.json').transcriptionSource, 'hf_fallback');
+    assert.match(ep.json('speakers.json').fallbackReason, /키/);
+    assert.ok(ep.logs.some((l) => /안전망으로 이어/.test(l)));
+    fs.writeFileSync(ep.at('빈키.txt'), ' \n');
+    assert.throws(() => S.readElevenKey({ env: { ELEVENLABS_KEY_FILE: ep.at('빈키.txt') } }), (e) => e.code === 'ELEVEN_KEY_MISSING');
+  } finally { if (old === undefined) delete process.env.ELEVENLABS_KEY_FILE; else process.env.ELEVENLABS_KEY_FILE = old; }
+});
+
+test('HF7: 번역은 25줄씩 묶고, 줄 수가 다르면 한 번 다시 한 뒤 반으로 나누며, 한도 초과면 바로 멈춘다', async () => {
+  const L = await loadHf();
+  const lines = Array.from({ length: 30 }, (_, i) => `줄${i}`);
+  const en = (xs) => xs.map((x) => x.replace('줄', 'line '));
+  const opts = [], sizes = [];
+  const good = async (q, o) => { const xs = JSON.parse(q).lines; opts.push(o); sizes.push(xs.length); return { 답: `\`\`\`json\n${JSON.stringify({ lines: en(xs) })}\n\`\`\``, 비용usd: 0.001, 모델: 'm' }; };
+  const r = await L.translateBatchWithHf(lines, { askFn: good });
+  assert.deepEqual([r.lines, sizes, r.calls, r.model], [en(lines), [25, 5], 2, 'm']);
+  assert.ok(Math.abs(r.totalCostUsd - 0.002) < 1e-9);
+  assert.deepEqual(opts.map((o) => [o.모델, o.json모드, o.온도, o.최대토큰]), [['빠름', true, 0.2, 2250], ['빠름', true, 0.2, 800]]);
+  // 큰 묶음은 늘 한 줄 모자라게 준다 → 1회 재시도 뒤 반분할
+  sizes.length = 0;
+  const short = async (q) => { const xs = JSON.parse(q).lines; sizes.push(xs.length); return { 답: JSON.stringify(xs.length > 2 ? en(xs).slice(1) : en(xs)) }; };
+  assert.deepEqual((await L.translateBatchWithHf(lines.slice(0, 4), { askFn: short })).lines, en(lines.slice(0, 4)));
+  assert.deepEqual(sizes, [4, 4, 2, 2]);
+  // 재시도 한 번으로 회복 · 줄 안의 줄바꿈은 편다
+  let n = 0;
+  assert.deepEqual((await L.translateBatchWithHf(['가'], { askFn: async () => { n += 1; return { 답: n === 1 ? '{"lines":[""]}' : '{"lines":["a\\n\\nb"]}' }; } })).lines, ['a b']);
+  // 한 줄도 안 되면 던지고 앞부분을 남긴다
+  await assert.rejects(L.translateBatchWithHf(['줄0', '줄1'], { batchSize: 1, askFn: async (q, o) => (q.includes('줄0') ? good(q, o) : { 답: '엉망' }) }), (e) => e.partialLines.join() === 'line 0');
+  // 한도 · 멈춤 · 토큰 없음 · 망 오류는 다시 부르지 않는다
+  for (const [name, message] of [['추론한도초과', '상한'], ['추론멈춤', '402 Payment Required'], ['추론오류', '허깅페이스 토큰이 없다'], ['추론오류', '추론 망 오류']]) {
+    let calls = 0;
+    await assert.rejects(L.translateBatchWithHf(lines, { askFn: async () => { calls += 1; throw Object.assign(new Error(message), { name }); } }), (e) => e.name === name);
+    assert.equal(calls, 1, message);
+  }
+});
+
+test('HF8: 영어 자막 점검은 정상을 통과시키고 한글 · 빈 줄 · 연도 누락 · 반복을 잡는다', async () => {
+  const L = await loadHf();
+  const types = (ko, en) => L.evaluateEnglishSubtitles(ko, en).issues.map((x) => x.type);
+  const good = L.evaluateEnglishSubtitles(['2026년에 300억 원을 썼어요', '25%가 늘었죠', '네', '10월 15일에 시작', '50퍼센트', '2000만 원', '1,500명', '그래서요', '5% 정도'],
+    ['They spent 30 billion won in 2026', 'It rose 25%', 'Yes', 'It starts October 15th', 'Fifty percent of it', '20 million won', '1,500 people', 'So?', 'About five percent']);
+  assert.deepEqual([good.verdict, good.issueCount, good.schema, good.totalLines], ['ok', 0, 'synkbrief-radio-en-qa/v1', 9]);
+  assert.deepEqual(types(['가'], ['Hello 안녕']), ['hangul_leftover']);
+  assert.deepEqual(types(['가'], [' ']), ['empty']);
+  assert.deepEqual(types(['2026년 계획'], ['The plan']), ['number_missing']);
+  assert.deepEqual(types(['2026년 계획'], ['The 2025 plan']), ['number_missing']);
+  assert.deepEqual(types(['37% 상승'], ['Up 31%']), ['number_missing']);
+  assert.deepEqual(types(['300억 원'], ['A lot of money']), ['number_missing']);
+  assert.deepEqual(types(['가'], ['x'.repeat(141)]), ['too_long']);
+  assert.deepEqual(types(['가', '나', '다'], ['Same.', 'Same.', 'same.']), ['identical_repeat']);
+  assert.deepEqual(types(['네', '네.', '네!'], ['Yes', 'Yes', 'Yes']), [], '같은 말을 되풀이한 것은 정상');
+  for (const [ko, en] of [[['가'], ['한글']], [['가'], ['']], [['가', '나', '다'], ['S', 'S', 'S']], [['2026년'], ['This year']]]) assert.equal(L.evaluateEnglishSubtitles(ko, en).verdict, 'review_needed');
+  // 가벼운 흠은 5%부터 점검 대상이다
+  const mild = (n) => L.evaluateEnglishSubtitles(Array(n).fill('가'), ['x'.repeat(141), ...Array(n - 1).fill('A')]).verdict;
+  assert.deepEqual([mild(20), mild(21)], ['review_needed', 'ok']);
+  // 다 빈 입력
+  assert.equal(L.evaluateEnglishSubtitles([], []).verdict, 'ok');
+});
+
+test('HF9: 자막 CLI는 사람이 채운 줄을 지키고 빈 줄만 옮겨 영어 자막과 점검표를 만든다', async () => {
+  const ep = subsEpisode('hf-en', ['안녕', '반가워요', '시작합니다']);
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Human hello' });
+  const asked = [];
+  const hfTranslator = async (xs) => {
+    asked.push(xs);
+    C.writeJsonAtomic(ep.todo, { ...C.readJson(ep.todo), 반가워요: 'Human nice' }); // 번역하는 사이 사람이 채운다
+    return { lines: ['Auto nice', '시작 start'], totalCostUsd: 0.001, calls: 1, model: 'm' };
+  };
+  assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator }), 0);
+  assert.deepEqual(asked, [['반가워요', '시작합니다']]);
+  assert.deepEqual(C.readJson(ep.todo), { 안녕: 'Human hello', 반가워요: 'Human nice', 시작합니다: '시작 start' });
+  const srt = fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8');
+  assert.match(srt, /Human hello[\s\S]*Human nice[\s\S]*시작 start/);
+  assert.deepEqual(ep.json('subtitles-en.meta.json'), { episodeWavSha256: 'E', enSrtSha256: C.sha256File(ep.at('subtitles-en.srt')), koSrtSha256: C.sha256File(ep.at('subtitles-ko.srt')), transcriptionSource: 'scribe_v2', translationSource: 'hf_auto', qaVerdict: 'review_needed', qaIssueCount: 1 });
+  assert.equal(ep.json('subtitles-en.qa.json').verdict, 'review_needed');
+  assert.ok(ep.logs.includes('⚠ 영어 자막 퀄리티 점검 필요(1건) — subtitles-en.qa.json 확인 후 유호님께 보고'), ep.logs.join('\n'));
+  // 다 채워졌으면 번역기를 부르지 않고 다시 만든다
+  C.writeJsonAtomic(ep.todo, { ...C.readJson(ep.todo), 시작합니다: 'Start' });
+  await cli(['자막', ep.d], { ...ep.deps, hfTranslator });
+  assert.deepEqual([asked.length, ep.json('subtitles-en.qa.json').verdict], [1, 'ok']);
+});
+
+test('HF10: 자동 번역이 한도 초과로 실패해도 한국어 자막과 번역할줄을 지키고 0으로 끝난다', async () => {
+  const ep = subsEpisode('hf-en-limit', ['안녕', '반가워요', '시작합니다']);
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Human hello' });
+  const hfTranslator = async () => { throw Object.assign(new Error('상한을 넘는다 hf_ABCDEFGH12345'), { name: '추론한도초과', partialLines: ['Nice'] }); };
+  assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator }), 0);
+  assert.deepEqual(C.readJson(ep.todo), { 안녕: 'Human hello', 반가워요: 'Nice', 시작합니다: '' });
+  assert.deepEqual(['subtitles-ko.srt', 'subtitles-en.srt', 'subtitles-en.qa.json', 'subtitles-en.meta.json'].map((f) => fs.existsSync(ep.at(f))), [true, false, false, false]);
+  assert.ok(ep.logs.some((l) => /상한을 넘는다/.test(l) && /--번역파일/.test(l) && !/ABCDEFGH/.test(l)));
+  // 줄 수가 틀린 답도 실패로 본다
+  assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator: async () => [] }), 0);
+  assert.equal(fs.existsSync(ep.at('subtitles-en.srt')), false);
+});
+
+test('HF11: --번역파일이 있으면 자동 번역기를 부르지 않고, 옛 점검표는 치운다', async () => {
+  const ep = subsEpisode('hf-en-file');
+  fs.writeFileSync(ep.at('subtitles-en.qa.json'), '{"옛":1}');
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Hello' });
+  await cli(['자막', ep.d, '--번역파일', ep.todo], { ...ep.deps, hfTranslator: async () => { throw new Error('부르면 안 됨'); } });
+  assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Hello/);
+  assert.equal(fs.existsSync(ep.at('subtitles-en.qa.json')), false);
+});
+
+test('HF12: 시험에서는 주입 없이 자동 번역이 돌지 않고, 어긋난 깃발은 거부하며, 사이에 바뀐 한국어 자막에는 영어를 붙이지 않는다', async () => {
+  const ep = subsEpisode('hf-en-flags');
+  await cli(['자막', ep.d], ep.deps);
+  assert.deepEqual([C.readJson(ep.todo), fs.existsSync(ep.at('subtitles-en.srt'))], [{ 안녕: '' }, false]);
+  for (const off of ['--영어자동끄기', '--허깅페이스안씀']) await assert.rejects(cli(['자막', ep.d, '--영어자동', off], ep.deps), /함께 쓸 수 없습니다/);
+  const hfTranslator = async () => { C.writeJsonAtomic(ep.at('subtitles-ko.meta.json'), { koSrtSha256: '다른 실행' }); return ['Hello']; };
+  assert.equal(await cli(['자막', ep.d], { ...ep.deps, hfTranslator }), 0);
+  assert.equal(fs.existsSync(ep.at('subtitles-en.srt')), false);
+});
+
+// ── 허깅페이스 연동 교차 검수 회귀 ────────────────────────────────────
+test('HF 검수 GA1: 개인 자료 경로 회차는 영어 자동 번역을 한 번도 부르지 않는다', async () => {
+  const L = await loadHf();
+  assert.deepEqual(['C:/a/학생_녹음'.normalize('NFD'), 'C:/Student/x', 'D:/YUHO.wav', 'C:/radio/ep1'].map((p) => L.isPrivatePath(p)), [true, true, true, false]);
+  const ep = subsEpisode('학생_녹음');
+  let calls = 0;
+  const hfTranslator = async () => { calls += 1; return ['Hello']; };
+  for (const flags of [[], ['--영어자동']]) assert.equal(await cli(['자막', ep.d, ...flags], { ...ep.deps, hfTranslator }), 0);
+  assert.deepEqual([calls, fs.existsSync(ep.at('subtitles-ko.srt')), fs.existsSync(ep.at('subtitles-en.srt')), C.readJson(ep.todo)], [0, true, false, { 안녕: '' }]);
+  assert.equal(ep.logs.filter((l) => l === '⚠ 개인 자료 경로로 보이는 회차는 영어 자동 번역을 보내지 않습니다(번역할줄.json만 저장)').length, 2);
+  // 회차 폴더는 평범해도 코너 WAV 경로가 개인 자료면 막는다
+  const mixed = subsEpisode('hf-private-wav');
+  fs.mkdirSync(mixed.at('고객'));
+  fs.copyFileSync(mixed.at('corners/corner_01.wav'), mixed.at('고객/c.wav'));
+  const st = N.loadEpisodeState(mixed.at('episode_state.json'));
+  st.corners[0].wavPath = '고객/c.wav';
+  N.saveEpisodeState(mixed.at('episode_state.json'), st);
+  await cli(['자막', mixed.d], { ...mixed.deps, hfTranslator });
+  assert.equal(calls, 0);
+  // 수동 번역 파일은 로컬이라 된다
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Hi' });
+  await cli(['자막', ep.d, '--번역파일', ep.todo], ep.deps);
+  assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Hi/);
+});
+
+test('HF 검수 GA2: 늦게 끝난 자동 번역과 다시 돌린 자동 번역은 수동 영어 자막을 덮지 않는다', async () => {
+  for (const mode of ['기본', '영어자동']) {
+    const ep = subsEpisode(`hf-manual-${mode}`);
+    const manual = ep.at('manual.json');
+    C.writeJsonAtomic(manual, { 안녕: 'Manual hello' });
+    const runManual = () => cli(['자막', ep.d, '--번역파일', manual], ep.deps);
+    let calls = 0;
+    const deps = { ...ep.deps, hfTranslator: async () => { calls += 1; await runManual(); return ['Auto hello']; } };
+    const flags = mode === '영어자동' ? ['--영어자동'] : [];
+    const isManual = () => {
+      assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Manual hello/);
+      const meta = ep.json('subtitles-en.meta.json');
+      assert.deepEqual([meta.translationSource, meta.enSrtSha256, fs.existsSync(ep.at('subtitles-en.qa.json'))], ['manual', C.sha256File(ep.at('subtitles-en.srt')), false]);
+    };
+    assert.equal(await cli(['자막', ep.d, ...flags], deps), 0);
+    assert.equal(calls, 1);
+    isManual();
+    assert.match(ep.logs.at(-1), /수동 번역본을 그대로 둠/);
+    assert.equal(await cli(['자막', ep.d, ...flags], deps), 0);
+    assert.equal(calls, 1, '수동 자막이 있으면 추론도 부르지 않는다');
+    isManual();
+    assert.equal(fs.existsSync(ep.at('subtitles.lock')), false);
+    // 소리가 바뀌면 옛 수동 자막은 치운다
+    C.writeJsonAtomic(ep.at('chapters.json'), { ...ep.json('chapters.json'), episodeWavSha256: 'E2' });
+    await cli(['자막', ep.d], ep.deps);
+    assert.equal(fs.existsSync(ep.at('subtitles-en.srt')), false);
+  }
+  // 자동 번역의 점검표에는 어느 자막을 본 것인지 남는다
+  const auto = subsEpisode('hf-auto-meta');
+  await cli(['자막', auto.d], { ...auto.deps, hfTranslator: async () => ['Hello'] });
+  const qa = auto.json('subtitles-en.qa.json');
+  assert.deepEqual([qa.koSrtSha256, qa.enSrtSha256, qa.transcriptionSource], [C.sha256File(auto.at('subtitles-ko.srt')), C.sha256File(auto.at('subtitles-en.srt')), 'scribe_v2']);
+  // 잠금을 쥔 쪽이 있으면 기다린다
+  const held = subsEpisode('hf-sub-lock');
+  let running;
+  await C.withFileLock(held.at('subtitles.lock'), 'other', async () => {
+    running = cli(['자막', held.d], held.deps);
+    for (let i = 0; i < 500 && !fs.existsSync(held.at('cues_ko.json')); i += 1) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([fs.existsSync(held.at('cues_ko.json')), fs.existsSync(held.at('subtitles-ko.srt'))], [true, false]);
+  });
+  await running;
+  assert.equal(fs.existsSync(held.at('subtitles-ko.srt')), true);
+});
+
+test('HF 검수 GA3: 구독 조회의 402 · 429 · 401 quota_exceeded는 안전망으로 넘기고, 잘못된 키 401은 그대로 실패한다', async () => {
+  const d = dir('hf-sub-status');
+  const corners = [scribeCorner(d)];
+  const run = (name, status, detail, hf) => S.transcribeEpisode({ corners, cacheDir: path.join(d, name), key: 'k', budgetFile: path.join(d, `${name}.json`), fetchImpl: async () => new Response(JSON.stringify({ detail }), { status }), fallbackTranscriber: hf.fn });
+  for (const [status, detail] of [[402, 'pay'], [429, { message: 'slow' }], [401, { status: 'quota_exceeded', message: 'Over quota' }], [401, 'quota_exceeded']]) {
+    const hf = hfFake();
+    const name = `s${status}${typeof detail}`;
+    assert.equal((await run(name, status, detail, hf)).transcriptionSource, 'hf_fallback', name);
+    assert.equal(hf.calls.length, 1);
+  }
+  const hf = hfFake();
+  await assert.rejects(run('bad', 401, { status: 'invalid_api_key', message: 'Invalid' }, hf), (e) => e.status === 401 && e.detail.status === 'invalid_api_key');
+  await assert.rejects(run('down', 500, null, hf), (e) => e.status === 500 && e.detail === null);
+  assert.equal(hf.calls.length, 0);
+});
+
+test('HF 검수 GA4: 퍼센트는 단위까지, 연도는 그 해까지 맞아야 하고 한 건만 틀려도 점검 대상이다', async () => {
+  const L = await loadHf();
+  const check = (ko, en) => { const r = L.evaluateEnglishSubtitles([ko, ...Array(99).fill('가')], [en, ...Array(99).fill('A')]); return [r.verdict, r.issues.map((x) => x.type).join()]; };
+  const bad = [['보급률은 25%입니다.', 'This applies to 25 companies.'], ['2026년', 'twenty twenty-seven'], ['2026년', 'twenty people'], ['2020년', 'in twenty twenty-six'], ['2000년', 'two thousand twenty-six'], ['2006년', 'two thousand six hundred'],
+    ['5%', 'twenty-five percent'], ['5%', 'one hundred and five percent'], ['25%', 'twenty-five companies'], ['5%', '2.5%'], ['25%', '125 percent'], ['25%', 'this quarter']];
+  for (const [ko, en] of bad) assert.deepEqual(check(ko, en), ['review_needed', 'number_missing'], `${ko} → ${en}`);
+  const good = [['25%', '25 percent'], ['25%', '25%'], ['25%', '25 per cent'], ['25%', 'Twenty-five percent'], ['25%', 'a 25-percent rise'], ['2.5%', 'two point five percent'], ['100%', 'one hundred percent'], ['1,200%', '1,200%'], ['25%에서 30%', 'from 25 to 30 percent'], ['5%p', '5 percentage points'],
+    ['2026년', '2026'], ['2026년', 'twenty twenty-six'], ['2026년', 'two thousand twenty-six'], ['2026년', 'two thousand and twenty-six'], ['2006년', 'twenty oh six'], ['2000년', 'the year two thousand'], ['1999년', 'nineteen ninety-nine'], ['2020년', 'in twenty twenty, yes']];
+  for (const [ko, en] of good) assert.deepEqual(check(ko, en), ['ok', ''], `${ko} → ${en}`);
+});
+
+test('HF 검수 GA5: 빈 응답의 비용도 더하고, 실패가 이어져도 총 호출 상한에서 멈춘다', async () => {
+  const L = await loadHf();
+  const fails = [new Error('모델이 빈 답을 줬다(m) — 최대토큰이 모자랐을 수 있다(비용 $0.001000는 장부에 적었다)'), Object.assign(new Error('모델이 빈 답을 줬다'), { 비용usd: 0.001 })];
+  for (const fail of fails) {
+    let n = 0;
+    const r = await L.translateBatchWithHf(['가'], { askFn: async () => { n += 1; if (n === 1) throw fail; return { 답: '{"lines":["A"]}', 비용usd: 0.002 }; } });
+    assert.ok(Math.abs(r.totalCostUsd - 0.003) < 1e-9);
+    assert.equal(r.calls, 2);
+  }
+  // 첫 묶음은 성공하고 둘째 묶음부터는 쪼개도 늘 실패한다
+  const lines = Array.from({ length: 50 }, (_, i) => `줄${i}`);
+  let calls = 0;
+  const askFn = async (q) => { calls += 1; return { 답: calls === 1 ? JSON.stringify({ lines: JSON.parse(q).lines.map((_, i) => `L${i}`) }) : '엉망', 비용usd: 0.001 }; };
+  await assert.rejects(L.translateBatchWithHf(lines, { askFn }), (e) => e.partialLines.length === 25 && e.calls === 8 && Math.abs(e.totalCostUsd - 0.008) < 1e-9 && /상한\(8번\)/.test(e.message));
+  assert.equal(calls, 8);
+});
+
+test('HF 검수 CA1: 점검이 필요하면 요약에 「완료」라 적지 않고, 어긋난 --영어자동은 거절한다', async () => {
+  const ep = subsEpisode('hf-summary');
+  await cli(['자막', ep.d], { ...ep.deps, hfTranslator: async () => ['Hello 안녕'] });
+  assert.match(ep.logs.at(-1), /영어 자막 자동 번역\(⚠ 퀄리티 점검 필요 1건 — 유호님 보고 필요\)/);
+  assert.doesNotMatch(ep.logs.at(-1), /완료/);
+  C.writeJsonAtomic(ep.todo, { 안녕: 'Hello' });
+  await cli(['자막', ep.d], { ...ep.deps, hfTranslator: async () => { throw new Error('부르면 안 됨'); } });
+  assert.match(ep.logs.at(-1), /영어 자막 자동 번역 완료/);
+  await assert.rejects(cli(['자막', ep.d, '--영어자동', '--번역파일', ep.todo], ep.deps), /--영어자동은 --번역파일과 함께 쓸 수 없습니다/);
+  const old = process.env.SYNK_HF_DISABLE;
+  process.env.SYNK_HF_DISABLE = '1';
+  try { await assert.rejects(cli(['자막', ep.d, '--영어자동'], ep.deps), /SYNK_HF_DISABLE/); } finally { if (old === undefined) delete process.env.SYNK_HF_DISABLE; else process.env.SYNK_HF_DISABLE = old; }
+});
+
+test('HF 검수 Fable 3: 화자를 못 나눈 로컬 안전망 결과는 캐시하지 않고, 다음 실행에서 Space에 다시 묻는다', async () => {
+  const L = await loadHf();
+  const d = dir('hf-local');
+  const corner = scribeCorner(d);
+  const cacheDir = path.join(d, '없던폴더');
+  const run = (fn) => S.transcribeEpisode({ corners: [corner], cacheDir, key: null, budgetFile: path.join(d, 'b.json'), fetchImpl: async () => { throw new Error('부르면 안 됨'); }, fallbackTranscriber: fn });
+  const file = S.transcriptPath(cacheDir, 1, S.scribeCacheKey(corner.wavSha256, L.HF_FALLBACK_SETTINGS));
+  for (const over of [{ engine: '로컬 faster-whisper' }, { engine: 'x', speakerMode: 'local_single' }]) {
+    const r = await run(async () => ({ ...hfData('로컬말'), ...over }));
+    assert.deepEqual([r.results[0].data.words[0].text, r.transcriptionSource, fs.existsSync(file)], ['로컬말', 'hf_fallback', false]);
+  }
+  // 예전에 남은 로컬 캐시도 믿지 않는다
+  C.writeJsonAtomic(file, { ...hfData('옛로컬'), engine: '로컬 faster-whisper' });
+  const space = hfFake();
+  assert.equal((await run(space.fn)).results[0].data.words[0].text, '안전망1');
+  assert.deepEqual([(await run(space.fn)).results[0].cached, space.calls.length], [true, 1]);
+});
+
+/** 패키지까지 갈 수 있는 회차: 자막은 CLI가 만든 실제 결과이고 나머지 근거만 채운다. */
+async function packageEpisode(name, texts, deps = {}) {
+  const ep = subsEpisode(name, texts);
+  const wavSha = C.sha256('소리');
+  fs.writeFileSync(ep.at('episode_full.wav'), '소리');
+  const corner = C.readJson(ep.at('episode_state.json')).corners[0];
+  C.writeJsonAtomic(ep.at('chapters.json'), { sampleRate: 48000, totalSamples: 2400 * 48000, episodeWavSha256: wavSha, verdict: { status: 'ok' }, corners: [0, 600, 1200].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+  ep.cli = (argv, over = {}) => cli(argv, { ...ep.deps, ...deps, ...over });
+  await ep.cli(['자막', ep.d]);
+  // 자막은 한 코너만 돌리고, 패키지의 코너 지문 대조에는 같은 한 코너를 맞춘다
+  C.writeJsonAtomic(ep.at('chapters.json'), { ...ep.json('chapters.json'), corners: [{ index: 1, title: 'x', wavSha256: corner.wavSha256, audioStartSec: 0, audioStartSample: 0 }] });
+  const ch = '00:00 A\n10:00 B\n20:00 C';
+  ep.repackage = () => { fs.writeFileSync(ep.at('youtube_chapters.txt'), ch); C.writeJsonAtomic(ep.at('highlights.json'), []); C.writeJsonAtomic(ep.at('fact_mismatch.json'), { ...ep.json('fact_mismatch.json'), hasFactMismatch: false, count: 0 }); };
+  ep.repackage();
+  C.writeJsonAtomic(ep.at('cue_sheet.json'), { cues: [], publishBlockedReason: null, episodeWavSha256: wavSha });
+  C.writeJsonAtomic(ep.at('발행정보.json'), { title: 'ko', intro: 'i', en: { title: 'en', intro: 'i', chapters: ch } });
+  ep.manual = async (table) => {
+    const file = ep.at('manual.json');
+    C.writeJsonAtomic(file, table);
+    const packaged = ep.json('chapters.json');
+    C.writeJsonAtomic(ep.at('chapters.json'), { ...packaged, corners: [0, 600, 1200].map((s, i) => ({ index: i + 1, title: 'x', audioStartSec: s, audioStartSample: s * 48000 })) });
+    await ep.cli(['자막', ep.d, '--번역파일', file]);
+    C.writeJsonAtomic(ep.at('chapters.json'), packaged);
+    ep.repackage();
+  };
+  return ep;
+}
+
+test('HF 검수 GA2 패키지: 영어 자막이 다른 판본의 한국어 자막에서 나왔으면 거부한다', async () => {
+  const ep = await packageEpisode('hf-pkg-ko', ['안녕'], { hfTranslator: async () => ['Hello'] });
+  const meta = ep.json('subtitles-en.meta.json');
+  assert.equal(meta.qaVerdict, 'ok');
+  assert.equal(await ep.cli(['패키지', ep.d]), 0);
+  C.writeJsonAtomic(ep.at('subtitles-en.meta.json'), { ...meta, koSrtSha256: '다른 판본' });
+  for (const flags of [[], ['--초안']]) await assert.rejects(ep.cli(['패키지', ep.d, ...flags]), /subtitles-en\.srt가 지금 한국어 자막과 다른 판본에서 나왔습니다 — 자막 단계를 다시 하세요/);
+  // 지문을 적지 않던 옛 메타는 그대로 통과한다
+  const { koSrtSha256, ...old } = meta;
+  C.writeJsonAtomic(ep.at('subtitles-en.meta.json'), old);
+  assert.equal(await ep.cli(['패키지', ep.d]), 0);
+});
+
+test('HF 검수 CA1/GA4 패키지: 점검이 필요한 영어 자막은 초안만 허용하고, 수동 번역으로 바꾸면 발행한다', async () => {
+  const ep = await packageEpisode('hf-pkg-qa', ['보급률은 25%'], { hfTranslator: async () => ['25 companies adopted it'] });
+  const meta = ep.json('subtitles-en.meta.json');
+  assert.deepEqual([meta.translationSource, meta.qaVerdict, meta.qaIssueCount], ['hf_auto', 'review_needed', 1]);
+  const blocked = (reason = 'en_subtitle_qa_review_needed') => assert.rejects(ep.cli(['패키지', ep.d]), (e) => e.code === 'PUBLISH_BLOCKED' && e.reasons.join(', ') === reason);
+  const draftOf = async () => {
+    assert.equal(await ep.cli(['패키지', ep.d, '--초안']), 0);
+    const m = ep.json('발행/01-synkbrief-youtube/원고.json');
+    return [m.draft, m.draftReasons];
+  };
+  await blocked();
+  assert.deepEqual(await draftOf(), [true, ['en_subtitle_qa_review_needed']]);
+  // 메타에 판정이 없던 판은 점검표로 막는다
+  const { qaVerdict, qaIssueCount, ...noVerdict } = meta;
+  C.writeJsonAtomic(ep.at('subtitles-en.meta.json'), noVerdict);
+  await blocked();
+  // 기존 보류 사유와 함께 남는다
+  const sheet = ep.json('cue_sheet.json');
+  C.writeJsonAtomic(ep.at('cue_sheet.json'), { ...sheet, publishBlockedReason: 'unverified_tier2_assets' });
+  await blocked('unverified_tier2_assets, en_subtitle_qa_review_needed');
+  C.writeJsonAtomic(ep.at('cue_sheet.json'), sheet);
+  await ep.manual({ '보급률은 25%': 'Adoption reached 25 percent' });
+  const manual = ep.json('subtitles-en.meta.json');
+  assert.deepEqual([manual.translationSource, 'qaVerdict' in manual, fs.existsSync(ep.at('subtitles-en.qa.json'))], ['manual', false, false]);
+  assert.equal(await ep.cli(['패키지', ep.d]), 0);
+  assert.equal(ep.json('발행/01-synkbrief-youtube/원고.json').draft, undefined);
+});
+
+test('HF 검수 GA1 링크: 개인 자료 폴더를 가리키는 링크 · 정션과 그 아래 경로도 잡는다', async (t) => {
+  const L = await loadHf();
+  const d = dir('hf-link');
+  const real = path.join(d, '학생_원본');
+  fs.mkdirSync(real);
+  assert.deepEqual([real, path.join(real, '없는', 'a.wav')].map((p) => L.isPrivatePath(p)), [true, true]);
+  assert.equal(L.isPrivatePath(path.join(d, '평범', '없는', 'a.wav')), false);
+  const link = path.join(d, 'plain');
+  try { fs.symlinkSync(real, link, 'junction'); } catch (e) {
+    if (!['EPERM', 'EACCES'].includes(e.code)) throw e;
+    t.diagnostic('링크를 만들 권한이 없어 직접 경로만 확인했다');
+    return;
+  }
+  for (const p of [link, path.join(link, 'a.wav'), path.join(link, '없는', '폴더', 'a.wav')]) assert.equal(L.isPrivatePath(p), true, p);
+  fs.rmdirSync(real);
+  for (const p of [link, path.join(link, 'a.wav')]) assert.equal(L.isPrivatePath(p), true, `끊긴 링크 ${p}`);
+  fs.unlinkSync(link);
+});
+
+/** 한 줄 점검 결과: [판정, 빠진 숫자들]. */
+const qaOf = (L, ko, en) => { const r = L.evaluateEnglishSubtitles([ko], [en]); return [r.verdict, r.issues.map((x) => x.missing).join()]; };
+
+test('HF 재검수 GA10: 50%는 first half 같은 half로 통과하지 않는다', async () => {
+  const L = await loadHf();
+  assert.deepEqual(qaOf(L, '보급률은 50%입니다.', 'The adoption rate is 40 percent in the first half of the year.'), ['review_needed', '50%']);
+  assert.deepEqual(qaOf(L, '50%', 'Half of it'), ['review_needed', '50%']);
+  for (const en of ['50%', '50 percent', 'Fifty percent']) assert.deepEqual(qaOf(L, '50%', en), ['ok', ''], en);
+});
+
+test('HF 재검수 GA4: 두 연도를 잇는 and는 경계로 보고, 한 숫자 안의 and는 끊지 않는다', async () => {
+  const L = await loadHf();
+  assert.deepEqual(qaOf(L, '2026년과 2027년 계획', 'Plans for twenty twenty-six and twenty twenty-seven'), ['ok', '']);
+  assert.deepEqual(qaOf(L, '2026년과 2027년', 'two thousand and twenty-six and two thousand and twenty-seven'), ['ok', '']);
+  for (const [ko, en, missing] of [['2020년', 'twenty twenty-six', '2020'], ['2020년', 'two thousand and twenty-six', '2020'], ['2000년', 'two thousand and twenty-six', '2000'], ['1900년', 'nineteen hundred and five', '1900'], ['5%', 'twenty-five percent', '5%'], ['5%', 'one hundred and five percent', '5%']]) {
+    assert.deepEqual(qaOf(L, ko, en), ['review_needed', missing], `${ko} → ${en}`);
+  }
+});
+
+test('HF 재검수 GA5: 퍼센트 범위는 and로 이어도 두 값을 모두 인정한다', async () => {
+  const L = await loadHf();
+  for (const en of ['The adoption rate is between 25 and 30 percent.', 'between twenty-five and thirty percent']) assert.deepEqual(qaOf(L, '보급률은 25%에서 30% 사이입니다.', en), ['ok', ''], en);
+  assert.deepEqual(qaOf(L, '100%', 'one hundred and five percent'), ['review_needed', '100%']);
+  assert.deepEqual(qaOf(L, '25%', '25 companies and 30 percent'), ['review_needed', '25%']);
+});
+
+test('HF 재검수 GA9 패키지: 자막 잠금 안에서 한 · 영 자막을 함께 읽고, 검사한 본문을 그대로 묶는다', async () => {
+  const ep = await packageEpisode('hf-pkg-lock', ['안녕'], { hfTranslator: async () => ['Hello'] });
+  const bundle = (name) => ep.at(`발행/01-synkbrief-youtube/${name}`);
+  await C.withFileLock(ep.at('subtitles.lock'), 'other', async () => {
+    await assert.rejects(ep.cli(['패키지', ep.d]), (e) => e.code === 'LOCK_BUSY');
+    assert.equal(fs.existsSync(bundle('원고.json')), false);
+  });
+  const names = ['subtitles-ko.srt', 'subtitles-en.srt'];
+  const want = names.map((n) => fs.readFileSync(ep.at(n), 'utf8'));
+  // 검사할 때는 잠금을 쥐고 있고, 검사 직후(영상 길이를 재는 때) 파일이 바뀌어도 묶음은 검사한 본문이다
+  const read = fs.readFileSync;
+  const held = [];
+  const spy = mock.method(fs, 'readFileSync', (file, ...rest) => {
+    if (names.some((n) => file === ep.at(n))) held.push(fs.existsSync(ep.at('subtitles.lock')));
+    return read(file, ...rest);
+  });
+  fs.writeFileSync(ep.at('v.mp4'), '영상');
+  let probed = 0;
+  const probeDuration = () => { probed += 1; for (const n of names) fs.writeFileSync(ep.at(n), '1\n00:00:00,000 --> 00:00:01,000\n바뀐 본문\n'); return null; };
+  try { assert.equal(await ep.cli(['패키지', ep.d, '--영상', ep.at('v.mp4')], { probeDuration }), 0); } finally { spy.mock.restore(); }
+  assert.deepEqual([held, probed], [[true, true], 1]);
+  assert.deepEqual(names.map((n) => fs.readFileSync(bundle(n), 'utf8')), want);
+  assert.deepEqual([fs.existsSync(bundle('원고.json')), fs.existsSync(ep.at('subtitles.lock'))], [true, false]);
+  await assert.rejects(ep.cli(['패키지', ep.d]), /subtitles-ko\.srt가 만든 뒤 바뀌었습니다/);
+});
+
+// ── GPT 최종 검수 회귀(GA1~GA9) ──────────────────────────────────────
+test('HF 최종 검수 GA1 패키지: 사실 판정이 다른 판본의 한국어 자막에서 나왔으면 거부하고, 자막 잠금 안에서 쓴다', async () => {
+  const ep = await packageEpisode('hf-final-facts', ['안녕'], { hfTranslator: async () => ['Hello'] });
+  const facts = ep.json('fact_mismatch.json');
+  assert.equal(facts.koSrtSha256, ep.json('subtitles-ko.meta.json').koSrtSha256);
+  assert.equal(await ep.cli(['패키지', ep.d]), 0);
+  C.writeJsonAtomic(ep.at('fact_mismatch.json'), { ...facts, koSrtSha256: '다른 판본' });
+  for (const flags of [[], ['--초안']]) await assert.rejects(ep.cli(['패키지', ep.d, ...flags]), /fact_mismatch\.json이 지금 한국어 자막과 다른 판본에서 나왔습니다/);
+  // 읽기: 잠금을 쥔 채 읽는다
+  C.writeJsonAtomic(ep.at('fact_mismatch.json'), facts);
+  const read = fs.readFileSync, held = [];
+  const spy = mock.method(fs, 'readFileSync', (file, ...rest) => { if (file === ep.at('fact_mismatch.json')) held.push(fs.existsSync(ep.at('subtitles.lock'))); return read(file, ...rest); });
+  try { await ep.cli(['패키지', ep.d]); } finally { spy.mock.restore(); }
+  assert.ok(held.length > 0 && held.every(Boolean));
+  // 쓰기: 다른 쪽이 잠금을 쥔 동안에는 쓰지 않는다
+  const fresh = subsEpisode('hf-final-facts-write');
+  let running;
+  await C.withFileLock(fresh.at('subtitles.lock'), 'other', async () => {
+    running = cli(['자막', fresh.d], fresh.deps);
+    for (let i = 0; i < 500 && !fs.existsSync(fresh.at('cues_ko.json')); i += 1) await new Promise((r) => setTimeout(r, 10));
+    await new Promise((r) => setTimeout(r, 100));
+    assert.deepEqual([fs.existsSync(fresh.at('cues_ko.json')), fs.existsSync(fresh.at('fact_mismatch.json'))], [true, false]);
+  });
+  await running;
+  assert.equal(fs.existsSync(fresh.at('fact_mismatch.json')), true);
+});
+
+test('HF 최종 검수 GA2: 출처와 한국어 지문을 적지 않던 옛 수동 영어 자막도 지킨다', async () => {
+  const ep = subsEpisode('hf-final-legacy');
+  await cli(['자막', ep.d], ep.deps);
+  const legacy = '1\n00:00:00,000 --> 00:00:01,000\nLegacy manual\n';
+  fs.writeFileSync(ep.at('subtitles-en.srt'), legacy);
+  const meta = { episodeWavSha256: 'E', enSrtSha256: C.sha256(legacy) };
+  C.writeJsonAtomic(ep.at('subtitles-en.meta.json'), meta);
+  let calls = 0;
+  for (const deps of [{}, { hfTranslator: async () => { calls += 1; return ['Auto']; } }]) {
+    await cli(['자막', ep.d], { ...ep.deps, ...deps });
+    assert.deepEqual([calls, fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), ep.json('subtitles-en.meta.json')], [0, legacy, meta]);
+  }
+  const S2 = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', 'lib', '자막.mjs')).href);
+  assert.deepEqual([S2.hasManualEnglish(ep.d, 'k', Infinity, 'E'), S2.hasManualEnglish(ep.d, 'k', Infinity, '다른 소리'), S2.hasManualEnglish(ep.d, 'k')], [true, false, false]);
+  // 번역하는 사이 들어온 옛 꼴의 수동 자막도 덮지 않는다
+  const late = subsEpisode('hf-final-legacy-late');
+  await cli(['자막', late.d], { ...late.deps, hfTranslator: async () => { fs.writeFileSync(late.at('subtitles-en.srt'), legacy); C.writeJsonAtomic(late.at('subtitles-en.meta.json'), meta); return ['Auto']; } });
+  assert.equal(fs.readFileSync(late.at('subtitles-en.srt'), 'utf8'), legacy);
+  // 소리가 다르면 치운다
+  C.writeJsonAtomic(ep.at('chapters.json'), { ...ep.json('chapters.json'), episodeWavSha256: 'E2' });
+  await cli(['자막', ep.d], ep.deps);
+  assert.equal(fs.existsSync(ep.at('subtitles-en.srt')), false);
+});
+
+test('HF 최종 검수 GA3 패키지: 점검에 걸린 자동 번역을 그대로 번역 파일로 넘기면 보류가 남고, 고치면 풀린다', async () => {
+  const ep = await packageEpisode('hf-final-resubmit', ['보급률은 25%'], { hfTranslator: async () => ['25 companies adopted it'] });
+  const table = C.readJson(ep.todo);
+  for (let i = 0; i < 2; i += 1) { // 두 번 넘겨도 풀리지 않는다
+    await ep.manual(table);
+    const meta = ep.json('subtitles-en.meta.json');
+    assert.deepEqual([meta.translationSource, meta.qaVerdict, meta.qaIssueCount], ['manual', 'review_needed', 1]);
+    assert.deepEqual([ep.json('subtitles-en.qa.json').verdict, ep.json('subtitles-en.qa.json').enSrtSha256], ['review_needed', meta.enSrtSha256]);
+    await assert.rejects(ep.cli(['패키지', ep.d]), (e) => e.code === 'PUBLISH_BLOCKED' && e.reasons.join() === 'en_subtitle_qa_review_needed');
+  }
+  await ep.manual({ '보급률은 25%': 'Adoption reached 25 percent' });
+  assert.deepEqual(['qaVerdict' in ep.json('subtitles-en.meta.json'), fs.existsSync(ep.at('subtitles-en.qa.json'))], [false, false]);
+  assert.equal(await ep.cli(['패키지', ep.d]), 0);
+});
+
+test('HF 최종 검수 GA4: 회차 폴더나 코너가 개인 자료면 받아쓰기 안전망에도 --로컬만을 붙인다', async () => {
+  const L = await loadHf();
+  const seen = [];
+  const fake = (bin, args, opts, cb) => {
+    seen.push(args);
+    const json = path.join(args[args.indexOf('--출력폴더') + 1], 'c.diarize.json');
+    fs.writeFileSync(json, JSON.stringify({ 엔진: 'E', segments: [{ start: 0, end: 1, speaker: 'a', text: '말' }] }));
+    cb(null, JSON.stringify({ json }), '');
+  };
+  for (const [forceLocal, wavPath] of [[false, 'C:/x/c.wav'], [true, 'C:/x/c.wav'], [false, 'C:/학생/c.wav']]) await L.createHfSpaceFallback({ env: {}, execFileImpl: fake, forceLocal })({ corner: { index: 1, wavPath } });
+  assert.deepEqual(seen.map((a) => a.includes('--로컬만')), [false, true, true]);
+  // CLI: 코너 WAV는 평범한 곳에 있고 회차 폴더만 개인 자료인 경우까지 이어진다
+  const cp = require('node:child_process'), { syncBuiltinESMExports } = require('node:module');
+  const env = Object.fromEntries(['NODE_TEST_CONTEXT', 'SYNK_HF_DISABLE'].map((k) => [k, process.env[k]]));
+  for (const [name, want] of [['학생_받아쓰기', true], ['hf-final-plain', false]]) {
+    const ep = subsEpisode(name);
+    const wavPath = tone(path.join(dir('hf-final-wav'), `${want}.wav`), { sec: 1, freq: 200 });
+    const st = N.loadEpisodeState(ep.at('episode_state.json'));
+    st.corners[0].wavPath = wavPath;
+    N.saveEpisodeState(ep.at('episode_state.json'), st);
+    seen.length = 0;
+    const fetchImpl = async () => new Response(JSON.stringify({ character_limit: 1, character_count: 1 }));
+    const spy = mock.method(cp, 'execFile', fake);
+    syncBuiltinESMExports();
+    for (const k of Object.keys(env)) delete process.env[k];
+    try { await cli(['자막', ep.d, '--영어자동끄기'], { ...ep.deps, fetchImpl }); } finally {
+      for (const [k, v] of Object.entries(env)) if (v !== undefined) process.env[k] = v;
+      spy.mock.restore();
+      syncBuiltinESMExports();
+    }
+    assert.deepEqual(seen.map((a) => a.includes('--로컬만')), [want], name);
+  }
+});
+
+test('HF 최종 검수 GA5: 퍼센트의 부호 · 범위 시작값 · 프로 표기를 본다', async () => {
+  const L = await loadHf();
+  for (const [ko, en] of [['-5%', '+5%'], ['-5%', '5%'], ['−5%', 'up 5%'], ['마이너스 5퍼센트', 'plus five percent'], ['-5%', '3-5%'], ['+5%', '-5%'], ['+5%', 'minus five percent'],
+    ['25~30%', '30%'], ['25-30%', '30%'], ['25–30%', '30 percent'], ['25에서 30%', '30%'], ['25~30프로', '25%'], ['25%-30%', '30%'], ['25프로', '30 percent'], ['25프로', '25 companies']]) {
+    assert.equal(qaOf(L, ko, en)[0], 'review_needed', `${ko} → ${en}`);
+  }
+  for (const [ko, en] of [['-5%', 'down 5%'], ['-5%', '-5%'], ['-5%', '−5%'], ['마이너스 5%', 'minus five percent'], ['-5%', 'It fell 5 percent'], ['-5%에서 +5%', 'from -5% to +5%'], ['-10~-5%', '-10 to -5%'], ['+5%', '+5%'], ['+5%', 'up 5%'],
+    ['25~30%', '25 to 30%'], ['25-30%', '25-30%'], ['25–30%', 'between 25 and 30 percent'], ['25에서 30%', 'from 25 to 30 percent'], ['25%-30%', '25% to 30%'], ['25~30프로', '25–30%'], ['25프로', '25%'], ['25프로젝트', '25 projects']]) {
+    assert.deepEqual(qaOf(L, ko, en), ['ok', ''], `${ko} → ${en}`);
+  }
+});
+
+test('HF 최종 검수 GA6: 점으로 나눈 날짜의 연도를 보고, 쉼표 숫자를 연도로 세지 않는다', async () => {
+  const L = await loadHf();
+  assert.deepEqual(qaOf(L, '2026.12.04', 'December 4, 2025'), ['review_needed', '2026']);
+  assert.deepEqual(qaOf(L, '2026년에는 2,026명이 참가했습니다', 'There were 2,026 participants'), ['review_needed', '2026']);
+  assert.deepEqual(qaOf(L, '2026.12.04', 'December 4, 2026'), ['ok', '']);
+  assert.deepEqual(qaOf(L, '2026년에는 2,026명이 참가했습니다', 'In 2026, there were 2,026 participants'), ['ok', '']);
+});
+
+test('HF 최종 검수 GA7: 자모만 남은 한글도 잡는다', async () => {
+  const L = await loadHf();
+  for (const en of ['That is hilarious ㅋㅋ.', 'Haha ㅎㅎ']) {
+    const r = L.evaluateEnglishSubtitles(['정말 웃기네요'], [en]);
+    assert.deepEqual([r.verdict, r.issues.map((x) => x.type)], ['review_needed', ['hangul_leftover']]);
+  }
+});
+
+test('HF 최종 검수 GA8: SYNK_HF_DISABLE을 파이썬 도구와 같게 읽는다', async () => {
+  const L = await loadHf();
+  for (const v of ['2', '1', 'on', 'disabled']) assert.equal(L.isHfDisabled({ SYNK_HF_DISABLE: v }), true, v);
+  for (const v of ['0', 'false', 'no', 'off', ' OFF ', '', undefined]) assert.equal(L.isHfDisabled({ SYNK_HF_DISABLE: v }), false, v);
+});
+
+test('HF 최종 검수 GA9: 같은 회차에서 자동 번역 둘이 함께 돌아도 추론은 한 번만 부른다', async () => {
+  const ep = subsEpisode('hf-final-twice');
+  let calls = 0;
+  const hfTranslator = async () => { calls += 1; await new Promise((r) => setTimeout(r, 500)); return ['Hello']; };
+  const run = () => cli(['자막', ep.d, '--영어자동'], { ...ep.deps, hfTranslator });
+  assert.deepEqual(await Promise.all([run(), run()]), [0, 0]);
+  assert.equal(calls, 1);
+  assert.match(fs.readFileSync(ep.at('subtitles-en.srt'), 'utf8'), /Hello/);
+  assert.equal(fs.existsSync(ep.at('en-translate.lock')), false);
 });

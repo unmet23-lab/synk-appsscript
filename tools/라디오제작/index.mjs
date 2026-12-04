@@ -3,7 +3,7 @@
 //   node tools/라디오제작/index.mjs 브리프 <수집 내보내기.json|.md …> --회차 <폴더> [--수집일 YYYY-MM-DD] [--예비]
 //   node tools/라디오제작/index.mjs 노트북 <회차> [--재시도초기화]  ego Notebook 코너 생성 · 받기 · 정규화(재개 가능)
 //   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가]       episode_full.wav/.m4a · chapters.json · 35~60분 판정
-//   node tools/라디오제작/index.mjs 자막 <회차> [--번역파일 en.json] Scribe v2 · 화자 정렬 · fact_mismatch · srt · 챕터 · 하이라이트
+//   node tools/라디오제작/index.mjs 자막 <회차> [--번역파일 en.json] [--영어자동|--영어자동끄기] [--허깅페이스안씀] Scribe v2 · 화자 정렬 · fact_mismatch · srt · 챕터 · 하이라이트
 //   node tools/라디오제작/index.mjs 자료받기 <회차>               assets_manifest.json · SSRF 방어 받기 · 정규화
 //   node tools/라디오제작/index.mjs 큐시트 <회차>                 cue_sheet.json
 //   node tools/라디오제작/index.mjs 매니페스트 <회차>             render_manifest.json(16x9) · shorts/*_render_manifest.json(9x16)
@@ -12,15 +12,16 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
-import { readJson, writeJsonAtomic, sha256File, withFileLock, withFileLockSync, ffprobeBin } from './lib/공용.mjs';
+import { readJson, writeJsonAtomic, sha256, sha256File, withFileLock, withFileLockSync, ffprobeBin } from './lib/공용.mjs';
 import { readCollection, writeEpisodeBrief, RESERVE_CORNER } from './lib/브리프.mjs';
 import { createEpisodeState, loadEpisodeState, saveEpisodeState, addReserveCorner, applyBriefToState, withEpisodeLock, runEpisodeCorners, createEgoRunner } from './lib/노트북.mjs';
 import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.mjs';
-import { runSubtitles, readElevenKey, chaptersDurationSec } from './lib/자막.mjs';
+import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt, hasManualEnglish, writeEnglishSubtitles } from './lib/자막.mjs';
+import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithHf, maskSecrets } from './lib/허깅페이스연동.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
 import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, composeDescription } from './lib/발행패키지.mjs';
 
-const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--도움', '--help']);
+const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--도움', '--help']);
 const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일']);
 export function parseArgs(argv) {
   const o = { _: [] };
@@ -91,11 +92,24 @@ export const commands = {
     log(`합본 ${(r.totalSec / 60).toFixed(2)}분 → ${r.wavPath}`);
     return 0;
   },
-  async 자막(o, { log, fetchImpl = fetch, key, budgetFile }) {
+  async 자막(o, { log = console.log, fetchImpl = fetch, key, budgetFile, hfFallback, hfTranslator } = {}) {
     const dir = episodeOf(o);
+    if (o['--영어자동'] && (o['--영어자동끄기'] || o['--허깅페이스안씀'])) throw new Error('--영어자동은 --영어자동끄기 · --허깅페이스안씀과 함께 쓸 수 없습니다.');
+    if (o['--영어자동'] && o['--번역파일']) throw new Error('--영어자동은 --번역파일과 함께 쓸 수 없습니다.');
+    if (o['--영어자동'] && isHfDisabled()) throw new Error('SYNK_HF_DISABLE이 켜져 있어 --영어자동을 쓸 수 없습니다.');
+    // 시험 중에는 주입하거나 깃발을 준 것만 쓴다(실제 허깅페이스를 부르지 않게).
+    const hfDefault = !o['--허깅페이스안씀'] && !isHfDisabled() && !process.env.NODE_TEST_CONTEXT;
+    let autoEnglish = !o['--번역파일'] && !!(hfTranslator || o['--영어자동'] || (hfDefault && !o['--영어자동끄기']));
     const unfinished = normalizedCorners(dir).filter((c) => !c.wavPath);
     if (unfinished.length) throw new Error(`정규화 안 된 코너: ${unfinished.map((c) => c.index).join(', ')} — 노트북과 합본부터 마치세요.`);
     const corners = normalizedCorners(dir).map((c) => ({ ...c, wavPath: path.resolve(dir, c.wavPath) }));
+    // 회차 폴더나 코너 하나라도 개인 자료면 받아쓰기 안전망도 로컬만 쓰고, 영어 번역도 보내지 않는다.
+    const privateEpisode = [dir, ...corners.map((c) => c.wavPath)].some((p) => isPrivatePath(p));
+    const fallbackTranscriber = hfFallback || (hfDefault ? createHfSpaceFallback({ forceLocal: privateEpisode }) : null);
+    if (autoEnglish && privateEpisode) {
+      autoEnglish = false;
+      log('⚠ 개인 자료 경로로 보이는 회차는 영어 자동 번역을 보내지 않습니다(번역할줄.json만 저장)');
+    }
     const chapters = readJson(path.join(dir, 'chapters.json'));
     const glossary = readJson(path.join(dir, 'glossary.json'), { pronunciationMap: {}, factAnchors: {} });
     let translator = null;
@@ -108,7 +122,17 @@ export const commands = {
     if (!translator) readJson(todoFile, {});
     const brief = readJson(path.join(dir, 'brief.json'), { corners: [] });
     const keywords = brief.corners.flatMap((c) => String(c.motion || '').split(/\s+/).filter((w) => w.length >= 2)).slice(0, 40);
-    const r = await runSubtitles({ episodeDir: dir, corners, chapters, glossary, translator, key: key || readElevenKey(), fetchImpl, keywords, ...(budgetFile ? { budgetFile } : {}) });
+    let elevenKey = key;
+    if (!elevenKey) {
+      try { elevenKey = readElevenKey(); } catch (error) {
+        if (!fallbackTranscriber || error.code !== 'ELEVEN_KEY_MISSING') throw error;
+        elevenKey = null; // 안전망이 이어받는다
+      }
+    }
+    const r = await runSubtitles({ episodeDir: dir, corners, chapters, glossary, translator, translationSource: translator ? 'manual' : 'hf_auto', key: elevenKey, fetchImpl, keywords, ...(budgetFile ? { budgetFile } : {}),
+      fallbackTranscriber, onFallback: ({ corner, reason }) => log(`⚠ 일레븐랩스로 받아쓸 수 없어 ${corner}부부터 허깅페이스 안전망으로 이어 갑니다: ${reason}`) });
+    const localEngines = r.fallbackEngines.filter((e) => /로컬/.test(e));
+    if (localEngines.length) log(`⚠ 허깅페이스 Space 대신 ${localEngines.join(' · ')}로 받아쓴 코너가 있어 화자가 나뉘지 않았습니다.`);
     if (!translator) {
       // 받아쓰기를 기다리는 동안 사람이나 다른 실행이 채운 번역도 지키려고 잠금 안에서 다시 읽어 합친다.
       await withFileLock(`${todoFile}.lock`, 'translations', () => {
@@ -116,7 +140,14 @@ export const commands = {
         writeJsonAtomic(todoFile, { ...Object.fromEntries(r.cues.map((c) => [c.text, ''])), ...Object.fromEntries(filled) });
       }, { retryMs: 50, checkPid: true });
     }
-    log(`자막 ${r.cues.length}줄 · 사실 불일치 ${r.facts.count}건${r.facts.hasFactMismatch ? '(발행 보류)' : ''} · 하이라이트 ${r.highlights.length}곳${translator ? '' : ' · 영어 자막은 번역할줄.json을 채워 --번역파일로 다시'}`);
+    const english = autoEnglish ? await autoEnglishSubtitles({ dir, todoFile, cues: r.cues, chapters, transcriptionSource: r.transcriptionSource, hfTranslator, log }) : r.english;
+    const review = english.qa?.verdict === 'review_needed';
+    if (review) log(`⚠ 영어 자막 퀄리티 점검 필요(${english.qa.issueCount}건) — subtitles-en.qa.json 확인 후 유호님께 보고`);
+    const summary = english.status === 'manual_kept' ? ' · 영어 자막은 수동 번역본을 그대로 둠'
+      : review ? ` · 영어 자막 ${translator ? '번역 파일' : '자동 번역'}(⚠ 퀄리티 점검 필요 ${english.qa.issueCount}건 — 유호님 보고 필요)`
+        : english.qa ? ' · 영어 자막 자동 번역 완료'
+          : translator ? '' : ' · 영어 자막은 번역할줄.json을 채워 --번역파일로 다시';
+    log(`자막 ${r.cues.length}줄 · 사실 불일치 ${r.facts.count}건${r.facts.hasFactMismatch ? '(발행 보류)' : ''} · 하이라이트 ${r.highlights.length}곳${summary}`);
     return 0;
   },
   async 자료받기(o, { log, resolver, request, probeVideo }) {
@@ -149,6 +180,50 @@ export const commands = {
     return withAssembly(dir, () => buildPackage(dir, o, deps));
   },
 };
+
+const filledLine = (table, text) => typeof table[text] === 'string' && table[text].trim().length > 0;
+/**
+ * 번역할줄.json의 빈 줄만 자동 번역해 영어 자막과 점검표를 만든다. { status, qa? }를 돌려준다.
+ * 번역에 실패하면 옮긴 데까지만 남긴다(한국어 결과는 이미 저장됨). 수동 영어 자막이 있으면 덮지 않는다.
+ */
+async function autoEnglishSubtitles(args) {
+  const startedAt = Date.now(); // 잠금을 기다리는 동안 들어온 수동 번역도 지킨다
+  // 같은 회차의 자동 번역은 한 번에 하나만 돌린다. 뒤에 온 실행은 앞 실행이 채운 번역할줄.json을 다시 읽는다. 수동 번역은 이 잠금을 쓰지 않는다.
+  return withFileLock(path.join(args.dir, 'en-translate.lock'), `en-auto-${process.pid}`, () => translateEpisode({ ...args, startedAt }), { retryMs: 50, maxWaitMs: 10 * 60 * 1000, checkPid: true });
+}
+async function translateEpisode({ dir, todoFile, cues, chapters, transcriptionSource, hfTranslator, log, startedAt }) {
+  if (hasManualEnglish(dir, sha256(toSrt(cues)), Infinity, chapters.episodeWavSha256 ?? null)) return { status: 'manual_kept' };
+  const before = readJson(todoFile, {});
+  const missing = [...new Set(cues.map((c) => c.text))].filter((t) => !filledLine(before, t));
+  let lines = [], failure = null;
+  if (missing.length) {
+    try {
+      const got = await (hfTranslator || translateBatchWithHf)(missing);
+      const list = Array.isArray(got) ? got : got?.lines;
+      if (!Array.isArray(list) || list.length !== missing.length || !list.every((t) => typeof t === 'string' && t.trim())) throw new Error(`번역 줄 수가 다르거나 빈 줄이 있습니다(필요 ${missing.length}줄).`);
+      lines = list;
+      if (Number.isFinite(got.totalCostUsd)) log(`영어 자동 번역 ${missing.length}줄 · 호출 ${got.calls}번 · $${got.totalCostUsd.toFixed(4)}`);
+    } catch (error) {
+      failure = error;
+      lines = Array.isArray(error?.partialLines) ? error.partialLines : [];
+    }
+  }
+  // 번역하는 동안 사람이 채운 줄은 덮지 않는다.
+  const table = await withFileLock(`${todoFile}.lock`, 'translations', () => {
+    const now = readJson(todoFile, {});
+    lines.forEach((t, i) => { if (!filledLine(now, missing[i])) now[missing[i]] = t.replace(/\s+/g, ' ').trim(); });
+    if (lines.length) writeJsonAtomic(todoFile, now);
+    return now;
+  }, { retryMs: 50, checkPid: true });
+  if (failure) {
+    log(`⚠ 영어 자동 번역을 마치지 못했습니다(${lines.length}/${missing.length}줄 저장): ${maskSecrets(failure?.message ?? failure)} — 다시 돌리면 빈 줄부터 잇고, 번역할줄.json을 직접 채워 --번역파일로 만들 수도 있습니다.`);
+    return { status: 'failed' };
+  }
+  const en = await translateCues(cues, async (texts) => texts.map((t) => table[t]), 'en');
+  const r = await writeEnglishSubtitles({ episodeDir: dir, cues, en, episodeWavSha256: chapters.episodeWavSha256 ?? null, transcriptionSource, translationSource: 'hf_auto', startedAt });
+  if (r.status === 'ko_changed') log('⚠ 번역하는 사이 한국어 자막이 바뀌어 영어 자막을 만들지 않았습니다 — 자막 단계를 다시 하세요.');
+  return r;
+}
 
 /** 합본과 같은 잠금을 쥐어, 읽는 도중 소리와 챕터가 바뀌지 않게 한다. */
 const withAssembly = (dir, fn) => {
@@ -201,9 +276,7 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
     return readJson(file);
   };
   const chapters = gate('chapters.json', '합본');
-  const facts = gate('fact_mismatch.json', '자막');
   const sheet = gate('cue_sheet.json', '큐시트');
-  if (typeof facts?.hasFactMismatch !== 'boolean') throw new Error('fact_mismatch.json에 hasFactMismatch 판정이 없습니다 — 자막 단계를 다시 하세요.');
   if (!Array.isArray(sheet?.cues) || !('publishBlockedReason' in sheet)) throw new Error('cue_sheet.json에 발행 판정이 없습니다 — 큐시트 단계를 다시 하세요.');
   // 소리 · 브리프 · 사실 판정 · 큐시트 · 영어 자막 · 렌더 매니페스트가 모두 같은 합본에서 나왔는지 지문으로 본다.
   if (chapters.verdict?.status !== 'ok') throw new Error('chapters.json에 분량 통과 판정이 없습니다 — 합본 단계를 다시 하세요.');
@@ -224,20 +297,33 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   const wavSha = chapters.episodeWavSha256;
   const same = (value, name, step) => { if (!value || value !== wavSha) throw new Error(`${name}이 지금 합본과 다른 소리에서 나왔습니다 — ${step} 단계를 다시 하세요.`); };
   same(sha256File(wavFile), 'episode_full.wav', '합본');
-  same(facts.episodeWavSha256, 'fact_mismatch.json', '자막');
   same(sheet.episodeWavSha256, 'cue_sheet.json', '큐시트');
   const briefFile = path.join(dir, 'brief.json');
   if (fs.existsSync(briefFile) && chapters.briefSha256 !== sha256File(briefFile)) throw new Error('brief.json이 합본 뒤 바뀌었습니다 — 합본 단계부터 다시 하세요.');
-  const koSrt = path.join(dir, 'subtitles-ko.srt');
-  const koMeta = gate('subtitles-ko.meta.json', '자막');
-  same(koMeta.episodeWavSha256, 'subtitles-ko.srt', '자막');
-  if (!fs.existsSync(koSrt)) throw new Error('한국어 자막 파일 없음 — 자막 단계를 먼저 마치세요.');
-  if (koMeta.koSrtSha256 !== sha256File(koSrt)) throw new Error('subtitles-ko.srt가 만든 뒤 바뀌었습니다 — 자막 단계를 다시 하세요.');
-  const enMeta = gate('subtitles-en.meta.json', '자막(--번역파일)');
-  same(enMeta.episodeWavSha256, 'subtitles-en.srt', '자막(--번역파일)');
-  const enSrt = path.join(dir, 'subtitles-en.srt');
-  if (!fs.existsSync(enSrt)) throw new Error('영어 자막 파일 없음 — 자막(--번역파일) 단계를 먼저 마치세요.');
-  if (enMeta.enSrtSha256 !== sha256File(enSrt)) throw new Error('subtitles-en.srt가 만든 뒤 바뀌었습니다 — 자막(--번역파일) 단계를 다시 하세요.');
+  // 자막 잠금 안에서 한 번에 읽고 검사한다. 묶음에는 파일이 아니라 검사한 본문을 넘겨, 뒤이어 파일이 바뀌어도 섞이지 않는다.
+  const { koText, enText, enQaBlocked, facts } = withFileLockSync(path.join(dir, 'subtitles.lock'), 'subtitles-pkg', () => {
+    const facts = gate('fact_mismatch.json', '자막');
+    if (typeof facts?.hasFactMismatch !== 'boolean') throw new Error('fact_mismatch.json에 hasFactMismatch 판정이 없습니다 — 자막 단계를 다시 하세요.');
+    same(facts.episodeWavSha256, 'fact_mismatch.json', '자막');
+    const koSrt = path.join(dir, 'subtitles-ko.srt');
+    const koMeta = gate('subtitles-ko.meta.json', '자막');
+    same(koMeta.episodeWavSha256, 'subtitles-ko.srt', '자막');
+    if (!fs.existsSync(koSrt)) throw new Error('한국어 자막 파일 없음 — 자막 단계를 먼저 마치세요.');
+    const koBuf = fs.readFileSync(koSrt);
+    if (koMeta.koSrtSha256 !== sha256(koBuf)) throw new Error('subtitles-ko.srt가 만든 뒤 바뀌었습니다 — 자막 단계를 다시 하세요.');
+    if (facts.koSrtSha256 && facts.koSrtSha256 !== koMeta.koSrtSha256) throw new Error('fact_mismatch.json이 지금 한국어 자막과 다른 판본에서 나왔습니다 — 자막 단계를 다시 하세요.');
+    const enMeta = gate('subtitles-en.meta.json', '자막(--번역파일)');
+    same(enMeta.episodeWavSha256, 'subtitles-en.srt', '자막(--번역파일)');
+    const enSrt = path.join(dir, 'subtitles-en.srt');
+    if (!fs.existsSync(enSrt)) throw new Error('영어 자막 파일 없음 — 자막(--번역파일) 단계를 먼저 마치세요.');
+    const enBuf = fs.readFileSync(enSrt);
+    if (enMeta.enSrtSha256 !== sha256(enBuf)) throw new Error('subtitles-en.srt가 만든 뒤 바뀌었습니다 — 자막(--번역파일) 단계를 다시 하세요.');
+    if (enMeta.koSrtSha256 && enMeta.koSrtSha256 !== koMeta.koSrtSha256) throw new Error('subtitles-en.srt가 지금 한국어 자막과 다른 판본에서 나왔습니다 — 자막 단계를 다시 하세요.');
+    // 점검이 필요한 자동 번역 자막은 비공개 초안으로만 묶는다. 수동 번역으로 바꾸면 판정이 없어져 풀린다.
+    const enQa = enMeta.translationSource === 'hf_auto' ? readJson(path.join(dir, 'subtitles-en.qa.json'), null) : null;
+    const enQaBlocked = enMeta.qaVerdict === 'review_needed' || (enQa?.enSrtSha256 === enMeta.enSrtSha256 && enQa?.verdict === 'review_needed') ? 'en_subtitle_qa_review_needed' : null;
+    return { koText: koBuf.toString('utf8'), enText: enBuf.toString('utf8'), enQaBlocked, facts };
+  });
   const manifestFile = path.join(dir, 'render_manifest.json');
   if (fs.existsSync(manifestFile)) {
     const meta = gate('render_manifest.meta.json', '매니페스트');
@@ -261,9 +347,9 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   const r = buildPublishBundle({
     outRoot: path.join(dir, '발행'), title: info.title, description: composeDescription(info.intro, chaptersKo),
     en: { title: info.en.title, description: composeDescription(info.en.intro, info.en.chapters) },
-    srtKoPath: koSrt, srtEnPath: path.join(dir, 'subtitles-en.srt'), durationSec,
+    srtKo: koText, srtEn: enText, durationSec,
     videoPath, thumbnailPath: o['--썸네일'] ? path.resolve(o['--썸네일']) : null,
-    hasFactMismatch: !!facts.hasFactMismatch, publishBlockedReason: sheet.publishBlockedReason || (shortsBlocked ? 'unverified_tier2_assets' : null), draft: !!o['--초안'],
+    hasFactMismatch: !!facts.hasFactMismatch, publishBlockedReason: [sheet.publishBlockedReason || (shortsBlocked ? 'unverified_tier2_assets' : null), enQaBlocked].filter(Boolean).join(', ') || null, draft: !!o['--초안'],
   });
   if (!videoPath) log('⚠ 영상 파일이 없어 묶음에 넣지 못했습니다 — 렌더한 뒤 다시 하거나 --영상으로 지정하세요.');
   log(`${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${r.reasons.length ? ` (보류 사유 ${r.reasons.join(', ')})` : ''}\n다음: node tools/sns-발행.js --준비 ${path.relative(process.cwd(), path.dirname(r.dir))}`);

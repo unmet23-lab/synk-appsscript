@@ -6,6 +6,7 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { SAMPLE_RATE, sha256, sha256File, withFileLock, readJson, writeJsonAtomic, writeFileAtomic, renameWithRetry, readWavInfo, readWavMono, srtTime, chapterTime } from './공용.mjs';
 import { extractNumbers, extractRanges, extractLaws, extractOrgs, bindKind, renormNumber } from './사실.mjs';
+import { HF_FALLBACK_SETTINGS, evaluateEnglishSubtitles, maskSecrets } from './허깅페이스연동.mjs';
 
 const require = createRequire(import.meta.url);
 export const SCRIBE_URL = 'https://api.elevenlabs.io/v1/speech-to-text';
@@ -21,9 +22,10 @@ export function elevenKeyPath({ env = process.env, home = os.homedir() } = {}) {
 }
 export function readElevenKey(opts) {
   const file = elevenKeyPath(opts);
-  if (!fs.existsSync(file)) throw new Error(`일레븐랩스 키 파일이 없습니다: ${file}`);
+  const missing = (message) => Object.assign(new Error(message), { code: 'ELEVEN_KEY_MISSING' });
+  if (!fs.existsSync(file)) throw missing(`일레븐랩스 키 파일이 없습니다: ${file}`);
   const key = fs.readFileSync(file, 'utf8').trim();
-  if (!key) throw new Error(`일레븐랩스 키 파일이 비었습니다: ${file}`);
+  if (!key) throw missing(`일레븐랩스 키 파일이 비었습니다: ${file}`);
   return key;
 }
 
@@ -32,14 +34,14 @@ export const loadBudget = (file) => ({ ...DEFAULT_BUDGET, ...(file && fs.existsS
 export async function fetchSubscription({ key, fetchImpl = fetch }) {
   const response = await fetchImpl(SUBSCRIPTION_URL, { headers: { 'xi-api-key': key } });
   const body = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(`일레븐랩스 구독 조회 실패 ${response.status}: ${body?.detail?.message || body?.detail || ''}`);
+  if (!response.ok) throw Object.assign(new Error(`일레븐랩스 구독 조회 실패 ${response.status}: ${body?.detail?.message || body?.detail || ''}`), { status: response.status, detail: body?.detail ?? null });
   return { ...body, remaining: Number(body.character_limit) - Number(body.character_count) };
 }
 
 /** 전송 전 예산 게이트: 미캐시 분량(분) × creditsPerMin × safetyFactor가 남은 한도를 넘으면 보내지 않는다. */
 export async function checkScribeBudget({ minutes, budget = DEFAULT_BUDGET, key, fetchImpl = fetch, month = new Date().toISOString().slice(0, 7) }) {
   // 셀 수 없는 값(예: "300분")이 하나라도 있으면 보내지 않는다.
-  const unreadable = (what) => Object.assign(new Error(`받아쓰기 예산 값을 읽을 수 없습니다(${what}) — 보내지 않습니다.`), { code: 'SCRIBE_BUDGET' });
+  const unreadable = (what) => Object.assign(new Error(`받아쓰기 예산 값을 읽을 수 없습니다(${what}) — 보내지 않습니다.`), { code: 'SCRIBE_BUDGET', reason: 'unreadable' });
   const finite = (x) => (typeof x === 'number' || (typeof x === 'string' && x.trim() !== '')) && Number.isFinite(Number(x));
   if (!finite(minutes) || minutes < 0) throw unreadable('분량');
   if (!finite(budget.safetyFactor) || !(Number(budget.safetyFactor) > 0)) throw unreadable('safetyFactor');
@@ -50,7 +52,7 @@ export async function checkScribeBudget({ minutes, budget = DEFAULT_BUDGET, key,
     const used = Number(usedRaw);
     const remaining = Number(budget.monthlyMinutesLimit) - used;
     const needed = minutes * budget.safetyFactor;
-    if (needed > remaining) throw Object.assign(new Error(`받아쓰기 월간 분량 장부 초과: 필요 ${needed.toFixed(1)}분 > 남음 ${remaining.toFixed(1)}분 — 보내지 않습니다.`), { code: 'SCRIBE_BUDGET' });
+    if (needed > remaining) throw Object.assign(new Error(`받아쓰기 월간 분량 장부 초과: 필요 ${needed.toFixed(1)}분 > 남음 ${remaining.toFixed(1)}분 — 보내지 않습니다.`), { code: 'SCRIBE_BUDGET', reason: 'insufficient' });
     return { mode: 'local_ledger', needed, remaining };
   }
   if (!finite(budget.creditsPerMin) || !(Number(budget.creditsPerMin) > 0)) throw unreadable('creditsPerMin');
@@ -59,7 +61,7 @@ export async function checkScribeBudget({ minutes, budget = DEFAULT_BUDGET, key,
   subscription.remaining -= activeReservations(budget).reduce((s, r) => s + Number(r.credits || 0), 0) + unreflectedCredits(budget, Number(subscription.character_count));
   const needed = minutes * budget.creditsPerMin * budget.safetyFactor;
   if (!(needed <= subscription.remaining)) {
-    throw Object.assign(new Error(`일레븐랩스 크레딧 부족: 필요 ${Math.ceil(needed)} > 남음 ${subscription.remaining} — 받아쓰기를 보내지 않습니다.`), { code: 'SCRIBE_BUDGET' });
+    throw Object.assign(new Error(`일레븐랩스 크레딧 부족: 필요 ${Math.ceil(needed)} > 남음 ${subscription.remaining} — 받아쓰기를 보내지 않습니다.`), { code: 'SCRIBE_BUDGET', reason: Number.isFinite(subscription.remaining) ? 'insufficient' : 'unreadable' });
   }
   return { mode: 'subscription', needed, remaining: subscription.remaining, subscription };
 }
@@ -117,11 +119,44 @@ export async function transcribeCorner({ corner, cacheDir, key, fetchImpl = fetc
     const text = await response.text();
     let data = null;
     try { data = JSON.parse(text); } catch { /* 아래에서 오류로 낸다 */ }
-    if (!response.ok) throw new Error(`Scribe 받아쓰기 실패(코너 ${corner.index}) ${response.status}: ${(data ? JSON.stringify(data.detail || data) : text).slice(0, 300)}`);
+    if (!response.ok) throw Object.assign(new Error(`Scribe 받아쓰기 실패(코너 ${corner.index}) ${response.status}: ${(data ? JSON.stringify(data.detail || data) : text).slice(0, 300)}`), { code: 'SCRIBE_HTTP', status: response.status });
     if (!usableTranscript(data)) throw new Error(`Scribe 응답이 깨졌거나 낱말이 없습니다(코너 ${corner.index}) — 캐시에 남기지 않습니다.`);
     writeJsonAtomic(file, { cacheKey, settings, wavSha256: corner.wavSha256, receivedAt: new Date().toISOString(), ...data });
     return { cached: false, cacheKey, file, data: readJson(file) };
   }, { retryMs: 200, maxWaitMs: 30 * 60 * 1000, staleMs: 5 * 60 * 1000, heartbeatMs: 30000, checkPid: true, ...lockOptions });
+}
+
+/**
+ * 허깅페이스 안전망으로 넘겨도 되는 오류인가: 크레딧 · 월간 분량 부족, 키 없음, Scribe 402 · 429.
+ * 일레븐랩스는 크레딧 소진을 401 quota_exceeded로도 준다. 예산 값을 못 읽은 것, 400 입력 오류, 손상된 응답은 넘기지 않는다.
+ */
+export function isFallbackEligibleError(err) {
+  if (err?.code === 'ELEVEN_KEY_MISSING') return true;
+  if (err?.code === 'SCRIBE_BUDGET') return err.reason ? err.reason === 'insufficient' : !/읽을 수 없/.test(String(err.message));
+  return err?.status === 402 || err?.status === 429 || (err?.status === 401 && /quota_exceeded/.test(`${err.message} ${JSON.stringify(err.detail ?? null)}`));
+}
+/** 안전망이 Space 대신 로컬로 받아 화자를 나누지 못한 결과인가. */
+const isLocalUnsplit = (data) => data?.speakerMode === 'local_single' || /로컬/.test(String(data?.engine ?? ''));
+
+/** 안전망 받아쓰기 한 코너. Scribe와 다른 캐시 키로 잠그고 저장한다. 화자를 못 나눈 로컬 결과는 저장하지 않아, 다음 실행이 Space에 다시 묻는다. */
+async function fallbackCorner({ corner, cacheDir, fallbackTranscriber, reason }) {
+  const cacheKey = scribeCacheKey(corner.wavSha256, HF_FALLBACK_SETTINGS);
+  const file = transcriptPath(cacheDir, corner.index, cacheKey);
+  fs.mkdirSync(cacheDir, { recursive: true });
+  return withFileLock(path.join(cacheDir, `${cacheKey}.lock`), `hf-${process.pid}`, async () => {
+    const hit = readCachedTranscript(file);
+    if (hit && !isLocalUnsplit(hit)) return { cached: true, cacheKey, file, data: hit, source: 'hf_fallback' };
+    let data;
+    try {
+      data = await fallbackTranscriber({ corner, reason });
+      if (!usableTranscript(data)) throw new Error('응답이 깨졌거나 낱말이 없습니다');
+    } catch (error) {
+      throw Object.assign(new Error(maskSecrets(`허깅페이스 안전망도 실패(코너 ${corner.index}): ${error.message} — 안전망으로 넘어온 까닭: ${reason}`)), { code: 'HF_FALLBACK_FAILED', cause: error });
+    }
+    if (isLocalUnsplit(data)) return { cached: false, cacheKey, file: null, data, source: 'hf_fallback' };
+    writeJsonAtomic(file, { ...data, cacheKey, settings: HF_FALLBACK_SETTINGS, wavSha256: corner.wavSha256, receivedAt: new Date().toISOString() });
+    return { cached: false, cacheKey, file, data: readJson(file), source: 'hf_fallback' };
+  }, { retryMs: 200, maxWaitMs: 30 * 60 * 1000, staleMs: 5 * 60 * 1000, heartbeatMs: 30000, checkPid: true });
 }
 
 const withBudgetLock = (budgetFile, fn) => withFileLock(`${budgetFile}.lock`, `budget-${process.pid}`, fn, { retryMs: 50, maxWaitMs: 2 * 60000, staleMs: 60000, checkPid: true });
@@ -173,16 +208,42 @@ export async function reserveScribe({ budgetFile, minutes, key, fetchImpl = fetc
   } };
 }
 
-/** 회차 받아쓰기: 미캐시 코너가 있으면 먼저 예산 게이트, 그다음 코너별 전송. 코너 하나를 보내기 직전에 그 분량을 먼저 차감한다. */
-export async function transcribeEpisode({ corners, cacheDir, key, fetchImpl = fetch, budgetFile = defaultBudgetFile(), settings = SCRIBE_SETTINGS }) {
+/**
+ * 회차 받아쓰기: 미캐시 코너가 있으면 먼저 예산 게이트, 그다음 코너별 전송. 코너 하나를 보내기 직전에 그 분량을 먼저 차감한다.
+ * fallbackTranscriber가 있으면 크레딧 부족 · 키 없음 · 402 · 429일 때 그 코너부터 남은 미캐시 코너를 안전망으로 받는다.
+ */
+export async function transcribeEpisode({ corners, cacheDir, key, fetchImpl = fetch, budgetFile = defaultBudgetFile(), settings = SCRIBE_SETTINGS, fallbackTranscriber = null, onFallback = null }) {
   const uncached = corners.filter((c) => !readCachedTranscript(transcriptPath(cacheDir, c.index, scribeCacheKey(c.wavSha256, settings))));
   const minutesOf = (c) => c.samples / SAMPLE_RATE / 60;
   const minutes = uncached.reduce((s, c) => s + minutesOf(c), 0);
   let gate = null;
-  if (uncached.length) gate = await checkScribeBudget({ minutes, budget: loadBudget(budgetFile), key, fetchImpl });
+  let fallbackReason = null;
+  const switchOver = (error, corner) => {
+    if (!fallbackTranscriber || !isFallbackEligibleError(error)) throw error;
+    fallbackReason = maskSecrets(error.message);
+    onFallback?.({ reason: fallbackReason, corner: corner.index });
+  };
+  if (uncached.length) {
+    try {
+      if (fallbackTranscriber && !key) throw Object.assign(new Error('일레븐랩스 키가 없습니다.'), { code: 'ELEVEN_KEY_MISSING' });
+      gate = await checkScribeBudget({ minutes, budget: loadBudget(budgetFile), key, fetchImpl });
+    } catch (error) { switchOver(error, uncached[0]); }
+  }
   const results = [];
-  for (const c of corners) results.push({ index: c.index, ...(await transcribeCorner({ corner: c, cacheDir, key, fetchImpl, settings, reserve: () => reserveScribe({ budgetFile, minutes: minutesOf(c), key, fetchImpl }) })) });
-  return { gate, uncachedMinutes: minutes, results };
+  for (const c of corners) {
+    const hit = fallbackReason === null ? null : readCachedTranscript(transcriptPath(cacheDir, c.index, scribeCacheKey(c.wavSha256, settings)));
+    let done = hit ? { cached: true, cacheKey: scribeCacheKey(c.wavSha256, settings), file: transcriptPath(cacheDir, c.index, scribeCacheKey(c.wavSha256, settings)), data: hit, source: 'scribe_v2' } : null;
+    if (!done && fallbackReason === null) {
+      try {
+        done = { ...(await transcribeCorner({ corner: c, cacheDir, key, fetchImpl, settings, reserve: () => reserveScribe({ budgetFile, minutes: minutesOf(c), key, fetchImpl }) })), source: 'scribe_v2' };
+      } catch (error) { switchOver(error, c); }
+    }
+    if (!done) done = await fallbackCorner({ corner: c, cacheDir, fallbackTranscriber, reason: fallbackReason });
+    results.push({ index: c.index, ...done });
+  }
+  const sources = new Set(results.map((r) => r.source));
+  const transcriptionSource = sources.size > 1 ? 'mixed' : sources.has('hf_fallback') ? 'hf_fallback' : 'scribe_v2';
+  return { gate, uncachedMinutes: minutes, results, transcriptionSource, fallbackReason: sources.has('hf_fallback') ? fallbackReason : null };
 }
 
 /** Scribe 응답 → 낱말 [{ text, startMs, endMs, speaker }](낱말 꼴만). */
@@ -456,11 +517,69 @@ export function selectHighlights(sentences, { keywords = [], count = 3, minSec =
   return picked.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ id: `hl_${i + 1}`, ...c, startSec: c.startMs / 1000, endSec: c.endMs / 1000 }));
 }
 
+// ── 자막 파일 잠금 · 영어 자막 쓰기 ────────────────────────────────────
+/** 한국어 · 영어 자막 파일을 치우고 쓰는 동안 쥐는 회차 잠금. 번역을 기다리는 동안에는 쥐지 않는다. */
+export const withSubtitlesLock = (episodeDir, fn) => withFileLock(path.join(episodeDir, 'subtitles.lock'), `subtitles-${process.pid}`, fn, { retryMs: 50, checkPid: true });
+function archiveEnglish(episodeDir) {
+  for (const name of ['subtitles-en.srt', 'subtitles-en.meta.json', 'subtitles-en.qa.json']) {
+    const old = path.join(episodeDir, name);
+    if (fs.existsSync(old)) renameWithRetry(old, path.join(episodeDir, `이전_${name}`));
+  }
+}
+/** 번역 출처를 적지 않던 옛 메타는 사람이 만든 것으로 본다(자동 번역은 늘 출처를 적는다). */
+const isManualMeta = (meta) => !!meta && (meta.translationSource === 'manual' || !meta.translationSource);
+/** 같은 한국어 자막에 붙은(또는 sinceMs 뒤에 쓰인) 수동 영어 자막이 있는가. 한국어 지문이 없는 옛 메타는 소리와 파일 지문으로 본다. */
+export function hasManualEnglish(episodeDir, koSrtSha256, sinceMs = Infinity, episodeWavSha256 = null) {
+  const srt = path.join(episodeDir, 'subtitles-en.srt');
+  const meta = readJson(path.join(episodeDir, 'subtitles-en.meta.json'), null);
+  if (!isManualMeta(meta) || !fs.existsSync(srt)) return false;
+  const sameSource = !meta.koSrtSha256 && !meta.translationSource
+    ? episodeWavSha256 !== null && meta.episodeWavSha256 === episodeWavSha256 && meta.enSrtSha256 === sha256File(srt)
+    : meta.koSrtSha256 === koSrtSha256;
+  return sameSource || fs.statSync(srt).mtimeMs >= sinceMs;
+}
+/** 그대로 쓸 수 있는 수동 영어 자막인가(한국어 · 소리 · 파일 지문이 모두 같다). */
+function keepsManualEnglish(episodeDir, koSrtSha256, episodeWavSha256) {
+  if (!hasManualEnglish(episodeDir, koSrtSha256, Infinity, episodeWavSha256)) return false;
+  const meta = readJson(path.join(episodeDir, 'subtitles-en.meta.json'));
+  return meta.episodeWavSha256 === episodeWavSha256 && meta.enSrtSha256 === sha256File(path.join(episodeDir, 'subtitles-en.srt'));
+}
+/** 같은 영어 자막이 자동 번역 때 점검에 걸렸던 기록(지금 파일과 치워 둔 이전_ 파일). 없으면 null. */
+function priorReview(episodeDir, enSrtSha256) {
+  const load = (name) => ['', '이전_'].map((p) => readJson(path.join(episodeDir, p + name), null)).filter((x) => x?.enSrtSha256 === enSrtSha256);
+  const qa = load('subtitles-en.qa.json').find((x) => x.verdict === 'review_needed');
+  if (qa) return qa;
+  const meta = load('subtitles-en.meta.json').find((x) => x.qaVerdict === 'review_needed');
+  return meta ? { verdict: 'review_needed', issueCount: meta.qaIssueCount ?? null, enSrtSha256 } : null;
+}
+/**
+ * 영어 자막 세트를 잠금 안에서 쓴다. 번역하는 사이 한국어 자막이 바뀌었으면 ko_changed,
+ * 자동 번역인데 수동 번역이 먼저 있으면 manual_kept로 쓰지 않고 돌아온다.
+ */
+export async function writeEnglishSubtitles({ episodeDir, cues, en, episodeWavSha256 = null, transcriptionSource = null, translationSource, startedAt }) {
+  const koSrtSha256 = sha256(toSrt(cues)), enSrt = toSrt(en), enSrtSha256 = sha256(enSrt);
+  const at = (name) => path.join(episodeDir, name);
+  const autoQa = translationSource === 'manual' ? null
+    : { ...evaluateEnglishSubtitles(cues.map((c) => c.text), en.map((c) => c.text)), koSrtSha256, enSrtSha256, transcriptionSource };
+  return withSubtitlesLock(episodeDir, () => {
+    if (readJson(at('subtitles-ko.meta.json'), {}).koSrtSha256 !== koSrtSha256) return { status: 'ko_changed' };
+    if (translationSource !== 'manual' && hasManualEnglish(episodeDir, koSrtSha256, startedAt, episodeWavSha256)) return { status: 'manual_kept' };
+    // 점검에 걸린 자동 번역을 고치지 않고 번역 파일로 넘겼으면 보류를 풀지 않는다(runSubtitles가 먼저 치운 이전_ 파일도 본다).
+    const qa = autoQa || priorReview(episodeDir, enSrtSha256);
+    archiveEnglish(episodeDir);
+    writeFileAtomic(at('subtitles-en.srt'), enSrt);
+    if (qa) writeJsonAtomic(at('subtitles-en.qa.json'), qa);
+    writeJsonAtomic(at('subtitles-en.meta.json'), { episodeWavSha256, enSrtSha256, koSrtSha256, transcriptionSource, translationSource, ...(qa ? { qaVerdict: qa.verdict, qaIssueCount: qa.issueCount } : {}) });
+    return { status: 'ok', qa };
+  });
+}
+
 // ── 회차 자막 한 번에 ─────────────────────────────────────────────────
 /**
  * 전처리 corner_0N.wav → Scribe(캐시) → 발음 교정 → F0 화자 정렬 → audioStartSec 병합 → fact_mismatch · subtitles-ko/en.srt · 챕터 · 하이라이트.
+ * translationSource: translator가 사람이 채운 번역 파일이면 manual, 자동 번역이면 hf_auto.
  */
-export async function runSubtitles({ episodeDir, corners, chapters, glossary, translator, key, fetchImpl = fetch, budgetFile = defaultBudgetFile(), keywords = [], titles = {} }) {
+export async function runSubtitles({ episodeDir, corners, chapters, glossary, translator, translationSource = 'manual', key, fetchImpl = fetch, budgetFile = defaultBudgetFile(), keywords = [], titles = {}, fallbackTranscriber = null, onFallback = null }) {
   const cacheDir = path.join(episodeDir, 'transcripts');
   // 상대 경로는 회차 폴더 기준. 받아쓰기 캐시 키와 분량은 상태 기록이 아니라 지금 WAV에서 잰다.
   const abs = corners.map((c) => {
@@ -470,7 +589,7 @@ export async function runSubtitles({ episodeDir, corners, chapters, glossary, tr
     if (inEpisode?.wavSha256 && inEpisode.wavSha256 !== wavSha256) throw new Error(`코너 ${c.index} WAV가 합본할 때와 다릅니다 — 합본을 다시 하세요.`);
     return { ...c, wavPath, wavSha256, samples: readWavInfo(wavPath).totalSamples };
   });
-  const tx = await transcribeEpisode({ corners: abs, cacheDir, key, fetchImpl, budgetFile });
+  const tx = await transcribeEpisode({ corners: abs, cacheDir, key, fetchImpl, budgetFile, fallbackTranscriber, onFallback });
   const perCorner = [], rawPerCorner = [], speakers = {}, corrections = [];
   for (const c of abs) {
     const data = tx.results.find((r) => r.index === c.index).data;
@@ -486,35 +605,38 @@ export async function runSubtitles({ episodeDir, corners, chapters, glossary, tr
   const sentences = buildSentences(words);
   // 발음 교정이 불일치를 가리지 못하게 교정 전 발화도 같이 본다(교정 뒤 목록에 이미 있는 것은 겹쳐 적지 않는다).
   const anchors = glossary?.factAnchors || {};
+  const cues = buildCues(words);
+  const koSrt = toSrt(cues), koSrtSha256 = sha256(koSrt), episodeWavSha256 = chapters.episodeWavSha256 ?? null;
   const facts = detectFactMismatches(sentences, anchors);
   const seenFacts = new Set(facts.mismatches.map((m) => `${m.type} ${m.norm}`));
   const hidden = detectFactMismatches(buildSentences(mergeTimeline(rawPerCorner, chapters)), anchors).mismatches.filter((m) => !seenFacts.has(`${m.type} ${m.norm}`));
   facts.mismatches.push(...hidden.map((m) => ({ ...m, beforeCorrection: true })));
-  Object.assign(facts, { count: facts.mismatches.length, hasFactMismatch: facts.mismatches.length > 0, episodeWavSha256: chapters.episodeWavSha256 ?? null });
-  const cues = buildCues(words);
-  writeJsonAtomic(path.join(episodeDir, 'speakers.json'), { schema: 'synkbrief-radio-speakers/v1', corners: speakers, corrections });
+  Object.assign(facts, { count: facts.mismatches.length, hasFactMismatch: facts.mismatches.length > 0, episodeWavSha256, koSrtSha256 });
+  writeJsonAtomic(path.join(episodeDir, 'speakers.json'), { schema: 'synkbrief-radio-speakers/v1', corners: speakers, corrections, transcriptionSource: tx.transcriptionSource, fallbackReason: tx.fallbackReason || null });
   writeJsonAtomic(path.join(episodeDir, 'sentences.json'), sentences);
   writeJsonAtomic(path.join(episodeDir, 'speaker_segments.json'), speakerTurns(words, { gapMs: 300 }).map((t) => ({ startSec: t.startMs / 1000, endSec: t.endMs / 1000, speaker: t.speaker })));
-  writeJsonAtomic(path.join(episodeDir, 'fact_mismatch.json'), facts);
   writeJsonAtomic(path.join(episodeDir, 'cues_ko.json'), cues);
-  // 옛 영어 자막이 새 한국어 자막과 섞이지 않게 먼저 치운다(번역에 성공하면 새로 쓴다).
-  for (const name of ['subtitles-en.srt', 'subtitles-en.meta.json']) {
-    const old = path.join(episodeDir, name);
-    if (fs.existsSync(old)) renameWithRetry(old, path.join(episodeDir, `이전_${name}`));
-  }
-  const koSrt = toSrt(cues);
-  writeFileAtomic(path.join(episodeDir, 'subtitles-ko.srt'), koSrt);
-  writeJsonAtomic(path.join(episodeDir, 'subtitles-ko.meta.json'), { episodeWavSha256: chapters.episodeWavSha256 ?? null, koSrtSha256: sha256(koSrt) });
-  let en = null;
-  if (translator) {
-    en = await translateCues(cues, translator, 'en');
-    const enSrt = toSrt(en);
-    writeFileAtomic(path.join(episodeDir, 'subtitles-en.srt'), enSrt);
-    writeJsonAtomic(path.join(episodeDir, 'subtitles-en.meta.json'), { episodeWavSha256: chapters.episodeWavSha256 ?? null, enSrtSha256: sha256(enSrt) });
+  const manualRun = !!translator && translationSource === 'manual';
+  // 옛 영어 자막이 새 한국어 자막과 섞이지 않게 먼저 치운다. 한국어 자막이 그대로면 사람이 만든 영어 자막은 남긴다.
+  const manualKept = await withSubtitlesLock(episodeDir, () => {
+    const keep = !manualRun && keepsManualEnglish(episodeDir, koSrtSha256, episodeWavSha256);
+    if (!keep) archiveEnglish(episodeDir);
+    writeJsonAtomic(path.join(episodeDir, 'fact_mismatch.json'), facts);
+    writeFileAtomic(path.join(episodeDir, 'subtitles-ko.srt'), koSrt);
+    writeJsonAtomic(path.join(episodeDir, 'subtitles-ko.meta.json'), { episodeWavSha256, koSrtSha256 });
+    return keep;
+  });
+  let en = null, english = { status: manualKept ? 'manual_kept' : 'none' };
+  if (translator && !manualKept) {
+    const startedAt = Date.now();
+    const translated = await translateCues(cues, translator, 'en');
+    english = await writeEnglishSubtitles({ episodeDir, cues, en: translated, episodeWavSha256, transcriptionSource: tx.transcriptionSource, translationSource, startedAt });
+    if (english.status === 'ko_changed') throw new Error('번역하는 사이 한국어 자막이 바뀌어 영어 자막을 만들지 않았습니다 — 자막 단계를 다시 하세요.');
+    if (english.status === 'ok') en = translated;
   }
   const chaptersText = buildYoutubeChapters(chapters, titles);
   writeFileAtomic(path.join(episodeDir, 'youtube_chapters.txt'), `${chaptersText}\n`);
   const highlights = selectHighlights(sentences, { keywords });
   writeJsonAtomic(path.join(episodeDir, 'highlights.json'), highlights);
-  return { facts, cues, en, chaptersText, highlights, speakers, gate: tx.gate };
+  return { facts, cues, en, english, chaptersText, highlights, speakers, gate: tx.gate, transcriptionSource: tx.transcriptionSource, fallbackReason: tx.fallbackReason, fallbackEngines: [...new Set(tx.results.filter((r) => r.source === 'hf_fallback').map((r) => r.data.engine).filter(Boolean))] };
 }
