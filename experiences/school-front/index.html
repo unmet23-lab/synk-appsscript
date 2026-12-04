@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="ko" class="pre">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data: blob: https:; font-src 'self'; media-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="robots" content="noindex">
+<meta name="synk-visit-scope" content="excluded">
+<meta name="theme-color" content="#0b1020">
+<title>새솔대학교</title>
+<link rel="icon" href="data:,">
+<link rel="preload" href="assets/fonts/SUIT-Variable.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="school.css?v=1">
+</head>
+<body>
+<main id="school">
+<section class="layer" id="campus" aria-hidden="true">
+ <div class="view" id="cview"><div class="stage" id="cstage"><img class="plate" id="cplate" src="assets/dusk-off.webp" alt=""></div></div>
+ <div class="pane">
+  <header class="c-top"><button class="c-back" id="c-home" type="button"></button><div class="c-right"><button class="snd off" type="button"></button><button class="me" id="c-me" type="button"></button></div></header>
+  <div class="hero" id="hero"></div>
+  <div class="c-foot"><div class="rail" id="crail" role="group"></div><div class="c-go"><button id="c-people" type="button"></button><button id="cgo" class="p-go" type="button"></button></div></div>
+ </div>
+ <div class="ask-bg" id="askbg" hidden></div>
+ <div class="ask" id="ask" hidden role="dialog" aria-modal="true" tabindex="-1"></div>
+</section>
+<section class="layer" id="room" aria-hidden="true" tabindex="-1"></section>
+<section class="layer" id="people" aria-hidden="true"></section>
+<section class="layer" id="home" aria-hidden="true"><div class="sheet"><div class="desk" id="desk"></div><div class="door" id="door" role="button" tabindex="0"><span class="view"></span><span class="id" id="idc"></span><span class="dsay" id="dsay"></span><span class="led"></span></div></div></section>
+<section class="layer" id="paper" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="pptitle" tabindex="-1"><header class="pp-top"><button type="button" class="pp-back" id="ppback"></button><h1 id="pptitle"></h1></header><div class="pp-body" id="ppbody"></div></section>
+</main>
+<div class="doors" id="doors" hidden><i></i><i></i><b></b></div>
+<div class="veil" id="veil"></div>
+<div class="toast" id="toast" role="status"></div>
+<script type="module" src="school-app.mjs?v=1"></script>
+</body>
+</html>
