@@ -1095,23 +1095,126 @@ class Settle(Base):
         self.assertEqual(json.loads(file.read_text(encoding='utf-8'))['status'], 'success')
 
     def test_cut_short_run_keeps_the_error_even_if_the_part_goes_later(self):
-        # 한 곳에도 못 간 조각에서 멈춘 회차는 남은 파일을 오늘 못 묶었다 — 조각이 뒤늦게 올라가도 실패로 남긴다
+        # 한 곳에도 못 간 조각에서 멈춰 다음 조각을 못 만든 회차는 남은 파일을 오늘 못 묶었다 — 조각이 뒤늦게 올라가도 실패로 남긴다
         self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
         self.write('projects/a.jsonl', '내용')
+        self.write('projects/b.jsonl', '내용둘')
         bundle = M.Bundle('작업기록', 'incremental', ('77yuhbs',), roots=[M.Root(self.home / 'projects')])
-        reports = {'작업기록': M.run_bundle(self.ctx, bundle)}
+        real = M.batches
+        M.batches = lambda todo: [[row] for row in todo]
+        try:
+            reports = {'작업기록': M.run_bundle(self.ctx, bundle)}
+        finally:
+            M.batches = real
         self.assertTrue(reports['작업기록']['cutShort'])
+        self.assertEqual(reports['작업기록']['made'], 1, '첫 조각에서 멈췄다')
         self.ctx.sleep = lambda *_: setattr(self.b, 'fail', None)
         M.settle(self.ctx, {'작업기록': bundle}, reports, tries=3, wait=0)
         self.assertEqual(reports['작업기록']['waiting'], 0)
         self.assertEqual(reports['작업기록']['issues'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
         self.assertNotIn('lateDelivered', reports['작업기록'])
 
+    def test_last_part_that_reached_nowhere_clears_once_it_goes_later(self):
+        # 마지막 조각이 첫 전송에서 어디에도 못 갔어도 묶을 것은 다 묶었다 — settle이 늦게 보내면 실패로 남기지 않는다(GPT 검수 GA3)
+        self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('작업기록', 'incremental', ('77yuhbs',), roots=[M.Root(self.home / 'projects')])
+        reports = {'작업기록': M.run_bundle(self.ctx, bundle)}
+        self.assertNotIn('cutShort', reports['작업기록'])
+        self.assertEqual(reports['작업기록']['waiting'], 1)
+        self.ctx.sleep = lambda *_: setattr(self.b, 'fail', None)
+        M.settle(self.ctx, {'작업기록': bundle}, reports, tries=3, wait=0)
+        self.assertEqual(reports['작업기록']['waiting'], 0)
+        self.assertEqual(reports['작업기록']['issues'], [])
+        self.assertEqual(reports['작업기록']['lateDelivered'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
+        self.assertIn('projects/a.jsonl', M.Ledger(self.home, '작업기록').files)
+
+    def test_part_lost_while_waiting_keeps_the_error(self):
+        # settle 대기 중에 임시 조각이 없어지고 다른 회차가 장부에서 되돌렸다 — 남은 조각이 0이어도 배달된 것이 아니다(GPT 검수 GA1)
+        self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[M.Root(self.home / 'projects')])
+        reports = {'비공개문서': M.run_bundle(self.ctx, bundle)}
+        self.assertEqual(len(reports['비공개문서']['waitingParts']), 1)
+        requeued = []
+
+        def sleep(_):
+            for part in M.temp_parts(self.ctx, bundle):
+                part.unlink()
+                Path(str(part) + '.json').unlink(missing_ok=True)
+            requeued.extend(M.requeue_lost_parts(bundle, M.Ledger(self.home, '비공개문서'), set()))  # 다른 회차의 정리
+            self.b.fail = None
+        self.ctx.sleep = sleep
+        M.settle(self.ctx, {'비공개문서': bundle}, reports, tries=3, wait=0)
+        self.assertEqual(requeued, ['BUNDLE_PART_REQUEUED'])
+        self.assertEqual(reports['비공개문서']['waiting'], 0)
+        self.assertEqual(reports['비공개문서']['issues'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403', 'BUNDLE_PART_REQUEUED'])
+        self.assertNotIn('lateDelivered', reports['비공개문서'])
+        self.assertNotIn('projects/a.jsonl', M.Ledger(self.home, '비공개문서').files, '되돌린 파일은 다음 회차가 다시 묶는다')
+
+    def test_part_waiting_only_for_g_drive_that_is_lost_is_not_a_success(self):
+        # 77yuhbs에는 갔고 G: 대조만 기다리던 조각은 오류가 없다 — 그 조각을 잃고 다른 회차가 되돌렸으면 오늘 판을 성공으로 적지 않는다(GPT 검수 b GA1)
+        self.ctx.unmet23 = Slow(self.base / 'a')
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[M.Root(self.home / 'projects')])
+        reports = {'비공개문서': M.run_bundle(self.ctx, bundle)}
+        self.assertEqual((reports['비공개문서']['issues'], reports['비공개문서']['waiting']), ([], 1))
+
+        def sleep(_):
+            for part in M.temp_parts(self.ctx, bundle):
+                part.unlink()
+                Path(str(part) + '.json').unlink(missing_ok=True)
+            M.requeue_lost_parts(bundle, M.Ledger(self.home, '비공개문서'), set())
+        self.ctx.sleep = sleep
+        M.settle(self.ctx, {'비공개문서': bundle}, reports, tries=3, wait=0)
+        self.assertEqual(reports['비공개문서']['waiting'], 0)
+        self.assertEqual(reports['비공개문서']['issues'], ['BUNDLE_PART_REQUEUED'])
+        file = self.base / 'r.json'
+        M.Receipt(file).finish(reports['비공개문서']['issues'], reports)
+        self.assertNotEqual(json.loads(file.read_text(encoding='utf-8'))['status'], 'success')
+
+    def test_broken_ledger_line_does_not_turn_a_late_delivery_into_a_requeue(self):
+        # 꺼진 PC가 남긴 반쪽 줄 하나 때문에 장부 전체를 빈 것으로 읽어 정상 배달을 재대기로 적지 않는다(GPT 검수 c GA1)
+        ledger = M.Ledger(self.home, '비공개문서')
+        ledger.parts_file.write_text('{"name": "old.enc", "at": "x", "allDone": true}\n{"name": "broken.e', encoding='utf-8')
+        self.b.fail = 'DRIVE_UPLOAD_HTTP_403'
+        self.write('projects/a.jsonl', '내용')
+        bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[M.Root(self.home / 'projects')])
+        reports = {'비공개문서': M.run_bundle(self.ctx, bundle)}
+        [part] = reports['비공개문서']['waitingParts']
+        self.ctx.sleep = lambda *_: setattr(self.b, 'fail', None)
+        M.settle(self.ctx, {'비공개문서': bundle}, reports, tries=3, wait=0)
+        self.assertEqual(reports['비공개문서']['waiting'], 0)
+        self.assertEqual(reports['비공개문서']['issues'], [])
+        self.assertEqual(reports['비공개문서']['lateDelivered'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403'])
+        rows = M.Ledger(self.home, '비공개문서').parts()
+        self.assertEqual([row['name'] for row in rows], ['old.enc', part, part], '반쪽 줄은 건너뛰고, 그 뒤 줄은 새 줄에서 적어 둘 다 읽힌다')
+        self.assertTrue(rows[-1]['allDone'])
+
+    def test_ledger_reads_around_bad_lines_and_starts_a_new_line_after_a_half_line(self):
+        ledger = M.Ledger(self.home, '작업기록')
+        self.assertEqual(ledger.parts(), [], '장부가 없으면 빈 목록')
+        ledger.parts_file.write_bytes(b'{"name": "p1.enc"}\n\n[1, 2]\n{"name": "p2.\xea\xb0')  # 마지막은 한글 한 자가 잘린 반쪽 줄
+        ledger.append({'name': 'p3.enc'})
+        self.assertEqual([row['name'] for row in ledger.parts()], ['p1.enc', 'p3.enc'], '배열 줄 · 잘린 글자가 든 반쪽 줄은 건너뛴다')
+        self.assertTrue(ledger.parts_file.read_bytes().endswith(b'\n{"name": "p3.enc"}\n'))
+        ledger.append({'name': 'p4.enc'})
+        self.assertTrue(ledger.parts_file.read_bytes().endswith(b'"p3.enc"}\n{"name": "p4.enc"}\n'), '줄바꿈으로 끝난 장부에는 빈 줄을 더하지 않는다')
+
     def test_clearing_keeps_g_drive_checks_other_issues_and_key_files(self):
         bundle = M.Bundle('비공개문서', 'incremental', ('unmet23', '77yuhbs'), roots=[])
-        report = {'issues': ['77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded', 'unmet23:UNMET23_NOT_VERIFIED', 'unmet23:UNMET23_METADATA_UNAVAILABLE',
-                             'BUNDLE_LIST_ERROR', '비공개문서:OSError', 'unmet23:OSError', '77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded']}
-        M.clear_late_deliveries(self.ctx, bundle, report)
+        ledger = M.Ledger(self.home, '비공개문서')
+        ledger.append({'name': 'p1.enc', 'at': 'x', 'dests': {'unmet23': {'done': True}}})
+        ledger.append({'name': 'p1.enc', 'at': 'x', 'allDone': True, 'dests': {'unmet23': {'done': True}, '77yuhbs': {'done': True}}})
+        ledger.append({'name': 'p2.enc', 'at': 'x', 'dests': {'unmet23': {'done': True}, '77yuhbs': None}})
+        issues = ['77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded', 'unmet23:UNMET23_NOT_VERIFIED', 'unmet23:UNMET23_METADATA_UNAVAILABLE',
+                  'BUNDLE_LIST_ERROR', '비공개문서:OSError', 'unmet23:OSError', '77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded']
+        for parts in (None, [], ['p2.enc'], ['p1.enc', 'p2.enc'], ['p3.enc']):
+            unproven = {'issues': list(issues), **({} if parts is None else {'waitingParts': parts})}
+            M.clear_late_deliveries(self.ctx, bundle, unproven, ledger)
+            self.assertEqual(unproven['issues'], issues, f'장부가 모든 목적지 도착을 보이지 않으면 지우지 않는다: {parts}')
+        report = {'issues': list(issues), 'waitingParts': ['p1.enc']}
+        M.clear_late_deliveries(self.ctx, bundle, report, ledger)
         self.assertEqual(report['issues'], ['unmet23:UNMET23_NOT_VERIFIED', 'unmet23:UNMET23_METADATA_UNAVAILABLE', 'BUNDLE_LIST_ERROR', '비공개문서:OSError'])
         self.assertEqual(report['lateDelivered'], ['77yuhbs:DRIVE_UPLOAD_HTTP_403_userRateLimitExceeded', 'unmet23:OSError'])
         keys = M.Bundle('열쇠', 'whole', ('unmet23', '77yuhbs'), roots=[])
@@ -1135,16 +1238,18 @@ class FakeSession:
     """토큰 · 올리기 열기는 늘 통과하고, 조각 PUT(이어 갈 자리 묻기 포함)에는 answers를 차례로 준다."""
 
     def __init__(self, answers):
-        self.answers, self.ranges = list(answers), []
+        self.answers, self.ranges, self.urls, self.starts = list(answers), [], [], 0
 
     def post(self, url, **kw):
         return FakeResponse(200, {'access_token': '시험', 'expires_in': 3600})
 
     def request(self, method, url, **kw):
-        return FakeResponse(200, {}, {'Location': 'https://upload.invalid/session'})
+        self.starts += 1
+        return FakeResponse(200, {}, {'Location': f'https://upload.invalid/session{self.starts}'})
 
     def put(self, url, **kw):
         self.ranges.append(kw['headers']['Content-Range'])
+        self.urls.append(url.rsplit('/', 1)[-1])
         return self.answers.pop(0)
 
 
@@ -1194,6 +1299,42 @@ class DriveRefusal(unittest.TestCase):
         self.assertEqual(str(caught.exception), 'DRIVE_UPLOAD_HTTP_403')
         self.assertEqual(len(self.slept), 3)
         self.assertEqual(session.answers, [])
+
+    def test_expired_session_restarts_from_the_beginning_twice_at_most(self):
+        # 호출 한도를 기다리는 사이 이어 올리기 세션이 끝나면(404) 새 세션으로 처음부터 보낸다(GPT 검수 GA2, Drive 안내)
+        done = FakeResponse(200, {'id': 'x', 'size': str(self.file.stat().st_size), 'md5Checksum': self.md5})
+        drive, session = self.drive([self.refusal('rateLimitExceeded'), FakeResponse(404), done])
+        self.assertEqual(drive.upload(self.file, 'p', '조각.enc')[0]['id'], 'x')
+        self.assertEqual(session.ranges, ['bytes 0-299/300', 'bytes */300', 'bytes 0-299/300'])
+        self.assertEqual(session.urls, ['session1', 'session1', 'session2'], '다시 연 세션으로 보낸다')
+        # 일부를 받은 뒤 끝난 세션도 새 세션의 처음부터 보낸다
+        drive, session = self.drive([FakeResponse(308, headers={'Range': 'bytes=0-99'}), FakeResponse(404), done])
+        self.assertEqual(drive.upload(self.file, 'p', '조각.enc')[0]['id'], 'x')
+        self.assertEqual(session.ranges, ['bytes 0-299/300', 'bytes 100-299/300', 'bytes 0-299/300'])
+        self.assertEqual(session.urls, ['session1', 'session1', 'session2'])
+        drive, session = self.drive([FakeResponse(404), FakeResponse(404), FakeResponse(404)])
+        with self.assertRaises(RuntimeError) as caught:
+            drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual(str(caught.exception), 'DRIVE_UPLOAD_HTTP_404')
+        self.assertEqual(session.starts, 3)
+
+    def test_expired_session_on_the_status_check_after_two_restarts_stops_with_404(self):
+        # 두 번 다시 연 뒤에도 자리 묻기가 404면 끝난 세션에 본문을 또 보내지 않고 404로 멈춘다(GPT 검수 b GA3)
+        rate, gone = self.refusal('rateLimitExceeded'), FakeResponse(404)
+        extra = FakeResponse(403, {'error': {'code': 403, 'status': 'PERMISSION_DENIED'}})
+        drive, session = self.drive([rate, gone, rate, gone, rate, gone, extra])
+        with self.assertRaises(RuntimeError) as caught:
+            drive.upload(self.file, 'p', '조각.enc')
+        self.assertEqual(str(caught.exception), 'DRIVE_UPLOAD_HTTP_404')
+        self.assertEqual((session.starts, len(session.answers)), (3, 1))
+
+    def test_refusal_reason_skips_fields_that_are_not_lists(self):
+        # errors가 배열이 아니어도 사유를 읽다 회차가 예외로 끝나지 않는다(GPT 검수 GA4)
+        odd = FakeResponse(403, {'error': {'errors': True, 'details': [{'reason': 'RATE_LIMIT_EXCEEDED'}]}})
+        self.assertEqual(M.드라이브.refusal_reason(odd), 'RATELIMITEXCEEDED')
+        self.assertTrue(M.드라이브.passes_with_time(M.드라이브.refusal_reason(odd)))
+        odder = FakeResponse(403, {'error': {'errors': 'x', 'details': None, 'status': 'PERMISSION_DENIED'}})
+        self.assertEqual(M.드라이브.refusal_reason(odder), 'PERMISSIONDENIED')
 
     def test_rate_limit_that_never_clears_names_the_reason(self):
         answers = [x for _ in range(13) for x in (self.refusal('rateLimitExceeded'), FakeResponse(308))]

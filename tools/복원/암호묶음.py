@@ -464,14 +464,34 @@ class Ledger:
         self.meta = read_json(self.meta_file, {}) or {}
 
     def append(self, row):
+        # 꺼진 PC가 줄바꿈 없이 남긴 반쪽 줄에 이어 쓰면 새 줄까지 못 읽는다 — 그때는 새 줄에서 시작한다(GPT 검수 backup-drive-403-c GA1)
+        lead = ''
+        try:
+            with self.parts_file.open('rb') as old:
+                if old.seek(0, os.SEEK_END):
+                    old.seek(-1, os.SEEK_END)
+                    lead = '' if old.read(1) == b'\n' else '\n'
+        except OSError:
+            pass
         with self.parts_file.open('a', encoding='utf-8', newline='\n') as out:
-            out.write(json.dumps(row, ensure_ascii=False) + '\n')
+            out.write(lead + json.dumps(row, ensure_ascii=False) + '\n')
 
     def parts(self):
+        """적은 조각 줄. 읽지 못하는 줄(꺼진 PC가 남긴 반쪽 줄)은 그 줄만 건너뛴다 — 한 줄 때문에 장부 전체를 빈 것으로 보면
+        이미 배달된 조각까지 되돌린 것으로 센다(GPT 검수 backup-drive-403-c GA1)."""
         try:
-            return [json.loads(line) for line in self.parts_file.read_text(encoding='utf-8').splitlines() if line.strip()]
-        except (OSError, ValueError):
+            text = self.parts_file.read_text(encoding='utf-8', errors='replace')
+        except OSError:
             return []
+        rows = []
+        for line in text.splitlines():
+            try:
+                row = json.loads(line) if line.strip() else None
+            except ValueError:
+                continue
+            if isinstance(row, dict):
+                rows.append(row)
+        return rows
 
     def commit(self, rows, now, part_name):
         seen = self.meta.get('처음본때') or {}
@@ -990,6 +1010,10 @@ def run_bundle(ctx, bundle, heartbeat=lambda: None):
     try:
         with BundleLock(ctx.temp.lock_file(bundle.name)):
             _run_locked(ctx, bundle, heartbeat, report)
+            if report['waiting']:
+                # 잠금 안에서 이 회차가 기다리는 조각을 적어 둔다. settle은 이 조각들이 장부에 모든 목적지 도착으로 적혔을 때만
+                # 앞선 목적지 오류를 늦은 배달로 지운다(잠금 밖 대기 중에 다른 회차가 잃은 조각을 되돌렸으면 지우지 않는다)
+                report['waitingParts'] = [part.name for part in temp_parts(ctx, bundle)]
     except BundleBusy:
         report['busy'] = True  # 다른 회차가 이 묶음을 돌고 있다 — 그 회차가 끝낸다
     return report
@@ -1055,7 +1079,8 @@ def _run_locked(ctx, bundle, heartbeat, report):
     todo, deferred = changed_files(rows, ledger, bundle, now)
     report['deferred'] = deferred
     ledger.save_meta()
-    for seq, batch in enumerate(batches(todo), 1):
+    plan = list(batches(todo))
+    for seq, batch in enumerate(plan, 1):
         if ctx.stopped():
             report['issues'].append('BUNDLE_STOPPED')
             break
@@ -1066,7 +1091,8 @@ def _run_locked(ctx, bundle, heartbeat, report):
         report['issues'] += problems
         report['waiting'] += int(part_wait)
         if not sidecar.get('committed'):  # 어느 곳에도 못 갔으면 멈춘다. 한쪽만 막혔으면 다음 조각을 잇는다
-            report['cutShort'] = True
+            if seq < len(plan):
+                report['cutShort'] = True  # 남은 파일을 오늘 못 묶었다. 마지막 조각이면 묶을 것은 다 묶었으니 settle이 늦게 보내면 지울 수 있다
             break
         if part_wait and temp_backlog(ctx, bundle) > TEMP_BACKLOG_BYTES:
             report['issues'].append('BUNDLE_TEMP_BACKLOG')
@@ -1083,7 +1109,8 @@ def settle(ctx, table, reports, tries=SETTLE_TRIES, wait=SETTLE_SECONDS):
         for name in names:
             try:
                 with BundleLock(ctx.temp.lock_file(name)):
-                    errors, left, _ = flush_leftovers(ctx, table[name], Ledger(ctx.home, name))
+                    ledger = Ledger(ctx.home, name)
+                    errors, left, _ = flush_leftovers(ctx, table[name], ledger)
             except BundleBusy:
                 continue
             except (OSError, RuntimeError, ValueError) as error:
@@ -1092,21 +1119,43 @@ def settle(ctx, table, reports, tries=SETTLE_TRIES, wait=SETTLE_SECONDS):
             reports[name]['waiting'] = left
             reports[name]['issues'] = list(dict.fromkeys(reports[name].get('issues', []) + errors))
             if not left and not errors:
-                clear_late_deliveries(ctx, table[name], reports[name])
+                parts = reports[name].get('waitingParts') or []
+                if parts and not delivered_everywhere(table[name], ledger, parts):
+                    # 기다리던 조각이 장부에 도착으로 적히지 않은 채 임시에서 사라졌다(다른 회차가 잃은 조각을 되돌렸다).
+                    # 그 파일은 다음 회차가 다시 묶지만 오늘 판은 성공으로 치지 않는다(GPT 검수 backup-drive-403-b GA1)
+                    reports[name]['issues'] = list(dict.fromkeys(reports[name]['issues'] + ['BUNDLE_PART_REQUEUED']))
+                else:
+                    clear_late_deliveries(ctx, table[name], reports[name], ledger)
 
 
 # G:가 늦게 대조된 일은 조각이 끝내 올라가도 알린다(G: 동기화가 밀리는 신호다). 나머지 목적지 오류만 늦은 배달로 지운다.
 LATE_KEEP = ('UNMET23_NOT_VERIFIED', 'UNMET23_METADATA_UNAVAILABLE')
 
 
-def clear_late_deliveries(ctx, bundle, report):
+def delivered_everywhere(bundle, ledger, names):
+    """장부에서 이 조각들의 마지막 줄이 모든 목적지 도착(allDone이거나 목적지마다 done)인가. 임시에서 없어져 되돌린 조각
+    (requeue_lost_parts)은 그런 줄이 없다 — 조각이 남지 않았다는 것만으로는 배달됐다고 보지 않는다(GPT 검수 backup-drive-403 GA1)."""
+    wanted, latest = set(names), {}
+    for row in ledger.parts():
+        if row.get('name') in wanted:
+            latest[row['name']] = row
+    def done(row):
+        return bool(row.get('allDone')) or all(((row.get('dests') or {}).get(d) or {}).get('done') for d in bundle.dests)
+    return all(name in latest and done(latest[name]) for name in wanted)
+
+
+def clear_late_deliveries(ctx, bundle, report, ledger=None):
     """같은 회차 안에서 남은 조각이 모두 올라갔으면, 그 조각들이 앞서 받은 목적지 오류(예: 77yuhbs:DRIVE_UPLOAD_HTTP_403)를 지우고
     lateDelivered에 옮겨 적는다. 자료는 다 올라갔는데 영수증만 실패로 남던 일(12-04 05:30~05:53 403, 05:55 같은 조각 배달)을 막는다.
-    회차가 끊겨 새 조각을 덜 만든 날(cutShort)과, settle이 다시 보내지 않는 열쇠 파일 오류가 섞이는 열쇠 묶음은 그대로 둔다."""
+    회차가 끊겨 새 조각을 덜 만든 날(cutShort)과, settle이 다시 보내지 않는 열쇠 파일 오류가 섞이는 열쇠 묶음은 그대로 둔다.
+    회차 끝에 기다리던 조각(waitingParts)이 장부에 모든 목적지 도착으로 적혀 있어야 지운다."""
     if report.get('cutShort') or bundle.name == '열쇠':
         return
     late = [i for i in report.get('issues', []) if str(i).partition(':')[0] in bundle.dests and str(i).partition(':')[2] not in LATE_KEEP]
     if not late:
+        return
+    parts = report.get('waitingParts') or []
+    if not parts or not delivered_everywhere(bundle, ledger or Ledger(ctx.home, bundle.name), parts):
         return
     report['issues'] = [i for i in report['issues'] if i not in late]
     report['lateDelivered'] = list(dict.fromkeys(report.get('lateDelivered', []) + late))

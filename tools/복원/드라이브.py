@@ -139,7 +139,8 @@ def refusal_reason(response):
     error = body.get('error') if isinstance(body, dict) else None
     if not isinstance(error, dict):
         return ''
-    found = [item.get('reason') for key in ('errors', 'details') for item in (error.get(key) or []) if isinstance(item, dict)]
+    lists = [error.get(key) for key in ('errors', 'details')]  # 배열이 아닌 값(true 같은)은 건너뛴다 — 사유를 읽다 회차가 예외로 끝나지 않게
+    found = [item.get('reason') for items in lists if isinstance(items, list) for item in items if isinstance(item, dict)]
     found.append(error.get('status'))
     return re.sub(r'[^A-Za-z0-9]', '', next((str(r) for r in found if r), ''))[:60]
 
@@ -250,14 +251,18 @@ class Drive:
             meta['parents'] = [parent]
         if properties:
             meta['appProperties'] = properties
-        if file_id:
-            start = self.call('PATCH', UP + f'/{q(file_id)}?uploadType=resumable&fields=id,name,size,md5Checksum', json=meta,
-                              headers={'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': str(size)})
-        else:
-            start = self.call('POST', UP + '?uploadType=resumable&fields=id,name,size,md5Checksum', json=meta,
-                              headers={'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': str(size)})
-        uri = start.headers['Location']
-        offset, finished, failures, blank = 0, None, 0, 0
+        def begin():
+            if file_id:
+                start = self.call('PATCH', UP + f'/{q(file_id)}?uploadType=resumable&fields=id,name,size,md5Checksum', json=meta,
+                                  headers={'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': str(size)})
+            else:
+                start = self.call('POST', UP + '?uploadType=resumable&fields=id,name,size,md5Checksum', json=meta,
+                                  headers={'X-Upload-Content-Type': 'application/octet-stream', 'X-Upload-Content-Length': str(size)})
+            return start.headers['Location']
+
+        uri = begin()
+        # 이어 올리기 세션이 끝나면(404) Drive 안내대로 새 세션을 열어 처음부터 보낸다. 호출 한도를 기다리는 동안 끝날 수 있어 두 번까지 한다.
+        offset, finished, failures, blank, restarts = 0, None, 0, 0, 0
         last = 'DRIVE_UPLOAD_RETRIES_EXHAUSTED'
         with open(path, 'rb') as source:
             while finished is None:
@@ -278,6 +283,9 @@ class Drive:
                     failures = 0
                     got = response.headers.get('Range')
                     offset = int(got.split('-')[1]) + 1 if got else 0
+                    continue
+                if response is not None and response.status_code == 404 and restarts < 2:
+                    uri, offset, restarts = begin(), 0, restarts + 1
                     continue
                 if response is not None and response.status_code == 403:
                     # 호출 한도면 429처럼 기다렸다 이어 올린다. 사유를 못 읽은 403은 세 번까지만 다시 해 본다. 멈출 때는 사유를 코드에 붙인다.
@@ -307,6 +315,10 @@ class Drive:
                 elif state.status_code == 308:
                     got = state.headers.get('Range')
                     offset = int(got.split('-')[1]) + 1 if got else 0
+                elif state.status_code == 404:
+                    if restarts >= 2:
+                        raise RuntimeError('DRIVE_UPLOAD_HTTP_404')  # 끝난 세션에 본문을 한 번 더 보내 다른 오류로 끝나지 않게
+                    uri, offset, restarts = begin(), 0, restarts + 1
         md5, sha = file_hashes(path)
         if int(finished.get('size', -1)) != size or finished.get('md5Checksum') != md5:
             raise RuntimeError('DRIVE_UPLOAD_MISMATCH')
