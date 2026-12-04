@@ -5,8 +5,8 @@
 // ② 스위치 표(없음 · 켜짐 · 꺼짐 · 깨짐 · 꼴이 다름)와 새 길 표지(없음 · went · went + off · off만 · 깨짐)의 모든 짝에서 셸의 답이 진짜 입구의
 //    판 정하기 머리(판을 정하러 가 새 길 코치를 여는가)와 같다.
 // ③ 깃발 문(깃발이 꺼지면 거짓) · 손님 갈래(손님 깃발) · 부를 때마다 읽기 · 저장소가 없거나 던질 때 거짓 · 앞면에 넘기는 값.
-// ④ ~ ⑥ 입구를 줄지(셸 atlasEntryFor — 설계 주인 12-03 04시 30분): 깃발을 실은 공개에서 목록 밖 계정은 입구 · 새 길 화면 파일 · 엔진을 받지 않는다.
-//    계정은 이 기기가 켜짐 답을 받은 적이 있거나 주소가 청할 때만 입구를 받는다. 입구 세우기와 게임 문만 이 함수를 읽고, 깃발만 보는 자리는 없다.
+// ④ ~ ⑥ 입구를 줄지(셸 atlasEntryFor — 신판 한 길 3단계, 유호님 12-04): 깃발이 켜지면 계정은 표 · 주소와 상관없이 늘 입구를 받고(켜짐은 입구가
+//    서버 스위치에 물어 정한다), 손님은 손님 깃발을 따른다. 입구 세우기 · 게임 문 · 미리 받기만 이 함수를 읽고, 깃발만 보는 자리는 없다.
 // ⑦ 서울행 동아리 부름(앞면 다리의 SYNKFrontClub.needed)도 셸이 넘긴 이 판정을 본다(B 전 묶음 18).
 // 알려진 다름: 입구는 저장소에 적지 못한 그 문서의 스위치 답(switchTop의 unsaved — 저장소가 차서 쓰기가 실패함)도 본다. 셸은 저장소만 읽으므로
 // 그 답을 모른다. 그 문서가 닫히면 둘은 다시 같다. 두 곳이 한 함수를 읽게 하는 일은 B 켜기 전 묶음 14다(설계 주인 12-03 03시 05분).
@@ -78,11 +78,13 @@ test('① 셸이 읽는 표지 이름은 입구의 SWITCH_MARK · NEXT_MARK와 �
  assert.ok(decl.includes('`'+SWITCH_MARK+'${owner}`'),'스위치 표 이름');
  assert.ok(decl.includes('`'+NEXT_MARK+'${owner}`'),'새 길 표지 이름');
  assert.equal(/import\s*\(|world-atlas-next/.test(decl),false,'입구 모듈을 부르지 않는다');
- for(const name of ['frontNewEngine','atlasEntryFor']){
+ for(const name of ['frontNewEngine']){
   const body=statements.declaration(name);
   assert.equal(body.split('globalThis.localStorage').length-1,1,`${name}은 저장소를 globalThis.localStorage로 한 번 읽는다`);
   assert.equal(/(?<![.\w$])localStorage\b/.test(body.replaceAll('globalThis.localStorage','')),false,`${name}은 맨 이름 localStorage를 읽지 않는다`);
  }
+ assert.equal(/localStorage|location|URLSearchParams/.test(statements.declaration('atlasEntryFor')),false,'입구를 줄지(atlasEntryFor)는 저장소 · 주소를 읽지 않는다(신판 한 길 3단계)');
+ assert.equal(shell.includes('atlasEntryAsked'),false,'옛 켜는 주소(?atlasnext=1)를 읽는 자리는 없다');
  // 앞면에는 이 함수 하나를 넘긴다 — 깃발만 보는 옛 식이 남지 않는다.
  assert.equal(shell.split('newEngine:frontNewEngine,').length-1,1,'createFrontEntry에 frontNewEngine을 넘긴다');
  assert.equal((shell.match(/newEngine:/g)||[]).length,1,'newEngine을 넘기는 자리는 하나다');
@@ -133,10 +135,10 @@ test('③ 깃발 문 · 손님 갈래 · 부를 때마다 읽기 · 저장소를
  assert.throws(()=>runShell('','globalThis.localStorage',vm.createContext({}),true),/denied/,'시험의 저장소 속성은 실제로 던진다');
  assert.equal(shellAnswer({storage:{getItem:()=>{throw Error('denied');}}})(OWNER),false,'getItem이 던짐');
 });
-// 입구를 줄지(셸 atlasEntryFor — 설계 주인 12-03 04시 30분 1 · 3). 깃발 문이 먼저이고, 손님은 손님 깃발, 계정은 이 기기가 켜짐 답을 받은 적이
-// 있거나(스위치 표 on === true 또는 새 길 표지 went === true) 이 문서의 주소가 청할 때(?atlasnext=1 — 문서를 열 때 한 번 읽고 적지 않는다)만
-// 참이다. 바깥 이름은 connection · localStorage · location · URLSearchParams다(앞면 판정 frontNewEngine도 같은 문서에서 함께 돈다).
-const gateSource=[flagSource,statements.declaration('atlasEntryAsked'),statements.declaration('atlasEntryFor')].join('\n');
+// 입구를 줄지(셸 atlasEntryFor — 신판 한 길 3단계, 유호님 12-04). 깃발 문이 먼저이고, 손님은 손님 깃발, 계정은 깃발만 보고 늘 참이다. 바깥 이름
+// connection · localStorage · location · URLSearchParams는 그대로 두어 입구를 줄지가 그것들을 읽지 않음을 본다(앞면 판정 frontNewEngine도 같은
+// 문서에서 함께 돈다).
+const gateSource=[flagSource,statements.declaration('atlasEntryFor')].join('\n');
 function shellGate({features={atlasNext:true},storage,throws=false,search,location}={}){
  const context={connection:{features},URLSearchParams};
  if(location!==undefined)context.location=location;
@@ -146,73 +148,39 @@ function shellGate({features={atlasNext:true},storage,throws=false,search,locati
  return {context,...runShell(gateSource,'({entryFor:atlasEntryFor,front:frontNewEngine})',context,throws)};
 }
 
-test('④ 입구를 줄지(셸 atlasEntryFor) — 계정은 이 기기가 켜짐 답을 받은 적이 있거나 주소가 청할 때만 참이고, 앞면이 새 길로 보내는 주인은 늘 입구를 받는다',()=>{
- const decl=statements.declaration('atlasEntryFor'),asked=statements.declaration('atlasEntryAsked');
- assert.ok(decl.includes('`'+SWITCH_MARK+'${owner}`'),'스위치 표 이름');
- assert.ok(decl.includes('`'+NEXT_MARK+'${owner}`'),'새 길 표지 이름');
- assert.equal(/import\s*\(|world-atlas-next|setItem|removeItem/.test(decl+asked),false,'입구 모듈을 부르지 않고 표를 쓰지 않는다');
+test('④ 입구를 줄지(셸 atlasEntryFor) — 깃발이 켜지면 계정은 스위치 표 · 새 길 표지 · 주소와 상관없이 늘 받고, 앞면 판정은 입구의 판 정하기와 같은 표를 읽는다(신판 한 길 3단계)',()=>{
  const rows=[];
  for(const [switchName,switchValue] of Object.entries(SWITCH)){
   for(const [markName,markValue] of Object.entries(MARK)){
    for(const search of ['','?atlasnext=1']){
     const {entryFor,front}=shellGate({storage:memoryStorage(entriesOf(switchValue,markValue)),search});
-    // 손으로 적은 표 — 주소가 청하거나, 켜짐 답이 있거나, 간 적 있는(went) 기기만 참이다. went인 기기는 꺼진 뒤에도 참이다.
-    const want=search!==''||switchName==='켜짐'||markName==='went'||markName==='went + off';
     const gave=entryFor(OWNER),goes=front(OWNER);
-    rows.push(`${switchName} × ${markName}${search?' · 주소가 청함':''}: 입구 ${gave} · 앞면 새 길 ${goes}`);
-    assert.equal(gave,want,rows.at(-1));
-    // 앞면이 새 길로 보내는 주인은 입구를 받는다 — 입구 없이 새 길 입구로 보내지 않는다.
-    if(goes)assert.equal(gave,true,`앞면이 새 길인데 입구가 없다 — ${rows.at(-1)}`);
-    // 앞면 판정은 주소를 보지 않는다(「입구를 받을까」와 「지금 새 길인가」는 다른 물음이다 — 설계 주인 12-03 04시 30분 2).
-    assert.equal(goes,shellAnswer({storage:memoryStorage(entriesOf(switchValue,markValue))})(OWNER),`앞면은 주소와 상관없다 — ${rows.at(-1)}`);
+    rows.push(`${switchName} × ${markName}${search?' · 옛 켜는 주소':''}: 입구 ${gave} · 앞면 새 길 ${goes}`);
+    assert.equal(gave,true,rows.at(-1));
+    // 앞면 판정은 깃발만 보지 않는다 — 입구의 판 정하기와 같은 표(②)라, 입구가 켜짐 답을 적기 전에는 앞면이 그대로다. 주소도 보지 않는다.
+    assert.equal(goes,shellAnswer({storage:memoryStorage(entriesOf(switchValue,markValue))})(OWNER),`앞면은 표만 읽는다 — ${rows.at(-1)}`);
    }
   }
  }
  assert.equal(rows.length,50);
 });
 
-test('⑤ 입구를 줄지 — 깃발 문 · 손님 갈래 · 주소는 문서를 열 때 한 번 읽음 · 표는 부를 때마다 읽음 · 저장소를 못 읽으면 거짓 · 셸은 표를 쓰지 않음',()=>{
- const on=memoryStorage([[SWITCH_MARK+OWNER,'{"on":true}'],[NEXT_MARK+OWNER,'{"went":true}']]);
- // 깃발 문이 먼저다 — 표가 켜짐이고 주소가 청해도 깃발이 없으면 거짓(꺼진 판은 지금 그대로).
- for(const features of [{},{atlasNext:false},{atlasNext:'true'},{atlasNextGuest:true}])assert.equal(shellGate({features,storage:on,search:'?atlasnext=1'}).entryFor(OWNER),false,JSON.stringify(features));
- // 손님은 손님 깃발을 따른다 — 주소도 표도 보지 않는다.
+test('⑤ 입구를 줄지 — 깃발 문 · 손님 갈래 · 계정은 저장소와 주소를 읽지 않고 늘 참 · 셸은 표를 쓰지 않음',()=>{
+ // 깃발 문이 먼저다 — 깃발이 없으면 거짓(꺼진 판은 지금 그대로).
+ for(const features of [{},{atlasNext:false},{atlasNext:'true'},{atlasNextGuest:true}])assert.equal(shellGate({features,storage:memoryStorage(),search:'?atlasnext=1'}).entryFor(OWNER),false,JSON.stringify(features));
+ // 손님은 손님 깃발을 따른다.
+ assert.equal(shellGate({storage:memoryStorage(),search:'?atlasnext=1'}).entryFor('guest'),false,'손님 깃발이 꺼지면 거짓');
+ assert.equal(shellGate({features:{atlasNext:true,atlasNextGuest:true},storage:memoryStorage()}).entryFor('guest'),true);
+ // 계정은 저장소와 주소를 읽지 않는다 — 없거나 던져도 참이다.
  const touched=[];
- const spy={getItem:key=>{touched.push(key);return '{"on":true}';}};
- assert.equal(shellGate({storage:spy,search:'?atlasnext=1'}).entryFor('guest'),false,'손님 깃발이 꺼지면 주소가 청해도 거짓');
- assert.equal(shellGate({features:{atlasNext:true,atlasNextGuest:true},storage:spy}).entryFor('guest'),true);
- assert.deepEqual(touched,[],'손님 갈래는 표를 읽지 않는다');
- // 주소: atlasnext=1일 때만 청함이다. 다른 값 · 이름만 · 대소문자가 다른 이름 · 없음 · location이 없거나 던지면 청하지 않는다.
- for(const [search,want] of [['?atlasnext=1',true],['?opening=off&atlasnext=1',true],['?atlasnext=1&atlasnext=0',true],['?atlasnext=0',false],['?atlasnext=true',false],['?atlasnext',false],['?atlasNext=1',false],['',false]])
-  assert.equal(shellGate({storage:memoryStorage(),search}).entryFor(OWNER),want,`주소 ${JSON.stringify(search)}`);
- assert.equal(shellGate({storage:memoryStorage()}).entryFor(OWNER),false,'location 없음');
- assert.equal(shellGate({storage:memoryStorage(),location:{get search(){throw Error('denied');}}}).entryFor(OWNER),false,'주소를 읽다 던짐');
- // 주소는 문서를 열 때 한 번 읽는다 — 그 뒤 같은 문서의 주소가 바뀌어도 답은 그대로다.
- const later=shellGate({storage:memoryStorage(),search:''});
- later.context.location.search='?atlasnext=1';
- assert.equal(later.entryFor(OWNER),false,'열 때 청하지 않은 문서');
- const opened=shellGate({storage:memoryStorage(),search:'?atlasnext=1'});
- opened.context.location.search='';
- assert.equal(opened.entryFor(OWNER),true,'열 때 청한 문서');
- assert.equal(opened.entryFor('acct-other'),true,'주소가 청한 문서는 그 문서의 계정에게 준다(켜짐은 서버 목록이 정한다)');
- // 표는 부를 때마다 읽는다.
- const storage=memoryStorage();
- const {entryFor}=shellGate({storage});
- assert.equal(entryFor(OWNER),false,'답도 표지도 없으면 거짓(목록 밖 계정 — 입구 없음)');
- storage.setItem(SWITCH_MARK+OWNER,'{"on":true}');
- assert.equal(entryFor(OWNER),true,'켜짐 답이 적히면 다음 물음부터 참');
- storage.setItem(SWITCH_MARK+OWNER,'{"on":false}');
- assert.equal(entryFor(OWNER),false,'꺼짐 답만 있으면 거짓');
- storage.setItem(NEXT_MARK+OWNER,'{"went":true,"off":true}');
- assert.equal(entryFor(OWNER),true,'간 적 있는 기기는 꺼진 뒤에도 입구를 받는다(입구가 꺼짐을 읽고 지금 판으로 돌린다)');
- assert.equal(entryFor('acct-other'),false,'다른 계정의 표는 읽지 않는다');
- // 저장소가 없거나 던지면 거짓이다. 주소가 청하면 저장소와 상관없이 참이다.
- assert.equal(shellGate({storage:undefined}).entryFor(OWNER),false,'저장소 없음');
- assert.equal(shellGate({storage:null}).entryFor(OWNER),false,'저장소 null');
- assert.equal(shellGate({throws:true}).entryFor(OWNER),false,'저장소 속성이 던짐');
- assert.throws(()=>runShell('','globalThis.localStorage',vm.createContext({}),true),/denied/,'시험의 저장소 속성은 실제로 던진다');
- assert.equal(shellGate({storage:{getItem:()=>{throw Error('denied');}}}).entryFor(OWNER),false,'getItem이 던짐');
- assert.equal(shellGate({throws:true,search:'?atlasnext=1'}).entryFor(OWNER),true,'저장소가 던져도 주소가 청하면 참');
- // 셸은 표를 쓰지 않는다(표지는 입구가 쓰던 대로 — 설계 주인 12-03 04시 30분 3).
+ const spy={getItem:key=>{touched.push(key);return null;}};
+ assert.equal(shellGate({storage:spy}).entryFor(OWNER),true);
+ assert.equal(shellGate({storage:spy}).entryFor('acct-other'),true);
+ assert.deepEqual(touched,[],'입구를 줄지는 표를 읽지 않는다');
+ assert.equal(shellGate({storage:undefined}).entryFor(OWNER),true,'저장소 없음');
+ assert.equal(shellGate({throws:true}).entryFor(OWNER),true,'저장소 속성이 던짐');
+ assert.equal(shellGate({storage:memoryStorage(),location:{get search(){throw Error('denied');}}}).entryFor(OWNER),true,'주소를 읽다 던져도 참');
+ // 셸은 표를 쓰지 않는다(표지는 입구가 쓰던 대로).
  const writes=[];
  const watched={getItem:()=>null,setItem:(...args)=>writes.push(['set',...args]),removeItem:(...args)=>writes.push(['remove',...args])};
  const w=shellGate({storage:watched,search:'?atlasnext=1'});

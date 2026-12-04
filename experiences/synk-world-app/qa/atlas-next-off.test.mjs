@@ -30,11 +30,10 @@ test('셸은 기능이 켜졌을 때만 새 길 입구를 동적으로 부르고
  // 손님 깃발(atlasNextGuest)이 꺼져 있으면 손님 주인은 atlasNext가 켜져도 입구가 없다(null — 아래 꺼진 판의 짧은 연습과 같은 길: 새 길 모듈 ·
  // IndexedDB 0건, Fable 5.2 끝 판 둘째 F1).
  assert.match(shell,/const atlasNextGuestOn=atlasNextOn&&connection\.features\?\.atlasNextGuest===true;/);
- // 입구를 줄지는 셸 atlasEntryFor 하나가 정한다. 깃발 문이 먼저이고, 손님은 손님 깃발, 계정은 이 기기가 켜짐 답을 받았거나(스위치 표 on · 새 길
- // 표지 went) 주소가 청할 때만이다(설계 주인 12-03 04시 30분 — 깃발을 실은 공개에서도 목록 밖 계정은 입구를 받지 않는다). 갈래는
- // atlas-next-front-switch.test.mjs와 atlas-next-life-shell.test.mjs가 돈다.
+ // 입구를 줄지는 셸 atlasEntryFor 하나가 정한다. 깃발 문이 먼저이고, 손님은 손님 깃발, 계정은 깃발만 보고 늘 받는다(신판 한 길 3단계 — 유호님
+ // 12-04). 갈래는 atlas-next-front-switch.test.mjs와 atlas-next-life-shell.test.mjs가 돈다.
  assert.match(shell,/const atlasNext=atlasEntryFor\(owner\)\?keep\('atlasNext',lazyAtlasNext\(owner\)\):null;/);
- assert.match(shell,/const atlasEntryFor=owner=>\{\r?\n if\(!atlasNextOn\)return false;\r?\n if\(owner==='guest'\)return atlasNextGuestOn;/);
+ assert.match(shell,/const atlasEntryFor=owner=>\{\r?\n if\(!atlasNextOn\)return false;\r?\n if\(owner==='guest'\)return atlasNextGuestOn;\r?\n return true;\r?\n\};/);
  assert.match(shell,/const lifeDue=atlasNext&&progress&&/);
  // 생활 화면은 시도마다 그때의 판으로 기록부를 고른다 — 셸이 감시의 판(엔진 · 확인 중 · 지금 판)을 넘긴다(GPT · 카본 합친 끝 판 GB2 · B1).
  assert.match(shell,/const lifeNext=lifeDue\?\{[^}]*state:\(\)=>lifeDue\.state\(\)\}/);
@@ -366,7 +365,7 @@ test('world-life-next.mjs는 꺼진 판 묶음에 정적으로 실리므로 맨 
   assert.equal(topLevelEffects(`${source}\n${extra}\n`).length,1,extra);
 });
 
-test('손님 깃발 — 설정 거름은 atlasNextGuest를 알고 리허설에서만 넘기며, atlasNext 없이 손님 깃발만으로는 셸이 입구를 주지 않는다',async()=>{
+test('손님 깃발 — 설정 거름은 atlasNextGuest를 알고 넘기며, atlasNext 없이 손님 깃발만으로는 셸이 입구를 주지 않는다',async()=>{
  const {publicWorldConfig}=await import('../operating-mode.mjs');
  assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true}}).features,{atlasNext:true},'손님 깃발 없이 켜면 계정만');
  assert.deepEqual(publicWorldConfig({mode:'rehearsal',features:{atlasNext:true,atlasNextGuest:true}}).features,{atlasNext:true,atlasNextGuest:true});

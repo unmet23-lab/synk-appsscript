@@ -7,7 +7,7 @@ import { sourceStatements } from '../../../tests/lib/source-statements.cjs';
 const statements = sourceStatements(fs.readFileSync(new URL('../app-shell.mjs', import.meta.url), 'utf8'));
 const launch = statements.function('launchGame');
 // 게임 문은 입구를 줄지(셸 atlasEntryFor)를 원문 그대로 읽는다 — 이 시험은 깃발이 꺼진 지금 길이라 늘 거짓이다.
-const entryFor = [statements.declaration('atlasEntryAsked'), statements.declaration('atlasEntryFor')].join('\n');
+const entryFor = statements.declaration('atlasEntryFor');
 function fixture() {
   const screens = [], disposed = [], resources = [];
   const session = { status: () => ({ play: { phase: 'ready' } }), dispose: () => disposed.push('session'), closeGame() {} };

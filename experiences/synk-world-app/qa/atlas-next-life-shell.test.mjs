@@ -2,7 +2,7 @@
 // ① 알림 입력(reminderInputs)의 세 갈래: 판정 없음(지금 판 — 진도의 dueAt) · 확인 중(복습 때 없음) · 엔진(판정의 때).
 // ② 생활 배선(mountLifeLearning)을 깃발마다: 입구를 받는 수 · 생활 화면에 넘긴 learning 열쇠 · 홈 계획(createPlan)에 넘긴 due · 알림 입력.
 // 입구(lazyAtlasNext) · 판정 감시(watchLifeDue) · 화면 · 학습 화면 · 알림은 가짜이고, 깃발 식(atlasNextOn · atlasNextGuestOn)과 입구를 줄지
-// (atlasEntryAsked · atlasEntryFor — 설계 주인 12-03 04시 30분)는 셸 원문 그대로다.
+// (atlasEntryFor — 신판 한 길 3단계, 유호님 12-04)는 셸 원문 그대로다.
 // Fable 5.2 합친 끝 판 넘친 #11(atlas-redesign-stage4-acct-life-final-20261113 — 꺼진 판 갈래는 atlas-next-off.test.mjs도 본다).
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -90,7 +90,6 @@ function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}
  const run=text=>vm.runInContext(text,context);
  run(statements.declaration('atlasNextOn'));
  run(statements.declaration('atlasNextGuestOn'));
- run(statements.declaration('atlasEntryAsked'));
  run(statements.declaration('atlasEntryFor'));
  run(reminderSource);
  run(statements.function('mountLifeLearning'));
@@ -98,7 +97,7 @@ function shell({features={},owner='acct-1',operating=true,marks={},search=''}={}
  return {seen,judged,release:()=>{for(const release of releases.reverse())release();}};
 }
 
-test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜지고, 손님이면 손님 깃발이 켜졌을 때, 계정이면 이 기기가 켜짐 답을 받았거나 주소가 청할 때만 받고, 그때만 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 판정을 읽는다(Fable 5.2 합친 끝 판 넘친 #11 · 설계 주인 12-03 04시 30분)',()=>{
+test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜지고, 손님이면 손님 깃발이 켜졌을 때, 계정이면 늘 받고(신판 한 길 3단계 — 유호님 12-04), 그때만 생활 화면에 next · 홈 계획에 due를 넘기며 알림이 판정을 읽는다(합친 끝 판 넘친 #11)',()=>{
  const SWITCH='synk.atlas.switch.acct-1',MARK='synk.atlas.next.acct-1';
  const OFF=['hangulMigration','ui','education','trail','reminders'],ON=['atlasNext','lifeDue',...OFF];
  for(const [label,options,on] of [
@@ -107,19 +106,18 @@ test('셸 생활 배선(원문 mountLifeLearning) — 입구는 atlasNext가 켜
   ['손님 깃발만(atlasNext 없음 — 뜻 없음) · 손님',{features:{atlasNextGuest:true},owner:'guest'},false],
   ['atlasNext가 참(true)이 아닌 값 · 계정',{features:{atlasNext:'true',atlasNextGuest:true},owner:'acct-1'},false],
   ['켬 · 손님 깃발 끔 · 손님',{features:{atlasNext:true},owner:'guest'},false],
-  // 계정 — 켜짐 답을 받은 적 없는 기기(표 없음 · 꺼짐 답만)는 깃발이 켜져도 입구를 받지 않는다(목록 밖 계정 — 지금 판 그대로).
-  ['켬 · 계정 · 표 없음',{features:{atlasNext:true},owner:'acct-1'},false],
-  ['켬 · 계정 · 꺼짐 답만',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}'}},false],
-  ['켬 · 계정 · 다른 계정의 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{'synk.atlas.switch.acct-2':'{"on":true}','synk.atlas.next.acct-2':'{"went":true}'}},false],
-  ['켬 · 계정 · 주소가 다른 값(?atlasnext=0)',{features:{atlasNext:true},owner:'acct-1',search:'?atlasnext=0'},false],
+  // 계정 — 깃발이 켜지면 표 · 주소와 상관없이 늘 입구를 받는다(신판 한 길 3단계 — 켜짐은 입구가 서버 스위치에 물어 정한다).
+  ['켬 · 계정 · 표 없음',{features:{atlasNext:true},owner:'acct-1'},true],
+  ['켬 · 계정 · 꺼짐 답만',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}'}},true],
+  ['켬 · 계정 · 다른 계정의 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{'synk.atlas.switch.acct-2':'{"on":true}','synk.atlas.next.acct-2':'{"went":true}'}},true],
+  ['켬 · 계정 · 주소가 다른 값(?atlasnext=0)',{features:{atlasNext:true},owner:'acct-1',search:'?atlasnext=0'},true],
   ['켬 · 계정 · 켜짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'}},true],
-  ['켬 · 계정 · 간 적 있음(went) — 꺼진 뒤에도 입구를 받아 입구가 꺼짐을 읽는다',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}',[MARK]:'{"went":true,"off":true}'}},true],
-  ['켬 · 계정 · 주소가 청함(?atlasnext=1)',{features:{atlasNext:true},owner:'acct-1',search:'?opening=off&atlasnext=1'},true],
-  ['꺼짐 · 계정 · 켜짐 답 · 주소가 청함',{features:{},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'},search:'?atlasnext=1'},false],
-  ['켬 · 손님 깃발 끔 · 손님 · 주소가 청함',{features:{atlasNext:true},owner:'guest',search:'?atlasnext=1'},false],
+  ['켬 · 계정 · 간 적 있음(went) · 꺼짐 답',{features:{atlasNext:true},owner:'acct-1',marks:{[SWITCH]:'{"on":false}',[MARK]:'{"went":true,"off":true}'}},true],
+  ['켬 · 계정 · 옛 켜는 주소(?atlasnext=1)',{features:{atlasNext:true},owner:'acct-1',search:'?opening=off&atlasnext=1'},true],
+  ['꺼짐 · 계정 · 켜짐 답 · 옛 켜는 주소',{features:{},owner:'acct-1',marks:{[SWITCH]:'{"on":true}'},search:'?atlasnext=1'},false],
+  ['켬 · 손님 깃발 끔 · 손님 · 옛 켜는 주소',{features:{atlasNext:true},owner:'guest',search:'?atlasnext=1'},false],
   ['켬 · 손님 깃발 켬 · 손님',{features:{atlasNext:true,atlasNextGuest:true},owner:'guest'},true],
-  ['켬 · 손님 깃발 켬 · 계정(리허설) · 표 없음',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false},false],
-  ['켬 · 손님 깃발 켬 · 계정(리허설) · 주소가 청함',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false,search:'?atlasnext=1'},true],
+  ['켬 · 손님 깃발 켬 · 계정(리허설) · 표 없음',{features:{atlasNext:true,atlasNextGuest:true},owner:'acct-1',operating:false},true],
  ]){
   const {seen,judged,release}=shell(options);
   try{
@@ -383,6 +381,11 @@ test('B 전 묶음 13 ③ · 23 — 같은 주인을 다시 세우면 앞 요약
  assert.deepEqual(painted.at(-1),empty('acct-1'),'버린 요약은 돌아온 앞 주인에게도 다시 쓰지 않는다');
  shell.onError(new Error(''));
  assert.deepEqual(painted.at(-1),{...empty('acct-1'),status:{phase:'unreadable'}},'처음 세우기가 실패해도 읽지 못한 상태');
+ // 기록을 이미 세운 뒤(onReady 안)의 실패는 알림만 띄우고 그림을 덧칠하지 않는다(openLife가 다시 세우지 않는 선 기록이다).
+ const paintedBefore=painted.length;life.mounted=true;
+ shell.onError(new Error('알림 한 줄'));
+ assert.equal(painted.length,paintedBefore,'선 기록 위에는 읽지 못한 그림을 그리지 않는다');
+ assert.equal(toasts.at(-1),'알림 한 줄');
  assert.deepEqual(pushed,['acct-1','acct-1','acct-2','acct-1']);
  assert.ok(statements.function('mountLifeLearning').includes('onSummary:value=>{if(value?.owner===owner)homeLife=value;'),'홈에 그린 요약은 그 기록의 주인 것만 둔다');
 });

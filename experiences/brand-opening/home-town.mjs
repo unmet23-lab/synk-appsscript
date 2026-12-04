@@ -170,7 +170,7 @@ export function createHomeTown({container,asset,onPlace=()=>{},obstacle=null,hea
    const state=loading?'idle':nowPack===place.pack?'now':done?'done':counted&&p.completed?'doing':'new';
    button.dataset.state=state;
    count.textContent=loading||!counted||done?'':`${p.completed}/${p.total}`;
-   if(done)count.innerHTML=CHECK;
+   if(done&&!loading)count.innerHTML=CHECK;
    const next=state==='now'?progress?.nextLesson?.label||progress?.nextLesson?.title||'':'';
    button.setAttribute('aria-label',[t(`town.place.${place.id}`),state==='now'?t('town.nowTurn'):'',next,counted?t('town.lessons',{done:p.completed,total:p.total}):'',done?t('town.allDone'):''].filter(Boolean).join(' · '));
    if(next)button.title=t('town.nowTitle',{next});else button.removeAttribute('title');

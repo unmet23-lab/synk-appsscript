@@ -49,7 +49,6 @@ function fixture({operating=true,owner='alpha',generation=1,recordsFactory=null}
  const run=text=>vm.runInContext(text,context);
  // 맞춤 앞면에 넘기는 새 길 판정(셸 frontNewEngine)과 입구를 줄지(셸 atlasEntryFor)도 셸 원문 그대로 돈다 — 이 시험은 꺼진 판(atlasNextOn:false)이라 늘 거짓이다.
  run(statements.declaration('frontNewEngine'));
- run(statements.declaration('atlasEntryAsked'));
  run(statements.declaration('atlasEntryFor'));
  run(statements.between({name:'show'},{name:'errorText'}));
  run(statements.function('profile'));

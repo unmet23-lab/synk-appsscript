@@ -9,8 +9,8 @@ import {readConfig} from '../synk-account/src/core.mjs';
 // (SYNK_ATLAS_TRAIL)로 일부부터 켜고, 손님은 이 깃발로 따로 켠다(단계4_계획 §6 스위치 세 겹 — 없으면 atlasNext를 공개 설정에 넘기는 순간
 // 손님 전원이 새 길이었다, 끝 판 둘째 F1 · 설계 주인 11-13). 리허설에서 손님 새 길을 보려면 SYNK_WORLD_FEATURES=atlasNext,atlasNextGuest.
 const FEATURES=Object.freeze(['worldFeedback','worldPush','atlasNext','atlasNextGuest']);
-// 공개(account) 설정에는 아직 넘기지 않는 이름. 계정은 서버 스위치(SYNK_ATLAS_TRAIL)로 일부부터 켜고, 손님 깃발은 계정 카나리를 본 뒤 따로 켠다.
-const REHEARSAL_ONLY=new Set(['atlasNextGuest']);
+// 공개(account) 설정에는 아직 넘기지 않는 이름. 손님 깃발(atlasNextGuest)은 신판 한 길 3단계(유호님 12-04)부터 공개 설정에도 넘겨 지금은 없다.
+const REHEARSAL_ONLY=new Set();
 function publicFeatures(value){
  const on=FEATURES.filter(name=>value?.features?.[name]===true&&(value.mode==='rehearsal'||!REHEARSAL_ONLY.has(name)));
  return on.length?{features:Object.fromEntries(on.map(name=>[name,true]))}:{};

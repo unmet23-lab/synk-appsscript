@@ -34,7 +34,7 @@ const operating=connection.mode==='account';
 // 학습자 응답(WORLD 학습자 응답 설계 §6): 설정값 worldFeedback이 켜졌을 때만 연습 끝 화면의 「이번 연습 어땠어요?」와 「내 계정」의 응답 목록이 있다(기본 꺼짐).
 const responsesOn=connection.features?.worldFeedback===true;
 // Atlas 새 길(재설계 단계 4, 기능 atlasNext — 공개 설정에도 넘긴다, operating-mode.mjs): 켜졌을 때만 새 길 입구(world-atlas-next.mjs)를 처음 쓸 때 받는다.
-// 깃발은 입구를 받는 첫 문이다. 입구는 이 기기가 그 계정의 켜짐 답을 받은 적이 있거나 주소가 청한 문서에만 준다(atlasEntryFor). 계정마다 켜짐은 서버 목록(SYNK_ATLAS_TRAIL)이 정하고 입구가 그 스위치 답으로 판을 정한다 — 깃발만으로 계정이 새 길이라고 보지 않는다.
+// 깃발은 입구를 받는 첫 문이다. 깃발이 켜지면 입구는 모든 계정에 준다(atlasEntryFor — 신판 한 길 3단계, 유호님 12-04). 켜짐은 서버 스위치(SYNK_ATLAS_TRAIL)가 정하고 입구가 그 스위치 답으로 판을 정한다 — 깃발만으로 계정이 새 길이라고 보지 않는다.
 // 꺼지면 이 입구도 엔진(/atlas/loader.mjs)도 받지 않는다(단계4_계획 §6).
 const atlasNextOn=connection.features?.atlasNext===true;
 // 손님 깃발(atlasNextGuest — operating-mode.mjs): 꺼져 있으면 손님 주인에게는 새 길 입구를 주지 않는다(손님은 지금 판 — 계정만 새 길).
@@ -53,26 +53,21 @@ const frontNewEngine=owner=>{
  const mark=read(`synk.atlas.next.${owner}`);
  return mark?.went===true&&mark?.off!==true;
 };
-// 새 길 입구를 이 주인에게 줄까. 깃발 문이 먼저이고, 손님은 손님 깃발을 따른다. 계정은 이 기기가 그 계정의 켜짐 답을 받은 적이 있을 때(입구의
-// SWITCH_MARK 표 on이 참이거나 NEXT_MARK 표지의 went가 참 — went인 기기는 꺼진 뒤에도 입구를 받아, 입구가 꺼짐을 읽고 지금 판으로 돌린다) 또는
-// 이 문서의 주소가 청할 때(?atlasnext=1 — 문서를 열 때 한 번 읽고 적지 않는다)만 참이다. 켜짐 답을 받은 적 없는 기기의 계정은 입구 · 새 길 화면
-// 파일 · 엔진 · 스위치 물음을 받지 않는다(지금 판 그대로). 표 이름과 읽기는 frontNewEngine과 같고, 저장소를 못 읽으면 거짓이다. 입구 세우기
-// (mountLifeLearning)와 게임 문이 읽는다. 앞면 판정(frontNewEngine)은 주소를 보지 않는다 — 「입구를 받을까」와 「지금 새 길인가」는 다른 물음이다.
-const atlasEntryAsked=(()=>{try{return new URLSearchParams(location.search).get('atlasnext')==='1';}catch{return false;}})();
+// 새 길 입구를 이 주인에게 줄까(신판 한 길 3단계 — 유호님 12-04). 깃발 문이 먼저이고, 손님은 손님 깃발을 따른다. 계정은 깃발만 보고 늘 받는다 —
+// 켜짐은 입구가 서버 스위치에 물어 정하고, 답을 받기 전의 연습은 지금 판이다(입구의 판 정하기). 저장소와 주소는 읽지 않는다. 입구 세우기
+// (mountLifeLearning) · 게임 문 · 미리 받기가 읽는다. 앞면 판정(frontNewEngine)은 입구의 판 정하기와 같은 표를 읽는다 — 입구가 켜짐 답을
+// 적기 전에는 앞면이 그대로라, 앞면이 새 길로 보냈는데 입구가 지금 판을 고르는 엇갈림이 없다.
 const atlasEntryFor=owner=>{
  if(!atlasNextOn)return false;
  if(owner==='guest')return atlasNextGuestOn;
- if(atlasEntryAsked)return true;
- let store=null;try{store=globalThis.localStorage??null;}catch{}
- const read=key=>{try{return JSON.parse(store?.getItem(key)??'null');}catch{return null;}};
- return read(`synk.atlas.switch.${owner}`)?.on===true||read(`synk.atlas.next.${owner}`)?.went===true;
+ return true;
 };
 // 새 길 입구와 엔진을 미리 받는다(B 전 묶음 15 뿌리 · 22 방향 1). 전에는 복원 뒤 생활 기록을 세울 때(mountLifeLearning → lazyAtlasNext) 처음 받아,
 // 첫 화면의 「기록 확인 중」과 시작 단추가 이 받기까지 기다렸다. 같은 주소의 import라 lazyAtlasNext와 입구의 entry()가 같은 모듈을 쓰고, 엔진은 로더의
 // SynkAtlas.load()가 한 약속으로 묶는다(입구의 warmEngine — 못 받으면 다음에 다시). 한 문서에 한 번만 받고, 실패는 여기서 삼킨다(쓰는 곳이 제 받기에서
 // 알린다). 입구 모듈을 부르는 곳은 atlasEntryModule 하나다(꺼진 판 증명 — atlas-next-off 시험).
 // 받는 때는 첫 복원이 끝나 주인을 안 바로 뒤다(생활 기록을 세우는 계정 읽기 · 놀이 준비와 나란히). 그 주인에게 입구를 줄 때만(atlasEntryFor) 받는다 —
-// 입구를 받지 않는 손님 · 꺼진 계정은 /atlas/를 받지 않는다.
+// 입구를 받지 않는 꺼진 판과 손님 깃발이 꺼진 손님은 /atlas/를 받지 않는다.
 const atlasEntryModule=()=>import('./world-atlas-next.mjs');
 let atlasWarm=null;
 const warmAtlas=()=>{atlasWarm??=atlasEntryModule().then(module=>module.warmEngine?.()).catch(()=>{});};
@@ -251,7 +246,8 @@ const life=createLifeSession({
  onReady:()=>{restoreTutor();refreshLife();openReminderLink();},
  onAnswers:()=>life.education?.refresh(),
  // 세우기가 실패하면 확인 중을 거두고 읽지 못한 상태로 둔다(튜터는 「내 계정」으로 안내한다 — B 전 묶음 13 ③ · 23). 다음 학습을 누르면 다시 세운다(openLife).
- onError:error=>{home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));},
+ // 기록을 이미 세운 뒤(onReady 안)의 실패는 알림만 띄운다 — 선 기록 위에 읽지 못한 그림을 덧칠하면 openLife가 다시 세우지 않아 다음 새로 고침까지 남는다.
+ onError:error=>{home.toast(error.message||'생활 진도를 확인하지 못했어요.');const owner=life.owner;if(owner&&!life.mounted)home.updateLearning?.(lifeHomeSummary(owner,{phase:'unreadable'}));},
 });
 // 학습 알림 2단 · 앱을 닫아도 받기(world-push.mjs, 설계 qa/push-reminders-20261022): 설정값 worldPush가 켜졌을 때(기본 꺼짐), 계정 모드의 웹에서만
 // (PC 앱 창은 푸시 서비스가 없다). 꺼져 있으면 2단의 줄·안내·상태 읽기가 모두 없다. 서비스 워커는 WORLD 뿌리(/world/world-push-sw.js, 범위 /world/)다.
@@ -491,7 +487,7 @@ function mountLifeLearning({owner,progress,keep}){
  let education=null,reminders=null;
  // Atlas 새 길(기능 atlasNext — 4-2 생활, 단계4_계획 §19-1 ① · ⑤): 입구를 생활 화면보다 먼저 세운다. 문서 시작 때 생활 코치를 열어(M7 — 홈의 첫 그림을
  // 막지 않는다) 진도에 「돌아온 복습」 판정을 넣고(world-life-next watchLifeDue — 홈 칩 · 튜터 · 홈 후보 · 알림이 같은 목록을 읽는다), 생활 화면은 옛 거울 대신
- // 새 판 겉으로 적는다(learning.next). 꺼진 판과 켜짐 답을 받은 적 없는 기기의 계정은 입구 · 엔진을 받지 않는다(지금 판 그대로 — atlasEntryFor).
+ // 새 판 겉으로 적는다(learning.next). 꺼진 판(깃발 없음)과 손님 깃발이 꺼진 손님은 입구 · 엔진을 받지 않는다(지금 판 그대로 — atlasEntryFor).
  const atlasNext=atlasEntryFor(owner)?keep('atlasNext',lazyAtlasNext(owner)):null;
  const lifeDue=atlasNext&&progress&&typeof worldLearning.life.watchLifeDue==='function'?keep('lifeDue',worldLearning.life.watchLifeDue({open:()=>atlasNext.lifeCoach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),reopened:fn=>atlasNext.reopened(fn),progress,lessons:LESSONS,note:(kind,outcome)=>atlasNext.note(kind,outcome)})):null;
  const lifeNext=lifeDue?{coach:()=>lifeDue.coach(),retired:(coach,fn)=>atlasNext.retired(coach,fn),note:(kind,outcome)=>atlasNext.note(kind,outcome),nextAt:id=>lifeDue.nextAt(id),state:()=>lifeDue.state()}:null;

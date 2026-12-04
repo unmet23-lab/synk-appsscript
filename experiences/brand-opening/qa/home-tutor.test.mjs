@@ -33,6 +33,9 @@ test('home waits for the same owner and does not turn unreadable or conflicted r
  assert.deepEqual(homeTutorRecommendation({...input,owner:'another-account'}),{kind:'loading'});
  assert.deepEqual(homeTutorRecommendation({...input,snapshot:{...input.snapshot,owner:'another-account'}}),{kind:'loading'});
  assert.deepEqual(homeTutorRecommendation({...input,summary:{...input.summary,owner:'another-account'}}),{kind:'loading'});
+ // 같은 주인의 요약이 읽지 못함 · 맞지 않음이면 기록 사본이 없거나 다른 주인 것이어도 「내 계정」으로 안내한다(첫 세우기가 실패하면 사본이 오지 않는다).
+ for(const phase of ['unreadable','conflict'])for(const snapshot of [undefined,null,{...input.snapshot,owner:'another-account'}])
+  assert.deepEqual(homeTutorRecommendation({...input,snapshot,summary:{...input.summary,status:{phase}}}),{kind:'unavailable'},`${phase} · ${snapshot?.owner??snapshot}`);
  assert.deepEqual(fixture({phase:'loading'}).recommend(),{kind:'loading'});
  assert.deepEqual(fixture({phase:'conflict'}).recommend(),{kind:'unavailable'});
  assert.deepEqual(fixture({phase:'unsaved',code:'LIFE_PROGRESS_REJECTED'}).recommend(),{kind:'unavailable'});

@@ -5,8 +5,10 @@ import {homeDayKey,homeTutorDays,homeTutorMemoryLine} from './home-tutor-days.mj
 const JUST_NOW=30*60000;
 // Recommendations read the existing owner-scoped progress; they never grade it.
 export function homeTutorRecommendation({owner,summary,snapshot,lessons=[],practised=new Map(),now=Date.now()}={}){
- if(!summary||summary.owner!==owner||snapshot?.owner!==owner||summary.status?.phase==='loading')return {kind:'loading'};
+ // 같은 주인의 요약이 읽지 못함 · 맞지 않음이면 기록 사본을 기다리지 않고 「내 계정」으로 안내한다 — 첫 세우기가 실패하면 사본이 오지 않는다.
+ if(!summary||summary.owner!==owner||summary.status?.phase==='loading')return {kind:'loading'};
  if(['unreadable','conflict'].includes(summary.status?.phase)||summary.status?.rejected||summary.status?.code==='LIFE_PROGRESS_REJECTED')return {kind:'unavailable'};
+ if(snapshot?.owner!==owner)return {kind:'loading'};
  if(summary.education?.status==='unavailable')return {kind:'conditions',command:'study',label:'학습 조건 바꾸기',reason:'지금 조건에 맞는 활동이 없어요. 시간이나 도움 방식을 바꿀 수 있어요.'};
  if(summary.education?.selected){const next=summary.education.selected;return {kind:summary.education.resume?'resume':'start',title:next.label||next.title,command:'learn',label:next.route==='review'?'나의 복습 시작':'맞춤 연습 시작',reason:summary.education.reason};}
  // 새 길 홈(Atlas 재설계 단계 4-3 — 단계4_계획 §20-5): 튜터는 세 줄의 단추가 열 줄을 따른다(위 selected). 줄이 없으면 진도로 따로 고르지 않는다 —
