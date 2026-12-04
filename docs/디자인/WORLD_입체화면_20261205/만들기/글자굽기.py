@@ -263,9 +263,106 @@ for a in cfg['lights']:
 sunl = bpy.data.lights.new('sun', 'SUN'); sunl.angle = math.radians(1.2); suno = bpy.data.objects.new('sun', sunl); col.objects.link(suno); suno.visible_glossy = False
 NOW = None
 
+# ── 거리 사진을 빛으로(12-05, 맹검 여섯 회차 내내 나온 「사진 위에 얹은 티」): 사진을 카메라 둘레의 하늘로 펼치고(카메라 뒤는 흐린 사진),
+#    길에는 사진 속 길을 비춘다. 글자는 사진의 하늘, 창과 정류장 불빛, 길의 주황 반사에서 오는 빛을 받아 사진과 같은 빛 속에 선다 ──
+ENV = cfg.get('env') or {}
+LIGHTS_BY_TIME = {}
+
+
+def _lin(v): return np.where(v <= 0.04045, v / 12.92, ((v + 0.055) / 1.055) ** 2.4)
+
+
+def _blur(a, r):
+    """상자 흐림을 세 번(가우스에 가깝다). a는 (높이, 너비, 3)."""
+    for _ in range(3):
+        for ax in (0, 1):
+            b_ = np.moveaxis(a, ax, 0); n_ = b_.shape[0]
+            p_ = np.concatenate([np.repeat(b_[:1], r + 1, 0), b_, np.repeat(b_[-1:], r, 0)], 0); s_ = np.cumsum(p_, 0, dtype=np.float64)
+            a = np.moveaxis(((s_[2 * r + 1:] - s_[:n_]) / (2 * r + 1)).astype(np.float32), 0, ax)
+    return a
+
+
+def _samp(img, x, y):
+    h_, w_ = img.shape[:2]; x = np.clip(x - 0.5, 0, w_ - 1.001); y = np.clip(y - 0.5, 0, h_ - 1.001)
+    x0 = x.astype(np.int32); y0 = y.astype(np.int32); fx = (x - x0)[..., None]; fy = (y - y0)[..., None]
+    return (img[y0, x0] * (1 - fx) + img[y0, x0 + 1] * fx) * (1 - fy) + (img[y0 + 1, x0] * (1 - fx) + img[y0 + 1, x0 + 1] * fx) * fy
+
+
+def _fimg(name, a):
+    """위에서 아래로 쌓인 (높이, 너비, 3) 배열을 블렌더의 실수 그림으로 만든다(블렌더는 아래 줄부터 센다)."""
+    h_, w_ = a.shape[:2]; im = bpy.data.images.new(name, w_, h_, alpha=True, float_buffer=True)
+    px_ = np.ones((h_, w_, 4), np.float32); px_[..., :3] = a[::-1]; im.pixels.foreach_set(px_.ravel()); im.update(); return im
+
+
+def plate_light(tm):
+    """시간대 사진을 빛의 세기로 되돌리고(앱이 사진에 쓰는 ex와 같은 식) 사방 하늘 그림과 길 그림 둘을 짓는다.
+    카메라 앞쪽은 사진 그대로, 뒤쪽은 거리가 이어진다고 보고 같은 사진을 흐리게, 사진 밖(옆과 하늘 꼭대기)은 더 흐린 사진과 하늘 꼭대기 색으로 잇는다."""
+    src = bpy.data.images.load(ENV[tm]); w_, h_ = src.size; a = np.empty(w_ * h_ * 4, np.float32); src.pixels.foreach_get(a)
+    a = a.reshape(h_, w_, 4)[::-1, :, :3]; bpy.data.images.remove(src)
+    R = (-np.log(np.maximum(1.0 - _lin(a), 1e-3))).astype(np.float32)
+    B = _blur(R, max(2, w_ // 45)); S = _blur(B, max(2, w_ // 25))
+    cm = cfg['cam']; f = cm['f'] * h_ / cm['plateH']; hz, vx = cm['horizon'], cm['vpx']
+    zen = np.median(R[:max(2, h_ // 14)].reshape(-1, 3), 0)
+    EW, EH = 2048, 1024; az = ((np.arange(EW) + 0.5) / EW - 0.5) * 2 * np.pi; elv = ((np.arange(EH) + 0.5) / EH - 0.5) * np.pi
+    AZ, EL = np.meshgrid(az, elv[::-1])                         # 첫 줄이 하늘 꼭대기
+    dx, dy, dz = np.sin(AZ) * np.cos(EL), np.cos(AZ) * np.cos(EL), np.sin(EL); ady = np.maximum(np.abs(dy), 1e-3)
+    X = vx * w_ + f * dx / ady; Y = hz * h_ - f * dz / ady
+    out_ = np.clip(np.maximum(-X, X - w_) / (0.3 * w_), 0, 1)[..., None]; top = np.clip(-Y / (0.35 * h_), 0, 1)[..., None]
+    front = _samp(R, X, Y) * (1 - out_) + _samp(S, X, Y) * out_; back = _samp(B, X, Y) * (1 - out_) + _samp(S, X, Y) * out_
+    front = front * (1 - top) + zen * top
+    # 카메라 뒤: 노을은 해 쪽에만 있으니 뒤 하늘에 그대로 비추면 글자 얼굴이 분홍빛으로 물든다(일곱째 시험). 지평선 가까이는 흐린 거리의 빛을
+    # 색을 덜어 남기고(창과 정류장 불빛은 옅은 따뜻함으로), 위로 갈수록 사진 맨 위 하늘색으로 잇는다
+    lum = (back * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
+    back = lum + (back - lum) * cfg.get('envBackChroma', 0.4)
+    t_ = np.clip(EL[..., None] / 0.6, 0, 1); sky = zen * (1 + 0.3 * (1 - t_))
+    wsky = np.clip((EL[..., None] - 0.03) / 0.27, 0, 1); wsky = wsky * wsky * (3 - 2 * wsky)
+    back = back * (1 - wsky) + sky * wsky
+    k = np.clip((dy[..., None] + 0.12) / 0.24, 0, 1); k = k * k * (3 - 2 * k)
+    env = front * k + back * (1 - k) * cfg.get('envBack', 0.85)
+    print('사진 빛', tm, w_, 'x', h_, '하늘 꼭대기', np.round(zen, 3), '평균', np.round(env.reshape(-1, 3).mean(0), 3), flush=True)
+    # 카메라 뒤 길도 앞 길 사진을 흐리게 비춘 것이라 노을빛이 그대로 남아 얼굴을 분홍으로 물들인다. 글자 바로 앞 길(사진 속 진짜 길)의 따뜻함만 남기고 뒤 길은 색을 덜어 낸다
+    lb = (B * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
+    Bb = (lb + (B - lb) * cfg.get('envRoadBackChroma', 1.0)).astype(np.float32)
+    return _fimg('env_' + tm, env.astype(np.float32)), _fimg('road_' + tm, R), _fimg('roadb_' + tm, Bb)
+
+
+if ENV:
+    def _m(t, op, a, b=None):
+        n_ = t.nodes.new('ShaderNodeMath'); n_.operation = op
+        for k_, x_ in enumerate((a, b)):
+            if x_ is None: continue
+            if isinstance(x_, (int, float)): n_.inputs[k_].default_value = float(x_)
+            else: t.links.new(x_, n_.inputs[k_])
+        return n_.outputs[0]
+    # 하늘: 방향을 (방위, 높이)로 바꿔 펼친 사진에서 읽는다. 앞(+Y)이 가운데
+    nv = wt.nodes.new('ShaderNodeVectorMath'); nv.operation = 'NORMALIZE'; wt.links.new(tcw.outputs['Generated'], nv.inputs[0])
+    sv = wt.nodes.new('ShaderNodeSeparateXYZ'); wt.links.new(nv.outputs[0], sv.inputs[0])
+    eu = _m(wt, 'ADD', _m(wt, 'MULTIPLY', _m(wt, 'ARCTAN2', sv.outputs['X'], sv.outputs['Y']), 0.5 / math.pi), 0.5)
+    ev = _m(wt, 'ADD', _m(wt, 'MULTIPLY', _m(wt, 'ARCSINE', sv.outputs['Z']), 1.0 / math.pi), 0.5)
+    cv = wt.nodes.new('ShaderNodeCombineXYZ'); wt.links.new(eu, cv.inputs[0]); wt.links.new(ev, cv.inputs[1])
+    ENVTEX = wt.nodes.new('ShaderNodeTexImage'); ENVTEX.interpolation = 'Linear'; ENVTEX.extension = 'REPEAT'; wt.links.new(cv.outputs[0], ENVTEX.inputs['Vector'])
+    ENVMIX = wt.nodes.new('ShaderNodeMix'); ENVMIX.data_type = 'RGBA'; ENVMIX.inputs[0].default_value = 0.0
+    for ln in list(bg.inputs['Color'].links): wt.links.remove(ln)
+    wt.links.new(mc.outputs[2], ENVMIX.inputs[6]); wt.links.new(ENVTEX.outputs['Color'], ENVMIX.inputs[7]); wt.links.new(ENVMIX.outputs[2], bg.inputs['Color'])
+    # 길: 바닥의 점을 카메라에 비춰 사진 속 그 자리의 길빛을 낸다. 카메라 뒤의 바닥은 흐린 사진에서 같은 식으로 읽는다
+    roadm = bpy.data.materials.new('road'); roadm.use_nodes = True; rt = roadm.node_tree; rt.nodes.remove(rt.nodes['Principled BSDF'])
+    cm_ = cfg['cam']; pw_, ph_ = cfg['plate']; f_ = cm_['f'] * ph_ / cm_['plateH']
+    gp = rt.nodes.new('ShaderNodeNewGeometry'); sp2 = rt.nodes.new('ShaderNodeSeparateXYZ'); rt.links.new(gp.outputs['Position'], sp2.inputs[0])
+    D0 = _m(rt, 'ADD', sp2.outputs['Y'], cm_['d']); ROADTEX = []
+    for sgn in (1.0, -1.0):
+        Dk = _m(rt, 'MAXIMUM', _m(rt, 'MULTIPLY', D0, sgn), 0.02)
+        uu = _m(rt, 'ADD', _m(rt, 'MULTIPLY', _m(rt, 'DIVIDE', sp2.outputs['X'], Dk), f_ / pw_), cm_['vpx'])
+        vv = _m(rt, 'SUBTRACT', 1.0, _m(rt, 'ADD', _m(rt, 'MULTIPLY', _m(rt, 'DIVIDE', cm_['h'], Dk), f_ / ph_), cm_['horizon']))
+        cc = rt.nodes.new('ShaderNodeCombineXYZ'); rt.links.new(uu, cc.inputs[0]); rt.links.new(vv, cc.inputs[1])
+        tx = rt.nodes.new('ShaderNodeTexImage'); tx.interpolation = 'Linear'; tx.extension = 'EXTEND'; rt.links.new(cc.outputs[0], tx.inputs['Vector']); ROADTEX.append(tx)
+    rmx = rt.nodes.new('ShaderNodeMix'); rmx.data_type = 'RGBA'; rt.links.new(_m(rt, 'GREATER_THAN', D0, 0.0), rmx.inputs[0])
+    rt.links.new(ROADTEX[1].outputs['Color'], rmx.inputs[6]); rt.links.new(ROADTEX[0].outputs['Color'], rmx.inputs[7])
+    ROADEM = rt.nodes.new('ShaderNodeEmission'); rt.links.new(rmx.outputs[2], ROADEM.inputs['Color']); rt.links.new(ROADEM.outputs[0], rt.nodes['Material Output'].inputs['Surface'])
+    for tm_ in ENV: LIGHTS_BY_TIME[tm_] = plate_light(tm_)
+
 
 def use_time(name):
-    """시간대의 하늘색, 옆빛, 해를 건다. 이름이 없으면 모두 끈다."""
+    """시간대의 하늘색, 옆빛, 해를 건다. 이름이 없으면 모두 끈다. 사진 빛(env)이 있는 시간대는 펼친 사진을 하늘로 쓴다."""
     global NOW
     NOW = cfg['times'].get(name) if name else None
     if not NOW:
@@ -274,8 +371,15 @@ def use_time(name):
         return
     el[0].color = (*NOW['ground'], 1); e2.color = (*NOW['horizon'], 1); el[2 if len(el) > 2 else 1].color = (*NOW['top'], 1)
     mc.inputs[7].default_value = (*NOW.get('glow', NOW['horizon']), 1); bg.inputs['Strength'].default_value = NOW['strength']
-    for o, (p, c_) in zip(LIGHTS, NOW['lights']): o.data.energy = p; o.data.color = c_
-    s_ = NOW.get('sun'); sunl.energy = s_['power'] if s_ else 0.0
+    lk = [1.0] * len(LIGHTS)
+    if ENV:
+        on = name in LIGHTS_BY_TIME; ENVMIX.inputs[0].default_value = 1.0 if on else 0.0
+        if on:
+            ENVTEX.image, ROADTEX[0].image, ROADTEX[1].image = LIGHTS_BY_TIME[name]
+            gain = cfg.get('envGain', 1.0) * NOW.get('envGain', 1.0); bg.inputs['Strength'].default_value = gain; ROADEM.inputs['Strength'].default_value = gain
+            lk = NOW.get('envLamps', cfg.get('envLamps', lk))
+    for o, (p, c_), k_ in zip(LIGHTS, NOW['lights'], lk): o.data.energy = p * k_; o.data.color = c_
+    s_ = NOW.get('sun'); sunl.energy = s_['power'] * (NOW.get('envSun', 1.0) if ENV and name in LIGHTS_BY_TIME else 1.0) if s_ else 0.0
     if s_: sunl.color = s_['color']; suno.rotation_euler = (-Vector(s_['from'])).to_track_quat('-Z', 'Y').to_euler()
 
 
@@ -339,10 +443,16 @@ for ps in cfg['passes']:
     kind, _, tm = ps.partition('@')
     [glow(i, 0) for i in ALL]; floor_mat(fm); snow_on(False)
     if kind == 'amb':
-        use_time(tm); snow_on(tm == 'snow'); floor_mat(snowm if tm == 'snow' else fm)
+        use_time(tm); snow_on(tm == 'snow'); floor_mat(roadm if tm in LIGHTS_BY_TIME else snowm if tm == 'snow' else fm)   # 사진 빛이면 길은 사진 속 길빛을 낸다
         for o in LIGHTS: o.visible_glossy = bool(cfg.get('glossyLamps'))      # 간판 글자는 가로등이 금속 옆면과 얼굴 막에 맺혀야 산다
         fl.visible_camera = False; show_letters(True); shoot('amb_' + tm, 0.0, True)
         for o in LIGHTS: o.visible_glossy = False
+    elif kind == 'refl' and tm in LIGHTS_BY_TIME:
+        # 사진 빛(12-05): 하늘을 가리지 않고 그대로 굽는다. 길에 비친 하늘은 묶기.py가 비친 자리(cov)를 곱해 덜어 내고 글자만 남긴다.
+        # 하늘을 빛길로 가리면 금속 옆면과 얼굴 막이 비추던 하늘까지 꺼져 길에 비친 글자가 실제보다 어둡게 나온다
+        use_time(tm); fl.visible_camera = True; show_letters(False)
+        keep = fb.inputs['Base Color'].default_value[:]; fb.inputs['Base Color'].default_value = (0, 0, 0, 1)
+        shoot('refl_' + tm); fb.inputs['Base Color'].default_value = keep
     elif kind == 'refl':
         use_time(tm); fl.visible_camera = True; show_letters(False)
         lp = wt.nodes.new('ShaderNodeLightPath'); mu = wt.nodes.new('ShaderNodeMath'); mu.operation = 'SUBTRACT'; mu.inputs[0].default_value = 1.0

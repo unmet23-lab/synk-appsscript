@@ -33,7 +33,14 @@ c.update(width=round(PW * scale / 2) * 2, height=round(PH * scale / 2) * 2, plat
 if swap:
     for r in c['rows']: r['text'] = r['text'].replace(swap[0], swap[1])
 c.update(font=os.path.join(ROOT, 'docs/브랜드_폰트/SUIT/SUIT-ExtraBold.otf').replace('\\', '/'), spp=spp, mat=os.environ.get('MAT', 'soft'), times=TIMES, passes=passes, mesh=int(os.environ.get('MESH', '4600')), out=out.replace('\\', '/'))
+if os.environ.get('PLATES'):   # 거리 사진을 빛으로(12-05): {"dusk": 사진 경로, …}. 글자는 그 사진의 하늘과 길빛을 받고, 앞에서 비추던 큰 등은 4분의 1로 줄인다
+    c['env'] = {k: os.path.abspath(v).replace('\\', '/') for k, v in json.load(open(os.environ['PLATES'], encoding='utf-8')).items()}
+    # 일곱째 회차 시험(휴대폰 여섯 갈래, PC 세 갈래)에서 고른 값: 사진 빛 세기, 뒤 하늘과 뒤 길에 남길 색의 몫, 시간대마다 따로 곱할 세기
+    c.update(envGain={'phone': 2.2, 'pc': 3.0}[name], envBack=0.85, envLamps=[1.0, 1.0, 0.25], envBackChroma=0.12, envRoadBackChroma=0.2,
+             envGainBy={'phone': {'morning': 0.6, 'snow': 1.1}, 'pc': {'morning': 0.6, 'night': 0.9}}[name])
 c.update(json.loads(os.environ.get('EXTRA', '{}')))      # 재질 값 바꿔 보기: EXTRA='{"face": "#1C1A19"}'
+for k_, g_ in (c.pop('envGainBy', None) or {}).items():   # 시간대마다 사진 빛 세기를 따로 곱한다: EXTRA='{"envGainBy": {"night": 1.4}}'
+    c['times'][k_]['envGain'] = g_
 os.makedirs(out, exist_ok=True)
 json.dump(c, open(os.path.join(out, 'config.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(os.path.join(out, 'config.json').replace('\\', '/'))

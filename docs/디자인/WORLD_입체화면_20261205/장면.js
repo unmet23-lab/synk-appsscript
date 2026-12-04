@@ -70,7 +70,7 @@ void main() {
 const VS_STREET = HEAD + PLACE + `in vec3 aP; out vec3 vRest; void main() { gl_Position = place(aP, vRest); }`;
 
 const VS_LETTER = HEAD + PLACE + `
-in vec4 aQ; in vec4 aN; in vec4 aS; out vec3 vRest, vN, vP; out float vM; flat out int vI;
+in vec4 aQ; in vec4 aN; in vec4 aS; out vec3 vRest, vN, vP, vRoad; out float vM; flat out int vI;
 uniform vec3 uLo, uHi, uFoot[11]; uniform vec4 uPose[11], uTurn[11]; uniform float uThick[11], uSnow; uniform int uCap;
 void main() {
   int i = int(aQ.w + 0.5); vI = i; vec3 P = uLo + (aQ.xyz + 32768.0) / 65535.0 * (uHi - uLo), n = normalize(aN.xyz), F = uFoot[i];
@@ -81,6 +81,7 @@ void main() {
     P -= n * 0.012 * (1.0 - w); P.z += uThick[i] * uSnow * w * (0.74 + 0.16 * sin(q.x * 9.0 + 1.3) + 0.10 * sin(q.x * 23.0 + q.y * 11.0));
   }
   vec4 skip = place(P, vRest);
+  skip = place(vec3(P.x, P.y - 0.35, 0.0), vRoad);    // 이 자리 바로 앞(카메라 쪽) 길이 사진에서 놓인 곳: 길빛을 되받을 때 쓴다
   vec3 p = P - F; vec4 a = uPose[i], r = uTurn[i];
   p.z *= a.w; p.xy /= sqrt(a.w);
   float c = cos(r.x), s = sin(r.x); p.xz = vec2(p.x * c - p.z * s, p.x * s + p.z * c); n.xz = vec2(n.x * c - n.z * s, n.x * s + n.z * c);
@@ -89,24 +90,43 @@ void main() {
   gl_Position = r.z < 0.5 ? vec4(9.0, 9.0, 9.0, 1.0) : place(Q, none);
 }`;
 const FS_LETTER = HEAD + COLOR + LAMP + `
-in vec3 vRest, vN, vP; in float vM; flat in int vI; out vec4 o;
-uniform sampler2DArray tAmb, tLight; uniform sampler2D tHaze; uniform ivec2 uT; uniform float uMix, uPix, uCamH; uniform vec4 uR, uView, uCam, uGloss; uniform vec2 uPlate, uRes; uniform vec3 uMove; uniform int uCap;
+in vec3 vRest, vN, vP, vRoad; in float vM; flat in int vI; out vec4 o;
+uniform sampler2DArray tAmb, tLight, tPlate; uniform sampler2D tHaze; uniform ivec2 uT; uniform float uMix, uPix, uCamH; uniform vec4 uR, uView, uCam, uGloss; uniform vec2 uPlate, uRes; uniform vec3 uMove; uniform int uCap;
+uniform float uFace[11];                              // 글자마다 고르게 켜진 얼굴의 빛(묶기.py). 없으면 -1이라 빛 그림을 그대로 쓴다
 void main() {
   vec2 uv = vRest.xy / vRest.z, l = (uv - uR.xy) / (uR.zw - uR.xy), px = vec2(gl_FragCoord.x, uRes.y * uPix - gl_FragCoord.y) / uPix, suv = (px - uView.yz) / uView.x / uPlate;
   bool nyu = vI == ${NYU}; int me = nyu ? ${HOP} : vI;
   vec3 a = nyu ? texture(tAmb, vec3(l, 4)).rgb : mix(texture(tAmb, vec3(l, uT.x)).rgb, texture(tAmb, vec3(l, uT.y)).rgb, uMix);
   vec3 V = normalize(vec3(uMove.x, -uCam.w + uMove.y, uCamH + uMove.z) - vP), n = normalize(vN), rf = reflect(-V, n);
+  // 간판 글자(12-05): 꺼진 모습은 블렌더가 구운 그대로 둔다(우윳빛 아크릴 얼굴, 짙은 청동 테와 옆면). 켜지면 얼굴이 속의 등으로
+  // 고르게 차고, 겉에 비치던 하늘빛은 그 빛에 묻힌다. 얼굴 둘레의 깎은 테는 얼굴 쪽으로 기운 만큼 얼굴처럼 켜지고(trim),
+  // 옆면은 이웃 글자에서 번진 빛만 받는다. 제 얼굴은 글자마다 하나인 고른 빛 값을 써서 가장자리가 입체 모양 그대로 또렷하다
+  bool face = vM < 0.5;
+  float trim = uCap == 1 ? 0.0 : face ? 1.0 : 1.0 - smoothstep(-0.85, -0.3, n.y);
   vec3 lit = vec3(0.0);
-  for (int i = 0; i < ${N}; i++) if (uGain[i] > 0.004) lit += lampIn(i, texture(tLight, vec3(l, nyu && i == ${HOP} ? ${NYU} : i)).r, ${LIT_K});
+  for (int i = 0; i < ${N}; i++) if (uGain[i] > 0.004) {
+    float v = texture(tLight, vec3(l, nyu && i == ${HOP} ? ${NYU} : i)).r;
+    if (i == me && uFace[vI] >= 0.0) v = mix(v, uFace[vI], trim);
+    lit += lampIn(i, v, ${LIT_K});
+  }
   float on = clamp(uGain[me], 0.0, 1.0);
   if (uCap == 1) { o = vec4(show(ex(a) * mix(0.74, 0.20, sqrt(on)) + lit * 0.42 + texture(tHaze, suv).rgb * 0.55), 1.0); return; }
-  // 간판 글자(12-05): 꺼진 모습은 블렌더가 구운 그대로 둔다(우윳빛 아크릴 얼굴, 짙은 청동 테와 옆면). 켜지면 얼굴이 속의 등으로
-  // 고르게 차고, 겉에 비치던 하늘빛은 그 빛에 묻힌다. 테와 옆면은 이웃 글자에서 번진 빛만 받는다.
-  bool face = vM < 0.5;
-  vec3 x = ex(a) * (face ? mix(1.0, 0.25, sqrt(on)) : 1.0);
+  // 길빛 되받기(12-05 일곱째): 발치 앞 길(사진 속 진짜 길)의 빛이 아랫단 얼굴과 밑을 향한 테에 번진다. 길의 주황 가로등 줄이 글자로 이어지고,
+  // 땅에서 멀어질수록 옅어져 윗줄 글자에는 닿지 않는다. 얼굴은 우윳빛이라 잘 받고 청동 옆면은 조금만 받는다
+  vec2 ruv = vRoad.xy / vRoad.z;
+  vec3 road = ex(mix(textureLod(tPlate, vec3(ruv, uT.x), 3.5).rgb, textureLod(tPlate, vec3(ruv, uT.y), 3.5).rgb, uMix));
+  // 길에 닿는 아랫단의 밑을 향한 깎은 테는 청동 칠이 어두운 젖은 길을 비춰 글자 밑이 검은 선으로 끊겨 보였다(맹검 여섯째, 일곱째).
+  // 바로 위 얼굴의 겉빛을 조금 어둡게 이어 받아 얼굴이 길까지 내려와 닿게 한다
+  if (!face && n.z < -0.02 && vP.z < 0.15) {
+    vec2 up = l - vec2(0.0, 10.0 / float(textureSize(tAmb, 0).y));
+    vec3 b = nyu ? texture(tAmb, vec3(up, 4)).rgb : mix(texture(tAmb, vec3(up, uT.x)).rgb, texture(tAmb, vec3(up, uT.y)).rgb, uMix);
+    a = mix(a, b * 0.8, smoothstep(0.02, 0.35, -n.z) * (1.0 - smoothstep(0.08, 0.15, vP.z)));
+  }
+  float wb = 1.4 * exp(-max(vP.z, 0.0) / 0.22) * clamp(0.55 * max(-n.y, 0.0) + max(-n.z, 0.0) + 0.15 * (1.0 - abs(n.z)), 0.0, 1.0);
+  vec3 x = (ex(a) + road * wb * (face ? vec3(0.50, 0.47, 0.42) : vec3(0.10, 0.09, 0.08))) * mix(1.0, mix(1.0, 0.25, sqrt(on)), trim);
   float sp = pow(max(dot(rf, normalize(vec3(-0.55, -0.62, 0.56))), 0.0), 90.0) + 0.6 * pow(max(dot(rf, normalize(vec3(0.72, -0.5, 0.35))), 0.0), 120.0);
   x += uGloss.rgb * sp * (face ? 0.2 : 0.8);          // 시점이 움직이면 가로등이 테와 옆면 칠에 가는 선으로 미끄러진다
-  o = vec4(show(x + lit * (face ? 1.0 : 0.3) + texture(tHaze, suv).rgb * 0.55), 1.0);   // 테와 옆면은 불투명한 금속이라 속의 빛을 조금만 받는다
+  o = vec4(show(x + lit * mix(0.3, 1.0, trim) + texture(tHaze, suv).rgb * 0.55), 1.0);   // 옆면은 불투명한 금속이라 속의 빛을 조금만 받는다
 }`;
 
 const VS_FULL = HEAD + `out vec2 v; void main() { vec2 p = vec2(gl_VertexID == 1 ? 3.0 : -1.0, gl_VertexID == 2 ? 3.0 : -1.0); v = p * 0.5 + 0.5; gl_Position = vec4(p, 0.0, 1.0); }`;
@@ -151,7 +171,7 @@ void main() {
     o = vec4(mix(vec3(0.0), c, cover), cover * (0.62 + 0.18 * pow(t, 3.0) * max(-n.y, 0.0)));
   } else {                                            // 홈 속 젤리 손잡이: 얇게 빛나는 테, 속에는 오늘 켠 빛
     float e = min(b.y, 20.0), t = clamp(1.0 + d / e, 0.0, 1.0); vec2 q = vP - n * t * t * 18.0; vec3 c = frost(q, 12.0, lod + 2.2);
-    float lv = max(uLevel, 0.0), quiet = uLevel < 0.0 ? 0.45 : 1.0;   // 음수: 다 말한 뒤 「내일」에 눈을 넘기고 반쯤 비켜 선다
+    float lv = max(uLevel, 0.0), quiet = uLevel < 0.0 ? 0.25 : 1.0;   // 음수: 다 말한 뒤 「내일」에 눈을 넘기고 비켜 선다(일곱째 맹검: 0.45면 「오늘」도 골라 둔 것처럼 읽혔다)
     c = c * 0.55 + vec3(0.115, 0.120, 0.135) + vec3(1.0, 0.56, 0.20) * lv * (0.10 + 0.30 * pow(clamp(1.0 - length(p / b) , 0.0, 1.0), 1.2));
     c += vec3(1.0) * pow(t, 9.0) * (0.05 + 0.20 * max(-n.y, 0.0)); float y = d > 0.0 ? exp(-d * d / 70.0) * 0.22 * clamp(0.5 + n.y, 0.0, 1.0) : 0.0;
     o = vec4(mix(vec3(0.0), c, cover), max(cover, y) * quiet);
@@ -178,10 +198,10 @@ in vec2 vU, vS; in float vA; out vec4 o; uniform sampler2D tHaze; uniform vec2 u
 void main() { float a = uKind < 0.5 ? (1.0 - abs(vU.x)) * smoothstep(1.0, 0.1, abs(vU.y)) : smoothstep(1.0, 0.25, length(vU)); vec2 suv = (vS * uRes - uView.yz) / uView.x / uPlate;
   vec3 g = texture(tHaze, suv).rgb; vec3 c = (uKind < 0.5 ? vec3(0.50, 0.58, 0.74) : vec3(0.74, 0.78, 0.92)) + g * 5.0; o = vec4(show(c), a * vA * uAlpha); }`;
 
-const AMBER = { tint: [1.0, 0.36, 0.07], hot: [0.10, 0.15, 0.11] }, CORAL = { tint: [1.0, 0.17, 0.12], hot: [0.10, 0.18, 0.14] }, WHITE = { tint: [0.60, 0.65, 0.74], hot: [0.07, 0.07, 0.08] };
+const AMBER = { tint: [1.0, 0.36, 0.07], hot: [0.10, 0.15, 0.11] }, CORAL = { tint: [1.0, 0.17, 0.12], hot: [0.10, 0.18, 0.14] }, WHITE = { tint: [0.74, 0.80, 0.92], hot: [0.10, 0.10, 0.11] };
 export const HUES = { amber: AMBER, coral: CORAL, white: WHITE };
 // 시간대마다: 길에 비친 글자, 글자가 가린 빛, 그림자, 젖은 정도 / 겉에 도는 빛
-const FLOOR = { dusk: [1, 0.80, 0.30, 1], morning: [1, 0.52, 0.78, 1], night: [1, 0.84, 0.15, 1], snow: [0, 0, 0.85, 0] };
+const FLOOR = { dusk: [1, 0.86, 0.48, 1], morning: [1, 0.52, 0.78, 1], night: [1, 0.88, 0.30, 1], snow: [0, 0, 0.85, 0] };
 const GLOSS = { dusk: [0.060, 0.050, 0.060], morning: [0.16, 0.14, 0.11], night: [0.030, 0.026, 0.026], snow: [0.030, 0.032, 0.045] };
 
 const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
@@ -303,7 +323,7 @@ export async function makeScene(canvas, base, { reduced = false, onProgress = ()
     into(e0); use(pGlow, [['tLight', tLight, A2]]); gl.uniform4fv(pGlow.u.uR, J.R); gl.uniform1i(pGlow.u.uNyu, L[NYU].show ? 1 : 0); bindLamps(pGlow); full();
     const blur = (src, dst, tmp, s) => { for (const [a, b, dx, dy] of [[src, tmp, 1, 0], [tmp, dst, 0, 1]]) { into(b); use(pBlur, [['t', a.t, T2]]); gl.uniform2f(pBlur.u.d, dx / dst.w, dy / dst.h); gl.uniform1f(pBlur.u.s, s); full(); } };
     blur(e0, g3, m3, 2.0); blur(g3, g2, m2, 2.3); blur(g2, g1, m1, 2.4);
-    for (const [r, k] of [[haze, [0.13, 0.12, 0.085]], [wide, [0, 0.12, 0.88]]]) { into(r); use(pMix, [['a', g3.t, T2], ['b', g2.t, T2], ['c', g1.t, T2]]); gl.uniform3f(pMix.u.k, ...k); full(); }
+    for (const [r, k] of [[haze, [0.24, 0.15, 0.085]], [wide, [0, 0.12, 0.88]]]) { into(r); use(pMix, [['a', g3.t, T2], ['b', g2.t, T2], ['c', g1.t, T2]]); gl.uniform3f(pMix.u.k, ...k); full(); }
   };
 
   function layout(W, H, free) {
@@ -321,6 +341,7 @@ export async function makeScene(canvas, base, { reduced = false, onProgress = ()
   const common = p => { const u = p.u; gl.uniform2f(u.uPlate, PW, PH); gl.uniform2f(u.uRes, view.W, view.H); gl.uniform4f(u.uCam, vpx, hor, f, d); gl.uniform4f(u.uView, view.S, view.x, view.y, 0); gl.uniform3f(u.uMove, S.move[0].x, S.move[1], S.move[2].x); gl.uniform1f(u.uCamH, h); if (u.uPix) gl.uniform1f(u.uPix, view.pix); };
 
   const W4 = new Float32Array(TIMES.flatMap(t => FLOOR[t])), pose = new Float32Array(44), turn = new Float32Array(44), foot = new Float32Array(33), thick = new Float32Array(11);
+  const FACE = new Float32Array(Array.from({ length: 11 }, (_, i) => J.face?.[i] ?? -1));
   const LIFT = Array.from({ length: 11 }, (_, i) => (PH > PW && J.letters[i].foot[2] > 1.2 ? 0.04 : 0));   // 세로 판: 윗줄 「다음」을 조금 올려 둘째 줄과 맞닿지 않게
   J.letters.forEach((c, i) => { foot.set(c.foot, i * 3); thick[i] = c.thick; });
   let seen = '', drawnAt = -1, nyuWas = null;
@@ -362,11 +383,11 @@ export async function makeScene(canvas, base, { reduced = false, onProgress = ()
     gl.bindVertexArray(vaoS); gl.drawElements(gl.TRIANGLES, I.length, gl.UNSIGNED_SHORT, 0);
     // 글자, 그리고 쌓인 눈
     const gloss = [0, 1, 2].map(c => lerp(GLOSS[TIMES[ta]][c], GLOSS[TIMES[tb]][c], mx));
-    use(pLetter, [['tAmb', tAmb, A2], ['tLight', tLight, A2], ['tHaze', haze.t, T2]]); common(pLetter); bindLamps(pLetter);
+    use(pLetter, [['tAmb', tAmb, A2], ['tLight', tLight, A2], ['tPlate', tPlate, A2], ['tHaze', haze.t, T2]]); common(pLetter); bindLamps(pLetter);
     const u = pLetter.u;
     L.forEach((l, i) => { const p = i * 4; pose[p] = l.x.x; pose[p + 1] = l.y.x; pose[p + 2] = l.z.x + LIFT[i]; pose[p + 3] = clamp(l.sq.x, 0.55, 1.5); turn[p] = l.roll.x; turn[p + 1] = l.yaw.x; turn[p + 2] = l.show ? 1 : 0; turn[p + 3] = l.size.x; });
     gl.uniform2i(u.uT, ta, tb); gl.uniform1f(u.uMix, mx); gl.uniform3fv(u.uLo, M.lo); gl.uniform3fv(u.uHi, M.hi); gl.uniform3fv(u.uFoot, foot); gl.uniform4fv(u.uPose, pose); gl.uniform4fv(u.uTurn, turn); gl.uniform1fv(u.uThick, thick);
-    gl.uniform4fv(u.uR, J.R); gl.uniform4f(u.uGloss, ...gloss, 0); gl.uniform1i(u.uCap, 0); gl.uniform1f(u.uSnow, snow); gl.bindVertexArray(vaoL); gl.drawElements(gl.TRIANGLES, M.index, gl.UNSIGNED_SHORT, 0);
+    gl.uniform4fv(u.uR, J.R); gl.uniform4f(u.uGloss, ...gloss, 0); gl.uniform1i(u.uCap, 0); gl.uniform1f(u.uSnow, snow); gl.uniform1fv(u.uFace, FACE); gl.bindVertexArray(vaoL); gl.drawElements(gl.TRIANGLES, M.index, gl.UNSIGNED_SHORT, 0);
     if (snow > 0.02) { gl.uniform1i(u.uCap, 1); gl.drawElements(gl.TRIANGLES, J.letters[10].i[0], gl.UNSIGNED_SHORT, 0); }
     // 비와 눈
     if (!reduced && (rain > 0.02 || snow > 0.02)) {

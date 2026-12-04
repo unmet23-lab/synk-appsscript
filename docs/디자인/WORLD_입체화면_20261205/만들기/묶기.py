@@ -63,7 +63,23 @@ def big(d, name):
 
 for t in TIMES: a = big(D, 'amb_' + t); amb[t] = a[..., :3]; alphas[t] = a[..., 3]
 a = big(N, 'amb_dusk'); amb['nyu'] = a[..., :3]; alphas['nyu'] = a[..., 3]
+# 사진 빛으로 구운 판(12-05 일곱째)은 노을과 젖은 길의 불빛을 함께 받아 저녁은 연보라, 밤은 구릿빛으로 쏠린다.
+# 빛의 결(밝기의 오르내림)은 두고 색 쏠림만 덜어 시간대 색조를 입힌다: (남길 색의 몫, 목표 색조 r/g/b, 밝기 배수). 길에 비친 글자에도 같게 건다.
+# 저녁은 해가 글자 뒤에 지니 카메라 쪽 얼굴은 그늘이라, 뒤 하늘을 앞 노을로 메운 만큼 밝아진 것을 2할 덜어 낸다
+ENVLIT = 'env' in json.load(open(os.path.join(D, 'config.json'), encoding='utf-8'))
+GRADE = {'dusk': (0.45, (0.95, 1.0, 1.14), 0.8), 'night': (0.45, (0.95, 1.0, 1.12), 0.9), 'morning': (0.85, (1.0, 1.0, 1.0), 1.0), 'snow': (0.8, (1.0, 1.0, 1.04), 1.0)}
+GRADE['nyu'] = GRADE['dusk']; LUM = np.array([0.2126, 0.7152, 0.0722], np.float32)
+
+
+def grade(c, t):
+    if not ENVLIT: return c
+    s, T, k = GRADE[t]; T = np.array(T, np.float32); T = T / (T @ LUM)
+    x = -np.log(np.maximum(1 - lin(c), 1e-4)); L = (x @ LUM)[..., None]
+    return srgb(1 - np.exp(-np.maximum((L * T + (x - L) * s) * k, 0))).astype(np.float32)
+
+
 for t in amb:
+    amb[t] = grade(amb[t], t)
     iy, ix = fill(solid(alphas[t])); amb[t] = amb[t][iy, ix]
     total += save('amb_' + t, amb[t], 90)
 
@@ -90,6 +106,18 @@ tiles.append((L if SIGN else core(L, (L > 0.28 * L.max()) & (AN > 0.5) & inb))[a
 tiles.append(A2.astype(np.float32) ** 2 * 4)      # 마지막 칸: 글자가 있는 자리
 total += save('light', np.sqrt(np.vstack(tiles) / 4), 88)
 
+
+def face_level(L_, m_):
+    """간판 얼굴은 고르게 켜지므로 글자마다 얼굴 빛의 가운데 값 하나를 따로 둔다. 앱은 제 얼굴에 이 값을 써서
+    빛 그림의 낮은 해상도 때문에 얼굴 가장자리가 계단처럼 거칠어지지 않게 한다(12-05 맹검 여섯째 「장의 흰빛이 거친 외곽선에서 끊긴다」)."""
+    v = L_[m_]
+    if not v.size: return 0.0
+    v = v[v > 0.5 * np.percentile(v, 99)]; return round(float(np.sqrt(np.median(v) / 4)), 4)
+
+
+FACE = [face_level(raw[i], own == i) for i in range(n)] + [face_level(L, (L > 0.28 * L.max()) & (AN > 0.5) & inb)]
+print('얼굴 빛', FACE)
+
 # ── 길에 번지는 빛 ──
 wet = [small((lin(rg(f'f{i:02d}')) * 4).mean(2)[fcut].astype(np.float32), fw, fh) for i in range(n)]
 total += save('wet', np.sqrt(np.vstack(wet) / 4), 84)
@@ -97,8 +125,31 @@ sn = [small((lin(rg(f's{i:02d}')) * 4).mean(2)[fcut].astype(np.float32), fw // 2
 total += save('snowl', np.sqrt(np.vstack(sn) / 4), 84)
 
 # ── 길에 비친 글자 · 비친 자리 · 그림자 ──
-for t in TIMES[:3]: total += save('refl_' + t, small(rg('refl_' + t)[fcut], fw, fh), 84)
-aux = [small(lin(rg('cov')).mean(2)[fcut].astype(np.float32), fw, fh)]
+def unband(rf, cov):
+    """길에 비친 글자는 반사가 시작되는 가장자리부터 몇 줄이 글자 밑의 깎은 테(어두운 젖은 길을 비춘 청동)를 비춘 것이라,
+    화면에서 글자와 그 반사 사이가 검은 띠로 끊겨 보였다(맹검 여섯째, 일곱째 「요 밑동의 얇은 검은 선」).
+    열마다 반사 가장자리에서 밝기가 비친 얼굴만큼 돌아오는 줄을 찾아 그 위의 띠를 그 줄의 빛으로 메운다. 맞닿는 자리는 조금 어둡게 남긴다"""
+    H_, W_ = cov.shape; M = max(12, int(H_ * 0.02)); lum = rf @ LUM; inside = cov > 0.5
+    edge = inside.copy(); edge[1:] &= ~inside[:-1]; out = rf.copy(); fixed = 0
+    for y0, x in zip(*np.nonzero(edge)):
+        run = inside[y0:y0 + M, x]; k = len(run) if run.all() else int(np.argmin(run))
+        if k < M // 2: continue
+        seg = lum[y0:y0 + k, x]; deep = np.median(seg[k // 2:]); i = int(np.argmin(seg[:k // 2]))
+        if seg[i] > 0.6 * deep: continue
+        back = np.nonzero(seg[i:] >= 0.85 * deep)[0]
+        if not back.size: continue
+        r = i + int(back[0]); out[y0:y0 + r, x] = rf[y0 + r, x] * np.linspace(0.75, 1.0, r, endpoint=False)[:, None]; fixed += 1
+    return out, fixed
+
+
+COV = lin(rg('cov')).mean(2)
+ENVLIT = 'env' in json.load(open(os.path.join(G, 'config.json'), encoding='utf-8'))      # 사진 빛으로 구운 판(12-05)은 하늘까지 비친 길을 구웠다
+for t in TIMES[:3]:
+    rf = rg('refl_' + t)
+    if ENVLIT: rf = grade(srgb(lin(rf) * COV[..., None]), t)        # 글자가 비친 자리만 남기고 길에 비친 하늘은 덜어 낸다. 글자 겉과 같은 색 거르기
+    rf, nb = unband(rf.astype(np.float32), COV); print('비친 밑동 띠 메움', t, nb, '열')
+    total += save('refl_' + t, small(rf[fcut], fw, fh), 84)
+aux = [small(COV[fcut].astype(np.float32), fw, fh)]
 for t in TIMES:
     A, B = lin(rg('shadA_' + t)).mean(2)[fcut], lin(rg('shadB_' + t)).mean(2)[fcut]
     aux.append(small(np.clip(A / np.maximum(B, 1e-4), 0, 1).astype(np.float32), fw, fh))
@@ -133,6 +184,6 @@ with open(os.path.join(OUT, 'mesh.bin'), 'wb') as f: f.write(q.tobytes()); f.wri
 total += os.path.getsize(os.path.join(OUT, 'mesh.bin')); r5 = lambda a: [round(float(v), 5) for v in a]
 for l in cells: l.pop('front', None)
 json.dump({'plate': [PW, PH], 'cam': J['cam'], 'letters': cells, 'mesh': {'lo': r5(lo), 'hi': r5(hi), 'verts': len(P), 'index': len(I), 'stride': 16},
-           'R': r5(R), 'F': round(fy / H, 5), 'tiles': {'light': [lw, lh, n + 2], 'wet': [fw, fh, n], 'snowl': [fw // 2, fh // 2, n], 'aux': [fw, fh, 5], 'refl': [fw, fh], 'amb': [rw, rh], 'plate': [tw, th]}},
+           'R': r5(R), 'F': round(fy / H, 5), 'face': FACE, 'tiles': {'light': [lw, lh, n + 2], 'wet': [fw, fh, n], 'snowl': [fw // 2, fh // 2, n], 'aux': [fw, fh, 5], 'refl': [fw, fh], 'amb': [rw, rh], 'plate': [tw, th]}},
           open(os.path.join(OUT, 'scene.json'), 'w', encoding='utf-8'), ensure_ascii=False, separators=(',', ':'))
 print(f'{view} 모두 {total / 1048576:.2f}MB · 글자 {n} · 입체 {len(P)}점 {len(I) // 3}면')

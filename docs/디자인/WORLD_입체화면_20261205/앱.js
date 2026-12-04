@@ -100,7 +100,7 @@ function draw() {
   if (S.step === 'listen') { orbState('idle'); return; }
   orbState(done && d === 0 ? 'success' : 'idle'); text($('gol'), done ? '다시 말하기' : '말해서 켜기');
   if (d > 0) return words(DAYS[d].t, S.lit.some(Boolean) ? DAYS[d].s : '오늘 먼저 말해서 켜 두세요');
-  if (done) return words('한 문장을 끝까지 말했어요', '내일을 누르면 이 말이 내일 얼마나 기억날지 보여요');
+  if (done) return words('한 문장을 끝까지 말했어요', '내일을 누르면 하루 뒤에 얼마나 기억날지 보여요');
   if (left < 10) words(`${COUNT[left] || left} 글자 남았어요`, '한 번 더 말하면 마저 켜져요');
   else if (S.heard) words('이제 내 차례예요', '서하 언니처럼 소리 내어 말해요');
   else words('아까 버스에서 놓친 말이에요', '소리 내어 말하면 한 글자씩 켜져요');
