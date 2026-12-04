@@ -2395,3 +2395,30 @@ html.has-dp-sheet{overflow:hidden}
   /* 휴대폰의 좁은 컷(폭 40px)은 반응 배지를 번호 아래 끝에 둔다(카본 B2). */
   .sx-cut:not(.is-on) .sx-strip-state{left:9px;right:auto;top:auto;bottom:8px}
 }
+/* 권리와 안전 안내(12-04): 1쪽 단추 · 남색 유리 다이얼로그 · 의뢰서 확인 단계의 접이식 안내 · 사진으로 먼저 시작하는 한 줄. 글자는 17 · 15 · 13px만 쓴다. */
+.sx-door .sx-trust-open{display:inline-flex;align-items:center;min-height:36px;margin-top:2px;padding:6px 0;font-size:13px;font-weight:800;color:rgba(255,255,255,.92);background:none;border:0;text-decoration:underline;text-decoration-color:rgba(255,255,255,.5);text-underline-offset:4px;cursor:pointer}
+.sx-door .sx-trust-open:focus-visible{outline:2px solid #fff;outline-offset:3px;border-radius:4px}
+.sx-trust-dialog{width:min(560px,calc(100vw - 24px));max-width:none;max-height:min(82vh,82dvh);margin:auto;padding:0;overflow:hidden;box-sizing:border-box;color:#fff;background:rgba(11,37,69,.94);-webkit-backdrop-filter:blur(20px);backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.28);border-radius:20px}
+.sx-trust-dialog::backdrop{background:rgba(6,19,38,.56)}
+.sx-trust-sheet{overflow:auto;max-height:inherit;box-sizing:border-box;padding:22px 22px 24px;overscroll-behavior:contain}
+.sx-trust-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.sx-trust-title{margin:0;font-size:17px;font-weight:800;line-height:1.4;color:#fff;overflow-wrap:anywhere}
+.sx-trust-close{flex:none;min-height:34px;padding:0 12px;font-size:13px;font-weight:800;color:#fff;background:rgba(255,255,255,.14);border:1px solid rgba(255,255,255,.26);border-radius:999px;cursor:pointer}
+.sx-trust-close:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.sx-trust-lead{margin:8px 0 0;font-size:13px;line-height:1.6;color:rgba(255,255,255,.86)}
+.sx-trust-list{margin:15px 0 0;padding:0}
+.sx-trust-item{padding:15px 0;border-top:1px solid rgba(255,255,255,.16)}
+.sx-trust-item:first-child{border-top:0;padding-top:4px}
+.sx-trust-item:last-child{padding-bottom:0}
+.sx-trust-item dt{margin:0;font-size:15px;font-weight:800;line-height:1.5;color:#fff;overflow-wrap:anywhere}
+.sx-trust-item dd{margin:6px 0 0;font-size:13px;font-weight:500;line-height:1.6;color:rgba(255,255,255,.86);overflow-wrap:anywhere}
+.sx-trust-box{flex:none;scroll-margin-top:84px;margin-top:12px;padding:12px 15px;box-sizing:border-box;max-width:100%;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.22);border-radius:15px;color:#fff}
+.sx-trust-box>summary{display:flex;align-items:center;gap:8px;min-height:24px;font-size:13px;font-weight:800;color:#fff;cursor:pointer;list-style:none;border-radius:6px}
+.sx-trust-box>summary::-webkit-details-marker{display:none}
+.sx-trust-box>summary::before{content:"";flex:none;width:7px;height:7px;border-right:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg);transition:transform .2s ease}
+.sx-trust-box[open]>summary::before{transform:rotate(45deg)}
+.sx-trust-box>summary:focus-visible{outline:2px solid #fff;outline-offset:3px}
+.sx-trust-box .sx-trust-list{margin-top:10px}
+.sx-q-starter{flex:none;margin-top:6px;font-size:13px;color:rgba(255,255,255,.86)}
+@media (max-width:390px){.sx-trust-sheet{padding:18px 16px 20px}.sx-trust-box{padding:12px}}
+@media (prefers-reduced-motion:reduce){.sx-trust-box>summary::before{transition:none}}

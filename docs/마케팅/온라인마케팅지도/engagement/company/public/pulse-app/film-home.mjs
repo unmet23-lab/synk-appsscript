@@ -5,7 +5,7 @@ import {FINISHED_FILMS,filmLine,filmNote,filmTitle} from './films-view.mjs';
 import {CASTING_BOOK_URL} from './casting-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {reduced} from './motion.mjs';
-import {sceneSet,START_URL_KEY,startUrlOf} from './request-data.mjs';
+import {sceneSet,START_URL_KEY,startUrlOf,TRUST_GUIDE} from './request-data.mjs';
 
 // 첫 화면(2026-11-05): 들어오자마자 작품이 화면 전부다. 쇼릴 위에 제목, 다음 쪽은 작품 이름, 그다음 세 번 확인 · 약속 · 진행 · 사람 · 끝.
 // 글은 승인 원고(docs/마케팅/PULSE_소개글_20261103/README.md 1절 · 5절)이고 낱말을 바꾸지 않는다. 짜임의 근거는 docs/마케팅/PULSE_프론트재구성_20261104/README.md.
@@ -226,6 +226,7 @@ const pages=({start,demoHref,paused=null,resume=false,entryError=null})=>[
       <div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new"${entryError?' hidden':''}>
         <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><label class="sx-door-url" data-start-note${paused?' hidden':''}><span>${esc(t('제품 · 서비스 페이지 주소'))}</span><input name="url" type="text" inputmode="url" maxlength="1000" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="door-url-help" data-entry-url></label><p class="sx-small sx-door-url-help" id="door-url-help" data-start-note${paused?' hidden':''}>${esc(t('스마트스토어나 인스타그램 주소면 돼요. 없으면 비워 두셔도 돼요.'))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>
+        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>
         <div class="sx-door-cast"><p class="sx-door-cast-head">${esc(t('광고에 나올 모델'))}</p><ol>${doorCast()}</ol><p class="sx-small">${esc(t('이름과 얼굴이 정해진 AI 모델 21명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'))}</p></div></div>
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}><p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
         ${inviteForm(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
@@ -258,6 +259,7 @@ export function entryView({demoHref='?demo=film',entryError=null,resume=false,pa
     <p class="sr" role="status" data-paused-say></p>
     <div class="sx-reel" tabindex="-1">${list.map((page,i)=>`<section class="sx-p ${page.cls||''}" data-i="${i}" data-layer="${page.layer}">${page.html}</section>`).join('')}</div>
     <nav class="sx-nums" aria-label="${esc(t('쪽'))}">${list.map((_,i)=>`<button type="button" data-go="${i}" aria-label="${esc(t('{n}쪽',{n:i+1}))}"><span>${i+1}</span></button>`).join('')}<i class="sx-nums-bar" aria-hidden="true"></i></nav>
+    <dialog class="sx-trust-dialog" data-trust-dialog aria-labelledby="trust-dialog-title"><div class="sx-trust-sheet"><header class="sx-trust-head"><h2 class="sx-trust-title" id="trust-dialog-title">${esc(t('권리와 안전 안내'))}</h2><button type="button" class="sx-small sx-trust-close" data-trust-close>${esc(t('닫기'))}</button></header><p class="sx-small sx-trust-lead">${esc(t('맡기기 전에 가장 많이 물어보시는 다섯 가지를 먼저 적어 두었어요.'))}</p><dl class="sx-trust-list">${TRUST_GUIDE.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></div></dialog>
   </div>`;
 }
 
@@ -379,6 +381,15 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
   // 링크 칸에서 Esc는 칸을 접는다(메일 양식이 있을 때만 — 꺼졌으면 링크 칸이 유일한 길이다).
   linkForm.addEventListener('keydown',event=>{if(event.key!=='Escape'||$('[data-entry-mail]')?.hidden)return;showLink(false);linkButton.focus();});
   if(onInvite)$('[data-entry-invite]').addEventListener('submit',event=>{if(event.target.dataset.form!=='invite')return;event.preventDefault();onInvite(event.target.invite.value);});
+  // 권리와 안전 안내(12-04): 1쪽 단추가 네이티브 다이얼로그를 연다. 닫기 · 바깥 누름 · Esc로 닫히고, 닫히면 연 단추로 초점이 돌아간다.
+  const trustDialog=$('[data-trust-dialog]'),trustOpen=$('[data-trust-open]');
+  const closeTrust=()=>{if(!trustDialog)return;if(typeof trustDialog.close==='function'&&trustDialog.open)trustDialog.close();else if(trustDialog.hasAttribute('open')){trustDialog.removeAttribute('open');trustDialog.dispatchEvent(new Event('close'));}};
+  const openTrust=()=>{if(!trustDialog||trustDialog.open||trustDialog.hasAttribute('open'))return;if(typeof trustDialog.showModal==='function')trustDialog.showModal();else trustDialog.setAttribute('open','');(trustDialog.querySelector('[data-trust-close]')||trustDialog.querySelector('#trust-dialog-title'))?.focus();};
+  const onTrustClick=event=>{if(event.target===trustDialog||event.target.closest?.('[data-trust-close]'))closeTrust();};
+  const onTrustClose=()=>{if(!gone)trustOpen?.focus();};
+  trustOpen?.addEventListener('click',openTrust);
+  trustDialog?.addEventListener('click',onTrustClick);
+  trustDialog?.addEventListener('close',onTrustClose);
   activate(0);sections[0].classList.add('is-in');
   // 접수 상태(운영 조각 3): 앱이 이어 쓰기 · 접수 상태를 읽은 뒤 update로 알려 준다.
   // 처음 그려진 안내의 열쇠에서 시작한다 — 쉬는 채로 그려진 화면에 같은 안내가 다시 오면 다시 쓰지 않는다.
@@ -419,6 +430,7 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,animate=true,d
       gone=true;clearTimeout(idleTimer);if(onLoad)removeEventListener('load',onLoad);
       observer?.disconnect();clearInterval(checkTimer);clearTimeout(wheelIdle);reel.removeEventListener('scroll',markScroll);
       removeEventListener('keydown',onKey);
+      trustDialog?.removeEventListener('close',onTrustClose);closeTrust();trustDialog?.removeEventListener('click',onTrustClick);trustOpen?.removeEventListener('click',openTrust);
       screening?.close();reelApi.stop();
     },
   };
