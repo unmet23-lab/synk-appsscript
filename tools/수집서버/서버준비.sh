@@ -591,6 +591,8 @@ install_app() {
   [ "$got" = "$want" ] || die "묶음 sha256이 다르다"
   local id=${want:0:16} dest="$OPT/releases/${want:0:16}"
   if [ ! -d "$dest" ]; then
+    # 앞선 설치가 풀다 끊긴 자리(.tmp)부터 치운다: 새 판을 풀 공간을 되찾는다(잠금 안이라 지금 푸는 설치가 없다).
+    rm -rf -- "$OPT"/releases/*.tmp || say "풀다 끊긴 판 폴더를 다 지우지 못했다(설치는 이어 간다)"
     install -d -o root -g root -m 0755 "$dest.tmp"
     nofd "$OPT/bin/node" --input-type=module -e '
       import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto";
@@ -860,8 +862,7 @@ login_muse() {
   case "$st" in
     inactive|failed) ;;
     *)
-      now=$(systemctl show --property=Environment --value "synk-collect-login-muse.service") || now=
-      now=${now##*/accounts/}; now=${now%% *}
+      now=$(muse_login_label)
       [ "$now" = "$label" ] || die "라벨 ${now:-모름}의 muse 로그인이 아직 승인을 기다린다. $label 로그인은 띄우지 않았다. 그 로그인을 승인하거나 20분이 지나 끝난 뒤 다시 한다(진행은 --로그인기록 muse)"
       systemctl stop "synk-collect-login-muse.service" 2>/dev/null || true ;;
   esac
@@ -876,7 +877,14 @@ login_muse() {
     -p "UnsetEnvironment=META_API_KEY" \
     -p "StandardOutput=file:$LOGIN_LOGS/muse.log" -p "StandardError=file:$LOGIN_LOGS/muse.log" -p "RuntimeMaxSec=1200" \
     /bin/bash -c "$filt"
-  show_login muse
+  show_login muse "$label"
+}
+# 지금 올라 있는 muse 로그인 단위의 라벨(없거나 읽지 못하면 빈 글).
+muse_login_label() {
+  local now
+  now=$(systemctl show --property=Environment --value "synk-collect-login-muse.service" 2>/dev/null) || now=
+  now=${now##*/accounts/}
+  printf '%s' "${now%% *}"
 }
 
 # 로그인 기록을 사람이 읽는 줄로(빈 줄 · 제어 글 뺌). muse는 계정을 가리킬 수 있는 줄(메일 꼴 @, tier)을 보이지 않는다(기록도 이미 거른 것이다).
@@ -885,16 +893,21 @@ login_log_lines() {
 }
 
 # 로그인 안내를 모아 보인다. 그 사이에 로그인 단위가 실패로 끝났으면 0이 아닌 코드로 끝난다(안내 없이 성공으로 보이지 않게).
+# muse는 라벨을 받는다: 안내를 기다리는 사이 다른 라벨의 로그인이 시작됐으면 단위와 기록이 그쪽 것이라, 그 안내를 보이지 않고 멈춘다
+# (남의 라벨 코드를 승인하지 않게). 기록을 먼저 읽고 라벨을 보므로 읽은 글이 다른 라벨의 것이면 여기서 걸린다.
 show_login() {
-  local which=$1 i st
+  local which=$1 label=${2:-} i st lines now=
   for i in $(seq 1 30); do
     grep -Eqi 'https://|code' "$LOGIN_LOGS/$which.log" 2>/dev/null && break
     sleep 1
   done
   sleep 2
-  say "--- $which 로그인 안내(주소와 코드) ---"
-  login_log_lines "$which" | head -20 || true
+  lines=$(login_log_lines "$which" | head -20) || true
   st=$(systemctl show --property=ActiveState --value "synk-collect-login-$which.service" 2>/dev/null) || st=
+  if [ -n "$label" ]; then now=$(muse_login_label); fi
+  if [ -n "$now" ] && [ "$now" != "$label" ]; then die "기다리는 사이 라벨 ${now}의 $which 로그인이 시작돼 ${label}의 안내를 보이지 않는다. 그 로그인이 끝난 뒤 $label 로그인을 다시 한다"; fi
+  say "--- $which 로그인 안내(주소와 코드) ---"
+  if [ -n "$lines" ]; then say "$lines"; fi
   say "--- 서비스: ${st:-모름}"
   [ "$st" != failed ] || die "$which 로그인이 실패로 끝났다(기록은 --로그인기록 $which)"
 }

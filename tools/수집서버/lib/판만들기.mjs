@@ -1,11 +1,13 @@
 // 판 만들기(설계 6-8): 칸의 카드를 워크스페이스 줄(버전 2 판)로 바꾸고 300줄 · 1.5MB 안으로 자른다.
 // 자르는 순서: 판단 전 · 통과 카드(마감 가까운 순, 없으면 새것) → 판단한 카드 → 걸러짐(7일, 100줄까지) → 지남(30일).
 // 줄 칸은 COLLECTED.md 1판 칸(take 다섯 칸 필수, 수집 카드의 whyUs를 gain에) + 2판 칸(summary · foundBy · deadline · screen · group, 사실마다 source · check).
-import { sha256, 한줄, 여러줄, 서울날, 누가이름, 하루 } from './바탕.mjs';
+import { sha256, 한줄, 여러줄, 서울날, 서울때, 누가이름, 하루 } from './바탕.mjs';
 import { 사이트 } from './근거확인.mjs';
 
 export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredDays: 7, expiredDays: 30 });
 const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [] };
+// 카드의 칸 이름을 화면에서 달리 부르는 것(값이 「예 · 아니오」인 「영상」은 무엇이 예인지 보이게).
+const 보이는이름표 = { contest: { 영상: '영상 공모' } };
 const 주최이름 = { contest: '주최', content: '브랜드', info: '기관', benchmark: '계정 · 회사' };
 const 결과들 = new Set(['확인됨', '인용 없음', '열리지 않음', '확인 못 함']);
 const 적합이름 = { strong: '찬반이 뚜렷해요', some: '찬반이 조금 갈려요', weak: '찬반이 약해요' };
@@ -71,6 +73,20 @@ export function 판단엇갈림글(card) {
   return 한줄(`같은 공고로 보여 한 줄로 모았는데, 따로 고르신 판단이 서로 달라요. 이 줄에서 맞는 판단을 다시 골라 주세요. 다른 판단: ${다른}`, 300);
 }
 
+const 기계시각 = /(?<![\w-])(\d{4}-\d{2}-\d{2})T(\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?(Z|[+-]\d{2}:?\d{2})?(?![\w:.])/g;
+/**
+ * 화면에 보일 글에서 기계식 시각(2026-12-04T23:59+09:00)을 사람이 읽는 꼴로 바꾼다. 카드의 값은 바꾸지 않는다.
+ * 한국 시각이나 시간대가 없는 것은 「2026-12-04 23:59」, 다른 시간대는 한국 시각으로 옮겨 「한국 시각 2026-12-01 01:10」.
+ */
+export function 읽는시각(글) {
+  if (typeof 글 !== 'string') return 글;
+  return 글.replace(기계시각, (다, 날, 때, 대) => {
+    if (!대 || /^\+09:?00$/.test(대)) return `${날} ${때}`;
+    const t = Date.parse(다);
+    return Number.isFinite(t) ? `한국 시각 ${서울날(t)} ${서울때(t)}` : `${날} ${때}`;
+  });
+}
+
 /** 카드 → 워크스페이스 줄. 주소가 하나도 없으면(줄에 url이 필수라) null. */
 export function 줄만들기(card) {
   const url = 링크(card.officialUrl) || 링크(card.url) || (card.facts || []).map((f) => 링크(f.sourceUrl)).find(Boolean) || null;
@@ -88,11 +104,11 @@ export function 줄만들기(card) {
   const 사실들 = [...(card.facts || [])].sort((a, b) => (순서.includes(a.name) ? 순서.indexOf(a.name) : 99) - (순서.includes(b.name) ? 순서.indexOf(b.name) : 99));
   for (const f of 사실들) {
     const source = 링크(f.sourceUrl);
-    const value = 한줄(f.value, 300) ?? (source ? '' : null);
+    const value = 한줄(읽는시각(f.value), 300) ?? (source ? '' : null);
     if (value == null) continue;
-    더하기({ label: 한줄(f.name, 40) || '사실', value, ...(source ? { source } : {}), ...(source && 결과들.has(f.check) ? { check: f.check } : {}) });
+    더하기({ label: 한줄(보이는이름표[card.section]?.[f.name] || f.name, 40) || '사실', value, ...(source ? { source } : {}), ...(source && 결과들.has(f.check) ? { check: f.check } : {}) });
   }
-  if (card.eligibility && !card.facts?.some((f) => f.name === '응모 자격')) 더하기({ label: card.section === 'contest' ? '응모 자격' : '대상', value: 한줄(card.eligibility, 300) });
+  if (card.eligibility && !card.facts?.some((f) => f.name === '응모 자격')) 더하기({ label: card.section === 'contest' ? '응모 자격' : '대상', value: 한줄(읽는시각(card.eligibility), 300) });
   facts.push(...토론);
   const screen = card.screen
     ? { status: card.screen.status, reason: 한줄(card.screen.reason, 200) || '', by: 한줄(card.screen.by, 40) || '', at: card.screen.at }

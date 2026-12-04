@@ -4,7 +4,7 @@
   pythonw.exe -X utf8 -B tools/숨김실행.py --한도 900 tools/운영사본.js 갱신 --실행   (기본 한도 280초 대신)
 
 node 창이 몇 분마다 깜빡이지 않게 자식을 창 없이 띄우고, 마지막 출력 하나만
-<공용 git 폴더>/synk-숨김실행/<도구 이름>.log에 덮어쓴다(저장소 밖이라 커밋에 섞이지 않는다). 예약이 도는 운영 사본(tools/운영사본.js)
+<공용 git 폴더>/synk-숨김실행/<도구 이름>.log에 덮어쓴다(저장소 밖이라 커밋에 섞이지 않는다. 폴더 안 도구는 <폴더>-<도구 이름>.log). 예약이 도는 운영 사본(tools/운영사본.js)
 같은 연결 워크트리는 .git이 파일이라 그것이 가리키는 공용 git 폴더에 쓴다(10-22 — 그 전에는 로그가 조용히 안 남았다).
 """
 import pathlib
@@ -32,6 +32,12 @@ def common_git(root):
         return None
 
 
+def log_name(script):
+    """기록 이름. tools 바로 아래 도구는 그 이름, 폴더 안 도구는 폴더까지 붙인다(이름이 같은 「받기」 셋이 서로의 기록을 덮지 않게, 12-04)."""
+    folder = script.parent.name
+    return script.stem if folder in ("", "tools") else f"{folder}-{script.stem}"
+
+
 def main():
     args = sys.argv[1:]
     limit = 280
@@ -48,7 +54,7 @@ def main():
         out, err, code = e.stdout or b"", (e.stderr or b"") + f"\n{limit}초 안에 끝나지 않아 멈췄다".encode(), 124
     git = common_git(ROOT)
     if git:
-        log = git / "synk-숨김실행" / f"{script.stem}.log"
+        log = git / "synk-숨김실행" / f"{log_name(script)}.log"
         log.parent.mkdir(parents=True, exist_ok=True)
         log.write_bytes(out + b"\n--- stderr ---\n" + err + f"\n--- 종료 {code} ---\n".encode())
     return code

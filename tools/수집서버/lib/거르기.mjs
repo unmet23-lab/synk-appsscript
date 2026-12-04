@@ -5,19 +5,22 @@
 // AI 사용 금지는 코드가 거르지 않는다. 금지의 대상(지원자의 AI 사용인가, 저작권 침해인가)과 범위는 정규식으로 가를 수 없어서,
 // 딱지만 달고(공식 공고 쪽에서 확인한 인용이 있는지를 함께 적는다) 판정이 AI 조항 인용을 직접 읽는다(판정.mjs 눈가림).
 import { createRequire } from 'node:module';
-import { 공식원문인가 } from './근거확인.mjs';
+import { 공식원문인가, 여럿이쓰는곳인가 } from './근거확인.mjs';
 
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
 
 const 사실 = (card, 이름) => card.facts?.find((f) => f.name === 이름) || null;
-const 공식확인 = (card, f) => Boolean(f) && f.check === '확인됨' && 공식원문인가(card, f.checkedUrl || f.sourceUrl);
 
 /** 근거 쪽이 카드의 공식 공고 쪽 그 자체인가(넘기기 전 · 뒤 주소 어느 쪽이든). */
 function 공식쪽인가(card, f) {
   const 공식 = 그록.주소(card.officialUrl || '');
   return Boolean(공식) && [f.sourceUrl, f.checkedUrl].some((u) => 그록.주소(u || '') === 공식);
 }
+
+/** 공식 주소와 같은 사이트에서 확인했나. 네이버 블로그처럼 여럿이 쓰는 곳은 공식 공고 쪽 그 자체여야 한다(남이 옮겨 적은 글을 공식으로 치지 않게). */
+const 공식확인 = (card, f) => Boolean(f) && f.check === '확인됨' && 공식원문인가(card, f.checkedUrl || f.sourceUrl)
+  && (!여럿이쓰는곳인가(card.officialUrl) || 공식쪽인가(card, f));
 
 /**
  * 사실의 인용을 공식 원문에서 확인했나(1단계 딱지와 판정 묶음의 official이 함께 쓴다). 공식 주소와 같은 사이트에서 확인한 것이고,
@@ -71,6 +74,8 @@ const 영어낱말 = new RegExp('^(?:the|for|of|is|are|by|on|at|must|be|received
   + '|deadline|due|date|close[sd]?|closing|period|midnight|noon|am|pm|kst|utc|gmt|korea|time'
   + '|mon(?:day)?|tue(?:s(?:day)?)?|wed(?:nesday)?|thu(?:rs?(?:day)?)?|fri(?:day)?|sat(?:urday)?|sun(?:day)?)$', 'i');
 const 내는일 = new RegExp(`${내는말}|\\b(?:applications?|submissions?|entry|entries|registrations?)\\b`, 'i');
+// 날짜의 이름표가 되는 말(접수일 · 마감일 · 제출 기한 …). 요일(월요일 · 일)은 아니다.
+const 이름말 = /^(?!.*요일$)(?:.+일|.*(?:일시|일자|날짜|기한|시한|기간))$/;
 const 끝나는일 = /마감|기한|시한|까지|\b(?:deadline|due|by|close[sd]?|closing)\b/i;
 
 /** 인용이 닫힌 낱말로만 되어 있고, 카드의 마감 날짜(YYYY-MM-DD)를 연도까지 적은 접수 마감인가. */
@@ -89,7 +94,10 @@ export function 마감인용(quote, 날) {
     앞 = 앞.replace(/\bfrom\s*$/i, ' ');
   }
   // ~는 가르지 않고 낱말로 남겨 거짓이 되게 한다(끝이 잘린 기간 「2026. 11. 30. ~」의 첫날은 마감이 아니다).
-  const 낱말들 = `${앞} ${뒤}`.split(/[\s.,:;()[\]「」『』'"“”‘’\-–—/*•·※]+/).filter(Boolean);
+  const 나누기 = (x) => x.split(/[\s.,:;()[\]「」『』'"“”‘’\-–—/*•·※]+/).filter(Boolean);
+  const 앞말 = 나누기(앞), 뒤말 = 나누기(뒤), 낱말들 = [...앞말, ...뒤말];
+  // 이름표는 날짜 앞에 하나뿐이어야 한다 — 「접수일: 2026-11-30 / 마감일: —」처럼 또 있으면 그 날짜가 마감인지 코드가 가르지 않는다.
+  if (뒤.includes(':') || 앞.split(':').length > 2 || 뒤말.some((w) => 이름말.test(w)) || 앞말.filter((w) => 이름말.test(w)).length > 1) return false;
   if (!낱말들.every((w) => 한글낱말.test(w) || 영어낱말.test(w))) return false;
   const 말 = 낱말들.join(' ');
   return 내는일.test(말) && (날짜들.length === 2 || 끝나는일.test(말));

@@ -30,6 +30,29 @@ function 뿌리만들기(t) {
 const 읽기 = (...p) => JSON.parse(fs.readFileSync(path.join(...p), 'utf8'));
 const 쓰기 = (file, v) => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, JSON.stringify(v)); };
 
+test('줄만들기: 사실 값의 기계식 시각은 화면에 사람이 읽는 꼴로 보인다(카드의 값은 그대로, 다른 시간대는 한국 시각으로 옮긴다)', async () => {
+  const { 줄만들기, 읽는시각 } = await 부르기('lib/판만들기.mjs');
+  for (const [전, 후] of [
+    ['2026-12-04T23:59+09:00', '2026-12-04 23:59'],
+    ['2026-12-10T24:00+09:00', '2026-12-10 24:00'],
+    ['2026-12-04T18:00', '2026-12-04 18:00'],
+    ['2026-11-30 (2026-11-30T16:10:54Z)', '2026-11-30 (한국 시각 2026-12-01 01:10)'],
+    ['2026-12-04T10:00:00-05:00까지', '한국 시각 2026-12-05 00:00까지'],
+    ['2026-12-04까지 접수', '2026-12-04까지 접수'],
+    ['주소 https://a.kr/x-2026-12-04T10:00', '주소 https://a.kr/x-2026-12-04T10:00'],
+  ]) assert.equal(읽는시각(전), 후);
+  assert.deepEqual([읽는시각(null), 읽는시각(undefined)], [null, undefined]);
+  const 카드 = {
+    id: 'contest:시각', section: 'contest', title: '시각 표기', url: null, officialUrl: 'https://gongmo.synk-qa.kr/when', organizer: null, round: null, summary: null,
+    facts: [{ name: '마감', value: '2026-12-04T23:59+09:00', sourceUrl: 'https://gongmo.synk-qa.kr/when', check: '확인됨' }, { name: '영상', value: '예' }], deadline: '2026-12-04', eligibility: null,
+    aiClause: null, whyUs: null, foundBy: ['gemini'], sources: [], firstSeenAt: iso(T0), lastSeenAt: iso(T0), changedAt: iso(T0), screen: null, decision: null, labels: [],
+  };
+  const row = 줄만들기(카드);
+  assert.equal(row.facts.find((f) => f.label === '마감').value, '2026-12-04 23:59');
+  assert.deepEqual(row.facts.filter((f) => /영상/.test(f.label)).map((f) => [f.label, f.value]), [['영상 공모', '예']]);
+  assert.equal(카드.facts[0].value, '2026-12-04T23:59+09:00', '카드의 값은 바꾸지 않는다(근거 대조와 마감 계산이 그 값을 쓴다)');
+});
+
 /** 판카드 몇 장으로 outbox/<칸>.json을 쓴다(선별이 쓰는 꼴 그대로). */
 async function 판쓰기(뿌리, 칸, now, n = 2, 씨 = '공모') {
   const { 판만들기 } = await 부르기('lib/판만들기.mjs');

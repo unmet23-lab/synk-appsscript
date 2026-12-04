@@ -210,9 +210,11 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
   try { batch = 판정.묶음읽기(뿌리, ans.batchId); } catch { batch = null; }
   if (ans.status === 'ok' && batch) {
     const 제목 = new Map([...(batch.live || []), ...batch.cards].map((c) => [c.id, c.title]));
-    const 이번 = new Set(batch.cards.map((c) => c.id));
-    // 이번 묶음의 다른 카드를 가리킨 답은 나중에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다.
-    for (const r of 판정.판정답맞추기(ans, batch).sort((a, b) => 이번.has(a.dupOf) - 이번.has(b.dupOf))) {
+    const 답들 = 판정.판정답맞추기(ans, batch);
+    const 가리킴 = new Map(답들.map((r) => [r.id, r.dupOf]));
+    // 이번 묶음의 다른 카드를 가리킨 답은 그 카드의 답 뒤에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다(여럿이 이어져도 끝에서부터).
+    const 깊이 = (r) => { let n = 0; for (let d = r.dupOf; 가리킴.has(d) && n <= 답들.length; d = 가리킴.get(d)) n += 1; return n; };
+    for (const r of 답들.sort((a, b) => 깊이(a) - 깊이(b))) {
       const card = cards[따라가기(aliases, r.id)];
       if (!card || card.batch !== ans.batchId) continue;
       // 묶음을 보낸 뒤 카드 내용이 바뀌었으면 이 답을 받지 않는다(아래에서 묶음을 풀어 지금 내용으로 다시 묶는다).

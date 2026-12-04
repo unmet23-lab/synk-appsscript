@@ -10,7 +10,7 @@
 //   node tools/수집서버/설치.mjs --도구 codex <npm tgz>          npm 공식 꾸러미(@openai/codex@<판>-linux-x64)를 npm 저장소의 무결성 값과 대조해 올려 둔다
 //   node tools/수집서버/설치.mjs --도구 grok <판>                서버가 x.ai 공식 주소에서 그 판의 실행 파일만 받는다
 //   node tools/수집서버/설치.mjs --도구 muse [판]                PC가 Meta 공식 채널에서 지금 판의 주소 · 크기 · sha256을 읽고, 서버가 받아 대조한 뒤에만 깐다
-//   node tools/수집서버/설치.mjs --로그인 gpt [계정]              PC에서 기기 로그인을 받아 장부의 그 계정 메일과 맞을 때만 auth.json을 서버로 옮긴다
+//   node tools/수집서버/설치.mjs --로그인 gpt [계정] [--브라우저]  PC에서 로그인을 받아 장부의 그 계정 메일과 맞을 때만 auth.json을 서버로 옮긴다(--브라우저: 코드 대신 이 PC 브라우저로 승인)
 //   node tools/수집서버/설치.mjs --로그인 grok                   서버에서 그록 기기 로그인을 띄우고 주소와 코드를 보인다(승인은 유호님)
 //   node tools/수집서버/설치.mjs --로그인 muse <라벨>             서버에서 그 라벨 자리로 muse 로그인을 띄우고 로그 꼬리를 보인다(승인은 유호님)
 //   node tools/수집서버/설치.mjs --로그인확인 | --로그인기록 grok|muse | --망확인
@@ -384,7 +384,10 @@ function wipe(dir) {
   fs.rmSync(dir, { recursive: true, force: true });
 }
 
-async function gptLoginOnPc(host, account) {
+/** PC에서 받는 codex 로그인의 인자: 기기 코드(어느 기기에서든 승인)나 이 PC 브라우저(계정의 「기기 코드 로그인」이 꺼져 있어도 된다). */
+export const gptLoginArgs = (browser) => (browser ? ['login'] : ['login', '--device-auth']);
+
+async function gptLoginOnPc(host, account, { browser = false } = {}) {
   if (!/^[a-z0-9-]{2,24}$/.test(account)) throw Error('계정 이름 꼴이 틀리다');
   const bake = fs.realpathSync.native(path.join(os.homedir(), '.codex-bake'));
   const ledger = JSON.parse(fs.readFileSync(path.join(bake, '계정.json'), 'utf8'));
@@ -404,8 +407,8 @@ async function gptLoginOnPc(host, account) {
     fs.writeFileSync(path.join(tmp, 'config.toml'), 'forced_login_method = "chatgpt"\ncli_auth_credentials_store = "file"\n');
     const env = { ...process.env, CODEX_HOME: tmp };
     for (const k of Object.keys(env)) if (['OPENAI_API_KEY', 'CODEX_API_KEY'].includes(k.toUpperCase())) delete env[k];
-    const { command, argv, verbatim } = commandFor(bin, ['login', '--device-auth'], { platform: process.platform, env });
-    console.log(`PC에서 ${account} 기기 로그인을 띄운다(승인은 유호님, 15분 안).`);
+    const { command, argv, verbatim } = commandFor(bin, gptLoginArgs(browser), { platform: process.platform, env });
+    console.log(browser ? `이 PC 브라우저에 ${account} 로그인 화면을 띄운다(승인은 유호님, 15분 안).` : `PC에서 ${account} 기기 로그인을 띄운다(승인은 유호님, 15분 안).`);
     const r = spawnSync(command, argv, { env, stdio: ['ignore', 'inherit', 'inherit'], timeout: 17 * 60 * 1000, windowsHide: true, windowsVerbatimArguments: verbatim });
     if (r.status !== 0) throw Error(`PC 로그인이 끝나지 않았다(끝 코드 ${r.status ?? r.signal ?? r.error?.code})`);
     const authFile = path.join(tmp, 'auth.json');
@@ -490,7 +493,10 @@ async function main(argv) {
     const which = after('--로그인');
     // GPT 로그인 길은 하나다: PC에서 받아 장부의 계정 메일과 대조한 뒤에만 서버로 옮긴다(서버 직접 기기 로그인은 없앴다, 12-03 두 번째 검수).
     // gpt-pc는 예전 이름이라 같은 길로 보낸다.
-    if (which === 'gpt' || which === 'gpt-pc') return gptLoginOnPc(host, argv[argv.indexOf('--로그인') + 2] || 'bake1');
+    if (which === 'gpt' || which === 'gpt-pc') {
+      const name = argv[argv.indexOf('--로그인') + 2];
+      return gptLoginOnPc(host, name && !name.startsWith('--') ? name : 'bake1', { browser: has('--브라우저') });
+    }
     if (which === 'grok') { prep(host, ['login-grok']); return 0; }
     // muse 로그인은 라벨마다 따로 둔다(같은 라벨로 다시 하면 그 자리의 로그인만 바뀐다). 서버가 줄 사용자로 띄우고, 메일 · tier 글은 서버가 빼고 보인다.
     if (which === 'muse') {

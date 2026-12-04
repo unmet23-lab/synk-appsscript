@@ -827,20 +827,21 @@ test('「안 씀」이 끊기지 않게: 사람이 「안 씀」으로 고른 �
   assert.deepEqual([셋[Y.id].screen.status, 셋[Y.id].screen.reason], ['filtered', '앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「AI 영상 공모전 일반부」']);
   assert.equal(Object.keys(셋).length, 5);
 
-  // 4바퀴(5회차 GP3): 같은 공고가 이름만 바꿔 두 장 더 들어온다. 판정이 「안 씀」 카드 대신 그와 같아 거른 Y를 가리키거나, 이번 묶음의 다른 카드를
-  // 가리켜도(그 카드가 Y를 가리킨다) 첫 「안 씀」을 이어 거른다
+  // 4바퀴(5회차 GP3): 같은 공고가 이름만 바꿔 세 장 더 들어온다. 판정이 「안 씀」 카드 대신 그와 같아 거른 Y를 가리키거나, 이번 묶음의 다른 카드를
+  // 줄줄이 가리켜도(R → Q → P → Y) 답의 차례와 상관없이 첫 「안 씀」을 이어 거른다
   const T4 = T3 + 20 * 60e3;
-  편지(뿌리, 'grok', 'contest-grok-20261203T1230-e5f6.json', 원문('contest-grok', 'contest', 'grok', Date.UTC(2026, 11, 3, 3, 30), [같은쪽('AI 영상 공모전 대학부'), 같은쪽('AI 영상 공모전 시민부')]));
+  편지(뿌리, 'grok', 'contest-grok-20261203T1230-e5f6.json', 원문('contest-grok', 'contest', 'grok', Date.UTC(2026, 11, 3, 3, 30), [같은쪽('AI 영상 공모전 대학부'), 같은쪽('AI 영상 공모전 시민부'), 같은쪽('AI 영상 공모전 직장인부')]));
   const r4 = await 선별돌리기({ 뿌리, 지금: () => T4, 설정: {}, 근거읽기 });
   const 넷 = Object.values(읽기(뿌리, 'cards', 'contest.json').cards);
-  const P = 넷.find((c) => c.title === 'AI 영상 공모전 대학부'), Q = 넷.find((c) => c.title === 'AI 영상 공모전 시민부');
+  const [P, Q, R] = ['대학부', '시민부', '직장인부'].map((부) => 넷.find((c) => c.title === `AI 영상 공모전 ${부}`));
   assert.ok(판정.묶음읽기(뿌리, r4.묶음[0]).live.some((c) => c.id === Y.id), '같은 안내 주소의 걸러진 Y도 견줄 카드로 싣는다');
   편지(뿌리, 'gpt', `judge-${r4.묶음[0]}-2a2b.json`, 판정답(판정, r4.묶음[0], [
-    { id: Q.id, verdict: 'pass', reason: '조건에 맞아요.', dupOf: P.id }, { id: P.id, verdict: 'pass', reason: '조건에 맞아요.', dupOf: Y.id }]));
+    { id: R.id, verdict: 'pass', reason: '조건에 맞아요.', dupOf: Q.id }, { id: Q.id, verdict: 'pass', reason: '조건에 맞아요.', dupOf: P.id },
+    { id: P.id, verdict: 'pass', reason: '조건에 맞아요.', dupOf: Y.id }]));
   const T5 = T4 + 20 * 60e3;
   await 선별돌리기({ 뿌리, 지금: () => T5, 설정: {}, 근거읽기 });
   const 다섯 = 읽기(뿌리, 'cards', 'contest.json').cards;
-  for (const c of [P, Q]) assert.deepEqual([다섯[c.id].screen.status, 다섯[c.id].screen.reason, 다섯[c.id].rejectedLike],
+  for (const c of [P, Q, R]) assert.deepEqual([다섯[c.id].screen.status, 다섯[c.id].screen.reason, 다섯[c.id].rejectedLike],
     ['filtered', '앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「AI 영상 공모전 일반부」', X.id], c.title);
 });
 

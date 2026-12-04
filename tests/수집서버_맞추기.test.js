@@ -374,6 +374,20 @@ test('맞추기(5회차 GO4 · GO6 · GO7): 기수와 차수를 따로 읽어 �
     const 낸다 = (차, 시) => 합치기(묶음, 공고({ title: `${차} 로컬 창업팀 모집`, round: '2026년 10기', facts: [] }), { who: 'gpt', now: 시각(1, 시) });
     assert.notEqual(낸다(일, 1).id, 낸다(이, 2).id, `${일} / ${이}`);
   }
+  // 함께 적은 사업 차수(10차)가 제목의 차수(1차 · 2차)가 다른 것을 가리지 않는다. 한쪽이 차수를 덜 적은 같은 공고는 합친다
+  const 차수 = { cards: {}, aliases: {} };
+  const 차수별 = (title, round, 시) => 합치기(차수, 공고({ title, round, facts: [] }), { who: 'gpt', now: 시각(1, 시) });
+  const 첫차 = 차수별('제1차 지역 창업팀 모집', '2026년 제10차 사업', 3);
+  assert.notEqual(차수별('제2차 지역 창업팀 모집', '2026년 제10차 사업', 4).id, 첫차.id);
+  assert.equal(차수별('제1차 지역 창업팀 모집', '2026년', 5).id, 첫차.id);
+  // 같은 안내 주소의 1차(마감을 안다)와 2차(마감이 비었다)가 있을 때, 회차를 적지 않은 연장 소식은 어느 쪽 마감도 덮지 않고 제 카드가 된다
+  const 연장 = { cards: {}, aliases: {} };
+  const 회차별 = (round, deadline, 시) => 합치기(연장, 공고({ title: '지역 창업팀 공모', round, deadline, facts: [] }), { who: 'gpt', now: 시각(1, 시) });
+  const 일차 = 회차별('1차', '2026-12-18', 6), 이차 = 회차별('2차', null, 7);
+  assert.notEqual(이차.id, 일차.id);
+  assert.equal(회차별(null, '2026-12-28', 8).새카드, true);
+  assert.deepEqual([연장.cards[일차.id].deadline, 연장.cards[이차.id].deadline], ['2026-12-18', null]);
+  assert.equal(회차별('2차', '2026-12-28', 9).id, 이차.id, '회차를 적은 소식은 제 카드에 붙는다');
   // 회차 글의 반기가 다르면 같은 제목 · 같은 안내 주소여도 다른 회차다
   const 반기 = { cards: {}, aliases: {} };
   const 반기별 = (round, 시) => 합치기(반기, 공고({ title: '정기 영상 공모', round, deadline: null, facts: [] }), { who: 'gpt', now: 시각(2, 시) });

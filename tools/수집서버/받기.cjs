@@ -524,10 +524,20 @@ const 링크안됨 = ['EPERM', 'ENOTSUP', 'EXDEV', 'ENOSYS', 'EINVAL'];
 const 잠시막힘 = ['EBUSY', 'EPERM', 'EACCES'];
 const 잠깐 = (ms) => Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
 
-/** 이 호출이 만든 파일 하나를 지운다(폴더는 지우지 않는다). 잠시 잡혀 있으면 네 번까지, 모두 1초 동안 기다리며 다시 지워 본다. */
-function 만든것지우기(자리) {
+/** 파일의 신원(번호와 만든 때). 같은 자리의 파일이 다른 파일로 바뀌었는지 볼 때 쓴다. */
+const 신원 = (s) => `${s.ino}:${s.birthtimeNs}`;
+
+/**
+ * 이 호출이 만든 파일 하나를 지운다(폴더는 지우지 않는다). 잠시 잡혀 있으면 네 번까지, 모두 1초 동안 기다리며 다시 지워 본다.
+ * 만든 때의 신원(내것)을 주면 지우기 전마다 그 자리의 파일이 아직 그것인지 본다 — 기다리는 사이 다른 쪽이 그 자리에 둔 파일은 지우지 않는다.
+ */
+function 만든것지우기(자리, 내것 = null) {
   for (let 번 = 1; ; 번 += 1) {
-    try { fs.unlinkSync(자리); return; } catch (e) {
+    try {
+      if (내것 && 신원(fs.lstatSync(자리, { bigint: true })) !== 내것) return;
+      fs.unlinkSync(자리);
+      return;
+    } catch (e) {
       if (e.code === 'ENOENT') return;
       if (번 > 4 || !잠시막힘.includes(e.code)) throw e;
       잠깐(100 * 번);
@@ -572,7 +582,9 @@ function 배타쓰기(자리, buf) {
     if (e.code === 'EEXIST') return 같은가(자리, buf) ? '이미있음' : '다름';
     throw e;
   }
+  let 내것 = null;
   try {
+    내것 = 신원(fs.fstatSync(fd, { bigint: true }));
     for (let 쓴 = 0; 쓴 < buf.length;) 쓴 += fs.writeSync(fd, buf, 쓴, buf.length - 쓴);
     const 닫을 = fd;
     fd = null;
@@ -580,7 +592,8 @@ function 배타쓰기(자리, buf) {
     return '받음';
   } catch (e) {
     if (fd != null) try { fs.closeSync(fd); } catch { /* 이미 닫혔다 */ }
-    try { 만든것지우기(자리); } catch { /* 그래도 지우지 못한 반쪽은 다음 회차가 덮지 않고 충돌로 알린다 */ }
+    // 신원을 읽지 못했으면(내것 없음) 지우지 않는다: 그사이 다른 쪽이 둔 파일과 가르지 못한다. 남은 반쪽은 다음 회차가 덮지 않고 충돌로 알린다.
+    if (내것) try { 만든것지우기(자리, 내것); } catch { /* 그래도 지우지 못한 반쪽은 다음 회차가 덮지 않고 충돌로 알린다 */ }
     throw e;
   }
 }

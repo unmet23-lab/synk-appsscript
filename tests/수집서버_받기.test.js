@@ -21,7 +21,7 @@ const sha256 = (s) => crypto.createHash('sha256').update(s).digest('hex');
 // 공모 보고서의 PC 이름: 공모 지도가 읽는 report-<본문 sha256>.json.
 const 공모이름 = (본문) => `report-${sha256(본문)}.json`;
 // 시험이 잠시 바꿔 끼우는 fs 함수의 진짜(시험이 끝나면 되돌린다). 받기.cjs도 fs 모듈 객체를 거쳐 부르므로 바꿔 끼운 것을 쓴다.
-const 진짜 = Object.fromEntries(['openSync', 'writeSync', 'linkSync', 'mkdirSync', 'mkdtempSync', 'writeFileSync', 'lstatSync', 'unlinkSync'].map((k) => [k, fs[k]]));
+const 진짜 = Object.fromEntries(['openSync', 'writeSync', 'linkSync', 'mkdirSync', 'mkdtempSync', 'writeFileSync', 'lstatSync', 'fstatSync', 'unlinkSync'].map((k) => [k, fs[k]]));
 const 오류 = (code, 뜻 = '') => Object.assign(new Error(`${code}: ${뜻}`), { code });
 const 같은자리 = (a, b) => path.resolve(String(a)) === path.resolve(b);
 
@@ -392,6 +392,33 @@ test('넣기: 배타 만들기로 쓰다 멈춘 반쪽을 백신 따위가 잠�
     assert.equal(b막힘(), 5, '다섯 번 해 보고 그만둔다');
     assert.deepEqual(fs.readdirSync(path.dirname(b)), ['서버_b-0200.md'], '끝내 못 지운 반쪽은 남는다(알려진 한계)');
     assert.equal(넣기(b, Buffer.from('# 쓰다 멈춘 본문\n')), '다름', '남은 반쪽을 덮지 않는다(받기는 충돌로 알린다)');
+
+    // 반쪽이 잠시 잡혀 기다리는 사이 다른 쪽이 그 자리에 온전한 파일을 두면, 다시 지울 때 그 파일을 지우지 않는다.
+    const c = path.join(dir, 'c', '서버_c-0300.md'), 다른쪽 = path.join(dir, 'c', '다른쪽.md');
+    쓰다멈춤(c);
+    let c지우기 = 0;
+    fs.unlinkSync = (p, ...rest) => {
+      if (!같은자리(p, c)) return 진짜.unlinkSync(p, ...rest);
+      c지우기 += 1;
+      if (c지우기 > 1) return 진짜.unlinkSync(p, ...rest);
+      진짜.writeFileSync(다른쪽, '# 다른 쪽이 둔 온전한 본문\n');
+      fs.renameSync(다른쪽, c);
+      throw 오류('EBUSY', 'resource busy or locked, unlink');
+    };
+    assert.throws(() => 넣기(c, Buffer.from('# 쓰다 멈춘 본문\n')), /ENOSPC/);
+    Object.assign(fs, 진짜);
+    assert.equal(c지우기, 1, '자리의 파일이 바뀐 것을 보고 다시 지우지 않는다');
+    assert.equal(글(c), '# 다른 쪽이 둔 온전한 본문\n');
+
+    // 만든 파일의 신원을 읽지 못하면 제 이름을 지우지 않는다: 남의 파일로 바뀌었는지 가르지 못한다(GB8).
+    const d = path.join(dir, 'd', '서버_d-0400.md');
+    쓰다멈춤(d);
+    let d지우기 = 0;
+    fs.fstatSync = () => { throw 오류('EIO', 'i/o error, fstat'); };
+    fs.unlinkSync = (p, ...rest) => { if (같은자리(p, d)) d지우기 += 1; return 진짜.unlinkSync(p, ...rest); };
+    assert.throws(() => 넣기(d, Buffer.from('# 쓰다 멈춘 본문\n')), /EIO/);
+    Object.assign(fs, 진짜);
+    assert.equal(d지우기, 0);
   } finally {
     Object.assign(fs, 진짜);
     fs.rmSync(dir, { recursive: true, force: true });
@@ -1235,4 +1262,16 @@ test('받기 예약 스크립트는 뿌리 작업 폴더의 그 이름에 표식
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test('숨김실행: 폴더 안 도구의 기록은 폴더 이름까지 붙어, 이름이 같은 받기 셋(수집서버 · 서버자동화 · 자동화서버)이 서로 덮지 않는다', () => {
+  const r = spawnSync(python, ['-X', 'utf8', '-B', '-c', [
+    'import importlib.util, json, pathlib, sys',
+    's = importlib.util.spec_from_file_location("hidden_run", sys.argv[1])',
+    'm = importlib.util.module_from_spec(s)',
+    's.loader.exec_module(m)',
+    'print(json.dumps([m.log_name(pathlib.Path(x)) for x in sys.argv[2:]]))',
+  ].join('\n'), path.join(REPO, 'tools', '숨김실행.py'), 'tools/ci빨간불.js', '운영사본.js', `${REPO.split(path.sep).join('/')}/tools/수집서버/받기.cjs`, 'tools/자동화서버/받기.cjs'], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), ['ci빨간불', '운영사본', '수집서버-받기', '자동화서버-받기']);
 });

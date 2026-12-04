@@ -123,13 +123,17 @@ function 회차들(card) {
   }
   return s;
 }
-/** 두 쪽이 적은 회차가 다른가: 함께 적은 종류(회 · 기 · 차 …)마다 같은 수가 있어야 하고, 함께 적은 종류가 없으면 수라도 하나 겹쳐야 같다. */
+/**
+ * 두 쪽이 적은 회차가 다른가: 함께 적은 종류(회 · 기 · 차 …)마다 한쪽의 수가 다른 쪽에 다 있어야 하고(「제1차 · 제10차 사업」과 「제2차 · 제10차 사업」은 다르다),
+ * 함께 적은 종류가 없으면 수라도 하나 겹쳐야 같다.
+ */
 function 회차다름(a, b) {
   const 풀기 = (s) => { const m = new Map(); for (const x of s) { const [n, 종류] = x.split(' '); m.set(종류, (m.get(종류) || new Set()).add(n)); } return m; };
   const 겹침 = (p, q) => [...p].some((n) => q.has(n));
+  const 다들음 = (p, q) => (p.size <= q.size ? [...p].every((n) => q.has(n)) : [...q].every((n) => p.has(n)));
   const x = 풀기(a), y = 풀기(b);
   const 함께 = [...x.keys()].filter((종류) => y.has(종류));
-  if (함께.length) return 함께.some((종류) => !겹침(x.get(종류), y.get(종류)));
+  if (함께.length) return 함께.some((종류) => !다들음(x.get(종류), y.get(종류)));
   const 수 = (m) => new Set([...m.values()].flatMap((p) => [...p]));
   return !겹침(수(x), 수(y));
 }
@@ -223,6 +227,8 @@ const 쓸근거 = (f) => (f.sourceUrl ? 1 : 0) + (그록.본문(f.quote || '').l
  * 같은 값의 근거 둘 → 남길 근거. 같은 근거면 확인 기록을 합친다. 다르면 주소 · 인용을 갖춘 쪽이 빈 근거보다 먼저고
  * (늦게 본 빈 근거가 먼저 본 공식 인용을 밀어내 확인할 기회를 잃지 않게), 그다음 「확인됨」인 쪽, 그다음 늦게 본 쪽
  * (때도 같으면 주소 · 인용의 글자 차례)이다. 앞 근거가 확인되지 않았고 더 늦게 본 새 근거가 오면 새 근거로 바꿔 다시 확인한다.
+ * 한계: 근거는 지금 값의 것만 남긴다. 사이에 다른 값을 본 관측이 끼면, 글이 도착한 차례에 따라 같은 값의 근거가 남기도 빠지기도 한다.
+ * 빠진 사실은 확인되지 않은 것이 되어 코드가 거르지 않고 GPT 판정이 본다(GPT collect-server-backend-20261204b GO9, 한계 잣대).
  */
 function 근거고르기(옛, 새) {
   if (근거열쇠(옛) === 근거열쇠(새)) return 확인합치기(옛, 새);
@@ -351,11 +357,15 @@ export function 합치기(묶음, c, { who, now, 판단있음 = () => false, 관
   const 꼴 = 공모 ? 동일공고꼴(c) : null;
   const 내제목 = 제목글(c.title);
   const 내표시 = 표시(c);
+  const 해뗀 = (k) => k.replace(/\|[^|]*$/, '');
+  const 내주소 = new Set(keys.map(해뗀));
   const 맞은 = [];
   for (const card of 모든카드) {
     if (!내제목 || 내제목 !== 제목글(card.title)) continue;
     if (표시다름(내표시, 표시(card))) continue; // 회차 · 공고번호 · 모집 연도가 서로 다르게 적혔다
-    const s = 공고번호같음(c, card) ? 3 : 같은자리.has(card.id) ? 2 : 공모 && 그록.동일공고(꼴, 동일공고꼴(card)) ? 1 : 0;
+    // 동일공고인데 안내 주소까지 같으면 해를 몰라 열쇠만 갈린 것이다 — 같은 자리로 친다(마감이 빈 2차 대신 해를 아는 1차에 2차 소식이 붙지 않게).
+    const s = 공고번호같음(c, card) ? 3 : 같은자리.has(card.id) ? 2
+      : 공모 && 그록.동일공고(꼴, 동일공고꼴(card)) ? ((card.keys || []).some((k) => 내주소.has(해뗀(k))) ? 2 : 1) : 0;
     if (s) 맞은.push({ card, s });
   }
   // 들어온 카드가 서로 갈리는 후보들(표시나 모집 해가 다르다)과 맞으면 어느 것인지 모른다 — 같거나 더 센 다른 후보와 갈리는 후보는 뺀다.

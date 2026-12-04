@@ -11,6 +11,12 @@ export const 카드한도 = Object.freeze({ cards: 60, facts: 16, title: 200, na
 export const 미디어갈래 = Object.freeze(['video', 'gif', 'image']);
 /** 화면 자료 주소에 남기는 자리: 영상의 재생 구간(#t=10,20)과 문서의 쪽(#page=4). 같은 파일의 다른 자리는 다른 자료다(다른 # 조각은 지운다). */
 const 자리조각 = /#((?:t|page)=[\d.:,hms]{1,40})(?:&.*)?$/i;
+/** X 게시물의 몇째 그림 · 영상인가. 주소()는 게시물 번호만 남기므로 #photo=2처럼 자리로 잇는다(GB7). */
+const X자리 = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/\w{1,20}\/status\/\d{5,25}\/(photo|video)\/(\d{1,2})(?![\w/])/i;
+const 자리읽기 = (url) => {
+  const x = X자리.exec(url);
+  return x ? `${x[1].toLowerCase()}=${x[2]}` : 자리조각.exec(url)?.[1] ?? null;
+};
 const 확장자갈래 = [[/\.gif$/i, 'gif'], [/\.(mp4|webm|mov|m4v)$/i, 'video'], [/\.(png|jpe?g|webp|svg|avif)$/i, 'image']];
 
 /**
@@ -24,8 +30,8 @@ export function 미디어맞추기(list) {
   for (const x of Array.isArray(list) ? list : []) {
     if (out.length >= 카드한도.mediaRefs) break;
     if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
-    const 바탕 = 주소(x.url), 자리 = 자리조각.exec(x.url || ''), label = 한줄(x.label, 카드한도.mediaLabel);
-    const url = 바탕 && 자리 ? `${바탕}#${자리[1]}` : 바탕;
+    const 바탕 = 주소(x.url), 자리 = 바탕 && 자리읽기(x.url.trim()), label = 한줄(x.label, 카드한도.mediaLabel);
+    const url = 자리 ? `${바탕}#${자리}` : 바탕;
     if (!url || !label || 본.has(url)) continue;
     const 적은 = typeof x.type === 'string' ? x.type.trim().toLowerCase() : '';
     let u;

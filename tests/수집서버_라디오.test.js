@@ -287,6 +287,10 @@ test('카드 검사 · 화면 자료(mediaRefs): 주소 · 무슨 화면인지�
   assert.deepEqual(미디어맞추기(['https://blog.synk-qa.kr/v.mp4#t=10,20', 'https://blog.synk-qa.kr/v.mp4#t=40,52&autoplay=1', 'https://blog.synk-qa.kr/v.mp4#t=10,20',
     'https://policy.synk-qa.kr/r.pdf#page=4', 'https://blog.synk-qa.kr/v.mp4#intro'].map(자리)).map((m) => m.url),
   ['https://blog.synk-qa.kr/v.mp4#t=10,20', 'https://blog.synk-qa.kr/v.mp4#t=40,52', 'https://policy.synk-qa.kr/r.pdf#page=4', 'https://blog.synk-qa.kr/v.mp4']);
+  // 한 X 게시물의 그래프 두 장은 다른 자료다(계정 이름은 지우고 몇째인지는 남긴다, GB7)
+  assert.deepEqual(미디어맞추기(['https://x.com/synk_qa/status/1234567890123456789/photo/1', 'https://x.com/synk_qa/status/1234567890123456789/photo/2?s=20',
+    'https://twitter.com/i/status/1234567890123456789/video/1', 'https://x.com/synk_qa/status/1234567890123456789', 'https://x.com/i/status/1234567890123456789/photo/2'].map(자리)).map((m) => m.url),
+  ['photo=1', 'photo=2', 'video=1'].map((x) => `https://x.com/i/status/1234567890123456789#${x}`).concat('https://x.com/i/status/1234567890123456789'));
   for (const 틀림 of [null, undefined, {}, '주소', [null, 3, []]]) assert.deepEqual(미디어맞추기(틀림), []);
   assert.deepEqual(카드맞추기(라디오카드({ mediaRefs: 화면자료() }), 'content', 라디오일).mediaRefs.map((m) => m.type), ['video', 'gif', 'image']);
   assert.deepEqual(카드맞추기(라디오카드(), 'content', 라디오일).mediaRefs, [], '화면 자료가 없는 카드는 빈 배열');

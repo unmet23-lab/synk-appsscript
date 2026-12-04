@@ -47,7 +47,14 @@ export function 근거확인기({ 한도 = 80, 읽기 = 공개쪽.읽기, 선택
 /** 주소의 사이트(www. 뺌). */
 export const 사이트 = (url) => { try { return new URL(url).hostname.replace(/^www\./i, '').toLowerCase(); } catch { return ''; } };
 
-/** 확인한 주소가 카드의 공식 원문인가: 공식 주소와 같은 사이트이고 모음 사이트가 아니다. */
+// 여러 사람이 한 호스트 아래 글을 올리는 곳. 호스트가 같아도 주인이 다르다(주최의 블로그 글과 남이 옮겨 적은 글이 모두 blog.naver.com이다).
+const 여럿이쓰는곳 = new RegExp('(^|\\.)(?:' + ['(?:blog|cafe|post|form)\\.naver\\.com', 'naver\\.me', '(?:blog|cafe)\\.daum\\.net', 'instagram\\.com', 'facebook\\.com', 'x\\.com', 'twitter\\.com',
+  'threads\\.(?:net|com)', 'youtube\\.com', 'youtu\\.be', 'tiktok\\.com', 'linkedin\\.com', 'reddit\\.com', 'brunch\\.co\\.kr', 'velog\\.io', 'medium\\.com', 'github\\.com', 'band\\.us',
+  '(?:pf|open)\\.kakao\\.com', 'forms\\.gle', '(?:docs|drive|sites)\\.google\\.com', 'notion\\.so', 'linktr\\.ee'].join('|') + ')$', 'i');
+/** 호스트만 같아서는 같은 주인이라고 볼 수 없는 주소인가. */
+export const 여럿이쓰는곳인가 = (url) => 여럿이쓰는곳.test(사이트(url));
+
+/** 확인한 주소가 카드의 공식 원문인가: 공식 주소와 같은 사이트이고 모음 사이트가 아니다(여럿이 쓰는 곳은 부르는 쪽이 같은 쪽인지 더 본다). */
 export function 공식원문인가(card, url) {
   if (!url || !card.officialUrl) return false;
   const a = 사이트(url), b = 사이트(card.officialUrl);

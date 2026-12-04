@@ -167,6 +167,12 @@ test('1단계 거르기: 공식 원문에서 확인한 지난 마감은 지남, 
   assert.deepEqual(모음.labels, [딱지.미확인마감]);
   const 인용없음 = 일단계(카드({ deadline: '2026-11-30', facts: [마감사실('인용 없음')] }), { 오늘 });
   assert.deepEqual([인용없음.status, 인용없음.labels], ['pending', [딱지.미확인마감]], '확인하지 못한 지난 마감은 딱지만 달고 판정에 남긴다');
+  // 네이버 블로그 · 인스타그램처럼 여럿이 쓰는 곳은 호스트가 같아도 남의 글이다: 공식 공고 글 그 자체에서 확인한 것만 공식이다(GB5)
+  for (const [공식글, 남의글] of [['https://blog.naver.com/synk_qa_host/1001', 'https://blog.naver.com/synk_qa_other/2002'], ['https://www.instagram.com/p/synkqa1/', 'https://www.instagram.com/p/synkqa2/'], ['https://forms.gle/synkqaA', 'https://forms.gle/synkqaB']]) {
+    const 본 = (url) => 일단계(카드({ officialUrl: 공식글, deadline: '2026-11-30', facts: [마감사실('확인됨', url)] }), { 오늘 });
+    assert.equal(본(공식글).status, 'expired', 공식글);
+    assert.deepEqual([본(남의글).status, 본(남의글).labels], ['pending', [딱지.미확인마감]], 남의글);
+  }
 
   // AI 금지는 공식 공고 쪽에서 확인한 인용이 있어도 거르지 않는다(무엇을 금지하는지는 판정이 인용을 읽고 가린다)
   const 금지 = { name: 'AI 조항', value: '생성형 AI 사용 불가', sourceUrl: 공식, quote: '생성형 AI를 활용한 작품은 접수하지 않습니다', check: '확인됨', checkedUrl: 공식 };
@@ -251,6 +257,11 @@ test('1단계 거르기(GC3 · 5회차 GN2): 공식 원문에서 확인한 인�
     '접수 2026-11-30',
     'Deadline: November 30, 2026',
     '참가 기간: 2026. 10. 1. ~ 2026. 11. 30.',
+    // 이름표가 둘이라 그 날짜가 마감인지 모른다(마감 칸은 비어 있다)
+    '접수일: 2026-11-30 / 마감일: —',
+    '접수일 2026-11-30 마감일 —',
+    '마감일: — / 접수일: 2026-11-30',
+    '마감일 — 접수일 2026-11-30',
   ]) {
     const r = 마감(q);
     assert.deepEqual([r.status, r.labels], ['pending', [딱지.틀밖마감]], q);
@@ -264,6 +275,8 @@ test('1단계 거르기(GC3 · 5회차 GN2): 공식 원문에서 확인한 인�
     '2026년 11월 30일(월) 18시까지 접수',
     '제출 기한: 2026. 11. 30. 23:59',
     '원서 접수 마감일은 2026-11-30 입니다',
+    '모집 마감일: 2026-11-30 월요일',
+    '접수 마감: 2026-11-30(일)',
     'Submissions are due by Monday, November 30, 2026.',
     'Entries accepted from October 1, 2026 until November 30, 2026',
     'The submission deadline is November 30, 2026.',

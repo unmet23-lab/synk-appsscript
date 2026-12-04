@@ -1861,14 +1861,14 @@ test('GPT 로그인 길은 하나다: 서버는 GPT 기기 로그인을 띄우�
   assert.match(글, /"\$OPT\/grok\/grok" --no-auto-update login --device-auth/);
   assert.match(글, /^\s*install-gpt-auth\)\s+locked install-gpt-auth run_paused install_gpt_auth /m);
   const src = fs.readFileSync(path.join(DIR, '설치.mjs'), 'utf8');
-  assert.match(src, /if \(which === 'gpt' \|\| which === 'gpt-pc'\) return gptLoginOnPc\(/);
+  assert.match(src, /if \(which === 'gpt' \|\| which === 'gpt-pc'\) \{\n[^\n]+\n\s+return gptLoginOnPc\(/);
   assert.ok(!/'login-gpt'/.test(src), '설치가 서버 기기 로그인 명령을 부르지 않는다');
   const pc = src.slice(src.indexOf('async function gptLoginOnPc('), src.indexOf('// ---------- 명령 ----------'));
   const 대조 = pc.indexOf('gptAuthProblem('), 넣기 = pc.indexOf("prep(host, ['install-gpt-auth', account]");
   assert.ok(대조 > 0 && 넣기 > 대조, '장부 메일과 대조한 뒤에만 서버에 넣는다');
   assert.match(pc.slice(대조, 넣기), /if \(problem\) throw/);
   // 승인을 기다리는 15분을 버리지 않게 기기 로그인을 띄우기 전에 서버 잠금이 비었는지 본다.
-  const 잠금 = pc.indexOf("prep(host, ['lock-check'])"), 띄움 = pc.indexOf("commandFor(bin, ['login', '--device-auth']");
+  const 잠금 = pc.indexOf("prep(host, ['lock-check'])"), 띄움 = pc.indexOf('commandFor(bin, gptLoginArgs(browser)');
   assert.ok(잠금 > 0 && 띄움 > 잠금, '기기 로그인 앞에 잠금을 본다');
 });
 
@@ -1972,6 +1972,11 @@ test('서버 준비(흉내 실행)(GS5): 판 폴더는 새 판의 단위 검증�
     const r = 판.설치하기(묶음);
     assert.equal(r.code, 0, r.err);
     assert.deepEqual(판들(), [직전, sha256(묶음).slice(0, 16)].sort());
+    // 풀다 끊긴 자리는 새 판을 풀기 전에 치운다: 새 묶음이 풀리다 멈춰도 앞의 .tmp는 이미 없다(GB6).
+    fs.mkdirSync(판.p('opt/synk-collect/releases/d.tmp'), { recursive: true });
+    const 깨진 = Buffer.from(JSON.stringify({ schema: 'synk-collect-bundle/v1', files: [{ path: '../밖', mode: 0o644, sha256: '', b64: '' }] }));
+    assert.notEqual(판.설치하기(깨진).code, 0);
+    assert.ok(!판들().includes('d.tmp'), 판들().join(' '));
   } finally { 판.done(); }
 });
 
@@ -1989,6 +1994,12 @@ test('서버 준비(흉내 실행)(GT1): 다른 라벨의 muse 로그인이 승�
     const 같은 = 판.run(['login-muse', 'muse1']);
     assert.equal(같은.code, 0, 같은.err);
     assert.ok(같은.log.includes(`systemctl stop ${u}`) && 같은.log.some((l) => l.startsWith('systemd-run ')), 같은.log.join('\n'));
+    // 안내를 기다리는 사이 다른 라벨의 로그인이 시작됐으면(단위가 그 라벨의 것) 그 안내를 보이지 않고 실패로 끝난다(GB2).
+    판.sd(`${u}.ActiveState`, 'inactive\n');
+    const 겹침 = 판.run(['login-muse', 'muse2']);
+    assert.notEqual(겹침.code, 0);
+    assert.match(겹침.err, /라벨 muse1의 muse 로그인이 시작돼 muse2의 안내를 보이지 않는다/);
+    assert.doesNotMatch(겹침.out, /로그인 안내/);
   } finally { 판.done(); }
 });
 
@@ -2090,7 +2101,9 @@ test('설치 서버 결과 읽기: 연결이 끊기거나 시간이 넘으면 �
 });
 
 test('GPT 로그인 옮기기: 구독 로그인이고 메일이 장부의 그 계정일 때만 옮긴다', async () => {
-  const { gptAuthProblem, idTokenEmail } = await 설치();
+  const { gptAuthProblem, idTokenEmail, gptLoginArgs } = await 설치();
+  // 기기 코드(기본)와 이 PC 브라우저(계정의 「기기 코드 로그인」이 꺼져 있을 때) 두 길의 codex 인자.
+  assert.deepEqual([gptLoginArgs(false), gptLoginArgs(true)], [['login', '--device-auth'], ['login']]);
   const b64 = (o) => Buffer.from(JSON.stringify(o)).toString('base64url');
   const jwt = (claims) => `${b64({ alg: 'none' })}.${b64(claims)}.sig`;
   const auth = (claims, more = {}) => JSON.stringify({ OPENAI_API_KEY: null, tokens: { id_token: jwt(claims), access_token: 'a', refresh_token: 'r'.repeat(40), account_id: 'x' }, last_refresh: '2026-12-03T00:00:00Z', ...more });
