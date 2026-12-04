@@ -19,12 +19,12 @@
 | Claude 구독 주간 몫(Fable 포함) | Code 탭 세션에서 `mcp__ccd_session_mgmt__get_usage`. 무인 PC CLI가 걸린 한도는 운영 사본의 `output/크레딧작업/구독한도.json` |
 | GPT(Codex) 계정 | `node tools/codex계정.js` — 계정마다 요금제, 주간 몫, 막힌 시각이 나온다 |
 | Gemini agy(카본 CLI · 서버 예약 조사) | PowerShell에서 `agy -p "/usage" --output-format json` |
-| Gemini 웹 다섯 줄(카본 검수 · 그림 · 딥리서치) | 그 계정의 웹 사용량 화면 `/usage`(reCAPTCHA가 뜨면 유호님이 체크하신다). 줄마다 하루 쓰임은 `차례.py gemini 쓰임` |
+| Gemini 웹 여섯 줄(카본 검수 · 그림 · 딥리서치) | 그 계정의 웹 사용량 화면 `/usage`(reCAPTCHA가 뜨면 유호님이 체크하신다). 줄마다 하루 쓰임은 `차례.py gemini 쓰임` |
 | OpenAI API(받아쓰기 · GPT 검수 API 길) | ego에서 플랫폼 결제 화면을 읽는다. 읽는 명령은 없다. GPT 검수가 조직마다 쓴 어림은 `~/SYNK_보안/openai_검수장부.jsonl`에 줄마다 남는다(아래 [GPT](#gpt) 절) |
 | 힉스필드 | MCP `balance` — 어느 계정인지도 함께 나온다 |
 | 드리미나 | 드리미나 CLI `auth account --profile unmet23`(주 계정, Advanced)과 `--profile ultra`(77yuhbs)를 Bash 도구로 읽는다. `availableCredits`가 지금 잔액이다. PowerShell 도구로 읽으면 로그인이 풀린 것처럼 나온다. 11-17 unmet23은 20,918이었다 |
 | Flow 크레딧(세 계정) | `node tools/플로우영상.js 계정` — 실행기가 마지막으로 읽은 값과 경고, 다시 차는 때다. 지금 값은 ego에서 그 계정 Flow 오른쪽 위 계정 창을 연다(`flow.google.com/u/<번호>`, 번호는 계정 표시로 확인) |
-| Google Cloud 크레딧 | ego에서 그 계정 결제 콘솔의 「크레딧」(77yuhbs `013A36-17619E-CE0D07`, unmet23 `0161FA-7C996C-F1B948`, yuhobuilds `01561A-265847-B271FE` 선불 반영 대기). Gemini API 쪽 남은 값은 AI Studio 결제 화면 |
+| Google Cloud 크레딧 | ego에서 결제 콘솔 「크레딧」(77yuhbs `013A36-17619E-CE0D07`, unmet23 `0161FA-7C996C-F1B948`, yuhobuilds `010D9D-044499-AC5283`). Gemini API 쪽은 AI Studio 결제 화면 |
 | 허깅페이스 ZeroGPU | `python -X utf8 tools/허깅페이스.py 한도` |
 | 그록 · 일레븐랩스 | 읽는 명령이 없어 웹 화면을 본다 |
 
@@ -118,9 +118,9 @@ Fable로 검수할 때는 **5.2(`claude-fable-5-2`)**로만 부른다(2026-11-11
 ## 제미나이(카본) 계정
 
 - **계정 구성(Ultra 20x 셋 + 가족 넷):** `77yuhbs@gmail.com`(관리자, 가족 `unmet25 · 77unmet · synk.yuh · unmet22`, 자리 1 남음)과 따로 결제한 `unmet23@gmail.com`(11-26)·`yuhobuilds`(12-04, 가족 없음)을 쓴다. 업무 Google Docs/Sheets는 기존 `unmet23` 연결·공유 범위를 유지하고 유료 Gemini API로 넘어가지 않는다.
-- **Gemini 웹(앱) 다섯 줄:** 웹 몫은 계정마다 따로다. 다섯 계정(`77yuhbs · unmet25 · 77unmet · synk.yuh · unmet22`)이 ego `Profile 7`(「유호」)에 로그인돼 있고 공용 차례(`synk-vendor/_공용차례/차례.py`)의 `gemini` 줄 `a~e`가 빈 줄을 쓴다(`tools/아르곤웹.js` · `tools/미학맹검.js`). 77unmet·unmet22의 복구 수단 추가 권고 알림은 무시한다(11-14 확정). 웹 사진은 워터마크 끔 · 모드 카본 높음 · 머리색 hex · 「혼자 나오게」를 적고 자동 작업은 ego에서만 한다.
-- **공식 CLI(agy)와 서버 예약 조사:** 가족끼리는 agy 몫을 공유하므로 이 PC agy는 `77yuhbs`를 쓰다 바닥나면 `tools/lib/agy계정.js`가 별도 결제 계정 `unmet23`(`gemini-um23a7k2`, 12-01)·`yuhobuilds`(`gemini-f9aedei0`, 12-04)로 자동 전환한다(`AiSubscriptions\accounts\`). 서버 예약 조사(매일 05:00 `full`)는 `gemini-4-carbon-high`로 돈다([운영 안내](../tools/argon-schedules/README.md)).
-- **월 크레딧:** Ultra 20x마다 Flow 월 25,000(+일 50, 이월 없음)과 Google 개발자 프로그램 월 $100 Cloud 크레딧(77yuhbs `…CE0D07`, unmet23 `…F1B948`, yuhobuilds `…B271FE` 선불 반영 대기, [돈장부](_ops/돈장부.json))이 들어온다. `agy /credits`의 별도 구매 크레딧은 켜지 않는다. 10~11월 실측 이력은 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#제미나이카본-계정)에 있다.
+- **Gemini 웹(앱) 여섯 줄:** 웹 몫은 계정마다 따로다. 여섯 계정(`77yuhbs · unmet25 · 77unmet · synk.yuh · unmet22 · yuhobuilds`)이 ego `Profile 7`에 로그인돼 있고 `synk-vendor/_공용차례/차례.py`의 `gemini` 줄 `a~f`가 빈 줄을 쓴다(`tools/아르곤웹.js` · `tools/미학맹검.js`). 77unmet·unmet22 복구 알림은 무시한다(11-14). 웹 사진은 워터마크 끔 · 카본 높음 · 머리색 hex · 「혼자 나오게」를 적고 ego에서만 한다.
+- **공식 CLI(agy)와 서버 예약 조사:** 가족끼리는 agy 몫을 공유하므로 `tools/lib/agy계정.js`가 전용 폴더 `77yuhbs`(`gemini-77yuhbs0`)·`unmet23`(`gemini-um23a7k2`)·`yuhobuilds`(`gemini-f9aedei0`) 세 계정을 자동 전환한다(`AiSubscriptions\accounts\`). 서버 예약 조사(매일 05:00 `full`)는 `gemini-4-carbon-high`로 돈다([운영 안내](../tools/argon-schedules/README.md)).
+- **월 크레딧:** Ultra 20x마다 Flow 월 25,000(+일 50, 이월 없음)과 Google 개발자 프로그램 월 $100 Cloud 크레딧(77yuhbs `…CE0D07`, unmet23 `…F1B948`, yuhobuilds `…AC5283` 활성, [돈장부](_ops/돈장부.json))이 들어온다. `agy /credits`의 별도 구매 크레딧은 켜지 않는다. 10~11월 실측 이력은 [경과 보관](_ops/보관/AI_계정과_크레딧_경과기록.md#제미나이카본-계정)에 있다.
 
 ## GPT
 
