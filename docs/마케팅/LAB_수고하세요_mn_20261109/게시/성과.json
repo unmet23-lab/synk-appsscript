@@ -320,6 +320,17 @@
         }
       },
       {
+        "계정": "lab-jp-instagram",
+        "채널": "인스타 @synk.jp",
+        "주소": "https://www.instagram.com/reel/DggzAqxPF0o/",
+        "형식": "instagram-reels",
+        "게시": "2026-12-04T04:00:04.000Z",
+        "훅": null,
+        "역할": "권위",
+        "시점": {},
+        "화면필요": []
+      },
+      {
         "계정": "lab-instagram",
         "채널": "인스타 @synk.mn",
         "주소": "https://www.instagram.com/reel/DfrlP69HPzH/",
@@ -815,6 +826,17 @@
             "까닭": null
           }
         },
+        "화면필요": []
+      },
+      {
+        "계정": "lab-jp-youtube",
+        "채널": "유튜브 @synklabjapan",
+        "주소": "https://www.youtube.com/watch?v=SRyD_t9FaUE",
+        "형식": "youtube-shorts",
+        "게시": "2026-12-04T04:00:16.000Z",
+        "훅": null,
+        "역할": "권위",
+        "시점": {},
         "화면필요": []
       },
       {
