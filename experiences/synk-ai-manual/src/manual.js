@@ -923,8 +923,10 @@
     // 저장 결과는 저장 단추 바로 아래 한 줄로도 보인다(Fable F1). 화면 읽기 프로그램에는 같은 글이 알림(#mn-live)으로 간다.
     // 다음에 무엇이든 바꾸면(적기 · 체크 · 일 고르기 · 불러오기 · 지우기) 그 줄을 걷는다. 붉은 글은 쓰지 않는다(설계 「화면」)
     const msg = h('p', { class: 'mn-labmsg', hidden: true });
-    const say = (text, bad) => { msg.textContent = text; msg.hidden = false; if (bad) msg.dataset.state = 'fail'; else delete msg.dataset.state; };
-    const hush = () => { if (msg.hidden) return; msg.hidden = true; msg.textContent = ''; delete msg.dataset.state; };
+    // 쓰기가 막힌 채 저장본을 지웠을 때의 안내는 목록 안, 지운 그 줄 자리에 보인다(Fable r3 · r4). 목록이 비면 초점을 이 줄로 옮긴다
+    const delMsg = h('li', { class: 'mn-labmsg mn-labdelmsg', hidden: true, tabindex: '-1' });
+    const say = (text, bad, at = msg) => { at.textContent = text; at.hidden = false; if (bad) at.dataset.state = 'fail'; else delete at.dataset.state; };
+    const hush = () => { for (const p of [msg, delMsg]) if (!p.hidden) { p.hidden = true; p.textContent = ''; delete p.dataset.state; } };
     // 쓰기가 실패하면(저장 공간이 찼거나 막힘) 그동안은 이 탭의 값이 정본이다. 저장소의 옛 값을 받아 적던 글을 지우지 않고,
     // 칸 아래와 맨 아래 안내를 「저장되지 않아요」로 바꾼다. 쓰기가 다시 되면 처음 안내로 돌아온다(Fable F5)
     let broken = false;
@@ -1115,10 +1117,13 @@
       // 같은 일 · 같은 값의 저장본은 목록에 하나뿐이다(saveLab이 합친다). 날짜까지 견주지 않아 다른 탭이 다시 저장한 것도 지운다
       const ok = commit(() => { st.saved = st.saved.filter(x => !(x.task === e.task && sameValues(x.values, e.values))); });
       paintSaved();
-      // 쓰기가 막혀 지운 것을 저장하지 못했으면, 이 화면에서만 지웠고 새로 고치면 다시 보일 수 있다고 알린다(Fable r2 FA3)
+      // 쓰기가 막혀 지운 것을 저장하지 못했으면, 이 화면에서만 지웠고 새로 고치면 다시 보일 수 있다고 알리고(Fable r2 FA3) 지운 자리에도 보인다.
+      // 목록 맨 아래에 두면 저장본이 많을 때 화면 밖이다(r4에서 재 봄: 여섯 가운데 첫 줄을 지우면 휴대폰 화면 아래로 나갔다)
+      if (!ok) { say(T.labDeleteFail, true, delMsg); savedList.insertBefore(delMsg, savedList.children[i] || null); }
       live(ok ? T.labDeleted : T.labDeleteFail);
       const next = $$('button[data-load]', savedList);
-      (next[Math.min(i, next.length - 1)] || saveBtn).focus();
+      (next[Math.min(i, next.length - 1)] || (ok ? saveBtn : delMsg)).focus();
+      if (!ok) delMsg.scrollIntoView({ block: 'nearest' });   // 줄 위쪽이 화면 위로 잘린 채 지웠을 때만 움직인다
     };
     saveBtn.addEventListener('click', () => {
       const t = taskOf(st.task);
@@ -1153,8 +1158,12 @@
     // 다른 탭이 이 열쇠를 바꾸면(적기 · 체크 · 저장 · 모두 지우기) 이 탭의 칸 · 체크 · 저장 목록도 그 값으로 맞춘다(C1). 고른 직무와 일은 그대로 둔다.
     addEventListener('storage', e => {
       if (!store || e.storageArea !== store || (e.key !== KEY && e.key !== null)) return;
-      // 쓰기가 막힌 탭도 다른 탭의 「모두 지우기」(열쇠가 없어짐)는 받는다. 받지 않으면 쓰기가 다시 될 때 지운 저장본을 통째로 되살린다(Fable r2 FA2)
-      if (broken && (e.key === null || e.newValue === null)) { const f = readLab(null, B); st.drafts = f.drafts; st.done = f.done; st.saved = f.saved; }
+      const wiped = e.key === null || e.newValue === null;
+      // 쓰기가 막힌 동안에는 이 탭의 값이 정본이라 다른 탭이 적은 것을 받지 않는다. 목록을 다시 그리지도 않는다(그리면 목록 안의 지우기 안내가 걷힌다, Fable r5)
+      if (broken && !wiped) return;
+      if (wiped) hush();   // 다른 탭이 모두 지웠으면 「저장했어요」도 「다시 보일 수 있어요」도 더는 맞지 않는다
+      // 다만 다른 탭의 「모두 지우기」(열쇠가 없어짐)는 받는다. 받지 않으면 쓰기가 다시 될 때 지운 저장본을 통째로 되살린다(Fable r2 FA2)
+      if (broken) { const f = readLab(null, B); st.drafts = f.drafts; st.done = f.done; st.saved = f.saved; }
       else adopt();
       syncFields(null); paintPrompt(); syncSteps(); paintSaved();
     });
@@ -1213,9 +1222,11 @@
     book.hidden = false;
     $('#gate-note').hidden = true;
     // 저장된 코드로 바로 열 때는 문턱을 그리지 않는다. 코드를 넣어 열 때만 강의장 화면의 코드 칸이 0.24초 접힌다(들어왔음을 안다).
-    const showSlides = () => { gate.hidden = true; slides.hidden = false; $('#slide-ctl').hidden = false; };
-    if (still || !(opts && opts.focus)) showSlides();
-    else { gate.classList.add('is-leaving'); setTimeout(showSlides, 240); }
+    const shown = new Promise(done => {
+      const showSlides = () => { gate.hidden = true; slides.hidden = false; $('#slide-ctl').hidden = false; done(); };
+      if (still || !(opts && opts.focus)) showSlides();
+      else { gate.classList.add('is-leaving'); setTimeout(showSlides, 240); }
+    });
     const state = { weeks: [], season: null, stale: true, open: new Set(), slide: 0 };
     const fallbackWeek = FALLBACK && FALLBACK.week ? FALLBACK : null;
     let fetched = null;
@@ -1256,7 +1267,19 @@
       target.scrollIntoView({ block: 'start', behavior: user && !still ? 'smooth' : 'auto' });
       if (focusEl) { if (focusEl.tagName === 'H2') focusEl.tabIndex = -1; focusEl.focus({ preventScroll: true }); }
       if (user && location.hash !== hash) history.pushState(null, '', hash);
-      return true;
+      return { target, focusEl };
+    };
+    // 주소로 바로 연 자리 지키기. 크롬은 주소의 구역을 스스로 한 번 더 처리하며 초점을 지우고, 늦게 온 글꼴과 접힌 코드 칸은 위쪽 높이를 바꿔 자리를 민다.
+    // 초점은 비어 있을 때만 돌려주고, 자리는 다 받은 뒤에도 그대로일 때만 다시 맞춘다(그 사이에 독자가 움직였으면 끌고 가지 않는다)
+    const keep = async ({ target, focusEl }) => {
+      const y = scrollY, n = moves;
+      const painted = () => new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+      await painted();
+      if (moves === n && focusEl && document.activeElement === document.body) focusEl.focus({ preventScroll: true });
+      await Promise.all([shown, document.readyState === 'complete' || new Promise(r => addEventListener('load', r, { once: true }))]);
+      if (document.fonts) await document.fonts.ready;
+      await painted();
+      if (moves === n && Math.abs(scrollY - y) < 2) target.scrollIntoView({ block: 'start', behavior: 'auto' });
     };
     renderLab(go);
     if (opts && opts.noStore) $('#week-body').prepend(h('p', { class: 'mn-note', role: 'status', text: T.noStore }));
@@ -1267,7 +1290,11 @@
     const route = parseRoute(hash);
     const before = moves;
     if (route && ['switches', 'check', 'mail'].includes(route.section)) await kitReady;
-    if (moves === before && !(route && go(hash, false)) && opts && opts.focus) setTimeout(() => slides.focus({ preventScroll: true }), still ? 0 : 250);
+    if (moves === before) {
+      const at = route && go(hash, false);
+      if (at) keep(at);
+      else if (opts && opts.focus) setTimeout(() => slides.focus({ preventScroll: true }), still ? 0 : 250);
+    }
     watchToc();
   }
 

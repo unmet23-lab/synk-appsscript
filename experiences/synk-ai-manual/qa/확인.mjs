@@ -425,6 +425,12 @@ async function labMore(browser, engName, chromium) {
     const del = page.locator('#lab-body .mn-labsavedrow', { hasText: '첫 칸 글' }).locator('button[data-del]');
     await del.click(); await del.click();
     ok(engName, nw, '쓰기가 막힌 채 지우면 이 화면에서만 지웠다고 알림', await liveHas(page, T.labDeleteFail) && (await rowsN(page)) === 1);
+    // 같은 글이 저장 목록 안, 지운 그 줄 자리에도 보인다(Fable r3 · r4). 남은 줄이 있으면 초점은 그 줄에 있다
+    const dm = '#lab-body .mn-labdelmsg';
+    ok(engName, nw, '지우기 안내가 지운 자리에 보임', await page.isVisible(dm) && (await page.textContent(dm)) === T.labDeleteFail && (await page.getAttribute(dm, 'data-state')) === 'fail'
+      && await page.evaluate(s => document.querySelector(s).parentElement.classList.contains('mn-labsaved') && !!document.activeElement.closest('.mn-labsavedrow'), dm));
+    { const r = await layoutIssues(page); ok(engName, nw, '지우기 안내 넘침 · 잘림 없음', noIssues(r), JSON.stringify(r)); }
+    await shot(page.locator('#lab-body .mn-labblock', { has: page.locator('.mn-labsaved') }), page, path.join(SHOTS, `${engName}-${nw}-실습-지우기안내.png`));
     // 쓰기가 막힌 동안 다른 탭이 모두 지우면 이 탭도 받고, 쓰기가 다시 되어도 지운 저장본을 되살리지 않는다(Fable r2 FA2)
     const b = await ctx.newPage();
     b.setDefaultTimeout(Number(process.env.SYNK_QA_STEP_MS) || 20000);
@@ -432,10 +438,31 @@ async function labMore(browser, engName, chromium) {
     b.on('pageerror', e => errors.push(`둘째 탭 ${e}`));
     b.on('console', m => { if (m.type() === 'error') errors.push(`둘째 탭 ${m.text()}`); });
     await b.goto(BASE); await waitOpen(b); await waitKit(b);
+    // 다른 탭이 그냥 적는 것은 막힌 탭이 받지 않으므로 목록을 다시 그리지 않고, 지우기 안내도 그대로 남는다(Fable r5)
+    await b.fill(inp, '둘째 탭 글'); await page.waitForTimeout(400);
+    ok(engName, nw, '다른 탭이 적어도 막힌 탭의 지우기 안내는 남음', await page.isVisible(dm) && (await page.inputValue(inp)) === '첫 칸 글');
     await b.click('#lab-body .mn-labwipe'); await b.click('#lab-body .mn-labwipe');
     ok(engName, nw, '쓰기가 막힌 탭도 다른 탭의 모두 지우기를 받음', await seen(page, s => !document.querySelector('#lab-body .mn-labsavedrow') && document.querySelector(s).value === '', inp));
+    ok(engName, nw, '다른 탭이 모두 지우면 지우기 안내도 걷음', !(await page.isVisible(dm)));
+    // 마지막 저장본까지 지우면 목록이 비어 초점이 갈 줄이 없다. 초점과 화면이 안내 줄에 머문다
+    await page.fill(inp, '막힌 가게'); await page.click('#lab-body .mn-labsave');
+    const last = page.locator('#lab-body .mn-labsavedrow button[data-del]');
+    await last.click(); await last.click();
+    const at = await page.evaluate(s => { const p = document.querySelector(s), r = p.getBoundingClientRect(); return { focus: document.activeElement === p, top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight }; }, dm);
+    ok(engName, nw, '마지막 저장본을 지우면 안내 줄이 화면 안에서 초점을 받음', (await rowsN(page)) === 0 && at.focus && at.top >= 0 && at.bottom <= at.h && (await page.textContent(dm)) === T.labDeleteFail, JSON.stringify(at));
+    // 저장본 여섯 가운데 첫 줄을 지워도 안내가 화면 안에 있다(r4). 목록 맨 아래에 두면 휴대폰 화면 밖이다
+    await page.evaluate(() => { window.__full = false; });
+    for (let i = 1; i <= 6; i++) { await page.fill(inp, `가게 ${i}`); await page.click('#lab-body .mn-labsave'); }
+    await page.evaluate(() => { window.__full = true; });
+    { const first = page.locator('#lab-body .mn-labsavedrow button[data-del]').first();
+      await first.evaluate(b => b.scrollIntoView({ block: 'center' }));
+      await first.click(); await first.click();
+      const at6 = await page.evaluate(s => { const r = document.querySelector(s).getBoundingClientRect(); return { top: Math.round(r.top), bottom: Math.round(r.bottom), h: innerHeight, rows: document.querySelectorAll('#lab-body .mn-labsavedrow').length }; }, dm);
+      ok(engName, nw, '저장본 여섯 가운데 첫 줄을 지워도 안내가 화면 안에 보임', at6.rows === 5 && at6.top >= 0 && at6.bottom <= at6.h && await page.isVisible(dm), JSON.stringify(at6)); }
+    for (let i = 0; i < 5; i++) { const d = page.locator('#lab-body .mn-labsavedrow button[data-del]').first(); await d.click(); await d.click(); }
     await page.evaluate(() => { window.__full = false; });
     await page.fill(`#lf-${k1}`, '다시 적은 글');
+    ok(engName, nw, '다음에 바꾸면 지우기 안내를 걷음', !(await page.isVisible(dm)));
     const kept = await page.evaluate(k => JSON.parse(localStorage.getItem(k) || 'null'), C.STORE.lab);
     const drafts = kept ? Object.values(kept.drafts || {}).flatMap(d => Object.values(d)) : [];
     ok(engName, nw, '쓰기가 다시 되면 이 탭의 값을 쓰고 지운 저장본은 되살리지 않음', !(await page.isVisible('#lab-body .mn-labwarn')) && (await page.textContent('#lab-body .mn-labfoot')).includes(T.labLocal) && !!kept && kept.saved.length === 0 && drafts.includes('다시 적은 글') && !drafts.includes('첫 칸 글') && (await rowsN(page)) === 0, JSON.stringify(kept).slice(0, 200));
@@ -623,6 +650,25 @@ async function fullFlow(browser, engName) {
       ok(engName, w, '주소만 바꿔도 그 점검표 탭', await page.waitForFunction(id => document.getElementById('cl-' + id).getAttribute('aria-selected') === 'true', BOOK.checklists[1].id).then(() => true, () => false));
     }
     ok(engName, w, `오류 없음(${hash})`, errors.length === 0, errors.join(' | '));
+    await ctx.close();
+  }
+  // 글꼴이 늦게 와서 위쪽 글의 높이가 바뀌어도 연 자리와 초점을 지킨다(느린 연결). 그 사이에 독자가 내렸으면 끌어올리지 않는다
+  for (const moved of [false, true]) {
+    const { ctx, page } = await newPage(browser, w, { unlocked: true });
+    let release;
+    const held = new Promise(r => { release = r; });
+    await page.route(/\.woff2(\?|$)/, async r => { await held; await r.continue().catch(() => {}); });
+    await page.goto(BASE + '#lab', { waitUntil: 'commit' }); await waitOpen(page); await waitKit(page);
+    const early = await page.waitForFunction(() => document.activeElement && document.activeElement.id === 'lab-title', null, { timeout: 10000 }).then(() => true, () => false);
+    await settle(page);
+    if (moved) { await page.mouse.wheel(0, 900); await page.waitForTimeout(400); await settle(page); }
+    release();
+    await page.waitForLoadState('load');
+    await page.evaluate(() => document.fonts && document.fonts.ready.then(() => true));
+    await page.waitForTimeout(300); await settle(page);
+    const r = await page.evaluate(() => ({ top: Math.round(document.getElementById('lab').getBoundingClientRect().top), id: (document.activeElement || {}).id }));
+    if (moved) ok(engName, w, '글꼴을 기다리는 사이에 내렸으면 끌어올리지 않음', r.top < -300, `top=${r.top}`);
+    else ok(engName, w, '글꼴이 늦게 와도 #lab 자리와 초점을 지킴', early && r.id === 'lab-title' && r.top > -2 && r.top < 60, `top=${r.top} 초점=${r.id}`);
     await ctx.close();
   }
   // 긴 값 · 저장 여섯 · 보충 글꼴(375 폭)
