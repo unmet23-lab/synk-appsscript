@@ -81,7 +81,7 @@ function panelButton({cls=[],attrs={}},{screen=false}={}){
 }
 
 test('학습 목표 판의 「내 위치 보기」 줄과 홈 「이번 주 계획」도 막는다(11-25 Fable P2: 홈 막음을 돌아가는 길)',()=>{
- assert.equal(SOON_PANEL_ENTRIES,'.study-position-row');
+ assert.equal(SOON_PANEL_ENTRIES,'.study-position-row,[data-world="campus-cafe"]');
  assert.ok(soonTarget(panelButton({cls:['life-row','study-position-row'],attrs:{'data-view':'position'}})),'학습 목표 판(막는 판 표시 없음)의 내 위치 줄');
  assert.equal(soonTarget(panelButton({cls:['quiet-button'],attrs:{'data-view':'position'}})),null,'막는 판이 아닌 판의 다른 단추는 지나간다');
  assert.equal(soonTarget(panelButton({cls:['life-row','study-position-row'],attrs:{'data-view':'position'}}),{on:false}),null,'꺼져 있으면');
@@ -91,6 +91,12 @@ test('학습 목표 판의 「내 위치 보기」 줄과 홈 「이번 주 계�
  const home=fs.readFileSync(new URL('../../brand-opening/home.html',import.meta.url),'utf8');
  const board=home.slice(home.indexOf('class="lobby-action life-home-board"'),home.indexOf('</main>'));
  assert.match(board,/id="study-plan-button" data-view="plan"/,'홈 카드의 이번 주 계획');
+});
+
+test('싱크타운 판에서는 캠퍼스 카페 문만 막고, 동네 열기는 지나간다(12-05)',()=>{
+ assert.ok(soonTarget(panelButton({cls:['plain-button'],attrs:{'data-world':'campus-cafe'}})),'캠퍼스 카페 문 열기');
+ assert.equal(soonTarget(panelButton({cls:['felt-button'],attrs:{'data-world':'town-preview'}})),null,'내 차림으로 동네 열기');
+ assert.equal(soonTarget(panelButton({cls:['plain-button'],attrs:{'data-world':'campus-cafe'}}),{on:false}),null,'꺼져 있으면');
 });
 
 test('막는 판과 단추 목록: 배우기 · 놀이 판의 들어가는 단추만, 돌아가기 · 닫기 · 학습 알림은 빼고',()=>{

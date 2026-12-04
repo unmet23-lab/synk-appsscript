@@ -13,6 +13,7 @@ import {createWritingPractice,writingRow,loadWritingBank,writingReady,writingCan
 import {createWorldReminders,createTrailTimes} from './world-reminder-device.mjs';
 import {createWorldPush} from './world-push.mjs';
 import {createTownWorldHost} from './world-town-client.mjs';
+import {openCampusCafe,cafeTimes,clearCafeTimes} from './world-campus-cafe.mjs';
 import {createLifeSession,sheetResource} from './world-session.mjs';
 import {WARDROBE_ITEMS} from '../synk-world-home/wardrobe-catalog.mjs';
 import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../synk-world-home/wardrobe-workbench.mjs';
@@ -20,7 +21,7 @@ import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../syn
 import {play as playSound,getPref} from '../brand-opening/world-sound.mjs'
 import {profilePhoto,welcomePhoto} from '../brand-opening/tutor-photos.mjs';
 // 화면 언어(10-19 1판): 계정 연결·로그인 안내·저장 확인·오류는 고른 언어로. 첫 문장 놀이·타운·노래 화면은 2판까지 한국어다.
-import {t,tMessage,currentLang,setLang,hasString,situationName,meText} from '../brand-opening/world-lang.mjs';
+import {t,tMessage,currentLang,setLang,onLang,hasString,situationName,meText} from '../brand-opening/world-lang.mjs';
 import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-sync.mjs';
 import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
@@ -562,6 +563,7 @@ function studyTimes(snapshot){
  for(const day of Object.values(snapshot?.daily?.days||{}))for(const item of Object.values(day?.items||{}))add(item?.observedAt);
  for(const at of life.trail?.read()||[])add(at);
  try{for(const at of readWritingSummary({storage:localStorage,owner:writingOwnerId()}).times)add(at);}catch{}
+ try{for(const at of cafeTimes({storage:localStorage,owner:writingOwnerId()}))add(at);}catch{}
  // 말하기 연습(모듈을 불렀을 때만): 이번 주 계획의 말하기 칸도 남은 연습으로 세므로, 말한 날은 그날 이미 공부한 날이다.
  try{if(speakingModule)for(const at of speakingModule.readSpeakingSummary({storage:localStorage,owner:writingOwnerId()}).times)add(at);}catch{}
  return times;
@@ -760,7 +762,15 @@ async function photo(){
 }
 // 동네 입구: 미리보기 그림(위 모노 라벨·LED 칩) + 한 줄 + LED 블록 + 흰 알약 하나. PC 가운데 넓은 판에서는 그림 왼쪽·글 오른쪽.
 function townSheet({chip,lead,blocks,actions}){return `<div class="ws-wrap"><div class="ws-town"><figure class="ws-town-art"><img class="town-preview" src="assets/town.webp" alt="싱크타운 광장 그림"><figcaption><span class="ws-town-label">SYNK TOWN</span><span class="ws-chip"><i class="ws-led" data-tone="${chip.tone}"></i>${chip.text}</span></figcaption></figure><div class="ws-town-side"><p class="ws-lead">${lead}</p>${blocks}<div class="world-actions">${actions}</div></div></div></div>`;}
-const TOWN_LEAD='내 차림 그대로 동네를 걸어요. 찻집·공방·온실에 들러 이웃과 이야기해요.';
+// 배우기가 「준비 중」인 문서(공개본)에서는 카페도 막힌다(world-learn-soon.mjs). 그때 시트는 앞 판의 글 그대로 지금 열리는 동네가 앞이고,
+// 카페 단추는 둘째에 남아 누르면 준비 중 안내를 띄운다. 로컬 시험 서버는 <html data-learn-soon="off">라 카페가 열린다.
+const cafeSoon=()=>LEARN_SOON&&document.documentElement?.dataset?.learnSoon!=='off';
+const townLead=()=>cafeSoon()?'내 차림 그대로 동네를 걸어요. 찻집·공방·온실에 들러 이웃과 이야기해요.':'캠퍼스 카페에서 손님과 한국어로 이야기하고, 내 차림으로 동네도 걸어요.';
+// 싱크타운에서 들어가는 두 곳. 첫 가게인 캠퍼스 카페가 앞이다.
+function townDoors(){
+ const doors=[['campus-cafe','캠퍼스 카페 문 열기'],['town-preview','내 차림으로 동네 열기']];if(cafeSoon())doors.reverse();
+ return doors.map(([to,name],later)=>`<button class="${later?'plain':'felt'}-button" data-world="${to}">${name}${later?'':' <span aria-hidden="true">→</span>'}</button>`).join('');
+}
 // 입장 조회(town/entry)의 이유: learning-check(마을 준비 확인이 아직) · access(확인은 마쳤는데 체험·이용권이 없음).
 // 이용권이 없다는 것을 한국어 미통과로 보이지 않는다(학습·개인화 다리 §4-2 · 마을 설계 §1-2). 급수·점수를 보이지 않는다.
 let townEntry=null,quietTown=null;
@@ -796,11 +806,20 @@ function townPlacement(){
 async function town(){if(operating){if(!client.snapshot)return signIn();try{let entry=await client.request('town/entry'),opened=false;townEntry=entry;
  // 학습 동기화를 켠 계정은 서버에 모인 첫 답으로 먼저 확인한다(답을 싣지 않는다). 동기화를 끈 계정은 시트에서 알린 뒤 시작 단추로 보낸다.
  if(!entry.allowed&&entry.reason==='learning-check'&&account.supportsTownCheck&&account.preferences()?.enabled===true){try{const checked=await client.request('town/check',{method:'POST',body:{bankHash:worldPosition?.topik?.hash||null,sound:townSound()}});townEntry=checked;opened=checked.allowed===true;if(opened)entry=checked;}catch{/* the sheet still offers the ready check */}}
- if(!entry.allowed){townLocked(townEntry);return;}const state=await client.request('town/state'),binding=state.binding,sharing=binding?.sharing;show('싱크타운',townSheet({chip:{tone:'ok',text:'내 차림 그대로'},lead:TOWN_LEAD,blocks:`${opened?notice('READY','ok','마을이 열렸어요','싱크타운에서 첫 이야기가 기다려요.'):''}${notice('MY TOWN','ok','타운 기록은 SYNK ID에 저장돼요',`다른 기기에서 로그인해도 이어져요.${binding?.kind==='academy'?' 반에 보여 줄 활동은 아래에서 따로 골라요.':' 반에 들어가면 반에 공유할지 고를 수 있어요.'}`)}${binding?.classId?`<label class="world-notice" data-label="SHARING"><span><input type="checkbox" data-town-sharing data-revision="${Number(sharing?.revision)||0}" ${sharing?.enabled?'checked':''} ${sharing?.blockedByLearningSharing?'disabled':''}> 타운 활동을 반에 공유하기</span><span>${sharing?.blockedByLearningSharing?'학습 공유를 켠 뒤에 타운 공유를 고를 수 있어요.':'켠 뒤에 새로 한 타운 활동만 공유해요. 꺼도 내 기록은 남아요.'}</span></label>`:''}`,actions:'<button class="felt-button" data-world="town-preview">내 차림으로 동네 열기 <span aria-hidden="true">→</span></button>'}),'world-town');}catch(error){home.toast(errorText(error));}return;}show('싱크타운',townSheet({chip:{tone:'info',text:'테스트 계정 미리보기'},lead:TOWN_LEAD,blocks:notice('PREVIEW','info','차림 연결만 확인하는 미리보기예요','실제 타운의 TOPIK 1급+ 조건·이용권·입장 권한은 주지 않아요.'),actions:`<button class="felt-button" data-world="town-preview">${client.snapshot?'내 차림으로 동네 열기':'테스트 계정 연결하기'} <span aria-hidden="true">→</span></button><button class="quiet-button" data-action="hangul">한글부터 배우기</button>`}),'world-town');}
+ if(!entry.allowed){townLocked(townEntry);return;}const state=await client.request('town/state'),binding=state.binding,sharing=binding?.sharing;show('싱크타운',townSheet({chip:{tone:'ok',text:'내 차림 그대로'},lead:townLead(),blocks:`${opened?notice('READY','ok','마을이 열렸어요','싱크타운에서 첫 이야기가 기다려요.'):''}${notice('MY TOWN','ok','타운 기록은 SYNK ID에 저장돼요',`다른 기기에서 로그인해도 이어져요.${binding?.kind==='academy'?' 반에 보여 줄 활동은 아래에서 따로 골라요.':' 반에 들어가면 반에 공유할지 고를 수 있어요.'}${cafeSoon()?'':' 캠퍼스 카페 기록은 이 기기에만 저장돼요.'}`)}${binding?.classId?`<label class="world-notice" data-label="SHARING"><span><input type="checkbox" data-town-sharing data-revision="${Number(sharing?.revision)||0}" ${sharing?.enabled?'checked':''} ${sharing?.blockedByLearningSharing?'disabled':''}> 타운 활동을 반에 공유하기</span><span>${sharing?.blockedByLearningSharing?'학습 공유를 켠 뒤에 타운 공유를 고를 수 있어요.':'켠 뒤에 새로 한 타운 활동만 공유해요. 꺼도 내 기록은 남아요.'}</span></label>`:''}`,actions:townDoors()}),'world-town');}catch(error){home.toast(errorText(error));}return;}show('싱크타운',townSheet({chip:{tone:'info',text:'테스트 계정 미리보기'},lead:townLead(),blocks:notice('PREVIEW','info','차림 연결만 확인하는 미리보기예요','실제 타운의 TOPIK 1급+ 조건·이용권·입장 권한은 주지 않아요.'),actions:`${client.snapshot?townDoors():'<button class="felt-button" data-world="town-preview">테스트 계정 연결하기 <span aria-hidden="true">→</span></button>'}<button class="quiet-button" data-action="hangul">한글부터 배우기</button>`}),'world-town');}
 // 싱크타운 호스트는 마을 시트의 자원이다 — 시트를 바꾸거나 닫으면(로그아웃으로 닫을 때도) 그 호스트와 창의 이름표를 함께 버린다.
 // 앞 시트(앞 호스트)는 show가 먼저 버리고, 틀은 시트를 연 뒤에 문서를 읽기 시작하므로 이름표는 시트를 연 바로 다음에 달아도 틀보다 먼저다.
 function townPreview(){if(!client.snapshot)return signIn();show(operating?'싱크타운':'싱크타운 · 미리보기',`<iframe class="game-frame" title="내 차림으로 걷는 싱크타운" src="${worldUrl('town/day.html')}?play=walk" allow="autoplay; fullscreen; screen-wake-lock" allowfullscreen></iframe>`,'game');
  if(operating){const host=createTownWorldHost(client,{placement:townPlacement()});window.SYNKWorldTownHost=host;attachSheet(()=>{host.dispose();if(window.SYNKWorldTownHost===host)delete window.SYNKWorldTownHost;});}}
+// 싱크타운의 첫 가게 캠퍼스 카페. 들어가는 조건은 싱크타운과 같다 — 이 계정으로 입장 조회를 지난 때만 열고, 아니면 조회부터 한다.
+function campusCafe(){
+ const owner=client.snapshot?.accountId;if(!owner)return signIn();
+ if(operating&&!(townEntry?.allowed===true&&townEntry.accountId===owner))return town();
+ void prepareLearningHost().catch(()=>{});
+ show('캠퍼스 카페',`<iframe class="game-frame" title="캠퍼스 카페" src="${worldUrl('campus-cafe/index.html')}" allow="autoplay; fullscreen" allowfullscreen></iframe>`,'game');
+ const cafe=openCampusCafe({owner,lang:currentLang,onLang,arrival:()=>life.progress?.arrival?.(),evidence:()=>life.education?.townEvidence?.(),coach:practiceCoach('campus-cafe',owner),measure:worldLearning.speaking?.measure});
+ attachSheet(()=>cafe.dispose());
+}
 // 「이번 주 과제」 자료(tools/build-topik4-homework.mjs가 만든 JSON). 공개본에서도 WORLD 경로 아래에 있다.
 const homeworkJson=name=>fetch(worldUrl(name),{cache:'no-cache',credentials:'omit'}).then(response=>{if(!response.ok)throw Object.assign(Error('과제 자료를 읽지 못했어요.'),{code:'HOMEWORK_CONTENT',status:response.status});return response.json();});
 // 계정 머리의 초상은 내가 고른 튜터의 계정 사진(왼쪽 위 캡슐과 같은 사진). 고른 튜터가 없으면 기본 몽글 사진.
@@ -966,6 +985,7 @@ async function clearPracticeNow(){
   waiting();try{result=await education.clearPractice({allowSkipped:result.skipped});}catch{result=null;}waited();
  }
  if(result?.ok&&typeof school!=='undefined')school?.clearLocal?.(owner);
+ if(result?.ok&&typeof clearCafeTimes==='function')clearCafeTimes({owner});
  home.toast(meText(result?.ok?(result.partial?'me.clearPartial':'me.clearDone'):result?.code==='UNSENT'?'me.clearUnsent':'me.clearFailed'));
  // 결과와 상관없이 계정 설정 스냅샷을 새로 받아 그린다 — 결과를 모르는 실패도 서버에서는 비워졌을 수 있다(동의 체크박스의 판 번호 — §22-4 · 4-5 대체 설계 검토 F8).
  if(operating)try{await account.restore();}catch{/* 앞 스냅샷으로 다시 그린다 */}
@@ -1196,6 +1216,7 @@ const commands={
    await client.logout();const signedOutAt=Date.now();if(leaving){noteDeviceAccount(localStorage,leaving,signedOutAt);clearMonthAnswer(localStorage,leaving);}noteDeviceSignOut(localStorage,signedOutAt);sessionConfirmed=false;close();if(typeof school!=='undefined'&&school?.active()){school.drop();entryDestinationHandled=false;void startOpening();}else if(front?.active()){front.drop();entryDestinationHandled=false;void startOpening();}else if(home.isMaru)await entryGate.start();else welcome();}catch(e){if(e.code==='STALE_RESPONSE')return;void worldPush?.resume?.();home.toast(t('account.logoutFailed'));if(home.isMaru)showEntryRecovery();else welcome();}finally{accountActionPending=false;}},
 };
 commands.speaking=openSpeaking;
+commands['campus-cafe']=campusCafe;
 commands.me2=openMe2;
 document.addEventListener('click',event=>{
  const button=event.target.closest('button');if(!button)return;

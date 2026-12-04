@@ -11,6 +11,8 @@ import {createAccountTownHost} from '../town-host.mjs';
 import {emptyPlayState} from '../../play-common/play-data.mjs';
 import {serverReady} from './server-ready.mjs';
 import {openTrailFixture} from './trail-fixture.mjs';
+import {nextClick,liveKeys} from '../../campus-cafe/qa/cafe-next-click.mjs';
+import {saveKeyFor} from '../../campus-cafe/core/cafe-store.mjs';
 
 // 싱크타운 「마을 준비 확인」을 실제 Chrome·계정 모드 WORLD에서 끝까지 — 학습·개인화 다리 설계 §4-2.
 // 서버 판정(SYNK-talk town-entry-r1)은 가짜 서버가 흉내만 낸다(보낸 답의 영역·맞힘을 세어 읽기 6 중 4 ∧ 듣기 4 중 3). 판정 규칙 자체는 talk 시험이 본다.
@@ -228,4 +230,43 @@ test('동기화를 켠 학습자: 시트를 연 직후 시작해도 30초 규칙
  const restart=s.calls.filter(c=>c.path.endsWith('/synk-town/check')).at(-1);
  assert.ok(restart.body.answers.some(e=>e.type==='practice.attempted'),'the restart carries this device\'s first answer, so the server rate-limits it');
  assert.deepEqual(s.errors,[]);
+});
+
+// 싱크타운의 첫 가게 캠퍼스 카페(12-05). 누를 단추는 카페의 자동 진행(cafe-next-click.mjs)이 고르고, 실제 마우스로 누른다.
+test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도 하던 자리에서 이어지고, 말한 대화가 계정 학습 기록에 남는다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)',{timeout:300000,skip:skip||STAGE==='전'&&'바뀌기 전 판에는 이 화면이 없다'},async t=>{
+ const shots=process.env.SYNK_TOWN_CHECK_SHOTS||fs.mkdtempSync(path.join(os.tmpdir(),'synk-town-check-shots-'));
+ const s=await scenario(t,{sync:true,shots,tag:'cafe'}),{page}=s,problems=[];
+ page.on('console',message=>{if(message.type()==='error'&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});
+ const door=page.getByRole('button',{name:'캠퍼스 카페 문 열기'}),cafe=page.frameLocator('#panel-content .game-frame');
+ const saved=()=>page.evaluate(key=>JSON.parse(localStorage.getItem(key)||'null')?.state??null,saveKeyFor(A));
+ await openTown(page);assert.equal(await door.count(),0,'마을이 잠겨 있으면 카페 문도 없다');
+ s.gate.allowed=true;await page.locator('#panel-close').click();await openTown(page);await page.mouse.move(0,0);await s.shot('door');
+ await door.click();await cafe.locator('[data-k="openShop"]').waitFor();await s.shot('open');
+ const seen=new Set(['open']);
+ for(const until=Date.now()+150000;Date.now()<until;){
+  const state=await saved();if(state?.day>1)break;
+  if(state&&!seen.has(state.phase)){seen.add(state.phase);await page.waitForTimeout(500);await s.shot(state.phase);continue;}
+  const next=state&&nextClick(state,await cafe.locator('body').evaluate(liveKeys));
+  if(next?.click)await cafe.locator('[data-k='+JSON.stringify(next.click)+']').first().click();else await page.waitForTimeout(200);
+ }
+ const day2=await saved();assert.equal(day2.day,2,'첫날을 끝까지 놀았다');
+ for(let i=0;i<100&&!s.learningEvents.some(e=>e.itemKey?.startsWith('campus-cafe.'));i++)await page.waitForTimeout(200);
+ const spoken=s.learningEvents.filter(e=>e.itemKey?.startsWith('campus-cafe.')).map(e=>e.id);assert.ok(spoken.length,'말한 대화가 계정에 올라갔다');
+ assert.deepEqual([...new Set(s.learningEvents.filter(e=>e.type==='practice.attempted'&&spoken.includes(e.presentationId)).map(e=>e.verdict))],['unassessed'],'채점하지 않은 연습으로만 남는다');
+ await page.locator('#panel-close').click();await page.waitForFunction(()=>!('SYNKCafeHost' in window));
+ await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('.world-shell')?.dataset.entry==='ready');
+ await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();
+ assert.deepEqual(await saved(),day2,'새로 고친 뒤에도 하던 자리 그대로다');
+ // 배우기가 「준비 중」인 공개본(<html>에 data-learn-soon="off"가 없다): 시트는 앞 판 글 그대로 동네가 앞이고, 카페 문은 준비 중 안내만 띄운다(Fable F2).
+ // 공개본에서 이 시트를 여는 방 안의 「싱크타운」 표시는 준비 중이 막지 않으므로, 같은 명령을 부르는 단추로 연다.
+ await page.locator('#panel-close').click();await page.waitForFunction(()=>!('SYNKCafeHost' in window));
+ await page.evaluate(()=>{delete document.documentElement.dataset.learnSoon;const button=document.createElement('button');button.dataset.action='town';document.querySelector('.world-shell').append(button);button.click();button.remove();});
+ await page.locator('#panel-content .ws-town').waitFor();
+ assert.equal((await page.locator('#panel-content .ws-lead').textContent()).trim(),'내 차림 그대로 동네를 걸어요. 찻집·공방·온실에 들러 이웃과 이야기해요.');
+ assert.doesNotMatch(await page.locator('#panel-content').innerText(),/캠퍼스 카페 기록/);
+ assert.deepEqual(await page.locator('#panel-content .world-actions [data-world]').evaluateAll(list=>list.map(button=>button.dataset.world)),['town-preview','campus-cafe']);
+ await page.mouse.move(0,0);await s.shot('soon');
+ await door.click();await page.locator('dialog.learn-soon[open]').waitFor();await s.shot('soon-tap');
+ assert.equal(await page.locator('#panel-content .game-frame').count(),0,'준비 중에는 카페 틀을 열지 않는다');assert.equal(await page.evaluate(()=>'SYNKCafeHost' in window),false);
+ assert.deepEqual([s.errors,problems],[[],[]]);
 });

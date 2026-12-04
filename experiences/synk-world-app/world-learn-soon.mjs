@@ -18,8 +18,8 @@ export const SOON_ENTRIES='[data-life-pack],[data-life-lesson],[data-life-next],
 // 「맞춤 연습 시작」(#life-next-button[data-view="learn"])은 지나간다. 카페 · 생활 팩 · 이야기 줄임 단추는 막는 판을 열어 그 안에서 막힌다.
 export const SOON_HOME='.life-home-board';
 export const SOON_HOME_ENTRIES='[data-view="review"],[data-life-review],[data-view="position"],[data-view="plan"]';
-// 어느 판 안에서든 막는 단추: 학습 목표 · 도움 방식 판(홈 「학습 목표」가 연다)의 「내 위치 보기」 줄. 그 판의 다른 설정은 그대로 쓴다.
-export const SOON_PANEL_ENTRIES='.study-position-row';
+// 어느 판 안에서든 막는 단추: 학습 목표 · 도움 방식 판(홈 「학습 목표」가 연다)의 「내 위치 보기」 줄과 싱크타운 판의 「캠퍼스 카페 문 열기」. 그 판의 다른 단추는 그대로 쓴다.
+export const SOON_PANEL_ENTRIES='.study-position-row,[data-world="campus-cafe"]';
 
 export const RESERVE_URL='https://synk.im/reserve/';
 const RESERVE_FROM='world-learn';

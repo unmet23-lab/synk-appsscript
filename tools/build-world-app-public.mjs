@@ -7,6 +7,7 @@ import {renderWorldDocument} from '../experiences/synk-world-app/document.mjs';
 import {renderDramaInvites} from '../experiences/drama/invite/pages.mjs';
 import {DIAG_RACING_WORDS,racingWordAudio} from '../experiences/synk-world-app/world-diagnostic-racing.mjs';
 import {publicBank} from './build-world-writing-items.mjs';
+import {LEARN_SOON} from '../experiences/synk-world-app/world-learn-soon.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 const args=process.argv.slice(2),arg=name=>{const i=args.indexOf(name);return i<0?null:args[i+1];};
 if(!arg('--config'))throw Error('Usage: build-world-app-public.mjs --config public-config.json [--out directory] [--base-path /world/] [--reuse payload-world-dir]');
@@ -136,7 +137,7 @@ for(const name of ['world-learning-followups.mjs','world-followup-items.json','w
 // 홈 세 줄(world-today.mjs)은 후보 규칙을 계정 묶음(world-account.bundle.mjs)에서 받는다.
 for(const name of ['world-atlas-next.mjs','world-practice-next.mjs','world-today.mjs','world-position-next.mjs','world-diagnostic-next.mjs','world-mock-next.mjs','world-position-next-view.mjs','world-plan-next.mjs','world-lookback-next.mjs','world-me-next.mjs','world-atlas-game.mjs','world-home-games.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 앱 셸 목록 — 30일째 문장의 학습일 답(world-month-answer.mjs, Atlas 4-4c 둘째 묶음)은 app-shell.mjs와 world-learning-ui.mjs가 정적으로 부른다.
-for(const name of ['world-bootstrap.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
+for(const name of ['world-bootstrap.js','drama-invite-route.mjs','world-month-answer.mjs','world-front-entry.mjs','world-school-entry.mjs','world-front-club.mjs','world-front-why.mjs','world-learn-soon.mjs','world-campus-cafe.mjs','app-shell.mjs','world-session.mjs','app-shell.css','world-client.mjs','world-town-client.mjs','world-account.bundle.mjs','life-content.mjs','life-progress.mjs','world-learning-ui.mjs','world-learning-profile.mjs','world-learning-profile-core.mjs','tutor-selection-sync.mjs','display-language-sync.mjs','life-ui.mjs','life-followups.mjs','life-story.mjs','life-content-lang.mjs','life-ui.css','cafe-activity.mjs','cafe-ui.mjs','classroom-lessons.mjs','classroom-homework.mjs','topik4-homework.json','world-writing-practice.mjs','world-writing-check.mjs','world-writing-focus.mjs','world-writing-items.json','world-writing.css','world-reminders.mjs','world-reminder-device.mjs','world-push.mjs','world-push-sw.js','world-icon-192.png','world-speaking-practice.mjs','world-speaking.css','world-speaking-items.json','seoul-entry.mjs','seoul-watch.mjs','seoul-record.mjs','drama-lines.mjs'])copyFile(path.join(root,'experiences/synk-world-app',name),name);
 // 말하기 연습(10-21 공개 판부터 app-shell이 기본으로 부른다): 3번 문항 그림 네 칸. 출처 기록(sources.json)은 내보내지 않는다.
 for(const name of fs.readdirSync(path.join(root,'experiences/synk-world-app/speaking-assets')).filter(name=>/^[a-z0-9-]+\.webp$/.test(name)).sort())copyFile(path.join(root,'experiences/synk-world-app/speaking-assets',name),'speaking-assets/'+name);
 // 「제2의 나」 내 사진으로 만들기(11-04 시범): app-shell이 초대한 계정에서만 동적으로 부른다. 얼굴 찾기 도구는 그때 이 기기에서만 돈다.
@@ -223,6 +224,9 @@ copyTree(path.join(root,'experiences','seoul-arrival'),'seoul-arrival',(source,r
 copyTree(path.join(root,'experiences','world-front'),'world-front',(source,relative)=>!/^world-front\/(?:qa\/|.*\.test\.mjs$|.*\.md$|assets\/.*\.(?:txt|json)$)/.test(relative));
 // 새솔대학교 학교 화면(12-04): 화면 · 그림 · 4급 문형 은행만 싣는다(약속 문서와 시험은 뺀다). dev-host.mjs는 school-host.mjs가 혼자 열릴 때 부른다.
 copyTree(path.join(root,'experiences','school-front'),'school',(source,relative)=>!/^school\/(?:qa\/|.*\.test\.mjs$|.*\.md$)/.test(relative));
+// 캠퍼스 카페(12-05, 싱크타운의 첫 가게): 화면 · 내용 · 글꼴만 싣는다(약속 문서와 확인 도구는 뺀다).
+// 배우기가 「준비 중」인 동안(LEARN_SOON)에는 앱의 카페 문이 준비 중 안내만 띄우므로 싣지 않는다. 실으면 주소로 바로 열려 입장 조건과 준비 중을 건너뛴다.
+if(!LEARN_SOON)copyTree(path.join(root,'experiences','campus-cafe'),'campus-cafe');
 const inviteRoot = path.join(root, 'experiences/drama/invite');
 const inviteCopy = JSON.parse(fs.readFileSync(path.join(inviteRoot, 'copy.json'), 'utf8'));
 for (const [target, html] of Object.entries(renderDramaInvites(inviteCopy))) {

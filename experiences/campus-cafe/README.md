@@ -31,6 +31,8 @@ node experiences/campus-cafe/qa/cafe-serve.mjs --port 5321
 - `onLearningEvent(event)`: 도움, 답, 넘어감, 말하기, 쓰기 기록을 한 줄씩 받는다
 - `ready(api)`: `api.abandonArrival()`, `api.setLang(lang)`, `api.state()`
 
+SYNK WORLD 앱은 싱크타운 시트의 「캠퍼스 카페 문 열기」로 이 판을 연다. 입장 조건은 싱크타운과 같고, 이 약속은 [world-campus-cafe.mjs](../synk-world-app/world-campus-cafe.mjs)가 채운다. 앱은 `storage`를 주지 않는다. 카페가 `localStorage`에 직접 저장해야 저장이 막힌 기기를 손님에게 알리고, 다른 탭에서 저장한 것도 따라온다.
+
 ## 파일
 
 | 자리 | 맡은 일 |
