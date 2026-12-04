@@ -4,7 +4,8 @@
  *
  *   node tools/argon-schedules/agy-login.cjs unmet25     (또는 77yuhbs)
  *
- * standby의 지금 주소를 GCE API로 읽고(scan-read.cjs와 같은 길·같은 호스트 키), ssh -tt로 붙어
+ * 자동화 노드 synk-auto-1(옛 standby synk-company-2에서 2026-12-04 이전)의 지금 주소를 GCE API로 읽고
+ * (scan-read.cjs와 같은 길·같은 정본 대조·같은 호스트 키 synk-auto), ssh -tt로 붙어
  * 서버의 `agy-account.py login <계정>`을 띄운다. 그 계정 HOME에서만 도는 대화형 agy 로그인 화면이다(다른 계정 HOME은 가림).
  * 사람이 할 일: 「1. Google OAuth」에서 Enter → 뜬 주소를 브라우저에서 열고 그 계정으로 허용 → 브라우저에 나온 코드를 붙여 넣고 Enter.
  * 끝나면 Ctrl+D 두 번(또는 /exit)으로 나온다. 확인은 서버에서 `sudo python3 /opt/synk-argon-77yuhbs/agy-account.py status --usage`.

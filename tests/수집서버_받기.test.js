@@ -1,5 +1,5 @@
 'use strict';
-// 수집 서버 받기(12-03, 12-04 고침) — tools/수집서버/받기.cjs가 예비 노드 exports/의 파일마다 회차마다 지금 PC 자리를 보고
+// 수집 서버 받기(12-03, 12-04 고침) — tools/수집서버/받기.cjs가 자동화 노드 synk-auto-1(옛 예비 노드) exports/의 파일마다 회차마다 지금 PC 자리를 보고
 // 끝 · 받을것 · 충돌 · 꼴틀림 · 못봄을 정해, 받을 것만 PC 일이 읽는 자리에 두는지 본다.
 // 설계: docs/수집서버_24시간_설계.md 6-11. 서버 대신 임시 폴더를, ssh 대신 가짜 실행 파일(이 PC의 파이썬으로 같은 원격 원문을 돌림)을 끼운다.
 // 받기 예약 스크립트(tools/수집서버/받기예약.ps1)는 pwsh로 돌리되 예약 명령을 가짜로 바꿔 끼워, 진짜 예약은 읽지도 바꾸지도 않는다.
@@ -54,7 +54,7 @@ function 판(바탕 = {}) {
   const 상태파일 = path.join(pc, 'state', '받기상태.json');
   const 열쇠 = path.join(dir, 'key'), 알려진 = path.join(dir, 'known'), 가짜 = path.join(dir, 'fake-ssh.js'), 기록 = path.join(dir, 'ssh.log');
   fs.writeFileSync(열쇠, 'not a key');
-  fs.writeFileSync(알려진, 'synk-argon-standby ssh-ed25519 AAAA');
+  fs.writeFileSync(알려진, 'synk-auto ssh-ed25519 AAAA');
   fs.writeFileSync(가짜, 가짜원문);
   const put = (rel, body) => {
     const f = path.join(원격뿌리, ...rel.split('/'));
@@ -171,7 +171,7 @@ test('새 파일만 받아 지금 PC 자리에 두고, 글 이름 앞에 서버_
     assert.deepEqual([...부름[1].rels].sort(), [...셋].sort());
     const a = 부름[0].ssh;
     assert.deepEqual(a.slice(-2), ['synk@203.0.113.5', 'python3 -I -'], 'synk 사용자, sudo 없이 읽기 원문만');
-    for (const o of ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'HostKeyAlias=synk-argon-standby', 'CheckHostIP=no']) assert.ok(a.includes(o), o);
+    for (const o of ['BatchMode=yes', 'StrictHostKeyChecking=yes', 'HostKeyAlias=synk-auto', 'CheckHostIP=no']) assert.ok(a.includes(o), o);
     assert.ok(a.some((x) => x.startsWith('UserKnownHostsFile=')) && a.includes('-i'));
 
     t.put('info/2026-12-04/서버_path-gpt-0230.md', '# 다음 날\n');
@@ -693,7 +693,7 @@ test('잠금을 따로 주지 않은 받기는 공용 작업본의 기본 잠금
     const 기본잠금 = path.join(공용, '.tmp', '수집서버', '받기.lock');
     const rel = 'info/2026-12-03/서버_path-gpt-0230.md';
     t.put(rel, '# PATH\n');
-    const 기본으로 = (더) => t.옵션('ok', { 잠금파일: undefined, 별칭: 'synk-argon-standby', ...더 });
+    const 기본으로 = (더) => t.옵션('ok', { 잠금파일: undefined, 별칭: 'synk-auto', ...더 });
 
     let 주소주기;
     const 첫 = 사본받기(기본으로({ 주소: () => new Promise((풀림) => { 주소주기 = 풀림; }) }));
@@ -991,10 +991,10 @@ test('서버에 못 붙으면 끝 코드 2이고 받은 목록과 PC 자리를 �
     t.put('info/2026-12-03/서버_path-gpt-0230.md', '# PATH\n');
     const r1 = await 받기(t.옵션('fail'));
     assert.equal(r1.코드, 2);
-    assert.match(r1.알림.join('\n'), /예비 노드에 붙지 못했습니다\(SSH_FAILED\)/);
+    assert.match(r1.알림.join('\n'), /자동화 노드 synk-auto-1에 붙지 못했습니다\(SSH_FAILED\)/);
     const r2 = await 받기(t.옵션('ok', { 주소: async () => { throw new Error('GCE_READ_FAILED 403'); } }));
     assert.equal(r2.코드, 2);
-    assert.match(r2.알림.join('\n'), /예비 노드 주소를 읽지 못했습니다/);
+    assert.match(r2.알림.join('\n'), /자동화 노드 synk-auto-1 주소를 읽지 못했습니다\(GCE_READ_FAILED\)\. unmet23 clasp 자격/);
     const r3 = await 받기(t.옵션('ok', { 열쇠: path.join(t.dir, 'no-key') }));
     assert.equal(r3.코드, 2);
     assert.match(r3.알림.join('\n'), /SSH_FILE_MISSING/);
@@ -1274,4 +1274,52 @@ test('숨김실행: 폴더 안 도구의 기록은 폴더 이름까지 붙어, �
   ].join('\n'), path.join(REPO, 'tools', '숨김실행.py'), 'tools/ci빨간불.js', '운영사본.js', `${REPO.split(path.sep).join('/')}/tools/수집서버/받기.cjs`, 'tools/자동화서버/받기.cjs'], { encoding: 'utf8', windowsHide: true, timeout: 60000 });
   assert.equal(r.status, 0, r.stderr);
   assert.deepEqual(JSON.parse(r.stdout), ['ci빨간불', '운영사본', '수집서버-받기', '자동화서버-받기']);
+});
+
+// ---------- 정본 노드 synk-auto-1(2026-12-04 synk-company-2에서 이전): 받기가 쓰는 scan-read.cjs의 주소 읽기 ----------
+
+const 스캔읽기 = path.join(REPO, 'tools', 'argon-schedules', 'scan-read.cjs');
+// 노드.mjs 대신 끼우는 가짜. KNOWN은 임시 폴더라 진짜 ~/.ssh를 읽지도 쓰지도 않는다.
+function 가짜노드({ id = '2686786313402650558', ip = '34.47.95.47', name = 'synk-auto-1', project = 'project-8e081299-8708-4cc1-9aa', zone = 'asia-northeast3-a', 토큰 = async () => 'tok-fake', 주소 = null } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-scan-node-'));
+  const KNOWN = path.join(dir, 'known_hosts_synk_auto');
+  fs.writeFileSync(KNOWN, 'synk-auto ssh-ed25519 AAAA\n');
+  if (id !== null) fs.writeFileSync(`${KNOWN}.id`, `${id}\n`);
+  const 부름 = [];
+  return { 부름, PROJECT: project, NAME: name, ZONE: zone, KNOWN, 토큰, currentAddress: 주소 || (async (o) => { 부름.push(o); return ip; }) };
+}
+
+test('scan-read.cjs(받기 · agy-login이 쓰는 주소 · 신원): synk-auto-1 정본과 synk_auto 열쇠 · known_hosts_synk_auto · 별칭 synk-auto이고 노드.mjs의 값과 같다', async () => {
+  const s = require(스캔읽기);
+  assert.deepEqual({ ...s.NODE }, { name: 'synk-auto-1', project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a', id: '2686786313402650558', staticIp: '34.47.95.47' });
+  assert.ok(Object.isFrozen(s.NODE));
+  assert.equal(s.KEY, path.join(os.homedir(), '.ssh', 'synk_auto'));
+  assert.equal(s.KNOWN, path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto'));
+  assert.equal(s.ALIAS, 'synk-auto');
+  const 노드 = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '자동화서버', '노드.mjs')).href);
+  assert.deepEqual([노드.PROJECT, 노드.NAME, 노드.ZONE, 노드.KEY, 노드.KNOWN, 노드.ALIAS], [s.NODE.project, s.NODE.name, s.NODE.zone, s.KEY, s.KNOWN, s.ALIAS]);
+  const 글 = fs.readFileSync(스캔읽기, 'utf8');
+  assert.ok(!/synk-bake-unmet27|8318146427425792493|synk_company_20261008|known_hosts_synk_argon|synk-argon-standby|모델정책/.test(글));
+  assert.match(fs.readFileSync(받기모듈, 'utf8'), /require\('\.\.\/argon-schedules\/scan-read\.cjs'\)/);
+});
+
+test('scan-read currentAddress(): 정본과 모두 같으면 고정 IP를 주고, IP · .id(없음 · 다름) · 노드 이름 · 프로젝트 · 영역이 하나라도 다르면 STANDBY_IDENTITY_OR_STATE_MISMATCH로 멈춘다', async () => {
+  const { currentAddress } = require(스캔읽기);
+  const 노드 = 가짜노드();
+  assert.equal(await currentAddress({ 노드 }), '34.47.95.47');
+  assert.deepEqual(노드.부름, [{ tok: 'tok-fake', known: 노드.KNOWN, expectedId: '2686786313402650558' }]);
+  await assert.rejects(currentAddress({ 노드: 가짜노드({ ip: '10.77.0.3' }) }), /^Error: STANDBY_IDENTITY_OR_STATE_MISMATCH$/);
+  for (const o of [{ id: null }, { id: '8318146427425792493' }, { name: 'synk-company-2' }, { project: 'synk-bake-unmet27' }, { zone: 'asia-northeast3-b' }]) {
+    const 가짜 = 가짜노드(o);
+    await assert.rejects(currentAddress({ 노드: 가짜 }), /^Error: STANDBY_IDENTITY_OR_STATE_MISMATCH$/, JSON.stringify(o));
+    assert.equal(가짜.부름.length, 0, JSON.stringify(o));
+  }
+});
+
+test('scan-read currentAddress(): 토큰 실패 · GCE 조회 실패는 비밀값이나 응답 문구 없이 고정 코드로만 던지고, 받기는 그 코드만 알린다', async () => {
+  const { currentAddress } = require(스캔읽기);
+  const 비밀 = 'refresh_token=1//SECRET-xyz';
+  await assert.rejects(currentAddress({ 노드: 가짜노드({ 토큰: async () => { throw new Error(`Unexpected token "${비밀}"`); } }) }), (e) => e.message === 'GCE_TOKEN_FAILED');
+  await assert.rejects(currentAddress({ 노드: 가짜노드({ 주소: async () => { throw new Error(`서버 조회 실패 403: ${비밀}`); } }) }), (e) => e.message === 'GCE_READ_FAILED');
+  await assert.rejects(currentAddress({ 노드: 가짜노드({ 주소: async () => { throw new Error('HOST_KEY_NOT_PINNED'); } }) }), (e) => e.message === 'HOST_KEY_NOT_PINNED');
 });

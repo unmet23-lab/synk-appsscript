@@ -2445,3 +2445,64 @@ test('codex 꾸러미: 기대 무결성 값은 npm 저장소의 dist.integrity�
   const src = fs.readFileSync(path.join(DIR, '설치.mjs'), 'utf8');
   assert.ok(/const integrity = await codexIntegrity\(buf, version\);/.test(src) && !/const integrity = 'sha512-' \+ crypto/.test(src), '올릴 때 PC 파일에서 기대 값을 셈하지 않는다');
 });
+
+// ---------- 정본 노드 synk-auto-1(2026-12-04 synk-company-2에서 이전) ----------
+
+// 노드.mjs 대신 끼우는 가짜. KNOWN은 임시 폴더라 진짜 ~/.ssh를 읽지도 쓰지도 않는다.
+function 가짜노드({ id = '2686786313402650558', ip = '34.47.95.47', name = 'synk-auto-1', project = 'project-8e081299-8708-4cc1-9aa', zone = 'asia-northeast3-a', 토큰 = async () => 'tok-fake', 주소 = null } = {}) {
+  const dir = 임시('node');
+  const KNOWN = path.join(dir, 'known_hosts_synk_auto');
+  fs.writeFileSync(KNOWN, 'synk-auto ssh-ed25519 AAAA\n');
+  if (id !== null) fs.writeFileSync(`${KNOWN}.id`, `${id}\n`);
+  const 부름 = [];
+  return {
+    부름, PROJECT: project, NAME: name, ZONE: zone, KNOWN, 토큰,
+    currentAddress: 주소 || (async (o) => { 부름.push(o); return ip; }),
+  };
+}
+
+test('정본 노드: 설치는 synk-auto-1(yuhobuilds 프로젝트 · 영역 · 인스턴스 id · 고정 IP)과 synk_auto 열쇠 · known_hosts_synk_auto · 별칭 synk-auto로 붙고, 노드.mjs의 값과 같다', async () => {
+  const m = await 설치();
+  assert.deepEqual({ ...m.NODE }, { name: 'synk-auto-1', project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a', id: '2686786313402650558', staticIp: '34.47.95.47' });
+  assert.ok(Object.isFrozen(m.NODE));
+  assert.equal(m.PROJECT, m.NODE.project);
+  assert.equal(m.KEY, path.join(os.homedir(), '.ssh', 'synk_auto'));
+  assert.equal(m.KNOWN, path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto'));
+  assert.equal(m.ALIAS, 'synk-auto');
+  const args = m.sshArgs();
+  assert.ok(args.includes('HostKeyAlias=synk-auto'));
+  assert.ok(args.includes(m.KEY));
+  assert.ok(args.includes('UserKnownHostsFile=' + m.KNOWN.replaceAll('\\', '/')));
+  assert.ok(!args.join(' ').includes('synk-argon-standby'));
+  const 노드 = await import(pathToFileURL(path.join(REPO, 'tools', '자동화서버', '노드.mjs')).href);
+  assert.deepEqual([노드.PROJECT, 노드.NAME, 노드.ZONE, 노드.KEY, 노드.KNOWN, 노드.ALIAS], [m.NODE.project, m.NODE.name, m.NODE.zone, m.KEY, m.KNOWN, m.ALIAS]);
+  const 글 = fs.readFileSync(path.join(DIR, '설치.mjs'), 'utf8');
+  assert.ok(!/synk-bake-unmet27|8318146427425792493|synk_company_20261008|known_hosts_synk_argon|모델정책/.test(글));
+});
+
+test('address(): 노드 이름 · 고정한 인스턴스 id · GCE 주소가 정본과 같을 때만 고정 IP를 주고, 노드.mjs에 토큰과 같은 known을 넘긴다', async () => {
+  const { address } = await 설치();
+  const 노드 = 가짜노드();
+  assert.equal(await address({ 노드 }), '34.47.95.47');
+  assert.deepEqual(노드.부름, [{ tok: 'tok-fake', known: 노드.KNOWN, expectedId: '2686786313402650558' }]);
+});
+
+test('address(): IP가 고정 IP와 다르거나 · .id가 없거나 다르거나 · 노드 이름 · 프로젝트 · 영역이 다르면 SPARE_NODE_MISMATCH로 멈춘다(id가 틀리면 GCE를 부르지도 않는다)', async () => {
+  const { address } = await 설치();
+  await assert.rejects(address({ 노드: 가짜노드({ ip: '34.47.95.48' }) }), /^Error: SPARE_NODE_MISMATCH$/);
+  for (const o of [{ id: null }, { id: '8318146427425792493' }, { id: '' }, { name: 'synk-company-2' }, { project: 'synk-bake-unmet27' }, { zone: 'asia-northeast3-b' }]) {
+    const 노드 = 가짜노드(o);
+    await assert.rejects(address({ 노드 }), /^Error: SPARE_NODE_MISMATCH$/, JSON.stringify(o));
+    assert.equal(노드.부름.length, 0, JSON.stringify(o));
+  }
+});
+
+test('address(): 토큰 실패 · GCE 조회 실패는 비밀값이나 응답 문구 없이 고정 코드로만 던진다', async () => {
+  const { address } = await 설치();
+  const 비밀 = 'refresh_token=1//SECRET-xyz';
+  for (const 노드 of [가짜노드({ 토큰: async () => { throw new Error(`Unexpected token in JSON "${비밀}"`); } }), 가짜노드({ 토큰: async () => '' })]) {
+    await assert.rejects(address({ 노드 }), (e) => e.message === 'GCE_TOKEN_FAILED' && !e.message.includes('SECRET'));
+  }
+  await assert.rejects(address({ 노드: 가짜노드({ 주소: async () => { throw new Error(`서버 조회 실패 403: ${비밀}`); } }) }), (e) => e.message === 'GCE_READ_FAILED');
+  await assert.rejects(address({ 노드: 가짜노드({ 주소: async () => { throw new Error('NODE_NOT_RUNNING'); } }) }), (e) => e.message === 'NODE_NOT_RUNNING');
+});

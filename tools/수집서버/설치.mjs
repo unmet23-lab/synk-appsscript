@@ -1,7 +1,8 @@
 #!/usr/bin/env node
 // 수집 서버 설치(PC에서 돈다) — 설계 docs/수집서버_24시간_설계.md 7 · 8절.
-// 예비 노드(synk-company-2)의 지금 주소를 GCE에서 읽고(scan-read.cjs와 같은 길), 고정 호스트 키로 synk 사용자에 붙어
-// tools/수집서버/서버준비.sh를 표준 입력으로 보내 `sudo bash -s -- <명령>`으로 돌린다. 서버에 이 PC의 비밀값을 두지 않는다.
+// 자동화 노드 synk-auto-1(yuhobuilds 16GB, 옛 예비 노드 synk-company-2에서 2026-12-04 이전)의 지금 주소를 tools/자동화서버/노드.mjs로
+// 읽고(scan-read.cjs와 같은 길, 프로젝트 · 이름 · 영역 · 고정한 인스턴스 id · 고정 IP를 아래 NODE 정본과 대조), 고정 호스트 키(별칭 synk-auto)로
+// synk 사용자에 붙어 tools/수집서버/서버준비.sh를 표준 입력으로 보내 `sudo bash -s -- <명령>`으로 돌린다. 서버에 이 PC의 비밀값을 두지 않는다.
 // 서버를 바꾸는 명령(--실행 · --도구 · --로그인 gpt · --켜기)은 서버의 설치 잠금 하나를 잡고 돈다. 다른 설치 명령이 쥐고 있으면 아무것도
 // 바꾸지 않고 누가 언제부터 쥐었는지 보인다. --끄기는 잠금 없이 언제나 돈다. 연결이 끊겨도 서버는 정해진 끝까지 가니 --확인으로 본다.
 //
@@ -23,16 +24,19 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
+import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO = path.resolve(HERE, '..', '..');
 const require = createRequire(import.meta.url);
 
-const PROJECT = 'synk-bake-unmet27';
-const NODE = { name: 'synk-company-2', zone: 'asia-northeast3-b', id: '8318146427425792493', privateIp: '10.77.0.3' };
-const KEY = path.join(os.homedir(), '.ssh', 'synk_company_20261008');
-const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_argon');
+// 정본 노드(2026-12-04 synk-company-2에서 이전). 노드.mjs의 값이 여기와 하나라도 다르면 붙지 않는다.
+export const PROJECT = 'project-8e081299-8708-4cc1-9aa';
+export const NODE = Object.freeze({ name: 'synk-auto-1', project: PROJECT, zone: 'asia-northeast3-a', id: '2686786313402650558', staticIp: '34.47.95.47' });
+export const KEY = path.join(os.homedir(), '.ssh', 'synk_auto');
+export const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto');
+export const ALIAS = 'synk-auto';
+const NODE_MODULE = path.join(REPO, 'tools', '자동화서버', '노드.mjs');
 const PREP = path.join(HERE, '서버준비.sh');
 // 서버에 올리는 파일은 아래 목록으로만 고른다(작업본에 남은 운영 설정 사본 같은 다른 파일이 섞이지 않게). 단위가 돌리는 입구 셋과 그
 // 코드가 상대 경로로 부르는 tools 안 코드, 서버 코드가 읽는 자료(목록 · 스키마 · 카드 규칙 · 판정 틀, 목록의 일마다 요청문, 칸마다
@@ -158,22 +162,30 @@ export function readConfig(file, repo = REPO) {
 
 // ---------- 서버에 붙기 ----------
 
-async function address() {
-  const { 벌텍스토큰, 벌텍스프로젝트 } = require(path.join(REPO, 'tools', '모델정책.js'));
-  if (벌텍스프로젝트() !== PROJECT) throw Error('VERTEX_PROJECT_MISMATCH');
-  const url = `https://compute.googleapis.com/compute/v1/projects/${PROJECT}/zones/${NODE.zone}/instances/${NODE.name}`;
-  const r = await fetch(url, { headers: { authorization: 'Bearer ' + await 벌텍스토큰(), 'x-goog-user-project': PROJECT }, redirect: 'error', signal: AbortSignal.timeout(15000) });
-  if (!r.ok) throw Error('GCE_READ_FAILED ' + r.status);
-  const v = await r.json();
-  const nic = (v.networkInterfaces || []).find((x) => x.name === 'nic0');
-  const nat = nic && nic.accessConfigs && nic.accessConfigs[0] && nic.accessConfigs[0].natIP;
-  if (v.id !== NODE.id || v.status !== 'RUNNING' || !nic || nic.networkIP !== NODE.privateIp || !nat) throw Error('SPARE_NODE_MISMATCH');
+const SPARE = 'SPARE_NODE_MISMATCH';
+// 노드.mjs가 던진 글은 GCE 응답 문구나 파일 경로를 담을 수 있어 밖으로 옮기지 않는다. 대문자 고정 코드만 그대로 둔다.
+const 고정코드 = (e, 대신) => { const m = String(e?.message || ''); return /^[A-Z][A-Z0-9_]{1,80}$/.test(m) ? m : 대신; };
+
+/** synk-auto-1의 지금 공인 주소. 노드 모듈(시험은 바꿔 끼운다)의 정본 값 · `${KNOWN}.id` · GCE 주소가 NODE와 모두 같을 때만 준다. */
+export async function address({ 노드 = null } = {}) {
+  const m = 노드 || await import(pathToFileURL(NODE_MODULE).href);
+  if (m.PROJECT !== NODE.project || m.NAME !== NODE.name || m.ZONE !== NODE.zone) throw Error(SPARE);
+  const known = m.KNOWN || KNOWN;
+  let id = null;
+  try { id = fs.readFileSync(`${known}.id`, 'utf8').trim(); } catch { id = null; }
+  if (id !== NODE.id) throw Error(SPARE);
+  let tok;
+  try { tok = await m.토큰(); } catch { throw Error('GCE_TOKEN_FAILED'); }
+  if (typeof tok !== 'string' || !tok) throw Error('GCE_TOKEN_FAILED');
+  let nat;
+  try { nat = await m.currentAddress({ tok, known, expectedId: NODE.id }); } catch (e) { throw Error(고정코드(e, 'GCE_READ_FAILED')); }
+  if (nat !== NODE.staticIp) throw Error(SPARE);
   return nat;
 }
 
-function sshArgs() {
+export function sshArgs() {
   return ['-i', KEY, '-o', 'BatchMode=yes', '-o', 'StrictHostKeyChecking=yes', '-o', 'UserKnownHostsFile=' + KNOWN.replaceAll('\\', '/'),
-    '-o', 'HostKeyAlias=synk-argon-standby', '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20'];
+    '-o', 'HostKeyAlias=' + ALIAS, '-o', 'CheckHostIP=no', '-o', 'ConnectTimeout=15', '-o', 'ServerAliveInterval=20'];
 }
 
 function ssh(host, remote, input, timeout = 600000) {

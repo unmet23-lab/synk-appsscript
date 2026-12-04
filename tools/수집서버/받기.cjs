@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 'use strict';
 /* 수집 서버 받기(2026-12-03, docs/수집서버_24시간_설계.md 6-11).
- * 예비 노드(synk-company-2) 수집 서버의 exports/에서 PC 일이 읽는 자리에 아직 없는 파일만 읽어 와 그 자리에 둔다.
+ * 자동화 노드 synk-auto-1(옛 예비 노드 synk-company-2에서 2026-12-04 이전) 수집 서버의 exports/에서 PC 일이 읽는 자리에 아직 없는 파일만 읽어 와 그 자리에 둔다.
  *
- * 읽기 전용: scan-read.cjs처럼 GCE API로 예비 노드의 지금 주소를 읽고, 고정한 호스트 키로 synk 사용자에 SSH로 붙어
+ * 읽기 전용: scan-read.cjs의 currentAddress()로 synk-auto-1의 지금 주소를 정본(프로젝트 · 이름 · 영역 · 인스턴스 id · 고정 IP)과 대조해 읽고, 고정한 호스트 키로 synk 사용자에 SSH로 붙어
  * python3 -I -로 목록과 본문만 읽는다. sudo를 쓰지 않고 서버에는 아무것도 쓰지 않는다(exports/는 누구나 읽을 수 있다).
  *
  *   node tools/수집서버/받기.cjs           받기
@@ -52,8 +52,8 @@
  * PC 일은 받은 파일을 서버 보관 90일 안에 지우거나 옮기지 않는다(지우거나 옮기면 다음 회차가 다시 받는다).
  * 끝 코드: 0 성공(새로 알릴 것 없음 — 서 있는 충돌 · 꼴틀림은 다시 알리지 않는다), 2 서버에 못 붙음,
  *          3 이번 회차에 새로 알린 것이 있음(그 파일만 빼고 나머지는 받는다), 1 그 밖의 실패(다른 받기가 도는 중 · 상태 파일 · 서버 쪽 오류).
- * 필요: ~/.ssh/synk_company_20261008, ~/.ssh/known_hosts_synk_argon(별칭 synk-argon-standby), tools/모델정책.js의 Vertex 자격(GCE 읽기),
- *       이 PC의 공인 IP가 회사 서버 SSH 허용 목록에 있을 것.
+ * 필요: ~/.ssh/synk_auto, ~/.ssh/known_hosts_synk_auto(별칭 synk-auto)와 그 옆 .id(고정한 인스턴스 id),
+ *       unmet23 ~/.clasprc.json(clasp 자격, GCE 읽기). 고정은 node tools/자동화서버/노드.mjs --키고정.
  * 시험: node --test tests/수집서버_받기.test.js
  */
 const fs = require('node:fs');
@@ -661,7 +661,7 @@ async function 받기(옵션 = {}) {
       주소 = await c.주소();
       need(/^\d{1,3}(\.\d{1,3}){3}$/.test(String(주소)), 'ADDRESS_INVALID', true);
     } catch (e) {
-      알림.push(`예비 노드 주소를 읽지 못했습니다(${코드만(e)}). Vertex 자격과 GCE 읽기 권한을 봅니다.`);
+      알림.push(`자동화 노드 synk-auto-1 주소를 읽지 못했습니다(${코드만(e)}). unmet23 clasp 자격(npx clasp login)과 고정한 호스트 키 · 인스턴스 id(node tools/자동화서버/노드.mjs --키고정)를 봅니다.`);
       return 끝(2);
     }
     let 목록;
@@ -669,7 +669,7 @@ async function 받기(옵션 = {}) {
       목록 = 목록검사(원격(c, 주소, { mode: 'list', root: c.원격뿌리 }));
     } catch (e) {
       if (!(e instanceof 받기오류)) throw e;
-      알림.push(e.연결 ? `예비 노드에 붙지 못했습니다(${e.message}). 이 PC의 공인 IP가 서버 SSH 허용 목록에 있는지, 열쇠와 호스트 키 파일이 있는지 봅니다.`
+      알림.push(e.연결 ? `자동화 노드 synk-auto-1에 붙지 못했습니다(${e.message}). 서버가 켜져 있는지(node tools/자동화서버/노드.mjs), 열쇠와 호스트 키 파일이 있는지 봅니다.`
         : `수집 서버 내보내기를 읽지 못했습니다(${e.message}).`);
       return 끝(e.연결 ? 2 : 1);
     }
@@ -787,7 +787,7 @@ async function 받기(옵션 = {}) {
     } catch (e) {
       if (!(e instanceof 받기오류)) throw e;
       for (const f of 고름) 미루기(f); // 본문을 하나도 받지 못했다: 고른 것도 해 보지 못한 것이라 미룬 것처럼 둔다
-      알림.push(e.연결 ? `예비 노드에서 본문을 읽지 못했습니다(${e.message}).` : `수집 서버 내보내기를 읽지 못했습니다(${e.message}).`);
+      알림.push(e.연결 ? `자동화 노드 synk-auto-1에서 본문을 읽지 못했습니다(${e.message}).` : `수집 서버 내보내기를 읽지 못했습니다(${e.message}).`);
       return 마무리(e.연결 ? 2 : 1);
     }
     const 받은것 = new Map(본문.files.filter((x) => x && typeof x.rel === 'string').map((x) => [x.rel, x]));

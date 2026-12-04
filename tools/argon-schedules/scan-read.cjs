@@ -4,30 +4,35 @@
  *   셋은 2026-10-25부터 꺼 둠(README 「2026-10-25」) — 기본 모드는 10-19 마지막 결과만 읽고 「이번 주 아님」(종료 3)으로 끝난다.
  * --매일: 매일 도는 제작 인사이트(full · yt-tt · meta-brand · synkbrief) 문서를 읽는다 (2026-10-20, 1일 1편 예약 작업용).
  *
- * 읽기 전용: GCE API로 standby 서버의 지금 주소를 읽고, 고정한 호스트 키로 SSH에 붙어
- * 서버의 docs-io.py read와 회차 상태만 가져온다. 서버·문서에 쓰지 않는다.
+ * 읽기 전용: GCE API로 자동화 노드 synk-auto-1(yuhobuilds 16GB, 옛 standby synk-company-2에서 2026-12-04 이전)의 지금 주소를 읽고,
+ * 고정한 호스트 키로 SSH에 붙어 서버의 docs-io.py read와 회차 상태만 가져온다. 서버·문서에 쓰지 않는다.
  *
  *   node tools/argon-schedules/scan-read.cjs [--out <폴더>]
  *   node tools/argon-schedules/scan-read.cjs --매일 [--out <폴더>]
  *
  * 저장: <저장소>/.tmp/weekly-scan/<오늘 KST>/ 에 역할별 JSON(본문을 해석한 값)과 status.json.
  *       --매일은 <저장소>/.tmp/daily-argon/<오늘 KST>/ 에 역할별 본문 원문(.txt)과 status.json.
- * 필요: ~/.ssh/synk_company_20261008(키), ~/.ssh/known_hosts_synk_argon(별칭 synk-argon-standby의 호스트 키),
- *       tools/모델정책.js의 Vertex 자격(GCE 읽기). 이 PC의 공인 IP가 회사 서버 SSH 허용 목록에 있어야 한다.
+ * 필요: ~/.ssh/synk_auto(키), ~/.ssh/known_hosts_synk_auto(별칭 synk-auto의 호스트 키)와 그 옆 .id(고정한 인스턴스 id),
+ *       unmet23 ~/.clasprc.json(GCE 읽기). 주소 읽기는 tools/자동화서버/노드.mjs의 토큰() · currentAddress()를 그대로 쓰고,
+ *       프로젝트 · 이름 · 영역 · 인스턴스 id · 고정 IP가 아래 NODE 정본과 모두 같을 때만 붙는다.
  * 막히면: 아래 「다른 길」로 결과 문서를 크롬 읽기 화면(/mobilebasic)에서 연다.
  */
 const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { spawnSync } = require('node:child_process');
-const { 벌텍스토큰, 벌텍스프로젝트 } = require('../모델정책.js');
+const { pathToFileURL } = require('node:url');
 
 const REPO = path.resolve(__dirname, '..', '..');
-const PROJECT = 'synk-bake-unmet27';
-const NODE = { name: 'synk-company-2', zone: 'asia-northeast3-b', id: '8318146427425792493', privateIp: '10.77.0.3' };
-const KEY = path.join(os.homedir(), '.ssh', 'synk_company_20261008');
-const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_argon');
-const ALIAS = 'synk-argon-standby';
+// 정본 노드(2026-12-04 synk-company-2에서 이전). 노드.mjs의 값이 여기와 하나라도 다르면 붙지 않는다.
+const NODE = Object.freeze({
+  name: 'synk-auto-1', project: 'project-8e081299-8708-4cc1-9aa', zone: 'asia-northeast3-a',
+  id: '2686786313402650558', staticIp: '34.47.95.47',
+});
+const KEY = path.join(os.homedir(), '.ssh', 'synk_auto');
+const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_auto');
+const ALIAS = 'synk-auto';
+const NODE_MODULE = path.join(__dirname, '..', '자동화서버', '노드.mjs');
 const DOCS = JSON.parse(fs.readFileSync(path.join(__dirname, 'configuration', 'docs.json'), 'utf8'));
 // 역할은 docs.json 한 곳에서만 읽는다(10-22) — 월요일 스캔은 scan- 로 시작하는 역할, 나머지는 매일 조사.
 const WEEKLY_ROLES = Object.keys(DOCS).filter(role => role.startsWith('scan-'));
@@ -78,20 +83,28 @@ function mondayKst(d = new Date()) {
   return k.toISOString().slice(0, 10);
 }
 
-async function currentAddress() {
-  if (벌텍스프로젝트() !== PROJECT) throw Error('VERTEX_PROJECT_MISMATCH');
-  const url = `https://compute.googleapis.com/compute/v1/projects/${PROJECT}/zones/${NODE.zone}/instances/${NODE.name}`;
-  const r = await fetch(url, {
-    headers: { authorization: 'Bearer ' + await 벌텍스토큰(), 'x-goog-user-project': PROJECT },
-    redirect: 'error', signal: AbortSignal.timeout(15000),
-  });
-  if (!r.ok) throw Error('GCE_READ_FAILED ' + r.status);
-  const v = await r.json();
-  const nic = (v.networkInterfaces || []).find((x) => x.name === 'nic0');
-  const nat = nic && nic.accessConfigs && nic.accessConfigs[0] && nic.accessConfigs[0].natIP;
-  if (v.id !== NODE.id || v.status !== 'RUNNING' || !nic || nic.networkIP !== NODE.privateIp || !/^\d{1,3}(\.\d{1,3}){3}$/.test(nat || '')) {
-    throw Error('STANDBY_IDENTITY_OR_STATE_MISMATCH');
-  }
+const MISMATCH = 'STANDBY_IDENTITY_OR_STATE_MISMATCH';
+// 노드.mjs가 던진 글은 GCE 응답 문구나 파일 경로를 담을 수 있어 밖으로 옮기지 않는다. 대문자 고정 코드만 그대로 두고 나머지는 하나로 접는다.
+const 고정코드 = (e, 대신) => { const m = String((e && e.message) || ''); return /^[A-Z][A-Z0-9_]{1,80}$/.test(m) ? m : 대신; };
+
+/**
+ * synk-auto-1의 지금 공인 주소. tools/자동화서버/노드.mjs(시험은 노드로 바꿔 끼운다)의 정본 값 · 고정한 인스턴스 id 파일 ·
+ * GCE가 알려 준 주소를 모두 NODE와 대조한다. 하나라도 다르거나 없으면 STANDBY_IDENTITY_OR_STATE_MISMATCH,
+ * 토큰을 못 얻으면 GCE_TOKEN_FAILED, 그 밖의 조회 실패는 노드.mjs의 고정 코드나 GCE_READ_FAILED로만 던진다(비밀값 · 응답 본문을 싣지 않는다).
+ */
+async function currentAddress({ 노드 = null } = {}) {
+  const m = 노드 || await import(pathToFileURL(NODE_MODULE).href);
+  if (m.PROJECT !== NODE.project || m.NAME !== NODE.name || m.ZONE !== NODE.zone) throw Error(MISMATCH);
+  const known = m.KNOWN || KNOWN;
+  let id = null;
+  try { id = fs.readFileSync(`${known}.id`, 'utf8').trim(); } catch { id = null; }
+  if (id !== NODE.id) throw Error(MISMATCH);
+  let tok;
+  try { tok = await m.토큰(); } catch { throw Error('GCE_TOKEN_FAILED'); }
+  if (typeof tok !== 'string' || !tok) throw Error('GCE_TOKEN_FAILED');
+  let nat;
+  try { nat = await m.currentAddress({ tok, known, expectedId: NODE.id }); } catch (e) { throw Error(고정코드(e, 'GCE_READ_FAILED')); }
+  if (nat !== NODE.staticIp) throw Error(MISMATCH);
   return nat;
 }
 
@@ -179,5 +192,5 @@ async function main() {
 }
 
 // agy-login.cjs(10-22)가 같은 주소 읽기·SSH 신원을 쓴다 — 바로 실행할 때만 읽기를 돈다.
-module.exports = { currentAddress, KEY, KNOWN, ALIAS };
+module.exports = { currentAddress, KEY, KNOWN, ALIAS, NODE };
 if (require.main === module) main().catch((e) => { console.error(e.message); process.exitCode = 1; });
