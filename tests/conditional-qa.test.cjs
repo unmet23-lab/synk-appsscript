@@ -265,10 +265,12 @@ test('an unregistered future skip fails even if an older failure baseline allows
     { 파일: 'tests/수집_보안.test.js', 시험: 'security override skip', 종류: 'test' },
     { 파일: 'tests/음악층.test.js', 시험: 'internal tool skip', 종류: 'test' },
     { 파일: 'tests/수집.test.js', 시험: 'collection tool skip', 종류: 'test' },
+    { 파일: 'tools/field-cards-hook/install.test.cjs', 시험: 'windows-only hook installer skip', 종류: 'test' },
+    { 파일: 'tools/field-cards-hook/other.test.cjs', 시험: 'neighbour skip', 종류: 'test' },
   ], root);
-  assert.equal(split.blocking.length, 7);
-  assert.equal(split.advisory.length, 2);
-  assert.deepEqual(split.advisory.map(x => x.file), ['tests/음악층.test.js', 'tests/수집.test.js']);
+  assert.equal(split.blocking.length, 8);
+  assert.equal(split.advisory.length, 3);
+  assert.deepEqual(split.advisory.map(x => x.file), ['tests/음악층.test.js', 'tests/수집.test.js', 'tools/field-cards-hook/install.test.cjs']);
 });
 test('private inputs are hash-checked, cannot escape, and cannot replace tracked source', t => {
   const dir = scratch(t), state = path.join(dir, 'private'), target = path.join(dir, 'checkout');

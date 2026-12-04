@@ -14,6 +14,10 @@ const { build, install, 설치경로, 산출물경로, 실행검증, 기본산�
 
 const sha = (p) => crypto.createHash('sha256').update(fs.readFileSync(p)).digest('hex');
 
+// 윈도우에만 설치하는 훅이라 EXE를 만들고 띄우는 시험은 윈도우에서만 돈다. 리눅스(CI · 일꾼 서버)에서는 건너뛰고,
+// 훅을 고친 push에서는 이 PC가 이 파일을 돌린다(tools/관련시험.js).
+const 윈도우만 = { timeout: 600_000, skip: process.platform !== 'win32' && '윈도우에만 설치하는 훅' };
+
 /** 시험 결과를 바꾸는 Cargo 경로 · 대상 환경 변수(Windows는 대소문자를 가리지 않는다). */
 const CARGO_VARS = ['CARGO_TARGET_DIR', 'CARGO_BUILD_TARGET_DIR', 'CARGO_BUILD_TARGET'];
 const cargo변수 = (k) => CARGO_VARS.includes(k.toUpperCase());
@@ -65,7 +69,7 @@ test('산출물경로는 compiler-artifact 중 훅 실행 파일만 고른다', 
   assert.throws(() => 산출물경로(multi), /둘 이상/);
 });
 
-test('빈 파일과 MZ가 아닌 파일의 --from은 거절하고 설치된 훅을 그대로 둔다', { timeout: 600_000 }, (t) => {
+test('빈 파일과 MZ가 아닌 파일의 --from은 거절하고 설치된 훅을 그대로 둔다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const empty = path.join(tmp, 'empty.exe');
   fs.writeFileSync(empty, '');
@@ -73,20 +77,20 @@ test('빈 파일과 MZ가 아닌 파일의 --from은 거절하고 설치된 훅�
   fs.writeFileSync(fake, 'hello');
   assert.throws(() => install(['--from', empty]), /빈 파일/);
   assert.equal(fs.existsSync(설치경로()), false);
-  if (process.platform === 'win32') assert.throws(() => install(['--from', fake]), /MZ/);
+  assert.throws(() => install(['--from', fake]), /MZ/);
   assert.throws(() => install(['--from']), /경로가 필요/);
 
   const good = 정상EXE();
   assert.equal(install(['--from', good]).바뀜, true);
   const before = sha(설치경로());
   assert.throws(() => install(['--from', empty]), /빈 파일/);
-  if (process.platform === 'win32') assert.throws(() => install(['--from', fake]), /MZ/);
+  assert.throws(() => install(['--from', fake]), /MZ/);
   assert.equal(sha(설치경로()), before);
   // 임시 복사본이 남지 않는다.
   assert.deepEqual(fs.readdirSync(path.dirname(설치경로())), [path.basename(설치경로())]);
 });
 
-test('CARGO_TARGET_DIR을 임시 폴더로 바꾸면 그 폴더의 새 EXE를 설치한다', { timeout: 600_000 }, (t) => {
+test('CARGO_TARGET_DIR을 임시 폴더로 바꾸면 그 폴더의 새 EXE를 설치한다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const targetDir = path.join(tmp, 'cargo-target');
   process.env.CARGO_TARGET_DIR = targetDir;
@@ -96,7 +100,7 @@ test('CARGO_TARGET_DIR을 임시 폴더로 바꾸면 그 폴더의 새 EXE를 �
   assert.equal(r.바뀜, true);
 });
 
-test('훅 폴더 밖의 cwd에서 상대 CARGO_TARGET_DIR을 주면 기본산출물()과 실제 빌드 · 설치 원본이 같은 경로다', { timeout: 600_000 }, (t) => {
+test('훅 폴더 밖의 cwd에서 상대 CARGO_TARGET_DIR을 주면 기본산출물()과 실제 빌드 · 설치 원본이 같은 경로다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const repoRoot = path.resolve(__dirname, '..', '..');
   const savedCwd = process.cwd();
@@ -112,7 +116,7 @@ test('훅 폴더 밖의 cwd에서 상대 CARGO_TARGET_DIR을 주면 기본산출
   assert.equal(sha(설치경로()), sha(want));
 });
 
-test('소문자 synk_field_cards=off가 환경에 있어도 정상 EXE의 설치 시험은 통과한다', { timeout: 600_000 }, (t) => {
+test('소문자 synk_field_cards=off가 환경에 있어도 정상 EXE의 설치 시험은 통과한다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const good = 정상EXE();
   const saved = process.env.synk_field_cards;
@@ -124,7 +128,7 @@ test('소문자 synk_field_cards=off가 환경에 있어도 정상 EXE의 설치
   assert.ok(tmp);
 });
 
-test('기본 산출물은 Cargo가 보고한 경로이고, parity · bench는 --exe가 없을 때만 Cargo를 부른다', { timeout: 600_000 }, (t) => {
+test('기본 산출물은 Cargo가 보고한 경로이고, parity · bench는 --exe가 없을 때만 Cargo를 부른다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const defaultExe = 기본산출물(cargo없는환경(), __dirname);
   assert.equal(defaultExe, build(cargo없는환경(), __dirname));
@@ -154,7 +158,7 @@ test('기본 산출물은 Cargo가 보고한 경로이고, parity · bench는 --
   }
 });
 
-test('출력 없이 0으로 끝나는 정상 EXE(카드 기능 없음)의 --from은 거절하고 설치된 훅을 그대로 둔다', { timeout: 600_000 }, (t) => {
+test('출력 없이 0으로 끝나는 정상 EXE(카드 기능 없음)의 --from은 거절하고 설치된 훅을 그대로 둔다', 윈도우만, (t) => {
   const tmp = 임시설치(t);
   const src = path.join(tmp, 'noop.rs');
   fs.writeFileSync(src, 'fn main() {}\n');
@@ -176,7 +180,7 @@ test('출력 없이 0으로 끝나는 정상 EXE(카드 기능 없음)의 --from
   assert.deepEqual(fs.readdirSync(path.dirname(설치경로())), [path.basename(설치경로())]);
 });
 
-test('호출 폴더의 .cargo/config.toml build.target-dir · build.target도 기본산출물()과 실제 빌드 · 설치 원본이 같은 경로다', { timeout: 600_000 }, (t) => {
+test('호출 폴더의 .cargo/config.toml build.target-dir · build.target도 기본산출물()과 실제 빌드 · 설치 원본이 같은 경로다', 윈도우만, (t) => {
   // 임시 폴더를 지우기 전에 cwd를 먼저 되돌린다(after는 등록 순서로 돈다).
   const savedCwd = process.cwd();
   t.after(() => process.chdir(savedCwd));

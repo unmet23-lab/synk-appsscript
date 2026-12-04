@@ -91,6 +91,7 @@ const INTERNAL_TOOL_ONLY_TESTS = new Set([
   'tests/화면글관문.test.js',
   'tests/화면글판정.test.js',
   'tests/흠장부.test.js',
+  'tools/field-cards-hook/install.test.cjs',
 ]);
 function isCoreProductTest(file) {
   if (typeof file !== 'string' || !file) return true;

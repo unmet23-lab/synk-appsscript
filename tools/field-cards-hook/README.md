@@ -77,4 +77,4 @@ stdin은 4MiB까지만 읽습니다. 넘으면(긴 Write 본문 등) 메모리�
 
 `bench.cjs`는 속도와 함께 주입 횟수도 봅니다. stdout을 JSON으로 읽어 PreToolUse 현장 카드(`〔현장 지식 카드〕`)일 때만 주입으로 셉니다. 첫 매칭이 N회 모두 카드를 내지 않거나 30분 안 재호출에서 하나라도 내면, 속도가 빨라도 미달(끝 코드 1)입니다.
 
-설치기는 `node --test tools/field-cards-hook/install.test.cjs`로 시험합니다. 빈 파일, MZ 헤더 없는 파일, 출력 없이 0으로 끝나는 정상 EXE(`fn main() {}`)의 `--from` 거절, `CARGO_TARGET_DIR`을 임시 폴더로 바꿨을 때 그 폴더의 새 EXE를 설치하는지, `parity.cjs`와 `bench.cjs`가 같은 기본 경로를 쓰는지를 봅니다. 설치기는 cargo가 보고한 실제 산출물 경로를 쓰고, 두 번의 시험 실행을 통과한 파일만 바꿔 끼웁니다. 하나는 빈 stdin과 `SYNK_FIELD_CARDS=off`에서 끝 코드 0과 빈 출력, 다른 하나는 임시 원장(`SMOKE-1` 카드 한 장)과 빈 상태 폴더에 `ffmpeg` 명령을 넣었을 때 그 카드가 실제로 나오는지입니다.
+설치기는 `node --test tools/field-cards-hook/install.test.cjs`로 시험합니다. 훅은 Windows에만 설치하므로 EXE를 만들고 띄우는 시험은 Windows에서만 돌고, 리눅스 CI와 일꾼 서버에서는 건너뜁니다. 빈 파일, MZ 헤더 없는 파일, 출력 없이 0으로 끝나는 정상 EXE(`fn main() {}`)의 `--from` 거절, `CARGO_TARGET_DIR`을 임시 폴더로 바꿨을 때 그 폴더의 새 EXE를 설치하는지, `parity.cjs`와 `bench.cjs`가 같은 기본 경로를 쓰는지를 봅니다. 설치기는 cargo가 보고한 실제 산출물 경로를 쓰고, 두 번의 시험 실행을 통과한 파일만 바꿔 끼웁니다. 하나는 빈 stdin과 `SYNK_FIELD_CARDS=off`에서 끝 코드 0과 빈 출력, 다른 하나는 임시 원장(`SMOKE-1` 카드 한 장)과 빈 상태 폴더에 `ffmpeg` 명령을 넣었을 때 그 카드가 실제로 나오는지입니다.

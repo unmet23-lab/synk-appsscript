@@ -4,8 +4,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import vm from 'node:vm';
+import {spawnSync} from 'node:child_process';
+import {fileURLToPath} from 'node:url';
 import {judgeModule,judgeExports,checkJudgeExports,dramaLines,readEpisodes,linesModule,linesHash,answerSecOf,TALK_FILES,JUDGE_FILE} from '../tools/build-world-speaking-talk.mjs';
 import * as judge from '../tools/lib/드라마판정.mjs';
 import {syllables} from '../tools/lib/말하기피드백.mjs';
@@ -104,8 +107,23 @@ test('8판 사본도 한글 수사, 반대 방향, 절의 순서를 정본과 �
  }
 });
 
-test('talk 작업본을 주면(SYNK_TALK_ROOT) 드라마 두 사본이 지금 원본에서 만든 것과 바이트까지 같다', {skip:!process.env.SYNK_TALK_ROOT}, async()=>{
- const talk=process.env.SYNK_TALK_ROOT;
+// 실제 talk 작업본은 운영에 올린 판에 머문다(2026-12-04 기준 7판). 다음 판을 올리기 전에는 지금 원본과 같을 수 없어, 늘 도는 시험은 빌더가
+// 임시 폴더에 쓴 사본을 본다. 올릴 때는 SYNK_TALK_ROOT로 실제 작업본을 주거나 --talk <talk 폴더> --check로 대조한다.
+test('빌더가 talk에 쓴 드라마 두 사본은 지금 원본에서 만든 것과 바이트까지 같고, 달라지면 --check가 그 파일을 대고 멈춘다(SYNK_TALK_ROOT를 주면 그 작업본도 견준다)', async t=>{
+ const made=fs.mkdtempSync(path.join(os.tmpdir(),'synk-talk-copy-'));
+ t.after(()=>fs.rmSync(made,{recursive:true,force:true}));
+ fs.mkdirSync(path.join(made,'lib'));
+ const builder=fileURLToPath(new URL('../tools/build-world-speaking-talk.mjs',import.meta.url));
+ const build=(...args)=>spawnSync(process.execPath,[builder,'--talk',made,...args],{encoding:'utf8',windowsHide:true});
+ const wrote=build();
+ assert.equal(wrote.status,0,wrote.stderr);
  const want={[TALK_FILES.judge]:judgeModule(),[TALK_FILES.lines]:linesModule(dramaLines(await readEpisodes()))};
- for(const [rel,content] of Object.entries(want))assert.equal(fs.readFileSync(path.join(talk,rel),'utf8').replace(/\r\n/g,'\n'),content,`${rel} — node tools/build-world-speaking-talk.mjs --talk ${talk}`);
+ for(const talk of [made,process.env.SYNK_TALK_ROOT].filter(Boolean))for(const [rel,content] of Object.entries(want))
+  assert.equal(fs.readFileSync(path.join(talk,rel),'utf8').replace(/\r\n/g,'\n'),content,`${rel} — node tools/build-world-speaking-talk.mjs --talk ${talk}`);
+ const same=build('--check');
+ assert.equal(same.status,0,same.stderr);
+ fs.appendFileSync(path.join(made,TALK_FILES.judge),'\n');
+ const stale=build('--check');
+ assert.equal(stale.status,1);
+ assert.match(stale.stderr,/낡음: lib\/world-drama-judge\.js/);
 });
