@@ -569,7 +569,7 @@ function 편글(r) {
   for (const m of r.막힘) 줄.push(`  막힘: ${m}`);
   const 할일있음 = r.찍음.length || r.덮음.length || c.할일 || (미리 && 부.결과 === '깔 것');
   if (미리) 줄.push(할일있음 ? '→ --실행으로 한다' : r.다름.length || r.막힘.length ? '→ 위 남은 것을 본다' : '→ 할 일 없다(부품이 이어져 있다)');
-  else if (!r.막힘.length && !r.다름.length && r.갈래 === '틀까지') 줄.push('→ 다음: src/Root.tsx(구성 등록)와 장면 · public의 그림 · 소리는 편에서 쓴다. 렌더는 remotion 폴더에서 npx remotion render');
+  else if (!r.막힘.length && !r.다름.length && r.갈래 === '틀까지') 줄.push('→ 다음: src/Root.tsx(구성 등록)와 장면 · public의 그림 · 소리는 편에서 쓴다. 렌더는 node tools/일꾼렌더.js <편 폴더> --컴포지션 <ID> --출력 <경로> --오디오비트레이트 384k --로컬대체(실패 시 로컬 자동 대체)');
   return 줄.join('\n');
 }
 

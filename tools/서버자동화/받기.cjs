@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /* 서버 운영 자동화 받기(PC, 2026-12-04). 예비 노드(synk-company-2)의 /srv/synk-ops/exports/에서 서버가 만든 결과를 읽어
- * 지금 PC 일이 읽는 자리에 안전하게 둔다. 「SYNK 서버 자동화 받기」 예약(받기예약.ps1)이 PC가 켜져 있는 동안 30분마다 부른다.
+ * 지금 PC 일이 읽는 자리에 안전하게 둔다. 「SYNK 서버 자동화 받기」 예약(받기예약.ps1)이 PC가 켜져 있는 동안 1시간마다 부른다.
  *
  * 읽기 전용: GCE에서 예비 노드 주소를 읽고(argon-schedules/scan-read.cjs), 고정 호스트 키로 synk 사용자에 붙어 python3 -I -로
  * 정한 칸의 목록과 본문만 읽는다. sudo를 쓰지 않고 서버에는 아무것도 쓰지 않는다. exports/는 synk-ops-export 그룹(synk만 든다)만 읽는다.

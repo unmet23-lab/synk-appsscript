@@ -1761,7 +1761,7 @@ async function 올리기(옵션 = {}) {
       const 일꾼준비 = 옵션.일꾼준비 || (일꾼시험 && !옵션.관련시험돌리기 ? 일꾼시험.준비 : null);
       const 처음시험 = !시험결과;
       const 바뀐경로목록 = Array.isArray(만든?.바뀜) ? 만든.바뀜.map((e) => e.경로) : [];
-      const 일꾼건너뜀 = (!옵션.일꾼준비 || 옵션.일꾼생략검사) && 일꾼생략대상(바뀐경로목록);
+      const 일꾼건너뜀 = (!옵션.일꾼준비 || 옵션.일꾼생략검사) && 일꾼생략대상(바뀐경로목록, { 시험수: 시험판?.고름?.시험?.length ?? 0 });
       let 일꾼 = null;
       if (실행 && 시험판 && !건너뜀 && 처음시험 && 시험판.고름.시험.length && 일꾼준비) {
         if (일꾼건너뜀) 일꾼 = { 생략: '문서·내부 도구 변경' };
@@ -1978,9 +1978,14 @@ const 일꾼생략제외경로 = [
   /(?:auth|secret|backup|migration|supabase|security|clasp)/i,
   /(?:인증|비밀|백업|보안|결제|돈)/,
 ];
+// 이보다 큰 push는 이 PC를 오래 잡으므로 내부 도구만 바뀌었어도 일꾼 서버에서 먼저 돈다(12-04).
+const 일꾼생략최대경로 = 10;
+const 일꾼생략최대시험 = 3;
 /** 변경 경로가 모두 문서 · 내부 도구(제품 코드 · 회사 서버 · 배포/검수/push 관문 · 보안/인증/백업 제외)이면 GCP 일꾼 VM 부팅을 생략한다(12-01 워크플로우 다이어트). */
-function 일꾼생략대상(경로들) {
-  return Array.isArray(경로들) && 경로들.length > 0 && 경로들.every((p) => {
+function 일꾼생략대상(경로들, 옵션 = {}) {
+  if (!Array.isArray(경로들) || 경로들.length > 일꾼생략최대경로) return false;
+  if (옵션 && Number.isFinite(옵션.시험수) && 옵션.시험수 > 일꾼생략최대시험) return false;
+  return 경로들.length > 0 && 경로들.every((p) => {
     if (typeof p !== 'string' || !p) return false;
     const norm = p.replace(/\\/g, '/');
     return 일꾼생략허용경로.test(norm) && !일꾼생략제외경로.some((re) => re.test(norm));

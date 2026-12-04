@@ -85,7 +85,7 @@ AI 질문 세트 `질문세트_v1.json`, `.tmp/사이트방문/AI재기.jsonl`. 
 
 ```
 node tools/서버자동화/받기.cjs --미리보기
-powershell -File tools/서버자동화/받기예약.ps1 -Apply     # 「SYNK 서버 자동화 받기」 30분마다(-Remove로 지움)
+powershell -File tools/서버자동화/받기예약.ps1 -Apply     # 「SYNK 서버 자동화 받기」 1시간마다(-Remove로 지움)
 ```
 
 받는 순서는 요약 · 자격판정 · 공모지도 · 게시 성과 · 반응 리포트가 먼저이고, 그다음 `path/` · `opensource/`를 최근 날짜부터다. 이미 같은 크기로 받은

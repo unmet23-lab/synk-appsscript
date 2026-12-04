@@ -9,7 +9,8 @@
  * 사용법:
  *   node tools/일꾼렌더.js --점검 [--json]
  *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --목록
- *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --컴포지션 <ID> --출력 <로컬 MP4 경로> [--동시 <1~32>] [--props <JSON 또는 파일>] [--유지]
+ *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --컴포지션 <ID> --출력 <로컬 MP4 경로> [--동시 <1~32>] [--props <JSON 또는 파일>] [--오디오비트레이트 <384k>] [--로컬대체] [--유지]
+ *     --로컬대체(또는 SYNK_원격렌더_로컬대체=1): 서버를 못 쓰거나 원격 렌더가 실패하면 이 PC의 Remotion으로 이어서 렌더한다.
  *   node tools/일꾼렌더.js <편 폴더 또는 remotion 폴더> --명령 "<원격 작업폴더 내 명령>" [--회수 <상대경로>] [--출력 <로컬 경로>] [--유지]
  */
 'use strict';
@@ -29,6 +30,9 @@ const 원격크롬경로 = '/usr/bin/chromium';
 const 기본시간한도ms = 30 * 60 * 1000;
 const 작업ID꼴 = /^[A-Za-z0-9][A-Za-z0-9._-]{1,63}$/;
 const 컴포지션꼴 = /^[A-Za-z0-9가-힣][A-Za-z0-9가-힣._:-]{0,127}$/;
+
+// Remotion에 그대로 넘기는 값이라 숫자와 단위만 받는다(384k · 192k · 1M).
+const 오디오비트레이트꼴 = /^(?:[0-9]{2,4}[kKmM]|[1-9][mM])$/;
 
 const 전송제외이름 = new Set([
   'node_modules', '.git', '.tmp', 'out', 'dist', '.cache', '.remotion', '.parcel-cache',
@@ -115,6 +119,34 @@ function 프로젝트폴더찾기(입력경로) {
   return abs;
 }
 
+function 오디오비트레이트검사(v) {
+  if (typeof v !== 'string' || !오디오비트레이트꼴.test(v)) throw new Error(`--오디오비트레이트 형식이 올바르지 않다: ${v} (예: 384k, 192k, 1M)`);
+  return v;
+}
+
+/** 원격 렌더를 쓸 수 없는 까닭 — 없으면 null. 네트워크는 부르지 않는다. */
+function 원격비활성까닭() {
+  if (process.env.SYNK_일꾼 === '끔') return 'SYNK_일꾼=끔';
+  if (process.env.SYNK_원격렌더 === '끔') return 'SYNK_원격렌더=끔';
+  const 열쇠 = path.join(os.homedir(), '.ssh', 'synk_worker');
+  if (!fs.existsSync(열쇠)) return '이 PC에 일꾼 열쇠(~/.ssh/synk_worker)가 없다';
+  return null;
+}
+
+/** 이 PC에서 같은 렌더를 돌릴 명령 — 셸 없이 remotion-cli.js를 바로 부른다. */
+function 로컬대체명령짓기({ 프로젝트폴더, 컴포지션, 출력, 오디오비트레이트 = null, props = null }) {
+  if (!컴포지션꼴.test(String(컴포지션 || ''))) throw new Error(`컴포지션 ID 형식이 올바르지 않다: ${컴포지션}`);
+  if (!출력) throw new Error('로컬 대체 렌더에는 출력 경로가 필요하다');
+  const cwd = path.resolve(프로젝트폴더);
+  const cli = path.join(cwd, 'node_modules', '@remotion', 'cli', 'remotion-cli.js');
+  if (!fs.existsSync(cli)) throw new Error(`로컬 Remotion을 찾지 못했다: ${cli}`);
+  const args = [cli, 'render', 컴포지션, path.resolve(출력)];
+  if (오디오비트레이트) args.push(`--audio-bitrate=${오디오비트레이트검사(오디오비트레이트)}`);
+  // cwd가 프로젝트 폴더로 바뀌므로 파일로 준 props는 절대 경로로 넘긴다.
+  if (props) args.push(`--props=${fs.existsSync(props) ? path.resolve(props) : props}`);
+  return { cmd: process.execPath, args, cwd };
+}
+
 function 인자파싱(argv) {
   const 옵션 = {
     점검: false,
@@ -126,6 +158,8 @@ function 인자파싱(argv) {
     출력: null,
     동시: 기본동시,
     props: null,
+    오디오비트레이트: null,
+    로컬대체: process.env.SYNK_원격렌더_로컬대체 === '1',
     명령: null,
     회수: null,
     타임아웃ms: 기본시간한도ms,
@@ -140,6 +174,8 @@ function 인자파싱(argv) {
     else if (a === '--json') 옵션.json = true;
     else if (a === '--목록') 옵션.목록 = true;
     else if (a === '--유지') 옵션.유지 = true;
+    else if (a === '--로컬대체') 옵션.로컬대체 = true;
+    else if (a === '--오디오비트레이트') 옵션.오디오비트레이트 = 오디오비트레이트검사(값());
     else if (a === '--컴포지션') 옵션.컴포지션 = 값();
     else if (a === '--출력') 옵션.출력 = 값();
     else if (a === '--props') 옵션.props = 값();
@@ -173,8 +209,19 @@ function 인자파싱(argv) {
   return 옵션;
 }
 
+/** 프로세스 시작 시각(리눅스 /proc/<pid>/stat 22번째 칸)을 찍는 셸 조각. 프로세스 이름에 공백이 있어도 맞게 이름 뒤부터 센다. */
+const 시작시각셸 = (pid) => `sed 's/^.*) //' "/proc/${pid}/stat" 2>/dev/null | awk '{print $20}'`;
+
+// 「PID 시작시각」 한 줄 — PID만으로는 나중에 같은 번호를 받은 남의 프로세스와 구별되지 않는다.
+const 활성표식줄 = `printf '%s %s\\n' "$$" "$(${시작시각셸('$$')})" > "$JOB_DIR/.active.pid"`;
+
+/** 돌고 있는(.active.pid가 산) 남의 작업은 두고, 6시간 넘게 버려진 폴더만 치우는 줄. */
+function 버린작업치우기줄(작업ID) {
+  return `for d in ${원격작업뿌리}/*; do [ -d "$d" ] || continue; [ "$(basename "$d")" = ${셸따옴(작업ID)} ] && continue; if [ -f "$d/.active.pid" ] && kill -0 "$(awk '{print $1; exit}' "$d/.active.pid" 2>/dev/null)" 2>/dev/null; then continue; fi; if [ -n "$(find "$d" -maxdepth 0 -mmin +360 2>/dev/null)" ]; then rm -rf "$d" 2>/dev/null || true; fi; done`;
+}
+
 /** 원격 렌더 bash 스크립트를 안전하게 조립한다(모든 동적 값은 싱글쿼트 이스케이프) */
-function 원격렌더스크립트짓기({ 작업ID, 모드, 컴포지션, 동시, 캐시사용, props파일, 커스텀명령, 회수상대경로 }) {
+function 원격렌더스크립트짓기({ 작업ID, 모드, 컴포지션, 동시, 캐시사용, props파일, 오디오비트레이트, 커스텀명령, 회수상대경로 }) {
   if (!작업ID꼴.test(작업ID)) throw new Error(`작업 ID 형식 오류: ${작업ID}`);
   const 작업자리 = `${원격작업뿌리}/${작업ID}`;
   const 출력파일 = 'out/worker-render.mp4';
@@ -184,9 +231,11 @@ function 원격렌더스크립트짓기({ 작업ID, 모드, 컴포지션, 동시
     'touch "$JOB_DIR"',
     'cd "$JOB_DIR"',
     // 현재 작업 PID를 .active.pid에 남겨 6시간 이상 걸리는 다른 활성 작업 폴더가 자동 정리로 삭제되지 않게 보호한다.
-    'echo $$ > "$JOB_DIR/.active.pid"',
-    'trap \'rm -f "$JOB_DIR/.active.pid"\' EXIT INT TERM',
-    `for d in ${원격작업뿌리}/*; do [ -d "$d" ] || continue; [ "$(basename "$d")" = ${셸따옴(작업ID)} ] && continue; if [ -f "$d/.active.pid" ] && kill -0 "$(cat "$d/.active.pid" 2>/dev/null)" 2>/dev/null; then continue; fi; if [ -n "$(find "$d" -maxdepth 0 -mmin +360 2>/dev/null)" ]; then rm -rf "$d" 2>/dev/null || true; fi; done`,
+    활성표식줄,
+    'trap \'rm -f "$JOB_DIR/.active.pid"\' EXIT',
+    // 신호를 받으면 끝낸다 — PID 표식만 지우고 계속 돌면 정리 명령이 이 작업을 찾지 못한다.
+    'trap \'exit 143\' INT TERM',
+    버린작업치우기줄(작업ID),
   ];
   if (모드 === 'render' || 모드 === 'list') {
     if (캐시사용) {
@@ -201,10 +250,11 @@ function 원격렌더스크립트짓기({ 작업ID, 모드, 컴포지션, 동시
   if (모드 === 'list') {
     줄.push(`./node_modules/.bin/remotion compositions --browser-executable=${셸따옴(원격크롬경로)} </dev/null`);
   } else if (모드 === 'render') {
+    const 소리Arg = 오디오비트레이트 ? ` --audio-bitrate=${셸따옴(오디오비트레이트검사(오디오비트레이트))}` : '';
     const propsArg = props파일 ? ` --props=${셸따옴(props파일)}` : '';
     줄.push(
       `./node_modules/.bin/remotion render ${셸따옴(컴포지션)} ${셸따옴(출력파일)}` +
-      ` --browser-executable=${셸따옴(원격크롬경로)} --concurrency=${Number(동시)}${propsArg} </dev/null`
+      ` --browser-executable=${셸따옴(원격크롬경로)} --concurrency=${Number(동시)}${소리Arg}${propsArg} </dev/null`
     );
     줄.push(`SHA=$(sha256sum ${셸따옴(출력파일)} | awk '{print $1}')`);
     줄.push(`BYTES=$(stat -c '%s' ${셸따옴(출력파일)})`);
@@ -221,6 +271,23 @@ function 원격렌더스크립트짓기({ 작업ID, 모드, 컴포지션, 동시
     }
   }
   return 줄.join('\n') + '\n';
+}
+
+/**
+ * 연결이 끊겨도 서버에 남은 작업(.active.pid의 세션)까지 멈추고 작업 폴더를 지우는 명령. 자기 ssh 세션은 죽이지 않는다.
+ * 적어 둔 시작 시각이 지금 그 PID의 시작 시각과 같을 때만 멈춘다 — 다르거나 못 읽으면 남의 프로세스로 보고 폴더만 지운다.
+ */
+function 원격정리명령(작업ID) {
+  if (!작업ID꼴.test(String(작업ID || ''))) throw new Error(`작업 ID 형식 오류: ${작업ID}`);
+  return [
+    `d=${원격작업뿌리}/${작업ID}`,
+    'p=$(awk \'{print $1; exit}\' "$d/.active.pid" 2>/dev/null)',
+    't=$(awk \'{print $2; exit}\' "$d/.active.pid" 2>/dev/null)',
+    'case "$p" in ""|*[!0-9]*) p="";; esac',
+    'case "$t" in ""|*[!0-9]*) t="";; esac',
+    `if [ -n "$p" ] && [ -n "$t" ] && [ "$(${시작시각셸('$p')})" = "$t" ]; then s=$(ps -o sid= -p "$p" 2>/dev/null | tr -d ' '); me=$(ps -o sid= -p $$ | tr -d ' '); if [ -n "$s" ] && [ "$s" -gt 1 ] && [ "$s" != "$me" ]; then pkill -KILL -s "$s"; fi; fi`,
+    'rm -rf "$d"',
+  ].join('; ');
 }
 
 function 원격실행(주소, 명령, { input, timeout = 120000, maxBuffer = 64 << 20 } = {}) {
@@ -374,6 +441,51 @@ function 결과회수(주소, 원격경로, 로컬출력경로, 기대해시, �
   });
 }
 
+/** 서버의 Remotion 캐시를 이 프로젝트에 그대로 쓸 수 있나 */
+function 원격캐시사용여부(주소, 프로젝트폴더) {
+  const pkgPath = path.join(프로젝트폴더, 'package.json');
+  if (!fs.existsSync(pkgPath)) return false;
+  const projPkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
+  const cacheRes = 원격실행(주소, `cat ${원격캐시경로}/package.json 2>/dev/null || echo "{}"`, { timeout: 20000 });
+  if (cacheRes.status !== 0) return false;
+  try { return 패키지호환여부(projPkg, JSON.parse(cacheRes.stdout)); } catch { return false; }
+}
+
+/** 이 PC의 Remotion으로 렌더한다. 임시 파일에 다 쓴 뒤에만 출력 자리를 바꾼다. */
+function 로컬대체실행(옵션, 프로젝트폴더, 까닭) {
+  const 까닭글 = String(까닭).replace(/\s+/g, ' ').slice(0, 400);
+  process.stderr.write(`[일꾼렌더] 원격 렌더 불가(${까닭글}) → 로컬 Remotion으로 대체 실행\n`);
+  const t0 = Date.now();
+  const absOut = path.resolve(옵션.출력);
+  const 임시 = `${absOut}.${process.pid}.${crypto.randomBytes(4).toString('hex')}.tmp.mp4`;
+  const { cmd, args, cwd } = 로컬대체명령짓기({ ...옵션, 프로젝트폴더, 출력: 임시 });
+  fs.mkdirSync(path.dirname(absOut), { recursive: true });
+  try {
+    // stdout은 결과 JSON만 내보내므로 Remotion 출력은 모두 stderr(2)로 보낸다.
+    const r = spawnSync(cmd, args, { cwd, stdio: ['ignore', 2, 2], windowsHide: true, timeout: 옵션.타임아웃ms });
+    if (r.error?.code === 'ETIMEDOUT') throw new Error(`로컬 Remotion 렌더 시간 초과(${Math.round(옵션.타임아웃ms / 1000)}초) — --타임아웃초로 늘릴 수 있다`);
+    if (r.error) throw new Error(`로컬 Remotion 실행 실패: ${r.error.message}`);
+    if (r.status !== 0) throw new Error(`로컬 Remotion 렌더 실패(종료 ${r.status ?? r.signal})`);
+    if (!fs.existsSync(임시) || fs.statSync(임시).size === 0) throw new Error('로컬 Remotion이 출력 파일을 만들지 않았다');
+    const hash = crypto.createHash('sha256');
+    const fd = fs.openSync(임시, 'r');
+    const buf = Buffer.allocUnsafe(1 << 20);
+    let bytes = 0;
+    try {
+      for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) { hash.update(buf.subarray(0, n)); bytes += n; }
+    } finally { fs.closeSync(fd); }
+    fs.renameSync(임시, absOut);
+    console.log(JSON.stringify({
+      ok: true, mode: 'render', worker: 'local-fallback', fallbackReason: 까닭글,
+      seconds: Math.round((Date.now() - t0) / 1000), path: absOut, sha256: hash.digest('hex'), bytes,
+    }, null, 2));
+    return 0;
+  } finally {
+    // 막 멈춘 프로세스가 파일을 잠깐 쥐고 있을 수 있다 — 지우기 실패가 원래 오류를 가리지 않게 한다.
+    try { fs.rmSync(임시, { force: true, maxRetries: 5, retryDelay: 200 }); } catch (e) { process.stderr.write(`[일꾼렌더] 임시 파일을 못 지웠다: ${임시}(${e.message})\n`); }
+  }
+}
+
 async function 실행(argv) {
   const 옵션 = 인자파싱(argv);
   if (옵션.점검) {
@@ -381,10 +493,19 @@ async function 실행(argv) {
     return 0;
   }
   const 프로젝트폴더 = 프로젝트폴더찾기(옵션.폴더);
+  const 모드 = 옵션.목록 ? 'list' : 옵션.명령 ? 'cmd' : 'render';
+  if (모드 !== 'render' || !옵션.로컬대체) return 원격으로(옵션, 프로젝트폴더, 모드);
+  let 까닭 = 원격비활성까닭();
+  if (!까닭) {
+    try { return await 원격으로(옵션, 프로젝트폴더, 모드); } catch (e) { 까닭 = e.message; }
+  }
+  return 로컬대체실행(옵션, 프로젝트폴더, 까닭);
+}
+
+async function 원격으로(옵션, 프로젝트폴더, 모드) {
   const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
   if (!주소) throw new Error('일꾼 서버를 켜지 못했다');
 
-  const 모드 = 옵션.목록 ? 'list' : 옵션.명령 ? 'cmd' : 'render';
   const 작업ID = `r-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`;
   const t0 = Date.now();
   try {
@@ -392,17 +513,7 @@ async function 실행(argv) {
     console.error(`[일꾼렌더] 전송 완료 ${(전송바이트 / 1048576).toFixed(2)}MiB → ${일꾼서버.서버이름}/${작업ID}`);
 
     // Remotion 캐시 호환성 확인
-    let 캐시사용 = false;
-    const pkgPath = path.join(프로젝트폴더, 'package.json');
-    if (fs.existsSync(pkgPath)) {
-      const projPkg = JSON.parse(fs.readFileSync(pkgPath, 'utf8'));
-      const cacheRes = 원격실행(주소, `cat ${원격캐시경로}/package.json 2>/dev/null || echo "{}"`, { timeout: 20000 });
-      if (cacheRes.status === 0) {
-        try {
-          캐시사용 = 패키지호환여부(projPkg, JSON.parse(cacheRes.stdout));
-        } catch { 캐시사용 = false; }
-      }
-    }
+    const 캐시사용 = 원격캐시사용여부(주소, 프로젝트폴더);
 
     // props 파일 전송(필요 시)
     let 원격props = null;
@@ -421,6 +532,7 @@ async function 실행(argv) {
       동시: 옵션.동시,
       캐시사용,
       props파일: 원격props,
+      오디오비트레이트: 옵션.오디오비트레이트,
       커스텀명령: 옵션.명령,
       회수상대경로: 옵션.회수,
     });
@@ -450,7 +562,7 @@ async function 실행(argv) {
     return 0;
   } finally {
     if (!옵션.유지) {
-      원격실행(주소, `rm -rf ${원격작업뿌리}/${작업ID}`, { timeout: 30000 });
+      원격실행(주소, 원격정리명령(작업ID), { timeout: 30000 });
     }
   }
 }
@@ -464,6 +576,20 @@ module.exports = {
   인자파싱,
   원격렌더스크립트짓기,
   프로젝트폴더찾기,
+  프로젝트전송,
+  원격실행,
+  활성표식줄,
+  버린작업치우기줄,
+  원격정리명령,
+  결과회수,
+  원격캐시사용여부,
+  원격작업뿌리,
+  원격캐시경로,
+  원격크롬경로,
+  원격비활성까닭,
+  로컬대체명령짓기,
+  로컬대체실행,
+  실행,
 };
 
 if (require.main === module) {

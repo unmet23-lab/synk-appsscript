@@ -297,3 +297,31 @@ test('12-01 워크플로우 다이어트: 문서·내부 도구만 바뀐 push�
   assert.equal(피씨시험호출, 2);
 });
 
+test('12-04: 내부 도구만 바뀌어도 10파일 · 선택 시험 3개를 넘으면 일꾼 서버를 부른다', async (t) => {
+  const 핵심 = require('../tools/lib/git-publish-core.cjs');
+  const 경로 = (n) => Array.from({ length: n }, (_, i) => `tools/도구${i}.js`);
+  assert.equal(핵심.일꾼생략대상(경로(10)), true);
+  assert.equal(핵심.일꾼생략대상(경로(11)), false);
+  assert.equal(핵심.일꾼생략대상(['tools/값.json'], { 시험수: 3 }), true);
+  assert.equal(핵심.일꾼생략대상(['tools/값.json'], { 시험수: 4 }), false);
+  assert.equal(핵심.일꾼생략대상(['tools/값.json'], null), true);
+  assert.equal(핵심.일꾼생략대상([]), false);
+
+  // 바탕의 값.test.js에 같은 값을 읽는 시험을 더해 고르는 시험 수를 3 · 4로 맞춘다
+  for (const [더할수, 기대] of [[2, 0], [3, 1]]) {
+    const 더할 = Object.fromEntries(Array.from({ length: 더할수 }, (_, i) => [`tests/값${i}.test.js`, 값시험]));
+    const 판 = 새판(t, 더할);
+    판.쓰기('tools/값.json', '{"값":2}\n');
+    let 일꾼호출 = 0, 고른 = null;
+    const r = await 도구.올리기({
+      저장소: 판.워, 경로들: ['tools/값.json'], 메시지: '내부 도구 변경', 실행: true,
+      일꾼생략검사: true,
+      일꾼준비: async () => { 일꾼호출++; return { 실행: () => null }; },
+      관련시험돌리기: ({ 시험 }) => { 고른 = 시험; return { 통과함: true, 시험: 시험.length, 통과: 시험.length, 실패수: 0, 취소: 0, 초: 1, 실패: [] }; },
+    });
+    assert.equal(r.결과, '올림', JSON.stringify(r));
+    assert.equal(고른.length, 더할수 + 1);
+    assert.equal(일꾼호출, 기대, `선택 시험 ${고른.length}개`);
+  }
+});
+

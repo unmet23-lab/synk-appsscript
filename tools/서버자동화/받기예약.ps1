@@ -1,6 +1,6 @@
 ﻿# 서버 운영 자동화 받기 예약(PC). Windows PowerShell 5.1 또는 PowerShell 7에서 이 사용자로 로그인한 채 돌린다.
 #   powershell -File tools/서버자동화/받기예약.ps1            미리 보기(무엇을 걸지 보인다, 바꾸지 않음)
-#   powershell -File tools/서버자동화/받기예약.ps1 -Apply     「SYNK 서버 자동화 받기」를 30분마다 숨김실행.py로 건다
+#   powershell -File tools/서버자동화/받기예약.ps1 -Apply     「SYNK 서버 자동화 받기」를 60분마다 숨김실행.py로 건다
 #   powershell -File tools/서버자동화/받기예약.ps1 -Remove    그 예약을 지운다
 # 운영 사본(%LOCALAPPDATA%\synk\ops\SYNK-appsscript)의 tools/서버자동화/받기.cjs를 돌린다. 같은 이름의 남의 예약은 덮지 않는다.
 [CmdletBinding()]
@@ -25,14 +25,14 @@ foreach ($f in @($launcher, $script)) {
 }
 $arguments = '-X utf8 -B "{0}" "{1}"' -f $launcher, $script
 if (-not $Apply) {
-    Write-Output "Preview: $name every 30 minutes"
+    Write-Output "Preview: $name every 60 minutes"
     Write-Output "  $python $arguments"
     Write-Output "  (working directory $ops) — add -Apply to register."
     return
 }
 $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
 $action = New-ScheduledTaskAction -Execute $python -Argument $arguments -WorkingDirectory $ops
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 30)
+$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes 60)
 $principal = New-ScheduledTaskPrincipal -UserId $identity.Name -LogonType Interactive -RunLevel Limited
 $settings = New-ScheduledTaskSettingsSet -MultipleInstances IgnoreNew -StartWhenAvailable -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
 $task = New-ScheduledTask -Action $action -Trigger $trigger -Principal $principal -Settings $settings -Description $marker
