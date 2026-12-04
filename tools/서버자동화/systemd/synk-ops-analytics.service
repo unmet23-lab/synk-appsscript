@@ -44,6 +44,6 @@ RestrictSUIDSGID=yes
 RestrictRealtime=yes
 LockPersonality=yes
 CapabilityBoundingSet=
-ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/repo /srv/synk-ops/data/reaction-report /srv/synk-ops/data/site-visits /srv/synk-ops/exports/reaction-report /srv/synk-ops/exports/site-visits
+ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/repo /srv/synk-ops/data/reaction-report /srv/synk-ops/data/site-visits /srv/synk-ops/exports/reaction-report /srv/synk-ops/exports/site-visits /srv/synk-ops/exports/site-visits-ai
 ReadWritePaths=-/var/lib/synk-ops
 InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge

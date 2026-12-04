@@ -1,0 +1,12 @@
+# AI 답에 SYNK가 나오는지 주 1회 재기(Claude 무료 크레딧 · Gemini): KST 월요일 04:15 = UTC Sun 19:15:00
+[Unit]
+Description=SYNK ops site-visits-ai timer
+
+[Timer]
+OnCalendar=Sun *-*-* 19:15:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-site-visits-ai.service
+
+[Install]
+WantedBy=timers.target

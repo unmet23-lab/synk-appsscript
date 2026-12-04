@@ -14,10 +14,13 @@
  *   node tools/크레딧실행.js 작업 팁적용안
  */
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
-const 파이썬 = 'C:/Users/q1212/.local/bin/python3.12.exe';
-const 로컬앱 = (typeof process !== 'undefined' && process.env?.LOCALAPPDATA) || 'C:/Users/q1212/AppData/Local';
+const 환경 = (typeof process !== 'undefined' && process.env) || {};
+const 파이썬 = 환경.SYNK_PYTHON_BIN || (process.platform === 'win32' ? 'C:/Users/q1212/.local/bin/python3.12.exe' : 'python3');
+const 로컬앱 = (typeof process !== 'undefined' && process.env?.LOCALAPPDATA)
+  || (process.platform === 'win32' ? 'C:/Users/q1212/AppData/Local' : path.join(os.homedir(), '.local', 'share'));
 const 스킬 = path.resolve(__dirname, '..', '팁수집');
 const 장부 = path.join(스킬, 'ledger.py');
 const 문서 = path.join(스킬, 'claude_review.md');
@@ -32,6 +35,8 @@ const 최대줄 = 3;
 const 기다림분 = 10;
 const 최대기다림분 = 30;
 
+// 서버가 패치로 낼 수 있는 카드 자리(카드 폴더 바로 아래 .md 한 장).
+const 카드자리 = /^docs\/참고카드\/카드\/[^/\\]+\.md$/;
 // 판단 → 장부 「언제」 칸(장부 웹앱이 받는 옛 값). 장부 칸 이름과 검사 목록을 바꾸지 않으려고 값만 짝지어 쓴다.
 const 판단언제 = { '시안': '지금', '기록': '그 작업 때', '기각': '안 맞음' };
 
@@ -144,7 +149,7 @@ function 텔레그램글(줄들, 문제, 경로) {
     return [머리, 이유, 가져올, 댓글].filter(Boolean).join('\n');
   });
   return [
-    `[판단] ${줄들.length}건`,
+    줄들.length ? `[판단] ${줄들.length}건` : '[판단 확인 필요] 장부에 적은 줄이 없어요.',
     ...본문,
     시안수 ? '시안은 다음 카드 적용 회차(11:30 · 23:30)가 만들어 보내 드려요.' : '',
     `장부: ${장부주소}`,
@@ -240,7 +245,12 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
  "카드":"docs/참고카드/카드/….md(기각이면 빈 문자열)","댓글뒤":"공식 자료로도 못 찾은 댓글 뒤 자료 한 줄 또는 빈 문자열"}]}`;
   },
 
+  /**
+   * ctx.패치내보내기({ 카드: [경로], 줄: [판단] })가 있거나 SYNK_TIP_EXPORT_BEFORE_REVIEW=1이면(서버 tip-judge) 시트 기록보다 먼저 카드 패치를 낸다.
+   * 이 두 경우와 SYNK_TIP_NO_COMMIT=1이면 카드 커밋을 부르지 않는다. PC는 셋 다 없어 종전 그대로다.
+   */
   async 사후(결과, 자료, ctx) {
+    const 선내보내기 = 환경.SYNK_TIP_EXPORT_BEFORE_REVIEW === '1' || typeof ctx.패치내보내기 === 'function';
     const 답 = JSON뽑기(결과.글);
     const 줄들 = Array.isArray(답.줄) ? 답.줄 : [];
     const 요청한 = new Map(자료.줄.map((x) => [String(x.row), String(x.게시물ID || '')]));
@@ -250,12 +260,22 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
     if (자료.받기그림?.수 > 0) {
       문제.push(`헤르메스가 받으며 그림을 ${자료.받기그림.수}번 열었음(받기 비용이 다시 늘어남 · 대화 지침과 스킬 3.0 「그림을 열지 않는다」를 안 따름)`);
     }
-    const 카드표 =ctx.실행(process.execPath, ['tools/참고카드_목록.js', '--json']);
+    const 카드오류 = new Set();
+    const 통과카드 = new Set();
+    let 카드표읽음 = false;
+    const 카드표 = ctx.실행(process.execPath, ['tools/참고카드_목록.js', '--json']);
     try {
-      const 틀린 = JSON.parse(카드표.stdout).filter((c) => c.오류);
+      const 표 = JSON.parse(카드표.stdout);
+      const 틀린 = 표.filter((c) => c && c.오류);
+      for (const c of 표) if (c && !c.오류) 통과카드.add(String(c.파일));
+      카드표읽음 = true;
+      for (const c of 틀린) 카드오류.add(String(c.파일));
       if (틀린.length) 문제.push(`머리 정보 오류 카드 ${틀린.length}장(${틀린.map((c) => c.파일).join(', ')})`);
     } catch { 문제.push('카드 목록을 읽지 못함'); }
-    ctx.실행(process.execPath, ['tools/참고카드_목록.js']);
+    // --json은 출력만 하지만, 인자 없는 이 호출은 추적 파일 docs/참고카드/README.md의 목록 구간을 고쳐 쓴다.
+    // PC는 카드 커밋이 함께 올린다. 서버는 패치에 넣지 않으므로 부르지 않는다(r2 GA4).
+    if (!선내보내기) ctx.실행(process.execPath, ['tools/참고카드_목록.js']);
+    const 유효 = [];
     for (const 줄 of 줄들) {
       const 행 = String(줄?.row);
       const 게시물ID = 요청한.get(행);
@@ -264,8 +284,34 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
       }
       if (!판단언제[줄.판단]) { 문제.push(`${행}행 판단 값이 시안 · 기록 · 기각이 아님(다음 실행에 다시 나옴)`); continue; }
       처리한.add(행);
-      if (줄.판단 !== '기각' && !줄.카드) 문제.push(`${행}행 ${줄.판단}인데 카드 없음`);
-      if (줄.카드 && !fs.existsSync(path.join(ctx.루트, 줄.카드))) 문제.push(`${행}행 카드 파일 없음(${줄.카드})`);
+      // GB3: 글이 아닌 카드 칸은 path.join에 넘기지 않는다. 기각은 카드를 쓰지 않으므로 비우고 이어 간다.
+      if (줄.카드 != null && typeof 줄.카드 !== 'string') {
+        문제.push(`${행}행 카드 경로 오류(글이 아님)`);
+        if (줄.판단 !== '기각') continue;
+        줄.카드 = '';
+      }
+      const 카드없음 = 줄.판단 !== '기각' && !줄.카드;
+      const 파일없음 = 줄.카드 && !fs.existsSync(path.join(ctx.루트, 줄.카드));
+      if (카드없음) 문제.push(`${행}행 ${줄.판단}인데 카드 없음`);
+      if (파일없음) 문제.push(`${행}행 카드 파일 없음(${줄.카드})`);
+      // 서버는 카드가 패치로 나간 줄만 시트에 적는다. 카드가 없으면 적지 않고 다음 실행에 다시 본다.
+      if (선내보내기 && (카드없음 || 파일없음)) continue;
+      // GB1 · CB2: 카드 폴더 바로 아래에 있고 카드 목록이 오류 없이 읽은 카드만(목록에 없으면 거절, r2 GA7) 내보낸다.
+      if (선내보내기 && 줄.판단 !== '기각') {
+        const 까닭 = !카드자리.test(줄.카드) ? '카드 폴더 밖이거나 .md가 아님' : !카드표읽음 ? '카드 목록을 읽지 못해 확인 못 함'
+          : 카드오류.has(path.posix.basename(줄.카드)) ? '머리 정보 오류' : !통과카드.has(path.posix.basename(줄.카드)) ? '카드 목록에 없음' : '';
+        if (까닭) { 문제.push(`${행}행 카드 경로 오류 · 기록 안 함(${까닭}: ${한줄로(줄.카드, 80)})`); continue; }
+      }
+      유효.push({ 줄, 행, 게시물ID });
+    }
+    // GA7 · CA2: 카드 패치를 먼저 내보내고, { ok: true }를 받지 못하면(던짐 · 빈 답 · false · { skipped } …) 시트에 한 줄도 적지 않고 멈춘다.
+    const 내보낼카드 = [...new Set(유효.filter((x) => x.줄.판단 !== '기각' && x.줄.카드).map((x) => x.줄.카드))];
+    if (선내보내기 && 내보낼카드.length) {
+      if (typeof ctx.패치내보내기 !== 'function') throw new Error('카드 패치를 내보낼 길이 없어 장부에 적지 않았다');
+      const 답 = await ctx.패치내보내기({ 카드: 내보낼카드, 줄: 유효.map((x) => x.줄) });
+      if (답?.ok !== true) throw new Error('카드 패치 내보내기가 실패해 장부에 적지 않았다');
+    }
+    for (const { 줄, 행, 게시물ID } of 유효) {
       const 방 = 캐시방찾기(게시물ID);
       fs.mkdirSync(방, { recursive: true });
       const 파일 = path.join(방, 'claude_review.json');
@@ -287,10 +333,12 @@ ${자료.덧붙임 ? `\n${자료.덧붙임}\n` : ''}
     // 알림을 카드 커밋보다 먼저 보낸다. 11-16 첫 회차는 판단이 12:06에 끝났는데, 카드 커밋(바로올리기의 관련 시험)이
     // 명령 한도 10분을 다 쓴 뒤라 텔레그램이 12:20에 갔고 커밋 결과도 읽지 못했다(커밋은 origin에 올라가 있었다).
     // 카드가 아직 안 올라가도 판단 글은 장부에 이미 있다. 커밋 결과는 실행 기록(돌려주는 값)에만 남긴다.
-    if (기록한.length) ctx.알림(텔레그램글(기록한, 문제, ctx.경로));
-    const 커밋 = ctx.실행(process.execPath, ['tools/참고카드_커밋.js', '--커밋', '--json']);
-    let 커밋결과 = '알 수 없음';
-    try { const j = JSON.parse(커밋.stdout); 커밋결과 = j.결과 + (j.이유 ? `(${j.이유})` : ''); } catch { 문제.push(`커밋 결과를 읽지 못함(종료 ${커밋.code}${커밋.code === 127 ? ' — 명령 한도 10분에 끊겼을 수 있다' : ''})`); }
+    // CB1: 서버에서 적은 줄이 없어도 문제가 있으면 알린다(깨진 카드가 매시간 조용히 되풀이되지 않게).
+    if (기록한.length || (선내보내기 && 문제.length)) ctx.알림(텔레그램글(기록한, 문제, ctx.경로));
+    const 커밋안함 = 환경.SYNK_TIP_NO_COMMIT === '1' || 선내보내기;
+    const 커밋 = 커밋안함 ? null : ctx.실행(process.execPath, ['tools/참고카드_커밋.js', '--커밋', '--json']);
+    let 커밋결과 = 커밋안함 ? '건너뜀(서버모드)' : '알 수 없음';
+    if (커밋) try { const j = JSON.parse(커밋.stdout); 커밋결과 = j.결과 + (j.이유 ? `(${j.이유})` : ''); } catch { 문제.push(`커밋 결과를 읽지 못함(종료 ${커밋.code}${커밋.code === 127 ? ' — 명령 한도 10분에 끊겼을 수 있다' : ''})`); }
     if (/멈춤|실패/.test(커밋결과)) 문제.push(`커밋 ${커밋결과}`);
     if (기록한.length) {
       try {

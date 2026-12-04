@@ -24,11 +24,18 @@ const { DatabaseSync } = require('node:sqlite');
 
 const 루트 = path.resolve(__dirname, '..');
 const 로컬앱 = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-const 설정파일 = (() => {
+/** systemd LoadCredential 파일 경로($CREDENTIALS_DIRECTORY/이름). 없으면 빈 글. */
+const 자격파일 = (이름) => {
+  const 파일 = process.env.CREDENTIALS_DIRECTORY && path.join(process.env.CREDENTIALS_DIRECTORY, 이름);
+  return 파일 && fs.existsSync(파일) ? 파일 : '';
+};
+function 설정파일() {
+  const 준 = process.env.SYNK_TIP_LEDGER_CONFIG || 자격파일('tip-ledger.json');
+  if (준) return 준;
   const 기본 = path.join(로컬앱, 'synk', 'tip-ledger.json');
   return fs.existsSync(기본) ? 기본 : path.join(로컬앱, 'hermes', 'synk-tip-ledger.json');
-})();
-const 상태자리 = path.join(로컬앱, 'synk', '팁장부동기');
+}
+const 상태자리 = process.env.SYNK_TIP_SYNC_STATE || path.join(로컬앱, 'synk', '팁장부동기');
 const 상태열쇠이름 = 'SYNK/SNS/tip-ledger-status';
 const 기억시간 = 2 * 3600 * 1000;
 const 잠금낡음 = 10 * 60 * 1000;
@@ -283,7 +290,7 @@ function 기억합치기(카드표, 뿌리카드표, 기억, 지금) {
 
 // ── 장부 웹앱 ──
 function 장부설정() {
-  let cfg; try { cfg = JSON.parse(fs.readFileSync(설정파일, 'utf8')); } catch { throw 문제('LEDGER_CONFIG', '장부 설정 파일을 읽지 못했다'); }
+  let cfg; try { cfg = JSON.parse(fs.readFileSync(설정파일(), 'utf8')); } catch { throw 문제('LEDGER_CONFIG', '장부 설정 파일을 읽지 못했다'); }
   if (!cfg.url || !cfg.token) throw 문제('LEDGER_CONFIG', '장부 설정에 주소나 토큰이 없다');
   return cfg;
 }
@@ -306,6 +313,16 @@ async function 장부목록(cfg, 옵션) {
   return j.rows;
 }
 function 상태열쇠읽기() {
+  // 서버: JSON { token } 또는 토큰 한 줄. 파일을 정해 줬는데 못 읽거나 꼴이 틀리면 값을 찍지 않고 멈춘다.
+  const 파일 = process.env.SYNK_TIP_LEDGER_STATUS_FILE || 자격파일('tip-ledger-status.json');
+  if (파일) {
+    let 글;
+    try { 글 = fs.readFileSync(파일, 'utf8').replace(/^\uFEFF/, '').trim(); } catch { throw 문제('STATUS_KEY', '상태열쇠 파일을 읽지 못했다'); }
+    let 값 = 글;
+    if (/^[{["]/.test(글)) { try { 값 = JSON.parse(글)?.token; } catch { throw 문제('STATUS_KEY', '상태열쇠 파일의 JSON이 깨졌다'); } }
+    if (typeof 값 !== 'string' || !값.trim() || /\s/.test(값.trim())) throw 문제('STATUS_KEY', '상태열쇠 파일에 토큰이 없거나 꼴이 틀리다');
+    return 값.trim();
+  }
   if (process.platform !== 'win32') return null;
   const r = spawnSync('powershell.exe', ['-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', path.join(__dirname, 'sns-자격.ps1'), 'get', 상태열쇠이름], { encoding: 'utf8', windowsHide: true });
   if (r.status === 3) return null;
@@ -331,7 +348,7 @@ async function 요청쓰기(cfg, 열쇠, 요청, 옵션) {
 
 // ── 워크스페이스 링크 접수 처리 (2026-12-01) ──
 function 수집프로세스실행(args, { 캐시뿌리, 제한ms = 수집제한시간, spawnImpl = spawn } = {}) {
-  const py = process.env.SYNK_TIP_PYTHON || path.join(os.homedir(), '.local', 'bin', 'python3.12.exe');
+  const py = process.env.SYNK_TIP_PYTHON || (process.platform === 'win32' ? path.join(os.homedir(), '.local', 'bin', 'python3.12.exe') : 'python3');
   const script = path.join(루트, 'tools', '팁수집', 'ig_fetch.py');
   const env = { ...process.env, ...(캐시뿌리 ? { SYNK_TIP_CACHE: 캐시뿌리 } : {}) };
   return new Promise((resolve) => {
@@ -402,6 +419,20 @@ function 기본주소풀기(url, { 캐시뿌리, 제한ms = 20_000 } = {}) {
 }
 
 function 즉시판단실행({ 제한ms = 15_000, spawnImpl = spawn } = {}) {
+  // 서버: systemd .path 단위가 보는 파일에 지금 시각을 원자적으로 쓴다(못 쓰면 false — Windows 예약이 실패한 것과 같다).
+  const 깨움 = process.env.SYNK_TIP_TRIGGER_FILE;
+  if (깨움) {
+    const 임시 = `${깨움}.${process.pid}.tmp`;
+    try {
+      fs.mkdirSync(path.dirname(깨움), { recursive: true });
+      fs.writeFileSync(임시, new Date().toISOString() + '\n', 'utf8');
+      fs.renameSync(임시, 깨움);
+      return Promise.resolve(true);
+    } catch {
+      try { fs.rmSync(임시, { force: true }); } catch { /* 이미 없음 */ }
+      return Promise.resolve(false);
+    }
+  }
   return new Promise((resolve) => {
     let settled = false;
     let timedOut = false;
@@ -1183,4 +1214,4 @@ async function main(argv = process.argv.slice(2)) {
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
 
-module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 접수처리, 접수주소해석, 접수주소검사, 수식방지, 안쪽경로, 수집프로세스실행, 즉시판단실행, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };
+module.exports = { 줄만들기, 묶음만들기, 카드찾기, 기억합치기, 요청쓰기, 접수처리, 접수주소해석, 접수주소검사, 수식방지, 안쪽경로, 수집프로세스실행, 즉시판단실행, 설정파일, 상태열쇠읽기, 한번, 적용중목록, 잠그기, 주소, 자르기, 한도, main };

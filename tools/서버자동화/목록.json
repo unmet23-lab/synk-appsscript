@@ -11,6 +11,9 @@
     "contest-elig": { "title": "공모 응모 자격 확인(카본)", "tool": "tools/공모자격.js --분 25" },
     "contest-map": { "title": "공모 지도 HTML", "tool": "tools/공모지도.js --출력 <html>" },
     "opensource": { "title": "허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로)", "tool": "tools/수집/오픈소스조사.js 모으기 · 조사 carbon · 보고 · 올리기" },
+    "demand-scan": { "title": "수요 스캔 원천(유튜브 · 틱톡 · 뜨는 원본, 로그인 없음)", "tool": "tools/수요스캔/스캔.js 전부 --누적안씀 --기획인계 · tools/수요스캔/뜨는원본.js" },
+    "tool-trends": { "title": "AI 도구 인기(공개 GitHub · 허깅페이스)", "tool": "tools/수요스캔/도구인기.js" },
+    "site-visits-ai": { "title": "AI 답에 SYNK가 나오는지 주 1회 재기(Claude 무료 크레딧 · Gemini)", "tool": "tools/사이트방문/모으기.js 돌리기" },
     "health": { "title": "운영 자동화 건강 점검(문제 있을 때만 텔레그램 한 통)", "tool": "tools/서버자동화/bin/실행.mjs health" }
   },
   "units": [
@@ -24,7 +27,7 @@
       "id": "analytics", "unit": "synk-ops-analytics", "job": "analytics", "mode": null,
       "user": "synk-ops", "kst": "매 3시간 :15(00:15 · 03:15 · …)", "calendarUtc": ["*-*-* 00,03,06,09,12,15,18,21:15:00"],
       "credentials": ["clarity_z67ez8kfp3.txt", "google-site-visits.json"], "timeoutMin": 30, "maxAgeHours": 12,
-      "exports": ["reaction-report/", "site-visits/summary.json"], "replaces": ["SYNK 반응 리포트 랜딩 받기"]
+      "exports": ["reaction-report/", "site-visits/summary.json", "site-visits-ai/"], "replaces": ["SYNK 반응 리포트 랜딩 받기"]
     },
     {
       "id": "post-perf", "unit": "synk-ops-post-perf", "job": "post-perf", "mode": null,
@@ -79,6 +82,24 @@
       "user": "synk-ops", "kst": "08:30 · 09:00", "calendarUtc": ["*-*-* 23:30:00", "*-*-* 00:00:00"],
       "credentials": ["workspace.json", "telegram.env"], "timeoutMin": 10, "maxAgeHours": 96,
       "exports": ["opensource/"], "replaces": []
+    },
+    {
+      "id": "demand-scan", "unit": "synk-ops-demand-scan", "job": "demand-scan", "mode": null,
+      "user": "synk-ops", "kst": "17:40", "calendarUtc": ["*-*-* 08:40:00"],
+      "credentials": ["lab-youtube.json"], "timeoutMin": 45, "memoryMax": "1G", "maxAgeHours": 36,
+      "exports": ["demand-scan/"], "replaces": []
+    },
+    {
+      "id": "tool-trends", "unit": "synk-ops-tool-trends", "job": "tool-trends", "mode": null,
+      "user": "synk-ops", "kst": "07:10", "calendarUtc": ["*-*-* 22:10:00"],
+      "credentials": [], "timeoutMin": 20, "memoryMax": "512M", "maxAgeHours": 36,
+      "exports": ["demand-scan/"], "replaces": []
+    },
+    {
+      "id": "site-visits-ai", "unit": "synk-ops-site-visits-ai", "job": "site-visits-ai", "mode": null,
+      "user": "synk-argon-ultra", "kst": "월요일 04:15", "calendarUtc": ["Sun *-*-* 19:15:00"],
+      "credentials": ["google-site-visits.json", "claude-keys.json"], "timeoutMin": 60, "memoryMax": "768M", "maxAgeHours": 192,
+      "exports": [], "replaces": []
     },
     {
       "id": "health", "unit": "synk-ops-health", "job": "health", "mode": null,

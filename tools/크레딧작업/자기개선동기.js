@@ -541,14 +541,26 @@ function 보관소쓰기(값) {
   자격스크립트('set', 값);
 }
 
+/** 서버 토큰 파일(SYNK_RSI_UPLOAD_TOKEN_FILE → $CREDENTIALS_DIRECTORY/rsi-upload-token.json) → { origin?, token } 또는 null. JSON이나 토큰 한 줄. */
+function 파일자격(env = process.env) {
+  const 자리 = env.CREDENTIALS_DIRECTORY && path.join(env.CREDENTIALS_DIRECTORY, 'rsi-upload-token.json');
+  const 파일 = env.SYNK_RSI_UPLOAD_TOKEN_FILE || (자리 && fs.existsSync(자리) ? 자리 : '');
+  if (!파일) return null;
+  const 틀림 = () => Object.assign(new Error('업로드 토큰 파일을 읽지 못했거나 꼴이 맞지 않아요.'), { code: 'NO_CREDENTIAL' });
+  let 글;
+  try { 글 = fs.readFileSync(파일, 'utf8').trim(); } catch { throw 틀림(); } // trim은 앞에 붙은 BOM도 지운다
+  if (!글.startsWith('{')) return { token: 글 };
+  try { const v = JSON.parse(글); return { origin: v.origin, token: v.token }; } catch { throw 틀림(); }
+}
+
 /**
- * 올릴 때 쓸 { origin, token }. 토큰은 인자 > SYNK_RSI_UPLOAD_TOKEN > 자격 보관소, 출처는 인자 > SYNK_WORKSPACE_ORIGIN > 보관소에 함께 둔 출처 > 기본값 순이다.
+ * 올릴 때 쓸 { origin, token }. 토큰은 인자 > SYNK_RSI_UPLOAD_TOKEN > 서버 토큰 파일 > 자격 보관소, 출처는 인자 > SYNK_WORKSPACE_ORIGIN > 토큰과 함께 둔 출처 > 기본값 순이다.
  * 토큰이 없거나 꼴이 틀리면 NO_CREDENTIAL(종료 코드 3)이다. 평문은 어떤 글에도 싣지 않는다.
  */
 function 업로드자격({ 토큰, 주소, env = process.env, 자격읽기 = 보관소읽기 } = {}) {
   const 글 = (v) => (typeof v === 'string' ? v.trim() : '');
   const 준토큰 = 글(토큰) || 글(env.SYNK_RSI_UPLOAD_TOKEN);
-  const 보관 = 준토큰 ? null : 자격읽기();
+  const 보관 = 준토큰 ? null : (파일자격(env) || 자격읽기());
   const 쓸토큰 = 준토큰 || 글(보관?.token);
   if (!쓸토큰) throw Object.assign(new Error(토큰없음글), { code: 'NO_CREDENTIAL' });
   if (!토큰꼴.test(쓸토큰)) throw Object.assign(new Error(`업로드 토큰의 꼴이 맞지 않아요. ${토큰없음글}`), { code: 'NO_CREDENTIAL' });

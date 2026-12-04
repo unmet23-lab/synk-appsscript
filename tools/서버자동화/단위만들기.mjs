@@ -15,10 +15,10 @@ const RUN = '/opt/synk-ops/app/tools/서버자동화/bin/실행.mjs';
 const R = '/srv/synk-ops';
 
 // 작업마다 쓰기를 여는 자리(그 밖은 읽기 전용). state/는 모두 연다.
-// synk-argon-ultra(contest-elig · opensource-collect)에는 repo와 exports를 열지 않는다(GPT GB5 · GA1) — 리포는 읽기만, 내보내기는 synk-ops 작업이 베낀다.
+// synk-argon-ultra(contest-elig · opensource-collect · site-visits-ai)에는 repo와 exports를 열지 않는다(GPT GB5 · GA1) — 리포는 읽기만, 내보내기는 synk-ops 작업이 베낀다.
 export const 쓰기자리 = {
   'account-metrics': ['repo', 'home-metrics'],
-  analytics: ['repo', 'data/reaction-report', 'data/site-visits', 'exports/reaction-report', 'exports/site-visits'],
+  analytics: ['repo', 'data/reaction-report', 'data/site-visits', 'exports/reaction-report', 'exports/site-visits', 'exports/site-visits-ai'],
   'post-perf': ['repo', 'data/post-perf', 'exports/post-perf', 'exports/sns-health'],
   'media-gc': ['repo', 'data/media-gc', 'exports/media-gc'],
   'path-diff': ['repo', 'exports/path'],
@@ -28,6 +28,10 @@ export const 쓰기자리 = {
   'contest-map': ['contest', 'exports/contest'],
   'opensource-collect': ['data/opensource'],
   'opensource-upload': ['data/opensource', 'exports/opensource'],
+  'demand-scan': ['repo', 'data/demand-scan', 'exports/demand-scan'],
+  'tool-trends': ['repo', 'data/demand-scan', 'exports/demand-scan'],
+  // AI 계정 사용자라 자기 칸에만 쓴다. 장부 합치기와 원문 내보내기는 analytics(synk-ops)가 한다.
+  'site-visits-ai': ['data/site-visits-ai'],
   health: [],
 };
 
@@ -39,7 +43,7 @@ export function 서비스글(u, title) {
   const rw = [`${R}/state`, ...쓰기자리[u.id].map((x) => `${R}/${x}`)];
   const lines = [
     `# ${title}${u.mode ? ` — 모드 ${u.mode}` : ''}. KST ${u.kst}. 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).`,
-    `# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다.${argon ? ' AI 계정(agy) 사용자로 돌고 /etc/synk-ops/secrets 비밀값은 보이지 않는다. 리포는 읽기만 한다.' : ''}`,
+    `# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다.${argon ? ' AI 계정(agy) 사용자로 돌고 /etc/synk-ops/secrets는 보이지 않는다(받는 자격은 아래 LoadCredential뿐). 리포는 읽기만 한다.' : ''}`,
     '[Unit]',
     `Description=SYNK ops ${u.id}`,
     'Wants=network-online.target',
@@ -66,6 +70,7 @@ export function 서비스글(u, title) {
     `ExecStart=${NODE} ${RUN} ${args}`,
     `TimeoutStartSec=${u.timeoutMin}min`,
     'TimeoutStopSec=60s',
+    ...(u.memoryMax ? [`MemoryMax=${u.memoryMax}`] : []),
     'KillMode=control-group',
     'Restart=no',
     'Slice=synk-ops.slice',

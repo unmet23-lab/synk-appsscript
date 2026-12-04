@@ -1,5 +1,5 @@
 # 허깅페이스 · GitHub 오픈소스 조사(조사와 올리기를 다른 사용자로) — 모드 수집. KST 07:35(3일 간격). 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).
-# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다. AI 계정(agy) 사용자로 돌고 /etc/synk-ops/secrets 비밀값은 보이지 않는다. 리포는 읽기만 한다.
+# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다. AI 계정(agy) 사용자로 돌고 /etc/synk-ops/secrets는 보이지 않는다(받는 자격은 아래 LoadCredential뿐). 리포는 읽기만 한다.
 [Unit]
 Description=SYNK ops opensource-collect
 Wants=network-online.target

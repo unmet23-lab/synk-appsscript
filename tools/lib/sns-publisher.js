@@ -158,8 +158,36 @@ function hasCredential(accountKey) {
   return credentialCommand('has', accountKey).trim() === '1';
 }
 
+/**
+ * 서버(리눅스 systemd LoadCredential)의 LAB YouTube 자격 파일: SYNK_YOUTUBE_CREDENTIAL_FILE → $CREDENTIALS_DIRECTORY/lab-youtube.json.
+ * 파일이 없으면 null. 있는데 꼴이 틀리면 던진다. 값은 오류 글에 싣지 않는다.
+ */
+function youtubeCredentialFile(env = process.env) {
+  const candidates = [env.SYNK_YOUTUBE_CREDENTIAL_FILE, env.CREDENTIALS_DIRECTORY && path.join(env.CREDENTIALS_DIRECTORY, 'lab-youtube.json')];
+  for (const file of candidates) {
+    if (!file) continue;
+    let text;
+    try { text = fs.readFileSync(file, 'utf8'); } catch (e) {
+      if (e.code === 'ENOENT') continue;
+      throw new Error(`lab-youtube 자격 파일을 읽지 못했습니다(${e.code || 'READ'}).`);
+    }
+    let value;
+    try { value = JSON.parse(text.replace(/^\uFEFF/, '')); } catch { throw new Error('lab-youtube 자격 파일이 JSON이 아닙니다.'); }
+    const { clientId, clientSecret, refreshToken } = value || {};
+    if (![clientId, clientSecret, refreshToken].every((x) => typeof x === 'string' && x.trim())) {
+      throw new Error('lab-youtube 자격 파일에 clientId · clientSecret · refreshToken이 모두 있어야 합니다.');
+    }
+    return { clientId, clientSecret, refreshToken };
+  }
+  return null;
+}
+
 function readCredential(accountKey, { allowLegacy = true } = {}) {
-  const raw = credentialCommand('get', accountKey);
+  const isLabYoutube = accountKey === 'lab-youtube';
+  const fromFile = isLabYoutube ? youtubeCredentialFile() : null;
+  if (fromFile) return fromFile;
+  // Windows 자격 보관소가 없는 곳(리눅스 서버)에서 LAB YouTube는 옛 .env만 더 보고, 없으면 null이다.
+  const raw = isLabYoutube && process.platform !== 'win32' ? null : credentialCommand('get', accountKey);
   if (raw !== null) {
     try { return JSON.parse(raw); }
     catch { throw new Error(`${accountKey} Windows 자격이 JSON이 아닙니다.`); }

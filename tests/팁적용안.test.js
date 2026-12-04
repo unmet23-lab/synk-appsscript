@@ -18,7 +18,7 @@ function fixture(reviewCode = 0) {
   };
   vm.runInNewContext(fs.readFileSync(source, 'utf8'), {
     module: mod, __dirname: path.dirname(source), process: { execPath: process.execPath },
-    require(id) { if (id === 'fs') return files; if (id === 'path') return path; throw new Error('Unexpected dependency'); },
+    require(id) { if (id === 'fs') return files; if (id === 'path') return path; if (id === 'os') return require('node:os'); throw new Error('Unexpected dependency'); },
   }, { filename: source });
   const ctx = { 루트: '/dummy/repo', 경로: '크레딧', 알림: text => notifications.push(text),
     실행(_exe, args) {

@@ -9,6 +9,7 @@
 //   node tools/서버자동화/설치.mjs --주노드설치           주 노드에 스냅샷 내보내기와 타이머를 걸고 두 노드 키를 서로 고정한다
 //   node tools/서버자동화/설치.mjs --지금실행 <이름>      synk-ops-<이름>.service를 지금 돌리고 상태와 최근 기록 20줄을 본다(시한은 그 단위 timeoutMin + 3분)
 //   node tools/서버자동화/설치.mjs --켜기 | --끄기        타이머를 켜고 끈다(끄기는 /etc/synk-ops/off도 만든다)
+//   node tools/서버자동화/설치.mjs --ytdlp갱신              수요 스캔이 쓰는 서버 yt-dlp를 최신 판으로 올린다
 //   node tools/서버자동화/설치.mjs --묶음목록             서버에 올릴 파일 목록만 보인다(서버에 붙지 않는다)
 import fs from 'node:fs';
 import os from 'node:os';
@@ -303,11 +304,44 @@ export function telegramMinimal(buf) {
   return Buffer.from(TELEGRAM_KEYS.filter((k) => v[k] !== undefined).map((k) => `${k}=${v[k]}\n`).join(''));
 }
 
+/** LAB YouTube 자격(Windows 자격 보관소, 없으면 옛 .env)에서 서버가 쓸 세 칸만. 없으면 null. */
+function readYoutube() {
+  const v = require(path.join(REPO, 'tools', 'lib', 'sns-publisher.js')).readCredential('lab-youtube', { allowLegacy: true });
+  return v ? Buffer.from(JSON.stringify({ clientId: v.clientId, clientSecret: v.clientSecret, refreshToken: v.refreshToken })) : null;
+}
+
+/** 새 묶음의 키 파일 이름 규칙. 서버 검사(서버준비.sh CREDS_JS)와 같다. 풀기(lib/작업.mjs 클로드키풀기)는 앞판의 한글 이름도 받는다. */
+export const 키이름맞나 = (n) => typeof n === 'string' && /^[A-Za-z0-9._-]{1,120}$/.test(n) && !n.startsWith('.') && !n.includes('..');
+
+/**
+ * ~/SYNK_보안/클로드_키목록.json의 「키」 배열(결제 수단 없는 조직)만 한 파일로 묶는다. 한도키(카드 조직 · 프로모션) · 뺀키 · 메모는 보내지 않는다.
+ * 키 파일이 없는 항목은 뺀다. 남는 키가 없으면 null.
+ * 점으로 시작하거나 ..이 든 이름은 거절한다. PC의 한글 이름(실제 키 파일이 모두 그렇다)은 묶음 안에서만 key-<이름 해시>.txt로 바꿔 규칙에 맞춘다.
+ */
+export function claudeKeysBundle(listFile) {
+  const raw = 있으면(listFile);
+  if (!raw) return null;
+  const src = JSON.parse(raw.toString('utf8').replace(/^\uFEFF/, ''));
+  const list = { 키: [] }, keys = {};
+  for (const k of Array.isArray(src.키) ? src.키 : []) {
+    if (!k || typeof k.이름 !== 'string' || typeof k.키파일 !== 'string' || k.한도USD != null) continue;
+    const buf = 있으면(path.resolve(path.dirname(listFile), k.키파일));
+    if (!buf || !/^\s*sk-ant-\S+\s*$/.test(buf.toString('utf8').replace(/^\uFEFF/, ''))) continue;
+    const 원이름 = path.basename(k.키파일);
+    if (원이름.startsWith('.') || 원이름.includes('..')) throw Error('Claude 키 파일 이름이 규칙에 어긋난다(점으로 시작하거나 ..이 있음)');
+    const name = 키이름맞나(원이름) ? 원이름 : `key-${crypto.createHash('sha256').update(원이름.normalize('NFC')).digest('hex').slice(0, 16)}.txt`;
+    if (Object.hasOwn(keys, name) && keys[name] !== buf.toString('base64')) throw Error('Claude 키 파일 이름이 겹친다');
+    keys[name] = buf.toString('base64');
+    list.키.push({ 이름: k.이름, 키파일: name, 갱신일: k.갱신일 ?? null, ...(k.만료일 ? { 만료일: k.만료일 } : {}) });
+  }
+  return list.키.length ? Buffer.from(JSON.stringify({ schema: 'synk-claude-keys-bundle/v1', list, keys })) : null;
+}
+
 /**
  * 서버로 보낼 자격 묶음(JSON) — 경로는 바꿔 끼울 수 있다(시험). 그록 보고서는 최근 60일만.
  * → { payload(Buffer), 목록: [이름 · 크기] } 값은 목록에 싣지 않는다.
  */
-export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), workspace = readCredentialStore, now = Date.now(), grants = null } = {}) {
+export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), workspace = readCredentialStore, youtube = readYoutube, shared = null, now = Date.now(), grants = null } = {}) {
   const 보관함 = path.join(home, 'Documents', 'SYNK-보관함');
   const etc = {};
   const 목록 = [];
@@ -316,6 +350,8 @@ export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPP
   add(etc, 'telegram.env', telegramMinimal(있으면(path.join(local, 'synk', 'telegram.env'))) || telegramMinimal(있으면(path.join(local, 'hermes', '.env'))));
   add(etc, 'clarity_z67ez8kfp3.txt', 있으면(path.join(home, 'SYNK_보안', 'clarity_z67ez8kfp3.txt')));
   add(etc, 'google-site-visits.json', 있으면(path.join(home, 'SYNK_보안', '구글_사이트방문_읽기.json')));
+  add(etc, 'lab-youtube.json', youtube());
+  add(etc, 'claude-keys.json', claudeKeysBundle(path.join(home, 'SYNK_보안', '클로드_키목록.json')));
   const contest = {};
   // 받기.cjs와 같은 자리: SYNK_GRANTS_DIR이 먼저다(GPT GB11).
   const 지원 = grants || process.env.SYNK_GRANTS_DIR || path.join(보관함, '지원사업');
@@ -335,7 +371,14 @@ export function credsPayload({ home = os.homedir(), local = process.env.LOCALAPP
   목록.push(['home-metrics/config.json', metrics ? metrics.length : 0]);
   const seen = 있으면(path.join(보관함, '오픈소스조사', '본것.json'));
   목록.push(['data/opensource/본것.json', seen ? seen.length : 0]);
-  const payload = Buffer.from(JSON.stringify({ schema: 'synk-ops-creds/v1', etc, contest, metricsConfig: metrics ? metrics.toString('base64') : null, opensourceSeen: seen ? seen.toString('base64') : null }));
+  // AI 재기(site-visits-ai): 질문 세트는 늘 PC 것으로, 지난 회차 장부는 서버에 없을 때만.
+  const 공용 = shared || require(path.join(REPO, 'tools', 'lib', '공용작업본.js')).공용작업본(REPO);
+  const questions = 있으면(path.join(보관함, 'PULSE_마케팅_내부검증', 'AI검색_기준선', '질문세트_v1.json'));
+  목록.push(['data/site-visits-ai/질문세트_v1.json', questions ? questions.length : 0]);
+  const aiLedger = 있으면(path.join(공용, '.tmp', '사이트방문', 'AI재기.jsonl'));
+  목록.push(['data/site-visits-ai/AI재기.jsonl', aiLedger ? aiLedger.length : 0]);
+  const b64 = (v) => (v && v.length ? v.toString('base64') : null);
+  const payload = Buffer.from(JSON.stringify({ schema: 'synk-ops-creds/v1', etc, contest, metricsConfig: b64(metrics), opensourceSeen: b64(seen), siteVisitsQuestions: b64(questions), siteVisitsAiLedger: b64(aiLedger) }));
   if (payload.length > MAX_CREDS) throw Error('자격 묶음이 너무 크다');
   return { payload, 목록 };
 }
@@ -359,8 +402,8 @@ async function main(argv) {
     console.log(`${files.length}개`);
     return 0;
   }
-  const modes = ['--확인', '--실행', '--자격올리기', '--주노드설치', '--지금실행', '--켜기', '--끄기'].filter(has);
-  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 13).join('\n')); return 1; }
+  const modes = ['--확인', '--실행', '--자격올리기', '--주노드설치', '--지금실행', '--켜기', '--끄기', '--ytdlp갱신'].filter(has);
+  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 14).join('\n')); return 1; }
 
   if (has('--주노드설치')) {
     const [standby, primary] = [await gceAddress(STANDBY), await gceAddress(PRIMARY)];
@@ -387,6 +430,7 @@ async function main(argv) {
 
   const host = await gceAddress(STANDBY);
   if (has('--확인')) { prepOn('standby', host, ['status']); return 0; }
+  if (has('--ytdlp갱신')) { prepOn('standby', host, ['upgrade-ytdlp']); return 0; }
   if (has('--끄기')) { prepOn('standby', host, ['disable']); return 0; }
   if (has('--지금실행')) {
     const name = after('--지금실행');

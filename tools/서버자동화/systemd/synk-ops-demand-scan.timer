@@ -1,0 +1,12 @@
+# 수요 스캔 원천(유튜브 · 틱톡 · 뜨는 원본, 로그인 없음): KST 17:40 = UTC 08:40:00
+[Unit]
+Description=SYNK ops demand-scan timer
+
+[Timer]
+OnCalendar=*-*-* 08:40:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-demand-scan.service
+
+[Install]
+WantedBy=timers.target

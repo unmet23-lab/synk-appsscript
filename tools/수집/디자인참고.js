@@ -144,6 +144,27 @@ function 쪽재기() {
   };
 }
 
+/**
+ * 브라우저 띄우는 옵션. Windows PC는 설치된 크롬(channel) 그대로, 리눅스 서버는 SYNK_CHROMIUM_PATH 또는 Playwright 번들 Chromium을
+ * 샌드박스 없이(서비스 격리 안에서) 띄운다.
+ */
+function 브라우저옵션(env = process.env, platform = process.platform) {
+  const 서버인자 = { headless: true, args: ['--no-sandbox', '--disable-dev-shm-usage'] };
+  if (env.SYNK_CHROMIUM_PATH) return { executablePath: env.SYNK_CHROMIUM_PATH, ...서버인자 };
+  return platform === 'win32' ? { channel: 'chrome', headless: true } : 서버인자;
+}
+
+/** 읽기 단계가 부를 조사관. SYNK_DESIGN_REVIEWERS(쉼표, none이면 아무도 안 부름)가 없으면 SOL · 카본 둘 다. */
+function 조사관고르기(env = process.env) {
+  const 값 = String(env.SYNK_DESIGN_REVIEWERS || '').trim();
+  if (!값) return ['sol', 'carbon'];
+  const 줄 = [...new Set(값.toLowerCase().split(',').map((x) => x.trim()).filter(Boolean))];
+  if (줄.length === 1 && 줄[0] === 'none') return [];
+  const 모름 = 줄.filter((x) => !['sol', 'carbon'].includes(x));
+  if (모름.length || !줄.length) throw new Error('SYNK_DESIGN_REVIEWERS는 sol · carbon(쉼표) 또는 none');
+  return 줄;
+}
+
 async function 재기(o, { 브라우저열기 } = {}) {
   const 모음 = 읽기(path.join(날폴더(o), '모음.json'));
   if (!모음) throw new Error(`모음이 없다 — 먼저 모으기: ${날폴더(o)}`);
@@ -152,7 +173,7 @@ async function 재기(o, { 브라우저열기 } = {}) {
   // 실제 사이트 주소(측정주소)를 아는 것만 잰다. Awwwards RSS 카드와 Recent 글(X 글)은 사이트 주소가 없어 재지 않는다.
   const 남은 = [...모음.어워즈, ...모음.리센트].filter((a) => a.측정주소 && !된.has(a.id));
   if (!남은.length) return 앞;
-  const 열기 = 브라우저열기 || (async () => { const { chromium } = require('playwright'); return chromium.launch({ channel: 'chrome', headless: true }); });
+  const 열기 = 브라우저열기 || (async () => { const { chromium } = require('playwright'); return chromium.launch(브라우저옵션()); });
   const 브라우저 = await 열기();
   const 칸 = path.join(날폴더(o), 'shots');
   fs.mkdirSync(칸, { recursive: true });
@@ -230,7 +251,7 @@ async function 읽기단계(o, { 부르기 = 조사.부르기 } = {}) {
   const ids = new Set(재료.map((x) => x.id));
   const 답들 = {};
   if (!재료.length) return 답들;
-  await Promise.all(['sol', 'carbon'].map(async (누가) => {
+  await Promise.all(조사관고르기().map(async (누가) => {
     const 파일 = path.join(날폴더(o), `답_${누가}.json`);
     const 앞 = 읽기(파일);
     if (앞?.결과 === '받음') { 답들[누가] = 앞.고른답; return; }
@@ -308,4 +329,4 @@ if (require.main === module) {
   try { require('../현장주입.js').도구안내({ 단계: ['수집', '디자인참고'], 도구: ['디자인참고.js'], 최대: 3, 머리말: '디자인 참고 수집 주의', argv: process.argv.slice(2) }); } catch {}
   main(process.argv.slice(2)).then((c) => { process.exitCode = c; }, (e) => { console.error(e.stack || e.message); console.log(JSON.stringify({ 결과: '오류', 까닭: 글(e.message, 200) })); process.exitCode = 2; });
 }
-module.exports = { 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함 };
+module.exports = { 브라우저옵션, 조사관고르기, 인자, 오늘의사이트, 리센트줄, 모으기, 사실칸, 지시문, 답고르기, 하루줄들, 디자인판, 본것적기, 기본보관함 };

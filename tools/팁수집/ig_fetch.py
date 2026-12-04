@@ -23,8 +23,19 @@ import urllib.parse
 import urllib.request
 
 BIN = pathlib.Path.home() / ".local" / "bin"
-YTDLP = str(BIN / "yt-dlp.exe")
-WHISPER = str(BIN / "whisper-ctranslate2.exe")
+
+
+def _tool(env_name, name):
+    """환경변수 → PC(Windows)는 늘 쓰던 ~/.local/bin → 그 밖(서버)은 PATH. PC의 PATH에는 다른 판이 먼저 잡혀 쓰지 않는다."""
+    given = os.environ.get(env_name)
+    pinned = str(BIN / f"{name}.exe")
+    if given or os.name == "nt":
+        return given or pinned
+    return shutil.which(name) or pinned
+
+
+YTDLP = _tool("SYNK_YTDLP_BIN", "yt-dlp")
+WHISPER = _tool("SYNK_WHISPER_BIN", "whisper-ctranslate2")
 FFMPEG = shutil.which("ffmpeg") or "ffmpeg"
 CACHE = pathlib.Path(
     os.environ.get("SYNK_TIP_CACHE")
@@ -44,7 +55,8 @@ MAX_STT_SECONDS = 180 # 3분 넘는 영상은 CPU 받아쓰기가 240초 제한�
 # small(CPU)은 한국어 속 영어 용어를 자주 틀렸다(「기터브」「발칵 지집했어요」). 이 PC에 받아 둔 large-v3-turbo를
 # CPU로 쓴다(38.8초 영상에 27초, 10-21). GPU는 cublas64_12.dll이 없어 안 된다. 낱말 목록은 용어 표기만 돕고,
 # 음악만 있는 영상은 그대로 빈 받아쓰기다.
-WHISPER_MODELS = ("large-v3-turbo", "small")
+WHISPER_MODELS = (tuple(m.strip() for m in os.environ.get("SYNK_WHISPER_MODELS", "").split(",") if m.strip())
+                  or ("large-v3-turbo", "small"))
 WHISPER_PROMPT = ("Claude, ChatGPT, GitHub, Codex, Gemini, Cursor, Figma, Notion, Midjourney, Runway, Kling, "
                   "ElevenLabs, 프롬프트, 릴스, 훅, 트랜지션")
 

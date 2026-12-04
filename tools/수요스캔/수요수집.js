@@ -223,7 +223,7 @@ const 쉬기기본 = ms => new Promise(r => setTimeout(r, ms));
  *   rss(url) → {상태, 글, 오류}
  */
 class 부르개 {
-  constructor({ 간격초 = 2.5, rss간격초 = 2, 막힘쉼초 = 30, 막힘한도 = 3, ytdlp = process.env.SYNK_YTDLP || 'yt-dlp',
+  constructor({ 간격초 = 2.5, rss간격초 = 2, 막힘쉼초 = 30, 막힘한도 = 3, ytdlp = process.env.SYNK_YTDLP_BIN || process.env.SYNK_YTDLP || 'yt-dlp',
     실행기 = 실행, fetch기 = (...a) => fetch(...a), 쉬기 = 쉬기기본, 기록 = null, 지금 = () => Date.now() } = {}) {
     Object.assign(this, { 간격초, rss간격초, 막힘쉼초, 막힘한도, ytdlp, 실행기, fetch기, 쉬기, 기록, 지금 });
     this.서비스 = {};

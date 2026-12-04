@@ -121,8 +121,64 @@ function 랜딩내보내기(c) {
   return n;
 }
 
+// ---------- AI 재기(site-visits-ai)의 장부 · 원문 ----------
+
+const AI칸 = (c) => path.join(c.p.data, 'site-visits-ai');
+const AI원문뿌리 = (c) => path.join(AI칸(c), 'vault', 'PULSE_마케팅_내부검증', 'AI검색_기준선', '정기');
+
+/** 장부 한 줄이 AI 재기 회차 꼴인가. */
+function AI회차인가(line) {
+  try { const v = JSON.parse(line); return !!v && 날짜꼴.test(v.날 || '') && Array.isArray(v.서비스); } catch { return false; }
+}
+
+/** 다른 사용자가 쓴 파일을 링크를 따라가지 않고 읽는다(8MB까지). 없으면 null. */
+function 남의파일(file) {
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ops-read-'));
+  try {
+    const 사본 = path.join(tmp, 'f');
+    if (!원자복사(file, 사본, 0o600)) return null;
+    if (fs.statSync(사본).size > 8 * 1024 * 1024) throw new 작업오류('SOURCE_TOO_LARGE', 'AI 재기 파일이 너무 크다');
+    return fs.readFileSync(사본, 'utf8');
+  } finally { fs.rmSync(tmp, { recursive: true, force: true }); }
+}
+
+/** site-visits-ai가 잰 회차를 방문 장부(data/site-visits/AI재기.jsonl)에 겹치지 않게 합친다 → 더한 수. */
+export function AI장부합치기(c) {
+  const 글 = 남의파일(path.join(AI칸(c), 'AI재기.jsonl'));
+  if (글 === null) return 0;
+  return 줄더하기(path.join(c.p.data, 'site-visits', 'AI재기.jsonl'), 글.split(/\r?\n/).map((l) => l.trim()).filter((l) => l && AI회차인가(l)));
+}
+
+/** AI 답 원문을 exports/site-visits-ai/<날짜>/<서비스>__<질문>.txt로 내보낸다(PC 받기는 두 겹까지만 읽는다) → 새로 쓴 수.
+ * 서버가 90일 지난 내보내기를 치우므로(서버준비.sh tmpfiles), 90일이 된 날짜부터는 다시 만들지 않는다(GA4). */
+export function AI원문내보내기(c) {
+  const 뿌리 = AI원문뿌리(c);
+  const 목록 = (d) => { try { return fs.lstatSync(d).isDirectory() ? fs.readdirSync(d).sort() : []; } catch (e) { if (e.code === 'ENOENT') return []; throw e; } };
+  let 참뿌리 = null;
+  try { 참뿌리 = fs.realpathSync(AI칸(c)) + path.sep; } catch (e) { if (e.code === 'ENOENT') return 0; throw e; }
+  const 한계 = 서울날(c.now() - 90 * 24 * 시간);
+  let n = 0;
+  for (const 날 of 목록(뿌리).filter((x) => 날짜꼴.test(x) && x > 한계).slice(-8)) {
+    for (const 서비스 of ['Claude', 'Gemini']) {
+      const 방 = path.join(뿌리, 날, 서비스);
+      for (const f of 목록(방)) {
+        const 원본 = path.join(방, f);
+        const 대상 = path.join(c.p.exports, 'site-visits-ai', 날, `${서비스}__${f}`);
+        if (!/^[A-Za-z0-9_-]{1,40}\.txt$/.test(f) || fs.existsSync(대상)) continue;
+        // 중간 폴더가 이 칸 밖을 가리키는 링크면 내보내지 않는다.
+        if (!fs.realpathSync(방).startsWith(참뿌리)) continue;
+        if (원자복사(원본, 대상, 0o640)) n += 1;
+      }
+    }
+  }
+  return n;
+}
+
 async function analytics(c) {
   const sync = c.sync();
+  // AI 재기 몫이 탈이 나도 방문 기록은 그대로 모으고, 끝에 실패로 알린다.
+  let AI새회차 = 0, AI오류 = null;
+  try { AI새회차 = AI장부합치기(c); } catch (e) { AI오류 = e?.code || 'AI_LEDGER'; }
   const r1 = await 노드(c, 'tools/반응리포트/리포트.js', ['랜딩받기', '--전부'], {
     env: { SYNK_CLARITY_TOKEN_DIR: c.p.cred || '', SYNK_REACTION_REPORT_ROOT: path.join(c.p.data, 'reaction-report') }, timeoutMs: 10 * 60_000,
   });
@@ -135,13 +191,15 @@ async function analytics(c) {
       SYNK_SITE_VISITS_SUMMARY: path.join(c.p.exports, 'site-visits', 'summary.json'),
     }, timeoutMs: 15 * 60_000,
   });
+  let AI원문 = 0;
+  try { AI원문 = AI원문내보내기(c); } catch (e) { AI오류 = AI오류 || e?.code || 'AI_EXPORT'; }
   const a = 결과로(r1), b = 결과로(r2);
-  const failed = a.status === 'failed' || b.status === 'failed';
+  const failed = a.status === 'failed' || b.status === 'failed' || !!AI오류;
   return {
     status: failed ? 'failed' : 'ok',
-    code: failed ? `LANDING_${a.code || 'OK'}/VISITS_${b.code || 'OK'}` : null,
+    code: failed ? `LANDING_${a.code || 'OK'}/VISITS_${b.code || 'OK'}${AI오류 ? `/AI_${AI오류}` : ''}` : null,
     error: [a.error, b.error].filter(Boolean).join(' | ') || null,
-    detail: { landing: a.code || 'ok', visits: b.code || 'ok', landingFiles: 랜딩, repo: sync.head || null, syncWarning: sync.warning || null },
+    detail: { landing: a.code || 'ok', visits: b.code || 'ok', landingFiles: 랜딩, aiRounds: AI새회차, aiRawFiles: AI원문, repo: sync.head || null, syncWarning: sync.warning || null },
   };
 }
 
@@ -594,7 +652,148 @@ async function health(c) {
   return { status: 'ok', code: 걸림.length ? 'NOTIFIED' : null, detail: { issues: 걸림.length } };
 }
 
+// ---------- 수요 스캔 · 도구 인기 · AI 재기 ----------
+
+const 수요폴더 = (c, 날) => path.join(c.p.data, 'demand-scan', 날);
+const 수요내보내기폴더 = (c, 날) => path.join(c.p.exports, 'demand-scan', 날);
+
+/** 폴더의 파일들을 exports/demand-scan/<날짜>/에 원자적으로 내보낸다(없는 것은 건너뜀) → 내보낸 이름들. */
+function 수요내보내기(c, 날, 쌍들) {
+  const 나간 = [];
+  for (const [원본, 이름] of 쌍들) if (원자복사(path.join(수요폴더(c, 날), ...원본.split('/')), path.join(수요내보내기폴더(c, 날), 이름), 0o640)) 나간.push(이름);
+  return 나간;
+}
+
+/**
+ * 기획인계를 PC 19:30 회차가 쓰려면 원자료와 댓글도 있어야 한다(기획인계.js의 자료지문).
+ * PC 받기는 두 겹까지만 읽으므로 원자료/<브랜드>.json → 원자료__<브랜드>.json, 댓글/<브랜드>/<이름> → 댓글__<브랜드>__<이름>으로 편다.
+ */
+function 수요자료쌍(c, 날) {
+  const 뿌리 = 수요폴더(c, 날);
+  const ls = (d) => { try { return fs.readdirSync(d).sort(); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return []; throw e; } };
+  const 쌍 = [];
+  for (const f of ls(path.join(뿌리, '원자료'))) if (/^[a-z-]{1,40}\.json$/.test(f)) 쌍.push([`원자료/${f}`, `원자료__${f}`]);
+  for (const b of ls(path.join(뿌리, '댓글')).filter((x) => /^[a-z-]{1,40}$/.test(x))) {
+    for (const f of ls(path.join(뿌리, '댓글', b))) if (/^(?:우리_)?[A-Za-z0-9_-]{1,80}\.json$/.test(f)) 쌍.push([`댓글/${b}/${f}`, `댓글__${b}__${f}`]);
+  }
+  return 쌍;
+}
+
+async function demandScan(c) {
+  const sync = c.sync();
+  const cred = 자격(c, 'lab-youtube.json');
+  const 오늘 = 서울날(c.now());
+  const 출 = 수요폴더(c, 오늘);
+  fs.mkdirSync(출, { recursive: true });
+  const ytdlp = c.env.SYNK_OPS_YTDLP || '/opt/synk-ops/venv/bin/yt-dlp';
+  const env = { SYNK_YOUTUBE_CREDENTIAL_FILE: cred, SYNK_YTDLP_BIN: fs.existsSync(ytdlp) ? ytdlp : 'yt-dlp' };
+  // 같은 날 다시 돌 때 앞 회차의 인계가 새 요약과 섞이지 않게 먼저 걷는다.
+  fs.rmSync(path.join(출, '기획인계.json'), { force: true });
+  const r1 = await 노드(c, 'tools/수요스캔/스캔.js', ['전부', '--누적안씀', '--기획인계', '--날짜', 오늘, '--출력', 출], { env, timeoutMs: 30 * 60_000 });
+  const a = 결과로(r1);
+  const 나간 = [];
+  // 1단계 결과는 뜨는 원본(최대 12분)을 기다리지 않고 바로 내보낸다 — PC 18:30 전에 받아 두게(GA3 · CA1).
+  if (a.status === 'ok') {
+    fs.rmSync(path.join(수요내보내기폴더(c, 오늘), '기획인계.json'), { force: true });
+    // 인계는 그 자료가 모두 나간 뒤 맨 끝에 둔다.
+    나간.push(...수요내보내기(c, 오늘, [...수요자료쌍(c, 오늘), ['요약.md', '요약.md'], ['요약.json', '요약.json'], ['기획인계.json', '기획인계.json']]));
+  }
+  const b = 결과로(await 노드(c, 'tools/수요스캔/뜨는원본.js', ['--날짜', 오늘, '--출력', 출], { env, timeoutMs: 12 * 60_000 }));
+  if (b.status === 'ok') 나간.push(...수요내보내기(c, 오늘, [['뜨는원본.json', '뜨는원본.json'], ['뜨는원본.md', '뜨는원본.md']]));
+  const failed = a.status === 'failed' || b.status === 'failed';
+  return {
+    status: failed ? 'failed' : 'ok',
+    code: failed ? `SCAN_${a.code || 'OK'}/RISING_${b.code || 'OK'}` : null,
+    error: [a.error, b.error].filter(Boolean).join(' | ') || null,
+    // 인계 없음: 틱톡 따위가 막힌 날. PC 18:30이 평소처럼 모은다.
+    detail: { date: 오늘, exported: 나간.length, handoff: 나간.includes('기획인계.json'), repo: sync.head || null, syncWarning: sync.warning || null },
+  };
+}
+
+async function toolTrends(c) {
+  const sync = c.sync();
+  const 오늘 = 서울날(c.now());
+  const 출 = 수요폴더(c, 오늘);
+  fs.mkdirSync(출, { recursive: true });
+  const r = await 노드(c, 'tools/수요스캔/도구인기.js', ['--날짜', 오늘, '--출력', 출], { timeoutMs: 15 * 60_000 });
+  const a = 결과로(r, { date: 오늘, repo: sync.head || null, syncWarning: sync.warning || null });
+  if (a.status !== 'ok') return a;
+  // 도구인기.js는 「어제보다」를 리포의 .tmp/수요스캔/<어제>에서 읽는다(git 밖).
+  원자복사(path.join(출, '도구인기.json'), path.join(c.p.repo, '.tmp', '수요스캔', 오늘, '도구인기.json'), 0o640);
+  a.detail.exported = 수요내보내기(c, 오늘, [['도구인기.json', '도구인기.json'], ['도구인기.md', '도구인기.md']]).length;
+  return a;
+}
+
+/**
+ * claude-keys.json 묶음(한 파일)을 검사해 dir에 키 목록과 키 파일로 편다 → 목록 경로. 값은 어떤 오류에도 싣지 않는다.
+ * 키 파일 이름은 새 포장(설치.mjs)의 영문 이름과, 앞판에서 이미 올라간 안전한 한글 이름(클로드_API.txt)을 함께 받는다(r2 GA2).
+ * 유료로 샐 수 있는 한도키 · 한도를 건 키가 하나라도 있으면 거절한다.
+ */
+export function 클로드키풀기(file, dir) {
+  const 틀림 = (까닭) => { throw new 작업오류('CLAUDE_KEYS_INVALID', `claude-keys.json 묶음이 틀리다(${까닭})`); };
+  const j = JSON읽기(file, null);
+  if (!j || j.schema !== 'synk-claude-keys-bundle/v1' || !j.keys || typeof j.keys !== 'object' || Array.isArray(j.keys)) 틀림('SCHEMA');
+  const 키들 = j.list?.키;
+  if (!Array.isArray(키들) || !키들.length) 틀림('LIST');
+  if (j.list.한도키 !== undefined || 키들.some((k) => !k || k.한도USD != null)) 틀림('LIMIT_KEY');
+  const 쓸 = [];
+  for (const k of 키들) {
+    const n = k.키파일;
+    // 목록.json은 아래에서 쓰는 목록 이름과 겹치고, 리눅스 파일 이름은 255바이트까지다.
+    if (typeof n !== 'string' || !/^[^/\\\u0000-\u001f\u007f-\u009f]{1,120}$/.test(n) || n.startsWith('.') || n.includes('..')
+      || n === '목록.json' || Buffer.byteLength(n) > 255 || !Object.hasOwn(j.keys, n)) 틀림('NAME');
+    const buf = Buffer.from(String(j.keys[n]), 'base64');
+    if (!/^\s*sk-ant-\S+\s*$/.test(buf.toString('utf8').replace(/^\uFEFF/, ''))) 틀림('KEY_SHAPE');
+    쓸.push([n, buf]);
+  }
+  for (const [n, buf] of new Map(쓸)) fs.writeFileSync(path.join(dir, n), buf, { mode: 0o600, flag: 'wx' });
+  const 목록 = path.join(dir, '목록.json');
+  fs.writeFileSync(목록, JSON.stringify({ 키: 키들 }), { mode: 0o600, flag: 'wx' });
+  return 목록;
+}
+
+/**
+ * AI 재기(주 1회). AI 계정 사용자라 data/site-visits-ai 한 칸에만 쓴다 — 리포 · exports에는 쓰지 못한다(GPT GB5 · GA1).
+ * 방문 장부에 합치고 원문을 내보내는 일은 3시간마다 도는 analytics(synk-ops)가 한다.
+ * 장부 칸이 analytics와 따로라 「23시간 안에 돌았다」에 걸려 건너뛰지도 않는다.
+ */
+async function siteVisitsAi(c) {
+  // 이 사용자는 리포를 읽기만 하므로 맞추기를 부르지 않는다(contest-elig와 같다). 최신화는 synk-ops 작업들이 한다.
+  const google = 자격(c, 'google-site-visits.json');
+  const 묶음 = 자격(c, 'claude-keys.json');
+  const 칸 = AI칸(c);
+  const 장부 = path.join(칸, 'AI재기.jsonl');
+  const 앞수 = 줄읽기(장부).length;
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-ops-keys-'));
+  let r;
+  try {
+    fs.chmodSync(dir, 0o700);
+    r = await 노드(c, 'tools/사이트방문/모으기.js', ['돌리기'], {
+      env: {
+        SYNK_CLAUDE_KEYS: 클로드키풀기(묶음, dir),
+        SYNK_CLAUDE_KEY_STATE: path.join(칸, 'claude-key-state.json'),
+        SYNK_CLAUDE_KEY_LEDGER: path.join(칸, 'claude-key-ledger.jsonl'),
+        SYNK_SITE_VISITS_GOOGLE_KEY: google,
+        SYNK_SITE_VISITS_LEDGER: 칸,
+        SYNK_SITE_VISITS_SUMMARY: path.join(칸, 'summary.json'),
+        SYNK_AI_QUESTIONS: path.join(칸, '질문세트_v1.json'),
+        SYNK_VAULT: path.join(칸, 'vault'),
+        SYNK_AGY_BIN: c.agyBin, SYNK_AGY_SINGLE_ACCOUNT: '1', SYNK_AGY_SETTINGS: c.agySettings, HOME: c.env.HOME || os.homedir(),
+      }, timeoutMs: 55 * 60_000,
+    });
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+  const 새회차 = 줄읽기(장부).length - 앞수;
+  const a = 결과로(r, { newRounds: 새회차 });
+  if (a.status === 'failed' || 새회차 > 0) return a;
+  // 모으기는 AI 재기가 실패해도 0으로 끝난다 — 답을 못 받은 회차를 성공으로 적지 않는다.
+  if (/^AI 재기: /m.test(String(r.out))) return { ...a, status: 'failed', code: 'AI_NOT_MEASURED', error: 끝줄((String(r.out).match(/^AI 재기: .*$/m) || [''])[0], 300) };
+  return { ...a, status: 'skipped', code: 'NOT_DUE' };
+}
+
 const 작업표 = {
+  'demand-scan': demandScan,
+  'tool-trends': toolTrends,
+  'site-visits-ai': siteVisitsAi,
   'account-metrics': accountMetrics,
   analytics,
   'post-perf': postPerf,

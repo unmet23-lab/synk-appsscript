@@ -18,6 +18,9 @@
  *   contest/자격판정.json      → ~/Documents/SYNK-보관함/지원사업/자격판정.json   (by: 수동은 늘 PC 것, 그 밖은 checkedAt이 새것)
  *   contest/공모지도.html      → ~/Documents/SYNK-보관함/지원사업/공모지도.html   (서버 파일이 더 새로울 때만)
  *   opensource/<날짜>/*        → ~/Documents/SYNK-보관함/오픈소스조사/<날짜>/    (없으면 두고, 같은 날 재수집으로 본문이 바뀌었으면 최신 보고로 바꾼다)
+ *   demand-scan/<날짜>/*      → <공용 작업본>/.tmp/수요스캔/<날짜>/   (스캔 묶음은 날짜째로만 받아 한 번에 둔다. 서버에서 받은 그대로인 날만 바꾸고, PC가 모으거나 고친 날은 덮지 않는다 — 그 날 폴더의 .server-sync.json과 견준다. 원자료__x.json → 원자료/x.json, 댓글__브랜드__x.json → 댓글/브랜드/x.json)
+ *   site-visits-ai/<날짜>/<서비스>__<질문>.txt
+ *                              → ~/Documents/SYNK-보관함/PULSE_마케팅_내부검증/AI검색_기준선/정기/<날짜>/<서비스>/<질문>.txt (없을 때만)
  *   post-perf/delta.jsonl · delta-NNN.jsonl(4MB 조각, 이름 순서대로)
  *                              → <공용 작업본>/docs/_ops/게시성과.jsonl (시각 순서로 끼워 합치고, 새 줄이 있으면 게시성과.js --요약 --실행으로
  *                                docs/마케팅/게시성과.md를 다시 만든다. 게시성과.js와 같은 잠금 output/게시성과/잠금을 잡는다)
@@ -54,6 +57,8 @@ const 칸꼴 = [
   /^contest\/공모지도\.html$/,
   /^opensource\/\d{4}-\d{2}-\d{2}\/(보고\.md|합침\.json|후보\.json)$/,
   /^post-perf\/(delta(?:-\d{3})?\.jsonl|게시성과\.md)$/,
+  /^demand-scan\/\d{4}-\d{2}-\d{2}\/(요약\.md|요약\.json|기획인계\.json|뜨는원본\.(?:json|md)|도구인기\.(?:json|md)|원자료__[a-z-]{1,40}\.json|댓글__[a-z-]{1,40}__(?:우리_)?[A-Za-z0-9_-]{1,80}\.json)$/,
+  /^site-visits-ai\/\d{4}-\d{2}-\d{2}\/(Claude|Gemini)__[A-Za-z0-9_-]{1,40}\.txt$/,
 ];
 const 받을칸인가 = (rel) => typeof rel === 'string' && 칸꼴.some((r) => r.test(rel));
 
@@ -61,7 +66,7 @@ const 받을칸인가 = (rel) => typeof rel === 'string' && 칸꼴.some((r) => r
 const 원격틀 = String.raw`import base64, hashlib, json, os, stat, sys
 P = json.loads(base64.b64decode('__PAYLOAD__').decode('utf-8'))
 ROOT = P['root']
-DIRS = {'site-visits': 1, 'sns-health': 1, 'reaction-report': 1, 'path': 2, 'contest': 1, 'opensource': 2, 'post-perf': 1}
+DIRS = {'site-visits': 1, 'sns-health': 1, 'reaction-report': 1, 'path': 2, 'contest': 1, 'opensource': 2, 'post-perf': 1, 'demand-scan': 2, 'site-visits-ai': 2}
 NOFOLLOW = getattr(os, 'O_NOFOLLOW', 0)
 DIRFLAGS = os.O_RDONLY | getattr(os, 'O_DIRECTORY', 0) | NOFOLLOW
 FLAGS = os.O_RDONLY | NOFOLLOW | getattr(os, 'O_NONBLOCK', 0)
@@ -200,6 +205,8 @@ function 설정(옵션 = {}) {
       path: path.join(작업본, '.tmp', 'path자료'),
       지원사업: 옵션.지원사업 || process.env.SYNK_GRANTS_DIR || path.join(보관함, '지원사업'),
       오픈소스: path.join(보관함, '오픈소스조사'),
+      수요: path.join(작업본, '.tmp', '수요스캔'),
+      AI원문: path.join(보관함, 'PULSE_마케팅_내부검증', 'AI검색_기준선', '정기'),
       게시장부: path.join(작업본, 'docs', '_ops', '게시성과.jsonl'),
       게시잠금: path.join(작업본, 'output', '게시성과', '잠금'),
       서버요약: path.join(작업본, '.tmp', '서버자동화', '게시성과_서버.md'),
@@ -330,11 +337,141 @@ function 로컬JSON(file) {
 
 const 델타꼴 = /^post-perf\/delta(?:-\d{3})?\.jsonl$/;
 
+/**
+ * PC에 없을 때만 두는 칸(AI 답 원문) → PC 자리, 그 칸이 아니면 null. 서버는 두 겹으로 펴서 내보내므로 여기서 원래 폴더로 되돌린다.
+ */
+function 보존자리(rel, c) {
+  let m;
+  if ((m = /^site-visits-ai\/(\d{4}-\d{2}-\d{2})\/(Claude|Gemini)__([A-Za-z0-9_-]+\.txt)$/.exec(rel))) return path.join(c.자리.AI원문, m[1], m[2], m[3]);
+  return null;
+}
+
+/** 수요 스캔 칸 → PC 자리(원자료 · 댓글은 원래 폴더로 되돌린다), 그 칸이 아니면 null. */
+function 수요자리(rel, c) {
+  let m;
+  if (!(m = /^demand-scan\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) return null;
+  const 방 = path.join(c.자리.수요, m[1]);
+  const 원 = /^원자료__([a-z-]+\.json)$/.exec(m[2]);
+  if (원) return path.join(방, '원자료', 원[1]);
+  const 댓 = /^댓글__([a-z-]+)__(.+\.json)$/.exec(m[2]);
+  return 댓 ? path.join(방, '댓글', 댓[1], 댓[2]) : path.join(방, m[2]);
+}
+
+function 수요스캔묶음인가(rel) {
+  const m = /^demand-scan\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel);
+  if (!m) return null;
+  if (/^(?:도구인기|뜨는원본)\.(?:json|md)$/.test(m[2])) return null;
+  return m[1];
+}
+
+const 스캔표식 = '.server-sync.json';
+const 스캔표식판 = 'synk-ops-demand-sync/v1';
+const 스캔이름 = (rel) => rel.slice('demand-scan/0000-00-00/'.length);
+
+/** PC 그날 폴더에 있는 스캔 묶음 파일 → Map(서버 이름 → PC 자리). 없는 폴더는 빈 것으로, 그 밖의 읽기 오류는 던진다. */
+function 스캔파일들(날짜, c) {
+  const 방 = path.join(c.자리.수요, 날짜);
+  const ls = (d) => { try { return fs.readdirSync(d).sort(); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') return []; throw e; } };
+  const out = new Map();
+  const 넣기 = (이름, 자리) => {
+    const rel = `demand-scan/${날짜}/${이름}`;
+    if (받을칸인가(rel) && 수요스캔묶음인가(rel) && 수요자리(rel, c) === 자리) out.set(이름, 자리);
+  };
+  for (const f of ls(방)) 넣기(f, path.join(방, f));
+  for (const f of ls(path.join(방, '원자료'))) 넣기(`원자료__${f}`, path.join(방, '원자료', f));
+  for (const b of ls(path.join(방, '댓글'))) for (const f of ls(path.join(방, '댓글', b))) 넣기(`댓글__${b}__${f}`, path.join(방, '댓글', b, f));
+  return out;
+}
+
+/**
+ * 그날 PC 폴더 상태 → { 표식, 원표식(Buffer|null), 파일: Map(이름 → { 자리, buf, sha256 }), PC것 }.
+ * PC것: 스캔 파일이 있는데 표식이 없거나, 하나라도 서버에서 받은 지문과 다르다(PC가 모으거나 고친 날).
+ * 표식의 pending은 쓰다가 꺼진 회차가 두려던 지문이다 — 그것도 서버에서 온 것으로 본다.
+ */
+function 스캔상태(날짜, c) {
+  const 원표식 = 있으면(path.join(c.자리.수요, 날짜, 스캔표식));
+  const v = 원표식 ? JSON풀기(원표식) : null;
+  const 표식 = v && v.schema === 스캔표식판 && v.files && typeof v.files === 'object' && !Array.isArray(v.files) ? v : null;
+  const 파일 = new Map();
+  for (const [이름, 자리] of 스캔파일들(날짜, c)) {
+    const buf = 있으면(자리);
+    if (buf) 파일.set(이름, { 자리, buf, sha256: sha256(buf) });
+  }
+  const PC것 = [...파일].some(([이름, f]) => !표식 || ![표식.files[이름]?.sha256, 표식.pending?.[이름]?.sha256].includes(f.sha256));
+  return { 표식, 원표식, 파일, PC것 };
+}
+
+/** 그날 묶음 전체를 받을까. 한벌 = [{ rel, size, mtime }](그날 서버 스캔 파일 전부) */
+function 스캔받나(한벌, 상태, 인계있나) {
+  const { 표식, 파일, PC것 } = 상태;
+  if (PC것) return false;
+  // 서버에 인계가 없는 날은 빈 날만 받는다. 다만 인계 없이 쓰다가 꺼진 날은 마저 채운다.
+  if (!인계있나 && 파일.size && !(표식.pending && !파일.has('기획인계.json'))) return false;
+  if (!표식 || 표식.pending) return true;
+  return !한벌.every((e) => {
+    const 이름 = 스캔이름(e.rel), r = 표식.files[이름];
+    return r && 파일.has(이름) && (e.mtime < r.mtime || (e.mtime === r.mtime && e.size === r.size));
+  });
+}
+
+/**
+ * 그날 묶음을 한 번에 둔다. 한벌 = [{ rel, buf, mtime }] → [{ rel, 자리, 할일: '둠'|'바꿈'|'그대로' }] | null(그사이 PC가 모은 날이 되었거나 이미 같다).
+ * 임시 파일을 모두 써 둔 뒤 이름만 바꾼다(기획인계.json은 맨 끝). 중간에 실패하면 바꾼 것을 되돌리고, 꺼지면 표식의 pending을 보고 다음 회차가 다시 받는다.
+ */
+function 스캔날쓰기(날짜, 한벌, c, 인계있나) {
+  const 상태 = 스캔상태(날짜, c);
+  if (!스캔받나(한벌.map((f) => ({ rel: f.rel, size: f.buf.length, mtime: f.mtime })), 상태, 인계있나)) return null;
+  const 일들 = 한벌.map((f) => {
+    const 이름 = 스캔이름(f.rel), 앞 = 상태.파일.get(이름) || null;
+    const 지문 = sha256(f.buf);
+    return { ...f, 이름, 앞, 지문, 자리: 수요자리(f.rel, c), 할일: !앞 ? '둠' : 앞.sha256 === 지문 ? '그대로' : '바꿈' };
+  }).sort((a, b) => (a.이름 === '기획인계.json') - (b.이름 === '기획인계.json'));
+  const 결과 = 일들.map(({ rel, 자리, 할일 }) => ({ rel, 자리, 할일 }));
+  if (c.미리보기) return 결과;
+  const 표식자리 = path.join(c.자리.수요, 날짜, 스캔표식);
+  const 표식쓰기 = (v) => 원자쓰기(표식자리, Buffer.from(JSON.stringify({ schema: 스캔표식판, ...v }, null, 1) + '\n'));
+  const 새것 = Object.fromEntries(일들.map((x) => [x.이름, { sha256: x.지문, size: x.buf.length, mtime: x.mtime }]));
+  // 서버 목록에서 빠진(기한이 지나 치운) 옛 파일은 PC에 남기고 지문도 이어 적는다.
+  const 있던것 = Object.fromEntries([...상태.파일].map(([이름, f]) => [이름, { sha256: f.sha256, size: f.buf.length, mtime: 상태.표식.files[이름]?.mtime ?? 상태.표식.pending?.[이름]?.mtime ?? 0 }]));
+  const 쓸 = 일들.filter((x) => x.할일 !== '그대로');
+  const 지금지문 = (자리) => { const b = 있으면(자리); return b ? sha256(b) : null; };
+  const 바꾼 = [];
+  let 표식씀 = false;
+  try {
+    for (const x of 쓸) {
+      fs.mkdirSync(path.dirname(x.자리), { recursive: true });
+      x.임시 = path.join(path.dirname(x.자리), `.받기-${process.pid}-${crypto.randomBytes(6).toString('hex')}.tmp`);
+      fs.writeFileSync(x.임시, x.buf, { flag: 'wx' });
+    }
+    if (스캔상태(날짜, c).PC것) return null;
+    표식쓰기({ files: 있던것, pending: 새것 });
+    표식씀 = true;
+    for (const x of 쓸) {
+      // 쓰는 사이에 PC가 손댄 파일은 덮지 않는다.
+      if (지금지문(x.자리) !== (x.앞?.sha256 ?? null)) throw Object.assign(new Error('PC_CHANGED'), { code: 'PC_CHANGED' });
+      fs.renameSync(x.임시, x.자리);
+      바꾼.push(x);
+    }
+    for (const x of 일들) { const t = new Date(x.mtime); try { fs.utimesSync(x.자리, t, t); } catch { /* 그대로 */ } }
+    표식쓰기({ files: { ...있던것, ...새것 } });
+    return 결과;
+  } catch (e) {
+    for (const x of 바꾼.reverse()) {
+      if (지금지문(x.자리) !== x.지문) continue;
+      if (x.앞) 원자쓰기(x.자리, x.앞.buf); else fs.rmSync(x.자리, { force: true });
+    }
+    if (표식씀) { if (상태.원표식) 원자쓰기(표식자리, 상태.원표식); else fs.rmSync(표식자리, { force: true }); }
+    throw e;
+  } finally { for (const x of 쓸) if (x.임시) fs.rmSync(x.임시, { force: true }); }
+}
+
 /** 서버 파일 하나 → 할 일 { 자리, 할일: '둠'|'합침'|'바꿈'|'그대로'|'꼴틀림', 글?(Buffer) } */
 function 계획(rel, f, c) {
   const z = c.자리;
   const buf = f.buf;
   let m;
+  const 보존칸 = 보존자리(rel, c);
+  if (보존칸) return { 자리: 보존칸, 할일: fs.existsSync(보존칸) ? '그대로' : '둠', 글: buf, 보존: true };
   if (rel === 'site-visits/summary.json' || rel === 'sns-health/summary.json') {
     const 자리 = rel.startsWith('site-visits') ? z.방문요약 : z.건강요약;
     const 로컬buf = 있으면(자리);
@@ -362,9 +499,12 @@ function 계획(rel, f, c) {
     const 로컬때 = mtime(자리);
     return { 자리, 할일: 로컬때 === null || f.mtime > 로컬때 ? '바꿈' : '그대로', 글: buf, 때: f.mtime };
   }
-  if ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) {
+  // 스캔 묶음은 파일 하나씩 판단하지 않는다(스캔날쓰기).
+  if (수요스캔묶음인가(rel)) return { 자리: null, 할일: '꼴틀림' };
+  const 갱신칸 = 수요자리(rel, c) || ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel)) ? path.join(z.오픈소스, m[1], m[2]) : null);
+  if (갱신칸) {
     // 같은 날 다시 모은 보고는 서버 본문이 바뀐다(GPT GA7) — 본문이 다르면 최신 보고로 바꾸고, 같으면 시각만 서버에 맞춘다(다음 회차가 다시 받지 않게).
-    const 자리 = path.join(z.오픈소스, m[1], m[2]);
+    const 자리 = 갱신칸;
     const 지금 = 있으면(자리);
     if (!지금) return { 자리, 할일: '둠', 글: buf, 때: f.mtime };
     return 지금.equals(buf) ? { 자리, 할일: '그대로', 때: f.mtime, 시각만: true } : { 자리, 할일: '바꿈', 글: buf, 때: f.mtime };
@@ -387,7 +527,7 @@ function 보관자리(rel, c) {
   let m;
   if ((m = /^path\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) return path.join(c.자리.path, m[1], m[2]);
   if ((m = /^opensource\/(\d{4}-\d{2}-\d{2})\/(.+)$/.exec(rel))) return path.join(c.자리.오픈소스, m[1], m[2]);
-  return null;
+  return 수요자리(rel, c);
 }
 
 const 먼저 = [/^site-visits\//, /^sns-health\//, /^contest\/자격판정\.json$/, /^contest\/공모지도\.html$/, /^post-perf\//, /^reaction-report\//];
@@ -402,14 +542,46 @@ function 받을목록(entries, c, { 파일상한 = 기본.파일상한, 예산 =
   const 날 = (rel) => (/\/(\d{4}-\d{2}-\d{2})\//.exec(rel) || [])[1] || '';
   const list = entries.filter((e) => e && 받을칸인가(e.rel) && Number.isSafeInteger(e.size) && e.size >= 0)
     .sort((a, b) => 순위(a.rel) - 순위(b.rel) || (날(b.rel) < 날(a.rel) ? -1 : 날(b.rel) > 날(a.rel) ? 1 : 0) || (a.rel < b.rel ? -1 : a.rel > b.rel ? 1 : 0));
-  const 받을 = [], 누락 = [];
+  const 서버인계날 = new Set(list.filter((e) => /^demand-scan\/(\d{4}-\d{2}-\d{2})\/기획인계\.json$/.test(e.rel)).map((e) => e.rel.slice(12, 22)));
+  const 받을 = [], 누락 = [], 필요 = [];
   let 이미 = 0, 쓴 = 0;
+  const 묶음 = new Map();
   for (const e of list) {
+    const 날짜 = 수요스캔묶음인가(e.rel);
+    if (날짜) { 묶음.set(날짜, [...(묶음.get(날짜) || []), e]); 필요.push(e); continue; }
+    const 보존칸 = 보존자리(e.rel, c);
+    // 이미 있으면 어차피 덮지 않으므로 크기가 달라도 다시 받지 않는다.
+    if (보존칸 && fs.existsSync(보존칸)) { 이미 += 1; continue; }
     const 자리 = 보관자리(e.rel, c);
     if (자리) {
       let st = null;
       try { st = fs.statSync(자리); } catch { /* 없음 */ }
-      if (st && st.isFile() && st.size === e.size && st.mtimeMs >= (Number(e.mtime) || 0)) { 이미 += 1; continue; }
+      const 때 = Number(e.mtime) || 0;
+      // 뜨는원본 · 도구인기도 PC가 같은 자리에 쓸 수 있어, 받을 때 맞춘 서버 시각과 같을 때만 이미 받은 것으로 본다(크기가 같은 다른 본문을 놓치지 않게).
+      const 받은때 = !!st && (수요자리(e.rel, c) ? Math.abs(st.mtimeMs - 때) < 2 : st.mtimeMs >= 때);
+      if (st && st.isFile() && st.size === e.size && 받은때) { 이미 += 1; continue; }
+    }
+    필요.push(e);
+  }
+  // 스캔 묶음은 날짜째로만 받는다 — 하나라도 상한 · 예산에 걸리는 날은 아무것도 받지 않아 예산을 축내지 않는다(r2 GA5).
+  for (const e of 필요) {
+    const 날짜 = 수요스캔묶음인가(e.rel);
+    if (날짜) {
+      const 한벌 = 묶음.get(날짜);
+      if (!한벌) continue;
+      묶음.delete(날짜);
+      let 받나;
+      try { 받나 = 스캔받나(한벌, 스캔상태(날짜, c), 서버인계날.has(날짜)); } catch { for (const x of 한벌) 누락.push(`${x.rel}(LOCAL_UNREADABLE)`); continue; }
+      if (!받나) { 이미 += 한벌.length; continue; }
+      const 크기 = 한벌.reduce((n, x) => n + x.size, 0);
+      const 까닭 = 쓴 + 크기 > 예산 ? 'BUDGET' : 받을.length + 한벌.length > 파일수상한 ? 'COUNT' : 'DAY_INCOMPLETE';
+      if (까닭 !== 'DAY_INCOMPLETE' || 한벌.some((x) => x.size > 파일상한)) {
+        for (const x of 한벌) 누락.push(`${x.rel}(${x.size > 파일상한 ? 'TOO_LARGE' : 까닭})`);
+        continue;
+      }
+      쓴 += 크기;
+      받을.push(...한벌);
+      continue;
     }
     if (e.size > 파일상한) { 누락.push(`${e.rel}(TOO_LARGE)`); continue; }
     if (쓴 + e.size > 예산) { 누락.push(`${e.rel}(BUDGET)`); continue; }
@@ -591,15 +763,27 @@ async function 받기본체(c, 요약, 알림) {
   // 요청한 경로가 응답에 모두 왔는지 대조한다 — 서버 상한 · 그 밖의 까닭으로 빠진 것은 누락으로 적고 1로 끝낸다(GPT GC13).
   const 온 = new Set((Array.isArray(본문.files) ? 본문.files : []).map((f) => f && f.rel).filter((x) => typeof x === 'string'));
   for (const e of 고름.받을) if (!온.has(e.rel)) 요약.누락.push(`${e.rel}(NOT_RETURNED)`);
+  const 서버인계날 = new Set((목록.entries || []).filter((e) => /^demand-scan\/(\d{4}-\d{2}-\d{2})\/기획인계\.json$/.test(e?.rel)).map((e) => e.rel.slice(12, 22)));
+  // 스캔 묶음은 그날 요청한 것이 하나도 빠짐없이 온전히 왔을 때만 둔다(새 인계와 옛 원자료가 섞이지 않게, r2 GA5).
+  // 목록을 본 뒤 서버가 같은 날을 다시 내보냈으면(크기 · 시각이 다름) 두 회차가 섞이므로 그날은 다음 회차로 미룬다.
+  const 요청 = new Map(고름.받을.map((e) => [e.rel, e]));
+  const 온전한가 = (f, buf) => buf.length === f.size && sha256(buf) === f.sha256
+    && (!수요스캔묶음인가(f.rel) || (요청.get(f.rel)?.size === f.size && 요청.get(f.rel)?.mtime === f.mtime));
+  const 온전 = new Set((본문.files || []).filter((f) => f && !f.error && 온전한가(f, Buffer.from(String(f.body || ''), 'base64'))).map((f) => f.rel));
+  const 보류날 = new Set(고름.받을.filter((e) => !온전.has(e.rel)).map((e) => 수요스캔묶음인가(e.rel)).filter(Boolean));
+  const 스캔날들 = new Map();
   let 장부더함 = 0;
   for (const f of 본문.files || []) {
     if (!f || !받을칸인가(f.rel) || f.error) {
-      if (f?.error === 'TOO_LARGE') 요약.누락.push(`${f.rel}(TOO_LARGE)`);
+      if (f?.error && (f.error === 'TOO_LARGE' || 수요스캔묶음인가(f.rel))) 요약.누락.push(`${f.rel}(${f.error})`);
       else if (f?.error && f.error !== 'GONE') 요약.꼴틀림.push(`${f.rel}(${f.error})`);
       continue;
     }
     const buf = Buffer.from(String(f.body || ''), 'base64');
-    if (buf.length !== f.size || sha256(buf) !== f.sha256) { 요약.꼴틀림.push(`${f.rel}(CHANGED)`); continue; }
+    const 스캔날 = 수요스캔묶음인가(f.rel);
+    if (!온전한가(f, buf)) { (스캔날 ? 요약.누락 : 요약.꼴틀림).push(`${f.rel}(CHANGED)`); continue; }
+    if (보류날.has(스캔날)) { 요약.누락.push(`${f.rel}(DAY_INCOMPLETE)`); continue; }
+    if (스캔날) { 스캔날들.set(스캔날, (스캔날들.get(스캔날) || new Map()).set(f.rel, { rel: f.rel, buf, mtime: f.mtime })); continue; }
     try {
       const p = 계획(f.rel, { buf, mtime: f.mtime }, c);
       if (p.할일 === '꼴틀림') { 요약.꼴틀림.push(`${f.rel}(SHAPE)`); continue; }
@@ -640,6 +824,15 @@ async function 받기본체(c, 요약, 알림) {
       요약.실패.push(`${f.rel}(${e?.code || String(e?.message || 'ERROR').split(/\s/)[0]})`);
     }
   }
+  for (const [날짜, 벌] of 스캔날들) {
+    try {
+      const 됨 = 스캔날쓰기(날짜, [...벌.values()], c, 서버인계날.has(날짜));
+      if (!됨) { 요약.그대로 += 벌.size; continue; }
+      for (const x of 됨) { if (x.할일 === '그대로') 요약.그대로 += 1; else 요약.바꿈.push(x); }
+    } catch (e) {
+      요약.실패.push(`demand-scan/${날짜}(${e?.code || String(e?.message || 'ERROR').split(/\s/)[0]})`);
+    }
+  }
   if (요약.꼴틀림.length) 알림.push(`꼴이 틀린 파일 ${요약.꼴틀림.length}개는 두지 않았습니다: ${요약.꼴틀림.join(', ')}`);
   if (요약.미룸.length) 알림.push(`잠금 때문에 다음 회차로 미룬 파일: ${요약.미룸.join(', ')}`);
   if (요약.실패.length) 알림.push(`PC 쪽 파일을 읽거나 쓰지 못해 그대로 둔 파일 ${요약.실패.length}개: ${요약.실패.join(', ')}`);
@@ -655,7 +848,7 @@ async function main(argv = process.argv.slice(2)) {
   return r.코드;
 }
 
-module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
+module.exports = { 받기, 남은일, 대기읽기, 보존쓰기, 로컬JSON, 원격원문, 받을칸인가, 보존자리, 수요자리, 요약판정, 방문요약합치기, 줄합치기, 자격합치기, 계획, 받을목록, 스캔상태, 스캔날쓰기, 자격잠금, 자격쓰기, 게시잠금, 장부쓰기, 기본 };
 if (require.main === module) {
   main().then((code) => { process.exitCode = code; }, (e) => { console.error(`받기 실패(${String(e?.message || '').split(/\s/)[0] || 'FAILED'})`); process.exitCode = 1; });
 }

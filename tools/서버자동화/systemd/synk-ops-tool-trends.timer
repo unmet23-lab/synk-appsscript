@@ -1,0 +1,12 @@
+# AI 도구 인기(공개 GitHub · 허깅페이스): KST 07:10 = UTC 22:10:00
+[Unit]
+Description=SYNK ops tool-trends timer
+
+[Timer]
+OnCalendar=*-*-* 22:10:00 UTC
+AccuracySec=1min
+Persistent=true
+Unit=synk-ops-tool-trends.service
+
+[Install]
+WantedBy=timers.target

@@ -20,7 +20,7 @@ SECRETS=$ETC/secrets
 REPO_URL=https://github.com/unmet23-lab/synk-appsscript.git
 INGEST_CMD="$OPT/app/tools/서버자동화/bin/스냅샷받기.sh"
 PRIMARY_IP=10.77.0.2
-CRED_NAMES=(workspace.json telegram.env clarity_z67ez8kfp3.txt google-site-visits.json)
+CRED_NAMES=(workspace.json telegram.env clarity_z67ez8kfp3.txt google-site-visits.json lab-youtube.json claude-keys.json)
 
 say() { printf '%s\n' "$*"; }
 die() { printf 'ERROR %s\n' "$*" >&2; exit 1; }
@@ -75,11 +75,15 @@ d $ROOT/data/site-visits 0750 synk-ops synk-ops -
 d $ROOT/data/post-perf 0750 synk-ops synk-ops -
 d $ROOT/data/media-gc 0750 synk-ops synk-ops -
 d $ROOT/data/opensource 2770 synk-ops $SHARED -
+d $ROOT/data/demand-scan 0750 synk-ops synk-ops 14d
+d $ROOT/data/site-visits-ai 2770 synk-ops $SHARED -
 d $ROOT/home-metrics 0700 synk-ops synk-ops -
 d $ROOT/contest 2770 synk-ops $SHARED -
 d $ROOT/contest/그록공모전 2770 synk-ops $SHARED -
 d $ROOT/exports 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/site-visits 2750 synk-ops $EXPORT_GROUP -
+d $ROOT/exports/site-visits-ai 2750 synk-ops $EXPORT_GROUP 90d
+d $ROOT/exports/demand-scan 2750 synk-ops $EXPORT_GROUP 14d
 d $ROOT/exports/sns-health 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/reaction-report 2750 synk-ops $EXPORT_GROUP -
 d $ROOT/exports/post-perf 2750 synk-ops $EXPORT_GROUP -
@@ -145,6 +149,82 @@ ensure_node() {
     install -o root -g root -m 0755 "$ARGON_NODE" "$OPT/bin/node.new" && mv -f "$OPT/bin/node.new" "$OPT/bin/node"
   fi
   command -v git >/dev/null || die "git이 없다(apt-get install git)"
+}
+
+# 수요 스캔의 yt-dlp(curl_cffi 포함). 이미 쓸 수 있으면 건너뛴다(SYNK_OPS_UPGRADE_YTDLP=1이면 새 판 폴더에 깔아 확인한 뒤에만 바꾼다). 설치가 안 돼도 다른 단위는 그대로 돈다(경고만 — 설치 전체를 막지 않는다).
+venv_ok() { "$1/bin/yt-dlp" --version >/dev/null 2>&1 && "$1/bin/python" -I -c 'import curl_cffi' >/dev/null 2>&1; }
+
+# venv는 $OPT/venv-releases/<판>을 가리키는 고리만 허용한다. 밖을 가리키면 아니다.
+venv_link_ok() {
+  local base real
+  base=$(readlink -m -- "$OPT")/venv-releases
+  real=$(readlink -m -- "$OPT/venv")
+  [ -L "$OPT/venv" ] && [ "$(dirname -- "$real")" = "$base" ]
+}
+
+# 고리를 한 번에(rename) 바꾼다. venv가 없는 순간이 생기지 않는다.
+venv_point() { rm -rf -- "$OPT/venv.new" && ln -sfn "$1" "$OPT/venv.new" && mv -Tf "$OPT/venv.new" "$OPT/venv"; }
+
+# 다 만들지 못하고 꺼진 판(.ready 없음)을 치우고, 지금 판과 바로 앞 판만 남긴다(도는 작업이 앞 판을 쓰고 있을 수 있다).
+prune_venvs() {
+  local cur d kept=0
+  cur=$(readlink -m -- "$OPT/venv")
+  while read -r d; do
+    [ -n "$d" ] || continue
+    [ "$(readlink -m -- "$d")" = "$cur" ] && continue
+    if [ -e "$d/.ready" ] && [ "$kept" = 0 ]; then kept=1; continue; fi
+    rm -rf -- "$d"
+  done < <(find "$OPT/venv-releases" -mindepth 1 -maxdepth 1 2>/dev/null | sort -r)
+}
+
+# 새 판을 자기 폴더에 깔고 확인한 뒤 고리만 바꾼다. 어디서 실패해도 쓰던 venv는 그대로다(r2 GA3 · r3 GA2).
+stage_venv() {
+  local v="$OPT/venv" old="$OPT/venv.old" rel prev="" moved=0
+  rel="$OPT/venv-releases/$(date -u +%Y%m%dT%H%M%S%N)"
+  install -d -m 0755 "$OPT/venv-releases" || return 1
+  if ! python3 -m venv "$rel" >/dev/null 2>&1; then
+    rm -rf -- "$rel"
+    { apt-get install -y -qq python3-venv >/dev/null 2>&1 && python3 -m venv "$rel" >/dev/null 2>&1; } || { rm -rf -- "$rel"; return 1; }
+  fi
+  if ! { timeout 300 "$rel/bin/pip" install -q --disable-pip-version-check 'yt-dlp[default,curl-cffi]' >/dev/null 2>&1 && venv_ok "$rel" && : > "$rel/.ready"; }; then
+    rm -rf -- "$rel"; return 1
+  fi
+  if [ -L "$v" ]; then prev=$(readlink -- "$v")
+  elif [ -e "$v" ]; then
+    # 옛 판은 진짜 폴더다. 처음 한 번만 옆으로 옮기고 바로 고리를 건다(여기서 꺼지면 ensure_venv가 venv.old를 되돌린다).
+    rm -rf -- "$old" && mv -T -- "$v" "$old" || { rm -rf -- "$rel"; return 1; }
+    moved=1
+  fi
+  if venv_point "$rel" && venv_ok "$v"; then
+    rm -rf -- "$old" "$v.next"
+    prune_venvs
+    return 0
+  fi
+  # 바꾼 뒤 확인이 실패하면 쓰던 판으로 되돌린다.
+  if [ -n "$prev" ]; then venv_point "$prev" || die "쓰던 venv를 되돌리지 못했다: $prev"
+  else
+    [ ! -L "$v" ] || rm -f -- "$v"
+    if [ "$moved" = 1 ]; then mv -T -- "$old" "$v" || die "쓰던 venv를 되돌리지 못했다: $old"; fi
+  fi
+  rm -rf -- "$rel" "$v.new"
+  return 1
+}
+
+ensure_venv() {
+  local v="$OPT/venv" old=""
+  [ -L "$OPT/venv-releases" ] && die "고리가 끼어 있다: $OPT/venv-releases (손대지 않고 멈춤)"
+  if [ -L "$v" ] && ! venv_link_ok; then die "밖을 가리키는 고리다: $v (손대지 않고 멈춤)"; fi
+  # 진짜 폴더를 고리로 바꾸는 사이에 꺼졌으면 쓰던 판을 되돌린다.
+  if [ ! -e "$v" ] && [ ! -L "$v" ] && [ -d "$v.old" ] && [ ! -L "$v.old" ]; then mv -T -- "$v.old" "$v"; fi
+  if venv_ok "$v"; then
+    old=$("$v/bin/yt-dlp" --version)
+    if [ "${SYNK_OPS_UPGRADE_YTDLP:-}" != 1 ]; then say "yt-dlp=$old (이미 있음)"; return 0; fi
+    if stage_venv; then say "yt-dlp=$old → $("$v/bin/yt-dlp" --version)"
+    else say "주의: yt-dlp 갱신이 실패했다(쓰던 $old 그대로)"; fi
+    return 0
+  fi
+  if stage_venv; then say "yt-dlp=$("$v/bin/yt-dlp" --version)"
+  else say "주의: yt-dlp[curl-cffi]를 깔지 못했다(demand-scan의 yt-dlp 없음)"; fi
 }
 
 # 코드: PC가 올린 묶음(JSON: {schema, files:[{path, mode, sha256, b64}]})의 전체 sha256을 대조하고 판 폴더에 풀어 app 고리를 바꾼다.
@@ -302,9 +382,9 @@ init_repo() {
 # 1. 받은 모든 항목(이름 · 크기 · base64 · JSON · 경로)을 쓰기 전에 메모리에서 다 검사한다. 하나라도 틀리면 한 파일도 쓰지 않는다(GPT GC7).
 # 2. 공유 폴더(contest · data/opensource · home-metrics)는 root가 아니라 synk-ops(공유 그룹)로 쓴다 — 서비스 사용자가 바꿀 수 있는
 #    경로를 root가 따라가 검사 범위 밖 파일을 건드리지 않게(GPT GC5). 폴더는 lstat으로 링크가 아닌지 보고, 임시 파일을 O_EXCL|O_NOFOLLOW로 만든다.
-# 3. 서버가 주인인 보존 파일(자격판정 · 멈춤감시 · 본것 · 그록 보고서)은 없을 때만 넣는다. 존재 검사와 저장을 나누지 않고 linkSync(임시, 대상)
+# 3. 서버가 주인인 보존 파일(자격판정 · 멈춤감시 · 본것 · AI재기 장부 · 그록 보고서)은 없을 때만 넣는다. 존재 검사와 저장을 나누지 않고 linkSync(임시, 대상)
 #    한 번으로 원자적으로 만들고, EEXIST면 서버 것을 둔다(GPT GC6). 링크를 못 쓰는 곳은 O_CREAT|O_EXCL|O_NOFOLLOW로 연다.
-# 4. 비밀 파일 4개만 root로 /etc/synk-ops/secrets(root 0700)에 0600으로 쓴다. 값은 찍지 않고 넣은 이름과 크기만 찍는다.
+# 4. 비밀 파일 6개만 root로 /etc/synk-ops/secrets(root 0700)에 0600으로 쓴다. 값은 찍지 않고 넣은 이름과 크기만 찍는다.
 CREDS_JS='
 import fs from "node:fs"; import path from "node:path"; import crypto from "node:crypto"; import { spawnSync } from "node:child_process";
 const [root, etc, runnerJson, sharedJs] = process.argv.slice(1);
@@ -313,10 +393,12 @@ const F = fs.constants; const NOFOLLOW = F.O_NOFOLLOW || 0;
 const fail = (m) => { console.error("CREDS_INVALID " + m); process.exit(3); };
 let j; try { j = JSON.parse(fs.readFileSync(0, "utf8")); } catch { console.error("CREDS_NOT_JSON"); process.exit(3); }
 if (!j || typeof j !== "object" || Array.isArray(j) || j.schema !== "synk-ops-creds/v1") { console.error("CREDS_SHAPE"); process.exit(3); }
-const ETC_NAMES = ["workspace.json", "telegram.env", "clarity_z67ez8kfp3.txt", "google-site-visits.json"];
+const ETC_NAMES = ["workspace.json", "telegram.env", "clarity_z67ez8kfp3.txt", "google-site-visits.json", "lab-youtube.json", "claude-keys.json"];
 const CONTEST_OVERWRITE = ["신청현황.json", "신청자조건.json", "공모지도.json", "통합목록.json"];
 const CONTEST_KEEP = ["자격판정.json", "멈춤감시.json"];
 const B64 = /^[A-Za-z0-9+/]*={0,2}$/;
+// 키 파일 이름 규칙: 설치.mjs 키이름맞나와 같다(새로 올리는 묶음은 영문 이름만). 키 값 꼴은 lib/작업.mjs 클로드키풀기 KEY_SHAPE와 같다(r2 GA6).
+const keyName = (n) => typeof n === "string" && /^[A-Za-z0-9._-]{1,120}$/.test(n) && !n.startsWith(".") && !n.includes("..");
 const dec = (label, b64) => {
   if (typeof b64 !== "string" || !B64.test(b64)) fail("B64 " + label);
   const buf = Buffer.from(b64, "base64");
@@ -341,6 +423,10 @@ for (const [name, b64] of Object.entries(obj("etc", j.etc))) {
   if (name.endsWith(".json")) {
     const v = json(name, buf);
     if (name === "workspace.json" && (!v || typeof v.email !== "string" || typeof v.password !== "string" || !v.email || !v.password)) fail("WORKSPACE_SHAPE");
+    if (name === "lab-youtube.json" && (!v || !["clientId", "clientSecret", "refreshToken"].every((k) => typeof v[k] === "string" && v[k]))) fail("YOUTUBE_SHAPE");
+    if (name === "claude-keys.json" && (!v || v.schema !== "synk-claude-keys-bundle/v1" || !v.list || !Array.isArray(v.list["키"]) || !v.list["키"].length || v.list["한도키"] !== undefined || v.list["키"].some((k) => k && k["한도USD"] != null) || !v.keys || typeof v.keys !== "object" || Array.isArray(v.keys))) fail("CLAUDE_KEYS_SHAPE");
+    if (name === "claude-keys.json" && !(Object.keys(v.keys).every(keyName) && v.list["키"].every((k) => k && keyName(k["키파일"]) && Object.hasOwn(v.keys, k["키파일"])))) fail("CLAUDE_KEYS_NAME");
+    if (name === "claude-keys.json" && !Object.values(v.keys).every((k) => typeof k === "string" && B64.test(k) && /^\s*sk-ant-\S+\s*$/.test(Buffer.from(k, "base64").toString("utf8").replace(/^\uFEFF/, "")))) fail("CLAUDE_KEYS_VALUE");
   }
   secretsPlan.push({ label: "etc/secrets/" + name, file: path.join(secrets, name), buf });
 }
@@ -353,6 +439,12 @@ for (const [name, b64] of Object.entries(obj("contest", j.contest))) {
   share("contest/" + name, "contest/" + name, buf, 0o660, 0o2770, report || CONTEST_KEEP.includes(name));
 }
 if (j.opensourceSeen) { const buf = dec("본것", j.opensourceSeen); json("본것", buf); share("data/opensource/본것.json", "data/opensource/본것.json", buf, 0o660, 0o2770, true); }
+if (j.siteVisitsQuestions) { const buf = dec("질문세트", j.siteVisitsQuestions); json("질문세트", buf); share("data/site-visits-ai/질문세트_v1.json", "data/site-visits-ai/질문세트_v1.json", buf, 0o640, 0o2770, false); }
+if (j.siteVisitsAiLedger) {
+  const buf = dec("AI재기", j.siteVisitsAiLedger);
+  for (const l of buf.toString("utf8").split(/\r?\n/)) if (l.trim()) json("AI재기", Buffer.from(l));
+  share("data/site-visits-ai/AI재기.jsonl", "data/site-visits-ai/AI재기.jsonl", buf, 0o660, 0o2770, true);
+}
 if (secretsPlan.length) safeDirs(etc, "secrets");
 // ---- 여기부터 쓴다(검사는 모두 통과) ----
 let runner; try { runner = JSON.parse(runnerJson); } catch { runner = null; }
@@ -589,12 +681,13 @@ status_all() {
   say "== 도구"
   printf 'node: %s\n' "$("$OPT/bin/node" --version 2>/dev/null || echo 없음)"
   printf 'app: %s\n' "$(readlink -f "$OPT/app" 2>/dev/null || echo 없음)"
+  printf 'yt-dlp: %s\n' "$("$OPT/venv/bin/yt-dlp" --version 2>/dev/null || echo 없음)"
   printf 'parse5: %s\n' "$("$OPT/bin/node" -p "require('$ROOT/node_modules/parse5/package.json').version" 2>/dev/null || echo 없음)"
   if [ -d "$ROOT/repo/.git" ]; then
     printf 'repo: %s\n' "$(git -c safe.directory="$ROOT/repo" -C "$ROOT/repo" log -1 --format='%h %cI' 2>/dev/null || echo 읽기 실패)"
   else say "repo: 없음"; fi
   say "== 타이머"
-  systemctl list-timers --all --no-pager 'synk-ops-*' 2>/dev/null | head -16 || true
+  systemctl list-timers --all --no-pager 'synk-ops-*' 2>/dev/null | head -20 || true
   say "== 최근 실행(state/runs)"
   local f
   for f in "$ROOT"/state/runs/*.json; do
@@ -629,7 +722,7 @@ deploy_all() {
   DEPLOY_BUNDLE="$bundle"
   trap 'rm -f -- "${DEPLOY_BUNDLE:-}"' EXIT
   pause_install
-  ensure_users; ensure_dirs; ensure_node; say "준비 끝"
+  ensure_users; ensure_dirs; ensure_node; ensure_venv; say "준비 끝"
   install_app "$bundle" "$sha" "$commit"
   install_units
   init_repo "$commit" "$ignore"
@@ -640,7 +733,8 @@ deploy_all() {
 
 case "$cmd" in
   deploy)         install_lock; deploy_all "$@" ;;
-  prepare)        install_lock; ensure_users; ensure_dirs; ensure_node; say "준비 끝" ;;
+  prepare)        install_lock; ensure_users; ensure_dirs; ensure_node; ensure_venv; say "준비 끝" ;;
+  upgrade-ytdlp)  install_lock; SYNK_OPS_UPGRADE_YTDLP=1; ensure_venv ;;
   pause)          install_lock; pause_install ;;
   resume)         install_lock; resume_install ;;
   install-app)    install_lock; install_app "$1" "$2" "${3:-}" ;;
@@ -653,5 +747,5 @@ case "$cmd" in
   enable)         install_lock; enable_all ;;
   disable)        install_lock; disable_all ;;
   status)         status_all ;;
-  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | prepare | pause | resume | install-app <묶음> <sha256> [커밋] | install-units | init-repo [커밋] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-ingest-key <b64 공개키> | host-key | run-now <이름> [초] | enable | disable | status" ;;
+  *) die "명령: deploy <묶음> <sha256> <커밋|none> [enable] [ignore-remote] | prepare | upgrade-ytdlp | pause | resume | install-app <묶음> <sha256> [커밋] | install-units | init-repo [커밋] [ignore-remote] | install-creds(SYNK_CREDS_B64) | install-ingest-key <b64 공개키> | host-key | run-now <이름> [초] | enable | disable | status" ;;
 esac

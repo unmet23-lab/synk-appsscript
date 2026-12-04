@@ -1,0 +1,48 @@
+# AI 도구 인기(공개 GitHub · 허깅페이스). KST 07:10. 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).
+# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다.
+[Unit]
+Description=SYNK ops tool-trends
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/etc/synk-ops/off
+ConditionPathExists=!/etc/synk-ops/off.install
+ConditionFileIsExecutable=/opt/synk-ops/bin/node
+
+[Service]
+Type=oneshot
+User=synk-ops
+SupplementaryGroups=synk-ops-shared
+WorkingDirectory=/srv/synk-ops
+Environment=TZ=Asia/Seoul
+Environment=LANG=C.UTF-8
+Environment=SYNK_OPS_ROOT=/srv/synk-ops
+Environment=SYNK_OPS_ETC=/etc/synk-ops
+Environment=PATH=/opt/synk-ops/bin:/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY SYNK_ALLOW_PAID_API
+UMask=0027
+ExecStart=/opt/synk-ops/bin/node /opt/synk-ops/app/tools/서버자동화/bin/실행.mjs tool-trends
+TimeoutStartSec=20min
+TimeoutStopSec=60s
+MemoryMax=512M
+KillMode=control-group
+Restart=no
+Slice=synk-ops.slice
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/repo /srv/synk-ops/data/demand-scan /srv/synk-ops/exports/demand-scan
+ReadWritePaths=-/var/lib/synk-ops
+InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge

@@ -1,0 +1,51 @@
+# AI 답에 SYNK가 나오는지 주 1회 재기(Claude 무료 크레딧 · Gemini). KST 월요일 04:15. 목록.json에서 만든 단위다(tools/서버자동화/단위만들기.mjs).
+# /etc/synk-ops/off(끔) · off.install(설치 중)이 있으면 돌지 않는다. AI 계정(agy) 사용자로 돌고 /etc/synk-ops/secrets는 보이지 않는다(받는 자격은 아래 LoadCredential뿐). 리포는 읽기만 한다.
+[Unit]
+Description=SYNK ops site-visits-ai
+Wants=network-online.target
+After=network-online.target
+ConditionPathExists=!/etc/synk-ops/off
+ConditionPathExists=!/etc/synk-ops/off.install
+ConditionFileIsExecutable=/opt/synk-ops/bin/node
+
+[Service]
+Type=oneshot
+User=synk-argon-ultra
+SupplementaryGroups=synk-ops-shared
+WorkingDirectory=/srv/synk-ops
+Environment=TZ=Asia/Seoul
+Environment=LANG=C.UTF-8
+Environment=SYNK_OPS_ROOT=/srv/synk-ops
+Environment=SYNK_OPS_ETC=/etc/synk-ops
+Environment=PATH=/opt/synk-ops/bin:/usr/local/bin:/usr/bin:/bin
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY GOOGLE_APPLICATION_CREDENTIALS ANTHROPIC_API_KEY SYNK_ALLOW_PAID_API
+LoadCredential=google-site-visits.json:/etc/synk-ops/secrets/google-site-visits.json
+LoadCredential=claude-keys.json:/etc/synk-ops/secrets/claude-keys.json
+UMask=0007
+ExecStart=/opt/synk-ops/bin/node /opt/synk-ops/app/tools/서버자동화/bin/실행.mjs site-visits-ai
+TimeoutStartSec=60min
+TimeoutStopSec=60s
+MemoryMax=768M
+KillMode=control-group
+Restart=no
+Slice=synk-ops.slice
+Nice=10
+NoNewPrivileges=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectSystem=strict
+ProtectHome=no
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+RestrictSUIDSGID=yes
+RestrictRealtime=yes
+LockPersonality=yes
+CapabilityBoundingSet=
+ReadWritePaths=/srv/synk-ops/state /srv/synk-ops/data/site-visits-ai
+ReadWritePaths=-/home/synk-argon-ultra -/var/lib/synk-argon-77yuhbs
+InaccessiblePaths=-/etc/synk-collect -/srv/synk-collect/raw -/srv/synk-collect/cards -/srv/synk-collect/cases -/srv/synk-collect/outbox -/srv/synk-collect/inbox -/srv/synk-collect/judge
+InaccessiblePaths=-/etc/synk-ops/secrets
