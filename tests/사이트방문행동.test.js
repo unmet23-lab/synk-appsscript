@@ -359,3 +359,25 @@ test('손상된 행동 필드와 구판 시작일만으로 방문 수집을 막�
   assert.equal(s.행동수집범위.첫수신[관용구], '2026-12-01');
   assert.match(행동보기글(s, 관용구), /방문 1회, 핵심 행동 0건/);
 });
+
+test('광고 진단의 준비 메모 복사는 허용 목록의 쌍만 세고, 측정 범위에 든 뒤에만 전환율을 낸다', async t => {
+  const 진단 = '/studio/fit/';
+  const 진단방문 = { ...방문, 쪽: 진단 };
+  const 진단복사 = { 판: 'action-v1', 쪽: 진단, 행동: 'studio_fit_brief_copy' };
+  assert.deepEqual(require('../tools/사이트방문/핵심행동목록.json')[진단], ['studio_fit_brief_copy']);
+  const 행들 = [줄(진단방문), 줄(진단방문), 줄(진단복사), 줄({ ...진단복사, 행동: 'ai_one_task_copy' }),
+    줄({ ...복사, 행동: 'studio_fit_brief_copy' }), 줄(복사)];
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const s = await 모으기(폴더, 행들, { 범위: { version: 1, measured: ['/', 관용구, 업무, 진단], excluded: [] } });
+  assert.match(행동보기글(s, 진단), /방문 2회, 핵심 행동 1건 \(studio_fit_brief_copy 1건\), 전환율 50%/);
+  assert.match(행동보기글(s, 업무), /ai_one_task_copy 1건/);
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름': 2 });
+  요약쓰기(s, 자리);
+  const cli = 조회(자리, '--경로', 진단);
+  assert.equal(cli.status, 0);
+  assert.equal(cli.stdout.trim(), '2026-12-02 /studio/fit/ 방문 2회, 핵심 행동 1건 (studio_fit_brief_copy 1건), 전환율 50% (한국 시간 12:00:00 마감)');
+  // 공개 범위에 오르기 전에는 같은 행을 세지 않는다.
+  const 전 = await 모으기(임시폴더(t), 행들);
+  assert.match(행동보기글(전, 진단), /측정 범위 밖/);
+  assert.equal(전.행동.버림까닭['화면 경로'], 2);
+});

@@ -13,6 +13,8 @@ const 임시루트 = path.resolve(도구폴더, '../../.tmp');
 const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
 const 관용구 = '/korean/idioms/';
 const 업무 = '/shift/ai-one-task/';
+const 진단 = '/studio/fit/';
+const 송신주입 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
 
 function 하나(목록, 무엇) {
   if (목록.length !== 1) throw new Error(무엇 + ' 한 곳을 기대했는데 ' + 목록.length + '곳입니다. 원본을 확인하세요.');
@@ -47,40 +49,75 @@ function 빈칸지시요소(문장들) {
   return 하나(요소들.filter(n => 클래스요소(n, 'ask')), '빈칸 지시문').arguments[0];
 }
 
+// 복사 함수 몸에서 `복사문` 바로 뒤의 `if (ok) { ... } else { ... }` 한 곳을 찾아(`else if`는 거부) 성공 블록 첫 줄에 송신을 넣는다.
+function 복사성공주입(코드, 몸, 복사문, 들여쓰기) {
+  const 복사 = 하나(몸.filter(n => 코드.slice(n.start, n.end) === 복사문), 복사문);
+  const 성공 = 하나(몸.filter(n => n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'ok'), '복사 성공 분기');
+  if (몸.indexOf(성공) !== 몸.indexOf(복사) + 1 || 성공.consequent.type !== 'BlockStatement' ||
+    성공.alternate?.type !== 'BlockStatement') {
+    throw new Error('복사 성공과 실패 분기 구조가 달라졌습니다.');
+  }
+  const 자리 = 성공.consequent.start + 1;
+  return 코드.slice(0, 자리) + '\n' + 들여쓰기 + 송신주입 + 코드.slice(자리);
+}
+
+function 관용구주입(코드, 문장들) {
+  const 소스 = n => 코드.slice(n.start, n.end);
+  const 위치 = (문장들, 본문) => 하나(문장들.filter(n => 소스(n) === 본문), 본문);
+  const 몸 = 함수문장(문장들, 'pick');
+  const 답 = 위치(몸, 'state = answer(state, today, index, opt.correct);');
+  const 저장 = 위치(몸, 'store.save(state);');
+  const 날 = 위치(몸, 'const day = state.days[today];');
+  const 끝 = 위치(몸, 'const last = isDone(day);');
+  if (!(답.end <= 저장.start && 저장.end <= 날.start && 날.end <= 끝.start)) throw new Error('답 확정 순서가 달라졌습니다.');
+  const 수정 = [[답.start, 답.start, "const wasDone = isDone(state.days[today]);\n  "],
+    [끝.end, 끝.end, "\n  if (!wasDone && last) " + 송신주입]];
+  const 진행자리 = 진행그림속성(문장들);
+  if (진행자리 !== null) 수정.push([진행자리, 진행자리, " role: 'img',"]);
+  const 지시 = 빈칸지시요소(문장들);
+  if (!['p', 'h1'].includes(지시.value)) throw new Error('빈칸 지시문의 제목 구조를 확인하세요.');
+  if (지시.value === 'p') 수정.push([지시.start, 지시.end, "'h1'"]);
+  let 사본 = 코드;
+  for (const [시작, 끝, 글] of 수정.sort((a, b) => b[0] - a[0])) 사본 = 사본.slice(0, 시작) + 글 + 사본.slice(끝);
+  return 사본;
+}
+
+// 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
+// 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
+export const 화면규칙 = new Map([
+  [관용구, {
+    이름: '관용구', 행동: 'idiom_daily_complete', 방문필수: true,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'],
+    앱주입: 관용구주입,
+    // 직역 문제의 보조 영문만 같은 상자에서 이미 쓰는 보조 글자색으로 맞춘다.
+    스타일보강: '.literal>.en[lang=en]{color:var(--muted)}',
+  }],
+  [업무, {
+    이름: 'SHIFT', 행동: 'ai_one_task_copy', 방문필수: false,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt'],
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(함수문장(문장들, 'renderFill'), 'doCopy'),
+      'const ok = await copyText(p.text);', '      '),
+  }],
+  [진단, {
+    이름: '광고 진단', 행동: 'studio_fit_brief_copy', 방문필수: false,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+      'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'],
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
+  }],
+]);
+
+export function 규칙(쪽) {
+  const 찾음 = 화면규칙.get(쪽);
+  if (!찾음) throw new Error('등록되지 않은 화면입니다.');
+  return 찾음;
+}
+
 // 기존 함수 안의 실제 JS 문장만 고른다. 주석이나 다른 함수에 같은 문자열이 있어도 주입하지 않는다.
 export function 화면앱(쪽, 원문) {
   const 코드 = 원문.replaceAll('\r\n', '\n');
   if (코드.includes('./core-action.mjs')) throw new Error('이미 행동 송신이 들어간 사본입니다.');
   const 문장들 = parse(코드, { ecmaVersion: 'latest', sourceType: 'module' }).body;
-  const 소스 = n => 코드.slice(n.start, n.end);
-  const 위치 = (문장들, 본문) => 하나(문장들.filter(n => 소스(n) === 본문), 본문);
-  if (쪽 === 관용구) {
-    const 몸 = 함수문장(문장들, 'pick');
-    const 답 = 위치(몸, 'state = answer(state, today, index, opt.correct);');
-    const 저장 = 위치(몸, 'store.save(state);');
-    const 날 = 위치(몸, 'const day = state.days[today];');
-    const 끝 = 위치(몸, 'const last = isDone(day);');
-    if (!(답.end <= 저장.start && 저장.end <= 날.start && 날.end <= 끝.start)) throw new Error('답 확정 순서가 달라졌습니다.');
-    const 수정 = [[답.start, 답.start, "const wasDone = isDone(state.days[today]);\n  "],
-      [끝.end, 끝.end, "\n  if (!wasDone && last) import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});"]];
-    const 진행자리 = 진행그림속성(문장들);
-    if (진행자리 !== null) 수정.push([진행자리, 진행자리, " role: 'img',"]);
-    const 지시 = 빈칸지시요소(문장들);
-    if (!['p', 'h1'].includes(지시.value)) throw new Error('빈칸 지시문의 제목 구조를 확인하세요.');
-    if (지시.value === 'p') 수정.push([지시.start, 지시.end, "'h1'"]);
-    let 사본 = 코드;
-    for (const [시작, 끝, 글] of 수정.sort((a, b) => b[0] - a[0])) 사본 = 사본.slice(0, 시작) + 글 + 사본.slice(끝);
-    return 사본;
-  }
-  if (쪽 !== 업무) throw new Error('등록되지 않은 화면입니다.');
-  const 몸 = 함수문장(함수문장(문장들, 'renderFill'), 'doCopy');
-  const 복사 = 위치(몸, 'const ok = await copyText(p.text);');
-  const 성공 = 하나(몸.filter(n => n.type === 'IfStatement' && n.test.type === 'Identifier' && n.test.name === 'ok'), '복사 성공 분기');
-  if (몸.indexOf(성공) !== 몸.indexOf(복사) + 1 || 성공.consequent.type !== 'BlockStatement' || !성공.alternate) {
-    throw new Error('복사 성공과 실패 분기 구조가 달라졌습니다.');
-  }
-  const 자리 = 성공.consequent.start + 1;
-  return 코드.slice(0, 자리) + '\n      ' + "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});" + 코드.slice(자리);
+  return 규칙(쪽).앱주입(코드, 문장들);
 }
 
 const 전역이름 = new Set(['window', 'self', 'globalThis']);
@@ -123,8 +160,7 @@ function 스크립트참조(노드, 이름, 확인, 부모 = null) {
 
 function 모아읽기(원본, 쪽) {
   // 공개할 파일만 옮긴다. 원본의 기획, 점검 대본, 개인 파일은 사본에 섞이지 않는다.
-  const 필수 = ['index.html', 'app.js', 'core.mjs', 'style.css', ...(쪽 === 관용구
-    ? ['data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'] : ['data.mjs', 'assets/suit-one-task.woff2', 'assets/OFL.txt'])];
+  const 필수 = 규칙(쪽).필수파일;
   const 파일들 = new Map();
   const 없음 = [];
   for (const 이름 of 필수) {
@@ -172,7 +208,8 @@ export function 화면HTML(문서, 파일들, 쪽) {
   const 앱 = 하나(스크립트.filter(n => 속성(n,'type') === 'module' && /^\.\/app\.js(?:\?[^#]*)?$/.test(속성(n,'src'))), '화면 앱');
   const 방문 = 스크립트.filter(n => /visit-count\.js/.test(속성(n,'src')));
   if (방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
-  if (쪽 === 관용구 && !방문.length) throw new Error('관용구 원본의 방문 송신 파일을 찾을 수 없습니다.');
+  const 화면 = 규칙(쪽);
+  if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
   for (const n of 노드들) {
     if (!['script','link','img','source'].includes(n.tagName)) continue;
     const url = 속성(n,'src') || 속성(n,'href');
@@ -185,8 +222,8 @@ export function 화면HTML(문서, 파일들, 쪽) {
 }
 
 export function 행동모듈(경로) {
-  const 행동 = 경로 === 관용구 ? 'idiom_daily_complete' : 'ai_one_task_copy';
-  if (!Object.hasOwn(행동목록, 경로) || !행동목록[경로].includes(행동)) throw new Error('화면의 성공 동작이 허용 목록에 없습니다.');
+  const 행동 = 화면규칙.get(경로)?.행동;
+  if (!행동 || !Object.hasOwn(행동목록, 경로) || !행동목록[경로].includes(행동)) throw new Error('화면의 성공 동작이 허용 목록에 없습니다.');
   const 송신 = fs.readFileSync(path.join(도구폴더, '행동송신.mjs'), 'utf8');
   return 송신.replace('__PAGE_PATH__', 경로).replace('__ACTION_NAME__', 행동);
 }
@@ -212,11 +249,10 @@ export function 공개사본({ 원본, 기준, 경로, 출력 }) {
   if (!원본거리.startsWith('..' + path.sep) && !path.isAbsolute(원본거리)) throw new Error('원본 안에는 출력할 수 없습니다.');
   const 파일들 = 모아읽기(원본폴더, 경로);
   파일들.set('app.js', 화면앱(경로, 파일들.get('app.js').toString('utf8')));
-  if (경로 === 관용구) {
-    // 직역 문제의 보조 영문만 같은 상자에서 이미 쓰는 보조 글자색으로 맞춘다.
-    const 규칙 = '.literal>.en[lang=en]{color:var(--muted)}';
+  const 보강 = 규칙(경로).스타일보강;
+  if (보강) {
     const 스타일 = 파일들.get('style.css').toString('utf8');
-    if (!스타일.includes(규칙)) 파일들.set('style.css', 스타일 + '\n' + 규칙 + '\n');
+    if (!스타일.includes(보강)) 파일들.set('style.css', 스타일 + '\n' + 보강 + '\n');
   }
   파일들.set('index.html', 화면HTML(파일들.get('index.html').toString('utf8'), 파일들, 경로));
   파일들.set('core-action.mjs', 행동모듈(경로));

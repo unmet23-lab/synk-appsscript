@@ -1,4 +1,5 @@
 {
   "/korean/idioms/": ["idiom_daily_complete"],
-  "/shift/ai-one-task/": ["ai_one_task_copy"]
+  "/shift/ai-one-task/": ["ai_one_task_copy"],
+  "/studio/fit/": ["studio_fit_brief_copy"]
 }

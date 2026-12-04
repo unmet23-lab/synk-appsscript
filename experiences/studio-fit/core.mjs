@@ -1,0 +1,162 @@
+/* 내 가게 60초 광고 진단: 고른 네 가지로 추천 구성 · 정가 · 주의 · 준비 메모를 결정적으로 계산한다 */
+import {
+  STORE_KEY, REQUEST_URL, CATEGORIES, INDUSTRIES, DEFAULT_INDUSTRY, PLACES, BUDGETS, FEELS,
+  PRODUCTS, DIRECTIONS, DISPLAY_DIRECTIONS, PHOTO_DIRECTIONS, MATERIALS, WARNINGS, NOTICES, REASONS, CAT_REASONS,
+  BUDGET_SHORT_TARGETS, BUDGET_SHORT_TAILS, PRICE_NOTE,
+} from './data.mjs';
+
+const ids = (list) => list.map((x) => x.id);
+const labelOf = (list, id) => list.find((x) => x.id === id)?.label || '';
+const BIG_BUDGETS = ['b89', 'b199', 'b250'];
+
+/** 고른 값 정리: 모르는 값은 버리고, 제품 광고의 업종은 기본값 「기타」로 채운다. */
+export function cleanPick(raw) {
+  const p = raw && typeof raw === 'object' ? raw : {};
+  const ok = (v, list) => (ids(list).includes(v) ? v : null);
+  return {
+    cat: ok(p.cat, CATEGORIES),
+    ind: ok(p.ind, INDUSTRIES) || DEFAULT_INDUSTRY,
+    place: ok(p.place, PLACES),
+    budget: ok(p.budget, BUDGETS),
+    feel: ok(p.feel, FEELS),
+  };
+}
+
+export const isComplete = (p) => Boolean(p.cat && p.place && p.budget && p.feel);
+/** 제품 광고가 아니면 사진 예산 칸은 흐리게 둔다(고를 수는 있고, 고르면 제품 전용임을 알린다). */
+export const isDimBudget = (cat, budget) => budget === 'b99' && Boolean(cat) && cat !== 'product';
+
+/** 추천 결정표: [주, 대안, 안내 열쇠 목록, 이유 종류]. */
+export function decide({ cat, place, budget }) {
+  const prod = cat === 'product';
+  let main; let alt; const notices = [];
+  if (budget !== 'unknown') {
+    if (budget === 'b99') {
+      if (prod) { main = 'photo'; alt = 's15'; } else { main = 's15'; alt = 'd30'; notices.push('photoOnly'); }
+    } else if (budget === 'b39') { main = 's15'; alt = prod ? 'photo' : 'd30'; }
+    else if (budget === 'b89') { main = 'd30'; alt = 's15'; }
+    else if (budget === 'b199') { main = 'p60'; alt = 'd30'; }
+    else { main = 'corp'; alt = 'p60'; }
+    if (place === 'photo' && BIG_BUDGETS.includes(budget) && prod) { alt = 'photo'; notices.push('mixed'); }
+  } else if (place === 'photo') {
+    if (prod) { main = 'photo'; alt = 's15'; } else { main = 's15'; alt = 'd30'; notices.push('photoOnly'); }
+  } else if (place === 'short') { main = 's15'; alt = prod ? 'photo' : 'd30'; }
+  else if (place === 'wide') { if (cat === 'brand') { main = 'corp'; alt = 'p60'; } else { main = 'd30'; alt = 's15'; } }
+  else if (cat === 'brand') { main = 'corp'; alt = 'p60'; }
+  else { main = 'p60'; alt = 'd30'; }
+  return { main, alt, notices };
+}
+
+/** 고른 이유 한 줄: 방금 고른 예산 숫자를 되풀이하지 않고, 이 구성이 목적과 올릴 곳에 왜 맞는지 말한다. */
+export function reasonOf(pick, d) {
+  if (d.notices.includes('photoOnly')) return REASONS.photoOnly;
+  // 숏폼이 아닌 곳을 골랐는데 예산 때문에 15초 세로 광고가 먼저 나온 경우: 그 까닭과 함께,
+  // 대안이 고른 형식을 실제로 지원할 때만 대안을 가리키고 아니면 제공 가능한 구성을 말한다
+  const tail = BUDGET_SHORT_TAILS[pick.place]?.[d.alt];
+  if (d.main === 's15' && pick.budget !== 'unknown' && pick.place !== 'short' && tail) {
+    return `고른 예산에 맞춰 ${BUDGET_SHORT_TARGETS[pick.cat]}을 가장 가볍게 시작하는 15초 세로 광고로 먼저 제안해요. ${tail}`;
+  }
+  return CAT_REASONS[pick.cat]?.[d.main] || REASONS[d.main];
+}
+
+/** 사진 구성이 주 추천일 때만 쓰는 사진용 연출 방향(없으면 null). */
+const photoDirectionOf = (pick, d) => (d?.main === 'photo' ? PHOTO_DIRECTIONS[pick.feel] || null : null);
+
+/** 의뢰서 메모의 연출 방향: 영상 구성은 DIRECTIONS 원문 그대로, 사진 구성은 영상 지시가 섞이지 않는 문장. */
+export function directionOf(pick, d = decide(pick)) {
+  return photoDirectionOf(pick, d)?.direction || DIRECTIONS[pick.feel];
+}
+
+/** 화면 결과 카드의 연출 방향: 갈래와 느낌에 맞춘 문장(사진 구성은 사진 말로). */
+export function displayDirectionOf(pick, d = decide(pick)) {
+  return photoDirectionOf(pick, d)?.displayDirection
+    || (DISPLAY_DIRECTIONS[pick.cat] || DISPLAY_DIRECTIONS.product)[pick.feel];
+}
+
+export function warningsOf(pick) {
+  const out = [...WARNINGS.base];
+  if (pick.cat === 'product' && pick.ind === 'food') out.push(WARNINGS.food);
+  return out;
+}
+
+/** 결과 한 벌: 화면과 메모가 같은 값을 쓴다. */
+export function resultOf(raw) {
+  const pick = cleanPick(raw);
+  if (!isComplete(pick)) return null;
+  const d = decide(pick);
+  const main = { code: d.main, ...PRODUCTS[d.main] };
+  const alt = { code: d.alt, ...PRODUCTS[d.alt] };
+  return {
+    pick,
+    main,
+    alt,
+    reason: reasonOf(pick, d),
+    notices: d.notices.map((k) => NOTICES[k]),
+    direction: directionOf(pick, d),
+    displayDirection: displayDirectionOf(pick, d),
+    warnings: warningsOf(pick),
+    materials: MATERIALS[pick.cat],
+    priceNote: PRICE_NOTE,
+  };
+}
+
+export function whatLabel(pick) {
+  const cat = labelOf(CATEGORIES, pick.cat);
+  return pick.cat === 'product' ? `${cat}(${labelOf(INDUSTRIES, pick.ind)})` : cat;
+}
+
+/** 의뢰서에 그대로 붙여 넣을 한 장 준비 메모. 화면의 「의뢰 전에 알아 둘 것」은 되풀이하지 않고 꼭 필요한 일곱 칸과 의뢰서 주소만 담는다. */
+export function memoOf(r) {
+  const lines = [
+    '광고 준비 메모',
+    `알릴 것: ${whatLabel(r.pick)}`,
+    `올릴 곳: ${labelOf(PLACES, r.pick.place)}`,
+    `예산 감각: ${labelOf(BUDGETS, r.pick.budget)}`,
+    `추천 구성: ${r.main.name}`,
+    `예상 정가: ${r.main.price} (대안: ${r.alt.name}, ${r.alt.price})`,
+    `추천 연출 방향: ${r.direction}`,
+    '챙길 준비물:',
+    ...r.materials.map((m, i) => `${i + 1}. ${m}`),
+    `의뢰서: ${REQUEST_URL}`,
+  ];
+  return lines.join('\n');
+}
+
+/**
+ * 고른 값 저장. sessionStorage가 막힌 브라우저(사생활 보호 모드, 앱 안 브라우저 등)에서는 메모리에만 두고 ok=false.
+ */
+export function makeStore(getStorage, key = STORE_KEY) {
+  let storage = null;
+  try { storage = typeof getStorage === 'function' ? getStorage() : getStorage; } catch { storage = null; }
+  let memory = null;
+  let ok = Boolean(storage);
+  if (storage) {
+    try {
+      const probe = `${key}.probe`;
+      storage.setItem(probe, '1');
+      storage.removeItem(probe);
+    } catch { ok = false; }
+  }
+  return {
+    get ok() { return ok; },
+    load() {
+      if (ok) {
+        try {
+          const saved = JSON.parse(storage.getItem(key) || 'null');
+          if (saved) {
+            const pick = cleanPick(saved.pick);
+            return { pick, screen: saved.screen === 'result' && isComplete(pick) ? 'result' : 'pick' };
+          }
+        } catch { /* 깨진 기록은 새로 시작 */ }
+      }
+      return memory ? JSON.parse(JSON.stringify(memory)) : { pick: cleanPick(null), screen: 'pick' };
+    },
+    save(state) {
+      memory = JSON.parse(JSON.stringify(state));
+      if (!ok) return false;
+      try { storage.setItem(key, JSON.stringify(state)); return true; } catch { ok = false; return false; }
+    },
+  };
+}
+
+export { CATEGORIES, INDUSTRIES, PLACES, BUDGETS, FEELS, PRODUCTS, REASONS, DIRECTIONS, DISPLAY_DIRECTIONS, REQUEST_URL, PRICE_NOTE, labelOf };

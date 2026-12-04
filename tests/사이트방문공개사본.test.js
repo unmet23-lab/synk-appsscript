@@ -6,7 +6,7 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const 공개도구 = import('../tools/사이트방문/공개사본.mjs');
 
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/';
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/';
 const 복사앱 = [
   'function renderFill() {',
   '  async function doCopy() {',
@@ -194,4 +194,118 @@ test('생성된 송신 모듈은 같은 방문 제외 조건을 지키고 익명
     await sendCoreAction();
   }
   assert.deepEqual(요청들.map(([, 옵션]) => JSON.parse(옵션.body.get('entry.test')).쪽), [관용구, 관용구, 관용구]);
+});
+
+const 진단필수 = ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
+  'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'];
+const 진단앱 = [
+  "import { memoOf } from './core.mjs';",
+  'async function copyText() { return true; }',
+  'async function doCopy() {',
+  '  const memoText = memoOf();',
+  '  const ok = await copyText(memoText);',
+  '  if (ok) { done(); } else { selectNode(memo); }',
+  '}',
+].join('\n');
+
+test('화면 등록표는 세 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+  const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단]);
+  assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
+    [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false]]);
+  assert.deepEqual(화면규칙.get(진단).필수파일, 진단필수);
+  const 목록 = require('../tools/사이트방문/핵심행동목록.json');
+  for (const [쪽, 규칙] of 화면규칙) assert.ok(목록[쪽].includes(규칙.행동), 쪽);
+  assert.match(행동모듈(진단), /studio_fit_brief_copy/);
+  assert.match(행동모듈(진단), /\/studio\/fit\//);
+  for (const 쪽 of ['/studio/', '/__proto__/', 'constructor']) {
+    assert.throws(() => 화면앱(쪽, 진단앱), /등록되지 않은/);
+    assert.throws(() => 행동모듈(쪽), /허용 목록/);
+  }
+});
+
+test('광고 진단 공개 후보는 실제 원본에서 성공 분기 한 곳에만 송신을 넣고 방문 집계를 자동으로 싣는다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  const { 기준, 출력 } = 시험자리(t);
+  const 원본 = path.resolve(__dirname, '../experiences/studio-fit');
+  const 원문 = fs.readFileSync(path.join(원본, 'app.js'), 'utf8');
+  assert.ok(!fs.readFileSync(path.join(원본, 'index.html'), 'utf8').includes('visit-count'), '원본에는 방문 송신을 직접 싣지 않는다');
+  공개사본({ 원본, 기준, 출력, 경로: 진단 });
+  const 화면 = path.join(출력, 'studio/fit');
+  const 받아 = 이름 => fs.readFileSync(path.join(화면, 이름), 'utf8');
+  assert.equal(fs.readFileSync(path.join(원본, 'app.js'), 'utf8'), 원문);
+  const 사본 = 받아('app.js');
+  assert.equal(사본.split('./core-action.mjs').length, 2);
+  const 함수 = 사본.slice(사본.indexOf('async function doCopy()'));
+  assert.match(함수, /const ok = await copyText\(memoText\);\n  if \(ok\) \{\n    import\('\.\/core-action\.mjs'\)\.then\(module => module\.sendCoreAction\(\)\)\.catch\(\(\) => \{\}\);\n/);
+  assert.ok(!함수.slice(함수.indexOf('} else {'), 함수.indexOf('\n}\n')).includes('core-action'));
+  assert.match(받아('core-action.mjs'), /studio_fit_brief_copy/);
+  assert.equal((받아('index.html').match(/visit-count\.js\?v=37cff7e301e4/g) || []).length, 1);
+  for (const 파일 of 진단필수.filter(f => !['app.js', 'index.html'].includes(f))) {
+    assert.deepEqual(fs.readFileSync(path.join(화면, 파일)), fs.readFileSync(path.join(원본, 파일)), 파일);
+  }
+  assert.deepEqual(fs.readdirSync(화면).sort(), ['app.js', 'assets', 'core-action.mjs', 'core.mjs', 'data.mjs', 'index.html', 'style.css']);
+  assert.deepEqual(fs.readdirSync(path.join(화면, 'assets')).sort(), ['OFL.txt', 'dm-mono-studio-fit.woff2', 'inter-tight-studio-fit.woff2', 'suit-studio-fit.woff2']);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 진단]);
+  assert.throws(() => 화면앱(진단, 사본), /이미/);
+});
+
+test('광고 진단은 doCopy의 복사 성공 · 실패 분기 구조가 달라지거나 자산이 빠지면 후보를 남기지 않는다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  assert.match(화면앱(진단, 진단앱), /if \(ok\) \{\n    import\('\.\/core-action\.mjs'\)/);
+  for (const [수정, 이유] of [
+    [진단앱.replace('if (ok)', 'if (!ok)'), /한 곳/],
+    [진단앱.replace(' else { selectNode(memo); }', ''), /분기 구조/],
+    [진단앱.replace(' else { selectNode(memo); }', ' else if (ok) { selectNode(memo); }'), /분기 구조/],
+    [진단앱.replace(' else { selectNode(memo); }', ' else if (!ok) { selectNode(memo); } else { retry(); }'), /분기 구조/],
+    [진단앱.replace('  if (ok)', '  note();\n  if (ok)'), /분기 구조/],
+    [진단앱.replace('if (ok) { done(); }', 'if (ok) done();'), /분기 구조/],
+    [진단앱.replace('const ok = await copyText(memoText);', 'const ok = await copyText(memoText.trim());'), /한 곳/],
+    [진단앱.replace('if (ok) {', 'if (ok) {} if (ok) {'), /한 곳/],
+    [진단앱 + '\nasync function doCopy() {}', /already been declared/],
+    ['function wrap() {\n' + 진단앱.split('\n').slice(2).join('\n') + '\n}', /한 곳/],
+  ]) assert.throws(() => 화면앱(진단, 수정), 이유);
+
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '진단원본');
+  fs.mkdirSync(path.join(원본, 'assets'), { recursive: true });
+  const 적기 = (이름, 값) => fs.writeFileSync(path.join(원본, 이름), 값);
+  적기('index.html', '<link rel="stylesheet" href="./style.css"><script type="module" src="./app.js"></script>');
+  적기('app.js', 진단앱);
+  for (const 이름 of ['core.mjs', 'data.mjs']) 적기(이름, 'export const memoOf = () => "";');
+  적기('style.css', 'body{}');
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /suit-studio-fit\.woff2, assets\/inter-tight-studio-fit\.woff2, assets\/dm-mono-studio-fit\.woff2, assets\/OFL\.txt/);
+  assert.equal(fs.existsSync(출력), false);
+  for (const 이름 of ['suit-studio-fit.woff2', 'inter-tight-studio-fit.woff2']) 적기('assets/' + 이름, 'fixture');
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /dm-mono-studio-fit\.woff2, assets\/OFL\.txt$/);
+  적기('assets/dm-mono-studio-fit.woff2', '');
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /dm-mono-studio-fit\.woff2/);
+  적기('assets/dm-mono-studio-fit.woff2', 'fixture'); 적기('assets/OFL.txt', 'license fixture');
+  // 소스가 목록 밖 자산을 부르면 거부한다.
+  적기('style.css', '@font-face{src:url(./assets/extra.woff2)}');
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /extra\.woff2/);
+  assert.equal(fs.existsSync(출력), false);
+  적기('style.css', '@font-face{src:url(./assets/suit-studio-fit.woff2?v=1)}');
+  // 원본이 방문 송신의 다른 판을 직접 실으면 거부한다.
+  적기('index.html', '<script type="module" src="./app.js"></script><script type="module" src="/assets/v10/visit-count.js?v=old"></script>');
+  assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 진단 }), /방문 송신 파일/);
+  적기('index.html', '<script type="module" src="./app.js"></script>');
+  공개사본({ 원본, 기준, 출력, 경로: 진단 });
+  assert.match(fs.readFileSync(path.join(출력, 'studio/fit/app.js'), 'utf8'), /if \(ok\) \{\n    import\(/);
+});
+
+test('세 화면을 이어서 준비해도 앞 두 화면의 사본은 진단 등록 전과 같은 규칙으로 나온다', async t => {
+  const { 공개사본 } = await 공개도구;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 업무폴더 = path.join(폴더, 'SHIFT'), 진단폴더 = path.join(폴더, 'FIT');
+  공개사본({ 원본: path.resolve(__dirname, '../experiences/idiom-daily'), 경로: 관용구, 기준, 출력 });
+  공개사본({ 원본: path.resolve(__dirname, '../experiences/ai-one-task'), 경로: 업무, 기준: path.join(출력, 'site-visit-scope.json'), 출력: 업무폴더 });
+  공개사본({ 원본: path.resolve(__dirname, '../experiences/studio-fit'), 경로: 진단, 기준: path.join(업무폴더, 'site-visit-scope.json'), 출력: 진단폴더 });
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(진단폴더, 'site-visit-scope.json'))).measured, ['/', 관용구, 업무, 진단]);
+  const 관용구앱 = fs.readFileSync(path.join(출력, 'korean/idioms/app.js'), 'utf8');
+  assert.match(관용구앱, /const wasDone = isDone\(state\.days\[today\]\);\n  state = answer/);
+  assert.match(관용구앱, /if \(!wasDone && last\) import\('\.\/core-action\.mjs'\)/);
+  const 업무앱 = fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/app.js'), 'utf8');
+  assert.match(업무앱, /const ok = await copyText\(p\.text\);\n    if \(ok\) \{\n      import\('\.\/core-action\.mjs'\)/);
+  assert.equal((fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/index.html'), 'utf8').match(/visit-count/g) || []).length, 1);
 });

@@ -5,16 +5,20 @@ import path from 'node:path';
 import { parseArgs } from 'node:util';
 import { createHash } from 'node:crypto';
 import { chromium } from 'playwright';
-import { 화면앱, 화면HTML, 행동모듈, 새출력자리 } from './공개사본.mjs';
+import { 화면앱, 화면HTML, 행동모듈, 새출력자리, 화면규칙 } from './공개사본.mjs';
 
 const { values: 옵션 } = parseArgs({
-  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
+  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
 });
 if (!옵션.관용구후보 || Boolean(옵션.업무후보) === Boolean(옵션.업무원본) || !옵션.방문자산) {
-  throw Error('--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>) --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
+  throw Error('--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>) --방문자산 <공개 visit-count.js 사본> [--진단후보 <광고 진단 후보 루트>] [--행파일 <새 시험 JSON>]');
 }
 console.log(옵션.업무후보 ? 'SHIFT 공개 후보를 읽습니다.' : 'SHIFT 인계본의 행동을 임시로 시험합니다.');
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/';
+if (옵션.진단후보) console.log('광고 진단 공개 후보도 읽습니다.');
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/';
+// 공개 후보 루트를 직접 받는 화면. 등록표(화면규칙)에 있는 화면만 받는다.
+const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보]]);
+for (const 쪽 of 후보루트.keys()) if (!화면규칙.has(쪽)) throw Error('등록되지 않은 화면입니다: ' + 쪽);
 const 방문js = fs.readFileSync(옵션.방문자산, 'utf8').replaceAll('\r\n', '\n');
 if (!createHash('sha256').update(방문js).digest('hex').startsWith('37cff7e301e4')) {
   throw Error('현재 후보의 visit-count.js와 다른 판입니다.');
@@ -26,7 +30,7 @@ const MIME = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/jav
 // SHIFT 화면 자산이 미완성이어도 실제 복사 함수의 동작은 시험할 수 있다.
 // 누락 파일은 404로 응답한다. 이런 응답은 공개 후보 생성기의 필수 파일 검사를 대신하지 않는다.
 function 화면응답(쪽, 이름) {
-  const 후보 = 쪽 === 관용구 ? 옵션.관용구후보 : 옵션.업무후보;
+  const 후보 = 후보루트.get(쪽);
   if (후보) {
     const 파일 = path.join(후보, 쪽.slice(1), 이름);
     return fs.existsSync(파일) ? fs.readFileSync(파일) : null;
@@ -58,6 +62,8 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
         writeText: async () => { if (!window.복사허용) throw Error('시험용 복사 거절'); }
       } });
       document.execCommand = () => false;
+      // 광고 진단의 의뢰서 링크는 새 탭을 막고 클릭 처리(복사)만 돌린다.
+      document.addEventListener('click', e => { if (e.target.closest?.('a.request')) e.preventDefault(); }, true);
     }, 모드);
     await context.route('**/*', async route => {
       const 요청 = route.request(), url = new URL(요청.url());
@@ -74,7 +80,7 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       if (!url.pathname.startsWith(쪽) || !/^[a-zA-Z0-9_.-]+(?:\/[a-zA-Z0-9_.-]+)*$/.test(이름) || 이름.includes('..')) return route.abort();
       const body = 화면응답(쪽, 이름);
       if (body === null) {
-        if (쪽 === 관용구 || 옵션.업무후보) 오류들.push('후보 파일 누락 ' + 이름);
+        if (쪽 !== 업무 || 옵션.업무후보) 오류들.push('후보 파일 누락 ' + 이름);
         return route.fulfill({ status: 404, body: '' });
       }
       // 송신 Promise가 끝났을 때만 시험에 알린다. 실제 모듈의 바이트와 동작은 원본 URL의 별칭에서 그대로 제공한다.
@@ -119,6 +125,46 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       첫화면기록 = [...기록들];
       await page.reload();
       await page.locator('section.done').waitFor();
+    } else if (쪽 === 진단) {
+      // 고르기 네 번이면 결과가 열린다. 복사 거절은 행동 0건, 주 단추와 의뢰서 링크의 성공한 복사는 각각 1건이다.
+      for (const 칸 of ['cat:product', 'place:short', 'budget:b39', 'feel:hook']) await page.locator(`[data-key="${칸}"]`).click();
+      await page.locator('#memo').waitFor({ state: 'attached' });
+      const 복사 = page.getByRole('button', { name: '준비 메모 복사하기' });
+      await 복사.click();
+      await page.locator('.copy-note.warn').waitFor();
+      await 안정();
+      assert.equal(행동수(), 0);
+      assert.equal(await page.evaluate(() => window.행동시험완료수), 0);
+      await page.evaluate(() => { window.복사허용 = true; });
+      await 성공확인(() => 복사.click());
+      await page.locator('.copy-note.ok').waitFor();
+      // 의뢰서 링크: 실제 주소와 새 탭 속성을 확인한다(외부 접속은 위 route와 click 막기로 로컬에서 끊는다).
+      const 의뢰 = page.getByRole('link', { name: '준비 메모 복사하고 의뢰서 열기' });
+      assert.deepEqual(await 의뢰.evaluate(a => [a.matches('a.request'), a.getAttribute('href'), a.getAttribute('target')]),
+        [true, 'https://workspace.synk.im/pulse-app/?start=request', '_blank']);
+      assert.ok(((await 의뢰.getAttribute('rel')) || '').split(/\s+/).includes('noopener'), '의뢰서 링크 rel=noopener');
+      // 링크의 복사가 거절되면 행동은 늘지 않고 수동 복사 안내가 열린다.
+      await page.evaluate(() => {
+        window.복사허용 = false;
+        document.getElementById('copy-note').className = 'copy-note';
+        document.getElementById('memo-details').open = false;
+      });
+      await 의뢰.click();
+      await page.locator('.copy-note.warn').waitFor();
+      assert.equal(await page.locator('#memo-details').evaluate(d => d.open), true, '링크 복사 실패 때 메모 원문이 열린다');
+      await 안정();
+      assert.equal(행동수(), 모드 === '정상' ? 1 : 0);
+      assert.equal(await page.evaluate(() => window.행동시험완료수), 1);
+      // 링크의 복사가 성공하면 원래 탭에서 행동 1건을 더 보낸다.
+      await page.evaluate(() => { window.복사허용 = true; });
+      await 의뢰.click();
+      await page.waitForFunction(() => window.행동시험완료수 >= 2, null, { timeout: 10000 });
+      assert.equal(await page.evaluate(() => window.행동시험완료수), 2);
+      await page.locator('.copy-note.ok').waitFor();
+      await 안정();
+      assert.equal(행동수(), 모드 === '정상' ? 2 : 0);
+      assert.equal(new URL(page.url()).pathname, 접속경로);
+      assert.equal(context.pages().length, 1, '시험에서는 새 탭이 실제로 열리지 않는다');
     } else {
       await page.getByRole('button', { name: '내 일로 해 보기' }).click();
       await page.getByRole('radio').first().click();
@@ -139,9 +185,8 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
     // 오래 열린 새로고침 화면은 별도의 정상 방문이다. 행동은 두 화면 모두 확인한다.
     const 집계입력 = 첫화면기록 ?? 기록들;
     if (모드 === '정상') {
-      assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), [
-        { 판: 'action-v1', 쪽, 행동: 쪽 === 관용구 ? 'idiom_daily_complete' : 'ai_one_task_copy' }
-      ]);
+      const 행동 = { 판: 'action-v1', 쪽, 행동: 화면규칙.get(쪽).행동 };
+      assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 쪽 === 진단 ? [행동, 행동] : [행동]);
       assert.deepEqual(집계입력.filter(r => r.판 === 'visit-v1' && r.기록 === '들어옴').map(r => r.쪽), [쪽]);
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);
       if (다시들어옴.length) assert.deepEqual(다시들어옴, [쪽]);
@@ -155,7 +200,7 @@ const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM
   ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
 try {
   const 기록들 = [];
-  for (const 쪽 of [관용구, 업무]) {
+  for (const 쪽 of [관용구, 업무, ...(옵션.진단후보 ? [진단] : [])]) {
     for (const 모드 of ['정상', '끄기', '내부점검', 'GPC']) 기록들.push(...await 화면시험(browser, 쪽, 모드));
     // 이 재실행에서는 별칭을 대조한다. 예시 시트에는 위의 표준 주소 시험을 한 번씩만 넣는다.
     await 화면시험(browser, 쪽, '정상', 쪽 + 'index.html');
