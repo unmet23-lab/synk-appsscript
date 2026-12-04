@@ -668,10 +668,14 @@ test('render_manifest: 16x9는 hardsubs [] · 9x16은 한국어 hardsubs와 0초
   assert.deepEqual(Object.keys(main.chapters[1]), ['cornerIndex', 'title', 'audioStartSec', 'jingleStartSec']);
   assert.equal(main.chapters[0].jingleStartSec, null);
   assert.equal(main.speakerSegments[1].speaker, 'host_shared', '모르는 화자는 host_shared로');
-  assert.deepEqual(Object.keys(main.cueSheet[0]).sort(), ['assets', 'caption', 'durationSec', 'id', 'layout', 'sourceBadge', 'startSec', 'tier']);
-  assert.deepEqual(Object.keys(main.cueSheet[0].assets[0]).sort(), ['kind', 'label', 'path', 'shortClipPolicy']);
+  assert.deepEqual(Object.keys(main.cueSheet[0]).sort(), ['assets', 'caption', 'durationSec', 'id', 'layout', 'rightsVerified', 'sourceBadge', 'startSec', 'tier']);
+  assert.deepEqual(Object.keys(main.cueSheet[0].assets[0]).sort(), ['kind', 'label', 'path', 'rightsVerified', 'shortClipPolicy', 'tier']);
   for (const c of main.cueSheet) for (const a of c.assets) assert.ok(fs.existsSync(path.resolve(ep, a.path)), a.path);
-  assert.deepEqual(K.validateRenderManifest(main), []);
+  // 미승인 2순위(t2)가 든 큐는 렌더러와 같은 까닭으로 막히고, 승인하면 통과한다.
+  const blocked = K.validateRenderManifest(main);
+  assert.ok(blocked.length && blocked.every((e) => /2순위 자산 권리 미확인 .*t2\.gif/.test(e)), blocked.join(' | '));
+  const verifiedMain = K.buildRenderManifest16x9({ episodeDir: ep, chapters, speakerSegments: segs, cueSheet: A.buildCueSheet({ sentences, assets: assets.map((a) => ({ ...a, rightsVerified: true })) }) });
+  assert.deepEqual(K.validateRenderManifest(verifiedMain), []);
   assert.ok(K.validateRenderManifest({ ...main, hardsubs: [{ startSec: 0, endSec: 1, text: 'x' }] }).includes('16x9 본편 hardsubs는 비어 있어야 함'));
 
   const cuesKo = [{ startMs: 46000, endMs: 49000, text: '쇼츠 자막 한 줄', lines: ['쇼츠 자막 한 줄'], speaker: 'host_left' }, { startMs: 200000, endMs: 201000, text: '밖', speaker: 'host_left' }];
@@ -686,7 +690,10 @@ test('render_manifest: 16x9는 hardsubs [] · 9x16은 한국어 hardsubs와 0초
   const labeled = K.buildShortsManifest({ episodeDir: ep, highlight, sentences, cuesKo, speakerSegments: segs, assets, chapters, cornerMeta, outDir: path.join(ep, 'shorts-label') }).manifest.chapters[0];
   assert.deepEqual([labeled.subtitle, labeled.sideALabel, labeled.sideBLabel], ['안건', '빠른 도입', '신중론'], '쇼츠에도 입장 글이 실린다');
   for (const c of s.manifest.cueSheet) for (const a of c.assets) assert.ok(fs.existsSync(path.resolve(ep, 'shorts', a.path)));
-  assert.deepEqual(K.validateRenderManifest(s.manifest), []);
+  const shortsBlocked = K.validateRenderManifest(s.manifest);
+  assert.ok(shortsBlocked.length > 0 && shortsBlocked.every((e) => /2순위 자산 권리 미확인/.test(e)));
+  const vs = K.buildShortsManifest({ episodeDir: ep, highlight, sentences, cuesKo, speakerSegments: segs, assets: assets.map((a) => ({ ...a, rightsVerified: true })), chapters, outDir: path.join(ep, 'shorts-verified') });
+  assert.deepEqual(K.validateRenderManifest(vs.manifest), []);
   assert.throws(() => K.buildShortsManifest({ episodeDir: ep, highlight: { id: 'x', startSec: 0, endSec: 20 }, sentences, cuesKo, assets, chapters }), /35~55초/);
 });
 
@@ -1387,6 +1394,57 @@ test('GD9: 커뮤니티 글은 날짜가 맞아도 공식 근거가 아니다', 
   assert.deepEqual(B.evaluateCornerGate(card, { format: '토론', role: 'policy' }).reasons, ['no_official_keyfact', 'no_official_policy_fact']);
 });
 
+test('혼합 split_vs: 자산별 tier · rightsVerified가 큐시트 → render_manifest까지 실리고, 2순위만 누적 10초에 세며 미확인 2순위는 막는다', () => {
+  const ep = dir('mixed-split-vs');
+  const assets = cueFixture();
+  const verified = assets.map((a) => ({ ...a, rightsVerified: true }));
+  // 0초: 1순위 own + 2순위 t2 혼합 비교 화면(10초) → 70초: 1순위 own은 2순위 누적에 묶이지 않아 다시 놓이고, t2는 누적 소진으로 빠진다.
+  const sentences = [sent(0, '실측 결과는 라마 대비 빠르다', 20), sent(70, '실측 화면과 라마 성능 분석 비교', 20)];
+  const sheet = A.buildCueSheet({ sentences, assets: verified });
+  const [mix, later] = sheet.cues;
+  assert.deepEqual([mix.layout, mix.tier, mix.durationSec], ['split_vs', 2, 10]);
+  assert.deepEqual(mix.assets.map((a) => [a.assetId, a.tier, a.rightsVerified]).sort(), [['own', 1, true], ['t2', 2, true]]);
+  assert.deepEqual(sheet.tier2ExposureSec, { t2: 10 }, '1순위 own은 2순위 누적에 들어가지 않는다');
+  assert.ok(later && later.assetIds.includes('own') && !later.assetIds.includes('t2'), JSON.stringify(sheet.cues.map((c) => c.assetIds)));
+  const m = K.buildRenderManifest16x9({ episodeDir: ep, chapters: { corners: [{ index: 1, title: 'x', audioStartSec: 0 }] }, cueSheet: sheet });
+  const rm = m.cueSheet[0];
+  assert.deepEqual(rm.assets.map((a) => [path.basename(a.path), a.tier, a.rightsVerified]).sort(), [['own.mp4', 1, true], ['t2.gif', 2, true]]);
+  assert.deepEqual(K.validateRenderManifest(m), []);
+  // 2순위 자산만 미확인이면(1순위가 함께 있어도) 막고, 1순위 자산의 rightsVerified는 따지지 않는다.
+  const withAsset = (i, over) => ({ ...m, cueSheet: [{ ...rm, assets: rm.assets.map((a, j) => (j === i ? { ...a, ...over } : a)) }] });
+  const t2i = rm.assets.findIndex((a) => a.tier === 2), t1i = 1 - t2i;
+  assert.deepEqual(K.validateRenderManifest(withAsset(t2i, { rightsVerified: false })), [`큐 ${rm.id}: 2순위 자산 권리 미확인 ${rm.assets[t2i].path}`]);
+  const { rightsVerified: _drop, ...noRv } = rm.assets[t2i];
+  const noFlags = { ...m, cueSheet: [{ ...rm, rightsVerified: undefined, assets: rm.assets.map((a, j) => (j === t2i ? noRv : a)) }] };
+  delete noFlags.cueSheet[0].rightsVerified;
+  assert.equal(K.validateRenderManifest(noFlags).length, 1, '자산 · 큐 모두 권리 표시가 없으면 미확인');
+  assert.equal(K.validateRenderManifest({ ...noFlags, cueSheet: [{ ...noFlags.cueSheet[0], rightsVerified: true }] }).length, 1, '자산별 tier가 적힌 혼합 큐에서는 2순위 자산 rightsVerified 누락을 큐 값으로 우회할 수 없다');
+  const uniformNoTier = { ...noFlags, cueSheet: [{ ...noFlags.cueSheet[0], rightsVerified: true, assets: noFlags.cueSheet[0].assets.map(({ tier: _t, ...rest }) => rest) }] };
+  assert.deepEqual(K.validateRenderManifest(uniformNoTier), [], '자산별 tier가 없는 예전 꼴 큐는 큐 rightsVerified 값을 쓴다');
+  // buildRenderManifest16x9 조립 경로도 혼합 큐의 큐 수준 rightsVerified: true를 2순위 자산에 복사하지 않는다(GA1).
+  const partialCue = { ...mix, rightsVerified: true, assets: mix.assets.map((a) => (a.tier === 2 ? (({ rightsVerified: _r, ...rest }) => rest)(a) : a)) };
+  const builtPartial = K.buildRenderManifest16x9({ episodeDir: ep, chapters: { corners: [{ index: 1, title: 'x', audioStartSec: 0 }] }, cueSheet: { cues: [partialCue] } });
+  assert.equal(builtPartial.cueSheet[0].assets.find((a) => a.tier === 2).rightsVerified, undefined);
+  assert.equal(K.validateRenderManifest(builtPartial).length, 1);
+  // 자산 tier가 null이면 누락으로 본다(Rust Option<u8>과 일치, GA3).
+  const nullTier = { ...uniformNoTier, cueSheet: [{ ...uniformNoTier.cueSheet[0], assets: uniformNoTier.cueSheet[0].assets.map((a) => ({ ...a, tier: null })) }] };
+  assert.deepEqual(K.validateRenderManifest(nullTier), []);
+  assert.deepEqual(K.validateRenderManifest(withAsset(t1i, { rightsVerified: false })), []);
+  assert.deepEqual(K.validateRenderManifest(withAsset(t2i, { tier: 3 })), [`큐 ${rm.id}: 자산 tier 3`]);
+  assert.deepEqual(K.validateRenderManifest(withAsset(t2i, { rightsVerified: 'yes' })).sort(), [`큐 ${rm.id}: 2순위 자산 권리 미확인 ${rm.assets[t2i].path}`, `큐 ${rm.id}: 자산 rightsVerified 꼴`].sort());
+  // 큐 tier가 2여도 자산이 모두 1순위면 1순위 상한(15초), 큐 tier가 1이어도 2순위 자산이 섞이면 10초 상한.
+  const allT1 = { ...m, cueSheet: [{ ...rm, durationSec: 14, assets: rm.assets.map((a) => ({ ...a, tier: 1 })) }] };
+  assert.deepEqual(K.validateRenderManifest(allT1), []);
+  assert.deepEqual(K.validateRenderManifest({ ...m, cueSheet: [{ ...rm, tier: 1, durationSec: 12 }] }), [`큐 ${rm.id}: 2순위 10초 초과`]);
+  // 예전 큐시트(자산 칸 없음)는 큐 tier · rightsVerified를 물려받는다.
+  const old = { ...sheet, cues: [{ ...mix, assets: mix.assets.map(({ tier, rightsVerified, ...a }) => a) }] };
+  const om = K.buildRenderManifest16x9({ episodeDir: ep, chapters: { corners: [{ index: 1, title: 'x', audioStartSec: 0 }] }, cueSheet: old }).cueSheet[0];
+  assert.deepEqual(om.assets.map((a) => [a.tier, a.rightsVerified]), [[2, true], [2, true]]);
+  // 미승인 2순위가 섞인 큐시트는 render_manifest 검사에서 막힌다(렌더러와 같은 까닭).
+  const unverified = K.buildRenderManifest16x9({ episodeDir: ep, chapters: { corners: [{ index: 1, title: 'x', audioStartSec: 0 }] }, cueSheet: A.buildCueSheet({ sentences, assets }) });
+  assert.ok(K.validateRenderManifest(unverified).some((e) => /2순위 자산 권리 미확인 .*t2\.gif/.test(e)));
+});
+
 test('GD11 · CD3 · GD12 · CB7: 출처를 못 적는 자료와 해설 없는 2순위는 놓지 않고, 1순위는 15초에서 자른다', () => {
   const asset = (over) => ({ assetId: 'a', status: 'ok', localPath: 'x.mp4', kind: 'mp4', type: 'video', tier: 2, rightsVerified: true, sourceName: '공식 블로그', label: 'l', keywords: ['라마'], ...over });
   const cues = (sentences, over) => A.buildCueSheet({ sentences, assets: [asset(over)] }).cues;
@@ -1395,7 +1453,7 @@ test('GD11 · CD3 · GD12 · CB7: 출처를 못 적는 자료와 해설 없는 2
     assert.equal(A.sourceBadge(asset({ sourceName })), '출처: 확인 필요');
   }
   for (const sourceName of ['과기부', '교육부', 'Meta', '한국은행', '과학기술정보통신부']) assert.equal(cues([sent(0, '라마 성능 분석')], { sourceName }).length, 1, sourceName);
-  const m = (sourceBadge) => K.validateRenderManifest({ mode: '16x9', audioWavPath: 'a', hardsubs: [], cueSheet: [{ id: 'c', tier: 2, layout: 'single_card', durationSec: 8, sourceBadge, assets: [{ path: 'a', kind: 'video' }] }] });
+  const m = (sourceBadge) => K.validateRenderManifest({ mode: '16x9', audioWavPath: 'a', hardsubs: [], cueSheet: [{ id: 'c', tier: 2, layout: 'single_card', durationSec: 8, sourceBadge, assets: [{ path: 'a', kind: 'video', rightsVerified: true }] }] });
   for (const b of ['출처:', '출처: undefined', '출처: 확인 필요', 'SYNK 실측 화면 / 출처: ']) assert.deepEqual(m(b), ['큐 c: 출처 배지 없음'], b);
   assert.deepEqual(m('출처: Meta · 자유 라이선스 / SYNK 실측 화면'), []);
   assert.deepEqual(cues([sent(0, '라마 데모가 공개됐습니다', 2)]), []);

@@ -409,13 +409,14 @@ export function buildCueSheet({ sentences, assets, windowStartSec = 0, windowEnd
       id: `cue_${String(cues.length + 1).padStart(3, '0')}`, assetIds: chosen.map((a) => a.assetId), startSec, durationSec: Number(dur.toFixed(3)), tier, maxDurationSec,
       cumulativeLimitSec: tier === 2 ? TIER2_CUMULATIVE_SEC : null, layout: pair ? 'split_vs' : 'single_card',
       shortClipPolicy: pair ? (chosen.some((a) => clipPolicy(a) === 'loop') ? 'loop' : 'hold_last_frame') : clipPolicy(chosen[0]),
-      sourceBadge: chosen.map(sourceBadge).join(' / '), rightsVerified: chosen.every((a) => a.rightsVerified === true),
-      assets: chosen.map((a) => ({ assetId: a.assetId, path: a.normalizedPath || a.localPath, kind: renderKind(a), shortClipPolicy: clipPolicy(a), label: a.label })),
+      sourceBadge: chosen.map(sourceBadge).join(' / '), rightsVerified: chosen.filter((a) => a.tier !== 1).every((a) => a.rightsVerified === true),
+      // 자산별 등급 · 권리 확인을 함께 싣는다. 렌더러는 2순위 자산만 누적 10초에 세고, 권리 미확인 2순위는 막는다.
+      assets: chosen.map((a) => ({ assetId: a.assetId, path: a.normalizedPath || a.localPath, kind: renderKind(a), shortClipPolicy: clipPolicy(a), label: a.label, tier: a.tier === 1 ? 1 : 2, rightsVerified: a.rightsVerified === true })),
       caption: s.text.slice(0, 80),
     });
     cursor = startSec + dur;
   });
-  const unverified = cues.some((c) => c.tier === 2 && c.assets.some((x) => usable.find((a) => a.assetId === x.assetId)?.rightsVerified !== true));
+  const unverified = cues.some((c) => c.tier === 2 && c.assets.some((x) => x.tier === 2 && usable.find((a) => a.assetId === x.assetId)?.rightsVerified !== true));
   return { schema: 'synkbrief-radio-cue-sheet/v1', cues, tier2ExposureSec: Object.fromEntries(usable.filter((a) => exposure[exposureKey(a)] > 0 && a.tier !== 1).map((a) => [a.assetId, exposure[exposureKey(a)]])), excludedNoSource: ready.filter((a) => !hasUsableSource(a)).map((a) => a.assetId), publishBlockedReason: unverified ? 'unverified_tier2_assets' : null };
 }
 

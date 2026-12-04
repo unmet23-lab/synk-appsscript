@@ -99,6 +99,12 @@ pub struct Asset {
     pub short_clip_policy: Option<ShortClipPolicy>,
     #[serde(default)]
     pub label: Option<String>,
+    /// 자산별 등급(1 · 2). 없으면 큐의 `tier`를 따른다.
+    #[serde(default)]
+    pub tier: Option<u8>,
+    /// 2순위 자산의 권리 확인. 없으면 큐의 `rightsVerified`를 따르고, 둘 다 없으면 미확인으로 본다.
+    #[serde(default)]
+    pub rights_verified: Option<bool>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -114,6 +120,9 @@ pub struct Cue {
     pub assets: Vec<Asset>,
     #[serde(default)]
     pub caption: Option<String>,
+    /// 큐 전체의 권리 확인(자산에 `rightsVerified`가 없을 때 쓴다).
+    #[serde(default)]
+    pub rights_verified: Option<bool>,
 }
 
 #[derive(Deserialize, Clone, Debug)]
@@ -162,6 +171,8 @@ pub struct PlannedAsset {
     pub kind: AssetKind,
     pub policy: ShortClipPolicy,
     pub label: Option<String>,
+    /// 유효 등급: `asset.tier`가 없으면 큐의 `tier`.
+    pub tier: u8,
 }
 
 #[derive(Clone, Debug)]
@@ -169,6 +180,7 @@ pub struct PlannedCue {
     pub id: String,
     pub start_frame: u64,
     pub end_frame: u64,
+    /// 큐의 유효 등급: 2순위 자산이 하나라도 있으면 2(단일 상한 10초), 모두 1순위면 1(15초).
     pub tier: u8,
     pub layout: Layout,
     pub badge: String,
@@ -254,6 +266,8 @@ pub fn reject_remote_or_unc(raw: &str, resolved: &Path) -> Result<(), String> {
     }
     let abs = std::path::absolute(resolved).unwrap_or_else(|_| resolved.to_path_buf());
     check_prefix(&abs, t)?;
+    // FFmpeg에는 `file:` + 글자 그대로의 경로로 넘긴다. 손실 변환되거나 제어 문자가 든 경로는 여기서 막는다.
+    crate::ffmpeg::check_ffmpeg_path(&abs)?;
     // 가장 깊은 '존재하는' 조상(링크 자체 포함)까지 올라가 정규화한다(아직 없는 하위 폴더 위의 UNC 링크도 잡는다).
     // 그 조상이 있는데 정규화가 안 되면(끊긴 링크 · 닿지 않는 공유) 원격일 수 있으니 거부한다.
     if let Some(a) = abs.ancestors().find(|a| std::fs::symlink_metadata(a).is_ok()) {
@@ -444,8 +458,9 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
     subs.retain(|s| s.end_sec > s.start_sec && !s.text.trim().is_empty());
     subs.sort_by(|a, b| a.start_sec.total_cmp(&b.start_sec));
 
-    // 큐 검증
+    // 큐 검증 (같은 물리 파일에 1순위와 2순위를 섞어 적는 우회도 함께 차단한다)
     let mut raw: Vec<(PlannedCue, f64)> = Vec::new();
+    let mut seen_asset_tier: HashMap<String, u8> = HashMap::new();
     for c in &m.cue_sheet {
         if c.tier != 1 && c.tier != 2 {
             return Err(format!("큐 {}: tier 는 1 또는 2 여야 합니다(받음 {})", c.id, c.tier));
@@ -463,10 +478,33 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
         if c.assets.len() != need {
             return Err(format!("큐 {}: {:?} 는 자산 {need}개가 필요합니다(받음 {})", c.id, c.layout, c.assets.len()));
         }
+        let has_asset_tier = c.assets.iter().any(|a| a.tier.is_some());
         let mut assets = Vec::new();
         for a in &c.assets {
             let p = validate_local_path(&a.path, base).map_err(|e| format!("큐 {}: {e}", c.id))?;
-            assets.push(PlannedAsset { path: p, kind: a.kind, policy: a.short_clip_policy.unwrap_or_default(), label: a.label.clone() });
+            let tier = a.tier.unwrap_or(c.tier);
+            if tier != 1 && tier != 2 {
+                return Err(format!("큐 {}: 자산 tier 는 1 또는 2 여야 합니다(받음 {tier}): {}", c.id, a.path));
+            }
+            // 2순위 자산은 권리 확인(rightsVerified: true)이 명시되어야만 쓴다.
+            // 자산별 tier를 나눠 적은 큐(혼합 split_vs 등)에서는 큐 수준 rightsVerified 폴백을 허용하지 않는다.
+            let verified = if has_asset_tier { a.rights_verified } else { a.rights_verified.or(c.rights_verified) };
+            if tier == 2 && verified != Some(true) {
+                return Err(format!("큐 {}: 2순위 자산의 권리 확인(rightsVerified: true)이 없어 쓸 수 없습니다: {}", c.id, a.path));
+            }
+            let key = asset_key(&p);
+            if let Some(&prev) = seen_asset_tier.get(&key) {
+                if prev != tier {
+                    return Err(format!("큐 {}: 같은 파일이 {}순위와 {}순위로 중복 지정되었습니다: {}", c.id, prev, tier, a.path));
+                }
+            } else {
+                seen_asset_tier.insert(key, tier);
+            }
+            assets.push(PlannedAsset { path: p, kind: a.kind, policy: a.short_clip_policy.unwrap_or_default(), label: a.label.clone(), tier });
+        }
+        let tier = if assets.iter().any(|a| a.tier == 2) { 2 } else { 1 };
+        if tier != c.tier {
+            warnings.push(format!("큐 {}: 자산별 등급으로 큐 등급을 {}순위로 판정(명세 {}순위)", c.id, tier, c.tier));
         }
         let s = sec_to_frame(c.start_sec).min(total_frames);
         let e = sec_to_frame(c.start_sec + c.duration_sec).min(total_frames);
@@ -475,7 +513,7 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
                 id: c.id.clone(),
                 start_frame: s,
                 end_frame: e,
-                tier: c.tier,
+                tier,
                 layout: c.layout,
                 badge: c.source_badge.trim().to_string(),
                 caption: c.caption.clone().filter(|x| !x.trim().is_empty()),
@@ -508,8 +546,9 @@ pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String
                 req
             ));
         }
+        // 2순위 누적에는 유효 등급이 2인 자산만 센다(같은 split_vs의 1순위 자산은 묶지 않는다).
         if c.tier == 2 {
-            let mut keys: Vec<String> = c.assets.iter().map(|a| asset_key(&a.path)).collect();
+            let mut keys: Vec<String> = c.assets.iter().filter(|a| a.tier == 2).map(|a| asset_key(&a.path)).collect();
             keys.sort();
             keys.dedup();
             let remaining = keys
@@ -636,8 +675,9 @@ mod tests {
     }
 
     fn cue(id: &str, start: f64, dur: f64, tier: u8, layout: &str, paths: &[&str], badge: &str) -> serde_json::Value {
+        // 2순위 픽스처는 권리 확인을 명시한다(없으면 렌더 전에 막힌다).
         json!({ "id": id, "startSec": start, "durationSec": dur, "tier": tier, "layout": layout, "sourceBadge": badge,
-            "assets": paths.iter().map(|p| json!({"path": p, "kind": "video"})).collect::<Vec<_>>() })
+            "assets": paths.iter().map(|p| if tier == 2 { json!({"path": p, "kind": "video", "rightsVerified": true}) } else { json!({"path": p, "kind": "video"}) }).collect::<Vec<_>>() })
     }
 
     fn manifest(mode: &str, cues: Vec<serde_json::Value>, subs: serde_json::Value) -> Manifest {
@@ -650,6 +690,7 @@ mod tests {
     #[test]
     fn tier2_single_and_cumulative_10s_clamp() {
         let d = tmpdir();
+        std::fs::write(d.join("t1.mp4"), b"x").unwrap();
         let m = manifest(
             "16x9",
             vec![
@@ -657,7 +698,7 @@ mod tests {
                 cue("t2-again", 40.0, 6.0, 2, "single_card", &["a.mp4"], "출처: X"), // 누적 0초 남음 → 제외
                 cue("t2-vs", 60.0, 7.0, 2, "split_vs", &["b.mp4", "c.png"], "출처: Y"), // b 7초
                 cue("t2-b", 80.0, 9.0, 2, "single_card", &["b.mp4"], "출처: Y"), // b 3초만 남음
-                cue("t1", 100.0, 20.0, 1, "single_card", &["a.mp4"], "SYNK 실측 화면"), // 1순위 15초
+                cue("t1", 100.0, 20.0, 1, "single_card", &["t1.mp4"], "SYNK 실측 화면"), // 1순위 15초
             ],
             json!([]),
         );
@@ -880,6 +921,87 @@ mod tests {
         let total: u64 = p.cues.iter().map(|c| c.frames()).sum();
         assert_eq!(total, 300, "하드 링크로 10초 상한 우회: {:?}", p.cues.iter().map(|c| (&c.id, c.frames())).collect::<Vec<_>>());
         assert!(p.warnings.iter().any(|w| w.contains("l2") && w.contains("제외")));
+    }
+
+    fn mixed_vs(id: &str, start: f64, dur: f64, left: serde_json::Value, right: serde_json::Value) -> serde_json::Value {
+        json!({ "id": id, "startSec": start, "durationSec": dur, "tier": 2, "layout": "split_vs", "sourceBadge": "출처: 혼합", "assets": [left, right] })
+    }
+
+    #[test]
+    fn mixed_split_vs_counts_only_tier2_assets_toward_cumulative_cap() {
+        let d = tmpdir();
+        let t1 = |p: &str| json!({ "path": p, "kind": "video", "tier": 1 });
+        let t2 = |p: &str| json!({ "path": p, "kind": "video", "tier": 2, "rightsVerified": true });
+        let m = manifest(
+            "16x9",
+            vec![
+                // 1순위 a + 2순위 b: 큐는 2순위(12 → 10초), 누적은 b만 300프레임.
+                mixed_vs("vs-mix", 10.0, 12.0, t1("a.mp4"), t2("b.mp4")),
+                // b는 소진 → 제외. a는 1순위라 2순위 누적에 묶이지 않아 1순위 단독 큐로 다시 써도 10초를 다 받는다.
+                cue("b-again", 40.0, 5.0, 2, "single_card", &["b.mp4"], "출처: Y"),
+                cue("a-again-t1", 60.0, 10.0, 1, "single_card", &["a.mp4"], "출처: X"),
+                // 큐 tier 2라도 자산이 모두 1순위면 1순위(15초 상한).
+                mixed_vs("vs-all-t1", 80.0, 20.0, t1("a.mp4"), t1("c.png")),
+            ],
+            json!([]),
+        );
+        let p = plan(&m, &d, 200 * 30).unwrap();
+        let got: Vec<(&str, u8, u64)> = p.cues.iter().map(|c| (c.id.as_str(), c.tier, c.frames())).collect();
+        assert_eq!(got, vec![("vs-mix", 2, 300), ("a-again-t1", 1, 300), ("vs-all-t1", 1, 450)]);
+        assert_eq!(p.cues[0].assets.iter().map(|a| a.tier).collect::<Vec<_>>(), vec![1, 2]);
+        assert_eq!(p.tier2_exposure.get(&asset_key(&d.join("b.mp4"))), Some(&300));
+        assert!(p.tier2_exposure.get(&asset_key(&d.join("a.mp4"))).is_none(), "1순위 a가 2순위 누적에 들어감");
+        assert!(p.tier2_exposure.get(&asset_key(&d.join("c.png"))).is_none(), "1순위 c가 2순위 누적에 들어감");
+        assert!(p.warnings.iter().any(|w| w.contains("b-again") && w.contains("제외")));
+        assert!(p.warnings.iter().any(|w| w.contains("vs-all-t1") && w.contains("1순위로 판정")));
+        // 같은 파일을 한 큐에서는 1순위, 다른 큐에서는 2순위로 섞어 적는 우회는 거부한다.
+        let conflict = manifest("16x9", vec![mixed_vs("vs-mix", 10.0, 6.0, t1("a.mp4"), t2("b.mp4")), cue("a-as-t2", 40.0, 6.0, 2, "single_card", &["a.mp4"], "출처: X")], json!([]));
+        assert!(plan(&conflict, &d, 200 * 30).unwrap_err().contains("중복 지정"));
+        // 큐 tier 1이어도 2순위 자산이 섞이면 2순위(10초 상한).
+        let m = manifest("16x9", vec![json!({ "id": "up", "startSec": 1.0, "durationSec": 14.0, "tier": 1, "layout": "split_vs", "sourceBadge": "출처: Z",
+            "assets": [t1("a.mp4"), t2("b.mp4")] })], json!([]));
+        let p = plan(&m, &d, 60 * 30).unwrap();
+        assert_eq!((p.cues[0].tier, p.cues[0].frames()), (2, 300));
+    }
+
+    #[test]
+    fn tier2_asset_without_rights_verified_is_rejected() {
+        let d = tmpdir();
+        let run = |left: serde_json::Value, right: serde_json::Value, cue_rv: Option<bool>| {
+            let mut c = mixed_vs("rv", 1.0, 5.0, left, right);
+            if let Some(v) = cue_rv {
+                c["rightsVerified"] = json!(v);
+            }
+            plan(&manifest("16x9", vec![c], json!([])), &d, 300)
+        };
+        let a = |tier: Option<u8>, rv: Option<bool>| {
+            let mut v = json!({ "path": "b.mp4", "kind": "video" });
+            if let Some(t) = tier {
+                v["tier"] = json!(t);
+            }
+            if let Some(r) = rv {
+                v["rightsVerified"] = json!(r);
+            }
+            v
+        };
+        let t1 = json!({ "path": "a.mp4", "kind": "video", "tier": 1 });
+        // 명시 안 함 · false · 큐는 true인데 자산이 false → 차단
+        for (asset, cue_rv) in [(a(Some(2), None), None), (a(Some(2), Some(false)), None), (a(Some(2), Some(false)), Some(true)), (a(None, None), Some(false)), (a(None, None), None)] {
+            let e = run(t1.clone(), asset.clone(), cue_rv).unwrap_err();
+            assert!(e.contains("rightsVerified") && e.contains("b.mp4"), "{asset} / {cue_rv:?}: {e}");
+        }
+        // 자산 true → 통과. 자산별 tier가 적힌 혼합 큐에서 2순위 자산 rightsVerified 누락은 큐 true로도 우회 차단.
+        assert!(run(t1.clone(), a(Some(2), Some(true)), None).is_ok());
+        assert!(run(t1.clone(), a(None, None), Some(true)).unwrap_err().contains("rightsVerified"));
+        // 자산별 tier가 없는 단일·동일 등급 큐는 큐 수준 rightsVerified: true 폴백 허용
+        assert!(run(json!({ "path": "a.mp4", "kind": "video" }), a(None, None), Some(true)).is_ok());
+        // 1순위 자산은 rightsVerified가 없어도(false여도) 기존 규칙대로 통과
+        assert!(run(t1.clone(), json!({ "path": "c.png", "kind": "image", "tier": 1, "rightsVerified": false }), None).is_ok());
+        // 자산 tier 3은 거부
+        assert!(run(t1, json!({ "path": "b.mp4", "kind": "video", "tier": 3, "rightsVerified": true }), None).unwrap_err().contains("자산 tier"));
+        // 단일 2순위 큐(자산 칸 없음)도 큐 rightsVerified가 없으면 차단
+        let bare = json!({ "id": "bare", "startSec": 1.0, "durationSec": 3.0, "tier": 2, "layout": "single_card", "sourceBadge": "출처: X", "assets": [{ "path": "a.mp4", "kind": "video" }] });
+        assert!(plan(&manifest("16x9", vec![bare], json!([])), &d, 300).unwrap_err().contains("rightsVerified"));
     }
 
     /// 다른 프로세스가 쓰기 전용 · 읽기 공유 없음(FILE_SHARE_WRITE만)으로 열어 둔 파일의 하드 링크도 같은 ID를 내고 충돌로 잡힌다.

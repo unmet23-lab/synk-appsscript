@@ -16,11 +16,20 @@ export const BRAND_LABEL = 'SYNK 브리핑';
 const speakerOf = (s) => (SPEAKERS.includes(s) ? s : 'host_shared');
 
 // 자산 상대 경로는 회차 폴더 기준이므로 매니페스트가 놓인 폴더 기준으로 바꿔 적는다.
-const renderCue = (manifestDir, episodeDir) => (c) => ({
-  id: c.id, startSec: c.startSec, durationSec: c.durationSec, tier: c.tier, layout: c.layout, sourceBadge: c.sourceBadge,
-  assets: c.assets.map((a) => ({ path: relPosix(manifestDir, path.isAbsolute(a.path) ? a.path : path.resolve(episodeDir, a.path)), kind: a.kind, shortClipPolicy: a.shortClipPolicy || c.shortClipPolicy, ...(a.label ? { label: a.label } : {}) })),
-  ...(c.caption ? { caption: c.caption } : {}),
-});
+// 자산별 tier · rightsVerified를 싣는다(자산별 tier가 없는 예전 큐시트만 큐의 rightsVerified를 물려받는다). 권리 확인을 알 수 없으면 적지 않아 렌더러가 미확인으로 막는다.
+const renderCue = (manifestDir, episodeDir) => (c) => {
+  const hasAssetTier = (c.assets || []).some((a) => a.tier !== undefined && a.tier !== null);
+  return {
+    id: c.id, startSec: c.startSec, durationSec: c.durationSec, tier: c.tier, layout: c.layout, sourceBadge: c.sourceBadge,
+    ...(typeof c.rightsVerified === 'boolean' ? { rightsVerified: c.rightsVerified } : {}),
+    assets: c.assets.map((a) => {
+      const rightsVerified = typeof a.rightsVerified === 'boolean' ? a.rightsVerified : (hasAssetTier ? undefined : c.rightsVerified);
+      return { path: relPosix(manifestDir, path.isAbsolute(a.path) ? a.path : path.resolve(episodeDir, a.path)), kind: a.kind, shortClipPolicy: a.shortClipPolicy || c.shortClipPolicy, ...(a.label ? { label: a.label } : {}),
+        tier: a.tier ?? c.tier, ...(typeof rightsVerified === 'boolean' ? { rightsVerified } : {}) };
+    }),
+    ...(c.caption ? { caption: c.caption } : {}),
+  };
+};
 const renderSegments = (segs, offset = 0, end = Infinity) => segs
   .map((s) => ({ startSec: Math.max(0, s.startSec - offset), endSec: Math.min(end, s.endSec - offset), speaker: speakerOf(s.speaker) }))
   .filter((s) => s.endSec > s.startSec);
@@ -94,9 +103,19 @@ export function validateRenderManifest(m) {
     if (!String(c.sourceBadge || '').trim() || names.some((n) => n.length < 2 || /^(?:확인\s?필요|undefined|null)$/.test(n))) errors.push(`큐 ${c.id}: 출처 배지 없음`);
     if (!(c.layout in LAYOUTS)) errors.push(`큐 ${c.id}: layout`);
     else if (c.assets.length !== LAYOUTS[c.layout]) errors.push(`큐 ${c.id}: 자산 ${LAYOUTS[c.layout]}개 필요`);
-    if (c.tier === 2 && c.durationSec > 10 + 1e-9) errors.push(`큐 ${c.id}: 2순위 10초 초과`);
-    if (c.tier === 1 && c.durationSec > 15 + 1e-9) errors.push(`큐 ${c.id}: 1순위 15초 초과`);
-    for (const a of c.assets || []) {
+    // manifest.rs와 같은 판정: 자산 등급 = asset.tier ?? cue.tier, 2순위 자산이 하나라도 있으면 큐는 2순위(10초), 모두 1순위면 15초.
+    const hasAssetTier = (c.assets || []).some((a) => a.tier !== undefined && a.tier !== null);
+    const assetTiers = (c.assets || []).map((a) => a.tier ?? c.tier);
+    const effTier = assetTiers.some((t) => t === 2) ? 2 : 1;
+    if ('rightsVerified' in c && typeof c.rightsVerified !== 'boolean') errors.push(`큐 ${c.id}: rightsVerified 꼴`);
+    if (effTier === 2 && c.durationSec > 10 + 1e-9) errors.push(`큐 ${c.id}: 2순위 10초 초과`);
+    if (effTier === 1 && c.durationSec > 15 + 1e-9) errors.push(`큐 ${c.id}: 1순위 15초 초과`);
+    for (const [i, a] of (c.assets || []).entries()) {
+      if (![1, 2].includes(assetTiers[i])) errors.push(`큐 ${c.id}: 자산 tier ${a.tier}`);
+      if ('rightsVerified' in a && typeof a.rightsVerified !== 'boolean') errors.push(`큐 ${c.id}: 자산 rightsVerified 꼴`);
+      // 2순위 자산은 rightsVerified: true가 명시되어야 렌더러가 받는다(자산별 tier가 적힌 큐에서는 큐 수준 폴백 금지).
+      const verified = hasAssetTier ? a.rightsVerified : (a.rightsVerified !== undefined ? a.rightsVerified : c.rightsVerified);
+      if (assetTiers[i] === 2 && verified !== true) errors.push(`큐 ${c.id}: 2순위 자산 권리 미확인 ${a.path}`);
       if (!ASSET_KINDS.includes(a.kind)) errors.push(`큐 ${c.id}: kind ${a.kind}`);
       if (a.shortClipPolicy && !CLIP_POLICIES.includes(a.shortClipPolicy)) errors.push(`큐 ${c.id}: shortClipPolicy`);
       if (/^[a-z][a-z0-9+.-]+:/i.test(a.path) && !/^[a-z]:[\\/]/i.test(a.path)) errors.push(`큐 ${c.id}: 원격 경로 ${a.path}`);

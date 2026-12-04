@@ -648,6 +648,91 @@ mod tests {
     }
 
     #[test]
+    fn zero_frame_decoder_reports_path_and_stderr_cause() {
+        let mut buf = vec![0u8; 24];
+        let path = Path::new("한글 경로 #1 %20/zero #1 %20.mp4");
+        let open = |js: &str| VideoDecoder::open_with_command(path, 4, 2, "node", &["-e".to_string(), js.to_string()]).unwrap();
+        // 0프레임 + stderr 원인 + 비정상 종료: 경로와 stderr 원인이 오류에 남는다.
+        let mut d = open("process.stderr.write('moov atom not found\\n'); process.exitCode = 1;");
+        let e = d.read_frame(&mut buf).unwrap_err();
+        assert!(e.contains("B-roll 디코더 실패") && e.contains("비정상 종료"), "{e}");
+        assert!(e.contains("zero #1 %20.mp4") && e.contains("한글 경로 #1 %20"), "경로가 빠짐: {e}");
+        assert!(e.contains("moov atom not found"), "stderr 원인이 빠짐: {e}");
+        // 0프레임 + stderr 없음 + 0 종료: 정상 EOF로 넘기지 않고 '첫 프레임 없음'과 경로를 남긴다.
+        let mut d = open("");
+        let e = d.read_frame(&mut buf).unwrap_err();
+        assert!(e.contains("첫 프레임 없음") && e.contains("zero #1 %20.mp4") && e.contains("(stderr 없음)"), "{e}");
+        // 0프레임 + stderr만 있고 0 종료도 오류(원인 보존).
+        let mut d = open("process.stderr.write('Invalid data found when processing input\\n');");
+        let e = d.read_frame(&mut buf).unwrap_err();
+        assert!(e.contains("Invalid data found") && e.contains("zero #1 %20.mp4"), "{e}");
+    }
+
+    #[test]
+    fn real_ffmpeg_zero_frame_input_reports_path_and_stderr() {
+        // 영상 스트림이 없는(음성만 든) MP4를 한글 · # · % 경로에서 B-roll로 열면 0프레임으로 끝난다.
+        let d = work().join("한글 경로 #1 %20");
+        std::fs::create_dir_all(&d).unwrap();
+        let p = d.join("음성만 #1 %20.mp4");
+        if !p.is_file() {
+            let st = Command::new(ffmpeg_bin())
+                .args(["-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file,pipe", "-f", "lavfi", "-i", "sine=d=1", "-c:a", "aac", "-f", "mp4"])
+                .arg(crate::ffmpeg::file_url(&p))
+                .status()
+                .unwrap();
+            assert!(st.success());
+        }
+        let mut dec = VideoDecoder::open(&p, 64, 36, "0B0E14").unwrap();
+        let mut buf = vec![0u8; 64 * 36 * 3];
+        let e = dec.read_frame(&mut buf).unwrap_err();
+        assert!(e.contains("B-roll 디코더 실패") && e.contains("음성만 #1 %20.mp4"), "{e}");
+        assert!(!e.contains("(stderr 없음)"), "FFmpeg stderr 원인이 빠짐: {e}");
+    }
+
+    /// 단색 WebP의 박스 맞춤 결과 가운데 색.
+    fn fitted_center(c: &mut ImageCache, p: &Path, bw: u32, bh: u32) -> (u32, u32, [u8; 3]) {
+        ImageCache::check(p).unwrap_or_else(|e| panic!("WebP 헤더 확인 실패: {e}"));
+        let (w, h, px) = c.fitted(p, bw, bh).unwrap_or_else(|e| panic!("WebP 디코딩 실패: {e}"));
+        assert_eq!(px.len(), (*w * *h * 3) as usize);
+        let i = (((*h / 2) * *w + *w / 2) * 3) as usize;
+        (*w, *h, [px[i], px[i + 1], px[i + 2]])
+    }
+
+    #[test]
+    fn webp_still_images_check_fit_and_draw() {
+        let d = work().join("한글 경로 #1 %20");
+        std::fs::create_dir_all(&d).unwrap();
+        let mut c = ImageCache::default();
+        // 1) 무손실 WebP(image 크레이트 인코더)
+        let lossless = d.join("무손실 #1 %20.webp");
+        image::RgbImage::from_pixel(640, 360, image::Rgb([20, 200, 90])).save(&lossless).unwrap();
+        let (w, h, px) = fitted_center(&mut c, &lossless, 1720, 460);
+        assert_eq!((w, h), (818, 460));
+        assert_eq!(px, [20, 200, 90]);
+        // 2) 손실 WebP(실제 FFmpeg libwebp) — 배포 자료에서 흔한 형태
+        let lossy = d.join("손실 #1 %20.webp");
+        let st = Command::new(ffmpeg_bin())
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-protocol_whitelist", "file,pipe", "-f", "lavfi", "-i", "color=c=0xE01EC8:s=720x1280", "-frames:v", "1", "-c:v", "libwebp", "-f", "webp"])
+            .arg(crate::ffmpeg::file_url(&lossy))
+            .status()
+            .unwrap();
+        assert!(st.success());
+        let (w, h, px) = fitted_center(&mut c, &lossy, 400, 400);
+        assert_eq!((w, h), (225, 400));
+        assert!(px.iter().zip([224u8, 30, 200]).all(|(a, b)| a.abs_diff(b) <= 24), "손실 WebP 색이 다름: {px:?}");
+        // 3) 헤더만 WebP이고 본문이 깨진 파일은 디코딩 단계에서 오류로 막힌다(빈 화면으로 넘기지 않음).
+        let broken = d.join("깨짐 #1 %20.webp");
+        let mut bytes = std::fs::read(&lossy).unwrap();
+        let n = bytes.len();
+        for b in &mut bytes[40.min(n)..] {
+            *b ^= 0x5A;
+        }
+        std::fs::write(&broken, &bytes).unwrap();
+        let fit = ImageCache::check(&broken).and_then(|_| c.fitted(&broken, 400, 400).map(|_| ()));
+        assert!(fit.unwrap_err().contains("깨짐 #1 %20.webp"));
+    }
+
+    #[test]
     fn contain_keeps_aspect() {
         assert_eq!(contain(1280, 720, 1720, 460), (818, 460));
         assert_eq!(contain(720, 1280, 400, 400), (225, 400));
