@@ -1,0 +1,12 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a flat scan of Korean hand lettering, portrait 2:3. Pure white paper background (#FFFFFF), nothing else on it. A skilled Korean lettering artist has written 5 separate lines with ONE very thick black chisel-tip marker: bold, heavy, round-cornered hand-drawn Hangul, friendly and confident, slightly uneven baseline, each stroke visibly drawn by hand with soft ink edges and tiny variations in width, tight letter spacing. Very easy to read on a small phone screen. It must look hand-drawn, NOT like a typed computer font.
+
+Write exactly these 5 lines, one under another, centred, each on its own row, all with the same letter height, with a wide empty white gap (at least one full letter height) between rows. Spell every syllable, digit and mark exactly as given, in this order, and write nothing else (no numbering):
+1) 불편하대요
+2) 결제 멈춤
+3) 요청문 틀 PDF
+4) 댓글에 말려
+5) 게시글 주소에서
+
+Solid black ink only (#000000). No underlines, no shadows, no outlines, no doodles, no colours, no paper texture, no border, no other text.

@@ -1,0 +1,95 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "그래서 내 쓰임이랑 예산을 붙이고, 사지 말아야 할 이유 세 개만 물었어요.",
+ "dur": 3.407,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.03,
+   "end": 0.245
+  },
+  {
+   "text": "내",
+   "start": 0.309,
+   "end": 0.372
+  },
+  {
+   "text": "쓰임이랑",
+   "start": 0.409,
+   "end": 0.79
+  },
+  {
+   "text": "예산을",
+   "start": 0.827,
+   "end": 1.106
+  },
+  {
+   "text": "붙이고,",
+   "start": 1.144,
+   "end": 1.422
+  },
+  {
+   "text": "사지",
+   "start": 1.84,
+   "end": 2.004
+  },
+  {
+   "text": "말아야",
+   "start": 2.055,
+   "end": 2.321
+  },
+  {
+   "text": "할",
+   "start": 2.359,
+   "end": 2.422
+  },
+  {
+   "text": "이유",
+   "start": 2.473,
+   "end": 2.574
+  },
+  {
+   "text": "세",
+   "start": 2.612,
+   "end": 2.688
+  },
+  {
+   "text": "개만",
+   "start": 2.739,
+   "end": 2.916
+  },
+  {
+   "text": "물었어요.",
+   "start": 2.954,
+   "end": 3.407
+  }
+ ],
+ "source": {
+  "key": "e89b9991ab676c1bf5cdf8b1b4784a61",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

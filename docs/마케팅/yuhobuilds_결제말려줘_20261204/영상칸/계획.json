@@ -1,0 +1,93 @@
+{
+ "_예산": 360,
+ "o_open": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "it hops once to the RIGHT toward the phone"
+ },
+ "o_openb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "it scoots to the RIGHT toward the phone in two small quick hops"
+ },
+ "o_happy": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_close",
+  "key": "as if hearing 'yes'"
+ },
+ "o_happyb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_close",
+  "key": "it springs up a second time, a little lower"
+ },
+ "o_freeze": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_close",
+  "key": "it freezes in shock"
+ },
+ "o_freezeb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_close",
+  "key": "it leans its whole dome slowly back to the LEFT, away from the glow"
+ },
+ "o_block": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "guarding the button, and gives one small nod"
+ },
+ "o_blockb": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "it squashes a little wider to cover it even more"
+ },
+ "o_block2": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "gives one small determined nod of its whole dome"
+ },
+ "o_block2b": {
+  "model": "Omni 1.2 Flash",
+  "n": 1,
+  "cost": "12",
+  "dur": "4초",
+  "proj": "omni",
+  "start": "i_desk",
+  "key": "shakes its whole dome firmly LEFT and RIGHT three times, saying no"
+ }
+}

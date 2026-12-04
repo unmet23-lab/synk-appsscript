@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "가볍게 게임하는 용도라면, 무난한 선택이래요. 무게도 가벼운 편이고요.",
+ "dur": 3.471,
+ "words": [
+  {
+   "text": "가볍게",
+   "start": 0.02,
+   "end": 0.316
+  },
+  {
+   "text": "게임하는",
+   "start": 0.398,
+   "end": 0.707
+  },
+  {
+   "text": "용도라면,",
+   "start": 0.748,
+   "end": 1.207
+  },
+  {
+   "text": "무난한",
+   "start": 1.315,
+   "end": 1.571
+  },
+  {
+   "text": "선택이래요.",
+   "start": 1.611,
+   "end": 2.042
+  },
+  {
+   "text": "무게도",
+   "start": 2.433,
+   "end": 2.663
+  },
+  {
+   "text": "가벼운",
+   "start": 2.703,
+   "end": 2.933
+  },
+  {
+   "text": "편이고요.",
+   "start": 2.974,
+   "end": 3.471
+  }
+ ],
+ "source": {
+  "key": "676fb0a3944e981a9989e06f17bdc20e",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 175
+ }
+}

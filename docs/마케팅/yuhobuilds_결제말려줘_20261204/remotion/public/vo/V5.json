@@ -1,0 +1,90 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "예산보다 사십칠만 원 넘고, 그 돈은 대부분 안 쓸 그래픽카드 값이래요.",
+ "dur": 3.573,
+ "words": [
+  {
+   "text": "예산보다",
+   "start": 0.03,
+   "end": 0.395
+  },
+  {
+   "text": "사십칠만",
+   "start": 0.447,
+   "end": 0.878
+  },
+  {
+   "text": "원",
+   "start": 0.917,
+   "end": 0.983
+  },
+  {
+   "text": "넘고,",
+   "start": 1.021,
+   "end": 1.269
+  },
+  {
+   "text": "그",
+   "start": 1.7,
+   "end": 1.752
+  },
+  {
+   "text": "돈은",
+   "start": 1.792,
+   "end": 1.961
+  },
+  {
+   "text": "대부분",
+   "start": 2,
+   "end": 2.261
+  },
+  {
+   "text": "안",
+   "start": 2.313,
+   "end": 2.366
+  },
+  {
+   "text": "쓸",
+   "start": 2.404,
+   "end": 2.522
+  },
+  {
+   "text": "그래픽카드",
+   "start": 2.561,
+   "end": 2.978
+  },
+  {
+   "text": "값이래요.",
+   "start": 3.031,
+   "end": 3.573
+  }
+ ],
+ "source": {
+  "key": "c2aa8a2176b5b5d2f7c9a9284e5cdad9",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 141
+ }
+}

@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "같은 무게를 두고, 한 번은 가볍대고 한 번은 불편하대요.",
+ "dur": 3.297,
+ "words": [
+  {
+   "text": "같은",
+   "start": 0.02,
+   "end": 0.235
+  },
+  {
+   "text": "무게를",
+   "start": 0.289,
+   "end": 0.522
+  },
+  {
+   "text": "두고,",
+   "start": 0.575,
+   "end": 0.736
+  },
+  {
+   "text": "한",
+   "start": 1.345,
+   "end": 1.416
+  },
+  {
+   "text": "번은",
+   "start": 1.47,
+   "end": 1.631
+  },
+  {
+   "text": "가볍대고",
+   "start": 1.684,
+   "end": 2.132
+  },
+  {
+   "text": "한",
+   "start": 2.311,
+   "end": 2.4
+  },
+  {
+   "text": "번은",
+   "start": 2.454,
+   "end": 2.616
+  },
+  {
+   "text": "불편하대요.",
+   "start": 2.669,
+   "end": 3.297
+  }
+ ],
+ "source": {
+  "key": "083ef78230461556ce2e8c712cc67966",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 156
+ }
+}

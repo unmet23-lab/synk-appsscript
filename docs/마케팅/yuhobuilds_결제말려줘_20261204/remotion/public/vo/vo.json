@@ -1,0 +1,102 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 1204,
+  "lufs": -17
+ },
+ "made": "2026-12-04T02:32:39.194Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "같은 노트북인데, 클로드 대답이 정반대로 나왔어요.",
+   "dur": 2.702,
+   "syllablesPerSec": 7.77,
+   "src": "P1.wav",
+   "key": "ad9e6c36b249a8a3d9b60cc145c01714",
+   "words": 6
+  },
+  {
+   "id": "V2",
+   "text": "결제 직전에, 사도 괜찮겠지? 하고만 물었더니,",
+   "dur": 2.525,
+   "syllablesPerSec": 7.13,
+   "src": "V2.wav",
+   "key": "e378134d1b75091d2a6fef2be31674fb",
+   "words": 6
+  },
+  {
+   "id": "V3",
+   "text": "가볍게 게임하는 용도라면, 무난한 선택이래요. 무게도 가벼운 편이고요.",
+   "dur": 3.471,
+   "syllablesPerSec": 8.35,
+   "src": "V3.wav",
+   "key": "676fb0a3944e981a9989e06f17bdc20e",
+   "words": 8
+  },
+  {
+   "id": "V4",
+   "text": "그래서 내 쓰임이랑 예산을 붙이고, 사지 말아야 할 이유 세 개만 물었어요.",
+   "dur": 3.407,
+   "syllablesPerSec": 8.51,
+   "src": "V4.wav",
+   "key": "e89b9991ab676c1bf5cdf8b1b4784a61",
+   "words": 12
+  },
+  {
+   "id": "V5",
+   "text": "예산보다 사십칠만 원 넘고, 그 돈은 대부분 안 쓸 그래픽카드 값이래요.",
+   "dur": 3.573,
+   "syllablesPerSec": 7.84,
+   "src": "V5.wav",
+   "key": "c2aa8a2176b5b5d2f7c9a9284e5cdad9",
+   "words": 11
+  },
+  {
+   "id": "V6",
+   "text": "같은 무게를 두고, 한 번은 가볍대고 한 번은 불편하대요.",
+   "dur": 3.297,
+   "syllablesPerSec": 6.67,
+   "src": "V6.wav",
+   "key": "083ef78230461556ce2e8c712cc67966",
+   "words": 9
+  },
+  {
+   "id": "V7",
+   "text": "쓰임 붙여 물었을 뿐인데요.",
+   "dur": 1.271,
+   "syllablesPerSec": 8.65,
+   "src": "V7.wav",
+   "key": "c04d2f670c1fadbedaf27ca4a097c113",
+   "words": 4
+  },
+  {
+   "id": "P2",
+   "text": "질문 틀은, 댓글에 말려 남기시면 PDF로 드려요.",
+   "dur": 2.569,
+   "syllablesPerSec": 6.62,
+   "src": "P2.wav",
+   "key": "c9c180bd825c71b4cf4ef2706774a04d",
+   "words": 7
+  },
+  {
+   "id": "P2G",
+   "text": "질문 틀은, 게시글 주소에서 PDF로 받으세요.",
+   "dur": 2.698,
+   "syllablesPerSec": 5.93,
+   "src": "P2G.wav",
+   "key": "6dfa9d22c844e2d907a637ddc16c66f6",
+   "words": 6
+  }
+ ]
+}

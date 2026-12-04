@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "결제 직전에, 사도 괜찮겠지? 하고만 물었더니,",
+ "dur": 2.525,
+ "words": [
+  {
+   "text": "결제",
+   "start": 0.01,
+   "end": 0.206
+  },
+  {
+   "text": "직전에,",
+   "start": 0.248,
+   "end": 0.542
+  },
+  {
+   "text": "사도",
+   "start": 0.613,
+   "end": 0.766
+  },
+  {
+   "text": "괜찮겠지?",
+   "start": 0.809,
+   "end": 1.327
+  },
+  {
+   "text": "하고만",
+   "start": 1.692,
+   "end": 1.958
+  },
+  {
+   "text": "물었더니,",
+   "start": 2,
+   "end": 2.525
+  }
+ ],
+ "source": {
+  "key": "e378134d1b75091d2a6fef2be31674fb",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": null
+ }
+}

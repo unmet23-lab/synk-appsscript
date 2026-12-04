@@ -1,0 +1,16 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — a needle-felt miniature diorama photo, portrait 9:16, a tiny cosy bedroom desk LATE AT NIGHT: a small warm felt desk lamp on the far LEFT throws a pool of warm amber light across the desk, the rest of the room falls off into soft deep navy-blue felt shadow, a deep navy felt wall behind, a dark walnut-brown felt desk top, gentle depth of field, handmade felt-and-wool textures everywhere (copy only the craft style and miniature scale of the felt reference photo — NOT its place, NOT its objects, NOT its colours).
+
+Attached images in order: (1) mascot reference, (2) felt craft-style reference.
+
+MONGLE: a small coral-pink felt blob mascot — use the mascot reference ONLY for its body shape, coral wool colour, fine short felted fuzz, scalloped bottom hem with one thin continuous cream running stitch and glossy black bead eyes (no white sclera). Mongle has NO arms, NO legs, NO hands, NO neck, ever — its head and body are one soft dome.
+
+SCENE: medium shot at desk height, seen from the front and a little to the RIGHT.
+- The TOP 34% of the image is plain, soft, out-of-focus deep navy felt wall with nothing on it — keep it empty for titles.
+- The walnut felt desk runs across the image from 66% of the image height down to the bottom edge.
+- On the desk at the RIGHT, a white felt smartphone stands upright on a little felt stand, its screen facing Mongle and turned a little toward the camera, about 30% of the image width wide. The phone screen is plain soft white felt with only two things on it: in the upper part a tiny felt picture of an OPEN LAPTOP seen from the front: a dark grey screen panel standing up, hinged onto a wider, thinner light-grey keyboard base lying flat in front of it (clearly a laptop, never a hat), and across the lower part ONE big bright cobalt-blue felt rectangle button with rounded corners. Nothing else on the screen: no letters, no numbers, no icons.
+- Mongle sits on the desk on the LEFT of the phone, centred at about 38% of the image width, about 40% of the image width wide, its top at about 44% of the image height, its whole dome turned three-quarters toward the phone so one bead eye faces the phone, face at rest: only its two round glossy black bead eyes, no mouth. The warm lamp light falls on its LEFT side.
+- Between them, flat on the desk, a small folded felt wallet in mustard yellow.
+
+Exactly ONE Mongle, nobody else, no people anywhere. Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, symbols, icons, charts or watermarks anywhere. No real brand, no logos. No spirals, no mesh, no grids of dots, no tiles, no rings or holes patterns, no polka dots, no perforations.

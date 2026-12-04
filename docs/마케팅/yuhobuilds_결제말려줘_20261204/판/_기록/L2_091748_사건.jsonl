@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23e6a-1a3d-71b1-8ad3-1b4a41f8cccb"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll generate one image with the five Korean lines exactly as provided.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Five centered lines of bold, hand-drawn Korean lettering in black on white."}}
+{"type":"turn.completed","usage":{"input_tokens":64085,"cached_input_tokens":52736,"cache_write_input_tokens":0,"output_tokens":681,"reasoning_output_tokens":189}}

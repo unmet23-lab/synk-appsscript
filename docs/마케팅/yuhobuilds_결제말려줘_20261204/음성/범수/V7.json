@@ -1,0 +1,55 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V7",
+ "text": "쓰임 붙여 물었을 뿐인데요.",
+ "dur": 1.271,
+ "words": [
+  {
+   "text": "쓰임",
+   "start": 0.02,
+   "end": 0.228
+  },
+  {
+   "text": "붙여",
+   "start": 0.265,
+   "end": 0.411
+  },
+  {
+   "text": "물었을",
+   "start": 0.46,
+   "end": 0.681
+  },
+  {
+   "text": "뿐인데요.",
+   "start": 0.717,
+   "end": 1.271
+  }
+ ],
+ "source": {
+  "key": "c04d2f670c1fadbedaf27ca4a097c113",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1204,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.12,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}
