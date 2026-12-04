@@ -1124,7 +1124,8 @@ test('쉬던 SYNK 세션의 첫 알림 확인이 도는 사이 확인 타이머�
   const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(hold){entered();await hold;}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
   await supportNotification(f,c,'PRIVATE racing push fixture',{async beforeAction(){await idleWithPush(f,tick,3*60_000);}});
   let release;hold=new Promise(resolve=>{release=resolve;});const asked=new Promise(resolve=>{entered=resolve;});
-  const pass=f.app.deviceNotifications.tick();await asked;
+  // 차례가 중앙에 묻지 않고 끝나면(회귀) 기다림에 멈추지 않고 실패로 알린다(GPT 검수 -c2 GA1).
+  const pass=f.app.deviceNotifications.tick();await Promise.race([asked,pass.then(()=>assert.fail('알림이 생긴 차례가 중앙에 묻지 않고 끝났다'))]);
   f.advance(15_000);await tick();release();await pass;hold=null;
   assert.equal(f.sent.length,0,'확인이 적히지 않은 차례는 보내지 않는다');
   assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
