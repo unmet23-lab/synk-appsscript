@@ -1202,7 +1202,7 @@ test('F1: seoul-entry openRoad({part:\'mom\'})는 틀의 start에 part를 넘기
 
 test('F1: 서울행 틀은 part:\'mom\'이면 「나중에」로 본 쪽지도 다시 연다(momNote force)', () => {
   const app = readFileSync('experiences/seoul-arrival/app.mjs', 'utf8');
-  assert.match(app, /async function momNote\(\{force=false\}=\{\}\)\{\n  if\(\(!force&&state\.momSeen\)\|\|/);
+  assert.match(app, /async function momNote\(\{force=false\}=\{\}\)\{\r?\n  if\(\(!force&&state\.momSeen\)\|\|/);
   assert.match(app, /start\(\{at='title',handoff=false,arrival=null,replay=false,part=null\}=\{\}\)/);
   assert.match(app, /if\(part==='mom'&&episodeDone\(\)\)setTimeout\(\(\)=>momNote\(\{force:true\}\),reduce\?50:250\);else momMaybe\(\);return;\}/);
 });
