@@ -1,9 +1,9 @@
 {
-  "edition": 8,
-  "hash": "4cb904f38c230871",
+  "edition": 10,
+  "hash": "9708169fd394dbd7",
   "onlyItemByKind": {
     "grammar": 22,
-    "word": 1590,
+    "word": 1588,
     "life": 2
   },
   "onlyItem": [
@@ -156,7 +156,6 @@
     "ko.word.w0245",
     "ko.word.w0246",
     "ko.word.w0248",
-    "ko.word.w0250",
     "ko.word.w0253",
     "ko.word.w0254",
     "ko.word.w0256",
@@ -1454,7 +1453,6 @@
     "ko.word.w1827",
     "ko.word.w1828",
     "ko.word.w1829",
-    "ko.word.w1830",
     "ko.word.w1832",
     "ko.word.w1833",
     "ko.word.w1834",
@@ -1725,8 +1723,8 @@
     }
   },
   "untagged": {
-    "total": 3563,
-    "untagged": 82,
+    "total": 3572,
+    "untagged": 83,
     "ratio": 0.023,
     "byBank": {
       "blank-slice": {
@@ -1800,9 +1798,9 @@
         "ratio": 0
       },
       "topik-items": {
-        "total": 553,
-        "untagged": 18,
-        "ratio": 0.033
+        "total": 562,
+        "untagged": 19,
+        "ratio": 0.034
       },
       "word-magic": {
         "total": 6,

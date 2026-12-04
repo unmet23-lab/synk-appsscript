@@ -1,6 +1,6 @@
 // TOPIK 3→4급 단원 글 원고(experiences/topik-units/u*.json)의 말하기 줄을 드라마 대본 꼴로 읽는다(2026-11-03).
 // 대사 칸 명세 검수 도구(tools/topik-review.mjs --드라마)가 드라마 대본과 같은 단위 · 지문 · 판정으로 단원 줄을 검수하게 하려는 것이다.
-// · 카페 손님 대사(cafe.frames)는 장면 대사(scene) — 손님 말 뒤에 학습자가 말하는 연습이고 평가로 세지 않는다.
+// · 카페 손님 대사(cafe.frames)는 장면 대사(scene) — 능력은 frame.능력이 있으면 그것, 없으면 ko.speaking.explain(12-04, U17 약속 · 대안 대사) — 손님 말 뒤에 학습자가 말하는 연습이고 평가로 세지 않는다.
 // · 측정 카드(measure.B · C)는 처음 보는 대사(unseen) — 상황 카드만 보고 처음 말하는 것이라 판정이 free다(빠진 말 노트를 주지 않는다).
 // · 검수 결과(검수:'passed' · 검수지문)는 원고 JSON의 그 줄에 그대로 적는다(markUnitReviewed). talk 대사 은행에는 아직 싣지 않는다.
 import fs from 'node:fs';
@@ -8,8 +8,10 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-export const UNIT_LINE_FILES = Object.freeze(['u13', 'u14', 'u15', 'u16'].map(id =>
-  path.join(root, 'experiences/topik-units', id + '.json')));
+// U17부터는 생성 도구(tools/topik-unit-draft.mjs)가 만든 원고가 있는 단원만 싣는다(12-04) — 없는 단원 파일은 건너뛴다.
+const DRAFTED_UNITS = Array.from({length: 8}, (_, i) => 'u' + (17 + i));
+export const UNIT_LINE_FILES = Object.freeze(['u13', 'u14', 'u15', 'u16', ...DRAFTED_UNITS].map(id =>
+  path.join(root, 'experiences/topik-units', id + '.json')).filter((file, i) => i < 4 || fs.existsSync(file)));
 const SKILL = 'ko.speaking.explain';
 
 // 층의 대표 꼴이 대사에 없고 관련형(층 셋째 칸)이 있으면 그 꼴로 적는다 — S460 「에 따라」 줄은 「에 따르면」을 쓴다(r17 검수 지적).
@@ -64,7 +66,7 @@ export function unitEpisode(content, layer = defaultLayer()) {
   const frames = content.cafe?.frames || [];
   const 줄 = frames.flatMap(frame => [
     {누가: frame.손님, 말: frame.손님말},
-    {누가: '학생', id: frame.id, ...reviewOf(frame), 능력: SKILL, 상황: `카페와 동아리 대화 연습 — 화면 자료: ${dataText(content, frame.data)}`, 말: frame.말, 뜻: frame.모범뜻 ?? null, 문법: [g(frame.grammar, frame.말)], 명세: frame.명세},
+    {누가: '학생', id: frame.id, ...reviewOf(frame), 능력: frame.능력 ?? SKILL, 상황: `카페와 동아리 대화 연습 — 화면 자료: ${dataText(content, frame.data)}`, 말: frame.말, 뜻: frame.모범뜻 ?? null, 문법: [g(frame.grammar, frame.말)], 명세: frame.명세},
   ]);
   const measures = ['B', 'C'].map(key => content.measure?.[key]).filter(Boolean);
   const 처음보는대사 = measures.map(card => {

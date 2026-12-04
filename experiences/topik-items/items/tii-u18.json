@@ -1,0 +1,426 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u18",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U18 「학보 칼럼 「캠퍼스 일회용 컵」」의 읽을거리(experiences/topik-units/u18.json). 학보 칼럼 · 의견 글은 모두 자체 창작이고 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u18-001",
+      "rev": 1,
+      "family": "tii-u18-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u18-s01",
+        "order": 1
+      },
+      "passage": "동아리 카페가 개인 컵 할인을 시작하자 ‘500원 때문에 무거운 컵을 들고 다닐 사람이 있겠느냐’며 (   ) 사람이 많았다. 그런데 첫 주가 지나자 개인 컵을 들고 오는 학생이 하루 20명에서 40명으로 늘었다. 학생들은 할인 금액보다 ‘나도 쓰레기를 줄이는 데 참여하고 있다’는 느낌이 좋았다고 말한다. 작은 혜택이라도 참여할 계기가 되면 습관은 바뀔 수 있다. 일회용 컵을 줄이는 제도를 만들 때에는 금액의 크기보다 학생들이 쉽게 참여할 수 있는 계기를 만드는 것이 중요하다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "발 벗고 나서는",
+        "귀가 솔깃한",
+        "고개를 갸웃하는",
+        "눈을 감아 주는"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "빈칸 앞의 「무거운 컵을 들고 다닐 사람이 있겠느냐」는 제도가 잘될지 믿지 못하는 말이에요. 그래서 의심스러워하는 모습을 나타내는 「고개를 갸웃하는」이 맞아요. 「귀가 솔깃한」은 듣고 마음이 끌린다는 뜻이라 의심하는 말과 어울리지 않아요.",
+        "en": "The words before the blank, 「무거운 컵을 들고 다닐 사람이 있겠느냐」 (would anyone carry a heavy cup around?), show doubt that the system will work. So 「고개를 갸웃하는」 (tilting one's head, i.e. being doubtful) fits. 「귀가 솔깃한」 (one's ears perking up, i.e. being tempted) means being drawn in by what one hears, so it doesn't go with a doubtful remark.",
+        "mn": "Хоосон зайны өмнөх 「무거운 컵을 들고 다닐 사람이 있겠느냐」 (хүнд аяга авч явах хүн байх болов уу) гэдэг нь журам амжилттай болно гэдэгт итгэхгүй байгаа үг. Тиймээс эргэлзэж буйг илэрхийлдэг 「고개를 갸웃하는」 (толгойгоо хазайлгах, өөрөөр хэлбэл эргэлзэх) зөв. 「귀가 솔깃한」 (чих сортойх, өөрөөр хэлбэл сонирхол татагдах) нь сонссон зүйлдээ татагдах гэсэн утгатай тул эргэлзсэн үгтэй таарахгүй."
+      },
+      "choiceNotes": [
+        "「발 벗고 나서다」는 적극적으로 돕는다는 뜻이에요. 제도를 의심하는 말과 맞지 않아요.",
+        "「귀가 솔깃하다」는 들은 말에 마음이 끌린다는 뜻이에요. 빈칸 앞은 의심하는 말이에요.",
+        "「무거운 컵을 들고 다닐 사람이 있겠느냐」라는 의심과 어울려요.",
+        "「눈을 감아 주다」는 잘못을 모르는 척 넘어간다는 뜻이라 이 상황과 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "의심을 나타내는 「고개를 갸웃하는」이 유일한 정답이다. 오답·해설·급 수준 모두 기준에 맞아 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b4008b2e51f27e72",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "문맥 단서와 관용 표현 보기 구성, 세 언어 해설이 모두 정확하고 4급 난도에 잘 맞는 양호한 문항임.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b4008b2e51f27e72",
+          "packet": "u17-u18-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u18-002",
+      "rev": 1,
+      "family": "tii-u18-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.main",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u18-s01",
+        "order": 2
+      },
+      "passage": "동아리 카페가 개인 컵 할인을 시작하자 ‘500원 때문에 무거운 컵을 들고 다닐 사람이 있겠느냐’며 (   ) 사람이 많았다. 그런데 첫 주가 지나자 개인 컵을 들고 오는 학생이 하루 20명에서 40명으로 늘었다. 학생들은 할인 금액보다 ‘나도 쓰레기를 줄이는 데 참여하고 있다’는 느낌이 좋았다고 말한다. 작은 혜택이라도 참여할 계기가 되면 습관은 바뀔 수 있다. 일회용 컵을 줄이는 제도를 만들 때에는 금액의 크기보다 학생들이 쉽게 참여할 수 있는 계기를 만드는 것이 중요하다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "제도를 만들 때는 금액보다 쉽게 참여할 계기를 주는 것이 중요하다.",
+        "할인 금액을 높여야 개인 컵을 가져오는 학생이 늘어난다.",
+        "무거운 개인 컵을 들고 다니는 것은 학생들에게 큰 부담이다.",
+        "학생들의 습관은 작은 혜택으로는 쉽게 바뀌지 않는다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "글은 할인 금액이 작아도 학생들이 참여하는 느낌이 좋아서 컵을 가져왔다는 예를 든 뒤, 마지막 문장에서 「금액의 크기보다 … 계기를 만드는 것이 중요하다」고 맺어요. 이것이 중심 생각이에요. ②는 금액을 높여야 한다는 말이라 필자의 생각과 반대예요.",
+        "en": "The passage gives the example that even with a small discount, students brought their own cups because they liked feeling that they were taking part, and the last sentence concludes 「금액의 크기보다 … 계기를 만드는 것이 중요하다」 (what matters is creating an occasion to take part, rather than the size of the amount). That is the main idea. ② says the discount must be raised, which goes against the writer's view.",
+        "mn": "Бичвэрт хөнгөлөлт бага байсан ч оюутнууд өөрсдөө оролцож байгаа мэдрэмж таалагдсан учраас аягаа авчирсан жишээг өгөөд, сүүлийн өгүүлбэрт 「금액의 크기보다 … 계기를 만드는 것이 중요하다」 (мөнгөн дүнгийн хэмжээнээс илүү оролцох боломж бүрдүүлэх нь чухал) гэж дүгнэжээ. Энэ бол гол санаа. ② нь хөнгөлөлтийг нэмэх ёстой гэсэн утгатай тул зохиогчийн бодолтой зөрчилдөнө."
+      },
+      "choiceNotes": [
+        "마지막 문장과 같은 내용이라 중심 생각이에요.",
+        "글은 할인 금액보다 참여할 계기가 중요하다고 해요. 금액을 높이자는 말은 필자의 생각과 반대예요.",
+        "글 첫머리에 나온 다른 사람들의 걱정이에요. 실제로는 컵을 가져오는 학생이 늘었어요.",
+        "글은 「작은 혜택이라도 … 습관은 바뀔 수 있다」고 해요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답·해설·급 수준·자리 꼴이 모두 기준에 맞다. 다만 개인 컵 할인은 TOPIK 읽기와 교재에서 흔한 소재라 기출 유사도를 확신할 수 없어, 기준(확신이 없으면 ok를 주지 않음)에 따라 대조 확인이 필요하다. 정답 문장이 마지막 문장을 거의 그대로 옮긴 점은 사소한 개선 여지다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "066e37870e789b62",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "세트 지문 정합성, 정답 유일성, 오답 구성, 세 언어 해설이 모두 기준을 충족하는 깔끔한 중심 생각 문항임.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "066e37870e789b62",
+          "packet": "u17-u18-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u18-003",
+      "rev": 2,
+      "family": "tii-u18-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-48",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u18-s02",
+        "order": 1
+      },
+      "passage": "우리 학교 동아리 카페가 이번 학기부터 개인 컵을 가져오는 학생에게 음료 값을 할인해 주고 다회용 컵을 빌려주기 시작했다. 첫 주 기록을 보면 하루에 버려지는 일회용 컵이 180개에서 110개로 줄었다고 한다. 반가운 소식이지만 이것만으로 문제가 해결되었다고 보기는 어렵다. 다회용 컵을 빌린 학생이 수업에 들어간 뒤에 컵을 돌려줄 곳은 카페 반납함 하나뿐이기 때문이다. 결국 (   ) 다회용 컵을 빌리는 학생도 크게 늘지 않을 것이다. 「그런데도 학교는 이 제도가 ‘동아리 카페 한 곳의 작은 실험일 뿐’이라며 강의실 건물에 반납함을 두자는 학생들의 요청을 미루고 있다.」 작은 실험이 학교 전체의 습관을 바꾸는 출발점이 될 수 있다. 학교는 지켜보기만 할 것이 아니라 반납함을 늘려 학생들이 쉽게 참여할 수 있는 환경을 함께 만들어야 한다.",
+      "script": null,
+      "question": "필자가 이 글을 쓴 목적으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "동아리 카페가 새로 시작한 할인 제도를 소개하려고",
+        "일회용 컵을 쓰는 학생들의 습관을 비판하려고",
+        "첫 주 기록을 근거로 제도의 효과를 알리려고",
+        "학교가 반납함을 늘리는 데 나서도록 촉구하려고"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "글은 첫 주 기록으로 시작하지만, 컵을 돌려줄 곳이 「카페 반납함 하나뿐」인 문제를 짚고 마지막 문장에서 「학교는 … 반납함을 늘려 … 환경을 함께 만들어야 한다」고 요구해요. 그래서 학교가 나서도록 촉구하려고 쓴 글이에요. ③의 첫 주 기록은 글을 여는 소식일 뿐 쓴 목적이 아니에요.",
+        "en": "The passage opens with the first-week record, but it points out that the only place to return cups is 「카페 반납함 하나뿐」 (just the one return box at the cafe), and the last sentence demands that 「학교는 … 반납함을 늘려 … 환경을 함께 만들어야 한다」 (the school must add return boxes and help create the right environment). So it was written to urge the school to act. The first-week record in ③ only opens the piece; it is not the purpose.",
+        "mn": "Бичвэр эхний долоо хоногийн бүртгэлээр эхэлдэг ч аяга буцааж өгөх газар 「카페 반납함 하나뿐」 (зөвхөн кафены ганц буцаах хайрцаг) гэсэн асуудлыг онцолж, сүүлийн өгүүлбэрт 「학교는 … 반납함을 늘려 … 환경을 함께 만들어야 한다」 (сургууль буцаах хайрцгийг нэмж, тохиромжтой орчныг хамтдаа бүрдүүлэх ёстой) гэж шаарддаг. Тиймээс сургуулийг арга хэмжээ авахыг уриалах зорилгоор бичсэн. ③-т байгаа эхний долоо хоногийн бүртгэл нь зөвхөн нийтлэлийн эхлэл бөгөөд бичсэн зорилго биш."
+      },
+      "choiceNotes": [
+        "할인 제도는 글 첫머리에 나온 소식이고, 글은 학교에 요구하는 말로 끝나요.",
+        "글은 학생들의 습관이 아니라 요청을 미루는 학교의 태도를 문제 삼아요.",
+        "첫 주 기록은 글을 여는 소식이에요. 필자는 이것만으로 해결되었다고 보기 어렵다고 해요.",
+        "마지막 문장의 요구와 같아서 쓴 목적이에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer, ④ (urging the school), is unique and clearly supported by the final sentence. The distractors are well built and all three explanation languages give the same reasoning. Passes.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b7d16bda484c8130",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성과 보기·해설 완성도는 좋으나, 지문의 「음료값」 띄어쓰기와 학교 측 인용구에 쓰인 낫표(「 」, 밑줄 기호 충돌 및 48~50 세트 밑줄 범위 문제)를 수정해야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b7d16bda484c8130",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ④(학교가 반납함을 늘리도록 촉구)는 마지막 문장의 「학교는 … 만들어야 한다」로 분명히 하나뿐이다. 오답 셋은 글의 말을 쓰되 목적을 비껴가서 그럴듯하고, 세 언어 해설은 같은 근거를 바르게 말한다. 자리(48 쓴 목적)·급·난도·능력도 맞다. 다만 지문에 문제가 두 가지 있다. 첫째, 학교 측 말을 「 」로 인용했다. 작성 기준은 「 」를 밑줄 표시로 쓰고, 이 지문은 50번(밑줄 친 부분의 태도)이 함께 붙는 48~50 세트다. 그래서 이 인용이 50번의 밑줄인지 단순 인용인지 학생이 헷갈릴 수 있고, 50번이 학교의 말을 밑줄로 삼는 꼴이 되면 '필자의 태도'를 묻는 문항과 어긋난다. 세트 전체를 확인해 고쳐야 한다. 둘째, 「음료값」은 사전에 오른 합성어가 아니므로 「음료 값」으로 띄어 쓰는 것이 원칙이다(사소함). 검수자 B의 지적을 받아들여 fix로 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b7d16bda484c8130",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ④가 유일하고 오답이 도입부의 소식을 이용해 그럴듯하다. 해설 세 언어가 같은 근거를 바르게 짚고, 자리 꼴과 난도에도 맞아 통과다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "0c2956c05651baf4",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "48~50번 논설 세트의 첫 문항으로, 정답 유일성·오답 매력도·유형 및 4급 난도 조율·3개 국어 해설 모두 기준에 부합한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "0c2956c05651baf4",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u18-004",
+      "rev": 2,
+      "family": "tii-u18-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-49",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.context",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u18-s02",
+        "order": 2
+      },
+      "passage": "우리 학교 동아리 카페가 이번 학기부터 개인 컵을 가져오는 학생에게 음료 값을 할인해 주고 다회용 컵을 빌려주기 시작했다. 첫 주 기록을 보면 하루에 버려지는 일회용 컵이 180개에서 110개로 줄었다고 한다. 반가운 소식이지만 이것만으로 문제가 해결되었다고 보기는 어렵다. 다회용 컵을 빌린 학생이 수업에 들어간 뒤에 컵을 돌려줄 곳은 카페 반납함 하나뿐이기 때문이다. 결국 (   ) 다회용 컵을 빌리는 학생도 크게 늘지 않을 것이다. 「그런데도 학교는 이 제도가 ‘동아리 카페 한 곳의 작은 실험일 뿐’이라며 강의실 건물에 반납함을 두자는 학생들의 요청을 미루고 있다.」 작은 실험이 학교 전체의 습관을 바꾸는 출발점이 될 수 있다. 학교는 지켜보기만 할 것이 아니라 반납함을 늘려 학생들이 쉽게 참여할 수 있는 환경을 함께 만들어야 한다.",
+      "script": null,
+      "question": "(   )에 들어갈 내용으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "컵을 돌려줄 수 있는 곳이 늘지 않는 한",
+        "강의실 건물에 반납함이 새로 생기더라도",
+        "하루에 버려지는 일회용 컵이 줄어드는 한",
+        "첫 주에 버려진 일회용 컵이 늘었기 때문에"
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "앞 문장은 컵을 돌려줄 곳이 「카페 반납함 하나뿐」이라는 문제를 말하고, 빈칸 뒤는 빌리는 학생이 「크게 늘지 않을 것이다」라고 해요. 따라서 반납할 곳이 늘지 않는 상태가 이어지면 이용 학생도 늘지 않는다는 뜻인 ①이 알맞아요. ②는 반납함을 늘려 참여하기 쉬운 환경을 만들어야 한다는 필자의 주장과 반대돼요.",
+        "en": "The sentence before points out the problem that the place to return cups is 「카페 반납함 하나뿐」 (just the one return box at the cafe), and after the blank it says borrowers 「크게 늘지 않을 것이다」 (will not increase much). So ① fits, meaning that unless return spots increase, the number of students borrowing cups won't grow either. ② goes against the writer's claim that adding return boxes will make it easier for students to participate.",
+        "mn": "Өмнөх өгүүлбэрт аяга буцаах газар 「카페 반납함 하나뿐」 (зөвхөн кафены ганц буцаах хайрцаг) гэсэн асуудлыг хэлж, хоосон зайны ард зээлдэх оюутан 「크게 늘지 않을 것이다」 (төдийлөн нэмэгдэхгүй) гэж байна. Тиймээс буцаах газар нэмэгдэхгүй хэвээр байвал зээлдэх оюутан ч нэмэгдэхгүй гэсэн утгатай ① тохирно. ② нь буцаах хайрцгийг нэмж оюутнууд оролцоход хялбар орчин бүрдүүлэх хэрэгтэй гэсэн зохиогчийн санаатай эсрэгцэнэ."
+      },
+      "choiceNotes": [
+        "돌려줄 곳이 하나뿐인 상태가 이어지면 빌리는 학생도 늘지 않는다는 뜻이라 앞뒤 문맥과 맞아요.",
+        "필자는 반납함을 늘려 쉽게 참여할 환경을 만들어야 한다고 보므로 반납함이 생겨도 늘지 않는다는 말과 어긋나요.",
+        "일회용 컵이 줄어든 것은 반가운 성과일 뿐, 그 때문에 다회용 컵을 빌리는 학생이 늘지 않는 것이 아니에요.",
+        "첫 주 기록에서 버려지는 일회용 컵은 180개에서 110개로 줄었다고 했으므로 사실과 반대예요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답(①)은 하나뿐이고 글·해설도 바르다. 다만 ③과 ④가 같은 사실을 말해 오답 하나가 겹치므로, ④를 '하나뿐이더라도'로 바꾸고 보기 메모를 맞춰 고치면 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b17f057fdb302a31",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "지문과 정답 논리는 좋으나, 내용 빈칸(TII-R-49)인데 네 보기가 동일 어구에 문형과 긍·부정만 바꾼 꼴이고 ④의 호응이 어색하며 '음료값' 띄어쓰기 교정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "b17f057fdb302a31",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 유일하다. 오답이 글의 말을 바꾼 그럴듯한 꼴이고, 해설 세 언어가 같은 근거를 바르게 짚는다. 그대로 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "554a546e138654db",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "앞뒤 문맥의 조건 관계를 정확히 묻는 빈칸 추론 문항으로, 보기 균형과 3개 국어 해설 모두 완성도가 높다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "554a546e138654db",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u18-005",
+      "rev": 2,
+      "family": "tii-u18-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-50",
+      "targetGrade": 4,
+      "skillId": "ko2.reading.attitude",
+      "difficulty": 2,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u18-s02",
+        "order": 3
+      },
+      "passage": "우리 학교 동아리 카페가 이번 학기부터 개인 컵을 가져오는 학생에게 음료 값을 할인해 주고 다회용 컵을 빌려주기 시작했다. 첫 주 기록을 보면 하루에 버려지는 일회용 컵이 180개에서 110개로 줄었다고 한다. 반가운 소식이지만 이것만으로 문제가 해결되었다고 보기는 어렵다. 다회용 컵을 빌린 학생이 수업에 들어간 뒤에 컵을 돌려줄 곳은 카페 반납함 하나뿐이기 때문이다. 결국 (   ) 다회용 컵을 빌리는 학생도 크게 늘지 않을 것이다. 「그런데도 학교는 이 제도가 ‘동아리 카페 한 곳의 작은 실험일 뿐’이라며 강의실 건물에 반납함을 두자는 학생들의 요청을 미루고 있다.」 작은 실험이 학교 전체의 습관을 바꾸는 출발점이 될 수 있다. 학교는 지켜보기만 할 것이 아니라 반납함을 늘려 학생들이 쉽게 참여할 수 있는 환경을 함께 만들어야 한다.",
+      "script": null,
+      "question": "밑줄 친 부분에 나타난 필자의 태도로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "학교의 판단에 공감하며 제도의 한계를 인정하고 있다.",
+        "제도를 작게 보는 학교의 생각을 아쉬워하며 비판하고 있다.",
+        "카페 실험의 결과를 믿지 못하며 의심하고 있다.",
+        "학생들의 요청이 지나치다고 보며 걱정하고 있다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "필자는 「그런데도」를 써서 학교가 이 제도를 작은 실험으로만 보고 학생들의 요청을 「미루고 있다」고 지적한 뒤, 「작은 실험이 … 출발점이 될 수 있다」고 반박해요. 그래서 제도를 작게 보는 학교의 생각을 비판하는 ②가 알맞아요. ①은 필자가 학교의 판단에 공감한다는 뜻이라 맞지 않아요.",
+        "en": "Using 「그런데도」 (even so), the writer points out that the school sees the program only as a small experiment and 「미루고 있다」 (keeps putting off) the students' request, then argues back that 「작은 실험이 … 출발점이 될 수 있다」 (a small experiment can be a starting point). So ② fits: the writer criticizes the school for seeing the program too narrowly. ① would mean the writer sympathizes with the school's judgment, which is not the case.",
+        "mn": "Зохиогч 「그런데도」 (тэгсэн ч гэсэн) гэж хэрэглээд сургууль энэ журмыг зөвхөн жижиг туршилт гэж үзэж, оюутнуудын хүсэлтийг 「미루고 있다」 (хойшлуулсаар байна) гэж шүүмжилдэг. Дараа нь 「작은 실험이 … 출발점이 될 수 있다」 (жижиг туршилт эхлэл болж чадна) гэж эсэргүүцдэг. Тиймээс журмыг жижгээр харж буй сургуулийн бодлыг шүүмжилсэн ② тохирно. ① нь зохиогч сургуулийн шийдвэртэй санал нийлж байна гэсэн утгатай тул таарахгүй."
+      },
+      "choiceNotes": [
+        "필자는 「그런데도」로 학교의 태도를 문제 삼아요. 학교의 판단에 공감하는 것이 아니에요.",
+        "학교가 요청을 미룬다고 지적하고 작은 실험이 출발점이 될 수 있다고 반박해요.",
+        "필자는 첫 주 기록을 「반가운 소식」이라고 해요. 결과를 의심하지 않아요.",
+        "필자는 학교가 반납함을 늘려야 한다고 봐요. 학생들의 요청을 지지해요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 오답 설계·해설 세 언어가 모두 바릅니다. 밑줄 표기와 세트 구성도 기준에 맞아 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "30e5aec1d64c40b1",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "보기 설계와 정답 유일성은 좋으나, 필자의 태도를 묻는 밑줄(「 」)이 학교의 피인용 어구에만 쳐져 있어 문장 전체로 넓혀야 하며 한국어 해설 문장 수(4→3문장)와 '음료값' 띄어쓰기 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "30e5aec1d64c40b1",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ②는 유일합니다. 필자는 「그런데도」로 학교가 요청을 미루는 것을 문제 삼고, 「작은 실험이 … 출발점이 될 수 있다」로 반박합니다. 오답 ①③④도 글에 비추어 분명히 지워집니다. 다만 B의 지적 가운데 두 가지는 받아들입니다. 첫째, 밑줄(「 」)이 학교가 한 말에만 쳐져 있습니다. 이러면 「필자의 태도가 나타난 부분」이라는 발문과 어긋납니다. 또 같은 기호가 인용 따옴표로도 읽혀서 학생이 어디가 밑줄인지 헷갈릴 수 있습니다. 필자의 서술(「그런데도 … 미루고 있다」)까지 밑줄을 넓히는 것이 TOPIK 50번 꼴에 맞습니다. 둘째, 한국어 해설이 4문장이라 작성 기준(2~3문장)을 넘습니다. 「음료값」 띄어쓰기는 합성어로도 통용되는 표기라 고치지 않아도 됩니다. 밑줄을 바꾸면 세트 passage가 바뀌므로 order 1·2·3을 함께 고치고 rev를 올려 다시 검수받아야 합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "30e5aec1d64c40b1",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 오답이 그럴듯하며 꼴이 고릅니다. 세 언어 해설도 같은 근거를 바르게 짚어 그대로 써도 됩니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "addb13e2caca9c11",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "밑줄 친 문장의 담화 표지와 반박 맥락으로 필자 태도를 묻는 50번 문항으로, 문항 설계와 3개 국어 해설 모두 흠잡을 데 없다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "addb13e2caca9c11",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    }
+  ]
+}

@@ -5972,6 +5972,141 @@
         "verdict": "pass",
         "at": "2026-11-10"
       }
+    },
+    "topik-items.tii-u17-001.v2": {
+      "units": [
+        "ko.grammar.S454",
+        "ko.word.w0466"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u17-002.v2": {
+      "units": [
+        "ko.grammar.S420",
+        "ko.grammar.S108"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u17-003.v1": {
+      "units": [
+        "ko.word.w0105"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 늦어진다는 사실은 「아직 안 나왔어요」와 여자의 「늦어지고 있어요」 사과 두 곳에서 겹쳐 들리므로 아직 · 안 부정 · 나오다는 하나를 몰라도 ①을 걸러 낼 수 있다(기준 1). 정답을 가르는 것은 「기다릴 테니까」의 기다리다 하나라 2차대로 남긴다.",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u17-005.v2": {
+      "units": [
+        "ko.word.w0105"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 보기 넷 가운데 기다린다는 행동은 정답 ②뿐이고, 들려준 「앉아서 기다릴게요」에서 기다리다만 알아들어도 고를 수 있다. 앉다 · 자리 · -(으)ㄹ게요는 몰라도 답이 나오므로 뺀다(기준 1, 2차대로).",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u18-001.v1": {
+      "units": [],
+      "why": "The answer depends on recognising the idiom 「고개를 갸웃하다」, which means looking doubtful. That idiom is not in the map. None of the candidates is needed to pick the answer: 개 is only matched inside 개인, and 컵, 사람, 때문, -고 있다 and the others are not what separates the right answer from the wrong ones. Leaving the list empty is better than forcing a unit (criteria 1 and 3).",
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u18-002.v1": {
+      "units": [
+        "ko.grammar.G312",
+        "ko.word.w0250"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u18-003.v2": {
+      "units": [
+        "ko.grammar.G403"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 글의 목적은 끝 문장 「…만들어야 한다」의 -아/어야 하다로 갈린다. 학교 · 늘리다는 지문 끝 문장과 보기 ④에 같은 글로 되풀이되어 뜻을 몰라도 맞춰 볼 수 있으므로 뺀다(기준 1). 촉구하다는 지도 밖이다.",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u18-004.v2": {
+      "units": [
+        "ko.grammar.S455",
+        "ko.grammar.G304",
+        "ko.word.w1439"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 「곳」은 앞 문장 「컵을 돌려줄 곳은」과 보기 ①에 같은 글로 나와 몰라도 맞춰 볼 수 있다(기준 1). 조건 -는 한, 부정 -지 않다, 늘다가 ①을 ② · ③과 가른다(2차대로).",
+        "at": "2026-12-04"
+      }
+    },
+    "topik-items.tii-u18-005.v2": {
+      "units": [
+        "ko.word.w1830",
+        "ko.word.w0940"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u17-u18",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-04"
+      }
     }
   }
 }

@@ -3275,7 +3275,16 @@
     [3270,"topik-items.tii-g4-b-045.v3",3404,"ko2.listening.response",1,"single-choice",["ko.grammar.S440","ko.word.w0309","ko.word.w0238"],447,"topik-items",9],
     [3271,"topik-items.tii-g4-b-046.v3",3405,"ko2.listening.response",1,"single-choice",["ko.grammar.S440","ko.word.w0494","ko.word.w0330"],448,"topik-items",9],
     [3272,"topik-items.tii-g4-b-047.v3",3406,"ko2.listening.response",1,"single-choice",["ko.grammar.S441","ko.grammar.G305"],449,"topik-items",9],
-    [3273,"topik-items.tii-g4-b-048.v4",3407,"ko2.listening.response",1,"single-choice",["ko.grammar.S441","ko.grammar.G304","ko.word.w0117"],450,"topik-items",9]
+    [3273,"topik-items.tii-g4-b-048.v4",3407,"ko2.listening.response",1,"single-choice",["ko.grammar.S441","ko.grammar.G304","ko.word.w0117"],450,"topik-items",9],
+    [3274,"topik-items.tii-u17-001.v2",3417,"ko2.reading.grammar",1,"single-choice",["ko.grammar.S454","ko.word.w0466"],553,"topik-items",8],
+    [3275,"topik-items.tii-u17-002.v2",3418,"ko2.reading.grammar",1,"single-choice",["ko.grammar.S420","ko.grammar.S108"],554,"topik-items",8],
+    [3276,"topik-items.tii-u17-003.v1",3419,"ko2.listening.response",1,"single-choice",["ko.word.w0105"],555,"topik-items",9],
+    [3277,"topik-items.tii-u17-005.v2",3420,"ko2.listening.inference",1,"single-choice",["ko.word.w0105"],556,"topik-items",9],
+    [3278,"topik-items.tii-u18-001.v1",3421,"ko2.reading.vocabulary",2,"single-choice",[],557,"topik-items",8],
+    [3279,"topik-items.tii-u18-002.v1",3422,"ko2.reading.main",2,"single-choice",["ko.grammar.G312","ko.word.w0250"],558,"topik-items",8],
+    [3280,"topik-items.tii-u18-003.v2",3423,"ko2.reading.attitude",2,"single-choice",["ko.grammar.G403"],559,"topik-items",8],
+    [3281,"topik-items.tii-u18-004.v2",3424,"ko2.reading.context",2,"single-choice",["ko.grammar.S455","ko.grammar.G304","ko.word.w1439"],560,"topik-items",8],
+    [3282,"topik-items.tii-u18-005.v2",3425,"ko2.reading.attitude",2,"single-choice",["ko.word.w1830","ko.word.w0940"],561,"topik-items",8]
   ],
   "templateFields": ["f","skillId","units","order","bank","flags","levels"],
   "templates": [
@@ -6986,11 +6995,20 @@
     [3413,"life.ans.a3955401"],
     [3414,"life.ans.8755f3b4"],
     [3415,"life.ans.51af66f8"],
-    [3416,"life.ans.0a01ff73"]
+    [3416,"life.ans.0a01ff73"],
+    [3417,"topik-items.tii-u17-001"],
+    [3418,"topik-items.tii-u17-002"],
+    [3419,"topik-items.tii-u17-003"],
+    [3420,"topik-items.tii-u17-005"],
+    [3421,"topik-items.tii-u18-001"],
+    [3422,"topik-items.tii-u18-002"],
+    [3423,"topik-items.tii-u18-003"],
+    [3424,"topik-items.tii-u18-004"],
+    [3425,"topik-items.tii-u18-005"]
   ],
   "shared": [],
   "retired": {"items":[],"families":[[2840,"life.ans.7ef88a38"],[2841,"life.ans.6a552a6f"],[2842,"life.ans.417e20ef"],[2848,"life.ans.f43e0fdc"],[2879,"life.ans.23b04b49"],[2886,"life.ans.c5aada53"],[2892,"life.ans.3be66f57"],[2893,"life.ans.dd772f5f"]]},
   "renames": {"units":{},"items":{},"families":{"life.ans.1f74dcfd":"life.expr.transit-alight"}},
-  "edition": 8,
-  "hash": "4cb904f38c230871"
+  "edition": 10,
+  "hash": "9708169fd394dbd7"
 }

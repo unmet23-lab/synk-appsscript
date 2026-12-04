@@ -3273,7 +3273,16 @@
     [3270,"topik-items.tii-g4-b-045.v3"],
     [3271,"topik-items.tii-g4-b-046.v3"],
     [3272,"topik-items.tii-g4-b-047.v3"],
-    [3273,"topik-items.tii-g4-b-048.v4"]
+    [3273,"topik-items.tii-g4-b-048.v4"],
+    [3274,"topik-items.tii-u17-001.v2"],
+    [3275,"topik-items.tii-u17-002.v2"],
+    [3276,"topik-items.tii-u17-003.v1"],
+    [3277,"topik-items.tii-u17-005.v2"],
+    [3278,"topik-items.tii-u18-001.v1"],
+    [3279,"topik-items.tii-u18-002.v1"],
+    [3280,"topik-items.tii-u18-003.v2"],
+    [3281,"topik-items.tii-u18-004.v2"],
+    [3282,"topik-items.tii-u18-005.v2"]
   ],
   "families": [
     [1,"topik-items.ti-l-a-001"],
@@ -6691,6 +6700,15 @@
     [3413,"life.ans.a3955401"],
     [3414,"life.ans.8755f3b4"],
     [3415,"life.ans.51af66f8"],
-    [3416,"life.ans.0a01ff73"]
+    [3416,"life.ans.0a01ff73"],
+    [3417,"topik-items.tii-u17-001"],
+    [3418,"topik-items.tii-u17-002"],
+    [3419,"topik-items.tii-u17-003"],
+    [3420,"topik-items.tii-u17-005"],
+    [3421,"topik-items.tii-u18-001"],
+    [3422,"topik-items.tii-u18-002"],
+    [3423,"topik-items.tii-u18-003"],
+    [3424,"topik-items.tii-u18-004"],
+    [3425,"topik-items.tii-u18-005"]
   ]
 }

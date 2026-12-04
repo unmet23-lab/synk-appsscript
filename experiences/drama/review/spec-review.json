@@ -1900,7 +1900,1600 @@
       },
       "packet": "drama-ep01-u14-r23",
       "reviewedAt": "2026-11-03T16:25:40.764Z"
+    },
+    {
+      "id": "u17-f01",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "7e261f97462e7a0e",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배 손님에게 음료 지연의 까닭을 -는 바람에로 설명하는 장면 대사다. 받는 끝맺음·핵심 말·허용 표현·최소 음절이 화면 자료와 상대에 맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없다. 「늦게」를 다른 사실로 바꾼 말이 확신 없음으로 지나가는 것은 장면 대사라 막지 않는다. 군더더기 alt 정리와 문법 이음만 선택으로 남기고 pass로 둔다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "화면 자료의 음료 지연 까닭과 대사·명세가 잘 맞고 오노트가 없어 통과(pass)다. 「늦게」 자리의 서술형 허용 표현만 선택으로 보탤 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[1].alts에서 「몰리는 바람」 뺌(「몰리는 바람에」와 자모 닮음으로 이미 받힘)",
+        "선택: 문법 「-는 바람에(S454)」를 ko2.reading.grammar의 해당 id에 이음",
+        "선택: keys[1].alts에 「몰려서요」 대신 흔한 쉬운 말 「많이 들어와서」 더함은 목표 문형에서 멀어지므로 더하지 않고 둠 — 지금 alts 유지",
+        "선택: keys[2].alts에 『지연됐습니다』, 『늦었어요』, 『늦었습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 바람에(S454)",
+            "level": "topik2-3",
+            "note": "뜻하지 않은 까닭으로 나쁜 결과가 났음을 말하는 연결 어미다. 중급 앞쪽 문형으로 TOPIK II 읽기 문법에 잇는 초안이 필요하다(id null)."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "예상치 못한 원인으로 부정적 결과가 생겼음을 나타내는 중급(3급) 핵심 문형이다.",
+            "tag": "-는 바람에(S454)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f02",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "71e30f4fc31aea01",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "카페 직원이 손님(조교)에게 주문서를 잘못 봐서 다른 음료가 나갔다고 사과하는 장면 대사다. 받는 끝맺음, 핵심 말, 허용 표현, 최소 음절이 모두 맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 블라인드 시험 말은 해요체 바꿈, 순서 바꿈, 「제가 · 정말」 더함, 반말 「미안해 … 나갔어」→끝맺음 노트, 「죄송합니다.」→길이 노트, 「영수증을」 · 「음료가 늦게」→빠진 말 노트 미흡이다. 「다른 음료」나 「잘못 보는 바람에」를 뺀 말이 확신 없음으로 지나가는 것은 장면 대사라 막지 않는다. 문법 꼬리표 이음 등은 선택 다듬기로 남긴다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0",
+        "argon": "조교에게 잘못 나간 음료의 까닭을 설명하는 장면 대사로, 높임·최소 음절·핵심 말과 쉬운 허용 표현이 고루 잘 잡혀 있어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0]의 id를 TOPIK II 읽기 문법(ko2.reading.grammar)의 「-는 바람에」 항목에 잇는다(TOPIK2_읽기문법_이음 true).",
+        "선택: keys[1].alts에 「잘못 확인해서」 더함(흔한 쉬운 말).",
+        "선택: keys[1].alts의 「잘못 보는 바람」은 자모 닮음으로 이미 덮이므로 빼도 된다."
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 바람에(S454)",
+            "level": "topik2-3",
+            "note": "예상치 못한 원인으로 좋지 않은 결과가 났음을 말하는 중급 연결 표현이다. 사과하며 까닭을 대는 자리의 목표 문형으로 알맞다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "예상치 못한 부정적 결과의 원인을 나타내는 중급(3급) 연결어미",
+            "tag": "-는 바람에(S454)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-f03",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "66df17feac742bda",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "카페 카운터에서 선배 손님에게 참치 샌드위치가 품절된 까닭을 -는 바람에로 설명하는 장면 대사입니다. 핵심 말(까닭 · 참치 · 다 팔렸어요)과 허용 표현이 화면 자료와 맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없습니다. 다른 음식 · 다른 까닭으로 바꾼 말은 노트 없이 지나가지만 장면 대사라 막지 않습니다. 흔한 말 「다 떨어졌어요」 더하기와 문법 id 잇기는 선택 다듬기입니다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "메뉴판 자료와 대사·핵심 말 명세가 잘 맞고 오노트가 없어 통과(pass)다. 합쇼체 「다 나갔습니다」만 선택으로 보탤 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[2].alts에 「다 떨어졌어요」 · 「다 떨어졌습니다」 더함(품절의 흔한 말).",
+        "선택: 문법 -는 바람에(S454)에 id를 달고 ko2.reading.grammar 해당 항목에 잇기.",
+        "선택: 「와서」 · 「몰려서」가 목표 문형 -는 바람에를 대신해도 확실한 통과가 되는 점을 코치 노트 설계에서 참고(장면 대사라 판정은 막지 않음).",
+        "선택: keys[2].alts에 『다 나갔습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 바람에(S454)",
+            "level": "topik2-3",
+            "note": "뜻밖의 까닭으로 좋지 않은 결과가 생겼음을 말하는 중급 이음 꼴입니다. 3급에서 배우고 4급 읽기에도 자주 나옵니다."
+          },
+          {
+            "tag": "-었어요(과거 해요체)",
+            "level": "topik1",
+            "note": "「팔렸어요」의 피동 팔리다 + 과거는 초급 문형입니다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "예상 밖의 상황 때문에 부정적 결과가 생겼음을 설명하는 중급(3급) 핵심 문형이다.",
+            "tag": "-는 바람에(S454)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f04",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "c4dbf89a16a233e5",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "카페 직원이 박 조교에게 오늘은 차가운 라테만 된다고 까닭과 함께 설명하는 장면 대사다. 높임·핵심 말·허용 표현·길이가 화면 자료와 맞고, 대본대로 말한 말에 오노트가 없다. 핵심 말을 뺀 말이 확신 없음으로 지나가는 것은 장면 대사라 막지 않는다. 『라떼』 표기 alts 더하기와 문법 꼬리표 정리는 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "화면 자료의 기계 고장 안내와 대사·명세가 잘 맞고 오노트가 없어 통과(pass)다. 받아 적기가 흔히 쓰는 「라떼 · 카페라떼」 표기만 선택으로 보탤 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[2].alts에 『라떼』 · 『카페라떼』 더함 (받아 적기 표기 차이)",
+        "선택: 문법 꼬리표 글을 『-(으)ㄴ/는 탓에』로 고치고 id를 ko2.reading.grammar의 해당 문형에 이음",
+        "선택: keys[0].alts에 『고장이 나서』 더함",
+        "선택: keys[2].alts에 『라떼』, 『카페라떼』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 탓에(S451) — 대사 꼴 「고장 난 탓에」",
+            "level": "topik2-4",
+            "note": "부정적 결과의 까닭을 나타내는 연결 표현이다. 4급 읽기 문법과 이을 만하고, 지금은 이음이 없다."
+          },
+          {
+            "tag": "-만 되다(차가운 라테만 됩니다)",
+            "level": "topik2-3",
+            "note": "가능한 범위를 한정하는 쉬운 문형이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "부정적 결과의 원인을 나타내는 중급(3~4급) 문형으로, 대사에서는 과거형 『-(으)ㄴ 탓에』로 쓰였다.",
+            "tag": "-는 탓에(S451)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f05",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "de5e939e642831c9",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배에게 지난달 메뉴 오류의 까닭을 설명하는 장면 대사로, 명세가 자료(지난달 30건)와 목표 문형 「-은 탓에」를 잘 잡는다. 판정 시험과 시험 말에서 오노트가 없고, 끝맺음 노트도 제대로 난다. 수치 · 부정 · 문형 바꿈이 노트 없이 지나가는 것은 판정 규칙의 한계이고 장면 대사라 막지 않는다. 「지난달」 핵심 말 빼기, alts 다듬기, 문법 id 잇기는 선택으로 적는다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "화면 자료의 사실 · 수치와 모범 대사 · 명세가 잘 맞고 오노트도 없어 그대로 쓸 수 있는 장면 대사다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys에서 「지난달」을 빼거나 names처럼 핵심 말이 아닌 자리로 옮김 — 하린의 물음이 이미 때를 정해 빠져도 맞는 말이고, 받아 적기에 따라 빠진 말 노트가 날 수 있다.",
+        "선택: keys[0].alts에 「확인 안 해서」 · 「제대로 확인 안 한 탓에」 더함, keys[2].alts의 「30건이나」(word와 겹침) 뺌.",
+        "선택: 문법 「-은 탓에」의 id를 S451(-는 탓에) 계열로 잇고 TOPIK2_읽기문법_이음 true로 바꿈.",
+        "선택: keys[2].alts에 받아 적기 붙여쓰기 대비로 『삼십건』, 『서른건』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-은 탓에",
+            "level": "topik2-4",
+            "note": "부정적 결과의 까닭을 나타내는 연결 표현으로, TOPIK II 4급 무렵 문형이다. S451 -는 탓에의 과거 관형형이다."
+          },
+          {
+            "tag": "-이나(수량 강조)",
+            "level": "topik2-3",
+            "note": "꼬리표는 없으나 대사의 주요 문형이다. 수량이 많음을 강조하는 보조사다."
+          },
+          {
+            "tag": "-지 않다",
+            "level": "topik1",
+            "note": "부정 표현의 기본 문형이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "부정적 결과의 원인을 나타내는 『-은/는 탓에』는 중급(표준 교육과정 4급) 문형으로 3→4급 학습자에게 알맞다.",
+            "tag": "-은 탓에(S451 -는 탓에의 관련형)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f06",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "faccfb6eacbd0537",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "직원(조교)에게 화면 자료의 수치(음료 지연 45건)와 까닭(식당 공사 휴업)을 합쇼체로 설명하는 장면 대사다. 핵심 말이 까닭·수치·방향을 잡고, alts는 모두 같은 뜻에 맞는 높임이다. minSyllables 15는 한두 마디는 거르고 군말을 뺀 맞는 말은 받는다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 무엇이 늘었는지가 핵심 말에 없어 다른 항목을 말해도 통과하지만, 장면 대사라 막지 않는다. 문법 id 연결과 함께 선택 다듬기로 적는다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "화면 자료의 음료 지연 원인과 건수를 정확히 반영했고 판정 시험에서도 오노트가 없어 통과다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0].id를 S451(-는 탓에)로 잇고 TOPIK2_읽기문법_이음 true로 바꿈",
+        "선택: keys에 {word:「음료가 늦는」, alts:[「음료가 늦게 나온」, 「음료 지연」, 「음료가 늦게 나오는」]} 더함(무엇이 늘었는지를 잡아 「잘못 나온 메뉴가 45건으로 늘었습니다」를 확실한 통과로 세지 않게 함)",
+        "선택: keys[0].alts에 「닫는 바람에」와 같은 뜻의 쉬운 말 「닫았으니까」는 넣지 않음 — 현재 alts로 충분",
+        "선택: keys[1].alts에 받아 적기 붙여쓰기 대비로 『사십오건』, 『마흔다섯건』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-은 탓에(-는 탓에 관련형)",
+            "level": "topik2-4",
+            "note": "부정적 결과의 원인을 나타내며, TOPIK II 읽기 문법 S451과 이을 수 있다."
+          },
+          {
+            "tag": "N(으)로 늘다(수치 증감)",
+            "level": "topik2-3",
+            "note": "자료 설명의 증감 표현이다."
+          },
+          {
+            "tag": "-는 일(관형형 + 일)",
+            "level": "topik2-3",
+            "note": "「음료가 늦는 일」처럼 사건을 명사로 묶는 표현이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "부정적 결과의 원인을 나타내는 『-은/는 탓에』는 중급(표준 교육과정 4급) 문형으로 3→4급 학습자에게 알맞다.",
+            "tag": "-은 탓에(S451 -는 탓에의 관련형)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f07",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "7c03e67c8a13beac",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배이자 손님인 하린에게 시럽 없이 새로 만들어 주겠다고 약속하는 장면 대사다. 끝맺음(해요체·합쇼체), 핵심 말(늦더라도·시럽 없이·새로), 허용 표현, 최소 음절 12가 모두 맞고 판정 시험과 시험 말에서 오노트가 없다. 「시럽 없이」를 빼거나 바꾼 말이 확신 없음으로 지나가는 것은 장면 대사라 막지 않는다. 문법 꼬리표를 TOPIK II 읽기 문법에 잇는 것만 선택으로 적는다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "시럽이 잘못 들어간 음료를 시럽 없이 새로 만들어 드리겠다고 약속하는 장면 대사로, 화면 자료와 정합하고 허용 표현과 판정 동작 모두 안정적이다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법 -더라도(S420)의 id를 ko2.reading.grammar의 해당 항목에 잇는다(TOPIK2_읽기문법_이음 true).",
+        "선택: 문법 꼬리표에 「-아/어 드릴게요」(약속)를 더해 능력 ko.speaking.promise와 문형을 잇는다."
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-더라도(S420)",
+            "level": "topik2-4",
+            "note": "양보 가정 이음. 중급 목표 문형으로 이 대사의 핵심이다."
+          },
+          {
+            "tag": "-아/어 드리다",
+            "level": "topik1",
+            "note": "남을 위해 해 주는 높임 표현. 초급 문형이다."
+          },
+          {
+            "tag": "-(으)ㄹ게요",
+            "level": "topik1",
+            "note": "말하는 사람의 약속·의지. 초급 문형이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "가정·양보를 나타내는 중급(3~4급, 표준 교육과정 4급) 연결어미",
+            "tag": "-더라도(S420)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-f08",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "4ed327673b6bd16f",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "조교에게 행사 음료를 11시 50분까지 준비하겠다고 약속하는 장면 대사다. 높임(polite · formal), 핵심 말 세 가지(-더라도 · 시각 · 약속), alts, minSyllables 11이 모두 알맞다. 판정 시험과 블라인드 시험 말에서 대본 낱말로 맞게 말한 말에 오노트가 없다. 반말 「둘게」와 짧은 대답은 노트로 걸러진다. 시각을 빼거나 「12시」로 바꾼 말이 노트 없이 지나가는 것은 숫자 규칙과 음절 한계 탓이다. 장면 대사라 막지 않는다. 문법 꼬리표 이음만 선택으로 다듬는다. / 시험 말 9 — 오노트 0 · 너그러움 2 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "점심 혼잡 시간에도 11시 50분까지 행사 음료를 준비하겠다고 약속하는 장면 대사로, 시각의 숫자·한글 표기까지 꼼꼼하게 챙겨져 있어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0](-더라도, S420)에 id를 달고 ko2.reading.grammar의 -더라도 항목에 이음(TOPIK2_읽기문법_이음 true).",
+        "선택: 문법 꼬리표에 「-아/어 두다」 더함(대사의 「준비해 두겠습니다」).",
+        "선택: keys[2].alts에 『준비해 놓겠습니다』, 『준비해 놓을게요』를 더할 수 있음"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-더라도(S420)",
+            "level": "topik2-4",
+            "note": "양보 조건 「점심이 붐비더라도」. TOPIK II 4급 무렵 문형이다."
+          },
+          {
+            "tag": "-아/어 두다(꼬리표 없음 · 대사 주요 문형)",
+            "level": "topik2-3",
+            "note": "「준비해 두겠습니다」. 미리 해 놓음을 나타내며 3급 무렵이다."
+          },
+          {
+            "tag": "-겠습니다(약속 · 꼬리표 없음)",
+            "level": "topik1",
+            "note": "합쇼체 의지 · 약속. 초급 문형이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "가정·양보를 나타내는 중급(3~4급, 표준 교육과정 4급) 연결어미",
+            "tag": "-더라도(S420)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-f09",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "50e9b33de97959f4",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배 손님에게 따뜻한 대안으로 유자차를 권하는 장면 대사로, 메뉴판 자료(유자차 따뜻 · 5분쯤)와 맞다. 핵심 말(걸리더라도 · 따뜻한 · 유자차)이 목표 문형과 필요한 정보를 잡고, alts는 -더라도를 지키며 같은 뜻 · 맞는 높임이다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 문법 꼬리표 이음과 alts 하나 더하기를 선택 다듬기로 두고 pass로 판정한다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "따뜻한 음료를 찾는 선배에게 5분쯤 걸리는 유자차를 내어 드리겠다고 약속하는 장면 대사로, 화면 자료와 꼭 들어맞고 핵심 말 3개가 누락과 오답을 깔끔하게 가려내어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법 꼬리표 -더라도(S420)에 TOPIK II 읽기 문법(ko2.reading.grammar) id를 달아 이음 true로 바꿈",
+        "선택: keys[0].alts에 『기다리셔야 하더라도』 더함(목표 문형 -더라도를 지키는 흔한 바꿔 말하기)"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-더라도(S420)",
+            "level": "topik2-4",
+            "note": "양보 가정 연결어미로 4급 수준이다. 대사의 목표 문형이다."
+          },
+          {
+            "tag": "-(으)ㄹ게요",
+            "level": "topik1",
+            "note": "말하는 이의 약속 · 의지를 나타낸다. 「드릴게요」로 쓰였다."
+          },
+          {
+            "tag": "-(으)시면",
+            "level": "topik1",
+            "note": "높임 -시-와 조건 -(으)면을 합친 꼴로, 손님 선배에게 높여 말한다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "가정·양보를 나타내는 중급(3~4급, 표준 교육과정 4급) 연결어미",
+            "tag": "-더라도(S420)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-f10",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "b57f66cf4d79c600",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "staff에게 하는 약속 대사로, 높임 · 핵심 말 · 허용 표현 · 최소 음절이 모두 맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 「준비하겠습니다」 바꿔 말하기나 부정이 노트 없이 지나가는 것은 장면 대사라 막지 않는다. 화면 자료의 까닭(주문서 재확인)과도 맞아 pass로 둔다. 「만들겠어요」 alts 추가는 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "조교에게 주문서 재확인을 약속하는 장면 대사로, 듣는 사람 높임·최소 음절·핵심 말과 허용 표현이 모두 알맞게 짜여 있어 그대로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[2].alts에 「만들겠어요」 더함(흔한 해요체 약속이 확신 없음으로 빠지지 않게)",
+        "선택: 문법 -고서(S424)에 TOPIK II 읽기 문법 id를 이어 붙임"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-고서(S424)",
+            "level": "topik2-3",
+            "note": "앞 행동을 마친 뒤 뒤 행동을 함. -고 나서와 같은 자리의 중급 문형이다."
+          },
+          {
+            "tag": "-겠습니다(의지)",
+            "level": "topik1",
+            "note": "말하는 이의 의지 · 약속을 나타내는 합쇼체. 초급 문형이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "앞선 행동을 마친 뒤 그 결과를 바탕으로 뒤 행동을 이어 함을 나타내는 중급(3급) 연결 어미다.",
+            "tag": "-고서(S424)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-f11",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "52d12c16fa30e87e",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "This scene line explains a change in complaint numbers, and it matches the screen data (wrong menu items 30 → 12, a decrease). The polite and formal endings suit the senior listener. The keys (확인하고서, 12건, 줄었어요) and their alts are accurate, and minSyllables 13 is appropriate. The judge tests and blind test lines gave no false notes. Missed notes on a dropped key, a different number or the opposite direction (늘었어요) are judging-rule limits and do not block a scene line. Pass, with optional additions: the alt 줄어들었어요 and a grammar id. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "이번 달 불만 건수가 줄어든 일과 그 까닭을 화면 자료에 맞게 설명하는 대사로, 능력·문법 꼬리표와 핵심 말·최소 음절 명세가 모두 잘 맞는다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 0 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[2].alts에 『줄어들었어요』 · 『줄어들었습니다』 더함",
+        "선택: 문법 -고서(S424)에 id를 달고 TOPIK II 읽기 문법(ko2.reading.grammar)의 -고서 항목에 이음",
+        "참고(판정 규칙 한계): 「늘었어요」가 「줄었어요」와 자모 닮음 0.8 안팎이라 반대 방향이 확실한 통과가 될 수 있음 — 명세 탓 아님",
+        "선택: keys[2].alts에 『줄어들었어요』 · 『줄어들었습니다』 · 『적어졌습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-고서(S424)",
+            "level": "topik2-3",
+            "note": "A pattern meaning one action follows another, close to -고 나서. Typically covered at levels 3–4. This is the target pattern of the line."
+          },
+          {
+            "tag": "-(으)ㄴ 뒤로",
+            "level": "topik2-4",
+            "note": "'Ever since ~' — expresses an ongoing change from a starting point. Not tagged, but it is a main pattern in the model line."
+          },
+          {
+            "tag": "-기 시작하다",
+            "level": "topik1",
+            "note": "A beginner pattern; mixing it in is fine."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "선행 동작의 완료와 그 결과 상태 유지를 나타내는 연결어미로 TOPIK II 3~4급 학습자에게 알맞은 문형이다.",
+            "tag": "-고서(S424)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r1",
+      "reviewedAt": "2026-12-04T12:11:47.440Z"
+    },
+    {
+      "id": "u17-f12",
+      "episode": "u17",
+      "kind": "scene",
+      "hash": "89aa3be676d9293f",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "Scene-line spec for promising a refund after checking the receipt. Listener, keys, alts, and minimum length all fit, and it matches the screen data (refund after checking the receipt). All judge tests and blind test utterances pass with no false notes. Some casual forms (줄게) and similar-sounding swapped words (신분증) pass without a note, but these are limits of the judging rules on a scene line and do not block. pass. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "조교에게 영수증 확인 뒤 즉시 환불을 약속하는 장면 대사로, 명세 구성과 판정 결과가 안정적이어서 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[1].alts에 『확인하고』 더함(화면 자료 문구 및 u17-f10 명세와 통일)"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-고서(S424)",
+            "level": "topik2-3",
+            "note": "Expresses that the next action follows after the first is finished. Intermediate sequence connector. Not yet linked to TOPIK II reading grammar."
+          },
+          {
+            "tag": "-아/어 드리다",
+            "level": "topik1",
+            "note": "Honorific benefactive form (환불해 드리다)."
+          },
+          {
+            "tag": "-겠습니다(의지·약속)",
+            "level": "topik1",
+            "note": "Formal-style intention or promise. A basic form for service situations."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "앞선 행동을 마친 뒤 그 상태를 바탕으로 뒤 행동을 이어 함을 나타내는 중급(3급) 연결 어미다.",
+            "tag": "-고서(S424)"
+          }
+        ]
+      },
+      "packet": "u17-spec-r2",
+      "reviewedAt": "2026-12-04T12:25:33.549Z"
+    },
+    {
+      "id": "u17-mb",
+      "episode": "u17",
+      "kind": "unseen",
+      "hash": "2b3ea0c97b116b0b",
+      "verdict": "fix",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix"
+        }
+      ],
+      "reasons": {
+        "claude": "교수 손님에게 늦어진 까닭(점심 주문 몰림)을 밝혀 사과하고 5분 안에 만들어 드리겠다고 말하는 처음 보는 대사다. 끝맺음, 길이, 핵심 말, 숫자 처리는 맞고 판정 시험에서 오노트도 없다. 다만 keys[3].alts의 「미안합니다」가 교수에게 높임 낱말이 맞지 않는 말을 확실한 통과로 세는 너그러움이 있어 fix로 둔다. 이것을 빼면 pass다. 문법 꼬리표를 읽기 문법에 잇는 일은 선택이다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "과제 설계와 핵심 말 구성은 탄탄하지만, 교수님께 말하는 대사인데 keys[3].alts에 『미안합니다』와 『늦어서 죄송』이 들어가 판정 시험에서 확실한 통과로 세어지므로 이를 빼고 합쇼체 『준비해 드리겠습니다』를 보태야 합니다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "keys[3].alts에서 「미안합니다」 뺌 (교수에게 높임 낱말이 맞지 않는데 확실한 통과로 세어짐)",
+        "선택: 문법 「-는 바람에(S454)」의 id를 ko2.reading.grammar의 해당 항목에 이음 (TOPIK2_읽기문법_이음 true)",
+        "선택: keys[1].alts의 「오 분」 계열은 받아 적기가 「십오 분」처럼 한글로 적을 때 겹칠 수 있다. 받아 적기 결과를 지켜보고, 필요하면 판정 쪽에서 한글 숫자도 숫자 규칙으로 다루게 함",
+        "keys[3].alts에서 『미안합니다』 · 『늦어서 죄송』 뺌",
+        "keys[2].alts에 『준비해 드리겠습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 바람에(S454)",
+            "level": "topik2-3",
+            "note": "뜻하지 않은 까닭을 말하는 중급 연결 어미로, TOPIK II 읽기 문법의 단골 항목이다."
+          },
+          {
+            "tag": "-아/어 드리겠습니다",
+            "level": "topik1",
+            "note": "봉사 표현 「-아/어 드리다」와 의지의 「-겠-」 합쇼체로, 초급 문형이다."
+          },
+          {
+            "tag": "-는데(배경)",
+            "level": "topik1",
+            "note": "앞 상황을 깔고 제안으로 잇는 초급 연결이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "예상치 못한 일 때문에 부정적인 결과가 생겼음을 나타내는 중급(3급) 핵심 연결어미입니다.",
+            "tag": "-는 바람에(S454)"
+          }
+        ]
+      },
+      "packet": "u17-u18-spec-r4",
+      "reviewedAt": "2026-12-04T14:33:53.705Z"
+    },
+    {
+      "id": "u17-mc",
+      "episode": "u17",
+      "kind": "unseen",
+      "hash": "f76eb912ce237f5b",
+      "verdict": "fix",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        }
+      ],
+      "reasons": {
+        "claude": "높임, 길이, 능력, 자연스러움은 맞고 판정 시험에 오노트도 없다. 그러나 keys[1]의 「안쪽 자리를 쓰」가 keys[0]의 「쓰고 계셔서」와 함께 들리면 탁자를 바꾼 틀린 설명(「앞 모임이 안쪽 자리를 쓰고 계셔서…」)이 확실한 통과가 된다. 또 화면 자료를 그대로 옮긴 흔한 말 「안쪽 자리는 지금 비어 있어요」가 alts에 없어 혼자 해 봄을 덜 센다. alts 두 곳을 고치면 쓸 수 있다. 「안」을 허용해 생기는 반대 방향 통과는 부정 판정 규칙의 한계로 적는다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 3 · 다른 노트 0",
+        "argon": "듣는 사람 높임, 최소 음절, 까닭과 대안 두 핵심 말, 폭넓은 허용 표현이 모두 빈틈없이 짜여 있어 오노트와 너그러움 없이 바로 쓸 수 있는 명세입니다. 화면 자료의 『4인석』 표기와 결합한 허용 표현 몇 가지만 선택 사항으로 제안합니다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 2 · 다른 노트 0",
+        "adjudication": "높임(polite·formal), 최소 음절 10, 능력, 자연스러움, 단원 과제 설계는 맞다. 판정 시험에서도 오노트가 없다. 그러나 검수자 A의 지적이 맞다. keys[1].alts의 「안쪽 자리를 쓰」는 keys[0].alts의 「쓰고 계셔서」와 한 덩어리로 함께 들릴 수 있다. 그러면 「죄송해요, 앞 모임이 안쪽 자리를 쓰고 계셔서 2시 20분에 비어요」가 확실한 통과가 된다. 이 말은 탁자를 바꿔 자료와 반대 방향으로 말했고, 지금 앉을 자리 안내도 빠졌다. 해요체이고 숫자는 모범에 있으며 부정도 없어 sure를 막을 장치가 없다. 「안쪽 자리 이용」도 「안쪽 자리 이용 중이라」로 같은 위험이 있다. 처음 보는 대사의 너그러움이므로 명세 탓으로 고쳐야 한다. 또 화면 자료를 그대로 옮긴 아주 흔한 말이 alts에 없어 혼자 해 봄을 덜 센다. 「안쪽 자리는 지금 비어 있어요」, 「안쪽 테이블을 쓰셔도 돼요」(B의 시험 말이 확신 없음), 「안쪽 4인석이 비어 있습니다」(A의 시험 말이 확신 없음)가 그렇다. 시각·좌석을 바꾼 말이 확신 없음으로 빠지는 것은 judge-7 숫자 규칙과 free 판정이 정한 대로라 괜찮다. 「안」을 허용해 반대 방향 말이 통과하는 것은 부정 판정 규칙의 한계로 적는다. B의 pass는 이 너그러움을 놓쳤다."
+      },
+      "fixes": [
+        "keys[1].alts에서 「안쪽 자리를 쓰」를 빼고 「안쪽 자리를 쓰셔도」·「안쪽 테이블을 쓰셔도」·「안쪽 4인석을 쓰셔도」 더함(「앞 모임이 안쪽 자리를 쓰고 계셔서」가 sure가 되지 않게).",
+        "keys[1].alts의 「안쪽 자리를 이용」·「안쪽 자리 이용」을 「안쪽 자리를 이용하셔도」·「안쪽 자리 이용하셔도」로 바꿈(「안쪽 자리 이용 중」을 받지 않게).",
+        "keys[1].alts에 「안쪽 자리는 비어 있어요」·「안쪽 자리가 비어 있어요」·「안쪽 자리는 지금 비어 있」·「안쪽 4인석이 비어 있습니다」·「안쪽 자리가 비어 있어서」·「안쪽 4인석으로 안내」·「안쪽 자리로 가셔도」 더함.",
+        "선택: keys[0].alts에 「앞 모임이 늦어서」 더함(주어까지 넣어 「늦어서 죄송해요」를 받지 않게).",
+        "선택: 문법[0] -는 바람에(S454)에 TOPIK II 읽기 문법 id를 이어 둠.",
+        "keys[1].alts에서 「안쪽 자리를 쓰」를 빼고 「안쪽 자리를 쓰셔도」를 더함(탁자를 바꾼 「앞 모임이 안쪽 자리를 쓰고 계셔서」가 sure가 되지 않게).",
+        "keys[1].alts의 「안쪽 자리를 이용」·「안쪽 자리 이용」을 「안쪽 자리를 이용하셔도」·「안쪽 자리 이용하셔도」로 바꿈.",
+        "keys[1].alts에 「안쪽 자리가 비어 있어요」·「안쪽 자리는 비어 있어요」·「안쪽 자리가 비어 있어서」·「안쪽 자리는 비어 있으니까」·「안쪽 자리로 가셔도」 더함(부정 「않」이 alts로 허용돼 있으므로 「비어 있」으로 끊지 않고 끝까지 적음).",
+        "선택: keys[0].alts에 「앞 모임이 늦어서」 더함(「늦어서」만 넣으면 「늦어서 죄송해요」를 받으므로 주어까지 넣음).",
+        "선택: keys[1].alts에 『안쪽 테이블을 쓰』 · 『안쪽 4인석으로 안내』 · 『안쪽 4인석을 쓰』 · 『안쪽 자리가 비어 있』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 바람에(S454)",
+            "level": "topik2-4",
+            "note": "뜻하지 않은 까닭으로 생긴 결과를 말하는 중급 연결 어미로, 4급 읽기·말하기에 자주 나온다."
+          },
+          {
+            "tag": "-(으)셔도 되다",
+            "level": "topik1",
+            "note": "허락·권유 문형으로 초급이다. 주체 높임과 함께 손님 응대에 쓰인다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-3",
+            "note": "예상치 못한 사정으로 원치 않는 결과가 생겼음을 설명하는 중급(3급) 연결어미입니다.",
+            "tag": "-는 바람에(S454)"
+          }
+        ]
+      },
+      "packet": "u17-u18-spec-r4",
+      "reviewedAt": "2026-12-04T14:33:53.705Z"
+    },
+    {
+      "id": "u18-f01",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "82d5906f4a8bb8b7",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배에게 다회용 컵 제도를 시작한 까닭을 화면 자료의 수치(제도 전 하루 180개)로 설명하는 장면 대사다. 높임 · 핵심 말 · 허용 표현 · 최소 음절이 맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없었다. 다른 수치(110개)나 「때문에」로 바꾼 말은 확신 없는 통과로 지나가지만, 장면 대사라 막지 않는다. 문법 id 잇기와 「버려졌거든요」 더하기는 선택 고침이다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "화면 자료의 제도 전 일회용 컵 수치(180개)와 목표 문형 『-으로 인해』가 명세에 알맞게 잡혀 있고, 대본 낱말 변형에서 오노트가 없어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0].id를 S456(으로 인하여)에 잇고 TOPIK2_읽기문법_이음 true로 둠",
+        "선택: keys[2].alts에 「버려졌거든요」 더함(까닭을 답할 때 흔한 해요체)",
+        "선택: keys[0].alts에 『컵으로 인해서』, keys[2].alts에 『쓰레기가 됐습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "으로 인해(으로 인하여의 관련형)",
+            "level": "topik2-4",
+            "note": "원인을 나타내는 문어적 문형으로, 칼럼 · 설명 말하기에 알맞다."
+          },
+          {
+            "tag": "-어지다(버려지다) 피동",
+            "level": "topik2-3",
+            "note": "결과를 피동으로 말한다."
+          },
+          {
+            "tag": "N씩",
+            "level": "topik1",
+            "note": "단위마다의 수량을 말한다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "『-(으)로 인하여/인해』는 칼럼·보고·설명 담화에서 원인을 나타내는 중급(4급) 문형이다.",
+            "tag": "으로 인해(S456 으로 인하여의 관련형)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f02",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "5b7b4f4c66b63b20",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "Scene line u18-f02. The politeness level for staff, the keys (reason, the 100원 amount, the charge) and the alts and variant are all consistent with the screen data. There were no false notes in the judge test or the blind test utterances, so the line passes. Only optional touch-ups are left: linking the grammar id to S456, adding a -게 되다 tag, and adding 「쓰레기 때문에」 to the alts. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "메뉴판의 일회용 컵값(100원)과 목표 문형 『-로 인해』가 명세에 잘 반영되어 있고 오노트가 없어 통과다. 본말 표기 『받게 되었어요/되었습니다』만 선택으로 더할 만하다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0].id에 S456(으로 인하여) 이음, TOPIK2_읽기문법_이음 true",
+        "선택: 문법에 「-게 되다」 꼬리표 더함",
+        "선택: keys[0].alts에 『쓰레기 때문에』 더함(쉬운 같은 뜻 말)",
+        "선택: keys[2].alts에 본말 표기 『받게 되었어요』 · 『받게 되었습니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "로 인해",
+            "level": "topik2-4",
+            "note": "A written-style reason expression related to S456 으로 인하여. It is an intermediate-to-upper-intermediate pattern that appears often in reading."
+          },
+          {
+            "tag": "-게 되다(대사 주요 문형, 꼬리표 없음)",
+            "level": "topik2-3",
+            "note": "Expresses a change in circumstances (받게 됐어요). It is a common level-3 pattern."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "『-(으)로 인하여/인해』는 격식 및 설명 담화에서 원인을 밝히는 중급(4급) 문형이다.",
+            "tag": "로 인해(S456 으로 인하여의 관련형)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f03",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "716f41f8140bc5a0",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "자료(일회용 컵 180→110개, 차이 70개, 까닭은 컵값 100원과 개인 컵 할인)와 모범 대사가 맞고, 교수에게 쓰는 높임도 맞다. 핵심 말 세 개가 까닭·양·방향을 잡고, alts는 같은 뜻과 같은 높임만 받는다. 판정 시험과 시험 말에서 오노트가 없다. 「80개」(예상치)나 「늘었습니다」에 노트를 주지 못하는 것은 judge-7 숫자 규칙과 자모 닮음의 한계이고, 장면 대사라 막지 않는다. pass이며, 문법 꼬리표 연결과 110개 변형 추가는 선택이다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "교수님께 제도 변경의 까닭과 일회용 컵 감소량을 설명하는 장면 대사로, 핵심 말과 최소 음절, 끝맺음 판정이 모두 안정적이어서 그대로 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법 꼬리표 「으로 인해」의 id를 S456(으로 인하여) 계열 TOPIK II 읽기 문법 항목에 이음.",
+        "선택: variants에 「컵값 100원과 개인 컵 할인으로 인해 일회용 컵이 하루 180개에서 110개로 줄었습니다.」 더함(자료와 맞는 다른 수치 표현을 확실한 통과로 받으려고).",
+        "선택: keys[0].alts에 『컵값 백 원으로 인해』 더함",
+        "선택: variants에 『컵값 백 원과 개인 컵 할인으로 인해 일회용 컵이 하루 칠십 개 줄었습니다.』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "으로 인해(으로 인하여 관련형)",
+            "level": "topik2-4",
+            "note": "까닭을 나타내는 문어적 연결 표현으로, 4급 수준이다. 발표·보고 말하기에 쓰인다."
+          },
+          {
+            "tag": "-었습니다(합쇼체 과거)",
+            "level": "topik1",
+            "note": "초급 종결 표현이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "격식 있는 맥락에서 원인을 나타내는 TOPIK II 4급(중급) 문형이다.",
+            "tag": "으로 인해(S456 으로 인하여의 관련형)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r2",
+      "reviewedAt": "2026-12-04T12:20:11.527Z"
+    },
+    {
+      "id": "u18-f04",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "fa636b04d8335598",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배에게 해요체로 「-는 한」 조건을 말하는 장면 대사다. 높임 · 핵심 말 · 허용 표현 · 길이가 맞고, 블라인드 시험 말과 판정_시험에서 오노트가 없다. 목표 문형을 빼거나 바꾼 말이 노트를 받지 못하는 것은 짧은 어절 · 자모 닮음 때문인 판정 규칙의 한계로, 장면 대사라 막지 않는다. 조건 내용 핵심 말 더하기는 선택으로 적었다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "목표 문형 『-는 한』과 부정 호응이 명세에 자연스럽게 잡혀 있고 오노트가 없어 통과다. 조건의 핵심 대상인 『개인 컵』과 합쇼체 허용 표현 일부는 선택 다듬기로 보탤 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys에 「개인 컵」(alts 「텀블러」 · 「개인 텀블러」) 더함 — 조건 내용이 다른 말로 바뀐 말을 확실한 통과에서 빼기 위함(2음절이라 노트는 나지 않고 확신 없음으로만 빠진다)",
+        "선택: 문법[0] 「-는 한」에 id와 TOPIK II 읽기 문법 이음을 채움",
+        "선택: keys에 『개인 컵』(alts: 『개인컵』 · 『텀블러』) 더함",
+        "선택: keys[2].alts에 『줄어들지 않습니다』 · 『줄지 않을 겁니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 한(S455)",
+            "level": "topik2-4",
+            "note": "조건 한정 「-는 한」. 중급 후반 문형으로 이 대사의 목표 표현이다."
+          },
+          {
+            "tag": "-지 않다",
+            "level": "topik1",
+            "note": "긴 부정 「늘지 않는 · 줄지 않아요」"
+          },
+          {
+            "tag": "-는(관형형)",
+            "level": "topik1",
+            "note": "「가져오는 학생」"
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "『-는 한』은 조건의 범위나 한계를 제한할 때 쓰는 중급(4급) 연결 문형이다.",
+            "tag": "-는 한(S455)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f05",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "5f5ed5754b3d3649",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "카페 직원이 처음 온 손님에게 개인 컵 할인이 늘 된다고 답하는 장면 대사다. 높임 · 핵심 말 · 허용 표현이 화면 자료와 맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없다. 틀린 금액 · 부정 · 「가져오시는 한」을 뺀 말이 노트 없이 지나가는 것은 판정 규칙의 한계로 적되 장면 대사라 막지 않는다. 문법 꼬리표 잇기와 흔한 쉬운 말 더하기는 선택 다듬기로 남긴다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "손님에게 개인 컵 할인 조건을 안내하는 장면 대사로, 높임·최소 음절·핵심 말과 허용 표현이 화면 메뉴판 자료와 잘 맞고 오노트가 없어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0].id를 TOPIK II 읽기 문법의 「-는 한」 항목에 잇는다(TOPIK2_읽기문법_이음 true).",
+        "선택: keys[2].alts에 「할인이 돼요」 · 「할인받으실 수 있어요」를 더한다(흔한 쉬운 말).",
+        "선택: 능력 이름 「겪은 일과 그 까닭 말하기」가 조건 · 규칙 안내 대사에는 좁으니, 안내 · 설명 능력이 따로 있으면 그쪽에 잇는 것을 검토한다.",
+        "선택: keys[2].alts에 『깎아 드립니다』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 한(S455)",
+            "level": "topik2-4",
+            "note": "조건 「~하는 한」. 중급 후반 문형으로, 이 대사의 목표 표현이다."
+          },
+          {
+            "tag": "-든지(언제든지)",
+            "level": "topik2-3",
+            "note": "의문사 + -든지. 중급 초반이다."
+          },
+          {
+            "tag": "-아/어 드리다(허용 변형)",
+            "level": "topik1",
+            "note": "높임 보조동사. 초급이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "앞 내용이 뒤 내용의 조건·한계임을 나타내는 『-는 한』은 중급 후반(TOPIK II 4급) 핵심 연결어미다.",
+            "tag": "-는 한(S455)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f06",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "90164b61593596c0",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "직원에게 하는 해요체 대사로, -는 한 문형과 전망을 핵심 말로 잘 잡았다. 판정 시험과 블라인드 시험 말에서 맞는 말은 모두 확실한 통과였다. 시험 말은 다음과 같다. 통과: 「지금처럼 다회용 컵 대여가 이어지는 한 계속 줄 거예요」, 「다회용 컵 대여가 이어지는 한 계속 줄 거예요」, 「조교님, 다회용 컵 대여가 지금처럼 이어지는 한 일회용 컵은 계속 줄 거예요」, 「네, … 줄 겁니다」. 노트를 줄 말: 「… 줄 거야」, 「줄 거예요」, 「… 이어지면 계속 줄 거예요」, 「다회용 컵 사용이 …」, 「… 계속 늘 거예요」. 이 가운데 반말 「거야」, 문형을 바꾼 말, 두 음절 「대여」를 바꾼 말, 한 소리 차이(늘/줄)는 판정 규칙의 한계로 노트가 나지 않을 수 있다. 장면 대사라 막지 않는다. 문법 꼬리표 연결 등은 선택 다듬기로 남긴다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 4 · 다른 노트 0",
+        "argon": "조교에게 일회용 컵 감소 전망과 조건을 말하는 장면 대사로, 핵심 말 구성과 최소 음절이 탄탄하며 오노트 없이 잘 작동한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법 「-는 한(S455)」에 id를 달고 TOPIK2_읽기문법_이음을 ko2.reading.grammar의 -는 한 항목에 연결",
+        "선택: 문법 꼬리표에 「-(으)ㄹ 거예요(추측)」 더함",
+        "선택: keys[2].alts에 「줄어들 것 같아요」 더함",
+        "선택: keys[1].alts에 『빌려주는』 · 『빌리는』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-는 한(S455)",
+            "level": "topik2-4",
+            "note": "조건을 한정하는 4급 문형으로, 이 대사의 목표 표현이다."
+          },
+          {
+            "tag": "-(으)ㄹ 거예요(추측)",
+            "level": "topik1",
+            "note": "꼬리표 없음. 전망을 말하는 초급 문형이다."
+          },
+          {
+            "tag": "-처럼",
+            "level": "topik1",
+            "note": "꼬리표 없음. 「지금처럼」의 비교 조사다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "조건이 유지되는 범위를 나타내는 『-는 한』은 TOPIK II 4급 수준 문형이다.",
+            "tag": "-는 한(S455)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f07",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "30b0d82f8f03e4d6",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배에게 하는 해요체 대사이고, 화면 자료(점심 뒤 금방 참 · 하루 두 번)와 맞다. 핵심 말 「차기에 · 두 번 · 비워요」가 목표 문형과 물은 정보를 잡고, alts · variants도 맞다. 판정 시험과 시험 말에서 오노트가 없다. 「세 번」으로 잘못 말해도 노트가 나지 않지만, 이는 두 음절 핵심 말에 대한 판정 규칙의 한계이고 장면 대사라 막지 않는다. 문법 id 잇기 등은 선택 다듬기다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "선배에게 반납함을 하루 두 번 비우는 까닭을 설명하는 장면 대사로, 목표 문형과 핵심 정보, 노트 작동까지 모두 깔끔하게 갖춰져 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0] -기에(S417)를 ko2.reading.grammar의 해당 id에 잇고 TOPIK2_읽기문법_이음 true로 둠",
+        "선택: variants에 「반납함이 점심 뒤에 금방 차기에 하루 두 번, 오후 2시하고 6시에 비워요.」 더함(자료에 있는 시각을 더한 맞는 말을 확실한 통과로 셈)",
+        "선택: keys[0].alts의 「가득 차기에 · 꽉 차기에」는 「차기에」를 품어 겹치므로 정리해도 됨"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-기에(S417)",
+            "level": "topik2-4",
+            "note": "까닭을 나타내는 -기에, 4급 문형. 뒤 절이 명령 · 청유가 아니어서 쓰임이 맞다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "앞 절이 뒤 절의 까닭이나 근거임을 나타내는 『-기에』는 TOPIK II 4급 수준 연결어미다.",
+            "tag": "-기에(S417)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f08",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "780ec0c5ba53ab1a",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "조교에게 다회용 컵 보증금을 받는 까닭을 -기에로 설명하는 장면 대사다. 받는 끝맺음 · 핵심 말 · 허용 표현 · 최소 음절이 모두 맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없다. -기에를 「있어서」로 바꾼 말, 부정이 빠진 말, 자료와 다른 수치는 판정 규칙 한계로 노트 없이 지나가지만 장면 대사라 막지 않는다. 숫자 표기 변형 추가와 문법 id 잇기는 선택으로 적는다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "조교에게 다회용 컵 보증금을 받는 까닭을 설명하는 장면 대사로, 높임·핵심 말·최소 음절이 잘 짜여 있고 오노트가 없어 통과다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: variants에 「컵을 반납하지 않는 분이 있기에 보증금 1000원을 받습니다.」 더함 — 받아 적기가 금액을 아라비아 숫자로 적을 때 숫자 규칙 때문에 확실한 통과에서 빠지지 않게",
+        "선택: 문법 -기에(S417)의 id를 채우고 TOPIK II 읽기 문법(ko2.reading.grammar)의 까닭 연결 어미 항목에 이음",
+        "선택: keys[1].alts에 『분이 계시기에』 · 『분들이 계시기에』 더함",
+        "선택: variants에 『컵을 반납하지 않는 분이 있기에 보증금 1000원을 받습니다.』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-기에(S417)",
+            "level": "topik2-4",
+            "note": "까닭을 나타내는 연결 어미로, 글말 · 격식 있는 설명에 쓰인다. TOPIK II 중급 읽기 문법에서 자주 나오지만 아직 이어져 있지 않다."
+          },
+          {
+            "tag": "-지 않- / 안 (부정)",
+            "level": "topik1",
+            "note": "「반납하지 않는 · 안 돌려주는」의 부정은 초급 문형이다."
+          },
+          {
+            "tag": "-습니다 (합쇼체)",
+            "level": "topik1",
+            "note": "직원이 규정을 설명하는 격식 끝맺음이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "앞선 사실을 근거로 뒤의 조치를 설명하는 『-기에』는 TOPIK II 4급 수준 문형이다.",
+            "tag": "-기에(S417)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f09",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "5c2533674d99d877",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "화면 자료(들고 다니기 불편해서 45%)와 맞는 대사이고, 핵심 말 · 허용 표현 · 최소 음절이 모두 알맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 문법 꼬리표 id 잇기만 선택 고침으로 두고 pass로 판정한다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "처음 온 손님에게 설문 수치(45%)를 근거로 다회용 컵 대여 이유를 설명하는 장면 대사로, 높임·최소 음절·핵심 말과 허용 표현이 모두 탄탄하게 짜여 있어 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법[0] 「-기에(S417)」의 id를 ko2.reading.grammar의 -기에(이유) 항목에 이어 TOPIK2_읽기문법_이음 true로 둔다.",
+        "선택: keys[3].alts에 「빌려드려요」(붙여 쓴 꼴)를 더해 받아 적기 띄어쓰기 차이를 덮는다.",
+        "선택: keys[1].alts에 『사십오 프로』, 『사십오프로』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-기에(S417)",
+            "level": "topik2-4",
+            "note": "까닭을 나타내는 연결 어미이고 글말 느낌이 있다. TOPIK II 읽기에 자주 나온다."
+          },
+          {
+            "tag": "-다는(간접 인용 관형형)",
+            "level": "topik2-3",
+            "note": "「불편하다는 학생」처럼 들은 말을 꾸밈말로 옮긴다."
+          },
+          {
+            "tag": "-나(수량 강조)",
+            "level": "topik2-3",
+            "note": "「45퍼센트나」처럼 수량이 많음을 강조한다."
+          },
+          {
+            "tag": "-아/어 드리다",
+            "level": "topik1",
+            "note": "손님에게 쓰는 겸양 표현이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "까닭이나 근거를 조금 격식 있게 밝히는 연결어미로 TOPIK II 4급 수준에 맞는다.",
+            "tag": "-기에(S417)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f10",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "bd5c06dc14bf33cc",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "선배 하린의 물음에 화면 자료(다회용 컵 대여 첫 주 하루 50개)대로 답하는 장면 대사다. 높임, 핵심 말(보시다시피 · 50개 · 빌려 갔어요), 허용 표현, 최소 음절이 모두 맞다. 판정 시험과 블라인드 시험 말에서 오노트가 없다. 다른 수치나 반대 방향의 말이 노트 없이 지나가는 것은 판정 규칙의 한계이고, 장면 대사라 막지 않는다. 문법 꼬리표의 TOPIK II 읽기 문법 이음만 선택 다듬기로 남긴다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 2 · 다른 노트 0",
+        "argon": "선배와 함께 첫 주 기록표를 보며 다회용 컵 대여 수치를 설명하는 장면 대사로, 핵심 말과 허용 표현, 최소 음절이 모두 알맞아 그대로 통과한다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: 문법 -다시피(S419)의 id를 TOPIK II 읽기 문법(ko2.reading.grammar)의 -다시피 항목에 이음(TOPIK2_읽기문법_이음 true)",
+        "선택: 수치 「50개」를 빼거나 자료와 다른 수치(110 · 40)로 말하면 노트 없이 지나가는 것은 판정 규칙(숫자 핵심 말 · judge-7 숫자 처리)의 한계로 기록해 둠 — 명세로는 고칠 것 없음",
+        "선택: keys[1].alts에 『오십개』, 『쉰개』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-다시피(S419)",
+            "level": "topik2-4",
+            "note": "「보시다시피」 — 중급 후반 문형, 이 줄의 목표 표현"
+          },
+          {
+            "tag": "-아/어 가다(빌려 가다)",
+            "level": "topik2-3",
+            "note": "동작 후 이동의 보조 동사 결합, 학습자에게 익숙함"
+          },
+          {
+            "tag": "-씩",
+            "level": "topik1",
+            "note": "「하루 50개씩」 — 초급 보조사"
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "듣는 사람도 눈으로 보아 알 수 있는 사실을 근거로 드는 연결어미로 TOPIK II 4급 수준에 맞는다.",
+            "tag": "-다시피(S419)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f11",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "f1521fbcd98f2e8c",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "카페 직원으로서 조교에게 안내문을 근거로 보증금 반납을 설명하는 장면 대사다. 받는 끝맺음(polite·formal), 핵심 말(-다시피 · 반납 조건 · 천 원), alts가 화면 자료와 맞고, 판정 시험과 블라인드 시험 말에서 오노트가 없다. 수치를 바꾼 말(오백/이천 원)은 노트 없이 지나가지만 장면 대사라 막지 않는다. 문법 꼬리표를 잇는 것과 능력 이름 맞추기는 선택 다듬기로 두고 pass한다. / 시험 말 9 — 오노트 0 · 너그러움 1 · 확신 아님 0 · 노트 없음 3 · 다른 노트 0",
+        "argon": "핵심 서술어인 '돌려 드려요'가 keys에서 빠져 반대 방향 발화('내셔야 해요')나 '돌려줘' 같은 반말을 거르지 못하고, '천 원'의 alts에 '보증금'이 들어 있어 금액 누락이나 오답 금액('보증금 오백 원')까지 통과시키므로 명세를 고쳐야 한다. / 시험 말 10 — 오노트 0 · 너그러움 1 · 확신 아님 1 · 노트 없음 2 · 다른 노트 0",
+        "adjudication": "This is a scene line (practice, not counted as assessment), so the only thing that blocks is a false note: a correct line in the script's words getting a note. No false note appears in the judge tests or in either reviewer's probes. B's probe that adds 조교님 at the end came back as an unsure pass, which is acceptable. The accepted endings (polite · formal) fit a staff listener, and dropping the final 요 gets an ending note. The three keys, -다시피, the return condition and 천 원, carry the line's purpose. Their alts (적혀/나와 있다시피, 반납하면, 1000원, 보증금) say the same fact as the screen data, the 1,000-won deposit. B's points do not block a scene line under the strictness criterion, and only show places where the judge fails to give a note: 「천 원을 내셔야 해요」 (opposite direction) is a sure pass, 「보증금 오백 원」 (wrong amount) is an unsure pass under the number rule, and 「돌려줘」 (반말) gets no ending note. A's 「메뉴판에」 probe passes the same way. Adding 「돌려 드려요」 as a key and removing 보증금 are optional refinements. Calling 보증금 a different fact is mistaken. It points to the same 1,000 won in the screen data. The -다시피 grammar tag has no id and no link to the TOPIK II reading grammar, and the skill name says 「겪은 일과 그 까닭 말하기」 although the line explains a procedure. Both are optional. Level (-다시피, a level-4 pattern) and naturalness are fine."
+      },
+      "fixes": [
+        "Optional: add 『써 있다시피』 and 『쓰여있다시피』 to keys[0].alts (common spoken and transcription forms).",
+        "Optional: to give notes for opposite-direction or 반말 statements, consider adding keys {\"word\": \"돌려 드려요\", \"alts\": [\"돌려 드립니다\", \"돌려드려요\", \"돌려드립니다\"]} (this does not block a scene line).",
+        "Optional: give 문법[0] (-다시피, S419) an id and link it to the -다시피 item in TOPIK II reading grammar (ko2.reading.grammar).",
+        "Optional: the skill name 「겪은 일과 그 까닭 말하기」 does not quite fit a line that explains a procedure; if an explanation/guidance skill exists, consider moving the line there.",
+        "선택: 문법[0](-다시피, S419)에 id를 달고 TOPIK II 읽기 문법(ko2.reading.grammar)의 -다시피 항목과 잇는다.",
+        "선택: 능력 이름이 「겪은 일과 그 까닭 말하기」라 안내 · 절차 설명 대사와 조금 어긋난다. 설명·안내 계열 능력이 따로 있으면 그쪽으로 옮길지 검토한다.",
+        "선택: keys[0].alts의 「보시다시피」 옆에 「안내문에서 보시다시피」 꼴을 염두에 두고, 판정_시험의 바꿈 말(「안내문에 보시다시피」)은 어색하므로 녹음 예시로는 쓰지 않는다.",
+        "keys에 {\"word\": \"돌려 드려요\", \"alts\": [\"돌려 드립니다\", \"돌려줘요\", \"돌려받으세요\", \"돌려받으실 수 있어요\", \"환불해 드려요\", \"환불해 드립니다\"]} 더함",
+        "keys[2].alts에서 『보증금』 뺌",
+        "keys[0].alts에 『써 있다시피』, 『쓰여있다시피』, 『써있다시피』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-다시피(S419)",
+            "level": "topik2-4",
+            "note": "「쓰여 있다시피 · 보시다시피」 — 중급 후반 근거 제시 문형으로 이 대사의 목표 표현이다."
+          },
+          {
+            "tag": "-(으)ㄹ 때 / -(으)시면",
+            "level": "topik1",
+            "note": "「반납하실 때 · 반납하시면」 — 초급 조건 · 시간 표현이다."
+          },
+          {
+            "tag": "-아/어 드리다",
+            "level": "topik1",
+            "note": "「돌려 드려요」 — 초급 겸양 표현이다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "안내문 등에 적힌 내용을 근거로 환기하는 연결어미로 TOPIK II 4급 수준에 맞는다.",
+            "tag": "-다시피(S419)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-f12",
+      "episode": "u18",
+      "kind": "scene",
+      "hash": "abb26fe3a1bee27d",
+      "verdict": "pass",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        }
+      ],
+      "reasons": {
+        "claude": "The model line, variant and keys match the screen material (disposable cups 70%), and the ending, length and key judgments work without false notes. The 「알다시피」 and negation/number-change cases are judge-rule limits, and since this is a scene line they do not block. Pass, with optional fixes to add 「칠십 프로」 and link the grammar id. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0",
+        "argon": "선배에게 학보 설문의 일회용 컵 사용 비율(70%)을 근거로 짚어 주는 장면 대사로, 핵심 말·허용 표현·최소 음절과 판정 시험 결과가 모두 깔끔해 그대로 쓸 수 있다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 0 · 노트 없음 1 · 다른 노트 0"
+      },
+      "fixes": [
+        "선택: keys[1].alts에 『칠십 프로』 · 『칠십프로』 더함(퍼센트를 프로로 말한 것이 한글로 받아 적힐 때)",
+        "선택: 문법 「-다시피(S419)」에 TOPIK II 읽기 문법 id 연결",
+        "선택: keys[1].alts에 『칠십 프로』, 『칠십프로』 더함",
+        "선택: keys[2].alts에 『1회용 컵』, 『1회용컵』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-다시피(S419)",
+            "level": "topik2-4",
+            "note": "Honorific 「아시다시피」. Mid-intermediate pattern for something the listener already knows."
+          },
+          {
+            "tag": "-는다고 하다(허용 변형)",
+            "level": "topik2-3",
+            "note": "Indirect quotation in 「쓴다고 했어요」."
+          },
+          {
+            "tag": "해요체 -아요/어요",
+            "level": "topik1",
+            "note": "Ending 「써요」."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "듣는 사람도 이미 알고 있는 사실을 환기하며 근거를 드는 연결어미로 TOPIK II 4급 수준에 맞는다.",
+            "tag": "-다시피(S419)"
+          }
+        ]
+      },
+      "packet": "u18-spec-r1",
+      "reviewedAt": "2026-12-04T12:04:28.409Z"
+    },
+    {
+      "id": "u18-mb",
+      "episode": "u18",
+      "kind": "unseen",
+      "hash": "994276565c828618",
+      "verdict": "fix",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        }
+      ],
+      "reasons": {
+        "claude": "핵심 말 · 허용 표현은 자료(60%, 400명 중 240명)와 맞고, 다른 수치 · 반대 방향 · 다른 까닭은 숫자 · 부정 규칙과 핵심 말로 막혀 너그러움이 없다. 다만 minSyllables 10이 「60%」로 받아 적힌 짧은 맞는 답(「60%가 할인하면 가져온대요」, 한글 9음절)에 길이 노트를 내어 처음 보는 대사에서 오노트가 된다. minSyllables를 8로 고치면 쓸 수 있다. / 시험 말 9 — 오노트 0 · 너그러움 0 · 확신 아님 2 · 노트 없음 3 · 다른 노트 0",
+        "argon": "설문 근거의 세 핵심 요소와 높임·길이 설정이 잘 갖춰져 있고 틀린 수치나 반대 진술도 확실한 통과에서 잘 차단됩니다. 『시작했어요』를 생략하고 이유 종결형으로 마치는 구어 변형만 선택 보완으로 제안합니다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 4 · 노트 없음 2 · 다른 노트 0",
+        "adjudication": "핵심 말 셋(할인 조건 · 가져오겠다는 의향 · 60퍼센트)은 화면 자료와 맞습니다. 240명 · 절반 넘게 · 과반 같은 alts도 같은 사실을 받습니다. 높임은 선배에게 맞게 해요체 · 합쇼체만 받습니다. 70퍼센트 · 15퍼센트 같은 다른 수치는 숫자 규칙으로, 「가져오지 않겠다」는 부정 규칙으로, 다른 까닭(불편해서 45퍼센트)은 핵심 말이 빠져 모두 확신 아님이 됩니다. 그래서 너그러움은 없습니다. 끝맺음 · 길이 노트 시험 말도 맞게 걸렸습니다. A가 든 오노트 예 「60%가 할인하면 가져온대요」는 실제로 한글 10음절이라 길이 노트가 나지 않습니다(A의 셈이 틀렸습니다). 그래도 A가 짚은 위험 자체는 맞습니다. 받아 적기가 숫자를 「60%」로 적으면 한글 음절이 빠집니다. 그러면 「60%가 가져오겠다고 해서요」(9음절)처럼 선배 질문에 기대어 할인을 생략한 자연스러운 맞는 짧은 답이 minSyllables 10에서 길이 노트를 받고, 처음 보는 대사라 incorrect로 남습니다. 8로 내려도 「60%라서요」 · 「60퍼센트나 돼서요」(7) · 「할인 때문에요」(6) 같은 한두 낱말 답은 그대로 걸러집니다. 판정 시험에서 「할인을 해 주면」 · 「절반 넘게」 · 「60퍼센트」를 넣은 말이 확신 아님으로 나오는데(「반 넘게」 · 「240명」은 확실), 노트가 아니라 막지는 않습니다. 다만 「혼자 해 봄」 인정 폭을 줄이므로 도구 쪽 확인을 적어 둡니다."
+      },
+      "fixes": [
+        "minSyllables 8 (숫자가 「60%」로 받아 적히면 한글 음절이 빠져 「60%가 가져오겠다고 해서요」(9음절) 같은 맞는 짧은 답에 길이 노트가 남)",
+        "선택: keys[1].alts에 「가져온대요」 · 「가져오겠대요」 더함",
+        "선택: variants에 「할인해 주면 개인 컵을 가져오겠다는 학생이 60퍼센트나 돼서요.」 더함",
+        "선택: 문법 꼬리표 -기에(S417)에 id를 달고 TOPIK II 읽기 문법(ko2.reading.grammar)에 이음",
+        "선택(도구 확인): 「할인을 해 주면」 · 「60퍼센트」 · 「절반 넘게」 alts를 넣은 말이 확신 아님으로 나오는 까닭 확인 — 「반 넘게」 · 「240명」은 확실로 나와 일관되지 않음",
+        "minSyllables 8 (숫자가 「60%」로 받아 적히면 한글 음절이 빠져 「60%가 할인하면 가져온대요」 같은 맞는 짧은 답에 길이 노트가 남)",
+        "선택: variants에 『할인해 주면 개인 컵을 가져오겠다는 학생이 60퍼센트나 돼서요.』 · 『할인해 주면 개인 컵을 가져오겠다는 학생이 60퍼센트라서요.』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-기에(S417)",
+            "level": "topik2-4",
+            "note": "까닭을 밝히는 문어적 연결 어미로, 4급 문형이다. 장면 대사 f07~f09와 같은 목표 문형이다."
+          },
+          {
+            "tag": "-겠다는(간접인용 관형형)",
+            "level": "topik2-3",
+            "note": "「가져오겠다는 학생」 꼴의 인용 관형이다."
+          },
+          {
+            "tag": "수량 + -나 되다",
+            "level": "topik2-3",
+            "note": "「60퍼센트나 됐기에」에서 수량이 많음을 강조한다."
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "객관적인 사실이나 설문 결과를 근거·이유로 제시할 때 쓰는 중급(4급) 연결어미입니다.",
+            "tag": "-기에(S417)"
+          }
+        ]
+      },
+      "packet": "u17-u18-spec-r4",
+      "reviewedAt": "2026-12-04T14:33:53.705Z"
+    },
+    {
+      "id": "u18-mc",
+      "episode": "u18",
+      "kind": "unseen",
+      "hash": "f4a466b4b3602244",
+      "verdict": "fix",
+      "rubric": "drama-spec-r6",
+      "by": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix"
+        }
+      ],
+      "reasons": {
+        "claude": "높임 · 길이 · 핵심 말 구성은 맞고 오노트도 없다. 다만 keys[3].alts의 한글 수사(오십 퍼센트 · 오십 프로 · 육십 개 등)가 r6 숫자 규칙을 비켜 가, 「육십 퍼센트 줄었어요」 같은 틀린 수치가 처음 보는 대사에서 확실한 통과가 된다. 이 alts를 빼면 통과할 수 있다. / 시험 말 10 — 오노트 0 · 너그러움 0 · 확신 아님 2 · 노트 없음 2 · 다른 노트 0",
+        "argon": "교직원 상대 높임, 최소 음절, 『보시다시피』와 일회용 컵 절반 감소 핵심 말 및 허용 표현이 잘 짜여 있어 오노트와 너그러움 없이 바로 쓸 수 있습니다. 『60개로』 뒤에 부사가 붙는 경우까지 받도록 단독 어절 추가만 선택 사항으로 제안합니다. / 시험 말 8 — 오노트 0 · 너그러움 0 · 확신 아님 1 · 노트 없음 1 · 다른 노트 0",
+        "adjudication": "교직원에게 해요체·합쇼체만 받는 끝맺음, 최소 7음절, 핵심 말 넷(보시다시피 · 일회용 컵 · 줄었다 · 절반)은 맞다. 두 검수자의 블라인드 시험 말에서도 맞는 말에 끝맺음·길이 노트가 나온 일은 없다. 확신 아님으로 빠진 「반으로 줄었습니다」 · 「절반이나」 같은 말은 오노트가 아니고 판정 쪽 특성이다. 「45개로 줄었어요」 · 「30개로 줄었어요」 · 「줄지 않았어요」가 노트 없이 지나가는 것도 확신 없는 통과라 괜찮다. 다만 A의 지적은 맞다. keys[3].alts의 한글 수사(오십 퍼센트 · 오십퍼센트 · 오십 프로 · 육십 개 · 육십 개로 줄었어요)는 아라비아 숫자가 아니어서 r6 숫자 규칙에 걸리지 않고, 자모 닮음으로만 판정된다. 「육십 퍼센트」와 「오십 퍼센트」는 홀소리 하나와 받침 하나만 달라 닮음이 0.8을 넘는다. 그래서 「네, 보시다시피 일회용 컵이 육십 퍼센트 줄었어요」처럼 자료와 다른 수치(60% 감소)가 처음 보는 대사에서 확실한 통과가 된다. 「오십 개 줄었어요」도 「육십 개」에 걸려 같은 일이 난다. 이는 처음 보는 대사의 너그러움이라 pass로 둘 수 없다. B는 이 위험을 보지 못했다. 한글 수사 alts를 빼면 받아 적기가 한글 수사로 적은 맞는 말은 확신 아님으로 빠질 뿐이고, 오노트는 생기지 않는다."
+      },
+      "fixes": [
+        "keys[3].alts에서 「오십 퍼센트」 「오십퍼센트」 「오십 프로」 「육십 개」 「육십 개로 줄었어요」 뺌 — 한글 수사는 r6 숫자 규칙을 비켜 「육십 퍼센트/육십 프로/오십 개 줄었어요」(자료와 다른 수치)를 확실한 통과로 받는다.",
+        "선택: keys[3].alts에 「60개로」 · 「60개나」 더하고, 술어를 품은 「60개로 줄었어요 · 60개로 줄었습니다 · 60개로 줄어들었어요 · 60개로 줄어들었습니다 · 60개로 감소했어요 · 60개나 줄었어요 · 60개나 줄었습니다」는 정리(keys[2]와 겹침).",
+        "선택: 「줄었습니다」 · 「줄어들었어요」 · 「절반이나」 · 「50퍼센트나」로 바꾼 흔한 맞는 말이 확신 아님으로 나오는 까닭을 판정 쪽에서 확인(혼자 해 봄을 덜 센다).",
+        "선택: 문법 꼬리표 -다시피(S419)에 id를 달고 TOPIK II 읽기 문법에 이음.",
+        "keys[3].alts에서 「오십 퍼센트」 「오십퍼센트」 「오십 프로」 「육십 개」 「육십 개로 줄었어요」 뺌 — 한글 수사는 숫자 규칙을 비켜 「육십 퍼센트/육십 프로」(자료와 다른 60% 감소)가 확실한 통과가 된다.",
+        "선택: keys[3].alts의 술어를 품은 「60개로 줄었어요 · 60개로 줄었습니다 · 60개로 줄어들었어요 · 60개로 줄어들었습니다 · 60개로 감소했어요 · 60개나 줄었어요 · 60개나 줄었습니다」를 「60개로」 · 「60개나」로 줄여 keys[2]와의 겹침 정리.",
+        "선택: 「줄었습니다」 · 「절반이나」 · 「50퍼센트나」 바꿈이 확신 아님으로 나오는 까닭을 판정 쪽에서 확인(흔한 맞는 말의 혼자 해 봄을 덜 센다).",
+        "선택: keys[3].alts에 『60개로』 · 『육십 개로』 더함"
+      ],
+      "grammarLevels": {
+        "claude": [
+          {
+            "tag": "-다시피(S419)",
+            "level": "topik2-4",
+            "note": "「보시다시피 · 아시다시피」 — 근거를 내세우는 4급 문형"
+          },
+          {
+            "tag": "-(으)ㄴ 뒤",
+            "level": "topik2-3",
+            "note": "「대여를 시작한 뒤」 — 시간 순서, 3급 수준"
+          }
+        ],
+        "argon": [
+          {
+            "level": "topik2-4",
+            "note": "듣는 사람도 직접 보거나 알고 있는 사실을 근거로 확인하며 말할 때 쓰는 중급(4급) 어미입니다.",
+            "tag": "-다시피(S419)"
+          }
+        ]
+      },
+      "packet": "u17-u18-spec-r4",
+      "reviewedAt": "2026-12-04T14:33:53.705Z"
     }
   ],
-  "updatedAt": "2026-11-03T17:15:55.108Z"
+  "updatedAt": "2026-12-04T14:33:53.705Z"
 }

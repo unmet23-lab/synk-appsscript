@@ -1,0 +1,524 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u17",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-04",
+  "note": "TOPIK 3→4급 뼈대 U17 「손님 불만 중재」의 문법 빈칸 · 듣기(experiences/topik-units/u17.json). 문장 · 대화는 모두 자체 창작이고 카페 사정과 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u17-001",
+      "rev": 2,
+      "family": "tii-u17-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "점심에 갑자기 폭우가 (   ) 카페에 우유를 싣고 오던 차가 평소보다 20분이나 늦게 도착했다.",
+      "script": null,
+      "question": "(   )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "쏟아지더라도",
+        "쏟아지는 바람에",
+        "쏟아지느라고",
+        "쏟아진 덕분에"
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "빈칸 뒤에 「우유를 싣고 오던 차가 평소보다 20분이나 늦게 도착했다」라는 좋지 않은 결과가 나와요. 갑자기 쏟아진 폭우처럼 뜻하지 않은 일이 원인이 되어 일이 틀어졌을 때는 「-는 바람에」를 써요. 「-느라고」는 주어가 어떤 일을 하느라 다른 일을 못 했을 때 쓰는데, 비는 무엇을 하느라 그런 것이 아니에요.",
+        "en": "After the blank comes a bad result: 「우유를 싣고 오던 차가 평소보다 20분이나 늦게 도착했다」 (the truck bringing milk arrived a full 20 minutes later than usual). When an unexpected event, like a sudden downpour, causes things to go wrong, you use 「-는 바람에」 (because something unexpected happened). 「-느라고」 (because I was busy doing) is used when someone couldn't do something because they were busy doing another thing, but the rain wasn't busy doing anything.",
+        "mn": "Хоосон зайны дараа 「우유를 싣고 오던 차가 평소보다 20분이나 늦게 도착했다」 (сүү ачиж ирж явсан машин ердийнхөөсөө бүр 20 минут хоцорч ирсэн) гэсэн муу үр дүн байна. Гэнэт асгарсан аадар бороо шиг санаандгүй зүйл шалтгаан болж ажил бүтэлгүйтсэн үед 「-는 바람에」 (санаандгүй зүйлээс болж)-ийг хэрэглэдэг. 「-느라고」 (...хийх гээд завгүй байснаас болж) нь хэн нэгэн ямар нэг зүйл хийх гээд өөр зүйлээ хийж чадаагүй үед хэрэглэгддэг бөгөөд бороо юм хийх гээд ингэсэн биш."
+      },
+      "choiceNotes": [
+        "「-더라도」는 앞의 일을 인정해도 뒤의 일을 할 때 써요. 폭우가 쏟아진 것과 차가 늦게 도착한 것은 원인과 결과예요.",
+        "뜻하지 않은 일(갑자기 쏟아진 폭우)이 원인이 되어 일이 틀어졌으니 맞아요.",
+        "「-느라고」는 주어가 어떤 일을 하느라 다른 일을 못 했을 때 써요. 비가 무엇을 하느라 그런 것이 아니에요.",
+        "「-(으)ㄴ 덕분에」는 좋은 결과의 원인에 써요. 차가 늦게 도착한 것은 좋은 결과가 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나이고 보기·해설이 좋은 문법 빈칸 문항입니다. 다만 일상 한 문장에 3급 문형이라 난도 칸을 1로 내리는 것이 맞습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "f46e37254adfa893",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문법 변별과 해설 번역은 정확하나, 어휘·문형이 3급(difficulty 1) 수준이라 설정된 난도(4급, difficulty 2)와 맞지 않고 같은 묶음의 u003 대본에 정답 표현이 그대로 노출되어 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "f46e37254adfa893",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답 셋이 각각 분명한 까닭으로 지워지는 깔끔한 문법 빈칸 문항이에요. 해설 세 언어도 정확해 그대로 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "33dd404548844894",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "「-는 바람에」의 부정적 인과 제약을 묻는 3급 문법 빈칸 문항으로 오답 구성과 3개 언어 해설 모두 정확하여 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "33dd404548844894",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u17-002",
+      "rev": 2,
+      "family": "tii-u17-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "손님, 시간이 조금 (   ) 처음부터 다시 만들어 드리겠습니다.",
+      "script": null,
+      "question": "(   )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "걸리는 바람에",
+        "걸리고서",
+        "걸리는 탓에",
+        "걸리더라도"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "뒤에 「다시 만들어 드리겠습니다」라는 앞으로 할 일이 나와요. 시간이 걸리는 것을 인정해도 그 일을 하겠다는 뜻이니 「-더라도」가 맞아요. 「-는 바람에」와 「-는 탓에」는 이미 일어난 좋지 않은 결과의 원인에 써서 「-겠습니다」와 어울리지 않아요.",
+        "en": "After the blank comes something the speaker will do: 「다시 만들어 드리겠습니다」 (I will make it again for you). The meaning is that even if it takes a little time, the speaker will still do it, so 「-더라도」 (even if) is correct. 「-는 바람에」 (because something unexpected happened) and 「-는 탓에」 (because of, for a bad result) explain the cause of a bad result that has already happened, so they do not go with a promise like 「-겠습니다」 (I will).",
+        "mn": "Хоосон зайны дараа 「다시 만들어 드리겠습니다」 (дахин хийж өгье) гэсэн цаашид хийх зүйл байна. «Цаг бага зэрэг орсон ч гэсэн хийж өгнө» гэсэн утгатай тул 「-더라도」 (...сан ч гэсэн) зөв. 「-는 바람에」 (санаандгүй зүйлээс болж) болон 「-는 탓에」 (...-ээс болж, муу үр дүнд) нь аль хэдийн болсон муу үр дүнгийн шалтгааныг хэлдэг тул 「-겠습니다」 (...нэ, амлалт) гэсэн амлалттай зохицохгүй."
+      },
+      "choiceNotes": [
+        "「-는 바람에」는 이미 틀어진 일의 원인에 써요. 뒤의 「-겠습니다」 같은 약속과 어울리지 않아요.",
+        "「-고서」는 앞의 일을 마친 뒤에 뒤의 일을 할 때 써요. 시간이 걸린 다음에 만든다는 뜻이 되어 어색해요.",
+        "「-는 탓에」는 좋지 않은 결과의 원인에 써요. 다시 만들어 드리는 것은 그런 결과가 아니에요.",
+        "시간이 걸리는 것을 인정해도 다시 만들어 드리겠다는 뜻이라 맞아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "양보의 「-더라도」와 원인·선후 어미를 가르는 문법 빈칸 문항이다. 정답이 유일하고 오답이 그럴듯하며 해설 세 언어가 정확해 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "99f4b03fd9c4ba54",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성과 해설 번역은 좋으나, 읽기 문법 빈칸(TII-R-01)인데 구어 대화체로 쓰였고 어휘·문형도 3급(difficulty 1) 수준이라 문체와 난도 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "99f4b03fd9c4ba54",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "직접 풀어 보면 정답은 3번 「걸리더라도」 하나뿐이다. 뒤 절 「다시 만들어 드리겠습니다」는 말하는 사람의 의지를 나타낸다. 「-는 바람에」와 「-는 탓에」는 이런 의지·약속의 뒤 절과 어울리지 않는다. 「-고서」는 시간이 다 걸린 뒤에 만든다는 선후 뜻이 되어 어색하다. 오답은 같은 꼴의 연결 어미라 그럴듯하고, 해설 세 언어와 choiceNotes도 같은 근거를 바르게 말한다. 가게 직원의 말이라 입말이지만 한 문장 문법 빈칸이라는 자리 꼴을 어기지 않으므로, B가 제안한 글말 재작성은 필요하지 않다. 다만 난도 칸은 B의 지적이 맞다. 이 문장은 생활(가게) 장면의 짧은 한 문장이고, 갈리는 문형(-더라도·-는 바람에·-고서)도 3급 근처다. 작성 기준 §3의 difficulty 1(3급 근처, 생활·직장의 친숙한 화제)에 해당하고, difficulty 2(사회 화제·기사·설명문, 촘촘한 정보)에는 맞지 않는다. 난도 칸이 Core의 칸 나눔에 쓰이므로 메타 정보를 고친 뒤 내보낸다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "99f4b03fd9c4ba54",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「걸리더라도」가 유일하고, 보기 꼴이 고르며, 세 언어 해설의 근거가 정확해 그대로 써도 됩니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "dfedbbb57ef99c7a",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "후행절 의지·약속 표현(「-겠습니다」)과 호응하는 「-더라도」를 묻는 문항으로 정답 유일성과 해설 번안 모두 양호하여 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "dfedbbb57ef99c7a",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u17-003",
+      "rev": 1,
+      "family": "tii-u17-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "저기요, 주문한 지 이십 분이 지났는데 커피가 아직 안 나왔어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "정말 죄송합니다. 점심이라 주문이 한꺼번에 몰리는 바람에 조금 늦어지고 있어요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "커피가 빨리 나와서 정말 다행이에요.",
+        "괜찮아요. 저도 방금 주문했거든요.",
+        "그럼 기다릴 테니까 다 되면 자리로 가져다주세요.",
+        "주문이 몰리면 커피를 새로 만들어야겠네요."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자는 주문이 몰려서 커피가 「늦어지고 있어요」라고 사과해요. 커피가 아직 나오지 않았으니 기다리겠다며 다 되면 가져다 달라고 부탁하는 말이 이어지기에 알맞아요. 남자가 「주문한 지 이십 분이 지났는데」라고 했으니 방금 주문했다는 ②는 맞지 않아요.",
+        "en": "The woman apologizes, saying that because orders came in all at once, the coffee 「늦어지고 있어요」 (is running late). The coffee hasn't come out yet, so a reply saying he'll wait and asking her to bring it to his seat when it's ready fits best. The man said 「주문한 지 이십 분이 지났는데」 (it's been twenty minutes since I ordered), so ②, which says he just ordered, does not fit.",
+        "mn": "Эмэгтэй захиалга нэг дор олширсноос болж кофе 「늦어지고 있어요」 (хоцорч байна) гэж уучлалт гуйж байна. Кофе одоо болтол гараагүй тул хүлээнэ гээд, бэлэн болохоор суудал руу нь авчирч өгөхийг гуйсан хариулт хамгийн тохиромжтой. Эрэгтэй 「주문한 지 이십 분이 지났는데」 (захиалаад хорин минут болсон) гэж хэлсэн тул «саяхан захиалсан» гэсэн ② тохирохгүй."
+      },
+      "choiceNotes": [
+        "커피는 아직 나오지 않았어요. 여자가 「늦어지고 있어요」라고 했어요.",
+        "남자는 이십 분 전에 주문했어요. 방금 주문한 것이 아니에요.",
+        "늦어진다는 사과를 듣고 기다리겠다고 하는 자연스러운 대답이에요.",
+        "여자는 늦어지는 까닭을 말했을 뿐이에요. 커피를 새로 만들어야 한다는 말은 이 사과에 맞는 대답이 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u17-003.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답도 그럴듯하며 해설 세 언어가 정확합니다. 그대로 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "1ed5be1f30631ce4",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유형 적합성, 정답 유일성, 오답 설계, 합성 음성용 한글 표기, 3개 국어 해설이 모두 기준을 잘 충족함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "1ed5be1f30631ce4",
+          "packet": "u17-u18-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u17-004",
+      "rev": 3,
+      "family": "tii-u17-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "감독님, 조감독님이 내일 촬영을 오전 열 시에서 오후 두 시로 바꾸셨어요."
+        },
+        {
+          "speaker": "남자",
+          "text": "두 시에는 내가 다른 회의가 있어서 곤란한데. 회의는 세 시 반쯤 끝날 거야."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 회의를 마치시고 네 시에 시작하는 건 어떠세요?",
+        "네, 그럼 원래대로 오후 두 시에 뵙겠습니다.",
+        "그럼 회의 중간인 세 시에 시작하는 건 어떠세요?",
+        "조감독님이 촬영을 오전 열 시로 바꾸셨대요."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "남자는 바뀐 시간인 「두 시」에 다른 회의가 있어서 곤란하고, 회의가 「세 시 반쯤」 끝난다고 해요. 그래서 회의를 마친 뒤의 시간을 대안으로 내는 ①이 이어지기에 알맞아요. 촬영은 오전 열 시에서 오후 두 시로 바뀌었으니 ④는 내용이 거꾸로예요.",
+        "en": "The man says the new time, 「두 시」 (two o'clock), is a problem because he has another meeting, which ends around 「세 시 반쯤」 (about three-thirty). So ①, which suggests a time after his meeting as an alternative, is the most natural next line. The shoot was moved from 10 a.m. to 2 p.m., so ④ gets the information backwards.",
+        "mn": "Эрэгтэй өөрчлөгдсөн цаг болох 「두 시」 (хоёр цаг)-т өөр хурал байгаа тул хэцүү, хурал нь 「세 시 반쯤」 (гурав хагас орчим) дуусна гэж хэлж байна. Тиймээс хурлын дараах цагийг өөр хувилбар болгон санал болгосон ① хамгийн тохиромжтой. Зураг авалт өглөөний арван цагаас үдээс хойш хоёр цаг руу шилжсэн тул ④ мэдээллийг эсрэгээр нь хэлжээ."
+      },
+      "choiceNotes": [
+        "남자의 회의가 끝난 뒤로 대안 시간을 내는 말이라 알맞아요.",
+        "남자가 두 시에는 곤란하다고 했는데 두 시에 보자고 했고, 원래 시간은 두 시가 아니라 오전 열 시라서 맞지 않아요.",
+        "남자의 회의는 세 시 반쯤 끝나니까 세 시에는 아직 회의 중이라 맞지 않아요.",
+        "촬영은 오후 두 시로 바뀌었어요. 오전 열 시는 원래 시간이에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u17-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "held",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ①이 유일하고 대본·보기·해설이 정확하다. ② 보기의 「원래대로」 설명이 choiceNotes에 빠진 것과 ④의 응답 꼴이 약한 것은 사소한 문제라 통과로 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "de714c1f9b0fe3f9",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "시간 조율 맥락과 정답 유일성·해설 번역은 좋으나, 정답 보기 ①에서 상급자의 행위에 높임이 누락되고 「마치고서」가 입말로 어색해 자연스러운 존대 구어로 다듬어야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "de714c1f9b0fe3f9",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "①은 대본에 비추어 유일한 정답입니다. ②는 남자가 「두 시에는 곤란한데」라고 했고 「원래대로」도 사실과 어긋납니다. ③은 「다른 회의가 있어서」와 어긋나고, ④는 촬영 시간을 거꾸로 말합니다. 해설 세 언어도 같은 근거를 바르게 짚습니다. 다만 정답 ①에 두 가지 흠이 있습니다. 상급자인 감독의 행위(회의를 마침)에 높임 「-시-」가 빠졌고, 「마치고서」는 입말 대화에서 다소 딱딱합니다. 정답 보기는 학습자가 그대로 본보기로 삼는 말이라 높임과 입말을 다듬는 편이 맞습니다. ② 메모에는 「원래대로」가 틀린 까닭이 빠져 있어 함께 보완합니다. 정답·구조는 바뀌지 않는 가벼운 고침입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "de714c1f9b0fe3f9",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ①은 분명하고 해설 세 언어도 바릅니다. 다만 대화가 짧고 쉬워 difficulty 1·3급이 맞고, 보기 ③이 너무 쉽게 지워지니 조금 고치면 쓸 수 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "2c15cb93c8a7af05",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "촬영 일정 변경과 회의 종료 시각을 바탕으로 대안을 제안하는 듣기 응답 문항으로 대본·보기·해설 모두 완성도가 높아 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "2c15cb93c8a7af05",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "①은 남자가 두 시에 회의가 있고 세 시 반쯤 끝난다고 한 말에 맞춰 그 뒤 시간을 내놓는 말이라 유일한 정답입니다. ②·④는 대본과 어긋나게 쓰였고, 해설 세 언어도 같은 근거를 바르게 짚습니다. 다만 두 가지는 고쳐야 합니다. 첫째, 난도가 맞지 않습니다. 대화가 두 줄짜리 친숙한 직장 일정 이야기여서 작성 기준 §3의 TOPIK II difficulty 1(3급 근처, 생활·직장의 친숙한 화제)에 해당합니다. 4급의 촘촘한 정보·사회 화제가 아니므로 A의 지적이 맞습니다. 둘째, ③ 「회의가 없으시다니 정말 다행이네요」는 남자의 첫마디와 정면으로 어긋나 너무 쉽게 지워집니다. ①과 같은 제안 꼴로 바꾸고 회의 종료 시각과의 관계만 틀리게 하는 편이 오답 매력도에 맞습니다. A가 낸 대안 「세 시 반에 끝나니까 두 시에 시작하면」은 문장 안에서 앞뒤가 스스로 어긋나 어색하므로 아래 문장으로 바꿉니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "2c15cb93c8a7af05",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "The answer key is correct and unique, and the script and explanations are sound. However, ③ gives itself away with 「회의 중간인」 and ④ barely works as a reply, so the distractors are weak. Fix those two choices before use.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T14:33:56.165Z",
+          "rev": 3,
+          "hash": "39eceb0c2c9c931e",
+          "packet": "u17-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "대본·정답·해설·번역은 모두 탄탄하나, 보기 ③에 「회의 중간인」이 들어 있어 듣지 않고도 상식만으로 지워지고 ①과 문형이 겹치므로 보기 ③과 choiceNotes[2]를 고쳐 쓴다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T14:33:56.165Z",
+          "rev": 3,
+          "hash": "39eceb0c2c9c931e",
+          "packet": "u17-items-r3"
+        }
+      ]
+    },
+    {
+      "id": "tii-u17-005",
+      "rev": 2,
+      "family": "tii-u17-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "죄송합니다, 손님. 커피 기계가 고장 나는 바람에 지금은 따뜻한 커피를 만들 수 없어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래요? 목이 좀 아파서 따뜻한 걸 마시고 싶었는데요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 유자차는 어떠세요? 따뜻하게 드릴 수 있는데, 오 분쯤 걸려요."
+        },
+        {
+          "speaker": "여자",
+          "text": "조금 늦더라도 그걸로 주세요. 저쪽 자리에 앉아서 기다릴게요."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "차가운 커피를 받아 간다.",
+        "자리에 앉아서 유자차를 기다린다.",
+        "다른 카페에서 따뜻한 커피를 산다.",
+        "커피 기계가 고쳐지면 다시 주문한다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자는 유자차가 오 분쯤 걸린다는 말을 듣고 「조금 늦더라도 그걸로 주세요」라고 하고, 「저쪽 자리에 앉아서 기다릴게요」라고 말해요. 그래서 여자는 이어서 자리에 앉아 유자차를 기다릴 거예요. 여자는 따뜻한 것을 마시고 싶다고 했으니 차가운 커피를 받는 ①은 맞지 않아요.",
+        "en": "Hearing that the citron tea takes about five minutes, the woman says 「조금 늦더라도 그걸로 주세요」 (even if it's a little late, I'll have that) and 「저쪽 자리에 앉아서 기다릴게요」 (I'll sit over there and wait). So next she will sit down and wait for the tea. She said she wanted something warm, so ①, taking an iced coffee, is wrong.",
+        "mn": "Юзү цай таван минут орчим болно гэж сонсоод эмэгтэй 「조금 늦더라도 그걸로 주세요」 (бага зэрэг удсан ч гэсэн тэрийг өгөөч) гэж, мөн 「저쪽 자리에 앉아서 기다릴게요」 (тэр суудалд суугаад хүлээе) гэж хэлдэг. Тиймээс тэр дараа нь суудалдаа суугаад цайгаа хүлээнэ. Тэр халуун юм уумаар байна гэж хэлсэн тул хүйтэн кофе авах ① буруу."
+      },
+      "choiceNotes": [
+        "여자는 따뜻한 것을 마시고 싶다고 했어요. 차가운 커피를 받지 않아요.",
+        "여자가 마지막에 자리에 앉아서 기다리겠다고 했어요.",
+        "여자는 이 카페에서 유자차를 주문했어요. 다른 카페에 가지 않아요.",
+        "여자는 기계를 기다리지 않고 유자차로 바로 주문했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u17-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 자리의 꼴, 해설 세 언어가 모두 맞아요. 정답 단서가 마지막 줄에 그대로 나와 쉬운 편이지만, 실제 9~12번 꼴과 같아서 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "6cf30dd6aa875b78",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 자체와 해설은 자연스럽고 완성도가 높으나, 카페 주문 생활 화제와 직접적인 발화 단서로 인해 4급(difficulty 2)이 아닌 3급(difficulty 1) 수준이므로 난도 값을 1로 조정해야 함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "6cf30dd6aa875b78",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나뿐이고(②: 「저쪽 자리에 앉아서 기다릴게요」), 오답 셋도 대화의 말로 분명히 지워진다(①은 「따뜻한 걸 마시고 싶었는데요」, ③·④는 「그걸로 주세요」로 바로 주문한 것과 어긋남). 9~12번 자리의 꼴에도 맞고, 해설 세 언어가 같은 근거를 짚으며 대본의 숫자도 한글로 적혀 있다. 다만 난도는 B의 지적이 맞다. 작성 기준 §3에서 TOPIK II difficulty 2는 「4급 근처, 사회 화제·짧은 기사·설명문, 정보가 촘촘함」이다. 이 문항은 카페 주문이라는 친숙한 생활 화제의 짧은 네 줄 대화이고, 정답 단서도 마지막 줄에 그대로 나온다. 이는 difficulty 1(3급 근처, 생활·직장의 친숙한 화제)의 정의에 맞는다. -는 바람에·-더라도 같은 문형이 들어 있어도 화제와 정보량은 3급 수준이다. 난도 값이 틀리면 Core의 칸 나누기가 어긋나므로 값을 고친 뒤 내보낸다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T12:15:25.833Z",
+          "rev": 1,
+          "hash": "6cf30dd6aa875b78",
+          "packet": "u17-u18-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "The answer is unique and the item fits its slot. The only issues are slightly direct wording and small expression points in the Korean and Mongolian, so it passes.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "2e9d47464ed2c8fa",
+          "packet": "u17-u18-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "카페 주문 대화에서 이어질 행동을 고르는 3급 듣기 문항으로 대본 표기 규칙과 다국어 해설 모두 기준에 맞아 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-04T13:19:39.237Z",
+          "rev": 2,
+          "hash": "2e9d47464ed2c8fa",
+          "packet": "u17-u18-items-r2"
+        }
+      ]
+    }
+  ]
+}

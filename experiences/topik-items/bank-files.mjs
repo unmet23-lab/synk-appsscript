@@ -16,4 +16,6 @@ import f13 from './items/tii-l-b.json' with { type: 'json' };
 import f14 from './items/tii-l-c.json' with { type: 'json' };
 import f15 from './items/tii-r-a.json' with { type: 'json' };
 import f16 from './items/tii-u14.json' with { type: 'json' };
-export const ITEM_FILES = Object.freeze([f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16]);
+import f17 from './items/tii-u17.json' with { type: 'json' };
+import f18 from './items/tii-u18.json' with { type: 'json' };
+export const ITEM_FILES = Object.freeze([f0, f1, f2, f3, f4, f5, f6, f7, f8, f9, f10, f11, f12, f13, f14, f15, f16, f17, f18]);
