@@ -434,11 +434,11 @@ function officeFixture(t, {readCountry, chooseFolder, saveFile, departments} = {
 }
 
 test('features: market-demand and harness-clean are registered and attach by department name without disturbing the others', () => {
-  assert.deepEqual(Object.keys(features()), ['competitors', 'bizplan', 'oss', 'market-demand', 'harness-clean', 'contests']);
-  // 12-04: 기획부에는 공모전 조사관(contests)도 붙는다
-  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests']);
-  assert.deepEqual(attached({id: 'dev001', name: '개발부'}).map(x => x.id), ['oss', 'harness-clean']);
-  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors']);
+  assert.deepEqual(Object.keys(features()), ['competitors', 'bizplan', 'oss', 'market-demand', 'harness-clean', 'contests', 'branding', 'homepage', 'autoreply']);
+  // 12-04: 기획부에는 공모전 조사관(contests)과 브랜딩도, 개발부에는 홈페이지 제작이, 마케팅부에는 새 기능 셋이 모두 붙는다
+  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests', 'branding']);
+  assert.deepEqual(attached({id: 'dev001', name: '개발부'}).map(x => x.id), ['oss', 'harness-clean', 'homepage']);
+  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors', 'branding', 'homepage', 'autoreply']);
   assert.equal(features()['harness-clean'].name, '안 쓰는 코드 정리');
   for (const f of Object.values(features())) for (const k of ['id', 'name', 'attach', 'snapshot', 'act']) assert.ok(f[k], k);
 });

@@ -8,7 +8,7 @@ const {fail, createLogin, memberBase, readMemberJson, writeAtomic, createLine, f
 
 const REPORT_STYLES = Object.freeze(['detailed', 'brief', 'ultrabrief']);
 const PERMISSION_MODES = Object.freeze(['readonly', 'confirm', 'auto_scoped']);
-const FEATURE_TUTORIALS = Object.freeze(['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules']);
+const FEATURE_TUTORIALS = Object.freeze(['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules', 'branding', 'homepage', 'autoreply']);
 const REPORT_LABELS = Object.freeze({detailed: '상세하게', brief: '간략하게', ultrabrief: '더 간략하게'});
 const PERMISSION_LABELS = Object.freeze({readonly: '보고만 받기', confirm: '실행 전 확인', auto_scoped: '정한 범위 자동 실행'});
 const REPORT_GUIDANCE = Object.freeze({

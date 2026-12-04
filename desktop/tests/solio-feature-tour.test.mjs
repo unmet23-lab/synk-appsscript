@@ -51,8 +51,8 @@ test('처음 안내: PC 앱 본체가 회원 설정을 주면 보고 스타일�
   assert.equal(firstrunPrefsSteps(PREFS({ reportStyle: 'x' }), { reportStyle: 'y' }).reportStyle, 'brief');
 });
 
-test('기능별 첫 진입 안내: 대상 기능 여덟마다 제목, 하는 일 한 문장, 번호 붙은 핵심 세 줄이 있다', () => {
-  assert.deepEqual([...TOUR_FEATURES].sort(), ['competitors', 'contests', 'employee-rules', 'export', 'harness-clean', 'market-demand', 'pc-audit', 'workflows'].sort());
+test('기능별 첫 진입 안내: 대상 기능 열하나마다 제목, 하는 일 한 문장, 번호 붙은 핵심 세 줄이 있다', () => {
+  assert.deepEqual([...TOUR_FEATURES].sort(), ['competitors', 'contests', 'employee-rules', 'export', 'harness-clean', 'market-demand', 'pc-audit', 'workflows', 'branding', 'homepage', 'autoreply'].sort());
   for (const id of TOUR_FEATURES) {
     const sc = featureTourScene(id, PREFS({ reportStyle: 'ultrabrief', permissionMode: 'auto_scoped' }));
     assert.equal(sc.points.length, 3, id);

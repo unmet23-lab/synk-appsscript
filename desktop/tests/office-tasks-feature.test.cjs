@@ -72,6 +72,19 @@ test('기능 업무: 한 부서에 하나씩, 모르는 기능과 폴더 없는 
   assert.deepEqual(await f.service.submitFeature(member,first),{ok:true,id:first.id},'같은 번호는 한 번만 선다');
 });
 
+test('기능 업무: 공모전 조사관과 브랜딩도 업무 줄에 선다', async t=>{
+  const f=await setup(t);
+  for(const [name,prompt] of [['contests','맞는 공모전과 지원사업을 찾습니다'],['branding','브랜드 시안 두 가지를 만듭니다']]){
+    const job=feature({feature:name});
+    assert.deepEqual(await f.service.submitFeature(member,job),{ok:true,id:job.id});
+    const c=await f.call(job.id);
+    assert.equal(c.spec.feature,name);
+    assert.equal((await f.snap()).find(x=>x.id===job.id).prompt,prompt);
+    c.resolve({summary:'끝',ref:REF});
+    await f.row(job.id,'completed');
+  }
+});
+
 test('기능 업무는 수용 인원을 같이 따르고, 실패 코드는 REASONS 안의 것만 쓴다', async t=>{
   const f=await setup(t);
   f.state.cap=1;

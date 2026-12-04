@@ -279,7 +279,7 @@ function createOfficeTasks({userData, current, authorized, context, run, quota=a
   }
   /* 셋째 조각의 기능 업무(기능줄_경쟁사_설계.md 2.3, 사업계획서_설계.md 4.2).
      부서 폴더를 쓰지 않고(cwd 빈칸, 옛 빌드는 FOLDER로 멈춘다), 한 부서에 같은 기능은 하나씩, 끝난 기능 줄은 여섯만 남긴다 */
-  const FEATURE_PROMPT={competitors:'경쟁사 페이지를 다시 읽습니다',bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다'};
+  const FEATURE_PROMPT={competitors:'경쟁사 페이지를 다시 읽습니다',bizplan:'사업계획서를 회사 자료와 견주어 읽습니다',oss:'우리 일에 쓸 만한 오픈소스를 고릅니다',contests:'맞는 공모전과 지원사업을 찾습니다',branding:'브랜드 시안 두 가지를 만듭니다'};
   // 기능 업무의 갈래(사업계획서 설계 14.7 지적 1). 읽기 · 다시 심사 · 짓기 · 말로 고치기. 실패는 갈래의 기록에만 남는다
   const FEATURE_KINDS=['read','score','compose','revise'];
   function submitFeature(a,input){

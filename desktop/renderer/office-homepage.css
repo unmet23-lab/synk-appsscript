@@ -1,0 +1,30 @@
+/* 「홈페이지 제작」(유료 4, 12-04). 솔리오 검정 방 정본: 순검정 바탕, 종이색 글, 1px 헤어라인. 왼쪽 편집과 오른쪽 미리보기를 나란히 둔다(framer.com의 검정 무대와 단일 흰 단추).
+   미리보기 안은 손님의 홈페이지라 다른 색이 온다. 꽉 찬 흰 단추는 한 화면에 하나다 */
+#portal-entry .hp .oss-track button{color:rgba(243,241,236,.74)}
+#portal-entry .hp .oss-track button[aria-pressed="true"]{background:rgba(243,241,236,.16);color:var(--paper);box-shadow:inset 0 0 0 1px rgba(243,241,236,.32)}
+#portal-entry .hp .oss-track button[disabled]{opacity:.5;cursor:default}
+#portal-entry .hp .oss-bar{justify-content:space-between}
+#portal-entry .hp .hp-brand{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;margin:12px 0 0;font:400 13.5px/1.5 var(--orb-sans);color:rgba(243,241,236,.74)}
+#portal-entry .hp .hp-dots{display:inline-flex;border:1px solid var(--hair)}
+#portal-entry .hp .hp-dots i{display:block;width:22px;height:14px;background:var(--hp-c)}
+#portal-entry .hp .hp-grid{display:grid;grid-template-columns:300px minmax(0,1fr);margin-top:14px;border-top:1px solid var(--hair)}
+#portal-entry .hp .hp-edit{padding:18px 24px 18px 0}
+#portal-entry .hp .oss-field .fx-in{width:100%;box-sizing:border-box}
+#portal-entry .hp .hp-missing{list-style:none;margin:0 0 8px;padding:0}
+#portal-entry .hp .hp-missing li{position:relative;padding:8px 0 8px 18px;border-top:1px solid var(--hair);font:400 14px/1.4 var(--orb-sans);color:rgba(243,241,236,.86)}
+#portal-entry .hp .hp-missing li::before{content:'';position:absolute;left:2px;top:15px;width:7px;height:7px;border:1px solid var(--block);border-radius:50%}
+#portal-entry .hp .hp-stage{min-width:0;height:clamp(420px,62vh,760px);overflow:hidden;border-left:1px solid var(--hair);background:#000}
+#portal-entry .hp .hp-frame{display:block;border:0;background:#000}
+#portal-entry .hp .hp-pc .hp-frame{width:1280px;height:calc(100% / var(--hp-s,.6));transform:scale(var(--hp-s,.6));transform-origin:0 0}
+#portal-entry .hp .hp-mobile .hp-frame{width:min(390px,100%);height:100%;margin:0 auto;box-shadow:-1px 0 0 var(--hair),1px 0 0 var(--hair)}
+#portal-entry .hp .hp-acts{margin-top:18px;padding-top:16px;border-top:1px solid var(--hair)}
+#portal-entry .hp .hp-go,#portal-entry .hp .hp-settings{margin-top:clamp(18px,3vh,28px)}
+#portal-entry .hp .hp-fields{grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));max-width:860px;margin:14px 0}
+#portal-entry .hp .hp-use{display:inline-flex;align-items:center;gap:10px;min-height:40px;font:400 14px/1.4 var(--orb-sans);color:var(--paper);cursor:pointer}
+#portal-entry .hp .hp-use input{accent-color:var(--gold)}
+@media (max-width:860px){
+  #portal-entry .hp .hp-grid{grid-template-columns:minmax(0,1fr)}
+  #portal-entry .hp .hp-edit{padding-right:0}
+  #portal-entry .hp .hp-stage{border-left:0;border-top:1px solid var(--hair)}
+}
+@media (max-width:620px){#portal-entry .hp .oss-track{flex-wrap:wrap;border-radius:18px;overflow:visible}}

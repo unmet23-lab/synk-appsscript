@@ -98,7 +98,9 @@ export function createFeatureKit(host, send, doc = host.ownerDocument, { keys = 
     for (const [k, v] of Object.entries(kept)) {
       if (clear.includes(k)) continue;
       const n = host.querySelector(`[data-fx-f="${k}"]`);
-      if (n && n.type !== 'checkbox' && n.dataset.fxFresh == null && n.value !== v) n.value = v;
+      if (!n || n.dataset.fxFresh != null) continue;
+      if (n.type === 'checkbox') { if (n.checked !== Boolean(v)) n.checked = Boolean(v); }
+      else if (n.value !== v) n.value = v;
     }
     showLive(live);
     if (focusKey) host.querySelector(focusKey)?.focus();

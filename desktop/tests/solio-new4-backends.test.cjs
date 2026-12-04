@@ -71,7 +71,7 @@ test('prefs: defaults, update, tutorial, feature tutorials and reset are saved p
   assert.deepEqual(await prefs.snapshot(), {ok: false, code: 'SIGN_IN_REQUIRED'});
   assert.deepEqual(await prefs.update({reportStyle: 'brief'}), {ok: false, code: 'SIGN_IN_REQUIRED'});
   assert.equal(await prefs.promptGuidance(held()), null, 'after logout no guidance from the old member');
-  assert.deepEqual(FEATURE_TUTORIALS, ['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules']);
+  assert.deepEqual(FEATURE_TUTORIALS, ['office', 'competitors', 'market-demand', 'harness-clean', 'contests', 'pc-audit', 'workflows', 'export', 'employee-rules', 'branding', 'homepage', 'autoreply']);
 });
 
 test('prefs: an account change while writing never renames the old member file into place and leaves no temp file', async () => {
@@ -240,8 +240,8 @@ function turnFor(calls, pickAll = true) {
 test('contests: registered as a paid planning feature next to bizplan and market-demand', () => {
   assert.equal(features().contests.name, '공모전 조사관');
   assert.equal(features().contests.tier, 'paid');
-  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests']);
-  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors']);
+  assert.deepEqual(attached({id: 'plan01', name: '기획부'}).map(x => x.id), ['bizplan', 'market-demand', 'contests', 'branding']);
+  assert.deepEqual(attached({id: 'mkt001', name: '마케팅부'}).map(x => x.id), ['competitors', 'branding', 'homepage', 'autoreply']);
 });
 
 test('contests: without sources or an injected collector the scan honestly answers NO_SOURCES', async () => {

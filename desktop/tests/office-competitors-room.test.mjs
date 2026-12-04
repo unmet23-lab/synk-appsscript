@@ -73,9 +73,9 @@ test('부서 줄: 마케팅부와 한 번 쓴 부서에 「경쟁사」 기능 �
   const snap = used => ({ ok: true, available: true, state: { sessions: [] }, assignments: {}, settings: {}, roots: {}, pc: null,
     departments: [{ id: 'dmkt', name: '마케팅부', folder: 'C:\\m' }, { id: 'dsal', name: '영업부', folder: 'C:\\s' }], tasking: { tasks: [], ...(used ? { used } : {}) } });
   const names = (v, id) => v.rows.find(r => r.key === 'd:' + id).more.filter(m => m[6] === 'feature').map(m => [m[1], m[4]]);
-  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dmkt'), [['경쟁사', 'competitors']]);
-  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dsal'), []);
-  assert.deepEqual(names(officeRoom(snap(['competitors/dsal']), {}, Date.now()), 'dsal'), [['경쟁사', 'competitors']]);
+  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dmkt'), [['경쟁사', 'competitors'], ['브랜딩', 'branding'], ['홈페이지 제작', 'homepage'], ['자동 답장', 'autoreply']]);
+  assert.deepEqual(names(officeRoom(snap(null), {}, Date.now()), 'dsal'), [['자동 답장', 'autoreply']]);
+  assert.deepEqual(names(officeRoom(snap(['competitors/dsal']), {}, Date.now()), 'dsal'), [['경쟁사', 'competitors'], ['자동 답장', 'autoreply']]);
 });
 
 test('방: 열면 판을 읽고, 바뀐 것 화면은 숫자 비교 상세와 봤음 한 번을 보낸다. J K로 옮긴다', async () => {
