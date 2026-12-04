@@ -15,6 +15,7 @@ export const REASON_CODES = Object.freeze({
   ease: 'skill.ease',
   breather: 'pace.breather',
   goal: 'goal.match',
+  linked: 'goal.linked', // 학습자가 고른 목표와 맞춘 활동 — 이유 뒤의 꼬리(이유가 없으면 홀로, select/plan.mjs)
   resume: 'host.resume',
   prerequisite: 'host.prerequisite',
   homework: 'host.homework',
@@ -60,9 +61,20 @@ export const retryReason = (unit, state, other) => ({
 });
 
 // 돌아온 단위(1층). 놓친 적이 있으면 「흔들리는 것」, 없으면 「돌아온 것」. day: 하루 경계({ dayStartHour, offset } — elapsedDays).
-export function dueReason(unit, state, now, day = {}) {
+// check: 이 답이 1 · 7 · 30일 확인이 된다(그 확인의 날 — memory/index.mjs CHECK_DAYS). 그때는 놓친 적이 있어도 「돌아온 것」의 종류에
+// 확인 칸(check · since = 혼자 맞힌 때부터의 하루 수)을 싣는다 — 확인 칸은 놓치면 지워지므로 그 시작 뒤로는 놓친 적이 없다. 종류를 새로
+// 만들지 않는 것은 게임 · 홈이 돌아온 것의 종류(unit.due)로 줄을 세우기 때문이다.
+export function dueReason(unit, state, now, day = {}, check = null) {
   const days = elapsedDays(state, now, day);
   const evidence = unitEvidence(state);
+  if (check && Number.isFinite(state.check?.from)) {
+    const since = elapsedDays({ lastAt: state.check.from }, now, day);
+    return {
+      code: REASON_CODES.due,
+      slots: { unit, days, check, since },
+      evidence: { ...evidence, check, checkFrom: state.check.from, passed: state.check.passed },
+    };
+  }
   if (state.lapses > 0) {
     return {
       code: REASON_CODES.shaky,

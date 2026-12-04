@@ -1,7 +1,8 @@
 // 접기 사건의 꼴(단계 2 · 3의 계약 — docs/_ops/qa/atlas-redesign-20261110/단계2_계획.md §2-2).
 // 단계 3의 어댑터는 2판 사건(제시 · 전달 · 도움 · 답 · 제외 · 본인 말 · 옮겨 온 장부)과 옛 꼴 사건을 이 꼴로 바꾸고,
 // 그 시험과 이 패키지의 임의 시험이 같은 검사기(checkFoldEvent)를 쓴다 — 꼴이 어긋나면 접기 전에 던진다.
-//   답           { kind: 'answer', id, at, item, answer: { correct, assisted, answerShown, unknown, assessable, target } }
+//   답           { kind: 'answer', id, at, item, answer: { correct, assisted, answerShown, unknown, assessable, target, fresh } }
+//                fresh = 처음 보는 문항이었다(제시의 firstExposure true — 1 · 7 · 30일 확인에만 쓴다, memory/index.mjs CHECK_DAYS)
 //   도움         { kind: 'help',   id, at, item } — 그 답을 내는 데 쓴 도움(힌트 · 해설 · 답 보기), 곧 그 제시의 첫 답보다 앞선
 //                도움이나 답 없이 본 도움이 있으면 그 첫 도움 시각에 하나. 첫 답 뒤에 본 도움(되짚기)은 내지 않는다(설계 §3-3 —
 //                단계 4 계획 §16 Fable 5.2 최종 F1, 단계3_계획.md §11 P1-1을 좁힘). 만남이고, 판정이 없어도 「이어서 혼자 맞힌 수」를
@@ -37,7 +38,13 @@ function itemOk(item) {
 
 function answerOk(answer) {
   if (!answer || ![true, false, null].includes(answer.correct ?? null)) return false;
-  const flags = [answer.assisted, answer.answerShown, answer.unknown, answer.assessable];
+  const flags = [
+    answer.assisted,
+    answer.answerShown,
+    answer.unknown,
+    answer.assessable,
+    answer.fresh,
+  ];
   return flags.every(optionalBool) && (answer.target == null || text(answer.target));
 }
 

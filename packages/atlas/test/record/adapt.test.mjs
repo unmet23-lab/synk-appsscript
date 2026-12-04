@@ -315,6 +315,7 @@ test('답 앞의 도움은 그 답을 도움받은 답으로, 답 보기 · 해�
     answerShown: false,
     assessable: true,
     target: 'u2',
+    fresh: true, // 처음 보는 문항(firstExposure: true)의 답 — 1 · 7 · 30일 확인에 쓴다(12-05)
   });
   assert.equal(second.answer.answerShown, true);
   const q = make('practice.presented', presentedFields(), 10);

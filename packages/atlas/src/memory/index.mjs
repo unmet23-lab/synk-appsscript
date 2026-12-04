@@ -6,7 +6,8 @@
 // 상태는 근거 줄을 접은 값이라 언제든 사건에서 다시 만든다. 시험의 독립 기준은 test/oracle/spec.mjs다.
 //
 // 단위 상태 = 「마지막 자리 앞의 상태(prev) + 마지막 자리(open)」와 거기서 계산한 값(stability · difficulty · lastAt),
-// 만난 자리 수(sittings) · 놓친 자리 수(lapses) · 처음 만난 때(firstAt) · 마지막 사건 시각(latestAt).
+// 만난 자리 수(sittings) · 놓친 자리 수(lapses) · 처음 만난 때(firstAt) · 마지막 사건 시각(latestAt) · 1 · 7 · 30일 확인 칸(check — 아래 CHECK_DAYS).
+// 답의 fresh(처음 보는 문항이었나)는 확인 칸에만 쓴다.
 // 요약에는 이 꼴 그대로 싣는다 — 같은 자리에 답이 더 오면(먼저 맞히고 이어서 놓친 경우) 앞 상태에서 그 자리만 다시 계산할 수 있어야 한다.
 // 「다시 배울래요」로 비운 줄은 { empty: true, latestAt }이다 — 그보다 이른 답이 늦게 와도 이어 붙이지 않고 처음부터 다시 접게 한다.
 import { sortByTime } from '../fold/order.mjs';
@@ -19,6 +20,15 @@ const HOUR = 3_600_000;
 // 「또렷함」의 간격(날) — 다음에 돌아올 때까지 이만큼 이상 남은 말만 또렷하다고 한다(단계 4 계획 §22-2). 고르는 데 쓰지 않는 보이기
 // 기준이라 두뇌의 PARAMS(관문 5의 판 값)에 넣지 않는다. 실측(§22-0 표): 고르기를 혼자 네 번, 만들기 · 말하기를 혼자 두 번 맞히면 넘는다.
 export const CLEAR_DAYS = 7;
+// 1 · 7 · 30일 확인(익힘, 12-05). 혼자 맞힌 때부터 1일 · 7일 · 30일이 지난 뒤 처음 보는 문항을 혼자 맞혀야 넘는 확인 세 번이다.
+// 기억 계산(안정도 · 난이도 · 돌아옴)은 건드리지 않고 단위 줄의 check 칸에만 접는다. 고르기는 확인할 차례인 단위를 처음 보는 문항으로만
+// 낸다(select/choose.mjs). 칸의 꼴은 { from(시작 시각), passed(넘긴 확인 수 0~3), at(마지막으로 넘긴 시각 · 없으면 null) } 또는 null이다.
+//   시작: 칸이 없을 때 혼자 맞힌 답(weak · good)의 시각.
+//   넘김: 다음 확인의 날(from + CHECK_DAYS[passed]일)이 지났고 앞 확인과 다른 자리(sittingHours 뒤)에서 처음 보는 문항(fresh)을
+//        혼자 맞혔다. 늦게 와도 한 답이 확인 둘을 한꺼번에 넘기지 않는다. 셋을 다 넘기면 익힘이다.
+//   지움: 놓침(again)은 언제든, 확인할 때 처음 보는 문항을 도움을 받아 맞힌 것(hard)도 — 다음에 혼자 맞힌 답이 새 시작이다.
+//        익힌 뒤에 놓쳐도 처음부터 다시 잰다. 「이미 알아요」는 칸을 바꾸지 않고, 「다시 배울래요」는 줄과 함께 비운다.
+export const CHECK_DAYS = Object.freeze([1, 7, 30]);
 const FSRS_GRADE = Object.freeze({ again: 1, hard: 2, good: 3 });
 const SAYS = Object.freeze(['known', 'relearn']);
 
@@ -118,6 +128,24 @@ export function createMemory(params = PARAMS) {
     return [...missed, answer.responseFormat].sort();
   };
 
+  // 다음 확인을 넘길 수 있는 때 — 그 확인의 날(from + CHECK_DAYS[passed]일)과 앞 확인 자리의 끝(at + sittingHours) 가운데 늦은 때.
+  const checkAt = check =>
+    Math.max(
+      check.from + CHECK_DAYS[check.passed] * DAY,
+      check.at == null ? -Infinity : check.at + sittingMs,
+    );
+
+  // 1 · 7 · 30일 확인 칸(위 CHECK_DAYS)의 다음 값. 답 하나씩 차례로 접는다 — 같은 자리의 결과를 다시 계산하는 기억과 달리 답마다 정해진다.
+  function checkOf(had, answer) {
+    const check = had?.check ?? null;
+    if (answer.grade === 'again') return null;
+    const solo = answer.grade === 'weak' || answer.grade === 'good';
+    if (!check) return solo ? { from: answer.at, passed: 0, at: null } : null;
+    if (check.passed >= CHECK_DAYS.length || answer.fresh !== true || answer.at < checkAt(check))
+      return check;
+    return solo ? { from: check.from, passed: check.passed + 1, at: answer.at } : null;
+  }
+
   // 「이미 알아요」는 자리가 아니다: 그 뒤의 첫 답이 새 자리를 연다. 그 답이 놓침이면 처음 놓친 단위와 같게 시작한다
   // (높은 안정도를 물려받지 않는다).
   function afterKnown(had, answer, counts, miss) {
@@ -130,16 +158,22 @@ export function createMemory(params = PARAMS) {
   // (앞 상태가 「이미 알아요」였으면 처음 놓친 단위처럼 시작한다).
   function sameSitting(had, answer, counts, miss) {
     if (!miss || had.open.grade === 'again')
-      return { ...had, latestAt: answer.at, missed: counts.missed };
+      return { ...had, latestAt: answer.at, missed: counts.missed, check: counts.check };
     const prev = had.prev?.known ? null : had.prev;
     return { ...build(prev, { at: had.open.at, grade: 'again' }, counts), latestAt: answer.at };
   }
 
-  // 「이미 알아요」: 기억을 60일 뒤로 보낸다. 만난 자리 · 놓친 자리 · 놓친 꼴은 그대로 둔다(창은 비운다).
+  // 「이미 알아요」: 기억을 60일 뒤로 보낸다. 만난 자리 · 놓친 자리 · 놓친 꼴 · 확인 칸은 그대로 둔다(창은 비운다).
   function sayKnown(had, answer) {
     const counts = had
-      ? { sittings: had.sittings, lapses: had.lapses, firstAt: had.firstAt, missed: had.missed }
-      : { sittings: 0, lapses: 0, firstAt: answer.at, missed: [] };
+      ? {
+          sittings: had.sittings,
+          lapses: had.lapses,
+          firstAt: had.firstAt,
+          missed: had.missed,
+          check: had.check ?? null,
+        }
+      : { sittings: 0, lapses: 0, firstAt: answer.at, missed: [], check: null };
     return build(null, { at: answer.at, grade: 'known' }, counts);
   }
 
@@ -150,11 +184,12 @@ export function createMemory(params = PARAMS) {
     if (answer.say === 'known') return sayKnown(had, answer);
     const miss = answer.grade === 'again' ? 1 : 0;
     const missed = missedOf(had, answer);
+    const check = checkOf(had, answer);
     if (!had) {
       return build(
         null,
         { at: answer.at, grade: answer.grade },
-        { sittings: 1, lapses: miss, firstAt: answer.at, missed },
+        { sittings: 1, lapses: miss, firstAt: answer.at, missed, check },
       );
     }
     const counts = {
@@ -162,6 +197,7 @@ export function createMemory(params = PARAMS) {
       lapses: had.lapses + miss,
       firstAt: had.firstAt,
       missed,
+      check,
     };
     if (had.open.grade === 'known') return afterKnown(had, answer, counts, miss);
     if (answer.at - had.open.at < sittingMs) return sameSitting(had, answer, counts, miss);
@@ -214,10 +250,33 @@ export function createMemory(params = PARAMS) {
     return 'learning';
   }
 
+  // 확인 칸의 보이기 꼴 — { passed, learned, learnedAt, nextDays, nextAt }. 칸이 없으면 null(아직 혼자 맞힌 적이 없거나 놓친 뒤다).
+  // nextAt은 다음 확인을 넘길 수 있는 때다(checkAt — 앞 확인과 같은 자리면 그 자리가 끝나는 때).
+  function checkView(state) {
+    const check = has(state) ? state.check : null;
+    if (!check) return null;
+    const learned = check.passed >= CHECK_DAYS.length;
+    return {
+      passed: check.passed,
+      learned,
+      learnedAt: learned ? check.at : null,
+      nextDays: learned ? null : CHECK_DAYS[check.passed],
+      nextAt: learned ? null : checkAt(check),
+    };
+  }
+
+  // 확인할 차례인가 — 그 확인의 날(1 · 7 · 30)을 낸다. 칸이 없거나 · 다 넘겼거나 · 날이 안 됐거나 · 앞 확인과 같은 자리면 null.
+  function checkDue(state, now) {
+    const view = checkView(state);
+    return view && !view.learned && now >= view.nextAt ? view.nextDays : null;
+  }
+
   return Object.freeze({
     append,
     has,
     canAppend,
+    checkDue,
+    checkView,
     // 한 기억 단위의 근거 줄을 시각 순으로 접는다.
     fold: rows => sortByTime(rows.filter(folded)).reduce(append, null),
     retrievability,

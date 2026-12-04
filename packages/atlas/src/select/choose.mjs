@@ -41,6 +41,11 @@ function contextOf(learner, memory, now, params) {
   const shownAt = new Map(learner.shown.slice(session.start).map(row => [row.family, row.at]));
   // 이 판에서 이미 만난 단위는 돌아옴 층에 다시 들지 않는다.
   const dueNow = unit => !session.met.has(unit) && memory.isDue(learner.memory.get(unit), now);
+  // 1 · 7 · 30일 확인할 차례(그 확인의 날 · 아니면 null — memory/index.mjs CHECK_DAYS). 처음 보는 문항으로만 낸다(unitFacts).
+  const checkNow = unit =>
+    session.met.has(unit) ? null : memory.checkDue?.(learner.memory.get(unit), now);
+  // 처음 보는 문항인가 — 그 계열을 만난 적이 없다(학습자 보기의 met). 보기에 만남 표가 없으면(가상 학습자 등) 모른다고 보고 아니라 한다.
+  const firstSight = item => learner.met instanceof Map && !learner.met.has(item.familyKey);
   let backlog = 0;
   for (const unit of learner.memory.keys()) if (dueNow(unit)) backlog += 1;
   const rescue = backlog > params.backlog;
@@ -57,6 +62,8 @@ function contextOf(learner, memory, now, params) {
     recent,
     shownAt,
     dueNow,
+    checkNow,
+    firstSight,
     backlog,
     rescue,
     capped,
@@ -75,11 +82,15 @@ function unitFacts(item, ctx) {
   // 한도에 셀 새 단위: 하루 한도에는 오늘 아직 낸 적 없는 단위(brandNew), 한 판 한도에는 이 판에서 아직 낸 적 없는 기억 없는 단위(firstHere).
   const brandNew = unseen.filter(unit => !day.introduced.has(unit));
   const firstHere = unseen.filter(unit => !session.introduced.has(unit));
+  // 1 · 7 · 30일 확인: 처음 보는 문항이면 확인할 차례인 단위도 돌아온 단위로 든다. 밀린 것이 많을 때(rescue)는 들이지 않는다 — 그때는
+  // 잊어 가는 것을 살리는 것이 먼저다. 확인 단위는 넷째 칸에 그 확인의 날(1 · 7 · 30)을 싣는다(돌아온 단위가 처음 보는 문항이면 그 답이 곧 확인이다).
+  const fresh = !rescue && ctx.firstSight(item);
+  const checkOf = unit => (fresh ? ctx.checkNow(unit) : null);
   // 돌아온 단위: 밀린 것이 많으면 살릴 수 있는 것부터(떠올릴 확률 높은 순), 아니면 급한 것부터(낮은 순).
   const due = units
     .map((unit, i) => [unit, states[i]])
-    .filter(([unit, state]) => state && ctx.dueNow(unit))
-    .map(([unit, state]) => [unit, state, memory.retrievability(state, now)])
+    .filter(([unit, state]) => state && (ctx.dueNow(unit) || checkOf(unit) != null))
+    .map(([unit, state]) => [unit, state, memory.retrievability(state, now), checkOf(unit)])
     .sort((a, b) => (rescue ? b[2] - a[2] : a[2] - b[2]));
   return { units, states, unseen, brandNew, firstHere, due };
 }
@@ -141,13 +152,19 @@ function retryShape(item, target, ctx) {
 }
 
 function dueShape(item, target, facts, ctx) {
-  const [, state, r] = facts.due[0];
+  const [, state, r, check] = facts.due[0];
   const { params } = ctx;
   const need = ctx.rescue ? r : 1 - r / params.retention; // 급한 정도: 떠올릴 확률이 목표에서 멀수록 먼저
   const promote =
     PRODUCED.includes(item.responseFormat) && state.stability >= params.promoteAtDays ? 1 : 0;
   const day = { dayStartHour: params.dayStartHour, offset: ctx.learner.dayOffset ?? 0 };
-  return { need, promote, why: dueReason(target, state, ctx.now, day) };
+  // check: 이 문항의 답이 1 · 7 · 30일 확인이 된다(처음 보는 문항 · 확인할 차례) — 같은 단위의 다른 문항보다 앞이다(within).
+  return {
+    need,
+    promote,
+    check: check ?? null,
+    why: dueReason(target, state, ctx.now, day, check ?? null),
+  };
 }
 
 function freshShape(item, target, ctx) {
@@ -194,10 +211,12 @@ function shapeOf(item, tier, target, facts, ctx) {
   return fillShape(facts, ctx);
 }
 
-// 숨 고르기에 쓸 수 있나: 다 아는 단위이고, 이 자리에서 아직 안 만났고, 떠올릴 확률이 목표 이상이다(기억만 본다).
+// 숨 고르기에 쓸 수 있나: 다 아는 단위이고, 이 자리에서 아직 안 만났고, 떠올릴 확률이 목표 이상이다(기억만 본다). 1 · 7 · 30일 확인이
+// 되는 문항(처음 보는 문항으로 확인할 차례인 단위 — facts.due)은 숨 고르기가 아니다 — 놓친 뒤의 쉼은 익숙한 문항으로 한다.
 const restedOf = (blocked, facts, ctx) =>
   !blocked &&
   !facts.unseen.length &&
+  !facts.due.length &&
   facts.units.every(
     (unit, i) =>
       !ctx.session.met.has(unit) &&
@@ -210,6 +229,22 @@ function stubbornOf(item, target, ctx) {
   const state = target ? ctx.learner.memory.get(target) : null;
   if (!state?.stubborn) return { stubborn: false, alt: 0 };
   return { stubborn: true, alt: state.missed.includes(item.responseFormat) ? 0 : 1 };
+}
+
+// 학습자가 확인해 준 문제 형식 성향(SYNK ID 「맞춤 정보」의 「이런 문제가 나에게 편한가요?」 — 맞아요 · 아니에요 · 고쳐 적은 형식, 12-05).
+// formats = { liked: [응답 꼴], disliked: [응답 꼴] } → 꼴마다 +1 · -1. 확인받은 것만 제품이 넘기고, 두뇌는 같은 급한 정도 · 같은 흐려진 정도
+// 안에서만 쓴다 — 층과 급한 정도를 앞지르지 않는다(성향이 복습을 미루지 않는다). 둘 다에 든 꼴은 쓰지 않는다. 꼴이 아닌 값은 버린다.
+const FORMAT_KEYS = new Set(['binary-choice', 'single-choice', 'cup-compose', 'action', 'spoken']);
+export function formatPrefs(formats) {
+  const prefs = new Map();
+  for (const [key, sign] of [
+    ['liked', 1],
+    ['disliked', -1],
+  ])
+    for (const format of Array.isArray(formats?.[key]) ? formats[key] : [])
+      if (FORMAT_KEYS.has(format))
+        prefs.set(format, (prefs.get(format) ?? sign) === sign ? sign : 0);
+  return prefs;
 }
 
 function rowOf(item, ctx, seed) {
@@ -233,6 +268,7 @@ function rowOf(item, ctx, seed) {
     expected: { floor: expected.floor, memory: expected.memory, skill: expected.skill },
     target,
     repeat: ctx.recent.has(item.familyKey) ? 1 : 0,
+    pref: ctx.prefs.get(item.responseFormat) ?? 0,
     fresh: facts.brandNew.length,
     brandNew: facts.brandNew,
     firstHere: facts.firstHere,
@@ -243,9 +279,10 @@ function rowOf(item, ctx, seed) {
 }
 
 // 차례: 할 것(0~2층)이 늘 채우기보다 앞이고, 내지 않는 것은 맨 뒤다. 그 안에서 방금 본 계열을 피하고, 층 → 층 안의 순서.
-//   다시 · 돌아온 것: 급한 정도 → 만들어 내는 꼴 먼저(간격이 벌어진 단위) → 끈질긴 단위는 놓친 적 없는 꼴 먼저 → 난도 맞음.
-//   새것: 진도 순 → 난도 맞음(예상 성공 0.8 근처).
-//   따뜻하게 · 가볍게: 흐려진 정도(0.02 단위) → 가장 오래전에 만난 것(touched) → 진도 순 → 문항 열쇠. 채우기는 씨앗을 쓰지 않는다 —
+//   다시 · 돌아온 것: 급한 정도 → 1 · 7 · 30일 확인이 되는 문항 먼저 → 학습자가 편하다고 확인한 형식 먼저(formatPrefs) → 만들어 내는
+//   꼴 먼저(간격이 벌어진 단위) → 끈질긴 단위는 놓친 적 없는 꼴 먼저 → 난도 맞음.
+//   새것: 진도 순 → 편한 형식 → 난도 맞음(예상 성공 0.8 근처).
+//   따뜻하게 · 가볍게: 흐려진 정도(0.02 단위) → 편한 형식 → 가장 오래전에 만난 것(touched) → 진도 순 → 문항 열쇠. 채우기는 씨앗을 쓰지 않는다 —
 //   같은 기억 · 같은 판 일지면 늘 같은 차례이고, 같은 날 이어 한 판이 앞 판과 같은 차례가 되지 않는다(단계4 §23-14).
 const groupOf = row => {
   if (row.tier <= 2) return 0;
@@ -258,10 +295,16 @@ const byKey = (a, b) =>
 const within = (a, b) =>
   a.tier === 3 || a.tier === 4
     ? bucket(b.need) - bucket(a.need) ||
+      b.pref - a.pref ||
       older(a, b) ||
       (a.item.order ?? 0) - (b.item.order ?? 0) ||
       byKey(a, b)
-    : b.need - a.need || b.promote - a.promote || b.alt - a.alt || b.fit - a.fit;
+    : b.need - a.need ||
+      Number(b.check != null) - Number(a.check != null) ||
+      b.pref - a.pref ||
+      b.promote - a.promote ||
+      b.alt - a.alt ||
+      b.fit - a.fit;
 const byRank = (a, b) =>
   groupOf(a) - groupOf(b) ||
   a.repeat - b.repeat ||
@@ -322,9 +365,15 @@ export function dayCapped(learner, memory, now, params = PARAMS) {
   return heldBack(contextOf(learner, memory, now, params));
 }
 
-export function choose(candidates, learner, memory, now, { params = PARAMS, seed = 'seed' } = {}) {
+export function choose(
+  candidates,
+  learner,
+  memory,
+  now,
+  { params = PARAMS, seed = 'seed', formats = null } = {},
+) {
   if (!learner.session) startSession(learner, now, params);
-  const ctx = contextOf(learner, memory, now, params);
+  const ctx = { ...contextOf(learner, memory, now, params), prefs: formatPrefs(formats) };
   const rows = candidates.map(item => rowOf(item, ctx, seed));
   rows.sort(byRank);
   interleave(rows, ctx);

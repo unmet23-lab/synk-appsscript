@@ -32,13 +32,31 @@ const PACK_SITUATIONS=Object.fromEntries(PACKS.map(pack=>[pack.id,worldLife.life
 // The abilities a life lesson or review practises, for Core (D §4-3): lifeTargets in life-plan.mjs (scene items name no target).
 const conceptId=value=>typeof value==='string'&&/^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(value);
 const ANSWER_DAYS=30;
+// The answer formats Core can order by (select/choose.mjs formatPrefs): OX · choosing · composing · acting · speaking.
+const FORMATS=['binary-choice','single-choice','cup-compose','action','spoken'];
+const formatList=list=>Array.isArray(list)?[...new Set(list.filter(format=>FORMATS.includes(format)))]:[];
+// 「맞춤 정보」 practice-response (the answer format the record showed most): the person's own correction leads
+// (a format is liked; "mixed" or "no fixed format" is no preference). Without one, their latest review of
+// the shown format counts while recent: "맞아요" likes it, "아니에요" dislikes it, "상황에 따라" is no preference.
+// Only what the person confirmed is used (plan 5: 성향은 확인받은 것만 쓴다).
+function formatsOf(state,at){
+ const recent=value=>{const when=Date.parse(value);return Number.isFinite(when)&&when<=at&&at-when<=ANSWER_DAYS*86400000;};
+ const last=rows=>rows.sort((a,b)=>(Date.parse(a.at)||0)-(Date.parse(b.at)||0))[rows.length-1]??null;
+ const own=last(state.overrides.filter(row=>row?.facetId==='practice-response'&&Array.isArray(row.values)));
+ if(own)return {liked:formatList(own.values.slice(0,1)),disliked:[]};
+ const latest=last(state.reviews.filter(row=>row?.facetId==='practice-response'&&FORMATS.includes(row.claim?.reference)&&recent(row.at)&&recent(row.claim?.to)));
+ if(latest?.verdict==='agree')return {liked:[latest.claim.reference],disliked:[]};
+ if(latest?.verdict==='disagree')return {liked:[],disliked:[latest.claim.reference]};
+ return {liked:[],disliked:[]};
+}
 
 // 「내 성향」 answers about practised topics (member-understanding learning-topic facets), read only.
 // 「더 배우고 싶어요」 is an interest; 「지금은 아니에요」 asks WORLD not to push that topic now. An
-// earlier "맞아요" counts as interest while it is recent. Notes, statements and other facets are ignored.
+// earlier "맞아요" counts as interest while it is recent. Notes, statements and other facets are ignored,
+// except the confirmed answer format (formats — formatsOf above).
 export function worldTopicAnswers(state,{now=Date.now()}={}){
  const interested=new Set(),notNow=new Set(),answered=new Set();
- if(!record(state)||!Array.isArray(state.overrides)||!Array.isArray(state.reviews))return {interested:[],notNow:[]};
+ if(!record(state)||!Array.isArray(state.overrides)||!Array.isArray(state.reviews))return {interested:[],notNow:[],formats:{liked:[],disliked:[]}};
  const at=clock(now);
  for(const row of state.overrides){
   const id=typeof row?.facetId==='string'&&row.facetId.startsWith('learning-topic:')?row.facetId.slice(15):null;
@@ -51,12 +69,12 @@ export function worldTopicAnswers(state,{now=Date.now()}={}){
   if(!conceptId(id)||answered.has(id)||row.verdict!=='agree'||!Number.isFinite(when)||when>at||at-when>ANSWER_DAYS*86400000)continue;
   interested.add(id);
  }
- return {interested:[...interested].slice(0,50),notNow:[...notNow].slice(0,50)};
+ return {interested:[...interested].slice(0,50),notNow:[...notNow].slice(0,50),formats:formatsOf(state,at)};
 }
 export function answersOf(value){
  const pick=list=>Array.isArray(list)?[...new Set(list.filter(conceptId))].slice(0,50):[];
  const interested=pick(value?.interested),notNow=pick(value?.notNow).filter(id=>!interested.includes(id));
- return {interested,notNow};
+ return {interested,notNow,formats:{liked:formatList(value?.formats?.liked),disliked:formatList(value?.formats?.disliked)}};
 }
 // An interest is a declared goal Core already ranks by: it orders equally urgent activities and
 // never moves one past a more urgent need. "Not now" stops that topic from pushing an activity

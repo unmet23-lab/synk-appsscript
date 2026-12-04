@@ -215,11 +215,12 @@ test('native subscription is released on stop and cannot reopen a disposed WORLD
 // 「내 성향」 answers about practised topics: WORLD reads them to choose practice (world-learning-plan.mjs).
 test('native WORLD reads 「내 성향」 topic answers read-only, and a refusal neither signs out nor guesses',async t=>{
  const state={version:1,reviews:[],overrides:[{id:'o1',facetId:'learning-topic:sit-travel-order',values:['interested'],note:'적은 메모',at:'2026-10-18T03:00:00.000Z'},
-  {id:'o2',facetId:'learning-topic:sit-travel-shopping',values:['not-now'],note:'',at:'2026-10-18T03:00:00.000Z'},{id:'o3',facetId:'topics',values:['ai-tools'],note:'',at:'2026-10-18T03:00:00.000Z'}]};
+  {id:'o2',facetId:'learning-topic:sit-travel-shopping',values:['not-now'],note:'',at:'2026-10-18T03:00:00.000Z'},{id:'o3',facetId:'topics',values:['ai-tools'],note:'',at:'2026-10-18T03:00:00.000Z'},
+  {id:'o4',facetId:'practice-response',values:['cup-compose'],note:'',at:'2026-10-18T03:00:00.000Z'}]};
  const reply=accountId=>({ok:true,scope:'synk-personal',resource:'member-understanding',accountId,revision:3,state});
  const f=fixture({request:operation=>operation==='understandingLoad'?reply(A):undefined});t.after(()=>f.account.stop());
  await f.client.restore();
- assert.deepEqual(await f.account.topicAnswers(),{interested:['sit-travel-order'],notNow:['sit-travel-shopping']});
+ assert.deepEqual(await f.account.topicAnswers(),{interested:['sit-travel-order'],notNow:['sit-travel-shopping'],formats:{liked:['cup-compose'],disliked:[]}});
  assert.deepEqual(f.calls.filter(call=>call.operation==='understandingLoad').map(call=>call.params),[{}],'a read with no parameters');
  assert.equal(f.calls.some(call=>/understanding(Save|Delete)/.test(call.operation)),false);
  const other=fixture({request:operation=>operation==='understandingLoad'?reply(B):undefined});t.after(()=>other.account.stop());

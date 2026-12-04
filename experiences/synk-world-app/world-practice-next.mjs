@@ -82,6 +82,8 @@ export function createPracticeNextSession({
   audioAvailable = true,
   more = false,
   lang = 'ko',
+  // 학습자가 「맞춤 정보」에서 확인해 준 문제 형식({ liked, disliked } — world-learning-plan.mjs worldTopicAnswers). 엔진이 같은 급한 정도 안에서만 쓴다.
+  formats = null,
   plays: { allowedPlays, nextPlay } = {},
 } = {}) {
   if (
@@ -176,7 +178,7 @@ export function createPracticeNextSession({
     );
   };
   function pick() {
-    const options = { audio: audioAvailable, lang };
+    const options = { audio: audioAvailable, lang, formats };
     if (index === 0) options.set = { length, newLimit: NEXT_POLICY.newPerItem * length, more };
     return coach.recommend(pool, options);
   }
@@ -186,7 +188,7 @@ export function createPracticeNextSession({
     const candidates = pool.filter(fresh);
     if (!candidates.length) return null;
     // pool: 'unseen' — 그 제시의 근거 칸에 「제품이 처음 보는 문항으로 좁힘」을 남긴다(단계 5가 측정 문항과 보통 채우기를 가른다).
-    const again = coach.recommend(candidates, { audio: audioAvailable, lang, pool: 'unseen' });
+    const again = coach.recommend(candidates, { audio: audioAvailable, lang, formats, pool: 'unseen' });
     return again.status !== 'none' && fresh(again.selected) ? again : { ...again, fresh: false };
   }
   // 판 길이를 다 낸 뒤, 다음 판이 첫 문항을 낼 수 있는지 묻는다(5-3 전 고침 GH3). 판을 열지 않는 plan으로 묻고, plan은 학습자 상태를 바꾸지

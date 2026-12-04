@@ -421,12 +421,13 @@ export function createSession({ host, gameId, seed, dayOffset, mapItem }) {
       else ensure();
       const pairs = pairsOf(candidates, options);
       const products = new Map(pairs.map(pair => [pair.item.itemKey, pair.product]));
+      // formats: 학습자가 확인해 준 문제 형식 성향(select/choose.mjs formatPrefs) — 제품이 넘길 때만.
       const rows = choose(
         pairs.map(pair => pair.item),
         s.learner,
         memory,
         host.now(),
-        { params, seed },
+        { params, seed, formats: options.formats ?? null },
       );
       if (rows[0]) rows[0] = pooled(rows[0], options.pool);
       s.chosen.clear();

@@ -148,6 +148,36 @@ function goalReason(goals, top) {
   return null;
 }
 
+// 고른 목표와 이어짐(12-05 — 옛 엔진 activityReason의 「고른 목표와 이어지는 활동이에요」를 옮겼다). 학습자가 고른 목표는 숙제(선생님이
+// 낸 것)와 연습 필요(practiceNeed — 제품이 기록에서 고른 것)가 아닌 목표다 — 배우는 이유의 넓은 목표 · 「더 배우고 싶어요」 주제 · 시험
+// 계획의 영역. 그런 목표가 하나라도 맞으면 이유 뒤에 꼬리(goal.linked)를 단다. 이유가 이미 목표를 말하면(관심 · 숙제 · 시험 점검 칸의
+// 설명) 붙이지 않고, 판의 소식(하던 것 · 한글 먼저 · 오늘은 여기까지 · 끈질긴 단위 · 제품 순서)에도 붙이지 않는다. 이유가 없으면 꼬리가
+// 홀로 이유가 된다.
+const NOT_CHOSEN = new Set(['homework', 'practiceNeed']);
+const UNTAILED = new Set([
+  REASON_CODES.goal,
+  REASON_CODES.homework,
+  REASON_CODES.form,
+  REASON_CODES.recheck,
+  REASON_CODES.start,
+  REASON_CODES.writing,
+  REASON_CODES.writingStart,
+  REASON_CODES.speaking,
+  REASON_CODES.speakingAgain,
+  REASON_CODES.resume,
+  REASON_CODES.prerequisite,
+  REASON_CODES.capped,
+  REASON_CODES.stubborn,
+  REASON_CODES.order,
+]);
+function withGoal(why, goals) {
+  const chosen = [...new Set(goals.filter(goal => !NOT_CHOSEN.has(goal.kind)).map(g => g.kind))];
+  if (!chosen.length) return why;
+  const linked = { code: REASON_CODES.linked, slots: {}, evidence: { goals: chosen } };
+  if (!why) return linked;
+  return UNTAILED.has(why.code) ? why : { ...why, tail: linked };
+}
+
 function viewOf(learner, now, params) {
   if (learner.session) return learner;
   const copy = { ...learner, day: null, session: null };
@@ -155,28 +185,28 @@ function viewOf(learner, now, params) {
   return copy;
 }
 
-// 이유 — 앞지른 사실 → 목표 문장 → (엔진이 말할 것이 없을 때) 설명 → 맨 앞 줄의 이유.
+// 이유 — 앞지른 사실 → 목표 문장 → (엔진이 말할 것이 없을 때) 설명 → 맨 앞 줄의 이유. 고른 목표와 맞으면 꼬리를 단다(withGoal).
 function whyOf(ruled, goals, top, none, facts) {
-  if (ruled) return ruled.why;
+  if (ruled) return withGoal(ruled.why, goals);
   const quiet = !top || Boolean(top.idle) || none;
   const goal = goalReason(goals, top);
   if (goal) return goal;
   const described = quiet ? describeWhy(facts.describe) : null;
   if (described === BAD) return null; // 칸이 틀린 설명 — 그 줄의 이유를 비운다(제품의 잘못, 시험이 잡는다)
-  return described ?? top?.why ?? null;
+  return withGoal(described ?? top?.why ?? null, goals);
 }
 
 // 항목: { id, locked, fact(앞지른 사실의 표 자리 · 없으면 -1), goals, tier, todo, offered(넘긴 후보 수 — 코치는 지도에 맞춘 뒤의 수),
 //        idle, none, capped(하루 복습 상한에 걸려 미룬 것이 있다 — 사실 문장이 이유를 덮어도 읽게, §20-3), why }
 // 결과: 항목의 배열(순위 차례)에 capped 칸 하나를 싣는다 — 하루 상한은 plan 머리에서 한 번 센 값이고, 항목의 capped도 모두 그 값이다
 // (항목의 칸은 옛 호출을 위해 남긴다 · 설계 주인 11-15, 단계4 §20-14).
-function entryOf(activity, view, memory, now, params, seed, capped) {
+function entryOf(activity, view, memory, now, { params, seed, formats }, capped) {
   const facts = activity.facts ?? {};
   const candidates = activity.candidates ?? [];
   const offered = candidates.length;
   if (facts.locked)
     return { id: activity.id, locked: true, fact: -1, tier: 9, todo: 0, offered, capped };
-  const rows = offered ? choose(candidates, view, memory, now, { params, seed }) : [];
+  const rows = offered ? choose(candidates, view, memory, now, { params, seed, formats }) : [];
   const top = rows[0];
   // 숨 고르기는 판 안의 쉼이라 순위는 그 뒤 줄(숨 고르기 앞의 맨 앞)의 층으로 매긴다 — 할 것이 있는 활동이 채우기 활동 뒤로
   // 밀리지 않게(설계 §3-6 「위 층의 가장 높은 것」, GPT 끝 판 GB2). 뒤 줄이 없으면 맨 앞 줄의 층이다(카본 C5 · 설계 주인 11-15 — 지금
@@ -217,14 +247,14 @@ export function planActivities(
   learner,
   memory,
   now,
-  { params = PARAMS, seed = 'plan' } = {},
+  { params = PARAMS, seed = 'plan', formats = null } = {},
 ) {
   const view = viewOf(learner, now, params);
   // 하루 복습 상한은 plan 머리에서 한 번만 센다 — 값이 나오는 곳이 하나라 항목끼리 어긋나지 않고, 후보를 넘긴 열린 활동이 없는 날에도
   // 상한을 읽는다(레슨을 다 마친 상한 날에 잠긴 듣기 짧은 연습만 남은 때 — 설계 주인 11-15, 단계4 §20-14).
   const capped = dayCapped(view, memory, now, params);
   const entries = activities
-    .map(activity => entryOf(activity, view, memory, now, params, seed, capped))
+    .map(activity => entryOf(activity, view, memory, now, { params, seed, formats }, capped))
     .sort(rank);
   // 결과 배열의 이름 붙은 칸(capped)은 map, 펼치기, JSON을 지나면 사라진다. 결과를 복사하는 쪽은 이 칸을 다시 싣는다(코치 plan이 그렇게
   // 한다 — Fable 4-4 설계 검토 E3).

@@ -123,6 +123,23 @@ function createRun(seed) {
     run.now - run.mem(unit).open.at < P.sittingHours * HOUR;
   run.due = unit =>
     run.has(unit) && !run.s.met.has(unit) && !run.sitting(unit) && run.recall(unit) < P.retention;
+  // 1 · 7 · 30일 확인할 차례(시험이 따로 옮긴 것 — memory/index.mjs CHECK_DAYS): 확인 칸이 있고, 셋을 다 넘기지 않았고, 그 확인의 날이
+  // 지났고, 앞 확인과 다른 자리이며, 이 판에서 만나지 않은 단위다. 그 확인의 날(1 · 7 · 30)을 낸다.
+  run.checkDue = unit => {
+    const check = run.has(unit) ? run.mem(unit).check : null;
+    if (!check || check.passed >= 3 || run.s.met.has(unit)) return null;
+    const day = [1, 7, 30][check.passed];
+    if (run.now < check.from + day * DAY) return null;
+    if (check.at != null && run.now - check.at < P.sittingHours * HOUR) return null;
+    return day;
+  };
+  // 밀린 것이 많은가(돌아온 단위 수 > backlog) — 그때는 확인 단위를 돌아온 것으로 들이지 않는다.
+  run.rescue = () => [...learner.memory.keys()].filter(run.due).length > P.backlog;
+  // 그 문항에서 돌아온 것으로 드는 단위: 돌아온 단위, 그리고 처음 보는 문항(계열을 만난 적 없음)이면 확인할 차례인 단위.
+  run.dueFor = item => {
+    const fresh = !run.rescue() && !learner.met.has(item.familyKey);
+    return unit => run.due(unit) || (fresh && run.checkDue(unit) != null);
+  };
   run.fail = (rule, detail) => {
     if (run.bad.length < 50) run.bad.push(`씨앗 ${seed} · ${run.step}번째 · ${rule}: ${detail}`);
   };
@@ -193,11 +210,11 @@ function blockedOf(run, item) {
     !s.more &&
     ((here > 0 && s.units.size + here > P.newPerSession) ||
       (fresh > 0 && today.units.size + fresh > P.newPerDay));
-  const held = today.reviews >= P.reviewsPerDay && us.some(run.due);
+  const held = today.reviews >= P.reviewsPerDay && us.some(run.dueFor(item));
   // 끈질긴 단위의 판 몫: 이 판에서 끈질긴 단위를 겨눠 돌아온 것으로 낸 수가 몫에 닿았고, 문항이 돌아온 끈질긴 단위를 묻는다
   const stubborn =
     s.stubbornServed >= P.stubbornPerSession &&
-    us.some(unit => run.due(unit) && run.mem(unit).stubborn);
+    us.some(unit => run.dueFor(item)(unit) && run.mem(unit).stubborn);
   return spent || over || held || stubborn || s.blanked.has(item.itemKey);
 }
 
@@ -207,7 +224,7 @@ function tierOf(run, item) {
   if (us.some(unit => pendingAt(run, unit) != null && pendingAt(run, unit) < run.P.retryGap))
     return 5;
   if (us.some(unit => pendingAt(run, unit) != null)) return 0;
-  if (us.some(run.due)) return 1;
+  if (us.some(run.dueFor(item))) return 1;
   if (us.some(unit => !run.has(unit))) return 2;
   const faded = us.some(
     unit => !run.s.met.has(unit) && !run.sitting(unit) && 1 - run.recall(unit) >= 0.03,
@@ -245,7 +262,7 @@ function checkList(run, rows) {
 // 「자꾸 놓치는 말은 여기까지」, 아니면 「다 만났어요」(설계 §3-7 · 단계 2 계획 §8 P1-3).
 function heldOf(run, item) {
   const { P, s, today } = run;
-  const due = unitsOf(item).filter(run.due);
+  const due = unitsOf(item).filter(run.dueFor(item));
   if (!due.length) return null;
   if (today.reviews >= P.reviewsPerDay) return 'day';
   const stubborn =
@@ -365,17 +382,18 @@ function checkDue(run, rows, top, units) {
   const { s, P, learner } = run;
   run.today.reviews += 1;
   if (s.met.has(top.target)) run.fail('마. 이 판에서 만난 단위를 돌아온 것으로 냄', top.target);
-  if (!run.due(top.target)) run.fail('마. 돌아오지 않은 단위를 돌아온 것으로 냄', top.target);
+  if (!run.dueFor(top.item)(top.target))
+    run.fail('마. 돌아오지 않은 단위를 돌아온 것으로 냄', top.target);
   let backlog = 0;
   for (const unit of learner.memory.keys()) if (run.due(unit)) backlog += 1;
   const rescue = backlog > P.backlog;
   const edge = list => (rescue ? Math.max(...list) : Math.min(...list));
   const mine = run.recall(top.target);
-  if (!near(mine, edge(units.filter(run.due).map(run.recall))))
+  if (!near(mine, edge(units.filter(run.dueFor(top.item)).map(run.recall))))
     run.fail('자. 문항 안에서 겨눈 단위가 차례와 다름', top.target);
   const ahead = rows.some(row => {
     if (row === top || row.tier !== 1 || row.repeat !== top.repeat) return false;
-    const other = edge(unitsOf(row.item).filter(run.due).map(run.recall));
+    const other = edge(unitsOf(row.item).filter(run.dueFor(row.item)).map(run.recall));
     return rescue ? other > mine + 1e-9 : other < mine - 1e-9;
   });
   if (ahead)
@@ -409,8 +427,10 @@ function checkFresh(run, rows, top) {
 // 카 — 숨 고르기의 자격, 그리고 낼 수 있으면 건너뛰지 않는다.
 function checkBreather(run, rows, top) {
   const { s, P } = run;
+  // 확인이 되는 문항(처음 보는 문항으로 확인할 차례인 단위가 든 것)은 숨 고르기가 아니다.
   const rested = item =>
     tierOf(run, item) !== 9 &&
+    !unitsOf(item).some(run.dueFor(item)) &&
     unitsOf(item).every(
       unit =>
         run.has(unit) && !s.met.has(unit) && !run.sitting(unit) && run.recall(unit) >= P.retention,
@@ -427,6 +447,20 @@ function checkBreather(run, rows, top) {
     run.fail('카. 숨 고르기를 건너뜀', `${top.tier}층`);
 }
 
+// 이 줄이 1 · 7 · 30일 확인이 되는가 — 처음 보는 문항이고, 밀리지 않았고, 겨눈 단위가 확인할 차례다(그 확인의 날 · 아니면 null).
+const rowCheck = (run, top) =>
+  top.target && top.tier === 1 && !run.rescue() && !run.learner.met.has(top.item.familyKey)
+    ? run.checkDue(top.target)
+    : null;
+
+// 돌아온 것의 근거 칸 — 1 · 7 · 30일 확인이 되는 줄은 그 확인의 날 · 혼자 맞힌 때부터의 하루 수(sinceOf)를 싣는다(놓친 적이 있어도).
+function dueWrong(slots, state, check, elapsed, sinceOf) {
+  if (check == null) return state.lapses !== 0 || slots.days !== elapsed || 'check' in slots;
+  return (
+    slots.check !== check || slots.days !== elapsed || slots.since !== sinceOf(state.check.from)
+  );
+}
+
 // 타 — 이유의 근거 칸과 근거는 기록과 같다.
 function reasonWrong(run, top) {
   const { learner, s } = run;
@@ -439,6 +473,7 @@ function reasonWrong(run, top) {
     Math.floor((at + (learner.dayOffset ?? 0) * 60_000 - PARAMS.dayStartHour * 3_600_000) / DAY);
   const elapsed =
     state && run.has(top.target) ? Math.max(0, dayOf(run.now) - dayOf(state.lastAt)) : null;
+  const check = rowCheck(run, top);
   switch (top.why.code) {
     case 'unit.retry':
       return (
@@ -448,13 +483,16 @@ function reasonWrong(run, top) {
       );
     case 'unit.shaky':
       return (
+        check != null ||
         !(state.lapses > 0) ||
         slots.misses !== state.lapses ||
         slots.reviews !== state.sittings ||
         slots.days !== elapsed
       );
     case 'unit.due':
-      return state.lapses !== 0 || slots.days !== elapsed;
+      return dueWrong(slots, state, check, elapsed, from =>
+        Math.max(0, dayOf(run.now) - dayOf(from)),
+      );
     case 'skill.up':
       return !(
         level != null &&

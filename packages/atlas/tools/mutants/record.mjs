@@ -1256,7 +1256,7 @@ export const RECORD_MUTANTS = [
     '옛 꼴 다시 찾기',
     '접기 판(RECORD_EDITION)을 올리지 않는다 — 손님 기기가 앞 판으로 접은 요약을 그대로 받는다(4-7 §26-6)',
     SERVER,
+    "export const RECORD_EDITION = 'record-6';",
     "export const RECORD_EDITION = 'record-5';",
-    "export const RECORD_EDITION = 'record-4';",
   ],
 ];

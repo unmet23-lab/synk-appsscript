@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { createWorldLearningPlan, worldTopicAnswers } from '../world-learning-plan.mjs';
+import { answersOf, createWorldLearningPlan, worldTopicAnswers } from '../world-learning-plan.mjs';
 import { LESSONS } from '../life-content.mjs';
 const require = createRequire(import.meta.url);
 const { recommendActivities } = require('../../../atlas/learning.js');
@@ -68,6 +68,40 @@ test('answers are read only from practised-topic facets, with recent agreements 
       { id: 'i', facetId: 'learning-topic:sit-travel-lodging', verdict: 'disagree', note: '', at: at(DAY) },
       { id: 'j', facetId: 'practice-mode', verdict: 'agree', note: '', at: at(DAY) },
     ] };
-  assert.deepEqual(worldTopicAnswers(state, { now }), { interested: ['sit-travel-order', 'sit-people-greeting'], notNow: ['sit-travel-shopping'] });
-  for (const value of [null, {}, { overrides: 'x', reviews: [] }]) assert.deepEqual(worldTopicAnswers(value, { now }), { interested: [], notNow: [] });
+  const none = { liked: [], disliked: [] };
+  assert.deepEqual(worldTopicAnswers(state, { now }), { interested: ['sit-travel-order', 'sit-people-greeting'], notNow: ['sit-travel-shopping'], formats: none });
+  for (const value of [null, {}, { overrides: 'x', reviews: [] }]) assert.deepEqual(worldTopicAnswers(value, { now }), { interested: [], notNow: [], formats: none });
+});
+
+// 「맞춤 정보」의 응답 방식(practice-response) — 확인받은 것만 문제 형식 성향으로 쓴다(사업계획서 표 5행, 12-05).
+test('the answer format is read only when the person confirmed it: their own correction first, else the latest recent review', () => {
+  const at = ms => new Date(now - ms).toISOString(), DAY = 86400000;
+  const claim = (reference, ago = DAY) => ({ kind: 'practice-response', reference, to: at(ago) });
+  const read = (overrides, reviews) => worldTopicAnswers({ overrides, reviews }, { now }).formats;
+  assert.deepEqual(read([], []), { liked: [], disliked: [] }, 'nothing confirmed');
+  assert.deepEqual(read([], [{ id: 'r', facetId: 'practice-response', verdict: 'agree', claim: claim('cup-compose'), at: at(DAY) }]),
+    { liked: ['cup-compose'], disliked: [] }, '맞아요 likes the shown format');
+  assert.deepEqual(read([], [{ id: 'r', facetId: 'practice-response', verdict: 'disagree', claim: claim('single-choice'), at: at(DAY) }]),
+    { liked: [], disliked: ['single-choice'] }, '아니에요 dislikes it');
+  assert.deepEqual(read([], [{ id: 'r', facetId: 'practice-response', verdict: 'contextual', claim: claim('spoken'), at: at(DAY) }]),
+    { liked: [], disliked: [] }, '상황에 따라 is no preference');
+  assert.deepEqual(read([], [{ id: 'r', facetId: 'practice-response', verdict: 'agree', claim: claim('spoken', 40 * DAY), at: at(35 * DAY) }]),
+    { liked: [], disliked: [] }, 'an old review no longer counts');
+  assert.deepEqual(read([], [
+    { id: 'r1', facetId: 'practice-response', verdict: 'agree', claim: claim('spoken'), at: at(3 * DAY) },
+    { id: 'r2', facetId: 'practice-response', verdict: 'disagree', claim: claim('spoken'), at: at(DAY) },
+  ]), { liked: [], disliked: ['spoken'] }, 'the latest review leads');
+  const review = [{ id: 'r', facetId: 'practice-response', verdict: 'agree', claim: claim('cup-compose'), at: at(DAY) }];
+  assert.deepEqual(read([{ id: 'o', facetId: 'practice-response', values: ['action'], note: '', at: at(9 * DAY) }], review),
+    { liked: ['action'], disliked: [] }, 'their own correction leads');
+  assert.deepEqual(read([{ id: 'o', facetId: 'practice-response', values: ['no-fixed-format'], note: '', at: at(DAY) }], review),
+    { liked: [], disliked: [] }, 'no fixed format is no preference');
+  assert.deepEqual(read([{ id: 'o', facetId: 'practice-mode', values: ['listening'], note: '', at: at(DAY) }], []),
+    { liked: [], disliked: [] }, 'other facets are not read');
+});
+
+test('answersOf keeps only formats Core knows', () => {
+  assert.deepEqual(answersOf({ formats: { liked: ['spoken', 'essay', 'spoken'], disliked: ['action', 3] } }).formats,
+    { liked: ['spoken'], disliked: ['action'] });
+  assert.deepEqual(answersOf(null).formats, { liked: [], disliked: [] });
 });

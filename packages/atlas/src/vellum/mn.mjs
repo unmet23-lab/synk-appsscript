@@ -9,6 +9,15 @@
 const one = sentence => ({ standard: { default: [sentence] } });
 // 말하는 사람 fan 줄이 함께 있는 종류(장면 사실 scene.* — 아래). 다른 눈높이는 standard로 물러선다.
 const withFan = (sentence, fan) => ({ standard: { default: [sentence], fan: [fan] } });
+// 1 · 7 · 30일 확인(ko.mjs checkLine과 같은 뜻, 12-05 몽골어대조.js 검문). 「처음 보는 문제」는 host.form · host.recheck와 같은
+// 「өмнө нь үзээгүй асуулт」, 「혼자 맞힘」은 skill.up과 같은 「бие даан зөв хариулах」다.
+const CHECK_STEP = Object.freeze({
+  1: 'Өмнө нь үзээгүй асуултаар анх удаа шалгая.',
+  7: 'Өмнө нь үзээгүй асуултаар хоёр дахь удаагаа шалгая.',
+  30: 'Энэ бол сүүлчийн шалгалт: өмнө нь үзээгүй асуултад бие даан зөв хариулбал сурсанд тооцно.',
+});
+const checkLine = (s, name) =>
+  `«${name}»: бие даан зөв хариулснаас хойш ${s.since} хоног болжээ. ${CHECK_STEP[s.check]}`;
 
 // 장면 사실(서울행 「내 팬」 1차 — ko.mjs와 같은 뜻 · 같은 말투, 더한 주장 없음). 단계 이름은 서울행 화면 글 표(experiences/seoul-arrival/
 // strings.mjs의 「1화 · 한 번 더」 · 「1화 · 처음 보는 말」)의 몽골어 Дахин нэг удаа · Шинэ үг хэллэг과 같고, 대사 한 줄은 같은 표의
@@ -91,11 +100,12 @@ const shaky = (s, name) => {
 export const MN = Object.freeze({
   'unit.retry': one(retry),
   'unit.shaky': one(shaky),
-  'unit.due': one((s, name) =>
-    s.days
+  'unit.due': one((s, name) => {
+    if (s.check != null) return checkLine(s, name);
+    return s.days
       ? `«${name}»: сүүлд үзсэнээс хойш ${s.days} хоног болжээ. Мартахаасаа өмнө дахин нэг давтъя.`
-      : `«${name}»: өнөөдөр үзсэн. Мартахаасаа өмнө дахин нэг давтъя.`,
-  ),
+      : `«${name}»: өнөөдөр үзсэн. Мартахаасаа өмнө дахин нэг давтъя.`;
+  }),
   // relearn(학생이 스스로 고른 다시 배우기)의 몽골어 줄은 B 켜기 전 원어민 확인으로 채운다. 그때까지 없다(null — 검수 atlas-53fix-engine-20261126b
   // · -c, 설계 주인 11-26). 문장이 없으면 WORLD 홈이 이유 아랫줄 없이 줄을 세운다. 언어는 물러서지 않는다.
   'unit.new': one((s, name) => (s.relearn ? null : `Шинээр үзэх үг хэллэг: «${name}».`)),
@@ -120,6 +130,7 @@ export const MN = Object.freeze({
   // (world-strings.mjs msg.*)가 대조를 거쳐 쓰던 번역을 옮겼다. 그 밖은 11-15 검문(몽골어대조.js — 문법 정상 · 맞춤법 의심 0 · 역번역 뜻이
   // 원문과 같다)을 지났다. 숙제의 「бүртгэл хуучирсан(대장이 낡았다)」은 첫 검문이 어색하다고 해 「сүүлд дасгал хийснээс хойш удсан」으로 고쳤다.
   'goal.match': one((_, name) => `Илүү гүнзгий сурахыг хүссэн сэдэв: «${name}».`),
+  'goal.linked': one(() => 'Таны сонгосон зорилготой холбоотой дасгал юм.'),
   'host.resume': one(
     () =>
       'Зогссон хэсгээсээ шууд үргэлжлүүлнэ. Өөр зүйл сонгосон ч одоогийн явц тань хадгалагдана.',

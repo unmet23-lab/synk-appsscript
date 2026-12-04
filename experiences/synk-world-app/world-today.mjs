@@ -1045,7 +1045,9 @@ export function createWorldTodayPlan({
   });
   // 엔진 판에서 plan()이 실패하면(가정한 장애) 확인 중 판으로 내려 제품 사실 줄만 그린다 — 빈 목록으로 읽으면 다음 레슨이 남았는데 다 한 날이
   // 된다(엔진급 끝 판 F3).
-  const planned = engine ? quiet(() => coach.plan(activities.map(act => act.plan), { lang })) : null;
+  // 학습자가 「맞춤 정보」에서 확인해 준 문제 형식(편한 것 · 불편한 것) — 두뇌가 같은 급한 정도 안에서만 차례에 쓴다.
+  const { formats } = answersOf(answers);
+  const planned = engine ? quiet(() => coach.plan(activities.map(act => act.plan), { lang, formats })) : null;
   const live = engine && Array.isArray(planned);
   const entries = live ? planned : checkingEntries(activities, say);
   const shift = live && week ? checkShift(week, now) : 0;
@@ -1066,7 +1068,7 @@ export function createWorldTodayPlan({
   if (live)
     for (const act of activities) {
       if (!act.blocked || !act.unlocked) continue;
-      const again = quiet(() => coach.plan([act.unlocked], { lang }));
+      const again = quiet(() => coach.plan([act.unlocked], { lang, formats }));
       const entry = Array.isArray(again) ? again[0] : null;
       if (entry && !standingWhy(entry, act, { capped, say, due: dueRows, lang })) dry.add(act.plan.id);
     }

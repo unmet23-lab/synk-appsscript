@@ -18,10 +18,21 @@ const shaky = (s, name) => {
     ? `지난번에 놓친 「${name}」, ${s.days}일 만에 다시 만나요.`
     : `「${name}」 ${s.reviews}번 중 ${s.misses}번 놓쳤어요. ${s.days}일 만에 다시 만나요.`;
 };
-const due = (s, name) =>
-  s.days
+// 1 · 7 · 30일 확인(slots check · since — reason/index.mjs dueReason). 늦게 와도 맞도록 몇째 확인인지와 혼자 맞힌 지 며칠인지를 말한다.
+const CHECK_STEP = Object.freeze({
+  1: '처음 보는 문제로 첫 확인을 해요.',
+  7: '처음 보는 문제로 두 번째 확인을 해요.',
+  30: '마지막 확인이라, 처음 보는 문제를 혼자 풀면 익힌 것으로 봐요.',
+});
+// 칸이 맞는지(확인의 날 · 하루 이상)는 index.mjs가 짓기 전에 본다.
+const checkLine = (s, name) =>
+  `「${name}」 혼자 맞힌 지 ${s.since}일 됐어요. ${CHECK_STEP[s.check]}`;
+const due = (s, name) => {
+  if (s.check != null) return checkLine(s, name);
+  return s.days
     ? `「${name}」 본 지 ${s.days}일 됐어요. 잊기 전에 한 번 더 만나요.`
     : `오늘 만난 「${name}」, 잊기 전에 한 번 더 만나요.`;
+};
 
 // 숙제 상태를 모르면 말하지 않는다(null) — plan.mjs가 review · missed만 싣는 것과 같이, 모르는 상태를 놓친 답 문장으로 짓지 않는다(카본 끝 판 C4).
 const homework = (s, name) =>
@@ -112,6 +123,9 @@ export const KO = Object.freeze({
   'goal.match': one(
     (_, name, j) => `더 배우고 싶다고 알려 준 「${name}」${j(`「${name}」`, '이에요', '예요')}.`,
   ),
+  // 학습자가 고른 목표(배우는 이유 · 더 배우고 싶은 주제 · 시험 계획)와 맞춘 활동 — 이유 문장 뒤에 붙는 꼬리이고, 이유가 없으면 홀로 선다
+  // (select/plan.mjs goalTail · 옛 엔진 activityReason의 「고른 목표와 이어지는 활동이에요」를 옮겼다, 12-05).
+  'goal.linked': one(() => '고른 목표와 이어지는 활동이에요.'),
   'host.resume': one(
     () => '하던 학습의 같은 자리에서 이어가요. 다른 활동을 골라도 지금 진도는 남아 있어요.',
   ),

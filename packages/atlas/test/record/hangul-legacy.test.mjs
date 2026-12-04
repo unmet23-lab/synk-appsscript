@@ -201,15 +201,15 @@ test('색인에 있는 옛 꼴 · 계열 줄이 없는 옛 꼴 · 2판 사건은
   assert.deepEqual([old.familyKey, old.units], ['hangul-stage.match.v-a', ['ko.hangul.v-a']]);
 });
 
-test('판 묶음에 record-5가 들고, 손님 기기는 판 묶음이 다른 요약을 받지 않고 홈 조각의 한글 계열 줄로 다시 접는다(4-7 §26-6)', async () => {
-  assert.equal(RECORD_EDITION, 'record-5');
+test('판 묶음에 지금 접기 판(record-5 뒤의 판)이 들고, 손님 기기는 판 묶음이 다른 요약을 받지 않고 홈 조각의 한글 계열 줄로 다시 접는다(4-7 §26-6)', async () => {
+  assert.equal(RECORD_EDITION, 'record-6');
   const home = openMap({ index: [sliceOf(index, 'world-life', words)] });
   assert.ok(
     home.foldIndex.family('hangul-stage.listen_pick.v-a'),
     '홈이 늘 받는 조각에 한글 계열 줄이 있다',
   );
   const edition = foldEdition(PARAMS, home.foldIndex);
-  assert.ok(edition.includes('record-5'));
+  assert.ok(edition.includes(RECORD_EDITION));
   const clock = { now: T0 + 3_600_000 };
   const open = (port, given, tag) =>
     openRecord({
@@ -237,7 +237,7 @@ test('판 묶음에 record-5가 들고, 손님 기기는 판 묶음이 다른 �
           ...value,
           summary: {
             ...value.summary,
-            edition: value.summary.edition.replace('record-5', 'record-4'),
+            edition: value.summary.edition.replace(RECORD_EDITION, 'record-4'),
           },
         }
       : value,

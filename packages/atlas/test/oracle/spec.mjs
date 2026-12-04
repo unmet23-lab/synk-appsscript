@@ -140,7 +140,35 @@ export function specUnit(rows, params) {
     recent,
     stubborn: specStubborn(recent, params),
     missed: specMissed(kept),
+    check: specCheck(kept, params),
   };
+}
+
+// 1 · 7 · 30일 확인(12-05 — 계획의 「1 · 7 · 30일 뒤 처음 보는 문제를 혼자 맞혀야 익힌 것」). 「다시 배울래요」 뒤의 줄을 답 하나씩 시각
+// 차례로 본다(같은 자리를 다시 계산하지 않는다). 본인 말 「이미 알아요」는 칸을 건드리지 않는다.
+//   놓침(again) → 칸을 지운다. 칸이 없으면 혼자 맞힌 답(weak · good)이 시작({ from: 그 시각, passed: 0, at: null })이다.
+//   처음 보는 문항(fresh)의 답이 다음 확인의 날(시작 + 1 · 7 · 30일) 뒤이고 앞 확인과 sittingHours 넘게 떨어졌으면 — 혼자 맞힘은 넘김
+//   (passed + 1, at = 그 시각), 도움 받은 맞힘(hard)은 칸을 지운다. 셋을 넘긴 칸은 그대로 둔다(놓치면 지운다).
+export function specCheck(rows, params) {
+  let check = null;
+  for (const row of [...rows].sort(order))
+    if (!('say' in row)) check = specCheckStep(check, row, params);
+  return check;
+}
+
+// 답 하나를 접은 뒤의 확인 칸(specCheck의 한 걸음).
+function specCheckStep(check, row, params) {
+  const days = [1, 7, 30];
+  if (row.grade === 'again') return null;
+  const solo = row.grade === 'weak' || row.grade === 'good';
+  if (check === null) return solo ? { from: row.at, passed: 0, at: null } : null;
+  const ready =
+    check.passed < days.length &&
+    row.fresh === true &&
+    row.at >= check.from + days[check.passed] * 86_400_000 &&
+    (check.at === null || row.at - check.at >= params.sittingHours * 3_600_000);
+  if (!ready) return check;
+  return solo ? { from: check.from, passed: check.passed + 1, at: row.at } : null;
 }
 
 // 「도움을 받으면 0」의 도움(§3-3) — 그 답을 내는 데 쓴 도움, 곧 그 제시의 첫 답보다 앞선 도움과 답 없이 본 도움이다. 첫 답 뒤에

@@ -1,7 +1,8 @@
 // 근거 줄과 요약의 줄(단계 3 계획 §4-2). 서버 표(engine.atlas_trail_rows · _lines)와 손님 기기 · 시험이 같은 꼴을 쓴다.
 //
 // 근거 줄(묶음마다 통째로 다시 짓는다)
-//   { kind: 'unit',  unit, at, key, grade, responseFormat }       답 하나가 그 단위에 적힌 것(성공은 모든 단위, 실패는 겨눈 단위)
+//   { kind: 'unit',  unit, at, key, grade, responseFormat, bits? } 답 하나가 그 단위에 적힌 것(성공은 모든 단위, 실패는 겨눈 단위)
+//                                                                  bits 1 = 처음 보는 문항의 답(1 · 7 · 30일 확인 재료) — 아니면 칸이 없다
 //   { kind: 'say',   unit, at, key, say }                          본인 말
 //   { kind: 'meet',  family, item, skill, at, key, grade, unaided, difficulty, responseFormat, unknownOption, bits }  만남
 //   { kind: 'carry', family, at, key }                             장부에 접혀 있던 만남(at null = 어떤 만남보다 먼저)
@@ -13,6 +14,8 @@ import { foldEventsOf, groupBits } from './adapt.mjs';
 
 export const LINE_KINDS = Object.freeze(['unit', 'skill', 'family', 'item', 'cell']);
 const NEGATIVE = Number.NEGATIVE_INFINITY;
+// 단위 근거 줄의 bits — 서버 표의 bits 칸(0~7)을 만남 줄과 함께 쓴다. 1 = 처음 보는 문항의 답(SYNK-talk atlas-trail-store가 그대로 싣고 읽는다).
+export const UNIT_FRESH = 1;
 
 function unitRowsOf(rows) {
   const out = [];
@@ -22,7 +25,13 @@ function unitRowsOf(rows) {
       out.push(
         'say' in row
           ? { kind: 'say', ...base, say: row.say }
-          : { kind: 'unit', ...base, grade: row.grade, responseFormat: row.responseFormat },
+          : {
+              kind: 'unit',
+              ...base,
+              grade: row.grade,
+              responseFormat: row.responseFormat,
+              ...(row.fresh === true ? { bits: UNIT_FRESH } : {}),
+            },
       );
     }
   return out;
@@ -86,7 +95,13 @@ function rowOrder(a, b) {
 export const toUnitRow = row =>
   row.kind === 'say'
     ? { id: row.key, at: row.at, say: row.say }
-    : { id: row.key, at: row.at, grade: row.grade, responseFormat: row.responseFormat };
+    : {
+        id: row.key,
+        at: row.at,
+        grade: row.grade,
+        responseFormat: row.responseFormat,
+        ...((row.bits ?? 0) & UNIT_FRESH ? { fresh: true } : {}),
+      };
 
 export const toMark = row =>
   row.kind === 'carry'

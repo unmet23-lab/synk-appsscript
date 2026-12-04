@@ -33,7 +33,13 @@ const COUNTS = Object.freeze({
 });
 // 설명 문장(점검 칸의 쓰기 · 말하기 — 4-4d)의 칸은 slots.mjs 표 한 곳이 정한다(열거값 · 정수 하한 · 상한). 두뇌가 같은 표로 먼저 거르고,
 // 여기서 한 번 더 본다 — 표에 맞지 않는 칸이면 문장을 짓지 않는다(null). 그 코드들의 하한은 COUNTS가 아니라 그 표에 있다.
+// 1 · 7 · 30일 확인 칸(unit.due의 check · since — reason/index.mjs dueReason): 확인의 날은 셋 가운데 하나이고, 혼자 맞힌 지 하루 이상이다.
+const CHECK_STEPS = new Set([1, 7, 30]);
+const checked = slots =>
+  slots?.check == null ||
+  (CHECK_STEPS.has(slots.check) && Number.isInteger(slots.since) && slots.since >= 1);
 const counted = why => {
+  if (why.code === 'unit.due' && !checked(why.slots)) return false;
   if (Object.hasOwn(DESCRIBE_SLOTS, why.code))
     return describeSlots(why.code, why.slots ?? {}) !== null;
   // 장면 사실(scene.*)도 같은 꼴의 표(slots.mjs SCENE_SLOTS)로 본다 — 줄 수가 0 · 음수 · 글자이거나, 모르는 단계 · 상태, 빠지거나 더한 칸이면 짓지 않는다.
@@ -57,6 +63,7 @@ export const SILENT_CODES = Object.freeze(['host.order']);
 // 가리키는 것이 없는 종류 — 말하지 않는 종류도 든다(빠지면 기본 칸 unit으로 가 이름을 가리킨다 — 카본 엔진급 끝 판 C1).
 const NAMELESS = new Set([
   'idle',
+  'goal.linked',
   'day.capped',
   'pace.stubborn',
   'host.resume',
@@ -117,8 +124,16 @@ function nameOf(why, label) {
   return typeof name === 'string' && name.trim() ? name.trim() : missing;
 }
 
-// why = { code, slots } → 문장 | null.
-export function render(
+// why = { code, slots, tail? } → 문장 | null. tail은 이유 뒤에 붙는 꼬리 문장의 이유다(고른 목표와 이어짐 — select/plan.mjs). 꼬리는
+// 이유 문장이 선 때만 붙고, 꼬리를 짓지 못하면 이유 문장만 낸다(꼬리 때문에 이유 줄이 비지 않는다).
+export function render(why, options = {}) {
+  const line = renderOne(why, options);
+  if (line == null || !why.tail?.code) return line;
+  const tail = renderOne(why.tail, options);
+  return tail ? `${line} ${tail}` : line;
+}
+
+function renderOne(
   why,
   { lang = 'ko', level = 'standard', speaker = 'default', label = id => id, day = 0 } = {},
 ) {

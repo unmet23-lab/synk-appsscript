@@ -49,8 +49,8 @@ export const BRAIN_MUTANTS = [
     '기억',
     '한 자리의 결과가 마지막 답이다(놓친 뒤 맞히면 성공)',
     MEMORY,
-    "    if (!miss || had.open.grade === 'again')\n      return { ...had, latestAt: answer.at, missed: counts.missed };",
-    "    if (!miss && had.open.grade === 'again')\n      return { ...build(had.prev?.known ? null : had.prev, { at: had.open.at, grade: answer.grade }, counts), latestAt: answer.at };\n    if (!miss || had.open.grade === 'again')\n      return { ...had, latestAt: answer.at, missed: counts.missed };",
+    "    if (!miss || had.open.grade === 'again')\n      return { ...had, latestAt: answer.at, missed: counts.missed, check: counts.check };",
+    "    if (!miss && had.open.grade === 'again')\n      return { ...build(had.prev?.known ? null : had.prev, { at: had.open.at, grade: answer.grade }, counts), latestAt: answer.at };\n    if (!miss || had.open.grade === 'again')\n      return { ...had, latestAt: answer.at, missed: counts.missed, check: counts.check };",
   ],
   [
     P,
@@ -492,8 +492,8 @@ export const BRAIN_MUTANTS = [
     '차례',
     '돌아온 것을 덜 급한 것부터 낸다',
     CHOOSE,
-    ': b.need - a.need || b.promote - a.promote',
-    ': a.need - b.need || b.promote - a.promote',
+    '    : b.need - a.need ||\n      Number(b.check != null)',
+    '    : a.need - b.need ||\n      Number(b.check != null)',
   ],
   [
     P,
@@ -593,7 +593,7 @@ export const BRAIN_MUTANTS = [
     'if (row.tier === 1 && row.stubborn) session.stubbornServed += 1;',
     'if (row.stubborn) session.stubbornServed += 1;',
   ],
-  [P, '끈질김', '놓친 적 없는 꼴을 먼저 내지 않는다', CHOOSE, '|| b.alt - a.alt ', '|| '],
+  [P, '끈질김', '놓친 적 없는 꼴을 먼저 내지 않는다', CHOOSE, '      b.alt - a.alt ||\n', ''],
   [
     P,
     '끈질김',
@@ -655,8 +655,8 @@ export const BRAIN_MUTANTS = [
     '차례',
     '채우기가 흐려진 정도를 보지 않는다(P2-5)',
     CHOOSE,
-    '    ? bucket(b.need) - bucket(a.need) ||\n      older(a, b) ||',
-    '    ? older(a, b) ||',
+    '    ? bucket(b.need) - bucket(a.need) ||\n      b.pref - a.pref ||',
+    '    ? b.pref - a.pref ||',
   ],
   [
     P,

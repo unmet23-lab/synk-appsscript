@@ -89,6 +89,8 @@ function answerOf(entry, item, state, presented, view) {
       ...(isCurrent(presented) && presented.reason?.target
         ? { target: presented.reason.target }
         : {}),
+      // 처음 보는 문항이었다(2판 제시의 firstExposure true) — 1 · 7 · 30일 확인의 재료(memory/index.mjs CHECK_DAYS). 옛 꼴은 싣지 않는다.
+      ...(isCurrent(presented) && presented.firstExposure === true ? { fresh: true } : {}),
     },
   };
 }

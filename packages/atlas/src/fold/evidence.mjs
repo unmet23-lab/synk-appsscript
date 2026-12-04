@@ -33,11 +33,13 @@ export function markOf(event, grade) {
 }
 
 // 단위 근거 줄 하나(답). 응답 꼴은 끈질긴 단위를 다른 꼴로 먼저 내는 재료다(§3-5) — 서버의 근거 줄에도 싣는다.
+// fresh(처음 보는 문항이었다)는 1 · 7 · 30일 확인의 재료다 — 그런 답에만 싣는다(서버 근거 줄의 bits 1, record/rows.mjs).
 export const unitRowOf = (event, grade) => ({
   id: event.id,
   at: event.at,
   grade,
   responseFormat: event.item.responseFormat,
+  ...(event.answer?.fresh === true ? { fresh: true } : {}),
 });
 
 // 답 사건의 등급(거둔 답 · 도움만 본 것은 null).

@@ -4,6 +4,14 @@
 // 학습 대상의 한국어 이름은 영어 따옴표 ‘…’ 안에 그대로 둔다 — 화면 글 표에서 한국어 학습 내용이 값으로 드는 줄(홈 추천 이유 등)과
 // 같은 꼴이다(11-12 Fable 5.2 화면 최종 F5 — 낫표는 한국어 화면만). 홈 · 활동 고르기 문장(host.* · goal.match)은 4-3에서 더했다(맨 아래).
 const days = n => `${n} ${n === 1 ? 'day' : 'days'}`;
+// 1 · 7 · 30일 확인(ko.mjs checkLine과 같은 뜻).
+const CHECK_STEP = Object.freeze({
+  1: 'A question you haven’t seen checks it for the first time.',
+  7: 'A question you haven’t seen checks it a second time.',
+  30: 'This is the last check: get a question you haven’t seen right on your own and it counts as learned.',
+});
+const checkLine = (s, name) =>
+  `It’s been ${days(s.since)} since you got ‘${name}’ right on your own. ${CHECK_STEP[s.check]}`;
 const times = n => `${n} ${n === 1 ? 'time' : 'times'}`;
 const one = sentence => ({ standard: { default: [sentence] } });
 // 말하는 사람 fan 줄이 함께 있는 종류(장면 사실 scene.* — 아래). 다른 눈높이는 standard로 물러선다.
@@ -88,11 +96,12 @@ const shaky = (s, name) => {
 export const EN = Object.freeze({
   'unit.retry': one(retry),
   'unit.shaky': one(shaky),
-  'unit.due': one((s, name) =>
-    s.days
+  'unit.due': one((s, name) => {
+    if (s.check != null) return checkLine(s, name);
+    return s.days
       ? `It’s been ${days(s.days)} since you last saw ‘${name}’. Let’s review it once more before it fades.`
-      : `You saw ‘${name}’ earlier today. Let’s review it once more before it fades.`,
-  ),
+      : `You saw ‘${name}’ earlier today. Let’s review it once more before it fades.`;
+  }),
   'unit.new': one((s, name) =>
     s.relearn ? `Relearning ‘${name}’ from scratch.` : `Seeing ‘${name}’ for the first time.`,
   ),
@@ -124,6 +133,7 @@ export const EN = Object.freeze({
   // (world-strings.mjs msg.*)가 대조를 거쳐 쓰던 번역을 옮겼다. 그 밖은 11-15 세 겹 대조(현지어대조.js — 카본 문법 · flash 직역 · Opus 직역)를
   // 지났다(「met ‘…’」 → 「learned」, 명사구 조각 → 문장, 숙제의 「check it again」 → 「review」).
   'goal.match': one((_, name) => `You said you want to learn more about ‘${name}’.`),
+  'goal.linked': one(() => 'It connects to the goal you chose.'),
   'host.resume': one(
     () =>
       'You’ll continue right where you left off. Your progress stays even if you pick something else.',

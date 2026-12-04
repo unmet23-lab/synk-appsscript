@@ -1716,7 +1716,9 @@ async function townSend(coachNow,{wait=true}={}){
   const listening=String(skillId).split('.')[1]==='listening';
   if(!pool.length){home.toast(t(audioAvailable?'practice.shortage':'practice.audioOff'));void openMyPosition();return;}
   const count=practiceLength(next),skill={id:skillId,label:skillLabel(skillId)};
-  const session=atlasNext.createPracticeNextSession({coach:next,pool,setPool:all,length:count,audioAvailable,more,lang:currentLang(),plays:{allowedPlays:position.mock.allowedPlays,nextPlay:position.mock.nextPlay}});
+  // 「맞춤 정보」에서 확인받은 문제 형식(엔진이 같은 급한 정도 안에서만 쓴다) — 홈 입구가 없거나 답이 아직 없으면 없이 고른다.
+  let formats=null;try{formats=homeNext?.answers?.()?.formats??null;}catch{formats=null;}
+  const session=atlasNext.createPracticeNextSession({coach:next,pool,setPool:all,length:count,audioAvailable,more,lang:currentLang(),formats,plays:{allowedPlays:position.mock.allowedPlays,nextPlay:position.mock.nextPlay}});
   const counted=planOnce(next,listening?'listening':'reading'); // 이번 주 계획의 영역(4-4b)
   // finishing: 판 끝이 답 저장을 기다리는 중 · changedWhileFinishing: 그 사이 판이 바뀌었다(아래 지켜보는 함수 — 넘친 #10).
   let ended=false,notice='',unwatch=()=>{},finishing=false,changedWhileFinishing=false;

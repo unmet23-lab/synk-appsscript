@@ -519,6 +519,9 @@ export function createCoach(options = {}) {
             // 다음에 돌아올 때 — 떠올릴 확률이 목표 아래로 내려오는 때(같은 자리 6시간보다 이르지 않고 최대 간격보다 늦지 않다).
             // 생활 화면 · 알림이 「다음 복습은 ○일쯤」을 이 값으로 낸다(단계 4 §19-1 ⑤ F).
             dueAt: line.lastAt + memory.intervalDays(line) * DAY_MS,
+            // 1 · 7 · 30일 확인(12-05 — memory/index.mjs CHECK_DAYS): { passed(넘긴 확인 수), learned(셋 다 넘김 — 익힘), learnedAt,
+            // nextDays(다음 확인의 날 1 · 7 · 30), nextAt(그 확인을 할 수 있는 때) }. 아직 혼자 맞힌 적이 없거나 놓친 뒤면 null.
+            check: memory.checkView(line),
           })),
         // 옮겨 오기 전 기록(정본 §5-6 · 단계 4 계획 §21-3 A4) — 한 기기에서 처음 옮긴 장부의 칸 요약을 능력마다 따로 낸다. skills의 측정
         // 요약에는 더하지 않는다. 사건을 치우지 않는 기록부(손님 판 — 손님과 동의를 끈 계정)에서만 낸다. 계정 기기는 이틀 뒤 사건을 치우고
@@ -876,6 +879,7 @@ export function createCoach(options = {}) {
       const planned = planActivities(mapped, view, state.host.memory, state.host.now(), {
         params,
         seed: options.seed ?? gameId,
+        formats: opts.formats ?? null, // 학습자가 확인해 준 문제 형식 성향(select/choose.mjs formatPrefs)
       });
       const entries = planned.map(entry => ({
         ...entry,

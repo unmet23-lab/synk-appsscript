@@ -7507,7 +7507,7 @@ var require_world_life2 = __commonJS({
     "use strict";
     var SOURCE = "world-life";
     var TASK = "life.task.";
-    var FORMATS = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"]);
+    var FORMATS2 = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"]);
     var ID = /^[a-z][a-z0-9-]{0,79}$/;
     var text2 = (value) => typeof value === "string" && value.trim().length > 0;
     var fail2 = (message) => {
@@ -7520,12 +7520,12 @@ var require_world_life2 = __commonJS({
       if (!entry || typeof entry !== "object" || Array.isArray(entry) || !Object.keys(entry).length || Object.keys(entry).some((key) => !["skill", "difficulty", "format"].includes(key))) fail2(`invalid exception ${where}`);
       if (entry.skill !== void 0 && !abilities.has(entry.skill)) fail2(`unknown ability in ${where}`);
       if (entry.difficulty !== void 0 && ![1, 2, 3].includes(entry.difficulty)) fail2(`invalid difficulty in ${where}`);
-      if (entry.format !== void 0 && !FORMATS.includes(entry.format)) fail2(`invalid format in ${where}`);
+      if (entry.format !== void 0 && !FORMATS2.includes(entry.format)) fail2(`invalid format in ${where}`);
       return { ...entry };
     }
     function buildLifeLayer({ base, life, source }) {
       if (!base || !Array.isArray(base.nodes)) fail2("a base map is required");
-      if (!text2(life?.version) || !Array.isArray(life.skills) || !life.skills.length || !life.defaults || ![1, 2, 3].includes(life.defaults.difficulty) || !FORMATS.includes(life.defaults.format)) fail2("invalid source");
+      if (!text2(life?.version) || !Array.isArray(life.skills) || !life.skills.length || !life.defaults || ![1, 2, 3].includes(life.defaults.difficulty) || !FORMATS2.includes(life.defaults.format)) fail2("invalid source");
       if (!source || !text2(source.path) || !/^[a-f0-9]{64}$/.test(source.sha256)) fail2("invalid source hash");
       if (!Array.isArray(life.scene_lessons) || new Set(life.scene_lessons).size !== life.scene_lessons.length || life.scene_lessons.some((id) => !ID.test(id))) fail2("invalid scene lessons");
       const nodes = new Map(base.nodes.map((node) => [node.id, node]));
@@ -7588,7 +7588,7 @@ var require_world_life2 = __commonJS({
       if (Object.keys(life.sources).some((key) => Object.hasOwn(data.sources, key))) fail2("colliding life source");
       return { ...data, map_ver: `${data.map_ver}:${life.layer_ver}`, sources: { ...data.sources, ...life.sources }, nodes: [...data.nodes, ...life.nodes] };
     }
-    module.exports = { buildLifeLayer, withLifeLayer, lifeMeasure, lifeSituations, lifeTaskId, layer, FORMATS, SOURCE };
+    module.exports = { buildLifeLayer, withLifeLayer, lifeMeasure, lifeSituations, lifeTaskId, layer, FORMATS: FORMATS2, SOURCE };
   }
 });
 
@@ -7833,7 +7833,7 @@ var require_topik_speaking2 = __commonJS({
     var ID = /^ko\.speaking\.[a-z]+$/;
     var ROLEPLAY = /^[a-z][a-z0-9-]{0,79}$/;
     var BANDS = Object.freeze(["beginner", "intermediate", "advanced"]);
-    var FORMATS = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"]);
+    var FORMATS2 = Object.freeze(["binary-choice", "single-choice", "cup-compose", "action", "spoken", "unknown"]);
     var text2 = (value) => typeof value === "string" && value.trim().length > 0;
     var seconds = (value) => Number.isInteger(value) && value > 0 && value <= 600;
     var fail2 = (message) => {
@@ -7842,7 +7842,7 @@ var require_topik_speaking2 = __commonJS({
     var clone3 = (value) => JSON.parse(JSON.stringify(value));
     function buildSpeakingLayer({ base, source, file, drama = null }) {
       if (!base || !Array.isArray(base.nodes)) fail2("a base map is required");
-      if (!text2(source?.version) || !Array.isArray(source.types) || !Array.isArray(source.roleplays) || !source.measure || ![1, 2, 3].includes(source.measure.difficulty) || !FORMATS.includes(source.measure.format) || source.measure.format === "unknown") fail2("invalid source");
+      if (!text2(source?.version) || !Array.isArray(source.types) || !Array.isArray(source.roleplays) || !source.measure || ![1, 2, 3].includes(source.measure.difficulty) || !FORMATS2.includes(source.measure.format) || source.measure.format === "unknown") fail2("invalid source");
       if (!text2(source.basis?.source) || !text2(source.basis?.checked)) fail2("a source basis is required");
       if (!file || !text2(file.path) || !/^[a-f0-9]{64}$/.test(file.sha256)) fail2("invalid source hash");
       const taken = new Set(base.nodes.map((node) => node.id));
@@ -7901,7 +7901,7 @@ var require_topik_speaking2 = __commonJS({
       return { ...data, map_ver: `${data.map_ver}:${from.layer_ver}`, sources: { ...data.sources, ...from.sources }, nodes: [...data.nodes, ...from.nodes] };
     }
     var speakingEngine = Object.freeze({ measure: (input) => speakingMeasure(input), version: () => layer().layer_ver });
-    module.exports = { buildSpeakingLayer, withSpeakingLayer, speakingMeasure, speakingEngine, layer, FORMATS, BANDS, SOURCE };
+    module.exports = { buildSpeakingLayer, withSpeakingLayer, speakingMeasure, speakingEngine, layer, FORMATS: FORMATS2, BANDS, SOURCE };
   }
 });
 
@@ -24711,10 +24711,12 @@ function clock(value) {
 }
 var PACK_SITUATIONS = Object.fromEntries(PACKS.map((pack) => [pack.id, import_world_life3.default.lifeSituations(pack.skills.map((skill2) => skill2.id))]));
 var conceptId = (value) => typeof value === "string" && /^[a-zA-Z0-9][a-zA-Z0-9_.-]{0,79}$/.test(value);
+var FORMATS = ["binary-choice", "single-choice", "cup-compose", "action", "spoken"];
+var formatList = (list) => Array.isArray(list) ? [...new Set(list.filter((format) => FORMATS.includes(format)))] : [];
 function answersOf(value) {
   const pick2 = (list) => Array.isArray(list) ? [...new Set(list.filter(conceptId))].slice(0, 50) : [];
   const interested = pick2(value?.interested), notNow = pick2(value?.notNow).filter((id) => !interested.includes(id));
-  return { interested, notNow };
+  return { interested, notNow, formats: { liked: formatList(value?.formats?.liked), disliked: formatList(value?.formats?.disliked) } };
 }
 function withAnswers(candidate, answers) {
   if (!answers.interested.length && !answers.notNow.length) return candidate;
@@ -30111,7 +30113,13 @@ function createWorldEducation({
       return;
     }
     const count = practiceLength(next2), skill2 = { id: skillId, label: skillLabel(skillId) };
-    const session = atlasNext.createPracticeNextSession({ coach: next2, pool, setPool: all, length: count, audioAvailable, more, lang: currentLang2(), plays: { allowedPlays: position.mock.allowedPlays, nextPlay: position.mock.nextPlay } });
+    let formats = null;
+    try {
+      formats = homeNext?.answers?.()?.formats ?? null;
+    } catch {
+      formats = null;
+    }
+    const session = atlasNext.createPracticeNextSession({ coach: next2, pool, setPool: all, length: count, audioAvailable, more, lang: currentLang2(), formats, plays: { allowedPlays: position.mock.allowedPlays, nextPlay: position.mock.nextPlay } });
     const counted = planOnce(next2, listening ? "listening" : "reading");
     let ended = false, notice = "", unwatch = () => {
     }, finishing = false, changedWhileFinishing = false;

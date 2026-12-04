@@ -91,7 +91,9 @@ function answerOf(r, item) {
   if (q < 0.1) answer = { correct: null, assessable: false };
   else if (q < 0.16) answer = { correct: false, unknown: true };
   else answer = { correct: r() < 0.65, assisted: r() < 0.2, answerShown: r() < 0.06 };
-  return { ...answer, target: r() < 0.7 ? pick(r, unitsOf(item)) : undefined };
+  // 처음 보는 문항이었나(1 · 7 · 30일 확인의 재료) — 반쯤
+  const fresh = r() < 0.5 ? { fresh: true } : {};
+  return { ...answer, ...fresh, target: r() < 0.7 ? pick(r, unitsOf(item)) : undefined };
 }
 
 function eventOf(r, events, id, at, device) {
@@ -185,7 +187,13 @@ function specAnswer(e, gone, rows, meets) {
   if (grade == null) return;
   const aimed = units.includes(e.answer.target) ? e.answer.target : units[0];
   for (const unit of grade === 'again' ? [aimed] : units)
-    add(rows, unit, { id: e.id, at: e.at, grade, responseFormat });
+    add(rows, unit, {
+      id: e.id,
+      at: e.at,
+      grade,
+      responseFormat,
+      ...(e.answer.fresh === true ? { fresh: true } : {}),
+    });
 }
 
 function specOf(events) {
@@ -222,6 +230,7 @@ const plain = s => {
     s.recent.map(cell => `${num(cell.q)}:${cell.m}`).join(','),
     s.stubborn,
     s.missed.join(','),
+    s.check ? `${s.check.from}:${s.check.passed}:${s.check.at}` : '-',
   ].join('|');
 };
 // 요약 줄 전체(이어 접을 재료까지)
