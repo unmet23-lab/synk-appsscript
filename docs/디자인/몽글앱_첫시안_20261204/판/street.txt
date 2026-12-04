@@ -1,0 +1,21 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one still for a Korean-learning phone app that lives in the same world as our short videos: a needle-felt miniature diorama photographed with a macro lens, portrait 2:3, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults who are about to move to Korea).
+
+PLACE: a whole little needle-felt neighbourhood of Seoul built like a miniature model on a table, seen from a high three-quarter angle. One gently winding street climbs from the bottom of the image to the top. Along it, alternating left and right, from bottom to top, sit seven tiny places, each clearly separate and easy to tell apart, each with one flat felt sign facing the camera with one short Korean word in big chunky felt letters:
+(1) at the very bottom, a bag shop next to a bus stop with a bench — sign 가방 (deep navy board, cream letters);
+(2) a bakery with bread in the window — sign 빵;
+(3) a flower shop with felt flowers outside — sign 꽃;
+(4) a small café — sign 커피;
+(5) a ramen shop with a steaming bowl in the window — sign 라면;
+(6) a bookshop with stacked books — sign 책;
+(7) at the very top, a school gate with a big tree — sign 학교.
+Each sign is big enough to read at a glance, and every word is spelled exactly as written here.
+LIGHT: early-morning light at the bottom of the street turning gradually into warm evening light at the top.
+SCENE: MONGLE is a tiny coral wool dome standing at the bus stop at the very bottom, looking up the street.
+LAYOUT: the street fills the whole image from bottom to top; keep the seven places spread evenly so each one can be tapped; keep the top-left corner (about 45% wide and 12% tall) calm for a small title card.
+MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat proportions exactly: a soft round dome about as wide as it is tall (not a tall bell). At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round. It moves only by hopping, leaning and squashing its whole dome body.
+
+Attached images in order: (1) the mascot reference (body shape, wool, hem stitch and bead eyes only), (2) a still from our short videos — match ONLY its needle-felt miniature craft, wool textures, macro lens and warm lighting quality; do not copy its place, objects, food or characters.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. The ONLY writing anywhere in the image is the seven short Korean words on the seven shop signs listed above — 가방, 빵, 꽃, 커피, 라면, 책, 학교 — each spelled exactly, in big chunky cream or white felt letters that fill its sign. No other text, letters, numbers, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every other board, window and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.

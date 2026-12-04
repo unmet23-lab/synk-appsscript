@@ -1,0 +1,738 @@
+<title>몽글 앱 첫 시안</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@500&family=Inter+Tight:wght@400..800&display=swap">
+<style>
+/* VOICE everyday learning app, shown as a design review
+   IDEA three working phones of a felt-Seoul Hangul app, the old felt version above them
+   PICTURE the phones themselves, each screen a baked needle-felt Seoul scene
+   COLOUR page white and black; phones white paper, black ink, coral 4 for letters being learned, butter for a letter you can now read
+   TYPE SUIT Variable (Hangul, app name) + Inter Tight (Latin UI) + DM Mono (numbers)
+   LAYOUT laptop: title, old strip, three phones in one row; phone and narrow panes: one phone per view in a sideways scroller */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b0b0b);--ink:light-dark(#0a0a0a,#f2f2f2);--sub:light-dark(#4d4d4d,#b3b3b3);--line:light-dark(#e5e5e5,#272727);--stagebg:light-dark(#f2f2f0,#151515);--track:light-dark(#e9e9e7,#232323);--jelly:light-dark(#fff,#3b3b3b)}
+:root[data-theme=light]{color-scheme:light}
+:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.55 'Inter Tight','SUIT Variable',system-ui,sans-serif;margin:0;overflow-x:clip}
+.band{padding-block:clamp(28px,4vw,56px);padding-left:max(5vw,16px,env(safe-area-inset-left,0px));padding-right:max(5vw,16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1320px;margin:0 auto}
+h1{font:800 clamp(34px,4.4vw,48px)/1.05 'SUIT Variable',sans-serif;letter-spacing:-.02em;margin:0 0 14px}
+h2{font:760 22px/1.2 'SUIT Variable',sans-serif;letter-spacing:-.01em;margin:0}
+.lead{font:500 17px/1.6 'SUIT Variable',sans-serif;max-width:62ch;margin:0;color:var(--ink)}
+.top{padding-bottom:12px}
+.old .wrap{display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:28px;align-items:start}
+.old p{font:500 15px/1.6 'SUIT Variable',sans-serif;margin:8px 0 0;color:var(--sub)}
+.oldrow{display:grid;grid-template-columns:repeat(5,minmax(112px,180px));gap:12px;overflow-x:auto;padding-bottom:6px}
+.oldrow figure{margin:0}
+.oldrow img{width:100%;height:auto;aspect-ratio:300/649;object-fit:cover;border-radius:18px;border:1px solid var(--line);display:block;background:#111}
+.oldrow figcaption{font:500 12.5px/1.4 'SUIT Variable',sans-serif;color:var(--sub);margin-top:6px}
+.new{background:var(--stagebg)}
+.bar{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px 20px;margin-bottom:22px}
+.ctrls{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.jelly{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;background:var(--track);border-radius:999px;padding:4px}
+.jelly .pill{position:absolute;top:4px;bottom:4px;left:4px;right:50%;border-radius:999px;background:var(--jelly);box-shadow:0 1px 1.5px rgba(0,0,0,.14),0 6px 14px rgba(0,0,0,.07),inset 0 1px 0 rgba(255,255,255,.85);transition:left .3s cubic-bezier(.35,1.35,.5,1),right .3s cubic-bezier(.35,1.35,.5,1) .06s}
+.jelly[data-i="1"] .pill{left:50%;right:4px;transition:right .3s cubic-bezier(.35,1.35,.5,1),left .3s cubic-bezier(.35,1.35,.5,1) .06s}
+.jelly button{position:relative;z-index:1;border:0;background:none;color:var(--ink);font:650 14px/1 'Inter Tight','SUIT Variable',sans-serif;padding:11px 18px;min-height:40px;cursor:pointer;border-radius:999px}
+.ghost{border:1px solid var(--line);background:var(--bg);color:var(--ink);font:600 14px/1 'SUIT Variable',sans-serif;padding:11px 16px;min-height:40px;border-radius:999px;cursor:pointer}
+.ghost:hover,.jelly button:hover{filter:brightness(.97)}
+.phones{display:flex;gap:28px;justify-content:center;outline:none}
+.phones[data-mode=scroll]{justify-content:flex-start;overflow-x:auto;scroll-snap-type:x mandatory;padding:0 2px 10px}
+.pw{margin:0;flex:none;scroll-snap-align:center;width:calc(412px*var(--s,1))}
+.sc{width:calc(412px*var(--s,1));height:calc(866px*var(--s,1))}
+.device{width:412px;height:866px;padding:11px;border-radius:64px;background:#0b0b0b;box-shadow:0 0 0 1px light-dark(transparent,#2c2c2c),0 18px 40px rgba(0,0,0,.16);transform:scale(var(--s,1));transform-origin:0 0}
+.pw figcaption{margin-top:16px;font:500 14.5px/1.55 'SUIT Variable',sans-serif;color:var(--sub)}
+.pw figcaption b{display:flex;align-items:baseline;gap:10px;font:800 20px/1.2 'SUIT Variable',sans-serif;color:var(--ink);margin-bottom:4px}
+.pw figcaption b i{font-style:normal;font:800 13px/1 'SUIT Variable';background:var(--ink);color:var(--bg);border-radius:8px;padding:5px 7px}
+.nav{display:none;gap:10px;justify-content:center;margin-top:12px}
+.phones[data-mode=scroll]~.nav{display:flex}
+.flow .wrap{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:8px 48px}
+.flow h2{grid-column:1/-1;margin-bottom:10px}
+.flow ol{margin:0;padding-left:22px;font:500 15.5px/1.6 'SUIT Variable',sans-serif}
+.flow li{margin:0 0 8px}
+.flow .note{grid-column:1/-1;font:500 14px/1.6 'SUIT Variable',sans-serif;color:var(--sub);margin:14px 0 0}
+@media(max-width:760px){.old .wrap,.flow .wrap{grid-template-columns:minmax(0,1fr)}}
+
+/* ── 휴대폰 안쪽(고정 팔레트) ───────────────────────────── */
+.phone{--k:#000;--paper:#fff;--c4:#AE322A;--c2:#FD9C87;--butter:#F5C445;--g1:#F4F4F3;--g2:#E4E4E2;--g5:#5f5f5f;position:relative;width:390px;height:844px;border-radius:53px;overflow:hidden;background:#fff;color:#000;font:450 16px/1.45 'Inter Tight','SUIT Variable',sans-serif;-webkit-user-select:none;user-select:none;isolation:isolate;word-break:keep-all;overflow-wrap:break-word}
+.phone:lang(ko){font-family:'SUIT Variable','Inter Tight',sans-serif;font-weight:500}
+.phone p,.phone .fb{text-wrap:pretty}
+.phone .say{text-wrap:balance}
+.scr{position:absolute;inset:0;animation:in .18s ease-out}
+@keyframes in{from{opacity:.0}to{opacity:1}}
+.sb{position:absolute;z-index:20;top:0;left:0;right:0;height:47px;display:flex;align-items:center;justify-content:space-between;padding:4px 30px 0 34px;font:650 15.5px/1 'Inter Tight',sans-serif;color:#000;pointer-events:none}
+.sb.w{color:#fff}
+.sb .ic{display:flex;gap:6px;align-items:center}
+.sig{display:flex;gap:1.6px;align-items:flex-end;height:11px}
+.sig b{display:block;width:3px;background:currentColor;border-radius:1px}
+.sig b:nth-child(1){height:4px}.sig b:nth-child(2){height:6px}.sig b:nth-child(3){height:8.5px}.sig b:nth-child(4){height:11px}
+.bat{position:relative;width:25px;height:12px;border-radius:3.5px;border:1px solid color-mix(in srgb,currentColor 42%,transparent);padding:1.5px}
+.bat b{display:block;height:100%;width:78%;background:currentColor;border-radius:2px}
+.bat::after{content:"";position:absolute;right:-3.5px;top:3.5px;width:1.6px;height:4px;border-radius:0 1px 1px 0;background:color-mix(in srgb,currentColor 42%,transparent)}
+.hi{position:absolute;z-index:20;left:50%;bottom:8px;width:134px;height:5px;margin-left:-67px;border-radius:3px;background:#000;pointer-events:none}
+.hi.w{background:#fff}
+.lbl{font:600 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:.01em;color:var(--g5);display:flex;align-items:center;gap:9px}
+.lbl .sep{width:1px;height:11px;background:currentColor;opacity:.5}
+.say{font:650 23px/1.22 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:-.012em;margin:8px 0 0}
+.phone:lang(ko) .say{font:700 23px/1.3 'SUIT Variable',sans-serif;letter-spacing:-.02em}
+.body{font-size:16px;line-height:1.5;margin:10px 0 0}
+.mono{font-family:'DM Mono',monospace;font-weight:500}
+.cta{appearance:none;border:0;width:100%;height:56px;border-radius:28px;display:flex;align-items:center;justify-content:center;gap:12px;font:650 17px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;transition:opacity .3s,visibility .3s,transform .12s,background .2s,color .2s}
+.phone:lang(ko) .cta{font:700 17px/1 'SUIT Variable',sans-serif}
+.cta:active{transform:scale(.985)}
+.cta.k{background:#000;color:#fff}
+.cta.w{background:#fff;color:#000}
+.cta.split{justify-content:space-between;padding:0 24px}
+.cta .mono{font-size:14px;opacity:.62}
+.cta[disabled]{opacity:0;visibility:hidden;cursor:default}
+.link{appearance:none;border:0;background:none;width:100%;padding:14px 0 4px;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;color:inherit}
+.phone:lang(ko) .link{font-family:'SUIT Variable',sans-serif}
+.link::after{content:" \2192"}
+.pillbtn{appearance:none;border:1.5px solid var(--g2);background:#fff;color:#000;height:44px;border-radius:22px;padding:0 18px 0 14px;display:inline-flex;align-items:center;gap:8px;font:600 15px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer}
+.pillbtn svg{width:18px;height:18px}
+.pillbtn:active{background:var(--g1)}
+.x{position:absolute;z-index:6;top:52px;left:10px;width:44px;height:44px;border:0;background:none;cursor:pointer;display:grid;place-items:center}
+.x svg{width:20px;height:20px}
+.x.f{left:14px;width:40px;height:40px;border-radius:20px;background:rgba(255,255,255,.82);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.prog{position:absolute;top:70px;left:64px;right:24px;height:8px;border-radius:4px;background:var(--g1);overflow:hidden}
+.prog b{display:block;height:100%;background:#000;border-radius:4px;transition:width .35s ease}
+.lesson{position:absolute;left:24px;right:24px;top:104px}
+.act{position:absolute;left:16px;right:16px;bottom:30px}
+.center{display:flex;justify-content:center}
+.toast{position:absolute;z-index:30;left:50%;top:100px;transform:translateX(-50%);background:rgba(0,0,0,.84);color:#fff;font:600 14px/1.3 'Inter Tight','SUIT Variable',sans-serif;padding:10px 16px;border-radius:14px;white-space:nowrap;animation:tst 1.9s ease forwards;pointer-events:none}
+@keyframes tst{0%{opacity:0}10%{opacity:1}82%{opacity:1}100%{opacity:0}}
+.hint{position:absolute;z-index:12;width:40px;height:48px;margin:-2px 0 0 -15.5px;pointer-events:none;opacity:0;filter:drop-shadow(0 3px 5px rgba(70,42,24,.38))}
+.hint canvas{display:block;width:40px;height:48px}
+/* 장면 아래 글: 둥근 흰 판을 얹지 않고 길바닥이 종이로 녹아들게 한다(3판 맹검 「안내창 경계에서 장면이 끊긴다」, 12-04) */
+/* 장면에서 흰 바탕으로 짧게 넘어간다(4판 맹검: 긴 흐림이 보도와 문장 사이에 뿌연 띠를 남겼다, 12-04) */
+.sheet{position:absolute;z-index:5;left:0;right:0;bottom:0;padding:46px 24px 32px;background:linear-gradient(rgba(255,255,255,0),rgba(255,255,255,.93) 30px,#fff 42px);color:#000;pointer-events:none}
+.sheet button{pointer-events:auto}
+.sheet .say{margin:0 0 16px}
+.sheet .lbl+.say{margin-top:8px}
+.brand{position:absolute;z-index:3;left:24px;top:62px;font:800 44px/1 'SUIT Variable',sans-serif;letter-spacing:-.025em}
+
+/* 첫 화면: 가 장면 한 편(게임 첫 화면처럼 장면이 꽉 차고, 어디를 눌러도 몽글이 폴짝 뛰며 시작)
+   그림은 휴대폰보다 넓어서, 여행 가방부터 「가방」 간판 글자까지 다 들어오게 줄여 아래에 두고 위는 같은 새벽 하늘로 잇는다 */
+.home-a{background:linear-gradient(#d68fb0,#e19db4 212px);color:#000}
+.tst{position:absolute;top:211.6px;left:-10.5px;height:632.4px;aspect-ratio:2/3;-webkit-mask-image:linear-gradient(transparent,#000 44px);mask-image:linear-gradient(transparent,#000 44px)}
+.tst>img{position:absolute;display:block}
+.tst>img.base{inset:0;width:100%;height:100%}
+.tst .mg1{transform-origin:50% 100%}
+.tapgo{position:absolute;z-index:2;inset:0;border:0;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.a-top{position:absolute;z-index:3;left:24px;right:16px;top:56px;pointer-events:none}
+.a-top .row{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.a-top .brand{position:static;font-size:54px;margin-top:40px}
+.a-top .say{font:600 19px/1.32 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:-.005em;margin:14px 0 0;max-width:300px}
+.phone:lang(ko) .a-top .say{font:650 19px/1.42 'SUIT Variable',sans-serif;letter-spacing:-.01em}
+/* 넘기기는 작은 반투명 단추: 크게 깜빡이는 「눌러서 시작」 글과 역할이 갈리게 */
+.skip{pointer-events:auto;appearance:none;border:0;height:32px;padding:0 13px;border-radius:16px;background:rgba(255,255,255,.4);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);color:#000;font:600 12.5px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;white-space:nowrap}
+.phone:lang(ko) .skip{font-family:'SUIT Variable',sans-serif}
+.cue{position:absolute;z-index:3;right:18px;bottom:44px;text-align:right;pointer-events:none}
+.cue b{display:block;font:800 25px/1.1 'Inter Tight','SUIT Variable',sans-serif;letter-spacing:-.012em;text-shadow:0 0 14px rgba(255,255,255,.7);animation:cue 1.8s ease-in-out 1.6s 3}
+.phone:lang(ko) .cue b{font-family:'SUIT Variable',sans-serif}
+.cue span{display:block;margin-top:7px;font-size:13px;opacity:.72}
+/* 깜빡임은 옅어져도 읽히는 데까지만(4판 맹검: 멈춘 한 장에서 꺼진 글처럼 보였다, 12-04) */
+@keyframes cue{50%{opacity:.62}}
+
+/* 첫 화면: 나 일주일 길(가게마다 그날 읽을 간판이 걸린 펠트 동네, 오늘 자리 핀을 누르면 시작)
+   그림은 일곱 간판이 다 들어오게 줄여 아래에 두고, 위는 그림 맨 윗줄과 같은 하늘색으로 잇는다 */
+.home-b{background:linear-gradient(90deg,#8c96c4 0%,#9c9dc8 36%,#aca4c7 47.7%,#d1b0bd 70.9%,#e0b5b6 82.6%,#f5ba9e 94.2%,#fbc18a 100%)}
+.map{position:absolute;left:-40.8px;top:163.8px;width:453.5px;height:680.2px;-webkit-mask-image:linear-gradient(transparent,#000 64px);mask-image:linear-gradient(transparent,#000 64px)}
+.map img{width:100%;height:100%;display:block}
+/* 오늘 갈 가게만 제 빛깔이고 다른 날의 가게는 빛깔을 낮춘다(4판 맹검: 일곱 간판이 같은 무게라 첫날 가게가 묻혔다, 12-04) */
+.map .m0{filter:saturate(.5) brightness(1.04) contrast(.94)}
+.map .m1{position:absolute;inset:0;--mg:radial-gradient(ellipse 9% 6.5% at 31% 90.5%,#000 60%,transparent 100%);-webkit-mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%),var(--mg);mask-image:radial-gradient(ellipse 30% 15% at var(--sx) var(--sy),#000 52%,transparent 100%),var(--mg)}
+.chip{position:absolute;z-index:3;left:16px;top:56px;max-width:240px;padding:11px 14px 12px;border-radius:18px;background:rgba(255,255,255,.9);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.chip b{display:block;font:800 21px/1 'SUIT Variable',sans-serif;letter-spacing:-.02em}
+.chip span{display:block;margin-top:6px;font:600 13px/1.32 'Inter Tight','SUIT Variable',sans-serif;color:#2e2e2e;white-space:pre-line}
+.phone:lang(ko) .chip span{font-family:'SUIT Variable',sans-serif}
+/* 넘기기는 따로 떠 있는 알약 대신 카드 맨 아래 한 줄로(4판 맹검: 하늘에 카드와 알약 두 덩어리, 12-04) */
+.chip .clink{appearance:none;display:block;margin:10px 0 0;padding:0;border:0;background:none;color:#5c5c5c;font:600 12.5px/1.2 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer;text-align:left}
+.chip .clink::after{content:" \2192"}
+.phone:lang(ko) .chip .clink{font-family:'SUIT Variable',sans-serif}
+/* 가게 자리: 평소에는 보이지 않는 누름 자리만(간판이 곧 이름표다). 하루를 마치면 읽은 곳과 내일 갈 곳에만 표를 단다 */
+.spot{position:absolute;z-index:3;transform:translate(-50%,-50%);width:104px;height:70px;border:0;border-radius:16px;background:transparent;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.place{position:absolute;z-index:3;transform:translate(-50%,-50%);display:flex;align-items:center;gap:5px;height:28px;padding:0 11px;border:0;border-radius:14px;background:rgba(255,255,255,.94);color:#000;font:650 12.5px/1 'Inter Tight','SUIT Variable',sans-serif;white-space:nowrap;cursor:pointer;box-shadow:0 2px 8px rgba(0,0,0,.14)}
+.phone:lang(ko) .place{font-family:'SUIT Variable',sans-serif}
+.place .mono{font-size:11.5px;opacity:.7}
+.place.today{z-index:4;background:#000;color:#fff;height:46px;padding:0 17px 0 19px;border-radius:23px;gap:14px;font:700 15.5px/1 'Inter Tight','SUIT Variable',sans-serif;box-shadow:0 8px 20px rgba(0,0,0,.24)}
+.phone:lang(ko) .place.today{font-family:'SUIT Variable',sans-serif}
+.place.today .mono{font-size:12.5px;opacity:.7}
+.place.next{background:#000;color:#fff}
+.place.did{background:var(--butter)}
+.place.did svg{width:14px;height:14px}
+
+/* 첫 화면: 다 오늘 한 장 */
+.home-c{background:#fff}
+.chead{position:absolute;left:20px;right:20px;top:58px;display:flex;align-items:flex-end;justify-content:space-between}
+.chead .brand{position:static}
+.chead .mono{font-size:14px;color:var(--g5);padding-bottom:4px}
+.photo{position:absolute;left:20px;right:20px;top:118px;height:398px;border-radius:24px;overflow:hidden;background:var(--g1)}
+.photo img{width:100%;height:100%;object-fit:cover;object-position:50% 20%;display:block}
+.photo .hitp{position:absolute;inset:0;border:0;background:transparent;cursor:pointer}
+/* 사진 속 간판의 방만 꺼 두어, 아래 「ㄱ + ㅏ = 가」가 간판의 첫 글자임이 보이게(4판 맹검, 12-04) */
+.photo .ov{position:absolute;display:block;pointer-events:none;object-fit:fill}
+.c-body{position:absolute;left:20px;right:20px;top:536px}
+.c-body .say{margin:0}
+.c-eq{display:flex;align-items:center;gap:4px;margin-top:16px;margin-left:-6px}
+.c-eq i{width:30px;text-align:center;font:500 30px/1 'Inter Tight',sans-serif;font-style:normal;color:#a3a3a0}
+.cj{appearance:none;position:relative;width:80px;height:80px;border:0;border-radius:20px;background:none;padding:0;cursor:pointer;flex:none}
+.cj canvas{position:absolute;left:0;top:0}
+.cj.did{background:var(--butter)}
+.home-c .act{bottom:22px}
+
+/* 수업 화면 */
+.glyphbox{position:relative;margin:0 auto}
+.glyphbox canvas{position:absolute;left:0;top:0}
+.row2{display:flex;justify-content:center;align-items:center;gap:18px}
+.tile{position:absolute;transition:opacity .3s}
+.slot{position:absolute;transition:opacity .25s}
+.pc{position:absolute;z-index:8;touch-action:none;cursor:grab}
+.pc canvas{position:absolute;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.5)) drop-shadow(0 4px 5px rgba(60,20,10,.17))}
+.pc.go{transition:left .28s cubic-bezier(.3,1.2,.5,1),top .28s cubic-bezier(.3,1.2,.5,1)}
+.eq{font:760 27px/1 'SUIT Variable',sans-serif;letter-spacing:.02em;text-align:center;opacity:0;transition:opacity .3s}
+.eq.on{opacity:1}
+.eq .r{font:600 16px/1 'Inter Tight',sans-serif;color:var(--g5);letter-spacing:0;margin-left:8px}
+.ans{appearance:none;width:160px;height:160px;border-radius:26px;border:1.5px solid var(--g2);background:#fff;color:#000;font:700 70px/1 'SUIT Variable',sans-serif;cursor:pointer;transition:background .2s,color .2s,border-color .2s}
+.ans.ok{background:#000;color:#fff;border-color:#000}
+.ans.no{border-color:var(--c4);animation:shake .32s}
+@keyframes shake{25%{transform:translateX(-5px)}75%{transform:translateX(5px)}}
+.fb{min-height:24px;margin-top:14px;font:600 15.5px/1.4 'Inter Tight','SUIT Variable',sans-serif;text-align:center}
+.fb.no{color:var(--c4)}
+.trace{position:relative;width:300px;height:300px;margin:18px auto 0;border-radius:26px;border:1.5px solid var(--g2);background:#fff;touch-action:none;cursor:crosshair}
+.trace canvas{position:absolute;left:0;top:0;border-radius:26px}
+.clear{position:absolute;right:10px;bottom:10px;z-index:3;appearance:none;border:0;background:var(--g1);border-radius:16px;padding:8px 12px;font:600 13px/1 'Inter Tight','SUIT Variable',sans-serif;cursor:pointer}
+.scenepic{position:relative;height:196px;margin-top:16px;border-radius:22px;overflow:hidden;background:var(--g1)}
+.scenepic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;transition:opacity .35s}
+.noterow{margin-top:16px}
+.note{display:flex;align-items:flex-end;gap:12px;margin-top:2px}
+.note .glyphbox{margin:0}
+.gloss{font:600 16px/1 'Inter Tight','SUIT Variable',sans-serif;color:var(--g5);padding-bottom:17px;transition:opacity .3s}
+/* 물음과 듣기: 들려주는 말이 메모가 아니라 물음 속 「가방」이라는 것이 자리로 보이게 물음 바로 옆에 둔다 */
+.qrow{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:18px}
+.qrow .say.q{margin:0}
+.qspk{appearance:none;flex:none;width:44px;height:44px;border:0;border-radius:22px;background:var(--g1);color:#000;display:grid;place-items:center;cursor:pointer}
+.qspk svg{width:20px;height:20px}
+.say.q{font-size:18px;margin:16px 0 0}
+.say.q.done{font-size:16px;font-weight:500;color:var(--g5)}
+.phone:lang(ko) .say.q{font-size:18px}
+/* 고를 조각: 글자 만들기의 조각과 같은 펠트 자모(테두리 칸 없이 그림자로 뜬다). 맞히면 버터 바탕(읽을 수 있게 된 글자 색) */
+.pieces{margin-top:10px;gap:22px}
+/* 고를 조각은 둘 다 같은 옅은 받침 위에 놓는다. 고르면 받침이 버터색이 되고, 안 고른 쪽은 받침째 흐려진다
+   (3판: 기성 퀴즈 단추 같다 → 4판: 받침 없이 떠 있어 전시 모형 같고, 고른 것과 안 고른 것이 다른 종류로 보였다, 12-04) */
+.piece{appearance:none;position:relative;width:116px;height:116px;border:0;border-radius:26px;background:#F3F0EB;padding:0;cursor:pointer;transition:transform .15s,background .25s,opacity .3s}
+/* 그림자는 짧고 진하게: 펠트 조각의 두께가 보이게(4판 맹검: 얇은 조각에 회색 그림자만 넓게 번져 스티커 같았다, 12-04) */
+.piece canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1.5px 0 rgba(112,28,22,.5)) drop-shadow(0 3px 4px rgba(60,20,10,.16))}
+.piece:hover{transform:translateY(-2px)}
+.piece.no{animation:shake .32s}
+.piece.ok{background:var(--butter)}
+.piece.ok canvas{filter:none}
+.piece.off{opacity:.34}
+
+/* 장면 화면(첫 장면, 간판 읽기) */
+.scene{background:#cfd6dc}
+/* 닫기 단추와 간판 모서리 사이를 넉넉히 띄우려고 그림을 오른쪽 아래로 조금 민다(간판 오른끝은 화면 밖으로 흘린다) */
+.stage{position:absolute;top:10px;left:-95px;height:800px;aspect-ratio:2/3}
+.stage>img{position:absolute;display:block}
+.stage>img.base{inset:0;width:100%;height:100%}
+.ov{transition:opacity .9s ease}
+.glow{mix-blend-mode:screen;opacity:0}
+.hit{position:absolute;z-index:4;border:0;background:transparent;cursor:pointer;border-radius:12px}
+
+/* 하루 끝 */
+/* 하루 끝: 버스 장면이 종이로 녹아들고, 읽게 된 두 글자가 주인공. 글자마다 바로 아래에 어떤 자모로 지었는지 붙인다 */
+/* 버스 장면은 짧게 끝나고 글은 그 아래 흰 바탕에서 시작한다(4판 맹검: 긴 흰 흐림이 좌석의 결을 뭉개고 제목 뒤에 탁한 띠를 만들었다, 12-04) */
+.endimg{position:absolute;left:0;right:0;top:0;height:420px;overflow:hidden}
+.endimg img{width:100%;height:100%;object-fit:cover;object-position:50% 56%;display:block}
+.endimg::after{content:"";position:absolute;left:0;right:0;bottom:0;height:22px;background:linear-gradient(rgba(255,255,255,0),#fff)}
+.endbody{position:absolute;left:24px;right:24px;top:434px}
+.donehead{display:flex;align-items:baseline;gap:12px}
+.donehead .say{margin:0;font-size:30px}
+.donehead .dur{margin-left:auto;font-size:14px;color:var(--g5)}
+.endbody>.lbl{margin-top:16px}
+.tiles{display:flex;gap:16px;margin-top:10px}
+.rdc{display:flex;flex-direction:column;align-items:center;gap:7px}
+/* 읽게 된 글자 타일은 버터색 펠트 받침 위 펠트 글자(4판 맹검: 둥근 사각형과 검정 글자가 기성 플래시카드 같았다, 12-04) */
+.rd{appearance:none;position:relative;width:84px;height:84px;border-radius:24px;border:0;background-color:var(--butter);background-size:120px;background-blend-mode:overlay;color:#000;font:760 46px/1 'SUIT Variable',sans-serif;cursor:pointer;padding:0;box-shadow:inset 0 -2px 0 rgba(150,100,10,.22)}
+.rd canvas{position:absolute;left:0;top:0;pointer-events:none;filter:drop-shadow(0 1px 0 rgba(0,0,0,.35))}
+.rdc .parts{font:760 17px/1 'SUIT Variable',sans-serif;color:var(--c4);letter-spacing:.02em}
+.rdc .parts i{font-style:normal;color:#a3a3a0;font-weight:500;margin:0 3px}
+.tmr{display:flex;align-items:center;gap:14px;margin-top:20px;padding-top:16px;border-top:1px solid var(--g2)}
+.tmr img{width:58px;height:58px;border-radius:14px;object-fit:cover;flex:none}
+.tmr b{display:block;font:650 18px/1.2 'Inter Tight','SUIT Variable',sans-serif;margin-top:3px}
+.tmr .mono{margin-left:auto;font-size:13px;color:var(--g5)}
+
+/* 넘기는 판 */
+.scrim{position:absolute;z-index:40;inset:0;background:rgba(0,0,0,.36);animation:in .2s ease-out}
+.hand{position:absolute;z-index:41;left:0;right:0;bottom:0;background:#fff;color:#000;border-radius:28px 28px 0 0;padding:26px 22px 30px;animation:up .26s cubic-bezier(.3,1,.5,1)}
+@keyframes up{from{transform:translateY(18px);opacity:0}to{transform:none;opacity:1}}
+.hand .say{margin:0 0 10px}
+.hand .body{margin:0 0 20px}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+
+<main>
+  <header class="band top">
+    <div class="wrap">
+      <h1>몽글 앱 첫 시안</h1>
+      <p class="lead">한글을 한 글자도 못 읽는 사람이 몽글과 서울에 막 도착해, 첫날 가방 가게 간판의 첫 글자를 읽기까지예요. 첫 화면만 세 갈래로 다르고, 시작을 누르면 나오는 첫날 수업은 셋이 같아요. 휴대폰을 직접 눌러 보세요.</p>
+    </div>
+  </header>
+
+  <section class="band old" aria-label="옛 판">
+    <div class="wrap">
+      <div>
+        <h2>옛 판</h2>
+        <p>11월 6일 AI 시험관 열두 명이 모두 「7~10세용」이라고 본 판이에요. 코랄 카드와 노래 목록, 검은 수업 화면이었어요. 새 판은 LAB 릴스와 같은 펠트 서울에서 어른이 겪는 하루로 배워요.</p>
+      </div>
+      <div class="oldrow" id="oldrow"></div>
+    </div>
+  </section>
+
+  <section class="band new" aria-label="새 판 세 갈래">
+    <div class="wrap">
+      <div class="bar">
+        <h2>새 판 세 갈래</h2>
+        <div class="ctrls">
+          <div class="jelly" id="lang" role="radiogroup" aria-label="휴대폰 화면 말" data-i="0">
+            <span class="pill"></span>
+            <button type="button" role="radio" aria-checked="true" data-lang="en">English</button>
+            <button type="button" role="radio" aria-checked="false" data-lang="ko">한국어</button>
+          </div>
+          <button type="button" class="ghost" id="mute" aria-pressed="false">소리 끄기</button>
+          <button type="button" class="ghost" id="reset">세 휴대폰 처음으로</button>
+        </div>
+      </div>
+      <div class="phones" id="phones" tabindex="0" aria-label="휴대폰 세 대">
+        <figure class="pw" data-v="a">
+          <div class="sc"><div class="device"><div class="phone" lang="en"></div></div></div>
+          <figcaption><b><i>가</i>장면 한 편</b>게임 첫 화면처럼 서울에 막 도착한 장면이 화면을 꽉 채우고, 장면 속 가방 가게 간판이 오늘 읽을 첫 간판이에요. 단추 대신 「눌러서 시작」 한 줄만 두고, 어디를 눌러도 몽글이 폴짝 뛰며 첫날이 열려요. 참고한 것은 게임 타이틀 화면과 토스, 당근의 「그림 한 장과 문장 하나」예요.</figcaption>
+        </figure>
+        <figure class="pw" data-v="b">
+          <div class="sc"><div class="device"><div class="phone" lang="en"></div></div></div>
+          <figcaption><b><i>나</i>일주일 길</b>가방 가게에서 학교까지 오르는 펠트 동네 한 판에 가게마다 그날 읽을 간판이 걸려 있어요. 하루에 간판 하나씩 일주일이에요. 오늘 갈 가게만 제 빛깔이고, 그 옆 길 위의 검은 핀을 누르면 시작해요. 다른 가게를 누르면 며칠째에 열리는지 알려 줘요. 참고한 것은 Duolingo의 길과 Cake의 「하루 한 장면」이에요.</figcaption>
+        </figure>
+        <figure class="pw" data-v="c">
+          <div class="sc"><div class="device"><div class="phone" lang="en"></div></div></div>
+          <figcaption><b><i>다</i>오늘 한 장</b>흰 종이에 오늘 읽을 간판 사진과 약속 한 줄, 그리고 간판 첫 글자로 이어지는 「ㄱ + ㅏ = 가」 한 줄만 둬요. 사진 속 간판도 방은 꺼 두어 가가 먼저 보여요. 글자를 누르면 소리가 나요. 11월 6일에 짜임이 좋다고 하신 하루 카드를 이었고, Speak처럼 약속 하나를 앞에 세웠어요.</figcaption>
+        </figure>
+      </div>
+      <div class="nav">
+        <button type="button" class="ghost" id="prev" aria-label="앞 휴대폰">앞 휴대폰</button>
+        <button type="button" class="ghost" id="next" aria-label="다음 휴대폰">다음 휴대폰</button>
+      </div>
+    </div>
+  </section>
+
+  <section class="band flow" aria-label="첫날 수업">
+    <div class="wrap">
+      <h2>첫날 수업, 세 판 공통 5분</h2>
+      <ol>
+        <li>장면: 몽글이 가게 위 간판을 아직 못 읽어요. 방은 불이 꺼져 있고, 반쯤 켜진 가가 세 번 더 밝아지며 누를 글자를 알려 줘요. 단추 대신 그 가를 직접 누르면 소리가 나고 수업이 열려요.</li>
+        <li>ㅏ 만나기: 짧은 획이 오른쪽으로 한 번 자라며 「아」 소리가 나요. 배우는 글자는 몽글과 같은 펠트 결이에요.</li>
+        <li>ㄱ 만나기: 가로등처럼 생긴 글자예요.</li>
+        <li>가 만들기: ㅏ 옆의 흐린 자리와 똑같은 모양의 ㄱ 조각을 끌어 놓으면 한 덩이가 돼요. ㅏ 옆에서는 ㄱ의 획이 살짝 기운다는 것도 한 줄로 알려 줘요. 처음 한 번은 손가락이 조각을 짚고 먼저 끌어 보여 줘요.</li>
+        <li>나 만들기: 노트북처럼 생긴 ㄴ을 눌러 붙여요.</li>
+      </ol>
+      <ol start="6">
+        <li>따라 쓰기: 손가락으로 가를 써요.</li>
+        <li>듣고 고르기: 가와 나를 두 번 골라요.</li>
+        <li>몽글 도와주기: 가방을 달랬는데 나방이 왔어요. 메모 「나방」의 나를 가로 바꿀 펠트 조각 ㄱ을 고르면 메모가 「가방」이 되고 몽글이 가방을 받아요. 물음 옆 단추로 「가방」 소리를 들어 볼 수 있어요.</li>
+        <li>간판 읽기: 가에만 불이 들어오고 그 소리가 나요. 방은 아직 꺼져 있어요.</li>
+        <li>하루 끝: 저녁 버스의 몽글, 이제 읽을 수 있는 가와 나(글자마다 지은 자모가 붙어요), 내일 읽을 빵집 간판.</li>
+      </ol>
+      <p class="note">소리는 한글 단계에서 승인된 목소리와 효과음을 그대로 써요. 이 시안에서 확인하지 않은 것은 몽골어 화면과 2일째부터의 수업 내용이에요.</p>
+    </div>
+  </section>
+</main>
+
+<script>
+{
+/*%%ASSETS%%*/
+
+const T={
+en:{dayOf:'Day 1 of 7',busStop:'Bus stop',a_say:'You just landed in Seoul. Read your first sign today.',tapStart:'Tap to start',cueSub:'Day 1, 5 min',start:'Start Day 1',min5:'5 min',already:'I can read Hangul',
+b_chip:'One sign a day.\nThis whole street in a week.',b_say:"In a week, you'll start reading Seoul's signs.",b_body:'One place a day. Today: the bus stop.',c_say:'Today, read the first letter of this sign.',newLetters:'New letters',knowLetters:'Letters you know',places:['Bag shop','Bakery','Flower shop','Café','Ramen shop','Bookshop','School'],opensOn:n=>`Opens on Day ${n}.`,today:'Today',tomorrow:'Tomorrow',
+c_day:'Day 1',rows:[['New letters','ㅏ ㄱ ㄴ'],['Review','Starts tomorrow'],['Today in Seoul','Bus stop. Read the first letter on a sign.'],['Tomorrow','Bakery']],
+rowsDone:[['New letters','ㅏ ㄱ ㄴ, learned'],['Review','3 letters, tomorrow'],['Today in Seoul','Done. You read 가.'],['Tomorrow','Bakery']],
+doneSay:'Day 1 done. Tomorrow, the bakery.',replay:'Replay Day 1',
+introLbl:['Day 1','Bus stop'],introSay:"Mongle can't read this sign yet.",introBody:'Tap the glowing letter to learn it. About 5 minutes.',go:"Let's go",
+next:'Next',listen:'Listen',newLetter:'New letter',aSay:'This is ㅏ. It sounds like a.',aBody:'Like the a in father. Its short stroke points right.',
+gSay:'This is ㄱ. It sounds like g.',gBody:'Its shape is a street lamp, 가로등 in Korean.',
+build:'Build a letter block',gaSay:'Drag ㄱ next to ㅏ.',gaBody:"Beside ㅏ, ㄱ's down stroke leans a little.",naSay:'Tap ㄴ to join ㅏ.',naBody:'ㄴ sounds like n. Its shape is a laptop, 노트북 in Korean.',
+write:'Write',trSay:'Trace 가 with your finger.',clear:'Clear',trDone:"That's 가. Nicely done.",
+hear:'Listen',liSay:'Which one did you hear?',again:'Play again',right:x=>`Yes, that's ${x}.`,wrong:x=>`That one is ${x}. Listen again.`,
+teach:'Help Mongle',teSay:'Mongle asked for a\xa0bag and got a\xa0moth.',wrote:"Mongle's note",fix:'Which piece makes it 가방?',fixDone:'Hear the new word.',teRight:'Now it says 가방. Mongle gets its bag.',teWrong:"That's the piece Mongle used. It sounds like n.",want:'gabang',glossBefore:'moth',glossAfter:'bag',
+sgBefore:'Look up at the sign.',sgSay:'You read 가, the first letter of 가방.',sgBody:'가방 means bag.',notYet:"You'll learn this one later this week.",
+endSay:'Day 1 done',canReadNow:'You can read now',newLetters2:'New letters',tmr:'Tomorrow',tmrPlace:'The bakery',day2:'Day 2',doneBtn:'Done',
+hoSay:'Already reading Hangul?',hoBody:'Then SYNK WORLD is your next step. Learn real conversation through drama scenes, up to TOPIK level 4. Your account and progress come with you.',hoGo:'Open SYNK WORLD',hoStay:'Stay here',hoMock:'In the real app, SYNK WORLD opens here with your account.',back:'Back'},
+ko:{dayOf:'7일 중 1일째',busStop:'버스 정류장',a_say:'서울에 막 도착했어요. 오늘 첫 간판을 읽어요.',tapStart:'눌러서 시작해요',cueSub:'1일째, 5분',start:'1일째 시작',min5:'5분',already:'한글을 읽을 줄 알아요',
+b_chip:'하루에 간판 하나,\n일주일이면 이 길을 다 읽어요',b_say:'일주일이면 서울 간판을 읽기 시작해요.',b_body:'하루에 한 곳씩. 오늘은 버스 정류장이에요.',c_say:'오늘은 이 간판의 첫 글자를 읽어요.',newLetters:'새 글자',knowLetters:'아는 글자',places:['가방 가게','빵집','꽃집','카페','라면집','책방','학교'],opensOn:n=>`${n}일째에 열려요.`,today:'오늘',tomorrow:'내일',
+c_day:'1일째',rows:[['새 글자','ㅏ ㄱ ㄴ'],['복습','내일부터'],['오늘의 서울','버스 정류장. 간판 첫 글자를 읽어요.'],['내일','빵집']],
+rowsDone:[['새 글자','ㅏ ㄱ ㄴ, 익혔어요'],['복습','내일 세 글자'],['오늘의 서울','끝. 가를 읽었어요.'],['내일','빵집']],
+doneSay:'1일째를 마쳤어요. 내일은 빵집이에요.',replay:'1일째 다시 하기',
+introLbl:['1일째','버스 정류장'],introSay:'몽글은 이 간판을 아직 못 읽어요.',introBody:'반짝이는 글자를 눌러 배워 봐요. 5분쯤 걸려요.',go:'시작해요',
+next:'다음',listen:'듣기',newLetter:'새 글자',aSay:'ㅏ예요. 아 소리가 나요.',aBody:'짧은 획이 오른쪽을 가리켜요.',
+gSay:'ㄱ이에요. 그 소리가 나요.',gBody:'가로등처럼 생겼어요.',
+build:'글자 만들기',gaSay:'ㄱ을 끌어 ㅏ 옆에 놓아요.',gaBody:'ㅏ 옆에서는 ㄱ의 내리긋는 획이 살짝 기울어요.',naSay:'ㄴ을 눌러 ㅏ 옆에 붙여요.',naBody:'ㄴ은 느 소리가 나요. 노트북처럼 생겼어요.',
+write:'쓰기',trSay:'손가락으로 가를 따라 써요.',clear:'지우기',trDone:'가를 썼어요. 잘했어요.',
+hear:'듣기',liSay:'들린 글자를 골라요.',again:'다시 듣기',right:x=>`맞아요, ${x}예요.`,wrong:x=>`그건 ${x}예요. 다시 들어 봐요.`,
+teach:'몽글 도와주기',teSay:'가방을 달랬는데 나방이 왔어요.',wrote:'몽글의 메모',fix:'어떤 조각이면 가방이 될까요?',fixDone:'바뀐 낱말을 들어 봐요.',teRight:'이제 가방이에요. 몽글이 가방을 받았어요.',teWrong:'그건 몽글이 쓴 조각이에요. 느 소리가 나요.',want:'가방',glossBefore:'moth',glossAfter:'bag',
+sgBefore:'간판을 올려다봐요.',sgSay:'가방의 첫 글자, 가를 읽었어요.',sgBody:'가방은 bag이라는 뜻이에요.',notYet:'이 글자는 이번 주 안에 배워요.',
+endSay:'1일째 끝',canReadNow:'이제 읽을 수 있어요',newLetters2:'새 글자',tmr:'내일',tmrPlace:'빵집',day2:'2일째',doneBtn:'마치기',
+hoSay:'한글을 이미 읽나요?',hoBody:'그럼 SYNK WORLD가 다음 걸음이에요. 드라마 장면으로 실제 회화를 배우고 TOPIK 4급까지 가요. 계정과 기록은 그대로 이어져요.',hoGo:'SYNK WORLD 열기',hoStay:'여기 있을게요',hoMock:'실제 앱에서는 여기서 계정 그대로 SYNK WORLD가 열려요.',back:'돌아가기'}
+};
+
+/* 일주일 길의 일곱 곳: 그날 읽을 간판의 가운데(원본 그림의 % 좌표). 아래 가방 가게부터 위 학교까지 하루에 한 곳.
+   오늘 핀은 「가방」 간판 바로 아래에 단다. MAP은 휴대폰 안에서 그림이 놓인 자리(px). */
+const PLACES=[[79,75.5],[26,61],[77,48],[26.5,39],[76.5,25],[30,21],[76.5,11.5]];
+// 시작 핀은 가게 진열창을 가리지 않게 정류장과 가방 가게 사이 길 위에 둔다(4판 맹검, 12-04). LIT는 제 빛깔로 남길 가게(오늘 · 하루를 마친 뒤 내일)
+const TODAY=[43.4,82.3],TAGDY=6.5,LIT=[[79,81.5],[26,66]];
+const MAP={x:-40.8,y:163.8,w:453.5,h:680.2};
+const FLOW=['intro','meetA','meetG','buildGa','buildNa','trace','listen','teach','sign','end'];
+const LESSON=['meetA','meetG','buildGa','buildNa','trace','listen','teach'];
+let LANG='en',MUTED=false;
+const RM=matchMedia('(prefers-reduced-motion: reduce)').matches;
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const play=k=>{if(MUTED||!SND[k])return;try{const a=new Audio(SND[k]);a.play().catch(()=>{})}catch(e){}};
+const later=(f,ms)=>setTimeout(f,ms);
+const SPK='<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 9.5h3.6L12.5 5.6v12.8L7.6 14.5H4z" fill="currentColor"/><path d="M15.6 9.2c.9.8 1.4 1.8 1.4 2.8s-.5 2-1.4 2.8" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>';
+const XI='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>';
+const CHK='<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5" fill="none" stroke="#000" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+const bar=t=>`<div class="sb${t==='w'?' w':''}"><span>9:41</span><span class="ic"><i class="sig"><b></b><b></b><b></b><b></b></i><i class="bat"><b></b></i></span></div>`;
+
+/* ── 글자 그리기: SUIT로 캔버스에 그리고 잉크 자리를 잰다 ── */
+const DPR=2;
+function glyph(ch,px,color,box){
+  const c=document.createElement('canvas');c.width=c.height=Math.round(box*DPR);c.style.width=c.style.height=box+'px';
+  const g=c.getContext('2d');g.scale(DPR,DPR);g.font=`760 ${px}px "SUIT Variable"`;g.textAlign='center';g.textBaseline='middle';g.fillStyle=color;
+  g.fillText(ch,box/2,box/2+px*.03);return c;
+}
+function ink(c,x0=0,x1=c.width){
+  const g=c.getContext('2d'),W=c.width,H=c.height,d=g.getImageData(0,0,W,H).data;
+  const col=new Uint16Array(W);let y0=H,y1=-1,xa=W,xb=-1;
+  for(let y=0;y<H;y++)for(let x=x0;x<x1;x++){if(d[(y*W+x)*4+3]>60){col[x]++;if(y<y0)y0=y;if(y>y1)y1=y;if(x<xa)xa=x;if(x>xb)xb=x}}
+  return{col,box:[xa/DPR,y0/DPR,(xb+1)/DPR,(y1+1)/DPR]};
+}
+function split(ch,px,color,box){
+  const full=glyph(ch,px,color,box),{col}=ink(full),W=full.width;
+  const xs=[];for(let x=0;x<W;x++)if(col[x])xs.push(x);
+  let best=0,cut=Math.round(W*.56);
+  for(let i=1;i<xs.length;i++){const gap=xs[i]-xs[i-1];if(gap>best){best=gap;cut=Math.round((xs[i]+xs[i-1])/2)}}
+  const mk=(keepLeft)=>{const c=document.createElement('canvas');c.width=c.height=W;c.style.width=c.style.height=box+'px';const g=c.getContext('2d');g.drawImage(full,0,0);if(keepLeft)g.clearRect(cut,0,W,W);else g.clearRect(0,0,cut,W);return c};
+  const L=mk(true),R=mk(false);
+  return{L,R,full,cut:cut/DPR,Lbox:ink(L,0,cut).box,Rbox:ink(R,cut,W).box};
+}
+function stemRight(c){const{col}=ink(c);const m=Math.max(...col);let last=0;for(let x=0;x<col.length;x++)if(col[x]>m*.6)last=x;return(last+1)/DPR}
+/* 배우는 글자에 몽글과 같은 펠트 결을 입힌다(몽글 몸통 털에서 뜬 밝기 결을 겹침). 모양과 잉크 자리는 그대로.
+   작은 글자는 결을 잘고 옅게 해 얼룩이 획 모양을 덮지 않게 하고, 가장자리에는 같은 결의 보풀을 살짝 둘러
+   매끈한 재단선 대신 펠트 끝처럼 보이게 한다(3판 맹검 「획 안 얼룩」 · 「재단선에서 결이 뚝 끊긴다」, 12-04). */
+let FELT=null,FUZZ=null;
+const feltReady=new Promise(res=>{const im=new Image();im.onload=()=>{FELT=im;
+  // 보풀 가림막: 결에서 밝은 올만 남긴 알파
+  const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const g=c.getContext('2d');g.drawImage(im,0,0);
+  const d=g.getImageData(0,0,c.width,c.height),a=d.data;for(let i=0;i<a.length;i+=4){a[i+3]=Math.max(0,Math.min(255,(a[i]-138)*5));a[i]=a[i+1]=a[i+2]=0}
+  g.putImageData(d,0,0);FUZZ=c;res()};im.onerror=()=>res();im.src=IMG.felt});
+function felted(c,k=.62){if(!FELT)return c;const W=c.width,H=c.height,s=Math.max(.42,Math.min(1,W/(260*DPR)));
+  const pat=(g,src)=>{const p=g.createPattern(src,'repeat');p.setTransform(new DOMMatrix().scale(s));return p};
+  const t=document.createElement('canvas');t.width=W;t.height=H;const g=t.getContext('2d');
+  g.fillStyle=pat(g,FELT);g.fillRect(0,0,W,H);g.globalCompositeOperation='destination-in';g.drawImage(c,0,0);
+  const f=document.createElement('canvas');f.width=W;f.height=H;const fg=f.getContext('2d');
+  fg.filter=`blur(${(1.5*DPR*s).toFixed(2)}px)`;fg.drawImage(c,0,0);fg.filter='none';
+  if(FUZZ){fg.globalCompositeOperation='destination-in';fg.fillStyle=pat(fg,FUZZ);fg.fillRect(0,0,W,H)}
+  const cg=c.getContext('2d');cg.save();cg.setTransform(1,0,0,1,0,0);
+  cg.globalAlpha=k*(.65+.35*s);cg.globalCompositeOperation='overlay';cg.drawImage(t,0,0);
+  cg.globalAlpha=1;cg.globalCompositeOperation='destination-over';cg.drawImage(f,0,0);cg.restore();return c}
+/* 잉크 위의 한 점(무게중심에서 가장 가까운 획의 가운데): 손가락 시범이 빈 곳이 아니라 조각 위를 누르게 */
+function inkPoint(c){const W=c.width,H=c.height,d=c.getContext('2d').getImageData(0,0,W,H).data,A=(x,y)=>d[(y*W+x)*4+3];let sx=0,sy=0,n=0;
+  for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2)if(A(x,y)>120){sx+=x;sy+=y;n++}
+  if(!n)return[W/2/DPR,H/2/DPR];const cx=sx/n,cy=sy/n;let best=1e12,bx=cx,by=cy;
+  for(let y=0;y<H;y+=2)for(let x=0;x<W;x+=2)if(A(x,y)>200){const q=(x-cx)**2+(y-cy)**2;if(q<best){best=q;bx=x;by=y}}
+  const dx=bx-cx,dy=by-cy,L=Math.hypot(dx,dy)||1;let e=0;
+  while(e<80){const x=Math.round(bx+dx/L*(e+2)),y=Math.round(by+dy/L*(e+2));if(x<0||y<0||x>=W||y>=H||A(x,y)<=200)break;e+=2}
+  return[(bx+dx/L*e/2)/DPR,(by+dy/L*e/2)/DPR]}
+/* 여러 색 글자 한 줄(왼쪽 맞춤): 메모의 「나방」에서 바꿀 글자만 코랄로 */
+function glyphs(parts,px,w,h){const c=document.createElement('canvas');c.width=Math.round(w*DPR);c.height=Math.round(h*DPR);c.style.width=w+'px';c.style.height=h+'px';
+  const g=c.getContext('2d');g.scale(DPR,DPR);g.font=`760 ${px}px "SUIT Variable"`;g.textBaseline='middle';let x=0;
+  for(const[ch,col]of parts){g.fillStyle=col;g.fillText(ch,x,h/2+px*.03);x+=g.measureText(ch).width}return c}
+/* 처음 한 번 동작을 보여 주는 손가락(손끝이 가리키는 점이 기준) */
+/* 손은 몽글과 같은 펠트 결의 크림색 손이다. 테두리는 옅은 갈색(4판 맹검: 새하얀 손과 굵은 검정 외곽선이 기성 튜토리얼 스티커 같았다, 12-04) */
+let HANDC=null;
+function handEl(){
+  if(!HANDC){const c=document.createElement('canvas');c.width=40*DPR;c.height=48*DPR;const g=c.getContext('2d');g.scale(DPR,DPR);
+    const rr=(x,y,w,h,r)=>g.roundRect?g.roundRect(x,y,w,h,r):g.rect(x,y,w,h);
+    const path=()=>{g.beginPath();for(const[x,y,w,h,r]of[[11,2,9,27,4.5],[19,14,8.5,17,4.25],[26.5,17,8,16,4],[11,21,23.5,22,8]])rr(x,y,w,h,r);
+      g.save();g.translate(7.5,31);g.rotate(-32*Math.PI/180);g.translate(-7.5,-31);rr(3,23,9,16,4.5);g.restore()};
+    path();g.lineJoin='round';g.lineWidth=3;g.strokeStyle='#86705c';g.stroke();g.fillStyle='#F5ECDF';g.fill();
+    HANDC=felted(c,.55)}
+  const c=document.createElement('canvas');c.width=HANDC.width;c.height=HANDC.height;c.getContext('2d').drawImage(HANDC,0,0);return c}
+
+/* ── 휴대폰 한 대 ── */
+function Phone(fig){
+  const v=fig.dataset.v,el=fig.querySelector('.phone');
+  const st={at:'home',done:false,shown:{}};
+  const t=()=>T[LANG];
+  const k=()=>el.getBoundingClientRect().width/390;
+  const local=e=>{const r=el.getBoundingClientRect(),s=r.width/390;return[(e.clientX-r.left)/s,(e.clientY-r.top)/s]};
+  const toast=msg=>{el.querySelectorAll('.toast').forEach(n=>n.remove());const d=document.createElement('div');d.className='toast';d.textContent=msg;
+    if(v==='b'&&st.at==='home')d.style.top='196px';el.appendChild(d);later(()=>d.remove(),2000)};
+  const hint=(pts,dur=1500)=>{if(RM)return;const h=document.createElement('div');h.className='hint';h.appendChild(handEl());el.appendChild(h);
+    const kf=pts.map((p,i)=>({left:p[0]+'px',top:p[1]+'px',opacity:i===0||i===pts.length-1?0:1,offset:i===0?0:i===pts.length-1?1:Math.min(.9,.12+i*(.76/(pts.length-1)))}));
+    h.animate(kf,{duration:dur,easing:'ease-in-out'}).onfinish=()=>h.remove()};
+  const go=at=>{st.at=at;render()};
+  const nextOf=at=>FLOW[FLOW.indexOf(at)+1]||'home';
+  const top=(at)=>{const i=LESSON.indexOf(at);return`<button class="x" data-x aria-label="Close">${XI}</button><div class="prog"><b style="width:${((i+1)/LESSON.length*100).toFixed(1)}%"></b></div>`};
+  const spk=(label,key)=>`<button class="pillbtn" data-snd="${key}">${SPK}<span>${esc(label)}</span></button>`;
+
+  const S={
+    home(){
+      const cta=(cls)=>`<button class="cta ${cls} split" data-start><span>${esc(st.done?t().replay:t().start)}</span><span class="mono">${esc(t().min5)}</span></button>`;
+      if(v==='a'){const T1=SIGN.title,b=o=>`left:${o.l}%;top:${o.t}%;width:${o.w}%;height:${o.h}%`;
+        return{bar:'k',hi:'k',html:`<div class="scr home-a"><div class="tst"><img class="base" src="${IMG.titlePlate}" alt="">
+        <img class="mg1" id="mg1" src="${IMG.titleMongle}" alt="" style="${b(T1.mongle)}"><img src="${IMG.titleCase}" alt="" style="${b(T1.case)}"></div>
+        <button class="tapgo" data-tapgo aria-label="${esc(st.done?t().replay:t().start)}"></button>
+        <div class="a-top"><div class="row"><div class="brand">Mongle</div><button class="skip" data-hand>${esc(t().already)}</button></div><p class="say">${esc(st.done?t().doneSay:t().a_say)}</p></div>
+        <div class="cue" aria-hidden="true"><b>${esc(st.done?t().replay:t().tapStart)}</b><span class="mono">${esc(t().cueSub)}</span></div></div>`,
+        mount(r){const m=r.querySelector('#mg1');let going=false;
+          const hop=()=>{if(RM)return;m.animate([{transform:'translateY(0) scale(1,1)'},{transform:'translateY(0) scale(1.04,1)',offset:.2},{transform:'translateY(-18px) scale(.985,1.03)',offset:.5},{transform:'translateY(0) scale(1.04,1)',offset:.8},{transform:'translateY(0) scale(1,1)'}],{duration:640,easing:'ease-in-out'})};
+          // 숨 쉬듯 아주 작게 부풀었다 가라앉는다(살아 있는 첫 화면). 크게 움직이지 않는다.
+          const breathe=()=>{if(RM)return;m.animate([{transform:'scale(1,1)'},{transform:'scale(1.012,.988)'},{transform:'scale(1,1)'}],{duration:3200,delay:1700,iterations:Infinity,easing:'ease-in-out'})};
+          r.querySelector('[data-tapgo]').onclick=()=>{if(going)return;going=true;m.getAnimations().forEach(a=>a.cancel());hop();play('mii');later(()=>go('intro'),RM?0:560)};
+          if(!st.shown.hop){st.shown.hop=1;later(hop,900)}breathe()}}}
+      if(v==='b'){
+        const at=p=>`left:${(MAP.x+p[0]/100*MAP.w).toFixed(1)}px;top:${(MAP.y+p[1]/100*MAP.h).toFixed(1)}px`;
+        // 간판이 곧 이름표라 평소에는 누름 자리만 둔다. 하루를 마치면 읽은 곳과 내일 갈 곳에만 표를 단다.
+        const spots=PLACES.map((p,i)=>`<button class="spot" data-place="${i}" style="${at(p)}" aria-label="${esc(t().places[i])}"></button>`).join('');
+        const tags=st.done?[0,1].map(i=>{const did=i===0;
+          return`<button class="place ${did?'did':'next'}" data-place="${i}" style="${at([PLACES[i][0],PLACES[i][1]+TAGDY])}">${did?CHK:''}<span>${esc(t().places[i])}</span>${did?'':`<span class="mono">${esc(t().tomorrow)}</span>`}</button>`}).join(''):'';
+        const pin=st.done?'':`<button class="place today" data-start style="${at(TODAY)}"><span>${esc(t().start)}</span><span class="mono">${esc(t().min5)}</span></button>`;
+        const lit=st.done?LIT[1]:LIT[0];
+        return{bar:'k',hi:'k',html:`<div class="scr home-b"><div class="map" style="--sx:${lit[0]}%;--sy:${lit[1]}%"><img class="m0" src="${IMG.street}" alt=""><img class="m1" src="${IMG.street}" alt=""></div>
+        <div class="chip"><b>Mongle</b><span>${esc(st.done?t().doneSay:t().b_chip)}</span><button class="clink" data-hand>${esc(t().already)}</button></div>${spots}${tags}${pin}</div>`,
+        mount(r){const pr=el.getBoundingClientRect(),k=pr.width/390;
+          // 화면 가장자리의 이름표는 안쪽으로 밀어 넣는다
+          r.querySelectorAll('.place').forEach(e=>{const b=e.getBoundingClientRect(),L=(b.left-pr.left)/k,R=(b.right-pr.left)/k;let d=0;if(L<10)d=10-L;else if(R>380)d=380-R;if(d)e.style.left=(parseFloat(e.style.left)+d)+'px'});
+          if(!st.done&&!st.shown.pin){st.shown.pin=1;const p=r.querySelector('.place.today'),bb=p.getBoundingClientRect();const x=(bb.left-pr.left)/k+bb.width/k*.34,y=(bb.top-pr.top)/k+bb.height/k*.6;
+            later(()=>hint([[x+46,y+80],[x+46,y+80],[x,y],[x,y]],1500),1100)}}}}
+      const eq=`<div class="c-eq"><button class="cj" data-snd="g" data-g="ㄱ" aria-label="ㄱ"></button><i>+</i><button class="cj" data-snd="a" data-g="ㅏ" aria-label="ㅏ"></button><i>=</i><button class="cj${st.done?' did':''}" data-snd="ga" data-g="가" aria-label="가"></button></div>`;
+      return{bar:'k',hi:'k',html:`<div class="scr home-c"><div class="chead"><div class="brand">Mongle</div><div class="mono">${esc(t().c_day)}<span style="opacity:.55">/7</span></div></div>
+        <div class="photo"><img src="${IMG.day1}" alt=""><img class="ov" id="cB" src="${IMG.dimB}" alt=""><button class="hitp" data-snd="gabang" aria-label="가방"></button></div>
+        <div class="c-body"><p class="say">${esc(st.done?t().doneSay:t().c_say)}</p>${eq}</div>
+        <div class="act">${cta('k')}<button class="link" data-hand style="padding-bottom:0">${esc(t().already)}</button></div></div>`,
+        mount(r){r.querySelectorAll('.cj').forEach(b=>{const lit=st.done&&b.dataset.g==='가';const c=glyph(b.dataset.g,58,lit?'#000':'#AE322A',80);if(!lit)felted(c);b.appendChild(c)});
+          // 꺼진 방 그림을 사진의 object-fit: cover(가운데, 위 20%) 자리에 맞춰 얹는다
+          const ph=r.querySelector('.photo'),ov=r.querySelector('#cB'),[W0,H0]=SIGN.size,bw=ph.clientWidth,bh=ph.clientHeight,s=Math.max(bw/W0,bh/H0),rw=W0*s,rh=H0*s,ox=(bw-rw)*.5,oy=(bh-rh)*.2,d=SIGN.dimB;
+          Object.assign(ov.style,{left:(ox+d.l/100*rw)+'px',top:(oy+d.t/100*rh)+'px',width:(d.w/100*rw)+'px',height:(d.h/100*rh)+'px'})}};
+    },
+    // 첫 장면: 단추 대신 간판에서 반짝이는 「가」를 직접 눌러 시작한다(처음 한 번은 손가락이 먼저 눌러 보인다)
+    intro(){return{bar:'k',hi:'k',html:`<div class="scr scene">${stage(false)}<button class="x f" data-x aria-label="Close">${XI}</button>
+      <div class="sheet"><div class="lbl"><span>${esc(t().introLbl[0])}</span></div>
+      <p class="say">${esc(t().introSay)}</p><p class="body" style="margin:-6px 0 0">${esc(t().introBody)}</p></div></div>`,mount(r){bindSign(r,false)}}},
+    meetA(){return{bar:'k',hi:'k',html:`<div class="scr">${top('meetA')}<div class="lesson"><div class="lbl">${esc(t().newLetter)}</div><p class="say">${esc(t().aSay)}</p>
+      <div class="glyphbox" id="gA" style="width:280px;height:280px;margin-top:26px;cursor:pointer"></div>
+      <div class="center" style="margin-top:8px">${spk(t().listen,'a')}</div><p class="body" style="margin-top:22px">${esc(t().aBody)}</p></div>
+      <div class="act"><button class="cta k" data-next>${esc(t().next)}</button></div></div>`,
+      mount(r){const box=r.querySelector('#gA'),c=felted(glyph('ㅏ',200,'#AE322A',280));box.appendChild(c);
+        const sr=stemRight(c);const grow=()=>{if(RM)return;c.style.transition='none';c.style.clipPath=`inset(0 ${280-sr}px 0 0)`;c.getBoundingClientRect();c.style.transition='clip-path .5s cubic-bezier(.3,1,.4,1) .15s';c.style.clipPath='inset(0 0 0 0)'};
+        grow();play('a');box.onclick=()=>{grow();play('a')}}}},
+    meetG(){return{bar:'k',hi:'k',html:`<div class="scr">${top('meetG')}<div class="lesson"><div class="lbl">${esc(t().newLetter)}</div><p class="say">${esc(t().gSay)}</p>
+      <div class="row2" style="margin-top:30px;gap:10px"><div class="glyphbox" id="gG" style="width:200px;height:236px;cursor:pointer;margin:0"></div><img src="${IMG.lamp}" alt="" style="height:226px;width:auto"></div>
+      <div class="center" style="margin-top:12px">${spk(t().listen,'g')}</div><p class="body" style="margin-top:22px">${esc(t().gBody)}</p>
+      <div style="margin-top:12px">${spk('가로등','garodeung')}</div></div>
+      <div class="act"><button class="cta k" data-next>${esc(t().next)}</button></div></div>`,
+      mount(r){const box=r.querySelector('#gG');const c=felted(glyph('ㄱ',196,'#AE322A',236));c.style.left='-18px';box.appendChild(c);play('g');box.onclick=()=>play('g')}}},
+    buildGa(){return buildScreen('가','ga','ga',t().gaSay,t().gaBody,false)},
+    buildNa(){return buildScreen('나','na','n',t().naSay,t().naBody,true)},
+    trace(){return{bar:'k',hi:'k',html:`<div class="scr">${top('trace')}<div class="lesson"><div class="lbl">${esc(t().write)}</div><p class="say">${esc(t().trSay)}</p>
+      <div class="trace" id="tr"><button class="clear" data-clear>${esc(t().clear)}</button></div><p class="fb" id="fb"></p></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,mount(r){traceMount(r)}}},
+    listen(){return{bar:'k',hi:'k',html:`<div class="scr">${top('listen')}<div class="lesson"><div class="lbl" style="justify-content:space-between"><span>${esc(t().hear)}</span><span class="mono" id="rd">1/2</span></div>
+      <p class="say">${esc(t().liSay)}</p><div class="center" style="margin-top:44px"><button class="pillbtn" id="pl" style="height:56px;border-radius:28px;padding:0 24px 0 18px;font-size:16px">${SPK}<span>${esc(t().again)}</span></button></div>
+      <div class="row2" style="margin-top:44px"><button class="ans" data-a="ga">가</button><button class="ans" data-a="na">나</button></div><p class="fb" id="fb"></p></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,mount(r){listenMount(r)}}},
+    teach(){return{bar:'k',hi:'k',html:`<div class="scr">${top('teach')}<div class="lesson"><div class="lbl">${esc(t().teach)}</div><p class="say" id="tsay">${esc(t().teSay)}</p>
+      <div class="scenepic"><img src="${IMG.moth}" alt="" id="mp"><img src="${IMG.gotbag}" alt="" id="mh" style="opacity:0"></div>
+      <div class="noterow"><div class="lbl">${esc(t().wrote)}</div><div class="note"><div class="glyphbox" id="gw" style="width:112px;height:66px"></div><span class="gloss" id="gloss">${esc(t().glossBefore)}</span></div></div>
+      <div id="fixq"><div class="qrow"><p class="say q">${esc(t().fix)}</p><button class="qspk" data-snd="gabang" aria-label="${esc(t().want)}">${SPK}</button></div>
+      <div class="row2 pieces"><button class="piece" data-p="g" aria-label="ㄱ"></button><button class="piece" data-p="n" aria-label="ㄴ"></button></div></div><p class="fb" id="fb"></p></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,mount(r){teachMount(r)}}},
+    sign(){return{bar:'k',hi:'k',html:`<div class="scr scene">${stage(true)}<button class="x f" data-x aria-label="Close">${XI}</button>
+      <div class="sheet"><div class="lbl"><span>${esc(t().introLbl[0])}</span></div>
+      <p class="say" id="ss">${esc(t().sgBefore)}</p><p class="body" id="sb" style="margin:-6px 0 18px;opacity:0;transition:opacity .4s">${esc(t().sgBody)}</p>
+      <button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,mount(r){bindSign(r,true)}}},
+    // 하루 끝: 읽게 된 두 글자가 주인공이고, 글자마다 바로 아래에 지은 자모를 붙인다(오늘 배운 ㅏ ㄱ ㄴ이 어디에 쓰였는지 한눈에)
+    end(){return{bar:'k',hi:'k',html:`<div class="scr"><div class="endimg"><img src="${IMG.dayend}" alt=""></div>
+      <div class="endbody"><div class="donehead"><p class="say">${esc(t().endSay)}</p><span class="mono dur">${esc(t().min5)}</span></div>
+      <div class="lbl">${esc(t().canReadNow)}</div>
+      <div class="tiles"><div class="rdc"><button class="rd" data-snd="ga">가</button><span class="parts">ㄱ<i>+</i>ㅏ</span></div><div class="rdc"><button class="rd" data-snd="na">나</button><span class="parts">ㄴ<i>+</i>ㅏ</span></div></div>
+      <div class="tmr"><img src="${IMG.bakery}" alt=""><div><div class="lbl">${esc(t().tmr)}</div><b>${esc(t().tmrPlace)}</b></div></div></div>
+      <div class="act"><button class="cta k" data-done>${esc(t().doneBtn)}</button></div></div>`,
+      mount(r){play('earn');
+        r.querySelectorAll('.rd').forEach(b=>{const ch=b.textContent.trim();b.setAttribute('aria-label',ch);b.textContent='';b.style.backgroundImage=`url(${IMG.felt})`;b.appendChild(felted(glyph(ch,50,'#2a1f19',84),.5))});
+        if(!RM)r.querySelectorAll('.rdc').forEach((c,i)=>c.animate([{transform:'scale(.9)',opacity:0},{transform:'scale(1)',opacity:1}],{duration:280,delay:120+i*120,easing:'cubic-bezier(.3,1.3,.5,1)',fill:'backwards'}))}}}
+  };
+
+  function stage(reveal){const s=SIGN,b=o=>`left:${o.l}%;top:${o.t}%;width:${o.w}%;height:${o.h}%`;
+    return`<div class="stage"><img class="base" src="${IMG.day1}" alt=""><img class="ov" id="bA" src="${IMG.dimA}" alt="" style="${b(s.dimA)}"><img class="ov" id="bB" src="${IMG.dimB}" alt="" style="${b(s.dimB)}">
+    <img class="ov glow" id="gl" src="${IMG.glowA}" alt="" style="${b(s.glowA)}"><button class="hit" data-hit="ga" aria-label="가" style="${b(s.ga)}"></button><button class="hit" data-hit="bang" aria-label="방" style="${b(s.bang)}"></button></div>`}
+  function bindSign(r,reveal){
+    let open=false,going=false;
+    const A=r.querySelector('#bA'),G=r.querySelector('#gl');
+    r.querySelectorAll('[data-hit]').forEach(h=>h.onclick=()=>{
+      if(h.dataset.hit==='ga'&&open){play('ga');return}
+      // 첫 장면에서는 반짝이는 가를 누르면 그 소리를 듣고 수업이 열린다
+      if(h.dataset.hit==='ga'&&!reveal){if(going)return;going=true;el.querySelectorAll('.hint').forEach(n=>n.remove());A.getAnimations().forEach(a=>a.cancel());G.getAnimations().forEach(a=>a.cancel());
+        A.style.opacity=0;G.style.opacity=.66;play('ga');later(()=>go(nextOf('intro')),RM?0:650);return}
+      toast(t().notYet)});
+    // 첫 장면: 꺼진 가가 세 번 밝아졌다 돌아가며 누를 글자를 알려 주고, 처음 한 번은 손가락이 그 가를 눌러 보인다
+    // 가는 처음부터 반쯤 켜 두어 어느 순간에 봐도 방보다 밝고, 그 위로 세 번 더 밝아진다(4판 맹검: 가와 방이 거의 같은 밝기라 「반짝이는 글자」가 안 보였다, 12-04)
+    if(!reveal){A.style.opacity=.4;G.style.opacity=.32;if(!RM){const o={duration:1500,delay:800,iterations:3,easing:'ease-in-out'};A.animate([{opacity:.4},{opacity:.03},{opacity:.4}],o);G.animate([{opacity:.32},{opacity:.78},{opacity:.32}],o)}
+      if(!st.shown.intro){st.shown.intro=1;const hb=r.querySelector('[data-hit=ga]').getBoundingClientRect(),pr=el.getBoundingClientRect(),k=pr.width/390;
+        const x=(hb.left-pr.left)/k+hb.width/k*.42,y=(hb.top-pr.top)/k+hb.height/k*.58;later(()=>{if(!going)hint([[x+44,y+96],[x+44,y+96],[x,y],[x,y]],1500)},1500)}
+      return}
+    // 빛은 획 둘레에만 얇게(4판 맹검: 금빛이 두껍게 번져 획의 섬유 가장자리를 흐렸다, 12-04)
+    later(()=>{A.style.opacity=0;G.style.opacity=.66;open=true;play('ga');later(()=>play('achieve'),650);
+      const ss=r.querySelector('#ss');ss.textContent=t().sgSay;r.querySelector('#sb').style.opacity=1;r.querySelector('[data-next]').disabled=false},RM?0:700)}
+
+  function buildScreen(ch,snd,first,say,body,tap){
+    const isNa=ch==='나';
+    return{bar:'k',hi:'k',html:`<div class="scr">${top(isNa?'buildNa':'buildGa')}<div class="lesson"><div class="lbl">${esc(t().build)}</div><p class="say">${esc(say)}</p>${body?`<p class="body" id="nb">${esc(body)}</p>`:''}</div>
+      <div id="blk" style="position:absolute;left:65px;top:214px;width:260px;height:260px"></div>
+      <div class="tile" id="tray"></div>
+      ${isNa?`<img src="${IMG.laptop}" alt="" id="lap" style="position:absolute;width:112px;height:auto">`:''}
+      <div class="eq" id="eq" style="position:absolute;left:24px;right:24px">${first==='ga'?'ㄱ':'ㄴ'} + ㅏ = ${ch}<span class="r">${snd}</span></div>
+      <div class="act"><button class="cta k" data-next disabled>${esc(t().next)}</button></div></div>`,
+      mount(r){
+        const P=split(ch,186,'#AE322A',260);felted(P.L);felted(P.R);const blk=r.querySelector('#blk'),tray=r.querySelector('#tray');
+        const ls=r.querySelector('.lesson');blk.style.top=Math.max(isNa?226:214,Math.round(ls.offsetTop+ls.offsetHeight+14))+'px';
+        P.R.style.position='absolute';blk.appendChild(P.R);
+        const pad=12,[lx0,ly0,lx1,ly1]=P.Lbox;
+        // 놓을 자리: 조각과 똑같은 모양을 옅게 그려 둔다
+        const slot=split(ch,186,'#DCDCD9',260).L;slot.className='slot';Object.assign(slot.style,{left:'0',top:'0'});blk.insertBefore(slot,P.R);
+        Object.assign(P.L.style,{position:'absolute',left:'0',top:'0',opacity:'0',transition:'opacity .25s'});blk.appendChild(P.L);
+        // 받침대의 조각은 블록 안의 그 자모를 그대로 오린 것이다. 자리와 모양이 같아야 「맞춰 넣는다」가 읽힌다
+        // (3판 맹검: 따로 선 곧은 ㄱ과 가 속의 기운 ㄱ 자리가 어긋나 퍼즐이 임시 배치처럼 보였다, 12-04)
+        const J=felted(split(ch,186,'#AE322A',260).L);
+        const w=lx1-lx0+pad*2,h=ly1-ly0+pad*2;
+        const pc=document.createElement('div');pc.className='pc';Object.assign(pc.style,{width:w+'px',height:h+'px',transition:'opacity .2s'});
+        J.style.left=(pad-lx0)+'px';J.style.top=(pad-ly0)+'px';pc.appendChild(J);r.querySelector('.scr').appendChild(pc);
+        const ip=inkPoint(J),tip=[ip[0]-lx0+pad,ip[1]-ly0+pad];
+        const bl=parseFloat(blk.style.left),bt=parseFloat(blk.style.top);
+        const tgt=[bl+lx0-pad,bt+ly0-pad];
+        const tw=w+30,th=h+30,inkBottom=bt+Math.max(ly1,P.Rbox[3]);
+        const tcx=isNa?136:195,tt=Math.round(inkBottom+30);
+        Object.assign(tray.style,{left:(tcx-tw/2)+'px',top:tt+'px',width:tw+'px',height:th+'px'});
+        if(isNa){const lap=r.querySelector('#lap');Object.assign(lap.style,{left:(tcx+tw/2+18)+'px',top:(tt+(th-105)/2)+'px'})}
+        r.querySelector('#eq').style.top=(tt+th+24)+'px';
+        const home=[tcx-w/2,tt+th/2-h/2];
+        const put=(p,anim)=>{pc.classList.toggle('go',!!anim&&!RM);pc.style.left=p[0]+'px';pc.style.top=p[1]+'px'};
+        put(home,false);
+        let done=false,drag=null;
+        const merge=()=>{if(done)return;done=true;el.querySelectorAll('.hint').forEach(n=>n.remove());put(tgt,true);later(()=>{slot.style.opacity=0;tray.style.opacity=0;pc.style.cursor='default';pc.style.opacity=0;P.L.style.opacity=1;
+          if(!RM)blk.animate([{transform:'scale(1)'},{transform:'scale(1.035)'},{transform:'scale(1)'}],{duration:260});
+          // 합친 뒤에는 빈 받침대 자리 대신 글자 바로 아래에 식을 띄운다
+          const eq=r.querySelector('#eq');eq.style.top=Math.round(bt+Math.max(ly1,P.Rbox[3])+34)+'px';
+          play(snd);eq.classList.add('on');r.querySelector('[data-next]').disabled=false},RM?0:290)};
+        pc.onpointerdown=e=>{if(done)return;pc.setPointerCapture(e.pointerId);const[x,y]=local(e);drag={x,y,l:parseFloat(pc.style.left),t:parseFloat(pc.style.top),moved:false};pc.classList.remove('go');pc.style.cursor='grabbing'};
+        pc.onpointermove=e=>{if(!drag)return;const[x,y]=local(e);const dx=x-drag.x,dy=y-drag.y;if(Math.abs(dx)+Math.abs(dy)>5)drag.moved=true;pc.style.left=(drag.l+dx)+'px';pc.style.top=(drag.t+dy)+'px'};
+        pc.onpointerup=e=>{if(!drag)return;const l=parseFloat(pc.style.left),tp=parseFloat(pc.style.top);const near=Math.hypot(l-tgt[0],tp-tgt[1])<80;
+          const moved=drag.moved;drag=null;pc.style.cursor='grab';if(near||!moved)merge();else put(home,true)};
+        r.querySelector('#eq').onclick=()=>play(snd);
+        // 손가락은 조각의 획 위를 짚고 자리까지 끌어 보인다
+        if(!st.shown[ch]){st.shown[ch]=1;const a=[home[0]+tip[0],home[1]+tip[1]],b=[tgt[0]+tip[0],tgt[1]+tip[1]];later(()=>hint([a,a,b,b],1700),450)}
+        if(isNa)play('n');
+      }}}
+
+  function traceMount(r){
+    const box=r.querySelector('#tr'),S=300;
+    const guide=glyph('가',214,'#E6E6E3',S),mine=document.createElement('canvas');mine.width=mine.height=S*DPR;mine.style.width=mine.style.height=S+'px';
+    box.prepend(mine);box.prepend(guide);
+    const g=mine.getContext('2d');g.scale(DPR,DPR);g.lineCap='round';g.lineJoin='round';g.lineWidth=24;g.strokeStyle='#AE322A';
+    const gd=guide.getContext('2d').getImageData(0,0,S*DPR,S*DPR).data;const idx=[];for(let i=0;i<gd.length;i+=4*3)if(gd[i+3]>60)idx.push(i);
+    let last=null,done=false;
+    const pos=e=>{const r2=box.getBoundingClientRect(),s=r2.width/S;return[(e.clientX-r2.left)/s,(e.clientY-r2.top)/s]};
+    const cover=()=>{const md=g.getImageData(0,0,S*DPR,S*DPR).data;let n=0;for(const i of idx)if(md[i+3]>60)n++;return n/idx.length};
+    box.onpointerdown=e=>{if(done||e.target.dataset.clear!==undefined)return;box.setPointerCapture(e.pointerId);last=pos(e);g.beginPath();g.arc(last[0],last[1],12,0,7);g.fillStyle='#AE322A';g.fill()};
+    box.onpointermove=e=>{if(!last||done)return;const p=pos(e);g.beginPath();g.moveTo(last[0],last[1]);g.lineTo(p[0],p[1]);g.stroke();last=p};
+    box.onpointerup=()=>{if(!last)return;last=null;if(!done&&cover()>.5){done=true;const f=felted(glyph('가',214,'#AE322A',S));const gg=guide.getContext('2d');gg.setTransform(1,0,0,1,0,0);gg.clearRect(0,0,S*DPR,S*DPR);gg.drawImage(f,0,0);
+      g.clearRect(0,0,S,S);play('ga');const fb=r.querySelector('#fb');fb.textContent=t().trDone;r.querySelector('[data-next]').disabled=false}};
+    r.querySelector('[data-clear]').onclick=e=>{e.stopPropagation();if(done)return;g.clearRect(0,0,S,S)};
+    if(!st.shown.trace){st.shown.trace=1;const{box:b}=ink(split('가',214,'#000',S).L);const ox=45,oy=r.querySelector('#tr').offsetTop+104;
+      const p=[[b[0]+8,b[1]+14],[b[0]+8,b[1]+14],[b[2]-10,b[1]+14],[b[0]+(b[2]-b[0])*.25,b[3]-10],[b[0]+(b[2]-b[0])*.25,b[3]-10]].map(q=>[q[0]+ox,q[1]+oy]);later(()=>hint(p,1900),450)}
+  }
+
+  function listenMount(r){
+    const order=Math.random()<.5?['ga','na']:['na','ga'];let i=0,busy=false;const fb=r.querySelector('#fb');const ch={ga:'가',na:'나'};
+    const ask=()=>{fb.textContent='';fb.className='fb';r.querySelector('#rd').textContent=`${i+1}/2`;r.querySelectorAll('.ans').forEach(b=>b.className='ans');later(()=>play(order[i]),250)};
+    r.querySelector('#pl').onclick=()=>play(order[i]);
+    r.querySelectorAll('.ans').forEach(b=>b.onclick=()=>{if(busy||i>1)return;const a=b.dataset.a;
+      if(a===order[i]){b.className='ans ok';fb.className='fb';fb.textContent=t().right(ch[a]);play('earn');busy=true;
+        later(()=>{busy=false;i++;if(i<2)ask();else r.querySelector('[data-next]').disabled=false},900)}
+      else{b.className='ans';void b.offsetWidth;b.className='ans no';fb.className='fb no';fb.textContent=t().wrong(ch[a]);play(a)}});
+    ask();
+  }
+
+  function teachMount(r){
+    // 메모는 바꿀 글자만 코랄: 처음엔 나방의 나, 고친 뒤엔 가방의 가. 옆의 작은 뜻도 moth에서 bag으로 바뀐다
+    const box=r.querySelector('#gw'),note=first=>glyphs([[first,'#AE322A'],['방','#000']],52,112,66);let c=note('나');box.appendChild(c);let ok=false;const fb=r.querySelector('#fb'),gl=r.querySelector('#gloss');
+    // 고를 조각은 글자 만들기의 조각과 같은 펠트 자모
+    r.querySelectorAll('.piece').forEach(b=>b.appendChild(felted(glyph(b.dataset.p==='g'?'ㄱ':'ㄴ',86,'#AE322A',116))));
+    r.querySelectorAll('.piece').forEach(b=>b.onclick=()=>{if(ok)return;
+      if(b.dataset.p==='g'){ok=true;r.querySelectorAll('.piece').forEach(x=>{x.classList.remove('no');if(x!==b)x.classList.add('off')});b.classList.add('ok');
+        const n=note('가');n.style.opacity=0;n.style.transition='opacity .35s';box.appendChild(n);requestAnimationFrame(()=>{n.style.opacity=1;c.style.transition='opacity .35s';c.style.opacity=0});
+        gl.style.opacity=0;later(()=>{gl.textContent=t().glossAfter;gl.style.opacity=1},300);
+        r.querySelector('#mh').style.opacity=1;r.querySelector('#mp').style.opacity=0;play('gabang');later(()=>play('mii'),700);fb.className='fb';fb.textContent='';r.querySelector('#tsay').textContent=t().teRight;
+        // 답을 고른 뒤에는 물음을 거두고, 옆 단추가 바뀐 낱말을 들려주는 줄로 바꾼다(4판 맹검: 정답 뒤에도 굵은 물음이 남아 다시 골라야 할 것 같았다, 12-04)
+        const q=r.querySelector('.qrow .q');q.textContent=t().fixDone;q.classList.add('done');
+        r.querySelector('[data-next]').disabled=false}
+      else{b.classList.remove('no');void b.offsetWidth;b.classList.add('no');fb.className='fb no';fb.textContent=t().teWrong;play('miyu')}});
+  }
+
+  function sheetHand(){
+    const sc=document.createElement('div');sc.className='scrim';const hd=document.createElement('div');hd.className='hand';
+    const fill=(mock)=>{hd.innerHTML=mock?`<p class="say">SYNK WORLD</p><p class="body">${esc(t().hoMock)}</p><button class="cta k" data-close>${esc(t().back)}</button>`
+      :`<p class="say">${esc(t().hoSay)}</p><p class="body">${esc(t().hoBody)}</p><button class="cta k" data-world>${esc(t().hoGo)}</button><button class="link" data-close style="padding-top:16px">${esc(t().hoStay)}</button>`;
+      hd.querySelectorAll('[data-close]').forEach(b=>b.onclick=close);const w=hd.querySelector('[data-world]');if(w)w.onclick=()=>fill(true)};
+    const close=()=>{sc.remove();hd.remove()};sc.onclick=close;fill(false);el.append(sc,hd)}
+
+  function render(){
+    const sc=S[st.at]();el.lang=LANG;
+    el.innerHTML=bar(sc.bar)+sc.html+`<div class="hi${sc.hi==='w'?' w':''}"></div>`;
+    const r=el;
+    r.querySelectorAll('[data-start]').forEach(b=>b.onclick=()=>go('intro'));
+    r.querySelectorAll('[data-hand]').forEach(b=>b.onclick=sheetHand);
+    r.querySelectorAll('[data-next]').forEach(b=>b.onclick=()=>{if(!b.disabled)go(nextOf(st.at))});
+    r.querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>go('home'));
+    r.querySelectorAll('[data-done]').forEach(b=>b.onclick=()=>{st.done=true;go('home')});
+    r.querySelectorAll('[data-snd]').forEach(b=>b.onclick=()=>play(b.dataset.snd));
+    r.querySelectorAll('[data-place]').forEach(b=>b.onclick=()=>{const i=+b.dataset.place;if(i===0)go('intro');else toast(`${t().places[i]}. ${t().opensOn(i+1)}`)});
+    if(sc.mount)sc.mount(r);
+  }
+  return{render,reset(){st.at='home';st.done=false;st.shown={};render()}};
+}
+
+/* ── 쪽 전체 ── */
+const oldNames=['첫 화면','오늘 만날 글자','따라 쓰기','따라 쓰기','듣고 고르기'];
+document.getElementById('oldrow').innerHTML=oldNames.map((n,i)=>IMG['old'+(i+1)]?`<figure><img src="${IMG['old'+(i+1)]}" alt="옛 판 ${n}"><figcaption>${n}</figcaption></figure>`:'').join('');
+
+const phonesEl=document.getElementById('phones');
+const fit=()=>{const w=phonesEl.parentElement.clientWidth,gap=28,need=3*412+2*gap;
+  let s,mode;if(w>=need*.66){s=Math.min(1,(w-2*gap)/(3*412));mode='row'}else{s=Math.min(1,(w-6)/412);mode='scroll'}
+  phonesEl.dataset.mode=mode;phonesEl.style.setProperty('--s',s.toFixed(4))};
+const roPhones=new ResizeObserver(fit);roPhones.observe(phonesEl.parentElement);fit();
+
+const step=d=>{const f=[...phonesEl.children];const w=f[0].getBoundingClientRect().width+28;phonesEl.scrollBy({left:d*w,behavior:RM?'auto':'smooth'})};
+document.getElementById('prev').onclick=()=>step(-1);document.getElementById('next').onclick=()=>step(1);
+phonesEl.addEventListener('keydown',e=>{if(e.target!==phonesEl)return;if(e.key==='ArrowRight'){step(1);e.preventDefault()}if(e.key==='ArrowLeft'){step(-1);e.preventDefault()}});
+
+const start=()=>{
+  const phones=[...document.querySelectorAll('.pw')].map(Phone);phones.forEach(p=>p.render());
+  const lang=document.getElementById('lang');
+  lang.querySelectorAll('button').forEach((b,i)=>b.onclick=()=>{LANG=b.dataset.lang;lang.dataset.i=i;lang.querySelectorAll('button').forEach(x=>x.setAttribute('aria-checked',x===b));phones.forEach(p=>p.render())});
+  const mute=document.getElementById('mute');mute.onclick=()=>{MUTED=!MUTED;mute.setAttribute('aria-pressed',MUTED);mute.textContent=MUTED?'소리 켜기':'소리 끄기'};
+  document.getElementById('reset').onclick=()=>phones.forEach(p=>p.reset());
+};
+let started=false;const go1=()=>{if(started)return;started=true;start()};
+Promise.race([Promise.all([document.fonts.load('760 100px "SUIT Variable"','가나ㅏㄱㄴ방'),feltReady]),new Promise(r=>setTimeout(r,1500))]).then(go1,go1);
+}
+</script>

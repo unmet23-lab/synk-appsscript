@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one still for a Korean-learning phone app that lives in the same world as our short videos: a needle-felt miniature diorama photographed with a macro lens, portrait 2:3, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults who are about to move to Korea).
+
+PLACE: inside a felt city bus in the evening: a window seat, the big window showing a warm-lit Seoul felt street sliding by, soft city lights.
+LIGHT: dusk, warm shop light from outside, cosy.
+SCENE: MONGLE sits on the window seat looking out of the window, content and calm, its eyes softly closed in two gentle curved lines (a quiet smile).
+LAYOUT: keep the TOP 22% calm (bus ceiling, soft out of focus) and the BOTTOM 26% calm (seat back and floor, soft) — words and buttons will sit there.
+MONGLE: the coral needle-felted wool ghost-shaped mascot in the mascot reference image — use it ONLY for its body shape, coral wool colour, fine short smooth felted fuzz, scalloped bottom hem with one thin continuous cream running stitch, and glossy black bead eyes with NO whites. Keep its squat proportions exactly: a soft round dome about as wide as it is tall (not a tall bell). At rest Mongle has NO nose and NO mouth. Mongle has NO arms, NO legs, NO hands, NO fins and NO neck, ever — its sides are always smooth and round. It moves only by hopping, leaning and squashing its whole dome body.
+
+Attached images in order: (1) the mascot reference (body shape, wool, hem stitch and bead eyes only), (2) a still from our short videos — match ONLY its needle-felt miniature craft, wool textures, macro lens and warm lighting quality; do not copy its place, objects, food or characters.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, clocks with digits, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every sign, window, board and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.

@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23e80-42ed-7182-be51-9f752a8a6353"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one cosy felt bus scene, keeping Mongle’s squat shape and clear space for the app controls.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle rests peacefully beside a felt bus window as warm Seoul lights drift past at dusk."}}
+{"type":"turn.completed","usage":{"input_tokens":129957,"cached_input_tokens":113408,"cache_write_input_tokens":0,"output_tokens":1740,"reasoning_output_tokens":435}}

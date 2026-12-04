@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a23f02-7ff2-7710-a9a8-08347206f5a2"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait felt diorama, keeping Mongle’s shape and the 가방 sign precise.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle arrives on a cosy felt Seoul street at dawn, gazing up at the 가방 sign."}}
+{"type":"turn.completed","usage":{"input_tokens":152330,"cached_input_tokens":135168,"cache_write_input_tokens":0,"output_tokens":1907,"reasoning_output_tokens":421}}
