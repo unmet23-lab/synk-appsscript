@@ -1,7 +1,8 @@
 import { createPlatformEntry } from './platform-entry.mjs';
 const AUTH_ERRORS = new Set(['AUTH_REQUIRED', 'AUTH_SESSION_MISSING', 'SESSION_REVOKED']);
-// PATH의 AI 요청과 앱이 기다리는 시간. 서버 마감보다 조금 길다.
-const PATH_AI_WAIT_MS = Object.freeze({ translate: 125000, check: 125000, doc_check: 60000, interview_turn: 30000, interview_review: 30000, ask: 60000, handoff_brief: 90000, brief_edit: 45000 });
+// PATH의 AI 요청과 앱이 기다리는 시간. 서버 마감보다 조금 길다. 「일터 체험 기록」(workday_*)은 모델을 부르지 않지만 같은 고정 요청으로 보낸다.
+const PATH_AI_WAIT_MS = Object.freeze({ translate: 125000, check: 125000, doc_check: 60000, interview_turn: 30000, interview_review: 30000, ask: 60000, handoff_brief: 90000, brief_edit: 45000,
+  workday_list: 20000, workday_keep: 20000, workday_remove: 20000, workday_remove_all: 20000, workday_share_on: 20000, workday_share_off: 20000 });
 // 요청 몸의 바이트 한도. 넘김 요약은 서명된 대화 전체(20,000자)를 실어 ask-shape의 MAX_REQUEST_BYTES(96KB)까지 받는다.
 const PATH_AI_MAX_BYTES = Object.freeze({ handoff_brief: 96 * 1024 });
 // Workspace 「PATH 상담」 학생 경로. 건(/cases), 한 건(/cases/:id), 글 더하기(/messages), 읽음(/read)만 부른다.

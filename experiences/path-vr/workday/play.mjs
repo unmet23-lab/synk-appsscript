@@ -2,16 +2,19 @@
  * It joins the pure session to the interview room's film player, on-device speech recognizer and
  * seated WebXR stage. Answers and speech stay on this device. Progress and choices live in this
  * tab's sessionStorage and go when the tab closes, so the next person on a shared device starts
- * clean; what the learner types into the closing form (name, reasons, reflections) is never stored. */
+ * clean. What the learner types into the closing form (name, reasons, reflections) is not stored either:
+ * only 「내 계정에 남기기」 leaves the finished sheet in this tab's note for the PATH app (engine/keep.mjs). */
 import { chooseFilmSources, createFilmPlayer, evaluateFilmReadiness } from '../interview/film-player.mjs';
 import { createVoiceInput, voiceError } from '../interview/voice.mjs';
 import { WhisperModel } from '../interview/whisper-model.mjs';
 import { createStrictVR } from '../interview/film/strict-vr.mjs';
 import { validateJob, jobTexts, LANGUAGE_NAMES as KOREAN_LANGUAGE_NAMES } from './engine/job-schema.mjs';
 import { createWorkdaySession } from './engine/session.mjs';
-import { buildRecord, recordLines, recordSerial, RECORD_LIMITS } from './engine/record.mjs';
-import { planRecordSheet, paintRecordSheet, sheetText, SHEET, SHEET_FONT } from './engine/record-sheet.mjs';
-import { imagePdf } from './engine/pdf.mjs';
+import { buildRecord, recordSerial, RECORD_LIMITS } from './engine/record.mjs';
+import { keptRecord, recordCells } from './engine/record-lines.mjs';
+import { paperHtml } from './engine/record-paper.mjs';
+import { PATH_APP, dropHandoff, keepOpen, leaveForAccount, takeBack } from './engine/keep.mjs';
+import { recordFile, saveFile } from './engine/record-file.mjs';
 import { buildWorkdayStage } from './engine/place-stage.mjs';
 import { CANVAS_FONT } from './engine/hud.mjs';
 import { questScenePlan, createSilenceGate, clipHoldsStill } from './engine/comfort.mjs';
@@ -35,6 +38,8 @@ let shownPlace = '', filmOff = false, unheard = false, placeNote = '', loadError
 // A spoken turn ends on quiet after speech (about two seconds), without waiting for recognised words.
 const silence = createSilenceGate({ quietMs: 1800 });
 let gateState = 'waiting';
+// Records can be kept now (asked when the closing opens), and whether this run's finish was counted.
+let keepable = false, counted = false;
 const abortError = () => new DOMException('취소된 작업이에요.', 'AbortError');
 const current = (token) => token === epoch;
 const guard = (token) => { if (!current(token)) throw abortError(); };
@@ -44,7 +49,7 @@ function readStore() { try { return JSON.parse(sessionStorage.getItem(STORE_KEY)
 function save() {
   if (!job || !session) return;
   // Only progress, choices and settings. Name, reasons, reflections and the ladder stay in memory.
-  try { const store = readStore(); store[job.id] = { data: session.serialize(), mode, hintLanguage, usedQuest, serial: closingForm.serial }; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* private mode or full storage: the run still works in memory */ }
+  try { const store = readStore(); store[job.id] = { data: session.serialize(), mode, hintLanguage, usedQuest, serial: closingForm.serial, counted }; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* private mode or full storage: the run still works in memory */ }
 }
 function clearSaved() { try { const store = readStore(); delete store[job.id]; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* nothing to clear */ } }
 function wipe() {
@@ -55,7 +60,7 @@ function wipe() {
   // The next person starts as a first visitor: films on again, no hint language, written answers, no message left from before.
   filmOff = false; hintShown = false; lineHintKept = false; textAfterExit = false; notePage = { key: '', index: 0 }; unheard = false; micNote = ''; heard = ''; transcribing = false; mode = 'text'; hintLanguage = ''; microphoneReady = false;
   $('hint-language').value = ''; setText('pdf-status', ''); setText('voice-status', '');
-  clearSaved(); closingForm = { name: '', hard: '', decision: '', reasons: {}, ladder: {}, serial: '' }; usedQuest = false;
+  clearSaved(); dropHandoff(job.id); closingForm = { name: '', hard: '', decision: '', reasons: {}, ladder: {}, serial: '' }; usedQuest = false; counted = false;
   // A shared device: the next person is treated as a first headset visit again.
   try { localStorage.removeItem(QUEST_SEEN_KEY); } catch { /* nothing kept */ }
   session.reset(); showPlace(job.scenes[0].place); shownSerial = -1;
@@ -73,22 +78,26 @@ async function getJson(url) {
   return response.json();
 }
 async function boot() {
+  let back = null;
   try {
     const index = await getJson(new URL('./jobs/index.json', import.meta.url));
     const entry = index.jobs.find((item) => item.id === jobId && item.status === 'open') || (!jobId && index.jobs.find((item) => item.status === 'open'));
-    if (!entry) throw Object.assign(new Error('열려 있는 직업을 찾지 못했어요. 직업 고르기에서 다시 골라 주세요.'), { shown: true });
+    if (!entry) throw Object.assign(new Error('이 주소의 일터는 지금 열려 있지 않아요. 일터 고르기에서 다시 골라 주세요.'), { shown: true });
     jobBase = new URL(`./jobs/${entry.id}/`, import.meta.url);
     const [table, clips] = await Promise.all([getJson(new URL('job.json', jobBase)), getJson(new URL('manifest.json', jobBase)).catch(() => null)]);
     const checked = validateJob(table, clips);
-    if (!checked.ok) { console.error('장면표 확인 실패', checked.errors); throw Object.assign(new Error('이 직업의 장면표에 문제가 있어 열지 못했어요.'), { shown: true }); }
+    if (!checked.ok) { console.error('장면표 확인 실패', checked.errors); throw Object.assign(new Error('이 일터의 장면표에 문제가 있어 열지 못했어요.'), { shown: true }); }
     job = table;
     await prepareManifest(clips);
     const saved = readStore()[job.id] || {};
     session = createWorkdaySession(job, { saved: saved.data });
     mode = saved.mode === 'voice' ? 'voice' : 'text';
     hintLanguage = job.hintLanguages.includes(saved.hintLanguage) ? saved.hintLanguage : '';
-    usedQuest = saved.usedQuest === true;
+    usedQuest = saved.usedQuest === true; counted = saved.counted === true;
     if (typeof saved.serial === 'string') closingForm.serial = saved.serial;
+    // Back from the PATH app without keeping: the closing words return and the sheet opens again.
+    back = takeBack(job.id);
+    if (back) closingForm = { ...back.form, serial: back.serial };
     fillStatic();
     showPlace(job.scenes[0].place);
     initVR();
@@ -97,6 +106,7 @@ async function boot() {
     loadError = error?.shown ? error.message : '일터를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.';
   }
   render();
+  if (back && !loadError) { $('closing').dataset.open = '3'; openClosing(); }
 }
 /** Film sources are written relative to the job folder; the player wants addresses it can load
  * from its own folder, so hand it absolute same-origin (or media bucket) URLs. */
@@ -527,7 +537,14 @@ function render() {
   if (loadError || !session) {
     body.dataset.phase = loadError ? 'error' : 'loading';
     setText('status', loadError || '일터를 불러오고 있어요.');
-    $('setup').hidden = true; $('play').hidden = true; return;
+    $('setup').hidden = true; $('play').hidden = true;
+    // 열지 못했으면 빈 사진 카드 대신 빈 줄과 돌아갈 길을 보인다. 처음 보일 때 제목으로 초점을 옮겨 화면 읽기가 그 까닭부터 읽게 한다.
+    if (loadError) {
+      document.querySelector('.studio').hidden = true; setText('load-error-text', loadError);
+      const box = $('load-error');
+      if (box.hidden) { box.hidden = false; $('load-error-title').focus(); }
+    }
+    return;
   }
   const state = session.snapshot(), phase = state.paused ? 'paused' : state.phase;
   const active = ['line', 'say', 'tour', 'note', 'scene-end'].includes(state.phase);
@@ -543,7 +560,7 @@ function render() {
     node.setAttribute('aria-label', `장면 ${index + 1} ${scene.title}${scene.done ? ' · 마침' : ''}${waits ? ` · ${waits}` : ''}`);
     if (waits) node.title = waits;
     item.append(node); return item;
-  }), (() => { const item = document.createElement('li'); item.className = `last${state.phase === 'closing' ? ' now' : ''}`; const node = button('맺음', () => openClosing()); node.disabled = active || !state.progress.anyDone || checkingMic; item.append(node); return item; })()]);
+  }), (() => { const item = document.createElement('li'); item.className = `last${state.phase === 'closing' ? ' now' : ''}`; const node = button('맺음', () => openClosing()); node.setAttribute('aria-label', '맺음'); node.disabled = active || !state.progress.anyDone || checkingMic; item.append(node); return item; })()]);
   setText('scene-chip', state.scene ? `장면 ${state.scene.index + 1} / ${state.scene.total} · ${state.scene.title}` : state.phase === 'closing' ? '맺음' : '시작 전');
   $('pause-overlay').hidden = !state.paused;
   // caption: never over the dark while the place changes
@@ -751,7 +768,7 @@ function openClosing() {
 }
 function currentRecord() {
   if (!closingForm.serial) { const bytes = new Uint8Array(6); crypto.getRandomValues(bytes); closingForm.serial = recordSerial(new Date(), bytes); }
-  return buildRecord(job, session.serialize(), { ...closingForm, view: usedQuest ? 'quest' : 'screen', date: new Date(), serial: closingForm.serial, films: readyClips.size > 0 });
+  return buildRecord(job, session.serialize(), { ...closingForm, view: usedQuest ? 'quest' : 'screen', date: new Date(), serial: closingForm.serial, films: readyClips.size > 0, keepable });
 }
 function field(labelText, input, helpText) {
   const wrap = document.createElement('div'); wrap.className = 'field';
@@ -817,40 +834,41 @@ function fillClosing() {
   link.hidden = !next;
   if (next) { link.href = new URL(next.href, new URL('./', import.meta.url)).href; setText('next-label', next.label); setText('next-body', next.body || ''); }
   renderPaper();
+  void offerKeep();
+  countFinish();
 }
 // A changed sheet is a new record: an earlier 「내려받았어요」 no longer speaks for it.
 function closingChanged() { setText('pdf-status', ''); renderPaper(); }
-function renderPaper() {
-  const lines = recordLines(currentRecord()), paper = $('paper');
-  const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
-  const sections = lines.sections.map((section) => { const wrap = document.createElement('section'); wrap.append(make('h4', '', section.title)); const list = document.createElement('ul'); for (const row of section.rows) list.append(make('li', '', row)); wrap.append(list); return wrap; });
-  const notice = document.createElement('div'); notice.className = 'paper-notice'; for (const row of lines.notice) notice.append(make('p', '', row));
-  paper.replaceChildren(make('p', 'paper-brand', 'SYNK PATH · 일터 체험'), make('h3', '', lines.heading), make('p', 'paper-edition', lines.edition), make('p', 'paper-meta', lines.meta.join('   ·   ')), ...sections, notice, make('p', 'paper-serial', lines.serial));
+function renderPaper() { $('paper').innerHTML = paperHtml(recordCells(currentRecord())); }
+/** 「내 계정에 남기기」 becomes the main button while records can be kept, and the PDF moves below the sheet. */
+async function offerKeep() {
+  if (!(await keepOpen()) || keepable) return;
+  keepable = true;
+  $('make-pdf').classList.remove('primary');
+  $('record-row').prepend($('make-pdf')); $('record-row').after($('pdf-status'));
+  setText('record-lead', '점수나 등급이 없어요. 체험에서 일어난 일만 적어요.');
+  $('keep').hidden = false;
+  if (session.snapshot().phase === 'closing') renderPaper();
 }
-/** The record as a PDF file made on this device: one A4 sheet, or two when the learner wrote a lot. */
-async function recordPdfFile() {
-  const record = currentRecord(), lines = recordLines(record), text = sheetText(lines);
-  // The canvas only uses a font that has finished loading; wait for every weight the sheet draws.
-  await Promise.all([500, 600, 800].map((weight) => document.fonts?.load(`${weight} 30px ${SHEET_FONT}`, text))).catch(() => {});
-  const canvas = document.createElement('canvas'); canvas.width = SHEET.width; canvas.height = SHEET.height;
-  const context = canvas.getContext('2d'), plan = planRecordSheet(context, lines), pages = [];
-  for (let index = 0; index < plan.pages.length; index++) {
-    paintRecordSheet(context, plan, lines, index);
-    const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-    if (!blob) throw new Error('canvas');
-    pages.push({ jpeg: new Uint8Array(await blob.arrayBuffer()), width: SHEET.width, height: SHEET.height });
-  }
-  const pdf = imagePdf({ pages, title: lines.heading, date: new Date() });
-  return new File([pdf], `체험기록_${job.title.replace(/\s+/g, '')}_${record.issuedAt.replaceAll('-', '')}.pdf`, { type: 'application/pdf' });
+/** Nothing is sent from this page: the sheet waits in this tab while the PATH app signs the learner in and asks. */
+function keepRecord() {
+  const { serial, ...form } = closingForm;
+  if (leaveForAccount({ record: keptRecord(currentRecord()), form })) location.href = PATH_APP;
+  else setText('keep-status', '이 창에서는 계정으로 넘길 수 없어요. 아래 「PDF로 받기」로 받아 두세요.');
 }
+/** One anonymous 「마쳤어요」 for the site's visit statistics, once a run, only on a page that carries the visit counter. */
+function countFinish() {
+  if (counted || !session.snapshot().progress.allDone || !document.querySelector('script[src^="/assets/v10/visit-count.js"]')) return;
+  counted = true; save();
+  import('./finish-count.mjs').then((module) => module.sendCoreAction()).catch(() => {});
+}
+/** The record as a PDF file made on this device. */
+const recordPdfFile = () => recordFile(currentRecord());
 async function makePdf() {
   const status = $('pdf-status'), trigger = $('make-pdf');
   trigger.disabled = true; status.textContent = '체험 기록을 만들고 있어요.';
   try {
-    const file = await recordPdfFile(), url = URL.createObjectURL(file);
-    const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
-    document.body.append(link); link.click(); link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60_000);
+    saveFile(await recordPdfFile());
     status.textContent = '체험 기록 PDF를 내려받았어요. 지원할 때 본인이 직접 내요.'; save();
   } catch { status.textContent = 'PDF를 만들지 못했어요. 「인쇄하기」에서 PDF로 저장할 수 있어요.'; }
   finally { trigger.disabled = false; }
@@ -1045,6 +1063,7 @@ $('back-to-scenes').addEventListener('click', leave);
 $('clear-data').addEventListener('click', wipe);
 $('preview').addEventListener('click', () => void vr?.preview());
 $('vr').addEventListener('click', () => void (vrChecked ? vr?.enter() : checkVR()));
+$('keep-record').addEventListener('click', keepRecord);
 $('make-pdf').addEventListener('click', () => void makePdf());
 $('print-record').addEventListener('click', () => print());
 $('hint-language').addEventListener('change', (event) => { hintLanguage = event.target.value; hintShown = false; save(); render(); });
@@ -1069,6 +1088,8 @@ const timer = setInterval(() => {
   }
   if (micActive && state.phase === 'say' && gateState === 'done') void toggleMic();
 }, 100);
+// Back by the browser's own button: this page still has the closing words, so the note is not needed.
+addEventListener('pageshow', (event) => { if (event.persisted && job) dropHandoff(job.id); });
 addEventListener('pagehide', (event) => {
   save(); stopMic();
   if (event.persisted) { film?.pause(); return; }

@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="ko">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fafaf8"><meta name="robots" content="noindex"><meta name="synk-visit-scope" content="excluded"><title>일터 체험 기록 확인 · SYNK PATH</title><link rel="icon" href="../assets/logo-path-320.webp"><link rel="stylesheet" href="./workday.css?v=8"></head>
+<body>
+  <header class="bar"><div class="bar-in">
+    <a class="brand" href="./" aria-label="SYNK PATH 일터 체험"><img src="../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a>
+    <span class="bar-title">일터 체험 기록 확인</span>
+  </div></header>
+  <main class="room">
+    <p id="checking" class="status-line" role="status">기록을 확인하고 있습니다.</p>
+    <div id="open" hidden>
+      <section class="check-head"><h1><span class="thin">이 기록은 <time id="kept-day"></time> SYNK 계정에 남긴 뒤로</span> <span>바뀌지 않았습니다.</span></h1><p class="check-open"><span>이 주소는 <time id="until-day"></time>까지 열립니다.</span></p></section>
+      <section class="check-body" aria-label="체험 기록">
+        <div class="hang"><article id="paper" class="paper" aria-label="체험 기록"></article></div>
+        <div class="check-side">
+          <p class="legend"><span class="own"><b>본인이 적음</b></span><span>이 표시가 붙은 칸은 기록 주인이 직접 쓴 글입니다. 나머지 문장은 SYNK가 체험에 맞춰 미리 써 둔 문장입니다.</span></p>
+          <div><h2>SYNK가 확인하는 것</h2><ul class="checks yes"><li>계정에 남긴 뒤로 기록이 바뀌지 않았는지</li><li>계정에 남긴 날</li><li>일터와 장면, 고른 문장이 SYNK 체험에 실제로 있는 것인지</li></ul></div>
+          <div><h2>SYNK가 확인하지 않는 것</h2><ul class="checks no"><li>실제로 한 말의 내용</li><li>한국어 실력과 일하는 기술</li><li>채용에 맞는지</li><li>이름과 본인이 적은 값이 사실인지</li></ul></div>
+        </div>
+      </section>
+    </div>
+    <section id="gone" class="gone" hidden>
+      <div class="gone-rope" aria-hidden="true"><i></i></div>
+      <h1>이 주소로 볼 수 있는 기록이 없습니다.</h1>
+      <p class="lead">기록을 보낸 분께 주소를 다시 받아 보세요.</p>
+      <a class="btn" href="./">SYNK PATH 일터 체험 보기</a>
+    </section>
+    <section id="later" class="gone" hidden>
+      <div class="gone-rope" aria-hidden="true"><i></i></div>
+      <h1>지금은 기록을 확인할 수 없습니다.</h1>
+      <p class="lead">인터넷 연결을 확인하고 잠시 뒤 다시 눌러 주세요.</p>
+      <button id="again" class="btn" type="button">다시 확인</button>
+    </section>
+  </main>
+  <footer><span>SYNK PATH 일터 체험은 한국 일터의 하루를 미리 걸어 보는 체험입니다. 이 주소는 기록 주인이 켠 기간에만 열립니다.</span><a href="./">일터 체험 보기</a></footer>
+  <script type="module" src="./check.mjs?v=1"></script>
+</body>
+</html>

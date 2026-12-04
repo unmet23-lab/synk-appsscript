@@ -22,6 +22,9 @@ const ACCOUNT = 'experiences/synk-account/src';
 export const PATH_PUBLIC_URL = 'https://synk.im/path/app/';
 const LOCAL_URLS = new Set(['http://127.0.0.1:4326/', 'http://localhost:4326/']);
 const ACCOUNT_MODULES = new Set(['core.mjs', 'product-account.mjs', 'document-sync.mjs', 'platform-entry.mjs']);
+/** 일터 체험(synk.im/path/workday/)과 함께 쓰는 기록 모듈. 기록의 꼴, 문장, 종이, PDF를 한 곳에서 고친다. */
+const WORKDAY = 'experiences/path-vr/workday/engine';
+const WORKDAY_MODULES = new Set(['keep.mjs', 'record-shape.mjs', 'record-words.mjs', 'record-lines.mjs', 'record-paper.mjs', 'record-sheet.mjs', 'record-file.mjs', 'pdf.mjs']);
 const FONTS = Object.freeze({
   'assets/SUIT-Variable.woff2': 'docs/브랜드_폰트/SUIT/SUIT-Variable.woff2',
   'assets/InterTight.woff2': 'docs/브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2',
@@ -208,9 +211,9 @@ export async function bundlePathApp({ root = ROOT, appRoot = path.join(root, APP
     bundle: true, write: false, format: 'esm', platform: 'browser', target: 'es2022', charset: 'utf8', legalComments: 'eof', metafile: true, logLevel: 'silent',
     plugins: [{ name: 'path-public-module-boundary', setup(build) {
       build.onLoad({ filter: /.*/ }, async args => {
-        const appName = path.relative(application, args.path), accountName = path.relative(path.join(workspace, ACCOUNT), args.path);
+        const appName = path.relative(application, args.path), accountName = path.relative(path.join(workspace, ACCOUNT), args.path), workdayName = path.relative(path.join(workspace, WORKDAY), args.path);
         const ownModule = /^[a-z][a-z0-9_-]*\.mjs$/i.test(appName) && !/^(?:server|.*\.test)\.mjs$/i.test(appName);
-        if (!ownModule && !ACCOUNT_MODULES.has(accountName)) throw Error('Module outside the PATH source allowlist: ' + slash(path.relative(workspace, args.path)));
+        if (!ownModule && !ACCOUNT_MODULES.has(accountName) && !WORKDAY_MODULES.has(workdayName)) throw Error('Module outside the PATH source allowlist: ' + slash(path.relative(workspace, args.path)));
         const contents = (await readCanonical(args.path, workspace, sources)).toString('utf8');
         moduleSnapshot?.set('snapshot:///' + slash(path.relative(workspace, args.path)), contents);
         return { contents, loader: 'js' };

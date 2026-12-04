@@ -69,12 +69,12 @@ const PAGES_RUNTIME = new Set([
   ...['front-room-extension', 'front-room-wide', 'left-wall-detail', 'right-wall-detail', 'back-wall-detail', 'ceiling-detail', 'carpet', 'desk'].map((name) => `assets/interview/room/${name}-4k.jpg`),
 ]);
 const PAGES_LICENSES = LICENSES.filter(([, file]) => file !== 'models/speech-assets.json' && file !== 'assets/licenses/InterTight-OFL.txt');
-export function pagesDocument(source) {
+export function pagesDocument(source, csp = PAGES_CSP) {
   if (typeof source !== 'string' || (source.match(/<head\b[^>]*>/gi) || []).length !== 1) throw new Error('Pages document requires one explicit head');
   if (/<meta\b[^>]*(?:http-equiv\s*=\s*["']?Content-Security-Policy|name\s*=\s*["']?referrer)/i.test(source)) throw new Error('Pages document already declares CSP or referrer');
   const opening = /<head\b[^>]*>\s*<meta\s+charset\s*=\s*["']utf-8["']\s*\/?>/i;
   if (!opening.test(source)) throw new Error('Pages document must declare UTF-8 before loading resources');
-  const metadata = `<meta http-equiv="Content-Security-Policy" content="${PAGES_CSP}"><meta name="referrer" content="no-referrer">`;
+  const metadata = `<meta http-equiv="Content-Security-Policy" content="${csp}"><meta name="referrer" content="no-referrer">`;
   return source.replace(opening, (prefix) => prefix + metadata);
 }
 

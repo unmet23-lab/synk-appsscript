@@ -248,3 +248,10 @@ node --test experiences/path-app/state.test.mjs experiences/path-app/document.te
 - 「입국 첫 90일」: `settle-90d.mjs`(자료와 셈, 탭 저장) · `settle-90d-ui.mjs`(화면과 조정자). 「한국에서 유학 중」 카드의 오늘과 「내 날짜」에서 연다. 값은 이 탭에만 두고 주인 규칙은 「내 날짜」와 같다. 할 일 넣기는 `settleCtl.addTask`, 입국일을 고친 뒤 날짜 맞추기는 `settleCtl.updateTaskDay`를 거친다. 여기서 넣은 할 일에는 `origin: 'arrival-90d'`와 `itemId`를 적고, 그 표시가 있는 할 일만 날짜를 고친다(직접 적은 할 일은 제목이 같아도 두고 새로 넣는다). 입구와 열기는 `settleOn()` 하나를 따른다.
 - 체류지 변경 신고(`address-report`)는 이사한 날부터 15일(출입국관리법 제36조)이라 입국일로 세지 않는다. 건강보험은 고정 기한 없이 입국 6개월 뒤 참고일만 보인다.
 - 「일자리까지 남은 칸 · 내 기록 한 장」: `career-ladder.mjs`(자료와 셈) · `career-ladder-ui.mjs` · `career-ladder-app.mjs`. 로그인 없이 쓰고 적은 것은 메모리에만 있다. 희망 분야는 「내 기록 한 장」에서 따로 고르고, 비자 길 탭과 이어지지 않는다. 근거는 `docs/PATH_정착관리/조사/8_부족직종과_자격조건.md`이고, 조건이 바뀌면 `CAREER_TRACKS`와 `RULES`를 고친다. 권장 항목(`bonus`)은 칸 수에 넣지 않고, 아무것도 고르지 않은 동안에는 칸 수를 보이지 않는다. KIIP 칸은 이수 단계이고 TOPIK 연계 배정과 섞지 않는다.
+
+## 일터 체험 기록(2026-12-05)
+
+- 일터 체험(`/path/workday/`)의 맺음에서 「내 계정에 남기기」를 누르면 같은 탭에 쪽지를 두고 이 앱으로 온다. `workday-app.mjs`(조정자)가 켜질 때 쪽지를 읽어 남기기 쪽을 열고, `workday-ui.mjs`(화면)가 남기기, 남긴 기록, 확인 주소, 오늘 화면의 카드, 「나」의 칸을 그린다. 시험은 `workday.test.mjs`다. 흐름과 서버 약속의 정본은 [계정 기록 설계](../path-vr/workday/docs/계정기록_설계.md)다.
+- 이 묶음은 `experiences/path-vr/workday/engine`의 기록 파일 여덟(`keep` · `record-shape` · `record-words` · `record-lines` · `record-paper` · `record-sheet` · `record-file` · `pdf`)을 함께 싣는다. 일터 사진은 일터 체험 쪽의 것을 그대로 쓴다.
+- 스위치(`SYNK_PATH_WORKDAY_ENABLED`)가 꺼져 있으면 남기기 단추와 새 확인 주소가 보이지 않는다. 이미 남긴 기록의 목록과 지우기는 꺼져 있어도 된다.
+- `/path/app/#ladder`로 열면 「일자리까지 남은 칸」부터 보인다. 켜질 때 한 번만 읽고, 면접 연습이 없는 일터의 맺음이 쓴다.

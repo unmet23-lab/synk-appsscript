@@ -583,3 +583,15 @@ test('account recovery errors use specific explanations and guest storage is des
   assert.match(renderAccountNotice(status, 'ko'), /이 탭/);
   assert.match(renderAccountNotice(status, 'en'), /this tab/i);
 });
+
+test('the account engine error is exposed apart as accountError, so a cleared login is told from a temporary failure', async t => {
+  const f = fixture(t, { owner: 'A' }); await f.start();
+  assert.equal(f.session.status().accountError, null);
+  f.accountOptions().onStatus({ configured: true, signedIn: false, accountId: null, status: 'error', error: error('SESSION_REVOKED', { message: 'revoked', retryable: false }) });
+  await settled();
+  assert.equal(f.session.status().accountStatus, 'error');
+  assert.deepEqual(f.session.status().accountError, { code: 'SESSION_REVOKED', message: 'revoked', retryable: false });
+  f.accountOptions().onStatus({ configured: true, signedIn: false, accountId: null, status: 'error', error: error('NETWORK', { message: 'offline', retryable: true }) });
+  await settled();
+  assert.deepEqual(f.session.status().accountError, { code: 'NETWORK', message: 'offline', retryable: true });
+});

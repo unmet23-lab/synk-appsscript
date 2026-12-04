@@ -4,6 +4,7 @@ import { createPathDocument, validatePathDocument, validateSavedJob, jobSourceId
 import { normalizeState, SESSION_KEY as LEGACY_STATE_SESSION_KEY } from './state.mjs';
 import { validateStudyDocument, STUDY_RESOURCE } from './study-shape.mjs';
 import { WORKSPACE_ORIGIN, WORKSPACE_STATUS_PATH } from './ask-flow.mjs';
+import { WORKDAY_API } from '../path-vr/workday/engine/keep.mjs';
 
 /**
  * PATH account/session controller. Owner: Claude (frontend). No DOM, no UI HTML.
@@ -24,9 +25,11 @@ import { WORKSPACE_ORIGIN, WORKSPACE_STATUS_PATH } from './ask-flow.mjs';
  *     }
  *   controller:
  *     document()        -> clone of current visible document (guest or loaded account), or null while account loading
- *     status()          -> { signedIn, configured, accountId, accountStatus, loaded, canEdit, syncStatus,
+ *     status()          -> { signedIn, configured, accountId, accountStatus, accountError, loaded, canEdit, syncStatus,
  *                            pending, error, guestAvailable, canImportGuest, localDrafts, mode, guestBlocked,
  *                            canConfirmBackup, backupConfirmed }
+ *                          (accountError: the account engine's own error only, so callers can tell a kept login
+ *                           with a temporary failure from a login the engine cleared)
  *     init()            -> Promise<status>; starts emitting callbacks
  *     signIn()          -> Promise<boolean>; persists guest first, refuses if guest storage fails
  *     signOut()         -> Promise<boolean>; closes account view, restores original guest
@@ -52,6 +55,8 @@ import { WORKSPACE_ORIGIN, WORKSPACE_STATUS_PATH } from './ask-flow.mjs';
  *     translate(body)   -> Promise<reply>; PATH AI 요청(translate · check · doc_check · ask · handoff_brief · brief_edit). 계정 엔진의 requestTranslate를 쓴다
  *     workspace(method, path, body?) -> Promise<reply>; Workspace 「PATH 상담」 학생 경로(/api/path-student/cases…). 같은 로그인 토큰을 Bearer로, 계정 엔진의 requestWorkspace를 쓴다
  *     workspaceStatus() -> Promise<boolean>; Workspace의 사람 연결 스위치(GET /api/path-student/status { open }). 로그인 없이, 못 받으면 false
+ *     workday(body)     -> Promise<reply>; 일터 체험 기록의 여섯 동작(workday_*). 번역과 같은 고정 요청이다
+ *     workdayStatus()   -> Promise<boolean>; 일터 체험 기록 남기기의 스위치. 로그인 없이, 못 받으면 false
  *     dispose()
  *   No resolveLocal / forced overwrite / account deletion is exposed.
  */
@@ -222,6 +227,7 @@ export function createPathSession(options = {}) {
       configured: accountSnapshot.configured === true,
       accountId: signedIn ? accountSnapshot.accountId || null : null,
       accountStatus: accountSnapshot.status || 'unconfigured',
+      accountError: publicError(accountSnapshot.error),
       loaded: mode === 'guest' ? true : accountLoaded,
       canEdit,
       syncStatus: mode === 'guest' ? (guest.writeFailed ? 'storage-error' : guest.blocked ? 'blocked' : 'local') : syncStatus.status,
@@ -641,6 +647,14 @@ export function createPathSession(options = {}) {
     return acc.requestTranslate(body);
   }
 
+  /** 일터 체험 기록의 여섯 동작. 번역과 같은 로그인 세션, 같은 고정 요청이다(계정이 바뀐 답은 계정 엔진이 버린다). */
+  async function workday(body) {
+    if (disposed) throw fault('PATH_SESSION_DISPOSED', 'disposed');
+    const acc = account || await startAccount();
+    if (!acc || typeof acc.requestTranslate !== 'function') throw fault('WORKDAY_UNSUPPORTED', '일터 체험 기록을 쓸 수 없어요.');
+    return acc.requestTranslate(body);
+  }
+
   /** Workspace 「PATH 상담」 학생 경로(건 만들기 · 내 건 · 글 더하기 · 읽음 · 지우기). 토큰은 계정 엔진 안에만 있다. */
   async function workspace(method, path, body) {
     if (disposed) throw fault('PATH_SESSION_DISPOSED', 'disposed');
@@ -655,24 +669,27 @@ export function createPathSession(options = {}) {
     if (!acc || typeof acc.requestClassroom !== 'function') throw fault('CLASSROOM_UNSUPPORTED', '주간 안부를 쓸 수 없어요.');
     return acc.requestClassroom(method, route, options);
   }
-  /** Workspace의 사람 연결 스위치. 로그인 없이 { open }만 묻는다. 못 받거나 꼴이 다르면 닫힌 것으로 본다. */
-  async function workspaceStatus() {
+  /** 로그인 없이 묻는 스위치 하나. 못 받거나 꼴이 다르면 닫힌 것으로 본다. */
+  async function switchOpen(url, read) {
     if (disposed || typeof fetcher !== 'function') return false;
     const abort = typeof AbortController === 'function' ? new AbortController() : null;
     const timer = abort ? setTimeout(() => abort.abort(), 8000) : null;
     try {
-      const response = await fetcher(WORKSPACE_ORIGIN + WORKSPACE_STATUS_PATH, { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', ...(abort ? { signal: abort.signal } : {}) });
+      const response = await fetcher(url, { method: 'GET', credentials: 'omit', cache: 'no-store', redirect: 'error', ...(abort ? { signal: abort.signal } : {}) });
       if (!response?.ok) return false;
-      const data = await response.json();
-      return data !== null && typeof data === 'object' && data.open === true;
+      return read(await response.json()) === true;
     } catch { return false; }
     finally { if (timer) clearTimeout(timer); }
   }
+  /** Workspace의 사람 연결 스위치 { open }. */
+  const workspaceStatus = () => switchOpen(WORKSPACE_ORIGIN + WORKSPACE_STATUS_PATH, (data) => data !== null && typeof data === 'object' && data.open === true);
+  /** 일터 체험 기록 남기기의 스위치 { ok, enabled }. */
+  const workdayStatus = () => switchOpen(`${WORKDAY_API}?action=workday_status`, (data) => data?.ok === true && data.enabled === true);
 
   return Object.freeze({
     document: () => clone(currentDoc()),
     status: snapshot,
-    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, workspace, workspaceStatus, classroom,
+    init, signIn, signOut, updateState, saveJob, removeJob, importGuest, studyRequest, translate, workday, workdayStatus, workspace, workspaceStatus, classroom,
     exportGuest, exportCurrent, confirmBackup, exportRemote, exportRecovery,
     retry, useRemote, chooseRecovery, clearGuest, dispose,
   });

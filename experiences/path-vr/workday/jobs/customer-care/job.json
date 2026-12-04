@@ -902,6 +902,6 @@
           "hint": { "mn": "Одоогийн визийн ангилал (жишээ нь D-2).", "vi": "Tư cách lưu trú hiện tại (ví dụ D-2).", "en": "Your current visa status (for example D-2)." } }
       ]
     },
-    "next": { "label": "다른 일터의 하루 보기", "body": "다른 일터도 하루씩 겪어 보고 나와 맞는 일을 비교해 봐요.", "href": "index.html" }
+    "next": { "label": "일자리까지 남은 칸 보기", "body": "유학 앱에서 내 비자와 한국어로 갈 수 있는 길과 남은 준비를 봐요.", "href": "../app/#ladder" }
   }
 }

@@ -3,7 +3,13 @@
  * straightens and grows once, and the panel below shows that job's day (its scenes hang on a second,
  * thinner line) with one decision button. A job that is still being made can be picked and read, but it
  * has no button to enter. A job without a usable photograph shows a plain panel behind its name.
- * Scene names and minutes are read from that job's own job.json: nothing about a day is written here. */
+ * Scene names and minutes are read from that job's own job.json: nothing about a day is written here.
+ * Below the jobs hangs a sample of the sheet the learner gets at the end, drawn by the same code as a real one. */
+import { recordCells } from './engine/record-lines.mjs';
+import { paperHtml } from './engine/record-paper.mjs';
+import { keepOpen } from './engine/keep.mjs';
+import { SAMPLE_RECORD } from './sample-record.mjs';
+
 const $ = (id) => document.getElementById(id);
 const list = $('jobs'), status = $('hub-status'), pick = $('pick');
 const make = (tag, className, text) => { const node = document.createElement(tag); if (className) node.className = className; if (text !== undefined) node.textContent = text; return node; };
@@ -23,7 +29,7 @@ function card(job, position) {
     photo.addEventListener('error', () => { photo.remove(); box.classList.add('no-photo'); }, { once: true });
     visual.append(photo);
   } else box.classList.add('no-photo');
-  if (!open) visual.append(make('span', 'job-flag', '만드는 중'));
+  if (!open) visual.append(make('span', 'job-flag', '곧 열려요'));
   box.append(visual, make('span', 'job-name', shortName(job)));
   box.addEventListener('click', () => choose(job.id, true));
   item.append(box);
@@ -53,6 +59,21 @@ function showDay(scenes) {
   }));
 }
 
+function showSample() {
+  const paper = $('sample-paper'), cells = recordCells(SAMPLE_RECORD);
+  paper.innerHTML = paperHtml({ ...cells, sections: cells.sections.slice(0, 3), notice: [], serial: null }, { flag: '견본' });
+  // The account sentences show only while records can be kept. Asked when the sample comes near, so a visit that ends at the jobs asks nothing.
+  new IntersectionObserver((entries, watcher) => {
+    if (!entries.some((entry) => entry.isIntersecting)) return;
+    watcher.disconnect();
+    void keepOpen().then((open) => {
+      if (!open) return;
+      $('sample-lead').textContent = '점수나 등급 없이, 오늘 고른 것과 한국어로 한 일만 적혀요. PDF로 받거나 내 SYNK 계정에 남겨요.';
+      $('sample-keep').hidden = false;
+    });
+  }, { rootMargin: '400px' }).observe(paper);
+}
+
 function choose(id, byHand) {
   const job = jobs.find((entry) => entry.id === id); if (!job) return;
   current = id;
@@ -67,6 +88,7 @@ function choose(id, byHand) {
   if (byHand) try { history.replaceState(null, '', `#${id}`); } catch { /* the choice still shows */ }
 }
 
+showSample();
 try {
   const response = await fetch(new URL('./jobs/index.json', import.meta.url), { cache: 'no-store' });
   if (!response.ok) throw new Error(String(response.status));

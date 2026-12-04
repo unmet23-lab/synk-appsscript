@@ -1,5 +1,6 @@
 {
   "/korean/idioms/": ["idiom_daily_complete"],
+  "/path/workday/play.html": ["workday_finish"],
   "/shift/ai-one-task/": ["ai_one_task_copy"],
   "/studio/fit/": ["studio_fit_brief_copy"]
 }

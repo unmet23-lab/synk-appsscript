@@ -2,6 +2,8 @@
 //
 //   node tools/package-path-workday.mjs --jobs care-home[,hotel-front]
 //                                                  .tmp/path-workday-pages/public/path/workday/ 를 다시 만든다
+//   … --jobs care-home --counted                   체험 쪽(play.html)에 사이트의 익명 방문 세기를 단다. 마친 사람 수도 함께 센다.
+//                                                  처리방침의 「사이트 방문 통계」와 site-visit-scope.json에 이 쪽을 넣는 공개에서만 쓴다
 //   node tools/package-path-workday.mjs --verify   만든 묶음의 바이트와 바깥 참조를 다시 본다
 //   node tools/package-path-workday.mjs --live     바깥 참조가 synk.im에 실제로 있는지도 본다(HEAD 요청)
 //
@@ -23,6 +25,7 @@ import { mkdir, readFile, readdir, rm, writeFile, lstat } from 'node:fs/promises
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publicFiles, WORKDAY_PUBLIC, workdayCardPhotos, workdayJobFiles } from '../experiences/path-vr/server.mjs';
+import { WORKDAY_API } from '../experiences/path-vr/workday/engine/keep.mjs';
 import { pagesDocument, PAGES_CSP } from './package-path-interview.mjs';
 
 const REPOSITORY = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
@@ -34,6 +37,10 @@ const ID = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const GENERATOR = 'tools/package-path-workday.mjs';
 const SITE = 'https://synk.im/path/';
 const TEXT = /\.(?:html|css|mjs|js|json)$/;
+// One address more than the interview room: whether records can be kept now, and the record behind a check address.
+const CSP = PAGES_CSP.replace("connect-src 'self'", `connect-src 'self' ${WORKDAY_API}`);
+// The site's visit counter writes to an anonymous form.
+const COUNTED_CSP = CSP.replace("connect-src 'self'", "connect-src 'self' https://docs.google.com");
 const sha256 = (bytes) => createHash('sha256').update(bytes).digest('hex');
 
 /** Relative references a text file makes: module imports, stylesheet url(), href and src. */
@@ -57,11 +64,20 @@ export function publicIndex(index, published) {
     : entry)) };
 }
 
+/** A page as published: its policy and, on a counted build, the site's anonymous visit counter on the experience page.
+ * finish-count.mjs names the counter's address; it sends only when the page carries that tag. */
+export function workdayPage(file, source, { counted = false, finish = '' } = {}) {
+  if (!counted || file !== 'workday/play.html') return pagesDocument(source, CSP);
+  const apart = '<meta name="synk-visit-scope" content="excluded">', counter = finish.match(/"(\/assets\/v10\/visit-count\.js\?v=[0-9a-f]+)"/)?.[1];
+  if (!counter || source.split(apart).length !== 2) throw new Error('The counted page needs its visit mark and the counter address');
+  return pagesDocument(source.replace(apart, `<script type="module" src="${counter}"></script>`), COUNTED_CSP);
+}
+
 /**
  * jobs: the ids approved for synk.im. Nothing is published without naming them.
  * output: where the bundle goes. Tests pass their own folder: the default is the candidate a job session reviewed and publishes.
  */
-export async function prepareWorkdayPages({ jobs, output = WORKDAY_OUTPUT } = {}) {
+export async function prepareWorkdayPages({ jobs, counted = false, output = WORKDAY_OUTPUT } = {}) {
   if (!Array.isArray(jobs) || !jobs.length || jobs.some((id) => !ID.test(id || ''))) throw new Error('Name the jobs to publish: --jobs care-home[,…]');
   const published = new Set(jobs);
   const index = JSON.parse(await readFile(path.join(SOURCE, INDEX), 'utf8'));
@@ -76,10 +92,10 @@ export async function prepareWorkdayPages({ jobs, output = WORKDAY_OUTPUT } = {}
     const manifest = JSON.parse(await readFile(path.join(SOURCE, file), 'utf8')), folder = path.posix.dirname(file);
     for (const clip of Array.isArray(manifest.clips) ? manifest.clips : []) if (clip?.reviewed === true && !files.includes(`${folder}/${clip.file}`)) throw new Error(`Reviewed film is missing from the bundle: ${folder}/${clip.file}`);
   }
-  const rows = [], outside = new Set();
+  const rows = [], outside = new Set(), finish = counted ? await readFile(path.join(SOURCE, 'workday/finish-count.mjs'), 'utf8') : '';
   for (const file of files) {
     let bytes = await readFile(path.join(SOURCE, file));
-    if (file.endsWith('.html')) bytes = Buffer.from(pagesDocument(bytes.toString('utf8')));
+    if (file.endsWith('.html')) bytes = Buffer.from(workdayPage(file, bytes.toString('utf8'), { counted, finish }));
     if (file === INDEX) bytes = Buffer.from(`${JSON.stringify(publicIndex(index, published), null, 2)}\n`);
     if (TEXT.test(file)) for (const target of references(file, bytes.toString('utf8'))) {
       // A folder link (./ or ../) is a page address, not a file to ship.
@@ -98,8 +114,8 @@ export async function prepareWorkdayPages({ jobs, output = WORKDAY_OUTPUT } = {}
     await writeFile(destination, row.bytes);
   }
   const report = {
-    schemaVersion: 1, generatedBy: GENERATOR, mountPath: '/path/workday/', entrypoint: '/path/workday/', jobs: [...published].sort(),
-    security: { csp: PAGES_CSP, referrer: 'no-referrer', cspTransport: 'early-document-meta' },
+    schemaVersion: 1, generatedBy: GENERATOR, mountPath: '/path/workday/', entrypoint: '/path/workday/', jobs: [...published].sort(), counted,
+    security: { csp: CSP, referrer: 'no-referrer', cspTransport: 'early-document-meta' },
     outside: [...outside].sort(),
     files: rows.map((row) => ({ file: row.file, bytes: row.bytes.length, sha256: sha256(row.bytes) })),
   };
@@ -124,7 +140,7 @@ export async function verifyWorkdayPages({ live = false, fetchImpl = globalThis.
   for (const row of report.files) {
     const bytes = await readFile(path.join(output, 'public/path', row.file));
     if (bytes.length !== row.bytes || sha256(bytes) !== row.sha256) throw new Error(`Changed bytes: ${row.file}`);
-    if (row.file.endsWith('.html') && !bytes.toString('utf8').includes(`content="${PAGES_CSP}"`)) throw new Error(`Missing CSP: ${row.file}`);
+    if (row.file.endsWith('.html') && ![CSP, COUNTED_CSP].some((policy) => bytes.toString('utf8').includes(`content="${policy}"`))) throw new Error(`Missing CSP: ${row.file}`);
     if (/(?:^|\/)(?:production|docs)\//.test(row.file) || /\.(?:txt|md|py|png)$/.test(row.file)) throw new Error(`Working file in the bundle: ${row.file}`);
   }
   // The borrowed files must be on the site, and the modules must be the same bytes this bundle was
@@ -146,8 +162,9 @@ export async function verifyWorkdayPages({ live = false, fetchImpl = globalThis.
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);
   try {
-    if (args.length === 2 && args[0] === '--jobs') console.log(JSON.stringify(await prepareWorkdayPages({ jobs: args[1].split(',').map((id) => id.trim()).filter(Boolean) }), null, 2));
+    const counted = args.length === 3 && args[2] === '--counted';
+    if ((args.length === 2 || counted) && args[0] === '--jobs') console.log(JSON.stringify(await prepareWorkdayPages({ jobs: args[1].split(',').map((id) => id.trim()).filter(Boolean), counted }), null, 2));
     else if (args.length === 1 && (args[0] === '--verify' || args[0] === '--live')) console.log(JSON.stringify(await verifyWorkdayPages({ live: args[0] === '--live' }), null, 2));
-    else throw new Error('Usage: node tools/package-path-workday.mjs --jobs <id,…> | --verify | --live');
+    else throw new Error('Usage: node tools/package-path-workday.mjs --jobs <id,…> [--counted] | --verify | --live');
   } catch (error) { console.error(error.message); process.exitCode = 1; }
 }

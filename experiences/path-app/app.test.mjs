@@ -32,6 +32,9 @@ import { createSettleController } from './settle-app.mjs';
 import { createCareController } from './care-app.mjs';
 import { createArrivalController } from './settle-90d-ui.mjs';
 import { createLadderController } from './career-ladder-app.mjs';
+import { accountGone, createWorkdayController } from './workday-app.mjs';
+import { HANDOFF_KEY, makeHandoff } from '../path-vr/workday/engine/record-shape.mjs';
+import { SAMPLE_RECORD } from '../path-vr/workday/sample-record.mjs';
 
 // The real app runs unchanged apart from its static ESM imports. This small DOM
 // provides only element parsing, selectors, live input values and event bubbling;
@@ -161,7 +164,7 @@ function fixture() {
   }, '2026-11-09T10:01:00.000Z');
 }
 
-async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null } = {}) {
+async function boot(t, { translateServer = null, jobsFetcher = null, failRead = false, failWrite = false, legacy = false, raw = null, signedIn = false, downloadThrows = false, conflictSave = false, initialLocalConflict = false, publicWeb = false, seed = null, programs = null, study = false, studyState = null, studyLoadDown = null, studyGate = null, emptyAccount = false, workspace = null, clock = null, today = null, classroom = null, remoteGoal = null, workday = null, hash = '' } = {}) {
   const initial = raw ?? JSON.stringify(legacy ? fixture() : { ...createPathDocument('ko'), state: fixture() });
   const originalKey = legacy ? LEGACY_KEY : GUEST_KEY;
   const records = new Map([[originalKey, initial]]);
@@ -181,6 +184,8 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
   const fetcher = async input => {
     // Workspace 「사람 연결」 스위치(로그인 없는 GET status). 시험이 workspace를 주지 않으면 닫힌 것으로 답한다.
     if (String(input).startsWith('https://workspace.synk.im/')) return new Response(JSON.stringify({ open: workspace?.open === true }), { headers: { 'content-type': 'application/json' } });
+    // 「일터 체험 기록」 스위치(로그인 없는 GET workday_status). 시험이 workday를 주지 않으면 닫힌 것으로 답한다.
+    if (String(input).endsWith('?action=workday_status')) return new Response(JSON.stringify({ ok: true, scope: 'synk-path-workday', enabled: workday?.open === true }), { headers: { 'content-type': 'application/json' } });
     assert.equal(new URL(input, 'https://synk.im/path/app/').pathname, '/path/app/config.json', 'unconfigured preview never contacts a remote API');
     return new Response(JSON.stringify({ version: 1 }), { headers: { 'content-type': 'application/json' } });
   };
@@ -222,7 +227,8 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
         updatedAt: '2026-11-10T00:00:00.000Z', state: emptyAccount ? null : structuredClone(remote) };
     },
     signOut: async () => { providerSignOuts++; },
-    requestTranslate: async body => { if (!translateServer) throw Object.assign(new Error('off'), { code: 'PATH_TRANSLATE_UNAVAILABLE' }); return translateServer(body, owner); },
+    // 「일터 체험 기록」(workday_*)도 같은 고정 요청이다. 시험이 workday.server를 주지 않으면 닫힌 서버다.
+    requestTranslate: async body => { if (body.action.startsWith('workday_')) { if (!workday?.server) throw Object.assign(new Error('off'), { code: 'PATH_WORKDAY_UNAVAILABLE' }); return workday.server(body, owner); } if (!translateServer) throw Object.assign(new Error('off'), { code: 'PATH_TRANSLATE_UNAVAILABLE' }); return translateServer(body, owner); },
     // 정착 동행 3조각: 시험이 classroom을 주지 않으면 엔진에 그 함수가 없는 것처럼(입구가 없어야 한다) 둔다.
     ...(classroom ? { requestClassroom: async (method, route, opts) => classroom(method, route, opts, owner) } : {}),
     requestWorkspace: async (method, path, body) => { if (!workspace?.handler) throw Object.assign(new Error('off'), { code: 'WORKSPACE_UNAVAILABLE' }); return workspace.handler(method, path, body, owner); },
@@ -257,9 +263,9 @@ async function boot(t, { translateServer = null, jobsFetcher = null, failRead = 
     validateTranslateReply: translateShape.validateTranslateReply, validateCheckReply: translateShape.validateCheckReply, draftRows: translateShape.draftRows,
     TRANSLATE_CONSENT_VERSION: translateShape.TRANSLATE_CONSENT_VERSION, crypto: globalThis.crypto,
     docCheckItems: docCheck.docCheckItems, docCheckRows: docCheck.docCheckRows, validateDocCheckRequest: docCheck.validateDocCheckRequest, validateDocCheckReply: docCheck.validateDocCheckReply, DOC_CHECK_CONSENT_VERSION: docCheck.DOC_CHECK_CONSENT_VERSION,
-    createAskController, createSettleController, createCareController, createArrivalController, createLadderController, handleServiceFeesEvent,
+    createAskController, createSettleController, createCareController, createArrivalController, createLadderController, accountGone, createWorkdayController, handleServiceFeesEvent,
     renderDocCheck: docCheckUi.renderDocCheck, dcCanSend: docCheckUi.dcCanSend, dcMarkKey: docCheckUi.dcMarkKey, DC_ERROR_TEXT: docCheckUi.DC_ERROR_TEXT, INTERVIEW_PROGRAMS: interviewShape.INTERVIEW_PROGRAMS, freshText: freshness.freshText,
-    location: { assign: to => { visits.push(to); } },
+    location: { hash, assign: to => { visits.push(to); } },
     createPathSession: options => {
       sessionOptions = options;
       session = createPathSession({ ...options, storage, fetcher, lang: 'ko', ...(accountFactory ? { accountFactory } : {}),
@@ -2111,4 +2117,43 @@ test('일자리 사다리: 연 탭으로 돌아가고 활성 탭도 그 탭이�
   assert.doesNotMatch(app.root.querySelector('#cl-paper').textContent, /희망 분야/);
   sel.value = 'tech-e71'; app.event('change', sel);
   assert.match(app.root.querySelector('#cl-paper').textContent, /E-7-1/);
+});
+// 「일터 체험 기록」(workday-app.mjs)을 앱에 붙인 자리. 화면마다의 동작은 workday.test.mjs가 본다.
+const workdayNote = () => JSON.stringify(makeHandoff({ record: SAMPLE_RECORD, form: { name: '', hard: '', decision: '', reasons: {}, ladder: {} } }, Date.now()));
+const workdayServer = asked => async (body, owner) => {
+  asked.push(body.action);
+  const entry = { id: SAMPLE_RECORD.serial, keptAt: '2026-12-04T03:00:00.000Z', ref: '0'.repeat(32), record: structuredClone(SAMPLE_RECORD) };
+  const state = owner === 'qa-account' && asked.includes('workday_keep') ? { v: 1, consent: { v: 1, at: '2026-12-04T03:00:00.000Z', age: 'adult', guardian: false, lang: 'ko' }, records: [entry] } : null;
+  return { ok: true, state, shares: [], ...(body.action === 'workday_keep' ? { kept: { id: entry.id } } : {}) };
+};
+test('일터 체험에서 넘어온 기록: 처음 온 손님에게도 남기기 쪽이 먼저 열리고, 로그인하기 전에는 서버에 묻지 않는다', async t => {
+  const first = { ...createPathDocument('ko'), state: stateModel.createInitialState('ko') };
+  for (const raw of [null, JSON.stringify(first)]) {
+    const app = await boot(t, { raw, seed: { [HANDOFF_KEY]: workdayNote() } });
+    assert.match(app.root.querySelector('h1').textContent, /일터 체험 기록을 내 계정에 남길까요/);
+    assert.equal(app.root.querySelector('nav.tabbar'), null, '남기거나 돌아가는 일만 있는 쪽이다');
+    assert.ok(app.root.querySelector('#wd-signin')); assert.equal(app.requests.length, 0);
+  }
+});
+test('일터 체험에서 넘어온 기록: 로그인한 계정에 남기면 기록 쪽이 열리고 오늘 화면의 카드로 다시 연다', async t => {
+  const asked = [], app = await boot(t, { signedIn: true, workday: { open: true, server: workdayServer(asked) }, seed: { [HANDOFF_KEY]: workdayNote() } });
+  await settle();
+  assert.deepEqual(asked, ['workday_list']); assert.equal(app.root.querySelector('#wd-keep').disabled, true);
+  const age = app.root.querySelector('#wd-age-adult'); age.checked = true; app.event('change', age);
+  app.click('wdKeep'); await settle();
+  assert.match(app.root.querySelector('h1').textContent, /계정에 남긴 일터 체험 기록/); assert.equal(app.record(HANDOFF_KEY), undefined);
+  assert.deepEqual(app.root.querySelector('nav.tabs').querySelectorAll('button').filter(b => b.getAttribute('aria-current') === 'page').map(b => b.getAttribute('data-page')), ['profile']);
+  app.click('nav', '[data-page="today"]');
+  assert.match(app.root.querySelector('#wd-entry').textContent, /일터 체험 기록 1장/);
+  app.switchOwner('other'); await settle();
+  assert.equal(app.root.querySelector('#wd-entry').tagName, 'A', '다른 계정에는 앞사람의 기록이 보이지 않고, 일터 체험으로 가는 길만 있다');
+});
+test('/path/app/#ladder로 온 사람은 「일자리까지 남은 칸」부터 보고, 뒤로 가면 제 첫 화면이다', async t => {
+  const first = { ...createPathDocument('ko'), state: stateModel.createInitialState('ko') };
+  for (const [name, options, back] of [['손님', {}, 'today'], ['처음 온 손님', { raw: JSON.stringify(first) }, 'onboard'], ['계정', { signedIn: true }, 'today']]) {
+    const app = await boot(t, { ...options, hash: '#ladder' }); await settle();
+    assert.equal(app.root.querySelector('h1').textContent, '일자리까지 남은 칸', name);
+    app.click('nav', '#cl-back'); await settle();
+    assert.equal(app.root.querySelector('.app-shell').getAttribute('data-page'), back, name);
+  }
 });

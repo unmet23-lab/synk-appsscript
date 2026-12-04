@@ -9,17 +9,11 @@
 import { sceneSayIds, sceneWorkIds } from './session.mjs';
 import { LANGUAGE_NAMES } from './job-schema.mjs';
 import { RECORD_LIMITS, PRODUCED, CHOICE_HOW, choiceKey, keptDay, dropHidden } from './record-words.mjs';
+import { RECORD_NOTICE, KEEPABLE_NOTICE } from './record-lines.mjs';
 
 export { RECORD_LIMITS, CHOICE_HOW, choiceKey, keptDay };
+export { RECORD_NOTICE, KEEPABLE_NOTICE, keptNotice, keptRecord, recordCells, recordLines } from './record-lines.mjs';
 
-export const RECORD_NOTICE = Object.freeze([
-  '이 기록은 체험에서 일어난 일을 적은 것입니다. 한국어 실력이나 일하는 기술을 재지 않았고, 채용 여부를 판단하는 자료가 아닙니다.',
-  // The keep button is not on the page yet (switch off, design 2판 8절). When it ships, this line says
-  // 「'내 계정에 남기기'를 누르지 않으면」 and the old line joins a retired list that keptRecord also drops.
-  '본인이 자기 기기에서 만들었습니다. SYNK는 이 기록을 받거나 보관하지 않고, 고용주에게 보내지 않습니다.',
-]);
-/** The notice of a sheet the learner kept in their SYNK account: the first sentence is the same, the second says where it is now. */
-export const keptNotice = (keptAt) => [RECORD_NOTICE[0], `본인이 ${keptDay(keptAt)} SYNK 계정에 남긴 기록입니다. 남긴 뒤로 바뀌지 않았고, 확인 주소는 본인이 켜고 끕니다. SYNK는 이 기록을 고용주에게 먼저 보내지 않습니다.`];
 const VIEW = Object.freeze({ screen: '화면', quest: 'Quest' });
 const SPEAK = Object.freeze({ voice: '음성', text: '글', mixed: '음성과 글' });
 // A turn said on to a guest in the learner's own language (relay out). It is not Korean, so it never joins the Korean tallies.
@@ -40,8 +34,9 @@ export function recordSerial(date, randomBytes) {
   return `PW-${ymd(date, '')}-${bytes.map((value) => alphabet[value % alphabet.length]).join('')}`;
 }
 
-/** films: whether this run could play any film. Without films nothing was heard, so the sheet does not count replays. */
-export function buildRecord(job, data, { name = '', reasons = {}, hard = '', decision = '', ladder = {}, view = 'screen', date = new Date(), serial, films = true } = {}) {
+/** films: whether this run could play any film. Without films nothing was heard, so the sheet does not count replays.
+ * keepable: the page shows 「내 계정에 남기기」, so the sheet names that button in its promise. */
+export function buildRecord(job, data, { name = '', reasons = {}, hard = '', decision = '', ladder = {}, view = 'screen', date = new Date(), serial, films = true, keepable = false } = {}) {
   if (!serial) throw new TypeError('기록 번호가 필요해요.');
   const done = job.scenes.filter((scene) => data.scenes?.[scene.id]?.done === true);
   const steps = new Map();
@@ -85,15 +80,8 @@ export function buildRecord(job, data, { name = '', reasons = {}, hard = '', dec
     choices, tools, own, ownForeign,
     reflection: { hard: trim(hard, RECORD_LIMITS.hard), decision: decisionLabel },
     ladder: job.closing.ladder.items.map((item) => ({ label: item.label, value: trim(ladder[item.id], RECORD_LIMITS.ladder) })).filter((item) => item.value),
-    notice: [...RECORD_NOTICE, ...(job.reviewNote ? [job.reviewNote] : [])],
+    notice: [...(keepable ? KEEPABLE_NOTICE : RECORD_NOTICE), ...(job.reviewNote ? [job.reviewNote] : [])],
   };
-}
-
-/** The sheet as it goes to the learner's account: the device notice comes off (the account copy says its own),
- * and the job's review note stays as its own field so a check page always shows it. */
-export function keptRecord(record) {
-  const { notice = [], ...rest } = record;
-  return { ...rest, reviewNote: notice.filter((line) => !RECORD_NOTICE.includes(line)).join(' ') };
 }
 
 /** Every fixed sentence buildRecord can copy from this job's table into a record, and the most of each kind.
@@ -120,45 +108,5 @@ export function recordPhrases(job) {
     decisions: unique(job.closing.reflection.decisions.map((item) => item.label)),
     ladder: unique(job.closing.ladder.items.map((item) => item.label)),
     reviewNote: [job.reviewNote || ''],
-  };
-}
-
-/** The sheet as plain rows, shared by the on-screen paper and the PDF canvas so both say the same.
- * Counts are plain tallies of what happened — never "N out of M". A kept sheet (keptAt given) carries
- * the account notice and the day it was kept instead of the device's. */
-export function recordLines(record, { keptAt = null } = {}) {
-  const { completed, korean } = record;
-  const answered = [korean.voice ? `말로 답한 것 ${korean.voice}번` : '', korean.text ? `글로 답한 것 ${korean.text}번` : '', korean.example ? `예시 문장으로 답한 것 ${korean.example}번` : '', korean.reported ? `고른 일만 보고한 것 ${korean.reported}번` : ''].filter(Boolean);
-  const sections = [
-    { title: '끝까지 했는가', rows: [[
-      `마친 장면 ${completed.scenes}개(모두 ${completed.of}개)`,
-      completed.minutes ? `걸린 시간 ${completed.minutes}분` : '',
-      completed.replayedScenes ? `다시 한 장면 ${completed.replayedScenes}개` : '',
-    ].filter(Boolean).join(' · ')] },
-    { title: '한국어로 한 일', rows: [
-      // A turn the device could not make out is left off on purpose (it must not read as the learner's Korean),
-      // so the empty line says only what this sheet holds, not that the learner never answered.
-      answered.length ? answered.join(' · ') : '이 기록에 적힌 답이 없습니다.',
-      korean.voice + korean.text ? `힌트나 예시를 열지 않고 답한 것 ${korean.unaided}번` : '',
-      korean.replays === null ? `힌트 ${korean.hints}번` : `다시 듣기 ${korean.replays}번 · 힌트 ${korean.hints}번`,
-      ...korean.turns,
-    ].filter(Boolean) },
-    { title: record.ownForeign ? '모국어나 외국어로 전한 것' : '모국어로 전한 것', rows: record.own || [] },
-    { title: '일터의 도구를 다룬 것', rows: record.tools || [] },
-    { title: '일터에서 고른 것', rows: record.choices.length ? record.choices.map((choice) => `${choice.scene}: ${choice.text}${choice.how ? ` · ${choice.how}` : ''}${choice.reason ? ` — 까닭: ${choice.reason}` : ''}`) : ['고른 갈림길이 아직 없습니다.'] },
-    { title: '체험 뒤 본인의 답', rows: [
-      record.reflection.decision ? `오늘 해 보니: ${record.reflection.decision}` : '',
-      record.reflection.hard ? `이 일에서 힘들 것 같은 점: ${record.reflection.hard}` : '',
-    ].filter(Boolean) },
-    { title: '준비 사다리(본인이 적음, 증빙은 본인이 따로 냄)', rows: record.ladder.map((item) => `${item.label}: ${item.value}`) },
-  ].filter((section) => section.rows.length);
-  return {
-    heading: `체험 기록 — ${record.job.title}`,
-    edition: `PATH 일터 체험 · ${record.job.role}`,
-    meta: [record.name ? `이름 ${record.name}` : '', `체험한 날 ${record.issuedAt}`, keptAt ? `계정에 남긴 날 ${keptDay(keptAt)}` : '', `본 방식 ${record.view}`, record.speak ? `답한 방식 ${record.speak}` : ''].filter(Boolean),
-    sections: sections.map((section, index) => ({ ...section, title: `${index + 1}. ${section.title}` })),
-    // A record shown before it is kept (keptRecord, or the one read back from the same-tab note) is still on the device.
-    notice: !keptAt && record.notice ? record.notice : [...(keptAt ? keptNotice(keptAt) : RECORD_NOTICE), ...(record.reviewNote ? [record.reviewNote] : [])],
-    serial: keptAt ? `기록 번호 ${record.serial}` : `기록 번호(본인 기기에서 만듦) ${record.serial}`,
   };
 }

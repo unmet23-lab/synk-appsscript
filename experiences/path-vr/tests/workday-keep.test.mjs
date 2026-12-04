@@ -10,6 +10,10 @@ import { RECORD_PHRASES } from '../workday/engine/record-phrases.mjs';
 import { validateKeptRecord, sameRecord, validateKeepConsent, readWorkdayDocument, shareCode, keptSerial, keptRef, makeHandoff, readHandoff,
   HANDOFF_MS, KEEP_LIMITS, SHARE_CODE, RECORD_ID, KEPT_REF } from '../workday/engine/record-shape.mjs';
 import { mergePhrases, catalogueJobs, phrasesSource } from '../../../tools/path-workday-phrases.mjs';
+import { workdayPage } from '../../../tools/package-path-workday.mjs';
+import { SAMPLE_RECORD } from '../workday/sample-record.mjs';
+import { recordCells } from '../workday/engine/record-lines.mjs';
+import { paperHtml } from '../workday/engine/record-paper.mjs';
 
 const WORKDAY = fileURLToPath(new URL('../workday/', import.meta.url));
 const index = JSON.parse(await readFile(path.join(WORKDAY, 'jobs/index.json'), 'utf8'));
@@ -289,4 +293,76 @@ test('the same-tab note carries the record and the form, expires after an hour, 
   assert.throws(() => makeHandoff({ record, form: { ...form, extra: 1 } }, now), (error) => error.code === 'WORKDAY_HANDOFF_INVALID');
   assert.throws(() => makeHandoff({ record, form: { ...form, decision: ['more'] } }, now), (error) => error.code === 'WORKDAY_HANDOFF_INVALID', 'a decision wrapped in a list');
   assert.equal(choiceKey('아침 인계', '모르는 말을 되묻는다'), JSON.stringify(['아침 인계', '모르는 말을 되묻는다']));
+});
+
+test('the sample sheet under the jobs holds only sentences of the job it names', () => {
+  const open = index.jobs.find((entry) => entry.status === 'open');
+  assert.equal(SAMPLE_RECORD.job.id, open.id, 'the sample is of the first open job');
+  assert.deepEqual(validateKeptRecord(SAMPLE_RECORD, RECORD_PHRASES), validateKeptRecord(SAMPLE_RECORD));
+});
+
+test('what a learner typed is marked on the employer sheet and can never be markup', () => {
+  const record = keptRecord(fullRecord(careHome)), typed = '<img src=x onerror=alert(1)>';
+  const cells = recordCells({ ...record, name: typed, reflection: { ...record.reflection, hard: typed } }, { keptAt: '2026-12-04T03:00:00.000Z' });
+  const marked = paperHtml(cells, { marked: true });
+  assert.ok(!marked.includes('<img'), 'typed words are text');
+  assert.equal(marked.split('&#60;img src=x onerror=alert(1)&#62;').length, 3, 'the name and the hard part');
+  const own = paperHtml(recordCells(record, { keptAt: '2026-12-04T03:00:00.000Z' }), { marked: true });
+  for (const words of ['바트 에르덴', '밤 근무가 힘들 것 같아요.', 'TOPIK 3급, 2026년 10월']) {
+    assert.ok(own.includes('본인이 적음</b><span>' + words), words + ' is marked as the learner\'s own');
+  }
+});
+
+test('the workday page asks once whether records can be kept, and leaves or takes back the same-tab note', async () => {
+  const held = new Map(), before = Object.getOwnPropertyDescriptor(globalThis, 'sessionStorage');
+  let full = false;
+  Object.defineProperty(globalThis, 'sessionStorage', { configurable: true, value: { getItem: (key) => held.get(key) ?? null, removeItem: (key) => held.delete(key), setItem(key, value) { if (full) throw new Error('QuotaExceededError'); held.set(key, value); } } });
+  try {
+    const keep = await import('../workday/engine/keep.mjs');
+    const asked = [], answer = (reply) => async (url, options) => { asked.push([url, options]); return reply(); };
+    assert.equal(await keep.keepOpen(answer(() => { throw new TypeError('offline'); })), false, 'no answer means no');
+    assert.equal(await keep.keepOpen(answer(() => ({ ok: true, json: async () => ({ ok: true, enabled: true }) }))), true, 'a failed question is asked again');
+    assert.equal(await keep.keepOpen(answer(() => ({ ok: true, json: async () => ({ ok: true, enabled: false }) }))), true, 'an answer is kept for the visit');
+    assert.equal(asked.length, 2);
+    for (const [url, options] of asked) { assert.equal(url, keep.WORKDAY_API + '?action=workday_status'); assert.deepEqual(options, { cache: 'no-store', credentials: 'omit', referrerPolicy: 'no-referrer' }); }
+
+    const record = keptRecord(fullRecord(careHome)), form = { name: '바트 에르덴', hard: '밤 근무', decision: 'more', reasons: {}, ladder: { topik: '3급' } };
+    assert.equal(keep.leaveForAccount({ record, form }), true);
+    assert.equal(keep.takeBack('hotel-front'), null, 'another job\'s note stays');
+    keep.dropHandoff('hotel-front');
+    assert.equal(held.size, 1, 'clearing one job leaves another job\'s note');
+    const [[slot, kept]] = held;
+    held.set(slot, JSON.stringify({ ...JSON.parse(kept), at: Date.now() - HANDOFF_MS - 1 }));
+    keep.dropHandoff('hotel-front');
+    assert.equal(held.size, 0, 'a note past its hour goes, whichever job it was');
+    held.set(slot, kept);
+    assert.deepEqual(keep.takeBack('care-home'), { form, serial: record.serial });
+    assert.equal(held.size, 0, 'reading takes the note away');
+    full = true;
+    assert.equal(keep.leaveForAccount({ record, form }), false, 'a window that cannot hold the note says so');
+    assert.equal(held.size, 0);
+  } finally { if (before) Object.defineProperty(globalThis, 'sessionStorage', before); else delete globalThis.sessionStorage; }
+});
+
+test('finishing is counted with the site\'s own anonymous sender, and only on a counted build', async () => {
+  const read = async (file) => (await readFile(new URL('../../../' + file, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const finish = await read('experiences/path-vr/workday/finish-count.mjs'), template = await read('tools/사이트방문/행동송신.mjs');
+  assert.equal(finish, template.replace('__PAGE_PATH__', '/path/workday/play.html').replace('__ACTION_NAME__', 'workday_finish'));
+  assert.deepEqual(JSON.parse(await read('tools/사이트방문/핵심행동목록.json'))['/path/workday/play.html'], ['workday_finish']);
+
+  const source = await read('experiences/path-vr/workday/play.html'), apart = '<meta name="synk-visit-scope" content="excluded">';
+  const plain = workdayPage('workday/play.html', source), counted = workdayPage('workday/play.html', source, { counted: true, finish });
+  assert.ok(plain.includes(apart) && !plain.includes('visit-count.js') && !plain.includes('docs.google.com'), 'the plain build sends nothing');
+  assert.ok(!counted.includes(apart) && /<script type="module" src="\/assets\/v10\/visit-count\.js\?v=[0-9a-f]+"><\/script>/.test(counted) && counted.includes("connect-src 'self' https://docs.google.com https://qiwxeddwwnzkwalpsuty.supabase.co/functions/v1/synk-path"));
+  for (const page of [plain, counted]) assert.match(page, /connect-src [^;]*https:\/\/qiwxeddwwnzkwalpsuty\.supabase\.co\/functions\/v1\/synk-path[; ]/);
+  const check = await read('experiences/path-vr/workday/check.html');
+  assert.ok(workdayPage('workday/check.html', check, { counted: true, finish }).includes(apart), 'the employer page is never counted');
+  assert.throws(() => workdayPage('workday/play.html', source.replace(apart, ''), { counted: true, finish }), /visit mark/);
+});
+
+test('a workday that cannot open moves focus to its heading the first time it shows, so a screen reader starts from the reason', async () => {
+  const read = async (file) => (await readFile(new URL('../../../' + file, import.meta.url), 'utf8')).replace(/\r\n/g, '\n');
+  const html = await read('experiences/path-vr/workday/play.html'), js = await read('experiences/path-vr/workday/play.mjs');
+  assert.match(html, /<h1 id="load-error-title" tabindex="-1">/);
+  assert.match(js, /const box = \$\('load-error'\);\n\s*if \(box\.hidden\) \{ box\.hidden = false; \$\('load-error-title'\)\.focus\(\); \}/);
 });
