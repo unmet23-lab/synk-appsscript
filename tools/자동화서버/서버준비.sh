@@ -188,14 +188,14 @@ ensure_packages() {
   git config --system --get-all safe.directory 2>/dev/null | grep -qx "$ROOT/repo" || git config --system --add safe.directory "$ROOT/repo"
 }
 
-# npm 도구(Claude CLI · Playwright · parse5)와 파이썬 venv(yt-dlp · whisper). 이미 있으면 건너뛴다. 빠진 채로는 설치를 끝내지 않는다.
+# npm 도구(Claude CLI · Playwright · parse5 · esbuild)와 파이썬 venv(yt-dlp · whisper). 이미 있으면 건너뛴다. 빠진 채로는 설치를 끝내지 않는다.
 ensure_tools() {
   local npm=("$OPT/bin/npm" --prefix "$OPT/cli" --no-fund --no-audit --loglevel=error)
   export PATH="$OPT/bin:$PATH"
   install -d -m 0755 "$OPT/cli" "$OPT/playwright"
   [ -s "$OPT/cli/package.json" ] || echo '{"private":true}' > "$OPT/cli/package.json"
   local want=() n
-  for n in @anthropic-ai/claude-code playwright parse5; do [ -d "$OPT/cli/node_modules/$n" ] || want+=("$n"); done
+  for n in @anthropic-ai/claude-code playwright parse5 esbuild; do [ -d "$OPT/cli/node_modules/$n" ] || want+=("$n"); done
   [ ${#want[@]} = 0 ] || "${npm[@]}" install "${want[@]}" >/dev/null
   ln -sfn "$OPT/cli/node_modules/.bin/claude" "$OPT/bin/claude"
   "$OPT/bin/claude" --version >/dev/null || die "Claude CLI가 돌지 않는다"
