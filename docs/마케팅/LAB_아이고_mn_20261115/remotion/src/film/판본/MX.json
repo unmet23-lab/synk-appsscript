@@ -93,13 +93,13 @@
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "title": "",
+  "title": "3 señales de que\ntu coreano mejoró",
   "titleSize": 44,
   "signLabel": "{n}",
   "signs": [
-    "",
-    "",
-    ""
+    "Te ríes con doramas\nsin subtítulos",
+    "Brincas y cuentas\nen coreano",
+    "En vez de «¡Ay!»…"
   ],
   "signSizes": [
     48,
@@ -107,15 +107,15 @@
     50
   ],
   "reads": [
-    "",
-    "ha-na! dul! set! = 1, 2, 3",
-    "a-i-go!"
+    "dae-bak = ¡Wow!",
+    "ha-na dul set = 1 2 3",
+    "¡a-i-go!"
   ],
-  "endMean": "",
+  "endMean": "¿Eh? Yo… ¿ya soy coreana?",
   "endMeanSize": 48,
   "endCard": "",
   "endSize": 44,
-  "ask": "",
+  "ask": "¿Cuántas señales tienes?",
   "askSize": 42,
   "coverAt": 7.6,
   "hello": "¡A-i-go,",
@@ -124,6 +124,15 @@
   "helloVo": "아이고, 멕시코!",
   "helloSec": 1.3,
   "_원문": {
-    "hello": "아이고(한국인이 아플 때·힘들 때·놀랄 때 쓰는 말 — 이 편의 말)"
+    "hello": "아이고(한국인이 아플 때·힘들 때·놀랄 때 쓰는 말 — 이 편의 말)",
+    "title": "네 한국어가 늘었다는\n신호 3가지",
+    "signs.0": "한국 드라마를 보며 웃는다\n자막 없이",
+    "signs.1": "뛰면서 숫자를 센다\n한국어로",
+    "signs.2": "「아야!」 대신…",
+    "reads.0": "대박 = 와!(감탄)",
+    "reads.1": "하나 둘 셋 = 1 2 3",
+    "reads.2": "아이고!(읽는 법)",
+    "endMean": "어? 나… 벌써 한국 사람이야?",
+    "ask": "신호 몇 개 해당돼?"
   }
 }

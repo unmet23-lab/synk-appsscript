@@ -3,8 +3,8 @@
   "컴포지션": "m32-NP",
   "언어": "ne",
   "글": "docs/마케팅/LAB_수고하세요_mn_20261109/remotion/src/film/판본/NP.json",
-  "글sha256": "c333be9c75299eab2c78a356017d3bac281062c05e8ff8112e3f501d2a3ef8c3",
-  "시각": "2026-11-24T00:40:28.615Z",
+  "글sha256": "cd5c66325de0379894394e1f249c7ec6d3800397ee87d6750af72e5ecdc2f5cc",
+  "시각": "2026-12-04T15:23:11.953Z",
   "영상": "docs/마케팅/LAB_수고하세요_mn_20261109/게시/판본/NP/video.mp4",
   "표지": "docs/마케팅/LAB_수고하세요_mn_20261109/게시/판본/NP/cover.png",
   "표지초": 2.47,
@@ -14,7 +14,8 @@
     "표지": "게시/판본/NP/cover.png",
     "글": "게시/판본/NP/글.json",
     "원고": {
-      "facebook": "게시/판본/NP/원고_facebook.json"
+      "facebook": "게시/판본/NP/원고_facebook.json",
+      "youtube": "게시/판본/NP/원고_youtube.json"
     }
   },
   "음량": {
@@ -24,11 +25,11 @@
   },
   "길이초": 23.402667,
   "프레임": 702,
-  "영상Mbps": 11.42,
+  "영상Mbps": 11.43,
   "소리kbps": 348,
-  "영상sha256": "0c5a1b0ca1bb4737b13120cad83c1e9f50b4f8abc33476cfa424ec3dad2e92bb",
-  "자산sha256": "b9167fa044065b36024120ca4fce2e412b7d97a2a8aeab97e881c18bc3dc0d16",
+  "영상sha256": "df82cbc56ee427b87e7c06b5bb927ae160af0a08fa3700c4f135135b2e5c0a5f",
+  "자산sha256": "d98c2bdc0e8a170423053f56b19c4fb221120b09d7928ec3432ffe4d69c8cc7b",
   "자산수": 93,
-  "구운때": "2026-11-24T00:40:27.919Z",
+  "구운때": "2026-12-04T15:23:10.782Z",
   "표지프레임": 74
 }

@@ -297,7 +297,7 @@
     {
       "id": "ko.3",
       "칸": "한국어",
-      "글": "성함이\n어떻게 되세요?",
+      "글": "성함이 어떻게 되세요?",
       "초": [
         5.25,
         7.15
@@ -322,14 +322,14 @@
         "가운데": true,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif",
         "x": 206,
-        "y": 1351
+        "y": 1159
       }
     },
     {
       "id": "means.3",
       "칸": "뜻",
       "글": "¿Me permite su nombre, señor?",
-      "원문": "어르신(señor), 성함을 여쭤도 될까요?(허락을 구하며 이름을 높여 묻는 말)",
+      "원문": "성함을 여쭤도 될까요, 어르신(señor)?(허락을 구하며 이름을 높여 묻는 말)",
       "초": [
         5.25,
         7.15
@@ -341,8 +341,29 @@
         "최대줄": 2,
         "가운데": true,
         "x": 206,
-        "y": 1090,
-        "글자크기": 44,
+        "y": 1005,
+        "글자크기": 56,
+        "글꼴": "'Inter Tight', 'SUIT', sans-serif"
+      }
+    },
+    {
+      "id": "tags.3",
+      "칸": "해설",
+      "글": "A una persona mayor",
+      "원문": "나이 많은 분께",
+      "초": [
+        5.25,
+        7.15
+      ],
+      "상자": {
+        "폭": 615,
+        "글자크기": 46,
+        "굵기": 800,
+        "줄높이": 1.15,
+        "최대줄": 1,
+        "가운데": true,
+        "x": 256,
+        "y": 1229,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },
@@ -442,8 +463,8 @@
     {
       "id": "tags.6",
       "칸": "해설",
-      "글": "Trama una broma…",
-      "원문": "장난을 꾸미는 중…",
+      "글": "Tengo una idea…",
+      "원문": "생각이 하나 났다…(몽글의 속마음)",
       "초": [
         10.35,
         12.05
@@ -744,7 +765,7 @@
     {
       "id": "게시글.tiktok.본문.4",
       "칸": "게시글",
-      "글": "«성함이 어떻게 되세요?» (seonghami eotteoke doeseyo) = ¿Me permite su nombre, señor? → a un mayor",
+      "글": "«성함이 어떻게 되세요?» (seonghami eotteoke doeseyo) = ¿Me permite su nombre, señor? → a alguien mayor",
       "원문": "성함이 어떻게 되세요? = 어르신(señor), 성함을 여쭤도 될까요? → 어른께"
     },
     {
@@ -755,15 +776,15 @@
     },
     {
       "id": "게시글.tiktok.본문.6",
-      "칸": "예문",
-      "글": "Y a un mayor no se le llama solo por su nombre: 철수야 (¡Cheolsu!) ✗ → 김철수 님 (señor Kim Cheolsu) ✓. Kim es el apellido, Cheolsu el nombre, y 님 (nim) va después del nombre completo, como nuestro «señor» o «don».",
-      "원문": "그리고 어른을 이름만으로 부르지 않는다: 철수야(철수!) ✗ → 김철수 님(김철수 어르신) ✓. 김은 성, 철수는 이름이고, 님(nim)은 성과 이름 전체 뒤에 붙는다, 우리의 「señor」나 「don」처럼."
+      "칸": "게시글",
+      "글": "Y a alguien mayor no se le llama solo por su nombre: 철수야 (¡Cheolsu!) ✗ → 김철수 님 (señor Kim Cheolsu) ✓. Kim es el apellido, Cheolsu el nombre, y 님 (nim) va después del nombre completo y equivale a nuestro «señor» o «don».",
+      "원문": "그리고 어른을 이름만으로 부르지 않는다: 철수야(철수!) ✗ → 김철수 님(김철수 어르신) ✓. 김은 성, 철수는 이름이고, 님(nim)은 성과 이름 전체 뒤에 붙고, 우리의 「señor」나 「don」에 해당한다."
     },
     {
       "id": "게시글.tiktok.본문.7",
-      "칸": "게시글",
-      "글": "¿Vas a comer a casa de tu mejor amigo y ahí está su abuelo? En Corea, para saber su nombre, le dirías: «성함이 어떻게 되세요?»",
-      "원문": "제일 친한 친구 집에 밥 먹으러 갔는데 그 친구 할아버지가 계셔? 한국에서라면 그분 이름을 알려고 이렇게 말할 거야: 「성함이 어떻게 되세요?」"
+      "칸": "예문",
+      "글": "En Corea también te preguntan así en el hospital o al llegar a un hotel: «성함이 어떻게 되세요?»",
+      "원문": "한국에서는 병원이나 호텔에 도착했을 때도 이렇게 묻는다: 「성함이 어떻게 되세요?」"
     },
     {
       "id": "게시글.tiktok.본문.8",

@@ -157,7 +157,7 @@
     "means.0": "저기요, 종점에 다 왔어요!",
     "means.1": "몽골! 내 고향!",
     "means.2": "여기가 어디예요?",
-    "means.3": "여기… 파주예요.",
+    "means.3": "여기는 파주예요, 한국이에요.",
     "means.4": "첫차가 몇 시에 떠나요?",
     "endLine": "고향 하늘이랑 똑같다…",
     "endSub": "엄마와 영상 통화"
@@ -170,7 +170,7 @@
   "headSub": "3 frases em coreano",
   "headSubSize": 50,
   "bands": [
-    "1 ponto… 2 pontos…",
+    "1 parada… 2 paradas…",
     "…até o ponto final",
     "Lá fora: campo e estrelas…",
     "Paju = cidade do lado de Seul"
@@ -199,7 +199,7 @@
     "Oi, chegamos no ponto final!",
     "Mongólia! Minha terra!",
     "Que lugar é esse?",
-    "Aqui… é Paju.",
+    "Aqui é Paju, na Coreia.",
     "Que horas sai o 1º ônibus?"
   ],
   "meanSizes": [

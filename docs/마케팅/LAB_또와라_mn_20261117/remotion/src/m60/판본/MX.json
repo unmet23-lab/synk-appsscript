@@ -123,38 +123,38 @@
     "chaeng-gyeo-ra!"
   ],
   "readSizes": [
+    48,
+    50,
     52,
+    50,
     52,
-    52,
-    52,
-    52,
-    52,
+    48,
     52,
     52
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "¡Come más!",
+    "¡Abrígate!",
+    "¡Llévate todo!",
+    "¡Ándale, vete!",
+    "¡Vete! ¡Córrele!",
+    "Regresa pronto, ¿sí?",
+    "¡Sí!",
+    "¡Llévate otro tóper!"
   ],
   "meanSizes": [
+    46,
+    50,
     52,
+    50,
     52,
-    52,
-    52,
-    52,
-    52,
+    48,
     52,
     52
   ],
-  "cardEq": "",
-  "cardEqSize": 70,
-  "cap": "",
+  "cardEq": "Así mandan los mayores",
+  "cardEqSize": 52,
+  "cap": "Regreso a Mongolia",
   "capSize": 66,
   "coverAt": 14.85,
   "hello": "¡Tto-wa-ra,",
@@ -163,6 +163,16 @@
   "helloVo": "또 와라, 멕시코!",
   "helloSec": 1.25,
   "_원문": {
-    "hello": "또 와라(친근하게 또 오라고 하는 말 — 이 편의 말)"
+    "hello": "또 와라(친근하게 또 오라고 하는 말 — 이 편의 말)",
+    "means.0": "더 먹어라!",
+    "means.1": "따뜻하게 입어라!",
+    "means.2": "다 챙겨 가라!",
+    "means.3": "자, 어서 가라!",
+    "means.4": "가라! 어서 서둘러 가라!",
+    "means.5": "곧 또 와라, 알았지?",
+    "means.6": "네!",
+    "means.7": "반찬통 하나 더 가져가라!",
+    "cardEq": "어른들은 이렇게 시킨다(명령한다)",
+    "cap": "몽골로 돌아감"
   }
 }

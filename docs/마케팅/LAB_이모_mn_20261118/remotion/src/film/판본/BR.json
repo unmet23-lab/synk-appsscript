@@ -152,19 +152,19 @@
   "hook": "Pratinhos vazios!",
   "localCall": "Moça!",
   "cardRead": "imo",
-  "cardMean": "tia materna",
+  "cardMean": "tia (irmã da mãe)",
   "cardLeft": "No Brasil",
   "cardRight": "Na Coreia",
   "means": [
     "Com licença…",
-    "Hã…? O quê?",
+    "Hein…? O quê?",
     "“이모”! Mais, por favor!",
-    "Já vou!",
-    "“이모”? É parente sua?",
-    "Que nada!",
+    "Opa, já vou aí!",
+    "“이모”? É sua tia?",
+    "Não é, não!",
     "“이모”!",
-    "Ah, me chamou de “이모”?\nÉ grátis!",
-    "A “이모” é a melhor!"
+    "Ah, “이모”?\nEsse é por conta da casa!",
+    "Você é demais, “이모”!"
   ],
   "meanSize": 48,
   "reads": [
@@ -188,17 +188,17 @@
   "_원문": {
     "hook": "반찬 접시가 텅 비었다!",
     "localCall": "아가씨!(브라질 식당에서 여자 직원을 부르는 흔한 말)",
-    "cardMean": "엄마 쪽 이모(엄마의 자매)",
+    "cardMean": "이모(엄마의 자매)",
     "cardLeft": "브라질에서",
     "cardRight": "한국에서",
     "means.0": "실례합니다…",
     "means.1": "네…? 뭐라고요?",
     "means.2": "「이모」! 더 주세요!",
-    "means.3": "지금 가요!",
-    "means.4": "「이모」? 네 친척이야?",
-    "means.5": "전혀 아니야!",
+    "means.3": "네~, 지금 그리 가요!",
+    "means.4": "「이모」? 네 이모야?(친척이야?)",
+    "means.5": "아니야, 아니야!",
     "means.6": "「이모」!",
-    "means.7": "아, 나를 「이모」라고 불렀어?\n이건 공짜야!",
-    "means.8": "「이모」가 최고야!"
+    "means.7": "아, 「이모」라고?\n이건 가게가 대접하는 거야!",
+    "means.8": "최고예요, 「이모」!"
   }
 }

@@ -1,0 +1,36 @@
+{
+  "판본": "UZ",
+  "컴포지션": "seongham-UZ",
+  "언어": "uz",
+  "글": "docs/마케팅/LAB_성함_mn_20261116/remotion/src/film/판본/UZ.json",
+  "글sha256": "d15bc484a35afe9a09ab8720c6920cd59c73833d6992bfb29e21132e58372a41",
+  "시각": "2026-12-04T16:23:33.114Z",
+  "영상": "docs/마케팅/LAB_성함_mn_20261116/게시/판본/UZ/video.mp4",
+  "표지": "docs/마케팅/LAB_성함_mn_20261116/게시/판본/UZ/cover.png",
+  "표지초": 13.2,
+  "돌림판본": {
+    "언어": "uz",
+    "파일": "게시/판본/UZ/video.mp4",
+    "표지": "게시/판본/UZ/cover.png",
+    "글": "게시/판본/UZ/글.json",
+    "원고": {
+      "instagram": "게시/판본/UZ/원고_instagram.json",
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.7,
+    "봉우리dBFS": -1.4,
+    "리미터": 0.84
+  },
+  "길이초": 18.816,
+  "프레임": 564,
+  "영상Mbps": 11.57,
+  "소리kbps": 346,
+  "영상sha256": "2b664d914aaa8b9a9b3c14064e7194284c381d155382c5ae6d43fdc4cd6e5b4b",
+  "자산sha256": "a88fc42c0b0ee32cfdc26294d4ed690ccf1aa26d218b61f95f746493aa9ffb18",
+  "자산수": 57,
+  "구운때": "2026-12-04T16:23:32.209Z",
+  "표지프레임": 396
+}

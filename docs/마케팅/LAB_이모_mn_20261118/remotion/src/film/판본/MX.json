@@ -149,22 +149,22 @@
   "lang": "es",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hook": "",
-  "localCall": "",
+  "hook": "¡Platitos vacíos!",
+  "localCall": "¡Señorita!",
   "cardRead": "imo",
-  "cardMean": "",
-  "cardLeft": "",
-  "cardRight": "",
+  "cardMean": "hermana de mamá",
+  "cardLeft": "En México",
+  "cardRight": "En Corea",
   "means": [
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Disculpe…",
+    "¿Mande? ¿Cómo?",
+    "¡“이모”! ¿Me da más?",
+    "¡Ya voy, ya voy!",
+    "¿“이모”? ¿Es tu tía?",
+    "¡Para nada!",
+    "¡“이모”!",
+    "Ay, ¿“이모”?\n¡Cortesía de la casa!",
+    "¡Eres la mejor, “이모”!"
   ],
   "meanSize": 48,
   "reads": [
@@ -186,6 +186,20 @@
   "helloVo": "이모, 멕시코!",
   "helloSec": 1.3,
   "_원문": {
-    "hello": "이모(한국 식당에서 부르는 친근한 호칭 — 이 편의 말)"
+    "hello": "이모(한국 식당에서 부르는 친근한 호칭 — 이 편의 말)",
+    "hook": "작은 접시가 텅 비었다!",
+    "localCall": "아가씨!(멕시코 식당에서 여자 직원을 나이와 상관없이 부르는 흔한 말)",
+    "cardMean": "엄마의 자매",
+    "cardLeft": "멕시코에서",
+    "cardRight": "한국에서",
+    "means.0": "실례합니다…",
+    "means.1": "네? 뭐라고요?",
+    "means.2": "「이모」! 더 주시겠어요?",
+    "means.3": "가요, 가요!",
+    "means.4": "「이모」? 네 이모야?(친척이야?)",
+    "means.5": "전혀 아니야!",
+    "means.6": "「이모」!",
+    "means.7": "어머, 「이모」라고?\n가게가 대접하는 거야!",
+    "means.8": "최고야, 「이모」!"
   }
 }

@@ -141,7 +141,7 @@
   "lang": "vi",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "hook": "Nước + thịt =\ngì trong tiếng Hàn?",
+  "hook": "Nước + thịt =\ntrong tiếng Hàn là gì?",
   "hookSize": 52,
   "reads": [
     "mul",
@@ -161,7 +161,7 @@
   "lunchSize": 84,
   "bye": "Bye, bít tết!",
   "byeSize": 62,
-  "endCard": "Cá (물고기) ăn mất bít tết!",
+  "endCard": "Con cá (물고기) ăn mất rồi!",
   "endSize": 52,
   "ask": "",
   "askSize": 40,
@@ -172,7 +172,7 @@
   "helloVo": "",
   "helloSec": 1,
   "_원문": {
-    "hook": "물 + 고기 =\n한국어로 뭐?",
+    "hook": "물 + 고기 =\n한국어로 뭐야?",
     "water": "물",
     "meat": "고기",
     "eye": "눈",
@@ -181,6 +181,6 @@
     "tears": "눈물",
     "lunch": "내 음식!!",
     "bye": "안녕, 스테이크!",
-    "endCard": "물고기가 스테이크를 먹어 버렸다!"
+    "endCard": "물고기(물고기)가 먹어 버렸다!"
   }
 }

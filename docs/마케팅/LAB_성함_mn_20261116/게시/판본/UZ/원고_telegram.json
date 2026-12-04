@@ -1,0 +1,17 @@
+{
+  "id": "판본-UZ-telegram",
+  "brand": "LAB",
+  "platform": "telegram",
+  "language": "uz",
+  "audioLanguage": "uz",
+  "alteredContent": false,
+  "caption": "Koreyschada ism soʻrash ham kimga gapirayotganingizga bogʻliq:\n이름이 뭐야? (ireumi mwoya?) = Isming nima? → doʻstga\n이름이 뭐예요? (ireumi mwoyeyo?) = Ismingiz nima? → notanish tengdoshga\n성함이 어떻게 되세요? (seonghami eotteoke doeseyo?) = Ismi sharifingiz nima? → kattalarga\nKattalar uchun «ism» soʻzining oʻzi ham oʻzgaradi: 이름 (ireum) → 성함 (seongham) — xuddi oʻzbekchada «ismi sharif» deganimizdek.\nKoreyada ham kattalarni quruq ismi bilan chaqirishmaydi: 철수야 (Cheolsu-ya!) ❌ → 김철수 님 (Kim Cheolsu-nim) ✓\nKoreyada shifoxona va mehmonxonada ham shunday soʻrashadi: 성함이 어떻게 되세요?\nAgar kafega bir onaxon kirib kelsa, ismini koreys tilida qanday soʻraysiz?\n\nSYNK LAB\n#koreystili #koreys #learnkorean",
+  "_칸": {
+    "caption": {
+      "7": "예문"
+    }
+  },
+  "_원문": {
+    "caption": "한국어로는 이름을 묻는 것도 누구에게 말하느냐에 달려 있다:\n이름이 뭐야? = 너 이름이 뭐야? → 친구에게\n이름이 뭐예요? = 당신 이름이 뭐예요? → 모르는 또래에게\n성함이 어떻게 되세요? = 존함(ismi sharif)이 어떻게 되세요? → 어른께\n어른께는 「이름」이라는 낱말 자체도 바뀐다: 이름 → 성함 — 우즈베크어로 「존함(ismi sharif)」이라고 하는 것과 똑같다.\n한국에서도 어른을 이름만으로 부르지 않는다: 철수야(cheolsu-ya!) ❌ → 김철수 님(김철수-nim) ✓\n한국에서는 병원과 호텔에서도 이렇게 묻는다: 성함이 어떻게 되세요?\n카페에 할머니가 들어오시면 이름을 한국어로 어떻게 물을래요?\n\nSYNK LAB\n#koreystili #koreys #learnkorean"
+  }
+}

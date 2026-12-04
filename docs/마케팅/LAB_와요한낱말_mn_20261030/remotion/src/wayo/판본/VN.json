@@ -195,7 +195,7 @@
     "Bạn tớ đến rồi",
     "Trời đổ mưa rồi",
     "Tuyết rơi rồi",
-    "Buồn ngủ quá",
+    "Buồn ngủ díp mắt",
     "Có cuộc gọi đến"
   ],
   "lineSizes": [
@@ -220,17 +220,17 @@
     "đến",
     "đổ",
     "rơi",
-    "buồn ngủ"
+    "díp lại"
   ],
   "verbSize": 50,
   "nouns": [
-    "bạn · cuộc gọi",
+    "bạn tớ · cuộc gọi",
     "mưa",
     "tuyết",
-    "mình"
+    "mắt"
   ],
   "nounSize": 32,
-  "endKo": "Tiếng Hàn: đều là “đến”",
+  "endKo": "Tiếng Hàn: chỉ 1 động từ",
   "endKoSize": 44,
   "wayoRead": "wa-yo",
   "wayoReadSize": 44,
@@ -245,17 +245,17 @@
     "lines.0": "내 친구 왔어",
     "lines.1": "비가 쏟아지기 시작했어",
     "lines.2": "눈이 내려",
-    "lines.3": "너무 졸려",
+    "lines.3": "졸려서 눈이 감겨",
     "lines.4": "전화가 걸려 와(걸려 온 전화가 있어)",
     "endHead": "베트남어로는:",
     "verbs.0": "오다(베트남어도 친구와 걸려 온 전화에는 같은 동사 「오다」를 쓴다)",
     "verbs.1": "쏟아지다(비가)",
     "verbs.2": "(눈이) 떨어지다 · 내리다",
-    "verbs.3": "졸리다",
-    "nouns.0": "친구 · 통화(걸려 온 전화)",
+    "verbs.3": "(눈이) 감기다 · 달라붙다(졸려서)",
+    "nouns.0": "내 친구 · 통화(걸려 온 전화)",
     "nouns.1": "비",
     "nouns.2": "눈",
-    "nouns.3": "나(졸린 사람)",
-    "endKo": "한국어로는: 모두 「오다」"
+    "nouns.3": "눈(몸의 눈 — 졸려서 감기는 눈)",
+    "endKo": "한국어로는: 동사 딱 1개"
   }
 }

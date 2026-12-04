@@ -94,7 +94,7 @@
     {
       "id": "bands.0",
       "칸": "진행",
-      "글": "1 ponto… 2 pontos…",
+      "글": "1 parada… 2 paradas…",
       "원문": "한 정류장… 두 정류장…",
       "초": [
         2.05,
@@ -329,8 +329,8 @@
     {
       "id": "means.3",
       "칸": "뜻",
-      "글": "Aqui… é Paju.",
-      "원문": "여기… 파주예요.",
+      "글": "Aqui é Paju, na Coreia.",
+      "원문": "여기는 파주예요, 한국이에요.",
       "초": [
         19.3,
         20.55
@@ -502,8 +502,8 @@
     {
       "id": "게시글.youtube.고정댓글.1",
       "칸": "게시글",
-      "글": "Até onde você já foi parar dormindo no ônibus? Conta aqui 👇",
-      "원문": "버스에서 자다가 어디까지 가 봤어? 여기 말해 줘 👇"
+      "글": "Onde você já foi parar dormindo no ônibus? Conta aqui 👇",
+      "원문": "버스에서 자다가 어디에 가 있었던 적 있어? 여기 말해 줘 👇"
     }
   ],
   "원천": {
