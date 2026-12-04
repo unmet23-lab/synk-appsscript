@@ -135,30 +135,55 @@ export function 블록JSON(몸) {
 // JSON 문자열 안의 표식 글은 줄 머리에 올 수 없다(문자열 안 줄바꿈은 \n으로 적힌다).
 const 줄머리 = /^[\s\p{Co}\p{Cf}]*$/u;
 const 줄머리인가 = (글, i) => 줄머리.test(글.slice(글.lastIndexOf('\n', i - 1) + 1, i));
-const 끝표뒤 = /[\p{Co}\p{Cf}]*(?:\s|$)/uy;
+// END 줄은 표식과 회차 id만 있는 줄이다 — 뒤에는 빈칸과 보이지 않는 글자만 오고 줄이 끝나야 한다. 끝자리는 그 줄바꿈 다음이다.
+// 끝자리까지가 문서 정리가 지우는 범위라 엄격하게 본다: `SYNK-COLLECT-END <id> 운영 메모`처럼 뒤에 글이 붙은 줄(id 뒤에 바로 붙은 글 포함)은
+// 끝이 아니고, 그 블록은 덜씀으로 남아 받지도 지우지도 않는다. 이 회차를 가리키는 첫 END 줄이 그렇다면 그 뒤에 제대로 된 END 줄이 와도
+// 덜씀이다 — 제대로 된 줄까지를 블록으로 읽으면 메모 줄이 지우는 범위에 든다(4회차 GG1). 사람이 메모를 블록 밖 다음 줄로 옮기면 다음 바퀴에 끝난 블록이 된다.
+const 끝표꼴 = /SYNK-COLLECT-END[^\S\n]+([^\s\p{Co}\p{Cf}]+)/uy; // 줄 머리의 END 표식과 그 뒤 첫 토막(회차 id 자리)
+const 줄끝꼴 = /(?:[^\S\n]|[\p{Co}\p{Cf}])*(?:\n|$)/uy; // id 뒤에는 빈칸 · 보이지 않는 글자만 오고 줄이 끝난다
+const 빈글 = /^[\s\p{Co}\p{Cf}]*$/u; // 블록 사이 빈 줄 · 문서가 붙이는 보이지 않는 글자
+
+/** 글 자리 [부터, 앞까지)에서 회차 id의 END 줄을 찾는다 → { 자리, 끝자리 } 또는 null(END 줄이 없거나, 이 회차를 가리키는 첫 END 줄에 글이 붙었다). */
+function 끝줄찾기(글, id, 부터, 앞까지) {
+  for (let i = 글.indexOf('SYNK-COLLECT-END', 부터); i >= 0 && i < 앞까지; i = 글.indexOf('SYNK-COLLECT-END', i + 1)) {
+    if (!줄머리인가(글, i)) continue;
+    끝표꼴.lastIndex = i;
+    const m = 끝표꼴.exec(글);
+    if (!m || !m[1].startsWith(id)) continue; // 다른 회차의 END 줄
+    줄끝꼴.lastIndex = 끝표꼴.lastIndex;
+    return m[1] === id && 줄끝꼴.test(글) ? { 자리: i, 끝자리: 줄끝꼴.lastIndex } : null;
+  }
+  return null;
+}
 
 /**
- * 글에서 끝난 블록들을 찾는다 → [{ 회차id, 몸, JSON, 끝자리 }]. 줄 머리의 `SYNK-COLLECT-BEGIN <회차 id>` 뒤, 다음 BEGIN 줄보다 앞에
- * 같은 id의 `SYNK-COLLECT-END <회차 id>` 줄이 있어야 끝난 블록이다(태스크가 아직 쓰는 중이면 END가 없다 → 건너뛴다).
- * 끝자리는 END 줄 끝(줄바꿈 다음)의 글 자리다(문서 앞 지우기가 쓴다).
+ * 글을 앞에서부터 칸으로 편다 → [{ 꼴, 회차id?, 몸?, JSON?, 시작자리, 끝자리 }]. 글 자리 [시작자리, 끝자리)가 그 칸이다(문서 앞 지우기가 쓴다).
+ *  - 블록: 줄 머리의 `SYNK-COLLECT-BEGIN <회차 id>` 뒤, 다음 BEGIN 줄보다 앞에 같은 id의 END 줄(표식과 회차 id만 있는 줄)이 있는 끝난 블록.
+ *    끝자리는 END 줄 끝(줄바꿈 다음)이다.
+ *  - 덜씀: END 줄이 오기 전에 다음 BEGIN 줄이나 글 끝이 온 블록(태스크가 아직 쓰는 중이거나 쓰다 멈췄다), 또는 이 회차의 첫 END 줄에
+ *    다른 글이 붙은 블록(그 뒤에 제대로 된 END 줄이 와도 덜씀이다).
+ *    끝자리는 다음 BEGIN 줄 머리다.
+ *  - 글: 블록 밖의 글(문서 제목 · 메모 따위). 빈 줄과 보이지 않는 글자만 있는 사이는 칸으로 치지 않는다.
  */
-export function 블록찾기(글) {
+export function 블록줄(글) {
   const 시작들 = [];
   const 시작꼴 = /SYNK-COLLECT-BEGIN[^\S\n]+([^\s\p{Co}\p{Cf}]+)/gu;
   for (let m; (m = 시작꼴.exec(글));) if (줄머리인가(글, m.index)) 시작들.push({ id: m[1], 자리: m.index, 몸시작: m.index + m[0].length });
   const out = [];
-  시작들.forEach(({ id, 몸시작 }, k) => {
-    const 끝표 = 'SYNK-COLLECT-END ' + id;
+  let 앞끝 = 0;
+  const 사이글 = (끝) => { if (끝 > 앞끝 && !빈글.test(글.slice(앞끝, 끝))) out.push({ 꼴: '글', 시작자리: 앞끝, 끝자리: 끝 }); };
+  시작들.forEach(({ id, 자리, 몸시작 }, k) => {
+    사이글(자리);
     const 다음시작 = k + 1 < 시작들.length ? 시작들[k + 1].자리 : 글.length;
-    let 끝 = 글.indexOf(끝표, 몸시작);
-    for (; 끝 >= 0 && 끝 < 다음시작; 끝 = 글.indexOf(끝표, 끝 + 1)) {
-      끝표뒤.lastIndex = 끝 + 끝표.length;
-      if (줄머리인가(글, 끝) && 끝표뒤.test(글)) break;
-    }
-    if (끝 < 0 || 끝 >= 다음시작) return;
-    const 몸 = 글.slice(몸시작, 끝);
-    const 줄끝 = 글.indexOf('\n', 끝 + 끝표.length);
-    out.push({ 회차id: id, 몸, JSON: 블록JSON(몸), 끝자리: 줄끝 < 0 ? 글.length : 줄끝 + 1 });
+    const 끝 = 끝줄찾기(글, id, 몸시작, 다음시작);
+    if (!끝) { out.push({ 꼴: '덜씀', 회차id: id, 시작자리: 자리, 끝자리: 다음시작 }); 앞끝 = 다음시작; return; }
+    const 몸 = 글.slice(몸시작, 끝.자리);
+    out.push({ 꼴: '블록', 회차id: id, 몸, JSON: 블록JSON(몸), 시작자리: 자리, 끝자리: 끝.끝자리 });
+    앞끝 = 끝.끝자리;
   });
+  사이글(글.length);
   return out;
 }
+
+/** 글에서 끝난 블록들만 → [{ 꼴: '블록', 회차id, 몸, JSON, 시작자리, 끝자리 }](덜 쓴 블록 · 블록 밖 글은 건너뛴다). */
+export const 블록찾기 = (글) => 블록줄(글).filter((x) => x.꼴 === '블록');

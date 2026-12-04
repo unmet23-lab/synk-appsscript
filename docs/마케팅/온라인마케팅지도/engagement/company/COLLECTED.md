@@ -100,7 +100,7 @@
 - 쿠키 머리말이 실려 오면(빈 쿠키도) 맞는 토큰이어도 403 `SYNK_COLLECTED_TOKEN_ONLY`입니다. 회사 로그인 쿠키로는 어떤 경우에도 쓰지 못합니다. CSRF는 없습니다.
 - 토큰이 없거나 틀리면 401 `SYNK_COLLECTED_PUSH_TOKEN`입니다. 토큰 원문(공백 없는 ASCII 32~512자)의 sha256을 설정한 해시와 상수 시간으로 견줍니다. 토큰을 먼저 보므로, 틀린 토큰에는 칸이 묶였는지 알려 주지 않습니다.
 - 모르는 칸은 대문자나 하이픈이 섞여도 404, 묶이지 않은 칸은 403 `SYNK_COLLECTED_PUSH_SECTION`입니다. 주소 뒤 쿼리는 400, 맞지 않는 방법은 405, 체험 요청은 403, 조회에 본문이 붙으면 400입니다.
-- 토큰은 본문을 읽기 전과 읽은 뒤에 두 번 봅니다. 읽는 사이에 설정 파일이 바뀌어 토큰이 맞지 않게 되면 받지 않습니다.
+- 토큰은 본문을 읽기 전과 읽은 뒤에 두 번 봅니다. 읽는 사이에 설정 파일이 바뀌어 토큰이 맞지 않게 되면 받지 않습니다. 한 번 볼 때는 토큰과 칸(소식 문서는 그 안의 칸들)을 같은 설정 한 판으로 봅니다. 따로 읽으면 그 사이에 설정이 바뀔 때 옛 토큰이 새 설정의 칸을 얻을 수 있어서입니다.
 - 이 길로는 판단을 쓰지 못합니다. `/decision`과 `/snapshot`은 토큰만으로 부르면 사람 세션을 먼저 보므로 401입니다. 판 본문에 판단을 실으면 모르는 열쇠라 400입니다.
 - 서버가 본문을 다 읽기 전에 거절하면(쿠키, 토큰, 칸, 1.5MB 초과의 413) 큰 판을 보내던 쪽에는 답 대신 연결 끊김으로 보일 수 있습니다. 그러니 5분마다 하는 `GET decisions`로 토큰과 칸을 먼저 확인하고 큰 판을 보냅니다.
 - 답은 모두 `Cache-Control: no-store`입니다.
@@ -110,8 +110,8 @@
 토큰 원문은 수집 서버에만 둡니다. 회사 서버에는 원문의 sha256(소문자 64자리)만 둡니다. 해시는 `printf '%s' "$TOKEN" | sha256sum`으로 만듭니다.
 
 1. 환경변수 `SYNK_COLLECTED_PUSH_TOKEN_SHA256`(64자리 hex)와 `SYNK_COLLECTED_PUSH_SECTIONS`(쉼표로 나눈 칸 이름) 가운데 하나라도 값이 있으면 그것만 씁니다. 시험과 다른 배치용입니다. 모르는 칸 이름은 버리고, 해시 꼴이 틀리면 꺼집니다.
-2. 없으면 `path.join(SYNK_COMPANY_DATA || '/data', 'collected-push.json')`을 읽습니다. 주 노드에서는 컨테이너의 `/data/collected-push.json`, 곧 호스트의 `COMPANY_VOLUME_DIR/collected-push.json`(보통 `/srv/synk/company/collected-push.json`)입니다.
-3. 그 파일도 없으면, 운영 컨테이너(`NODE_ENV=production`이고 `SYNK_COMPANY_DATA=/data`일 때. `Dockerfile`과 `deploy/compose.yaml`이 둘 다 이 값을 둡니다)는 판에 실린 설정 `COLLECTED_PUSH_BUNDLED`(`collected.mjs`)를 씁니다. 수집 서버 토큰의 해시와 칸 넷(contest · content · info · benchmark)만 담았습니다. 토큰 원문은 무작위 32바이트라 해시에서 되찾을 수 없으므로 공개 저장소에 두어도 됩니다. 토큰을 바꾸면 이 줄을 고쳐 판을 올리거나, 자료 폴더에 파일을 두어 바로 덮습니다. 자료 폴더 파일의 꼴이 틀리면 판에 실린 설정으로 물러나지 않고 꺼집니다. 로컬 실행기(`launch.mjs`는 자기 `data` 폴더를 `SYNK_COMPANY_DATA`로 줍니다)와 시험은 이 값이 맞지 않아 꺼진 채입니다.
+2. 없으면 앱이 실제로 연 저장소 폴더의 `collected-push.json`을 읽습니다. 저장소 폴더는 `createCompanyApp`에 준 `dataDir`이고, 주지 않았으면 `SYNK_COMPANY_DATA`, 그것도 없으면 서버 옆 `data` 폴더입니다. `dataDir`을 따로 준 앱은 `SYNK_COMPANY_DATA`가 다른 폴더를 가리켜도 그 폴더의 설정을 읽지 않습니다. 주 노드에서는 컨테이너의 `/data/collected-push.json`, 곧 호스트의 `COMPANY_VOLUME_DIR/collected-push.json`(보통 `/srv/synk/company/collected-push.json`)입니다.
+3. 그 파일도 없으면, 운영 컨테이너(`NODE_ENV=production`과 `SYNK_COMPANY_DATA=/data`가 둘 다 있고 앱이 실제로 연 저장소도 `/data`일 때. `Dockerfile`과 `deploy/compose.yaml`이 둘 다 이 값을 둡니다)는 판에 실린 설정 `COLLECTED_PUSH_BUNDLED`(`collected.mjs`)를 씁니다. 수집 서버 토큰의 해시와 칸 넷(contest · content · info · benchmark)만 담았습니다. 토큰 원문은 무작위 32바이트라 해시에서 되찾을 수 없으므로 공개 저장소에 두어도 됩니다. 토큰을 바꾸면 이 줄을 고쳐 판을 올리거나, 자료 폴더에 파일을 두어 바로 덮습니다. 자료 폴더 파일의 꼴이 틀리면 판에 실린 설정으로 물러나지 않고 꺼집니다. 표시가 하나뿐이거나 다른 저장소를 연 앱, 곧 로컬 실행기(`launch.mjs`는 자기 `data` 폴더를 `SYNK_COMPANY_DATA`로 줍니다)와 `dataDir`을 따로 준 앱, 시험은 꺼진 채입니다.
 
 ```json
 {"version":1,"tokenSha256":"<64자 소문자 hex>","sections":["contest","content","info","benchmark"]}
@@ -119,7 +119,7 @@
 
 - 꼴은 정확히 이 세 열쇠입니다. `version`은 1, `sections`는 칸 여섯의 부분집합이고 겹치면 안 됩니다(빈 목록이면 소식 문서만 올릴 수 있습니다). 맨 앞의 BOM은 떼고 읽습니다.
 - **주 노드의 `/etc/synk/company.env`에 넣지 않습니다.** 그 파일은 판의 `node.json` envFiles sha256으로 묶여 있어(`deploy/ha/node-host.py`의 `ENV_CHANGED`), 손으로 줄을 더하면 판을 되돌릴 때 컨테이너가 기동 검사에서 막힙니다.
-- 일반 파일만 읽습니다. 심볼릭 링크와 폴더, 65,536바이트를 넘는 파일은 거절합니다. 컨테이너 사용자(`node`)가 읽을 수 있게 자료 폴더의 다른 파일과 같은 주인으로 두고, 다른 사용자는 읽지 못하게 합니다. 담긴 것은 해시뿐이라 백업에 들어가도 토큰이 새지 않습니다.
+- 일반 파일만 읽습니다. 심볼릭 링크와 폴더, 65,536바이트를 넘는 파일은 거절합니다. 확인한 뒤 여는 사이에 FIFO 같은 특수 파일로 바뀌어도 쓰는 쪽을 기다리지 않고 열어 바로 거절하므로, 서버가 그 자리에서 멈추지 않습니다. 컨테이너 사용자(`node`)가 읽을 수 있게 자료 폴더의 다른 파일과 같은 주인으로 두고, 다른 사용자는 읽지 못하게 합니다. 담긴 것은 해시뿐이라 백업에 들어가도 토큰이 새지 않습니다.
 - 요청마다 다시 읽지 않습니다. 파일 번호, 크기, 고친 때, 바뀐 때(ctime), 권한, 주인이 바뀌었을 때만 다시 읽으므로, 서버를 다시 켜지 않고 토큰과 칸을 바꿀 수 있습니다. 바꾼 다음 요청부터 새 해시가 맞습니다. 고친 때를 그대로 돌려놓고 덮어써도 바뀐 때가 달라져 다시 읽고, 읽기 권한을 거두면 다음 요청에서 읽지 못해 꺼집니다.
 - 파일이 없으면 기록 없이 판에 실린 설정을 씁니다(3번). 꼴이 틀리거나 읽지 못하면 꺼지고 서버 기록(표준 오류)에 한 줄을 남깁니다: `SYNK_COLLECTED_PUSH_FILE_INVALID <틀린 칸>`, `SYNK_COLLECTED_PUSH_FILE_NOT_REGULAR`, `SYNK_COLLECTED_PUSH_FILE_TOO_BIG`, `SYNK_COLLECTED_PUSH_FILE_UNREADABLE <코드>`. 해시와 칸 값은 적지 않고, 같은 상태가 이어지면 한 번만 적습니다.
 
@@ -131,11 +131,12 @@
 {
   version: 1,
   generatedAt: 시각,
-  lanes: { gpt?|grok?|docs?: { state: 'idle'|'running'|'stopped', job: 80자|null, since: 시각|null, stopReason: 한 줄 200자|null } },
-  jobs: [ 60개까지 { id: 80자, section: 칸 여섯 가운데, who: 'gpt'|'grok'|'gemini', scheduledAt: 시각, deadlineAt: 시각,
+  lanes: { gpt?|grok?|docs?|muse?: { state: 'idle'|'running'|'stopped', job: 80자|null, since: 시각|null, stopReason: 한 줄 200자|null } },
+  jobs: [ 60개까지 { id: 80자, section: 칸 여섯 가운데, who: 'gpt'|'grok'|'gemini'|'muse', scheduledAt: 시각, deadlineAt: 시각,
           startedAt: 시각|null, finishedAt: 시각|null, result: 'ok'|'empty'|'failed'|'skipped'|'late'|'pending',
           newCards: 정수, code: 80자|null } ],
-  quotas: { gpt?: { weeklyUsedPct: 수|null, at: 시각|null }, grok?: { billedUsd: 수|null, at: 시각|null } },
+  quotas: { gpt?: { weeklyUsedPct: 수|null, at: 시각|null }, grok?: { billedUsd: 수|null, at: 시각|null },
+            muse?: { windowUsedPct: 수|null, weeklyUsedPct: 수|null, at: 시각|null } },
   screen: { pendingJudge: 정수, lastRunAt: 시각|null },
   outbox: { <칸>?: { pendingSince: 시각|null, lastOkAt: 시각|null, failures: 정수 } },
   alerts: [ 20개까지 { code: 80자, at: 시각, detail: 한 줄 200자 } ]
@@ -146,7 +147,7 @@
 - 수와 정수는 모두 0에서 1,000,000 사이입니다. `id`, `job`, `code`는 줄바꿈 없는 이름입니다.
 - `generatedAt`이 서버 시각보다 5분 넘게 앞서면 400입니다.
 - 화면은 `jobs`와 `outbox`에 칸이 나오는 칸을 수집 서버가 맡은 칸으로 보고, 그 칸 머리에 「수집 상태」 한 줄을 그립니다. 그래서 토큰이 맡지 않은 칸이 나온 문서는 받지 않습니다(403).
-- 막힌 회차의 `code`는 앞 낱말로 쉬운 말을 고릅니다: `login`(로그인이 풀렸어요), `quota`(사용량이 바닥났어요), `timeout`(시간 안에 끝나지 않았어요), `format`(받은 답을 읽지 못했어요), `billing`(요금이 나갈 수 있어 멈췄어요), `network`(연결이 끊겼어요), `missed`(예약이 돌지 않았어요). `login-expired`처럼 뒤에 붙여도 됩니다. 그 밖의 코드는 「까닭은 수집 서버 기록에 있어요」로 보입니다.
+- 막힌 회차의 `code`는 앞 낱말로 쉬운 말을 고릅니다: `login`(로그인이 풀렸어요), `quota`(사용량이 바닥났어요), `timeout`(시간 안에 끝나지 않았어요), `format`(받은 답을 읽지 못했어요), `billing`(요금이 나갈 수 있어 멈췄어요), `network`(연결이 끊겼어요), `missed`(예약이 돌지 않았어요), `model`(이 계정으로 쓸 수 없는 모델이에요), `config`(수집 서버 설정을 고쳐야 해요), `step`(정해 둔 단계 안에 끝내지 못했어요). `login-expired`처럼 뒤에 붙여도 됩니다. 그 밖의 코드는 「까닭은 수집 서버 기록에 있어요」로 보입니다.
 - 결과가 없던 회차도 `result:'empty', newCards:0`으로 남깁니다. 화면이 「돌았어요, 새 카드는 없어요」로 보입니다.
 
 ## 화면
@@ -165,4 +166,4 @@
 
 ## 파일
 
-`collected.mjs`(서비스, 토큰 설정 읽기), `collected-routes.mjs`(세션 길 넷, 토큰 길 셋), `collected.test.mjs`(시험 27), 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 25). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정과 운영 컨테이너 표시 포함), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.
+`collected.mjs`(서비스, 토큰 설정 읽기), `collected-routes.mjs`(세션 길 넷, 토큰 길 셋), `collected.test.mjs`(시험 31, FIFO 시험 하나는 리눅스와 macOS에서만 돕니다), 화면 `public/collected.js`, `public/collected.css`와 `collected-client.test.mjs`(시험 25). `server.mjs`에는 선택 기능 묶음 한 줄, 경로를 만드는 한 줄(토큰 길 설정은 이 앱이 연 저장소 폴더에서 읽음), `/api/collected` 갈래 한 줄, 정적 파일 한 줄이 있습니다. 셸은 `index.html` 두 줄, `app.js`의 화면 표와 관리자 막기와 로그인 뒤 다시 고르기, `workspace.js`의 관리자 묶음 단추와 「더보기」 줄, `workspace-access.js`의 관리자만 보기입니다. 환경변수 자리는 `cloud.env.example`에 있습니다.

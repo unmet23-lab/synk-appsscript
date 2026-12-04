@@ -6,6 +6,7 @@ Wants=network-online.target
 After=network-online.target
 ConditionPathExists=/etc/synk-collect/config.json
 ConditionPathExists=!/etc/synk-collect/off
+ConditionPathExists=!/etc/synk-collect/off.install
 ConditionFileIsExecutable=/opt/synk-collect/bin/node
 OnSuccess=synk-collect-push.service
 
@@ -21,7 +22,7 @@ Environment=LANG=C.UTF-8
 Environment=SYNK_COLLECT_ROOT=/srv/synk-collect
 Environment=SYNK_COLLECT_CONFIG=/etc/synk-collect/config.json
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY META_API_KEY
 # 내보내기(exports/)는 PC가 synk 사용자로 읽어 가므로 0644로 만든다. 나머지 자리는 폴더 권한(0750)이 막는다.
 UMask=0022
 ExecStart=/opt/synk-collect/bin/node /opt/synk-collect/app/tools/수집서버/bin/선별.mjs
@@ -51,4 +52,4 @@ RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-collect /var/lib/synk-collect
-InaccessiblePaths=-/etc/synk-collect/push.token -/run/credentials -/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-argon-77yuhbs
+InaccessiblePaths=-/etc/synk-collect/push.token -/run/credentials -/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs

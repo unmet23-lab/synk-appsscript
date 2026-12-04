@@ -6,6 +6,7 @@
 // 남의 재료(화면 캡처 · 원문)는 회사 서버로 옮기지 않는다 — 원본 링크 · 실측 값 · 요약 · PC 보관함 경로만 받는다(Fable 설계 검토 12-01 P1-3).
 import {createHash,timingSafeEqual} from 'node:crypto';
 import {lstatSync,openSync,fstatSync,readSync,closeSync,constants as FS} from 'node:fs';
+import {join,resolve} from 'node:path';
 
 export const COLLECTED_KINDS=Object.freeze({snapshot:'collectedItems',decision:'collectedDecisions',status:'collectedStatus'});
 // 칸 여섯(2판). 수집 서버는 contest · content · info · benchmark, PC는 design · opensource를 올린다(설계 6-8 「한 칸은 한 곳만 올린다」).
@@ -16,9 +17,9 @@ export const COLLECTED_STATUSES=Object.freeze(['써 볼 것','써 봄','보류',
 export const COLLECTED_SCREENS=Object.freeze(['pass','filtered','pending','expired']);
 export const COLLECTED_CHECKS=Object.freeze(['확인됨','인용 없음','열리지 않음','확인 못 함']);
 // 수집 서버 소식 문서(설계 6-8 「수집 상태」)의 줄 · 도구 · 결과
-export const COLLECTED_LANES=Object.freeze(['gpt','grok','docs']);
+export const COLLECTED_LANES=Object.freeze(['gpt','grok','docs','muse']);
 export const COLLECTED_LANE_STATES=Object.freeze(['idle','running','stopped']);
-export const COLLECTED_WHO=Object.freeze(['gpt','grok','gemini']);
+export const COLLECTED_WHO=Object.freeze(['gpt','grok','gemini','muse']);
 export const COLLECTED_RESULTS=Object.freeze(['ok','empty','failed','skipped','late','pending']);
 // rows · bytes는 PC 수집 도구의 1판(세션 길) 한도다 — tools/수집/공모전동기화.js가 이 값으로 판을 묶는다. 수집 서버 2판(토큰 길)은 pushRows · pushBytes.
 export const COLLECTED_LIMITS=Object.freeze({rows:200,bytes:1000000,pushRows:300,pushBytes:1500000,id:200,title:200,source:80,text:600,label:40,value:300,facts:16,
@@ -181,7 +182,7 @@ export function collectedStatusDoc(raw){
       startedAt:nullable(job.startedAt,value=>instantIso(value,at+'.startedAt')),finishedAt:nullable(job.finishedAt,value=>instantIso(value,at+'.finishedAt')),
       result:job.result,newCards:count(job.newCards,at+'.newCards'),code:nullable(job.code,value=>name(value,COLLECTED_LIMITS.code,at+'.code'))};
   });
-  if(!plain(raw.quotas)||Object.keys(raw.quotas).some(key=>!['gpt','grok'].includes(key)))invalid('quotas');
+  if(!plain(raw.quotas)||Object.keys(raw.quotas).some(key=>!['gpt','grok','muse'].includes(key)))invalid('quotas');
   const quotas={};
   if(Object.hasOwn(raw.quotas,'gpt')){
     const gpt=exactKeys(raw.quotas.gpt,['weeklyUsedPct','at'],['weeklyUsedPct','at'],'quotas.gpt');
@@ -190,6 +191,11 @@ export function collectedStatusDoc(raw){
   if(Object.hasOwn(raw.quotas,'grok')){
     const grok=exactKeys(raw.quotas.grok,['billedUsd','at'],['billedUsd','at'],'quotas.grok');
     quotas.grok={billedUsd:nullable(grok.billedUsd,value=>amount(value,'quotas.grok.billedUsd')),at:nullable(grok.at,value=>instantIso(value,'quotas.grok.at'))};
+  }
+  // muse 줄(12-04): 구독 몫의 짧은 창과 주간 사용률(%). 계정별 자세한 몫은 서버에만 둔다.
+  if(Object.hasOwn(raw.quotas,'muse')){
+    const muse=exactKeys(raw.quotas.muse,['windowUsedPct','weeklyUsedPct','at'],['windowUsedPct','weeklyUsedPct','at'],'quotas.muse');
+    quotas.muse={windowUsedPct:nullable(muse.windowUsedPct,value=>amount(value,'quotas.muse.windowUsedPct')),weeklyUsedPct:nullable(muse.weeklyUsedPct,value=>amount(value,'quotas.muse.weeklyUsedPct')),at:nullable(muse.at,value=>instantIso(value,'quotas.muse.at'))};
   }
   const screen=exactKeys(raw.screen,['pendingJudge','lastRunAt'],['pendingJudge','lastRunAt'],'screen');
   if(!plain(raw.outbox)||Object.keys(raw.outbox).some(key=>!COLLECTED_SECTIONS.includes(key)))invalid('outbox');
@@ -225,8 +231,10 @@ export function collectedPushFileDoc(raw){
   return Object.freeze({hash:raw.tokenSha256,sections:Object.freeze([...raw.sections])});
 }
 // 일반 파일만 연다(심볼릭 링크는 lstat에서, 여는 사이에 바뀐 것은 O_NOFOLLOW와 fstat에서 거절). 64KB를 넘으면 읽지 않는다.
+// lstat 뒤에 쓰는 쪽이 없는 FIFO로 바뀌면 보통 열기는 쓰는 쪽을 기다리며 서버 전체를 세우므로 O_NONBLOCK으로 바로 열고 fstat에서 거절한다(GPT collect-server-backend b GA2).
+// 일반 파일 읽기에는 O_NONBLOCK이 아무 일도 하지 않는다. Windows에는 이 표시와 FIFO가 없다.
 function readPushFile(file){
-  const fd=openSync(file,FS.O_RDONLY|(FS.O_NOFOLLOW||0));
+  const fd=openSync(file,FS.O_RDONLY|(FS.O_NOFOLLOW||0)|(FS.O_NONBLOCK||0));
   try{
     const stat=fstatSync(fd);
     if(!stat.isFile())throw Object.assign(new Error('not regular'),{reason:'NOT_REGULAR'});
@@ -243,7 +251,7 @@ function readPushFile(file){
 export const COLLECTED_PUSH_BUNDLED=Object.freeze({version:1,tokenSha256:'5e86b22e7b752d86be02d0ec645503873a60735a1071e826966930aa034b69ff',
   sections:Object.freeze(['contest','content','info','benchmark'])});
 // 토큰 길 설정을 어디서 읽는가(2판). 환경변수 둘 가운데 하나라도 값이 있으면 그것만 쓴다(시험 · 다른 배치).
-// 없으면 file(서버는 SYNK_COMPANY_DATA 또는 /data 아래 collected-push.json)을 읽는다. 파일 번호(ino) · 크기 · 고친 때(mtime) ·
+// 없으면 file(서버는 앱이 실제로 연 저장소 폴더의 collected-push.json, collectedPushPlace)을 읽는다. 파일 번호(ino) · 크기 · 고친 때(mtime) ·
 // 바뀐 때(ctime) · 권한 · 주인이 바뀌었을 때만 다시 읽어, 서버를 다시 켜지 않고 토큰을 바꿀 수 있다. 권한을 거두거나 고친 때를 그대로 두고
 // 덮어써도 ctime이 바뀌어 다시 읽는다(GPT collect-server-backend GA2). 꼴이 틀리면 꺼짐과 서버 기록 한 줄(값은 적지 않는다).
 // 파일이 없으면 bundled가 참일 때 판에 실린 설정(COLLECTED_PUSH_BUNDLED)을, 아니면 꺼짐(404)을 쓴다.
@@ -279,9 +287,18 @@ export function collectedPushSource({env={},file,bundled=false,log=()=>{}}={}){
     catch(error){return off(stamp,`SYNK_COLLECTED_PUSH_FILE_INVALID ${error?.field||'keys'}`);}
   };
 }
-// 서비스가 받는 push 설정: 읽는 함수, {env, file, log}(서버), 또는 고정 값 {tokenSha256, sections}(시험)
+// 토큰 길 설정의 자리는 앱이 실제로 연 저장소 폴더로 정한다(GPT collect-server-backend b GB1). 설정 파일은 그 폴더의 collected-push.json이고,
+// 판에 실린 해시는 운영 컨테이너 표시 둘(NODE_ENV=production · SYNK_COMPANY_DATA=/data, Dockerfile과 deploy/compose.yaml)이 모두 있고
+// 실제로 연 저장소도 /data일 때만 쓴다. 표시가 하나뿐이거나 다른 저장소를 열었으면 쓰지 않는다. 폴더를 모르면 꺼짐(404)이다.
+export function collectedPushPlace({env={},dataDir,log}={}){
+  const folder=typeof dataDir==='string'&&dataDir!==''?resolve(dataDir):null;
+  const markers=env?.NODE_ENV==='production'&&env?.SYNK_COMPANY_DATA==='/data';
+  return {env,file:folder?join(folder,COLLECTED_PUSH_FILE):undefined,bundled:Boolean(folder)&&markers&&folder===resolve('/data'),log};
+}
+// 서비스가 받는 push 설정: 읽는 함수, {env, dataDir, log}(서버: 실제로 연 저장소 폴더), {env, file, bundled, log}(시험), 또는 고정 값 {tokenSha256, sections}(시험)
 function pushReader(setting){
   if(typeof setting==='function')return setting;
+  if(plain(setting)&&Object.hasOwn(setting,'dataDir'))return collectedPushSource(collectedPushPlace(setting));
   if(plain(setting)&&(Object.hasOwn(setting,'env')||Object.hasOwn(setting,'file')))return collectedPushSource(setting);
   const fixed=collectedPushConfig(plain(setting)?setting:{});
   return ()=>fixed;
@@ -411,25 +428,34 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
 
   // 수집 서버 토큰 길(설계 6-8). 토큰 원문의 sha256과 설정한 해시를 상수 시간으로 견준다. 이 길은 판단을 쓰지 못한다.
   const pushEnabled=()=>Boolean(pushNow().hash);
-  function authenticatePush(rawToken){
+  // 토큰을 설정 한 판으로 보고 그 판을 돌려준다. 부르는 쪽은 돌려받은 판의 칸 목록으로만 더 묻는다 — 설정을 두 번 읽으면
+  // 그 사이에 파일이 바뀔 때 옛 토큰이 새 설정의 칸을 얻는다(GPT collect-server-backend b GA1). 칸을 말하지 않는 소식 문서 길만 이것 하나로 끝난다.
+  function pushToken(rawToken){
     const push=pushNow();
     if(!push.hash)throw collectedError('수집 자료 주소를 확인해 주세요.',404,'SYNK_COLLECTED_NOT_FOUND');
     const refused=()=>collectedError('수집 서버 올리기 토큰을 확인해 주세요.',401,'SYNK_COLLECTED_PUSH_TOKEN');
     if(typeof rawToken!=='string'||!PUSH_TOKEN_SHAPE.test(rawToken))throw refused();
     const given=createHash('sha256').update(rawToken,'utf8').digest(),expected=Buffer.from(push.hash,'hex');
     if(!timingSafeEqual(given,expected))throw refused();
-    return true;
+    return push;
   }
-  // 토큰이 맡은 칸인가. 모르는 칸은 404, 맡지 않은 칸은 403이다(한 칸은 한 곳만 올린다).
-  function pushSection(section){
+  // 칸을 지정하는 길(판 올리기 · 판단 읽기): 같은 한 판으로 토큰을 본 뒤 칸을 늘 본다. 칸이 null · undefined여도 건너뛰지 않는다 — 모르는 칸은 404,
+  // 맡지 않은 칸은 403이다(한 칸은 한 곳만 올린다, GPT collect-server-backend 3회차 GA1). 토큰을 먼저 보므로, 틀린 토큰에는 칸이 묶였는지 알려 주지 않는다.
+  function pushSectionOf(rawToken,section){
+    const push=pushToken(rawToken);
     collectedSection(section);
-    if(!pushNow().sections.includes(section))throw collectedError('이 칸은 수집 서버가 올리는 칸이 아니에요.',403,'SYNK_COLLECTED_PUSH_SECTION');
-    return section;
+    if(!push.sections.includes(section))throw collectedError('이 칸은 수집 서버가 올리는 칸이 아니에요.',403,'SYNK_COLLECTED_PUSH_SECTION');
+    return push;
+  }
+  // 경로가 본문을 읽기 전에 부른다(collected-routes.mjs). 소식 문서 길은 칸 자리에 null을 주므로 null만 토큰 하나로 보고, 그 밖(빠뜨린 칸 포함)은 칸까지 본다.
+  // 기본값을 두지 않는다 — 칸을 빠뜨린 부름이 소식 문서 길로 새지 않게. 받는 쪽(pushBoard · pushDecisions · pushStatus)은 제 길의 검사를 다시 한다.
+  function authenticatePush(rawToken,section){
+    return section===null?pushToken(rawToken):pushSectionOf(rawToken,section);
   }
   // POST /api/collected/<칸>/push: 버전 2 판만 받는다. receivedHash는 이번에 받은 줄(서버가 정리한 꼴)의 해시라,
   // 수집 서버는 stored가 참이고 contentHash와 receivedHash가 같을 때만 보낸 것으로 친다(해시 셈법을 서버 밖에 둘 필요가 없다).
   function pushBoard(rawToken,section,input){
-    authenticatePush(rawToken);pushSection(section);
+    pushSectionOf(rawToken,section);
     const board=boardOf(input,{versions:[COLLECTED_PUSH_VERSION],time:instant,maxRows:COLLECTED_LIMITS.pushRows});
     return store.transaction(()=>{
       const {stored,changed,contentHash}=storeBoard(section,board,'collect-server');
@@ -438,17 +464,18 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
   }
   // GET /api/collected/<칸>/decisions: 사람 판단과 메모(수집 서버가 5분마다 읽는다)
   function pushDecisions(rawToken,section){
-    authenticatePush(rawToken);pushSection(section);
+    pushSectionOf(rawToken,section);
     return {section,decisions:decisionsWithNotes(section)};
   }
   // POST /api/collected/status: 수집 서버 소식 문서를 통째로 바꿔 둔다(64KB 안). 받은 때를 붙인다.
   function pushStatus(rawToken,input){
-    authenticatePush(rawToken);
+    const push=pushToken(rawToken);
     let size;try{size=Buffer.byteLength(JSON.stringify(input),'utf8');}catch{invalid('body');}
     if(!(size<=COLLECTED_LIMITS.statusBytes))invalid('body');
     const doc=collectedStatusDoc(input),now=nowMs();
-    // 화면은 jobs · outbox에 나온 칸을 수집 서버 담당으로 보니, 이 토큰이 맡은 칸만 말하게 한다(GPT collect-server-backend GA3)
-    const bound=pushNow().sections;
+    // 화면은 jobs · outbox에 나온 칸을 수집 서버 담당으로 보니, 이 토큰이 맡은 칸만 말하게 한다(GPT collect-server-backend GA3).
+    // 칸 목록은 토큰을 확인한 그 설정 판의 것이다(GPT collect-server-backend b GA1).
+    const bound=push.sections;
     if(doc.jobs.some(job=>!bound.includes(job.section))||Object.keys(doc.outbox).some(key=>!bound.includes(key)))throw collectedError('이 칸은 수집 서버가 올리는 칸이 아니에요.',403,'SYNK_COLLECTED_PUSH_SECTION');
     if(Date.parse(doc.generatedAt)>now+COLLECTED_LIMITS.futureSkewMs)invalid('generatedAt');
     const receivedAt=iso(now);
@@ -456,5 +483,5 @@ export function createCollectedService({store,clock=()=>Date.now(),sessionAlive=
     return {stored:true,receivedAt};
   }
 
-  return {sections,view,decide,snapshot,pushEnabled,authenticatePush,pushSection,pushBoard,pushDecisions,pushStatus};
+  return {sections,view,decide,snapshot,pushEnabled,authenticatePush,pushBoard,pushDecisions,pushStatus};
 }

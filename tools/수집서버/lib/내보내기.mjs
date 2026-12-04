@@ -1,6 +1,9 @@
 // 내보내기(설계 6-11): PC가 받아 갈 파일을 지금 읽는 곳의 꼴 그대로 exports/에 둔다. PC 받기는 새 파일만 읽어 간다.
 //  - 공모: exports/contest/report-<YYYYMMDD-HHmm>-server-<누가>.json(synk-grok-contests-v1, tools/수집/공모찾기.js 보고서로와 같은 꼴)
 //  - PATH · 콘텐츠: exports/<칸>/<날짜>/서버_<일 id>-<HHmm>.md(함께 도는 동안 이름 앞에 서버_를 붙여 PC 결과를 덮지 않는다)
+//  - 라디오 소재(radio-md, 12-04): exports/radio/<날짜>/서버_<일 id>-<HHmm>.md(수요 · 초보 판단 자료와 섞지 않게 칸이 아니라 radio/에)와
+//    같은 이름의 .json(synk-collect-radio/v1. answer가 카드스키마.json 꼴 그대로라 PC 라디오 제작이 같은 스키마로 검사해 읽는다).
+//    두 파일은 늘 같은 원문의 짝이다(짝으로쓰기). 토론 칸 · 화면 자료는 이 내보내기에만 싣는다.
 // 내보내기는 90일 보관한다. 남의 재료는 담지 않는다: 보고서 글, 원본 링크, 300자 안의 근거 인용만.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -11,7 +14,7 @@ const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
 
 /** 보고서를 낸 AI 이름(공모 지도의 finder 꼴: 소문자 영문). GPT 수집은 PC Sol 찾기와 같은 모델이라 sol이다. */
-export const 찾은이 = Object.freeze({ gpt: 'sol', grok: 'grok', gemini: 'gemini' });
+export const 찾은이 = Object.freeze({ gpt: 'sol', grok: 'grok', gemini: 'gemini', muse: 'muse' });
 const 글 = (v, n = 220) => (typeof v === 'string' ? v.trim().replace(/\s+/g, ' ').slice(0, n) : '');
 const 사실 = (card, 이름) => card.facts?.find((f) => f.name === 이름) || null;
 const 칸 = (f) => ({ url: 글(f?.sourceUrl, 600), quote: 글(f?.quote, 240) });
@@ -61,7 +64,10 @@ export function 공모보고서(raw) {
   };
 }
 
-/** 원문 하나 → 사람이 읽는 md(PATH · 콘텐츠 원천이 받아 간다). */
+/**
+ * 원문 하나 → 사람이 읽는 md(PATH · 콘텐츠 원천과 PC 라디오 제작이 받아 간다). 카드에 토론 칸 · 화면 자료가 있으면 그 줄도 싣는다.
+ * 라디오 일이 아닌 원문은 내보내기가 두 칸을 먼저 비우고 부른다.
+ */
 export function 보고서md(raw) {
   const slot = Date.parse(raw.slot);
   const 줄 = [
@@ -88,31 +94,134 @@ export function 보고서md(raw) {
     if (c.summary) 줄.push(`- 요약: ${c.summary.replace(/\s*\n\s*/g, ' ')}`);
     for (const f of c.facts || []) 줄.push(`- ${f.name}: ${f.value ?? '확인 못 함'}${f.sourceUrl ? ` — ${f.sourceUrl}` : ''}${f.quote ? ` 「${f.quote}」` : ''}`);
     if (c.whyUs) 줄.push(`- 우리에게: ${c.whyUs.replace(/\s*\n\s*/g, ' ')}`);
+    줄.push(...토론md(c.debate), ...화면자료md(c.mediaRefs));
   });
   return 줄.join('\n') + '\n';
 }
 
-/** 원문 하나를 그 일의 꼴로 내보낸다 → 쓴 파일 경로(없으면 null). 같은 회차를 다시 받으면 뒤에 -2, -3을 붙인다. */
+const 나라말 = { kr: '한국', us: '미국', cn: '중국', eu: 'EU', jp: '일본', other: '그 밖' };
+const 적합말 = { strong: '찬반이 뚜렷해요', some: '찬반이 조금 갈려요', weak: '찬반이 약해요' };
+
+/**
+ * 토론 소재(synkbrief 롱폼 라디오) md 줄들: 안건, ① 핵심 사실과 수치(발표일), ② 한국 정책과 해외 비교, ③ 입장 A, ④ 입장 B, ⑤ 토론 적합.
+ * 근거마다 주소와 발표일을 다 싣는다(워크스페이스 줄은 갈래마다 첫 주소만 보인다). 토론 칸이 비었으면 줄이 없다.
+ */
+export function 토론md(d) {
+  if (!d || typeof d !== 'object') return [];
+  const 줄 = [];
+  const 안건 = 글(d.motion, 300);
+  if (안건) 줄.push(`- 토론 안건: ${안건}`);
+  const 묶음 = [
+    ['① 핵심 사실과 수치', d.keyFacts, (x) => `${x.text} (${typeof x.date === 'string' && x.date ? `${x.date} 발표` : '발표일 확인 필요'})`],
+    ['② 한국 정책과 해외 비교', d.policy, (x) => `${나라말[x.where] ? `${나라말[x.where]}: ` : ''}${x.text}`],
+    ['③ 입장 A 논리(속도전, 과감한 도입, 규제 완화, 오픈소스 활용)', d.sideA, (x) => x.text],
+    ['④ 입장 B 논리(신중론, 안전망, 빅테크 종속 경계, 한국형 생태계 보호)', d.sideB, (x) => x.text],
+  ];
+  for (const [이름, list, 꼴] of 묶음) {
+    const 쓸것 = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.text === 'string' && x.text.trim());
+    if (!쓸것.length) continue;
+    줄.push(`- ${이름}:`);
+    for (const x of 쓸것) 줄.push(`  - ${꼴({ ...x, text: 글(x.text, 300) })}${typeof x.url === 'string' && x.url ? ` — ${x.url}` : ''}`);
+  }
+  if (적합말[d.fit]) 줄.push(`- ⑤ 토론 적합: ${적합말[d.fit]}(${d.fit})${글(d.fitWhy, 300) ? `. ${글(d.fitWhy, 300)}` : ''}`);
+  return 줄;
+}
+
+/**
+ * 영상 조립용 화면 자료 md 줄들: `[갈래] 무슨 화면 (출처: 화면 표기 출처명) — 주소`. PC 제작이 이 주소로 받아 출처를 붙여 넣는다.
+ * 파일은 서버가 받지 않는다. 자료가 없으면 줄이 없다.
+ */
+export function 화면자료md(list) {
+  const 쓸것 = (Array.isArray(list) ? list : []).filter((m) => m && typeof m.url === 'string' && m.url && typeof m.label === 'string' && m.label.trim());
+  if (!쓸것.length) return [];
+  return ['- 화면 자료(mediaRefs):', ...쓸것.map((m) => `  - [${m.type}] ${글(m.label, 200)} (출처: ${글(m.sourceName, 80) || '확인 필요'}) — ${m.url}`)];
+}
+
+export const 라디오꼴 = 'synk-collect-radio/v1';
+const 빈토론 = () => ({ motion: null, keyFacts: [], policy: [], sideA: [], sideB: [], fit: null, fitWhy: null });
+
+/**
+ * 라디오 소재 원문 하나 → PC 라디오 제작이 읽는 JSON. answer는 카드스키마.json 꼴 그대로다(PC가 같은 스키마로 검사한다).
+ * 서버 카드에서 토론 칸이 빈 카드는 null이지만 스키마는 객체만 받으므로 빈 토론 꼴로 싣는다(안건이 null이면 토론 대상이 아니다).
+ */
+export function 라디오json(raw) {
+  const slot = Date.parse(raw.slot);
+  const 글또는 = (v) => (typeof v === 'string' ? v : null);
+  const 카드 = (c) => ({
+    section: c.section, title: c.title, url: 글또는(c.url), officialUrl: 글또는(c.officialUrl), organizer: 글또는(c.organizer),
+    round: 글또는(c.round), summary: 글또는(c.summary),
+    facts: (Array.isArray(c.facts) ? c.facts : []).map((f) => ({ name: f.name, value: 글또는(f.value), sourceUrl: 글또는(f.sourceUrl), quote: 글또는(f.quote) })),
+    deadline: 글또는(c.deadline), eligibility: 글또는(c.eligibility), aiClause: 글또는(c.aiClause), whyUs: 글또는(c.whyUs),
+    debate: c.debate && typeof c.debate === 'object' ? { ...빈토론(), ...c.debate } : 빈토론(),
+    mediaRefs: (Array.isArray(c.mediaRefs) ? c.mediaRefs : []).map((m) => ({ url: m.url, type: m.type, label: m.label, sourceName: m.sourceName })),
+  });
+  return {
+    schema: 라디오꼴,
+    job: raw.job, finder: 찾은이[raw.who] || null, model: 글또는(raw.model),
+    slot: 글또는(raw.slot), slotKst: Number.isFinite(slot) ? `${서울날(slot)} ${서울때(slot)}` : null, finishedAt: 글또는(raw.finishedAt),
+    answer: { report: 글또는(raw.text) || '', unavailable: [], cards: (raw.cards || []).map(카드) },
+  };
+}
+
+/**
+ * 같은 이름(끝 확장자 앞에 -2, -3을 붙여 가며)의 파일 묶음에 글들([[끝, 글], …])을 쓴다 → 묶음의 첫 파일 경로.
+ * 한 자리는 묶음의 파일마다 없거나 쓸 글과 바이트까지 같을 때만 쓰고, 한 파일이라도 다른 글이 있으면 다음 자리로 간다.
+ * 그래서 라디오 md와 카드 JSON은 늘 같은 원문의 짝이다. md는 같고 JSON이 다른 두 원문이 오면 뒤의 원문은 md와 JSON 모두 -2 짝으로 간다(GPT I3).
+ * 빠진 파일만 원자쓰기로 채우므로, 쓰다가 멈춰 한쪽만 남은 뒤 같은 원문을 다시 내보내면 남은 짝을 채운다.
+ */
+export function 짝으로쓰기(dir, 이름, 글들) {
+  const 쓸글 = 글들.map(([끝, body]) => [끝, Buffer.isBuffer(body) ? body : Buffer.from(String(body))]);
+  for (let n = 1; ; n += 1) {
+    const 자리 = 쓸글.map(([끝, 글]) => ({ file: path.join(dir, n === 1 ? 이름 + 끝 : `${이름}-${n}${끝}`), 글 }));
+    const 빈것 = [];
+    let 다른글 = false;
+    for (const x of 자리) {
+      let 있던;
+      try { 있던 = fs.readFileSync(x.file); } catch (e) {
+        if (e.code !== 'ENOENT') throw e;
+        빈것.push(x);
+        continue;
+      }
+      if (!있던.equals(x.글)) { 다른글 = true; break; }
+    }
+    if (다른글) continue;
+    for (const x of 빈것) 원자쓰기(x.file, x.글);
+    return 자리[0].file;
+  }
+}
+
+/**
+ * 이름(끝 확장자 앞에 -2, -3을 붙여 가며)으로 글을 쓴다 → 쓴(또는 이미 있던) 파일 경로. 같은 이름에 같은 글이 이미 있으면 다시 쓰지 않는다 —
+ * 선별이 처리 표를 적기 전에 멈춰 같은 편지를 다시 처리해도 raw/ · exports/에 같은 파일이 -2로 또 생기지 않게(PC 받기가 두 번 가져가지 않게).
+ */
+export function 같은글로쓰기(dir, 이름, 끝, body) {
+  return 짝으로쓰기(dir, 이름, [[끝, body]]);
+}
+
+/** 라디오 일이 아닌 원문의 카드에서 토론 칸과 화면 자료를 비운다(카드 검사가 다른 일의 카드에 두는 null과 빈 배열). */
+const 라디오칸빼기 = (raw) => ({ ...raw, cards: (Array.isArray(raw.cards) ? raw.cards : []).map((c) => ({ ...c, debate: null, mediaRefs: [] })) });
+
+/**
+ * 원문 하나를 그 일의 꼴로 내보낸다 → 쓴 파일 경로(라디오는 md, 없으면 null).
+ * 같은 회차의 다른 원문은 뒤에 -2, -3을 붙이고, 같은 원문을 다시 내보내면 그 파일을 그대로 둔다.
+ */
 export function 내보내기(뿌리, raw, job) {
   if (!job || job.export === 'none' || raw.status === 'failed') return null;
   const slot = Date.parse(raw.slot);
-  const 시분 = 서울때(slot).replace(':', '');
-  let dir, name, body;
   if (job.export === 'contest-report') {
-    dir = path.join(뿌리, 'exports', 'contest');
-    name = `report-${회차표(slot).replace('T', '-')}-server-${찾은이[raw.who]}`;
-    body = JSON.stringify(공모보고서(raw), null, 2) + '\n';
-    name += '.json';
-  } else {
-    dir = path.join(뿌리, 'exports', job.section, 서울날(slot));
-    name = `서버_${job.id}-${시분}.md`;
-    body = 보고서md(raw);
+    const dir = 폴더(path.join(뿌리, 'exports', 'contest'));
+    return 같은글로쓰기(dir, `report-${회차표(slot).replace('T', '-')}-server-${찾은이[raw.who]}`, '.json', JSON.stringify(공모보고서(raw), null, 2) + '\n');
   }
-  폴더(dir);
-  let file = path.join(dir, name);
-  for (let n = 2; fs.existsSync(file); n += 1) file = path.join(dir, name.replace(/(\.\w+)$/, `-${n}$1`));
-  원자쓰기(file, body);
-  return file;
+  const name = `서버_${job.id}-${서울때(slot).replace(':', '')}`;
+  if (job.export === 'radio-md') {
+    // md와 같은 이름의 카드 JSON은 한 짝이라 자리를 함께 고른다. PC가 이미 받아 간 JSON을 다른 원문의 것으로 덮지 않는다.
+    const dir = 폴더(path.join(뿌리, 'exports', 'radio', 서울날(slot)));
+    return 짝으로쓰기(dir, name, [['.md', 보고서md(raw)], ['.json', JSON.stringify(라디오json(raw), null, 2) + '\n']]);
+  }
+  // PATH · 콘텐츠 md에는 토론 칸 · 화면 자료를 싣지 않는다. 라디오 일이 아닌 원문 카드에 두 칸이 남아 있어도
+  // 수요 · 초보 판단이 읽는 글에 라디오 전용 줄이 섞이지 않게 여기서 비운다(GPT I4).
+  const dir = 폴더(path.join(뿌리, 'exports', job.section, 서울날(slot)));
+  return 같은글로쓰기(dir, name, '.md', 보고서md(라디오칸빼기(raw)));
 }
 
 /** 90일 지난 내보내기를 지운다. */

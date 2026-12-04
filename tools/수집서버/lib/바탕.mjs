@@ -9,10 +9,10 @@ import { fileURLToPath } from 'node:url';
 export const 코드자리 = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const 기본뿌리 = () => process.env.SYNK_COLLECT_ROOT || '/srv/synk-collect';
 export const 설정파일 = () => process.env.SYNK_COLLECT_CONFIG || '/etc/synk-collect/config.json';
-export const 줄들 = Object.freeze(['gpt', 'grok', 'docs']);
+export const 줄들 = Object.freeze(['gpt', 'grok', 'docs', 'muse']);
 export const 칸들 = Object.freeze(['contest', 'content', 'info', 'benchmark']);
-export const 누가들 = Object.freeze(['gpt', 'grok', 'gemini']);
-export const 누가이름 = Object.freeze({ gpt: 'GPT', grok: '그록', gemini: 'Gemini' });
+export const 누가들 = Object.freeze(['gpt', 'grok', 'gemini', 'muse']);
+export const 누가이름 = Object.freeze({ gpt: 'GPT', grok: '그록', gemini: 'Gemini', muse: 'Muse' });
 /** 워크스페이스의 사람 판단(COLLECTED_STATUSES와 같다). */
 export const 판단들 = Object.freeze(['써 볼 것', '써 봄', '보류', '안 씀']);
 
@@ -118,7 +118,7 @@ export function 자르기(s, max) {
 /** 폴더를 만든다(이미 있으면 그대로). */
 export function 폴더(dir) { fs.mkdirSync(dir, { recursive: true }); return dir; }
 
-/** 설정 읽기: 없거나 못 읽으면 빈 설정(gpt · grok 줄은 기본값으로 돈다). 깨진 JSON은 던진다. */
+/** 설정 읽기: 없거나 못 읽으면 빈 설정(gpt · grok · muse 줄은 기본값으로 돈다). 깨진 JSON은 던진다. */
 export function 설정읽기(file = 설정파일()) {
   try {
     const v = 읽기JSON(file, {});

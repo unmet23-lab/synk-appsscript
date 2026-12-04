@@ -67,7 +67,9 @@ function 가짜codex() {
     let 답;
     if (판정) {
       const 카드들 = JSON.parse(프롬프트.split('## 이번 카드').at(-1).trim());
-      답 = { results: 카드들.map((c) => ({ id: c.id, verdict: (설정.filter || []).some((w) => c.title.includes(w)) ? 'filtered' : 'pass', reason: 설정.reason ?? '가짜 판정', dupOf: null })) };
+      // foreignIds: 묶음에 없는 id로만 답한다(모델이 id를 지어낸 답)
+      답 = { results: 카드들.map((c, i) => ({ id: 설정.foreignIds ? `${c.id.split(':')[0]}:${'f'.repeat(20)}${String(i).padStart(4, '0')}` : c.id,
+        verdict: (설정.filter || []).some((w) => c.title.includes(w)) ? 'filtered' : 'pass', reason: 설정.reason ?? '가짜 판정', dupOf: null })) };
     } else 답 = 설정.answer || { report: '찾은 것 없음', unavailable: [], cards: [] };
     fs.writeFileSync(답파일, JSON.stringify(답));
     process.stdout.write(JSON.stringify({ type: 'turn.completed', usage: { input_tokens: 10, output_tokens: 5 } }) + '\n');
@@ -295,6 +297,16 @@ test('gpt 줄: 시간 한도를 넘기면 TIMEOUT, 답이 스키마 꼴이 아�
   p.때('2026-12-03', '11:05');
   assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'contest-gpt', result: 'failed', code: 'BAD_OUTPUT' });
   assert.equal(p.상태().state, 'idle');
+  // 카드가 왔는데 하나도 쓸 수 없으면(제목이 없거나 칸이 다르다) 빈 답이 아니라 틀린 답이다(5회차 GQ1) — 하나라도 쓸 수 있으면 그것을 받는다
+  const 틀린카드 = [카드(1, { title: null }), 카드(2, { section: 'info' })];
+  p.도구설정('codex', { answer: { report: '찾음', unavailable: [], cards: 틀린카드 }, quota: { bake1: { weekly: 10 } } });
+  p.때('2026-12-04', '10:31');
+  assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'contest-gpt', result: 'failed', code: 'BAD_OUTPUT' });
+  p.도구설정('codex', { answer: { report: '찾음', unavailable: [], cards: [...틀린카드, 카드(3)] }, quota: { bake1: { weekly: 10 } } });
+  p.때('2026-12-04', '11:05');
+  assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'contest-gpt', result: 'ok', code: null });
+  // 같은 회차를 다시 부르면 편지 이름 끝이 무작위라 이름 차례가 부른 차례가 아니다 — 된 편지를 골라 본다
+  assert.deepEqual(p.받은편지().map((n) => p.편지(n)).filter((x) => x.status === 'ok').map((x) => x.cards.map((c) => c.title)), [['AI 영상 공모 3']]);
 });
 
 test('gpt 계정: 설정이 없으면 bake1, 수집은 95% 문턱 아래인 첫 계정을 쓰고, 모두 넘으면 풀리는 시각까지 멈췄다가 저절로 다시 돈다(상태 문서의 줄 꼴은 그대로)', async (t) => {
@@ -420,6 +432,335 @@ test('gpt 계정: 한도 오류가 나면 그 계정을 풀리는 시각까지 �
   assert.deepEqual([r.한일, r.job, r.result], ['ran', 'contest-gpt', 'empty'], '멈췄던 회차를 다시 돈다');
 });
 
+/** 판정 묶음에 넣을 카드(선별이 만든 카드 꼴의 필요한 칸만). */
+const 판정카드 = (n, 칸 = 'contest') => ({
+  id: `${칸}:${String(n).repeat(24).slice(0, 24)}`, title: `${칸} 카드 ${n}`, url: null, officialUrl: null, organizer: null, round: null, summary: null,
+  deadline: null, eligibility: null, aiClause: null, whyUs: null, facts: [],
+});
+
+test('gpt 시간: 회차 한 번의 시간은 계정을 바꿔도 하나로 센다(systemd 85분 안) — 첫 계정이 70분 만에 한도에 닿으면 남은 시간이 짧아 다음 계정을 부르지 않고 회차를 기록하며 끝내고(줄은 멈추지 않음), 다음 바퀴가 새 시간으로 다음 계정을 부른다(판정도 같다)', async (t) => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
+  p.계정('bake1');
+  p.계정('bake2');
+  p.도구설정('codex', { exec: { bake1: 'quota', bake2: 'answer' }, answer: { report: 'r', unavailable: [], cards: [카드(1)] }, quota: { bake1: { weekly: 10 }, bake2: { weekly: 20 } } });
+  p.때('2026-12-03', '09:00');
+  await p.돌리기();
+  const 기준 = p.때('2026-12-03', '10:31');
+  // 가짜 시계: codex 실행 하나가 70분 걸린 것으로 친다(첫 계정이 70분 일하다 한도에 닿음)
+  const r = await p.돌리기({ 지금: () => 기준 + p.실행들().length * 70 * 60e3 });
+  assert.deepEqual(r, { 한일: 'ran', job: 'contest-gpt', result: 'failed', code: 'QUOTA' });
+  assert.deepEqual(p.실행들().map((x) => x.계정), ['bake1'], '85분 가운데 남은 10분으로는 다음 계정을 부르지 않는다');
+  let s = p.상태();
+  assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['idle', null, null], '다음 계정이 남았을 수 있으니 줄을 멈추지 않는다');
+  assert.equal(s.quota.accounts.bake1.until, p.b.서울에서('2026-12-03', '15:05'), '한도에 닿은 계정은 막아 둔다');
+  assert.deepEqual([s.runs['contest-gpt'].result, s.runs['contest-gpt'].code], ['failed', 'QUOTA'], '회차는 끊기지 않고 기록된다');
+  assert.equal(p.받은편지().length, 1);
+  p.때('2026-12-03', '11:43');
+  assert.deepEqual(await p.돌리기(), { 한일: 'ran', job: 'contest-gpt', result: 'ok', code: null }, '다음 바퀴가 새 시간으로 bake2를 부른다');
+  assert.deepEqual(p.실행들().map((x) => x.계정), ['bake1', 'bake2']);
+
+  // 판정: 첫 계정이 75분 만에 로그인이 풀리면 남은 5분으로는 다음 계정을 부르지 않고, 로그인된 계정이 남았을 수 있으니 줄을 멈추지 않는다
+  const q = await 판(t, { 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
+  q.계정('bake1');
+  q.계정('bake2');
+  q.도구설정('codex', { exec: { bake1: 'login', bake2: 'answer' }, quota: { bake1: { weekly: 10 }, bake2: { weekly: 20 } } });
+  const 묶음 = 판정.묶음쓰기(q.뿌리, { section: 'contest', cards: [판정카드('a')], criteria: '조건표', cases: [], live: [], now: q.b.서울에서('2026-12-03', '10:00') });
+  const 기준2 = q.때('2026-12-03', '10:05');
+  assert.deepEqual(await q.돌리기({ 지금: () => 기준2 + q.실행들().length * 75 * 60e3 }), { 한일: 'judged', batchId: 묶음, result: 'failed', code: 'LOGIN_EXPIRED', judged: 0 });
+  assert.deepEqual(q.실행들().map((x) => x.계정), ['bake1']);
+  s = q.상태();
+  assert.deepEqual([s.state, s.stopReason], ['idle', null], '로그인 풀림 하나로 줄을 멈추지 않는다');
+  assert.equal(s.quota.accounts.bake1.login, false);
+  q.때('2026-12-03', '11:52');
+  const r3 = await q.돌리기();
+  assert.deepEqual([r3.한일, r3.batchId, r3.result], ['judged', 묶음, 'ok'], '30분 뒤 다음 계정으로 같은 묶음을 판정한다');
+  assert.deepEqual(q.실행들().map((x) => x.계정), ['bake1', 'bake2']);
+});
+
+test('gpt 시간: 계정을 바꾸면 다음 계정은 회차에 남은 시간만 쓴다(일 한도 75분을 새로 주지 않는다) — 실제로 부를 때 그 시간만 주고, 준 시간은 원문 usage.limitMs에도 남는다', async (t) => {
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+  const p = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
+  p.계정('bake1');
+  p.계정('bake2');
+  p.도구설정('codex', { exec: { bake1: 'quota', bake2: 'answer' }, answer: { report: 'r', unavailable: [], cards: [] }, quota: { bake1: { weekly: 10 }, bake2: { weekly: 20 } } });
+  p.때('2026-12-03', '09:00');
+  await p.돌리기();
+  const 기준 = p.때('2026-12-03', '10:31');
+  // 가짜 codex는 바로 끝나 시간 한도를 드러내지 않는다 — 실제 부르기를 감싸 계정마다 받은 시간을 본다(GB5)
+  const 준시간 = [];
+  const GPT부르기 = (a) => { 준시간.push([path.basename(a.codexHome).replace(/^\.codex-/, ''), a.시간ms]); return gpt.GPT부르기(a); };
+  // 첫 계정이 30분 만에 한도에 닿으면 회차에 남은 시간은 85분 − 뒷정리 5분 − 30분 = 50분이다(일 한도 75분의 절반은 넘으니 bake2를 부른다).
+  const r = await p.돌리기({ 지금: () => 기준 + (p.실행들().length ? 30 * 60e3 : 0), GPT부르기 });
+  assert.deepEqual(r, { 한일: 'ran', job: 'contest-gpt', result: 'empty', code: null });
+  assert.deepEqual(p.실행들().map((x) => x.계정), ['bake1', 'bake2']);
+  assert.deepEqual(준시간, [['bake1', 75 * 60e3], ['bake2', 50 * 60e3]], 'bake2를 부를 때 남은 50분만 준다');
+  const 편지 = p.편지(p.받은편지()[0]);
+  assert.deepEqual([편지.usage.account, 편지.usage.limitMs], ['bake2', 50 * 60e3], '준 시간은 원문에도 남는다');
+  assert.equal(편지.usage.quotaBefore, 20, '부르기 전 몫도 결과를 낸 계정(bake2)의 것이다(5회차 GQ6)');
+  // 한 번에 끝난 회차는 일 한도를 그대로 쓴다
+  p.도구설정('codex', { exec: { bake2: 'answer' }, answer: { report: 'r', unavailable: [], cards: [] }, quota: { bake1: { weekly: 10 }, bake2: { weekly: 20 } } });
+  p.때('2026-12-04', '10:31');
+  await p.돌리기({ GPT부르기 });
+  // (하루 뒤에는 bake1의 막힘이 풀려 어느 계정이 부를지는 고르기에 달렸다 — 여기서는 받은 시간만 본다)
+  assert.deepEqual(준시간.slice(2).map((x) => x[1]), [75 * 60e3], '한 번에 끝난 회차는 일 한도 75분을 그대로 준다');
+  assert.equal(p.편지(p.받은편지().find((n) => n.includes('20261204T1030'))).usage.limitMs, 75 * 60e3);
+});
+
+/** 몫 읽기 답(부르기gpt.몫풀기 꼴). */
+const 몫답 = (weeklyUsedPct) => ({ weeklyUsedPct, sessionUsedPct: 1, weeklyResetsAt: null, sessionResetsAt: null });
+const 계정이름 = (codexHome) => path.basename(codexHome).replace(/^\.codex-/, '');
+
+test('gpt 시간(3회차 GD5): 남은 시간은 부르기 바로 앞에서 잰다 — 37분 31초를 남기고 첫 계정이 한도에 닿은 뒤 다음 계정 조회에 2초가 걸리면, 37분 29초로 부르지 않고 회차를 적고 끝내며(줄은 멈추지 않음) 다음 깸이 새 시간으로 부른다', async (t) => {
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+  const p = await 판(t, { 일들: ['contest-gpt'], 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
+  p.계정('bake1');
+  p.계정('bake2');
+  p.도구설정('codex', { exec: { bake1: 'quota', bake2: 'answer' }, answer: { report: 'r', unavailable: [], cards: [] } });
+  p.때('2026-12-03', '09:00');
+  await p.돌리기();
+  const 기준 = p.때('2026-12-03', '10:31');
+  const 마감 = 기준 + 80 * 60e3; // 85분 − 뒷정리 5분
+  const 준시간 = [];
+  const 몫읽기 = async () => { p.더하기(2000); return 몫답(10); }; // 몫 읽기 한 번에 2초
+  // 첫 부르기는 마감 37분 31초 앞에서 끝난다(가짜 시계)
+  const GPT부르기 = async (a) => { 준시간.push([계정이름(a.codexHome), a.시간ms]); const r = await gpt.GPT부르기(a); p.더하기(마감 - (37 * 60 + 31) * 1e3 - p.지금()); return r; };
+  assert.deepEqual(await p.돌리기({ 몫읽기, GPT부르기 }), { 한일: 'ran', job: 'contest-gpt', result: 'failed', code: 'QUOTA' });
+  assert.deepEqual(준시간, [['bake1', 75 * 60e3]], '조회 2초가 빠진 37분 29초는 75분의 절반보다 짧아 bake2를 부르지 않는다');
+  const s = p.상태();
+  assert.deepEqual([s.state, s.stopReason, s.runs['contest-gpt'].code], ['idle', null, 'QUOTA'], '다음 계정이 남았으니 줄을 멈추지 않는다');
+  p.더하기(2 * 60e3);
+  const r = await p.돌리기({ 몫읽기, GPT부르기: (a) => { 준시간.push([계정이름(a.codexHome), a.시간ms]); return gpt.GPT부르기(a); } });
+  assert.deepEqual([r.한일, r.job, r.result], ['ran', 'contest-gpt', 'empty'], '다음 깸이 같은 회차를 bake2로 돈다');
+  assert.deepEqual(준시간.at(-1), ['bake2', 75 * 60e3], '새 깸은 새 시간이다');
+});
+
+test('gpt 시간(3회차 GD5): 한 번도 부르지 못했으면 「이번에는 돌지 않음」이다 — 원문 · 회차 기록 · 다시 부르기 횟수 · 판정 실패 때를 건드리지 않아 다음 깸이 같은 회차와 묶음을 새 시간으로 돈다(멈춰 있던 줄은 멈춘 채로)', async (t) => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t, { 일들: ['contest-gpt'] });
+  p.계정('bake1');
+  p.도구설정('codex', { answer: { report: 'r', unavailable: [], cards: [] }, quota: { bake1: { weekly: 10 } } });
+  p.때('2026-12-03', '09:00');
+  await p.돌리기();
+  const 앞runs = p.상태().runs;
+  p.때('2026-12-03', '10:31');
+  // 계정 조회가 43분 걸린 것으로 친다 → 남은 37분은 75분의 절반(37분 30초)보다 짧다
+  const 느린몫 = async () => { p.더하기(43 * 60e3); return 몫답(10); };
+  const 회차 = new Date(p.b.서울에서('2026-12-03', '10:30')).toISOString();
+  assert.deepEqual(await p.돌리기({ 몫읽기: 느린몫 }), { 한일: 'not-run', job: 'contest-gpt', slot: 회차, code: 'NO_TIME' });
+  assert.deepEqual([p.실행들().length, p.받은편지().length], [0, 0], '부르지도 원문을 쓰지도 않는다');
+  let s = p.상태();
+  assert.deepEqual([s.state, s.job, s.slot, s.stopReason], ['idle', null, null, null]);
+  assert.deepEqual(s.runs, 앞runs, '회차 기록을 건드리지 않는다');
+  assert.ok(!s.history.some((h) => h.slot === 회차), '실행 기록(상태 문서)에도 싣지 않는다');
+  p.더하기(2 * 60e3);
+  const r = await p.돌리기();
+  assert.deepEqual([r.한일, r.job, r.result], ['ran', 'contest-gpt', 'empty'], '다음 깸이 같은 회차를 돈다');
+  assert.equal(p.상태().runs['contest-gpt'].attempts, 1, '돌지 않은 깸은 다시 부르기 횟수에 들지 않는다');
+
+  // 판정: 몫이 바닥나 멈춘 줄에서 판정 한도 20분의 절반도 못 남기면 부르지 않고, 멈춘 상태를 그대로 되돌린다
+  const q = await 판(t);
+  q.계정('bake1');
+  q.도구설정('codex', { quota: { bake1: { weekly: 10 } } });
+  const 묶음 = 판정.묶음쓰기(q.뿌리, { section: 'contest', cards: [판정카드('a')], criteria: '조건표', cases: [], live: [], now: q.b.서울에서('2026-12-03', '10:00') });
+  const 풀림 = new Date(q.b.서울에서('2026-12-05', '09:00')).toISOString(), 멈춘때 = new Date(q.b.서울에서('2026-12-03', '08:00')).toISOString();
+  q.상태쓰기({ state: 'stopped', stopReason: 'QUOTA', resumeAt: 풀림, since: 멈춘때, startedAt: 멈춘때 });
+  q.때('2026-12-03', '10:05');
+  const 느린몫2 = async () => { q.더하기(71 * 60e3); return 몫답(10); };
+  assert.deepEqual(await q.돌리기({ 몫읽기: 느린몫2 }), { 한일: 'judge-not-run', batchId: 묶음, code: 'NO_TIME' });
+  assert.deepEqual([q.실행들().length, q.받은편지().length], [0, 0], '판정 답 편지를 쓰지 않는다');
+  s = q.상태();
+  assert.deepEqual([s.state, s.stopReason, s.resumeAt, s.since, s.paused, s.job], ['stopped', 'QUOTA', 풀림, 멈춘때, null, null], '멈춰 있던 줄은 멈춘 채로');
+  assert.deepEqual([s.judge.failedAt, s.judge.answered, s.judge.history], [null, [], []], '실패로 적지 않는다');
+  q.더하기(2 * 60e3);
+  const r2 = await q.돌리기();
+  assert.deepEqual([r2.한일, r2.batchId, r2.result], ['judged', 묶음, 'ok'], '30분을 기다리지 않고 다음 깸이 판정한다');
+});
+
+test('gpt 시간(3회차 GD5): 뒷정리의 계정 조회도 이번 깸 안에서만 한다 — 몫 읽기마다 20초가 걸려도 상태를 쓸 30초를 systemd 한도(85분) 안에 남기고, 시간이 없어 읽지 못한 계정은 쓸 수 있는 것으로 보아 줄을 멈추지 않는다', async (t) => {
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+  const 계정들 = Array.from({ length: 12 }, (_, i) => `bake${i + 1}`);
+  const p = await 판(t, { 일들: ['benchmark-gpt'], 설정: { gpt: { accounts: 계정들 } } });
+  for (const a of 계정들) p.계정(a);
+  p.도구설정('codex', { exec: { bake1: 'quota' } });
+  p.때('2026-12-04', '09:00');
+  await p.돌리기();
+  const 기준 = p.때('2026-12-04', '16:31');
+  // 몫 읽기는 받은 한도를 다 쓰고 끝난다(가장 느린 꼴). bake1만 문턱 아래이고, 나머지는 96%라 벤치마킹(85%) · 일반 수집(95%) 어느 쪽에도 못 쓴다
+  const 읽음 = [];
+  const 몫읽기 = async (a) => { const ms = a.시간ms ?? 20e3; 읽음.push([계정이름(a.codexHome), ms]); p.더하기(ms); return 몫답(계정이름(a.codexHome) === 'bake1' ? 10 : 96); };
+  // 첫 계정은 79분 일하다 한도에 닿는다 → 다음 계정 찾기(85%)가 11개를 읽고 못 찾은 뒤, 뒷정리가 일반 수집 문턱(95%)으로 다시 찾는다
+  const GPT부르기 = async (a) => { const r = await gpt.GPT부르기(a); p.더하기(기준 + 79 * 60e3 - p.지금()); return r; };
+  assert.deepEqual(await p.돌리기({ 몫읽기, GPT부르기 }), { 한일: 'ran', job: 'benchmark-gpt', result: 'failed', code: 'QUOTA' });
+  assert.ok(p.지금() <= 기준 + 85 * 60e3 - 30e3, `마지막 몫 읽기가 깸 ${(p.지금() - 기준) / 1e3}초에 끝났다 — 상태를 쓸 30초를 남긴다`);
+  assert.ok(읽음.every(([, ms]) => ms >= 1000 && ms <= 20e3), '한 번의 몫 읽기는 20초 안이고, 1초도 남지 않았으면 읽지 않는다');
+  const s = p.상태();
+  assert.deepEqual([s.state, s.stopReason], ['idle', null], '읽지 못한 계정이 남았으니 줄을 멈추지 않는다');
+  assert.ok(s.quota.accounts.bake1.until > 기준, '한도에 닿은 계정은 막아 둔다');
+});
+
+/**
+ * systemd 시간 값(systemd.time(7)) → ms. 단위 없는 수는 초, 0과 infinity는 한도 없음(Infinity)이다. 낱칸을 이어 쓸 수 있다(「1h 25min」 · 「55s500ms」).
+ * systemd가 읽지 못하는 값은 경고만 하고 그 줄을 버리므로, 시험은 던져서 사람이 보게 한다.
+ */
+function systemd시간(값) {
+  const 단위 = new Map([
+    ...['usec', 'us', 'μs', 'µs'].map((u) => [u, 1e-3]), ...['msec', 'ms'].map((u) => [u, 1]),
+    ...['seconds', 'second', 'sec', 's', ''].map((u) => [u, 1e3]), ...['minutes', 'minute', 'min', 'm'].map((u) => [u, 60e3]),
+    ...['hours', 'hour', 'hr', 'h'].map((u) => [u, 3600e3]), ...['days', 'day', 'd'].map((u) => [u, 864e5]),
+    ...['weeks', 'week', 'w'].map((u) => [u, 7 * 864e5]), ...['months', 'month', 'M'].map((u) => [u, 30.44 * 864e5]),
+    ...['years', 'year', 'y'].map((u) => [u, 365.25 * 864e5]),
+  ]);
+  const v = 값.trim();
+  if (v === 'infinity') return Infinity;
+  const 낱칸 = /\s*(\d+(?:\.\d*)?|\.\d+)\s*([A-Za-zμµ]*)/y;
+  let 합 = 0, i = 0;
+  while (i < v.length) {
+    낱칸.lastIndex = i;
+    const m = 낱칸.exec(v);
+    if (!m || !단위.has(m[2])) throw Error(`systemd가 읽지 못하는 시간 값이다: ${값}`);
+    합 += Number(m[1]) * 단위.get(m[2]);
+    i = 낱칸.lastIndex;
+  }
+  if (!v) throw Error('빈 시간 값');
+  return 합 === 0 ? Infinity : 합;
+}
+
+/**
+ * 서비스 이름 하나에서 systemd v255가 보는 drop-in 곳들(service.d 앞까지, 겹침 포함)을 그 차례로 낸다 — src/shared/dropin.c의
+ * unit_file_find_dirs 그대로다(4회차 GG2). 이름의 곳 → 인스턴스면 틀 이름으로 같은 셈 → 이름(@ 앞)을 마지막 -에서 자른 앞마디(끝이 -면 한 번만
+ * 떼고 그 앞 -까지 남긴다)에 인스턴스를 붙인 이름으로 같은 셈. 그래서 인스턴스 앞마디의 곳(synk-collect-@gpt.service.d)과 그 틀
+ * (synk-collect-@.service.d)도 읽힌다.
+ */
+function systemd드롭인곳(이름) {
+  const 곳들 = [`${이름}.d`];
+  const m = /^([^@]+)@(.*)\.service$/.exec(이름);
+  const 인스턴스 = m && m[2] ? m[2] : null;
+  if (인스턴스 !== null) 곳들.push(...systemd드롭인곳(`${m[1]}@.service`));
+  let 앞 = m ? m[1] : 이름.replace(/\.service$/, '');
+  for (let 뗌 = false; ;) {
+    const i = 앞.lastIndexOf('-');
+    if (i <= 0) return 곳들; // -가 없거나 맨 앞에만 있다
+    if (i + 1 < 앞.length || 뗌) { 앞 = 앞.slice(0, i + 1); break; }
+    앞 = 앞.slice(0, i); 뗌 = true; // 끝의 -는 한 번만 뗀다
+  }
+  return [...곳들, ...systemd드롭인곳(`${앞}${인스턴스 === null ? '' : `@${인스턴스}`}.service`)];
+}
+
+/**
+ * 설정 파일 글 → systemd v255 conf-parser가 한 줄로 읽어 parse_line에 넘기는 줄들(앞뒤 빈칸을 뗀 것)(4회차 GG7). 첫 글자(앞 빈칸 뒤)가 # · ;인
+ * 줄은 이어 쓰는 중에도 건너뛰고 이음을 시작하지도 않는다. 끝에 이스케이프되지 않은 \가 있으면 그것을 빈칸으로 바꾸고 다음 줄을 그대로 잇는다.
+ * 빈 줄은 이음을 끝내고, 글 끝에서 이어 쓰던 줄도 한 줄로 읽는다.
+ */
+function systemd줄들(글) {
+  const 뗌 = (s) => s.replace(/^[ \t\n\r]+|[ \t\n\r]+$/g, ''); // systemd의 WHITESPACE
+  const out = [];
+  let 이음 = null;
+  for (const 줄 of 글.split(/\r\n|\r|\n/)) {
+    if (/^[ \t\n\r]*[#;]/.test(줄)) continue;
+    const p = 이음 === null ? 줄 : 이음 + 줄;
+    let 이스케이프 = false;
+    for (const 글자 of p) 이스케이프 = 이스케이프 ? false : 글자 === '\\';
+    if (이스케이프) { 이음 = p.slice(0, -1) + ' '; continue; }
+    out.push(뗌(p));
+    이음 = null;
+  }
+  if (이음 !== null) out.push(뗌(이음));
+  return out;
+}
+
+/**
+ * 인스턴스 서비스(<이름>@<인스턴스>.service)가 systemd v255에서 실제로 받는 시작 한도(ms)를 단위 폴더의 파일로 셈한다.
+ * 본 파일(인스턴스 파일이 없으면 틀 <이름>@.service)을 읽은 뒤 drop-in을 읽는다. drop-in 곳은 systemd드롭인곳의 차례 뒤에 service.d이고,
+ * 모든 곳의 *.conf를 파일 이름 순으로 한 줄에 세운다. 같은 이름이 여러 곳에 있으면 앞 곳(인스턴스가 가장 앞)의 것만 쓴다. 줄은 systemd줄들로 읽는다.
+ * [Service]의 TimeoutStartSec=와 TimeoutSec=(시작 · 멈춤 둘 다)가 뒤에 읽은 것으로 덮인다. 빈 값은 systemd가 시간으로 읽지 못해(EINVAL) 경고만 하고
+ * 버리는 줄이라 앞서 읽은 한도가 그대로다(4회차 GG6, load-fragment.c config_parse_service_timeout).
+ * 덧은 시험이 끼워 보는 가상 drop-in [{ 곳, 이름, 글 }]이다(같은 곳의 같은 이름이면 실제 파일 대신 쓴다).
+ */
+function systemd시작한도(dir, 단위이름, 덧 = []) {
+  const m = /^([^@]+)@(.+)\.service$/.exec(단위이름);
+  assert.ok(m, `인스턴스 서비스 이름이 아니다: ${단위이름}`);
+  const 틀 = `${m[1]}@.service`;
+  const 본 = fs.existsSync(path.join(dir, 단위이름)) ? 단위이름 : 틀;
+  const 고른 = new Map(); // 파일 이름 → 글
+  for (const 곳 of [...systemd드롭인곳(단위이름), 'service.d']) {
+    for (const x of 덧.filter((d) => d.곳 === 곳)) if (!고른.has(x.이름)) 고른.set(x.이름, x.글);
+    const 자리 = path.join(dir, 곳);
+    if (!fs.existsSync(자리)) continue;
+    for (const f of fs.readdirSync(자리).filter((n) => n.endsWith('.conf'))) if (!고른.has(f)) 고른.set(f, fs.readFileSync(path.join(자리, f), 'utf8'));
+  }
+  let 한도 = 90e3;
+  for (const 글 of [fs.readFileSync(path.join(dir, 본), 'utf8'), ...[...고른.keys()].sort().map((f) => 고른.get(f))]) {
+    let 칸 = null;
+    for (const l of systemd줄들(글)) {
+      if (!l || /^[#;]/.test(l)) continue;
+      const 칸머리 = /^\[([^\]]+)\]$/.exec(l);
+      if (칸머리) { 칸 = 칸머리[1]; continue; }
+      const i = l.indexOf('=');
+      if (칸 !== 'Service' || i < 0) continue;
+      const 키 = l.slice(0, i).trim(), 값 = l.slice(i + 1).trim();
+      if ((키 === 'TimeoutStartSec' || 키 === 'TimeoutSec') && 값 !== '') 한도 = systemd시간(값);
+    }
+  }
+  return 한도;
+}
+
+test('gpt 줄 시간 한도: 코드가 세는 줄 시간은 systemd가 gpt 줄 단위에 실제로 주는 시작 한도(틀과 drop-in을 systemd처럼 합친 값)와 같고, gpt 일과 판정의 한도는 뒷정리 몫을 남긴다', async () => {
+  const { gpt줄시간 } = await 부르기('lib/줄.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  const 단위 = path.join(코드, 'systemd');
+  const gpt단위 = 'synk-collect-lane@gpt.service';
+  assert.equal(systemd시작한도(단위, gpt단위), gpt줄시간.한도, 'systemd가 gpt 줄에 주는 시작 한도와 같다');
+  // 셈 자체(GB6): 뒤 번호 drop-in의 어느 꼴이든, 틀 drop-in도 이름 순으로, 같은 이름은 인스턴스가 이기게 systemd처럼 합친다
+  const 인스턴스곳 = `${gpt단위}.d`, 틀곳 = 'synk-collect-lane@.service.d';
+  const 덧붙여 = (...덧) => systemd시작한도(단위, gpt단위, 덧.map(([곳, 이름, 줄]) => ({ 곳, 이름, 글: `[Service]\n${줄}\n` })));
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=60s']), 60e3, '뒤 번호 drop-in의 TimeoutStartSec=60s가 이긴다');
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=3600']), 3600e3, '단위 없는 수는 초다');
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=1h 25min']), 85 * 60e3, '낱칸을 이어 쓴 꼴');
+  // 빈 값은 systemd가 시간으로 읽지 못해 버리는 줄이다 — 기본값(90초)으로 돌리지 않고 앞서 읽은 한도를 그대로 둔다(4회차 GG6)
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=']), gpt줄시간.한도, '빈 값 앞에 읽은 85분이 그대로다');
+  assert.equal(덧붙여([인스턴스곳, '80-a.conf', 'TimeoutStartSec=60s'], [인스턴스곳, '90-b.conf', 'TimeoutSec=']), 60e3, '뒤 파일의 빈 TimeoutSec=도 앞 값을 지우지 않는다');
+  assert.equal(덧붙여([틀곳, '90-late.conf', 'TimeoutSec=1h']), 3600e3, '틀 drop-in도 합치고, TimeoutSec=도 시작 한도를 정한다');
+  // drop-in 곳은 systemd v255 dropin.c의 차례다(4회차 GG2): 대시 앞마디에 인스턴스를 붙인 곳과 그 틀까지 읽고, 같은 이름은 앞 곳이 가린다
+  assert.deepEqual(systemd드롭인곳(gpt단위), [인스턴스곳, 틀곳, 'synk-collect-.service.d', 'synk-.service.d', 'synk-collect-@gpt.service.d', 'synk-collect-@.service.d',
+    'synk-.service.d', 'synk-@gpt.service.d', 'synk-@.service.d']);
+  assert.equal(덧붙여(['synk-collect-@gpt.service.d', '90-short.conf', 'TimeoutStartSec=60s']), 60e3, '대시 앞마디에 인스턴스를 붙인 곳의 60초가 실제 한도다');
+  for (const [곳, 값, ms] of [['synk-collect-@.service.d', '2min', 120e3], ['synk-@gpt.service.d', '3min', 180e3], ['synk-@.service.d', '4min', 240e3], ['synk-.service.d', '5min', 300e3], ['service.d', '6min', 360e3]]) {
+    assert.equal(덧붙여([곳, '90-late.conf', `TimeoutStartSec=${값}`]), ms, 곳);
+  }
+  assert.equal(덧붙여([틀곳, '90-x.conf', 'TimeoutStartSec=2min'], ['synk-collect-@gpt.service.d', '90-x.conf', 'TimeoutStartSec=60s']), 120e3, '같은 이름이면 틀 곳이 인스턴스 앞마디 곳을 가린다');
+  assert.equal(덧붙여(['synk-collect-.service.d', '90-x.conf', 'TimeoutStartSec=2min'], ['synk-collect-@gpt.service.d', '90-x.conf', 'TimeoutStartSec=60s']), 120e3, '틀의 앞마디 곳이 인스턴스 앞마디 곳보다 앞이다');
+  assert.equal(덧붙여(['synk-@gpt.service.d', '90-x.conf', 'TimeoutStartSec=3min'], ['service.d', '90-x.conf', 'TimeoutStartSec=60s']), 180e3, 'service.d는 맨 뒤다');
+  // 줄 읽기는 systemd v255 conf-parser다(4회차 GG7): 이어 쓰는 중의 주석 줄은 건너뛰고 남은 줄을 잇는다
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=1h \\\n# 주석\n  ; 주석\n  25min']), 85 * 60e3, '주석을 사이에 둔 1h 25min');
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=1h\\\n25min']), 85 * 60e3, '끝의 \\는 빈칸으로 바뀌어 잇는다');
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=1h \\\n\n25min']), 3600e3, '빈 줄은 이음을 끝낸다');
+  assert.equal(덧붙여([인스턴스곳, '90-late.conf', '# 메모 \\\nTimeoutStartSec=5min']), 300e3, '\\로 끝나는 주석 줄은 다음 줄을 삼키지 않는다');
+  assert.equal(systemd시작한도(단위, gpt단위, [{ 곳: 인스턴스곳, 이름: '90-late.conf', 글: '[Service]\nTimeoutStartSec=1h \\' }]), 3600e3, '줄바꿈 없는 글 끝의 이음도 한 줄로 읽는다');
+  assert.equal(덧붙여([틀곳, '10-lane.conf', 'TimeoutStartSec=60s']), gpt줄시간.한도, '같은 이름이면 인스턴스 drop-in이 틀 것을 가린다');
+  assert.equal(덧붙여([인스턴스곳, '20-a.conf', 'TimeoutStartSec=60s'], [틀곳, '30-b.conf', 'TimeoutStartSec=85min']), 85 * 60e3, '곳이 아니라 파일 이름 순이다');
+  assert.equal(덧붙여([인스턴스곳, '30-b.conf', 'TimeoutStartSec=60s'], [틀곳, '20-a.conf', 'TimeoutStartSec=85min']), 60e3);
+  assert.equal(덧붙여(['synk-collect-.service.d', '90-late.conf', 'TimeoutStartSec=2min']), 120e3, '이름 앞마디 곳도 읽는다');
+  assert.equal(systemd시작한도(단위, gpt단위, [{ 곳: 인스턴스곳, 이름: '90-late.conf', 글: '[Unit]\nTimeoutStartSec=60s\n' }]), gpt줄시간.한도, '[Service] 밖의 줄은 systemd도 쓰지 않는다');
+  assert.throws(() => 덧붙여([인스턴스곳, '90-late.conf', 'TimeoutStartSec=85분']), /읽지 못하는/);
+  for (const [값, ms] of [['5100', 5100e3], ['85min', 85 * 60e3], ['85 min', 85 * 60e3], ['1.5h', 5400e3], ['5min 20s', 320e3], ['55s500ms', 55.5e3], ['2 hours', 7200e3], ['infinity', Infinity], ['0', Infinity]]) {
+    assert.equal(systemd시간(값), ms, 값);
+  }
+  assert.ok(gpt줄시간.뒷정리 >= 3 * 60e3);
+  assert.ok(gpt줄시간.쓰기 > 0 && gpt줄시간.쓰기 < gpt줄시간.뒷정리, '몫 읽기를 끝낸 뒤 상태를 쓸 몫이 뒷정리 안에 있다');
+  assert.ok(gpt줄시간.판정 <= gpt줄시간.한도 - gpt줄시간.뒷정리, '판정 한도가 뒷정리 몫을 남긴다');
+  for (const job of 목록읽기().filter((j) => j.lane === 'gpt')) assert.ok(job.timeoutMin * 60e3 <= gpt줄시간.한도 - gpt줄시간.뒷정리, `${job.id} 시간 한도가 뒷정리 몫을 남긴다`);
+});
+
+test('muse 줄 시간 한도: muse 줄 단위도 systemd에서 gpt 줄과 같은 시작 한도(85분)를 받아 코드가 같은 값으로 세고, muse 일마다(공식 게시판 훑기 둘과 그 뒤에 더한 일) 한도는 뒷정리 몫을 남긴다', async () => {
+  const { gpt줄시간 } = await 부르기('lib/줄.mjs');
+  const { 목록읽기 } = await 부르기('lib/목록.mjs');
+  assert.equal(systemd시작한도(path.join(코드, 'systemd'), 'synk-collect-lane@muse.service'), gpt줄시간.한도, 'systemd가 muse 줄에 주는 시작 한도와 같다');
+  const 일들 = 목록읽기().filter((j) => j.lane === 'muse');
+  for (const id of ['contest-muse', 'info-muse']) assert.ok(일들.some((j) => j.id === id), `${id}는 muse 줄 일이다`);
+  for (const job of 일들) assert.ok(job.timeoutMin * 60e3 <= gpt줄시간.한도 - gpt줄시간.뒷정리, `${job.id} 시간 한도가 뒷정리 몫을 남긴다`);
+});
+
 test('gpt 판정: 묶음을 웹 검색 없이(medium) 판정해 inbox/gpt에 답을 쓰고, 수집 몫이 바닥나 멈춘 동안에도 98% 아래 계정이 있으면 판정은 돈다', async (t) => {
   const 판정 = await 부르기('lib/판정.mjs');
   const p = await 판(t, { 일들: ['contest-gpt'] });
@@ -457,6 +798,77 @@ test('gpt 판정: 묶음을 웹 검색 없이(medium) 판정해 inbox/gpt에 답
   assert.deepEqual([s.state, s.stopReason, s.resumeAt], ['stopped', 'QUOTA', new Date(풀림).toISOString()], '판정 뒤 멈춘 상태로 돌아간다');
   p.때('2026-12-03', '10:40');
   assert.deepEqual(await p.돌리기(), { 한일: 'stopped', code: 'QUOTA' }, '답한 묶음은 다시 판정하지 않는다');
+});
+
+test('gpt 판정(5회차 GQ4): 계정을 바꾸다 자정을 넘기면 다음 계정의 요청문에는 그때의 날짜가 들어간다', async (t) => {
+  const gpt = await 부르기('lib/부르기gpt.mjs');
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t, { 설정: { gpt: { accounts: ['bake1', 'bake2'] } } });
+  p.계정('bake1'); p.계정('bake2');
+  p.도구설정('codex', { exec: { bake1: 'quota' }, quota: { bake1: { weekly: 10 }, bake2: { weekly: 10 } } });
+  판정.묶음쓰기(p.뿌리, { section: 'contest', cards: [판정카드('a')], criteria: '조건표', cases: [], live: [], now: p.b.서울에서('2026-12-04', '23:00') });
+  p.때('2026-12-04', '23:59');
+  const GPT부르기 = async (a) => { const r = await gpt.GPT부르기(a); p.더하기(2 * 60e3); return r; };
+  assert.equal((await p.돌리기({ GPT부르기 })).result, 'ok');
+  assert.deepEqual(p.실행들().map((x) => [x.계정, /오늘은 (\S+)\(서울\)/.exec(x.프롬프트)[1], /어제\((\S+)\)보다/.exec(x.프롬프트)[1]]),
+    [['bake1', '2026-12-04', '2026-12-03'], ['bake2', '2026-12-05', '2026-12-04']]);
+});
+
+test('gpt 판정: 답의 id가 모두 묶음 밖이면 판정하지 못한 답(BAD_OUTPUT)으로 적고 그 묶음을 답한 것으로 치지 않아, 30분 뒤 다시 판정한다', async (t) => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t);
+  p.계정('bake1');
+  p.도구설정('codex', { foreignIds: true, quota: { bake1: { weekly: 10 } } });
+  const batchId = 판정.묶음쓰기(p.뿌리, { section: 'contest', cards: [판정카드('a'), 판정카드('b')], criteria: '조건표', cases: [], live: [], now: p.b.서울에서('2026-12-03', '10:00') });
+  p.때('2026-12-03', '10:05');
+  assert.deepEqual(await p.돌리기(), { 한일: 'judged', batchId, result: 'failed', code: 'BAD_OUTPUT', judged: 0 });
+  const 답 = p.편지(p.받은편지().find((n) => n.startsWith(`judge-${batchId}-`)));
+  assert.deepEqual([답.status, 답.code, 답.results], ['failed', 'BAD_OUTPUT', []], '선별이 실패한 답으로 받아 카드를 다시 묶게 한다');
+  let s = p.상태();
+  assert.ok(!s.judge.answered.includes(batchId), '답한 묶음으로 치지 않는다');
+  assert.deepEqual([s.judge.history.at(-1).result, s.judge.history.at(-1).code, s.judge.history.at(-1).judged], ['failed', 'BAD_OUTPUT', 0]);
+  assert.equal(s.state, 'idle');
+  p.때('2026-12-03', '10:20');
+  assert.deepEqual(await p.돌리기(), { 한일: 'none' }, '실패 뒤 30분 안에는 다시 부르지 않는다');
+  p.도구설정('codex', { quota: { bake1: { weekly: 10 } } });
+  p.때('2026-12-03', '10:36');
+  const r = await p.돌리기();
+  assert.deepEqual([r.한일, r.batchId, r.result, r.judged], ['judged', batchId, 'ok', 2], '묶음이 대기 폴더에 남아 있으면 다시 판정한다');
+  s = p.상태();
+  assert.ok(s.judge.answered.includes(batchId));
+});
+
+test('판정 묶음 차례: 기다리는 묶음은 칸 이름이 아니라 만든 시각 순(오래된 것부터)이고, gpt 줄은 가장 오래된 묶음부터 판정한다', async (t) => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const p = await 판(t);
+  p.계정('bake1');
+  p.도구설정('codex', { quota: { bake1: { weekly: 10 } } });
+  const 쓰기 = (칸, n, 날, 때) => 판정.묶음쓰기(p.뿌리, { section: 칸, cards: [판정카드(n, 칸)], criteria: '', cases: [], live: [], now: p.b.서울에서(날, 때) });
+  const 오후 = 쓰기('content', 3, '2026-12-03', '15:00');
+  const 오전 = 쓰기('info', 2, '2026-12-03', '09:00');
+  const 어제 = 쓰기('info', 1, '2026-12-02', '23:59');
+  const 벤치 = 쓰기('benchmark', 4, '2026-12-03', '09:00');
+  assert.deepEqual(판정.기다리는묶음(p.뿌리), [어제, ...[오전, 벤치].sort(), 오후], '만든 시각이 같으면 이름 차례');
+  p.때('2026-12-03', '15:05');
+  const r = await p.돌리기();
+  assert.deepEqual([r.한일, r.batchId, r.result], ['judged', 어제, 'ok'], '칸 이름이 뒤인 어제 묶음부터 판정한다');
+});
+
+test('판정 요청문: 카드 · 조건표 · 사람이 살린 예 · 살아 있는 카드의 글을 그대로 싣는다 — $& · $$ · $` · $\' 같은 치환 글과 {{카드}} 같은 자리 글을 다시 풀지 않는다', async () => {
+  const 판정 = await 부르기('lib/판정.mjs');
+  const batch = {
+    section: 'contest',
+    criteria: '조건 $& 표 $$ 끝 {{카드}} {{잘못거른예}}',
+    cases: [{ title: "사례 $' 제목", reason: '까닭 $`', status: '써 볼 것', note: '메모 $1 {{살아있는카드}}' }],
+    live: [{ id: 'contest:live', title: '살아 있는 $& 카드 {{칸}}', organizer: null, deadline: null }],
+    cards: [{ ...판정카드('c'), title: 'JavaScript $& 활용 $$ {{조건표}}' }],
+  };
+  const 글 = 판정.판정프롬프트(batch);
+  assert.match(글, /^# 수집 카드 판정 · contest\n/);
+  assert.ok(글.includes(`## 조건표\n\n${batch.criteria}\n`), '조건표를 그대로 싣는다');
+  assert.ok(글.includes("- 사례 $' 제목: 걸렀던 까닭 「까닭 $`」 → 사람이 「써 볼 것」로 살림(메모: 메모 $1 {{살아있는카드}})\n"), '사람이 살린 예를 그대로 싣는다');
+  assert.ok(글.includes(`\n${JSON.stringify(batch.live)}\n`), '살아 있는 카드를 그대로 싣는다');
+  assert.equal(글.split('## 이번 카드').at(-1).trim(), JSON.stringify(batch.cards), '이번 카드 칸에는 카드 JSON만 그대로 있다');
 });
 
 test('몫 읽기: codex app-server에 account/rateLimits/read를 물어 주간 · 5시간 몫과 풀리는 시각을 읽는다', async (t) => {
@@ -663,6 +1075,41 @@ test('docs 줄: gws 오류 원문은 남기지 않고 코드만 적으며, 인�
   collectedStatusDoc(doc);
 });
 
+test('docs 줄 회차: 블록에 적힌 날짜 · 시각에서 가장 가까운 그 일의 회차를 고른다(서버가 읽은 때가 아님) — 정시에서 몇 분 어긋난 블록을 다음 날 읽어도 블록 날의 회차이고, 아직 오지 않은 회차를 적은 블록만 지금 앞의 회차로 친다', async (t) => {
+  const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini', 'info-gemini-univ'], 설정: { docs: { 'contest-gemini': 문서id, 'info-gemini-univ': 문서id } } });
+  const 답 = { report: 'Gemini 조사', unavailable: [], cards: [] };
+  p.도구설정('gws', { docs: { [문서id]: [
+    블록('contest-gemini@2026-12-04T09:02', 답), // 금요일 09시 태스크가 실제 시각을 적었다
+    블록('info-gemini-univ@2026-12-04T12:58', 답), // 13시 태스크가 조금 일찍 돌았다(01시보다 13시에 가깝다)
+    블록('contest-gemini@2026-12-09T09:00', 답), // 날짜가 틀린 블록(아직 오지 않은 회차)
+  ].join('\n') } });
+  p.때('2026-12-05', '09:10'); // 토요일에 처음 읽는다
+  assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 3 });
+  const 회차 = (날, 때) => new Date(p.b.서울에서(날, 때)).toISOString();
+  const 편지들 = p.받은편지('docs').map((n) => [n.replace(/-[0-9a-f]{8}\.json$/, ''), p.편지(n, 'docs').slot]);
+  assert.deepEqual(편지들, [
+    ['contest-gemini-20261204T0900', 회차('2026-12-04', '09:00')],
+    ['contest-gemini-20261205T0900', 회차('2026-12-05', '09:00')],
+    ['info-gemini-univ-20261204T1300', 회차('2026-12-04', '13:00')],
+  ]);
+  const 기록 = p.상태().history.map((h) => [h.job, h.slot]);
+  assert.deepEqual(기록, [['contest-gemini', 회차('2026-12-04', '09:00')], ['info-gemini-univ', 회차('2026-12-04', '13:00')], ['contest-gemini', 회차('2026-12-05', '09:00')]], '실행 기록도 블록 날의 회차로 남긴다');
+});
+
+test('블록 줄: 글을 앞에서부터 끝난 블록 · 덜 쓴 블록 · 블록 밖 글로 펴고, 블록 사이 빈 줄과 문서가 붙이는 보이지 않는 글자는 건너뛴다', async () => {
+  const 문서 = await 부르기('lib/문서읽기.mjs');
+  const 답 = { report: 'r', unavailable: [], cards: [] };
+  const 가 = 블록('contest-gemini@2026-12-03T09:00', 답), 나 = 블록('contest-gemini@2026-12-04T09:00', 답, { 끝: false }), 다 = 블록('contest-gemini@2026-12-05T09:00', 답);
+  const 글 = ['', '​', 가, '', 나, 다, ' 뒤 메모', ''].join('\n');
+  const 줄 = 문서.블록줄(글);
+  assert.deepEqual(줄.map((x) => [x.꼴, x.회차id ?? null]), [['블록', 'contest-gemini@2026-12-03T09:00'], ['덜씀', 'contest-gemini@2026-12-04T09:00'], ['블록', 'contest-gemini@2026-12-05T09:00'], ['글', null]]);
+  assert.equal(글.slice(줄[0].시작자리, 줄[0].끝자리), 가 + '\n', '끝난 블록은 BEGIN부터 END 줄 끝까지다');
+  assert.equal(글.slice(줄[1].시작자리, 줄[1].끝자리), 나 + '\n', '덜 쓴 블록은 다음 BEGIN 앞까지다');
+  assert.equal(글.slice(줄[3].시작자리, 줄[3].끝자리), ' 뒤 메모\n', '마지막 블록 뒤의 글');
+  assert.deepEqual(문서.블록찾기(글).map((x) => x.회차id), ['contest-gemini@2026-12-03T09:00', 'contest-gemini@2026-12-05T09:00'], '블록 찾기는 끝난 블록만 낸다');
+  assert.deepEqual(문서.블록줄(['제목', 가].join('\n')).map((x) => x.꼴), ['글', '블록'], '맨 앞의 글도 블록 밖 글이다');
+});
+
 test('블록 찾기: 줄 머리의 표식만 친다 — JSON 문자열 안의 BEGIN · END 글은 다음 시작이나 끝으로 보지 않고, 문서가 붙이는 사용자 정의 문자(U+EC03 · U+EC02)는 그대로 읽는다', async () => {
   const 문서 = await 부르기('lib/문서읽기.mjs');
   const 표 = 'contest-gemini@2026-12-03T09:00';
@@ -681,20 +1128,22 @@ test('블록 찾기: 줄 머리의 표식만 친다 — JSON 문자열 안의 BE
     'END 없이 다음 BEGIN 줄이 오면 덜 쓴 블록이다');
 });
 
-test('docs 줄 문서 크기 정리: 글이 25만 자를 넘으면 받은 지 2시간 넘은 끝난 블록 가운데 가장 뒤 블록의 END 줄 끝까지를 문서 맨 앞부터 한 번에 지우고(읽은 판에만), 뒤 글과 쓰는 중인 블록은 남기며, 실패하면 알림만 남기고 다음 바퀴에 다시 한다', async (t) => {
+// 문서를 25만 자 넘게 만드는 큰 블록의 답(보고 글이 길다)
+const 큰답 = { report: '가'.repeat(250_001), unavailable: [], cards: [] };
+
+test('docs 줄 문서 크기 정리: 글이 25만 자를 넘으면 문서 맨 앞부터 이어진 안전한 블록(받아 쓸 수 있게 보관한 지 2시간 넘음 · 사흘 넘음)의 마지막 END 줄 끝까지를 한 번에 지우고(읽은 판에만), 방금 받은 블록과 쓰는 중인 블록은 남기며, 실패하면 알림만 남기고 다음 바퀴에 다시 한다', async (t) => {
   const { 상태문서 } = await 부르기('lib/상태.mjs');
   const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정: { docs: { 'contest-gemini': 문서id } } });
   const 답 = { report: 'Gemini 조사', unavailable: [], cards: [] };
-  const 앞글 = '가'.repeat(250_001);
-  const 옛 = 블록('contest-gemini@2026-12-02T09:00', 답), 새 = 블록('contest-gemini@2026-12-03T09:00', 답), 쓰는중 = 블록('contest-gemini@2026-12-03T12:00', 답, { 끝: false });
+  const 옛 = 블록('contest-gemini@2026-12-02T09:00', 큰답), 새 = 블록('contest-gemini@2026-12-03T09:00', 답), 쓰는중 = 블록('contest-gemini@2026-12-03T12:00', 답, { 끝: false });
   const 지우기들 = (q = p) => q.기록('gws').filter((x) => x.argv[2] === 'batchUpdate');
   const 문서글 = (q = p) => JSON.parse(fs.readFileSync(path.join(q.도구, 'gws.json'), 'utf8')).docs[문서id];
-  p.도구설정('gws', { docs: { [문서id]: [앞글, 옛].join('\n') } });
+  p.도구설정('gws', { docs: { [문서id]: 옛 } });
   p.때('2026-12-03', '09:40');
   assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 1 });
   assert.equal(지우기들().length, 0, '받은 지 2시간이 안 된 블록은 지우지 않는다');
   // 그사이 Gemini가 문서를 고쳐 읽은 판이 아니면 지우기가 거절된다 → 알림 코드만 남기고 줄은 멈추지 않는다
-  const 온글 = [앞글, 옛, 새, 쓰는중].join('\n');
+  const 온글 = [옛, 새, 쓰는중].join('\n');
   p.도구설정('gws', { docs: { [문서id]: 온글 }, conflict: true });
   p.때('2026-12-03', '12:00');
   assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 1 });
@@ -712,7 +1161,7 @@ test('docs 줄 문서 크기 정리: 글이 25만 자를 넘으면 받은 지 2�
   assert.deepEqual(x.argv.slice(0, 5), ['docs', 'documents', 'batchUpdate', '--params', JSON.stringify({ documentId: 문서id })]);
   assert.deepEqual(JSON.parse(x.argv[x.argv.indexOf('--json') + 1]), {
     writeControl: { requiredRevisionId: 'rev-1' },
-    requests: [{ deleteContentRange: { range: { startIndex: 1, endIndex: 1 + 앞글.length + 1 + 옛.length + 1, tabId: 't.0' } } }],
+    requests: [{ deleteContentRange: { range: { startIndex: 1, endIndex: 1 + 옛.length + 1, tabId: 't.0' } } }],
   });
   assert.deepEqual([x.home, x.configDir, x.keyring], [p.홈, path.join(p.홈, '.config', 'gws-docs'), 'file'], '읽기와 같은 환경으로 부른다');
   assert.equal(문서글(), [새, 쓰는중].join('\n'));
@@ -725,12 +1174,128 @@ test('docs 줄 문서 크기 정리: 글이 25만 자를 넘으면 받은 지 2�
 
   // 사흘 넘은 블록은 받지 않았어도(어차피 받지 않는다) 첫 바퀴에 지운다
   const q = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정: { docs: { 'contest-gemini': 문서id } } });
-  const 묵은 = 블록('contest-gemini@2026-11-28T09:00', 답);
-  q.도구설정('gws', { docs: { [문서id]: [앞글, 묵은, 새].join('\n') } });
+  const 묵은 = 블록('contest-gemini@2026-11-28T09:00', 큰답);
+  q.도구설정('gws', { docs: { [문서id]: [묵은, 새].join('\n') } });
   q.때('2026-12-03', '12:00');
   assert.deepEqual(await q.돌리기(), { 한일: 'read', 받음: 1 });
-  assert.equal(JSON.parse(지우기들(q)[0].argv.at(-1)).requests[0].deleteContentRange.range.endIndex, 1 + 앞글.length + 1 + 묵은.length + 1);
+  assert.equal(JSON.parse(지우기들(q)[0].argv.at(-1)).requests[0].deleteContentRange.range.endIndex, 1 + 묵은.length + 1);
   assert.equal(문서글(q), 새);
+});
+
+/** 문서 정리 판: 09:40에 먼저 읽어 받을 것을 받고, 12:00(2시간 20분 뒤)에 다시 읽어 정리한다. */
+async function 정리판(t, 먼저, 나중 = 먼저) {
+  const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정: { docs: { 'contest-gemini': 문서id } } });
+  p.도구설정('gws', { docs: { [문서id]: 먼저.join('\n') } });
+  p.때('2026-12-03', '09:40');
+  await p.돌리기();
+  p.도구설정('gws', { docs: { [문서id]: 나중.join('\n') } });
+  p.때('2026-12-03', '12:00');
+  await p.돌리기();
+  return {
+    p,
+    지움: () => p.기록('gws').filter((x) => x.argv[2] === 'batchUpdate').map((x) => JSON.parse(x.argv.at(-1)).requests[0].deleteContentRange.range.endIndex),
+    글: () => JSON.parse(fs.readFileSync(path.join(p.도구, 'gws.json'), 'utf8')).docs[문서id],
+    막힘: () => p.상태().alerts.filter((a) => a.code === 'DOC_TRIM_BLOCKED').length,
+  };
+}
+const 작은답 = { report: 'Gemini 조사', unavailable: [], cards: [] };
+const 받은큰 = 블록('contest-gemini@2026-12-03T09:00', 큰답); // 09:40에 받아 12:00에는 받은 지 2시간이 넘는다
+
+test('docs 줄 문서 크기 정리(GD4): 방금 받은 블록 뒤에 사흘 넘은 블록이 붙어도 방금 받은 블록 앞에서 멈추고, 블록 사이 빈 줄 · 보이지 않는 글자는 이어짐을 끊지 않는다', async (t) => {
+  const 옛 = 블록('contest-gemini@2026-12-02T09:00', 큰답), 묵은 = 블록('contest-gemini@2026-11-28T09:00', 작은답);
+  const 새 = 블록('contest-gemini@2026-12-03T09:00', 작은답), 묵은2 = 블록('contest-gemini@2026-11-27T09:00', 작은답);
+  const x = await 정리판(t, [옛], [옛, '', '​', 묵은, 새, 묵은2]);
+  assert.deepEqual(x.지움(), [1 + [옛, '', '​', 묵은].join('\n').length + 1], '옛 · 묵은 블록의 END 줄 끝까지만 지운다');
+  assert.equal(x.글(), [새, 묵은2].join('\n'), '방금 받은 새 블록과 그 뒤는 남는다');
+  assert.equal(x.막힘(), 0, '2시간 지나면 풀리는 것은 알리지 않는다');
+});
+
+test('docs 줄 문서 크기 정리(GF1): END 없는 앞 회차 뒤에 받은 지 2시간 넘은 회차가 있어도 지우지 않고, 덜 쓴 채 멈춘 블록 때문에 줄이지 못했다고 알린다', async (t) => {
+  const 덜씀 = 블록('contest-gemini@2026-12-02T09:00', 작은답, { 끝: false });
+  const x = await 정리판(t, [덜씀, 받은큰]);
+  assert.deepEqual([x.지움(), x.글()], [[], [덜씀, 받은큰].join('\n')]);
+  assert.equal(x.막힘(), 1);
+});
+
+test('docs 줄 문서 크기 정리(GG1): 이 문서에 연결되지 않은 일의 블록(받지 않음) 뒤에 받은 블록이 있어도 지우지 않는다', async (t) => {
+  const 남의 = 블록('content-gemini-1200@2026-12-02T12:00', 작은답);
+  const x = await 정리판(t, [남의, 받은큰]);
+  assert.deepEqual([x.지움(), x.글()], [[], [남의, 받은큰].join('\n')]);
+  assert.equal(x.막힘(), 0, '사흘이 지나면 풀리니 알리지 않는다');
+});
+
+test('docs 줄 문서 크기 정리(GG2): 꼴이 틀려 BAD_OUTPUT으로 받은 블록은 받은 지 2시간이 지나도 사흘 동안 문서에 남기고(고쳐 다시 받을 수 있는 유일한 원문), 사흘이 지나면 그 뒤 블록까지 지운다', async (t) => {
+  const 깨진 = ['SYNK-COLLECT-BEGIN contest-gemini@2026-12-02T09:00', '깨진 글', 'SYNK-COLLECT-END contest-gemini@2026-12-02T09:00'].join('\n');
+  const x = await 정리판(t, [깨진, 받은큰]);
+  const 깨진편지 = x.p.받은편지('docs').map((n) => x.p.편지(n, 'docs')).find((b) => b.usage.block === 'contest-gemini@2026-12-02T09:00');
+  assert.deepEqual([깨진편지.status, 깨진편지.code, 깨진편지.text], ['failed', 'BAD_OUTPUT', null]);
+  assert.deepEqual([x.지움(), x.글()], [[], [깨진, 받은큰].join('\n')]);
+  assert.equal(x.막힘(), 0);
+  x.p.때('2026-12-06', '09:00');
+  await x.p.돌리기();
+  assert.deepEqual(x.지움(), [1 + [깨진, 받은큰].join('\n').length], '사흘 지난 깨진 블록과 그 뒤 받은 블록을 지운다(본문 마지막 줄바꿈은 남긴다)');
+});
+
+test('docs 줄(GB7): 꼴이 틀려 BAD_OUTPUT으로 받은 블록을 사흘 안에 문서에서 고치면 같은 회차로 다시 받는다(받은 표의 열쇠는 회차 id와 본문이다) — 고친 블록도 한 번만 받는다', async (t) => {
+  const p = await 판(t, { 줄: 'docs', 일들: ['contest-gemini'], 설정: { docs: { 'contest-gemini': 문서id } } });
+  const 표 = 'contest-gemini@2026-12-02T09:00';
+  p.도구설정('gws', { docs: { [문서id]: [`SYNK-COLLECT-BEGIN ${표}`, '깨진 글', `SYNK-COLLECT-END ${표}`].join('\n') } });
+  p.때('2026-12-03', '09:40');
+  assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 1 });
+  p.도구설정('gws', { docs: { [문서id]: 블록(표, { report: '고친 조사', unavailable: [], cards: [카드(3)] }) } });
+  p.때('2026-12-03', '09:51');
+  assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 1 }, '고친 블록을 받는다');
+  const 편지들 = p.받은편지('docs').map((n) => p.편지(n, 'docs')).filter((b) => b.usage.block === 표).sort((a, b) => a.finishedAt.localeCompare(b.finishedAt));
+  assert.deepEqual(편지들.map((b) => [b.status, b.code, b.cards.length]), [['failed', 'BAD_OUTPUT', 0], ['ok', null, 1]]);
+  assert.equal(편지들[0].slot, 편지들[1].slot, '같은 회차로 받는다');
+  p.때('2026-12-03', '10:02');
+  assert.deepEqual(await p.돌리기(), { 한일: 'read', 받음: 0 }, '고친 블록도 한 번만 받는다');
+});
+
+test('블록 줄 END 줄(3회차 GD4, 4회차 GG1): END 줄은 표식과 회차 id만 있는 줄일 때만 끝이다 — 뒤에 글이 붙은 줄은 끝이 아니라 그 블록은 덜씀이고(뒤에 제대로 된 END 줄이 와도), 뒤의 빈칸 · CR · 문서가 붙이는 보이지 않는 글자 · 글 끝은 끝으로 읽는다', async () => {
+  const 문서 = await 부르기('lib/문서읽기.mjs');
+  const 표 = 'contest-gemini@2026-12-03T09:00';
+  const 앞 = [`SYNK-COLLECT-BEGIN ${표}`, JSON.stringify(작은답)];
+  const 펴기 = (...뒤) => 문서.블록줄([...앞, ...뒤].join('\n')).map((x) => x.꼴);
+  assert.deepEqual(펴기(`SYNK-COLLECT-END ${표} 운영 메모`, '다음 글'), ['덜씀'], '메모가 붙은 END 줄은 끝이 아니다');
+  assert.deepEqual(펴기(`SYNK-COLLECT-END ${표}메모`), ['덜씀'], '회차 id 뒤에 바로 붙은 글도 끝이 아니다');
+  assert.deepEqual(펴기(`SYNK-COLLECT-END ${표} \t\r`, '다음 글'), ['블록', '글'], '뒤의 빈칸 · CR은 끝으로 읽는다');
+  assert.deepEqual(펴기(`SYNK-COLLECT-END ${표}`, '다음 글'), ['블록', '글'], '문서가 붙이는 보이지 않는 글자도');
+  assert.deepEqual(펴기(`SYNK-COLLECT-END  ${표}`), ['블록'], '표식과 id 사이 빈칸이 여럿이어도 · 글 끝에 있어도');
+  // 메모가 붙은 END 줄 뒤에 제대로 된 END 줄이 와도 그 블록은 덜씀이다 — 제대로 된 줄까지를 블록으로 읽으면 메모 줄이 문서 정리가 지우는
+  // 범위(끝자리 앞)에 든다(4회차 GG1). 다음 블록이 오면 덜씀의 끝자리는 그 BEGIN 줄 머리이고, 다음 블록은 따로 끝난 블록으로 읽는다
+  for (const 메모 of [`SYNK-COLLECT-END ${표} 운영 메모`, `SYNK-COLLECT-END ${표}메모`]) {
+    assert.deepEqual(펴기(메모, `SYNK-COLLECT-END ${표}`, '남길 글'), ['덜씀'], 메모);
+    const 다음 = 'contest-gemini@2026-12-03T10:00';
+    const 글 = [...앞, 메모, `SYNK-COLLECT-END ${표}`, '남길 글', `SYNK-COLLECT-BEGIN ${다음}`, JSON.stringify(작은답), `SYNK-COLLECT-END ${다음}`].join('\n');
+    const 줄 = 문서.블록줄(글);
+    assert.deepEqual(줄.map((x) => [x.꼴, x.회차id]), [['덜씀', 표], ['블록', 다음]]);
+    assert.equal(글.slice(줄[0].끝자리), `SYNK-COLLECT-BEGIN ${다음}\n${JSON.stringify(작은답)}\nSYNK-COLLECT-END ${다음}`, '덜씀은 다음 BEGIN 줄 머리까지다');
+    assert.deepEqual(문서.블록찾기(글).map((x) => x.회차id), [다음], '메모가 붙은 블록은 받을 블록에 들지 않는다');
+  }
+  // 다른 회차의 END 줄은 이 블록의 끝을 정하지 않는다
+  assert.deepEqual(펴기('SYNK-COLLECT-END contest-gemini@2026-12-02T09:00', `SYNK-COLLECT-END ${표}`), ['블록']);
+});
+
+test('docs 줄 END 줄(3회차 GD4, 4회차 GG1): END 줄 뒤에 운영 메모가 붙은 블록은 그 뒤에 제대로 된 END 줄이 와도 받지 않고, 문서 정리도 그 줄째 지우지 않으며 맨 앞이면 줄이지 못했다고 알린다', async (t) => {
+  const 표 = 'contest-gemini@2026-12-02T09:00';
+  const 메모줄 = `SYNK-COLLECT-END ${표} 운영 메모: 지우지 마세요`;
+  for (const 메모블록 of [[블록(표, 큰답, { 끝: false }), 메모줄].join('\n'), [블록(표, 큰답, { 끝: false }), 메모줄, `SYNK-COLLECT-END ${표}`].join('\n')]) {
+    const x = await 정리판(t, [메모블록, 받은큰]);
+    assert.ok(!x.p.받은편지('docs').some((n) => x.p.편지(n, 'docs').usage.block === 표), '메모가 붙은 블록은 받지 않는다');
+    assert.deepEqual([x.지움(), x.글()], [[], [메모블록, 받은큰].join('\n')], '메모 줄째 지우지 않는다');
+    assert.equal(x.막힘(), 1, '사람이 문서를 봐야 한다');
+  }
+});
+
+test('docs 줄 문서 크기 정리: 블록 밖 글(제목 · 메모)은 그 자리에서 이어짐을 끊어 그 뒤 블록을 지우지 않고, 맨 앞의 블록 밖 글 때문에 줄이지 못했다고 알린다', async (t) => {
+  const x = await 정리판(t, ['메모: 수집 결과 문서', 받은큰]);
+  assert.deepEqual([x.지움(), x.글()], [[], ['메모: 수집 결과 문서', 받은큰].join('\n')]);
+  assert.equal(x.막힘(), 1);
+  const { 상태문서 } = await 부르기('lib/상태.mjs');
+  const doc = 상태문서(x.p.뿌리, { 목록: x.p.목록, now: x.p.지금() });
+  assert.ok(doc.alerts.some((a) => a.code === 'doc-trim-blocked'), '상태 문서에는 doc-trim-blocked로 나간다');
+  collectedStatusDoc(doc);
 });
 
 test('문서 앞 지우기 범위: 표 · 차례는 통째로만 지우고 걸치면 그 앞에서 자르며, 표 · 구역 나눔 바로 앞 줄바꿈과 본문 마지막 줄바꿈은 남긴다(탭이 없으면 tabId 없음, 색인이 없으면 null)', async () => {
@@ -787,7 +1352,7 @@ test('줄 상태: 살아 있는 다른 프로세스가 돌리는 중이면 손�
   assert.deepEqual([s2.state, s2.stopReason, s2.resumeAt], ['stopped', 'QUOTA', resumeAt], '판정이 끊기면 앞의 멈춤으로 돌아간다');
 });
 
-test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기는 0, 쓰는 법이 틀리면 2, 설정이 깨졌으면 3으로 끝난다', async (t) => {
+test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기 · 멈춤(muse 설정 꼴 틀림)은 0, 쓰는 법이 틀리면 2, 설정이 깨졌으면 3으로 끝난다', async (t) => {
   const 바닥 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-lanebin-'));
   t.after(() => fs.rmSync(바닥, { recursive: true, force: true }));
   const 뿌리 = path.join(바닥, 'root'), 홈 = path.join(바닥, 'home');
@@ -809,6 +1374,13 @@ test('입구 bin/줄.mjs: 할 일 없음 · 다시 켜기는 0, 쓰는 법이 �
   assert.equal(돌림(['nope']).status, 2);
   assert.equal(돌림(['gpt', '--x']).status, 2);
   assert.equal(돌림([]).status, 2);
+  r = 돌림(['muse']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { 줄: 'muse', 한일: 'none' });
+  fs.writeFileSync(설정, JSON.stringify({ muse: { model: 'Bad Model' } }));
+  r = 돌림(['muse']);
+  assert.equal(r.status, 0, r.stderr);
+  assert.deepEqual(JSON.parse(r.stdout), { 줄: 'muse', 한일: 'stopped', code: 'CONFIG_INVALID' });
   fs.writeFileSync(설정, '{ 깨진');
   r = 돌림(['gpt']);
   assert.equal(r.status, 3);

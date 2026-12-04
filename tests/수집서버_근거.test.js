@@ -133,17 +133,25 @@ test('카드들확인: 근거 주소가 있는 사실만 보고, 한 바퀴 주�
   assert.equal(카드.facts[1].tries, 1);
   assert.equal(확인끝났나(카드), true, '열리지 않음도 한 번은 확인한 것이다');
 
-  // 6시간이 지나면 열리지 않음만 다시 연다 — 세 번까지
-  let t = 지금;
-  for (const 기대 of [2, 3, 3]) {
-    t += 7 * 3600e3;
-    await 카드들확인([카드], 근거확인기({ 선택: 시험선택() }), { 지금: t });
-    assert.equal(카드.facts[1].tries, 기대);
+  // 마지막으로 열어 본 때에서 6시간이 되면 열리지 않음만 다시 연다(6시간 직전에는 열지 않는다) — 세 번까지
+  const 시간 = 3600e3;
+  for (const [때, 기대] of [[6 * 시간 - 1, 1], [6 * 시간, 2], [12 * 시간 - 1, 2], [12 * 시간, 3], [18 * 시간, 3], [30 * 시간, 3]]) {
+    await 카드들확인([카드], 근거확인기({ 선택: 시험선택() }), { 지금: 지금 + 때 });
+    assert.equal(카드.facts[1].tries, 기대, `처음 연 뒤 ${때}ms`);
   }
+  assert.equal(카드.facts[1].checkedAt, new Date(지금 + 12 * 시간).toISOString(), '세 번째로 연 때가 마지막으로 적힌다');
   assert.equal(카드.facts[0].tries, 1, '확인된 사실은 다시 열지 않는다');
 });
 
-test('1단계 거르기: 공식 원문에서 확인한 지난 마감은 지남, 확인 못 했으면 딱지만, 공식 원문의 AI 금지는 거르고, 근거 주소가 없거나 사람이 「안 씀」이면 다시 올리지 않는다', async () => {
+// 1단계 딱지(거르기.mjs가 다는 글 그대로)
+const 딱지 = {
+  미확인마감: '마감이 지난 것으로 보이나 공식 원문에서 확인하지 못했어요.',
+  틀밖마감: '마감이 지난 것으로 보이나, 공식 원문의 인용만으로는 그 날짜가 접수 마감인지 가를 수 없어요.',
+  AI확인: 'AI 사용 금지로 보여요(공식 공고 쪽에서 인용을 확인했어요). 무엇을 금지하는지는 판정이 인용을 읽고 가려요.',
+  AI미확인: 'AI 사용 금지로 보이나 공식 원문에서 확인하지 못했어요.',
+};
+
+test('1단계 거르기: 공식 원문에서 확인한 지난 마감은 지남, 확인 못 했으면 딱지만, AI 금지는 거르지 않고 딱지만 달며(공식 공고 쪽에서 확인한 인용이 있는지 적는다), 근거 주소가 없거나 사람이 「안 씀」이면 다시 올리지 않는다', async () => {
   const { 일단계, 근거있나 } = await 부르기('lib/거르기.mjs');
   const 오늘 = '2026-12-03';
   const 공식 = 'https://gongmo.synk-qa.kr/notice/15';
@@ -156,23 +164,32 @@ test('1단계 거르기: 공식 원문에서 확인한 지난 마감은 지남, 
   assert.equal(일단계(카드({ deadline: '2026-11-30', facts: [마감사실('확인됨', 'https://www.gongmo.synk-qa.kr/board/view?id=15')] }), { 오늘 }).status, 'expired');
   const 모음 = 일단계(카드({ deadline: '2026-11-30', facts: [마감사실('확인됨', 'https://www.contestkorea.com/sub/view.php?int_gbn=1&Txt_bcode=1')] }), { 오늘 });
   assert.equal(모음.status, 'pending');
-  assert.deepEqual(모음.labels, ['마감이 지난 것으로 보이나 공식 원문에서 확인하지 못했어요.']);
-  assert.equal(일단계(카드({ deadline: '2026-11-30', facts: [마감사실('인용 없음')] }), { 오늘 }).status, 'pending');
+  assert.deepEqual(모음.labels, [딱지.미확인마감]);
+  const 인용없음 = 일단계(카드({ deadline: '2026-11-30', facts: [마감사실('인용 없음')] }), { 오늘 });
+  assert.deepEqual([인용없음.status, 인용없음.labels], ['pending', [딱지.미확인마감]], '확인하지 못한 지난 마감은 딱지만 달고 판정에 남긴다');
 
+  // AI 금지는 공식 공고 쪽에서 확인한 인용이 있어도 거르지 않는다(무엇을 금지하는지는 판정이 인용을 읽고 가린다)
   const 금지 = { name: 'AI 조항', value: '생성형 AI 사용 불가', sourceUrl: 공식, quote: '생성형 AI를 활용한 작품은 접수하지 않습니다', check: '확인됨', checkedUrl: 공식 };
-  assert.deepEqual(일단계(카드({ aiClause: 'prohibited', facts: [금지] }), { 오늘 }), { status: 'filtered', reason: '공식 원문이 생성형 AI 사용을 금지해요.', labels: [] });
+  assert.deepEqual(일단계(카드({ aiClause: 'prohibited', facts: [금지] }), { 오늘 }), { status: 'pending', reason: null, labels: [딱지.AI확인] });
   const 금지미확인 = 일단계(카드({ aiClause: 'prohibited', facts: [{ ...금지, check: '열리지 않음' }] }), { 오늘 });
-  assert.deepEqual([금지미확인.status, 금지미확인.labels], ['pending', ['AI 사용 금지로 보이나 공식 원문에서 확인하지 못했어요.']]);
+  assert.deepEqual([금지미확인.status, 금지미확인.labels], ['pending', [딱지.AI미확인]]);
+  assert.deepEqual(일단계(카드({ aiClause: 'prohibited' }), { 오늘 }).labels, [딱지.AI미확인], 'AI 조항 사실이 없으면 확인하지 못한 것이다');
+  // 지난 마감과 AI 금지가 함께면 딱지 둘
+  assert.deepEqual(일단계(카드({ deadline: '2026-11-30', aiClause: 'prohibited', facts: [마감사실('인용 없음'), 금지] }), { 오늘 }).labels, [딱지.미확인마감, 딱지.AI확인]);
+
+  // 마감 다음 날(서울)은 다른 나라 시각으로 아직 열려 있을 수 있어 지남으로 두지 않고, 그다음 날 둔다
+  assert.deepEqual(일단계(카드({ deadline: '2026-11-30', facts: [마감사실('확인됨')] }), { 오늘: '2026-12-01' }), { status: 'pending', reason: null, labels: [] });
+  assert.equal(일단계(카드({ deadline: '2026-11-30', facts: [마감사실('확인됨')] }), { 오늘: '2026-12-02' }).status, 'expired');
 
   const 맨손 = 카드({ officialUrl: null, facts: [{ name: '마감', value: '2026-12-20', sourceUrl: null, quote: null }] });
   assert.equal(근거있나(맨손), false);
   assert.deepEqual(일단계(맨손, { 오늘 }), { status: 'filtered', reason: '근거 주소가 하나도 없어요.', labels: [] });
   assert.deepEqual(일단계(카드({ decision: { status: '안 씀' } }), { 오늘 }), { status: null, reason: null, labels: [] });
   // 콘텐츠 칸은 마감 · AI 조항으로 거르지 않는다
-  assert.equal(일단계(카드({ section: 'content', deadline: '2026-11-01', aiClause: 'prohibited' }), { 오늘 }).status, 'pending');
+  assert.deepEqual(일단계(카드({ section: 'content', deadline: '2026-11-01', aiClause: 'prohibited' }), { 오늘 }), { status: 'pending', reason: null, labels: [] });
 });
 
-test('1단계 거르기: 「확인됨」이어도 인용이 이번 회차의 그 사실을 말할 때만 자동으로 거른다 — 마감 인용에는 카드의 마감이 연도까지, AI 금지 인용에는 AI라는 말이 있고 공식 공고 쪽 자체에서 확인했어야 한다', async () => {
+test('1단계 거르기: 「확인됨」이어도 인용이 이번 회차의 그 마감을 연도까지 적었을 때만 공식 원문에서 확인한 마감으로 보고, AI 금지 인용은 공식 공고 쪽 자체에서 확인했을 때만 「확인했어요」 딱지를 단다', async () => {
   const { 일단계, 날짜적힘 } = await 부르기('lib/거르기.mjs');
   const 오늘 = '2026-12-03';
   const 공식 = 'https://gongmo.synk-qa.kr/notice/2026';
@@ -181,18 +198,94 @@ test('1단계 거르기: 「확인됨」이어도 인용이 이번 회차의 그
   // 같은 기관의 작년 공고에서 확인한 「접수 마감 2025-11-30」은 2026-11-30 마감의 근거가 아니다(실제 마감이 12-31이어도 지남으로 거르던 것)
   const 작년마감 = { name: '마감', value: '2026-11-30', sourceUrl: 작년쪽, quote: '접수 마감 2025-11-30', check: '확인됨', checkedUrl: 작년쪽 };
   const r = 일단계(카드({ facts: [작년마감] }), { 오늘 });
-  assert.deepEqual([r.status, r.labels], ['pending', ['마감이 지난 것으로 보이나 공식 원문에서 확인하지 못했어요.']]);
-  assert.equal(일단계(카드({ facts: [{ ...작년마감, sourceUrl: 공식, checkedUrl: 공식, quote: '접수 마감 11월 30일' }] }), { 오늘 }).status, 'pending', '연도가 없는 인용으로도 거르지 않는다');
+  assert.deepEqual([r.status, r.labels], ['pending', [딱지.미확인마감]]);
+  const 연도없음 = 일단계(카드({ facts: [{ ...작년마감, sourceUrl: 공식, checkedUrl: 공식, quote: '접수 마감 11월 30일' }] }), { 오늘 });
+  assert.deepEqual([연도없음.status, 연도없음.labels], ['pending', [딱지.미확인마감]], '연도가 없는 인용으로도 거르지 않는다');
   assert.equal(일단계(카드({ facts: [{ ...작년마감, sourceUrl: 공식, checkedUrl: 공식, quote: '접수 마감 2026. 11. 30.(월) 18:00' }] }), { 오늘 }).status, 'expired');
   for (const q of ['접수 마감 2026년 11월 30일', '2026. 10. 1.(수) ~ 2026. 11. 30.(일)', '마감 2026-11-30 18:00', 'Deadline: November 30, 2026', 'Entries close 30 Nov 2026']) assert.equal(날짜적힘(q, '2026-11-30'), true, q);
   for (const q of ['접수 마감 2025-11-30', '접수 마감 11월 30일', '2026. 10. 1. ~ 11. 30.', '마감 2026-11-300']) assert.equal(날짜적힘(q, '2026-11-30'), false, q);
 
-  // AI 금지: 작년 공고 쪽에서 확인한 인용 · AI를 말하지 않는 인용으로는 거르지 않는다
+  // AI 금지: 작년 공고 쪽에서 확인한 인용은 「확인하지 못했어요」, 공식 공고 쪽(넘겨진 끝 주소 포함)에서 확인한 인용만 「확인했어요」다
   const 금지 = { name: 'AI 조항', value: '생성형 AI 사용 불가', sourceUrl: 공식, quote: '생성형 AI를 활용한 작품은 접수하지 않습니다', check: '확인됨', checkedUrl: 공식 };
   const ai = (f) => 일단계(카드({ deadline: '2026-12-31', aiClause: 'prohibited', facts: [f] }), { 오늘 });
-  assert.equal(ai(금지).status, 'filtered');
+  assert.deepEqual(ai(금지), { status: 'pending', reason: null, labels: [딱지.AI확인] });
   const 작년 = ai({ ...금지, sourceUrl: 작년쪽, checkedUrl: 작년쪽 });
-  assert.deepEqual([작년.status, 작년.labels], ['pending', ['AI 사용 금지로 보이나 공식 원문에서 확인하지 못했어요.']], '같은 기관의 작년 공고 쪽');
-  assert.equal(ai({ ...금지, quote: '작품은 한 사람이 한 편만 접수합니다' }).status, 'pending', 'AI를 말하지 않는 인용');
-  assert.equal(ai({ ...금지, checkedUrl: 'https://www.gongmo.synk-qa.kr/board/view?id=2026' }).status, 'filtered', '공식 주소에서 넘겨진 끝 주소로 확인해도 근거 주소가 공식 공고면 같은 쪽이다');
+  assert.deepEqual([작년.status, 작년.labels], ['pending', [딱지.AI미확인]], '같은 기관의 작년 공고 쪽');
+  assert.deepEqual(ai({ ...금지, checkedUrl: 'https://www.gongmo.synk-qa.kr/board/view?id=2026' }).labels, [딱지.AI확인], '공식 주소에서 넘겨진 끝 주소로 확인해도 근거 주소가 공식 공고면 같은 쪽이다');
+  assert.deepEqual(ai({ ...금지, check: '인용 없음' }).labels, [딱지.AI미확인]);
+});
+
+test('1단계 거르기(GC3 · 5회차 GN2): 공식 원문에서 확인한 인용이라도 인용 전체가 닫힌 낱말(마감 날짜 하나나 그 날짜로 끝나는 기간 하나 · 요일과 시각 · 내는 일과 끝나는 말)로만 되어 있을 때만 지남으로 거르고, 다른 낱말이 하나라도 있으면 딱지를 달아 판정에 남긴다', async () => {
+  const { 일단계 } = await 부르기('lib/거르기.mjs');
+  const 오늘 = '2026-12-04';
+  const 공식 = 'https://gongmo.synk-qa.kr/notice/2026';
+  const 마감 = (quote) => 일단계({ section: 'contest', title: '2026 AI 영상 공모전', url: null, officialUrl: 공식, deadline: '2026-11-30', aiClause: 'allowed',
+    facts: [{ name: '마감', value: '2026-11-30', sourceUrl: 공식, quote, check: '확인됨', checkedUrl: 공식 }] }, { 오늘 });
+  for (const q of [
+    // 다른 일의 날짜(전시 · 설명회 · 발표 · 환불 · 납부)
+    '수상작 전시는 2026년 11월 30일까지 진행합니다.',
+    '설명회 2026. 11. 30.(월) / 접수 마감 2026. 12. 20.(일)',
+    '접수된 작품은 2026년 11월 30일에 발표합니다.',
+    '참가비 환불은 2026-11-30까지 신청 가능합니다.',
+    'Payment deadline: November 30, 2026',
+    'Reports due by November 30, 2026.',
+    'Early bird deadline: November 30, 2026',
+    'The exhibition runs until November 30, 2026.',
+    // 시작하는 날이거나 기간의 첫날
+    '접수 시작: 2026년 11월 30일',
+    '접수 기간 2026. 11. 30.(월) ~ 2026. 12. 20.(일)',
+    '접수 기간 2026. 11. 30.(월) ~',
+    '2026년 11월 30일부터 12월 20일까지 접수합니다.',
+    'Applications open until November 30, 2026.',
+    // 차수 · 연장 · 부정 · 이어지는 말
+    '1차 접수 마감 2026년 11월 30일, 2차 접수 마감 2026년 12월 20일',
+    '접수 마감 2026년 11월 30일(연장 전)',
+    '접수 마감: 2026-11-30 (12/20까지)',
+    '접수 기간: 2026. 10. 1. ~ 2026. 10. 31. / 2026. 11. 1. ~ 2026. 11. 30.',
+    '2026-11-30까지 접수하지 않습니다.',
+    '2026년 11월 30일까지 접수한 작품 중 우수작을 선정합니다.',
+    'Applications will not be accepted before November 30, 2026.',
+    'Deadline: November 30, 2026 for the pilot track only',
+    // 내는 일의 말이나 끝나는 말이 없다
+    '마감 2026-11-30',
+    '접수 2026-11-30',
+    'Deadline: November 30, 2026',
+    '참가 기간: 2026. 10. 1. ~ 2026. 11. 30.',
+  ]) {
+    const r = 마감(q);
+    assert.deepEqual([r.status, r.labels], ['pending', [딱지.틀밖마감]], q);
+  }
+  for (const q of [
+    '접수 마감 2026. 11. 30.(월) 18:00',
+    '접수 마감 2026년 11월 30일(월) 오후 6시',
+    '접수 마감 2026. 11. 30.(월, 18:00)',
+    '접수 기간: 2026. 10. 1.(수) 09:00 ~ 2026. 11. 30.(월) 18:00',
+    '2026년 10월 1일부터 2026년 11월 30일까지 접수합니다.',
+    '2026년 11월 30일(월) 18시까지 접수',
+    '제출 기한: 2026. 11. 30. 23:59',
+    '원서 접수 마감일은 2026-11-30 입니다',
+    'Submissions are due by Monday, November 30, 2026.',
+    'Entries accepted from October 1, 2026 until November 30, 2026',
+    'The submission deadline is November 30, 2026.',
+    'Applications close on 30 November 2026',
+    'Application deadline: November 30, 2026 at 11:59 PM UTC',
+  ]) assert.equal(마감(q).status, 'expired', q);
+});
+
+test('1단계 거르기(GC4): AI 금지 인용은 무엇을 막는 글이든 코드가 거르지 않고 딱지와 함께 판정으로 넘긴다', async () => {
+  const { 일단계 } = await 부르기('lib/거르기.mjs');
+  const 오늘 = '2026-12-03';
+  const 공식 = 'https://gongmo.synk-qa.kr/notice/2026';
+  const ai = (quote) => 일단계({ section: 'contest', title: '2026 AI 영상 공모전', url: null, officialUrl: 공식, deadline: '2026-12-31', aiClause: 'prohibited',
+    facts: [{ name: 'AI 조항', value: '생성형 AI 사용 불가', sourceUrl: 공식, quote, check: '확인됨', checkedUrl: 공식 }] }, { 오늘 });
+  for (const q of [
+    'AI-generated submissions must not infringe copyright.',
+    '생성형 AI를 활용한 작품은 접수하지 않습니다',
+    '생성형 AI 사용을 허용하지 않습니다.',
+    'AI 생성 작품 출품 불가',
+    'Works created with generative AI are not permitted.',
+    'AI-generated works are prohibited.',
+    '생성형 AI는 보조 도구로 활용할 수 있으나, AI로만 만든 작품은 접수하지 않습니다.',
+    'AI 도구를 썼다면 출처를 밝혀 주세요. 표절 작품은 접수하지 않습니다.',
+  ]) assert.deepEqual(ai(q), { status: 'pending', reason: null, labels: [딱지.AI확인] }, q);
 });

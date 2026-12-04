@@ -81,12 +81,12 @@ test('한국 시각: 시간대(TZ)와 상관없이 날짜 · 때 · 회차 표�
   }
 });
 
-test('예약표: 목록.json의 일 17개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
+test('예약표: 목록.json의 일 22개가 꼴에 맞고, 요일 · 회차 · 최근 회차를 한국 시각으로 센다', async (t) => {
   const { 목록읽기, 회차들, 최근회차, 마감시각 } = await 부르기('lib/목록.mjs');
   const { 서울에서 } = await 부르기('lib/바탕.mjs');
   const 목록 = 목록읽기();
-  assert.equal(목록.length, 17);
-  assert.equal(new Set(목록.map((j) => j.id)).size, 17);
+  assert.equal(목록.length, 22);
+  assert.equal(new Set(목록.map((j) => j.id)).size, 22);
   for (const job of 목록) {
     assert.ok(fs.existsSync(path.join(코드, job.prompt)), `${job.id} 요청문`);
     assert.ok(fs.existsSync(path.join(코드, '조건표', `${job.section}.md`)), `${job.section} 조건표`);
@@ -136,6 +136,23 @@ test('가리기: 문서 · 웹에서 옮겨 온 하이픈 꼴(줄바꿈 없는 �
     assert.equal(가리기(r.글).수, 0, '두 번 걸어도 같다');
   }
   for (const 남김 of ['한국전쟁 1950–1953', '마감 2026‑12‑03', '2026–12–03 ~ 2026–12–31', '공고번호 제2026‑123호', '상금 1,000,000원']) {
+    assert.deepEqual(가리기(남김), { 글: 남김, 수: 0 }, 남김);
+  }
+});
+
+test('가리기: 구분 기호 앞뒤에 빈칸을 둔 전화 · 주민번호(010 - 1234 - 5678 꼴)도 한 번에 가리고, 빈칸 둔 날짜 · 연도 범위 · 공고번호는 남긴다', async () => {
+  const { 가리기, 가림표 } = await 부르기('lib/가리기.mjs');
+  const 번호들 = ['010 - 1234 - 5678', '010 -1234- 5678', '010  1234  5678', '010 ‑ 1234 ‑ 5678', '(02) 123 - 4567', '02 . 123 . 4567',
+    '+82 - 10 - 1234 - 5678', '900101 - 1234567', '+976 - 9911 - 2233'];
+  for (const 번호 of 번호들) {
+    const r = 가리기(`연락 ${번호} 끝`);
+    assert.deepEqual([r.글, r.수], [`연락 ${가림표} 끝`, 1], JSON.stringify(번호));
+    assert.equal(가리기(r.글).수, 0, '두 번 걸어도 같다');
+  }
+  // 나라 번호 바로 뒤에서 줄이 바뀐 번호도 가린다(5회차 GN1). 뒤 줄이 날짜면 번호가 아니다
+  assert.deepEqual(가리기('연락 +976\n9911 2233\n2026-12-04 접수'), { 글: `연락 ${가림표}\n2026-12-04 접수`, 수: 1 });
+  // 목록 번호 뒤의 연도 범위는 서울 번호 꼴이어도 남긴다(5회차 GN4)
+  for (const 남김 of ['02. 2026 - 2027 학년도 입학 일정', '추천 +1\n2026-12-04 접수', '마감 2026 - 12 - 03', '한국전쟁 1950 - 1953', '마감 2026. 12. 03. 18:00', '공고번호 제2026 - 123호', '2026. 01. 02. 1234', '우편 06234']) {
     assert.deepEqual(가리기(남김), { 글: 남김, 수: 0 }, 남김);
   }
 });
@@ -217,4 +234,25 @@ test('요청문: GPT · 그록 일의 요청문은 자리 글이 다 채워지�
     assert.ok(글.includes(`SYNK-COLLECT-BEGIN ${일}@`) && 글.includes(`SYNK-COLLECT-END ${일}@`), `${name}: 블록 표`);
     assert.match(글, /개인정보/, `${name}: 개인정보 규칙`);
   }
+});
+
+test('요청문 · 조건표: 공모 일 넷은 마감을 새로 지원하는 사람이 지원을 마칠 마지막 날로 적고 부문이 다르면 따로 적게 하며, 콘텐츠 조건표의 라디오 예외는 네 가지 거름에만 든다', () => {
+  const 읽기 = (...p) => fs.readFileSync(path.join(코드, ...p), 'utf8');
+  for (const name of ['contest-gpt.md', 'contest-muse.md', 'contest-grok.md', 'gemini-contest-gemini.md']) {
+    const 글 = 읽기('요청문', name);
+    assert.match(글, /새로 지원하는 사람이 지원을 마쳐야 하는 마지막 날/, `${name}: 마감 뜻`);
+    assert.match(글, /가장 앞 단계의 마감/, `${name}: 단계가 나뉜 공고`);
+    assert.doesNotMatch(글, /최종 접수 마감/, `${name}: 옛 마감 뜻이 남지 않는다`);
+  }
+  for (const name of ['contest-gpt.md', 'contest-muse.md', 'gemini-contest-gemini.md']) {
+    const 글 = 읽기('요청문', name);
+    assert.match(글, /부문이 같고 공고번호/, `${name}: 부문이 같을 때만 한 공고`);
+    assert.doesNotMatch(글, /(^|[.。] )공고번호[ ,·]+주최[ ,·]+회차[ ,·]+공식 주소가 같으면 한 공고/m, `${name}: 부문 없는 옛 같은 공고 규칙`);
+  }
+  const 조건 = 읽기('조건표', 'content.md');
+  assert.match(조건, /이 예외는 뉴스 읽어 주기 · 정치 주제 · 반응 수치 · 72시간 네 가지에만 해당한다/);
+  assert.match(조건, /라디오 카드여도 거른다/);
+  assert.match(조건, /「거를 것」이 먼저다/);
+  const 예외 = 조건.indexOf('이 예외는'), 통과 = 조건.indexOf('근거 주소가 있으면 통과다');
+  assert.ok(예외 > 0 && 통과 > 예외, '통과 문장은 예외 범위와 거를 것 우선 뒤에 온다');
 });

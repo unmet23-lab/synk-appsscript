@@ -323,6 +323,16 @@ test('the 「수집 상태」 line tells today\'s runs per tool in plain words, 
   // 돌고 있는 회차, 모르는 까닭 코드, 예정만 있는 칸
   assert.match(f.run(`collectedRun('gpt',${JSON.stringify([job({startedAt:kstAt('10:30')})])})`),/10:30 회차를 모으는 중이에요/);
   assert.match(f.run(`collectedRun('gpt',${JSON.stringify([job({result:'skipped',code:'zzz-unknown'})])})`),/10:30 회차를 건너뛰었어요. 까닭은 수집 서버 기록에 있어요/);
+  // muse 줄(12-04): 이름은 Muse, 새 까닭 코드 셋(모델 막힘 · 설정 틀림 · 단계 한도)도 쉬운 말로
+  assert.equal(f.run(`collectedRun('muse',${JSON.stringify([job({who:'muse',result:'failed',startedAt:kstAt('10:30'),finishedAt:kstAt('10:40'),code:'model-unavailable'})])})`),'<span class="cl-run is-bad"><b>Muse</b> 10:30 회차를 못 마쳤어요. 이 계정으로 쓸 수 없는 모델이에요</span>');
+  assert.match(f.run(`collectedRun('muse',${JSON.stringify([job({who:'muse',result:'failed',code:'config-invalid'})])})`),/수집 서버 설정을 고쳐야 해요/);
+  assert.match(f.run(`collectedRun('muse',${JSON.stringify([job({who:'muse',result:'failed',code:'step-limit'})])})`),/정해 둔 단계 안에 끝내지 못했어요/);
+  assert.equal(f.run("collectedWhoName('MUSE')"),'Muse');
+  // 상태 문서에서 화면 목록을 만드는 길로도 본다: 이 칸의 오늘 Muse 회차가 다른 도구 회차와 함께 본문에 이름과 까닭으로 나온다(GPT collect-server-backend 4회차 GA2)
+  current=status({jobs:[...status().jobs,job({who:'muse',startedAt:kstAt('10:30'),finishedAt:kstAt('10:40'),result:'failed',code:'model-unavailable'})]});await f.run('collectedLoad()');
+  const withMuse=f.run('collectedBody()');
+  assert.ok(withMuse.includes('<span class="cl-run is-bad"><b>Muse</b> 10:30 회차를 못 마쳤어요. 이 계정으로 쓸 수 없는 모델이에요</span>'),withMuse);
+  for(const who of ['GPT','그록','Gemini'])assert.ok(withMuse.includes(`<b>${who}</b>`),who);
   assert.equal(f.run(`collectedRun('grok',${JSON.stringify([job({who:'grok',scheduledAt:kstAt('10:30',1)})])})`),'<span class="cl-run is-wait"><b>그록</b> 10:30 예정</span>');
   // 예약 시각이 지났는데 아직 시작하지 않은 회차는 「예정」으로 두지 않는다(Fable collected-v2-screen F4)
   assert.equal(f.run(`collectedRun('grok',${JSON.stringify([job({who:'grok',scheduledAt:kstAt('10:30',-1)})])})`),'<span class="cl-run is-wait"><b>그록</b> 10:30 회차가 아직 시작하지 않았어요</span>');

@@ -7,6 +7,7 @@ After=network-online.target
 ConditionPathExists=/etc/synk-collect/config.json
 ConditionPathExists=/etc/synk-collect/push.token
 ConditionPathExists=!/etc/synk-collect/off
+ConditionPathExists=!/etc/synk-collect/off.install
 ConditionFileIsExecutable=/opt/synk-collect/bin/node
 
 [Service]
@@ -22,7 +23,7 @@ Environment=LANG=C.UTF-8
 Environment=SYNK_COLLECT_ROOT=/srv/synk-collect
 Environment=SYNK_COLLECT_CONFIG=/etc/synk-collect/config.json
 Environment=PATH=/usr/local/bin:/usr/bin:/bin
-UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY
+UnsetEnvironment=OPENAI_API_KEY CODEX_API_KEY XAI_API_KEY GROK_API_KEY GEMINI_API_KEY GOOGLE_API_KEY ANTHROPIC_API_KEY META_API_KEY
 UMask=0027
 ExecStart=/opt/synk-collect/bin/node /opt/synk-collect/app/tools/수집서버/bin/올리기.mjs
 TimeoutStartSec=5min
@@ -50,4 +51,4 @@ RestrictNamespaces=yes
 LockPersonality=yes
 CapabilityBoundingSet=
 ReadWritePaths=/srv/synk-collect/state /srv/synk-collect/outbox /var/lib/synk-collect
-InaccessiblePaths=-/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-argon-77yuhbs -/srv/synk-collect/raw -/srv/synk-collect/inbox
+InaccessiblePaths=-/var/lib/synk-collect-gpt -/var/lib/synk-collect-grok -/var/lib/synk-collect-muse -/var/lib/synk-argon-77yuhbs -/srv/synk-collect/raw -/srv/synk-collect/inbox

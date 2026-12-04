@@ -81,7 +81,8 @@ test('backup.cjs가 여는 Drive 열쇠는 모두 좁은 클라이언트 검사�
 // collect-capture.py의 ROOT · TOKEN 두 줄만 임시 폴더로 바꾼 사본을 이 PC의 파이썬으로 돌리고, 업로드 대신 받은 tar를 열어 본다.
 const collectPython=process.platform==='win32'?'python':'python3';
 function collectFixture(){const dir=fs.mkdtempSync(path.join(os.tmpdir(),'synk-collect-capture-')),root=path.join(dir,'srv'),etc=path.join(dir,'etc'),token=path.join(etc,'push.token');fs.mkdirSync(etc);fs.writeFileSync(token,'TOKEN-SECRET');
- const source=fs.readFileSync(path.join(__dirname,'collect-capture.py'),'utf8'),rootLine="\nROOT = '/srv/synk-collect'\n",tokenLine="\nTOKEN = '/etc/synk-collect/push.token'\n";assert.ok(source.includes(rootLine)&&source.includes(tokenLine),'ROOT · TOKEN 줄이 바뀌면 이 시험을 다시 본다');
+ // Windows 작업본(core.autocrlf)은 이 파일을 CRLF로 풀어 둔다 — 줄을 찾아 바꾸기 전에 LF로 맞춘다(파이썬은 어느 쪽이든 읽는다)
+ const source=fs.readFileSync(path.join(__dirname,'collect-capture.py'),'utf8').replace(/\r\n/g,'\n'),rootLine="\nROOT = '/srv/synk-collect'\n",tokenLine="\nTOKEN = '/etc/synk-collect/push.token'\n";assert.ok(source.includes(rootLine)&&source.includes(tokenLine),'ROOT · TOKEN 줄이 바뀌면 이 시험을 다시 본다');
  const script=path.join(dir,'collect-capture.py'),retoken=t=>fs.writeFileSync(script,source.replace(rootLine,'\nROOT = '+JSON.stringify(root)+'\n').replace(tokenLine,'\nTOKEN = '+JSON.stringify(t)+'\n'));retoken(token);
  const put=(rel,body)=>{const f=path.join(root,...rel.split('/'));fs.mkdirSync(path.dirname(f),{recursive:true});fs.writeFileSync(f,body);return f;};
  return {dir,root,token,put,retoken,options:{python:collectPython,script},done:()=>fs.rmSync(dir,{recursive:true,force:true})};}
@@ -140,6 +141,32 @@ test('수집 서버 사본: 담을 보통 파일이 열리지 않으면 그 파�
  const {backup,calls}=fakeBackup(),status={sourceChecks:[]};
  await assert.rejects(collectStep(backup,status,f.options),/^Error: COLLECT_FILE_UNREADABLE$/);assert.equal(calls.length,0);assert.deepEqual(status.sourceChecks,[]);
 }finally{f.done();}});
+// 확인(inspect) 자체가 COLLECT_SOURCE_CHANGED로 끝나는 경우(파이썬의 두 번 읽기 대조가 안쪽 다섯 번 안에 맞지 않음)를 흉내 낸다: 셈 파일에 남은 수만큼 inspect가 그 코드로 끝난다.
+function flakyInspect(f){const script=f.options.script,source=fs.readFileSync(script,'utf8'),main="\nif __name__ == '__main__':\n",count=path.join(f.dir,'inspect-changes');assert.ok(source.includes(main),'main 줄이 바뀌면 이 시험을 다시 본다');
+ fs.writeFileSync(script,source.replace(main,"\n_real_collect = collect\ndef collect():\n    if sys.argv[1:2] == ['inspect']:\n        with open("+JSON.stringify(count)+") as counter:\n            left = int(counter.read() or 0)\n        if left > 0:\n            with open("+JSON.stringify(count)+", 'w') as counter:\n                counter.write(str(left - 1))\n            raise RuntimeError('COLLECT_SOURCE_CHANGED')\n    return _real_collect()\n"+main));
+ const set=n=>fs.writeFileSync(count,String(n));set(0);return {set,left:()=>Number(fs.readFileSync(count,'utf8'))};}
+test('수집 서버 사본: 확인(inspect)이 COLLECT_SOURCE_CHANGED로 끝나도 담기의 바뀜과 같은 세 번 안에서 확인부터 다시 하고, 다 쓰면 그 코드로 멈춘다(GPT collect-server-backend b GE5)',async()=>{const {collectStep}=require('./backup.cjs'),f=collectFixture();try{
+ const card=f.put('cards/contest.json','{"v":0}'),inspect=flakyInspect(f);
+ // 확인이 한 번 바뀌고 다음 확인에서 가라앉으면 사본을 뜬다
+ inspect.set(1);const once=fakeBackup(),status={sourceChecks:[]};await collectStep(once.backup,status,f.options);
+ assert.equal(inspect.left(),0);assert.equal(once.calls.length,1);assert.equal(status.sourceChecks.length,1);
+ // 계속 바뀌면 세 번만 확인하고 멈춘다
+ inspect.set(9);const always=fakeBackup();await assert.rejects(collectStep(always.backup,{sourceChecks:[]},f.options),/^Error: COLLECT_SOURCE_CHANGED$/);
+ assert.equal(inspect.left(),6,'three inspections, no more');assert.equal(always.calls.length,0);
+ // 확인의 바뀜과 담기의 바뀜은 세 번을 나눠 쓴다: 확인 두 번 + 담기 한 번이 바뀌면 네 번째로 가지 않고 멈춘다
+ inspect.set(2);const shared=fakeBackup(n=>{if(n===1)fs.writeFileSync(card,'{"v":1}');});
+ await assert.rejects(collectStep(shared.backup,{sourceChecks:[]},f.options),/^Error: COLLECT_SOURCE_CHANGED$/);assert.equal(shared.calls.length,1);assert.equal(inspect.left(),0);
+}finally{f.done();}});
+test('수집 서버 사본: 담기 프로세스를 띄우지 못해도(spawn의 error 이벤트) 백업 프로세스가 죽지 않고 COLLECT_CAPTURE_FAILED로 멈춰, 실패 상태와 영수증을 남기는 길로 간다(GPT collect-server-backend b GE6)',async()=>{
+ const f=collectFixture(),cp=require('node:child_process'),real=cp.spawn,key=require.resolve('./backup.cjs'),kept=require.cache[key];
+ // 확인(spawnSync)은 그대로 두고 담기(spawn)만 없는 실행 파일을 띄우게 한 backup.cjs 사본을 따로 읽는다. 자원 부족(EAGAIN)과 같은 길(error 이벤트 뒤 close)로 끝난다.
+ let isolated;cp.spawn=(command,args,options)=>real(args.includes('capture')?path.join(f.dir,'no-such-python'):command,args,options);delete require.cache[key];
+ try{isolated=require('./backup.cjs');}finally{cp.spawn=real;require.cache[key]=kept;}
+ try{
+  f.put('cards/contest.json','{"card":1}');const {backup,calls}=fakeBackup(),status={sourceChecks:[]};
+  await assert.rejects(isolated.collectStep(backup,status,f.options),/^Error: COLLECT_CAPTURE_FAILED$/);
+  assert.equal(calls.length,1);assert.deepEqual(status.sourceChecks,[]);
+ }finally{f.done();}});
 test('수집 서버 사본은 research 역할의 Argon 다음 · 백업 장치 자체 앞 한 곳에서만 돌고, 정해진 넷 밖의 이름을 열지 않으며 push.token은 stat으로만 본다',()=>{const source=fs.readFileSync(path.join(__dirname,'backup.cjs'),'utf8'),py=fs.readFileSync(path.join(__dirname,'collect-capture.py'),'utf8');
  const at=x=>source.indexOf(x),research=at("}else if(config.role==='research'){"),argon=at("status.sourceChecks.push({kind:'argon'"),step=at('await collectStep(backup,status);'),radio=at("}else if(config.role==='radio'){"),self=at("path.join(__dirname,'self-capture.py'),'inspect'");
  assert.ok(research>0&&research<argon&&argon<step&&step<radio&&radio<self,'research: Argon → 수집 서버 → 백업 장치 자체');assert.equal(source.split('await collectStep(').length-1,1);

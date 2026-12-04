@@ -31,8 +31,8 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
     if(demoRequest||req.headers['x-synk-demo']==='1')throw collectedError('체험 화면에서는 쓸 수 없어요.',403,'SYNK_COLLECTED_DEMO');
     if(url.search)throw collectedError('수집 자료 주소를 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');
     if(req.method!==(action==='decisions'?'GET':'POST'))throw collectedError('수집 자료 요청을 확인해 주세요.',405,'SYNK_COLLECTED_METHOD');
-    service.authenticatePush(raw);
-    if(section)service.pushSection(section);
+    // 토큰과 칸을 설정 한 판으로 함께 본다(GPT collect-server-backend b GA1)
+    service.authenticatePush(raw,section);
     if(action==='decisions'){
       if(hasBody(req))throw collectedError('수집 자료 조회 요청을 확인해 주세요.',400,'SYNK_COLLECTED_INVALID');
       send(res,200,service.pushDecisions(raw,section));return true;
@@ -40,7 +40,7 @@ export function createCollectedRoutes({service,body,send,session,origin,isStoppe
     const limit=action==='status'?COLLECTED_LIMITS.statusBytes:COLLECTED_LIMITS.pushBytes;
     const input=await body(req,{maxBytes:limit,maxChars:limit});
     running();
-    // 본문을 읽은 뒤 토큰을 다시 본다(pushBoard · pushStatus가 처음에 확인한다).
+    // 본문을 읽은 뒤 토큰과 칸을 다시 본다(pushBoard · pushStatus가 처음에 설정 한 판으로 확인한다).
     send(res,200,action==='status'?service.pushStatus(raw,input):service.pushBoard(raw,section,input));
     return true;
   }

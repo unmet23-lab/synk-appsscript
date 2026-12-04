@@ -6,6 +6,7 @@ Description=SYNK collect screening on new inbox files
 PathChanged=/srv/synk-collect/inbox/gpt
 PathChanged=/srv/synk-collect/inbox/grok
 PathChanged=/srv/synk-collect/inbox/docs
+PathChanged=/srv/synk-collect/inbox/muse
 PathModified=/srv/synk-collect/inbox/.ready
 Unit=synk-collect-screen.service
 TriggerLimitIntervalSec=60s

@@ -19,10 +19,11 @@ const COLLECTED_SALVAGE=['써 볼 것','보류'];
 const COLLECTED_TAKE=[['where','어디에'],['how','어떻게'],['gain','얻는 것'],['cost','드는 일'],['risk','걸리는 것']];
 // 사실마다의 근거 확인(계약의 값 → 화면 글과 색)
 const COLLECTED_CHECKS={'확인됨':['확인됨','is-ok'],'인용 없음':['원문에 없음','is-warn'],'열리지 않음':['열리지 않음','is-warn'],'확인 못 함':['확인 못 함','is-muted']};
-const COLLECTED_WHO={gpt:'GPT',grok:'그록',gemini:'Gemini'};
+const COLLECTED_WHO={gpt:'GPT',grok:'그록',gemini:'Gemini',muse:'Muse'};
 // 회차가 막힌 까닭 코드 → 쉬운 말. 코드의 앞 낱말(login-expired → login)로 찾는다. 모르는 코드는 기록을 보라고만 한다.
 const COLLECTED_RUN_REASONS={login:'로그인이 풀렸어요',quota:'사용량이 바닥났어요',timeout:'시간 안에 끝나지 않았어요',format:'받은 답을 읽지 못했어요',
-  billing:'요금이 나갈 수 있어 멈췄어요',network:'연결이 끊겼어요',missed:'예약이 돌지 않았어요'};
+  billing:'요금이 나갈 수 있어 멈췄어요',network:'연결이 끊겼어요',missed:'예약이 돌지 않았어요',
+  model:'이 계정으로 쓸 수 없는 모델이에요',config:'수집 서버 설정을 고쳐야 해요',step:'정해 둔 단계 안에 끝내지 못했어요'};
 const COLLECTED_REFRESH_MS=60000;
 // 디자인 · 오픈소스는 사흘마다 모은다. 나흘이 넘게 새 판이 없으면 PC 수집이 멈춘 것으로 본다.
 const COLLECTED_STALE_MS=4*24*3600000;

@@ -395,10 +395,16 @@ test('상태 문서: jobs[].code · alerts[].code · lanes.stopReason이 모두 
   const 뿌리 = 뿌리만들기(t);
   const now = 서울('2026-12-03', '12:40');
   기록들쓰기(뿌리, now);
+  // muse 줄은 회차를 돌고 있고 몫(짧은 창 · 주간 사용률)이 적혀 있다 — 검사를 지난 문서에도 그 값이 그대로 남아야 한다(4회차 GG5)
+  쓰기(path.join(뿌리, 'state', 'lane-muse.json'), { lane: 'muse', state: 'running', job: 'contest-muse', since: iso(now - 300e3), history: [], alerts: [],
+    quota: { windowUsedPct: 37.5, weeklyUsedPct: 12.25, at: iso(now - 240e3) } });
   const doc = 상태문서(뿌리, { 목록: 목록읽기(), now });
   const 검사됨 = 워크.collectedStatusDoc(JSON.parse(JSON.stringify(doc)));
   assert.equal(검사됨.jobs.length, doc.jobs.length);
-  assert.deepEqual(Object.fromEntries(Object.entries(doc.lanes).map(([k, v]) => [k, [v.state, v.stopReason]])), { gpt: ['idle', null], grok: ['stopped', 'billing'], docs: ['idle', null] });
+  assert.deepEqual(Object.fromEntries(Object.entries(doc.lanes).map(([k, v]) => [k, [v.state, v.stopReason]])), { gpt: ['idle', null], grok: ['stopped', 'billing'], docs: ['idle', null], muse: ['running', null] });
+  assert.deepEqual(검사됨.lanes.muse, { state: 'running', job: 'contest-muse', since: iso(now - 300e3), stopReason: null }, '검사를 지난 문서에 muse 줄이 남는다');
+  assert.deepEqual(검사됨.quotas.muse, { windowUsedPct: 37.5, weeklyUsedPct: 12.25, at: iso(now - 240e3) }, '검사를 지난 문서에 muse 몫이 남는다');
+  assert.deepEqual([검사됨.lanes, 검사됨.quotas], [doc.lanes, doc.quotas], '검사는 줄 · 몫을 하나도 버리거나 바꾸지 않는다');
   const 회차 = (id, 날, 때) => doc.jobs.find((j) => j.id === id && j.scheduledAt === iso(서울(날, 때)));
   assert.deepEqual([회차('contest-gpt', '2026-12-03', '10:30').result, 회차('contest-gpt', '2026-12-03', '10:30').code], ['failed', 'login-expired']);
   assert.deepEqual([회차('info-gpt', '2026-12-03', '02:00').result, 회차('info-gpt', '2026-12-03', '02:00').code], ['skipped', 'missed-superseded']);
@@ -408,7 +414,7 @@ test('상태 문서: jobs[].code · alerts[].code · lanes.stopReason이 모두 
   assert.deepEqual([회차('content-gemini-1200', '2026-12-03', '12:00').result, 회차('info-gemini-jobs', '2026-12-03', '02:00').result], ['pending', 'late'], '안 돈 회차는 마감 전 pending, 지나면 late');
   assert.deepEqual(doc.alerts.map((a) => a.code), ['login-push', 'inbox-bad', 'login-expired', 'format-doc-unreadable', 'billing'], '새것부터');
   for (const j of doc.jobs) if (j.code) assert.match(j.code, /^[a-z0-9]+(?:-[a-z0-9]+)*$/, j.code);
-  assert.deepEqual(doc.quotas, { gpt: { weeklyUsedPct: 41.5, at: iso(now - 600e3) }, grok: { billedUsd: 1.25, at: iso(now - 7200e3) } });
+  assert.deepEqual(doc.quotas, { gpt: { weeklyUsedPct: 41.5, at: iso(now - 600e3) }, grok: { billedUsd: 1.25, at: iso(now - 7200e3) }, muse: { windowUsedPct: 37.5, weeklyUsedPct: 12.25, at: iso(now - 240e3) } });
   assert.deepEqual(doc.screen, { pendingJudge: 4, lastRunAt: iso(now - 120e3) });
   assert.ok(Buffer.byteLength(JSON.stringify(doc)) <= 64 * 1024);
 });

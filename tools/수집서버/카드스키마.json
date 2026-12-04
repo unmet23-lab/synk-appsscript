@@ -18,7 +18,7 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["section", "title", "url", "officialUrl", "organizer", "round", "summary", "facts", "deadline", "eligibility", "aiClause", "whyUs"],
+        "required": ["section", "title", "url", "officialUrl", "organizer", "round", "summary", "facts", "deadline", "eligibility", "aiClause", "whyUs", "debate", "mediaRefs"],
         "properties": {
           "section": { "type": "string", "enum": ["contest", "content", "info", "benchmark"] },
           "title": { "type": "string", "description": "공고명 · 주제 · 소식 제목" },
@@ -45,7 +45,53 @@
           "deadline": { "type": ["string", "null"], "description": "마감 날짜 YYYY-MM-DD(한국 시각). 없으면 null" },
           "eligibility": { "type": ["string", "null"], "description": "응모 · 신청 자격 한 줄" },
           "aiClause": { "type": ["string", "null"], "description": "공모의 생성형 AI 조항: allowed, conditional, prohibited, unconfirmed 가운데 하나. 공모가 아니면 null" },
-          "whyUs": { "type": ["string", "null"], "description": "우리에게 왜 쓸모 있는지 200자 안" }
+          "whyUs": { "type": ["string", "null"], "description": "우리에게 왜 쓸모 있는지 200자 안" },
+          "debate": {
+            "type": "object",
+            "additionalProperties": false,
+            "description": "토론 소재(synkbrief 롱폼 라디오). 요청문이 채우라고 한 카드만 채우고, 아니면 배열은 비우고 motion · fit · fitWhy는 null로 둔다.",
+            "required": ["motion", "keyFacts", "policy", "sideA", "sideB", "fit", "fitWhy"],
+            "properties": {
+              "motion": { "type": ["string", "null"], "description": "찬반으로 나눌 안건 한 문장(200자 안). 정책 수단이나 산업 실효성을 묻는 꼴로 쓴다." },
+              "keyFacts": {
+                "type": "array",
+                "description": "① 핵심 기술 · 오픈소스 사실과 수치 5개까지. 수치는 원문 그대로 옮기고, 공식 원문 주소와 발표일을 붙인다.",
+                "items": { "type": "object", "additionalProperties": false, "required": ["text", "url", "date"], "properties": { "text": { "type": "string" }, "url": { "type": ["string", "null"], "description": "공식 원문 주소" }, "date": { "type": ["string", "null"], "description": "발표일 YYYY-MM-DD" } } }
+              },
+              "policy": {
+                "type": "array",
+                "description": "② 한국 정책 · 산업 현황과 해외(미국 · 중국 · EU · 일본) 비교 포인트 5개까지. 포인트마다 그 내용을 보여 주는 주소를 붙인다.",
+                "items": { "type": "object", "additionalProperties": false, "required": ["where", "text", "url"], "properties": { "where": { "type": ["string", "null"], "description": "kr, us, cn, eu, jp, other 가운데 하나" }, "text": { "type": "string" }, "url": { "type": ["string", "null"] } } }
+              },
+              "sideA": {
+                "type": "array",
+                "description": "③ 입장 A 논리 3개까지: 속도전, 과감한 도입, 규제 완화, 오픈소스 활용 쪽 근거. 근거마다 그 글의 주소를 붙인다.",
+                "items": { "type": "object", "additionalProperties": false, "required": ["text", "url"], "properties": { "text": { "type": "string" }, "url": { "type": ["string", "null"] } } }
+              },
+              "sideB": {
+                "type": "array",
+                "description": "④ 입장 B 논리 3개까지: 신중론, 안전망, 빅테크 종속 경계, 한국형 생태계 · 산업 보호 쪽 근거. 근거마다 그 글의 주소를 붙인다.",
+                "items": { "type": "object", "additionalProperties": false, "required": ["text", "url"], "properties": { "text": { "type": "string" }, "url": { "type": ["string", "null"] } } }
+              },
+              "fit": { "type": ["string", "null"], "description": "⑤ 토론 적합: strong(정책 수단 · 산업 실효성으로 찬반이 뚜렷이 갈리고 양쪽 근거가 다 있다), some, weak 가운데 하나" },
+              "fitWhy": { "type": ["string", "null"], "description": "토론 적합을 그렇게 본 까닭 한 줄(200자 안)" }
+            }
+          },
+          "mediaRefs": {
+            "type": "array",
+            "description": "영상 조립 때 출처를 밝혀 넣을 화면 자료 5개까지(요청문이 채우라고 한 카드만, 아니면 빈 배열). 공식 출시 글의 데모 영상 · GIF · 벤치마크 그래프, GitHub · Hugging Face 오픈소스 시연 미디어, 공공기관 정책 리포트의 표 · 차트, X · Reddit의 짧은 시연 클립만 넣는다. 일반 유튜버의 본편 영상은 넣지 않는다.",
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "required": ["url", "type", "label", "sourceName"],
+              "properties": {
+                "url": { "type": "string", "description": "그 화면 자료를 바로 여는 주소(영상 · 그림 파일이나 그것이 실린 글)" },
+                "type": { "type": "string", "enum": ["video", "gif", "image"] },
+                "label": { "type": "string", "description": "무슨 화면인지 한 줄(200자 안)" },
+                "sourceName": { "type": "string", "description": "화면에 표기할 출처 이름(예: OpenAI 공식 블로그, 과학기술정보통신부)" }
+              }
+            }
+          }
         }
       }
     }

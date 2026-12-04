@@ -63,13 +63,19 @@ def read(value):
     return {'ok': True, 'body': json.dumps(value, ensure_ascii=False)}
 
 
+def telegram_width(text):
+    return len(text.encode('utf-16-le')) // 2  # 텔레그램은 한 통을 UTF-16 단위로 센다
+
+
 class Sender:
+    """가짜 텔레그램 — answers를 차례로 돌려주고, 실제처럼 4,096자를 넘는 글은 거절한다."""
     def __init__(self, answers=None):
         self.sent, self.answers = [], list(answers or [])
 
     def __call__(self, text):
         self.sent.append(text)
-        return self.answers.pop(0) if self.answers else (True, 'OK')
+        answer = self.answers.pop(0) if self.answers else (True, 'OK')
+        return (False, 'HTTP_400') if telegram_width(text) > 4096 else answer
 
 
 def tick(state, value, now, send):
@@ -159,6 +165,19 @@ class Lanes(unittest.TestCase):
         tick(W.empty_state(), doc(lanes=with_lane('grok', state='stopped', stop='BILLING')), NOW, send)
         self.assertEqual(send.sent, ['수집 서버 그록 줄이 한도나 결제 오류로 멈췄어요(까닭 BILLING). 계정의 결제 상태를 봐 주세요.'])
 
+    def test_muse_lane_model_and_config_stops_need_a_person(self):
+        # muse 줄(12-04): 모델 막힘 · 설정 틀림은 사람이 설정을 고쳐야 풀린다. 화면용 바깥 코드로 와도 같게 읽고, 풀리면 한 번 알린다.
+        send, state = Sender(), W.empty_state()
+        state, summary = tick(state, doc(lanes=with_lane('muse', state='stopped', stop='model-unavailable', since=at(3))), NOW, send)
+        self.assertEqual(summary['sent'], ['lane:muse:MODEL_UNAVAILABLE'])
+        self.assertEqual(send.sent[-1], '수집 서버 Muse 줄이 이 계정으로 쓸 수 없는 모델이라 멈췄어요(12-03 07:57부터, 까닭 MODEL_UNAVAILABLE). 서버 설정에서 쓸 모델을 바꿔 주세요.')
+        state, summary = tick(state, doc(base=NOW + MIN, lanes=with_lane('muse', state='stopped', stop='CONFIG_INVALID')), NOW + MIN, send)
+        self.assertEqual(summary['sent'], ['lane:muse:CONFIG_INVALID'])
+        self.assertEqual(send.sent[-1], '수집 서버 Muse 줄이 설정이 맞지 않아 멈췄어요(까닭 CONFIG_INVALID). 설치 도구로 설정을 고쳐 다시 올려 주세요.')
+        state, summary = tick(state, doc(base=NOW + 2 * MIN, lanes=with_lane('muse')), NOW + 2 * MIN, send)
+        self.assertEqual((summary['recovered'], send.sent[-1], state['active']), (['lane:muse:CONFIG_INVALID'], '수집 서버 Muse 줄이 다시 돌아요.', {}))
+        self.assertTrue(W.KEY.match('lane:muse:MODEL_UNAVAILABLE') and not W.KEY.match('lane:meta:QUOTA'))
+
     def test_screen_codes_from_status_doc_are_read_like_server_codes(self):
         # 수집 서버 상태 문서는 화면용 바깥 코드(login-expired · quota-low · billing)를 싣는다.
         send = Sender()
@@ -171,6 +190,51 @@ class Lanes(unittest.TestCase):
         lanes = {'gpt': lane('stopped', 'MANUAL_STOP'), 'grok': lane('running', 'LOGIN_EXPIRED'), 'docs': lane('stopped', 'QUOTAX')}
         state, summary = tick(W.empty_state(), doc(lanes=lanes), NOW, send)
         self.assertEqual((send.sent, state['active']), ([], {}))
+
+    def test_a_changed_stop_reason_is_not_a_restart(self):
+        # GPT 줄이 멈춘 채 까닭만 LOGIN_EXPIRED에서 BILLING으로 바뀌면 새 까닭만 알리고 「다시 돌아요」는 보내지 않는다.
+        # 다시 돎은 줄이 stopped에서 벗어난 것을 본 뒤에만 보낸다(GPT collect-server-backend GE2)
+        send, state = Sender(), W.empty_state()
+        state, _ = tick(state, doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED')), NOW, send)
+        state, summary = tick(state, doc(base=NOW + MIN, lanes=with_lane('gpt', state='stopped', stop='BILLING')), NOW + MIN, send)
+        self.assertEqual((summary['sent'], summary['recovered']), (['lane:gpt:BILLING'], []))
+        self.assertEqual(send.sent[-1], '수집 서버 GPT 줄이 한도나 결제 오류로 멈췄어요(까닭 BILLING). 계정의 결제 상태를 봐 주세요.')
+        self.assertEqual(sorted(state['active']), ['lane:gpt:BILLING'], '옛 까닭의 장부 줄은 조용히 지운다')
+        # 알리지 않는 까닭으로 바뀌거나 문서에서 그 줄이 빠져도, 멈춤에서 벗어난 것을 보지 못했으니 다시 돎이 아니다
+        for step, lanes in ((2, with_lane('gpt', state='stopped', stop='MANUAL_STOP')), (3, {'grok': lane(), 'docs': lane()})):
+            state, summary = tick(state, doc(base=NOW + step * MIN, lanes=lanes), NOW + step * MIN, send)
+            self.assertEqual((len(send.sent), summary['recovered'], sorted(state['active'])), (2, [], ['lane:gpt:BILLING']), step)
+        state, summary = tick(state, doc(base=NOW + 4 * MIN), NOW + 4 * MIN, send)
+        self.assertEqual((summary['recovered'], send.sent[-1], state['active']), (['lane:gpt:BILLING'], '수집 서버 GPT 줄이 다시 돌아요.', {}))
+        self.assertEqual(len(send.sent), 3)
+
+    def test_the_old_stop_reason_stays_until_the_new_one_is_told(self):
+        # LOGIN_EXPIRED를 알린 뒤 BILLING으로 바뀌고 그 알림이 한 번 나가지 못한 채 줄이 다시 돌면, 옛 까닭이 장부에 남아 있어
+        # 「다시 돌아요」가 간다. 옛 까닭은 새 까닭의 알림이 나간 것을 확인한 뒤에야 지운다(GPT collect-server-backend 3회차 GC2)
+        send, state = Sender([(True, 'OK'), (False, 'HTTP_502')]), W.empty_state()
+        state, _ = tick(state, doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED')), NOW, send)
+        state, summary = tick(state, doc(base=NOW + MIN, lanes=with_lane('gpt', state='stopped', stop='BILLING')), NOW + MIN, send)
+        self.assertEqual((summary['failed'], summary['sent']), ('HTTP_502', []))
+        self.assertEqual(sorted(state['active']), ['lane:gpt:BILLING', 'lane:gpt:LOGIN_EXPIRED'], '새 알림이 나가지 못했으니 옛 까닭을 지우지 않는다')
+        self.assertIsNotNone(state['active']['lane:gpt:LOGIN_EXPIRED']['notified'])
+        self.assertIsNone(state['active']['lane:gpt:BILLING']['notified'])
+        state, summary = tick(state, doc(base=NOW + 2 * MIN), NOW + 2 * MIN, send)
+        self.assertEqual((summary['recovered'], send.sent[-1], state['active']), (['lane:gpt:LOGIN_EXPIRED'], '수집 서버 GPT 줄이 다시 돌아요.', {}))
+        self.assertEqual(len(send.sent), 3, '멈춤 알림 · 나가지 못한 결제 알림 · 다시 돌아요')
+        # 새 까닭을 다시 보내 나가면 그제야 옛 까닭을 지우고, 다시 돎은 새 까닭으로 한 번 간다
+        send, state = Sender([(True, 'OK'), (False, 'HTTP_502')]), W.empty_state()
+        state, _ = tick(state, doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED')), NOW, send)
+        state, _ = tick(state, doc(base=NOW + MIN, lanes=with_lane('gpt', state='stopped', stop='BILLING')), NOW + MIN, send)
+        state, summary = tick(state, doc(base=NOW + 2 * MIN, lanes=with_lane('gpt', state='stopped', stop='BILLING')), NOW + 2 * MIN, send)
+        self.assertEqual((summary['sent'], sorted(state['active'])), (['lane:gpt:BILLING'], ['lane:gpt:BILLING']))
+        state, summary = tick(state, doc(base=NOW + 3 * MIN), NOW + 3 * MIN, send)
+        self.assertEqual((summary['recovered'], send.sent[-1], state['active']), (['lane:gpt:BILLING'], '수집 서버 GPT 줄이 다시 돌아요.', {}))
+        self.assertEqual(len(send.sent), 4)
+        # 문서를 못 읽는 회차에는 새 까닭도 판단하지 못하니 옛 까닭을 그대로 둔다
+        send, state = Sender(), W.empty_state()
+        state, _ = tick(state, doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED')), NOW, send)
+        state, _ = tick(state, {'ok': True, 'body': '{깨짐'}, NOW + MIN, send)
+        self.assertIn('lane:gpt:LOGIN_EXPIRED', state['active'])
 
 
 class Outbox(unittest.TestCase):
@@ -252,6 +316,23 @@ class DocAlerts(unittest.TestCase):
         self.assertEqual(sorted(summary['sent']), ['alert:login-expired', 'lane:gpt:LOGIN_EXPIRED'])
         self.assertIn('수집 서버가 알린 까닭 login-expired(12-03 07:58).', send.sent[0])
 
+    def test_a_stop_already_told_is_not_sent_again_when_the_lane_runs(self):
+        # 수집 서버는 줄을 멈출 때 적은 알림을 줄이 다시 돈 뒤에도 문서에 남긴다. 그 멈춤은 이미 알렸으니 「다시 돌아요」만 간다(5회차 GM4)
+        send, state = Sender(), W.empty_state()
+        left = [self.alert('model-unavailable', 3)]
+        state, _ = tick(state, doc(lanes=with_lane('muse', state='stopped', stop='model-unavailable', since=at(3)), alerts=left), NOW, send)
+        state = json.loads(json.dumps(state))  # 회차 사이에는 장부 파일을 거친다
+        state, summary = tick(state, doc(base=NOW + MIN, lanes=with_lane('muse'), alerts=left), NOW + MIN, send)
+        self.assertEqual((summary['sent'], send.sent[1:]), ([], ['수집 서버 Muse 줄이 다시 돌아요.']))
+        # 같은 코드라도 때가 다른 알림은 다른 장애라 그대로 보낸다(GC3)
+        state, summary = tick(state, doc(base=NOW + 2 * MIN, alerts=[self.alert('model-unavailable', -1), *left]), NOW + 2 * MIN, send)
+        self.assertEqual(send.sent[2:], ['수집 서버가 알린 까닭 model-unavailable(12-03 08:01).'])
+        # 멈춤 알림이 나가지 못했으면 보낸 것으로 적지 않는다 — 줄이 다시 돌아도 문서 알림으로 간다
+        send, state = Sender([(False, 'HTTP_502')]), W.empty_state()
+        state, _ = tick(state, doc(lanes=with_lane('muse', state='stopped', stop='model-unavailable', since=at(3)), alerts=left), NOW, send)
+        state, summary = tick(state, doc(base=NOW + MIN, lanes=with_lane('muse'), alerts=left), NOW + MIN, send)
+        self.assertEqual(send.sent[1:], ['수집 서버가 알린 까닭 model-unavailable(12-03 07:57).'])
+
 
 class Shape(unittest.TestCase):
     def test_broken_document_is_unreadable_once_and_freezes_the_rest(self):
@@ -291,6 +372,21 @@ class Shape(unittest.TestCase):
         self.assertEqual(W.parse_status('{x'), (None, 'STATUS_JSON'))
         self.assertEqual(W.parse_status(' ' * (W.MAX_BODY + 1)), (None, 'STATUS_TOO_LARGE'))
 
+    def test_times_that_cannot_become_utc_or_kst_are_unreadable_not_a_crash(self):
+        # 0001-01-01T00:00:00+09:00은 UTC로, 9999-12-31T23:00:00Z는 KST로 바꿀 수 없다. 꼴은 맞아도 틀린 시각이라 회차가 죽지 않고
+        # 「못 읽음」 한 번이 되고, 장부에 그런 시각이 남아 있어도 지운다(GPT collect-server-backend GE4)
+        good = doc()
+        for value in ('0001-01-01T00:00:00+09:00', '9999-12-31T23:00:00Z', '9999-12-31T23:59:59-09:00'):
+            self.assertIsNone(W.parse_time(value), value)
+            self.assertEqual(W.parse_status(json.dumps({**good, 'generatedAt': value})), (None, 'STATUS_SHAPE'), value)
+        send = Sender()
+        stopped = doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED', since='9999-12-31T23:00:00Z'))
+        state, summary = tick(W.empty_state(), stopped, NOW, send)
+        self.assertEqual(summary['read'], 'STATUS_SHAPE')
+        self.assertEqual(send.sent, ['수집 상태 문서를 읽지 못했어요(까닭 STATUS_SHAPE). 다시 읽힐 때까지 수집 서버의 다른 알림은 판단하지 못해요.'])
+        got = W.normalize({'version': 1, 'active': {'feed': {'since': '0001-01-01T00:00:00+09:00', 'cat': 'feed'}}, 'reopen': '9999-12-31T23:00:00Z'})
+        self.assertEqual((got['active'], got['reopen']), ({}, None))
+
 
 def job(ident, who='gpt', scheduled=None, deadline=None, started=True, finished=None, result='pending', code=None):
     return {'id': ident, 'section': 'contest', 'who': who, 'scheduledAt': W.iso(scheduled), 'deadlineAt': W.iso(deadline),
@@ -309,30 +405,66 @@ class Digest(unittest.TestCase):
             job('old-gpt', scheduled=kst(1, 10, 30), deadline=kst(1, 12, 30)),
             job('later-gpt', scheduled=kst(3, 8, 50), deadline=kst(3, 12, 30), finished=kst(3, 8, 55), result='failed'),
         ]
-        return doc(base=base or kst(3, 9), jobs=jobs, screen={'pendingJudge': judge, 'lastRunAt': None})
+        # 기본 문서는 09:00 정각에 만들어진 것(base − 2분) — 아침 모음은 그날 09:00 뒤에 만들어진 문서로 마감한다
+        return doc(base=base or kst(3, 9, 2), jobs=jobs, screen={'pendingJudge': judge, 'lastRunAt': None})
 
     def test_nine_oclock_one_message_with_ids_times_and_codes_only(self):
         send, state = Sender(), W.empty_state()
-        state, summary = tick(state, self.morning(), kst(3, 8, 59), send)
+        state, summary = tick(state, self.morning(base=kst(3, 8, 59)), kst(3, 8, 59), send)
         self.assertEqual((send.sent, summary['digest']), ([], None), '09시 전에는 보내지 않는다')
-        state, summary = tick(state, self.morning(), kst(3, 9), send)
+        state, summary = tick(state, self.morning(), kst(3, 9, 2), send)
         self.assertEqual(summary['digest'], 'sent')
         self.assertEqual(send.sent, ['수집 서버 아침 점검(12월 3일)\n'
                                      '마감을 넘기거나 실패한 회차 3개: contest-gpt 12-02 10:30 NOT_FINISHED, path-gpt 12-03 02:00 TIMEOUT, '
                                      'content-grok 12-03 06:30 SKIPPED\n'
                                      'Gemini 태스크가 돌지 않은 회차 1개: contest-gemini 12-02 13:00 NOT_RUN\n'
                                      '판정을 기다리는 카드가 63장 쌓였어요.'])
-        state, summary = tick(state, self.morning(), kst(3, 9, 1), send)
+        state, summary = tick(state, self.morning(), kst(3, 9, 3), send)
         self.assertEqual((len(send.sent), summary['digest']), (1, None), '하루 한 통')
-        state, summary = tick(state, doc(base=kst(4, 9)), kst(4, 9), send)
+        state, summary = tick(state, doc(base=kst(4, 9, 2)), kst(4, 9, 2), send)
         self.assertEqual((len(send.sent), summary['digest'], state['lastDigestDay']), (1, 'quiet', '2026-12-04'), '문제가 없으면 보내지 않는다')
 
-    def test_quiet_morning_sends_nothing(self):
+    def test_the_digest_closes_on_a_document_made_after_nine(self):
+        # 08:55 문서에는 문제가 없고 09:01 문서에 08:58 마감 회차의 실패가 처음 실린다. 09:00에 08:55 문서로 「조용함」을 적어 버리면
+        # 그 실패가 아침 모음에서 빠진다 — 그날 09:00 뒤에 만들어진 문서를 읽은 뒤에 마감한다(GPT collect-server-backend GE1)
+        quiet = {'pendingJudge': 0, 'lastRunAt': None}
+        early = doc(base=kst(3, 8, 57), screen=quiet)
+        edge = job('edge-gpt', scheduled=kst(3, 8, 30), deadline=kst(3, 8, 58), finished=kst(3, 8, 58), result='failed', code='TIMEOUT')
+        late = doc(base=kst(3, 9, 3), jobs=[edge], screen=quiet)
+        send, state = Sender(), W.empty_state()
+        for minute in (0, 1):
+            state, summary = tick(state, early, kst(3, 9, minute), send)
+            self.assertEqual((summary['digest'], state['lastDigestDay'], send.sent), ('waiting', None, []), '09:00 전 문서뿐이면 기다린다')
+        state, summary = tick(state, late, kst(3, 9, 2), send)
+        self.assertEqual((summary['digest'], state['lastDigestDay']), ('sent', '2026-12-03'))
+        self.assertEqual(send.sent, ['수집 서버 아침 점검(12월 3일)\n마감을 넘기거나 실패한 회차 1개: edge-gpt 12-03 08:30 TIMEOUT'])
+
+    def test_without_a_document_after_nine_the_digest_goes_at_half_past_and_says_how_far_it_saw(self):
+        # 수집 서버가 08:55 뒤로 소식을 올리지 않으면 09:30까지 기다렸다가 가진 문서로 보내고, 어느 소식까지 봤는지 첫 줄에 적는다.
+        # 그 문서가 만들어진 뒤에 마감된 회차는 그 문서가 모르니 판단하지 않는다. 문제가 없어 보여도 점검을 다 하지 못했으니 보낸다
+        quiet = {'pendingJudge': 0, 'lastRunAt': None}
+        jobs = [job('seen-gpt', scheduled=kst(3, 2), deadline=kst(3, 3, 25), finished=kst(3, 2, 40), result='failed', code='TIMEOUT'),
+                job('unseen-gpt', scheduled=kst(3, 8, 30), deadline=kst(3, 8, 58))]
+        stuck = doc(base=kst(3, 8, 57), jobs=jobs, screen=quiet)
+        send, state = Sender(), W.empty_state()
+        for minute in (0, 10, 29):
+            state, summary = tick(state, stuck, kst(3, 9, minute), send)
+            self.assertEqual((summary['digest'], state['lastDigestDay']), ('waiting', None), minute)
+        state, summary = tick(state, stuck, kst(3, 9, 30), send)
+        self.assertEqual((summary['digest'], state['lastDigestDay']), ('sent', '2026-12-03'))
+        self.assertEqual(send.sent[-1], '수집 서버 아침 점검(12월 3일)\n'
+                                        '09:00 뒤 수집 상태 소식이 오지 않아 12-03 08:55 소식까지만 봤어요.\n'
+                                        '마감을 넘기거나 실패한 회차 1개: seen-gpt 12-03 02:00 TIMEOUT')
         send = Sender()
-        value = doc(base=kst(3, 9), jobs=[job('ok-gpt', scheduled=kst(3, 1), deadline=kst(3, 3, 25), finished=kst(3, 1, 50), result='ok')],
+        state, summary = tick(W.empty_state(), doc(base=kst(3, 8, 57), screen=quiet), kst(3, 9, 30), send)
+        self.assertEqual((summary['digest'], send.sent[-1]),
+                         ('sent', '수집 서버 아침 점검(12월 3일)\n09:00 뒤 수집 상태 소식이 오지 않아 12-03 08:55 소식까지만 봤어요.'))
+
+    def test_quiet_morning_sends_nothing(self):
+        value = doc(base=kst(3, 9, 2), jobs=[job('ok-gpt', scheduled=kst(3, 1), deadline=kst(3, 3, 25), finished=kst(3, 1, 50), result='ok')],
                     screen={'pendingJudge': 50, 'lastRunAt': None})
         send = Sender()
-        state, summary = tick(W.empty_state(), value, kst(3, 9), send)
+        state, summary = tick(W.empty_state(), value, kst(3, 9, 2), send)
         self.assertEqual((send.sent, summary['digest'], state['lastDigestDay']), ([], 'quiet', '2026-12-03'))
 
     def test_failed_digest_is_retried_and_odd_ids_are_masked(self):
@@ -340,9 +472,9 @@ class Digest(unittest.TestCase):
         value['jobs'][0]['id'] = 'https://evil.example/x'
         value['jobs'][1]['code'] = 'timeout at bake1@example.com'
         send, state = Sender([(False, 'URLERROR')]), W.empty_state()
-        state, summary = tick(state, value, kst(3, 9), send)
+        state, summary = tick(state, value, kst(3, 9, 2), send)
         self.assertEqual((summary['digest'], summary['failed'], state['lastDigestDay']), ('failed', 'URLERROR', None))
-        state, summary = tick(state, value, kst(3, 9, 1), send)
+        state, summary = tick(state, value, kst(3, 9, 3), send)
         self.assertEqual(summary['digest'], 'sent')
         self.assertIn('(이름 꼴 다름) 12-02 10:30 NOT_FINISHED', send.sent[-1])
         self.assertIn('path-gpt 12-03 02:00 CODE_UNREADABLE', send.sent[-1])
@@ -355,12 +487,12 @@ class Digest(unittest.TestCase):
                 job('after-nine', scheduled=kst(3, 8, 30), deadline=kst(3, 9, 5), finished=kst(3, 8, 40), result='failed', code='FORMAT')]
         quiet = {'pendingJudge': 0, 'lastRunAt': None}
         send, state = Sender([(False, 'URLERROR')]), W.empty_state()
-        state, summary = tick(state, doc(base=kst(3, 9), jobs=jobs, screen=quiet), kst(3, 9), send)
+        state, summary = tick(state, doc(base=kst(3, 9, 2), jobs=jobs, screen=quiet), kst(3, 9, 2), send)
         self.assertEqual((summary['digest'], state['lastDigestDay']), ('failed', None))
         state, summary = tick(state, doc(base=kst(3, 9, 10), jobs=jobs, screen=quiet), kst(3, 9, 10), send)
         self.assertEqual((summary['digest'], state['lastDigestDay']), ('sent', '2026-12-03'))
         self.assertEqual(send.sent[-1], '수집 서버 아침 점검(12월 3일)\n마감을 넘기거나 실패한 회차 1개: early-gpt 12-02 08:00 TIMEOUT')
-        state, summary = tick(state, doc(base=kst(4, 9), jobs=jobs, screen=quiet), kst(4, 9), send)
+        state, summary = tick(state, doc(base=kst(4, 9, 2), jobs=jobs, screen=quiet), kst(4, 9, 2), send)
         self.assertEqual(summary['digest'], 'sent')
         self.assertEqual(send.sent[-1], '수집 서버 아침 점검(12월 4일)\n마감을 넘기거나 실패한 회차 1개: after-nine 12-03 08:30 FORMAT')
 
@@ -368,7 +500,7 @@ class Digest(unittest.TestCase):
         send, state = Sender(), W.opened_state(kst(3, 15))
         state, summary = tick(state, self.morning(base=kst(3, 15)), kst(3, 15), send)
         self.assertEqual((send.sent, summary['digest']), ([], None))
-        state, summary = tick(state, doc(base=kst(4, 9), jobs=self.morning()['jobs'][:1]), kst(4, 9), send)
+        state, summary = tick(state, doc(base=kst(4, 9, 2), jobs=self.morning()['jobs'][:1]), kst(4, 9, 2), send)
         self.assertEqual(summary['digest'], 'quiet', '하루가 지나 마감 넘긴 회차가 24시간 밖이면 조용하다')
         self.assertEqual(W.opened_state(kst(3, 8))['lastDigestDay'], None, '09시 전에 켜면 그날 아침 모음이 간다')
 
@@ -382,6 +514,40 @@ class Sending(unittest.TestCase):
         self.assertEqual(state['lastFailure']['code'], 'HTTP_502')
         state, summary = tick(state, stopped, NOW + MIN, send)
         self.assertEqual((summary['sent'], len(send.sent), state['lastFailure']), (['lane:gpt:LOGIN_EXPIRED'], 2, None))
+
+    def many_codes(self):
+        codes = [f'C{i:03d}_' + 'X' * 43 for i in range(100)]
+        self.assertEqual({len(code) for code in codes}, {48})
+        value = doc(lanes=with_lane('gpt', state='stopped', stop='LOGIN_EXPIRED'), alerts=[{'code': code, 'at': at(2), 'detail': ''} for code in codes])
+        return value, {'lane:gpt:LOGIN_EXPIRED', *('alert:' + code for code in codes)}
+
+    def test_long_alerts_are_split_by_line_under_the_telegram_limit(self):
+        # 48자 코드 100개가 한 회차에 새로 생기면 묶은 글이 7,000자를 넘는다. 텔레그램은 4,096자를 넘는 글을 거절하니
+        # 줄을 자르지 않고 줄 단위로 나눠 보내고, 모두 장부에 적는다(GPT collect-server-backend GE3)
+        value, keys = self.many_codes()
+        send, state = Sender(), W.empty_state()
+        state, summary = tick(state, value, NOW, send)
+        self.assertIsNone(summary['failed'])
+        self.assertGreater(len(send.sent), 1)
+        self.assertTrue(all(telegram_width(text) <= 4096 for text in send.sent), [telegram_width(text) for text in send.sent])
+        lines = '\n'.join(send.sent).split('\n')
+        self.assertEqual(len(lines), 101, '줄은 자르거나 겹치지 않는다')
+        self.assertTrue(lines[0].startswith('수집 서버 GPT 줄이 로그인이 풀려 멈췄어요'), '줄 멈춤이 맨 앞 통에 든다')
+        self.assertEqual(set(summary['sent']), keys)
+        self.assertTrue(all(entry['notified'] for entry in state['active'].values()))
+
+    def test_only_the_batches_that_went_out_are_recorded(self):
+        # 둘째 통이 실패하면 첫 통에 든 것만 알린 것으로 적고, 남은 것만 다음 회차에 다시 보낸다
+        value, keys = self.many_codes()
+        send, state = Sender([(True, 'OK'), (False, 'HTTP_502')]), W.empty_state()
+        state, summary = tick(state, value, NOW, send)
+        first = set(summary['sent'])
+        self.assertEqual(summary['failed'], 'HTTP_502')
+        self.assertIn('lane:gpt:LOGIN_EXPIRED', first)
+        self.assertTrue(0 < len(first) < len(keys))
+        self.assertEqual({key for key, entry in state['active'].items() if entry['notified']}, first)
+        state, summary = tick(state, value, NOW + MIN, send)
+        self.assertEqual((summary['failed'], set(summary['sent']), len(send.sent)), (None, keys - first, 3))
 
     def test_a_send_that_raises_is_a_failure_not_a_crash(self):
         def boom(text):
@@ -399,10 +565,14 @@ class Sending(unittest.TestCase):
     def test_normalize_drops_odd_rows(self):
         got = W.normalize({'version': 1, 'active': {'lane:gpt:LOGIN_EXPIRED': {'since': at(1), 'notified': at(1), 'code': 'LOGIN_EXPIRED', 'cat': 'lane', 'recover': True},
                                                     '../x': {'since': at(1), 'cat': 'lane'}, 'feed': {'since': '어제', 'cat': 'feed'},
-                                                    'db': {'since': at(1), 'cat': 'nope'}}, 'lastDigestDay': '12월'})
-        self.assertEqual(list(got['active']), ['lane:gpt:LOGIN_EXPIRED'])
+                                                    'db': {'since': at(1), 'cat': 'nope'}}, 'toldAlerts': 'x', 'lastDigestDay': '12월'})
+        self.assertEqual((list(got['active']), got['toldAlerts']), (['lane:gpt:LOGIN_EXPIRED'], []))
         self.assertIsNone(got['lastDigestDay'])
         self.assertEqual(W.normalize('x'), W.empty_state())
+        # 열쇠와 cat이 맞지 않는 항목은 걸러 낸다 — 남겨 두면 정상 문서에서도 회차가 죽고, 장부가 그대로라 다음 회차도 죽는다(5회차 GM5)
+        odd = {'version': 1, 'active': {'feed': {'since': at(1), 'notified': at(1), 'cat': 'lane'}, 'lane:gpt:QUOTA': {'since': at(1), 'cat': 'feed'}}}
+        self.assertEqual(W.normalize(odd)['active'], {})
+        self.assertEqual(tick(odd, doc(), NOW, Sender())[1]['read'], 'ok')
 
 
 def make_db(folder, docs):

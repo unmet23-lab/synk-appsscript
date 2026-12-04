@@ -2,15 +2,19 @@
 // 수집 서버 설치(PC에서 돈다) — 설계 docs/수집서버_24시간_설계.md 7 · 8절.
 // 예비 노드(synk-company-2)의 지금 주소를 GCE에서 읽고(scan-read.cjs와 같은 길), 고정 호스트 키로 synk 사용자에 붙어
 // tools/수집서버/서버준비.sh를 표준 입력으로 보내 `sudo bash -s -- <명령>`으로 돌린다. 서버에 이 PC의 비밀값을 두지 않는다.
+// 서버를 바꾸는 명령(--실행 · --도구 · --로그인 gpt · --켜기)은 서버의 설치 잠금 하나를 잡고 돈다. 다른 설치 명령이 쥐고 있으면 아무것도
+// 바꾸지 않고 누가 언제부터 쥐었는지 보인다. --끄기는 잠금 없이 언제나 돈다. 연결이 끊겨도 서버는 정해진 끝까지 가니 --확인으로 본다.
 //
-//   node tools/수집서버/설치.mjs --확인                       서버 상태만 읽는다(사용자 · 폴더 · 도구 · 로그인 · 타이머)
-//   node tools/수집서버/설치.mjs --실행 [--설정 <json>] [--켜기]  타이머를 멈추고 준비 · 설정 · 코드 · 단위를 올린 뒤 다시 켠다(실패하면 멈춘 채). --켜기면 타이머까지 켠다
+//   node tools/수집서버/설치.mjs --확인                       서버 상태(마지막 설치 결과 · 잠금 · 표시 · 사용자 · 폴더 · 도구 · 로그인 · 타이머)
+//   node tools/수집서버/설치.mjs --실행 [--설정 <json>] [--켜기]  올린 뒤 서버 한 프로세스가 멈춤 · 준비 · 설정 · 코드 · 단위 검증 · 다시 켬(· 켜기)을 끝까지 한다(실패하면 멈춘 채)
 //   node tools/수집서버/설치.mjs --도구 codex <npm tgz>          npm 공식 꾸러미(@openai/codex@<판>-linux-x64)를 npm 저장소의 무결성 값과 대조해 올려 둔다
 //   node tools/수집서버/설치.mjs --도구 grok <판>                서버가 x.ai 공식 주소에서 그 판의 실행 파일만 받는다
-//   node tools/수집서버/설치.mjs --로그인 gpt [계정] | grok       기기 로그인을 띄우고 주소와 코드를 보인다(승인은 유호님)
-//   node tools/수집서버/설치.mjs --로그인 gpt-pc [계정]           PC에서 기기 로그인을 받아 auth.json만 서버로 옮긴다(서버 로그인이 끊길 때)
-//   node tools/수집서버/설치.mjs --로그인확인
-//   node tools/수집서버/설치.mjs --켜기 | --끄기                 타이머 · 경로 단위를 켜고 끈다(끄기는 /etc/synk-collect/off도 만든다)
+//   node tools/수집서버/설치.mjs --도구 muse [판]                PC가 Meta 공식 채널에서 지금 판의 주소 · 크기 · sha256을 읽고, 서버가 받아 대조한 뒤에만 깐다
+//   node tools/수집서버/설치.mjs --로그인 gpt [계정]              PC에서 기기 로그인을 받아 장부의 그 계정 메일과 맞을 때만 auth.json을 서버로 옮긴다
+//   node tools/수집서버/설치.mjs --로그인 grok                   서버에서 그록 기기 로그인을 띄우고 주소와 코드를 보인다(승인은 유호님)
+//   node tools/수집서버/설치.mjs --로그인 muse <라벨>             서버에서 그 라벨 자리로 muse 로그인을 띄우고 로그 꼬리를 보인다(승인은 유호님)
+//   node tools/수집서버/설치.mjs --로그인확인 | --로그인기록 grok|muse | --망확인
+//   node tools/수집서버/설치.mjs --켜기 | --끄기                 타이머 · 경로 단위를 켜고 끈다(끄기는 /etc/synk-collect/off를 두고 잠금 없이 돈다, 검증 전 설치면 켜기는 거절)
 //   node tools/수집서버/설치.mjs --토큰해시                      주 노드에 넣을 판 올리기 토큰의 sha256만 보인다
 //   node tools/수집서버/설치.mjs --묶음목록                      서버에 올릴 파일 목록만 보인다(서버에 붙지 않는다)
 import fs from 'node:fs';
@@ -30,10 +34,32 @@ const NODE = { name: 'synk-company-2', zone: 'asia-northeast3-b', id: '831814642
 const KEY = path.join(os.homedir(), '.ssh', 'synk_company_20261008');
 const KNOWN = path.join(os.homedir(), '.ssh', 'known_hosts_synk_argon');
 const PREP = path.join(HERE, '서버준비.sh');
-// 서버에 올리지 않는 PC 전용 파일.
-const PC_ONLY = new Set(['설치.mjs', '서버준비.sh', '받기.cjs']);
+// 서버에 올리는 파일은 아래 목록으로만 고른다(작업본에 남은 운영 설정 사본 같은 다른 파일이 섞이지 않게). 단위가 돌리는 입구 셋과 그
+// 코드가 상대 경로로 부르는 tools 안 코드, 서버 코드가 읽는 자료(목록 · 스키마 · 카드 규칙 · 판정 틀, 목록의 일마다 요청문, 칸마다
+// 조건표), systemd 단위가 전부다. 서버 코드가 새 자료를 읽게 되면 여기에 더한다.
+const ENTRIES = ['bin/줄.mjs', 'bin/선별.mjs', 'bin/올리기.mjs'];
+const DATA = ['목록.json', '카드스키마.json', '판정스키마.json', '요청문/_카드규칙.md', '요청문/판정.md'];
+const SECTIONS = ['contest', 'content', 'info', 'benchmark'];
+const PROMPT = /^요청문\/[^/\\]+\.md$/;
+const UNIT_FILE = /^systemd\/(?:[^/]+\.(?:service|timer|path|slice)|[^/]+\.service\.d\/[^/]+\.conf)$/;
+// 설정 파일은 코드 묶음에 싣지 않는다. 묶음은 서버 판 폴더에 누구나 읽는 0644로 풀리고, 설정에는 비공개 문서 id가 있다(전용 자리는
+// /etc/synk-collect/config.json 0640). 코드가 이 이름을 부르면 멈추고, --설정 파일은 tools/수집서버 밖에 둔다(readConfig).
+const CONFIG_NAME = /^config\.json$/i;
 const CODE_EXT = /\.(c|m)?js$/;
 const MAX_BUNDLE = 8 * 1024 * 1024;
+// 서버가 도는 수집 · 선별 · 올리기 회차를 기다리는 한도(서버준비.sh WAIT_DEFAULT와 같다). ssh는 그보다 넉넉히 기다린다.
+export const WAIT_SEC = 1200;
+const LONG_TIMEOUT = (WAIT_SEC + 900) * 1000;
+// 서버가 잠금을 못 잡았을 때의 끝 코드(서버준비.sh take_lock).
+const BUSY = 75;
+// muse는 서버가 회차를 기다리기 전에 약 470MB를 먼저 받으므로(받기 한도 1500초, 서버준비.sh install_muse) 그만큼 더 기다린다.
+const MUSE_TIMEOUT = LONG_TIMEOUT + 1500 * 1000;
+// muse 공식 채널과, 매니페스트 · 실행 파일을 받는 곳(서버준비.sh MUSE_URL_PREFIX와 같다). 12-04 실측으로 둘 다 리디렉트 없이 이 자리에서 바로 받힌다.
+const MUSE_CHANNEL = 'https://api.meta.ai/muse-code/channels/muse-stable';
+export const MUSE_URL_PREFIX = 'https://lookaside.facebook.com/lookaside/muse/download/?';
+const MUSE_URL = /^https:\/\/[A-Za-z0-9./?=&%_-]+$/;
+const MUSE_VERSION = /^\d+\.\d+\.\d+(-[A-Za-z0-9.]{1,40})?$/;
+const LABEL = /^[a-z0-9-]{2,24}$/;
 
 // ---------- 올릴 파일 고르기(시험이 부른다) ----------
 
@@ -48,32 +74,56 @@ function walk(dir, out) {
 }
 
 const SPEC = /(?:require\(\s*|import\s*\(\s*|from\s+|import\s+)(['"])(\.{1,2}\/[^'"]+)\1/g;
+// 따옴표 · 백틱 안의 글(묶음 1) 또는 주석. 주석만 골라 지우는 데 쓴다.
+const NOTE = /("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\[^]|[^`\\])*`)|\/\/.*|\/\*[^]*?\*\//g;
 
-// 코드가 상대 경로로 부르는 파일을 따라가 tools/ 안의 것만 더한다(예: tools/lib/grok-contests.cjs → 공개쪽읽기.js).
+// 올릴 파일(목록은 위 ENTRIES · DATA · SECTIONS · UNIT_FILE). 코드는 입구에서 시작해 상대 경로로 부르는 tools/ 안의 코드만 따라 더한다
+// (예: tools/lib/grok-contests.cjs → 공개쪽읽기.js). 목록에 없는 파일은 작업본에 있어도 싣지 않고, 코드가 목록 밖 자료나 설정 파일을
+// 부르면 멈춘다. 서버가 읽을 자료나 입구, 코드가 부르는 파일(주석 속 글은 빼고)이 없으면 올리기 전에 멈춘다.
 export function collectFiles(repo = REPO) {
   const base = path.join(repo, 'tools', '수집서버');
   const toolsRoot = path.join(repo, 'tools') + path.sep;
+  const at = (rel) => path.join(base, ...rel.split('/'));
+  const need = (rel, why) => {
+    const f = at(rel);
+    if (!fs.existsSync(f) || !fs.statSync(f).isFile()) throw Error(`올릴 파일이 없다(${why}): tools/수집서버/${rel}`);
+    return f;
+  };
   const chosen = new Set();
-  const queue = [];
-  for (const f of walk(base, [])) {
-    const rel = path.relative(base, f);
-    if (!rel.includes(path.sep) && PC_ONLY.has(rel)) continue;
-    chosen.add(f); queue.push(f);
+  for (const rel of DATA) chosen.add(need(rel, '서버 코드가 읽는 자료'));
+  let jobs;
+  try { jobs = JSON.parse(fs.readFileSync(at('목록.json'), 'utf8')).jobs; } catch (e) { throw Error(`목록.json을 읽지 못했다: ${e.message}`); }
+  if (!Array.isArray(jobs)) throw Error('목록.json에 jobs가 없다');
+  for (const job of jobs) {
+    if (typeof job?.prompt !== 'string' || !PROMPT.test(job.prompt)) throw Error(`목록.json의 요청문 자리 꼴이 틀리다: ${job?.prompt}`);
+    chosen.add(need(job.prompt, `${job.id ?? '일'}의 요청문`));
   }
+  // 칸마다 조건표(없는 칸은 서버가 빈 조건표로 돈다).
+  for (const s of SECTIONS) if (fs.existsSync(at(`조건표/${s}.md`))) chosen.add(at(`조건표/${s}.md`));
+  // systemd 단위(서버가 새 판의 systemd 폴더에서 깐다).
+  if (fs.existsSync(at('systemd'))) {
+    for (const f of walk(at('systemd'), [])) if (UNIT_FILE.test(path.relative(base, f).split(path.sep).join('/'))) chosen.add(f);
+  }
+  const queue = ENTRIES.map((rel) => need(rel, '서버 단위가 돌리는 입구'));
+  for (const f of queue) chosen.add(f);
   while (queue.length) {
     const f = queue.shift();
-    if (!CODE_EXT.test(f)) continue;
     const text = fs.readFileSync(f, 'utf8');
+    const code = text.replace(NOTE, (all, str) => str ?? ' '.repeat(all.length));
     for (const m of text.matchAll(SPEC)) {
       let target = path.resolve(path.dirname(f), m[2]);
       if (!fs.existsSync(target)) {
         const withExt = ['.js', '.cjs', '.mjs', '.json'].map((e) => target + e).find((p) => fs.existsSync(p));
+        if (!withExt && code.startsWith(m[0], m.index)) throw Error(`코드가 부르는 파일이 작업본에 없다: ${path.relative(repo, f)} → ${m[2]}`);
         if (!withExt) continue;
         target = withExt;
       }
       if (fs.statSync(target).isDirectory()) continue;
       if (!target.startsWith(toolsRoot)) throw Error(`tools 밖을 부른다: ${path.relative(repo, f)} → ${m[2]}`);
-      if (!chosen.has(target)) { chosen.add(target); queue.push(target); }
+      if (CONFIG_NAME.test(path.basename(target))) throw Error(`코드가 설정 파일을 부른다(묶음에 싣지 않는다): ${path.relative(repo, f)} → ${m[2]}`);
+      if (chosen.has(target)) continue;
+      if (!CODE_EXT.test(target)) throw Error(`코드가 올릴 목록 밖의 자료를 부른다(서버가 읽을 자료면 설치.mjs DATA에 더한다): ${path.relative(repo, f)} → ${m[2]}`);
+      chosen.add(target); queue.push(target);
     }
   }
   return [...chosen].map((f) => path.relative(repo, f).split(path.sep).join('/')).sort();
@@ -88,6 +138,22 @@ export function buildBundle(files, repo = REPO, commit = null) {
   const text = JSON.stringify(out);
   if (Buffer.byteLength(text) > MAX_BUNDLE) throw Error('묶음이 너무 크다');
   return text;
+}
+
+/**
+ * --설정 파일을 읽는다(시험이 부른다). 실제 자리(고리 · 정션을 푼 곳)가 tools/수집서버 안이면 받지 않는다: 그 폴더는 코드 묶음으로
+ * 서버에 누구나 읽는 0644로 풀리므로 설정이 섞이지 않게 한다. JSON이 아니면 멈춘다.
+ */
+export function readConfig(file, repo = REPO) {
+  const real = fs.realpathSync.native(path.resolve(file));
+  const base = fs.realpathSync.native(path.join(repo, 'tools', '수집서버'));
+  const rel = path.relative(base, real);
+  if (rel === '' || (rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel))) {
+    throw Error('설정 파일이 tools/수집서버 안에 있다. 코드 묶음과 섞이지 않게 그 밖에 두고 --설정으로 준다');
+  }
+  const buf = fs.readFileSync(real);
+  JSON.parse(buf.toString('utf8'));
+  return buf;
 }
 
 // ---------- 서버에 붙기 ----------
@@ -112,14 +178,27 @@ function sshArgs() {
 
 function ssh(host, remote, input, timeout = 600000) {
   const r = spawnSync('ssh', [...sshArgs(), 'synk@' + host, remote], { input, encoding: 'utf8', timeout, maxBuffer: 16 * 1024 * 1024, windowsHide: true });
-  return { code: r.status, out: r.stdout || '', err: r.stderr || '', error: r.error };
+  return { code: r.status, signal: r.signal, out: r.stdout || '', err: r.stderr || '', error: r.error };
 }
+
+// PC가 서버 /tmp에 올리는 사본의 이름(서버준비.sh keep_upload가 이 꼴만 받아 어디서 끝나든 지운다).
+const UPLOAD_NAME = /^\/tmp\/synk-collect-(bundle|config|codex)-[0-9a-f]{12}\.(json|tgz)$/;
+const uploadName = (kind, ext) => `/tmp/synk-collect-${kind}-${crypto.randomBytes(6).toString('hex')}.${ext}`;
 
 // 파일 올리기: scp의 윈도 드라이브 글자 문제를 피하려고 ssh 표준 입력으로 보낸다. 받는 쪽은 synk 사용자 0600.
 function upload(host, buf, remote) {
-  if (!/^\/tmp\/synk-collect-[a-z0-9.-]+$/.test(remote)) throw Error('올리는 자리 꼴이 틀리다');
+  if (!UPLOAD_NAME.test(remote)) throw Error('올리는 자리 꼴이 틀리다');
   const r = spawnSync('ssh', [...sshArgs(), 'synk@' + host, `umask 077; cat > ${remote}`], { input: buf, timeout: 1200000, maxBuffer: 1024 * 1024, windowsHide: true });
-  if (r.status !== 0) throw Error('올리기 실패 ' + r.status + ' ' + String(r.stderr || '').slice(-300));
+  if (r.status !== 0) throw Error('올리기 실패 ' + (r.status ?? r.signal ?? r.error?.code) + ' ' + String(r.stderr || '').slice(-300));
+}
+
+// 서버 준비 글이 맡지 못한 올린 사본을 지운다(올리다 실패했거나, 글이 돌지 못하고 끝났을 때). 글이 받은 사본은 서버가 어디서
+// 끝나든 지운다. 지우지 못하면 알리기만 한다(synk 사용자 0600이고 재부팅 때 비워진다).
+function removeUploads(host, remotes) {
+  const list = remotes.filter((x) => UPLOAD_NAME.test(x));
+  if (!list.length) return;
+  const r = spawnSync('ssh', [...sshArgs(), 'synk@' + host, 'rm -f -- ' + list.join(' ')], { encoding: 'utf8', timeout: 60000, windowsHide: true });
+  if (r.status !== 0) console.error(`올린 사본을 지우지 못했다(${list.join(' ')}). 서버 /tmp에 남았다(synk 사용자만 읽고 재부팅 때 비워진다)`);
 }
 
 /**
@@ -131,19 +210,44 @@ export function scriptWithAuth(script, auth) {
   return Buffer.concat([Buffer.from(`SYNK_AUTH_B64='${auth.toString('base64')}'\n`), Buffer.from(script)]);
 }
 
-function prep(host, args, auth = null) {
-  for (const a of args) if (!/^[A-Za-z0-9@._:\/=+-]+$/.test(a)) throw Error('서버 명령 인자 꼴이 틀리다: ' + a);
+/**
+ * 서버 명령의 결과를 읽는다(시험이 부른다). 성공이면 null, 아니면 던질 Error(code로 갈래). 연결이 끊기거나 시간이 넘어 결과를 받지 못한
+ * 것과(서버는 정해진 끝까지 간다), 잠금에 거절되어 아무것도 바꾸지 않은 것과, 서버가 실패를 알린 것을 가른다.
+ */
+export function sshVerdict(args, r) {
+  const what = args[0];
+  if (!r.error && r.signal == null && r.code === 0) return null;
+  if (r.error || r.signal != null || r.code == null || r.code === 255) {
+    const why = r.error?.code || r.signal || (r.code === 255 ? 'ssh 끝 코드 255' : '끝 코드 없음');
+    return Object.assign(Error(`서버 결과를 받지 못했다(${what}, ${why}). 연결이 끊겼거나 시간이 넘었다. 서버 쪽 명령은 정해진 끝까지 가니 --확인으로 마지막 설치 결과와 잠금, 표시를 본다`), { code: 'SERVER_NO_RESULT' });
+  }
+  if (r.code === BUSY) {
+    return Object.assign(Error(`서버에서 다른 설치 명령이 돌고 있어 ${what}은 아무것도 바꾸지 않았다(누가 언제부터 쥐었는지는 위 글). 그 명령이 끝난 뒤 다시 하고, 진행은 --확인으로 본다`), { code: 'SERVER_BUSY' });
+  }
+  return Object.assign(Error(`서버 명령 실패(${what}, 끝 코드 ${r.code})`), { code: 'SERVER_FAILED' });
+}
+
+/**
+ * 서버에서 돌릴 명령 줄(시험이 부른다). 인자는 정한 글자만 받고(따옴표 · 빈칸 · $ 없음), 하나씩 홑따옴표로 감싸
+ * 원격 셸이 muse 받을 주소의 ? & 같은 글자를 풀지 않고 그대로 넘긴다.
+ */
+export function remoteCommand(args) {
+  for (const a of args) if (typeof a !== 'string' || !/^[A-Za-z0-9@._:\/=+?&%-]+$/.test(a)) throw Error('서버 명령 인자 꼴이 틀리다: ' + a);
+  return 'sudo -n bash -s -- ' + args.map((a) => `'${a}'`).join(' ');
+}
+
+function prep(host, args, { auth = null, timeout = 600000 } = {}) {
+  const remote = remoteCommand(args);
   const script = fs.readFileSync(PREP);
-  const r = ssh(host, 'sudo -n bash -s -- ' + args.join(' '), auth ? scriptWithAuth(script, auth) : script);
+  const r = ssh(host, remote, auth ? scriptWithAuth(script, auth) : script, timeout);
   process.stdout.write(r.out);
-  if (r.code !== 0) {
+  const bad = sshVerdict(args, r);
+  if (bad) {
     process.stderr.write(r.err.slice(-2000));
-    throw Error(`서버 명령 실패(${args[0]}, 끝 코드 ${r.code})`);
+    throw bad;
   }
   return r.out;
 }
-
-const rand = () => crypto.randomBytes(6).toString('hex');
 
 function gitCommit() {
   const r = spawnSync('git', ['-C', REPO, 'rev-parse', '--short=12', 'HEAD'], { encoding: 'utf8', windowsHide: true });
@@ -176,26 +280,71 @@ export async function codexIntegrity(buf, version, fetchFn = fetch) {
 }
 
 /**
- * --실행 차례(시험이 부른다). 타이머를 멈추고(꺼짐 표시) 설정 · 코드 · 단위를 바꾼 뒤, 단위까지 성공했을 때만 다시 켠다.
- * 중간에 실패하면 멈춘 채 던진다 — 옛 단위와 새 코드 · 설정이 섞여 돌지 않는다. run은 { prep(args), upload(buf, remote) }.
+ * 올린 사본을 넘기는 서버 명령(시험이 부른다). 서버 준비 글이 돌면 그 사본은 서버가 어디서 끝나든 지운다(keep_upload · on_exit). 글이
+ * 돌지 못하고 끝난 실패(sudo 권한 오류 같은)는 사본이 서버 /tmp에 남으므로 PC가 지운다(글이 이미 지웠으면 아무 일도 없다). 결과를 받지
+ * 못한 실패(연결 끊김 · 시간 넘김)는 서버가 아직 그 사본을 쓰고 있을 수 있어 지우지 않는다(서버 글이 끝에 지운다).
+ * run은 { prep(args, 선택), remove(remotes) }.
+ */
+export function prepWithUploads(run, args, remotes, opt) {
+  try {
+    return run.prep(args, opt);
+  } catch (e) {
+    if (e?.code !== 'SERVER_NO_RESULT') run.remove(remotes);
+    throw e;
+  }
+}
+
+/**
+ * --실행 차례(시험이 부른다): 설정 올리기 → 묶음 올리기 → install-all 한 번 → token-hash. 차례의 주인은 서버다. install-all 한
+ * 프로세스가 잠금을 쥔 채 멈춤 → 준비 → 설정 → 코드 → 단위 검증 → 다시 켬(→ 켜기)을 끝까지 하고, 어디서 멈추든 설치 표시(off.install)를
+ * 남겨 서비스가 돌지 않게 하며(멈춤의 실패만 처음대로 켠다) 결과를 install.last에 남긴다. 올리기는 서버를 바꾸지 않으므로 먼저 하고,
+ * 올리다 실패하면 올린 사본을 지우고 서버 명령을 부르지 않는다. install-all이 실패하면 사본 정리는 prepWithUploads를 따른다.
+ * run은 { prep(args, 선택), upload(buf, remote), remove(remotes) }.
  */
 export function installSteps(run, { config = null, bundle, enable = false }) {
-  run.prep(['prepare']);
-  run.prep(['pause']);
-  if (config) {
-    const remote = `/tmp/synk-collect-config-${rand()}.json`;
-    run.upload(config, remote);
-    run.prep(['install-config', remote]);
-  }
   const sha = crypto.createHash('sha256').update(bundle).digest('hex');
-  const remote = `/tmp/synk-collect-bundle-${rand()}.json`;
-  run.upload(Buffer.from(bundle), remote);
-  run.prep(['install-app', remote, sha]);
-  run.prep(['install-units']);
-  run.prep(['resume']);
-  if (enable) run.prep(['enable']);
+  const remote = uploadName('bundle', 'json');
+  const configRemote = config ? uploadName('config', 'json') : null;
+  const sent = [];
+  try {
+    if (configRemote) { sent.push(configRemote); run.upload(config, configRemote); }
+    sent.push(remote); run.upload(Buffer.from(bundle), remote);
+  } catch (e) {
+    run.remove(sent);
+    throw e;
+  }
+  prepWithUploads(run, ['install-all', remote, sha, configRemote || '-', ...(enable ? ['enable'] : [])], sent, { timeout: LONG_TIMEOUT });
   run.prep(['token-hash']);
   return sha;
+}
+
+/**
+ * muse 실행 파일의 받을 주소 · 크기 · sha256 · 판(시험이 부른다). Meta 공식 채널이 가리키는 매니페스트에서 x86_linux를 고른다.
+ * 매니페스트와 실행 파일은 MUSE_URL_PREFIX 아래에만 있어야 하고(리디렉트는 받지 않는다), [판]을 주면 매니페스트의 판과 같아야 한다.
+ * 서버는 이 주소에서만 받고, 같은 크기 · sha256과 맞을 때만 깐다.
+ */
+export async function museArtifact(want = null, fetchFn = fetch) {
+  if (want != null && !MUSE_VERSION.test(want)) throw Error('muse 판 꼴이 틀리다: ' + want);
+  const read = async (url, what) => {
+    const r = await fetchFn(url, { headers: { accept: 'application/json' }, redirect: 'error', signal: AbortSignal.timeout(15000) });
+    if (!r.ok) throw Error(`muse ${what}을 읽지 못했다(${r.status})`);
+    return r.json();
+  };
+  const placed = (u) => typeof u === 'string' && u.startsWith(MUSE_URL_PREFIX) && MUSE_URL.test(u);
+  const channel = await read(MUSE_CHANNEL, '채널');
+  if (!placed(channel?.manifest_url)) throw Error('muse 채널의 매니페스트 주소가 정한 곳이 아니다. 받지 않았다');
+  const manifest = await read(channel.manifest_url, '매니페스트');
+  const version = manifest?.version;
+  if (typeof version !== 'string' || !MUSE_VERSION.test(version)) throw Error('muse 매니페스트의 판 꼴이 틀리다');
+  if (channel.version !== version) throw Error(`muse 채널의 판과 매니페스트의 판(${version})이 다르다. 잠시 뒤 다시 한다`);
+  if (want != null && want !== version) throw Error(`muse 공식 채널의 지금 판은 ${version}이다(${want}이 아니다). 받지 않았다`);
+  if (manifest.checksum_algorithm !== 'sha256') throw Error('muse 매니페스트의 대조 값이 sha256이 아니다');
+  const a = manifest.artifacts?.x86_linux;
+  if (!placed(a?.url)) throw Error('muse x86_linux 받을 주소가 정한 곳이 아니다. 받지 않았다');
+  if (!Number.isSafeInteger(a.size) || a.size <= 0 || a.size > 4 * 1024 ** 3) throw Error('muse x86_linux 크기가 이상하다');
+  const sha256 = typeof a.checksum === 'string' ? a.checksum.toLowerCase() : '';
+  if (!/^[0-9a-f]{64}$/.test(sha256)) throw Error('muse x86_linux sha256 꼴이 틀리다');
+  return { url: a.url, size: a.size, sha256, version };
 }
 
 // ---------- GPT 로그인을 PC에서 받아 서버로 옮기기(12-03) ----------
@@ -244,6 +393,11 @@ async function gptLoginOnPc(host, account) {
   const { candidatePaths, commandFor } = require(path.join(REPO, 'desktop', 'src', 'ai-subscriptions.cjs'));
   const bin = candidatePaths('codex', { platform: process.platform, env: process.env, home: os.homedir() }).find((p) => fs.existsSync(p));
   if (!bin) throw Error('PC에서 codex를 찾지 못했다');
+  // 승인을 기다리는 15분을 버리지 않게, 기기 로그인을 띄우기 전에 서버의 설치 잠금이 비었는지 본다(넣을 때 다시 잡는다).
+  try { prep(host, ['lock-check']); } catch (e) {
+    if (e.code === 'SERVER_BUSY') throw Error('서버에서 다른 설치 명령이 돌고 있어 GPT 로그인을 띄우지 않았다(누가 언제부터 쥐었는지는 위 글). 그 명령이 끝난 뒤 다시 한다');
+    throw e;
+  }
   // 정션을 거치지 않는 실제 자리(현장 카드 OPS-CLI-03).
   const tmp = fs.realpathSync.native(fs.mkdtempSync(path.join(os.tmpdir(), 'synk-collect-gpt-login-')));
   try {
@@ -261,7 +415,10 @@ async function gptLoginOnPc(host, account) {
     if (problem === 'AUTH_OTHER_ACCOUNT') throw Error(`${account}가 아닌 다른 계정으로 로그인했다. 서버로 옮기지 않았다(${problem})`);
     if (problem) throw Error(`받은 로그인을 옮길 수 없다(${problem})`);
     // 올리기와 넣기를 ssh 한 번으로 한다: 서버 /tmp에 사본을 두지 않아, 넣기가 실패하거나 연결이 끊겨도 남는 사본이 없다.
-    prep(host, ['install-gpt-auth', account], buf);
+    // 서버는 설치 잠금을 잡고 타이머를 멈춰 도는 GPT 회차가 끝나기를 기다린 뒤에 바꾸고 다시 켠다(그래서 넉넉히 기다린다).
+    // 그사이 다른 설치가 잠금을 잡았으면 아무것도 바꾸지 않고 거절되며, 이 PC 사본은 지운다(로그인을 다시 받는다).
+    console.log(`서버가 도는 회차를 최대 ${WAIT_SEC / 60}분 기다린 뒤 로그인을 바꾼다.`);
+    prep(host, ['install-gpt-auth', account], { auth: buf, timeout: LONG_TIMEOUT });
     console.log(`서버 ${account} 자리로 옮겼다. PC 사본은 지운다.`);
     return 0;
   } finally { wipe(tmp); }
@@ -280,56 +437,82 @@ async function main(argv) {
     return 0;
   }
   const modes = ['--확인', '--실행', '--도구', '--로그인', '--로그인확인', '--로그인기록', '--망확인', '--켜기', '--끄기', '--토큰해시'].filter(has);
-  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 16).join('\n')); return 1; }
+  if (!modes.length) { console.error(fs.readFileSync(fileURLToPath(import.meta.url), 'utf8').split('\n').slice(1, 19).join('\n')); return 1; }
 
   const host = await address();
 
   if (has('--확인')) { prep(host, ['status']); return 0; }
   if (has('--토큰해시')) { prep(host, ['token-hash']); return 0; }
   if (has('--로그인확인')) { prep(host, ['login-status']); return 0; }
-  if (has('--로그인기록')) { prep(host, ['login-log', after('--로그인기록')]); return 0; }
+  if (has('--로그인기록')) {
+    const lane = after('--로그인기록') || 'grok';
+    if (lane !== 'grok' && lane !== 'muse') throw Error('--로그인기록 grok | --로그인기록 muse');
+    prep(host, ['login-log', lane]);
+    return 0;
+  }
   if (has('--망확인')) { prep(host, ['net-check']); return 0; }
   if (has('--끄기')) { prep(host, ['disable']); return 0; }
 
   if (has('--도구')) {
     const which = after('--도구');
+    // 서버가 설치 잠금을 잡고 타이머를 멈춰 도는 회차가 끝나기를 기다린 뒤 깔고 다시 켜므로 ssh를 넉넉히 기다린다.
+    if (which === 'codex' || which === 'grok') console.log(`서버가 도는 회차를 최대 ${WAIT_SEC / 60}분 기다린 뒤 바꾼다.`);
     if (which === 'codex') {
       const file = argv[argv.indexOf('--도구') + 2];
       if (!file || !fs.existsSync(file)) throw Error('codex 꾸러미 파일을 주어야 한다');
       const version = tgzVersion(file);
       const buf = fs.readFileSync(file);
       const integrity = await codexIntegrity(buf, version);
-      const remote = `/tmp/synk-collect-codex-${rand()}.tgz`;
-      upload(host, buf, remote);
-      prep(host, ['install-codex', remote, integrity, version]);
+      const remote = uploadName('codex', 'tgz');
+      try { upload(host, buf, remote); } catch (e) { removeUploads(host, [remote]); throw e; }
+      // 올린 꾸러미는 서버 글이 어디서 끝나든(잠금에 거절되어도) 지우고, 글이 돌지 못하고 끝나면 PC가 지운다.
+      const run = { prep: (args, opt) => prep(host, args, opt), remove: (remotes) => removeUploads(host, remotes) };
+      prepWithUploads(run, ['install-codex', remote, integrity, version], [remote], { timeout: LONG_TIMEOUT });
       return 0;
     }
     if (which === 'grok') {
       const version = argv[argv.indexOf('--도구') + 2];
-      prep(host, ['install-grok', version]);
+      if (!version) throw Error('--도구 grok <판>');
+      prep(host, ['install-grok', version], { timeout: LONG_TIMEOUT });
       return 0;
     }
-    throw Error('--도구 codex <tgz> | --도구 grok <판>');
+    if (which === 'muse') {
+      const v = argv[argv.indexOf('--도구') + 2];
+      const art = await museArtifact(v && !v.startsWith('--') ? v : null);
+      console.log(`서버가 muse ${art.version}(${Math.round(art.size / 1024 / 1024)}MB)을 Meta 공식 주소에서 받아 크기 · sha256을 대조하고, 도는 회차를 최대 ${WAIT_SEC / 60}분 기다린 뒤 바꾼다.`);
+      prep(host, ['install-muse', art.url, String(art.size), art.sha256, art.version], { timeout: MUSE_TIMEOUT });
+      return 0;
+    }
+    throw Error('--도구 codex <tgz> | --도구 grok <판> | --도구 muse [판]');
   }
 
   if (has('--로그인')) {
     const which = after('--로그인');
-    if (which === 'gpt') { prep(host, ['login-gpt', argv[argv.indexOf('--로그인') + 2] || 'bake1']); return 0; }
-    if (which === 'gpt-pc') return gptLoginOnPc(host, argv[argv.indexOf('--로그인') + 2] || 'bake1');
+    // GPT 로그인 길은 하나다: PC에서 받아 장부의 계정 메일과 대조한 뒤에만 서버로 옮긴다(서버 직접 기기 로그인은 없앴다, 12-03 두 번째 검수).
+    // gpt-pc는 예전 이름이라 같은 길로 보낸다.
+    if (which === 'gpt' || which === 'gpt-pc') return gptLoginOnPc(host, argv[argv.indexOf('--로그인') + 2] || 'bake1');
     if (which === 'grok') { prep(host, ['login-grok']); return 0; }
-    throw Error('--로그인 gpt [계정] | --로그인 gpt-pc [계정] | --로그인 grok');
+    // muse 로그인은 라벨마다 따로 둔다(같은 라벨로 다시 하면 그 자리의 로그인만 바뀐다). 서버가 줄 사용자로 띄우고, 메일 · tier 글은 서버가 빼고 보인다.
+    if (which === 'muse') {
+      const label = argv[argv.indexOf('--로그인') + 2];
+      if (!label || !LABEL.test(label)) throw Error('--로그인 muse <라벨>(소문자 · 숫자 · - 2~24자, 예: muse1)');
+      prep(host, ['login-muse', label]);
+      return 0;
+    }
+    throw Error('--로그인 gpt [계정] | --로그인 grok | --로그인 muse <라벨>');
   }
 
   if (has('--실행')) {
     const configFile = after('--설정');
-    let config = null;
-    if (configFile) {
-      config = fs.readFileSync(configFile);
-      JSON.parse(config.toString('utf8'));
-    }
+    const config = configFile ? readConfig(configFile) : null;
     const files = collectFiles();
     const bundle = buildBundle(files, REPO, gitCommit());
-    const sha = installSteps({ prep: (args) => prep(host, args), upload: (buf, remote) => upload(host, buf, remote) }, { config, bundle, enable: has('--켜기') });
+    console.log(`올린 뒤 서버가 도는 회차를 최대 ${WAIT_SEC / 60}분 기다리고 바꾼다. 서버 출력은 설치가 끝난 뒤 한 번에 보인다.`);
+    const sha = installSteps({
+      prep: (args, opt) => prep(host, args, opt),
+      upload: (buf, remote) => upload(host, buf, remote),
+      remove: (remotes) => removeUploads(host, remotes),
+    }, { config, bundle, enable: has('--켜기') });
     console.log(`올린 파일 ${files.length}개, 묶음 ${sha.slice(0, 16)}`);
     return 0;
   }

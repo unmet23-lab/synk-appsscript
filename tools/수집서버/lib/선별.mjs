@@ -8,12 +8,12 @@ import {
 import { 목록읽기 } from './목록.mjs';
 import { 모두가리기, 가리기 } from './가리기.mjs';
 import { 카드맞추기 } from './카드검사.mjs';
-import { 합치기, 따라가기 } from './맞추기.mjs';
+import { 합치기, 따라가기, 내용해시, 자리색인, 이웃찾기 } from './맞추기.mjs';
 import { 근거확인기, 카드들확인, 확인끝났나 } from './근거확인.mjs';
 import { 일단계 } from './거르기.mjs';
 import * as 판정 from './판정.mjs';
 import { 판만들기 } from './판만들기.mjs';
-import { 내보내기, 내보내기정리 } from './내보내기.mjs';
+import { 내보내기, 내보내기정리, 같은글로쓰기 } from './내보내기.mjs';
 import { 원문꼴 } from './줄.mjs';
 import { 선별상태읽기 } from './상태.mjs';
 import { 오리진벤치마크내보내기 } from './오리진연계.mjs';
@@ -23,6 +23,7 @@ const 원문한도 = 2 * 1024 * 1024;
 const 원문전체한도 = 500 * 1024 * 1024;
 const 원문보관일 = 90;
 const 묶음최대 = 10;
+const 적용한도 = 500;
 
 const 자리 = (뿌리) => ({
   cards: (칸) => path.join(뿌리, 'cards', `${칸}.json`),
@@ -40,7 +41,10 @@ function 알림(선별, code, detail, now) {
   if (선별.alerts.length > 20) 선별.alerts.splice(0, 선별.alerts.length - 20);
 }
 
-/** 원문을 raw/<날짜>/<누가>/<일>-<HHMM>.json에 둔다(2MB, 고치지 않는다 — 같은 이름이 있으면 -2, -3). */
+/**
+ * 원문을 raw/<날짜>/<누가>/<일>-<HHMM>.json에 둔다(2MB, 고치지 않는다 — 같은 이름에 다른 원문이 있으면 -2, -3).
+ * 같은 원문이 이미 있으면 그 파일을 그대로 둔다(처리 표를 적기 전에 멈춘 뒤 다시 처리해도 -2가 생기지 않게).
+ */
 function 원문보관(뿌리, rec) {
   const slot = Date.parse(rec.slot);
   const dir = 폴더(path.join(뿌리, 'raw', 서울날(slot), rec.who));
@@ -49,11 +53,27 @@ function 원문보관(뿌리, rec) {
     const 줄임 = { ...rec, text: (rec.text || '').slice(0, 200000), truncated: true };
     while (Buffer.byteLength(body = JSON.stringify(줄임, null, 1)) > 원문한도 && 줄임.cards.length) 줄임.cards = 줄임.cards.slice(0, -1);
   }
-  const 이름 = `${rec.job}-${서울때(slot).replace(':', '')}`;
-  let file = path.join(dir, 이름 + '.json');
-  for (let n = 2; fs.existsSync(file); n += 1) file = path.join(dir, `${이름}-${n}.json`);
-  fs.writeFileSync(file, body + '\n', { flag: 'wx' });
-  return file;
+  return 같은글로쓰기(dir, `${rec.job}-${서울때(slot).replace(':', '')}`, '.json', body + '\n');
+}
+
+/**
+ * 읽었지만 꼴이 틀린 편지를 지우기 전에 가려서 raw/<오늘>/bad/<줄>/<이름>에 둔다 → 둔 자리(raw/와 함께 90일 보관).
+ * 같은 편지를 다시 옮기면 그 파일을 그대로 둔다.
+ */
+function 격리(뿌리, 줄, name, text, now) {
+  const dir = 폴더(path.join(뿌리, 'raw', 서울날(now), 'bad', 줄));
+  const 끝 = path.extname(name);
+  return 같은글로쓰기(dir, path.basename(name, 끝), 끝, 가리기(text.slice(0, 원문한도)).글);
+}
+
+/**
+ * 원문의 카드를 본 때(맞추기가 늦게 본 값을 남기는 데 쓴다): 회차가 끝난 때, 없으면 회차 시각.
+ * Gemini 문서 줄은 끝난 때 칸에 서버가 문서를 읽은 때를 적으므로 회차 시각을 쓴다. 지금보다 늦을 수는 없다.
+ */
+function 관측때(rec, now) {
+  const 끝 = rec.who === 'gemini' ? NaN : Date.parse(rec.finishedAt || '');
+  const t = Number.isFinite(끝) ? 끝 : Date.parse(rec.slot);
+  return new Date(Math.min(Number.isFinite(t) ? t : now, now)).toISOString();
 }
 
 /** raw/를 90일 · 500MB 안으로(오래된 날부터 지운다). */
@@ -78,7 +98,8 @@ function 원문다듬기(raw, 일들) {
   const job = 일들.get(raw.job);
   if (!job || raw.section !== job.section || !누가들.includes(raw.who) || raw.who !== job.who || !Number.isFinite(Date.parse(raw.slot))) return null;
   const status = ['ok', 'empty', 'failed'].includes(raw.status) ? raw.status : 'failed';
-  const cards = (Array.isArray(raw.cards) ? raw.cards : []).map((c) => 카드맞추기(c, job.section)).filter(Boolean).slice(0, 60);
+  // 토론 · 화면 자료 칸은 라디오 일(radio-md로 내보내는 일)의 카드에만 남는다(그 밖의 일은 카드맞추기가 비운다).
+  const cards = (Array.isArray(raw.cards) ? raw.cards : []).map((c) => 카드맞추기(c, job.section, { 라디오: job.export === 'radio-md' })).filter(Boolean).slice(0, 60);
   const 글 = 가리기(typeof raw.text === 'string' ? raw.text : '');
   const 카드 = 모두가리기(cards);
   return {
@@ -91,43 +112,94 @@ function 원문다듬기(raw, 일들) {
   };
 }
 
-/** 사람 판단 사본을 카드에 붙인다. 걸러진 카드를 「써 볼 것 · 보류」로 고르면 살림이고, 그 사례를 cases/<칸>.jsonl에 쌓는다. */
+/** 사람이 쓴 메모 · 글을 남기거나 넘기기 전에 개인정보 꼴을 가린다(300자 한 줄). */
+const 메모 = (v) => 한줄(가리기(typeof v === 'string' ? v : '').글, 300) || '';
+const 가린글 = (v, n = 300) => (typeof v === 'string' ? 한줄(가리기(v).글, n) : null);
+
+/**
+ * 합친 카드에 서로 다른 줄 id의 판단이 엇갈려 모이면(워크스페이스에서 두 줄을 따로 고른 뒤, 수집 서버가 그 판단을 받기 전에 두 카드를 합친 경우)
+ * 늦은 판단을 카드 판단으로 두고, 다른 줄의 판단을 decisionConflict에 함께 남긴다. 판은 이 줄에 「확인 필요」를 띄우고,
+ * 알아챈 뒤(at)에 사람이 이 줄에서 다시 고르면 그 판단을 따른다(판만들기 판단엇갈림글).
+ */
+function 판단엇갈림(card, 판단, d, now) {
+  const 줄마다 = new Map();
+  for (const x of 판단) { const 앞 = 줄마다.get(x.id); if (!앞 || String(x.decidedAt || '') >= String(앞.decidedAt || '')) 줄마다.set(x.id, x); }
+  const 다른 = d ? [...줄마다.values()].filter((x) => x.id !== d.id && x.status !== d.status) : [];
+  if (!다른.length) { delete card.decisionConflict; return; }
+  다른.sort((a, b) => a.id.localeCompare(b.id));
+  const 표 = 다른.map((x) => `${x.id}|${x.status}`).join('\n');
+  card.decisionConflict = {
+    key: 표, at: card.decisionConflict?.key === 표 && card.decisionConflict.at ? card.decisionConflict.at : iso(now),
+    others: 다른.map((x) => ({ id: x.id, status: x.status, note: 메모(x.note), decidedAt: x.decidedAt || null })),
+  };
+}
+
+/** 사람 판단 사본을 카드에 붙인다. 걸러진 카드를 「써 볼 것 · 보류」로 고르면 살림이고, 그 사례를 cases/<칸>.jsonl에 쌓는다. 메모는 가려서 남긴다. */
 function 판단반영(뿌리, 칸, cards, aliases, now) {
   const 사본 = 너그럽게읽기(자리(뿌리).decisions(칸), null);
   if (!사본 || !Array.isArray(사본.decisions)) return new Set();
-  const 최신 = new Map(), 원id = new Set();
+  const 모음 = new Map(), 원id = new Set();
   for (const d of 사본.decisions) {
     if (!d || typeof d.id !== 'string' || !판단들.includes(d.status)) continue;
     const id = 따라가기(aliases, d.id);
     원id.add(id);
-    const 앞 = 최신.get(id);
-    if (!앞 || String(d.decidedAt || '') >= String(앞.decidedAt || '')) 최신.set(id, d);
+    if (!모음.has(id)) 모음.set(id, []);
+    모음.get(id).push(d);
   }
   const 살림 = [];
   for (const card of Object.values(cards)) {
-    const d = 최신.get(card.id);
+    const 판단 = 모음.get(card.id) || [];
+    const d = 판단.reduce((앞, x) => (!앞 || String(x.decidedAt || '') >= String(앞.decidedAt || '') ? x : 앞), null);
     // id는 워크스페이스가 이 판단을 저장한 줄 id다(합쳐서 사라진 카드의 id일 수 있다) — 판이 그 id로 줄을 내야 화면이 판단을 찾는다.
-    card.decision = d ? { id: d.id, status: d.status, note: 한줄(d.note, 300) || '', decidedAt: d.decidedAt || null } : null;
+    card.decision = d ? { id: d.id, status: d.status, note: 메모(d.note), decidedAt: d.decidedAt || null } : null;
+    판단엇갈림(card, 판단, d, now);
     if (d && ['써 볼 것', '보류'].includes(d.status) && card.screen?.status === 'filtered' && card.revivedAt !== (d.decidedAt || 'x')) {
-      살림.push({ at: iso(now), section: 칸, id: card.id, title: card.title, reason: card.screen.reason, by: card.screen.by, status: d.status, note: card.decision.note, decidedAt: d.decidedAt || null });
+      살림.push({ at: iso(now), section: 칸, id: card.id, title: 가린글(card.title, 200), reason: 가린글(card.screen.reason, 200), by: card.screen.by, status: d.status, note: card.decision.note, decidedAt: d.decidedAt || null });
       card.screen = { status: 'pass', reason: '사람이 살렸어요.', by: '사람', at: iso(now) };
       card.judgedSha = card.contentSha;
       card.revivedAt = d.decidedAt || 'x';
     }
   }
-  if (살림.length) { 폴더(path.join(뿌리, 'cases')); fs.appendFileSync(자리(뿌리).cases(칸), 살림.map((x) => JSON.stringify(x)).join('\n') + '\n'); }
+  if (살림.length) {
+    // 카드를 저장하기 전에 멈췄다 다시 돌면 같은 살림이 또 나온다 — 이미 쌓인 사례(같은 카드 · 같은 판단 때 · 같은 판단)는 다시 쌓지 않는다.
+    // 파일에 덧붙이지 않고 새 사례까지 담은 파일로 통째로 갈아 끼운다(원자쓰기). 앞 바퀴가 쓰다 끊긴 마지막 줄(줄바꿈 없이 끝나 읽히지 않는 꼬리)은
+    // 버리고 온전한 줄은 그대로 남긴다 — 반쪽 줄 뒤에 새 줄을 이어 붙여 둘 다 읽히지 않게 되는 일을 막는다.
+    // 파일이 없을 때만 처음으로 본다. 읽지 못하면(권한 · 디스크) 쌓인 사례를 덮지 않게 이번 바퀴를 멈춘다(카드를 저장하기 전이라 다음 바퀴가 다시 한다).
+    let 있던 = '';
+    try { 있던 = fs.readFileSync(자리(뿌리).cases(칸), 'utf8'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    const 줄 = 있던.split('\n');
+    const 꼬리 = 줄.pop(); // 줄바꿈으로 끝난 파일이면 ''
+    const 읽음 = (l) => { try { return JSON.parse(l); } catch { return null; } };
+    const 온전 = 줄.filter(Boolean);
+    if (꼬리 && 읽음(꼬리)) 온전.push(꼬리); // 줄바꿈만 빠진 온전한 줄은 남긴다
+    const 쌓인 = new Set(온전.map((l) => { const x = 읽음(l); return x ? `${x.id}|${x.decidedAt}|${x.status}` : ''; }));
+    const 새것 = 살림.filter((x) => !쌓인.has(`${x.id}|${x.decidedAt}|${x.status}`));
+    if (새것.length) { 폴더(path.join(뿌리, 'cases')); 원자쓰기(자리(뿌리).cases(칸), [...온전, ...새것.map((x) => JSON.stringify(x))].join('\n') + '\n'); }
+  }
   return 원id;
 }
 
-/** cases/<칸>.jsonl의 마지막 n개(판정 묶음에 싣는다). */
+/** cases/<칸>.jsonl의 마지막 n개(판정 묶음에 싣는다). 앞 판이 가리지 않고 쌓은 메모도 있어 싣기 전에 다시 가린다. */
 function 잘못거른예(뿌리, 칸, n = 10) {
   let text = '';
   try { text = fs.readFileSync(자리(뿌리).cases(칸), 'utf8'); } catch { return []; }
-  return text.split('\n').filter(Boolean).slice(-n).map((l) => { try { const x = JSON.parse(l); return { title: x.title, reason: x.reason, status: x.status, note: x.note }; } catch { return null; } }).filter(Boolean);
+  return text.split('\n').filter(Boolean).slice(-n).map((l) => {
+    try { const x = JSON.parse(l); return { title: 가린글(x.title, 200), reason: 가린글(x.reason, 200), status: x.status, note: 메모(x.note) }; } catch { return null; }
+  }).filter(Boolean);
 }
 
 function 조건표(칸) {
   try { return fs.readFileSync(path.join(코드자리, '조건표', `${칸}.md`), 'utf8'); } catch { return ''; }
+}
+
+/**
+ * 판정이 같은 공고로 본 카드(id)에서 사람이 「안 씀」으로 고른 카드를 찾는다: 그 카드이거나, 앞서 「안 씀」 카드와 같아 보여 거른 카드(rejectedLike)면 그 「안 씀」 카드.
+ * 그 판단을 뒤에 바꾸셨거나 걸러진 카드를 사람이 살렸으면 잇지 않는다.
+ */
+function 안쓴카드(cards, aliases, id) {
+  const 짝 = id ? cards[따라가기(aliases, id)] : null;
+  const 앞 = 짝 && !짝.decision && 짝.screen?.status === 'filtered' && 짝.rejectedLike ? cards[따라가기(aliases, 짝.rejectedLike)] : 짝;
+  return 앞?.decision?.status === '안 씀' ? 앞 : null;
 }
 
 /** 판정 답 하나를 카드에 반영한다 → 지울 묶음 id. batchId가 묶음 id 꼴이 아니면 아무것도 하지 않는다. */
@@ -138,13 +210,23 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
   try { batch = 판정.묶음읽기(뿌리, ans.batchId); } catch { batch = null; }
   if (ans.status === 'ok' && batch) {
     const 제목 = new Map([...(batch.live || []), ...batch.cards].map((c) => [c.id, c.title]));
-    for (const r of 판정.판정답맞추기(ans, batch)) {
+    const 이번 = new Set(batch.cards.map((c) => c.id));
+    // 이번 묶음의 다른 카드를 가리킨 답은 나중에 본다 — 그 카드가 「안 씀」 카드와 같아 걸러지면 함께 거른다.
+    for (const r of 판정.판정답맞추기(ans, batch).sort((a, b) => 이번.has(a.dupOf) - 이번.has(b.dupOf))) {
       const card = cards[따라가기(aliases, r.id)];
       if (!card || card.batch !== ans.batchId) continue;
       // 묶음을 보낸 뒤 카드 내용이 바뀌었으면 이 답을 받지 않는다(아래에서 묶음을 풀어 지금 내용으로 다시 묶는다).
       if (!batch.contentSha || batch.contentSha[r.id] !== card.contentSha) continue;
-      const 같은 = r.dupOf ? ` (같은 공고로 보이는 카드: ${제목.get(r.dupOf) || r.dupOf})` : '';
-      card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((r.reason || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 'GPT', at: iso(now) };
+      // 같은 공고로 본 카드가 사람이 「안 씀」으로 고른 카드면 이 카드도 거른다 — 제목 표기만 달리 다시 들어온 공고를 또 추천하지 않는다.
+      const 안쓴 = 안쓴카드(cards, aliases, r.dupOf);
+      if (안쓴 && 안쓴 !== card) {
+        card.screen = { status: 'filtered', reason: 한줄(`앞서 「안 씀」으로 고르신 공고와 같아 보여요: 「${안쓴.title}」`, 200), by: 'GPT', at: iso(now) };
+        card.rejectedLike = 안쓴.id;
+      } else {
+        delete card.rejectedLike;
+        const 같은 = r.dupOf ? ` (같은 공고로 보이는 카드: ${제목.get(r.dupOf) || r.dupOf})` : '';
+        card.screen = { status: r.verdict === 'pass' ? 'pass' : 'filtered', reason: 한줄((r.reason || (r.verdict === 'pass' ? '조건에 맞아요.' : '조건에 맞지 않아요.')) + 같은, 200), by: 'GPT', at: iso(now) };
+      }
       card.judgedSha = card.contentSha;
       card.batch = null;
     }
@@ -155,7 +237,21 @@ function 판정받기(뿌리, ans, stores, aliases, now) {
 }
 
 /**
- * 선별 한 바퀴 → { 받음, 새카드, 묶음, 판 }. 옵션은 시험이 갈아 끼우는 자리(뿌리 · 지금 · 목록 · 설정 · 근거선택 · 근거읽기 · 근거한도).
+ * 이웃 딱지: 1단계 딱지 뒤에 같은 안내 주소를 함께 쓰는 카드의 딱지를 붙이고, 그 카드 id를 related에 둔다(판정 묶음의 견줄 카드로 싣는다).
+ * 「안 씀」 카드와 같은 주소면 「앞서 안 쓴 카드와 …」, 한쪽 제목이 다른 쪽을 품으면 「같은 안내 쪽의 다른 항목일 수 있어요」,
+ * 그 밖에 같은 안내 주소를 함께 쓰면 「같은 안내 쪽에서 나온 카드예요」다(한 안내 쪽의 다른 항목은 두 카드로 두고 딱지로 잇는다). 합치지는 않는다.
+ */
+function 이웃딱지(card, labels, { 안씀, 품음, 같은쪽 = [] }) {
+  const 글 = (말, 줄) => `${말}: ${줄.slice(0, 3).map((x) => `「${한줄(x.title, 60) || x.id}」`).join(', ')}${줄.length > 3 ? ` 외 ${줄.length - 3}개` : ''}`;
+  card.labels = [...labels, ...(안씀.length ? [글('앞서 안 쓴 카드와 같은 안내 주소예요', 안씀)] : []), ...(품음.length ? [글('같은 안내 쪽의 다른 항목일 수 있어요', 품음)] : []),
+    ...(같은쪽.length ? [글('같은 안내 쪽에서 나온 카드예요', 같은쪽)] : [])];
+  const 짝 = [...안씀, ...품음, ...같은쪽].slice(0, 10).map((x) => x.id);
+  if (짝.length) card.related = 짝;
+  else delete card.related;
+}
+
+/**
+ * 선별 한 바퀴 → { 받음, 새카드, 묶음, 판 }. 옵션은 시험이 갈아 끼우는 자리(뿌리 · 지금 · 목록 · 설정 · 근거선택 · 근거읽기 · 근거한도 · 적용한도).
  */
 export async function 선별돌리기(옵션 = {}) {
   const 뿌리 = 옵션.뿌리 || 기본뿌리();
@@ -169,12 +265,15 @@ export async function 선별돌리기(옵션 = {}) {
 
   const aliasFile = 너그럽게읽기(곳.aliases, { version: 1, map: {} });
   const aliases = aliasFile.map && typeof aliasFile.map === 'object' ? aliasFile.map : {};
-  const stores = {}, 처음받은때 = {};
+  const stores = {}, 처음받은때 = {}, 적용 = {};
   for (const 칸 of 칸들) {
     const 파일 = 읽기JSON(곳.cards(칸), null);
     stores[칸] = 파일?.cards || {};
     // 이 칸이 카드를 처음 받은 때. 아직 없으면(새 노드 · 카드 파일을 잃은 복구) 판을 쓰지 않는다 — 빈 판이 워크스페이스의 판을 덮지 않게.
     처음받은때[칸] = typeof 파일?.firstCardAt === 'string' ? 파일.firstCardAt : Object.keys(stores[칸]).length ? 파일.updatedAt || iso(now) : null;
+    // 이 카드 파일에 이미 합친 편지(표 → 그 편지로 생긴 새 카드 수). 카드와 한 파일에 함께 적어, 처리 표를 적기 전에 멈춘 뒤
+    // 같은 편지를 다시 읽어도 두 번 합치지 않는다(본 횟수 · 찾은 쪽이 부풀지 않게).
+    적용[칸] = 파일?.applied && typeof 파일.applied === 'object' && !Array.isArray(파일.applied) ? { ...파일.applied } : {};
   }
   const 선별 = 선별상태읽기(뿌리);
   선별.runs = Array.isArray(선별.runs) ? 선별.runs : [];
@@ -188,6 +287,7 @@ export async function 선별돌리기(옵션 = {}) {
 
   // 2. 받은 편지함
   const 지울파일 = [], 지울묶음 = [], 내보낼것 = [];
+  const 편지함표 = new Set(); // 이번 바퀴 편지함에 있던 편지(처리 표를 적기 전에 멈추면 다음 바퀴가 다시 읽는다)
   let 받음 = 0, 새카드 = 0;
   for (const 줄 of 줄들) {
     const dir = path.join(뿌리, 'inbox', 줄);
@@ -196,22 +296,42 @@ export async function 선별돌리기(옵션 = {}) {
     for (const name of names) {
       const file = path.join(dir, name);
       const 표 = `${줄}/${name}`;
+      편지함표.add(표);
       if (선별.processed.includes(표)) { 지울파일.push(file); continue; }
+      // 읽지 못한 편지(권한 · 잠김 등)는 지우지 않고 남겨 다음 바퀴에 다시 읽는다. 그사이 사라진 편지는 그냥 넘어간다.
+      let 글;
+      try { 글 = fs.readFileSync(file, 'utf8'); } catch (e) {
+        if (e.code !== 'ENOENT') 알림(선별, 'INBOX_UNREADABLE', `${표}를 읽지 못해 편지함에 남겨 두었다(${e.code || e.message})`, now);
+        continue;
+      }
       let raw = null;
-      try { raw = JSON.parse(fs.readFileSync(file, 'utf8')); } catch { raw = null; }
+      try { raw = JSON.parse(글.replace(/^\uFEFF/, '')); } catch { raw = null; }
       if (raw?.schema === 판정.답꼴) {
         if (줄 === 'gpt') { const b = 판정받기(뿌리, raw, stores, aliases, now); if (b) 지울묶음.push(b); }
       } else {
         const 다듬 = 원문다듬기(raw, 일들);
-        if (!다듬) 알림(선별, 'INBOX_BAD', `${표}를 읽지 못해 건너뛰었다`, now);
-        else if (Number.isInteger(앞다시[표])) 내보낼것.push({ ...다듬, 표, 실패: 앞다시[표] }); // 보관 · 맞추기는 앞 바퀴에 했다
+        if (!다듬) {
+          // 읽었지만 꼴이 틀린 편지는 가려서 raw/<오늘>/bad/<줄>/에 옮겨 둔 뒤에 지운다. 옮기지 못하면 남겨 둔다.
+          let 둔곳;
+          try { 둔곳 = 격리(뿌리, 줄, name, 글, now); } catch (e) {
+            알림(선별, 'INBOX_UNREADABLE', `${표}의 꼴이 틀렸는데 옮겨 두지 못해 편지함에 남겨 두었다(${e.code || e.message})`, now);
+            continue;
+          }
+          알림(선별, 'INBOX_BAD', `${표}의 꼴이 틀려 ${path.relative(뿌리, 둔곳).split(path.sep).join('/')}에 옮겨 두고 건너뛰었다`, now);
+        } else if (Number.isInteger(앞다시[표])) 내보낼것.push({ ...다듬, 표, 실패: 앞다시[표] }); // 보관 · 맞추기는 앞 바퀴에 했다
         else {
           const { job, rec } = 다듬;
           원문보관(뿌리, rec);
           let 새 = 0;
           if (stores[job.section]) {
-            const 판단있음 = (id) => Boolean(stores[job.section][id]?.decision) || 판단id[job.section].has(id);
-            for (const card of rec.cards) if (합치기({ cards: stores[job.section], aliases }, card, { who: rec.who, now, 판단있음 }).새카드) 새 += 1;
+            const 이미 = 적용[job.section][표];
+            if (Number.isInteger(이미)) 새 = 이미; // 앞 바퀴가 카드 파일에 합친 뒤 처리 표를 적기 전에 멈췄다
+            else {
+              const 판단있음 = (id) => Boolean(stores[job.section][id]?.decision) || 판단id[job.section].has(id);
+              const 관측 = 관측때(rec, now);
+              for (const card of rec.cards) if (합치기({ cards: stores[job.section], aliases }, card, { who: rec.who, now, 판단있음, 관측 }).새카드) 새 += 1;
+              적용[job.section][표] = 새;
+            }
           }
           새카드 += 새;
           선별.runs.push({ job: job.id, slot: rec.slot, who: rec.who, status: rec.status, code: rec.code, cards: rec.cards.length, newCards: 새, at: iso(now) });
@@ -229,6 +349,8 @@ export async function 선별돌리기(옵션 = {}) {
   const 확인기 = 근거확인기({ 한도: 옵션.근거한도 ?? 80, ...(옵션.근거읽기 ? { 읽기: 옵션.근거읽기 } : {}), 선택: 옵션.근거선택 || {} });
   const 볼카드 = 칸목록.flatMap((칸) => Object.values(stores[칸]).filter((c) => !c.decision || c.decision.status !== '안 씀'));
   await 카드들확인(볼카드, 확인기, { 지금: now });
+  // 확인이 달라진 근거(공식 원문에서 확인됐나)는 판정에 보이므로 내용 해시를 다시 잰다 — 앞 근거로 받은 판정 · 보낸 묶음의 답을 받지 않게.
+  for (const card of 볼카드) card.contentSha = 내용해시(card);
 
   // 4. 1단계 거르기와 판정 묶음
   const 오늘 = 서울날(now);
@@ -240,13 +362,14 @@ export async function 선별돌리기(옵션 = {}) {
   for (const 칸 of 칸목록) {
     const cards = stores[칸];
     const 보낼 = [];
+    const 색인 = 자리색인(Object.values(cards));
     for (const card of Object.values(cards)) {
       // 묶음 파일이 사라졌는데 답이 오지 않은 카드는 3시간 뒤 풀어 다시 묶는다.
       if (card.batch && !기다림.has(card.batch) && !지울묶음.includes(card.batch) && now - Date.parse(card.batchAt || 0) > 3 * 시간) { card.batch = null; card.batchAt = null; }
       if (card.decision || !확인끝났나(card)) { if (!card.decision && card.screen?.status !== 'filtered' && card.screen?.status !== 'expired') 판정대기수 += 1; continue; }
       const r = 일단계(card, { 오늘 });
       if (r.status === null) continue;
-      card.labels = r.labels;
+      이웃딱지(card, r.labels, 이웃찾기(색인, card));
       if (r.status !== 'pending') {
         if (card.screen?.status !== r.status || card.screen?.by !== '코드') card.screen = { status: r.status, reason: r.reason, by: '코드', at: iso(now) };
         card.judgedSha = card.contentSha;
@@ -265,9 +388,12 @@ export async function 선별돌리기(옵션 = {}) {
     for (let i = 0; i < 보낼.length && 남은묶음자리 > 0; i += 판정.묶음크기, 남은묶음자리 -= 1) {
       const 이번 = 보낼.slice(i, i + 판정.묶음크기);
       const 이번id = new Set(이번.map((c) => c.id));
-      const live = Object.values(cards).filter((c) => !이번id.has(c.id) && !['filtered', 'expired'].includes(c.screen?.status) && c.decision?.status !== '안 씀')
-        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150)
-        .map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
+      // 견줄 카드: 살아 있는 카드와 사람이 「안 씀」으로 고른 카드(같은 공고가 제목만 달리 다시 들어와도 판정이 잇게) 최근 150장,
+      // 그리고 이번 카드와 같은 안내 주소를 함께 쓰는 카드(related)는 150장 밖이거나 걸러졌어도 싣는다.
+      const 견줄 = Object.values(cards).filter((c) => !이번id.has(c.id) && (c.decision?.status === '안 씀' || !['filtered', 'expired'].includes(c.screen?.status)))
+        .sort((a, b) => b.lastSeenAt.localeCompare(a.lastSeenAt)).slice(0, 150);
+      for (const id of new Set(이번.flatMap((c) => c.related || []))) if (!이번id.has(id) && cards[id] && !견줄.includes(cards[id])) 견줄.push(cards[id]);
+      const live = 견줄.map((c) => ({ id: c.id, title: c.title, organizer: c.organizer, deadline: c.deadline }));
       const batchId = 판정.묶음쓰기(뿌리, { section: 칸, cards: 이번, criteria: 기준, cases: 예, live, now });
       for (const c of 이번) { c.batch = batchId; c.batchAt = iso(now); }
       만든묶음.push(batchId);
@@ -279,14 +405,21 @@ export async function 선별돌리기(옵션 = {}) {
     if (!c.decision && !c.batch && now - Date.parse(c.lastSeenAt) > 120 * 하루) delete stores[칸][id];
   }
 
-  // 6. 저장(카드 → 별칭). 받은 편지함 파일은 판과 내보내기를 끝낸 뒤에 지운다(9).
+  // 6. 저장(별칭 → 카드). 별칭을 먼저 적는다 — 카드 파일(합친 편지 표 포함)만 적히고 별칭을 잃으면 다음 바퀴가 그 편지를 다시 합치지 않아
+  // 별칭이 영영 빠진다. 별칭만 앞서 적힌 것은 다음 바퀴가 같은 편지를 다시 합치며 같은 id로 맞춘다.
+  // 받은 편지함 파일은 판과 내보내기를 끝낸 뒤에 지운다(9).
+  원자쓰기(곳.aliases, { version: 1, updatedAt: iso(now), map: aliases });
+  // 합친 편지 표는 최근 적용한도 개를 남기되, 이번 바퀴 편지함에 있던 편지의 표는 한도와 상관없이 남긴다 —
+  // 처리 표를 적기 전에 멈추면 다음 바퀴가 그 편지를 다시 읽는데, 표가 잘려 나갔으면 두 번 합친다.
+  const 표한도 = 옵션.적용한도 ?? 적용한도;
   for (const 칸 of 칸들) {
     if (!처음받은때[칸] && Object.keys(stores[칸]).length) 처음받은때[칸] = iso(now);
-    원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], cards: stores[칸] });
+    const 표들 = Object.entries(적용[칸]);
+    const applied = Object.fromEntries(표들.filter(([표], i) => i >= 표들.length - 표한도 || 편지함표.has(표)));
+    원자쓰기(곳.cards(칸), { version: 1, section: 칸, updatedAt: iso(now), firstCardAt: 처음받은때[칸], applied, cards: stores[칸] });
   }
   // 오리진 기획이 읽는 벤치마킹 스냅샷(바뀐 때만). 실패해도 선별은 이어 간다.
   try { 오리진벤치마크내보내기(뿌리, stores.benchmark, now); } catch (e) { 알림(선별, 'ORIGIN_EXPORT_FAILED', `오리진 벤치마크 스냅샷 내보내기 실패: ${e.code || e.message}`, now); }
-  원자쓰기(곳.aliases, { version: 1, updatedAt: iso(now), map: aliases });
 
   // 7. 판(바뀐 칸만 새 판으로). 카드를 한 번도 받지 않은 칸은 판을 쓰지 않는다('none').
   const 판 = {};

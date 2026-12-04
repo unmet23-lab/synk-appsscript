@@ -60,7 +60,7 @@ export async function 카드들확인(cards, 확인기, { 지금 = Date.now(), �
   for (const card of cards) {
     for (const fact of card.facts || []) {
       if (!fact.sourceUrl) continue;
-      const 때됨 = fact.check == null || (fact.check === '열리지 않음' && (fact.tries || 0) < 3 && 지금 - Date.parse(fact.checkedAt || 0) > 다시열기ms);
+      const 때됨 = fact.check == null || (fact.check === '열리지 않음' && (fact.tries || 0) < 3 && 지금 - Date.parse(fact.checkedAt || 0) >= 다시열기ms);
       if (때됨) 일.push({ card, fact });
     }
   }

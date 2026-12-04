@@ -5,9 +5,47 @@ import { sha256, 한줄, 여러줄, 서울날, 누가이름, 하루 } from './�
 import { 사이트 } from './근거확인.mjs';
 
 export const 판한도 = Object.freeze({ rows: 300, bytes: 1_450_000, filtered: 100, filteredDays: 7, expiredDays: 30 });
-const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: [], benchmark: [] };
+const 앞사실 = { contest: ['마감', 'AI 조항', '응모 자격', '제출물'], info: ['갈래'], content: ['갈래'], benchmark: [] };
 const 주최이름 = { contest: '주최', content: '브랜드', info: '기관', benchmark: '계정 · 회사' };
 const 결과들 = new Set(['확인됨', '인용 없음', '열리지 않음', '확인 못 함']);
+const 적합이름 = { strong: '찬반이 뚜렷해요', some: '찬반이 조금 갈려요', weak: '찬반이 약해요' };
+const 나라말 = { kr: '한국', us: '미국', cn: '중국', eu: 'EU', jp: '일본', other: '그 밖' };
+
+/**
+ * 토론 소재(synkbrief 롱폼 라디오) → 줄 사실들(여섯까지). 갈래마다 한 줄로 모으고 주소는 그 갈래의 첫 주소다.
+ * 근거마다의 주소와 발표일은 내보내기 md에 다 있다.
+ */
+export function 토론줄(d) {
+  if (!d || typeof d !== 'object') return [];
+  const out = [];
+  const 안건 = 한줄(d.motion, 300);
+  if (안건) out.push({ label: '토론 안건', value: 안건 });
+  const 묶음 = [
+    ['핵심 사실', d.keyFacts, (x) => (x.date ? `${x.text} (${x.date} 발표)` : x.text)],
+    ['정책 비교', d.policy, (x) => (나라말[x.where] ? `${나라말[x.where]}: ${x.text}` : x.text)],
+    ['입장 A(속도와 도입)', d.sideA, (x) => x.text],
+    ['입장 B(신중과 보호)', d.sideB, (x) => x.text],
+  ];
+  for (const [label, list, 글] of 묶음) {
+    const 쓸것 = (Array.isArray(list) ? list : []).filter((x) => x && typeof x.text === 'string' && x.text);
+    const value = 한줄(쓸것.map(글).join(' / '), 300);
+    if (!value) continue;
+    const source = 쓸것.map((x) => 링크(x.url)).find(Boolean);
+    out.push({ label, value, ...(source ? { source } : {}) });
+  }
+  if (적합이름[d.fit]) out.push({ label: '토론 적합', value: 한줄(d.fitWhy ? `${적합이름[d.fit]}. ${d.fitWhy}` : 적합이름[d.fit], 300) });
+  return out;
+}
+
+const 미디어말 = { video: '영상', gif: 'GIF', image: '그림' };
+/** 영상 조립용 화면 자료 → 줄 사실 하나(무슨 화면인지와 출처를 모으고, 주소는 첫 자료). 없으면 빈 배열. */
+export function 화면자료줄(list) {
+  const 쓸것 = (Array.isArray(list) ? list : []).filter((m) => m && typeof m.label === 'string' && m.label);
+  const value = 한줄(쓸것.map((m) => `${미디어말[m.type] || '자료'}: ${m.label}${m.sourceName ? ` (${m.sourceName})` : ''}`).join(' / '), 300);
+  if (!value) return [];
+  const source = 쓸것.map((m) => 링크(m.url)).find(Boolean);
+  return [{ label: '화면 자료', value, ...(source ? { source } : {}) }];
+}
 
 /**
  * 워크스페이스가 받는 링크만 남긴다(collectedLink: http · https, 1000자, 사용자 이름 · 암호 없음, 제어 문자 없음).
@@ -21,14 +59,30 @@ export function 링크(u) {
   } catch { return null; }
 }
 
+/**
+ * 합친 카드에 서로 다른 줄의 판단이 엇갈려 있고(선별 판단반영의 decisionConflict) 그 뒤로 사람이 이 줄에서 다시 고르지 않았으면
+ * 화면에 띄울 글. 없으면 null.
+ */
+export function 판단엇갈림글(card) {
+  const x = card.decisionConflict;
+  if (!x || !Array.isArray(x.others) || !x.others.length) return null;
+  if (Date.parse(card.decision?.decidedAt || '') > Date.parse(x.at || '')) return null;
+  const 다른 = x.others.map((o) => `「${o.status}」${o.note ? `(메모: ${o.note})` : ''}`).join(', ');
+  return 한줄(`같은 공고로 보여 한 줄로 모았는데, 따로 고르신 판단이 서로 달라요. 이 줄에서 맞는 판단을 다시 골라 주세요. 다른 판단: ${다른}`, 300);
+}
+
 /** 카드 → 워크스페이스 줄. 주소가 하나도 없으면(줄에 url이 필수라) null. */
 export function 줄만들기(card) {
   const url = 링크(card.officialUrl) || 링크(card.url) || (card.facts || []).map((f) => 링크(f.sourceUrl)).find(Boolean) || null;
   if (!url) return null;
+  // 토론 줄과 화면 자료 줄은 자리를 먼저 잡아 둔다(줄 사실 16개 한도에서 라디오 카드의 사실이 많아도 잘리지 않게).
+  const 토론 = [...토론줄(card.debate), ...화면자료줄(card.mediaRefs)];
   const facts = [];
-  const 더하기 = (f) => { if (facts.length < 16) facts.push(f); };
+  const 더하기 = (f) => { if (facts.length < 16 - 토론.length) facts.push(f); };
   if (card.organizer) 더하기({ label: 주최이름[card.section], value: 한줄(card.organizer, 300) });
   if (card.round) 더하기({ label: '회차', value: 한줄(card.round, 300) });
+  const 엇갈림 = 판단엇갈림글(card);
+  if (엇갈림) 더하기({ label: '확인 필요', value: 엇갈림 });
   for (const l of card.labels || []) 더하기({ label: '확인 필요', value: 한줄(l, 300) });
   const 순서 = 앞사실[card.section] || [];
   const 사실들 = [...(card.facts || [])].sort((a, b) => (순서.includes(a.name) ? 순서.indexOf(a.name) : 99) - (순서.includes(b.name) ? 순서.indexOf(b.name) : 99));
@@ -39,6 +93,7 @@ export function 줄만들기(card) {
     더하기({ label: 한줄(f.name, 40) || '사실', value, ...(source ? { source } : {}), ...(source && 결과들.has(f.check) ? { check: f.check } : {}) });
   }
   if (card.eligibility && !card.facts?.some((f) => f.name === '응모 자격')) 더하기({ label: card.section === 'contest' ? '응모 자격' : '대상', value: 한줄(card.eligibility, 300) });
+  facts.push(...토론);
   const screen = card.screen
     ? { status: card.screen.status, reason: 한줄(card.screen.reason, 200) || '', by: 한줄(card.screen.by, 40) || '', at: card.screen.at }
     : { status: 'pending', reason: '', by: '', at: card.changedAt || card.firstSeenAt };
@@ -77,10 +132,12 @@ export function 판만들기(cards, { now }) {
   판단함.sort((a, b) => 시각(b.decision.decidedAt) - 시각(a.decision.decidedAt) || a.id.localeCompare(b.id));
   걸러짐.sort((a, b) => 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
   지남.sort((a, b) => 시각(b.screen.at) - 시각(a.screen.at) || a.id.localeCompare(b.id));
+  // 마감이 지난 판단 전 카드는 사람이 판단한 카드 뒤에 둔다: 120일 청소 전까지 쌓이는 지난 줄이 300줄을 채워 사람이 고른 줄을 밀어내지 않게.
+  const 지난판단전 = 판단전.filter((c) => 앞뒤(c) === 2), 앞판단전 = 판단전.filter((c) => 앞뒤(c) !== 2);
   const rows = [];
   const 카드id = new Set(cards.map((c) => c.id)), 빌린id = new Set();
   let bytes = 64;
-  for (const c of [...판단전, ...판단함, ...걸러짐.slice(0, 판한도.filtered), ...지남]) {
+  for (const c of [...앞판단전, ...판단함, ...지난판단전, ...걸러짐.slice(0, 판한도.filtered), ...지남]) {
     if (rows.length >= 판한도.rows) break;
     const row = 줄만들기(c);
     if (!row) continue;

@@ -1,11 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {mkdtempSync,rmSync,writeFileSync,utimesSync,mkdirSync,symlinkSync,chmodSync} from 'node:fs';
+import {mkdtempSync,rmSync,writeFileSync,utimesSync,mkdirSync,symlinkSync,chmodSync,existsSync} from 'node:fs';
 import {createHash} from 'node:crypto';
+import {spawnSync} from 'node:child_process';
 import {tmpdir} from 'node:os';
 import {join,dirname,resolve} from 'node:path';
 import {Store,hash} from './store.mjs';
-import {createCollectedService,collectedRow,collectedLink,collectedPushSource,collectedPushFileDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES} from './collected.mjs';
+import {createCollectedService,collectedRow,collectedLink,collectedPushSource,collectedPushPlace,collectedPushFileDoc,collectedStatusDoc,COLLECTED_PUSH_BUNDLED,COLLECTED_KINDS,COLLECTED_LIMITS,COLLECTED_PUSH_FILE,COLLECTED_PUSH_FILE_BYTES} from './collected.mjs';
 import {createCollectedRoutes} from './collected-routes.mjs';
 
 const ORIGIN='https://workspace.example.test';
@@ -25,7 +26,7 @@ function fixture(t,{push}={}){
   const ctxOf=user=>({session:`s-${user?.id||'none'}`,expiresAt:new Date(now+7*24*3600000).toISOString()});
   const service={sections:(user,ctx)=>raw.sections(user,ctx??ctxOf(user)),view:(user,section,ctx)=>raw.view(user,section,ctx??ctxOf(user)),
     decide:(user,section,input,ctx)=>raw.decide(user,section,input,ctx??ctxOf(user)),snapshot:(user,section,input,ctx)=>raw.snapshot(user,section,input,ctx??ctxOf(user)),
-    pushEnabled:raw.pushEnabled,authenticatePush:raw.authenticatePush,pushSection:raw.pushSection,pushBoard:raw.pushBoard,pushDecisions:raw.pushDecisions,pushStatus:raw.pushStatus};
+    pushEnabled:raw.pushEnabled,authenticatePush:raw.authenticatePush,pushBoard:raw.pushBoard,pushDecisions:raw.pushDecisions,pushStatus:raw.pushStatus};
   const admin=store.createUser({email:'admin@example.test',name:'Admin',role:'admin'}),robot=store.createUser({email:'robot@example.test',name:'Automation',role:'admin'}),member=store.createUser({email:'member@example.test',name:'Member',role:'member'});
   t.after(()=>{store.close();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
   return {store,service,admin,robot,member,dead,directory,advance:ms=>{now+=ms;},iso:()=>new Date(now).toISOString()};
@@ -51,6 +52,16 @@ const statusDoc=(f,over={})=>({version:1,generatedAt:f.iso(),
   screen:{pendingJudge:2,lastRunAt:null},
   outbox:{contest:{pendingSince:null,lastOkAt:f.iso(),failures:0}},
   alerts:[{code:'login-expired',at:f.iso(),detail:'GPT 로그인이 풀렸어요'}],...over});
+// 칸마다 한도까지 채운 소식 문서(글자는 UTF-8 세 바이트, contest · content를 맡은 토큰용). 꼴은 맞고 통째 크기만 64KB를 조금 넘는다.
+const fullStatusDoc=f=>{
+  const fill=n=>'가'.repeat(n),at='2026-12-02T13:59:00.000+09:00',entry={pendingSince:at,lastOkAt:at,failures:COLLECTED_LIMITS.count};
+  return statusDoc(f,{generatedAt:at,
+    lanes:Object.fromEntries(['gpt','grok','docs'].map(lane=>[lane,{state:'stopped',job:fill(COLLECTED_LIMITS.statusId),since:at,stopReason:fill(COLLECTED_LIMITS.stopReason)}])),
+    jobs:Array.from({length:COLLECTED_LIMITS.jobs},(_,i)=>({id:fill(COLLECTED_LIMITS.statusId-3)+String(i).padStart(3,'0'),section:'contest',who:'gpt',scheduledAt:at,deadlineAt:at,startedAt:at,finishedAt:at,result:'ok',newCards:COLLECTED_LIMITS.count,code:fill(COLLECTED_LIMITS.code)})),
+    quotas:{gpt:{weeklyUsedPct:0.1234567890123456,at},grok:{billedUsd:0.1234567890123456,at}},screen:{pendingJudge:COLLECTED_LIMITS.count,lastRunAt:at},
+    outbox:{contest:entry,content:entry},
+    alerts:Array.from({length:COLLECTED_LIMITS.alerts},()=>({code:fill(COLLECTED_LIMITS.code),at,detail:fill(COLLECTED_LIMITS.alertDetail)}))});
+};
 
 test('row validation keeps http(s) links, known keys, bounded text and day stamps',()=>{
   assert.equal(collectedRow(row()).facts.length,2);
@@ -331,18 +342,27 @@ function routeHarness(t,{push}={}){
   let revokeDuringBody=false,duringBody=null;
   const session=req=>sessions.get(req.who)||null;
   const body=async (req,limits)=>{req.limits=limits;if(revokeDuringBody)sessions.delete(req.who);duringBody?.();return req.payload;};
-  const sent=[];const send=(res,status,payload)=>{sent.push({status,payload});};
+  // 응답은 그 호출의 res에만 적는다 — 이번 호출이 아무것도 보내지 않았는데 앞 호출의 응답이 비쳐 보이지 않게(GPT collect-server-backend b GB3)
+  const send=(res,status,payload)=>{res.sent={status,payload};};
   const routes=createCollectedRoutes({service:f.service,body,send,session,origin:ORIGIN});
   const call=async({who='admin',method='GET',path='/api/collected',search='',headers={},payload}={})=>{
     const res={headers:{},setHeader(k,v){this.headers[k]=v;}};
     const req={who,method,headers:{origin:ORIGIN,'x-csrf-token':sessions.get(who)?.body.csrfToken,'sec-fetch-site':'same-origin',...headers},payload};
-    try{const handled=await routes(req,res,{url:new URL(path+search,ORIGIN),demoRequest:headers['x-synk-demo']==='1'});return {handled,...sent.at(-1),cache:res.headers['Cache-Control'],limits:req.limits};}
+    try{const handled=await routes(req,res,{url:new URL(path+search,ORIGIN),demoRequest:headers['x-synk-demo']==='1'});return {handled,...res.sent,cache:res.headers['Cache-Control'],limits:req.limits};}
     catch(error){return {error,limits:req.limits};}
   };
   // 수집 서버의 부름: 세션 없이 Bearer 토큰만(token:null이면 Authorization 없이)
   const token=({method='POST',path,search='',headers={},payload,bearer=TOKEN})=>call({who:'nobody',method,path,search,headers:{...(bearer===null?{}:{authorization:`Bearer ${bearer}`}),...headers},payload});
   return {f,call,token,revoke:()=>{revokeDuringBody=true;},onBody:fn=>{duringBody=fn;}};
 }
+
+test('the route harness shows only what the current call sent, so a call that sends nothing never borrows the previous reply (GPT collect-server-backend b GB3)',async t=>{
+  const {f,call,token}=routeHarness(t,{push:PUSH});
+  assert.equal((await token({path:'/api/collected/contest/push',payload:board(f,[card()])})).status,200);
+  const other=await call({path:'/api/other'});
+  assert.deepEqual([other.handled,other.status,other.payload],[false,undefined,undefined],'an unhandled path sent nothing');
+  assert.equal((await call()).status,200);
+});
 
 test('routes ask for an admin session and refuse demo, queries, unknown sections and wrong methods',async t=>{
   const {call}=routeHarness(t);
@@ -495,6 +515,18 @@ test('the status doc is strict in shape and size, is stored whole with its recei
   // 줄 · 사용량 · 올릴 판은 정해진 이름 가운데 일부만 있어도 된다
   f.advance(1000);
   assert.equal((await post(statusDoc(f,{lanes:{},quotas:{},outbox:{},jobs:[],alerts:[]}))).status,200);
+  // muse 줄(12-04): 줄 · 도구 이름과 사용률 두 칸(짧은 창 · 주간)을 받는다
+  f.advance(1000);
+  const museDoc=statusDoc(f,{lanes:{muse:{state:'stopped',job:null,since:null,stopReason:'model-unavailable'}},quotas:{muse:{windowUsedPct:12.5,weeklyUsedPct:null,at:f.iso()}},
+    jobs:[{...statusDoc(f).jobs[0],id:'contest-muse-1330',who:'muse',code:'step-limit',result:'failed'}]});
+  assert.equal((await post(museDoc)).status,200);
+  const museSummary=f.service.sections(f.admin).status;
+  assert.deepEqual(museSummary.quotas.muse,{windowUsedPct:12.5,weeklyUsedPct:null,at:f.iso()});
+  assert.deepEqual(museSummary.lanes.muse,{state:'stopped',job:null,since:null,stopReason:'model-unavailable'});
+  assert.equal(museSummary.jobs[0].who,'muse');
+  // 뒤의 거절 단언들은 마지막으로 받은 문서가 빈 문서인 것을 본다
+  f.advance(1000);
+  assert.equal((await post(statusDoc(f,{lanes:{},quotas:{},outbox:{},jobs:[],alerts:[]}))).status,200);
   const job=over=>({jobs:[{...statusDoc(f).jobs[0],...over}]});
   const bad=[
     {version:2},{generatedAt:'2026-12-02 10:00'},{generatedAt:new Date(Date.parse(f.iso())+COLLECTED_LIMITS.futureSkewMs+60000).toISOString()},{extra:1},
@@ -504,6 +536,8 @@ test('the status doc is strict in shape and size, is stored whole with its recei
     job({startedAt:'어제'}),job({extra:1}),job({id:'x'.repeat(COLLECTED_LIMITS.statusId+1)}),
     {jobs:Array.from({length:COLLECTED_LIMITS.jobs+1},()=>statusDoc(f).jobs[0])},{jobs:{}},
     {quotas:{claude:{}}},{quotas:{gpt:{weeklyUsedPct:'42%',at:null}}},{quotas:{gpt:{weeklyUsedPct:-1,at:null}}},{quotas:{grok:{billedUsd:1}}},
+    {quotas:{muse:{weeklyUsedPct:1,at:null}}},{quotas:{muse:{windowUsedPct:-1,weeklyUsedPct:1,at:null}}},{quotas:{muse:{windowUsedPct:1,weeklyUsedPct:1,at:null,tier:'x'}}},
+    {quotas:{muse:{billedUsd:1,at:null}}},job({who:'meta'}),
     {screen:{pendingJudge:-1,lastRunAt:null}},{screen:{pendingJudge:0}},{screen:{pendingJudge:0,lastRunAt:'지금'}},
     {outbox:{trends:{pendingSince:null,lastOkAt:null,failures:0}}},{outbox:{contest:{pendingSince:null,lastOkAt:null,failures:-1}}},
     {alerts:Array.from({length:COLLECTED_LIMITS.alerts+1},()=>statusDoc(f).alerts[0])},{alerts:[{code:'x',at:f.iso(),detail:'x'.repeat(COLLECTED_LIMITS.alertDetail+1)}]},
@@ -512,10 +546,19 @@ test('the status doc is strict in shape and size, is stored whole with its recei
   for(const over of bad){const refused=await post(statusDoc(f,over));assert.equal(refused.error?.code,'SYNK_COLLECTED_INVALID',JSON.stringify(over).slice(0,100));}
   const {alerts,...missing}=statusDoc(f);
   assert.equal((await post(missing)).error.code,'SYNK_COLLECTED_INVALID','every top key is required');
-  // 64KB를 넘는 문서는 본문 판독기가 막고(경로가 준 한도), 서비스도 한 번 더 막는다
-  assert.throws(()=>f.service.pushStatus(TOKEN,{...statusDoc(f),pad:'x'.repeat(COLLECTED_LIMITS.statusBytes)}),{code:'SYNK_COLLECTED_INVALID'});
+  // 64KB를 넘는 문서는 본문 판독기가 막고(경로가 준 한도), 서비스도 한 번 더 막는다. 칸마다 한도까지 채워 꼴은 맞고 크기만 넘는 문서로 본다 —
+  // 모르는 열쇠를 덧붙여 키우면 크기 검사가 없어도 꼴 검사에서 같은 400이 나서 이 단언이 아무것도 잡지 못한다(GPT collect-server-backend b GB4).
+  const full=fullStatusDoc(f);
+  assert.doesNotThrow(()=>collectedStatusDoc(full),'every field is within its own limit');
+  assert.ok(Buffer.byteLength(JSON.stringify(full))>COLLECTED_LIMITS.statusBytes,'but the whole doc is over 64KB');
+  assert.throws(()=>f.service.pushStatus(TOKEN,full),{status:400,code:'SYNK_COLLECTED_INVALID'});
   // 거절된 문서는 앞에 받은 것을 바꾸지 않는다
   assert.deepEqual(f.service.sections(f.admin).status.jobs,[]);
+  // 알림 하나를 빼 64KB 안에 들면 받는다 — 거절한 까닭이 크기 하나뿐이었다
+  const fits={...full,alerts:full.alerts.slice(1)};
+  assert.ok(Buffer.byteLength(JSON.stringify(fits))<=COLLECTED_LIMITS.statusBytes);
+  assert.equal(f.service.pushStatus(TOKEN,fits).stored,true);
+  assert.equal(f.service.sections(f.admin).status.jobs.length,COLLECTED_LIMITS.jobs);
   assert.throws(()=>f.service.pushStatus(OTHER_TOKEN,statusDoc(f)),{code:'SYNK_COLLECTED_PUSH_TOKEN'});
 });
 
@@ -535,6 +578,44 @@ test('the status doc names only the sections bound to the token, because the scr
   // 맡은 칸만 말하면 받는다
   assert.equal((await post(statusDoc(f,{jobs:[job('content')],outbox:{contest:entry,content:entry}}))).status,200);
   assert.deepEqual(Object.keys(f.service.sections(f.admin).status.outbox),['contest','content']);
+});
+
+test('a token request is judged by one reading of the token setting, so an old token never gets the sections of a setting that replaced it mid-request (GPT collect-server-backend b GA1)',t=>{
+  // 첫 읽기는 옛 설정(옛 토큰 · contest만), 그다음 읽기부터는 새 설정(새 토큰 · info만)이다 — 요청을 처리하는 사이에 운영자가 설정 파일을 바꾼 것과 같다
+  const swapped=()=>{let reads=0;return ()=>reads++===0?{hash:TOKEN_SHA,sections:['contest']}:{hash:OTHER_SHA,sections:['info']};};
+  const entry={pendingSince:null,lastOkAt:null,failures:0};
+  const news=f=>statusDoc(f,{jobs:[{...statusDoc(f).jobs[0],section:'info'}],outbox:{info:entry}});
+  const a=fixture(t,{push:swapped()});
+  assert.throws(()=>a.service.pushStatus(TOKEN,news(a)),{status:403,code:'SYNK_COLLECTED_PUSH_SECTION'});
+  assert.equal(a.service.sections(a.admin).status,null,'the old token stored no news about info');
+  const b=fixture(t,{push:swapped()});
+  assert.throws(()=>b.service.pushBoard(TOKEN,'info',board(b,[card({id:'info:x'})])),{status:403,code:'SYNK_COLLECTED_PUSH_SECTION'});
+  assert.equal(b.service.view(b.admin,'info').ready,false,'the old token wrote no info board');
+  const c=fixture(t,{push:swapped()});
+  c.store.put(COLLECTED_KINDS.decision,'info:x',{section:'info',id:'info:x',status:'안 씀',note:'사람이 남긴 메모',decidedAt:c.iso(),decidedBy:c.admin.id});
+  assert.throws(()=>c.service.pushDecisions(TOKEN,'info'),{status:403,code:'SYNK_COLLECTED_PUSH_SECTION'},'the old token reads no info decisions');
+  // 같은 한 판으로 보면 옛 토큰의 맡은 칸(contest) 소식은 지금처럼 받는다 — 뒤에 읽은 새 설정의 칸 목록으로 거절하지 않는다
+  const d=fixture(t,{push:swapped()});
+  assert.equal(d.service.pushStatus(TOKEN,statusDoc(d)).stored,true);
+});
+
+test('the board and decisions paths always check their section, so a null or missing section is refused as before instead of reaching the store (GPT collect-server-backend 3회차 GA1)',t=>{
+  const f=fixture(t,{push:PUSH});
+  for(const section of [null,undefined]){
+    assert.throws(()=>f.service.pushBoard(TOKEN,section,board(f,[card()])),{status:404,code:'SYNK_COLLECTED_NOT_FOUND'},`board ${section}`);
+    assert.throws(()=>f.service.pushDecisions(TOKEN,section),{status:404,code:'SYNK_COLLECTED_NOT_FOUND'},`decisions ${section}`);
+  }
+  // 틀린 토큰은 칸이 없어도 먼저 401이다(토큰을 먼저 본다)
+  assert.throws(()=>f.service.pushBoard(OTHER_TOKEN,null,board(f,[card()])),{status:401,code:'SYNK_COLLECTED_PUSH_TOKEN'});
+  assert.deepEqual(f.store.all(COLLECTED_KINDS.snapshot),[],'nothing reached the store');
+  // 칸 없이 토큰만 보는 것은 소식 문서 길이 칸 자리에 null을 줄 때뿐이다 — 칸을 빠뜨린 부름(undefined)은 칸 검사를 탄다
+  assert.deepEqual(f.service.authenticatePush(TOKEN,null).sections,['contest','content']);
+  assert.throws(()=>f.service.authenticatePush(TOKEN),{status:404,code:'SYNK_COLLECTED_NOT_FOUND'});
+  assert.throws(()=>f.service.authenticatePush(TOKEN,'design'),{status:403,code:'SYNK_COLLECTED_PUSH_SECTION'});
+  // 맡은 칸은 지금처럼 받고, 소식 문서는 칸 없이 받는다
+  assert.equal(f.service.pushBoard(TOKEN,'contest',board(f,[card()])).stored,true);
+  assert.deepEqual(f.service.pushDecisions(TOKEN,'contest'),{section:'contest',decisions:[]});
+  assert.equal(f.service.pushStatus(TOKEN,statusDoc(f)).stored,true);
 });
 
 test('the token setting comes from the environment first, otherwise from collected-push.json, read again only when the file changes',t=>{
@@ -615,6 +696,58 @@ test('with bundled on, a missing collected-push.json falls back to the setting s
   assert.equal(collectedPushSource({env:{},file})().hash,null,'without bundled a missing file stays off');
 });
 
+test('the token setting is read from the store folder the app really opened, and the shipped hash only when both production markers are set and that folder is /data (GPT collect-server-backend b GB1 · GB2)',async t=>{
+  const prod={NODE_ENV:'production',SYNK_COMPANY_DATA:'/data'};
+  const other=mkdtempSync(join(tmpdir(),'synk-collected-place-'));
+  t.after(()=>{assert.equal(dirname(resolve(other)),resolve(tmpdir()));rmSync(other,{recursive:true,force:true});});
+  // 설정 파일은 실제로 연 저장소 폴더에서 읽는다 — 환경변수 SYNK_COMPANY_DATA가 다른 곳을 가리켜도
+  assert.equal(collectedPushPlace({env:prod,dataDir:other}).file,join(resolve(other),COLLECTED_PUSH_FILE));
+  // 판에 실린 해시는 표시 둘과 실제 /data가 모두 맞을 때만 쓴다. 표시는 하나씩 따로 본다(&&가 ||로 바뀌면 여기서 걸린다).
+  const bundled=(env,dataDir)=>collectedPushPlace({env,dataDir}).bundled;
+  assert.equal(bundled(prod,'/data'),true,'the production container');
+  assert.equal(bundled(prod,'/data/'),true,'the same folder written another way');
+  assert.equal(bundled(prod,other),false,'another store opened under the production markers');
+  assert.equal(bundled({NODE_ENV:'production'},'/data'),false,'NODE_ENV=production alone');
+  assert.equal(bundled({SYNK_COMPANY_DATA:'/data'},'/data'),false,'SYNK_COMPANY_DATA=/data alone');
+  assert.equal(bundled({NODE_ENV:'development',SYNK_COMPANY_DATA:'/data'},'/data'),false);
+  assert.deepEqual([collectedPushPlace({env:prod}).file,collectedPushPlace({env:prod}).bundled],[undefined,false],'no folder, no setting');
+  // 토큰 길로 본다: 표시 하나씩 따로면 없는 주소(404), 둘 다 있고 /data면 열린다(틀린 토큰 401), 다른 저장소면 표시가 둘 다 있어도 404.
+  // 이 PC의 /data에 설정 파일이 있으면 그것을 읽게 되므로 길 확인은 건너뛴다.
+  if(existsSync(join('/data',COLLECTED_PUSH_FILE)))t.diagnostic('이 PC의 /data에 토큰 설정 파일이 있어 길 확인은 건너뜀');
+  else{
+    for(const [env,status] of [[{NODE_ENV:'production'},404],[{SYNK_COMPANY_DATA:'/data'},404],[{},404],[prod,401]]){
+      const h=routeHarness(t,{push:{env,dataDir:'/data'}});
+      assert.equal((await h.token({path:'/api/collected/status',payload:statusDoc(h.f)})).error?.status,status,JSON.stringify(env));
+    }
+  }
+  const apart=routeHarness(t,{push:{env:prod,dataDir:other}});
+  assert.equal((await apart.token({path:'/api/collected/status',payload:statusDoc(apart.f)})).error?.status,404,'another store under the production markers');
+  // 그 저장소에 설정 파일을 두면 표시와 상관없이 그것을 읽는다
+  writeFileSync(join(other,COLLECTED_PUSH_FILE),JSON.stringify({version:1,tokenSha256:TOKEN_SHA,sections:['contest']}));
+  const own=routeHarness(t,{push:{env:{},dataDir:other}});
+  assert.equal((await own.token({path:'/api/collected/status',payload:statusDoc(own.f)})).status,200);
+});
+
+test('a token setting swapped for a FIFO between the check and the open does not stall the server: the open does not wait for a writer and the FIFO is refused (GPT collect-server-backend b GA2)',{skip:process.platform==='win32'&&'FIFO는 리눅스 · macOS에만 있어 Windows에서는 건너뜀'},t=>{
+  const directory=mkdtempSync(join(tmpdir(),'synk-collected-fifo-')),file=join(directory,COLLECTED_PUSH_FILE);
+  t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
+  writeFileSync(file,JSON.stringify({version:1,tokenSha256:TOKEN_SHA,sections:['contest']}));
+  // 자식 프로세스에서 lstat이 일반 파일을 본 바로 뒤에 그 자리를 쓰는 쪽이 없는 FIFO로 바꾼다. 열기가 쓰는 쪽을 기다리면 자식이 제한 시간에 걸린다.
+  const probe=`(async()=>{
+    const fs=(await import('node:fs')).default,{syncBuiltinESMExports}=await import('node:module'),{execFileSync}=await import('node:child_process');
+    const [moduleUrl,file]=process.argv.slice(1),lstat=fs.lstatSync;let swapped=false;
+    fs.lstatSync=function(path,...rest){const stat=lstat.call(this,path,...rest);if(!swapped&&path===file){swapped=true;fs.rmSync(file);execFileSync('mkfifo',[file]);}return stat;};
+    syncBuiltinESMExports();
+    const {collectedPushSource}=await import(moduleUrl),logs=[];
+    const config=collectedPushSource({env:{},file,log:line=>logs.push(line)})();
+    console.log(JSON.stringify({swapped,hash:config.hash,logs}));
+  })();`;
+  const run=spawnSync(process.execPath,['--input-type=module','-e',probe,new URL('./collected.mjs',import.meta.url).href,file],{encoding:'utf8',timeout:15000});
+  assert.equal(run.error?.code,undefined,'the open waited for a writer, which would stall every request');
+  assert.equal(run.status,0,run.stderr);
+  assert.deepEqual(JSON.parse(run.stdout),{swapped:true,hash:null,logs:['SYNK_COLLECTED_PUSH_FILE_NOT_REGULAR']});
+});
+
 test('the token routes follow the file: on with it, 404 without it or with a wrong shape, the environment first, a new hash from the next request',async t=>{
   const directory=mkdtempSync(join(tmpdir(),'synk-collected-push-route-')),file=join(directory,COLLECTED_PUSH_FILE);
   t.after(()=>{assert.equal(dirname(resolve(directory)),resolve(tmpdir()));rmSync(directory,{recursive:true,force:true});});
@@ -647,7 +780,7 @@ test('the token routes follow the file: on with it, 404 without it or with a wro
   assert.equal((await env.token({path:'/api/collected/status',bearer:OTHER_TOKEN,payload:statusDoc(env.f)})).error.status,401);
 });
 
-test('the real company server serves the collected API to an admin login with its CSRF token',{timeout:65000},async()=>{
+test('the real company server serves the collected API to an admin login with its CSRF token',{timeout:65000},async t=>{
   const run=async function(){
     const {default:assert}=await import('node:assert/strict');
     const {mkdtemp,rm}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
@@ -691,15 +824,18 @@ test('the real company server serves the collected API to an admin login with it
       assert.equal((await call(person,'/api/collected/design')).body.rows[0].decision.status,'써 볼 것');
       // 로컬 실행기(launch.mjs)처럼 SYNK_COMPANY_DATA만 있고 운영 표시가 없으면 판에 실린 해시를 쓰지 않는다 — 토큰 길은 없는 주소(GPT collect-server-backend GB2)
       assert.equal((await fetch(base+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,404);
+      // SYNK_COMPANY_DATA가 가리키는 다른 폴더에 맞는 꼴의 토큰 설정이 있어도, 그 토큰으로는 이 앱이 연 저장소의 칸을 쓰지도 판단을 읽지도 못한다(GPT collect-server-backend b GB1)
+      const elsewhere={Authorization:'Bearer '+process.argv[2]};
+      assert.equal((await fetch(base+'/api/collected/contest/decisions',{headers:elsewhere})).status,404);
+      assert.equal((await fetch(base+'/api/collected/contest/push',{method:'POST',headers:{...elsewhere,'content-type':'application/json'},body:JSON.stringify({version:2,generatedAt:new Date().toISOString(),rows:[]})})).status,404);
       console.log('collected api verified');
     }finally{
       await app?.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));assert.ok(directory.includes('synk-collected-server-'));
       await rm(directory,{recursive:true,force:true});
     }
-    // 운영 컨테이너 표시(NODE_ENV=production · SYNK_COMPANY_DATA=/data, Dockerfile과 compose.yaml)가 둘 다 있고 /data에 설정 파일이 없으면
-    // 판에 실린 해시로 길이 열린다 — 틀린 토큰은 401. 이 PC의 /data에 설정 파일이 있으면 그것을 읽게 되므로 건너뛴다.
-    const {existsSync}=await import('node:fs');
-    if(existsSync(join('/data','collected-push.json'))){console.log('production marker check skipped');return;}
+    // 운영 컨테이너 표시(NODE_ENV=production · SYNK_COMPANY_DATA=/data, Dockerfile과 compose.yaml)가 둘 다 있어도, 앱이 연 저장소가 /data가 아니면
+    // 판에 실린 해시를 쓰지 않는다 — 토큰 길은 없는 주소(GPT collect-server-backend b GB1). 이 앱은 /data를 읽지 않으므로 이 PC의 /data와 상관없다.
+    // 표시 둘이 다 있고 /data를 연 운영 컨테이너만 판에 실린 해시를 쓰는 것과 표시 하나씩 따로는 「collectedPushPlace」 시험이 본다.
     process.env.NODE_ENV='production';process.env.SYNK_COMPANY_DATA='/data';
     const other=await mkdtemp(join(tmpdir(),'synk-collected-server-')),probe2=createServer();
     await new Promise(done=>probe2.listen(0,'127.0.0.1',done));const port2=probe2.address().port;await new Promise(done=>probe2.close(done));
@@ -707,19 +843,49 @@ test('the real company server serves the collected API to an admin login with it
     try{
       prod=createCompanyApp({dataDir:other,port:port2,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
       await prod.start();
-      assert.equal((await fetch('http://127.0.0.1:'+port2+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,401);
+      assert.equal((await fetch('http://127.0.0.1:'+port2+'/api/collected/status',{method:'POST',headers:{Authorization:'Bearer '+'x'.repeat(40),'content-type':'application/json'},body:'{}'})).status,404);
       console.log('production markers verified');
     }finally{
       await prod?.stop();assert.equal(dirname(resolve(other)),resolve(tmpdir()));assert.ok(other.includes('synk-collected-server-'));
       await rm(other,{recursive:true,force:true});
     }
+    // 운영 컨테이너처럼 표시 둘이 다 있고 앱이 연 저장소가 /data이면, 설정 파일이 없어도 판에 실린 해시로 토큰 길이 열려 틀린 토큰은 401이다.
+    // server.mjs의 기본 설정이 process.env를 넘기지 않으면 표시를 못 봐 404가 되어 여기서 걸린다(GPT collect-server-backend 4회차 GA1).
+    // 이 PC의 /data에는 쓰지 않는다: 저장소 파일은 임시 폴더에 두고 저장소가 알리는 자리만 /data로 바꾸며, 그 자리에서 이어지는 메신저 · 데모 폴더도 임시 폴더로 준다.
+    // 이 PC의 /data에 토큰 설정 파일이 있으면 그것을 읽게 되므로 건너뛴다(부모도 같은 조건으로 본다).
+    const {existsSync}=await import('node:fs'),{Store}=await import(new URL('./store.mjs',process.argv[1]).href),{COLLECTED_PUSH_FILE}=await import(new URL('./collected.mjs',process.argv[1]).href);
+    if(existsSync(join('/data',COLLECTED_PUSH_FILE)))console.log('production data folder skipped');
+    else{
+      const hadData=existsSync('/data'),files=await mkdtemp(join(tmpdir(),'synk-collected-server-')),probe3=createServer();
+      await new Promise(done=>probe3.listen(0,'127.0.0.1',done));const port3=probe3.address().port;await new Promise(done=>probe3.close(done));
+      let live;
+      try{
+        const store=new Store(files);store.directory='/data';
+        live=createCompanyApp({store,messengerDataDir:join(files,'messenger'),demoDataDir:join(files,'demo'),mediaCloud:false,port:port3,allowTestHost:true,schedule:false,webPushEnabled:false,aiMarketEnabled:false,synkIdentityConfig:null,synkCustomerIdentityConfig:null,teachingConfig:null});
+        await live.start();const base3='http://127.0.0.1:'+port3,wrong={Authorization:'Bearer '+'x'.repeat(40)};
+        assert.equal((await fetch(base3+'/api/collected/status',{method:'POST',headers:{...wrong,'content-type':'application/json'},body:'{}'})).status,401,'status with the shipped hash');
+        assert.equal((await fetch(base3+'/api/collected/contest/decisions',{headers:wrong})).status,401,'decisions with the shipped hash');
+        assert.equal((await fetch(base3+'/api/collected/contest/push',{method:'POST',headers:{...wrong,'content-type':'application/json'},body:'{}'})).status,401,'push with the shipped hash');
+        console.log('production data folder verified');
+      }finally{
+        await live?.stop();assert.equal(existsSync('/data'),hadData,'the app did not make /data on this PC');
+        assert.equal(dirname(resolve(files)),resolve(tmpdir()));assert.ok(files.includes('synk-collected-server-'));
+        await rm(files,{recursive:true,force:true});
+      }
+    }
   };
   const {execFile}=await import('node:child_process'),{promisify}=await import('node:util');
-  // 자식 서버가 이 PC의 /data나 환경변수 토큰 설정을 읽지 않게 비운 자리를 준다(로컬 실행기처럼 운영 표시 NODE_ENV도 없앤다)
-  const env={...process.env,SYNK_COMPANY_DATA:join(tmpdir(),'synk-collected-no-such-dir')};delete env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete env.SYNK_COLLECTED_PUSH_SECTIONS;delete env.NODE_ENV;
-  const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024,env});
+  // 자식 서버의 SYNK_COMPANY_DATA는 앱이 열 저장소가 아닌 다른 폴더다. 그 폴더에는 다른 토큰의 맞는 꼴 설정을 둔다(GPT collect-server-backend b GB1).
+  // 환경변수 토큰 설정은 비우고, 로컬 실행기처럼 운영 표시 NODE_ENV도 없앤다.
+  const elsewhere=mkdtempSync(join(tmpdir(),'synk-collected-elsewhere-')),elsewhereToken='synthetic-collect-token-in-another-folder-01';
+  t.after(()=>{assert.equal(dirname(resolve(elsewhere)),resolve(tmpdir()));rmSync(elsewhere,{recursive:true,force:true});});
+  writeFileSync(join(elsewhere,COLLECTED_PUSH_FILE),JSON.stringify({version:1,tokenSha256:createHash('sha256').update(elsewhereToken).digest('hex'),sections:['contest','content']}));
+  const env={...process.env,SYNK_COMPANY_DATA:elsewhere};delete env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete env.SYNK_COLLECTED_PUSH_SECTIONS;delete env.NODE_ENV;
+  const result=await promisify(execFile)(process.execPath,['--input-type=module','-e','('+run.toString()+')()',new URL('./server.mjs',import.meta.url).href,elsewhereToken],{encoding:'utf8',timeout:60000,maxBuffer:1024*1024,env});
   assert.match(result.stdout,/collected api verified/);
-  assert.match(result.stdout,/production markers verified|production marker check skipped/);
+  assert.match(result.stdout,/production markers verified/);
+  if(existsSync(join('/data',COLLECTED_PUSH_FILE)))t.diagnostic('이 PC의 /data에 토큰 설정 파일이 있어 운영 저장소 확인은 건너뜀');
+  else assert.match(result.stdout,/production data folder verified/);
 });
 
 test('the real company server reads the token file from its data folder, takes boards up to 1.5MB without cookies and follows a changed file',{timeout:65000},async()=>{
@@ -728,8 +894,9 @@ test('the real company server reads the token file from its data folder, takes b
     const {mkdtemp,rm,writeFile,utimes}=await import('node:fs/promises'),{tmpdir}=await import('node:os'),{join,dirname,resolve}=await import('node:path');
     const {createServer}=await import('node:net'),{createHash}=await import('node:crypto');
     const directory=await mkdtemp(join(tmpdir(),'synk-collected-token-')),file=join(directory,'collected-push.json');
-    // 서버가 읽는 자리는 SYNK_COMPANY_DATA 아래 collected-push.json이다. 환경변수 길은 비워 둔다.
-    process.env.SYNK_COMPANY_DATA=directory;delete process.env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete process.env.SYNK_COLLECTED_PUSH_SECTIONS;
+    // 서버가 읽는 자리는 앱이 연 저장소(dataDir) 아래 collected-push.json이다. SYNK_COMPANY_DATA가 다른 곳(없는 폴더)을 가리켜도 그쪽을 읽지 않는다(GPT collect-server-backend b GB1).
+    // 환경변수 길은 비워 둔다.
+    process.env.SYNK_COMPANY_DATA=join(directory,'not-the-store');delete process.env.SYNK_COLLECTED_PUSH_TOKEN_SHA256;delete process.env.SYNK_COLLECTED_PUSH_SECTIONS;
     const tokens=['synthetic-collect-token-for-server-tests-1','synthetic-collect-token-for-server-tests-2'],sha=value=>createHash('sha256').update(value).digest('hex');
     let tick=Date.now();
     const setting=async token=>{await writeFile(file,JSON.stringify({version:1,tokenSha256:sha(token),sections:['contest','content']}));tick+=2000;await utimes(file,new Date(tick),new Date(tick));};

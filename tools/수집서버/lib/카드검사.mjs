@@ -6,13 +6,82 @@ import { 한줄, 여러줄, 칸들 } from './바탕.mjs';
 const require = createRequire(import.meta.url);
 const 그록 = require('../../lib/grok-contests.cjs');
 
-export const 카드한도 = Object.freeze({ cards: 60, facts: 16, title: 200, name: 40, value: 300, quote: 300, summary: 400, whyUs: 200, organizer: 120, round: 80, eligibility: 300, report: 20000, unavailable: 40 });
-export const AI판정 = Object.freeze(['allowed', 'conditional', 'prohibited', 'unconfirmed']);
+export const 카드한도 = Object.freeze({ cards: 60, facts: 16, title: 200, name: 40, value: 300, quote: 300, summary: 400, whyUs: 200, organizer: 120, round: 80, eligibility: 300, report: 20000, unavailable: 40,
+  debateText: 200, keyFacts: 5, policy: 5, debateSide: 3, mediaRefs: 5, mediaLabel: 200, sourceName: 80 });
+export const 미디어갈래 = Object.freeze(['video', 'gif', 'image']);
+/** 화면 자료 주소에 남기는 자리: 영상의 재생 구간(#t=10,20)과 문서의 쪽(#page=4). 같은 파일의 다른 자리는 다른 자료다(다른 # 조각은 지운다). */
+const 자리조각 = /#((?:t|page)=[\d.:,hms]{1,40})(?:&.*)?$/i;
+const 확장자갈래 = [[/\.gif$/i, 'gif'], [/\.(mp4|webm|mov|m4v)$/i, 'video'], [/\.(png|jpe?g|webp|svg|avif)$/i, 'image']];
 
-/** 주소 정리(grok-contests와 같은 규칙: http · https, 추적 꼬리 · # 지움, 질의 정렬). 안 되면 null. */
+/**
+ * 영상 조립용 화면 자료(12-04 유호님 「mediaRefs」) → [{ url, type, label, sourceName }](5개까지, 같은 주소의 같은 자리는 한 번).
+ * 주소와 무슨 화면인지가 없으면 뺀다. 갈래는 주소의 확장자가 아는 파일이면 확장자를 따른다(.mp4에 image라고 적어도 영상, GPT K4).
+ * 확장자로 모를 때만 적은 갈래를 쓰고, 그것도 틀리면 뺀다. 출처 이름이 없으면 사이트 이름으로 두고, 어느 쪽이든 80자까지다(GPT K5).
+ * 파일은 받지 않는다(PC 제작이 받는다).
+ */
+export function 미디어맞추기(list) {
+  const out = [], 본 = new Set();
+  for (const x of Array.isArray(list) ? list : []) {
+    if (out.length >= 카드한도.mediaRefs) break;
+    if (!x || typeof x !== 'object' || Array.isArray(x)) continue;
+    const 바탕 = 주소(x.url), 자리 = 자리조각.exec(x.url || ''), label = 한줄(x.label, 카드한도.mediaLabel);
+    const url = 바탕 && 자리 ? `${바탕}#${자리[1]}` : 바탕;
+    if (!url || !label || 본.has(url)) continue;
+    const 적은 = typeof x.type === 'string' ? x.type.trim().toLowerCase() : '';
+    let u;
+    try { u = new URL(url); } catch { continue; }
+    const type = 확장자갈래.find(([꼴]) => 꼴.test(u.pathname))?.[1] || (미디어갈래.includes(적은) ? 적은 : null);
+    if (!type) continue;
+    본.add(url);
+    out.push({ url, type, label, sourceName: 한줄(x.sourceName, 카드한도.sourceName) || 한줄(u.hostname.replace(/^www\./, ''), 카드한도.sourceName) });
+  }
+  return out;
+}
+export const AI판정 = Object.freeze(['allowed', 'conditional', 'prohibited', 'unconfirmed']);
+export const 토론적합 = Object.freeze(['strong', 'some', 'weak']);
+export const 정책나라 = Object.freeze(['kr', 'us', 'cn', 'eu', 'jp', 'other']);
+const 나라표 = [['kr', /^(kr|kor|korea|southkorea|한국|대한민국|국내)$/], ['us', /^(us|usa|unitedstates|미국)$/], ['cn', /^(cn|china|중국)$/],
+  ['eu', /^(eu|europe|europeanunion|유럽|유럽연합)$/], ['jp', /^(jp|japan|일본)$/]];
+/** 정책 비교 포인트의 나라 → kr · us · cn · eu · jp, 그 밖의 이름은 other, 비면 null. */
+export function 정책나라맞추기(value) {
+  if (typeof value !== 'string') return null;
+  const key = value.normalize('NFKC').toLowerCase().replace(/[\s._-]+/g, '');
+  if (!key) return null;
+  for (const [code, 꼴] of 나라표) if (꼴.test(key)) return code;
+  return 'other';
+}
+
+/**
+ * 토론 소재(synkbrief 롱폼 라디오, 12-04 유호님 「도화선 × 본론」 구조) → { motion, keyFacts, policy, sideA, sideB, fit, fitWhy } | null.
+ * ① 핵심 사실(5개)은 공식 원문 주소가 있어야 남기고 발표일은 날짜 꼴만, ② 정책 비교(5개)는 나라를 맞추고, ③ 입장 A · ④ 입장 B(3개씩)는 글(200자)과 주소만 남긴다.
+ * 안건도 근거도 적합도 없으면 null(채우지 않은 카드). 「찬반이 뚜렷함」(strong)은 양쪽에 주소 있는 근거가 있을 때만 남기고, 아니면 some으로 낮춘다.
+ */
+export function 토론맞추기(raw) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
+  const 목록 = (list, n, 꼴, 남길 = (x) => Boolean(x.text)) => (Array.isArray(list) ? list : [])
+    .map((x) => (x && typeof x === 'object' && !Array.isArray(x) ? 꼴(x) : null))
+    .filter((x) => x && 남길(x)).slice(0, n);
+  const 근거 = (x) => ({ text: 한줄(x.text, 카드한도.debateText), url: 주소(x.url) });
+  const keyFacts = 목록(raw.keyFacts, 카드한도.keyFacts, (x) => ({ ...근거(x), date: 날짜만(x.date) }), (x) => Boolean(x.text && x.url));
+  const policy = 목록(raw.policy, 카드한도.policy, (x) => ({ where: 정책나라맞추기(x.where), ...근거(x) }));
+  const sideA = 목록(raw.sideA, 카드한도.debateSide, 근거), sideB = 목록(raw.sideB, 카드한도.debateSide, 근거);
+  const 적은 = typeof raw.fit === 'string' && 토론적합.includes(raw.fit.trim().toLowerCase()) ? raw.fit.trim().toLowerCase() : null;
+  const fit = 적은 === 'strong' && ![sideA, sideB].every((쪽) => 쪽.some((x) => x.url)) ? 'some' : 적은;
+  const motion = 한줄(raw.motion, 카드한도.debateText);
+  const d = { motion, keyFacts, policy, sideA, sideB, fit, fitWhy: fit ? 한줄(raw.fitWhy, 카드한도.debateText) : null };
+  return motion || keyFacts.length || policy.length || sideA.length || sideB.length || fit ? d : null;
+}
+
+const X글 = /^https?:\/\/(?:www\.|mobile\.)?(?:x|twitter)\.com\/\w{1,20}\/status\/(\d{5,25})(?:[/?].*)?$/i;
+/**
+ * 주소 정리(grok-contests와 같은 규칙: http · https, 추적 꼬리 · # 지움, 질의 정렬). 안 되면 null.
+ * X 게시물은 계정 이름이 든 주소 대신 번호만 든 주소(x.com/i/status/<번호>)로 적는다 — 같은 글이 열리고 개인 계정 이름이 남지 않는다.
+ */
 export function 주소(value) {
   if (typeof value !== 'string' || !value.trim()) return null;
-  return 그록.주소(value) || null;
+  const u = 그록.주소(value) || null;
+  const x = u && X글.exec(u);
+  return x ? `https://x.com/i/status/${x[1]}` : u;
 }
 
 /** 'YYYY-MM-DD'(또는 그 날짜로 시작하는 시각)에서 날짜만. 없는 날이면 null. */
@@ -41,8 +110,12 @@ export function 사실이름(name) {
   return s;
 }
 
-/** 카드 하나를 맞춘다. 쓸 수 없으면 null. */
-export function 카드맞추기(raw, 칸) {
+/**
+ * 카드 하나를 맞춘다. 쓸 수 없으면 null.
+ * 토론 칸(debate)과 화면 자료(mediaRefs)는 라디오 일(목록의 export가 radio-md)의 카드에서만 남긴다. 부르는 쪽이 { 라디오: true }로 알린다.
+ * 다른 일의 카드에 두 칸이 와도 null과 빈 배열로 비운다(공모 칸에 토론 줄이 뜨거나 사실 16줄 한도에서 사실이 밀리지 않게, GPT K2).
+ */
+export function 카드맞추기(raw, 칸, { 라디오 = false } = {}) {
   if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null;
   if (raw.section != null && raw.section !== 칸) return null;
   const title = 한줄(raw.title, 카드한도.title);
@@ -71,17 +144,19 @@ export function 카드맞추기(raw, 칸) {
     eligibility: 한줄(raw.eligibility, 카드한도.eligibility),
     aiClause: AI판정.includes(ai) ? ai : null,
     whyUs: 여러줄(raw.whyUs, 카드한도.whyUs),
+    debate: 라디오 === true ? 토론맞추기(raw.debate) : null,
+    mediaRefs: 라디오 === true ? 미디어맞추기(raw.mediaRefs) : [],
   };
 }
 
-/** 답 하나(카드스키마 꼴)를 검사한다 → { 됨, 까닭, report, unavailable, cards, 버린수 }. */
-export function 답검사(raw, 칸) {
+/** 답 하나(카드스키마 꼴)를 검사한다 → { 됨, 까닭, report, unavailable, cards, 버린수 }. 라디오 일의 답이면 { 라디오: true }(카드맞추기와 같다). */
+export function 답검사(raw, 칸, { 라디오 = false } = {}) {
   if (!칸들.includes(칸)) throw Error('모르는 칸: ' + 칸);
   if (!raw || typeof raw !== 'object' || Array.isArray(raw) || !Array.isArray(raw.cards)) return { 됨: false, 까닭: 'cards 배열이 없다', report: null, unavailable: [], cards: [], 버린수: 0 };
   const cards = [];
   let 버린수 = 0;
   for (const c of raw.cards) {
-    const card = cards.length < 카드한도.cards ? 카드맞추기(c, 칸) : null;
+    const card = cards.length < 카드한도.cards ? 카드맞추기(c, 칸, { 라디오 }) : null;
     if (card) cards.push(card); else 버린수 += 1;
   }
   const unavailable = (Array.isArray(raw.unavailable) ? raw.unavailable : []).map((x) => 한줄(x, 300)).filter(Boolean).slice(0, 카드한도.unavailable);

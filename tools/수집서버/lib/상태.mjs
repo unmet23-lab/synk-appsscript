@@ -68,10 +68,13 @@ export function 상태문서(뿌리, { 목록, now, 칸목록 = 칸들, 한도 =
     }
   }
   jobs.sort((a, b) => b.scheduledAt.localeCompare(a.scheduledAt) || a.id.localeCompare(b.id));
-  const gpt = 줄상태.gpt.quota, grok = 줄상태.grok.quota;
+  const gpt = 줄상태.gpt.quota, grok = 줄상태.grok.quota, muse = 줄상태.muse.quota;
+  // muse는 짧은 창 · 주간 사용률(0~100)만 내보낸다(계정별 몫 · 풀림 · login · until은 서버 상태 파일에만 둔다, 12-04 약속).
+  const 사용률 = (v) => (Number.isFinite(v) && v >= 0 ? Math.min(100, v) : null);
   const quotas = {
     gpt: { weeklyUsedPct: Number.isFinite(gpt.weeklyUsedPct) ? gpt.weeklyUsedPct : null, at: gpt.at || null },
     grok: { billedUsd: Number.isFinite(grok.billedUsd) ? grok.billedUsd : null, at: grok.at || null },
+    muse: { windowUsedPct: 사용률(muse.windowUsedPct), weeklyUsedPct: 사용률(muse.weeklyUsedPct), at: muse.at || null },
   };
   const outbox = {};
   for (const 칸 of 칸목록) {

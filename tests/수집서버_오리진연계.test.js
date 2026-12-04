@@ -244,7 +244,7 @@ test('PC 받기: 맞는 스냅샷만 오리진 폴더에 두고, 해시 · 꼴�
   const 열쇠 = path.join(dir, 'key'), 가짜 = path.join(dir, 'fake-ssh.js');
   fs.writeFileSync(열쇠, 'x');
   fs.writeFileSync(가짜, `'use strict';const fs=require('node:fs');const r=require('node:child_process').spawnSync(${JSON.stringify(python)},['-I','-'],{input:fs.readFileSync(0,'utf8'),encoding:'utf8'});process.stdout.write(r.stdout||'');process.exit(r.status??1);`);
-  const 옵션 = { 상태파일: path.join(pc, 'state.json'), 공모폴더: path.join(pc, 'g'), path뿌리: path.join(pc, 'p'), 수요뿌리: path.join(pc, 's'), 오리진뿌리: path.join(pc, '오리진'), 원격뿌리, 주소: async () => '203.0.113.5', ssh: { 명령: process.execPath, 앞인자: [가짜] }, 열쇠, 알려진: 열쇠, 별칭: 'x', 시한ms: 60000 };
+  const 옵션 = { 상태파일: path.join(pc, 'state.json'), 잠금파일: path.join(pc, 'state.lock'), 공모폴더: path.join(pc, 'g'), path뿌리: path.join(pc, 'p'), 수요뿌리: path.join(pc, 's'), 오리진뿌리: path.join(pc, '오리진'), 원격뿌리, 주소: async () => '203.0.113.5', ssh: { 명령: process.execPath, 앞인자: [가짜] }, 열쇠, 알려진: 열쇠, 별칭: 'x', 시한ms: 60000 };
   const 결과 = await 받기(옵션);
   assert.equal(결과.코드, 3, 결과.알림.join('\n'));
   assert.deepEqual(결과.요약.받음.map((x) => x.rel).sort(), [r.relJson, r.relMd].sort());
@@ -318,7 +318,7 @@ test('받는 차례: 공모 → 정보 → 콘텐츠 → 벤치마킹(새 순번
   put('contest/report-20261204-0900-server-gpt.json', 400);
   fs.writeFileSync(열쇠, 'x');
   fs.writeFileSync(가짜, `'use strict';const fs=require('node:fs');const r=require('node:child_process').spawnSync(${JSON.stringify(python)},['-I','-'],{input:fs.readFileSync(0,'utf8'),encoding:'utf8'});process.stdout.write(r.stdout||'');process.exit(r.status??1);`);
-  const r = await 받기({ 확인: true, 상한바이트: 1000, 파일상한: 500, 상태파일: path.join(dir, 's.json'), 공모폴더: path.join(dir, 'g'), path뿌리: path.join(dir, 'p'), 수요뿌리: path.join(dir, 'q'), 오리진뿌리: path.join(dir, 'o'), 원격뿌리, 주소: async () => '203.0.113.5', ssh: { 명령: process.execPath, 앞인자: [가짜] }, 열쇠, 알려진: 열쇠, 별칭: 'x', 시한ms: 60000 });
+  const r = await 받기({ 확인: true, 상한바이트: 1000, 파일상한: 500, 상태파일: path.join(dir, 's.json'), 잠금파일: path.join(dir, 's.lock'), 공모폴더: path.join(dir, 'g'), path뿌리: path.join(dir, 'p'), 수요뿌리: path.join(dir, 'q'), 오리진뿌리: path.join(dir, 'o'), 원격뿌리, 주소: async () => '203.0.113.5', ssh: { 명령: process.execPath, 앞인자: [가짜] }, 열쇠, 알려진: 열쇠, 별칭: 'x', 시한ms: 60000 });
   assert.deepEqual(r.요약.받을것.map((x) => x.rel), ['contest/report-20261204-0900-server-gpt.json', 'benchmark/2026-12-04/오리진-000005-aaaaaaaaaaaa.json']);
 });
 

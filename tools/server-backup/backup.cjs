@@ -64,18 +64,20 @@ function retentionPlan(retention){
 }
 // 수집 서버 상태(2026-12-03, docs/수집서버_24시간_설계.md 6-5): 예비 노드 /srv/synk-collect의 cards/ · aliases.json · cases/ · state/만 뜬다(collect-capture.py).
 // raw/ · inbox/ · exports/ · outbox/와 /etc/synk-collect(push.token)는 읽지 않는다. 수집 서버가 아직 없으면 실패가 아니라 「없음」으로 적고 넘어간다.
-// 줄이 쓰는 사이 살핀 판과 뜬 판이 어긋나면(COLLECT_SOURCE_CHANGED) 살피기부터 세 번까지 다시 한다.
+// 줄이 쓰는 사이 판이 움직여 살피기(inspect)나 뜨기(capture)가 COLLECT_SOURCE_CHANGED로 끝나면, 둘을 합쳐 세 번까지 살피기부터 다시 한다(GPT collect-server-backend b GE5).
+// 뜨는 프로세스를 띄우지 못하면(EAGAIN · ENOENT) Node는 error 이벤트를 낸다. 받지 않으면 백업 전체가 죽어 실패 상태와 실패 영수증을 남기지 못하므로
+// 받아서 COLLECT_CAPTURE_FAILED로 넘긴다(GPT collect-server-backend b GE6).
 function captureCode(text){const m=/^COLLECT_ERROR (COLLECT_[A-Z0-9_]{2,90})\r?$/m.exec(String(text||''));return m?m[1]:null;}
 async function collectStep(backup,status,{python='/usr/bin/python3',script=path.join(__dirname,'collect-capture.py'),attempts=3}={}){
  for(let attempt=1;;attempt++){
-  const inspect=spawnSync(python,['-I',script,'inspect'],{encoding:'utf8',maxBuffer:16*1024*1024,timeout:600000});
-  need(inspect.status===0,captureCode(inspect.stderr)||'COLLECT_INSPECT_FAILED');
-  const manifest=JSON.parse(inspect.stdout);
-  if(manifest.present!==true){status.sourceChecks.push({kind:'collect',result:'없음',present:false,missing:manifest.missing,checkedAt:NOW()});return null;}
-  need(/^[0-9a-f]{64}$/.test(manifest.sourceFingerprint||''),'COLLECT_MANIFEST_INVALID');
-  let proc,receipt='';
   try{
-   const row=await backup('collect/state',manifest.sourceFingerprint,async()=>{proc=spawn(python,['-I',script,'capture',manifest.sourceFingerprint],{stdio:['ignore','pipe','pipe']});proc.stderr.on('data',b=>{receipt+=b;});proc.done=new Promise(r=>proc.on('close',r));return proc.stdout;},async e=>{need(await proc.done===0,captureCode(receipt)||'COLLECT_CAPTURE_FAILED');const marker=receipt.split('\n').find(x=>x.startsWith('COLLECT_CAPTURE '));need(marker,'COLLECT_RECEIPT_MISSING');const r=JSON.parse(marker.slice(16));need(r.archiveSha256===e.sha256&&r.archiveBytes===e.bytes&&r.manifest.sourceFingerprint===manifest.sourceFingerprint,'COLLECT_CAPTURE_MISMATCH');},{fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,format:'tar',expectedBytes:Math.max(16*1024*1024,2*manifest.sourceBytes)});
+   const inspect=spawnSync(python,['-I',script,'inspect'],{encoding:'utf8',maxBuffer:16*1024*1024,timeout:600000});
+   need(inspect.status===0,captureCode(inspect.stderr)||'COLLECT_INSPECT_FAILED');
+   const manifest=JSON.parse(inspect.stdout);
+   if(manifest.present!==true){status.sourceChecks.push({kind:'collect',result:'없음',present:false,missing:manifest.missing,checkedAt:NOW()});return null;}
+   need(/^[0-9a-f]{64}$/.test(manifest.sourceFingerprint||''),'COLLECT_MANIFEST_INVALID');
+   let proc,receipt='';
+   const row=await backup('collect/state',manifest.sourceFingerprint,async()=>{proc=spawn(python,['-I',script,'capture',manifest.sourceFingerprint],{stdio:['ignore','pipe','pipe']});proc.done=new Promise(r=>{proc.on('error',()=>r(null));proc.on('close',r);});need(proc.stdout&&proc.stderr,'COLLECT_CAPTURE_FAILED');proc.stderr.on('data',b=>{receipt+=b;});return proc.stdout;},async e=>{need(await proc.done===0,captureCode(receipt)||'COLLECT_CAPTURE_FAILED');const marker=receipt.split('\n').find(x=>x.startsWith('COLLECT_CAPTURE '));need(marker,'COLLECT_RECEIPT_MISSING');const r=JSON.parse(marker.slice(16));need(r.archiveSha256===e.sha256&&r.archiveBytes===e.bytes&&r.manifest.sourceFingerprint===manifest.sourceFingerprint,'COLLECT_CAPTURE_MISMATCH');},{fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,format:'tar',expectedBytes:Math.max(16*1024*1024,2*manifest.sourceBytes)});
    status.sourceChecks.push({kind:'collect',result:'있음',present:true,fileCount:manifest.fileCount,sourceBytes:manifest.sourceBytes,missing:manifest.missing,skipped:manifest.skipped.length,checkedAt:NOW()});
    return row;
   }catch(e){if(e.message!=='COLLECT_SOURCE_CHANGED'||attempt>=attempts)throw e;}

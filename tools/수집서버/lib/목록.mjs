@@ -2,7 +2,7 @@
 import path from 'node:path';
 import { 코드자리, 읽기JSON, 칸들, 줄들, 누가들, 서울, 서울날, 서울에서, 하루 } from './바탕.mjs';
 
-const 내보내기꼴 = ['contest-report', 'path-md', 'content-md', 'none'];
+const 내보내기꼴 = ['contest-report', 'path-md', 'content-md', 'radio-md', 'none'];
 const 때꼴 = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 
 /** 목록.json을 읽고 꼴을 본다. 틀리면 던진다(잘못된 예약표로 돌지 않게). */
