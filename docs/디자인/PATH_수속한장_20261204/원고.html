@@ -1,0 +1,655 @@
+<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>PATH 준비 탭 시안</title>
+<style>
+/* 글꼴은 PATH 앱 공개 묶음과 같은 파일이다(tools/prepare-path-app-public.mjs FONTS). 짓기.cjs가 파일 하나로 구울 때 안에 심는다. */
+@font-face{font-family:'SUIT Variable';src:url(../../브랜드_폰트/SUIT/SUIT-Variable.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
+@font-face{font-family:'Inter Tight';src:url(../../브랜드_폰트/플랫폼_웹/InterTight-Regular.woff2) format('woff2');font-weight:400;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(../../브랜드_폰트/플랫폼_웹/InterTight-Medium.woff2) format('woff2');font-weight:500;font-display:swap}
+@font-face{font-family:'Inter Tight';src:url(../../브랜드_폰트/플랫폼_웹/InterTight-SemiBold.woff2) format('woff2');font-weight:600 900;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-206F}
+@font-face{font-family:'DM Mono';src:url(../../브랜드_폰트/플랫폼_웹/DMMono-Medium.woff2) format('woff2');font-weight:500;font-display:swap}
+
+/* 겉은 PATH 앱 styles.css의 젤리 계산기 덩어리(.jb, 2026-11-30 유호님 「B 젤리 계산기」)를 그대로 잇는다.
+   색 역할: 검정 = 먼저 할 일, 초록 = 맞음과 준비됨, 호박 = 모자람과 요강이 갈리는 곳, 파랑 = 날짜와 기한, 회색 홈 = 고르는 줄 */
+:root{
+  --ink:#0b0c0e;--ink-2:#3a3f45;--gray:#62686f;--gray-2:#8f959b;--line:#e5e8eb;--line-2:#d2d7dc;
+  --kr:'SUIT Variable','Inter Tight',system-ui,sans-serif;--mono:'DM Mono',ui-monospace,monospace;
+  --page:#f2f3f5;--r-lg:24px;--r-md:18px;--r-sm:14px;--sh:0 1px 2px rgba(10,20,30,.05),0 8px 18px -12px rgba(10,20,30,.16);
+  --ok:#2f6b46;--ok-soft:#e6f0e9;--warn:#9a4a12;--warn-mk:#c46a22;--warn-soft:#fbf1e4;--study:#2c5ea3;--study-soft:#eaf0f8;--groove:#e8ebee;
+  --hero-note:#f4cfa4
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--kr);font-size:16px;line-height:1.6;word-break:keep-all;overflow-wrap:anywhere;text-wrap:pretty;-webkit-font-smoothing:antialiased}
+button{font:inherit;color:inherit;cursor:pointer}
+button:focus-visible{outline:2px solid var(--study);outline-offset:2px}
+.num{font-variant-numeric:tabular-nums}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ── 보는 판(시안을 고르는 바깥) ── */
+.board{max-width:1320px;margin:0 auto;padding:40px 32px 64px}
+.bh{max-width:760px}
+.bh-k{margin:0 0 8px;font:650 13px/1.3 var(--kr);color:var(--gray)}
+.bh h1{margin:0;font:750 30px/1.25 var(--kr);letter-spacing:-.02em;text-wrap:balance}
+.bh p.lead{margin:12px 0 0;font:500 16px/1.65 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.ctl{display:flex;flex-wrap:wrap;gap:10px 14px;align-items:center;margin:22px 0 0}
+
+/* 젤리 홈: 회색 홈 하나에 고른 칸만 흰 알약. 누르면 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다 */
+.seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);padding:4px;border-radius:999px;background:var(--groove);box-shadow:inset 0 1px 2px rgba(10,20,30,.10);isolation:isolate}
+.seg.is-fit{grid-auto-columns:auto}
+.seg button{position:relative;z-index:1;min-height:40px;padding:2px 14px;border:0;border-radius:999px;background:none;font:650 13.5px/1.2 var(--kr);color:var(--gray);white-space:nowrap;transition:color .2s}
+.seg button[aria-pressed=true]{color:var(--ink)}
+.seg button small{margin-left:4px;font:600 12px/1 var(--kr);color:var(--gray-2);font-variant-numeric:tabular-nums}
+.seg button[aria-pressed=true] small{color:var(--ink-2)}
+.seg .thumb{position:absolute;z-index:0;top:4px;bottom:4px;left:0;width:0;border-radius:999px;background:linear-gradient(180deg,#fff 0%,#fbfcfd 55%,#eef1f4 100%);box-shadow:0 1px 1px rgba(10,20,30,.08),0 4px 10px rgba(10,20,30,.10),inset 0 1px 0 #fff,inset 0 -2px 3px rgba(120,135,150,.16)}
+.seg.is-ready .thumb{transition:left .34s cubic-bezier(.3,1.25,.5,1),width .34s cubic-bezier(.3,1.25,.5,1)}
+@media (prefers-reduced-motion:reduce){.seg.is-ready .thumb{transition:none}}
+
+.stage{display:grid;grid-template-columns:repeat(3,390px);justify-content:space-between;gap:28px;margin-top:30px}
+.stage.is-one{grid-template-columns:390px minmax(0,420px);justify-content:center;gap:48px;align-items:start}
+.dev{display:none;min-width:0}
+.dev.is-on{display:block}
+.cap{margin:16px 4px 0;max-width:390px}
+.stage.is-one .cap{margin-top:0;position:sticky;top:24px}
+.cap-h{display:flex;align-items:center;gap:8px;margin:0;font:750 18px/1.3 var(--kr);letter-spacing:-.01em}
+.cap-h .pick{display:inline-flex;align-items:center;height:24px;padding:0 10px;border-radius:999px;background:var(--ink);color:#fff;font:700 12px/1 var(--kr)}
+.cap p{margin:6px 0 0;font:500 14.5px/1.6 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.cap dl{display:grid;gap:8px;margin:12px 0 0}
+.cap dl div{padding:10px 12px;border-radius:12px;background:#fff;box-shadow:var(--sh)}
+.cap dt{font:650 12px/1.3 var(--kr);color:var(--gray)}
+.cap dd{margin:3px 0 0;font:600 13.5px/1.5 var(--kr);color:var(--ink)}
+.foot{max-width:760px;margin:40px 0 0;font:500 13px/1.7 var(--kr);color:var(--gray)}
+
+/* 참고한 화면: 짓기.cjs --참고가 구운 파일에만 심는다(남의 화면 캡처는 공개 저장소에 넣지 않는다) */
+.refs{margin:56px 0 0}
+.refs h2{margin:0;font:750 20px/1.3 var(--kr);letter-spacing:-.01em}
+.refs>p{max-width:760px;margin:6px 0 0;font:500 14.5px/1.6 var(--kr);color:var(--ink-2)}
+.ref-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(232px,1fr));gap:16px;margin:18px 0 0}
+.ref{margin:0;display:flex;flex-direction:column;border-radius:var(--r-md);background:#fff;box-shadow:var(--sh);overflow:hidden}
+.ref img{display:block;width:100%;aspect-ratio:4/3;object-fit:cover;object-position:top center;background:var(--groove)}
+.ref figcaption{display:grid;gap:4px;padding:12px 14px 14px}
+.ref b{font:700 14px/1.4 var(--kr)}
+.ref span{font:500 13px/1.55 var(--kr);color:var(--ink-2)}
+.ref em{margin-top:4px;font:650 13px/1.5 var(--kr);font-style:normal;color:var(--ink)}
+.ref em.no{color:var(--gray)}
+
+/* ── 휴대폰 틀(지금 앱의 머리 줄 56px, 아래 탭 64px와 같은 치수) ── */
+.phone{position:relative;width:390px;height:844px;border-radius:44px;background:#fff;box-shadow:0 0 0 1px rgba(10,20,30,.06),0 30px 60px -30px rgba(10,20,30,.35);overflow:hidden;display:flex;flex-direction:column}
+.sbar{flex:none;display:flex;align-items:center;justify-content:space-between;height:46px;padding:12px 30px 0 36px;font:600 15px/1 'Inter Tight',var(--kr);letter-spacing:-.01em;background:#fff}
+.sbar svg{display:block;height:12px;width:auto}
+.abar{flex:none;display:flex;align-items:center;justify-content:space-between;height:56px;padding:0 18px 0 20px;border-bottom:1px solid var(--line);background:rgba(255,255,255,.93)}
+.logo{display:flex;align-items:center;gap:9px;font:700 16px/1 'Inter Tight',var(--kr);letter-spacing:.14em}
+.logo i{position:relative;display:block;width:12px;height:19px;border:1.6px solid var(--ink);border-radius:2.5px}
+.logo i::before{content:'';position:absolute;left:50%;top:3px;width:5px;height:1.6px;margin-left:-2.5px;background:var(--ink);border-radius:1px}
+.abar .acts{display:flex;gap:6px}
+.abar .acts span{display:inline-flex;align-items:center;height:32px;padding:0 12px;border-radius:999px;background:#f2f3f5;font:650 12.5px/1 var(--kr);color:var(--ink-2)}
+.ptabs{display:none}
+.scr{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain;background:var(--page);padding:14px 16px 96px;scrollbar-width:none}
+.scr::-webkit-scrollbar{display:none}
+.tbar{position:absolute;left:0;right:0;bottom:0;display:grid;grid-template-columns:repeat(7,1fr);height:84px;padding:0 4px 20px;border-top:1px solid var(--line);background:rgba(255,255,255,.95);backdrop-filter:blur(14px)}
+.tbar span{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;font:500 11.5px/1 var(--kr);color:var(--gray)}
+.tbar span.is-cur{font-weight:650;color:var(--ink)}
+.tbar svg{width:22px;height:22px}
+
+/* PC 화면: 앱의 .content(1080) 안에 .sx 기둥 720을 가운데 두고, 탭은 머리 줄 안으로 */
+.stage.is-pc{display:block}
+.stage.is-pc .dev.is-on{display:block}
+.stage.is-pc .phone{width:100%;max-width:1180px;height:820px;margin:0 auto;border-radius:16px}
+.stage.is-pc .sbar,.stage.is-pc .tbar{display:none}
+.stage.is-pc .abar{height:64px;padding:0 28px}
+.stage.is-pc .ptabs{display:flex;gap:2px}
+.stage.is-pc .ptabs span{display:inline-flex;align-items:center;height:36px;padding:0 14px;border-radius:999px;font:600 14px/1 var(--kr);color:var(--gray)}
+.stage.is-pc .ptabs span.is-cur{background:#f2f3f5;color:var(--ink)}
+.stage.is-pc .scr{padding:40px 40px 64px}
+.stage.is-pc .col{max-width:720px;margin:0 auto}
+.stage.is-pc .cap{max-width:720px;margin:20px auto 0;position:static}
+
+/* ── 앱 안의 글 ── */
+.kick{margin:2px 4px 8px;font:650 12.5px/1.3 var(--kr);color:var(--gray)}
+.hero{position:relative;min-height:172px;padding:18px 20px 20px;border-radius:var(--r-lg);background:#000;color:#fff;overflow:hidden;box-shadow:var(--sh)}
+.hero .jelly{position:absolute;right:6px;bottom:-14px;height:186px;width:auto;-webkit-mask:linear-gradient(90deg,transparent,#000 34%);mask:linear-gradient(90deg,transparent,#000 34%);pointer-events:none}
+.hero-in{position:relative;z-index:1;max-width:calc(100% - 112px)}
+.hero-k{display:flex;flex-wrap:wrap;align-items:center;gap:6px 8px;margin:0 0 10px;font:650 12.5px/1.3 var(--kr);color:rgba(255,255,255,.72)}
+.hero-k .tg{display:inline-flex;align-items:center;height:22px;padding:0 9px;border-radius:999px;background:rgba(255,255,255,.13);color:rgba(255,255,255,.92);font:650 11.5px/1 var(--kr)}
+.hero h2{margin:0;font:750 22px/1.3 var(--kr);letter-spacing:-.02em;text-wrap:balance}
+.hero .big{display:flex;align-items:flex-end;gap:10px;margin:12px 0 0}
+.hero .big b{flex:none;white-space:nowrap;font:750 58px/.86 var(--kr);letter-spacing:-.04em;font-variant-numeric:tabular-nums}
+.hero .big b small{font:700 26px/1 var(--kr);letter-spacing:-.02em;color:rgba(255,255,255,.55)}
+.hero .big>span{max-width:10em;padding-bottom:1px;font:650 14px/1.4 var(--kr);color:rgba(255,255,255,.86);text-wrap:balance}
+.hero .note{max-width:19em;margin:12px 0 0;font:550 12.5px/1.5 var(--kr);color:var(--hero-note);text-wrap:pretty}
+.hsegs{display:flex;gap:3px;margin:14px 0 0;max-width:220px}
+.hsegs i{flex:1;height:6px;border-radius:3px;background:rgba(255,255,255,.18)}
+.hsegs i.is-on{background:#8fd0a6}
+
+.card{margin-top:12px;padding:14px 16px 16px;border-radius:var(--r-lg);background:#fff;box-shadow:var(--sh)}
+.ch{display:flex;flex-wrap:wrap;align-items:baseline;justify-content:space-between;gap:4px 10px;margin-bottom:10px}
+.ch h3{margin:0;font:750 16.5px/1.3 var(--kr);letter-spacing:-.01em}
+.ch span{font:600 12.5px/1.3 var(--kr);color:var(--gray)}
+.fine{margin:12px 6px 0;font:500 12.5px/1.6 var(--kr);color:var(--gray);text-wrap:pretty}
+.src{margin:14px 6px 0;font:500 12px/1.6 var(--kr);color:var(--gray-2);text-wrap:pretty}
+.tag{display:inline-flex;align-items:center;height:22px;padding:0 8px;border-radius:999px;font:650 11.5px/1 var(--kr);white-space:nowrap}
+.tag.is-now{background:var(--ink);color:#fff}
+.tag.is-ok{background:var(--ok-soft);color:var(--ok)}
+.tag.is-date{background:var(--study-soft);color:var(--study)}
+.tag.is-warn{background:var(--warn-soft);color:var(--warn)}
+.tag.is-plain{background:#f0f1f3;color:var(--ink-2)}
+.d{font-family:var(--mono);font-weight:500;letter-spacing:-.01em;font-variant-numeric:tabular-nums}
+
+/* 서류 한 줄(A · B 함께): 왼쪽 띠 = 상태, 오른쪽 단추 = 내 표시 */
+.docs{display:grid;gap:8px;margin:0;padding:0;list-style:none}
+/* 이름과 단추가 한 줄, 풀이와 물어볼 것은 그 아래 온 폭으로. 준비 상태는 단추 하나만 말한다 */
+.doc{position:relative;display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"tx mk" "ex ex";column-gap:12px;padding:12px 10px 12px 16px;border-radius:var(--r-md);background:#fff;box-shadow:var(--sh)}
+.doc .tx{grid-area:tx;min-width:0;align-self:center}
+.doc .ex{grid-area:ex;min-width:0}
+.doc .nm{display:block;font:700 15px/1.4 var(--kr);letter-spacing:-.01em;text-wrap:pretty}
+.doc .mt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:6px}
+.kd{font:600 12px/22px var(--kr);color:var(--gray)}
+.doc .why{margin:8px 0 0;padding:9px 11px;border-radius:12px;background:var(--warn-soft);font:550 12.5px/1.55 var(--kr);color:#5f3210;text-wrap:pretty}
+.doc .why b{display:block;margin-bottom:2px;color:var(--warn);font-weight:700}
+.doc .say{margin:8px 0 0;font:550 12.5px/1.55 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.doc .say b{color:var(--ink)}
+.mk{grid-area:mk;align-self:center;display:inline-flex;align-items:center;gap:5px;min-height:38px;padding:0 12px;border:0;border-radius:999px;background:#fff;box-shadow:inset 0 0 0 1.5px var(--line-2);font:700 12.5px/1 var(--kr);color:var(--ink);white-space:nowrap;transition:background .2s,color .2s}
+.mk:hover{background:#f6f7f9}
+.mk svg{width:15px;height:15px}
+.mk[aria-pressed=true]{background:var(--ok-soft);color:var(--ok);box-shadow:none}
+.more{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;min-height:46px;margin-top:8px;padding:0 12px 0 16px;border:0;border-radius:var(--r-sm);background:#e9ecef;text-align:left;font:650 13.5px/1.3 var(--kr);color:var(--ink-2)}
+.more svg{flex:none;width:17px;height:17px;transition:transform .2s}
+.more[aria-expanded=true] svg{transform:rotate(180deg)}
+.docs.is-only .doc{box-shadow:inset 0 0 0 1.5px var(--line)}
+/* A의 단계 안에서는 카드를 겹치지 않고 가는 줄로만 나눈다 */
+.docs.is-flat{gap:0;margin-top:6px}
+.docs.is-flat .doc{padding:12px 0;border-radius:0;background:none;box-shadow:none;border-top:1px solid var(--line)}
+
+/* ── A 여정 줄 ── */
+.steps{margin:0;padding:0;list-style:none}
+.step{position:relative;padding:0 0 0 30px}
+.step::before{content:'';position:absolute;left:9px;top:20px;bottom:-20px;width:2px;border-radius:1px;background:var(--line)}
+.step:last-child::before{display:none}
+/* 단계 표시는 속 빈 칸을 줄 세우지 않고 꽉 찬 작은 점과 가는 선으로만 한다 */
+.step .pin{position:absolute;left:5px;top:15px;width:10px;height:10px;border-radius:50%;background:var(--line-2)}
+.step.is-now .pin{background:var(--ink)}
+.step.is-done .pin{background:var(--ok)}
+.sh{display:flex;align-items:center;gap:8px;width:100%;min-height:52px;padding:8px 2px;border:0;background:none;text-align:left}
+.sh .t{flex:1;min-width:0;font:700 15.5px/1.35 var(--kr);letter-spacing:-.01em}
+.sh .t small{display:block;margin-top:2px;font:550 12.5px/1.4 var(--kr);color:var(--gray)}
+.sh svg{flex:none;width:17px;height:17px;color:var(--gray-2);transition:transform .2s}
+.sh[aria-expanded=true] svg{transform:rotate(180deg)}
+.sb{padding:0 0 14px}
+.sb[hidden]{display:none}
+.sb p{margin:0 0 8px;font:550 13.5px/1.6 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.sb p b{color:var(--ink);font-weight:700}
+.bar{display:flex;align-items:center;gap:10px;margin:2px 0 10px}
+.bar progress{flex:1;height:7px;-webkit-appearance:none;appearance:none;border:0;border-radius:4px;background:#e3e6ea;overflow:hidden}
+.bar progress::-webkit-progress-bar{background:#e3e6ea;border-radius:4px}
+.bar progress::-webkit-progress-value{background:var(--ok);border-radius:4px}
+.bar progress::-moz-progress-bar{background:var(--ok);border-radius:4px}
+.bar span{font:700 13px/1 var(--kr);color:var(--ink);font-variant-numeric:tabular-nums}
+.facts{display:grid;gap:6px;margin:0 0 4px;padding:0;list-style:none}
+.facts li{display:flex;gap:8px;align-items:flex-start;padding:9px 11px;border-radius:12px;background:#f4f5f7;font:550 13px/1.55 var(--kr);color:var(--ink-2)}
+.facts li .tag{flex:none;margin-top:1px}
+
+/* ── B 서류 판 ── */
+.bseg{margin:14px 0 10px}
+.bseg .seg{display:grid;width:100%}
+.bseg .seg button{padding:2px 6px}
+.bseg .seg button[aria-pressed=true] small{display:none}
+.banner{display:flex;gap:10px;align-items:flex-start;margin:0 0 8px;padding:11px 13px;border-radius:14px;background:var(--study-soft);font:600 13px/1.55 var(--kr);color:var(--study)}
+.banner svg{flex:none;width:17px;height:17px;margin-top:2px}
+
+/* ── C 날짜표 ── */
+.cseg{margin:14px 0 2px}
+.cseg .seg{display:grid;width:100%}
+.mon{margin:16px 6px 6px;font:750 15px/1.3 var(--kr);letter-spacing:-.01em}
+.agenda{margin:0;padding:2px 14px 2px 12px;list-style:none;border-radius:var(--r-lg);background:#fff;box-shadow:var(--sh)}
+.ag{display:grid;grid-template-columns:66px minmax(0,1fr);gap:12px;padding:12px 0}
+.ag+.ag{border-top:1px solid var(--line)}
+.ag .when{align-self:start;display:flex;flex-direction:column;align-items:center;justify-content:center;min-height:52px;border-radius:12px;background:var(--study-soft);color:var(--study)}
+.ag .when b{font:500 19px/1 var(--mono);letter-spacing:-.02em}
+.ag .when small{margin-top:4px;font:650 11px/1 var(--kr)}
+.ag .when.is-none{background:#f0f1f3;color:var(--gray)}
+.ag .when.is-range b{font-size:16px}
+.ag .when.is-none b{font:700 13px/1 var(--kr)}
+.ag .when.is-me{background:var(--ink);color:#fff}
+.ag .tx b{display:block;font:700 15px/1.4 var(--kr);letter-spacing:-.01em}
+.ag .tx p{margin:3px 0 0;font:550 12.5px/1.55 var(--kr);color:var(--ink-2);text-wrap:pretty}
+.ag .tx .mt{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:7px}
+.calc{margin-top:8px;padding:14px 14px 12px;border-radius:var(--r-lg);background:#000;color:#fff;box-shadow:var(--sh)}
+.calc h4{margin:0;font:750 15.5px/1.35 var(--kr)}
+.calc .sub{margin:3px 0 0;font:550 12.5px/1.5 var(--kr);color:rgba(255,255,255,.7)}
+.step-row{display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:8px;margin:12px 0 10px;padding:4px;border-radius:999px;background:rgba(255,255,255,.12)}
+.step-row button{min-height:40px;padding:0 14px;border:0;border-radius:999px;background:rgba(255,255,255,.14);color:#fff;font:700 13px/1 var(--kr)}
+.step-row button:disabled{background:transparent;color:rgba(255,255,255,.38);cursor:default}
+.step-row output{text-align:center;font:500 17px/1 var(--mono);letter-spacing:-.02em}
+.step-row output small{margin-left:6px;font:650 12.5px/1 var(--kr);color:rgba(255,255,255,.75)}
+.outs{display:grid;gap:6px;margin:0;padding:0;list-style:none}
+.outs li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:10px;align-items:baseline;padding:10px 12px;border-radius:12px;background:#fff;color:var(--ink)}
+.outs li span{font:650 13px/1.45 var(--kr);color:var(--ink-2)}
+.outs li b{font:700 13.5px/1.2 var(--kr);font-variant-numeric:tabular-nums;color:var(--study);white-space:nowrap}
+.outs li.is-rule{grid-template-columns:1fr}
+.outs li.is-rule span{color:var(--ink-2);font-weight:600}
+.calc .kv{margin:10px 2px 0;font:600 12.5px/1.5 var(--kr);color:var(--hero-note)}
+
+/* ── 지금 ── */
+.now-h{margin:6px 4px 0}
+.now-h p{margin:0;font:650 12.5px/1.3 var(--kr);color:var(--gray)}
+.now-h h2{margin:8px 0 0;font:480 30px/1.15 var(--kr);letter-spacing:-.018em}
+.now-h h2 span{display:block;color:var(--gray-2)}
+.now-l{margin:22px 0 0;padding:16px 18px;border-radius:18px;background:#eef3fb}
+.now-l b{display:block;font:700 15px/1.4 var(--kr)}
+.now-l small{display:block;margin-top:4px;font:500 13px/1.55 var(--kr);color:var(--ink-2)}
+.now-e{margin:14px 4px 0;font:500 14.5px/1.6 var(--kr);color:var(--ink-2)}
+.now-b{display:inline-flex;align-items:center;gap:8px;margin:16px 4px 0;min-height:50px;padding:0 20px;border-radius:12px;background:var(--ink);color:#fff;font:700 15px/1 var(--kr)}
+
+@media (max-width:1280px){.stage{grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}.phone{width:100%}}
+@media (max-width:1100px){.stage,.stage.is-one{grid-template-columns:minmax(0,1fr);justify-items:center}.stage .dev{width:100%;max-width:390px}.stage.is-one .cap{position:static;margin-top:16px}.stage.is-all .dev{display:none}.stage.is-all .dev.is-first{display:block}}
+@media (max-width:560px){
+  .board{padding:20px 0 40px}
+  .bh,.ctl,.foot,.refs{padding:0 16px}
+  .ref-grid{grid-template-columns:minmax(0,1fr)}
+  .bh h1{font-size:24px}
+  .ctl .seg{width:100%;grid-auto-columns:minmax(0,1fr)}
+  .ctl .seg button{padding:2px 6px}
+  .stage{margin-top:18px}
+  .stage .dev{max-width:none}
+  .phone{width:100%;height:auto;min-height:0;border-radius:0;box-shadow:none;overflow:visible}
+  .sbar{display:none}
+  .scr{overflow:visible;padding-bottom:110px}
+  .tbar{position:sticky;bottom:0;height:64px;padding-bottom:0}
+  .cap{margin:16px 16px 0}
+  .ctl .is-wide{display:none}
+}
+</style>
+</head>
+<body>
+<div class="board">
+  <header class="bh">
+    <p class="bh-k">PATH 유학 앱 준비 탭 시안 셋, 2026년 12월 4일</p>
+    <h1>고른 과정의 수속을 준비 탭 한 장에</h1>
+    <p class="lead">지금 준비 탭은 과정을 골라도 「아직 시작한 준비가 없어요」로 비어 있어요. 세 시안 모두 학생이 고른 과정을 입학까지 이어 보여 줘요. 원광대학교 학부(2027년 3월 입학)를 고르고 원서 서류 일곱 가운데 넷을 준비했다고 표시한 상태이고, 날짜와 서류는 12월 4일에 원문과 대조한 실제 요강과 KVAC 안내예요.</p>
+  </header>
+  <div class="ctl">
+    <div class="seg is-fit" role="group" aria-label="보기" data-seg="view">
+      <button type="button" data-v="all" aria-pressed="true" class="is-wide">셋 나란히</button>
+      <button type="button" data-v="now" aria-pressed="false">지금</button>
+      <button type="button" data-v="a" aria-pressed="false">A 여정 줄</button>
+      <button type="button" data-v="b" aria-pressed="false">B 서류 판</button>
+      <button type="button" data-v="c" aria-pressed="false">C 날짜표</button>
+      <span class="thumb" aria-hidden="true"></span>
+    </div>
+    <div class="seg is-fit is-wide" role="group" aria-label="화면 크기" data-seg="size">
+      <button type="button" data-s="phone" aria-pressed="true">휴대폰</button>
+      <button type="button" data-s="pc" aria-pressed="false">PC</button>
+      <span class="thumb" aria-hidden="true"></span>
+    </div>
+  </div>
+
+  <main class="stage is-all" id="stage">
+    <!-- 지금 -->
+    <section class="dev" data-d="now" aria-label="지금 준비 탭">
+      <div class="phone"><div class="sbar"></div><div class="abar"></div>
+        <div class="scr"><div class="col">
+          <div class="now-h"><p>준비</p><h2>내 준비<span>쓰던 준비를 이어서 해요.</span></h2></div>
+          <div class="now-l"><b>일자리까지 남은 칸 · 내 기록 한 장</b><small>로그인 없이 남은 칸을 보고 회사에 보일 한 장을 만들어요.</small></div>
+          <p class="now-e">아직 시작한 준비가 없어요. 찾기에서 하나를 골라 보세요.</p>
+          <span class="now-b">기회 둘러보기 →</span>
+        </div></div><div class="tbar"></div></div>
+      <div class="cap"><p class="cap-h">지금</p><p>원광대학교를 「이 과정으로 준비하기」로 골라도 준비 탭은 쓰기 연습 목록이에요. 고른 과정의 서류와 날짜는 아래 탭에 없는 「내 길」 쪽에만 있고, 그 쪽도 비자 서류에서 끝나요.</p></div>
+    </section>
+
+    <!-- A 여정 줄 -->
+    <section class="dev is-first" data-d="a" aria-label="시안 A 여정 줄">
+      <div class="phone"><div class="sbar"></div><div class="abar"></div>
+        <div class="scr"><div class="col">
+          <p class="kick">고른 과정</p>
+          <div class="hero">
+            <img class="jelly" data-asset="jelly" alt="">
+            <div class="hero-in">
+              <p class="hero-k">원광대학교 학부 <span class="tg">2027년 3월 입학</span></p>
+              <h2>2차 원서 접수가 열리기까지</h2>
+              <p class="big"><b data-a="days">24</b><span>일 남았어요. 12월 28일부터 31일까지 받아요.</span></p>
+            </div>
+          </div>
+          <section class="card" aria-labelledby="a-h">
+            <div class="ch"><h3 id="a-h">입학까지 다섯 단계</h3></div>
+            <ol class="steps" data-a="steps"></ol>
+          </section>
+          <p class="fine">「준비했어요」는 내가 표시한 것이에요. 대학이나 비자신청센터(KVAC)가 확인한 것이 아니에요.</p>
+          <p class="src">원광대학교 2027학년도 외국인 학부 모집요강(안), KVAC 몽골 안내, 주몽골 한국대사관 공고(2026년 11월 23일)를 12월 4일에 확인했어요.</p>
+        </div></div><div class="tbar"></div></div>
+      <div class="cap"><p class="cap-h">A. 여정 줄 <span class="pick">추천</span></p><p>지금 어느 단계에 있고 다음에 무엇을 하는지부터 보여 줘요. 지금 단계만 펼쳐져 있어 남은 서류를 바로 표시하고, 합격 뒤와 비자, 입학까지 앞으로 올 일을 한 줄씩 미리 읽어요.</p>
+        <dl><div><dt>누르는 수</dt><dd>남은 서류 이름까지 0번, 서류 하나 표시 1번, 다른 단계 보기 1번</dd></div>
+        <div><dt>가져온 곳</dt><dd>Flighty의 「지금 상태 한 줄 + 다음 일정」 머리와 단계 줄, Atlys가 카드마다 먼저 말하는 「언제 받는지」</dd></div></dl></div>
+    </section>
+
+    <!-- B 서류 판 -->
+    <section class="dev" data-d="b" aria-label="시안 B 서류 판">
+      <div class="phone"><div class="sbar"></div><div class="abar"></div>
+        <div class="scr"><div class="col">
+          <p class="kick">고른 과정</p>
+          <div class="hero">
+            <img class="jelly" data-asset="jelly" alt="">
+            <div class="hero-in">
+              <p class="hero-k">원광대학교 학부 <span class="tg" data-b="stagetag">2차 접수 12월 28일부터</span></p>
+              <h2 data-b="title">대학에 낼 원서 서류</h2>
+              <p class="big"><b><span data-b="n">4</span><small>/<span data-b="total">7</span></small></b><span data-b="sub">꼭 내는 서류</span></p>
+              <div class="hsegs" data-b="segs" aria-hidden="true"></div>
+              <p class="note" data-b="note">남은 3개만 모으면 원서를 낼 수 있어요.</p>
+            </div>
+          </div>
+          <div class="bseg"><div class="seg" role="group" aria-label="서류 묶음" data-seg="bstage">
+            <button type="button" data-k="apply" aria-pressed="true">원서 <small data-b="c-apply">4/7</small></button>
+            <button type="button" data-k="admitted" aria-pressed="false">합격 뒤 <small data-b="c-admitted">0/1</small></button>
+            <button type="button" data-k="visa" aria-pressed="false">비자 <small data-b="c-visa">0/12</small></button>
+            <span class="thumb" aria-hidden="true"></span>
+          </div></div>
+          <div data-b="list"></div>
+          <p class="fine">「준비했어요」는 내가 표시한 것이에요. 대학이나 비자신청센터(KVAC)가 확인한 것이 아니에요.</p>
+          <p class="src">원광대학교 2027학년도 외국인 학부 모집요강(안), KVAC 몽골 안내, 주몽골 한국대사관 공고(2026년 11월 23일)를 12월 4일에 확인했어요.</p>
+        </div></div><div class="tbar"></div></div>
+      <div class="cap"><p class="cap-h">B. 서류 판</p><p>서류 점검 앱처럼 「대학에 낼 서류 몇 개」를 크게 두고, 원서와 합격 뒤, 비자 서류를 홈 하나로 오가요. 서류마다 원본인지, 언제 뗀 것이어야 하는지, 대학에 물어볼 것을 카드 안에서 바로 봐요.</p>
+        <dl><div><dt>누르는 수</dt><dd>서류 하나 표시 1번, 다른 묶음 1번. 날짜는 머리 판 한 줄에만 있어요</dd></div>
+        <div><dt>가져온 곳</dt><dd>Dribbble 「Document checklist」의 큰 진행 숫자와 묶음 칸, Wise처럼 조건을 접지 않고 카드 안에 그대로</dd></div></dl></div>
+    </section>
+
+    <!-- C 날짜표 -->
+    <section class="dev" data-d="c" aria-label="시안 C 날짜표">
+      <div class="phone"><div class="sbar"></div><div class="abar"></div>
+        <div class="scr"><div class="col">
+          <p class="kick">고른 과정</p>
+          <div class="hero">
+            <img class="jelly" data-asset="jelly" alt="">
+            <div class="hero-in">
+              <p class="hero-k">원광대학교 학부 <span class="tg">다음 날짜</span></p>
+              <h2>서류 모으기 시작</h2>
+              <p class="big"><b>13</b><span>일 뒤,<br>12월 17일 목요일</span></p>
+              <p class="note">12월 31일 원서 마감보다 2주 앞서 시작해요.</p>
+            </div>
+          </div>
+          <div class="cseg"><div class="seg" role="group" aria-label="달" data-seg="cmonth">
+            <button type="button" data-m="all" aria-pressed="true">전체</button>
+            <button type="button" data-m="2026-12" aria-pressed="false">12월</button>
+            <button type="button" data-m="2027-01" aria-pressed="false">1월</button>
+            <button type="button" data-m="2027-02" aria-pressed="false">2월</button>
+            <button type="button" data-m="2027-03" aria-pressed="false">3월</button>
+            <span class="thumb" aria-hidden="true"></span>
+          </div></div>
+          <div data-c="list"></div>
+          <p class="fine">발급 기한은 KVAC 안내에 적힌 14일, 3개월, 6개월을 신청일에서 거꾸로 센 날짜예요. 접수 전에 KVAC에서 한 번 더 확인하세요.</p>
+          <p class="src">원광대학교 2027학년도 외국인 학부 모집요강(안), KVAC 몽골 안내, 주몽골 한국대사관 공고(2026년 11월 23일)를 12월 4일에 확인했어요.</p>
+        </div></div><div class="tbar"></div></div>
+      <div class="cap"><p class="cap-h">C. 날짜표</p><p>다음 날짜 하나를 크게 두고 12월부터 3월까지 할 일을 날짜 순서로 놓아요. 비자 신청일을 정하면 예치증명서, 결핵진단서, 사진, 여권의 기한을 그 자리에서 다시 세어 줘요.</p>
+        <dl><div><dt>누르는 수</dt><dd>다음 날짜까지 0번, 비자 기한 다시 세기 1번. 서류 표시는 내 길 쪽으로 1번 더 가야 해요</dd></div>
+        <div><dt>가져온 곳</dt><dd>Flighty의 시간이 먼저인 목록, Wise처럼 값을 바꾸면 그 자리에서 다시 셈, Atlys의 「Visa by 날짜」</dd></div></dl></div>
+    </section>
+  </main>
+
+  <!--참고-->
+  <p class="foot">아래 탭과 머리 줄은 지금 앱과 같은 치수예요. 세 시안 모두 지금 앱의 젤리 계산기 겉(검정 숫자 판, 흰 카드, 회색 홈의 흰 알약)을 그대로 이어요. 휴대폰 화면에서는 위의 홈으로 시안을 하나씩 바꿔 보고, PC에서는 「PC」를 누르면 앱이 넓은 화면에서 쓰는 720px 기둥으로 보여요.</p>
+</div>
+
+<script>
+'use strict';
+/* ── 실제 자료(2026-12-04 원문 대조판: experiences/path-app의 study-data · docs-data · admission-plan이 원광대 학부에 돌려준 값) ── */
+const TODAY = '2026-12-04';
+const ICON = {
+  chev: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.2 4L19 7"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M12 6v12M6 12h12"/></svg>',
+  info: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="5"/><path d="M12 11v5M12 8h.01"/></svg>'
+};
+const TAB = [
+  ['오늘', '<rect x="4" y="5.5" width="16" height="14.5" rx="2.5"/><path d="M4 10.2h16M8.5 3.5v4M15.5 3.5v4"/><path d="M11.9 14.9h.2" stroke-width="2.6"/>'],
+  ['채널', '<rect x="4" y="5" width="13" height="14.5" rx="2"/><path d="M17 9h3v8.5a2 2 0 0 1-2 2H6"/><path d="M7.5 9h6M7.5 12.5h6M7.5 16h4"/>'],
+  ['대학', '<path d="M3.5 9.6 12 4.6l8.5 5"/><path d="M6 11v7.5M10 11v7.5M14 11v7.5M18 11v7.5M3.5 19.5h17"/>'],
+  ['찾기', '<circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5 5"/>'],
+  ['준비', '<path d="M4 20h4L19 9l-4-4L4 16z"/><path d="m13.5 6.5 4 4"/>'],
+  ['도움', '<path d="M4.5 5.5h15v10h-8l-4 3.5v-3.5h-3z"/><path d="M10.4 8.9a1.7 1.7 0 1 1 2.3 1.6c-.5.2-.7.6-.7 1.1M12 13.4v.1"/>'],
+  ['나', '<circle cx="12" cy="8.5" r="3.6"/><path d="M5 20c1.2-3.6 4-5.4 7-5.4s5.8 1.8 7 5.4"/>']
+];
+const svg24 = (p) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+
+// 서류: 기한은 앱 자료 그대로이고, 이름과 메모는 앱 자료에서 처음 보는 말만 풀어 썼다(고르시면 docs-data에도 옮긴다). ready는 이 시안의 표시 상태(학생이 넷을 준비했다고 표시)다.
+const DOCS = {
+  apply: [
+    { id: 'forms', name: '입학원서와 개인정보 동의서', tags: [['대학 서식', 'plain']] },
+    { id: 'grad', name: '고등학교 졸업(예정)증명서', tags: [['원본', 'plain'], ['졸업하면 입학 전까지', 'date']], say: '졸업예정자는 졸업예정증명서를 먼저 내고, 졸업하면 졸업증명서와 고교 학력인증(아포스티유)을 내요.', ask: '대학에 물어볼 것', why: '졸업한 지 1년이 넘은 사람의 제출 시점이 졸업예정자에게도 해당하는지 모집요강에 없어요.' },
+    { id: 'transcript', name: '고등학교 전체 성적증명서', tags: [['사본', 'plain']], ready: true },
+    { id: 'verify', name: '고교 학력인증(아포스티유)', tags: [['원본', 'plain'], ['3개월 안 발급', 'date']], say: '아포스티유는 서류를 뗀 나라의 정부가 진짜라고 확인해 주는 인증이에요. 2월 비자 발급 때는 6개월 안에 뗀 것도 인정될 수 있어요.', ask: '대학에 물어볼 것', why: '졸업증명서에만 받으면 되는지 성적증명서에도 받아야 하는지 모집요강에 없어요.' },
+    { id: 'passport', name: '여권 사본', tags: [['6개월 이상 남은 여권', 'date']], ready: true },
+    { id: 'family', name: '가족관계증명서', tags: [['사본', 'plain']], ready: true },
+    { id: 'parents', name: '부모 신분증 사본', ready: true }
+  ],
+  applyOnly: [
+    { id: 'translator', name: '번역자 확인서와 번역자 신분증 사본', tags: [['몽골어 서류를 낼 때', 'plain']] },
+    { id: 'arc', name: '외국인등록증 사본', tags: [['한국에 사는 사람', 'plain']] },
+    { id: 'language', name: '한국어나 영어 성적 서류', tags: [['성적이 있는 사람', 'plain']], say: '입학할 때는 필수가 아니에요.' }
+  ],
+  admitted: [
+    { id: 'bank', name: '재정능력 입증서류', tags: [['원본 2부', 'plain'], ['발급 1개월 안', 'date']], say: '합격 통보 뒤 등록 기간 안에 발급받아요. <b>본인 명의로 1,600만 원 이상</b>이고, 통장 앞뒤 사본과 은행 연락처가 있는 서식이 필요해요.' }
+  ],
+  visa: [
+    { id: 'v-form', name: '사증발급신청서(비자 신청서)' },
+    { id: 'v-photo', name: '컬러사진(3.5 × 4.5cm)', tags: [['최근 6개월 안', 'date']] },
+    { id: 'v-passport', name: '여권과 여권 사본 1매', tags: [['접수일부터 6개월 이상', 'date']] },
+    { id: 'v-essay', name: '자기소개서(KVAC 서식, 본인 서명)', say: '원광대는 2025년 평가에서 인증 대학이지만 우수 인증 대학은 아니라서 이 서류를 내야 해요.', ask: 'KVAC에 물어볼 것', why: 'KVAC 누리집에는 전액 장학생은 내지 않는다고 적혀 있어요.' },
+    { id: 'v-admission', name: '표준입학허가서', tags: [['유효기간 3개월', 'date']], say: '합격하면 대학이 보내 주는 비자용 입학 허가서예요.' },
+    { id: 'v-bizreg', name: '교육기관 사업자등록증 사본', tags: [['최근 6개월 안 발급', 'date']] },
+    { id: 'v-deposit', name: '예치증명서와 몽골 계좌 거래내역서', tags: [['신청일 14일 안 발급', 'date'], ['30일 이상 유지', 'date']], say: '비수도권 대학이라 <b>1,600만 원 이상</b>이에요. 원광대는 우수 인증 대학이 아니라서 이 서류를 내야 해요.' },
+    { id: 'v-sponsor', name: '유학경비 부담능력 입증자료', say: '기본은 부모가 입증해요. 원광대는 우수 인증 대학이 아니라서 이 서류를 내야 해요.', ask: 'KVAC에 물어볼 것', why: '97만 원이 한 달 소득인지 다른 기준인지 문장만으로는 확실하지 않아요.' },
+    { id: 'v-civil', name: '혼인관계증명서(만 19세 미만은 출생등록증명서)' },
+    { id: 'v-birth', name: '출생증명서' },
+    { id: 'v-tb', name: '결핵진단서', tags: [['신청 전 3개월 안', 'date']], say: '주몽골 대한민국 대사관이 지정한 병원에서 받아요.' },
+    { id: 'v-school', name: '최종학교 졸업증명서와 성적증명서(아포스티유)', tags: [['원본', 'plain']] }
+  ],
+  visaOnly: [
+    { id: 'v-crime', name: '범죄경력증명서', tags: [['해당자만', 'plain']] },
+    { id: 'v-language', name: '어학능력 입증서류', tags: [['해당자만', 'plain']] }
+  ]
+};
+const ready = new Set(Object.values(DOCS).flat().filter((d) => d.ready).map((d) => d.id));
+const req = { apply: DOCS.apply, admitted: DOCS.admitted, visa: DOCS.visa };
+const cnt = (k) => ({ n: req[k].filter((d) => ready.has(d.id)).length, total: req[k].length });
+
+/* ── 날짜 ── */
+const WD = ['일', '월', '화', '수', '목', '금', '토'];
+const day = (s) => new Date(s + 'T00:00:00Z');
+const iso = (d) => d.toISOString().slice(0, 10);
+const addDays = (s, n) => { const d = day(s); d.setUTCDate(d.getUTCDate() + n); return iso(d); };
+const addMonths = (s, n) => { const d = day(s), dd = d.getUTCDate(); d.setUTCDate(1); d.setUTCMonth(d.getUTCMonth() + n); const last = new Date(Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 0)).getUTCDate(); d.setUTCDate(Math.min(dd, last)); return iso(d); };
+const between = (a, b) => Math.round((day(b) - day(a)) / 864e5);
+const md = (s) => { const d = day(s); return `${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+const ymd = (s) => { const d = day(s); return `${d.getUTCFullYear()}년 ${d.getUTCMonth() + 1}월 ${d.getUTCDate()}일`; };
+const wd = (s) => WD[day(s).getUTCDay()];
+const dot = (s) => { const d = day(s); return `${d.getUTCMonth() + 1}.${String(d.getUTCDate()).padStart(2, '0')}`; };
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+
+/* ── 줄바꿈 다듬기: 「입증서류(…)를」의 괄호 앞뒤와 「1,600만 원」이 줄 끝에서 갈라지지 않게 글자 사이를 붙인다 ── */
+function glue(root) {
+  if (!root) return;
+  const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT, { acceptNode: (n) => (n.parentNode.closest('script, style') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_ACCEPT) });
+  for (let n = w.nextNode(); n; n = w.nextNode()) {
+    const t = n.nodeValue.replace(/\)(?=[가-힣])/g, ')⁠').replace(/([가-힣])\(/g, '$1⁠(').replace(/만 원/g, '만 원');
+    if (t !== n.nodeValue) n.nodeValue = t;
+  }
+}
+
+/* ── 휴대폰 틀 채우기 ── */
+const SBAR = '<span>9:41</span><svg viewBox="0 0 64 12" aria-hidden="true"><rect x="0" y="8" width="3" height="4" rx="1" fill="#0b0c0e"/><rect x="5" y="6" width="3" height="6" rx="1" fill="#0b0c0e"/><rect x="10" y="3.5" width="3" height="8.5" rx="1" fill="#0b0c0e"/><rect x="15" y="1" width="3" height="11" rx="1" fill="#0b0c0e"/><path d="M26 4.2a8.6 8.6 0 0 1 11.6 0M28.4 6.8a5.2 5.2 0 0 1 6.8 0M30.8 9.3a1.7 1.7 0 0 1 2 0" fill="none" stroke="#0b0c0e" stroke-width="1.6" stroke-linecap="round"/><rect x="42.5" y="1" width="19" height="10" rx="3" fill="none" stroke="#0b0c0e" stroke-opacity=".45"/><rect x="44.5" y="3" width="13" height="6" rx="1.5" fill="#0b0c0e"/><rect x="62.5" y="4" width="1.5" height="4" rx=".75" fill="#0b0c0e" fill-opacity=".45"/></svg>';
+const ABAR = `<span class="logo"><i aria-hidden="true"></i>PATH</span><span class="ptabs">${TAB.map(([t]) => `<span class="${t === '준비' ? 'is-cur' : ''}">${t}</span>`).join('')}</span><span class="acts"><span>물어보기</span><span>English</span></span>`;
+const TBAR = TAB.map(([t, p]) => `<span class="${t === '준비' ? 'is-cur' : ''}">${svg24(p)}${t}</span>`).join('');
+document.querySelectorAll('.sbar').forEach((e) => { e.innerHTML = SBAR; });
+document.querySelectorAll('.abar').forEach((e) => { e.innerHTML = ABAR; });
+document.querySelectorAll('.tbar').forEach((e) => { e.innerHTML = TBAR; });
+
+/* ── 서류 줄 ── */
+function docHtml(d, opts = {}) {
+  const on = ready.has(d.id);
+  // 회색 꼬리표(원본 · 사본 · 대학 서식)는 알약 대신 글로 두고, 날짜 조건만 파란 알약으로 둔다.
+  const tags = (d.tags || []).map(([t, k]) => (k === 'plain' ? `<span class="kd">${esc(t)}</span>` : `<span class="tag is-${k}">${esc(t)}</span>`)).join('');
+  // 「준비했어요」 단추: 테두리 알약은 아직(누를 수 있는 단추로 보이게), 초록 알약과 체크는 내가 표시함. 빈 동그라미를 줄줄이 두지 않는다
+  const mk = opts.only ? '' : `<button type="button" class="mk" data-mk="${d.id}" aria-pressed="${on}">${on ? ICON.check : ''}준비했어요</button>`;
+  return `<li class="doc${on ? ' is-ok' : ''}"><div class="tx"><span class="nm">${esc(d.name)}</span>${tags ? `<span class="mt">${tags}</span>` : ''}</div>${mk}${d.say || d.why ? `<div class="ex">${d.say ? `<p class="say">${d.say}</p>` : ''}${d.why ? `<p class="why"><b>${esc(d.ask || '확인할 것')}</b>${esc(d.why)}</p>` : ''}</div>` : ''}</li>`;
+}
+
+/* ── A 여정 줄 ── */
+const A = { open: 'apply' };
+function renderA() {
+  const c = cnt('apply');
+  const left = DOCS.apply.filter((d) => !ready.has(d.id));
+  const steps = [
+    { k: 'apply', t: '원서 내기', s: '방문이나 우편으로 내요. 전형료 10만 원', now: true, body: () => `<div class="bar"><progress max="${c.total}" value="${c.n}" aria-label="꼭 내는 원서 서류 ${c.total}개 가운데 ${c.n}개 준비"></progress><span>${c.n}/${c.total}</span></div><p>${left.length ? `남은 서류 ${left.length}개를 모으면 원서를 낼 수 있어요.` : '꼭 내는 서류를 모두 준비했어요.'}</p><ul class="docs is-flat">${DOCS.apply.map((d) => docHtml(d)).join('')}</ul>` },
+    { k: 'result', t: '합격 발표', s: '모집요강에 날짜가 없어요', body: () => '<p>발표 날짜는 대학 모집요강에 적혀 있지 않아요. 대학이 원서에 적은 연락처로 알려 줘요.</p>' },
+    { k: 'admitted', t: '등록과 입학허가서', s: '합격 통보 뒤 등록 기간 안', body: () => `<ul class="facts"><li><span class="tag is-date">1개월 안 발급</span><span>재정능력 입증서류를 내요. <b>본인 명의로 1,600만 원 이상</b>이고 원본 2부예요.</span></li><li><span class="tag is-date">3개월 유효</span><span>대학이 비자용 입학 허가서인 표준입학허가서를 보내 줘요. 받은 날부터 3개월 안에 비자를 신청해요.</span></li></ul>` },
+    { k: 'visa', t: '비자 신청(D-2)', s: '2027년 1월 1일부터 한국비자신청센터(KVAC)에서만', body: () => `<ul class="facts"><li><span class="tag is-date">1월 1일부터</span><span>비자는 KVAC에서만 받아요. 남에게 맡길 때는 KVAC나 대사관에 등록한 업체로만 맡길 수 있어요.</span></li><li><span class="tag is-date">14일 안 발급</span><span>예치증명서는 비자 신청일 14일 안에 떼고, 같은 금액을 30일 이상 그대로 둬요. 원광대는 우수 인증 대학이 아니라서 이 서류를 내야 해요.</span></li><li><span class="tag is-plain">서류 12개</span><span>사진, 결핵진단서처럼 신청일에 맞춰 떼는 서류가 있어요. 원서를 낸 뒤 이 단계에서 하나씩 표시해요.</span></li></ul>` },
+    { k: 'arrive', t: '입학', s: '2027년 3월, 전북 익산', body: () => '<p>2027년 3월에 입학해요. 학교는 전북 익산에 있어요.</p>' }
+  ];
+  const el = document.querySelector('[data-a="steps"]');
+  el.innerHTML = steps.map((s) => {
+    const open = A.open === s.k;
+    return `<li class="step${s.now ? ' is-now' : ''}"><span class="pin" aria-hidden="true"></span><button type="button" class="sh" data-step="${s.k}" aria-expanded="${open}"><span class="t">${esc(s.t)} ${s.now ? '<span class="tag is-now">지금</span>' : ''}<small>${esc(s.s)}</small></span>${ICON.chev}</button><div class="sb"${open ? '' : ' hidden'}>${open ? s.body() : ''}</div></li>`;
+  }).join('');
+  document.querySelector('[data-a="days"]').textContent = between(TODAY, '2026-12-28');
+  glue(document.querySelector('.dev[data-d="a"]'));
+}
+
+/* ── B 서류 판 ── */
+const B = { stage: 'apply', more: false };
+const B_TEXT = {
+  apply: { tag: `2차 접수 ${md('2026-12-28')}부터`, title: '대학에 낼 원서 서류', sub: '꼭 내는 서류', done: '꼭 내는 서류를 모두 준비했어요. 방문이나 우편으로 내요.', left: (n) => `남은 ${n}개만 모으면 원서를 낼 수 있어요.` },
+  admitted: { tag: '합격 통보 뒤', title: '합격 뒤에 낼 서류', sub: '등록 기간 안에 내요', done: '합격 뒤 서류를 준비했어요.', left: () => '합격 통보를 받으면 등록 기간 안에 떼요.' },
+  visa: { tag: '2027년 1월부터 비자신청센터만', title: '비자(D-2) 신청 서류', sub: '꼭 내는 서류', done: '비자 서류를 모두 준비했어요.', left: (n) => `남은 ${n}개예요. 신청일에 맞춰 떼는 서류가 있어요.` }
+};
+function renderB() {
+  const k = B.stage, c = cnt(k), tx = B_TEXT[k];
+  const q = (s) => document.querySelector(`[data-b="${s}"]`);
+  q('stagetag').textContent = tx.tag; q('title').textContent = tx.title; q('sub').textContent = tx.sub;
+  q('n').textContent = c.n; q('total').textContent = c.total;
+  q('note').textContent = c.n === c.total ? tx.done : tx.left(c.total - c.n);
+  q('segs').innerHTML = Array.from({ length: c.total }, (_, i) => `<i class="${i < c.n ? 'is-on' : ''}"></i>`).join('');
+  for (const s of ['apply', 'admitted', 'visa']) { const x = cnt(s); q('c-' + s).textContent = `${x.n}/${x.total}`; }
+  const only = k === 'apply' ? DOCS.applyOnly : k === 'visa' ? DOCS.visaOnly : [];
+  const banner = k === 'visa' ? `<p class="banner">${ICON.info}<span>2027년 1월 1일부터 비자는 한국비자신청센터(KVAC)에서만 받아요. 남에게 맡길 때는 KVAC나 대사관에 등록한 업체로만 맡길 수 있어요(주몽골 한국대사관 2026년 11월 23일 공고).</span></p>` : '';
+  const more = only.length ? `<button type="button" class="more" data-more aria-expanded="${B.more}"><span>해당자만 내는 서류 ${only.length}개</span>${ICON.chev}</button>${B.more ? `<ul class="docs is-only" style="margin-top:8px">${only.map((d) => docHtml(d, { only: true })).join('')}</ul>` : ''}` : '';
+  q('list').innerHTML = `${banner}<ul class="docs">${req[k].map((d) => docHtml(d)).join('')}</ul>${more}`;
+  glue(document.querySelector('.dev[data-d="b"]'));
+}
+
+/* ── C 날짜표 ── */
+// 비자 신청일은 3월 입학에 맞는 2027년 1월 첫 월요일부터 2월 넷째 월요일까지만 고른다(합격 발표 날짜가 요강에 없어 그 앞은 세지 않는다).
+const C = { month: 'all', visa: '2027-02-01', min: '2027-01-04', max: '2027-02-22' };
+function renderC() {
+  const v = C.visa, ac = cnt('apply');
+  const leftLine = ac.n === ac.total ? `원서 서류 ${ac.total}개를 모두 준비했어요.` : `원서 서류 ${ac.total}개 가운데 ${ac.total - ac.n}개가 남았어요.`;
+  const rows = [
+    { m: '2026-12', d: '2026-12-17', me: true, t: '서류 모으기 시작', p: leftLine, tags: [['내가 정한 날', 'plain']] },
+    { m: '2026-12', d: '2026-12-28', end: '2026-12-31', t: '2차 원서 접수', p: '방문이나 우편으로 내요. 전형료는 10만 원이에요.', tags: [['모집요강', 'plain']] },
+    { m: '2027-01', d: '2027-01-01', t: '비자는 한국비자신청센터(KVAC)에서만', p: '남에게 맡길 때는 KVAC나 대사관에 등록한 업체로만 맡길 수 있어요.', tags: [['대사관 공고', 'plain']] },
+    { m: '2027-01', none: '날짜 없음', t: '합격 발표', p: '모집요강에 날짜가 없어요. 대학이 알려 줘요. 합격하면 등록 기간 안에 재정능력 입증서류(본인 명의 1,600만 원 이상)를 내요.', tags: [['모집요강에 없음', 'warn']] },
+    { m: '2027-02', calc: true },
+    { m: '2027-03', none: '3월', t: '입학', p: '2027년 3월에 입학해요. 학교는 전북 익산에 있어요.', tags: [['모집요강', 'plain']] }
+  ];
+  const outs = [
+    ['예치증명서 발급', `${md(addDays(v, -14))}부터`],
+    ['결핵진단서 발급', `${md(addMonths(v, -3))}부터`],
+    ['사진 촬영', `${md(addMonths(v, -6))}부터`],
+    ['여권 만료일', `${ymd(addMonths(v, 6)).replace(/^\d+년 /, (y) => y)} 뒤`]
+  ];
+  const calc = `<div class="calc" role="group" aria-labelledby="c-calc-h"><h4 id="c-calc-h">비자 신청일을 정해 보세요</h4><p class="sub">정한 날에서 서류마다 발급 기한을 세어 줘요.</p>
+<div class="step-row"><button type="button" data-cv="-7" aria-label="한 주 앞으로"${v <= C.min ? ' disabled' : ''}>−1주</button><output aria-live="polite">${dot(v)}<small>${wd(v)}요일</small></output><button type="button" data-cv="7" aria-label="한 주 뒤로"${v >= C.max ? ' disabled' : ''}>+1주</button></div>
+<ul class="outs">${outs.map(([a, b]) => `<li><span>${a}</span><b>${b}</b></li>`).join('')}<li class="is-rule"><span>예치금은 1,600만 원 이상, 같은 금액을 30일 이상 그대로 둬요.</span></li></ul>
+<p class="kv">합격하면 대학이 보내 주는 표준입학허가서를 받은 날부터 3개월 안에 신청해야 해요.</p></div>`;
+  const show = rows.filter((r) => C.month === 'all' || r.m === C.month);
+  const months = [...new Set(show.map((r) => r.m))];
+  const MN = { '2026-12': '2026년 12월', '2027-01': '2027년 1월', '2027-02': '2027년 2월', '2027-03': '2027년 3월' };
+  // 한 달의 일정은 흰 판 하나에 가는 줄로 나누고, 비자 기한 계산기는 판 밖에 따로 둔다.
+  const rowHtml = (r) => {
+    const when = r.none ? `<span class="when is-none"><b>${esc(r.none)}</b></span>` : `<span class="when${r.me ? ' is-me' : ''}${r.end ? ' is-range' : ''}"><b>${day(r.d).getUTCDate()}${r.end ? `–${day(r.end).getUTCDate()}` : ''}</b><small>${r.end ? `${wd(r.d)}–${wd(r.end)}` : wd(r.d) + '요일'}</small></span>`;
+    const tags = (r.tags || []).map(([t, k]) => (k === 'plain' ? `<span class="kd">${esc(t)}</span>` : `<span class="tag is-${k}">${esc(t)}</span>`)).join('');
+    return `<li class="ag">${when}<div class="tx"><b>${esc(r.t)}</b><p>${esc(r.p)}</p>${tags ? `<span class="mt">${tags}</span>` : ''}</div></li>`;
+  };
+  document.querySelector('[data-c="list"]').innerHTML = months.map((m) => {
+    const rs = show.filter((r) => r.m === m), plain = rs.filter((r) => !r.calc);
+    return `<p class="mon">${MN[m]}</p>${plain.length ? `<ul class="agenda">${plain.map(rowHtml).join('')}</ul>` : ''}${rs.some((r) => r.calc) ? calc : ''}`;
+  }).join('');
+  glue(document.querySelector('.dev[data-d="c"]'));
+}
+
+/* ── 젤리 홈 움직임: 앞쪽 끝이 먼저, 뒤쪽 끝이 따라온다 ── */
+function placeThumb(seg, instant) {
+  const on = seg.querySelector('button[aria-pressed=true]'), th = seg.querySelector('.thumb');
+  if (!on || !th) return;
+  if (getComputedStyle(on).display === 'none') { th.style.width = '0'; return; }
+  const left = on.offsetLeft, width = on.offsetWidth;
+  const prev = Number(th.dataset.left || left);
+  if (instant || !seg.classList.contains('is-ready') || matchMedia('(prefers-reduced-motion: reduce)').matches) { th.style.left = left + 'px'; th.style.width = width + 'px'; }
+  else {
+    const goingRight = left > prev;
+    th.style.transition = goingRight ? 'left .36s cubic-bezier(.3,1.2,.5,1) .06s, width .22s ease-out' : 'left .22s ease-out, width .36s cubic-bezier(.3,1.2,.5,1) .06s';
+    th.style.left = left + 'px'; th.style.width = width + 'px';
+  }
+  th.dataset.left = left;
+}
+function press(seg, btn) {
+  seg.querySelectorAll('button').forEach((b) => b.setAttribute('aria-pressed', String(b === btn)));
+  placeThumb(seg);
+}
+function allThumbs(instant) { document.querySelectorAll('.seg').forEach((s) => placeThumb(s, instant)); }
+
+/* ── 보기 바꾸기 ── */
+const stage = document.getElementById('stage');
+const V = { view: 'all', size: 'phone' };
+function applyView() {
+  const narrow = matchMedia('(max-width: 1100px)').matches;
+  let v = V.view;
+  if (V.size === 'pc' && v === 'all') v = 'a';
+  if (narrow && v === 'all') v = 'a';
+  stage.classList.toggle('is-all', v === 'all');
+  stage.classList.toggle('is-one', v !== 'all' && V.size === 'phone');
+  stage.classList.toggle('is-pc', V.size === 'pc');
+  stage.querySelectorAll('.dev').forEach((d) => { d.classList.toggle('is-on', v === 'all' ? d.dataset.d !== 'now' : d.dataset.d === v); });
+  const segView = document.querySelector('[data-seg="view"]');
+  const want = segView.querySelector(`[data-v="${v}"]`);
+  if (want && want.getAttribute('aria-pressed') !== 'true') press(segView, want);
+  requestAnimationFrame(() => allThumbs(true));
+}
+
+document.addEventListener('click', (e) => {
+  const b = e.target.closest('button');
+  if (!b) return;
+  const seg = b.closest('.seg');
+  if (seg) {
+    press(seg, b);
+    const which = seg.dataset.seg;
+    if (which === 'view') { V.view = b.dataset.v; applyView(); }
+    else if (which === 'size') { V.size = b.dataset.s; applyView(); }
+    else if (which === 'bstage') { B.stage = b.dataset.k; B.more = false; renderB(); }
+    else if (which === 'cmonth') { C.month = b.dataset.m; renderC(); }
+    return;
+  }
+  if (b.dataset.mk) {
+    const id = b.dataset.mk, dev = b.closest('.dev'); // 다시 그리면 누른 단추가 문서에서 빠지니 자리를 먼저 잡아 둔다
+    ready.has(id) ? ready.delete(id) : ready.add(id);
+    renderA(); renderB(); renderC();
+    const again = dev && dev.querySelector(`[data-mk="${id}"]`);
+    if (again) again.focus();
+    return;
+  }
+  if (b.dataset.step) { A.open = A.open === b.dataset.step ? null : b.dataset.step; renderA(); const f = document.querySelector(`[data-step="${b.dataset.step}"]`); if (f) f.focus(); return; }
+  if (b.hasAttribute('data-more')) { B.more = !B.more; renderB(); const f = document.querySelector('[data-more]'); if (f) f.focus(); return; }
+  if (b.dataset.cv) { const nv = addDays(C.visa, Number(b.dataset.cv)); C.visa = nv < C.min ? C.min : nv > C.max ? C.max : nv; renderC(); const f = document.querySelector(`[data-cv="${b.dataset.cv}"]:not(:disabled)`) || document.querySelector('[data-cv]:not(:disabled)'); if (f) f.focus(); }
+});
+
+document.querySelectorAll('img[data-asset="jelly"]').forEach((i) => { i.src = '../../../experiences/path-app/assets/jelly-study.webp'; });
+renderA(); renderB(); renderC();
+glue(document.body);
+applyView();
+requestAnimationFrame(() => { allThumbs(true); document.querySelectorAll('.seg').forEach((s) => s.classList.add('is-ready')); });
+addEventListener('resize', () => { applyView(); });
+if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => allThumbs(true));
+</script>
+</body>
+</html>
