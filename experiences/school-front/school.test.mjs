@@ -563,3 +563,60 @@ test('2차 문구: 이때 · 시험을 다시 보기 좋은 때 · 꿈 장면 ·
  assert.match(D.roomOf('gate').items[0].say.ko,/MT\(학교 단체 여행\)/);
  const css=read('school.css');assert.match(css,/#room \.pane>\.r-top\{pointer-events:none\}/);assert.match(css,/\.hero-line\{font-size:min\(28px,var\(--t-d\)\)\}/);
 });
+
+/* ── Fable 5.2 최종 검수(12-04) — 학교 화면 쪽 ── */
+test('Fable P1③: TOPIK II 4급 목표가 아닌 학생(topik4:false)은 도서관 4급 물건에 「오늘」을 찍지 않는다', () => {
+ for(const route of ['practice','mock']){
+  assert.ok(D.itemOfRoute({route})>=0,`${route}: topik4를 모르면(옛 dev-host) 예전 그대로`);
+  assert.ok(D.itemOfRoute({route,topik4:true})>=0,`${route}: 4급 목표면 그 물건`);
+  assert.equal(D.itemOfRoute({route,topik4:false}),-1,`${route}: 4급 목표가 아니면 자리까지만`);
+  assert.equal(D.roomOfRoute({route,topik4:false}),'library','자리 안내는 그대로');
+ }
+ assert.ok(D.itemOfRoute({route:'writing',topik4:false})>=0,'4급 물건이 아닌 추천은 상관없다');
+ const src=read('school-app.mjs');
+ assert.match(src,/function isTodayItem\(roomId,it\)/,'「오늘」 물건인지 가린다');
+ assert.match(src,/if\(!planTried&&isTodayItem\(roomId,it\)\)\{[\s\S]{0,200}host\.open\(\{kind:'plan',token:sel\.token\|\|sel\.id,selected:sel\}\);\s*if\(!mine\(\)\|\|trouble\(r\)\|\|!r\.unavailable\|\|r\.stale\)return;/,'「오늘」 물건은 앱의 오늘 추천을 먼저 열고, stale 아닌 unavailable일 때만 학교 종이로');
+ assert.ok(src.indexOf('if(!planTried&&isTodayItem(roomId,it))')<src.indexOf("if(it.panel&&OWN.has(it.panel)){openPaper(it.panel"),'학교 종이보다 먼저');
+});
+
+test('Fable P1④: startToday는 사라진 추천(stale)이면 옛 자리 물건을 열지 않고, 물건을 열 때 계획을 두 번 묻지 않는다', () => {
+ const src=read('school-app.mjs');
+ const body=src.slice(src.indexOf('async function startToday(){'),src.indexOf('// ══ 종이'));
+ assert.match(body,/if\(!mine\(\)\|\|trouble\(r\)\|\|!r\.unavailable\|\|r\.stale\)return;/);
+ assert.match(body,/openItem\(id,roomOf\(id,S\.dream\)\.items\[i\],\{planTried:true\}\)/);
+ assert.match(read('HOST.md'),/\{ unavailable:true, stale:true \}/);
+});
+
+test('Fable P1③ · dev-host: 학교 단독 dev-host는 plan을 unavailable로 돌려줘 「오늘」 물건이 예전처럼 학교 종이로 간다', async () => {
+ const host=createDevHost({search:'',storage:memory(),now:()=>NOW});
+ const r=await host.open({kind:'plan',token:'x'});
+ assert.equal(r.unavailable,true);
+ assert.notEqual(r.stale,true);
+});
+
+test('Fable P2②: 이유가 이미 화면 언어 글이면 첫 화면에 한 번만, 그 언어 lang으로', () => {
+ const src=read('school-app.mjs');
+ const hero=src.slice(src.indexOf('function renderHero(){'),src.indexOf('function goToday(){'));
+ assert.match(hero,/const sameUi=S\.lang!=='ko'&&!!sp\.reason&&reason\[S\.lang\]===sp\.reason;/);
+ assert.match(hero,/sameUi\?\{show:'tr-first',tr:sp\.reason,text:''\}/,'tr-first + 빈 text → 화면 언어 한 줄, 아래 작은 줄 없음');
+});
+
+test('Fable P3①: 학교 알림 종이는 WORLD 정책 시각 다섯 개와 알아서 · 안 받음을 모두 그린다', async () => {
+ const {REMINDER_POLICY}=await import('../synk-world-app/world-reminders.mjs');
+ const src=read('school-app.mjs');
+ const slots=JSON.parse(src.match(/const REMINDER_SLOTS=(\[[^\]]*\]);/)[1]);
+ assert.deepEqual(slots,[...REMINDER_POLICY.hours],'앱 정책과 같은 시각');
+ for(const [h,ko,en,mn] of [[9,'오전 9시','9 am','09:00'],[12,'낮 12시','12 pm','12:00'],[15,'오후 3시','3 pm','15:00'],[18,'저녁 6시','6 pm','18:00'],[20,'저녁 8시','8 pm','20:00']])
+  assert.ok(src.includes(`${h}:t('${ko}','${en}','${mn}')`),`${h}시 라벨`);
+ const panel=src.slice(src.indexOf(' reminder(body){'),src.indexOf(' brief(body,'));
+ assert.match(panel,/data-h="auto"/);assert.match(panel,/data-h="0"/);assert.match(panel,/REMINDER_SLOTS\.map\(/);
+ assert.doesNotMatch(panel,/\[18,20\]/,'두 시각만 그리던 옛 목록이 없다');
+});
+test('Fable F3 · F5: 이번 주 4급 줄은 영역을 넘기고, 목표는 답을 받은 뒤에만 표시 · 알림(opened면 둘 다 없음)', () => {
+ const src=read('school-app.mjs');
+ assert.match(src,/openPaper\(w\.panel,\{section:w\.route\?\.section\}\)/,'이번 주 계획의 읽기 · 듣기 줄이 4급 종이를 그 영역으로 거른다');
+ const goal=src.slice(src.indexOf(' goal(body){'),src.indexOf(' id(body){'));
+ assert.match(goal,/r=await host\.saveGoal\(patch\);if\(r\?\.opened\)return;if\(failed\(r\)\)\{saveNote\(r\);return;\}/);
+ assert.ok(goal.indexOf('await host.saveGoal(patch)')<goal.indexOf('S.goal={...S.goal,...patch}'),'저장 답보다 먼저 S.goal을 바꾸지 않는다');
+ assert.doesNotMatch(goal,/save\(\{goal:b\.dataset\.goal\}\);\$\$/,'누르자마자 고른 표시를 바꾸지 않는다');
+});

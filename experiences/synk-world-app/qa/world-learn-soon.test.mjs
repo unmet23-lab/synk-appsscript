@@ -109,8 +109,10 @@ test('로컬 시험 서버는 기본으로 끄고(data-learn-soon="off") SYNK_WO
 
 test('셸이 켜고, 공개 빌드가 모듈을 싣는다',()=>{
  const shell=read('experiences/synk-world-app/app-shell.mjs');
- assert.match(shell,/^import \{installLearnSoon\} from '\.\/world-learn-soon\.mjs';$/m);
- assert.match(shell,/^installLearnSoon\(\{lang:currentLang,art:worldUrl\('brand-opening\/assets\/world-felt\/plans\.webp'\)\}\);$/m);
+ assert.match(shell,/^import \{LEARN_SOON,installLearnSoon\} from '\.\/world-learn-soon\.mjs';$/m);
+ assert.match(shell,/^const learnSoon=installLearnSoon\(\{lang:currentLang,art:worldUrl\('brand-opening\/assets\/world-felt\/plans\.webp'\)\}\);$/m);
+ // 학교 화면(world-school-entry)도 같은 안내를 쓴다 — 로컬 시험 문서(data-learn-soon="off")에서는 넘기지 않는다(12-04).
+ assert.match(shell,/learnSoon:\(\)=>LEARN_SOON&&document\.documentElement\?\.dataset\?\.learnSoon!=='off'\?\(\)=>learnSoon\.open\(\):null/);
  assert.ok(fs.existsSync(new URL('../../brand-opening/assets/world-felt/plans.webp',import.meta.url)),'펠트 그림');
  assert.match(read('tools/build-world-app-public.mjs'),/'world-learn-soon\.mjs'/);
 });

@@ -245,3 +245,24 @@ test('2차 GC1 · CC1 학생증의 긴 이름이 카드를 넘지 않고, 낮은
  const low=await open(t,'view=campus',{viewport:{width:390,height:700}});assert.equal(await low.f.$eval('.hero-line',e=>getComputedStyle(e).fontSize),'26px');
  const r=await open(t,'view=room&room=library');assert.deepEqual(await r.f.$$eval('.r-top,.r-back',els=>els.map(e=>getComputedStyle(e).pointerEvents)),['none','auto']);
 });
+test('F3 이번 주 계획의 4급 「듣기」 줄은 듣기로 거른 4급 문형 목록을 연다',{skip},async t=>{
+ const {f}=await open(t,'view=week',{patch:`st.week=[{name:{ko:'읽기',en:'Reading'},route:{kind:'topik4',section:'reading'},panel:'topik4'},{name:{ko:'듣기',en:'Listening'},route:{kind:'topik4',section:'listening'},panel:'topik4',today:true}]`});
+ await f.waitForSelector('[data-w="1"]');await f.click('[data-w="1"]');await f.waitForSelector('.t4-axis');
+ assert.equal(await f.$eval('.tab[data-act=section][data-v=listening]',e=>e.getAttribute('aria-pressed')),'true');
+ assert.equal(await f.$eval('.tab[data-act=section][data-v=""]',e=>e.getAttribute('aria-pressed')),'false','거르지 않은 목록이 아니다');
+});
+test('F5 학습 목표: 앱의 목표 창으로 넘기면(opened) 「적어 뒀어요」도 고른 표시도 없고, 실패면 알리기만, 저장되면 표시와 알림',{skip},async t=>{
+ const {f,say}=await open(t,'view=goal',{patch:`st.goal={goal:'exam'};fail.saveGoal={ok:true,opened:true}`});
+ await f.waitForSelector('[data-goal=travel]');
+ const pressed=()=>f.$$eval('[data-goal]',els=>els.filter(e=>e.classList.contains('on')).map(e=>e.dataset.goal));
+ const before=await pressed();
+ await f.click('[data-goal=travel]');await wait(400);
+ assert.equal(await f.$eval('#toast',e=>e.classList.contains('on')),false,'창으로 넘긴 것은 저장이 아니다');
+ assert.deepEqual(await pressed(),before,'고른 표시를 덮지 않는다');
+ await say(`window.fail.saveGoal={ok:false,error:true}`);
+ await f.click('[data-goal=travel]');await f.waitForSelector('#toast.on');
+ assert.equal(await f.$eval('#toast',e=>e.textContent),'Couldn’t save.');assert.deepEqual(await pressed(),before);
+ await say(`delete window.fail.saveGoal`);
+ await f.click('[data-goal=travel]');await f.waitForFunction(()=>document.querySelector('#toast').textContent==='Saved.');
+ assert.deepEqual(await pressed(),['travel']);assert.equal(await f.$eval('[data-goal=travel]',e=>e.getAttribute('aria-pressed')),'true');
+});

@@ -18,7 +18,7 @@ const FRAME_WAIT_MS=15000;
 // 주소의 바로가기는 그 길 그대로 간다 — 서울행 seoulMode의 bypass와 같은 목록.
 export function frontMode(search=''){
  const q=new URLSearchParams(search);
- if(q.get('seoul')==='1'||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
+ if(q.get('school')==='1'||q.get('seoul')==='1'||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
  return null;
 }
 // Atlas 새 엔진(atlasNext)을 켠 주인은 계획이 새 엔진에서 나온다 — 앞면은 옛 계획을 읽으므로 그 주인은 새 엔진 입구로 보낸다(두 길 합치기는 Atlas 설계와 정한다).
@@ -115,7 +115,7 @@ export function goalPatch(saved,reason){
 // 둘째 날 목표 저장 값: 처음 동의하면 동의 전에 고른 동아리 튜터의 스타일(도움 방식 · 설명 길이)을 함께 넣고, 이미 동의한 학생의 값은 덮지 않는다
 export function consentValues(profile,values,tutor){return profile?.consent?values:{...values,...(tutor&&typeof tutor==='object'?tutor:{})};}
 export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,signIn,openStory,profile,storage=globalThis.localStorage,
- native=()=>false,guestArrival=()=>null,blocked=()=>false,newEngine=()=>false,bypass=()=>false,openSettings=null,hangulReading,setHangulReading,goalConsent=()=>({needed:true,label:'',note:''}),me2Photo=async()=>null}){
+ native=()=>false,guestArrival=()=>null,blocked=()=>false,newEngine=()=>false,bypass=()=>false,openSettings=null,hangulReading,setHangulReading,goalConsent=()=>({needed:true,label:'',note:''}),me2Photo=async()=>null,schoolOn=()=>false}){
  const owner=()=>client().snapshot?.accountId||'guest';
  let session=null;
  // 내 사진 주소: 4분 안에 받은 것은 다시 쓰고(서명 주소는 5분), 못 받았으면 1분 뒤에 다시 묻는다. late = 이 요청을 이미 2.5초 기다렸다.
@@ -134,13 +134,15 @@ export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,
  function readMark(who){try{const v=JSON.parse(storage.getItem(markKey(who))||'null');return v&&typeof v==='object'?v:{};}catch{return {};}}
  function writeMark(who,patch){try{storage.setItem(markKey(who),JSON.stringify({...readMark(who),...patch}));}catch{/* 사생활 창: 이번에는 화면만 넘어간다 */}}
  const on=()=>autoOn();
+ // 학교(world-school-entry)가 홈이 되는 주인에게는 앞면도 동아리장 알림도 없다 — 서울행 내 길에 아무도 받지 않는 「답하기」가 남지 않게(교차 검수 12-04 P1).
+ const school=()=>{try{return !!schoolOn();}catch{return false;}};
  // 서울행 도중(아직 stage가 left가 아님)에 「끝나면 앞면으로 가나」 — 서울행 끝 단추 글을 고를 때 쓴다(자격에서 서울행 단계만 뺀 것).
  function soon(){
-  try{if(bypass())return false;return frontEligible({auto:on(),search:location.search,arrival:{stage:'left'},blocked:!!blocked(),newEngine:!!newEngine(owner())});}catch{return false;}
+  try{if(bypass()||school())return false;return frontEligible({auto:on(),search:location.search,arrival:{stage:'left'},blocked:!!blocked(),newEngine:!!newEngine(owner())});}catch{return false;}
  }
  function free(){
   // 로그인을 다녀온 바로가기(드라마 · 제2의 나 · 옷장 · 시험)는 주소에 없고 앱의 표에만 남는다 — 그것도 지금 길로 보낸다.
-  try{if(bypass())return false;return frontEligible({auto:on(),search:location.search,arrival:arrivalOf(owner()),blocked:!!blocked(),newEngine:!!newEngine(owner())});}catch{return false;}
+  try{if(bypass()||school())return false;return frontEligible({auto:on(),search:location.search,arrival:arrivalOf(owner()),blocked:!!blocked(),newEngine:!!newEngine(owner())});}catch{return false;}
  }
  const education=()=>life.education||null;
  function profileOf(){try{return life.progress?.learningProfile?.()?.profile||null;}catch{return null;}}
@@ -160,7 +162,7 @@ export function createFrontEntry({client,life,home,worldUrl,launchGame,openLife,
  const withClub=state=>state&&({...state,club:{tutor:club.tutorOf(owner()),answer:club.answerOf(owner()),note:['more','front'].includes(state.view)?club.noteOf(owner(),state.plan,state.hangul):null}});
  // 새 길 주인(newEngine)에게는 앞면이 열리지 않는다. 그 주인에게 알림을 띄우면 서울행 내 길에 아무도 받지 않는 「답하기」가
  // 남으므로, 앞면 자격(frontEligible)과 같은 판정으로 알림도 띄우지 않는다(B 전 묶음 18).
- if(typeof window!=='undefined')window.SYNKFrontClub=Object.freeze({needed:()=>{try{return !!on()&&!newEngine(owner())&&!club.doneOf(owner());}catch{return false;}},ask:()=>{asked='club';},
+ if(typeof window!=='undefined')window.SYNKFrontClub=Object.freeze({needed:()=>{try{return !!on()&&!school()&&!newEngine(owner())&&!club.doneOf(owner());}catch{return false;}},ask:()=>{asked='club';},
   note:()=>{try{return club.road.note(owner());}catch{return null;}},dropped:()=>{try{return club.road.dropped(owner());}catch{return false;}},drop:()=>{try{club.road.drop(owner());}catch{/* 못 적으면 다음에 또 내려온다 */}}});
  // 앞면에 주는 state는 모두 여기를 거쳐 동아리 · 튜터 줄(club)을 얹는다(맞춤 화면으로 가는 길이 여럿이라 한 곳에서)
  async function stateOf(view){return withClub(await stateBase(view));}

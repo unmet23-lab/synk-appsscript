@@ -42,7 +42,7 @@ export function reserveUrl(lang){return `https://synk.im/reserve/?${new URLSearc
 export function seoulMode({search='',feature=false,dramaPending=false}={}){
  const q=new URLSearchParams(search);
  if(q.get('seoul')==='1')return 'force';
- if(dramaPending||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
+ if(q.get('school')==='1'||dramaPending||q.get('drama')==='1'||q.get('me2')==='1'||q.get('cafe')==='1'||q.get('wardrobe')==='1'||q.has('exam')||q.has('tutor')||q.get('opening')==='off')return 'bypass';
  return feature?'auto':null;
 }
 // 무엇을 할지 — 순수 함수(시험이 표로 본다). at: 'title'(틀의 시작 화면) | 'road'(내 길)
@@ -75,7 +75,7 @@ export function photoView(out){
  return {on:true,state,url,paused};
 }
 
-export function createSeoulEntry({dramaPending,restored,client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native,frontOn=()=>false,me2=null,evidence=()=>window.__synkEducation?.townEvidence?.()??null}){
+export function createSeoulEntry({dramaPending,restored,client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native,frontOn=()=>false,schoolOn=()=>false,me2=null,evidence=()=>window.__synkEducation?.townEvidence?.()??null}){
  const owner=()=>client().snapshot?.accountId||'guest';
  const mode=()=>seoulMode({search:location.search,feature:autoOn(),dramaPending:dramaPending()});
  let session=null,decision=null,moveAnswer=null;
@@ -222,6 +222,8 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   reduced:()=>!!home.state?.reduced,insets,save,prepareEpisode,openEpisode,
   // 첫날 끝 · 맞춤 앞면(world-front-entry.mjs)이 켜졌나 — 켜졌으면 내 길 끝 단추가 「오늘 마무리하기」다.
   front:()=>{try{return !!frontOn();}catch{return false;}},
+  // 서울행이 끝나면 새솔대학교(world-school-entry.mjs)가 홈인가 — 참이면 1화 끝 내 길의 끝 단추가 「학교로 가기」다.
+  school:()=>{try{return !!schoolOn();}catch{return false;}},
   photo,openPhoto,
   leave(){finish();},
  });
@@ -314,14 +316,15 @@ export function createSeoulEntry({dramaPending,restored,client,life,home,worldUr
   if(!door&&has){const bar=document.querySelector('.world-topbar'),settings=document.querySelector('#settings-open');if(!bar)return;door=document.createElement('button');door.className='road-door';door.id='my-road-button';door.dataset.homeHost='road';bar.insertBefore(door,settings);}
   if(door){door.textContent=t('road');door.hidden=!has;}
  }
- async function openRoad(){
+ // opts.part==='mom': 학교 오늘의 하루 「엄마 쪽지가 왔어요」 — 틀이 내 길을 열며 엄마 쪽지를 바로 띄운다(「나중에」로 미룬 학생도).
+ async function openRoad(opts={}){
   if(session?.dialog)return;
   const arrival=mine(owner());if(!arrival)return;
   mountFrame();session.owner=owner();
   const api=await Promise.race([session.ready,new Promise(res=>setTimeout(()=>res(null),FRAME_WAIT_MS))]);
   if(!api){dropFrame();home.toast?.(t('failed'));return;}
   // 학생증 전에 멈춘 학생(로그인한 채 시작하고 스위치가 꺼져 문으로 돌아온 경우)은 내 길이 아니라 틀의 시작 화면으로
-  raise();api.start({at:['card','left'].includes(arrival.stage)?'road':'title',arrival});
+  raise();api.start({at:['card','left'].includes(arrival.stage)?'road':'title',arrival,...(opts?.part?{part:opts.part}:{})});
   await new Promise(res=>{finish=res;});
   finish=()=>{};flushPending();dropFrame();syncDoor();
  }

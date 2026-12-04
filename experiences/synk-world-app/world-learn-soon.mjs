@@ -89,13 +89,17 @@ export function installLearnSoon({win=globalThis.window,lang=()=>'ko',art='',des
   if(!doc.getElementById('learn-soon-style')){const style=doc.createElement('style');style.id='learn-soon-style';style.textContent=STYLE;doc.head.append(style);}
   dialog=doc.createElement('dialog');dialog.className='learn-soon';dialog.setAttribute('aria-labelledby','learn-soon-title');
   dialog.addEventListener('click',event=>{if(event.target===dialog||event.target.closest?.('[data-learn-soon-close]'))close();});
-  dialog.addEventListener('close',()=>{const back=returnTo;returnTo=null;if(back?.isConnected)back.focus?.({preventScroll:true});});
+  // 다시 연 뒤에 늦게 온 close 이벤트(닫았다 다시 열기)는 넘긴다 — 새로 받은 돌아갈 단추를 지우지 않게.
+  dialog.addEventListener('close',()=>{if(dialog?.open)return;const back=returnTo;returnTo=null;if(back?.isConnected)back.focus?.({preventScroll:true});});
   doc.body.append(dialog);return dialog;
  }
  function open(from=null){
-  const box=ensure();returnTo=from;
+  const box=ensure();
+  // 이미 열려 있어도 닫았다 다시 연다 — 그사이 위에 선 다른 모달(학교 #school-layer · 계정 시트)보다 맨 위에 서게.
+  if(box.open)box.close();
+  returnTo=from;
   box.innerHTML=soonMarkup(lang(),{art,desktop:desktop()});
-  if(!box.open)box.showModal();
+  box.showModal();
   box.querySelector('.learn-soon-reserve,.learn-soon-close')?.focus({preventScroll:true});
  }
  function close(){if(dialog?.open)dialog.close();}

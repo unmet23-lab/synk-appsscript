@@ -22,9 +22,10 @@ import {profilePhoto,welcomePhoto} from '../brand-opening/tutor-photos.mjs';
 // 화면 언어(10-19 1판): 계정 연결·로그인 안내·저장 확인·오류는 고른 언어로. 첫 문장 놀이·타운·노래 화면은 2판까지 한국어다.
 import {t,tMessage,currentLang,setLang,hasString,situationName,meText} from '../brand-opening/world-lang.mjs';
 import {restoreDisplayLanguage,commitDisplayLanguage} from './display-language-sync.mjs';
-import {createSeoulEntry,seoulText,photoView} from './seoul-entry.mjs';
+import {createSeoulEntry,seoulText,photoView,GUEST_ARRIVAL_KEY} from './seoul-entry.mjs';
 import {createFrontEntry} from './world-front-entry.mjs';
-import {installLearnSoon} from './world-learn-soon.mjs';
+import {createSchoolEntry} from './world-school-entry.mjs';
+import {LEARN_SOON,installLearnSoon} from './world-learn-soon.mjs';
 const $=s=>document.querySelector(s);
 // pagehide closes this capability object; a restored document must reverify it.
 // 첫 await보다 먼저 듣는다: 입장(세션 복원·학습 준비·오프닝)이 끝나기 전에 떠났다가 돌아온 문서도 다시 불러야 한다(10-19).
@@ -108,11 +109,11 @@ const guestTrials=createGuestTrials({storage:(()=>{try{return localStorage;}catc
 const guestGames=()=>[...GUEST_GAMES,...guestTrials.open()];
 const worldUrl=path=>new URL(connection.basePath+path,location.origin).href;
 // 배우기 · 놀이 판의 레슨 · 게임 단추는 「준비 중 · 2027년 2월」 안내를 띄운다(유호님 11-24). 켜고 끄는 한 줄은 world-learn-soon.mjs의 LEARN_SOON이다.
-installLearnSoon({lang:currentLang,art:worldUrl('brand-opening/assets/world-felt/plans.webp')});
+const learnSoon=installLearnSoon({lang:currentLang,art:worldUrl('brand-opening/assets/world-felt/plans.webp')});
 // 자원 수명은 두 갈래다(world-session.mjs). 계정 수명 — life: 지금 주인·세대의 생활 진도 통로·진도·학습 호스트·「내 성향」 답·배우기 화면(생활·학습·알림).
 // 시트 수명 — sheet: 지금 시트 하나에 딸린 자원(내 계정의 우리 반 수업·과제·반 연결, 싱크타운 호스트). 시트를 바꾸거나 닫으면 버린다(attachSheet·releaseSheet).
 let client,sheet=null,writing=null,writingOwner=null;
-let seoul=null,front=null,entryGate=null,worldRequested=false,sessionTask=null,sessionConfirmed=false,accountActionPending=false,entryIdentity='',entryDestinationHandled=false;
+let seoul=null,front=null,school=null,entryGate=null,worldRequested=false,sessionTask=null,sessionConfirmed=false,accountActionPending=false,entryIdentity='',entryDestinationHandled=false;
 import {createDramaInvite} from './drama-invite-route.mjs';
 const dramaInvite=createDramaInvite(location.search,()=>sessionStorage);
 let inviteLoginShown=false;
@@ -313,6 +314,7 @@ function reconcileAccount(){
  }
  life.sync();
  seoul?.onIdentity();
+ if(school?.onIdentity())entryDestinationHandled=false;
  if(front?.onIdentity())entryDestinationHandled=false;   // 주인이 바뀌어 앞면을 내렸으면 다음 입장에서 갈 곳을 다시 정한다(PC 앱은 로그인이 쪽을 새로 열지 않는다)
  if(!snap&&['world-play','world-retry','world-reward','world-profile','world-device-records','game','world-game-loading','world-game-error','world-game-conflict','world-speaking','world-me2'].includes(screen)){draftRun=null;answers=[];lastCompletion=null;close();}
 }
@@ -342,6 +344,7 @@ function refreshLife(){
  if(!progress||!ui)return;
  try{ui.refresh();const node=document.querySelector('.life-save-status');if(node){const status=progress.status();node.textContent=status.message;node.dataset.savePhase=status.phase;}}catch{}
  life.reminders?.schedule();
+ school?.refresh?.();
 }
 function showLifeRecovery(){
  const port=life.port;if(!port)return;
@@ -476,7 +479,7 @@ function mountLifeLearning({owner,progress,keep}){
  const homeNext=lifeDue?{coach:pool=>atlasNext.homeCoach(pool),planner:()=>atlasNext.homePlanner(),retired:(coach,fn)=>atlasNext.retired(coach,fn),planLog:coach=>atlasNext.planLog(coach),lookback:coach=>atlasNext.lookbackOf(coach),firstAnswers:coach=>atlasNext.firstAnswersOf(coach),note:(kind,outcome)=>atlasNext.note(kind,outcome),life:()=>lifeDue.state(),ask:()=>lifeDue.coach(),
   judge:(snapshot,now)=>lifeDue.judge(snapshot,now),answers:()=>life.answers,openGames:()=>operating&&!client.snapshot?guestGames():null,
   // 줄이 없는 날(다 한 날 · 상한 날)의 「다음 연습」은 생활 팩으로 · 홈 계획을 새로 그린 뒤 보고 있는 허브 포스터를 맞춘다(§20-8).
-  packs:()=>life.ui?.packs?.(),painted:()=>life.ui?.syncToday?.()}:null;
+  packs:()=>life.ui?.packs?.(),painted:()=>{life.ui?.syncToday?.();if(typeof school!=='undefined')school?.refresh?.();}}:null;
  // 입장 때 준비한 한글 옮기기 통로도 이 생활 기록에 딸린다. 계정 변경·다시 세우기·pagehide에서 함께 버린다.
  keep('hangulMigration',null,()=>{const port=hangulMigrationPort;hangulMigrationPort=null;port?.dispose();});
  const ui=keep('ui',createLifeExperience({home,getProgress:()=>life.progress,asset:path=>worldUrl('brand-opening/assets/'+path),show:(title,html,options)=>show(title,html,options.type,{eyebrow:options.eyebrow,nav:options.nav}),onSummary:value=>{if(value?.owner===owner)homeLife=value;education?.refresh();queueMicrotask(repaintWritingRow);},onNext:()=>education?.next(),presentation:()=>education?.presentation(),
@@ -960,6 +963,7 @@ async function clearPracticeNow(){
   if(!same()||!window.confirm(meText('me.clearSkippedAsk',{n:result.skipped}))||!same())return;
   waiting();try{result=await education.clearPractice({allowSkipped:result.skipped});}catch{result=null;}waited();
  }
+ if(result?.ok&&typeof school!=='undefined')school?.clearLocal?.(owner);
  home.toast(meText(result?.ok?(result.partial?'me.clearPartial':'me.clearDone'):result?.code==='UNSENT'?'me.clearUnsent':'me.clearFailed'));
  // 결과와 상관없이 계정 설정 스냅샷을 새로 받아 그린다 — 결과를 모르는 실패도 서버에서는 비워졌을 수 있다(동의 체크박스의 판 번호 — §22-4 · 4-5 대체 설계 검토 F8).
  if(operating)try{await account.restore();}catch{/* 앞 스냅샷으로 다시 그린다 */}
@@ -1126,7 +1130,7 @@ async function launchGame(id,{seoul:fromSeoul=false}={}){
  const listed=games[id];if(!listed)return;const game=fromSeoul?{...listed,title:seoulText('dramaTitle')}:listed;
  const owner=client.snapshot?.accountId;let launchTicket=gameLaunch,session,trialHost=null,companion,dramaHost=null,gameDoor=null,gameMiss=null,loadingShown=false;
  try{
- if(!fromSeoul&&!front?.free()&&home.ensureTutor&&!home.tutor()?.tutor)return await home.ensureTutor(()=>launchGame(id));
+ if(!fromSeoul&&!front?.free()&&!(typeof school!=='undefined'&&school?.free())&&home.ensureTutor&&!home.tutor()?.tutor)return await home.ensureTutor(()=>launchGame(id));
  // 손님의 한글 만나기는 계정 놀이 기록 없이 기기 진도로, 바람길·리듬은 체험이 남아 있으면 한 판 체험으로 연다(계정 호스트를 설치하지 않는다).
  const guest=operating&&!client.snapshot,trial=guest&&guestTrials.open().includes(id);
  // 서울행 내 길의 1화는 손님도 로그인 없이 연다(받아쓰기 없는 통로 — mountDramaHost guest). 다른 입구(?drama=1 · 놀이)의 드라마는 그대로 로그인부터다.
@@ -1185,7 +1189,7 @@ const commands={
  logout:async()=>{if(dramaInvite.language)finishDramaInvite();accountActionPending=true;authBoundary++;entryGate?.invalidate();const leaving=client.snapshot?.accountId;try{try{await worldPush?.logout();}catch{/* 다음 열 때 상태가 다시 정리한다 */}
    // Atlas 새 길의 로그아웃 표지(손님 저장소 — 되는 만큼만, 단계4_계획 §18-5-3): 이미 연 계정 코치가 있을 때만, 잠깐만 기다린다.
    try{const leavingAtlas=life.owner===leaving?life.atlasNext:null;if(leavingAtlas){let timer;await Promise.race([leavingAtlas.noteLogout(),new Promise(resolve=>{timer=setTimeout(resolve,1500);})]).finally(()=>clearTimeout(timer));}}catch{/* 로그아웃을 막지 않는다 */}
-   await client.logout();const signedOutAt=Date.now();if(leaving){noteDeviceAccount(localStorage,leaving,signedOutAt);clearMonthAnswer(localStorage,leaving);}noteDeviceSignOut(localStorage,signedOutAt);sessionConfirmed=false;close();if(front?.active()){front.drop();entryDestinationHandled=false;void startOpening();}else if(home.isMaru)await entryGate.start();else welcome();}catch(e){if(e.code==='STALE_RESPONSE')return;void worldPush?.resume?.();home.toast(t('account.logoutFailed'));if(home.isMaru)showEntryRecovery();else welcome();}finally{accountActionPending=false;}},
+   await client.logout();const signedOutAt=Date.now();if(leaving){noteDeviceAccount(localStorage,leaving,signedOutAt);clearMonthAnswer(localStorage,leaving);}noteDeviceSignOut(localStorage,signedOutAt);sessionConfirmed=false;close();if(typeof school!=='undefined'&&school?.active()){school.drop();entryDestinationHandled=false;void startOpening();}else if(front?.active()){front.drop();entryDestinationHandled=false;void startOpening();}else if(home.isMaru)await entryGate.start();else welcome();}catch(e){if(e.code==='STALE_RESPONSE')return;void worldPush?.resume?.();home.toast(t('account.logoutFailed'));if(home.isMaru)showEntryRecovery();else welcome();}finally{accountActionPending=false;}},
 };
 commands.speaking=openSpeaking;
 commands.me2=openMe2;
@@ -1230,7 +1234,7 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){flushRemin
 const worldPanel=$('#world-panel')||$('#panel');
 worldPanel.addEventListener('close',()=>{if(!worldPanel.open){gameLaunch++;gameRecovery=null;screen='';hangerSignature='';renderHomeHanger(client.snapshot);releaseSheet();}});
 window.__synkWorld={client,screen:()=>screen,wardrobe:()=>wardrobeStudio?.metrics(),life:()=>life.ui?.metrics(),atlas:()=>life.atlasNext?.health?.()??null};
-home.connectHost?.({tutorFree:()=>!!front?.free(),road:()=>seoul.openRoad(),profile,wardrobe,play,town,about,photo,songs,launchGame,prepareTutor,selectTutor,selectLanguage,tutorStatus,hangulReading,setHangulReading,learn:()=>openLife('next'),packs:()=>openLife('packs'),stories:()=>openLife('stories'),review:()=>openLife('review'),cafe:()=>openLife('cafe'),pack:id=>openLife('pack',id),lesson:id=>openLife('start',id),replayOpening:()=>{close();return startOpening(true);}});
+home.connectHost?.({tutorFree:()=>!!(school?.free()||front?.free()),road:()=>seoul.openRoad(),profile,wardrobe,play,town,about,photo,songs,launchGame,prepareTutor,selectTutor,selectLanguage,tutorStatus,hangulReading,setHangulReading,learn:()=>openLife('next'),packs:()=>openLife('packs'),stories:()=>openLife('stories'),review:()=>openLife('review'),cafe:()=>openLife('cafe'),pack:id=>openLife('pack',id),lesson:id=>openLife('start',id),replayOpening:()=>{close();return startOpening(true);}});
 // 공개판 설계 §2: 로그인할 때 이 기기의 손님 한글 기록(한글 만나기 진도·첫 실행 답)을 계정으로 옮길지 한 번 묻는다(device-records.mjs).
 // 계정 생활 진도와 학습 호스트가 준비된 뒤 입장 관문이 튜터 고르기 앞에서 연다. 다른 계정의 기록에는 쓰지 않는다.
 const accountLife=()=>{const owner=client.snapshot?.accountId,ui=life.ui;if(!owner||owner!==life.owner||!ui)throw Object.assign(Error('로그인한 계정이 바뀌었어요.'),{code:'ACCOUNT_CHANGED'});return ui;};
@@ -1260,15 +1264,35 @@ const deviceRecords=createDeviceRecordsOffer({storage:localStorage,learningStatu
 commands['seoul-move']=button=>seoul.moveChoice(button.dataset.choice);
 commands['device-records']=button=>{const line=document.querySelector('[data-device-records-status]');return deviceRecords.choose(button.dataset.choice,{owner:client.snapshot?.accountId||'guest',
  status:(text,busy)=>{if(line)line.textContent=text;document.querySelectorAll('[data-world="device-records"]').forEach(node=>{node.disabled=busy;});}});};
-seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested,restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!front?.soon(),
+seoul=createSeoulEntry({dramaPending:()=>dramaRequested||me2Requested,restored:initialRestoreReady,client:()=>client,life,home,worldUrl,launchGame,show,close,selectLanguage,tutorStatus,native:()=>operating&&account?.supportsSpeaking===false,frontOn:()=>!!(school?.soon()||front?.soon()),schoolOn:()=>!!school?.soon(),
  // 서울행 얼굴 고르기의 「내 사진으로」 칸(설계 seoul-arrival 5절 「사진」): 내 정보 시트의 제2의 나 줄과 같은 조건 · 같은 판을 쓴다.
  // 시범 밖(계정 모드 아님 · PC 창)은 정해진 「아님」, 다른 계정의 응답은 버려 모름(null)으로 돌려준다.
  me2:{status:()=>me2Status(),open:()=>openMe2()}});
 // 첫날 끝 · 맞춤 앞면(1차, 결정 11-19): 서울행을 끝낸 학생은 튜터 고르기 · 펠트 동네 대신 앞면을 홈으로 쓴다. 스위치(FRONT_AUTO)를 끄면 지금 길 그대로다.
 front=createFrontEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:()=>seoul.openRoad(),native:()=>operating&&account?.supportsSpeaking===false,
+ // 학교가 홈이 되는 주인에게는 앞면 · 동아리장 알림이 없다(교차 검수 12-04 P1) — 서울행 내 길에 「오늘은 여기까지」가 돌아온다.
+ schoolOn:()=>!!school?.soon(),
  guestArrival:()=>seoul.arrival?.('guest')||null,newEngine:frontNewEngine,bypass:()=>!!(dramaRequested||me2Requested||wardrobeRequested||examRequested),
  openSettings:()=>{if(!home.showSettings)return false;home.showSettings();const actions=document.querySelector('#world-panel .panel-actions');if(actions){const b=document.createElement('button');b.type='button';b.className='quiet-button';b.textContent=t(client.snapshot?'account.meTitle':'account.title');b.addEventListener('click',()=>{if(client.snapshot)profile();else signIn();});actions.append(b);}return true;},blocked:()=>{try{return !!tutorStatus(client.snapshot?.accountId||'guest')?.blocked;}catch{return true;}},hangulReading:(...v)=>hangulReading(...v),setHangulReading:(...v)=>setHangulReading(...v),
  goalConsent:()=>{let scoped=false;try{scoped=!!life.progress?.status?.()?.scoped;}catch{}return {needed:true,label:t(scoped?'goal.consent.account':'goal.consent.device'),note:t('goal.consent.note')};},
+ me2Photo:async()=>{const v=photoView(await me2Status());return v?.on?v.url:null;}});
+// 새솔대학교 학교 화면(experiences/school-front, 12-04): 서울행을 끝낸 학생과 ?school=1은 학교가 홈이다. Atlas 신판 주인도 같다(신판 한 길의 홈). 스위치는 SCHOOL_AUTO.
+school=createSchoolEntry({client:()=>client,life,home,worldUrl,launchGame,openLife:(...v)=>openLife(...v),signIn,profile,openStory:opts=>seoul.openRoad(opts),openTown:()=>town(),selectLanguage,close,
+ // 공개본 「준비 중 · 2027년 2월」(LEARN_SOON, 11-24 · 12-04 유호님 확정): 학교에서 옛 레슨 · 게임을 눌러도 배우기 판과 같은 안내를 띄운다. 로컬 시험 서버(data-learn-soon="off")는 끈다.
+ learnSoon:()=>LEARN_SOON&&document.documentElement?.dataset?.learnSoon!=='off'?()=>learnSoon.open():null,
+ // 학교 알림 종이 대신 WORLD 설정 시트를 학교 위에 연다 — 1단 권한 묻기 · 2단 「앱을 닫아도 받기」 동의가 그 시트의 「학습 알림」 묶음에 있다.
+ // home.showSettings는 화면 · 소리 설정만 그린다(학습 알림 묶음은 설정 단추의 showTutorSettings가 붙인다) — 같은 묶음을 여기서 붙이고 그 자리로 내린다.
+ openSettings:()=>{const reminders=life.reminders;if(!home.showSettings||!reminders?.settingsMarkup)return false;home.showSettings();const content=document.querySelector('#world-panel #panel-content');
+  if(!content)return false;
+  if(!content.querySelector('[data-reminder-settings]')){const actions=content.querySelector('.panel-actions');if(actions)actions.insertAdjacentHTML('beforebegin',reminders.settingsMarkup());else content.insertAdjacentHTML('beforeend',reminders.settingsMarkup());reminders.bindSettings?.(content);}
+  try{content.querySelector('[data-reminder-settings]')?.scrollIntoView?.({block:'start'});}catch{}return true;},
+ openWriting:(...v)=>openWriting(...v),openSpeaking:(...v)=>speakingModule?openSpeaking(...v):{unavailable:true},native:()=>operating&&account?.supportsSpeaking===false,
+ guestArrival:()=>seoul.arrival?.('guest')||null,saveGuestArrival:patch=>{try{const old=JSON.parse(localStorage.getItem(GUEST_ARRIVAL_KEY)||'null');if(!old||typeof old!=='object'||Array.isArray(old))return false;
+  // 학기 첫날 기준(issuedAt)이 없던 옛 사본은 지금까지의 updatedAt을 첫날로 남긴다 — 꿈만 바꿔도 학교 학기 날수가 1일째로 돌아가지 않게.
+  const first=Number.isFinite(old.issuedAt)&&old.issuedAt>0?{}:Number.isFinite(old.updatedAt)&&old.updatedAt>0?{issuedAt:old.updatedAt}:{};
+  localStorage.setItem(GUEST_ARRIVAL_KEY,JSON.stringify({...old,...first,...patch,updatedAt:Date.now()}));return true;}catch{return false;}},
+ bypass:()=>!!(dramaRequested||me2Requested||wardrobeRequested||examRequested),blocked:()=>{try{return !!tutorStatus(client.snapshot?.accountId||'guest')?.blocked;}catch{return true;}},
+ classroom:()=>!!(operating&&client.snapshot&&account?.supportsClassroom),studyTimes:snapshot=>studyTimes(snapshot),writingTimes:()=>{try{return readWritingSummary({storage:localStorage,owner:writingOwnerId()}).times;}catch{return [];}},
  me2Photo:async()=>{const v=photoView(await me2Status());return v?.on?v.url:null;}});
 entryGate=createWorldEntryGate({
  restore:async()=>{await initialRestoreReady;if(sessionTask)await sessionTask;else if(!sessionConfirmed)await restoreSession();},
@@ -1286,7 +1310,7 @@ entryGate=createWorldEntryGate({
   const next=identity.owner!=='guest'&&life.owner===identity.owner?life.atlasNext:null;
   return deviceRecords.offer(identity,{atlas:next?input=>next.guestMove(input):null});
  },
- read:()=>({owner:client.snapshot?.accountId||'guest',generation:client.generation,tutor:home.tutor?.().tutor||(front?.free()&&!dramaInvite.language?'front':null)}),
+ read:()=>({owner:client.snapshot?.accountId||'guest',generation:client.generation,tutor:home.tutor?.().tutor||((school?.free()||front?.free())&&!dramaInvite.language?'front':null)}),
  choose:then=>dramaInvite.language&&operating&&!client.snapshot?signInForDramaInvite():home.ensureTutor?.(then),
  onState:state=>{home.setEntryState?.(state);home.setSceneActive?.(state.phase==='ready');},
  onEnter:identity=>{
@@ -1296,6 +1320,8 @@ entryGate=createWorldEntryGate({
    if(entryGate.state().phase!=='ready'||identity.owner!==(client.snapshot?.accountId||'guest')||identity.generation!==client.generation)return;
    // 앞면 학생은 앞면이 홈이다(바로가기 주소는 frontMode가 걸러 지금 길로 간다). 틀을 못 올리면(15초 · 주인 바뀜) 지금 길 그대로.
    const same=()=>entryGate.state().phase==='ready'&&identity.owner===(client.snapshot?.accountId||'guest')&&identity.generation===client.generation;
+   // 학교가 올라온 뒤에도 기다리던 알림 자리(복습 · 계획 · 시험 점검)를 연다 — 그 시트는 학교 틀 위에 뜬다.
+   if(school?.free()&&!dramaInvite.language){void school.enter().then(()=>{if(same())openReminderLink();},()=>{if(same())openReminderLink();});return;}
    if(front?.free()&&!dramaInvite.language){void front.enter().then(ok=>{if(!ok&&same())openReminderLink();},()=>{if(same())openReminderLink();});return;}
    if(wardrobeRequested){if(client.snapshot)void wardrobe();else signIn();}
    else if(new URLSearchParams(location.search).get('cafe')==='1')void openLife('cafe').catch(()=>home.toast('카페를 열지 못했어요. 우리 동네에서 카페를 다시 눌러 주세요.'));

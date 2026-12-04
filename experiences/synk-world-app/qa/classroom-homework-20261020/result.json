@@ -1,6 +1,6 @@
 {
   "ok": true,
-  "date": "2026-11-24T00:12:49.772Z",
+  "date": "2026-12-04T14:13:58.282Z",
   "syntheticAccount": true,
   "syntheticClass": true,
   "syntheticStudentText": true,
@@ -734,8 +734,8 @@
     }
   },
   "captureTimes": {
-    "390": 6753,
-    "1280": 396
+    "390": 5266,
+    "1280": 463
   },
   "shots": [
     "390-week.png",
@@ -794,7 +794,7 @@
         "classId": "22222222-2222-4222-8222-222222222222",
         "week": 4,
         "kind": "reading",
-        "requestId": "cb4c0f94-8ff1-4dab-8734-5798ae80a7d6",
+        "requestId": "02ef83bd-2354-4fbf-b31d-1b4a17f6ba3b",
         "expectedRevision": 0,
         "contentVersion": "v1-53795e0997f6",
         "answers": "(합성)"

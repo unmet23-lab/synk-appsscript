@@ -45,6 +45,8 @@ function fixture({operating=true,owner='alpha',generation=1,recordsFactory=null}
   dramaRequested:false,close:no,selectLanguage:no,tutorStatus:no,createSeoulEntry:()=>({active:()=>false,syncDoor:no,onIdentity:no,moveChoice:no,openRoad:no}),
   // 첫날 끝 · 맞춤 앞면 다리(스위치 꺼진 판): 이 시험은 지금 길의 셸을 돈다.
   createFrontEntry:()=>({on:()=>false,free:()=>false,enter:async()=>{},drop:no,onIdentity:no,active:()=>false}),
+  // 새솔대학교 학교 화면 다리(꺼진 판으로 흉내): 이 시험은 지금 길의 셸을 돈다.
+  createSchoolEntry:()=>({on:()=>false,soon:()=>false,free:()=>false,enter:async()=>false,drop:no,onIdentity:()=>false,refresh:no,clearLocal:no,active:()=>false}),
  };
  vm.createContext(context);
  const run=text=>vm.runInContext(text,context);

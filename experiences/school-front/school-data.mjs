@@ -169,6 +169,8 @@ export function roomOfRoute(selected){
 export function itemOfRoute(selected,dream='idol'){
  const id=roomOfRoute(selected),room=id&&roomOf(id,dream);
  if(!room)return -1;
+ // 도서관의 4급 문형 · 4급 모의고사는 TOPIK II 4급 목표 학생의 것이다. 앱이 그 학생이 아니라고 알리면(topik4:false) 자리까지만 안내한다(undefined는 예전 그대로).
+ if((selected.route==='practice'||selected.route==='mock')&&selected.topik4===false)return -1;
  const kind=selected.route==='practice'?'topik4':selected.route==='lesson'&&selected.packId==='cafe'?'cafe':selected.route;
  return room.items.findIndex(it=>it.route.kind===kind&&(kind!=='game'||it.route.gameId===selected.gameId)&&(kind!=='lesson'||it.route.mode==='learn')&&(kind!=='topik4'||(it.route.section||'reading')===(/listening/.test(selected.skillId||'')?'listening':'reading')));
 }

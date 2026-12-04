@@ -352,7 +352,7 @@ export const ASK_QUESTIONS=Object.freeze([
 ]);
 export const ASK_BASIS=Object.freeze({id:'basis',...t('이 말을 왜 했어요?','Why did you say this?','Яагаад ингэж хэлсэн бэ?')});
 export const STATUS_TEXT=Object.freeze({
- 'recent-independent':t('최근 혼자 해냄','Recently done on your own','Саяхан өөрөө хийсэн'),practice:t('오늘 한 번 더','One more look today','Өнөөдөр дахин нэг'),review:t('다시 볼 때','Time to look again','Дахин үзэх үе'),
+ 'recent-independent':t('최근 혼자 해냄','Recently done on your own','Саяхан өөрөө хийсэн'),claimed:t('직접 표시함','Marked as known','Мэддэг гэж тэмдэглэсэн'),practice:t('오늘 한 번 더','One more look today','Өнөөдөр дахин нэг'),review:t('다시 볼 때','Time to look again','Дахин үзэх үе'),
 });
 export const shortDate=key=>{const [,m,d]=/^\d{4}-(\d{2})-(\d{2})$/.exec(key||'')||[];return m?t(`${Number(m)}월 ${Number(d)}일`,`${['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][m-1]} ${Number(d)}`,`${Number(m)}-р сарын ${Number(d)}`):t('','','');};
 export function basisText(speech){

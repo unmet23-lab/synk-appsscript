@@ -1304,7 +1304,7 @@ function buildRoad(){
   });
   $('#road').innerHTML=`<div class="goal"><img src="${IMG[state.dream+'Goal']}" alt=""><div class="goal-copy"><i>${L(D.goalEn)}</i><b>${L(D.goal)}</b><span>${L(D.goalSub)}</span><span class="lock"><svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2" fill="currentColor"/><path d="M8 11V8a4 4 0 0 1 8 0v3" fill="none" stroke="currentColor" stroke-width="2.4"/></svg>${L('4급에서 열려요')}</span></div></div>`
     +`<div class="steps">${rows.reverse().join('')}</div>`
-    +`<div class="start">${episodeDone()?`<button class="go-btn" id="goHome" type="button">${L(HOST?.front?.()?'오늘 마무리하기':'우리 동네로')}</button><button class="back-btn" id="startEp" type="button">${L('1화 다시 하기')}</button>`:`<button class="go-btn" id="startEp" type="button">${L('1화 시작')}</button><p>${L('한 장면 5분 남짓 · 상대가 먼저 말을 걸어요')}</p>${HOST?.front?.()&&clubWanted()?'':`<button class="back-btn" id="goHome" type="button">${L(HOST?.front?.()?'오늘은 여기까지':'우리 동네 먼저 둘러보기')}</button>`}`}</div>`;
+    +`<div class="start">${episodeDone()?`<button class="go-btn" id="goHome" type="button">${L(HOST?.school?.()?'학교로 가기':HOST?.front?.()?'오늘 마무리하기':'우리 동네로')}</button><button class="back-btn" id="startEp" type="button">${L('1화 다시 하기')}</button>`:`<button class="go-btn" id="startEp" type="button">${L('1화 시작')}</button><p>${L('한 장면 5분 남짓 · 상대가 먼저 말을 걸어요')}</p>${HOST?.front?.()&&clubWanted()?'':`<button class="back-btn" id="goHome" type="button">${L(HOST?.front?.()?'오늘은 여기까지':'우리 동네 먼저 둘러보기')}</button>`}`}</div>`;
   $('#startEp').onclick=playScene;const goHome=$('#goHome');if(goHome)goHome.onclick=leave;else clubCall({lang:LANG,felt:k=>SND.felt(k),calm:()=>reduce,leave});   // 동아리장 알림(club-call.mjs, 11-24)
   $('#road').classList.toggle('calm',!!state.ringShown);state.ringShown=true;
 }
@@ -1601,8 +1601,9 @@ function relang(){
 function momMaybe(){if(episodeDone()&&!state.momSeen)setTimeout(momNote,reduce?200:800);}
 const MOM_FIX='있어. ㅅ 두 개!',MOM_OK='맞아.';
 function momOptionSubs(){for(const [id,ko] of [['#momFixSub',MOM_FIX],['#momOkSub',MOM_OK]]){const v=sub(ko),el=$(id);el.textContent=v;el.hidden=!v;}}
-async function momNote(){
-  if(state.momSeen||!$('#s-path').classList.contains('on'))return;
+// force: 학교에서 「엄마 쪽지가 왔어요」를 눌러 온 학생 — 「나중에」로 미뤄 momSeen이어도 쪽지를 다시 연다.
+async function momNote({force=false}={}){
+  if((!force&&state.momSeen)||!$('#s-path').classList.contains('on'))return;
   state.momSeen=true;const r=++RUN,box=$('#mom'),ph=$('#momPhoto');
   momOptionSubs();ph.src=IMG.note1;$('#momList').innerHTML='';$('#momSub').textContent=sub('공부 잘 돼? 친구 잇어? 엄마도 한국말 해 볼래. 맞아?');$('#momSub').hidden=!$('#momSub').textContent;for(const id of ['#momActs','#momLater','#momBye'])$(id).hidden=true;
   box.hidden=false;$('#s-path').inert=true;void box.offsetWidth;box.classList.add('on');$('#momCard').focus({preventScroll:true});
@@ -1657,9 +1658,9 @@ window.__seoulFrame=Object.freeze({
   unlock(){SND.unlock();},
   // 1화 끝 띠를 누른 순간에도 소리를 깨운다
   wake(){SND.unlock();},
-  start({at='title',handoff=false,arrival=null,replay=false}={}){
+  start({at='title',handoff=false,arrival=null,replay=false,part=null}={}){
     loadState(arrival);insets();if(replay)state.replayOf=arrival;
-    if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}momMaybe();return;}
+    if(at==='road'){state.prologue=true;warm(WARM.road(state.dream));buildRoad();$('#s-title').classList.remove('on');show('s-path');const r=$('#road');r.scrollTop=r.scrollHeight;ambient(IMG[state.dream+'Goal']);if(SND.ctx?.state==='running'){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}else{const go=()=>{document.removeEventListener('pointerdown',go);if($('#s-path').classList.contains('on')){SND.play('bgm_campus',{vol:.45,fade:1.5});SND.play('amb_campus',{vol:.6,fade:1.5,bus:'amb'});}};document.addEventListener('pointerdown',go);}if(part==='mom'&&episodeDone())setTimeout(()=>momNote({force:true}),reduce?50:250);else momMaybe();return;}
     warm(WARM.first);ambient(IMG.concert);
     document.body.classList.toggle('handoff',handoff);
     $('#titleSkip').hidden=!state.dreamPicked;

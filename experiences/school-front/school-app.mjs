@@ -36,10 +36,13 @@ const TXT={
  idCard:t('학생증','Student ID','Оюутны үнэмлэх'),school:t('새솔대학교','Saesol University','Сэсол их сургууль'),idNone:t('학생증은 서울행에서 만들어요.','You make your ID on the road to Seoul.','Үнэмлэхээ Сөүл рүү явах замд хийнэ.'),name:t('이름','Name','Нэр'),change:t('꿈 · 언어 바꾸기','Change dream or language','Мөрөөдөл, хэлээ солих'),
  week:t('이번 주 계획','This week','Энэ долоо хоног'),weekNone:t('이번 주 계획이 아직 없어요. 목표를 적으면 생겨요.','No plan yet. Add a goal to get one.','Төлөвлөгөө алга. Зорилгоо бичвэл гарна.'),
  review:t('다시 보기','Review','Давталт'),reviewNone:t('지금은 다시 볼 말이 없어요.','Nothing to review right now.','Одоогоор давтах үг алга.'),reviewTap:t('뜻을 떠올린 뒤 눌러 보세요.','Think of the meaning, then tap.','Утгыг бодоод дараарай.'),got:t('떠올렸어요','I remembered','Санаанд орсон'),later:t('다음에 다시','Again later','Дараа дахин'),
- reminder:t('알림 받기','Reminders','Сануулга'),reminderQ:t('몇 시에 알려 드릴까요?','What time should I remind you?','Хэдэн цагт сануулах вэ?'),none:t('안 받을래요','No reminders','Авахгүй'),
+ reminder:t('알림 받기','Reminders','Сануулга'),reminderQ:t('몇 시에 알려 드릴까요?','What time should I remind you?','Хэдэн цагт сануулах вэ?'),none:t('안 받을래요','No reminders','Авахгүй'),reminderAuto:t('알아서 (보통 저녁 7시)','Auto (usually 7 pm)','Автомат (ихэвчлэн 19:00)'),
  brief:t('이 활동은 SYNK WORLD 앱에서 열려요.','This opens in the SYNK WORLD app.','Энэ үйл ажиллагаа SYNK WORLD апп дээр нээгдэнэ.'),briefInstead:t('지금 여기서는 4급 문형을 풀 수 있어요.','Right now you can practise level 4 grammar here.','Одоо энд 4-р түвшний дүрэм бодож болно.'),
  first:t('먼저 해 볼래요','Try it first','Түрүүлээд үзье'),
 };
+// 학교 알림 종이의 시각 = WORLD 알림 정책 시각(world-reminders REMINDER_POLICY.hours). 앱 다리(world-school-entry)가 같은 목록 밖 시각을 거절한다.
+const REMINDER_SLOTS=[9,12,15,18,20];
+const REMINDER_LABELS={9:t('오전 9시','9 am','09:00'),12:t('낮 12시','12 pm','12:00'),15:t('오후 3시','3 pm','15:00'),18:t('저녁 6시','6 pm','18:00'),20:t('저녁 8시','8 pm','20:00')};
 const GOALS=[['travel',t('여행','Travel','Аялал')],['people',t('사람들과 어울리기','Getting on with people','Хүмүүстэй нөхөрлөх')],['life',t('한국 생활','Living in Korea','Солонгост амьдрах')],['work',t('일','Work','Ажил')],['culture',t('문화','Culture','Соёл')],['exam',t('시험','Exams','Шалгалт')]];
 const LEVEL_NAMES={word:t('낱말','Words','Үг'),easy:t('쉬운 말','Easy','Хялбар'),normal:t('보통','Normal','Энгийн')};
 const WEEK=[t('일','Su','Ня'),t('월','Mo','Да'),t('화','Tu','Мя'),t('수','We','Лх'),t('목','Th','Пү'),t('금','Fr','Ба'),t('토','Sa','Бя')];
@@ -177,7 +180,9 @@ function renderHero(){
  // 서하가 먼저 말하지 않아도(말 걸기를 껐거나 할 말이 없어도) 만난 뒤에는 물어볼 수 있다.
  const asker=speaks?sp.speaker:isMet('seoha')?'seoha':null;
  const reason=sp.reason?{...(S.plan?.reasonUi||{}),ko:sp.reason}:TXT.pick;
- const line=speaks?sp.line:lineOf({ko:reason.ko,en:reason.en||'',mn:reason.mn||''});
+ // 이유가 이미 화면 언어 글이면(reasonUi[lang]이 reason과 같으면) 한 번만, 그 언어의 lang으로 보인다 — 같은 줄이 두 번 나오지 않게.
+ const sameUi=S.lang!=='ko'&&!!sp.reason&&reason[S.lang]===sp.reason;
+ const line=speaks?sp.line:sameUi?{show:'tr-first',tr:sp.reason,text:''}:lineOf({ko:reason.ko,en:reason.en||'',mn:reason.mn||''});
  put(hero,`${asker?`<button class="who" id="askopen" type="button" aria-label="${esc(asker==='seoha'?ui(TXT.askAria):ui(nameOf(asker)))}"><img src="${personView(asker,S.dream).face}" alt="">${speaks?kt(nameOf(asker)):`<span>${esc(ui(TXT.askAria))}</span>`}${NEXT}</button>`:''}<div class="hero-line">${lineHtml(line,'span',main=>`<h1><button type="button" id="herogo">${main}</button></h1>`)}</div>${sp.answers?`<div class="hero-a">${sp.answers.map((a,i)=>`<button type="button" data-a="${i}" lang="ko">${esc(a.ko)}${small(a)}</button>`).join('')}</div>`:''}`);
  $('#askopen')?.addEventListener('click',()=>asker==='seoha'?openAsk():enterRoom(SCHOOL_PEOPLE[asker].room));
  $('#herogo').addEventListener('click',goToday);
@@ -345,9 +350,21 @@ async function enterRoom(id,i=null){
 
 // ── 물건 열기 ── 학교 안에서 여는 것(panel)과 host가 여는 것. 열 데가 없으면 막힌 단추 대신 안내판을 연다.
 const OWN=new Set(['topik4','keep4','mock','settings']);
-async function openItem(roomId,it){
+// 그 물건이 오늘 추천 자리(「오늘」 표시)인가.
+function isTodayItem(roomId,it){
+ const sel=S.plan?.selected;if(!sel||roomOfRoute(sel)!==roomId)return false;
+ const r=roomOf(roomId,S.dream),idx=r?r.items.findIndex(x=>itemId(x)===itemId(it)):-1;
+ return idx>=0&&itemOfRoute(sel,S.dream)===idx;
+}
+async function openItem(roomId,it,{planTried=false}={}){
  const key=itemId(it);if(!S.visited.includes(key)){S.visited=[...S.visited,key];host.markVisited(key);}
  if(S.native&&it.phoneOnly){toast(ui(TXT.phone));return;}
+ // 「오늘」 표시 물건은 앱의 오늘 추천을 먼저 연다. 여는 곳이 없을 때(unavailable)만 학교 종이 · 물건 길로 넘어가고, 사라진 추천(stale)이면 아무것도 대신 열지 않는다.
+ if(!planTried&&isTodayItem(roomId,it)){
+  const sel=S.plan.selected;place.bump();
+  const mine=here(),r=await host.open({kind:'plan',token:sel.token||sel.id,selected:sel});
+  if(!mine()||trouble(r)||!r.unavailable||r.stale)return;
+ }
  if(it.panel&&OWN.has(it.panel)){openPaper(it.panel,{section:it.route.section});return;}
  place.bump();
  const mine=here(),r=await host.open({...it.route,room:roomId,item:key});
@@ -361,9 +378,10 @@ async function startToday(){
  const sel=S.plan?.selected;if(!sel){openDoor();return;}
  place.bump();
  const mine=here(),r=await host.open({kind:'plan',token:sel.token||sel.id,selected:sel});
- if(!mine()||trouble(r)||!r.unavailable)return;
+ // stale = 고른 추천이 그사이 계획에서 사라졌다 — 옛 추천의 자리 물건을 열지 않고 새로 읽은 오늘의 하루에 머문다.
+ if(!mine()||trouble(r)||!r.unavailable||r.stale)return;
  const id=roomOfRoute(sel),i=itemOfRoute(sel,S.dream);
- if(id&&i>=0)openItem(id,roomOf(id,S.dream).items[i]);else openDoor();
+ if(id&&i>=0)openItem(id,roomOf(id,S.dream).items[i],{planTried:true});else openDoor();
 }
 
 // ══ 종이(자리 안에서 열리는 화면) ══
@@ -453,8 +471,11 @@ const PANELS={
  goal(body){
   title(TXT.goal);
   put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.goalQ))}</h2><div class="opts wrap">${GOALS.map(([k,o])=>choice(S.goal.goal===k,`data-goal="${k}"`,o)).join('')}</div></section><label class="field"><span>${esc(ui(TXT.examDate))}</span><input type="date" id="gdate" min="${esc(today())}" value="${esc(S.goal.examDate||'')}"><small>${esc(ui(TXT.examNote))}</small></label></div>`);
-  const save=async patch=>{S.goal={...S.goal,...patch};S.facts={...S.facts,examDate:S.goal.examDate||null};saveNote(await host.saveGoal(S.goal));};
-  $$('[data-goal]',body).forEach(b=>b.addEventListener('click',()=>{save({goal:b.dataset.goal});$$('[data-goal]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});}));
+  // 바뀐 칸만 보낸다 — 목표만 눌렀는데 화면에 남은 옛 날짜를 계정에 다시 쓰지 않게.
+  // 틀의 답을 받은 뒤에만 화면을 바꾼다. 앱의 학습 목표 창을 열었으면(opened) 아직 저장한 것이 아니니 토스트도 고른 표시도 두지 않는다 — 창이 닫히면 returned()가 다시 그린다.
+  const save=async(patch,mark)=>{const mine=here(),r=await host.saveGoal(patch);if(r?.opened)return;if(failed(r)){saveNote(r);return;}
+   S.goal={...S.goal,...patch};S.facts={...S.facts,examDate:S.goal.examDate||null};if(mine())mark?.();saveNote(r);};
+  $$('[data-goal]',body).forEach(b=>b.addEventListener('click',()=>save({goal:b.dataset.goal},()=>$$('[data-goal]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));}))));
   $('#gdate').addEventListener('change',e=>save({examDate:e.target.value||null}));
  },
  id(body){
@@ -466,7 +487,8 @@ const PANELS={
   title(TXT.week);
   put(body,`<div class="slim">${S.week.length?`<ul class="rows go">${S.week.map((w,i)=>`<li><button type="button" data-w="${i}"><b lang="ko">${w.today?`<i class="tdot"></i><span class="sr" lang="${S.lang}">${esc(ui(TXT.todayMark))}</span>`:''}${esc(w.name?.ko||'')}</b>${small(w.name)}${ARROW}</button></li>`).join('')}</ul>`:`<p class="k-why">${esc(ui(TXT.weekNone))}</p><div class="q-next"><button type="button" class="ink" id="wgoal"><b>${esc(ui(TXT.goal))}</b>${ARROW}</button></div>`}</div>`);
   $('#wgoal')?.addEventListener('click',()=>openPaper('goal'));
-  $$('[data-w]',body).forEach(b=>b.addEventListener('click',async()=>{const w=S.week[+b.dataset.w];if(!w)return;const mine=here();if(w.panel&&(OWN.has(w.panel)||PANELS[w.panel])){if(!OWN.has(w.panel)){const r=await host.open(w.route);if(!mine()||trouble(r)||!r.unavailable)return;}openPaper(w.panel);return;}const r=await host.open(w.route);if(mine()&&!trouble(r)&&r.unavailable)toast(ui(TXT.fail));}));
+  // 이번 주 계획의 「시험처럼 풀기」는 앱의 자기 급수 모의고사가 먼저다(없을 때만 학교 4급 모의고사 종이). 도서관 물건의 4급 모의고사는 그대로 학교 안에서 연다.
+  $$('[data-w]',body).forEach(b=>b.addEventListener('click',async()=>{const w=S.week[+b.dataset.w];if(!w)return;const mine=here(),own=OWN.has(w.panel)&&w.panel!=='mock';if(w.panel&&(own||PANELS[w.panel])){if(!own){const r=await host.open(w.route);if(!mine()||trouble(r)||!r.unavailable)return;}openPaper(w.panel,{section:w.route?.section});return;}const r=await host.open(w.route);if(mine()&&!trouble(r)&&r.unavailable)toast(ui(TXT.fail));}));
  },
  review(body){
   title(TXT.review);let i=0,busy=false;
@@ -488,10 +510,13 @@ const PANELS={
     const next=reviewStep(S.due,i,b.dataset.r);S.due=next.due;i=next.i;if(next.close){closePaper();return;}draw();$('.rev-card',body)?.focus({preventScroll:true});}));};
   draw();
  },
+ // 선택지는 WORLD 알림 정책(world-reminders REMINDER_POLICY.hours)과 같다: 알아서(최근 공부 시간대 · 없으면 저녁 7시) · 오전 9시 · 낮 12시 · 오후 3시 · 저녁 6시 · 저녁 8시 · 안 받음.
+ // 조용한 시간(21시~9시)은 고를 수 없다.
  reminder(body){
-  title(TXT.reminder);const label=h=>({ko:`저녁 ${h-12}시`,en:`${h-12} pm`,mn:`${h}:00`});
-  put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.reminderQ))}</h2><div class="opts wrap">${[19,20,21].map(h=>choice(S.reminder.hour===h,`data-h="${h}"`,label(h))).join('')}${choice(S.reminder.hour===0,'data-h="0"',TXT.none)}</div></section></div>`);
-  $$('[data-h]',body).forEach(b=>b.addEventListener('click',async()=>{S.reminder={hour:+b.dataset.h};$$('[data-h]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});saveNote(await host.saveReminder(S.reminder));}));
+  title(TXT.reminder);const label=h=>REMINDER_LABELS[h];
+  const cur=S.reminder?.hour===null?'auto':S.reminder?.hour,key=b=>b.dataset.h==='auto'?'auto':+b.dataset.h;
+  put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.reminderQ))}</h2><div class="opts wrap">${choice(cur==='auto','data-h="auto"',TXT.reminderAuto)}${REMINDER_SLOTS.map(h=>choice(cur===h,`data-h="${h}"`,label(h))).join('')}${choice(cur===0,'data-h="0"',TXT.none)}</div></section></div>`);
+  $$('[data-h]',body).forEach(b=>b.addEventListener('click',async()=>{S.reminder={hour:key(b)};$$('[data-h]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));});saveNote(await host.saveReminder(S.reminder));}));
  },
  brief(body,{item:it,room:id}){
   const r=roomOf(id,S.dream);title(it.name);

@@ -508,7 +508,29 @@ export function createWorldReminders({owner,storage=globalThis.localStorage,targ
  // 떠날 때(pagehide · 화면 숨김): 모으던 다시 잡기(400ms)를 바로 돌려 막 낸 답의 「오늘 공부함」이 요약에 들게 한다(설계 검토 P2-6).
  // app-shell이 push.flush(이 함수)로 부른다 — 그 안에서 나가는 요약은 떠남으로 간다.
  function flushPending(){if(stopped||!pending)return;clearTimeout(pending);pending=null;refresh();}
- return {refresh,schedule,tick,askMarkup,examMarkup,examChanged,consentMarkup,settingsMarkup,bindSettings,command,opened,openKind,forgetPending,flushPending,
+ // 다른 화면(새솔대학교 알림 종이 — world-school-entry saveReminder)이 고른 값을 설정 시트와 같은 길로 적용한다. 누른 동작 안에서 불러야 권한 창이 뜬다.
+ // 끄기는 이 기기의 2단 구독까지 지운다. 켜기는 이 기기가 알림을 실제로 울릴 수 있을 때만 성공이다: 2단이 켜진 계정 · 1단 권한이 있는 기기 ·
+ // 처음 묻는 1단 기기에서 허락을 받은 때. 휴대폰에서 2단을 아직 켜지 않았으면(동의 상자가 필요하다) 또는 권한이 막혔으면 실패를 돌려준다.
+ async function applyChoice({enabled,hour}={}){
+  if(stopped||typeof enabled!=='boolean')return {ok:false,error:true};
+  if(!enabled){
+   if(!save(updateReminderSettings(load(),{enabled:false},now())))return {ok:false,error:true};
+   refresh();
+   if(pushDevice()){let result=null;try{result=await disablePush({localOff:true});}catch{return {ok:false,error:true};}if(!result||pushDevice())return {ok:false,error:true};}
+   repaint();return {ok:true};
+  }
+  if(hour!==null&&!REMINDER_POLICY.hours.includes(hour))return {ok:false,error:true};
+  const turnOn=()=>{let state=load();if(!state.consent)state=answerReminderAsk(state,'yes',now());if(!save(updateReminderSettings(state,{enabled:true,hour},now())))return {ok:false,error:true};
+   refresh();if(push)syncSettings();rerenderSettings();repaint();return {ok:true};};
+  const {supported,permission}=support();
+  if(pushActive()||(supported&&permission==='granted'))return turnOn();
+  if(supported&&permission==='default'){
+   const answer=await permit();if(stopped)return {ok:false,error:true};
+   return answer==='granted'?turnOn():{ok:false,error:true};
+  }
+  return {ok:false,error:true};
+ }
+ return {refresh,schedule,tick,askMarkup,examMarkup,examChanged,consentMarkup,settingsMarkup,bindSettings,command,opened,openKind,forgetPending,flushPending,applyChoice,
   metrics:()=>({owner,state:load(),plan:last,support:support(),push:remote(),hour:last?last.hour:reminderHour({hour:load().hour,now:now(),offset}).hour}),
   dispose(){stopped=true;clearInterval(timer);timer=null;clearTimeout(pending);pending=null;unwatch?.();unwatch=null;unbindPush?.();target.removeEventListener?.('focus',onVisible);target.document?.removeEventListener?.('visibilitychange',onVisible);}};
 }
