@@ -1,6 +1,6 @@
 /* 「자동 답장 비서」(무료 1 · 2, 12-04) 작업 화면의 줄 자료. DOM이 없다.
    본체(desktop/src/office-feature-auto-reply.cjs snapshot)의 판을 화면이 쓸 꼴로 옮긴다: 채널 둘, 초안 줄과 상태, 큰 결론 문장, 설정 요약, 오류 문구.
-   이 화면은 보내지 않는다. 초안을 고치고 복사하거나 메일 앱으로 넘기는 데까지다.
+   본체가 확인한 공식 메일 발송 연결(snap.mailSend, snap.channels)이 있을 때만 확인함으로 둔 메일 초안을 공식 메일로 보낸다(12-04 후속 1번). 없으면 복사하거나 메일 앱으로 넘기는 데까지다.
    화면 글에는 가운뎃점과 줄표를 쓰지 않고, 개발자 말 대신 평범한 말을 쓴다. 시험: desktop/tests/office-auto-reply-room.test.mjs */
 import { looksSecret } from './office-employee-rules-model.mjs';
 
@@ -16,6 +16,9 @@ export const REPLY_TONES = Object.freeze([
   Object.freeze({ id: 'formal', name: '격식 있고 차분하게', description: '공식 안내에 어울리는 차분하고 단정한 존댓말로 답합니다.' }),
 ]);
 export const REPLY_WARN = '확인되지 않은 가격, 할인, 환불이나 납품 약속이 들어 있을 수 있습니다. 보내기 전에 내용을 확인하고 고쳐 주세요.';
+export const REPLY_SEND_NAMES = Object.freeze({ gmail: 'Gmail', outlook: 'Outlook' });
+/* 사람이 채워야 할 빈자리: 「(가격을 알려 주세요)」 */
+export const REPLY_PLACEHOLDER = /「\(|알려 주세요\)」/;
 export const REPLY_SECRET = '비밀번호나 로그인 키로 보이는 글이 있습니다. 그 부분을 지워야 저장하거나 복사할 수 있습니다.';
 
 const CODE_SAY = Object.freeze({
@@ -43,7 +46,45 @@ const CODE_SAY = Object.freeze({
   FORBIDDEN: '이 계정에서는 자동 답장 비서를 쓸 수 없습니다.',
   SIGN_IN_REQUIRED: '로그인을 확인하는 중입니다. 잠시 뒤 다시 해 주세요.',
   AUTH_CHANGED: '로그인이 바뀌어 하지 않았습니다.',
+  NOT_SUPPORTED: '이 글은 공식 메일로 보낼 수 없습니다. 복사해서 보내 주세요.',
+  CONSENT_REQUIRED: '공식 메일 발송이 연결되어 있지 않습니다. 메일 탭에서 발송을 연결하거나 복사해서 보내 주세요.',
+  APPROVAL_REQUIRED: '확인함으로 표시한 답장만 보낼 수 있습니다.',
+  HUMAN_REVIEW_REQUIRED: '확인할 약속이 남아 있어 보내지 않았습니다. 글을 고친 뒤 다시 확인해 주세요.',
+  DRAFT_INCOMPLETE: '채워야 할 빈자리가 남아 있어 보내지 않았습니다.',
+  ALREADY_SENT: '이미 공식 메일로 보낸 답장입니다.',
+  MAIL_CONFIG: '이 PC에는 공식 메일 발송 설정이 아직 없습니다. 지금은 복사해서 보내 주세요.',
+  MAIL_SCOPE: '메일 보내기 권한만 허락해 주셔야 연결됩니다. 다시 연결해 주세요.',
+  MAIL_CANCELLED: '메일 발송 연결을 마치지 않았습니다.',
+  MAIL_TIMEOUT: '동의를 기다리는 시간이 지났습니다. 다시 연결해 주세요.',
+  MAIL_RECONNECT: '메일 발송 연결이 끊겼습니다. 다시 연결해 주세요.',
+  MAIL_CHANGED: '연결한 메일 계정이 바뀌어 보내지 않았습니다. 다시 연결해 주세요.',
+  MAIL_NOT_CONNECTED: '공식 메일 발송이 연결되어 있지 않습니다.',
+  MAIL_BUSY: '앞의 메일 일을 하는 중입니다. 끝나면 다시 눌러 주세요.',
+  MAIL_LIMIT: '메일 서비스의 보내기 한도에 닿았습니다. 잠시 뒤 다시 해 주세요.',
+  MAIL_REJECTED: '메일 서비스가 이 메일을 받지 않았습니다. 받는 사람 주소와 제목을 확인해 주세요.',
+  MAIL_STORAGE: '메일 발송 연결을 안전하게 저장하지 못했습니다.',
+  MAIL_NETWORK: '메일 서비스에 닿지 못했습니다. 잠시 뒤 다시 해 주세요.',
+  MAIL_SEND_UNCERTAIN: '발송 결과를 확인하지 못했습니다. 보낸편지함을 확인한 뒤 선택해 주세요.',
+  MAIL_TOO_MANY_UNCERTAIN: '발송 결과를 확인하지 못한 답장이 너무 많이 쌓여 새로 보내지 않았습니다. 보낸편지함을 확인한 뒤 남은 답장을 먼저 정리해 주세요.',
+  MAIL_SEND_IN_PROGRESS: '이 답장을 공식 메일로 보내는 중입니다. 끝날 때까지 메일 앱으로 넘기거나 고칠 수 없습니다.',
+  MAIL_CONFIG_PROJECT_SHARED: '이 PC의 Gmail 보내기 설정이 메일 읽기 설정과 묶여 있어, 보내기 연결을 끊으면 읽기 연결도 함께 끊길 수 있습니다. 그래서 연결하지 않았습니다. 지금은 복사해서 보내 주세요.',
+  MAIL_SENDER_CHANGED: '보내는 메일 계정이 확인할 때와 달라 보내지 않았습니다. 보내는 계정을 다시 확인해 주세요.',
+  MAIL_DRAFT_CHANGED: '확인한 뒤 답장 글이 바뀌어 보내지 않았습니다. 글을 다시 확인해 주세요.',
+  MAIL_DISCONNECTED: '메일 발송 연결이 해제되어 보내지 않았습니다.',
 });
+/* 보냈는지 모르는 답장의 안내 */
+export const REPLY_UNCERTAIN = '발송 결과를 확인하지 못했습니다. 보낸편지함을 확인한 뒤 선택해 주세요.';
+/* 연결 해제 뒤 안내. Gmail은 Google 쪽 권한까지 거두었는지, Outlook은 Microsoft 계정 권한 페이지를 알린다 */
+export function replyDisconnectSay(provider, revoked, readKept = false) {
+  const name = REPLY_SEND_NAMES[provider] || '메일';
+  // 메일 읽기 연결을 지키려고 Google 쪽 권한을 일부러 두었다. 연결된 앱에서 지우라고 권하면 읽기 연결까지 끊긴다
+  if (provider === 'gmail' && readKept) return `${name} 공식 발송 연결을 이 PC에서 해제했습니다. 메일 읽기 연결이 함께 끊기지 않도록 Google 계정의 권한은 그대로 두었습니다.`;
+  if (provider === 'gmail') return revoked ? `${name} 공식 발송 연결을 해제하고 Google 계정의 권한도 거두었습니다.`
+    : `${name} 공식 발송 연결을 이 PC에서 해제했습니다. Google 계정의 권한은 거두지 못했으니 Google 계정 설정의 연결된 앱에서 솔리오를 지워 주세요.`;
+  return `${name} 공식 발송 연결을 이 PC에서 해제했습니다. Microsoft 계정의 앱 권한 페이지에서도 솔리오의 권한을 해제할 수 있습니다.`;
+}
+/* 발송 설정이 없는 PC에서 연결 단추를 눌렀을 때 */
+export const replySendSetup = name => `${name} 공식 발송 설정이 이 PC에 아직 없습니다. 지금은 답장을 복사해서 보내 주세요.`;
 /* 같은 LIMIT라도 페이지 등록에서는 열 곳 한도, 그 밖에서는 구독 한도다 */
 export const replyCodeSay = (code, action = '') => (code === 'LIMIT' && action === 'sns-page-add' ? 'SNS 페이지는 열 곳까지 등록할 수 있습니다.'
   : code && Object.hasOwn(CODE_SAY, code) ? CODE_SAY[code] : '하지 못했습니다. 잠시 뒤 다시 해 주세요.');
@@ -74,8 +115,8 @@ export function replyStatus(d) {
   switch (d?.status) {
     case 'writing': return { label: '작성 중', tone: 'dim' };
     case 'failed': return { label: '쓰지 못함', tone: 'block' };
-    case 'approved': return { label: '확인함', tone: '' };
-    case 'sent': return { label: '보냄', tone: 'dim' };
+    case 'approved': return d.delivery === 'sending' ? { label: '보내는 중', tone: 'dim' } : d.delivery === 'uncertain' ? { label: '발송 확인 필요', tone: 'block' } : { label: '확인함', tone: '' };
+    case 'sent': return { label: d.delivery === 'sent' ? '공식 메일로 보냄' : '보냄', tone: 'dim' };
     case 'dismissed': return { label: '숨김', tone: 'dim' };
     default: return d?.safetyWarning ? { label: '주의 확인 필요', tone: 'block' } : { label: '초안 준비됨', tone: 'gold' };
   }
@@ -95,7 +136,13 @@ export function replyItem(d, snap) {
   return { id: d.id, channel: d.channel, where: page ? `${page.platform} ${page.label}`.trim() : d.channel === 'mail' ? '메일' : 'SNS 댓글',
     sender: str(d.sender) || '보낸 사람 모름', replyTo: str(d.replyTo), subject: str(d.subject), incoming: str(d.incomingText), reply: str(d.replyText), status: d.status, prevStatus: ['pending', 'approved', 'sent', 'failed'].includes(d.prevStatus) ? d.prevStatus : '', pageId: str(d.pageId), wasSent: d.wasSent === true || d.status === 'sent',
     badge: replyStatus(d), warning: d.safetyWarning === true && d.status !== 'sent', when: replyWhen(d.at), at: Number(d.at) || 0,
-    mailto: /^mailto:/i.test(mailto) ? mailto : '', whole: d.mailto?.body !== false };
+    mailto: /^mailto:/i.test(mailto) && d.delivery !== 'sending' && d.delivery !== 'uncertain' ? mailto : '', whole: d.mailto?.body !== false,
+    delivered: d.delivery === 'sent', sentWhen: replyWhen(d.sentAt ?? NaN), sentProvider: REPLY_SEND_NAMES[d.sentProvider] || '', sentTo: str(d.sentTo),
+    // 지금 공식 메일로 보내는 중인 답장(본체가 진행 중 발송으로 알려 준 것). 메일 앱 열기 · 고치기 · 정리를 막는다
+    sending: d.delivery === 'sending',
+    // 보냈는지 모르는 답장(발송 도중 끊김). 손님이 보낸편지함을 본 뒤 정리한다
+    uncertain: d.delivery === 'uncertain', tryWhen: replyWhen(d.sendAttemptedAt ?? NaN), tryProvider: REPLY_SEND_NAMES[d.sendProvider] || '', tryFrom: str(d.sendFrom), tryTo: str(d.sendTo),
+    approvalHash: /^[0-9a-f]{64}$/.test(str(d.approvalHash)) ? d.approvalHash : '' };
 }
 /* 채널의 초안 줄(새것이 먼저). hidden이면 숨긴 것만 */
 export function replyItems(snap, channel, hidden = false) {
@@ -141,4 +188,42 @@ export const attachesAutoReply = d => ['마케팅부', '고객지원부', '운�
 export function replyTaskLine(task) {
   if (task && ['queued', 'running'].includes(task.status)) return { line: '답장 초안을 쓰고 있습니다', when: '' };
   return { line: '메일과 SNS 댓글의 답장 초안을 씁니다', when: '' };
+}
+
+/* 본체가 준 공식 메일 발송 연결. 본체가 이 판을 주지 않으면 null이고 화면은 예전과 같다 */
+export function replyMailSend(snap) {
+  const m = snap?.mailSend;
+  if (!m || m.available !== true) return null;
+  const connections = arr(m.connections).filter(c => c && Object.hasOwn(REPLY_SEND_NAMES, c.provider) && str(c.address))
+    .map(c => ({ provider: c.provider, name: REPLY_SEND_NAMES[c.provider], address: c.address, reconnect: c.reconnect === true }));
+  return { configured: { gmail: m.configured?.gmail === true, outlook: m.configured?.outlook === true }, connections, usable: connections.filter(c => !c.reconnect) };
+}
+/* 메일 채널에 공식 발송 동의가 있는지. 본체의 channels와 연결 목록이 모두 그렇다고 할 때만 참이다 */
+export const replyOfficial = snap => snap?.channels?.mail?.officialConsent === true && (replyMailSend(snap)?.usable.length || 0) > 0;
+/* 공식 메일로 보낼 수 없는 까닭. 없으면 빈 글 */
+export function replySendBlock(it) {
+  if (it.warning) return '확인할 약속이 남아 있어 보낼 수 없습니다. 글을 고쳐 저장한 뒤 다시 확인함으로 표시해 주세요.';
+  if (REPLY_PLACEHOLDER.test(it.reply)) return '채워야 할 빈자리가 남아 있어 보낼 수 없습니다. 괄호 안의 내용을 채워 저장한 뒤 다시 확인함으로 표시해 주세요.';
+  return '';
+}
+/* 받는 사람 · 보내는 주소 하나. 본체(office-auto-reply-mail-send.cjs addressOK) · preload(officeSendAddress)와 같은 규칙이다.
+   o'connor 같은 따옴표 글자는 되고, 연속 점 · 앞뒤 점 · 빈칸 · 꺾쇠 · 쉼표 · 제어 글자 · 숫자뿐인 끝 이름은 받지 않는다 */
+const ADDRESS_LOCAL = /^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+const ADDRESS_DOMAIN = /^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+export function replyAddressOK(v) {
+  if (typeof v !== 'string' || !v || v.length > 254 || /[\x00-\x20\x7f-\x9f\u2028\u2029]/.test(v)) return false;
+  const at = v.lastIndexOf('@');
+  if (at < 1 || at !== v.indexOf('@')) return false;
+  const local = v.slice(0, at), domain = v.slice(at + 1);
+  return local.length <= 64 && ADDRESS_LOCAL.test(local) && ADDRESS_DOMAIN.test(domain) && !/^\d+$/.test(domain.split('.').at(-1));
+}
+/* 보낼 주소의 처음 값: 답장 받을 주소, 없으면 보낸 사람의 주소 */
+export function replySendTo(it) {
+  const raw = str(it.replyTo) || str(it.sender), inner = /<([^<>\s]+)>\s*$/.exec(raw)?.[1] ?? raw.trim();
+  return replyAddressOK(inner) ? inner : '';
+}
+/* 보낼 제목의 처음 값: 「Re: 받은 제목」, 없으면 「문의 답장」 */
+export function replySendSubject(it) {
+  const s = str(it.subject).replace(/\s+/g, ' ').trim();
+  return [...(s ? (/^re\s*:/i.test(s) ? s : 'Re: ' + s) : '문의 답장')].slice(0, REPLY_LIMIT.subject).join('');
 }

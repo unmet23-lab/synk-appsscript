@@ -6,21 +6,59 @@
  * - AI는 도구 없는 JSON 차례로 답장 글만 쓴다. 받은 글은 남이 쓴 자료라 매번 바뀌는 울타리 안에 넣고 그 안의 지시를 따르지 않게 한다.
  * - 주입한 replyTurn이 있으면 바로 쓰고, 없으면 업무 줄(submitFeature → run)이 쓴다. 업무 줄에 선 초안은 status 'writing'이다.
  * - 근거 없는 가격 · 납품 약속은 office-quote-draft의 ungrounded로, 할인 · 무료 · 환불 약속은 이 파일의 promises로 찾아 경고를 붙인다.
+ * - 공식 메일 발송(12-04 후속 1번): 본체가 넣어 준 ctx.mailSend(office-auto-reply-mail-send.cjs)의 발송 동의가 있을 때만 메일 초안을 보낸다.
+ *   공식 동의 여부(channels.mail.officialConsent)는 늘 ctx.mailSend.status()에서 짓고 list.json에 적힌 값은 보지 않는다. SNS 댓글은 공식 길이 없어 초안만 쓴다.
+ *   draft-send는 메일 초안이고, 사람이 확인함(approved)으로 둔 글이며, 약속 경고(safetyWarning)와 빈자리가 없고, 아직 보내지 않았을 때만 한 번 보낸다.
+ *   화면이 확인 창에 고정한 제공자 · 보내는 주소 · 승인 판본(approvalHash)을 반드시 받고, 지금 연결 · 지금 글과 다르면 보내지 않는다(첫 연결로 물러나지 않는다).
+ * - 중복 발송 막기: 보내기 요청 바로 앞에 drafts.json의 그 초안에 「보내는 중」(delivery 'sending'과 시도 번호 · 시각 · 제공자 · 주소 · 제목 · 승인 판본)을 먼저 적는다.
+ *   적지 못하면 보내지 않는다. 요청이 나가기 전에 멈춘 것만 확인함으로 되돌리고, 나간 뒤 답이 끊겼거나 보낸 기록을 적지 못했으면 'uncertain'으로 둔다.
+ *   앱이 꺼져 'sending'이 남았으면 읽을 때 'uncertain'으로 본다. 'uncertain'은 다시 보내지 않고, 손님이 보낸편지함을 본 뒤
+ *   draft-resolve-uncertain(mark-sent · reopen-approved)으로만 정리한다.
+ * - 보내기를 누른 순간(토큰 갱신 중 포함)부터 그 초안은 이 앱의 「보내는 중」 집합(sending)에 들고, 화면에는 delivery 'sending'으로 보인다(방을 닫았다 열어도 같다).
+ *   보내는 중 · 보냈는지 모름인 초안은 메일 앱(mailto)으로 넘기지 않는다(MAIL_SEND_IN_PROGRESS · MAIL_SEND_UNCERTAIN). 초안 보관 정리(40건)도 이 초안들은 지우지 않는다.
+ * - 본체가 refused 없이 dispatched: true로 실패를 알리면(5xx 등) 보냈는지 모르는 것으로 본다. 4xx로 분명히 받지 않은 것만 확인함으로 되돌린다.
  */
 const path = require('node:path');
-const {randomUUID, randomBytes} = require('node:crypto');
+const {randomUUID, randomBytes, createHash} = require('node:crypto');
 const {hasSecret, CONTROL} = require('./solio-member-file.cjs');
 const {assertInside} = require('./office-feature-files.cjs');
 const {ungrounded} = require('./office-quote-draft.cjs');
 const {quoteAddress, MAILTO_MAX} = require('./quote-mailto.cjs');
+const {addressOK, subjectOK} = require('./office-auto-reply-mail-send.cjs');
 
 const id = 'auto-reply';
 const fail = code => Object.assign(new Error(code), {code});
 const running = new Set();
 /* 초안 줄은 남겼고 업무 줄에는 아직 서는 중인 업무 번호. 이 사이에는 업무 줄에 없어도 멈춘 것으로 보지 않는다 */
 const submitting = new Set();
+/* 공식 메일로 보내는 중인 초안('회원/부서/초안'). 같은 초안을 두 번 보내지 않고, 보내는 동안 고치거나 지우지 못하게 한다 */
+const sending = new Set();
+/* 보냈는지 모르는 초안(기록을 디스크에 적지 못한 때의 덧막이). 손님이 정리할 때까지 이 앱에서 다시 보내지 않는다. 디스크에는 'sending'이 남아 다시 켜도 'uncertain'이다 */
+const delivered = new Set();
+/* 발송 시도 칸. 보내는 중 · 보냈는지 모름 동안만 있다 */
+const ATTEMPT_KEYS = Object.freeze(['sendAttemptId', 'sendAttemptedAt', 'sendProvider', 'sendFrom', 'sendTo', 'sendSubject', 'sendApprovalHash']);
+const HASH = /^[0-9a-f]{64}$/;
+/* 승인 판본: 초안 번호와 답장 글로 짓는 결정적 SHA-256. 확인 창을 연 뒤 글이 바뀌면 달라진다 */
+const approvalHashOf = d => (d && typeof d.replyText === 'string' && d.replyText ? createHash('sha256').update('solio-auto-reply-approval\n' + d.id + '\n' + d.replyText, 'utf8').digest('hex') : '');
+const unsettled = d => d?.delivery === 'sending' || d?.delivery === 'uncertain';
+/* 최신 40건 몫 정리(보관 정리와 화면이 같이 쓴다). 보내는 중 · 보냈는지 모름(pinned)은 따로 지키고 40건 몫을 차지하지 않는다(3차 P1-2).
+   쓰는 중 초안은 늘 남기되 일반 초안 40건 몫에 든다. 나머지 일반 초안은 남은 몫만큼 최신순으로 남긴다. 순서는 바꾸지 않는다 */
+/* 5차 P1-1: 남길 몫은 받은 시각(at)이 아니라 마지막으로 손댄 시각(max(at, updatedAt))의 최신순으로 고른다. 오래된 보냈는지 모름 초안을
+   방금 정리하면 일반 초안이 되는데, 옛 at 때문에 바로 몫 밖으로 밀려 지워지지 않게 한다. keep은 몫과 상관없이 남길 초안 번호다 */
+const touchedAt = d => Math.max(d.at, Number.isSafeInteger(d.updatedAt) ? d.updatedAt : d.at);
+function keepLatest(drafts, pinned, keep = null) {
+  const fixed = d => pinned(d) || d.status === 'writing' || (keep !== null && d.id === keep);
+  let room = LIMIT.drafts - drafts.filter(d => !pinned(d) && fixed(d)).length;
+  const kept = new Set([...drafts].filter(d => !fixed(d)).sort((a, b) => touchedAt(b) - touchedAt(a)).filter(() => room-- > 0));
+  return drafts.filter(d => fixed(d) || kept.has(d));
+}
+const clearAttempt = d => { for (const k of ATTEMPT_KEYS) delete d[k]; delete d.delivery; };
+const SEND_PROVIDERS = Object.freeze(['gmail', 'outlook']);
+const SEND_NAMES = Object.freeze({gmail: 'Gmail', outlook: 'Outlook'});
+/* 초안의 빈자리: 「(가격을 알려 주세요)」처럼 사람이 채워야 하는 곳 */
+const PLACEHOLDER = /「\(|알려 주세요\)」/;
 const ACTIVE = ['queued', 'running', 'terminal', 'paused'];
-const LIMIT = Object.freeze({minMinutes: 15, maxMinutes: 1440, signature: 120, rules: 10, rule: 160, pages: 10, label: 60, handle: 100, drafts: 40, stored: 60, handled: 500,
+const LIMIT = Object.freeze({minMinutes: 15, maxMinutes: 1440, signature: 120, rules: 10, rule: 160, pages: 10, label: 60, handle: 100, drafts: 40, stored: 60, pinnedDrafts: 200, storedDrafts: 260, handled: 500,
   sender: 120, foundSender: 320, subject: 200, incoming: 3000, reply: 2000, scan: 10});
 const TURN_MS = 90_000, WRITING_MS = 30 * 60_000;
 const PLATFORMS = Object.freeze(['instagram', 'youtube', 'threads', 'x', 'blog']);
@@ -70,9 +108,23 @@ function validList(v) {
     v.sns.pages.every(p => p && UUID.test(p.id) && PLATFORMS.includes(p.platform) && lineOK(p.label, LIMIT.label) && lineOK(p.handle, LIMIT.handle) && typeof p.active === 'boolean') &&
     !!v.checked && timeOK(v.checked.mail) && timeOK(v.checked.sns);
 }
+/* 공식 발송 영수증과 발송 시도(선택 칸). 없는 옛 초안은 그대로 읽는다 */
+const addr254 = v => v === undefined || (typeof v === 'string' && v.length <= 254);
+const deliveryOK = d => [undefined, 'sent', 'sending', 'uncertain'].includes(d.delivery) && (d.sentAt === undefined || Number.isSafeInteger(d.sentAt)) &&
+  (d.sentProvider === undefined || SEND_PROVIDERS.includes(d.sentProvider)) && addr254(d.sentTo) &&
+  (d.sentMessageId === undefined || (typeof d.sentMessageId === 'string' && d.sentMessageId.length <= 512)) &&
+  (d.sendAttemptId === undefined || (typeof d.sendAttemptId === 'string' && UUID.test(d.sendAttemptId))) && (d.sendAttemptedAt === undefined || Number.isSafeInteger(d.sendAttemptedAt)) &&
+  (d.sendProvider === undefined || SEND_PROVIDERS.includes(d.sendProvider)) && addr254(d.sendFrom) && addr254(d.sendTo) &&
+  (d.sendSubject === undefined || (typeof d.sendSubject === 'string' && d.sendSubject.length <= 400)) && (d.sendApprovalHash === undefined || (typeof d.sendApprovalHash === 'string' && HASH.test(d.sendApprovalHash))) &&
+  (!unsettled(d) || typeof d.sendAttemptId === 'string');
 const validDraft = d => !!d && typeof d === 'object' && UUID.test(d.id) && ['mail', 'sns'].includes(d.channel) && STATUSES.includes(d.status) &&
-  ['sender', 'subject', 'incomingText', 'replyText'].every(k => typeof d[k] === 'string') && typeof d.safetyWarning === 'boolean' && (d.prevStatus === undefined || RESTORE.includes(d.prevStatus)) && (d.replyTo === undefined || typeof d.replyTo === 'string') && Number.isSafeInteger(d.at) && Number.isSafeInteger(d.updatedAt);
-const validDrafts = v => v?.v === 1 && Array.isArray(v.drafts) && v.drafts.length <= LIMIT.stored && v.drafts.every(validDraft) && Array.isArray(v.handled) && v.handled.every(x => typeof x === 'string') &&
+  ['sender', 'subject', 'incomingText', 'replyText'].every(k => typeof d[k] === 'string') && typeof d.safetyWarning === 'boolean' && (d.prevStatus === undefined || RESTORE.includes(d.prevStatus)) && (d.replyTo === undefined || typeof d.replyTo === 'string') && Number.isSafeInteger(d.at) && Number.isSafeInteger(d.updatedAt) && deliveryOK(d);
+/* 4차 P1-1: 보관 한도는 둘로 나눠 본다. 보내는 중 · 보냈는지 모름(pinned)은 손님이 정리할 때까지 남으므로 따로 200건까지, 일반 초안은 최신 40건에
+   쓰는 중 · 아직 정리 전 여유 20건을 더한 60건까지, 전체는 260건까지다. pinned가 쌓여도 일반 초안 몫이 줄지 않고, 파일이 BROKEN으로 읽히지 않는다.
+   pinned 200건은 draft-send가 새 발송을 받지 않아(MAIL_TOO_MANY_UNCERTAIN) 넘지 않는다 */
+const draftCounts = list => { const pinned = list.filter(unsettled).length; return {pinned, normal: list.length - pinned}; };
+const countsOK = list => { const c = draftCounts(list); return list.length <= LIMIT.storedDrafts && c.pinned <= LIMIT.pinnedDrafts && c.normal <= LIMIT.stored; };
+const validDrafts = v => v?.v === 1 && Array.isArray(v.drafts) && v.drafts.every(validDraft) && countsOK(v.drafts) && Array.isArray(v.handled) && v.handled.every(x => typeof x === 'string') &&
   (v.inFlight === undefined || (Array.isArray(v.inFlight) && v.inFlight.every(x => typeof x === 'string')));
 
 function repository(store, member, deptId, current) {
@@ -93,12 +145,24 @@ function repository(store, member, deptId, current) {
     check,
     line: work => store.line(member, async () => { check(); return work(); }),
     list: () => read('list.json', emptyList(), validList),
-    drafts: async () => { const v = await read('drafts.json', emptyDrafts(), validDrafts); v.inFlight ??= []; return v; },
+    /* 이 앱에서 보내는 중이 아닌데 'sending'으로 남은 초안은 발송 도중 앱이 꺼진 것이다. 보냈는지 모르는 것(uncertain)으로 읽어 다시 보내지 않는다 */
+    drafts: async () => {
+      const v = await read('drafts.json', emptyDrafts(), validDrafts); v.inFlight ??= [];
+      for (const d of v.drafts) if (d.delivery === 'sending' && !sending.has(member + '/' + deptId + '/' + d.id)) d.delivery = 'uncertain';
+      return v;
+    },
     saveList: v => write('list.json', v),
-    /* prune은 새 초안이 확정된 뒤에만 켠다. 업무 줄에 서지 못한 초안 때문에 앞의 초안이 밀려나지 않게 한다 */
-    saveDrafts: (v, {prune = false} = {}) => {
+    /* prune은 새 초안이 확정된 뒤에만 켠다. 업무 줄에 서지 못한 초안 때문에 앞의 초안이 밀려나지 않게 한다.
+       쓰는 중 · 공식 메일로 보내는 중(이 앱의 sending 집합 포함) · 보냈는지 모름인 초안은 오래되어도 지우지 않는다. 보냈는지 모름은 손님이
+       draft-resolve-uncertain으로 정리할 때까지 남는다. 보내는 중 · 보냈는지 모름은 따로 두고, 쓰는 중을 포함한 일반 초안은 그 수와 상관없이 최신 40건까지 남긴다
+       (3차 P1-2: 보냈는지 모름이 40건 쌓여도 새로 쓴 초안이 다음 정리에서 지워져 원래 문의를 잃지 않는다). 최신순 정렬은 그대로다 */
+    saveDrafts: (v, {prune = false, keep = null} = {}) => {
       v.drafts = [...v.drafts].sort((a, b) => b.at - a.at);
-      if (prune) v.drafts = v.drafts.filter((d, i) => i < LIMIT.drafts || d.status === 'writing');
+      if (prune) {
+        v.drafts = keepLatest(v.drafts, d => unsettled(d) || sending.has(member + '/' + deptId + '/' + d.id), keep);
+      }
+      // 읽을 때와 같은 한도를 넘는 판은 적지 않는다(적으면 다음 조회에서 모든 초안이 BROKEN으로 보인다)
+      if (!countsOK(v.drafts)) throw fail('STORAGE');
       const writing = new Set(v.drafts.filter(d => d.status === 'writing').map(d => d.sourceId));
       v.inFlight = v.inFlight.filter(x => writing.has(x));
       v.handled = v.handled.slice(-LIMIT.handled);
@@ -219,7 +283,8 @@ async function createDraft(ctx, repo, input, {clock = false} = {}) {
     const off = await repo.line(async () => {
       if (clock && !(await repo.list())[input.channel].on) return true; // 세우기 바로 앞에 손님이 껐다
       const all = await repo.drafts();
-      if (all.drafts.length >= LIMIT.stored) throw fail('STORAGE');
+      // 일반 초안 몫만 센다. 보내는 중 · 보냈는지 모름은 따로 지키므로 쌓여 있어도 새 초안을 막지 않는다(4차 P1-1)
+      if (draftCounts(all.drafts).normal >= LIMIT.stored) throw fail('STORAGE');
       all.drafts.unshift(draft);
       if (draft.sourceId) all.inFlight.push(draft.sourceId);
       await repo.saveDrafts(all);
@@ -341,7 +406,8 @@ function inquiryOf(row, channel) {
 // ───────────── 화면 ─────────────
 
 function mailtoOf(d) {
-  const to = d.channel === 'mail' && d.replyText && !['writing', 'failed', 'dismissed'].includes(d.status) ? recipientOf(d) : '';
+  // 보내는 중이거나 보냈는지 모르는 답장은 메일 앱으로 넘기지 않는다(같은 답장이 두 번 나갈 수 있다)
+  const to = d.channel === 'mail' && d.replyText && !['writing', 'failed', 'dismissed'].includes(d.status) && !unsettled(d) ? recipientOf(d) : '';
   if (!to) return null;
   const plain = [...d.subject.toWellFormed().replace(/\s+/g, ' ').trim()].slice(0, 200);
   const headOf = chars => { const text = chars.join('').trim(); return 'mailto:' + to + '?subject=' + encodeURIComponent(text ? (/^re\s*:/i.test(text) ? text : 'Re: ' + text) : '문의 답장'); };
@@ -350,9 +416,12 @@ function mailtoOf(d) {
   const full = head + '&body=' + encodeURIComponent(d.replyText.toWellFormed().replace(/\r?\n/g, '\r\n'));
   return full.length <= MAILTO_MAX ? {url: full, body: true} : {url: head, body: false};
 }
-function draftView(d) {
+/* 화면에 건넬 초안. live는 이 앱에서 지금 공식 메일로 보내는 중인지(sending 집합)다. 디스크에 아직 'sending'을 적기 전(토큰 갱신 중)이어도
+   화면에는 'sending'으로 보여, 방을 닫았다 열어도 「확인함」으로 보이지 않고 메일 앱 열기도 없다 */
+function draftView(d, live = false) {
   const {taskId, sourceId, ...rest} = d;
-  return {...rest, mailto: mailtoOf(d)};
+  const view = live && d.delivery === undefined ? {...rest, delivery: 'sending'} : rest;
+  return {...view, mailto: mailtoOf(view), approvalHash: approvalHashOf(d)};
 }
 /* 상태를 옮길 수 있는 길. 보냄으로 표시한 글은 숨기는 것만 되고, 숨긴 뒤에도 보냄으로만 돌아온다 */
 function canMove(d, to) {
@@ -366,8 +435,31 @@ function canMove(d, to) {
   }
   return ['pending', 'approved'].includes(d.status) && ['approved', 'sent'].includes(to);
 }
+/* 본체의 공식 발송 연결. 화면에는 제공자, 주소, 연결 시각만 건넨다. 본체가 없거나 답하지 못하면 연결 없음이다 */
+async function sendState(ctx) {
+  const off = {available: false, configured: {gmail: false, outlook: false}, connections: []};
+  if (!ctx.mailSend || typeof ctx.mailSend.status !== 'function') return off;
+  let s = null;
+  try { s = await ctx.mailSend.status(); } catch { s = null; }
+  const configured = {gmail: s?.configured?.gmail === true, outlook: s?.configured?.outlook === true};
+  if (s?.ok !== true || !Array.isArray(s.connections)) return {available: true, configured, connections: [], ...(typeof s?.code === 'string' ? {code: s.code} : {})};
+  const connections = s.connections.filter(c => c && SEND_PROVIDERS.includes(c.provider) && addressOK(c.address))
+    .map(c => ({provider: c.provider, address: c.address, connectedAt: Number.isSafeInteger(c.connectedAt) ? c.connectedAt : null, reconnect: c.reconnect === true}));
+  return {available: true, configured, connections};
+}
+/* 채널마다 공식 길. 메일은 본체가 확인한 발송 연결에서만 짓고, SNS 댓글은 늘 초안만이다 */
+function channelsOf(send) {
+  const usable = send.connections.filter(c => !c.reconnect), first = usable[0];
+  return {mail: {officialConsent: usable.length > 0, mode: usable.length ? 'official_send' : 'draft_only', providers: usable.map(c => c.provider), connectedLabel: first ? SEND_NAMES[first.provider] + ', ' + first.address : ''},
+    sns: {officialConsent: false, mode: 'draft_only', providers: [], connectedLabel: ''}};
+}
+/* 저장한 설정에서 아는 칸만 화면에 건넨다. list.json에 덧붙인 칸(officialConsent 같은)은 보이지도 쓰이지도 않는다 */
+const mailOut = m => ({on: m.on, intervalMinutes: m.intervalMinutes, tone: m.tone, signature: m.signature, rules: m.rules, autoSend: false});
+const snsOut = c => ({on: c.on, intervalMinutes: c.intervalMinutes, tone: c.tone, pages: c.pages, rules: c.rules});
 async function snapshot(ctx) {
   const repo = repoOf(ctx), now = (ctx.now || Date.now)();
+  const send = await sendState(ctx);
+  repo.check();
   return repo.line(async () => {
     let list, all, broken = false;
     try { list = await repo.list(); } catch (e) { if (e.code !== 'BROKEN') throw e; list = emptyList(); broken = true; }
@@ -377,11 +469,13 @@ async function snapshot(ctx) {
     // 멈추거나 실패한 업무의 초안을 바로 「쓰지 못함」으로. 저장하지 못해도 화면에는 맞는 상태를 보인다
     if (await syncWriting(ctx, all, now)) { try { await repo.saveDrafts(all); } catch (e) { if (e.code === 'AUTH_CHANGED') throw e; } }
     repo.check();
-    const drafts = all.drafts.slice(0, LIMIT.drafts).map(draftView), reads = c => typeof ctx.fetchInquiries === 'function' && (ctx.inquiryChannels || ['mail', 'sns']).includes(c);
-    return {broken, list: {mail: list.mail, sns: list.sns}, tones: Object.entries(REPLY_TONES).map(([key, t]) => ({id: key, name: t.name, description: t.description})),
+    // 화면은 일반 초안 최신 40건이고, 따로 지키는 쓰는 중 · 보내는 중 · 보냈는지 모름 초안도 정리할 수 있게 함께 보인다(보관 정리와 같은 몫)
+    const live = d => sending.has(ctx.member + '/' + ctx.dept.id + '/' + d.id);
+    const drafts = keepLatest(all.drafts, d => unsettled(d) || live(d)).map(d => draftView(d, live(d))), reads = c => typeof ctx.fetchInquiries === 'function' && (ctx.inquiryChannels || ['mail', 'sns']).includes(c);
+    return {broken, list: {mail: mailOut(list.mail), sns: snsOut(list.sns)}, mailSend: send, channels: channelsOf(send), tones: Object.entries(REPLY_TONES).map(([key, t]) => ({id: key, name: t.name, description: t.description})),
       drafts, pendingCount: drafts.filter(d => d.status === 'pending').length, mailConnected,
       autoCheck: {mail: mailConnected && reads('mail'), sns: reads('sns')},
-      lastCheckedAt: {...list.checked}, running: running.has(ctx.member + '/' + ctx.dept.id) || drafts.some(d => d.status === 'writing')};
+      lastCheckedAt: {...list.checked}, running: running.has(ctx.member + '/' + ctx.dept.id) || drafts.some(d => d.status === 'writing' || d.delivery === 'sending')};
   });
 }
 
@@ -395,6 +489,8 @@ async function act(ctx) {
     const all = await repo.drafts(), draft = all.drafts.find(d => d.id === args.draftId);
     return draft ? work(all, draft) : {ok: false, code: 'NOT_FOUND'};
   });
+  /* 공식 메일로 보내는 중인 초안은 고치거나 옮기거나 지우지 못한다 */
+  const inFlight = () => typeof args.draftId === 'string' && sending.has(ctx.member + '/' + ctx.dept.id + '/' + args.draftId);
   const settingsOK = () => typeof args.on === 'boolean' && minutesOK(args.intervalMinutes) && Object.hasOwn(REPLY_TONES, args.tone) && rulesOK(args.rules);
   const settings = () => ({on: args.on, intervalMinutes: args.intervalMinutes, tone: args.tone, rules: args.rules.map(r => r.trim())});
   repo.check();
@@ -402,11 +498,11 @@ async function act(ctx) {
     case 'mail-settings':
       if (!only(args, ['on', 'intervalMinutes', 'tone', 'signature', 'rules']) || !settingsOK() || !lineOK(args.signature, LIMIT.signature, true)) return bad;
       if ([args.signature, ...args.rules].some(hasSecret)) return secret;
-      return withList(async list => { list.mail = {...list.mail, ...settings(), signature: args.signature.trim(), autoSend: false}; await repo.saveList(list); return {ok: true, mail: list.mail}; });
+      return withList(async list => { list.mail = {...mailOut(list.mail), ...settings(), signature: args.signature.trim(), autoSend: false}; await repo.saveList(list); return {ok: true, mail: list.mail}; });
     case 'sns-settings':
       if (!only(args, ['on', 'intervalMinutes', 'tone', 'rules']) || !settingsOK()) return bad;
       if (args.rules.some(hasSecret)) return secret;
-      return withList(async list => { list.sns = {...list.sns, ...settings()}; await repo.saveList(list); return {ok: true, sns: list.sns}; });
+      return withList(async list => { list.sns = {...snsOut(list.sns), ...settings()}; await repo.saveList(list); return {ok: true, sns: list.sns}; });
     case 'sns-page-add': {
       if (!only(args, ['platform', 'label', 'handle']) || !PLATFORMS.includes(args.platform) || !lineOK(args.label, LIMIT.label) || !lineOK(args.handle, LIMIT.handle)) return bad;
       if (hasSecret(args.label) || hasSecret(args.handle)) return secret;
@@ -448,9 +544,12 @@ async function act(ctx) {
     case 'draft-edit':
       if (!only(args, ['draftId', 'replyText']) || typeof args.draftId !== 'string' || !bodyOK(args.replyText, LIMIT.reply)) return bad;
       if (hasSecret(args.replyText)) return secret;
+      if (inFlight()) return {ok: false, code: 'BUSY'};
       return withDraft(async (all, draft) => {
         // 보낸 글은 기록이다. 숨긴 뒤에도 고치지 못한다
         if (draft.status === 'sent' || draft.wasSent) return {ok: false, code: 'LOCKED'};
+        // 보냈는지 모르는 글은 손님이 정리하기 전까지 고치지 못한다
+        if (unsettled(draft)) return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
         if (['writing', 'failed'].includes(draft.status) || !draft.replyText) return {ok: false, code: 'NOT_READY'};
         const replyText = args.replyText.replace(/\r\n?/g, '\n').trim();
         // 확인한 뒤에 글이 바뀌면 다시 확인받는다
@@ -461,7 +560,9 @@ async function act(ctx) {
       });
     case 'draft-status':
       if (!only(args, ['draftId', 'status']) || typeof args.draftId !== 'string' || !['pending', 'failed', 'approved', 'sent', 'dismissed'].includes(args.status)) return bad;
+      if (inFlight()) return {ok: false, code: 'BUSY'};
       return withDraft(async (all, draft) => {
+        if (unsettled(draft)) return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
         if ((['writing', 'failed'].includes(draft.status) || !draft.replyText) && !['dismissed', 'failed'].includes(args.status)) return {ok: false, code: 'NOT_READY'};
         if (!canMove(draft, args.status)) return {ok: false, code: 'INVALID_TRANSITION'};
         if (args.status === draft.status) return {ok: true, draft: draftView(draft)};
@@ -478,7 +579,9 @@ async function act(ctx) {
       });
     case 'draft-remove':
       if (!only(args, ['draftId']) || typeof args.draftId !== 'string') return bad;
+      if (inFlight()) return {ok: false, code: 'BUSY'};
       return withDraft(async (all, draft) => {
+        if (unsettled(draft)) return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
         all.drafts = all.drafts.filter(d => d !== draft);
         if (draft.sourceId && !all.handled.includes(draft.sourceId)) all.handled.push(draft.sourceId); // 지운 문의는 다시 쓰지 않는다
         await repo.saveDrafts(all);
@@ -487,12 +590,18 @@ async function act(ctx) {
     case 'draft-mailto': {
       if (!only(args, ['draftId']) || typeof args.draftId !== 'string') return bad;
       // 주소는 본체가 저장된 초안에서 짓는다. 화면은 초안 번호만 보낸다
+      // 공식 메일로 보내는 중(토큰 갱신 중 포함)인 초안은 메일 앱으로 넘기지 않는다
+      if (inFlight()) return {ok: false, code: 'MAIL_SEND_IN_PROGRESS'};
       const found = await withDraft(async (_all, draft) => ({draft}));
       if (!found.draft) return found;
+      if (inFlight() || found.draft.delivery === 'sending') return {ok: false, code: 'MAIL_SEND_IN_PROGRESS'};
+      if (found.draft.delivery === 'uncertain' || delivered.has(ctx.member + '/' + ctx.dept.id + '/' + found.draft.id)) return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
       if (found.draft.channel !== 'mail' || !recipientOf(found.draft)) return {ok: false, code: 'NO_ADDRESS'};
       const link = mailtoOf(found.draft);
       if (!link) return {ok: false, code: 'NOT_READY'};
       repo.check();
+      // 저장소를 읽는 사이에 보내기가 시작됐으면 열지 않는다
+      if (inFlight()) return {ok: false, code: 'MAIL_SEND_IN_PROGRESS'};
       try { if (typeof ctx.openExternal !== 'function') throw fail('OPEN_FAILED'); await ctx.openExternal(link.url); }
       catch { return {ok: false, code: 'OPEN_FAILED'}; }
       return {ok: true, body: link.body};
@@ -500,6 +609,160 @@ async function act(ctx) {
     case 'check-now':
       if (!only(args, ['channel']) || !['mail', 'sns'].includes(args.channel)) return bad;
       return checkChannel(ctx, repo, args.channel);
+    case 'channel-connect':
+    case 'channel-disconnect': {
+      if (!only(args, ['channelId', 'provider']) || !['mail', 'sns'].includes(args.channelId) || !SEND_PROVIDERS.includes(args.provider)) return bad;
+      // SNS 댓글(틱톡 같은 곳)은 확인된 공식 보내기 길이 없다
+      if (args.channelId !== 'mail') return {ok: false, code: 'NOT_SUPPORTED'};
+      if (!ctx.mailSend || typeof ctx.mailSend.connect !== 'function') return {ok: false, code: 'NOT_AVAILABLE'};
+      const connect = action === 'channel-connect';
+      let res;
+      try { res = connect ? await ctx.mailSend.connect(args.provider) : await ctx.mailSend.disconnect(args.provider); } catch { res = {ok: false, code: 'MAIL_NETWORK'}; }
+      repo.check();
+      const send = await sendState(ctx), channels = channelsOf(send);
+      repo.check();
+      // 남은 발송 연결이 없으면 메일 채널은 초안만 쓰는 길로 돌아간다. 저장본에 덧붙은 칸이 있으면 지운다
+      if (!channels.mail.officialConsent) await withList(async list => { const raw = JSON.stringify(list.mail); list.mail = mailOut(list.mail); if (JSON.stringify(list.mail) !== raw) await repo.saveList(list); });
+      if (!res?.ok) return {ok: false, code: typeof res?.code === 'string' ? res.code : 'MAIL_NETWORK', mailSend: send, channels};
+      // 해제는 제공자 쪽 권한까지 거두었는지(Gmail만 가능)를 함께 알린다
+      // readKept는 메일 읽기 연결을 지키려고 Google 쪽 권한을 일부러 거두지 않았다는 뜻이다
+      return {ok: true, provider: args.provider, ...(connect ? {} : {providerRevoked: res.providerRevoked === true, ...(res.readKept === true ? {readKept: true} : {})}), mailSend: send, channels};
+    }
+    case 'draft-send': {
+      // 확인 창에 고정한 제공자 · 보내는 주소 · 승인 판본은 꼭 있어야 한다. 비었으면 첫 연결로 물러나지 않고 거절한다
+      if (!only(args, ['draftId', 'to', 'subject', 'provider', 'fromAddress', 'approvalHash', 'confirm']) || typeof args.draftId !== 'string' || args.confirm !== true ||
+        !addressOK(args.to) || !subjectOK(args.subject) || !SEND_PROVIDERS.includes(args.provider) || !addressOK(args.fromAddress) ||
+        typeof args.approvalHash !== 'string' || !HASH.test(args.approvalHash)) return bad;
+      const key = ctx.member + '/' + ctx.dept.id + '/' + args.draftId;
+      if (sending.has(key)) return {ok: false, code: 'BUSY'};
+      sending.add(key);
+      try {
+        const found = await withDraft(async (all, draft) => ({draft: {...draft}, pinned: draftCounts(all.drafts).pinned}));
+        if (!found.draft) return found;
+        const d = found.draft;
+        // 1. 메일 초안만 보낸다
+        if (d.channel !== 'mail') return {ok: false, code: 'NOT_SUPPORTED'};
+        // 2. 본체가 확인한, 이 제공자의 공식 발송 연결이 있어야 한다
+        const conn = (await sendState(ctx)).connections.find(c => c.provider === args.provider && !c.reconnect);
+        repo.check();
+        if (!conn) return {ok: false, code: 'CONSENT_REQUIRED'};
+        if (d.delivery === 'sent' || d.status === 'sent' || d.wasSent) return {ok: false, code: 'ALREADY_SENT'};
+        // 보냈는지 모르는 글은 손님이 보낸편지함을 확인해 정리하기 전에는 다시 보내지 않는다
+        if (unsettled(d) || delivered.has(key)) return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
+        // 4차 P1-1: 보냈는지 모름이 상한(200건)에 닿았으면 손님이 보낸편지함을 보고 정리하기 전까지 새 발송을 시작하지 않는다
+        if (found.pinned >= LIMIT.pinnedDrafts) return {ok: false, code: 'MAIL_TOO_MANY_UNCERTAIN'};
+        // 3. 사람이 확인함으로 둔 글만
+        if (d.status !== 'approved') return {ok: false, code: 'APPROVAL_REQUIRED'};
+        // 4. 확인할 약속(할인 · 환불 · 근거 없는 가격이나 납품)이 남아 있으면 보내지 않는다
+        if (d.safetyWarning === true) return {ok: false, code: 'HUMAN_REVIEW_REQUIRED'};
+        // 5. 빈자리가 남은 글은 보내지 않는다
+        if (!d.replyText.trim() || PLACEHOLDER.test(d.replyText)) return {ok: false, code: 'DRAFT_INCOMPLETE'};
+        if (hasSecret(d.replyText) || hasSecret(args.subject)) return secret;
+        // 확인 창의 글과 계정이 지금과 같아야 한다
+        if (approvalHashOf(d) !== args.approvalHash) return {ok: false, code: 'MAIL_DRAFT_CHANGED'};
+        if (conn.address.toLowerCase() !== args.fromAddress.toLowerCase()) return {ok: false, code: 'MAIL_SENDER_CHANGED'};
+        const attempt = {sendAttemptId: randomUUID(), sendProvider: args.provider, sendFrom: conn.address, sendTo: args.to, sendSubject: args.subject.trim(), sendApprovalHash: args.approvalHash};
+        const subject = args.subject.trim();
+        let recorded = false, preError = null;
+        /* 보내기 요청 바로 앞(본체가 부른다): 그 초안이 아직 같은 글의 확인함인지 보고 「보내는 중」을 디스크에 먼저 적는다. 적지 못하면 요청을 보내지 않는다 */
+        const beforeDispatch = async () => {
+          try {
+            await repo.line(async () => {
+              const all = await repo.drafts(), draft = all.drafts.find(x => x.id === d.id);
+              if (!draft) throw fail('NOT_FOUND');
+              if (draft.status !== 'approved' || draft.wasSent || draft.delivery !== undefined || draft.safetyWarning === true || approvalHashOf(draft) !== args.approvalHash) throw fail('MAIL_DRAFT_CHANGED');
+              // 4차 P1-1: 보내는 중 · 보냈는지 모름이 상한에 닿았으면 새로 적지 않는다(파일이 한도를 넘어 깨지지 않게)
+              if (draftCounts(all.drafts).pinned >= LIMIT.pinnedDrafts) throw fail('MAIL_TOO_MANY_UNCERTAIN');
+              Object.assign(draft, {delivery: 'sending', ...attempt, sendAttemptedAt: now()});
+              await repo.saveDrafts(all);
+            });
+            recorded = true;
+          } catch (e) { preError = e; throw e; }
+        };
+        /* 이 시도로 적은 초안만 바꾼다 */
+        const update = change => repo.line(async () => {
+          const all = await repo.drafts(), draft = all.drafts.find(x => x.id === d.id);
+          if (!draft || draft.sendAttemptId !== attempt.sendAttemptId) return false;
+          change(draft);
+          await repo.saveDrafts(all);
+          return true;
+        });
+        const unsure = async () => {
+          delivered.add(key);
+          // 적지 못해도 디스크에는 앞서 적은 'sending'이 남아 다음에 읽을 때 'uncertain'이다
+          if (recorded) { try { await update(dr => { dr.delivery = 'uncertain'; dr.updatedAt = now(); }); } catch { /* 위와 같다 */ } }
+          repo.check();
+          return {ok: false, code: 'MAIL_SEND_UNCERTAIN'};
+        };
+        let res;
+        try { res = await ctx.mailSend.send({provider: args.provider, fromAddress: args.fromAddress, to: args.to, subject, body: d.replyText, beforeDispatch}); }
+        catch { res = {ok: false, code: 'MAIL_NETWORK'}; }
+        if (res?.ok === true) {
+          const used = SEND_PROVIDERS.includes(res.provider) ? res.provider : args.provider, at = now();
+          const messageId = typeof res.messageId === 'string' && res.messageId.length <= 512 ? res.messageId : '';
+          let kept = false;
+          try {
+            kept = await repo.line(async () => {
+              const all = await repo.drafts(), draft = all.drafts.find(x => x.id === d.id);
+              if (!draft || (recorded && draft.sendAttemptId !== attempt.sendAttemptId)) return false;
+              clearAttempt(draft); delete draft.prevStatus;
+              Object.assign(draft, {status: 'sent', wasSent: true, delivery: 'sent', sentAt: at, sentProvider: used, sentTo: args.to, sentMessageId: messageId, updatedAt: at});
+              await repo.saveDrafts(all);
+              return true;
+            });
+          } catch { kept = false; }
+          // 메일 서비스는 받았지만 보낸 기록을 적지 못했다. 다시 보내지 않도록 보냈는지 모름으로 두고 손님께 보낸편지함 확인을 청한다
+          if (!kept) return unsure();
+          return {ok: true, provider: used, messageId};
+        }
+        const code = typeof res?.code === 'string' ? res.code : 'MAIL_NETWORK';
+        // 요청이 나간 뒤 끊겼거나, 「보내는 중」을 적은 뒤 본체의 답을 알 수 없으면 보냈는지 모른다
+        // 요청이 나갔는데 제공자가 분명히 받지 않았다는 표시(refused)가 없으면(5xx 등) 보냈는지 모르는 것이다
+        if (code === 'MAIL_SEND_UNCERTAIN' || (recorded && typeof res?.dispatched !== 'boolean') || (res?.dispatched === true && res.refused !== true)) return unsure();
+        // 요청 전에 멈췄거나 메일 서비스가 분명히 받지 않았다: 확인함으로 되돌린다(되돌리지 못하면 다음에 읽을 때 보냈는지 모름으로 보여 다시 보내지 않는다)
+        if (recorded) { try { await update(dr => { clearAttempt(dr); dr.updatedAt = now(); }); } catch (e) { if (e?.code === 'AUTH_CHANGED') throw e; } }
+        repo.check();
+        if (code === 'MAIL_RECORD') return {ok: false, code: ['MAIL_DRAFT_CHANGED', 'AUTH_CHANGED', 'NOT_FOUND', 'MAIL_TOO_MANY_UNCERTAIN'].includes(preError?.code) ? preError.code : 'STORAGE'};
+        /* 연결이 끊겼다(401 등): 화면이 바로 「다시 연결」 단추를 보이도록 본체가 볼트에서 막 읽은 발송 연결 판을 그대로 함께 준다.
+           3차 P2-1: 본체가 그 연결(제공자 + 보내는 주소)을 실제로 다시 연결 필요로 적었을 때(reconnectMarked)만 그 연결에 표시를 더한다.
+           옛 동의의 401이고 그사이 새로 연결했으면(reconnectMarked: false) 제공자 이름만 보고 새 연결을 덮지 않는다 */
+        if (code === 'MAIL_RECONNECT') {
+          const marked = res?.reconnectMarked === true;
+          const from = typeof res?.fromAddress === 'string' && addressOK(res.fromAddress) ? res.fromAddress : args.fromAddress;
+          /* 4차 P2-1: 이 발송이 쓴 연결의 연결 시각. 같은 주소로 다시 연결한 새 연결은 시각이 달라, 볼트에서 막 읽은 판과 대조해도 표시가 붙지 않는다 */
+          const at = Number.isSafeInteger(res?.connectedAt) ? res.connectedAt : null;
+          let send = null;
+          try { send = await sendState(ctx); } catch { send = null; }
+          repo.check();
+          if (send?.code) send = null; // 본체가 연결 판을 주지 못했으면 화면의 판을 빈 판으로 덮지 않는다
+          if (send && marked && at !== null) send = {...send, connections: send.connections.map(c => (c.provider === args.provider && c.address.toLowerCase() === from.toLowerCase() && c.connectedAt === at ? {...c, reconnect: true} : c))};
+          return {ok: false, code, provider: args.provider, fromAddress: from, ...(at !== null ? {connectedAt: at} : {}), reconnectMarked: marked, needsReconnect: marked, ...(send ? {mailSend: send, channels: channelsOf(send)} : {})};
+        }
+        return {ok: false, code};
+      } finally { sending.delete(key); }
+    }
+    /* 보냈는지 모르는 초안을 손님이 보낸편지함을 본 뒤 정리한다. mark-sent는 보낸 기록으로, reopen-approved는 다시 확인함으로 */
+    case 'draft-resolve-uncertain':
+      if (!only(args, ['draftId', 'resolution']) || typeof args.draftId !== 'string' || !['mark-sent', 'reopen-approved'].includes(args.resolution)) return bad;
+      if (inFlight()) return {ok: false, code: 'BUSY'};
+      return withDraft(async (all, draft) => {
+        if (draft.delivery !== 'uncertain') return {ok: false, code: 'INVALID_TRANSITION'};
+        const at = now();
+        if (args.resolution === 'mark-sent') {
+          const receipt = {sentAt: Number.isSafeInteger(draft.sendAttemptedAt) ? draft.sendAttemptedAt : at, ...(draft.sendProvider ? {sentProvider: draft.sendProvider} : {}),
+            ...(draft.sendTo ? {sentTo: draft.sendTo} : {}), sentMessageId: ''};
+          clearAttempt(draft); delete draft.prevStatus;
+          Object.assign(draft, {status: 'sent', wasSent: true, delivery: 'sent', ...receipt, updatedAt: at});
+        } else {
+          clearAttempt(draft);
+          Object.assign(draft, {status: 'approved', updatedAt: at});
+        }
+        /* 5차 P1-1: 정리한 초안은 일반 초안으로 돌아오므로 updatedAt(지금)으로 최신 몫 맨 위에 들고, 저장 전에 정리를 거쳐 일반 초안 60건 한도를
+           넘지 않는다(오래된 일반 초안이 자연 정리되고 방금 정리한 초안은 남는다) */
+        await repo.saveDrafts(all, {prune: true, keep: draft.id});
+        delivered.delete(ctx.member + '/' + ctx.dept.id + '/' + draft.id);
+        return {ok: true, draft: draftView(draft)};
+      });
     default:
       return bad;
   }
@@ -562,4 +825,4 @@ module.exports = {id, name: '자동 답장 비서', tier: 'free',
   attach: dept => dept?.name === '마케팅부' || dept?.name === '고객지원부' || dept?.name === '운영부' || dept?.name === '영업부',
   snapshot, act, due, run, REPLY_TONES,
   // 시험용
-  replyPrompt, takeReply, promises, dueNow, inquiryOf, emptyList, validList, LIMIT, PLATFORMS, NOTICE, SAFETY_NOTE};
+  replyPrompt, takeReply, promises, dueNow, inquiryOf, emptyList, validList, validDrafts, channelsOf, approvalHashOf, LIMIT, PLATFORMS, NOTICE, SAFETY_NOTE, PLACEHOLDER, SEND_PROVIDERS};

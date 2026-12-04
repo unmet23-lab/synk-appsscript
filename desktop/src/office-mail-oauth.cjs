@@ -21,8 +21,8 @@ function equal(a,b) {
   const left=Buffer.from(a),right=Buffer.from(b);
   return left.length===right.length && timingSafeEqual(left,right);
 }
-async function browserCode({provider,client,open,signal,timeoutMs=180000}) {
-  const config=endpoints[provider];
+// config는 자동 답장의 발송 동의(office-auto-reply-mail-send.cjs)가 같은 루프백 절차를 다른 스코프로 쓸 때만 넘긴다. 읽기 전용 메일은 늘 endpoints를 쓴다
+async function browserCode({provider,client,open,signal,timeoutMs=180000,config=endpoints[provider]}) {
   const verifier=randomBytes(48).toString('base64url'),state=randomBytes(32).toString('base64url');
   const challenge=createHash('sha256').update(verifier).digest('base64url');
   let redirect,settled=false,timer,finish;
@@ -107,4 +107,4 @@ async function refreshGrant({provider,client,grant,fetch=globalThis.fetch,signal
   if(identity.subject!==grant.subject || identity.address.toLowerCase()!==grant.address.toLowerCase())throw fail('MAIL_CHANGED');
   return {...data,refreshToken:data.refreshToken||grant.refreshToken};
 }
-module.exports={authorize,refreshGrant,checkedScopes};
+module.exports={authorize,refreshGrant,checkedScopes,browserCode};

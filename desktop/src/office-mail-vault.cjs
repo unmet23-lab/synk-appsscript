@@ -226,4 +226,30 @@ async function readMailClients(dir=path.join(process.env.LOCALAPPDATA||'','synk'
     return clients;
   }catch{return {};}
 }
-module.exports={createMailVault,readMailClients};
+/* 읽기 전용 Gmail 앱 설정의 세 상태(자동 답장 발송 해제가 Google 철회를 해도 되는지 가리는 데 쓴다. 3차 P1-1).
+   readMailClients는 읽지 못해도 {}를 돌려 「없음」과 구분되지 않으므로, 여기서는 따로 가린다.
+   - absent: 파일이 정말 없다(ENOENT), 또는 깨지지 않은 JSON 객체에 gmail이 없거나 gmail.clientId가 비어 있다
+   - present: 꼴이 맞는 gmail.clientId가 있다(gmailClientId)
+   - unknown: 그 밖 모두(읽기 · 권한 오류, 링크 · 정션 · 보통 파일 아님, 너무 큼, JSON 깨짐, 객체 아님, 꼴이 틀린 clientId) */
+async function readGmailClientState(dir=path.join(process.env.LOCALAPPDATA||'','synk','solio-office-dev','office-access')) {
+  if(typeof dir!=='string'||!path.isAbsolute(dir))return {status:'unknown'};
+  const file=path.join(dir,'mail-oauth-clients.json');
+  let st;
+  try{st=await fs.lstat(file);}catch(e){return e?.code==='ENOENT'?{status:'absent'}:{status:'unknown'};}
+  if(st.isSymbolicLink()||!st.isFile()||st.size>16384)return {status:'unknown'};
+  let parsed;
+  try{
+    // 읽을 때도 링크를 따라가지 않는다(lstat 뒤에 바뀐 경우)
+    const real=await fs.realpath(file);
+    if(path.resolve(real).toLowerCase()!==path.resolve(await fs.realpath(dir),'mail-oauth-clients.json').toLowerCase())return {status:'unknown'};
+    parsed=JSON.parse((await fs.readFile(file,'utf8')).replace(/^\uFEFF/,''));
+  }catch{return {status:'unknown'};}
+  if(!parsed||typeof parsed!=='object'||Array.isArray(parsed))return {status:'unknown'};
+  const g=parsed.gmail;
+  if(g==null)return {status:'absent'};
+  if(typeof g!=='object'||Array.isArray(g))return {status:'unknown'};
+  if(g.clientId==null||g.clientId==='')return {status:'absent'};
+  if(typeof g.clientId!=='string'||!/^[0-9]+-[a-zA-Z0-9_-]+\.apps\.googleusercontent\.com$/.test(g.clientId))return {status:'unknown'};
+  return {status:'present',gmailClientId:g.clientId};
+}
+module.exports={createMailVault,readMailClients,readGmailClientState};

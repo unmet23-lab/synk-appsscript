@@ -1037,3 +1037,45 @@ test('main: the new channels are in handlers, go through the signed-in platform 
   ctx.runtime.clientId = 'world';
   assert.deepEqual(plain(ctx.solioHostCall(() => assert.fail('not made'), () => ({ok: true}))), {ok: false, code: 'LAUNCHER_ONLY'});
 });
+
+test('auto-reply mail send: the task runtime builds a separate send host from the mail options, binds it to the login, and stops it on account change', async t => {
+  const runtime = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-task-runtime.cjs'), 'utf8');
+  // P1-4: 발송 OAuth 설정은 발송 전용(readSendClients)이고, 읽기 전용 메일의 readMailClients로 물러나지 않는다
+  // 2차 P1-5: 읽기 전용 설정(readMailClients)은 readOnlyClients로만 넘긴다. 발송 동의 · 보내기에 쓰는 clients는 여전히 발송 전용이다
+  // 3차 P1-1: 읽지 못하면 {}를 주는 readMailClients 대신 없음 · 있음 · 모름을 가르는 readGmailClientState를 넘긴다
+  assert.match(runtime, /createAutoReplyMailSend\(\{userData,secrets:mailOptions\.secrets,current,authorized,openExternal:mailOptions\.openExternal,\s*clients:mailSendModule\.readSendClients,readOnlyClients:mailOptions\.readOnlyClients\|\|require\('\.\/office-mail-vault\.cjs'\)\.readGmailClientState\}\)/);
+  assert.doesNotMatch(runtime.slice(runtime.indexOf('const mailSendModule'), runtime.indexOf('const isCurrent')), /clients:[^,}]*readMailClients|mail-oauth-clients/, '발송 clients 자리에 읽기 전용 설정이 들어가지 않는다');
+  const sendSrc = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-auto-reply-mail-send.cjs'), 'utf8');
+  assert.doesNotMatch(sendSrc, /readMailClients|['"]mail-oauth-clients\.json/, '발송 본체는 읽기 전용 설정 파일을 직접 읽지 않는다');
+  assert.match(sendSrc, /if \(provider === 'gmail'\) await separateProject\(client\.id\);/, '발송 연결 전에 프로젝트 번호를 견준다');
+  assert.match(runtime, /inquiryChannels:\['mail'\],mailSend,/);
+  assert.match(runtime, /accountChanged\(next\)\{mailSend\?\.accountChanged\(next\);accountChanged\(next\);\}/);
+  const main = fs.readFileSync(path.join(__dirname, '..', 'src', 'main.cjs'), 'utf8');
+  assert.match(main, /function publishAuthState\(state\)\{[^\n]*officeEmployeeTasks\?\.accountChanged\(officeLoginOf\(state\)\)/, 'a login change reaches the task runtime');
+  // The send host the feature sees is bound to the signed-in account and exposes only four calls.
+  const {createOfficeFeatures} = require('../src/office-features.cjs');
+  const seen = [], live = {synk_user_id: 'owner-1234567890', sessionGeneration: 1};
+  const host = {status: async a => { seen.push(['status', a]); return {ok: true, configured: {gmail: true, outlook: false}, connections: [{provider: 'gmail', address: 'office@example.test', connectedAt: 1}]}; },
+    connect: async (a, p) => { seen.push(['connect', a, p]); return {ok: true}; }, disconnect: async (a, p) => { seen.push(['disconnect', a, p]); return {ok: true}; }, sendMessage: async (a, input) => { seen.push(['send', a, input]); return {ok: true}; }};
+  const userData = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'solio-wire-send-'));
+  t.after(() => fs.rmSync(userData, {recursive: true, force: true}));
+  const f = createOfficeFeatures({userData, departments: async () => [{id: 'mkt001', name: '마케팅부'}], isCurrent: a => a.synk_user_id === live.synk_user_id, mailSend: host});
+  const s = await f.snapshot(live, {feature: 'auto-reply', departmentId: 'mkt001'});
+  assert.deepEqual([s.ok, s.channels.mail.officialConsent, s.channels.mail.connectedLabel, s.channels.sns.mode], [true, true, 'Gmail, office@example.test', 'draft_only']);
+  assert.equal(seen[0][1], live);
+  await f.act(live, {feature: 'auto-reply', departmentId: 'mkt001', action: 'channel-connect', args: {channelId: 'mail', provider: 'gmail'}});
+  assert.deepEqual(seen.find(x => x[0] === 'connect'), ['connect', live, 'gmail']);
+  // Other features never receive the send host.
+  const src = fs.readFileSync(path.join(__dirname, '..', 'src', 'office-features.cjs'), 'utf8');
+  assert.match(src, /mailSend:feature==='auto-reply'&&mailSend\?Object\.freeze\(\{status:\(\)=>mailSend\.status\(a\),connect:p=>mailSend\.connect\(a,p\),disconnect:p=>mailSend\.disconnect\(a,p\),send:input=>mailSend\.sendMessage\(a,input\)\}\):null/);
+  // The real runtime wires accountChanged through to the send host.
+  const {createTaskRuntime} = require('../src/office-task-runtime.cjs');
+  const rt = createTaskRuntime({userData, current: () => live, office: async () => ({allowed: async () => true, snapshot: async () => ({available: false})}), model: async () => ({}), changed() {},
+    mailOptions: {secrets: {available: () => false}, openExternal: async () => {}}});
+  t.after(() => rt.close());
+  assert.equal(typeof rt.mailSend?.sendMessage, 'function');
+  const heard = [];
+  rt.mailSend.accountChanged = next => heard.push(next);
+  rt.accountChanged(null);
+  assert.deepEqual(heard, [null]);
+});

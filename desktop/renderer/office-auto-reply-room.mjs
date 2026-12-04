@@ -3,8 +3,15 @@
    한 번에 한 동작만 보낸다. 방을 열고 닫을 때마다 세대(gen)가, 보낸 동작마다 요청 번호(reqSeq)가 올라 늦게 온 답이 지금 화면을 덮지 못한다.
    쓰던 글(초안 고치기 · 붙여 넣기 · 설정)은 누름마다 함께 온 칸 값을 이 방이 들고 있어, 다른 줄이나 탭에 다녀와도 남는다.
    메일 앱 · 보냄 · 확인함은 고친 글을 먼저 저장하고, 다시 읽은 초안이 그 글일 때만 이어 간다. 약속 경고(safetyWarning)가 새로 붙으면 거기서 멈춰 확인을 받는다.
-   메일 앱은 본체가 저장된 초안으로 연다(draft-mailto). 화면은 초안 번호만 보낸다 */
-import { REPLY_FEATURE, REPLY_CHANNELS, REPLY_PLATFORMS, REPLY_LIMIT, REPLY_SECRET, looksSecret, replyCodeSay, replyCount, replyEveryOf, replyHeadline, replyItems, replyPages, replyPending, replyRefused, replyStage, replySummary, replyTones, replyTooLong } from './office-auto-reply-model.mjs';
+   메일 앱은 본체가 저장된 초안으로 연다(draft-mailto). 화면은 초안 번호만 보낸다.
+   공식 메일 발송(12-04 후속 1번): 본체가 발송 연결을 확인해 준 메일 탭에서만 연결 · 해제(channel-connect · channel-disconnect)와 보내기(draft-send)를 한다.
+   보내기는 확인함 초안에서 한 번 누르고, 받는 사람을 다시 보인 뒤 「보내기 확인」을 눌러야 나간다. 보내는 동안 칸과 단추를 잠근다.
+   확인 창을 열 때 {초안, 제공자, 보내는 주소, 받는 사람, 제목, 승인 판본}을 사진처럼 고정하고, 그 값 그대로 본체에 보낸다. 그사이 다른 방에서 연결이 바뀌거나
+   글이 바뀌면 보내지 않는다. 보냈는지 모르는 답장(uncertain)은 보낸편지함을 확인한 손님이 「발송 완료 처리」나 「다시 확인함으로」를 골라 정리한다.
+   본체가 보내는 중(sending)으로 알려 준 답장은 방을 닫았다 열어도 「보내는 중」으로 보이고, 보내는 중 · 보냈는지 모름 답장은 메일 앱으로 넘기거나 고치지 않는다.
+   보내기에서 MAIL_RECONNECT가 오면 다시 읽기를 기다리기 전에, 본체가 실제로 표시한 그 연결(제공자 + 주소)을 바로 「다시 연결 필요」로 표시해 다시 연결 단추를 보인다.
+   다시 읽기가 실패해도 그 표시는 남고, 옛 연결의 401은 새 정상 연결을 덮지 않는다 */
+import { REPLY_FEATURE, REPLY_CHANNELS, REPLY_PLATFORMS, REPLY_LIMIT, REPLY_SECRET, REPLY_SEND_NAMES, looksSecret, replyAddressOK, replyCodeSay, replyDisconnectSay, replyCount, replyEveryOf, replyHeadline, replyItems, replyMailSend, replyOfficial, replyPages, replyPending, replyRefused, replySendBlock, replySendSetup, replySendSubject, replySendTo, replyStage, replySummary, replyTones, replyTooLong } from './office-auto-reply-model.mjs';
 import { safeCall } from './office-feature-kit.mjs';
 
 const UUID = /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
@@ -24,28 +31,31 @@ function retrySender(it) {
 export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = () => false, copy = copyDefault,
   setTimer = globalThis.setTimeout, clearTimer = globalThis.clearTimeout } = {}) {
   const fresh = () => ({ departmentId: null, snap: null, busy: null, live: '', tab: 'mail', cur: { mail: null, sns: null }, showHidden: { mail: false, sns: false }, hidFrom: new Map(), settings: false, set: {}, unsure: {}, compose: { mail: null, sns: null },
-    form: { mail: {}, sns: {} }, edits: new Map(), page: {}, fieldSeq: 0, clearSeq: 0, clearNames: [], focusCurrent: false, misses: 0, stale: false });
+    form: { mail: {}, sns: {} }, edits: new Map(), page: {}, fieldSeq: 0, clearSeq: 0, clearNames: [], focusCurrent: false, misses: 0, stale: false, send: new Map(), via: new Map(), confirm: null });
   let st = fresh(), gen = 0, timer = null, loadSeq = 0, reqSeq = 0;
   const call = (name, ...a) => safeCall(api, name, ...a);
   const refused = res => !!res && res.ok === false && replyRefused(res.code);
   /* 로그인이나 권한이 거절됐다. 남의 문의와 쓰던 글을 곧바로 비우고, 세대를 올려 먼저 떠난 조회, 복사, 메일 앱 열기의 뒷일을 모두 버린다 */
   function refuse(code) { gen += 1; loadSeq += 1; reqSeq += 1; if (timer) clearTimer(timer); timer = null; st = { ...fresh(), departmentId: st.departmentId, snap: { ok: false, code }, fieldSeq: st.fieldSeq + 1 }; changed(); }
 
+  /* 5차 P2-1: 결과를 셋으로 나눠 돌려준다. 'ok'는 새 판을 반영했다, 'failed'는 읽지 못해 옛 판이 남았다(또는 거절),
+     'superseded'는 뒤에 시작한 조회나 세대 · 부서 변경이 이 조회를 앞질러 결과를 버렸다는 뜻이다. 앞질린 조회는 실패가 아니다 */
   async function load() {
-    if (!st.departmentId) return;
+    if (!st.departmentId) return 'failed';
     const my = gen, dept = st.departmentId, seq = ++loadSeq;
     const snap = await call('featureSnapshot', REPLY_FEATURE, dept);
-    if (my !== gen || st.departmentId !== dept) return;
+    if (my !== gen || st.departmentId !== dept) return 'superseded';
     const next = snap && typeof snap === 'object' ? snap : { ok: false };
     // 거절은 조회 차례와 상관없이 먼저 본다
-    if (refused(next)) { refuse(next.code); return; }
-    if (seq !== loadSeq) return;
+    if (refused(next)) { refuse(next.code); return 'failed'; }
+    if (seq !== loadSeq) return 'superseded';
     // 이미 읽은 판이 있으면 실패한 다시 읽기 두 번까지는 버린다(다른 조사관 방과 같다)
-    if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return; }
+    if (next.ok === false && st.snap && st.snap.ok !== false && ++st.misses < 3) { changed(); return 'failed'; }
     if (next.ok !== false) { st.misses = 0; st.stale = false; }
     st.snap = next;
     for (const c of Object.keys(st.unsure)) settle(c);
     changed();
+    return next.ok !== false ? 'ok' : 'failed';
   }
   /* 저장한 설정이 다시 읽은 판에 그대로 있으면, 더 고치지 않은 편집본을 걷는다 */
   function settle(ch) {
@@ -66,9 +76,15 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     if (refused(res)) { refuse(res.code); return res; }
     // 초안이 바뀌었다. 새 판을 읽지 못하면 화면의 초안은 옛것이다
     if (res?.ok === true && ['draft-edit', 'draft-status'].includes(action)) st.stale = true;
+    // 3차 P2-2: 보내기에서 연결이 끊겼다는 답은 다시 읽기를 기다리지 않고 곧바로 「다시 연결」 단추에 반영한다(다시 읽기가 늦어도 단추가 바로 보인다)
+    if (action === 'draft-send' && res?.code === 'MAIL_RECONNECT') needsReconnect(Object.hasOwn(REPLY_SEND_NAMES, res.provider) ? res.provider : args.provider, res, args.fromAddress);
     // 새 판을 읽을 때까지 잠가 둔다. 그사이 새로 적은 글을 앞 동작의 뒷일이 지우지 않는다
-    await load();
+    const loadResult = await load();
     if (my !== gen || st.departmentId !== dept || seq !== reqSeq) return null;
+    /* 4차 P2-1: 다시 읽기가 성공했으면 본체가 방금 준 최신 발송 연결 판을 그대로 믿는다(같은 주소로 막 다시 연결한 새 정상 연결을 옛 401로 덮지 않는다).
+       읽지 못해 옛 판이 남았을 때만, 같은 연결(제공자 · 주소 · 연결 시각)에 다시 연결 표시를 다시 얹는다.
+       5차 P2-1: 뒤에 시작한 조회가 새 판을 먼저 반영해 이 조회가 앞질렸으면('superseded') 실패가 아니므로 옛 응답을 얹지 않는다 */
+    if (loadResult === 'failed' && action === 'draft-send' && res?.code === 'MAIL_RECONNECT') needsReconnect(Object.hasOwn(REPLY_SEND_NAMES, res.provider) ? res.provider : args.provider, res, args.fromAddress);
     st.busy = held;
     if (!res || res.ok === false) st.live = replyCodeSay(res?.code, action);
     else if (okText) st.live = typeof okText === 'function' ? okText(res) : okText;
@@ -76,6 +92,28 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
     return res || { ok: false };
   }
   const okNow = (res, my) => my === gen && !!res && res.ok === true;
+  /* 발송 연결이 끊겼다(MAIL_RECONNECT). 본체가 준 연결 판(볼트에서 막 읽은 것)이 있으면 그것을 쓴다.
+     본체가 그 연결을 실제로 다시 연결 필요로 적었을 때(reconnectMarked)만, 제공자 · 보내는 주소 · 연결 시각이 같은 연결에 다시 연결 표시를 더한다.
+     다시 읽기 앞에 한 번 얹고, 다시 읽기가 실패해 옛 판이 남았을 때만 다시 얹는다. 성공한 다시 읽기의 판은 덮지 않는다(4차 P2-1).
+     옛 동의의 401(reconnectMarked: false)이나 같은 주소로 새로 연결한 정상 연결(다른 연결 시각)은 덮지 않는다 */
+  function needsReconnect(provider, res, fallbackAddress = '') {
+    const snap = st.snap;
+    if (!snap || snap.ok === false || !Object.hasOwn(REPLY_SEND_NAMES, provider)) return;
+    const given = res?.mailSend && Array.isArray(res.mailSend.connections) ? res.mailSend : null;
+    const marked = res?.reconnectMarked === true;
+    if (!given && !marked) return;
+    const base = given || snap.mailSend;
+    if (!base || !Array.isArray(base.connections)) return;
+    const from = String((typeof res?.fromAddress === 'string' && res.fromAddress) || fallbackAddress || '').toLowerCase();
+    // 4차 P2-1: 연결 시각(connectedAt)까지 같은 연결에만 얹는다. 같은 주소로 다시 연결한 새 연결은 시각이 달라 덮지 않는다
+    const at = Number.isSafeInteger(res?.connectedAt) ? res.connectedAt : null;
+    const hit = c => marked && !!from && at !== null && c.provider === provider && typeof c.address === 'string' && c.address.toLowerCase() === from && c.connectedAt === at;
+    const connections = base.connections.map(c => (c && hit(c) ? { ...c, reconnect: true } : c));
+    const usable = connections.filter(c => c && !c.reconnect);
+    const mail = { ...(snap.channels?.mail || {}), officialConsent: usable.length > 0, mode: usable.length ? 'official_send' : 'draft_only', providers: usable.map(c => c.provider) };
+    st.snap = { ...snap, mailSend: { ...base, connections }, channels: { ...(snap.channels || {}), mail } };
+    changed();
+  }
   function schedule(running) {
     if (timer) { clearTimer(timer); timer = null; }
     if (!(running || st.stale) || !st.departmentId || hidden()) return;
@@ -102,6 +140,44 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       if (typeof f[`ar-rule-${ch}`] === 'string') s.rule = f[`ar-rule-${ch}`];
     }
     for (const k of ['platform', 'label', 'handle']) if (typeof f['ar-page-' + k] === 'string') st.page[k] = f['ar-page-' + k];
+    for (const [k, v] of Object.entries(f)) {
+      const m = /^ar-send-(to|subject|via):(.+)$/.exec(k);
+      if (!m || typeof v !== 'string') continue;
+      // 확인 단계에서는 칸이 잠겨 있다. 확인을 받은 계정, 주소와 제목을 바꾸지 않는다
+      if (st.confirm?.draftId === m[2]) continue;
+      if (m[1] === 'via') { if (Object.hasOwn(REPLY_SEND_NAMES, v)) st.via.set(m[2], v); continue; }
+      st.send.set(m[2], { ...st.send.get(m[2]), [m[1]]: v });
+    }
+  }
+  /* 보낼 주소와 제목: 손님이 고친 값, 없으면 처음 값 */
+  function sendValues(it) {
+    const v = st.send.get(it.id) || {};
+    return { to: String(v.to ?? replySendTo(it)).trim(), subject: String(v.subject ?? replySendSubject(it)).replace(/\s+/g, ' ').trim() };
+  }
+  /* 보낼 계정: 쓸 수 있는 연결 가운데 손님이 고른 것, 없으면 첫 연결 */
+  function sendAccount(it) {
+    const usable = replyMailSend(st.snap)?.usable || [];
+    return usable.find(c => c.provider === st.via.get(it.id)) || usable[0] || null;
+  }
+  /* 공식 메일로 보낼 수 없는 까닭. 없으면 빈 글 */
+  function sendProblem(it) {
+    if (it.channel !== 'mail') return replyCodeSay('NOT_SUPPORTED');
+    if (it.sending) return replyCodeSay('MAIL_SEND_IN_PROGRESS');
+    if (it.uncertain) return replyCodeSay('MAIL_SEND_UNCERTAIN');
+    if (!replyOfficial(st.snap) || !sendAccount(it)) return replyCodeSay('CONSENT_REQUIRED');
+    if (it.delivered || it.wasSent) return replyCodeSay('ALREADY_SENT');
+    if (it.status !== 'approved') return replyCodeSay('APPROVAL_REQUIRED');
+    if (!it.approvalHash) return '이 답장을 다시 읽지 못했습니다. 잠시 뒤 다시 눌러 주세요.';
+    const block = replySendBlock(it);
+    if (block) return block;
+    if (dirty(it)) return '고친 글이 있습니다. 초안을 저장하고 다시 확인함으로 표시한 뒤 보내 주세요.';
+    if (looksSecret(it.reply)) return REPLY_SECRET;
+    const v = sendValues(it);
+    if (!replyAddressOK(v.to)) return '받는 사람 메일 주소 하나를 정확히 적어 주세요.';
+    if (!v.subject) return '메일 제목을 적어 주세요.';
+    if (replyCount(v.subject) > REPLY_LIMIT.subject) return `메일 제목은 ${REPLY_LIMIT.subject}자까지 쓸 수 있습니다.`;
+    if (looksSecret(v.subject)) return replyCodeSay('SECRET_DETECTED');
+    return '';
   }
   /* 고칠 설정의 사본. 저장 단추를 누를 때까지 보내지 않는다 */
   function setting(ch) {
@@ -176,8 +252,8 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
       stash(f);
       const it = items().find(i => i.id === arg) || null;
       switch (a) {
-        case 'ar-tab': if (CHANNELS.includes(arg) && arg !== st.tab) { st.tab = arg; st.live = ''; changed(); } return true;
-        case 'ar-pick': if (it) { st.cur[ch] = arg; st.live = ''; changed(); } return true;
+        case 'ar-tab': if (CHANNELS.includes(arg) && arg !== st.tab) { st.tab = arg; st.live = ''; if (!st.busy) st.confirm = null; changed(); } return true;
+        case 'ar-pick': if (it) { st.cur[ch] = arg; st.live = ''; if (!st.busy) st.confirm = null; changed(); } return true;
         case 'ar-next': case 'ar-prev': {
           const list = items(), cur = pickOf(list), n = list[Math.max(0, Math.min(list.length - 1, list.indexOf(cur) + (a === 'ar-next' ? 1 : -1)))];
           if (n && n.id !== cur?.id) { st.cur[ch] = n.id; st.live = ''; st.focusCurrent = true; changed(); }
@@ -226,15 +302,20 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
           return true;
         }
         case 'ar-mail': {
+          // 공식 메일로 보내는 중이거나 보냈는지 모르는 답장은 메일 앱으로 넘기지 않는다(같은 답장이 두 번 나갈 수 있다)
+          if (it?.sending || it?.uncertain) { tell(replyCodeSay(it.sending ? 'MAIL_SEND_IN_PROGRESS' : 'MAIL_SEND_UNCERTAIN')); return true; }
           if (!it?.mailto || st.busy) return true;
           // 저장, 복사, 메일 앱 열기를 한 잠금으로 묶는다. 사이에 같은 초안이 다시 저장되면 복사한 글과 메일 앱의 글이 어긋난다
           const lock = 'draft-mailto';
           st.busy = lock; changed();
-          const fresh = await verified(it, my), now = fresh && await saved(fresh, my, '', lock);
+          const fresh = await verified(it, my), now = fresh && !fresh.sending && !fresh.uncertain ? await saved(fresh, my, '', lock) : null;
+          if (fresh && (fresh.sending || fresh.uncertain) && my === gen) { unlock(lock, my); tell(replyCodeSay(fresh.sending ? 'MAIL_SEND_IN_PROGRESS' : 'MAIL_SEND_UNCERTAIN')); return true; }
           if (!now?.mailto || my !== gen) { unlock(lock, my); return true; }
           // 본체가 지금 로그인을 확인하고 메일 앱을 연다. 거절되면(세대가 오른다) 고객에게 보낼 글을 복사하지 않는다
           const res = await act('draft-mailto', { draftId: now.id }, '', lock);
           if (my !== gen || !res || refused(res)) { unlock(lock, my); return true; }
+          // 본체가 보내는 중 · 보냈는지 모름이라 열지 않았으면 복사도 하지 않고 까닭만 알린다
+          if (['MAIL_SEND_IN_PROGRESS', 'MAIL_SEND_UNCERTAIN'].includes(res.code)) { unlock(lock, my); if (my === gen) tell(replyCodeSay(res.code)); return true; }
           // 메일 앱이 열리지 않거나 본문이 길어 빠져도 붙여 넣을 수 있게 복사해 둔다. 본체의 답을 받지 못했으면 로그인을 확인하지 못한 것이라 복사하지 않는다
           const ok = res.ok === true || !!res.code ? await copy(now.reply) : false;
           unlock(lock, my);
@@ -250,11 +331,74 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         }
         case 'ar-sent': case 'ar-ok': {
           if (!it || st.busy || !['pending', 'approved'].includes(it.status)) return true;
+          if (it.uncertain || it.sending) { tell(replyCodeSay(it.sending ? 'MAIL_SEND_IN_PROGRESS' : 'MAIL_SEND_UNCERTAIN')); return true; }
           const lock = 'draft-status';
           st.busy = lock; changed();
           const fresh = await verified(it, my), now = fresh && ['pending', 'approved'].includes(fresh.status) ? await saved(fresh, my, '', lock) : null;
           if (now && my === gen) await act('draft-status', { draftId: it.id, status: a === 'ar-sent' ? 'sent' : 'approved' }, a === 'ar-sent' ? '보냄으로 표시했습니다.' : '확인함으로 표시했습니다.', lock);
           unlock(lock, my);
+          return true;
+        }
+        // 공식 메일 발송 연결과 해제. 설정이 없는 PC에서는 본체에 묻지 않고 안내만 한다
+        case 'ar-send-connect': {
+          if (!Object.hasOwn(REPLY_SEND_NAMES, arg)) return true;
+          if (st.busy) { tell('앞의 일을 하는 중입니다.'); return true; }
+          const ms = replyMailSend(st.snap), name = REPLY_SEND_NAMES[arg];
+          if (!ms) { tell(replyCodeSay('NOT_AVAILABLE')); return true; }
+          if (!ms.configured[arg]) { tell(replySendSetup(name)); return true; }
+          await act('channel-connect', { channelId: 'mail', provider: arg }, `${name} 공식 발송을 연결했습니다. 확인함으로 둔 메일 답장을 공식 메일로 보낼 수 있습니다.`);
+          return true;
+        }
+        case 'ar-send-disconnect': {
+          if (!Object.hasOwn(REPLY_SEND_NAMES, arg)) return true;
+          if (st.busy) { tell('앞의 일을 하는 중입니다.'); return true; }
+          // 해제하면 그 계정으로 고정한 확인 창은 닫는다(본체는 진행 중인 발송도 바로 멈춘다)
+          if (st.confirm?.provider === arg) st.confirm = null;
+          const res = await act('channel-disconnect', { channelId: 'mail', provider: arg }, r => replyDisconnectSay(arg, r.providerRevoked === true, r.readKept === true));
+          if (okNow(res, my)) { st.confirm = null; changed(); }
+          return true;
+        }
+        // 보내기: 처음 누르면 받는 사람을 다시 보이고 확인을 받는다
+        case 'ar-send': {
+          if (!it || st.busy) return true;
+          const why = sendProblem(it);
+          if (why) { tell(why); return true; }
+          // 확인 창의 값을 고정한다. 이 뒤로는 다른 방에서 연결이 바뀌어도 이 계정 · 이 글로만 보내고, 다르면 보내지 않는다
+          const v = sendValues(it), from = sendAccount(it);
+          st.confirm = Object.freeze({ draftId: it.id, provider: from.provider, name: from.name, fromAddress: from.address, to: v.to, subject: v.subject, approvalHash: it.approvalHash,
+            summary: [...it.reply.replace(/\s+/g, ' ').trim()].slice(0, 80).join('') });
+          tell(`${from.name} (${from.address}) 계정에서 ${v.to} 주소로 공식 메일을 보냅니다. 보낸 뒤에는 되돌릴 수 없으니 내용을 확인하고 보내기 확인을 눌러 주세요.`);
+          return true;
+        }
+        case 'ar-send-cancel': if (st.confirm && !st.busy) { st.confirm = null; tell('보내기를 멈췄습니다.'); } return true;
+        case 'ar-send-confirm': {
+          const pinned = st.confirm;
+          if (!it || st.busy || pinned?.draftId !== it.id) return true;
+          const lock = 'draft-send';
+          st.busy = lock; changed();
+          // 옛 판을 보고 있으면 저장된 글을 다시 읽고, 그 글로 다시 확인한다
+          const fresh = await verified(it, my);
+          if (my !== gen) return true;
+          let why = fresh ? sendProblem(fresh) : 'stop';
+          // 확인 창을 연 뒤 글이나 보내는 계정이 바뀌었으면 보내지 않는다
+          if (!why && fresh.approvalHash !== pinned.approvalHash) why = replyCodeSay('MAIL_DRAFT_CHANGED');
+          if (!why && !(replyMailSend(st.snap)?.usable || []).some(c => c.provider === pinned.provider && c.address.toLowerCase() === pinned.fromAddress.toLowerCase())) why = replyCodeSay('MAIL_SENDER_CHANGED');
+          if (why) { st.confirm = null; unlock(lock, my); if (why !== 'stop') tell(why); return true; }
+          const res = await act('draft-send', { draftId: fresh.id, to: pinned.to, subject: pinned.subject, provider: pinned.provider, fromAddress: pinned.fromAddress, approvalHash: pinned.approvalHash, confirm: true },
+            `${pinned.name} (${pinned.fromAddress}) 계정에서 ${pinned.to} 주소로 공식 메일을 보냈습니다.`, lock);
+          if (my !== gen) return true;
+          st.confirm = null;
+          // 연결이 끊긴 답(MAIL_RECONNECT)의 다시 연결 표시는 act가 다시 읽기 앞뒤로 맡는다(4차 P2-1: 성공한 다시 읽기 뒤에는 다시 얹지 않는다)
+          if (okNow(res, my)) { st.send.delete(fresh.id); st.via.delete(fresh.id); }
+          unlock(lock, my);
+          return true;
+        }
+        // 보냈는지 모르는 답장의 정리. 손님이 보낸편지함을 확인한 뒤 고른다
+        case 'ar-uncertain-sent': case 'ar-uncertain-reopen': {
+          if (!it?.uncertain || st.busy) return true;
+          const sent = a === 'ar-uncertain-sent';
+          await act('draft-resolve-uncertain', { draftId: it.id, resolution: sent ? 'mark-sent' : 'reopen-approved' },
+            sent ? '보낸 답장으로 기록했습니다.' : '보내지 않은 것으로 정리했습니다. 확인함 상태로 돌아왔으니 다시 보낼 수 있습니다.');
           return true;
         }
         case 'ar-hide':
@@ -360,7 +504,23 @@ export function createAutoReplyRoom({ api = null, changed = () => {}, hidden = (
         showHidden, hiddenCount: replyItems(s, ch, true).length,
         compose: { open: composeOpen, ...Object.fromEntries(FORM.map(k => [k, st.form[ch][k] || ''])), pages: pages.filter(x => x.active).map(x => ({ id: x.id, label: `${x.platform} ${x.label}`.trim() })) },
         items: list.map(i => ({ id: i.id, sender: i.sender, where: i.where, line: i.subject || i.incoming.replace(/\s+/g, ' ').slice(0, 80), badge: i.badge, current: !!pick && pick.id === i.id })) };
-      if (pick && !st.settings) out.detail = { ...pick, text: textOf(pick), editable: ['pending', 'approved'].includes(pick.status) };
+      // 메일 탭의 공식 발송 연결 줄. 본체가 연결 판을 주지 않으면 없다(예전 화면 그대로)
+      const ms = replyMailSend(s);
+      out.mailSend = ch === 'mail' && ms ? { configured: ms.configured, connections: ms.connections.map(c => ({ ...c })) } : null;
+      if (pick && !st.settings) {
+        out.detail = { ...pick, text: textOf(pick), editable: ['pending', 'approved'].includes(pick.status) && !pick.uncertain && !pick.sending };
+        if (pick.sending) out.detail.send = { state: 'sending', when: pick.tryWhen, provider: pick.tryProvider, from: pick.tryFrom, to: pick.tryTo };
+        else if (pick.delivered) out.detail.send = { state: 'sent', when: pick.sentWhen, provider: pick.sentProvider, to: pick.sentTo };
+        else if (pick.uncertain) out.detail.send = { state: 'uncertain', when: pick.tryWhen, provider: pick.tryProvider, from: pick.tryFrom, to: pick.tryTo };
+        else if (st.confirm?.draftId === pick.id) {
+          const c = st.confirm;
+          out.detail.send = { state: 'confirm', to: c.to, subject: c.subject, block: '', via: c.name, from: c.fromAddress, summary: c.summary, accounts: [] };
+        } else if (pick.channel === 'mail' && pick.status === 'approved' && replyOfficial(s)) {
+          const v = sendValues(pick), from = sendAccount(pick), block = replySendBlock(pick) || (dirty(pick) ? '고친 글이 있습니다. 초안을 저장하고 다시 확인함으로 표시한 뒤 보내 주세요.' : '');
+          out.detail.send = { state: 'form', to: v.to, subject: v.subject, block, via: from?.name || '', from: from?.address || '', provider: from?.provider || '',
+            accounts: ms.usable.map(c => ({ provider: c.provider, label: `${c.name} (${c.address})` })) };
+        }
+      }
       if (st.settings) {
         const v = setting(ch), tones = replyTones(s);
         out.settings = { ...v, rules: [...v.rules], tones: tones.map(t => ({ id: t.id, name: t.name })), toneDesc: tones.find(t => t.id === v.tone)?.description || '',

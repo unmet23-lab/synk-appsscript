@@ -17,14 +17,14 @@ const KEY = 'sk-ant-' + 'a1B2'.repeat(6);
 const plain = v => JSON.parse(JSON.stringify(v));
 const roots = [];
 test.after(() => { for (const r of roots) fs.rmSync(r, {recursive: true, force: true}); });
-function fixture({turn, connected = false, fetchInquiries = null, submit, tool = 'claude', openExternal = null, inquiryChannels} = {}) {
+function fixture({turn, connected = false, fetchInquiries = null, submit, tool = 'claude', openExternal = null, inquiryChannels, mailSend = null} = {}) {
   const userData = fs.mkdtempSync(path.join(os.tmpdir(), 'solio-reply-'));
   roots.push(userData);
   const depts = [{id: 'mkt001', name: '마케팅부', tool}, {id: 'ops001', name: '운영부', tool}];
   const o = {userData, live: held(), at: Date.UTC(2026, 11, 4), submitted: [], status: 'running', rows: null};
   const f = createOfficeFeatures({userData, departments: async () => depts, now: () => o.at, isCurrent: x => x.synk_user_id === o.live?.synk_user_id && x.sessionGeneration === o.live.sessionGeneration,
     tasks: {featureRows: async () => ({ok: true, tasks: o.rows || o.submitted.map(s => ({id: s.id, status: o.status}))}), submitFeature: (_a, spec) => { o.submitted.push(spec); return submit ? submit(spec) : {ok: true, id: spec.id}; }},
-    replyTurn: turn, mailConnected: async () => connected, fetchInquiries, openExternal, inquiryChannels});
+    replyTurn: turn, mailConnected: async () => connected, fetchInquiries, openExternal, inquiryChannels, mailSend});
   const a = held();
   o.dir = createFeatureStore(userData).dir(YUHO.synk_user_id, 'auto-reply', 'mkt001');
   return Object.assign(o, {f, act: (action, args, dept = 'mkt001') => f.act(a, {feature: 'auto-reply', departmentId: dept, action, args}),
@@ -671,4 +671,547 @@ test('REM-R3-BA P1-6: 서명에 든 약속도 처음 만들 때부터 경고하�
   assert.deepEqual([draft.safetyWarning, draft.safetyNote], [true, reply.SAFETY_NOTE]);
   assert.equal((await o.act('draft-edit', {draftId: draft.id, replyText: draft.replyText})).draft.safetyWarning, true);
   assert.equal((await fixture({turn: say(GOOD)}).act('draft-create', ASK)).draft.safetyWarning, false);
+});
+
+/* ── 공식 메일 발송(12-04 후속 1번): 본체의 발송 연결, 다섯 가지 안전 확인, 중복 발송 막기, 영수증 ── */
+function sendHost({connected = [], configured = {gmail: true, outlook: true}} = {}) {
+  const h = {calls: [], links: new Map(connected.map(p => [p, p === 'gmail' ? 'office@example.test' : 'desk@example.test'])), result: null, hold: null, before: null};
+  h.api = {
+    status: async a => { h.calls.push(['status', a.synk_user_id]); await h.before?.(); return {ok: true, configured, connections: [...h.links].map(([provider, address]) => ({provider, address, connectedAt: 1, reconnect: false}))}; },
+    connect: async (a, p) => { h.calls.push(['connect', a.synk_user_id, p]); h.links.set(p, p === 'gmail' ? 'office@example.test' : 'desk@example.test'); return {ok: true, provider: p, address: h.links.get(p)}; },
+    disconnect: async (a, p) => { h.calls.push(['disconnect', a.synk_user_id, p]); h.links.delete(p); return {ok: true}; },
+    /* 진짜 본체처럼: 요청 전에 실패한 답은 beforeDispatch를 부르지 않고, 그 밖에는 보내기 직전에 beforeDispatch를 기다린다 */
+    sendMessage: async (a, input) => {
+      h.calls.push(['send', a.synk_user_id, input]);
+      if (h.hold) await h.hold;
+      const r = h.result;
+      if (r && r.ok === false && r.dispatched !== true) return {dispatched: false, ...r};
+      try { await input.beforeDispatch?.({provider: input.provider, fromAddress: input.fromAddress}); } catch { return {ok: false, code: 'MAIL_RECORD', dispatched: false}; }
+      h.dispatched = (h.dispatched || 0) + 1;
+      return r ?? {ok: true, provider: input.provider, messageId: 'msg-1', dispatched: true};
+    },
+  };
+  return h;
+}
+/* 화면이 확인 창에 고정해 보내는 값: 초안 번호 · 받는 사람 · 제목 · 제공자 · 보내는 주소 · 승인 판본 */
+const SEND = (draft, extra = {}) => ({draftId: draft.id, to: 'guest@example.com', subject: 'Re: 강의 문의', provider: 'gmail', fromAddress: 'office@example.test', approvalHash: draft.approvalHash, confirm: true, ...extra});
+const OUT = {provider: 'outlook', fromAddress: 'desk@example.test'};
+async function approvedDraft(o, text = GOOD) {
+  o.text = text;
+  const {draft} = await o.act('draft-create', ASK);
+  assert.equal((await o.act('draft-status', {draftId: draft.id, status: 'approved'})).ok, true);
+  return draft;
+}
+
+test('발송 연결: 공식 동의는 본체의 연결에서만 짓고, list.json에 적은 officialConsent는 무시한다', async () => {
+  const h = sendHost(), o = fixture({turn: say(GOOD), mailSend: h.api});
+  await o.act('mail-settings', MAIL);
+  const file = path.join(o.dir, 'list.json'), list = JSON.parse(fs.readFileSync(file, 'utf8'));
+  list.mail.officialConsent = true; list.mail.mode = 'official_send'; list.sns.officialConsent = true;
+  fs.writeFileSync(file, JSON.stringify(list));
+  const s = await o.snap();
+  assert.deepEqual(s.channels, {mail: {officialConsent: false, mode: 'draft_only', providers: [], connectedLabel: ''}, sns: {officialConsent: false, mode: 'draft_only', providers: [], connectedLabel: ''}});
+  assert.ok(!('officialConsent' in s.list.mail) && !('mode' in s.list.mail) && !('officialConsent' in s.list.sns), '덧붙인 칸은 화면에도 건너가지 않는다');
+  const draft = await approvedDraft(o);
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'CONSENT_REQUIRED'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 0);
+  // 본체가 없으면 발송 판도 연결 없음이다
+  const none = await fixture().snap();
+  assert.deepEqual([none.mailSend.available, none.channels.mail.officialConsent], [false, false]);
+});
+
+test('발송 연결: 메일만 연결하고 SNS 댓글은 NOT_SUPPORTED, 해제하면 초안만 쓰는 길로 돌아가 덧붙은 칸도 지운다', async () => {
+  const h = sendHost(), o = fixture({turn: say(GOOD), mailSend: h.api});
+  assert.deepEqual(await o.act('channel-connect', {channelId: 'sns', provider: 'gmail'}), {ok: false, code: 'NOT_SUPPORTED'});
+  for (const bad of [{channelId: 'mail', provider: 'yahoo'}, {channelId: 'kakao', provider: 'gmail'}, {channelId: 'mail'}, {channelId: 'mail', provider: 'gmail', extra: 1}])
+    assert.deepEqual(await o.act('channel-connect', bad), {ok: false, code: 'VALUE'}, JSON.stringify(bad));
+  const on = await o.act('channel-connect', {channelId: 'mail', provider: 'gmail'});
+  assert.equal(on.ok, true);
+  assert.deepEqual(on.channels.mail, {officialConsent: true, mode: 'official_send', providers: ['gmail'], connectedLabel: 'Gmail, office@example.test'});
+  assert.deepEqual(on.channels.sns.mode, 'draft_only');
+  assert.deepEqual(h.calls.find(c => c[0] === 'connect'), ['connect', YUHO.synk_user_id, 'gmail'], '지금 로그인한 계정으로 연결한다');
+  assert.equal((await o.snap()).channels.mail.officialConsent, true);
+  await o.act('mail-settings', MAIL);
+  const file = path.join(o.dir, 'list.json'), list = JSON.parse(fs.readFileSync(file, 'utf8'));
+  list.mail.mode = 'official_send'; fs.writeFileSync(file, JSON.stringify(list));
+  const off = await o.act('channel-disconnect', {channelId: 'mail', provider: 'gmail'});
+  assert.deepEqual([off.ok, off.channels.mail.mode, off.channels.mail.officialConsent], [true, 'draft_only', false]);
+  assert.ok(!('mode' in JSON.parse(fs.readFileSync(file, 'utf8')).mail), '저장본도 초안만 쓰는 길로 되돌린다');
+  assert.deepEqual(await fixture().act('channel-connect', {channelId: 'mail', provider: 'gmail'}), {ok: false, code: 'NOT_AVAILABLE'});
+});
+
+test('발송 안전: 메일 초안 · 공식 동의 · 확인함 · 약속 경고 · 빈자리 · 이미 보냄을 차례로 막는다', async () => {
+  const h = sendHost({connected: ['gmail']}), calls = [];
+  const o = fixture({turn: async (prompt, schema, opts) => { calls.push(prompt); return {reply: o.text}; }, mailSend: h.api});
+  o.text = GOOD;
+  // 1. SNS 댓글 초안은 공식으로 보내지 않는다
+  const {page} = await o.act('sns-page-add', {platform: 'instagram', label: '공식', handle: '@synk'});
+  const sns = (await o.act('draft-create', {channel: 'sns', pageId: page.id, sender: '@fan', incomingText: '좋아요'})).draft;
+  await o.act('draft-status', {draftId: sns.id, status: 'approved'});
+  assert.deepEqual(await o.act('draft-send', SEND(sns)), {ok: false, code: 'NOT_SUPPORTED'});
+  // 3. 확인함으로 두지 않은 초안
+  const pending = (await o.act('draft-create', ASK)).draft;
+  assert.deepEqual(await o.act('draft-send', SEND(pending)), {ok: false, code: 'APPROVAL_REQUIRED'});
+  // 2. 이 제공자로는 연결이 없다
+  assert.deepEqual(await o.act('draft-send', SEND(pending, OUT)), {ok: false, code: 'CONSENT_REQUIRED'});
+  // 4. 확인할 약속이 남은 글
+  const warned = await approvedDraft(o, '문의 감사합니다. 10% 할인해 드리겠습니다.');
+  assert.equal((await o.snap()).drafts.find(d => d.id === warned.id).safetyWarning, true);
+  assert.deepEqual(await o.act('draft-send', SEND(warned)), {ok: false, code: 'HUMAN_REVIEW_REQUIRED'});
+  // 5. 빈자리가 남은 글
+  for (const text of ['담당자 「(이름을 알려 주세요)」가 곧 연락드리겠습니다.', '확인 후 「(날짜) 안내드리겠습니다.', '담당 부서를 알려 주세요)」 확인 후 연락드리겠습니다.']) {
+    const hole = await approvedDraft(o, text);
+    assert.deepEqual(await o.act('draft-send', SEND(hole)), {ok: false, code: 'DRAFT_INCOMPLETE'}, text);
+  }
+  // 값: 확인(true) · 받는 사람 한 명 · 제목
+  const ready = await approvedDraft(o, GOOD);
+  for (const bad of [{confirm: false}, {confirm: 'yes'}, {to: 'guest@example.com\r\nBcc: spy@evil.test'}, {to: 'a@example.com, b@example.com'}, {to: '김손님 <guest@example.com>'}, {subject: '제목\r\nBcc: spy@evil.test'},
+    {subject: '가'.repeat(201)}, {subject: ' '}, {provider: 'yahoo'}, {extra: 1}])
+    assert.deepEqual(await o.act('draft-send', SEND(ready, bad)), {ok: false, code: 'VALUE'}, JSON.stringify(bad));
+  assert.deepEqual(await o.act('draft-send', SEND({id: crypto.randomUUID(), approvalHash: 'a'.repeat(64)})), {ok: false, code: 'NOT_FOUND'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 0, '여기까지 한 통도 보내지 않았다');
+  // 보내고 나면 다시 보내지 않는다
+  assert.equal((await o.act('draft-send', SEND(ready))).ok, true);
+  assert.deepEqual(await o.act('draft-send', SEND(ready)), {ok: false, code: 'ALREADY_SENT'});
+  // 손으로 보냄 표시한 글도 공식으로 다시 보내지 않는다
+  const manual = await approvedDraft(o, GOOD);
+  await o.act('draft-status', {draftId: manual.id, status: 'sent'});
+  assert.deepEqual(await o.act('draft-send', SEND(manual)), {ok: false, code: 'ALREADY_SENT'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 1);
+});
+
+test('발송 영수증: 사람이 확인한 글을 그대로 보내고, 보낸 시각 · 제공자 · 받는 사람 · 메일 번호를 남긴 뒤 고치지 못하게 잠근다', async () => {
+  const h = sendHost({connected: ['outlook']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  o.at += 5000;
+  assert.deepEqual(await o.act('draft-send', SEND(draft, {...OUT, subject: '  Re: 강의 문의  '})), {ok: true, provider: 'outlook', messageId: 'msg-1'});
+  const sent = h.calls.find(c => c[0] === 'send');
+  const {beforeDispatch, ...input} = sent[2];
+  assert.deepEqual([sent[0], sent[1], input], ['send', YUHO.synk_user_id, {provider: 'outlook', fromAddress: 'desk@example.test', to: 'guest@example.com', subject: 'Re: 강의 문의', body: GOOD}]);
+  assert.equal(typeof beforeDispatch, 'function', '보내기 직전에 기록할 함수를 넘긴다');
+  assert.equal(draft.replyText, GOOD, '사람이 확인한 글 그대로 보낸다');
+  const d = (await o.snap()).drafts.find(x => x.id === draft.id);
+  assert.deepEqual([d.status, d.delivery, d.sentAt, d.sentProvider, d.sentTo, d.sentMessageId, d.wasSent], ['sent', 'sent', o.at, 'outlook', 'guest@example.com', 'msg-1', true]);
+  assert.deepEqual(await o.act('draft-edit', {draftId: draft.id, replyText: '다시'}), {ok: false, code: 'LOCKED'});
+  assert.deepEqual(await o.act('draft-status', {draftId: draft.id, status: 'approved'}), {ok: false, code: 'INVALID_TRANSITION'});
+  // 숨겼다 꺼내도 보냄으로 돌아오고 영수증은 남는다
+  await o.act('draft-status', {draftId: draft.id, status: 'dismissed'});
+  assert.deepEqual(await o.act('draft-send', SEND(draft, OUT)), {ok: false, code: 'ALREADY_SENT'});
+  const back = (await o.act('draft-status', {draftId: draft.id, status: 'sent'})).draft;
+  assert.deepEqual([back.status, back.delivery, back.sentTo], ['sent', 'sent', 'guest@example.com']);
+  // 본체가 보내지 못하면 영수증을 남기지 않는다
+  const fail = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_RECONNECT', reconnectMarked: true, fromAddress: 'desk@example.test'};
+  const lost = await o.act('draft-send', SEND(fail, OUT));
+  assert.deepEqual([lost.ok, lost.code, lost.provider, lost.needsReconnect, lost.reconnectMarked], [false, 'MAIL_RECONNECT', 'outlook', true, true]);
+  assert.equal((await o.snap()).drafts.find(x => x.id === fail.id).status, 'approved');
+});
+
+test('발송 중복: 같은 초안을 동시에 두 번 보내면 BUSY이고, 보내는 동안 고치거나 지우지 못한다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  let release; h.hold = new Promise(r => { release = r; });
+  const first = o.act('draft-send', SEND(draft));
+  await new Promise(r => setTimeout(r, 20));
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'BUSY'});
+  assert.deepEqual(await o.act('draft-edit', {draftId: draft.id, replyText: '바꾼 글'}), {ok: false, code: 'BUSY'});
+  assert.deepEqual(await o.act('draft-status', {draftId: draft.id, status: 'pending'}), {ok: false, code: 'BUSY'});
+  assert.deepEqual(await o.act('draft-remove', {draftId: draft.id}), {ok: false, code: 'BUSY'});
+  release();
+  assert.equal((await first).ok, true);
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 1);
+});
+
+test('발송 계정 전환: 보내기 앞에 로그인이 바뀌면 AUTH_CHANGED이고 보내지 않는다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  h.before = async () => { o.live = held(OTHER); };
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'AUTH_CHANGED'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 0);
+});
+
+test('저장본 호환: 영수증 칸이 없는 옛 초안은 그대로 읽고, 꼴이 틀린 영수증은 읽지 않는다', () => {
+  const base = {id: crypto.randomUUID(), channel: 'mail', status: 'approved', sender: 'a', subject: '', incomingText: 'b', replyText: 'c', safetyWarning: false, at: 1, updatedAt: 1};
+  const doc = drafts => ({v: 1, drafts, handled: []});
+  assert.equal(reply.validDrafts(doc([base])), true);
+  assert.equal(reply.validDrafts(doc([{...base, status: 'sent', delivery: 'sent', sentAt: 2, sentProvider: 'gmail', sentTo: 'guest@example.com', sentMessageId: 'm'}])), true);
+  for (const bad of [{delivery: 'queued'}, {sentAt: 'now'}, {sentProvider: 'yahoo'}, {sentTo: 5}, {sentMessageId: 'x'.repeat(513)}])
+    assert.equal(reply.validDrafts(doc([{...base, ...bad}])), false, JSON.stringify(bad));
+});
+
+/* ── 1차 검수(GPT 6.2) 회귀 시험: 중복 발송 막기 · 확인 창 고정 ── */
+const draftsFile = o => path.join(o.dir, 'drafts.json');
+const onDisk = (o, id) => JSON.parse(fs.readFileSync(draftsFile(o), 'utf8')).drafts.find(d => d.id === id);
+
+test('P1-1: 보내기 요청 바로 앞에 drafts.json에 보내는 중(시도 번호 · 제공자 · 주소 · 승인 판본)을 먼저 적고, 적지 못하면 보내지 않는다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  let seen = null;
+  const real = h.api.sendMessage;
+  h.api.sendMessage = async (a, input) => real(a, {...input, beforeDispatch: async info => { await input.beforeDispatch(info); seen = onDisk(o, draft.id); }});
+  assert.equal((await o.act('draft-send', SEND(draft))).ok, true);
+  assert.equal(seen.delivery, 'sending');
+  assert.match(seen.sendAttemptId, /^[0-9a-f-]{36}$/);
+  assert.deepEqual([seen.sendProvider, seen.sendFrom, seen.sendTo, seen.sendSubject, seen.sendApprovalHash, seen.sendAttemptedAt], ['gmail', 'office@example.test', 'guest@example.com', 'Re: 강의 문의', draft.approvalHash, o.at]);
+  const done = onDisk(o, draft.id);
+  assert.deepEqual([done.delivery, done.status, done.sendAttemptId], ['sent', 'sent', undefined], '보낸 뒤에는 시도 칸을 걷고 영수증만 남긴다');
+  // 기록하지 못하면(디스크 오류) 보내기 요청이 나가지 않고 확인함 그대로다
+  const h2 = sendHost({connected: ['gmail']}), o2 = fixture({turn: say(GOOD), mailSend: h2.api});
+  const d2 = await approvedDraft(o2);
+  const real2 = h2.api.sendMessage;
+  h2.api.sendMessage = async (a, input) => real2(a, {...input, beforeDispatch: async () => { const err = Object.assign(new Error('disk'), {code: 'STORAGE'}); throw err; }});
+  assert.deepEqual(await o2.act('draft-send', SEND(d2)), {ok: false, code: 'STORAGE'});
+  assert.equal(h2.dispatched || 0, 0, '보내기 요청을 보내지 않았다');
+  const back = onDisk(o2, d2.id);
+  assert.deepEqual([back.status, back.delivery], ['approved', undefined]);
+});
+
+test('P1-1: 요청이 나간 뒤 끊기면(MAIL_SEND_UNCERTAIN) uncertain으로 남기고 다시 보내지 않는다. 요청 전 실패는 확인함으로 되돌린다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  assert.equal(onDisk(o, draft.id).delivery, 'uncertain');
+  h.result = null;
+  const before = h.calls.filter(c => c[0] === 'send').length;
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'}, '보냈는지 모르는 글은 다시 보내지 않는다');
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, before);
+  assert.deepEqual(await o.act('draft-edit', {draftId: draft.id, replyText: '바꾼 글'}), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  assert.deepEqual(await o.act('draft-status', {draftId: draft.id, status: 'pending'}), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  assert.deepEqual(await o.act('draft-remove', {draftId: draft.id}), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  // 요청 전에 멈춘 실패(연결 해제)는 확인함으로 되돌린다
+  const d2 = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_DISCONNECTED', dispatched: false};
+  assert.deepEqual(await o.act('draft-send', SEND(d2)), {ok: false, code: 'MAIL_DISCONNECTED'});
+  // 보내기 직전 기록까지 간 뒤 요청 전에 멈춘 경우도 되돌린다
+  const d3 = await approvedDraft(o);
+  const real = h.api.sendMessage;
+  h.result = null;
+  h.api.sendMessage = async (a, input) => { await input.beforeDispatch({provider: input.provider, fromAddress: input.fromAddress}); assert.equal(onDisk(o, d3.id).delivery, 'sending'); return {ok: false, code: 'MAIL_DISCONNECTED', dispatched: false}; };
+  assert.deepEqual(await o.act('draft-send', SEND(d3)), {ok: false, code: 'MAIL_DISCONNECTED'});
+  assert.deepEqual([onDisk(o, d3.id).status, onDisk(o, d3.id).delivery, onDisk(o, d3.id).sendAttemptId], ['approved', undefined, undefined]);
+  h.api.sendMessage = real;
+});
+
+test('P1-1: 메일 서비스가 받았는데 보낸 기록을 적지 못하면 MAIL_SEND_UNCERTAIN이고, 다시 켜면 디스크의 sending이 uncertain으로 읽힌다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  const file = draftsFile(o);
+  let saved = null;
+  const real = h.api.sendMessage;
+  // 기록(sending)을 적은 뒤 저장소를 망가뜨려 영수증을 적지 못하게 한다
+  h.api.sendMessage = async (a, input) => real(a, {...input, beforeDispatch: async info => { await input.beforeDispatch(info); saved = fs.readFileSync(file); fs.rmSync(file); fs.mkdirSync(file); }});
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  fs.rmSync(file, {recursive: true}); fs.writeFileSync(file, saved);
+  assert.equal(JSON.parse(saved).drafts.find(d => d.id === draft.id).delivery, 'sending', '디스크에는 sending이 남았다');
+  // 앱을 다시 켠 것과 같은 새 기능(같은 저장소)에서 읽으면 uncertain이다
+  const again = fixture({turn: say(GOOD), mailSend: sendHost({connected: ['gmail']}).api});
+  fs.mkdirSync(again.dir, {recursive: true}); fs.writeFileSync(path.join(again.dir, 'drafts.json'), saved);
+  const d = (await again.snap()).drafts.find(x => x.id === draft.id);
+  assert.equal(d.delivery, 'uncertain');
+  assert.deepEqual(await again.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+});
+
+test('P1-1: 보냈는지 모르는 초안은 draft-resolve-uncertain으로만 정리한다(발송 완료 처리 · 다시 확인함으로)', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const a = await approvedDraft(o), b = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  await o.act('draft-send', SEND(a)); await o.act('draft-send', SEND(b));
+  h.result = null;
+  for (const bad of [{draftId: a.id}, {draftId: a.id, resolution: 'resend'}, {draftId: a.id, resolution: 'mark-sent', extra: 1}])
+    assert.deepEqual(await o.act('draft-resolve-uncertain', bad), {ok: false, code: 'VALUE'}, JSON.stringify(bad));
+  const sent = await o.act('draft-resolve-uncertain', {draftId: a.id, resolution: 'mark-sent'});
+  assert.deepEqual([sent.ok, sent.draft.status, sent.draft.delivery, sent.draft.sentTo, sent.draft.sentProvider, sent.draft.sendAttemptId], [true, 'sent', 'sent', 'guest@example.com', 'gmail', undefined]);
+  assert.deepEqual(await o.act('draft-send', SEND(a)), {ok: false, code: 'ALREADY_SENT'});
+  const open = await o.act('draft-resolve-uncertain', {draftId: b.id, resolution: 'reopen-approved'});
+  assert.deepEqual([open.draft.status, open.draft.delivery], ['approved', undefined]);
+  assert.equal((await o.act('draft-send', SEND(b))).ok, true, '보내지 않았다고 확인한 글은 다시 보낼 수 있다');
+  assert.deepEqual(await o.act('draft-resolve-uncertain', {draftId: b.id, resolution: 'mark-sent'}), {ok: false, code: 'INVALID_TRANSITION'});
+});
+
+test('P1-3: 제공자 · 보내는 주소 · 승인 판본은 꼭 있어야 하고, 지금 연결 · 지금 글과 다르면 보내지 않는다', async () => {
+  const h = sendHost({connected: ['gmail', 'outlook']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const draft = await approvedDraft(o);
+  for (const drop of ['provider', 'fromAddress', 'approvalHash']) {
+    const args = SEND(draft); delete args[drop];
+    assert.deepEqual(await o.act('draft-send', args), {ok: false, code: 'VALUE'}, drop + ' 없이는 첫 연결로 물러나지 않는다');
+  }
+  assert.deepEqual(await o.act('draft-send', SEND(draft, {approvalHash: 'b'.repeat(64)})), {ok: false, code: 'MAIL_DRAFT_CHANGED'});
+  assert.deepEqual(await o.act('draft-send', SEND(draft, {fromAddress: 'desk@example.test'})), {ok: false, code: 'MAIL_SENDER_CHANGED'}, 'Gmail로 고른 확인 창에 Outlook 주소');
+  // 확인 창을 연 뒤 Gmail 연결이 다른 계정으로 바뀌었다
+  h.links.set('gmail', 'someone@example.test');
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_SENDER_CHANGED'});
+  h.links.set('gmail', 'office@example.test');
+  // 확인 창을 연 뒤 글을 고치고 다시 확인함으로 두었다: 옛 판본으로는 보내지 않는다
+  await o.act('draft-edit', {draftId: draft.id, replyText: GOOD + ' 감사합니다.'});
+  await o.act('draft-status', {draftId: draft.id, status: 'approved'});
+  assert.deepEqual(await o.act('draft-send', SEND(draft)), {ok: false, code: 'MAIL_DRAFT_CHANGED'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, 0);
+  // 고른 제공자로만 보낸다
+  const fresh = (await o.snap()).drafts.find(x => x.id === draft.id);
+  assert.equal(fresh.approvalHash, reply.approvalHashOf(fresh));
+  assert.equal((await o.act('draft-send', SEND(fresh, OUT))).ok, true);
+  assert.deepEqual(h.calls.filter(c => c[0] === 'send').map(c => [c[2].provider, c[2].fromAddress]), [['outlook', 'desk@example.test']]);
+});
+
+test('P1-4: 연결 해제의 답에 제공자 쪽 권한을 거두었는지 함께 건넨다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({mailSend: h.api});
+  const real = h.api.disconnect;
+  h.api.disconnect = async (a, p) => ({...(await real(a, p)), provider: p, providerRevoked: true, notice: 'x'});
+  const off = await o.act('channel-disconnect', {channelId: 'mail', provider: 'gmail'});
+  assert.deepEqual([off.ok, off.provider, off.providerRevoked], [true, 'gmail', true]);
+});
+
+/* ── 2차 검수(GPT 6.2) 회귀 시험 ── */
+const until = async cond => { for (let i = 0; i < 200 && !cond(); i++) await new Promise(r => setTimeout(r, 5)); assert.ok(cond(), '기다린 일이 일어나지 않았다'); };
+
+test('2차 P1-1 · 3차 P1-2: 41번째 초안이 와도 보냈는지 모름 · 보내는 중(토큰 갱신 중 포함) 초안은 따로 지키고, 일반 초안은 그와 상관없이 최신 40건을 남긴다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: async () => ({reply: o.text}), mailSend: h.api});
+  // 가장 오래된 초안: 보냈는지 모름
+  const unsure = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  assert.deepEqual(await o.act('draft-send', SEND(unsure)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  h.result = null;
+  // 그다음 오래된 초안: 지금 보내는 중(본체가 토큰을 받는 중이라 디스크에는 아직 sending이 없다)
+  o.at += 1000;
+  const flying = await approvedDraft(o);
+  let go; h.hold = new Promise(r => { go = r; });
+  const sendingNow = o.act('draft-send', SEND(flying));
+  await until(() => h.calls.filter(c => c[0] === 'send').length === 2);
+  assert.equal(onDisk(o, flying.id).delivery, undefined, '아직 디스크에는 보내는 중을 적지 않았다');
+  // 새 초안 40건이 들어온다(모두 더 새것)
+  for (let i = 0; i < 40; i++) { o.at += 1000; assert.equal((await o.act('draft-create', {...ASK, subject: '문의 ' + i})).ok, true); }
+  const kept = JSON.parse(fs.readFileSync(draftsFile(o), 'utf8')).drafts;
+  assert.equal(kept.length, 42, '지키는 초안 2건 + 일반 초안 40건');
+  assert.ok(kept.some(d => d.id === unsure.id && d.delivery === 'uncertain'), '보냈는지 모름 초안은 남는다');
+  assert.ok(kept.some(d => d.id === flying.id), '보내는 중 초안은 남는다');
+  assert.equal(kept.filter(d => d.subject.startsWith('문의 ')).length, 40, '일반 초안은 지키는 초안 몫을 빼지 않고 최신 40건이 남는다');
+  // 화면에도 둘 다 보인다
+  const s = await o.snap();
+  assert.equal(s.drafts.find(d => d.id === unsure.id).delivery, 'uncertain');
+  assert.equal(s.drafts.find(d => d.id === flying.id).delivery, 'sending');
+  go(); h.hold = null;
+  assert.equal((await sendingNow).ok, true);
+  // 보냈는지 모름은 손님이 정리하기 전까지 계속 남는다
+  o.at += 1000; await o.act('draft-create', ASK);
+  assert.ok(JSON.parse(fs.readFileSync(draftsFile(o), 'utf8')).drafts.some(d => d.id === unsure.id));
+  assert.equal((await o.act('draft-resolve-uncertain', {draftId: unsure.id, resolution: 'reopen-approved'})).ok, true);
+  o.at += 1000; await o.act('draft-create', ASK);
+  // 5차 P1-1: 방금 정리한 초안은 정리한 시각(updatedAt)으로 최신 몫에 들어 바로 지워지지 않고, 그 뒤로 새 초안 40건이 더 쌓여야 정리된다
+  assert.ok(JSON.parse(fs.readFileSync(draftsFile(o), 'utf8')).drafts.some(d => d.id === unsure.id), '방금 정리한 초안은 바로 밀려나지 않는다');
+  for (let i = 0; i < 40; i++) { o.at += 1000; await o.act('draft-create', ASK); }
+  assert.ok(!JSON.parse(fs.readFileSync(draftsFile(o), 'utf8')).drafts.some(d => d.id === unsure.id), '정리한 뒤 새 초안 40건이 쌓이면 오래된 초안처럼 정리된다');
+});
+
+test('2차 P1-2: 공식 발송을 누른 뒤(토큰 갱신 중) 방을 다시 열면 보내는 중으로 보이고, 보내는 중 · 보냈는지 모름 초안은 메일 앱으로 넘기지 않는다', async () => {
+  const opened = [], h = sendHost({connected: ['gmail']});
+  const o = fixture({turn: say(GOOD), mailSend: h.api, openExternal: async url => { opened.push(url); }});
+  const draft = await approvedDraft(o);
+  assert.match((await o.snap()).drafts.find(d => d.id === draft.id).mailto.url, /^mailto:/, '평소에는 메일 앱 주소가 있다');
+  let go; h.hold = new Promise(r => { go = r; });
+  const pending = o.act('draft-send', SEND(draft));
+  await until(() => h.calls.some(c => c[0] === 'send'));
+  // 방을 닫았다 다시 연 것과 같다: 새 스냅숏
+  const s = await o.snap(), d = s.drafts.find(x => x.id === draft.id);
+  assert.deepEqual([d.status, d.delivery, d.mailto, s.running], ['approved', 'sending', null, true]);
+  assert.equal(onDisk(o, draft.id).delivery, undefined, '디스크가 아니라 진행 중 집합으로 보인다');
+  assert.deepEqual(await o.act('draft-mailto', {draftId: draft.id}), {ok: false, code: 'MAIL_SEND_IN_PROGRESS'});
+  assert.deepEqual(opened, [], '메일 앱을 열지 않았다');
+  go(); h.hold = null;
+  assert.equal((await pending).ok, true);
+  // 보냈는지 모름
+  const unsure = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  await o.act('draft-send', SEND(unsure));
+  assert.equal((await o.snap()).drafts.find(x => x.id === unsure.id).mailto, null);
+  assert.deepEqual(await o.act('draft-mailto', {draftId: unsure.id}), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  // 디스크에 sending이 남은 채(앱이 꺼졌다) 다시 읽어도 메일 앱으로 넘기지 않는다
+  const file = draftsFile(o), raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  raw.drafts.find(x => x.id === unsure.id).delivery = 'sending';
+  fs.writeFileSync(file, JSON.stringify(raw));
+  assert.deepEqual(await o.act('draft-mailto', {draftId: unsure.id}), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  assert.deepEqual(opened, []);
+});
+
+test('2차 P1-3: 본체가 refused 없이 dispatched로 실패를 알리면(5xx) 보냈는지 모름으로 두고, refused인 4xx만 확인함으로 되돌린다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const a = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_LIMIT', dispatched: true};
+  assert.deepEqual(await o.act('draft-send', SEND(a)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  assert.equal(onDisk(o, a.id).delivery, 'uncertain');
+  const b = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_LIMIT', dispatched: true, refused: true};
+  assert.deepEqual(await o.act('draft-send', SEND(b)), {ok: false, code: 'MAIL_LIMIT'});
+  assert.deepEqual([onDisk(o, b.id).status, onDisk(o, b.id).delivery], ['approved', undefined]);
+});
+
+test('2차 P2-2: 보내기에서 MAIL_RECONNECT(본체가 표시함)가 오면 그 연결에 다시 연결 표시가 붙은 발송 연결 판을 함께 돌려준다', async () => {
+  const h = sendHost({connected: ['gmail', 'outlook']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const d = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_RECONNECT', dispatched: true, refused: true, reconnectMarked: true, fromAddress: 'office@example.test', connectedAt: 1};
+  const r = await o.act('draft-send', SEND(d));
+  assert.deepEqual([r.ok, r.code, r.provider, r.needsReconnect, r.reconnectMarked, r.fromAddress, r.connectedAt], [false, 'MAIL_RECONNECT', 'gmail', true, true, 'office@example.test', 1]);
+  assert.deepEqual(r.mailSend.connections.map(c => [c.provider, c.reconnect]), [['gmail', true], ['outlook', false]], '본체 상태 조회가 아직 옛 값이어도 그 제공자는 다시 연결이다');
+  assert.deepEqual(r.channels.mail.providers, ['outlook']);
+  assert.equal(onDisk(o, d.id).status, 'approved');
+});
+
+test('2차 P1-5: 해제의 답에 읽기 연결을 지키려고 Google 권한을 두었는지(readKept)를 함께 건넨다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({mailSend: h.api});
+  const real = h.api.disconnect;
+  h.api.disconnect = async (a, p) => ({...(await real(a, p)), provider: p, providerRevoked: false, readKept: true});
+  const off = await o.act('channel-disconnect', {channelId: 'mail', provider: 'gmail'});
+  assert.deepEqual([off.ok, off.providerRevoked, off.readKept], [true, false, true]);
+  h.api.disconnect = async (a, p) => ({ok: true, provider: p, providerRevoked: true});
+  assert.equal('readKept' in await o.act('channel-disconnect', {channelId: 'mail', provider: 'gmail'}), false);
+});
+
+/* ── 3차 검수(GPT 6.2) 회귀 시험 ── */
+test('3차 P1-2: 보냈는지 모름 초안이 40건 쌓여 있어도 새 일반 초안은 다음 정리에서 지워지지 않는다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: async () => ({reply: o.text}), mailSend: h.api});
+  const seed = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  assert.deepEqual(await o.act('draft-send', SEND(seed)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  h.result = null;
+  // 디스크에 보냈는지 모름 초안 40건을 만든다(모두 새 초안보다 오래되었다)
+  const file = draftsFile(o), raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const base = raw.drafts.find(x => x.id === seed.id);
+  assert.equal(base.delivery, 'uncertain');
+  raw.drafts = Array.from({length: 40}, (_, i) => ({...base, id: require('node:crypto').randomUUID(), at: base.at - i, updatedAt: base.at - i}));
+  fs.writeFileSync(file, JSON.stringify(raw));
+  // 새 문의 두 건으로 초안 둘(pending)을 만든다. 두 번째를 만들 때 정리가 다시 돈다
+  o.at += 1000; const one = (await o.act('draft-create', {...ASK, subject: '새 문의 1'})).draft;
+  o.at += 1000; const two = (await o.act('draft-create', {...ASK, subject: '새 문의 2'})).draft;
+  o.at += 1000; await o.act('draft-create', {...ASK, subject: '새 문의 3'});
+  const kept = JSON.parse(fs.readFileSync(file, 'utf8')).drafts;
+  assert.equal(kept.filter(d => d.delivery === 'uncertain').length, 40, '보냈는지 모름 40건은 그대로다');
+  for (const d of [one, two]) assert.equal(kept.find(x => x.id === d.id)?.status, 'pending', '새 초안은 지워지지 않았다');
+  // 최신순 정렬은 그대로다
+  assert.deepEqual(kept.map(d => d.at), [...kept].map(d => d.at).sort((a, b) => b - a));
+  // 화면에도 새 초안이 보인다
+  const s = await o.snap();
+  assert.ok(s.drafts.some(d => d.id === one.id) && s.drafts.some(d => d.id === two.id));
+  assert.equal(s.drafts.filter(d => d.delivery === 'uncertain').length, 40);
+});
+
+test('3차 P2-1: 옛 연결의 401(reconnectMarked: false)은 제공자 이름만 보고 최신 연결을 다시 연결로 덮지 않는다', async () => {
+  const h = sendHost({connected: ['gmail', 'outlook']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const d = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_RECONNECT', dispatched: true, refused: true, reconnectMarked: false, fromAddress: 'office@example.test'};
+  const r = await o.act('draft-send', SEND(d));
+  assert.deepEqual([r.ok, r.code, r.provider, r.needsReconnect, r.reconnectMarked], [false, 'MAIL_RECONNECT', 'gmail', false, false]);
+  assert.deepEqual(r.mailSend.connections.map(c => [c.provider, c.reconnect]), [['gmail', false], ['outlook', false]], '본체 볼트의 최신 판 그대로다');
+  assert.deepEqual(r.channels.mail.providers, ['gmail', 'outlook']);
+  // 표시했어도 주소가 다른 연결(같은 제공자의 다른 계정)에는 붙이지 않는다
+  const e = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_RECONNECT', dispatched: true, refused: true, reconnectMarked: true, fromAddress: 'old@example.test', connectedAt: 1};
+  const r2 = await o.act('draft-send', SEND(e));
+  assert.deepEqual(r2.mailSend.connections.map(c => [c.provider, c.reconnect]), [['gmail', false], ['outlook', false]]);
+  assert.equal(onDisk(o, d.id).status, 'approved');
+});
+
+/* ── 4차 검수(GPT 6.2) 회귀 시험 ── */
+/* 디스크에 보냈는지 모름 uncertain건 + 일반(확인 대기) normal건을 만든다. 모두 지금 초안보다 오래되었다 */
+async function seedDrafts(o, h, uncertain, normal) {
+  const seed = await approvedDraft(o);
+  h.result = {ok: false, code: 'MAIL_SEND_UNCERTAIN', dispatched: true};
+  assert.deepEqual(await o.act('draft-send', SEND(seed)), {ok: false, code: 'MAIL_SEND_UNCERTAIN'});
+  h.result = null;
+  const file = draftsFile(o), raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const base = raw.drafts.find(x => x.id === seed.id), {randomUUID} = require('node:crypto');
+  const plain = {...base, status: 'pending'};
+  for (const k of ['delivery', 'sendAttemptId', 'sendAttemptedAt', 'sendProvider', 'sendFrom', 'sendTo', 'sendSubject', 'sendApprovalHash']) delete plain[k];
+  raw.drafts = [...Array.from({length: uncertain}, (_, i) => ({...base, id: randomUUID(), sourceId: null, at: base.at - 1000 - i, updatedAt: base.at - 1000 - i})),
+    ...Array.from({length: normal}, (_, i) => ({...plain, id: randomUUID(), sourceId: null, at: base.at - 5000 - i, updatedAt: base.at - 5000 - i}))];
+  fs.writeFileSync(file, JSON.stringify(raw));
+  return file;
+}
+const countOf = file => { const ds = JSON.parse(fs.readFileSync(file, 'utf8')).drafts; const pinned = ds.filter(d => d.delivery === 'uncertain' || d.delivery === 'sending').length; return {pinned, normal: ds.length - pinned, total: ds.length}; };
+
+test('4차 P1-1: 보냈는지 모름 40건 + 일반 40건(80건)이 저장 · 다시 읽기되고, 그 상태에서 새 초안(즉시 · 업무 줄)을 만들어도 BROKEN이나 STORAGE가 없다', async () => {
+  // 즉시 작성 경로
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const file = await seedDrafts(o, h, 40, 40);
+  assert.deepEqual(countOf(file), {pinned: 40, normal: 40, total: 80});
+  const before = await o.snap();
+  assert.equal(before.broken, false, '80건 판은 깨진 판이 아니다');
+  assert.equal(before.drafts.length, 80);
+  o.at += 1000;
+  const made = await o.act('draft-create', {...ASK, subject: '새 문의'});
+  assert.equal(made.ok, true, JSON.stringify(made));
+  assert.deepEqual(countOf(file), {pinned: 40, normal: 40, total: 80}, '보냈는지 모름은 그대로, 일반 초안은 최신 40건');
+  const after = await o.snap();
+  assert.equal(after.broken, false);
+  assert.ok(after.drafts.some(d => d.id === made.draft.id), '새 초안이 보인다');
+  // 업무 줄에 세우는 경로(쓰는 중)도 같은 판에서 STORAGE 없이 선다
+  const q = sendHost({connected: ['gmail']}), p = fixture({turn: say(GOOD), mailSend: q.api});
+  const qfile = await seedDrafts(p, q, 40, 40);
+  const pq = fixture({mailSend: q.api}); fs.mkdirSync(pq.dir, {recursive: true}); fs.copyFileSync(qfile, draftsFile(pq));
+  pq.at = p.at + 1000;
+  const queued = await pq.act('draft-create', {...ASK, subject: '업무 줄 문의'});
+  assert.deepEqual([queued.ok, queued.queued], [true, true], JSON.stringify(queued));
+  const qs = await pq.snap();
+  assert.equal(qs.broken, false);
+  assert.equal(countOf(draftsFile(pq)).pinned, 40);
+  assert.ok(qs.drafts.some(d => d.id === queued.draft.id && d.status === 'writing'));
+});
+
+test('4차 P1-1: 보냈는지 모름이 상한(200건)에 닿으면 새 발송을 MAIL_TOO_MANY_UNCERTAIN으로 멈추고, 파일은 한도를 넘지 않는다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const file = await seedDrafts(o, h, 200, 0);
+  assert.equal(require('../src/office-feature-auto-reply.cjs').LIMIT.pinnedDrafts, 200);
+  o.at += 1000;
+  const d = await approvedDraft(o);
+  const sends = h.calls.filter(c => c[0] === 'send').length;
+  assert.deepEqual(await o.act('draft-send', SEND(d)), {ok: false, code: 'MAIL_TOO_MANY_UNCERTAIN'});
+  assert.equal(h.calls.filter(c => c[0] === 'send').length, sends, '메일 서비스에 보내지 않았다');
+  assert.deepEqual([onDisk(o, d.id).status, onDisk(o, d.id).delivery], ['approved', undefined]);
+  assert.equal(countOf(file).pinned, 200);
+  assert.equal((await o.snap()).broken, false);
+});
+
+/* ── 5차 검수(GPT 6.2) 회귀 시험 ── */
+/* 일반 초안 normal건 + 그보다 더 오래된 보냈는지 모름 1건을 디스크에 둔다 */
+async function seedOldUncertain(o, h, normal) {
+  const file = await seedDrafts(o, h, 1, normal), raw = JSON.parse(fs.readFileSync(file, 'utf8'));
+  const unsure = raw.drafts.find(d => d.delivery === 'uncertain');
+  unsure.at = unsure.updatedAt = Math.min(...raw.drafts.map(d => d.at)) - 100_000;
+  fs.writeFileSync(file, JSON.stringify(raw));
+  return {file, unsureId: unsure.id};
+}
+
+test('5차 P1-1: 일반 초안 40건보다 오래된 보냈는지 모름 초안을 「다시 확인함」으로 정리해도 바로 지워지지 않고 목록 맨 위 몫에 남는다', async () => {
+  const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+  const {file, unsureId} = await seedOldUncertain(o, h, 40);
+  assert.deepEqual(countOf(file), {pinned: 1, normal: 40, total: 41});
+  o.at += 1000;
+  const r = await o.act('draft-resolve-uncertain', {draftId: unsureId, resolution: 'reopen-approved'});
+  assert.deepEqual([r.ok, r.draft?.status, r.draft?.delivery], [true, 'approved', undefined], JSON.stringify(r));
+  assert.equal(onDisk(o, unsureId)?.status, 'approved', '정리한 초안이 디스크에 남는다');
+  assert.equal(onDisk(o, unsureId).updatedAt, o.at, '정리한 시각으로 updatedAt을 고친다');
+  assert.deepEqual(countOf(file), {pinned: 0, normal: 40, total: 40}, '일반 초안 40건 몫 안에서 가장 오래 손대지 않은 초안 1건이 정리된다');
+  const s = await o.snap();
+  assert.ok(s.drafts.some(d => d.id === unsureId && d.status === 'approved'), '화면 40건에도 보인다');
+  // 다음 정리(새 초안)에서도 남는다
+  o.at += 1000;
+  assert.equal((await o.act('draft-create', {...ASK, subject: '다음 문의'})).ok, true);
+  assert.ok(onDisk(o, unsureId), '다음 정리에서도 밀려나지 않는다');
+});
+
+test('5차 P1-1: 일반 초안 60건(유효 저장본) + 보냈는지 모름 1건에서 draft-resolve-uncertain이 STORAGE 없이 성공하고 다시 읽힌다', async () => {
+  for (const resolution of ['mark-sent', 'reopen-approved']) {
+    const h = sendHost({connected: ['gmail']}), o = fixture({turn: say(GOOD), mailSend: h.api});
+    const {file, unsureId} = await seedOldUncertain(o, h, 60);
+    assert.deepEqual(countOf(file), {pinned: 1, normal: 60, total: 61});
+    assert.equal((await o.snap()).broken, false, '61건 판은 깨진 판이 아니다');
+    o.at += 1000;
+    const r = await o.act('draft-resolve-uncertain', {draftId: unsureId, resolution});
+    assert.equal(r.ok, true, resolution + ' ' + JSON.stringify(r));
+    const c = countOf(file);
+    assert.ok(c.pinned === 0 && c.normal <= require('../src/office-feature-auto-reply.cjs').LIMIT.stored, '일반 초안 60건 한도를 넘지 않는다 ' + JSON.stringify(c));
+    assert.equal(onDisk(o, unsureId)?.status, resolution === 'mark-sent' ? 'sent' : 'approved', '정리한 초안은 남는다');
+    const s = await o.snap();
+    assert.equal(s.broken, false, '다시 읽어도 BROKEN이 아니다');
+    assert.ok(s.drafts.some(d => d.id === unsureId), '다시 읽은 화면에 정리한 초안이 있다');
+  }
 });

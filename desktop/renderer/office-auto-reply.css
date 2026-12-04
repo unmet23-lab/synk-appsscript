@@ -79,6 +79,25 @@
 #portal-entry .ar .ar-addrow{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:10px}
 #portal-entry .ar .ar-setsave{grid-column:1 / -1;padding-top:16px;border-top:1px solid var(--hair)}
 #portal-entry .ar .ar-setsave .oss-tell{margin:0}
+/* 공식 메일 발송: 연결 줄, 보내기 칸, 보낸 기록. 금빛은 연결됨, 붉은빛은 보낼 수 없는 까닭이다 */
+#portal-entry .ar .ar-sendrow{display:flex;flex-wrap:wrap;align-items:center;gap:6px 14px;margin-top:10px;font:400 13.5px/1.5 var(--orb-sans);color:rgba(243,241,236,.74)}
+#portal-entry .ar .ar-sendrow .oss-link{min-height:32px;padding:4px 2px}
+#portal-entry .ar .ar-sendon{color:var(--gold);overflow-wrap:anywhere}
+#portal-entry .ar .ar-sendoff{color:var(--block);overflow-wrap:anywhere}
+#portal-entry .ar .ar-sendlab{color:var(--dim)}
+#portal-entry .ar .ar-sendform{margin-top:16px;padding-top:4px;border-top:1px solid var(--hair)}
+#portal-entry .ar .ar-sendform .ar-h{margin-top:14px}
+#portal-entry .ar .ar-sendform .ar-form .fx-in[readonly]{border-color:var(--hair2);background:none;color:rgba(243,241,236,.74)}
+#portal-entry .ar .ar-sendacts{margin-top:12px}
+#portal-entry .ar .ar-confirm{margin:12px 0 0;padding:2px 0 2px 12px;border-left:2px solid var(--gold);font:500 13.5px/1.55 var(--orb-sans);color:var(--paper);max-width:46em;word-break:keep-all;overflow-wrap:anywhere}
+#portal-entry .ar .ar-sentbox{margin-top:14px;padding:10px 0 0;border-top:1px solid var(--hair)}
+#portal-entry .ar .ar-sentline{margin:0 0 8px;font:600 14px/1.4 var(--orb-sans);color:var(--paper)}
+#portal-entry .ar .ar-sentbox dd{overflow-wrap:anywhere}
+#portal-entry .ar .ar-sendacct{display:inline-flex;flex-wrap:wrap;align-items:center;gap:4px 10px}
+#portal-entry .ar .ar-sendfrom{grid-column:1 / -1;margin:0}
+#portal-entry .ar .ar-confirmlist{margin-top:10px}
+#portal-entry .ar .ar-confirmlist dd{overflow-wrap:anywhere;word-break:keep-all}
+#portal-entry .ar .ar-unsure .ar-unsureline{margin:0 0 8px}
 @media (max-width:820px){
   #portal-entry .ar .oss-grid,#portal-entry .ar .ar-settings{grid-template-columns:minmax(0,1fr)}
   #portal-entry .ar .oss-detail{border-left:0;border-top:1px solid var(--hair);padding-left:0;padding-right:0}

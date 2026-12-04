@@ -2,7 +2,7 @@
    짜임(plain.com의 유입 목록과 초안, front.com의 채널 나누기를 참고): 위 줄, 큰 결론 문장, 채널 밑줄 탭, 요약 줄, 새 글 붙여 넣기, 왼쪽 목록(J K로 옮김)과 오른쪽 초안.
    꽉 찬 흰 알약은 한 화면에 하나다(붙여 넣기가 열려 있으면 초안 쓰기, 닫혀 있으면 답장 복사, 설정에서는 저장). 글은 모두 textContent로 넣는다 */
 import { createFeatureKit } from './office-feature-kit.mjs';
-import { REPLY_LIMIT, REPLY_PLATFORMS, REPLY_SECRET, REPLY_WARN, looksSecret } from './office-auto-reply-model.mjs';
+import { REPLY_LIMIT, REPLY_PLATFORMS, REPLY_SECRET, REPLY_UNCERTAIN, REPLY_WARN, looksSecret } from './office-auto-reply-model.mjs';
 
 export function createAutoReplyView(host, send, doc = host.ownerDocument) {
   const K = createFeatureKit(host, send, doc, {
@@ -37,6 +37,102 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     for (const [k, v] of [['자동 확인', s.check], ['말투', s.tone], ...(s.last ? [['마지막 확인', s.last]] : [])]) { const d = el('div'); d.append(el('dt', '', k), el('dd', '', v)); dl.append(d); }
     box.append(dl);
     if (s.note) box.append(el('p', 'oss-note ar-sumnote', s.note));
+    const send = sendRow(sc);
+    if (send) box.append(send);
+    return box;
+  }
+  /* 메일 탭의 공식 발송 연결 줄. 연결은 링크 단추로만 둔다(꽉 찬 흰 단추는 한 화면에 하나).
+     연결마다 상태 배지(연결됨 · 다시 연결 필요)와 단추(다시 연결 · 연결 해제)를 보이고, 연결하지 않은 메일은 연결 링크를 둔다 */
+  function sendRow(sc) {
+    const m = sc.mailSend;
+    if (!m) return null;
+    const row = el('div', 'ar-sendrow'), usable = m.connections.filter(c => !c.reconnect);
+    row.setAttribute('aria-label', '공식 메일 발송');
+    for (const c of m.connections) {
+      const line = el('span', 'ar-sendacct');
+      if (c.reconnect) {
+        const b = el('span', 'ar-badge block ar-sendbadge', '다시 연결 필요');
+        const again = btn(sc.busy === 'channel-connect' ? '연결하는 중' : '다시 연결', 'ar-send-connect', c.provider, 'oss-link ar-sendagain', !!sc.busy);
+        again.setAttribute('aria-label', `${c.name} 공식 발송 다시 연결`);
+        line.append(el('span', 'ar-sendoff', `${c.name} 발송 연결을 다시 해야 합니다 (${c.address})`), b, again);
+      } else line.append(el('span', 'ar-sendon', `공식 발송 연결됨 (${c.name}, ${c.address})`));
+      const x = btn('연결 해제', 'ar-send-disconnect', c.provider, 'oss-link', !!sc.busy);
+      x.setAttribute('aria-label', `${c.name} 공식 발송 연결 해제`);
+      line.append(x);
+      row.append(line);
+    }
+    const rest = [['gmail', 'Gmail'], ['outlook', 'Outlook']].filter(([p]) => !m.connections.some(c => c.provider === p));
+    if (rest.length) {
+      row.append(el('span', 'ar-sendlab', usable.length ? '다른 메일로도 보내려면' : '공식 메일로 바로 보내려면'));
+      for (const [p, name] of rest) row.append(btn(sc.busy === 'channel-connect' ? '연결하는 중' : `${name} 발송 연결`, 'ar-send-connect', p, 'oss-link', !!sc.busy));
+    }
+    return row;
+  }
+  /* 보냈는지 모르는 답장. 손님이 보낸편지함을 본 뒤 둘 가운데 하나를 고른다 */
+  function uncertainBox(sc, d, pill) {
+    const s = d.send, box = el('section', 'ar-sentbox ar-unsure'), dl = el('dl', 'ar-sumrow');
+    box.setAttribute('aria-label', '발송 결과 확인');
+    const q = el('p', 'ar-warn ar-unsureline', REPLY_UNCERTAIN); q.setAttribute('role', 'alert');
+    box.append(q);
+    for (const [k, v] of [['보내려던 시각', s.when], ['보내는 계정', s.provider && s.from ? `${s.provider} (${s.from})` : s.provider], ['받는 사람', s.to]]) if (v) { const r = el('div'); r.append(el('dt', '', k), el('dd', '', v)); dl.append(r); }
+    box.append(dl);
+    const row = el('div', 'oss-row ar-sendacts');
+    row.append(btn('보낸편지함에서 확인함 (발송 완료 처리)', 'ar-uncertain-sent', d.id, pill ? 'oss-pill' : 'oss-ghost', !!sc.busy),
+      btn('보내지 않았음을 확인함 (다시 확인함 상태로)', 'ar-uncertain-reopen', d.id, 'oss-ghost', !!sc.busy));
+    box.append(row);
+    return box;
+  }
+  /* 지금 공식 메일로 보내는 중인 답장. 끝날 때까지 메일 앱 열기 · 고치기 · 정리 단추를 두지 않는다 */
+  function sendingBox(d) {
+    const s = d.send, box = el('section', 'ar-sentbox ar-sendingbox'), dl = el('dl', 'ar-sumrow');
+    box.setAttribute('aria-label', '공식 메일 보내는 중');
+    const q = el('p', 'ar-sentline fx-breath', '공식 메일로 보내는 중입니다. 끝나면 결과를 알려 드립니다.'); q.setAttribute('role', 'status');
+    box.append(q);
+    for (const [k, v] of [['보내는 계정', s.provider && s.from ? `${s.provider} (${s.from})` : s.provider], ['받는 사람', s.to]]) if (v) { const r = el('div'); r.append(el('dt', '', k), el('dd', '', v)); dl.append(r); }
+    if (dl.childNodes.length) box.append(dl);
+    return box;
+  }
+  /* 확인함 초안을 공식 메일로 보내는 칸. 보내는 동안과 확인 단계에서는 칸을 잠근다 */
+  function sendForm(sc, d, pill) {
+    const s = d.send, sec = el('section', 'ar-sendform'), locked = s.state === 'confirm' || sc.busy === 'draft-send';
+    sec.setAttribute('aria-label', '공식 메일로 보내기');
+    sec.append(el('h4', 'ar-h', s.via ? `공식 메일로 보내기 (${s.via})` : '공식 메일로 보내기'));
+    const grid = el('div', 'ar-form');
+    const input = (label, cls, name, value, max) => {
+      const w = el('div', 'oss-field'), id = 'ar-f-' + cls, lab = el('label', '', label); lab.htmlFor = id;
+      const n = el('input', 'fx-in ' + cls); n.id = id; n.type = cls === 'ar-send-to' ? 'email' : 'text'; n.dataset.fxF = name; n.value = value; n.maxLength = max;
+      if (locked) { n.readOnly = true; n.setAttribute('aria-readonly', 'true'); }
+      w.append(lab, n); return w;
+    };
+    // 보내는 계정: 둘 다 연결돼 있으면 확인 전에 고르고, 확인 창을 연 뒤에는 그 계정으로 고정해 보인다
+    if (s.state === 'form' && s.accounts?.length > 1) {
+      const w = el('div', 'oss-field'), id = 'ar-f-ar-send-via', lab = el('label', '', '보내는 계정'); lab.htmlFor = id;
+      const n = el('select', 'fx-in ar-send-via'); n.id = id; n.dataset.fxF = 'ar-send-via:' + d.id;
+      for (const a of s.accounts) { const o = el('option', '', a.label); o.value = a.provider; if (a.provider === s.provider) o.selected = true; n.append(o); }
+      if (sc.busy) n.disabled = true;
+      w.append(lab, n); grid.append(w);
+    } else if (s.from) grid.append(el('p', 'oss-note ar-sendfrom', `보내는 계정: ${s.via} (${s.from})`));
+    grid.append(input('받는 사람 메일 주소', 'ar-send-to', 'ar-send-to:' + d.id, s.to, 254), input('메일 제목', 'ar-send-subject', 'ar-send-subject:' + d.id, s.subject, REPLY_LIMIT.subject * 2));
+    sec.append(grid);
+    if (s.block) { const w = el('p', 'ar-warn ar-sendblock', s.block); w.setAttribute('role', 'note'); sec.append(w); }
+    const row = el('div', 'oss-row ar-sendacts');
+    if (s.state === 'confirm') {
+      const q = el('p', 'ar-confirm', `${s.via} (${s.from}) 계정에서 ${s.to} 주소로 보냅니다. 보낸 뒤에는 되돌릴 수 없습니다.`); q.setAttribute('role', 'alert');
+      const dl = el('dl', 'ar-sumrow ar-confirmlist');
+      for (const [k, v] of [['보내는 계정', `${s.via} (${s.from})`], ['받는 사람', s.to], ['제목', s.subject], ['본문', s.summary]]) if (v) { const r = el('div'); r.append(el('dt', '', k), el('dd', '', v)); dl.append(r); }
+      sec.append(q, dl);
+      row.append(btn(sc.busy === 'draft-send' ? '보내는 중' : '보내기 확인', 'ar-send-confirm', d.id, pill ? 'oss-pill' : 'oss-ghost', !!sc.busy), btn('취소', 'ar-send-cancel', d.id, 'oss-link', !!sc.busy));
+    } else row.append(btn('공식 메일로 보내기', 'ar-send', d.id, pill ? 'oss-pill' : 'oss-ghost', !!sc.busy || !!s.block));
+    sec.append(row);
+    return sec;
+  }
+  /* 공식 메일로 보낸 영수증. 읽기만 한다 */
+  function sentBox(d) {
+    const s = d.send, box = el('section', 'ar-sentbox'), dl = el('dl', 'ar-sumrow');
+    box.setAttribute('aria-label', '공식 메일로 보낸 기록');
+    box.append(el('p', 'ar-sentline', '공식 메일로 보냄'));
+    for (const [k, v] of [['보낸 시각', s.when], ['보낸 곳', s.provider], ['받는 사람', s.to]]) if (v) { const r = el('div'); r.append(el('dt', '', k), el('dd', '', v)); dl.append(r); }
+    box.append(dl);
     return box;
   }
   function field(label, name, value, { area = false, max, hint = '', locked = false } = {}) {
@@ -119,17 +215,27 @@ export function createAutoReplyView(host, send, doc = host.ownerDocument) {
     const id = 'ar-reply-text', lab = el('label', 'ar-lab', d.status === 'sent' ? '보낸 답장' : d.editable ? '답장 초안 (바로 고칠 수 있습니다)' : '답장 초안'); lab.htmlFor = id;
     const t = el('textarea', 'oss-ta ar-reply'); t.id = id; t.dataset.fxF = 'ar-reply:' + d.id; t.value = d.text; t.rows = 5; t.maxLength = REPLY_LIMIT.reply * 2; t.spellcheck = false;
     // 저장하는 동안 덧쓴 글은 사라지므로 잠근다
-    if (!d.editable || ['draft-edit', 'draft-status', 'draft-mailto', 'copy'].includes(sc.busy)) { t.readOnly = true; t.setAttribute('aria-readonly', 'true'); }
+    // 보내는 중이거나 보내기 확인을 받는 동안에는 답장도 잠근다. 확인한 글과 나가는 글이 같아야 한다
+    const sending = d.send && ['form', 'confirm'].includes(d.send.state) && (d.send.state === 'confirm' || sc.busy === 'draft-send');
+    if (!d.editable || sending || ['draft-edit', 'draft-status', 'draft-mailto', 'copy', 'draft-send'].includes(sc.busy)) { t.readOnly = true; t.setAttribute('aria-readonly', 'true'); }
     const secret = el('p', 'ar-warn ar-secret', REPLY_SECRET); secret.setAttribute('role', 'alert'); secret.hidden = true;
     const labs = el('div', 'ar-labrow'); labs.append(lab, num('', 'ar-count'));
     sec.append(labs, t, secret);
+    // 공식 메일로 보낼 수 있는 초안이면 보내기가 이 화면의 흰 단추이고, 복사는 테두리 단추가 된다
+    const official = d.send && ['form', 'confirm'].includes(d.send.state), unsure = d.send?.state === 'uncertain', flying = d.send?.state === 'sending' || d.sending === true;
+    if (d.send?.state === 'sent') sec.append(sentBox(d));
+    else if (flying) sec.append(sendingBox(d));
+    else if (unsure) sec.append(uncertainBox(sc, d, !sc.compose.open));
+    else if (official) sec.append(sendForm(sc, d, !sc.compose.open));
     const guarded = (text, act, cls) => { const b = btn(text, act, d.id, cls, !!sc.busy); b.dataset.arGuard = sc.busy ? 'off' : 'on'; return b; };
     if (d.status === 'dismissed') acts.append(btn('다시 꺼내기', 'ar-unhide', d.id, 'oss-pill', !!sc.busy), btn('완전히 지우기', 'ar-remove', d.id, 'oss-link', !!sc.busy));
+    // 보내는 중인 답장은 끝날 때까지, 보냈는지 모르는 답장은 정리하기 전까지 복사만 된다(메일 앱 열기 단추를 두지 않는다)
+    else if (unsure || flying) acts.append(guarded('답장 복사', 'ar-copy', 'oss-ghost'));
     else {
-      acts.append(guarded('답장 복사', 'ar-copy', sc.compose.open ? 'oss-ghost' : 'oss-pill'));
+      acts.append(guarded('답장 복사', 'ar-copy', sc.compose.open || official ? 'oss-ghost' : 'oss-pill'));
       if (d.editable) {
         acts.append(guarded('초안 저장', 'ar-save', 'oss-ghost'));
-        if (d.mailto) acts.append(guarded('메일 앱에서 열기', 'ar-mail', 'oss-ghost'));
+        if (d.mailto && !d.sending && !d.uncertain) acts.append(guarded('메일 앱에서 열기', 'ar-mail', 'oss-ghost'));
         acts.append(guarded('보냄으로 표시', 'ar-sent', 'oss-ghost'));
         if (d.status === 'pending') acts.append(guarded('확인함으로 표시', 'ar-ok', 'oss-link'));
       }

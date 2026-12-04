@@ -141,3 +141,50 @@ test('REM-R2-B1 P1-7: 경쟁사 주기는 요일 없음(null)을 받고, 요일�
   const S = require('../src/office-competitors-store.cjs');
   assert.equal(S.updateList(S.emptyList(), 'schedule', input, 1000).schedule.mode, 'interval');
 });
+
+test('auto-reply official mail send: connect, disconnect and send cross only rebuilt, allowed fields', async () => {
+  const {exposed, calls} = load();
+  const {office} = exposed[0][1];
+  const id = '11111111-2222-4333-8444-555555555555';
+  const crosses = async (action, args) => { const n = calls.length; await office.featureAction('auto-reply', 'mkt001', action, args); return calls.length > n ? calls.at(-1) : null; };
+  for (const action of ['channel-connect', 'channel-disconnect']) {
+    for (const ok of [{channelId: 'mail', provider: 'gmail'}, {channelId: 'mail', provider: 'outlook'}, {channelId: 'sns', provider: 'gmail'}]) {
+      const sent = await crosses(action, ok);
+      assert.deepEqual(plain(sent), ['synk:office-feature-action', 'auto-reply', 'mkt001', action, ok], action);
+      assert.notEqual(sent[4], ok, 'a new object crosses');
+    }
+    for (const bad of [{channelId: 'mail'}, {channelId: 'mail', provider: 'yahoo'}, {channelId: 'kakao', provider: 'gmail'}, {channelId: 'mail', provider: 'gmail', token: 'x'}, {channelId: 'mail', provider: 'gmail', refreshToken: 'x'}, null, 'mail'])
+      assert.equal(await crosses(action, bad), null, action + ' ' + JSON.stringify(bad));
+  }
+  const send = {draftId: id, to: 'guest@example.com', subject: 'Re: 문의', provider: 'gmail', fromAddress: 'office@example.test', approvalHash: 'a'.repeat(64), confirm: true};
+  for (const ok of [send, {...send, provider: 'outlook', fromAddress: 'desk@example.test'}]) assert.deepEqual(plain(await crosses('draft-send', ok)), ['synk:office-feature-action', 'auto-reply', 'mkt001', 'draft-send', ok]);
+  const without = k => { const c = {...send}; delete c[k]; return c; };
+  for (const bad of [{...send, confirm: false}, {...send, confirm: 'true'}, without('confirm'), {...send, to: 'guest@example.com\r\nBcc: spy@evil.test'}, {...send, to: 'a@example.com, b@example.com'},
+    {...send, to: '김 <guest@example.com>'}, {...send, to: 'x'.repeat(250) + '@example.com'}, {...send, subject: '제목\r\nBcc: x@y.z'}, {...send, subject: '가'.repeat(201)}, {...send, subject: ''},
+    {...send, draftId: '../x'}, {...send, provider: 'yahoo'}, {...send, body: '바꾼 본문'}, {...send, from: 'boss@example.com'},
+    // P1-3: 확인 창에 고정한 제공자 · 보내는 주소 · 승인 판본이 빠지거나 꼴이 틀리면 건너가지 않는다
+    without('provider'), without('fromAddress'), without('approvalHash'), {...send, fromAddress: 'office@example.test\r\nBcc: x@y.z'}, {...send, approvalHash: 'A'.repeat(64)}, {...send, approvalHash: 'a'.repeat(63)}])
+    assert.equal(await crosses('draft-send', bad), null, JSON.stringify(bad));
+  // P1-1: 보냈는지 모르는 답장의 정리
+  for (const resolution of ['mark-sent', 'reopen-approved'])
+    assert.deepEqual(plain(await crosses('draft-resolve-uncertain', {draftId: id, resolution})), ['synk:office-feature-action', 'auto-reply', 'mkt001', 'draft-resolve-uncertain', {draftId: id, resolution}]);
+  for (const bad of [{draftId: id}, {draftId: id, resolution: 'resend'}, {draftId: '../x', resolution: 'mark-sent'}, {draftId: id, resolution: 'mark-sent', to: 'x@y.z'}])
+    assert.equal(await crosses('draft-resolve-uncertain', bad), null, JSON.stringify(bad));
+});
+
+test('P2-1: 받는 사람 주소 규칙이 화면 · preload · 발송 본체 세 곳에서 같다', async () => {
+  const {exposed, calls} = load();
+  const {office} = exposed[0][1];
+  const model = await import('../renderer/office-auto-reply-model.mjs');
+  const mailSend = require('../src/office-auto-reply-mail-send.cjs');
+  const base = {draftId: '11111111-2222-4333-8444-555555555555', subject: 'Re: 문의', provider: 'gmail', fromAddress: 'office@example.test', approvalHash: 'a'.repeat(64), confirm: true};
+  const crosses = async to => { const n = calls.length; await office.featureAction('auto-reply', 'mkt001', 'draft-send', {...base, to}); return calls.length > n; };
+  const cases = {"o'connor@example.test": true, 'first.last+tag@sub.example.co.kr': true, 'person@example..test': false, '.person@example.test': false, 'person.@example.test': false,
+    'per..son@example.test': false, 'person@-example.test': false, 'a b@example.test': false, '<a@example.test>': false, 'a@example': false, 'a@example.123': false, 'a@@example.test': false,
+    ['a@example.test' + String.fromCharCode(0x2028)]: false, ['x'.repeat(65) + '@example.test']: false};
+  for (const [v, want] of Object.entries(cases)) {
+    assert.equal(model.replyAddressOK(v), want, 'model ' + v);
+    assert.equal(mailSend.addressOK(v), want, 'mail-send ' + v);
+    assert.equal(await crosses(v), want, 'preload ' + v);
+  }
+});

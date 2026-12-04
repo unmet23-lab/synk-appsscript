@@ -193,6 +193,16 @@ function officeContestsArgs(action,a){
 const OFFICE_REPLY_TONES=['polite_warm','concise_polite','formal'],OFFICE_REPLY_PLATFORMS=['instagram','youtube','threads','x','blog'];
 const officeReplyLine=(v,max,empty=false)=>typeof v==='string'&&v.length<=max*2&&[...v].length<=max&&(empty||!!v.trim())&&officeContestText(v,max*2);
 const officeReplyBody=(v,max)=>officeRulesText(v,max)&&!!v.trim();
+const OFFICE_SEND_PROVIDERS=['gmail','outlook'];
+// 받는 사람 · 보내는 주소 하나. 본체(office-auto-reply-mail-send.cjs addressOK) · 화면(office-auto-reply-model.mjs replyAddressOK)과 같은 규칙이다
+const OFFICE_SEND_LOCAL=/^[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+(?:\.[A-Za-z0-9!#$%&'*+/=?^_`{|}~-]+)*$/;
+const OFFICE_SEND_DOMAIN=/^(?=.{1,253}$)[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?(?:\.[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?)+$/;
+const officeSendAddress=v=>{
+  if(typeof v!=='string'||!v||v.length>254||/[\x00-\x20\x7f-\x9f\u2028\u2029]/.test(v))return false;
+  const at=v.lastIndexOf('@');if(at<1||at!==v.indexOf('@'))return false;
+  const local=v.slice(0,at),domain=v.slice(at+1);
+  return local.length<=64&&OFFICE_SEND_LOCAL.test(local)&&OFFICE_SEND_DOMAIN.test(domain)&&!/^\d+$/.test(domain.split('.').at(-1));
+};
 function officeAutoReplyArgs(action,a){
   if(!a||typeof a!=='object'||Array.isArray(a))return null;
   const keys=Object.keys(a),shape=(need,opt=[])=>need.every(k=>a[k]!==undefined)&&keys.every(k=>need.includes(k)||opt.includes(k));
@@ -212,6 +222,13 @@ function officeAutoReplyArgs(action,a){
   else if(action==='draft-status')ok=shape(['draftId','status'])&&officeTaskId(a.draftId)&&['pending','failed','approved','sent','dismissed'].includes(a.status);
   else if(action==='draft-remove'||action==='draft-mailto')ok=shape(['draftId'])&&officeTaskId(a.draftId);
   else if(action==='check-now')ok=shape(['channel'])&&channel();
+  // 공식 메일 발송(12-04 후속 1번): 연결과 해제는 채널과 제공자만, 보내기는 초안 번호 · 받는 사람 한 명 · 제목 · 확인(true)만 건너간다. 본체가 다섯 가지 안전 확인을 다시 한다
+  else if(action==='channel-connect'||action==='channel-disconnect')ok=shape(['channelId','provider'])&&(a.channelId==='mail'||a.channelId==='sns')&&OFFICE_SEND_PROVIDERS.includes(a.provider);
+  // 보내기는 확인 창에 고정한 제공자 · 보내는 주소 · 승인 판본(approvalHash)이 모두 있어야 건너간다
+  else if(action==='draft-send')ok=shape(['draftId','to','subject','provider','fromAddress','approvalHash','confirm'])&&officeTaskId(a.draftId)&&a.confirm===true&&officeSendAddress(a.to)&&officeReplyLine(a.subject,200)&&
+    OFFICE_SEND_PROVIDERS.includes(a.provider)&&officeSendAddress(a.fromAddress)&&typeof a.approvalHash==='string'&&/^[0-9a-f]{64}$/.test(a.approvalHash);
+  // 보냈는지 모르는 답장의 정리: 보낸편지함에서 확인함(mark-sent) 또는 보내지 않음(reopen-approved)
+  else if(action==='draft-resolve-uncertain')ok=shape(['draftId','resolution'])&&officeTaskId(a.draftId)&&['mark-sent','reopen-approved'].includes(a.resolution);
   return ok?pick():null;
 }
 // 「브랜딩 시안」(유료 5) · 「홈페이지 제작」(유료 4)(12-04): 동작마다 정해진 칸만 새 객체로 건너간다. 저장할 경로와 HTML은 건너가지 않는다

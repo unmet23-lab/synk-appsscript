@@ -97,10 +97,11 @@ const LIGHT_MODELS=Object.freeze({claude:{model:'claude-haiku-5-5'},codex:{model
    fetchContests는 공모전 조사관의 공고 수집 어댑터, fetchPage는 그 어댑터의 후보 상세 공고를 읽는 함수(url, {signal}) → {status, text, finalUrl}, contestsTurn은 업무 줄을 거치지 않고 바로 부르는 조사관 차례다(시험 · 확장용). 없으면 출처 읽기와 업무 줄을 쓴다.
    replyTurn은 자동 답장의 바로 부르는 AI 차례(없으면 업무 줄), mailConnected(a)는 메일함 연결 여부, fetchInquiries(a, channel)는 새 문의를 읽는 어댑터다(없으면 자동으로 읽지 않는다. null을 돌려주면 그 통로는 읽는 연결이 없는 것이다).
    inquiryChannels는 fetchInquiries가 실제로 읽는 통로, openExternal은 손님의 메일 프로그램을 여는 본체 함수다.
+   mailSend는 자동 답장의 공식 메일 발송 본체(office-auto-reply-mail-send.cjs)다. 기능에는 로그인을 묶은 status · connect · disconnect · send만 건넨다. 없으면 초안만 쓴다.
    brandingTurn · homepageTurn은 브랜딩과 홈페이지 제작의 바로 부르는 AI 차례다(시험 · 확장용). 없으면 업무 줄을 쓴다 */
 function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,departments=async()=>[],
   authorized=async()=>true, isCurrent=()=>true, quota=async()=>({}), now=Date.now, fetcher=null, chooseFolder=null, saveFile=null, readCountry=null, fetchContests=null, fetchPage=null, contestsTurn=null, workflowModel=null,
-  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null}){
+  replyTurn=null, mailConnected=null, fetchInquiries=null, inquiryChannels=['mail','sns'], openExternal=null, brandingTurn=null, homepageTurn=null, mailSend=null}){
   const confirmations=new Map();
   const store=createFeatureStore(userData,io);
   const T=()=>typeof tasks==='function'?tasks():tasks;
@@ -115,6 +116,7 @@ function createOfficeFeatures({userData,io=fs,tasks=null,pick=null,reveal=null,d
     const member=a.synk_user_id, departmentId=dept.id;
     return {store,member,dept,io,now,confirmations,current:()=>isCurrent(a)&&(!current||current()),pick,reveal,chooseFolder,saveFile,readCountry,fetchContests,fetchPage,contestsTurn,workflowModel:nodeId=>workflowModel?workflowModel(a,nodeId):null,
       replyTurn,mailConnected:async()=>{try{return !!mailConnected&&await mailConnected(a)===true;}catch{return false;}},fetchInquiries:fetchInquiries?(channel,options)=>fetchInquiries(a,channel,options):null,inquiryChannels,openExternal:openExternal?url=>openExternal(url):null,
+      mailSend:feature==='auto-reply'&&mailSend?Object.freeze({status:()=>mailSend.status(a),connect:p=>mailSend.connect(a,p),disconnect:p=>mailSend.disconnect(a,p),send:input=>mailSend.sendMessage(a,input)}):null,
       brandingTurn,homepageTurn,
       pageFetcher:feature==='homepage'&&!fetchPage?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,
       contestsFetcher:feature==='contests'&&!fetchContests?(fetcher??=require('./office-page-fetch.cjs').createPageFetcher()):null,

@@ -210,11 +210,18 @@ async function roleWithRules(a,dept,getUserGuidance){
 function createTaskRuntime({userData,current,office,model,changed,mailOptions,featureOptions={},getUserGuidance=null,getUserPolicy=getUserGuidance}){
   let tasks=null;
   const authorized=async a=>{const service=await office();return await service.allowed(a)&&await ownsWorkers(userData,service,a.synk_user_id);};
+  // 자동 답장의 공식 메일 발송. 읽기 전용 메일 연결과 따로 동의받고 따로 저장한다(office-auto-reply-mail-send.cjs).
+  // OAuth 앱 설정도 발송 전용(mail-send-oauth-clients.json · SYNK_MAIL_SEND_*)만 읽는다. 발송 권한을 거두어도 읽기 연결은 그대로다.
+  // readOnlyClients(읽기 전용 메일의 설정)는 Google Cloud 프로젝트 번호를 견주는 데에만 넘긴다: 같은 프로젝트면 발송 연결을 거절하고, 해제할 때 Google 철회를 건너뛴다.
+  // 3차 P1-1: 읽지 못하면 {}를 주는 readMailClients 대신, 없음(absent) · 있음(present) · 모름(unknown)을 가르는 readGmailClientState를 넘긴다
+  const mailSendModule=mailOptions?require('./office-auto-reply-mail-send.cjs'):null;
+  const mailSend=mailSendModule?mailSendModule.createAutoReplyMailSend({userData,secrets:mailOptions.secrets,current,authorized,openExternal:mailOptions.openExternal,
+    clients:mailSendModule.readSendClients,readOnlyClients:mailOptions.readOnlyClients||require('./office-mail-vault.cjs').readGmailClientState}):null;
   const isCurrent=a=>{const live=current();return !!live&&a?.synk_user_id===live.synk_user_id&&a.sessionGeneration===live.sessionGeneration;};
   const quota=featureOptions.quota|| (async()=>({}));
   const features=require('./office-features.cjs').createOfficeFeatures({userData,tasks:()=>tasks,pick:featureOptions.pick,reveal:featureOptions.reveal,chooseFolder:featureOptions.chooseFolder,saveFile:featureOptions.saveFile,readCountry:featureOptions.readCountry,workflowModel:featureOptions.workflowModel,
     mailConnected:async a=>{const s=await mail?.snapshot(a);return !!s?.providers?.some(p=>p.connected&&!p.reconnect);},authorized,isCurrent,quota,
-    openExternal:featureOptions.openExternal,inquiryChannels:['mail'],
+    openExternal:featureOptions.openExternal,inquiryChannels:['mail'],mailSend,
     // 자동 답장 비서가 새 문의를 읽는 길. 메일은 연결된 받은편지함을 읽기만 하고, SNS 댓글을 읽는 연결은 아직 없어 null이다
     fetchInquiries:async(a,channel,{knownIds=[],deprioritizeIds=[]}={})=>channel==='mail'&&mail?
       mail.recentInbox(a,{after:new Date(Date.now()-3*86_400_000).toISOString().slice(0,10),limit:10,knownIds,deprioritizeIds,signal:AbortSignal.timeout(60_000)}):null,
@@ -277,7 +284,8 @@ function createTaskRuntime({userData,current,office,model,changed,mailOptions,fe
   const mail=mailOptions?require('./office-mail.cjs').createOfficeMail({...mailOptions,userData,current,authorized,changed}):null;
   tasks=createOfficeTasks({userData,current,authorized,context,run,mail,changed,quota});
   const clock=require('./office-features-due.cjs').createFeatureClock({account:current,available:authorized,tick:features.tick});
-  const close=tasks.close;
-  return Object.assign(tasks,{features,close(){clock.close();close();}});
+  const close=tasks.close,accountChanged=tasks.accountChanged;
+  // 로그인이 바뀌면 진행 중인 발송 동의와 발송도 바로 멈춘다
+  return Object.assign(tasks,{features,mailSend,accountChanged(next){mailSend?.accountChanged(next);accountChanged(next);},close(){mailSend?.close();clock.close();close();}});
 }
 module.exports={enabled,createTaskRuntime,roleWithRules,featureRun,employeeEnv,claudeSubscriber,native,taskDirectory,ownsWorkers,supportsPromptGuard,supportsSchema};
