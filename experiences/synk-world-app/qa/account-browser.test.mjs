@@ -333,7 +333,9 @@ test('actual Chromium account-mode Maru preserves life progress, guarded games, 
   assert.equal(await page.locator('[data-position-choice]:disabled').count(),await page.locator('[data-position-choice]').count());
   await page.locator('[data-position-listen]').click();await page.locator('[data-position-choice]:not([disabled])').first().waitFor();await page.locator('[data-position-choice]').first().click();
   // 진단 문항 수는 지도 능력 수를 따른다(10-21부터 TOPIK I 16) — 끝 화면이 나올 때까지 건너뛴다.
-  for(let i=0;i<40&&!await page.locator('[data-position-done]').count();i++)await page.locator('[data-position-skip]').click();
+  // 마지막 문항을 건너뛰면 새 길은 답이 다 저장된 뒤 끝 화면으로 바꾼다 — 그 사이 사라진 단추를 기다리지 않게 둘 가운데 보이는 것을 따른다.
+  const positionSkip=page.locator('[data-position-skip]'),positionDone=page.locator('[data-position-done]');
+  for(let i=0;i<40;i++){await positionSkip.or(positionDone).first().waitFor();if(await positionDone.count())break;await positionSkip.click({timeout:2000}).catch(()=>{});}
   await page.locator('[data-position-done]').waitFor();await page.screenshot({path:path.join(output,'position-diagnostic-done.png')});
   await page.locator('#panel-close').click();
   // Progress belongs to the account; optional learning-event sharing is separate.
