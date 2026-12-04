@@ -396,6 +396,15 @@
    "근거": "유호님 12-04 「전부 다 부탁해」. 도구: `tools/미디어CDN올리기.mjs`, `tools/클라우드런배포.mjs`."
   },
   {
+   "무엇": "전용 24시간 자동화 서버 (`synk-auto-1`, Claude 헤드리스 · Playwright 캡처 · 메일 훑기)",
+   "어디": "구글 클라우드 · unmet23 결제(0161FA-7C996C-F1B948 · 월 $100 크레딧) · 프로젝트 `synk-id-unmet23` · 서버 `synk-auto-1`(IP `34.47.99.71`, ID `6436670311910628391`) · 서울 `asia-northeast3-a` · 표준 비선점형 `e2-medium`(2 vCPU · 4GB RAM + 4GB `/swapfile`) · 디스크 `pd-balanced` 50GB",
+   "값": "월 약 $38(VM·디스크·외부 IP 합산). unmet23 월 $100 크레딧으로 전액 충당(남은 월 $45~60 예산 안).",
+   "상태": "✅ 12-04 구축·라이브 검증 완료 — 4개 UID 격리(`synk-auto` · `synk-auto-agent` · `synk-auto-mail` · 읽기 전용 `synk-auto-pull`), `bwrap` 커널 샌드박스(Claude·오프라인 시험 검증), Playwright Chromium 1440px 헤드리스 캡처, 11개 타이머 + `tip-judge.path` 활성(실패 0건). 기본 `default-allow-ssh` 재사용(방화벽 무수정).",
+   "지금 나가는 돈": "unmet23 월 $100 크레딧으로 전액 충당.",
+   "근거": "유호님 12-04 「3번은 기존재로 유지하고 나머지 (1,2) 전부 진행해 /goal」. 도구: `tools/자동화서버/`, 설계: `docs/자동화서버_24시간_설계.md`.",
+   "끄는 법": "`node tools/자동화서버/설치.mjs --끄기`(일시 정지) 또는 `node tools/자동화서버/노드.mjs --끄기`(VM 중지)."
+  },
+  {
    "무엇": "허깅페이스 PRO",
    "어디": "huggingface.co",
    "값": "월 $9",
