@@ -473,10 +473,11 @@ const PANELS={
   put(body,`<div class="slim sets"><section><h2>${esc(ui(TXT.goalQ))}</h2><div class="opts wrap">${GOALS.map(([k,o])=>choice(S.goal.goal===k,`data-goal="${k}"`,o)).join('')}</div></section><label class="field"><span>${esc(ui(TXT.examDate))}</span><input type="date" id="gdate" min="${esc(today())}" value="${esc(S.goal.examDate||'')}"><small>${esc(ui(TXT.examNote))}</small></label></div>`);
   // 바뀐 칸만 보낸다 — 목표만 눌렀는데 화면에 남은 옛 날짜를 계정에 다시 쓰지 않게.
   // 틀의 답을 받은 뒤에만 화면을 바꾼다. 앱의 학습 목표 창을 열었으면(opened) 아직 저장한 것이 아니니 토스트도 고른 표시도 두지 않는다 — 창이 닫히면 returned()가 다시 그린다.
-  const save=async(patch,mark)=>{const mine=here(),r=await host.saveGoal(patch);if(r?.opened)return;if(failed(r)){saveNote(r);return;}
+  // 저장하지 못하면 undo로 화면 칸을 마지막으로 저장된 값에 되돌린다. 날짜 칸에 못 적은 날짜가 남아 저장된 것처럼 보이지 않게.
+  const save=async(patch,mark,undo)=>{const mine=here(),r=await host.saveGoal(patch);if(r?.opened)return;if(failed(r)){if(mine())undo?.();saveNote(r);return;}
    S.goal={...S.goal,...patch};S.facts={...S.facts,examDate:S.goal.examDate||null};if(mine())mark?.();saveNote(r);};
   $$('[data-goal]',body).forEach(b=>b.addEventListener('click',()=>save({goal:b.dataset.goal},()=>$$('[data-goal]',body).forEach(x=>{const on=x===b;x.classList.toggle('on',on);x.setAttribute('aria-pressed',String(on));}))));
-  $('#gdate').addEventListener('change',e=>save({examDate:e.target.value||null}));
+  $('#gdate').addEventListener('change',e=>save({examDate:e.target.value||null},null,()=>{e.target.value=S.goal.examDate||'';}));
  },
  id(body){
   title(TXT.idCard);

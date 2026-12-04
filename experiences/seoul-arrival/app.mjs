@@ -1321,7 +1321,8 @@ function rollRoad(){
  * 객석은 세 박자로 켠다(장면에서 말한 줄 · 테이크 2 · 새 상황). 불빛은 실제로 말한 줄만 센다. 설계 6절. */
 let playing=false;
 const EP='s1e01';
-const episodeDone=()=>state.scenes.some(s=>s.id===EP+'.wrap');
+// 장면 기록은 {id,at}로 쓰지만, 학교 다리(world-school-entry.mjs sceneId)처럼 문자열 id도 1화 끝으로 센다 — 학교의 엄마 쪽지 단추와 판정이 어긋나지 않게.
+const episodeDone=()=>state.scenes.some(s=>(typeof s==='string'?s:s?.id)===EP+'.wrap');
 const SCENE_TEXT='학생 식당에서 선배에게<br>도서관 가는 길을 물어요';
 function playScene(){
   if(playing)return;playing=true;cineLoad();

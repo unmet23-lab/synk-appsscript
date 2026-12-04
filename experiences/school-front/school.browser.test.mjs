@@ -265,4 +265,13 @@ test('F5 학습 목표: 앱의 목표 창으로 넘기면(opened) 「적어 뒀�
  await say(`delete window.fail.saveGoal`);
  await f.click('[data-goal=travel]');await f.waitForFunction(()=>document.querySelector('#toast').textContent==='Saved.');
  assert.deepEqual(await pressed(),['travel']);assert.equal(await f.$eval('[data-goal=travel]',e=>e.getAttribute('aria-pressed')),'true');
+ // 교차 검수 P2(12-04 r2): 날짜 칸도 저장하지 못하면 마지막으로 저장된 날짜로 돌아가고, 저장되면 그대로 남는다.
+ const setDate=v=>f.$eval('#gdate',(e,v)=>{e.value=v;e.dispatchEvent(new Event('change',{bubbles:true}));},v);
+ const kept=await f.$eval('#gdate',e=>e.value);
+ await say(`window.fail.saveGoal={ok:false,error:true}`);
+ await setDate('2099-05-01');await f.waitForFunction(()=>document.querySelector('#toast').textContent==='Couldn’t save.');
+ assert.equal(await f.$eval('#gdate',e=>e.value),kept,'못 적은 날짜가 칸에 남지 않는다');
+ await say(`delete window.fail.saveGoal`);
+ await setDate('2099-06-01');await f.waitForFunction(()=>document.querySelector('#toast').textContent==='Saved.');
+ assert.equal(await f.$eval('#gdate',e=>e.value),'2099-06-01');
 });

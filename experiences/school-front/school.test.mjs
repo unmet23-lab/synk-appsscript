@@ -616,7 +616,9 @@ test('Fable F3 · F5: 이번 주 4급 줄은 영역을 넘기고, 목표는 답�
  const src=read('school-app.mjs');
  assert.match(src,/openPaper\(w\.panel,\{section:w\.route\?\.section\}\)/,'이번 주 계획의 읽기 · 듣기 줄이 4급 종이를 그 영역으로 거른다');
  const goal=src.slice(src.indexOf(' goal(body){'),src.indexOf(' id(body){'));
- assert.match(goal,/r=await host\.saveGoal\(patch\);if\(r\?\.opened\)return;if\(failed\(r\)\)\{saveNote\(r\);return;\}/);
+ assert.match(goal,/r=await host\.saveGoal\(patch\);if\(r\?\.opened\)return;if\(failed\(r\)\)\{if\(mine\(\)\)undo\?\.\(\);saveNote\(r\);return;\}/);
+ // 교차 검수 P2(12-04 r2): 날짜 칸도 저장이 실패하면 마지막으로 저장된 날짜로 돌아간다.
+ assert.match(goal,/\$\('#gdate'\)\.addEventListener\('change',e=>save\(\{examDate:e\.target\.value\|\|null\},null,\(\)=>\{e\.target\.value=S\.goal\.examDate\|\|'';\}\)\)/);
  assert.ok(goal.indexOf('await host.saveGoal(patch)')<goal.indexOf('S.goal={...S.goal,...patch}'),'저장 답보다 먼저 S.goal을 바꾸지 않는다');
  assert.doesNotMatch(goal,/save\(\{goal:b\.dataset\.goal\}\);\$\$/,'누르자마자 고른 표시를 바꾸지 않는다');
 });

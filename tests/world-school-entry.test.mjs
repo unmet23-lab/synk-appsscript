@@ -1204,6 +1204,8 @@ test('F1: 서울행 틀은 part:\'mom\'이면 「나중에」로 본 쪽지도 �
   const app = readFileSync('experiences/seoul-arrival/app.mjs', 'utf8');
   assert.match(app, /async function momNote\(\{force=false\}=\{\}\)\{\r?\n  if\(\(!force&&state\.momSeen\)\|\|/);
   assert.match(app, /start\(\{at='title',handoff=false,arrival=null,replay=false,part=null\}=\{\}\)/);
+  // 교차 검수 P3(12-04 r2): 다리 sceneId처럼 서울행 episodeDone도 문자열 장면 id를 1화 끝으로 센다.
+  assert.match(app, /const episodeDone=\(\)=>state\.scenes\.some\(s=>\(typeof s==='string'\?s:s\?\.id\)===EP\+'\.wrap'\);/);
   assert.match(app, /if\(part==='mom'&&episodeDone\(\)\)setTimeout\(\(\)=>momNote\(\{force:true\}\),reduce\?50:250\);else momMaybe\(\);return;\}/);
 });
 

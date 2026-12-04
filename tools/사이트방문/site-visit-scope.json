@@ -25,6 +25,7 @@
   "excluded": [
     "/ub/",
     "/reserve/",
+    "/reserve/play/",
     "/pulse/casting/",
     "/try/travel/",
     "/world/",
