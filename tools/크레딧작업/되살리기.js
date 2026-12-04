@@ -8,8 +8,10 @@
  * 새로 하는 일은 「그 예약을 지금 한 번 시작」뿐이다. 예약의 명령 · 설정 · 백업 코드는 건드리지 않고, 겹쳐 돌지 않는 것은 예약(IgnoreNew)과
  * 백업의 잠금이 지킨다. 그 밖의 알림(30분 · 2시간마다 도는 백업, 운영 사본, SNS, 조사)은 저절로 다시 돌거나 여기서 풀 수 없다.
  *
- * 「SYNK 알림 해결」(15분)의 사전 확인이 부른다. 한 번에 하나만, 셋 가운데 도는 것이 없을 때만 시작한다.
- *   - 백업 상태(backup-health.json)를 40분 안에 확인했고, 그 칸이 실패 · 일부 실패 · 중단 · 지연 · 예약 실패이고, 사유 코드가 모두 아래 목록에 있다.
+ * 아침 점검(매일 09:00, tools/아침점검.js)이 부른다. 12-01에 「SYNK 알림 해결」(15분)을 아침 점검으로 합쳤다. 한 번에 하나만, 셋 가운데 도는 것이 없을 때만 시작한다.
+ *   - 백업 상태(backup-health.json)를 3시간 40분 안에 확인했고, 그 칸이 실패 · 일부 실패 · 중단 · 지연 · 예약 실패이고, 사유 코드가 모두 아래 목록에 있다.
+ *     상태 확인 예약은 3시간마다 돈다(12-02, 옛 15분). 40분으로 두었더니 09:00에 읽는 07:02 결과가 늘 오래됐다고 걸러져
+ *     12-02부터 한 번도 다시 돌리지 못했다(12-05). 묵은 상태로 고른 것은 시작 직전에 Windows 예약을 다시 읽어 거른다(막는까닭).
  *     열쇠 없음 · 의도적 중지 · 자료 불일치처럼 다시 돌려도 같은 사유는 목록에 없다.
  *   - 마지막 실행이 20분 넘게 지났고 다음 예약까지 3시간 넘게 남았다.
  *   - 같은 실패에는 한 번만이다. 한 번 시작했으면 다음 정기 회차가 돌 때까지 그 예약을 다시 시작하지 않는다. 사흘에 두 번까지다.
@@ -30,6 +32,8 @@ const 다시돌릴상태 = new Set(['failed', 'partial_failure', 'interrupted', 
 const 다시돌릴코드 = new Set(['PROCESS_OR_HEARTBEAT_MISSING', 'RUN_OVERRUN', 'BACKUP_INTERRUPTED', 'BACKUP_PARTIAL_FAILURE', 'BACKUP_RUNNER_FAILED',
   'BACKUP_STALE', 'DAILY_RUN_MISSED', 'SCHEDULE_LAST_RUN_FAILED', 'MEDIA_RUNNER_FAILED', 'MEDIA_STAGE_FAILED']);
 const 분 = 60_000, 시간 = 60 * 분;
+// 상태 파일이 묵어도 되는 시간: 「SYNK 백업 상태 확인」 한 회차(3시간, install-four-backups.ps1의 $monitorMinutes)와 40분.
+const 상태유효 = 3 * 시간 + 40 * 분;
 const 장부이름 = '되살리기.json', 끔이름 = '되살리기_꺼둠';
 // 0x41306. 작업 스케줄러의 「끝내기」나 실행 시간 제한으로 멈춘 회차다. PC를 다시 켜서 끊긴 회차는 0x40010004라 걸리지 않는다(docs/현장노트/백업_업로드.md).
 const 끝낸회차 = 267014;
@@ -62,7 +66,7 @@ function 막는까닭(줄들, 고른, 지금) {
 function 고르기(상태, 회차들, 지금, 줄들) {
   const 확인 = 시각(상태?.checkedAt);
   if (상태?.schemaVersion !== 1 || !Array.isArray(상태.components) || 확인 === null) return { 이유: '백업 상태를 읽지 못함' };
-  if (지금 - 확인 > 40 * 분 || 확인 - 지금 > 5 * 분) return { 이유: '백업 상태가 오래됨' };
+  if (지금 - 확인 > 상태유효 || 확인 - 지금 > 5 * 분) return { 이유: '백업 상태가 오래됨' };
   const 칸들 = new Map(상태.components.map((c) => [c?.id, c]));
   const 대상 = 다시돌릴예약.map((x) => ({ ...x, 줄: x.칸.map((id) => 칸들.get(id)).filter(Boolean) }));
   if (대상.some((x) => x.줄.some((c) => c.task?.state === 'Running' || c.status === 'running'))) return { 이유: '백업이 도는 중' };
@@ -93,7 +97,7 @@ function 고르기(상태, 회차들, 지금, 줄들) {
 const 인자 = (글) => ['-NoProfile', '-NonInteractive', '-EncodedCommand',
   Buffer.from(['[Console]::OutputEncoding=[Text.Encoding]::UTF8;', ...글].join(' '), 'utf16le').toString('base64')];
 
-/** 예약 셋의 지금 상태(시각은 UTC). 상태 파일은 40분까지 묵을 수 있다. */
+/** 예약 셋의 지금 상태(시각은 UTC). 상태 파일은 3시간 40분까지 묵을 수 있다. */
 const 조회명령 = () => 인자([`$ErrorActionPreference = 'Stop'; $names = @(${다시돌릴예약.map((x) => `'${x.예약}'`).join(', ')});`,
   // 이름으로 하나씩 찾으면 조회 오류와 미등록이 같아 보인다. 모두 읽고 거른다 — 못 읽으면 명령이 실패로 끝난다.
   '$rows = foreach ($t in @(Get-ScheduledTask | Where-Object { $names -contains $_.TaskName })) {',

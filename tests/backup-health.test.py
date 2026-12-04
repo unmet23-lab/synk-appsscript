@@ -370,32 +370,41 @@ ConvertTo-Json -InputObject $calls.ToArray() -Compress
 
     def test_one_schedule_query_that_does_not_answer_waits_for_the_next_check(self):
         # 10-20 18:47 and 19:17: with the CPU full the query passed its 45 s once; 19:02 answered again.
+        # Checks run a round apart, 3 hours since 12-02 (15 minutes before): 12-05 07:02 timed out the same way.
         healthy = {'schemaVersion': 1, 'checkedAt': lib.stamp(self.now), 'status': 'healthy', 'issues': [],
                    'components': [{'id': 'onedrive', 'label': 'OneDrive', 'status': 'healthy', 'codes': []}]}
-        timeout, sent, at = health.CheckError('SCHEDULE_QUERY_TIMEOUT'), [], lambda minutes: self.now + dt.timedelta(minutes=minutes)
+        timeout, sent, at = health.CheckError('SCHEDULE_QUERY_TIMEOUT'), [], lambda rounds: self.now + rounds * health.MONITOR_INTERVAL
         self.notified_main(healthy, at(0), sent)
         state = (self.root / 'backup-notification-state.json').read_bytes()
-        code, written = self.notified_main(timeout, at(15), sent)
+        code, written = self.notified_main(timeout, at(1), sent)
         # Not reported: the last result stays with this attempt beside it, and the notification state is untouched.
         self.assertEqual((code, sent), (1, []))
         self.assertEqual(written, dict(healthy, notification=written['notification'],
-                         lastAttempt={'at': lib.stamp(at(15)), 'codes': ['MONITOR_FAILED', 'SCHEDULE_QUERY_TIMEOUT']}))
+                         lastAttempt={'at': lib.stamp(at(1)), 'codes': ['MONITOR_FAILED', 'SCHEDULE_QUERY_TIMEOUT']}))
         self.assertEqual((self.root / 'backup-notification-state.json').read_bytes(), state)
         # The check after it also fails: reported as before, now with the reason.
-        code, written = self.notified_main(timeout, at(30), sent)
+        code, written = self.notified_main(timeout, at(2), sent)
         self.assertEqual((code, sent), (1, ['SYNK 백업 확인 필요']))
         self.assertEqual(written['components'][0]['codes'], ['MONITOR_FAILED', 'SCHEDULE_QUERY_TIMEOUT'])
         self.assertEqual(written['issues'], [{'component': 'monitor', 'code': 'MONITOR_FAILED'},
                                              {'component': 'monitor', 'code': 'SCHEDULE_QUERY_TIMEOUT'}])
-        code, written = self.notified_main(timeout, at(45), sent)  # still failing: kept as a failure, no second notice
-        self.assertEqual((written['checkedAt'], 'lastAttempt' in written, sent), (lib.stamp(at(45)), False, ['SYNK 백업 확인 필요']))
-        self.notified_main(healthy, at(60), sent)
+        code, written = self.notified_main(timeout, at(3), sent)  # still failing: kept as a failure, no second notice
+        self.assertEqual((written['checkedAt'], 'lastAttempt' in written, sent), (lib.stamp(at(3)), False, ['SYNK 백업 확인 필요']))
+        self.notified_main(healthy, at(4), sent)
         self.assertEqual(sent, ['SYNK 백업 확인 필요', 'SYNK 백업 정상 복구'])
         # Failing and answering in turn never reports; neither does a failure after the PC slept past two rounds.
-        for minutes, outcome in ((75, timeout), (90, healthy), (105, health.CheckError('SCHEDULE_QUERY_FAILED')),
-                                 (106 + 41, health.CheckError('SCHEDULE_QUERY_UNREADABLE'))):
-            self.assertEqual(self.notified_main(outcome, at(minutes), sent)[0], 1 if outcome is not healthy else 0)
+        slept = at(7) + 2 * health.MONITOR_INTERVAL + dt.timedelta(minutes=41)
+        for when, outcome in ((at(5), timeout), (at(6), healthy), (at(7), health.CheckError('SCHEDULE_QUERY_FAILED')),
+                              (slept, health.CheckError('SCHEDULE_QUERY_UNREADABLE'))):
+            self.assertEqual(self.notified_main(outcome, when, sent)[0], 1 if outcome is not healthy else 0)
         self.assertEqual(len(sent), 2)
+
+    def test_a_round_is_the_interval_the_installer_gives_the_monitor_task(self):
+        # 12-02 stretched 「SYNK 백업 상태 확인」 from 15 minutes to 3 hours, and two rounds stayed 40 minutes.
+        installer = (REPO / 'tools' / 'install-four-backups.ps1').read_text(encoding='utf-8-sig')
+        minutes = int(re.search(r'^\$monitorMinutes = (\d+)\s*$', installer, re.M).group(1))
+        self.assertEqual(health.MONITOR_INTERVAL, dt.timedelta(minutes=minutes))
+        self.assertEqual(health.FAILURE_ROUNDS, 2 * health.MONITOR_INTERVAL + dt.timedelta(minutes=40))
 
     def test_a_monitor_without_a_previous_result_or_failing_otherwise_reports_at_once(self):
         sent = []

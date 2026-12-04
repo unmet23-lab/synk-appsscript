@@ -77,8 +77,12 @@ EVENT_DATA = '{http://schemas.microsoft.com/win/2004/08/events/event}Data'
 HELPER_FLAGS = (0x08000000 | 0x00000020) if os.name == 'nt' else 0  # CREATE_NO_WINDOW, NORMAL_PRIORITY_CLASS
 # A schedule query that does not answer once is not yet a broken monitor: after the 18:47 timeout the 19:02 check
 # answered. Its failure is reported when the check before it, within two rounds, also failed.
+# A round is this task's interval ($monitorMinutes in install-four-backups.ps1): 15 minutes until 12-02, 3 hours since.
+# Two rounds stayed at 40 minutes after that, so every failure, 3 hours after the one before, counted as the first and
+# none was ever reported (12-05 07:02 SCHEDULE_QUERY_TIMEOUT while the daily backup and other sessions filled the PC).
 SCHEDULE_QUERY_CODES = {'SCHEDULE_QUERY_TIMEOUT', 'SCHEDULE_QUERY_FAILED', 'SCHEDULE_QUERY_UNREADABLE'}
-FAILURE_ROUNDS = dt.timedelta(minutes=40)
+MONITOR_INTERVAL = dt.timedelta(minutes=180)
+FAILURE_ROUNDS = 2 * MONITOR_INTERVAL + dt.timedelta(minutes=40)
 
 
 class CheckError(RuntimeError):

@@ -45,12 +45,19 @@ test('다시 돌려도 소용없거나 건드리면 안 되는 경우에는 고�
   안고름('기록에 다음 정기 시각이 없으면 하루를 기다린다', 상태(칸('server', 'interrupted', 끊김)), [{ 예약: 'SYNK 매일 백업', 시각: 앞(20 * 60) }]);
   안고름('시각을 읽을 수 없는 기록이 있다', 상태(칸('server', 'interrupted', 끊김)), [{ 예약: 'SYNK 매일 백업', 시각: 'x', 다음정기: 앞(40) }, { 예약: 'SYNK 매일 백업', 시각: 'x', 다음정기: 앞(40) }]);
   안고름('사흘에 두 번 다시 돌렸다', 상태(칸('server', 'interrupted', 끊김)), [{ 예약: 'SYNK 매일 백업', 시각: 앞(24 * 60), 다음정기: 앞(25) }, { 예약: 'SYNK 매일 백업', 시각: 앞(70 * 60), 다음정기: 앞(50 * 60) }]);
-  안고름('상태가 오래됐다', { ...상태(칸('server', 'interrupted', 끊김)), checkedAt: 앞(41) });
+  안고름('상태가 오래됐다', { ...상태(칸('server', 'interrupted', 끊김)), checkedAt: 앞(3 * 60 + 41) });
   안고름('상태의 시각이 앞선다', { ...상태(칸('server', 'interrupted', 끊김)), checkedAt: new Date(+지금 + 6 * 60000).toISOString() });
   for (const 값 of [null, {}, { schemaVersion: 2, checkedAt: 앞(1), components: [] }, { schemaVersion: 1, checkedAt: 앞(1) }]) 안고름(JSON.stringify(값), 값);
   안고름('목록 밖 백업', 상태(칸('onedrive', 'failed', ['SCHEDULE_LAST_RUN_FAILED']), 칸('github', 'failed', ['SCHEDULE_LAST_RUN_FAILED']), 칸('archive', 'failed', ['SCHEDULE_LAST_RUN_FAILED'])));
   // 다음 정기 회차가 또 실패했으면 다시 돌린다. 사흘보다 앞의 것은 세지 않는다
   assert.equal(고르기(상태(칸('server', 'interrupted', 끊김)), [{ 예약: 'SYNK 매일 백업', 시각: 앞(80 * 60), 다음정기: 앞(60 * 60) }, { 예약: 'SYNK 매일 백업', 시각: 앞(24 * 60), 다음정기: 앞(25) }], +지금).예약, 'SYNK 매일 백업');
+});
+
+test('아침 점검(09:00)은 3시간마다 도는 상태 확인의 07:02 결과로도 고른다(12-05)', () => {
+  // 12-02부터 상태 확인이 3시간마다라 09:00에 읽는 결과는 두 시간쯤 묵는다. 40분 기준이던 때는 늘 「오래됨」으로 걸렀다.
+  const 끊긴미디어 = 칸('media', 'interrupted', 끊김, { lastRunAt: 앞(20 * 60 + 30), nextRunAt: 뒤(3.5) });
+  assert.equal(고르기({ ...상태(끊긴미디어), checkedAt: 앞(118) }, [], +지금).예약, 'SYNK 미디어 원본 백업');
+  assert.equal(고르기({ ...상태(끊긴미디어), checkedAt: 앞(3 * 60 + 41) }, [], +지금).이유, '백업 상태가 오래됨');
 });
 
 test('시작 직전에 본 예약으로 다시 거른다', () => {
