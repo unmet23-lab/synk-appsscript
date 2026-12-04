@@ -105,10 +105,13 @@ async function boot({ door = null, calls = null, met = ['v-a', 'v-eo', 'v-o', 'v
     stage: () => byId('stage'), next: () => { const [button] = byId('dock').all('felt-cta'); if (button) button.click(); } };
 }
 // 지금 문항의 소리 전달이 적힐 때까지(적을 곳이 없으면 잠깐) 기다린다.
+// 앞 회차가 보고 고르기(delivery 없음)로 끝난 뒤 기록 없이 노는 회차(retire·refuse)에서는
+// last('present')가 이미 끝난 앞 회차의 것이라 finishSet·answer보다 앞이다.
 async function heard(page) {
   const last = name => page.calls.findLastIndex(([called]) => called === name);
-  if (last('present') < 0) return sleep(80);
-  await until(() => last('delivery') > last('present'), '소리 전달');
+  const p = last('present');
+  if (p < 0 || last('answer') > p || last('finishSet') > p) return sleep(80);
+  await until(() => last('delivery') > p, '소리 전달');
 }
 // 지금 걸음 하나를 푼다 — reason · meet는 다음, 문항은 고르고 다음. correct가 거짓이면 다른 것을 고른다.
 // replay: 듣는 문항에서 첫 소리가 적힌 뒤 소리 단추로 한 번 더 듣고, 그 소리가 끝나면 고른다.
