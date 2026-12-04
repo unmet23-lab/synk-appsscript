@@ -426,6 +426,10 @@ function undo() {
 let islandT;
 function say(text, o = {}) {
   const el = $('#island');
+  // 사무실(PC)에서는 방금 넘긴 카드 바로 밑에 뜬다. 가운데 위에 띄우니 뒤에 쌓인 카드 제목을 가렸다(12-04 마지막 확인)
+  const under = Q.screen !== 'lobby' && Q.tab === 'home' && !isPhone(), dv = $('#device').getBoundingClientRect(), dk = $('#deck').getBoundingClientRect();
+  el.style.left = under ? dk.left + dk.width / 2 - dv.left + 'px' : '';
+  el.style.top = under ? dk.bottom - dv.top + 22 + 'px' : '';
   el.innerHTML = `${o.plain ? '' : `<span class="ok">${ic('check', 2.6)}</span>`}<span>${esc(text)}</span>${o.undo ? '<button type="button" data-undo>되돌리기</button>' : ''}`;
   el.classList.remove('on'); void el.offsetWidth; el.classList.add('on');
   clearTimeout(islandT); islandT = setTimeout(() => el.classList.remove('on'), o.undo ? 5200 : 3200);
@@ -630,7 +634,7 @@ function tagHTML(p) {
   // 사원증 위 줄은 회사 이름에 하는 일까지 쓴다(PULSE 광고). 처음 보는 사람도 어느 회사인지 안다.
   // 위 줄의 색 점은 뺀다. 같은 색의 큰 얼굴 칸과 두 번 겹쳐 이름보다 색이 먼저 보였다(12-04 맹검 사람 7차)
   const top = `${p.co ? esc(CO[p.co].name) : '소속 없음'}${p.me ? '<span class="me-tag">나</span>' : ''}`;
-  if (p.invited) return `<div class="card2 mk"><div class="top">${top}</div><span class="face" aria-hidden="true">${ic('mail', 1.6)}</span><h3>${esc(p.name)}</h3><p class="role sent">${esc(p.invited)}에 초대를 보냈어요</p><div class="tasks"><button class="wb sm" type="button" data-resend="${p.id}">초대 다시 보내기</button></div></div>`;
+  if (p.invited) return `<div class="card2 mk"><div class="top">${top}</div><span class="face" aria-hidden="true">${ic('mail', 1.6)}</span><h3>${esc(p.name)}</h3><p class="role sent">${esc(p.invited)}에 초대를 보냈어요</p><div class="tasks"><button class="wb sm" type="button" data-resend="${p.id}">초대 다시 보내기</button></div><p class="perm">초대 대기</p></div>`;
   return `<div class="card2 mk"><div class="top">${top}</div><span class="face" aria-hidden="true">${esc(p.name[0])}</span><h3>${esc(p.name)}</h3>
     <p class="role">${p.role ? `${esc(p.role)}, ${esc(p.team)}` : '<span class="empty">업무 역할이 비어 있어요</span>'}</p>
     <div class="tasks">${p.tasks.length ? p.tasks.map(t => `<span class="chip">${esc(t)}</span>`).join('') : `<span class="ask">${ic('plus', 2.2)}맡은 일 적기</span>`}</div><p class="perm">${esc(p.perm)}</p></div>`;

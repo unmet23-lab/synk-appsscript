@@ -180,6 +180,15 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .dock-it svg{transition:transform .45s var(--sp-jelly)}
 .dock .spacer{flex:1}
 .dock-pill{border-radius:22px}
+/* 낮은 창에서는 메뉴 칸을 조금 좁혀 사원증 이름이 잘리지 않게 한다(12-04 마지막 확인) */
+.dock>*{flex-shrink:0}
+.dock .spacer{flex:1 1 0}
+@container device (min-width:761px) and (max-height:652px){
+  .dock-it{height:52px}
+  .dock-items{gap:2px}
+  .dock-find{margin-top:8px;height:34px}
+  .dock-rule{margin:8px 0 6px}
+}
 .stage{position:absolute;inset:0 0 0 112px;z-index:2}
 .screen{position:absolute;inset:0;opacity:0;visibility:hidden;transition:opacity .32s var(--ease-ui),visibility 0s .32s,transform .45s var(--ease-big),filter .32s;transform:scale(.985);filter:blur(6px)}
 .screen.on{opacity:1;visibility:visible;transform:none;filter:none;transition:opacity .32s var(--ease-ui),visibility 0s,transform .45s var(--ease-big),filter .32s}
@@ -218,7 +227,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .track::after{content:'';position:absolute;left:8px;right:8px;top:3px;height:3px;border-radius:999px;background:linear-gradient(90deg,rgba(255,255,255,.0),rgba(255,255,255,.55) 20%,rgba(255,255,255,.55) 80%,rgba(255,255,255,0));opacity:.4;pointer-events:none;z-index:2}
 .bead{position:fixed;z-index:50;left:0;top:0;width:14px;height:14px;border-radius:50%;pointer-events:none;background:radial-gradient(circle at 34% 30%,rgba(255,255,255,.8),rgba(255,255,255,0) 42%),var(--c);box-shadow:0 4px 10px -2px rgba(var(--shade),.5)}
 
-.deck{position:absolute;right:calc(var(--k) * 32);top:calc(var(--k) * 28);width:min(calc(var(--k) * 720),calc(100% - var(--left) - var(--k) * 96));height:calc(var(--peek) * 3 + var(--cardH))}
+/* 가로로 넓고 낮은 노트북 창에서는 카드를 창 폭에 맞춰 720px까지 넓힌다. 가운데가 비고 본문이 문장 가운데서 잘렸다(12-04 마지막 확인) */
+.deck{position:absolute;right:calc(var(--k) * 32);top:calc(var(--k) * 28);width:min(max(calc(var(--k) * 720),min(46cqw,720px)),calc(100% - var(--left) - var(--k) * 96));height:calc(var(--peek) * 3 + var(--cardH))}
 .card{position:absolute;left:0;right:0;top:calc(var(--peek) * 3);height:var(--cardH);border-radius:30px;display:grid;grid-template-rows:54px minmax(0,1fr);grid-template-columns:minmax(0,1fr);overflow:hidden;transform-origin:50% 0;
   transition:transform var(--sp-soft-d) var(--sp-soft),opacity .35s var(--ease-ui),filter .35s;will-change:transform}
 .card .hd{display:flex;align-items:center;gap:10px;height:54px;padding:0 22px 0 16px;border-bottom:.5px solid var(--hair)}
@@ -241,6 +251,9 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .card .bd{display:grid;grid-template-columns:40% 1fr;min-height:0;transition:opacity .3s}
 .card:not(.front) .bd{opacity:0;visibility:hidden}
 .card.front .hd .t{visibility:hidden}
+/* 창이 작아 겹침 폭이 좁아지면 머리 줄도 따라 줄어, 색 표식 아랫변이 다음 카드에 잘리지 않는다(12-04 마지막 확인) */
+.card .hd{transition:height .45s var(--ease-ui)}
+.card:not(.front) .hd{height:min(54px,calc(var(--peek) + 8px))}
 .pic{position:relative;overflow:hidden;background:var(--c);margin:0}
 .pic img.full{width:100%;height:100%;object-fit:cover}
 /* 세로 표지는 넓은 카드와 같은 칸에 잘라 세우고, 얼굴과 자막이 함께 들도록 위쪽 3분의 1에 맞춘다(제 비율로 세우니 아래 책상만 길게 남아 원본을 끼워 넣은 것 같았다, 12-04 맹검 2차) */
@@ -355,7 +368,7 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 .room .obj.blank.boing::before{animation:boing .9s var(--ease-big)}
 @keyframes boing{0%{transform:translateX(-50%)}25%{transform:translateX(-50%) scale(1.12,.86)}55%{transform:translateX(-50%) scale(.94,1.08)}80%{transform:translateX(-50%) scale(1.02,.98)}100%{transform:translateX(-50%)}}
 
-/* ── 알림 섬: 가운데 위에서 피었다가 접힌다 ── */
+/* ── 알림 섬: 가운데 위에서 피었다가 접힌다. 사무실(PC)은 맨 앞 카드 밑, 휴대폰은 탭 막대 위 ── */
 .island{position:fixed;z-index:60;left:50%;top:18px;transform:translateX(-50%);display:flex;align-items:center;gap:16px;height:48px;padding:0 10px 0 22px;border-radius:999px;color:var(--y);font:700 14px/1 var(--sans);white-space:nowrap;
   background:linear-gradient(180deg,rgba(40,40,40,.9),rgba(16,16,16,.94));-webkit-backdrop-filter:blur(20px) saturate(160%);backdrop-filter:blur(20px) saturate(160%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.16),0 0 0 .5px rgba(0,0,0,.4),0 16px 40px -12px rgba(0,0,0,.5);clip-path:inset(0 calc(50% - 24px) round 24px);opacity:0;pointer-events:none;transition:clip-path .55s var(--sp-jelly),opacity .2s}
@@ -447,8 +460,9 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   background:linear-gradient(180deg,color-mix(in srgb,var(--c) 80%,#fff) 0%,var(--c) 58%,color-mix(in srgb,var(--c) 92%,#000) 100%);
   box-shadow:inset 0 1px 0 rgba(255,255,255,.32),inset 0 0 0 .5px rgba(0,0,0,.08),0 6px 12px -8px color-mix(in srgb,var(--c) 70%,#000)}
 .tag h3{margin:12px 0 0;font:300 24px/1.2 var(--serif);letter-spacing:-.02em;color:var(--label)}
-.tag .role{margin:4px 0 0;font-size:13px;color:var(--label2);min-height:21px}
-.tag .tasks{display:flex;flex-wrap:wrap;gap:6px;margin-top:auto;padding-top:12px;border-top:.5px solid var(--hair)}
+.tag .role{margin:4px 0 8px;font-size:13px;color:var(--label2);min-height:21px}
+/* 맡은 일 줄은 단추가 든 사원증의 높이로 맞춰, 옆 사원증과 구분선이 나란히 선다. 6~20px씩 어긋났다(12-04 마지막 확인) */
+.tag .tasks{display:flex;flex-wrap:wrap;align-items:center;gap:6px;box-sizing:border-box;min-height:42.5px;margin-top:auto;padding-top:12px;border-top:.5px solid var(--hair)}
 .chip{display:inline-flex;align-items:center;height:26px;padding:0 10px;border-radius:999px;font:600 12px/1 var(--sans);color:var(--label);background:linear-gradient(180deg,#fff,#F5F1E6);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.1),0 1px 2px rgba(0,0,0,.05)}
 /* 맡은 일은 누르는 단추가 아니라 적힌 정보다. 고르는 줄의 흰 알약과 헷갈리지 않게 납작한 글자 칸으로 둔다 */
 .tag .tasks .chip,.prow .tasks2 .chip{height:24px;padding:0 9px;border-radius:8px;font:600 12px/1 var(--sans);color:var(--label2);background:rgba(60,60,67,.07);box-shadow:none}
@@ -645,8 +659,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .tag .top{font-size:10px;letter-spacing:.04em}
   .tag .face{width:40px;height:40px;margin-top:11px;border-radius:12px;font-size:16px}
   .tag h3{margin-top:8px;font-size:19px}
-  .tag .role{font-size:12px;min-height:0;margin-top:2px}
-  .tag .tasks{gap:4px;padding-top:8px;margin-top:8px}
+  .tag .role{font-size:12px;min-height:0;margin:2px 0 8px}
+  .tag .tasks{gap:4px;min-height:34.5px;padding-top:8px;margin-top:auto}
   .tag .tasks .chip{height:22px;padding:0 7px;font-size:11.5px}
   .tag .perm{margin-top:6px;font-size:11.5px}
   .tag .ask{height:26px;padding:0 10px 0 8px;font-size:11.5px}
@@ -666,7 +680,8 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .prow{grid-template-columns:44px 1fr auto;gap:12px}
   .prow .tasks2,.prow .co2{display:none}
   .tabbar{display:flex!important}
-  .island{top:calc(env(safe-area-inset-top,0px) + 10px);max-width:calc(100cqw - 24px)}
+  /* 되돌리기가 엄지에 닿게 탭 막대 위에 띄운다. 위에 띄우니 사람 화면의 제목과 초대 단추를 덮었다(12-04 마지막 확인) */
+  .island{top:auto;bottom:calc(env(safe-area-inset-bottom,0px) + 94px);max-width:calc(100cqw - 24px)}
   .bigword{display:none}
   .lobby{position:fixed}
   .lobby-head{left:16px;right:16px;top:16px}
@@ -694,7 +709,6 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
 [data-phone] .mini{top:50px}
 [data-phone] .lobby-head{top:62px}
 [data-phone] .hang{top:200px}
-[data-phone] .island{top:58px}
 
 /* 움직임 줄이기: 모든 움직임을 끝 모습으로 바로 옮긴다 */
 [data-motion="reduce"] *,[data-motion="reduce"] *::before,[data-motion="reduce"] *::after{transition-duration:0s!important;transition-delay:0s!important;animation-duration:0s!important;animation-delay:0s!important}
@@ -709,7 +723,9 @@ kbd{display:inline-grid;place-items:center;min-width:22px;height:22px;padding:0 
   .card .keys{margin-top:10px}
 }
 @container tx (max-height:230px){
-  .card .body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+  /* 더 낮으면 Enter 안내 줄을 접어 본문 두 줄을 지킨다(12-04 마지막 확인) */
+  .card .keys{display:none}
+  .card .body{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;flex:none;margin-top:9px}
 }
 /* 사람 창이 열리면 벽이 좁아지며 사원증이 다시 걸린다. 고른 사원증은 살짝 앞으로 나온다 */
 @container device (min-width:761px){
