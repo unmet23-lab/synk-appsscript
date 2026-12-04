@@ -779,9 +779,10 @@ export function createCompanyApp(options={}) {
     };
     const row=read();if(!row)return false;
     if(localOnly)return synkIdentity.checkLocally(row);
-    // 쉬는 세션은 쉬기 시작한 뒤에 시작한 중앙 확인만 믿는다(rested). 중앙이 방금 승인했는데 막히는 것은, 확인이 도는 사이 쉬는 세션의
-    // 15초 확인 타이머가 그 확인을 버린 경우일 수 있다(2026-12-04, GPT 검수 -c GA1). 30초 배달과 15초 타이머의 박자가 맞물리면 차례마다
-    // 되풀이되므로(-d GA2) 한 번만 곧바로 다시 묻는다. 그래도 막히면 이 서버에서 끝난 로그인이 아닌 한 기기를 끄지 않고 모른다(null)로 그 차례만 건너뛴다.
+    // 쉬는 세션은 쉬기 시작한 뒤에 시작한 중앙 확인만 믿는다(rested). 중앙이 방금 승인했는데 막히는 것은, 확인이 도는 사이 직원이 돌아와
+    // 첫 요청이 그 확인을 버렸거나 쉬기 전에 떠난 확인을 타이머가 버린 경우다(2026-12-04, GPT 검수 -c GA1). 쉬는 동안 시작한 확인은 타이머가
+    // 버리지 않는다(-d2 GA2). 버려졌으면 한 번만 곧바로 다시 묻고(-d GA2), 그래도 막히면 이 서버에서 끝난 로그인이 아닌 한 기기를 끄지 않고
+    // 모른다(null)로 그 차례만 건너뛴다.
     for(let attempt=0;;attempt++){
       let valid;try{valid=await synkIdentity.validateSession(row,{rested:true});}catch{return null;}
       if(stopRequested)return null;

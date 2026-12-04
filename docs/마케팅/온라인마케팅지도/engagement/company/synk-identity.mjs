@@ -162,8 +162,10 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
     if(endedHere(row,sessions.get(row.hash))){removeSession(row.hash);return false;}
     return true;
   }
-  // 쉬는 세션에서 이 시각(확인이 시작된 때)이 쉬기 시작한 때보다 앞서는가. 쓰는 중인 세션이면 false다. 사용 기록이 없으면 앞선 것으로 본다.
-  function startedBeforeRest(sessionHash,from){const use=uses.get(sessionHash);if(use&&(use.open||use.at+IDLE_MS>now()))return false;return !(from>=(use?use.at+IDLE_MS:Infinity));}
+  // 쉬는 세션에서 이 시각(확인이 시작된 때)이 쉬기 시작한 때보다 앞서는가. 쓰는 중인 세션이면 false다. 이 프로세스에서 시작한 확인이 아니면
+  // (from 없음) 앞선 것으로 본다. 사용 기록이 없는 세션은 서버가 뜨기 전부터 쉬던 것이라, 이 프로세스에서 시작한 확인은 모두 쉬기 시작한
+  // 뒤의 것이다(GPT 검수 -d2 GA1: 재시작 뒤 같은 배달 차례에서 방금 받은 승인도 못 써 발송기의 10초 제한을 넘기던 것).
+  function startedBeforeRest(sessionHash,from){const use=uses.get(sessionHash);if(use&&(use.open||use.at+IDLE_MS>now()))return false;return typeof from!=='number'||Boolean(use)&&from<use.at+IDLE_MS;}
   // Optional callers can distinguish a credential already unusable at lookup
   // from a session revoked while its central verification was pending.
   // rested(2026-12-04, 기기 알림 배달): 쉬는 세션이면 쉬기 시작한 뒤에 시작한 중앙 확인만 믿는다. 쉬기 직전의 승인은 15초 타이머가
@@ -197,11 +199,13 @@ export function createSynkIdentity({store,origin,config=null,fetch:fetcher=globa
   function resting(sessionHash){const use=uses.get(sessionHash);return !use||!use.open&&use.at+IDLE_MS<=now();}
   // 쉬기 시작한 세션은 마지막 확인이 30초 안이어도 다시 쓰지 않는다(GPT 검수 GA1). 쉬기 직전에 확인하고 곧바로 취소돼도
   // 다음 요청의 validateSession이 중앙에 먼저 묻는다. epoch를 올려, 그 전에 떠나 나중에 끝나는 확인도 checkedAt을 새로 적지 못하게 한다.
-  function forgetCheck(sessionHash){const entry=sessions.get(sessionHash);if(entry){entry.checkedAt=0;entry.epoch++;}}
+  // 타이머(timer)는 쉬기 시작하기 전에 떠난 확인만 그렇게 막는다. 쉬는 동안 기기 알림 배달이 시작한 중앙 확인은 쉬기 직전의 승인이
+  // 아니므로 도는 중에 버리지 않는다. 15초마다 버리면 확인이 몇 초 걸릴 때 30초 배달과 박자가 맞물려 승인이 차례마다 적히지 않았다(GPT 검수 -d2 GA2).
+  function forgetCheck(sessionHash,{timer=false}={}){const entry=sessions.get(sessionHash);if(!entry)return;entry.checkedAt=0;if(!(timer&&entry.checking&&!startedBeforeRest(sessionHash,entry.checkingFrom)))entry.epoch++;}
   // 타이머는 쓰는 중인 세션만 미리 확인한다. 열린 메신저 연결 · 긴 업로드는 지금처럼 30초 안에 취소를 알아채고 끊긴다(onRevoked).
   // 쉬는 세션은 건너뛴다. checkedAt이 낡아 sessionAllowed가 막고, 다음 요청의 validateSession이 무엇을 하기 전에 중앙에 먼저 묻는다.
   // 그래서 취소된 쉬는 세션은 확인 없이 한 번도 통과하지 못하고, 첫 확인에서 지워진다. 갱신 토큰도 다음에 쓸 때 돌린다(만료 60초 전 갈래).
-  async function refreshSessions(){for(const [sessionHash,entry]of sessions){if(closing)return;const stored=storedSession(sessionHash);if(!stored){removeSession(sessionHash);continue;}if(resting(sessionHash)){forgetCheck(sessionHash);continue;}if(entry.blocked||entry.checkedAt+CHECK_MS/2<=now()||entry.expiresAt<=now()+REFRESH_MS)await validateSession(stored,{force:true}).catch(()=>{});}if(!closing)onRevoked();}
+  async function refreshSessions(){for(const [sessionHash,entry]of sessions){if(closing)return;const stored=storedSession(sessionHash);if(!stored){removeSession(sessionHash);continue;}if(resting(sessionHash)){forgetCheck(sessionHash,{timer:true});continue;}if(entry.blocked||entry.checkedAt+CHECK_MS/2<=now()||entry.expiresAt<=now()+REFRESH_MS)await validateSession(stored,{force:true}).catch(()=>{});}if(!closing)onRevoked();}
   async function searchMemberDirectory(row,query){
     const denied=()=>fail(403,'DIRECTORY_FORBIDDEN','전체 명부를 볼 권한이 있는 SYNK ID로 로그인해 주세요.');
     if(!row?.body.synkIdentity||store.get('users',row.userId)?.role!=='admin'||!sessionAllowed(row))throw denied();

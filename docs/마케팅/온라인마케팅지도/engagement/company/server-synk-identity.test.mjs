@@ -1117,20 +1117,31 @@ test('기기 알림을 켠 채 쉬는 동안 갱신할 길 없이 만료된 SYNK
   assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null},'만료된 로그인의 기기는 꺼지고 푸시 주소를 지운다');
 });
 
-// 쉬는 세션의 확인 타이머는 15초마다 마지막 확인을 버린다. 알림이 생긴 차례의 중앙 확인이 도는 사이에 타이머가 돌면 그 확인은
-// 승인이어도 적히지 않는다. 그것은 끝난 로그인이 아니므로 기기를 끄지 않는다(GPT 검수 -c GA1). 30초 배달과 15초 타이머의 박자가 맞물리면
-// 차례마다 겹치므로, 한 번 겹치면 곧바로 다시 물어 그 차례에 보낸다(-d GA2). 두 번 다 겹치면 그 차례만 건너뛰고 다음 차례가 보낸다.
-// 겹침은 확인이 도는 중(verify 안)에 타이머를 돌려 만든다.
-test('쉬던 SYNK 세션의 알림 확인이 도는 사이 확인 타이머가 돌아도, 중앙이 승인한 기기는 꺼지지 않고 곧바로 다시 물어 받는다',async t=>{
-  const tick=identityTimer(t),central=countingVerify();let collisions=0;
-  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(collisions>0){collisions--;await tick();}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
+const pushRow=(f,id)=>({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)});
+
+// 쉬는 세션의 확인 타이머는 15초마다 마지막 확인을 버리지만, 쉬는 동안 시작한 중앙 확인은 도는 중에 버리지 않는다. 확인이 몇 초 걸려
+// 30초 배달과 15초 타이머의 박자가 맞물려도 그 차례의 승인이 적힌다(GPT 검수 -d2 GA2: 7.7초 승인 두 번이 타이머 두 번에 버려지던 것).
+// 겹침은 확인이 도는 중(verify 안, 네트워크를 기다리듯 한 박자 쉰 뒤)에 타이머를 두 번 돌려 만든다.
+const inFlight=()=>new Promise(resolve=>setImmediate(resolve));
+test('쉬는 동안 시작한 알림 확인은 확인 타이머가 두 번 돌아도 버려지지 않아, 그 차례에 한 번만 묻고 보낸다',async t=>{
+  const tick=identityTimer(t),central=countingVerify();let slow=false;
+  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(slow){slow=false;await inFlight();await tick();f.advance(15_000);await tick();}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
   await supportNotification(f,c,'PRIVATE racing push fixture',{async beforeAction(){await idleWithPush(f,tick,3*60_000);}});
-  const device=()=>({...f.app.store.db.prepare('SELECT enabled,endpoint IS NOT NULL AS kept FROM web_push_subscriptions WHERE id=?').get(id)});
-  collisions=2;let before=central.checks;await f.app.deviceNotifications.tick();
-  assert.equal(central.checks,before+2,'겹친 확인 뒤 한 번만 곧바로 다시 묻는다');assert.equal(f.sent.length,0,'두 번 다 적히지 않은 차례는 보내지 않는다');
-  assert.deepEqual(device(),{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
-  collisions=1;before=central.checks;await f.app.deviceNotifications.tick();
-  assert.equal(f.sent.length,1,'한 번 겹친 차례는 곧바로 다시 물어 그 차례에 보낸다');assert.equal(central.checks,before+2);assert.deepEqual(device(),{enabled:1,kept:1});
+  slow=true;const before=central.checks;await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,1,'쉬는 동안 시작한 확인의 승인으로 그 차례에 보낸다');assert.equal(central.checks,before+1,'타이머가 돌았다고 다시 묻지 않는다');
+  assert.deepEqual(pushRow(f,id),{enabled:1,kept:1});
+});
+
+// 쉬기 직전에 떠난 확인은 타이머가 버린다(승인이어도 적히지 않는다). 그것은 끝난 로그인이 아니므로 기기를 끄지 않고(GPT 검수 -c GA1),
+// 곧바로 한 번 다시 물어 그 차례에 보낸다(-d GA2). 다시 묻는 확인은 쉬기 시작한 뒤에 떠나므로 버려지지 않는다.
+test('쉬기 직전에 떠난 알림 확인을 확인 타이머가 버려도, 중앙이 승인한 기기는 꺼지지 않고 곧바로 다시 물어 그 차례에 받는다',async t=>{
+  const tick=identityTimer(t),central=countingVerify();let collide=false;
+  const f=central.f=await fixture(t,{webPushEnabled:true,verify:async value=>{if(collide){collide=false;await inFlight();f.advance(1_000);await tick();}return central.verify(value);}}),c=f.client();await c.link();const id=await pushDevice(c);
+  await supportNotification(f,c,'PRIVATE pre-rest flight push fixture');
+  // 마지막 직원 요청 뒤 119.5초에 배달의 확인이 떠나고, 확인이 도는 120.5초(쉬기 시작한 뒤)에 타이머가 돈다.
+  f.advance(119_500);collide=true;const before=central.checks;await f.app.deviceNotifications.tick();
+  assert.equal(f.sent.length,1,'버려진 확인 뒤 곧바로 다시 물어 그 차례에 보낸다');assert.equal(central.checks,before+2,'한 번만 더 묻는다');
+  assert.deepEqual(pushRow(f,id),{enabled:1,kept:1},'승인된 로그인의 기기는 켜진 채 푸시 주소도 남는다');
 });
 
 // 쉬기 직전의 승인(쓰는 중인 세션을 타이머가 확인한 것)은 15초 타이머가 버리기 전이어도 쉬기 시작한 뒤의 배달 차례가 쓰지 않는다.
@@ -1144,4 +1155,17 @@ test('쉬기 직전에 받은 승인은 쉬기 시작한 뒤의 배달 차례가
   }});
   assert.equal(f.sent.length,0,'쉬기 직전의 승인으로 보내지 않는다');
   assert.deepEqual({...f.app.store.db.prepare('SELECT enabled,endpoint FROM web_push_subscriptions WHERE id=?').get(id)},{enabled:0,endpoint:null});
+});
+
+// 서버가 다시 뜨면 쉬던 세션에는 사용 기록이 없다. 그 세션은 뜨기 전부터 쉬던 것이라 이 프로세스에서 받은 승인은 쉬기 시작한 뒤의 것이다.
+// 같은 배달 차례의 두 번째 확인과 발송기의 확인은 그 승인을 쓴다(GPT 검수 -d2 GA1: 매번 중앙에 물어 발송기의 10초 제한을 넘기던 것).
+// 서버가 뜰 때 배달 차례가 한 번 바로 돌므로, 그 차례가 보내기를 기다려 잰다.
+test('서버가 다시 뜬 뒤 쉬던 SYNK 세션에 보낼 알림이 있으면, 그 차례는 중앙에 한 번만 묻고 보낸다',async t=>{
+  const tick=identityTimer(t),central=countingVerify(),f=central.f=await fixture(t,{verify:central.verify,webPushEnabled:true}),c=f.client();await c.link();const id=await pushDevice(c);
+  await supportNotification(f,c,'PRIVATE restart push fixture');
+  await idleFor(f,tick,3*60_000);assert.equal(f.sent.length,0);const before=central.checks;
+  await f.restart();
+  for(let waited=0;waited<5000&&!f.sent.length;waited+=10)await new Promise(resolve=>setTimeout(resolve,10));
+  assert.equal(f.sent.length,1,'다시 뜬 서버의 첫 차례가 보낸다');assert.equal(central.checks,before+1,'보내기 전 확인 셋 가운데 중앙에는 처음 한 번만 묻는다');
+  await f.app.deviceNotifications.tick();assert.equal(f.sent.length,1);assert.deepEqual(pushRow(f,id),{enabled:1,kept:1});
 });
