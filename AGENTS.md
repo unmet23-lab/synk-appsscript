@@ -26,6 +26,7 @@
 - 디자인은 [DESIGN](DESIGN.md), SNS는 [제작 절차](docs/마케팅/기획장부/제작절차.md), 표지와 자막은 [SNS 키트](docs/디자인/SNS키트/README.md)를 본다. 자립형 HTML은 `tools/lib/브랜드폰트.js`를 쓰고 발표물은 `_src_*.html` 원고를 `tools/발표물빌드.js`로 만든다.
 - 계정 화면 원천(`experiences/synk-account/src`, `desktop/renderer` 회원 모듈, 포털이 옮기는 그림과 글꼴)을 바꾸면 `node tools/check-account-bundles.js --build`로 다시 만들어 같은 커밋에 올린다.
 - 텔레그램으로 공유받은 사이트나 AI 팁을 쓰는 작업은 [참고 카드](docs/참고카드/README.md)부터 읽는다. 「팁 장부 N행 적용해줘」는 해당 카드의 요청문을 따른다.
+- 누끼(`tools/AI누끼.py`), 노래 보컬 분리(`tools/노래검수.py`), 화자 분리 자막·업스케일(`tools/허깅페이스.py`), 가벼운 텍스트 요약·분류·번역(`tools/lib/허깅페이스추론.js`·`.py`, 월 $1.80 상한)과 3D·PULSE LoRA 비공개 백업(`tools/허깅페이스자동.py`)은 허깅페이스 PRO를 기본 우선 사용한다([허깅페이스 현장 노트](docs/현장노트/허깅페이스.md)).
 
 ## 기록과 도구
 
