@@ -1,0 +1,415 @@
+# WORLD 「오늘 한 장」 글자 조형물을 굽는다(2026-12-05).
+# 글자마다 빛을 따로 구워 두면, 앱에서 목소리에 맞춰 한 글자씩 켜고 그 빛이 젖은 길까지 번지게 섞을 수 있다.
+#   blender -b --factory-startup -P 글자굽기.py -- <설정.json>   (설정은 설정짓기.py가 만든다)
+# 굽는 것(passes): amb@시간대(하늘빛만 받은 글자, 투명 바탕) · refl@시간대(젖은 길에 비친 글자) · cov(비친 자리) · shad@시간대(길에 지는 그림자)
+#                  each(글자 하나씩 켠 빛: l00 = 글자, f00 = 길) · snoweach(눈길에 퍼지는 빛) · one:3(그 글자만)
+import bpy, math, os, sys, json, time
+import numpy as np
+from mathutils import Vector, Matrix
+
+cfg = json.load(open(sys.argv[sys.argv.index('--') + 1], encoding='utf-8'))
+OUT = cfg['out']; os.makedirs(OUT, exist_ok=True)
+W, H = cfg['width'], cfg['height']
+bpy.ops.wm.read_factory_settings(use_empty=True)
+scene = bpy.context.scene; col = scene.collection
+font = bpy.data.fonts.load(cfg['font'])
+rng = np.random.default_rng(11)
+MAT = cfg.get('mat', 'soft')
+
+
+def lin(hexs):
+    h = hexs.lstrip('#'); v = [int(h[i:i + 2], 16) / 255 for i in (0, 2, 4)]
+    return tuple(c / 12.92 if c <= 0.04045 else ((c + 0.055) / 1.055) ** 2.4 for c in v)
+
+
+def sign_glyph(ch, size, name):
+    """서울 거리의 간판 글자(12-05 맹검 3회 「부풀린 플라스틱 간판」 뒤): 반듯한 얼굴과 깊은 옆면, 얼굴 둘레에는 얇게 깎은 테.
+    얼굴(재질 0)만 앞을 보고, 테 · 옆 · 뒤(재질 1)는 짙은 금속이다. 모서리는 날카롭게 나눠 빛이 가는 선으로만 맺힌다."""
+    cu = bpy.data.curves.new(name, 'FONT'); cu.body = ch; cu.size = size; cu.font = font
+    cu.extrude = cfg.get('extrude', 0.07) * size; cu.bevel_depth = cfg.get('bevel', 0.009) * size; cu.bevel_resolution = 2; cu.resolution_u = 12; cu.offset = 0.0
+    t = bpy.data.objects.new(name + '.c', cu); col.objects.link(t)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(t.evaluated_get(dg)); bpy.data.objects.remove(t)
+    o = bpy.data.objects.new(name, me); col.objects.link(o)
+    me.transform(Matrix.Rotation(math.radians(90), 4, 'X'))
+    for p in me.polygons: p.material_index = 0 if p.normal.y < -0.985 else 1
+    me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(cfg.get('sharp', 28)))
+    return o
+
+
+def glyph(ch, size, name):
+    """통통하게 부푼 글자. 획 안쪽으로 줄인 뒤 크게 굴려 부풀리고 한 덩어리로 녹인다."""
+    if MAT == 'sign': return sign_glyph(ch, size, name)
+    cu = bpy.data.curves.new(name, 'FONT'); cu.body = ch; cu.size = size; cu.font = font
+    cu.extrude = cfg.get('extrude', 0.085) * size; cu.bevel_depth = cfg.get('bevel', 0.046) * size; cu.bevel_resolution = 6; cu.resolution_u = 20
+    cu.offset = cfg.get('offset', -0.034) * size
+    t = bpy.data.objects.new(name + '.c', cu); col.objects.link(t)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(t.evaluated_get(dg)); bpy.data.objects.remove(t)
+    o = bpy.data.objects.new(name, me); col.objects.link(o)
+    r = o.modifiers.new('r', 'REMESH'); r.mode = 'VOXEL'; r.voxel_size = 0.0075 * size
+    s = o.modifiers.new('s', 'SMOOTH'); s.factor = 0.55; s.iterations = cfg.get('smooth', 18)
+    dg = bpy.context.evaluated_depsgraph_get()
+    me = bpy.data.meshes.new_from_object(o.evaluated_get(dg)); o.modifiers.clear(); o.data = me
+    me.transform(Matrix.Rotation(math.radians(90), 4, 'X'))
+    for p in me.polygons: p.use_smooth = True
+    return o
+
+
+# ── 글자 쌓기: 줄마다 키를 맞추고 글자 사이를 고르게 띄운 뒤, 정한 폭에 맞춰 아래 줄 위에 얹는다 ──
+def bounds(o):
+    co = np.empty(len(o.data.vertices) * 3, np.float32); o.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    return co.min(0), co.max(0)
+
+
+letters = []
+z = 0.0; GAP = cfg.get('gap', 0.012)
+for row in reversed(cfg['rows']):
+    line = []; size = row['size']
+    for ch in row['text'].replace(' ', ''): line.append(glyph(ch, size, f"L{ch}{len(letters)}{len(line)}"))
+    tall = max(bounds(o)[1][2] - bounds(o)[0][2] for o in line)
+    for o in line:                                   # 키 맞추기(최대 22%까지만 늘린다)
+        mn, mx = bounds(o); k = min(1.22, tall / (mx[2] - mn[2])); o.data.transform(Matrix.Translation((-(mn[0] + mx[0]) / 2, 0, -mn[2]))); o.data.transform(Matrix.Diagonal((1, 1, k, 1)))
+    ws = [bounds(o)[1][0] - bounds(o)[0][0] for o in line]
+    sg = cfg.get('letterGap', 0.075) * size; spaces = [i for i, c in enumerate(row['text']) if c == ' ']
+    after = {p - k - 1 for k, p in enumerate(spaces)}   # 이 글자 뒤에 띄어쓰기
+    total = sum(ws) + sg * (len(line) - 1) + 0.30 * size * len(after)
+    k = row['width'] / total if row.get('width') else 1.0
+    x = row['x']
+    for i, o in enumerate(line):
+        o.data.transform(Matrix.Diagonal((k, k, k, 1)))
+        w_ = ws[i] * k; o.location = (x + w_ / 2, 0, z); x += w_ + sg * k + (0.30 * size * k if i in after else 0)
+        o.rotation_euler = (0, 0, math.radians(rng.uniform(-1.4, 1.4))); o['ch'] = next(c for j, c in enumerate(row['text'].replace(' ', '')) if j == i); o.data.update()
+    z += tall * k + GAP
+    letters.append(line)
+letters = [o for line in reversed(letters) for o in line]   # 읽는 차례
+for o in letters: bpy.context.view_layer.update()
+print('글자', ''.join(o['ch'] for o in letters), '키', round(z, 3))
+
+
+# ── 재질 ──
+def soft_mat(name):
+    """말랑한 실리콘 등: 우윳빛 속살, 부드러운 겉. 켜는 세기는 glow 값으로 바꾼다."""
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; out = nt.nodes['Material Output']
+    b.inputs['Base Color'].default_value = (*lin(cfg.get('tint', '#F3E7D3')), 1)
+    b.inputs['Roughness'].default_value = 0.42; b.inputs['IOR'].default_value = 1.42; b.inputs['Specular IOR Level'].default_value = 0.42
+    b.inputs['Subsurface Weight'].default_value = 1.0; b.inputs['Subsurface Radius'].default_value = (1.0, 0.72, 0.5); b.inputs['Subsurface Scale'].default_value = 0.07
+    b.inputs['Coat Weight'].default_value = 0.12; b.inputs['Coat Roughness'].default_value = 0.28
+    nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 60; nz.inputs['Detail'].default_value = 3
+    tc = nt.nodes.new('ShaderNodeTexCoord'); bp = nt.nodes.new('ShaderNodeBump'); bp.inputs['Strength'].default_value = 0.05; bp.inputs['Distance'].default_value = 0.004
+    nt.links.new(tc.outputs['Object'], nz.inputs['Vector']); nt.links.new(nz.outputs['Fac'], bp.inputs['Height']); nt.links.new(bp.outputs['Normal'], b.inputs['Normal'])
+    e = nt.nodes.new('ShaderNodeEmission'); e.inputs['Color'].default_value = (1, 1, 1, 1)
+    lw = nt.nodes.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'
+    mr.inputs[1].default_value = 0.05; mr.inputs[2].default_value = 0.95; mr.inputs[3].default_value = 1.0; mr.inputs[4].default_value = 0.30
+    mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.name = 'glow'; mu.inputs[1].default_value = 0.0
+    ad = nt.nodes.new('ShaderNodeAddShader')
+    nt.links.new(lw.outputs['Facing'], mr.inputs[0]); nt.links.new(mr.outputs[0], mu.inputs[0]); nt.links.new(mu.outputs[0], e.inputs['Strength'])
+    nt.links.new(b.outputs[0], ad.inputs[0]); nt.links.new(e.outputs[0], ad.inputs[1]); nt.links.new(ad.outputs[0], out.inputs['Surface'])
+    return m
+
+
+def sign_mats(i):
+    """간판 글자의 두 재질. 얼굴은 맑은 막을 씌운 우윳빛 아크릴로, 꺼져 있으면 저녁 하늘과 가로등이 비치고
+    켜면 속의 등이 얼굴 전체를 고르게 밝힌다(glow). 테와 옆면은 짙은 청동빛 알루미늄이라 빛은 모서리 선으로만 맺힌다."""
+    f = bpy.data.materials.new(f'face{i}'); f.use_nodes = True; nt = f.node_tree; b = nt.nodes['Principled BSDF']; out = nt.nodes['Material Output']
+    b.inputs['Base Color'].default_value = (*lin(cfg.get('face', '#EDE6DA')), 1)
+    b.inputs['Roughness'].default_value = 0.34; b.inputs['IOR'].default_value = 1.49; b.inputs['Specular IOR Level'].default_value = 0.45
+    b.inputs['Subsurface Weight'].default_value = 0.4; b.inputs['Subsurface Radius'].default_value = (1.0, 0.78, 0.55); b.inputs['Subsurface Scale'].default_value = 0.015
+    b.inputs['Coat Weight'].default_value = cfg.get('coat', 0.55); b.inputs['Coat Roughness'].default_value = 0.05
+    e = nt.nodes.new('ShaderNodeEmission'); e.inputs['Color'].default_value = (1, 1, 1, 1)
+    mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.name = 'glow'; mu.inputs[0].default_value = 1.0; mu.inputs[1].default_value = 0.0
+    ad = nt.nodes.new('ShaderNodeAddShader'); nt.links.new(mu.outputs[0], e.inputs['Strength'])
+    nt.links.new(b.outputs[0], ad.inputs[0]); nt.links.new(e.outputs[0], ad.inputs[1]); nt.links.new(ad.outputs[0], out.inputs['Surface'])
+    r = bpy.data.materials.new(f'side{i}'); r.use_nodes = True; rb = r.node_tree.nodes['Principled BSDF']
+    rb.inputs['Base Color'].default_value = (*lin(cfg.get('side', '#6A5644')), 1); rb.inputs['Metallic'].default_value = 1.0
+    rb.inputs['Roughness'].default_value = cfg.get('sideRough', 0.3)
+    return f, r
+
+
+def felt_mat(name, hair):
+    m = bpy.data.materials.new(name); m.use_nodes = True; nt = m.node_tree; b = nt.nodes['Principled BSDF']; out = nt.nodes['Material Output']
+    rgb = lin(cfg.get('tint', '#EADBC2'))
+    ramp = nt.nodes.new('ShaderNodeValToRGB')
+    ramp.color_ramp.elements[0].color = (*[c * (0.80 if hair else 0.70) for c in rgb], 1); ramp.color_ramp.elements[1].color = (*[min(1, c * 1.14) for c in rgb], 1)
+    b.inputs['Roughness'].default_value = 0.92; b.inputs['Specular IOR Level'].default_value = 0.08
+    b.inputs['Sheen Weight'].default_value = 0.4; b.inputs['Sheen Roughness'].default_value = 0.55
+    if hair:
+        src = nt.nodes.new('ShaderNodeHairInfo').outputs['Random']
+        tr = nt.nodes.new('ShaderNodeBsdfTranslucent'); mx = nt.nodes.new('ShaderNodeMixShader'); mx.inputs[0].default_value = 0.5
+        nt.links.new(ramp.outputs['Color'], tr.inputs['Color']); nt.links.new(b.outputs[0], mx.inputs[1]); nt.links.new(tr.outputs[0], mx.inputs[2]); last = mx.outputs[0]
+    else:
+        tc = nt.nodes.new('ShaderNodeTexCoord'); nz = nt.nodes.new('ShaderNodeTexNoise'); nz.inputs['Scale'].default_value = 34; nz.inputs['Detail'].default_value = 6
+        nt.links.new(tc.outputs['Object'], nz.inputs['Vector']); src = nz.outputs['Fac']; last = b.outputs[0]
+        b.inputs['Subsurface Weight'].default_value = 0.5; b.inputs['Subsurface Radius'].default_value = (1, 0.7, 0.45); b.inputs['Subsurface Scale'].default_value = 0.05
+    e = nt.nodes.new('ShaderNodeEmission'); e.inputs['Color'].default_value = (1, 1, 1, 1)
+    lw = nt.nodes.new('ShaderNodeLayerWeight'); lw.inputs['Blend'].default_value = 0.5
+    mr = nt.nodes.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'; mr.inputs[1].default_value = 0.05; mr.inputs[2].default_value = 0.95; mr.inputs[3].default_value = 1.0; mr.inputs[4].default_value = 0.30
+    mu = nt.nodes.new('ShaderNodeMath'); mu.operation = 'MULTIPLY'; mu.name = 'glow'; mu.inputs[1].default_value = 0.0
+    if hair:
+        mr.inputs[0].default_value = 0.0; mr.inputs[3].default_value = 0.8
+    else:
+        nt.links.new(lw.outputs['Facing'], mr.inputs[0])
+    ad = nt.nodes.new('ShaderNodeAddShader')
+    nt.links.new(mr.outputs[0], mu.inputs[0]); nt.links.new(mu.outputs[0], e.inputs['Strength'])
+    nt.links.new(last, ad.inputs[0]); nt.links.new(e.outputs[0], ad.inputs[1]); nt.links.new(ad.outputs[0], out.inputs['Surface'])
+    nt.links.new(src, ramp.inputs['Fac']); nt.links.new(ramp.outputs['Color'], b.inputs['Base Color'])
+    if hair and hasattr(m, 'cycles'):
+        try: m.cycles.emission_sampling = 'NONE'
+        except Exception: pass
+    return m
+
+
+def fibers(o, name, mat, count, keys, length, radius, lift, stand, scale):
+    me = o.data; me.calc_loop_triangles(); n = len(me.loop_triangles)
+    ti = np.empty(n * 3, np.int32); me.loop_triangles.foreach_get('vertices', ti); ti = ti.reshape(-1, 3)
+    co = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3)
+    no = np.empty(len(me.vertices) * 3, np.float32); me.vertices.foreach_get('normal', no); no = no.reshape(-1, 3)
+    a, b, c = co[ti[:, 0]], co[ti[:, 1]], co[ti[:, 2]]
+    cum = np.cumsum(np.linalg.norm(np.cross(b - a, c - a), axis=1)); cum /= cum[-1]
+    k = np.searchsorted(cum, rng.random(count)); u, v = rng.random(count), rng.random(count)
+    f = u + v > 1; u[f], v[f] = 1 - u[f], 1 - v[f]; w = 1 - u - v
+    P = a[k] * w[:, None] + b[k] * u[:, None] + c[k] * v[:, None]
+    N = no[ti[k, 0]] * w[:, None] + no[ti[k, 1]] * u[:, None] + no[ti[k, 2]] * v[:, None]; N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9
+    R = rng.normal(size=(count, 3)); T = R - N * (R * N).sum(1, keepdims=True); T /= np.linalg.norm(T, axis=1, keepdims=True) + 1e-9
+    B = np.cross(N, T); L = rng.uniform(*length, count) * scale; ben = rng.uniform(-1.7, 1.7, count); lf = rng.uniform(*lift, count) * scale; st = rng.uniform(*stand, count) * scale
+    pos = np.empty((count, keys, 3), np.float32); x = np.zeros(count); y = np.zeros(count)
+    for i in range(keys):
+        t = i / (keys - 1)
+        if i:
+            ang = ben * t + 0.6 * np.sin(6.28 * (t + ben)); x = x + L / (keys - 1) * np.cos(ang); y = y + L / (keys - 1) * np.sin(ang)
+        sag = (x * x + y * y) / (0.11 * scale)      # 굽은 모서리에서 뜨지 않게 겉으로 눕힌다
+        pos[:, i] = P + T * x[:, None] + B * y[:, None] + N * (-0.001 * scale + lf * math.sin(math.pi * t) + st * t - np.minimum(sag, 0.010 * scale))[:, None]
+    ra = np.repeat((rng.uniform(*radius, count) * scale)[:, None], keys, 1) * (1 - 0.62 * np.linspace(0, 1, keys) ** 2)
+    data = bpy.data.hair_curves.new(name); data.add_curves([keys] * count)
+    data.attributes['position'].data.foreach_set('vector', pos.reshape(-1))
+    at = data.attributes.get('radius') or data.attributes.new('radius', 'FLOAT', 'POINT'); at.data.foreach_set('value', ra.astype(np.float32).reshape(-1))
+    data.materials.append(mat); h = bpy.data.objects.new(name, data); col.objects.link(h); h.parent = o; return h
+
+
+GLOW = []      # 글자마다 켜는 손잡이
+parts = []     # 글자마다 화면에서 숨길 물체
+for i, o in enumerate(letters):
+    s = max(o.dimensions)
+    if MAT == 'soft':
+        m = soft_mat(f'soft{i}'); o.data.materials.append(m); GLOW.append([(m, 1.0)]); parts.append([o])
+    elif MAT == 'sign':
+        fm_, sm_ = sign_mats(i); o.data.materials.append(fm_); o.data.materials.append(sm_); GLOW.append([(fm_, 1.0)]); parts.append([o])
+    else:
+        m = felt_mat(f'felt{i}', False); hm = felt_mat(f'hair{i}', True); o.data.materials.append(m)
+        a = fibers(o, f'mat{i}', hm, cfg.get('fib', 120000), 6, (0.045, 0.10), (0.0007, 0.0013), (0.0008, 0.0036), (0.0, 0.0012), s)
+        b = fibers(o, f'halo{i}', hm, cfg.get('halo', 9000), 5, (0.03, 0.06), (0.0004, 0.0007), (0.002, 0.007), (0.004, 0.016), s)
+        GLOW.append([(m, 1.0), (hm, cfg.get('hairglow', 0.5))]); parts.append([o, a, b])
+
+
+snow_mat = bpy.data.materials.new('cap'); snow_mat.use_nodes = True; _b = snow_mat.node_tree.nodes['Principled BSDF']
+_b.inputs['Base Color'].default_value = (0.95, 0.95, 0.96, 1); _b.inputs['Roughness'].default_value = 0.85; _b.inputs['Subsurface Weight'].default_value = 0.7; _b.inputs['Subsurface Scale'].default_value = 0.04
+_n = snow_mat.node_tree.nodes.new('ShaderNodeTexNoise'); _n.inputs['Scale'].default_value = 55; _bp = snow_mat.node_tree.nodes.new('ShaderNodeBump'); _bp.inputs['Strength'].default_value = 0.35; _bp.inputs['Distance'].default_value = 0.01
+snow_mat.node_tree.links.new(_n.outputs['Fac'], _bp.inputs['Height']); snow_mat.node_tree.links.new(_bp.outputs['Normal'], _b.inputs['Normal'])
+CAPS = []
+
+
+def snow_thick(x, y): return 0.74 + 0.16 * np.sin(x * 9.0 + 1.3) + 0.10 * np.sin(x * 23.0 + y * 11.0)
+
+
+def snow_push(P, N, thick):
+    """위를 보는 면은 위로 부풀고, 나머지는 살짝 들어가 글자 속에 숨는다(앱의 정점 셰이더와 같은 식)."""
+    t = np.clip((N[:, 2] - 0.30) / 0.55, 0, 1); w_ = t * t * (3 - 2 * t)
+    Q = P - N * (0.012 * (1 - w_))[:, None]; Q[:, 2] += thick * w_ * snow_thick(P[:, 0], P[:, 1]); return Q
+
+
+for i, o in enumerate(letters):
+    me = o.data.copy(); me.materials.clear(); me.materials.append(snow_mat); n = len(me.vertices)
+    for p in me.polygons: p.material_index = 0          # 간판 글자는 재질이 둘이라, 눈 덮개는 모두 한 재질로 모은다
+    P = np.empty(n * 3, np.float32); N = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', P); me.vertices.foreach_get('normal', N); P = P.reshape(-1, 3); N = N.reshape(-1, 3)
+    o['thick'] = float(cfg.get('snowthick', 0.056) * (0.45 + 0.55 * min(1.0, o.dimensions.z / 0.7)))
+    me.vertices.foreach_set('co', snow_push(P, N, o['thick']).astype(np.float32).reshape(-1)); me.update()
+    cpo = bpy.data.objects.new(f'cap{i}', me); col.objects.link(cpo); cpo.location = o.location; cpo.rotation_euler = o.rotation_euler; cpo.hide_render = True; CAPS.append(cpo)
+
+
+def glow(i, strength):
+    for m, k in GLOW[i]: m.node_tree.nodes['glow'].inputs[1].default_value = strength * k
+
+
+# ── 바닥(젖은 아스팔트) ──
+bpy.ops.mesh.primitive_plane_add(size=80); fl = bpy.context.active_object; fl.name = 'floor'
+fm = bpy.data.materials.new('wet'); fm.use_nodes = True; nt = fm.node_tree; fb = nt.nodes['Principled BSDF']
+fb.inputs['Base Color'].default_value = (0.03, 0.032, 0.036, 1); fb.inputs['Roughness'].default_value = 0.17; fb.inputs['IOR'].default_value = 1.38
+tc = nt.nodes.new('ShaderNodeTexCoord')
+n1 = nt.nodes.new('ShaderNodeTexNoise'); n1.inputs['Scale'].default_value = 1.6; n1.inputs['Detail'].default_value = 6
+n2 = nt.nodes.new('ShaderNodeTexNoise'); n2.inputs['Scale'].default_value = 48; n2.inputs['Detail'].default_value = 3
+b1 = nt.nodes.new('ShaderNodeBump'); b1.inputs['Strength'].default_value = 0.18; b1.inputs['Distance'].default_value = 0.06
+b2 = nt.nodes.new('ShaderNodeBump'); b2.inputs['Strength'].default_value = 0.10; b2.inputs['Distance'].default_value = 0.006
+for n in (n1, n2): nt.links.new(tc.outputs['Object'], n.inputs['Vector'])
+nt.links.new(n1.outputs['Fac'], b1.inputs['Height']); nt.links.new(n2.outputs['Fac'], b2.inputs['Height']); nt.links.new(b1.outputs['Normal'], b2.inputs['Normal']); nt.links.new(b2.outputs['Normal'], fb.inputs['Normal'])
+fl.data.materials.append(fm)
+
+# ── 하늘과 빛(시간대마다 바꾼다) ──
+w = bpy.data.worlds.new('w'); scene.world = w; w.use_nodes = True; wt = w.node_tree; bg = wt.nodes['Background']
+g = wt.nodes.new('ShaderNodeValToRGB'); tcw = wt.nodes.new('ShaderNodeTexCoord'); sp = wt.nodes.new('ShaderNodeSeparateXYZ'); mp = wt.nodes.new('ShaderNodeMapRange')
+mp.inputs[1].default_value = -0.25; mp.inputs[2].default_value = 0.9
+wt.links.new(tcw.outputs['Generated'], sp.inputs[0]); wt.links.new(sp.outputs['Z'], mp.inputs[0]); wt.links.new(mp.outputs[0], g.inputs['Fac'])
+el = g.color_ramp.elements; el[0].position = 0.0; el[1].position = 1.0; e2 = el.new(0.24)
+mr2 = wt.nodes.new('ShaderNodeMapRange'); mr2.interpolation_type = 'SMOOTHSTEP'; mr2.inputs[1].default_value = -0.05; mr2.inputs[2].default_value = 0.85; wt.links.new(sp.outputs['Y'], mr2.inputs[0])
+ab = wt.nodes.new('ShaderNodeMath'); ab.operation = 'ABSOLUTE'; wt.links.new(sp.outputs['Z'], ab.inputs[0])
+mr3 = wt.nodes.new('ShaderNodeMapRange'); mr3.interpolation_type = 'SMOOTHSTEP'; mr3.inputs[1].default_value = 0.0; mr3.inputs[2].default_value = 0.38; mr3.inputs[3].default_value = 1.0; mr3.inputs[4].default_value = 0.0; wt.links.new(ab.outputs[0], mr3.inputs[0])
+mm = wt.nodes.new('ShaderNodeMath'); mm.operation = 'MULTIPLY'; wt.links.new(mr2.outputs[0], mm.inputs[0]); wt.links.new(mr3.outputs[0], mm.inputs[1])
+mc = wt.nodes.new('ShaderNodeMix'); mc.data_type = 'RGBA'; wt.links.new(mm.outputs[0], mc.inputs[0]); wt.links.new(g.outputs['Color'], mc.inputs[6]); wt.links.new(mc.outputs[2], bg.inputs['Color'])
+LIGHTS = []
+for a in cfg['lights']:
+    l = bpy.data.lights.new('a', 'AREA'); l.shape = 'RECTANGLE'; l.size = a['size'][0]; l.size_y = a['size'][1]
+    o = bpy.data.objects.new('a', l); col.objects.link(o); o.location = a['loc']; o.rotation_euler = (Vector(a['to']) - Vector(a['loc'])).to_track_quat('-Z', 'Y').to_euler()
+    o.visible_camera = False; o.visible_glossy = False; LIGHTS.append(o)
+sunl = bpy.data.lights.new('sun', 'SUN'); sunl.angle = math.radians(1.2); suno = bpy.data.objects.new('sun', sunl); col.objects.link(suno); suno.visible_glossy = False
+NOW = None
+
+
+def use_time(name):
+    """시간대의 하늘색, 옆빛, 해를 건다. 이름이 없으면 모두 끈다."""
+    global NOW
+    NOW = cfg['times'].get(name) if name else None
+    if not NOW:
+        bg.inputs['Strength'].default_value = 0.0; sunl.energy = 0.0
+        for o in LIGHTS: o.data.energy = 0.0
+        return
+    el[0].color = (*NOW['ground'], 1); e2.color = (*NOW['horizon'], 1); el[2 if len(el) > 2 else 1].color = (*NOW['top'], 1)
+    mc.inputs[7].default_value = (*NOW.get('glow', NOW['horizon']), 1); bg.inputs['Strength'].default_value = NOW['strength']
+    for o, (p, c_) in zip(LIGHTS, NOW['lights']): o.data.energy = p; o.data.color = c_
+    s_ = NOW.get('sun'); sunl.energy = s_['power'] if s_ else 0.0
+    if s_: sunl.color = s_['color']; suno.rotation_euler = (-Vector(s_['from'])).to_track_quat('-Z', 'Y').to_euler()
+
+
+def snow_on(v):
+    for o in CAPS: o.hide_render = not v
+
+
+# ── 카메라: 배경 사진의 지평선과 소실점에 맞춘다(수평, 렌즈 이동) ──
+c = cfg['cam']; cam = bpy.data.cameras.new('c'); cobj = bpy.data.objects.new('c', cam); col.objects.link(cobj); scene.camera = cobj
+cam.sensor_fit = 'VERTICAL'; cam.sensor_height = 36.0; cam.lens = 36.0 * c['f'] / c['plateH']
+cobj.location = (c.get('x', 0.0), -c['d'], c['h']); cobj.rotation_euler = (math.radians(90), 0, 0)
+cam.shift_y = (c['horizon'] - 0.5) * 1.0        # 지평선이 화면 위에서 horizon 비율에 온다
+cam.shift_x = (0.5 - c['vpx']) * W / H
+if c.get('fstop'):
+    cam.dof.use_dof = True; cam.dof.focus_distance = c['d'] - 0.1; cam.dof.aperture_fstop = c['fstop']
+
+r = scene.render; r.engine = 'CYCLES'; r.resolution_x = W; r.resolution_y = H
+p = bpy.context.preferences.addons['cycles'].preferences; p.compute_device_type = 'OPTIX'; p.get_devices()
+for d in p.devices: d.use = d.type == 'OPTIX'
+cy = scene.cycles; cy.device = 'GPU'; cy.samples = cfg['spp']; cy.use_denoising = True; cy.denoiser = 'OPENIMAGEDENOISE'
+try: cy.denoising_use_gpu = True
+except Exception: pass
+cy.max_bounces = 8; cy.diffuse_bounces = 4; cy.glossy_bounces = 4; cy.transmission_bounces = 4
+r.image_settings.file_format = 'PNG'; r.image_settings.color_depth = '16'; r.use_persistent_data = True
+scene.view_settings.view_transform = 'Standard'; scene.view_settings.look = 'None'
+
+
+def shoot(name, exposure=0.0, alpha=False):
+    scene.view_settings.exposure = exposure
+    r.film_transparent = alpha; r.image_settings.color_mode = 'RGBA' if alpha else 'RGB'
+    r.filepath = os.path.join(OUT, name + '.png'); t = time.time(); bpy.ops.render.render(write_still=True); print('굽기', name, round(time.time() - t, 1), '초', flush=True)
+
+
+def show_letters(v):
+    for ps in parts:
+        for o in ps: o.visible_camera = v
+
+
+LIT = cfg.get('lit', 2.0)
+ALL = range(len(letters))
+snowm = bpy.data.materials.new('snowfloor'); snowm.use_nodes = True; sb_ = snowm.node_tree.nodes['Principled BSDF']
+sb_.inputs['Base Color'].default_value = (0.86, 0.88, 0.92, 1); sb_.inputs['Roughness'].default_value = 0.9
+whitem = bpy.data.materials.new('whitefloor'); whitem.use_nodes = True; wb_ = whitem.node_tree.nodes['Principled BSDF']; wb_.inputs['Base Color'].default_value = (0.5, 0.5, 0.5, 1); wb_.inputs['Roughness'].default_value = 1.0; wb_.inputs['Specular IOR Level'].default_value = 0.0
+
+
+def floor_mat(m): fl.data.materials[0] = m
+
+
+def hide_letters(v):
+    for q in parts:
+        for o in q: o.hide_render = v
+
+
+def one(i, tag_l, tag_f):
+    [glow(k, LIT if k == i else 0) for k in ALL]
+    fl.visible_camera = False; show_letters(True); shoot(f'{tag_l}{i:02d}', -2.0)
+    fl.visible_camera = True; show_letters(False); shoot(f'{tag_f}{i:02d}', -2.0); glow(i, 0)
+
+
+for ps in cfg['passes']:
+    kind, _, tm = ps.partition('@')
+    [glow(i, 0) for i in ALL]; floor_mat(fm); snow_on(False)
+    if kind == 'amb':
+        use_time(tm); snow_on(tm == 'snow'); floor_mat(snowm if tm == 'snow' else fm)
+        for o in LIGHTS: o.visible_glossy = bool(cfg.get('glossyLamps'))      # 간판 글자는 가로등이 금속 옆면과 얼굴 막에 맺혀야 산다
+        fl.visible_camera = False; show_letters(True); shoot('amb_' + tm, 0.0, True)
+        for o in LIGHTS: o.visible_glossy = False
+    elif kind == 'refl':
+        use_time(tm); fl.visible_camera = True; show_letters(False)
+        lp = wt.nodes.new('ShaderNodeLightPath'); mu = wt.nodes.new('ShaderNodeMath'); mu.operation = 'SUBTRACT'; mu.inputs[0].default_value = 1.0
+        m2 = wt.nodes.new('ShaderNodeMath'); m2.operation = 'MULTIPLY'; m2.inputs[1].default_value = NOW['strength']
+        mxr = wt.nodes.new('ShaderNodeMath'); mxr.operation = 'MAXIMUM'
+        wt.links.new(lp.outputs['Is Glossy Ray'], mxr.inputs[0]); wt.links.new(lp.outputs['Is Camera Ray'], mxr.inputs[1])
+        wt.links.new(mxr.outputs[0], mu.inputs[1]); wt.links.new(mu.outputs[0], m2.inputs[0]); wt.links.new(m2.outputs[0], bg.inputs['Strength'])
+        keep = fb.inputs['Base Color'].default_value[:]; fb.inputs['Base Color'].default_value = (0, 0, 0, 1)
+        shoot('refl_' + tm); fb.inputs['Base Color'].default_value = keep
+        for ln in list(bg.inputs['Strength'].links): wt.links.remove(ln)
+    elif kind == 'cov':
+        use_time(None); white = bpy.data.materials.new('white'); white.use_nodes = True; e = white.node_tree.nodes.new('ShaderNodeEmission'); e.inputs['Strength'].default_value = 1.0
+        white.node_tree.links.new(e.outputs[0], white.node_tree.nodes['Material Output'].inputs['Surface'])
+        old = []
+        for q in parts:
+            for o in q:
+                for k_, m_ in enumerate(o.data.materials): old.append((o, k_, m_)); o.data.materials[k_] = white
+        fl.visible_camera = True; show_letters(False); fb.inputs['Metallic'].default_value = 1.0; keep = fb.inputs['Base Color'].default_value[:]; fb.inputs['Base Color'].default_value = (1, 1, 1, 1)
+        shoot('cov'); fb.inputs['Metallic'].default_value = 0.0; fb.inputs['Base Color'].default_value = keep
+        for o, k_, m in old: o.data.materials[k_] = m
+    elif kind == 'shad':        # 글자가 있을 때와 없을 때의 흰 바닥: 둘을 나누면 그림자다
+        use_time(tm); floor_mat(whitem); fl.visible_camera = True; show_letters(False); shoot('shadA_' + tm)
+        hide_letters(True); shoot('shadB_' + tm); hide_letters(False)
+    elif kind == 'each':
+        use_time(None); [one(i, 'l', 'f') for i in ALL]
+    elif kind == 'snoweach':
+        use_time(None); floor_mat(snowm)
+        for i in ALL:
+            [glow(k, LIT if k == i else 0) for k in ALL]
+            fl.visible_camera = True; show_letters(False); shoot(f's{i:02d}', -2.0)
+    elif kind.startswith('one:'):
+        use_time(None); one(int(kind[4:]), 'l', 'f')
+from bpy_extras.object_utils import world_to_camera_view
+cells = []
+for o in letters:
+    mw = o.matrix_world; pts = [world_to_camera_view(scene, cobj, mw @ Vector(v)) for v in o.bound_box]
+    xs = [p.x for p in pts]; ys = [1 - p.y for p in pts]
+    front = [p for p, v in zip(pts, o.bound_box) if v[1] < 0]
+    cells.append({'ch': o['ch'], 'box': [round(min(xs), 5), round(min(ys), 5), round(max(xs), 5), round(max(ys), 5)],
+                  'front': [round(min(p.x for p in front), 5), round(min(1 - p.y for p in front), 5), round(max(p.x for p in front), 5), round(max(1 - p.y for p in front), 5)]})
+if cfg.get('mesh'):      # 앱이 쓰는 가벼운 입체 모양(점마다 16바이트): 자리 int16 · 겉 방향과 재질 int8 · 눈 덮개용 고른 방향 int8, 잇는 차례 uint16
+    allP, allN, allS, allM, allI, meta = [], [], [], [], [], []; vo = io_ = 0
+    for o, cell in zip(letters, cells):
+        d_ = o.modifiers.new('d', 'DECIMATE'); o.data.calc_loop_triangles(); d_.ratio = min(1.0, cfg['mesh'] / len(o.data.loop_triangles))
+        ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = bpy.data.meshes.new_from_object(ev); o.modifiers.clear(); me.calc_loop_triangles()
+        nv = len(me.vertices); Pv = np.empty(nv * 3, np.float32); Sv = np.empty(nv * 3, np.float32); me.vertices.foreach_get('co', Pv); me.vertices.foreach_get('normal', Sv)
+        Pv = Pv.reshape(-1, 3); Sv = Sv.reshape(-1, 3); nt_ = len(me.loop_triangles)
+        TL = np.empty(nt_ * 3, np.int32); TV = np.empty(nt_ * 3, np.int32); TP = np.empty(nt_, np.int32)
+        me.loop_triangles.foreach_get('loops', TL); me.loop_triangles.foreach_get('vertices', TV); me.loop_triangles.foreach_get('polygon_index', TP)
+        CN = np.empty(len(me.loops) * 3, np.float32); me.corner_normals.foreach_get('vector', CN); CN = CN.reshape(-1, 3)[TL]
+        PM = np.zeros(len(me.polygons), np.int32); me.polygons.foreach_get('material_index', PM); MT = PM[TP].repeat(3)
+        # 자리 · 날카로운 겉 방향 · 재질이 모두 같은 모서리만 한 점으로 묶는다. 각진 모서리에서는 점이 갈라져 면마다 제 방향을 갖는다
+        key = np.concatenate([TV[:, None], np.round(CN * 127).astype(np.int32), MT[:, None]], 1)
+        uk, first, inv = np.unique(key, axis=0, return_index=True, return_inverse=True)
+        M = np.array(o.matrix_world); Ri = np.linalg.inv(M[:3, :3])
+        P = Pv[uk[:, 0]] @ M[:3, :3].T + M[:3, 3]; N = CN[first] @ Ri; S = Sv[uk[:, 0]] @ Ri; T = np.asarray(inv).reshape(-1).astype(np.int32)
+        N /= np.linalg.norm(N, axis=1, keepdims=True) + 1e-9; S /= np.linalg.norm(S, axis=1, keepdims=True) + 1e-9
+        n = len(P); assert n < 65536
+        allP.append(P); allN.append(N); allS.append(S); allM.append(uk[:, 4]); allI.append(T)
+        cell.update(v=[vo, n], i=[io_, len(T)], thick=round(o['thick'], 4), foot=[round(float(v), 4) for v in (o.location.x, o.location.y, o.location.z)],
+                    size=[round(float(v), 4) for v in o.dimensions]); vo += n; io_ += len(T)
+    P = np.concatenate(allP); N = np.concatenate(allN); S = np.concatenate(allS); MM = np.concatenate(allM); I = np.concatenate(allI); lo = P.min(0); hi = P.max(0)
+    q = np.round((P - lo) / (hi - lo) * 65535 - 32768).astype('<i2'); nn = np.zeros((len(N), 4), np.int8); nn[:, :3] = np.round(N * 127); nn[:, 3] = MM
+    ns = np.zeros((len(S), 4), np.int8); ns[:, :3] = np.round(S * 127)
+    with open(os.path.join(OUT, 'letters.bin'), 'wb') as f:
+        f.write(np.concatenate([q, np.zeros((len(q), 1), '<i2')], 1).tobytes()); f.write(nn.tobytes()); f.write(ns.tobytes()); f.write(I.astype('<u2').tobytes())
+    meta = {'lo': [round(float(v), 5) for v in lo], 'hi': [round(float(v), 5) for v in hi], 'verts': int(len(P)), 'index': int(len(I)), 'stride': 16}
+    print('입체', len(P), '점', len(I) // 3, '면')
+else: meta = None
+json.dump({'width': W, 'height': H, 'plate': cfg.get('plate'), 'cam': c, 'mesh': meta, 'letters': cells}, open(os.path.join(OUT, 'letters.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)

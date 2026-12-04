@@ -1,0 +1,147 @@
+<title>WORLD 오늘 한 장</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE   배우는 앱, 날마다 여는 첫 화면
+   IDEA    오늘 배울 말이 저녁 서울 거리에 등불 글자로 서 있다. 소리 내어 말하면 한 글자씩 켜진다
+   PICTURE 화면 전체가 입체 거리 장면. 글자, 젖은 길에 번지는 빛, 시간과 날씨가 실제로 움직인다
+   COLOUR  해 질 녘 파랑 바탕. 호박빛 = 내가 말해서 켠 글자와 내 음성 구, 산호빛 = 소리가 바뀌는 글자, 흰빛 = 서하 언니 목소리
+   TYPE    SUIT 하나. 자막 21/750, 설명 15/500, 단추 이름 14/650, 날짜 15/600
+   LAYOUT  판 없이 장면이 끝까지 간다. 휴대폰: 위 글자 조형물, 아래 자막 한 줄, 서하 언니 얼굴과 내 음성 구, 날짜 줄.
+           PC와 가로 화면: 글자는 왼쪽에 크게, 자막과 두 목소리와 날짜 줄은 오른쪽 아래 한 덩어리 */
+/* 원고를 그대로 열면 정본 SUIT를 부르고, 짓기.mjs가 이 자리를 쓰인 글자만 담은 SUIT로 바꿔 심는다 */
+/*FONT*/@font-face { font-family: 'SUIT'; font-weight: 100 900; font-display: swap; src: url(../../브랜드_폰트/SUIT/SUIT-Variable.woff2) format('woff2'); }/*/FONT*/
+:root { color-scheme: dark; }
+html, body { height: 100%; }
+body { margin: 0; background: #0b1224; color: #fff; overflow: hidden; font-family: 'SUIT', 'SUIT Variable', 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; -webkit-font-smoothing: antialiased; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; margin: 0; cursor: pointer; -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+button:focus-visible { outline: 3px solid #fff; outline-offset: 3px; border-radius: 18px; }
+.desk { position: fixed; inset: 0; display: grid; place-items: center; }
+.app { position: relative; width: 100%; height: 100%; overflow: hidden; container: app / size; user-select: none; -webkit-user-select: none;
+  background: linear-gradient(#143567 0%, #3f64a0 30%, #cf8d78 43.5%, #1b2540 48%, #131a2b 100%); }
+#cv { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; transition: opacity .7s; touch-action: none; }
+.app.on #cv { opacity: 1; }
+.app::after { content: ''; position: absolute; inset: 0 0 auto; height: 120px; background: linear-gradient(rgba(8, 14, 32, .38), rgba(8, 14, 32, 0)); pointer-events: none; }
+/* 자막 뒤는 늘 어둡게: 판을 깔지 않고 길 쪽만 조금 더 어둡힌다 */
+.app::before { content: ''; position: absolute; z-index: 1; inset: auto 0 0; height: var(--shade, 44%); background: linear-gradient(rgba(4, 7, 16, 0), rgba(4, 7, 16, .42) 42%, rgba(4, 7, 16, .70)); pointer-events: none; opacity: 0; transition: opacity .7s; }
+.app.on::before { opacity: 1; }
+
+.wait { position: absolute; inset: auto 0 max(64px, env(safe-area-inset-bottom)); margin: 0; text-align: center; font-size: 15px; font-weight: 500; color: rgba(255, 255, 255, .82); transition: opacity .4s; z-index: 2; }
+.on .wait { opacity: 0; }
+
+.top { position: absolute; z-index: 3; inset: max(10px, env(safe-area-inset-top)) 0 auto; display: flex; justify-content: center; gap: 4px; }
+.top button { min-height: 44px; padding: 0 13px; font-size: 16px; font-weight: 600; letter-spacing: -.01em; color: rgba(255, 255, 255, .72); text-shadow: 0 1px 10px rgba(6, 12, 30, .45); }
+.top button[aria-current] { color: #fff; font-weight: 800; }
+.top b { display: none; }
+
+/* 아래: 자막 한 줄, 서하 언니와 나, 다시 만날 날 */
+.dock { position: absolute; z-index: 3; left: max(18px, env(safe-area-inset-left, 0px)); right: max(18px, env(safe-area-inset-right, 0px)); bottom: max(14px, env(safe-area-inset-bottom)); box-sizing: border-box; max-width: 460px; margin-inline: auto; display: grid; gap: 18px; opacity: 0; transform: translateY(30px); }
+.line { display: grid; gap: 4px; text-align: center; min-width: 0; text-shadow: 0 2px 18px rgba(3, 6, 16, .62), 0 1px 3px rgba(3, 6, 16, .5); }
+.line h1 { margin: 0; font-size: 21px; line-height: 1.28; font-weight: 750; letter-spacing: -.03em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.line p { margin: 0; font-size: 15px; line-height: 1.35; font-weight: 500; letter-spacing: -.015em; color: rgba(255, 255, 255, .88); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.voices { display: flex; align-items: flex-end; justify-content: center; gap: 30px; }
+.voice { display: grid; justify-items: center; gap: 9px; will-change: transform; }
+.voice > b { font-size: 14px; line-height: 1; font-weight: 650; letter-spacing: -.01em; color: rgba(255, 255, 255, .88); white-space: nowrap; text-shadow: 0 1px 10px rgba(3, 6, 16, .6); transition: opacity .25s; }
+.voice[aria-disabled=true] { cursor: default; }
+.ear[aria-disabled=true] > * { opacity: .5; }
+.face { position: relative; display: block; width: 60px; height: 60px; transition: opacity .25s; }
+.face img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; display: block; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .5), 0 12px 28px rgba(0, 0, 0, .38); transition: box-shadow .35s; }
+.ear[data-on] .face img { box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .85), 0 0 26px 5px rgba(255, 255, 255, .30), 0 12px 28px rgba(0, 0, 0, .38); }
+.face svg { position: absolute; right: -3px; bottom: -3px; width: 22px; height: 22px; padding: 4px; box-sizing: border-box; border-radius: 50%; background: #fff; color: #14161d; box-shadow: 0 3px 10px rgba(0, 0, 0, .3); transition: opacity .2s; }
+.ear > b { display: flex; align-items: center; }
+.ear .eq { display: flex; align-items: center; gap: 2px; width: 0; height: 12px; overflow: hidden; opacity: 0; transition: width .2s, margin .2s, opacity .2s; }
+.ear .eq i { flex: none; width: 2.5px; height: 12px; border-radius: 2px; background: currentColor; animation: eq .9s ease-in-out infinite; } .ear .eq i:nth-child(2) { animation-delay: -.3s; } .ear .eq i:nth-child(3) { animation-delay: -.6s; }
+@keyframes eq { 0%, 100% { transform: scaleY(.35); } 50% { transform: scaleY(1); } }
+.ear[data-on] .face svg { opacity: 0; } .ear[data-on] .eq { width: 11.5px; margin-right: 6px; opacity: 1; }   /* 서하 언니 목소리가 나오는 동안에는 얼굴의 스피커 배지를 거두고, 이름 자리에 움직이는 소리 막대와 「듣는 중」이 선다 */
+@media (prefers-reduced-motion: reduce) { .ear .eq i { animation: none; } }
+
+/* 내 음성 구 — Orbloom(orbloom@0.1.0, MIT © 2026 Ricky Bharti). 아래 orb- 규칙은 패키지 orb.css를 옮긴 것(바탕 대체색만 우리 색) */
+.orb-motion { --orb-diameter: 96px; --orb-shell-blur: 8px; position: relative; display: block; width: var(--orb-diameter); height: var(--orb-diameter); contain: layout paint style; filter: drop-shadow(0 12px 32px rgba(255, 150, 60, .32)); }
+.orb-motion[data-ambient-motion="true"] { animation: orb-ambient-motion var(--orb-motion-duration, 7s) ease-in-out var(--orb-motion-delay, 0s) infinite; will-change: transform; }
+.orb-shell, .orb-clip, .orb-canvas, .orb-fallback, .orb-chrome { display: block; width: 100%; height: 100%; }
+.orb-shell { position: relative; transition: transform .5s cubic-bezier(.2, .9, .25, 1), filter .4s; }
+.go { transition: opacity .35s; } .go[data-dim] { opacity: .42; }               /* 서하 언니가 말하는 동안에는 내 단추 전체(구, 마이크, 이름)가 함께 물러선다 */
+.go[data-rest] .orb-shell { transform: scale(.84); filter: brightness(.8); }
+.go[data-dim] .orb-shell { transform: scale(.74); }   /* 서하 언니가 말하는 동안에는 내 구가 얼굴보다 작게 물러서 눈이 얼굴로 간다 */   /* 다 말한 뒤에는 「내일」이 다음 할 일이라 구는 한 걸음 물러선다 */
+.mic { position: absolute; z-index: 3; left: 50%; top: 50%; width: 36%; height: 36%; transform: translate(-50%, -50%); color: #fff; filter: drop-shadow(0 1px 5px rgba(0, 0, 0, .7)); opacity: .94; pointer-events: none; transition: opacity .3s, transform .3s; }
+.go[data-live] .mic { opacity: 0; transform: translate(-50%, -50%) scale(.6); }   /* 말하는 동안에는 구가 내 목소리를 보여 준다 */
+.orb-clip { position: absolute; inset: 0; overflow: hidden; border-radius: 50%; clip-path: circle(50% at 50% 50%); -webkit-clip-path: circle(50% at 50% 50%); mask-image: radial-gradient(closest-side, #000 calc(100% - .5px), transparent); -webkit-mask-image: radial-gradient(closest-side, #000 calc(100% - .5px), transparent); }
+.orb-canvas { position: relative; z-index: 1; clip-path: circle(50% at 50% 50%); -webkit-clip-path: circle(50% at 50% 50%); }
+.orb-fallback { position: absolute; z-index: 0; inset: 0; opacity: 0; background: radial-gradient(circle at 40% 36%, rgba(255, 255, 255, .75) 0 1px, transparent 5px), radial-gradient(ellipse at 60% 62%, rgba(255, 122, 61, .5), transparent 32%), radial-gradient(ellipse at 38% 40%, rgba(255, 173, 51, .6), transparent 36%), radial-gradient(circle, #1a0f08 0 70%, rgba(255, 226, 168, .5) 97%, transparent 100%); }
+.orb-chrome { position: absolute; z-index: 2; inset: 0; border-radius: 50%; pointer-events: none; opacity: .35; box-shadow: inset 0 1px 1px rgba(255, 255, 255, .7), inset 0 -1px 1px rgba(255, 255, 255, .45), inset 0 0 0 1px rgba(255, 255, 255, .22), inset 0 0 var(--orb-shell-blur) rgba(255, 255, 255, .18); }
+.orb-no-webgl .orb-canvas { display: none; }
+.orb-no-webgl .orb-fallback { opacity: 1; }
+@keyframes orb-ambient-motion { 0%, 100% { transform: translateY(0) scale(1); } 50% { transform: translateY(var(--orb-motion-distance, -6px)) scale(var(--orb-motion-scale, 1)); } }
+@media (prefers-reduced-motion: reduce) { .orb-motion { animation: none !important; } }
+
+.cap { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 22px; font-size: 14px; font-weight: 500; color: rgba(255, 255, 255, .86); letter-spacing: -.01em; margin: 0 4px 8px; text-shadow: 0 1px 10px rgba(3, 6, 16, .6); }
+.cap b { font-weight: 600; color: #fff; white-space: nowrap; }
+.bell { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; margin: -5px 0; font-size: 14px; font-weight: 650; color: #fff; white-space: nowrap; }
+.bell svg { width: 18px; height: 18px; flex: none; }
+.bell[aria-pressed=true] { color: #ffc98a; }
+.track { position: relative; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); height: 46px; border-radius: 23px; touch-action: none; }
+.track button { position: relative; font-size: 15px; font-weight: 600; letter-spacing: -.015em; color: rgba(255, 255, 255, .74); transition: color .25s, text-shadow .25s; white-space: nowrap; }
+.track button[aria-checked=true] { color: #fff; font-weight: 800; }
+.track button.next { isolation: isolate; color: #ffd29a; text-shadow: 0 0 14px rgba(255, 170, 80, .75); animation: nudge 1.5s ease-in-out .5s 2; }
+.track[data-done] button[aria-checked=true] { font-weight: 600; color: rgba(255, 255, 255, .78); }   /* 다 말한 뒤에는 「오늘」은 조용히, 「내일」만 빛난다 */
+.track button.next::after { content: ''; position: absolute; z-index: -1; inset: 4px; border-radius: 19px; background: linear-gradient(180deg, rgba(255, 196, 120, .24), rgba(255, 150, 60, .12)); box-shadow: inset 0 0 0 1px rgba(255, 204, 150, .52), 0 0 16px rgba(255, 160, 60, .26); pointer-events: none; animation: nudgebox 1.5s ease-in-out .5s 2; }   /* 손잡이와 같은 알약 모양의 호박빛 테가 「내일」 칸에 서서 누를 곳을 보여 준다 */
+@keyframes nudge { 0%, 100% { text-shadow: 0 0 14px rgba(255, 170, 80, .75); } 50% { text-shadow: 0 0 22px rgba(255, 170, 80, 1), 0 0 4px rgba(255, 214, 170, .9); } }
+@keyframes nudgebox { 50% { box-shadow: inset 0 0 0 1px rgba(255, 220, 180, .9), 0 0 26px rgba(255, 160, 60, .5); } }
+@media (prefers-reduced-motion: reduce) { .track button.next, .track button.next::after { animation: none; } }
+.track i { position: absolute; top: 4px; bottom: 4px; left: 4px; width: calc(25% - 8px); border-radius: 19px; }
+
+/* 입체 화면을 못 여는 곳에서는 사진과 보통 유리로 보인다 */
+.flat { background: #10182c center 28% / cover no-repeat; }
+.flat .track { background: rgba(255, 255, 255, .10); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); backdrop-filter: blur(14px); } .flat .track i { background: rgba(255, 255, 255, .22); }
+.word { display: none; } .flat .word { display: block; position: absolute; inset: 18% 24px auto; margin: 0; font-size: 46px; line-height: 1.12; font-weight: 800; letter-spacing: -.04em; text-wrap: balance; word-break: keep-all; }
+.word span { transition: color .5s, text-shadow .5s; } .word span.on { color: #ffb24a; text-shadow: 0 0 22px rgba(255, 140, 40, .55), 0 0 4px rgba(255, 190, 110, .5); }   /* 사진 화면에서도 들린 글자는 호박빛으로 켜진다 */
+
+@container app (min-width: 880px) {
+  .top { justify-content: flex-start; padding-left: 30px; gap: 6px; inset-block-start: 18px; }
+  .top b { display: inline-flex; align-items: center; margin-right: 18px; font-size: 17px; font-weight: 800; letter-spacing: .01em; }
+  .app::before { --shade: 34%; }
+  .line h1 { font-size: 24px; } .line p { font-size: 17px; } .cap { font-size: 15px; }
+}
+/* 가로 화면: 넓이와 상관없이 자막, 두 목소리, 날짜를 오른쪽 아래 한 덩어리로 모은다. 글자는 왼쪽에서 화면 높이를 다 쓰고, 덩어리에 닿으면 그만큼 왼쪽으로 비킨다 */
+.app[data-kind=pc] .dock { max-width: none; width: clamp(280px, 34cqw, 392px); left: auto; right: max(24px, env(safe-area-inset-right, 0px)); bottom: max(18px, env(safe-area-inset-bottom)); margin: 0; }
+.app[data-kind=pc] .line { text-align: left; } .app[data-kind=pc] .voices { justify-content: flex-start; padding-left: 2px; } .app[data-kind=pc] .cap { margin-inline: 2px; }   /* 자막, 두 목소리, 날짜가 한 왼쪽 선에 선다 */
+@container app (min-width: 1100px) { .app[data-kind=pc] .dock { width: 392px; right: 52px; bottom: 34px; } }
+/* 휴대폰을 눕힌 낮은 화면: 덩어리를 줄여 왼쪽 글자와 닿지 않게 한다 */
+@container app (max-height: 520px) {
+  .dock { gap: 10px; } .line h1 { font-size: 17px; } .line p { font-size: 13px; } .voices { gap: 22px; } .voice { gap: 6px; } .voice > b { font-size: 13px; }
+  .orb-motion { --orb-diameter: 64px; } .face { width: 44px; height: 44px; } .cap { margin-bottom: 4px; font-size: 13px; } .track { height: 38px; } .track button { font-size: 14px; }
+  .top { inset-block-start: max(2px, env(safe-area-inset-top)); }
+}
+/* 더 낮은 가로 화면(작은 휴대폰을 눕힌 때): 윗줄 글자 끝이 덩어리 위로 지나가니 덩어리는 오른쪽 선에 맞춰 선다 */
+@container app (max-height: 420px) { .app[data-kind=pc] .dock { width: 264px; } .app[data-kind=pc] .line { text-align: right; } .app[data-kind=pc] .voices { justify-content: flex-end; padding: 0 2px 0 0; } }
+@container app (max-width: 372px) { .line h1 { font-size: 19px; } .line p { font-size: 14px; } .voices { gap: 24px; } .track button { font-size: 14px; } }
+@container app (max-height: 700px) and (max-width: 879px) { .dock { gap: 12px; } .orb-motion { --orb-diameter: 82px; } .face { width: 52px; height: 52px; } .track { height: 42px; } }
+
+/* 시안을 보는 사람용: 화면 크기 바꾸기. 서비스 메뉴와 섞이지 않게 따로 묶는다 */
+.tools { position: fixed; z-index: 9; top: max(16px, env(safe-area-inset-top, 0px)); right: max(20px, env(safe-area-inset-right, 0px)); display: none; align-items: center; gap: 2px; padding: 3px 4px 3px 12px; border-radius: 14px; background: rgba(6, 9, 18, .55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12); backdrop-filter: blur(12px); font-size: 13px; font-weight: 600; }
+.tools span { color: rgba(255, 255, 255, .5); margin-right: 6px; white-space: nowrap; }
+.tools button { min-height: 34px; padding: 0 10px; border-radius: 10px; color: rgba(255, 255, 255, .72); white-space: nowrap; }
+.tools button[aria-pressed=true] { color: #fff; background: rgba(255, 255, 255, .12); }
+@media (min-width: 900px) and (min-height: 560px) { .tools { display: flex; } }
+.desk[data-v=phone] .app { width: 390px; height: min(844px, calc(100% - 32px)); border-radius: 46px; box-shadow: 0 40px 120px rgba(0, 0, 0, .55); }
+</style>
+
+<div class="desk" id="desk">
+  <main class="app" id="app">
+    <canvas id="cv" role="img" aria-label="저녁 서울 거리에 「다음 정류장에서 내려요」가 커다란 입체 글자로 서 있어요"></canvas>
+    <p class="word" aria-hidden="true">다음 정류장에서 내려요</p>
+    <p class="wait" id="wait">서울 거리를 여는 중이에요</p>
+    <nav class="top" aria-label="WORLD"><b>SYNK WORLD</b><button type="button">이야기</button><button type="button" aria-current="page">맞춤</button><button type="button">배우기</button><button type="button">놀이</button></nav>
+    <section class="dock" id="card" aria-label="오늘 할 한 가지">
+      <div class="line" id="live" aria-live="polite"><h1 id="t">아까 버스에서 놓친 말이에요</h1><p id="s">소리 내어 말하면 한 글자씩 켜져요</p></div>
+      <div class="voices">
+        <button type="button" class="voice ear" id="ear" aria-label="서하 언니 목소리로 먼저 듣기"><span class="face"><img src="img/harin.webp" alt=""><svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M4 9.2h3.3L12 5v14l-4.7-4.2H4z"/><path d="M15.4 8.6a4.6 4.6 0 0 1 0 6.8M17.9 6.2a8 8 0 0 1 0 11.6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span><b><span class="eq" aria-hidden="true"><i></i><i></i><i></i></span><span id="earl">먼저 듣기</span></b></button>
+        <button type="button" class="voice go" id="go"><span class="orb-motion" data-ambient-motion="true"><span class="orb-shell"><span class="orb-clip"><canvas id="orbCanvas" class="orb-canvas" width="192" height="192"></canvas><span class="orb-fallback" aria-hidden="true"></span></span><span class="orb-chrome" aria-hidden="true"></span><svg class="mic" viewBox="0 0 24 24" aria-hidden="true"><rect x="8.6" y="3" width="6.8" height="11.4" rx="3.4" fill="currentColor"/><path d="M5.6 11.2a6.4 6.4 0 0 0 12.8 0M12 17.6V21" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></span></span><b id="gol">말해서 켜기</b></button>
+      </div>
+      <div class="again"><div class="cap"><span id="capl">다시 만날 날</span><button type="button" class="bell" id="bell" aria-pressed="false" hidden><svg id="belli" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"></svg><span id="belll">이날 알려 주기</span></button><b id="full">12월 5일 토요일 저녁</b></div>
+        <div class="track" id="track" role="radiogroup" aria-label="다시 만날 날"><i id="puck"></i><button type="button" role="radio" aria-checked="true">오늘</button><button type="button" role="radio" aria-checked="false">내일</button><button type="button" role="radio" aria-checked="false">12일</button><button type="button" role="radio" aria-checked="false">1월 4일</button></div></div>
+    </section>
+  </main>
+  <div class="tools" id="tools"><span>시안 보기</span><button type="button" data-v="pc" aria-pressed="true">PC</button><button type="button" data-v="phone" aria-pressed="false">휴대폰</button><button type="button" id="replay">처음부터</button></div>
+</div>
+<script>/*APP*/</script>
