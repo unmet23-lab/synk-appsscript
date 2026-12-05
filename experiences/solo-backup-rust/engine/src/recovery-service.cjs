@@ -165,7 +165,7 @@ class EnvelopeV3 {
     return this.getState();
   }
   async save(next) { await atomic(path.join(this.dir, 'envelope.bin'), await this.secretStore.encrypt(JSON.stringify(next))); this.record = next; }
-  getState() { const v = this.record.verified; return { verified: v ? { verifiedAt: v.verifiedAt, repositoryId: v.repositoryId, readKeyId: this.record.readKeyId } : null, pending: !!this.record.pending, invalid: !!this.record.invalid }; }
+  getState() { const v = this.record.verified; return { verified: v ? { verifiedAt: v.verifiedAt, repositoryId: v.repositoryId, readKeyId: this.record.readKeyId, generation: Number.isSafeInteger(this.record.generation) ? this.record.generation : null } : null, pending: !!this.record.pending, invalid: !!this.record.invalid }; }
   subject() {
     if (!this.auth.getState().connected) throw failure('REAUTH');
     const sub = this.auth.tokens.sub;
@@ -198,16 +198,18 @@ class EnvelopeV3 {
     const subject = this.subject(), v = this.record.verified;
     if (!v) throw failure('INVALID');
     const files = await this.vault.list(subject), current = files.find(f => f.id === v.fileId && f.appProperties.status === 'committed');
+    let e;
     try {
       // The same file this PC committed (digest and generation), the same repository, password,
       // read key and bucket — what a new PC's read() will check too.
       if (!current || current.appProperties.digest !== v.digest) throw failure('INVALID');
-      const e = await this.vault.read(current, subject);
+      e = await this.vault.read(current, subject);
       if (e.generationId !== v.generationId || e.repositoryId !== repositoryId || e.password !== password || e.readKey.keyId !== this.record.readKeyId) throw failure('INVALID');
       const { bucketId } = await this.validateKey(e.repository, e.readKey);
       if (bucketId !== e.bucketId) throw failure('INVALID');
     } catch (error) { if (error.code !== 'NETWORK') await this.save({ ...this.record, invalid: true }); throw error; }
-    await this.save({ ...this.record, verified: { ...v, verifiedAt: new Date(this.now()).toISOString() }, invalid: false });
+    // The generation read back is the committed one (an older record may not have noted it yet).
+    await this.save({ ...this.record, verified: { ...v, verifiedAt: new Date(this.now()).toISOString() }, invalid: false, ...(Number.isSafeInteger(e.generation) ? { generation: e.generation } : {}) });
     return this.getState();
   }
   // New PC: the committed envelopes of this Google account, newest first, without secrets.

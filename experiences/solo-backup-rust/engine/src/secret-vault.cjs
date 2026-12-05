@@ -536,13 +536,14 @@ const safeRel = rel => typeof rel === 'string' && rel && !rel.startsWith('/') &&
  * Returns { blocked: false, results: [{ kind, relPath, target, status }], pairs, restored, status } — status restored ·
  * skipped_exists · skipped_unsafe_target · skipped_missing_parent · skipped_unmapped · skipped_pair · failed.
  */
-async function restoreSecretVault(vaultEnvelope, { recoveryCode, repositoryId, reason, allowOnLost = false, homeDir, mapPath, syncRoots = [], useDefaultSyncRoots = true, backupSources = [], placeOwnerOnlyFile = defaultPlaceOwnerOnlyFile, env = process.env, platform, readFile, regQuery } = {}) {
+async function restoreSecretVault(vaultEnvelope, { recoveryCode, repositoryId, reason, allowOnLost = false, homeDir, mapPath, syncRoots = [], useDefaultSyncRoots = true, backupSources = [], placeOwnerOnlyFile = defaultPlaceOwnerOnlyFile, env = process.env, platform, readFile, regQuery, strictSyncRoots = false, onlyRelPaths } = {}) {
+  if (onlyRelPaths !== undefined && (!Array.isArray(onlyRelPaths) || onlyRelPaths.some(x => typeof x !== 'string' || !x))) throw failure('INVALID', '꺼낼 파일 목록이 올바르지 않습니다.');
   if (reason === 'lost_or_stolen' && allowOnLost !== true) return { blocked: true, reason: 'lost_or_stolen', inspect: inspectSecretVault(vaultEnvelope, { recoveryCode, repositoryId }) };
   if (typeof homeDir !== 'string' || !path.isAbsolute(homeDir)) throw failure('INVALID', '사용자 폴더 경로가 필요합니다.');
   const opened = decryptSecretVault(vaultEnvelope, { recoveryCode, repositoryId });
   try {
     const sync = [...(Array.isArray(syncRoots) ? syncRoots : []),
-      ...(useDefaultSyncRoots === false ? [] : await discoverSyncRoots({ env, homeDir, ...(platform ? { platform } : {}), ...(readFile ? { readFile } : {}), ...(regQuery ? { regQuery } : {}) }))].filter(r => typeof r === 'string' && path.isAbsolute(r));
+      ...(useDefaultSyncRoots === false ? [] : await discoverSyncRoots({ env, homeDir, strict: strictSyncRoots === true, ...(platform ? { platform } : {}), ...(readFile ? { readFile } : {}), ...(regQuery ? { regQuery } : {}) }))].filter(r => typeof r === 'string' && path.isAbsolute(r));
     const backups = (Array.isArray(backupSources) ? backupSources : []).filter(r => typeof r === 'string' && path.isAbsolute(r));
     const roots = await canonicalRoots([...sync, ...backups]);
     const unsafe = p => insideAny(p, roots);
@@ -551,7 +552,10 @@ async function restoreSecretVault(vaultEnvelope, { recoveryCode, repositoryId, r
     const makesFolder = (e, target) => SSH_KINDS.has(e.kind) && e.base === 'profile' && samePath(path.dirname(target), sshDir);
     // Where each entry goes, and whether it may.
     const plans = [];
+    // GB1 · GB8: a list of relPaths puts back only those entries (the files an earlier restore skipped); the rest is not touched.
+    const only = Array.isArray(onlyRelPaths) ? new Set(onlyRelPaths) : null;
     for (const e of opened.entries) {
+      if (only && !only.has(e.relPath)) continue;
       const plan = { entry: e, result: { kind: e.kind, relPath: e.relPath, target: null, status: null } };
       plans.push(plan);
       // A sign-in file an older vault may hold: never put back (GB4), by where it was, where it would go, or what it is.

@@ -419,11 +419,12 @@ export function homeModel(state, opts = {}) {
   const restored = (note && ended ? (ended.at >= note.at ? ended : note) : note || ended) || undoNote(state, m.id === 'home' || m.id === 'home-leftout', opts.undoSeen);
   // 한꺼번에 지워짐에서 되살리기가 실패했으면 그 줄이 할 일을 말한다 — 되살리기 안내 줄(둘째)은 빼서 두 단추를 첫 화면에 남긴다
   // (이 갈래도 아래 담지 못한 이름의 고리를 거친다 — 다시 검수 -b 2)
-  const out = restored && m.id === 'home-mass' && restored.mass && m.notes.length > 1 ? { ...m, notes: m.notes.slice(0, 1), restored }
+  let out = restored && m.id === 'home-mass' && restored.mass && m.notes.length > 1 ? { ...m, notes: m.notes.slice(0, 1), restored }
     : restored ? { ...m, restored } : apps ? { ...m, restored: apps } : m;
   // 담지 못한 이름이 있는데 다른 주의가 먼저 서면 그 화면에도 고리를 둔다(LEFT_ALSO). 고리 이름이 무엇인지 말하게 해 줄을 따로 두지 않는다 —
   // 상자가 있는 주의 화면도 760×640에서 주 단추가 첫 화면에 남는다. 원래 고리가 있으면 같은 줄에 잇고, 한 번 더 묻는 상자가 열린 동안은 두지 않는다
   const lo = leftOutOf(st);
+  out = withVault(out, st);
   if (lo && lo.count > 0 && LEFT_ALSO.has(out.id) && !(out.id === 'home-mass' && out.box)) {
     // 수는 파일과 폴더를 함께 센 이름 수다 — 목록 화면(「이 백업에 담지 못한 이름」)과 같은 말로 부른다(다시 검수 -b 1)
     // 이름을 모르면(names 빈 목록) 목록에 이름이 없으니 이름을 보여 준다고 하지 않는다 — 기본 화면 제목의 말로 부른다(다시 검수 -c 곁 메모)
@@ -635,7 +636,7 @@ function baseModel(state, now, opts) {
         evidence: evidence(s, now, { state: 'moved' }) };
     }
     return { ...base, id: 'home-restore-only', tone: 'moved', stamp: '옮김', kick: `${device} · 되살리기만 하는 연결`, title: '이 PC는 파일을 되살리기만 합니다.',
-      sub: '이 연결로는 백업을 바꾸거나 지우지 않습니다.', actions: [RESTORE], evidence: evidence(s, now, { state: 'moved' }) };
+      sub: '이 연결로는 백업을 바꾸거나 지우지 않습니다.', actions: [RESTORE], vaultLink: VAULT_LINK, evidence: evidence(s, now, { state: 'moved' }) };
   }
 
   // 계정이 서버에 다시 물어야 할 것(account.needs) — 'restore'는 되돌리기 요청의 답을 못 받아 백업이 쉬는 중이다(멈춤 표시가 남는다)
@@ -725,6 +726,14 @@ function baseModel(state, now, opts) {
       sub: `${(oldErr && scopeFailText(rErr.code)) || failureText(rErr.code)} 원래 파일과 백업은 그대로입니다.${leftover(rErr)}`,
       box: { title: '전체 점검을 마칠 때까지 지난 판을 지우지 않습니다', text: '되살리기를 마치지 못한 뒤라, 한 번 전체 점검을 마칠 때까지는 지난 판을 정리하지 않고 둡니다.' },
       actions: [oldErr ? { id: 'old-start', label: '옛 PC 백업에서 다시 꺼내기', kind: 'main' } : { ...RESTORE, label: '다시 되살리기' }, { id: 'check', label: '전체 점검', kind: 'line', call: 'checkRepository' }, ...(open ? [open] : [])], evidence: evidence(s, now) };
+  }
+
+  // 비밀 열쇠 금고를 켰는데 첫 금고를 아직 잠그지 않았다 — 엔진은 첫 잠금 전까지 일반 백업을 멈춘다(SECRET_VAULT_NOT_SEALED).
+  // 점검 실패 · 시계 · 복구 정보 맡기기처럼 더 급한 주의는 그대로 먼저 선다
+  if (vaultPending(s) && !['health', 'clock', 'recovery'].includes(reason)) {
+    return { ...base, id: 'home-vault-pending', tone: 'warn', stamp: '주의', kick: `${device} · 확인이 필요합니다`, title: '비밀 열쇠 금고를 먼저 잠가 주세요.',
+      sub: '금고를 켠 뒤 첫 금고를 잠가야 백업이 이어집니다. SSH 열쇠와 .env 파일을 복구 코드로 따로 잠그면, 일반 백업에는 그 파일이 담기지 않습니다.',
+      actions: [{ id: 'vault', label: '금고 잠그기', kind: 'main', to: 'vault' }, ...(s.lastBackup ? [{ ...RESTORE, kind: 'line' }] : [])], evidence: evidence(s, now) };
   }
 
   // 그 밖의 주의 상태(엔진 protection.level · reason)
@@ -1388,3 +1397,94 @@ export const AI_TOOL_ROWS = Object.freeze([
   Object.freeze({ id: 'space_report', name: '공간 보고서', obj: '공간 보고서를', what: '드라이브마다 남은 공간과 늘어나는 속도, 지난 7일 늘어난 폴더, 비울 수 있는 후보를 알려 줍니다.' }),
   Object.freeze({ id: 'find_restorable', name: '백업 안 파일 찾기', obj: '백업 안 파일 찾기를', what: '이름 일부로 백업 안의 파일을 찾아 경로, 크기, 백업한 때를 50개까지 알려 줍니다.' }),
 ]);
+
+/* ── 복구 코드 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md) ── */
+// 엔진 상태 칸: secretVaultEnabled · lastSecretVault · secretVaultStale · secretVaultMissing · lastSecretVaultError · secretVaultAutoReseal ·
+// secretVaultPriorPlain · recoveryKitStatus · continuity. 경로와 값은 화면에 오지 않는 칸도 있다(워커가 지문과 수만 준다)
+const VAULT_LINK = { id: 'vault', label: '비밀 열쇠 금고 열기', to: 'vault' };
+const pathsOf = (v) => (Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []);
+/** 백업하는 PC가 금고를 켰는데 첫 금고를 아직 잠그지 않았는지 */
+export function vaultPending(s) {
+  return !!s && s.mode === 'backup' && s.secretVaultEnabled === true && !s.lastSecretVault?.id;
+}
+/** 금고에 잠근 뒤 바뀐 파일 수와 확인하지 못한 파일 수(secretVaultStale.paths · unreadable) */
+export function vaultStaleCounts(s) {
+  const v = s?.secretVaultStale || null;
+  return { changed: pathsOf(v?.paths).length, unread: pathsOf(v?.unreadable).length };
+}
+/** 기본 화면 확인서 아래 보조 알림 줄 — 금고 유실 · 바뀐 파일 · 금고 전 백업. 없으면 null */
+export function vaultNoticeOf(s) {
+  if (!s || s.mode !== 'backup' || s.secretVaultEnabled !== true || !s.lastSecretVault?.id) return null;
+  if (s.secretVaultMissing) return '보관된 비밀 열쇠 금고를 찾지 못했습니다. 복구 코드로 다시 잠가 주세요.';
+  if (s.secretVaultStale) {
+    // 바뀐 파일과 확인하지 못한 파일은 따로 센다 — 읽지 못한 파일을 바뀌었다고 말하지 않는다
+    const { changed, unread } = vaultStaleCounts(s);
+    if (changed && unread) return `비밀 열쇠 금고의 파일 ${count(changed)}개가 바뀌었고 ${count(unread)}개는 확인하지 못했습니다. 금고에서 확인해 주세요.`;
+    if (changed) return `비밀 열쇠 금고의 파일 ${count(changed)}개가 바뀌었습니다. 다시 잠그거나 자동 갱신을 확인해 주세요.`;
+    if (unread) return `비밀 열쇠 금고의 파일 ${count(unread)}개를 확인하지 못했습니다. 금고에서 상태를 확인해 주세요.`;
+    return '비밀 열쇠 금고에 잠근 파일 가운데 일부가 바뀌었습니다. 다시 잠그거나 자동 갱신을 확인해 주세요.';
+  }
+  if (s.secretVaultPriorPlain?.actionRequired) return '금고를 켜기 전에 만든 백업에 예전 열쇠가 남아 있습니다. 지금 쓰는 열쇠를 새로 바꿔 두시길 권합니다.';
+  return null;
+}
+/** 기본 화면 모델에 금고 알림 줄과 고리를 붙인다(주의 화면 · 금고 대기 · 도는 중 · 복구 전용은 그대로) */
+function withVault(m, s) {
+  if (!m || m.vaultLink || ['home-vault-pending', 'home-run', 'home-mass'].includes(m.id)) return m;
+  const text = vaultNoticeOf(s);
+  return text ? { ...m, vaultNotice: text, vaultLink: VAULT_LINK } : m;
+}
+
+/** 금고에 담는 파일 종류(워커가 바꿔 준 화면 값) → 손님 말 */
+export const VAULT_KIND_KO = { 'ssh-private-key': 'SSH 개인 열쇠', 'ssh-public-key': 'SSH 공개 열쇠', 'ssh-config': 'SSH 접속 설정', 'ssh-known-hosts': 'SSH 호스트 기록', 'env-file': '.env 환경 설정', 'secret-key-file': '지정 비밀 파일' };
+export const vaultKindKo = (k) => VAULT_KIND_KO[k] || '비밀 파일';
+/** 금고에 넣지 못한 까닭 */
+export const VAULT_REJECT_KO = { ai_login_token: 'AI 구독 로그인 파일이라 담지 않습니다', link: '바로가기·링크 파일이라 담지 않습니다', too_large: '크기가 너무 커서 담지 않습니다',
+  missing: '파일을 찾지 못했습니다', not_file: '파일이 아니라 담지 않습니다', unreadable: '읽을 수 없는 파일입니다', invalid: '자리를 확인하지 못했습니다' };
+export const vaultRejectKo = (r) => VAULT_REJECT_KO[r] || '담지 못했습니다';
+/** 되살린 결과 한 줄의 상태 */
+export const VAULT_RESULT_KO = { restored: '되살림', skipped_exists: '이미 있음', skipped_unsafe_target: '동기화나 백업 폴더라 건너뜀', skipped_missing_parent: '놓을 폴더가 없어 건너뜀',
+  skipped_pair: '열쇠 쌍 일부가 걸려 건너뜀', skipped_unmapped: '옮겨 온 자리가 없어 건너뜀', failed: '놓지 못함' };
+export const vaultResultKo = (st) => VAULT_RESULT_KO[st] || '건너뜀';
+
+/** 설정 서랍 「복구 코드」 줄 — 비상 복구 파일의 상태(recoveryKitStatus) */
+export function kitRow(s) {
+  const k = s?.recoveryKitStatus || null, kit = k?.kit || null;
+  const made = kit?.createdAt && ms(kit.createdAt) !== null ? `만든 날 ${dayKo(kit.createdAt).replace(/ [일월화수목금토]$/, '')}` : '만든 날 모름';
+  const how = kit?.mode === 'all-in-one' ? '한 파일 보관' : '나눠 보관';
+  // 되살리기만 하는 PC는 새 복구 코드를 만들 수 없다 — 단추 없이 알리기만 한다
+  if (s?.mode === 'restore') return { text: '백업하는 PC에서만 새로 만들 수 있습니다', nudge: false, act: null };
+  switch (k?.status) {
+    case 'envelope_stale': return { text: '복구 정보가 바뀌어 비상 복구 파일을 다시 만들어야 합니다', nudge: true, act: { id: 'code', label: '다시 만들기' } };
+    case 'vault_key_mismatch': return { text: '새 코드와 비밀 열쇠 금고가 다릅니다 · 금고를 다시 잠가 주세요', nudge: true, act: { id: 'vault', label: '금고 열기' } };
+    case 'unverified': return { text: `${made} · 계정 연결 뒤 최신 여부를 확인합니다`, nudge: false, act: { id: 'code', label: '열기' } };
+    case 'fresh': return { text: `${made} · ${how}`, nudge: false, act: { id: 'code', label: '열기' } };
+    // 주황 점은 백업하는 PC에만 — 보호를 시작하기 전이거나 되살리기만 하는 PC는 여기서 만들 수 없다
+    default: return { text: '아직 비상 복구 파일을 만들지 않았습니다', nudge: !!s?.configured && s.mode !== 'restore', act: { id: 'code', label: '만들기' } };
+  }
+}
+/** 설정 서랍 「비밀 열쇠 금고」 줄 */
+export function vaultRow(s) {
+  const st = s || {};
+  if (st.mode === 'restore') return { text: '복구 코드로 보관된 비밀 열쇠를 확인하거나 되살립니다', nudge: false };
+  if (st.secretVaultEnabled !== true) return { text: '꺼짐 · SSH 열쇠와 .env 파일을 복구 코드로 따로 잠급니다', nudge: false };
+  if (!st.lastSecretVault?.id) return { text: '켜짐 · 첫 금고를 잠그면 백업이 이어집니다', nudge: true };
+  if (st.secretVaultMissing) return { text: '보관된 금고를 찾지 못했습니다 · 다시 잠가 주세요', nudge: true };
+  if (st.secretVaultStale) {
+    const { changed, unread } = vaultStaleCounts(st);
+    if (changed && unread) return { text: '바뀐 파일과 확인하지 못한 파일이 있습니다 · 금고에서 확인해 주세요', nudge: true };
+    if (unread && !changed) return { text: '확인하지 못한 파일이 있습니다 · 금고에서 상태를 확인해 주세요', nudge: true };
+    return { text: '바뀐 파일이 있습니다 · 다시 잠그거나 자동 갱신을 확인해 주세요', nudge: true };
+  }
+  if (st.secretVaultPriorPlain?.actionRequired) return { text: '금고 전 백업이 남아 있습니다 · 열쇠 교체를 권합니다', nudge: true };
+  const n = Number(st.lastSecretVault.itemCount);
+  return { text: `켜짐 · 파일 ${Number.isFinite(n) ? count(n) : '몇'}개 잠김 · 이 PC 자동 갱신 ${st.secretVaultAutoReseal === false ? '꺼짐' : '켜짐'}`, nudge: false };
+}
+/** 설정 서랍 「토큰 제외 이어 하기」 줄 */
+export function continuityRow(s) {
+  const c = s?.continuity?.counts;
+  if (s?.continuity?.status === 'running') return '이어 일할 목록을 훑는 중입니다';
+  if (!c || typeof c !== 'object') return '로그인 정보 없이 새 PC에서 이어 일할 목록을 확인합니다';
+  return `.env ${count(Number(c.envFiles) || 0)}개 · AI 기억 ${count(Number(c.memories) || 0)}개 · Git 폴더 ${count(Number(c.gitRepos) || 0)}곳`;
+}
+/** 진행 단계 이름 */
+export const CONTINUITY_STAGE_KO = { env: '.env 확인 중', ai: 'AI 기억과 스킬 확인 중', sessions: '최근 대화 확인 중', git: 'Git 폴더 확인 중' };

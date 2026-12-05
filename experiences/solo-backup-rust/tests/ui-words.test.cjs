@@ -105,3 +105,23 @@ test('화면 원천: 손님이 보는 글(HTML · 화면 스크립트의 문자�
     assert.deepEqual(findBanned(text), [], `${f}`);
   }
 });
+
+test('복구 코드 · 금고 · 이어 하기 화면(Wave 3B): 모든 예시 상태의 보이는 글에 걸리는 말이 없다', async () => {
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const { renderScreen, drawer } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const names = Object.keys(STATES).filter((k) => /vault|kit|cont|start-signin/.test(k));
+  assert.ok(names.length >= 10);
+  for (const k of names) {
+    const s = STATES[k];
+    assert.deepEqual(findBanned(visibleText(drawer(s, { now: NOW }))), [], `drawer ${k}`);
+    for (const id of ['home', 'code', 'code-open', 'vault', 'continuity']) {
+      for (const [vn, vt] of [['없음', {}], ...Object.entries(VAULT_VT)]) {
+        const html = renderScreen(id, { state: s, model: homeModel(s, { now: NOW }), now: NOW, vt, acct: {} }).html;
+        assert.deepEqual(findBanned(visibleText(html)), [], `${id} ${k} ${vn}`);
+      }
+    }
+  }
+  assert.deepEqual(findBanned(visibleText(renderScreen('code', { state: STATES.home, now: NOW, vt: {}, fake: true }).html)), []);
+});

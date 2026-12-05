@@ -79,6 +79,9 @@ a { color: inherit; }
 .note::before { content: ""; position: absolute; left: 1px; top: .78em; width: 5px; height: 1px; background: var(--dim); }
 .box { margin-top: clamp(14px, 2.4vh, 22px); max-width: 40em; padding: 14px 0 14px 18px; border-left: 1px solid var(--hair-2); font: 400 14px/1.6 var(--sans); color: var(--dim); }
 .box b { display: block; margin-bottom: 3px; font: 500 15px/1.4 var(--sans); color: var(--paper); }
+/* 할 일을 알리는 경고 상자 — 선은 경고 색 한 줄, 본문은 설명 글보다 한 단 밝게 */
+.box.warn { border-left-color: var(--warn); color: rgba(243, 241, 236, .88); }
+.box.warn + .box.warn { margin-top: 10px; }
 
 /* 1px 줄로 된 증거(확인서) */
 .rows { margin-top: clamp(24px, 5vh, 56px); display: grid; }
@@ -124,7 +127,7 @@ a { color: inherit; }
 .flow { display: grid; grid-template-columns: minmax(0, 1fr); gap: clamp(28px, 4vh, 44px); min-height: 100%; align-content: center; padding-bottom: 3vh; }
 .flow .l, .flow .r { min-width: 0; }
 .panel { display: grid; align-content: start; }
-.panel + .panel { margin-top: clamp(32px, 5vh, 48px); }
+.panel + .panel, .print-area + .panel { margin-top: clamp(32px, 5vh, 48px); }
 .panel .now { padding: 14px 0 6px; font: 400 14px/1.6 var(--sans); color: var(--dim); }
 .row .meta { overflow-wrap: anywhere; }
 /* 첫 보호 범위(설계 4.17) — 이름 칸에 종류 · 경로 · 까닭을 겹쳐 둔다. 크기는 가운데, 넣기 · 빼기는 오른쪽. 빼 둔 줄의 이름은 흐리게 */
@@ -323,3 +326,70 @@ p.done .lnk { margin-left: 14px; }
 /* SYNK 솔리오 안의 엔진 화면 자리(SOLIO_ONE_CLIENT.md 2.2 · app.js solioHost): 솔리오 띠가 방 이름 줄을 그리므로 머리 줄과 구를 숨기고, 방이 그 자리까지 쓴다 */
 :root[data-embedded="1"] header.top, :root[data-embedded="1"] canvas#orb { display: none; }
 :root[data-embedded="1"] .room { inset: var(--top) 0 0 0; }
+
+/* ── 복구 코드 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(vault-view.js) — 같은 1px 줄 · 같은 회색, 포인트 색은 쓰지 않는다 ── */
+.l .picks { margin-top: clamp(14px, 2.4vh, 22px); }
+.picks.two { grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); }
+.picks.two .pick { padding: 14px 16px; gap: 6px; }
+.picks.two .pick h4 { font-size: 15px; }
+/* 확인 칸 — 네모 하나와 글. 체크하면 칸이 글 색으로 찬다 */
+.chk { display: flex; align-items: flex-start; gap: 12px; margin-top: clamp(14px, 2.4vh, 20px); max-width: 40em; font: 400 14px/1.55 var(--sans); color: var(--paper); cursor: pointer; }
+.chk input, .vchk input { appearance: none; flex: none; width: 16px; height: 16px; margin: 3px 0 0; border: 1px solid rgba(243, 241, 236, .5); border-radius: 3px; background: none; cursor: pointer; }
+.chk input:checked, .vchk input:checked { background: var(--paper); border-color: var(--paper); box-shadow: inset 0 0 0 3px var(--void); }
+.chk input:disabled, .vchk input:disabled { opacity: .4; cursor: default; }
+.chk:has(input:disabled) { color: var(--dim); cursor: default; }
+.chk input:focus-visible, .vchk input:focus-visible { outline: 1px solid var(--ring); outline-offset: 3px; }
+/* 복구 코드 입력 칸 — 밑줄 하나, 넓은 자간, 고정폭 숫자 */
+.cin { margin-top: clamp(16px, 2.6vh, 24px); max-width: 40em; }
+.cin label { display: block; font: 400 13px/1.4 var(--sans); color: var(--soft); }
+.cin-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+.code-in { flex: 1 1 220px; min-width: 0; height: 44px; padding: 0; background: none; border: 0; border-bottom: 1px solid var(--hair-2); border-radius: 0; outline: 0; font: 400 16px/1 var(--sans); letter-spacing: .06em; font-variant-numeric: tabular-nums; color: var(--paper); }
+.code-in::placeholder { color: var(--dim); letter-spacing: 0; }
+.code-in:focus { border-bottom-color: var(--paper); }
+.code-in:focus-visible { outline: 1px solid var(--ring); outline-offset: 4px; }
+.cin .meta { margin-top: 6px; }
+.step .cin, .step .chk { margin-top: 8px; }
+.step .lk .lnk { font-size: 13px; }
+.rows.tight { margin-top: 14px; }
+.rows.tight .row { padding: 10px 0; }
+.l .rows + .foot { margin-top: 8px; }
+/* 고르는 칸 묶음의 소제목 — 두 묶음이 한 덩어리로 보이지 않게 */
+.vgroup { margin-top: clamp(16px, 2.6vh, 24px); font: 500 13px/1.4 var(--sans); color: var(--soft); }
+.l .vgroup + .picks { margin-top: 8px; }
+/* 주 행동 쌍 아래의 밑줄 글자 줄 */
+.act .lrow { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 24px; }
+/* 인쇄 주의 — 코드 종이 아래 한 번만, 한 단 밝게 */
+.code .foot.print-note { color: var(--soft); }
+.vtabs { margin-top: clamp(12px, 2vh, 18px); padding-top: 0; }
+.selbar .lnk + .lnk { margin-left: 14px; }
+.act.aside { margin-top: clamp(16px, 2.6vh, 24px); }
+/* 금고에 담을 파일 줄 — 확인 칸과 이름은 한 덩어리, 종류 · 크기 · 폴더는 그 아래 줄 */
+.fl.vf { grid-template-columns: minmax(0, 1fr) auto; }
+.vchk { display: flex; align-items: center; gap: 12px; min-width: 0; cursor: pointer; }
+.vchk input { margin: 0; }
+.vchk .nm { min-width: 0; }
+.fl.vf .ds { grid-column: 1 / -1; padding-left: 28px; white-space: normal; overflow-wrap: anywhere; }
+/* 금고에 담을 파일은 몇 개든 접지 않고 모두 보인다(방이 대신 내려간다) */
+.files.vfiles { max-height: none; overflow: visible; }
+/* 이어 하기 — .env 이름과 Git 폴더 줄은 꺾어 다 보인다. 이름은 테두리 없이 고정폭 글자로 쉼표를 이어 적는다 */
+.fl.env .ds, .fl.git .ds { white-space: normal; overflow-wrap: anywhere; }
+.env-keys { grid-column: 1 / -1; padding-top: 4px; font: 400 12px/1.65 ui-monospace, "Cascadia Mono", Consolas, monospace; color: var(--soft); overflow-wrap: anywhere; }
+.env-keys .more { font-family: var(--sans); color: var(--dim); }
+.env-more { grid-column: 1 / -1; min-width: 0; }
+.env-more > summary { cursor: pointer; padding-top: 4px; font: 400 12px/1.65 var(--sans); color: var(--dim); }
+.env-more > summary:focus-visible { outline: 1px solid var(--ring); outline-offset: 3px; }
+.env-more .env-keys { display: block; }
+/* 직접 확인할 것(확인 못 한 이름 · 훅 포함)은 개수 · 크기와 달리 밝게 세운다 */
+.fl .vl.warn { color: var(--paper); font-weight: 500; white-space: normal; }
+
+/* 인쇄 — 복구 코드 종이 한 장만(가린 글자도 종이에는 보인다) */
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; color: #000; }
+  #stage { height: auto; min-height: 0; overflow: visible; background: #fff; }
+  header.top, #orb, .note-bar, .drawer-wrap, #live, .flow .l, .flow .r > :not(.print-area), .print-area .selbar { display: none !important; }
+  .room { position: static; overflow: visible; padding: 0; }
+  .flow { display: block; min-height: 0; padding: 0; }
+  .rise { opacity: 1 !important; transform: none !important; }
+  .print-area, .print-area * { color: #000 !important; border-color: #000 !important; background: none !important; }
+  .print-area .cg.hide span { color: #000 !important; }
+}

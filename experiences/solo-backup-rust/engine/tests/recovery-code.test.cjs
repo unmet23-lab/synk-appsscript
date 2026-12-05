@@ -263,7 +263,8 @@ test('r3 GA11: sync folders from SyncRootManager and Dropbox info.json (both han
   // UTF-8, with a short time limit — no reg.exe text through a console code page.
   assert.equal(rc.SYNC_ROOT_KEY, 'HKLM\\SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SyncRootManager');
   const src = require('node:fs').readFileSync(require.resolve('../src/recovery-code.cjs'), 'utf8');
-  assert.match(src, /'WindowsPowerShell', 'v1\.0', 'powershell\.exe'[\s\S]{0,200}'-NoProfile', '-NonInteractive', '-Command'[\s\S]{0,200}timeout: 5000/);
+  assert.match(src, /'WindowsPowerShell', 'v1\.0', 'powershell\.exe'[\s\S]{0,250}'-NoProfile', '-NonInteractive', '-Command'[\s\S]{0,200}timeout:\s*(?:5000|limit)/);
+  assert.match(src, /timeoutMs\)\s*\?\s*timeoutMs\s*:\s*5000/);
   assert.doesNotMatch(src, /'reg\.exe'/);
   for (const part of ['[Console]::OutputEncoding = [System.Text.Encoding]::UTF8', "OpenSubKey('SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\Explorer\\SyncRootManager')", 'DoNotExpandEnvironmentNames', 'UserSyncRoots']) assert.ok(rc.SYNC_ROOT_SCRIPT.includes(part), part);
 });

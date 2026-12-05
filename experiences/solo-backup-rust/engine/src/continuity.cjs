@@ -5,18 +5,23 @@
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const os = require('node:os');
-const { execFile } = require('node:child_process');
+const { execFile, spawn } = require('node:child_process');
 const { StringDecoder } = require('node:string_decoder');
 const { looksSecret } = require('./move-apps.cjs');
 
 const MiB = 1024 * 1024;
-const SKIP_DIRS = new Set(['node_modules', '.git', '.tmp']);
+// The walk's own default stays private (Fable P3): the exported SKIP_DIRS is a copy, so changing it changes no walk.
+const DEFAULT_SKIP_DIRS = new Set(['node_modules', '.git', '.tmp']);
+const SKIP_DIRS = new Set(DEFAULT_SKIP_DIRS);
 const ENV_NAME = /^\.env(?:\..+)?$/i;
 const KEY = /^[A-Za-z_][A-Za-z0-9_]{0,127}$/;
 const SIDE_MEMORY = '따로 둔 것/AI 기억';
 const SIDE_SKILLS = '따로 둔 것/AI 스킬';
 const slash = p => p.split(path.sep).join('/');
 const lstat = p => fs.lstat(p).catch(() => null);
+/** The error a cancelled collection ends with (`signal` aborted): the window's 「그만두기」 on the continuity scan. */
+const canceled = () => Object.assign(new Error('작업이 취소되었습니다.'), { code: 'CANCELED' });
+const stopIfAborted = signal => { if (signal?.aborted) throw canceled(); };
 
 /**
  * Whether the start folder `base` and every folder from it down to `target` is a real folder — no symbolic link or
@@ -37,28 +42,36 @@ async function chainFree(base, target = base) {
 }
 
 /** Folders under `root` (no links or junctions, none of `skip`), files handed to `onFile(abs, stat, rel)`. */
-async function walk(root, { skip = SKIP_DIRS, maxDepth = 16, maxEntries = 200000, onFile, onDir }) {
+async function walk(root, { skip = DEFAULT_SKIP_DIRS, maxDepth = 16, maxEntries = 200000, onFile, onDir, signal }) {
+  stopIfAborted(signal);
   const top = await lstat(root);
+  stopIfAborted(signal);
   if (!top || top.isSymbolicLink() || !top.isDirectory()) return { truncated: false };
   let seen = 0, truncated = false;
   const queue = [[root, 0]];
   while (queue.length) {
+    stopIfAborted(signal);
     const [dir, depth] = queue.shift();
     let names;
-    try { names = await fs.readdir(dir, { withFileTypes: true }); } catch { continue; }
+    try { names = await fs.readdir(dir, { withFileTypes: true }); } catch { stopIfAborted(signal); continue; }
+    stopIfAborted(signal);
     if (onDir && (await onDir(dir, names)) === false) continue;
     for (const d of names) {
-      if (++seen > maxEntries) { truncated = true; return { truncated }; }
+      if (++seen > maxEntries) { stopIfAborted(signal); truncated = true; return { truncated }; }
       const abs = path.join(dir, d.name);
       if (d.isSymbolicLink()) continue;
       // r5 GB10: a folder past the depth limit is told as a cut walk, not passed over in silence.
       if (d.isDirectory()) { if (!skip.has(d.name.toLowerCase())) { if (depth < maxDepth) queue.push([abs, depth + 1]); else truncated = true; } continue; }
       if (!d.isFile()) continue;
+      stopIfAborted(signal);
       const st = await lstat(abs);
+      stopIfAborted(signal);
       if (!st || st.isSymbolicLink() || !st.isFile()) continue;
-      if ((await onFile(abs, st, slash(path.relative(root, abs)))) === false) return { truncated: true };
+      if ((await onFile(abs, st, slash(path.relative(root, abs)))) === false) { stopIfAborted(signal); return { truncated: true }; }
+      stopIfAborted(signal);
     }
   }
+  stopIfAborted(signal);
   return { truncated };
 }
 
@@ -123,13 +136,16 @@ function parseEnvKeys(text) {
 const parseEnvKeyNames = text => parseEnvKeys(text).keys;
 
 /** `.env` files under the work folders (≤ maxFiles, each ≤ maxFileBytes): their paths and key names only. */
-async function collectEnvChecklist(roots, { maxFiles = 200, maxFileBytes = MiB } = {}) {
+async function collectEnvChecklist(roots, { maxFiles = 200, maxFileBytes = MiB, signal } = {}) {
+  stopIfAborted(signal);
   const files = [];
   let truncated = false;
   for (const root of roots || []) {
+    stopIfAborted(signal);
     if (files.length >= maxFiles) { truncated = true; break; }
     if (!(await chainFree(root))) continue;
     const r = await walk(root, {
+      signal,
       onFile: async (abs, st) => {
         if (!ENV_NAME.test(path.basename(abs))) return true;
         if (files.length >= maxFiles) { truncated = true; return false; }
@@ -143,6 +159,7 @@ async function collectEnvChecklist(roots, { maxFiles = 200, maxFileBytes = MiB }
     });
     if (r.truncated) truncated = true;
   }
+  stopIfAborted(signal);
   return { files, truncated };
 }
 
@@ -239,11 +256,13 @@ const HOOKS = /^\s*["']?hooks["']?\s*:/im;
  * passed through the move kit's secret-shape check. Skills are always `sideOnly`: a copy to read, never put back
  * where an agent would run it; `hasHooks` says when one declares hooks.
  */
-async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProject = 100, maxTotalBytes = 16 * MiB } = {}) {
+async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProject = 100, maxTotalBytes = 16 * MiB, signal } = {}) {
+  stopIfAborted(signal);
   if (typeof homeDir !== 'string' || !path.isAbsolute(homeDir)) throw new Error('사용자 폴더 경로가 필요합니다.');
   const memories = [], skills = [], left = [], projectPaths = [];
   let total = 0, truncated = false;
   const take = async (abs, st, relPath) => {
+    stopIfAborted(signal);
     if (total + st.size > maxTotalBytes) { truncated = true; left.push({ relPath, reason: 'total_limit' }); return null; }
     let data;
     try { data = await fs.readFile(abs); } catch { left.push({ relPath, reason: 'unreadable' }); return null; }
@@ -259,6 +278,7 @@ async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProje
     const dirs = (await fs.readdir(projects, { withFileTypes: true }).catch(() => [])).filter(d => d.isDirectory() && !d.isSymbolicLink() && !d.name.startsWith('.')).sort((a, b) => a.name.localeCompare(b.name));
     if (dirs.length > maxProjects) truncated = true;
     for (const d of dirs.slice(0, maxProjects)) {
+      stopIfAborted(signal);
       const mem = path.join(projects, d.name, 'memory');
       const ms = await lstat(mem);
       if (!ms || ms.isSymbolicLink() || !ms.isDirectory()) continue;
@@ -269,6 +289,7 @@ async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProje
       const files = (await fs.readdir(mem, { withFileTypes: true }).catch(() => [])).filter(f => f.isFile() && !f.isSymbolicLink() && !f.name.startsWith('.') && /\.md$/i.test(f.name)).sort((a, b) => a.name.localeCompare(b.name));
       if (files.length > maxFilesPerProject) truncated = true;
       for (const f of files.slice(0, maxFilesPerProject)) {
+        stopIfAborted(signal);
         const abs = path.join(mem, f.name), st = await lstat(abs);
         if (!st || st.isSymbolicLink() || !st.isFile()) continue;
         const relPath = `.claude/projects/${d.name}/memory/${f.name}`;
@@ -279,10 +300,11 @@ async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProje
   }
   // Skill documents: reference copies only.
   for (const root of SKILL_ROOTS) {
+    stopIfAborted(signal);
     const abs = path.join(homeDir, ...root.split('/'));
     if (!(await chainFree(homeDir, abs))) continue;
     const r = await walk(abs, {
-      skip: new Set([...SKIP_DIRS]), maxDepth: 8,
+      skip: new Set([...DEFAULT_SKIP_DIRS]), maxDepth: 8, signal,
       onDir: (dir) => !path.basename(dir).startsWith('.') || dir === abs,
       onFile: async (file, st, rel) => {
         if (!/\.md$/i.test(file) || rel.split('/').some(x => x.startsWith('.'))) return true;
@@ -294,6 +316,7 @@ async function collectAiKnowledge({ homeDir, maxProjects = 100, maxFilesPerProje
     });
     if (r.truncated) truncated = true;
   }
+  stopIfAborted(signal);
   return { memories, skills, projects: projectPaths, left, totalBytes: total, truncated };
 }
 
@@ -334,28 +357,41 @@ async function fileLooksSecret(file, { chunk = SCAN_CHUNK, overlap = SCAN_OVERLA
  * the read (r4 GB8): { secret, size, mtimeMs, changed } — `size` is what was there when the read ended, `changed` says the
  * file grew or was written while it was read. null when unreadable.
  */
-async function scanSessionFile(file, { chunk = SCAN_CHUNK, overlap = SCAN_OVERLAP, maxBytes = Infinity } = {}) {
-  let fh;
+async function scanSessionFile(file, { chunk = SCAN_CHUNK, overlap = SCAN_OVERLAP, maxBytes = Infinity, signal } = {}) {
+  let fh, out = null;
   try {
+    stopIfAborted(signal);
     fh = await fs.open(file, 'r');
     const before = await fh.stat();
+    stopIfAborted(signal);
     // r5 GB9: past `maxBytes` (what is left of the plan) the read stops — `over`, the file is cut, not read to its end.
-    if (before.size > maxBytes) return { secret: false, size: before.size, mtimeMs: before.mtimeMs, changed: false, over: true };
-    const buf = Buffer.alloc(chunk), dec = new StringDecoder('utf8');
-    let tail = '', secret = false, readTotal = 0;
-    for (;;) {
-      const { bytesRead } = await fh.read(buf, 0, chunk, null);
-      readTotal += bytesRead;
-      // r6 GA7: the size the open file really has now, not only what was read before stopping.
-      if (readTotal > maxBytes) { const st = await fh.stat().catch(() => null); return { secret: false, size: st?.size ?? readTotal, mtimeMs: before.mtimeMs, changed: true, over: true }; }
-      const text = tail + (bytesRead ? dec.write(buf.subarray(0, bytesRead)) : dec.end());
-      if (looksSecret(text)) { secret = true; break; }
-      if (!bytesRead) break;
-      tail = text.slice(-overlap);
+    if (before.size > maxBytes) { out = { secret: false, size: before.size, mtimeMs: before.mtimeMs, changed: false, over: true }; }
+    else {
+      const buf = Buffer.alloc(chunk), dec = new StringDecoder('utf8');
+      let tail = '', secret = false, readTotal = 0, over = null;
+      for (;;) {
+        // A 「그만두기」 is seen between every chunk, a large file never read to its end first.
+        stopIfAborted(signal);
+        const { bytesRead } = await fh.read(buf, 0, chunk, null);
+        stopIfAborted(signal);
+        readTotal += bytesRead;
+        // r6 GA7: the size the open file really has now, not only what was read before stopping.
+        if (readTotal > maxBytes) { const st = await fh.stat().catch(() => null); stopIfAborted(signal); over = { secret: false, size: st?.size ?? readTotal, mtimeMs: before.mtimeMs, changed: true, over: true }; break; }
+        const text = tail + (bytesRead ? dec.write(buf.subarray(0, bytesRead)) : dec.end());
+        if (looksSecret(text)) { secret = true; break; }
+        if (!bytesRead) break;
+        tail = text.slice(-overlap);
+      }
+      if (over) out = over;
+      else {
+        const after = await fh.stat();
+        stopIfAborted(signal);
+        out = { secret, size: after.size, mtimeMs: after.mtimeMs, changed: before.size !== after.size || before.mtimeMs !== after.mtimeMs };
+      }
     }
-    const after = await fh.stat();
-    return { secret, size: after.size, mtimeMs: after.mtimeMs, changed: before.size !== after.size || before.mtimeMs !== after.mtimeMs };
-  } catch { return null; } finally { await fh?.close().catch(() => {}); }
+  } catch (e) { if (e?.code === 'CANCELED') throw e; stopIfAborted(signal); out = null; } finally { await fh?.close().catch(() => {}); }
+  stopIfAborted(signal);
+  return out;
 }
 
 /**
@@ -369,16 +405,18 @@ async function scanSessionFile(file, { chunk = SCAN_CHUNK, overlap = SCAN_OVERLA
  * one that grew past what is left of `maxBytes` is cut, so `totalBytes` never passes `maxBytes` (GB8); a walk stopped at
  * its entry limit is told in `truncated` (GB10).
  */
-async function planRecentAiSessions({ homeDir, recentDays = 14, maxBytes = 2 * 1024 ** 3, now = Date.now(), maxEntries = 200000 } = {}) {
+async function planRecentAiSessions({ homeDir, recentDays = 14, maxBytes = 2 * 1024 ** 3, now = Date.now(), maxEntries = 200000, signal } = {}) {
+  stopIfAborted(signal);
   if (typeof homeDir !== 'string' || !path.isAbsolute(homeDir)) throw new Error('사용자 폴더 경로가 필요합니다.');
   const since = now - recentDays * 86400000, found = [], roots = [];
   let excluded = 0, excludedSecrets = 0, truncated = false;
   for (const root of SESSION_ROOTS) {
+    stopIfAborted(signal);
     const abs = path.join(homeDir, ...root.split('/'));
     if (!(await chainFree(homeDir, abs))) continue;
     roots.push(root);
     const wr = await walk(abs, {
-      skip: CACHE_DIRS, maxEntries,
+      skip: CACHE_DIRS, maxEntries, signal,
       onFile: async (file, fst, rel) => {
         if (root === '.claude/projects' && rel.split('/')[1]?.toLowerCase() === 'memory') return true;
         const name = path.basename(file).toLowerCase();
@@ -395,10 +433,11 @@ async function planRecentAiSessions({ homeDir, recentDays = 14, maxBytes = 2 * 1
   const files = [];
   let totalBytes = 0, cutFiles = 0, cutBytes = 0;
   for (const f of found) {
+    stopIfAborted(signal);
     if (totalBytes + f.size > maxBytes) { cutFiles++; cutBytes += f.size; continue; }
     const room = { maxBytes: maxBytes - totalBytes };
-    let scanned = await scanSessionFile(f.path, room);
-    if (scanned && !scanned.secret && !scanned.over && scanned.changed) scanned = await scanSessionFile(f.path, room);
+    let scanned = await scanSessionFile(f.path, { ...room, signal });
+    if (scanned && !scanned.secret && !scanned.over && scanned.changed) scanned = await scanSessionFile(f.path, { ...room, signal });
     if (!scanned || scanned.secret) { excludedSecrets++; continue; }
     if (scanned.over || totalBytes + scanned.size > maxBytes) { cutFiles++; cutBytes += scanned.size; continue; }
     // Still being written after a second read: what is carried could differ from what was checked, so it is left out.
@@ -407,6 +446,7 @@ async function planRecentAiSessions({ homeDir, recentDays = 14, maxBytes = 2 * 1
     const { at, ...rest } = f;
     files.push({ ...rest, size: scanned.size, mtime: new Date(scanned.mtimeMs).toISOString() });
   }
+  stopIfAborted(signal);
   return { roots, files, totalBytes, cutFiles, cutBytes, excluded, excludedSecrets, truncated };
 }
 
@@ -604,13 +644,51 @@ function resolveGitBinary({ env, platform, statSync } = {}) {
  */
 function makeRunGit({ extraEnv = {}, gitBinary } = {}) {
   // `opts.env`: what one call adds (STATUS_ENV for the status run, r4 GB3) — set after extraEnv, so it always holds.
+  // `opts.signal`: an AbortSignal — aborted, the running git child is ended at once and the call rejects with CANCELED.
   return function runGit(cwd, args, opts = {}) {
+    // Only a real AbortSignal goes to execFile (Fable P2): anything else handed in is not a signal at all.
+    const signal = typeof AbortSignal !== 'undefined' && opts.signal instanceof AbortSignal ? opts.signal : null;
+    if (signal?.aborted) return Promise.reject(canceled());
     const gitBin = gitBinary === undefined ? resolveGitBinary() : gitBinary;
     if (!gitBin) return Promise.resolve({ code: -1, stdout: Buffer.alloc(0), error: 'GIT_NOT_FOUND' });
     const full = args[0] === '-C' ? [...args] : ['-C', cwd, ...args];
-    return new Promise(resolve => execFile(gitBin, full, { cwd: os.tmpdir(), encoding: 'buffer', windowsHide: true, timeout: 60000, maxBuffer: 64 * MiB, env: { ...cleanGitEnv(process.env), ...extraEnv, ...(opts.env || {}) } },
-      (err, stdout) => resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, stdout: stdout || Buffer.alloc(0) })));
+    return new Promise((resolve, reject) => {
+      // The abort is handled here on every system (P1): the call rejects with CANCELED at once — never waiting for a child
+      // that kept git's output open — and the process is ended beside it.
+      let settled = false, onAbort = null;
+      const done = fn => { if (settled) return; settled = true; if (onAbort) signal.removeEventListener('abort', onAbort); fn(); };
+      const child = execFile(gitBin, full, { cwd: os.tmpdir(), encoding: 'buffer', windowsHide: true, timeout: 60000, maxBuffer: 64 * MiB, env: { ...cleanGitEnv(process.env), ...extraEnv, ...(opts.env || {}) } },
+        (err, stdout) => done(() => {
+          if (signal?.aborted) return reject(canceled());
+          resolve({ code: err ? (typeof err.code === 'number' ? err.code : -1) : 0, stdout: stdout || Buffer.alloc(0) });
+        }));
+      if (signal) {
+        onAbort = () => {
+          done(() => reject(canceled()));
+          endGitChild(child);
+        };
+        signal.addEventListener('abort', onAbort, { once: true });
+      }
+    });
   };
+}
+/**
+ * Ends a git child after a cancel. Windows (Fable P3 · P1): `taskkill /T /F` first, so git.exe's own children (a credential
+ * helper, ssh …) go with it — ending git.exe first would orphan them out of the tree; the child itself is ended after
+ * taskkill is done, or at once if taskkill cannot start. Elsewhere SIGTERM.
+ */
+function endGitChild(child) {
+  const fallback = () => { try { child.kill(); } catch { /* already gone */ } };
+  if (process.platform !== 'win32') { try { child.kill('SIGTERM'); } catch { /* already gone */ } return; }
+  if (!child?.pid) return fallback();
+  const taskkillBin = path.win32.join(process.env.SystemRoot || 'C:\\Windows', 'System32', 'taskkill.exe');
+  let tk;
+  try { tk = spawn(taskkillBin, ['/T', '/F', '/PID', String(child.pid)], { windowsHide: true, stdio: 'ignore' }); } catch { return fallback(); }
+  let once = false;
+  const after = () => { if (once) return; once = true; fallback(); };
+  tk.once('exit', after);
+  tk.once('error', after);
+  tk.unref();
 }
 /** Runs git as makeRunGit does, with nothing added. */
 const defaultRunGit = makeRunGit();
@@ -718,16 +796,28 @@ function parsePorcelainZ(buf) {
  * A deletion is listed by name without opening anything; any other path is read only when every folder above it is a real
  * folder of the repository (r4 GB2). A walk stopped at its entry limit sets `truncated` (r4 GB10).
  */
-async function collectGitContinuity(roots, { maxRepos = 200, maxDirtyFiles = 500, maxDirtyFileBytes = MiB, runGit = defaultRunGit, maxEntries = 200000 } = {}) {
+async function collectGitContinuity(roots, { maxRepos = 200, maxDirtyFiles = 500, maxDirtyFileBytes = MiB, runGit: givenRunGit = defaultRunGit, maxEntries = 200000, signal } = {}) {
+  stopIfAborted(signal);
   const repos = [];
   let truncated = false;
   const asBuf = out => Buffer.isBuffer(out) ? out : Buffer.from(String(out ?? ''));
+  // Each git run gets the signal (the default runner ends its child with it) and the scan stops right after one that was
+  // cancelled, whatever runner was handed in. Without a signal the runner is called exactly as before.
+  const runGit = !signal ? givenRunGit : async (dir, args, opts) => {
+    stopIfAborted(signal);
+    let r;
+    try { r = await givenRunGit(dir, args, { ...(opts || {}), signal }); } catch (e) { if (signal.aborted || e?.name === 'AbortError') throw canceled(); throw e; }
+    stopIfAborted(signal);
+    return r;
+  };
   for (const root of roots || []) {
+    stopIfAborted(signal);
     if (repos.length >= maxRepos) { truncated = true; break; }
     if (!(await chainFree(root))) continue;
     const wr = await walk(root, {
-      skip: new Set(['node_modules', '.tmp', '.git']), maxEntries,
+      skip: new Set(['node_modules', '.tmp', '.git']), maxEntries, signal,
       onDir: async (dir, names) => {
+        stopIfAborted(signal);
         if (!names.some(d => d.name === '.git' && (d.isDirectory() || d.isFile()))) return true;
         if (repos.length >= maxRepos) { truncated = true; return false; }
         const meta = await readGitMeta(dir);
@@ -769,6 +859,7 @@ async function collectGitContinuity(roots, { maxRepos = 200, maxDirtyFiles = 500
           }
         }
         for (const item of items) {
+          stopIfAborted(signal);
           const rel = item.path.replace(/\/$/, '');
           // r5 GB7: a rename still tells its old path gone, even when the new one is left out (`git mv config.example .env`).
           if (typeof item.oldPath === 'string' && item.oldPath && !leftOutPath(item.oldPath)) {
@@ -814,11 +905,12 @@ async function collectGitContinuity(roots, { maxRepos = 200, maxDirtyFiles = 500
     });
     if (wr.truncated) truncated = true;
   }
+  stopIfAborted(signal);
   return { repos, truncated };
 }
 
 module.exports = {
   SIDE_MEMORY, SIDE_SKILLS, SKILL_ROOTS, SESSION_ROOTS, STATUS_ARGS, STATUS_ENV, UNTRACKED_ARGS, STAGED_ARGS, SCAN_CHUNK, SCAN_OVERLAP,
-  parseEnvKeys, parseEnvKeyNames, envKeysDotenv, scanSessionFile, frozenConfigArgs, cleanGitEnv, resolveGitBinary, makeRunGit, defaultRunGit, remotesFromConfigNull, parseUntrackedZ, collectEnvChecklist, encodeClaudePath, encodeClaudeProjectDir, underPath, remapClaudeProjectDir, claudeProjectPath, collectAiKnowledge,
+  ENV_NAME, SKIP_DIRS, walk, parseEnvKeys, parseEnvKeyNames, envKeysDotenv, scanSessionFile, frozenConfigArgs, cleanGitEnv, resolveGitBinary, makeRunGit, defaultRunGit, remotesFromConfigNull, parseUntrackedZ, collectEnvChecklist, encodeClaudePath, encodeClaudeProjectDir, underPath, remapClaudeProjectDir, claudeProjectPath, collectAiKnowledge,
   fileLooksSecret, planRecentAiSessions, sanitizeGitUrl, gitConfigValue, readGitMeta, configArgs, configuredFilters, parsePorcelainZ, parseNameStatusZ, parseDiffRawZ, claudeProjectPathInfo, collectGitContinuity, chainFree,
 };

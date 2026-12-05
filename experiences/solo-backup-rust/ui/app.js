@@ -6,6 +6,7 @@ import { createStore, failureText } from './state-store.js';
 import { homeModel, startStep, restorePlace, afterUndo, moveJob, moveOpen, moveFrom, moveTakeList, moveVolumes, pickedSources, pathKey, moveLeft, moveRows,
   appsRows, appsOutcome, APPS_MAX, movedHere, movedApps, moveBigFolders, oldFolders, oldUp, scopeFailText, restNameProblem, maskProblem, AI_TOOL_ROWS, massTooBig, leftOutOf, rangeSkipText } from './screen-model.js';
 import { renderScreen, drawer, SCREENS, FAKE } from './screen-view.js';
+import { codeTabOf, vaultCandidates, vaultPicked, vaultFailureText } from './vault-view.js';
 import { createOrb } from './orb.js';
 import { visibleText } from './banned-words.js';
 import { josa } from './ko-format.js';
@@ -45,6 +46,12 @@ let mvRunning = false;
 let old = null, catalogScope = null, oldSeq = 0;
 // 프로그램 깔기(창 상태 move.reinstall)가 돌고 있었는지 — 끝나면 설정 되돌리기를 저절로 부른다(appsEnded)
 let prevReinstall = false;
+// 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고 · 토큰 제외 이어 하기의 창 기억(vault-view.js 머리말의 칸들). 복구 코드 글자는 여기에 두지 않는다
+let vt = {};
+// 복구 코드 입력 칸에 친 글 — 다시 그려도 남게 칸마다 둔다. 제출하는 순간과 다른 화면으로 옮길 때(go) 비운다
+const CODE_INPUTS = ['code-exist', 'code-open-in', 'vault-code', 'vault-rcode'];
+const typedCodes = {};
+let prevCont = null, vaultScanSeq = 0;
 // 단추가 보낸 호출 — 기다리는 동안과 보내는 동안 내내 둔다. 같은 호출이 또 오면 버린다(Fable FA1 · -c FA2)
 const runningCalls = new Set();
 function watchJobs(s) {
@@ -68,6 +75,12 @@ function watchJobs(s) {
   const ri = s.move?.reinstall || null, riRun = !!ri?.running;
   if (prevReinstall && !riRun && ri) void appsEnded(ri);
   prevReinstall = riRun;
+  // 토큰 제외 이어 하기가 끝나면 그 화면에서 목록을 읽는다(상태에는 수만 온다)
+  const cont = s.continuity?.status || null;
+  if (cont !== prevCont && cont === 'done' && screen === 'continuity') void loadCont();
+  prevCont = cont;
+  // 금고를 켠 뒤 첫 상태가 오면 그 화면에서 담을 파일을 찾는다
+  if (screen === 'vault' && s.mode === 'backup' && s.secretVaultEnabled === true && vt.scan === undefined && !vt.scanError && !vt.scanning) void loadVaultScan();
   const rs = s.account?.restore || null;
   if (rs) acct = { ...acct, lastRestore: rs, restoreEnded: null };
   else if (acct.lastRestore) acct = { ...acct, restoreEnded: acct.lastRestore, lastRestore: null };
@@ -80,7 +93,7 @@ const state = () => (fixture ? fixture.state : store.state);
 const now = () => (fixture ? fixture.now : Date.now());
 
 /** 엔진에 아직 없는 기능의 화면 — 실제 상태에서는 열지 않고 「준비 중」 한 줄만 띄운다 */
-const SOON = { code: '복구 코드 만들기' };
+const SOON = {};
 const soon = (what) => note(what.startsWith('!') ? what.slice(1) : `${josa(what, '은/는')} 아직 준비 중입니다. 다음 업데이트에서 열립니다.`);
 
 /** 실제 상태에서 아직 열 수 없는 화면이면 그 이름, 열 수 있으면 null — 되돌리기 미리 보기는 계정에 이은 PC에서만 연다 */
@@ -93,6 +106,9 @@ function notYet(to) {
   if (to === 'undo-3' && !s?.account?.restore) return '사고 되돌리기';
   if (to === 'lost' && !(s?.account?.connected && acct.lostTarget)) return '분실 신고';
   if (to === 'lost-2' && !s?.account?.connected) return '분실 신고';
+  // 복구 코드와 비상 복구 파일은 Google로 시작해 백업하는 PC에서 만든다(워커 kitAccountReady · cloudBackupReady)
+  if (to === 'code' && !(s?.configured && s.mode !== 'restore' && s.account?.connected)) return s?.configured && s.mode === 'restore' ? '!복구 코드는 백업하는 PC에서 만듭니다. 이 PC는 파일을 되살리기만 하는 연결입니다.' : '!아직 백업을 준비 중이라 복구 코드를 만들 수 없습니다. Google로 시작해 보호를 시작한 뒤 만들어 주세요.';
+  if (to === 'vault' && !s?.configured) return '!비밀 열쇠 금고는 백업을 시작했거나 복구 코드로 백업을 연 뒤에 엽니다.';
   // 옮겨 오기는 계정의 백업을 되살리기 전용으로 연 새 PC에서 연다. 쓰는 PC의 「옛 PC 백업에서 꺼내기」는 다음 증분이다
   if (to === 'move-apps' && movedHere(s, mv?.state)) return null;
   if (/^move-([1-4]|apps)$/.test(to) && !moveOpen(s)) return s?.configured && s.mode !== 'restore' ? '옛 PC 백업에서 꺼내기' : '!이 PC로 옮겨 오기는 Google로 시작해 이 계정의 백업을 연 뒤에 엽니다.';
@@ -171,7 +187,7 @@ function paint() {
   const id = resolve(screen, s, model);
   if ((screen === 'mass-list' || screen === 'left-out') && id === 'home') screen = 'home';
   if (!fixture) prepare(id, s);
-  out = renderScreen(id, { state: s, model, now: now(), catalog, ui, acct, undo, mv, old, fake: !!fixture });
+  out = renderScreen(id, { state: s, model, now: now(), catalog, ui, acct, undo, mv, old, vt, fake: !!fixture });
   stage.dataset.tone = out.tone; stage.dataset.kind = out.kind; stage.dataset.screen = id;
   orb.setBusy(!!s.job);
   hereS.textContent = out.here || '';
@@ -194,6 +210,7 @@ function paint() {
   else if (lastHtml !== out.html) {
     room.innerHTML = out.html; lastHtml = out.html; fillBars(room, fresh);
     for (const [id, k] of [['rest-in', 'restDraft'], ['mask-in', 'maskDraft']]) { const el = room.querySelector(`#${id}`); if (el && ui[k]) el.value = ui[k]; }
+    for (const id of CODE_INPUTS) { const el = room.querySelector(`#${id}`); if (el && typedCodes[id]) el.value = typedCodes[id]; }
     if (!fresh) { room.querySelectorAll('.files').forEach((e, i) => { e.scrollTop = filesTop[i] || 0; }); room.scrollTop = roomTop; }
   }
   if (key && !hold) { const el = room.querySelector(key); if (el) { if (typed !== null) el.value = typed; el.focus({ preventScroll: true }); if (caret) el.setSelectionRange(...caret); } }
@@ -220,6 +237,8 @@ function focusKey(el) {
   const q = (k, v) => `[${k}="${CSS.escape(v)}"]`;
   if (el.id) return `#${CSS.escape(el.id)}`;
   if (el.dataset?.file) return q('data-file', el.dataset.file);
+  if (el.dataset?.cand) return q('data-cand', el.dataset.cand);
+  if (el.dataset?.snap) return q('data-snap', el.dataset.snap);
   if (el.dataset?.pick) return q('data-pick', el.dataset.pick);
   if (el.dataset?.path) return q('data-path', el.dataset.path); // 서랍의 폴더 「빼기」는 같은 data-act가 여럿이다
   // 옮겨 오기의 자리 고르기 · 옛 PC · 지킬 폴더도 같은 data-act가 여럿이다
@@ -240,6 +259,7 @@ function focusKey(el) {
 
 function go(id, scope = null) {
   if (id !== 'restore' && screen === 'restore') { closeCatalog(); ui = { ...ui, confirmAll: false }; }
+  vaultLeave(id);
   if (ui.massAsk && id !== screen) ui = { ...ui, massAsk: null };
   // 목록을 옛 PC 판의 범위로 여는 것은 「이 폴더 열기」로 들어올 때뿐이다 — 다른 길로 「파일 되살리기」에 오면 이 PC의 판을 연다
   if (id !== 'restore' || screen !== 'restore') catalogScope = id === 'restore' ? scope : null;
@@ -264,6 +284,8 @@ function go(id, scope = null) {
   // 넘긴 PC에서 옮겨 오기 상태를 못 읽었으면 기본 화면에 올 때 한 번 더 읽는다(Fable FA3)
   if (screen === 'home' && mv?.stateFailed && !fixture && backingPC(state())) { mv = { ...mv, state: undefined, stateFailed: false }; mvTried.delete('state'); }
   if (screen === 'undo-1' && !fixture && !undo?.value && !undo?.loading) void loadPlan();
+  if (!fixture && screen === 'vault' && state()?.mode === 'backup' && state()?.secretVaultEnabled === true) void loadVaultScan();
+  if (!fixture && screen === 'continuity') void contEnter();
   paint();
   room.focus({ preventScroll: true });
 }
@@ -906,6 +928,319 @@ function closeCatalog() {
   if (c?.token && !fixture) closing = store.call('closeFileCatalog', { profile: c.profile, token: c.token }).finally(() => { closing = null; });
 }
 
+/* ── 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md · 워커 RPC 17개) ── */
+const EXAMPLE_NOTE = '예시 화면이라 실제로 보내지 않았습니다.';
+/** 칸에 친 복구 코드를 꺼내고 그 자리에서 칸과 기억을 비운다(제출 직후 비우기). 없으면 빈 글 */
+function takeCode(id) {
+  const el = room.querySelector(`#${id}`), v = String((el?.value || typedCodes[id] || '')).trim();
+  if (el) el.value = '';
+  delete typedCodes[id];
+  return v;
+}
+function clearCodes() { for (const id of CODE_INPUTS) { delete typedCodes[id]; const el = room.querySelector(`#${id}`); if (el) el.value = ''; } }
+/** 복구 코드가 비었을 때 — 알리고 그 칸으로 */
+function needCode(id) { note('복구 코드를 넣어 주세요.'); room.querySelector(`#${id}`)?.focus({ preventScroll: true }); }
+/**
+ * 화면을 옮길 때의 정리. 복구 코드 칸은 언제나 비운다. 복구 코드 화면들을 떠나면 워커가 쥔 코드 초안과 고른 파일 표를 버린다(recoveryCodeClear) —
+ * 새 코드로 USB 파일을 저장한 뒤 금고를 다시 잠그러 가는 길(code → vault)만 초안을 남기고, 금고 화면을 떠날 때 버린다
+ */
+/** 창에 보이는 새 복구 코드 초안의 10분 — 워커가 지우는 때에 맞춰 창에서도 지우고 알린다 */
+let draftTimer = null;
+const DRAFT_MS = 10 * 60 * 1000;
+function clearDraftTimer() { if (draftTimer) { clearTimeout(draftTimer); draftTimer = null; } }
+function armDraftTimer() {
+  clearDraftTimer();
+  draftTimer = setTimeout(() => {
+    draftTimer = null;
+    if (!vt.draft && !vt.saved?.draftId && !vt.resealDraft) return;
+    vt = { ...vt, draft: null, resealDraft: null, ...(vt.saved ? { saved: { ...vt.saved, draftId: null } } : {}) };
+    paint();
+    note('새 복구 코드 초안이 10분이 지나 닫혔습니다. 필요하면 코드를 다시 만들어 주세요.', 9000);
+  }, DRAFT_MS);
+}
+function vaultLeave(id) {
+  clearCodes();
+  if (id === screen) return;
+  const reseal = screen === 'code' && id === 'vault' && vt.saved?.needsVaultReseal && vt.saved?.draftId;
+  const dropCode = (screen === 'code' || screen === 'code-open') && !reseal;
+  const dropReseal = screen === 'vault' && vt.resealDraft;
+  if ((dropCode || dropReseal) && !fixture) void store.aside('recoveryCodeClear');
+  if (dropCode || dropReseal) clearDraftTimer();
+  if (screen === 'code' || screen === 'code-open' || screen === 'vault' || screen === 'continuity') {
+    // 들어올 때마다 새로 읽는다 — 고른 것과 결과(지문 · 경로 목록)를 화면 밖에 남기지 않는다
+    vt = { show: {}, ...(reseal ? { resealDraft: vt.saved.draftId } : {}), ...(id === 'continuity' || screen === 'continuity' ? {} : { cont: vt.cont }) };
+    vaultScanSeq++;
+  }
+}
+/** 금고 화면들의 엔진 호출 — 같은 단추를 두 번 보내지 않고, 도는 동안 그 화면의 단추를 막는다. 다른 호출이 쥐고 있으면 잠깐 기다린다 */
+async function vtCall(id, method, ...args) {
+  if (runningCalls.has(method) || vt.running) return { ok: false, code: 'SKIP' };
+  runningCalls.add(method);
+  vt = { ...vt, running: id }; paint();
+  try {
+    if (store.busy && !(await untilFree(15000))) { note(failureText('BUSY')); return { ok: false, code: 'SKIP' }; }
+    return await store.call(method, ...args);
+  } finally { runningCalls.delete(method); vt = { ...vt, running: null }; paint(); }
+}
+const quiet = (r) => r.code === 'CANCELED' || r.code === 'SKIP';
+
+async function codeDraft() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = await vtCall('code-draft', 'recoveryCodeDraft');
+  if (r.ok && r.value && Array.isArray(r.value.groups)) { vt = { ...vt, draft: r.value, saved: null, resealError: null, codeError: null, recordError: null }; armDraftTimer(); }
+  else if (!quiet(r)) vt = { ...vt, codeError: r.ok ? 'FAILED' : r.code };
+  paint();
+  if (vt.draft) {
+    // F3: 좁은 창에서도 새 코드 종이가 보이게 한다
+    room.querySelector('.print-area')?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' });
+    room.querySelector('[data-act="reveal"]')?.focus({ preventScroll: true });
+  }
+}
+/**
+ * USB 파일과 이 PC 설정 기록을 모두 마친 뒤의 창 기억. F3: 새 코드 초안은 바로 지우지 않고 창을 떠나거나 10분이 될 때까지 종이에 적고 인쇄할 수
+ * 있게 남긴다 — 워커에서는 이미 쓴 초안이라, saved가 있는 동안 화면은 저장 단추 대신 인쇄만 보인다
+ */
+function kitSavedState(value, aio) {
+  const again = !!value?.needsVaultReseal && typeof value?.draftId === 'string';
+  vt = { ...vt, saved: { needsVaultReseal: again, draftId: again ? value.draftId : null, aio }, resealError: null, codeError: null, recordError: null, recordRetryError: null };
+  if (again) armDraftTimer();
+  else if (!vt.draft) clearDraftTimer();
+  return again;
+}
+async function codeSave() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const s = state(), tab = codeTabOf(s, vt), aio = vt.keep === 'all-in-one';
+  if (aio && vt.aioOk !== true) return note('한 파일에 함께 보관하려면 확인 칸에 먼저 체크해 주세요.');
+  const arg = { mode: aio ? 'all-in-one' : 'split', ...(aio ? { confirmAllInOne: true } : {}) };
+  if (tab === 'new') {
+    if (!vt.draft?.draftId) return note('먼저 「새 코드 만들기」를 눌러 주세요.');
+    // 이미 저장에 쓴 초안은 다시 보내지 않는다(F3)
+    if (vt.saved && !vt.recordError) return note('이 코드로 비상 복구 파일을 이미 저장했습니다. 새로 만들려면 「코드 다시 만들기」를 눌러 주세요.');
+    arg.draftId = vt.draft.draftId;
+  }
+  else { const code = takeCode('code-exist'); if (!code) return needCode('code-exist'); arg.existingCode = code; }
+  const r = await vtCall('code-save', 'saveUsbRecoveryKit', arg);
+  if (r.ok && r.value?.recordError) {
+    // USB 파일은 저장했지만 이 PC 설정에 적지 못했다 — 새 코드 초안을 지우지 않고(워커도 10분 더 쥔다) 경고를 띄운다
+    vt = { ...vt, saved: null, recordError: r.value.recordError, recordRetryError: null, codeError: null, resealError: null };
+    if (vt.draft) armDraftTimer();
+    note('비상 복구 파일은 USB에 저장했지만 이 PC 설정에 기록하지 못했습니다. 방금 만든 복구 코드는 버리지 마세요.', 9000);
+  } else if (r.ok) {
+    const again = kitSavedState(r.value, aio);
+    note(again ? '비상 복구 파일을 저장했습니다. 이어서 금고를 새 코드로 다시 잠가 주세요.' : '비상 복구 파일을 저장했습니다.', 7000);
+  } else if (!quiet(r)) { vt = { ...vt, codeError: r.code, ...(r.code === 'DRAFT_EXPIRED' ? { draft: null } : {}) }; if (r.code === 'DRAFT_EXPIRED') clearDraftTimer(); }
+  paint();
+  if (vt.saved?.needsVaultReseal) room.querySelector('[data-act="code-reseal"], [data-act="code-to-vault"]')?.focus({ preventScroll: true });
+}
+/** 「설정 기록 다시 저장」 — USB 파일은 다시 쓰지 않고 워커가 쥔 기록만 이 PC 설정에 다시 적는다(GA3 · Q3) */
+async function codeRecordRetry() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = await vtCall('code-record-retry', 'saveUsbRecoveryKit', { recordOnly: true });
+  if (r.ok) {
+    const again = kitSavedState(r.value, r.value?.kit?.mode === 'all-in-one');
+    note(again ? '이 PC 설정에 기록했습니다. 이어서 금고를 새 코드로 다시 잠가 주세요.' : '이 PC 설정에 기록했습니다.', 7000);
+  } else if (!quiet(r)) {
+    vt = { ...vt, recordRetryError: r.code };
+    note(r.code === 'DRAFT_EXPIRED' ? '시간이 지나 다시 기록할 내용이 닫혔습니다. 「USB에 비상 파일 저장」을 다시 눌러 주세요.' : vaultFailureText(r.code), 9000);
+  }
+  paint();
+  if (vt.saved?.needsVaultReseal) room.querySelector('[data-act="code-reseal"], [data-act="code-to-vault"]')?.focus({ preventScroll: true });
+}
+async function codeReseal() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const draftId = vt.saved?.draftId;
+  if (!draftId) return note(failureText('DRAFT_EXPIRED'));
+  const r = await vtCall('code-reseal', 'secretVaultSeal', { draftId, useSealedFiles: true });
+  if (r.ok) { clearDraftTimer(); vt = { ...vt, saved: { needsVaultReseal: false, resealed: true }, draft: null, resealError: null }; note('비밀 열쇠 금고를 새 복구 코드로 다시 잠갔습니다.', 7000); }
+  else if (!quiet(r)) {
+    vt = { ...vt, resealError: r.code, ...(r.code === 'DRAFT_EXPIRED' ? { saved: { ...vt.saved, draftId: null }, draft: null } : {}) };
+    if (r.code === 'DRAFT_EXPIRED') clearDraftTimer();
+  }
+  paint();
+}
+async function openPick() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = await vtCall('open-pick', 'pickUsbRecoveryKit');
+  if (r.ok && r.value?.kitToken) vt = { ...vt, kit: r.value, extOk: false, openError: null };
+  else if (!quiet(r)) vt = { ...vt, kit: null, extOk: false, openError: r.code === 'INVALID' || r.code === 'BAD_INPUT' ? 'KIT_INVALID' : r.code };
+  paint();
+}
+async function openGo() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const kit = vt.kit;
+  if (!kit?.kitToken) return note('먼저 비상 복구 파일을 골라 주세요.');
+  if (vt.extOk !== true) return note('직접 만든 파일인지 확인 칸에 먼저 체크해 주세요.');
+  const code = kit.needsCode ? takeCode('code-open-in') : '';
+  if (kit.needsCode && !code) return needCode('code-open-in');
+  const r = await vtCall('open-go', 'openUsbRecoveryKit', { kitToken: kit.kitToken, confirmedExternal: true, ...(code ? { recoveryCode: code } : {}) });
+  if (r.ok) { vt = { show: {} }; note('복구 전용 연결을 열었습니다. 파일 되살리기나 비밀 열쇠 금고에서 자료를 꺼내세요.', 9000); return go('home'); }
+  if (quiet(r)) return;
+  // 코드만 틀렸으면 고른 파일은 그대로 두고 코드만 다시 받는다. 그 밖에는 파일부터 다시 고른다(워커가 고른 파일을 버린다)
+  const retype = ['BAD_CODE', 'BAD_CHECKSUM', 'KEY_MISMATCH', 'RECOVERY_CODE_REQUIRED'].includes(r.code);
+  vt = { ...vt, openError: r.code, ...(retype ? {} : { kit: null, extOk: false }) };
+  paint();
+  if (retype) room.querySelector('#code-open-in')?.focus({ preventScroll: true });
+}
+/** 금고에 담을 파일 찾기(읽기 호출이라 창의 호출 줄을 잡지 않는다). 화면을 떠나면 늦은 답은 버린다 */
+async function loadVaultScan() {
+  // 워커는 찾기를 한 번에 하나만 받는다(JOB_BUSY) — 도는 찾기가 있으면 그 답을 기다린다
+  if (fixture || vt.scanning) return;
+  const my = ++vaultScanSeq;
+  vt = { ...vt, scan: undefined, scanError: null, scanning: true }; paint();
+  const r = await store.aside('secretVaultScan');
+  if (my !== vaultScanSeq || screen !== 'vault') return;
+  vt = { ...vt, scanning: false, ...(r.ok && r.value && Array.isArray(r.value.candidates) ? { scan: r.value, removalOk: false, picks: {} } : { scan: null, scanError: r.code === 'JOB_BUSY' ? 'BUSY' : r.code || 'FAILED' }) };
+  paint();
+}
+async function vaultEnable() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = await vtCall('vault-enable', 'secretVaultEnable');
+  if (r.ok) { vt = { ...vt, vaultError: null }; note('비밀 열쇠 금고를 켰습니다. 담을 파일을 고르고 복구 코드로 첫 금고를 잠가 주세요.', 9000); void loadVaultScan(); }
+  else if (!quiet(r)) { vt = { ...vt, vaultError: r.code }; paint(); }
+}
+async function vaultPickFiles() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = await vtCall('vault-pick', 'secretVaultPickFiles');
+  if (r.ok) {
+    const got = Array.isArray(r.value?.accepted) ? r.value.accepted : [], picks = { ...(vt.picks || {}) };
+    for (const c of got) picks[c.id] = true;
+    vt = { ...vt, picked: [...(vt.picked || []).filter((x) => !got.some((c) => c.id === x.id)), ...got], picks, pickRejected: Array.isArray(r.value?.rejected) ? r.value.rejected : [] };
+    if (got.length) note(`파일 ${count(got.length)}개를 목록에 더했습니다.`);
+  } else if (!quiet(r)) note(vaultFailureText(r.code));
+  paint();
+}
+async function vaultSeal() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const list = vaultCandidates(vt), ids = list.filter((c) => vaultPicked(c, vt.picks)).map((c) => c.id);
+  const removing = list.some((c) => c.inVault && !vaultPicked(c, vt.picks));
+  if (!ids.length) return note(failureText('EMPTY_VAULT'));
+  if (removing && vt.removalOk !== true) return note(failureText('VAULT_REMOVAL_NOT_ALLOWED'));
+  const draftId = vt.resealDraft || null, code = draftId ? '' : takeCode('vault-code');
+  if (!draftId && !code) return needCode('vault-code');
+  const r = await vtCall('vault-seal', 'secretVaultSeal', { candidateIds: ids, ...(draftId ? { draftId } : { recoveryCode: code }), ...(removing ? { allowRemoval: true } : {}) });
+  if (r.ok) {
+    const rej = Array.isArray(r.value?.rejected) ? r.value.rejected : [];
+    vt = { ...vt, resealDraft: null, removalOk: false, picks: {}, picked: [], pickRejected: rej, vaultError: null };
+    note(`비밀 열쇠 금고를 잠갔습니다.${rej.length ? ` 담지 못한 파일 ${count(rej.length)}개는 목록 아래에 적었습니다.` : ''}`, 7000);
+    void loadVaultScan();
+    return;
+  }
+  if (quiet(r)) return;
+  vt = { ...vt, vaultError: r.code, ...(r.code === 'DRAFT_EXPIRED' ? { resealDraft: null } : {}) };
+  paint();
+  if (r.code === 'VAULT_SOURCE_CHANGED') void loadVaultScan();
+}
+async function vaultSet(id, method, arg, done) {
+  if (fixture) return note(EXAMPLE_NOTE);
+  const r = arg === undefined ? await vtCall(id, method) : await vtCall(id, method, arg);
+  if (r.ok) note(done); else if (!quiet(r)) note(vaultFailureText(r.code));
+}
+async function vaultList() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  vt = { ...vt, listError: null };
+  const r = await vtCall('vault-list', 'secretVaultList');
+  if (r.ok && Array.isArray(r.value)) vt = { ...vt, list: r.value, snap: r.value.some((x) => x.id === vt.snap) ? vt.snap : r.value[0]?.id || null, result: null, resultError: null };
+  else if (!quiet(r)) vt = { ...vt, list: null, listError: r.code };
+  paint();
+}
+/** 보관된 금고 열기 — 폐기할 목록만(inspect) 또는 되살리기(restore). target을 주면 그 자리로(건너뛴 파일 꺼내기) */
+async function vaultOpen(kind, target = null, onlyRelPaths = null) {
+  if (fixture) return note(EXAMPLE_NOTE);
+  if (!vt.snap) return note('보관된 금고 판을 먼저 골라 주세요.');
+  const code = takeCode('vault-rcode');
+  if (!code) return needCode('vault-rcode');
+  const reason = vt.reason === 'lost_or_stolen' ? 'lost_or_stolen' : 'broken_or_replaced', lost = reason === 'lost_or_stolen';
+  const targetMode = target || (vt.target === 'mapped_projects' ? 'mapped_projects' : 'safe_folder');
+  // F6: 건너뛴 파일 꺼내기(target)는 실패해도 앞선 결과와 놓을 자리를 그대로 둔다 — 코드를 다시 넣어 또 누를 수 있게
+  vt = { ...vt, skippedError: null, ...(target ? {} : { resultError: null }) };
+  const r = kind === 'inspect'
+    ? await vtCall('vault-inspect', 'secretVaultInspect', { snapshotId: vt.snap, recoveryCode: code })
+    : await vtCall(target ? 'vault-skipped-out' : 'vault-restore', 'secretVaultRestore', { snapshotId: vt.snap, recoveryCode: code, reason, ...(lost ? { allowOnLost: vt.lostOk === true } : {}), targetMode, ...(onlyRelPaths ? { onlyRelPaths } : {}) });
+  if (r.ok) {
+    vt = { ...vt, resultError: null, ...(target ? { target } : {}), result: { kind, reason, value: r.value || {}, target: targetMode } };
+    if (kind === 'restore') note(r.value?.blocked ? '디스크에는 쓰지 않고 폐기할 열쇠 목록만 보여 드립니다.' : `금고 파일 ${count(Number(r.value?.restored) || 0)}개를 되살렸습니다.`, 7000);
+  } else if (!quiet(r)) {
+    if (target) { vt = { ...vt, skippedError: r.code }; note(vaultFailureText(r.code), 8000); }
+    else vt = { ...vt, result: null, resultError: r.code };
+  }
+  paint();
+}
+/** 토큰 제외 이어 하기 — 들어오면 끝난 목록은 읽고, 아니면 새로 훑는다. 도는 동안에는 그대로 둔다(창 옆에서 돈다) */
+async function contEnter() {
+  const st = state()?.continuity?.status;
+  if (st === 'done') return loadCont();
+  if (st !== 'running') return contStart();
+}
+async function contStart() {
+  if (fixture) return note(EXAMPLE_NOTE);
+  vt = { ...vt, cont: null, running: 'cont-rescan' }; paint();
+  const r = await store.aside('continuityStart');
+  vt = { ...vt, running: null };
+  if (!r.ok) note(failureText(r.code));
+  paint();
+}
+async function loadCont() {
+  if (fixture) return;
+  const r = await store.aside('continuityState');
+  if (screen !== 'continuity') return;
+  if (r.ok && r.value && typeof r.value === 'object') { vt = { ...vt, cont: r.value }; paint(); }
+}
+/** 고르는 칸(「묶음:값」) — 창 기억만 바꾼다 */
+function choosePick(v) {
+  const [g, val] = String(v).split(':');
+  if (g === 'ct' && ['new', 'existing'].includes(val)) vt = { ...vt, codeTab: val, codeError: null };
+  else if (g === 'ck' && ['split', 'all-in-one'].includes(val)) vt = { ...vt, keep: val, aioOk: false };
+  else if (g === 'vr' && ['broken_or_replaced', 'lost_or_stolen'].includes(val)) vt = { ...vt, reason: val, lostOk: false, result: null, resultError: null };
+  else if (g === 'vt' && ['safe_folder', 'mapped_projects'].includes(val)) vt = { ...vt, target: val };
+  else ui = { ...ui, pick: v };
+}
+/** 금고 화면들의 단추 · 확인 칸. 처리했으면 참 */
+function vaultAct(id, el) {
+  const flip = (k) => { vt = { ...vt, [k]: !vt[k] }; paint(); };
+  switch (id) {
+    case 'code-draft': case 'code-redraft': void codeDraft(); return true;
+    case 'code-save': void codeSave(); return true;
+    case 'code-record-retry': void codeRecordRetry(); return true;
+    case 'code-reseal': void codeReseal(); return true;
+    case 'code-to-vault': go('vault'); return true;
+    case 'code-print': if (fixture && !vt.draft) note(EXAMPLE_NOTE); else window.print(); return true;
+    case 'code-aio-ok': flip('aioOk'); return true;
+    case 'code-show': { const f = el.dataset.for; if (!CODE_INPUTS.includes(f)) return true; vt = { ...vt, show: { ...(vt.show || {}), [f]: !vt.show?.[f] } }; paint(); room.querySelector(`[data-act="code-show"][data-for="${f}"]`)?.focus({ preventScroll: true }); return true; }
+    case 'open-pick': void openPick(); return true;
+    case 'open-ok': flip('extOk'); return true;
+    case 'open-go': void openGo(); return true;
+    case 'vault-restore-open': {
+      // 옮겨 오기 화면의 「비밀 열쇠 금고 되살리기」 — 백업하는 PC에서도 금고의 되살리기 쪽으로 바로 연다
+      if (notYet('vault')) { void run(GLOBAL.vault, el); return true; }
+      go('vault'); vt = { ...vt, tab: 'restore' }; paint(); return true;
+    }
+    case 'vault-enable': void vaultEnable(); return true;
+    case 'vault-tab-seal': case 'vault-tab-restore': vt = { ...vt, tab: id === 'vault-tab-restore' ? 'restore' : 'seal' }; clearCodes(); paint(); room.querySelector(`[data-act="${id}"]`)?.focus({ preventScroll: true }); return true;
+    case 'vault-auto': void vaultSet(id, 'secretVaultSetAutoReseal', !(state()?.secretVaultAutoReseal !== false), state()?.secretVaultAutoReseal !== false ? '자동 갱신을 껐습니다. 바뀐 파일은 직접 다시 잠가 주세요.' : '자동 갱신을 켰습니다. 잠근 파일이 바뀌면 이 PC가 저절로 다시 잠급니다.'); return true;
+    case 'vault-rotated': void vaultSet(id, 'secretVaultMarkRotated', undefined, '열쇠를 새로 바꿨다고 적었습니다.'); return true;
+    case 'vault-rescan': void loadVaultScan(); return true;
+    case 'vault-pick': void vaultPickFiles(); return true;
+    // 고름이 바뀌면 「금고에서 빼기」 확인은 다시 받는다
+    case 'vault-cand': { const c = vaultCandidates(vt).find((x) => x.id === el.dataset.cand); if (c) { vt = { ...vt, picks: { ...(vt.picks || {}), [c.id]: !vaultPicked(c, vt.picks) }, removalOk: false }; paint(); } return true; }
+    case 'vault-removal-ok': flip('removalOk'); return true;
+    case 'vault-seal': void vaultSeal(); return true;
+    case 'vault-list': void vaultList(); return true;
+    case 'vault-snap': vt = { ...vt, snap: el.dataset.snap || null, result: null, resultError: null }; paint(); return true;
+    case 'vault-lost-ok': vt = { ...vt, lostOk: !vt.lostOk, result: null }; paint(); return true;
+    case 'vault-inspect': void vaultOpen('inspect'); return true;
+    case 'vault-restore': void vaultOpen('restore'); return true;
+    case 'vault-skipped-out': {
+      // 직전 결과에서 되살리지 못한 파일만 안전 폴더로 꺼낸다
+      const left = (Array.isArray(vt.result?.value?.results) ? vt.result.value.results : []).filter((x) => x?.status && x.status !== 'restored' && typeof x.relPath === 'string' && x.relPath).map((x) => x.relPath);
+      if (!left.length) { note('건너뛴 파일이 없습니다.'); return true; }
+      void vaultOpen('restore', 'safe_folder', [...new Set(left)].slice(0, 500)); return true;
+    }
+    case 'cont-rescan': void contStart(); return true;
+    case 'cont-cancel': if (fixture) note(EXAMPLE_NOTE); else void store.aside('continuityCancel').then((r) => note(r?.ok ? '훑기를 그만두는 중입니다.' : failureText(r?.code))); return true;
+    default: return false;
+  }
+}
+
 /* ── 단추 ── */
 async function run(a, el) {
   if (!a) return;
@@ -1064,7 +1399,7 @@ async function send(a, el) {
 const GLOBAL = {
   home: { to: 'home' }, drawer: { drawer: true }, 'drawer-close': {}, restore: { to: 'restore' },
   add: { call: 'addSources' }, drop: { call: 'removeSource' }, 'auto-on': { call: 'setAutomatic', arg: true }, 'auto-off': { call: 'setAutomatic', arg: false },
-  code: { to: 'code' }, lost: { to: 'lost' }, 'undo-1': { to: 'undo-1' }, 'move-apps': { to: 'move-apps' }, partial: { to: 'partial' }, 'partial-std': { to: 'partial-std' }, 'move-0': { to: 'move-0' }, 'mass-list': { to: 'mass-list' }, 'left-out': { to: 'left-out' },
+  code: { to: 'code' }, 'code-open': { to: 'code-open' }, vault: { to: 'vault' }, 'vault-restore-open': { to: 'vault' }, continuity: { to: 'continuity' }, lost: { to: 'lost' }, 'undo-1': { to: 'undo-1' }, 'move-apps': { to: 'move-apps' }, partial: { to: 'partial' }, 'partial-std': { to: 'partial-std' }, 'move-0': { to: 'move-0' }, 'mass-list': { to: 'mass-list' }, 'left-out': { to: 'left-out' },
   'move-count': { flow: 'moveCount' }, 'move-add': { flow: 'moveAdd' },
   'rest-net': { to: 'rest-net' }, 'ai-tools': { to: 'ai-tools' }, 'space-free': { to: 'space-free' },
   external: { pending: '외장 드라이브 사본' }, tray: { pending: '트레이 아이콘' }, telemetry: { pending: '시범 측정 내용 보기' }, help: { pending: '도움 요청' },
@@ -1074,10 +1409,11 @@ stage.addEventListener('click', (e) => {
   const fileBtn = e.target.closest('[data-file]');
   if (fileBtn && room.contains(fileBtn)) return void select(fileBtn.getAttribute('aria-checked') === 'true' ? 'remove' : 'add', [fileBtn.dataset.file]);
   const pick = e.target.closest('[data-pick]');
-  if (pick) { ui = { ...ui, pick: pick.dataset.pick }; return paint(); }
+  if (pick) { choosePick(pick.dataset.pick); return paint(); }
   const el = e.target.closest('[data-act]'); if (!el || el.getAttribute('aria-disabled') === 'true') return;
   const id = el.dataset.act;
   if (id === 'drawer-close') return dismissDrawer();
+  if (room.contains(el) && vaultAct(id, el)) return;
   // 옛 PC 백업에서 꺼내기의 안쪽 층은 「뒤로」가 한 칸 위다(화면의 back 값과 맞춘다, 카본 A2)
   if (id === 'back' && screen === 'restore-old' && old?.folder) { if (old.sub) { old = { ...old, sub: oldUp(old.sub) }; return void oldLoad(); } return oldTop(); }
   if (id === 'back') return go(out?.back || 'home');
@@ -1190,6 +1526,7 @@ room.addEventListener('input', (e) => {
   // 쉬는 Wi-Fi · 가리는 낱말 칸 — 다시 그려도 적던 글이 남게 초안으로 둔다
   if (e.target.id === 'rest-in') { ui = { ...ui, restDraft: e.target.value }; return; }
   if (e.target.id === 'mask-in') { ui = { ...ui, maskDraft: e.target.value }; return; }
+  if (CODE_INPUTS.includes(e.target.id)) { typedCodes[e.target.id] = e.target.value; return; }
   if (e.target.id !== 'find') return;
   const q = e.target.value.trim().slice(0, 200);
   clearTimeout(findTimer); findTimer = setTimeout(() => void query(q, 0, false), 250);
@@ -1229,8 +1566,27 @@ document.addEventListener('keydown', (e) => {
   if (pk && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); pk.click(); return; }
   if (pk && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
     e.preventDefault();
-    const all = $$('[data-pick]', room), i = all.indexOf(pk), next = all[(i + (/Up|Left/.test(e.key) ? all.length - 1 : 1)) % all.length];
-    ui = { ...ui, pick: next.dataset.pick }; paint(); room.querySelector(`[data-pick="${next.dataset.pick}"]`)?.focus(); return;
+    // 「묶음:값」 꼴의 칸은 같은 묶음 안에서만 옮긴다(한 화면에 고르는 묶음이 여럿이다)
+    const group = (v) => (String(v).includes(':') ? String(v).split(':')[0] : '');
+    const all = $$('[data-pick]', room).filter((x) => group(x.dataset.pick) === group(pk.dataset.pick)), i = all.indexOf(pk), next = all[(i + (/Up|Left/.test(e.key) ? all.length - 1 : 1)) % all.length];
+    choosePick(next.dataset.pick); paint(); room.querySelector(`[data-pick="${CSS.escape(next.dataset.pick)}"]`)?.focus(); return;
+  }
+  // 보관된 금고 목록(role=radio 단추) — 화살표로 판 사이를 옮기며 고른다
+  const sn = e.target.closest?.('[data-act="vault-snap"]');
+  if (sn && /^Arrow(Up|Down|Left|Right)$/.test(e.key)) {
+    e.preventDefault();
+    if (sn.getAttribute('aria-disabled') === 'true') return;
+    const all = [...room.querySelectorAll('[data-act="vault-snap"]')], i = all.indexOf(sn), next = all[(i + (/Up|Left/.test(e.key) ? all.length - 1 : 1)) % all.length];
+    if (!next) return;
+    vt = { ...vt, snap: next.dataset.snap || null, result: null, resultError: null }; paint();
+    room.querySelector(`[data-act="vault-snap"][data-snap="${CSS.escape(next.dataset.snap || '')}"]`)?.focus(); return;
+  }
+  // 복구 코드 칸에서 Enter는 그 화면의 주 단추(막혀 있으면 그대로)
+  if (e.key === 'Enter' && !e.isComposing && CODE_INPUTS.includes(e.target.id)) {
+    e.preventDefault();
+    const main = room.querySelector('.pill.main[data-act]');
+    if (main && main.getAttribute('aria-disabled') !== 'true') main.click();
+    return;
   }
   // 두 칸에서 Enter는 「더하기」 — 한글을 조합하는 동안의 Enter는 버린다
   if (e.key === 'Enter' && !e.isComposing && (e.target.id === 'rest-in' || e.target.id === 'mask-in') && !e.target.readOnly) {
@@ -1273,6 +1629,7 @@ window.__wb = Object.freeze({
     catalog = opt.catalog ?? null; ui = { pick: 'same', ...(opt.ui || {}) };
     acct = { signing: false, limit: null, repoExists: false, googleAck: false, devices: null, devicesError: null, devicesBusy: false, ...(opt.acct || {}) }; undo = opt.undo ?? null;
     mv = opt.mv ?? null; mvTried.clear(); old = opt.old ?? null; catalogScope = null;
+    vt = { show: {}, ...(opt.vt || {}) }; for (const k of CODE_INPUTS) delete typedCodes[k];
     closeDrawer(); screen = SCREENS.includes(id) ? id : 'home'; shownId = null; paint();
     if (opt.drawer) openDrawer();
     stage.classList.toggle('still', !!opt.still);

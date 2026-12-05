@@ -53,7 +53,9 @@ test('bridge, worker and native method contract preserves all existing app actio
   const solio=['setRestNetworks','setAiTools','aiToolsState','wifiName','spaceFreeState','setPressFree','setStartLine'];
   // 첫 보호 범위(4.17): 「다시 찾기」 · 「넣기 · 빼기」 · 「추가 보호」. 보호 전에만 쓰고 엔진 설정을 건드리지 않는다.
   const range=['rangeFind','rangeSet','rangeAdd'];
-  const expected=[...original,'previewRecommended','startRecommended','backupRecommended','restoreRecommended','addSources','removeSource',...account,...move,...oldBackup,...stop,...solio,...scope,...mass,...range].sort();
+  // 마스터 복구 코드 · USB 키트 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md, Wave 3A).
+  const vault={recoveryCodeDraft:[false,30000,false,false], recoveryCodeClear:[false,10000,false,true], saveUsbRecoveryKit:[true,0,true,false], pickUsbRecoveryKit:[true,0,true,true], openUsbRecoveryKit:[true,300000,false,true], secretVaultScan:[false,60000,false,false], secretVaultPickFiles:[true,0,true,false], secretVaultEnable:[true,30000,false,false], secretVaultSeal:[true,0,false,false], secretVaultSetAutoReseal:[true,30000,false,false], secretVaultMarkRotated:[true,30000,false,false], secretVaultList:[false,120000,false,true], secretVaultInspect:[false,180000,false,true], secretVaultRestore:[true,0,true,true], continuityStart:[false,10000,false,true], continuityCancel:[false,10000,false,true], continuityState:[false,10000,false,true]};
+  const expected=[...original,'previewRecommended','startRecommended','backupRecommended','restoreRecommended','addSources','removeSource',...account,...move,...oldBackup,...stop,...solio,...scope,...mass,...range,...Object.keys(vault)].sort();
   assert.deepEqual(Object.keys(contract).sort(),expected);
   assert.deepEqual(Object.keys(api).filter(x=>x!=='onState').sort(),expected);
   for(const name of ['backupNow','protectNow','startAutomatic','setupCloud','updateCloudCredentials','addSources','removeSource'])assert.equal(contract[name].allowedReadOnly,false);
@@ -80,6 +82,11 @@ test('bridge, worker and native method contract preserves all existing app actio
   assert.deepEqual([contract.setAiTools.mutating,contract.aiToolsState.mutating,contract.aiToolsState.allowedReadOnly],[true,false,true]);
   assert.deepEqual([contract.wifiName.mutating,contract.wifiName.dialog,contract.wifiName.allowedReadOnly],[false,false,true]);
   assert.deepEqual([contract.spaceFreeState.mutating,contract.setPressFree.allowedReadOnly,contract.setStartLine.allowedReadOnly],[false,false,false]);
+  // Each as [mutating, timeoutMs, dialog, allowedReadOnly]; exactly those four keys.
+  for(const [name,want] of Object.entries(vault)){assert.deepEqual([contract[name].mutating,contract[name].timeoutMs,contract[name].dialog,contract[name].allowedReadOnly],want,name);assert.deepEqual(Object.keys(contract[name]).sort(),['allowedReadOnly','dialog','mutating','timeoutMs'],name);}
+  // What waits for a person (a file dialog) has no time limit; the backup-writing ones are refused restore-only.
+  for(const name of ['saveUsbRecoveryKit','pickUsbRecoveryKit','secretVaultPickFiles','secretVaultRestore'])assert.deepEqual([contract[name].dialog,contract[name].timeoutMs],[true,0],name);
+  for(const name of ['recoveryCodeDraft','saveUsbRecoveryKit','secretVaultScan','secretVaultEnable','secretVaultSeal','secretVaultSetAutoReseal','secretVaultMarkRotated'])assert.equal(contract[name].allowedReadOnly,false,name);
 });
 // SYNK 솔리오's engine screen place (SOLIO_ONE_CLIENT.md 2.2 「다리」): its preload gives window.synkBackupHost — call, onState,
 // onOpen, close — and the bridge makes the same window.backup over it, never touching Tauri.

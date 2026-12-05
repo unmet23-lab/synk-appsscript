@@ -233,7 +233,7 @@ class Account {
       sameInstall: (Array.isArray(p.sameInstall) ? p.sameInstall : []).filter((id) => DEVICE.test(id || '')).slice(0, 5),
       googleRemovalUrl: this.info.googleStepRequired ? this.info.googleRemovalUrl : null,
       readKey: this.info.readKey, readKeyPending: this.info.readKeyHeld, left: this.info.left, restore, restoreEnded: ended,
-      envelope: e.verified ? { verifiedAt: e.verified.verifiedAt } : null, envelopeInvalid: !!e.invalid, damaged: [...this.damaged] };
+      envelope: e.verified ? { verifiedAt: e.verified.verifiedAt, ...(Number.isSafeInteger(e.verified.generation) ? { generation: e.verified.generation } : {}) } : null, envelopeInvalid: !!e.invalid, damaged: [...this.damaged] };
   }
   need({ device = true } = {}) {
     if (!this.auth) throw failure('NO_GOOGLE');
@@ -328,6 +328,17 @@ class Account {
     await this.engine.importRepository({ repository: v.repository, repositoryId: v.repositoryId, password: v.password, credentials: fresh || v.readKey });
     await this.note();
     return this.state();
+  }
+  /**
+   * The account's current v3 envelope, read back and its read key checked (envelopeOf), for a USB recovery kit (2.3).
+   * Not while the Google step after a loss is pending or the read key is gone: the kit would wrap a key that no longer opens.
+   */
+  async readCurrentEnvelope() {
+    const p = this.need();
+    if (this.info.googleStepRequired || this.provision.state().googleStepRequired === true) throw failure('GOOGLE_STEP');
+    // CA1: the read key asked again by the server (the device's own needs) holds it back as the kept view's does.
+    if (this.info.readKey === 'missing' || this.info.needs.includes('read-key') || (Array.isArray(p.needs) && p.needs.includes('read-key'))) throw failure('READ_KEY');
+    return this.envelopeOf(p);
   }
   // The account's envelope for the customer this device belongs to.
   async envelopeOf(p) {

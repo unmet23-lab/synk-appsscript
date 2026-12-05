@@ -1,0 +1,370 @@
+// 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고 · 토큰 제외 이어 하기 화면(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md).
+// screen-view.js와 같은 검정 클라이언트 말씨이고, DOM을 만지지 않는 순수 함수다. screen-view.js가 이 파일을 부르므로 이 파일은 그쪽을 부르지 않는다
+// (서로 부르면 처음 읽힐 때 이름이 비어 있다) — 아래 작은 도우미 몇 개는 그래서 따로 둔다.
+// 창이 기억하는 것(app.js의 vt): codeTab · keep · aioOk · draft · saved · resealError · kit · extOk · openError · scan · scanError · picks · picked ·
+// pickRejected · removalOk · tab · list · listError · snap · reason · target · lostOk · result · resultError · cont · running · show
+// 복구 코드 입력 칸의 글은 이 그림에 넣지 않는다(app.js가 다시 그린 칸에 직접 넣고, 제출하거나 화면을 떠나면 비운다).
+
+import { count, dayKo, size, timeKo, whenKo } from './ko-format.js';
+import { vaultKindKo, vaultRejectKo, vaultResultKo, vaultStaleCounts, CONTINUITY_STAGE_KO } from './screen-model.js';
+import { failureText } from './state-store.js';
+import { EX } from './fake-screens.js';
+
+const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const RARR = '<svg class="la" viewBox="0 0 44 16" aria-hidden="true"><path d="M1 8h41M35 1l7 7-7 7"/></svg>';
+function act(a) {
+  const dis = a.disabled ? ' aria-disabled="true"' : '';
+  if (a.kind === 'link') return `<button class="lnk" type="button" data-act="${h(a.id)}"${dis}>${h(a.label)} ${RARR}</button>`;
+  return `<button class="pill${a.kind === 'main' ? ' main' : ''}" type="button" data-act="${h(a.id)}"${dis}>${h(a.label)}</button>`;
+}
+const kick = (t) => `<p class="kick rise"><i class="dot" aria-hidden="true"></i>${t}</p>`;
+const say = (main, soft = '') => `<h1 class="say rise i1">${main}${soft ? `<br><span class="soft">${soft}</span>` : ''}</h1>`;
+const then = (t) => (t ? `<p class="then rise i2">${t}</p>` : '');
+const notes = (list) => (list && list.length ? `<div class="notes rise i3">${list.map((t) => `<p class="note">${t}</p>`).join('')}</div>` : '');
+const box = (title, text, extra = '') => `<div class="box rise i3"><b>${h(title)}</b>${h(text)}${extra}</div>`;
+/** 할 일을 알리는 경고 상자 — 아래 설명보다 먼저 눈에 들어오게 왼쪽 선과 글을 밝힌다 */
+const warnBox = (title, text, extra = '') => `<div class="box warn rise i3"><b>${h(title)}</b>${h(text)}${extra}</div>`;
+const acts = (list, extra = '') => `<div class="act rise i5">${list.filter(Boolean).map(act).join('')}${extra}</div>`;
+/** 단추 줄 — 알약(주 행동 쌍)은 한 줄, 밑줄 글자는 그 아래 따로 한 줄에 모은다 */
+function actsSplit(list, extra = '') {
+  const xs = list.filter(Boolean), pills = xs.filter((a) => a.kind !== 'link'), links = xs.filter((a) => a.kind === 'link');
+  return `<div class="act rise i5">${pills.map(act).join('')}${links.length ? `<div class="lrow">${links.map(act).join('')}</div>` : ''}${extra}</div>`;
+}
+/** 고르는 칸 묶음 위의 작은 소제목(1. 코드 만들기 · 2. 보관 방식) */
+const vgroup = (t) => `<p class="vgroup rise i3">${h(t)}</p>`;
+const panel = (title, meta, body, aria = title) => `<section class="panel rise i4" aria-label="${h(aria)}"><div class="panel-h"><h2>${h(title)}</h2>${meta ? `<p>${meta}</p>` : ''}</div>${body}</section>`;
+const flow = (l, r) => `<div class="flow"><div class="l">${l}</div><div class="r">${r}</div></div>`;
+const row = (k, v, w = '') => `<div class="row"><span class="k">${k}</span><span class="v">${v}</span><span class="w">${w}</span></div>`;
+const small = (id, label, extra = '', dis = false) => `<button class="lnk sm" type="button" data-act="${h(id)}"${extra}${dis ? ' aria-disabled="true"' : ''}>${h(label)}</button>`;
+const dayOnly = (t) => dayKo(t).replace(/ [일월화수목금토]$/, '');
+const atKo = (t) => (t && Number.isFinite(Date.parse(t)) ? `${dayOnly(t)} ${timeKo(t)}` : '모름');
+const TOP = [{ id: 'home', label: '닫기' }];
+/** 고르는 칸 하나(role=radio). 값은 「묶음:값」 꼴이라 app.js가 묶음 안에서만 화살표로 옮긴다 */
+const pick = (group, value, on, title, text) => `<div class="pick" role="radio" tabindex="${on ? 0 : -1}" aria-checked="${on}" data-pick="${h(`${group}:${value}`)}"><div class="ph"><h4>${title}</h4><span class="o" aria-hidden="true"></span></div><p>${text}</p></div>`;
+const picks = (label, list) => `<div class="picks two rise i3" role="radiogroup" aria-label="${h(label)}">${list.join('')}</div>`;
+/** 확인 칸 — 진짜 체크박스. 누르면 app.js가 창 기억을 바꾸고 다시 그린다 */
+const check = (id, on, text, dis = false) => `<label class="chk rise i3"><input type="checkbox" data-act="${h(id)}"${on ? ' checked' : ''}${dis ? ' disabled' : ''}><span>${text}</span></label>`;
+/** 복구 코드 입력 칸 — 자동 완성 · 맞춤법 검사를 끄고 기본으로 가린다 */
+function codeIn(id, label, show, hint = '대문자와 소문자, 빈칸, 하이픈은 저절로 정리합니다.') {
+  return `<div class="cin rise i3"><label for="${h(id)}">${h(label)}</label><div class="cin-row"><input id="${h(id)}" class="code-in" type="${show ? 'text' : 'password'}" autocomplete="off" spellcheck="false" autocapitalize="off" autocorrect="off" maxlength="120" placeholder="SYNK-RK1-로 시작하는 코드">`
+    + `${small('code-show', show ? '글자 가리기' : '글자 보기', ` data-for="${h(id)}" aria-controls="${h(id)}" aria-pressed="${show}" aria-label="복구 코드 표시"`)}</div>${hint ? `<p class="meta">${h(hint)}</p>` : ''}</div>`;
+}
+const busy = (vt, id) => vt?.running === id;
+const runAny = (vt) => !!vt?.running;
+/** 금고 · 복구 코드 화면의 오류 글 — INVALID는 Google 로그인 말이 아니라 파일이나 금고 내용을 다시 보라고 말한다(F7) */
+export const vaultFailureText = (code) => (code === 'INVALID' ? '파일이나 금고 내용을 확인하지 못했습니다. 다시 확인해 주세요.' : failureText(code));
+const errBox = (code, title = '마치지 못했습니다') => (code ? box(title, vaultFailureText(code)) : '');
+/** 4글자 묶음 격자 — 처음에는 가려 둔다(글자 보기) */
+function grid(groups) {
+  const rows = Array.from({ length: Math.ceil(groups.length / 4) }, (_, r) => `<i>${r + 1}</i>${groups.slice(r * 4, r * 4 + 4).map((g) => `<span>${h(g)}</span>`).join('')}`).join('');
+  return `<div class="selbar"><span>가려 둠 · 옆에 다른 사람이 없을 때만 펼쳐 보세요</span><button class="lnk sm" type="button" data-act="reveal" aria-controls="cg" aria-expanded="false">글자 보기</button></div>
+    <div class="cg hide" id="cg" role="group" aria-label="복구 코드" aria-hidden="true">${rows}</div>`;
+}
+const PRINT_NOTE = 'PDF로 저장하거나 동기화 폴더에 저장하지 말고, 실제 종이로만 인쇄해 주세요.';
+
+/* ── 복구 코드 · 비상 복구 파일 만들기 ─────────────────── */
+/** 비상 복구 파일의 지금 상태(recoveryKitStatus) — 오른쪽 패널 */
+function kitPanel(s) {
+  const k = s?.recoveryKitStatus || null, kit = k?.kit || null;
+  if (!kit) return panel('지금 비상 복구 파일', '아직 없음', `<p class="empty">아직 만들지 않았습니다. 종이 코드와 USB 파일을 함께 만들어 두면 Google 계정에 들어갈 수 없을 때도 백업과 비밀 열쇠를 엽니다.</p>`);
+  const state = { envelope_stale: '다시 만들어야 함', vault_key_mismatch: '금고와 코드가 다름', unverified: '최신 여부 확인 전', fresh: '최신' }[k.status] || '확인 전';
+  const why = k.status === 'envelope_stale' ? `복구 정보가 바뀌어 지금 파일로는 열리지 않을 수 있습니다. 기존 종이 코드로 USB 파일만 다시 만들면 됩니다.${k.vaultKeyMismatch ? ' 비밀 열쇠 금고도 다른 복구 코드로 잠겨 있으니, 금고를 잠근 코드로 만들어 주세요.' : ''}`
+    : k.status === 'vault_key_mismatch' ? '비밀 열쇠 금고가 다른 복구 코드로 잠겨 있습니다. 지금 코드로 금고를 다시 잠가 주세요.'
+    : k.status === 'unverified' ? 'Google 계정에 연결되면 이 파일이 최신인지 확인합니다.' : '';
+  return panel('지금 비상 복구 파일', h(state), `<div class="rows">${row('만든 날', h(atKo(kit.createdAt)))}${row('보관 방식', kit.mode === 'all-in-one' ? '한 파일에 함께 보관' : '나눠 보관')}${row('상태', h(state))}</div>${why ? `<p class="foot">${h(why)}</p>` : ''}`);
+}
+function codeExample(s) {
+  const l = `${kick('되찾는 길 · 첫 주 안에 한 번')}${say('복구 코드를', '종이와 USB에 나눠 두세요.')}${then('Google 계정에 들어갈 수 없을 때, 종이에 적은 복구 코드와 USB의 비상 복구 파일을 함께 써서 백업을 엽니다.')}
+    ${box('둘 다 있어야 열립니다', '종이 코드만으로도, USB 파일만으로도 열리지 않습니다. 종이는 금고나 서랍처럼 PC와 떨어진 곳에, USB는 다른 곳에 따로 두세요. 백업하는 폴더나 동기화 폴더 안에는 저장할 수 없습니다.')}
+    ${acts([{ id: 'code-print', label: '인쇄', kind: 'main' }, { id: 'code-save', label: 'USB에 비상 파일 저장', kind: 'line' }, { id: 'home', label: '다음에 하기', kind: 'link' }], '<span class="hint">건너뛰면 설정 › 복구 코드에서 언제든 만들 수 있습니다.</span>')}`;
+  const r = `<div class="print-area">${panel('업무 백업 · 복구 코드', `만든 날 2026. 11. 13. · ${h(s?.device || EX.device)} · ${h(s?.account?.email || EX.account)}`, `<div class="code">${grid(EX.codeGroups)}
+    <p class="foot">새 PC에서 업무 백업을 깔고 첫 화면의 <b>「복구 코드로 되살리기」</b>를 누른 뒤, USB의 비상 복구 파일을 고르고 이 글자를 넣으세요. Google 계정 없이 열립니다.</p>
+    <p class="foot">분실 신고나 사고 되돌리기를 하면 이 코드는 쓸 수 없게 되고, 새 코드를 다시 권해 드립니다.</p>
+    <p class="foot print-note">${h(PRINT_NOTE)}</p></div>`)}</div>`;
+  return { kind: 'flow', tone: 'ok', here: '복구 코드', top: TOP, back: 'home', html: flow(l, r), acts: { home: { id: 'home', to: 'home' } } };
+}
+/** 복구 코드 화면의 할 일 — 고르지 않았으면 복구 정보가 바뀐 PC는 「기존 코드로 USB 파일만」, 아니면 「새 코드」 */
+export const codeTabOf = (s, vt) => (vt?.codeTab === 'new' || vt?.codeTab === 'existing' ? vt.codeTab : s?.recoveryKitStatus?.status === 'envelope_stale' ? 'existing' : 'new');
+export function codeScreen(s, vt = {}, fake = false) {
+  if (fake && !vt?.real) return codeExample(s);
+  const k = s?.recoveryKitStatus || null, vaulted = !!s?.lastSecretVault?.id;
+  const tab = codeTabOf(s, vt);
+  const keep = vt?.keep === 'all-in-one' ? 'all-in-one' : 'split', aio = keep === 'all-in-one';
+  const draft = tab === 'new' ? vt?.draft || null : null, saved = vt?.saved || null, run = runAny(vt);
+  const canSave = (tab === 'existing' || !!draft) && (!aio || vt?.aioOk === true) && !run;
+  // 새 코드로 USB 파일을 저장했는데 금고가 옛 코드로 잠겨 있으면, 같은 화면에서 바로 금고를 다시 잠근다(저장 결과의 needsVaultReseal).
+  // 그동안은 이미 끝난 고르기와 저장 단추를 숨기고, 다음 걸음 상자와 그 단추만 첫 화면에 보인다.
+  const resealing = !!saved?.needsVaultReseal;
+  const reseal = resealing ? (() => {
+    const refused = ['AUTO_RESEAL_REFUSED', 'VAULT_SOURCE_CHANGED', 'AI_LOGIN_FORBIDDEN'].includes(vt?.resealError);
+    // 초안이 닫혔으면(10분이 지났거나 창을 다시 열었음) 이 화면에서는 잠글 수 없으니 금고 화면에서 코드를 넣어 잠근다
+    const expired = vt?.resealError === 'DRAFT_EXPIRED' || !saved.draftId;
+    const main = refused ? { id: 'code-to-vault', label: '비밀 열쇠 금고에서 파일 다시 고르기', kind: 'main' }
+      : expired ? { id: 'code-to-vault', label: '비밀 열쇠 금고에서 다시 잠그기', kind: 'main' }
+      : { id: 'code-reseal', label: '방금 만든 코드로 금고 다시 잠그기', kind: 'main', disabled: run };
+    return `<div class="box warn rise i3"><b>다음 걸음: 비밀 열쇠 금고도 다시 잠가 주세요</b>새 복구 코드로 비상 파일을 저장했습니다. 지금 바로 비밀 열쇠 금고도 이 새 코드로 다시 잠가 주세요.${vt?.resealError ? `<br>${h(vaultFailureText(vt.resealError))}` : ''}</div>
+      ${actsSplit([main, { id: 'home', label: '다음에 하기', kind: 'link' }])}`;
+  })() : '';
+  const done = saved && !resealing ? box('비상 복구 파일을 저장했습니다', saved.resealed ? '비밀 열쇠 금고도 새 코드로 다시 잠갔습니다. 종이 코드와 USB를 서로 다른 곳에 보관해 주세요.' : aio ? '이 USB 파일 하나로 백업을 열 수 있습니다. 잃어버리면 바로 분실 신고를 해 주세요.' : '종이 코드와 USB를 서로 다른 곳에 보관해 주세요. 둘 다 있어야 백업이 열립니다.') : '';
+  // USB 파일은 저장했는데 이 PC 설정에 적지 못했을 때 — 새 코드를 버리지 않게 먼저 알린다
+  // 「설정 기록 다시 저장」은 USB 파일을 다시 쓰지 않고 이 PC 설정에 적는 일만 다시 한다(GA3 · Q3)
+  const recordWarn = vt?.recordError ? `<div class="box warn rise i3"><b>이 PC 설정에 기록하지 못했습니다</b>비상 복구 파일은 USB에 저장했지만 이 PC 설정에 기록하지 못했습니다. 방금 만든 복구 코드는 버리지 마세요. 「설정 기록 다시 저장」을 누르면 USB 파일은 그대로 두고 이 PC 설정에만 다시 적습니다.${vt?.recordRetryError ? `<br>${h(vaultFailureText(vt.recordRetryError))}` : ''}<div class="act">${small('code-record-retry', '설정 기록 다시 저장', '', run)}</div></div>` : '';
+  const stale = k?.status === 'vault_key_mismatch' && !resealing ? warnBox('금고와 복구 코드가 다릅니다', '비밀 열쇠 금고가 다른 코드로 잠겨 있습니다. 금고를 잠근 코드로 USB 파일을 만들거나, 지금 코드로 금고를 다시 잠가 주세요.') : '';
+  const recommendExisting = tab === 'existing' && k?.status === 'envelope_stale';
+  const choose = resealing ? '' : `${vgroup('1. 코드 만들기')}
+    ${picks('코드 만들기', [pick('ct', 'new', tab === 'new', '새 복구 코드 만들기', '새 코드를 만들어 종이에 적고 USB 파일도 새로 만듭니다.'),
+      pick('ct', 'existing', tab === 'existing', '기존 코드로 USB 파일만 다시 만들기', recommendExisting ? '지금은 이쪽을 권합니다. 새 코드를 만들지 않고 종이에 적어 둔 코드로 최신 비상 파일만 만듭니다.'
+        : tab === 'new' ? '종이에 적어 둔 코드가 이미 있으면 새 코드 없이 비상 파일만 갱신합니다.' : '새 코드를 만들지 않고 종이에 적어 둔 코드로 최신 비상 파일만 만듭니다.')])}
+    ${vgroup('2. 보관 방식')}
+    ${picks('보관 방식', [pick('ck', 'split', !aio, '나눠 보관(권장)', '종이 복구 코드와 USB 비상 파일을 따로 둡니다. 둘 다 있어야 백업이 열립니다.'),
+      pick('ck', 'all-in-one', aio, '한 파일에 함께 보관(주의)', 'USB 파일 하나에 코드까지 함께 담습니다. 그 파일만 있으면 누구나 백업을 엽니다.')])}
+    ${aio ? check('code-aio-ok', vt?.aioOk === true, '이 USB 파일 하나로 모든 백업과 비밀 열쇠를 열 수 있으므로 분실 시 즉시 분실 신고가 필요합니다') : ''}
+    ${tab === 'existing' ? codeIn('code-exist', '종이에 적어 둔 복구 코드', !!vt?.show?.['code-exist']) : ''}`;
+  // F3: 저장을 마친 초안은 종이에 적고 인쇄할 수 있게 남기되, 같은 초안으로 다시 저장하는 단추는 보이지 않는다
+  const spent = !!draft && !!saved && !vt?.recordError;
+  const bottom = resealing ? '' : actsSplit([tab === 'new' && !draft ? { id: 'code-draft', label: '새 코드 만들기', kind: 'main', disabled: run }
+      : spent ? { id: 'code-print', label: '인쇄', kind: 'main', disabled: run }
+      : { id: 'code-save', label: 'USB에 비상 파일 저장', kind: 'main', disabled: !canSave },
+    draft && !spent ? { id: 'code-print', label: '인쇄', kind: 'line', disabled: run } : null,
+    draft ? { id: 'code-redraft', label: '코드 다시 만들기', kind: 'link', disabled: run } : null,
+    { id: 'home', label: '다음에 하기', kind: 'link' }], `<span class="hint">${tab !== 'new' ? '종이 코드는 그대로 두고, 지금 백업에 맞는 비상 파일만 새로 만듭니다.'
+    : aio ? '이 창에 표시된 초안은 10분 뒤 지워집니다. 저장한 USB 파일에는 코드가 함께 들어갑니다.' : '이 창에 표시된 초안은 10분 뒤 지워지며 이 PC에는 저장하지 않습니다.'}</span>`);
+  const l = `${kick(`${h(s?.device || '이 PC')} · 되찾는 길`)}${say('복구 코드를', '종이와 USB에 나눠 두세요.')}
+    ${then('Google 계정에 들어갈 수 없을 때, 종이에 적은 복구 코드와 USB의 비상 복구 파일로 백업과 비밀 열쇠 금고(SSH 열쇠 · .env 파일)를 엽니다.')}
+    ${recordWarn}${stale}${errBox(vt?.codeError)}
+    ${choose}
+    ${done}${reseal}
+    ${bottom}`;
+  const codePanel = draft ? `<div class="print-area">${panel('업무 백업 · 복구 코드', `만든 날 ${h(atKo(draft.createdAt))} · 백업 확인 번호 <span class="num">${h(draft.repositoryShort || '')}</span>`, `<div class="code">${grid(Array.isArray(draft.groups) ? draft.groups : [])}
+    <p class="foot">맨 앞의 <b>SYNK-RK1</b>도 함께 적어 두세요. 새 PC 첫 화면의 <b>「복구 코드로 되살리기」</b>에서 USB 파일을 고른 뒤 이 글자를 넣습니다.</p>
+    <p class="foot print-note">${h(PRINT_NOTE)}</p></div>`)}</div>` : '';
+  const r = `${codePanel}${kitPanel(s)}`;
+  return { kind: 'flow', tone: k?.status === 'envelope_stale' || k?.status === 'vault_key_mismatch' ? 'warn' : 'ok', here: '복구 코드', top: TOP, back: 'home', html: flow(l, r), acts: { home: { id: 'home', to: 'home' } } };
+}
+
+/* ── 복구 코드로 되살리기(Google 없이 열기) ─────────────────── */
+export function codeOpenScreen(s, vt = {}) {
+  const kit = vt?.kit || null, run = runAny(vt), ok = vt?.extOk === true;
+  const how = kit ? (kit.mode === 'all-in-one' ? '한 파일에 함께 보관' : '나눠 보관') : '';
+  const st = (n, done, now) => (done ? 'done' : now ? 'now' : 'wait');
+  const step = (n, cls, title, body) => `<div class="step ${cls}"><span class="n">${n}</span><div><h4>${title}</h4>${body}</div></div>`;
+  const codeStep = !kit ? '<p>나눠 보관한 파일이면 종이에 적은 복구 코드를 함께 넣습니다.</p>'
+    : kit.needsCode ? codeIn('code-open-in', '종이에 적어 둔 복구 코드', !!vt?.show?.['code-open-in']) : '<p>이 파일에는 코드가 함께 들어 있어 따로 넣지 않습니다.</p>';
+  const l = `${kick('Google 계정 없이 열기')}${say('복구 코드로', '백업을 엽니다.')}
+    ${then('USB에 저장해 둔 비상 복구 파일을 고르고, 나눠 보관했다면 종이에 적은 복구 코드를 함께 넣으세요. 이 PC는 파일을 되살리기만 하는 연결로 열립니다.')}
+    ${errBox(vt?.openError, '열지 못했습니다')}
+    <div class="steps rise i3">
+      ${step(1, st(1, !!kit, !kit), '비상 복구 파일 고르기', `${kit ? `<p>${kit.mode === 'all-in-one' ? '파일 고름 · 한 파일에 함께 보관' : '파일 고름 · 나눠 보관'}</p>` : '<p>USB에 저장한 비상 복구 파일을 고릅니다.</p>'}<div class="lk">${small('open-pick', kit ? '다른 파일 고르기' : '파일 고르기', '', run)}</div>`)}
+      ${step(2, st(2, ok, !!kit && !ok), '직접 만든 파일인지 확인', check('open-ok', ok, 'Google 계정 대조 없이 외부 복구 파일로 엽니다. 본인이 직접 만든 파일임을 확인했습니다.', !kit))}
+      ${step(3, st(3, false, !!kit && ok), kit && !kit.needsCode ? '코드는 파일에 함께 있음' : '복구 코드 넣기', codeStep)}
+    </div>
+    ${acts([{ id: 'open-go', label: '백업 열기', kind: 'main', disabled: !kit || !ok || run }, { id: 'home', label: '돌아가기', kind: 'link' }])}`;
+  const info = kit ? `<div class="rows">${row('보관 방식', h(how))}${row('만든 날', h(atKo(kit.createdAt)))}${row('백업 확인 번호', `<span class="num">${h(kit.repositoryShort || '')}</span>`)}</div>` : '<p class="empty">아직 고른 파일이 없습니다.</p>';
+  const r = panel('고른 비상 복구 파일', kit ? h(how) : '', `${info}
+    <h3>알아 두세요</h3><div class="notes">${[
+      'Google 계정을 거치지 않고 이 파일과 코드만으로 엽니다. 남이 건넨 파일은 열지 마세요.',
+      '열린 뒤에는 일반 파일 되살리기와 비밀 열쇠 금고(SSH 열쇠 · .env 파일)에서 자료를 꺼낼 수 있습니다. 이어서 백업하려면 Google 로그인이 필요합니다.',
+      ...(kit?.hasWarning || kit?.mode === 'all-in-one' ? ['코드까지 함께 담긴 파일입니다. 연 뒤에는 그 USB를 안전한 곳에 두거나 분실 신고를 검토해 주세요.'] : []),
+    ].map((t) => `<p class="note">${h(t)}</p>`).join('')}</div>`);
+  return { kind: 'flow', tone: vt?.openError ? 'warn' : 'setup', here: '복구 코드로 되살리기', top: TOP, back: 'home', html: flow(l, r), acts: { home: { id: 'home', to: 'home' } } };
+}
+
+/* ── 비밀 열쇠 금고 ─────────────────── */
+/** 고른 파일인지 — 창이 바꾼 고름이 없으면, 사라진 채 금고에만 남은 파일 말고는 모두 고른다 */
+export function vaultPicked(c, picks) {
+  if (picks && Object.hasOwn(picks, c.id)) return picks[c.id] === true;
+  return !(c.inVault && c.stale && !c.mtime);
+}
+export function vaultCandidates(vt) {
+  const seen = new Set(), out = [];
+  for (const c of [...(Array.isArray(vt?.scan?.candidates) ? vt.scan.candidates : []), ...(Array.isArray(vt?.picked) ? vt.picked : [])]) if (c && typeof c.id === 'string' && !seen.has(c.id)) { seen.add(c.id); out.push(c); }
+  return out;
+}
+const REJECT_GROUP = (list) => {
+  const by = {};
+  for (const r of list) { const k = r?.reason || 'other'; (by[k] ||= []).push(r); }
+  return Object.entries(by).map(([reason, xs]) => `<div class="fl plain"><span class="nm">${h(xs.slice(0, 3).map((x) => x?.name || '이름 없음').join(', '))}${xs.length > 3 ? ` 외 ${h(count(xs.length - 3))}개` : ''}</span><span class="vl">${h(count(xs.length))}개</span><span class="ds">${h(vaultRejectKo(reason))}</span></div>`).join('');
+};
+const kitMismatch = (s) => s?.recoveryKitStatus?.status === 'vault_key_mismatch' || s?.recoveryKitStatus?.vaultKeyMismatch === true;
+function statusBoxes(s) {
+  const out = [];
+  // F1: 새 코드로 비상 복구 파일을 만들었는데 금고는 아직 예전 코드로 잠겨 있다 — 새 코드로 다시 잠그라고 먼저 말한다
+  if (kitMismatch(s)) out.push(warnBox('비상 복구 파일과 금고의 복구 코드가 다릅니다', '지금 비상 복구 파일을 만든 새 복구 코드로 금고를 다시 잠가 주세요. 예전 코드로 잠그면 새 비상 복구 파일과 계속 어긋납니다.'));
+  if (!s.lastSecretVault?.id) out.push(warnBox('첫 금고를 잠가 주세요', '첫 금고를 잠그면 일반 백업이 이어집니다. 그때까지는 백업을 쉽니다.'));
+  if (s.secretVaultMissing) out.push(warnBox('보관된 금고를 찾지 못했습니다', '보관된 금고를 찾지 못했습니다. 복구 코드로 다시 잠가 주세요.'));
+  if (s.secretVaultStale) {
+    // 바뀐 파일과 확인하지 못한 파일은 따로 말한다 — 읽지 못한 파일을 바뀌었다고 하지 않는다
+    const { changed, unread } = vaultStaleCounts(s);
+    const e = s.lastSecretVaultError?.auto ? s.lastSecretVaultError : null;
+    const text = `${changed > 0 ? `바뀐 파일 ${count(changed)}개가 금고 속 내용과 다릅니다. ` : ''}${unread > 0 ? `파일 ${count(unread)}개는 상태를 확인하지 못했습니다. ` : ''}${changed > 0 ? '복구 코드로 다시 잠가 주세요.' : '파일이 그 자리에 있는지 확인한 뒤 「다시 찾기」를 눌러 주세요.'}${e ? ` 저절로 다시 잠그지 못한 까닭: ${failureText(e.code)}` : ''}`;
+    out.push(warnBox(changed > 0 ? '잠근 뒤 바뀐 파일이 있습니다' : '금고 파일 상태를 확인하지 못했습니다', text));
+  }
+  const pp = s.secretVaultPriorPlain;
+  if (pp) {
+    const parts = [pp.priorSnapshotsRemain ? '금고를 켜기 전에 만든 백업이 아직 남아 있어, 그 안의 예전 .env와 SSH 열쇠를 읽을 수 있습니다.' : '금고를 켜기 전에 만든 백업은 목록에서 지웠습니다.',
+      pp.packResiduePossible ? '지운 뒤에도 조각이 한동안 남을 수 있습니다.' : '', pp.keysRotated ? '열쇠는 이미 새로 바꾸셨습니다.' : '지금 쓰는 SSH 열쇠와 연결 열쇠를 새로 발급해 바꿔 두시길 권합니다.'].filter(Boolean).join(' ');
+    const ppTitle = pp.priorSnapshotsRemain ? '금고 전 백업에 예전 열쇠가 남아 있습니다' : pp.packResiduePossible ? '금고 전 백업 조각이 남아 있을 수 있습니다' : '금고 전 백업 목록은 지웠습니다';
+    out.push(`<div class="box warn rise i3"><b>${h(ppTitle)}</b>${h(parts)}${pp.keysRotated ? '' : `<div class="act">${small('vault-rotated', '열쇠 교체 완료')}</div>`}</div>`);
+  }
+  return out.join('');
+}
+function sealPanel(s, vt) {
+  const list = vaultCandidates(vt), run = runAny(vt);
+  const tools = `<div class="selbar"><span>${list.length ? `<b>${count(list.filter((c) => vaultPicked(c, vt?.picks)).length)}개</b> 고름 · ${count(list.length)}개 찾음` : ' '}</span><span>${small('vault-rescan', '다시 찾기', '', run || vt?.scan === undefined)} ${small('vault-pick', '다른 파일 고르기', '', run)}</span></div>`;
+  let body;
+  if (vt?.scanError) body = `<p class="empty">${h(vaultFailureText(vt.scanError))} 「다시 찾기」를 눌러 주세요.</p>`;
+  else if (vt?.scan === undefined) body = '<p class="empty">이 PC의 SSH 열쇠와 백업하는 폴더의 .env 파일을 찾는 중입니다.</p>';
+  else if (!list.length) body = '<p class="empty">담을 파일을 찾지 못했습니다. 「다른 파일 고르기」로 직접 골라 주세요.</p>';
+  else body = `<div class="files vfiles" role="group" aria-label="금고에 담을 파일">${list.map((c) => {
+    const on = vaultPicked(c, vt?.picks), tags = [c.inVault ? '잠김' : '', c.stale ? '바뀜' : ''].filter(Boolean).join(' · ');
+    return `<div class="fl vf"><label class="vchk"><input type="checkbox" data-act="vault-cand" data-cand="${h(c.id)}"${on ? ' checked' : ''}${run ? ' disabled' : ''}><span class="nm">${h(c.name || '이름 없음')}</span></label><span class="vl">${h(tags)}</span>`
+      + `<span class="ds">${h(vaultKindKo(c.kind))}${Number.isFinite(c.size) ? ` · ${h(size(c.size))}` : ''} · ${h(c.folder || '')}</span></div>`;
+  }).join('')}</div>`;
+  const rej = [...(Array.isArray(vt?.scan?.rejected) ? vt.scan.rejected : []), ...(Array.isArray(vt?.pickRejected) ? vt.pickRejected : [])];
+  const rejHtml = rej.length ? `<h3>담지 않는 파일</h3><div class="files">${REJECT_GROUP(rej)}</div>${rej.some((r) => r?.reason === 'ai_login_token') ? '<p class="foot">AI 구독 로그인 파일은 어떤 경우에도 금고에 담지 않습니다. 새 PC에서 다시 로그인해 주세요.</p>' : ''}` : '';
+  const more = vt?.scan?.truncated ? '<p class="foot">.env 파일이 많아 200개까지만 찾았습니다. 더 필요하면 「다른 파일 고르기」로 직접 골라 주세요.</p>' : '';
+  return panel('금고에 담을 파일', '값은 화면에 보이지 않습니다', `${tools}${body}${more}${rejHtml}`);
+}
+/** 보관된 금고 목록 · 되살린 결과(복구 전용 PC는 이것만, 백업하는 PC는 「보관된 금고 확인 · 되살리기」 쪽) */
+function listPanel(s, vt) {
+  const run = runAny(vt), list = Array.isArray(vt?.list) ? vt.list : null, kitKey = s?.recoveryKitStatus?.kit?.keyId || null;
+  const head = `<div class="selbar"><span>${list ? `${count(list.length)}개` : ' '}</span><span>${small('vault-list', list ? '다시 불러오기' : '보관된 금고 불러오기', '', run)}</span></div>`;
+  let body;
+  if (vt?.listError) body = `<p class="empty">${h(vaultFailureText(vt.listError))}</p>`;
+  else if (busy(vt, 'vault-list')) body = '<p class="empty">보관된 금고를 불러오는 중입니다.</p>';
+  else if (!list) body = '<p class="empty">「보관된 금고 불러오기」를 누르면 이 백업에 보관된 금고 판을 보여 드립니다.</p>';
+  else if (!list.length) body = '<p class="empty">보관된 금고가 없습니다.</p>';
+  else {
+    // 고른 판 하나만 Tab으로 들어오고(없으면 첫 판), 판 사이는 화살표로 옮긴다(app.js)
+    const hasSelected = list.some((x) => x.id === vt?.snap);
+    body = `<div class="files" role="radiogroup" aria-label="보관된 금고">${list.map((x, idx) => {
+    const on = vt?.snap === x.id, who = x.hostname || (x.deviceId ? `기기 ${x.deviceId.slice(0, 6)}` : '기기 모름');
+    return `<button class="fl" type="button" role="radio" aria-checked="${on}" tabindex="${on || (!hasSelected && idx === 0) ? 0 : -1}" data-act="vault-snap" data-snap="${h(x.id)}"${run ? ' aria-disabled="true"' : ''}><span class="cb" aria-hidden="true"></span><span class="nm">${h(atKo(x.at))}</span><span class="vl">${h(who)}</span>`
+      + `<span class="ds">열쇠 번호 <span class="num">${h(String(x.keyId || '').slice(0, 8) || '모름')}</span>${kitKey && x.keyId === kitKey ? ' · 지금 비상 복구 파일과 같은 코드' : ''}</span></button>`;
+  }).join('')}</div>`;
+  }
+  return `${panel('보관된 금고', '', `${head}${body}`)}${resultPanel(vt)}`;
+}
+function inspectHtml(info) {
+  if (!info || typeof info !== 'object') return '';
+  const pubs = Array.isArray(info.sshPublicKeys) ? info.sshPublicKeys : [], hosts = Array.isArray(info.sshHosts) ? info.sshHosts : [];
+  const envs = Array.isArray(info.envFiles) ? info.envFiles : [], others = Array.isArray(info.otherFiles) ? info.otherFiles : [];
+  const sec = (title, items) => `<h3>${h(title)}</h3>${items.length ? `<div class="files">${items.join('')}</div>` : '<p class="foot">없음</p>'}`;
+  return sec('SSH 공개 열쇠 지문', pubs.map((p) => `<div class="fl plain"><span class="nm">${h(String(p?.relPath || '').split('/').pop() || '이름 없음')}</span><span class="vl"></span><span class="ds num">${p?.fingerprint ? `지문 ${h(String(p.fingerprint).replace(/^[A-Z0-9-]+:/i, ''))}` : '지문을 읽지 못함'}</span></div>`))
+    + sec('SSH 접속 호스트', hosts.map((x) => `<div class="fl plain"><span class="nm">${h(x)}</span><span class="vl"></span></div>`))
+    + sec('.env 파일', envs.map((x) => `<div class="fl plain"><span class="nm">${h(String(x || '').split(/[\\/]/).pop())}</span><span class="vl"></span><span class="ds">${h(x)}</span></div>`))
+    + sec('그 밖의 파일', others.map((x) => `<div class="fl plain"><span class="nm">${h(String(x?.relPath || '').split(/[\\/]/).pop() || '이름 없음')}</span><span class="vl">${h(vaultKindKo(x?.kind))}</span><span class="ds">${h(x?.relPath || '')}</span></div>`));
+}
+function resultPanel(vt) {
+  if (vt?.resultError) return panel('결과', '', `<p class="empty">${h(vaultFailureText(vt.resultError))}</p>`);
+  const res = vt?.result;
+  if (!res) return '';
+  const v = res.value || {};
+  if (res.kind === 'inspect' || v.blocked) {
+    const info = res.kind === 'inspect' ? v : v.inspect;
+    // 잃어버린 PC일 때만 「폐기할 목록」이다. 고장 · 교체로 먼저 본 목록은 금고에 담긴 것을 보여 줄 뿐이다
+    if (v.blocked || res.reason === 'lost_or_stolen') return panel('폐기할 열쇠 목록', '디스크에 쓰지 않음', `<p class="foot">이 PC에는 아무것도 쓰지 않았습니다. 아래 열쇠는 잃어버린 PC에도 있으니, 쓰는 곳에서 폐기하고 새로 발급해 주세요.</p>${inspectHtml(info)}`);
+    return panel('금고에 담긴 열쇠 목록', '디스크에 쓰지 않음', `<p class="foot">이 PC에는 아무것도 쓰지 않고 금고에 담긴 목록만 먼저 확인했습니다.</p>${inspectHtml(info)}`);
+  }
+  const results = Array.isArray(v.results) ? v.results : [];
+  const skipped = results.filter((x) => x?.status && x.status !== 'restored');
+  const pairs = Array.isArray(v.pairs) ? v.pairs.filter((p) => p?.status === 'partial' || p?.status === 'partial_concurrent') : [];
+  const rows = results.map((x) => `<div class="fl plain"><span class="nm">${h(String(x?.relPath || '').split(/[\\/]/).pop() || '이름 없음')}</span><span class="vl">${h(vaultResultKo(x?.status))}</span><span class="ds">${h(vaultKindKo(x?.kind))}${x?.target ? ` · ${h(x.target)}` : ''}</span></div>`).join('');
+  const out = skipped.length && res.target === 'mapped_projects'
+    ? `<div class="act">${small('vault-skipped-out', '건너뛴 파일 별도 안전 폴더로 꺼내기')}</div><p class="foot">복구 코드를 다시 넣은 뒤 누르면, 건너뛴 파일 ${h(count(skipped.length))}개만 고른 안전 폴더에 꺼냅니다.</p>${vt?.skippedError ? `<p class="foot">꺼내지 못했습니다. ${h(vaultFailureText(vt.skippedError))}</p>` : ''}` : '';
+  return panel('되살린 결과', `되살림 ${h(count(Number(v.restored) || 0))}개 · 모두 ${h(count(results.length))}개`, `${pairs.length ? '<p class="foot">SSH 열쇠 쌍 가운데 한쪽만 놓였습니다. 그 열쇠는 쓰기 전에 짝이 맞는지 확인해 주세요.</p>' : ''}${rows ? `<div class="files">${rows}</div>` : '<p class="empty">놓은 파일이 없습니다.</p>'}${out}`);
+}
+function restoreLeft(s, vt, inBackup) {
+  const run = runAny(vt), reason = vt?.reason === 'lost_or_stolen' ? 'lost_or_stolen' : 'broken_or_replaced', lost = reason === 'lost_or_stolen', lostOk = vt?.lostOk === true;
+  const target = vt?.target === 'mapped_projects' ? 'mapped_projects' : 'safe_folder', can = !!vt?.snap && !run;
+  return `${picks('되살리는 까닭', [pick('vr', 'broken_or_replaced', !lost, 'PC 고장 또는 교체', '새 PC에 열쇠를 되살립니다.'),
+      pick('vr', 'lost_or_stolen', lost, 'PC 분실 또는 도난', '디스크에 쓰지 않고 폐기하고 바꿀 열쇠 목록만 먼저 확인합니다.')])}
+    ${lost ? check('vault-lost-ok', lostOk, '분실한 PC의 열쇠를 폐기하고 교체해야 함을 이해했으며 이 PC에 복원합니다') : ''}
+    ${lost && !lostOk ? notes(['체크하지 않으면 디스크에는 아무것도 쓰지 않고, 폐기할 열쇠 목록만 보여 드립니다.']) : ''}
+    ${!lost || lostOk ? picks('놓을 자리', [pick('vt', 'safe_folder', target === 'safe_folder', '별도 안전 폴더로 꺼내기(권장)', '동기화 폴더와 백업하는 폴더 밖의 폴더를 골라 꺼냅니다.'),
+      pick('vt', 'mapped_projects', target === 'mapped_projects', '옮겨 온 프로젝트 자리에 놓기', '건너뛴 파일은 결과에서 바로 안전 폴더로 꺼낼 수 있습니다.')]) : ''}
+    ${codeIn('vault-rcode', '금고를 잠근 복구 코드', !!vt?.show?.['vault-rcode'])}
+    ${acts([{ id: 'vault-restore', label: lost && !lostOk ? '폐기할 목록 받기' : '비밀 열쇠 되살리기', kind: 'main', disabled: !can }, !lost || lostOk ? { id: 'vault-inspect', label: lost ? '폐기할 목록 먼저 보기' : '담긴 목록 먼저 보기', kind: 'line', disabled: !can } : null,
+      inBackup ? { id: 'vault-tab-seal', label: '금고 잠그기로 돌아가기', kind: 'link' } : { id: 'home', label: '돌아가기', kind: 'link' }],
+      `<span class="hint">${vt?.snap ? '고른 금고 판을 이 코드로 엽니다.' : '오른쪽에서 보관된 금고 판을 먼저 골라 주세요.'}</span>`)}`;
+}
+export function vaultScreen(s, vt = {}, now = Date.now()) {
+  const st = s || {}, device = h(st.device || '이 PC'), run = runAny(vt);
+  const base = { kind: 'flow', here: '비밀 열쇠 금고', top: TOP, back: 'home', acts: { home: { id: 'home', to: 'home' } } };
+  // 복구 전용 연결(복구 코드로 연 PC · 되살리기만 하는 PC)은 보관된 금고를 확인하고 되살리기만 한다
+  if (st.mode === 'restore') {
+    const l = `${kick(`${device} · 되살리기만 하는 연결`)}${say('보관된 금고에서', '비밀 열쇠를 꺼냅니다.')}
+      ${then('SSH 열쇠와 .env 파일은 복구 코드로 잠근 금고에 따로 있습니다. 같은 복구 코드로 열어 이 PC에 되살리거나, 잃어버린 PC에서 폐기할 열쇠를 확인합니다.')}
+      ${restoreLeft(st, vt, false)}`;
+    return { ...base, tone: 'moved', html: flow(l, listPanel(st, vt)) };
+  }
+  if (st.secretVaultEnabled !== true) {
+    const l = `${kick(`${device} · 비밀 열쇠 금고 꺼짐`)}${say('SSH 열쇠와 .env 파일을', '복구 코드로 따로 잠급니다.')}
+      ${then('켜면 SSH 열쇠(서버·Git 접속 열쇠)와 .env 설정 파일은 일반 백업에 담지 않고, 복구 코드로만 열리는 금고에 따로 둡니다. Google 계정만으로는 이 금고를 열 수 없습니다.')}
+      ${notes(['켠 뒤에는 첫 금고를 잠글 때까지 백업을 쉽니다.', '복구 코드를 잃어버리면 금고를 열 수 없습니다. 먼저 복구 코드와 비상 복구 파일을 만들어 두세요.'])}
+      ${errBox(vt?.vaultError)}
+      ${acts([{ id: 'vault-enable', label: '비밀 열쇠 금고 켜기', kind: 'main', disabled: run }, { id: 'code', label: '복구 코드 만들기', kind: 'link' }])}`;
+    const r = panel('켜면 달라지는 것', '', `<div class="rows">${row('SSH 열쇠', '일반 백업에서 빼고 금고에 잠금')}${row('.env 파일', '일반 백업에서 빼고 금고에 잠금')}${row('여는 방법', '복구 코드')}${row('AI 구독 로그인', '어디에도 담지 않음')}</div>`);
+    return { ...base, tone: 'ok', html: flow(l, r), acts: { ...base.acts, code: { id: 'code', to: 'code' } } };
+  }
+  const tab = vt?.tab === 'restore' ? 'restore' : 'seal';
+  const tabs = `<div class="mvopt vtabs rise i2" role="group" aria-label="금고에서 할 일"><button type="button" data-act="vault-tab-seal" aria-pressed="${tab === 'seal'}">금고 잠그기</button><button type="button" data-act="vault-tab-restore" aria-pressed="${tab === 'restore'}">보관된 금고 확인 · 되살리기</button></div>`;
+  const tone = !st.lastSecretVault?.id || st.secretVaultMissing || st.secretVaultStale || st.secretVaultPriorPlain?.actionRequired ? 'warn' : 'ok';
+  if (tab === 'restore') {
+    const l = `${kick(`${device} · 비밀 열쇠 금고`)}${say('보관된 금고에서', '비밀 열쇠를 꺼냅니다.')}${tabs}${restoreLeft(st, vt, true)}`;
+    return { ...base, tone, html: flow(l, listPanel(st, vt)) };
+  }
+  const list = vaultCandidates(vt), chosen = list.filter((c) => vaultPicked(c, vt?.picks));
+  const removing = list.some((c) => c.inVault && !vaultPicked(c, vt?.picks)), auto = st.secretVaultAutoReseal !== false;
+  const l = `${kick(`${device} · 비밀 열쇠 금고`)}${say('비밀 열쇠를', '복구 코드로 잠급니다.')}${tabs}
+    ${then('SSH 열쇠(서버·Git 접속 열쇠)와 .env 설정 파일은 일반 백업에 담지 않고, 복구 코드로 잠근 금고에만 따로 둡니다.')}
+    ${statusBoxes(st)}${errBox(vt?.vaultError)}
+    <div class="rows tight rise i3">${row('이 PC 자동 갱신', auto ? '켜짐' : '꺼짐', small('vault-auto', auto ? '끄기' : '켜기', ` aria-label="${auto ? '자동 갱신 끄기' : '자동 갱신 켜기'}"`, run))}</div>
+    <p class="foot rise i3">${auto ? '잠근 파일이 바뀌면 저절로 다시 잠급니다. 금고 열쇠는 이 PC 보안 보관소에만 따로 두고 클라우드에는 보내지 않습니다.' : '자동 갱신이 꺼져 있습니다. 잠근 파일이 바뀌면 이 화면에서 복구 코드로 직접 다시 잠가 주세요.'}</p>
+    ${removing ? check('vault-removal-ok', vt?.removalOk === true, '이미 잠근 파일을 금고에서 빼는 것을 확인했습니다') : ''}
+    ${vt?.resealDraft ? box('방금 만든 새 복구 코드로 잠급니다', '복구 코드 화면에서 만든 새 코드로 잠그므로 코드를 다시 넣지 않아도 됩니다. 이 화면을 떠나면 새 코드는 닫힙니다.')
+      : codeIn('vault-code', '복구 코드', !!vt?.show?.['vault-code'], !st.lastSecretVault?.id ? '앞서 만들어 둔 복구 코드를 넣어 주세요. 아직 없다면 복구 코드 화면에서 먼저 만듭니다.' : kitMismatch(st) ? '지금 비상 복구 파일을 만든 새 복구 코드를 넣어 주세요.' : '금고를 잠근 코드와 같은 코드를 넣어 주세요. 새 코드로 바꾸려면 복구 코드 화면에서 먼저 만듭니다.')}
+    ${acts([{ id: 'vault-seal', label: '복구 코드로 금고 잠그기', kind: 'main', disabled: run || !chosen.length || (removing && vt?.removalOk !== true) }, { id: 'code', label: '복구 코드 화면', kind: 'link' }],
+      `<span class="hint">${chosen.length ? `고른 파일 ${count(chosen.length)}개를 잠급니다.` : '잠글 파일을 하나 이상 골라 주세요.'}${st.lastSecretVault?.at ? ` 마지막으로 잠근 때 ${h(whenKo(st.lastSecretVault.at, now))}.` : ''}</span>`)}`;
+  return { ...base, tone, html: flow(l, sealPanel(st, vt)), acts: { ...base.acts, code: { id: 'code', to: 'code' } } };
+}
+
+/* ── 토큰 제외 이어 하기 ─────────────────── */
+const STAGES = ['env', 'ai', 'sessions', 'git'];
+/** .env 이름 — 테두리 없이 고정폭 글자로 쉼표를 이어 한 덩어리로 적는다 */
+const keyList = (keys, max = 40) => `<span class="env-keys">${h(keys.slice(0, max).join(', '))}</span>${keys.length > max
+  ? `<details class="env-more"><summary>나머지 ${h(count(keys.length - max))}개 더 보기</summary><span class="env-keys">${h(keys.slice(max).join(', '))}</span></details>` : ''}`;
+function contPanels(r, counts) {
+  const env = Array.isArray(r?.env) ? r.env : [], mem = Array.isArray(r?.memories) ? r.memories : [], skills = Array.isArray(r?.skills) ? r.skills : [];
+  const git = Array.isArray(r?.git) ? r.git : [], c = counts || r?.counts || {}, cut = r?.truncated || {};
+  const p1 = panel('환경 변수 이름 목록', `.env ${count(Number(c.envFiles) || env.length)}개 · 이름 ${count(Number(c.envKeys) || 0)}개`, `<p class="foot">이름만 적었습니다. 값은 담지 않았으니 새 PC에서 다시 채워 주세요.</p>${env.length ? `<div class="files">${env.map((f) => {
+    const odd = f?.dialectConflict ? (Number.isFinite(f.uncertainKeys) ? `확인 못 한 이름 ${count(f.uncertainKeys)}개` : '확인 못 한 이름 있음') : f?.skipped ? (f.skipped === 'too_large' ? '너무 커서 건너뜀' : '읽지 못함') : '';
+    return `<div class="fl plain env"><span class="nm">${h(String(f?.path || '').split(/[\\/]/).pop())}</span><span class="vl${f?.dialectConflict ? ' warn' : ''}">${h(odd || `${count(Array.isArray(f?.keys) ? f.keys.length : 0)}개`)}</span><span class="ds">${h(f?.path || '')}</span>${Array.isArray(f?.keys) && f.keys.length ? keyList(f.keys) : ''}</div>`;
+  }).join('')}</div>` : '<p class="empty">찾은 .env 파일이 없습니다.</p>'}${cut.env ? '<p class="foot">많아서 앞의 200개만 보입니다.</p>' : ''}`);
+  const p2 = panel('AI 기억과 스킬 참고 사본', `기억 ${count(Number(c.memories) || mem.length)}개 · 스킬 ${count(Number(c.skills) || skills.length)}개`, `<h3>Claude 프로젝트 기억</h3>${mem.length ? `<div class="files">${mem.map((m) => `<div class="fl plain"><span class="nm">${h(m?.name || '이름 없음')}</span><span class="vl">${Number.isFinite(m?.size) ? h(size(m.size)) : ''}</span><span class="ds">${h(m?.originalProjectPath || m?.project || '')}</span></div>`).join('')}</div>` : '<p class="foot">없음</p>'}
+    <h3>AI 스킬</h3><p class="foot">참고 사본 전용입니다. 자동으로 실행되는 자리에는 놓지 않습니다.</p>${skills.length ? `<div class="files">${skills.map((x) => `<div class="fl plain"><span class="nm">${h(String(x?.relPath || '').split(/[\\/]/).filter(Boolean).slice(-2).join(' › ') || '이름 없음')}</span><span class="vl${x?.hasHooks ? ' warn' : ''}">${x?.hasHooks ? '훅(자동 실행 명령) 포함 · 직접 확인 필요' : ''}</span><span class="ds">${h(x?.root || '')}</span></div>`).join('')}</div>` : '<p class="foot">없음</p>'}`);
+  const p3 = panel('최근 14일 AI 대화 기록', '', `<div class="rows">${row('대상 파일', `${h(count(Number(c.sessions) || 0))}개`)}${row('모두 합한 크기', h(size(Number(c.sessionBytes) || 0)))}${row('민감한 정보 의심으로 뺀 파일', `${h(count(Number(c.excludedSecrets) || 0))}개`)}</div>`);
+  const p4 = panel('Git 작업 폴더 상태', `${count(Number(c.gitRepos) || git.length)}곳 · 커밋하지 않은 파일 ${count(Number(c.gitDirty) || 0)}개`, `${git.length ? `<div class="files">${git.map((g) => {
+    const remotes = Array.isArray(g?.remotes) ? g.remotes.filter((x) => x && x.url).map((x) => `${x.name}: ${x.url}`) : [];
+    const filt = g?.trackedScanSkipped || (Array.isArray(g?.filters) && g.filters.length);
+    return `<div class="fl plain git"><span class="nm">${h(String(g?.path || '').split(/[\\/]/).pop())}</span><span class="vl">${g?.detached ? '브랜치 밖' : h(g?.branch || '브랜치 모름')}</span><span class="ds">${h(g?.path || '')}</span>`
+      + `<span class="ds">${remotes.length ? h(remotes.join(' · ')) : '원격 주소 없음'} · ${filt ? `스테이징했거나 새로 만든 파일 ${h(count(Number(g?.dirty) || 0))}개 · 고친 추적 파일은 직접 확인` : `커밋하지 않은 파일 ${h(count(Number(g?.dirty) || 0))}개`}${g?.statusError ? ' · 상태를 다 읽지 못함' : ''}</span>${filt ? '<span class="why">필터가 설정된 폴더는 추적 파일 비교를 건너뛰었습니다.</span>' : ''}</div>`;
+  }).join('')}</div><p class="foot">원격 주소에 들어 있던 로그인 정보는 지우고 보여 드립니다.</p>` : '<p class="empty">찾은 Git 작업 폴더가 없습니다.</p>'}`);
+  return `${p1}${p2}${p3}${p4}`;
+}
+export function continuityScreen(s, vt = {}, now = Date.now()) {
+  const sum = s?.continuity || {}, full = vt?.cont || null, status = sum.status || full?.status || 'idle', running = status === 'running';
+  const stage = sum.stage || full?.stage || null, idx = STAGES.indexOf(stage);
+  const prog = running ? `<div class="steps rise i3">${STAGES.map((k, i) => `<div class="step ${i < idx ? 'done' : i === idx ? 'now' : 'wait'}"><span class="n">${i + 1}</span><div><h4>${h(CONTINUITY_STAGE_KO[k])}</h4></div></div>`).join('')}</div>` : '';
+  const said = status === 'canceled' ? '훑기를 그만두었습니다. 「다시 훑기」로 처음부터 다시 훑습니다.' : status === 'failed' ? failureText(sum.error || full?.error || 'CONTINUITY_FAILED')
+    : status === 'done' && (sum.at || full?.at) ? `${whenKo(sum.at || full.at, now)}에 훑은 목록입니다.` : '';
+  const l = `${kick('토큰 제외 이어 하기')}${say('새 PC로 옮길 때', '다시 채울 목록을 훑습니다.')}
+    ${then('비밀번호와 로그인 토큰은 담지 않고, .env 이름, AI 기억과 스킬, 최근 대화, Git 작업 폴더 상태만 점검표로 정리합니다.')}
+    ${prog}${said ? notes([h(said)]) : ''}
+    ${running ? acts([{ id: 'cont-cancel', label: '그만두기', kind: 'line' }, { id: 'home', label: '돌아가기', kind: 'link' }], '<span class="hint">훑는 동안에도 다른 화면으로 옮기거나 설정을 열 수 있습니다.</span>')
+      : acts([{ id: 'cont-rescan', label: status === 'idle' ? '훑기' : '다시 훑기', kind: 'main', disabled: busy(vt, 'cont-rescan') }, { id: 'vault', label: '비밀 열쇠 금고 열기', kind: 'link' }])}`;
+  const r = full?.result ? contPanels(full.result, sum.counts) : panel('이어 할 목록', '', `<p class="empty">${running ? '훑는 중입니다. 끝나면 여기에 목록이 보입니다.' : status === 'done' ? '목록을 읽는 중입니다.'
+    : status === 'canceled' ? '훑기를 그만두어 목록을 만들지 않았습니다.' : status === 'failed' ? '목록을 훑지 못했습니다. 「다시 훑기」로 다시 시도해 주세요.' : '아직 훑지 않았습니다.'}</p>`);
+  return { kind: 'flow', tone: running ? 'run' : status === 'failed' ? 'warn' : 'ok', here: '토큰 제외 이어 하기', top: TOP, back: 'home', html: flow(l, r),
+    acts: { home: { id: 'home', to: 'home' }, vault: { id: 'vault', to: 'vault' } } };
+}

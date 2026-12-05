@@ -7,9 +7,10 @@ import { count, dayKo, josa, placesKo, size, timeKo, whenKo } from './ko-format.
 import { folderName, undoWindow, startStep, writerName, deviceLine, GOOGLE_STEP, pickedSources, restorePlace, sameOf, afterUndo,
   moveJob, moveRows, moveVolumes, moveKitNote, moveDeviceName, moveStopText, moveCounts, moveGroups, moveTitle, moveTakeList, moveFresh, moveLeft, placeKo,
   moveRechoose, moveStopCode, moveBigFolders, folderSubjectKo, tooBigKept, oldWho, oldFolders, oldWhere, oldFailText, OLD_NO_SPLIT_THEN, moveProgress, etaKo, COUNT_PART, moveRoots, appsRows, appsPhase, appsOutcome, settingRows, checksLeft, wingetText, APPS_MAX,
-  appsJob, appsSettings, appsUnrestored, movedHere, AI_TOOL_ROWS, REST_MAX, MASK_MAX, MASK_LEN, massOf, massModel, massBigOf, leftOutOf, leftOutCountKo, leftOutName, UNNAMED } from './screen-model.js';
+  appsJob, appsSettings, appsUnrestored, movedHere, AI_TOOL_ROWS, REST_MAX, MASK_MAX, MASK_LEN, massOf, massModel, massBigOf, leftOutOf, leftOutCountKo, leftOutName, UNNAMED, kitRow, vaultRow, continuityRow } from './screen-model.js';
 import { EX, FAKE } from './fake-screens.js';
 import { failureText } from './state-store.js';
+import { codeScreen, codeOpenScreen, vaultScreen, continuityScreen } from './vault-view.js';
 
 export const h = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 const pp = (w, pair) => josa(w, pair).slice(String(w).length);
@@ -91,9 +92,13 @@ export function homeScreen(m, acct = null, s = null) {
   const ack = !!acct?.googleAck, stepAck = m.googleStep ? stepAckOf(ack) : '';
   // 도는 중인 단추(acct.running)와, Google 걸음을 확인하기 전의 계정 단추는 막는다
   const actions = m.actions.map((a) => (acct?.running === a.id || (m.googleStep && !ack && a.account) ? { ...a, disabled: true } : a));
-  const html = `<div class="in">${kick(h(m.kick))}${say(h(m.title))}${then(h(m.sub))}${box(m.box)}${box(solioBoxOf(acct?.solioBox, s, m))}${stepAck}${notes((m.notes || []).map(h), m.id === 'home-leftout' ? ' lo' : '')}${link}${done}${homeRows(m)}${acts(actions.map((a) => ({ ...a })), `${hintOf(m, acct)}${gcancel(acct)}`)}</div>`;
+  // 비밀 열쇠 금고의 보조 알림 줄은 확인서 아래, 금고 고리는 할 일 줄의 밑줄 글자로 둔다(vaultNotice · vaultLink)
+  const vnote = m.vaultNotice ? `<div class="notes vnote rise i4"><p class="note">${h(m.vaultNotice)}</p></div>` : '';
+  const vlink = m.vaultLink ? `<button class="lnk" type="button" data-act="${h(m.vaultLink.id)}">${h(m.vaultLink.label)} ${I.rarr}</button>` : '';
+  const html = `<div class="in">${kick(h(m.kick))}${say(h(m.title))}${then(h(m.sub))}${box(m.box)}${box(solioBoxOf(acct?.solioBox, s, m))}${stepAck}${notes((m.notes || []).map(h), m.id === 'home-leftout' ? ' lo' : '')}${link}${done}${homeRows(m)}${vnote}${acts(actions.map((a) => ({ ...a })), `${vlink}${hintOf(m, acct)}${gcancel(acct)}`)}</div>`;
   const map = {}; for (const a of m.actions) map[a.id] = a; if (m.googleStep) map['google-ack'] = { id: 'google-ack' }; for (const x of links) map[x.to] = { id: x.to, to: x.to }; if (r?.act) map[r.act.id] = r.act;
   if (m.hintAct) map[m.hintAct.id] = { id: m.hintAct.id };
+  if (m.vaultLink) map[m.vaultLink.id] = { id: m.vaultLink.id, to: m.vaultLink.to };
   return { kind: 'home', tone: m.tone, here: '백업·복구', top: [{ id: 'drawer', label: '설정' }], html, acts: map };
 }
 
@@ -164,7 +169,7 @@ function start1(s, acct, now, fake) {
     ${denied}${full || notes(['<b>SYNK도 백업 내용을 열 수 없습니다.</b> 여는 열쇠는 내 Google 계정에만 맡깁니다.', '그래서 Google 계정에 들어갈 수 있는 사람은 백업도 열 수 있습니다. <b>Google 2단계 인증을 켜 두세요.</b>'])}
     ${acts([{ id: 'google', label: signing ? '브라우저에서 계속해 주세요' : limit ? '다시 시작' : 'Google로 시작', kind: 'main', icon: 'google', disabled: signing || revoking }], `<span class="hint">${h(hint)}</span>${revoking ? '' : gcancel(acct)}<p class="alt"><span>Google 계정에 들어갈 수 없나요?</span><button class="lnk sm" type="button" data-act="code-in">복구 코드로 되살리기</button></p>`)}
     <p class="foot rise i6">${h(EX.telemetry)}</p></div>`;
-  return { kind: 'home', tone: 'setup', here: '백업·복구', top: [], html, acts: { google: { id: 'google', call: 'signInGoogle', signin: true }, 'code-in': { id: 'code-in', pending: '복구 코드' } } };
+  return { kind: 'home', tone: 'setup', here: '백업·복구', top: [], html, acts: { google: { id: 'google', call: 'signInGoogle', signin: true }, 'code-in': { id: 'code-in', to: 'code-open' } } };
 }
 
 function start2Example() {
@@ -1231,20 +1236,7 @@ function lost2() {
     acts: { next: { id: 'next', to: 'home' } } };
 }
 
-/* ── 복구 코드 ─────────────────────────────── */
-function code(s) {
-  const l = `${kick('되찾는 길 · 첫 주 안에 한 번')}${say('복구 코드를', '한 장 만들어 두세요.')}${then('Google 계정에 들어갈 수 없을 때 이 종이 한 장으로 백업을 엽니다.')}
-    <div class="box rise i3"><b>이 종이를 가진 사람은 백업을 열 수 있습니다</b>금고나 서랍처럼 PC와 떨어진 곳에 두세요. 백업하는 폴더나 OneDrive 폴더 안에는 저장할 수 없습니다.</div>
-    ${acts([{ id: 'print', label: '인쇄', kind: 'main' }, { id: 'usb', label: 'USB에 저장', kind: 'line' }, { id: 'home', label: '다음에 하기', kind: 'link' }], '<span class="hint">건너뛰면 설정 › 복구 코드에서 언제든 만들 수 있습니다.</span>')}`;
-  const groups = EX.codeGroups;
-  const grid = Array.from({ length: Math.ceil(groups.length / 4) }, (_, r) => `<i>${r + 1}</i>${groups.slice(r * 4, r * 4 + 4).map((g) => `<span>${g}</span>`).join('')}`).join('');
-  const r = panel('업무 백업 · 복구 코드', `만든 날 2026. 11. 13. · ${h(s?.device || EX.device)} · ${h(mail(s) || EX.account)}`, `<div class="code">
-    <div class="selbar"><span>가려 둠 · 옆에 다른 사람이 없을 때만 펼쳐 보세요</span><button class="lnk sm" type="button" data-act="reveal" aria-controls="cg" aria-expanded="false">글자 보기</button></div>
-    <div class="cg hide" id="cg" role="group" aria-label="복구 코드" aria-hidden="true">${grid}</div>
-    <p class="foot">새 PC에서 업무 백업을 깔고 첫 화면의 <b>「복구 코드로 되살리기」</b>를 누른 뒤, USB에 저장한 파일을 열거나 이 글자를 그대로 넣으세요. Google 계정 없이 열립니다.</p>
-    <p class="foot">분실 신고나 사고 되돌리기를 하면 이 코드는 쓸 수 없게 되고, 새 코드를 다시 권해 드립니다.</p></div>`);
-  return { kind: 'flow', tone: 'ok', here: '복구 코드', top: [{ id: 'home', label: '닫기' }], html: flow(l, r), acts: { print: { id: 'print', pending: '복구 코드 인쇄' }, usb: { id: 'usb', pending: '복구 코드 저장' }, home: { id: 'home', to: 'home' }, reveal: { id: 'reveal' } } };
-}
+/* ── 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고 · 토큰 제외 이어 하기는 vault-view.js가 그린다 ── */
 
 /* ── 한꺼번에 지워지거나 바뀐 파일(설계 4.4 — 엔진 massHold) ─────────────────── */
 /** 목록의 이름은 그 폴더 안의 상대 경로(a/b/c.docx)다. 폴더를 가르지 못한 판이면 판 안의 경로(/C/…)라 폴더 이름 없이 쓴다 */
@@ -1303,7 +1295,7 @@ function leftOut(s, now) {
 export function drawer(s, extra = {}) {
   const st = s || {};
   const folders = (st.sources || []).map((p) => `<div class="dr"><span class="nm">${h(folderName(p))}</span><span class="vl">${h(p)}${(st.missingSources || []).some((m) => m.toLowerCase() === p.toLowerCase()) ? ' · 찾을 수 없음' : ''}</span><button class="lnk sm" type="button" data-act="drop" data-path="${h(p)}" aria-label="「${h(folderName(p))}」 지키는 목록에서 빼기">빼기</button></div>`).join('');
-  const automatic = !!st.automatic;
+  const automatic = !!st.automatic, kit = kitRow(st), vault = vaultRow(st);
   const G = (title, rows) => `<section class="dg"><h3>${h(title)}</h3>${rows}</section>`;
   const R = (nm, vl, a = null, nudge = false) => `<div class="dr"><span class="nm">${h(nm)}${nudge ? '<i aria-hidden="true"></i><span class="sr"> (권함)</span>' : ''}</span><span class="vl">${vl}</span>${a ? `<button class="lnk sm" type="button" data-act="${h(a.id)}" aria-label="${h(nm.includes(a.label) ? nm : `${nm} ${a.label}`)}">${h(a.label)}</button>` : ''}</div>`;
   return `<div class="dh"><h2>설정</h2><button class="tbtn" type="button" data-act="drawer-close">닫기</button></div>
@@ -1312,8 +1304,10 @@ export function drawer(s, extra = {}) {
       ${st.moveKit?.at ? R('프로그램 목록과 앱 설정', `앱 설정 ${h(count(Number(st.moveKit.apps) || 0))}개도 함께 지킵니다. 새 PC로 옮겨 올 때 씁니다. 로그인 정보와 열쇠는 담지 않습니다`) : ''}
       ${extra.moved ? R('프로그램과 설정', extra.moved.installing ? '옛 PC의 프로그램을 깔고 있습니다' : `옛 PC의 프로그램을 다시 깔고 설정을 되돌립니다${extra.moved.left ? ` · 다시 로그인할 곳 ${h(count(extra.moved.left))}곳 남음` : ''}`, { id: 'move-apps', label: '열기' }) : ''}
       ${R('쓰는 중인 파일', st.admin === false ? '표준 사용자 계정이라 그 프로그램을 닫았을 때 새로 담깁니다' : st.admin === true ? '관리자 계정이라 4시간에 한 번 따로 읽어 채웁니다' : '다른 프로그램이 쓰는 중인 파일은 그 프로그램을 닫은 뒤 첫 확인 때 담깁니다')}
+      ${R('토큰 제외 이어 하기', h(continuityRow(st)), { id: 'continuity', label: '열기' })}
       ${R('외장 드라이브 사본', '꺼짐', { id: 'external', label: '켜기' })}`)}
-    ${G('되찾는 길', `${R('복구 코드', 'Google 계정에 못 들어갈 때 쓰는 종이 한 장 · 다음 업데이트에서 엽니다', { id: 'code', label: '만들기' }, true)}
+    ${G('되찾는 길', `${R('복구 코드', h(kit.text), kit.act, kit.nudge)}
+      ${R('비밀 열쇠 금고', h(vault.text), { id: 'vault', label: '열기' }, vault.nudge)}
       ${myDevices(st, extra, R)}
       ${R('사고가 났을 때 되돌리기', st.account?.connected && st.configured ? '29일 안이면 그 시각으로 되돌립니다' : '29일 안이면 그 시각으로 되돌립니다 · 계정으로 시작한 PC에서 엽니다', { id: 'undo-1', label: '되돌리기' })}`)}
     ${G('이 앱', `${R('매시간 자동 백업', automatic ? '켜짐 · 창을 닫아도 매시간 뒤에서 조용히 돕니다' : '꺼짐', { id: automatic ? 'auto-off' : 'auto-on', label: automatic ? '끄기' : '켜기' })}
@@ -1459,6 +1453,15 @@ function aiToolsScreen(s, ui, acct, now) {
   return { kind: 'flow', tone: 'setup', here: 'AI 도구', top: [{ id: 'home', label: '닫기' }], html: flow(l, r), acts: { drawer: { id: 'drawer', drawer: true } } };
 }
 
+/** 옮겨 오기의 프로그램과 설정 · 넘기기 화면 왼쪽 끝에 붙이는 보조 고리 — 토큰 제외 이어 하기 · 비밀 열쇠 금고 되살리기 */
+function moveAside(out) {
+  const links = `<div class="act aside rise i6"><button class="lnk sm" type="button" data-act="continuity">토큰 제외 이어 하기 확인 ${I.rarr}</button><button class="lnk sm" type="button" data-act="vault-restore-open">비밀 열쇠 금고 되살리기 ${I.rarr}</button></div>`;
+  const cut = out.html.indexOf('</div><div class="r">');
+  const html = cut >= 0 ? `${out.html.slice(0, cut)}${links}${out.html.slice(cut)}` : `${out.html}${links}`;
+  // 금고 되살리기는 백업하는 PC에서도 금고의 「보관된 금고 확인 · 되살리기」 쪽으로 바로 연다(app.js가 탭을 고른다)
+  return { ...out, html, acts: { ...(out.acts || {}), continuity: { id: 'continuity', to: 'continuity' }, vault: { id: 'vault', to: 'vault' }, 'vault-restore-open': { id: 'vault-restore-open', to: 'vault', vaultTab: 'restore' } } };
+}
+
 /** 화면 이름 → 그릴 것. ctx = { state, model, now, catalog, ui, fake } — fake는 예시 상태로 그리는 화면 확인용(시험 · 캡처) */
 export function renderScreen(id, ctx) {
   const s = ctx.state, now = ctx.now, fake = !!ctx.fake;
@@ -1474,15 +1477,18 @@ export function renderScreen(id, ctx) {
     case 'move-1': return ctx.mv || !fake ? move1Real(s, ctx.mv, ctx.acct, now) : move1(ctx.ui);
     case 'move-2': return ctx.mv || !fake ? move2Real(s, ctx.mv, ctx.acct, now) : move2();
     case 'move-3': return ctx.mv || !fake ? move3Real(s, ctx.mv, ctx.acct, now) : move3();
-    case 'move-4': return ctx.mv || !fake ? move4Real(s, ctx.mv, ctx.acct, now) : move4();
-    case 'move-apps': return moveAppsReal(s, ctx.mv, ctx.acct, now);
+    case 'move-4': return moveAside(ctx.mv || !fake ? move4Real(s, ctx.mv, ctx.acct, now) : move4());
+    case 'move-apps': return moveAside(moveAppsReal(s, ctx.mv, ctx.acct, now));
     case 'undo-1': return ctx.undo || !fake ? undo1(ctx.undo, now) : undo1Example(now);
     case 'undo-2': return ctx.undo || !fake ? undo2(ctx.undo && { ...ctx.undo, acct: ctx.acct, running: ctx.acct?.running }, now, s) : undo2Example();
     // 계정 칸이 있는 상태(실제 상태의 꼴)는 실제 갈래로 — 끝나 상태에서 빠진 작업(acct.restoreEnded)도 거기서 그린다
     case 'undo-3': return s?.account || !fake ? undo3Real(s, ctx.acct, now) : undo3();
     case 'lost': return ctx.acct?.lostTarget ? lost1Real(s, ctx.acct) : lost1();
     case 'lost-2': return ctx.acct?.lost || (!fake && s?.account) ? lost2Real(s, ctx.acct, now) : lost2();
-    case 'code': return code(s);
+    case 'code': return codeScreen(s, ctx.vt || {}, fake);
+    case 'code-open': return codeOpenScreen(s, ctx.vt || {});
+    case 'vault': return vaultScreen(s, ctx.vt || {}, now);
+    case 'continuity': return continuityScreen(s, ctx.vt || {}, now);
     case 'rest-net': return restNet(s, ctx.ui, ctx.acct);
     case 'ai-tools': return aiToolsScreen(s, ctx.ui, ctx.acct, now);
     // 시험 표식이 없는 PC(엔진이 열지 않음)는 기본 화면 — 창은 기본 화면으로 돌린다
@@ -1496,5 +1502,5 @@ export function renderScreen(id, ctx) {
 }
 
 /** 앱이 그리는 화면 이름 전부(시험 · tauri-driver · 캡처가 돈다) */
-export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free'];
+export const SCREENS = ['home', 'start-1', 'start-2', 'start-3', 'restore', 'restore-old', 'partial', 'partial-std', 'move-0', 'move-1', 'move-2', 'move-3', 'move-apps', 'move-4', 'undo-1', 'undo-2', 'undo-3', 'lost', 'lost-2', 'code', 'code-open', 'vault', 'continuity', 'mass-list', 'left-out', 'rest-net', 'ai-tools', 'space-free'];
 export { FAKE };

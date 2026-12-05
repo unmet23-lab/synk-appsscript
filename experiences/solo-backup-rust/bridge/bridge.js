@@ -24,7 +24,8 @@
     'openAccountBackup', 'devicesList', 'takeWriteSeat', 'revokeDevice',
     'reportLost', 'rotateReadKey', 'restorePlan', 'restoreRun',
     'restoreJob', 'restoreChoose', 'restoreSeen', 'cancelGoogle', 'openGoogleAccount', 'cancelRestore', 'restoreScope', 'restoreMassBefore', 'massConfirm',
-    'moveDevices', 'movePreview', 'moveStart', 'moveResult', 'moveState', 'moveOpen', 'setNextSources', 'moveReinstallList', 'moveReinstall', 'moveRestoreSettings', 'moveChecklist', 'moveCheck', 'moveOpenProgramPage', 'moveRelease'
+    'moveDevices', 'movePreview', 'moveStart', 'moveResult', 'moveState', 'moveOpen', 'setNextSources', 'moveReinstallList', 'moveReinstall', 'moveRestoreSettings', 'moveChecklist', 'moveCheck', 'moveOpenProgramPage', 'moveRelease',
+    'recoveryCodeDraft', 'recoveryCodeClear', 'saveUsbRecoveryKit', 'pickUsbRecoveryKit', 'openUsbRecoveryKit', 'secretVaultScan', 'secretVaultPickFiles', 'secretVaultEnable', 'secretVaultSeal', 'secretVaultSetAutoReseal', 'secretVaultMarkRotated', 'secretVaultList', 'secretVaultInspect', 'secretVaultRestore', 'continuityStart', 'continuityCancel', 'continuityState'
   ];
 
   const failure = () => ({ ok: false, error: SAFE_ERROR });

@@ -17,7 +17,7 @@ const REPO = path.resolve(APP_ROOT, '..', '..');
 const ORIGINAL_ROOT = path.resolve(APP_ROOT, '..', 'solo-backup');
 const TRAY_CANDIDATES = [path.join(ORIGINAL_ROOT, 'ui', 'tray.png'), path.join(ORIGINAL_ROOT, 'assets', 'tray.png')];
 const CSP = `default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; font-src 'self'; connect-src 'self' ipc: http://ipc.localhost; base-uri 'none'; form-action 'none'`;
-const MODULES = ['app.js', 'state-store.js', 'screen-model.js', 'ko-format.js', 'banned-words.js', 'screen-view.js', 'orb.js', 'fake-screens.js'];
+const MODULES = ['app.js', 'state-store.js', 'screen-model.js', 'ko-format.js', 'banned-words.js', 'screen-view.js', 'vault-view.js', 'orb.js', 'fake-screens.js'];
 // What dist/ gets, in this order (main). stage-resources.cjs puts the same files in resources/ui/ for SYNK 솔리오's engine
 // screen (SOLIO_ONE_CLIENT.md 2.2).
 const FILES = ['index.html', 'style.css', 'bridge.js', ...MODULES, 'fonts/SUIT-Variable.woff2', 'fonts/LICENSE_OFL.txt', 'tray.png', 'csp.txt'];

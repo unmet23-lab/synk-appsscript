@@ -262,5 +262,22 @@
   "moveChecklist": {"mutating":false,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
   "moveCheck": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
   "moveOpenProgramPage": {"mutating":false,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
-  "moveRelease": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true}
+  "moveRelease": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":true},
+  "recoveryCodeDraft": {"mutating":false,"timeoutMs":30000,"dialog":false,"allowedReadOnly":false},
+  "recoveryCodeClear": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true},
+  "saveUsbRecoveryKit": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":false},
+  "pickUsbRecoveryKit": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":true},
+  "openUsbRecoveryKit": {"mutating":true,"timeoutMs":300000,"dialog":false,"allowedReadOnly":true},
+  "secretVaultScan": {"mutating":false,"timeoutMs":60000,"dialog":false,"allowedReadOnly":false},
+  "secretVaultPickFiles": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":false},
+  "secretVaultEnable": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":false},
+  "secretVaultSeal": {"mutating":true,"timeoutMs":0,"dialog":false,"allowedReadOnly":false},
+  "secretVaultSetAutoReseal": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":false},
+  "secretVaultMarkRotated": {"mutating":true,"timeoutMs":30000,"dialog":false,"allowedReadOnly":false},
+  "secretVaultList": {"mutating":false,"timeoutMs":120000,"dialog":false,"allowedReadOnly":true},
+  "secretVaultInspect": {"mutating":false,"timeoutMs":180000,"dialog":false,"allowedReadOnly":true},
+  "secretVaultRestore": {"mutating":true,"timeoutMs":0,"dialog":true,"allowedReadOnly":true},
+  "continuityStart": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true},
+  "continuityCancel": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true},
+  "continuityState": {"mutating":false,"timeoutMs":10000,"dialog":false,"allowedReadOnly":true}
 }

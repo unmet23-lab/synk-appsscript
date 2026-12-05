@@ -443,3 +443,95 @@ for (const k of ['home-lost-step', 'home-writekey', 'home-missing', 'home-probe'
 // 쓰는 중인 파일 · 하루 안의 되살리기 결과 · 긴 이름이 한꺼번에(F3)
 STATES['home-leftout-busy'] = { ...STATES['home-restored'], lastPartial: STATES['home-partial'].lastPartial, lastBackup: STATES['home-partial'].lastBackup,
   leftOutNames: { ...LEFT, names: ['C:\\Users\\studio\\Documents\\견적\\2026년 11월 거래처별 견적서 최종 수정본 (부가세 포함) v3 - 김대리 검토 반영본 회신용.', ...LEFT.names.slice(1)] } };
+
+// 복구 코드 · 비상 복구 파일 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md · 워커 state()의 새 칸)
+// 상태 칸: secretVaultEnabled · lastSecretVault · secretVaultStale · secretVaultMissing · lastSecretVaultError · secretVaultAutoReseal · secretVaultPriorPlain ·
+// recoveryKitStatus · continuity. 창 기억(app.js vt)의 예시는 VAULT_VT에 둔다
+const signedHome = { ...base, account: acct({ ...signed('write'), device: base.device, envelope: { generation: 3 } }) };
+const KIT = { mode: 'split', createdAt: at('2026-11-12T10:00:00+09:00'), repositoryId: 'f'.repeat(64), keyId: 'k1a2b3c4d5e6f7a8', envelopeGeneration: 3 };
+const kitStatus = (status, kit = KIT) => ({ status, kit: status === 'none' ? null : kit, currentGeneration: 3, vaultKeyId: 'k1a2b3c4d5e6f7a8', awaitingVaultReseal: false });
+const SEALED = { id: '9'.repeat(64), at: at('2026-11-12T10:05:00+09:00'), deviceId: 'd'.repeat(12), keyId: 'k1a2b3c4d5e6f7a8', itemCount: 6 };
+const vaultOn = { ...signedHome, secretVaultEnabled: true, secretVaultAutoReseal: true, lastSecretVault: SEALED, secretVaultStale: null, secretVaultMissing: null, lastSecretVaultError: null,
+  secretVaultPriorPlain: null, recoveryKitStatus: kitStatus('fresh'), continuity: { status: 'idle', stage: null, at: null, error: null, counts: null } };
+Object.assign(STATES, {
+  'home-kit-none': { ...signedHome, secretVaultEnabled: false, recoveryKitStatus: kitStatus('none') },
+  'home-kit-stale': { ...vaultOn, recoveryKitStatus: kitStatus('envelope_stale', { ...KIT, envelopeGeneration: 2 }) },
+  'home-kit-mismatch': { ...vaultOn, recoveryKitStatus: kitStatus('vault_key_mismatch', { ...KIT, keyId: 'k9z8y7x6w5v4u3t2' }) },
+  'home-kit-unverified': { ...vaultOn, recoveryKitStatus: { ...kitStatus('unverified'), currentGeneration: null } },
+  'home-kit-aio': { ...vaultOn, recoveryKitStatus: kitStatus('fresh', { ...KIT, mode: 'all-in-one' }) },
+  'home-vault-ok': vaultOn,
+  'home-vault-autooff': { ...vaultOn, secretVaultAutoReseal: false },
+  // 금고를 켰고 첫 금고는 아직 — 엔진은 첫 잠금까지 일반 백업을 멈춘다
+  'home-vault-pending': { ...vaultOn, lastSecretVault: null, recoveryKitStatus: kitStatus('fresh'), protection: { level: 'attention', reason: 'error', nextAction: 'backup' }, lastError: '비밀 열쇠 금고를 먼저 봉인해야 합니다.' },
+  'home-vault-pending-health': { ...vaultOn, lastSecretVault: null, health: { status: 'attention', detail: '점검' }, protection: { level: 'attention', reason: 'health', nextAction: 'check' } },
+  'home-vault-stale': { ...vaultOn, secretVaultStale: { paths: ['C:\\Users\\studio\\.ssh\\config', 'D:\\Projects\\landing\\.env'], unreadable: [], since: at('2026-11-13T09:00:00+09:00') },
+    lastSecretVaultError: { at: at('2026-11-13T09:00:00+09:00'), code: 'AUTO_RESEAL_HELD', reason: 'missing', auto: true } },
+  // 바뀐 파일과 확인하지 못한 파일은 따로 센다(Wave 3D GA4)
+  'home-vault-stale-mixed': { ...vaultOn, secretVaultStale: { paths: ['D:\\Projects\\landing\\.env'], unreadable: ['D:\\Projects\\cli-tool\\.env.local', 'C:\\Users\\studio\\.ssh\\config'], since: at('2026-11-13T09:00:00+09:00') } },
+  'home-vault-stale-unread': { ...vaultOn, secretVaultStale: { paths: [], unreadable: ['D:\\Projects\\cli-tool\\.env.local'], since: at('2026-11-13T09:00:00+09:00') } },
+  'home-kit-stale-mismatch': { ...vaultOn, recoveryKitStatus: { ...kitStatus('envelope_stale', { ...KIT, keyId: 'k9z8y7x6w5v4u3t2', envelopeGeneration: 2 }), vaultKeyMismatch: true } },
+  'home-vault-missing': { ...vaultOn, secretVaultMissing: { id: SEALED.id, detectedAt: at('2026-11-13T11:00:00+09:00') } },
+  'home-vault-prior': { ...vaultOn, secretVaultPriorPlain: { code: 'SECRET_VAULT_PRIOR_PLAIN', lastPlainBackupAt: at('2026-11-11T18:02:00+09:00'), priorSnapshotsRemain: true, keysRotated: false, actionRequired: true, packResiduePossible: false } },
+  'home-vault-prior-rotated': { ...vaultOn, secretVaultPriorPlain: { code: 'SECRET_VAULT_PRIOR_PLAIN', lastPlainBackupAt: at('2026-11-11T18:02:00+09:00'), priorSnapshotsRemain: true, keysRotated: true, actionRequired: false, packResiduePossible: true } },
+  'home-vault-partial': { ...STATES['home-partial'], ...vaultOn, lastPartial: STATES['home-partial'].lastPartial, lastBackup: STATES['home-partial'].lastBackup, secretVaultMissing: { id: SEALED.id, detectedAt: at('2026-11-13T11:00:00+09:00') } },
+  // 복구 코드로 연 새 PC — 되살리기만 하는 연결
+  'home-restore-vault': { ...STATES['home-restore-read'], secretVaultEnabled: false, recoveryKitStatus: kitStatus('none') },
+  'home-cont-done': { ...vaultOn, continuity: { status: 'done', stage: null, at: at('2026-11-13T14:30:00+09:00'), error: null, counts: { envFiles: 3, envKeys: 14, memories: 9, skills: 4, skillsWithHooks: 1, sessions: 37, sessionBytes: 48 * 1024 * 1024, excludedSecrets: 2, gitRepos: 2, gitDirty: 5 } } },
+  'home-cont-run': { ...vaultOn, continuity: { status: 'running', stage: 'ai', at: null, error: null, counts: null } },
+});
+const CANDS = [
+  { id: 'cand-1', name: 'id_ed25519', folder: 'C:\\Users\\studio\\.ssh', kind: 'ssh-private-key', size: 411, mtime: at('2026-10-02T09:00:00+09:00'), inVault: true, stale: false },
+  { id: 'cand-2', name: 'id_ed25519.pub', folder: 'C:\\Users\\studio\\.ssh', kind: 'ssh-public-key', size: 98, mtime: at('2026-10-02T09:00:00+09:00'), inVault: true, stale: false },
+  { id: 'cand-3', name: 'config', folder: 'C:\\Users\\studio\\.ssh', kind: 'ssh-config', size: 320, mtime: at('2026-11-13T08:40:00+09:00'), inVault: true, stale: true },
+  { id: 'cand-4', name: 'known_hosts', folder: 'C:\\Users\\studio\\.ssh', kind: 'ssh-known-hosts', size: 2200, mtime: at('2026-11-12T10:00:00+09:00'), inVault: false, stale: false },
+  { id: 'cand-5', name: '.env', folder: 'D:\\Projects\\landing', kind: 'env-file', size: 640, mtime: at('2026-11-13T08:50:00+09:00'), inVault: true, stale: true },
+  { id: 'cand-6', name: '.env.local', folder: 'D:\\Projects\\cli-tool', kind: 'env-file', size: 210, mtime: at('2026-11-01T10:00:00+09:00'), inVault: false, stale: false },
+  { id: 'cand-7', name: 'service-key.txt', folder: 'C:\\Users\\studio\\Documents\\열쇠', kind: 'secret-key-file', size: 2300, mtime: at('2026-11-05T10:00:00+09:00'), inVault: false, stale: false },
+];
+const SCAN = { candidates: CANDS, rejected: [{ name: '.credentials', kind: null, reason: 'ai_login_token' }, { name: 'shared-link.env', kind: 'env-file', reason: 'link' }], truncated: false };
+const SNAPS = [{ id: '9'.repeat(64), at: at('2026-11-12T10:05:00+09:00'), deviceId: 'd'.repeat(12), keyId: 'k1a2b3c4d5e6f7a8', hostname: 'STUDIO-LAPTOP' },
+  { id: '8'.repeat(64), at: at('2026-11-03T18:20:00+09:00'), deviceId: 'd'.repeat(12), keyId: 'k0f0e0d0c0b0a090', hostname: 'STUDIO-LAPTOP' }];
+const INSPECT = { deviceId: 'd'.repeat(12), createdAt: SNAPS[0].at, keyId: SNAPS[0].keyId, snapshotId: SNAPS[0].id,
+  sshPublicKeys: [{ relPath: '.ssh/id_ed25519.pub', fingerprint: 'SHA256:x3Jw2b8vQ0n4b1mJr8Qm1TPa9yPpW6s8bKc5k0Xn7cE', pairId: 'p1' }], sshPrivateKeys: [{ relPath: '.ssh/id_ed25519', pairId: 'p1' }],
+  sshHosts: ['github.com', 'deploy.studio.example'], envFiles: ['D:\\Projects\\landing\\.env'], otherFiles: [{ kind: 'ssh-config', relPath: '.ssh/config' }, { kind: 'secret-key-file', relPath: 'C:\\Users\\studio\\Documents\\열쇠\\service-key.txt' }] };
+const RESTORED = { blocked: false, status: 'done', restored: 3, pairs: [{ pairId: 'p1', status: 'restored', code: null, placed: ['.ssh/id_ed25519', '.ssh/id_ed25519.pub'], failed: [] }],
+  results: [{ kind: 'ssh-private-key', relPath: '.ssh/id_ed25519', target: 'C:\\Users\\newpc\\.ssh\\id_ed25519', status: 'restored' }, { kind: 'ssh-public-key', relPath: '.ssh/id_ed25519.pub', target: 'C:\\Users\\newpc\\.ssh\\id_ed25519.pub', status: 'restored' },
+    { kind: 'ssh-config', relPath: '.ssh/config', target: 'C:\\Users\\newpc\\.ssh\\config', status: 'restored' }, { kind: 'env-file', relPath: 'D:/Projects/landing/.env', target: null, status: 'skipped_unmapped' },
+    { kind: 'secret-key-file', relPath: 'C:/Users/studio/Documents/열쇠/service-key.txt', target: 'C:\\Users\\newpc\\Documents\\열쇠\\service-key.txt', status: 'skipped_exists' }] };
+export const CONT_RESULT = { status: 'done', stage: null, startedAt: at('2026-11-13T14:29:00+09:00'), at: at('2026-11-13T14:30:00+09:00'), error: null,
+  result: { counts: STATES['home-cont-done'].continuity.counts,
+    env: [{ path: 'D:\\Projects\\landing\\.env', keys: ['DATABASE_URL', 'NEXT_PUBLIC_SITE', 'MAIL_FROM', 'SENTRY_DSN', 'STRIPE_SECRET', 'REDIS_URL'] }, { path: 'D:\\Projects\\cli-tool\\.env.local', keys: ['TOKEN_FILE', 'LOG_LEVEL'], dialectConflict: true },
+      { path: 'D:\\Projects\\old-site\\.env', keys: ['PORT', 'APP_URL', 'SMTP_HOST', 'MAIL_FROM'] }],
+    memories: [{ project: 'landing', name: 'MEMORY.md', relPath: 'landing/memory/MEMORY.md', size: 4200, originalProjectPath: 'D:\\Projects\\landing', projectPathConflict: false }],
+    skills: [{ root: 'C:\\Users\\studio\\.claude\\skills', relPath: 'deploy/SKILL.md', sideRelPath: 'skills/deploy/SKILL.md', size: 3100, hasHooks: true }, { root: 'C:\\Users\\studio\\.claude\\skills', relPath: 'review/SKILL.md', sideRelPath: 'skills/review/SKILL.md', size: 1800, hasHooks: false }],
+    sessions: [{ relPath: 'projects/landing/a.jsonl', size: 2 * 1024 * 1024, mtime: at('2026-11-12T20:00:00+09:00') }],
+    git: [{ path: 'D:\\Projects\\landing', branch: 'main', detached: false, remotes: [{ name: 'origin', url: 'https://github.com/studio/landing.git' }], dirty: 3, statusError: null },
+      { path: 'D:\\Projects\\cli-tool', branch: null, detached: true, remotes: [], dirty: 2, statusError: null, trackedScanSkipped: 'filters_configured' }],
+    truncated: { env: false, ai: false, sessions: false, git: false } } };
+/** 창 기억(app.js vt)의 예시 — 화면 시험과 캡처가 __wb.show(id, { state, vt })로 쓴다 */
+export const VAULT_VT = {
+  'code-new': { real: true },
+  'code-draft': { real: true, draft: { draftId: 'draft-1', groups: ['7KQ9', 'XRM4', 'T2HW', 'V8NB', '3PDE', 'Q6ZF', 'C9JA', 'HM2E', '5RWT', 'K8YN', 'N4GB', '2VXS', 'Q7DC', 'P3FZ'], prefix: 'SYNK-RK1', keyId: 'k9z8y7x6w5v4u3t2', repositoryShort: 'ffffffff', createdAt: at('2026-11-13T14:38:00+09:00'), needsVaultReseal: true } },
+  'code-existing-aio': { real: true, codeTab: 'existing', keep: 'all-in-one', aioOk: false },
+  'code-reseal': { real: true, saved: { needsVaultReseal: true, draftId: 'draft-1' } },
+  'code-reseal-refused': { real: true, saved: { needsVaultReseal: true, draftId: 'draft-1' }, resealError: 'AUTO_RESEAL_REFUSED' },
+  'code-reseal-expired': { real: true, saved: { needsVaultReseal: true, draftId: 'draft-1' }, resealError: 'DRAFT_EXPIRED' },
+  'code-saved': { real: true, saved: { needsVaultReseal: false } },
+  // USB 파일은 저장했지만 이 PC 설정에 적지 못함 — 새 코드 초안은 그대로 둔다(Wave 3D GA3)
+  'code-record-error': { real: true, recordError: 'FAILED', draft: { draftId: 'draft-1', groups: ['7KQ9', 'XRM4', 'T2HW', 'V8NB', '3PDE', 'Q6ZF', 'C9JA', 'HM2E', '5RWT', 'K8YN', 'N4GB', '2VXS', 'Q7DC', 'P3FZ'], prefix: 'SYNK-RK1', keyId: 'k9z8y7x6w5v4u3t2', repositoryShort: 'ffffffff', createdAt: at('2026-11-13T14:38:00+09:00'), needsVaultReseal: false } },
+  'open-empty': {},
+  'open-picked': { kit: { kitToken: 'kit-1', mode: 'split', createdAt: KIT.createdAt, repositoryShort: 'ffffffff', keyId: KIT.keyId, envelopeGeneration: 3, needsCode: true, hasWarning: false }, extOk: true },
+  'open-aio': { kit: { kitToken: 'kit-1', mode: 'all-in-one', createdAt: KIT.createdAt, repositoryShort: 'ffffffff', keyId: KIT.keyId, envelopeGeneration: 3, needsCode: false, hasWarning: true }, extOk: false },
+  'open-bad': { kit: { kitToken: 'kit-1', mode: 'split', createdAt: KIT.createdAt, repositoryShort: 'ffffffff', keyId: KIT.keyId, envelopeGeneration: 3, needsCode: true, hasWarning: false }, extOk: true, openError: 'BAD_CHECKSUM' },
+  'vault-scanning': {},
+  'vault-seal': { scan: SCAN },
+  'vault-removal': { scan: SCAN, picks: { 'cand-1': false } },
+  'vault-reseal': { scan: SCAN, resealDraft: 'draft-1' },
+  'vault-list': { tab: 'restore', list: SNAPS, snap: SNAPS[0].id },
+  'vault-lost': { tab: 'restore', list: SNAPS, snap: SNAPS[0].id, reason: 'lost_or_stolen', result: { kind: 'restore', value: { blocked: true, reason: 'lost_or_stolen', inspect: INSPECT }, target: 'safe_folder' } },
+  'vault-inspect': { tab: 'restore', list: SNAPS, snap: SNAPS[0].id, result: { kind: 'inspect', reason: 'broken_or_replaced', value: INSPECT } },
+  'vault-inspect-lost': { tab: 'restore', list: SNAPS, snap: SNAPS[0].id, reason: 'lost_or_stolen', lostOk: true, result: { kind: 'inspect', reason: 'lost_or_stolen', value: INSPECT } },
+  'vault-restored': { tab: 'restore', list: SNAPS, snap: SNAPS[0].id, target: 'mapped_projects', result: { kind: 'restore', reason: 'broken_or_replaced', value: RESTORED, target: 'mapped_projects' } },
+  'cont-done': { cont: CONT_RESULT },
+  'cont-many-keys': { cont: { ...CONT_RESULT, result: { ...CONT_RESULT.result, env: [{ path: 'D:\\Projects\\big\\.env', keys: Array.from({ length: 52 }, (_, i) => `SERVICE_${i + 1}_URL`) }, ...CONT_RESULT.result.env.slice(1)] } } },
+};

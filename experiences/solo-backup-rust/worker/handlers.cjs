@@ -14,7 +14,41 @@ const { FirstRange } = require(path.join(engineRoot, 'src/first-range.cjs'));
 const { Account, APP_VERSION } = require(path.join(engineRoot, 'src/account.cjs'));
 const { MoveService } = require(path.join(engineRoot, 'src/move-service.cjs'));
 const solio = require(path.join(engineRoot, 'src/solio.cjs'));
+const recoveryCode = require(path.join(engineRoot, 'src/recovery-code.cjs'));
+const secretVault = require(path.join(engineRoot, 'src/secret-vault.cjs'));
+const continuity = require(path.join(engineRoot, 'src/continuity.cjs'));
+const crypto = require('node:crypto');
 const contract = require('../contract/methods.json');
+
+// 마스터 복구 코드 · USB 키트 · 비밀 열쇠 금고 · 토큰 제외 이어 하기(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md, Wave 3A).
+const coded = (code, message) => Object.assign(new Error(message), { code });
+const badInput = () => coded('BAD_INPUT', '요청을 확인하지 못했습니다.');
+const DRAFT_TTL = 10 * 60 * 1000, KIT_TTL = 10 * 60 * 1000;
+// The words the screen gets for a vault file's kind (Fable P2-5): never the engine's own names.
+const UI_VAULT_KIND = { ssh_private_key: 'ssh-private-key', ssh_public_key: 'ssh-public-key', ssh_config: 'ssh-config', ssh_known_hosts: 'ssh-known-hosts', env_file: 'env-file', api_key_file: 'secret-key-file' };
+const toUiVaultKind = kind => (Object.hasOwn(UI_VAULT_KIND, kind) ? UI_VAULT_KIND[kind] : null);
+/**
+ * Whether the USB kit noted on this PC still opens today's backup (2.3): `none` (no kit), `vault_key_mismatch` (the
+ * vault is sealed with another code than the kit's — reseal the vault, not a new kit), `envelope_stale` (the envelope
+ * or the repository changed since), `unverified` (the envelope's generation is not known here), `fresh`.
+ */
+function computeRecoveryKitStatus(config, accountState, { awaitingVaultReseal = false } = {}) {
+  const kit = config?.usbRecoveryKit || null;
+  const generation = Number.isSafeInteger(accountState?.envelope?.generation) ? accountState.envelope.generation : null;
+  const vaultKeyId = config?.lastSecretVault?.keyId || null;
+  // GA5: the envelope first — a kit whose envelope cannot open today's backup is stale whatever the vault's key says; the
+  // vault key's mismatch is told beside it (`vaultKeyMismatch`) so the screen can say both.
+  const vaultKeyMismatch = Boolean(kit && vaultKeyId && kit.keyId !== vaultKeyId);
+  let status;
+  if (!kit) status = 'none';
+  else if (kit.repositoryId !== config?.repositoryId || accountState?.envelopeInvalid === true || accountState?.readKey === 'missing'
+    || (Array.isArray(accountState?.needs) && accountState.needs.includes('read-key')) || (generation !== null && kit.envelopeGeneration !== generation)) status = 'envelope_stale';
+  else if (generation === null) status = 'unverified';
+  else if (vaultKeyMismatch) status = 'vault_key_mismatch';
+  else status = 'fresh';
+  return { status, kit, currentGeneration: generation, vaultKeyId, vaultKeyMismatch, awaitingVaultReseal: Boolean(awaitingVaultReseal) };
+}
+const sameFile = (a, b) => (process.platform === 'win32' ? a.toLowerCase() === b.toLowerCase() : a === b);
 
 // 「새 PC로 옮겨 오기」의 입력 (4.6): what each folder's place may be, as the screen sends it.
 const moveRefused = () => Object.assign(new Error('옮겨 올 내용을 확인하지 못했습니다.'), { code: 'BAD_INPUT' });
@@ -33,11 +67,40 @@ function writerChoices(choices) {
   const kept = Object.fromEntries(Object.entries(choices).map(([folder, c]) => [folder, c.mode === 'skip' ? c : { mode: 'newFolder' }]));
   return new Proxy(kept, { get: (t, k) => (typeof k === 'string' && /^[A-Za-z]:[\\/]/.test(k) ? (Object.hasOwn(t, k) ? t[k] : { mode: 'newFolder' }) : t[k]) });
 }
-async function createApplication({ host, root, workRoot = null, resticPath, clientPath, publish, testMode = false }) {
+// `runner`: a stand-in restic for the in-process worker tests — taken only in test mode, never by the dispatcher.
+async function createApplication({ host, root, workRoot = null, resticPath, clientPath, publish, testMode = false, runner = null }) {
   // ending: the windowless host's end has begun (host.rs, `$ending`, SOLIO_ONE_CLIENT.md 2.1 「끝」). The window's own timers stop and
   // nothing new is taken up; what is going finishes.
   const firstBackupEnd = new AbortController();
   let closing = false, ending = false, dialogBusy = false, launchAtLogin = false;
+  // The recovery code being shown (never written anywhere; gone after 10 minutes, once used, or as the window ends), the
+  // USB kit picked and waiting for its code, the vault's candidate files (by id, so the screen never sends a path), and the
+  // continuity scan running beside the window.
+  let codeDraft = null, kitStash = null, vaultCandidateSeq = 0, vaultScanBusy = false, continuityAbort = null;
+  // GA8 · CA4: the draft and the kit are dropped from memory the moment they expire, not only when next asked for.
+  let draftTimer = null, kitTimer = null;
+  function setDraft(next) {
+    clearTimeout(draftTimer); draftTimer = null;
+    codeDraft = next;
+    if (next) { const mine = next; draftTimer = setTimeout(() => { if (codeDraft === mine) codeDraft = null; draftTimer = null; }, Math.max(0, next.expiresAt - Date.now())); draftTimer.unref?.(); }
+  }
+  function setKitStash(next) {
+    clearTimeout(kitTimer); kitTimer = null;
+    kitStash = next;
+    if (next) { const mine = next; kitTimer = setTimeout(() => { if (kitStash === mine) kitStash = null; kitTimer = null; }, Math.max(0, next.expiresAt - Date.now())); kitTimer.unref?.(); }
+  }
+  // GA3 · Q3: a kit written to the USB whose note on this PC failed — kept (10 minutes) so the note alone can be tried again.
+  let pendingKitRecord = null, pendingKitTimer = null, codeEpoch = 0;
+  function setPendingKit(next) {
+    clearTimeout(pendingKitTimer); pendingKitTimer = null;
+    pendingKitRecord = next;
+    if (next) { const mine = next; pendingKitTimer = setTimeout(() => { if (pendingKitRecord === mine) pendingKitRecord = null; pendingKitTimer = null; }, Math.max(0, next.expiresAt - Date.now())); pendingKitTimer.unref?.(); }
+  }
+  // GA1: the draft's timer held still while the kit is written and noted, so it cannot drop the draft mid-way.
+  function pauseDraftTimer() { clearTimeout(draftTimer); draftTimer = null; }
+  function clearCodeMemory() { codeEpoch++; setDraft(null); setKitStash(null); setPendingKit(null); }
+  const vaultCandidates = new Map();
+  let continuityJob = { status: 'idle', stage: null, startedAt: null, at: null, error: null, result: null };
   // 솔리오(STAGE1_DESIGN.md 4.13): 상태 파일, 솔리오가 남긴 「보호 시작」 이어 하기(`setup`), 쉬는 회선(4.14).
   const solioFiles = new solio.SolioFiles({ root });
   let solioSetup = null, solioBusy = false, solioAgain = false, restNetworks = await solio.readRestNetworks(root), aiTools = await solio.readAiTools(root);
@@ -49,7 +112,7 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     decrypt: async bytes => host('secret.decrypt', [bytes.toString('base64')])
   };
   // Every version's own folders stay off-limits even when this run has a root of its own (test mode — 카본 끝판 B1).
-  const profiles = new Profiles({root, workRoot, resticPath, secretStore, oddWalkHost: host, hostEndSignal: firstBackupEnd.signal, protectedPaths: appFolders(root)}); await profiles.open();
+  const profiles = new Profiles({root, workRoot, resticPath, secretStore, oddWalkHost: host, hostEndSignal: firstBackupEnd.signal, protectedPaths: appFolders(root), ...(testMode && typeof runner === 'function' ? { runner } : {})}); await profiles.open();
   let client = null;
   if (clientPath) client = clientConfig(JSON.parse(await fs.readFile(clientPath, 'utf8')));
   const shell = {
@@ -112,9 +175,16 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
   function state() {
     const value = {...profiles.getState(), version:APP_VERSION, recovery:recovery.getState(), account:account.state(), device:account.deviceName, launchAtLogin,recommended:recommended.state(), range:range.state(),
       solio:{ setup: solioSetup && Date.now() - Date.parse(solioSetup.at) < 1800000 ? { ...solioSetup } : null, restNetworks: [...restNetworks], aiTools, spaceFree },
-      move:{ reinstall: reinstallJob ? { ...reinstallJob } : null, progress: moveProgress && cloud().job?.kind === 'move' ? { bytes: moveProgress.bytes, total: moveProgress.total, folder: moveProgress.folder, bytesPerSecond: moveProgress.bytesPerSecond } : null }};
+      move:{ reinstall: reinstallJob ? { ...reinstallJob } : null, progress: moveProgress && cloud().job?.kind === 'move' ? { bytes: moveProgress.bytes, total: moveProgress.total, folder: moveProgress.folder, bytesPerSecond: moveProgress.bytesPerSecond } : null },
+      // Nothing secret: the kit's note, the envelope's generation and the vault's key number; the scan's counts only.
+      recoveryKitStatus: computeRecoveryKitStatus(profiles.engines.b2.config, account.state(), { awaitingVaultReseal: Boolean(codeDraft && codeDraft.expiresAt > Date.now() && codeDraft.awaitingVaultReseal) }),
+      continuity: continuitySummary()};
     withRun(value);
     return {...value, protection:protection(value,{startupRegistered:launchAtLogin})};
+  }
+  function continuitySummary() {
+    const r = continuityJob.result;
+    return { status: continuityJob.status, stage: continuityJob.stage, at: continuityJob.at, error: continuityJob.error, counts: r ? { ...r.counts } : null };
   }
   // 화면에 새 상태를 알리고 솔리오 상태 파일을 맞춘다. 돌려주는 약속은 상태 파일 쓰기가 끝날 때 풀린다(작업 메서드가 잠금을 쥔 채 기다린다).
   function push() { publish(state()); return solioStatus(); }
@@ -597,6 +667,507 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
       const error = await shell.openPath(target); if (error) throw new Error(error); return null;
     }, { lock: false, codes: true });
 
+    // ---- 마스터 복구 코드 · USB 비상 키트 · 비밀 열쇠 금고 · 토큰 제외 이어 하기 (RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md) ----
+    // The code, the kit's text and the vault's bytes never reach a state, a log or a setting: only what each answer names.
+    const cloudBackupReady = () => {
+      const e = cloud();
+      if (!e.config || e.config.mode !== 'backup' || e.config.readOnly || !e.config.repositoryId) throw coded('NOT_BACKUP', '백업용 연결에서만 쓸 수 있습니다.');
+      return e;
+    };
+    const cloudConnected = () => {
+      const e = cloud();
+      if (!e.config?.repositoryId) throw coded('NOT_CONFIGURED', '백업이 연결되어 있지 않습니다.');
+      return e;
+    };
+    const jobBusy = () => coded('JOB_BUSY', '진행 중인 작업이 끝난 뒤 다시 눌러 주세요.');
+    const runActive = () => coded('RUN_ACTIVE', '예약 백업이 도는 중입니다. 끝나면 다시 눌러 주세요.');
+    const inputOf = (input, keys) => {
+      if (input === undefined || input === null) return {};
+      if (typeof input !== 'object' || Array.isArray(input) || Object.keys(input).some(k => !keys.includes(k))) throw badInput();
+      return input;
+    };
+    // The draft the screen names, still fresh and for this repository.
+    function draftFor(draftId, repositoryId) {
+      if (typeof draftId !== 'string' || !codeDraft || codeDraft.draftId !== draftId || codeDraft.expiresAt <= Date.now() || (repositoryId && codeDraft.repositoryId !== repositoryId)) throw coded('DRAFT_EXPIRED', '복구 코드를 다시 만들어 주세요.');
+      return codeDraft;
+    }
+    // A code typed by the person: its form and checksum before anything else (Fable P3-3: a typo never reaches a job).
+    function typedCode(input) { const parsed = recoveryCode.parseRecoveryCode(input); parsed.raw.fill(0); return parsed.code; }
+    function keyIdOf(code, repositoryId) { const k = recoveryCode.deriveKeys(code, repositoryId); k.backupWrapKey.fill(0); k.secretVaultKey.fill(0); return k.keyId; }
+    function kitAccountReady() {
+      const a = account.state();
+      if (!a.connected) throw coded('NOT_SIGNED_IN', 'Google로 시작한 뒤 다시 눌러 주세요.');
+      if (a.googleStepRequired) throw coded('GOOGLE_STEP', '잃어버린 기기의 Google 접근을 먼저 지워 주세요.');
+      if (a.readKey === 'missing' || (Array.isArray(a.needs) && a.needs.includes('read-key'))) throw coded('READ_KEY', '복구 전용 키를 먼저 다시 받아 주세요.');
+    }
+    handle('recoveryCodeDraft', () => {
+      const engine = cloudBackupReady(), repositoryId = engine.config.repositoryId;
+      const code = recoveryCode.generateRecoveryCode(), keyId = keyIdOf(code, repositoryId), now = Date.now();
+      setDraft({ draftId: crypto.randomUUID(), code, keyId, repositoryId, createdAt: new Date(now).toISOString(), expiresAt: now + DRAFT_TTL, awaitingVaultReseal: false });
+      return { draftId: codeDraft.draftId, groups: code.slice(9).split('-'), prefix: 'SYNK-RK1', keyId, repositoryShort: repositoryId.slice(0, 8), createdAt: codeDraft.createdAt, needsVaultReseal: Boolean(engine.config.lastSecretVault?.id) };
+    }, { lock: false, codes: true });
+    handle('recoveryCodeClear', () => { clearCodeMemory(); return null; }, { read: true });
+    handle('saveUsbRecoveryKit', async (_context, input) => {
+      const v = inputOf(input, ['draftId', 'existingCode', 'mode', 'confirmAllInOne', 'recordOnly']);
+      if (v.recordOnly !== undefined && typeof v.recordOnly !== 'boolean') throw badInput();
+      if (v.recordOnly === true) {
+        // GA3 · Q3: only this PC's note tried again — no dialog, the USB file not written again.
+        if (Object.keys(v).some(k => k !== 'recordOnly')) throw badInput();
+        const engine = cloudBackupReady();
+        const pending = pendingKitRecord;
+        if (!pending || pending.expiresAt <= Date.now() || pending.record.repositoryId !== engine.config.repositoryId) { setPendingKit(null); throw coded('DRAFT_EXPIRED', '비상 복구 파일을 다시 저장해 주세요.'); }
+        if (!(await engineLock())) throw runActive();
+        try {
+          const now = cloudBackupReady();
+          if (pendingKitRecord !== pending || pending.expiresAt <= Date.now() || now.config.repositoryId !== pending.record.repositoryId) throw coded('DRAFT_EXPIRED', '비상 복구 파일을 다시 저장해 주세요.');
+          const held = pending.draftId && codeDraft?.draftId === pending.draftId && codeDraft.expiresAt > Date.now() ? codeDraft : null;
+          if (held) pauseDraftTimer();
+          try {
+            await now.recordUsbRecoveryKit(pending.record);
+          } catch (err) {
+            if (held && codeDraft === held) setDraft({ ...held, expiresAt: Date.now() + DRAFT_TTL });
+            throw err;
+          }
+          if (pendingKitRecord === pending) setPendingKit(null);
+          const needsVaultReseal = pending.needsVaultReseal;
+          let draftId = null;
+          if (held && codeDraft === held) {
+            if (needsVaultReseal) { setDraft({ ...held, expiresAt: Date.now() + DRAFT_TTL, awaitingVaultReseal: true }); draftId = held.draftId; }
+            else setDraft(null);
+          }
+          return { fileSaved: true, recordRetried: true, needsVaultReseal, draftId, kit: { ...pending.record }, state: state() };
+        } finally { engineUnlock(); }
+      }
+      const saveEpoch = codeEpoch;
+      const mode = v.mode === undefined ? 'split' : v.mode;
+      if (!['split', 'all-in-one'].includes(mode) || (mode === 'all-in-one' && v.confirmAllInOne !== true)) throw badInput();
+      if ((v.draftId === undefined) === (v.existingCode === undefined)) throw badInput();
+      let engine = cloudBackupReady();
+      kitAccountReady();
+      const repositoryId = engine.config.repositoryId;
+      let code;
+      if (v.draftId !== undefined) code = draftFor(v.draftId, repositoryId).code;
+      else {
+        code = typedCode(v.existingCode);
+        const vaultKeyId = engine.config.lastSecretVault?.keyId;
+        if (vaultKeyId && keyIdOf(code, repositoryId) !== vaultKeyId) throw coded('KEY_MISMATCH', '금고를 잠근 복구 코드가 아닙니다.');
+      }
+      const picked = await dialog.showSaveDialog(null, { title: '복구 키트를 USB에 저장', defaultPath: recoveryCode.KIT_NAME, filters: [{ name: '복구 키트', extensions: ['json'] }], properties: ['createDirectory', 'showOverwriteConfirmation'] });
+      if (!picked || picked.canceled || typeof picked.filePath !== 'string' || !path.isAbsolute(picked.filePath)) throw coded('CANCELED', '키트 저장을 그만두었습니다.');
+      const filePath = picked.filePath;
+      if (!(await engineLock())) throw runActive();
+      let savedDraft = null, settled = false;
+      try {
+        // Again under the lock: the dialog may have stayed open for minutes.
+        engine = cloudBackupReady();
+        if (engine.config.repositoryId !== repositoryId) throw coded('DRAFT_EXPIRED', '복구 코드를 다시 만들어 주세요.');
+        if (v.draftId !== undefined) draftFor(v.draftId, repositoryId);
+        kitAccountReady();
+        await recoveryCode.assertSafeKitPath(filePath, { backupSources: engine.config.sources || [], homeDir: os.homedir(), strictSyncRoots: true });
+        profiles.assertOutput(path.dirname(filePath));
+        const envelopeV3 = await account.readCurrentEnvelope();
+        if (envelopeV3?.repositoryId !== repositoryId) throw coded('NO_ENVELOPE', '이 백업의 복구 봉투를 찾지 못했습니다.');
+        const built = recoveryCode.buildRecoveryKit({ envelopeV3, recoveryCode: code, mode });
+        // GA1: the draft checked once more right before the USB is written, held here, and its timer stilled until the
+        // file and this PC's note are both done. `saveEpoch` (captured before the first await) guards against recoveryCodeClear.
+        if (codeEpoch !== saveEpoch) throw coded('CANCELED', '키트 저장을 그만두었습니다.');
+        if (v.draftId !== undefined) { savedDraft = draftFor(v.draftId, repositoryId); pauseDraftTimer(); }
+        await require(path.join(engineRoot, 'src/paths.cjs')).atomic(filePath, built.json);
+        const vaultKeyId = engine.config.lastSecretVault?.id ? engine.config.lastSecretVault.keyId : null;
+        const needsVaultReseal = Boolean(vaultKeyId) && built.kit.keyId !== vaultKeyId;
+        const kitRecord = { mode, createdAt: built.kit.createdAt, repositoryId: built.kit.repositoryId, keyId: built.kit.keyId, envelopeGeneration: built.kit.envelopeGeneration };
+        // The draft kept 10 minutes more from now (GA8), its timer set again — unless it was cleared meanwhile (the
+        // window ended, 「지우기」).
+        const stillMine = () => codeEpoch === saveEpoch && Boolean(savedDraft) && codeDraft === savedDraft;
+        const keepDraft = () => { if (stillMine()) { setDraft({ ...savedDraft, expiresAt: Date.now() + DRAFT_TTL, awaitingVaultReseal: needsVaultReseal || savedDraft.awaitingVaultReseal }); return true; } return false; };
+        let recordError = null;
+        try { await engine.recordUsbRecoveryKit(kitRecord); } catch (err) { recordError = CODE.test(err?.code || '') ? err.code : 'FAILED'; }
+        settled = true;
+        if (recordError) {
+          // GA3 · GA9: the file is on the USB already — the new code must not be thrown away with a failure. It stays (10
+          // minutes), the note waits to be tried again alone (unless clearCodeMemory ran meanwhile), and the screen is told.
+          const kept = keepDraft();
+          if (codeEpoch === saveEpoch) setPendingKit({ record: { ...kitRecord }, draftId: kept ? savedDraft.draftId : null, needsVaultReseal, expiresAt: Date.now() + KIT_TTL });
+          return { fileSaved: true, recordError, needsVaultReseal, draftId: kept ? savedDraft.draftId : null, kit: kitRecord, state: state() };
+        }
+        if (codeEpoch === saveEpoch) setPendingKit(null);
+        // A new code whose vault is still sealed with the old one stays (10 minutes) for 「금고 다시 잠그기」; else it goes.
+        let draftId = null;
+        if (needsVaultReseal && keepDraft()) draftId = savedDraft.draftId;
+        else if (stillMine()) setDraft(null);
+        return { state: state(), needsVaultReseal, draftId };
+      } finally {
+        // A failure before the note (a bad path, the write itself): the draft's own timer set again as it was.
+        if (!settled && savedDraft && codeDraft === savedDraft) setDraft(savedDraft);
+        engineUnlock();
+      }
+    }, { lock: false, codes: true });
+    handle('pickUsbRecoveryKit', async () => {
+      const picked = await dialog.showOpenDialog(null, { title: '복구 키트 파일 선택', properties: ['openFile'], filters: [{ name: '복구 키트', extensions: ['json'] }] });
+      if (!picked || picked.canceled || !Array.isArray(picked.filePaths) || typeof picked.filePaths[0] !== 'string') throw coded('CANCELED', '키트 고르기를 그만두었습니다.');
+      const file = picked.filePaths[0];
+      const st = await fs.stat(file).catch(() => null);
+      if (!st || !st.isFile() || st.size > 1024 * 1024) throw coded('INVALID', '솔리오 복구 키트가 아닙니다.');
+      const text = await fs.readFile(file, 'utf8');
+      const parsed = recoveryCode.parseRecoveryKit(text);
+      setKitStash({ kitToken: crypto.randomUUID(), text, info: parsed.kit, expiresAt: Date.now() + KIT_TTL });
+      return { kitToken: kitStash.kitToken, mode: parsed.kit.mode, createdAt: parsed.kit.createdAt, repositoryShort: parsed.kit.repositoryId.slice(0, 8), keyId: parsed.kit.keyId,
+        envelopeGeneration: parsed.kit.envelopeGeneration, needsCode: parsed.needsCode, hasWarning: Boolean(parsed.kit.warning) };
+    }, { lock: false, codes: true });
+    handle('openUsbRecoveryKit', async (_context, input) => {
+      const v = inputOf(input, ['kitToken', 'recoveryCode', 'confirmedExternal']);
+      if (v.confirmedExternal !== true || typeof v.kitToken !== 'string' || (v.recoveryCode !== undefined && typeof v.recoveryCode !== 'string')) throw badInput();
+      if (!kitStash || kitStash.kitToken !== v.kitToken || kitStash.expiresAt <= Date.now()) { setKitStash(null); throw coded('DRAFT_EXPIRED', '키트 파일을 다시 골라 주세요.'); }
+      // CA5: never switch the profile under a running job or over a PC that already has a backup connected.
+      if (jobsRunning()) throw jobBusy();
+      if (cloud().config) throw coded('ALREADY_CONFIGURED', '이미 백업이 연결된 PC입니다.');
+      profiles.select('b2');
+      try {
+        await cloud().importRecoveryKit({ text: kitStash.text, recoveryCode: v.recoveryCode });
+        setKitStash(null);
+        return state();
+      } catch (e) {
+        // A mistyped code may be typed again; anything else needs the file picked again.
+        if (!['BAD_CODE', 'BAD_CHECKSUM', 'KEY_MISMATCH', 'RECOVERY_CODE_REQUIRED'].includes(e?.code)) setKitStash(null);
+        throw e;
+      }
+    }, { codes: true, job: true });
+    // One candidate per file: a path already listed keeps its id.
+    function addCandidate({ path: p, kind, size, mtime, inVault = false, stale = false, picked = false }) {
+      // GA7 · CA6: what the vault holds now is the latest look's word, never an earlier one's.
+      for (const c of vaultCandidates.values()) if (sameFile(c.path, p)) { Object.assign(c, { kind, size, mtime, inVault, stale, picked: c.picked || picked }); return c; }
+      const c = { id: `cand-${++vaultCandidateSeq}`, path: p, kind, name: path.basename(p), folder: path.dirname(p), size, mtime, inVault, stale, picked };
+      vaultCandidates.set(c.id, c);
+      return c;
+    }
+    const shownCandidate = c => ({ id: c.id, name: c.name, folder: c.folder, kind: toUiVaultKind(c.kind), size: c.size, mtime: c.mtime, inVault: c.inVault, stale: c.stale });
+    // One file the vault may take: no sign-in file, no link on the way, a plain file under the size limit. The content is
+    // never read here (an SSH file with no `.pub` name is told by its first line only).
+    async function vaultFileCheck(p, homeDir) {
+      if (typeof p !== 'string' || !path.isAbsolute(p)) return { reason: 'invalid' };
+      if (secretVault.isAiLoginPath(p, { homeDir, env: process.env })) return { reason: 'ai_login_token' };
+      try { await recoveryCode.assertNoLinks(p); } catch (e) { if (e.code === 'LINKED_PATH') return { reason: 'link' }; return { reason: 'unreadable' }; }
+      const st = await fs.lstat(p).catch(() => null);
+      if (!st) return { reason: 'missing' };
+      if (st.isSymbolicLink()) return { reason: 'link' };
+      if (!st.isFile()) return { reason: 'not_file' };
+      if (st.size > secretVault.LIMITS.maxFileBytes) return { reason: 'too_large' };
+      return { st };
+    }
+    async function sshKindOf(p, name) {
+      const low = name.toLowerCase();
+      if (low === 'config') return 'ssh_config';
+      if (low === 'known_hosts' || low.startsWith('known_hosts.')) return 'ssh_known_hosts';
+      if (low.endsWith('.pub')) return 'ssh_public_key';
+      if (low === 'authorized_keys' || low.startsWith('.')) return null;
+      let fh;
+      try { fh = await fs.open(p, 'r'); const buf = Buffer.alloc(100); const { bytesRead } = await fh.read(buf, 0, 100, 0); const head = buf.subarray(0, bytesRead).toString('latin1'); buf.fill(0); return /^-----BEGIN [A-Z ]*PRIVATE KEY-----/.test(head) ? 'ssh_private_key' : null; }
+      catch { return null; } finally { await fh?.close().catch(() => {}); }
+    }
+    // What the vault holds and what changed since, by path (the scan's and the picked files' one word for it, GA7).
+    function vaultMarksOf(c) {
+      const sealed = (Array.isArray(c?.lastSecretVault?.sealedFiles) ? c.lastSecretVault.sealedFiles : []).filter(f => f && typeof f.path === 'string' && path.isAbsolute(f.path) && secretVault.KINDS.has(f.kind));
+      const staleList = [...(Array.isArray(c?.secretVaultStale?.paths) ? c.secretVaultStale.paths : []), ...(Array.isArray(c?.secretVaultStale?.unreadable) ? c.secretVaultStale.unreadable : [])].filter(x => typeof x === 'string');
+      return { sealed, staleList, inVault: p => sealed.some(f => sameFile(path.resolve(f.path), path.resolve(p))), stale: p => staleList.some(x => sameFile(path.resolve(x), path.resolve(p))) };
+    }
+    // GA6: a file right inside ~/.ssh is told by the same rule wherever it comes from (the scan or picked by hand).
+    async function sshKindIn(p, homeDir) {
+      const sshDir = path.join(homeDir, '.ssh');
+      if (!sameFile(path.dirname(path.resolve(p)), path.resolve(sshDir))) return null;
+      if (!(await continuity.chainFree(homeDir, sshDir))) return null;
+      return sshKindOf(p, path.basename(p));
+    }
+    const SCAN_TIME_MS = 55000, SCAN_MAX_ENTRIES = 200000;
+    handle('secretVaultScan', async () => {
+      const engine = cloudBackupReady();
+      if (vaultScanBusy) throw coded('JOB_BUSY', '이미 찾는 중입니다.');
+      vaultScanBusy = true;
+      try {
+        const homeDir = os.homedir(), c = engine.config, rejected = [], found = [];
+        let truncated = false;
+        // CA7: the whole look ends before the window's 60-second wait does, and walks at most 200,000 entries over all
+        // folders; what was found by then is answered, told as cut.
+        const signal = AbortSignal.timeout(SCAN_TIME_MS);
+        const marks = vaultMarksOf(c), sealed = marks.sealed;
+        const take = async (p, kind) => {
+          const r = await vaultFileCheck(p, homeDir);
+          if (r.reason) { rejected.push({ name: path.basename(p), kind: toUiVaultKind(kind), reason: r.reason }); return; }
+          found.push({ path: path.resolve(p), kind, size: r.st.size, mtime: new Date(r.st.mtimeMs).toISOString(), inVault: marks.inVault(p), stale: marks.stale(p) });
+        };
+        try {
+          // ~/.ssh, right inside it (the folder itself no link).
+          const sshDir = path.join(homeDir, '.ssh');
+          if (await continuity.chainFree(homeDir, sshDir)) {
+            for (const d of (await fs.readdir(sshDir, { withFileTypes: true }).catch(() => [])).sort((a, b) => a.name.localeCompare(b.name))) {
+              if (signal.aborted) { truncated = true; break; }
+              const p = path.join(sshDir, d.name);
+              if (d.isSymbolicLink()) { rejected.push({ name: d.name, kind: null, reason: 'link' }); continue; }
+              if (!d.isFile()) continue;
+              const kind = await sshKindOf(p, d.name);
+              if (kind) await take(p, kind);
+            }
+          }
+          // `.env` files in the folders this PC backs up, by the continuity walk's rules and limits.
+          const MAX_ENV = 200;
+          let envCount = 0, entries = 0;
+          for (const root of Array.isArray(c.sources) ? c.sources : []) {
+            if (envCount >= MAX_ENV || entries >= SCAN_MAX_ENTRIES) { truncated = true; break; }
+            if (typeof root !== 'string' || !path.isAbsolute(root) || !(await continuity.chainFree(root))) continue;
+            const r = await continuity.walk(root, { maxDepth: 16, maxEntries: SCAN_MAX_ENTRIES - entries, signal,
+              onDir: (_dir, names) => { entries += names.length; return true; },
+              onFile: async abs => {
+                if (!continuity.ENV_NAME.test(path.basename(abs))) return true;
+                if (envCount >= MAX_ENV) { truncated = true; return false; }
+                envCount++; await take(abs, 'env_file'); return true;
+              } });
+            if (r.truncated) truncated = true;
+          }
+        } catch (e) {
+          if (e?.code !== 'CANCELED' || !signal.aborted) throw e;
+          truncated = true;
+        }
+        // What the vault already holds, there or not any more.
+        for (const f of sealed) {
+          if (found.some(x => sameFile(x.path, path.resolve(f.path)))) continue;
+          const st = await fs.lstat(f.path).catch(() => null);
+          found.push({ path: path.resolve(f.path), kind: f.kind, size: Number.isSafeInteger(f.size) ? f.size : null, mtime: st ? new Date(st.mtimeMs).toISOString() : null, inVault: true, stale: !st || !st.isFile() || st.isSymbolicLink() || marks.stale(f.path) });
+        }
+        // A new scan: the files picked by hand stay, the rest is listed anew.
+        for (const [id, cand] of vaultCandidates) if (!cand.picked) vaultCandidates.delete(id);
+        const candidates = found.map(x => shownCandidate(addCandidate(x)));
+        return { candidates, rejected, truncated };
+      } finally { vaultScanBusy = false; }
+    }, { lock: false, codes: true });
+    handle('secretVaultPickFiles', async () => {
+      const engine = cloudBackupReady();
+      const picked = await dialog.showOpenDialog(null, { title: '금고에 넣을 비밀 파일 선택', properties: ['openFile', 'multiSelections'] });
+      if (!picked || picked.canceled || !Array.isArray(picked.filePaths) || !picked.filePaths.length) throw coded('CANCELED', '파일 고르기를 그만두었습니다.');
+      if (picked.filePaths.length > secretVault.LIMITS.maxFiles) throw coded('TOO_MANY', '한 번에 200개까지 고를 수 있습니다.');
+      const homeDir = os.homedir(), accepted = [], rejected = [], marks = vaultMarksOf(engine.config);
+      for (const p of picked.filePaths) {
+        const isEnv = /^\.env(?:\..+)?$/i.test(path.basename(String(p)));
+        const r = await vaultFileCheck(p, homeDir);
+        const kind = isEnv ? 'env_file' : (!r.reason && await sshKindIn(p, homeDir)) || 'api_key_file';
+        if (r.reason) { rejected.push({ name: path.basename(String(p)), kind: toUiVaultKind(kind), reason: r.reason }); continue; }
+        accepted.push(shownCandidate(addCandidate({ path: path.resolve(p), kind, size: r.st.size, mtime: new Date(r.st.mtimeMs).toISOString(), inVault: marks.inVault(p), stale: marks.stale(p), picked: true })));
+      }
+      return { accepted, rejected };
+    }, { lock: false, codes: true });
+    handle('secretVaultEnable', async () => { await cloudBackupReady().enableSecretVault(); return state(); }, { codes: true });
+    handle('secretVaultSeal', async (_context, input) => {
+      const engine = cloudBackupReady();
+      const v = inputOf(input, ['candidateIds', 'useSealedFiles', 'recoveryCode', 'draftId', 'allowRemoval']);
+      if ((v.draftId === undefined) === (v.recoveryCode === undefined)) throw badInput();
+      // The code first, before any file is read or any job begins (Fable P3-3).
+      const code = v.draftId !== undefined ? draftFor(v.draftId, engine.config.repositoryId).code : typedCode(v.recoveryCode);
+      let entries = [], rejected = [];
+      if (v.useSealedFiles === true) {
+        if (v.candidateIds !== undefined) throw badInput();
+        const got = await secretVault.recollectSealedEntries(engine.config.lastSecretVault?.sealedFiles, { homeDir: os.homedir(), env: process.env });
+        if (got.refused) {
+          const e = got.refused.reason === 'ai_login_token' ? coded('AI_LOGIN_FORBIDDEN', '구독 로그인 파일은 금고에 저장할 수 없습니다.') : coded('AUTO_RESEAL_REFUSED', '금고에 넣었던 파일을 다시 읽지 못했습니다. 파일을 다시 골라 주세요.');
+          e.details = { reason: got.refused.reason };
+          throw e;
+        }
+        entries = got.entries;
+      } else {
+        if (v.useSealedFiles !== undefined && v.useSealedFiles !== false) throw badInput();
+        if (!Array.isArray(v.candidateIds) || !v.candidateIds.length || v.candidateIds.length > secretVault.LIMITS.maxFiles || v.candidateIds.some(id => typeof id !== 'string' || id.length > 32)) throw badInput();
+        const items = v.candidateIds.map(id => { const c = vaultCandidates.get(id); if (!c) throw badInput(); return { kind: c.kind, path: c.path }; });
+        const got = await secretVault.collectSecretEntries({ items, homeDir: os.homedir(), env: process.env });
+        entries = got.entries;
+        rejected = got.rejected.map(r => ({ name: typeof r.path === 'string' ? path.basename(r.path) : null, kind: toUiVaultKind(r.kind), reason: r.reason }));
+      }
+      try {
+        const deviceId = engine.config.host;
+        if (typeof deviceId !== 'string' || !/^[a-z0-9]{12}$/.test(deviceId)) throw coded('NO_DEVICE', '이 PC의 기기 번호를 확인하지 못했습니다.');
+        const last = await engine.storeSecretVault({ entries, recoveryCode: code, deviceId, allowRemoval: v.allowRemoval === true });
+        if (v.draftId !== undefined && codeDraft?.draftId === v.draftId) setDraft(null);
+        return { lastSecretVault: last, rejected, state: state() };
+      } finally { for (const e of entries) if (Buffer.isBuffer(e.data)) e.data.fill(0); }
+    }, { codes: true });
+    handle('secretVaultSetAutoReseal', async (_context, enabled) => { await cloudBackupReady().setSecretVaultAutoReseal(Boolean(enabled)); return state(); }, { codes: true });
+    handle('secretVaultMarkRotated', async () => { await cloudBackupReady().markSecretVaultKeysRotated(); return state(); }, { codes: true });
+    handle('secretVaultList', () => {
+      const engine = cloudConnected();
+      if (jobsRunning()) throw jobBusy();
+      return engine.listSecretVaultSnapshots({ timeoutMs: 45000 });
+    }, { lock: true, codes: true, job: true });
+    const uiInspect = info => ({ ...info, otherFiles: Array.isArray(info?.otherFiles) ? info.otherFiles.map(f => ({ ...f, kind: toUiVaultKind(f.kind) })) : info?.otherFiles });
+    handle('secretVaultInspect', async (_context, input) => {
+      const engine = cloudConnected();
+      if (jobsRunning()) throw jobBusy();
+      const v = inputOf(input, ['snapshotId', 'recoveryCode']);
+      const code = typedCode(v.recoveryCode);
+      const snap = await engine.readSecretVaultSnapshot(v.snapshotId, { timeoutMs: 45000 });
+      const info = secretVault.inspectSecretVault(snap.text, { recoveryCode: code, repositoryId: engine.config.repositoryId });
+      return { ...uiInspect(info), snapshotId: snap.id, deviceId: snap.deviceId, keyId: snap.keyId };
+    }, { lock: true, codes: true, job: true });
+    // A vault entry's place inside the picked safe folder (Fable 2차 P3-3): `mapped/<its path, drive letter as a folder>`;
+    // an empty, `.`, `..`, `:` or control-character part is refused (null: not restored).
+    function safeSubPath(pickedDir, relPath) {
+      if (typeof relPath !== 'string' || !relPath) return null;
+      const parts = relPath.replace(/^\/(?=[^/])/, '').split('/');
+      if (parts.some(x => !x || x === '.' || x === '..' || x.includes(':') || x.includes('\\') || /[\u0000-\u001f\u007f]/.test(x))) return null;
+      return path.join(pickedDir, 'mapped', ...parts);
+    }
+    // GA2: the folders under the picked safe folder are made one at a time, each one already there checked to be a real
+    // folder (no link or junction) that really stays inside the picked one — never `mkdir -p` through a link.
+    async function ensureSafeSubDir(pickedDir, targetDir) {
+      const unsafe = () => coded('UNSAFE_KIT_PATH', '고른 안전 폴더 밖으로 이어지는 자리에는 쓰지 않습니다.');
+      const base = path.resolve(pickedDir), target = path.resolve(targetDir);
+      const realBase = await fs.realpath(base);
+      const inside = (p, root) => {
+        const rel = process.platform === 'win32' ? path.relative(root.toLowerCase(), p.toLowerCase()) : path.relative(root, p);
+        return rel === '' || (!!rel && rel !== '..' && !rel.startsWith('..' + path.sep) && !path.isAbsolute(rel));
+      };
+      if (!inside(target, base)) throw unsafe();
+      const parts = path.relative(base, target).split(path.sep).filter(Boolean);
+      let cur = base;
+      for (const part of parts) {
+        cur = path.join(cur, part);
+        let st = null;
+        try { st = await fs.lstat(cur); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+        if (!st) {
+          try { await fs.mkdir(cur); } catch (e) { if (e.code !== 'EEXIST') throw e; }
+          st = await fs.lstat(cur);
+        }
+        if (st.isSymbolicLink() || !st.isDirectory()) throw unsafe();
+        if (!inside(await fs.realpath(cur), realBase)) throw unsafe();
+      }
+    }
+    // 「프로젝트 자리로」: an old path moves where the last move put its folder. `moveRes` is the last move's result, read
+    // once per restore (move.result() probes the host for every root). 「원래 자리」 (mode 'original') puts the folder at
+    // `destination`; 「새 폴더」 and 「OneDrive 빈 곳」 put it in `newFolder` (or the root marked newFolder); a folder not
+    // moved ('skip' or any other mode) maps nothing.
+    function movedPlaceOf(originalPath, moveRes) {
+      if (typeof originalPath !== 'string') return null;
+      const flavor = p => (/^[A-Za-z]:[\\/]|^\\\\/.test(p) ? path.win32 : path.posix);
+      const absolute = p => typeof p === 'string' && p !== '' && path.isAbsolute(p);
+      const destOf = f => {
+        if (f.mode === 'original') return absolute(f.destination) ? f.destination : null;
+        if (f.mode === 'newFolder' || f.mode === 'oneDriveGaps') {
+          if (absolute(f.newFolder)) return f.newFolder;
+          const root = Array.isArray(f.roots) ? f.roots.find(x => x && x.kind === 'newFolder' && absolute(x.path)) : null;
+          return root ? root.path : null;
+        }
+        return null;
+      };
+      let best = null;
+      for (const f of Array.isArray(moveRes?.folders) ? moveRes.folders : []) {
+        if (!f || typeof f.original !== 'string') continue;
+        const dest = destOf(f);
+        if (!dest) continue;
+        const P = flavor(f.original);
+        if (flavor(originalPath) !== P) continue;
+        const win = P === path.win32, a = P.resolve(f.original), b = P.resolve(originalPath);
+        const rel = win ? P.relative(a.toLowerCase(), b.toLowerCase()) : P.relative(a, b);
+        if (rel === '' || rel === '..' || rel.startsWith('..' + P.sep) || P.isAbsolute(rel)) continue;
+        if (!best || a.length > best.a.length) best = { a, dest, rest: P.relative(a, b).split(P.sep) };
+      }
+      return best ? path.join(best.dest, ...best.rest) : null;
+    }
+    handle('secretVaultRestore', async (_context, input) => {
+      cloudConnected();
+      const v = inputOf(input, ['snapshotId', 'recoveryCode', 'reason', 'allowOnLost', 'targetMode', 'onlyRelPaths']);
+      const reason = v.reason, allowOnLost = v.allowOnLost === true, targetMode = v.targetMode === undefined ? 'safe_folder' : v.targetMode;
+      if (!['broken_or_replaced', 'lost_or_stolen'].includes(reason) || !['safe_folder', 'mapped_projects'].includes(targetMode) || (v.allowOnLost !== undefined && typeof v.allowOnLost !== 'boolean')) throw badInput();
+      if (typeof v.snapshotId !== 'string' || !/^[a-f0-9]{64}$/.test(v.snapshotId)) throw badInput();
+      // GB1: only the files named (those an earlier restore skipped), 1–500 of them.
+      if (v.onlyRelPaths !== undefined && (!Array.isArray(v.onlyRelPaths) || !v.onlyRelPaths.length || v.onlyRelPaths.length > 500 || v.onlyRelPaths.some(x => typeof x !== 'string' || !x || x.length > 1024))) throw badInput();
+      const only = v.onlyRelPaths === undefined ? {} : { onlyRelPaths: [...v.onlyRelPaths] };
+      const code = typedCode(v.recoveryCode);
+      // `job: true` lets this through the window's generic check so a running job is told by its code; it is checked
+      // here before the dialog, and again under the lock.
+      if (jobsRunning()) throw jobBusy();
+      const writes = !(reason === 'lost_or_stolen' && !allowOnLost);
+      let pickedDir = null;
+      if (writes && targetMode === 'safe_folder') {
+        const picked = await folder('비밀 열쇠를 꺼낼 별도 안전 폴더 선택');
+        if (!picked) throw coded('CANCELED', '꺼내기를 그만두었습니다.');
+        pickedDir = path.resolve(picked[0]);
+      }
+      if (!(await engineLock())) throw runActive();
+      try {
+        if (jobsRunning()) throw jobBusy();
+        const engine = cloudConnected(), repositoryId = engine.config.repositoryId;
+        const backupSources = [...(engine.config.sources || []), ...(engine.config.nextSources || [])];
+        if (pickedDir) {
+          await recoveryCode.assertSafeKitPath(pickedDir, { backupSources, homeDir: os.homedir(), strictSyncRoots: true });
+          profiles.assertOutput(pickedDir);
+        }
+        const result = await engine.operation('vault-restore', async () => {
+          const snap = await engine.readSecretVaultSnapshot(v.snapshotId, { timeoutMs: 45000 });
+          if (!writes) return secretVault.restoreSecretVault(snap.text, { recoveryCode: code, repositoryId, reason, allowOnLost: false, homeDir: os.homedir() });
+          const common = { recoveryCode: code, repositoryId, reason, allowOnLost, strictSyncRoots: true, backupSources, ...only };
+          if (targetMode === 'safe_folder') {
+            return secretVault.restoreSecretVault(snap.text, { ...common, homeDir: pickedDir, mapPath: async (_original, entry) => {
+              const dst = safeSubPath(pickedDir, entry?.relPath);
+              if (!dst) return null;
+              await recoveryCode.assertNoLinks(pickedDir);
+              await ensureSafeSubDir(pickedDir, path.dirname(dst));
+              return dst;
+            } });
+          }
+          const moveRes = await move.result().catch(() => null);
+          return secretVault.restoreSecretVault(snap.text, { ...common, homeDir: os.homedir(), mapPath: original => movedPlaceOf(original, moveRes) });
+        });
+        const out = { ...result };
+        if (Array.isArray(result?.results)) out.results = result.results.map(r => ({ ...r, kind: toUiVaultKind(r.kind) }));
+        if (result?.inspect) out.inspect = uiInspect(result.inspect);
+        return out;
+      } finally { engineUnlock(); }
+    }, { lock: false, codes: true, job: true });
+    // 토큰 제외 이어 하기(3.2): beside the window, one at a time, its lists kept here (nothing secret, the bytes dropped at once).
+    const LIST_MAX = 200;
+    function continuityRoots() {
+      const c = profiles.engines.b2.config, out = [];
+      for (const p of [...(c?.sources || []), ...(c?.nextSources || [])]) if (typeof p === 'string' && path.isAbsolute(p) && !out.some(q => sameFile(q, p))) out.push(p);
+      return out;
+    }
+    handle('continuityStart', () => {
+      if (continuityJob.status === 'running') return continuitySummary();
+      if (closing || ending) throw jobBusy();
+      const abort = new AbortController(), signal = abort.signal;
+      continuityAbort = abort;
+      continuityJob = { status: 'running', stage: 'env', startedAt: new Date().toISOString(), at: null, error: null, result: null };
+      push();
+      const stage = name => { if (continuityAbort === abort) { continuityJob = { ...continuityJob, stage: name }; push(); } };
+      void (async () => {
+        const homeDir = os.homedir(), roots = continuityRoots();
+        try {
+          const env = await continuity.collectEnvChecklist(roots, { signal });
+          stage('ai');
+          const ai = await continuity.collectAiKnowledge({ homeDir, signal });
+          for (const x of [...ai.memories, ...ai.skills]) { if (Buffer.isBuffer(x.data)) x.data.fill(0); delete x.data; }
+          stage('sessions');
+          const sessions = await continuity.planRecentAiSessions({ homeDir, signal });
+          stage('git');
+          const git = await continuity.collectGitContinuity(roots, { signal });
+          const result = {
+            counts: { envFiles: env.files.length, envKeys: env.files.reduce((n, f) => n + f.keys.length, 0), memories: ai.memories.length, skills: ai.skills.length,
+              skillsWithHooks: ai.skills.filter(x => x.hasHooks).length, sessions: sessions.files.length, sessionBytes: sessions.totalBytes,
+              excludedSecrets: sessions.excludedSecrets + ai.left.filter(x => x.reason === 'secret-looking').length, gitRepos: git.repos.length, gitDirty: git.repos.reduce((n, r) => n + r.dirty.length + (r.dirtyCut || 0), 0) },
+            env: env.files.slice(0, LIST_MAX).map(f => ({ path: f.path, keys: [...f.keys], ...(f.skipped ? { skipped: f.skipped } : {}), ...(f.dialectConflict ? { dialectConflict: true } : {}) })),
+            memories: ai.memories.slice(0, LIST_MAX).map(m => ({ project: m.project, name: m.name, relPath: m.relPath, size: m.size, originalProjectPath: m.originalProjectPath ?? null, projectPathConflict: m.projectPathConflict === true })),
+            skills: ai.skills.slice(0, LIST_MAX).map(x => ({ root: x.root, relPath: x.relPath, sideRelPath: x.sideRelPath, size: x.size, hasHooks: x.hasHooks === true })),
+            sessions: sessions.files.slice(0, LIST_MAX).map(f => ({ relPath: f.relPath, size: f.size, mtime: f.mtime })),
+            git: git.repos.slice(0, LIST_MAX).map(r => ({ path: r.path, branch: r.branch ?? null, detached: r.detached === true, remotes: Array.isArray(r.remotes) ? r.remotes.map(x => ({ name: x.name, url: x.url ?? null })) : [], dirty: r.dirty.length + (r.dirtyCut || 0), statusError: r.statusError || null, trackedScanSkipped: r.trackedScanSkipped ?? null, stagedError: r.stagedError ?? null })),
+            truncated: { env: env.truncated || env.files.length > LIST_MAX, ai: ai.truncated, sessions: sessions.truncated, git: git.truncated || git.repos.length > LIST_MAX },
+          };
+          if (continuityAbort === abort) continuityJob = { ...continuityJob, status: 'done', stage: null, at: new Date().toISOString(), result };
+        } catch (e) {
+          const canceledNow = e?.code === 'CANCELED' || signal.aborted;
+          if (continuityAbort === abort) continuityJob = { ...continuityJob, status: canceledNow ? 'canceled' : 'failed', stage: null, at: new Date().toISOString(), error: canceledNow ? 'CANCELED' : CODE.test(e?.code || '') ? e.code : 'CONTINUITY_FAILED', result: null };
+        } finally {
+          if (continuityAbort === abort) { continuityAbort = null; if (!closing) push(); }
+        }
+      })();
+      return continuitySummary();
+    }, { read: true, codes: true });
+    handle('continuityCancel', () => { continuityAbort?.abort(); return continuitySummary(); }, { read: true });
+    handle('continuityState', () => ({ ...continuityJob }), { read: true });
+
   profiles.on('state',push); recovery.on('state',push);
   // No backup timer here any more: Windows Task Scheduler starts the runs (STAGE1_DESIGN.md
   // 4.1 · 4.2). The account-recovery check runs only while this window holds the engine
@@ -676,6 +1247,8 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
   void solioTick();
   void recoveryTick(); void refreshRun(); void accountTick();
   let startupRefresh = null;
+  // The window's end: the continuity scan stops, the code shown, the kit picked and the candidates are forgotten.
+  function forgetVaultWork() { continuityAbort?.abort(); clearCodeMemory(); vaultCandidates.clear(); }
   // 첫 보호 범위 찾기(4.17): 보호를 시작하기 전이면 창이 열릴 때 뒤에서 찾는다. find()는 곧바로 onChange → push()를 불러 위의 선언
   // (runProgress · solioRun 따위)에 닿으므로, 모든 선언이 끝난 여기서 띄운다. 앞에서 띄우던 판은 시험 모드가 아닌 모든 새 PC에서
   // 워커 시작이 실패했다(TDZ, CI 45481198341 · 45491962318의 BOOT). CI의 시험 판(SWB_TEST)은 시험이 고른 폴더로 시작하므로 저절로
@@ -695,15 +1268,17 @@ async function createApplication({ host, root, workRoot = null, resticPath, clie
     // a Google sign-in waiting for the browser ends (a code already received is still exchanged and saved); the first range's
     // finding stops. A setup pass going is waited for before the answer. Jobs, a reinstall and calls already going finish;
     // the host waits for them within its limits.
-    async ending() { if(ending||closing)return;ending=true;firstBackupEnd.abort();for(const t of timers)clearInterval(t);clearInterval(recommended.timer);try{account.cancelSignIn();}catch{}try{recovery.auth?.cancel?.();}catch{}await range.stop().catch(()=>{});await solioPass?.catch(()=>{}); },
+    async ending() { if(ending||closing)return;ending=true;forgetVaultWork();firstBackupEnd.abort();for(const t of timers)clearInterval(t);clearInterval(recommended.timer);try{account.cancelSignIn();}catch{}try{recovery.auth?.cancel?.();}catch{}await range.stop().catch(()=>{});await solioPass?.catch(()=>{}); },
     takeFirstBackupHandoff() {
       const engines = Object.values(profiles.engines);
       const runNow = engines.some(engine => engine.firstBackupHandedOff);
       for (const engine of engines) engine.firstBackupHandedOff = false;
       return { runNow };
     },
-    async stop() { if(closing)return;closing=true;for(const t of timers)clearInterval(t);await range.stop();await recommended.stop();await Promise.all([recovery.stop(),profiles.stop()]);await lockCall('engine.unlock').catch(()=>{}); },
-    active:()=>profiles.active()||!!recommended.engine?.config?.automatic||recommended.busy, busy:()=>profiles.busy()||recommended.busy
+    async stop() { if(closing)return;closing=true;forgetVaultWork();for(const t of timers)clearInterval(t);await range.stop();await recommended.stop();await Promise.all([recovery.stop(),profiles.stop()]);await lockCall('engine.unlock').catch(()=>{}); },
+    active:()=>profiles.active()||!!recommended.engine?.config?.automatic||recommended.busy, busy:()=>profiles.busy()||recommended.busy,
+    // The in-process worker tests reach the parts they stand in for (test mode only; never reached over the pipe).
+    ...(testMode ? { internals: { profiles, account, recovery, move, vaultMemory: () => ({ draft: codeDraft, kit: kitStash, draftTimer: Boolean(draftTimer), kitTimer: Boolean(kitTimer) }), pendingKit: () => ({ record: pendingKitRecord, timer: Boolean(pendingKitTimer) }), expireDraftIn: ms => { if (codeDraft) setDraft({ ...codeDraft, expiresAt: Date.now() + ms }); } } } : {})
   };
 }
-module.exports={createApplication,moveInput:{moveChoices,writerChoices}};
+module.exports={createApplication,moveInput:{moveChoices,writerChoices},vaultInput:{toUiVaultKind,computeRecoveryKitStatus}};

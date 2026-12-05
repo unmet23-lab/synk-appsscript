@@ -523,7 +523,11 @@ async function namedFolder(base, now) {
   throw new Error('되살린 파일을 놓을 새 폴더를 만들지 못했습니다.');
 }
 // Jobs whose failure is written apart from the backups' (lastError): a restore's, and 「새 PC로 옮겨 오기」's (4.6).
-const OWN_ERROR = { restore: 'lastRestoreError', move: 'lastMoveError', vault: 'lastSecretVaultError' };
+// 'vault-restore' (비밀 열쇠 꺼내기): its own record too, apart from the backups' and from the vault's storing (`{ code, at }` only).
+const OWN_ERROR = { restore: 'lastRestoreError', move: 'lastMoveError', vault: 'lastSecretVaultError', 'vault-restore': 'lastSecretVaultRestoreError' };
+const VAULT_MAX_BYTES = 32 * 1024 * 1024;
+const SNAPSHOT_LIST_MAX_BYTES = 16 * 1024 * 1024;
+const notBackup = () => Object.assign(new Error('백업용 연결에서만 변경할 수 있습니다.'), { code: 'NOT_BACKUP' });
 // 옮겨 오기 writes into a temporary file beside its final name (move-restore.cjs): one left by a move that stopped is
 // never backed up (4.6 — the next move removes it).
 const MOVE_TEMP = '~synk-*.part';
@@ -1068,6 +1072,7 @@ class BackupEngine extends EventEmitter {
   }
   /** Turns the secret vault on, noting when (GA7); backups wait for the first stored vault from here (GA1). */
   async enableSecretVault() {
+    if (!this.config || this.config.mode !== 'backup' || this.config.readOnly || !this.config.repositoryId) throw notBackup();
     if (this.job || this.stopping) throw new Error('진행 중인 작업이 끝난 뒤 변경해 주세요.');
     if (this.config.secretVaultEnabled !== true) {
       // r5 GC3: settings that could not be written are put back, so turning it on again really writes them.
@@ -1086,9 +1091,86 @@ class BackupEngine extends EventEmitter {
   }
   /** The person says the SSH keys and API keys were reissued: 「키 교체 완료」 only — the older snapshots' warning stays until they expire. */
   async markSecretVaultKeysRotated() {
+    if (!this.config || this.config.mode !== 'backup' || this.config.readOnly || !this.config.repositoryId) throw notBackup();
+    // GA3: a time that could not be written is put back (the field gone again when it was not there before).
+    const had = Object.prototype.hasOwnProperty.call(this.config, 'secretVaultKeysRotatedAt'), before = this.config.secretVaultKeysRotatedAt;
     this.config.secretVaultKeysRotatedAt = new Date(this.now()).toISOString();
-    await this.save();
+    try { await this.save(); } catch (e) { if (had) this.config.secretVaultKeysRotatedAt = before; else delete this.config.secretVaultKeysRotatedAt; throw e; }
     return this.getState();
+  }
+  /**
+   * Notes that a USB recovery kit was written (2.3): what it is, never the code, the envelope or the place. Only the five
+   * known fields, each checked; a note that could not be saved is put back as it was.
+   */
+  async recordUsbRecoveryKit(meta) {
+    if (!this.config || this.config.mode !== 'backup' || this.config.readOnly || !this.config.repositoryId) throw notBackup();
+    const bad = () => Object.assign(new Error('복구 키트 기록이 올바르지 않습니다.'), { code: 'BAD_INPUT' });
+    const keys = ['mode', 'createdAt', 'repositoryId', 'keyId', 'envelopeGeneration'];
+    if (!meta || typeof meta !== 'object' || Array.isArray(meta) || Object.keys(meta).some(k => !keys.includes(k))) throw bad();
+    const { mode, createdAt, repositoryId, keyId, envelopeGeneration } = meta;
+    if (!['split', 'all-in-one'].includes(mode) || typeof createdAt !== 'string' || !Number.isFinite(Date.parse(createdAt)) || new Date(createdAt).toISOString() !== createdAt
+      || typeof repositoryId !== 'string' || !/^[A-Za-z0-9._-]{1,128}$/.test(repositoryId) || typeof keyId !== 'string' || !/^[a-f0-9]{16}$/.test(keyId)
+      || !Number.isSafeInteger(envelopeGeneration) || envelopeGeneration < 1) throw bad();
+    const had = Object.prototype.hasOwnProperty.call(this.config, 'usbRecoveryKit'), before = this.config.usbRecoveryKit;
+    this.config.usbRecoveryKit = { mode, createdAt, repositoryId, keyId, envelopeGeneration };
+    try { await this.save(); } catch (e) { if (had) this.config.usbRecoveryKit = before; else delete this.config.usbRecoveryKit; throw e; }
+    return this.config.usbRecoveryKit;
+  }
+  /**
+   * The secret vault snapshots of this repository (newest first): { id, at, deviceId, keyId, hostname } — the device and
+   * key numbers read from the `device:` · `key:` tags, nothing opened.
+   */
+  async listSecretVaultSnapshots({ timeoutMs = 45000 } = {}) {
+    if (!this.isCloud() || !this.config?.repositoryId || !this.secret) throw Object.assign(new Error('백업이 연결되어 있지 않습니다.'), { code: 'NOT_CONFIGURED' });
+    // GA4: the list is gathered from the stream to its end (up to 16 MiB) — never a text capture that could cut it.
+    const chunks = [];
+    let size = 0, consumed = false;
+    const returned = await this.run(['snapshots', '--json', '--tag', `${APP},vault:${this.config.vaultId},secret-vault`], { timeoutMs, consumeStdout: async stream => {
+      consumed = true;
+      for await (const chunk of stream) {
+        const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += b.length;
+        if (size > SNAPSHOT_LIST_MAX_BYTES) throw Object.assign(new Error('금고 목록이 너무 큽니다.'), { code: 'SNAPSHOT_LIST_TOO_LARGE' });
+        chunks.push(b);
+      }
+    } });
+    // A runner handed in (tests) may answer with the text itself instead of a stream.
+    const text = consumed ? Buffer.concat(chunks, size).toString('utf8') : String(returned ?? '');
+    if (!consumed && Buffer.byteLength(text) > SNAPSHOT_LIST_MAX_BYTES) throw Object.assign(new Error('금고 목록이 너무 큽니다.'), { code: 'SNAPSHOT_LIST_TOO_LARGE' });
+    let list;
+    try { list = json(text); } catch { list = null; }
+    if (!Array.isArray(list)) throw new Error('금고 목록을 읽지 못했습니다.');
+    const out = [];
+    for (const s of list) {
+      if (!s || !isId(s.id) || !Array.isArray(s.tags) || !s.tags.includes('secret-vault') || !Number.isFinite(Date.parse(s.time))) continue;
+      const tag = re => { for (const t of s.tags) { const m = typeof t === 'string' ? re.exec(t) : null; if (m) return m[1]; } return null; };
+      const deviceId = tag(/^device:([a-z0-9]{12})$/), keyId = tag(/^key:([a-f0-9]{16})$/);
+      if (!deviceId) continue;
+      out.push({ id: s.id, at: new Date(s.time).toISOString(), deviceId, keyId, hostname: typeof s.hostname === 'string' ? s.hostname : null });
+    }
+    return out.sort((a, b) => Date.parse(b.at) - Date.parse(a.at) || a.id.localeCompare(b.id));
+  }
+  /**
+   * One vault snapshot's sealed text, read whole (the dump's stream gathered here up to 32 MiB — never the 64 KiB text
+   * capture, which would cut it): { text, id, deviceId, keyId, at }. Still sealed: only the recovery code opens it.
+   */
+  async readSecretVaultSnapshot(snapshotId, { timeoutMs = 45000 } = {}) {
+    if (typeof snapshotId !== 'string' || !/^[a-f0-9]{64}$/.test(snapshotId)) throw Object.assign(new Error('금고 판 번호가 올바르지 않습니다.'), { code: 'BAD_INPUT' });
+    const snap = (await this.listSecretVaultSnapshots({ timeoutMs })).find(s => s.id === snapshotId);
+    if (!snap) throw Object.assign(new Error('그 금고 판을 찾지 못했습니다.'), { code: 'NOT_FOUND' });
+    const filename = '/' + require('./secret-vault.cjs').snapshotFilename(snap.deviceId);
+    const chunks = [];
+    let size = 0;
+    await this.run(['dump', snapshotId, filename], { timeoutMs, consumeStdout: async stream => {
+      for await (const chunk of stream) {
+        const b = Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk);
+        size += b.length;
+        if (size > VAULT_MAX_BYTES) throw Object.assign(new Error('금고 파일이 너무 큽니다.'), { code: 'VAULT_TOO_LARGE' });
+        chunks.push(b);
+      }
+    } });
+    const text = Buffer.concat(chunks, size).toString('utf8');
+    return { text, id: snap.id, deviceId: snap.deviceId, keyId: snap.keyId, at: snap.at };
   }
   getState() {
     const c = this.config;
@@ -1103,6 +1185,7 @@ class BackupEngine extends EventEmitter {
       secretVaultPriorPlain: secretVaultPriorPlainWarning(c, this.now(), { isCloud: this.isCloud() }), lastSecretVault: c?.lastSecretVault || null,
       secretVaultStale: c?.secretVaultStale || null, secretVaultMissing: c?.secretVaultMissing || null, lastSecretVaultError: c?.lastSecretVaultError || null,
       secretVaultAutoReseal: c?.secretVaultAutoReseal !== false,
+      secretVaultEnabled: c?.secretVaultEnabled === true, usbRecoveryKit: c?.usbRecoveryKit || null, lastSecretVaultRestoreError: c?.lastSecretVaultRestoreError || null,
       lastSelectedRestore: c?.lastSelectedRestore || null, lastSelectedRestoreError: c?.lastSelectedRestoreError || null,
       pausedUntil: c?.pausedUntil || null, lastAttemptAt: c?.lastAttemptAt || null, nextBackupAt: timing.nextBackupAt, clockHold: timing.clockHold,
       lastProbe: c?.lastProbe || null, probeHold: c?.probeHold || null, massHold: c?.massHold || null, protectRun: c?.protectRun || null, startupWarning: c?.startupWarning || null,
@@ -1197,8 +1280,9 @@ class BackupEngine extends EventEmitter {
       // Failing now: a stop that comes while this is written can no longer change it (카본 끝판 A2).
       if (this.job) this.job.final = true;
       if (this.config && OWN_ERROR[kind]) {
-        const code = cancelled ? 'CANCELED' : e.exitCode === 11 ? 'BUSY' : typeof e.code === 'string' && /^[A-Z][A-Z_]{1,31}$/.test(e.code) ? e.code : kind === 'move' ? 'MOVE_FAILED' : kind === 'vault' ? 'VAULT_FAILED' : 'RESTORE_FAILED';
-        this.config[OWN_ERROR[kind]] = { code, at: new Date(this.now()).toISOString(), ...(typeof e.restorePath === 'string' ? { path: e.restorePath } : {}), ...(note.named === true ? { named: true } : {}), ...(typeof note.from === 'string' ? { from: note.from } : {}),
+        const code = cancelled ? 'CANCELED' : e.exitCode === 11 ? 'BUSY' : typeof e.code === 'string' && /^[A-Z][A-Z_]{1,31}$/.test(e.code) ? e.code : kind === 'move' ? 'MOVE_FAILED' : kind === 'vault' ? 'VAULT_FAILED' : kind === 'vault-restore' ? 'VAULT_RESTORE_FAILED' : 'RESTORE_FAILED';
+        if (kind === 'vault-restore') this.config[OWN_ERROR[kind]] = { code, at: new Date(this.now()).toISOString() };
+        else this.config[OWN_ERROR[kind]] = { code, at: new Date(this.now()).toISOString(), ...(typeof e.restorePath === 'string' ? { path: e.restorePath } : {}), ...(note.named === true ? { named: true } : {}), ...(typeof note.from === 'string' ? { from: note.from } : {}),
           // 「지워지기 전으로 되살리기」가 받으려던 범위(화면 세션 E31).
           ...(note.mass ? { mass: note.mass } : {}) };
         await this.save().catch(() => {});

@@ -2324,3 +2324,443 @@ test('첫 보호 범위(설계 4.17): 찾는 중 · 다 찾음 · 세는 중 · 
   assert.match(rangeSkipText([{ path: `${U}\\Documents\\a`, why: 'inside', holder: `${U}\\Documents` }]), /「a」 폴더는 이미 지키는 「문서」 안에 있습니다/);
   assert.match(rangeSkipText([{ path: 'D:\\', why: 'drive' }]), /D: 드라이브 전체는 고를 수 없습니다/);
 });
+
+test('복구 코드 · 비밀 열쇠 금고 · 이어 하기(Wave 3B): 화면 목록, 첫 화면 단추, 서랍 줄', async () => {
+  const { renderScreen, drawer, SCREENS } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  for (const id of ['code', 'code-open', 'vault', 'continuity']) assert.ok(SCREENS.includes(id), id);
+  // 첫 화면의 「복구 코드로 되살리기」는 준비 중이 아니라 Google 없이 여는 화면으로 간다
+  const s1 = renderScreen('start-1', { state: STATES['start-signin'], model: homeModel(STATES['start-signin'], { now: NOW }), now: NOW, acct: {} });
+  assert.deepEqual(s1.acts['code-in'], { id: 'code-in', to: 'code-open' });
+  const dr = (k) => drawer(STATES[k], { now: NOW });
+  const line = (html, name) => html.match(new RegExp(`<span class="nm">${name}[\\s\\S]*?</div>`))[0];
+  assert.match(line(dr('home-kit-none'), '복구 코드'), /아직 비상 복구 파일을 만들지 않았습니다[\s\S]*data-act="code"[^>]*>만들기/);
+  assert.match(line(dr('home-kit-none'), '복구 코드'), /\(권함\)/);
+  assert.match(line(dr('home-kit-stale'), '복구 코드'), /복구 정보가 바뀌어 비상 복구 파일을 다시 만들어야 합니다[\s\S]*>다시 만들기/);
+  assert.match(line(dr('home-kit-mismatch'), '복구 코드'), /새 코드와 비밀 열쇠 금고가 다릅니다[\s\S]*data-act="vault"[^>]*>금고 열기/);
+  assert.match(line(dr('home-kit-unverified'), '복구 코드'), /만든 날 11월 12일 · 계정 연결 뒤 최신 여부를 확인합니다/);
+  assert.doesNotMatch(line(dr('home-kit-unverified'), '복구 코드'), /\(권함\)/);
+  assert.match(line(dr('home-vault-ok'), '복구 코드'), /만든 날 11월 12일 · 나눠 보관/);
+  assert.match(line(dr('home-kit-aio'), '복구 코드'), /한 파일 보관/);
+  assert.doesNotMatch(dr('home'), /다음 업데이트에서 엽니다/);
+  // 비밀 열쇠 금고 줄
+  assert.match(line(dr('home-kit-none'), '비밀 열쇠 금고'), /꺼짐 · SSH 열쇠와 \.env 파일을 복구 코드로 따로 잠급니다/);
+  assert.match(line(dr('home-vault-pending'), '비밀 열쇠 금고'), /\(권함\)[\s\S]*켜짐 · 첫 금고를 잠그면 백업이 이어집니다/);
+  assert.match(line(dr('home-vault-missing'), '비밀 열쇠 금고'), /보관된 금고를 찾지 못했습니다/);
+  assert.match(line(dr('home-vault-stale'), '비밀 열쇠 금고'), /바뀐 파일이 있습니다/);
+  assert.match(line(dr('home-vault-prior'), '비밀 열쇠 금고'), /금고 전 백업이 남아 있습니다 · 열쇠 교체를 권합니다/);
+  assert.match(line(dr('home-vault-ok'), '비밀 열쇠 금고'), /켜짐 · 파일 6개 잠김 · 이 PC 자동 갱신 켜짐/);
+  assert.match(line(dr('home-vault-autooff'), '비밀 열쇠 금고'), /자동 갱신 꺼짐/);
+  assert.match(line(dr('home-restore-vault'), '비밀 열쇠 금고'), /복구 코드로 보관된 비밀 열쇠를 확인하거나 되살립니다/);
+  // 토큰 제외 이어 하기 줄은 「지키는 것」 묶음
+  assert.match(dr('home').match(/<h3>지키는 것<\/h3>[\s\S]*?<\/section>/)[0], /토큰 제외 이어 하기[\s\S]*로그인 정보 없이 새 PC에서 이어 일할 목록을 확인합니다[\s\S]*data-act="continuity"/);
+  assert.match(line(dr('home-cont-done'), '토큰 제외 이어 하기'), /\.env 3개 · AI 기억 9개 · Git 폴더 2곳/);
+  assert.equal((dr('home-vault-ok').match(/<section class="dg">/g) || []).length, 3, '서랍 묶음은 셋 그대로');
+});
+
+test('Wave 3B 기본 화면: 금고 대기는 앞선 주의 뒤에 서고, 금고 알림 줄과 고리를 붙인다', async () => {
+  const { homeModel } = await load('screen-model.js');
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW } = await load('engine-fixtures.js');
+  const pend = homeModel(STATES['home-vault-pending'], { now: NOW });
+  assert.equal(pend.id, 'home-vault-pending');
+  assert.equal(pend.tone, 'warn');
+  assert.equal(pend.title, '비밀 열쇠 금고를 먼저 잠가 주세요.');
+  assert.deepEqual(pend.actions[0], { id: 'vault', label: '금고 잠그기', kind: 'main', to: 'vault' });
+  // 앞선 주의는 그대로 먼저다
+  const p = STATES['home-vault-pending'];
+  assert.equal(homeModel(STATES['home-vault-pending-health'], { now: NOW }).id, 'home-health');
+  assert.equal(homeModel({ ...p, credentialRequired: true, protection: { level: 'attention', reason: 'credential' } }, { now: NOW }).id, 'home-credential');
+  assert.equal(homeModel({ ...p, massHold: STATES['home-mass'].massHold, protection: STATES['home-mass'].protection }, { now: NOW }).id, 'home-mass');
+  assert.equal(homeModel({ ...p, probeHold: STATES['home-probe'].probeHold, lastProbe: STATES['home-probe'].lastProbe }, { now: NOW }).id, 'home-probe');
+  assert.equal(homeModel({ ...p, movedTo: STATES['home-moved'].movedTo }, { now: NOW }).id, 'home-moved');
+  // 복구 전용 PC · 금고를 켜지 않은 PC는 대기가 아니다
+  assert.notEqual(homeModel({ ...p, secretVaultEnabled: false }, { now: NOW }).id, 'home-vault-pending');
+  // 알림 줄
+  const stale = homeModel(STATES['home-vault-stale'], { now: NOW });
+  assert.equal(stale.id, 'home');
+  assert.match(stale.vaultNotice, /2개가 바뀌었습니다/);
+  assert.deepEqual(stale.vaultLink, { id: 'vault', label: '비밀 열쇠 금고 열기', to: 'vault' });
+  assert.match(homeModel(STATES['home-vault-missing'], { now: NOW }).vaultNotice, /찾지 못했습니다/);
+  assert.match(homeModel(STATES['home-vault-prior'], { now: NOW }).vaultNotice, /새로 바꿔 두시길 권합니다/);
+  assert.equal(homeModel(STATES['home-vault-prior-rotated'], { now: NOW }).vaultNotice, undefined);
+  assert.equal(homeModel(STATES['home-vault-ok'], { now: NOW }).vaultNotice, undefined);
+  assert.equal(homeModel(STATES['home-vault-partial'], { now: NOW }).id, 'home-partial');
+  assert.ok(homeModel(STATES['home-vault-partial'], { now: NOW }).vaultNotice);
+  const html = renderScreen('home', { state: STATES['home-vault-stale'], model: stale, now: NOW, acct: {} });
+  assert.match(html.html, /class="notes vnote[\s\S]*data-act="vault"/);
+  assert.deepEqual(html.acts.vault, { id: 'vault', to: 'vault' });
+  // 복구 전용 — 「파일 되살리기」 옆 보조 고리(할 일 목록은 그대로)
+  const ro = homeModel({ ...STATES.home, readOnly: true, protection: { level: 'restoreOnly', reason: 'restoreOnly' } }, { now: NOW });
+  assert.equal(ro.id, 'home-restore-only');
+  assert.deepEqual(ro.actions.map((a) => a.id), ['restore']);
+  assert.equal(ro.vaultLink.to, 'vault');
+});
+
+test('Wave 3B 복구 코드 화면: 예시는 그대로, 실제는 두 갈래 · 보관 방식 · 다시 잠그기', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const draw = (vt, state = STATES['home-vault-ok'], fake = false) => renderScreen('code', { state, now: NOW, vt, fake });
+  const ex = draw({}, STATES.home, true);
+  assert.match(ex.html, /id="cg"/);
+  assert.match(ex.html, /둘 다 있어야 열립니다/);
+  assert.match(ex.html, /실제 종이로만 인쇄/);
+  const fresh = draw(VAULT_VT['code-new']);
+  assert.match(fresh.html, /data-pick="ct:new" aria-checked="true"|aria-checked="true" data-pick="ct:new"/);
+  assert.match(fresh.html, /data-act="code-draft"/);
+  assert.doesNotMatch(fresh.html, /id="cg"/);
+  const drafted = draw(VAULT_VT['code-draft']);
+  assert.match(drafted.html, /class="print-area"[\s\S]*id="cg"[\s\S]*7KQ9[\s\S]*P3FZ/);
+  assert.match(drafted.html, /data-act="code-save"/);
+  assert.match(drafted.html, /data-act="code-print"/);
+  // 기존 코드 갈래는 입력 칸, 한 파일 보관은 확인 전까지 저장이 막힌다
+  const aio = draw(VAULT_VT['code-existing-aio']);
+  assert.match(aio.html, /<input id="code-exist" class="code-in" type="password" autocomplete="off" spellcheck="false"/);
+  assert.match(aio.html, /data-act="code-aio-ok"/);
+  assert.match(aio.html, /data-act="code-save" aria-disabled="true"/);
+  assert.doesNotMatch(draw({ ...VAULT_VT['code-existing-aio'], aioOk: true }).html, /data-act="code-save" aria-disabled="true"/);
+  // 복구 정보가 바뀐 PC는 기존 코드 갈래가 먼저
+  assert.match(draw({ real: true }, STATES['home-kit-stale']).html, /aria-checked="true" data-pick="ct:existing"/);
+  // 새 코드로 저장한 뒤 금고 다시 잠그기 · 거절되면 금고 화면으로
+  const re = draw(VAULT_VT['code-reseal']);
+  assert.match(re.html, /새 복구 코드로 비상 파일을 저장했습니다\. 지금 바로 비밀 열쇠 금고도 이 새 코드로 다시 잠가 주세요\./);
+  assert.match(re.html, /class="pill main" type="button" data-act="code-reseal"/);
+  const refused = draw(VAULT_VT['code-reseal-refused']);
+  assert.match(refused.html, /data-act="code-to-vault"/);
+  assert.doesNotMatch(refused.html, /data-act="code-reseal"/);
+  for (const v of Object.values(VAULT_VT)) assert.ok((draw({ real: true, ...v }).html.match(/class="pill main"/g) || []).length <= 1);
+  assert.match(draw(VAULT_VT['code-new'], STATES['home-kit-mismatch']).html, /금고와 복구 코드가 다릅니다/);
+});
+
+test('Wave 3B 복구 코드로 되살리기: 파일 · 확인 · 코드 세 걸음', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const draw = (vt) => renderScreen('code-open', { state: STATES['start-signin'], now: NOW, vt });
+  const empty = draw(VAULT_VT['open-empty']);
+  assert.match(empty.html, /data-act="open-pick"/);
+  assert.match(empty.html, /data-act="open-ok" disabled/);
+  assert.match(empty.html, /data-act="open-go" aria-disabled="true"/);
+  const picked = draw(VAULT_VT['open-picked']);
+  assert.match(picked.html, /<input id="code-open-in" class="code-in" type="password" autocomplete="off" spellcheck="false"/);
+  assert.match(picked.html, /Google 계정 대조 없이 외부 복구 파일로 엽니다\. 본인이 직접 만든 파일임을 확인했습니다\./);
+  assert.doesNotMatch(picked.html, /data-act="open-go" aria-disabled/);
+  assert.match(draw({ ...VAULT_VT['open-picked'], show: { 'code-open-in': true } }).html, /id="code-open-in" class="code-in" type="text"/);
+  const aio = draw(VAULT_VT['open-aio']);
+  assert.doesNotMatch(aio.html, /id="code-open-in"/);
+  assert.match(aio.html, /코드가 함께 들어 있어/);
+  const bad = draw(VAULT_VT['open-bad']);
+  assert.match(bad.html, /복구 코드에 틀린 글자가 있습니다/);
+  assert.match(bad.html, /id="code-open-in"/, '코드만 다시 넣는다');
+});
+
+test('Wave 3B 비밀 열쇠 금고: 켜기 · 잠그기 · 빼기 확인 · 되살리기 · 폐기 목록', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const draw = (k, vt) => renderScreen('vault', { state: STATES[k], now: NOW, vt });
+  const off = draw('home-kit-none', {});
+  assert.match(off.html, /class="pill main" type="button" data-act="vault-enable"/);
+  const scanning = draw('home-vault-pending', VAULT_VT['vault-scanning']);
+  assert.match(scanning.html, /첫 금고를 잠그면 일반 백업이 이어집니다/);
+  assert.match(scanning.html, /찾는 중입니다/);
+  const seal = draw('home-vault-stale', VAULT_VT['vault-seal']);
+  assert.match(seal.html, /바뀐 파일 2개/);
+  assert.match(seal.html, /이 PC 보안 보관소에만 따로 두고 클라우드에는 보내지 않습니다/);
+  assert.match(seal.html, /data-act="vault-auto"[^>]*>끄기/);
+  for (const k of ['SSH 개인 열쇠', 'SSH 공개 열쇠', 'SSH 접속 설정', 'SSH 호스트 기록', '\\.env 환경 설정', '지정 비밀 파일']) assert.match(seal.html, new RegExp(k));
+  assert.match(seal.html, /잠김 · 바뀜/);
+  assert.match(seal.html, /AI 구독 로그인 파일이라 담지 않습니다/);
+  assert.match(seal.html, /바로가기·링크 파일이라 담지 않습니다/);
+  assert.match(seal.html, /<input id="vault-code" class="code-in" type="password" autocomplete="off" spellcheck="false"/);
+  assert.doesNotMatch(seal.html, /data-act="vault-removal-ok"/);
+  assert.doesNotMatch(seal.html, /data-act="vault-seal" aria-disabled/);
+  const rem = draw('home-vault-ok', VAULT_VT['vault-removal']);
+  assert.match(rem.html, /이미 잠근 파일을 금고에서 빼는 것을 확인했습니다/);
+  assert.match(rem.html, /data-act="vault-seal" aria-disabled="true"/);
+  assert.doesNotMatch(draw('home-vault-ok', { ...VAULT_VT['vault-removal'], removalOk: true }).html, /data-act="vault-seal" aria-disabled/);
+  assert.doesNotMatch(draw('home-vault-ok', VAULT_VT['vault-reseal']).html, /id="vault-code"/, '새 코드로 다시 잠글 때는 코드를 다시 받지 않는다');
+  assert.match(draw('home-vault-prior', VAULT_VT['vault-seal']).html, /data-act="vault-rotated"/);
+  assert.doesNotMatch(draw('home-vault-prior-rotated', VAULT_VT['vault-seal']).html, /data-act="vault-rotated"/);
+  // 되살리기
+  const list = draw('home-vault-ok', VAULT_VT['vault-list']);
+  assert.match(list.html, /aria-checked="true" tabindex="0" data-act="vault-snap" data-snap="9{64}"/);
+  assert.match(list.html, /지금 비상 복구 파일과 같은 코드/);
+  assert.match(list.html, /data-pick="vr:broken_or_replaced"/);
+  assert.match(list.html, /data-pick="vt:safe_folder"/);
+  assert.match(list.html, /<input id="vault-rcode" class="code-in" type="password" autocomplete="off" spellcheck="false"/);
+  assert.match(list.html, /data-act="vault-inspect"/);
+  const lost = draw('home-vault-ok', VAULT_VT['vault-lost']);
+  assert.match(lost.html, /분실한 PC의 열쇠를 폐기하고 교체해야 함을 이해했으며 이 PC에 복원합니다/);
+  assert.match(lost.html, /디스크에는 아무것도 쓰지 않고/);
+  assert.doesNotMatch(lost.html, /data-pick="vt:/, '확인 전에는 놓을 자리를 묻지 않는다');
+  assert.match(lost.html, /폐기할 열쇠 목록[\s\S]*github\.com[\s\S]*landing/);
+  assert.deepEqual(findBanned(visibleText(lost.html)), []);
+  const done = draw('home-vault-ok', VAULT_VT['vault-restored']);
+  assert.match(done.html, /되살림 3개/);
+  assert.match(done.html, /옮겨 온 자리가 없어 건너뜀/);
+  assert.match(done.html, /data-act="vault-skipped-out"/);
+  // 복구 전용 PC는 되살리기만
+  const ro = draw('home-restore-vault', {});
+  assert.match(ro.html, /data-act="vault-list"/);
+  assert.doesNotMatch(ro.html, /vault-tab-seal|vault-enable/);
+});
+
+test('Wave 3B 이어 하기 · 옮겨 오기 보조 고리', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { homeModel } = await load('screen-model.js');
+  const { STATES, NOW, VAULT_VT, MOVE_MV } = await load('engine-fixtures.js');
+  const run = renderScreen('continuity', { state: STATES['home-cont-run'], now: NOW, vt: {} });
+  assert.equal(run.tone, 'run');
+  assert.match(run.html, /data-act="cont-cancel"/);
+  assert.match(run.html, /class="step done"[\s\S]*\.env 확인 중[\s\S]*class="step now"[\s\S]*AI 기억과 스킬 확인 중/);
+  const done = renderScreen('continuity', { state: STATES['home-cont-done'], now: NOW, vt: VAULT_VT['cont-done'] });
+  for (const t of ['환경 변수 이름 목록', 'AI 기억과 스킬 참고 사본', '최근 14일 AI 대화 기록', 'Git 작업 폴더 상태']) assert.match(done.html, new RegExp(t));
+  assert.match(done.html, /DATABASE_URL/);
+  assert.match(done.html, /값은 담지 않았으니/);
+  assert.match(done.html, /확인 못 한 이름 있음/);
+  assert.match(done.html, /훅\(자동 실행 명령\) 포함 · 직접 확인 필요/);
+  assert.match(done.html, /참고 사본 전용입니다/);
+  assert.match(done.html, /민감한 정보 의심으로 뺀 파일[\s\S]*2개/);
+  assert.match(done.html, /필터가 설정된 폴더는 추적 파일 비교를 건너뛰었습니다/);
+  assert.match(done.html, /data-act="cont-rescan"[^>]*>다시 훑기/);
+  for (const id of ['move-4', 'move-apps']) {
+    const s = STATES['home-restore-read'];
+    const out = renderScreen(id, { state: s, model: homeModel(s, { now: NOW }), now: NOW, mv: MOVE_MV['apps-ok'] || MOVE_MV.result, acct: {} });
+    assert.match(out.html, /data-act="continuity"[^>]*>토큰 제외 이어 하기 확인[\s\S]*data-act="vault-restore-open"[^>]*>비밀 열쇠 금고 되살리기/, id);
+    assert.equal(out.acts['vault-restore-open'].to, 'vault'); assert.equal(out.acts['vault-restore-open'].vaultTab, 'restore'); assert.equal(out.acts.continuity.to, 'continuity');
+  }
+});
+
+test('Wave 3C 마감 다듬기: 복구 코드 · 되살리기 · 금고 · 이어 하기 화면의 맹검 지적', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { visibleText } = await load('banned-words.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const code = (vt, state = STATES['home-vault-ok']) => renderScreen('code', { state, now: NOW, vt });
+  // 두 고르기 묶음은 소제목으로 갈리고, 새 코드가 골라진 동안 옆 칸은 「권합니다」라고 하지 않는다
+  const fresh = code(VAULT_VT['code-new']);
+  assert.match(fresh.html, /class="vgroup[^"]*">1\. 코드 만들기<\/p>[\s\S]*data-pick="ct:new"[\s\S]*class="vgroup[^"]*">2\. 보관 방식<\/p>[\s\S]*data-pick="ck:split"/);
+  assert.doesNotMatch(fresh.html, /지금은 이쪽을 권합니다/);
+  assert.match(fresh.html, /종이에 적어 둔 코드가 이미 있으면 새 코드 없이 비상 파일만 갱신합니다\./);
+  assert.match(code({ real: true }, STATES['home-kit-stale']).html, /지금은 이쪽을 권합니다\. /);
+  assert.match(fresh.html, /비밀 열쇠 금고\(SSH 열쇠 · \.env 파일\)/);
+  // 인쇄 주의는 코드 종이 아래 한 번만, 왼쪽 힌트는 10분 안내만. 밑줄 글자는 알약 아래 따로 한 줄
+  const drafted = code(VAULT_VT['code-draft']);
+  assert.equal((drafted.html.match(/실제 종이로만 인쇄/g) || []).length, 1);
+  assert.match(drafted.html, /class="print-area"[\s\S]*class="foot print-note">PDF로 저장하거나/);
+  assert.match(drafted.html, /<span class="hint">이 창에 표시된 초안은 10분 뒤 지워지며 이 PC에는 저장하지 않습니다\.<\/span>/);
+  assert.match(drafted.html, /data-act="code-save"[\s\S]*data-act="code-print"[\s\S]*<div class="lrow">[\s\S]*data-act="code-redraft"[\s\S]*data-act="home"/);
+  assert.match(drafted.html, /백업 확인 번호/);
+  assert.doesNotMatch(drafted.html, /짧은 번호/);
+  // 새 코드로 저장한 뒤 금고를 다시 잠글 차례: 끝난 고르기 · 저장 단추 · 겹치는 다름 상자는 숨기고 다음 걸음만
+  for (const state of [STATES['home-vault-ok'], STATES['home-kit-mismatch']]) {
+    const re = code(VAULT_VT['code-reseal'], state);
+    assert.doesNotMatch(re.html, /data-pick=|data-act="code-save"|data-act="code-draft"|금고와 복구 코드가 다릅니다/);
+    assert.match(re.html, /class="box warn[^"]*"><b>다음 걸음: 비밀 열쇠 금고도 다시 잠가 주세요/);
+    assert.match(re.html, /class="pill main" type="button" data-act="code-reseal"[\s\S]*<div class="lrow"><button class="lnk" type="button" data-act="home"/);
+  }
+  // 초안이 닫혔거나 초안 번호가 없으면 금고 화면에서 다시 잠근다
+  for (const vt of [VAULT_VT['code-reseal-expired'], { real: true, saved: { needsVaultReseal: true, draftId: null } }]) {
+    const out = code(vt);
+    assert.match(out.html, /class="pill main" type="button" data-act="code-to-vault">비밀 열쇠 금고에서 다시 잠그기</);
+    assert.doesNotMatch(out.html, /data-act="code-reseal"/);
+  }
+  // 복구 코드로 되살리기: 1걸음은 요약 한 줄, 자세한 것은 오른쪽 한 곳에만
+  const open = renderScreen('code-open', { state: STATES['start-signin'], now: NOW, vt: VAULT_VT['open-picked'] });
+  assert.match(open.html, /<h4>비상 복구 파일 고르기<\/h4><p>파일 고름 · 나눠 보관<\/p>/);
+  assert.equal((visibleText(open.html).match(/백업 확인 번호/g) || []).length, 1);
+  assert.equal((visibleText(open.html).match(/만든 날/g) || []).length, 1);
+  assert.match(open.html, /일반 파일 되살리기와 비밀 열쇠 금고\(SSH 열쇠 · \.env 파일\)에서 자료를 꺼낼 수 있습니다/);
+  assert.match(renderScreen('code-open', { state: STATES['start-signin'], now: NOW, vt: VAULT_VT['open-aio'] }).html, /<p>파일 고름 · 한 파일에 함께 보관<\/p>/);
+  // 금고: 경고 상자는 경고 줄, 자동 갱신 이름은 짧게, 파일 목록은 접지 않는다
+  const seal = renderScreen('vault', { state: STATES['home-vault-stale'], now: NOW, vt: VAULT_VT['vault-seal'] });
+  assert.match(seal.html, /class="box warn[^"]*"><b>잠근 뒤 바뀐 파일이 있습니다/);
+  assert.match(seal.html, /<span class="k">이 PC 자동 갱신<\/span>/);
+  assert.match(seal.html, /class="files vfiles"/);
+  assert.match(seal.html, /SSH 열쇠\(서버·Git 접속 열쇠\)와 \.env 설정 파일/);
+  assert.match(renderScreen('vault', { state: STATES['home-vault-pending'], now: NOW, vt: {} }).html, /class="box warn[^"]*"><b>첫 금고를 잠가 주세요/);
+  // 분실 · 확인 전에는 주 단추가 이미 「폐기할 목록 받기」라 겹치는 보조 단추를 두지 않는다
+  const lost = renderScreen('vault', { state: STATES['home-vault-ok'], now: NOW, vt: VAULT_VT['vault-lost'] });
+  assert.match(lost.html, /data-act="vault-restore"[^>]*>폐기할 목록 받기/);
+  assert.doesNotMatch(lost.html, /data-act="vault-inspect"/);
+  assert.match(renderScreen('vault', { state: STATES['home-vault-ok'], now: NOW, vt: { ...VAULT_VT['vault-lost'], lostOk: true } }).html, /data-act="vault-inspect"/);
+  // 이어 하기: 솔직한 제목, 이름은 테두리 알약 없이 고정폭 목록, 직접 확인할 것은 밝게
+  const cont = renderScreen('continuity', { state: STATES['home-cont-done'], now: NOW, vt: VAULT_VT['cont-done'] });
+  assert.match(cont.html, /새 PC로 옮길 때<br><span class="soft">다시 채울 목록을 훑습니다\./);
+  assert.match(cont.html, /비밀번호와 로그인 토큰은 담지 않고, \.env 이름, AI 기억과 스킬, 최근 대화, Git 작업 폴더 상태만 점검표로 정리합니다\./);
+  assert.doesNotMatch(cont.html, /class="tags?"|class="tag /);
+  assert.match(cont.html, /<span class="env-keys">PORT, APP_URL, SMTP_HOST, MAIL_FROM<\/span>/);
+  assert.match(cont.html, /<span class="vl warn">확인 못 한 이름 있음<\/span>/);
+  assert.match(cont.html, /<span class="vl warn">훅\(자동 실행 명령\) 포함 · 직접 확인 필요<\/span>/);
+});
+
+test('Wave 3B 오류 문구: 새 부호마다 제 말이 있다', async () => {
+  const { failureText } = await load('state-store.js');
+  const codes = ['BAD_CODE', 'BAD_CHECKSUM', 'KEY_MISMATCH', 'AUTH_FAILED', 'REPO_MISMATCH', 'STALE_RECOVERY_KIT', 'RECOVERY_CODE_REQUIRED', 'UNSAFE_KIT_PATH', 'SYNC_ROOTS_UNAVAILABLE', 'DRAFT_EXPIRED',
+    'EMPTY_VAULT', 'AI_LOGIN_FORBIDDEN', 'VAULT_SOURCE_CHANGED', 'VAULT_REMOVAL_NOT_ALLOWED', 'SECRET_VAULT_NOT_SEALED', 'AUTO_RESEAL_REFUSED', 'VAULT_TOO_LARGE', 'NOT_BACKUP', 'UNSUPPORTED_VOLUME_NO_ACL'];
+  for (const c of codes) assert.notEqual(failureText(c), failureText('UNKNOWN_X'), c);
+  assert.equal(failureText('BAD_CHECKSUM'), '복구 코드에 틀린 글자가 있습니다. 한 글자씩 다시 확인해 주세요.');
+  assert.equal(failureText('UNSAFE_KIT_PATH'), '동기화 폴더나 백업하는 폴더, 바로가기·링크 폴더에는 둘 수 없습니다. USB나 별도 폴더를 골라 주세요.');
+});
+
+test('Wave 3B 서랍: 보호 전 · 되살리기만 하는 PC에는 복구 코드 주황 점을 띄우지 않는다', async () => {
+  const { kitRow } = await load('screen-model.js');
+  const { STATES } = await load('engine-fixtures.js');
+  assert.equal(kitRow(STATES['home-kit-none']).nudge, true);
+  assert.equal(kitRow(STATES['start-signin']).nudge, false);
+  assert.equal(kitRow(STATES['home-restore-vault']).nudge, false);
+});
+
+test('Wave 3D 교차 검수: 바뀐 파일과 확인 못 한 파일을 갈라 말하고, 복구 전용 PC의 복구 코드 줄은 단추 없이 알린다(GA4 · GB6 · GA6)', async () => {
+  const { homeModel, vaultNoticeOf, vaultRow, kitRow, vaultStaleCounts } = await load('screen-model.js');
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const base = STATES['home-vault-stale'];
+  const withStale = (paths, unreadable) => ({ ...base, secretVaultStale: { ...base.secretVaultStale, paths, unreadable } });
+  const both = withStale(['C:\\a\\.env'], ['C:\\b\\.env', 'C:\\c\\.env']), changed = withStale(['C:\\a\\.env', 'C:\\d\\.env'], []), unread = withStale([], ['C:\\b\\.env']);
+  assert.deepEqual(vaultStaleCounts(both), { changed: 1, unread: 2 });
+  assert.match(vaultNoticeOf(both), /^비밀 열쇠 금고의 파일 1개가 바뀌었고 2개는 확인하지 못했습니다/);
+  assert.match(vaultNoticeOf(changed), /^비밀 열쇠 금고의 파일 2개가 바뀌었습니다/);
+  assert.match(vaultNoticeOf(unread), /^비밀 열쇠 금고의 파일 1개를 확인하지 못했습니다/);
+  assert.doesNotMatch(vaultNoticeOf(unread), /바뀌었/);
+  assert.match(homeModel(both, { now: NOW }).vaultNotice, /1개가 바뀌었고 2개는 확인하지 못했습니다/);
+  assert.equal(vaultRow(both).text, '바뀐 파일과 확인하지 못한 파일이 있습니다 · 금고에서 확인해 주세요');
+  assert.equal(vaultRow(changed).text, '바뀐 파일이 있습니다 · 다시 잠그거나 자동 갱신을 확인해 주세요');
+  assert.equal(vaultRow(unread).text, '확인하지 못한 파일이 있습니다 · 금고에서 상태를 확인해 주세요');
+  // 금고 화면의 상자도 둘을 따로 센다
+  const draw = (s, vt = VAULT_VT['vault-seal']) => renderScreen('vault', { state: s, now: NOW, vt }).html;
+  assert.match(draw(both), /<b>잠근 뒤 바뀐 파일이 있습니다<\/b>바뀐 파일 1개가 금고 속 내용과 다릅니다\. 파일 2개는 상태를 확인하지 못했습니다\./);
+  assert.match(draw(unread), /<b>금고 파일 상태를 확인하지 못했습니다<\/b>파일 1개는 상태를 확인하지 못했습니다\./);
+  assert.doesNotMatch(draw(unread), /바뀐 파일 0개/);
+  // 복구 전용 PC: 새 코드는 백업하는 PC에서만
+  assert.deepEqual(kitRow(STATES['home-restore-vault']), { text: '백업하는 PC에서만 새로 만들 수 있습니다', nudge: false, act: null });
+  const { drawer } = await load('screen-view.js');
+  const html = drawer(STATES['home-restore-vault']);
+  const line = html.split('<div class="dr">').find((x) => x.includes('<span class="nm">복구 코드'));
+  assert.match(line, /백업하는 PC에서만 새로 만들 수 있습니다/);
+  assert.doesNotMatch(line, /<button/);
+});
+
+test('Wave 3D 교차 검수: 금고 · 복구 코드 · 이어 하기 화면 문구와 접근성(GB2 · GB3 · GB4 · GB5 · GB7 · GB9 · GB10 · GB11 · GB12 · GB13 · GB14 · GB1 · GA3 기록 실패)', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { findBanned, visibleText } = await load('banned-words.js');
+  const { STATES, NOW, VAULT_VT, CONT_RESULT } = await load('engine-fixtures.js');
+  const vault = (k, vt) => renderScreen('vault', { state: typeof k === 'string' ? STATES[k] : k, now: NOW, vt }).html;
+  const code = (vt, state = STATES['home-vault-ok']) => renderScreen('code', { state, now: NOW, vt }).html;
+  const all = [];
+  // GB2: 보관 방식에 맞춘 10분 안내
+  const aioDraft = code({ ...VAULT_VT['code-draft'], keep: 'all-in-one' });
+  assert.match(aioDraft, /<span class="hint">이 창에 표시된 초안은 10분 뒤 지워집니다\. 저장한 USB 파일에는 코드가 함께 들어갑니다\.<\/span>/);
+  assert.match(code(VAULT_VT['code-draft']), /<span class="hint">이 창에 표시된 초안은 10분 뒤 지워지며 이 PC에는 저장하지 않습니다\.<\/span>/);
+  all.push(aioDraft);
+  // GA3: USB 파일은 저장했지만 설정 기록 실패 — 경고 상자, 코드 초안은 그대로 보인다
+  const rec = code({ ...VAULT_VT['code-draft'], recordError: 'FAILED' });
+  assert.match(rec, /class="box warn[^"]*"><b>이 PC 설정에 기록하지 못했습니다<\/b>비상 복구 파일은 USB에 저장했지만 이 PC 설정에 기록하지 못했습니다\. 방금 만든 복구 코드는 버리지 마세요\./);
+  assert.match(rec, /id="cg"/, '코드 초안은 지우지 않는다');
+  all.push(rec);
+  // GB14 · envelope_stale과 금고 열쇠가 함께 다를 때
+  assert.match(code({ real: true }, STATES['home-kit-unverified']), /Google 계정에 연결되면 이 파일이 최신인지 확인합니다\./);
+  const staleBoth = { ...STATES['home-kit-stale'], recoveryKitStatus: { ...STATES['home-kit-stale'].recoveryKitStatus, vaultKeyMismatch: true } };
+  assert.match(code({ real: true }, staleBoth), /비밀 열쇠 금고도 다른 복구 코드로 잠겨 있으니/);
+  // GB10: 코드 보기 단추는 이름이 고정
+  assert.match(code({ real: true, codeTab: 'existing' }), /data-act="code-show"[^>]*aria-pressed="false" aria-label="복구 코드 표시"/);
+  // GB13
+  assert.match(renderScreen('code-open', { state: STATES['start-signin'], now: NOW, vt: VAULT_VT['open-picked'] }).html, /<p>파일 고름 · 나눠 보관<\/p>/);
+  // GB3: 자동 갱신 꺼짐 설명
+  const autoOff = vault('home-vault-autooff', VAULT_VT['vault-seal']);
+  assert.match(autoOff, /자동 갱신이 꺼져 있습니다\. 잠근 파일이 바뀌면 이 화면에서 복구 코드로 직접 다시 잠가 주세요\./);
+  assert.doesNotMatch(autoOff, /저절로 다시 잠급니다/);
+  assert.match(vault('home-vault-ok', VAULT_VT['vault-seal']), /잠근 파일이 바뀌면 저절로 다시 잠급니다/);
+  all.push(autoOff);
+  // GB5: 첫 잠금의 코드 힌트
+  assert.match(vault('home-vault-pending', VAULT_VT['vault-seal']), /앞서 만들어 둔 복구 코드를 넣어 주세요\. 아직 없다면 복구 코드 화면에서 먼저 만듭니다\./);
+  assert.match(vault('home-vault-ok', VAULT_VT['vault-seal']), /금고를 잠근 코드와 같은 코드를 넣어 주세요/);
+  // GB7: 금고 전 백업 상자 제목
+  const prior = (pp) => vault({ ...STATES['home-vault-ok'], secretVaultPriorPlain: { code: 'SECRET_VAULT_PRIOR_PLAIN', keysRotated: false, actionRequired: true, ...pp } }, VAULT_VT['vault-seal']);
+  assert.match(prior({ priorSnapshotsRemain: true, packResiduePossible: false }), /<b>금고 전 백업에 예전 열쇠가 남아 있습니다<\/b>/);
+  assert.match(prior({ priorSnapshotsRemain: false, packResiduePossible: true }), /<b>금고 전 백업 조각이 남아 있을 수 있습니다<\/b>/);
+  assert.match(prior({ priorSnapshotsRemain: false, packResiduePossible: false }), /<b>금고 전 백업 목록은 지웠습니다<\/b>/);
+  // GB4: 고장 · 교체로 먼저 본 목록은 「금고에 담긴 열쇠 목록」, 잃어버린 PC만 「폐기할 열쇠 목록」
+  const peek = vault('home-vault-ok', { ...VAULT_VT['vault-inspect'], result: { ...VAULT_VT['vault-inspect'].result, reason: 'broken_or_replaced' } });
+  assert.match(peek, /금고에 담긴 열쇠 목록[\s\S]*이 PC에는 아무것도 쓰지 않고 금고에 담긴 목록만 먼저 확인했습니다\./);
+  assert.doesNotMatch(peek, /폐기할 열쇠 목록/);
+  const lostPeek = vault('home-vault-ok', { ...VAULT_VT['vault-inspect'], result: { ...VAULT_VT['vault-inspect'].result, reason: 'lost_or_stolen' } });
+  assert.match(lostPeek, /폐기할 열쇠 목록[\s\S]*쓰는 곳에서 폐기하고 새로 발급해 주세요/);
+  assert.match(vault('home-vault-ok', VAULT_VT['vault-lost']), /폐기할 열쇠 목록/);
+  all.push(peek, lostPeek);
+  // GB1 · GB8: 이미 있어 건너뛴 파일도 건너뛴 파일이고, 안내는 그 수만 꺼낸다고 말한다
+  const restored = vault('home-vault-ok', VAULT_VT['vault-restored']);
+  assert.match(restored, /data-act="vault-skipped-out"/);
+  assert.match(restored, /복구 코드를 다시 넣은 뒤 누르면, 건너뛴 파일 2개만 고른 안전 폴더에 꺼냅니다\./);
+  all.push(restored);
+  // GB9: 보관된 금고 목록은 고른 판 하나만 Tab으로 들어온다(고른 판이 없으면 첫 판)
+  const listed = vault('home-vault-ok', VAULT_VT['vault-list']);
+  assert.equal((listed.match(/data-act="vault-snap"/g) || []).length, 2);
+  assert.match(listed, /aria-checked="true" tabindex="0" data-act="vault-snap" data-snap="9{64}"/);
+  assert.match(listed, /aria-checked="false" tabindex="-1" data-act="vault-snap" data-snap="8{64}"/);
+  const none = vault('home-vault-ok', { ...VAULT_VT['vault-list'], snap: null });
+  assert.match(none, /aria-checked="false" tabindex="0" data-act="vault-snap" data-snap="9{64}"/);
+  assert.match(none, /aria-checked="false" tabindex="-1" data-act="vault-snap" data-snap="8{64}"/);
+  // GB11: 40개가 넘는 .env 이름은 펼쳐 볼 수 있다
+  const keys = Array.from({ length: 45 }, (_, i) => `KEY_${i + 1}`);
+  const many = { ...CONT_RESULT, result: { ...CONT_RESULT.result, env: [{ path: 'D:\\Projects\\big\\.env', keys }] } };
+  const cont = renderScreen('continuity', { state: STATES['home-cont-done'], now: NOW, vt: { cont: many } }).html;
+  assert.match(cont, /<details class="env-more"><summary>나머지 5개 더 보기<\/summary><span class="env-keys">KEY_41, KEY_42, KEY_43, KEY_44, KEY_45<\/span><\/details>/);
+  assert.match(cont, /KEY_40<\/span>/);
+  all.push(cont);
+  // GB12: 그만둔 · 실패한 · 처음 상태의 빈 칸 문구
+  const contOf = (status) => renderScreen('continuity', { state: { ...STATES['home-vault-ok'], continuity: { status, stage: null, at: null, error: status === 'failed' ? 'CONTINUITY_FAILED' : status === 'canceled' ? 'CANCELED' : null, counts: null } }, now: NOW, vt: {} }).html;
+  assert.match(contOf('canceled'), /<p class="empty">훑기를 그만두어 목록을 만들지 않았습니다\.<\/p>/);
+  assert.match(contOf('failed'), /<p class="empty">목록을 훑지 못했습니다\. 「다시 훑기」로 다시 시도해 주세요\.<\/p>/);
+  assert.match(contOf('idle'), /<p class="empty">아직 훑지 않았습니다\.<\/p>/);
+  all.push(contOf('canceled'), contOf('failed'));
+  // 새 문구에도 금지어 없음 · 인라인 스타일 없음 · 채운 알약은 한 화면에 하나까지
+  for (const html of all) {
+    assert.deepEqual(findBanned(visibleText(html)), []);
+    assert.doesNotMatch(html, /style=/);
+    assert.ok((html.match(/class="pill main"/g) || []).length <= 1);
+  }
+});
+
+test('Wave 3E 최종 검수: 금고와 비상 복구 파일 코드 불일치 안내(F1) · 필터 폴더 Git 줄(F2) · 되살리기 보조 단추 이름(F5) · 기록 다시 저장 · 저장 뒤 초안 · INVALID 문구', async () => {
+  const { renderScreen } = await load('screen-view.js');
+  const { STATES, NOW, VAULT_VT } = await load('engine-fixtures.js');
+  const { failureText } = await load('state-store.js');
+  const vault = (k, vt) => renderScreen('vault', { state: STATES[k], now: NOW, vt }).html;
+  // F1: 불일치 상태의 금고 화면 — 경고 상자와 새 코드 안내
+  const mm = vault('home-kit-mismatch', VAULT_VT['vault-seal']);
+  assert.match(mm, /class="box warn[^"]*"><b>비상 복구 파일과 금고의 복구 코드가 다릅니다<\/b>지금 비상 복구 파일을 만든 새 복구 코드로 금고를 다시 잠가 주세요\. 예전 코드로 잠그면 새 비상 복구 파일과 계속 어긋납니다\./);
+  assert.match(mm, /지금 비상 복구 파일을 만든 새 복구 코드를 넣어 주세요\./);
+  assert.doesNotMatch(mm, /금고를 잠근 코드와 같은 코드를 넣어 주세요/);
+  const ok = vault('home-vault-ok', VAULT_VT['vault-seal']);
+  assert.doesNotMatch(ok, /비상 복구 파일과 금고의 복구 코드가 다릅니다/);
+  assert.match(ok, /금고를 잠근 코드와 같은 코드를 넣어 주세요/);
+  // F2: 필터가 설정된 폴더는 숫자 옆에서 추적 파일이 빠졌음을 말한다
+  const cont = renderScreen('continuity', { state: STATES['home-vault-ok'], now: NOW, vt: VAULT_VT['cont-done'] }).html;
+  assert.match(cont, /스테이징했거나 새로 만든 파일 2개 · 고친 추적 파일은 직접 확인/);
+  assert.match(cont, /필터가 설정된 폴더는 추적 파일 비교를 건너뛰었습니다\./);
+  assert.match(cont, /커밋하지 않은 파일 \d+개/, '필터 없는 폴더는 그대로');
+  // F5: 분실이 아니면 「담긴 목록 먼저 보기」, 분실 확인 뒤에만 「폐기할 목록 먼저 보기」
+  assert.match(vault('home-vault-ok', VAULT_VT['vault-list']), /data-act="vault-inspect"[^>]*>담긴 목록 먼저 보기/);
+  assert.match(vault('home-vault-ok', { ...VAULT_VT['vault-list'], reason: 'lost_or_stolen', lostOk: true }), /data-act="vault-inspect"[^>]*>폐기할 목록 먼저 보기/);
+  // F6: 건너뛴 파일 꺼내기가 실패해도 앞선 결과와 그 단추가 남고, 까닭이 보인다
+  const skipped = vault('home-vault-ok', { ...VAULT_VT['vault-restored'], skippedError: 'BAD_CHECKSUM' });
+  assert.match(skipped, /data-act="vault-skipped-out"/);
+  assert.match(skipped, /꺼내지 못했습니다\. 복구 코드에 틀린 글자가 있습니다/);
+  // 기록만 다시 저장하는 단추(GA3 · Q3)
+  const code = (vt, k = 'home-vault-ok') => renderScreen('code', { state: STATES[k], now: NOW, vt }).html;
+  assert.match(code(VAULT_VT['code-record-error']), /data-act="code-record-retry"[^>]*>설정 기록 다시 저장/);
+  assert.doesNotMatch(code(VAULT_VT['code-draft']), /code-record-retry/);
+  // F3: 저장을 마친 초안은 남아 인쇄할 수 있고, 같은 초안으로 다시 저장하는 단추는 없다
+  const spent = code({ ...VAULT_VT['code-draft'], saved: { needsVaultReseal: false } });
+  assert.match(spent, /class="print-area"/);
+  assert.match(spent, /class="pill main" type="button" data-act="code-print"/);
+  assert.doesNotMatch(spent, /data-act="code-save"/);
+  // F7: 금고 · 복구 코드 화면의 INVALID는 Google 로그인 말이 아니다. 새 부호에는 제 말이 있다
+  const inv = vault('home-vault-ok', { ...VAULT_VT['vault-seal'], vaultError: 'INVALID' });
+  assert.match(inv, /파일이나 금고 내용을 확인하지 못했습니다\. 다시 확인해 주세요\./);
+  assert.doesNotMatch(inv, /Google 로그인을 확인하지 못했습니다/);
+  assert.match(code({ real: true, codeError: 'INVALID' }), /파일이나 금고 내용을 확인하지 못했습니다/);
+  const generic = failureText('NOPE_NOT_A_CODE');
+  for (const c of ['ALREADY_CONFIGURED', 'VAULT_NOT_STORED', 'ACL_FAILED', 'UNSAFE_TARGET', 'SNAPSHOT_LIST_TOO_LARGE', 'VAULT_INVALID']) assert.notEqual(failureText(c), generic, c);
+});

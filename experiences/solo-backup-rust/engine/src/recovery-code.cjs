@@ -284,11 +284,21 @@ const SYNC_ROOT_SCRIPT = [
  * (%SystemRoot%\System32\WindowsPowerShell\v1.0\powershell.exe -NoProfile -NonInteractive -Command, 5 s at most), or ''
  * — read anew each time (r5 GD2): a sync folder added or moved since the last check is never missed.
  */
-function defaultRegQuery() {
-  return new Promise(resolve => {
-    const ps = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
-    execFile(ps, ['-NoProfile', '-NonInteractive', '-Command', SYNC_ROOT_SCRIPT], { windowsHide: true, encoding: 'utf8', timeout: 5000, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => resolve(err && !stdout ? '' : String(stdout || '')));
+function defaultRegQuery({ timeoutMs, strict = false, execFile: run = execFile } = {}) {
+  const ps = path.join(process.env.SystemRoot || process.env.windir || 'C:\\Windows', 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe');
+  const once = limit => new Promise(resolve => {
+    try {
+      run(ps, ['-NoProfile', '-NonInteractive', '-Command', SYNC_ROOT_SCRIPT], { windowsHide: true, encoding: 'utf8', timeout: limit, maxBuffer: 4 * 1024 * 1024 }, (err, stdout) => resolve({ err, stdout: String(stdout || '') }));
+    } catch (err) { resolve({ err, stdout: '' }); }
   });
+  if (strict !== true) return once(Number.isFinite(timeoutMs) ? timeoutMs : 5000).then(({ err, stdout }) => (err && !stdout ? '' : stdout));
+  // strict (a kit or a restored secret is about to be written): a list that could not be read is never taken for 「no sync
+  // folder」 — one more try, then SYNC_ROOTS_UNAVAILABLE (fail closed).
+  return (async () => {
+    const limit = Number.isFinite(timeoutMs) ? timeoutMs : 10000;
+    for (let i = 0; i < 2; i++) { const r = await once(limit); if (!r.err) return r.stdout; }
+    throw failure('SYNC_ROOTS_UNAVAILABLE', '동기화 폴더 목록을 확인하지 못했습니다.');
+  })();
 }
 /**
  * The sync folders the registry names (r4 GD1 · GD2), from the PowerShell JSON (`[{ kind, value }]`, kinds `String` ·
@@ -358,19 +368,31 @@ function parseDropboxInfo(text) {
  * `UserSyncRoots` in `HKLM\…\Explorer\SyncRootManager`. `readFile` and `regQuery` are what a test hands in. A folder a
  * tool keeps anywhere else (Google Drive mirroring among them) is the host's to name in `syncRoots`.
  */
-async function discoverSyncRoots({ env = process.env, homeDir, platform = process.platform, readFile = fs.readFile, regQuery } = {}) {
+async function discoverSyncRoots({ env = process.env, homeDir, platform = process.platform, readFile = fs.readFile, regQuery, strict = false } = {}) {
   const roots = [...defaultSyncRoots(env)];
   const add = list => { for (const r of list) if (!roots.some(x => norm(x) === norm(r))) roots.push(r); };
   const infos = [env?.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Dropbox', 'info.json'), env?.APPDATA && path.join(env.APPDATA, 'Dropbox', 'info.json'), homeDir && path.join(homeDir, '.dropbox', 'info.json')];
   for (const f of infos) {
     if (typeof f !== 'string' || !path.isAbsolute(f)) continue;
     let text = null;
-    try { text = await readFile(f, 'utf8'); } catch { continue; }
+    try { text = await readFile(f, 'utf8'); } catch (e) {
+      // strict: only a missing record is 「no Dropbox here」; a record that could not be read (EACCES · EPERM · EBUSY …)
+      // is SYNC_ROOTS_UNAVAILABLE (fail closed), never a folder list with Dropbox quietly left out.
+      if (strict === true && e?.code !== 'ENOENT' && e?.code !== 'ENOTDIR') throw failure('SYNC_ROOTS_UNAVAILABLE', '동기화 폴더 목록을 확인하지 못했습니다.');
+      continue;
+    }
     add(parseDropboxInfo(text));
   }
   if (platform === 'win32') {
     let text = '';
-    try { text = await (regQuery || defaultRegQuery)(); } catch { text = ''; }
+    if (strict === true) {
+      // strict: the registry not read is SYNC_ROOTS_UNAVAILABLE, never an empty list (the caller writes nothing).
+      try { text = await (regQuery ? regQuery({ timeoutMs: 10000, strict: true }) : defaultRegQuery({ timeoutMs: 10000, strict: true })); }
+      catch (e) { throw e?.code === 'SYNC_ROOTS_UNAVAILABLE' ? e : failure('SYNC_ROOTS_UNAVAILABLE', '동기화 폴더 목록을 확인하지 못했습니다.'); }
+      if (typeof text !== 'string' && !Array.isArray(text)) throw failure('SYNC_ROOTS_UNAVAILABLE', '동기화 폴더 목록을 확인하지 못했습니다.');
+    } else {
+      try { text = await (regQuery || defaultRegQuery)(); } catch { text = ''; }
+    }
     add(parseSyncRootOutput(text, env));
   }
   return roots;
@@ -412,11 +434,11 @@ async function insideAny(target, roots) {
  * `includeSystemSyncRoots` adds the usual Google Drive · Dropbox places in the profile on top. The place and every folder
  * are compared as written and as the file system really names them (canonicalPath: 8.3 short names, subst, links — GB3).
  */
-async function assertSafeKitPath(targetPath, { backupSources = [], syncRoots = [], useDefaultSyncRoots = true, includeSystemSyncRoots = true, homeDir, env = process.env, platform, readFile, regQuery } = {}) {
+async function assertSafeKitPath(targetPath, { backupSources = [], syncRoots = [], useDefaultSyncRoots = true, includeSystemSyncRoots = true, homeDir, env = process.env, platform, readFile, regQuery, strictSyncRoots = false } = {}) {
   if (typeof targetPath !== 'string' || !path.isAbsolute(targetPath)) throw failure('UNSAFE_KIT_PATH', '키트를 둘 자리는 전체 경로여야 합니다.');
   if (hasStream(targetPath)) throw failure('UNSAFE_KIT_PATH', '키트를 둘 자리가 올바르지 않습니다.');
   const sync = await canonicalRoots([...(Array.isArray(syncRoots) ? syncRoots : []),
-    ...(useDefaultSyncRoots === false ? [] : await discoverSyncRoots({ env, homeDir, ...(platform ? { platform } : {}), ...(readFile ? { readFile } : {}), ...(regQuery ? { regQuery } : {}) })),
+    ...(useDefaultSyncRoots === false ? [] : await discoverSyncRoots({ env, homeDir, strict: strictSyncRoots === true, ...(platform ? { platform } : {}), ...(readFile ? { readFile } : {}), ...(regQuery ? { regQuery } : {}) })),
     ...(includeSystemSyncRoots ? systemSyncRoots({ env: useDefaultSyncRoots === false ? {} : env, homeDir }) : [])]);
   if (await insideAny(targetPath, sync)) throw failure('UNSAFE_KIT_PATH', '동기화 폴더에는 키트를 두지 않습니다.');
   if (await insideAny(targetPath, await canonicalRoots(backupSources))) throw failure('UNSAFE_KIT_PATH', '백업하는 폴더에는 키트를 두지 않습니다.');

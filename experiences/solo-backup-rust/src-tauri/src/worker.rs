@@ -21,6 +21,14 @@ impl Unanswered {
     pub fn count(&self) -> usize { self.0.lock().unwrap_or_else(|e| e.into_inner()).len() }
 }
 
+/// The only variables the worker inherits (`env_clear` first). `CODEX_HOME` and the OneDrive folders let the secret vault
+/// and the continuity scan find what they must refuse or read; `ProgramFiles*` let `resolveGitBinary` find git.exe without
+/// `PATH`, which is never passed on (a work folder's own git.exe is never taken), nor any API key.
+pub const WORKER_ENV_ALLOWLIST: &[&str] = &[
+    "SYSTEMROOT", "WINDIR", "USERPROFILE", "APPDATA", "LOCALAPPDATA", "TEMP", "TMP", "USERDOMAIN", "USERNAME",
+    "CODEX_HOME", "OneDrive", "OneDriveCommercial", "OneDriveConsumer", "ProgramFiles", "ProgramW6432", "ProgramFiles(x86)",
+];
+
 pub struct Worker {
     input: Mutex<ChildStdin>, child: Mutex<Child>, job: ProcessJob, _lock: Option<File>,
     pending: Mutex<HashMap<u64, oneshot::Sender<Reply>>>, next_id: AtomicU64, unanswered: Unanswered,
@@ -42,7 +50,7 @@ impl Worker {
         let job = ProcessJob::new()?;
         let mut command = Command::new(resources.join("node.exe"));
         command.arg(resources.join("worker/dispatcher.cjs")).current_dir(resources).env_clear();
-        for name in ["SYSTEMROOT","WINDIR","USERPROFILE","APPDATA","LOCALAPPDATA","TEMP","TMP","USERDOMAIN","USERNAME"] {
+        for name in WORKER_ENV_ALLOWLIST.iter().copied() {
             if let Some(value) = std::env::var_os(name) { command.env(name,value); }
         }
         command.env("SWB_ROOT",root).env("SWB_CACHE_ROOT",crate::platform::cache_dir(root,test)?).env("SWB_RESTIC",resources.join("restic.exe")).env("SWB_ENGINE_ROOT",resources.join("engine"))
@@ -153,7 +161,16 @@ impl Worker {
 impl Drop for Worker {fn drop(&mut self){self.job.terminate();let _=self.child.get_mut().unwrap().wait();}}
 
 #[cfg(test)] mod tests {
-    use super::Unanswered;
+    use super::{Unanswered, WORKER_ENV_ALLOWLIST};
+    #[test] fn the_worker_inherits_the_vault_and_git_places_but_never_path_or_keys() {
+        assert_eq!(WORKER_ENV_ALLOWLIST.len(), 16);
+        for name in ["CODEX_HOME", "OneDrive", "OneDriveCommercial", "OneDriveConsumer", "ProgramFiles", "ProgramW6432", "ProgramFiles(x86)", "SYSTEMROOT", "USERPROFILE"] {
+            assert!(WORKER_ENV_ALLOWLIST.contains(&name), "{name}");
+        }
+        for name in ["PATH", "Path", "ANTHROPIC_API_KEY", "OPENAI_API_KEY", "GEMINI_API_KEY", "GIT_DIR", "NODE_OPTIONS"] {
+            assert!(!WORKER_ENV_ALLOWLIST.iter().any(|n| n.eq_ignore_ascii_case(name)), "{name}");
+        }
+    }
     #[test] fn a_request_given_up_by_its_caller_stays_counted_until_the_worker_answers() {
         let u = Unanswered::default();
         u.sent(1); u.sent(2);
