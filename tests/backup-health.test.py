@@ -406,6 +406,16 @@ ConvertTo-Json -InputObject $calls.ToArray() -Compress
         self.assertEqual(health.MONITOR_INTERVAL, dt.timedelta(minutes=minutes))
         self.assertEqual(health.FAILURE_ROUNDS, 2 * health.MONITOR_INTERVAL + dt.timedelta(minutes=40))
 
+    def test_a_round_lands_just_before_the_morning_check(self):
+        # 12-05: rounds at 07:02 and 10:02 left the 09:00 morning check reading the 04:20 daily backup a day late.
+        def clock(name, pattern):
+            hour, minute = re.search(pattern, (REPO / 'tools' / name).read_text(encoding='utf-8-sig'), re.M).groups()
+            return int(hour) * 60 + int(minute)
+        anchor = clock('install-four-backups.ps1', r"^\$monitorAnchor = '(\d\d):(\d\d)'\s*$")
+        morning = clock('아침점검설치.ps1', r"^\s*\[string\]\$DailyAt = '(\d\d):(\d\d)'")
+        lead = (morning - anchor) % (health.MONITOR_INTERVAL // dt.timedelta(minutes=1))
+        self.assertTrue(5 <= lead <= 20, f'a round runs {lead} minutes before the morning check')
+
     def test_a_monitor_without_a_previous_result_or_failing_otherwise_reports_at_once(self):
         sent = []
         code, written = self.notified_main(health.CheckError('SCHEDULE_QUERY_TIMEOUT'), self.now, sent)

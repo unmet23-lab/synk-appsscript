@@ -846,17 +846,24 @@ test('PC 백업은 짧은 유예 안의 실패·켠 직후의 오래된 기록·
   assert.equal(row.needs_attention, false, 'OneDrive는 두 시간 유예 안의 실패를 기다린다');
   assert.equal(row.severity, 'warning');
   assert.equal(fs.existsSync(path.join(f.home, BACKUP_CACHE)), false, '감시 프로세스가 아닌 조회는 파일을 쓰지 않는다');
-  const file = backupFile(f, [onedrive('healthy', '2026-10-18T04:00:00Z')], '2026-10-18T04:30:00Z');
+  const file = backupFile(f, [onedrive('healthy', '2026-10-18T00:30:00Z')], '2026-10-18T01:00:00Z');
   const boot = await readOverview({ ...f.options, backupHealthFile: file, uptimeSeconds: 600 });
   assert.equal(boot.events.find(item => item.id === 'backup-monitor'), undefined);
   const stopped = await readOverview({ ...f.options, backupHealthFile: file, uptimeSeconds: 3600 });
   assert.equal(stopped.events.find(item => item.id === 'backup-monitor').needs_attention, true);
   assert.match(stopped.text, /PC 백업 1종/);
+  // 상태 확인은 3시간마다다(12-02, 옛 15분). 한 회차, 또는 예약 조회가 한 번 막혀 앞 결과를 둔 회차만큼 묵은 기록은 멈춤이 아니고,
+  // 두 회차와 40분을 넘겨야 멈춤이다(12-05).
+  for (const [checkedAt, stale] of [['2026-10-18T05:00:00Z', false], ['2026-10-18T01:21:00Z', false], ['2026-10-18T01:19:00Z', true]]) {
+    const monitor = (await readOverview({ ...f.options, uptimeSeconds: 3600,
+      backupHealthFile: backupFile(f, [onedrive('healthy', '2026-10-18T00:30:00Z')], checkedAt) })).events.find(item => item.id === 'backup-monitor');
+    assert.equal(monitor.needs_attention, stale, checkedAt);
+  }
 });
 
 test('백업 감시는 실제 최신 기록으로만 오래된 주의를 풀고, 다시 멈추면 새 사건으로 한 번 알린다', async t => {
   const f = fixture(t), at = minutes => new Date(NOW.getTime() + minutes * 60_000);
-  const staleAt = '2026-10-18T04:30:00Z';
+  const staleAt = '2026-10-18T01:00:00Z';
   const file = backupFile(f, [], staleAt);
   const look = async (minutes, uptimeSeconds = 3600) => ({ events: (await readOverview({ ...f.options,
     backupHealthFile: file, now: at(minutes), uptimeSeconds })).events.filter(row => row.id === 'backup-monitor') });

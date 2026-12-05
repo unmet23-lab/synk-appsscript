@@ -29,7 +29,11 @@ const SNS_INBOX_STALE_MS = 12 * 60 * 60_000;
 const SNS_LABEL = Object.freeze({ youtube: '유튜브', instagram: '인스타그램', facebook: '페이스북', other: '기타 SNS' });
 // PC 백업 상태는 「SYNK 백업 상태 확인」 예약이 쓰는 파일을 읽기만 한다. 실패 표시는 다음 성공까지 이어 둔다.
 const BACKUP_CACHE = 'runtime/synk-overview/backup-cache.json';
-const BACKUP_STALE_MS = 2 * 60 * 60_000;
+// 그 예약은 3시간마다 돈다(12-02, 옛 15분 · install-four-backups.ps1의 $monitorMinutes). 예약 조회가 한 번 막힌 회차는 앞 결과를
+// 그대로 두고 다음 회차를 기다리므로(backup-health.py FAILURE_ROUNDS), 두 회차와 40분이 지나도록 새로 쓰지 않을 때만 멈춤이다.
+// 2시간으로 두면 정상인 날에도 확인 사이 마지막 한 시간은 멈춤으로 보였다(12-05).
+const BACKUP_MONITOR_MS = 3 * 60 * 60_000;
+const BACKUP_STALE_MS = 2 * BACKUP_MONITOR_MS + 40 * 60_000;
 const BACKUP_GRACE_MS = Object.freeze({ onedrive: 2 * 60 * 60_000, github: 4 * 60 * 60_000 });
 const BACKUP_STATUS = Object.freeze({ healthy: '정상', success: '정상', pending: '동기화 대기', running: '실행 중', paused: '의도적 중지', not_ready: '준비 전',
   attention: '주의', failed: '실패', missed: '최신 백업 지연', interrupted: '실행 중단', partial_failure: '일부 실패', blocked: '준비 미완료',

@@ -88,7 +88,11 @@ if ($existing) { Export-ScheduledTask -TaskName $monitorName | Set-Content -Lite
 $preservation = New-ScheduledTaskAction -Execute $pythonw -Argument "-X utf8 -B `"$(Join-Path $root '백업상태.py')`" --node `"$node`" --preservation-script `"$(Join-Path $PSScriptRoot '보존점검.cjs')`"" -WorkingDirectory $root
 $health = New-ScheduledTaskAction -Execute $pythonw -Argument "-X utf8 -B `"$(Join-Path $PSScriptRoot 'backup-health.py')`" --root `"$root`" --notify" -WorkingDirectory $repo
 $monitorMinutes = 180
-$trigger = New-ScheduledTaskTrigger -Once -At (Get-Date).AddMinutes(2) -RepetitionInterval (New-TimeSpan -Minutes $monitorMinutes)
+# 한 회차가 아침 점검(tools/아침점검설치.ps1의 $DailyAt 09:00) 10분 전에 돌게 시작 시각을 08:50에 고정한다(12-05). 설치 시각에서 2분 뒤로
+# 두었더니 07:02 · 10:02에 돌아, 아침 점검이 07시쯤 끝나는 04:20 매일 백업을 하루 늦게 보고 되살리기도 두 시간 묵은 상태로 골랐다.
+# 지난 시각이면 Windows가 거기서 3시간씩 더한 다음 차례(02:50 · 05:50 · 08:50 · 11:50 …)부터 돌린다.
+$monitorAnchor = '08:50'
+$trigger = New-ScheduledTaskTrigger -Once -At ([datetime]::ParseExact($monitorAnchor, 'HH:mm', $null)) -RepetitionInterval (New-TimeSpan -Minutes $monitorMinutes)
 $logon = New-ScheduledTaskTrigger -AtLogOn -User $taskUser
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -MultipleInstances IgnoreNew -ExecutionTimeLimit (New-TimeSpan -Minutes 4) -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries
 Register-ScheduledTask -TaskName $monitorName -Action @($preservation,$health) -Trigger @($trigger,$logon) -Settings $settings -Principal $principal -Description 'Four-store receipts, disabled/missed schedules, integrity and Windows failure/recovery notifications; no AI.' -Force | Out-Null
