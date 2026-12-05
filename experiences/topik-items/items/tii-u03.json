@@ -1,0 +1,382 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u03",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U03 「동아리 박람회 / 꿈: 연습생 · 단역 자기 PR」의 읽을거리 · 듣기(experiences/topik-units/u03.json). 광고 문구 · 안내문 · 박람회 대화는 모두 자체 창작이고 동아리 · 날짜 · 수치는 가상이다.",
+  "items": [
+    {
+      "id": "tii-u03-001",
+      "rev": 1,
+      "family": "tii-u03-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-05",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "처음이어도 괜찮아요!\n선배들이 커피 한 잔부터 함께 만들어요.\n매주 금요일 오후, 학생회관 1층에서 새 식구를 기다립니다.",
+      "script": null,
+      "question": "다음은 무엇에 대한 글인지 고르십시오.",
+      "choices": [
+        "카페 개업",
+        "커피 판매",
+        "동아리 모집",
+        "건물 안내"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "「선배들이」 함께 만들고 「매주 금요일」에 모이며 「새 식구를 기다립니다」라고 했어요. 새로 들어올 사람을 찾는 글이라 동아리 모집이 맞아요. 커피 이야기가 나와서 ①을 고르기 쉽지만 가게를 새로 연다는 말은 없어요.",
+        "en": "The text says 「선배들이」 (the seniors) make coffee together with you, the group meets 「매주 금요일」 (every Friday), and 「새 식구를 기다립니다」 (we're waiting for new members). Since it is looking for new people to join, club recruitment is correct. Because coffee is mentioned, ① is tempting, but nothing says a shop is opening.",
+        "mn": "「선배들이」 (ахлах ангийнхан) хамт хийнэ, 「매주 금요일」 (баасан гараг бүр) цуглана, 「새 식구를 기다립니다」 (шинэ гишүүдээ хүлээж байна) гэжээ. Шинээр элсэх хүн хайж буй бичвэр учраас дугуйлангийн элсэлт зөв. Кофены тухай гарч байгаа тул ①-ийг сонгоход амархан ч шинэ дэлгүүр нээх тухай үг алга."
+      },
+      "choiceNotes": [
+        "커피 이야기는 있지만 가게를 새로 연다는 말은 없어요.",
+        "커피를 판다는 말은 없고 선배들과 함께 만든다고 했어요.",
+        "「새 식구를 기다립니다」는 새 부원을 찾는다는 뜻이라 맞아요.",
+        "학생회관은 모이는 곳일 뿐이고 건물을 안내하는 글이 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, 오답이 그럴듯하며, 꼴·급·해설 모두 기준에 맞아 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6ac671be2c29c99d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "직접 낱말을 노출하지 않고 주변 단서로 동아리 모집을 추론하게 한 전형적이고 깔끔한 TII-R-05 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6ac671be2c29c99d",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u03-002",
+      "rev": 1,
+      "family": "tii-u03-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-05",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "동아리 마흔 곳이 한자리에!\n3월 12일, 학생회관 앞 광장\n구경하고, 체험하고, 마음에 드는 곳에 바로 가입하세요.",
+      "script": null,
+      "question": "다음은 무엇에 대한 글인지 고르십시오.",
+      "choices": [
+        "동아리 박람회",
+        "입학식",
+        "체육 대회",
+        "동아리 공연"
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "「동아리 마흔 곳이 한자리에」 모이고, 구경하고 체험한 뒤 「바로 가입하세요」라고 했어요. 여러 동아리를 한곳에서 소개하는 행사니까 동아리 박람회예요. 동아리 이야기라서 ④를 고르기 쉽지만 공연을 본다는 말은 없어요.",
+        "en": "It says 「동아리 마흔 곳이 한자리에」 (forty clubs in one place) and, after looking around and trying things, 「바로 가입하세요」 (join right away). An event that introduces many clubs in one place is a club fair. Because it is about clubs, ④ is tempting, but nothing says you will watch a performance.",
+        "mn": "「동아리 마흔 곳이 한자리에」 (дөчин дугуйлан нэг дор) цуглаж, үзэж, туршиж үзээд 「바로 가입하세요」 (шууд элсээрэй) гэжээ. Олон дугуйланг нэг дор танилцуулдаг арга хэмжээ тул дугуйлангийн үзэсгэлэн юм. Дугуйлангийн тухай учраас ④-ийг сонгоход амархан ч тоглолт үзнэ гэсэн үг алга."
+      },
+      "choiceNotes": [
+        "여러 동아리가 한곳에 모이고 체험 · 가입을 할 수 있어서 맞아요.",
+        "입학을 축하하는 말은 없고 동아리 가입을 권해요.",
+        "운동 경기 이야기는 없어요.",
+        "공연을 본다는 말은 없고 체험하고 가입하라고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "짧은 동아리 박람회 광고에서 행사 종류를 고르는 TII-R-05 문항이에요. 정답이 유일하고, 오답이 그럴듯하며, 해설 세 언어가 정확해요. 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "81107fac472ba6b1",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "여러 동아리가 모여 체험·가입하는 박람회의 특징을 간결한 홍보 문구로 잘 살렸고 해설과 번역도 정확한 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "81107fac472ba6b1",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u03-003",
+      "rev": 1,
+      "family": "tii-u03-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "봄 동아리 박람회 안내\n\n일시: 3월 12일 오전 10시~오후 4시\n장소: 학생회관 앞 광장(비가 오면 학생회관 2층 강당)\n내용: 동아리 소개, 체험 행사\n\n※ 박람회 날 가입 신청을 한 신입생에게는 음료 쿠폰을 드립니다.\n※ 각 부스의 쓰레기는 부스 담당자가 직접 정리해 주십시오.",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "박람회는 3월 12일부터 이틀 동안 열린다.",
+        "비가 오는 날에는 박람회를 열지 않는다.",
+        "부스의 쓰레기는 학생회에서 모아서 정리한다.",
+        "박람회 날 가입한 신입생은 음료 쿠폰을 받는다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "안내문 끝에 「박람회 날 가입 신청을 한 신입생에게는 음료 쿠폰을 드립니다」라고 나와 있어요. 그래서 ④가 맞아요. 장소 줄의 「비가 오면 학생회관 2층 강당」을 보면 비가 와도 박람회는 열리니까 ②는 틀려요.",
+        "en": "At the end of the notice it says 「박람회 날 가입 신청을 한 신입생에게는 음료 쿠폰을 드립니다」 (freshmen who sign up on the day of the fair get a drink coupon). So ④ is correct. The place line says 「비가 오면 학생회관 2층 강당」 (if it rains, the second-floor hall of the Student Union), so the fair still takes place in the rain and ② is wrong.",
+        "mn": "Зарын төгсгөлд 「박람회 날 가입 신청을 한 신입생에게는 음료 쿠폰을 드립니다」 (үзэсгэлэнгийн өдөр элсэх хүсэлт өгсөн шинэ оюутанд ундааны купон өгнө) гэж бичжээ. Тиймээс ④ зөв. Байршлын мөрөнд 「비가 오면 학생회관 2층 강당」 (бороо орвол Оюутны төвийн 2 давхрын танхимд) гэсэн тул бороо орсон ч үзэсгэлэн болно, ② буруу."
+      },
+      "choiceNotes": [
+        "일시 줄에 3월 12일 하루만 나와 있어요.",
+        "비가 오면 학생회관 2층 강당에서 열려요.",
+        "쓰레기는 부스 담당자가 직접 정리하라고 했어요.",
+        "마지막 안내의 음료 쿠폰 내용과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답이 모두 글과 직접 어긋나게 설계되었습니다. 해설 세 언어도 정확해 그대로 써도 됩니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "bca08a868615aef6",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "안내문 형식과 오답 구성, 세 언어 해설이 모두 깔끔하고 정확한 양질의 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "bca08a868615aef6",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u03-004",
+      "rev": 2,
+      "family": "tii-u03-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "저희는 커피 만드는 법을 배우는 동아리예요. 한번 들어와 보세요."
+        },
+        {
+          "speaker": "남자",
+          "text": "재미있겠네요. 그런데 저는 커피를 한 번도 만들어 본 적이 없어요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말을 고르십시오.",
+      "choices": [
+        "네, 저도 커피를 자주 마시는 편이에요.",
+        "괜찮아요. 처음에는 선배들이 다 가르쳐 주거든요.",
+        "그럼 동아리에 들어오시면 저에게 가르쳐 주세요.",
+        "커피를 많이 만들어 보셨군요. 잘됐네요."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "남자는 커피를 「한 번도 만들어 본 적이 없어요」라고 걱정해요. 여자는 동아리를 권하는 중이니까 「처음에는 선배들이 다 가르쳐 주거든요」처럼 걱정을 덜어 주는 말이 이어져야 해요. ④는 남자가 커피를 많이 만들어 봤다고 거꾸로 들은 말이라 틀려요.",
+        "en": "The man is worried, saying 「한 번도 만들어 본 적이 없어요」 (I've never made it even once). Since the woman is inviting him to join, a reassuring reply like 「처음에는 선배들이 다 가르쳐 주거든요」 (at first, the seniors teach you everything) should follow. ④ takes him to have made a lot of coffee, which is the opposite of what he said, so it is wrong.",
+        "mn": "Эрэгтэй 「한 번도 만들어 본 적이 없어요」 (нэг ч удаа хийж үзээгүй) гэж санаа зовж байна. Эмэгтэй дугуйланд урьж байгаа тул 「처음에는 선배들이 다 가르쳐 주거든요」 (эхэндээ ахлах ангийнхан бүгдийг заадаг) гэх мэт тайвшруулах үг үргэлжлэх ёстой. ④ нь эрэгтэйг кофе их хийж үзсэн гэж эсрэгээр ойлгосон тул буруу."
+      },
+      "choiceNotes": [
+        "남자의 걱정에 대답하지 않고 커피 마시는 이야기만 해요.",
+        "커피를 만들어 본 적이 없다는 걱정에 알맞게 대답해요.",
+        "커피를 만들어 본 적이 없는 사람은 남자인데, 여자가 배우겠다고 거꾸로 말해요.",
+        "남자는 커피를 한 번도 만들어 본 적이 없다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u03-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ②는 분명하고 꼴·급·해설도 적절하다. 다만 오답 ③은 대본에 없는 「박람회」를 쓴 엉뚱한 보기라 대화의 말을 쓴 그럴듯한 오답으로 바꿔야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6be6517908a20d94",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "담화 맥락과 오답 설계, 띄어쓰기 및 세 언어 해설까지 흠잡을 데 없는 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6be6517908a20d94",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 ②로 하나뿐이다. 남자가 「한 번도 만들어 본 적이 없어요」라고 걱정하고, ②가 그 걱정을 덜어 준다. 꼴·급·난도·해설 세 언어도 맞다. 다만 오답 ③ 「그럼 박람회가 끝나고 같이 밥 먹어요.」는 대본에 없는 「박람회」를 끌어온 엉뚱한 보기다. choiceNotes에도 「관계없는 엉뚱한 제안」이라고 적혀 있다. 이는 작성 기준 §5-2(대화의 말을 쓰되 사실을 바꾼 그럴듯한 오답)에 어긋나 상식만으로 지워진다. A의 지적을 받아들여 고친 뒤 다시 검수한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6be6517908a20d94",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 꼴·급·해설이 모두 맞는 TII-L-04형 문항이다. 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "8babec0f07b7a8ad",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "짧은 권유·걱정 대화에 맞는 응답과 매력적인 오답 넷이 균형 있게 짜인 TII-L-04 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "8babec0f07b7a8ad",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u03-005",
+      "rev": 1,
+      "family": "tii-u03-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "이 동아리는 회비가 있어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 한 학기에 이만 원이에요. 커피 재료비도 다 들어 있어요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말을 고르십시오.",
+      "choices": [
+        "생각보다 싼 편이네요. 그럼 오늘 신청할게요.",
+        "그럼 재료는 제가 따로 사 와야겠네요.",
+        "회비가 없어서 정말 다행이에요.",
+        "저는 커피보다 차를 좋아하는 편이에요."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "여자가 회비는 「한 학기에 이만 원」이고 「재료비도 다 들어 있어요」라고 했어요. 그러니 값이 괜찮다고 느끼고 신청하겠다는 ①이 자연스러워요. 재료비가 들어 있으니 재료를 따로 사 온다는 ②는 맞지 않아요.",
+        "en": "The woman says the fee is 「한 학기에 이만 원」 (20,000 won a semester) and 「재료비도 다 들어 있어요」 (it includes the cost of ingredients too). So ①, where he finds the price reasonable and decides to sign up, is natural. Since ingredients are already included, ② about buying them separately does not fit.",
+        "mn": "Эмэгтэй хураамж нь 「한 학기에 이만 원」 (нэг улиралд хорин мянган вон) бөгөөд 「재료비도 다 들어 있어요」 (орцны зардал ч багтсан) гэв. Тиймээс үнэ нь боломжийн санагдаад бүртгүүлнэ гэсэн ① зүй ёсны үргэлжлэл. Орцны зардал багтсан тул орцоо тусад нь авч ирнэ гэсэн ② тохирохгүй."
+      },
+      "choiceNotes": [
+        "회비가 이만 원이라는 말에 알맞게 대답하고 신청하겠다고 해요.",
+        "재료비가 회비에 다 들어 있다고 했어요.",
+        "여자는 회비가 한 학기에 이만 원 있다고 했어요.",
+        "회비 이야기에 대답하지 않고 좋아하는 음료 이야기만 해요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u03-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 꼴·급·해설이 모두 적절하다. ④가 다소 약한 오답이지만 사소해서 통과로 본다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "bf981c317ab32840",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "한글 수 표기 등 듣기 대본 규칙을 잘 지켰고 정답 유일성과 해설 번역 품질이 모두 우수하다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "bf981c317ab32840",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    }
+  ]
+}

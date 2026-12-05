@@ -1,0 +1,612 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u06",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U06 「첫 조별 과제」의 읽을거리 · 듣기(experiences/topik-units/u06.json). 학교 신문 글 · 조별 과제 회의 대화는 모두 자체 창작이고 설문 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u06-001",
+      "rev": 3,
+      "family": "tii-u06-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-21",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.vocabulary",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u06-s01",
+        "order": 1
+      },
+      "passage": "대학에 들어와서 처음 하는 조별 과제는 누구에게나 쉽지 않다. 서로 잘 모르는 학생들이 한 조가 되어 짧은 시간 안에 자료를 찾고 발표까지 준비해야 하기 때문이다. 처음 만난 조원들이 바로 (   ) 함께 일하기는 어렵다. 그런데 학교 신문사가 학생 200명에게 물어본 결과, 첫 모임에서 역할을 정한 것이 큰 도움이 되었다고 답한 학생이 가장 많았다. 각자 맡은 일이 분명하면 서로 기다리거나 같은 일을 두 번 하는 일이 줄어들기 때문이다. 그러므로 조별 과제를 잘하려면 첫 모임에서 역할부터 나누는 것이 좋다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "발이 넓게",
+        "손이 크게",
+        "손발이 맞게",
+        "눈이 높게"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "빈칸 뒤에 「함께 일하기는 어렵다」가 있고, 뒤 문장들은 역할이 분명하면 「서로 기다리거나 같은 일을 두 번 하는 일」이 줄어든다고 말해요. 그래서 함께 일할 때 서로 잘 맞는다는 뜻의 「손발이 맞게」가 알맞아요. 「발이 넓다」는 아는 사람이 많다는 뜻이라 함께 일하는 모습과 이어지지 않아요.",
+        "en": "After the blank comes 「함께 일하기는 어렵다」 (it is hard to work together), and the following sentences say that when roles are clear, 「서로 기다리거나 같은 일을 두 번 하는 일」 (waiting for each other or doing the same work twice) decreases. So 「손발이 맞게」 (in step, working smoothly together) fits. 「발이 넓다」 (to know a lot of people) does not connect to the idea of working together.",
+        "mn": "Хоосон зайны ард 「함께 일하기는 어렵다」 (хамтдаа ажиллах хэцүү) гэж байгаа бөгөөд дараагийн өгүүлбэрүүдэд үүрэг тодорхой байвал 「서로 기다리거나 같은 일을 두 번 하는 일」 (бие биенээ хүлээх, нэг ажлыг хоёр удаа хийх явдал) багасна гэжээ. Тиймээс хамтран ажиллахдаа бие биетэйгээ сайн зохицох гэсэн утгатай 「손발이 맞게」 (гар хөл нийлж, зохицон) зөв. 「발이 넓다」 (таньдаг хүн ихтэй) нь хамтран ажиллах тухай агуулгатай холбогдохгүй."
+      },
+      "choiceNotes": [
+        "「발이 넓다」는 아는 사람이 많다는 뜻이에요. 함께 일하는 모습과 맞지 않아요.",
+        "「손이 크다」는 물건이나 음식을 넉넉하게 쓴다는 뜻이에요. 글의 내용과 이어지지 않아요.",
+        "함께 일할 때 서로 잘 맞는다는 뜻이라 빈칸 앞뒤 내용과 맞아요.",
+        "「눈이 높다」는 바라는 수준이 높다는 뜻이에요. 일을 나누어 하는 이야기와 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 '손발이 맞게'가 유일하다. 보기 꼴이 고르고 해설 세 언어도 일치한다. '처음'이 겹치는 것은 사소하므로 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "e4c1e5edc880cb96",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항과 해설은 타당하나 화제·문장·어휘 난도가 3급 근처(같은 세트 u027과 동일 지문)이므로 difficulty를 2에서 1로 낮추어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "e4c1e5edc880cb96",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 「손발이 맞게」는 유일하다. 「발이 넓게」「손이 크게」「눈이 높게」는 모두 같은 꼴의 관용 표현이지만 빈칸 뒤 「함께 일하기는 어렵다」, 그리고 역할 분담으로 「서로 기다리거나 같은 일을 두 번 하는 일」이 줄어든다는 내용과 이어지지 않는다. 오답 매력도와 보기 꼴, 세 언어 해설 모두 문제없다. 다만 난도 칸이 맞지 않는다는 B의 지적이 옳다. 글은 대학 조별 과제라는 친숙한 생활 화제이고, 문장 길이와 정보 밀도도 기준 §3의 difficulty 1(3급 근처, 생활 화제, 글말 시작)에 맞는다. 사회 화제를 다룬 촘촘한 글인 difficulty 2(4급 근처)로 보기는 어렵다. targetGrade 3과도 1이 어울린다. 「처음 만난 조원들이 처음부터」에서 「처음」이 겹치는 것은 사소하다. 글을 고치면 세트 전체를 맞춰야 하므로 이번에는 손대지 않는다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "e4c1e5edc880cb96",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 「손발이 맞게」가 유일하고 자리 꼴·급·해설이 모두 맞아요. 낱말이 조금 겹치는 사소한 문체 문제만 있어 통과로 판정해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "0d7dd8e77add10f6",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "상태성 관용구를 억지로 '-게' 부사형으로 만들어 '일하다'에 붙인 바람에 오답의 문법 호응이 깨졌고, '학보사' 어휘와 '가장' 중복도 손봐야 한다. '-기는 어렵다' 구문과 '-기' 명사형 보기로 고치면 해결된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "0d7dd8e77add10f6",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "직접 풀면 「손발이 맞게」 하나만 맞는다. 빈칸 앞뒤의 「함께 일하기는 어렵다」와 역할 분담 이야기가 근거이고, 나머지 셋은 뜻으로 분명히 지워진다. 자리 꼴(TII-R-21 관용 표현 빈칸), 대표 능력, 난도, 세 언어 해설도 모두 맞다. 검수자 B는 오답의 문법 호응이 깨졌다고 했지만 받아들이지 않는다. 「-게」 부사형은 네 보기 모두 문법 꼴이 맞고 뜻만 갈리며, 이는 기준 §5-5에 맞는다. 「손발이 맞게 일하다」도 자연스러운 표현이라 보기를 「-기」형으로 바꿀 까닭이 없다. 다만 B의 나머지 두 지적은 맞다. 첫째, 「학보사」는 3급 학습자에게 낯선 낱말이다. 정답과는 상관없지만 쉬운 말로 바꾸는 것이 좋다. 둘째, 한 문장에 「가장」이 두 번 나와 어색하다. 또 「처음 만난 조원들이 처음부터」도 「처음」이 겹친다. 학생 화면에 내기 전에 글만 가볍게 다듬고, 같은 세트(tii-u06-s01) 문항 2의 passage에도 글자 하나 다르지 않게 똑같이 반영한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "0d7dd8e77add10f6",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빈칸 앞뒤 맥락으로 「손발이 맞게」만 정답이 됩니다. 꼴·급·해설 세 언어 모두 기준에 맞아 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:48:45.099Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "관용구 선정과 지문 맥락은 좋으나 「-게 함께 일하다」 결합에서 오답 3개가 비문이 되고 정답 문장도 다소 어색하므로 「-기는 어렵다」 구문으로 고쳐 쓴다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:48:45.099Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빈칸 앞뒤 맥락으로 정답은 「손발이 맞게」 하나뿐이다. 「바로 (   ) 함께 일하기는 어렵다」라는 문장과 뒤에 오는 「서로 기다리거나 같은 일을 두 번 하는 일」이 모두 서로 잘 맞춰 일한다는 뜻을 가리킨다. 검수자 B는 오답이 「-게 함께 일하다」와 결합하면 비문이 된다고 했지만, 오답은 문법이 아니라 뜻에서 어긋날 뿐이다. 「발이 넓게/손이 크게/눈이 높게 함께 일하다」는 문법 꼴은 맞고 뜻만 맞지 않는다. 이는 작성 기준 §5-5(문법 꼴은 다 맞고 뜻만 갈리게)에 그대로 들어맞는다. 정답 문장 「손발이 맞게 함께 일하기는 어렵다」도 자연스러운 한국어로 볼 수 있어 고쳐 쓸 필요가 없다. 꼴(논설 글, 관용 표현 빈칸, 같은 꼴의 보기 넷), 급(3급·difficulty 1), 대표 능력(어휘·관용 표현)이 자리에 맞다. 해설 세 언어가 같은 근거를 짚고, 몽골어 「гар хөл нийлж」도 협력의 뜻으로 자연스럽다. 흔한 관용구를 썼지만 장면은 새로 지어 기출 옮김으로 볼 근거가 없다. 학생 화면에 나가도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:48:45.099Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빈칸 앞뒤 맥락으로 「손발이 맞게」만 정답이 됩니다. 꼴·급·해설 세 언어 모두 기준에 맞아 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "관용구 선정과 지문 맥락은 좋으나 「-게 함께 일하다」 결합에서 오답 3개가 비문이 되고 정답 문장도 다소 어색하므로 「-기는 어렵다」 구문으로 고쳐 쓴다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "빈칸 앞뒤 맥락으로 정답은 「손발이 맞게」 하나뿐이다. 「바로 (   ) 함께 일하기는 어렵다」라는 문장과 뒤에 오는 「서로 기다리거나 같은 일을 두 번 하는 일」이 모두 서로 잘 맞춰 일한다는 뜻을 가리킨다. 검수자 B는 오답이 「-게 함께 일하다」와 결합하면 비문이 된다고 했지만, 오답은 문법이 아니라 뜻에서 어긋날 뿐이다. 「발이 넓게/손이 크게/눈이 높게 함께 일하다」는 문법 꼴은 맞고 뜻만 맞지 않는다. 이는 작성 기준 §5-5(문법 꼴은 다 맞고 뜻만 갈리게)에 그대로 들어맞는다. 정답 문장 「손발이 맞게 함께 일하기는 어렵다」도 자연스러운 한국어로 볼 수 있어 고쳐 쓸 필요가 없다. 꼴(논설 글, 관용 표현 빈칸, 같은 꼴의 보기 넷), 급(3급·difficulty 1), 대표 능력(어휘·관용 표현)이 자리에 맞다. 해설 세 언어가 같은 근거를 짚고, 몽골어 「гар хөл нийлж」도 협력의 뜻으로 자연스럽다. 흔한 관용구를 썼지만 장면은 새로 지어 기출 옮김으로 볼 근거가 없다. 학생 화면에 나가도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 3,
+          "hash": "dca95aa5c1ad8e21",
+          "packet": "u01-u06-items-r3"
+        }
+      ]
+    },
+    {
+      "id": "tii-u06-002",
+      "rev": 3,
+      "family": "tii-u06-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-22",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": {
+        "id": "tii-u06-s01",
+        "order": 2
+      },
+      "passage": "대학에 들어와서 처음 하는 조별 과제는 누구에게나 쉽지 않다. 서로 잘 모르는 학생들이 한 조가 되어 짧은 시간 안에 자료를 찾고 발표까지 준비해야 하기 때문이다. 처음 만난 조원들이 바로 (   ) 함께 일하기는 어렵다. 그런데 학교 신문사가 학생 200명에게 물어본 결과, 첫 모임에서 역할을 정한 것이 큰 도움이 되었다고 답한 학생이 가장 많았다. 각자 맡은 일이 분명하면 서로 기다리거나 같은 일을 두 번 하는 일이 줄어들기 때문이다. 그러므로 조별 과제를 잘하려면 첫 모임에서 역할부터 나누는 것이 좋다.",
+      "script": null,
+      "question": "이 글의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "조별 과제는 처음 모였을 때 각자 할 일을 정해 두는 것이 좋다.",
+        "조별 과제는 서로 잘 아는 친구들과 하는 것이 좋다.",
+        "조별 과제는 각자 따로 준비한 뒤 마지막에 합치는 것이 좋다.",
+        "조별 과제가 어려운 것은 학생들의 시간이 부족하기 때문이다."
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "글은 처음 하는 조별 과제가 쉽지 않다고 말한 뒤, 설문 결과를 들어 마지막 문장에서 「조별 과제를 잘하려면 첫 모임에서 역할부터 나누는 것이 좋다」고 맺어요. 이것이 글쓴이의 중심 생각이에요. ④는 글 앞부분에 나오는 까닭의 한 부분일 뿐이라 중심 생각이 아니에요.",
+        "en": "The passage first says that a first group project is not easy, then uses survey results and concludes in the last sentence: 「조별 과제를 잘하려면 첫 모임에서 역할부터 나누는 것이 좋다」 (to do a group project well, it is best to divide roles first at the first meeting). This is the writer's main idea. Choice ④ is only part of a reason mentioned early in the passage, so it is not the main idea.",
+        "mn": "Бичвэр эхлээд анхны багийн даалгавар амаргүй гэж хэлээд, судалгааны үр дүнг дурдан сүүлийн өгүүлбэрт 「조별 과제를 잘하려면 첫 모임에서 역할부터 나누는 것이 좋다」 (багийн даалгаврыг сайн хийе гэвэл анхны уулзалт дээрээ эхлээд үүргээ хуваах нь зүйтэй) гэж дүгнэжээ. Энэ бол зохиогчийн гол санаа. ④ нь бичвэрийн эхэнд гарсан шалтгааны нэг хэсэг төдий тул гол санаа биш."
+      },
+      "choiceNotes": [
+        "마지막 문장 「첫 모임에서 역할부터 나누는 것이 좋다」를 다른 말로 바꾼 것이고, 앞의 설문 결과와도 이어져요.",
+        "글은 아는 친구와 조를 만들자고 하지 않아요. 처음 만난 조원과도 역할을 나누면 된다고 해요.",
+        "글은 역할을 먼저 나누자고 했지, 따로 준비해서 마지막에 합치자고 하지 않았어요.",
+        "글 앞부분에 나오는 까닭의 한 부분일 뿐 글 전체의 중심 생각은 아니에요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 그럴듯하며, 세 언어 해설이 같은 근거를 말해요. 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "eed3d689ad3c8d88",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "정답 유일성과 세트 구성, 세 언어 해설 모두 기준에 맞는다(정답 보기가 마지막 문장과 거의 같은 점만 사소한 아쉬움).",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "eed3d689ad3c8d88",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "마지막 문장에 주장이 분명하고 오답도 글의 말을 비틀어 잘 만들었다. 해설 세 언어가 같은 근거를 짚고 있어 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 2,
+          "hash": "b600529eae32ce28",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "지문 구성·어휘 수준·3개 국어 해설은 모두 탄탄하나, 정답 보기 ①이 지문 마지막 결론 문장을 '역할부터'→'역할을 먼저'만 바꿔 그대로 옮겨 놓아 표면 글자 대조만으로 풀리므로 보기 ①을 3급 수준에서 환언해 고쳐 쓰는 것이 좋다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 2,
+          "hash": "b600529eae32ce28",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답은 ①로 하나뿐이고 근거도 분명하다. 해설 세 언어도 같은 근거를 바르게 짚는다. 다만 ①은 지문 마지막 문장을 「역할부터」→「역할을 먼저」만 바꿔 거의 그대로 옮겼다. 게다가 「첫 모임」「역할」은 ①에만 나온다. 그래서 중심 생각을 파악하지 않고 글자 대조만으로 풀린다. 오답 ②③④는 서로 꼴이 고른데 정답만 지문 문장과 겹쳐 티가 난다. 이는 작성 기준 §5의 「꼴을 고르게」와 대표 능력(중심 내용 파악) 측정에 어긋난다. 학생에게 큰 해는 없지만 문항의 변별력이 떨어지므로 B의 지적을 받아들여 환언한다. 해설은 지문 문장을 인용하므로 그대로 두어도 맞다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 2,
+          "hash": "b600529eae32ce28",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "결론 문장이 분명한 중심 생각 문항이다. 정답이 하나뿐이고 오답도 그럴듯하며, 세 언어 해설이 같은 근거를 말한다. 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:58:03.985Z",
+          "rev": 3,
+          "hash": "383ab50547c59eff",
+          "packet": "u01-u06-items-r4"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 21·22번 세트 중 22번 중심 생각 문항으로, 결론 문장과 정답 보기의 대응이 분명하고 오답 매력도·3급 난도·3개 국어 해설 모두 작성 기준에 잘 맞아 통과(pass)로 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:58:03.985Z",
+          "rev": 3,
+          "hash": "383ab50547c59eff",
+          "packet": "u01-u06-items-r4"
+        }
+      ]
+    },
+    {
+      "id": "tii-u06-003",
+      "rev": 2,
+      "family": "tii-u06-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-17",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "발표 자료는 각자 맡은 부분을 만들어서 발표 전날 합치면 어때요? 그게 시간이 덜 들 것 같아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "글쎄요. 그렇게 하면 모양도 다르고 내용이 겹칠 수 있어요. 각자 만들더라도 중간에 한 번 모여서 같이 보는 게 좋겠어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 또 모일 시간을 정해야 하잖아요. 다들 바쁜데요."
+        },
+        {
+          "speaker": "남자",
+          "text": "삼십 분이면 충분해요. 미리 같이 맞춰 봐야 발표 날 실수가 줄어요."
+        }
+      ],
+      "question": "남자의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "발표 자료는 한 사람이 모두 만드는 것이 좋다.",
+        "모일 시간이 없으면 각자 준비해도 괜찮다.",
+        "발표 자료는 발표 전날 합치는 것이 가장 빠르다.",
+        "각자 만들더라도 중간에 함께 확인하는 것이 좋다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "남자는 각자 만들어서 전날 합치자는 여자의 말에 「각자 만들더라도 중간에 한 번 모여서 같이 보는 게 좋겠어요」라고 말해요. 마지막에도 「미리 같이 맞춰 봐야」 실수가 준다고 해요. ③은 여자의 생각이에요.",
+        "en": "To the woman's idea of each person making their part and combining everything the day before, the man says 「각자 만들더라도 중간에 한 번 모여서 같이 보는 게 좋겠어요」 (even if we each make our part, it would be good to meet once in the middle and look at it together). At the end he also says mistakes go down if you 「미리 같이 맞춰 봐야」 (check it together in advance). Choice ③ is the woman's idea.",
+        "mn": "Хүн бүр өөрийн хэсгээ хийгээд илтгэлийн өмнөх өдөр нийлүүлье гэсэн эмэгтэйн саналд эрэгтэй 「각자 만들더라도 중간에 한 번 모여서 같이 보는 게 좋겠어요」 (тус тусдаа хийсэн ч дундуур нь нэг удаа цугларч хамтдаа харвал дээр) гэж хэлдэг. Төгсгөлд нь ч 「미리 같이 맞춰 봐야」 (урьдчилан хамтдаа тулгаж үзвэл) алдаа багасна гэжээ. ③ бол эмэгтэйн бодол."
+      },
+      "choiceNotes": [
+        "한 사람이 다 만들자는 말은 나오지 않아요. 남자도 각자 만드는 것에는 반대하지 않아요.",
+        "남자는 삼십 분이면 충분하다며 모이자고 했어요.",
+        "발표 전날 합치자는 것은 여자의 생각이에요.",
+        "남자가 두 번이나 말한 생각과 같아요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u06-003.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 분명하고, 오답·해설·대본 모두 양호합니다. 다만 친숙한 화제의 짧은 3급 대화이므로 난도 칸을 1로 고쳐야 합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "e5160a2444c53908",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "대본·오답 설계·다국어 해설 모두 좋으나 3급 수준의 친숙한 4턴 일상 대화이므로 difficulty를 2에서 1로 바로잡아야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "e5160a2444c53908",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고 오답 설계와 해설도 바른 중심 생각 문항이에요. 몽골어 시제처럼 사소한 점만 있어 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "3f16e5917dda06c6",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "유형·난도·오답 매력도·대본 자연스러움·3개 언어 해설까지 흠잡을 데 없이 깔끔한 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "3f16e5917dda06c6",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u06-004",
+      "rev": 1,
+      "family": "tii-u06-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-13",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "수진 씨, 저 오늘 수업에 못 갔는데 교수님이 과제에 대해 뭐라고 하셨어요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "보고서는 다음 주 월요일까지 내라고 하셨어요. 그리고 발표는 조원이 모두 한 번씩 해야 한대요."
+        },
+        {
+          "speaker": "남자",
+          "text": "그럼 발표 연습을 하려면 우리 조도 한 번 더 모여야겠네요."
+        },
+        {
+          "speaker": "여자",
+          "text": "네. 제가 조원들한테 되는 시간을 물어볼 테니까 바트 씨는 모일 장소를 알아봐 주세요."
+        }
+      ],
+      "question": "들은 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "남자는 오늘 수업에서 교수님 말씀을 들었다.",
+        "여자가 조원들에게 모일 수 있는 시간을 물어볼 것이다.",
+        "보고서는 이번 주 금요일까지 내야 한다.",
+        "발표는 조원 중 한 사람이 대표로 한다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자가 마지막에 「제가 조원들한테 되는 시간을 물어볼 테니까」라고 말해요. 그래서 여자가 조원들에게 모일 시간을 물어볼 거예요. 보고서는 「다음 주 월요일까지」 내야 하니 ③은 틀려요.",
+        "en": "At the end the woman says 「제가 조원들한테 되는 시간을 물어볼 테니까」 (I'll ask the group members when they're free). So she is the one who will ask about a meeting time. The report is due 「다음 주 월요일까지」 (by next Monday), so ③ is wrong.",
+        "mn": "Эмэгтэй төгсгөлд нь 「제가 조원들한테 되는 시간을 물어볼 테니까」 (би багийн гишүүдээс боломжтой цагийг нь асууя) гэж хэлдэг. Тиймээс эмэгтэй багийн гишүүдээс уулзах цагийг асуух болно. Тайланг 「다음 주 월요일까지」 (ирэх долоо хоногийн даваа гараг хүртэл) өгөх ёстой тул ③ буруу."
+      },
+      "choiceNotes": [
+        "남자는 오늘 수업에 못 가서 여자에게 물어봤어요.",
+        "여자의 마지막 말과 같아요.",
+        "보고서는 이번 주 금요일이 아니라 다음 주 월요일까지 내요.",
+        "여자가 발표는 조원이 모두 한 번씩 해야 한다고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u06-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답이 그럴듯하며, 자리 꼴·급·해설이 모두 맞아 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "feef7ed5faf28664",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "대본·보기·해설 3개 국어 번역·난도·유형이 모두 기준에 잘 맞는 깔끔한 문항으로 바로 통과 가능함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "feef7ed5faf28664",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u06-005",
+      "rev": 2,
+      "family": "tii-u06-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-17",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.main",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "역할은 그냥 가위바위보로 정하는 게 어때요? 그게 제일 공평하잖아요."
+        },
+        {
+          "speaker": "남자",
+          "text": "공평하긴 하죠. 그런데 그러면 발표를 어려워하는 사람이 혼자 발표를 다 맡을 수도 있어요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그래도 이런 경험은 다들 한 번씩 해 보는 게 좋지 않을까요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "발표는 모두 조금씩 나누어서 하고, 나머지 일은 각자 잘하는 걸 맡으면 좋겠어요. 그래야 과제 결과도 좋을 거예요."
+        }
+      ],
+      "question": "남자의 중심 생각으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "역할은 가위바위보로 정하는 것이 가장 공평하다.",
+        "발표는 발표를 잘하는 한 사람이 맡는 것이 좋다.",
+        "각자 잘하는 일을 맡아야 과제 결과가 좋아진다.",
+        "조원 모두가 모든 일을 한 번씩 해 보는 것이 좋다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "남자는 마지막에 「나머지 일은 각자 잘하는 걸 맡으면 좋겠어요. 그래야 과제 결과도 좋을 거예요」라고 말해요. 이것이 남자의 중심 생각이에요. ①은 여자의 생각이에요.",
+        "en": "At the end the man says 「나머지 일은 각자 잘하는 걸 맡으면 좋겠어요. 그래야 과제 결과도 좋을 거예요」 (for the rest of the work, I'd like each person to take what they're good at; that way the project will turn out well). This is his main idea. Choice ① is the woman's idea.",
+        "mn": "Эрэгтэй төгсгөлд нь 「나머지 일은 각자 잘하는 걸 맡으면 좋겠어요. 그래야 과제 결과도 좋을 거예요」 (үлдсэн ажлын хувьд хүн бүр өөрийн сайн хийдэг зүйлээ хариуцвал дээр. Тэгвэл даалгаврын үр дүн ч сайн болно) гэж хэлсэн. Энэ бол эрэгтэйн гол санаа. ① бол эмэгтэйн бодол."
+      },
+      "choiceNotes": [
+        "가위바위보로 정하자는 것은 여자의 생각이에요.",
+        "남자는 발표를 모두 조금씩 나누어서 하자고 했어요.",
+        "남자의 마지막 말과 같아요.",
+        "남자는 발표만 나누고 나머지 일은 잘하는 사람이 맡자고 했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u06-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ③이 유일하고 오답도 잘 짜인 중심 생각 문항이다. 다만 3급 수준의 친숙한 화제라 난도 칸을 1로 고쳐야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "37645fd39cabe602",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "대화 구성과 정답 유일성은 좋으나, TII-L-17 자리 기준(남자의 중심 생각)과 어긋나고 3급 생활 화제인데 difficulty가 2로 잘못 매겨져 화자 성별 및 난도 칸 수정이 필요함.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "37645fd39cabe602",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하다. 오답은 여자의 생각이나 남자의 말을 바꾼 것으로 그럴듯하다. 해설 세 언어도 정확해 그대로 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "f64b5449336766d3",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "유형과 난도, 정답 유일성, 3개 언어 해설은 모두 잘 갖추어졌으나, 보기 ④가 「모두가·모든」 극단어와 비현실적인 내용으로 오답 티가 나고 보기 ②에 「발표는 발표를」 동어 반복이 있어 두 보기를 다듬어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "f64b5449336766d3",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "Solving it independently gives ③. The man's last turn, 「나머지 일은 각자 잘하는 걸 맡으면 좋겠어요. 그래야 과제 결과도 좋을 거예요」, matches ③ directly, so ③ is the only correct answer. The other choices are each ruled out by the script. ① is the woman's view. ② contradicts 「발표는 모두 조금씩 나누어서 하고」. ④ stretches the woman's 「다들 한 번씩 해 보는 게」 and contradicts the man's 「나머지 일은 각자 잘하는 걸」. Reviewer B flagged two issues, and neither harms learners. In ④, 「모두·모든」 does not give the answer away, because the choice deliberately recalls the woman's 「다들 한 번씩」 and is a plausible trap. In ②, the repetition 「발표는 발표를」 is grammatically natural, and the choice becomes a contrast with 「한 사람」. B's suggested rewrite of ④, 「다른 일도 발표처럼 조금씩 나누어 맡는 것이 좋다」, is not clearly an improvement either. The form, register and vocabulary suit the TII-L-17 slot at grade 3 and difficulty 1. The script is natural and has no numbers or symbols. The ko·en·mn explanations all cite the same evidence correctly, and the Mongolian is natural Cyrillic. No cultural bias or resemblance to past exam questions found. Fit for students' screens.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "f64b5449336766d3",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    }
+  ]
+}

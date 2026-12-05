@@ -8,10 +8,14 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '../..');
-// U17부터는 생성 도구(tools/topik-unit-draft.mjs)가 만든 원고가 있는 단원만 싣는다(12-04) — 없는 단원 파일은 건너뛴다.
-const DRAFTED_UNITS = Array.from({length: 8}, (_, i) => 'u' + (17 + i));
-export const UNIT_LINE_FILES = Object.freeze(['u13', 'u14', 'u15', 'u16', ...DRAFTED_UNITS].map(id =>
-  path.join(root, 'experiences/topik-units', id + '.json')).filter((file, i) => i < 4 || fs.existsSync(file)));
+// 생성 도구(tools/topik-unit-draft.mjs)가 만든 원고는 파일이 있는 단원만 싣는다(12-04 U17~U24, 12-05 봄 학기 U01~U12) — 없는 단원 파일은 건너뛴다.
+// 차례는 봄 학기 U01~U12, 손으로 쓴 U13~U16(늘 싣는다), 가을 학기 U17~U24다.
+const unitIds = (from, count) => Array.from({length: count}, (_, i) => 'u' + String(from + i).padStart(2, '0'));
+const HAND_UNITS = ['u13', 'u14', 'u15', 'u16'];
+const DRAFTED_UNITS = [...unitIds(1, 12), ...unitIds(17, 8)];
+const unitPath = id => path.join(root, 'experiences/topik-units', id + '.json');
+export const UNIT_LINE_FILES = Object.freeze([...unitIds(1, 12), ...HAND_UNITS, ...unitIds(17, 8)]
+  .filter(id => HAND_UNITS.includes(id) || (DRAFTED_UNITS.includes(id) && fs.existsSync(unitPath(id)))).map(unitPath));
 const SKILL = 'ko.speaking.explain';
 
 // 층의 대표 꼴이 대사에 없고 관련형(층 셋째 칸)이 있으면 그 꼴로 적는다 — S460 「에 따라」 줄은 「에 따르면」을 쓴다(r17 검수 지적).

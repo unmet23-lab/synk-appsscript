@@ -1,0 +1,480 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u02",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U02 「수강 신청이 꼬였다」의 읽을거리 · 듣기(experiences/topik-units/u02.json). 문장 · 안내 이메일 · 안내문 · 학과 사무실 대화는 모두 자체 창작이고 일정 · 수치는 가상 자료다.",
+  "items": [
+    {
+      "id": "tii-u02-001",
+      "rev": 1,
+      "family": "tii-u02-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "카페 문을 열 준비를 (   ) 수강 신청 시간을 놓치고 말았어요.",
+      "script": null,
+      "question": "(   )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "하려면",
+        "하는 대신에",
+        "하느라고",
+        "하더라도"
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "빈칸 뒤에 「수강 신청 시간을 놓치고 말았어요」라는 안 좋은 결과가 와요. 앞의 일을 하느라 뒤의 일을 못 했다는 뜻이니 「-느라고」가 맞아요. 「-더라도」는 앞의 일을 가정할 때 써서 이미 일어난 일과 맞지 않아요.",
+        "en": "After the blank comes a bad result, 「수강 신청 시간을 놓치고 말았어요」 (I ended up missing the registration time). The sentence means that doing the first thing kept you from the second, so 「-느라고」 (because I was busy doing …) is correct. 「-더라도」 (even if) is used to suppose something, so it does not fit an event that already happened.",
+        "mn": "Хоосон зайны ард 「수강 신청 시간을 놓치고 말았어요」 (хичээл бүртгэлийн цагаа алдчихлаа) гэсэн таагүй үр дүн ирж байна. Өмнөх ажлыг хийх гэж завгүй байгаад дараагийн ажлаа хийж чадаагүй гэсэн утгатай тул 「-느라고」 (... хийх гэж завгүй байгаад) зөв. 「-더라도」 (... байсан ч гэсэн) нь ямар нэг зүйлийг таамаглаж хэлэхэд хэрэглэгддэг тул аль хэдийн болсон явдалд тохирохгүй."
+      },
+      "choiceNotes": [
+        "「-려면」은 앞의 일을 하고 싶을 때의 조건이라 뒤의 「놓치고 말았어요」와 이어지지 않아요.",
+        "「-는 대신에」는 앞의 일을 하지 않고 다른 일을 할 때 써요. 준비를 안 한 것이 아니에요.",
+        "준비를 하느라 시간을 놓쳤다는 뜻이 되어 맞아요.",
+        "「-더라도」는 앞의 일을 가정할 때 써서 이미 일어난 일과 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "「-느라고」를 묻는 3급 문법 빈칸 문항이다. 정답이 유일하고 오답 꼴이 고르며, 세 언어 해설이 정확해 그대로 써도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "75dcc17f97044b0d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 구조와 정답 유일성은 좋으나 TII-R-01 자리 기준에 맞게 지문을 글말(「말았다」)로 고쳐야 하며, 몽골어 해설의 「-더라도」 오역(추측)과 보기 ② 메모의 순환 설명도 바로잡아야 한다. / 역번역 불일치: 영어 해설은 한국어 해설과 일치하지만, 몽골어 해설은 「앞의 일을 가정할 때」를 추측·짐작을 뜻하는 「таамаглаж хэлэхэд」로 옮겨 문법 설명의 뜻이 어긋났다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "75dcc17f97044b0d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "문항을 다시 풀어 보면 정답은 ③ 「하느라고」 하나다. 「준비를 하느라고 … 놓치고 말았어요」는 앞의 일 때문에 안 좋은 결과가 생겼다는 뜻이라 맞다. 다른 보기는 모두 어긋난다. 「하려면」은 목적·조건이라 뒤의 과거 결과와 이어지지 않는다. 「하는 대신에」는 준비를 하지 않았다는 뜻이 되어 맞지 않는다. 「하더라도」는 양보·가정이라 이미 일어난 결과와 맞지 않는다. 보기 넷은 같은 동사 「하-」에 어미만 바꾼 꼴이라 문법만 갈린다. 「-느라고」는 3급 문형이고 난도 1과 겨눈 급 3급에도 맞는다.\n\n검수자 B의 지적은 받아들이지 않았다.\n- 글말 문제: 작성 기준의 TOPIK II 난도 1 칸은 글말을 「시작」한다고만 하고 강제하지 않는다. 실제 문법 빈칸 문항에서도 해요체 문장을 쓴다. 꼭 고칠 일은 아니다.\n- 몽골어 「таамаглаж хэлэхэд」: 「가정·상정하여 말할 때」로도 읽히는 표현이다. 괄호 속 「… байсан ч гэсэн(…이더라도)」이 뜻을 함께 짚어 주므로 학습자가 잘못 이해할 염려는 적다.\n- 보기 ② 메모: 「앞의 일을 하지 않고 다른 일을 할 때」라는 설명은 순환 설명이 아니고 오답 근거로 충분하다.\n\n세 언어 해설이 같은 근거를 말하고, 문화 편향이나 기출을 그대로 옮긴 흔적도 보이지 않는다. 학생 화면에 내도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "75dcc17f97044b0d",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u02-002",
+      "rev": 3,
+      "family": "tii-u02-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "학과 사무실에 (   ) 아직 수강 신청 기간이 아니라고 했다.",
+      "script": null,
+      "question": "(   )에 들어갈 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "전화했더니",
+        "전화하더라도",
+        "전화하려고",
+        "전화하느라고"
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "빈칸 뒤의 「아직 수강 신청 기간이 아니라고 했다」는 내가 전화한 뒤에 알게 된 결과예요. 내가 한 일 다음에 알게 된 일을 말할 때는 「-았/었더니」를 써요. 「-느라고」는 그 일을 하느라 다른 일을 못 했을 때 쓰고 앞뒤 주어가 같아야 해서 여기와 맞지 않아요.",
+        "en": "「아직 수강 신청 기간이 아니라고 했다」 (they said it isn't the course registration period yet) after the blank is what I found out after making the call. To talk about something you learned after doing an action, you use 「-았/었더니」 (I did … and found that …). 「-느라고」 (because I was busy doing …) is used when one thing kept you from doing another, and both parts need the same subject, so it does not fit here.",
+        "mn": "Хоосон зайны ард байгаа 「아직 수강 신청 기간이 아니라고 했다」 (хичээлд бүртгүүлэх хугацаа хараахан болоогүй гэж хэлсэн) нь би утасдсаны дараа мэдсэн үр дүн юм. Өөрийн хийсэн үйлдлийн дараа мэдсэн зүйлээ хэлэхэд 「-았/었더니」 (... хийсэн чинь ...) хэрэглэдэг. 「-느라고」 (... хийх гэж завгүй байгаад) нь нэг ажлыг хийх гэж өөр ажлаа хийж чадаагүй үед хэрэглэдэг бөгөөд өмнөх, хойдох хэсгийн үйлдэгч нэг байх ёстой тул энд тохирохгүй."
+      },
+      "choiceNotes": [
+        "전화한 뒤에 알게 된 결과를 말해서 맞아요.",
+        "「-더라도」는 아직 일어나지 않은 일을 가정할 때 써요. 여기서는 이미 전화해서 들은 말을 전하고 있어요.",
+        "「-려고」는 앞으로 할 일의 목적이라 「…라고 했다」라는 결과와 이어지지 않아요.",
+        "「-느라고」는 그 일 때문에 다른 일을 못 했을 때 써요. 뒤에 못 한 일이 없어요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "-었더니를 묻는 3급 문법 빈칸 문항이다. 정답이 하나뿐이고 오답도 적절하며, 해설 세 언어가 같은 근거를 바르게 말한다. 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "c8d615605f623b57",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "TII-R-01 기준에 맞게 지문을 글말(「했다」)로 바꾸고, 단독 문장에서 어휘 난도가 높고 몽골어 오해를 부르는 「정정 기간」을 「수강 신청 기간」으로 풀어 쓰며 보기 ② 메모도 다듬어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "c8d615605f623b57",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 「전화했더니」는 하나뿐이고 오답 셋도 문법적으로 갈린다. B가 요구한 글말 전환은 따르지 않는다. 작성 기준은 TII-R-01에 글말을 요구하지 않고, 해요체 문장도 이 자리에 쓸 수 있다. 다만 「정정 기간」(수강 정정 기간)은 문장 하나만 주어지면 3급 난도 1 학습자에게 뜻이 잘 잡히지 않는다. 몽골어 해설의 「засварын хугацаа」는 역번역하면 '수리/교정 기간'이고, 영어 해설의 'correction period'도 학사 맥락을 바르게 전하지 못한다. 학생이 해설을 잘못 이해할 수 있어 그대로 내보내기 어렵다. 낱말을 쉬운 「수강 신청 기간」으로 바꾸고 해설 세 언어를 이에 맞추면 쓸 수 있다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "c8d615605f623b57",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "-았더니 결과 용법을 묻는 깔끔한 3급 문법 빈칸 문항이다. 정답이 하나뿐이고, 오답이 고르며, 해설 세 언어가 정확하다. 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "4ecc3a41d2cbf0ef",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성·오답 매력도·해설 논리는 모두 좋으나, TII-R-01 지문이 해요체('했어요')로 끝나 공식 유형 및 작성 기준 §3의 글말('-ㄴ다') 원칙에 어긋나므로 평서형('했다')으로 수정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "4ecc3a41d2cbf0ef",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved the item myself and got choice 0. The answer is unique: 「-더라도」 assumes something hypothetical, 「-려고」 states a purpose and 「-느라고」 needs something left undone, so none of the wrong choices fits. The 3-language explanations give the same reasoning. Reviewer B's point stands, though. TOPIK II reading items 1-2 are usually written in written style ending in -다, and 작성 기준 §3 gives written style (-ㄴ다) as the TOPIK II difficulty-1 standard. This passage ends in 해요체 「했어요」, so type_fit is slightly off. The fix is cheap and changes neither the answer nor the explanation's logic, so I accept it. The explanation also writes 「-었더니」 although the stem is 하다; that is minor, but labelling it 「-았/었더니」 is more accurate.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "4ecc3a41d2cbf0ef",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, 보기 꼴이 고르며, 해설 세 언어가 정확한 3급 문법 빈칸 문항이다. 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:48:45.099Z",
+          "rev": 3,
+          "hash": "511962801e442d99",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 읽기 1~2번 유형과 3급 수준에 잘 맞는 자연스럽고 명확한 문법 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:48:45.099Z",
+          "rev": 3,
+          "hash": "511962801e442d99",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고, 보기 꼴이 고르며, 해설 세 언어가 정확한 3급 문법 빈칸 문항이다. 그대로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 3,
+          "hash": "511962801e442d99",
+          "packet": "u01-u06-items-r3"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TOPIK II 읽기 1~2번 유형과 3급 수준에 잘 맞는 자연스럽고 명확한 문법 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:54:23.560Z",
+          "rev": 3,
+          "hash": "511962801e442d99",
+          "packet": "u01-u06-items-r3"
+        }
+      ]
+    },
+    {
+      "id": "tii-u02-003",
+      "rev": 1,
+      "family": "tii-u02-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "제목: 수강 정정 신청 안내\n\n학생 여러분, 수강 신청 날 사이트 접속 오류로 불편을 드려 죄송합니다. 수강 정정 신청을 아래와 같이 받습니다.\n\n- 기간: 3월 4일 오전 9시 ~ 3월 6일 오후 5시\n- 방법: 학과 사무실에 정정 신청서를 직접 제출(이메일 접수 불가)\n- 필수 과목을 놓친 학생은 신청서를 낸 순서대로 남은 자리에 넣어 드립니다.\n- 대기 번호가 있는 학생에게는 자리가 나면 문자로 알려 드립니다.\n\n학과 사무실 드림",
+      "script": null,
+      "question": "다음 글의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "정정 신청서는 이메일로 보내도 된다.",
+        "정정 신청은 3월 6일 오전까지만 받는다.",
+        "대기 번호가 있는 학생은 사무실에 직접 확인하러 가야 한다.",
+        "필수 과목을 놓친 학생은 신청서를 먼저 내면 먼저 자리를 받는다."
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "글에 「필수 과목을 놓친 학생은 신청서를 낸 순서대로 남은 자리에 넣어 드립니다」라고 나와 있어요. 그래서 신청서를 먼저 낸 학생이 먼저 자리를 받아요. 「이메일 접수 불가」를 놓치면 ①을 고르기 쉬워요.",
+        "en": "The notice says 「필수 과목을 놓친 학생은 신청서를 낸 순서대로 남은 자리에 넣어 드립니다」 (students who missed a required course will be placed in the remaining seats in the order they hand in the form). So whoever submits first gets a seat first. If you miss 「이메일 접수 불가」 (no email submissions), it is easy to pick ①.",
+        "mn": "Захидалд 「필수 과목을 놓친 학생은 신청서를 낸 순서대로 남은 자리에 넣어 드립니다」 (заавал судлах хичээлээ алдсан оюутныг өргөдлөө өгсөн дарааллаар нь үлдсэн суудалд оруулна) гэж бичсэн байна. Тиймээс өргөдлөө түрүүлж өгсөн оюутан түрүүлж суудал авна. 「이메일 접수 불가」 (имэйлээр хүлээж авахгүй) гэснийг анзаарахгүй бол ①-ийг сонгоход амархан."
+      },
+      "choiceNotes": [
+        "「이메일 접수 불가」라고 했어요.",
+        "3월 6일 오후 5시까지 받아요.",
+        "자리가 나면 문자로 알려 준다고 했어요.",
+        "「낸 순서대로 남은 자리에 넣어 드립니다」와 같아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일하고, 오답은 글의 정보를 바꾸어 만들어 그럴듯합니다. 급과 꼴에 맞는 안내문 문항이라 통과입니다. 몽골어 해설의 「Захидалд」만 다듬을 여지가 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "1a8d931902e88da4",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "안내문 구성, 매력적인 오답 설계, 정답 유일성, 세 언어 해설이 모두 기준을 잘 지킨 완성도 높은 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "1a8d931902e88da4",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u02-004",
+      "rev": 1,
+      "family": "tii-u02-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-09",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.detail",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "수강 신청 도움 모임\n\n수강 신청이 꼬인 학생들을 도와 드립니다.\n\n- 때: 3월 4일 ~ 3월 6일, 오후 3시 ~ 5시\n- 곳: 창업 동아리 카페 창가 자리\n- 준비물: 노트북, 수강 신청 결과 화면\n\n※ 정정 신청서 쓰는 법을 알려 드립니다. 신청서는 학과 사무실에 직접 내야 합니다.\n※ 음료를 주문하지 않아도 참여할 수 있습니다.",
+      "script": null,
+      "question": "다음 안내문의 내용과 같은 것을 고르십시오.",
+      "choices": [
+        "모임은 오전에 열린다.",
+        "모임에서 정정 신청서를 대신 내 준다.",
+        "음료를 사지 않아도 모임에 갈 수 있다.",
+        "모임은 일주일 동안 열린다."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "안내문 마지막 줄에 「음료를 주문하지 않아도 참여할 수 있습니다」라고 나와 있어요. 그래서 음료를 사지 않아도 모임에 갈 수 있어요. 「정정 신청서 쓰는 법을 알려 드립니다」만 보고 ②를 고르기 쉽지만, 신청서는 학생이 학과 사무실에 직접 내야 해요.",
+        "en": "The last line of the notice says 「음료를 주문하지 않아도 참여할 수 있습니다」 (you can take part even if you don't order a drink). So you can go to the meeting without buying a drink. It is easy to pick ② after seeing 「정정 신청서 쓰는 법을 알려 드립니다」 (we'll show you how to fill out the correction form), but students must hand in the form to the department office themselves.",
+        "mn": "Зарын сүүлийн мөрөнд 「음료를 주문하지 않아도 참여할 수 있습니다」 (ундаа захиалахгүй байсан ч оролцож болно) гэж бичсэн байна. Тиймээс ундаа авахгүйгээр уулзалтад очиж болно. 「정정 신청서 쓰는 법을 알려 드립니다」 (засварын өргөдөл бөглөх аргыг зааж өгнө) гэснийг л хараад ②-ыг сонгоход амархан ч өргөдлөө оюутан өөрөө тэнхимийн оффист өгөх ёстой."
+      },
+      "choiceNotes": [
+        "「오후 3시 ~ 5시」에 열려요.",
+        "신청서는 학과 사무실에 직접 내야 한다고 했어요.",
+        "「음료를 주문하지 않아도 참여할 수 있습니다」와 같아요.",
+        "3월 4일부터 6일까지 사흘 동안 열려요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 유일합니다. 오답은 글의 정보를 바꿔 만들었고 해설 세 언어도 일관됩니다. 그대로 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6a5feeac626a25e8",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "안내문의 세부 정보 대조가 명확하고 오답 셋 모두 지문과 분명히 어긋나며 세 언어 해설도 정확해 그대로 쓸 수 있는 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6a5feeac626a25e8",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u02-005",
+      "rev": 2,
+      "family": "tii-u02-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-09",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.inference",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "여자",
+          "text": "조교님, 경영학 원론 수강 신청을 정정하고 싶어서 왔는데요. 신청서는 어디에서 받아요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "신청서는 저기 책상 위에 있어요. 그런데 학생증은 가져왔어요? 신청서랑 같이 보여 줘야 해요."
+        },
+        {
+          "speaker": "여자",
+          "text": "아, 학생증을 카페에 두고 왔어요. 신청서를 먼저 써 놓아도 돼요?"
+        },
+        {
+          "speaker": "남자",
+          "text": "네, 먼저 써 놓고 학생증은 다섯 시 전에만 가져오면 돼요."
+        },
+        {
+          "speaker": "여자",
+          "text": "그럼 그렇게 할게요."
+        }
+      ],
+      "question": "여자가 이어서 할 행동으로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "카페에 학생증을 가지러 간다.",
+        "정정 신청서를 쓴다.",
+        "남자에게 학생증을 보여 준다.",
+        "다른 날 다시 사무실에 온다."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자는 학생증을 카페에 두고 왔지만, 남자가 「먼저 써 놓고 학생증은 다섯 시 전에만 가져오면 돼요」라고 하자 「그럼 그렇게 할게요」라고 대답해요. 그래서 여자는 먼저 신청서를 쓸 거예요. 학생증을 가지러 가는 것은 신청서를 쓴 다음에 할 일이라 ①은 답이 아니에요.",
+        "en": "The woman left her student ID at the cafe, but when the man says 「먼저 써 놓고 학생증은 다섯 시 전에만 가져오면 돼요」 (fill it out first and just bring your ID before five), she answers 「그럼 그렇게 할게요」 (then I'll do that). So she will fill out the form first. Going to get her ID comes after writing the form, so ① is not the answer.",
+        "mn": "Эмэгтэй оюутны үнэмлэхээ кафед орхиод ирсэн ч эрэгтэй 「먼저 써 놓고 학생증은 다섯 시 전에만 가져오면 돼요」 (эхлээд бөглөчихөөд, үнэмлэхээ таван цагаас өмнө авчирвал болно) гэхэд 「그럼 그렇게 할게요」 (тэгвэл тэгье) гэж хариулдаг. Тиймээс эмэгтэй эхлээд өргөдлөө бөглөнө. Үнэмлэхээ авахаар явах нь өргөдлөө бөглөсний дараа хийх ажил тул ① хариулт биш."
+      },
+      "choiceNotes": [
+        "학생증은 다섯 시 전에 가져오면 돼서 지금 바로 가지러 가지 않아요.",
+        "남자의 말대로 먼저 신청서를 써 놓기로 했어요.",
+        "학생증을 카페에 두고 와서 지금 보여 줄 수 없어요.",
+        "다섯 시 전에 학생증만 가져오면 돼서 다른 날 올 필요가 없어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u02-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나로 분명하고 오답 설계도 좋아요. 해설 세 언어가 같은 근거를 말해요. 첫 줄을 '경영학 원론 수강을 정정하고 싶어서'로 바꾸면 더 분명하지만, 고치지 않아도 되는 수준이라 통과예요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "4d477052e61b326d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "문항 설계와 오답 매력도·해설은 훌륭하나, 첫 대사 「경영학 원론을 정정하고 싶어서」의 연어가 부자연스럽고 단독 문항에서 수강 신청 맥락이 생략되어 있어 첫 문장 수정을 권합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "4d477052e61b326d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답(②)은 하나로 분명하고 오답 설계와 세 언어 해설도 좋다. 다만 첫 대사 「경영학 원론을 정정하고 싶어서」는 걸린다. 「정정하다」의 목적어로 과목 이름만 쓴 말이라 수강 정정이라는 맥락이 빠져 있다. 듣기를 한 번만 재생하는 단독 문항이라 학습자가 상황을 잡기 어렵고, 연어도 조금 부자연스럽다. 고치기 쉬운 문제이고, 확신이 없으면 fix라는 기준에 따라 B의 지적을 받아들인다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "4d477052e61b326d",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 오답이 순서와 가능 여부를 잘 비틀었다. 3급 수준과 자리 꼴에 맞으며 해설 세 언어도 일치한다. 몽골어 해설의 시제 표현만 사소한 흠이라 통과로 판정한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "ffb10d3775b3e7f8",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "선후 행동 구분이 명확하고 오답 매력도와 세 언어 해설까지 잘 갖춰진 TII-L-09 문항입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "ffb10d3775b3e7f8",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    }
+  ]
+}

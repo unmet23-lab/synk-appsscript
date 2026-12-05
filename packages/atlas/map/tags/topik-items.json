@@ -5895,6 +5895,498 @@
         "at": "2026-11-10"
       }
     },
+    "topik-items.tii-u01-001.v2": {
+      "units": [
+        "ko.grammar.G401"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답 「물어보기만 하면」과 오답(바람에 · 대신에 · -기는커녕)을 가르는 것은 조건의 뜻이다. 「-기만 하면」 자체는 지도 밖이지만 그 조건 뜻을 실어 나르는 것은 -(으)면이고, 이를 모르면 「친절하게 안내해 준다」와 이어지는 까닭을 고를 수 없으므로 1차대로 G401 하나를 둔다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u01-002.v2": {
+      "units": [
+        "ko.grammar.S422",
+        "ko.word.w1354"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 「밤 9시에 끝나다」와 「저녁을 미리 먹다」의 인과만 알면 -(으)므로를 고를 수 있다. -아/어야 하다는 몰라도 답이 나오므로 2차대로 뺀다(기준 1).",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u01-003.v1": {
+      "units": [
+        "ko.grammar.S360",
+        "ko.grammar.G313"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u01-004.v1": {
+      "units": [
+        "ko.grammar.G612",
+        "ko.word.w1473",
+        "ko.word.w0158"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답은 고민(뭘 골라야 할지 모르다)에 「-(으)ㄹ게요」로 나서는 응답이다. ④는 남자가 「어서 오세요」로 손님을 맞는 사람임을 알면 지워져 저희를 몰라도 답이 나온다. 2차대로 저희를 빼고 응답 문형을 주 단위로 둔다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u01-005.v2": {
+      "units": [
+        "ko.grammar.S360",
+        "ko.word.w0342"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u02-001.v1": {
+      "units": [
+        "ko.grammar.S316",
+        "ko.word.w1722"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 「시간을 놓치다」만으로 뒤 절이 이미 일어난 나쁜 결과임을 알 수 있어 -느라고를 고를 수 있다. -고 말다는 몰라도 답이 나오므로 2차대로 뺀다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u02-002.v3": {
+      "units": [
+        "ko.grammar.S322",
+        "ko.grammar.S367"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u02-003.v1": {
+      "units": [
+        "ko.word.w1646",
+        "ko.grammar.S303",
+        "ko.word.w0279"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 두 검수의 단위는 같고 차례만 다르다. 정답은 「낸 순서대로」를 「먼저 내면 먼저」로 알아보는 것이라 순서를 주 단위로, 대로 · 먼저를 잇는다(1차 차례).",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u02-004.v1": {
+      "units": [
+        "ko.grammar.S319",
+        "ko.grammar.G304",
+        "ko.grammar.G402"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 단위는 같고 주 단위만 다르다. 「주문하지 않아도 참여할 수 있다」에서 조건이 필요 없다는 뜻을 정하는 것은 -어도이므로 2차대로 앞세운다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u02-005.v2": {
+      "units": [
+        "ko.word.w0279",
+        "ko.word.w0222",
+        "ko.grammar.G612"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 묻는 것은 여자가 이어서 할 행동이고, 남자의 두 안 가운데 무엇을 하기로 했는지는 여자의 마지막 말 「그럼 그렇게 할게요」의 의지 표현으로 정해진다. -(으)ㄹ게요를 모르면 결정을 읽지 못하므로 1차대로 둔다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u03-001.v1": {
+      "units": [
+        "ko.word.w1508",
+        "ko.word.w2002",
+        "ko.word.w0105",
+        "ko.word.w1299"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "fix",
+        "second": "pass",
+        "verdict": "fixed",
+        "judge": "판정 — 두 검수의 단위가 같다. w0105 기다리다는 지도에 있는 낱말이라 그대로 쓴다(1차의 고침은 후보 목록 밖이라는 까닭뿐이었다).",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u03-002.v1": {
+      "units": [],
+      "why": "정답(동아리 박람회)과 오답(특히 동아리 공연)을 가르는 말은 지도 밖이다: 동아리, 박람회, 체험하다, 가입하다. 구경은 몰라도 체험 · 가입으로 답이 나와 꼭 필요하지 않다. 한자(명)와 일(명 · 업무)은 다른 뜻의 오검출이다(한자리 · 날짜 일). 빈 목록이 맞다.",
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u03-003.v1": {
+      "units": [
+        "ko.word.w0117",
+        "ko.word.w0441"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u03-004.v2": {
+      "units": [
+        "ko.grammar.G509",
+        "ko.word.w0160",
+        "ko.word.w0410"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u03-005.v1": {
+      "units": [
+        "ko.word.w1158",
+        "ko.word.w0177",
+        "ko.word.w0648"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — ②는 「재료비도 다 들어 있어요」의 재료 · 들다로 지워지고, 정답 ①은 이만 원을 「싼 편」으로 받는 응답이라 싸다가 필요하다. 「네」는 이만 원이라는 금액만으로도 회비가 있음을 알 수 있고 -아/어 있다는 들다로 충분해 뺀다(2차 단위, 주 단위는 재료).",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u04-001.v2": {
+      "units": [
+        "ko.word.w0149",
+        "ko.word.w0117"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 「두유로 바꾸면」은 지문과 정답에 같은 글자로 겹쳐 몰라도 맞춰 볼 수 있다. 「500원 추가」를 「500원을 더 받는다」로 알아보는 더 · 받다만 남긴다(2차대로).",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u04-002.v2": {
+      "units": [
+        "ko.word.w0273",
+        "ko.word.w0326",
+        "ko.word.w0139"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u04-003.v1": {
+      "units": [
+        "ko.grammar.S364",
+        "ko.grammar.G409",
+        "ko.word.w0160"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u04-004.v1": {
+      "units": [
+        "ko.word.w1061",
+        "ko.word.w0193"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "fix",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답의 「계산대 옆 상자」는 대본과 같은 글자라 옆은 몰라도 된다. 다만 ①(우유를 버린다) · ③(얼음을 냉장고에)은 「버리면 돼요 · 버리면 안 돼요」를 알아들어야 지워지므로 버리다는 남기고, 주 단위는 모으다로 둔다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u04-005.v1": {
+      "units": [
+        "ko.word.w0551",
+        "ko.word.w1354",
+        "ko.grammar.G402",
+        "ko.word.w0066"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답 ③은 「미리 말씀해 주십시오」를 「미리 말해야 한다」로 알아보는 것이라 말씀하다 · 미리가 필요하다(말하다는 정답에 그대로 있어 뺀다). 세부 내용 문항이라 ④(바꿀 수 없다)는 -(으)ㄹ 수 있다/없다로, ①(저녁 영업)은 아침으로 지워진다. -(으)ㄹ 때는 양쪽에 같은 꼴이라 뺀다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-001.v2": {
+      "units": [],
+      "why": "Answering requires recognizing the idiom 「눈치를 보다」. That idiom is not on the map, so the unit list stays empty. The candidates (-지 못하다, 기숙사, 서로, and others) are context clues, but making any of them the primary unit would wrongly reset it when the learner misses this item.",
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-002.v2": {
+      "units": [
+        "ko.word.w0518",
+        "ko.word.w0199",
+        "ko.word.w1269",
+        "ko.word.w0180"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답의 「일찍」은 지문의 「생겼을 때 바로」를 바꿔 말한 것이라 일찍 · 바로가 가르는 자리다(2차). 말하다 · 규칙은 정답과 지문에 같은 글자라 뺀다. 다만 ①(참는 것이 좋다)은 「참기만 하면 … 더 크게 다투게 된다」의 참다를, ②(자치회가 대신)는 함께를 알아야 지워지므로 둘을 남긴다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-003.v2": {
+      "units": [
+        "ko.grammar.S349",
+        "ko.word.w1970"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-004.v2": {
+      "units": [
+        "ko.word.w0101",
+        "ko.word.w0088"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-005.v3": {
+      "units": [
+        "ko.word.w0658"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 정답 ④의 「열두 시가 넘으면 … 켜자」는 대본과 거의 같은 글자라 -(으)면 · 넘다는 몰라도 맞춰 볼 수 있다. ①(불 끄는 시간을 늦추자)과 가르는 것은 켜다이므로 2차대로 켜다 하나를 둔다.",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u05-006.v2": {
+      "units": [
+        "ko.word.w0095",
+        "ko.word.w0187",
+        "ko.word.w0642"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u06-001.v3": {
+      "units": [],
+      "why": "The answer turns on the idiom 「손발이 맞다」 (in step, working well together) versus 발이 넓다, 손이 크다 and 눈이 높다. These idioms are not in the map, and the literal nouns 손, 발 and 눈 do not decide the answer. The candidate words and grammar (처음, 서로, -지 않다 and so on) appear in the passage, but a learner who knows them still cannot pick the answer without the idiom. So nothing on the map is essential, and an empty list is better than forcing a unit (criteria 1 and 3).",
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u06-002.v3": {
+      "units": [
+        "ko.word.w1035",
+        "ko.word.w1217",
+        "ko.word.w1180"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u06-003.v2": {
+      "units": [
+        "ko.word.w1552",
+        "ko.word.w0240",
+        "ko.word.w0180"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u06-004.v1": {
+      "units": [
+        "ko.word.w0567",
+        "ko.word.w0155",
+        "ko.word.w0104"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "pass",
+        "verdict": "pass",
+        "at": "2026-12-05"
+      }
+    },
+    "topik-items.tii-u06-005.v2": {
+      "units": [
+        "ko.word.w0342",
+        "ko.word.w1107",
+        "ko.grammar.S349",
+        "ko.word.w0980"
+      ],
+      "by": "draft:opus",
+      "review": {
+        "rubric": "atlas-tags-r2",
+        "packet": "u01-u06",
+        "first": "pass",
+        "second": "fix",
+        "verdict": "fixed",
+        "judge": "판정 — 중심 생각은 남자의 바람 「-으면 좋겠어요」에 실려 있고, ②(한 사람이 발표) · ④(모두 모든 일을 한 번씩)는 「발표는 모두 조금씩 나누어서」의 나누다와 「나머지 일은 각자」를 알아들어야 지워진다. 1차대로 넷을 둔다.",
+        "at": "2026-12-05"
+      }
+    },
     "topik-items.tii-u14-001.v3": {
       "units": [
         "ko.grammar.S343",

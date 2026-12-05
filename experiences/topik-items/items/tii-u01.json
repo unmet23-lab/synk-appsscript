@@ -1,0 +1,448 @@
+{
+  "schema": "topik-item-1",
+  "batch": "tii-u01",
+  "author": "claude-opus-5-5 · topik-unit-draft · 2026-12-05",
+  "note": "TOPIK 3→4급 뼈대 U01 「개강 첫날 — 교수님 · 선배 · 동기」의 읽을거리 · 듣기(experiences/topik-units/u01.json). 동아리 안내 쪽지 · 첫인사 대화는 모두 자체 창작이고 인물 · 장면 · 수치는 가상이다.",
+  "items": [
+    {
+      "id": "tii-u01-001",
+      "rev": 2,
+      "family": "tii-u01-001",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "카운터에 있는 직원에게 궁금한 점을 (   ) 메뉴 고르는 방법을 친절하게 안내해 준다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "물어보는 바람에",
+        "물어보기만 하면",
+        "물어보는 대신에",
+        "물어보기는커녕"
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "직원에게 궁금한 점을 물어보기만 하면 언제든 「친절하게 안내해 준다」는 뜻이므로, 조건을 강조하는 「-기만 하면」을 쓴 「물어보기만 하면」이 맞아요. 「물어보는 바람에」는 예상하지 못한 안 좋은 결과의 까닭을 말할 때 써서 「친절하게 안내해 준다」와 맞지 않아요.",
+        "en": "The sentence means that if you just ask the staff a question, they will 「친절하게 안내해 준다」 (kindly guide you), so 「물어보기만 하면」 (if you just ask), which uses the condition ending 「-기만 하면」 (as long as, whenever), is correct. 「물어보는 바람에」 (because I asked) is used for the cause of an unexpected bad result, so it doesn't fit 「친절하게 안내해 준다」.",
+        "mn": "Ажилтнаас сонирхсон зүйлээ асуухад л 「친절하게 안내해 준다」 (эелдгээр зааж өгдөг) гэсэн утгатай тул нөхцөлийг онцолдог 「-기만 하면」 (зөвхөн ...-вал л)-ийг хэрэглэсэн 「물어보기만 하면」 (асуухад л) зөв. 「물어보는 바람에」 (асуусны улмаас) нь санаанд оромгүй таагүй үр дүнгийн шалтгааныг хэлэхэд хэрэглэдэг тул 「친절하게 안내해 준다」-тай тохирохгүй."
+      },
+      "choiceNotes": [
+        "「-는 바람에」는 예상 못 한 안 좋은 결과의 까닭을 말할 때 써서 「친절하게 안내해 준다」와 맞지 않아요.",
+        "물어보는 조건만 있으면 언제든 안내해 준다는 뜻의 「-기만 하면」이라 맞아요.",
+        "「-는 대신에」는 앞의 일 대신 다른 일을 한다는 뜻이라 질문하고 안내받는 흐름과 맞지 않아요.",
+        "「-기는커녕」은 뒤에도 부정적인 말이 와야 해서 「친절하게 안내해 준다」와 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답이 하나뿐이고 오답 설계도 좋은 문법 빈칸 문항입니다. 다만 「부원」이 카운터·메뉴 장면에 어색하므로 「직원」으로 바꾸고, 영어·몽골어 해설과 보기 메모를 함께 고치면 쓸 수 있습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6c19801b2628af78",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "단독 문장에 맥락 없는 「부원」이 쓰여 어색하고, 구어 안내체에 초급 문법(「-아/어 드리다」)을 정답으로 삼았으며 오답 시제·매력도도 불균형하므로 3급 글말 연결 어미 문항으로 고친다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "6c19801b2628af78",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 하나뿐이고 오답 문형도 고르게 짜였으며, 세 언어 해설이 모두 정확해요. 맥락어(「이 식당에서는」)를 더하면 더 좋지만 지금도 쓸 수 있어 통과로 판정해요.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "0096c1ef59ac4849",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-R-01 유형과 3급(difficulty 1) 수준에 잘 맞고 정답 유일성·오답 구성·다국어 해설 모두 정확하여 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "0096c1ef59ac4849",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u01-002",
+      "rev": 2,
+      "family": "tii-u01-002",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-01",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "오늘 신입 부원 첫 모임은 밤 9시에 (   ) 참석자들은 저녁을 미리 먹고 와야 한다.",
+      "script": null,
+      "question": "(   )에 들어갈 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "끝나는데도",
+        "끝나도록",
+        "끝나자마자",
+        "끝나므로"
+      ],
+      "answer": 3,
+      "explanation": {
+        "ko": "모임이 「밤 9시」에 늦게 끝나는 것이 저녁을 「미리 먹고 와야 한다」는 말의 까닭이에요. 글말에서 까닭이나 근거를 나타낼 때는 「-(으)므로」를 써서 「끝나므로」가 맞아요. 「끝나자마자」는 모임이 끝난 바로 뒤를 말해서 「미리 먹고 와야 한다」와 맞지 않아요.",
+        "en": "The meeting ending late, at 「밤 9시」 (9 p.m.), is the reason participants 「미리 먹고 와야 한다」 (must eat beforehand). In written Korean, 「-(으)므로」 (because, since) states a reason, so 「끝나므로」 (since it ends) is correct. 「끝나자마자」 (as soon as it ends) points to the moment right after the meeting, which contradicts 「미리 먹고 와야 한다」.",
+        "mn": "Цуглаан 「밤 9시」 (оройн 9 цаг)-т орой дуусах нь оролцогчид оройн хоолоо 「미리 먹고 와야 한다」 (урьдчилан идээд ирэх ёстой) гэсний шалтгаан юм. Бичгийн хэлэнд шалтгаан, үндэслэлийг хэлэхдээ 「-(으)므로」 (учраас, тул)-г хэрэглэдэг тул 「끝나므로」 (дуусах тул) зөв. 「끝나자마자」 (дуусмагц) нь цуглаан дууссаны дараах агшныг хэлдэг тул 「미리 먹고 와야 한다」 гэдэгтэй таарахгүй."
+      },
+      "choiceNotes": [
+        "「-는데도」는 앞의 내용과 반대되는 일이 이어질 때 써서 먹고 와야 하는 까닭과 맞지 않아요.",
+        "「-도록」은 목적이나 정도를 나타내서 모임이 늦게 끝나는 까닭 자리에 맞지 않아요.",
+        "「-자마자」는 모임이 끝난 바로 뒤를 말해서 「미리 먹고 와야 한다」와 맞지 않아요.",
+        "글말에서 늦게 끝나는 까닭을 나타내는 「-(으)므로」라 맞아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답이 「끝나니까」 하나로 분명하고, 오답은 같은 동사에 연결 어미만 바꿔 그럴듯하다. 해설 세 언어도 같은 근거를 말한다. 통과.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "912c5c57ce03f734",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "오답 구성과 문맥은 좋으나 구어체(-세요)와 TOPIK I 2급 문법(「-(으)니까」)을 정답으로 썼으므로, 글말(-ㄴ다)과 3급 이유 연결 어미 「-(으)므로」로 고친다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "912c5c57ce03f734",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "I solved it myself and got 「끝나니까」 (index 3). It matches the answer key. The other three choices are clearly ruled out by the context, so the answer is unique. The Korean, English and Mongolian explanations give the same reasoning. The problem is the slot and level fit. TII-R-01 is a TOPIK II grammar blank, and difficulty 1 means around Level 3 written Korean (-ㄴ다). This item has two mismatches: 1. The passage ends with a spoken request (-세요). 2. The answer is 「-(으)니까」, a basic TOPIK I Level 2 ending. The distractors (-는데도, -도록, -자마자) are harder than the answer, so anyone who knows -니까 can solve it without reading closely. That weakens it as Level 3 grammar practice. Reviewer B's point is correct. The fix is to switch the sentence to written style ending in -아야 한다 and make the answer 「-(으)므로」. -(으)므로 cannot be followed by a request, so the sentence ending must change with it. After this change, 끝나는데도 and 끝나도록 still do not fit the meaning. 끝나자마자 contradicts 「미리」, so the answer stays unique. Rewriting the explanations and choiceNotes to match makes the item usable.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "912c5c57ce03f734",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "이유를 나타내는 연결 어미 -(으)므로를 고르는 3급 문법 빈칸 문항이다. 정답이 분명하고 오답이 문법 의미로만 갈리며, 해설 세 언어도 정확하다. -도록의 목적 해석 여지는 아주 작아 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "781a7a474a69bc8a",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "문맥의 인과관계가 분명하고 오답 구성과 3개 국어 해설이 모두 정확하여 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "781a7a474a69bc8a",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    },
+    {
+      "id": "tii-u01-003",
+      "rev": 1,
+      "family": "tii-u01-003",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "reading",
+      "officialType": "TII-R-03",
+      "targetGrade": 3,
+      "skillId": "ko2.reading.grammar",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": "커피를 「잘 만들기는요」, 아직 선배님들께 하나씩 배우고 있어요.",
+      "script": null,
+      "question": "「 」 부분과 의미가 비슷한 것을 고르십시오.",
+      "choices": [
+        "잘 만들지 못해요",
+        "잘 만드는 척해요",
+        "잘 만드는 편이에요",
+        "잘 만들게 됐어요"
+      ],
+      "answer": 0,
+      "explanation": {
+        "ko": "「잘 만들기는요」는 칭찬을 듣고 「잘 만들지 못한다」고 겸손하게 대답하는 말이에요. 뒤에 「아직 … 배우고 있어요」가 이어져서 뜻이 더 분명해요. 「잘 만드는 편이에요」는 칭찬을 받아들이는 말이라 뜻이 반대예요.",
+        "en": "「잘 만들기는요」 (oh, I don't make it that well) is a modest reply to a compliment, meaning 「잘 만들지 못한다」 (I can't make it well). It is followed by 「아직 … 배우고 있어요」 (I'm still learning), which makes the meaning clearer. 「잘 만드는 편이에요」 (I'm fairly good at making it) accepts the compliment, so it means the opposite.",
+        "mn": "「잘 만들기는요」 (сайн хийхгүй ээ) нь магтаал сонсоод 「잘 만들지 못한다」 (сайн хийж чаддаггүй) гэж даруухнаар хариулж буй үг юм. Ард нь 「아직 … 배우고 있어요」 (одоо ч сурч байна) гэж үргэлжилж байгаа тул утга нь илүү тодорхой болно. 「잘 만드는 편이에요」 (нэлээн сайн хийдэг) нь магтаалыг хүлээн авч буй үг тул утга нь эсрэг."
+      },
+      "choiceNotes": [
+        "칭찬을 겸손하게 부정하는 뜻이라 비슷해요.",
+        "「-는 척하다」는 거짓으로 그런 모습을 보이는 거예요. 겸손하게 부정하는 말이 아니에요.",
+        "「-는 편이다」는 잘한다는 쪽으로 받아들이는 말이라 뜻이 반대예요.",
+        "「-게 되다」는 바뀌어서 그렇게 되었다는 말이에요. 뒤의 「아직 배우고 있어요」와 맞지 않아요."
+      ],
+      "conceptIds": [],
+      "audio": null,
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "-기는요의 겸손한 부정을 묻는 TII-R-03 문항으로, 정답이 하나뿐이다. 오답과 세 언어 해설도 알맞다. 몽골어 표현의 사소한 다듬기 외에는 고칠 곳이 없다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "cc10c02fcd442f59",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "구어 응답 종결형 「-기는요」를 쉼표로 이어 한 문장 독해(TII-R-03)에 넣은 점이 유형·글말 기준과 문장 부호 규범에 어긋나므로, 같은 뜻의 3급 글말 부정 표현(「-기는커녕」) 단문으로 고친다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "cc10c02fcd442f59",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "직접 풀어 보면 정답은 0번(잘 만들지 못해요)이고 정답 칸과 같다. 「-기는요」는 상대의 말을 겸손하게 부정하는 뜻이고, 뒤의 「아직 선배님들께 하나씩 배우고 있어요」가 그 뜻을 받쳐 준다. 오답 셋은 모두 이 뜻과 분명히 어긋난다: 「-는 척하다」는 거짓 모습, 「-는 편이다」는 긍정, 「-게 되다」는 바뀐 결과다. 그래서 정답은 하나뿐이다. 보기 넷은 꼴과 길이가 고르고, 오답도 그럴듯하다. 세 언어 해설은 같은 근거를 바르게 짚고, 몽골어도 자연스럽다. B는 입말 종결형이 한 문장 독해에 맞지 않는다고 했다. 하지만 TOPIK II 3~4번형에는 입말 문장도 나오고, 쉼표로 이어 쓴 것도 학습자에게 해가 될 만한 규범 위반은 아니다. B가 낸 「-기는커녕」 고침안은 오히려 문제가 생긴다. 「잘 만들지도 못하고」는 「-기는커녕」과 뜻이 딱 맞지 않고, 「-는 대신에」를 '반대'라고 설명한 해설도 어색하다. 따라서 B의 고침안은 받아들이지 않는다. 겨눈 급(3급)과 난도 1, 대표 능력(문법 표현 읽기)도 알맞다. 기출과 닮은 곳도, 문화 편향도 보이지 않는다. 학생 화면에 내보내도 된다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "cc10c02fcd442f59",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u01-004",
+      "rev": 1,
+      "family": "tii-u01-004",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "어서 오세요, 교수님. 저희 동아리 카페에는 처음 오셨지요?"
+        },
+        {
+          "speaker": "여자",
+          "text": "네, 처음이에요. 메뉴가 많아서 뭘 골라야 할지 모르겠네요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "그럼 교수님이 메뉴를 하나 골라 주시겠어요?",
+        "맛있기는요. 아직 많이 배우고 있어요.",
+        "그럼 제가 메뉴를 추천해 드릴게요.",
+        "네, 저도 이 카페에 처음 와 봐서 잘 몰라요."
+      ],
+      "answer": 2,
+      "explanation": {
+        "ko": "여자는 「뭘 골라야 할지 모르겠네요」라고 말해요. 그래서 카페 부원인 남자가 교수님을 위해 「추천해 드릴게요」라고 말하는 것이 알맞아요. 남자가 「저희 동아리 카페」라고 했으니 처음 와 봤다는 ④는 맞지 않아요.",
+        "en": "The woman says 「뭘 골라야 할지 모르겠네요」 (I don't know what to choose). So it fits for the man, a club member working at the cafe, to offer 「추천해 드릴게요」 (I'll recommend something for you). Since the man said 「저희 동아리 카페」 (our club cafe), ④, saying it's his first time here, doesn't fit.",
+        "mn": "Эмэгтэй 「뭘 골라야 할지 모르겠네요」 (юу сонгохоо мэдэхгүй байна) гэж хэлдэг. Тиймээс кафед ажилладаг дугуйлангийн гишүүн эрэгтэй профессорт зориулж 「추천해 드릴게요」 (санал болгож өгье) гэж хэлэх нь тохиромжтой. Эрэгтэй 「저희 동아리 카페」 (манай дугуйлангийн кафе) гэсэн тул анх удаа ирсэн гэсэн ④ таарахгүй."
+      },
+      "choiceNotes": [
+        "여자는 뭘 골라야 할지 모른다고 했어요. 여자에게 골라 달라는 말은 맞지 않아요.",
+        "「-기는요」는 칭찬을 받았을 때 쓰는 말이에요. 여자는 칭찬하지 않았어요.",
+        "고르기 어려워하는 교수님을 위해 메뉴를 추천해 주겠다는 말이라 알맞아요.",
+        "남자는 「저희 동아리 카페」라고 했으니 이 카페의 부원이에요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u01-004.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ③이 유일하고 오답 셋도 고르게 매력적입니다. 3급 생활 대화로 자리와 난도에 맞고, 해설 세 언어도 일치합니다. 몽골어 해설의 시제 표현만 사소하게 다듬을 수 있어 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "3889e2a9b357b5fe",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-04의 유형·난도·입말 자연스러움·오답 매력도·해설 3개 국어 정합성을 모두 갖춘 좋은 문항이다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "3889e2a9b357b5fe",
+          "packet": "u01-u06-items-r1"
+        }
+      ]
+    },
+    {
+      "id": "tii-u01-005",
+      "rev": 2,
+      "family": "tii-u01-005",
+      "exam": "topik-ii",
+      "format": "pbt",
+      "section": "listening",
+      "officialType": "TII-L-04",
+      "targetGrade": 3,
+      "skillId": "ko2.listening.response",
+      "difficulty": 1,
+      "responseFormat": "single-choice",
+      "set": null,
+      "passage": null,
+      "script": [
+        {
+          "speaker": "남자",
+          "text": "안녕하세요. 저는 몽골에서 온 신입생 바트라고 합니다."
+        },
+        {
+          "speaker": "여자",
+          "text": "반가워요. 저는 삼 학년 김수진이에요. 그런데 한국말을 정말 잘하네요."
+        }
+      ],
+      "question": "다음을 듣고 이어질 수 있는 말로 가장 알맞은 것을 고르십시오.",
+      "choices": [
+        "네, 저는 한국말을 가르치는 선생님이에요.",
+        "잘하기는요. 아직 많이 배우고 있어요.",
+        "그럼 제가 선배님께 몽골어를 가르쳐 드릴게요.",
+        "아니요, 저는 몽골에서 온 사람이 아니에요."
+      ],
+      "answer": 1,
+      "explanation": {
+        "ko": "여자가 「한국말을 정말 잘하네요」라고 칭찬했어요. 칭찬을 듣고 겸손하게 대답할 때는 「잘하기는요」를 쓰니까 ②가 알맞아요. 남자는 자기를 「신입생」이라고 소개했으니 선생님이라는 ①은 맞지 않아요.",
+        "en": "The woman compliments him: 「한국말을 정말 잘하네요」 (you speak Korean really well). When you answer a compliment modestly, you use 「잘하기는요」 (oh, I'm not that good), so ② fits. The man introduced himself as a 「신입생」 (new student), so ①, saying he is a teacher, doesn't fit.",
+        "mn": "Эмэгтэй 「한국말을 정말 잘하네요」 (солонгосоор үнэхээр сайн ярьдаг юм байна) гэж магтсан. Магтаалд даруухан хариулахдаа 「잘하기는요」 (сайн биш ээ) гэж хэлдэг тул ② тохирно. Эрэгтэй өөрийгөө 「신입생」 (шинэ элсэгч) гэж танилцуулсан тул багш гэсэн ① таарахгүй."
+      },
+      "choiceNotes": [
+        "남자는 자기를 신입생이라고 소개했어요.",
+        "칭찬에 겸손하게 대답하는 「-기는요」라 알맞아요.",
+        "칭찬에 대한 대답이 아니에요. 여자는 몽골어를 배우고 싶다고 하지 않았어요.",
+        "남자는 몽골에서 왔다고 처음에 말했어요."
+      ],
+      "conceptIds": [],
+      "audio": {
+        "file": "audio/tii-u01-005.mp3",
+        "plays": 1,
+        "status": "pending"
+      },
+      "origin": "synk-original",
+      "reviewStatus": "ai-reviewed",
+      "review": [
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고 자리·급·해설 세 언어가 모두 맞습니다. 대본의 「이 동아리 삼 학년이에요」가 조금 어색한 점 말고는 고칠 데가 없어 통과합니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "113a9ef79dddf7a4",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "fix",
+          "notes": "정답 유일성과 해설 번역은 모두 좋으나, 듣기 대본의 「저는 이 동아리 삼 학년이에요」가 한국어 연어로 어색해 「같은 과 삼 학년이에요」로 다듬어야 한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "113a9ef79dddf7a4",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "adjudication",
+          "model": "claude-opus-5-5",
+          "verdict": "fix",
+          "notes": "정답 ② 「잘하기는요」는 칭찬에 겸손하게 답하는 말이라 하나뿐인 정답이 맞습니다. 다른 보기도 대본에 비추어 분명히 틀립니다. ①은 「신입생」과, ④는 「몽골에서 온」과 어긋나고, ③은 칭찬에 대한 대답이 아닙니다. 자리, 3급 수준, 해설 세 언어 모두 문제없습니다. 다만 듣기 대본의 「저는 이 동아리 삼 학년이에요」는 두 검수자 모두 짚었듯이 한국어 연어로 어색합니다. 앞 대사에 동아리 이야기가 없어서 「이 동아리」도 갑작스럽습니다. 이 대본은 합성 음성으로 학생에게 그대로 들리니 고치고 내보냅니다. B가 제안한 「같은 과」는 남자가 학과를 말한 적이 없어 맥락이 새로 생기므로, 소속어를 빼고 이름을 넣는 쪽이 더 자연스럽습니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T10:02:36.004Z",
+          "rev": 1,
+          "hash": "113a9ef79dddf7a4",
+          "packet": "u01-u06-items-r1"
+        },
+        {
+          "stage": "claude",
+          "model": "claude-opus-5-5",
+          "verdict": "pass",
+          "notes": "정답 ②가 유일하고, 꼴·급·해설이 모두 기준에 맞습니다. 오답 ①·④가 다소 쉽게 지워지지만 학습자에게 해가 없어 통과입니다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "8f239f8480d505d9",
+          "packet": "u01-u06-items-r2"
+        },
+        {
+          "stage": "argon",
+          "model": "gemini-4-carbon-high",
+          "verdict": "pass",
+          "notes": "TII-L-04 초반 문항에 걸맞은 자연스러운 대화와 화용 표현('-기는요')을 갖추었으며 대본 표기와 다국어 해설도 바르므로 통과한다.",
+          "rubric": "topik-review-r1",
+          "at": "2026-12-05T11:01:20.201Z",
+          "rev": 2,
+          "hash": "8f239f8480d505d9",
+          "packet": "u01-u06-items-r2"
+        }
+      ]
+    }
+  ]
+}

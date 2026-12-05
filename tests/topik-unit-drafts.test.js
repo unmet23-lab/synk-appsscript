@@ -14,7 +14,7 @@ const source = require('../strata/topik-ii.units.draft.json');
 const present = source.units.filter(unit => fs.existsSync(path.join(root, 'experiences/topik-units', unit.id.toLowerCase() + '.json')));
 const load = rel => JSON.parse(fs.readFileSync(path.join(root, rel), 'utf8'));
 
-test('draft source: units come after U16, grammar from the 4급 layer, writing specs are complete', () => {
+test('draft source: units are not in topik-ii.units.json, grammar from the 3급 (spring) or 4급 (autumn) layer, writing specs are complete', () => {
   const layer = new Map(require('../strata/topik-ii.grammar.json').points.map(point => [point[0], point]));
   const done = new Set(require('../strata/topik-ii.units.json').units.map(unit => unit.id));
   for (const unit of source.units) {
@@ -25,6 +25,11 @@ test('draft source: units come after U16, grammar from the 4급 layer, writing s
     }
     for (const spec of unit.writing_spec) assert.ok(spec.min < spec.max && spec.topik.startsWith('TII-W-'), `${unit.id} writing`);
     assert.ok(unit.measure.B && unit.measure.C, unit.id);
+    // 봄 학기(U01~U12)는 공식 3급 문형, 가을 학기(U17~)는 공식 4급 문형을 대표로 건다(뼈대 4-1 · 4-2).
+    const n = Number(unit.id.slice(1));
+    assert.equal(unit.semester, n <= 12 ? 'spring' : 'autumn', unit.id);
+    assert.equal(unit.level, n <= 12 ? 3 : 4, unit.id);
+    if (n <= 12) for (const g of unit.grammar) assert.equal(layer.get(g.id)[3], 3, `${unit.id} ${g.id} is not 3급`);
   }
 });
 
@@ -38,7 +43,24 @@ test('the rest of 4급 (U19-U24) has a source and a unit file', () => {
   assert.deepEqual(source.units.map(unit => unit.id).filter(id => ids.includes(id)), ids);
   assert.deepEqual(present.map(unit => unit.id).filter(id => ids.includes(id)), ids);
   // 꿈 장면 단원(★)은 U21 의견 · U24 끝 무대다(뼈대 4-2).
-  assert.deepEqual(source.units.filter(unit => unit.dream).map(unit => [unit.id, unit.dream.beat]), [['U17', 'schedule'], ['U21', 'opinion'], ['U24', 'debut']]);
+  assert.deepEqual(source.units.filter(unit => unit.dream && Number(unit.id.slice(1)) > 12).map(unit => [unit.id, unit.dream.beat]), [['U17', 'schedule'], ['U21', 'opinion'], ['U24', 'debut']]);
+});
+
+// 12-05: 봄 학기 3급 전반 여섯 단원(U01~U06)도 같은 생성 도구로 만들었다 — 뼈대 4-1 표의 대표 문형 그대로다.
+test('the first half of 3급 (U01-U06) has a source and a unit file, with the skeleton grammar', () => {
+  const ids = ['U01', 'U02', 'U03', 'U04', 'U05', 'U06'];
+  assert.deepEqual(source.units.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  assert.deepEqual(present.map(unit => unit.id).filter(id => ids.includes(id)), ids);
+  const grammar = Object.fromEntries(source.units.filter(unit => ids.includes(unit.id)).map(unit => [unit.id, unit.grammar.map(g => g.id)]));
+  assert.ok(grammar.U01.includes('S354'), 'U01 keeps S354 -어 드리다 (뼈대 4-1)');
+  assert.deepEqual(grammar.U02, ['S316', 'S314', 'S322']);
+  assert.deepEqual(grammar.U03, ['S362', 'S328', 'S338']);
+  assert.deepEqual(grammar.U04, ['S352', 'S353', 'S348', 'S364']);
+  assert.deepEqual(grammar.U05, ['S332', 'S345', 'S349', 'S321']);
+  assert.deepEqual(grammar.U06, ['S367', 'S358', 'S326']);
+  // 꿈 장면 단원(★)은 U03 자기 PR · U06 일정 전하기다. 관용 표현 가로 줄기는 U05부터다(뼈대 4-3).
+  assert.deepEqual(source.units.filter(unit => unit.dream && ids.includes(unit.id)).map(unit => [unit.id, unit.dream.beat]), [['U03', 'pr'], ['U06', 'relay']]);
+  assert.deepEqual(source.units.filter(unit => ids.includes(unit.id) && unit.idioms_note).map(unit => unit.id), ['U05', 'U06']);
 });
 
 for (const unit of present) {

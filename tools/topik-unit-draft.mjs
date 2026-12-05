@@ -45,13 +45,13 @@ JSON 객체 하나만 낸다. 앞뒤 설명 · 마크다운 울타리 없이 { �
 # 원고(unit) 규칙
 - schema "topik-unit-content-1", unit은 단원 id(예: "U17"), title은 원천 title 그대로, status "ai_draft", reviewed false.
 - note: 이 원고가 뼈대 단원의 AI 초안이고 수치 · 기관 · 사건이 모두 가상 자료이며, 측정 C 자료는 연습에서 미리 보여 주지 않는다는 것을 한두 문장으로.
-- cast: 말하는 손님은 to를 꼭 적는다(senior 선배 · staff 직원/조교/교직원 · professor 교수 · stranger 처음 보는 어른/손님 · group 여럿 앞). 단톡방에만 나오는 인물은 to 없이. 이름은 다음 가상 인물만 쓴다: 하린, 박 조교, 문지영 교수, 정민, 수빈, 권태오, 마린, 몽글, 까몽, 서하. 그 밖의 인물은 이름 없이 역할 이름(「학보사 선배」, 「처음 온 손님」, 「도서관 직원」처럼 손님·선배·조교·교수·선생님·기자·담당자·직원·부원·매니저·감독·대표·학생·교직원으로 끝나는 말)으로만 쓴다. 실존 인물 · 연예인 · 실제 기관 담당자 이름을 쓰지 않는다.
+- cast: 말하는 손님은 to를 꼭 적는다(senior 선배 · staff 직원/조교/교직원 · professor 교수 · stranger 처음 보는 어른/손님 · group 여럿 앞 · friend 동기/룸메이트/친구 — friend에게 하는 모범 대사는 반말로 쓰고, 그 밖에는 해요체 · 합쇼체). 단톡방에만 나오는 인물은 to 없이. 이름은 다음 가상 인물만 쓴다: 하린, 박 조교, 문지영 교수, 정민, 수빈, 권태오, 마린, 몽글, 까몽, 서하. 그 밖의 인물은 이름 없이 역할 이름(「학보사 선배」, 「처음 온 손님」, 「도서관 직원」처럼 손님·선배·조교·교수·선생님·기자·담당자·직원·부원·매니저·감독·대표·학생·교직원으로 끝나는 말)으로만 쓴다. 실존 인물 · 연예인 · 실제 기관 담당자 이름을 쓰지 않는다.
 - data: A, B, C 세 자료(필요하면 menu). 제목 끝에 「(가상 자료)」를 붙인다. 실제 기관 · 법령 · 통계 · 하이코리아 규정 · 실제 학교 수치를 지어내지 않는다 — 모두 「우리 학교 동아리 카페」 같은 가상 세계의 수치다.
   · 설문 표(tables)는 survey {by, who, n}과 각 표의 unit을 적는다. unit "%"이면 합이 정확히 100이고 각 비율 × n ÷ 100이 정수여야 한다. unit "명"이면 합이 n과 같아야 한다.
   · 변화 표(rows)는 columns를 함께 적고(columns 길이 = 행의 칸 수) 수치 칸 단위를 "unit"으로 적는다(예: "unit":"명", "unit":"건", "unit":"개"). 합계를 말하는 표면 "total": {"열 제목": 합} 을 넣고 행의 합과 같게 한다. causes · outlook · notes로 까닭 · 전망 · 메모를 적을 수 있다.
   · 자료 C는 측정 C에서 처음 보여 주는 다른 상황의 자료다. "firstExposure": "측정 C" 를 넣고 연습 대사 · 동아리 공지 · 쓰기 과제 · 문 열기에서 쓰지 않는다.
 - cafe.open: 본보기처럼 choice(읽기 선택 — options 둘의 result가 "more"와 "same", 못 맞혀도 잃는 것 없음, rule 문구)와 taste(취향 선택 둘, 각 option의 next). taste 두 label은 연습 대사 두 줄의 앞줄.when으로 하나씩 돌아온다.
-- cafe.frames: 정확히 12줄. 원천 grammar 순서대로 문형마다 3줄. id는 "<단원 소문자>-f01"부터. grammar는 문형 id. 모범 대사(말)에 그 문형의 stems 가운데 하나가 글자 그대로 들어간다(예: -는 바람에 → 「바람에」).
+- cafe.frames: 정확히 원천 grammar 개수 × 3줄(문형마다 3줄 — 문형이 넷이면 12줄, 셋이면 9줄). 원천 grammar 순서대로 문형마다 3줄. id는 "<단원 소문자>-f01"부터. grammar는 문형 id. 모범 대사(말)에 그 문형의 stems 가운데 하나가 글자 그대로 들어간다(예: -는 바람에 → 「바람에」).
   · 능력: 연습 대사의 말하기 능력은 기본이 ko.speaking.explain(겪은 일과 그 까닭 말하기)이다. 까닭이 아니라 약속 · 대안 · 처리 안내를 하는 대사면 "능력": "ko.speaking.promise"처럼 맞는 ko.speaking.* 능력을 그 줄에 적는다.
   · 칸: id, grammar, 손님(cast 이름), data(A/B/menu — C 아님), 손님말, 뜻(손님말 영어), 말(학생 모범 대사, 해요체 또는 합쇼체), 모범뜻(영어), 명세, 반응(손님의 다음 말). 두 줄에 앞줄 {when, text}.
   · 명세: {to(손님의 cast to와 같게), minSyllables, keys:[{word, alts}], variants:[통째로 받을 다른 대사 1~2개], 필요하면 orderedPairs}. 아래 판정 규칙을 반드시 지킨다.
@@ -73,13 +73,13 @@ JSON 객체 하나만 낸다. 앞뒤 설명 · 마크다운 울타리 없이 { �
 
 # 문항 묶음(items) 규칙
 - schema "topik-item-1", batch "tii-<단원 소문자>", author "${MODEL} · topik-unit-draft · ${today()}", note(단원과 자료가 자체 창작 · 가상이라는 말), items 5개.
-- 문항 칸은 본보기와 같다: id "tii-<단원>-001"…, rev 1, family(= id), exam "topik-ii", format "pbt", section, officialType(원천 topik_types 가운데 쓰기 유형을 뺀 것을 고루), targetGrade 4(쉬우면 3), skillId(원천 skills 또는 그 유형에 맞는 TOPIK II 능력), difficulty 1~3, responseFormat "single-choice", set(같은 지문을 쓰는 문항만 {id:"tii-<단원>-s01", order}), passage(읽기)/script(듣기 — "남자: …\\n여자: …" 꼴, 숫자 · 시각은 읽는 대로 한글로), question, choices 넷, answer(0~3, 다섯 문항의 정답 자리를 고루), explanation{ko,en,mn}, choiceNotes 넷(ko), conceptIds [], audio(읽기는 null, 듣기는 {"file":"audio/<문항 id 또는 세트 id>.mp3","plays":<유형의 plays>,"status":"pending"} — 세트 문항은 같은 파일), origin "synk-original", reviewStatus "draft", review [].
+- 문항 칸은 본보기와 같다: id "tii-<단원>-001"…, rev 1, family(= id), exam "topik-ii", format "pbt", section, officialType(원천 topik_types 가운데 쓰기 유형을 뺀 것을 고루), targetGrade는 요청의 「이 단원의 targetGrade」 값(3급 단원은 3 — 어려우면 4, 4급 단원은 4 — 쉬우면 3), skillId(원천 skills 또는 그 유형에 맞는 TOPIK II 능력), difficulty 1~3, responseFormat "single-choice", set(같은 지문을 쓰는 문항만 {id:"tii-<단원>-s01", order}), passage(읽기)/script(듣기 — "남자: …\\n여자: …" 꼴, 숫자 · 시각은 읽는 대로 한글로), question, choices 넷, answer(0~3, 다섯 문항의 정답 자리를 고루), explanation{ko,en,mn}, choiceNotes 넷(ko), conceptIds [], audio(읽기는 null, 듣기는 {"file":"audio/<문항 id 또는 세트 id>.mp3","plays":<유형의 plays>,"status":"pending"} — 세트 문항은 같은 파일), origin "synk-original", reviewStatus "draft", review [].
 - 요청에 함께 주는 「이 단원의 문항 유형 표」를 지킨다: skillId는 그 유형의 skills 가운데 하나, 유형에 set 칸이 있으면 그 문항은 같은 세트 자리(set 값이 같은 유형)의 다른 문항과 한 지문을 나누는 세트(둘 이상, set.order 1·2…)로만 쓴다. set 칸이 없는 유형은 set null.
 - 해설은 한국어 · 영어 · 몽골어. 영어 · 몽골어 해설에서 「 」로 인용한 한국어에는 처음 나올 때 괄호로 뜻을 붙인다. 몽골어 해설은 자연스러운 몽골어로 쓴다.
 - 정답이 하나뿐이고, 오답은 지문에 없는 정보나 거울 오답이 아니라 그럴듯하게 틀린 것. 공식 기출 · 교재 문장을 옮기지 않는다. 단원 사건 · 자료와 이어지는 자체 창작 글(학보 기사 · 안내문 · 대화 등)이다.
 
 # 말투와 수준
-- 학습자는 4급 문형을 익히는 중이다. 모범 대사는 카운터에서 실제로 할 법한 짧고 자연스러운 한국어(한 문장, 15~35음절 안팎). 지나치게 문어적인 말은 손님 대사에서 피하되, 원천 use가 「글 · 공식 설명」인 문형(으로 인하여 · -기에)은 공식 안내 · 설명 상황에 맞게 쓴다.
+- 학습자는 요청에 적은 급(「이 단원의 급」)의 문형을 익히는 중이다. 3급 단원은 낱말 · 문장을 3급 수준(일상 · 학교생활의 익숙한 말)으로 쉽게 쓰고, 원천에 idioms_note가 있으면 그 관용 표현 하나를 손님 · 선배 대사 한 줄과 읽기 21번 꼴 문항에 넣는다. 모범 대사는 카운터에서 실제로 할 법한 짧고 자연스러운 한국어(한 문장, 15~35음절 안팎). 지나치게 문어적인 말은 손님 대사에서 피하되, 원천 use가 「글 · 공식 설명」인 문형(으로 인하여 · -기에)은 공식 안내 · 설명 상황에 맞게 쓴다.
 - 영어 뜻(뜻 · 모범뜻 · 상황.en)은 자연스러운 영어. 몽골어(상황.mn)는 자연스러운 몽골어.
 - 문화 · 국적 · 성별 · 몸에 대한 편견이 없게.`;
 
@@ -92,7 +92,8 @@ function unitPrompt(id) {
   const setMates = allTypes.filter(t => t.set && unitTypes.some(u => u.set === t.set) && !unitTypes.includes(t));
   const skeleton = read('docs/TOPIK_3to4급_뼈대_시안_20261102.md').split('\n').find(line => line.startsWith(`| ${unit.id} `)) || '';
   const parts = [`# 이번에 쓸 단원: ${unit.id} ${unit.title}`, '## 단원 원천(strata/topik-ii.units.draft.json)', JSON.stringify(unit, null, 1),
-    '## 문형 층의 그 문형(국립국어원 등급 목록 4급, related는 관련형)', JSON.stringify(points), '## 뼈대 4-2 표의 그 줄', skeleton,
+    `## 이 단원의 급: ${unit.level}급(${unit.semester === 'spring' ? '봄' : '가을'} 학기) — 학습자는 ${unit.level}급 문형을 익히는 중이다. 이 단원의 targetGrade: ${unit.level === 3 ? '3(어려우면 4)' : '4(쉬우면 3)'}`,
+    `## 문형 층의 그 문형(국립국어원 등급 목록 ${unit.level}급, related는 관련형)`, JSON.stringify(points), `## 뼈대 ${unit.level === 3 ? '4-1' : '4-2'} 표의 그 줄`, skeleton,
     '## 이 단원의 문항 유형 표(strata/topik-types.json — 문항은 이 유형으로, set이 있는 유형은 같은 세트 자리 유형과 묶어서)', JSON.stringify(unitTypes),
     ...(setMates.length ? ['## 같은 세트 자리의 다른 유형(세트를 채울 때 쓸 수 있다)', JSON.stringify(setMates)] : [])];
   if (unit.course?.writing) {
