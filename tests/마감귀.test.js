@@ -240,7 +240,15 @@ test('설정 파일 — 항목과 갈래마다 뜻 · 세기 · 까닭 · 고칠
   assert.ok(Array.isArray(s.모델의귀.나쁜본보기갈래) && s.모델의귀.나쁜본보기갈래.every((g) => typeof g === 'string' && g.trim()));
   assert.ok(s.모델의귀.나쁜본보기만든것 == null || typeof s.모델의귀.나쁜본보기만든것 === 'boolean', '나쁜본보기만든것은 참 · 거짓이거나 비운다');
   assert.ok(Array.isArray(s.섞기전목소리.통파일) && Array.isArray(s.섞기전목소리.줄파일));
-  for (const k of ['감정자리', '겉의결']) { assert.ok(['켬', '끔'].includes(s.견줌[k].상태), `견줌.${k}`); assert.ok(typeof s.견줌[k].까닭 === 'string' && s.견줌[k].까닭, `견줌.${k}`); }
+  for (const k of ['감정자리', '겉의결']) {
+    const v = s.견줌[k];
+    assert.ok(['켬', '끔'].includes(v.상태), `견줌.${k}`);
+    assert.ok(typeof v.까닭 === 'string' && v.까닭, `견줌.${k}`);
+    // 켠 칸은 되돌려 잰 날과 숫자, 잰 숫자를 적은 까닭이 있고, 「단계」 · 「컨셉」 한정은 이름의 목록이다(판 도구가 그 단계 · 그 컨셉의 편에서만 싣는다)
+    if (v.상태 === '켬') assert.ok(날.test(v.잰날) && v.숫자 && typeof v.숫자 === 'object' && v.까닭.length > 60, `견줌.${k}: 켠 칸에는 잰 날 · 숫자 · 까닭`);
+    for (const 한정 of ['단계', '컨셉']) if (v[한정] != null) assert.ok(Array.isArray(v[한정]) && v[한정].length && v[한정].every((x) => typeof x === 'string' && x.trim()), `견줌.${k}.${한정}은 이름의 목록`);
+    if (v.단계 != null) assert.ok(v.단계.every((x) => ['시작 그림', '영상에서 뜬 장'].includes(x)), `견줌.${k}.단계는 관문의 두 단계 이름`);
+  }
   assert.match(s.기계값.빠르기.고칠법, /새로 읽힌다/);
   assert.match(s.기계값.크기차.고칠법, /섞음/);
   // 구간을 맞추는 문은 실제 편으로 재어 채웠다 — 구간맞추기와 재기가 읽는 이름이 모두 수로 있고, 버린 「두 시각 대조」는 없다
