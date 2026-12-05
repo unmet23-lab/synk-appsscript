@@ -43,10 +43,13 @@ export function createWorldGameHost({accountId,revision,connected,play,learning,
  },dispose});
  return Object.freeze({publicHandle,async ready(){
   check();
+  // Build the parent's account-wide engine before the frame snapshots settings.
+  // 놀이 기록과 학습을 나란히 읽는다(12-05): 전에는 놀이 기록을 다 읽은 뒤에야 학습을 읽기 시작해 게임 틀이 그만큼 늦게 열렸다.
+  // 놀이 기록이 먼저 멈추면(충돌 · 오류) 학습 쪽 거절은 여기서 받아 둔다(떠도는 거절이 되지 않게).
+  learnHost.preferences();const learning=learnHost.ready();learning.catch(()=>{});
   try{await playHost.ready();}catch(error){if(playHost.status().phase==='conflict'){check();return;}throw error;}
   check();
-  // Build the parent's account-wide engine before the frame snapshots settings.
-  learnHost.preferences();await learnHost.ready();check();
+  await learning;check();
  },install(){
   check();if(playHost.status().phase==='conflict')return;
   target.SYNKPlayHost=playHost;target.SYNKLearningHost=learnHost;

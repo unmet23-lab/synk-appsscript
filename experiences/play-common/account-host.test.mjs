@@ -257,3 +257,21 @@ test('status passes the record keys of the latest success response and null for 
   await host.retry();assert.equal(host.status().recordKeys,null,'the list is gone again');
   for(const bad of ['synk.hangul-stage.v1',['synk.hangul-stage.v1',7],[''],{0:key,length:1},null]){keys=bad;await host.retry();assert.equal(host.status().recordKeys,null,JSON.stringify(bad));}
 });
+test('the first ready reads the account once and takes what a waiting draft sends back; a later retry reads again (12-05)',async()=>{
+  const remote=server(),local=storage();let loads=0;
+  const counted=()=>{const client=remote.client('a');return {load:async()=>{loads++;return client.load();},mutate:client.mutate};};
+  const a=createWorldPlayHost({accountId:'a',client:counted(),guard(){},storage:local});
+  await a.ready();assert.equal(loads,1,'the first ready reads once');
+  await a.ready();assert.equal(loads,1,'a loaded host does not read again on ready');
+  // Another device changes the account: coming back (retry) still reads, as before.
+  const b=make(remote);await b.ready();b.storage().setItem(key,JSON.stringify({version:1,completed:['other']}));await b.flush();
+  await a.retry();assert.equal(loads,2,'retry after the first read reads again');assert.equal(a.storage().getItem(key),b.storage().getItem(key));
+  // A draft left waiting on this device is sent by the next host's first ready, whose one read plus the
+  // server's acknowledgement leave it on the newest account state.
+  const mine=JSON.stringify({version:1,completed:['other','mine']});a.storage().setItem(key,mine);a.stop();
+  loads=0;const again=createWorldPlayHost({accountId:'a',client:counted(),guard(){},storage:local});
+  assert.equal((await again.ready()).phase,'synced');assert.equal(loads,1,'one read even with a draft waiting');
+  assert.equal(again.status().pending,0);assert.equal(again.snapshot().revision,remote.accounts.get('a').revision);assert.equal(again.storage().getItem(key),mine);
+  assert.equal(remote.accounts.get('a').state.records[key],mine);
+  again.stop();b.stop();
+});

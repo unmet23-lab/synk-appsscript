@@ -99,7 +99,9 @@ export function createWorldPlayHost({accountId,client,guard,onStatus=()=>{},stor
     removeItem(key){check();if(!loaded||!isPlayRecordKey(key))throw error('INVALID_PLAY_KEY');if(phase==='conflict')throw error('REVISION_CONFLICT');const previous=base(key);if(previous===null)return;const entry=queue({action:'progress',changes:[{key,previous,value:null}]});observed.set(key,null);basis.set(key,entry.body.id);schedule();}
   });}
   async function ready(){check();if(phase==='conflict')throw error('REVISION_CONFLICT',status().message);if(loaded)return status();if(!initial)initial=retry().catch(cause=>{initial=null;throw cause;});return initial;}
-  async function retry(){check();clearTimeout(timer);await flush();check();await receive(()=>client.load());check();emit(pending().length?'saving':'synced');return status();}
+  // 처음 여는 길(ready)에서는 flush가 방금 계정 기록을 읽었으니 곧바로 한 번 더 읽지 않는다(12-05): 그사이 보낸 기록은 그 응답이 최신 상태를 준다.
+  // 이미 읽은 뒤의 다시 시도(창 복귀 · 인터넷 복귀)는 전처럼 다른 기기의 변경을 받으러 다시 읽는다.
+  async function retry(){check();clearTimeout(timer);const first=!loaded;await flush();check();if(!first)await receive(()=>client.load());check();emit(pending().length?'saving':'synced');return status();}
   async function wallet(method,args=[]){
     if(!loaded)await ready();check();if(phase==='conflict')throw error('REVISION_CONFLICT',status().message);
     // Persist the command before its first send. Lost acknowledgements retry the same id.

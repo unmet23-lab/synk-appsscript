@@ -441,3 +441,22 @@ test('2단 알림 요청: keepalive 요청은 토큰이 5초 넘게 남았으면
  assert.deepEqual(marks,['wait'],'갱신을 기다리기 시작했다고 알렸다(갱신이 실패해 나가지 않았다)');
  assert.equal(inits.length,1);
 });
+test('게임 열기(12-05) — 놀이 기록과 학습을 나란히 읽고 놀이 기록은 한 번만 읽는다. 놀이 기록이 막히면 그 오류가 그대로 나오고 떠도는 거절이 없다',async t=>{
+ const {createWorldGameHost}=await import('../world-game-host.mjs');
+ const stray=[],onStray=reason=>stray.push(reason);process.on('unhandledRejection',onStray);t.after(()=>process.off('unhandledRejection',onStray));
+ const make=play=>{const order=[],down=name=>async()=>{order.push(name);throw Error('offline');},target={};
+  const host=createWorldGameHost({accountId:A,revision:1,connected:true,guard(){},target,storage:storage(),engine:learningBrowser.engine,
+   play:{load:async()=>{order.push('play');return play();},mutate:async()=>{throw Error('unused');}},
+   learning:{get:down('learning'),post:down('learning-write')},memory:{get:down('memory'),post:down('memory-write')}});
+  return {host,order,target};};
+ const held=deferred(),a=make(()=>held.promise),ready=a.host.ready();
+ await new Promise(resolve=>setTimeout(resolve,30));
+ assert.deepEqual([...new Set(a.order)].sort(),['learning','memory','play'],'놀이 기록을 기다리는 동안 학습 읽기가 이미 나갔다');
+ held.resolve({ok:true,scope:'synk-play',accountId:A,revision:0,state:emptyPlayState(),recordKeys:['synk.hangul-stage.v1']});await ready;
+ assert.equal(a.order.filter(name=>name==='play').length,1,'놀이 기록은 한 번만 읽는다');
+ a.host.install();assert.equal(typeof a.target.SYNKPlayHost?.storage,'function');assert.equal(typeof a.target.SYNKLearningHost?.createGame,'function');a.host.dispose();
+ // 놀이 기록이 로그인 끝남으로 막히면 그 오류가 나오고, 나란히 시작한 학습 쪽은 조용히 끝난다.
+ const b=make(async()=>{throw Object.assign(Error('revoked'),{code:'SESSION_REVOKED'});});
+ await assert.rejects(b.host.ready(),{code:'SESSION_REVOKED'});b.host.dispose();
+ await new Promise(resolve=>setTimeout(resolve,30));assert.deepEqual(stray,[],'떠도는 거절이 없다');
+});
