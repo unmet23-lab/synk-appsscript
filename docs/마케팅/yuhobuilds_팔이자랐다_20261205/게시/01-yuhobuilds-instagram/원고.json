@@ -1,0 +1,33 @@
+{
+  "id": "01-yuhobuilds-instagram",
+  "brand": "yuhobuilds",
+  "language": "ko",
+  "audioLanguage": "ko",
+  "alteredContent": true,
+  "madeForKids": false,
+  "_비고": "올라가는 글의 정본. 사람이 읽는 판은 ../게시글.md. 영상은 최종.mp4(자료 안내 말 「동작 바꿔 쓰기 표는, 댓글에 팔 남기시면 PDF로 드려요」). 키워드 DM 「팔」은 PDF 주소와 항목 주소를 보낸다. 등록은 게시 뒤다.",
+  "platform": "instagram",
+  "account": "@yuhobuilds",
+  "format": "reels",
+  "caption": "결제 막으랬더니 팔이 자라서 눌러 버렸어요 👇\n\n팔 없는 몽글이에게 「휴대폰 앞에서 결제 단추를 몸으로 막아」라고 AI 영상을 시켰더니, 내려앉는 순간 몸에 팔이 붙어 오히려 결제 단추를 눌렀어요. 「아무것도 만지지 마」까지 더해도 또 팔이 나왔고요.\n\n막는 대신 「고개를 좌우로 세 번 저어(안 돼)」로 바꾸자 팔 없이 고개만 저었어요. 팔 없는 캐릭터엔 하지 말 것보다 몸으로 하는 동작을 먼저 적어야 했어요.\n\n먼저 알아 둘 것\n- 2026년 12월 4일 저희 캐릭터 몽글이로 AI 영상을 만들다 실제로 겪은 일이에요. 화면의 몽글이는 모두 그때 받은 영상 그대로예요\n- 「팔 · 다리 · 손 없음, 몸에서 아무것도 자라지 않음」을 넣고 만든 네 개 가운데 둘에 팔이 붙었어요(하나는 만들기 실패)\n- 「몸 전체를 좌우로 세 번 저어」로 바꾼 영상은 팔 없이 고개를 저었어요. 그 뒤에 적은 「휴대폰 앞에서 몸으로 가리기」는 하지 않았어요\n- 11월 25일~12월 4일 저희 몽글 영상 기록에서 팔이나 다리가 돋은 영상은 여덟 개예요. 몽글이와 큰 손글씨, 목소리는 AI로 만들었어요\n\n댓글에 「팔」이라고 남겨 주세요. 동작 바꿔 쓰기 표, 함께 붙이는 캐릭터 문장, 받은 영상 확인 순서를 PDF로 DM 보내 드려요.\n\n#AI영상 #AI활용 #AI초보 #캐릭터 #몽글\n\n캐릭터 AI 영상 자료 https://synk.im/prompts/#armless-character-motion\n\n직접 해보기 https://synk.im/shift/ai-one-task/",
+  "dm": {
+    "account_id": "17841431575383549",
+    "title": "팔 없는 캐릭터 AI 영상, 동작 바꿔 쓰기 표",
+    "keyword": "팔",
+    "message": "「팔」 남겨 주셔서 고마워요! 팔 없는 캐릭터를 AI 영상으로 움직일 때 쓰는 자료예요.\nPDF(동작 바꿔 쓰기 표, 함께 붙이는 캐릭터 문장, 받은 영상 확인 순서): https://synk.im/prompts/pdf/armless-character-motion.pdf\n항목 주소: https://synk.im/prompts/#armless-character-motion\n자동으로 보낸 메시지예요. 그만 받으려면 “중단”이라고 보내 주세요.",
+    "duration_mode": "evergreen",
+    "ends_at": null,
+    "resource": {
+      "kind": "url",
+      "folder_id": "1a_7-bLI1v0r9kFnMFe8yRUiZJrDvLjfo",
+      "library_root": "1aavZGSCHjV1dOgM_z5NUgq2V_rMQJkph",
+      "url": "https://synk.im/prompts/"
+    },
+    "opening_mode": "resource",
+    "public_reply_text": "DM으로 자료 보내 드렸어요 🙌 안 보이면 메시지 요청함을 확인해 주세요!"
+  },
+  "자동끝줄": {
+    "문단": "직접 해보기 https://synk.im/shift/ai-one-task/",
+    "원고해시": "79077647e525028d7bd8c9c360afed02f9781df4cf0e11ad87cc3e1c8e4c07de"
+  }
+}
