@@ -1,62 +1,67 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N8",
- "text": "한 번에 쓰는 한 줄, 영상 아래 설명에 남겨 뒀어요.",
- "dur": 2.738,
+ "text": "두 번 보낸 걸 합친 글, 영상 아래 설명에 남겨 뒀어요.",
+ "dur": 3.015,
  "words": [
   {
-   "text": "한",
-   "start": 0.05,
-   "end": 0.163
+   "text": "두",
+   "start": 0.02,
+   "end": 0.098
   },
   {
-   "text": "번에",
-   "start": 0.201,
-   "end": 0.339
+   "text": "번",
+   "start": 0.151,
+   "end": 0.268
   },
   {
-   "text": "쓰는",
-   "start": 0.389,
-   "end": 0.578
+   "text": "보낸",
+   "start": 0.307,
+   "end": 0.477
   },
   {
-   "text": "한",
-   "start": 0.628,
-   "end": 0.728
+   "text": "걸",
+   "start": 0.516,
+   "end": 0.581
   },
   {
-   "text": "줄,",
-   "start": 0.778,
-   "end": 0.904
+   "text": "합친",
+   "start": 0.621,
+   "end": 0.855
+  },
+  {
+   "text": "글,",
+   "start": 0.908,
+   "end": 1.025
   },
   {
    "text": "영상",
-   "start": 1.23,
-   "end": 1.507
+   "start": 1.417,
+   "end": 1.717
   },
   {
    "text": "아래",
-   "start": 1.544,
-   "end": 1.645
+   "start": 1.756,
+   "end": 1.86
   },
   {
    "text": "설명에",
-   "start": 1.682,
-   "end": 1.984
+   "start": 1.9,
+   "end": 2.213
   },
   {
    "text": "남겨",
-   "start": 2.021,
-   "end": 2.222
+   "start": 2.252,
+   "end": 2.487
   },
   {
    "text": "뒀어요.",
-   "start": 2.26,
-   "end": 2.738
+   "start": 2.526,
+   "end": 3.015
   }
  ],
  "source": {
-  "key": "a9dfe6c744a5d63ab1a182a32b5322e5",
+  "key": "53bcfae57daee2416ebf22086794ca99",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -80,6 +85,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 146
+  "topPitchHz": 156
  }
 }

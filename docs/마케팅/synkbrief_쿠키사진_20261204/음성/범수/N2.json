@@ -1,57 +1,57 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "N2",
- "text": "밤 식탁에서 찍은 사진에, 제미나이로 이 한 줄만 보냈어요.",
- "dur": 3.154,
+ "text": "밤 식탁에서 찍은 사진에, 제미나이로 이 한 줄을 보냈어요.",
+ "dur": 2.895,
  "words": [
   {
    "text": "밤",
    "start": 0.02,
-   "end": 0.158
+   "end": 0.161
   },
   {
    "text": "식탁에서",
    "start": 0.203,
-   "end": 0.614
+   "end": 0.596
   },
   {
    "text": "찍은",
-   "start": 0.66,
-   "end": 0.843
+   "start": 0.652,
+   "end": 0.849
   },
   {
    "text": "사진에,",
-   "start": 0.888,
-   "end": 1.193
+   "start": 0.891,
+   "end": 1.186
   },
   {
    "text": "제미나이로",
-   "start": 1.513,
-   "end": 2.015
+   "start": 1.354,
+   "end": 1.846
   },
   {
    "text": "이",
-   "start": 2.092,
-   "end": 2.107
+   "start": 1.916,
+   "end": 1.93
   },
   {
    "text": "한",
-   "start": 2.168,
-   "end": 2.229
+   "start": 2,
+   "end": 2.098
   },
   {
-   "text": "줄만",
-   "start": 2.29,
-   "end": 2.518
+   "text": "줄을",
+   "start": 2.141,
+   "end": 2.295
   },
   {
    "text": "보냈어요.",
-   "start": 2.564,
-   "end": 3.154
+   "start": 2.337,
+   "end": 2.895
   }
  ],
  "source": {
-  "key": "d739c71da916f6f38841e29305c51e94",
+  "key": "998b897baeb641b7b2786fbe548b6c32",
   "voice": {
    "id": "tc_5c3c52cb5827e00008dd7f3b",
    "name": "범수"
@@ -75,6 +75,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 156
+  "topPitchHz": 157
  }
 }

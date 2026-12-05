@@ -40,14 +40,26 @@ const PhotoAt: React.FC<{ n: string; v: View; opacity?: number; clip?: string }>
   <Img src={img(n)} style={{ position: 'absolute', left: v.sx - v.px * v.k, top: v.sy - v.py * v.k, width: PW * v.k, height: PH * v.k, opacity, clipPath: clip }} />
 );
 const drifted = (v: View, f: number, d = 0.02): View => ({ ...v, k: v.k * (1 + (f / FPS) * d) });
+// 12-05 최종 확인 미흡 「먹던 쿠키가 든 사진을 파는 거랑 똑같다고 말함」 — 판매 사진은 먹던 쿠키(셋째 줄 오른쪽)가 화면 밖인 위 두 줄로 잡는다.
+// 셋째 줄 쿠키 윗변(그림 985px)이 화면 아랫변(1925px) 밖에 오게. 다가가기(drift)는 키우기만 하니 끝까지 밖이다.
+const TOP2: View = { k: 1.36, px: 540, py: 660, sx: 540, sy: 1925 - (985 - 660) * 1.36 }; // 윗변 585px — 큰 글 바로 아래부터 그림
+const NEAR2: View = { k: 1.5, px: 540, py: 660, sx: 540, sy: 1925 - (985 - 660) * 1.5 };
+// 그림 윗변이 화면 안(위 그늘 속)에 오면 곧은 줄로 비친다(12-05 최종 확인 작은 흠) — 윗변을 바탕색에서 부드럽게 풀어 준다
+const PhotoEdge: React.FC<{ v: View }> = ({ v }) => {
+  const top = v.sy - v.py * v.k;
+  if (top <= 0) return null;
+  return <div style={{ position: 'absolute', left: 0, top: top - 2, width: 1080, height: 160, background: `linear-gradient(to bottom, ${BG} 0px, rgba(12,12,12,0) 160px)`, zIndex: 2 }} />;
+};
 
 // 훅 · 끝 — 받은 판매 사진 한 장, 천천히 다가간다
 const Still: React.FC<{ n: string; v?: View; drift?: number; pop?: boolean }> = ({ n, v = FULL, drift = 0.02, pop = true }) => {
   const f = useCurrentFrame();
   const z = pop ? interpolate(f, [0, 8], [1.035, 1], { ...clamp, easing: EASE_OUT }) : 1;
+  const dv = drifted({ ...v, k: v.k * z }, f, drift);
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
-      <PhotoAt n={n} v={drifted({ ...v, k: v.k * z }, f, drift)} />
+      <PhotoAt n={n} v={dv} />
+      <PhotoEdge v={dv} />
       <TopShade />
     </AbsoluteFill>
   );
@@ -82,9 +94,9 @@ const Blink: React.FC<{ from: number; swap: number[] }> = ({ from, swap }) => {
 };
 
 // 끝 — 「배경만 바꾼」 박에 받은 그림 위쪽(흰 대리석 · 창가 빛)을 크게(1.45배), 그 위 큰 글 아래에 대리석이 보이게
-const BACKDROP: View = { k: 1.45, px: 540, py: 300, sx: 540, sy: 600 + 300 * 1.45 };
+const BACKDROP: View = { k: 1.85, px: 560, py: 250, sx: 540, sy: 980 }; // 12-05 검사 「22.58초 앞 컷과 같은 그림(배율 0.997)」 — 전후 칸 끝(위 두 줄 1.5배)과 떼려고 대리석 · 창가 빛 쪽으로 더 다가간다(셋째 줄은 화면 밖)
 // 끝 — 「연출」 박에 쿠키 판 가운데로 다가간 구도(1.28배)
-const NEARPLATE: View = { k: 1.28, px: 540, py: 820, sx: 540, sy: 1190 };
+const NEARPLATE: View = NEAR2; // 12-05 — 먹던 쿠키가 화면 밖인 위 두 줄로 다가간다(옛 판은 셋째 줄까지 보여 먹던 쿠키가 남았다)
 // 받은 그림 위쪽 — 거품기 · 먹던 커피가 그대로(r1 — 그림 윗변이 831px라 큰 글 아래가 검게 비어 떠 보였다. 윗변을 600px에)
 const TOPZOOM: View = { k: 1.75, px: 650, py: 165, sx: 520, sy: 600 + 165 * 1.75 };
 // 반전 — 물건이 사라진 받은 그림 → 한 입 먹은 쿠키로 다가가 「쿠키라서」에 한 번 흔들린다
@@ -123,11 +135,12 @@ const Sweep: React.FC<{ from: number; a: number; b: number }> = ({ from, a, b })
   const t = from + f / FPS;
   const p = interpolate(t, [a, b], [0, 1], { ...clamp, easing: EASE_IO });
   const xLine = Math.round(1080 * (1 - p));
-  const v = drifted(FULL, f, 0.012);
+  const v = drifted(TOP2, f, 0.035); // 12-05 검사 「멎음」 — 다가가기를 0.012 → 0.035 · — 먹던 쿠키가 화면 밖인 위 두 줄(「먹은 건 제 몫이고, 나머지는 …」)
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <PhotoAt n="before" v={v} />
       <PhotoAt n="after" v={v} clip={`inset(0 0 0 ${xLine}px)`} />
+      <PhotoEdge v={v} />
       {p > 0 && p < 1 ? <div style={{ position: 'absolute', left: xLine - 3, top: 0, width: 6, height: 1920, background: 'rgba(255,255,255,0.92)' }} /> : null}
       <TopShade />
     </AbsoluteFill>
@@ -172,7 +185,7 @@ const Compose: React.FC<{ n: string; from: number; tap: number; send: [number, n
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <PhotoAt n={under} v={drifted(FULL, f, 0.01)} opacity={0.35} />
       <TopShade h={700} />
-      <Pic n={n} k={k} x={(1080 - w * k) / 2} y={y} style={{ zIndex: 4, borderRadius: 56, overflow: 'hidden', boxShadow: '0 18px 60px rgba(0,0,0,0.55)' }}>
+      <Pic n={n} k={k} x={(1080 - w * k) / 2} y={y} style={{ zIndex: 4, borderRadius: 72, overflow: 'hidden', boxShadow: '0 18px 60px rgba(0,0,0,0.55)' }} /* 12-05 최종 확인 작은 흠 「네 귀퉁이에 파란 조각」 — 56 → 72 */>
         <Hover t={t} from={from} tap={tap} x={send[0] * k} y={send[1] * k} />
         <Tap t={t} at={tap + 0.12} x={send[0] * k} y={send[1] * k} />
       </Pic>
@@ -200,8 +213,9 @@ const LineBig: React.FC<{ from: number }> = ({ from }) => {
   const p = inAt(t, from, 0.3);
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
-      <PhotoAt n="before" v={drifted({ ...FULL, sy: FULL.sy + 260 }, f, 0.02)} />
-      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(12,12,12,1) 0px, rgba(12,12,12,1) 560px, rgba(10,10,10,0.72) 900px, rgba(10,10,10,0.55) 100%)' }} />
+      {/* 12-05 최종 확인 작은 흠 「거품기와 커피가 원래 사진에 있었는지 헷갈린다」 — 보낸 사진 윗부분(거품기 · 먹던 커피 · 그릇)이 글 아래에 또렷이 보이게 내리고 덜 누른다 */}
+      <PhotoAt n="before" v={drifted({ ...FULL, sy: FULL.sy + 500 }, f, 0.02)} />
+      <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(to bottom, rgba(12,12,12,1) 0px, rgba(12,12,12,1) 720px, rgba(10,10,10,0.3) 930px, rgba(10,10,10,0.3) 100%)' }} />
       <div style={{ position: 'absolute', left: 84, top: 430, fontFamily: KO, fontSize: 88, fontWeight: 800, letterSpacing: '-0.04em', lineHeight: 1.24, color: '#fff', whiteSpace: 'nowrap', opacity: p, transform: `translateY(${(1 - p) * 24}px)`, textShadow: '0 2px 18px rgba(0,0,0,0.5)' }}>
         {lines.map((l, i) => <div key={i} style={{ marginLeft: i === 0 ? '-0.2em' : undefined }}>{rich(l)}</div>)}
       </div>
@@ -227,7 +241,7 @@ const CtaPart: React.FC = () => {
         SYNK 브리핑<span style={{ fontWeight: 500, opacity: 0.7, marginLeft: 16 }}>따라 하는 AI</span>
       </p>
       <div style={{ position: 'absolute', inset: 0, transform: `scale(${1 + (f / FPS) * 0.02})`, transformOrigin: '84px 600px' }}>
-        <div style={line(470, 84, rise(2))}>한 번에 쓰는 한 줄,</div>
+        <div style={line(470, 84, rise(2))}>두 번 보낸 걸 합친 글,</div>
         <div style={line(470 + 96, 84, rise(8))}><span style={{ color: BUTTER }}>영상 아래 설명에</span></div>
         <div style={line(470 + 192, 84, rise(14))}>남겨 뒀어요</div>
         <div style={{ ...line(810, 44, rise(18)), fontWeight: 700, lineHeight: 1.34, opacity: 0.95 * (rise(18).opacity as number) }}>
@@ -303,7 +317,7 @@ const Seq: React.FC<{ a: number; b: number; children: React.ReactNode }> = ({ a,
 
 export const Film: React.FC = () => (
   <AbsoluteFill style={{ background: BG }}>
-    <Seq a={S.a} b={S.b}><Still n="after" /></Seq>
+    <Seq a={S.a} b={S.b}><Still n="after" v={TOP2} /></Seq>
     <Seq a={S.b} b={S.c}><Shoot /></Seq>
     <Seq a={S.c} b={S.d}><Compose n="compose1" from={S.c} tap={S.cTap} send={SZ._send1 as [number, number]} under="before" /></Seq>
     <Seq a={S.d} b={S.e}><LineBig from={S.d} /></Seq>
@@ -351,7 +365,8 @@ export const Scene: React.FC = () => {
 // 표지(1080x1920 한 장) — 계정 표지 A 틀의 결: 위 출처 줄 · 큰 글 두 줄(버터 한 곳) · 아래 받은 판매 사진
 export const Cover: React.FC = () => (
   <AbsoluteFill style={{ background: BG }}>
-    <PhotoAt n="after" v={FULL} />
+    <PhotoAt n="after" v={TOP2} />
+    <PhotoEdge v={TOP2} />
     <TopShade />
     <TagLine b="Gemini" i="식탁 사진 한 장으로 받은 그림" top={278} />
     <div style={{ position: 'absolute', left: X, top: TEXT_TOP, fontFamily: KO, fontWeight: 800, fontSize: 112, letterSpacing: '-0.045em', lineHeight: 1.1, color: '#fff', whiteSpace: 'nowrap', zIndex: 5 }}>

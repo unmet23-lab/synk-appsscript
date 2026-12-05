@@ -15,7 +15,7 @@
   "seed": 1204,
   "lufs": -17
  },
- "made": "2026-12-04T00:40:53.391Z",
+ "made": "2026-12-04T22:25:44.226Z",
  "lines": [
   {
    "id": "N1",
@@ -28,11 +28,11 @@
   },
   {
    "id": "N2",
-   "text": "밤 식탁에서 찍은 사진에, 제미나이로 이 한 줄만 보냈어요.",
-   "dur": 3.154,
-   "syllablesPerSec": 7.29,
+   "text": "밤 식탁에서 찍은 사진에, 제미나이로 이 한 줄을 보냈어요.",
+   "dur": 2.895,
+   "syllablesPerSec": 7.94,
    "src": "N2.wav",
-   "key": "d739c71da916f6f38841e29305c51e94",
+   "key": "998b897baeb641b7b2786fbe548b6c32",
    "words": 9
   },
   {
@@ -73,21 +73,21 @@
   },
   {
    "id": "N7",
-   "text": "쿠키는 안 건드려서 파는 거랑 똑같아요. 올릴 땐 배경만 바꾼 연출 사진이라고 적고요.",
-   "dur": 4.758,
-   "syllablesPerSec": 7.15,
+   "text": "먹은 건 제 몫이고, 나머지는 파는 거랑 똑같아요. 올릴 땐 배경만 바꾼 연출 사진이라고 적고요.",
+   "dur": 5.454,
+   "syllablesPerSec": 6.78,
    "src": "N7.wav",
-   "key": "61102d3ad8da59940c00e2a6ba125a1b",
-   "words": 13
+   "key": "c4f9fdf232eef5492fec584ed8eb0c14",
+   "words": 15
   },
   {
    "id": "N8",
-   "text": "한 번에 쓰는 한 줄, 영상 아래 설명에 남겨 뒀어요.",
-   "dur": 2.738,
-   "syllablesPerSec": 6.94,
+   "text": "두 번 보낸 걸 합친 글, 영상 아래 설명에 남겨 뒀어요.",
+   "dur": 3.015,
+   "syllablesPerSec": 6.63,
    "src": "N8.wav",
-   "key": "a9dfe6c744a5d63ab1a182a32b5322e5",
-   "words": 10
+   "key": "53bcfae57daee2416ebf22086794ca99",
+   "words": 11
   }
  ]
 }
