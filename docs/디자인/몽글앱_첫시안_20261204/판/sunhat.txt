@@ -1,0 +1,13 @@
+Use your image generation tool to create exactly ONE image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+IMAGE BRIEF — one still for a Korean-learning phone app that lives in the same world as our short videos: a needle-felt miniature diorama photographed with a macro lens, square 1:1, gentle depth of field, cosy handmade felt-and-wool textures everywhere, cute but not babyish (for young adults who are about to move to Korea).
+
+PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 74% of the image height, seen straight from the front: a little round felt sun wearing a flat hat. From top to bottom: one short upright red felt knob on the middle of the hat, a short solid stub standing straight up (not a ball, not a pompom); directly under it, one wide, flat, round cream felt hat brim seen exactly edge-on from the side, so it reads as one thick, flat, straight horizontal bar, a little wider than the sun; directly under the brim, one perfectly round warm-orange felt ball, the sun, with smooth plain felt. The sun has NO face, NO eyes, NO mouth, NO rays and NO glow.
+SILHOUETTE: the whole object must follow the letter shape in the second reference image: one short upright stroke on top, one flat horizontal bar under it, and one round shape below. Keep it simple and chunky so the shape reads at a glance.
+LIGHT: soft, even light from the upper left. Under the object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.
+
+Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) a letter shape — the silhouette and proportions the object must follow; never draw the letter itself, (3) an older picture of the same object from an earlier version of our app — keep its idea and colours (a warm-orange felt sun wearing a flat cream hat with a small red knob on top), but follow the letter shape more closely and make the felt cleaner and the edges crisp.
+
+Everything is needle-felt and wool craft, no glossy realistic surfaces. Absolutely no text, letters, numbers, clocks with digits, symbols, question marks, speech bubbles, emoji or watermarks anywhere (every sign, window, board and tag is blank). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no perforated panels, no bubbles). Keep open bead eyes plain glossy black with no whites.

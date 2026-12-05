@@ -72,6 +72,13 @@ TAIL_CHAEK = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign
               .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, and every book spine and cover is plain, with no title)")
               .replace("no sesame seeds, ", ""))
 
+# 7일째 학교. 길 그림의 학교 앞길은 자갈(빽빽한 점)이라 매끈한 모랫길로 바꿔 부른다
+REF_SCHOOL = REFS + " (3) the school — this is the same place on our app's map: copy its two chunky cream stone gate pillars, the two small open wooden gates, the deep navy signboard over the gate, the cream felt school building behind with its small square tower, warm lit windows and wide entrance steps, and the big round tree on the right; ignore the writing on its sign and the gravel on its path."
+REF_SCHOOLSIGN = REF_SCHOOL + " (4) the exact word for the sign — copy the shape, position and spacing of its six separate pieces, but make them out of thick cream felt. (5) another shop on the same street from the same app — match ONLY its camera height, distance, framing and sign size, so the two scenes feel like one street; do not copy its building, colours, books or letter."
+REF_DESKBOX = REFS + " (3) the same kind of scene in another place of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty surface in front of it; do not copy its crate, books, green edge or colours."
+REF_SUNHAT = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) a letter shape — the silhouette and proportions the object must follow; never draw the letter itself, (3) an older picture of the same object from an earlier version of our app — keep its idea and colours (a warm-orange felt sun wearing a flat cream hat with a small red knob on top), but follow the letter shape more closely and make the felt cleaner and the edges crisp."
+TAIL_HAKGYO = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 학교 on the school sign").replace("no sesame seeds", "no gravel, no pebbles")
+
 TAIL_RAMYEON = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 라면 on the ramen shop sign").replace("no sesame seeds", "no sesame seeds, no sliced green onion")
 
 PORTRAIT = "portrait 2:3"
@@ -293,6 +300,39 @@ LAYOUT, from top to bottom of the image: the top 28% is the soft background with
 LIGHT: soft warm late-morning light.
 SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a book should be, stands a little tea set on a small plain wooden tray: one small round sage-green felt teapot with a short spout and one short straight solid side handle (a plain stick, not a loop), and beside it one small handle-less sage-green felt teacup, like a Korean teacup, with one soft wavy wisp of white felt steam rising above it (not a circle, not a loop). The teapot is about as tall as Mongle. It must read at once as tea served at the counter instead of a book. Mongle stares at the tea set, baffled, as if it had asked for something else. No other objects on the counter.
 LAYOUT: Mongle and the tea set both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_BOOK),
+    # ── 일곱째 날, 학교(유호님 12-05 「웅 진행해」). 쪽지에 학만 써서 택시가 학(두루미)이 있는 못에 내려 준다 ──
+    # 오늘의 장면(7일째) — 간판 「학교」. ㅎ(꼭지와 가로획 한 조각, 동그라미 한 조각), ㅏ, 받침 ㄱ, 교의 ㄱ, ㅛ가 따로 떨어진 여섯 조각
+    "day7": (PORTRAIT, TAIL_HAKGYO, """PLACE: the little school in the school reference image, seen straight from the street in front of its gate: two chunky cream felt stone pillars, two small open wooden gates, a smooth plain sandy felt path leading in (no gravel, no pebbles), and behind it the cream felt school building with a small square tower, warm lit windows and a few wide entrance steps; the big round felt tree on the right, round green bushes beside the pillars.
+LIGHT: soft golden afternoon sun, a warm pale sky, long gentle shadows, the school windows glowing warm.
+SIGN: above the gate, held up between the two pillars, hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 학교 (the Korean word for 'school'). Copy them exactly from the word reference image: 학 on the left, made of ㅎ (a short upright tick standing on one flat bar, with one round ring under the bar — the tick-and-bar is one piece and the ring is another), ㅏ to the right of ㅎ (one tall upright stroke with one short stroke pointing RIGHT from its middle), and ㄱ underneath both of them (one flat bar whose right end bends straight down); 교 on the right, made of ㄱ on top (one flat bar whose right end bends down) and ㅛ under it (TWO short upright strokes standing on one long flat bar). They are six separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep navy felt.
+SCENE: MONGLE stands on the path just in front of the open gate, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus path) — buttons will sit there.""", REF_SCHOOLSIGN),
+
+    # 글자 만들기(7일째) — 교실 앞의 커다란 교탁. 학교를 다 만들면 몽글 머리에 학사모가 내려앉는다(desk7b.txt로 모자만 씌운다).
+    # 칠판은 짙어서 아는 조각이 묻히므로 만드는 판은 크림색 교탁 앞판이다. 위 가장자리를 정면 높이에서 봐 책상 위가 보이지 않게 한다
+    "desk7": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the front of a little felt classroom inside the same school. On the classroom floor stands one big felt teacher's desk, much bigger than the mascot: a low, wide, solid desk, wider than it is tall. Its front is one flat panel of warm oatmeal-cream felt with one thin honey-coloured wooden edge around it, and the panel reaches all the way down to the floor, so no legs show. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its top edge, so the top edge is one straight line and the desk top cannot be seen at all. The front is completely EMPTY — plain even felt with no letters, patches, buttons, drawers, handles, stitches or marks. Behind the desk, a big plain sage-green felt chalkboard on the wall (completely blank: no writing, no chalk marks, no drawings) and a tall window with warm afternoon light, softly out of focus.
+LIGHT: soft warm afternoon light from the left, even across the whole front of the desk.
+SCENE: MONGLE peeks over the top edge of the desk from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the edge, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is on or around the desk.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head; the flat front of the desk fills from 28% to 72% of the height and about 84% of the width; the bottom 28% is the plain wooden classroom floor in front of the desk, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the floor and on the front by the app, so keep both perfectly clear.""", REF_DESKBOX),
+
+    # 글자를 닮은 물건(7일째) — ㅎ은 모자 쓴 해(옛 한글 단계의 기억 그림과 같은 생각). 꼭지는 공이 아닌 짧은 기둥, 챙은 옆에서 본 납작한 막대
+    "sunhat": (SQUARE, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 74% of the image height, seen straight from the front: a little round felt sun wearing a flat hat. From top to bottom: one short upright red felt knob on the middle of the hat, a short solid stub standing straight up (not a ball, not a pompom); directly under it, one wide, flat, round cream felt hat brim seen exactly edge-on from the side, so it reads as one thick, flat, straight horizontal bar, a little wider than the sun; directly under the brim, one perfectly round warm-orange felt ball, the sun, with smooth plain felt. The sun has NO face, NO eyes, NO mouth, NO rays and NO glow.
+SILHOUETTE: the whole object must follow the letter shape in the second reference image: one short upright stroke on top, one flat horizontal bar under it, and one round shape below. Keep it simple and chunky so the shape reads at a glance.
+LIGHT: soft, even light from the upper left. Under the object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_SUNHAT),
+
+    # 몽글 도와주기(7일째) — 택시 기사에게 「학」만 보여 줘서 학(두루미)이 사는 못에 내렸다
+    "crane": (SQUARE, TAIL_NO_TEXT, """PLACE: the grassy edge of a small calm pond in a quiet felt park: a wide plain soft-green felt bank in front, smooth pale-blue felt water behind with a few slim reeds, and far behind, softly out of focus, a small park road where one small plain orange felt taxi waits with a blank cream roof light.
+LIGHT: soft golden afternoon light.
+SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the bank with its whole dome leaning back in surprise, eyes round. Right next to Mongle, to the right, stands one needle-felted red-crowned crane, about twice as tall as Mongle: a smooth white wool body, a long slender black neck, a small head with a white back and one small solid red felt patch on its crown, a long straight pale beak, plain glossy black bead eyes with no whites, two long thin dark legs, and a soft black plume of feathers at its tail. The crane stands calmly on the bank and looks down at Mongle. It must read at once as a crane, the tall elegant bird. Mongle stares up at the crane, baffled, as if it had asked to be taken somewhere else.
+LAYOUT: Mongle and the crane both sit in the middle band of the image, between 18% and 82% of its height; leave calm space all around them."""),
+
+    # 쪽지를 학교로 고치면 학교 앞에 내린다(간판은 몽글 뒤 카메라 쪽이라 그림에 없다)
+    "gotschool": (SQUARE, TAIL_NO_TEXT, """PLACE: just inside the open gate of the same little school: a smooth plain sandy felt path in front (no gravel, no pebbles), and the cream felt school building with its small square tower, warm lit windows and wide entrance steps, and the big round felt tree, softly out of focus behind. The signboard over the gate is behind the camera and not in the image.
+LIGHT: warm golden afternoon light.
+SCENE: MONGLE in close-up, centred, filling about half of the frame, caught in a small happy hop just above the path, its dome squashed a little wider, with a soft shadow on the path under it. Mongle keeps its normal plain glossy black bead eyes, open and round — NOT stars, NOT hearts, NOT closed, and no mouth. The joy shows only in the hop and the squash.
+LAYOUT: Mongle sits in the middle band of the image, between 25% and 80% of its height; leave calm space all around it.""", REF_SCHOOL),
 }
 
 
@@ -354,12 +394,20 @@ Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, 
     "dayend6": """Image 1 is the finished picture to edit.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball and the ramen bowl on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor between the mattress and the ramen bowl there now lies one small closed felt book with a smooth plain slate-blue cover, a cream page edge and one thin rose-pink ribbon bookmark peeking out. The cover has no title, letters or marks.""",
+    # 교탁 뒤 몽글 머리에 학사모(이 차이만 오려 내려앉힌다)
+    "desk7b": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, desk, empty front, wooden edge, floor, chalkboard, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the mascot now wears one small deep-navy felt graduation cap, sitting level on the very top of its dome: a flat square top on a short round band, with one short cream wool tassel hanging down at its right side. The cap is small, about half as wide as the mascot, and does not cover its eyes.""",
+    # 하루 끝(7일째): 같은 방에서 잠든 몽글이 학사모를 썼다(한 주의 끝)
+    "dayend7": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl and the book on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: the sleeping mascot now wears one small deep-navy felt graduation cap, sitting a little tilted on the very top of its dome: a flat square top on a short round band, with one short cream wool tassel hanging down at one side. The cap is small, about half as wide as the mascot, and does not cover its closed eyes.""",
 }
 
 
 def main():
     for name, (shape, tail, body, *refs) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4", "things5", "door5") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4", "things5", "door5", "sunhat") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
     for name, body in EDITS.items():
