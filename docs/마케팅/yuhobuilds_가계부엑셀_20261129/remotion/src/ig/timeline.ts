@@ -4,6 +4,8 @@
 /** 인스타 판(키워드 DM) 길이 · 게시글판 길이 — 끝 2.2초는 고정 엔딩. 원본 38.3초의 71% · 70%(나란히 70~140%). */
 export const LEN = 27.3;
 export const LEN_POST = 26.9;
+/** SYNK SHIFT 네이버 클립 판 길이 — 말 P2CLIP(3.152초)이 24.25에 끝나고 0.55초 뒤 SYNK SHIFT 엔딩 2.2초. */
+export const LEN_CLIP = 27.0;
 
 export const T = {
   // ① 결과 먼저 — P1 0.30 「손으로 쓴 가계부 한 쪽이, 막대그래프까지 든 엑셀 파일이 됐어요」
@@ -38,6 +40,8 @@ export const T = {
 /** 키워드 DM이 없는 판의 끝 — 말 P2G 「보낸 한 줄이랑 잘 찍는 법은, 게시글에 적어 뒀어요」. */
 export const P2G_AT = 21.1;
 export const TG = { word: 22.87 } as const; // 21.1 + 1.77
+/** SYNK SHIFT 네이버 클립 판의 끝 — 말 P2CLIP 「보낸 한 줄이랑 가릴 항목은, 아래 블로그 버튼에 정리해 두었어요.」(회차04_가계부엑셀/음성/P2CLIP.json). */
+export const TCLIP = { word: 22.7 } as const; // 21.1 + 1.602(「아래」)
 
 export const VO: { id: string; at: number }[] = [
   { id: 'P1', at: 0.3 },
@@ -115,9 +119,10 @@ export const SFX: { file: string; at: number; v: number }[] = [
 ];
 
 /** 끝 효과음 — 판마다 말 박자가 달라 따로 둔다. */
-export const SFX_END: Record<'dm' | 'post', { file: string; at: number; v: number }[]> = {
+export const SFX_END: Record<'dm' | 'post' | 'clip', { file: string; at: number; v: number }[]> = {
   dm: [{ file: 'tok', at: 22.68, v: 0.42 }],
   post: [{ file: 'tok', at: 22.87, v: 0.42 }],
+  clip: [{ file: 'tok', at: 22.7, v: 0.42 }],
 };
 
 export const BGM = { file: 'bgm.wav', vol: 0.42, fadeOut: 0.6 };

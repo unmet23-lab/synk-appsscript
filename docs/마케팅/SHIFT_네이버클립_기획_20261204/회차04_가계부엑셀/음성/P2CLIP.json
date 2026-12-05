@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2CLIP",
+ "text": "보낸 한 줄이랑 가릴 항목은, 아래 블로그 버튼에 정리해 두었어요.",
+ "dur": 3.152,
+ "words": [
+  {
+   "text": "보낸",
+   "start": 0.02,
+   "end": 0.237
+  },
+  {
+   "text": "한",
+   "start": 0.275,
+   "end": 0.364
+  },
+  {
+   "text": "줄이랑",
+   "start": 0.402,
+   "end": 0.671
+  },
+  {
+   "text": "가릴",
+   "start": 0.709,
+   "end": 0.914
+  },
+  {
+   "text": "항목은,",
+   "start": 0.951,
+   "end": 1.284
+  },
+  {
+   "text": "아래",
+   "start": 1.602,
+   "end": 1.73
+  },
+  {
+   "text": "블로그",
+   "start": 1.781,
+   "end": 2.024
+  },
+  {
+   "text": "버튼에",
+   "start": 2.063,
+   "end": 2.318
+  },
+  {
+   "text": "정리해",
+   "start": 2.356,
+   "end": 2.625
+  },
+  {
+   "text": "두었어요.",
+   "start": 2.663,
+   "end": 3.152
+  }
+ ],
+ "source": {
+  "key": "760ce7124b89a57a69e869f98dec5e66",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 3034,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

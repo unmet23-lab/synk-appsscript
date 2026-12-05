@@ -1,0 +1,30 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../음성계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 3034,
+  "lufs": -17
+ },
+ "made": "2026-12-05T10:50:36.271Z",
+ "lines": [
+  {
+   "id": "P2CLIP",
+   "text": "보낸 한 줄이랑 가릴 항목은, 아래 블로그 버튼에 정리해 두었어요.",
+   "dur": 3.152,
+   "syllablesPerSec": 8.25,
+   "src": "P2CLIP.wav",
+   "key": "760ce7124b89a57a69e869f98dec5e66",
+   "words": 10
+  }
+ ]
+}
