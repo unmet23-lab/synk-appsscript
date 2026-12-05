@@ -194,6 +194,12 @@ test('파일 이름에 Windows 장치 이름(aux, con, nul, prn, com1, lpt1 따�
   assert.match(read('scene.mjs').toString('utf8'), /strip\('shade\.webp', T\.aux\)/, '장면은 비친 자리와 그림자를 shade.webp에서 읽는다');
 });
 
+test('synk.im에 나가는 입체판 파일(시험과 문서 밖)의 글과 주석에 AI 이름을 쓰지 않는다: 공개 점검이 막는다', () => {
+  const bad = [], walk = d => { for (const e of readdirSync(d, {withFileTypes: true})) { const p = path.join(d, e.name); if (e.isDirectory()) walk(p); else if (/\.(mjs|js|css|json|html)$/.test(e.name) && !/\.test\.mjs$/.test(e.name) && /fable|claude|gpt|gemini|opus|sonnet|openai|anthropic|카본|제미나이|페이블|클로드/i.test(readFileSync(p, 'utf8'))) bad.push(path.relative(HERE, p)); } };
+  walk(HERE);
+  assert.deepEqual(bad, []);
+});
+
 const PACKS = path.join(HERE, 'packs');
 test('구운 팩: 모든 녹음 문장이 휴대폰과 PC로 있고, 소리 칸이 발음 규칙과 맞고, 크기가 정해진 안이다', {skip: !existsSync(path.join(PACKS, 'index.json'))}, () => {
   const index = json('packs/index.json');
