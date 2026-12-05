@@ -163,6 +163,8 @@ const wjDoneRoomOf=key=>wjDone.list.find(entry=>entry.key===key)?.room||'';
 
 // ── 순서에서 빠진 카드 알아채기: 단추를 누른 카드가 2분 안에 순서에서 빠지면 끝낸 카드로 센다 ──
 // 다시 나타난 카드(되돌리기)는 끝낸 카드에서 빼고 맨 앞으로 꺼낸다.
+// 처리가 받아들여졌을 때만 센다. 공유하신 게시물은 고른 쪽의 기다리는 결정으로 돌아왔을 때만 세고,
+// 고객 일과 대화 카드는 처리가 실패하면 marin-home.js가 wjActForget으로 누른 기록을 지운다(Fable F1).
 const wjSeen={user:null,keys:new Map(),acted:new Map()};
 const wjJust=new Set(); // 이번 그리기에서 막 끝낸 카드(넘기는 움직임과 방 오브제의 일을 한 번만 쓴다)
 const wjBeads=new Set(); // 날아가는 중인 구슬의 카드 키(끝낸 카드 줄에는 구슬이 닿은 뒤에 붙는다)
@@ -170,6 +172,14 @@ let wjLastTotal=0,wjWalletLate=false;
 function wjOfficeShown(){
   return wjHas&&Boolean(document.getElementById('ws-office'))&&typeof state!=='undefined'&&state.tab==='home'&&!(typeof workspaceInbox!=='undefined'&&workspaceInbox.open);
 }
+// 누른 결정이 받아들여졌는지. 공유하신 게시물은 서버가 그 줄을 내가 고른 쪽(적용 중, 버림)의 기다리는 결정으로 돌려줬을 때만이다.
+// 거절(409, 404)로 다시 받은 목록에서 그 줄이 빠지기만 한 때는 세지 않는다
+function wjActTook(key,act,model){
+  if(!key.startsWith('tip:'))return true;
+  return Array.isArray(model.notes)&&model.notes.some(note=>note.key===key&&note.row?.pending?.to===act.to);
+}
+// 처리가 실패하면 marin-home.js가 부른다. 그 카드가 다시 받은 목록에서 빠져도 끝낸 카드로 세지 않는다
+function wjActForget(key){wjSeen.acted.delete(String(key||''));}
 function wjTurnSeen(model){
   if(!model||!Array.isArray(model.items))return;
   wjJust.clear();
@@ -181,7 +191,7 @@ function wjTurnSeen(model){
     if(current.has(key))continue;
     const act=wjSeen.acted.get(key);
     wjSeen.acted.delete(key);
-    if(!act||now-act.at>WJ_DONE_WINDOW||!wjDoneAdd(key,info.room))continue;
+    if(!act||now-act.at>WJ_DONE_WINDOW||!wjActTook(key,act,model)||!wjDoneAdd(key,info.room))continue;
     wjJust.add(key);finished++;
     if(shown)wjBead(key,info.room,model.total);
     if(shown&&key.startsWith('tip:'))wjIsland(act.to==='버림'?'버리기로 정했어요':'적용하기로 정했어요',{undoRow:key.slice(4)});
@@ -506,12 +516,21 @@ function wjOfficeBind(root){
 function wjFit(){
   const deck=document.getElementById('ws-office-lead');if(!deck)return;
   const front=deck.querySelector('.wj-card[data-at="0"]:not(.is-leaving)');
-  if(!wjPhone()||!front){deck.style.removeProperty('--wj-card-h');return;}
+  front?.querySelector('.wj-body')?.style.removeProperty('-webkit-line-clamp');
+  if(!wjPhone()||!front){deck.style.removeProperty('--wj-card-h');if(front)wjBodyFit(front);return;}
   if(!deck.getClientRects().length)return;
   front.style.setProperty('height','auto');
   const height=front.offsetHeight;
   front.style.removeProperty('height');
   deck.style.setProperty('--wj-card-h',Math.max(240,Math.min(640,Math.ceil(height)))+'px');
+}
+// 넓은 화면의 카드 높이는 정해져 있어 단추가 두 줄이 되거나 창이 낮으면 본문이 줄 중간에서 잘릴 수 있다.
+// 그때는 온전히 보이는 줄 수만큼만 보이고 끝에 말줄임표를 단다(Fable F5)
+function wjBodyFit(card){
+  const body=card.querySelector('.wj-body');if(!body||!body.getClientRects().length)return;
+  const line=parseFloat(getComputedStyle(body).lineHeight)||0;
+  if(!line||body.scrollHeight<=body.clientHeight+1)return;
+  body.style.setProperty('-webkit-line-clamp',String(Math.max(1,Math.floor((body.clientHeight+1)/line))));
 }
 function wjOfficeLayout(){
   const goo=document.getElementById('wj-goo');
@@ -544,7 +563,6 @@ function wjIsland(text,{undoRow=''}={}){
   el.innerHTML=`<span class="wj-island-ok" aria-hidden="true">${WJ_CHECK}</span><span class="wj-island-t">${wjEsc(text)}</span>${undoRow?`<button type="button" data-tip-action="undo" data-tip-row="${wjEsc(undoRow)}">되돌리기</button>`:''}`;
   wjIslandPlace(el);
   el.inert=false;el.classList.remove('is-on');void el.offsetWidth;el.classList.add('is-on');
-  document.getElementById('toast')?.classList.remove('show','visible');
   clearTimeout(wjIslandT);wjIslandT=setTimeout(wjIslandHide,undoRow?5200:3200);
 }
 function wjIslandHide(){
@@ -585,6 +603,7 @@ function wjOnClick(event){
   const node=event.target&&typeof event.target.closest==='function'?event.target.closest('[data-wj]'):null;if(!node)return;
   const kind=node.dataset.wj;
   if(kind==='foot'){event.preventDefault();const side=node.closest('.ws-side');wjFootSet(side,side?.dataset.foot!=='open',{animate:true});return;}
+  if(kind==='dock-down'){const sc=node.closest('.ws-side')?.querySelector('.ws-side-scroll');sc?.scrollBy?.({top:Math.max(48,sc.clientHeight*.6),behavior:wjReduced()?'auto':'smooth'});return;}
   if(typeof wsOffice==='undefined'||typeof workspaceTurnPaint!=='function')return;
   if(kind==='room'){wjRoomPick(node);return;}
   if(kind==='room-all'){
@@ -599,6 +618,23 @@ function wjOnKey(event){
   if(event.key!=='Escape'||!wjFootOpen)return;
   wjFootSet(document.querySelector('.synk-workspace .ws-side'),false,{focus:true});
 }
+// ── 독의 메뉴 줄이 독보다 길면 아래 가장자리에 화살표를 띄우고, 고른 칸은 가려지지 않게 둔다(Fable F3) ──
+let wjDockKey=null;
+function wjDockEdge(){
+  const side=document.querySelector('.synk-workspace .ws-side'),sc=side?.querySelector('.ws-side-scroll');
+  if(!side||!sc)return;
+  if(sc.clientHeight>0&&sc.scrollHeight-sc.clientHeight-sc.scrollTop>6)side.dataset.moreDown='1';else delete side.dataset.moreDown;
+}
+// 화면을 옮겼거나 다시 그리며 맨 위로 돌아갔으면 고른 칸이 보일 만큼만 내린다(사용자가 내려 둔 자리는 다시 그릴 때 workspace.js가 되돌린다)
+function wjDockReveal(){
+  const sc=document.querySelector('.synk-workspace .ws-side .ws-side-scroll');if(!sc)return;
+  const link=sc.querySelector('.ws-side-link[aria-current="page"]'),key=link?wjTargetKey(link):'';
+  const moved=key!==wjDockKey;wjDockKey=key;
+  if(!link||!sc.clientHeight||!(moved||sc.scrollTop===0))return;
+  const top=link.offsetTop,bottom=top+link.offsetHeight,edge=28;
+  if(bottom>sc.scrollTop+sc.clientHeight-edge)sc.scrollTop=bottom-sc.clientHeight+edge;
+  else if(top<sc.scrollTop)sc.scrollTop=Math.max(0,top-8);
+}
 let wjBound=false,wjResizeRaf=0;
 function wjBind(){
   if(wjBound||!wjHas)return;
@@ -606,15 +642,21 @@ function wjBind(){
   document.addEventListener('click',wjOnCapture,true);
   document.addEventListener('click',wjOnClick);
   document.addEventListener('keydown',wjOnKey);
+  document.addEventListener('scroll',event=>{if(event.target?.classList?.contains('ws-side-scroll'))wjDockEdge();},{capture:true,passive:true});
   window.addEventListener('resize',()=>{
     if(typeof requestAnimationFrame!=='function')return;
     cancelAnimationFrame(wjResizeRaf);
     wjResizeRaf=requestAnimationFrame(()=>{
       const shell=document.querySelector('.app-shell.synk-workspace');if(shell)wjPillsSync(shell);
+      wjDockEdge();
       if(document.getElementById('ws-office'))wjOfficeLayout();
     });
   },{passive:true});
   if(typeof MutationObserver==='function'&&document.documentElement)new MutationObserver(wjOnTheme).observe(document.documentElement,{attributes:true,attributeFilter:['data-lobby-theme']});
+  // 글꼴이 늦게 닿으면 줄 바꿈이 달라지니 카드 높이, 본문 줄 수, 독 화살표를 한 번 더 맞춘다
+  const refit=()=>{wjDockEdge();if(document.getElementById('ws-office'))wjOfficeLayout();};
+  document.fonts?.ready?.then?.(refit);
+  document.fonts?.addEventListener?.('loadingdone',refit);
 }
 
 // ── 화면을 새로 그린 뒤(workspace.js의 syncWorkspaceToolsDrawer 끝에서 부른다) ──
@@ -624,6 +666,7 @@ function wjAfterRender(){
   const shell=document.querySelector('.app-shell.synk-workspace');if(!shell)return;
   wjPillsSync(shell);
   wjFootSync(shell);
+  wjDockReveal();wjDockEdge();
   const office=document.getElementById('ws-office');
   if(office&&!office._wj&&typeof workspaceTurnModel==='function'){
     let model=null;try{model=workspaceTurnModel();}catch{}

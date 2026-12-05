@@ -84,6 +84,8 @@ html[data-lobby-theme="paper"] .synk-workspace{--gf:#FED027;--gh:#fff;--gb:#7A53
 .synk-workspace :is(.wj-jb,.wj-wb):active{transform:scale(.95,.9);transition-duration:.09s;transition-timing-function:ease-out}
 .synk-workspace :is(.wj-jb,.wj-wb,.wj-tb):disabled{opacity:.48;cursor:wait;transform:none}
 
+/* 독 아래 화살표는 넓은 화면의 독에만 선다(휴대폰 메뉴에서는 숨긴다) */
+.synk-workspace .ws-side-down{display:none}
 /* ── 넓은 화면: 유리 독 ── */
 @media (min-width:761px){
   .app-shell.synk-workspace{--ws-side-w:112px}
@@ -160,6 +162,16 @@ html[data-lobby-theme="paper"] .synk-workspace{--gf:#FED027;--gh:#fff;--gb:#7A53
   .synk-workspace .ws-side-more{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;width:64px;min-height:56px;margin:6px 0 0;padding:6px 2px;border:0;border-radius:22px;
     background:transparent;color:color-mix(in srgb,var(--lobby-fg) 86%,transparent);font:600 11.5px/1 var(--ws-sans);cursor:pointer;transition:color .25s,background-color .25s,box-shadow .25s}
   .synk-workspace .ws-side-more svg.ws-gi{width:26px;height:26px}
+  /* 메뉴 줄이 독보다 길면 줄 아래 가장자리에 「아래에 더 있어요」 화살표를 띄운다. 누르면 남은 칸 쪽으로 내린다(Fable F3) */
+  .synk-workspace .ws-side-down{display:block;position:relative;z-index:2;width:100%;height:0}
+  .synk-workspace .ws-side-down>span{position:absolute;left:50%;bottom:4px;display:grid;place-items:center;width:30px;height:20px;margin-left:-15px;border-radius:999px;cursor:pointer;color:var(--lobby-fg);
+    background:rgba(255,255,255,.6);box-shadow:inset 0 1px 0 rgba(255,255,255,.8),0 0 0 .5px rgba(var(--lobby-shade),.14),0 4px 10px -6px rgba(var(--lobby-shade),.5);
+    opacity:0;pointer-events:none;transform:translateY(4px);transition:opacity .2s,transform .3s var(--wj-soft,cubic-bezier(.2,.8,.2,1)),background-color .2s}
+  .synk-workspace .ws-side[data-more-down] .ws-side-down>span{opacity:1;pointer-events:auto;transform:none}
+  .synk-workspace .ws-side-down>span:hover{background:rgba(255,255,255,.85)}
+  .synk-workspace .ws-side-down svg{width:16px;height:16px}
+  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span{background:rgba(255,255,255,.14);box-shadow:inset 0 1px 0 rgba(255,255,255,.18),0 0 0 .5px rgba(255,255,255,.1)}
+  html[data-lobby-theme="night"] .synk-workspace .ws-side-down>span:hover{background:rgba(255,255,255,.24)}
   .synk-workspace .ws-side-more:hover{color:var(--lobby-fg)}
   .synk-workspace .ws-side-more:is([aria-expanded="true"],[data-here="1"]){color:var(--lobby-label);background:var(--wj-pill);box-shadow:var(--wj-pill-shadow);--gf:#FED027;--gh:rgba(255,255,255,.9);--gb:#7A5300;--go:.3}
 
@@ -201,14 +213,25 @@ html[data-lobby-theme="paper"] .synk-workspace{--gf:#FED027;--gh:#fff;--gb:#7A53
   .synk-workspace:not([data-view="home"]) .ws-subnav{background:transparent;border-radius:0;border-bottom:0;color:inherit}
   .synk-workspace:not([data-view="home"]) .workspace-body:has(>.ws-subnav) .workspace-main{border-radius:28px}
 }
-/* 낮은 창에서는 메뉴 칸을 조금 좁혀 사원증과 아래 단추가 잘리지 않게 한다 */
-@media (min-width:761px) and (max-height:652px){
-  .synk-workspace .ws-side-link{min-height:52px;padding-top:5px;padding-bottom:5px}
+/* 창 높이가 1040 이하이면 메뉴 칸을 조금 좁혀 관리자 메뉴 열한 칸이 900 높이 창에도 다 들어가게 한다(Fable F3) */
+@media (min-width:761px) and (max-height:1040px){
+  .synk-workspace .ws-side-link{min-height:52px;gap:3px;padding-top:5px;padding-bottom:5px}
+  .synk-workspace .ws-side-scroll{padding-bottom:14px}
   .synk-workspace .ws-side-list{gap:2px}
   .synk-workspace .ws-side-find{margin-top:8px;height:34px}
   .synk-workspace .ws-side-scroll{margin-top:8px}
   .synk-workspace .ws-side-find::after{bottom:-9px}
   .synk-workspace .ws-side-more{min-height:50px}
+}
+/* 820 이하에서는 칸을 한 번 더 줄인다. 그래도 넘치는 칸은 줄 아래 화살표로 알린다 */
+@media (min-width:761px) and (max-height:820px){
+  .synk-workspace .ws-side-me{height:62px;padding-top:8px}
+  .synk-workspace .ws-side-scroll{padding-bottom:12px}
+  .synk-workspace .ws-side-link{min-height:46px;gap:3px;padding-top:4px;padding-bottom:4px;font-size:10.5px}
+  .synk-workspace .ws-side-ic,.synk-workspace .ws-side-ic svg.ws-gi{width:22px;height:22px}
+  .synk-workspace .ws-side-ic .ws-obj-ic{width:26px;height:26px}
+  .synk-workspace .ws-side-scroll .ws-side-head{margin:8px auto 6px}
+  .synk-workspace .ws-side-more{min-height:46px;margin-top:4px}
 }
 /* 눕힌 휴대폰처럼 아주 낮은 창: 사원증은 얼굴만 남기고(이름은 단추 이름표에 있다) 칸을 더 줄여 메뉴가 네 칸은 보이게 한다 */
 @media (min-width:761px) and (max-height:480px){
@@ -333,6 +356,8 @@ html[data-lobby-theme="night"] .synk-workspace a.wj-row:hover{background:rgba(25
 .synk-workspace .wj-row .wj-go{grid-column:2;grid-row:1/span 2;display:inline-flex;align-items:center;height:34px;padding:0 14px;border:0;border-radius:999px;white-space:nowrap;cursor:pointer;font:600 13px/1 var(--ws-sans);color:var(--lobby-label);
   background:linear-gradient(180deg,#fff,#F7F4EC);box-shadow:inset 0 1px 0 #fff,0 0 0 .5px rgba(0,0,0,.09),0 1px 2px rgba(0,0,0,.06)}
 /* 못 불러온 줄은 글은 판 글 색 그대로 두고 앞에 빨간 점 하나로 알린다(노랑 위 빨간 글은 읽기 어렵다) */
+/* 머리 글 없이 한 줄뿐인 줄은 단추를 그 한 줄에만 세워 글과 단추의 가운데가 맞게 한다(Fable F4) */
+.synk-workspace .wj-row:not(:has(>.wj-row-k)) .wj-go{grid-row:1}
 .synk-workspace .wj-row.is-failed .wj-row-k{display:inline-flex;align-items:center;gap:6px;color:var(--lobby-fg)}
 .synk-workspace .wj-row.is-failed .wj-row-k::before{content:"";flex:none;width:7px;height:7px;border-radius:50%;background:var(--wj-wait)}
 
@@ -461,6 +486,16 @@ html[data-lobby-theme="night"] .synk-workspace a.wj-row:hover{background:rgba(25
 @container wj-tx (max-width:310px){
   .synk-workspace .wj-acts{gap:8px}
   .synk-workspace .wj-acts :is(.wj-jb,.wj-wb){padding-left:15px;padding-right:15px;font-size:14px}
+}
+/* 단추가 셋인 카드(고객 일의 승인하기, 더 고치기, 고객 화면에서 열기)는 글 칸이 조금 더 넓을 때부터 단추를 줄여 한 줄에 둔다(Fable F5) */
+@container wj-tx (max-width:360px){
+  .synk-workspace .wj-acts:has(>:nth-child(3)){gap:8px}
+  .synk-workspace .wj-acts:has(>:nth-child(3)) :is(.wj-jb,.wj-wb){padding-left:15px;padding-right:15px;font-size:14px}
+  .synk-workspace .wj-acts:has(>:nth-child(3)) .wj-tb{padding-left:8px;padding-right:8px;font-size:13px}
+}
+@container wj-tx (max-width:300px){
+  .synk-workspace .wj-acts:has(>:nth-child(3)){gap:6px}
+  .synk-workspace .wj-acts:has(>:nth-child(3)) .wj-tb{padding-left:6px;padding-right:6px}
 }
 
 /* 방 선반: 유리 턱 위에 젤리 오브제 여섯이 선다 */

@@ -841,15 +841,17 @@ function wsInboxPaint(model=workspaceTurnModel(),{focus=''}={}){
 // 받은편지함이 열려 있으면 그 상세를, 아니면 사무실 카드 묶음을 다시 그린다
 function wsTurnRepaint(){if(workspaceInbox.open)wsInboxPaint();else workspaceTurnPaint();}
 function wsFindItem(key){const model=workspaceTurnModel();return model.items.find(item=>item.key===key)||model.notes.find(item=>item.key===key)||null;}
+// 처리가 실패하면 젤리 겉(workspace-jelly.js)에 누른 기록을 지우라고 알린다. 그 카드가 순서에서 빠져도 끝낸 카드로 세지 않는다(Fable F1)
+function wsActForget(key){if(typeof wjActForget==='function')wjActForget(key);}
 async function wsClientAct(target){
   const item=wsFindItem(target.dataset.key);if(!item||item.kind!=='client'||workspaceTurn.busy.has(item.key))return;
   const action=target.dataset.workflow,data=item.data;let note='';
-  if(action==='request_changes'){const field=document.getElementById('ws-client-note');note=field?.value.trim()||'';if(!note){notify('무엇을 더 고칠지 적어 주세요.');field?.focus();return;}}
+  if(action==='request_changes'){const field=document.getElementById('ws-client-note');note=field?.value.trim()||'';if(!note){wsActForget(item.key);notify('무엇을 더 고칠지 적어 주세요.');field?.focus();return;}}
   workspaceTurn.busy.add(item.key);wsTurnRepaint();
   try{
     await api('/api/client-workflow',{projectId:data.projectId,messageId:data.messageId,revision:data.revision,action,...(note?{note}:{})});
     workspaceInbox.noteFor='';notify(['start','reopen'].includes(action)?'시작했어요. 이 일은 순서에 그대로 있어요.':'처리했어요. 다음 일로 넘어갈게요.');
-  }catch(error){if(error?.code==='SESSION_CHANGED')return;notify(error.message||'처리하지 못했어요. 잠시 뒤 다시 해 주세요.');}
+  }catch(error){wsActForget(item.key);if(error?.code==='SESSION_CHANGED')return;notify(error.message||'처리하지 못했어요. 잠시 뒤 다시 해 주세요.');}
   finally{
     const slot=workspaceTurn.clients;workspaceTurn.busy.delete(item.key);slot.at=0;slot.request++;slot.loading=false;await wsLoadClients();
     // 끝난 일이 빠지면 다음 일이 열려 있다. 초점은 그 제목으로(눌렀던 단추는 새로 그려져 사라졌다).
@@ -905,6 +907,8 @@ async function wsChatPatch(item,stage){
   }catch{if(!current())return;message='메신저에 닿지 못했어요. 잠시 뒤 다시 해 주세요.';}
   finally{
     busy.delete(key);
+    // 바꾸지 못했으면 이 카드가 새로 읽은 목록에서 빠져도 끝낸 카드로 세지 않는다(Fable F1)
+    if(!done)wsActForget(key);
     const sameUser=Boolean(state.user)&&state.user.id===stamp.userId;
     if(sameUser&&workspaceInbox.chatConfirm===key)workspaceInbox.chatConfirm='';
     // 같은 계정이면 로그인 세대가 바뀌었어도 새로 읽고 다시 그린다(검수 FA1). 다른 계정이면 꺼진 단추만 걷어 낸다.

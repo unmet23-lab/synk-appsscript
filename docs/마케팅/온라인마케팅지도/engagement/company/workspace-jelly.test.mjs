@@ -3,6 +3,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
+import vm from 'node:vm';
 
 const read = rel => fs.readFileSync(new URL(rel, import.meta.url), 'utf8');
 const css = read('./public/workspace-jelly.css');
@@ -113,6 +114,31 @@ test('small text on the yellow, paper and night rooms keeps 4.5:1, and white cou
   const hex = /--wj-wait:#([0-9A-F]{6})/i.exec(base)[1], wait = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16));
   assert.ok(ratio([255, 255, 255], wait) >= 4.5, 'white count on the waiting red ' + ratio([255, 255, 255], wait).toFixed(2));
   assert.ok(ratio(wait, yellow) >= 3, 'the waiting dot stands out from the yellow ' + ratio(wait, yellow).toFixed(2));
+});
+
+// 12-05 Fable F1: 끝낸 카드는 처리가 받아들여졌을 때만 센다. 공유하신 게시물은 고른 쪽의 기다리는 결정으로 돌아와야 하고,
+// 실패한 누름은 marin-home.js가 wjActForget으로 지운다.
+test('a finished card counts only when the decision was taken, and a failed press is forgotten', () => {
+  const storage = new Map();
+  const context = vm.createContext({ state: { user: { id: 'u1' } }, sessionStorage: { getItem: key => storage.get(key) ?? null, setItem: (key, value) => storage.set(key, String(value)) }, Intl, Date, wsOffice: { room: '', pin: '' } });
+  const run = source => vm.runInContext(source, context);
+  run(jelly);
+  const tip = { key: 'tip:7', room: 'desk' }, client = { key: 'client:c1', room: 'pulse' };
+  const seen = (items, notes = []) => run(`wjTurnSeen(${JSON.stringify({ items, notes, total: items.length })})`);
+  const done = () => [...run('wjDoneList().map(entry=>entry.key)')];
+  const press = (key, to) => run(`wjSeen.acted.set(${JSON.stringify(key)},{at:Date.now()${to ? `,to:${JSON.stringify(to)}` : ''}})`);
+  seen([tip, client]); press('tip:7', '적용 중'); seen([client]);
+  assert.deepEqual(done(), [], 'a tip that only dropped out of a reloaded list (409, 404) is not finished');
+  seen([tip, client]); press('tip:7', '적용 중'); seen([client], [{ key: 'tip:7', row: { pending: { to: '버림', claimed: false } } }]);
+  assert.deepEqual(done(), [], 'a tip that came back waiting on the other side is not mine');
+  seen([tip, client]); press('tip:7', '적용 중'); seen([client], [{ key: 'tip:7', row: { pending: { to: '적용 중', claimed: false } } }]);
+  assert.deepEqual(done(), ['tip:7'], 'a tip that came back waiting on the chosen side is finished');
+  press('client:c1'); run("wjActForget('client:c1')"); seen([]);
+  assert.deepEqual(done(), ['tip:7'], 'a forgotten press does not count');
+  seen([client]); press('client:c1'); seen([]);
+  assert.deepEqual(done(), ['tip:7', 'client:c1'], 'a press that went through counts');
+  // 알림 섬은 받아들여진 결정에만 뜨므로 오류 알림을 지우지 않는다
+  assert.doesNotMatch(jelly, /getElementById\('toast'\)/, 'the island leaves other notices alone');
 });
 
 test('the jelly script keeps to wj names and finds the office functions it paints with', () => {

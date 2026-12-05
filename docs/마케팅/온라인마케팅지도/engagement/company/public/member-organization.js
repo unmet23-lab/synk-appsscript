@@ -547,17 +547,21 @@ document.addEventListener('submit', async event => {
 });
 // 창이 벽 옆에 서는 넓은 화면인지. 휴대폰에서는 창이 아래에서 올라오는 시트라 위쪽 바탕을 누르면 창이 닫혀야 한다(카본 B1)
 function organizationBeside() { return typeof matchMedia !== 'function' || matchMedia('(min-width: 761px)').matches; }
-// 넓은 화면에서 바탕을 누른 자리에 다른 사원증이 있으면 창을 그 직원으로 바꾼다. 쓰던 업무 정보가 있으면 잃지 않게 그대로 둔다
+// 바탕을 누르면 창이 닫히고(app.js), 넓은 화면에서 누른 자리에 다른 사원증이 있으면 창을 그 직원으로 바꾼다.
+// 저장하지 않은 업무 정보가 있으면 어느 쪽도 하지 않고 알린다. 넓은 화면의 바탕은 투명해서 빈 자리를 잘못 누르기 쉽다(Fable F2)
 document.addEventListener('click', event => {
-  if (!event.target?.classList?.contains('org-sheet-backdrop') || !organizationBeside()) return;
-  const tag = organizationTagAt(event.clientX, event.clientY);
-  if (!tag || tag.dataset.id === organizationView.openId) return;
-  event.stopPropagation();
+  if (!event.target?.classList?.contains('org-sheet-backdrop')) return;
   const form = overlay.querySelector('[data-org-form]');
-  if (form && (form._organizationPending || !organizationSameDraft(organizationReadDraft(form), form._organizationBase || {}))) {
-    notify('작성 중인 업무 정보가 있어요. 저장하거나 창을 닫은 뒤 다른 직원을 골라 주세요.');
+  const unsaved = Boolean(form) && !organizationSameDraft(organizationReadDraft(form), form._organizationBase || {});
+  const tag = organizationBeside() ? organizationTagAt(event.clientX, event.clientY) : null;
+  const other = Boolean(tag) && tag.dataset.id !== organizationView.openId;
+  if (unsaved || (other && form?._organizationPending)) {
+    event.stopPropagation();
+    notify(other ? '작성 중인 업무 정보가 있어요. 저장하거나 창을 닫은 뒤 다른 직원을 골라 주세요.' : '작성 중인 업무 정보가 있어요. 저장하거나 닫기 단추로 닫아 주세요.');
     return;
   }
+  if (!other) return;
+  event.stopPropagation();
   state.returnFocus = tag.querySelector('.org-tag-open') || state.returnFocus;
   organizationPress(tag);
   organizationDetail(tag.dataset.id);

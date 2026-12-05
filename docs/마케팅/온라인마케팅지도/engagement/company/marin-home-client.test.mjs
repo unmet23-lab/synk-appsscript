@@ -1157,7 +1157,7 @@ test('11-25 메신저 할 일은 서버가 준 단계만 처리 화면 안의 �
 
 test('11-25 메신저 할 일 단계 바꾸기는 회사 CSRF로 메신저 PATCH 한 번을 보내고, 새로 읽어 끝난 일이면 다음 일로 넘어간다',async()=>{
   const {f,calls,box}=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});
-  const before=calls.length;
+  const before=calls.length,forgot=[];f.context.wjActForget=key=>forgot.push(key);
   await f.run("wsChatPatch(wsFindItem('chat:t1'),'done')");assert.equal(calls.length,before,'허락되지 않은 단계는 보내지 않는다');
   box.reply={today:{groups:{}},remaining:{groups:{}}};
   await f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");
@@ -1168,6 +1168,7 @@ test('11-25 메신저 할 일 단계 바꾸기는 회사 CSRF로 메신저 PATCH
   assert.equal(calls.slice(calls.indexOf(patch)+1).filter(call=>call.url==='/messenger/api/workday').length,1,'끝나면 할 일을 한 번 새로 읽는다');
   assert.match(String(f.notifications.at(-1)),/수락했어요\. 남은 일이 없어요/,'마지막 일이면 다음 일로 간다고 하지 않는다(Fable F2)');
   assert.equal(f.run('workspaceTurn.busy.size'),0);
+  assert.equal(forgot.length,0,'바뀐 일은 끝낸 카드로 셀 수 있게 누른 기록을 둔다(12-05 Fable F1)');
   // 남은 일이 있으면 다음 일, 다시 읽기가 실패하면 그 사실을 알린다.
   const two=await chatFixture({reply:[chatTask('t1','requested',['accepted']),chatTask('t3','requested',['accepted'])]});
   two.box.reply={today:{groups:{reply:[chatTask('t3','requested',['accepted'])]}},remaining:{groups:{}}};
@@ -1199,7 +1200,9 @@ test('11-26 PATCH 도중 계정이 바뀌면 옛 응답이 새 계정의 busy ·
 test('11-25 메신저 할 일 단계 바꾸기가 409 · 401이면 알리고 새로 읽되 회사 로그인은 그대로이고, 수정 요청은 바꾼 뒤 그 대화를 연다',async()=>{
   for(const [status,text] of [[409,/그사이 다른 사람이 이 일을 바꿨어요/],[401,/메신저 로그인이 끝났어요/],[500,/서버 글/]]){
     const {f,calls,box}=await chatFixture({reply:[chatTask('t1','requested',['accepted'])]});box.patch=status;
+    const forgot=[];f.context.wjActForget=key=>forgot.push(key);
     await f.run("wsChatPatch(wsFindItem('chat:t1'),'accepted')");
+    assert.deepEqual(forgot,['chat:t1'],String(status)+': 바꾸지 못한 일은 누른 기록을 지워 끝낸 카드로 세지 않는다(12-05 Fable F1)');
     assert.match(String(f.notifications.at(-1)),text,String(status));
     assert.ok(f.state.user,'회사 로그인은 그대로');assert.ok(calls.some(call=>call.method==='GET'&&call.url==='/messenger/api/workday'&&calls.indexOf(call)>calls.findIndex(c=>c.method==='PATCH')),'새로 읽는다');
     assert.ok(f.run("Boolean(wsFindItem('chat:t1'))"),'일은 순서에 남는다');assert.equal(f.run('workspaceInbox.chatConfirm'),'','실패해도 확인 창은 닫힌다');
@@ -1210,4 +1213,30 @@ test('11-25 메신저 할 일 단계 바꾸기가 409 · 401이면 알리고 새
   assert.deepEqual(JSON.parse(calls.find(call=>call.method==='PATCH').body),{revision:3,stage:'changes'});
   assert.deepEqual(plain(opened),[{type:'messenger',label:'대화',channelId:'ch1',messageId:'m-t2'}]);
   assert.match(String(f.notifications.at(-1)),/수정 요청으로 바꿨어요\. 대화에서 고칠 점을 남겨 주세요/);
+});
+
+// 12-05 Fable F1: PULSE 고객 일 처리가 실패하거나 보내지 않았으면 젤리 겉에 누른 기록을 지우라고 알린다. 처리되면 그대로 둔다.
+test('a failed or unsent client action asks the jelly shell to forget the press, a taken one keeps it',async()=>{
+  for(const fail of [true,false]){
+    const {f}=turnFixture();const forgot=[];f.context.wjActForget=key=>forgot.push(key);
+    const read=f.run('wsLoadClients()');
+    f.requests.find(row=>row.path==='/api/client-workflow').resolve({items:[{id:'c1',group:'review',reviewerId:f.state.user.id,title:'편집본 확인',projectId:'p1',messageId:'m1',revision:1}]});
+    await read;
+    const acting=f.run("wsClientAct({dataset:{key:'client:c1',workflow:'accept'}})");
+    const post=f.requests.find(row=>row.path==='/api/client-workflow'&&row.body);
+    assert.equal(post.body.action,'accept');
+    if(fail)post.reject(Object.assign(new Error('그사이 다른 사람이 처리했어요.'),{status:409}));else post.resolve({ok:true});
+    await tick();await tick();
+    f.requests.filter(row=>row.path==='/api/client-workflow'&&!row.body).at(-1).resolve({items:[]});
+    await acting;
+    assert.deepEqual(forgot,fail?['client:c1']:[],fail?'409: the press is forgotten':'taken: the press stays');
+    if(!fail)continue;
+    // 고칠 점을 적지 않은 「더 고치기」는 보내지 않고 누른 기록도 지운다
+    f.requests.find(row=>row.path==='/api/client-workflow'&&!row.body)?.resolve?.({items:[]});
+    f.run("workspaceTurn.clients.data={items:[{id:'c2',group:'review',reviewerId:state.user.id,title:'다시 볼 일',projectId:'p2',messageId:'m2',revision:1}]}");
+    const sent=f.requests.length;forgot.length=0;
+    await f.run("wsClientAct({dataset:{key:'client:c2',workflow:'request_changes'}})");
+    assert.equal(f.requests.length,sent,'nothing is sent without a note');
+    assert.deepEqual(forgot,['client:c2'],'the unsent press is forgotten');
+  }
 });

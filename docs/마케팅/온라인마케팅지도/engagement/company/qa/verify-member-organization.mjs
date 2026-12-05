@@ -316,6 +316,22 @@ try {
   await page.locator('#overlay .org-sheet').waitFor({state:'detached'});
   await page.waitForFunction(id=>document.activeElement?.matches?.(`[data-org-action="detail"][data-id="${id}"]`)===true,lab.id,{timeout:3000}).catch(()=>{});
   check('Escape closes the side panel, clears the picked badge and returns focus to that badge',await page.locator('.organization-page .org-tag[data-picked]').count()===0&&await page.evaluate(id=>document.activeElement?.matches?.(`[data-org-action="detail"][data-id="${id}"]`)===true,lab.id));
+  // 12-05 Fable F2: a click on the clear backdrop beside the panel keeps an unsaved work note; with nothing unsaved it closes the panel.
+  const backdropKeepsDraft=async label=>{
+    await page.locator(`[data-org-action="detail"][data-id="${lab.id}"]`).click();
+    await page.locator('#overlay .org-sheet').waitFor();await settled();
+    const before=await page.locator('[name="responsibilities"]').inputValue(),edited=before+'\n바탕을 눌러도 남을 줄';
+    await page.locator('[name="responsibilities"]').fill(edited);
+    const spot=await page.evaluate(()=>{const sheet=document.querySelector('#overlay .org-sheet').getBoundingClientRect();for(let y=24;y<innerHeight-24;y+=24)for(let x=24;x<innerWidth-24;x+=24){if(x>=sheet.left&&x<=sheet.right&&y>=sheet.top&&y<=sheet.bottom)continue;const top=document.elementFromPoint(x,y);if(top?.classList?.contains('org-sheet-backdrop')&&!organizationTagAt(x,y))return {x,y};}return null;});
+    assert.ok(spot,label+': a blank backdrop spot');
+    await page.mouse.click(spot.x,spot.y);await page.waitForTimeout(250);
+    check(label+': backdrop click keeps the panel and the unsaved work note',await page.locator('#overlay .org-sheet').count()===1&&await page.locator('[name="responsibilities"]').inputValue()===edited&&/작성 중인 업무 정보가 있어요/.test(await page.locator('#toast').textContent()));
+    await page.locator('[name="responsibilities"]').fill(before);
+    await page.mouse.click(spot.x,spot.y);
+    await page.locator('#overlay .org-sheet').waitFor({state:'detached'});
+    check(label+': backdrop click closes the panel when nothing is unsaved',await page.locator('.organization-page .org-tag[data-picked]').count()===0);
+  };
+  await backdropKeepsDraft('PC');
   await page.locator('[data-org-action="layout"][data-org-layout="list"]').click();
   check('list layout shows the same people as the wall',await page.locator('.org-wall[data-layout="list"] .org-tag').count()===6&&await page.locator('[data-org-action="layout"][data-org-layout="list"]').getAttribute('aria-pressed')==='true');
   await page.locator('[data-org-action="layout"][data-org-layout="wall"]').click();
@@ -327,6 +343,7 @@ try {
   check('mobile detail rises from the bottom with the save button in thumb reach',bottomSheet.flush&&bottomSheet.full&&bottomSheet.reach&&bottomSheet.hit);
   await page.locator('[data-action="close-modal"]').first().click();
   await page.locator('#overlay .org-sheet').waitFor({state:'detached'});
+  await backdropKeepsDraft('mobile');
   for (const [width, height] of [[1440,1000],[390,844],[844,390]]) {
     await page.setViewportSize({ width, height });
     await page.screenshot({ path: join(output, `directory-${width}x${height}.png`), fullPage: true });
