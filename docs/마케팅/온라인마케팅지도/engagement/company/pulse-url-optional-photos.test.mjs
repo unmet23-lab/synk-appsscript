@@ -22,6 +22,11 @@ test('hasPage: 열 수 있는 주소만 「주소 있음」이다',()=>{
   assert.equal(hasPage(undefined),false);assert.equal(hasPage(null),false);
 });
 
+test('hasPage: 한글 도메인은 열 수 있고, 빈 이름 · IP · 한 글자 끝 · 계정 붙은 주소는 막는다(GA1)',()=>{
+  for(const value of ['한글.kr/상품','예시.한국/소개','https://한글.kr/상품','smartstore.naver.com/abc','example.com:8080/a'])assert.equal(hasPage({pageUrl:value}),true,value);
+  for(const value of ['https://www.','www.','https://a.','//example.com/a','https://127.0.0.1','https://example.c','user@example.com','ftp://a.com/x'])assert.equal(hasPage({pageUrl:value}),false,value);
+});
+
 test('needOf: 주소가 있으면 사진 칸만 선택이 되고 로고 · 앱 화면은 여전히 꼭이다',()=>{
   const none={pageUrl:''},page={pageUrl:URL_OK};
   for(const [kind,id] of [['food','front'],['food','side'],['fashion','detail'],['place','space']]){
@@ -42,6 +47,14 @@ test('요약표: 주소가 있으면 「아직 없음」에 사진 칸이 빠지
   assert.match(row({kind:'food',pageUrl:URL_OK}).value,/아직 없음: 로고 파일$/);
   assert.match(row({kind:'food'}).value,/아직 없음: 제품 정면 사진, 옆면 · 뒷면 사진, 로고 파일$/);
   assert.match(row({kind:'food',pageUrl:'없어요'}).value,/아직 없음: 제품 정면 사진/,'열 수 없는 글은 주소로 치지 않는다');
+});
+
+test('요약표: 열 수 없는 글은 받은 자료에 「제품 페이지」로 적지 않는다(GA2)',()=>{
+  const value=briefRows({...emptyAnswers(),kind:'food',pageUrl:'없어요'}).find(item=>item.key==='받은 자료').value;
+  assert.ok(!value.includes('제품 페이지'),value);
+  assert.match(value,/아직 없음: 제품 정면 사진/);
+  const ok=briefRows({...emptyAnswers(),kind:'food',pageUrl:URL_OK}).find(item=>item.key==='받은 자료').value;
+  assert.ok(ok.includes('제품 페이지'),ok);
 });
 
 test('자료 단계 화면: 주소 칸이 사진 칸보다 먼저 하나만 있고, 이유가 함께 보인다',()=>{
@@ -91,12 +104,16 @@ test('mountRequestFlow 실제 실행: 주소를 적고 지우면 사진 칸과 �
   globalThis.document={documentElement:makeNode(),readyState:'complete',querySelector:()=>null,createElement,activeElement:null};
   let flow;
   try{
+    const pageUrlInput=makeNode({dataset:{bind:'pageUrl'},type:'url'});
     const form=makeNode({querySelector:s=>{
       if(s==='[data-title]')return makeNode({getAttribute:()=>'자료'});
+      if(s==='[data-bind="pageUrl"]')return form.innerHTML.includes('data-bind="pageUrl"')?pageUrlInput:null;
       const id=/^\[data-slot="([^"]+)"\]$/.exec(s)?.[1];
       if(id&&form.innerHTML.includes(`data-slot="${id}"`))return makeNode({replaceWith:next=>{drawn[id]=next.html;}});
       return null;
-    }});
+    },contains:node=>node===pageUrlInput});
+    let formHtml='',formDraws=0;
+    Object.defineProperty(form,'innerHTML',{get:()=>formHtml,set:v=>{formHtml=v;formDraws++;}});
     const nextLabel=makeNode();
     const map={'[data-ask]':form,'[data-next-label]':nextLabel};
     const host=makeNode({querySelector:s=>map[s]||(map[s]=makeNode())});
@@ -127,6 +144,22 @@ test('mountRequestFlow 실제 실행: 주소를 적고 지우면 사진 칸과 �
     assert.ok(drawn.front.includes('나중에 보내 주세요'));
     assert.equal(needWord(drawn.side),'꼭');
     assert.equal(nextLabel.textContent,'나중에 보낼게요');
+
+    // GA3: 손님이 입력 칸에 초점을 둔 채 주소를 적으면 폼 전체를 다시 그리지 않고, 입력 칸 객체와 초점이 그대로다.
+    for(const key of Object.keys(drawn))delete drawn[key];
+    const drawsBefore=formDraws,htmlBefore=form.innerHTML;
+    assert.ok(drawsBefore>=1,'자료 단계를 그릴 때 form을 한 번은 그렸다');
+    assert.equal(form.querySelector('[data-bind="pageUrl"]'),pageUrlInput,'실제 입력 칸이 form 안에 있다');
+    globalThis.document.activeElement=pageUrlInput;
+    pageUrlInput.value='https://smartstore.naver.com/dalbit';
+    host.dispatchEvent({type:'input',target:pageUrlInput});
+    assert.equal(answers.pageUrl,'https://smartstore.naver.com/dalbit');
+    assert.equal(formDraws,drawsBefore,'form 전체를 다시 그리지 않는다');
+    assert.equal(form.innerHTML,htmlBefore);
+    assert.equal(form.querySelector('[data-bind="pageUrl"]'),pageUrlInput,'입력 칸 객체가 바뀌지 않는다');
+    assert.equal(globalThis.document.activeElement,pageUrlInput,'초점이 입력 칸에 남는다');
+    assert.deepEqual(Object.keys(drawn).sort(),['front','side'],'사진 칸만 제자리에서 바뀐다');
+    assert.equal(needWord(drawn.front),'있으면');
   }finally{
     flow?.unmount();
     globalThis.document=prev.document;globalThis.addEventListener=prev.add;globalThis.removeEventListener=prev.rem;globalThis.matchMedia=prev.match;globalThis.history=prev.hist;

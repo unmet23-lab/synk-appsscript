@@ -196,7 +196,7 @@ export const MODEL_PICKS=Object.freeze({
 });
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
-export const startUrlOf=value=>{const text=String(value||'').trim();if(!text||text.length>1000||/\s/.test(text))return '';const raw=/^https?:\/\//i.test(text)?text:/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(text)?`https://${text}`:'';if(!raw||raw.length>1000)return '';try{const url=new URL(raw);return /^https?:$/.test(url.protocol)&&url.hostname.includes('.')&&!url.username&&!url.password?raw:'';}catch{return '';}};
+export const startUrlOf=value=>{const text=String(value||'').trim();if(!text||text.length>1000||/[\s\u0000-\u001f\u007f]/.test(text)||text.startsWith('//'))return '';const raw=/^https?:\/\//i.test(text)?text:/^[a-z][a-z0-9+.-]*:(?:\/\/|[^0-9/])/i.test(text)?'':`https://${text}`;if(!raw||raw.length>1000)return '';try{const url=new URL(raw);const labels=url.hostname.split('.');const validHost=labels.length>=2&&labels.every(l=>l&&!l.startsWith('-')&&!l.endsWith('-'))&&/^(?:[a-z]{2,}|xn--[a-z0-9-]{2,})$/i.test(labels.at(-1));return /^https?:$/.test(url.protocol)&&validHost&&!url.username&&!url.password?raw:'';}catch{return '';}};
 // 스마트스토어 · 홈페이지 · 인스타그램 주소를 적었으면, 거기서 볼 수 있는 사진 칸은 「꼭」이 아니라 「있으면」이다.
 // 로고 · 앱 화면처럼 원본 파일을 그대로 얹는 칸은 주소가 있어도 「꼭」이다.
 export const hasPage=a=>!!startUrlOf(a?.pageUrl);
@@ -292,7 +292,7 @@ export function briefRows(a){
   // 줄 이름(key)과 빈칸 안내(missing)는 한국어 키 그대로 두고 그리는 자리에서 번역한다(내부 확인이 그 글로 견준다). 값의 고정 낱말은 여기서 번역한다.
   const pkg=pkgOf(a),slots=slotsFor(a.kind),missing=slots.filter(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length).map(slot=>t(slot.label));
   const win=WIN.find(item=>item.id===a.win)?.label||(a.win==='ask'?k('맡길게요'):'');
-  const fileCount=slotCount(a),written=[a.pageUrl&&k('제품 페이지'),a.driveUrl&&k('드라이브 링크'),a.useNote&&k('쓰는 모습 설명')].filter(Boolean).map(text=>t(text));
+  const fileCount=slotCount(a),written=[hasPage(a)&&k('제품 페이지'),a.driveUrl&&k('드라이브 링크'),a.useNote&&k('쓰는 모습 설명')].filter(Boolean).map(text=>t(text));
   const refs=(a.refs||[]).map(ref=>[ref.url,(ref.points||[]).map(point=>t(point)).join(', '),ref.why].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
   const rows=[
     {key:k('광고할 것'),step:'name',value:[a.name,kindOf(a)&&t(kindOf(a).label)].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
