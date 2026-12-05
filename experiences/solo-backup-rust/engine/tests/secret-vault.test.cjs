@@ -1505,7 +1505,8 @@ test('r5 GE1: a staging folder swapped while its access was set is told CHANGED 
   let swapped = null;
   const runner = async (file, args) => {
     if (path.basename(file) === 'whoami.exe') return { code: 0, stdout: '"pc\\me","S-1-5-21-1-2-3-1001"\r\n' };
-    if (!swapped && args.length > 1) { swapped = args[0]; await fs.rm(swapped, { recursive: true }); await fs.mkdir(swapped); await fs.writeFile(path.join(swapped, 'keep.txt'), 'someone else'); }
+    // Rename (instead of rm + mkdir) so the original inode stays allocated on Linux and cannot be reused immediately.
+    if (!swapped && args.length > 1) { swapped = args[0]; await fs.rename(swapped, swapped + '-old'); await fs.mkdir(swapped); await fs.writeFile(path.join(swapped, 'keep.txt'), 'someone else'); }
     return { code: 0, stdout: '' };
   };
   const place = sv.makePlaceOwnerOnlyFile({ platform: 'win32', runner });
