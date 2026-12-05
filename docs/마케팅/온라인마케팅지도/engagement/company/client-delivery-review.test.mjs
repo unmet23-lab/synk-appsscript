@@ -809,13 +809,29 @@ test('r112-r2 GA3: 브랜드명 공개 초안은 숫자 웹 주소를 남기고 
   assert.doesNotMatch(line,/yuri@|1588-1234|1234-5678/);
 });
 
-// r112-r2 GA2: 이전 납품 후기 안내 문구가 실제 동작(바로 직전 후기만 자동 비공개, 다시 동의한 이전 후기는 유지)과 같다.
+// r112-r3 GA1: 브랜드 주소의 호스트는 남기되, 주소 경로 · 쿼리에 든 전화번호는 가린다.
+test('r112-r3 GA1: 브랜드명 공개 초안은 숫자 호스트를 남기고 주소 경로 · 쿼리 속 전화번호를 가린다',()=>{
+  const helpfulPoint='https://15881234.example.test 와 15881234.example.test, https://example.test/contact/010-1234-5678 와 https://15881234.example.test/call?tel=010-1234-5678 에서 보세요. yuri@example.test, (02) 1234-5678로 연락 주세요.';
+  const row={customerName:'달빛베이커리',deliveryReviews:[{deliveryKey:'k',beforeWorry:'',helpfulPoint,changeAfter:'',consent:'named',displayName:'달빛베이커리',submittedAt:'2026-12-05T00:00:00.000Z',updatedAt:'2026-12-05T00:00:00.000Z'}]};
+  const draft=staffDeliveryReview(row,'k').caseStudyDraft.text;
+  const line=draft.split('\n').find(text=>text.startsWith('도움이 된 점: '));
+  assert.equal(line,'도움이 된 점: https://15881234.example.test 와 15881234.example.test, https://example.test/contact/[비공개] 와 https://15881234.example.test/call?tel=[비공개] 에서 보세요. [비공개], [비공개]로 연락 주세요.');
+  assert.ok(line.includes('https://15881234.example.test 와 15881234.example.test,'),'숫자 호스트는 보존');
+  assert.ok(line.includes('https://example.test/contact/[비공개]'));
+  assert.ok(line.includes('https://15881234.example.test/call?tel=[비공개]'));
+  assert.doesNotMatch(draft,/010-1234-5678|yuri@example\.test|\(02\) 1234-5678/);
+});
+
+// r112-r2 GA2 · r112-r3 GA2/GA3: 이전 납품 후기 안내 문구가 실제 동작(바로 직전 후기만 자동 비공개, 비공개로 바뀐 뒤 다시 동의한 후기는 유지)과 같다.
 test('r112-r2 GA2: 이전 납품 후기 안내 문구가 바로 직전 후기만 자동 비공개되는 동작과 맞다',()=>{
-  const ko='새 최종본이 올라오면 바로 직전 납품 후기는 저절로 비공개로 바뀌어요. 그 뒤 여기서 다시 공개 동의하신 이전 후기는 다음 최종본이 올라와도 유지되며, 언제든 직접 바꿀 수 있어요.';
+  const ko='새 최종본이 올라오면 바로 직전 납품 후기는 저절로 비공개로 바뀌어요. 그렇게 비공개로 바뀐 뒤 여기서 다시 공개 동의하신 후기는 다음 최종본이 올라와도 유지되며, 언제든 직접 바꿀 수 있어요.';
   const views=readFileSync(new URL('public/pulse-app/views.mjs',import.meta.url),'utf8');
   const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
   assert.ok(views.includes(`t('${ko}')`),'views.mjs가 새 안내 문구를 쓴다');
   assert.ok(!views.includes('이전 납품 후기는 저절로 비공개로 바뀌어요'),'옛 문구가 남지 않는다');
-  assert.ok(en.includes(`"${ko}":"When a new final file arrives, the review from the immediately preceding delivery switches to private automatically. Earlier reviews you re-approve here stay as you set them, and you can change any of them anytime.",`));
+  assert.ok(en.includes(`"${ko}":"When a new final file arrives, the review from the immediately preceding delivery switches to private automatically. Once a delivery has been replaced by a newer final file and switched to private, any consent you give it again here stays as you set it even when newer final files arrive, and you can change it anytime.",`));
   assert.ok(!en.includes('이전 납품 후기는 저절로 비공개로 바뀌어요'),'옛 키를 지웠다');
+  assert.ok(!views.includes('그 뒤 여기서 다시 공개 동의하신 이전 후기는'),'r112-r2 문구가 views에 남지 않는다');
+  assert.ok(!en.includes('그 뒤 여기서 다시 공개 동의하신 이전 후기는'),'r112-r2 옛 키를 지웠다');
+  assert.ok(!en.includes('Earlier reviews you re-approve here'),'r112-r2 옛 번역을 지웠다');
 });
