@@ -139,9 +139,10 @@ const Sweep: React.FC<{ from: number; a: number; b: number }> = ({ from, a, b })
   return (
     <AbsoluteFill style={{ background: BG, overflow: 'hidden' }}>
       <PhotoAt n="before" v={v} />
-      <PhotoAt n="after" v={v} clip={`inset(0 0 0 ${xLine}px)`} />
+      {/* 12-05 최종 확인 작은 흠 「흰 세로선이 실제 경계보다 오른쪽 · 위 글 띠까지 뚫음」 — 잘라 내는 자리를 그림 자기 좌표(화면 x − 그림 왼끝)로 주고, 선은 그림 윗변부터만 */}
+      <PhotoAt n="after" v={v} clip={`inset(0 0 0 ${Math.max(0, xLine - (v.sx - v.px * v.k))}px)`} />
       <PhotoEdge v={v} />
-      {p > 0 && p < 1 ? <div style={{ position: 'absolute', left: xLine - 3, top: 0, width: 6, height: 1920, background: 'rgba(255,255,255,0.92)' }} /> : null}
+      {p > 0 && p < 1 ? <div style={{ position: 'absolute', left: xLine - 3, top: Math.max(0, v.sy - v.py * v.k) + 120, width: 6, height: 1920, background: 'rgba(255,255,255,0.92)' }} /> : null}
       <TopShade />
     </AbsoluteFill>
   );

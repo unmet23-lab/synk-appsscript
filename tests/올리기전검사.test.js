@@ -665,6 +665,33 @@ test('⑭ 목소리 — 렌더에 쓰는 줄 파일만 찾고, 560Hz 넘음 · �
   } finally { fs.rmSync(root, { recursive: true, force: true }); }
 });
 
+test('⑭ 목소리 — 목소리 폴더(음성/범수)에서 다시 산 줄이 렌더가 읽는 public/vo와 다르면 고칠 것, 같으면 없다(12-05 쿠키사진)', async () => {
+  const root = fs.mkdtempSync(path.join(os.tmpdir(), '올리기전검사-목소리옮김-'));
+  try {
+    const 편 = path.join(root, 'docs', '마케팅', 'synkbrief_시험_20261205');
+    fs.mkdirSync(path.join(root, 'tools'), { recursive: true });
+    fs.mkdirSync(path.join(편, '게시'), { recursive: true });
+    fs.writeFileSync(path.join(편, '게시', '준비.json'), JSON.stringify({ 브랜드: 'synkbrief', 슬롯: '2026-12-09', 목소리: 'docs/마케팅/synkbrief_시험_20261205/음성/범수', 판: [] }));
+    const 범수 = path.join(편, '음성', '범수');
+    const vo = path.join(편, 'remotion', 'public', 'vo');
+    wav(path.join(범수, 'N1.wav'), 사인(180)); wav(path.join(vo, 'N1.wav'), 사인(180)); // 옮긴 줄 — 같다
+    wav(path.join(범수, 'N7.wav'), 사인(190)); wav(path.join(vo, 'N7.wav'), 사인(185)); // 다시 산 줄을 안 옮김 — 옛 판
+    fs.writeFileSync(path.join(범수, 'vo.json'), JSON.stringify({ tool: 'tools/나레이션굽기.mjs', made: '2026-12-04T22:00:00Z', lines: [{ id: 'N1', src: 'N1.wav' }, { id: 'N7', src: 'N7.wav' }] }));
+    const video = path.join(편, '최종.mp4');
+    fs.writeFileSync(video, 'x');
+    const 렌더 = Date.parse('2026-12-05T00:00:00Z'); // 영상은 줄보다 나중이라 「영상보다 나중」은 안 걸린다
+    fs.utimesSync(video, 렌더 / 1000, 렌더 / 1000);
+    const bundle = 묶음.load(편);
+    const r = await 검사.voiceFindings(bundle, [video]);
+    const by = Object.fromEntries(r.findings.map((f) => [f.code, f]));
+    assert.equal(by['voice-newer'], undefined);
+    assert.equal(by['voice-public-stale']?.level, '고칠 것');
+    assert.match(by['voice-public-stale'].message, /1개 — N7/);
+    wav(path.join(vo, 'N7.wav'), 사인(190)); // 옮기면 없다
+    assert.equal((await 검사.voiceFindings(bundle, [video])).findings.some((f) => f.code === 'voice-public-stale'), false);
+  } finally { fs.rmSync(root, { recursive: true, force: true }); }
+});
+
 test('⑭ 목소리 엉킴 — 목소리마다 프레임 가중 평균, 기본음 165Hz 이상인 목소리만 15%를 넘으면 고칠 것(남자 목소리는 결함 없이도 높다)', () => {
   const out = [
     'C:/e/vo/n1.wav\t엉킨 프레임   5.9% · 최악 3프레임 0.39 · 중앙 0.02 · 프레임 34 · 최고 음높이 594Hz ⚠ 높아 뒤집힐 수 있음 · 중앙 기본음 470Hz',

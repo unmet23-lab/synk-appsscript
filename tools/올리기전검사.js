@@ -803,6 +803,19 @@ async function voiceFindings(bundle, videoFiles, { files = voiceFiles(bundle), s
   if (high.length) out.push({ level: FIX, code: 'voice-pitch', where: '목소리', message: `최고 음높이 ${굽기.PITCH_WARN}Hz 넘는 줄 ${high.length}개 — ${where(high)} — 목소리가 뒤집혀 지지직 깨진다(10-28 「Nope!」 645Hz). 감정 세기 1.0 · seed를 바꿔 다시 사거나 목소리를 바꾸고(LAB 장부 「목소리」) 다시 렌더한다` });
   if (clipped.length) out.push({ level: FIX, code: 'voice-clipped', where: '목소리', message: `원본이 잘린 줄 ${clipped.length}개 — ${where(clipped)} — node tools/나레이션굽기.mjs <계획> --굽기 --줄 <id>로 낮은 크기로 다시 산다` });
   if (newer.length) out.push({ level: FIX, code: 'voice-newer', where: '목소리', message: `영상보다 나중에 바뀐 줄 파일 ${newer.length}개 — ${where(newer)} — 다시 산 목소리가 영상에 안 들어갔을 수 있다(10-28 E8). 다시 렌더한다` });
+  // 12-05 쿠키사진: 다시 산 줄을 목소리 폴더(음성/범수)에만 두고 렌더가 읽는 remotion/public/vo로 옮기지 않아, 영상은 줄보다 나중이라
+  // 위 「영상보다 나중」을 넘기고 옛 목소리로 구워졌다(최종 확인 미흡 12-05 19:25 — 화면 큰 글과 말이 다른 문장). 같은 이름의 public/vo 줄과 바이트를 견준다.
+  // 12-06 공용 작업본 49편을 재 보니 48편은 두 자리가 바이트까지 같고 다른 편은 이 편뿐이었다(관문 실측).
+  const publicVo = path.join(bundle.dir, 'remotion', 'public', 'vo');
+  const stalePublic = [];
+  if (fs.existsSync(publicVo)) {
+    for (const v of files) {
+      const p = path.join(publicVo, path.basename(v.wav));
+      if (path.resolve(p) === path.resolve(v.wav) || !fs.existsSync(p)) continue;
+      try { if (!fs.readFileSync(p).equals(fs.readFileSync(v.wav))) stalePublic.push(v.id); } catch { /* 못 읽으면 위 「못 잰 줄」이 알린다 */ }
+    }
+  }
+  if (stalePublic.length) out.push({ level: FIX, code: 'voice-public-stale', where: '목소리', message: `렌더가 읽는 remotion/public/vo의 줄이 목소리 폴더와 다르다 ${stalePublic.length}개 — ${where(stalePublic)} — 다시 산 줄을 public/vo로 옮기지 않으면 옛 목소리로 구워진다(12-05 쿠키사진). 옮기고 다시 렌더한다` });
   if (unread.length) out.push({ level: LOOK, code: 'voice-unread', where: '목소리', message: `16비트 wav가 아니라 못 잰 줄 ${unread.length}개 — ${where(unread)} — 귀로 듣는다` });
   // 감속 — 구운 줄 기록에 이미 있는 id는 계획 줄에서 다시 세지 않는다
   const plan = planSlowdown(bundle.dir);
