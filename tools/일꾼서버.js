@@ -51,6 +51,18 @@ const 클로드잠금뿌리 = '/opt/synk-worker/claude-lock'; // 700 — coding.
 const 클로드작업뿌리 = '/opt/synk-worker/claude-jobs'; // 711 — claude-worker는 넘겨받은 제 작업 폴더만 지나간다
 const 클로드저장소미러 = '/opt/synk-worker/claude-repo.git'; // 755 — claude-worker는 읽기만
 const 클로드노드캐시 = '/opt/synk-worker/claude-node-cache'; // 755 — claude-worker는 읽기만
+// 8슬롯 — claude-worker-1..8이 따로 돈다. 자리는 모두 단일 슬롯 자리의 자식이 아닌 형제다(예전 클라이언트가 claude-jobs/* · synk-claude-auth/*를 지워도 슬롯에 닿지 않는다).
+const 클로드슬롯수 = 8;
+const 클로드슬롯사용자목록 = Array.from({ length: 클로드슬롯수 }, (_, i) => `claude-worker-${i + 1}`);
+const 클로드슬롯잠금뿌리 = '/opt/synk-worker/claude-slots-lock'; // 700 · 안에 slot-1..8(700) — coding.lock · coding.owner · coding.dirty
+const 클로드슬롯작업뿌리 = '/opt/synk-worker/claude-slots-jobs'; // 711 · 안에 slot-1..8(711)
+const 클로드슬롯로그인뿌리 = '/dev/shm/synk-claude-slots-auth'; // noswap tmpfs 128m · 711 · 안에 slot-1..8(711)
+const 클로드슬롯준비표식 = '/run/synk-claude-slots.ready'; // 재부팅마다 비는 /run — 방화벽 · 사용자 · sshd · RAM 자리를 모두 맞춘 뒤에만 root가 쓴다
+const 슬롯번호들 = Array.from({ length: 클로드슬롯수 }, (_, i) => i + 1).join(' ');
+const 모든클로드사용자 = [클로드사용자, ...클로드슬롯사용자목록].join(' ');
+// 쉬면끄기가 끄기 전에 슬롯 잠금 8개를 fd 10..17로 비차단 배타로 쥐는 줄들(단일 슬롯 잠금은 fd 9).
+const 슬롯끄기잠금줄 = Array.from({ length: 클로드슬롯수 }, (_, i) => `    d="$SL/slot-${i + 1}"; if [ -e "$d" ] || [ -L "$d" ]; then [ -d "$d" ] && [ ! -L "$d" ] && [ ! -L "$d/coding.lock" ] || exit 0; `
+  + `exec ${10 + i}>>"$d/coding.lock" || exit 0; chown ${사용자}:${사용자} "$d/coding.lock" 2>/dev/null; chmod 600 "$d/coding.lock" 2>/dev/null; flock -n ${10 + i} || exit 0; fi`).join('\n');
 const 열쇠 = path.join(os.homedir(), '.ssh', 'synk_worker');
 const 주소장 = path.join(os.homedir(), '.ssh', 'known_hosts_synk_worker');
 const 별칭 = 'synk-worker';
@@ -75,20 +87,26 @@ if any_session; then date +%s > "$f"; fi
 # 원격 코딩 작업은 시작부터 로그인 삭제까지 ${사용자}의 잠금 SSH가 코딩 잠금(flock)을 쥔다 — 잠금이 비어 있으면 RAM의 로그인은 모두 끊겨 남은 것이다.
 lock_free() { [ ! -e ${클로드잠금뿌리}/coding.lock ] || flock -n ${클로드잠금뿌리}/coding.lock true; }
 # 폴더 안으로 들어가 진짜 자리인지 확인한 뒤 상대 경로로만 지운다(사이에 링크로 바꿔치기해도 다른 곳을 지우지 않는다).
-# all이 아니면 하나 지울 때마다 잠금을 다시 본다 — 훑는 사이에 새 작업이 잠금을 쥐면 그 작업의 로그인은 건드리지 않고 멈춘다.
-wipe_auth() (
-  a=${클로드로그인뿌리}
+# wipe_auth_one <잠금 파일> <로그인 자리> [all] — all이 아니면 하나 지울 때마다 그 잠금을 비차단으로 쥔 채로(flock -n <잠금> rm) 지운다.
+# 확인과 삭제 사이에 새 작업이 잠금을 쥐고 로그인을 쓰는 틈이 없고(Fable P1 #4), 이미 쥐여 있으면 그 작업의 로그인은 건드리지 않고 멈춘다.
+# 잠금 파일이 아직 없으면 쥔 작업도 없다. 단일 슬롯과 8슬롯은 저마다의 잠금으로 따로 치운다.
+wipe_auth_one() (
+  k=$1; a=$2
   [ -d "$a" ] && [ ! -L "$a" ] && cd -P "$a" 2>/dev/null && [ "$(pwd -P)" = "$a" ] || exit 0
   for x in * .[!.]*; do
     [ -e "$x" ] || [ -L "$x" ] || continue
-    if [ "$1" != all ] && ! lock_free; then exit 0; fi
-    rm -rf -- "./$x"
+    if [ "$3" = all ] || [ ! -e "$k" ]; then rm -rf -- "./$x"
+    else [ ! -L "$k" ] && flock -n "$k" rm -rf -- "./$x" || exit 0; fi
   done
 )
+wipe_auth() { wipe_auth_one ${클로드잠금뿌리}/coding.lock ${클로드로그인뿌리} "$1"; }
+wipe_slots() { for s in ${슬롯번호들}; do wipe_auth_one ${클로드슬롯잠금뿌리}/slot-$s/coding.lock ${클로드슬롯로그인뿌리}/slot-$s "$1"; done; }
 wipe_auth
+wipe_slots
 if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ] && ! any_session; then
   # 끄기 전에 코딩 잠금을 배타로 쥔다 — 쥔 채로(fd 9) 세션을 다시 보고 정리부터 끄기까지 하므로, 그 사이 새 코딩 작업이 잠금을 쥐고 로그인을 쓸 수 없다.
   # 잠금이 이미 쥐여 있으면(돌고 있는 작업) 끄지 않는다. 새로 만든 잠금 파일은 ${사용자} 것(600)으로 맞춰 다음 작업이 열 수 있게 한다.
+  # 8슬롯 작업은 슬롯을 쥐는 내내 이 잠금에 공유 잠금을 함께 쥔다 — 하나라도 돌면 이 배타 잠금이 먼저 거절된다(아래 슬롯 잠금과 이중 보호).
   L=${클로드잠금뿌리}
   if [ -e "$L" ] || [ -L "$L" ]; then
     [ -d "$L" ] && [ ! -L "$L" ] && [ ! -L "$L/coding.lock" ] || exit 0
@@ -96,10 +114,19 @@ if [ $(( $(date +%s) - $(cat "$f") )) -gt ${쉬면끄기분 * 60} ] && ! any_ses
     chown ${사용자}:${사용자} "$L/coding.lock" 2>/dev/null; chmod 600 "$L/coding.lock" 2>/dev/null
     flock -n 9 || exit 0
   fi
+  # 8슬롯의 잠금도 모두(fd 10..17) 비차단 배타로 쥔다 — 하나라도 쥐여 있으면(돌고 있는 슬롯 작업) 끄지 않는다.
+  SL=${클로드슬롯잠금뿌리}
+  if [ -e "$SL" ] || [ -L "$SL" ]; then
+    [ -d "$SL" ] && [ ! -L "$SL" ] || exit 0
+${슬롯끄기잠금줄}
+  fi
   if any_session; then exit 0; fi
-  # 끄기 직전 — ${클로드사용자}의 프로세스를 모두 죽이고 로그인을 남김없이 지운다(잠금 fd 9를 쥔 채로).
+  # 끄기 직전 — 9명(${모든클로드사용자})의 프로세스를 모두 죽이고 로그인을 남김없이 지운다(잠금 fd 9..17을 쥔 채로).
+  # 슬롯 사용자는 슬롯 자리가 있을 때만 돈다(슬롯 작업은 그 자리 없이 시작하지 못한다).
+  if [ -e "$SL" ] || [ -e ${클로드슬롯로그인뿌리} ]; then for w in ${클로드슬롯사용자목록.join(' ')}; do pkill -KILL -u "$w" 2>/dev/null || true; done; fi
   pkill -KILL -u ${클로드사용자} 2>/dev/null || true
   wipe_auth all
+  wipe_slots all
   if any_session; then exit 0; fi
   echo "쉬어서 끔 $(date -Is)" >> /opt/synk-worker/켜짐.log
   shutdown -h now
@@ -192,6 +219,8 @@ synk_claude_move() { # $1 옛 홈의 자리 → $2 새 자리(새 자리가 비�
   moved=1
 }
 setup_claude_user() {
+  # 8슬롯 준비 표식은 맨 끝에서 모두 맞춘 뒤에만 쓴다 — 중간에 실패하면 표식이 없어 원격 워커는 단일 슬롯으로만 돈다(fail-closed · Fable P1 #5).
+  rm -f ${클로드슬롯준비표식}
   if id -u ${클로드사용자} >/dev/null 2>&1; then usermod -s /usr/sbin/nologin ${클로드사용자} || return 1
   else useradd -m -s /usr/sbin/nologin ${클로드사용자} || return 1; fi
   # 앞 판이 남긴 프로세스 · 사용자 서비스 · crontab부터 멈춘다(홈을 고치는 동안 되살아나지 못하게).
@@ -207,15 +236,34 @@ setup_claude_user() {
   chmod 700 /home/${사용자} || return 1
   chown root:root /opt/synk-worker && chmod 755 /opt/synk-worker || return 1
   synk_claude_dir ${클로드잠금뿌리} 700 && synk_claude_dir ${클로드작업뿌리} 711 || return 1
+  # 8슬롯 자리 — 단일 슬롯 자리의 형제다. slot-N마다 따로 잠금(700) · 작업 폴더 뿌리(711)를 둔다.
+  synk_claude_dir ${클로드슬롯잠금뿌리} 700 && synk_claude_dir ${클로드슬롯작업뿌리} 711 || return 1
+  for s in ${슬롯번호들}; do synk_claude_dir ${클로드슬롯잠금뿌리}/slot-$s 700 && synk_claude_dir ${클로드슬롯작업뿌리}/slot-$s 711 || return 1; done
   # 옛 판(홈 안)의 미러와 캐시는 새 자리가 비었을 때만 옮긴다.
   synk_claude_move "$h/claude-repo.git" ${클로드저장소미러} mirror || return 1
   synk_claude_dir ${클로드저장소미러} 755 || return 1
+  # 8슬롯이 함께 읽고 runner가 잠금 아래에서만 쓰는 미러 — 자동 gc · maintenance가 다른 슬롯이 읽는 중에 객체를 치우지 않게 끈다(Fable P2).
+  if [ -d ${클로드저장소미러}/objects ]; then runuser -u ${사용자} -- git -C ${클로드저장소미러} config gc.auto 0 && runuser -u ${사용자} -- git -C ${클로드저장소미러} config maintenance.auto false || true; fi
   synk_claude_move "$h/claude-node-cache" ${클로드노드캐시} || return 1
   synk_claude_dir ${클로드노드캐시} 755 || return 1
   # 홈을 비운다 — authorized_keys(.ssh) · .bashrc · .profile · .bash_logout · .gitconfig · .config와 옛 작업 폴더까지 남김없이(링크는 따라가지 않고 링크만 지운다).
   rm -rf -- /home/${클로드사용자}/.ssh
   find "$h" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || return 1
   [ -z "$(ls -A "$h")" ] || return 1
+  # 8슬롯 실행 주체 claude-worker-1..8 — ${클로드사용자}와 똑같이 맞춘다(SSH 없음 · nologin · 그룹 없음 · 홈은 root 것 555로 비움).
+  for w in ${클로드슬롯사용자목록.join(' ')}; do
+    if id -u "$w" >/dev/null 2>&1; then usermod -s /usr/sbin/nologin "$w" || return 1
+    else useradd -m -s /usr/sbin/nologin "$w" || return 1; fi
+    wu=$(id -u "$w") || return 1
+    systemctl stop "user-$wu.slice" 2>/dev/null || true
+    crontab -r -u "$w" 2>/dev/null || true
+    pkill -KILL -u "$w" 2>/dev/null || true
+    wh=/home/$w
+    if [ -L "$wh" ]; then rm -f "$wh"; fi
+    mkdir -p "$wh" && chown root:root "$wh" && chmod 555 "$wh" || return 1
+    find "$wh" -mindepth 1 -maxdepth 1 -exec rm -rf -- {} + || return 1
+    [ -z "$(ls -A "$wh")" ] || return 1
+  done
   # 방화벽과 sshd 설정을 로그인 뿌리보다 먼저 맞춘다 — 하나라도 실패하면 로그인 뿌리가 아예 생기지 않는다(fail-closed · v3 GPT GE7 · Fable E).
   # ${클로드사용자}가 GCP 메타데이터 서버(서비스 계정 토큰 · 게스트 속성)에 닿지 못하게 커널 방화벽으로 막는다. 켤 때마다 다시 건다(규칙은 재부팅에 남지 않는다).
   # IPv4(169.254.169.254)와 IPv6(fd20:ce::254)를 모두 막아야 한다 — iptables와 ip6tables가 둘 다 있으면 둘로, 하나라도 없거나 실패하면 nft의 inet 표로 둘 다 막는다.
@@ -239,9 +287,33 @@ setup_claude_user() {
 ' "$u" "$u" | nft -f - && fw=1
   fi
   [ "$fw" = 1 ] || return 1
+  # 9명(${모든클로드사용자}) 모두 같은 차단을 건다 — iptables · ip6tables로 한 명이라도 못 걸면 nft의 따로 표에 9명 UID를 모두 넣는다.
+  # 그것도 못 하면 준비 실패다(8슬롯 표식을 쓰지 않는다 · fail-closed).
+  sfw=0
+  if command -v iptables >/dev/null 2>&1 && command -v ip6tables >/dev/null 2>&1; then
+    sfw=1
+    for w in ${모든클로드사용자}; do
+      { iptables -C OUTPUT -m owner --uid-owner "$w" -d 169.254.169.254 -j REJECT 2>/dev/null || iptables -I OUTPUT 1 -m owner --uid-owner "$w" -d 169.254.169.254 -j REJECT; } \\
+        && { ip6tables -C OUTPUT -m owner --uid-owner "$w" -d fd20:ce::254 -j REJECT 2>/dev/null || ip6tables -I OUTPUT 1 -m owner --uid-owner "$w" -d fd20:ce::254 -j REJECT; } \\
+        || { sfw=0; break; }
+    done
+  fi
+  if [ "$sfw" != 1 ] && command -v nft >/dev/null 2>&1; then
+    su=; for w in ${모든클로드사용자}; do wu=$(id -u "$w") || return 1; su="\${su:+$su, }$wu"; done
+    nft delete table inet synk_meta_block_slots 2>/dev/null || true
+    printf 'table inet synk_meta_block_slots {
+  chain output {
+    type filter hook output priority 0; policy accept;
+    meta skuid { %s } ip daddr 169.254.169.254 reject
+    meta skuid { %s } ip6 daddr fd20:ce::254 reject
+  }
+}
+' "$su" "$su" | nft -f - && sfw=1
+  fi
+  [ "$sfw" = 1 ] || return 1
   # ${클로드사용자}는 SSH로 들어오지 못한다. 노트북 전원이 나가면 서버는 끊긴 줄 모른다 — ${사용자}(잠금 SSH)의 세션을 30초마다 물어 세 번 답이 없으면 끊는다.
   # 임시 파일에 쓰고 한 번에 갈아 끼운다 — 쓰기나 교체가 실패하면 기존 설정을 그대로 두고 준비 실패다(v3 GPT GE5).
-  printf 'DenyUsers ${클로드사용자}
+  printf 'DenyUsers ${모든클로드사용자}
 Match User ${사용자}
   ClientAliveInterval 30
   ClientAliveCountMax 3
@@ -260,6 +332,17 @@ Match User ${사용자}
   synk_claude_dir ${클로드로그인뿌리} 711 || return 1
   # RAM(tmpfs)이 아니면 로그인 자리로 쓰지 않는다 — 원격 워커도 쓰기 직전에 다시 본다.
   [ "$(stat -f -c %T ${클로드로그인뿌리})" = tmpfs ] || return 1
+  # 8슬롯 RAM 로그인 뿌리 — 단일 슬롯 뿌리의 형제인 따로 noswap tmpfs(128m)다. slot-N(${사용자} 것 711) 안에 claude-worker-N이 넘겨받은 제 자리만 지나간다.
+  [ ! -L ${클로드슬롯로그인뿌리} ] && mkdir -p ${클로드슬롯로그인뿌리} || return 1
+  if ! findmnt -no OPTIONS -T ${클로드슬롯로그인뿌리} 2>/dev/null | grep -qw noswap; then
+    mount -t tmpfs -o mode=0711,size=128m,noswap tmpfs ${클로드슬롯로그인뿌리} 2>/dev/null \\
+      || { [ "$(stat -f -c %T ${클로드슬롯로그인뿌리})" = tmpfs ] && [ -z "$(swapon --noheadings 2>/dev/null)" ]; } || return 1
+  fi
+  synk_claude_dir ${클로드슬롯로그인뿌리} 711 || return 1
+  [ "$(stat -f -c %T ${클로드슬롯로그인뿌리})" = tmpfs ] || return 1
+  for s in ${슬롯번호들}; do synk_claude_dir ${클로드슬롯로그인뿌리}/slot-$s 711 || return 1; done
+  # 여기까지 모두 됐을 때만 표식을 쓴다(/run은 재부팅마다 빈다) — 원격 워커는 이 표식이 있을 때만 8슬롯을 쓴다.
+  printf '%s\\n' ${클로드슬롯수} > ${클로드슬롯준비표식} && chmod 644 ${클로드슬롯준비표식} || { rm -f ${클로드슬롯준비표식}; return 1; }
 }
 setup_claude_user || { echo "클로드 사용자 준비 실패 $(date -Is)" >> /opt/synk-worker/켜짐.log; rc=1; }
 # 누구나 읽고 실행하되 root만 고치는 자리에 깐다.
@@ -704,4 +787,5 @@ if (require.main === module) {
   })().catch((e) => { console.error(`\n🔴 ${e.message}\n`); process.exit(1); });
 }
 
-module.exports = { 주소얻기, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시, 프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };
+module.exports = { 주소얻기, ssh인자, 열쇠지문고정, 사용자, 클로드사용자, 클로드로그인뿌리, 클로드잠금뿌리, 클로드작업뿌리, 클로드저장소미러, 클로드노드캐시,
+  클로드슬롯수, 클로드슬롯사용자목록, 클로드슬롯잠금뿌리, 클로드슬롯작업뿌리, 클로드슬롯로그인뿌리, 클로드슬롯준비표식,프로젝트, 서버이름, 머신, 머신후보, 디스크GB, 시작스크립트, 머신검증 };

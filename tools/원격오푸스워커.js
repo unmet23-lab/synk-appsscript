@@ -432,10 +432,10 @@ function 한번돌리기({ 계정, 지시문, 옵션, 띄우기, 지시문보내
 
 // ── 인자 ─────────────────────────────────────────────────────────────
 // 값을 받는 인자 바로 뒤의 낱말은 값이다(--지시문 --json 같은 모양을 잘못 떼지 않는다).
-const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도']);
+const 값받는인자 = new Set(['--model', '--지시문', '--작업폴더', '--시간한도', '--슬롯']);
 
 function 인자읽기(argv) {
-  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초 };
+  const 옵션 = { model: 'claude-opus-5-5', 지시문: null, 작업폴더: null, 넘길: [], 소진포함: false, 점검: false, json: false, 로컬대체: false, 유지: false, 시간한도: 기본시간한도초, 슬롯: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a === '--') { 옵션.넘길 = argv.slice(i + 1); break; }
@@ -452,6 +452,9 @@ function 인자읽기(argv) {
       const 초 = Number(값());
       if (!Number.isInteger(초) || 초 < 60 || 초 > 21600) throw new 인자오류('--시간한도는 60~21600 사이의 정수(초)여야 한다');
       옵션.시간한도 = 초;
+    } else if (a === '--슬롯') {
+      const v = 값();
+      try { 옵션.슬롯 = 슬롯번호확인(v); } catch { throw new 인자오류(`--슬롯은 1~${최대슬롯수} 사이의 정수여야 한다`); }
     } else throw new 인자오류(`모르는 인자: ${a}`);
   }
   if (옵션.json && !옵션.점검) throw new 인자오류('--json은 --점검과 함께 쓴다');
@@ -469,7 +472,7 @@ function 로컬인자(argv) {
   const 남김 = [];
   for (let i = 0; i < 앞.length; i++) {
     const 조각 = 값받는인자.has(앞[i]) ? 앞.slice(i, i + 2) : [앞[i]];
-    if (!['--로컬대체', '--유지', '--시간한도'].includes(앞[i])) 남김.push(...조각);
+    if (!['--로컬대체', '--유지', '--시간한도', '--슬롯'].includes(앞[i])) 남김.push(...조각);
     i += 조각.length - 1;
   }
   return [...남김, ...(끝 < 0 ? [] : argv.slice(끝))];
@@ -1144,28 +1147,61 @@ const 노드캐시뿌리 = '/opt/synk-worker/claude-node-cache'; // runner 것 �
 const 실행사용자 = 'claude-worker';
 const 원격사용자 = 실행사용자; // 예전 이름
 
-/** 서버 자리 — 운영은 늘 기본 자리다. 다른 자리는 node --test 안에서만 받는다. */
-function 시험자리(루트, 기본, 이름) {
+// 8슬롯 — 서버(tools/일꾼서버.js 시작 스크립트)가 claude-worker-1..8과 아래 자리를 모두 맞춘 뒤에만 준비 표식을 쓴다.
+// 자리는 모두 단일 슬롯 자리의 자식이 아닌 형제다 — 예전 클라이언트가 claude-jobs/* · synk-claude-auth/*를 지워도 슬롯에 닿지 않는다.
+// 슬롯 N의 작업은 slot-N 자리(잠금 · 작업 폴더 · RAM 로그인)와 claude-worker-N만 쓴다. 미러와 그 잠금(.mirror.lock)만 모든 슬롯이 함께 쓴다.
+const 최대슬롯수 = 8;
+const 슬롯잠금뿌리 = '/opt/synk-worker/claude-slots-lock'; // runner 것(700) · slot-N(700)
+const 슬롯작업뿌리 = '/opt/synk-worker/claude-slots-jobs'; // runner 것(711) · slot-N(711)
+const 슬롯로그인뿌리 = '/dev/shm/synk-claude-slots-auth'; // noswap tmpfs · runner 것(711) · slot-N(711)
+const 슬롯준비표식 = '/run/synk-claude-slots.ready'; // 재부팅마다 빈다 — root가 모두 맞춘 뒤에만 쓴다
+const 슬롯번호확인 = s => {
+  const n = typeof s === 'string' && /^\d+$/.test(s) ? Number(s) : s;
+  if (!Number.isInteger(n) || n < 1 || n > 최대슬롯수) throw new Error(`슬롯 번호 형식 오류: ${s}`);
+  return n;
+};
+/** 슬롯의 실행 주체 — 슬롯이 없으면(단일 슬롯) claude-worker. */
+const 슬롯사용자이름 = 슬롯 => (슬롯 == null ? 실행사용자 : `claude-worker-${슬롯번호확인(슬롯)}`);
+const 사용자확인 = u => {
+  const v = u == null ? 실행사용자 : String(u);
+  if (v !== 실행사용자 && !(/^claude-worker-[1-9]\d*$/.test(v) && Number(v.slice(14)) <= 최대슬롯수)) throw new Error(`실행 사용자 형식 오류: ${u}`);
+  return v;
+};
+const 실행자 = 자리 => 사용자확인(자리?.실행사용자);
+
+/** 서버 자리 — 운영은 늘 기본 자리다(슬롯기본을 주면 그 아래 slot-1..8도 운영 자리다). 다른 자리는 node --test 안에서만 받는다. */
+function 시험자리(루트, 기본, 이름, 슬롯기본 = null) {
   if (루트 == null || 루트 === 기본) return 기본;
+  if (슬롯기본 && String(루트).startsWith(`${슬롯기본}/slot-`) && /^[1-9]\d*$/.test(String(루트).slice(슬롯기본.length + 6))
+    && Number(String(루트).slice(슬롯기본.length + 6)) <= 최대슬롯수) return String(루트);
   if (!process.env.NODE_TEST_CONTEXT) throw new Error(`${이름} 자리는 ${기본}만 쓴다`);
   if (!/^\/?[A-Za-z0-9._:/-]+$/.test(String(루트)) || String(루트).split('/').includes('..')) throw new Error(`시험 ${이름} 자리 형식 오류: ${루트}`);
   return String(루트);
 }
-const 인증루트확인 = 루트 => 시험자리(루트, 인증뿌리, '로그인');
-const 잠금루트확인 = 루트 => 시험자리(루트, 잠금뿌리, '잠금');
-const 작업루트확인 = 루트 => 시험자리(루트, 작업뿌리, '작업');
+const 인증루트확인 = 루트 => 시험자리(루트, 인증뿌리, '로그인', 슬롯로그인뿌리);
+const 잠금루트확인 = 루트 => 시험자리(루트, 잠금뿌리, '잠금', 슬롯잠금뿌리);
+const 작업루트확인 = 루트 => 시험자리(루트, 작업뿌리, '작업', 슬롯작업뿌리);
 const 미러루트확인 = 루트 => 시험자리(루트, 미러뿌리, '미러');
 const 노드캐시확인 = 루트 => 시험자리(루트, 노드캐시뿌리, 'node_modules 캐시');
+const 미러잠금루트확인 = 루트 => 시험자리(루트, 잠금뿌리, '미러 잠금'); // 모든 슬롯이 함께 쓰는 단일 슬롯 잠금 자리 — slot-N은 받지 않는다
+const 슬롯잠금루트확인 = 루트 => 시험자리(루트, 슬롯잠금뿌리, '슬롯 잠금');
+const 슬롯작업루트확인 = 루트 => 시험자리(루트, 슬롯작업뿌리, '슬롯 작업');
+const 슬롯로그인루트확인 = 루트 => 시험자리(루트, 슬롯로그인뿌리, '슬롯 로그인');
+const 슬롯준비표식확인 = 루트 => 시험자리(루트, 슬롯준비표식, '슬롯 준비 표식');
 const ID확인 = id => { if (!작업ID꼴.test(String(id || ''))) throw new Error(`작업 ID 형식 오류: ${id}`); return id; };
 
 const 잠금자리줄 = 루트 => `LOCK_DIR=${셸따옴(잠금루트확인(루트))}`;
+/** 미러 잠금 자리 — 따로 주지 않으면 잠금 자리(단일 슬롯)다. 잠금 자리가 slot-N이면 운영 단일 슬롯 잠금 자리로 둔다. */
+const 미러잠금자리 = (미러잠금루트, 잠금루트) => 미러잠금루트확인(미러잠금루트 ?? (잠금루트 != null && 잠금루트확인(잠금루트) === 잠금루트 && !/\/slot-\d+$/.test(잠금루트) ? 잠금루트 : null));
 /** 작업 자리 줄. 시도(1부터)를 주면 그 시도만의 로그인 자리 AUTH_DIR을 정한다 — 계정을 바꿀 때 앞 시도의 자리를 다시 쓰지 않는다. */
-const 작업자리줄 = (id, { 시도 = null, 인증루트 = null, 작업루트 = null, 미러루트 = null, 노드캐시 = null } = {}) => {
+const 작업자리줄 = (id, { 시도 = null, 인증루트 = null, 작업루트 = null, 미러루트 = null, 노드캐시 = null, 잠금루트 = null, 미러잠금루트 = null } = {}) => {
   ID확인(id);
   if (시도 != null && !(Number.isInteger(시도) && 시도 > 0 && 시도 < 1000)) throw new Error(`시도 번호 형식 오류: ${시도}`);
   return `JOBS_ROOT=${셸따옴(작업루트확인(작업루트))}; JOB_DIR="$JOBS_ROOT/${id}"; AUTH_ROOT=${셸따옴(인증루트확인(인증루트))}${시도 != null ? `; AUTH_DIR="$AUTH_ROOT/${id}-${시도}"` : ''}; `
-    + `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}`;
+    + `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}; MIRROR_LOCK_DIR=${셸따옴(미러잠금자리(미러잠금루트, 잠금루트))}`;
 };
+/** 미러에 쓰는 명령을 모든 슬롯이 함께 쓰는 .mirror.lock 아래에서 돌린다(Fable P2). */
+const 미러잠금아래 = (글, 대기초 = 300) => `(umask 022; flock -w ${Number(대기초)} 9 && ${글}) 9>>"$MIRROR_LOCK_DIR/.mirror.lock"`;
 /** 이 작업의 모든 시도의 로그인 자리를 지우는 줄(자리는 claude-worker 것이라 sudo로 지운다 — 링크는 따라가지 않는다). */
 const 작업로그인지우기 = id => `sudo -n rm -rf "$AUTH_ROOT/${id}" "$AUTH_ROOT/${id}"-[0-9]*`;
 /** 로그인을 쓰기 직전 검사 — 링크가 아니고 runner 것이며 RAM(tmpfs)이고 스왑으로 내려가지 않아야 한다. 아니면 그 자리에서 끝낸다. */
@@ -1180,7 +1216,8 @@ const 인증루트검사줄 = [
  * 로그인 셸도 bash도 거치지 않아 ~/.bashrc · ~/.profile · ~/.ssh/rc · ~/.gitconfig를 하나도 읽지 않는다. 부르는 쪽이 앞에 `cd / &&`를 붙인다
  * (runner의 지금 자리 /home/runner(700)를 물려주지 않는다).
  */
-const 내려가기 = `sudo -n -u ${실행사용자} env -i HOME="$JOB_DIR/home" PATH="$PATH"`;
+const 내려가기만들기 = (사용자 = 실행사용자) => `sudo -n -u ${사용자확인(사용자)} env -i HOME="$JOB_DIR/home" PATH="$PATH"`;
+const 내려가기 = 내려가기만들기(실행사용자);
 
 /** 원격 명령을 ASCII로 만든다 — 한글이 든 명령은 base64로 감싼다. 너무 길면 던진다(조용히 잘리지 않게). */
 function 원격명령(글) {
@@ -1197,31 +1234,34 @@ function 원격명령(글) {
  * 다시 보아 하나도 없을 때만 0이고 $LOCK_DIR/coding.dirty를 지운다. 하나라도 남거나 ps · sudo가 실패하면 coding.dirty를 남기고 1이다
  * (coding.dirty는 runner 전용 700 자리라 claude-worker가 지우지 못한다 — 다음 작업이 로그인을 쓰기 전에 다시 멈춘다). 잠금을 쥔 명령에서만 부른다.
  */
-const 멈추기함수 = [
+// 사용자: 실행 주체 이름(claude-worker · claude-worker-N), 또는 잠금 명령 안에서 고른 슬롯의 이름을 담은 셸 변수(슬롯사용자변수 — "$W").
+const 슬롯사용자변수 = '"$W"';
+const 멈추기함수만들기 = (사용자 = 실행사용자) => { const u = 사용자 === 슬롯사용자변수 ? 사용자 : 사용자확인(사용자); return [
   'synk_alive() {',
   '  local o rc',
-  `  id -u ${실행사용자} >/dev/null 2>&1 || return 1`,
-  `  o=$(ps -u ${실행사용자} -o pid=,stat= 2>/dev/null) && rc=0 || rc=$?`,
+  `  id -u ${u} >/dev/null 2>&1 || return 1`,
+  `  o=$(ps -u ${u} -o pid=,stat= 2>/dev/null) && rc=0 || rc=$?`,
   '  [ "$rc" = 0 ] || { [ "$rc" = 1 ] && [ -z "$o" ]; } || return 1',
   "  printf '%s\\n' \"$o\" | awk '$1 ~ /^[0-9]+$/ && $2 !~ /^[ZX]/ {print $1}'",
   '}',
   'synk_stop() {',
   '  local U L n t0',
-  `  U=$(id -u ${실행사용자}) || return 1`,
+  `  U=$(id -u ${u}) || return 1`,
   '  sudo -n systemctl stop "user-${U}.slice" 2>/dev/null || true',
-  `  sudo -n crontab -r -u ${실행사용자} 2>/dev/null || true`,
+  `  sudo -n crontab -r -u ${u} 2>/dev/null || true`,
   '  L=$(synk_alive) || { : > "$LOCK_DIR/coding.dirty"; return 1; }',
   '  if [ -n "$L" ]; then',
-  `    sudo -n pkill -TERM -u ${실행사용자} 2>/dev/null || true`,
+  `    sudo -n pkill -TERM -u ${u} 2>/dev/null || true`,
   '    n=0; t0=$SECONDS',
   '    while L=$(synk_alive) && [ -n "$L" ] && [ "$n" -lt 16 ] && [ $((SECONDS-t0)) -lt 4 ]; do n=$((n+1)); sleep 0.25; done',
   '    n=0; t0=$SECONDS',
-  `    while L=$(synk_alive) && [ -n "$L" ] && [ "$n" -lt 32 ] && [ $((SECONDS-t0)) -lt 8 ]; do n=$((n+1)); sudo -n pkill -KILL -u ${실행사용자} 2>/dev/null || true; sleep 0.25; done`,
+  `    while L=$(synk_alive) && [ -n "$L" ] && [ "$n" -lt 32 ] && [ $((SECONDS-t0)) -lt 8 ]; do n=$((n+1)); sudo -n pkill -KILL -u ${u} 2>/dev/null || true; sleep 0.25; done`,
   '  fi',
   '  L=$(synk_alive) && [ -z "$L" ] || { : > "$LOCK_DIR/coding.dirty"; return 1; }',
   '  rm -f "$LOCK_DIR/coding.dirty"',
   '}',
-].join('\n');
+].join('\n'); };
+const 멈추기함수 = 멈추기함수만들기(실행사용자);
 
 /**
  * 이 작업이 지금 잠금을 쥐고 있는지 본다 — runner가 쥐면서 적어 둔 작업 ID(coding.owner)가 같고, coding.lock에 실제로 살아 있는 flock이 걸려 있어야 한다.
@@ -1260,10 +1300,389 @@ const 잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 = {}) => ['s
 ].join('\n');
 
 /**
+ * 8슬롯 잠금 명령 — runner로 돈다. 서버의 8슬롯 준비 표식(/run/synk-claude-slots.ready · root가 방화벽 · 사용자 · sshd · RAM 자리를 모두 맞춘 뒤에만 쓴다)이 있으면
+ * slot-1..8 가운데 coding.dirty가 없는 깨끗한 슬롯부터, 그다음 coding.dirty가 남은 슬롯 차례로 coding.lock에 flock -n을 시도해 처음 잡힌 슬롯을 쥔다.
+ * 잡자마자 coding.dirty를 만든다(eager) — synk_stop이 그 슬롯의 claude-worker-N 프로세스가 0개임을 확인해야만 지워진다(Fable P1 #6).
+ * 모두 쓰는 중이면 @@WAIT를 한 번 내고 1초마다 대기초까지 다시 본다(넘으면 75). 쥐면 @@SLOT <N> · @@LOCKED를 낸다.
+ * 놓을 때는 단일 슬롯 잠금 명령과 같은 차례(coding.owner 지우기 → @@RELEASED → coding.op.lock 배타 → 필요하면 synk_stop · 이 작업의 로그인 지우기)를
+ * 그 슬롯 안에서만 한다 — 멈추는 것은 claude-worker-N뿐이고 지우는 것은 slot-N의 이 작업 로그인과 기준 인덱스뿐이다. synk_stop은 잠금 fd 9를 닫고 돈다.
+ * 표식이 없으면 단일 슬롯(claude-worker)으로 돌아간다(@@SLOT legacy 뒤 잠금명령과 같다). 자리.슬롯(--슬롯 N)을 주면 그 슬롯만 보고, 표식이 없으면 90으로 끝낸다.
+ * 슬롯을 고르기 전에 단일 슬롯 잠금 자리의 coding.lock에 공유 잠금(fd 7)을 잡고 끝까지 쥔다 — 예전 판(단일 슬롯 · 배타 잠금)과는 서로 배제하고
+ * 8슬롯 작업끼리는 막지 않는다(GB1 · CB1). 그 대기도 대기초 안에 든다.
+ */
+const 멀티슬롯잠금명령 = (작업ID, 대기초 = 잠금대기초, 자리 = {}) => {
+  ID확인(작업ID);
+  const 원하는 = 자리.슬롯 == null ? null : 슬롯번호확인(자리.슬롯);
+  const 후보 = 원하는 ? String(원하는) : Array.from({ length: 최대슬롯수 }, (_, i) => i + 1).join(' ');
+  return ['set -u', "trap '' PIPE HUP", 'umask 077', 원격PATH줄, `READY=${셸따옴(슬롯준비표식확인(자리.슬롯준비표식))}`,
+    'if [ -f "$READY" ] && [ ! -L "$READY" ]; then',
+    `SL=${셸따옴(슬롯잠금루트확인(자리.슬롯잠금루트))}; SJ=${셸따옴(슬롯작업루트확인(자리.슬롯작업루트))}; SA=${셸따옴(슬롯로그인루트확인(자리.슬롯인증루트))}`,
+    '[ -d "$SL" ] && [ ! -L "$SL" ] && [ -O "$SL" ] || exit 96',
+    's=; waited=0; t0=$SECONDS',
+    // 단일 슬롯 잠금(coding.lock)에 공유 잠금(fd 7)을 잡아 이 셸이 끝날 때까지 쥔다(GB1 · CB1) — 8슬롯 작업끼리는 서로 막지 않고,
+    // 예전 판의 단일 슬롯 클라이언트(같은 파일에 배타 잠금)와는 서로 기다린다. 그래야 두 판이 같은 고정 계정의 로그인을 함께 올리지 않는다.
+    `LL=${셸따옴(잠금루트확인(자리.잠금루트))}`,
+    '[ ! -L "$LL" ] && mkdir -p "$LL" && [ -d "$LL" ] && [ -O "$LL" ] && [ ! -L "$LL/coding.lock" ] || exit 96',
+    'exec 7>>"$LL/coding.lock" || exit 96',
+    'chmod 600 "$LL/coding.lock" 2>/dev/null || true',
+    `if ! flock -n -s 7; then echo "@@WAIT"; waited=1; flock -s -w ${Number(대기초)} 7 || exit 75; fi`,
+    // 멈추기 함수는 "$W" · "$LOCK_DIR"를 그때그때 읽는다 — 먼저 예전 판(claude-worker · 단일 슬롯 자리)을 보고, 슬롯을 쥔 뒤에는 그 슬롯으로 바꾼다.
+    `W=claude-worker; LOCK_DIR="$LL"; LA=${셸따옴(인증루트확인(자리.단일인증루트 ?? 자리.인증루트))}`,
+    멈추기함수만들기(슬롯사용자변수),
+    // 예전 판이 비정상으로 끝나 claude-worker가 남았거나 그 판의 coding.dirty가 남았으면(GA7) 배타로 올려 멈추고 예전 로그인을 치운 뒤 공유로 내린다 —
+    // 올리지 못하면(다른 8슬롯 작업이 공유로 쥐고 있다) 잠깐 놓았다 다시 쥐며 기다린다. 멈추지 못하면 93. 8슬롯 작업이 남긴 표시(slot-N)는 예전 판만 막는다(GA12).
+    'legacy_dirty() { local x; x=$(synk_alive) || return 0; [ -n "$x" ] && return 0; [ -e "$LL/coding.dirty" ] && ! grep -q "^slot-" "$LL/coding.dirty" 2>/dev/null; }',
+    'while legacy_dirty; do',
+    '  if flock -n -x 7; then',
+    '    synk_stop </dev/null 7>&- || { echo "stale legacy worker processes still running" >&2; exit 93; }',
+    '    if [ ! -L "$LA" ]; then for a in "$LA"/* "$LA"/.[!.]*; do [ -e "$a" ] || [ -L "$a" ] || continue; sudo -n rm -rf -- "$a" </dev/null 7>&-; done; fi',
+    '    flock -s 7 || exit 75',
+    '  else',
+    `    exec 7>&-; [ $((SECONDS-t0)) -lt ${Number(대기초)} ] || exit 75; [ "$waited" = 1 ] || { echo "@@WAIT"; waited=1; }`,
+    `    sleep 0.$((RANDOM % 9 + 1)); exec 7>>"$LL/coding.lock" || exit 96; flock -s -w ${Number(대기초)} 7 || exit 75`,
+    '  fi',
+    'done',
+    'while :; do',
+    '  for pass in clean dirty; do',
+    `    for c in ${후보}; do`,
+    '      d="$SL/slot-$c"',
+    '      [ -d "$d" ] && [ ! -L "$d" ] && [ -O "$d" ] && [ ! -L "$d/coding.lock" ] && [ ! -L "$d/coding.dirty" ] || continue',
+    '      if [ -e "$d/coding.dirty" ]; then [ "$pass" = dirty ] || continue; else [ "$pass" = clean ] || continue; fi',
+    '      exec 9>>"$d/coding.lock" || continue',
+    '      if flock -n 9; then s=$c; break 3; fi',
+    '      exec 9>&-',
+    '    done',
+    '  done',
+    '  [ "$waited" = 1 ] || { echo "@@WAIT"; waited=1; }',
+    `  [ $((SECONDS-t0)) -lt ${Number(대기초)} ] || exit 75`,
+    '  sleep 1',
+    'done',
+    'LOCK_DIR="$SL/slot-$s"; AUTH_ROOT="$SA/slot-$s"; W="claude-worker-$s"',
+    'chmod 600 "$LOCK_DIR/coding.lock" 2>/dev/null || true',
+    ': > "$LOCK_DIR/coding.dirty" || exit 96',
+    `o="$LOCK_DIR/.owner.$$"; rm -f "$o"; printf %s ${작업ID} > "$o" && chmod 600 "$o" && mv -f "$o" "$LOCK_DIR/coding.owner" || { rm -f "$o"; exit 96; }`,
+    'echo "@@SLOT $s"; echo "@@LOCKED"',
+    'clean=0; while IFS= read -r line; do [ "$line" = "@@CLEAN_RELEASE" ] && clean=1 && break; done',
+    'rm -f "$LOCK_DIR/coding.owner"; echo "@@RELEASED"',
+    'opl=0; { [ ! -L "$LOCK_DIR/coding.op.lock" ] && exec 8>>"$LOCK_DIR/coding.op.lock" && flock -w 120 -x 8; } && opl=1 || : > "$LOCK_DIR/coding.dirty"',
+    `if [ "$clean" != 1 ] || [ -e "$LOCK_DIR/coding.dirty" ]; then synk_stop </dev/null 7>&- 9>&- || true; sudo -n rm -rf "$AUTH_ROOT/${작업ID}" "$AUTH_ROOT/${작업ID}"-[0-9]* </dev/null 7>&- 9>&-; rm -f "$LOCK_DIR/.base-index.${작업ID}"; fi`,
+    '[ "$opl" = 1 ] || : > "$LOCK_DIR/coding.dirty"',
+    // 슬롯 정리에 실패해 coding.dirty를 남기면 예전 판 자리에도 남긴다(GA12) — 공유 잠금을 놓은 뒤 곧바로 들어오는 예전 판 클라이언트가 그것을 보고 멈춘다.
+    '[ ! -e "$LOCK_DIR/coding.dirty" ] || [ -e "$LL/coding.dirty" ] || echo "slot-$s" > "$LL/coding.dirty"',
+    'exit 0',
+    'fi',
+    원하는 ? 'echo "8 slots are not ready on the server" >&2; exit 90' : 'echo "@@SLOT legacy"',
+    잠금명령(작업ID, 대기초, 자리),
+  ].join('\n');
+};
+
+/**
+ * 앞서 비정상으로 끝나 임대를 회수당한 작업(죽은작업ID)이 서버의 그 슬롯을 아직 쥐고 있는지 본다 — 슬롯 0은 단일 슬롯이다(GB5 · CB2).
+ * 1) 그 슬롯의 coding.lock을 비차단으로 잡아 본다(슬롯 0은 공유 잠금 — 8슬롯 작업이 쥔 공유 잠금과는 부딪히지 않고 예전 판의 배타 잠금만 걸린다).
+ * 2) 잡혀 있으면: coding.owner가 그 작업이거나 비었으면(넘기는 중 · 잠금 셸이 정리하는 중) @@STALE. 다른 작업이면(새 작업이 넘겨받았다)
+ *    그 슬롯에 coding.dirty가 없고 죽은 작업의 RAM 로그인(<인증 루트>/<작업ID>*)도 하나도 남지 않았을 때만 @@CLEAR, 아니면 @@STALE(GA9).
+ * 3) 비어 있으면 잡은 채로(fd 9) 그 슬롯 사용자의 남은 프로세스와 coding.dirty를 본다 — 하나라도 있으면 synk_stop을 돌리고, 실패하거나 coding.dirty가 남으면 @@STALE.
+ *    그다음 죽은 작업의 RAM 로그인을 모두 지우고 다시 보아 하나라도 남으면 @@STALE(GA1). 다 지웠으면(스팟 선점 · 재부팅 뒤 낡은 coding.owner만 남은 경우도)
+ *    그 작업의 낡은 coding.owner를 지우고 @@CLEAR.
+ * 인증 루트는 슬롯 N이면 <슬롯 로그인 뿌리>/slot-N, 슬롯 0이면 단일 슬롯 로그인 뿌리다(자리.단일인증루트 — 슬롯자리만들기가 남긴다).
+ */
+function 비정상정리확인명령(죽은작업ID, 슬롯, 자리 = {}) {
+  ID확인(죽은작업ID);
+  const 단일 = 슬롯 === 0;
+  const 자리글 = 단일 ? 미러잠금자리(자리.미러잠금루트, 자리.잠금루트) : `${슬롯잠금루트확인(자리.슬롯잠금루트)}/slot-${슬롯번호확인(슬롯)}`;
+  const 인증글 = 단일 ? 인증루트확인(자리.단일인증루트 ?? (자리.인증루트 != null && !/\/slot-\d+$/.test(자리.인증루트) ? 자리.인증루트 : null))
+    : `${슬롯로그인루트확인(자리.슬롯인증루트)}/slot-${슬롯번호확인(슬롯)}`;
+  const id = 죽은작업ID;
+  return ['set -u', 'umask 077', 원격PATH줄, `D=${셸따옴(자리글)}; LOCK_DIR="$D"; A=${셸따옴(인증글)}`,
+    `synk_left_auth() { local f; for f in "$A/${id}" "$A/${id}"-[0-9]*; do if [ -e "$f" ] || [ -L "$f" ]; then return 0; fi; done; return 1; }`,
+    '[ ! -L "$A" ] || { echo "@@STALE"; exit 0; }',
+    '[ -e "$D" ] || [ -L "$D" ] || { if synk_left_auth; then echo "@@STALE"; else echo "@@CLEAR"; fi; exit 0; }',
+    '[ -d "$D" ] && [ ! -L "$D" ] && [ ! -L "$D/coding.lock" ] && [ ! -L "$D/coding.dirty" ] && [ ! -L "$D/coding.owner" ] || { echo "@@STALE"; exit 0; }',
+    'exec 9>>"$D/coding.lock" || { echo "@@STALE"; exit 0; }',
+    'chmod 600 "$D/coding.lock" 2>/dev/null || true',
+    `if ! flock -n ${단일 ? '-s' : '-x'} 9; then`,
+    '  o=$(cat "$D/coding.owner" 2>/dev/null || true)',
+    `  if [ -z "$o" ] || [ "$o" = ${id} ]; then echo "@@STALE"`,
+    '  elif [ ! -e "$D/coding.dirty" ] && ! synk_left_auth; then echo "@@CLEAR"',
+    '  else echo "@@STALE"; fi',
+    '  exit 0',
+    'fi',
+    멈추기함수만들기(단일 ? 실행사용자 : 슬롯사용자이름(슬롯)),
+    'L=$(synk_alive) || { echo "@@STALE"; exit 0; }',
+    'if [ -e "$D/coding.dirty" ] || [ -n "$L" ]; then synk_stop </dev/null 9>&- || { echo "@@STALE"; exit 0; }; fi',
+    '[ ! -e "$D/coding.dirty" ] || { echo "@@STALE"; exit 0; }',
+    `sudo -n rm -rf "$A/${id}" "$A/${id}"-[0-9]* </dev/null 9>&-`,
+    '! synk_left_auth || { echo "@@STALE"; exit 0; }',
+    `[ "$(cat "$D/coding.owner" 2>/dev/null || true)" != ${id} ] || rm -f "$D/coding.owner"`,
+    'echo "@@CLEAR"'].join('\n');
+}
+
+// ── 구독 계정 임대(account_leases) — 이 PC에서 동시에 도는 원격 작업들이 같은 계정의 OAuth 토큰을 함께 쓰지 않게 한다 ──
+// 사용자 전역 고정 DB(오푸스워커의 고정 파일과 같은 SQLite · --100포함이어도 같은 파일)에 둔다. 디스크의 .credentials.json 한 파일이 열쇠 하나다.
+// 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3) — 계정은 슬롯을 쥔 뒤에만 빌리고, 빌릴 때 그 슬롯 번호를 한 INSERT로 함께 적는다(GB6).
+const 임대표만들기 = [
+  'CREATE TABLE IF NOT EXISTS account_leases (account_key TEXT PRIMARY KEY, alias TEXT NOT NULL, job_id TEXT NOT NULL, lease_id TEXT NOT NULL, pid INTEGER NOT NULL, host TEXT NOT NULL, slot INTEGER, acquired_at TEXT NOT NULL, heartbeat_at TEXT NOT NULL, proc_start TEXT)',
+  // 비정상 회수 이력은 (계정, 작업)마다 한 행이다(GA8 · CA3) — 앞 작업의 미확인 이력을 뒤 작업이 덮지 않는다.
+  'CREATE TABLE IF NOT EXISTS account_dirty (account_key TEXT NOT NULL, last_job_id TEXT NOT NULL, last_slot INTEGER, marked_at TEXT NOT NULL, PRIMARY KEY (account_key, last_job_id))',
+].join(';\n');
+const 다른호스트임대만료ms = 24 * 3600 * 1000;
+
+/** 계정의 임대 열쇠 — 계정 폴더의 실제 경로(Windows는 소문자), 기본 폴더면 'default'. */
+const 계정열쇠 = 계정 => (계정?.configDir ? 경로정규화(계정.configDir) : 'default');
+
+/** 같은 PC의 프로세스가 살아 있는가(권한이 없어 신호를 못 보내도 살아 있는 것이다). */
+function 프로세스살아있나(pid) {
+  if (!Number.isInteger(pid) || pid <= 0) return false;
+  try { process.kill(pid, 0); return true; } catch (e) { return e?.code === 'EPERM'; }
+}
+
+/**
+ * 프로세스 시작 시각 — Map(pid → 글). PID를 다른 프로세스가 다시 받았는지 가르는 데 쓴다(GB9).
+ * 리눅스는 /proc/<pid>/stat의 22번째 칸(starttime)을 읽고, Windows는 PowerShell 한 번으로 모든 PID의 StartTime(UTC Ticks)을 읽는다.
+ * 읽지 못한 PID는 맵에 없다(없는 프로세스이거나 권한이 없다). 그 밖의 OS는 빈 맵이다(시작 시각으로 가르지 않는다).
+ */
+function 프로세스시작시각조회(pids) {
+  const 맵 = new Map();
+  const 목록 = [...new Set((pids || []).filter(p => Number.isInteger(p) && p > 0))];
+  if (!목록.length) return 맵;
+  if (process.platform === 'linux') {
+    for (const p of 목록) {
+      try {
+        const s = fs.readFileSync(`/proc/${p}/stat`, 'utf8');
+        const 칸 = s.slice(s.lastIndexOf(')') + 2).split(' ');
+        if (칸[19]) 맵.set(p, 칸[19]);
+      } catch { /* 없다 */ }
+    }
+  } else if (process.platform === 'win32') {
+    const 글 = `@(${목록.join(',')}) | ForEach-Object { try { "$_=$((Get-Process -Id $_ -ErrorAction Stop).StartTime.ToUniversalTime().Ticks)" } catch {} }`;
+    const r = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', 글], { encoding: 'utf8', windowsHide: true, timeout: 20000 });
+    for (const 줄 of String(r.stdout || '').split(/\r?\n/)) {
+      const m = /^(\d+)=(\d+)$/.exec(줄.trim());
+      if (m) 맵.set(Number(m[1]), m[2]);
+    }
+  }
+  return 맵;
+}
+let 클럭틱캐시;
+/** 리눅스 /proc의 jiffies 단위(CLK_TCK) — 처음 한 번만 읽고, 못 읽으면 100이다. */
+function 클럭틱() {
+  if (클럭틱캐시 === undefined) {
+    const n = Number(String(spawnSync('getconf', ['CLK_TCK'], { encoding: 'utf8', timeout: 5000 }).stdout || '').trim());
+    클럭틱캐시 = Number.isInteger(n) && n > 0 ? n : 100;
+  }
+  return 클럭틱캐시;
+}
+/**
+ * 프로세스시작시각조회가 준 값(리눅스 jiffies · Windows UTC Ticks)을 UTC 밀리초 epoch로 바꾼다(GA11). 못 바꾸면 null.
+ * Windows Ticks는 0001-01-01 기준 100ns 단위다. 리눅스는 /proc/stat의 btime(부팅 시각 초) + starttime / CLK_TCK다.
+ */
+function 시작시각ms(값, 플랫폼 = process.platform) {
+  if (!/^\d+$/.test(String(값 ?? ''))) return null;
+  if (플랫폼 === 'win32') return Number((BigInt(값) - 621355968000000000n) / 10000n);
+  if (플랫폼 === 'linux') {
+    try {
+      const btime = Number(/^btime (\d+)$/m.exec(fs.readFileSync('/proc/stat', 'utf8'))?.[1]);
+      return Number.isFinite(btime) && btime > 0 ? Math.round((btime + Number(값) / 클럭틱()) * 1000) : null;
+    } catch { return null; }
+  }
+  return null;
+}
+let 내시작캐시;
+/** 이 프로세스의 시작 시각(다른 프로세스가 프로세스시작시각조회로 읽는 값과 같은 꼴) — 처음 한 번만 읽는다. 못 읽으면 null. */
+function 내프로세스시작시각() {
+  if (내시작캐시 === undefined) 내시작캐시 = 프로세스시작시각조회([process.pid]).get(process.pid) ?? null;
+  return 내시작캐시;
+}
+
+/**
+ * 임대 행이 낡았는가(회수해도 되는가).
+ * 다른 PC의 행: heartbeat가 24시간을 넘었을 때만. 이 PC의 행: 그 PID가 죽었거나, 다른 프로세스가 그 PID를 다시 받았을 때만(GB9 · CB4) —
+ * heartbeat가 오래돼도(절전 · 긴 동기 SSH) 살아 있는 작업의 임대는 빼앗지 않는다(Fable P0 #2).
+ * 내 PID와 같은 행은 시작 시각이 내 것과 다르면(앞서 죽은 프로세스의 PID를 내가 받았다) 곧바로 낡았다.
+ * 산 프로세스인데 시작 시각을 읽지 못했으면(권한) 살아 있는 것으로 둔다 — 산 작업의 임대를 빼앗지 않는 쪽을 고른다.
+ * proc_start가 없는 예전 행도 그 PID의 지금 시작 시각이 빌린 때(acquired_at)보다 5초 넘게 뒤면 PID를 다시 받은 것이라 곧바로 낡았다(GA11).
+ */
+const 재사용여유ms = 5000;
+function 임대행낡음(행, { host, 지금, 살아있나, 시작맵, 내시작 }) {
+  if (행.host !== host) return !(지금 - Date.parse(행.heartbeat_at) <= 다른호스트임대만료ms);
+  const pid = Number(행.pid);
+  if (pid === process.pid) return Boolean(내시작) && 행.proc_start !== 내시작;
+  if (!살아있나(pid)) return true;
+  if (!시작맵.has(pid)) return false;
+  if (행.proc_start) return 시작맵.get(pid) !== 행.proc_start;
+  const 시작 = 시작시각ms(시작맵.get(pid)), 빌린때 = Date.parse(행.acquired_at);
+  return 시작 != null && Number.isFinite(빌린때) && 시작 > 빌린때 + 재사용여유ms;
+}
+/** 내 PID와 같은 같은 PC의 행이 있는가(그때만 내 시작 시각을 읽는다 — Windows는 PowerShell을 띄운다). */
+const 내시작필요 = (행들, host) => 행들.some(r => r.host === host && Number(r.pid) === process.pid);
+/** 같은 PC의 살아 있는 다른 PID들(시작 시각을 읽어 견줄 것) — proc_start가 없는 예전 행도 빌린 때와 견준다(GA11). */
+const 견줄PID들 = (행들, host, 살아있나) => 행들.filter(r => r.host === host && Number(r.pid) !== process.pid && 살아있나(Number(r.pid))).map(r => Number(r.pid));
+
+/** 임대 DB 자리 — 사용자 전역 고정 파일(예전 JSON이면 옆의 .sqlite). 고정 파일을 쓰지 않는 환경이면 null(이때는 단일 슬롯으로만 돈다 · GB2). */
+function 임대DB자리(오푸스, env) {
+  const 파일 = 오푸스.고정파일경로(env);
+  return 파일 ? 고정DB파일(파일) : null;
+}
+
+function 임대DB열기(db파일) {
+  fs.mkdirSync(path.dirname(db파일), { recursive: true });
+  const db = new DatabaseSync(db파일);
+  db.exec('PRAGMA busy_timeout = 5000;');
+  return db;
+}
+/**
+ * 예전 판의 표(proc_start 열이 없다)는 같은 잠금 안에서 열을 더한다(행은 그대로 둔다).
+ * 계정마다 한 행이던 예전 account_dirty(account_key PRIMARY KEY)는 같은 잠금 안에서 (account_key, last_job_id) 기본 키 표로 옮긴다(GA8 · CA3).
+ */
+function 임대표맞추기(db) {
+  db.exec(임대표만들기);
+  if (!db.prepare('PRAGMA table_info(account_leases)').all().some(c => c.name === 'proc_start')) db.exec('ALTER TABLE account_leases ADD COLUMN proc_start TEXT');
+  if (db.prepare('PRAGMA table_info(account_dirty)').all().filter(c => Number(c.pk) > 0).length === 1) {
+    db.exec('ALTER TABLE account_dirty RENAME TO account_dirty_old');
+    db.exec(임대표만들기);
+    db.exec('INSERT OR IGNORE INTO account_dirty (account_key, last_job_id, last_slot, marked_at) SELECT account_key, last_job_id, last_slot, marked_at FROM account_dirty_old');
+    db.exec('DROP TABLE account_dirty_old');
+  }
+}
+/** 쓰기 잠금(BEGIN IMMEDIATE) 안에서 fn(db)을 돌린다. */
+function 임대바꾸기(db파일, fn) {
+  const db = 임대DB열기(db파일);
+  try {
+    db.exec('BEGIN IMMEDIATE');
+    임대표맞추기(db);
+    const 결과 = fn(db);
+    db.exec('COMMIT');
+    return 결과;
+  } catch (e) {
+    try { db.exec('ROLLBACK'); } catch { /* 이미 되돌려졌다 */ }
+    throw e;
+  } finally { db.close(); }
+}
+/** 읽기만 한다 — 파일이나 표가 없으면 빈 목록. 열거나 읽지 못하면 던진다(GB2 · fail-closed). */
+function 임대행읽기(db파일) {
+  if (!fs.existsSync(db파일)) return [];
+  const db = new DatabaseSync(db파일);
+  try {
+    db.exec('PRAGMA busy_timeout = 5000;');
+    if (!db.prepare("SELECT 1 AS x FROM sqlite_master WHERE type = 'table' AND name = 'account_leases'").get()) return [];
+    const 열 = new Set(db.prepare('PRAGMA table_info(account_leases)').all().map(c => c.name));
+    return db.prepare(`SELECT account_key, alias, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, ${열.has('proc_start') ? 'proc_start' : 'NULL AS proc_start'} FROM account_leases ORDER BY acquired_at`).all();
+  } finally { db.close(); }
+}
+
+/**
+ * account_dirty에 남긴다 — (계정, 작업)마다 한 행이라 다른 작업의 미확인 이력을 덮지 않는다(GA8 · CA3).
+ * 같은 작업의 이력을 다시 남기면 슬롯이 적힌 것은 그대로 두고 때만 바꾼다(GB4).
+ */
+const 이력남기기 = (db, 열쇠, 작업ID, 슬롯, 때) => db.prepare(
+  'INSERT INTO account_dirty (account_key, last_job_id, last_slot, marked_at) VALUES (?, ?, ?, ?) ON CONFLICT(account_key, last_job_id) DO UPDATE SET '
+  + 'last_slot = COALESCE(excluded.last_slot, account_dirty.last_slot), marked_at = excluded.marked_at').run(열쇠, 작업ID, 슬롯 ?? null, 때);
+/** 그 계정의 미확인 비정상 회수 이력 모두(남긴 차례) — [{ last_job_id, last_slot, marked_at }]. */
+const 이력조회 = (db, 열쇠) => db.prepare('SELECT last_job_id, last_slot, marked_at FROM account_dirty WHERE account_key = ? ORDER BY marked_at, last_job_id').all(열쇠).map(r => ({ ...r }));
+
+/**
+ * 후보목록(차례 순서 · 고정 계정이 맨 앞) 가운데 아무 작업도 빌리지 않은 첫 계정을 원자적으로 빌린다 — { 계정, 열쇠, leaseId, 건너뛴점유, 비정상회수이력 }.
+ * 슬롯(서버 슬롯 번호 · 0은 단일 슬롯)은 이 INSERT에서 함께 적는다(GB6). 모두 다른 살아 있는 작업이 빌려 쓰고 있으면 { 계정: null, 건너뛴점유 }.
+ * 낡은 임대(임대행낡음)는 회수해 account_dirty에 남긴다(Fable P1 #3 — 그 작업의 서버 슬롯이 아직 정리 중일 수 있다).
+ * 시작 시각 조회(Windows는 PowerShell)는 쓰기 잠금을 잡기 전에 한다 — 잠금을 오래 쥐지 않는다.
+ * 그래서 잠금 안에서 다시 읽은 행이 그 전에 읽은 행(lease_id)에 없으면(그 사이 새로 커밋된 임대) 낡은 시작맵으로 판정하지 않고 살아 있는 것으로 둔다(GA2).
+ */
+function 계정임대잡기(db파일, { 후보목록, 작업ID, 슬롯 = null, host = os.hostname(), pid = process.pid, 지금 = new Date(), 살아있나 = 프로세스살아있나,
+  시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined }) {
+  const 앞행 = 임대행읽기(db파일);
+  const 이PC = host === os.hostname();
+  const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(앞행, host) || (이PC && pid === process.pid) ? 내프로세스시작시각() : null;
+  const 찾을 = 견줄PID들(앞행, host, 살아있나);
+  const 남의PID = 이PC && pid !== process.pid;
+  const 시작맵 = 찾을.length || 남의PID ? 시작시각조회([...찾을, ...(남의PID ? [pid] : [])]) : new Map();
+  const 넣을시작 = !이PC ? null : pid === process.pid ? 내시작 : (시작맵.get(pid) ?? null);
+  const 사전집합 = new Set(앞행.map(r => r.lease_id));
+  return 임대바꾸기(db파일, db => {
+    const 때 = 지금.toISOString();
+    for (const 행 of db.prepare('SELECT account_key, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, proc_start FROM account_leases').all()) {
+      if (행.job_id === 작업ID && Number(행.pid) === pid && 행.host === host) continue; // 이 작업이 쥔 행
+      if (!사전집합.has(행.lease_id)) continue; // 시작맵을 읽은 뒤 새로 커밋된 임대 — 다음에 새 시작맵으로 본다(GA2)
+      if (!임대행낡음(행, { host, 지금, 살아있나, 시작맵, 내시작 })) continue;
+      이력남기기(db, 행.account_key, 행.job_id, 행.slot, 때);
+      db.prepare('DELETE FROM account_leases WHERE account_key = ? AND job_id = ?').run(행.account_key, 행.job_id);
+    }
+    const 쓰는중 = new Map(db.prepare('SELECT account_key, job_id FROM account_leases').all().map(r => [r.account_key, r.job_id]));
+    const 건너뛴점유 = [];
+    for (const 계정 of 후보목록) {
+      const 열쇠 = 계정열쇠(계정);
+      if (쓰는중.has(열쇠)) { 건너뛴점유.push({ 이름: 계정.이름, 작업: 쓰는중.get(열쇠) }); continue; }
+      const leaseId = crypto.randomUUID();
+      db.prepare('INSERT INTO account_leases (account_key, alias, job_id, lease_id, pid, host, slot, acquired_at, heartbeat_at, proc_start) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+        .run(열쇠, 고정별칭(계정), 작업ID, leaseId, pid, host, 슬롯 ?? null, 때, 때, 넣을시작);
+      const 목록 = 이력조회(db, 열쇠);
+      // 비정상회수이력은 맨 앞 이력(예전 이름) — 확인할 것은 비정상회수이력목록의 모든 행이다(GA8 · CA3).
+      return { 계정, 열쇠, leaseId, 건너뛴점유, 비정상회수이력목록: 목록, 비정상회수이력: 목록[0] || null };
+    }
+    return { 계정: null, 건너뛴점유 };
+  });
+}
+
+/**
+ * 후보 가운데 지금 빌릴 수 있는 계정이 하나라도 있는가 — 읽기만 한다(서버를 깨우거나 슬롯을 잡기 전에 본다 · GB3).
+ * 낡은 임대(임대행낡음)는 빈 것으로 센다. 장부를 열거나 읽지 못하면 던진다(GB2).
+ */
+function 남은사용가능계정있나(db파일, 후보목록, { host = os.hostname(), 지금 = new Date(), 살아있나 = 프로세스살아있나, 시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined } = {}) {
+  const 행들 = 임대행읽기(db파일);
+  const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(행들, host) ? 내프로세스시작시각() : null;
+  const 찾을 = 견줄PID들(행들, host, 살아있나);
+  const 시작맵 = 찾을.length ? 시작시각조회(찾을) : new Map();
+  const 쓰는중 = new Set(행들.filter(r => !임대행낡음(r, { host, 지금, 살아있나, 시작맵, 내시작 })).map(r => r.account_key));
+  return 후보목록.some(a => !쓰는중.has(계정열쇠(a)));
+}
+
+/** 내 임대(같은 leaseId)가 아직 살아 있는가. 읽지 못하면 거짓(되돌려 쓰지 않는다). */
+function 임대유효확인(db파일, 열쇠, leaseId) {
+  let db = null;
+  try {
+    db = 임대DB열기(db파일);
+    return Boolean(db.prepare('SELECT 1 AS x FROM account_leases WHERE account_key = ? AND lease_id = ?').get(열쇠, leaseId));
+  } catch { return false; } finally { db?.close(); }
+}
+/** 임대 행에 서버 슬롯 번호를 적는다(0은 단일 슬롯) — 예전 흐름의 이름. 지금은 계정임대잡기가 빌릴 때 함께 적는다. */
+const 임대슬롯기록 = (db파일, 열쇠, leaseId, 슬롯) => 임대바꾸기(db파일, db => Number(db.prepare('UPDATE account_leases SET slot = ? WHERE account_key = ? AND lease_id = ?').run(슬롯 ?? null, 열쇠, leaseId).changes) === 1);
+/** 살아 있다는 표시(다른 PC에서 볼 때만 쓴다). */
+const 임대심장 = (db파일, 열쇠, leaseId, 지금 = new Date()) => 임대바꾸기(db파일, db => Number(db.prepare('UPDATE account_leases SET heartbeat_at = ? WHERE account_key = ? AND lease_id = ?').run(지금.toISOString(), 열쇠, leaseId).changes) === 1);
+/**
+ * 내 임대만 놓는다. 비정상 회수 이력(account_dirty)은 기본으로 지우지 않는다(GB4 · CB3) — 이력은 그 정리를 확인했을 때 이력지우기로만 지운다.
+ * 이력지움: true를 주면 그 계정의 이력을 함께 지운다.
+ */
+const 계정임대풀기 = (db파일, 열쇠, leaseId, { 이력지움 = false } = {}) => 임대바꾸기(db파일, db => {
+  const 놓음 = Number(db.prepare('DELETE FROM account_leases WHERE account_key = ? AND lease_id = ?').run(열쇠, leaseId).changes) === 1;
+  if (놓음 && 이력지움) db.prepare('DELETE FROM account_dirty WHERE account_key = ?').run(열쇠);
+  return 놓음;
+});
+/** 확인한 그 이력((계정, 작업, marked_at)이 같은 행)만 지운다 — 그 사이 새로 남은 이력과 다른 작업의 이력은 그대로 둔다. 작업ID를 주지 않으면 marked_at만 본다. */
+const 이력지우기 = (db파일, 열쇠, markedAt, 작업ID = null) => 임대바꾸기(db파일, db => Number((작업ID == null
+  ? db.prepare('DELETE FROM account_dirty WHERE account_key = ? AND marked_at = ?').run(열쇠, markedAt)
+  : db.prepare('DELETE FROM account_dirty WHERE account_key = ? AND last_job_id = ? AND marked_at = ?').run(열쇠, 작업ID, markedAt)).changes) >= 1);
+/** 이 작업이 서버의 로그인 정리를 확인하지 못한 채 임대를 놓을 때 남긴다 — 다음에 그 계정을 빌리는 작업이 그 슬롯의 정리를 먼저 확인한다. */
+const 임대비정상표시 = (db파일, 열쇠, 작업ID, 슬롯) => 임대바꾸기(db파일, db => { 이력남기기(db, 열쇠, 작업ID, 슬롯, new Date().toISOString()); return true; });
+/**
+ * 빌려 쓰는 계정들(--점검용 · 계정 폴더와 이메일은 내지 않는다) — [{ 별칭, 작업, 슬롯, 호스트, 때, 살아있음 }].
+ * 살아있음이 거짓인 행은 죽었거나 PID를 다른 프로세스가 다시 받은 것이다(다음 작업이 회수한다 · GB10).
+ */
+function 임대목록(db파일, { host = os.hostname(), 지금 = new Date(), 살아있나 = 프로세스살아있나, 시작시각조회 = 프로세스시작시각조회, 내시작: 준내시작 = undefined } = {}) {
+  if (!db파일 || !fs.existsSync(db파일)) return [];
+  try {
+    const 행들 = 임대행읽기(db파일);
+    const 내시작 = 준내시작 !== undefined ? 준내시작 : 내시작필요(행들, host) ? 내프로세스시작시각() : null;
+    const 찾을 = 견줄PID들(행들, host, 살아있나);
+    const 시작맵 = 찾을.length ? 시작시각조회(찾을) : new Map();
+    return 행들.map(r => ({ 별칭: r.alias, 작업: r.job_id, 슬롯: r.slot ?? null, 호스트: r.host, 때: r.acquired_at,
+      살아있음: !임대행낡음(r, { host, 지금, 살아있나, 시작맵, 내시작 }) }));
+  } catch { return []; }
+}
+
+/**
  * 잠금을 쥐자마자 앞 작업이 남긴 것을 치운다. claude-worker의 남은 프로세스를 모두 멈추고(못 멈추면 실패), 남은 로그인 자리를 모두 지운다.
  * 프로세스가 하나도 없으니 산 작업은 없다 — 작업 폴더는 3시간 지난 것만 지운다(--유지나 실패로 남긴 폴더를 그동안 볼 수 있게).
  */
-const 버린작업치우기 = [
+const 버린작업치우기만들기 = (슬롯 = null) => [
   '[ ! -L "$AUTH_ROOT" ] || { echo "auth root is a link" >&2; exit 94; }',
   'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
   'for a in "$AUTH_ROOT"/* "$AUTH_ROOT"/.[!.]*; do',
@@ -1276,12 +1695,18 @@ const 버린작업치우기 = [
   '  [ -d "$d" ] && [ ! -L "$d" ] || continue',
   '  k="$LOCK_DIR/.keep.${d##*/}"; [ -f "$k" ] && [ ! -L "$k" ] || k="$d"',
   '  if [ -n "$(find "$k" -maxdepth 0 -mmin +180 2>/dev/null || true)" ]; then',
-  '    sudo -n rm -rf -- "$d" </dev/null; rm -f "$LOCK_DIR/.keep.${d##*/}"; git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}" 2>/dev/null || true',
+  '    sudo -n rm -rf -- "$d" </dev/null; rm -f "$LOCK_DIR/.keep.${d##*/}"; ' + 미러잠금아래('git -C "$MIRROR" update-ref -d "refs/synk-claude/${d##*/}"') + ' 2>/dev/null || true',
   '  fi',
   'done',
+  // 8슬롯이면 미러의 이 슬롯 작업 참조(refs/synk-claude/slot-N/<작업ID>) 가운데 작업 폴더가 이미 없는 것을 모두 지운다(GA5 · CA1) —
+  // 정리명령이 미러 잠금을 5초 안에 못 잡아 남긴 참조도 여기서 치운다. 슬롯은 이 작업만 쥐므로 산 작업의 참조는 없다(이 작업의 참조는 아직 만들기 전이다).
+  ...(슬롯 == null ? [] : [미러잠금아래(`git -C "$MIRROR" for-each-ref --format="%(refname)" "refs/synk-claude/slot-${슬롯번호확인(슬롯)}/" | while IFS= read -r r; do [ -d "$JOBS_ROOT/\${r##*/}" ] || git -C "$MIRROR" update-ref -d "$r"; done`) + ' 2>/dev/null || true']),
   // 끊겨 정리하지 못한 작업의 기준 인덱스와 폴더 없이 남은 보존 표시도 3시간이 지나면 지운다(runner 전용 자리).
   'find "$LOCK_DIR" -maxdepth 1 \\( -name ".base-index.*" -o -name ".keep.*" \\) -type f -mmin +180 -delete 2>/dev/null || true',
 ].join('\n');
+const 버린작업치우기 = 버린작업치우기만들기(null);
+/** 미러에 남기는 이 작업의 참조 — 8슬롯이면 슬롯별 이름 아래에 둔다(GA5 · CA1). */
+const 작업참조 = (작업ID, 슬롯 = null) => `refs/synk-claude/${슬롯 == null ? '' : `slot-${슬롯번호확인(슬롯)}/`}${ID확인(작업ID)}`;
 
 /** origin 주소를 로그인 정보 없는 https 주소로 바꾼다. 바꿀 수 없으면 null. */
 function 공개주소(url) {
@@ -1299,17 +1724,21 @@ function 공개주소(url) {
  */
 function 준비명령({ 작업ID, 머리, 원본주소, ...자리 }) {
   // 원본이 비공개라 로그인 없이 받지 못해도 멈추지 않는다 — 빈 미러로 두면 뒤의 동기화가 이 PC의 커밋 묶음으로 채운다.
-  const 복제 = 원본주소 ? `GIT_TERMINAL_PROMPT=0 git -C "$M" fetch -q --no-tags ${셸따옴(원본주소)} "+refs/*:refs/*" || true` : ':';
+  // 네트워크가 멈춰도 미러 잠금을 끝없이 쥐지 않게 시간 한도를 둔다(8슬롯이 같은 잠금을 기다린다) — 처음 채우기는 커서 넉넉히 둔다.
+  const 복제 = 원본주소 ? `timeout 300 env GIT_TERMINAL_PROMPT=0 git -C "$M" fetch -q --no-tags ${셸따옴(원본주소)} "+refs/*:refs/*" || true` : ':';
   // 이미 있는 미러도 이미 push된 커밋을 따라잡는다(되도록만 — 실패해도 이어 간다). 그러면 서버에 있는 커밋을 다시 묶지 않고, 비밀 이름 검사도 그 커밋을 다시 보지 않는다.
   const 따라잡기 = 원본주소 ? `timeout 20 env GIT_TERMINAL_PROMPT=0 git -C "$M" fetch -q --no-tags ${셸따옴(원본주소)} "+refs/heads/*:refs/remotes/origin/*" 2>/dev/null || true` : ':';
+  const 사용자 = 실행자(자리);
   return ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리),
     'for c in claude git node flock ps pkill sudo; do command -v "$c" >/dev/null || { echo "missing: $c" >&2; exit 90; }; done',
-    `sudo -n -u ${실행사용자} true </dev/null || { echo "cannot run as ${실행사용자}" >&2; exit 90; }`,
+    `sudo -n -u ${사용자} true </dev/null || { echo "cannot run as ${사용자}" >&2; exit 90; }`,
     잠금확인줄(작업ID, 자리),
-    멈추기함수,
-    버린작업치우기,
+    멈추기함수만들기(사용자),
+    버린작업치우기만들기(자리.슬롯 ?? null),
     'mkdir -m 700 "$JOB_DIR"',
     'M="$MIRROR"',
+    // 미러는 모든 슬롯이 함께 쓴다 — 쓰기는 모두 단일 슬롯 잠금 자리의 .mirror.lock 하나로 줄을 선다.
+    '[ ! -L "$MIRROR_LOCK_DIR" ] && mkdir -p "$MIRROR_LOCK_DIR" && [ -O "$MIRROR_LOCK_DIR" ] || exit 96',
     '(',
     '  umask 022',
     '  flock -w 500 9',
@@ -1326,10 +1755,14 @@ function 준비명령({ 작업ID, 머리, 원본주소, ...자리 }) {
     '    if [ -d "$HOME/repo/.git" ]; then timeout 120 git -C "$M" fetch -q --no-tags "$HOME/repo" "+refs/heads/*:refs/heads/*" "+refs/remotes/*:refs/remotes/*" 2>/dev/null || true; fi',
     `    ${따라잡기}`,
     '  fi',
+    // 다른 슬롯이 읽는 동안 자동 gc · maintenance가 객체를 치우지 않게 끈다(Fable P2).
+    '  git -C "$M" config gc.auto 0; git -C "$M" config maintenance.auto false',
     '  git -C "$M" config core.sharedRepository 0644',
     '  chmod -R a+rX "$M"',
-    ') 9>>"$LOCK_DIR/.mirror.lock"',
+    ') 9>>"$MIRROR_LOCK_DIR/.mirror.lock"',
     `if git -C "$M" cat-file -e ${머리}^{commit} 2>/dev/null; then echo "@@HAS"; fi`,
+    // 8슬롯 서버면(단일 슬롯으로 돌더라도) 알린다 — 미푸시 커밋을 다른 슬롯이 읽는 공용 미러에 넣지 않게(GA10).
+    `READY=${셸따옴(슬롯준비표식확인(자리.슬롯준비표식))}; if [ -f "$READY" ] && [ ! -L "$READY" ]; then echo "@@MULTI_SERVER"; fi`,
     // 최근 동기화 지점을 맨 앞에 낸다 — 참조가 많아 200개에서 잘려도 빠지지 않는다.
     'for r in refs/synk-base/last refs/remotes/origin/master refs/heads/master; do git -C "$M" rev-parse -q --verify "$r^{commit}" | sed "s/^/@@TIP /" || true; done',
     'git -C "$M" for-each-ref --format="@@TIP %(objectname)" refs/heads refs/remotes refs/synk-claude | sort -u | awk "NR<=200"',
@@ -1345,40 +1778,69 @@ const 동기화명령 = ({ 작업ID, 머리, ...자리 }) => ['set -euo pipefail
   // 작업 참조는 정리 때 지워진다 — 다음 작업이 여기서부터 증분만 보내게 지우지 않는 기준 참조를 남긴다.
   `  git -C "$M" update-ref refs/synk-base/last ${머리}`,
   '  chmod -R a+rX "$M"',
-  ') 9>>"$LOCK_DIR/.mirror.lock"',
+  ') 9>>"$MIRROR_LOCK_DIR/.mirror.lock"',
   `git -C "$M" cat-file -e ${머리}^{commit}`, 'echo "@@READY"'].join('\n');
 
 /**
  * 빈 작업 폴더(와 작업별 HOME)만 claude-worker에게 넘긴다 — 저장소 내용은 넘긴 뒤 claude-worker가 꺼낸다(11GB를 chown -hR로 훑지 않고,
  * 파일 소유자와 .git/index의 stat 캐시가 처음부터 claude-worker로 맞는다). 넘긴 뒤에는 runner가 그 안에서 git이나 node를 runner 권한으로 돌리지 않는다.
  */
-const 넘기기줄 = `sudo -n chown ${실행사용자}:${실행사용자} "$JOB_DIR" "$JOB_DIR/home" </dev/null && sudo -n chmod 700 "$JOB_DIR" "$JOB_DIR/home" </dev/null`;
+const 넘기기줄만들기 = (사용자 = 실행사용자) => { const u = 사용자확인(사용자); return `sudo -n chown ${u}:${u} "$JOB_DIR" "$JOB_DIR/home" </dev/null && sudo -n chmod 700 "$JOB_DIR" "$JOB_DIR/home" </dev/null`; };
+const 넘기기줄 = 넘기기줄만들기(실행사용자);
+/** 작업마다 따로인 TMPDIR($JOB_DIR/tmp · 700)도 넘긴다 — 다른 슬롯의 사용자와 /tmp를 함께 쓰지 않는다(Fable P1 #7). */
+const 임시넘기기줄 = (사용자 = 실행사용자) => { const u = 사용자확인(사용자); return `sudo -n chown ${u}:${u} "$JOB_DIR/tmp" </dev/null && sudo -n chmod 700 "$JOB_DIR/tmp" </dev/null`; };
 /** claude를 띄우기 전의 깨끗한 .git/index를 runner 전용 $LOCK_DIR에 남긴다 — 회수가 이것으로 stat 캐시를 이어 받아 바뀐 파일만 다시 해싱한다. */
 const 기준인덱스 = id => `"$LOCK_DIR/.base-index.${ID확인(id)}"`;
-const 기준인덱스남기기 = id => `cd / && ${내려가기} cat "$JOB_DIR/work/.git/index" </dev/null > ${기준인덱스(id)} && chmod 600 ${기준인덱스(id)}`;
+const 기준인덱스남기기 = (id, 사용자 = 실행사용자) => `cd / && ${내려가기만들기(사용자)} cat "$JOB_DIR/work/.git/index" </dev/null > ${기준인덱스(id)} && chmod 600 ${기준인덱스(id)}`;
 
 // 작업 폴더를 꺼내는 claude-worker 쪽 셸 — $1 작업 폴더 · $2 미러 · $3 node_modules 캐시 · $4 앞길(있을 때만). 작은따옴표를 쓰지 않는다.
-const 꺼내기조각 = 머리 => ['set -eu', 'umask 077', 'cd "$1"',
+// 꺼냄이 거짓이면(8슬롯 · 미러에 없는 커밋) 꺼내지 않고 비워 둔다 — 슬롯동기화명령이 작업 폴더 안으로 커밋을 받은 뒤 꺼낸다.
+const 꺼내기조각 = (머리, 꺼냄 = true) => ['set -eu', 'umask 077', 'cd "$1"',
   'git -c safe.directory="$2" clone -q --no-checkout --shared -c core.autocrlf=false -c core.quotePath=false -c gc.auto=0 "$2" work 2>/dev/null',
   'cd work', 'git config user.name synk-worker', 'git config user.email worker@synk.invalid',
   'git remote set-url --push origin no-push-from-remote-worker',
-  `git checkout -q --detach ${머리}`,
+  ...(꺼냄 ? [`git checkout -q --detach ${머리}`] : []),
   // 작업마다 따로 베껴 쓴다 — 한 작업이 node_modules를 고쳐도 공용 캐시와 다음 작업에 번지지 않는다.
   'mkdir -p .git/info', 'echo /node_modules >> .git/info/exclude',
-  'if [ -d "$3/node_modules" ] && [ ! -e node_modules ] && [ ! -L node_modules ]; then cp -a "$3/node_modules" node_modules; fi',
+  // 꺼내지 않으면(뒤에 슬롯동기화명령이 꺼낸다) node_modules는 그 체크아웃 뒤에 베낀다(GA3).
+  ...(꺼냄 ? ['if [ -d "$3/node_modules" ] && [ ! -e node_modules ] && [ ! -L node_modules ]; then cp -a "$3/node_modules" node_modules; fi'] : []),
   '[ "$#" -lt 4 ] || mkdir -p -- "$4"'].join('; ');
 
 /**
  * 작업 폴더를 만든다 — runner는 미러에 작업 참조를 잡고 빈 폴더만 넘긴 뒤, 꺼내기는 claude-worker로 내려가서 한다.
  * 넘김이면(이 PC의 미커밋 변경이 없으면) claude를 띄우기 전의 인덱스를 남긴다(있으면 변경쓰기명령이 기준 커밋을 만든 뒤 남긴다).
  */
-const 작업본명령 = ({ 작업ID, 머리, 앞길, 넘김 = true, ...자리 }) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 'M="$MIRROR"',
-  `(umask 022; git -C "$M" update-ref refs/synk-claude/${작업ID} ${머리})`, // 일하는 동안 이 커밋이 지워지지 않게 잡아 둔다
+const 작업본명령 = ({ 작업ID, 머리, 앞길, 넘김 = true, 꺼냄 = true, ...자리 }) => { const 사용자 = 실행자(자리); return ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 'M="$MIRROR"',
+  // 일하는 동안 이 커밋이 지워지지 않게 잡아 둔다(모든 슬롯이 함께 쓰는 미러 잠금 아래에서). 미러에 없는 커밋이면(꺼냄 거짓) 잡을 것이 없다.
+  ...(꺼냄 ? [미러잠금아래(`git -C "$M" update-ref ${작업참조(작업ID, 자리.슬롯 ?? null)} ${머리}`)] : []),
   'mkdir -m 700 "$JOB_DIR/home"', // claude-worker의 작업별 HOME — 고정 홈(/home/claude-worker, root 것 555)은 쓰지 않는다
-  넘기기줄,
-  `cd / && ${내려가기} /bin/sh -c '${꺼내기조각(머리)}' sh "$JOB_DIR" "$M" "$NODE_CACHE"${앞길 ? ` ${셸따옴(앞길)}` : ''}`,
-  ...(넘김 ? [기준인덱스남기기(작업ID)] : []),
-  'echo "@@READY"'].join('\n');
+  'mkdir -m 700 "$JOB_DIR/tmp"',
+  넘기기줄만들기(사용자),
+  임시넘기기줄(사용자),
+  `cd / && ${내려가기만들기(사용자)} /bin/sh -c '${꺼내기조각(머리, 꺼냄)}' sh "$JOB_DIR" "$M" "$NODE_CACHE"${앞길 ? ` ${셸따옴(앞길)}` : ''}`,
+  ...(넘김 && 꺼냄 ? [기준인덱스남기기(작업ID, 사용자)] : []),
+  'echo "@@READY"'].join('\n'); };
+
+// 슬롯 작업 폴더 안으로만 커밋을 받는 슬롯 사용자 쪽 셸 — $1 작업 폴더 · $2 작업 ID · $3 머리 · $4 node_modules 캐시. stdin은 커밋 묶음이다. 작은따옴표를 쓰지 않는다.
+// 묶음은 그 슬롯 사용자 것(600)으로 작업 폴더(700)에 잠깐 두고, 받거나 못 받거나(중간에 죽어도 EXIT에서) 곧바로 지운다(GA4).
+// node_modules는 꺼낸 바로 뒤에 베낀다(GA3 — 작업본명령은 꺼내지 않을 때 베끼지 않는다).
+const 슬롯받기조각 = ['set -eu', 'umask 077', 'B="$1/.sync.bundle"', 'synk_rm_bundle() { rm -f "$B"; }', 'trap synk_rm_bundle EXIT', 'rm -f "$B"', 'cat > "$B"', 'cd "$1/work"',
+  'if git fetch -q --no-tags "$B" "+refs/synk-claude/$2:refs/synk-claude/$2"; then rm -f "$B"; else rm -f "$B"; exit 1; fi',
+  'git checkout -q --detach "$3"',
+  'if [ -d "$4/node_modules" ] && [ ! -e node_modules ] && [ ! -L node_modules ]; then cp -a "$4/node_modules" node_modules; fi'].join('; ');
+
+/**
+ * 8슬롯에서 아직 push하지 않은 커밋을 받는다(GB8) — 공용 미러(모든 슬롯이 읽는다)에는 넣지 않고, 그 슬롯 사용자로 내려가 그 사용자만 여는
+ * $JOB_DIR/work(700) 안으로만 받은 뒤 꺼낸다. 다른 슬롯의 claude-worker-M은 그 커밋 객체를 읽을 수 없다.
+ * 넘김이면(이 PC의 미커밋 변경이 없으면) 꺼낸 뒤 claude를 띄우기 전의 인덱스를 남긴다.
+ */
+const 슬롯동기화명령 = ({ 작업ID, 머리, 넘김 = true, ...자리 }) => { const 사용자 = 실행자(자리); return ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리),
+  // 디스크가 차서(ENOSPC) 묶음 쓰기가 중간에 죽어도 runner 쪽에서 한 번 더 지운다(GA4).
+  'B="$JOB_DIR/.sync.bundle"', 'trap \'sudo -n rm -f "$B" </dev/null 2>/dev/null || true\' EXIT',
+  `cd / && ${내려가기만들기(사용자)} /bin/sh -c '${슬롯받기조각}' sh "$JOB_DIR" ${ID확인(작업ID)} ${머리} "$NODE_CACHE"`,
+  `cd / && ${내려가기만들기(사용자)} git -C "$JOB_DIR/work" cat-file -e ${머리}^{commit} </dev/null`,
+  ...(넘김 ? [기준인덱스남기기(작업ID, 사용자)] : []),
+  'echo "@@READY"'].join('\n'); };
 
 // 서버의 node에서 도는 조각들 — 명령으로 실려 가므로 ASCII로만 적는다.
 const 읽기조각 = 'const R=f=>{let s="";process.stdin.setEncoding("utf8");process.stdin.on("data",d=>s+=d);process.stdin.on("end",()=>f(JSON.parse(s)))};';
@@ -1391,13 +1853,13 @@ const 로그인쓰기조각 = `${읽기조각}const fs=require("fs"),d=process.a
  */
 const 로그인쓰기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }),
   잠금확인줄(작업ID, { ...자리, 배타: true }),
-  멈추기함수,
+  멈추기함수만들기(실행자(자리)),
   'synk_stop </dev/null || { echo "stale worker processes still running" >&2; exit 93; }',
   '[ ! -e "$LOCK_DIR/coding.dirty" ] || { echo "dirty stop marker remains" >&2; exit 93; }',
   // 남이 먼저 만든 자리나 RAM이 아닌 곳에는 쓰지 않는다.
   인증루트검사줄,
-  `sudo -n rm -rf "$AUTH_DIR" </dev/null && mkdir -m 700 "$AUTH_DIR" && sudo -n chown ${실행사용자}:${실행사용자} "$AUTH_DIR" </dev/null`,
-  `cd / && ${내려가기} node -e ${셸따옴(로그인쓰기조각)} "$AUTH_DIR"`].join('\n');
+  `sudo -n rm -rf "$AUTH_DIR" </dev/null && mkdir -m 700 "$AUTH_DIR" && sudo -n chown ${실행자(자리)}:${실행자(자리)} "$AUTH_DIR" </dev/null`,
+  `cd / && ${내려가기만들기(실행자(자리))} node -e ${셸따옴(로그인쓰기조각)} "$AUTH_DIR"`].join('\n');
 
 const 로그인읽기조각 = 'const fs=require("fs"),p=process.argv[1]+"/.credentials.json";let o={none:true};try{const s=fs.lstatSync(p);if(s.isFile()&&s.size<262144)o={data:fs.readFileSync(p).toString("base64")}}catch(e){}console.log("@@SYNK "+JSON.stringify(o))';
 
@@ -1408,24 +1870,28 @@ const 로그인읽기조각 = 'const fs=require("fs"),p=process.argv[1]+"/.crede
  * auth status는 종료 코드까지 본다(시간 초과 124 등이면 @@AUTH_ERR <코드>만 내고 끝낸다). 정상이면 @@AUTH(base64) · @@SYNK · @@PULL_OK를 낸다.
  * 로그인 자리는 여기서 지우지 않는다 — 응답이 끊겨도 다시 되받을 수 있게, 이 PC가 판정을 마친 뒤 로그인폐기명령으로 지운다.
  */
-const 로그인회수명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 멈추기함수,
+const 로그인회수명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 멈추기함수만들기(실행자(자리)),
   'synk_stop </dev/null || { echo "worker processes still running" >&2; exit 93; }',
   'AS_OUT=$(mktemp "$LOCK_DIR/.auth-status.XXXXXX") || exit 96',
-  `(cd / && ${내려가기} CLAUDE_CONFIG_DIR="$AUTH_DIR" DISABLE_AUTOUPDATER=1 timeout -k 5 25 claude auth status) </dev/null >"$AS_OUT" 2>/dev/null; AS_RC=$?`,
+  `(cd / && ${내려가기만들기(실행자(자리))} CLAUDE_CONFIG_DIR="$AUTH_DIR" DISABLE_AUTOUPDATER=1 timeout -k 5 25 claude auth status) </dev/null >"$AS_OUT" 2>/dev/null; AS_RC=$?`,
   'L=$(synk_alive) && [ -z "$L" ] || { rm -f "$AS_OUT"; echo "worker processes left after auth status" >&2; exit 93; }',
   'if [ "$AS_RC" != 0 ]; then rm -f "$AS_OUT"; echo "@@AUTH_ERR $AS_RC"; exit 0; fi',
   `a=$(head -c 1048576 "$AS_OUT" | base64 | tr -d '\\n'); rm -f "$AS_OUT"; echo "@@AUTH $a"`,
-  `cd / && ${내려가기} node -e ${셸따옴(로그인읽기조각)} "$AUTH_DIR" </dev/null && echo "@@PULL_OK"`].join('\n');
+  `cd / && ${내려가기만들기(실행자(자리))} node -e ${셸따옴(로그인읽기조각)} "$AUTH_DIR" </dev/null && echo "@@PULL_OK"`].join('\n');
 
 const 로그인폐기명령 = (작업ID, { 시도 = 1, ...자리 } = {}) => [작업자리줄(작업ID, { 시도, ...자리 }), 'sudo -n rm -rf "$AUTH_DIR"', '[ ! -e "$AUTH_DIR" ] && [ ! -L "$AUTH_DIR" ] && echo "@@READY"'].join('\n');
 
 /** SSH가 끊겨도 서버에 남은 claude와 그 자식을 멈춘다. 잠금을 쥔 동안에만 돌고, 모두 죽은 것을 확인했을 때만 @@STOPPED_OK를 낸다. */
-const 멈추기명령 = (작업ID, 자리 = {}) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수, 'synk_stop </dev/null && echo "@@STOPPED_OK"'].join('\n');
+const 멈추기명령 = (작업ID, 자리 = {}) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null && echo "@@STOPPED_OK"'].join('\n');
 
-/** 끝 정리 — 잠금을 쥔 동안에만 남은 프로세스를 멈추고, 이 작업의 모든 시도의 로그인을 지운다. 멈췄고 로그인 자리가 하나도 남지 않았을 때만 @@READY. */
-const 정리명령 = (작업ID, { 남김, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수, 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
+/**
+ * 끝 정리 — 잠금을 쥔 동안에만 남은 프로세스를 멈추고, 이 작업의 모든 시도의 로그인을 지운다. 멈췄고 로그인 자리가 하나도 남지 않았을 때만 @@READY.
+ * 미러의 작업 참조는 미러 잠금을 5초만 기다려 지운다(CB6) — 다른 슬롯의 긴 fetch 때문에 정리가 시간 한도를 넘지 않게. 못 지운 참조는 버린작업치우기가 3시간 뒤 치운다.
+ */
+const 정리명령 = (작업ID, { 남김, ...자리 }) => [원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, { ...자리, 배타: true }), 멈추기함수만들기(실행자(자리)), 'synk_stop </dev/null; ok=$?', `${작업로그인지우기(작업ID)} </dev/null`, `rm -f ${기준인덱스(작업ID)}`,
   // 남기면 남긴 때를 runner 전용 자리에 적는다 — 3시간은 시작한 때가 아니라 이때부터 센다.
-  ...(남김 ? [`touch "$LOCK_DIR/.keep.${작업ID}"`] : [`rm -f "$LOCK_DIR/.keep.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; git -C "$MIRROR" update-ref -d refs/synk-claude/${작업ID} 2>/dev/null || true; fi`]),
+  // 남길 때도 작업별 TMPDIR(claude의 임시 파일)은 지운다 — 프로세스가 모두 멈췄을 때만.
+  ...(남김 ? [`if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR/tmp" </dev/null; fi; touch "$LOCK_DIR/.keep.${작업ID}"`] : [`rm -f "$LOCK_DIR/.keep.${작업ID}"; if [ "$ok" = 0 ]; then sudo -n rm -rf "$JOB_DIR" </dev/null; ${미러잠금아래(`git -C "$MIRROR" update-ref -d ${작업참조(작업ID, 자리.슬롯 ?? null)}`, 5)} 2>/dev/null || true; fi`]),
   `left=0; for d in "$AUTH_ROOT/${작업ID}" "$AUTH_ROOT/${작업ID}"-[0-9]*; do if [ -e "$d" ] || [ -L "$d" ]; then left=1; fi; done`,
   'if [ "$ok" = 0 ] && [ "$left" = 0 ]; then echo "@@READY"; fi'].join('\n');
 
@@ -1452,8 +1918,8 @@ const 기준커밋조각 = ['set -eu', 'umask 077', 'cd "$1/work"', 'node -e "$2
  * 커밋한 뒤 claude를 띄우기 전의 인덱스를 runner 전용 $LOCK_DIR에 남긴다.
  */
 const 변경쓰기명령 = (작업ID, 자리 = {}) => ['set -euo pipefail', 'umask 077', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리),
-  `b=$(cd / && ${내려가기} /bin/sh -c '${기준커밋조각}' sh "$JOB_DIR" ${셸따옴(변경쓰기조각)})`,
-  '[ -n "$b" ]', 기준인덱스남기기(작업ID), 'echo "@@BASE $b"'].join('\n');
+  `b=$(cd / && ${내려가기만들기(실행자(자리))} /bin/sh -c '${기준커밋조각}' sh "$JOB_DIR" ${셸따옴(변경쓰기조각)})`,
+  '[ -n "$b" ]', 기준인덱스남기기(작업ID, 실행자(자리)), 'echo "@@BASE $b"'].join('\n');
 
 /**
  * claude를 서버에서 부르는 명령 — runner SSH가 잠금을 확인한 뒤 sudo -n -u claude-worker env -i로 곧바로 내려간다(bash · 로그인 셸을 거치지 않는다).
@@ -1464,8 +1930,9 @@ function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1,
   const 들어갈곳 = `"$JOB_DIR/work"${앞길 ? `/${셸따옴(앞길)}` : ''}`;
   // 확인한 뒤 공유 잠금(fd 8)을 닫는다 — 오래 도는 claude가 쥐고 있으면 끊김 정리가 그만큼 기다린다(끊기면 이 PC가 이 SSH를 끊고 잠금 명령이 모두 멈춘다).
   return ['set -u', 원격PATH줄, 작업자리줄(작업ID, { 시도, ...자리 }), 잠금확인줄(작업ID, 자리), 'exec 8>&-',
-    `cd / && exec ${내려가기} CLAUDE_CONFIG_DIR="$AUTH_DIR" SYNK_REMOTE_JOB=${작업ID} DISABLE_AUTOUPDATER=1 /bin/sh -c 'cd "$1" || exit 97; shift; exec "$@"' sh ${들어갈곳} `
-      + `${한도초 ? `timeout -k 30 ${한도초} ` : ''}claude ${args.map(셸따옴).join(' ')}`,
+    `cd / && exec ${내려가기만들기(실행자(자리))} CLAUDE_CONFIG_DIR="$AUTH_DIR" SYNK_REMOTE_JOB=${작업ID} DISABLE_AUTOUPDATER=1 /bin/sh -c 'cd "$1" || exit 97; shift; exec "$@"' sh ${들어갈곳} `
+      // 작업마다 따로인 TMPDIR — 다른 슬롯의 사용자와 /tmp의 임시 파일을 함께 쓰지 않는다(Fable P1 #7 · 작업본명령이 만든 $JOB_DIR/tmp).
+      + `env TMPDIR="$JOB_DIR/tmp" ${한도초 ? `timeout -k 30 ${한도초} ` : ''}claude ${args.map(셸따옴).join(' ')}`,
   ].join('\n');
 }
 
@@ -1475,11 +1942,11 @@ function 클로드명령({ 작업ID, 앞길, args, 한도초 = null, 시도 = 1,
  * 멈춘 뒤(claude-worker 프로세스 0개) $JOB_DIR/.collect-index를 지우고(claude가 심은 링크도 링크만 지운다) runner 전용 자리의 기준 인덱스를 새로 베껴 둔다 —
  * 회수글이 그 stat 캐시로 바뀐 파일만 다시 해싱한다. 기준 인덱스가 없거나 베끼지 못하면 지운 채로 두어 회수글이 HEAD에서 새로 읽는다.
  */
-const 회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수,
+const 회수명령 = (작업ID, 자리 = {}) => ['set -u', 원격PATH줄, 작업자리줄(작업ID, 자리), 잠금확인줄(작업ID, 자리), 멈추기함수만들기(실행자(자리)),
   'synk_stop </dev/null || { echo "worker processes still running" >&2; exit 93; }',
   `cd / && sudo -n rm -f "$JOB_DIR/.collect-index" </dev/null; X=${기준인덱스(작업ID)}`,
-  `if [ -f "$X" ] && [ ! -L "$X" ]; then ${내려가기} /bin/sh -c 'umask 077; cat > "$1"' sh "$JOB_DIR/.collect-index" < "$X" || sudo -n rm -f "$JOB_DIR/.collect-index" </dev/null; fi`,
-  `cd / && exec ${내려가기} SYNK_JOB_DIR="$JOB_DIR" node -`].join('\n');
+  `if [ -f "$X" ] && [ ! -L "$X" ]; then ${내려가기만들기(실행자(자리))} /bin/sh -c 'umask 077; cat > "$1"' sh "$JOB_DIR/.collect-index" < "$X" || sudo -n rm -f "$JOB_DIR/.collect-index" </dev/null; fi`,
+  `cd / && exec ${내려가기만들기(실행자(자리))} SYNK_JOB_DIR="$JOB_DIR" node -`].join('\n');
 
 /**
  * 바뀐 파일을 모아 내는 서버 쪽 node 글(stdin으로 보낸다 — claude-worker로 돈다). claude가 커밋했든 안 했든 작업 폴더의 지금 모습을 기준 커밋과 견준다.
@@ -1530,10 +1997,15 @@ out({files})}catch(e){out({error:String(e.message||e)})}finally{if(J)fs.rmSync(I
 }
 
 /** 서버 점검 — runner로 돈다. claude-worker로 내려갈 수 있을 때만 @@READY(못 하면 @@NO_RUNAS). */
-const 점검글 = ({ 미러루트 = null, 노드캐시 = null } = {}) => [원격PATH줄, `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}`,
+const 점검글 = ({ 미러루트 = null, 노드캐시 = null, 슬롯잠금루트 = null, 슬롯준비표식 = null } = {}) => [원격PATH줄, `MIRROR=${셸따옴(미러루트확인(미러루트))}; NODE_CACHE=${셸따옴(노드캐시확인(노드캐시))}`,
   'echo "@@CLAUDE $(claude --version 2>/dev/null | head -n 1)"',
   'if [ -d "$MIRROR/objects" ]; then echo "@@REPO"; fi',
   'if [ -d "$NODE_CACHE/node_modules" ]; then echo "@@NODE"; fi',
+  // 8슬롯 — 준비 표식이 있을 때만: 내려 보낼 수 있는 슬롯 수(sudo -n -u claude-worker-N)와 지금 잠금이 쥐여 있는 슬롯 수(flock -n 실패)를 낸다.
+  `READY=${셸따옴(슬롯준비표식확인(슬롯준비표식))}; SL=${셸따옴(슬롯잠금루트확인(슬롯잠금루트))}`,
+  `if [ -f "$READY" ] && [ ! -L "$READY" ]; then r=0; b=0; for s in ${Array.from({ length: 최대슬롯수 }, (_, i) => i + 1).join(' ')}; do `
+    + 'sudo -n -u "claude-worker-$s" true </dev/null 2>/dev/null && r=$((r+1)); f="$SL/slot-$s/coding.lock"; '
+    + `{ [ -f "$f" ] && ! flock -n "$f" true 2>/dev/null; } && b=$((b+1)); done; echo "@@SLOTS $r/${최대슬롯수} $b"; fi`,
   `if sudo -n -u ${실행사용자} true </dev/null 2>/dev/null; then echo "@@READY"; else echo "@@NO_RUNAS"; fi`].join('\n');
 
 /** 출력에서 「@@SYNK {…}」 줄을 찾아 읽는다. 없으면 null. */
@@ -1560,10 +2032,12 @@ const 기본ssh = 일꾼서버 => ({
  */
 function 잠금잡기(ssh, 주소, 작업ID, 대기초 = 잠금대기초, 자리 = {}) {
   return new Promise((resolve, reject) => {
-    const child = ssh.ssh스폰(주소, 원격명령(잠금명령(작업ID, 대기초, 자리)), ['pipe', 'pipe', 'pipe']);
+    // 8슬롯 자리를 주면(운영은 늘) 서버의 준비 표식을 보고 빈 슬롯을 쥔다 — 표식이 없으면 단일 슬롯으로 돌아간다.
+    // 단일슬롯강제(계정 임대 장부가 없을 때)면 표식과 상관없이 단일 슬롯의 배타 잠금으로만 돈다 — 임대 없이 여러 슬롯이 함께 돌지 않는다(GB2).
+    const child = ssh.ssh스폰(주소, 원격명령(자리.슬롯잠금루트 && !자리.단일슬롯강제 ? 멀티슬롯잠금명령(작업ID, 대기초, 자리) : 잠금명령(작업ID, 대기초, 자리)), ['pipe', 'pipe', 'pipe']);
     let 글 = '', 오류 = '', 잡음 = false, 푸는중 = false;
     const 닫힘 = new Promise(r => child.once('close', r));
-    const 잠금 = { 끊김: false, 끊김때: null,
+    const 잠금 = { 끊김: false, 끊김때: null, 슬롯: null,
       /** 동기 호출 뒤에 밀린 종료 소식을 먼저 받고, 잠금이 끊겼으면 던진다. */
       확인: async () => {
         await new Promise(r => setTimeout(r, 0));
@@ -1593,10 +2067,14 @@ function 잠금잡기(ssh, 주소, 작업ID, 대기초 = 잠금대기초, 자리
       글 += d;
       if (잡음) { if (/^@@RELEASED\r?$/m.test(글)) 끊겼다(); return; } // 서버가 놓기 시작했다(정리는 뒤에 끝난다)
       if (!기다린다 && /^@@WAIT\r?$/m.test(글)) { 기다린다 = true; 알림(`서버에서 다른 코딩 작업이 돌고 있어 끝나기를 기다린다(최대 ${대기초}초)`); }
-      if (/^@@LOCKED\r?$/m.test(글)) { 잡음 = true; clearTimeout(시계); resolve(잠금); }
+      if (/^@@LOCKED\r?$/m.test(글)) {
+        const 슬롯 = /^@@SLOT ([1-9]\d*)\r?$/m.exec(글)?.[1];
+        잠금.슬롯 = 슬롯 ? 슬롯번호확인(Number(슬롯)) : null;
+        잡음 = true; clearTimeout(시계); resolve(잠금);
+      }
     });
     child.on('close', code => {
-      if (!잡음) { 실패(code === 75 ? '다른 코딩 작업이 아직 쓰고 있다' : `종료 ${code} ${짧게(오류, 300)}`); return; }
+      if (!잡음) { 실패(code === 75 ? '다른 코딩 작업이 아직 쓰고 있다' : code === 90 ? '서버의 8슬롯이 준비되지 않았다(--슬롯은 8슬롯에서만 쓴다)' : `종료 ${code} ${짧게(오류, 300)}`); return; }
       끊겼다();
     });
   });
@@ -1612,7 +2090,7 @@ function 원격못쓰는까닭(env, 열쇠있음) {
 const 기본열쇠있음 = () => fs.existsSync(path.join(os.homedir(), '.ssh', 'synk_worker'));
 
 async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠있음, 자리: 도구자리 = {} }) {
-  const 서버 = { 이름: 일꾼서버.서버이름 || 'synk-worker-1', 상태: null, 까닭: null, claude: null, 저장소미러: null, 노드캐시: null };
+  const 서버 = { 이름: 일꾼서버.서버이름 || 'synk-worker-1', 상태: null, 까닭: null, claude: null, 저장소미러: null, 노드캐시: null, 슬롯: null };
   const 까닭 = 원격못쓰는까닭(env, 열쇠있음);
   if (까닭) Object.assign(서버, { 상태: '못씀', 까닭 });
   else {
@@ -1625,15 +2103,28 @@ async function 점검하기(env, 옵션, { 일꾼서버, ssh, 오푸스, 열쇠�
       else {
         Object.assign(서버, { 상태: '켜짐', claude: /^@@CLAUDE (.+?)\r?$/m.exec(r.stdout)?.[1].trim() || null,
           저장소미러: /^@@REPO/m.test(r.stdout), 노드캐시: /^@@NODE/m.test(r.stdout) });
+        const 슬롯글 = /^@@SLOTS (\d+)\/(\d+) (\d+)\r?$/m.exec(r.stdout);
+        서버.슬롯 = 슬롯글 ? { 전체: Number(슬롯글[2]), 준비: Number(슬롯글[1]), 사용중: Number(슬롯글[3]), 멀티슬롯: true }
+          : { 전체: 최대슬롯수, 준비: 0, 사용중: 0, 멀티슬롯: false };
       }
     } catch (e) { Object.assign(서버, { 상태: '확인실패', 까닭: 짧게(e?.message || e) }); }
   }
   const 고정 = 오푸스.고정계정읽기(오푸스.고정파일경로(env));
   const 고정계정 = 고정 ? { 별칭: 고정.alias, 때: 고정.updatedAt } : null;
-  if (옵션.json) { process.stdout.write(`${JSON.stringify({ 서버, 고정계정 }, null, 2)}\n`); return 0; }
+  // 죽었거나 PID를 다른 프로세스가 다시 받은 임대는 지금 쓰는 것으로 세지 않는다(GB10) — 다음 작업이 회수할 회수대기로 따로 낸다.
+  const 임대들 = 임대목록(임대DB자리(오푸스, env));
+  const 빼기 = ({ 살아있음, ...x }) => x; // eslint-disable-line no-unused-vars
+  const 임대중 = 임대들.filter(x => x.살아있음).map(빼기), 회수대기 = 임대들.filter(x => !x.살아있음).map(빼기);
+  if (옵션.json) { process.stdout.write(`${JSON.stringify({ 서버, 고정계정, 임대중, 회수대기 }, null, 2)}\n`); return 0; }
   process.stdout.write(`서버 ${서버.이름}: ${서버.상태}${서버.까닭 ? ` (${서버.까닭})` : ''}\n`);
   if (서버.상태 === '켜짐') process.stdout.write(`  Claude Code: ${서버.claude || '없음'} · 저장소 미러: ${서버.저장소미러 ? '있음' : '없음'} · node_modules 캐시: ${서버.노드캐시 ? '있음' : '없음'}\n`);
   process.stdout.write(`고정 구독 계정: ${고정계정 ? `${고정계정.별칭} (${고정계정.때})` : '없음'}\n`);
+  if (서버.슬롯) {
+    process.stdout.write(서버.슬롯.멀티슬롯 ? `슬롯: ${서버.슬롯.준비}/${서버.슬롯.전체} 준비됨 (사용 중 ${서버.슬롯.사용중}/${서버.슬롯.전체})\n`
+      : '슬롯: 8슬롯 준비 안 됨 (한 번에 한 작업씩 돈다 · node tools/일꾼서버.js --시작글로 시작 스크립트를 바꾸고 서버를 껐다 켠다)\n');
+  }
+  if (임대중.length) process.stdout.write(`빌려 쓰는 계정: ${임대중.map(x => `${x.별칭}(${x.슬롯 == null ? '슬롯 잡기 전' : x.슬롯 === 0 ? '단일 슬롯' : `슬롯 ${x.슬롯}`})`).join(', ')}\n`);
+  if (회수대기.length) process.stdout.write(`회수 대기(끝난 작업이 남긴 임대 · 다음 작업이 회수한다): ${회수대기.map(x => x.별칭).join(', ')}\n`);
   return 0;
 }
 
@@ -1672,21 +2163,99 @@ async function 원격으로(env, 옵션, 원래, 흐름, 도구) {
   if (고정 && 고정일치(고정, 차례[0])) 알림(`고정 계정 유지: ${차례[0].이름} (한도 다 닳을 때까지 계속 사용)`);
   알림(`계정 차례: ${차례.map(표시).join(' → ')}`);
 
-  const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
-  if (!주소) throw new Error('일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
-
   const 작업ID = `c-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
-  // 로그인을 쓰기 전부터 지운 뒤까지 쥐고 있는다 — 이 잠금을 쥔 작업만 서버에 로그인을 둔다.
-  // 잠금 자리 · 쥔 작업 표시 · 멈추기 표식은 runner 전용(700)이라 claude-worker가 읽지도 바꾸지도 못한다.
-  const 잠금 = await 잠금잡기(ssh, 주소, 작업ID, 도구.잠금대기초, 도구.자리);
-  흐름.정리확인 = null; // null: 서버에 아무것도 보내지 않았다 · false: 보냈고 정리를 아직 확인하지 못했다 · true: 정리를 확인했다
+  // 계정 임대 — 잠금 차례는 늘 「서버 슬롯 → 계정」이다(GB3). 서버를 깨우기 전에는 빌리지 않고 빈 계정이 있는지 읽기만 하고,
+  // 모든 계정을 다른 작업이 빌려 쓰고 있으면 서버를 깨우지도 슬롯을 차지하지도 않고 기다린다. 계정은 슬롯을 쥔 뒤 계정 차례 안에서 그 슬롯 번호와 함께 빌린다(GB6).
+  // 장부 자리가 있는데 열거나 쓰지 못하면 임대 없이 가지 않고 멈춘다(GB2 · fail-closed). 장부를 쓰지 않는 환경(고정 파일 없음)이면 단일 슬롯으로만 돈다.
+  const 임대 = { db: 임대DB자리(오푸스, env), 지금: null, 슬롯: null, 작업ID, 대기초: 도구.잠금대기초, 간격ms: 도구.임대간격ms };
+  const 임대놓기 = () => {
+    const 지금 = 임대.지금;
+    임대.지금 = null;
+    if (!지금 || !임대.db) return;
+    try {
+      if (지금.비정상) 임대비정상표시(임대.db, 지금.열쇠, 임대.작업ID, 임대.슬롯);
+      계정임대풀기(임대.db, 지금.열쇠, 지금.leaseId);
+    } catch (e) { 알림(`계정 임대를 놓지 못했다(${e?.message || e}) · 이 프로세스가 끝나면 다음 작업이 회수한다`); }
+  };
+  const 심장 = setInterval(() => { if (임대.지금 && 임대.db) { try { 임대심장(임대.db, 임대.지금.열쇠, 임대.지금.leaseId); } catch { /* 다음에 다시 */ } } }, 60000);
+  심장.unref?.();
+  process.on('exit', 임대놓기);
   try {
-    if (지금헤드지문(폴더) !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
-    return await 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들 });
-  } finally { await 잠금.풀기({ 깨끗: 흐름.정리확인 !== false }); }
+    // 임대 장부가 없으면 8슬롯을 쓰지 않는다 — --슬롯은 서버를 깨우기 전에 거절한다(GA6).
+    const 단일슬롯강제 = !임대.db;
+    if (단일슬롯강제 && 옵션.슬롯 != null) throw new Error('계정 임대 장부가 없어 8슬롯을 쓰지 않는다(--슬롯은 임대 장부가 있을 때만 쓴다)');
+    if (임대.db) await 빈계정기다리기(임대, 차례);
+
+    const 주소 = await 일꾼서버.주소얻기({ 켜기: true });
+    if (!주소) throw new Error('일꾼 서버를 켜지 못했다(스팟 자리 없음일 수 있다)');
+
+    // 로그인을 쓰기 전부터 지운 뒤까지 쥐고 있는다 — 이 잠금을 쥔 작업만 그 슬롯에 로그인을 둔다.
+    // 잠금 자리 · 쥔 작업 표시 · 멈추기 표식은 runner 전용(700)이라 claude-worker(-N)가 읽지도 바꾸지도 못한다.
+    const 잠금 = await 잠금잡기(ssh, 주소, 작업ID, 도구.잠금대기초, { ...도구.자리, 슬롯: 옵션.슬롯 ?? null, 단일슬롯강제 });
+    흐름.정리확인 = null; // null: 서버에 아무것도 보내지 않았다 · false: 보냈고 정리를 아직 확인하지 못했다 · true: 정리를 확인했다
+    try {
+      if (잠금.슬롯) 알림(`서버 슬롯 ${잠금.슬롯}/${최대슬롯수}을 잡았다`);
+      임대.슬롯 = 잠금.슬롯 ?? 0;
+      if (지금헤드지문(폴더) !== 흐름.기준지문) throw new 원격차단오류('잠금을 기다리는 동안 이 PC의 HEAD가 바뀌었다');
+      return await 잠근채로({ env, 옵션, 원래, 흐름, 도구: { ...도구, 자리: 슬롯자리만들기(도구.자리, 잠금.슬롯) }, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대, 임대놓기 });
+    } finally { await 잠금.풀기({ 깨끗: 흐름.정리확인 !== false }); }
+  } finally {
+    clearInterval(심장);
+    임대놓기();
+    process.removeListener('exit', 임대놓기);
+  }
 }
 
-async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들 }) {
+/** 잡은 슬롯의 서버 자리 — 슬롯이 없으면(단일 슬롯) 예전 자리 그대로다. 미러 잠금만은 늘 단일 슬롯 잠금 자리(.mirror.lock)를 함께 쓴다. */
+function 슬롯자리만들기(자리, 슬롯) {
+  // 단일인증루트: 단일 슬롯(0)의 비정상 정리를 확인할 때 볼 RAM 로그인 자리(GA1).
+  if (!슬롯) return { ...자리, 미러잠금루트: 자리.잠금루트, 단일인증루트: 자리.인증루트 };
+  const n = 슬롯번호확인(슬롯);
+  return { ...자리, 실행사용자: 슬롯사용자이름(n), 잠금루트: `${자리.슬롯잠금루트}/slot-${n}`, 미러잠금루트: 자리.잠금루트, 단일인증루트: 자리.인증루트,
+    인증루트: `${자리.슬롯인증루트}/slot-${n}`, 작업루트: `${자리.슬롯작업루트}/slot-${n}`, 슬롯: n };
+}
+
+/** 임대 장부를 열거나 쓰지 못했다 — 임대 없이 8슬롯에 들어가지 않고, 이 PC에서 대신 돌지도 않는다(GB2 · CB5). */
+const 장부오류 = e => Object.assign(new Error(`계정 임대 장부를 쓰지 못해 멈춘다(${e?.message || e})`), { 로컬대체불가: true });
+
+/**
+ * 서버를 깨우기 전에 — 후보 가운데 지금 빌릴 수 있는 계정이 하나라도 보일 때까지 간격ms마다 읽기만 한다(빌리지 않는다 · GB3).
+ * 대기초를 넘으면 임대시간초과 오류를 던진다(이 PC에서 대신 돌지도 않는다).
+ */
+async function 빈계정기다리기(임대, 후보목록) {
+  const 시작 = Date.now();
+  let 알렸다 = false;
+  for (;;) {
+    let 있다;
+    try { 있다 = 남은사용가능계정있나(임대.db, 후보목록); } catch (e) { throw 장부오류(e); }
+    if (있다) return;
+    if (!알렸다) { 알림(`쓸 수 있는 구독 계정을 모두 다른 원격 작업이 쓰고 있어 기다린다(${후보목록.map(a => a.이름).join(', ')})`); 알렸다 = true; }
+    if (Date.now() - 시작 >= 임대.대기초 * 1000) throw Object.assign(new Error('구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다'), { 임대시간초과: true, 로컬대체불가: true });
+    await new Promise(r2 => setTimeout(r2, 임대.간격ms ?? 3000));
+  }
+}
+
+/**
+ * 후보 가운데 빈 계정을 빌릴 때까지 간격ms마다 다시 본다(서버 슬롯을 쥔 뒤에만 부른다 — 그 슬롯 번호를 함께 적는다). 대기초를 넘으면 임대시간초과 오류를 던진다.
+ * 차례에서 앞 계정을 다른 작업이 쓰고 있어 뒤 계정을 빌렸으면 알린다(고정 계정은 지우지도 바꾸지도 않는다).
+ */
+async function 임대기다리기(임대, 후보목록) {
+  const 시작 = Date.now();
+  let 알렸다 = false;
+  for (;;) {
+    let r;
+    try { r = 계정임대잡기(임대.db, { 후보목록, 작업ID: 임대.작업ID, 슬롯: 임대.슬롯 }); } catch (e) { throw 장부오류(e); }
+    if (r.계정) {
+      if (r.건너뛴점유.length) 알림(`다른 작업이 쓰는 계정은 건너뛰고 빌린다: ${r.건너뛴점유.map(x => x.이름).join(', ')} → ${r.계정.이름}`);
+      return r;
+    }
+    if (!알렸다) { 알림(`쓸 수 있는 구독 계정을 모두 다른 원격 작업이 쓰고 있어 기다린다(${r.건너뛴점유.map(x => x.이름).join(', ')})`); 알렸다 = true; }
+    if (Date.now() - 시작 >= 임대.대기초 * 1000) throw Object.assign(new Error('구독 계정을 모두 다른 원격 작업이 쓰고 있어 빌리지 못했다'), { 임대시간초과: true, 로컬대체불가: true });
+    await new Promise(r2 => setTimeout(r2, 임대.간격ms ?? 3000));
+  }
+}
+
+async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주소, 작업ID, 잠금, 고정파일, 고정, 차례, 걸림들, 임대 = { db: null, 지금: null }, 임대놓기 = () => {} }) {
   const { ssh, 오푸스, home, 자리 } = 도구;
   const 저장소 = 저장소자리(폴더);
   if (!저장소) throw new 원격차단오류('작업 폴더의 git 저장소를 읽지 못했다');
@@ -1704,6 +2273,32 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     const r = 시켜보기(글, 덧);
     if (r.error || r.status !== 0) throw new Error(`${이름} 실패(${r.error?.code || `종료 ${r.status}`}) ${짧게(r.stderr || '', 300)}`);
     return r;
+  };
+  /** 앞서 비정상 종료한 작업 하나의 서버 슬롯(0은 단일 슬롯)이 정리를 마쳤는지 간격마다 본다. 끝내 확인하지 못하면 거짓. */
+  const 한이력기다리기 = async 이력 => {
+    const 슬롯 = Number(이력.last_slot);
+    if (!작업ID꼴.test(String(이력.last_job_id || '')) || !(슬롯 === 0 || (Number.isInteger(슬롯) && 슬롯 >= 1 && 슬롯 <= 최대슬롯수))) return false;
+    if (슬롯 !== 0 && !자리.슬롯잠금루트) return false;
+    const 끝 = Date.now() + (도구.비정상대기ms ?? 150000);
+    for (;;) {
+      let r = null;
+      try { r = 시켜보기(비정상정리확인명령(이력.last_job_id, 슬롯, 자리), { timeout: 30000 }); } catch { /* 다시 본다 */ }
+      if (r && !r.error && r.status === 0 && /^@@CLEAR\r?$/m.test(String(r.stdout || ''))) return true;
+      if (Date.now() >= 끝) return false;
+      await 잠금.확인();
+      await new Promise(x => setTimeout(x, 도구.임대간격ms ?? 3000));
+    }
+  };
+  /**
+   * 그 계정의 슬롯이 적힌 미확인 이력을 모두(GA8 · CA3) 하나씩 확인한다 — 확인한 행은 곧바로 그 행((계정, 작업, marked_at))만 지운다.
+   * 하나라도 확인하지 못하면 그 행(과 아직 보지 않은 행)은 남긴 채 거짓.
+   */
+  const 비정상정리기다리기 = async (목록, 열쇠) => {
+    for (const 이력 of 목록.filter(x => x.last_slot != null)) {
+      if (!(await 한이력기다리기(이력))) return false;
+      try { 이력지우기(임대.db, 열쇠, 이력.marked_at, 이력.last_job_id); } catch (e) { 알림(`비정상 회수 이력을 지우지 못했다(${e?.message || e}) · 다음 작업이 다시 확인한다`); }
+    }
+    return true;
   };
   const 두번시켜보기 = (글, 덧, 됨) => {
     for (let i = 0; i < 2; i++) {
@@ -1748,7 +2343,10 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
           else 걸림 = 오푸스.다시인증점검(답.인증, 보냄.계정)?.사유 || 조직걸림(보냄.계정, 보냄.처음, 답.인증);
           if (걸림) 알림(`${이름} · 서버의 로그인이 같은 계정인지 확인되지 않아 되받지 않는다(${걸림})`);
           else {
-            const 됨 = 답.파일?.data ? 로그인역동기화(보냄.로그인, Buffer.from(답.파일.data, 'base64')) : '못씀';
+            // 내 임대(leaseId)가 아직 살아 있을 때만 되돌려 쓴다 — 그 사이 임대가 다른 작업으로 넘어갔으면 그 작업의 새 토큰을 덮지 않는다(Fable P0 #2).
+            const 임대됨 = !보냄.임대 || 임대유효확인(보냄.임대.db, 보냄.임대.열쇠, 보냄.임대.leaseId);
+            const 됨 = !임대됨 ? '임대잃음' : 답.파일?.data ? 로그인역동기화(보냄.로그인, Buffer.from(답.파일.data, 'base64')) : '못씀';
+            if (됨 === '임대잃음') 알림(`${이름} · 이 작업의 계정 임대가 그 사이 다른 작업으로 넘어가 갱신된 로그인을 이 PC에 되돌리지 않는다`);
             if (됨 === '반영') 알림(`${이름} · 서버에서 갱신된 로그인을 이 PC에 반영했다`);
             else if (됨 === '로컬이새것') 알림(`${이름} · 이 PC의 로그인이 더 새것이라 그대로 둔다`);
             else if (됨 === '못씀') 알림(`${이름} · 서버의 로그인을 되받지 못했다(서버에서 갱신됐다면 이 PC에서 다시 로그인해야 할 수 있다)`);
@@ -1787,14 +2385,24 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
     const 준비 = 부르기('원격 준비', 준비명령({ 작업ID, 머리, 원본주소: 공개주소(git(뿌리, ['remote', 'get-url', 'origin'], { 허용실패: true })), ...자리 }), { timeout: 600000 });
     if (!준비됨(준비)) throw new Error('원격 준비가 끝났다는 표시가 없다');
     if (!머리그대로()) throw new 원격차단오류('준비하는 동안 이 PC의 HEAD가 바뀌었다');
+    // 8슬롯에서는 아직 push하지 않은 커밋을 모든 슬롯이 읽는 공용 미러에 넣지 않는다(GB8) — 그 슬롯 사용자만 여는 작업 폴더(700) 안으로만 받는다.
+    // 8슬롯 서버에서 단일 슬롯으로 돌 때(임대 장부 없음)도 같다(GA10) — 그 미러를 다른 8슬롯 작업이 함께 읽는다.
+    let 슬롯묶음 = null;
+    const 멀티서버 = 자리.슬롯 != null || /^@@MULTI_SERVER\r?$/m.test(준비.stdout);
     if (!/^@@HAS\r?$/m.test(준비.stdout)) {
       const 끝들 = [...new Set([...준비.stdout.matchAll(/^@@TIP ([0-9a-f]{40,64})\r?$/gm)].map(m => m[1]))].slice(0, 200);
-      부르기('저장소 동기화', 동기화명령({ 작업ID, 머리, ...자리 }), { input: 커밋묶음(뿌리, 작업ID, 머리, 끝들), timeout: 600000 });
+      const 묶음 = 커밋묶음(뿌리, 작업ID, 머리, 끝들);
+      if (멀티서버) 슬롯묶음 = 묶음;
+      else 부르기('저장소 동기화', 동기화명령({ 작업ID, 머리, ...자리 }), { input: 묶음, timeout: 600000 });
     }
     // 2) 이 PC의 미커밋 변경 — 빈 폴더를 넘긴 뒤 claude-worker로 내려가 기준 커밋을 만든다.
     const 스냅샷 = 로컬스냅샷(뿌리);
     const 보낼변경 = 스냅샷.보낼.length || 스냅샷.지울.length;
-    부르기('작업 폴더 만들기', 작업본명령({ 작업ID, 머리, 앞길, 넘김: !보낼변경, ...자리 }), { timeout: 300000 });
+    부르기('작업 폴더 만들기', 작업본명령({ 작업ID, 머리, 앞길, 넘김: !보낼변경 && !슬롯묶음, 꺼냄: !슬롯묶음, ...자리 }), { timeout: 300000 });
+    if (슬롯묶음) {
+      const 받음 = 부르기('저장소 동기화(슬롯 전용)', 슬롯동기화명령({ 작업ID, 머리, 넘김: !보낼변경, ...자리 }), { input: 슬롯묶음, timeout: 600000 });
+      if (!준비됨(받음)) throw new Error('슬롯 작업 폴더에 커밋을 받았다는 표시가 없다');
+    }
     if (!머리그대로()) throw new 원격차단오류('준비하는 동안 이 PC의 HEAD가 바뀌었다');
     if (스냅샷.제외.length) 알림(`서버로 보내지 않은 변경 ${스냅샷.제외.length}개: ${스냅샷.제외.slice(0, 20).map(x => `${x.path}(${x.까닭})`).join(', ')}${스냅샷.제외.length > 20 ? ' …' : ''}`);
     let 기준 = 머리;
@@ -1810,10 +2418,27 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
 
     // 3) 계정 돌리기
     let 일했음 = false, 앞글 = '', 성공 = null;
-    for (let i = 0; i < 차례.length; i++) {
-      const 계정 = 차례[i];
+    // 계정마다 임대를 쥔 채로 돈다 — 다음 계정으로 넘어갈 때는 로그인을 거둔 뒤 놓고, 남은 후보 가운데 아무도 빌리지 않은 계정을 새로 빌린다.
+    const 남은 = [...차례];
+    for (let i = 0; 남은.length; i++) {
+      let 계정;
+      if (임대.db) {
+        if (!임대.지금 || !남은.includes(임대.지금.계정)) {
+          임대놓기();
+          try { 임대.지금 = await 임대기다리기(임대, 남은); } catch (e) {
+            if (!e.임대시간초과) throw e; // 장부오류(SQLite)는 삼키지 않는다 — 임대 없이 다음 계정으로 가지 않고 멈춘다(CA2 · fail-closed)
+            알림(`남은 계정(${남은.map(a => a.이름).join(', ')})을 모두 다른 원격 작업이 쓰고 있어 더 넘어가지 않는다`);
+            for (const a of 남은) 걸림들.push({ 이름: a.이름, 종류: '확인실패', 사유: '다른 원격 작업이 빌려 쓰는 중' });
+            흐름.임대막힘 = true;
+            break;
+          }
+        }
+        계정 = 임대.지금.계정;
+      } else 계정 = 남은[0];
+      남은.splice(남은.indexOf(계정), 1);
+      try {
       const 지시문 = 일했음 ? 이어하기지시문(원래, 앞글) : 원래;
-      알림(`${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}`);
+      알림(`${i + 1}/${차례.length}번째 시도 · 계정 ${계정.이름}${일했음 ? ' · 이어하기' : ''}${자리.슬롯 ? ` · 서버 슬롯 ${자리.슬롯}` : ''}`);
       let 시도고정 = 같은고정(고정, 계정);
       const 고정비우기 = 종류 => { if (고정파일 && 막힌종류.has(종류) && 시도고정) 오푸스.고정계정지우기(고정파일, 계정, { 앞고정: 시도고정 }); };
       const 건너뜀 = (종류, 사유) => {
@@ -1821,6 +2446,16 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         걸림들.push({ 이름: 계정.이름, 종류, 사유 });
         고정비우기(종류);
       };
+      // 이 계정을 쓰던 앞 작업이 비정상으로 끝나 임대를 회수당했으면(Fable P1 #3), 그 작업의 서버 슬롯이 정리를 마칠 때까지 기다린다 — 두 곳에서 같은 토큰을 갱신하지 않게.
+      // 확인하면 그 이력(같은 marked_at)만 지운다. 확인하지 못하면 이력을 남긴 채 건너뛴다(GB4 · CB3 — 임대를 놓는 것만으로는 이력을 지우지 않는다).
+      // 슬롯이 적히지 않은 예전 이력은 볼 슬롯이 없다 — 이번 실행이 로그인을 문제없이 거둔 뒤에 지운다.
+      // 앞 작업 여럿이 이 계정을 쓰다 차례로 죽었으면 이력도 여럿이다 — 모두 확인해야 쓴다(GA8 · CA3).
+      const 이력들 = 임대.지금?.계정 === 계정 ? (임대.지금.비정상회수이력목록 || (임대.지금.비정상회수이력 ? [임대.지금.비정상회수이력] : [])) : [];
+      if (이력들.some(x => x.last_slot != null) && !(await 비정상정리기다리기(이력들, 임대.지금.열쇠))) {
+        건너뜀('확인실패', '이 계정을 쓰다 비정상으로 끝난 앞 작업이 서버에서 아직 정리되지 않았다');
+        continue;
+      }
+      // 로그인 파일은 앞 작업의 정리를 기다린 뒤에 읽는다 — 기다리는 사이 이 PC에서 다시 로그인했으면 새 파일을 보낸다(GB7).
       let 로그인;
       try { 로그인 = 로그인읽기(계정, { home }); } catch (e) { 건너뜀('확인실패', `이 PC의 로그인 파일을 쓸 수 없다(${e?.code || e.message})`); continue; }
       // 서버에 보내기 직전에 읽은 그 계정 폴더가 지금도 같은 email · 같은 조직의 로그인인지 이 PC에서 다시 보고, 그 사이 파일이 바뀌지 않았는지 해시까지 본다
@@ -1841,7 +2476,7 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         로그인있음 = true;
         const 씀 = 부르기('로그인 보내기', 로그인쓰기명령(작업ID, { 시도: 지금시도, ...자리 }), { input: JSON.stringify(로그인.파일들), timeout: 60000 });
         if (!준비됨(씀)) throw new Error('로그인 보내기를 확인하지 못했다');
-        지금로그인 = { 계정, 로그인, 시도: 지금시도, 처음: null, 초기인증통과: false };
+        지금로그인 = { 계정, 로그인, 시도: 지금시도, 처음: null, 초기인증통과: false, 임대: 임대.db && 임대.지금 ? { db: 임대.db, 열쇠: 임대.지금.열쇠, leaseId: 임대.지금.leaseId } : null };
         let 시계 = null;
         const 띄우기 = (args, stdio) => {
           const 본실행 = args[0] === '-p';
@@ -1874,8 +2509,15 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
         if (r.지시문시도) 흐름.지시문시도 = true;
       } finally {
         const 문제 = 로그인거두기();
+        // 슬롯 없는 예전 이력은 이번 실행이 로그인을 문제없이 거뒀을 때 지운다(GB4 — 그 밖의 경로에서는 남는다).
+        if (!문제 && 임대.지금?.계정 === 계정) {
+          for (const 이력 of 이력들.filter(x => x.last_slot == null)) {
+            try { 이력지우기(임대.db, 임대.지금.열쇠, 이력.marked_at, 이력.last_job_id); } catch { /* 다음 작업이 다시 본다 */ }
+          }
+        }
         // 살아 있을지 모르는 앞 프로세스가 작업 파일이나 다음 로그인에 닿지 않게 여기서 끝낸다.
         if (문제) {
+          if (임대.지금) 임대.지금.비정상 = true; // 서버의 로그인 정리를 확인하지 못했다 — 다음 작업이 이 슬롯의 정리를 먼저 확인하게 남긴다
           if (r?.결과 != null) 알림(`[claude의 마지막 글]\n${r.결과}`);
           // 잠금이 끊겼으면 서버의 잠금 명령이 놓기 전에 멈추기와 로그인 지우기를 맡는다(잠금 없는 이 작업의 명령은 서버가 거절한다).
           const 글 = `${r?.막힘 === '차단' ? `${r.막힘사유} · ` : ''}${잠금.끊김 ? '서버의 작업 잠금이 끊겼다 · ' : ''}${문제} · 다음 계정으로 넘어가지 않는다`;
@@ -1908,10 +2550,11 @@ async function 잠근채로({ env, 옵션, 원래, 흐름, 도구, 폴더, 주�
       걸림들.push({ 이름: 계정.이름, 종류, 사유: r.막힘사유 || null });
       고정비우기(종류);
       if (r.도구수 > 0) { 일했음 = true; if (r.마지막글) 앞글 = r.마지막글; }
+      } finally { 임대놓기(); } // 로그인을 거둔 뒤에 놓는다(본문의 finally가 먼저 돈다)
     }
     if (!성공) {
       // 서버에서만 확인이 안 된 것일 수 있다 — 지시문을 아직 안 보냈으면 이 PC에서 다시 확인하게 한다.
-      if (!흐름.지시문시도 && 옵션.로컬대체 && 걸림들.some(x => !막힌종류.has(x.종류))) throw new Error('서버에서 구독 상태를 확인하지 못했다');
+      if (!흐름.지시문시도 && 옵션.로컬대체 && !흐름.임대막힘 && 걸림들.some(x => !막힌종류.has(x.종류))) throw new Error('서버에서 구독 상태를 확인하지 못했다');
       if (!일했음) 마무리 = true; // 되받을 일이 없다
       return 오푸스.끝코드(걸림들);
     }
@@ -1977,7 +2620,8 @@ function 커밋묶음(뿌리, 작업ID, 머리, 끝들) {
 
 /**
  * 덧(시험용): { 일꾼서버, ssh실행, ssh스폰, 오푸스, 로컬실행(argv, env, { 원래글, 지시문파일 }), 열쇠있음, 원래글, home, 잠금대기초,
- *   테스트인증루트, 테스트잠금루트, 테스트작업루트, 테스트미러루트, 테스트노드캐시 }(테스트… 자리는 node --test 안에서만 받는다).
+ *   테스트인증루트, 테스트잠금루트, 테스트작업루트, 테스트미러루트, 테스트노드캐시, 테스트슬롯잠금루트, 테스트슬롯작업루트, 테스트슬롯인증루트, 테스트슬롯준비표식,
+ *   임대간격ms, 비정상대기ms }(테스트… 자리는 node --test 안에서만 받는다).
  */
 async function 실행(argv, env = process.env, 덧 = {}) {
   // 운영(덧.오푸스 없음)은 로그인을 보내기 직전의 로컬 재확인을 늘 켠다. 시험의 가짜 오푸스는 인증확인을 줄 때만 쓴다.
@@ -1991,14 +2635,19 @@ async function 실행(argv, env = process.env, 덧 = {}) {
   const 일꾼서버 = 덧.일꾼서버 || require('./일꾼서버.js');
   const 본ssh = 기본ssh(일꾼서버);
   // 서버 자리는 운영에서 늘 /dev/shm/synk-claude-auth와 /opt/synk-worker/claude-*다. node --test 안에서 덧.테스트…를 줄 때만 시험 자리를 쓴다.
-  const 자리 = { 인증루트: 인증뿌리, 잠금루트: 잠금뿌리, 작업루트: 작업뿌리, 미러루트: 미러뿌리, 노드캐시: 노드캐시뿌리 };
+  // 8슬롯 자리(슬롯…)도 운영에서 늘 /opt/synk-worker/claude-slots-* · /dev/shm/synk-claude-slots-auth · /run/synk-claude-slots.ready다.
+  const 자리 = { 인증루트: 인증뿌리, 잠금루트: 잠금뿌리, 작업루트: 작업뿌리, 미러루트: 미러뿌리, 노드캐시: 노드캐시뿌리,
+    슬롯잠금루트: 슬롯잠금뿌리, 슬롯작업루트: 슬롯작업뿌리, 슬롯인증루트: 슬롯로그인뿌리, 슬롯준비표식 };
   try {
     if (process.env.NODE_TEST_CONTEXT) {
       for (const [열쇠, 덧열쇠, 확인] of [['인증루트', '테스트인증루트', 인증루트확인], ['잠금루트', '테스트잠금루트', 잠금루트확인], ['작업루트', '테스트작업루트', 작업루트확인],
-        ['미러루트', '테스트미러루트', 미러루트확인], ['노드캐시', '테스트노드캐시', 노드캐시확인]]) if (덧[덧열쇠]) 자리[열쇠] = 확인(덧[덧열쇠]);
+        ['미러루트', '테스트미러루트', 미러루트확인], ['노드캐시', '테스트노드캐시', 노드캐시확인],
+        ['슬롯잠금루트', '테스트슬롯잠금루트', 슬롯잠금루트확인], ['슬롯작업루트', '테스트슬롯작업루트', 슬롯작업루트확인], ['슬롯인증루트', '테스트슬롯인증루트', 슬롯로그인루트확인],
+        ['슬롯준비표식', '테스트슬롯준비표식', 슬롯준비표식확인]]) if (덧[덧열쇠]) 자리[열쇠] = 확인(덧[덧열쇠]);
     }
   } catch (e) { 알림(e?.message || e); return 2; }
   const 도구 = { 일꾼서버, 오푸스, 자리, home: 덧.home || os.homedir(), 열쇠있음: 덧.열쇠있음 || 기본열쇠있음, 잠금대기초: 덧.잠금대기초 || 잠금대기초,
+    임대간격ms: 덧.임대간격ms || 3000, 비정상대기ms: 덧.비정상대기ms || 150000,
     ssh: { ssh실행: 덧.ssh실행 || 본ssh.ssh실행, ssh스폰: 덧.ssh스폰 || 본ssh.ssh스폰 } };
   if (옵션.점검) return 점검하기(env, 옵션, 도구);
   const 폴더 = path.resolve(옵션.작업폴더 || process.cwd());
@@ -2024,7 +2673,11 @@ module.exports = { 실행, 인자읽기, 인증확인비동기, 대소문자쌍,
   로그인읽기, 로그인역동기화, 원격명령, 공개주소, 클로드명령, 준비명령, 회수글,
   로컬실행, 이어하기지시문, 비울환경, 고정일치, 원자고정저장, 고정표만들기, 원자교체, 보관자리, 커밋묶음, 원격ssh인자, 인증뿌리,
   잠금명령, 멈추기명령, 로그인쓰기명령, 로그인회수명령, 로그인폐기명령, 정리명령, 작업본명령, 원격차단오류, 조직같음, 인증루트확인,
-  잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글 };
+  잠금뿌리, 잠금루트확인, 잠금확인줄, 지금헤드지문, 멈추기함수, 작업뿌리, 미러뿌리, 노드캐시뿌리, 실행사용자, 원격사용자, 회수명령, 동기화명령, 변경쓰기명령, 점검글,
+  // 8슬롯 · 계정 임대
+  최대슬롯수, 슬롯잠금뿌리, 슬롯작업뿌리, 슬롯로그인뿌리, 슬롯준비표식, 슬롯사용자이름, 슬롯자리만들기, 멀티슬롯잠금명령, 멈추기함수만들기, 내려가기만들기, 버린작업치우기,
+  비정상정리확인명령, 계정열쇠, 계정임대잡기, 계정임대풀기, 임대비정상표시, 임대유효확인, 임대슬롯기록, 임대심장, 임대목록, 임대DB자리, 프로세스살아있나, 고정DB파일,
+  남은사용가능계정있나, 이력지우기, 프로세스시작시각조회, 내프로세스시작시각, 슬롯동기화명령, 시작시각ms, 버린작업치우기만들기, 작업참조, 임대행낡음 };
 
 if (require.main === module) {
   실행(process.argv.slice(2)).then(code => { process.exitCode = code; }, e => {

@@ -18,7 +18,7 @@ test('GD1 · 쉬면끄기는 실제 코딩 잠금(flock)을 쥔 작업이 있으
   const 길 = 배시돌기(['-c', 'cd "$1" && pwd -P', '-', 집.replaceAll('\\', '/')], { env }).stdout.trim();
   assert.ok(길);
   const 본 = /쉬면끄기\.sh <<'SH'\n([^]*?)\nSH\n/.exec(일꾼서버.시작스크립트)[1];
-  const 글 = 본.replaceAll('/opt/synk-worker', 길).replaceAll('/dev/shm/synk-claude-auth', `${길}/ram`);
+  const 글 = 본.replaceAll('/opt/synk-worker', 길).replaceAll('/dev/shm/synk-claude-auth', `${길}/ram`).replaceAll('/dev/shm/synk-claude-slots-auth', `${길}/ram-slots`);
   쓰기(집, 'claude-lock/coding.lock', '');
   쓰기(집, 'ram/c-1-1/x', 'x');
   쓰기(집, '마지막일.txt', String(Math.floor(Date.now() / 1000) - 9999));

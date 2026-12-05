@@ -110,7 +110,8 @@ test('시작 스크립트 · claude-worker를 SSH 없는 실행 주체로 켤 �
   assert.match(묶음, /usermod -s \/usr\/sbin\/nologin claude-worker/);
   assert.ok(!/usermod[^\n]*-a?G[^\n]*claude-worker|-G [^\n]*claude-worker/.test(s), 'claude-worker를 그룹에 넣었다');
   // 설정은 임시 파일에 쓰고 한 번에 갈아 끼운다 — 쓰기나 교체가 실패하면 기존 설정을 지키고 준비 실패다(v3 GE5).
-  assert.ok(묶음.includes(`printf 'DenyUsers claude-worker\nMatch User runner\n  ClientAliveInterval 30\n  ClientAliveCountMax 3\n' > /etc/ssh/sshd_config.d/.60-synk-claude.tmp && mv -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp /etc/ssh/sshd_config.d/60-synk-claude.conf || { rm -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp; return 1; }`));
+  // 8슬롯(멀티슬롯 확장) — DenyUsers에 claude-worker-1..8도 함께 막는다(줄 하나에 9명).
+  assert.ok(묶음.includes(`printf 'DenyUsers claude-worker claude-worker-1 claude-worker-2 claude-worker-3 claude-worker-4 claude-worker-5 claude-worker-6 claude-worker-7 claude-worker-8\nMatch User runner\n  ClientAliveInterval 30\n  ClientAliveCountMax 3\n' > /etc/ssh/sshd_config.d/.60-synk-claude.tmp && mv -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp /etc/ssh/sshd_config.d/60-synk-claude.conf || { rm -f /etc/ssh/sshd_config.d/.60-synk-claude.tmp; return 1; }`));
   // 소켓 활성화로 sshd가 한 번도 돌지 않았어도 sshd -t가 돌게 /run/sshd를 먼저 맞춘다(v3 GE6).
   차례로(묶음, ['.60-synk-claude.tmp && mv -f', 'install -d -m 755 -o root -g root /run/sshd || return 1', 'if sshd -t;'], 'sshd 설정 차례');
   // ssh.service가 소켓 활성화로 아직 비활성이면 다시 읽기를 건너뛴다 — 문법만 맞으면 실패로 치지 않는다(CD1).

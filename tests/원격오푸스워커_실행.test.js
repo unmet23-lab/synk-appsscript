@@ -271,7 +271,7 @@ test('쉬면끄기 · 코딩 잠금이 비었으면 RAM의 로그인을 모두 �
   assert.ok(길);
   const 본 = /쉬면끄기\.sh <<'SH'\n([^]*?)\nSH\n/.exec(일꾼서버.시작스크립트)[1];
   assert.ok(!/mmin/.test(본), '시간으로 어림해 지운다');
-  const 글 = 본.replaceAll('/opt/synk-worker', 길).replaceAll('/dev/shm/synk-claude-auth', `${길}/ram`);
+  const 글 = 본.replaceAll('/opt/synk-worker', 길).replaceAll('/dev/shm/synk-claude-auth', `${길}/ram`).replaceAll('/dev/shm/synk-claude-slots-auth', `${길}/ram-slots`);
   const 남은 = () => fs.readdirSync(path.join(집, 'ram')).sort();
   const 밖 = 방(t, 'idle-out');
   쓰기(밖, 'keep.txt', 'k');

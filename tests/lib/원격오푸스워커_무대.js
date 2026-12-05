@@ -318,7 +318,8 @@ function 무대(t, { 서버저장소 = true } = {}) {
     sudo들: () => (fs.existsSync(sudo기록) ? fs.readFileSync(sudo기록, 'utf8').split('\n').filter(Boolean) : []),
     로그인들: () => (있음(서버집, 'ram-auth') ? fs.readdirSync(path.join(서버집, 'ram-auth')) : []),
     작업들: () => (fs.existsSync(path.join(서버집, 'claude-jobs')) ? fs.readdirSync(path.join(서버집, 'claude-jobs')).filter(x => !x.startsWith('.')) : []) };
-  판.덧 = { 인증루트: 판.인증루트, 잠금루트: 판.잠금루트, 작업루트: 판.작업루트, 미러루트: 판.미러루트, 노드캐시: 판.노드캐시 };
+  판.덧 = { 인증루트: 판.인증루트, 잠금루트: 판.잠금루트, 작업루트: 판.작업루트, 미러루트: 판.미러루트, 노드캐시: 판.노드캐시,
+    슬롯잠금루트: `${러너}/claude-slots-lock`, 슬롯작업루트: `${집}/claude-slots-jobs`, 슬롯인증루트: `${집}/ram-slots-auth`, 슬롯준비표식: `${러너}/claude-slots.ready` };
   /** runner의 환경 — 과금 변수와 runner에만 있는 표시를 일부러 넣어 둔다(claude-worker로 넘어가면 안 된다). */
   판.서버환경 = () => {
     const 도구길 = [빈, ...(윈도우 ? [path.dirname(배시)] : []), path.dirname(process.execPath)];
@@ -369,6 +370,7 @@ function 무대(t, { 서버저장소 = true } = {}) {
     const r = await 조용히(() => 원격.실행(['--model', 'm', '--작업폴더', 뿌리, ...인자], { SYNK_OPUS_WORKER_STATE: 상태파일, ...환경 }, {
       일꾼서버: { 주소얻기: async () => '1.2.3.4' }, 열쇠있음: () => true, 원래글: '원래 지시',
       테스트인증루트: 판.인증루트, 테스트잠금루트: 판.잠금루트, 테스트작업루트: 판.작업루트, 테스트미러루트: 판.미러루트, 테스트노드캐시: 판.노드캐시,
+      테스트슬롯잠금루트: 판.덧.슬롯잠금루트, 테스트슬롯작업루트: 판.덧.슬롯작업루트, 테스트슬롯인증루트: 판.덧.슬롯인증루트, 테스트슬롯준비표식: 판.덧.슬롯준비표식,
       오푸스: { 계정검사: () => 계정들.map(a => ({ ...a })) },
       ssh실행: (주소, 명령, { input, timeout, maxBuffer = 128 << 20 } = {}) => {
         명령들.push({ 명령, input: input == null ? '' : String(input) });
