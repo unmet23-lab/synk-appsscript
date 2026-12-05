@@ -162,6 +162,12 @@ test('the dock list moves to the chosen menu only when the screen changes, and a
   assert.equal(list.scrollTop, 0, 'moving to a top menu needs no scroll');
   current = link('path', 400); paint(); run('wjDockReveal()');
   assert.equal(list.scrollTop, 180, 'moving back to the lower menu brings it into view again');
+  // r3 FA1: 독이 숨은 좁은 창(높이 0)에서 아래 메뉴로 옮겼다가 창을 넓히면, 독이 다시 보이는 첫 그리기에서 고른 칸이 보이게 내린다
+  current = link('home', 0); paint(); run('wjDockReveal()');
+  current = link('path', 400); paint(); list.clientHeight = 0; run('wjDockReveal()');
+  assert.equal(list.scrollTop, 0, 'a hidden dock is left alone');
+  paint(); run('wjDockReveal()');
+  assert.equal(list.scrollTop, 180, 'a menu chosen while the dock was hidden comes into view when the dock shows again');
 });
 
 test('the jelly script keeps to wj names and finds the office functions it paints with', () => {

@@ -627,12 +627,12 @@ function wjDockEdge(){
 }
 // 화면을 옮겼을 때만 고른 칸이 보일 만큼 내린다. 같은 화면을 다시 그리면 새 줄은 맨 위에서 시작하고 이 함수가 workspace.js의
 // 자리 되돌리기보다 먼저 불리니, 사용자가 마지막으로 둔 자리(wjDockTop)로 되돌린다. 위쪽 메뉴를 누르려고 맨 위로 올려 둔 줄도
-// 손 밑에서 움직이지 않는다(Fable F3, 다시 검수 FA1)
+// 손 밑에서 움직이지 않는다(Fable F3, 다시 검수 FA1). 독이 숨은 좁은 창(760px 이하)에서는 고른 화면을 적지 않아, 창을 넓혀
+// 독이 다시 보이면(창 크기 바뀜이나 다음 그리기) 그 사이 옮긴 화면을 옮긴 것으로 다뤄 고른 칸을 보인다(r3 FA1)
 function wjDockReveal(){
-  const sc=document.querySelector('.synk-workspace .ws-side .ws-side-scroll');if(!sc)return;
+  const sc=document.querySelector('.synk-workspace .ws-side .ws-side-scroll');if(!sc||!sc.clientHeight)return;
   const link=sc.querySelector('.ws-side-link[aria-current="page"]'),key=link?wjTargetKey(link):'';
   const moved=key!==wjDockKey;wjDockKey=key;
-  if(!sc.clientHeight)return;
   if(!moved){if(sc.scrollTop!==wjDockTop)sc.scrollTop=wjDockTop;return;}
   if(link){
     const top=link.offsetTop,bottom=top+link.offsetHeight,edge=28;
@@ -654,7 +654,7 @@ function wjBind(){
     cancelAnimationFrame(wjResizeRaf);
     wjResizeRaf=requestAnimationFrame(()=>{
       const shell=document.querySelector('.app-shell.synk-workspace');if(shell)wjPillsSync(shell);
-      wjDockEdge();
+      wjDockReveal();wjDockEdge();
       if(document.getElementById('ws-office'))wjOfficeLayout();
     });
   },{passive:true});
