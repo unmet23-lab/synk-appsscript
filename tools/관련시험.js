@@ -926,8 +926,10 @@ const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|c
 // 서버에는 브라우저 시험이 띄우는 Chrome이 없다. 새편은 명령줄 시험 둘이 tools/영상기준.js를 띄워 그 원문을 읽는다(12-05, 서버에서만 ENOENT).
 // WORLD 저장 시험 셋은 맨 위에서 형제 저장소의 SYNK-talk/tests/lib/play-fixture.js를 require한다. 서버의 ~/slot/SYNK-talk에는
 // node_modules만 있어 파일째 1번 줄에서 깨졌다(12-05 캠퍼스 카페 push, 서버 0/3).
+// 학교 화면 브라우저 시험은 Playwright 모듈만 있으면 돌다가 브라우저를 못 띄워 29건이 3초 만에 모두 깨진다(12-05, master에서도 0/29). 그때마다 이 PC가 고른 시험 전부를 다시 돌다 15분 한도에 걸려 학교 화면 올리기가 막혔다.
 const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs', 'tests/새편.test.js',
-  'experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs', 'experiences/synk-world-app/qa/tutor-selection-store.test.mjs']);
+  'experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs', 'experiences/synk-world-app/qa/tutor-selection-store.test.mjs',
+  'experiences/school-front/school.browser.test.mjs']);
 const 이PC전용인가 = (파일) => 이PC전용.has(path.posix.normalize(파일.replace(/\\/g, '/')));
 function 환경시험(root, 시험) {
   const 찾기 = 불러오는파일찾기(root);

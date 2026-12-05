@@ -1298,6 +1298,20 @@ test('일꾼 — WORLD 저장 시험 셋은 서버로 보내지 않고 처음부
   assert.deepEqual([r.시험, r.통과], [4, 4], '서버의 한 파일과 이 PC가 실제로 돈 세 파일을 함께 센다');
 });
 
+test('일꾼 — 학교 화면 브라우저 시험은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(서버는 브라우저를 못 띄워 29건이 모두 깨졌다, 12-05)', (t) => {
+  const 학교 = 'experiences/school-front/school.browser.test.mjs', 보통 = 'tests/다른.test.js';
+  const root = 저장소(t, { [학교]: "import test from 'node:test';\ntest('학교', () => {});\n", [보통]: "require('node:test')('됨', () => {});\n" });
+  const 기록 = [];
+  const 일꾼 = { 실행: (입력) => {
+    기록.push([입력.시험, 입력.이PC전용]);
+    return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0]));
+  } };
+  const r = 관련.돌리기({ root, 시험: [학교, 보통], 자리: false, 일꾼 });
+  assert.deepEqual(기록, [[[보통], [학교]]], '학교 화면 브라우저 시험은 서버 목록에 없고 이 PC 몫으로만 넘어간다');
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  assert.equal(r.일꾼.이PC.파일, 1);
+});
+
 test('일꾼 — 서버가 PC에 맡긴 파일을 이 PC가 한도 안에 다 못 보면 깨진 것이 없어도 면제없음으로 멈춘다(GA1 · 유호님 12-04 「막도록 고치기」)', (t) => {
   const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
   const 느림 = "require('node:test')('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n";
