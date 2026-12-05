@@ -188,9 +188,11 @@ function anonymousIdentifiers(row){
   return tokens.sort((a,b)=>b.length-a.length);
 }
 // 브랜드명 공개 초안(r112 GA3): 브랜드명 · 브랜드 주소 · SNS 계정은 공개 범위라 남기고, 담당자 개인 전자우편 · 전화번호만 자동으로 가린다.
+// 브랜드 이름 공개 초안은 웹 주소를 남기고 전화번호만 가린다. 주소 · 도메인을 한 번에 먼저 잡아 통째로 넘겨, https://15881234.example.test 안의 숫자가 대표번호로 깨지지 않게 한다(r112-r2 GA3).
+const CONTACT_OR_LINK_RE=new RegExp(`${URL_RE.source}|${DOMAIN_RE.source}|${PHONE_RE.source}`,'gi');
 function redactPersonalContacts(text){
   if(!text)return '';
-  return text.replace(EMAIL_RE,'[비공개]').replace(PHONE_RE,'[비공개]');
+  return text.replace(EMAIL_RE,'[비공개]').replace(CONTACT_OR_LINK_RE,match=>/[A-Za-z]/.test(match)?match:'[비공개]');
 }
 function redactAnonymousText(text,row){
   if(!text)return '';

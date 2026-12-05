@@ -555,7 +555,7 @@ test('v2-r4 GA2 · GA3 · GA4 · GA5 · GA6 · GA8 · GA9 · GA7: 직접 접수 
   assert.equal(anonymous({},{},'It was great.So we loved it'),'도움이 된 점: It was great.So we loved it');
   // GA7: 지금의 공개 동의 상태는 '동의함'으로 옮긴다(이미 공개됐다는 뜻의 Shared가 아니다).
   const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
-  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing \(industry only\)"/);
+  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing, showing only your industry"/);
   assert.match(en,/"브랜드 이름으로 공개 동의 중이에요":"Approved for sharing with your brand name"/);
   assert.doesNotMatch(en,/"(?:업종과 익명으로|브랜드 이름으로) 공개 동의 중이에요":"Shared/);
 });
@@ -665,7 +665,7 @@ test('r112 GA2: 이전 묶음 후기에 다시 준 동의는 다음 최종본 �
     assert.equal((await f.review(first==='named'?{consent:'named',displayName:'처음브랜드',helpfulPoint:'첫 후기'}:{consent:'private',helpfulPoint:'첫 후기'})).status,200,first);
     const keyB=await addFinal(f,'둘째 최종');assert.notEqual(keyB,keyA);
     assert.equal(stored(f,keyA).consent,'private',first+': B 업로드로 A는 비공개');
-    assert.ok(stored(f,keyA).supersededAt,first+': A에 전환 표시가 남는다');
+    assert.equal(stored(f,keyA).supersededAt,undefined,first+': 전환 표시(supersededAt)는 더 이상 남기지 않는다(r112-r2 GA5)');
     await reconsent(f,keyA);
     assert.equal(stored(f,keyA).consent,'named',first);
     // B도 수령 확인 뒤 이름 공개 후기를 남긴다.
@@ -676,7 +676,7 @@ test('r112 GA2: 이전 묶음 후기에 다시 준 동의는 다음 최종본 �
     const a=stored(f,keyA),b=stored(f,keyB);
     assert.equal(a.consent,'named',first+': 이미 이전 묶음이던 A의 재동의는 유지');assert.equal(a.displayName,'달빛',first);
     assert.equal(a.updatedAt,before.updatedAt,first+': A는 건드리지 않는다');assert.equal(a.version,before.version,first);
-    assert.equal(b.consent,'private',first+': B는 C 업로드로 비공개');assert.equal(b.displayName,'',first);assert.ok(b.supersededAt,first);
+    assert.equal(b.consent,'private',first+': B는 C 업로드로 비공개');assert.equal(b.displayName,'',first);assert.equal(b.supersededAt,undefined,first);
   }
 });
 
@@ -747,6 +747,75 @@ test('r112 GA5: confirm-delivery 제출은 after: afterReceipt로 이어진다',
 test('r112 GB1: 영어 익명 공개 동의 문구가 업종만 드러나는 익명 공개임을 분명히 말한다',()=>{
   const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
   assert.match(en,/"업종과 익명으로만 소개에 써도 돼요":"You may publish it anonymously, showing only my industry",/);
-  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing \(industry only\)",/);
+  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing, showing only your industry",/);
+  assert.doesNotMatch(en,/industry only\)/,'r112-r2 GA6: 공개 대상 제한으로 읽히는 옛 표현을 쓰지 않는다');
   assert.doesNotMatch(en,/with my industry only|with your industry"/);
+});
+
+// r112-r2 공용 도구: 최종본 올리기 · 저장된 후기 찾기 · 이전 후기 다시 동의.
+const r2AddVersion=async(f,kind,label)=>{const staffRow=await f.staff();f.app.clientProjects.addVersion(f.users.owner,f.id,{revision:staffRow.revision,kind,label,...(kind==='final'?{guide:label+' 안내'}:{}),url:'https://example.test/'+encodeURIComponent(label)+'.mp4'});return f.project();};
+const r2Stored=(f,key)=>f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews.find(entry=>entry.deliveryKey===key);
+const r2Reconsent=async(f,key,displayName='달빛')=>{const earlier=(await f.project()).closeout.earlierReviews.find(entry=>entry.deliveryKey===key);assert.ok(earlier,'이전 후기가 보인다');const r=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:key,expectedReviewUpdatedAt:earlier.stamp,helpfulPoint:'다시 동의한 후기',consent:'named',displayName}});assert.equal(r.status,200,r.text);};
+
+// r112-r2 GA1: A 납품 뒤 후속 시안(미납품) 중에 고객이 A 후기를 이름 공개로 다시 저장해도, B 최종본이 올라오면 바로 직전 묶음인 A는 비공개로 내려간다.
+test('r112-r2 GA1: 후속 시안 중 다시 저장한 직전 묶음 후기도 다음 최종본 업로드에 비공개로 내려간다',async t=>{
+  const f=await fixture(t);assert.equal((await f.confirm()).status,200);
+  const keyA=(await f.project()).closeout.deliveryKey;
+  assert.equal((await f.review({consent:'named',displayName:'처음브랜드',helpfulPoint:'A 후기'})).status,200);
+  let p=await r2AddVersion(f,'preview','후속 시안');
+  assert.equal(p.closeout.deliveryKey,null,'후속 시안 검토 중이라 지금 묶음이 없다');
+  assert.equal(r2Stored(f,keyA).consent,'named','후속 시안은 A 동의를 건드리지 않는다');
+  await r2Reconsent(f,keyA,'달빛');
+  assert.equal(r2Stored(f,keyA).consent,'named');assert.equal(r2Stored(f,keyA).displayName,'달빛');
+  assert.equal(r2Stored(f,keyA).supersededAt,undefined,'전환 표시를 남기지 않는다');
+  p=await f.project();
+  f.app.clientProjects.customerAction(f.customer.session,f.customer.csrf,{revision:p.revision,action:'approve',versionId:p.versions.at(-1).id});
+  const before=r2Stored(f,keyA);
+  p=await r2AddVersion(f,'final','B 최종');
+  const keyB=p.closeout.deliveryKey;assert.ok(keyB);assert.notEqual(keyB,keyA);
+  const a=r2Stored(f,keyA);
+  assert.equal(a.consent,'private','B 업로드로 바로 직전 묶음 A는 비공개');assert.equal(a.displayName,'','브랜드 이름을 비운다');
+  assert.equal(a.version,before.version+1,'버전이 올라 낡은 창의 재전송을 막는다');
+  assert.equal(a.helpfulPoint,'다시 동의한 후기','후기 글은 그대로 남는다');
+});
+
+// r112-r2 GA5: 전환 표시(supersededAt)가 없는 저장 레코드에서 A · B가 납품되고 A에 이름 공개 재동의가 있으면, C 최종본은 B만 내리고 A는 그대로 둔다.
+test('r112-r2 GA5: supersededAt 없는 레코드에서 C 최종본은 바로 직전 B만 내리고 다시 동의한 A는 지킨다',async t=>{
+  const f=await fixture(t);assert.equal((await f.confirm()).status,200);
+  const keyA=(await f.project()).closeout.deliveryKey;
+  assert.equal((await f.review({consent:'named',displayName:'처음브랜드',helpfulPoint:'A 후기'})).status,200);
+  const keyB=(await r2AddVersion(f,'final','B 최종')).closeout.deliveryKey;assert.notEqual(keyB,keyA);
+  assert.equal(r2Stored(f,keyA).consent,'private','B 업로드로 A는 비공개');
+  await r2Reconsent(f,keyA,'달빛');
+  assert.equal((await f.confirm()).status,200);
+  assert.equal((await f.review({consent:'named',displayName:'둘째브랜드',helpfulPoint:'B 후기'})).status,200);
+  const reviews=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews;
+  assert.equal(reviews.length,2);
+  assert.ok(reviews.every(entry=>!Object.hasOwn(entry,'supersededAt')),'저장 레코드에 supersededAt 필드가 아예 없다');
+  const beforeA=r2Stored(f,keyA);
+  const keyC=(await r2AddVersion(f,'final','C 최종')).closeout.deliveryKey;assert.notEqual(keyC,keyB);
+  const a=r2Stored(f,keyA),b=r2Stored(f,keyB);
+  assert.equal(a.consent,'named','A의 다시 준 동의는 유지');assert.equal(a.displayName,'달빛');
+  assert.equal(a.updatedAt,beforeA.updatedAt,'A는 건드리지 않는다');assert.equal(a.version,beforeA.version);
+  assert.equal(b.consent,'private','B만 C 업로드로 비공개');assert.equal(b.displayName,'');
+});
+
+// r112-r2 GA3: 브랜드명 공개 초안은 브랜드 웹 주소 안의 숫자를 대표번호로 잘못 가리지 않고, 전자우편 · 전화번호만 가린다.
+test('r112-r2 GA3: 브랜드명 공개 초안은 숫자 웹 주소를 남기고 전자우편 · 전화번호만 가린다',()=>{
+  const helpfulPoint='https://15881234.example.test 와 15881234.example.test 에서 보세요. yuri@example.test, 1588-1234, (02) 1234-5678로 연락 주세요.';
+  const row={customerName:'달빛베이커리',deliveryReviews:[{deliveryKey:'k',beforeWorry:'',helpfulPoint,changeAfter:'',consent:'named',displayName:'달빛베이커리',submittedAt:'2026-12-05T00:00:00.000Z',updatedAt:'2026-12-05T00:00:00.000Z'}]};
+  const line=staffDeliveryReview(row,'k').caseStudyDraft.text.split('\n').find(text=>text.startsWith('도움이 된 점: '));
+  assert.equal(line,'도움이 된 점: https://15881234.example.test 와 15881234.example.test 에서 보세요. [비공개], [비공개], [비공개]로 연락 주세요.');
+  assert.doesNotMatch(line,/yuri@|1588-1234|1234-5678/);
+});
+
+// r112-r2 GA2: 이전 납품 후기 안내 문구가 실제 동작(바로 직전 후기만 자동 비공개, 다시 동의한 이전 후기는 유지)과 같다.
+test('r112-r2 GA2: 이전 납품 후기 안내 문구가 바로 직전 후기만 자동 비공개되는 동작과 맞다',()=>{
+  const ko='새 최종본이 올라오면 바로 직전 납품 후기는 저절로 비공개로 바뀌어요. 그 뒤 여기서 다시 공개 동의하신 이전 후기는 다음 최종본이 올라와도 유지되며, 언제든 직접 바꿀 수 있어요.';
+  const views=readFileSync(new URL('public/pulse-app/views.mjs',import.meta.url),'utf8');
+  const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
+  assert.ok(views.includes(`t('${ko}')`),'views.mjs가 새 안내 문구를 쓴다');
+  assert.ok(!views.includes('이전 납품 후기는 저절로 비공개로 바뀌어요'),'옛 문구가 남지 않는다');
+  assert.ok(en.includes(`"${ko}":"When a new final file arrives, the review from the immediately preceding delivery switches to private automatically. Earlier reviews you re-approve here stay as you set them, and you can change any of them anytime.",`));
+  assert.ok(!en.includes('이전 납품 후기는 저절로 비공개로 바뀌어요'),'옛 키를 지웠다');
 });

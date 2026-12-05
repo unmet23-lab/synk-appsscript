@@ -2419,8 +2419,8 @@ export default {
   "이 후기 수정":"Edit this review",
   "이전 납품 후기를 고치는 중이에요":"You’re editing a review from an earlier delivery",
   "현재 납품 후기로 돌아가기":"Back to your current delivery review",
-  "새 최종본이 올라오면 이전 납품 후기는 저절로 비공개로 바뀌어요. 남겨 두신 내용과 공개 범위는 여기서 언제든 다시 바꾸실 수 있어요.":"When a new final file arrives, reviews from earlier deliveries switch to private automatically. You can open one anytime to update your answers or sharing choice.",
+  "새 최종본이 올라오면 바로 직전 납품 후기는 저절로 비공개로 바뀌어요. 그 뒤 여기서 다시 공개 동의하신 이전 후기는 다음 최종본이 올라와도 유지되며, 언제든 직접 바꿀 수 있어요.":"When a new final file arrives, the review from the immediately preceding delivery switches to private automatically. Earlier reviews you re-approve here stay as you set them, and you can change any of them anytime.",
   "지금은 비공개예요":"Private for now",
-  "업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing (industry only)",
+  "업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing, showing only your industry",
   "브랜드 이름으로 공개 동의 중이에요":"Approved for sharing with your brand name",
 };

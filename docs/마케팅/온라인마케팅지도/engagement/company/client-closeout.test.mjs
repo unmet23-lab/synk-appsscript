@@ -196,6 +196,8 @@ test('r112 GB2: 마감 저장이 먼저 끝난 뒤 늦게 온 복사 확인 403�
   assert.equal(f.run('clientDesk.drafts[id+":project:"]?.title'),'고치던 제목','초안이 지워지지 않는다');
   assert.equal(f.run('ccloseRecord(id).reviewCopying'),false);
   assert.match(f.element.innerHTML,/data-closeout-action="copy-review"/,'후기 카드 초안이 그대로 보인다');
+  assert.equal(f.run('ccloseRecord(id).reviewCopyMessage'),'새로 불러오는 중이라 복사하지 않았어요. 잠시 뒤 다시 눌러 주세요.','r112-r2 GA4: 늦은 403에도 복사 중단 안내를 남긴다');
+  assert.match(f.element.innerHTML,/새로 불러오는 중이라 복사하지 않았어요/);
   assert.equal(f.copies.length,0);
   // 순번이 그대로면(settled) 403은 지금처럼 권한 회수로 처리한다.
   const g=deskFixture();
@@ -204,6 +206,28 @@ test('r112 GB2: 마감 저장이 먼저 끝난 뒤 늦게 온 복사 확인 403�
   g.run('waiting.shift().reject(Object.assign(new Error("권한 없음"),{status:403}))');
   assert.equal(await revoked,false);
   assert.equal(g.run('ccloseProject(id)'),undefined,'settled 상태의 403은 프로젝트를 치운다');
+});
+// r112-r2 GA4: 마감 저장이 먼저 끝난 뒤 복사 확인이 500으로 늦게 실패해도 권한은 그대로 두고, 복사 중 표시를 끄며 복사 중단 안내를 보여 준다.
+test('r112-r2 GA4: 마감 저장이 먼저 끝난 뒤 늦게 온 복사 확인 500은 권한을 유지하고 복사 중단 안내를 보인다',async()=>{
+  const f=deskFixture();
+  f.run('globalThis.waiting=[];globalThis.revokes=[];api=(path,body)=>new Promise((resolve,reject)=>waiting.push({path,body,resolve,reject}));const realRevoke=ccloseRevoke;ccloseRevoke=(...args)=>{revokes.push(args);return realRevoke(...args);}');
+  const take=path=>f.run('(()=>{const i=waiting.findIndex(entry=>entry.path==='+JSON.stringify(path)+');if(i<0)throw new Error("기다리는 요청 없음 "+'+JSON.stringify(path)+');return waiting.splice(i,1)[0];})()');
+  const copy=f.run('ccloseCopyReview(id)');await tick();
+  assert.equal(f.run('ccloseRecord(id).reviewCopying'),true);
+  const copyRequest=take('/api/client-projects');
+  const save=f.run('ccloseMutate(id,"set_reminder",{remindAfterDays:5})');await tick();
+  const saved=f.makeProject(reviewAs('named','2026-12-04T00:00:00Z'),8);saved.closeout.remindAfterDays=5;
+  take('/api/client-projects/'+f.run('id')+'/closeout').resolve({project:saved});
+  assert.equal(await save,true,'마감 저장 성공');
+  copyRequest.reject(Object.assign(new Error('서버 오류'),{status:500}));
+  assert.equal(await copy,false);
+  assert.equal(f.run('revokes.length'),0,'권한 회수를 부르지 않는다');
+  assert.ok(f.run('ccloseProject(id)'),'프로젝트가 화면에 남는다');
+  assert.equal(f.run('ccloseProject(id).revision'),8);
+  assert.equal(f.run('ccloseRecord(id).reviewCopying'),false,'복사 중 표시가 꺼진다');
+  assert.equal(f.run('ccloseRecord(id).reviewCopyMessage'),'새로 불러오는 중이라 복사하지 않았어요. 잠시 뒤 다시 눌러 주세요.');
+  assert.match(f.element.innerHTML,/새로 불러오는 중이라 복사하지 않았어요/,'안내가 화면에 보인다');
+  assert.equal(f.copies.length,0);
 });
 
 // r112 GB3: 복사 확인 중 납품 묶음이 바뀌어 후기가 비워져도 안내 문구가 마감 카드에 보인다.
