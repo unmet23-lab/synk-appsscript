@@ -334,16 +334,37 @@ export async function runAutoEpisode(options = {}) {
       if (skipUpload) return finish('packaged', 0);
 
       // 기본 비공개 업로드만(--공개는 부르지 않는다).
-      const planPath = path.join(episodeDir, '발행', 'publish-plan.json');
+      // sns-발행.js는 보안상 REPO_ROOT 안의 묶음만 받으므로, 회차 폴더가 D: 등 저장소 밖이면 .tmp/라디오발행/<날짜>로 임시 스테이징한다.
+      const bundleSrc = path.join(episodeDir, '발행');
+      const relBundle = path.relative(REPO_ROOT, bundleSrc);
+      const needsStage = (relBundle.startsWith('..') || path.isAbsolute(relBundle)) && fs.existsSync(path.join(bundleSrc, '01-synkbrief-youtube'));
+      const publishRoot = needsStage ? path.join(REPO_ROOT, '.tmp', '라디오발행', `${date}-${path.basename(episodeDir)}`) : bundleSrc;
+      if (needsStage) {
+        fs.rmSync(publishRoot, { recursive: true, force: true });
+        fs.mkdirSync(publishRoot, { recursive: true });
+        fs.cpSync(path.join(bundleSrc, '01-synkbrief-youtube'), path.join(publishRoot, '01-synkbrief-youtube'), { recursive: true });
+      }
+      const planPath = path.join(publishRoot, 'publish-plan.json');
+      const syncPlanBack = () => {
+        if (!needsStage) return;
+        for (const f of ['publish-plan.json', 'publish-plan.결과.json']) {
+          const src = path.join(publishRoot, f);
+          if (fs.existsSync(src)) fs.copyFileSync(src, path.join(bundleSrc, f));
+        }
+      };
       for (const [name, args] of [
-        ['발행 준비', ['--준비', '--묶음', path.join(episodeDir, '발행'), '--출력', planPath]],
+        ['발행 준비', ['--준비', '--묶음', publishRoot, '--출력', planPath]],
         ['발행 승인', ['--승인', planPath, '--근거', APPROVAL_NOTE]],
         ['비공개 업로드', ['--발행', planPath]],
       ]) {
         r = await step(name, PUBLISH_SCRIPT, args);
+        syncPlanBack();
         if (!r.ok) return finish('upload_failed', 1, { step: name, reason: tail(r.out, 600), video: findUploadedVideo(episodeDir) });
       }
       const video = findUploadedVideo(episodeDir);
+      if (needsStage && video && video.status !== 'partial') {
+        try { fs.rmSync(path.join(publishRoot, '01-synkbrief-youtube', 'video.mp4'), { force: true }); } catch { /* 정리 실패는 무시 */ }
+      }
       if (!video) return finish('upload_failed', 1, { step: '비공개 업로드', reason: 'publish-plan.결과.json에서 영상 ID를 찾지 못했습니다' });
       return finish(report.isDraft ? 'uploaded_draft' : 'uploaded', 0, { video });
     }, { retryMs: 200, maxWaitMs: 1000, checkPid: true, aliveMaxMs: 4 * 60 * 60 * 1000, waitMessage: '다른 라디오 자동 제작이 돌고 있습니다' });
