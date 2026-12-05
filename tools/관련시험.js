@@ -924,7 +924,10 @@ const 환경무늬 = /SYNK-talk|SYNK_TALK|SYNK_REQUIRE_TALK|SYNK_CHROME|크롬|c
 // 이 시험들은 준비물이 없을 때 skip하지 않고 실패한다. 일꾼의 자리는 ~/repo의 워크트리라 공용작업본()이 ~/repo를 주는데, ~/repo는
 // 파일을 풀지 않은 클론(tools/일꾼/준비.sh 2)이라 영상의 TypeScript 및 영상기준 원문(.claude/skills/synk-video/SKILL.md 등)이 없고,
 // 서버에는 브라우저 시험이 띄우는 Chrome이 없다. 새편은 명령줄 시험 둘이 tools/영상기준.js를 띄워 그 원문을 읽는다(12-05, 서버에서만 ENOENT).
-const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs', 'tests/새편.test.js']);
+// WORLD 저장 시험 셋은 맨 위에서 형제 저장소의 SYNK-talk/tests/lib/play-fixture.js를 require한다. 서버의 ~/slot/SYNK-talk에는
+// node_modules만 있어 파일째 1번 줄에서 깨졌다(12-05 캠퍼스 카페 push, 서버 0/3).
+const 이PC전용 = new Set(['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs', 'tests/새편.test.js',
+  'experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs', 'experiences/synk-world-app/qa/tutor-selection-store.test.mjs']);
 const 이PC전용인가 = (파일) => 이PC전용.has(path.posix.normalize(파일.replace(/\\/g, '/')));
 function 환경시험(root, 시험) {
   const 찾기 = 불러오는파일찾기(root);

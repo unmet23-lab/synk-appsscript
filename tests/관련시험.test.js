@@ -1280,6 +1280,24 @@ test('일꾼 — 새편 시험은 서버로 보내지 않고 처음부터 이 PC
   assert.equal(r.일꾼.이PC.파일, 1);
 });
 
+test('일꾼 — WORLD 저장 시험 셋은 서버로 보내지 않고 처음부터 이 PC에 맡긴다(맨 위에서 형제 SYNK-talk의 play-fixture를 require해 서버에서는 1번 줄에서 깨졌다, 12-05)', (t) => {
+  const 저장 = ['experiences/synk-world-app/qa/daily-tutor-store.test.mjs', 'experiences/synk-world-app/qa/life-progress-store.test.mjs',
+    'experiences/synk-world-app/qa/tutor-selection-store.test.mjs'];
+  const 보통 = 'tests/다른.test.js';
+  const root = 저장소(t, { ...Object.fromEntries(저장.map((파일) => [파일, "import test from 'node:test';\ntest('저장', () => {});\n"])),
+    [보통]: "require('node:test')('됨', () => {});\n" });
+  const 기록 = [];
+  const 일꾼 = { 실행: (입력) => {
+    기록.push([입력.시험, 입력.이PC전용]);
+    return 일꾼답(입력.시험.map(() => [일꾼TAP([['서버 시험', true]]), 0]));
+  } };
+  const r = 관련.돌리기({ root, 시험: [저장[0], 보통, ...저장.slice(1)], 자리: false, 일꾼 });
+  assert.deepEqual(기록, [[[보통], 저장]], '저장 시험 셋은 서버 목록에 없고 이 PC 몫으로만 넘어간다');
+  assert.equal(r.통과함, true, JSON.stringify(r));
+  assert.equal(r.일꾼.이PC.파일, 3);
+  assert.deepEqual([r.시험, r.통과], [4, 4], '서버의 한 파일과 이 PC가 실제로 돈 세 파일을 함께 센다');
+});
+
 test('일꾼 — 서버가 PC에 맡긴 파일을 이 PC가 한도 안에 다 못 보면 깨진 것이 없어도 면제없음으로 멈춘다(GA1 · 유호님 12-04 「막도록 고치기」)', (t) => {
   const pc = ['tests/hermes-synk-validation-data.test.cjs', 'tests/검사이력.test.js', 'tests/operations-home-automation-browser.test.cjs'];
   const 느림 = "require('node:test')('오래 걸림', () => new Promise((r) => setTimeout(r, 60000)));\n";
