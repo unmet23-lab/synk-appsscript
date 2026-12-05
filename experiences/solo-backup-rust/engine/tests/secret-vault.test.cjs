@@ -1456,7 +1456,7 @@ test('r4 GD7: keys collected from .SSH on Windows make the .ssh folder on the ne
   const v = sv.encryptSecretVault({ entries, recoveryCode: CODE, repositoryId: REPO, deviceId: DEVICE });
   const fresh = path.join(root, 'new'); await fs.mkdir(fresh);
   const r = await sv.restoreSecretVault(v, { recoveryCode: CODE, repositoryId: REPO, homeDir: fresh, mapPath: () => null, useDefaultSyncRoots: false });
-  assert.deepEqual(r.results.map(x => x.status), ['restored', 'restored']);
+  assert.deepEqual(r.results.map(x => x.status), ['restored', 'restored'], JSON.stringify(r.results));
   assert.equal(await fs.readFile(path.join(fresh, '.ssh', 'id_ed25519'), 'utf8'), pair.priv);
 });
 
@@ -1527,6 +1527,22 @@ test('r5 GE2: another account left on the folder or the file after icacls is ACL
   const mine = p => `${p} PC\\me:(OI)(CI)(F)\r\n${' '.repeat(p.length)} S-1-5-21-1-2-3-1001:(R,W)\r\n\r\nSuccessfully processed 1 files; Failed processing 0 files\r\n`;
   await make(mine)(path.join(root, 'b'), Buffer.from('secret'));
   assert.equal(await fs.readFile(path.join(root, 'b'), 'utf8'), 'secret');
+  // Explicit non-owner ACE (e.g. BUILTIN\Administrators from CREATOR OWNER under an elevated Windows token) is stripped with /remove and re-verified.
+  const stripped = new Set(), removeCalls = [];
+  const cleanRunner = async (file, args) => {
+    if (path.basename(file) === 'whoami.exe') return { code: 0, stdout: '"pc\\me","S-1-5-21-1-2-3-1001"\r\n' };
+    if (args.includes('/remove')) { removeCalls.push(args); stripped.add(args[0]); return { code: 0, stdout: '' }; }
+    if (args.length === 1) {
+      const p = args[0];
+      return { code: 0, stdout: stripped.has(p)
+        ? `${p} PC\\me:(OI)(CI)(F)\r\n\r\nSuccessfully processed 1 files; Failed processing 0 files\r\n`
+        : `${p} BUILTIN\\Administrators:(OI)(CI)(F)\r\n${' '.repeat(p.length)} PC\\me:(OI)(CI)(F)\r\n\r\nSuccessfully processed 1 files; Failed processing 0 files\r\n` };
+    }
+    return { code: 0, stdout: '' };
+  };
+  await sv.makePlaceOwnerOnlyFile({ platform: 'win32', runner: cleanRunner })(path.join(root, 'c'), Buffer.from('secret'));
+  assert.equal(await fs.readFile(path.join(root, 'c'), 'utf8'), 'secret');
+  assert.ok(removeCalls.length >= 1 && removeCalls.every(a => a.includes('/remove') && a.includes('BUILTIN\\Administrators')));
 });
 
 test('r5 GA1 · GA2 · GE3: a file the vault held is not dropped by a reseal unless asked; a new file clears the keys-replaced note', async t => {

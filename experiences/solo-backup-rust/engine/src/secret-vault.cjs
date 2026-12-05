@@ -423,14 +423,42 @@ function makePlaceOwnerOnlyFile({ platform = process.platform, runner = run, lin
     const r = await runner(systemTool('icacls.exe'), [p, '/inheritance:r', '/grant:r', `*${await owner()}:${grant}`]);
     if (r.code !== 0) throw failure('ACL_FAILED', '주인만 쓰는 권한을 걸지 못했습니다.');
     // r5 GE2: `/inheritance:r` drops inherited entries and `/grant:r` replaces only the owner's: another account's explicit
-    // entry would stay. What icacls lists afterwards must be the owner's alone (by SID or by whoami's name).
-    const q = await runner(systemTool('icacls.exe'), [p]);
-    if (q.code !== 0) throw failure('ACL_FAILED', '주인만 쓰는 권한을 확인하지 못했습니다.');
+    // entry (such as BUILTIN\Administrators stamped by CREATOR OWNER when elevated on Windows) would stay.
+    // Remove any remaining non-owner explicit ACE once and re-verify that only the owner remains.
     const mine = [sid, '*' + sid, ...(me ? [me] : [])].map(x => ' ' + x.toLowerCase());
-    for (const line of String(q.stdout || '').split(/\r?\n/)) {
-      const m = /^(.*?):((?:\([^)]*\))+)\s*$/.exec(line);
-      if (m && !mine.some(x => (' ' + m[1].trim()).toLowerCase().endsWith(x))) throw failure('ACL_FAILED', '주인 말고 다른 계정의 권한이 남아 있어 비밀 파일을 놓지 않았습니다.');
+    const extraPrincipals = stdout => {
+      const out = [], seen = new Set();
+      const prefix = p.toLowerCase();
+      for (const line of String(stdout || '').split(/\r?\n/)) {
+        const m = /^(.*?):((?:\([^)]*\))+)\s*$/.exec(line);
+        if (!m) continue;
+        let raw = m[1];
+        if (raw.toLowerCase().startsWith(prefix) && /\s/.test(raw[p.length] || '')) raw = raw.slice(p.length);
+        const acct = raw.trim();
+        if (!mine.some(x => (' ' + acct).toLowerCase().endsWith(x))) {
+          const key = acct.toLowerCase();
+          if (!seen.has(key)) { seen.add(key); out.push(acct); }
+        }
+      }
+      return out;
+    };
+    let q = await runner(systemTool('icacls.exe'), [p]);
+    if (q.code !== 0) throw failure('ACL_FAILED', '주인만 쓰는 권한을 확인하지 못했습니다.');
+    let extras = extraPrincipals(q.stdout);
+    if (extras.length) {
+      const removable = extras.filter(acct => acct && /^[\x20-\x7e]+$/.test(acct));
+      if (removable.length) {
+        const rmArgs = [p, '/inheritance:r'];
+        for (const acct of removable) rmArgs.push('/remove', /^S-1-\d+(?:-\d+)+$/i.test(acct) ? '*' + acct : acct);
+        rmArgs.push('/grant:r', `*${sid}:${grant}`);
+        const c = await runner(systemTool('icacls.exe'), rmArgs);
+        if (c.code !== 0) throw failure('ACL_FAILED', '주인 말고 다른 계정의 권한을 지우지 못했습니다.');
+        q = await runner(systemTool('icacls.exe'), [p]);
+        if (q.code !== 0) throw failure('ACL_FAILED', '주인만 쓰는 권한을 확인하지 못했습니다.');
+        extras = extraPrincipals(q.stdout);
+      }
     }
+    if (extras.length) throw failure('ACL_FAILED', '주인 말고 다른 계정의 권한이 남아 있어 비밀 파일을 놓지 않았습니다.');
   };
   const protectStage = async dir => { if (platform === 'win32') await icacls(dir, '(OI)(CI)(F)'); else await fs.chmod(dir, 0o700); };
   const protectFile = async (file, fh) => { if (platform === 'win32') await icacls(file, '(R,W)'); else await fh.chmod(0o600); };
