@@ -7,6 +7,7 @@ import { buildSync } from 'esbuild';
 import { parse as parseHtml } from 'parse5';
 import 범위도구 from './측정범위.js';
 import 행동목록 from './핵심행동목록.json' with { type: 'json' };
+import { FILES as 유학자료, SOURCE_DIR as 유학정본, sha256 } from '../../experiences/study-cost-check/sync-data.mjs';
 
 const 도구폴더 = import.meta.dirname;
 const 임시루트 = path.resolve(도구폴더, '../../.tmp');
@@ -14,6 +15,7 @@ const 방문자산 = '/assets/v10/visit-count.js?v=37cff7e301e4';
 const 관용구 = '/korean/idioms/';
 const 업무 = '/shift/ai-one-task/';
 const 진단 = '/studio/fit/';
+const 유학 = '/study-abroad/check/';
 const 송신주입 = "import('./core-action.mjs').then(module => module.sendCoreAction()).catch(() => {});";
 
 function 하나(목록, 무엇) {
@@ -82,6 +84,17 @@ function 관용구주입(코드, 문장들) {
   return 사본;
 }
 
+// 유학 확인 화면: 공개할 generated/ 자료가 PATH 정본(experiences/path-app/)과 1바이트라도 다르면 낡은 사본이므로 막는다.
+function 유학자료검사(파일들) {
+  for (const 이름 of 유학자료) {
+    const 사본 = 파일들.get('generated/' + 이름);
+    const 정본 = sha256(fs.readFileSync(path.join(유학정본, 이름)));
+    if (!사본 || sha256(사본) !== 정본) {
+      throw new Error('generated/' + 이름 + '가 PATH 정본과 다릅니다. node experiences/study-cost-check/sync-data.mjs로 다시 복사하세요.');
+    }
+  }
+}
+
 // 공개 화면 등록표. 화면을 더할 때는 여기에 한 줄을 더하고 핵심행동목록.json에도 같은 행동을 적는다.
 // 필수파일의 차례가 누락 안내의 차례다. 방문필수가 참이면 원본이 visit-count.js를 직접 실어야 하고, 아니면 사본에 자동으로 넣는다.
 export const 화면규칙 = new Map([
@@ -103,6 +116,13 @@ export const 화면규칙 = new Map([
     필수파일: ['index.html', 'app.js', 'core.mjs', 'data.mjs', 'style.css', 'assets/suit-studio-fit.woff2',
       'assets/inter-tight-studio-fit.woff2', 'assets/dm-mono-studio-fit.woff2', 'assets/OFL.txt'],
     앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(memoText);', '    '),
+  }],
+  [유학, {
+    이름: '유학 확인', 행동: 'path_study_check_copy', 방문필수: false,
+    필수파일: ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'style.css', 'generated/study-data.mjs', 'generated/study-shape.mjs',
+      'assets/suit-study-check.woff2', 'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt'],
+    앱주입: (코드, 문장들) => 복사성공주입(코드, 함수문장(문장들, 'doCopy'), 'const ok = await copyText(summaryText, isStillCurrent);', '    '),
+    사전검사: 유학자료검사,
   }],
 ]);
 
@@ -174,8 +194,9 @@ function 모아읽기(원본, 쪽) {
   if (없음.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 없음.join(', '));
   // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
   const 기준주소 = new URL(쪽, 'https://synk.im');
-  const 확인 = (url, 이름, 모듈 = false) => {
-    const 대상 = URL.parse(url, 기준주소);
+  const 확인 = (url, 이름, 모듈 = false, 상대기준 = false) => {
+    const 바탕 = 상대기준 ? new URL(이름, 기준주소) : 기준주소;
+    const 대상 = URL.parse(url, 바탕);
     if (대상?.username || 대상?.password) throw new Error(이름 + '에서 사용자 정보가 있는 자산 URL을 사용할 수 없습니다.');
     // 모듈의 bare specifier는 파일 경로가 아니다. fetch와 CSS의 상대 주소는 브라우저처럼 푼다.
     if (!대상 || (모듈 && !/^(?:\.{1,2}\/|\/)/.test(url)) || 대상.origin !== 기준주소.origin ||
@@ -186,17 +207,63 @@ function 모아읽기(원본, 쪽) {
   for (const [이름, 내용] of 파일들) {
     if (/\.m?js$/.test(이름)) {
       const ast = parse(내용.toString('utf8'), { ecmaVersion: 'latest', sourceType: 'module' });
-      스크립트참조(ast, 이름, 확인);
+      스크립트참조(ast, 이름, (url, 파일, 모듈) => 확인(url, 파일, 모듈, 모듈));
     }
     if (이름.endsWith('.css')) {
       // 모든 참조를 external로 남겨 @import와 url()의 경로만 읽고, 디스크나 외부에서 가져오지 않는다.
       const css = buildSync({ stdin: { contents: 내용.toString('utf8'), loader: 'css' },
         bundle: true, external: ['*'], write: false, metafile: true, logLevel: 'silent' });
       if (css.warnings.length) throw new Error(이름 + ' 구문을 확인하세요: ' + css.warnings[0].text);
-      for (const 참조 of css.metafile.inputs['<stdin>'].imports) 확인(참조.path, 이름);
+      for (const 참조 of css.metafile.inputs['<stdin>'].imports) 확인(참조.path, 이름, false, true);
     }
   }
   return 파일들;
+}
+
+const ASCII공백 = new Set(['\t', '\n', '\f', '\r', ' ']);
+export function srcset서술맞음(서술) {
+  if (/^0*[1-9]\d*w$/.test(서술)) return true;
+  if (!/^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?x$/.test(서술)) return false;
+  const 값 = Number(서술.slice(0, -1));
+  return Number.isFinite(값) && 값 > 0;
+}
+
+export function srcset후보(묶음) {
+  const 결과 = [];
+  const n = 묶음.length;
+  let i = 0;
+  for (;;) {
+    while (i < n && (ASCII공백.has(묶음[i]) || 묶음[i] === ',')) i++;
+    if (i >= n) return 결과;
+    const 시작 = i;
+    while (i < n && !ASCII공백.has(묶음[i])) i++;
+    let url = 묶음.slice(시작, i);
+    const 서술 = [];
+    if (url.endsWith(',')) {
+      url = url.replace(/,+$/, '');
+    } else {
+      while (i < n && ASCII공백.has(묶음[i])) i++;
+      let 지금 = '';
+      let 상태 = '안';
+      for (; i <= n; i++) {
+        const c = i < n ? 묶음[i] : null;
+        if (상태 === '안') {
+          if (c === null) { if (지금) 서술.push(지금); break; }
+          if (ASCII공백.has(c)) { if (지금) { 서술.push(지금); 지금 = ''; 상태 = '뒤'; } }
+          else if (c === ',') { i++; if (지금) 서술.push(지금); break; }
+          else { if (c === '(') 상태 = '괄호'; 지금 += c; }
+        } else if (상태 === '괄호') {
+          if (c === null) { 서술.push(지금); break; }
+          if (c === ')') 상태 = '안';
+          지금 += c;
+        } else {
+          if (c === null) break;
+          if (!ASCII공백.has(c)) { 상태 = '안'; i--; }
+        }
+      }
+    }
+    결과.push({ url, 서술 });
+  }
 }
 
 export function 화면HTML(문서, 파일들, 쪽) {
@@ -210,11 +277,24 @@ export function 화면HTML(문서, 파일들, 쪽) {
   if (방문.length > 1 || (방문.length && (속성(방문[0],'src') !== 방문자산 || 속성(방문[0],'type') !== 'module'))) throw new Error('방문 송신 파일의 판이나 로드 횟수가 달라졌습니다.');
   const 화면 = 규칙(쪽);
   if (화면.방문필수 && !방문.length) throw new Error(화면.이름 + ' 원본의 방문 송신 파일을 찾을 수 없습니다.');
+  const 자산확인 = url => {
+    if (!url.startsWith('./') || !파일들.has(url.slice(2).split(/[?#]/)[0])) throw new Error('공개 사본에 없는 자산: ' + url);
+  };
   for (const n of 노드들) {
     if (!['script','link','img','source'].includes(n.tagName)) continue;
-    const url = 속성(n,'src') || 속성(n,'href');
-    if (!url || url === 방문자산) continue;
-    if (!url.startsWith('./') || !파일들.has(url.slice(2).split(/[?#]/)[0])) throw new Error('공개 사본에 없는 자산: ' + url);
+    for (const 이름 of ['src', 'href']) {
+      const url = 속성(n, 이름);
+      if (url && url !== 방문자산) 자산확인(url);
+    }
+    const 묶음 = 속성(n, 'srcset');
+    if (묶음 !== undefined) {
+      const 후보들 = srcset후보(묶음);
+      if (!후보들.length) throw new Error('srcset이 비어 있습니다.');
+      for (const { url, 서술 } of 후보들) {
+        if (서술.length > 1 || (서술.length && !srcset서술맞음(서술[0]))) throw new Error('srcset 후보를 읽을 수 없습니다: ' + url + ' ' + 서술.join(' '));
+        자산확인(url);
+      }
+    }
   }
   if (방문.length) return 문서;
   const 자리 = 앱.sourceCodeLocation.endOffset;
@@ -248,6 +328,7 @@ export function 공개사본({ 원본, 기준, 경로, 출력 }) {
   const 원본거리 = path.relative(원본폴더, 새폴더);
   if (!원본거리.startsWith('..' + path.sep) && !path.isAbsolute(원본거리)) throw new Error('원본 안에는 출력할 수 없습니다.');
   const 파일들 = 모아읽기(원본폴더, 경로);
+  규칙(경로).사전검사?.(파일들);
   파일들.set('app.js', 화면앱(경로, 파일들.get('app.js').toString('utf8')));
   const 보강 = 규칙(경로).스타일보강;
   if (보강) {

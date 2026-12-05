@@ -208,11 +208,11 @@ const 진단앱 = [
   '}',
 ].join('\n');
 
-test('화면 등록표는 세 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
+test('화면 등록표는 네 화면의 행동 · 필수 파일 · 방문 조건을 한곳에 두고 등록 안 된 화면은 거부한다', async () => {
   const { 화면규칙, 화면앱, 행동모듈 } = await 공개도구;
-  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단]);
+  assert.deepEqual([...화면규칙.keys()], [관용구, 업무, 진단, 유학]);
   assert.deepEqual([...화면규칙.values()].map(r => [r.행동, r.방문필수]),
-    [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false]]);
+    [['idiom_daily_complete', true], ['ai_one_task_copy', false], ['studio_fit_brief_copy', false], ['path_study_check_copy', false]]);
   assert.deepEqual(화면규칙.get(진단).필수파일, 진단필수);
   const 목록 = require('../tools/사이트방문/핵심행동목록.json');
   for (const [쪽, 규칙] of 화면규칙) assert.ok(목록[쪽].includes(규칙.행동), 쪽);
@@ -308,4 +308,124 @@ test('세 화면을 이어서 준비해도 앞 두 화면의 사본은 진단 �
   const 업무앱 = fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/app.js'), 'utf8');
   assert.match(업무앱, /const ok = await copyText\(p\.text\);\n    if \(ok\) \{\n      import\('\.\/core-action\.mjs'\)/);
   assert.equal((fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/index.html'), 'utf8').match(/visit-count/g) || []).length, 1);
+});
+
+const 유학 = '/study-abroad/check/';
+const 유학원본 = path.resolve(__dirname, '../experiences/study-cost-check');
+const 유학동기화 = import('../experiences/study-cost-check/sync-data.mjs').then(m => { m.syncStudyData(); return m; });
+
+function 파일목록(폴더, 앞 = '') {
+  const 목록 = [];
+  for (const 이름 of fs.readdirSync(폴더)) {
+    const 전체 = path.join(폴더, 이름);
+    if (fs.statSync(전체).isDirectory()) 목록.push(...파일목록(전체, 앞 + 이름 + '/')); else 목록.push(앞 + 이름);
+  }
+  return 목록.sort();
+}
+
+test('화면 등록표는 행동 허용 목록과 같은 화면을 갖고 유학 확인 화면의 필수 파일을 적는다', async () => {
+  const { 화면규칙 } = await 공개도구;
+  const 행동목록 = require('../tools/사이트방문/핵심행동목록.json');
+  assert.deepEqual([...화면규칙.keys()].sort(), Object.keys(행동목록).sort());
+  for (const [쪽, 화면] of 화면규칙) assert.deepEqual(행동목록[쪽], [화면.행동], 쪽);
+  assert.deepEqual(행동목록[유학], ['path_study_check_copy']);
+  assert.deepEqual([...화면규칙.get(유학).필수파일], ['index.html', 'app.js', 'core.mjs', 'i18n.mjs', 'style.css',
+    'generated/study-data.mjs', 'generated/study-shape.mjs', 'assets/suit-study-check.woff2',
+    'assets/inter-tight-study-check.woff2', 'assets/dm-mono-study-check.woff2', 'assets/OFL.txt']);
+});
+
+test('유학 확인 화면 공개 후보는 정본 자료 사본과 필수 파일만 싣고 복사 성공 분기에만 행동을 넣는다', async t => {
+  const { 공개사본, 화면앱 } = await 공개도구;
+  const { sha256 } = await 유학동기화;
+  const { 기준, 출력 } = 시험자리(t);
+  const 원문 = fs.readFileSync(path.join(유학원본, 'app.js'), 'utf8');
+  공개사본({ 원본: 유학원본, 기준, 출력, 경로: 유학 });
+  const 화면 = path.join(출력, 'study-abroad/check');
+  assert.deepEqual(파일목록(화면), ['app.js', 'assets/OFL.txt', 'assets/dm-mono-study-check.woff2', 'assets/inter-tight-study-check.woff2',
+    'assets/suit-study-check.woff2', 'core-action.mjs', 'core.mjs', 'generated/study-data.mjs', 'generated/study-shape.mjs',
+    'i18n.mjs', 'index.html', 'style.css']);
+  for (const 이름 of ['study-data.mjs', 'study-shape.mjs']) {
+    assert.equal(sha256(fs.readFileSync(path.join(화면, 'generated', 이름))),
+      sha256(fs.readFileSync(path.resolve(__dirname, '../experiences/path-app', 이름))), 이름);
+  }
+  assert.equal(fs.readFileSync(path.join(유학원본, 'app.js'), 'utf8'), 원문);
+  const 사본 = fs.readFileSync(path.join(화면, 'app.js'), 'utf8');
+  assert.match(사본, /const ok = await copyText\(summaryText, isStillCurrent\);\n {2}if \(ok\) \{\n {4}import\('\.\/core-action\.mjs'\)\.then\(module => module\.sendCoreAction\(\)\)\.catch\(\(\) => \{\}\);/);
+  assert.equal(사본.split('core-action.mjs').length, 2);
+  assert.ok(!사본.slice(사본.indexOf('} else {', 사본.indexOf('async function doCopy'))).includes('core-action.mjs'));
+  const 송신 = fs.readFileSync(path.join(화면, 'core-action.mjs'), 'utf8');
+  assert.match(송신, /const page = "\/study-abroad\/check\/";/);
+  assert.match(송신, /행동: 'path_study_check_copy'/);
+  assert.equal((fs.readFileSync(path.join(화면, 'index.html'), 'utf8').match(/visit-count\.js/g) || []).length, 1);
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 유학]);
+  assert.throws(() => 화면앱(유학, 사본), /이미/);
+  for (const 수정 of [원문.replace('if (ok) {', 'if (!ok) {'), 원문.replace('const ok = await copyText(summaryText, isStillCurrent);', 'const ok = await copyText(text, isStillCurrent);'),
+    원문.replace('  if (ok) {\n    copyDone(seq, rev, true', '  console.log(ok);\n  if (ok) {\n    copyDone(seq, rev, true')]) {
+    assert.notEqual(수정, 원문, '변형이 원문에 실제로 들어가야 한다');
+    assert.throws(() => 화면앱(유학, 수정), /한 곳|달라졌/);
+  }
+});
+
+test('유학 확인 화면은 자료 사본이 없거나 폴더 밖 또는 목록 밖 자산을 참조하면 후보를 남기지 않는다', async t => {
+  const { 공개사본 } = await 공개도구;
+  await 유학동기화;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '원본');
+  fs.cpSync(유학원본, 원본, { recursive: true });
+  const 생성 = () => 공개사본({ 원본, 기준, 출력, 경로: 유학 });
+  fs.rmSync(path.join(원본, 'generated'), { recursive: true, force: true });
+  assert.throws(생성, /generated\/study-data\.mjs, generated\/study-shape\.mjs/);
+  assert.equal(fs.existsSync(출력), false);
+  fs.cpSync(path.join(유학원본, 'generated'), path.join(원본, 'generated'), { recursive: true });
+  const 자료 = path.join(원본, 'generated/study-data.mjs');
+  const 자료원문 = fs.readFileSync(자료, 'utf8');
+  for (const [내용, 이유] of [
+    ['import "../../path-app/extra.mjs";', /extra\.mjs/],
+    ['import "./missing.mjs";', /missing\.mjs/],
+  ]) {
+    fs.writeFileSync(자료, 내용 + '\n' + 자료원문);
+    assert.throws(생성, 이유);
+    assert.equal(fs.existsSync(출력), false);
+  }
+  fs.writeFileSync(자료, 자료원문);
+  const 스타일 = path.join(원본, 'style.css');
+  fs.appendFileSync(스타일, '\n@font-face{font-family:x;src:url(./assets/other.woff2)}\n');
+  assert.throws(생성, /other\.woff2/);
+  fs.copyFileSync(path.join(유학원본, 'style.css'), 스타일);
+  assert.equal(생성(), 출력);
+});
+
+test('유학 확인 화면은 generated/ 자료가 PATH 정본과 1바이트라도 다르면 공개 후보를 만들지 않는다', async t => {
+  const { 공개사본 } = await 공개도구;
+  await 유학동기화;
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '원본');
+  fs.cpSync(유학원본, 원본, { recursive: true });
+  for (const 이름 of ['study-data.mjs', 'study-shape.mjs']) {
+    const 자료 = path.join(원본, 'generated', 이름);
+    const 바이트 = fs.readFileSync(자료);
+    const 바뀜 = Buffer.from(바이트);
+    const 자리 = 바뀜.indexOf('//') + 2;
+    바뀜[자리] = 바뀜[자리] === 0x20 ? 0x21 : 0x20;
+    fs.writeFileSync(자료, 바뀜);
+    assert.throws(() => 공개사본({ 원본, 기준, 출력, 경로: 유학 }), new RegExp('generated/' + 이름.replace('.', '\\.') + '가 PATH 정본과 다릅니다'));
+    assert.equal(fs.existsSync(출력), false);
+    fs.writeFileSync(자료, 바이트);
+  }
+  assert.equal(공개사본({ 원본, 기준, 출력, 경로: 유학 }), 출력);
+});
+
+test('화면HTML은 img와 source의 srcset 후보 주소와 WHATWG 디스크립터를 검증한다', async () => {
+  const { 화면HTML, srcset후보, srcset서술맞음 } = await 공개도구;
+  const 파일들 = new Set(['app.js', 'style.css', 'assets/a.png', 'assets/b.png']);
+  const 문서 = 몸 => '<!doctype html><html><head><link rel="stylesheet" href="./style.css"></head><body>' + 몸 +
+    '<script type="module" src="./app.js"></script></body></html>';
+  assert.deepEqual(srcset후보('./assets/a.png 1x, ./assets/b.png 2x'), [{ url: './assets/a.png', 서술: ['1x'] }, { url: './assets/b.png', 서술: ['2x'] }]);
+  assert.deepEqual(srcset후보('./assets/a.png,./assets/b.png'), [{ url: './assets/a.png,./assets/b.png', 서술: [] }]);
+  for (const 맞음 of ['.5x', '1.5x', '2x', '0320w', '640w']) assert.equal(srcset서술맞음(맞음), true, 맞음);
+  for (const 틀림 of ['2.5w', '0w', '00w', '-1w', '0x', '-1x', '1.5.2x', '2X']) assert.equal(srcset서술맞음(틀림), false, 틀림);
+  assert.ok(화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png .5x, ./assets/b.png 1.5x">'), 파일들, 업무).includes('visit-count.js'));
+  assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png,./assets/b.png">'), 파일들, 업무), /공개 사본에 없는 자산/);
+  assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png 00w">'), 파일들, 업무), /srcset 후보/);
+  assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png 2x 3x">'), 파일들, 업무), /srcset 후보/);
 });

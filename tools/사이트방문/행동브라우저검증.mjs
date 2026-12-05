@@ -8,16 +8,21 @@ import { chromium } from 'playwright';
 import { 화면앱, 화면HTML, 행동모듈, 새출력자리, 화면규칙 } from './공개사본.mjs';
 
 const { values: 옵션 } = parseArgs({
-  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
+  options: Object.fromEntries(['관용구후보', '업무후보', '업무원본', '진단후보', '유학후보', '유학원본', '방문자산', '행파일'].map(k => [k, { type: 'string' }]))
 });
-if (!옵션.관용구후보 || Boolean(옵션.업무후보) === Boolean(옵션.업무원본) || !옵션.방문자산) {
-  throw Error('--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>) --방문자산 <공개 visit-count.js 사본> [--진단후보 <광고 진단 후보 루트>] [--행파일 <새 시험 JSON>]');
+const 기존시험 = Boolean(옵션.관용구후보 || 옵션.업무후보 || 옵션.업무원본);
+const 유학시험 = Boolean(옵션.유학후보 || 옵션.유학원본);
+if ((기존시험 && (!옵션.관용구후보 || Boolean(옵션.업무후보) === Boolean(옵션.업무원본))) ||
+    (옵션.유학후보 && 옵션.유학원본) || (!기존시험 && !옵션.진단후보 && !유학시험) || !옵션.방문자산) {
+  throw Error('[--관용구후보 <후보 루트> (--업무후보 <SHIFT 후보 루트> 또는 --업무원본 <인계본 임시 시험>)] [--진단후보 <광고 진단 후보 루트>] [--유학후보 <유학 확인 후보 루트> 또는 --유학원본 <experiences/study-cost-check>] --방문자산 <공개 visit-count.js 사본> [--행파일 <새 시험 JSON>]');
 }
-console.log(옵션.업무후보 ? 'SHIFT 공개 후보를 읽습니다.' : 'SHIFT 인계본의 행동을 임시로 시험합니다.');
+if (기존시험) console.log(옵션.업무후보 ? 'SHIFT 공개 후보를 읽습니다.' : 'SHIFT 인계본의 행동을 임시로 시험합니다.');
 if (옵션.진단후보) console.log('광고 진단 공개 후보도 읽습니다.');
-const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/';
+if (유학시험) console.log(옵션.유학후보 ? '유학 확인 공개 후보를 읽습니다.' : '유학 확인 원본에 공개 사본 변환을 입혀 시험합니다.');
+const 관용구 = '/korean/idioms/', 업무 = '/shift/ai-one-task/', 진단 = '/studio/fit/', 유학 = '/study-abroad/check/';
 // 공개 후보 루트를 직접 받는 화면. 등록표(화면규칙)에 있는 화면만 받는다.
-const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보]]);
+const 후보루트 = new Map([[관용구, 옵션.관용구후보], [업무, 옵션.업무후보], [진단, 옵션.진단후보], [유학, 옵션.유학후보]]);
+const 원본루트 = new Map([[업무, 옵션.업무원본], [유학, 옵션.유학원본]]);
 for (const 쪽 of 후보루트.keys()) if (!화면규칙.has(쪽)) throw Error('등록되지 않은 화면입니다: ' + 쪽);
 const 방문js = fs.readFileSync(옵션.방문자산, 'utf8').replaceAll('\r\n', '\n');
 if (!createHash('sha256').update(방문js).digest('hex').startsWith('37cff7e301e4')) {
@@ -36,12 +41,14 @@ function 화면응답(쪽, 이름) {
     return fs.existsSync(파일) ? fs.readFileSync(파일) : null;
   }
   if (이름 === 'core-action.mjs') return 행동모듈(쪽);
-  const 파일 = path.join(옵션.업무원본, 이름);
+  if (쪽 === 유학 && !화면규칙.get(유학).필수파일.includes(이름)) return null;
+  const 파일 = path.join(원본루트.get(쪽), 이름);
   if (!fs.existsSync(파일)) return null;
   const 내용 = fs.readFileSync(파일);
   if (이름 === 'app.js') return 화면앱(쪽, 내용.toString('utf8'));
   if (이름 === 'index.html') {
-    return 화면HTML(내용.toString('utf8'), new Set(['app.js', 'style.css', 'assets/suit-one-task.woff2']), 업무);
+    const 목록 = 쪽 === 업무 ? new Set(['app.js', 'style.css', 'assets/suit-one-task.woff2']) : new Set(화면규칙.get(쪽).필수파일);
+    return 화면HTML(내용.toString('utf8'), 목록, 쪽);
   }
   return 내용;
 }
@@ -49,7 +56,8 @@ function 화면응답(쪽, 이름) {
 async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
   const context = await browser.newContext({
     userAgent: 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 Chrome/131.0.0.0 Safari/537.36',
-    serviceWorkers: 'block'
+    serviceWorkers: 'block',
+    ...(쪽 === 유학 ? { locale: 'ko-KR' } : {})
   });
   const 기록들 = [], 오류들 = [];
   try {
@@ -165,6 +173,23 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       assert.equal(행동수(), 모드 === '정상' ? 2 : 0);
       assert.equal(new URL(page.url()).pathname, 접속경로);
       assert.equal(context.pages().length, 1, '시험에서는 새 탭이 실제로 열리지 않는다');
+    } else if (쪽 === 유학) {
+      // 고르기 세 번(과정, 급수, 자금 칩)으로 결과 화면이 열리고, 복사가 실패하면 수동 복사 칸만 보이며 행동은 보내지 않는다.
+      await page.getByRole('button', { name: /학부 신입/ }).click();
+      await page.getByRole('button', { name: '3급', exact: true }).click();
+      await page.locator('.seg.is-chips button').first().click();
+      const 복사 = page.locator('button[data-copy]');
+      await 복사.waitFor();
+      assert.equal(await 복사.getAttribute('data-key'), 'copy');
+      assert.match(await 복사.innerText(), /내 유학 조건표 복사하기/);
+      await 복사.click();
+      await page.locator('.copy-note.warn').waitFor();
+      await page.locator('textarea#manual').waitFor();
+      await 안정();
+      assert.equal(행동수(), 0);
+      await page.evaluate(() => { window.복사허용 = true; });
+      await 성공확인(() => 복사.click());
+      await page.locator('.copy-note.ok').waitFor();
     } else {
       await page.getByRole('button', { name: '내 일로 해 보기' }).click();
       await page.getByRole('radio').first().click();
@@ -200,7 +225,7 @@ const browser = await chromium.launch(process.env.SYNK_PLAYWRIGHT_CHROMIUM
   ? { executablePath: process.env.SYNK_PLAYWRIGHT_CHROMIUM } : { channel: 'chrome' });
 try {
   const 기록들 = [];
-  for (const 쪽 of [관용구, 업무, ...(옵션.진단후보 ? [진단] : [])]) {
+  for (const 쪽 of [...(기존시험 ? [관용구, 업무] : []), ...(옵션.진단후보 ? [진단] : []), ...(유학시험 ? [유학] : [])]) {
     for (const 모드 of ['정상', '끄기', '내부점검', 'GPC']) 기록들.push(...await 화면시험(browser, 쪽, 모드));
     // 이 재실행에서는 별칭을 대조한다. 예시 시트에는 위의 표준 주소 시험을 한 번씩만 넣는다.
     await 화면시험(browser, 쪽, '정상', 쪽 + 'index.html');

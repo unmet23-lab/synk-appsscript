@@ -3,9 +3,27 @@
   "links": [
     {
       "brand": "lab",
-      "channels": ["youtube", "instagram", "facebook", "tiktok", "telegram"],
+      "channels": ["youtube", "instagram", "facebook", "tiktok"],
       "languages": ["en", "mn"],
       "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": ["telegram"],
+      "languages": ["en"],
+      "url": "https://synk.im/korean/idioms/",
+      "active": true,
+      "expiresOn": null,
+      "messageKey": "try_here"
+    },
+    {
+      "brand": "lab",
+      "channels": ["telegram"],
+      "languages": ["mn"],
+      "url": "https://synk.im/study-abroad/check/",
       "active": true,
       "expiresOn": null,
       "messageKey": "try_here"

@@ -95,3 +95,4 @@
 - 2026-12-04 10:33 기획 · 네온: 설계검토 — 설계 「5fe94f31ec04」 글: 독립 Fable 5.2 설계 검토 3회(P0 0 / P1 0 / P2 1 / P3 2) 통과. 구현 주의: 상위 /study-abroad/ 입구는 공개본 두 쪽(/study-abroad/index.html, /en/study-abroad/index.html)을 기준으로 고치고 시안은 지금 공개본과 내용이 같은 파일만 함께 고침; 자금 직접 숫자 입력 시 결과 열기 확인 동작 함께 구현
 - 2026-12-04 10:33 기획 · 네온: 기획됨 — 글: Fable 5.2 설계 검토 통과 및 RSI v2 근거 관문 충족
 - 2026-12-04 20:13 Gemini 네온, gemini/path-study-cost-check-20261204: 보류 — 글: 판 밖에서 만든다: 유호님 지시(12-04 20:09)로 PATH 한국 유학 자격·첫 해 비용 60초 확인 화면 구현 및 synk.im 공개
+- 2026-12-05 17:10 Gemini 네온: 적음 — 라이브 공개 완료(https://synk.im/study-abroad/check/, synk-policy b50fd9a · 배포 점검 47494922182 통과 · /study-abroad/ 및 /en/study-abroad/ 보조 입구·site-visit-scope.json 반영). 확인: 390/1440 한·영·몽 실크롬 검증·4클릭 복사·0오류·0넘침, 블라인드 UI 이해 6/6, GPT 6.2 5차 P0·P1·P2 0건, 단위 7묶음+공통 가드 16묶음+행동브라우저 5/5 통과, 지금걸주소.json 몽골어 텔레그램 분리 완료(미학맹검 r22 주관 의견 3건은 experiences/study-cost-check/README.md 검수 기록에 투명하게 남김)

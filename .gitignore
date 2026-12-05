@@ -231,6 +231,8 @@ venv/
 site-packages/
 # 레이싱 공개용 빌드 산출물(experiences/korean-racing/build-site.mjs가 만든다)
 experiences/korean-racing/site-package/
+# 유학 60초 확인 화면이 PATH 정본에서 복사한 자료(experiences/study-cost-check/sync-data.mjs가 만든다)
+experiences/study-cost-check/generated/
 # git 밖 시제품(트랙 §9 — Drive에 두고, 지울지는 유호님이 정한다)
 experiences/namsan-urp/
 experiences/namsan-unreal/

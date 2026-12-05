@@ -381,3 +381,22 @@ test('광고 진단의 준비 메모 복사는 허용 목록의 쌍만 세고, �
   assert.match(행동보기글(전, 진단), /측정 범위 밖/);
   assert.equal(전.행동.버림까닭['화면 경로'], 2);
 });
+
+test('유학 확인 화면은 측정 목록에 들어간 뒤 path_study_check_copy만 세고 다른 화면의 행동 이름은 버린다', async t => {
+  const 유학 = '/study-abroad/check/';
+  const 폴더 = 임시폴더(t), 자리 = path.join(폴더, 'summary.json');
+  const 유학방문 = { ...방문, 쪽: 유학 };
+  const 유학복사 = { 판: 'action-v1', 쪽: 유학, 행동: 'path_study_check_copy' };
+  const 범위 = { version: 1, measured: ['/', 관용구, 업무, 유학], excluded: [] };
+  const 행들 = [줄(방문), 줄(완료), 줄(유학방문), 줄(유학방문, '2026-12-02T10:00:00+09:00'), 줄(유학복사),
+    줄({ ...유학복사, 행동: 'ai_one_task_copy' }), 줄({ ...복사, 쪽: 유학 }), 줄({ ...유학복사, 쪽: 관용구 })];
+  const s = await 모으기(폴더, 행들, { 범위 });
+  요약쓰기(s, 자리);
+  const cli = 조회(자리, '--경로', 유학);
+  assert.equal(cli.status, 0);
+  assert.equal(cli.stdout.trim(), '2026-12-02 /study-abroad/check/ 방문 2회, 핵심 행동 1건 (path_study_check_copy 1건), 전환율 50% (한국 시간 12:00:00 마감)');
+  assert.deepEqual(s.행동.버림까닭, { '행동 이름': 3 });
+  assert.match(조회(자리, '--경로', 관용구).stdout, /방문 1회, 핵심 행동 1건 \(idiom_daily_complete 1건\), 전환율 100%/);
+  const 전 = await 모으기(임시폴더(t), 행들);
+  assert.ok(!전.행동.화면별.some(x => x.쪽 === 유학));
+});

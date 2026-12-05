@@ -1,0 +1,407 @@
+/* 유학 60초 확인. PATH 앱의 젤리 계산기(.jb) 겉모습을 잇는다: 상단 검정 숫자 판 하나와 아래 흰 카드 목록.
+   한글은 SUIT, 라틴 · 키릴 · ₮는 Inter Tight, 날짜와 비자 코드만 DM Mono(한글 · 키릴이 없는 글에만). */
+@font-face{font-family:'Study SUIT';src:url(./assets/suit-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+1100-11FF,U+3000-303F,U+3130-318F,U+A960-A97F,U+AC00-D7A3,U+D7B0-D7FF,U+FF00-FFEF}
+@font-face{font-family:'Study Inter Tight';src:url(./assets/inter-tight-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap}
+@font-face{font-family:'Study DM Mono';src:url(./assets/dm-mono-study-check.woff2?v=6) format('woff2');font-weight:100 900;font-style:normal;font-display:swap;unicode-range:U+0020-007E}
+
+:root{
+  --ink:#0b0c0e;--ink-2:#3a3f45;--gray:#62686f;--gray-2:#8f959b;--line:#e5e8eb;--line-2:#d2d7dc;--page:#fff;
+  --ok:#2f6b46;--warn:#9a4a12;--warn-mk:#c46a22;--warn-soft:#fbf1e4;
+  --path:#2c5ea3;--path-soft:#eaf0f8;--groove:#e8ebee;
+  --r-lg:24px;--r-md:18px;--r-sm:14px;
+  --sh:0 1px 2px rgba(10,20,30,.05),0 8px 18px -12px rgba(10,20,30,.16);
+  --kr:'Study SUIT','Study Inter Tight',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --mono:'Study DM Mono',ui-monospace,monospace;
+}
+*,*::before,*::after{box-sizing:border-box}
+[hidden]{display:none!important}
+html{-webkit-text-size-adjust:100%;text-size-adjust:100%;background:var(--page)}
+body{margin:0;background:var(--page);color:var(--ink);font-family:var(--kr);font-size:15px;line-height:1.55;word-break:keep-all;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
+:lang(mn) body,body:lang(mn),:lang(en) body{word-break:normal}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+a{color:inherit;text-decoration:none}
+:focus-visible{outline:2px solid var(--path);outline-offset:2px}
+.loading{margin:40px 20px;font-weight:650;color:var(--ink-2)}
+
+.wrap{max-width:560px;margin:0 auto;padding:12px 16px 40px}
+.wrap.is-result{max-width:1120px}
+
+/* 머리줄: 이름과 언어 전환 */
+.top{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;margin:0 0 14px}
+.brand{font:750 14px/1 var(--kr);letter-spacing:.01em;color:var(--ink)}
+.brand b{color:var(--path);font-weight:750}
+
+/* 회색 홈 안의 흰 젤리 알약(path-app .jb .sx-seg 정본 값) */
+.seg{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:0;margin:0;padding:3px;border:0;border-radius:999px;background:var(--groove);box-shadow:none}
+.seg button{display:inline-flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;min-width:0;min-height:42px;padding:2px 6px;border:0;border-radius:999px;background:none;text-align:center;font:650 13.5px/1.2 var(--kr);color:var(--gray);transition:color .2s,background .2s,box-shadow .2s;overflow-wrap:normal;word-break:keep-all}
+.seg button[aria-pressed=true]{background:#ffffff;color:var(--ink);box-shadow:0 1px 2px rgba(15,23,42,.08),0 0 0 .5px rgba(15,23,42,.05)}
+/* 언어 전환: 회색 홈과 입체 알약 없이 평면 글자 탭. 고른 말만 진한 글씨와 얇은 밑줄 */
+.langs{display:inline-flex;gap:2px;margin:0;padding:0}
+.langs button{min-height:36px;padding:4px 10px;border:0;border-radius:8px;background:none;font:650 12.5px/1.2 var(--kr);color:var(--gray);box-shadow:inset 0 -2px 0 transparent;transition:color .15s,box-shadow .15s,background .15s}
+.langs button:hover{color:var(--ink);background:#f4f5f7}
+.langs button[aria-pressed=true]{color:var(--ink);font-weight:750;border-radius:8px 8px 0 0;box-shadow:inset 0 -2px 0 var(--ink)}
+/* 빠른 자금 칩: 회색 홈 대신 누를 수 있는 또렷한 흰 타일 */
+.seg.is-chips{grid-auto-flow:row;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;padding:0;border-radius:0;background:none;box-shadow:none}
+.seg.is-chips button{gap:3px;min-height:60px;padding:8px 6px;border:1px solid #d1d5db;border-radius:14px;background:#fff;color:#111827;box-shadow:none;transition:border-color .15s,background .15s}
+.seg.is-chips button:hover{border-color:#9ca3af;box-shadow:none}
+.seg.is-chips button:active{transform:translateY(1px)}
+.seg.is-chips .chip-won{font:750 15.5px/1.2 var(--kr);letter-spacing:-.01em;color:#111827;font-variant-numeric:tabular-nums}
+.seg.is-chips small{font:600 11.5px/1.25 var(--kr);color:#4b5563}
+.seg.is-chips button[aria-pressed=true]{border:1.5px solid #111827;background:#F8FAFC;color:#111827;box-shadow:none}
+.seg.is-chips button[aria-pressed=true] small{color:#111827}
+/* 고른 과정이 아닌 비자 기준 둘: 테두리 없는 연회색 보조 선택 알약(왼쪽 정렬). 위 주 타일보다 작고 낮지만 같은 선택 단추다. */
+.chips-other{margin-top:12px}
+.chips-other-h{display:block;margin:0 2px 6px;font:600 12px/1.3 var(--kr);color:var(--gray)}
+.seg.is-chips.is-other{display:flex;flex-wrap:wrap;justify-content:flex-start;gap:8px}
+.seg.is-chips.is-other button{flex:none;flex-direction:row;align-items:center;gap:6px;min-height:36px;padding:6px 12px;border:1px solid #e5e7eb;border-radius:10px;box-shadow:none;background:#f9fafb;color:#374151;text-decoration:none}
+.seg.is-chips.is-other button:hover{border-color:#9ca3af;box-shadow:none;background:#f8fafc;color:#111827}
+.seg.is-chips.is-other button:active{transform:none}
+.seg.is-chips.is-other .chip-line{display:inline;font:500 12px/1.3 var(--kr);color:var(--gray);white-space:nowrap}
+.seg.is-chips.is-other .chip-won{font-size:13px;font-weight:750;color:var(--ink)}
+.seg.is-chips.is-other small{font-size:11.5px;line-height:1.2;color:inherit}
+.seg.is-chips.is-other button[aria-pressed=true]{background:#111827;box-shadow:none;color:#fff}
+.seg.is-chips.is-other button[aria-pressed=true] .chip-line,.seg.is-chips.is-other button[aria-pressed=true] .chip-won,.seg.is-chips.is-other button[aria-pressed=true] small{color:#fff}
+.seg .code,.code{font-family:var(--mono);font-weight:500;letter-spacing:0;white-space:nowrap}
+.date{font-family:var(--mono);font-weight:500;letter-spacing:0;white-space:nowrap}
+
+/* 1화면 */
+.h1{margin:6px 2px 6px;font:750 25px/1.3 var(--kr);letter-spacing:-.02em;text-wrap:balance}
+.lead{margin:0 2px 18px;font:550 15px/1.55 var(--kr);color:var(--ink-2);text-wrap:pretty}
+/* 1화면 질문: 상자도 가로 선도 없이 흰 종이 위 28px 여백으로만 나눈다. 아래 「더 적기」 접이 줄만 선을 둔다. */
+.card{margin:0;padding:0;border:0;border-radius:0;background:#fff}
+.lead+.card{margin-top:22px}
+.card+.card{margin-top:28px}
+.card+details.more{margin-top:28px}
+.q{margin:0 2px 10px;font:750 16.5px/1.3 var(--kr);letter-spacing:-.01em}
+.q small{display:block;margin-top:3px;font:550 12.5px/1.35 var(--kr);color:var(--gray)}
+.q:has(.q-n) small{padding-left:30px}
+.q-n{display:inline-flex;align-items:center;justify-content:center;width:22px;height:22px;margin-right:8px;border-radius:50%;background:#f1f5f9;color:#475569;font-size:12px;font-weight:750;vertical-align:1px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:stretch;margin-top:12px}
+.field{display:flex;flex:1;min-width:0;align-items:center;gap:8px;min-height:46px;padding:0 14px;border:1px solid #D1D5DB;border-radius:var(--r-sm);background:#fff}
+.field .unit{flex:none;font:650 13.5px/1 var(--kr);color:var(--gray);white-space:nowrap}
+.echo{margin:6px 2px 0;font:700 13.5px/1.4 var(--kr);color:var(--ink-2);font-variant-numeric:tabular-nums}
+.field:focus-within{border-color:#111827}
+.field input{width:100%;min-width:0;border:0;outline:0;background:none;font:650 15px/1.2 var(--kr);font-variant-numeric:tabular-nums}
+.label{display:block;margin:0 2px 6px;font:650 13px/1.35 var(--kr);color:var(--ink-2)}
+.label .label-sub{display:block;margin-top:2px;font:550 12px/1.35 var(--kr);color:var(--gray)}
+.label.funds-label{margin-top:16px}
+.funds-label+.row{margin-top:0}
+.go{flex:none;min-height:46px;padding:0 16px;border:0;border-radius:var(--r-sm);background:var(--ink);color:#fff;font:700 14px/1.2 var(--kr)}
+.err{margin:6px 2px 0;font:650 12.5px/1.4 var(--kr);color:var(--warn)}
+.hint{margin:8px 2px 0;font:550 12.5px/1.45 var(--kr);color:var(--gray)}
+details.more{margin-top:0;border:0;border-top:1px solid #e5e7eb;border-bottom:1px solid #e5e7eb;border-radius:0;background:#fff}
+details.more summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:56px;padding:0 2px;list-style:none;cursor:pointer;font:700 14px/1.35 var(--kr);color:var(--ink)}
+details.more summary::-webkit-details-marker{display:none}
+details.more summary svg{flex:none;width:17px;height:17px;transition:transform .2s}
+details.more[open] summary svg{transform:rotate(180deg)}
+.more-in{padding:0 2px 18px}
+.more-in .seg{margin-bottom:12px}
+.more-in>div+div{margin-top:12px}
+
+/* 2화면: 좁은 화면은 판 → 복사 → 고지 → 접힌 내 조건 → 카드 1열.
+   넓은 화면(1024px 이상)은 위 2열(왼쪽 판 · 복사 · 고지, 오른쪽 내 조건) + 아래 전체 폭 비교 카드. 붙어 따라오는 패널은 없다. */
+.grid{display:grid;gap:0 24px}
+@media (min-width:1024px){
+  .wrap.is-result{max-width:1280px}
+  /* 넓은 화면: 위 자연스러운 2열(왼쪽 판 · 복사 단추, 오른쪽 내 조건) 아래에 전체 폭 가로 2열 안내 띠(왼쪽 몽골 서류, 오른쪽 예정 안내 + 고지)와 비교 목록을 둔다.
+     판은 늘이지 않고 내용 높이만 감싼다(출처 줄 위에 빈 검은 띠가 남지 않는다). */
+  .grid{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-areas:"hero mine" "acts mine" "notes notes" "notice notice" "main main";grid-template-rows:min-content 1fr;align-items:start}
+  .side{display:contents}
+  .hero{grid-area:hero;align-self:start}
+  .hero>.hero-facts{margin-top:22px}
+  .hero>.hero-src{margin-top:18px}
+  .acts{grid-area:acts;align-self:start}
+  .mine-col{grid-area:mine;align-self:start;min-width:0}
+  .side-notes{grid-area:notes}
+  .side>.notice{grid-area:notice}
+  .grid:has(.side-notes:empty) .side>.notice,.grid:has(.policy-in>.side-note:only-child) .side>.notice{grid-column:1/-1}
+  .main{grid-area:main;margin-top:24px}
+  .mine-col details.mine{margin-top:0}
+  /* 여러 열 비교: 카드 상자 없이 위쪽 굵은 선으로 나누고, 비용 표 아래 상세 보기까지 세 열 같은 가로선에 맞춘 뒤 본문은 자연스럽게 이어진다. */
+  .pgs.is-n2,.pgs.is-n3{gap:28px 28px;align-items:start}
+  .pgs.is-n2{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .pgs.is-n3{grid-template-columns:repeat(3,minmax(0,1fr))}
+  .pgs.is-n2 .pg,.pgs.is-n3 .pg{display:flex;flex-direction:column}
+  .pgs.is-n1{max-width:560px}
+  /* 여러 열 카드: 접수 상태 자리를 콤팩트하게 맞춰 대학명과 비용 표가 같은 높이에서 시작하고,
+     합계는 비용 상자 아래에 붙여 장학금 줄 유무와 상관없이 같은 가로선에 온다. */
+  .pgs.is-n2 .pg-in,.pgs.is-n3 .pg-in{display:flex;flex-direction:column;flex:1}
+  /* 접수 상태는 한 줄 높이에 맞춰 대학명이 같은 가로선에서 시작하되 불필요한 빈틈이 없게 한다. */
+  .pgs.is-n2 .status,.pgs.is-n3 .status{min-height:24px;align-content:flex-start;margin-bottom:4px}
+  .pgs.is-n2 .miss,.pgs.is-n3 .miss{min-height:42px}
+  :lang(mn) .pgs.is-n2 .miss,:lang(mn) .pgs.is-n3 .miss{min-height:60px}
+  .pgs.is-n2 .cost,.pgs.is-n3 .cost{display:flex;flex-direction:column;min-height:204px}
+  .pgs.is-n2 .cost-total,.pgs.is-n3 .cost-total{margin-top:auto}
+  /* 「내 조건」의 고르기 막대는 내용 폭만큼만 */
+  .mine-in .seg:not(.is-chips){width:fit-content;max-width:100%}
+}
+.hero{position:relative;padding:18px 20px 20px;border-radius:var(--r-lg);background:#000;color:#fff;box-shadow:var(--sh)}
+.hero-k{margin:0 0 10px;font:650 13px/1.35 var(--kr);color:rgba(255,255,255,.76)}
+.hero-num{display:block;max-width:100%;margin:6px 0 0;font:750 clamp(28px,7.5vw,44px)/1 var(--kr);letter-spacing:-.035em;font-variant-numeric:tabular-nums;white-space:nowrap}
+/* 원화 기호는 숫자보다 가볍고 작게 물려 핵심 숫자가 주인공이 되게 한다. */
+.hero-cur{font-weight:450;font-size:.56em;letter-spacing:0;opacity:.72;margin-right:.05em;vertical-align:.16em}
+.hero-say{margin:10px 0 0;font:650 15.5px/1.45 var(--kr);color:#fff}
+.hero-facts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:6px;margin:14px 0 0;padding:0}
+.hero-facts div{display:flex;flex-direction:column;justify-content:space-between;min-width:0;padding:9px 10px;border-radius:12px;background:rgba(255,255,255,.10)}
+.hero-facts dt{font:600 11.5px/1.3 var(--kr);color:rgba(255,255,255,.70)}
+.hero-facts dd{margin:3px 0 0;font:700 14px/1.3 var(--kr);font-variant-numeric:tabular-nums}
+.hero-facts dd small{display:block;margin-top:2px;font:550 11.5px/1.35 var(--kr);color:rgba(255,255,255,.72)}
+.hero .toggle{display:flex;width:fit-content;max-width:100%;margin-top:14px;background:rgba(255,255,255,.12);color:#fff}
+.hero .toggle i{background:rgba(255,255,255,.28)}
+.hero .toggle[aria-pressed=true] i{background:#fff}
+.hero .toggle[aria-pressed=true] i::after{background:#000}
+/* 판 맨 아래: 한 줄 출처와 확인일만 */
+.hero-src{margin:16px 0 0;padding-top:12px;border-top:1px solid rgba(255,255,255,.14);font:550 12px/1.55 var(--kr);color:rgba(255,255,255,.72)}
+.hero-src-k{color:rgba(255,255,255,.56)}
+.hero-date{display:inline-block;margin-left:10px;color:rgba(255,255,255,.56)}
+/* 판과 복사 단추 아래 밝은 안내 줄: 위쪽 전체 폭 소제목 + 내용 */
+.side-notes{display:block;margin-top:14px}
+.side-notes:empty{display:none}
+/* 몽골 서류 · 예정 안내: 좁은 화면은 핵심 한 줄 요약이 보이는 접이식 안내, 넓은 화면은 늘 펼친 가로 2열 띠 */
+details.policy-fold{border-top:1px solid #EEF2F6;border-bottom:1px solid #EEF2F6}
+details.policy-fold>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:48px;padding:8px 2px;list-style:none;cursor:pointer}
+details.policy-fold>summary::-webkit-details-marker{display:none}
+.policy-line{display:flex;flex-direction:column;gap:2px;min-width:0}
+.policy-title{font:700 12.5px/1.35 var(--kr);color:var(--ink)}
+.policy-title-sub{font-weight:500;color:var(--gray)}
+.policy-sub{font:550 11.5px/1.35 var(--kr);color:var(--gray)}
+details.policy-fold>summary svg{flex:none;width:16px;height:16px;color:var(--gray);transition:transform .2s}
+details.policy-fold[open]>summary svg{transform:rotate(180deg)}
+.policy-in{display:grid;gap:0}
+.side-note{padding:12px 2px;border-top:1px solid #EEF2F6}
+.policy-in>.side-note:first-child{border-top:0;padding-top:2px}
+@media (min-width:1024px){
+  .side-notes{margin-top:20px}
+  details.policy-fold>summary{display:none}
+  details.policy-fold{border-bottom:0}
+  .policy-in{grid-template-columns:repeat(2,minmax(0,1fr));gap:0 24px}
+  .policy-in>.side-note,.policy-in>.side-note:first-child{padding:12px 2px 0;border-top:0}
+  .policy-in>.side-note:only-child{grid-column:1/-1}
+  .policy-in>.side-note:nth-child(n+3){grid-column:2;padding-top:10px}
+  .side>.notice{margin:10px 2px 0;padding-top:10px;border-top:1px solid #eef0f3}
+}
+.side-note-h{margin:0 0 4px;font:700 12.5px/1.35 var(--kr);color:var(--ink)}
+.side-note p{margin:0;font:550 12.5px/1.6 var(--kr);color:var(--ink-2);text-wrap:pretty}
+/* 시행 전 예정 안내도 제목은 또렷하게 두고, 본문만 몽골 서류보다 한 단계 물러서 보이게 한다. */
+.side-note[data-note="proofLabel"] .side-note-h{font-size:13px;color:var(--ink)}
+.side-note[data-note="planLabel"] .side-note-h{font-size:12.5px;font-weight:700;color:var(--ink)}
+.side-note[data-note="planLabel"] p{color:var(--gray)}
+.side-note a.ext{color:var(--path);font-weight:700;text-decoration:underline;text-decoration-color:rgba(44,94,163,.35);text-underline-offset:3px}
+.hero a.ext{color:#bfdbfe;font-weight:650;text-decoration:underline;text-decoration-color:rgba(191,219,254,.45);text-decoration-thickness:1px;text-underline-offset:3px}
+.hero a.ext:hover{color:#fff;text-decoration-color:#fff}
+.hero-note{margin:8px 0 0;font:550 12.5px/1.5 var(--kr);color:rgba(255,255,255,.84)}
+.hero-check{margin:6px 0 0;font:750 30px/1.15 var(--kr)}
+
+.acts{display:grid;gap:8px;margin-top:12px}
+@media (min-width:1024px){
+  .acts{grid-template-columns:1fr 1fr;gap:10px;align-items:stretch}
+  .acts>.cta,.acts>.cta-2{min-height:58px;height:100%;padding:10px 18px}
+  .acts>:not(.cta):not(.cta-2){grid-column:1/-1}
+}
+.cta:disabled{background:#c9ced4;color:#fff;cursor:not-allowed}
+.cta:disabled:active{transform:none}
+.cta{display:inline-flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:54px;padding:0 20px;border:0;border-radius:999px;background:var(--path);color:#fff;font:700 15.5px/1.25 var(--kr);text-align:center;text-decoration:none;transition:transform .15s}
+.cta:active{transform:scale(.98)}
+.cta svg{flex:none;width:18px;height:18px}
+.cta-2{display:inline-flex;align-items:center;justify-content:center;gap:6px;width:100%;min-height:50px;padding:8px 16px;border-radius:999px;background:var(--groove);color:var(--ink);font:700 14px/1.35 var(--kr);text-align:center;text-decoration:none}
+.cta-2-in{flex:0 1 auto;text-wrap:balance}
+.cta-2 svg{flex:none;width:15px;height:15px}
+.copy-note{margin:2px 4px 0;font:650 13px/1.45 var(--kr)}
+.copy-note.ok{color:var(--ok)}
+.copy-note.warn{color:var(--warn)}
+.manual{width:100%;min-height:180px;margin-top:4px;padding:12px;border:1px solid var(--gray-2);border-radius:var(--r-sm);background:#fff;font:550 12.5px/1.5 var(--kr);resize:vertical}
+
+.nowrap,.nobr{white-space:nowrap}
+.vh{position:absolute;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+
+/* 결과 화면의 「내 조건」: 좁은 화면은 한 줄 요약으로 접고, 넓은 화면은 펼친 채 둔다. */
+details.mine{margin-top:12px;border:1px solid #e5e7eb;border-radius:var(--r-lg);background:#fff}
+details.mine>summary{display:flex;align-items:center;justify-content:space-between;gap:10px;min-height:54px;padding:8px 10px 8px 14px;list-style:none;cursor:pointer}
+details.mine>summary::-webkit-details-marker{display:none}
+.mine-line{min-width:0;font:600 13px/1.4 var(--kr);color:var(--ink-2)}
+.mine-line b{font-weight:750;color:var(--ink)}
+.mine-edit{display:inline-flex;flex:none;align-items:center;gap:4px;min-height:36px;padding:0 10px 0 12px;border-radius:999px;background:var(--groove);font:700 12.5px/1.2 var(--kr);color:var(--ink)}
+.mine-edit svg{flex:none;width:15px;height:15px;transition:transform .2s}
+details.mine[open]>summary .mine-edit svg{transform:rotate(180deg)}
+.mine-in{padding:4px 16px 16px}
+.mine-in .q{font-size:14.5px;margin:4px 2px 10px}
+.mine-in>div+div,.mine-in>div+details{margin-top:14px}
+@media (max-width:1023px){.mine-in>.q{display:none}}
+@media (min-width:1024px){
+  details.mine>summary{display:none}
+  .mine-in{padding-top:16px}
+}
+
+.list-h{margin:0 2px 6px;font:800 20px/1.3 var(--kr);letter-spacing:-.02em;color:var(--ink)}
+.preface{max-width:66ch;margin:0 4px 6px;font:550 13px/1.5 var(--kr);color:var(--ink-2)}
+/* 영어 자료 안내 · 약어 풀이: 비교 범위 문단과 한눈에 갈라지는 옅은 왼쪽 선 보조 캡션 */
+.data-note{max-width:66ch;margin:8px 4px 14px;padding-left:10px;border-left:2px solid #e5e7eb;font:550 11.5px/1.5 var(--kr);color:var(--gray)}
+@media (min-width:1024px){
+  .list-h{margin-top:0;font-size:21px}
+  .preface,.data-note{max-width:78ch}
+}
+.filter{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;margin:0 2px 4px}
+.toggle{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:4px;border:0;border-radius:999px;background:var(--groove);font:650 13px/1.2 var(--kr);color:var(--ink-2)}
+.toggle i{display:inline-block;flex:none;width:34px;height:22px;border-radius:999px;background:#c9ced4;position:relative;transition:background .2s}
+.toggle i::after{content:'';position:absolute;left:3px;top:3px;width:16px;height:16px;border-radius:50%;background:#fff;box-shadow:0 1px 2px rgba(10,20,30,.2);transition:transform .2s}
+.toggle[aria-pressed=true] i{background:var(--ink)}
+.toggle[aria-pressed=true] i::after{transform:translateX(12px)}
+.toggle span{padding-right:10px}
+.filter small{font:550 12.5px/1.3 var(--kr);color:var(--gray)}
+.sec{display:flex;align-items:baseline;gap:8px;margin:18px 2px 8px;font:700 14.5px/1.35 var(--kr);color:var(--ink-2)}
+.sec b{font-weight:750;font-variant-numeric:tabular-nums}
+.sec.is-fit b{color:var(--ok)}
+.sec.is-review b{color:var(--warn)}
+.empty{margin:0 4px;font:550 13.5px/1.5 var(--kr);color:var(--gray)}
+.pgs{display:grid;gap:24px;margin:0;padding:0;list-style:none;align-items:start}
+/* 카드 상자 없이 흰 종이 위 편집형 명세표: 대학마다 위쪽 먹색 선 하나로 나눈다. 상태 점과 「✓ 한국어 · ✓ 재정」 줄이 맞음 여부를 알린다. */
+.pg{position:relative;display:block;padding:18px 0 8px;border:0;border-top:1.5px solid var(--ink);border-radius:0;background:#fff;box-shadow:none}
+@media (min-width:1024px){.pg{border-top-width:2px}}
+.pg-in{min-width:0}
+/* 접수 상태: 모든 카드 맨 위 같은 자리, 같은 모양 */
+.status{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;max-width:100%;margin:0 0 10px}
+/* 접수 상태: 칩 상자 없이 색 점과 굵은 색 글씨만 */
+.status-chip{display:inline-flex;align-items:baseline;gap:7px;max-width:100%;padding:0;border-radius:0;background:none;font:700 12.5px/1.4 var(--kr)}
+.status-chip::before{content:'';flex:none;width:7px;height:7px;border-radius:50%;background:currentColor;transform:translateY(-1px)}
+.status-sub{font:550 11.5px/1.3 var(--kr);color:var(--gray)}
+.status.is-closed .status-chip{color:var(--warn)}
+.status.is-open .status-chip{color:#1d6a3a}
+.status.is-before .status-chip{color:var(--path)}
+.status.is-unknown .status-chip{color:#4b5563}
+.pg-nm{margin:0;font:800 19px/1.3 var(--kr);letter-spacing:-.02em}
+.pg-sub{margin:2px 0 0;font:550 12.5px/1.45 var(--kr);color:var(--gray)}
+.conds{display:flex;flex-wrap:wrap;gap:4px 12px;margin:8px 0 0;padding:0;list-style:none;font:650 12.5px/1.35 var(--kr);color:var(--ink-2)}
+.conds li{display:inline-flex;align-items:center;gap:4px}
+.conds svg{flex:none;width:15px;height:15px}
+.conds .is-ok svg{color:var(--ok)}
+.conds .is-lack{color:var(--warn)}
+.conds .is-lack svg{color:var(--warn-mk)}
+.conds .is-check svg{color:#7d848b}
+.stale{margin:8px 0 0;font:650 12.5px/1.45 var(--kr);color:var(--warn)}
+/* 비용 표: 회색 상자 없이 위 먹색 선과 아래 가는 선으로만 항목과 합계를 나눈다. */
+.cost{margin:14px 0 0;padding:14px 0 12px;border-top:1.5px solid var(--ink);border-bottom:1px solid var(--line);border-radius:0;background:none}
+.cost h4{margin:0 0 8px;font:700 13px/1.35 var(--kr);color:var(--ink-2)}
+.cost dl{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:5px 12px;margin:0}
+.cost dt{min-width:0;font:600 13px/1.4 var(--kr);color:var(--ink-2)}
+.cost dt small{display:block;font:550 11.5px/1.35 var(--kr);color:var(--gray)}
+.cost dd{margin:0;text-align:right;font:700 13.5px/1.4 var(--kr);font-variant-numeric:tabular-nums;white-space:nowrap}
+.cost dd.minus{color:var(--ok)}
+.cost dt.is-none,.cost dd.is-none{font-weight:550;color:var(--gray-2)}
+.cost .sum{padding-top:8px;border-top:1px solid var(--line-2);font-weight:800;color:var(--ink)}
+.cost dt.sum{font-size:14px}
+.cost dd.sum{font-size:18px;letter-spacing:-.02em}
+.cost .cost-total{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:0;margin:5px 0 0}
+.cost .cost-total dd{padding-left:12px}
+.fx{margin:6px 0 0;text-align:right;font:600 12px/1.4 var(--kr);color:var(--ink-2)}
+.pending{margin:8px 0 0;padding-top:8px;border-top:1px dashed var(--line-2);font:650 12px/1.5 var(--kr);color:var(--warn)}
+/* 합계에 빠진 항목: 라벨만 따뜻한 갈색으로 짚고 항목 목록은 차분한 먹색으로 이어 경고 줄처럼 보이지 않게 한다. */
+.miss{margin:10px 0 0;padding:0;border-radius:0;background:none;font:550 12.5px/1.55 var(--kr);color:var(--ink-2)}
+.miss b{font-weight:750;color:#9A3412}
+.side-note strong{font-weight:750;color:var(--ink)}
+.living{margin:8px 0 0;padding:0;background:none;font:650 12.5px/1.5 var(--kr);color:var(--ink)}
+.notes{margin:14px 0 0;padding:0}
+.notes dt{margin-top:14px;padding-top:12px;border-top:1px solid var(--line);font:750 12.5px/1.35 var(--kr);color:var(--ink)}
+.notes dd{max-width:68ch;margin:5px 0 0;font:550 13px/1.62 var(--kr);color:var(--ink-2)}
+/* 지원 조건 · 비용 안내: 두 구역 사이만 선으로 나누고, 각 항목은 잔선 없이 넉넉한 여백과 또렷한 점으로 훑기 쉽게 둔다. */
+.notes.is-brief{display:block;margin:16px 0 0;font-size:12.5px;line-height:1.55;color:#374151}
+.notes.is-brief .brief{min-width:0}
+.notes.is-brief .brief+.brief{margin-top:18px;padding-top:16px;border-top:1px solid #d1d5db}
+.notes.is-brief dt{display:block;margin:0 0 9px;padding:0;border:0;font:800 14.5px/1.35 var(--kr);color:var(--ink)}
+.notes.is-brief dd{display:block;max-width:none;margin:0;font:550 12.5px/1.55 var(--kr);color:#374151}
+.note-pts{margin:0;padding:0;list-style:none;display:grid;gap:9px}
+.note-pts li{position:relative;margin:0;padding:0 0 0 13px;border:0}
+.note-pts li::before{content:'';position:absolute;left:0;top:8px;width:4px;height:4px;border-radius:50%;background:#4b5563}
+.fact-k{font-weight:750;color:var(--ink)}
+/* 몽골어 화면: 대학 공식 영어 요강 인용. 회색 상자 없이 조용한 출처 캡션만 두어 세 열 하단 높이 차이를 키우지 않는다. */
+.en-quote{margin:12px 0 0;padding:0;border:0;border-radius:0;background:none}
+.en-quote-h{margin:0 0 6px;font:650 11.5px/1.35 var(--kr);letter-spacing:.01em;color:#4b5563}
+.en-quote .notes{margin-top:0}
+.gloss{margin:10px 0 0;padding-top:8px;border-top:1px dashed var(--line-2);font:600 12px/1.5 var(--kr);color:var(--ink-2)}
+details.card-more{margin-top:12px;border-top:1px solid var(--line);border-bottom:1px solid var(--line)}
+details.card-more summary{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;list-style:none;cursor:pointer;font:700 13px/1.35 var(--kr);color:var(--ink-2)}
+details.card-more summary::-webkit-details-marker{display:none}
+details.card-more summary svg{flex:none;width:16px;height:16px;transition:transform .2s}
+details.card-more[open] summary svg{transform:rotate(180deg)}
+details.card-more .notes{margin-top:0}
+details.card-more .notes dt:first-child{margin-top:0;padding-top:0;border-top:0}
+.src{margin:14px 0 0;font:550 12px/1.55 var(--kr);color:var(--gray)}
+.src a{color:var(--path);font-weight:700;text-decoration:underline;text-decoration-color:rgba(44,94,163,.35);text-underline-offset:3px}
+.src .sep{display:block;margin-left:0;margin-top:3px;font-size:11.5px}
+
+.notice{margin:20px 4px 0;font:500 12px/1.5 var(--kr);color:var(--gray)}
+.side>.notice{margin:10px 4px 4px}
+.sep{display:inline-block;margin-left:10px}
+
+@media (max-width:419px){.row .go{flex:1 0 100%}}
+/* 좁은 화면 결과 조작부: 복사 · PATH 앱 · 내 조건 · 접수 중 필터를 같은 전폭으로 맞추고 얇은 선으로 나눈다. */
+@media (max-width:1023px){
+  .hero-date{display:block;margin-left:0;margin-top:2px}
+  .acts{gap:8px;margin-top:12px}
+  .cta{min-height:48px;border-radius:999px}
+  /* 좁은 화면 보조 경로: 넓은 화면과 같은 999px 알약 짝으로 맞춰 버튼 언어 통일. */
+  .cta-2{justify-content:center;text-align:center;min-height:44px;padding:8px 16px;border:0;border-radius:999px;background:var(--groove);color:var(--ink);font-size:13.5px;font-weight:700}
+  /* 몽골 서류 접이 줄과 내 조건 바꾸기: 같은 #f8fafc 연회색 14px 아코디언 짝으로 통일한다. */
+  details.policy-fold{border:1px solid #e5e7eb;border-radius:14px;background:#f8fafc}
+  details.policy-fold>summary{min-height:44px;padding:9px 12px 9px 14px}
+  details.policy-fold .policy-in{padding:0 14px 10px}
+  details.mine{margin-top:8px;border:1px solid #e5e7eb;border-radius:14px;background:#f8fafc}
+  details.mine[open]{background:#fff}
+  details.mine>summary{min-height:46px;padding:9px 12px 9px 14px}
+  details.mine[open]>summary{padding:10px 12px 10px 14px}
+  .mine-line{color:#111827}
+  .mine-line b{color:#111827}
+  .mine-edit{min-height:32px;padding:0 2px 0 8px;border:0;border-radius:0;background:none;color:var(--path);font-size:12.5px;font-weight:700;box-shadow:none}
+  .mine-in{padding:4px 14px 16px}
+  .main{margin:18px -16px 0;padding:22px 16px 0;border-top:8px solid #f3f4f6}
+  .list-h{font-size:21px;margin:0 0 6px}
+  .preface{margin:0 0 4px}
+  .data-note{margin:4px 0 8px;padding:0;border-left:0;font-size:11px;line-height:1.4}
+  .filter{margin:0 0 4px}
+  .filter .toggle{width:100%;flex-direction:row-reverse;justify-content:space-between;min-height:40px;padding:4px 0;border-top:0;border-bottom:1px solid #EEF2F6;border-radius:0;background:none}
+  .filter .toggle span{padding:0}
+  .sec{margin:14px 0 8px}
+  .side-notes{margin-top:12px}
+  .side-note{padding:8px 0}
+  .side-note-h{margin-bottom:2px}
+  .side-note p{line-height:1.5}
+  .side>.notice{margin:8px 2px 4px;padding-bottom:0;border-bottom:0;line-height:1.45}
+}
+@media (max-width:359px){
+  .wrap{padding-left:12px;padding-right:12px}
+  .main{margin-left:-12px;margin-right:-12px;padding-left:12px;padding-right:12px}
+  .h1{font-size:22px}
+  .seg button{font-size:12.5px;padding:2px 3px}
+  .hero{padding:16px}
+  .pg{padding:16px 0 8px}
+}
+/* 넓은 화면 검정 판: 내 조건 패널과 자연스러운 비례로 어우러지게 정돈한다(빈 검은 띠는 두지 않는다). */
+@media (min-width:1024px){
+  .hero{padding:28px 28px 26px}
+  .hero-k{font-size:14px}
+  .hero-num{margin-top:14px;font-size:64px}
+  .hero-say{margin-top:14px;font-size:18px}
+  .hero-note{font-size:13.5px}
+  .hero-check{font-size:36px}
+  .hero-facts{gap:8px;margin-top:24px}
+  .hero-facts div{padding:15px 16px;border-radius:14px}
+  .hero-facts dt{font-size:12.5px}
+  .hero-facts dd{margin-top:6px;font-size:20px}
+  .hero .toggle{margin-top:18px}
+  .hero-src{margin-top:22px;padding-top:15px}
+  .mine-in{padding:16px 18px 14px}
+  .mine-in>div+div,.mine-in>div+details{margin-top:11px}
+  .mine-in .label{color:var(--ink);font-size:13px;font-weight:700}
+  .mine-in .label .label-sub{font-size:11.5px;font-weight:500;color:var(--gray)}
+  .mine-in>.q{margin:0 0 12px;padding-bottom:10px;border-bottom:1px solid #eef0f3;font:800 18px/1.3 var(--kr);letter-spacing:-.02em;color:var(--ink)}
+  .mine-in .label.funds-label{margin-top:8px}
+  .mine-in .seg.is-chips button{min-height:44px;padding:4px 8px}
+  .mine-in .chips-other{margin-top:6px}
+  .mine-in .chips-other-h{margin-bottom:2px}
+  .mine-in .seg.is-chips.is-other button{min-height:30px;padding:4px 10px}
+  .mine-in .field{min-height:38px}
+  .mine-in details.more summary{min-height:38px}
+  .mine-in .seg.is-track button{padding:4px 16px;min-height:36px}
+  .mine-in .seg.is-topik button{padding:4px 14px;min-height:36px}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
