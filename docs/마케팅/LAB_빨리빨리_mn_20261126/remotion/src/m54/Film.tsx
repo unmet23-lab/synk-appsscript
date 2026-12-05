@@ -84,7 +84,7 @@ const Head: React.FC<{ pk: LocPack }> = ({ pk }) => {
   const p = pop(frame, HEAD.at);
   const o = interpolate(frame, [fr(HEAD.to) - 5, fr(HEAD.to)], [1, 0], clamp);
   return (
-    <div style={{ position: 'absolute', left: 60, right: 60, top: 230, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>
+    <div style={{ position: 'absolute', left: 60, right: 60, top: 270, textAlign: 'center', opacity: o, transform: `scale(${0.9 + 0.1 * p})` }}>{/* 12-06 원본 고칠 것: 230 → 270 — 상자 위 끝이 위 안전선(269px) 아래로. 첫날 이름표도 같이 40px 내림 */}
       <Box size={pk.headSize} pk={pk}>
         {pk.head.split('\n').map((l, i) => (
           <React.Fragment key={i}>
