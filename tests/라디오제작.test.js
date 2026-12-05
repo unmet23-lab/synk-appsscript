@@ -3790,7 +3790,7 @@ test('AUTO3: 이미 올린 회차는 건너뛰고 --다시면 처음부터 돌�
   assert.throws(() => parseAutoArgs(['--공개']), /모르는 인자/);
 });
 
-const hasChrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', process.env.CHROME_PATH].filter(Boolean).some((p) => fs.existsSync(p));
+const hasChrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome', process.env.CHROME_PATH].filter(Boolean).some((p) => fs.existsSync(p));
 const hasPlaywright = (() => { try { require.resolve('playwright'); return true; } catch { return false; } })();
 test('AUTO4: renderEpisodeThumb는 1280×720 JPEG(2MB 이하)를 실제로 굽고, 제목의 「| SYNK 브리핑」 꼬리를 뗀다', { skip: !hasChrome || !hasPlaywright }, async () => {
   const { renderEpisodeThumb, imageSize, thumbHeadline, thumbSubtitle, thumbEpisodeLabel, THUMB_MAX_BYTES } = await loadThumb();

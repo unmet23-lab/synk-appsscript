@@ -8,7 +8,7 @@ const {
   윈도우, 원격, 오푸스, 일꾼서버,
   배시, 배시환경, 배시돌기, 차례로, 기한, 방, 쓰기, 읽기, 있음,
   조용히, 끝까지, 잠깐, 나올때까지, 무대,
-  가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 길더하기,
+  가짜flock, 가짜ps, 가짜sudo, 가짜pkill, 가짜findmnt, 길더하기,
 } = require('./lib/원격오푸스워커_무대.js');
 
 const 슬롯들 = [1, 2, 3, 4, 5, 6, 7, 8];
@@ -570,7 +570,7 @@ test('점검 · 서버 쪽 점검 글은 표식이 있을 때만 내려 보낼 �
 });
 
 // ── 6) 처음부터 끝까지(가짜 서버) ─────────────────────────────────────
-/** 무대의 가짜 sudo · ps · pkill · id가 claude-worker-1..8도 claude-worker 구역의 사용자로 다루게 한다. */
+/** 무대의 가짜 sudo · ps · pkill · id가 claude-worker-1..8도 claude-worker 구역의 사용자로 다루게 하고, 가짜 findmnt가 슬롯 로그인 자리도 noswap으로 답하게 한다. */
 function 슬롯무대(t, { 준비 = true } = {}) {
   const 판 = 무대(t);
   const 집 = 길(판.서버집), 러너 = 길(판.러너집);
@@ -582,7 +582,8 @@ function 슬롯무대(t, { 준비 = true } = {}) {
   const pkill = 가짜pkill.replace('[ "$u" = claude-worker ] || exit 2', 'case "$u" in claude-worker|claude-worker-[1-8]) ;; *) exit 2;; esac').replace('ps -u claude-worker -o', 'ps -u "$u" -o');
   const id = '#!/bin/bash\nif [ "$1" = -u ]; then case "$2" in claude-worker) echo 1001; exit 0;; claude-worker-[1-8]) echo $((2000 + ${2##*-})); exit 0;; esac; fi\nexec /usr/bin/id "$@"\n';
   assert.ok(sudo.includes('claude-worker-[1-8]') && pkill.includes('claude-worker-[1-8]') && /claude-worker(-"\[1-8\]"|\(\?:-\[1-8\]\))/.test(ps), '가짜 도구를 슬롯 사용자로 넓히지 못했다');
-  for (const [이름, 글] of [['sudo', sudo], ['ps', ps], ['pkill', pkill], ['id', id]]) fs.writeFileSync(path.join(판.빈, 이름), 글, { mode: 0o755 });
+  const findmnt = 가짜findmnt(`${집}/ram-auth`, `${집}/slots-auth`);
+  for (const [이름, 글] of [['sudo', sudo], ['ps', ps], ['pkill', pkill], ['id', id], ['findmnt', findmnt]]) fs.writeFileSync(path.join(판.빈, 이름), 글, { mode: 0o755 });
   판.슬롯덧 = { 테스트슬롯잠금루트: `${러너}/slots-lock`, 테스트슬롯작업루트: `${집}/slots-jobs`, 테스트슬롯인증루트: `${집}/slots-auth`, 테스트슬롯준비표식: `${러너}/slots.ready`, 임대간격ms: 100 };
   for (const n of 슬롯들) {
     fs.mkdirSync(path.join(판.러너집, 'slots-lock', `slot-${n}`), { recursive: true });

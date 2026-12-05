@@ -14,7 +14,8 @@ export const THUMB_HEIGHT = 720;
 export const THUMB_MAX_BYTES = 2 * 1024 * 1024;
 export const THUMB_BADGE = 'AI 시대 트렌드 분석';
 const SUBTITLE_MAX = 32;
-const CHROME_CANDIDATES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].filter(Boolean);
+// 끝의 리눅스 자리는 CI 러너(ubuntu)에 깔린 Chrome이다. 그래야 AUTO4 실제 굽기 시험이 CI에서도 건너뛰지 않고 돈다.
+const CHROME_CANDIDATES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', '/usr/bin/google-chrome'].filter(Boolean);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg' };
 
 const oneLine = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();

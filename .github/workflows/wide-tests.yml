@@ -154,6 +154,9 @@ jobs:
             /lib/me2-photo-vendor.js
             /lib/modern-town-export.js
             /lib/sha256.js
+            /lib/solio-community-scanner.js
+            /lib/solio-community-server.js
+            /lib/solio-community-store.js
             /lib/study-progress-rules.js
             /lib/synk-account-lifecycle.js
             /lib/synk-account-restore-export.js
@@ -184,6 +187,7 @@ jobs:
             /tests/lib/me2-photo-fixture.js
             /tests/lib/play-fixture.js
             /tests/lib/postgres-json-fixture.js
+            /tests/lib/solio-community-fixture.js
             /tools/qa-synk-classroom-fixture.cjs
             /tools/synk-account-restore-export.js
             /tools/world-v1-local-db.js
@@ -283,6 +287,8 @@ jobs:
           # 운영 서버를 쓰지 않는 격리 fixture에서 실제 Linux flock의 120초 대기까지 확인한다.
           SYNK_TEST_REAL_BACKUP_LOCK_TIMEOUT: ${{ matrix.bundle == '회사' && '1' || '0' }}
           SYNK_ME2_QA_X11: ${{ matrix.bundle == 'experiences' && '1' || '0' }}
+          # 솔리오 커뮤니티 실연동 시험(실제 서버 함수 + PGlite)은 SYNK_TALK_DIR이 있을 때만 돈다. 없으면 건너뛰어 「등록되지 않은 조건부 제외」로 빨갛다.
+          SYNK_TALK_DIR: ${{ matrix.bundle == 'experiences' && vars.SYNK_TALK_CI == 'on' && format('{0}/SYNK-talk', github.workspace) || '' }}
         run: |
           runner=(node)
           if [ "$BUNDLE" = "experiences" ]; then
