@@ -12,11 +12,16 @@ export type LocPack = {
   readSizes: number[]; // 읽는 법 여덟의 글자 크기(px) — 몽골판 모두 52
   means: string[]; // 말풍선 여덟의 셋째 줄(붉은 굵은 글) — 그 말의 뜻(몽골판 «Идээрэй!» …). 한 줄(줄 바꿈 없음)
   meanSizes: number[]; // 뜻 여덟의 글자 크기(px) — 몽골판 모두 52
-  cardEq: string; // 7.6~9.3초 「-어라」 이름표 둘째 줄(주황 굵은 글) — 「= 그 나라 말로 무엇」(몽골판 «= -аарай»). 한 줄(줄 바꿈 없음)
+  cardEq: string; // 7.6~9.8초 「-어라」 이름표 둘째 줄(주황 굵은 글) — 「= 그 나라 말로 무엇」(몽골판 «= -аарай»). 한 줄(줄 바꿈 없음)
   cardEqSize: number; // 몽골판 70
-  cap: string; // 9.3~10.6초 공항 위 흰 카드 한 줄 「✈️ 몽골로 돌아가는 날…」(줄 바꿈 문자로 두 줄 — 760px을 넘으면 저절로도 갈린다)
+  cap: string; // 9.8~11.6초 공항 위 흰 카드 한 줄 「✈️ 몽골로 돌아가는 날…」(줄 바꿈 문자로 두 줄 — 760px을 넘으면 저절로도 갈린다)
   capSize: number; // 몽골판 66
-  coverAt: number; // 표지(cover.png)로 뜰 초 — 몽골판 13.6(울면서 무빙워크에 끌려가는 할머니 · 핵심 장면). 인사가 있는 판본은 인사 길이만큼 뒤
+  coverAt: number; // 표지(cover.png)로 뜰 초 — 몽골판 14.6(울면서 무빙워크에 끌려가는 할머니 · 핵심 장면 — 12-05 박자를 밀어 13.6에서 옮김). 인사가 있는 판본은 인사 길이만큼 뒤
+  // ── 12-05 원본 고칠 것으로 더한 선택 칸(칸표 밖에서 따로 읽는다 — 칸이 없거나 빈 판본 글은 그대로 통과하고 화면도 옛 그대로) ──
+  sit: string; // 0~3.7초 첫 칸 위 흰 카드 — 하숙집 · 몽골에서 온 유학생 몽글을 세우는 상황 한 줄(줄 바꿈 문자로 두 줄까지). 빈 글이면 카드 없음(몽골판)
+  sitSize: number; // 상황 줄 글자 크기(px, 기본 46)
+  cardExMeans: string[]; // 이름표 보기 넷(먹어라 · 입어라 · 가라 · 와라)의 그 나라 뜻 — 넷이 모두 차면 보기 줄을 「먹어라 = …」 넷으로 나눠 쌓는다. 하나라도 비면 옛 한 줄
+  cardExMeanSize: number; // 보기 뜻 글자 크기(px, 기본 40)
   // 나라 인사 카드(11-12, 선택 — Greeting.tsx). hello가 빈 글이면 인사 없이 원본 그대로다.
   hello: string; // 인사말(그 나라 말) — 인사 그림에 펠트 글자로 구워져 있다(화면 글꼴로 얹지 않는다)
   helloName: string; // 한글 나라 이름(느낌표까지) — 구운 글자
@@ -28,7 +33,9 @@ export type LocPack = {
 // ── 아래는 여러 편이 같은 꼴로 쓴다(편마다 칸 표만 다르다) ──
 // 칸 꼴: 글(빈 글 안 됨) · 글?(선택 — 비우면 그 자리를 그리지 않음) · 수 · 참거짓 · 글들(개수 고정, 선택이면 빈 글 됨) · 수들
 type 칸 = '글' | '글?' | '수' | '참거짓' | { 글들: number; 선택?: boolean } | { 수들: number };
-const 칸표: Record<keyof LocPack, 칸> = {
+// 12-05 선택 칸 — 칸표 검사(빈칸) 밖에서 판본들이 따로 읽는다(없으면 기본값)
+const 선택칸 = { sit: true, sitSize: true, cardExMeans: true, cardExMeanSize: true } as const;
+const 칸표: Record<Exclude<keyof LocPack, keyof typeof 선택칸>, 칸> = {
   lang: '글', font: '글', lineH: '수',
   reads: { 글들: 8 }, readSizes: { 수들: 8 }, means: { 글들: 8 }, meanSizes: { 수들: 8 },
   cardEq: '글', cardEqSize: '수', cap: '글', capSize: '수', coverAt: '수',
@@ -75,7 +82,18 @@ declare global {
 }
 const ctx: 묶음 = require.context('./판본', false, /^\.\/[A-Z]{2}\.json$/);
 const 키들: string[] = [...new Set(ctx.keys().map((k: string) => k.replace(/^.*\/([A-Z]{2})\.json$/, '$1')))].sort();
+const 글이면 = (v: unknown) => (typeof v === 'string' ? v : '');
+const 수이면 = (v: unknown, d: number) => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? v : d);
 export const 판본들: { key: string; pack: LocPack }[] = 키들
   .map((key) => ({ key, raw: ctx(`./${key}.json`) as Record<string, unknown> }))
   .filter(({ raw }) => 빈칸(raw).length === 0)
-  .map(({ key, raw }) => ({ key, pack: Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack }));
+  .map(({ key, raw }) => ({
+    key,
+    pack: {
+      ...(Object.fromEntries(Object.keys(칸표).map((k) => [k, raw[k]])) as LocPack),
+      sit: 글이면(raw.sit),
+      sitSize: 수이면(raw.sitSize, 46),
+      cardExMeans: Array.isArray(raw.cardExMeans) && raw.cardExMeans.length === 4 ? raw.cardExMeans.map(글이면) : ['', '', '', ''],
+      cardExMeanSize: 수이면(raw.cardExMeanSize, 40),
+    },
+  }));
