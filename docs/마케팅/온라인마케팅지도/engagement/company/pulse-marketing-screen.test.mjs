@@ -175,7 +175,7 @@ test('this month\'s page leads, with at most three next steps and a jump list to
   assert.deepEqual([...toc.matchAll(/data-mk-jump="([a-z-]+)"/g)].map(m=>m[1]),['ai-search','competitor-ads','label-review']);
   assert.deepEqual([...bar.matchAll(/data-mk-jump="([a-z-]+)"/g)].map(m=>m[1]),['memo','ai-search','competitor-ads','label-review']);
   assert.ok(html.indexOf('class="sx-mk-jump"')<html.indexOf('id="mk-memo"'),'the jump bar sits above the memo');
-  assert.ok(html.includes('<footer class="sx-mk-end"><button type="button" class="sx-link" data-mk-jump="top">맨 위로</button><button type="button" class="sx-go" data-room-go="room"><span>고객 방으로</span>'));
+  assert.ok(html.includes('<footer class="sx-mk-end"><button type="button" class="sx-link" data-mk-jump="top">맨 위로</button><button type="button" class="sx-go" data-room-go="room"><span>내 광고 방으로</span>'),'3판(12-05): 손님이 보는 단추라 「고객 방」 대신 「내 광고 방」');
   assert.ok(html.lastIndexOf('id="mk-label-review"')<html.indexOf('class="sx-mk-end"'),'the end comes after the last report');
   assert.match(html,/<header class="sx-mk-top" id="mk-top">/);
   assert.doesNotMatch(html,/<select/,'one run per kind: no run picker');

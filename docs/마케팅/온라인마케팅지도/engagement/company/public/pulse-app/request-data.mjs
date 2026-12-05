@@ -215,13 +215,14 @@ export const TRUST_GUIDE=Object.freeze([
 export const trustGuideFor=({real=false}={})=>real?TRUST_GUIDE.map(item=>item.id==='model-rights'?{...item,a:MODEL_RIGHTS_REAL}:item):TRUST_GUIDE;
 // 세 마디(2026-11-26, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/의뢰서_설계.md 「F판」): 고르기 → 적기 → 보내기. 12-04부터 세 마디 모두 하늘 한 벌이다(하늘_짓기.md).
 // 모델 단계는 내 모델 · 맞춤 인물로 들어온 의뢰서만 보인다(11-25 결정 「의뢰서에서 모델 질문을 뺀다」 — request-flow가 거른다).
+// 여섯 장(12-05 3판, 진단 12-03 「흐름 줄이기」): 칸이 하나뿐이던 이름 화면은 자료 화면 맨 위로, 날짜 화면은 보내기 전 확인 화면으로 합쳤다.
 export const STEPS=Object.freeze([
   {id:'what',part:k('고르기'),act:1},{id:'where',part:k('고르기'),act:1},
-  {id:'name',part:k('적기'),act:2},{id:'files',part:k('적기'),act:2},{id:'more',part:k('적기'),act:2},{id:'model',part:k('적기'),act:2},{id:'who',part:k('적기'),act:2},
-  {id:'when',part:k('보내기'),act:3},{id:'review',part:k('보내기'),act:3},
+  {id:'files',part:k('적기'),act:2},{id:'more',part:k('적기'),act:2},{id:'model',part:k('적기'),act:2},{id:'who',part:k('적기'),act:2},
+  {id:'review',part:k('보내기'),act:3},
 ]);
-// 옛 단계 이름으로 저장된 초안은 새 단계에서 연다.
-export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who'});
+// 옛 단계 이름으로 저장된 초안은 새 단계에서 연다(이름 화면 → 자료 화면, 날짜 화면 → 확인 화면).
+export const OLD_STEPS=Object.freeze({message:'more',words:'more',feel:'more',contact:'who',name:'files',when:'review'});
 // 만들 것 다섯 갈래 가운데 넷(뮤직비디오는 정가가 정해지면 더한다). 제품은 업종을 한 줄 더 묻는다 — 서버 값(kind)은 그 업종이다.
 export const GROUPS=Object.freeze([
   {id:'product',label:k('제품 광고'),note:k('먹고, 바르고, 입고, 쓰는 물건'),kinds:['food','beauty','fashion','living'],packages:['s15','s30','s60','photo'],channel:'shorts',package:'s15',why:k('처음이시면 15초 한 편이 무난해요. 릴스 · 쇼츠에 맞는 길이예요.')},
@@ -287,6 +288,14 @@ export const modelList=a=>a.models.map(id=>modelOf(id)?.name).filter(Boolean).ma
 export const filesOf=(a,id)=>a.slots[id]?.files||[];
 export const ratioOf=a=>[...new Set((a.channels||[]).map(id=>CHANNELS.find(item=>item.id===id)?.ratio).filter(Boolean))][0]||'9:16';
 export const slotCount=a=>Object.entries(a.slots).reduce((sum,[id,slot])=>isPersonaSlot(id)?sum:sum+(slot.files?.length||0),0);
+// 서버가 보낼 때 주소 칸을 받는지(pulse-requests.mjs link와 같은 판정): 비었거나, 꼴이 없으면 https://를 붙여 http · https 주소로 읽히고 아이디 · 비밀번호가 없다.
+// 크롬 · 엣지의 URL은 주인 이름(도메인) 자리의 빈칸을 %20으로 바꿔 받아 주지만 서버(node)는 거절한다 — 그래서 그 자리의 빈칸과 %는 브라우저에 맡기지 않고 먼저 막는다.
+export const pageLinkOk=value=>{
+  const raw=String(value??'');if(!raw.trim())return true;if(raw.length>1000||/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/.test(raw))return false;
+  const text=raw.trim(),full=/^[a-z][a-z0-9+-]*:/i.test(text)?text:`https://${text}`;
+  if(/\s/.test(full.replace(/^[a-z][a-z0-9+-]*:\/*/i,'').split(/[/?#]/)[0]))return false;
+  try{const url=new URL(full);return /^https?:$/.test(url.protocol)&&!url.username&&!url.password&&!/[%\s<>^|\\]/.test(url.hostname);}catch{return false;}
+};
 // 의뢰서 한 장. 비어 있으면 막지 않고, 없으면 어떻게 하는지를 그 자리에 쓴다.
 export function briefRows(a){
   // 줄 이름(key)과 빈칸 안내(missing)는 한국어 키 그대로 두고 그리는 자리에서 번역한다(내부 확인이 그 글로 견준다). 값의 고정 낱말은 여기서 번역한다.
@@ -295,7 +304,7 @@ export function briefRows(a){
   const fileCount=slotCount(a),written=[hasPage(a)&&k('제품 페이지'),a.driveUrl&&k('드라이브 링크'),a.useNote&&k('쓰는 모습 설명')].filter(Boolean).map(text=>t(text));
   const refs=(a.refs||[]).map(ref=>[ref.url,(ref.points||[]).map(point=>t(point)).join(', '),ref.why].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
   const rows=[
-    {key:k('광고할 것'),step:'name',value:[a.name,kindOf(a)&&t(kindOf(a).label)].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
+    {key:k('광고할 것'),step:'files',value:[a.name,kindOf(a)&&t(kindOf(a).label)].filter(Boolean).join(' · '),missing:a.name?'':k('이름을 알려 주세요')},
     {key:k('올릴 곳'),step:'where',value:[channelText(a),a.paid?t('광고비 집행'):''].filter(Boolean).join(' · '),missing:a.channels.length?'':k('모르면 저희가 제안해요')},
     {key:k('길이 · 구성'),step:'where',value:pkg?t('{label} · {title} · {price}부터 · {terms}',{label:t(pkg.label),title:t(pkg.title),price:price(pkg.price),terms:termsOf(pkg)}):a.package==='ask'?t('추천해 주세요'):'',missing:a.package?'':k('모르면 저희가 제안해요')},
     {key:k('받은 자료'),step:'files',value:[fileCount?t('파일 {count}개',{count:fileCount}):'',...written,missing.length?t('아직 없음: {list}',{list:missing.join(', ')}):''].filter(Boolean).join(' · '),missing:fileCount||written.length?'':k('아직 없어요. 받기 전까지는 자리만 잡아 둘게요')},
@@ -303,7 +312,7 @@ export function briefRows(a){
     {key:k('보는 사람'),step:'more',value:a.audience,missing:a.audience?'':k('저희가 제안해요')},
     {key:k('남길 것'),step:'more',value:a.oneThing,missing:a.oneThing?'':k('저희가 한 문장으로 제안해요')},
     {key:k('보고 나서'),step:'more',value:a.action&&ACTIONS.find(item=>item.id===a.action)?t(ACTIONS.find(item=>item.id===a.action).label):undefined,missing:a.action?'':k('저희가 제안해요')},
-    {key:k('화면 글자'),step:'more',value:a.screenText,missing:a.screenText?'':k('제품 이름만 얹어요')},
+    {key:k('화면 글자'),step:'more',value:a.screenText,missing:a.screenText?'':k('담당자가 써서 미리 보여 드려요')},
     {key:k('피할 말'),step:'more',value:[...a.avoid.map(claimText),a.avoidNote].filter(Boolean).join(', '),missing:(a.avoid.length||a.avoidNote)?'':k('없음')},
     {key:k('꼭 붙일 표시'),step:'more',value:a.notice==='none'?t('해당 없음'):a.notice==='unsure'?t('잘 모르겠어요 · 저희가 확인해요'):noticeOn(a)?[t(noticeLabel(a.notice)),a.noticeText].filter(Boolean).join(' · '):'',missing:a.notice?'':k('저희가 확인해요')},
     {key:k('믿게 할 사실'),step:'more',value:a.facts,missing:a.facts?'':k('없음')},
@@ -313,7 +322,7 @@ export function briefRows(a){
     // 내 모델 다시 쓰기(판 4): 내 모델 화면에서 붙인 인물이면 그 이름(화면에만 있는 a.personaPick), 서버 답만 있으면(고객 방 · 직원 확인) 「내 모델 다시 쓰기」.
     {key:k('모델'),step:'model',value:a.modelChoice==='none'?t('사람 없이 제품만'):a.modelChoice==='ask'?t('추천해 주세요'):a.modelChoice==='custom'?t('맞춤 인물 요청 · {kind}',{kind:personaKindLabel(a)}):a.modelChoice==='persona'?(a.personaPick?.name?t('내 모델 · {name}',{name:a.personaPick.name}):t('내 모델 다시 쓰기')):modelList(a),missing:(a.models.length||a.modelChoice)?'':k('저희가 제안해요')},
     ...(pkg?.photo?[]:[{key:k('목소리'),step:a.modelChoice==='persona'||a.modelChoice==='custom'?'model':'more',value:VOICES.find(item=>item.id===a.voice)?t(VOICES.find(item=>item.id===a.voice).label):undefined,missing:a.voice?'':k('저희가 제안해요')}]),
-    {key:k('받고 싶은 날'),step:'when',value:a.dateFree?t('정해진 날짜 없음'):dateText(a.date),missing:(a.date||a.dateFree)?'':k('미정')},
+    {key:k('받고 싶은 날'),step:'review',value:a.dateFree?t('정해진 날짜 없음'):dateText(a.date),missing:(a.date||a.dateFree)?'':k('미정')},
     {key:k('최종 확인'),step:'who',value:a.approver==='one'?t('의뢰하신 분'):a.approver==='many'?(a.approverName?t('여러 명 · 최종 {name}',{name:a.approverName}):t('여러 명')):'',missing:a.approver?'':k('미정')},
     {key:k('연락처'),step:'who',value:[a.contactName,a.company,a.email,a.phone].filter(Boolean).join(' · '),missing:a.contactName&&(a.email||a.phone)?'':k('성함과 이메일이나 휴대폰이 있어야 연락드릴 수 있어요')},
   ];

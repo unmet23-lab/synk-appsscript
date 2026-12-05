@@ -219,7 +219,10 @@ test('the sky room paints its own error box, done pill, picked card hover and dr
   assert.ok(css.indexOf('.sx-dp-card-go.is-solid[aria-pressed=true]:hover')>css.indexOf('.sx-go.is-solid:not(.is-gap):hover{background:#F2F6FB}'),'after the room-wide solid hover of the same weight');
   assert.ok(css.includes('.sx-watch .sx-note-row:is(.is-draft,.is-near)>.sx-no{font-weight:800;color:#fff}'));
   // 가로로 눕힌 휴대폰: 4쪽 그림 한 쌍도 창 높이로 셈한 폭(높이 390이면 0px) 대신 쪽 폭을 쓴다.
-  assert.match(css,/and \(max-height:520px\)\{[^@]*? {2}\.sx-works\{width:100%\}\r?\n {2}\.sx-pair\{width:min\(100%,640px\)\}\r?\n\}/);
+  // 3판(12-05, v4 FA1): 같은 묶음에서 그림을 정사각으로 자르고 이름표 옆 여백을 줄여, 844x390에서도 이름표가 한 줄로 서고 쪽 번호 위에서 끝난다.
+  assert.match(css,/and \(max-height:520px\)\{[^@]*? {2}\.sx-works\{width:100%\}\r?\n {2}\.sx-pair\{width:min\(100%,640px\)\}\r?\n[^@}]*?\*\/\r?\n {2}\.sx-p:has\(\.sx-pair\) \.sx-side\{padding-top:20px\}\r?\n {2}\.sx-pair\{gap:10px\}\r?\n {2}\.sx-pair figure\{aspect-ratio:1\/1;border-radius:18px\}\r?\n {2}\.sx-pair figcaption\{padding:40px 8px 10px\}\r?\n\}/);
+  // 폭 820 아래로 눕힌 작은 휴대폰은 정사각 두 장을 창 높이에 맞춰 왼쪽에 두고, 오른쪽 쪽 번호 자리(200px)를 비운다.
+  assert.ok(css.includes('@media (max-width:820px) and (min-aspect-ratio:10001/10000) and (max-height:520px){\r\n  .sx-pair{width:min(100% - 200px,calc((100vh - 150px)*2 + 10px));width:min(100% - 200px,calc((100dvh - 150px)*2 + 10px))}')||css.includes('@media (max-width:820px) and (min-aspect-ratio:10001/10000) and (max-height:520px){\n  .sx-pair{width:min(100% - 200px,calc((100vh - 150px)*2 + 10px));width:min(100% - 200px,calc((100dvh - 150px)*2 + 10px))}'));
 });
 
 test('odd screens keep their room: a 21:9 scene stage, the bar beside a tall film, and the more menu over the send sheet',()=>{

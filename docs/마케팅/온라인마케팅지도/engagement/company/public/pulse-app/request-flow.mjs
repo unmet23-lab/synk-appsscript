@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf,pageLinkOk} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
@@ -122,15 +122,15 @@ const contactLocaleView=a=>{
 // 확인 단계 요약의 한 줄(허락 언어가 둘 이상일 때만).
 const contactLocaleRow=a=>offeredLocales().length>1&&LANG_NAMES[a.contactLocale]?[{key:k('안내 · 메일 언어'),step:'who',value:LANG_NAMES[a.contactLocale],missing:'',lang:htmlLang(a.contactLocale)}]:[];
 
-// ── 의뢰서 탭(11-13): 과감함 · 꼭 붙일 표시 · 목소리. 모두 눌러 고르고, 고르지 않아도 넘어간다. ──
-const boldNote=a=>{const item=BOLD.find(item=>item.id===a.bold),note=pkgOf(a)?.photo&&item?.photoNote||item?.note;return note?t(note):'';};
-const boldBlock=a=>`<div class="sx-sub" data-in><span class="sx-small">${esc(t('얼마나 과감하게 갈까요? · 선택'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('얼마나 과감하게'))}">${BOLD.map(item=>chip(t(item.label),a.bold===item.id,`data-do="bold" data-id="${item.id}"`)).join('')}</div><small class="sx-small sx-q-hint" data-bold-note${boldNote(a)?'':' hidden'}>${esc(boldNote(a))}</small></div>`;
+// ── 의뢰서 탭(11-13): 꼭 붙일 표시. 눌러 고르고, 고르지 않아도 넘어간다. ──
+// 같은 탭의 느낌 · 과감함 · 목소리는 3판(12-05, 진단 12-03 「방향에서 고를 질문은 방향으로」)에서 의뢰서에서 뺐다. 방향 두 안이 그 고름을 담아 오고,
+// 손님은 방향을 고르며 정한다. 옛 초안에 남은 값은 서버로 그대로 가고 담당자 메모(pulse-requests.mjs finishLines)에 실린다.
 const noticeMore=a=>a.notice==='unsure'?`<small class="sx-small sx-q-hint">${esc(t('괜찮아요. 저희가 확인해 보고, 필요하면 그때 여쭤볼게요.'))}</small>`:!noticeOn(a)?'':`<small class="sx-small sx-q-hint">${esc(t('표시나 심의가 따로 정해진 업종이에요. 들어갈 문구와 자리를 미리 넣어 보여 드리고, 최종 문구는 확인을 받아요.'))}</small>${field({bind:'noticeText',label:t('이미 쓰시는 고지 문구 · 심의 번호 · 선택'),value:a.noticeText,placeholder:t('예) 늘 넣으시는 안내 문구, 받아 두신 심의 번호'),max:300})}`;
 // 광고할 것의 종류에 맞는 갈래만 보인다. 종류를 바꾸기 전에 고른 갈래는 맨 앞에 그대로 둔다(고른 것이 안 보이면 풀 수도 없다).
 const noticeIds=a=>{const ids=NOTICE_KINDS[a.kind]||NOTICE_KINDS.brand;return noticeOn(a)&&!ids.includes(a.notice)?[a.notice,...ids]:ids;};
-const noticeBlock=a=>`<div class="sx-sub" data-in><span class="sx-small">${esc(t('광고에 꼭 붙여야 하는 표시가 있는 업종인가요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('꼭 붙일 표시'))}">${[...noticeIds(a).map(id=>[id,t(noticeLabel(id))]),['none',t('해당 없어요')],['unsure',t('잘 모르겠어요')]].map(([id,label])=>chip(label,a.notice===id,`data-do="notice" data-id="${esc(id)}"`)).join('')}</div><div data-notice-more>${noticeMore(a)}</div></div>`;
-const voiceNote=a=>{const note=VOICES.find(item=>item.id===a.voice)?.note;return note?t(note):'';};
-const voiceBlock=a=>pkgOf(a)?.photo?'':`<div class="sx-sub" data-in data-voice-block><span class="sx-small">${esc(t('목소리는 어떻게 할까요? · 선택'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('목소리'))}">${VOICES.filter(item=>item.id!=='model'||a.modelChoice!=='none').map(item=>chip(t(item.label),a.voice===item.id,`data-do="voice" data-id="${item.id}"`)).join('')}</div><small class="sx-small sx-q-hint" data-voice-note${voiceNote(a)?'':' hidden'}>${esc(voiceNote(a))}</small></div>`;
+// 매장 · 공간 손님에게는 카페 · 식당도 많아, 업종 전체를 묻지 않고 표시가 정해진 곳인지만 묻는다(진단 12-03 「카페에 병의원 칩」).
+const noticeAsk=a=>groupOf(a.kind)?.id==='place'?t('병원이나 학원처럼 광고 표시가 정해진 곳인가요?'):t('광고에 꼭 붙여야 하는 표시가 있는 업종인가요?');
+const noticeBlock=a=>`<div class="sx-sub" data-in><span class="sx-small">${esc(noticeAsk(a))}</span><div class="sx-chips" role="group" aria-label="${esc(t('꼭 붙일 표시'))}">${[...noticeIds(a).map(id=>[id,t(noticeLabel(id))]),['none',t('해당 없어요')],['unsure',t('잘 모르겠어요')]].map(([id,label])=>chip(label,a.notice===id,`data-do="notice" data-id="${esc(id)}"`)).join('')}</div><div data-notice-more>${noticeMore(a)}</div></div>`;
 
 // 세 막의 그림 칸(11-26): 올릴 곳은 그 화면 비율의 판, 길이는 막대 길이, 사진은 작은 장 다섯.
 const screenPic=item=>item.id==='screen'?'<span class="sx-stand"><span class="sx-scr is-169"></span><i></i><u></u></span>':`<span class="sx-scr is-${item.ratio.replace(':','')}"></span>`;
@@ -138,7 +138,9 @@ const LEN_BARS={s15:[25],s30:[50,25,10],s60:[100],corp:[100,50,25]};
 const lenPic=pkg=>pkg.photo?'<span class="sx-shots"><i></i><i></i><i></i><i></i><i></i></span>':`<span class="sx-bars">${(LEN_BARS[pkg.id]||[50]).map(width=>`<i class="w${width}"></i>`).join('')}</span>`;
 const tile=({on,attr,pic,label,note,meta='',rec=false})=>`<button type="button" class="sx-tile ${on?'is-on':''}" ${attr}><span class="sx-tile-pic" aria-hidden="true">${pic}</span><b>${esc(label)}${badge(rec)}</b>${note?`<small>${esc(note)}</small>`:''}${meta?`<span class="sx-tile-meta">${meta}</span>`:''}</button>`;
 const groupPrice=group=>Math.min(...group.packages.map(id=>PACKAGES.find(item=>item.id===id)?.price).filter(Number.isFinite));
-const NAME_ASK={product:[k('제품 이름이 무엇인가요?'),k('제품 이름'),k('포장에 적힌 그대로')],place:[k('매장 이름이 무엇인가요?'),k('매장 이름'),k('간판에 적힌 그대로')],app:[k('서비스 이름이 무엇인가요?'),k('서비스 이름'),k('앱스토어에 적힌 그대로')],brand:[k('회사 이름이 무엇인가요?'),k('회사 이름'),k('정식 표기 그대로')]};
+// 자료 화면의 제목 · 이름 칸 · 이름 칸 예시 · 「누가 찾나요」 칸(3판 12-05: 이름 화면을 자료 화면 맨 위로 합쳤다). 갈래마다 말이 다르다(진단 12-03 — 카페 손님에게 「이 제품은」을 묻지 않게).
+const NAME_ASK={product:[k('광고할 제품을 알려 주세요'),k('제품 이름'),k('포장에 적힌 그대로'),k('이 제품은 누가, 언제 찾나요?')],place:[k('광고할 매장을 알려 주세요'),k('매장 이름'),k('간판에 적힌 그대로'),k('이 매장은 누가, 언제 찾나요?')],app:[k('광고할 서비스를 알려 주세요'),k('서비스 이름'),k('앱스토어에 적힌 그대로'),k('이 서비스는 누가, 언제 쓰나요?')],brand:[k('광고할 회사를 알려 주세요'),k('회사 이름'),k('정식 표기 그대로'),k('이 광고는 누가 보면 좋을까요?')]};
+const nameAsk=a=>NAME_ASK[groupOf(a.kind)?.id||'product'];
 // 「어떤 걸 골라야 할지 모르겠어요」(11-26 추천): 하시는 일 한 줄 → 맞는 갈래에 「추천」. 못 찾으면 가장 가까운 것을 고르시라고만 한다.
 const guessView=guess=>guess.open?`<div class="sx-guess" data-in><input data-guess value="${esc(guess.text||'')}" maxlength="60" placeholder="${esc(t('무엇을 하시나요? 예) 강아지 옷을 팔아요'))}" aria-label="${esc(t('하시는 일'))}"><button type="button" class="sx-chip" data-do="guessgo">${esc(t('추천받기'))}</button></div><p class="sx-small sx-q-hint" data-guess-out role="status" tabindex="-1">${guess.tried?esc(guess.group?t('{group} 쪽이 맞아 보여요.',{group:t(GROUPS.find(item=>item.id===guess.group).label)}):t('딱 맞는 것을 못 찾았어요. 가장 가까운 것을 고르시면 담당자가 다시 맞춰 드려요.')):''}</p>`:`<button type="button" class="sx-link sx-small sx-q-guess-open" data-do="guessopen" data-in>${esc(t('어떤 걸 골라야 할지 모르겠어요'))}</button>`;
 // 받고 싶은 날 달력(11-26): 이번 주 일요일부터 다섯 주. 지난 날은 고를 수 없고, 고른 길이의 제작 기간(PACKAGES.days)이 지난 날부터 넉넉한 날로 칠한다.
@@ -160,7 +162,17 @@ function calendarView(a,page){
   return `<div class="sx-cal" data-cal data-in><div class="sx-cal-head"><b>${esc(head)}</b><span><button type="button" class="sx-cal-move" data-do="calmove" data-id="-1" aria-label="${esc(t('앞 다섯 주'))}"${page<=0?' disabled':''}>‹</button><button type="button" class="sx-cal-move" data-do="calmove" data-id="1" aria-label="${esc(t('다음 다섯 주'))}"${page>=3?' disabled':''}>›</button></span></div><div class="sx-cal-grid" role="group" aria-label="${esc(t('받고 싶은 날'))}">${week.map(day=>`<span class="sx-cal-wd" aria-hidden="true">${esc(day)}</span>`).join('')}${days}</div></div>`;
 }
 // 확인 단계는 손님이 고친 것을 다시 찾는 줄만 둔다(11-26 세 막). 전체 의뢰서는 위 「적은 내용」에 그대로 있다.
-const REVIEW_KEYS=[k('광고할 것'),k('올릴 곳'),k('길이 · 구성'),k('받은 자료'),k('마무리'),k('모델'),k('받고 싶은 날'),k('연락처')];
+// 받고 싶은 날은 3판(12-05)부터 이 화면에서 바로 고르므로 줄에서 뺀다.
+const REVIEW_KEYS=[k('광고할 것'),k('올릴 곳'),k('길이 · 구성'),k('받은 자료'),k('마무리'),k('모델'),k('연락처')];
+// 받고 싶은 날(3판 12-05 — 날짜 화면을 확인 화면에 합쳤다): 추천 날짜와 「정해진 날짜는 없어요」 두 알약을 먼저 두고, 다른 날은 접힌 달력에서 고른다.
+// 추천 날짜가 아닌 날을 골라 두었거나 손님이 펼쳤으면 달력을 펼친 채 그린다. 제작 자리 한 줄도 날짜 아래에 둔다(결제 안내가 언제쯤인지와 같은 이야기라).
+// 이름표와 알약만 .sx-sub에 둔다. 도움말 줄까지 .sx-sub 바로 아래에 두면 이름표 차림(굵은 흰 글)을 받는다.
+const whenBlock=(a,ctx={})=>{const rec=recDay(a),open=ctx.calOpen||!!a.date&&a.date!==rec;
+  return `<div class="sx-q-when" data-in><div class="sx-sub"><span class="sx-small">${esc(t('받고 싶은 날'))}</span>`+
+    `<div class="sx-duo${rec?' is-picks':''}">${rec?chip(t('추천 날짜 · {date}',{date:dayLabel(rec)}),!!a.date&&a.date===rec,'data-do="recdate"'):''}${chip(t('정해진 날짜는 없어요'),a.dateFree,'data-do="datefree"')}</div></div>`+
+    `<details class="sx-q-cal" data-cal-box${open?' open':''}><summary class="sx-small">${esc(t('달력에서 고르기'))}</summary>${calendarView(a,ctx.page||0)}</details>`+
+    `<p class="sx-small sx-q-advice" data-date-advice role="status"></p>`+
+    (ctx.seat?`<p class="sx-small sx-q-seat">${esc(seatText(ctx.seat))}</p>`:'')+`</div>`;};
 const reviewRows=(a,hasModel)=>briefRows(a).filter(item=>REVIEW_KEYS.includes(item.key)&&(item.key!==k('모델')||hasModel&&(a.modelChoice||a.models.length)));
 // 단계의 그림(12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 모든 단계의 바탕은 하늘 사진 한 장이다.
 // 고르기 단계 왼쪽에는 남긴 작품 「시스루」의 한 장면(11-26 결정: 내린 작품은 쓰지 않는다), 보내기 단계에는 고른 날이 선다. 11-26 세 막의 솔리오와 문 장면은 걷었다.
@@ -205,47 +217,46 @@ const views={
       (pkgs.some(item=>item.photo)?`<p class="sx-small sx-q-starter" data-in>${esc(t('영상이 처음이라 부담되시면 사진 상품으로 제품 느낌부터 먼저 확인해 보실 수 있어요. 첫 장을 먼저 보신 뒤 나머지를 만들어요.'))}</p>`:'')+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="paid" ${a.paid?'checked':''}><span>${esc(t('광고비를 써서 돌릴 거예요'))}</span><small class="sx-small">${esc(t('심사에 필요한 표시와 규격까지 함께 챙겨 드려요.'))}</small></label>`);
   },
-  name(a,step,i,n,ctx={}){
-    const [q,label,hint]=NAME_ASK[groupOf(a.kind)?.id||'product'];
-    return ask(step,i,n,t(q),t('광고 첫 화면에 이 이름이 서요.'),field({bind:'name',label:t(label),value:a.name,placeholder:t(hint),max:120,big:true})+
-      (ctx.sameName?`<div class="sx-q-note" data-same-name data-in role="status" tabindex="-1"><b>${esc(t('{date}에 같은 이름으로 보낸 의뢰가 있어요',{date:ctx.sameName}))}</b><p class="sx-small">${esc(t('같은 광고라면 받으신 메일의 링크로 그 프로젝트 방에서 이어 가시면 돼요. 다른 광고라면 새 의뢰로 계속하세요.'))}</p><button type="button" class="sx-chip" data-do="nameok">${esc(t('새 의뢰로 계속'))}</button></div>`:''));
-  },
-  files(a,step,i,n){
+  // 광고할 것(3판 12-05): 이름 화면(칸 하나)을 자료 화면 맨 위로 합쳤다. 이름 → 주소 → 파일 칸 차례라, 주소만 적은 손님은 사진 칸이 「있으면」으로 바뀐 것을 바로 본다.
+  files(a,step,i,n,ctx={}){
+    const [q,label,hint]=nameAsk(a);
     // 사진 상품에는 소리 파일 칸을 두지 않는다 — 이미 올린 소리 파일이 있으면 볼 수 있고 지울 수 있게 남긴다. 크기 칸은 거르기 전 묶음으로 정한다(걸러 낸 배열은 늘 새 배열이다).
     const group=slotsFor(a.kind),slots=group.filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);
     // 가진 손님이 드문 칸(라벨 인쇄 파일 · 브랜드 음악)은 접힌 줄 안에 둔다(11-21 의뢰서 칸 정리). 파일을 올렸거나 손님이 펼쳤으면 펼친 채 그린다.
     const main=slots.filter(slot=>!RARE_SLOTS.includes(slot.id)),more=slots.filter(slot=>RARE_SLOTS.includes(slot.id));
     const open=slotsMoreOpen||more.some(slot=>filesOf(a,slot.id).length);
-    return ask(step,i,n,t('이것만 보내 주세요'),t('제품 · 로고 · 글자는 AI로 다시 그리지 않고 보내 주신 파일을 그대로 얹어요. 그래서 원본이 중요해요. 지금 없는 건 나중에 보내도 돼요.'),
+    return ask(step,i,n,t(q),t('이름과 주소만 있어도 시작할 수 있어요. 로고와 사진은 AI로 다시 그리지 않고 보내 주신 원본을 그대로 얹어요. 지금 없는 건 나중에 보내도 돼요.'),
+      field({bind:'name',label:t(label),value:a.name,placeholder:t(hint),help:t('광고 첫 화면에 이 이름이 서요.'),max:120,big:true})+
+      (ctx.sameName?`<div class="sx-q-note" data-same-name data-in role="status" tabindex="-1"><b>${esc(t('{date}에 같은 이름으로 보낸 의뢰가 있어요',{date:ctx.sameName}))}</b><p class="sx-small">${esc(t('같은 광고라면 받으신 메일의 링크로 그 프로젝트 방에서 이어 가시면 돼요. 다른 광고라면 새 의뢰로 계속하세요.'))}</p><button type="button" class="sx-chip" data-do="nameok">${esc(t('새 의뢰로 계속'))}</button></div>`:'')+
       field({bind:'pageUrl',label:t('스마트스토어나 홈페이지, 인스타그램 주소'),value:a.pageUrl,placeholder:'https://',help:t('여기서 볼 수 있는 사진과 설명은 다시 보내지 않으셔도 돼요.'),type:'url',max:1000})+
       `<div class="sx-slots">${main.map(slotView.bind(null,a)).join('')}</div>`+
       (more.length?`<details class="sx-slots-more" data-slots-more data-in${open?' open':''}><summary class="sx-small">${esc(moreLabel(more))}</summary><div class="sx-slots">${more.map(slotView.bind(null,a)).join('')}</div></details>`:'')+
       ((KINDS.find(item=>item.id===a.kind)?.group||'product')==='product'?field({bind:'size',label:t('손에 들면 어느 정도 크기인가요?'),value:a.size,placeholder:t('예) 355ml 캔, 손바닥 안에 들어와요'),max:120}):'')+
       field({bind:'driveUrl',label:t('파일이 크면 드라이브 링크로'),value:a.driveUrl,placeholder:'https://',type:'url',max:1000}));
   },
-  // 마무리(11-26): 기본은 「추천대로」 — 고를 것을 저희가 맡는다. 「직접 고를게요」를 누르면 마지막 화면 · 문구 · 표기 · 느낌 · 과감함 · 피할 말이 열리고,
-  // 옛 의뢰서의 나머지 칸(누가 찾는지 · 남길 한 가지 · 믿게 할 사실 · 보고 나서 · 자주 걸리는 말 · 참고 광고)은 그 아래 접힌 칸에 그대로 둔다(직원이 쓰는 답이라 지우지 않는다).
+  // 마무리(11-26): 기본은 「추천대로」 — 고를 것을 저희가 맡는다. 「직접 고를게요」를 누르면 마지막 화면 · 꼭 들어갈 말 · 꼭 붙일 표시가 열리고,
+  // 옛 의뢰서의 나머지 칸(누가 찾는지 · 믿게 할 사실 · 보고 나서 · 자주 걸리는 말 · 참고 광고)은 그 아래 접힌 칸에 그대로 둔다(직원이 쓰는 답이라 지우지 않는다).
   // 꼭 붙일 표시는 법으로 정한 업종이 있어 추천대로여도 묻는다.
+  // 3판(12-05, 진단 12-03 「같은 질문 세 번」): 문구 한 줄 · 바뀌면 안 되는 표기 · 딱 하나만 남긴다면을 「꼭 들어갈 말」 한 칸(screenText — 담당자 사실 확인까지 이어지는 칸)으로 합쳤다.
+  // 느낌 · 과감함 · 목소리는 방향 두 안을 보고 고르는 편이 쉬워 뺐다(위 「의뢰서 탭」). 끝 문구(endLine)와 남길 한 가지(oneThing)는 옛 초안 값만 서버로 간다.
   more(a,step,i,n,ctx={}){
     const photo=!!pkgOf(a)?.photo;
     if(a.finish!=='custom')return ask(step,i,n,t('나머지는 추천대로 할까요?'),t('보내신 뒤에 바꾸셔도 돼요.'),
       `<dl class="sx-rec" data-in>${recList(a,photo,ctx).map(([key,value,own])=>`<div><dt>${esc(t(key))}</dt><dd>${esc(own?value:t(value))}</dd></div>`).join('')}</dl>`+
       `<button type="button" class="sx-link sx-small" data-do="finish" data-id="custom" data-in>${esc(t('직접 고를게요'))}</button>`+noticeBlock(a));
     const watch=WATCH_WORDS[a.kind]||WATCH_WORDS.brand,ref=a.refs[0]||{url:'',points:[],why:''};
-    return ask(step,i,n,t('원하시는 것만 골라 주세요'),t('비워 두신 것은 저희가 골라 보여 드려요.'),
-      (photo?'':`<div class="sx-sub" data-in><span class="sx-small">${esc(t('마지막 화면'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('마지막 화면'))}">${ENDS.map(item=>chip(t(item.label),a.endCard===item.id,`data-do="end" data-id="${item.id}"`)).join('')}</div></div>`+
-      `<div data-end-line${a.endCard==='logo'?' hidden':''}>${field({bind:'endLine',label:t('문구 한 줄 · 비워 두면 담당자가 써요'),value:a.endLine,max:80})}</div>`)+
-      field({bind:'screenText',label:t('한 글자도 바뀌면 안 되는 표기 · 선택'),value:a.screenText,placeholder:t('예) 2,500원 · 12월 한정'),max:300})+
-      `<div class="sx-sub" data-in><span class="sx-small">${esc(t('보고 나서 어떤 마음이 들면 좋을까요?'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('느낌'))}">${WIN.map(item=>chip(t(FEEL_LABELS[item.id]),a.win===item.id,`data-do="win" data-id="${item.id}"`)).join('')}</div></div>`+
-      boldBlock(a)+
-      // 목소리는 모델 단계가 있는 의뢰(내 모델 · 맞춤 인물)면 그 단계에서 묻는다.
-      (ctx.hasModel?'':voiceBlock(a))+
+    // 사진 주문에는 방향 두 안도 목소리도 없고 첫 장을 먼저 보여 드린다(3판 검수 A1 · P1, 추천 목록 · 확인 화면과 같은 약속).
+    return ask(step,i,n,t('원하시는 것만 골라 주세요'),photo?t('비워 두신 것은 저희가 골라 첫 장으로 먼저 보여 드려요.'):t('비워 두신 것은 저희가 골라 보여 드려요. 느낌과 목소리는 방향 두 안을 보신 뒤에 정하셔도 돼요.'),
+      (photo?'':`<div class="sx-sub" data-in><span class="sx-small">${esc(t('마지막 화면'))}</span><div class="sx-chips" role="group" aria-label="${esc(t('마지막 화면'))}">${ENDS.map(item=>chip(t(item.label),a.endCard===item.id,`data-do="end" data-id="${item.id}"`)).join('')}</div></div>`)+
+      // 옛 초안에 적어 둔 끝 문구는 요약과 서버로 가므로, 값이 있을 때만 그 칸을 남겨 고치거나 지울 수 있게 한다(3판 검수 P2).
+      // 「로고만」이면 쓰이지 않아 숨겨 두고, 「마지막 화면」 알약을 바꾸면 actions.end가 같이 켜고 끈다(3판 다시 검수 P2). .sx-field의 display가 hidden을 이기므로 감싼 div에 단다.
+      (!photo&&a.endLine?`<div data-end-line${a.endCard==='logo'?' hidden':''}>${field({bind:'endLine',label:t('문구 한 줄 · 비워 두면 담당자가 써요'),value:a.endLine,max:80})}</div>`:'')+
+      field({bind:'screenText',label:t('꼭 들어갈 말'),value:a.screenText,placeholder:t('예) 2,500원, 12월 한정, 한 캔에 맛이 다섯 번 바뀐다'),help:t('적어 주신 글은 한 글자도 바꾸지 않고 넣어요. 비워 두시면 담당자가 써서 미리 보여 드려요.'),rows:2,max:300})+
       noticeBlock(a)+
       // sx-q-more(12-03): 방 머리 「더 보기」 차림(.sx-more — 절대 위치 · 검은 판)과 이름이 같아 넓은 화면에서는 칩 위 검은 상자로, 휴대폰에서는 「다음」 밑에 깔려 열리지 않았다.
       `<details class="sx-q-more" data-in><summary class="sx-small">${esc(t('더 알려 주실 것 · 선택'))}</summary>`+
-        field({bind:'audience',label:t('이 제품은 누가, 언제 찾나요?'),value:a.audience,placeholder:t('예) 운동 끝나고 목마른 20대, 출근 전 시간이 없는 직장인'),rows:2,max:300})+
-        field({bind:'oneThing',label:t('딱 하나만 남긴다면요?'),value:a.oneThing,placeholder:t('예) 한 캔에 맛이 다섯 번 바뀐다'),rows:2,max:300})+
-        field({bind:'facts',label:t('그 말을 믿게 할 사실 · 선택'),value:a.facts,placeholder:t('예) 누적 판매 12만 개, ○○ 인증'),max:300})+
+        field({bind:'audience',label:t(nameAsk(a)[3]),value:a.audience,placeholder:t('예) 운동 끝나고 목마른 20대, 출근 전 시간이 없는 직장인'),rows:2,max:300})+
+        field({bind:'facts',label:t('믿게 할 사실'),value:a.facts,placeholder:t('예) 누적 판매 12만 개, ○○ 인증'),max:300})+
         `<div class="sx-sub"><span class="sx-small">${esc(t('보고 나서 무엇을 하면 좋을까요?'))}</span><div class="sx-chips">${ACTIONS.map(item=>chip(t(item.label),a.action===item.id,`data-do="action" data-id="${item.id}"`)).join('')}</div></div>`+
         `<div class="sx-sub"><span class="sx-small">${esc(t('쓰면 안 되는 말 · 업종마다 자주 걸리는 말이에요. 빼야 하는 말을 눌러 주세요.'))}</span><div class="sx-chips">${watch.map(word=>chip(claimText(word),a.avoid.includes(word),`data-do="avoid" data-id="${esc(word)}"`)).join('')}</div></div>`+
         field({bind:'avoidNote',label:t('그 밖에 쓰면 안 되는 말'),value:a.avoidNote,placeholder:t('예) 경쟁사 이름, 이제 쓰지 않는 제품 이름'),max:300})+
@@ -259,7 +270,7 @@ const views={
   model(a,step,i,n,ctx={}){
     return ask(step,i,n,t('누가 나올까요?'),t('이름과 얼굴이 정해진 AI 모델 {count}명이에요. 다음 편도 같은 모델로 이어 가요. 두 명까지 고르실 수 있어요.',{count:CASTING_MODELS.length}),
       `<div class="sx-chips" data-in role="group" aria-label="${esc(t('모델을 어떻게 정할지'))}">${a.modelChoice==='persona'?chip(pickedLabel(a),true,'data-do="modelchoice" data-id="persona"'):''}${chip(t('추천해 주세요'),a.modelChoice==='ask','data-do="modelchoice" data-id="ask"')}${chip(t('사람 없이 제품만'),a.modelChoice==='none','data-do="modelchoice" data-id="none"')}${ctx.flags?.request?chip(t('맞춤 인물 요청하기'),a.modelChoice==='custom','data-do="modelchoice" data-id="custom"'):''}</div>`+
-      modelDetail(a,ctx)+voiceBlock(a));
+      modelDetail(a,ctx));
   },
   who(a,step,i,n){
     return ask(step,i,n,t('누구에게 연락드릴까요?'),'',
@@ -269,16 +280,11 @@ const views={
       `<div class="sx-sub" data-in><span class="sx-small">${esc(t('최종 확인은 누가 하나요?'))}</span><div class="sx-chips">${chip(t('제가 정해요'),a.approver==='one','data-do="approver" data-id="one"')}${chip(t('여러 명이 봐요'),a.approver==='many','data-do="approver" data-id="many"')}</div><div data-approver-more>${approverMore(a)}</div></div>`+
       contactLocaleView(a));
   },
-  when(a,step,i,n,ctx={}){
-    return ask(step,i,n,t('언제까지 받고 싶으세요?'),'',
-      calendarView(a,ctx.page||0)+`<p class="sx-small sx-q-advice" data-date-advice role="status"></p>`+
-      `<div class="sx-duo${recDay(a)?' is-picks':''}" data-in>${recDay(a)?`<button type="button" class="sx-chip" data-do="recdate" aria-pressed="${a.date&&a.date===recDay(a)?'true':'false'}">${esc(t('추천 날짜 · {date}',{date:dayLabel(recDay(a))}))}</button>`:''}${chip(t('정해진 날짜는 없어요'),a.dateFree,'data-do="datefree"')}</div>`+
-      (ctx.seat?`<p class="sx-small sx-q-seat" data-in>${esc(seatText(ctx.seat))}</p>`:''));
-  },
   review(a,step,i,n,ctx={}){
     const rows=withPersonaRow(a,[...reviewRows(a,ctx.hasModel),...contactLocaleRow(a)],ctx);
     return ask(step,i,n,t('이대로 보낼까요?'),pkgOf(a)?.photo?t('보내 주시면 저희가 내용을 확인하고 첫 장을 먼저 보내 드려요. 첫 장으로 방향을 맞춘 뒤 나머지 사진을 만들어요.'):t('보내 주시면 저희가 내용을 확인하고 방향 두 안과 값 · 받으실 날을 보내 드려요. 영상을 만들기 전에 방향 · 글 콘티 · 컷마다 장면 이미지를 먼저 보여 드리고, 확인하시기 전에는 영상을 만들지 않아요.'),
       `<div class="sx-q-brief" data-in>${rows.map(item=>`<div class="sx-brief-row ${item.missing?'is-missing':''}"><span class="sx-small">${esc(t(item.key))}</span><span class="sx-brief-val"${item.lang?` lang="${item.lang}"`:''}>${item.missing?`<em>${esc(t(item.missing))}</em>`:esc(item.value)}</span><button type="button" class="sx-small sx-brief-edit" data-do="goto" data-id="${item.step}" aria-label="${esc(t('{label} 고치기',{label:t(item.key)}))}">${esc(t('고치기'))}</button></div>`).join('')}</div>`+
+      whenBlock(a,ctx)+
       `${dueLine(a)}${a.modelChoice==='custom'?`<p class="sx-small sx-q-due" data-in>${esc(t('맞춤 인물 값은 검토한 뒤 따로 견적을 보내 드려요. 견적을 확인하시기 전에는 비용이 생기지 않아요.'))}</p>`:a.modelChoice==='persona'?`<p class="sx-small sx-q-due" data-in>${esc(t('내 모델로 의뢰하면 사진을 다시 보내지 않아도 돼요. 이번 광고에 쓸 범위는 담당자가 정리해 따로 확인받아요.'))}</p>`:''}`+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="consent" ${a.consent?'checked':''}><span>${esc(t('이 내용과 연락처를 의뢰 확인과 제작에 쓰는 데 동의해요'))}</span><small class="sx-small">${esc(t('제작으로 이어지지 않으면 90일 뒤 지워요.'))}</small></label>`+
       `<label class="sx-tick" data-in><input type="checkbox" data-bind="rights" ${a.rights?'checked':''}><span>${esc(t('보내는 사진 · 로고 · 음악 · 문구를 쓸 권리가 있어요'))}</span><small class="sx-small">${esc(ctx.flags?.real?t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실제 인물은 출연하실 분의 동의를 확인한 뒤에만 만들어요.'):t('영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.'))}</small></label><p class="sx-small sx-q-terms" data-in>${esc(a.package==='photo'?t('결제는 첫 장을 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 첫 장을 승인하시기 전에 결제하셨다면 그만두실 때 전액 돌려드리고, 나머지 장을 만들기 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 사진은 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'):t('결제는 글 콘티를 보신 뒤에 해요. 결제 안내는 그때 담당자가 「내 광고 방」에 남겨 드려요. 결제 뒤 장면 이미지를 확정하시기 전에 그만두시면 전액 돌려드리고, 제작을 시작한 뒤에는 맞춤 제작이라 환불 대신 수정 횟수 안에서 고쳐 드려요. 완성한 광고는 공개하신 뒤에 SYNK PULSE 작품으로 소개할 수 있어요. 원하지 않으시면 담당자에게 알려 주세요.'))}</p>${(()=>{const items=trustItems({real:!!ctx.flags?.real});return items.length?`<details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">${esc(t('권리와 안전 안내 보기'))}</summary><dl class="sx-trust-list">${items.map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('')}</dl></details>`:'';})()}`);
@@ -320,6 +326,8 @@ function withPersonaRow(a,rows,ctx){
   return [...rows.slice(0,at),row,...rows.slice(at)];
 }
 const approverMore=a=>a.approver==='many'?`<small class="sx-small sx-q-hint">${esc(t('의견을 모아 한 번에 보내 주시면 수정이 크게 줄어요. 컷마다 의견을 모아 보낼 수 있어요.'))}</small>${field({bind:'approverName',label:t('최종 결정하시는 분 · 선택'),value:a.approverName,max:80})}`:'';
+// 「꼭」은 needOf(3판): 주소를 적었으면 거기서 볼 수 있는 사진 칸은 「있으면」이고 「지금 없어요」 알약도 없다.
+// 그 칸에 전에 눌러 둔 「지금 없어요」는 「있으면」인 동안 차림과 상태 줄에 쓰지 않는다(주소를 지우면 다시 선다, 3판 검수 P2).
 function slotView(a,slot){
   const files=filesOf(a,slot.id),need=needOf(a,slot),none=need&&!!a.slots[slot.id]?.none,label=t(slot.label);
   return `<article class="sx-slot ${files.length?'has-file':''} ${none?'is-none':''}" data-slot="${slot.id}" data-in>
@@ -402,7 +410,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 듣개는 이 화면과 함께 사라지는 래퍼에 건다. root는 앱 전체가 다시 쓰는 칸이라 여기에 걸면 다시 그릴 때마다 겹친다.
   const host=root.querySelector('.sx-q'),$=selector=>host.querySelector(selector),form=$('[data-ask]'),mon=$('[data-mon]'),lines=$('[data-lines]');
   // 세 막의 손님 상태(서버로 보내지 않는다): 고른 갈래(제품은 업종을 고르기 전까지 kind가 비어 있다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
-  const view={group:groupOf(a.kind)?.id||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,hadPage:hasPage(a)};
+  // calOpen: 확인 화면의 접힌 달력을 손님이 펼쳤는가(3판). hadPage: 자료 화면의 주소 칸에 주소가 있었는가 — 바뀌면 사진 칸의 「꼭」 · 「있으면」을 다시 그린다.
+  const view={group:groupOf(a.kind)?.id||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,calOpen:false,hadPage:hasPage(a)};
   const blobs=new Set();
   const step=()=>steps[index];
   const say=text=>{$('[data-live]').textContent=text;};
@@ -446,8 +455,9 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(s.id==='who'||s.id==='review')defaultContactLocale();
     if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
-    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,seat:s.id==='when'?backend.seat:null});
-    if(index===seatAt&&backend.seat&&s.id!=='when')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
+    form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,calOpen:view.calOpen,seat:s.id==='review'?backend.seat:null});
+    // 제작 자리 한 줄: 확인 화면은 받고 싶은 날 아래에 그 줄이 있어(whenBlock) 머리에 다시 얹지 않는다.
+    if(index===seatAt&&backend.seat&&s.id!=='review')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
     // 휴대폰은 질문 칸이 아니라 바깥 칸(.sx-q-stage)이 스크롤된다 — 단계를 바꾸면 그것도 처음으로(모델 단계에서 내린 채 「이전」을 누르면 제목이 위 막대 밑에 있었다).
     form.scrollTop=0;$('.sx-q-ask').scrollTop=0;$('.sx-q-stage').scrollTop=0;
     const title=form.querySelector('[data-title]');
@@ -467,7 +477,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     Promise.all([...form.children].map(el=>sink(el,{duration:150}))).then(()=>{index=to;render(direction);busy=false;saved();after?.();});
   }
   // 보내기 단추는 막지 않는다. 빠진 게 있으면 단추에 무엇인지 쓰고, 누르면 그 칸으로 데려간다.
-  const missing=()=>!a.name?{step:'name',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
+  // 주소 칸은 서버가 보낼 때 읽지 못하는 글(빈칸 섞인 검색어 따위)이면 거절하므로, 보내기 전에 자료 화면 맨 위 그 칸으로 데려간다(3판 검수 P2).
+  const missing=()=>!a.name?{step:'files',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!pageLinkOk(a.pageUrl)?{step:'files',bind:'pageUrl',text:k('적어 주신 주소를 다시 확인해 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
   function updateNext(){
     const gap=step().id==='review'?missing():null;
     const id=step().id,later=id==='files'&&slotsFor(a.kind).some(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length&&!a.slots[slot.id]?.none);
@@ -493,13 +504,15 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   function stage(){skyDate();}
   function skyDate(){const box=$('[data-sky-date]');if(!box)return;box.dataset.label=t('받고 싶은 날');const on=!!a.date&&!a.dateFree;box.classList.toggle('is-on',on);if(on){const [y,m,d]=a.date.split('-').map(Number);box.textContent=`${m}.${String(d).padStart(2,'0')}`;}}
   function updateCopy(){const box=$('[data-copy]');if(!box)return;const text=step().id==='words'?(a.screenText||a.name||''):(a.oneThing||a.name||'');box.textContent='';text.split('\n').slice(0,3).forEach((line,i)=>{const p=document.createElement('p');p.textContent=line;box.append(p);});}
-  // 의뢰서 탭(11-13): 글자 화면 광고 틀 아래쪽의 고지 문구 자리 · 모델 화면의 목소리 칩 다시 그리기(「사람 없이」면 「모델이 직접」이 빠진다).
+  // 의뢰서 탭(11-13): 글자 화면 광고 틀 아래쪽의 고지 문구 자리.
   function updateNoticeLine(){const line=$('[data-notice-line]');if(!line)return;const on=noticeOn(a);line.hidden=!on;line.textContent=on?(a.noticeText||t('고지 문구가 들어갈 자리')):'';}
-  function redrawVoice(){const old=form.querySelector('[data-voice-block]');if(!old)return;const box=document.createElement('div');box.innerHTML=voiceBlock(a);old.replaceWith(box.firstElementChild);}
+  // 주소 칸(3판): 주소가 생기거나 지워지면 사진 칸만 다시 그려 「꼭」 · 「있으면」과 「지금 없어요」 알약을 맞춘다. 초점은 주소 칸에 그대로 있다.
   function updateDateAdvice(){
     const note=$('[data-date-advice]');if(!note)return;
     const need=needDays(a);note.hidden=false;note.classList.remove('is-tight');
     if(a.dateFree){note.textContent=t('날짜는 저희가 먼저 제안할게요.');return;}
+    // 3판: 달력이 접혀 있으면 색 이야기는 보이지 않는 것을 가리키고, 걸리는 날수는 바로 아래 줄(dueLine)이 이미 말한다.
+    if(!a.date&&need&&!$('[data-cal-box]')?.open){note.hidden=true;note.textContent='';return;}
     if(!a.date){note.textContent=need?(pkgOf(a).photo?t('색이 칠해진 날은 넉넉해요. 첫 장을 주고받는 일주일쯤에 결제한 날부터 만드는 {days}일을 더했어요.',{days:pkgOf(a).days}):t('색이 칠해진 날은 넉넉해요. 방향과 글 콘티를 주고받는 일주일쯤에 결제한 날부터 만드는 {days}일을 더했어요.',{days:pkgOf(a).days})):t('기간은 담당자와 정해요. 원하시는 날을 골라 주세요.');return;}
     const days=Math.round((Date.parse(a.date+'T00:00:00Z')-todayKst())/DAY_MS);
     if(!need){note.textContent=days<0?t('지난 날짜예요. 다시 골라 주세요.'):t('{date}로 받아 두고, 기간은 담당자와 정해요.',{date:dayLabel(a.date)});return;}
@@ -540,8 +553,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
         if(gap.step==='review')return focusGap();
         const to=steps.findIndex(item=>item.id===gap.step);go(to,-1,focusGap);return;
       }
-      // 같은 이름(11-26 중복 확인): 이 기기에서 같은 이름으로 보낸 의뢰가 있으면 한 번 알리고, 「새 의뢰로 계속」을 누르면 넘어간다.
-      if(step().id==='name'&&!view.nameOk){const at=sentBefore(a.name);if(at&&view.sameName!==at){view.sameName=at;render(0,{focus:false});form.querySelector('[data-same-name]')?.focus?.({preventScroll:true});return;}}
+      // 같은 이름(11-26 중복 확인): 이 기기에서 같은 이름으로 보낸 의뢰가 있으면 한 번 알리고, 「새 의뢰로 계속」을 누르면 넘어간다. 3판부터 이름 칸은 자료 화면 맨 위다.
+      if(step().id==='files'&&!view.nameOk){const at=sentBefore(a.name);if(at&&view.sameName!==at){view.sameName=at;render(0,{focus:false});form.querySelector('[data-same-name]')?.focus?.({preventScroll:true});return;}}
       if(step().id==='what'&&view.group==='product'&&!a.kind){showError(t('어떤 제품인지 하나 골라 주세요'));form.querySelector('[data-do="kind"]')?.focus({preventScroll:true});return;}
       if(step().id==='more'&&!a.finish){a.finish='rec';saved();}
       go(index+1,1);
@@ -574,15 +587,12 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     avoid(el){toggleIn(a.avoid,el.dataset.id);setChip(el,a.avoid.includes(el.dataset.id));saved();},
     // 계속 도는 영상(모델의 4초 · 예시 작품)의 멈춤 · 재생. 큰 칸에서 멈춰 두면 사람을 바꿔도 첫 장면에 선다. 글은 play · pause 사건이 맞춘다.
     filmhold(el){const lead=el.dataset.hold==='lead',film=$(lead?'[data-portrait-film]':'[data-win-film]');if(!film)return;if(lead)filmHeld=!film.paused;if(film.paused)film.play().catch(()=>{});else film.pause();},
-    win(el){a.win=a.win===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="win"]').forEach(item=>setChip(item,item.dataset.id===a.win));renderSlate();saved();},
-    bold(el){a.bold=a.bold===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="bold"]').forEach(item=>setChip(item,item.dataset.id===a.bold));const note=$('[data-bold-note]');if(note){note.textContent=boldNote(a);note.hidden=!boldNote(a);}renderSlate();saved();},
     notice(el){a.notice=a.notice===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="notice"]').forEach(item=>setChip(item,item.dataset.id===a.notice));const more=$('[data-notice-more]');if(more){more.innerHTML=noticeMore(a);if(more.firstElementChild)rise(more,{y:6});}updateNoticeLine();saved();},
-    voice(el){a.voice=a.voice===el.dataset.id?'':el.dataset.id;form.querySelectorAll('[data-do="voice"]').forEach(item=>setChip(item,item.dataset.id===a.voice));const note=$('[data-voice-note]');if(note){note.textContent=voiceNote(a);note.hidden=!voiceNote(a);}renderSlate();saved();},
     refpoint(el){const ref=a.refs[0];toggleIn(ref.points,el.dataset.id);setChip(el,ref.points.includes(el.dataset.id));saved();},
     allmodels(){allModels=!allModels;renderMonitor('model');$('.sx-cast')?.focus({preventScroll:true});},
-    model(el){toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();redrawVoice();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
+    model(el){toggleIn(a.models,el.dataset.id,2);a.modelChoice='';dropPick();swapDetail();host.querySelectorAll('[data-do="model"]').forEach(item=>{const on=a.models.includes(item.dataset.id);item.classList.toggle('is-on',on);item.setAttribute('aria-pressed',on?'true':'false');const mark=item.querySelector('.sx-cast-mark');if(mark)mark.textContent=on?String(a.models.indexOf(item.dataset.id)+1):'';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,false));showModel(el.dataset.id);renderSlate();saved();},
     // 붙인 「내 모델」 칩은 다시 눌러도 꺼지지 않는다 — 끄면 붙임이 풀려 의뢰서 안에서는 되돌릴 길이 없다(판 4 화면 최종 검수 F1). 다른 칩 · 모델을 고를 때만 푼다.
-    modelchoice(el){if(el.dataset.id==='persona'&&a.modelChoice==='persona')return;a.modelChoice=a.modelChoice===el.dataset.id?'':el.dataset.id;a.models=[];if(a.modelChoice!=='persona')dropPick();if(a.modelChoice==='none'&&a.voice==='model')a.voice='';host.querySelectorAll('[data-do="model"]').forEach(item=>{item.classList.remove('is-on');item.setAttribute('aria-pressed','false');item.querySelector('.sx-cast-mark').textContent='';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,item.dataset.id===a.modelChoice));swapDetail();redrawVoice();showChoice();renderSlate();saved();},
+    modelchoice(el){if(el.dataset.id==='persona'&&a.modelChoice==='persona')return;a.modelChoice=a.modelChoice===el.dataset.id?'':el.dataset.id;a.models=[];if(a.modelChoice!=='persona')dropPick();if(a.modelChoice==='none'&&a.voice==='model')a.voice='';host.querySelectorAll('[data-do="model"]').forEach(item=>{item.classList.remove('is-on');item.setAttribute('aria-pressed','false');item.querySelector('.sx-cast-mark').textContent='';});form.querySelectorAll('[data-do="modelchoice"]').forEach(item=>setChip(item,item.dataset.id===a.modelChoice));swapDetail();showChoice();renderSlate();saved();},
     // 맞춤 인물 요청 칸(판 3). 종류를 바꾸면 묻는 칸이 달라져 그 칸만 다시 그리고 누른 단추에 초점을 둔다.
     personakind(el){a.personaRequest.kind=el.dataset.id;redrawPersona(`[data-do="personakind"][data-id="${el.dataset.id}"]`);showChoice();saved();},
     personarelation(el){pickPersona('relation','personarelation',el);},
@@ -613,7 +623,8 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
       redrawSlot(slot);renderSlate();saved();if(step().id==='files')renderMonitor('files');if(slot.persona)showChoice();
     },
   };
-  function syncDatePicks(){const rec=form.querySelector('[data-do="recdate"]');if(rec)rec.setAttribute('aria-pressed',a.date&&a.date===recDay(a)?'true':'false');const free=form.querySelector('[data-do="datefree"]');if(free){free.classList.toggle('is-on',a.dateFree);free.setAttribute('aria-pressed',a.dateFree?'true':'false');}}
+  // 추천 날짜 알약도 「정해진 날짜는 없어요」처럼 고른 차림(is-on)을 바꾼다. 3판 전에는 aria-pressed만 바뀌어 눌러도 고른 것이 보이지 않았다.
+  function syncDatePicks(){const rec=form.querySelector('[data-do="recdate"]');if(rec){const on=!!a.date&&a.date===recDay(a);rec.classList.toggle('is-on',on);rec.setAttribute('aria-pressed',on?'true':'false');}const free=form.querySelector('[data-do="datefree"]');if(free){free.classList.toggle('is-on',a.dateFree);free.setAttribute('aria-pressed',a.dateFree?'true':'false');}}
   // 칸 찾기: 업종 준비물 칸, 또는 맞춤 인물 사진 칸(판 3).
   const slotOf=id=>slotsFor(a.kind).find(item=>item.id===id)||PERSONA_SLOTS.find(item=>item.id===id);
   // 내 모델 인물을 풀면(다른 모델 · 다른 길을 고르면) 그 칩을 뺀다 — 저장하면 서버가 붙임을 지우므로 이 화면에서 다시 고를 수 없다. 다시 쓰려면 내 모델에서 다시 고른다(설계 5-4).
@@ -803,6 +814,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 휴대폰에서 내린 동안 위 로고 줄에 바탕을 깐다(film.css .is-scrolled). 단계를 바꾸면 render가 처음으로 올려 걷힌다.
   $('.sx-q-stage').addEventListener('scroll',event=>host.classList.toggle('is-scrolled',event.currentTarget.scrollTop>24),{passive:true});
   form.addEventListener('toggle',event=>{if(event.target.matches?.('[data-slots-more]'))slotsMoreOpen=event.target.open;},true);
+  form.addEventListener('toggle',event=>{if(event.target.matches?.('[data-cal-box]')){view.calOpen=event.target.open;updateDateAdvice();}},true);
   form.addEventListener('toggle',event=>{if(event.target.matches?.('[data-trust-box]')&&event.target.open)event.target.scrollIntoView?.({block:'start',behavior:reduced()?'auto':'smooth'});},true);
   host.addEventListener('keydown',event=>{
     if(!['ArrowDown','ArrowUp'].includes(event.key)||event.target.getAttribute?.('role')!=='radio')return;

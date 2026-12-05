@@ -20,9 +20,14 @@ test('words to avoid are asked once and the feel to avoid once, both on the fini
   assert.match(more,/bind:'avoidFeel',label:t\('이런 느낌은 피해 주세요 · 선택'\),value:a\.avoidFeel,placeholder:t\('예\) 홈쇼핑 같은 느낌, 과한 표정'\)/);
 });
 
-test('the facts that back the one line sit right under it',()=>{
+// 3판(12-05, 진단 12-03 「같은 질문 세 번」): 「딱 하나만 남긴다면」 칸은 「꼭 들어갈 말」(screenText)에 합쳐 빠졌다.
+// 믿게 할 사실은 누가 찾는지 바로 아래, 접힌 칸에 남고 이름도 요약 줄과 같은 「믿게 할 사실」이 됐다.
+test('the facts that back the message sit right under who it is for, folded',()=>{
   const more=view('more');
-  assert.match(more,/bind:'oneThing'[^\n]*\n\s+field\(\{bind:'facts',label:t\('그 말을 믿게 할 사실 · 선택'\)/);
+  assert.equal(more.includes("bind:'oneThing'"),false,'the one-thing field folded into the words that must appear');
+  assert.match(more,/field\(\{bind:'screenText',label:t\('꼭 들어갈 말'\)/);
+  assert.match(more,/bind:'audience'[^\n]*\n\s+field\(\{bind:'facts',label:t\('믿게 할 사실'\)/);
+  assert.ok(more.indexOf("bind:'facts'")>more.indexOf('<details class="sx-q-more"'),'inside the fold');
   // 저장 칸은 그대로라 서버는 바뀌지 않는다. 요약 줄은 칸과 같은 이름으로 그 칸이 선 화면으로 데려간다(Fable F5).
   assert.equal(emptyAnswers().facts,'');
   const row=briefRows({...emptyAnswers(),facts:'누적 12만 개'}).find(item=>item.key==='믿게 할 사실');
@@ -79,8 +84,9 @@ test('mail typo hints fix only near misses of common addresses, never a real cou
 });
 
 test('every new customer line has its English',()=>{
-  for(const key of ['그 밖에 쓰면 안 되는 말','예) 경쟁사 이름, 이제 쓰지 않는 제품 이름','그 말을 믿게 할 사실 · 선택','예) 홈쇼핑 같은 느낌, 과한 표정','라벨 인쇄 파일이나 브랜드 음악도 있어요','라벨 · 패키지 인쇄 파일도 있어요','브랜드 음악이나 로고 소리도 있어요','내용물 · 먹는 모습','내용물 · 바른 모습',
+  // 3판(12-05): 「그 말을 믿게 할 사실 · 선택」은 받쳐 줄 한 줄 칸이 빠져 「믿게 할 사실」이 됐다(아래 gone 목록).
+  for(const key of ['그 밖에 쓰면 안 되는 말','예) 경쟁사 이름, 이제 쓰지 않는 제품 이름','믿게 할 사실','예) 홈쇼핑 같은 느낌, 과한 표정','라벨 인쇄 파일이나 브랜드 음악도 있어요','라벨 · 패키지 인쇄 파일도 있어요','브랜드 음악이나 로고 소리도 있어요','내용물 · 먹는 모습','내용물 · 바른 모습',
     '따랐을 때의 색, 거품, 단면처럼 안에 든 모습은 겉 사진으로 알 수 없어요. 찍어 둔 게 없으면 한 줄로 적어 주세요.','예) 따르면 색이 진하고 거품이 올라와요',
     '제형의 색과 질감, 바르는 법은 겉 사진으로 알 수 없어요. 찍어 둔 게 없으면 한 줄로 적어 주세요.','예) 손등에 펴 바르면 투명하게 스며들어요'])assert.ok(Object.hasOwn(en,key),key);
-  for(const gone of ['그 밖에 피할 말이나 표현','자랑해도 되는 사실 · 선택','예) 경쟁사 이름, 과한 표정'])assert.ok(!Object.hasOwn(en,gone),gone);
+  for(const gone of ['그 밖에 피할 말이나 표현','자랑해도 되는 사실 · 선택','예) 경쟁사 이름, 과한 표정','그 말을 믿게 할 사실 · 선택'])assert.ok(!Object.hasOwn(en,gone),gone);
 });

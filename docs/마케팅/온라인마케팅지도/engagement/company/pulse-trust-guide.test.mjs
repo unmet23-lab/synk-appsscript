@@ -316,7 +316,8 @@ test('의뢰서 확인 단계: 약관 바로 아래 접이식 안내가 실제 �
   for(const [pkg,real] of [['s15',false],['photo',false],['s15',true]]){
     const html=render('review',{...emptyAnswers(),kind:'food',package:pkg},{flags:{real}});
     assert.match(html,/<p class="sx-small sx-q-terms" data-in>[^<]*<\/p><details class="sx-trust-box" data-trust-box data-in><summary class="sx-small">권리와 안전 안내 보기<\/summary><dl class="sx-trust-list">/,`${pkg}/${real}`);
-    const box=html.slice(html.indexOf('<details class="sx-trust-box"'),html.indexOf('</details>')+10);
+    // 3판(12-05): 확인 화면에 날짜 달력 접이(<details class="sx-q-cal">)가 먼저 서서, 닫는 꼬리는 안내 상자가 시작된 뒤에서 찾는다.
+    const from=html.indexOf('<details class="sx-trust-box"'),box=html.slice(from,html.indexOf('</details>',from)+10);
     assert.equal((box.match(/data-trust-id=/g)||[]).length,5);
     for(const item of trustGuideFor({real}))assert.ok(box.includes(`<dt>${item.q}</dt><dd>${item.a}</dd>`),item.id);
     assert.equal(box.includes('실존 인물을 닮게 만드는 요청은 받지 않아요'),!real);

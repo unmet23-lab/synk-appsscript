@@ -1,5 +1,5 @@
 import {CASTING_MODELS,modelLooks} from './casting-catalog.mjs';
-import {KINDS,MODEL_LINES,briefRows,slotsFor,emptyAnswers,ratioOf,pkgOf,PACKAGES,price,channelText} from './request-data.mjs';
+import {KINDS,MODEL_LINES,briefRows,slotsFor,needOf,emptyAnswers,ratioOf,pkgOf,PACKAGES,price,channelText} from './request-data.mjs';
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {castingOf,MODEL_OPTIONAL_CHOICES} from './casting-choice.mjs';
 import {personaModel,personaJournal,personaFace} from './persona-view.mjs';
@@ -564,7 +564,8 @@ export function deskChecks(p){
   const a=filled(r),files=r.files||[],checks=[];
   for(const slot of slotsFor(a.kind).filter(slot=>slot.need)){
     const got=files.filter(file=>file.slot===slot.id),none=a.slots?.[slot.id]?.none;
-    checks.push(got.length?{ok:true,label:`${slot.label} ${got.length}개를 받았어요`}:{ok:false,label:`${slot.label}이 없어요`,note:none?'손님이 지금 없다고 표시했어요.':'비워 두고 보냈어요.'});
+    // 3판(12-05): 페이지 주소를 적은 손님에게 사진 칸은 「있으면」이었다 — 비어 있어도 손님이 빠뜨린 것이 아니라 주소에서 가져올 몫이다.
+    checks.push(got.length?{ok:true,label:`${slot.label} ${got.length}개를 받았어요`}:{ok:false,label:`${slot.label}이 없어요`,note:!needOf(a,slot)?'손님이 적은 페이지 주소에 사진이 있어요. 거기 사진을 먼저 쓰고, 모자라면 여쭤요.':none?'손님이 지금 없다고 표시했어요.':'비워 두고 보냈어요.'});
   }
   checks.push(a.channels?.length?{ok:true,label:'올릴 곳을 알려 주셨어요'}:{ok:false,label:'올릴 곳이 비어 있어요',note:'저희가 제안해요.'});
   const direction=r.directionProposal,casting=castingOf({...r,answers:a},p.studio?.strategy?.data?.castingSelection);

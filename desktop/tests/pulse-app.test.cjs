@@ -109,6 +109,10 @@ test('the PULSE window background is the customer app page colour',{skip:!fs.exi
   assert.match(html,/<html[^>]*class="sx"/);assert.equal(html.match(/<meta name="theme-color" content="(#[0-9a-f]{6})">/i)?.[1].toLowerCase(),PULSE_WINDOW_BACKGROUND);
   const page=css.match(/:where\(html\.sx\),:where\(html\.sx\) body\{margin:0;background:#([0-9a-f]{3}|[0-9a-f]{6});/i)?.[1].toLowerCase();
   assert.equal(page&&'#'+(page.length===3?[...page].map(c=>c+c).join(''):page),PULSE_WINDOW_BACKGROUND,'film.css page background');
+  // The installed web app paints the manifest colours (splash and title bar) before the page runs.
+  const manifest=JSON.parse(fs.readFileSync(path.join(CUSTOMER_PAGE,'manifest.webmanifest'),'utf8'));
+  assert.equal(String(manifest.background_color).toLowerCase(),PULSE_WINDOW_BACKGROUND,'manifest background_color');
+  assert.equal(String(manifest.theme_color).toLowerCase(),PULSE_WINDOW_BACKGROUND,'manifest theme_color');
 });
 test('opening creates an independent sandboxed window with only its private preload and waits for loading, with duplicate opens joined',async()=>{
   let done;const f=fixture({load:()=>new Promise(resolve=>{done=resolve;})});let completed=false;

@@ -55,7 +55,8 @@ test('request tabs: a photo order has no voice — no brief line, nothing sent, 
   assert.doesNotThrow(()=>normalizeRequestAnswers(answersForServer(photo)));
   assert.ok(BOLD.find(item=>item.id==='twist').photoNote&&!/두 안/.test(BOLD.find(item=>item.id==='twist').photoNote));
   const flow=await readFile(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
-  assert.ok(flow.includes("const voiceBlock=a=>pkgOf(a)?.photo?'':"),'no voice question for photos');
+  // 3판(12-05, 진단 12-03 「흐름 줄이기」): 의뢰서는 목소리를 아예 묻지 않는다. 방향 두 안을 보신 뒤에 정한다. 옛 초안의 목소리 값만 위 줄처럼 요약과 서버로 간다.
+  assert.equal(/voiceBlock|data-do="voice"/.test(flow),false,'no voice question in the form, for photos or films');
   assert.ok(flow.includes("const group=slotsFor(a.kind),slots=group.filter(slot=>slot.id!=='sound'||!pkgOf(a)?.photo||filesOf(a,slot.id).length);"),'no sound slot for photos, unless a sound file is already there to see and remove');
   // 걸러 낸 배열은 늘 새 배열이라, 제품 묶음의 크기 칸은 거르기 전 묶음으로 정한다(11-14 다시 검수 P1: 크기 칸이 모든 구성에서 사라졌다).
   // 11-21: 음료 · 화장품은 slotsFor가 칸 이름을 바꾼 새 배열을 돌려준다 — 크기 칸은 배열이 아니라 업종 묶음 이름으로 정한다.
@@ -64,12 +65,13 @@ test('request tabs: a photo order has no voice — no brief line, nothing sent, 
   const css=await readFile(new URL('./public/pulse-app/film.css',import.meta.url),'utf8');
   assert.ok(css.includes('.sx-q[data-step=words] .sx-q-view:has([data-notice-line]:not([hidden]))>.sx-q-cap{display:none}'),'the caption gives way to the notice line on narrow screens');
 });
-// 「사람 없이」에서 숨긴 「모델이 직접 말해요」 칩은 사람이 다시 나오게 되면(모델 카드를 고르거나 다른 칩으로 바꾸면) 돌아와야 한다(11-13 화면 검수 A1).
-test('request tabs: the voice chips are redrawn whenever who appears changes',async()=>{
+// 11-13 화면 검수 A1의 「목소리 칩 다시 그리기」는 3판(12-05)에서 목소리 질문이 의뢰서에서 빠져 다시 그릴 칩이 없다.
+// 「사람 없이」가 사람만 낼 수 있는 목소리를 지우는 것은 옛 초안 값이 남아 있을 수 있어 그대로 지킨다.
+test('request tabs: no voice chips are left to redraw, and 「사람 없이」 still clears a voice only a person can give',async()=>{
   const flow=await readFile(new URL('./public/pulse-app/request-flow.mjs',import.meta.url),'utf8');
   const handler=name=>flow.split('\n').find(line=>line.trimStart().startsWith(name+'(el){'))||'';
-  assert.match(handler('model'),/a\.modelChoice='';dropPick\(\);swapDetail\(\);redrawVoice\(\);/,'picking a model card brings the chip back');
-  assert.match(handler('modelchoice'),/swapDetail\(\);redrawVoice\(\);/);
+  assert.equal(flow.includes('redrawVoice'),false);
+  assert.match(handler('model'),/a\.modelChoice='';dropPick\(\);swapDetail\(\);/,'picking a model card clears the who-appears chips');
   assert.match(handler('modelchoice'),/if\(a\.modelChoice==='none'&&a\.voice==='model'\)a\.voice='';/,'「사람 없이」 clears a voice only a person can give');
 });
 test('answers survive leaving and coming back: page, server, page, server',()=>{

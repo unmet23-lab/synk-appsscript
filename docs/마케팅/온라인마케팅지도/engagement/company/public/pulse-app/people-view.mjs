@@ -137,5 +137,5 @@ export function peopleScreen({status='ready',entries=[],kind='',filter='all',pre
     <p class="sx-body sx-ppl-lead">${esc(lead)}</p>${list.length?'':chips}</header>
     ${mineBlock}
     ${list.length?chips:''}${roster}
-    <footer class="sx-ppl-end">${preview?'':`<button type="button" class="sx-go" data-room-go="room"><span>${esc(t('고객 방으로'))}</span>${arrow}</button>`}</footer>`);
+    <footer class="sx-ppl-end">${preview?'':`<button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button>`}</footer>`);
 }

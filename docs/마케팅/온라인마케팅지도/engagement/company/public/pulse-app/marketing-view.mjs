@@ -270,7 +270,7 @@ export function marketingScreen(m){
   const kicker=`<p class="sx-kicker sx-mk-kicker">${esc(t('마케팅 성과'))}</p>`;
   if(!m||m.status==='loading'||m.status==='idle')return page(`${kicker}<p class="sx-small sx-mk-wait" role="status">${esc(t('리포트를 불러오고 있어요.'))}</p>`);
   if(m.status==='error')return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('리포트를 불러오지 못했어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('인터넷 연결을 확인한 뒤 다시 불러와 주세요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go is-solid" data-mk-do="retry"><span>${esc(t('다시 불러오기'))}</span>${arrow}</button></div>`);
-  if(!m.heads.length)return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('아직 잰 것이 없어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('고객 방으로'))}</span>${arrow}</button></div>`);
+  if(!m.heads.length)return page(`${kicker}<h1 class="sx-display sx-mk-headline" data-room-title>${esc(t('아직 잰 것이 없어요'))}</h1><p class="sx-body sx-mk-lead">${esc(t('첫 회차를 재면 이번 달 한 장과 함께 AI 검색 노출, 경쟁사 광고, 표기와 규제 검수 리포트가 여기에 올라와요.'))}</p><div class="sx-mk-act"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></div>`);
   const sections=MARKETING_ORDER.slice(1).map(kind=>({head:m.heads.find(item=>item.kind===kind&&item.runId===m.picks[kind])})).filter(item=>item.head);
   // 판매 결과가 있으면 맨 앞에 둔다. 판매 결과만 있는 프로젝트에는 「이번 달 한 장」 자리를 그리지 않는다.
   const sale=m.heads.find(item=>item.kind==='sales'&&item.runId===m.picks.sales),memoToo=!sale||sections.length>0||m.heads.some(item=>item.kind==='memo');
@@ -284,4 +284,4 @@ function jumpBar(m,sections,sale){
   return `<nav class="sx-mk-jump" aria-label="${esc(t('리포트로 바로 가기'))}"><ol>${items.map(([kind,label])=>`<li><button type="button" data-mk-jump="${esc(kind)}">${esc(label)}</button></li>`).join('')}</ol></nav>`;
 }
 // 칸 끝(11-18): 긴 리포트를 다 읽은 뒤 돌아갈 곳. 고객 방은 머리의 프로젝트 이름으로도 가지만 휴대폰에서는 잘 보이지 않는다.
-const pageEnd=()=>`<footer class="sx-mk-end"><button type="button" class="sx-link" data-mk-jump="top">${esc(t('맨 위로'))}</button><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('고객 방으로'))}</span>${arrow}</button></footer>`;
+const pageEnd=()=>`<footer class="sx-mk-end"><button type="button" class="sx-link" data-mk-jump="top">${esc(t('맨 위로'))}</button><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span>${arrow}</button></footer>`;
