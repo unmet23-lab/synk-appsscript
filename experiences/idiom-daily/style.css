@@ -85,6 +85,26 @@ main{max-width:520px;margin:0 auto;padding:18px 20px calc(36px + env(safe-area-i
 .ex{margin:0;font-size:16px;line-height:1.6;font-weight:550}
 .ex b{font-weight:900}
 .say{margin:0;font-size:18px;font-weight:850;letter-spacing:-.01em}
+/* 따라 말해 봐요: ① 문장과 듣기 ② 내 목소리로 말해 보기 ③ 천천히와 안내 글 */
+.listen{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:10px}
+.hear{display:inline-flex;align-items:center;gap:8px;min-height:46px;margin:0;padding:10px 20px;border:0;border-radius:12px;background:var(--brand);box-shadow:var(--felt-press);color:#fff;font:inherit;font-size:16px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.hear:active{transform:translateY(2px);box-shadow:inset 0 2px 5px rgba(16,19,26,.3)}
+.hear .en{display:inline;margin:0;color:rgba(255,255,255,.82);font-size:12px}
+.slow{display:inline-flex;align-items:center;gap:6px;min-height:44px;margin:0;padding:8px 10px;border:0;background:none;color:var(--brand-ink);font:inherit;font-size:15px;font-weight:750;cursor:pointer;touch-action:manipulation}
+.slow .en{display:inline;margin:0;font-size:12px;color:var(--faint)}
+.rec{margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.rec-go{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;min-height:48px;margin:0;padding:10px 16px;border:0;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1.5px rgba(16,19,26,.16),0 1px 1px rgba(16,19,26,.06);color:var(--ink);font:inherit;font-size:16px;font-weight:800;cursor:pointer;touch-action:manipulation}
+.rec-go .en{display:inline;margin:0;font-size:12px}
+.rec-again{display:flex;align-items:center;gap:6px}
+.rec-again .rec-go{flex:1 1 auto;width:auto}
+.rec-bar{display:block;height:6px;margin-top:8px;border-radius:3px;background:#e3e5e8;overflow:hidden}
+.rec-bar i{display:block;height:100%;background:var(--ink);transform:scaleX(0);transform-origin:left center;animation:fill linear forwards}
+@keyframes fill{to{transform:scaleX(1)}}
+.rec-note{margin:8px 0 0;font-size:12px;line-height:1.5;font-weight:650;color:var(--muted)}
+.rec-note .en{margin-top:1px;font-size:11px}
+.rec-wait{margin:0;font-size:15px;line-height:1.5;font-weight:750;color:var(--ink)}
+.rec-hint{margin:6px 0 0;font-size:13px;line-height:1.5;font-weight:650;color:var(--muted)}
+.rec-wait .en,.rec-hint .en{font-size:12px}
 .src{display:inline-block;margin-top:12px;padding:4px 0;font-size:12px;font-weight:650;color:var(--muted);text-decoration:none}
 .src:hover{color:var(--ink)}
 
@@ -110,6 +130,9 @@ main{max-width:520px;margin:0 auto;padding:18px 20px calc(36px + env(safe-area-i
 .week .today b{font-weight:850}
 .learned{margin:0;padding:0;list-style:none;display:grid;gap:4px}
 .learned li{padding:11px 12px;border-radius:14px;background:#fff}
+.learned li{position:relative}
+.learned li:has(.mini){padding-right:64px}
+.learned .mini{position:absolute;top:4px;right:4px;font-size:14px}
 .learned .w{display:block;font-size:17px;font-weight:850;letter-spacing:-.02em}
 .learned .m{display:block;margin-top:2px;font-size:14px;font-weight:600;color:var(--ink)}
 .learned .again{display:block;margin-top:4px;font-size:13px;font-weight:750;color:var(--pop-deep)}

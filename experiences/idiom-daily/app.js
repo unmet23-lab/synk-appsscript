@@ -47,6 +47,137 @@ function icon(kind) {
   return svg;
 }
 
+// ── 듣기와 내 목소리 ─────────────────────────────────────────────
+// 소리는 손님이 누를 때만 난다. 오디오 요소 하나에 src만 바꿔 틀고, 내 녹음은 이 기기 메모리에만 둔다(서버로 보내지 않는다).
+const player = new Audio();
+player.preload = 'none';
+const REC_MAX = 6000;
+const canRecord = !!(window.MediaRecorder && navigator.mediaDevices && navigator.mediaDevices.getUserMedia);
+let sayGen = 0; // 문제를 넘기면 늘어난다. 늦게 온 허락과 이어 듣기는 이 값이 바뀌었으면 멈춘다
+let rec = null; // { recorder, stream, timer }
+let myUrl = null;
+let playGen = 0;
+
+function stopStream(stream) { if (stream) for (const t of stream.getTracks()) t.stop(); }
+function resetSay() {
+  sayGen += 1;
+  playGen += 1;
+  player.pause();
+  player.onended = null;
+  if (rec) {
+    clearTimeout(rec.timer);
+    rec.recorder.onstop = null;
+    if (rec.recorder.state !== 'inactive') { try { rec.recorder.stop(); } catch {} }
+    stopStream(rec.stream);
+    rec = null;
+  }
+  if (myUrl) { URL.revokeObjectURL(myUrl); myUrl = null; }
+}
+// 차례대로 튼다. 다른 소리를 누르면 앞 차례는 멈춘다. 손님이 누른 순간이 아니라 브라우저가 재생을 막으면 false
+async function playList(urls) {
+  const mine = ++playGen;
+  for (const url of urls) {
+    if (mine !== playGen) return true;
+    player.pause();
+    player.src = url;
+    try { await player.play(); } catch (e) { return !(e && e.name === 'NotAllowedError'); }
+    await new Promise((ok) => { player.onended = ok; player.onpause = ok; });
+    if (mine !== playGen) return true;
+    player.onended = null;
+    player.onpause = null;
+  }
+  return true;
+}
+function recType() {
+  for (const t of ['audio/webm;codecs=opus', 'audio/mp4', 'audio/webm', 'audio/ogg;codecs=opus']) {
+    if (MediaRecorder.isTypeSupported && MediaRecorder.isTypeSupported(t)) return t;
+  }
+  return '';
+}
+
+// 답한 뒤 칸의 「따라 말해 봐요」: 문장 + 듣기 · 천천히, 그 아래 내 목소리로 말해 보기
+function sayBlock(item) {
+  const audio = item.example.audio;
+  const sentence = h('p', { class: 'say', lang: 'ko' }, item.example.say);
+  if (!audio || !audio.normal) return [sentence];
+  const listen = h('div', { class: 'listen' },
+    h('button', { type: 'button', class: 'hear', onclick: () => playList([audio.normal]) },
+      '듣기', h('span', { class: 'en', lang: 'en' }, 'Listen')),
+    audio.slow ? h('button', { type: 'button', class: 'slow', onclick: () => playList([audio.slow]) },
+      '천천히', h('span', { class: 'en', lang: 'en' }, 'Slower')) : null);
+  if (!canRecord) return [sentence, listen];
+  const slot = h('div', { class: 'rec', 'aria-live': 'polite' });
+  const gen = sayGen;
+  const compare = async () => {
+    const ok = await playList([audio.normal, myUrl]);
+    if (gen !== sayGen) return;
+    if (!ok) { showAfter(true); return; }
+  };
+  const recordButton = (label, enLabel) => h('button', { type: 'button', class: 'rec-go', onclick: start }, label, h('span', { class: 'en', lang: 'en' }, enLabel));
+  const note = () => h('p', { class: 'rec-note' }, '녹음은 이 기기 밖으로 나가지 않아요', en('Your recording stays on this device.'));
+  function showIdle() { slot.replaceChildren(recordButton('내 목소리로 말해 보기', 'Say it yourself'), note()); }
+  function showAfter(blocked) {
+    slot.replaceChildren(
+      h('div', { class: 'rec-again' },
+        blocked
+          ? h('button', { type: 'button', class: 'rec-go', onclick: async () => { const ok = await playList([audio.normal, myUrl]); if (ok) showAfter(false); } },
+            '견주어 듣기', h('span', { class: 'en', lang: 'en' }, 'Play both'))
+          : h('button', { type: 'button', class: 'rec-go', onclick: compare }, '다시 견주기', h('span', { class: 'en', lang: 'en' }, 'Play both again')),
+        blocked ? null : h('button', { type: 'button', class: 'slow', onclick: start }, '다시 녹음', h('span', { class: 'en', lang: 'en' }, 'Record again'))),
+      note());
+  }
+  async function start() {
+    if (gen !== sayGen) return;
+    playGen += 1;
+    player.pause();
+    const wait = h('p', { class: 'rec-wait' }, '마이크 허락을 기다리고 있어요', en('Waiting for microphone permission.'));
+    slot.replaceChildren(wait);
+    // 허락 창을 천천히 읽는 손님이 많다. 시간이 지나도 기다림을 거두지 않고, 5초 뒤에 한 줄만 덧붙인다
+    const hint = setTimeout(() => {
+      if (gen === sayGen && wait.isConnected) wait.after(h('p', { class: 'rec-hint' }, '이 앱 안에서 녹음이 안 되면 듣기만 해도 돼요', en('If recording doesn’t work in this app, just listen.')));
+    }, 5000);
+    let stream;
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    } catch {
+      clearTimeout(hint);
+      if (gen !== sayGen) return;
+      slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      return;
+    }
+    clearTimeout(hint);
+    // 허락이 늦게 왔는데 이미 다음 문제로 갔으면 마이크를 곧바로 닫고 녹음하지 않는다
+    if (gen !== sayGen) { stopStream(stream); return; }
+    const type = recType();
+    let recorder;
+    try { recorder = new MediaRecorder(stream, type ? { mimeType: type } : undefined); } catch {
+      stopStream(stream);
+      slot.replaceChildren(h('p', { class: 'rec-wait' }, '이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요', en('Recording isn’t available here. Listening still works.')));
+      return;
+    }
+    const chunks = [];
+    recorder.ondataavailable = (e) => { if (e.data && e.data.size) chunks.push(e.data); };
+    recorder.onstop = () => {
+      stopStream(stream);
+      if (rec && rec.recorder === recorder) { clearTimeout(rec.timer); rec = null; }
+      if (gen !== sayGen) return;
+      if (myUrl) URL.revokeObjectURL(myUrl);
+      myUrl = URL.createObjectURL(new Blob(chunks, { type: recorder.mimeType || type || 'audio/webm' }));
+      showAfter(false);
+      compare();
+    };
+    const stop = () => { if (recorder.state !== 'inactive') recorder.stop(); stopStream(stream); };
+    const bar = h('span', { class: 'rec-bar', 'aria-hidden': 'true' }, h('i', { style: `animation-duration:${REC_MAX}ms` }));
+    slot.replaceChildren(
+      h('button', { type: 'button', class: 'rec-go on', onclick: stop }, '멈추기', h('span', { class: 'en', lang: 'en' }, 'Stop')),
+      bar, note());
+    rec = { recorder, stream, timer: setTimeout(stop, REC_MAX) };
+    recorder.start();
+  }
+  showIdle();
+  return [sentence, listen, slot];
+}
+
 let items = [];
 let byId = new Map();
 let store;
@@ -92,6 +223,7 @@ function questionHead(item, q) {
 }
 
 function renderQuestion(index) {
+  resetSay();
   const day = state.days[today];
   const q = day.q[index];
   const item = byId.get(q.id);
@@ -148,7 +280,7 @@ function pick(index, item, q, options, buttons, opt) {
     h('span', { class: 'lbl' }, '이렇게 써요 ', h('span', { lang: 'en' }, 'Example')),
     h('p', { class: 'ex' }, exampleParts(item.example.ko).map((p) => (p.key ? h('b', {}, p.text) : p.text))),
     h('span', { class: 'lbl' }, '따라 말해 봐요 ', h('span', { lang: 'en' }, 'Say it')),
-    h('p', { class: 'say', lang: 'ko' }, item.example.say),
+    ...sayBlock(item),
     h('a', { class: 'src', href: item.dict.url, target: '_blank', rel: 'noopener' }, `${item.dict.source}에서 보기 ↗`));
   app.querySelector('.q').append(after, next);
   app.querySelector('.top').replaceWith(top(day, null));
@@ -169,6 +301,7 @@ function scoreLine(n) {
 }
 
 function renderDone() {
+  resetSay();
   const day = state.days[today];
   const n = score(day);
   const week = weekStamps(state, today);
@@ -198,7 +331,9 @@ function renderDone() {
       h('ul', { class: 'learned' },
         day.q.map((q, i) => {
           const item = byId.get(q.id);
+          const audio = item.example.audio;
           return h('li', {},
+            audio && audio.normal ? h('button', { type: 'button', class: 'slow mini', 'aria-label': `「${item.example.say}」 듣기`, onclick: () => playList([audio.normal]) }, '듣기') : null,
             h('span', { class: 'w' }, item.idiom),
             h('span', { class: 'm' }, item.answer),
             day.a[i] === false ? h('span', { class: 'again' }, '곧 다시 나와요') : null);

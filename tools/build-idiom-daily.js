@@ -6,11 +6,17 @@
  *   node tools/build-idiom-daily.js            data.json을 새로 쓴다
  *   node tools/build-idiom-daily.js --check    data.json이 지금 은행에서 뽑은 것과 같은지만 본다(다르면 종료 코드 1)
  *   node tools/build-idiom-daily.js --fonts    퀴즈에 쓰는 SUIT와 Inter Tight 웹 글꼴을 assets/에 다시 만든다
+ *   node tools/build-idiom-daily.js --say      「따라 말해 봐요」 문장의 굽기 계획 둘(보통 · 천천히)을 qa/say/에 쓰고,
+ *                                              구운 줄 wav가 다 있으면 assets/say/<열쇠>.mp3 · <열쇠>-slow.mp3(64k 모노, 꼬리표 없음)로 싼다
+ *
+ * 소리 열쇠는 example.say 글에서 정해지는 짧은 고정 값이다. 글이 바뀌면 열쇠가 바뀌어 --check가 옛 소리를 잡는다.
+ * 보통은 승인된 목소리 「하나」의 설정 그대로(tempo 0.9 · seed 1003), 천천히는 tempo 0.8로 따로 굽는다(ffmpeg로 늦추지 않는다).
  *
  * 은행 파일은 읽기만 한다. 「상태」가 「쓸 수 있음」 또는 「씀」이고, 쓰는 칸(관용구 · 글자그대로 · 보기 · 사전 · 예문)이
  * 모두 있는 문제만 넣는다. 칸이 빠진 문제는 이름과 빠진 칸을 알리고 건너뛴다.
  */
 const fs = require('node:fs');
+const crypto = require('node:crypto');
 const path = require('node:path');
 const { execFileSync } = require('node:child_process');
 
@@ -22,6 +28,23 @@ const SUIT_SRC = path.join(ROOT, 'docs', '브랜드_폰트', 'SUIT', 'SUIT-Varia
 const INTER_SRC = path.join(ROOT, 'experiences', 'learning-hub', 'assets', 'InterTight-700.woff2');
 
 const USE = new Set(['쓸 수 있음', '씀']);
+
+// 따라 말할 문장의 소리(원어민 목소리 「하나」, experiences/hangul-stage/assets/voice/voices.json의 승인 설정)
+const SAY_DIR = path.join(OUT_DIR, 'assets', 'say');
+const PLAN_DIR = path.join(OUT_DIR, 'qa', 'say');
+const LINE_DIR = path.join(ROOT, '.tmp', 'idiom-say');
+const VOICE = { id: 'tc_61659cc118732016a95fe7c6', name: '하나' };
+const SAY = {
+  normal: { suffix: '', tempo: 0.9 },
+  slow: { suffix: '-slow', tempo: 0.8 },
+};
+// 받아쓰기에서 다른 말로 들린 줄만 seed를 바꿔 다시 굽는다(열쇠: 판 → 소리 열쇠 → seed). 판정은 qa/say-check.md
+const SAY_SEED = { normal: {}, slow: {} };
+const sayKey = (text) => crypto.createHash('sha256').update(String(text).normalize('NFC').trim(), 'utf8').digest('hex').slice(0, 10);
+const sayAudio = (text) => {
+  const key = sayKey(text);
+  return { normal: `assets/say/${key}${SAY.normal.suffix}.mp3`, slow: `assets/say/${key}${SAY.slow.suffix}.mp3` };
+};
 
 // 다의어에서 보기 「정답」과 맞는 사전 뜻의 차례(0부터). 적지 않은 관용구는 첫 뜻을 쓴다.
 const SENSE = { '도토리 키 재기': 1, '하늘이 노랗다': 1 };
@@ -108,7 +131,7 @@ function build() {
         source: q['사전']['출처'],
         url: q['사전']['주소'],
       },
-      example: { ko: q['예문']['ko'], say: q['예문']['따라말'] },
+      example: { ko: q['예문']['ko'], say: q['예문']['따라말'], audio: sayAudio(q['예문']['따라말']) },
     });
   }
   items.forEach((it, i) => { it.blankWrong = blankWrong(items, i); });
@@ -165,15 +188,113 @@ function fonts() {
   }
 }
 
+// 소리 칸이 가리키는 파일이 다 있는지, 가리키지 않는 파일이 남았는지 본다(글이 바뀌면 열쇠가 바뀌어 옛 소리가 남는 것으로 잡힌다)
+function sayProblems(items) {
+  const want = new Set();
+  const problems = [];
+  for (const it of items) {
+    for (const rel of Object.values(it.example.audio || {})) {
+      want.add(path.basename(rel));
+      const file = path.join(OUT_DIR, rel);
+      if (!fs.existsSync(file) || fs.statSync(file).size === 0) problems.push(`소리 없음: ${rel} (${it.idiom} 「${it.example.say}」)`);
+    }
+  }
+  const have = fs.existsSync(SAY_DIR) ? fs.readdirSync(SAY_DIR) : [];
+  for (const name of have) if (!want.has(name)) problems.push(`옛 소리 또는 남는 파일: assets/say/${name}`);
+  return problems;
+}
+
+function sayPlans(items) {
+  fs.mkdirSync(PLAN_DIR, { recursive: true });
+  const plans = {};
+  for (const [name, v] of Object.entries(SAY)) {
+    const out = path.join(LINE_DIR, name);
+    const seen = new Set();
+    const lines = [];
+    for (const it of items) {
+      const id = sayKey(it.example.say);
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const seed = SAY_SEED[name][id];
+      lines.push({ id, text: it.example.say, ...(seed ? { seed } : {}) });
+    }
+    const plan = {
+      voice: VOICE,
+      defaults: { model: 'ssfm-v30', lang: 'ko', emotion: 'normal', intensity: 1, tempo: v.tempo, seed: 1003, lufs: -17 },
+      out: path.relative(PLAN_DIR, out).split(path.sep).join('/'),
+      trim: 'both',
+      lines,
+      // 받아쓰기 대조용으로 문장 사이를 넉넉히 띄운 이어 붙인 판
+      take: { lead: 0.5, gap: 1.2, tail: 0.8, wav: path.relative(PLAN_DIR, path.join(LINE_DIR, `take-${name}.wav`)).split(path.sep).join('/') },
+    };
+    const file = path.join(PLAN_DIR, `plan-${name}.json`);
+    const body = JSON.stringify(plan, null, 1) + '\n';
+    if (!fs.existsSync(file) || fs.readFileSync(file, 'utf8').replace(/\r\n/g, '\n') !== body) fs.writeFileSync(file, body, 'utf8');
+    plans[name] = { file, out, lines };
+  }
+  return plans;
+}
+
+function packSay(items) {
+  const plans = sayPlans(items);
+  const missing = [];
+  for (const [name, p] of Object.entries(plans)) {
+    for (const l of p.lines) if (!fs.existsSync(path.join(p.out, `${l.id}.wav`))) missing.push(`${name}/${l.id}`);
+  }
+  for (const p of Object.values(plans)) console.log(`굽기 계획: ${path.relative(ROOT, p.file)} (${p.lines.length}줄)`);
+  if (missing.length) {
+    console.log(`아직 굽지 않은 줄 ${missing.length}개. 미리보기: node tools/나레이션굽기.mjs <계획>  굽기: --굽기 를 붙인다. 다 구운 뒤 --say 를 다시 실행하면 mp3로 싼다.`);
+    return;
+  }
+  fs.mkdirSync(SAY_DIR, { recursive: true });
+  const want = new Set();
+  for (const it of items) {
+    const key = sayKey(it.example.say);
+    for (const [name, v] of Object.entries(SAY)) {
+      const rel = it.example.audio[name];
+      const out = path.join(OUT_DIR, rel);
+      want.add(path.basename(rel));
+      const wav = path.join(plans[name].out, `${key}.wav`);
+      const temp = path.join(SAY_DIR, `.${key}${v.suffix}.tmp.mp3`);
+      const packed = path.join(SAY_DIR, `.${key}${v.suffix}.pack.mp3`);
+      try {
+        execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-nostdin', '-i', wav, '-ac', '1', '-ar', '44100',
+          '-c:a', 'libmp3lame', '-b:a', '64k', temp], { stdio: 'inherit' });
+        // 꼬리표에 만든 도구 이름이 남지 않게 다시 싼다(현장 카드 DEP-WEB-05)
+        execFileSync('ffmpeg', ['-y', '-hide_banner', '-loglevel', 'error', '-nostdin', '-i', temp, '-map', '0', '-c', 'copy', '-map_metadata', '-1',
+          '-fflags', '+bitexact', '-write_xing', '0', '-id3v2_version', '0', packed], { stdio: 'inherit' });
+        const bytes = fs.readFileSync(packed);
+        if (!fs.existsSync(out) || !bytes.equals(fs.readFileSync(out))) fs.renameSync(packed, out);
+      } finally {
+        fs.rmSync(temp, { force: true });
+        fs.rmSync(packed, { force: true });
+      }
+    }
+  }
+  for (const name of fs.readdirSync(SAY_DIR)) if (!want.has(name)) fs.rmSync(path.join(SAY_DIR, name), { force: true });
+  console.log(`소리: ${want.size}개를 assets/say/에 쌌어요.`);
+}
+
 function main() {
   const args = process.argv.slice(2);
   if (args.includes('--fonts')) return fonts();
+  if (args.includes('--say')) return packSay(build().data.items);
   const result = build();
   const next = serializeData(result.data);
   const now = fs.existsSync(OUT) ? fs.readFileSync(OUT, 'utf8').replace(/\r\n/g, '\n') : '';
   report(result);
   if (now === next) {
     console.log('data.json이 은행과 같아요.');
+    if (args.includes('--check')) {
+      const problems = sayProblems(result.data.items);
+      if (problems.length) {
+        console.error(`소리 파일이 data.json과 맞지 않아요(${problems.length}건). node tools/build-idiom-daily.js --say 로 굽기 계획을 만들고 구운 뒤 다시 싸세요.`);
+        for (const p of problems.slice(0, 20)) console.error(`  - ${p}`);
+        process.exitCode = 1;
+        return;
+      }
+      console.log('소리 파일도 data.json과 맞아요.');
+    }
     return;
   }
   if (args.includes('--check')) {

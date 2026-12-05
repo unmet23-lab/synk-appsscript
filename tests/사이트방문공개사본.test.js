@@ -481,3 +481,40 @@ test('img와 source의 srcset 후보마다 공개 사본에 있는 자산인지 
   // 무한대로 넘치는 배율은 0보다 큰 유한 배율이 아니다.
   assert.throws(() => srcset주소들('./a.png 1e400x'), /srcset/);
 });
+
+test('관용구 사본은 data.json이 가리키는 소리만 싣고, 소리 폴더가 어긋나면 멈추며, 다른 화면은 필수폴더가 없다', async t => {
+  const { 공개사본, 화면규칙 } = await 공개도구;
+  assert.deepEqual(화면규칙.get(관용구).필수폴더, ['assets/say']);
+  for (const [쪽, 규칙] of 화면규칙) if (쪽 !== 관용구) assert.equal(규칙.필수폴더, undefined, 쪽);
+  const { 폴더, 기준, 출력 } = 시험자리(t);
+  const 원본 = path.join(폴더, '소스');
+  fs.cpSync(path.resolve(__dirname, '../experiences/idiom-daily'), 원본, { recursive: true });
+  const 자료 = JSON.parse(fs.readFileSync(path.join(원본, 'data.json'), 'utf8'));
+  const 가리킴 = [...new Set(자료.items.flatMap(it => Object.values(it.example.audio)))].map(x => path.posix.basename(x)).sort();
+  assert.equal(가리킴.length, 자료.items.length * 2);
+  공개사본({ 원본, 기준, 출력, 경로: 관용구 });
+  const 실린 = fs.readdirSync(path.join(출력, 'korean/idioms/assets/say')).sort();
+  assert.deepEqual(실린, 가리킴);
+  for (const 이름 of 실린.slice(0, 3)) {
+    assert.deepEqual(fs.readFileSync(path.join(출력, 'korean/idioms/assets/say', 이름)), fs.readFileSync(path.join(원본, 'assets/say', 이름)));
+  }
+  const 소리 = path.join(원본, 'assets/say');
+  let 차례 = 0;
+  const 다시 = 이유 => {
+    차례 += 1;
+    assert.throws(() => 공개사본({ 원본, 기준, 출력: path.join(폴더, '다시' + 차례), 경로: 관용구 }), 이유);
+  };
+  fs.writeFileSync(path.join(소리, 'notes.txt'), 'x');
+  다시(/mp3가 아닌/);
+  fs.rmSync(path.join(소리, 'notes.txt'));
+  fs.writeFileSync(path.join(소리, 'ffffffffff.mp3'), 'x');
+  다시(/가리키지 않는/);
+  fs.rmSync(path.join(소리, 'ffffffffff.mp3'));
+  const 빠질 = path.join(소리, 가리킴[0]);
+  const 바이트 = fs.readFileSync(빠질);
+  fs.rmSync(빠질);
+  다시(/소리 파일이 assets\/say에 없습니다/);
+  fs.writeFileSync(빠질, 바이트);
+  fs.rmSync(소리, { recursive: true, force: true });
+  다시(/폴더를 읽을 수 없습니다/);
+});

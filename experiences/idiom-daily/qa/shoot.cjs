@@ -12,7 +12,8 @@ const { 화면시험, 닫기 } = require('../../../tools/lib/화면시험.cjs');
 const ROOT = path.resolve(__dirname, '..');
 const OUT = __dirname;
 const TODAY = '2026-12-02';
-const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2' };
+const TYPES = { '.html': 'text/html; charset=utf-8', '.css': 'text/css', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.woff2': 'font/woff2', '.mp3': 'audio/mpeg' };
+const SAY_OUT = path.join(__dirname, 'hear-and-say-20261205');
 const KEY = 'synk.idiomDaily.v1';
 
 function serve() {
@@ -70,6 +71,212 @@ async function newPage(browser, base, seed, opts = {}) {
   await page.goto(base, { waitUntil: 'networkidle' });
   await page.evaluate(() => document.fonts.ready);
   return { ctx, page, errors };
+}
+
+// ── 듣기 · 천천히 · 내 목소리 녹음과 이어 듣기(가짜 마이크) ─────────────────
+// getUserMedia를 감싸 받은 스트림을 모으고(살아 있는 트랙 셈), 허락을 늦추거나 거절하게 바꿔 끼운다.
+// 크로미움 가짜 마이크에는 허락 창이 없으니, 허락을 5초 넘게 늦춘 경우는 getUserMedia를 늦게 답하게 바꿔 끼워 시험한다(설계 검토 P3 ②).
+const SAY_INIT = ({ delay, deny, noRecorder }) => {
+  window.__played = [];
+  window.__streams = [];
+  const play = HTMLMediaElement.prototype.play;
+  HTMLMediaElement.prototype.play = function playSpy() { window.__played.push(this.src); return play.call(this); };
+  if (noRecorder) { delete window.MediaRecorder; window.MediaRecorder = undefined; }
+  const md = navigator.mediaDevices;
+  if (!md) return;
+  const real = md.getUserMedia.bind(md);
+  md.getUserMedia = async (c) => {
+    if (delay) await new Promise((ok) => setTimeout(ok, delay));
+    if (deny) throw new DOMException('Permission denied', 'NotAllowedError');
+    const s = await real(c);
+    window.__streams.push(s);
+    return s;
+  };
+  window.__live = () => window.__streams.flatMap((s) => s.getTracks()).filter((t) => t.readyState === 'live').length;
+};
+const SAY_BANNED = /점수|정답|오답|틀렸|맞았|score|correct|wrong/i;
+
+async function sayChecks(base, data, problems) {
+  fs.mkdirSync(SAY_OUT, { recursive: true });
+  const result = {};
+  const browser = await chromium.launch({ channel: 'chrome', headless: true, args: ['--use-fake-ui-for-media-stream', '--use-fake-device-for-media-stream', '--autoplay-policy=no-user-gesture-required'] });
+  const open = async (name, init = {}, opts = {}) => {
+    const ctx = await browser.newContext({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2, isMobile: true, hasTouch: true, locale: 'ko-KR', permissions: ['microphone'] });
+    const page = await ctx.newPage();
+    await page.addInitScript(SAY_INIT, init);
+    if (opts.oldData) {
+      await page.route('**/data.json*', async (route) => {
+        const old = { ...data, items: data.items.map(({ example, ...rest }) => ({ ...rest, example: { ko: example.ko, say: example.say } })) };
+        await route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(old) });
+      });
+    }
+    const errors = [], requests = [], audio = [];
+    page.on('pageerror', (e) => errors.push(String(e)));
+    page.on('console', (m) => { if (m.type() === 'error') errors.push(m.text()); });
+    page.on('request', (r) => requests.push({ url: r.url(), method: r.method(), body: r.postDataBuffer() }));
+    page.on('response', (r) => {
+      if (r.url().includes('/assets/say/')) audio.push({ path: new URL(r.url()).pathname, status: r.status() });
+      else if (r.status() >= 400) errors.push(`${r.status()} ${new URL(r.url()).pathname}`);
+    });
+    await page.goto(base, { waitUntil: 'networkidle' });
+    await page.evaluate(() => document.fonts.ready);
+    const fail = (msg) => problems.push(`${name}: ${msg}`);
+    return { ctx, page, errors, requests, audio, fail };
+  };
+  const answerFirst = async (page) => { await page.locator('.pick').first().click(); await page.waitForSelector('.after'); };
+  const itemOf = async (page) => {
+    const say = await page.textContent('.after .say');
+    return data.items.find((x) => x.example.say === say);
+  };
+  try {
+    // 1) 허락: 듣기 · 천천히 · 녹음 · 이어 듣기 · 트랙 닫힘 · 녹음 중 바깥 요청 0
+    {
+      const t = await open('허락');
+      const { page, fail } = t;
+      if (t.audio.length) fail('답하기 전에 소리 파일을 받았다');
+      await answerFirst(page);
+      const item = await itemOf(page);
+      if (await page.evaluate(() => window.__played.length)) fail('누르기 전에 소리가 났다');
+      await page.screenshot({ path: path.join(SAY_OUT, 'say-answered-390.png'), fullPage: true });
+      problems.push(...(await page.evaluate(MEASURE)).map((p) => `허락 답한 뒤: ${p}`));
+      await page.click('.hear');
+      await page.waitForFunction(() => window.__played.length === 1);
+      await page.waitForTimeout(300);
+      const played1 = await page.evaluate(() => window.__played[0]);
+      if (!played1.endsWith(item.example.audio.normal)) fail(`듣기가 다른 소리를 틀었다 ${played1}`);
+      await page.click('.listen .slow');
+      await page.waitForFunction(() => window.__played.length === 2);
+      await page.waitForTimeout(300);
+      const played2 = await page.evaluate(() => window.__played[1]);
+      if (!played2.endsWith(item.example.audio.slow)) fail(`천천히가 다른 소리를 틀었다 ${played2}`);
+      for (const want of [item.example.audio.normal, item.example.audio.slow]) {
+        if (!t.audio.some((a) => a.path.endsWith(want) && (a.status === 200 || a.status === 206))) fail(`소리 요청 200이 없다 ${want} ${JSON.stringify(t.audio)}`);
+      }
+      if (!(await page.isVisible('text=녹음은 이 기기 밖으로 나가지 않아요'))) fail('기기 밖으로 나가지 않는다는 안내가 없다');
+      const before = t.requests.length;
+      await page.click('.rec-go');
+      await page.waitForSelector('.rec-go.on');
+      await page.waitForTimeout(1200);
+      await page.screenshot({ path: path.join(SAY_OUT, 'say-recording-390.png'), fullPage: true });
+      problems.push(...(await page.evaluate(MEASURE)).map((p) => `녹음 중: ${p}`));
+      if ((await page.locator('.rec-bar').count()) !== 1) fail('녹음 중 막대가 하나가 아니다');
+      await page.click('.rec-go.on');
+      await page.waitForSelector('.rec-again');
+      await page.waitForFunction(() => window.__played.length >= 4, null, { timeout: 15000 });
+      const played = await page.evaluate(() => window.__played.slice(2));
+      if (!(played[0].endsWith(item.example.audio.normal) && played[1].startsWith('blob:'))) fail(`이어 듣기 차례가 다르다 ${JSON.stringify(played)}`);
+      await page.waitForTimeout(2500);
+      const live = await page.evaluate(() => window.__live());
+      if (live) fail(`녹음이 끝났는데 살아 있는 마이크 트랙 ${live}개`);
+      const during = t.requests.slice(before);
+      const outside = during.filter((r) => !r.url.startsWith('blob:') && !r.url.startsWith('data:') && !(r.url.startsWith(base) && new URL(r.url).pathname.startsWith('/assets/say/')));
+      if (outside.length) fail(`녹음 뒤 새로 나간 요청 ${outside.map((r) => r.url).join(', ')}`);
+      if (t.requests.some((r) => r.body && r.body.length)) fail('본문이 있는 요청이 있다');
+      const sayText = await page.textContent('.after');
+      const recText = (await page.textContent('.listen')) + (await page.textContent('.rec'));
+      if (SAY_BANNED.test(recText)) fail(`듣기 · 녹음 칸에 판정 글이 있다: ${recText}`);
+      await page.screenshot({ path: path.join(SAY_OUT, 'say-compared-390.png'), fullPage: true });
+      problems.push(...(await page.evaluate(MEASURE)).map((p) => `견준 뒤: ${p}`));
+      // 다음 문제 · 끝 화면의 작은 듣기
+      await page.click('.q > .primary');
+      for (let i = 0; i < 2; i += 1) {
+        await page.waitForSelector('.pick:not([disabled])');
+        await page.locator('.pick').first().click();
+        await page.click('.q > .primary');
+      }
+      await page.waitForSelector('.done');
+      await page.waitForTimeout(400);
+      problems.push(...(await page.evaluate(MEASURE)).map((p) => `끝 화면: ${p}`));
+      await page.screenshot({ path: path.join(SAY_OUT, 'say-done-390.png'), fullPage: true });
+      const minis = await page.locator('.learned .mini').count();
+      if (minis !== 3) fail(`끝 화면 듣기가 ${minis}개`);
+      const n = await page.evaluate(() => window.__played.length);
+      await page.locator('.learned .mini').nth(2).click();
+      await page.waitForFunction((k) => window.__played.length === k + 1, n);
+      t.errors.forEach((e) => fail(`오류 ${e}`));
+      result.허락 = { 소리요청: t.audio.length, 이어듣기: played.slice(0, 2).map((u) => (u.startsWith('blob:') ? 'blob(내 녹음)' : new URL(u).pathname)), 살아있는트랙: live, 녹음뒤바깥요청: outside.length, sayText: sayText.slice(0, 0) };
+      await t.ctx.close();
+    }
+    // 2) 거절: 안내 한 줄, 듣기는 그대로
+    {
+      const t = await open('거절', { deny: true });
+      await answerFirst(t.page);
+      await t.page.click('.rec-go');
+      await t.page.waitForSelector('text=이 앱 안에서는 녹음이 안 돼요. 듣기는 그대로 돼요');
+      if (await t.page.locator('.rec-go').count()) t.fail('거절 뒤에도 녹음 단추가 있다');
+      await t.page.click('.hear');
+      await t.page.waitForFunction(() => window.__played.length === 1);
+      await t.page.screenshot({ path: path.join(SAY_OUT, 'say-denied-390.png'), fullPage: true });
+      problems.push(...(await t.page.evaluate(MEASURE)).map((p) => `거절: ${p}`));
+      t.errors.forEach((e) => t.fail(`오류 ${e}`));
+      result.거절 = '안내 한 줄 · 듣기 됨';
+      await t.ctx.close();
+    }
+    // 3) 허락을 6.5초 늦춤: 기다림 글, 5초 뒤 덧붙임, 그 뒤 녹음 시작
+    {
+      const t = await open('늦은 허락', { delay: 6500 });
+      await answerFirst(t.page);
+      await t.page.click('.rec-go');
+      await t.page.waitForSelector('text=마이크 허락을 기다리고 있어요');
+      await t.page.waitForSelector('text=이 앱 안에서 녹음이 안 되면 듣기만 해도 돼요', { timeout: 7000 });
+      await t.page.screenshot({ path: path.join(SAY_OUT, 'say-waiting-390.png'), fullPage: true });
+      problems.push(...(await t.page.evaluate(MEASURE)).map((p) => `기다림: ${p}`));
+      await t.page.waitForSelector('.rec-go.on', { timeout: 5000 });
+      await t.page.click('.rec-go.on');
+      await t.page.waitForSelector('.rec-again');
+      await t.page.waitForTimeout(800);
+      const live = await t.page.evaluate(() => window.__live());
+      if (live) t.fail(`살아 있는 트랙 ${live}개`);
+      t.errors.forEach((e) => t.fail(`오류 ${e}`));
+      result.늦은허락 = { 기다림글: true, 덧붙임: true, 녹음시작: true, 살아있는트랙: live };
+      await t.ctx.close();
+    }
+    // 4) 허락이 오기 전에 다음 문제로: 받은 트랙을 곧바로 닫는다
+    {
+      const t = await open('허락 전 넘김', { delay: 2500 });
+      await answerFirst(t.page);
+      await t.page.click('.rec-go');
+      await t.page.click('.q > .primary');
+      await t.page.waitForSelector('.pick:not([disabled])');
+      await t.page.waitForTimeout(3500);
+      const got = await t.page.evaluate(() => window.__streams.length);
+      const live = await t.page.evaluate(() => window.__live());
+      if (live) t.fail(`살아 있는 트랙 ${live}개`);
+      if (!got) t.fail('늦은 허락이 오지 않아 시험이 되지 않았다');
+      t.errors.forEach((e) => t.fail(`오류 ${e}`));
+      result.허락전넘김 = { 받은스트림: got, 살아있는트랙: live };
+      await t.ctx.close();
+    }
+    // 5) 녹음을 지원하지 않는 브라우저: 녹음 단추가 없고 듣기는 된다
+    {
+      const t = await open('녹음 없음', { noRecorder: true });
+      await answerFirst(t.page);
+      if (await t.page.locator('.rec, .rec-go').count()) t.fail('녹음 단추가 보인다');
+      if (!(await t.page.locator('.hear').count())) t.fail('듣기 단추가 없다');
+      t.errors.forEach((e) => t.fail(`오류 ${e}`));
+      result.녹음없음 = '녹음 단추 없음 · 듣기 있음';
+      await t.ctx.close();
+    }
+    // 6) 소리 칸이 없는 옛 data.json: 글만 보이고 오류 없음, 세 문제 끝까지 누르기 6번
+    {
+      const t = await open('옛 자료', {}, { oldData: true });
+      let clicks = 0;
+      for (let i = 0; i < 3; i += 1) {
+        await t.page.waitForSelector('.pick:not([disabled])');
+        await t.page.locator('.pick').first().click(); clicks += 1;
+        if (i === 0 && ((await t.page.locator('.hear').count()) || !(await t.page.locator('.after .say').count()))) t.fail('옛 자료에서 문장 또는 듣기 표시가 다르다');
+        await t.page.click('.q > .primary'); clicks += 1;
+      }
+      await t.page.waitForSelector('.done');
+      if (await t.page.locator('.learned .mini').count()) t.fail('옛 자료 끝 화면에 듣기가 있다');
+      t.errors.forEach((e) => t.fail(`오류 ${e}`));
+      result.옛자료 = { 세문제누르기: clicks };
+      await t.ctx.close();
+    }
+  } finally {
+    await browser.close();
+  }
+  return result;
 }
 
 화면시험({ 분: 6 }, async () => {
@@ -156,7 +363,8 @@ async function newPage(browser, base, seed, opts = {}) {
       }
     }
     await ctx2.close();
-    console.log(JSON.stringify({ 찍은그림: ['1-first.png', '2-answered.png', '3-done.png', '4-q2.png', '5-q3.png', '6-blocked.png'].map((f) => path.join(OUT, f)), 훑은화면: checked * 2, 걸림: problems }, null, 1));
+    const say = await sayChecks(base, data, problems);
+    console.log(JSON.stringify({ 찍은그림: ['1-first.png', '2-answered.png', '3-done.png', '4-q2.png', '5-q3.png', '6-blocked.png'].map((f) => path.join(OUT, f)), 훑은화면: checked * 2, 듣기와녹음: say, 걸림: problems }, null, 1));
     if (problems.length) process.exitCode = 1;
   } finally {
     await 닫기(browser);

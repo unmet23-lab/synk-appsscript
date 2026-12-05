@@ -238,3 +238,28 @@ test('오래된 날은 정리하고, 없는 문제의 헷갈린 말은 건너뛴
   assert.ok(!s.days['2026-09-01']);
   assert.equal(s.days['2026-12-02'].q[0].review, null);
 });
+
+test('소리: 문제마다 보통과 천천히 소리 주소가 있고, 소리 칸이 없는 옛 data.json으로도 세 문제가 풀린다', () => {
+  for (const it of items) {
+    assert.match(it.example.audio.normal, /^assets\/say\/[0-9a-f]{10}\.mp3$/, it.idiom);
+    assert.equal(it.example.audio.slow, it.example.audio.normal.replace(/\.mp3$/, '-slow.mp3'), it.idiom);
+  }
+  // 같은 글이면 같은 열쇠, 다른 글이면 다른 열쇠
+  const bySay = new Map();
+  for (const it of items) {
+    const seen = bySay.get(it.example.say);
+    if (seen) assert.equal(seen, it.example.audio.normal);
+    bySay.set(it.example.say, it.example.audio.normal);
+  }
+  assert.equal(new Set(bySay.values()).size, bySay.size);
+  const old = items.map(({ example, ...rest }) => ({ ...rest, example: { ko: example.ko, say: example.say } }));
+  const day = '2026-12-05';
+  let s = ensureToday(old, null, day);
+  for (let i = 0; i < 3; i += 1) {
+    const q = s.days[day].q[i];
+    const item = old.find((x) => x.id === q.id);
+    assert.ok(choices(item, q.format, day).some((o) => o.correct));
+    s = answer(s, day, i, true);
+  }
+  assert.ok(isDone(s.days[day]));
+});

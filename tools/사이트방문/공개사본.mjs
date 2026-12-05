@@ -105,6 +105,8 @@ export const 화면규칙 = new Map([
   [관용구, {
     이름: '관용구', 행동: 'idiom_daily_complete', 방문필수: true,
     필수파일: ['index.html', 'app.js', 'core.mjs', 'style.css', 'data.json', 'assets/suit-idiom.woff2', 'assets/InterTight-700.woff2'],
+    // 따라 말할 문장의 소리. 폴더 바로 아래 .mp3만, data.json의 example.audio가 가리키는 이름과 정확히 같은 집합일 때만 싣는다
+    필수폴더: ['assets/say'],
     앱주입: 관용구주입,
     // 직역 문제의 보조 영문만 같은 상자에서 이미 쓰는 보조 글자색으로 맞춘다.
     스타일보강: '.literal>.en[lang=en]{color:var(--muted)}',
@@ -186,6 +188,38 @@ function 스크립트참조(노드, 이름, 확인, 부모 = null) {
   }
 }
 
+// 필수폴더: 그 폴더 바로 아래의 .mp3만 싣는다. 이름들이 data.json의 example.audio가 가리키는 이름과 정확히 같은 집합이어야 하고,
+// 남는 파일 · 빠진 파일 · mp3가 아닌 파일 · 하위 폴더가 있으면 멈춘다.
+function 소리폴더읽기(원본, 폴더, 파일들) {
+  const 자리 = path.join(원본, 폴더);
+  if (!fs.existsSync(자리) || fs.realpathSync(자리) !== 자리 || !fs.statSync(자리).isDirectory()) throw new Error('공개에 필요한 폴더를 읽을 수 없습니다: ' + 폴더);
+  const 자료 = 파일들.get('data.json');
+  if (!자료) throw new Error(폴더 + '와 대 볼 data.json이 없습니다.');
+  const 가리킴 = new Set();
+  for (const 문제 of JSON.parse(자료.toString('utf8')).items || []) {
+    for (const 값 of Object.values(문제?.example?.audio || {})) {
+      if (typeof 값 !== 'string' || path.posix.dirname(값) !== 폴더 || !/^[A-Za-z0-9._-]+\.mp3$/.test(path.posix.basename(값))) {
+        throw new Error('data.json의 소리 주소가 ' + 폴더 + ' 바로 아래 mp3가 아닙니다: ' + JSON.stringify(값));
+      }
+      가리킴.add(path.posix.basename(값));
+    }
+  }
+  const 있음 = fs.readdirSync(자리);
+  const mp3아님 = 있음.filter(n => !n.endsWith('.mp3'));
+  if (mp3아님.length) throw new Error(폴더 + '에 mp3가 아닌 파일이 있습니다: ' + mp3아님.join(', '));
+  const 남음 = 있음.filter(n => !가리킴.has(n));
+  if (남음.length) throw new Error(폴더 + '에 data.json이 가리키지 않는 파일이 있습니다: ' + 남음.join(', '));
+  const 빠짐 = [...가리킴].filter(n => !있음.includes(n));
+  if (빠짐.length) throw new Error('data.json이 가리킨 소리 파일이 ' + 폴더 + '에 없습니다: ' + 빠짐.join(', '));
+  for (const 이름 of 있음.sort()) {
+    const 경로 = path.join(자리, 이름);
+    if (fs.realpathSync(경로) !== 경로 || !fs.statSync(경로).isFile()) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 폴더 + '/' + 이름);
+    const 바이트 = fs.readFileSync(경로);
+    if (!바이트.length) throw new Error('빈 소리 파일입니다: ' + 폴더 + '/' + 이름);
+    파일들.set(폴더 + '/' + 이름, 바이트);
+  }
+}
+
 function 모아읽기(원본, 쪽) {
   // 공개할 파일만 옮긴다. 원본의 기획, 점검 대본, 개인 파일은 사본에 섞이지 않는다.
   const 필수 = 규칙(쪽).필수파일;
@@ -200,6 +234,7 @@ function 모아읽기(원본, 쪽) {
     없음.push(이름);
   }
   if (없음.length) throw new Error('공개에 필요한 파일을 읽을 수 없습니다: ' + 없음.join(', '));
+  for (const 폴더 of 규칙(쪽).필수폴더 || []) 소리폴더읽기(원본, 폴더, 파일들);
   // 소스가 새 정적 자산을 참조하면 목록에도 함께 추가한 뒤에만 공개한다.
   const 기준주소 = new URL(쪽, 'https://synk.im');
   const 확인 = (url, 이름, 모듈 = false, 상대기준 = false) => {
