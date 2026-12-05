@@ -1,0 +1,112 @@
+{
+  "version": 1,
+  "excludePrefixes": [
+    "전광판",
+    "무료줌",
+    "파일럿"
+  ],
+  "items": [
+    {
+      "id": "shift-01",
+      "channel": "shift",
+      "title": "PDF 3개, 17초 만에 한 파일로 합치기",
+      "sourceDir": "docs/마케팅/yuhobuilds_PDF합치기_20261130",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차01_PDF합치기",
+      "status": "card_embedded",
+      "scheduledAt": "2026-12-04T19:00:00+09:00",
+      "blogLogNo": "224504409578",
+      "clipShareUrl": "https://naver.me/F05d4BQh"
+    },
+    {
+      "id": "shift-02",
+      "channel": "shift",
+      "title": "사진 한 장으로 3D 모델 만들기",
+      "sourceDir": "docs/마케팅/yuhobuilds_사진3D_20261129",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차02_사진3D",
+      "status": "card_embedded",
+      "scheduledAt": "2026-12-04T20:00:00+09:00",
+      "blogLogNo": "224504448065",
+      "clipShareUrl": "https://naver.me/GtYKw9Wm"
+    },
+    {
+      "id": "shift-03",
+      "channel": "shift",
+      "title": "카페에서 녹음한 회의 파일, 클릭 한 번에 잡음만 지우기",
+      "sourceDir": "docs/마케팅/yuhobuilds_잡음지우기_20261203",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차03_잡음지우기",
+      "status": "card_embedded",
+      "scheduledAt": "2026-12-05T19:00:00+09:00",
+      "blogLogNo": "224504461293",
+      "clipShareUrl": "https://naver.me/xsZ2gXvv"
+    },
+    {
+      "id": "brief-01",
+      "channel": "brief",
+      "title": "AI가 초급 일자리 사다리를 치운다면?",
+      "sourceDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/synkbrief_회차01_AI일자리사다리",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/synkbrief_회차01_AI일자리사다리",
+      "status": "card_embedded",
+      "scheduledAt": "2026-12-05T14:00:00+09:00",
+      "blogLogNo": "224504617106",
+      "clipShareUrl": "https://naver.me/F93CUSGp"
+    },
+    {
+      "id": "brief-02",
+      "channel": "brief",
+      "title": "AI 속도전 vs 안전 규제 논쟁",
+      "sourceDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/synkbrief_회차02_안전규제속도전",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/synkbrief_회차02_안전규제속도전",
+      "status": "clip_scheduled",
+      "scheduledAt": "2026-12-06T19:00:00+09:00",
+      "blogLogNo": "224505383237",
+      "introEnd": "정리했습니다.",
+      "expectedSectionTitles": 5,
+      "expectedImages": 2,
+      "clipShareUrl": ""
+    },
+    {
+      "id": "shift-04",
+      "channel": "shift",
+      "title": "손글씨 가계부 사진 한 장, 30초 만에 엑셀 파일로",
+      "sourceDir": "docs/마케팅/yuhobuilds_가계부엑셀_20261129",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차04_가계부엑셀",
+      "status": "clip_scheduled",
+      "scheduledAt": "2026-12-07T19:00:00+09:00",
+      "blogLogNo": "224505343885",
+      "introEnd": "정리했습니다.",
+      "expectedSectionTitles": 6,
+      "expectedImages": 2,
+      "clipShareUrl": ""
+    },
+    {
+      "id": "shift-05",
+      "channel": "shift",
+      "title": "흐린 가게 사진 4배 선명하게, 김밥 값이 바뀐 이유",
+      "sourceDir": "docs/마케팅/yuhobuilds_흐린사진선명_20261201",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차05_흐린사진선명",
+      "status": "clip_scheduled",
+      "scheduledAt": "2026-12-08T19:00:00+09:00",
+      "blogLogNo": "224505417338",
+      "draftId": "2359055",
+      "introEnd": "함께 적었습니다.",
+      "expectedSectionTitles": 7,
+      "expectedImages": 2,
+      "clipShareUrl": ""
+    },
+    {
+      "id": "shift-06",
+      "channel": "shift",
+      "title": "사진 배경 무료로 지우는 법, 뒤에 빨래까지 남을 때 고치기",
+      "sourceDir": "docs/마케팅/yuhobuilds_배경지우기_20261202",
+      "packageDir": "docs/마케팅/SHIFT_네이버클립_기획_20261204/회차06_배경지우기",
+      "status": "clip_scheduled",
+      "scheduledAt": "2026-12-09T19:00:00+09:00",
+      "blogLogNo": "224505420875",
+      "draftId": "2359121",
+      "introEnd": "함께 적었습니다.",
+      "expectedSectionTitles": 8,
+      "expectedImages": 2,
+      "clipShareUrl": ""
+    }
+  ]
+}
