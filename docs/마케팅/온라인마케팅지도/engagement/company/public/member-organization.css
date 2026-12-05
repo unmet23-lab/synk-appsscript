@@ -166,7 +166,8 @@ body:has(#overlay .org-sheet) .synk-workspace .organization-page .org-heading .b
 .synk-workspace .org-tag[data-co="none"] .org-tag-initial{color:var(--org-ink2);text-shadow:none}
 .synk-workspace .org-tag[data-co="none"] .org-tag-plate{background:linear-gradient(180deg,rgba(255,255,255,.94),rgba(255,255,255,.88))}
 html[data-lobby-theme="night"] .synk-workspace .org-tag[data-co="none"] .org-tag-win{background:linear-gradient(180deg,rgba(255,255,255,.16),rgba(255,255,255,.07))}
-html[data-lobby-theme="night"] .synk-workspace .org-tag[data-co="none"] .org-tag-initial{color:rgba(255,255,255,.72)}
+/* 밤 벽 보기의 어두운 유리 창에만 흰 첫 글자를 쓴다. 목록 보기는 밝은 줄 판이라 낮 글자색 그대로다(카본 A1) */
+html[data-lobby-theme="night"] .synk-workspace .org-wall:not([data-layout="list"]) .org-tag[data-co="none"] .org-tag-initial{color:rgba(255,255,255,.72)}
 html[data-lobby-theme="night"] .synk-workspace .org-tag[data-co="none"] .org-tag-plate{background:linear-gradient(180deg,#F6F5F2,#EEECE7)}
 /* 이용을 멈춘 직원: 창과 오브제의 색만 빠진다. 이름판 글은 그대로 읽힌다 */
 .synk-workspace .org-tag[data-off] .org-tag-win{filter:saturate(.18) brightness(1.06)}

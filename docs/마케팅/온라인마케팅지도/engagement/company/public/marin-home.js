@@ -468,7 +468,7 @@ function wsDateLabel(){
 // 방을 고르면 그 방의 남은 카드를, 다 넘기면 오늘 끝낸 카드를 센다. 못 불러온 무리가 있으면 「없어요」라고 하지 않는다(설계 13절 같은 말 규칙).
 function wsHelloHtml(model){
   const name=escape(state.user?.name||''),room=WS_ROOMS.find(entry=>entry.id===wsOfficeRoom());
-  const n=room?wsRoomCount(model,room.id):model.total,done=wsDoneList(room?.id||'').length;
+  const n=room?wsRoomCount(model,room.id):model.total,done=wsOfficeDone(model,room?.id||'');
   if(n)return `${room?`${escape(room.job)}에`:`${name}님,`}<br>${room?'남은':'오늘 넘길'} 카드는<span class="sr-only"> <span class="ws-num">${n}</span>장이에요</span>`;
   if(done)return `${room?`${escape(room.job)}에서`:`${name}님,`}<br>${room?'':'오늘 '}끝낸 카드는<span class="sr-only"> <span class="ws-num">${done}</span>장이에요</span>`;
   return `${room?escape(room.job):`${name}님,`}<br>${escape(wsEmptyText(model,room?WS_ROOM_GROUPS[room.id]:WS_TURN_GROUPS,Boolean(room)))}`;
@@ -511,7 +511,9 @@ function wsDeckItems(model){
 }
 // 오늘 끝낸 카드는 workspace-jelly.js가 이 탭의 오늘 몫으로 센다. 그 파일이 없는 곳(시험)에서는 비어 있다.
 function wsDoneList(room=''){return typeof wjDoneList==='function'?wjDoneList().filter(entry=>!room||entry.room===room):[];}
-function wsOfficeCount(model){const room=wsOfficeRoom(),n=room?wsRoomCount(model,room):model.total;return n||wsDoneList(room).length;}
+// 끝낸 카드 수는 그 자리의 무리를 다 받았을 때만 말한다. 받는 중이거나 못 받은 무리가 있으면 카드 자리(wsDeckBlankHtml)처럼 그 까닭을 먼저 말한다(카본 A3)
+function wsOfficeDone(model,room=''){const {failed,loading}=wsTurnState(model,room?WS_ROOM_GROUPS[room]:WS_TURN_GROUPS);return failed.length||loading.length?0:wsDoneList(room).length;}
+function wsOfficeCount(model){const room=wsOfficeRoom(),n=room?wsRoomCount(model,room):model.total;return n||wsOfficeDone(model,room);}
 function wsCountDigits(n){return [...String(n)].map(ch=>`<span class="dg"><span>${ch}</span></span>`).join('');}
 const wsRoomOf=item=>WS_ROOMS.find(room=>room.id===item.room)||WS_ROOMS.find(room=>room.id==='lounge');
 const wsRoomIc=room=>typeof workspaceRoomIcon==='function'?workspaceRoomIcon(room):'';
@@ -597,8 +599,10 @@ function wsOfficeParts(model){
 }
 function wsOfficeSnsLine(model){
   if(model.groups.sns==='hidden')return '';
-  if(model.groups.sns==='failed')return `<li><div class="wj-row is-failed" role="status"><span class="wj-row-k">${WS_GROUPS.sns}</span><span class="wj-row-t">못 불러왔어요</span><button type="button" class="wj-go" data-action="ws-turn-retry" data-group="sns">다시</button></div></li>`;
-  const room=wsOfficeRoom(),sns=model.notes.filter(note=>note.group==='sns'&&(!room||note.room===room));if(!sns.length)return '';
+  const room=wsOfficeRoom();
+  // 못 불러온 SNS 줄도 SNS를 보는 방(LAB, 제작 책상)이나 방을 고르지 않았을 때만 선다(카본 A2)
+  if(model.groups.sns==='failed')return room&&!WS_ROOM_GROUPS[room]?.includes('sns')?'':`<li><div class="wj-row is-failed" role="status"><span class="wj-row-k">${WS_GROUPS.sns}</span><span class="wj-row-t">못 불러왔어요</span><button type="button" class="wj-go" data-action="ws-turn-retry" data-group="sns">다시</button></div></li>`;
+  const sns=model.notes.filter(note=>note.group==='sns'&&(!room||note.room===room));if(!sns.length)return '';
   const late=sns.filter(note=>note.late).length;
   return `<li><a class="wj-row is-ai" href="/?tab=home&section=inbox" data-action="ws-inbox" data-room="${room}"><span class="wj-row-k">AI가 확인 중</span><span class="wj-row-t">SNS 게시물 <span class="ws-num">${sns.length}</span>개를 검토하고 있어요${late?`. 나갈 시각이 지난 것 ${late}개`:''}</span><span class="wj-go">보기</span></a></li>`;
 }

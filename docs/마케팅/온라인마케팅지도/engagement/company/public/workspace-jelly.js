@@ -370,13 +370,15 @@ function wjMeterPaint(total,land){
   for(const node of have.values())node.remove();
   const melt=born&&land&&!wjReduced();
   if(melt){goo.classList.add('is-melt');clearTimeout(goo._wjT);goo._wjT=setTimeout(()=>{goo.classList.remove('is-melt');wjSegs(goo,wjDoneList().length+wjLastTotal,false);},1100);}
-  wjSegs(goo,all,melt);
   // 다 넘긴 날은 줄이 마지막 구슬을 녹여 붙인 뒤 물러나고, 유리 지갑이 그 자리를 맡는다
   clearTimeout(meter._wjT);
   if(meter._wjRun){meter._wjRun.cancel();meter._wjRun=null;}
   if(!all){meter.hidden=true;return;}
-  if(total>0||wjBeads.size){meter.hidden=false;return;}
-  if(meter.hidden)return;
+  // 숨어 있던 줄은 먼저 드러낸 뒤 조각 폭을 잰다. 숨은 동안은 폭이 0이라 조각이 비어 보인다(카본 C1)
+  const stay=total>0||wjBeads.size>0;
+  if(stay)meter.hidden=false;
+  wjSegs(goo,all,melt);
+  if(stay||meter.hidden)return;
   if(!land||!wjCanAnimate(meter)){meter.hidden=true;return;}
   meter._wjT=setTimeout(()=>{
     const run=meter._wjRun=meter.animate([{opacity:1,height:meter.offsetHeight+'px'},{opacity:0,height:'0px'}],{duration:420,easing:'cubic-bezier(.4,0,.2,1)',fill:'forwards'});

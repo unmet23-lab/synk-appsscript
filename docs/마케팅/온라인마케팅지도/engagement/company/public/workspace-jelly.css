@@ -140,7 +140,7 @@ html[data-lobby-theme="paper"] .synk-workspace{--gf:#FED027;--gh:#fff;--gb:#7A53
   .synk-workspace .ws-side-ic .ws-obj-ic{width:30px;height:30px;margin:-2px;object-fit:contain}
   .synk-workspace .ws-side-label,.synk-workspace .ws-side-short{display:-webkit-box;max-width:60px;overflow:hidden;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;word-break:keep-all;overflow-wrap:anywhere}
   /* 회사 줄은 독에 짧은 이름을 쓰고 긴 이름은 읽기 도구에만 남긴다 */
-  .synk-workspace .ws-side-link:has(>.ws-side-short)>.ws-side-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+  .synk-workspace .ws-side-scroll .ws-side-link:has(>.ws-side-short)>.ws-side-label{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
   .synk-workspace .ws-side-sub{display:none}
   /* 묶음 머리(「회사」)는 독에서 가는 유리 줄로 둔다. 글은 읽기 도구가 읽는다 */
   .synk-workspace .ws-side-scroll .ws-side-head{width:28px;height:1px;margin:12px auto 8px;padding:0;overflow:hidden;font-size:0;line-height:0;color:transparent;background:linear-gradient(90deg,transparent,rgba(var(--lobby-shade),.22),transparent)}

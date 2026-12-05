@@ -856,6 +856,38 @@ test('room counts add up to the inbox total; SNS reviews stay in 알아 둘 것 
   assert.equal(f.run('workspaceTurnTotal()'),model.total,'the menu badge shows the same total');
 });
 
+// 12-05 카본 A2 · A3: 받는 중이거나 못 받은 무리가 있으면 인사와 큰 장수가 끝낸 카드 수를 먼저 말하지 않고(카드 자리와 같은 말),
+// 못 불러온 SNS 줄은 SNS를 보는 방(LAB, 제작 책상)이나 방을 고르지 않았을 때만 한 번 선다.
+test('while a room is still loading or failed, the hello and big count do not claim finished cards, and a failed SNS line stays in the rooms that show SNS',async()=>{
+  const {f}=turnFixture();
+  f.context.wjDoneList=()=>[{key:'chat:t9',room:'lounge'},{key:'tip:9',room:'desk'}];
+  // 처음 모형을 만들 때 계정이 바뀐 것으로 보고 고른 방을 비우므로, 한 번 만든 뒤에 방을 고른다
+  f.run('workspaceTurnModel()');f.run("wsOffice.room='lounge'");
+  assert.equal(plain(f.run('workspaceTurnModel()')).groups.messenger,'loading');
+  assert.doesNotMatch(f.run('wsHelloHtml(workspaceTurnModel())'),/끝낸 카드/,'loading: the hello does not say the room is done');
+  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/내 차례를 (확인하고 있어요|아직 불러오지 않았어요)/,'loading: the hello says what the card space says');
+  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),0,'loading: the big count stays hidden');
+  f.context.fetch=async()=>({ok:true,status:200,json:async()=>({today:{groups:{}},remaining:{groups:{}}})});
+  await f.run('wsLoadMessenger()');
+  assert.equal(plain(f.run('workspaceTurnModel()')).groups.messenger,'ready');
+  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/끝낸 카드는<span class="sr-only"> <span class="ws-num">1<\/span>장이에요/,'ready and empty: the finished cards of this room');
+  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),1);
+  const failed=turnFixture().f;
+  failed.context.wjDoneList=()=>[{key:'chat:t9',room:'lounge'}];
+  failed.context.fetch=async()=>({ok:false,status:502,json:async()=>({})});
+  await failed.run('wsLoadMessenger()');failed.run('workspaceTurnModel()');failed.run("wsOffice.room='lounge'");
+  assert.match(failed.run('wsHelloHtml(workspaceTurnModel())'),/불러오지 못한 일이 있어요/,'failed: the hello says so');
+  assert.equal(failed.run('wsOfficeCount(workspaceTurnModel())'),0,'failed: the big count stays hidden');
+  f.context.snsSimple={data:null,error:'x',errorStatus:500,loading:false};
+  assert.equal(plain(f.run('workspaceTurnModel()')).groups.sns,'failed');
+  for(const [room,shown] of [['',true],['lab',true],['desk',true],['shift',false],['pulse',false],['path',false],['lounge',false]]){
+    f.context.pick=room;f.run('wsOffice.room=pick');
+    const rows=f.run('wsOfficeRestHtml(workspaceTurnModel())').match(/data-group="sns"/g)||[];
+    assert.equal(rows.length,shown?1:0,(room||'every room')+': the failed SNS line');
+  }
+  f.run("wsOffice.room=''");
+});
+
 test('a 403 hides that group, while 5xx, network failures and messenger 401 show 못 불러왔어요 without logging out',async()=>{
   for(const [kind,reply,expected] of [['messenger-403',{ok:false,status:403},'hidden'],['messenger-502',{ok:false,status:502},'failed'],['messenger-401',{ok:false,status:401},'failed'],['messenger-network',null,'failed']]){
     const {f}=turnFixture();

@@ -104,13 +104,14 @@ function organizationCharm(brand, css) {
 }
 function organizationBadges(member) {
   const brands = organizationDetails(member).brands;
-  return brands.length ? brands.map(brand => `<span class="org-badge" data-brand="${brand}">${organizationCharm(brand, 'org-badge-ic')}<span>${escape(organizationBrandInfo[brand].name)}</span></span>`).join('') : '<span class="org-unset">소속 미지정</span>';
+  return brands.length ? brands.map(brand => `<span class="org-badge" data-brand="${brand}">${organizationCharm(brand, 'org-badge-ic')}<span>${escape(organizationBrandInfo[brand].name)}</span></span>`).join('') : '<span class="org-unset">소속 없음</span>';
 }
 // 사원증 한 장: 회사 색 창(첫 글자), 회사 오브제, 이름판(이름 · 역할 · 맡은 일 · 회사와 권한). 사원증 전체를 덮는 단추 하나가 업무 정보를 연다
 function organizationTag(member) {
   const details = organizationDetails(member), lead = details.brands[0] || '', admin = isAdmin();
   const team = member.teamId ? organizationTeam(member) : '', duties = organizationDuties(details.responsibilities), shown = duties.slice(0, 3);
-  const role = details.jobTitle ? `${escape(details.jobTitle)}${team ? `, ${escape(team)}` : ''}` : '<span class="org-unset">업무 역할이 비어 있어요</span>';
+  // 역할을 아직 안 적었어도 팀은 보인다(옛 표가 늘 보이던 것, 카본 B3)
+  const role = details.jobTitle ? `${escape(details.jobTitle)}${team ? `, ${escape(team)}` : ''}` : `${team ? `${escape(team)}, ` : ''}<span class="org-unset">업무 역할이 비어 있어요</span>`;
   const duty = shown.length
     ? shown.map(item => `<span class="org-chip">${escape(item)}</span>`).join('') + (duties.length > shown.length ? `<span class="org-chip org-chip-more">+${duties.length - shown.length}</span>` : '')
     : admin ? `<span class="org-ask" aria-hidden="true">${icon('plus')}맡은 일 적기</span>` : '<span class="org-unset">맡은 일이 비어 있어요</span>';
@@ -544,9 +545,11 @@ document.addEventListener('submit', async event => {
     unlock();
   }
 });
-// 바탕을 누른 자리에 다른 사원증이 있으면 창을 그 직원으로 바꾼다. 쓰던 업무 정보가 있으면 잃지 않게 그대로 둔다
+// 창이 벽 옆에 서는 넓은 화면인지. 휴대폰에서는 창이 아래에서 올라오는 시트라 위쪽 바탕을 누르면 창이 닫혀야 한다(카본 B1)
+function organizationBeside() { return typeof matchMedia !== 'function' || matchMedia('(min-width: 761px)').matches; }
+// 넓은 화면에서 바탕을 누른 자리에 다른 사원증이 있으면 창을 그 직원으로 바꾼다. 쓰던 업무 정보가 있으면 잃지 않게 그대로 둔다
 document.addEventListener('click', event => {
-  if (!event.target?.classList?.contains('org-sheet-backdrop')) return;
+  if (!event.target?.classList?.contains('org-sheet-backdrop') || !organizationBeside()) return;
   const tag = organizationTagAt(event.clientX, event.clientY);
   if (!tag || tag.dataset.id === organizationView.openId) return;
   event.stopPropagation();
@@ -561,7 +564,7 @@ document.addEventListener('click', event => {
 }, true);
 // 창을 연 동안에도 마우스가 가리킨 사원증은 조금 또렷해진다(다른 동료를 고를 수 있는 자리라는 표시)
 document.addEventListener('pointermove', event => {
-  const onBackdrop = event.pointerType === 'mouse' && event.target?.classList?.contains('org-sheet-backdrop');
+  const onBackdrop = event.pointerType === 'mouse' && event.target?.classList?.contains('org-sheet-backdrop') && organizationBeside();
   if (!onBackdrop && !organizationNearTag) return;
   organizationNear(onBackdrop ? organizationTagAt(event.clientX, event.clientY) : null);
 }, { passive: true });
