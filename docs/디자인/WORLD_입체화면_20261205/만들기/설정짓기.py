@@ -36,11 +36,20 @@ c.update(font=os.path.join(ROOT, 'docs/브랜드_폰트/SUIT/SUIT-ExtraBold.otf'
 if os.environ.get('PLATES'):   # 거리 사진을 빛으로(12-05): {"dusk": 사진 경로, …}. 글자는 그 사진의 하늘과 길빛을 받고, 앞에서 비추던 큰 등은 4분의 1로 줄인다
     c['env'] = {k: os.path.abspath(v).replace('\\', '/') for k, v in json.load(open(os.environ['PLATES'], encoding='utf-8')).items()}
     # 일곱째 회차 시험(휴대폰 여섯 갈래, PC 세 갈래)에서 고른 값: 사진 빛 세기, 뒤 하늘과 뒤 길에 남길 색의 몫, 시간대마다 따로 곱할 세기
-    c.update(envGain={'phone': 2.2, 'pc': 3.0}[name], envBack=0.85, envLamps=[1.0, 1.0, 0.25], envBackChroma=0.12, envRoadBackChroma=0.2,
+    # 여덟째 회차(12-05, 맹검 「얼굴이 넓은 청회색 면으로 뭉쳐 사진 위에 얹은 티」): 저녁에는 카메라 앞 왼쪽 위에 따뜻한 가로등 하나를 더 켜서
+    # 얼굴에 빛이 기우는 방향과 따뜻한 웅덩이를 주고, 카메라 뒤 하늘을 반으로 줄여 얼굴을 덮던 청회색을 걷는다. 아침, 밤, 눈은 이 등을 끄고
+    # 뒤 하늘도 그대로 둔다(밤과 눈에 켜 보니 꺼진 글자가 낮 글자처럼 떠 보였다). 등의 세기는 휴대폰 시험 여섯 갈래에서 골랐고, PC는 얼굴 밝기가 휴대폰과 같은 비율로 오르게 맞췄다
+    LAMP = [1.0, 0.78, 0.56]
+    c['lights'].append({'phone': dict(loc=[-2.4, -3.2, 3.6], to=[0, 0, 0.9], size=[0.5, 0.5]), 'pc': dict(loc=[-3.6, -4.2, 3.8], to=[-1, 0, 0.9], size=[0.6, 0.6])}[name])
+    for k_, t_ in TIMES.items():
+        t_['lights'] = list(t_['lights']) + [({'phone': 300, 'pc': 340}[name] if k_ == 'dusk' else 0, LAMP)]
+    c.update(envGain={'phone': 2.2, 'pc': 3.0}[name], envBack=0.85, envBackBy={'dusk': 0.45}, envLamps=[1.0, 1.0, 0.25, 1.0], envBackChroma=0.12, envRoadBackChroma=0.2,
              envGainBy={'phone': {'morning': 0.6, 'snow': 1.1}, 'pc': {'morning': 0.6, 'night': 0.9}}[name])
 c.update(json.loads(os.environ.get('EXTRA', '{}')))      # 재질 값 바꿔 보기: EXTRA='{"face": "#1C1A19"}'
 for k_, g_ in (c.pop('envGainBy', None) or {}).items():   # 시간대마다 사진 빛 세기를 따로 곱한다: EXTRA='{"envGainBy": {"night": 1.4}}'
     c['times'][k_]['envGain'] = g_
+for k_, L_ in (c.pop('lampsBy', None) or {}).items():     # 시간대마다 등의 세기와 색을 통째로 바꾼다(등 자리 lights와 수가 같아야 한다): EXTRA='{"lampsBy": {"dusk": [[46, [1, 0.62, 0.3]], …]}}'
+    c['times'][k_]['lights'] = L_
 os.makedirs(out, exist_ok=True)
 json.dump(c, open(os.path.join(out, 'config.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
 print(os.path.join(out, 'config.json').replace('\\', '/'))

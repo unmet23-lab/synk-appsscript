@@ -126,6 +126,15 @@ void main() {
   vec3 x = (ex(a) + road * wb * (face ? vec3(0.50, 0.47, 0.42) : vec3(0.10, 0.09, 0.08))) * mix(1.0, mix(1.0, 0.25, sqrt(on)), trim);
   float sp = pow(max(dot(rf, normalize(vec3(-0.55, -0.62, 0.56))), 0.0), 90.0) + 0.6 * pow(max(dot(rf, normalize(vec3(0.72, -0.5, 0.35))), 0.0), 120.0);
   x += uGloss.rgb * sp * (face ? 0.2 : 0.8);          // 시점이 움직이면 가로등이 테와 옆면 칠에 가는 선으로 미끄러진다
+  // 사진에 녹이기(12-05 여덟째, 맹검 「글자를 사진 위에 얹은 티」): 사진 속 물건은 윤곽이 뒤 배경의 빛을 조금 머금고(빛 감싸기),
+  // 겉에 사진과 같은 고운 잔결이 있다. 꺼진 글자의 윤곽 두세 픽셀에 바로 뒤 거리의 흐린 빛을 얹고, 겉에는 글자에 붙은 잔결을 입힌다
+  vec2 tl = 1.0 / vec2(textureSize(tLight, 0).xy); float inside = 0.0;
+  for (int k = 0; k < 8; k++) inside += texture(tLight, vec3(l + vec2(cos(float(k) * 0.7854), sin(float(k) * 0.7854)) * 2.4 * tl, ${N + 1})).r;
+  float rim = clamp(1.0 - inside / 8.0, 0.0, 1.0) * (1.0 - on) * (uCap == 1 ? 0.0 : 1.0);
+  vec3 behind = ex(mix(textureLod(tPlate, vec3(uv, uT.x), 4.5).rgb, textureLod(tPlate, vec3(uv, uT.y), 4.5).rgb, uMix));
+  x = mix(x, x * 0.7 + behind * 0.75, rim * 0.6);
+  vec2 gq = floor(l * vec2(textureSize(tAmb, 0).xy));
+  x *= 1.0 + (fract(sin(dot(gq, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) * 0.035 * (1.0 - on);
   o = vec4(show(x + lit * mix(0.3, 1.0, trim) + texture(tHaze, suv).rgb * 0.55), 1.0);   // 옆면은 불투명한 금속이라 속의 빛을 조금만 받는다
 }`;
 

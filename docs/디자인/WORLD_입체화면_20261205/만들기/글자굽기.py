@@ -318,7 +318,7 @@ def plate_light(tm):
     wsky = np.clip((EL[..., None] - 0.03) / 0.27, 0, 1); wsky = wsky * wsky * (3 - 2 * wsky)
     back = back * (1 - wsky) + sky * wsky
     k = np.clip((dy[..., None] + 0.12) / 0.24, 0, 1); k = k * k * (3 - 2 * k)
-    env = front * k + back * (1 - k) * cfg.get('envBack', 0.85)
+    env = front * k + back * (1 - k) * cfg.get('envBackBy', {}).get(tm, cfg.get('envBack', 0.85))   # 저녁만 뒤 하늘을 따로 줄인다(여덟째)
     print('사진 빛', tm, w_, 'x', h_, '하늘 꼭대기', np.round(zen, 3), '평균', np.round(env.reshape(-1, 3).mean(0), 3), flush=True)
     # 카메라 뒤 길도 앞 길 사진을 흐리게 비춘 것이라 노을빛이 그대로 남아 얼굴을 분홍으로 물들인다. 글자 바로 앞 길(사진 속 진짜 길)의 따뜻함만 남기고 뒤 길은 색을 덜어 낸다
     lb = (B * np.array([0.2126, 0.7152, 0.0722], np.float32)).sum(-1, keepdims=True)
