@@ -2395,7 +2395,7 @@ export default {
   "결과물을 받거나 써 보신 뒤 달라진 점 (선택)":"What changed after you got or used the result? (optional)",
   "공개 범위":"Sharing",
   "내부 참고만 해 주세요 (공개 안 함)":"Keep it internal (not shared)",
-  "업종과 익명으로만 소개에 써도 돼요":"You may share it anonymously with my industry only",
+  "업종과 익명으로만 소개에 써도 돼요":"You may publish it anonymously, showing only my industry",
   "브랜드 이름으로 소개에 써도 돼요":"You may share it with my brand name",
   "공개할 브랜드 이름":"Brand name to show",
   "나중에 할게요":"Maybe later",
@@ -2421,6 +2421,6 @@ export default {
   "현재 납품 후기로 돌아가기":"Back to your current delivery review",
   "새 최종본이 올라오면 이전 납품 후기는 저절로 비공개로 바뀌어요. 남겨 두신 내용과 공개 범위는 여기서 언제든 다시 바꾸실 수 있어요.":"When a new final file arrives, reviews from earlier deliveries switch to private automatically. You can open one anytime to update your answers or sharing choice.",
   "지금은 비공개예요":"Private for now",
-  "업종과 익명으로 공개 동의 중이에요":"Approved for anonymous sharing with your industry",
+  "업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing (industry only)",
   "브랜드 이름으로 공개 동의 중이에요":"Approved for sharing with your brand name",
 };

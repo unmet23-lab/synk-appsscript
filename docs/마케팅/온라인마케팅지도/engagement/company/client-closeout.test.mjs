@@ -174,3 +174,46 @@ test('v2-r4 GA1: 제목 초안이 있는 채 판 8 + 클립보드 실패여도 �
     assert.equal(f.run('ccloseRecord(id).reviewCopying'),false,clipboard);
   }
 });
+// r112 GB2: 후기 복사의 목록 요청이 403으로 늦게 실패하기 전에 마감 저장(공용 순번 증가)이 먼저 끝났으면, 늦은 403은 프로젝트를 치우지 않는다.
+test('r112 GB2: 마감 저장이 먼저 끝난 뒤 늦게 온 복사 확인 403은 ccloseRevoke를 부르지 않는다',async()=>{
+  const f=deskFixture();
+  f.run('globalThis.waiting=[];api=(path,body)=>new Promise((resolve,reject)=>waiting.push({path,body,resolve,reject}));clientDesk.drafts[id+":project:"]={title:"고치던 제목"}');
+  const take=path=>f.run('(()=>{const i=waiting.findIndex(entry=>entry.path==='+JSON.stringify(path)+');if(i<0)throw new Error("기다리는 요청 없음 "+'+JSON.stringify(path)+');return waiting.splice(i,1)[0];})()');
+  const copy=f.run('ccloseCopyReview(id)');await tick();
+  assert.equal(f.run('ccloseRecord(id).reviewCopying'),true);
+  const copyRequest=take('/api/client-projects');
+  const requestBefore=f.run('clientDesk.request');
+  const save=f.run('ccloseMutate(id,"set_reminder",{remindAfterDays:5})');await tick();
+  assert.ok(f.run('clientDesk.request')>requestBefore,'마감 저장이 공용 순번을 올린다');
+  const saved=f.makeProject(reviewAs('named','2026-12-04T00:00:00Z'),8);saved.closeout.remindAfterDays=5;
+  take('/api/client-projects/'+f.run('id')+'/closeout').resolve({project:saved});
+  assert.equal(await save,true,'마감 저장 성공');
+  copyRequest.reject(Object.assign(new Error('이 프로젝트를 볼 권한이 없어졌어요.'),{status:403}));
+  assert.equal(await copy,false);
+  assert.ok(f.run('ccloseProject(id)'),'프로젝트가 화면에 남는다');
+  assert.equal(f.run('ccloseProject(id).revision'),8,'저장 결과(판 8)가 유지된다');
+  assert.equal(f.run('clientDesk.id'),f.run('id'),'선택이 풀리지 않는다');
+  assert.equal(f.run('clientDesk.drafts[id+":project:"]?.title'),'고치던 제목','초안이 지워지지 않는다');
+  assert.equal(f.run('ccloseRecord(id).reviewCopying'),false);
+  assert.match(f.element.innerHTML,/data-closeout-action="copy-review"/,'후기 카드 초안이 그대로 보인다');
+  assert.equal(f.copies.length,0);
+  // 순번이 그대로면(settled) 403은 지금처럼 권한 회수로 처리한다.
+  const g=deskFixture();
+  g.run('globalThis.waiting=[];api=(path,body)=>new Promise((resolve,reject)=>waiting.push({path,body,resolve,reject}))');
+  const revoked=g.run('ccloseCopyReview(id)');await tick();
+  g.run('waiting.shift().reject(Object.assign(new Error("권한 없음"),{status:403}))');
+  assert.equal(await revoked,false);
+  assert.equal(g.run('ccloseProject(id)'),undefined,'settled 상태의 403은 프로젝트를 치운다');
+});
+
+// r112 GB3: 복사 확인 중 납품 묶음이 바뀌어 후기가 비워져도 안내 문구가 마감 카드에 보인다.
+test('r112 GB3: 납품 묶음이 바뀌어 후기가 비면 안내를 role="status"로 그린다',async()=>{
+  const f=deskFixture();
+  const moved=f.makeProject(reviewAs('named','2026-12-04T00:00:00Z'),8);moved.closeout.deliveryKey='bundle-2';
+  const copy=f.run('ccloseCopyReview(id)');await tick();
+  f.answer('/api/client-projects',f.payload(moved));
+  assert.equal(await copy,false);
+  assert.equal(f.run('ccloseProject(id).closeout.review'),null);
+  assert.match(f.element.innerHTML,/<p class="cclose-note" role="status">납품 파일이 바뀌어 복사하지 않았어요\. 화면을 새로 불러와 주세요\.<\/p>/);
+  assert.doesNotMatch(f.element.innerHTML,/data-closeout-action="copy-review"/);
+});

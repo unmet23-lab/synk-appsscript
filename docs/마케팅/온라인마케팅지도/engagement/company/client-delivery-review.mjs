@@ -44,10 +44,18 @@ export function deliveryReviewEntry(row,deliveryKey){
   return records(row?.deliveryReviews).findLast(entry=>entry?.deliveryKey===deliveryKey)||null;
 }
 
+// 동시 수정 확인용 표시(r112 GA1): 같은 밀리초에 저장 · 철회가 겹쳐도 단조 증가하는 version으로 옛 화면의 재전송을 가려낸다. version이 없는 옛 기록은 updatedAt만 쓴다.
+export function deliveryReviewStamp(entry){
+  if(!entry)return '';
+  const updatedAt=typeof entry.updatedAt==='string'?entry.updatedAt:'';
+  const version=Number.isInteger(entry.version)&&entry.version>0?entry.version:0;
+  return version?`${updatedAt}#${version}`:updatedAt;
+}
+
 export function customerDeliveryReview(row,deliveryKey){
   const entry=deliveryReviewEntry(row,deliveryKey);if(!entry)return null;
   const {beforeWorry='',helpfulPoint='',changeAfter='',consent='private',displayName='',submittedAt=null,updatedAt=null}=entry;
-  return {beforeWorry,helpfulPoint,changeAfter,consent:CONSENT_VALUES.includes(consent)?consent:'private',displayName:consent==='named'?displayName:'',submittedAt,updatedAt};
+  return {beforeWorry,helpfulPoint,changeAfter,consent:CONSENT_VALUES.includes(consent)?consent:'private',displayName:consent==='named'?displayName:'',submittedAt,updatedAt,stamp:deliveryReviewStamp(entry)};
 }
 
 // 앞선 묶음의 후기(v2-r3 GA8): 최종본이 더해져 묶음이 바뀌어도 고객이 이전 후기를 열어 고치거나 동의를 거둘 수 있게 묶음 열쇠와 고객 본인 글만 내린다(최신순, 저장 상한 DELIVERY_REVIEW_LIMIT 안 전부 — v2-r4 GA10).
@@ -62,7 +70,8 @@ export function customerEarlierDeliveryReviews(row,deliveryKey){
 const escapeRegExp=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const EMAIL_RE=/(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gi;
 // +82 (0)10-… 처럼 국가 번호 뒤에 (0)을 붙인 국제 표기도 잡는다(설계 검토 B-3).
-const PHONE_RE=/(?:\+?82[-.\s]?(?:\(0\)[-.\s]?)?|0)(?:1[016789]|2|[3-6]\d|70|80|50\d)[-.\s]?\d{3,4}[-.\s]?\d{4}|\b1[568]\d{2}[-.\s]?\d{4}\b/g;
+// (02) 1234-5678 · 02) 1234-5678처럼 지역번호를 괄호로 감싼 표기도 잡는다(r112 GA4). 여는 괄호는 닫는 괄호와 짝일 때만 먹어 "(02-1234-5678)"의 바깥 괄호는 남긴다.
+const PHONE_RE=/(?:\+?82[-.\s]?(?:\(0\)[-.\s]?)?(?:1[016789]|2|[3-6]\d|70|80|50\d)|\(0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)|0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)?)[-.\s]?\d{3,4}[-.\s]?\d{4}|\b1[568]\d{2}[-.\s]?\d{4}\b/g;
 // 주소는 한글 도메인 · 한글 계정 경로까지 통째로 잡는다(v2-r3 GA2). 영문 주소 바로 뒤에 붙은 한글 조사(https://brand.co에서)만 redactUrl이 살린다.
 // 쉼표 앞에서 멈춘다 — 연락처 칸의 https://brand.test/contact,김유리에서 쉼표 뒤 이름을 살려 가린다(v2-r4 GA3).
 const URL_RE=/(?:https?:\/\/|www\.)[^\s<>(),]+/gi;
@@ -103,6 +112,8 @@ function registrableLabel(bareHost){
 // 연락처 · 담당자 칸에서 사람 이름이 아닌 직책 · 호칭 낱말.
 const TITLE_WORDS=new Set(['담당자','팀장','대표','매니저','과장','대리','부장','실장','이사','님','씨','원장','상무','전무','선생님','교사','강사']);
 const ASCII_TOKEN=/^[A-Za-z0-9._-]+$/;
+// 의뢰서 없이 들어온 프로젝트의 자리표시 고객 이름 — 낱말로 쪼개 가리면 본문의 평범한 낱말(고객 · 확인 · 필요)까지 가려진다(r112 CA1).
+const PLACEHOLDER_NAMES=new Set(['고객 확인 필요']);
 // 익명 공개 초안에서는 답변 본문 안에 고객이 자연스럽게 적은 상호·담당자 실명·승인자 실명·연락처·주소를 가린다(12-05 검수 GA4 · v2 GA2).
 // 등록 주소는 통째 · 호스트 이름 · 자체 도메인 첫 라벨 · SNS 계정 경로만 쓴다 — 일반 사이트 경로(/ai, /shop)를 낱말로 쪼개면 본문의 평범한 낱말까지 가려진다(v2-r2 GA4).
 function anonymousIdentifiers(row){
@@ -110,9 +121,11 @@ function anonymousIdentifiers(row){
   const urlFields=[answers.pageUrl,answers.driveUrl];
   // customerName은 상호(answers.company), answers.name은 프로젝트 제목이라 공백으로 쪼개지 않는 상호 · 제목 칸에 둔다(v2-r3 GA5).
   // 직접 접수 · 가져오기 프로젝트(의뢰서 없음)의 customerName에는 사람 이름 · 직함(김유리 대표)이 들어갈 수 있어 연락처처럼 이름을 뽑는다(v2-r4 GA2).
-  const request=row?.studio?.request,directName=!request&&typeof row?.customerName==='string';
-  const contactFields=[row?.contact,answers.contactName,answers.approverName,answers.email,answers.phone,...(directName?[row.customerName]:[])];
-  const brandFields=[...(directName?[]:[row?.customerName]),row?.title,answers.name,answers.company,answers.brand,answers.product,answers.endCard];
+  const rawCustomerName=typeof row?.customerName==='string'?row.customerName.trim():'';
+  const usableCustomerName=rawCustomerName&&!PLACEHOLDER_NAMES.has(rawCustomerName)?rawCustomerName:'';
+  const request=row?.studio?.request,directName=!request&&!!usableCustomerName;
+  const contactFields=[row?.contact,answers.contactName,answers.approverName,answers.email,answers.phone,...(directName?[usableCustomerName]:[])];
+  const brandFields=[...(directName||!usableCustomerName?[]:[usableCustomerName]),row?.title,answers.name,answers.company,answers.brand,answers.product,answers.endCard];
   const seen=new Set(),tokens=[];
   const push=text=>{if(text.length>=2&&!seen.has(text.toLowerCase())){seen.add(text.toLowerCase());tokens.push(text);}};
   const add=item=>{
@@ -151,7 +164,7 @@ function anonymousIdentifiers(row){
   };
   for(const item of urlFields)addUrl(item);
   // 의뢰서가 있어도 customerName이 직책 · 호칭으로 끝나면 그 앞의 이름도 가린다(김유리 대표 → 김유리).
-  if(request&&typeof row?.customerName==='string'){const m=/^(.+?)\s+(?:대표|팀장|실장|부장|과장|대리|매니저|담당자|님|씨|원장|이사|상무|전무|선생님|교사|강사)$/.exec(row.customerName.trim());if(m)push(m[1].trim());}
+  if(request&&usableCustomerName){const m=/^(.+?)\s+(?:대표|팀장|실장|부장|과장|대리|매니저|담당자|님|씨|원장|이사|상무|전무|선생님|교사|강사)$/.exec(usableCustomerName);if(m)push(m[1].trim());}
   for(const item of contactFields){
     if(typeof item!=='string'||!item.trim())continue;
     // 주소 · 전자우편 · 전화번호를 먼저 떼어 낸 뒤 남은 글에서 이름을 뽑는다 — "홍길동 010-…", "홍길동/hong@…", "홍길동(마케팅팀)" 모두 "홍길동"이 남는다(설계 검토 B-2).
@@ -174,6 +187,11 @@ function anonymousIdentifiers(row){
   }
   return tokens.sort((a,b)=>b.length-a.length);
 }
+// 브랜드명 공개 초안(r112 GA3): 브랜드명 · 브랜드 주소 · SNS 계정은 공개 범위라 남기고, 담당자 개인 전자우편 · 전화번호만 자동으로 가린다.
+function redactPersonalContacts(text){
+  if(!text)return '';
+  return text.replace(EMAIL_RE,'[비공개]').replace(PHONE_RE,'[비공개]');
+}
 function redactAnonymousText(text,row){
   if(!text)return '';
   // 전자우편을 먼저 가린다 — 주소 규칙이 먼저 돌면 ella@www.example.test의 www. 뒤만 가려져 앞부분이 남는다(v2-r2 GA2). 계정(@…)은 전자우편 · 주소 다음에 가린다.
@@ -195,7 +213,7 @@ export function staffDeliveryReview(row,deliveryKey){
   const publishable=review.consent==='anonymous'||review.consent==='named',consentLabel=CONSENT_LABEL[review.consent];
   const kind=KIND_LABEL[row?.studio?.request?.answers?.kind];
   const attribution=review.consent==='named'?review.displayName:review.consent==='anonymous'?(kind?kind+' 고객님':'고객님'):'비공개';
-  const clean=value=>review.consent==='anonymous'?redactAnonymousText(value,row):value;
+  const clean=value=>review.consent==='anonymous'?redactAnonymousText(value,row):review.consent==='named'?redactPersonalContacts(value):value;
   const before=clean(review.beforeWorry),helpful=clean(review.helpfulPoint),after=clean(review.changeAfter);
   const textBody=publishable?[
     `[${attribution} 후기 초안]`,
@@ -204,6 +222,7 @@ export function staffDeliveryReview(row,deliveryKey){
     ...(after?[`달라진 점: ${after}`]:[]),
     `공개 동의: ${consentLabel} (${day(review.updatedAt||review.submittedAt)})`,
     ...(review.consent==='anonymous'?['※ 익명 공개 동의예요. 게시 전 본문에 상호나 개인정보가 남지 않았는지 한 번 더 확인해 주세요.']:[]),
+    ...(review.consent==='named'?['※ 브랜드명 공개 동의예요. 게시 전 본문에 담당자 실명·연락처 같은 개인정보가 남지 않았는지 한 번 더 확인해 주세요.']:[]),
   ].join('\n'):'비공개 후기예요. 내부 참고로만 보고 외부에 공개하지 마세요.';
   return {...review,publishable,consentLabel,attribution,caseStudyDraft:{publishable,consentLabel,attribution,text:textBody}};
 }

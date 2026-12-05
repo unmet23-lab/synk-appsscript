@@ -8,16 +8,16 @@ import {tmpdir} from 'node:os';
 import {join,resolve,dirname} from 'node:path';
 import {randomUUID,createHash} from 'node:crypto';
 import {createCompanyApp} from './server.mjs';
-import {normalizeDeliveryReviewInput,customerDeliveryReview,staffDeliveryReview} from './client-delivery-review.mjs';
+import {normalizeDeliveryReviewInput,customerDeliveryReview,staffDeliveryReview,deliveryReviewStamp} from './client-delivery-review.mjs';
 import {pulseAutoReplyFacts} from './pulse-auto-reply.mjs';
 import {deliveryReceiptView,dialogContent,projectView} from './public/pulse-app/views.mjs';
 
 const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aP1cAAAAASUVORK5CYII=','base64');
 const wait=ms=>new Promise(done=>setTimeout(done,ms));
 
-async function fixture(t){
+async function fixture(t,options={}){
   const directory=await mkdtemp(join(tmpdir(),'synk-delivery-review-'));
-  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,schedule:false,backgroundJobsEnabled:false}),address=await app.start(),base='http://127.0.0.1:'+address.port;
+  const app=createCompanyApp({dataDir:directory,port:0,allowTestHost:true,schedule:false,backgroundJobsEnabled:false,...(options.clock?{clock:options.clock}:{})}),address=await app.start(),base='http://127.0.0.1:'+address.port;
   const users={},tokens={};
   for(const [name,role,teamId]of [['owner','member','a'],['other','member','b']]){users[name]=app.store.createUser({name,email:name+'@review.test',role,teamId});tokens[name]=app.store.mint('session',users[name].id,{csrfToken:'test-csrf'},60);}
   t.after(async()=>{await app.stop();assert.equal(dirname(resolve(directory)),resolve(tmpdir()));assert.ok(directory.startsWith(join(tmpdir(),'synk-delivery-review-')));await rm(directory,{recursive:true,force:true});});
@@ -37,7 +37,7 @@ async function fixture(t){
   const project=async(who=customer)=>(await request('/pulse/api/project',{customer:who})).data.project;
   async function staff(){const result=await request('/api/client-projects');assert.equal(result.status,200,result.text);return result.data.projects.find(item=>item.id===id);}
   async function confirm(){const p=await project();return request('/pulse/api/action',{customer,body:{action:'confirm_delivery',revision:p.revision,deliveryKey:p.closeout.deliveryKey,confirmed:true}});}
-  async function review(input={},options={}){const p=await project(options.customer||customer);return request('/pulse/api/action',{customer:options.customer||customer,body:{action:'submit_delivery_review',deliveryKey:p.closeout.deliveryKey,expectedReviewUpdatedAt:p.closeout.review?.updatedAt||'',helpfulPoint:'장면마다 바로 답을 받아서 편했어요.',...input},...options});}
+  async function review(input={},options={}){const p=await project(options.customer||customer);return request('/pulse/api/action',{customer:options.customer||customer,body:{action:'submit_delivery_review',deliveryKey:p.closeout.deliveryKey,expectedReviewUpdatedAt:p.closeout.review?.stamp||p.closeout.review?.updatedAt||'',helpfulPoint:'장면마다 바로 답을 받아서 편했어요.',...input},...options});}
   return {app,users,customer,id,request,project,staff,confirm,review};
 }
 
@@ -127,7 +127,7 @@ test('수령 확인 직후 후기는 기본 비공개로 남고, 직원 초안�
   assert.equal((await f.staff()).closeout.canClose,true,'후기가 없어도 마감할 수 있다');
   const result=await f.review({beforeWorry:'처음이라 걱정했어요.'});assert.equal(result.status,200,result.text);
   const mine=result.data.project.closeout.review;assert.equal(mine.consent,'private');assert.equal(mine.displayName,'');assert.equal(mine.beforeWorry,'처음이라 걱정했어요.');assert.ok(mine.submittedAt);
-  assert.deepEqual(Object.keys(mine).sort(),['beforeWorry','changeAfter','consent','displayName','helpfulPoint','submittedAt','updatedAt']);
+  assert.deepEqual(Object.keys(mine).sort(),['beforeWorry','changeAfter','consent','displayName','helpfulPoint','stamp','submittedAt','updatedAt']);
   const staff=await f.staff();assert.equal(staff.closeout.review.caseStudyDraft.publishable,false);assert.equal(staff.closeout.review.consentLabel,'비공개(내부 참고용)');
   assert.equal(staff.closeout.review.caseStudyDraft.text,'비공개 후기예요. 내부 참고로만 보고 외부에 공개하지 마세요.');assert.equal(staff.closeout.canClose,true);assert.equal(staff.closeout.status,'ready');
   assert.ok(f.app.clientProjects.project(f.users.owner,f.id).history.some(entry=>entry.action==='고객 후기 남김'&&entry.actor==='customer'));
@@ -368,7 +368,7 @@ test('v2-r2 GA3 · GA7: 후속 시안은 기존 후기 동의를 건드리지 �
     const after=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews;
     assert.equal(after.length,1);assert.equal(after[0].consent,'named');assert.equal(after[0].displayName,'달빛베이커리');assert.equal(after[0].updatedAt,before.updatedAt);
     assert.notEqual((await f.project()).closeout.deliveryKey,key1,'후속 시안으로 묶음 열쇠가 바뀐다');
-    const revoke=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:key1,expectedReviewUpdatedAt:before.updatedAt,helpfulPoint:'좋았어요',consent:'private'}});
+    const revoke=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:key1,expectedReviewUpdatedAt:deliveryReviewStamp(before),helpfulPoint:'좋았어요',consent:'private'}});
     assert.equal(revoke.status,200,revoke.text);
     const revoked=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews;
     assert.equal(revoked.length,1);assert.equal(revoked[0].deliveryKey,key1);assert.equal(revoked[0].consent,'private');assert.equal(revoked[0].displayName,'');
@@ -392,7 +392,7 @@ test('v2-r2 GA3 · GA7: 후속 시안은 기존 후기 동의를 건드리지 �
     assert.equal(old.consent,'private','새 최종본으로 이전 묶음 공개 동의는 먼저 내려가 있다');
     // 낡은 수정 시각은 409, 현재 수정 시각은 200.
     assert.equal((await send({deliveryKey:key1,expectedReviewUpdatedAt:'1999-01-01T00:00:00.000Z',consent:'named',displayName:'달빛'})).status,409);
-    const changed=await send({deliveryKey:key1,expectedReviewUpdatedAt:old.updatedAt,consent:'named',displayName:'달빛'});
+    const changed=await send({deliveryKey:key1,expectedReviewUpdatedAt:deliveryReviewStamp(old),consent:'named',displayName:'달빛'});
     assert.equal(changed.status,200,changed.text);
     const now=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews;
     assert.equal(now.length,2);
@@ -468,7 +468,7 @@ test('v2-r3 GA8: 새 최종본 뒤에도 고객 화면에서 이전 묶음 후�
   assert.equal((await f.confirm()).status,200);
   p=await f.project();
   const [earlier]=p.closeout.earlierReviews;
-  assert.deepEqual(Object.keys(earlier).sort(),['beforeWorry','changeAfter','consent','deliveryKey','displayName','helpfulPoint','submittedAt','updatedAt']);
+  assert.deepEqual(Object.keys(earlier).sort(),['beforeWorry','changeAfter','consent','deliveryKey','displayName','helpfulPoint','stamp','submittedAt','updatedAt']);
   assert.equal(earlier.deliveryKey,key1);assert.equal(earlier.consent,'private','새 최종본으로 이전 후기는 비공개로 내려가 있다');
   assert.equal(earlier.helpfulPoint,'이전묶음-비밀-후기문구');
   // 고객 화면 실제 실행: app.mjs의 openDeliveryReview · 제출 갈래와 views.mjs의 대화상자를 돌린다.
@@ -506,12 +506,12 @@ test('v2-r3 GA8: 새 최종본 뒤에도 고객 화면에서 이전 묶음 후�
   html=dialogContent('delivery-review',item);
   assert.match(html,/이전 납품 후기를 고치는 중이에요/);
   assert.match(html,new RegExp('data-review-target="'+key2+'">현재 납품 후기로 돌아가기<'));
-  assert.match(html,new RegExp('data-form="delivery-review" data-id="'+key1+'" data-review-stamp="'+earlier.updatedAt+'"'));
+  assert.match(html,new RegExp('data-form="delivery-review" data-id="'+key1+'" data-review-stamp="'+earlier.stamp+'"'));
   assert.match(html,/이전묶음-비밀-후기문구/);
-  const form={dataset:{form:'delivery-review',id:key1,reviewStamp:earlier.updatedAt},elements:{}};
+  const form={dataset:{form:'delivery-review',id:key1,reviewStamp:earlier.stamp},elements:{}};
   await api.submitReview('delivery-review',form,{beforeWorry:'',helpfulPoint:'고친-이전-후기',changeAfter:'',consent:'named',displayName:'달빛'});
   assert.deepEqual(notices,[]);assert.equal(closed,1);
-  assert.equal(sent.length,1);assert.equal(sent[0].deliveryKey,key1);assert.equal(sent[0].expectedReviewUpdatedAt,earlier.updatedAt);
+  assert.equal(sent.length,1);assert.equal(sent[0].deliveryKey,key1);assert.equal(sent[0].expectedReviewUpdatedAt,earlier.stamp);
   const stored=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews.find(entry=>entry.deliveryKey===key1);
   assert.equal(stored.helpfulPoint,'고친-이전-후기');assert.equal(stored.consent,'named');assert.equal(stored.displayName,'달빛');
   assert.equal(ctx.s.project.closeout.earlierReviews[0].consent,'named','응답이 고객 화면에 반영된다');
@@ -555,7 +555,7 @@ test('v2-r4 GA2 · GA3 · GA4 · GA5 · GA6 · GA8 · GA9 · GA7: 직접 접수 
   assert.equal(anonymous({},{},'It was great.So we loved it'),'도움이 된 점: It was great.So we loved it');
   // GA7: 지금의 공개 동의 상태는 '동의함'으로 옮긴다(이미 공개됐다는 뜻의 Shared가 아니다).
   const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
-  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous sharing with your industry"/);
+  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing \(industry only\)"/);
   assert.match(en,/"브랜드 이름으로 공개 동의 중이에요":"Approved for sharing with your brand name"/);
   assert.doesNotMatch(en,/"(?:업종과 익명으로|브랜드 이름으로) 공개 동의 중이에요":"Shared/);
 });
@@ -588,7 +588,7 @@ test('v2-r4 GA10: 이전 후기가 10건을 넘어도 모두 내려가 고칠 �
   assert.deepEqual(new Set(p.closeout.earlierReviews.map(entry=>entry.deliveryKey)),new Set(keys));
   const oldest=p.closeout.earlierReviews.find(entry=>entry.deliveryKey===keys[0]);
   assert.equal(oldest.helpfulPoint,'후기 0','가장 오래된(11번째 이후) 후기도 들어 있다');
-  const changed=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:keys[0],expectedReviewUpdatedAt:oldest.updatedAt,helpfulPoint:'고친 첫 후기',consent:'anonymous'}});
+  const changed=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:keys[0],expectedReviewUpdatedAt:oldest.stamp,helpfulPoint:'고친 첫 후기',consent:'anonymous'}});
   assert.equal(changed.status,200,changed.text);
   assert.equal(f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews.find(entry=>entry.deliveryKey===keys[0]).helpfulPoint,'고친 첫 후기');
   assert.equal(changed.data.project.closeout.earlierReviews.length,12);
@@ -624,9 +624,129 @@ test('v2-r4 GA10: 후속 시안으로 묶음이 없어지고 시안 검토 중�
   const item=app.opened.at(-1).item;assert.equal(item.deliveryKey,key1);assert.equal(item.review.helpfulPoint,'첫 묶음 후기');
   const html=dialogContent('delivery-review',item);
   assert.match(html,/이전 납품 후기를 고치는 중이에요/);
-  await app.submitReview('delivery-review',{dataset:{form:'delivery-review',id:key1,reviewStamp:item.review.updatedAt},elements:{}},{beforeWorry:'',helpfulPoint:'후속 시안 중 고친 후기',changeAfter:'',consent:'private',displayName:''});
+  await app.submitReview('delivery-review',{dataset:{form:'delivery-review',id:key1,reviewStamp:item.review.stamp},elements:{}},{beforeWorry:'',helpfulPoint:'후속 시안 중 고친 후기',changeAfter:'',consent:'private',displayName:''});
   assert.deepEqual(app.notices,[]);assert.equal(app.sent.length,1);assert.equal(app.sent[0].deliveryKey,key1);
   const stored=f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews.find(entry=>entry.deliveryKey===key1);
   assert.equal(stored.helpfulPoint,'후속 시안 중 고친 후기');assert.equal(stored.consent,'private');assert.equal(stored.displayName,'');
   assert.equal(app.ctx.s.project.closeout.earlierReviews[0].helpfulPoint,'후속 시안 중 고친 후기');
+});
+// r112 GA1: 같은 밀리초에 이름 공개 → 비공개 철회가 겹쳐도 철회 전 표시로 다시 보낸 이름 공개는 409로 막고 비공개를 지킨다.
+test('r112 GA1: 같은 밀리초 저장 · 철회 뒤 철회 전 표시로 보낸 재전송은 409, 비공개 보존',async t=>{
+  let frozen=null;
+  const f=await fixture(t,{clock:()=>frozen||new Date().toISOString()});
+  assert.equal((await f.confirm()).status,200);
+  frozen='2026-12-05T03:00:00.000Z';
+  assert.equal((await f.review({consent:'named',displayName:'달빛',helpfulPoint:'좋았어요'})).status,200);
+  const beforeRevoke=(await f.project()).closeout.review;
+  assert.equal(beforeRevoke.updatedAt,frozen);assert.match(beforeRevoke.stamp,/#1$/);
+  assert.equal((await f.review({consent:'private',helpfulPoint:'좋았어요'})).status,200);
+  const afterRevoke=(await f.project()).closeout.review;
+  assert.equal(afterRevoke.updatedAt,beforeRevoke.updatedAt,'같은 밀리초에 저장됐다');
+  assert.notEqual(afterRevoke.stamp,beforeRevoke.stamp,'버전이 올라 표시가 달라진다');
+  const stale=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:(await f.project()).closeout.deliveryKey,expectedReviewUpdatedAt:beforeRevoke.stamp,helpfulPoint:'좋았어요',consent:'named',displayName:'달빛'}});
+  assert.equal(stale.status,409,stale.text);
+  assert.equal(stale.data.error,'다른 창에서 후기가 바뀌었어요. 다시 열어 확인해 주세요.');
+  // 옛 updatedAt만 보내는 낡은 화면도 막힌다.
+  const legacy=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:(await f.project()).closeout.deliveryKey,expectedReviewUpdatedAt:beforeRevoke.updatedAt,helpfulPoint:'좋았어요',consent:'named',displayName:'달빛'}});
+  assert.equal(legacy.status,409,legacy.text);
+  const now=(await f.project()).closeout.review;assert.equal(now.consent,'private');assert.equal(now.displayName,'');
+  assert.equal((await f.staff()).closeout.review.stamp,now.stamp,'직원 마감 카드도 같은 표시를 받는다');
+  assert.equal(deliveryReviewStamp(null),'');assert.equal(deliveryReviewStamp({updatedAt:'x'}),'x');assert.equal(deliveryReviewStamp({updatedAt:'x',version:3}),'x#3');assert.equal(deliveryReviewStamp({updatedAt:'x',version:-1}),'x');
+});
+
+// r112 GA2: 새 최종본은 아직 전환되지 않은 이전 묶음 후기만 비공개로 내린다. 고객이 이전 묶음 후기에 다시 준 동의는 그다음 최종본이 지우지 않는다.
+test('r112 GA2: 이전 묶음 후기에 다시 준 동의는 다음 최종본 업로드 뒤에도 남는다',async t=>{
+  const addFinal=async(f,label)=>{const staffRow=await f.staff();f.app.clientProjects.addVersion(f.users.owner,f.id,{revision:staffRow.revision,kind:'final',label,guide:label+' 안내',url:'https://example.test/'+encodeURIComponent(label)+'.mp4'});return (await f.project()).closeout.deliveryKey;};
+  const stored=(f,key)=>f.app.clientProjects.project(f.users.owner,f.id).deliveryReviews.find(entry=>entry.deliveryKey===key);
+  const reconsent=async(f,key)=>{const earlier=(await f.project()).closeout.earlierReviews.find(entry=>entry.deliveryKey===key);const r=await f.request('/pulse/api/action',{customer:f.customer,body:{action:'submit_delivery_review',deliveryKey:key,expectedReviewUpdatedAt:earlier.stamp,helpfulPoint:'다시 동의한 후기',consent:'named',displayName:'달빛'}});assert.equal(r.status,200,r.text);};
+  for(const first of ['named','private']){
+    const f=await fixture(t);assert.equal((await f.confirm()).status,200);
+    const keyA=(await f.project()).closeout.deliveryKey;
+    assert.equal((await f.review(first==='named'?{consent:'named',displayName:'처음브랜드',helpfulPoint:'첫 후기'}:{consent:'private',helpfulPoint:'첫 후기'})).status,200,first);
+    const keyB=await addFinal(f,'둘째 최종');assert.notEqual(keyB,keyA);
+    assert.equal(stored(f,keyA).consent,'private',first+': B 업로드로 A는 비공개');
+    assert.ok(stored(f,keyA).supersededAt,first+': A에 전환 표시가 남는다');
+    await reconsent(f,keyA);
+    assert.equal(stored(f,keyA).consent,'named',first);
+    // B도 수령 확인 뒤 이름 공개 후기를 남긴다.
+    assert.equal((await f.confirm()).status,200);
+    assert.equal((await f.review({consent:'named',displayName:'둘째브랜드',helpfulPoint:'둘째 후기'})).status,200,first);
+    const before=stored(f,keyA);
+    const keyC=await addFinal(f,'셋째 최종');assert.notEqual(keyC,keyB);
+    const a=stored(f,keyA),b=stored(f,keyB);
+    assert.equal(a.consent,'named',first+': 이미 이전 묶음이던 A의 재동의는 유지');assert.equal(a.displayName,'달빛',first);
+    assert.equal(a.updatedAt,before.updatedAt,first+': A는 건드리지 않는다');assert.equal(a.version,before.version,first);
+    assert.equal(b.consent,'private',first+': B는 C 업로드로 비공개');assert.equal(b.displayName,'',first);assert.ok(b.supersededAt,first);
+  }
+});
+
+// r112 GA3: 브랜드명 공개 초안은 브랜드명을 쓰되, 본문에 적힌 담당자 개인 전자우편 · 전화번호는 가리고 확인 문구를 붙인다.
+test('r112 GA3: 브랜드명 공개 초안은 개인 전자우편 · 전화번호를 가리고 확인 문구를 붙인다',()=>{
+  const row={customerName:'달빛베이커리',studio:{request:{answers:{kind:'food'}}},deliveryReviews:[{deliveryKey:'k',beforeWorry:'',helpfulPoint:'달빛베이커리 김유리예요. yuri@example.test나 (02) 1234-5678, 010-1234-5678로 연락 주세요.',changeAfter:'',consent:'named',displayName:'달빛베이커리',submittedAt:'2026-12-05T00:00:00.000Z',updatedAt:'2026-12-05T00:00:00.000Z'}]};
+  const text=staffDeliveryReview(row,'k').caseStudyDraft.text;
+  assert.doesNotMatch(text,/yuri@example\.test|1234-5678|010-/);
+  assert.match(text,/\[달빛베이커리 후기 초안\]/);assert.match(text,/도움이 된 점: 달빛베이커리 김유리예요\. \[비공개\]나 \[비공개\], \[비공개\]로 연락 주세요\./);
+  assert.match(text,/※ 브랜드명 공개 동의예요\. 게시 전 본문에 담당자 실명·연락처 같은 개인정보가 남지 않았는지 한 번 더 확인해 주세요\./);
+  assert.doesNotMatch(text,/※ 익명 공개 동의예요/);
+});
+
+// r112 GA4: 괄호 지역번호도 가리고, 문장 전체를 감싼 바깥 괄호는 남긴다.
+test('r112 GA4: 익명 초안에서 (02) · (031) 괄호 지역번호를 가리고 바깥 괄호 짝을 지킨다',()=>{
+  const draft=helpfulPoint=>staffDeliveryReview({deliveryReviews:[{deliveryKey:'k',helpfulPoint,consent:'anonymous',updatedAt:'2026-12-05T00:00:00.000Z'}]},'k').caseStudyDraft.text.split('\n')[1];
+  assert.equal(draft('대표번호 (02) 1234-5678로 걸었어요.'),'도움이 된 점: 대표번호 [비공개]로 걸었어요.');
+  assert.equal(draft('지점 (031) 123-4567도 있어요.'),'도움이 된 점: 지점 [비공개]도 있어요.');
+  assert.equal(draft('붙여 쓴 (02)1234-5678과 02) 1234-5678도요.'),'도움이 된 점: 붙여 쓴 [비공개]과 [비공개]도요.');
+  assert.equal(draft('연락처를 남겼어요(02-1234-5678).'),'도움이 된 점: 연락처를 남겼어요([비공개]).');
+});
+
+// r112 CA1: 의뢰서 없는 프로젝트의 자리표시 이름(고객 확인 필요)은 가림 낱말로 쓰지 않는다.
+test('r112 CA1: 자리표시 고객 이름은 본문의 고객 · 확인 · 필요를 가리지 않는다',()=>{
+  const sentence='확인 과정이 빨라서 고객 반응이 필요 이상으로 좋았어요.';
+  const text=staffDeliveryReview({customerName:'고객 확인 필요',deliveryReviews:[{deliveryKey:'k',helpfulPoint:sentence,consent:'anonymous',updatedAt:'2026-12-05T00:00:00.000Z'}]},'k').caseStudyDraft.text;
+  assert.match(text,new RegExp('도움이 된 점: '+sentence.replace('.','\\.')));
+  assert.doesNotMatch(text,/\[비공개\]/);
+  // 진짜 이름은 여전히 가린다.
+  const named=staffDeliveryReview({customerName:'김유리 대표',deliveryReviews:[{deliveryKey:'k',helpfulPoint:'김유리 대표님이 좋아했어요.',consent:'anonymous',updatedAt:'2026-12-05T00:00:00.000Z'}]},'k').caseStudyDraft.text;
+  assert.doesNotMatch(named,/김유리/);
+});
+
+// r112 CA2: 직원이 마감한 뒤 고객이 후기를 남겨도 마감 상태는 그대로다.
+test('r112 CA2: 직원 마감 뒤 고객 후기 저장이 마감 상태를 풀지 않는다',async t=>{
+  const f=await fixture(t);assert.equal((await f.confirm()).status,200);
+  const p=await f.project();
+  const closed=await f.request('/api/client-projects/'+f.id+'/closeout',{body:{action:'close',revision:(await f.staff()).revision,deliveryKey:p.closeout.deliveryKey,confirmed:true}});
+  assert.equal(closed.status,200,closed.text);
+  assert.equal((await f.staff()).closeout.status,'closed');
+  assert.equal((await f.review({consent:'anonymous',helpfulPoint:'마감 뒤 남긴 후기'})).status,200);
+  assert.equal((await f.review({consent:'named',displayName:'달빛',helpfulPoint:'마감 뒤 고친 후기'})).status,200);
+  const staffView=await f.staff();
+  assert.equal(staffView.closeout.status,'closed','후기 저장 뒤에도 마감 유지');
+  assert.equal(staffView.closeout.review.consent,'named');
+});
+
+// r112 GA5: 실제 수령 확인 제출 갈래가 afterReceipt로 이어진다(후기 자동 열기).
+test('r112 GA5: confirm-delivery 제출은 after: afterReceipt로 이어진다',async()=>{
+  const appSrc=readFileSync(new URL('public/pulse-app/app.mjs',import.meta.url),'utf8');
+  const slice=(start,end)=>{const a=appSrc.indexOf(start),b=appSrc.indexOf(end,a);assert.ok(a>=0&&b>a,start);return appSrc.slice(a,b);};
+  const snippet=[
+    slice('function afterReceipt(','\n'),
+    'async function submitReview(type,form,values){',slice("  if(type==='confirm-delivery'){","\n  if(type==='delivery-review'){"),'}',
+    '({afterReceipt,submitReview});',
+  ].join('\n');
+  const calls=[],sent=[];
+  const ctx={s:{mode:'customer',project:{revision:4,closeout:{canConfirm:true,deliveryKey:'bundle',canReview:true,review:null}}},drafts:new Map(),draftKey:()=>'k',t:x=>x,notice(){},closeDialog(){},openDeliveryReview(){},options:()=>({}),
+    request:async(path,{body})=>{sent.push({path,body});return {project:null};},
+    mutate:async(run,opts)=>{calls.push(opts);await run();return true;}};
+  const api=vm.runInNewContext(snippet,ctx);
+  await api.submitReview('confirm-delivery',{dataset:{id:'bundle',revision:'4'}},{confirmed:'yes'});
+  assert.equal(calls.length,1);assert.equal(calls[0].after,api.afterReceipt,'실제 제출 경로가 afterReceipt를 넘긴다');
+  assert.deepEqual(JSON.parse(JSON.stringify(sent)),[{path:'/pulse/api/action',body:{action:'confirm_delivery',confirmed:true,revision:4,deliveryKey:'bundle'}}]);
+});
+
+// r112 GB1: 영어 익명 공개 문구는 "업종만 보이고 익명으로 공개"를 분명히 한다.
+test('r112 GB1: 영어 익명 공개 동의 문구가 업종만 드러나는 익명 공개임을 분명히 말한다',()=>{
+  const en=readFileSync(new URL('public/pulse-app/i18n/en.mjs',import.meta.url),'utf8');
+  assert.match(en,/"업종과 익명으로만 소개에 써도 돼요":"You may publish it anonymously, showing only my industry",/);
+  assert.match(en,/"업종과 익명으로 공개 동의 중이에요":"Approved for anonymous publishing \(industry only\)",/);
+  assert.doesNotMatch(en,/with my industry only|with your industry"/);
 });
