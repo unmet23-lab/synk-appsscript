@@ -3593,3 +3593,215 @@ test('ST9: 인트로 나레이션 선택과 문구가 렌더 지문에 들어가
     assert.ok(p.length <= 500);
   }
 });
+
+// ── 무인 자동 제작(자동실행.mjs) · 썸네일(render_thumb.mjs) ──────────────────────
+const loadAuto = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '자동실행.mjs')).href);
+const loadThumb = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', 'render_thumb.mjs')).href);
+const touch = (file, body = '{}') => { fs.mkdirSync(path.dirname(file), { recursive: true }); fs.writeFileSync(file, body); return file; };
+/** 가짜 index.mjs · sns-발행.js. 부른 순서를 calls에 적고, 회차 폴더에 다음 단계가 읽을 파일만 쓴다. */
+function fakeRadioRunner({ needsReserve = false, blockPublish = false, videoId = 'abcDEF12345' } = {}) {
+  const calls = [];
+  let assembled = 0;
+  const runNode = (script, args) => {
+    calls.push([script, ...args]);
+    const ok = (stdout = '') => ({ status: 0, stdout, stderr: '' });
+    if (script.endsWith('sns-발행.js')) {
+      if (args[0] === '--발행') {
+        const plan = args[1];
+        touch(plan.replace(/\.json$/, '.결과.json'), JSON.stringify({ schema: 'synk-sns-publish-result/v1', items: { '01-synkbrief-youtube': { state: 'private', id: videoId, url: `https://www.youtube.com/watch?v=${videoId}`, finishedAt: '2026-12-05T09:00:00Z' } } }));
+      }
+      return ok();
+    }
+    const [cmd] = args;
+    const ep = cmd === '브리프' ? args[args.indexOf('--회차') + 1] : args[1];
+    const stateFile = path.join(ep, 'episode_state.json');
+    if (cmd === '브리프') {
+      const reserve = args.includes('--예비');
+      const corners = [1, 2, 3, 4, ...(reserve ? [5] : [])].map((index) => ({ index, motion: `안건 ${index}`, cardTitle: index === 1 ? '첫 소식 제목' : `소식 ${index}`, reserve: index === 5 }));
+      touch(path.join(ep, 'brief.json'), JSON.stringify({ corners, held: [] }));
+      if (!fs.existsSync(stateFile)) touch(stateFile, JSON.stringify({ corners: corners.filter((c) => !c.reserve).map((c) => ({ index: c.index, state: 'normalized' })) }));
+      return ok('카드 4장 · 보류 코너 없음');
+    }
+    if (cmd === '합본') {
+      const state = JSON.parse(fs.readFileSync(stateFile, 'utf8'));
+      if (args.includes('--예비추가')) {
+        state.corners.push({ index: 5, state: 'pending', reserve: true });
+        touch(stateFile, JSON.stringify(state));
+        return { status: 2, stdout: '31.0분 — 35분 미만이라 예비 5부를 더했습니다.', stderr: '' };
+      }
+      assembled += 1;
+      if (needsReserve && state.corners.length < 5) {
+        touch(path.join(ep, 'assembly_verdict.json'), JSON.stringify({ status: 'needs_reserve', totalSec: 1860 }));
+        return { status: 2, stdout: '31.0분 — 35분 미만(needs_reserve).', stderr: '' };
+      }
+      touch(path.join(ep, 'assembly_verdict.json'), JSON.stringify({ status: 'ok', totalSec: 2520 }));
+      touch(path.join(ep, 'chapters.json'), JSON.stringify({ totalSec: 2520, corners: [] }));
+      return ok('합본 42.00분');
+    }
+    if (cmd === '발행정보') touch(path.join(ep, '발행정보.json'), JSON.stringify({ title: '안건 1 | SYNK 브리핑 AI 토론 라디오', intro: '', chapters: '', en: { title: 'x', chapters: 'y' } }));
+    if (cmd === '렌더') touch(path.join(ep, 'render', 'episode_16x9.meta.json'), JSON.stringify({ introOffsetSec: 6.75 }));
+    if (cmd === '패키지' && blockPublish && !args.includes('--초안')) {
+      return { status: 1, stdout: '', stderr: '\n❌ 자동 공개 묶음을 만들지 않습니다(unverified_tier2_assets). 사람 확인 뒤 다시 하거나 --초안으로 비공개 초안만 만드세요.\n' };
+    }
+    return ok(`${cmd} 끝`);
+  };
+  return { calls, runNode, assembledCount: () => assembled };
+}
+const radioCards = (root, date) => { touch(path.join(root, date, '서버_content-radio-muse-1600.json')); touch(path.join(root, date, '서버_content-radio-muse-1600.md'), '# x'); return root; };
+
+test('AUTO1: discoverLatestCards는 오늘 이전의 카드 있는 최신 폴더부터 lookback개를 읽고, 폴더마다 .json을 먼저 쓰고 없으면 .md를 쓴다', async () => {
+  const { discoverLatestCards } = await loadAuto();
+  const root = dir('auto1-cards');
+  touch(path.join(root, '2026-12-06', 'a.json'));                     // 내일: 쓰지 않는다
+  touch(path.join(root, '2026-12-05', 'b-grok.json'));
+  touch(path.join(root, '2026-12-05', 'a-muse.json'));
+  touch(path.join(root, '2026-12-05', 'a-muse.md'), '# x');
+  fs.mkdirSync(path.join(root, '2026-12-04'), { recursive: true });     // 빈 폴더: 세지 않는다
+  touch(path.join(root, '2026-12-03', 'c.md'), '# x');                  // .json이 없으면 .md
+  touch(path.join(root, '2026-12-03', 'memo.txt'), 'x');
+  touch(path.join(root, '2026-12-01', 'd.json'));
+  touch(path.join(root, '2026-12-01', 'd.md'), '# x');
+  touch(path.join(root, '2026-11-01', 'old.json'));                     // 14일보다 오래됨
+  fs.mkdirSync(path.join(root, 'notes'), { recursive: true });
+  const r = discoverLatestCards({ cardsRoot: root, today: '2026-12-05', lookbackDays: 3 });
+  assert.equal(r.latestDate, '2026-12-05');
+  assert.deepEqual(r.datesUsed, ['2026-12-05', '2026-12-03', '2026-12-01']);
+  assert.deepEqual(r.cards.map((f) => path.relative(root, f).split(path.sep).join('/')), ['2026-12-05/a-muse.json', '2026-12-05/b-grok.json', '2026-12-03/c.md', '2026-12-01/d.json']);
+  assert.deepEqual(discoverLatestCards({ cardsRoot: root, today: '2026-12-05', lookbackDays: 1 }).datesUsed, ['2026-12-05']);
+  assert.deepEqual(discoverLatestCards({ cardsRoot: root, today: '2026-12-05', lookbackDays: 9 }).datesUsed, ['2026-12-05', '2026-12-03', '2026-12-01']);
+  assert.deepEqual(discoverLatestCards({ cardsRoot: root, today: '2026-12-02', lookbackDays: 3 }).datesUsed, ['2026-12-01']);
+  assert.deepEqual(discoverLatestCards({ cardsRoot: dir('auto1-empty'), today: '2026-12-05' }), { cards: [], latestDate: null, datesUsed: [] });
+  assert.deepEqual(discoverLatestCards({ cardsRoot: path.join(root, '없는곳'), today: '2026-12-05' }), { cards: [], latestDate: null, datesUsed: [] });
+});
+
+test('AUTO2: runAutoEpisode는 끝까지 돌며 35분 미만이면 예비 5부를 한 번 보강하고, 공개 묶음이 막히면 --초안으로 묶어 비공개로만 올린 뒤 무음 보고한다', async () => {
+  const { runAutoEpisode, resolveRadioAutoPaths } = await loadAuto();
+  const base = dir('auto2');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const episodeDir = path.join(base, 'episodes', '2026-12-05');
+  const stateDir = path.join(base, 'state');
+  const fake = fakeRadioRunner({ needsReserve: true, blockPublish: true });
+  const sent = [], thumbs = [];
+  const { code, report } = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodesRoot: path.join(base, 'episodes'), stateDir, log: () => {}, runNode: fake.runNode,
+    renderThumbImpl: async (o) => { thumbs.push(o); touch(o.outPath, 'jpg'); return { bytes: 3 }; }, sendTelegramImpl: async (t) => { sent.push(t); } });
+  assert.equal(code, 0);
+  assert.equal(report.status, 'uploaded_draft');
+  assert.equal(report.isDraft, true);
+  assert.equal(report.draftReason, 'unverified_tier2_assets');
+  assert.equal(report.video.videoId, 'abcDEF12345');
+  assert.equal(report.reserveAdded, true);
+  const seq = fake.calls.map((c) => (c[0].endsWith('index.mjs') ? [c[1], ...c.slice(2).filter((a) => a.startsWith('--'))].join(' ') : `발행 ${c[1]}`));
+  assert.deepEqual(seq, [
+    '브리프 --회차 --수집일', '노트북', '합본', '브리프 --회차 --수집일 --예비', '합본 --예비추가', '노트북', '합본',
+    '자막 --자동번역', '발행정보 --자동번역', '자료받기', '큐시트', '매니페스트', '렌더', '패키지 --썸네일', '패키지 --썸네일 --초안',
+    '발행 --준비', '발행 --승인', '발행 --발행',
+  ]);
+  assert.equal(fake.calls.some((c) => c.includes('--공개')), false, '--공개는 절대 부르지 않는다');
+  const brief = fake.calls[0];
+  assert.equal(brief[brief.indexOf('--수집일') + 1], '2026-12-05');
+  assert.equal(brief.filter((a) => a.endsWith('.json')).length, 1, '.json이 있으면 .md는 쓰지 않는다');
+  const approve = fake.calls.find((c) => c[1] === '--승인');
+  assert.equal(approve[approve.indexOf('--근거') + 1], 'SYNK 브리핑 라디오 자동 비공개 검수 업로드');
+  const prep = fake.calls.find((c) => c[1] === '--준비');
+  assert.equal(prep[prep.indexOf('--묶음') + 1], path.join(episodeDir, '발행'));
+  assert.equal(prep[prep.indexOf('--출력') + 1], path.join(episodeDir, '발행', 'publish-plan.json'));
+  const pkg = fake.calls.find((c) => c[1] === '패키지');
+  assert.equal(pkg[pkg.indexOf('--썸네일') + 1], path.join(episodeDir, 'thumb.jpg'));
+  assert.equal(thumbs.length, 1);
+  assert.equal(thumbs[0].title, '안건 1 | SYNK 브리핑 AI 토론 라디오');
+  assert.equal(thumbs[0].subtitle, '첫 소식 제목');
+  assert.equal(thumbs[0].episodeId, '2026-12-05');
+  // 보고: 회차 폴더와 상태 폴더에 같은 결과, 텔레그램은 한 번(무음 경로는 sendTelegramImpl로 대신).
+  assert.equal(JSON.parse(fs.readFileSync(path.join(episodeDir, 'auto_result.json'), 'utf8')).status, 'uploaded_draft');
+  assert.equal(JSON.parse(fs.readFileSync(path.join(stateDir, 'radio-auto-last.json'), 'utf8')).video.videoId, 'abcDEF12345');
+  assert.deepEqual(JSON.parse(fs.readFileSync(path.join(episodeDir, 'auto_cards.json'), 'utf8')).cards, brief.filter((a) => a.endsWith('.json')));
+  assert.equal(sent.length, 1);
+  const lines = sent[0].split('\n');
+  assert.ok(lines.length >= 3 && lines.length <= 6, sent[0]);
+  assert.match(sent[0], /12월 5일 회차/);
+  assert.match(sent[0], /비공개 초안/);
+  assert.match(sent[0], /https:\/\/studio\.youtube\.com\/video\/abcDEF12345\/edit/);
+  assert.match(sent[0], /분량은 42분 07초/);
+  assert.match(sent[0], /자동 더빙/);
+  assert.doesNotMatch(sent[0], /[·—]/);
+  // 기본 경로: 소재는 공용 작업본, 회차는 D: 도구 폴더(없으면 공용 .tmp), 상태는 LOCALAPPDATA.
+  const p = resolveRadioAutoPaths({ env: { SYNK_COMMON_REPO: 'C:/common', LOCALAPPDATA: 'C:/la' }, existsSync: () => false });
+  assert.equal(p.cardsRoot, path.resolve('C:/common/.tmp/라디오소재'));
+  assert.equal(p.episodesRoot, path.resolve('C:/common/.tmp/라디오회차'));
+  assert.equal(p.stateDir, path.resolve('C:/la/synk/ops/logs'));
+  assert.equal(resolveRadioAutoPaths({ env: { SYNK_COMMON_REPO: 'C:/common' }, existsSync: (f) => f === 'D:/SYNK_tools' }).episodesRoot, path.resolve('D:/SYNK_tools/synkbrief-radio-episodes'));
+  assert.equal(resolveRadioAutoPaths({ env: { SYNK_RADIO_ROOT: 'C:/r', SYNK_RADIO_EPISODES_DIR: 'C:/e', SYNK_RADIO_AUTO_STATE_DIR: 'C:/s' } }).episodesRoot, path.resolve('C:/e'));
+});
+
+test('AUTO3: 이미 올린 회차는 건너뛰고 --다시면 처음부터 돌며, --미리보기는 아무것도 바꾸지 않고 카드가 없으면 0으로 알린다', async () => {
+  const { runAutoEpisode, findUploadedVideo, parseAutoArgs } = await loadAuto();
+  const base = dir('auto3');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const episodeDir = path.join(base, 'ep');
+  const stateDir = path.join(base, 'state');
+  const common = { date: '2026-12-05', cardsRoot, episodeDir, stateDir, log: () => {}, renderThumbImpl: async (o) => { touch(o.outPath, 'jpg'); } };
+  // 미리 보기: 회차 · 상태 폴더를 만들지 않고 아무것도 부르지 않는다.
+  const quiet = fakeRadioRunner(); const sent = [];
+  const pv = await runAutoEpisode({ ...common, preview: true, runNode: quiet.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.equal(pv.code, 0);
+  assert.equal(pv.report.status, 'preview');
+  assert.equal(pv.report.cards.length, 1);
+  assert.equal(quiet.calls.length, 0);
+  assert.equal(sent.length, 0);
+  assert.equal(fs.existsSync(episodeDir), false);
+  assert.equal(fs.existsSync(stateDir), false);
+  // 이미 올림: 결과 파일에 영상 ID가 있으면 단계를 하나도 돌리지 않는다.
+  touch(path.join(episodeDir, '발행', 'publish-plan.결과.json'), JSON.stringify({ items: { '01-synkbrief-youtube': { state: 'private', id: 'VID00000001', url: 'https://www.youtube.com/watch?v=VID00000001' } } }));
+  assert.deepEqual(findUploadedVideo(episodeDir), { videoId: 'VID00000001', url: 'https://www.youtube.com/watch?v=VID00000001', studioUrl: 'https://studio.youtube.com/video/VID00000001/edit', status: 'private', publishedAt: null });
+  assert.equal(findUploadedVideo(path.join(base, '없는회차')), null);
+  const skip = fakeRadioRunner();
+  const done = await runAutoEpisode({ ...common, runNode: skip.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.equal(done.code, 0);
+  assert.equal(done.report.status, 'already_uploaded');
+  assert.equal(skip.calls.length, 0);
+  assert.match(sent.at(-1), /이미 올라가/);
+  // --다시: 브리프를 --덮어쓰기로 다시 쓰고 끝까지 돈다(새 결과로 올린다).
+  const again = fakeRadioRunner({ videoId: 'VID00000002' });
+  fs.rmSync(path.join(episodeDir, '발행'), { recursive: true });
+  touch(path.join(episodeDir, 'brief.json'), JSON.stringify({ corners: [], held: [] }));
+  const forced = await runAutoEpisode({ ...common, force: true, runNode: again.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.equal(forced.code, 0);
+  assert.equal(forced.report.status, 'uploaded');
+  assert.ok(again.calls[0].includes('--덮어쓰기'));
+  assert.equal(forced.report.video.videoId, 'VID00000002');
+  // 다시 돌리면(--다시 없이) 이미 올림으로 멈춘다.
+  const rerun = fakeRadioRunner();
+  assert.equal((await runAutoEpisode({ ...common, runNode: rerun.runNode, skipTelegram: true })).report.status, 'already_uploaded');
+  // 브리프가 이미 있고 보류가 없으면 브리프를 다시 쓰지 않는다(재개).
+  const resumeDir = path.join(base, 'resume');
+  touch(path.join(resumeDir, 'brief.json'), JSON.stringify({ corners: [{ index: 1, motion: '안건 1' }], held: [] }));
+  touch(path.join(resumeDir, 'episode_state.json'), JSON.stringify({ corners: [1, 2, 3, 4].map((index) => ({ index, state: 'normalized' })) }));
+  const resume = fakeRadioRunner();
+  const rr = await runAutoEpisode({ ...common, episodeDir: resumeDir, skipUpload: true, skipTelegram: true, runNode: resume.runNode });
+  assert.equal(rr.report.status, 'packaged');
+  assert.equal(resume.calls[0][1], '노트북');
+  assert.equal(resume.calls.some((c) => c[0].endsWith('sns-발행.js')), false, '--업로드생략이면 발행기를 부르지 않는다');
+  // 카드 없음: 0으로 끝내고 알린다(예약 실패 폭주 방지).
+  const none = await runAutoEpisode({ ...common, cardsRoot: dir('auto3-none'), episodeDir: path.join(base, 'none'), runNode: fakeRadioRunner().runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.equal(none.code, 0);
+  assert.equal(none.report.status, 'no_cards');
+  assert.match(sent.at(-1), /카드가 없어/);
+  assert.deepEqual(parseAutoArgs(['--날짜', '2026-12-07', '--다시', '--미리보기', '--쇼츠제외']), { date: '2026-12-07', force: true, preview: true, skipShorts: true });
+  assert.throws(() => parseAutoArgs(['--공개']), /모르는 인자/);
+});
+
+const hasChrome = ['C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe', process.env.CHROME_PATH].filter(Boolean).some((p) => fs.existsSync(p));
+test('AUTO4: renderEpisodeThumb는 1280×720 JPEG(2MB 이하)를 실제로 굽고, 제목의 「| SYNK 브리핑」 꼬리를 뗀다', { skip: !hasChrome }, async () => {
+  const { renderEpisodeThumb, imageSize, thumbHeadline, thumbSubtitle, thumbEpisodeLabel, THUMB_MAX_BYTES } = await loadThumb();
+  assert.equal(thumbHeadline('AI 기본법, 늦춰야 하나 | SYNK 브리핑 AI 토론 라디오'), 'AI 기본법, 늦춰야 하나');
+  assert.equal([...thumbSubtitle('가'.repeat(50))].length, 32);
+  assert.equal(thumbEpisodeLabel('2026-12-05'), '2026.12.05');
+  const out = path.join(dir('auto4'), 'thumb.jpg');
+  const r = await renderEpisodeThumb({ title: '오픈웨이트 모델을 국가 AI 전략의 기반으로 삼아야 하는가 | SYNK 브리핑 AI 토론 라디오', subtitle: '알리바바 Qwen4 공개와 국산 칩 논쟁', episodeId: '2026-12-05', outPath: out });
+  const buf = fs.readFileSync(out);
+  assert.deepEqual(imageSize(buf), { type: 'jpeg', width: 1280, height: 720 });
+  assert.ok(buf.length > 20000 && buf.length <= THUMB_MAX_BYTES, `크기 ${buf.length}`);
+  assert.equal(r.bytes, buf.length);
+  assert.ok(r.titleLines >= 1 && r.titleLines <= 2);
+  assert.ok(r.titleFontPx >= 52 && r.titleFontPx <= 72);
+});
