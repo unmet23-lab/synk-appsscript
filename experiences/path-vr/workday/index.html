@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="ko">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fafaf8"><meta name="description" content="한국 일터의 하루를 미리 겪어 보는 SYNK PATH 일터 체험. 휴대폰과 PC에서 앉아서 하고, Quest에서도 같은 주소로 열려요."><title>SYNK PATH · 일터 체험</title><link rel="icon" href="../assets/logo-path-320.webp"><link rel="stylesheet" href="./workday.css?v=7"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover"><meta name="theme-color" content="#fafaf8"><meta name="description" content="한국 일터의 하루를 미리 겪어 보는 SYNK PATH 일터 체험. 휴대폰과 PC에서 앉아서 하고, Quest에서도 같은 주소로 열려요."><title>SYNK PATH · 일터 체험</title><link rel="icon" href="../assets/logo-path-320.webp"><link rel="stylesheet" href="./workday.css?v=8"></head>
 <body data-phase="idle">
   <header class="bar"><div class="bar-in">
     <a class="brand" href="/study-abroad/" aria-label="SYNK PATH 소개"><img src="../assets/logo-path-320.webp" alt="SYNK PATH" width="320" height="108"></a>
@@ -10,7 +10,9 @@
   <main class="room hub">
     <section class="head" aria-labelledby="hub-title">
       <h1 id="hub-title"><span class="thin">가기 전에,</span> <span>일터의 하루를 걸어 봐요</span></h1>
-      <p class="lead">줄에 걸린 일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p>
+      <p id="hub-title-gloss" class="gloss hub-title-gloss" hidden></p>
+      <p class="lead" data-ui="hub.lead">줄에 걸린 일터를 고르면 그곳 선배와 하루를 보내요. 장면마다 쉬었다가 이어서 할 수 있어요.</p>
+      <div class="field hub-language"><label for="hub-language" data-ui="setup.language">모국어 도움말</label><select id="hub-language"><option value="">한국어만</option></select></div>
     </section>
     <ul class="jobs" id="jobs" aria-label="일터 고르기"></ul>
     <p id="hub-status" class="status-line" role="status" hidden></p>
@@ -19,12 +21,12 @@
       <div class="pick-day" id="pick-day" hidden><h3 id="pick-day-title"></h3><ol class="tags" id="pick-scenes" aria-labelledby="pick-day-title"></ol></div>
       <div class="pick-act">
         <a class="pill" id="pick-go" hidden><span id="pick-go-label">이 줄 따라가기</span><em id="pick-go-minutes"></em><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14m-6-6 6 6-6 6"/></svg></a>
-        <p class="pick-note" id="pick-making" hidden>아직 만드는 중이에요. 열리면 이 줄에 장면이 걸려요.</p>
-        <p class="pick-note" id="pick-note" hidden>맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p>
+        <p class="pick-note" id="pick-making" data-ui="hub.making" hidden>아직 만드는 중이에요. 열리면 이 줄에 장면이 걸려요.</p>
+        <p class="pick-note" id="pick-note" data-ui="hub.note" hidden>맞고 틀린 답을 가리지 않아요. 미리 알고 고르려는 체험이에요.</p>
       </div>
     </section>
   </main>
-  <footer><span>SYNK PATH · 일터 체험 · 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.</span><a href="../interview/film/rehearsal.html">면접 연습</a></footer>
-  <script type="module" src="./hub.mjs?v=4"></script>
+  <footer><span data-ui="hub.footer">SYNK PATH · 일터 체험 · 앉아서 해요. 말한 내용은 이 기기 안에서만 글로 바꿔요.</span><a href="../interview/film/rehearsal.html">면접 연습</a></footer>
+  <script type="module" src="./hub.mjs?v=5"></script>
 </body>
 </html>

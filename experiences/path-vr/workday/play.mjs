@@ -9,12 +9,13 @@ import { WhisperModel } from '../interview/whisper-model.mjs';
 import { createStrictVR } from '../interview/film/strict-vr.mjs';
 import { validateJob, jobTexts, LANGUAGE_NAMES as KOREAN_LANGUAGE_NAMES } from './engine/job-schema.mjs';
 import { createWorkdaySession } from './engine/session.mjs';
-import { buildRecord, recordLines, recordSerial, RECORD_LIMITS } from './engine/record.mjs';
+import { buildRecord, recordLines, recordSerial, RECORD_LIMITS, RECORD_WORDS } from './engine/record.mjs';
 import { planRecordSheet, paintRecordSheet, sheetText, SHEET, SHEET_FONT } from './engine/record-sheet.mjs';
 import { imagePdf } from './engine/pdf.mjs';
 import { buildWorkdayStage } from './engine/place-stage.mjs';
 import { CANVAS_FONT } from './engine/hud.mjs';
 import { questScenePlan, createSilenceGate, clipHoldsStill } from './engine/comfort.mjs';
+import { applyPack, createWords, NATIVE_NAMES, PACK_LANGUAGES } from './engine/i18n.mjs';
 
 const $ = (id) => document.getElementById(id);
 const STORE_KEY = 'synk.path.workday.v2', QUEST_SEEN_KEY = 'synk.path.workday.quest-seen';
@@ -25,6 +26,8 @@ const IN_APP = /KAKAOTALK|FBAN|FBAV|FB_IAB|Instagram|Line\/|NAVER\(inapp|Zalo/i.
 const reducedMotion = globalThis.matchMedia?.('(prefers-reduced-motion: reduce)').matches === true;
 const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const jobId = new URLSearchParams(location.search).get('job') || '';
+// The learner's language as the job picker passed it (lang=ko: Korean alone, chosen there on purpose).
+const urlLang = new URLSearchParams(location.search).get('lang') || '';
 
 let job = null, session = null, jobBase = null, manifest = null, film = null, readyClips = new Set();
 let mode = 'text', hintLanguage = '', closingForm = { name: '', hard: '', decision: '', reasons: {}, ladder: {}, serial: '' };
@@ -35,6 +38,22 @@ let shownPlace = '', filmOff = false, unheard = false, placeNote = '', loadError
 // A spoken turn ends on quiet after speech (about two seconds), without waiting for recognised words.
 const silence = createSilenceGate({ quietMs: 1800 });
 let gateState = 'waiting';
+
+/* ---------- the learner's language ----------
+ * Buttons stay in Korean. What the page says (the status line, the setup, the rest card, the closing, the record)
+ * gets the chosen language in a small grey line under the Korean, and the status line names the Korean buttons in 「」.
+ * Each sentence of the page is one call of M with its key and its Korean written out, so i18n/build.mjs can read them;
+ * a translation made from other Korean is never shown (engine/i18n.mjs checks its fingerprint). */
+const words = createWords();
+const M = (key, ko, vars = {}) => ({ key, ko, vars });
+/** A job's own label (a scene title, a closing line): its Korean and its translation from the job's pack. */
+const T = (korean) => ({ ko: korean, tr: words.text(korean) });
+const koOf = (said) => (typeof said === 'string' ? said : said?.key ? words.ko(said.ko, said.vars) : said?.ko || '');
+const trOf = (said) => (!said || typeof said === 'string' ? '' : said.key ? words.ui(said.key, said.ko, said.vars) : said.tr || '');
+/** A sentence used inside another one, as a slot with words in both languages. */
+const both = (said) => ({ ko: koOf(said), tr: trOf(said) || koOf(said) });
+let languageNote = null, voiceNote = null, pdfNote = null, vrNote = null, recordInBoth = true, languageTurn = 0;
+const languagePacks = new Map();
 const abortError = () => new DOMException('취소된 작업이에요.', 'AbortError');
 const current = (token) => token === epoch;
 const guard = (token) => { if (!current(token)) throw abortError(); };
@@ -46,21 +65,29 @@ function save() {
   // Only progress, choices and settings. Name, reasons, reflections and the ladder stay in memory.
   try { const store = readStore(); store[job.id] = { data: session.serialize(), mode, hintLanguage, usedQuest, serial: closingForm.serial }; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* private mode or full storage: the run still works in memory */ }
 }
-function clearSaved() { try { const store = readStore(); delete store[job.id]; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* nothing to clear */ } }
+function clearSaved() { try { const store = readStore(); delete store[job.id]; delete store._lang; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* nothing to clear */ } }
+/** The language chosen last in this tab, for the job picker and the other jobs. _lang cannot be a job id. */
+function rememberLanguage(code) { try { const store = readStore(); store._lang = code; sessionStorage.setItem(STORE_KEY, JSON.stringify(store)); } catch { /* the choice still holds on this page */ } }
+/** The address says the language shown now (lang=ko: Korean alone), so a reload keeps the latest choice, not the picker's. */
+function addressLanguage(code) {
+  try { const url = new URL(location.href); url.searchParams.set('lang', code || 'ko'); history.replaceState(history.state, '', url); } catch { /* the choice still holds on this page */ }
+}
 function wipe() {
   if (!job || !session) return;
-  if (!confirm('이 기기에 남은 진행과 고른 것, 맺음에 쓴 글을 지울까요?')) return;
+  if (!confirm(dualLine(M('confirm.wipe', '이 기기에 남은 진행과 고른 것, 맺음에 쓴 글을 지울까요?')))) return;
   ++epoch; busy = false; moving = false; held = false; replaying = false; placeNote = '';
   stopMic(); sayPointName(null); film?.stop();
   // The next person starts as a first visitor: films on again, no hint language, written answers, no message left from before.
-  filmOff = false; hintShown = false; lineHintKept = false; textAfterExit = false; notePage = { key: '', index: 0 }; unheard = false; micNote = ''; heard = ''; transcribing = false; mode = 'text'; hintLanguage = ''; microphoneReady = false;
-  $('hint-language').value = ''; setText('pdf-status', ''); setText('voice-status', '');
+  filmOff = false; hintShown = false; lineHintKept = false; textAfterExit = false; notePage = { key: '', index: 0 }; unheard = false; micNote = ''; heard = ''; transcribing = false; mode = 'text'; microphoneReady = false;
+  ++languageTurn; setLanguage('', null); pdfNote = null; voiceNote = null; recordInBoth = true;
+  $('hint-language').value = ''; addressLanguage('');
+  for (const input of document.querySelectorAll('input[name="record-language"]')) input.checked = input.value === 'both';
   clearSaved(); closingForm = { name: '', hard: '', decision: '', reasons: {}, ladder: {}, serial: '' }; usedQuest = false;
   // A shared device: the next person is treated as a first headset visit again.
   try { localStorage.removeItem(QUEST_SEEN_KEY); } catch { /* nothing kept */ }
   session.reset(); showPlace(job.scenes[0].place); shownSerial = -1;
   fade = { from: 0, to: 0, start: 0 }; $('veil').classList.remove('on');
-  render();
+  applyWords(); render();
 }
 // One bit kept on the device: whether a headset was ever used here (a first visit is one scene).
 const questSeen = () => { try { return localStorage.getItem(QUEST_SEEN_KEY) === '1'; } catch { return false; } };
@@ -76,17 +103,24 @@ async function boot() {
   try {
     const index = await getJson(new URL('./jobs/index.json', import.meta.url));
     const entry = index.jobs.find((item) => item.id === jobId && item.status === 'open') || (!jobId && index.jobs.find((item) => item.status === 'open'));
-    if (!entry) throw Object.assign(new Error('열려 있는 직업을 찾지 못했어요. 직업 고르기에서 다시 골라 주세요.'), { shown: true });
+    if (!entry) throw Object.assign(new Error('no open job'), { shown: M('load.noJob', '열려 있는 직업을 찾지 못했어요. 직업 고르기에서 다시 골라 주세요.') });
     jobBase = new URL(`./jobs/${entry.id}/`, import.meta.url);
     const [table, clips] = await Promise.all([getJson(new URL('job.json', jobBase)), getJson(new URL('manifest.json', jobBase)).catch(() => null)]);
     const checked = validateJob(table, clips);
-    if (!checked.ok) { console.error('장면표 확인 실패', checked.errors); throw Object.assign(new Error('이 직업의 장면표에 문제가 있어 열지 못했어요.'), { shown: true }); }
+    if (!checked.ok) { console.error('장면표 확인 실패', checked.errors); throw Object.assign(new Error('bad scene table'), { shown: M('load.badTable', '이 직업의 장면표에 문제가 있어 열지 못했어요.') }); }
     job = table;
     await prepareManifest(clips);
-    const saved = readStore()[job.id] || {};
+    const store = readStore(), saved = store[job.id] || {}, offered = languageChoices();
+    // The learner's language: the address (the job picker's choice), then this job's last choice in this tab, then the tab's.
+    const wanted = urlLang === 'ko' ? '' : offered.includes(urlLang) ? urlLang
+      : Object.hasOwn(saved, 'hintLanguage') && (saved.hintLanguage === '' || offered.includes(saved.hintLanguage)) ? saved.hintLanguage
+      : offered.includes(store._lang) ? store._lang : '';
+    // Its packs are written into the scene table before the session reads it.
+    const loaded = PACK_LANGUAGES.includes(wanted) ? await packsFor(wanted) : null;
     session = createWorkdaySession(job, { saved: saved.data });
     mode = saved.mode === 'voice' ? 'voice' : 'text';
-    hintLanguage = job.hintLanguages.includes(saved.hintLanguage) ? saved.hintLanguage : '';
+    if (languageShows(wanted, loaded)) setLanguage(wanted, loaded);
+    else { setLanguage('', null); languageNote = M('language.failed', '고른 언어를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요.'); }
     usedQuest = saved.usedQuest === true;
     if (typeof saved.serial === 'string') closingForm.serial = saved.serial;
     fillStatic();
@@ -94,9 +128,45 @@ async function boot() {
     initVR();
   } catch (error) {
     console.error('일터 불러오기 실패', error);
-    loadError = error?.shown ? error.message : '일터를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.';
+    loadError = error?.shown || M('load.failed', '일터를 불러오지 못했어요. 인터넷 연결을 확인하고 새로 고쳐 주세요.');
   }
   render();
+}
+/** The languages offered for this job: the four of the packs, and English where the job has English hints. */
+function languageChoices() { return [...PACK_LANGUAGES, ...(job?.hintLanguages.includes('en') ? ['en'] : [])]; }
+/** The packs of one language, fetched once and written into the scene table (hints, guests' words) when they arrive. */
+function packsFor(code) {
+  if (!languagePacks.has(code)) languagePacks.set(code, Promise.all([
+    getJson(new URL(`./i18n/ui/${code}.json`, import.meta.url)).catch(() => null),
+    getJson(new URL(`./i18n/${job.id}/${code}.json`, import.meta.url)).catch(() => null),
+  ]).then(([ui, pack]) => {
+    const { applied, gloss } = pack ? applyPack(job, pack) : { applied: 0, gloss: new Map() };
+    // One of the two did not arrive: choosing this language again asks for both again (writing a pack twice gives the same table).
+    if (!ui || !pack) languagePacks.delete(code);
+    return { ui, gloss, applied };
+  }));
+  return languagePacks.get(code);
+}
+/** A language can be shown when its job pack arrived, or when job.json already has its hints (Mongolian, Vietnamese, English). */
+const languageShows = (code, loaded) => !code || !PACK_LANGUAGES.includes(code) || !!loaded?.applied || job.hintLanguages.includes(code);
+function setLanguage(code, loaded) {
+  hintLanguage = code; hintShown = false; lineHintKept = false; notePage = { key: '', index: 0 };
+  words.set({ lang: PACK_LANGUAGES.includes(code) ? code : '', ui: loaded?.ui || null, gloss: loaded?.gloss || new Map() });
+  languageNote = PACK_LANGUAGES.includes(code) && !(loaded?.applied && loaded?.ui) ? M('language.partial', '번역 일부를 불러오지 못했어요. 불러온 것만 보여요.') : null;
+}
+/** The learner picks a language on the setup panel. Its packs arrive first; when they cannot, the language shown stays. */
+async function chooseLanguage(code) {
+  const turn = ++languageTurn;
+  if (code && !languageChoices().includes(code)) code = '';
+  if (PACK_LANGUAGES.includes(code)) { languageNote = M('language.loading', '고른 언어를 불러오고 있어요.'); renderNotes(); }
+  const loaded = PACK_LANGUAGES.includes(code) ? await packsFor(code) : null;
+  if (turn !== languageTurn || !session) return;
+  if (!languageShows(code, loaded)) {
+    languageNote = M('language.failed', '고른 언어를 불러오지 못했어요. 인터넷 연결을 확인하고 다시 골라 주세요.');
+    $('hint-language').value = hintLanguage; renderNotes(); return;
+  }
+  setLanguage(code, loaded); save(); rememberLanguage(code); addressLanguage(code);
+  applyWords(); render();
 }
 /** Film sources are written relative to the job folder; the player wants addresses it can load
  * from its own folder, so hand it absolute same-origin (or media bucket) URLs. */
@@ -180,10 +250,10 @@ async function startListening(state) {
   catch { /* the last frame of the line stays on screen */ }
 }
 
-/** 「장면 하나에 2~3분쯤 걸려요.」 from the scene table, so each job says its own time. */
-function sceneMinutesText() {
+/** 「2~3」 of 「장면 하나에 2~3분쯤 걸려요.」, from the scene table, so each job says its own time. */
+function sceneMinutesRange() {
   const minutes = job.scenes.map((scene) => scene.minutes), low = Math.min(...minutes), high = Math.max(...minutes);
-  return `장면 하나에 ${low === high ? low : `${low}~${high}`}분쯤 걸려요.`;
+  return low === high ? String(low) : `${low}~${high}`;
 }
 
 /* ---------- place and fade ---------- */
@@ -200,7 +270,7 @@ function fadeTo(value) { fade = { from: fadeValue(), to: value, start: performan
 async function movePlace(state, token) {
   shownSerial = state.placeSerial;
   const veil = $('veil'), stepMs = reducedMotion ? 0 : FADE_MS;
-  $('veil-caption').textContent = state.placeCaption || '';
+  const caption = state.placeCaption || ''; dual($('veil-caption'), caption, words.text(caption));
   placeNote = '';
   veil.classList.add('on'); fadeTo(1);
   await wait(stepMs); guard(token);
@@ -282,41 +352,54 @@ function getVoice() {
     onResult({ text }) { if (micActive || checkingMic) { heard = text || heard; renderHeard(); } },
     onLevel(value) { micLevel = value; if (checkingMic) micPeak = Math.max(micPeak, value); if (micActive) gateState = silence.push(value, performance.now()); $('mic-meter').value = value; },
     onStatus(event) {
-      $('voice-status').textContent = event.state === 'loading' ? (event.progress ? `음성 모델 준비 ${Math.round(event.progress * 100)}%` : '음성 모델을 이 기기에 준비하고 있어요.') : event.state === 'ready' ? '음성 입력을 준비했어요. 이 기기 안에서만 처리해요.' : event.state === 'error' ? event.message : $('voice-status').textContent;
+      voiceNote = event.state === 'loading' ? (event.progress ? M('voice.loading', '음성 모델 준비 {percent}%', { percent: Math.round(event.progress * 100) }) : M('voice.preparing', '음성 모델을 이 기기에 준비하고 있어요.')) : event.state === 'ready' ? M('voice.ready', '음성 입력을 준비했어요. 이 기기 안에서만 처리해요.') : event.state === 'error' ? event.message : voiceNote;
       render();
     },
   });
   return voice;
 }
+/** The voice module's messages as words of this page, so they come with the chosen language too. The module (shared with
+ * the interview room) stays as it is; its 「직접 입력」 is not a button here, so that one says 「글로 답하기」. */
+const VOICE_ERRORS = Object.freeze({
+  'microphone-denied': M('voice.error.denied', '마이크 권한이 꺼져 있어요. 주소창의 사이트 설정에서 마이크를 허용한 뒤 다시 눌러 주세요.'),
+  'microphone-missing': M('voice.error.missing', '쓸 수 있는 마이크를 찾지 못했어요. 마이크나 헤드셋을 연결한 뒤 다시 눌러 주세요.'),
+  'microphone-busy': M('voice.error.busy', '마이크를 열지 못했어요. 다른 앱의 마이크 사용을 끝낸 뒤 다시 시도해 주세요.'),
+  memory: M('voice.error.memory', '음성 모델을 실행할 메모리가 부족해요. 다른 브라우저 탭을 닫고 다시 시도해 주세요.'),
+  'model-download': M('voice.error.download', '한국어 음성 모델을 내려받지 못했어요. 인터넷 연결을 확인하고 다시 눌러 주세요.'),
+  timeout: M('voice.error.timeout', '음성 처리 시간이 길어지고 있어요. 다시 시도해 주세요.'),
+  cancelled: M('voice.error.cancelled', '음성 입력을 종료했어요.'),
+  'voice-unavailable': M('voice.error.unavailable', '음성 입력을 시작하지 못했어요. 페이지를 새로 고쳐 다시 해 보거나 「글로 답하기」로 답해 주세요.'),
+});
+const voiceSaid = (error) => { const { code, message } = voiceError(error); return { code, said: VOICE_ERRORS[code] || message }; };
 async function prepareVoice() {
   if (preparingVoice || voice?.ready) return;
   preparingVoice = true; render();
   try { await getVoice().prepare(); }
-  catch (error) { microphoneReady = false; if (error?.name !== 'AbortError') $('voice-status').textContent = voiceError(error).message; }
+  catch (error) { microphoneReady = false; if (error?.name !== 'AbortError') voiceNote = voiceSaid(error).said; }
   finally { preparingVoice = false; render(); }
 }
 async function checkMicrophone() {
   if (checkingMic || !voice?.ready) return;
-  checkingMic = true; microphoneReady = false; micPeak = 0; heard = ''; render();
-  $('voice-status').textContent = '마이크 권한을 물으면 허용하고, “안녕하세요. 잘 부탁드립니다.”라고 말해 보세요.';
+  checkingMic = true; microphoneReady = false; micPeak = 0; heard = '';
+  voiceNote = M('voice.checkAsk', '마이크 권한을 물으면 허용하고, “안녕하세요. 잘 부탁드립니다.”라고 말해 보세요.'); render();
   try {
     await getVoice().start(); await wait(5500);
     const result = await getVoice().stop();
     const text = String(result.text || '').replace(/[([（【][^)\]）】]*[)\]）】]/gu, '').trim();
     microphoneReady = micPeak > 0.015 && !!text;
-    $('voice-status').textContent = microphoneReady ? `마이크 확인을 마쳤어요. 들린 말: “${text}”` : micPeak <= 0.015 ? '목소리가 들리지 않았어요. 마이크가 꺼져 있지 않은지 보고 다시 눌러 주세요.' : '소리는 들렸는데 말로 알아듣지 못했어요. 한 문장을 또렷하게 다시 말해 주세요.';
-  } catch (error) { $('voice-status').textContent = voiceError(error).message; }
+    voiceNote = microphoneReady ? M('voice.checkDone', '마이크 확인을 마쳤어요. 들린 말: “{text}”', { text }) : micPeak <= 0.015 ? M('voice.checkSilent', '목소리가 들리지 않았어요. 마이크가 꺼져 있지 않은지 보고 다시 눌러 주세요.') : M('voice.checkUnclear', '소리는 들렸는데 말로 알아듣지 못했어요. 한 문장을 또렷하게 다시 말해 주세요.');
+  } catch (error) { voiceNote = voiceSaid(error).said; }
   finally { checkingMic = false; heard = ''; render(); }
 }
 /** The microphone would not open inside a scene. On the page the learner goes on in writing (the set way when voice fails);
  * inside the headset only speaking works, so the message says how to leave. The interview module's 「직접 입력」 is not a button here. */
 function micFailed(error) {
-  const { code, message } = voiceError(error);
-  const said = code === 'voice-unavailable' ? '음성 입력을 시작하지 못했어요.' : message;
-  if (!['microphone-denied', 'microphone-missing', 'microphone-busy', 'voice-unavailable', 'memory'].includes(code)) return message;
-  if (vr?.active || vr?.previewing) { textAfterExit = true; return `${said} 글로 답하려면 「${leaveWords().button}」를 눌러요.`; }
+  const { code, said: told } = voiceSaid(error);
+  const said = code === 'voice-unavailable' ? M('mic.unavailable', '음성 입력을 시작하지 못했어요.') : told;
+  if (!['microphone-denied', 'microphone-missing', 'microphone-busy', 'voice-unavailable', 'memory'].includes(code)) return told;
+  if (vr?.active || vr?.previewing) { textAfterExit = true; return M('mic.failedHeadset', '{said} 글로 답하려면 「{button}」를 눌러요.', { said: both(said), button: leaveWords().button }); }
   mode = 'text'; save();
-  return `${said} 지금은 글로 답할 수 있어요.`;
+  return M('mic.failedPage', '{said} 지금은 글로 답할 수 있어요.', { said: both(said) });
 }
 function stopMic() { micWanted = false; if (micActive) { micActive = false; silence.reset(); gateState = 'waiting'; void voice?.stop().catch(() => {}); } }
 async function toggleMic() {
@@ -326,7 +409,7 @@ async function toggleMic() {
   // Speaking while a line is being heard again: the replay stops first, so the speaker is not recorded with the learner.
   if (!micActive && replaying) { replaying = false; film?.stop(); }
   if (!micActive) {
-    if (!voice?.ready) { micNote = '말로 답하려면 먼저 시작 화면에서 「한국어 음성 준비」를 눌러 주세요. 지금은 글로 답할 수 있어요.'; mode = vr?.active ? mode : 'text'; render(); return; }
+    if (!voice?.ready) { micNote = M('mic.prepareFirst', '말로 답하려면 먼저 시작 화면에서 「한국어 음성 준비」를 눌러 주세요. 지금은 글로 답할 수 있어요.'); mode = vr?.active ? mode : 'text'; render(); return; }
     heard = ''; micNote = ''; unheard = false; busy = true; render();
     micWanted = true;
     try {
@@ -346,13 +429,13 @@ async function toggleMic() {
   transcribing = false;
   if (!current(token)) { render(); return; }
   // Paused while the words were being written out: nothing is sent; after 「이어서 하기」 the learner says it again.
-  if (session.snapshot().paused) { busy = false; heard = ''; if (!failed) micNote = '잠시 멈춰서 보내지 않았어요. 「이어서 하기」를 누른 뒤 한 번 더 말해 주세요.'; render(); return; }
+  if (session.snapshot().paused) { busy = false; heard = ''; if (!failed) micNote = M('mic.pausedNotSent', '잠시 멈춰서 보내지 않았어요. 「이어서 하기」를 누른 뒤 한 번 더 말해 주세요.'); render(); return; }
   busy = false; heard = text;
   if (session.canSubmit('voice', text)) return submit('voice', text);
   // Sound was there but no words came out of the recogniser: that is the device's miss, not the
   // learner's. They may say it again or move on, and the record does not count it either way.
   unheard = spoke;
-  micNote = micNote || (spoke ? '기기가 말을 알아듣지 못했어요. 한 번 더 말하거나 「이대로 넘어가기」를 눌러요. 기록에는 세지 않아요.' : '말이 들리지 않았어요. 「말하기」를 누르고 한 번 더 말해 주세요.');
+  micNote = micNote || (spoke ? M('mic.unheard', '기기가 말을 알아듣지 못했어요. 한 번 더 말하거나 「이대로 넘어가기」를 눌러요. 기록에는 세지 않아요.') : M('mic.silent', '말이 들리지 않았어요. 「말하기」를 누르고 한 번 더 말해 주세요.'));
   render();
 }
 function submit(kind, text = '') {
@@ -449,7 +532,7 @@ function leave() {
 
 /* ---------- rendering ---------- */
 const hintOf = (value) => (hintLanguage && value?.[hintLanguage]) || '';
-const TOOL_NAMES = Object.freeze({ screen: '업무 화면', paper: '서류', phone: '전화', chat: '채팅' });
+const TOOL_NAMES = Object.freeze({ screen: M('tool.screen', '업무 화면'), paper: M('tool.paper', '서류'), phone: M('tool.phone', '전화'), chat: M('tool.chat', '채팅') });
 const CHANNEL_NAMES = Object.freeze({ phone: '전화', chat: '채팅' });
 /** 「 님께」 after a name (님 after a name is written apart: 「Sarangerel 님께」), or only 「께」 when it already ends in 님 (「1208호 손님께」). */
 const honorTo = (name) => (/님$/.test(String(name || '').trim()) ? '께' : ' 님께');
@@ -461,8 +544,14 @@ const exampleOf = (say) => (outward(say) ? foreignOf(say.foreign) : say?.example
 /** A person's words: their one language if they have one, else the learner's language. */
 const spokenOf = (person, words) => (person?.language ? { code: person.language, text: words?.[person.language] || '' } : localOf(words));
 const foreignOf = (foreign) => spokenOf(foreign, foreign?.text);
-/** 「내 나라 말로」, or 「영어로」 for a guest who speaks English to every learner. */
-const sayOnIn = (say) => (say?.foreign?.language ? `${KOREAN_LANGUAGE_NAMES[say.foreign.language] || say.foreign.language}로` : '내 나라 말로');
+/** A language's name in Korean (영어) and in the learner's language, from the record sheet's words. */
+const languageWord = (code) => ({ ko: KOREAN_LANGUAGE_NAMES[code] || code, tr: words.ui(`record.language.${code}`, RECORD_WORDS[`record.language.${code}`] || '') || NATIVE_NAMES[code] || code });
+/** The status line of relay out: say it on in the learner's own language, or in English to a guest who speaks English to everyone. */
+function passOnStatus(say) {
+  const fixed = say.foreign.language, language = fixed ? languageWord(fixed) : null;
+  if (mode === 'voice') return fixed ? M('play.pass.voice.fixed', '{language}로 소리 내어 전하고 「말로 전했어요」를 눌러요.', { language }) : M('play.pass.voice', '내 나라 말로 소리 내어 전하고 「말로 전했어요」를 눌러요.');
+  return fixed ? M('play.pass.text.fixed', '{language}로 쓰고 「답하기」를 눌러요.', { language }) : M('play.pass.text', '내 나라 말로 쓰고 「답하기」를 눌러요. 어떤 글자로 써도 돼요.');
+}
 /** A value written once per language (a guest's words, name or booking cell) in the learner's language, else English.
  * A plain Korean text stays as it is (code ''). */
 function localOf(value) {
@@ -494,20 +583,60 @@ function withTopic(word) {
   return `${word}${code >= 0 && code < 11172 && code % 28 ? '은' : '는'}`;
 }
 function setText(id, text) { const node = $(id); if (node.textContent !== text) node.textContent = text; }
+/** Korean, with the chosen language in a small grey line under it (or after it, inline). Korean alone when there is no translation. */
+function dual(node, korean, gloss = '', inline = false) {
+  const key = JSON.stringify([korean, gloss, inline, words.lang]);
+  if (node.dataset.dual === key) return;
+  node.dataset.dual = key;
+  if (!gloss || gloss === korean) { node.textContent = korean; return; }
+  node.replaceChildren(document.createTextNode(korean), Object.assign(document.createElement('span'), { className: inline ? 'gloss inline' : 'gloss', textContent: gloss, lang: words.lang }));
+}
+const show = (id, said, inline = false) => dual($(id), koOf(said), trOf(said), inline);
+/** A message box takes one string: the Korean, then the translation. */
+const dualLine = (said) => (trOf(said) ? `${koOf(said)}\n\n${trOf(said)}` : koOf(said));
+/** The notes that stay until something changes them: the voice, the record file, the headset and the language. */
+function renderNotes() {
+  show('voice-status', voiceNote || '');
+  show('pdf-status', pdfNote || '');
+  show('vr-status', vrNote || VR_STATUS.unsupported);
+  show('language-note', languageNote || ''); $('language-note').hidden = !languageNote;
+}
 function renderHeard() { $('heard').textContent = heard ? `들린 말: ${heard}` : ''; }
+// What was made with AI, as each job's film list says it (a job without films says 그림, not 그림과 영상).
+const AI_NOTICES = Object.freeze([
+  M('notice.ai.pictures', '인물과 장소는 AI로 만든 그림이에요. 실제 사람이나 시설이 아니에요.'),
+  M('notice.ai.films', '인물과 장소는 AI로 만든 그림과 영상이에요. 실제 사람이나 시설이 아니에요.'),
+  M('notice.ai.hospital', '인물과 장소는 AI로 만든 그림과 영상이에요. 실제 사람이나 병원이 아니에요.'),
+]);
+// Under the two answer buttons: what each one means, in the chosen language only (the Korean is on the buttons).
+const MODE_NOTE = M('setup.modes', '「글로 답하기」는 한국어로 써서, 「말로 답하기」는 한국어로 말해서 답해요.');
 function fillStatic() {
   document.title = `SYNK PATH · ${job.title}`;
-  setText('job-role', job.role); setText('job-title-main', job.title); setText('job-summary', job.summary);
   setText('gauge-scenes', String(job.scenes.length)); setText('gauge-minutes', String(job.minutes));
-  // What was made with AI, as this job's film list says it (a job without films says 그림, not 그림과 영상).
-  if (manifest?.notice) setText('ai-notice', manifest.notice);
-  const screenNote = job.reviewNoteScreen || job.reviewNote || ''; setText('review-note', screenNote); $('review-note').hidden = !screenNote;
   $('in-app-note').hidden = !IN_APP;
   const select = $('hint-language');
-  for (const code of job.hintLanguages) { const option = document.createElement('option'); option.value = code; option.textContent = LANGUAGE_NAMES[code] || code; select.append(option); }
+  for (const code of languageChoices()) select.append(Object.assign(document.createElement('option'), { value: code, textContent: NATIVE_NAMES[code] || LANGUAGE_NAMES[code] || code, lang: code }));
   select.value = hintLanguage;
-  $('hint-field').hidden = job.hintLanguages.length === 0;
   document.querySelector(`input[name="mode"][value="${mode}"]`).checked = true;
+  applyWords();
+}
+/** Everything said once on the page, again in the chosen language: the job's own words, the notes and the fixed words. */
+function applyWords() {
+  if (!job) return;
+  dual($('job-role'), job.role, words.text(job.role), true);
+  dual($('job-title-main'), job.title, words.text(job.title));
+  dual($('job-summary'), job.summary, words.text(job.summary));
+  if (manifest?.notice) show('ai-notice', AI_NOTICES.find((item) => item.ko === manifest.notice) || manifest.notice);
+  const screenNote = job.reviewNoteScreen || job.reviewNote || ''; dual($('review-note'), screenNote, words.text(screenNote)); $('review-note').hidden = !screenNote;
+  // data-ui: an element holding only words. Its Korean is read once, as the page was written.
+  for (const node of document.querySelectorAll('[data-ui]')) {
+    if (node.dataset.ko === undefined) node.dataset.ko = node.textContent.trim();
+    dual(node, node.dataset.ko, words.ui(node.dataset.ui, node.dataset.ko), node.hasAttribute('data-ui-inline'));
+  }
+  const modes = trOf(MODE_NOTE); setText('mode-note', modes); $('mode-note').hidden = !modes; if (modes) $('mode-note').lang = words.lang;
+  $('record-language').hidden = !words.lang;
+  setText('record-both', words.lang ? `한국어 + ${NATIVE_NAMES[words.lang]}` : '');
+  if (session?.snapshot().phase === 'closing') fillClosing();
 }
 function button(label, onClick, { pressed, className, disabled } = {}) {
   const node = document.createElement('button'); node.type = 'button'; node.textContent = label; node.disabled = !!disabled;
@@ -524,9 +653,10 @@ function renderList(container, key, build) {
 }
 function render() {
   const body = document.body;
+  renderNotes();
   if (loadError || !session) {
     body.dataset.phase = loadError ? 'error' : 'loading';
-    setText('status', loadError || '일터를 불러오고 있어요.');
+    show('status', loadError || M('load.loading', '일터를 불러오고 있어요.'));
     $('setup').hidden = true; $('play').hidden = true; return;
   }
   const state = session.snapshot(), phase = state.paused ? 'paused' : state.phase;
@@ -571,7 +701,7 @@ function render() {
 }
 function renderSetup(state) {
   const started = state.progress.anyDone, upNext = state.progress.scenes.find(openScene);
-  setText('status', state.progress.allDone ? '장면을 모두 마쳤어요. 맺음에서 체험 기록을 받을 수 있어요.' : started ? '하던 곳부터 이어서 할 수 있어요. 다른 사람이 하던 것이면 「처음부터 새로 하기」를 눌러요.' : `의자에 앉아서 시작해요. ${sceneMinutesText()}`);
+  show('status', state.progress.allDone ? M('setup.allDone', '장면을 모두 마쳤어요. 맺음에서 체험 기록을 받을 수 있어요.') : started ? M('setup.resume', '하던 곳부터 이어서 할 수 있어요. 다른 사람이 하던 것이면 「처음부터 새로 하기」를 눌러요.') : M('setup.start', '의자에 앉아서 시작해요. 장면 하나에 {range}분쯤 걸려요.', { range: sceneMinutesRange() }));
   // The voice model may still be downloading: answering in writing can start at once, as the hint says.
   $('start').disabled = checkingMic || (preparingVoice && mode === 'voice');
   $('preview').disabled = checkingMic;
@@ -594,26 +724,26 @@ function renderSetup(state) {
 }
 function renderPlay(state) {
   const phase = state.phase, say = state.say, tour = state.tour;
-  const status = state.paused ? '잠시 멈췄어요. 마이크도 껐어요.'
-    : phase === 'line' ? (state.line.action ? '지금 일어난 일을 봐요.' : state.line.channel === 'chat' ? '메시지를 읽고 「다음」을 눌러요.' : !canPlay(state.line.clip) ? '자막을 읽고 「다음」을 눌러요.' : lineDone ? '다 들었으면 「다음」을 눌러요.' : `${nameOf(state.line).text}의 말을 들어요.`)
-    : phase === 'say' ? (micActive ? '듣고 있어요. 말을 마치면 알아서 넘어가요.' : transcribing ? '말한 것을 글로 바꾸고 있어요. 잠시만 기다려요.' : say.kind === 'work' ? '화면과 서류를 보고 골라요.' : outward(say) ? (mode === 'voice' ? `${sayOnIn(say)} 소리 내어 전하고 「말로 전했어요」를 눌러요.` : `${sayOnIn(say)} 쓰고 「답하기」를 눌러요.${say.foreign.language ? '' : ' 어떤 글자로 써도 돼요.'}`) : say.kind === 'relay' ? `${nameOf(say.foreign).text}의 말을 한국어로 전해요.` : say.kind === 'fork' && !say.chosen ? '어떻게 할지 먼저 골라요.' : say.kind === 'report' && !say.ready ? '보고할 일을 골라요.' : mode === 'voice' ? '「말하기」를 누르고 한국어로 말해요.' : '한국어로 쓰고 「답하기」를 눌러요.')
-    : phase === 'tour' ? (tour.openPoint?.note ? '읽고 「닫기」를 눌러요.' : '둘러보는 중이에요. 점을 누르면 이름이 나와요.')
-    : phase === 'note' ? '읽고 「다음」을 눌러요.'
-    : '한 장면을 마쳤어요.';
-  setText('status', micNote && phase === 'say' && !micActive && say.ready ? micNote : status);
+  const status = state.paused ? M('play.paused', '잠시 멈췄어요. 마이크도 껐어요.')
+    : phase === 'line' ? (state.line.action ? M('play.line.action', '지금 일어난 일을 봐요.') : state.line.channel === 'chat' ? M('play.line.chat', '메시지를 읽고 「다음」을 눌러요.') : !canPlay(state.line.clip) ? M('play.line.caption', '자막을 읽고 「다음」을 눌러요.') : lineDone ? M('play.line.done', '다 들었으면 「다음」을 눌러요.') : M('play.line.listen', '{name}의 말을 들어요.', { name: nameOf(state.line).text }))
+    : phase === 'say' ? (micActive ? M('play.say.listening', '듣고 있어요. 말을 마치면 알아서 넘어가요.') : transcribing ? M('play.say.transcribing', '말한 것을 글로 바꾸고 있어요. 잠시만 기다려요.') : say.kind === 'work' ? M('play.say.work', '화면과 서류를 보고 골라요.') : outward(say) ? passOnStatus(say) : say.kind === 'relay' ? M('play.say.relay', '{name}의 말을 한국어로 전해요.', { name: nameOf(say.foreign).text }) : say.kind === 'fork' && !say.chosen ? M('play.say.fork', '어떻게 할지 먼저 골라요.') : say.kind === 'report' && !say.ready ? M('play.say.report', '보고할 일을 골라요.') : mode === 'voice' ? M('play.say.voice', '「말하기」를 누르고 한국어로 말해요.') : M('play.say.text', '한국어로 쓰고 「답하기」를 눌러요.'))
+    : phase === 'tour' ? (tour.openPoint?.note ? M('play.tour.note', '읽고 「닫기」를 눌러요.') : M('play.tour', '둘러보는 중이에요. 점을 누르면 이름이 나와요.'))
+    : phase === 'note' ? M('play.note', '읽고 「다음」을 눌러요.')
+    : M('play.sceneEnd', '한 장면을 마쳤어요.');
+  show('status', micNote && phase === 'say' && !micActive && say.ready ? micNote : status);
   $('film-note').hidden = !filmOff || !manifest;
   // say
   $('say-panel').hidden = phase !== 'say';
   if (phase === 'say') {
     setText('say-prompt', say.prompt);
-    setText('example-label', say.kind === 'fork' ? '이 선택의 말' : '예시 문장');
+    show('example-label', say.kind === 'fork' ? M('example.fork', '이 선택의 말') : M('example.sentence', '예시 문장'), true);
     const list = say.kind === 'report' ? say.items.map((item) => ({ id: `item:${item.id}`, label: item.text, pressed: item.selected })) : say.options.map((item) => ({ id: `${say.kind === 'work' ? 'work' : 'opt'}:${item.id}`, label: item.label, pressed: say.chosen === item.id, disabled: item.tried }));
     // The tool card: a work screen, paper, phone or chat drawn from the scene table's words.
     const tool = say.kind === 'work' ? say.tool : null;
     $('tool-card').hidden = !tool;
     if (tool) {
       $('tool-card').dataset.kind = tool.kind;
-      setText('tool-kind', TOOL_NAMES[tool.kind] || ''); setText('tool-title', tool.title);
+      show('tool-kind', TOOL_NAMES[tool.kind] || '', true); setText('tool-title', tool.title);
       renderList($('tool-rows'), JSON.stringify([say.id, tool.rows || [], hintLanguage]), () => (tool.rows || []).flatMap(([label, value]) => [Object.assign(document.createElement('dt'), { textContent: label }), localNode('dd', value)]));
       $('tool-rows').hidden = !(tool.rows || []).length;
       renderList($('tool-lines'), JSON.stringify([say.id, tool.lines || [], hintLanguage]), () => (tool.lines || []).map((row) => localNode('p', row)));
@@ -639,7 +769,10 @@ function renderPlay(state) {
     $('help-hint').hidden = !helpHint; setText('help-hint', helpHint);
     $('answer-area').hidden = !say.ready;
     $('answer').hidden = mode !== 'text'; $('answer-label').hidden = mode !== 'text'; $('answer').disabled = state.paused || busy;
-    setText('answer-label', out ? `${sayOnIn(say)} 쓰기` : '내 말'); $('answer').placeholder = !out ? '한국어로 써 주세요.' : say.foreign.language ? `${sayOnIn(say)} 써 주세요.` : '어떤 글자로 써도 돼요.';
+    const fixed = out && say.foreign.language ? languageWord(say.foreign.language) : null;
+    show('answer-label', !out ? M('answer.label', '내 말') : fixed ? M('answer.label.fixed', '{language}로 쓰기', { language: fixed }) : M('answer.label.own', '내 나라 말로 쓰기'), true);
+    const hold = !out ? M('answer.placeholder', '한국어로 써 주세요.') : fixed ? M('answer.placeholder.fixed', '{language}로 써 주세요.', { language: fixed }) : M('answer.placeholder.any', '어떤 글자로 써도 돼요.');
+    $('answer').placeholder = trOf(hold) ? `${koOf(hold)}\n${trOf(hold)}` : koOf(hold);
     renderHeard();
   }
   // tour
@@ -664,7 +797,7 @@ function renderPlay(state) {
   // rest card
   const nextUp = phase === 'scene-end' ? nextOpenScene(state) : null;
   $('rest-panel').hidden = phase !== 'scene-end';
-  if (phase === 'scene-end') { setText('rest-title', `「${state.scene.title}」 장면을 마쳤어요.`); setText('rest-text', nextUp ? '쉬었다가 이어서 해도 돼요. 이 창을 닫기 전까지 진행이 남아요.' : '맺음에서 오늘 고른 것을 돌아보고 체험 기록을 받아요.'); }
+  if (phase === 'scene-end') { show('rest-title', M('rest.title', '「{scene}」 장면을 마쳤어요.', { scene: words.label(state.scene.title) })); show('rest-text', nextUp ? M('rest.more', '쉬었다가 이어서 해도 돼요. 이 창을 닫기 전까지 진행이 남아요.') : M('rest.last', '맺음에서 오늘 고른 것을 돌아보고 체험 기록을 받아요.')); }
   // buttons
   const primary = $('primary');
   const primaryLabel = state.paused ? '이어서 하기'
@@ -679,6 +812,8 @@ function renderPlay(state) {
   primary.disabled = busy && !state.paused || phase === 'say' && !state.paused && (!say.ready || mode === 'text' && !session.canSubmit(outward(say) ? 'own-text' : 'text', $('answer').value));
   const hintAvailable = hintAvailableFor(state);
   $('hint-button').hidden = !hintAvailable || hintShown;
+  // The one button written in both languages: it is how the learner's language is reached at all.
+  show('hint-button', M('button.hint', '힌트'), true);
   // 「다시 듣기」 only when there is a film to hear again; with photographs and captions there is nothing to replay.
   $('replay').hidden = state.paused || !['line', 'say'].includes(phase) || !state.line || state.line.action || micActive || !canPlay(state.line.clip);
   $('example-button').hidden = state.paused || phase !== 'say' || !exampleOf(say) || say.exampleOpen;
@@ -734,13 +869,39 @@ function renderPoints(state) {
     const node = button('', () => void action(`point:${point.id}`), { className: 'point' });
     node.style.left = `${point.x * 100}%`; node.style.top = `${point.y * 100}%`;
     node.setAttribute('aria-label', point.heard ? point.label : '이름 보기');
+    node.dataset.side = point.x >= 0.7 ? 'left' : 'right';
     if (point.x >= 0.7) node.classList.add('left');
-    if (point.heard || tour.openPoint?.id === point.id) { node.classList.add('named'); const tag = document.createElement('span'); tag.textContent = point.label; node.append(tag); }
+    // A name folded onto two lines keeps its middle dots at a line's end, never at the start of the next.
+    if (point.heard || tour.openPoint?.id === point.id) { node.classList.add('named'); const tag = document.createElement('span'); tag.textContent = point.label.replace(/ ·/gu, ' ·'); node.append(tag); }
     node.setAttribute('aria-expanded', String(tour.openPoint?.id === point.id));
     if (tour.openPoint?.id === point.id) node.classList.add('open');
     return node;
   }));
+  if (points.length) fitPointNames();
 }
+// A name that would run past the picture's edge stands on the dot's other side; when neither side holds it whole,
+// it wraps on the roomier side, and a name by the top or bottom edge moves up or down into the picture.
+// Measured again whenever the stage changes size (a phone turned on its side).
+function fitPointNames() {
+  const box = $('points').getBoundingClientRect();
+  for (const node of $('points').children) {
+    const tag = node.querySelector('span');
+    if (!tag) continue;
+    node.classList.remove('fit'); node.style.removeProperty('--room'); node.style.removeProperty('--lift');
+    const width = tag.getBoundingClientRect().width;
+    if (!width) continue; // a closed name on a phone is hidden until its dot is opened
+    const dot = node.getBoundingClientRect(), center = dot.left + dot.width / 2;
+    // 34px from the dot's centre to the tag, and 8px kept clear of the picture's edge.
+    const room = { right: box.right - center - 42, left: center - box.left - 42 };
+    const prefer = node.dataset.side === 'left' ? 'left' : 'right', other = prefer === 'left' ? 'right' : 'left';
+    const side = width <= room[prefer] ? prefer : width <= room[other] ? other : room.left > room.right ? 'left' : 'right';
+    node.classList.toggle('left', side === 'left');
+    if (width > room[side]) { node.classList.add('fit'); node.style.setProperty('--room', `${Math.floor(room[side])}px`); }
+    const { top, bottom } = tag.getBoundingClientRect(), over = bottom - (box.bottom - 6), under = box.top + 6 - top;
+    if (over > 0 || under > 0) node.style.setProperty('--lift', `${Math.round(over > 0 ? -over : under)}px`);
+  }
+}
+addEventListener('resize', () => requestAnimationFrame(fitPointNames));
 
 /* ---------- closing and record ---------- */
 function openClosing() {
@@ -753,13 +914,21 @@ function currentRecord() {
   if (!closingForm.serial) { const bytes = new Uint8Array(6); crypto.getRandomValues(bytes); closingForm.serial = recordSerial(new Date(), bytes); }
   return buildRecord(job, session.serialize(), { ...closingForm, view: usedQuest ? 'quest' : 'screen', date: new Date(), serial: closingForm.serial, films: readyClips.size > 0 });
 }
+/** A form field: its label (and help) in Korean, each with the chosen language under it. */
 function field(labelText, input, helpText) {
   const wrap = document.createElement('div'); wrap.className = 'field';
-  const label = document.createElement('label'); label.textContent = labelText; label.htmlFor = input.id;
+  const label = document.createElement('label'); label.htmlFor = input.id; dual(label, koOf(labelText), trOf(labelText));
   wrap.append(label, input);
-  if (helpText) wrap.append(Object.assign(document.createElement('p'), { className: 'small', textContent: helpText }));
+  if (helpText) { const help = Object.assign(document.createElement('p'), { className: 'small' }); dual(help, koOf(helpText), trOf(helpText)); wrap.append(help); }
   return wrap;
 }
+/** An element saying a page sentence or a job label, with its translation. */
+function piece(tag, className, said, inline = false) {
+  const node = document.createElement(tag); if (className) node.className = className;
+  dual(node, koOf(said), trOf(said), inline); return node;
+}
+/** The translation alone, under something whose Korean is shown another way (a sentence after a label, a box's example). */
+function glossLine(tag, text, className = 'gloss') { return text ? [Object.assign(document.createElement(tag), { className, textContent: text, lang: words.lang })] : []; }
 /** A closing item's hint in the chosen language, always shown: the closing is what the learner decides on. */
 function closingHint(hint) {
   const text = hintOf(hint);
@@ -767,69 +936,79 @@ function closingHint(hint) {
 }
 function fillClosing() {
   const closing = job.closing, data = session.serialize();
-  setText('closing-lead', closing.lead);
+  dual($('closing-lead'), closing.lead, words.text(closing.lead));
   const principles = new Map(closing.principles.map((item) => [item.id, item]));
-  setText('closing-title', session.snapshot().progress.allDone ? '오늘 하루를 마쳤어요.' : '여기까지 한 것을 돌아봐요.');
+  show('closing-title', session.snapshot().progress.allDone ? M('closing.title.done', '오늘 하루를 마쳤어요.') : M('closing.title.part', '여기까지 한 것을 돌아봐요.'));
   // Only forks of finished scenes, the same rule as the record below.
   $('forks').replaceChildren(...closing.forks.filter((fork) => data.forks[fork.id] && data.scenes?.[data.forkScene?.[fork.id]]?.done === true).map((fork) => {
     const principle = principles.get(fork.principle), row = document.createElement('div'); row.className = 'fork';
-    const scene = Object.assign(document.createElement('p'), { className: 'fork-scene', textContent: fork.scene });
+    const scene = piece('p', 'fork-scene', T(fork.scene), true);
     const mine = document.createElement('div'); mine.className = 'fork-mine';
-    mine.append(Object.assign(document.createElement('span'), { textContent: '오늘 나는' }), Object.assign(document.createElement('p'), { textContent: fork.mine[data.forks[fork.id]] }));
+    mine.append(piece('span', '', M('closing.fork.mine', '오늘 나는'), true), piece('p', '', T(fork.mine[data.forks[fork.id]])));
     const theirs = document.createElement('div'); theirs.className = 'fork-principle';
-    theirs.append(Object.assign(document.createElement('span'), { textContent: withTopic(job.role) }), Object.assign(document.createElement('strong'), { textContent: principle.title }), Object.assign(document.createElement('p'), { textContent: principle.body }), ...closingHint(principle.hint));
+    theirs.append(piece('span', '', { ko: withTopic(job.role), tr: words.text(job.role) }, true), piece('strong', '', T(principle.title)), piece('p', '', T(principle.body)), ...closingHint(principle.hint));
     // One sentence the occupation would say here, shown whatever was chosen.
     const model = document.createElement('p'); model.className = 'fork-say';
-    model.append(Object.assign(document.createElement('span'), { textContent: '이렇게 말해요' }), document.createTextNode(fork.say));
+    model.append(piece('span', '', M('closing.fork.say', '이렇게 말해요'), true), document.createTextNode(fork.say), ...glossLine('span', words.text(fork.say)));
     theirs.append(model);
     const reason = Object.assign(document.createElement('input'), { type: 'text', id: `reason-${fork.id}`, maxLength: RECORD_LIMITS.reason, value: closingForm.reasons[fork.id] || '' });
     reason.addEventListener('input', () => { closingForm.reasons[fork.id] = reason.value; closingChanged(); });
-    row.append(scene, mine, theirs, field('왜 그렇게 골랐나요? (안 써도 돼요)', reason, '모국어로 써도 돼요.'));
+    row.append(scene, mine, theirs, field(M('closing.fork.reason', '왜 그렇게 골랐나요? (안 써도 돼요)'), reason, M('closing.fork.reasonHelp', '모국어로 써도 돼요.')));
     return row;
   }));
-  setText('conditions-lead', closing.conditions.lead);
+  dual($('conditions-lead'), closing.conditions.lead, words.text(closing.conditions.lead));
   $('conditions').replaceChildren(...closing.conditions.items.flatMap((item) => {
-    const term = Object.assign(document.createElement('dt'), { textContent: item.title }), detail = Object.assign(document.createElement('dd'), { textContent: item.body });
+    const term = piece('dt', '', T(item.title)), detail = piece('dd', '', T(item.body));
     detail.append(...closingHint(item.hint));
-    if (item.source) detail.append(Object.assign(document.createElement('small'), { textContent: item.source }));
+    if (item.source) detail.append(piece('small', '', T(item.source)));
     return [term, detail];
   }));
   const reflection = closing.reflection;
-  setText('decision-label', reflection.decisionLabel); setText('decision-note', reflection.decisionNote || '');
+  dual($('decision-label'), reflection.decisionLabel, words.text(reflection.decisionLabel));
+  dual($('decision-note'), reflection.decisionNote || '', words.text(reflection.decisionNote || ''));
   const decisions = $('decisions');
   for (const node of [...decisions.querySelectorAll('label')]) node.remove();
   for (const item of reflection.decisions) {
     const label = document.createElement('label'), input = Object.assign(document.createElement('input'), { type: 'radio', name: 'decision', value: item.id, checked: closingForm.decision === item.id });
     input.addEventListener('change', () => { closingForm.decision = item.id; closingChanged(); });
-    label.append(input, Object.assign(document.createElement('span'), { textContent: item.label }), ...closingHint(item.hint)); decisions.append(label);
+    label.append(input, piece('span', '', T(item.label)), ...closingHint(item.hint)); decisions.append(label);
   }
-  setText('hard-label', reflection.hardLabel); setText('hard-help', reflection.hardHelp || ''); $('hard').value = closingForm.hard || '';
-  setText('ladder-lead', closing.ladder.lead);
+  dual($('hard-label'), reflection.hardLabel, words.text(reflection.hardLabel)); dual($('hard-help'), reflection.hardHelp || '', words.text(reflection.hardHelp || '')); $('hard').value = closingForm.hard || '';
+  dual($('ladder-lead'), closing.ladder.lead, words.text(closing.ladder.lead));
   $('ladder').replaceChildren(...closing.ladder.items.map((item) => {
     const input = Object.assign(document.createElement('input'), { type: 'text', id: `ladder-${item.id}`, maxLength: RECORD_LIMITS.ladder, value: closingForm.ladder[item.id] || '', placeholder: item.placeholder || '' });
     input.addEventListener('input', () => { closingForm.ladder[item.id] = input.value; closingChanged(); });
-    const wrap = field(item.label, input);
-    wrap.append(...closingHint(item.hint));
+    const wrap = field(T(item.label), input);
+    // The example inside the box is Korean; its translation stands under the box.
+    wrap.append(...glossLine('p', item.placeholder ? words.text(item.placeholder) : '', 'small gloss'), ...closingHint(item.hint));
     return wrap;
   }));
   $('name').value = closingForm.name || '';
   const next = closing.next, link = $('next-link');
   link.hidden = !next;
-  if (next) { link.href = new URL(next.href, new URL('./', import.meta.url)).href; setText('next-label', next.label); setText('next-body', next.body || ''); }
+  if (next) { link.href = new URL(next.href, new URL('./', import.meta.url)).href; dual($('next-label'), next.label, words.text(next.label)); dual($('next-body'), next.body || '', words.text(next.body || '')); }
   renderPaper();
 }
 // A changed sheet is a new record: an earlier 「내려받았어요」 no longer speaks for it.
-function closingChanged() { setText('pdf-status', ''); renderPaper(); }
+function closingChanged() { pdfNote = null; renderNotes(); renderPaper(); }
+/** The record in the chosen language too, unless the learner asked for Korean alone (for an employer, say). */
+const recordWords = () => (words.lang && recordInBoth ? words : null);
 function renderPaper() {
-  const lines = recordLines(currentRecord()), paper = $('paper');
-  const make = (tag, className, text) => Object.assign(document.createElement(tag), { className, textContent: text });
-  const sections = lines.sections.map((section) => { const wrap = document.createElement('section'); wrap.append(make('h4', '', section.title)); const list = document.createElement('ul'); for (const row of section.rows) list.append(make('li', '', row)); wrap.append(list); return wrap; });
-  const notice = document.createElement('div'); notice.className = 'paper-notice'; for (const row of lines.notice) notice.append(make('p', '', row));
-  paper.replaceChildren(make('p', 'paper-brand', 'SYNK PATH · 일터 체험'), make('h3', '', lines.heading), make('p', 'paper-edition', lines.edition), make('p', 'paper-meta', lines.meta.join('   ·   ')), ...sections, notice, make('p', 'paper-serial', lines.serial));
+  const lines = recordLines(currentRecord(), { words: recordWords() }), gloss = lines.gloss || null, paper = $('paper');
+  const make = (tag, className, text, under = '') => { const node = Object.assign(document.createElement(tag), { className }); dual(node, text, under || ''); return node; };
+  const sections = lines.sections.map((section, at) => {
+    const wrap = document.createElement('section'), list = document.createElement('ul');
+    wrap.append(make('h4', '', section.title, gloss?.sections[at]?.title));
+    section.rows.forEach((row, index) => list.append(make('li', '', row, gloss?.sections[at]?.rows[index])));
+    wrap.append(list); return wrap;
+  });
+  const notice = document.createElement('div'); notice.className = 'paper-notice';
+  lines.notice.forEach((row, index) => notice.append(make('p', '', row, gloss?.notice[index])));
+  paper.replaceChildren(make('p', 'paper-brand', 'SYNK PATH · 일터 체험'), make('h3', '', lines.heading, gloss?.heading), make('p', 'paper-edition', lines.edition, gloss?.edition), make('p', 'paper-meta', lines.meta.join('   ·   '), gloss?.meta.filter(Boolean).join('   ·   ')), ...sections, notice, make('p', 'paper-serial', lines.serial, gloss?.serial));
 }
 /** The record as a PDF file made on this device: one A4 sheet, or two when the learner wrote a lot. */
 async function recordPdfFile() {
-  const record = currentRecord(), lines = recordLines(record), text = sheetText(lines);
+  const record = currentRecord(), lines = recordLines(record, { words: recordWords() }), text = sheetText(lines);
   // The canvas only uses a font that has finished loading; wait for every weight the sheet draws.
   await Promise.all([500, 600, 800].map((weight) => document.fonts?.load(`${weight} 30px ${SHEET_FONT}`, text))).catch(() => {});
   const canvas = document.createElement('canvas'); canvas.width = SHEET.width; canvas.height = SHEET.height;
@@ -844,41 +1023,41 @@ async function recordPdfFile() {
   return new File([pdf], `체험기록_${job.title.replace(/\s+/g, '')}_${record.issuedAt.replaceAll('-', '')}.pdf`, { type: 'application/pdf' });
 }
 async function makePdf() {
-  const status = $('pdf-status'), trigger = $('make-pdf');
-  trigger.disabled = true; status.textContent = '체험 기록을 만들고 있어요.';
+  const trigger = $('make-pdf');
+  trigger.disabled = true; pdfNote = M('pdf.making', '체험 기록을 만들고 있어요.'); renderNotes();
   try {
     const file = await recordPdfFile(), url = URL.createObjectURL(file);
     const link = Object.assign(document.createElement('a'), { href: url, download: file.name });
     document.body.append(link); link.click(); link.remove();
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    status.textContent = '체험 기록 PDF를 내려받았어요. 지원할 때 본인이 직접 내요.'; save();
-  } catch { status.textContent = 'PDF를 만들지 못했어요. 「인쇄하기」에서 PDF로 저장할 수 있어요.'; }
-  finally { trigger.disabled = false; }
+    pdfNote = M('pdf.done', '체험 기록 PDF를 내려받았어요. 지원할 때 본인이 직접 내요.'); save();
+  } catch { pdfNote = M('pdf.failed', 'PDF를 만들지 못했어요. 「인쇄하기」에서 PDF로 저장할 수 있어요.'); }
+  finally { trigger.disabled = false; renderNotes(); }
 }
 /** Phones: hand the same file to the device's own share sheet (files, mail, messenger). The
  * learner picks where it goes; nothing is sent by this page. */
 async function shareRecord() {
-  const status = $('pdf-status'), trigger = $('share-record');
+  const trigger = $('share-record');
   if (trigger.disabled) return;
-  trigger.disabled = true; status.textContent = '체험 기록을 만들고 있어요.';
+  trigger.disabled = true; pdfNote = M('pdf.making', '체험 기록을 만들고 있어요.'); renderNotes();
   try {
     const file = await recordPdfFile();
-    if (!navigator.canShare?.({ files: [file] })) { status.textContent = '이 기기에서는 보내기를 쓸 수 없어요. 「PDF로 받기」를 눌러 주세요.'; return; }
+    if (!navigator.canShare?.({ files: [file] })) { pdfNote = M('pdf.shareUnavailable', '이 기기에서는 보내기를 쓸 수 없어요. 「PDF로 받기」를 눌러 주세요.'); return; }
     await navigator.share({ files: [file], title: file.name });
-    status.textContent = '체험 기록을 넘겼어요.'; save();
-  } catch (error) { status.textContent = error?.name === 'AbortError' ? '' : '보내지 못했어요. 「PDF로 받기」를 눌러 주세요.'; }
-  finally { trigger.disabled = false; }
+    pdfNote = M('pdf.shared', '체험 기록을 넘겼어요.'); save();
+  } catch (error) { pdfNote = error?.name === 'AbortError' ? null : M('pdf.shareFailed', '보내지 못했어요. 「PDF로 받기」를 눌러 주세요.'); }
+  finally { trigger.disabled = false; renderNotes(); }
 }
 
 /* ---------- Quest and the seated window ---------- */
 // This page writes its own words for each state and never shows the interview room's messages.
 const VR_STATUS = Object.freeze({
-  unsupported: 'VR은 Quest 브라우저에서 이 주소를 열면 쓸 수 있어요. 화면으로도 끝까지 할 수 있어요.',
-  ready: 'VR을 쓸 수 있어요. 「말로 답하기」의 음성 준비와 마이크 확인을 마치면 들어갈 수 있어요. 한 번에 10분 안쪽으로 써요.',
-  starting: 'VR을 연결하고 있어요. 의자에 앉아 정면을 봐 주세요.',
-  active: '고개를 돌려 둘러볼 수 있어요. 책상 위 안내판의 단추를 컨트롤러로 가리켜 눌러 주세요.',
-  'preview-loading': '앉은 자리를 불러오고 있어요.',
-  preview: '좌우 단추로 30도씩 돌아볼 수 있어요. 「정면」을 누르면 바로 앞으로 돌아와요.',
+  unsupported: M('vr.unsupported', 'VR은 Quest 브라우저에서 이 주소를 열면 쓸 수 있어요. 화면으로도 끝까지 할 수 있어요.'),
+  ready: M('vr.ready', 'VR을 쓸 수 있어요. 「말로 답하기」의 음성 준비와 마이크 확인을 마치면 들어갈 수 있어요. 한 번에 10분 안쪽으로 써요.'),
+  starting: M('vr.starting', 'VR을 연결하고 있어요. 의자에 앉아 정면을 봐 주세요.'),
+  active: M('vr.active', '고개를 돌려 둘러볼 수 있어요. 책상 위 안내판의 단추를 컨트롤러로 가리켜 눌러 주세요.'),
+  'preview-loading': M('vr.previewLoading', '앉은 자리를 불러오고 있어요.'),
+  preview: M('vr.preview', '좌우 단추로 30도씩 돌아볼 수 있어요. 「정면」을 누르면 바로 앞으로 돌아와요.'),
 });
 function questMinutes() { return vr?.active && vrEnteredAt ? Math.floor((performance.now() - vrEnteredAt) / 60000) : 0; }
 /** What the desk panel says. The stage draws exactly this and reports which button was hit. */
@@ -919,7 +1098,7 @@ function hudView(state) {
     view.dot = micActive ? '#E5483B' : '#4E8A3A'; view.status = micActive ? '듣고 있어요 · 말을 마치면 넘어가요' : transcribing ? '말한 것을 글로 바꾸는 중 · 잠시만 기다려요' : '내 차례';
     view.title = say.prompt;
     if (say.kind === 'work') {
-      view.status = `일의 도구 · ${TOOL_NAMES[say.tool.kind] || ''}`; view.dot = '#3D6BC9';
+      view.status = `일의 도구 · ${koOf(TOOL_NAMES[say.tool.kind] || '')}`; view.dot = '#3D6BC9';
       view.body = [`${say.tool.title}`, toolText(say.tool), hintShown ? hintOf(say.hint) : ''].filter(Boolean).join('\n');
       for (const option of say.options) main(`work:${option.id}`, option.label, { enabled: !option.tried });
       return finishHud(view, state, system);
@@ -928,7 +1107,7 @@ function hudView(state) {
     const hint = [hintShown || lineHintKept ? hintOf(state.line?.hint) : '', ...(hintShown ? [hintOf(say.hint), hintOf(chosen?.hint), ...selectedHints] : [])].filter(Boolean).join(' ');
     const out = outward(say), shown = exampleOf(say);
     const example = say.exampleOpen && shown ? `${say.kind === 'fork' ? '이 선택의 말' : '예시'}: ${shown.text}` : '';
-    const lead = micNote && !micActive ? micNote : heard ? `들린 말: ${heard}` : !canSpeak && !out && (say.kind !== 'fork' || say.chosen) ? (mode === 'voice' ? `한국어 음성 준비가 아직 안 됐어요. 「${leaveWords().button}」를 누르고 시작 화면에서 준비해요.` : '이 보기에서는 말로만 답해요. 글로 답하려면 화면으로 돌아가요.') : chosen && !example ? `고른 것: ${chosen.label}` : '';
+    const lead = micNote && !micActive ? koOf(micNote) : heard ? `들린 말: ${heard}` : !canSpeak && !out && (say.kind !== 'fork' || say.chosen) ? (mode === 'voice' ? `한국어 음성 준비가 아직 안 됐어요. 「${leaveWords().button}」를 누르고 시작 화면에서 준비해요.` : '이 보기에서는 말로만 답해요. 글로 답하려면 화면으로 돌아가요.') : chosen && !example ? `고른 것: ${chosen.label}` : '';
     const foreignLine = out ? `${nameOf(say.foreign).text}${honorTo(nameOf(say.foreign).text)} 전할 말: ${say.meaning}` : say.kind === 'relay' ? `${nameOf(say.foreign).text}: ${foreignOf(say.foreign).text}` : '';
     view.body = [foreignLine, lead, example, hint].filter(Boolean).join('\n');
     if (say.kind === 'fork' && !say.chosen) for (const option of say.options) main(`opt:${option.id}`, option.label);
@@ -1004,7 +1183,7 @@ function initVR() {
       // The PC preview closes without onExit (its button, Esc). Entering the headset from the preview closes it too, but sets
       // pending in the same turn, so the check waits for that before turning the scene to writing.
       if (textAfterExit && (event.status === 'ready' || event.status === 'unsupported')) queueMicrotask(() => { if (!vr?.active && !vr?.pending && !vr?.previewing) { backOnPage(); render(); } });
-      $('vr-status').textContent = VR_STATUS[event.status] || VR_STATUS.unsupported;
+      vrNote = VR_STATUS[event.status] || VR_STATUS.unsupported;
       if (event.status === 'active') { vrEnteredAt = performance.now(); vrScenes = 0; questFirstVisit = !questSeen(); }
       render();
     },
@@ -1047,7 +1226,8 @@ $('preview').addEventListener('click', () => void vr?.preview());
 $('vr').addEventListener('click', () => void (vrChecked ? vr?.enter() : checkVR()));
 $('make-pdf').addEventListener('click', () => void makePdf());
 $('print-record').addEventListener('click', () => print());
-$('hint-language').addEventListener('change', (event) => { hintLanguage = event.target.value; hintShown = false; save(); render(); });
+$('hint-language').addEventListener('change', (event) => void chooseLanguage(event.target.value));
+for (const input of document.querySelectorAll('input[name="record-language"]')) input.addEventListener('change', () => { if (input.checked) { recordInBoth = input.value === 'both'; closingChanged(); } });
 $('name').addEventListener('input', (event) => { closingForm.name = event.target.value; closingChanged(); });
 $('hard').addEventListener('input', (event) => { closingForm.hard = event.target.value; closingChanged(); });
 $('answer').addEventListener('input', render);

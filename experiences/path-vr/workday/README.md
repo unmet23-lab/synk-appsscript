@@ -6,6 +6,7 @@
 - 직업: 「요양보호사의 하루」(열림), 「호텔 프런트의 하루」, 「면세점 판매의 하루」, 「해외영업·무역 사무의 하루」, 「의료 코디네이터의 하루」, 「고객상담의 하루」(만드는 중, 각자 곁 세션)
 - 상위 설계: [PATH 일터 체험 설계](../../../docs/PATH_일터체험_설계.md)
 - 구현 설계와 검토 처리표: [진행기 설계](docs/진행기_설계.md)
+- 베트남어, 우즈베크어, 네팔어, 몽골어 번역 팩(`i18n/`)의 꼴과 검수 차례: [다국어 설계](docs/다국어_설계.md)
 - 제작 기록(그림, 영상, 크레딧, 공개 명령): [제작 기록](docs/제작기록.md)
 - 유호님이 실제 기기에서 볼 것: [Quest와 휴대폰 점검표](docs/점검표_Quest와_휴대폰.md)
 - 기록 한 장을 SYNK 계정에 남기고 고용주에게 확인 주소로 보이기: [계정 기록 설계](docs/계정기록_설계.md)(서버는 스위치를 끈 채 있고, 화면은 시안을 고른 뒤 짓는다)
@@ -19,7 +20,8 @@
 3. `jobs/<id>/manifest.json`에 영상 목록을 둔다. 영상이 없으면 `{"status": "making", "clips": []}`로 두고 사진과 자막으로 연다.
 4. `jobs/index.json`에 카드를 더한다. `status`가 `open`이어야 들어갈 수 있다.
 5. 둘러보기 점의 이름을 굽는다. `production/point-voice/point-voice.mjs`의 「계획」, `tools/나레이션굽기.mjs`의 `--굽기`, 「싣기」 차례로 돌리면 `jobs/<id>/audio/`에 소리가 놓이고 `job.json`의 점에 `audio`가 적힌다. 목소리는 타입캐스트 소진이다.
-6. `node --test experiences/path-vr/tests/workday-engine.test.mjs`가 장면표, 파일, 직업 목록을 검사한다. 녹음이 없는 점이 하나라도 있으면 떨어진다. 기기에 깔린 음성으로 읽지 않기 위해서다(유호님 11-25 「응, 둘 다 바꿔」).
+6. 네 언어 번역 팩을 만든다. `i18n/build.mjs`의 `--입력`으로 번역할 줄을 내고, 번역한 것을 `--모으기`로 엮은 뒤 `--검사`와 [역번역 대조](docs/다국어_설계.md#역번역-대조)를 거친다. 한국어 줄을 고쳤을 때도 같다. 팩이 빠지거나 원문과 어긋나면 `tests/workday-i18n.test.mjs`가 떨어진다.
+7. `node --test experiences/path-vr/tests/workday-engine.test.mjs`가 장면표, 파일, 직업 목록을 검사한다. 녹음이 없는 점이 하나라도 있으면 떨어진다. 기기에 깔린 음성으로 읽지 않기 위해서다(유호님 11-25 「응, 둘 다 바꿔」).
 
 제작 자료(지시문, 고르기 전 그림)는 `jobs/<id>/production/`에 둔다. 이 폴더는 로컬 서버와 공개 묶음에 실리지 않는다.
 
@@ -27,7 +29,7 @@
 
 ```bash
 node experiences/path-vr/server.mjs            # http://127.0.0.1:4292/workday/
-node --test experiences/path-vr/tests/workday-engine.test.mjs
+node --test experiences/path-vr/tests/workday-engine.test.mjs experiences/path-vr/tests/workday-i18n.test.mjs
 node tools/package-path-workday.mjs --jobs care-home   # 공개 묶음 → .tmp/path-workday-pages/ (공개를 허락받은 직업만 적는다)
 node tools/package-path-workday.mjs --live     # 빌려 쓰는 면접실 파일이 synk.im에 같은 바이트로 있는지
 ```

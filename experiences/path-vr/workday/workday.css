@@ -44,6 +44,8 @@ button{-webkit-tap-highlight-color:transparent}
 .small{margin:0;font-size:14px;line-height:1.6;color:var(--gray)}
 /* 다른 문자로 적힌 이름 · 말 · 힌트는 기기 글꼴로 그린다(낱말 안에서 글꼴이 갈리지 않게). */
 [lang]:not([lang=ko]),.hint,.caption-hint{font-family:"Segoe UI",system-ui,-apple-system,Roboto,"Noto Sans",sans-serif}
+/* 네팔어만 데바나가리 글꼴을 앞에 둔다. 다른 언어에 걸면 맥과 아이폰에서 라틴 글자가 데바나가리 글꼴로 그려져 베트남어 성조 글자와 갈린다. */
+:root [lang=ne]{font-family:"Nirmala UI","Kohinoor Devanagari","Noto Sans Devanagari","Segoe UI",system-ui,-apple-system,Roboto,sans-serif}
 
 /* ── 머리 막대: 로고와 다른 체험으로 가는 길 ── */
 .bar{position:sticky;top:0;z-index:20;background:rgba(250,250,248,.92);backdrop-filter:saturate(1.4) blur(12px);-webkit-backdrop-filter:saturate(1.4) blur(12px);border-bottom:1px solid var(--line)}
@@ -255,10 +257,13 @@ body:not(.in-session) .chip.phase{display:none}
 .point{position:absolute;width:44px;height:44px;margin:-22px 0 0 -22px;padding:0;border:0;background:none;cursor:pointer}
 .point::before{content:"";position:absolute;left:50%;top:50%;width:14px;height:14px;margin:-7px 0 0 -7px;border-radius:50%;background:#fff;box-shadow:0 2px 8px rgba(0,0,0,.6)}
 .point.open::before{background:var(--meadow)}
-.point span{position:absolute;top:50%;left:calc(50% + 34px);padding:6px 12px;border-radius:999px;background:#fff;color:var(--ink);font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;transform:translateY(-50%);box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
+.point span{position:absolute;top:50%;left:calc(50% + 34px);padding:6px 12px;border-radius:999px;background:#fff;color:var(--ink);font-size:14px;font-weight:700;line-height:1.3;white-space:nowrap;transform:translateY(calc(-50% + var(--lift,0px)));box-shadow:0 4px 14px rgba(0,0,0,.25);pointer-events:none}
 .point.named::after{content:"";position:absolute;top:50%;left:calc(50% + 9px);width:25px;height:1px;background:#fff}
 .point.left span{left:auto;right:calc(50% + 34px)}
 .point.left.named::after{left:auto;right:calc(50% + 9px)}
+/* A name too long for either side of its dot wraps inside the picture (play.mjs fitPointNames sets --room, and --lift
+   when a name by the picture's top or bottom edge would spill over it). */
+.point.fit span{width:max-content;max-width:var(--room);white-space:normal;text-wrap:balance;border-radius:16px}
 
 /* ── 할 일: 고르기 · 둘러보기 · 도구 ── */
 .options,.board{display:grid;gap:10px}
@@ -535,6 +540,33 @@ body[data-phase=say][data-mic=on] .screen{box-shadow:0 0 0 3px var(--coral),var(
 .next{border-radius:18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.14),0 2px 0 #000,0 14px 22px rgba(0,0,0,.18)}
 .close-nav{border-top-color:rgba(0,0,0,.1)}
 footer{border-top-color:rgba(0,0,0,.1)}
+
+/* ── 모국어 줄(2026-12-04): 한국어 아래 작은 회색 줄. 고른 언어가 없으면 생기지 않는다.
+   단추 글은 한국어 그대로 두고, 안내 문장과 제목에만 붙인다(움직임 없음). ── */
+.gloss{display:block;margin-top:2px;font-size:13px;line-height:1.5;font-weight:500;letter-spacing:0;color:var(--gray);text-wrap:pretty;overflow-wrap:break-word}
+.gloss.inline{display:inline;margin:0 0 0 8px;font-size:.86em}
+.status .gloss{margin-top:4px;padding-left:18px;font-size:13.5px;font-weight:500;color:var(--gray)}
+.hero h1 .gloss,.closing-head h2 .gloss,.pick h2 .gloss,.hub-title-gloss{display:block;margin-top:10px;font-size:clamp(15px,1.5vw,19px);line-height:1.45;font-weight:500;letter-spacing:0;text-wrap:pretty}
+.hub-title-gloss{margin:-4px 0 0;color:var(--gray)}
+.hub-title-gloss[hidden]{display:none}
+.pick-summary .gloss,.intro .gloss,.lead .gloss{margin-top:6px;font-size:.86em}
+.overlay .gloss,.veil .gloss{color:var(--on-stage-2)}
+.tool-card[data-kind=screen] .gloss{color:rgba(232,238,246,.78)}
+.choices label>span{flex-direction:column}
+.choices label span.gloss,.choices legend span.gloss{display:block;min-height:0;margin-top:2px;padding:0;border-radius:0;background:none;box-shadow:none;font-size:13px;font-weight:500;color:var(--gray)}
+.choices legend span.gloss{text-align:left}
+.fork span.gloss{display:block;margin:2px 0 0;font-size:13px;font-weight:500;color:var(--gray)}
+.fork span.gloss.inline{display:inline;margin:0 0 0 8px}
+.fork .fork-say>.gloss{margin-top:4px}
+.tags>li .gloss{margin-top:3px;font-size:11.5px;line-height:1.3}
+.paper .gloss{font-size:12px;line-height:1.5}
+.paper h3 .gloss{margin-top:4px;font-size:14px}
+.rest-title .gloss{margin-top:4px;padding-left:24px;font-size:14px;font-weight:500;letter-spacing:0}
+.mode-note{margin-top:8px}
+.hub-language{max-width:320px}
+.record-language{display:grid;gap:8px}
+.record-language[hidden]{display:none}
+.record-language .segmented span{height:auto;min-height:44px;padding:6px 12px;white-space:normal;text-align:center;line-height:1.3}
 
 @media (max-width:1100px){
   .studio,body.in-session .studio{grid-template-columns:minmax(0,1fr) 340px;gap:24px}
