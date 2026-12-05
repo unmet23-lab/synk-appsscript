@@ -170,10 +170,21 @@ impl Renderer {
         let mut geo = Geo::new(plan.mode);
         if studio.is_some() {
             // 미니멀 방송 바: 얇은 진행 트랙과 작은 우상단 타이머.
-            geo.progress = Rect::new(64, 74, 1792, 2);
-            geo.timer_right = 1856;
-            geo.timer_y = 32;
-            geo.timer_px = 20.0;
+            match plan.mode {
+                Mode::Landscape => {
+                    geo.progress = Rect::new(64, 74, 1792, 2);
+                    geo.timer_right = 1856;
+                    geo.timer_y = 32;
+                    geo.timer_px = 20.0;
+                }
+                Mode::Portrait => {
+                    // 쇼츠 상단 UI(0~120px) 아래 안전 구역.
+                    geo.progress = Rect::new(64, 194, 952, 3);
+                    geo.timer_right = 1016;
+                    geo.timer_y = 132;
+                    geo.timer_px = 22.0;
+                }
+            }
         }
         let mut r = Renderer {
             geo,

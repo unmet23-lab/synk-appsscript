@@ -174,7 +174,7 @@ fn default_theme() -> String {
     "studio3d".into()
 }
 
-/// `studio` 명세(16:9 전용). 모든 파일 경로는 B-roll과 같은 로컬 경로 검사와 출력 충돌 검사를 받는다.
+/// `studio` 명세(16:9 · 9:16). 모든 파일 경로는 B-roll과 같은 로컬 경로 검사와 출력 충돌 검사를 받는다.
 #[derive(Deserialize, Clone, Debug)]
 #[serde(rename_all = "camelCase")]
 pub struct StudioConfig {
@@ -183,7 +183,7 @@ pub struct StudioConfig {
     pub plate_left: String,
     pub plate_right: String,
     pub plate_shared: String,
-    /// [x, y, w, h] (1920×1080 기준)
+    /// [x, y, w, h] (16:9는 1920×1080, 9:16은 1080×1920 기준)
     pub oled_rect: [i32; 4],
     #[serde(default)]
     pub led_left: Option<String>,
@@ -240,25 +240,23 @@ impl PlannedStudio {
     }
 }
 
-pub const STUDIO_W: i32 = 1920;
-pub const STUDIO_H: i32 = 1080;
 /// 돌리 사각형 JSON 상한(크기 · 프레임 수).
 const DOLLY_RECTS_MAX_BYTES: u64 = 8 << 20;
 const DOLLY_MAX_FRAMES: usize = 60 * 30;
 
-fn check_rect(name: &str, r: [i32; 4], min_w: i32, min_h: i32) -> Result<(), String> {
+fn check_rect(name: &str, r: [i32; 4], min_w: i32, min_h: i32, (fw, fh): (usize, usize)) -> Result<(), String> {
     let [x, y, w, h] = r;
     if w < min_w || h < min_h {
         return Err(format!("studio.{name}: 크기가 너무 작습니다(최소 {min_w}×{min_h}, 받음 {w}×{h})"));
     }
-    if x < 0 || y < 0 || x as i64 + w as i64 > STUDIO_W as i64 || y as i64 + h as i64 > STUDIO_H as i64 {
-        return Err(format!("studio.{name}: 1920×1080 화면 밖입니다 {r:?}"));
+    if x < 0 || y < 0 || x as i64 + w as i64 > fw as i64 || y as i64 + h as i64 > fh as i64 {
+        return Err(format!("studio.{name}: {fw}×{fh} 화면 밖입니다 {r:?}"));
     }
     Ok(())
 }
 
-/// 돌리 OLED 사각형 JSON: `[[x,y,w,h], …]` 또는 `{ "rects": [[x,y,w,h], …] }`.
-pub fn parse_dolly_rects(raw: &str) -> Result<Vec<[f64; 4]>, String> {
+/// 돌리 OLED 사각형 JSON: `[[x,y,w,h], …]` 또는 `{ "rects": [[x,y,w,h], …] }`. 화면 크기 `(fw, fh)` 안이어야 한다.
+pub fn parse_dolly_rects(raw: &str, (fw, fh): (usize, usize)) -> Result<Vec<[f64; 4]>, String> {
     let v: serde_json::Value = serde_json::from_str(raw.trim_start_matches('\u{feff}')).map_err(|e| format!("studio.dollyRects 해석 실패: {e}"))?;
     let arr = match &v {
         serde_json::Value::Array(a) => a,
@@ -278,29 +276,27 @@ pub fn parse_dolly_rects(raw: &str) -> Result<Vec<[f64; 4]>, String> {
             return Err(format!("studio.dollyRects[{i}]: [x, y, w, h] 숫자 4개가 아닙니다"));
         }
         let [x, y, w, h] = [nums[0], nums[1], nums[2], nums[3]];
-        if w <= 0.0 || h <= 0.0 || x < 0.0 || y < 0.0 || x + w > STUDIO_W as f64 || y + h > STUDIO_H as f64 {
-            return Err(format!("studio.dollyRects[{i}]: 1920×1080 화면 밖입니다 {nums:?}"));
+        if w <= 0.0 || h <= 0.0 || x < 0.0 || y < 0.0 || x + w > fw as f64 || y + h > fh as f64 {
+            return Err(format!("studio.dollyRects[{i}]: {fw}×{fh} 화면 밖입니다 {nums:?}"));
         }
         out.push([x, y, w, h]);
     }
     Ok(out)
 }
 
-/// `studio` 검증 → 계획(16:9 전용, 모든 경로 로컬 검사).
+/// `studio` 검증 → 계획(16:9 · 9:16, 사각형은 해당 화면 크기 기준, 모든 경로 로컬 검사).
 pub fn plan_studio(s: &StudioConfig, mode: Mode, base: &Path, total_frames: u64) -> Result<PlannedStudio, String> {
-    if mode != Mode::Landscape {
-        return Err(format!("studio 테마는 16x9 에서만 쓸 수 있습니다(받음 {})", mode.label()));
-    }
+    let size = mode.size();
     if s.theme != "studio3d" {
         return Err(format!("studio.theme: 알 수 없는 테마입니다(studio3d만 지원, 받음 {:?})", s.theme));
     }
     let path = |name: &str, raw: &str| validate_local_path(raw, base).map_err(|e| format!("studio.{name}: {e}"));
-    check_rect("oledRect", s.oled_rect, 200, 120)?;
+    check_rect("oledRect", s.oled_rect, 200, 120, size)?;
     let led = |name: &str, p: &Option<String>, r: Option<[i32; 4]>| -> Result<Option<(PathBuf, [i32; 4])>, String> {
         match (p, r) {
             (None, None) => Ok(None),
             (Some(p), Some(r)) => {
-                check_rect(&format!("{name}Rect"), r, 1, 1)?;
+                check_rect(&format!("{name}Rect"), r, 1, 1, size)?;
                 Ok(Some((path(name, p)?, r)))
             }
             _ => Err(format!("studio.{name} 와 studio.{name}Rect 는 함께 주어야 합니다")),
@@ -318,7 +314,7 @@ pub fn plan_studio(s: &StudioConfig, mode: Mode, base: &Path, total_frames: u64)
                 return Err(format!("studio.dollyRects: 파일이 너무 큽니다({len}바이트)"));
             }
             let raw = std::fs::read_to_string(&rp).map_err(|e| format!("studio.dollyRects 읽기 실패 {}: {e}", rp.display()))?;
-            (Some(vp), Some(rp), parse_dolly_rects(&raw)?)
+            (Some(vp), Some(rp), parse_dolly_rects(&raw, size)?)
         }
         _ => return Err("studio.dollyVideo 와 studio.dollyRects 는 함께 주어야 합니다".into()),
     };
@@ -392,7 +388,7 @@ pub struct Plan {
     pub preview_frames: Vec<u64>,
     /// 2순위 자산별 최종 누적 노출 프레임.
     pub tier2_exposure: HashMap<String, u64>,
-    /// 실사 3D 스튜디오(16:9 전용). 없으면 classic.
+    /// 실사 3D 스튜디오(16:9 · 9:16). 없으면 classic.
     pub studio: Option<PlannedStudio>,
 }
 
@@ -633,7 +629,7 @@ fn sec_to_frame(s: f64) -> u64 {
 pub fn plan(m: &Manifest, base: &Path, total_frames: u64) -> Result<Plan, String> {
     let mut warnings = Vec::new();
 
-    // 실사 스튜디오(16:9 전용): 경로 · 사각형 · 돌리 검증.
+    // 실사 스튜디오(16:9 · 9:16): 경로 · 사각형 · 돌리 검증.
     let studio = match &m.studio {
         Some(s) => Some(plan_studio(s, m.mode, base, total_frames)?),
         None => None,
@@ -1212,6 +1208,7 @@ mod tests {
         }
         std::fs::write(d.join("rects.json"), r#"{"schema":"x","rects":[[596.8,267.6,725.1,409.3],[476.5,177.8,966.9,543.9]]}"#).unwrap();
         std::fs::write(d.join("rects_plain.json"), "[[0,0,100,100]]").unwrap();
+        std::fs::write(d.join("rects_portrait.json"), "[[120.5,300.2,840.0,472.5],[62,231,956,538]]").unwrap();
         d
     }
 
@@ -1219,6 +1216,12 @@ mod tests {
         json!({ "plateLeft": "pl.jpg", "plateRight": "pr.jpg", "plateShared": "ps.jpg", "oledRect": [477, 178, 966, 544],
             "ledLeft": "ll.png", "ledLeftRect": [135, 784, 327, 261], "ledRight": "lr.png", "ledRightRect": [1385, 844, 363, 236],
             "dollyVideo": "dolly.mp4", "dollyRects": "rects.json", "hardsubs16x9": true })
+    }
+
+    fn studio_json_portrait() -> serde_json::Value {
+        json!({ "theme": "studio3d", "plateLeft": "pl.jpg", "plateRight": "pr.jpg", "plateShared": "ps.jpg", "oledRect": [62, 231, 956, 538],
+            "ledLeft": "ll.png", "ledLeftRect": [80, 860, 320, 280], "ledRight": "lr.png", "ledRightRect": [680, 880, 320, 260],
+            "dollyVideo": "dolly.mp4", "dollyRects": "rects_portrait.json" })
     }
 
     fn studio_manifest(mode: &str, studio: serde_json::Value) -> Manifest {
@@ -1272,18 +1275,60 @@ mod tests {
         // 알 수 없는 테마
         assert!(bad("theme", json!("neon")).contains("theme"));
         // 돌리 사각형 내용 검증
+        let land = Mode::Landscape.size();
         for raw in ["[]", r#"{"rects":[]}"#, "[[0,0,100]]", "[[0,0,1921,10]]", "[[-1,0,10,10]]", "[[0,0,0,10]]", r#"[["a",0,1,1]]"#, "{}", "3"] {
-            assert!(parse_dolly_rects(raw).is_err(), "{raw} 가 통과됨");
+            assert!(parse_dolly_rects(raw, land).is_err(), "{raw} 가 통과됨");
         }
-        assert_eq!(parse_dolly_rects("\u{feff}[[0,0,1920,1080]]").unwrap().len(), 1);
+        assert_eq!(parse_dolly_rects("\u{feff}[[0,0,1920,1080]]", land).unwrap().len(), 1);
+        // 9:16은 1080×1920 기준으로 검사한다.
+        let port = Mode::Portrait.size();
+        assert_eq!(parse_dolly_rects("[[0,0,1080,1920]]", port).unwrap().len(), 1);
+        assert!(parse_dolly_rects("[[0,0,1920,1080]]", port).unwrap_err().contains("1080×1920 화면 밖"));
+        assert!(parse_dolly_rects("[[0,0,1080,1920]]", land).unwrap_err().contains("1920×1080 화면 밖"));
     }
 
     #[test]
-    fn studio_is_landscape_only_and_hardsubs_policy() {
+    fn studio_portrait_9x16_plan_and_hardsubs_policy() {
         let d = studio_dir();
-        // 세로 모드에 studio를 주면 명확한 오류
+        // 9:16 studio: 1080×1920 기준 사각형 · 돌리 검증을 통과하고, hardsubs16x9 값과 무관하게 자막을 보존한다.
+        for v in [json!(false), json!(true), json!(null)] {
+            let mut s = studio_json_portrait();
+            if !v.is_null() {
+                s["hardsubs16x9"] = v;
+            }
+            let p = plan(&studio_manifest("9x16", s), &d, 300).unwrap();
+            let st = p.studio.as_ref().expect("9:16 studio 계획");
+            assert_eq!(st.oled_rect, [62, 231, 956, 538]);
+            assert_eq!(st.dolly_frames(), 2);
+            assert_eq!(p.subs.len(), 1);
+            assert_eq!(p.timeline.sub[60], 0);
+            assert!(!p.warnings.iter().any(|w| w.contains("hardsubs")));
+        }
+        let bad = |k: &str, v: serde_json::Value| {
+            let mut s = studio_json_portrait();
+            s[k] = v;
+            plan(&studio_manifest("9x16", s), &d, 300).unwrap_err()
+        };
+        // 16:9 좌표를 그대로 주면 1080×1920 화면 밖으로 거부
         let e = plan(&studio_manifest("9x16", studio_json()), &d, 300).unwrap_err();
-        assert!(e.contains("16x9"), "{e}");
+        assert!(e.contains("studio.oledRect") && e.contains("1080×1920 화면 밖"), "{e}");
+        assert!(bad("oledRect", json!([200, 231, 956, 538])).contains("1080×1920 화면 밖"));
+        assert!(bad("oledRect", json!([0, 1500, 956, 538])).contains("화면 밖"));
+        assert!(bad("oledRect", json!([0, 0, 199, 538])).contains("작습니다"));
+        assert!(bad("ledRightRect", json!([900, 880, 320, 260])).contains("studio.ledRightRect"));
+        assert!(bad("dollyRects", json!("rects.json")).contains("studio.dollyRects[0]"));
+        assert!(bad("plateLeft", json!("https://x/p.jpg")).contains("studio.plateLeft"));
+        assert!(bad("theme", json!("neon")).contains("theme"));
+        // 9:16 화면 안이면 16:9에서는 밖이던 세로로 긴 사각형도 받는다.
+        let mut s = studio_json_portrait();
+        s["oledRect"] = json!([0, 1200, 1080, 700]);
+        assert!(plan(&studio_manifest("9x16", s.clone()), &d, 300).is_ok());
+        assert!(plan(&studio_manifest("16x9", s), &d, 300).unwrap_err().contains("1920×1080 화면 밖"));
+    }
+
+    #[test]
+    fn studio_landscape_hardsubs_policy() {
+        let d = studio_dir();
         // studio + hardsubs16x9: true → 16:9에서도 자막 보존
         let p = plan(&studio_manifest("16x9", studio_json()), &d, 300).unwrap();
         assert_eq!(p.subs.len(), 1);

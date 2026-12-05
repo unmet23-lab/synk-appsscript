@@ -482,11 +482,14 @@ async function youtubeUpload(item, account, credential, options = {}) {
       categoryId: account.categoryId || '22',
       defaultLanguage: item.language || undefined,
       defaultAudioLanguage: item.audioLanguage || undefined,
+      // 라디오 쇼츠(radio-short)만 태그를 함께 보낸다. 다른 비다국어 항목의 요청은 그대로다.
+      ...(item.format === 'radio-short' && Array.isArray(item.tags) && item.tags.length ? { tags: item.tags } : {}),
     },
     status: {
       privacyStatus: visibility,
       selfDeclaredMadeForKids: Boolean(account.madeForKids),
       ...(item.publish?.publishAt ? { publishAt: new Date(item.publish.publishAt).toISOString() } : {}),
+      ...(item.format === 'radio-short' && item.containsSyntheticMedia === true ? { containsSyntheticMedia: true } : {}),
     },
   };
   const start = await fetchWithRetry(`https://www.googleapis.com/upload/youtube/v3/videos?uploadType=resumable&part=snippet,status&notifySubscribers=${item.publish?.notifySubscribers ? 'true' : 'false'}`, {

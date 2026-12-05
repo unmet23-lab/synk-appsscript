@@ -284,7 +284,9 @@ function packageFromFolder(folder, accountConfig) {
   const sourceFile = path.join(folder, '원고.json');
   if (!fs.existsSync(sourceFile)) return null;
   const raw = readJson(sourceFile);
-  const accountKey = accountKeyFromPackageId(raw.id || path.basename(folder));
+  // 한 계정에 여러 묶음을 올릴 때(예: 02-synkbrief-youtube-hl1 쇼츠)는 원고.json의 accountKey가 계정을 정한다. 없으면 묶음 id에서 읽는다.
+  const accountKey = typeof raw.accountKey === 'string' && raw.accountKey.trim()
+    ? raw.accountKey.trim() : accountKeyFromPackageId(raw.id || path.basename(folder));
   const account = accountConfig.accounts[accountKey];
   if (!account) throw new Error(`${accountKey} 계정이 sns-계정.json에 없습니다.`);
   const platform = normalizePlatform(raw.platform);
@@ -314,9 +316,9 @@ function packageFromFolder(folder, accountConfig) {
       const entry = raw.localizations[lang];
       return [lang, entry && typeof entry === 'object' ? { title: entry.title, description: entry.description } : entry];
     })) : raw.localizations;
-  // 다국어 항목의 태그는 올릴 때 함께 보낸다(기존 항목은 싣지 않는다).
-  const tags = hasRawLocalizations && Array.isArray(raw.tags) && raw.tags.length ? raw.tags.map(String) : null;
-  const extended = hasRawLocalizations || raw.format === 'radio-longform';
+  // 다국어 항목과 라디오 쇼츠의 태그는 올릴 때 함께 보낸다(기존 항목은 싣지 않는다).
+  const tags = (hasRawLocalizations || raw.format === 'radio-short') && Array.isArray(raw.tags) && raw.tags.length ? raw.tags.map(String) : null;
+  const extended = hasRawLocalizations || raw.format === 'radio-longform' || raw.format === 'radio-short';
   // YouTube 재생목록(선택): 원고.json의 playlist { title, description, visibility, language }. 같은 제목이 채널에 없으면 만든다
   const playlist = raw.playlist && String(raw.playlist.title || '').trim() ? {
     title: String(raw.playlist.title).trim(),
@@ -479,6 +481,7 @@ function validateItem(item) {
   try { if (item.dm) { normalizeDm(item.dm); if (item.platform !== 'instagram') errors.push('DM은 Instagram만 지원'); } } catch(error) { errors.push(error.message); }
   if (!item.title) errors.push('제목 없음');
   if (!item.text) errors.push('본문 없음');
+  if (item.format === 'radio-short' && Number.isFinite(item.durationSec) && item.durationSec > 60) errors.push('쇼츠 길이가 60초를 넘습니다');
   if (item.platform === 'youtube' && !item.video) errors.push('video.mp4 없음');
   if (item.playlist && item.platform !== 'youtube') errors.push('재생목록은 YouTube만 지원');
   if (item.audioLanguage && item.platform !== 'youtube') errors.push('동영상 언어는 YouTube만 지원');
@@ -580,9 +583,11 @@ function publicationHash(item, account, credential = {}) {
   if (item.audioLanguage) itemPart.audioLanguage = item.audioLanguage; // 동영상 언어도 같은 까닭으로 있는 항목에만
   if (item.dm) itemPart.dm = normalizeDm(item.dm);
   // 다국어 제목·설명도 있는 항목에만(언어 코드 정렬) — 승인 뒤 번역이 바뀌면 해시가 바뀌어 재승인을 거친다
-  const extended = youtubeAdapter.hasLocalizations(item) || item.format === 'radio-longform';
+  const extended = youtubeAdapter.hasLocalizations(item) || item.format === 'radio-longform' || item.format === 'radio-short';
   if (extended && item.draft) itemPart.draft = true;
   if (extended && item.containsSyntheticMedia !== undefined) itemPart.containsSyntheticMedia = Boolean(item.containsSyntheticMedia);
+  // 라디오 쇼츠는 다국어 없이 태그만 보낸다 — 승인 뒤 태그가 바뀌면 재승인을 거친다
+  if (!youtubeAdapter.hasLocalizations(item) && item.format === 'radio-short' && Array.isArray(item.tags)) itemPart.tags = item.tags;
   if (youtubeAdapter.hasLocalizations(item)) {
     if (Array.isArray(item.tags)) itemPart.tags = item.tags;
     if (item.chaptersRequired === false) itemPart.chaptersRequired = false;

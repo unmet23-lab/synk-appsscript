@@ -71,8 +71,40 @@ export function buildRenderManifest16x9({ episodeDir, manifestDir = episodeDir, 
 /**
  * 9:16 파생 쇼츠: 하이라이트(문장 경계 35~55초) 구간 오디오를 PCM 그대로 잘라 0초 기준으로 다시 맞추고, 한국어 하드섭을 싣는다.
  * B-roll은 같은 구간만으로 큐시트를 새로 만들어 2순위 누적 10초를 쇼츠 안에서 다시 센다.
+ * studio(9:16 실사 스튜디오 studio3d 칸)를 주면 OLED 요점 · 출처도 싣고 실사 스튜디오로 렌더한다. 없으면 예전 평면 9:16 그대로다.
  */
-export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, speakerSegments = [], assets = [], chapters, cornerMeta = {}, outDir = path.join(episodeDir, 'shorts'), title = BRAND_LABEL }) {
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+/** 큐 앞머리에 앞 문장 끝이 붙어 있으면 하이라이트 첫 어절(1~3개)이 나오는 데서부터 남긴다. 못 찾으면 그대로. */
+export function trimCueHead(text, words) {
+  for (let n = Math.min(3, words.length); n >= 1; n -= 1) {
+    const re = new RegExp(words.slice(0, n).map(escapeRe).join('\\s+'), 'g');
+    for (const m of text.matchAll(re)) {
+      if (m.index === 0) return text; // 이미 하이라이트 첫 어절로 시작한다
+      if (!/[.?!。…]\s+$/.test(text.slice(0, m.index))) continue; // 앞 문장이 끝난 자리에서만 자른다
+      const rest = text.slice(m.index).trim();
+      if (rest) return rest;
+    }
+  }
+  return text;
+}
+/**
+ * 큐 꼬리에 다음 문장 시작이 붙어 있으면 하이라이트 끝 어절(1~3개)까지만 남긴다. 못 찾으면 그대로.
+ * 어절은 줄 시작이나 공백 · 문장부호 뒤에서만 맞춘다(「된다.」가 「연기된다.」 한가운데서 맞지 않게).
+ */
+export function trimCueTail(text, words) {
+  for (let n = Math.min(3, words.length); n >= 1; n -= 1) {
+    const pattern = `(?<![가-힣A-Za-z0-9])${words.slice(-n).map(escapeRe).join('\\s+')}`;
+    if (new RegExp(`${pattern}\\s*$`).test(text)) return text; // 이미 하이라이트 끝 어절로 끝난다
+    const re = new RegExp(pattern, 'g');
+    const hits = [...text.matchAll(re)].filter((m) => /^\s+\S/.test(text.slice(m.index + m[0].length)));
+    const last = hits.at(-1);
+    if (!last) continue;
+    const head = text.slice(0, last.index + last[0].length).trim();
+    if (head) return head;
+  }
+  return text;
+}
+export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, speakerSegments = [], assets = [], chapters, cornerMeta = {}, outDir = path.join(episodeDir, 'shorts'), title = BRAND_LABEL, studio = null }) {
   const dur = highlight.endSec - highlight.startSec;
   if (dur < 35 - 1e-6 || dur > 55 + 1e-6) throw new Error(`쇼츠 구간이 35~55초 밖입니다(${dur.toFixed(2)}초).`);
   const startSample = Math.round(highlight.startSec * SAMPLE_RATE), endSample = Math.round(highlight.endSec * SAMPLE_RATE);
@@ -85,17 +117,26 @@ export function buildShortsManifest({ episodeDir, highlight, sentences, cuesKo, 
     throw Object.assign(new Error(`실제로 잘린 쇼츠가 35~55초 밖입니다(${length.toFixed(2)}초).`), { code: 'SHORT_DURATION' });
   }
   const actualEndSec = offset + length;
+  const hlWords = String(highlight.text || '').trim().split(/\s+/).filter(Boolean);
   const hardsubs = cuesKo.filter((c) => c.endMs / 1000 > offset && c.startMs / 1000 < offset + length)
-    .map((c) => ({ startSec: Math.max(0, c.startMs / 1000 - offset), endSec: Math.min(length, c.endMs / 1000 - offset), text: (c.lines || [c.text]).join('\n'), speaker: speakerOf(c.speaker) }))
+    .map((c) => {
+      let text = (c.lines || [c.text]).join('\n');
+      // 경계를 걸친 큐가 앞 문장 끝이나 다음 문장 시작을 끌고 오면 잘린 소리에 맞춰 덜어 낸다.
+      if (c.startMs / 1000 < offset) text = trimCueHead(text, hlWords);
+      if (c.endMs / 1000 > actualEndSec) text = trimCueTail(text, hlWords);
+      return { startSec: Math.max(0, c.startMs / 1000 - offset), endSec: Math.min(length, c.endMs / 1000 - offset), text, speaker: speakerOf(c.speaker) };
+    })
     .filter((s) => s.endSec > s.startSec);
   const sheet = buildCueSheet({ sentences, assets, windowStartSec: highlight.startSec, windowEndSec: Math.min(highlight.endSec, actualEndSec) });
   const rebased = { ...sheet, cues: sheet.cues.map((c) => ({ ...c, startSec: Number((c.startSec - offset).toFixed(3)) })) };
   const corner = chapters ? [...chapters.corners].reverse().find((c) => c.audioStartSec <= highlight.startSec) : null;
   const manifest = {
     mode: '9x16', audioWavPath: relPosix(outDir, wav), outputPath: `${highlight.id}_9x16.mp4`, title, brandLabel: BRAND_LABEL,
-    chapters: [{ cornerIndex: corner?.index || 1, ...chapterLabels({ title: corner?.title || title }, cornerMeta[corner?.index]), audioStartSec: 0, jingleStartSec: null }],
+    chapters: [{ cornerIndex: corner?.index || 1, ...chapterLabels({ title: corner?.title || title }, cornerMeta[corner?.index]), audioStartSec: 0, jingleStartSec: null,
+      ...(studio ? chapterExtras(cornerMeta[corner?.index]) : {}) }],
     speakerSegments: renderSegments(speakerSegments, offset, length),
     cueSheet: rebased.cues.map(renderCue(outDir, episodeDir)),
+    ...(studio ? { studio } : {}),
     hardsubs,
   };
   writeJsonAtomic(path.join(outDir, `${highlight.id}_render_manifest.json`), manifest);
@@ -115,7 +156,7 @@ export const STUDIO_PATH_KEYS = ['plateLeft', 'plateRight', 'plateShared', 'ledL
 function studioErrors(s, mode) {
   const errors = [];
   if (!s || typeof s !== 'object' || Array.isArray(s)) return ['studio 꼴'];
-  if (mode !== '16x9') errors.push(`studio는 16x9 전용(받음 ${mode})`);
+  if (mode !== '16x9' && mode !== '9x16') errors.push(`studio는 16x9 · 9x16 전용(받음 ${mode})`);
   if (s.theme !== 'studio3d') errors.push(`studio.theme: ${s.theme}`);
   if (!isRect(s.oledRect)) errors.push('studio.oledRect: 정수 4개 필요');
   for (const k of ['plateLeft', 'plateRight', 'plateShared']) if (typeof s[k] !== 'string' || !s[k].trim()) errors.push(`studio.${k} 없음`);
@@ -248,6 +289,71 @@ export function buildPublishBundle({ outRoot, packageId = '01-synkbrief-youtube'
     } finally { fs.rmSync(staging, { recursive: true, force: true }); }
   });
   return { dir, manuscript, draft: !!draft, reasons };
+}
+
+// ── 쇼츠 발행 묶음 ────────────────────────────────────────────────────
+const SRT_BLOCK_TIME = /^\s*(\d{2,}):(\d{2}):(\d{2}),(\d{3})\s*-->\s*(\d{2,}):(\d{2}):(\d{2}),(\d{3})/;
+/**
+ * 본편 SRT에서 [startSec, endSec]와 겹치는 큐만 골라 00:00:00,000 기준으로 옮기고 번호를 1..N으로 다시 매긴다.
+ * 구간 밖으로 삐져나온 큐는 구간 안으로 자른다. 남는 큐가 없으면 null.
+ */
+export function sliceSrt(srtBody, startSec, endSec) {
+  const startMs = Math.round(Number(startSec) * 1000), endMs = Math.round(Number(endSec) * 1000);
+  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs <= startMs) return null;
+  const ms = (h, m, sec, r) => ((Number(h) * 60 + Number(m)) * 60 + Number(sec)) * 1000 + Number(r);
+  const out = [];
+  for (const block of String(srtBody ?? '').replace(/\r\n/g, '\n').split(/\n[ \t]*\n/)) {
+    const lines = block.split('\n').filter((l, i, all) => !(i === 0 && !l.trim() && all.length > 1));
+    const at = lines.findIndex((l) => SRT_BLOCK_TIME.test(l));
+    if (at < 0) continue;
+    const m = SRT_BLOCK_TIME.exec(lines[at]);
+    const a = ms(m[1], m[2], m[3], m[4]), b = ms(m[5], m[6], m[7], m[8]);
+    const text = lines.slice(at + 1).join('\n').trim();
+    if (!text || b <= startMs || a >= endMs) continue;
+    const from = Math.max(a, startMs) - startMs, to = Math.min(b, endMs) - startMs;
+    if (to <= from) continue;
+    out.push(`${out.length + 1}\n${srtTime(from)} --> ${srtTime(to)}\n${text}`);
+  }
+  return out.length ? `${out.join('\n\n')}\n` : null;
+}
+
+export const SHORT_ACCOUNT_KEY = 'synkbrief-youtube';
+/**
+ * 쇼츠 발행 묶음(<outRoot>/<packageId>/: 원고.json · video.mp4 · subtitles-en.srt)을 만든다.
+ * 한국어는 영상에 하드섭으로 구워져 있어 자막 파일을 따로 올리지 않고(할당량 400단위 절약), 영어 자막만 싣는다.
+ * 썸네일은 넣지 않는다(9:16 실사 프레임이 그대로 세로 썸네일이 된다). 다국어(localizations)도 넣지 않는다.
+ */
+export function buildShortPublishBundle({ outRoot, packageId, title, description, srtEn = null, srtEnPath = null, durationSec, videoPath, tags = [], draft = false, draftReasons = [] }) {
+  const errors = [];
+  if (!/^\d{2}-synkbrief-youtube-hl\d+$/.test(String(packageId || ''))) errors.push(`묶음 이름이 NN-synkbrief-youtube-hlN 꼴이 아님: ${packageId}`);
+  if (!String(title || '').trim() || String(title).length > 100) errors.push('쇼츠 제목은 1~100자');
+  if (!String(description || '').trim() || String(description).length > 5000) errors.push('쇼츠 설명은 1~5000자');
+  if (!(Number.isFinite(durationSec) && durationSec > 0 && durationSec <= 60)) errors.push(`쇼츠 길이는 0초 초과 60초 이하(받음 ${durationSec})`);
+  if (!videoPath || !fs.existsSync(videoPath)) errors.push(`쇼츠 영상 파일 없음: ${videoPath}`);
+  if (errors.length) throw Object.assign(new Error(`쇼츠 묶음 검사 실패: ${errors.join(', ')}`), { code: 'BUNDLE_INVALID', errors });
+  const enBody = srtEnPath || (typeof srtEn === 'string' && srtEn.trim()) ? readSrt({ file: srtEnPath, text: srtEn, label: '영어' }) : null;
+  const dir = path.join(outRoot, packageId);
+  const staging = path.join(outRoot, `.${packageId}.준비.${process.pid}`);
+  const manuscript = {
+    id: packageId, accountKey: SHORT_ACCOUNT_KEY, brand: 'synkbrief', platform: 'YouTube', format: 'radio-short', title, caption: description,
+    language: 'ko', audioLanguage: 'ko', tags: (Array.isArray(tags) ? tags : []).map(String), alt: [], containsSyntheticMedia: true, durationSec: Number(durationSec.toFixed(3)),
+    ...(draft ? { draft: true, draftReasons: Array.isArray(draftReasons) ? draftReasons : [] } : {}),
+  };
+  fs.mkdirSync(outRoot, { recursive: true });
+  withFileLockSync(path.join(outRoot, `${packageId}.bundle.lock`), 'bundle', () => {
+    try {
+      fs.rmSync(staging, { recursive: true, force: true });
+      fs.mkdirSync(staging, { recursive: true });
+      if (enBody) writeFileAtomic(path.join(staging, 'subtitles-en.srt'), enBody);
+      fs.copyFileSync(videoPath, path.join(staging, 'video.mp4'));
+      writeJsonAtomic(path.join(staging, '원고.json'), manuscript);
+      fs.mkdirSync(dir, { recursive: true });
+      // 지난 실행이 남긴 영어 자막이 이번에 없으면 이전_ 이름으로 비켜 둔다(옛 자막이 새 쇼츠에 붙지 않게).
+      if (!enBody && fs.existsSync(path.join(dir, 'subtitles-en.srt'))) renameWithRetry(path.join(dir, 'subtitles-en.srt'), path.join(dir, '이전_subtitles-en.srt'));
+      for (const name of [...(enBody ? ['subtitles-en.srt'] : []), 'video.mp4', '원고.json']) renameWithRetry(path.join(staging, name), path.join(dir, name));
+    } finally { fs.rmSync(staging, { recursive: true, force: true }); }
+  });
+  return { dir, manuscript, draft: !!draft };
 }
 
 export const composeDescription = (intro, chaptersText) => `${String(intro || '').trim()}\n\n${chaptersText.trim()}\n`;

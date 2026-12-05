@@ -482,14 +482,32 @@ export function buildYoutubeChapters(chapters, titles = {}, { totalDurationSec =
 }
 
 // ── 하이라이트 ────────────────────────────────────────────────────────
+// 쇼츠 첫 문장이 앞말을 받는 맞장구나 이음말, 어미 조각이면 혼자 떼어 봤을 때 맥락이 끊긴다.
+export const WEAK_HOOK_START = /^(?:네[,.]\s|예[,.]\s|그렇죠|맞아요|그니까|그러니까|근데|그런데|어[,.]?\s|음[,.]?\s|그래서|그럼(?!에도)|하지만|아니\s|딱\s*맞는)/;
+const FRAGMENT_END = /(?:거요|셈이잖아요|거든요)[.?!]?$/;
+const COMPLETE_END = /[.?!。]$/;
+// 「…건요.」 「…거요.」로 끝나면 다음 말을 예고하다 끊긴 끝이다.
+const TEASER_END = /(?:건요|거요)[.?!]?$/;
+
+/** 쇼츠 첫 문장의 훅 점수: 약한 시작은 깎고, 완결된 질문이나 선언은 더한다. */
+export function hookStartScore(text) {
+  const t = String(text || '').trim();
+  if (!t) return -4;
+  if (WEAK_HOOK_START.test(t) || t.length < 16 || FRAGMENT_END.test(t)) return -4; // 「…거요.」는 길어도 앞말에 기댄 조각이다
+  if (COMPLETE_END.test(t) && (/[?？]$/.test(t) || t.length >= 18)) return 2;
+  return 0;
+}
+
 /**
  * 화자 교차 빈도 + 쟁점 낱말 밀도로 점수를 매기고, 문장 · 화자 경계에 붙여 35~55초 창 가운데 겹치지 않는 상위 2~3곳을 고른다.
+* 첫 문장의 훅(hookStartScore)과 완결된 끝을 더하고, 서로 다른 코너에서 먼저 고른다. 항목마다 corner를 싣는다.
  */
 export function selectHighlights(sentences, { keywords = [], count = 3, minSec = 35, maxSec = 55, targetSec = 45 } = {}) {
   const kw = keywords.map((k) => String(k).toLowerCase()).filter(Boolean);
   const candidates = [];
   for (let i = 0; i < sentences.length; i += 1) {
     let best = null;
+    const startBonus = hookStartScore(sentences[i].text);
     for (let j = i; j < sentences.length; j += 1) {
       if (sentences[j].corner !== sentences[i].corner) break; // 코너 · 징글 경계를 넘지 않는다
       const dur = (sentences[j].endMs - sentences[i].startMs) / 1000;
@@ -501,18 +519,23 @@ export function selectHighlights(sentences, { keywords = [], count = 3, minSec =
       const text = span.map((s) => s.text).join(' ');
       const lower = text.toLowerCase();
       const keywordHits = kw.reduce((n, k) => n + (lower.split(k).length - 1), 0);
-      const score = (switches * 2 + keywordHits) / (dur / 45) - Math.abs(dur - targetSec) / 100;
-      const c = { startMs: sentences[i].startMs, endMs: sentences[j].endMs, durationSec: dur, switches, keywordHits, score, text };
+      const endText = String(sentences[j].text || '').trim();
+      const endBonus = TEASER_END.test(endText) ? -2 : COMPLETE_END.test(endText) ? 1 : 0;
+      const score = (switches * 2 + keywordHits) / (dur / 45) - Math.abs(dur - targetSec) / 100 + startBonus + endBonus;
+      const c = { startMs: sentences[i].startMs, endMs: sentences[j].endMs, durationSec: dur, switches, keywordHits, score, text, corner: sentences[i].corner ?? null };
       if (!best || c.score > best.score) best = c;
     }
     if (best) candidates.push(best);
   }
   candidates.sort((a, b) => b.score - a.score);
+  // 코너마다 핵심 쟁점 하나씩: 아직 고르지 않은 코너의 후보가 있으면 먼저, 없으면 같은 코너의 차순위.
   const picked = [];
-  for (const c of candidates) {
-    if (picked.length >= count) break;
-    if (picked.some((p) => c.startMs < p.endMs && p.startMs < c.endMs)) continue;
-    picked.push(c);
+  const free = (c) => !picked.some((p) => c.startMs < p.endMs && p.startMs < c.endMs);
+  while (picked.length < count) {
+    const used = new Set(picked.map((p) => p.corner));
+    const next = candidates.find((c) => free(c) && !used.has(c.corner)) || candidates.find(free);
+    if (!next) break;
+    picked.push(next);
   }
   return picked.sort((a, b) => a.startMs - b.startMs).map((c, i) => ({ id: `hl_${i + 1}`, ...c, startSec: c.startMs / 1000, endSec: c.endMs / 1000 }));
 }

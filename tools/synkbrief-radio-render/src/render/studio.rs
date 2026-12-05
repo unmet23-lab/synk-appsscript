@@ -1,11 +1,14 @@
 //! `studio3d` 실사 3D 스튜디오 테마: Blender로 구운 1920×1080 플레이트 위에 OLED 브리핑 · B-roll,
 //! 미니멀 방송 바, 실시간 RMS 마이크 LED, 16:9 시네마 자막을 얹는다. 0..돌리 길이 구간은 와이드→고정
 //! 돌리인 영상 위에 전체 프레임을 합성하고, 그 뒤로는 classic과 같은 베이스 캐시 + dirty rect 경로를 쓴다.
+//! 9:16(1080×1920) 쇼츠는 같은 경로에 세로 전용 헤더 · OLED 판(실시간 스펙트럼 · 풀버전 푸터) · 시네마 자막 카드 하나를 쓴다
+//! (유튜브 쇼츠 · 릴스 · 틱톡의 오른쪽 아이콘 x > 940, 아래 채널 · 설명 y > 1530 구역을 비운다).
 use super::{fmt_time, Renderer};
 use crate::broll::{FrameSource, VideoDecoder};
 use crate::canvas::{hex, Canvas, Rect, Rgb};
-use crate::manifest::{AssetKind, Layout, PlannedStudio, Speaker};
+use crate::manifest::{AssetKind, Layout, Mode, PlannedStudio, Speaker};
 use crate::text::Face;
+use crate::wav::BARS;
 use crate::yuv::Region;
 use std::path::{Path, PathBuf};
 
@@ -50,6 +53,37 @@ const SUB_CARD_BORDER: Rgb = hex(0xFBF7F0);
 const SUB_CARD_BORDER_ALPHA: u8 = 30;
 const SUB_CARD_RADIUS: i32 = 14;
 const SUB_MIN_CARD_W: i32 = 240;
+
+// ---------- 9:16 세로(쇼츠) 전용 ----------
+/// 상단 헤더 비네트(위 156 → 아래 0). 쇼츠 상단 UI(0~120px) 아래에 헤더를 앉힌다.
+const P_TOP_VIGNETTE: Rect = Rect::new(0, 0, 1080, 224);
+const P_TOP_VIGNETTE_ALPHA: u8 = 156;
+/// 하단 비네트(위 0 → 아래 224): 쇼츠 하단 흰 글씨 가독성용. 마이크 LED(y ≈ 840..1150)는 누르지 않는다.
+const P_BOTTOM_VIGNETTE: Rect = Rect::new(0, 1460, 1080, 460);
+const P_BOTTOM_VIGNETTE_ALPHA: u8 = 224;
+/// 세로 시네마 자막: SUIT SemiBold 44px. 최대 카드 폭 728 + 36×2 = 800px(x 140..940)라 오른쪽 아이콘 열과 겹치지 않는다.
+const P_SUB_PX: f32 = 44.0;
+const P_SUB_LINE_H: i32 = 58;
+const P_SUB_MAX_W: f32 = 728.0;
+const P_SUB_PAD_X: i32 = 36;
+const P_SUB_PAD_TOP: i32 = 30;
+const P_SUB_PAD_BOTTOM: i32 = 22;
+/// 카드 아래 끝 고정(본편 안내 필 바로 위).
+const P_SUB_BOX_BOTTOM: i32 = 1438;
+const P_SUB_CARD_ALPHA: u8 = 222;
+const P_SUB_CARD_BORDER_ALPHA: u8 = 34;
+const P_SUB_CARD_RADIUS: i32 = 16;
+/// 본편 안내 필: y 1460..1498(쇼츠 하단 UI 1530 위), 화면 가운데.
+/// 세로 OLED 안쪽 여백과 하단 실시간 스펙트럼 띠(푸터 위).
+const P_OLED_PAD_X: i32 = 44;
+const P_OLED_PAD_Y: i32 = 36;
+const P_WAVE_UP: i32 = 108;
+const P_WAVE_H: i32 = 56;
+const P_WAVE_MIN: i32 = 4;
+const P_WAVE_MAX: i32 = 52;
+const P_POINT: Rgb = hex(0xCBD5E1);
+const P_FULL_TEXT: &str = "풀버전 @synkbrief";
+const P_HEADER_TAG: &str = "AI 시대 트렌드 분석";
 
 pub(super) struct Led {
     pub px: Vec<u8>,
@@ -246,6 +280,8 @@ impl Renderer {
         }
         if cue >= 0 {
             rects.push(s.oled);
+        } else if self.portrait() {
+            rects.push(Self::wave_rect_portrait(s.oled));
         }
         rects.into_iter().filter_map(|r| Region::aligned(r.x, r.y, r.w, r.h, self.w, self.h)).collect()
     }
@@ -261,8 +297,15 @@ impl Renderer {
         Ok(buf)
     }
 
+    fn portrait(&self) -> bool {
+        self.plan.mode == Mode::Portrait
+    }
+
     /// 상단 미니멀 방송 바: 비네트 + synk 브리핑 | N부 제목 + 진행 트랙.
     fn studio_header_static(&mut self, c: &mut Canvas, ch: usize) {
+        if self.portrait() {
+            return self.studio_header_portrait(c);
+        }
         c.blend_vgrad(TOP_VIGNETTE, BLACK, TOP_VIGNETTE_ALPHA, 0);
         let chap = self.plan.chapters[ch].clone();
         let corner = if chap.corner_index > 0 { chap.corner_index as usize } else { ch + 1 };
@@ -310,6 +353,10 @@ impl Renderer {
                     c.blit(px, iw as usize, ih as usize, r.x + (r.w - iw) / 2, r.y + (r.h - ih) / 2);
                 }
             }
+            return Ok(());
+        }
+        if self.portrait() {
+            self.studio_oled_portrait(c, o, ch, sp);
             return Ok(());
         }
         let chap = self.plan.chapters[ch].clone();
@@ -431,6 +478,9 @@ impl Renderer {
 
     /// 하단 42px 균형 2줄 시네마 자막을 스모크드 글래스 카드에 얹는다(hardsubs16x9가 켜졌을 때만).
     fn studio_subtitle(&mut self, c: &mut Canvas, sub: i32) {
+        if self.portrait() {
+            return self.studio_subtitle_portrait(c, sub);
+        }
         if !self.studio.as_ref().is_some_and(|s| s.cfg.hardsubs_16x9) {
             return;
         }
@@ -475,6 +525,196 @@ impl Renderer {
         Rect::new(self.w as i32 / 2 - card_w / 2, card_y, card_w, box_bottom - card_y)
     }
 
+    // ---------- 9:16 세로(쇼츠) ----------
+
+    /// 세로 헤더: 비네트 + synk 브리핑 | AI 시대 트렌드 분석 + 진행 트랙(쇼츠 상단 UI 아래 y 128~197).
+    fn studio_header_portrait(&mut self, c: &mut Canvas) {
+        c.blend_vgrad(P_TOP_VIGNETTE, BLACK, P_TOP_VIGNETTE_ALPHA, 0);
+        let baseline = 128.0 + self.fonts.ascent(Face::Bold, 28.0);
+        let top = |fs: &crate::text::FontSet, face: Face, px: f32| (baseline - fs.ascent(face, px)).round() as i32;
+        let mut x = 64;
+        let y = top(&self.fonts, Face::Bold, 28.0);
+        x += self.fonts.draw(c, Face::Bold, 28.0, x, y, INK, "synk").round() as i32 + 10;
+        let y = top(&self.fonts, Face::Regular, 25.0);
+        x += self.fonts.draw(c, Face::Regular, 25.0, x, y, BRIEF, "브리핑").round() as i32 + 14;
+        c.fill_rect_alpha(Rect::new(x, baseline.round() as i32 - 19, 1, 21), WHITE, 76);
+        x += 1 + 15;
+        let max = (self.timer_x() + self.timer_min_xmin - 32 - x) as f32;
+        let tag = self.fonts.ellipsize(Face::Semi, 20.0, P_HEADER_TAG, max.max(0.0));
+        let y = top(&self.fonts, Face::Semi, 20.0);
+        self.fonts.draw(c, Face::Semi, 20.0, x, y, AMBER, &tag);
+        c.fill_rect_alpha(self.geo.progress, WHITE, 44);
+    }
+
+    /// 세로 OLED 판(큐 없을 때). 쇼츠는 0.5초 안에 쟁점이 보여야 하므로 부제(실제 안건)를 44px 헤드라인으로
+    /// 올리고 코너 이름은 라벨 줄로 내린다(상단 헤더와 겹치는 `synk 브리핑` 접두사는 쓰지 않는다).
+    /// 본문은 요점 첫 문장 하나(최대 2줄) 또는 시각 A/B 비교판, 아래는 실시간 스펙트럼 자리와 출처 · 풀버전 푸터.
+    fn studio_oled_portrait(&mut self, c: &mut Canvas, o: Rect, ch: usize, sp: Speaker) {
+        let chap = self.plan.chapters[ch].clone();
+        let corner = if chap.corner_index > 0 { chap.corner_index as usize } else { ch + 1 };
+        let clean = |v: &Option<String>| v.clone().map(|s| s.trim().to_string()).filter(|s| !s.is_empty());
+        let (pad_x, pad_y) = (P_OLED_PAD_X, P_OLED_PAD_Y);
+        let ox = o.x + pad_x;
+        let inner_w = o.w - pad_x * 2;
+        let note = clean(&chap.source_note);
+        let side_a = clean(&chap.side_a_label);
+        let side_b = clean(&chap.side_b_label);
+        let subtitle = clean(&chap.subtitle);
+        let title = chap.title.trim().to_string();
+        let point = chap.key_points.iter().map(|p| p.trim().to_string()).find(|p| !p.is_empty());
+        let corner_name = if title.is_empty() { "코너".to_string() } else { title.clone() };
+        let (headline, label) = match subtitle {
+            Some(s) => (s, format!("{corner}부  {corner_name}")),
+            None if title.is_empty() => (String::new(), format!("{corner}부  {corner_name}")),
+            None => (title, format!("{corner}부")),
+        };
+        let mut y = o.y + pad_y;
+        match sp {
+            Speaker::HostShared => {
+                c.fill_rect(Rect::new(ox, y, 26, 3), AMBER);
+                c.fill_rect(Rect::new(ox + 26, y, 26, 3), SBLUE);
+            }
+            _ => c.fill_rect(Rect::new(ox, y, 52, 3), accent(sp)),
+        }
+        y += 3 + 16;
+        let label = self.fonts.ellipsize(Face::Semi, 17.0, &label, inner_w as f32);
+        self.fonts.draw(c, Face::Semi, 17.0, ox, y, LABEL, &label);
+        y += 17 + 20;
+        let (head_px, head_lh) = (44.0, 56);
+        let hlines = self.fonts.wrap(Face::Bold, head_px, &headline, inner_w as f32, 3);
+        for (i, l) in hlines.iter().enumerate() {
+            self.fonts.draw(c, Face::Bold, head_px, ox, y + i as i32 * head_lh, INK, l);
+        }
+        y += hlines.len() as i32 * head_lh + 24;
+        let body_bottom = Self::wave_rect_portrait(o).y - 14;
+        if let Some(p) = point {
+            // 요점 첫 문장 하나만: 25px Regular, 줄높이 36, 최대 2줄.
+            let (pt_px, pt_lh) = (25.0, 36);
+            if y + pt_lh <= body_bottom {
+                let max_lines = (((body_bottom - y) / pt_lh).clamp(1, 2)) as usize;
+                let ls = self.fonts.wrap(Face::Regular, pt_px, &p, inner_w as f32, max_lines);
+                for (k, l) in ls.iter().enumerate() {
+                    self.fonts.draw(c, Face::Regular, pt_px, ox, y + k as i32 * pt_lh, P_POINT, l);
+                }
+            }
+        } else if let (Some(a), Some(b)) = (side_a, side_b) {
+            // 같은 축 2열 비교판: 말하는 쪽은 밝게, 듣는 쪽은 은은하게.
+            let (col_px, col_lh) = (22.0, 30);
+            let gap = 36;
+            let col_w = (inner_w - gap) / 2;
+            let cols = [
+                (ox, AMBER, "시각 A", a, matches!(sp, Speaker::HostLeft | Speaker::HostShared)),
+                (ox + col_w + gap, SBLUE, "시각 B", b, matches!(sp, Speaker::HostRight | Speaker::HostShared)),
+            ];
+            for (x, color, tag, text, active) in cols {
+                if y + 46 + col_lh > body_bottom {
+                    break;
+                }
+                c.fill_rect(Rect::new(x, y, col_w, 2), color);
+                self.fonts.draw(c, Face::Semi, 18.0, x, y + 14, if active { color } else { INACTIVE }, tag);
+                let max_lines = (((body_bottom - (y + 46)) / col_lh).clamp(1, 3)) as usize;
+                let ls = self.fonts.wrap(Face::Semi, col_px, &text, col_w as f32, max_lines);
+                for (i, l) in ls.iter().enumerate() {
+                    self.fonts.draw(c, Face::Semi, col_px, x, y + 46 + i as i32 * col_lh, if active { ACTIVE } else { INACTIVE }, l);
+                }
+            }
+        }
+        // 푸터: 왼쪽 출처, 오른쪽 끝 풀버전 안내(예전 하단 알약 배지를 OLED 안으로 흡수).
+        let fy = o.bottom() - pad_y - 24;
+        let full_w = self.fonts.measure(Face::Semi, 18.0, P_FULL_TEXT).ceil() as i32;
+        self.fonts.draw(c, Face::Semi, 18.0, o.right() - pad_x - full_w, fy, BRIEF, P_FULL_TEXT);
+        if let Some(n) = note {
+            let n = self.fonts.ellipsize(Face::Regular, 18.0, &n, (inner_w - full_w - 28).max(0) as f32);
+            self.fonts.draw(c, Face::Regular, 18.0, ox, fy, NOTE, &n);
+        }
+    }
+
+    /// 세로 OLED 하단 실시간 스펙트럼 띠(푸터 위). 매 프레임 다시 그리므로 dirty 영역에 들어간다.
+    fn wave_rect_portrait(o: Rect) -> Rect {
+        Rect::new(o.x + P_OLED_PAD_X, o.bottom() - P_OLED_PAD_Y - P_WAVE_UP, o.w - P_OLED_PAD_X * 2, P_WAVE_H)
+    }
+
+    /// 32막대 중앙 대칭 방송 계기판 스펙트럼: 화자 색 라운드 막대(4..52px) + 바닥 1px 기준선. 글로우 · 잔상 없음.
+    fn studio_wave_portrait(&self, c: &mut Canvas, f: u64, sp: Speaker) {
+        let o = self.studio.as_ref().expect("studio").oled;
+        let r = Self::wave_rect_portrait(o);
+        let base_y = r.bottom() - 1;
+        c.fill_rect_alpha(Rect::new(r.x, base_y, r.w, 1), WHITE, 34);
+        let bars = self.wave.bars(f);
+        let n = BARS as i32;
+        let slot = r.w / n;
+        let bw = (slot * 9 / 20).max(2);
+        let x0 = r.x + (r.w - slot * n) / 2 + (slot - bw) / 2;
+        let color = accent(sp);
+        let mid_y = r.y + (r.h - 2) / 2;
+        for i in 0..n {
+            // 가운데가 현재 프레임, 양옆으로 갈수록 직전 프레임들이 흐르며 중앙 대칭 파형을 만든다.
+            let dist = ((2 * i - (n - 1)).unsigned_abs() as u64) / 2;
+            let fb = self.wave.bars(f.saturating_sub(dist));
+            let b_idx = ((i as usize * 3 + (f as usize % 5)) % fb.len().max(1)).min(fb.len().saturating_sub(1));
+            let raw = if fb.is_empty() { 0.0 } else { fb[b_idx] as f32 / 255.0 };
+            let t = (2 * i - (n - 1)) as f32 / n as f32;
+            let env = (1.0 - 0.72 * t * t).max(0.24);
+            let shaped = (raw.powf(1.35) * env).clamp(0.0, 1.0);
+            let bh = (P_WAVE_MIN as f32 + (P_WAVE_MAX - P_WAVE_MIN) as f32 * shaped).round() as i32;
+            let x = x0 + i * slot;
+            c.round_rect(Rect::new(x, mid_y - bh / 2, bw, bh), (bw / 2).min(3), color);
+        }
+        let _ = bars;
+    }
+
+    /// 세로 자막 줄: 균형 1~2줄, 2줄에 다 못 담으면(말줄임이 생기면) 3줄까지 받는다.
+    fn studio_subtitle_lines_portrait(&mut self, text: &str) -> Vec<String> {
+        let lines = self.fonts.wrap_balanced(Face::Semi, P_SUB_PX, text, P_SUB_MAX_W);
+        let flat = text.split_whitespace().collect::<Vec<_>>().join(" ");
+        if lines.join(" ") == flat {
+            return lines;
+        }
+        self.fonts.wrap(Face::Semi, P_SUB_PX, &flat, P_SUB_MAX_W, 3)
+    }
+
+    /// 세로 하단: 비네트 + 단 하나의 스모크드 글래스 시네마 자막 카드(자막이 있을 때). 풀버전 안내는 OLED 푸터에 있다.
+    fn studio_subtitle_portrait(&mut self, c: &mut Canvas, sub: i32) {
+        c.blend_vgrad(P_BOTTOM_VIGNETTE, BLACK, 0, P_BOTTOM_VIGNETTE_ALPHA);
+        if sub < 0 {
+            return;
+        }
+        let s = self.plan.subs[sub as usize].clone();
+        let text = trim_sub_period(&s.text);
+        let lines = self.studio_subtitle_lines_portrait(&text);
+        if lines.is_empty() {
+            return;
+        }
+        let card = self.studio_subtitle_card_portrait(&lines);
+        let widths: Vec<i32> = lines.iter().map(|l| self.fonts.measure(Face::Semi, P_SUB_PX, l).round() as i32).collect();
+        let cx = self.w as i32 / 2;
+        let first_top = card.y + P_SUB_PAD_TOP;
+        let bar = match s.speaker {
+            Some(Speaker::HostLeft) => AMBER,
+            Some(Speaker::HostRight) => SBLUE,
+            _ => WHITE,
+        };
+        c.blend_round_rect(card, P_SUB_CARD_RADIUS, SUB_CARD_BG, P_SUB_CARD_ALPHA);
+        c.blend_round_rect_border(card, P_SUB_CARD_RADIUS, SUB_CARD_BORDER, P_SUB_CARD_BORDER_ALPHA);
+        c.round_rect(Rect::new(cx - 24, card.y + 12, 48, 3), 1, bar);
+        for (i, (l, lw)) in lines.iter().zip(widths).enumerate() {
+            let (x, y) = (cx - lw / 2, first_top + i as i32 * P_SUB_LINE_H);
+            self.fonts.draw_alpha(c, Face::Semi, P_SUB_PX, x, y + 2, BLACK, 185, l);
+            self.fonts.draw(c, Face::Semi, P_SUB_PX, x, y, INK, l);
+        }
+    }
+
+    /// 세로 자막 카드: 아래 끝 1438 고정, 줄 수만큼 위로 자라고 폭은 가장 긴 줄(최대 800px, x 140..940).
+    fn studio_subtitle_card_portrait(&mut self, lines: &[String]) -> Rect {
+        let max_lw = lines.iter().map(|l| self.fonts.measure(Face::Semi, P_SUB_PX, l).round() as i32).max().unwrap_or(0);
+        let glyph_h = (P_SUB_PX * 1.18).round() as i32;
+        let last_top = P_SUB_BOX_BOTTOM - P_SUB_PAD_BOTTOM - glyph_h;
+        let first_top = last_top - (lines.len().max(1) as i32 - 1) * P_SUB_LINE_H;
+        let card_y = first_top - P_SUB_PAD_TOP;
+        let card_w = (max_lw + P_SUB_PAD_X * 2).clamp(SUB_MIN_CARD_W, P_SUB_MAX_W as i32 + P_SUB_PAD_X * 2);
+        Rect::new(self.w as i32 / 2 - card_w / 2, card_y, card_w, P_SUB_BOX_BOTTOM - card_y)
+    }
+
     // ---------- 프레임마다 ----------
 
     /// 음성 세기(0..1): 최근 8프레임 막대 평균에 지수 감쇠 피크 유지를 건다(프레임 순서와 무관하게 결정적).
@@ -517,8 +757,9 @@ impl Renderer {
             Speaker::HostShared => (rms * 0.65, rms * 0.65),
         };
         let s = self.studio.as_ref().expect("studio");
-        let vignette = s.cfg.hardsubs_16x9;
-        let row_scale = |y: i32| if vignette { (255 - Canvas::vgrad_alpha(BOTTOM_VIGNETTE, 0, BOTTOM_VIGNETTE_ALPHA, y)) * 256 / 255 } else { 256 };
+        // 9:16은 자막이 늘 켜져 있고 하단 비네트가 y 1460부터라 LED(y ≈ 840..1150)는 거의 그대로 빛난다.
+        let (vignette, vrect, valpha) = if self.plan.mode == Mode::Portrait { (true, P_BOTTOM_VIGNETTE, P_BOTTOM_VIGNETTE_ALPHA) } else { (s.cfg.hardsubs_16x9, BOTTOM_VIGNETTE, BOTTOM_VIGNETTE_ALPHA) };
+        let row_scale = |y: i32| if vignette { (255 - Canvas::vgrad_alpha(vrect, 0, valpha, y)) * 256 / 255 } else { 256 };
         for (led, g) in [(&s.led_left, gl), (&s.led_right, gr)] {
             if let Some(l) = led {
                 c.add_rgb_scaled_rows(&l.px, l.rect.w as usize, l.rect.h as usize, l.rect.x, l.rect.y, g, row_scale);
@@ -533,6 +774,9 @@ impl Renderer {
         }
         if cue >= 0 {
             self.studio_cue_overlay(c, cue as usize);
+        } else if self.portrait() {
+            // 베이스 OLED의 스펙트럼 자리는 비어 있고 프레임마다 베이스에서 새로 복사되므로, 막대만 얹으면 된다.
+            self.studio_wave_portrait(c, f, sp);
         }
         Ok(())
     }
@@ -650,6 +894,9 @@ mod tests {
 
     /// 시험 자산(한 번만 만든다): 화자별로 다른 1920×1080 플레이트, LED 델타 마스크, 8프레임 돌리 영상과 사각형.
     fn assets() -> PathBuf {
+        // 병렬 시험이 같은 자산을 동시에 쓰다 반쯤 쓴 파일을 읽지 않도록 만드는 동안 잠근다.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
         let d = std::env::temp_dir().join(format!("synk-radio-studio-unit-{}", std::process::id()));
         if d.join("ready").exists() {
             return d;
@@ -876,6 +1123,238 @@ mod tests {
             assert!(x0 >= 472 && x1 <= 1384 && y0 >= 840);
             let lit = (card.y..card.bottom()).flat_map(|y| (card.x..card.right()).map(move |x| (x, y))).filter(|&(x, y)| px(&with, w, x as usize, y as usize)[0] > 200).count();
             assert!(lit > 200, "글자 픽셀이 안 보임 {lit}");
+        }
+    }
+
+    /// 9:16 시험 자산: 화자별 1080×1920 플레이트 3종, LED 2종, 8프레임 세로 돌리 영상과 사각형.
+    fn portrait_assets() -> PathBuf {
+        // 병렬 시험이 같은 자산을 동시에 쓰다 반쯤 쓴 파일을 읽지 않도록 만드는 동안 잠근다.
+        static LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        let d = std::env::temp_dir().join(format!("synk-radio-studio-portrait-{}", std::process::id()));
+        if d.join("ready").exists() {
+            return d;
+        }
+        std::fs::create_dir_all(&d).unwrap();
+        for (n, tint) in [("plate_left.png", [40u8, 20, 10]), ("plate_right.png", [10, 20, 40]), ("plate_shared.png", [25, 25, 25])] {
+            let img = image::RgbImage::from_fn(1080, 1920, |x, y| image::Rgb([tint[0].wrapping_add((x / 8) as u8), tint[1].wrapping_add((y / 12) as u8), tint[2].wrapping_add(((x + y) / 24) as u8)]));
+            img.save(d.join(n)).unwrap();
+        }
+        for (n, w, h) in [("led_left.png", 320u32, 280u32), ("led_right.png", 320, 260)] {
+            let img = image::RgbImage::from_fn(w, h, |x, y| if (x / 20 + y / 20) % 2 == 0 { image::Rgb([90, 70, 40]) } else { image::Rgb([0, 0, 0]) });
+            img.save(d.join(n)).unwrap();
+        }
+        image::RgbImage::from_fn(320, 180, |x, y| image::Rgb([(x % 256) as u8, (y % 256) as u8, 200])).save(d.join("still.png")).unwrap();
+        let st = std::process::Command::new(crate::ffmpeg::ffmpeg_bin())
+            .args(["-y", "-hide_banner", "-loglevel", "error", "-f", "lavfi", "-i", "testsrc2=s=1080x1920:r=30", "-frames:v", &DOLLY_N.to_string(), "-c:v", "libx264", "-preset", "ultrafast", "-pix_fmt", "yuv420p"])
+            .arg(d.join("dolly.mp4"))
+            .status()
+            .expect("ffmpeg 실행");
+        assert!(st.success());
+        let rects: Vec<[f64; 4]> = (0..DOLLY_N)
+            .map(|i| {
+                let t = (i as f64 / (DOLLY_N - 3) as f64).min(1.0);
+                let k = 1.0 - (1.0 - t).powi(3);
+                [180.0 + (62.0 - 180.0) * k, 330.0 + (231.0 - 330.0) * k, 720.0 + (956.0 - 720.0) * k, 405.0 + (538.0 - 405.0) * k]
+            })
+            .collect();
+        std::fs::write(d.join("rects.json"), serde_json::to_string(&json!({ "rects": rects })).unwrap()).unwrap();
+        std::fs::write(d.join("ready"), b"1").unwrap();
+        d
+    }
+
+    const P_LONG_SUB: &str = "30% 정도가 동료 개발자가 아니라 밤새워 일한 자율형 AI 에이전트가 직접 짠 코드의 한 줄 한 줄이었다는 거예요";
+
+    fn portrait_renderer(wave: Option<Waveform>) -> (Renderer, PathBuf) {
+        let d = portrait_assets();
+        // hardsubs16x9는 주지 않는다: 9:16은 늘 자막을 굽는다.
+        let studio = json!({ "theme": "studio3d", "plateLeft": "plate_left.png", "plateRight": "plate_right.png", "plateShared": "plate_shared.png",
+            "oledRect": [62, 231, 956, 538], "ledLeft": "led_left.png", "ledLeftRect": [80, 860, 320, 280],
+            "ledRight": "led_right.png", "ledRightRect": [680, 880, 320, 260], "dollyVideo": "dolly.mp4", "dollyRects": "rects.json" });
+        let m: Manifest = serde_json::from_value(json!({
+            "mode": "9x16", "audioWavPath": "x.wav", "studio": studio,
+            "chapters": [{"cornerIndex": 3, "title": "금주의 AI·오픈소스 브리핑", "subtitle": "AI 기본법, 기업 부담인가 안전장치인가", "sideALabel": "단일 규제법 시행", "sideBLabel": "연방 단일법 없음", "audioStartSec": 0},
+                         {"cornerIndex": 4, "title": "요점 코너", "keyPoints": ["2026년 1월 전면 시행", "핵심 분야 AI는 사람이 감독", "생성형 AI 결과물 표시 의무", "넷째는 안 보임"], "sourceNote": "출처: 과학기술정보통신부", "audioStartSec": 7}],
+            "speakerSegments": [{"startSec": 0, "endSec": 2, "speaker": "host_left"}, {"startSec": 2, "endSec": 4, "speaker": "host_right"}, {"startSec": 4, "endSec": 10, "speaker": "host_shared"}],
+            "cueSheet": [{"id": "img", "startSec": 5, "durationSec": 1, "tier": 1, "layout": "split_vs", "sourceBadge": "출처: 시험", "caption": "자료 설명",
+                          "assets": [{"path": "still.png", "kind": "image", "label": "왼쪽"}, {"path": "still.png", "kind": "image", "label": "오른쪽"}]}],
+            "hardsubs": [{"startSec": 0.1, "endSec": 3, "text": "생명줄이라고 굳게 믿으시겠지만, 현장에서 뛰는 기업들 체감은.", "speaker": "host_left"},
+                         {"startSec": 3, "endSec": 6, "text": "그래서요...", "speaker": "host_right"},
+                         {"startSec": 6, "endSec": 9, "text": P_LONG_SUB, "speaker": "host_shared"}]
+        }))
+        .unwrap();
+        let p = plan(&m, &d, 300).unwrap();
+        assert_eq!(p.subs.len(), 3, "9:16은 hardsubs16x9 없이도 자막을 보존해야 함");
+        let wave = wave.unwrap_or_else(|| Waveform { frames: 300, data: (0..300 * BARS).map(|i| ((i * 37) % 256) as u8).collect() });
+        let fonts = FontSet::load(&FontPaths::default(), &[]).unwrap();
+        (Renderer::new(p, fonts, wave).unwrap(), d)
+    }
+
+    #[test]
+    fn studio_portrait_9x16_dirty_rect_yuv_and_safe_zone() {
+        // 0~99 무음, 100~299 큰 소리(LED 확인용). 큰 소리 구간은 막대마다 · 프레임마다 출렁여 스펙트럼이 실제로 바뀐다.
+        let data: Vec<u8> = (0..300 * BARS).map(|i| if i / BARS < 100 { 0 } else { 160 + ((i * 37) % 96) as u8 }).collect();
+        let (mut r, d) = portrait_renderer(Some(Waveform { frames: 300, data }));
+        let (w, h) = (r.w, r.h);
+        assert_eq!((w, h), (1080, 1920));
+        assert_eq!(r.geo.progress, Rect::new(64, 194, 952, 3));
+        assert_eq!((r.geo.timer_right, r.geo.timer_y, r.geo.timer_px), (1016, 132, 22.0));
+        let plates: Vec<Vec<u8>> = ["plate_left.png", "plate_right.png", "plate_shared.png"].iter().map(|n| image::open(d.join(n)).unwrap().to_rgb8().into_raw()).collect();
+        let mut rgb = vec![0u8; w * h * 3];
+        let mut rgb2 = vec![0u8; w * h * 3];
+        let mut yuv = vec![0u8; yuv420_len(w, h)];
+        let mut full = vec![0u8; yuv420_len(w, h)];
+        // 돌리 · 화자 전환 · 자막 전환 · B-roll 큐 시작/끝 · 챕터 전환 · 뒤로 가기.
+        for f in [0u64, 3, 7, 8, 9, 30, 59, 60, 61, 89, 90, 91, 120, 150, 151, 165, 179, 180, 181, 210, 211, 269, 270, 299, 2, 8, 299] {
+            r.render_frame_yuv(f, &mut rgb, &mut yuv).unwrap();
+            rgb_to_yuv420p(&rgb, w, h, &mut full, 2);
+            assert!(yuv == full, "프레임 {f}: dirty rect 밖에서 바뀐 픽셀이 있음");
+            r.render_frame(f, &mut rgb2).unwrap();
+            assert!(rgb == rgb2, "프레임 {f}: 같은 프레임을 다시 그리면 결과가 다름");
+            if f >= DOLLY_N as u64 {
+                // 쇼츠 하단 UI 구역(y ≥ 1530)은 비네트로 어두워지기만 하고 글자 · 카드가 밝게 올라오지 않는다.
+                let sp = r.plan.timeline.speaker[f as usize] as usize;
+                for y in 1530..h {
+                    for x in (0..w).step_by(3) {
+                        let (a, b) = (px(&rgb, w, x, y), px(&plates[sp], w, x, y));
+                        assert!(a[0] <= b[0] && a[1] <= b[1] && a[2] <= b[2], "프레임 {f} ({x},{y}): 하단 안전 구역에 그림이 올라옴");
+                    }
+                }
+            }
+        }
+        // 돌리 뒤 dirty 영역: 진행선 · 타이머 · LED 2개 + (큐가 없으면) OLED 스펙트럼 띠, 큐 때는 띠 대신 OLED 전체.
+        let area = |v: &[Region]| v.iter().map(|g| (g.x1 - g.x0) * (g.y1 - g.y0)).sum::<usize>();
+        assert_eq!(area(&r.dirty_regions_at(0, -1)), w * h);
+        assert_eq!(r.dirty_regions_at(100, -1).len(), 5);
+        assert!(area(&r.dirty_regions_at(100, -1)) < w * h / 8);
+        assert_eq!(r.dirty_regions_at(160, 0).len(), 5);
+        // 스펙트럼 띠는 OLED 안, 푸터 위. 큰 소리 프레임마다 막대가 바뀌고 화자 색으로 칠해진다.
+        let o = r.studio.as_ref().unwrap().oled;
+        let wr = Renderer::wave_rect_portrait(o);
+        assert!(wr.x >= o.x && wr.right() <= o.right() && wr.y > o.y && wr.bottom() < o.bottom() - P_OLED_PAD_Y - 24, "{wr:?}");
+        let mut prev = vec![0u8; w * h * 3];
+        r.render_frame(120, &mut prev).unwrap(); // 4초 · 함께 · 큰 소리(앰버)
+        r.render_frame(121, &mut rgb).unwrap();
+        let band = |b: &[u8]| (wr.y..wr.bottom()).flat_map(|y| (wr.x..wr.right()).map(move |x| (x, y))).map(|(x, y)| px(b, w, x as usize, y as usize)).collect::<Vec<_>>();
+        assert!(band(&prev) != band(&rgb), "스펙트럼이 프레임마다 움직이지 않음");
+        assert!(band(&rgb).iter().filter(|p| **p == AMBER).count() > 400, "화자 색 막대가 안 보임");
+        r.render_frame(30, &mut rgb).unwrap(); // 무음이어도 최소 4px 막대는 남는다.
+        assert!(band(&rgb).iter().filter(|p| **p == AMBER).count() > 32 * 4);
+
+        // 자막 카드: x 140..940 안, 아래 끝 1438. 바뀐 픽셀은 모두 카드 안.
+        for (i, want_lines) in [(0usize, 2usize), (1, 1), (2, 3)] {
+            let mut base = vec![30u8; w * h * 3];
+            let mut with = base.clone();
+            r.studio_subtitle(&mut Canvas::new(w, h, &mut base), -1);
+            r.studio_subtitle(&mut Canvas::new(w, h, &mut with), i as i32);
+            let text = trim_sub_period(&r.plan.subs[i].text);
+            let lines = r.studio_subtitle_lines_portrait(&text);
+            assert_eq!(lines.len(), want_lines, "{lines:?}");
+            assert_eq!(lines.join(" "), text.split_whitespace().collect::<Vec<_>>().join(" "), "자막이 잘림 {lines:?}");
+            let card = r.studio_subtitle_card_portrait(&lines);
+            assert!(card.x >= 140 && card.right() <= 940 && card.bottom() == 1438, "{card:?}");
+            let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    if px(&base, w, x as usize, y as usize) != px(&with, w, x as usize, y as usize) {
+                        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                    }
+                }
+            }
+            assert!(x0 >= card.x && x1 < card.right() && y0 >= card.y && y1 < card.bottom(), "카드 밖 픽셀 {x0},{y0}..{x1},{y1} {card:?}");
+            let lit = (card.y..card.bottom()).flat_map(|y| (card.x..card.right()).map(move |x| (x, y))).filter(|&(x, y)| px(&with, w, x as usize, y as usize)[0] > 200).count();
+            assert!(lit > 200, "글자 픽셀이 안 보임 {lit}");
+        }
+        // 2줄에 안 들어가는 긴 자막(위 3번)은 3줄로 받는다. 그보다 길면 3줄에서 말줄임하고 카드는 여전히 안전 구역 안.
+        let very_long = format!("{P_LONG_SUB} 그리고 그 비율은 내년에 두 배가 될 거라는 전망도 함께 나왔습니다");
+        let lines = r.studio_subtitle_lines_portrait(&very_long);
+        assert_eq!(lines.len(), 3, "{lines:?}");
+        // 실제 큐 상한(40자)이면 2줄에 다 들어간다.
+        let forty = "당장 어제였죠. 12월 2일에 7개 부처가 합동으로 글로벌 AI 전략을";
+        assert!(forty.chars().count() <= 40);
+        assert_eq!(r.studio_subtitle_lines_portrait(forty).len(), 2);
+        let card = r.studio_subtitle_card_portrait(&lines);
+        assert!(card.x >= 140 && card.right() <= 940 && card.bottom() == 1438 && card.y > 1150, "{card:?}");
+
+        // 하단 알약 배지는 없다: 자막이 없으면 하단은 비네트로 어두워지기만 하고, 자막 카드 아래(y ≥ 1438)도 그렇다.
+        let mut buf = vec![30u8; w * h * 3];
+        r.studio_subtitle(&mut Canvas::new(w, h, &mut buf), -1);
+        assert!(buf.iter().all(|&v| v <= 30), "자막이 없는데 하단에 그림이 올라옴");
+        // 자막 카드는 오른쪽 아이콘 열(x > 940)과 쇼츠 하단 UI(y ≥ 1504)에 아무것도 그리지 않는다.
+        for i in 0..3 {
+            let mut with = vec![30u8; w * h * 3];
+            r.studio_subtitle(&mut Canvas::new(w, h, &mut with), i);
+            for y in 0..h {
+                for x in 0..w {
+                    if x >= 940 || y >= 1438 {
+                        assert!(px(&with, w, x, y)[0] <= 30, "자막 {i} ({x},{y}): 안전 구역 침범");
+                    }
+                }
+            }
+        }
+
+        // RMS LED: 무음이면 꺼짐, 오른쪽 화자 · 큰 소리면 오른쪽만 켜짐. 하단 비네트가 LED를 누르지 않는다.
+        let (ll, lr) = {
+            let s = r.studio.as_ref().unwrap();
+            (s.led_left.as_ref().unwrap().rect, s.led_right.as_ref().unwrap().rect)
+        };
+        assert!(ll.bottom() < 1460 && lr.bottom() < 1460);
+        let (lx, ly) = (ll.x as usize + 5, ll.y as usize + 5);
+        let (rx, ry) = (lr.x as usize + 5, lr.y as usize + 5);
+        r.render_frame(30, &mut rgb).unwrap(); // 무음 · 왼쪽 화자
+        assert_eq!(px(&rgb, w, lx, ly), px(&plates[0], w, lx, ly));
+        assert_eq!(px(&rgb, w, rx, ry), px(&plates[0], w, rx, ry));
+        r.render_frame(110, &mut rgb).unwrap(); // 3.67초 · 오른쪽 화자 · 큰 소리
+        assert!(px(&rgb, w, rx, ry)[0] > px(&plates[1], w, rx, ry)[0] + 40, "오른쪽 LED가 안 켜짐");
+        assert_eq!(px(&rgb, w, lx, ly), px(&plates[1], w, lx, ly), "오른쪽 화자인데 왼쪽 LED가 켜짐");
+        r.render_frame(150, &mut rgb).unwrap(); // 5초 · 함께 · 큰 소리: 양쪽 다
+        assert!(px(&rgb, w, lx, ly)[0] > px(&plates[2], w, lx, ly)[0] + 20, "함께인데 왼쪽 LED가 안 켜짐");
+        r.finish().unwrap();
+    }
+
+    #[test]
+    fn studio_portrait_oled_promotes_subtitle_headline() {
+        let (mut r, _d) = portrait_renderer(None);
+        let (w, h) = (r.w, r.h);
+        let o = r.studio.as_ref().unwrap().oled;
+        // 부제가 있으면 부제가 헤드라인, 제목은 라벨 줄. 부제가 없으면 제목이 헤드라인.
+        let draw = |r: &mut Renderer, ch: usize| {
+            let mut buf = vec![0u8; w * h * 3];
+            r.studio_oled_portrait(&mut Canvas::new(w, h, &mut buf), o, ch, Speaker::HostLeft);
+            buf
+        };
+        let a = draw(&mut r, 0);
+        r.plan.chapters[0].subtitle = None;
+        let b = draw(&mut r, 0);
+        assert!(a != b, "부제를 지워도 OLED가 같음");
+        // 요점 코너는 첫 요점 한 문장만 보인다: 둘째 · 셋째 요점을 바꿔도 화면이 같다.
+        let p1 = draw(&mut r, 1);
+        r.plan.chapters[1].key_points[1] = "바뀐 둘째 요점".into();
+        r.plan.chapters[1].key_points[2] = "바뀐 셋째 요점".into();
+        assert!(draw(&mut r, 1) == p1, "둘째 이후 요점이 OLED에 그려짐");
+        r.plan.chapters[1].key_points[0] = "바뀐 첫 요점".into();
+        assert!(draw(&mut r, 1) != p1, "첫 요점이 OLED에 안 그려짐");
+        // 스펙트럼 띠 자리는 베이스에서 비어 있다(프레임마다 막대만 얹는다). 풀버전 안내는 푸터 오른쪽에 있다.
+        let wr = Renderer::wave_rect_portrait(o);
+        for buf in [&a, &p1] {
+            for y in wr.y..wr.bottom() {
+                for x in wr.x..wr.right() {
+                    assert_eq!(px(buf, w, x as usize, y as usize), [0, 0, 0], "스펙트럼 자리에 정적 그림 ({x},{y})");
+                }
+            }
+            let fy = o.bottom() - P_OLED_PAD_Y - 24;
+            let lit = (fy..fy + 24).flat_map(|y| (o.right() - 260..o.right() - P_OLED_PAD_X).map(move |x| (x, y))).filter(|&(x, y)| px(buf, w, x as usize, y as usize)[0] > 120).count();
+            assert!(lit > 60, "푸터 풀버전 안내가 안 보임 {lit}");
+        }
+        // 그린 픽셀은 모두 OLED 안.
+        for buf in [&a, &b, &p1] {
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    if px(buf, w, x as usize, y as usize) != [0, 0, 0] {
+                        assert!(x >= o.x && x < o.right() && y >= o.y && y < o.bottom(), "OLED 밖 ({x},{y})");
+                    }
+                }
+            }
         }
     }
 

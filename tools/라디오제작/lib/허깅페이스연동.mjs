@@ -411,6 +411,8 @@ function missingNumber(koLine, en) {
     const want = koValue(raw), plain = /^\d+(?:\.\d+)?$/.test(raw.trim());
     const after = ko.slice(m.index + m[0].length), before = ko.slice(0, m.index);
     const wants = [want];
+    const si = plain ? /^\s?(테라|기가|메가|킬로)/.exec(after) : null;
+    if (si) wants.push(want * { 테라: 1e12, 기가: 1e9, 메가: 1e6, 킬로: 1e3 }[si[1]]); // 2.74 테라 → 2.74 trillion · 2.74T
     const range = plain ? /^\s?(?:[-~∼–〜]|에서)\s?\d[\d.]*\s?([천백십]?[만억조])/.exec(after) : null;
     if (range) wants.push(want * koValue(`1${range[1]}`)); // 10~20억의 10
     const law = /^(\d+)\s?조(?:\s?\d+)?$/.exec(raw.trim());

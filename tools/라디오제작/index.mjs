@@ -5,13 +5,14 @@
 //   node tools/라디오제작/index.mjs 합본 <회차> [--예비추가]       episode_full.wav/.m4a · chapters.json · 35~60분 판정
 //   node tools/라디오제작/index.mjs 자막 <회차> [--번역파일 en.json] [--영어자동|--영어자동끄기] [--허깅페이스안씀] Scribe v2 · 화자 정렬 · fact_mismatch · srt · 챕터 · 하이라이트
 //       [--자동번역 [--번역모델 고품질|빠름]]                        빈 줄을 모두 옮겨야 성공. 실패하면 옮긴 묶음을 남기고 멈춘다
-//   node tools/라디오제작/index.mjs 발행정보 <회차> [--제목 <글>] [--소개 <글>] [--자동번역 [--번역모델 …]] [--덮어쓰기]   발행정보.json
+//   node tools/라디오제작/index.mjs 발행정보 <회차> [--제목 <글>] [--소개 <글>] [--자동번역 [--번역모델 …]] [--덮어쓰기]   발행정보.json(쇼츠 칸이 비면 쇼츠 제목 · 요약도)
 //   node tools/라디오제작/index.mjs 자료받기 <회차>               assets_manifest.json · SSRF 방어 받기 · 정규화
 //   node tools/라디오제작/index.mjs 큐시트 <회차>                 cue_sheet.json
-//   node tools/라디오제작/index.mjs 매니페스트 <회차> [--클래식]   render_manifest.json(16x9, 기본 실사 스튜디오 studio3d) · shorts/*_render_manifest.json(9x16)
+//   node tools/라디오제작/index.mjs 매니페스트 <회차> [--클래식]   render_manifest.json(16x9, 기본 실사 스튜디오 studio3d) · shorts/*_render_manifest.json(9x16, 세로 플레이트가 있으면 studio3d)
 //   node tools/라디오제작/index.mjs 렌더 <회차> [--인코더 auto|nvenc|x264] [--미리보기없음] [--쇼츠제외] [--덮어쓰기] [--바이너리 <경로>] [--시간제한분 <분>] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>]
 //       studio3d 명세면 7.2초 회차 인트로 + 장작불 소리를 붙이고 자막 · 챕터는 패키지에서 +6.75초 민다
-//   node tools/라디오제작/index.mjs 패키지 <회차> [--초안] [--영상 <mp4>]   --영상이 없으면 render/episode_16x9.mp4 · 발행/01-synkbrief-youtube(원고.json · subtitles-ko/en.srt)
+//   node tools/라디오제작/index.mjs 패키지 <회차> [--초안] [--영상 <mp4>] [--쇼츠제외] [--본편영상ID <id>]   --영상이 없으면 render/episode_16x9.mp4 · 발행/01-synkbrief-youtube(원고.json · subtitles-ko/en.srt)
+//       렌더된 쇼츠가 있으면 발행/02~04-synkbrief-youtube-hlN(원고.json · video.mp4 · subtitles-en.srt)도 만든다. 본편 영상 ID가 있으면 설명에 본편 시각 링크를 넣는다
 //   node tools/라디오제작/index.mjs 전체실행 <회차> [--카드 <파일…>] [--수집일 YYYY-MM-DD] [--자동번역] [--인코더 …] [--초안] [--예비추가] [--렌더생략] [--덮어쓰기] [--클래식] [--인트로없음] [--장작소리없음] [--인트로나레이션없음 | --인트로나레이션 <문구>]
 import fs from 'node:fs';
 import path from 'node:path';
@@ -22,14 +23,14 @@ import { createEpisodeState, loadEpisodeState, saveEpisodeState, addReserveCorne
 import { normalizeCorner, assembleEpisode, DURATION_LIMITS } from './lib/합본.mjs';
 import { runSubtitles, readElevenKey, chaptersDurationSec, translateCues, toSrt, hasManualEnglish, writeEnglishSubtitles } from './lib/자막.mjs';
 import { createHfSpaceFallback, isHfDisabled, isPrivatePath, translateBatchWithHf, maskSecrets } from './lib/허깅페이스연동.mjs';
-import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS } from './lib/번역.mjs';
+import { translateCuesWithHf, translatePublishInfoWithHf, sameChapterTimes, clipTitle, isUsableEnglish, TRANSLATE_MODELS, generateShortsMetaWithHf, fallbackShortMeta } from './lib/번역.mjs';
 import { renderEpisode, ENCODERS } from './lib/렌더.mjs';
 import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from './lib/자료큐시트.mjs';
-import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
+import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, buildShortPublishBundle, sliceSrt, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
 import { resolveStudioAssets } from './스튜디오/경로.mjs';
 
 const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--도움', '--help']);
-const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션']);
+const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션', '--본편영상ID']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
 export function parseArgs(argv) {
   const o = { _: [] };
@@ -213,7 +214,18 @@ export const commands = {
     const current = () => (fs.existsSync(file) ? fs.readFileSync(file, 'utf8') : null);
     const before = current();
     const old = before !== null && !o['--덮어쓰기'] ? readJson(file) : null;
-    if (old && (!autoTranslate || hasEnglishInfo(old))) { log('발행정보.json이 이미 있어 그대로 둡니다(새로 만들려면 --덮어쓰기).'); return 0; }
+    if (old && (!autoTranslate || hasEnglishInfo(old))) {
+      // 본편 문구는 그대로 두고, 비어 있는 쇼츠 문구만 채운다.
+      if (needsShortsInfo(dir, old)) {
+        const shorts = keepMatchingShorts(old.shorts, await buildShortsInfo(dir, { autoTranslate, model: modelOf(o), askImpl, log }));
+        if (current() !== before) { log('그사이 발행정보.json이 바뀌어 그대로 둡니다 — 발행정보 단계를 다시 하세요.'); return 0; }
+        writeJsonAtomic(file, { ...old, shorts });
+        log(`발행정보.json에 쇼츠 문구 ${shorts.length}편을 채웠습니다.`);
+        return 0;
+      }
+      log('발행정보.json이 이미 있어 그대로 둡니다(새로 만들려면 --덮어쓰기).');
+      return 0;
+    }
     const model = modelOf(o);
     const chaptersFile = path.join(dir, 'youtube_chapters.txt');
     if (!fs.existsSync(chaptersFile)) throw new Error('youtube_chapters.txt가 없습니다 — 자막 단계를 먼저 하세요.');
@@ -233,6 +245,7 @@ export const commands = {
       info = old ? { ...old, en: { ...r.en, ...Object.fromEntries(filled) } } : { title: r.title, intro: r.intro, chapters: r.chapters, en: r.en };
       log(`발행 문구 영어 번역 · $${r.costUsd.toFixed(4)}`);
     }
+    if (needsShortsInfo(dir, info)) info = { ...info, shorts: keepMatchingShorts(info.shorts, await buildShortsInfo(dir, { autoTranslate, model, askImpl, log })) };
     if (!o['--덮어쓰기'] && current() !== before) { log('그사이 발행정보.json이 생기거나 바뀌어 그대로 둡니다 — 발행정보 단계를 다시 하세요.'); return 0; }
     writeJsonAtomic(file, info);
     log(`발행정보.json 저장${info.en ? '' : ' · 영어(en)는 비어 있습니다. 직접 채우거나 발행정보 --자동번역으로 채우세요'}`);
@@ -331,6 +344,52 @@ const NEXT_ACTION = {
 };
 const blank = (v) => typeof v !== 'string' || !v.trim();
 const hasEnglishInfo = (info) => !blank(info?.en?.title) && !blank(info?.en?.chapters);
+const SHORT_INFO_TOLERANCE_SEC = 0.2;
+const sameSec = (want, have) => want === undefined || want === null || (Number.isFinite(Number(want)) && Number.isFinite(Number(have)) && Math.abs(Number(want) - Number(have)) <= SHORT_INFO_TOLERANCE_SEC);
+/**
+ * 발행정보.json 쇼츠 칸에서 이 하이라이트의 문구를 찾는다. id가 같고, 문구에 구간(startSec · endSec)이 적혀 있으면
+ * 지금 하이라이트와 0.2초 안으로 맞을 때만 쓴다(구간이 바뀐 낡은 문구를 새 쇼츠에 붙이지 않는다).
+ */
+export function matchShortInfo(list, h) {
+  return (Array.isArray(list) ? list : []).find((x) => x?.id === h?.id && !blank(x.title) && sameSec(x.startSec, h.startSec) && sameSec(x.endSec, h.endSec)) || null;
+}
+/** highlights.json이 있는데 발행정보.json에 지금 구간과 맞는 쇼츠 문구가 없는 하이라이트가 있는가. */
+const needsShortsInfo = (dir, info) => { const hs = readJson(path.join(dir, 'highlights.json'), []); return Array.isArray(hs) && hs.length > 0 && hs.some((h) => !matchShortInfo(info?.shorts, h)); };
+/** 새로 지은 쇼츠 문구 중 지금 구간과 맞는 옛 문구가 있으면 옛 문구(사람이 고쳤을 수 있다)를 그대로 쓴다. */
+const keepMatchingShorts = (old, fresh) => fresh.map((n) => matchShortInfo(old, n) || n);
+/** 하이라이트마다 코너 안건(motion)과 코너 제목을 붙인다. 코너 번호가 없는 옛 하이라이트는 시각으로 코너를 찾는다. */
+function highlightsWithCorner(dir) {
+  const highlights = readJson(path.join(dir, 'highlights.json'), []);
+  const chapters = readJson(path.join(dir, 'chapters.json'), { corners: [] });
+  const brief = readJson(path.join(dir, 'brief.json'), { corners: [] });
+  return highlights.map((h) => {
+    const corner = h.corner ?? ([...(chapters.corners || [])].reverse().find((c) => c.audioStartSec <= h.startSec)?.index ?? null);
+    const b = (brief.corners || []).find((c) => c.index === corner) || {};
+    const ch = (chapters.corners || []).find((c) => c.index === corner) || {};
+    return { ...h, corner, motion: b.motion || b.cardTitle || '', title: ch.title || b.title || '' };
+  });
+}
+/** 발행정보.json의 shorts 칸: --자동번역이면 허깅페이스로 짓고, 실패하거나 아니면 로컬 문구로 채운다. */
+async function buildShortsInfo(dir, { autoTranslate = false, model = '빠름', askImpl, log = () => {} } = {}) {
+  const highlights = highlightsWithCorner(dir);
+  const chapters = readJson(path.join(dir, 'chapters.json'), { corners: [] });
+  const cornerMeta = fs.existsSync(path.join(dir, 'brief')) || (chapters.corners || []).length ? readCornerMeta(dir, chapters.corners || []) : {};
+  let made = null;
+  if (autoTranslate) {
+    try {
+      const glossary = readJson(path.join(dir, 'glossary.json'), {});
+      const r = await generateShortsMetaWithHf({ highlights, cornerMeta, glossary, model, askImpl });
+      made = r.items;
+      log(`쇼츠 제목 · 요약 ${made.length}편 · $${r.costUsd.toFixed(4)}`);
+    } catch (error) {
+      log(`⚠ 쇼츠 문구를 허깅페이스로 짓지 못해 기본 문구로 채웁니다: ${maskSecrets(error.message)}`);
+    }
+  }
+  return highlights.map((h, i) => {
+    const m = made?.[i] || fallbackShortMeta({ highlight: h, cornerMeta });
+    return { id: h.id, title: m.title, summaryKo: m.summaryKo, summaryEn: m.summaryEn, corner: h.corner ?? null, startSec: h.startSec, endSec: h.endSec };
+  });
+}
 const usableLine = (table, text) => isUsableEnglish(table[text]);
 const filledLine = (table, text) => typeof table[text] === 'string' && table[text].trim().length > 0;
 /** --자동번역의 번역기. 묶음마다 번역할줄.json에 합쳐 적어 중간에 멈춰도 이어 쓰고, 그사이 사람이 채운 줄을 언제나 먼저 쓴다. */
@@ -424,7 +483,9 @@ export function tidyKeyPoint(text, max = KEY_POINT_MAX) {
 }
 const hostName = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
 /** 코너마다 화면에 띄울 안건 · 두 입장 · 요점(공식 keyFacts 최대 3개) · 출처 한 줄(브리프 카드에서 읽는다). */
-export function readCornerMeta(dir, corners) {
+const SELF_ORGANIZER = /^synk\s?brief$/i;
+/** 9:16 쇼츠는 { keyPointMax: 72, skipSelfOrganizer: true }로 불러 요점을 두 줄로 살리고 우리 이름 대신 원문 출처를 띄운다. */
+export function readCornerMeta(dir, corners, { keyPointMax = KEY_POINT_MAX, skipSelfOrganizer = false } = {}) {
   const line = (v) => String(v ?? '').replace(/\s+/g, ' ').trim();
   const pubInfo = readJson(path.join(dir, '발행정보.json'), null);
   const pubIntro = line(pubInfo?.intro);
@@ -436,12 +497,31 @@ export function readCornerMeta(dir, corners) {
     const official = officialKeyFacts(card);
     const facts = (official.length ? official : (card?.debate?.keyFacts || []).filter((k) => k?.url)).filter((k) => line(k?.text));
     const keyPoints = facts.length
-      ? facts.slice(0, 3).map((k) => tidyKeyPoint(k.text)).filter(Boolean)
-      : (!b && corners.length === 1 && pubChapters.length >= 2 ? pubChapters.slice(0, 3).map((t) => tidyKeyPoint(t)) : []);
-    const sourceName = line(card?.organizer) || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url);
+      ? facts.slice(0, 3).map((k) => tidyKeyPoint(k.text, keyPointMax)).filter(Boolean)
+      : (!b && corners.length === 1 && pubChapters.length >= 2 ? pubChapters.slice(0, 3).map((t) => tidyKeyPoint(t, keyPointMax)) : []);
+    const organizer = line(card?.organizer);
+    const sourceName = skipSelfOrganizer
+      ? (SELF_ORGANIZER.test(organizer) ? '' : organizer) || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url) || hostName(card?.officialUrl)
+      : organizer || line((card?.mediaRefs || []).find((m) => line(m?.sourceName))?.sourceName) || hostName(facts[0]?.url);
     const subtitle = line(b?.motion || b?.cardTitle) || (!b && corners.length === 1 ? tidyKeyPoint(pubIntro, 44) : '');
     return [c.index, { title: c.title, subtitle, sideALabel: side(card?.debate?.sideA), sideBLabel: side(card?.debate?.sideB),
       ...(keyPoints.length ? { keyPoints } : {}), ...(sourceName ? { sourceNote: `출처: ${sourceName}` } : {}) }];
+  }));
+}
+const SHORT_POINT_MAX = 56;
+const HANGUL_RE = /[가-힣]/;
+/**
+ * 9:16 쇼츠 OLED에 띄울 요점 한 문장. 발행정보.json의 이 쇼츠 summaryKo(구간이 맞는 것)가 있으면 그 한 문장,
+ * 없으면 코너 요점 중 말줄임 없이 끝나는 56자 이내 한국어 문장을 먼저, 그것도 없으면 첫 요점을 쓴다.
+ */
+export function shortsOledMeta(cornerMeta, shortInfo) {
+  const summary = String(shortInfo?.summaryKo ?? '').replace(/\s+/g, ' ').trim();
+  return Object.fromEntries(Object.entries(cornerMeta || {}).map(([k, v]) => {
+    const points = (Array.isArray(v?.keyPoints) ? v.keyPoints : []).map((x) => String(x ?? '').trim()).filter(Boolean);
+    const clean = points.find((x) => HANGUL_RE.test(x) && !/…$/.test(x) && x.length <= SHORT_POINT_MAX) || points[0];
+    const pick = summary || clean;
+    const { keyPoints: _drop, ...rest } = v || {};
+    return [k, { ...rest, ...(pick ? { keyPoints: [pick] } : {}) }];
   }));
 }
 const posix = (p) => path.resolve(p).split(path.sep).join('/');
@@ -459,6 +539,18 @@ export function buildStudioConfig(assets) {
     hardsubs16x9: true,
   };
 }
+/** 9:16 쇼츠 실사 스튜디오 명세. 세로 플레이트 셋과 OLED 자리가 모두 있어야 하고, 없으면 null(평면 9:16으로 간다). */
+export function buildStudioConfig9x16(assets) {
+  const f = assets?.files || {}, layout = assets?.layout9x16 || {};
+  const rect = (r) => (Array.isArray(r) && r.length === 4 && r.every(Number.isFinite) ? r.map((n) => Math.round(n)) : null);
+  const oledRect = rect(layout.oledRect);
+  if (!f.plate9x16Left || !f.plate9x16Right || !f.plate9x16Shared || !oledRect) return null;
+  const led = (from, to) => (f[from] && rect(layout[`${to}Rect`]) ? { [to]: posix(f[from]), [`${to}Rect`]: rect(layout[`${to}Rect`]) } : {});
+  return {
+    theme: 'studio3d', plateLeft: posix(f.plate9x16Left), plateRight: posix(f.plate9x16Right), plateShared: posix(f.plate9x16Shared), oledRect,
+    ...led('led9x16Left', 'ledLeft'), ...led('led9x16Right', 'ledRight'),
+  };
+}
 /** cues_ko.json → 16:9 시네마 자막. */
 const cuesToHardsubs = (cues) => (Array.isArray(cues) ? cues : [])
   .map((c) => ({ startSec: c.startMs / 1000, endSec: c.endMs / 1000, text: (Array.isArray(c.lines) && c.lines.length ? c.lines : [c.text]).join('\n'), speaker: c.speaker }))
@@ -471,7 +563,9 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
   const sheet = readJson(cueFile, { cues: [] });
   const cornerMeta = readCornerMeta(dir, chapters.corners);
   const classic = !!o['--클래식'] || process.env.SYNK_RADIO_CLASSIC === '1';
-  const studio = classic ? null : buildStudioConfig(studioAssetsImpl());
+  const studioAssets = classic ? null : studioAssetsImpl();
+  const studio = classic ? null : buildStudioConfig(studioAssets);
+  const studio9x16 = classic ? null : buildStudioConfig9x16(studioAssets);
   if (!classic && !studio) log('⚠ 실사 스튜디오 플레이트를 찾지 못해 평면 화면(classic)으로 만듭니다 — node tools/라디오제작/스튜디오/경로.mjs로 확인하세요.');
   const hardsubs = studio ? cuesToHardsubs(readJson(path.join(dir, 'cues_ko.json'), [])) : [];
   const main = buildRenderManifest16x9({ episodeDir: dir, chapters, cornerMeta, speakerSegments: segs, cueSheet: sheet, studio, hardsubs });
@@ -484,10 +578,14 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
   const rawShortAssets = readJson(path.join(dir, 'assets_manifest.json'), { assets: [] }).assets || [];
   const shortAssets = o['--승인자료만'] ? rawShortAssets.filter((a) => a.tier === 1 || a.rightsVerified === true) : rawShortAssets;
   const shorts = [];
+  // 9:16 OLED는 요점을 두 줄로 넉넉히 띄우고 원문 출처를 보인다(16:9 본편 cornerMeta는 그대로).
+  const shortsCornerMeta = readCornerMeta(dir, chapters.corners, { keyPointMax: 72, skipSelfOrganizer: true });
+  let pubShorts = [];
+  try { pubShorts = readJson(path.join(dir, '발행정보.json'), {})?.shorts || []; } catch { pubShorts = []; }
   for (const h of readJson(path.join(dir, 'highlights.json'), [])) {
     let s;
     try { s = buildShortsManifest({ episodeDir: dir, highlight: h, sentences: readJson(path.join(dir, 'sentences.json')), cuesKo: readJson(path.join(dir, 'cues_ko.json')), speakerSegments: segs,
-      assets: shortAssets, chapters, cornerMeta });
+      assets: shortAssets, chapters, cornerMeta: shortsOledMeta(shortsCornerMeta, matchShortInfo(pubShorts, h)), studio: studio9x16 });
     } catch (error) {
       if (error.code !== 'SHORT_DURATION') throw error;
       log(`⚠ ${h.id} 쇼츠를 건너뜁니다: ${error.message}`);
@@ -496,10 +594,12 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
     const e = validateRenderManifest(s.manifest);
     if (e.length) throw new Error(`${h.id} 매니페스트 오류: ${e.join(', ')}`);
     const shortManifest = `shorts/${h.id}_render_manifest.json`;
-    shorts.push({ id: h.id, publishBlockedReason: s.publishBlockedReason, manifestPath: shortManifest, episodeWavSha256: chapters.episodeWavSha256 ?? null, manifestSha256: sha256File(path.join(dir, shortManifest)) });
+    const cornerIndex = s.manifest.chapters[0]?.cornerIndex ?? null;
+    shorts.push({ id: h.id, publishBlockedReason: s.publishBlockedReason, manifestPath: shortManifest, episodeWavSha256: chapters.episodeWavSha256 ?? null, manifestSha256: sha256File(path.join(dir, shortManifest)),
+      startSec: h.startSec, endSec: h.endSec, durationSec: Number((h.endSec - h.startSec).toFixed(3)), corner: h.corner ?? cornerIndex });
   }
   writeJsonAtomic(path.join(dir, 'shorts', 'shorts.json'), shorts);
-  log(`render_manifest.json(${studio ? `실사 스튜디오 · 자막 ${main.hardsubs.length}줄` : '평면 화면'}) · 쇼츠 ${shorts.length}편`);
+  log(`render_manifest.json(${studio ? `실사 스튜디오 · 자막 ${main.hardsubs.length}줄` : '평면 화면'}) · 쇼츠 ${shorts.length}편${shorts.length ? (studio9x16 ? '(9:16 실사 스튜디오)' : '(평면 9:16)') : ''}`);
   return 0;
 }
 
@@ -633,8 +733,147 @@ function buildPackage(dir, o, { log, probeDuration = probeVideoDuration }) {
   if (o['--영상'] && real(videoPath) !== (fs.existsSync(defaultVideo) ? real(defaultVideo) : null)) log('⚠ --영상으로 준 파일은 길이만 보고 렌더 지문은 확인하지 않았습니다 — 이 회차 영상인지 직접 확인하세요.');
   if (!videoPath) log('⚠ 영상 파일이 없어 묶음에 넣지 못했습니다 — 렌더한 뒤 다시 하거나 --영상으로 지정하세요.');
   if (introOffsetSec > 0) log(`인트로 ${introOffsetSec}초만큼 발행 묶음의 자막 · 챕터 · 길이를 밀었습니다.`);
-  log(`${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${r.reasons.length ? ` (보류 사유 ${r.reasons.join(', ')})` : ''}\n다음: node tools/sns-발행.js --준비 ${path.relative(process.cwd(), path.dirname(r.dir))}`);
+  log(`${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${r.reasons.length ? ` (보류 사유 ${r.reasons.join(', ')})` : ''}`);
+  if (!o['--쇼츠제외']) buildShortBundles(dir, o, { log, koText, enText, info, introOffsetSec, mainDraft: r.draft, hasFactMismatch, enReviewNeeded });
+  log(`다음: node tools/sns-발행.js --준비 ${path.relative(process.cwd(), path.dirname(r.dir))}`);
   return 0;
+}
+
+export const MAX_SHORTS = 3;
+export const SHORT_TAGS = Object.freeze(['Shorts', 'SYNK브리핑', 'AI', 'AI트렌드', 'AI토론', 'SYNK']);
+export const SHORT_HASHTAGS = '#Shorts #SYNK브리핑 #AI #AI트렌드';
+const VIDEO_ID_RE = /^[A-Za-z0-9_-]{6,20}$/;
+/** hl_N → NN-synkbrief-youtube-hlN(본편 01 다음 02부터). */
+export const shortPackageId = (id) => { const n = Number(/^hl_(\d+)$/.exec(String(id))?.[1]); return n >= 1 ? `${String(n + 1).padStart(2, '0')}-synkbrief-youtube-hl${n}` : null; };
+/** 렌더가 끝까지 된 쇼츠(shorts.json의 명세 지문과 렌더 기록의 영상 지문이 지금 파일과 맞는 것)만, 최대 3편. */
+export function renderedShorts(dir) {
+  const list = readJson(path.join(dir, 'shorts', 'shorts.json'), []);
+  if (!Array.isArray(list)) return [];
+  const results = readJson(path.join(dir, 'shorts', 'render_results.json'), []);
+  const out = [];
+  for (const s of list) {
+    if (out.length >= MAX_SHORTS) break;
+    if (!/^hl_\d+$/.test(String(s?.id))) continue;
+    const mp4 = path.join(dir, 'shorts', `${s.id}.mp4`);
+    if (!fs.existsSync(mp4)) continue;
+    const meta = readJson(path.join(dir, 'shorts', `${s.id}.meta.json`), null);
+    const rec = [meta, ...(Array.isArray(results) ? results.filter((x) => x?.id === s.id) : [])].filter(Boolean);
+    const sha = sha256File(mp4);
+    const ok = rec.find((x) => x.mp4Sha256 === sha && x.manifestSha256 === s.manifestSha256);
+    if (!ok) continue;
+    out.push({ ...s, mp4, renderDurationSec: Number.isFinite(meta?.durationSec) ? meta.durationSec : null });
+  }
+  return out;
+}
+/** 본편 영상 ID: --본편영상ID → 발행/publish-plan.결과.json의 01-synkbrief-youtube. */
+function mainVideoIdOf(dir, o) {
+  if (o['--본편영상ID'] !== undefined) {
+    const id = String(o['--본편영상ID']).trim();
+    if (!VIDEO_ID_RE.test(id)) throw new Error(`--본편영상ID 꼴이 아닙니다: ${o['--본편영상ID']}`);
+    return id;
+  }
+  let result = null;
+  try { result = readJson(path.join(dir, '발행', 'publish-plan.결과.json'), null); } catch { return null; }
+  const item = result?.items?.['01-synkbrief-youtube'];
+  const id = item?.videoId || item?.id;
+  return id && VIDEO_ID_RE.test(String(id)) ? String(id) : null;
+}
+const overlaps = (a0, a1, b0, b1) => a0 < b1 && b0 < a1;
+/** 쇼츠 구간에 걸린 사실 불일치 · 영어 자막 점검 줄. 시각을 모르는 기록은 걸린 것으로 본다. */
+function shortDraftReasons(dir, h, { hasFactMismatch, enReviewNeeded }) {
+  const reasons = [];
+  const a = h.startSec * 1000, b = h.endSec * 1000;
+  if (hasFactMismatch) {
+    const ms = readJson(path.join(dir, 'fact_mismatch.json'), {}).mismatches || [];
+    if (!ms.length || ms.some((m) => !Number.isFinite(m.startMs) || !Number.isFinite(m.endMs) || overlaps(a, b, m.startMs, m.endMs))) reasons.push('fact_mismatch');
+  }
+  if (enReviewNeeded) {
+    const issues = readJson(path.join(dir, 'subtitles-en.qa.json'), {})?.issues || [];
+    const cues = readJson(path.join(dir, 'cues_ko.json'), []);
+    const hit = !issues.length || issues.some((x) => { const c = cues[Number(x.line) - 1]; return !c || overlaps(a, b, c.startMs, c.endMs); });
+    if (hit) reasons.push('en_subtitle_review_needed');
+  }
+  if (h.publishBlockedReason) reasons.push(String(h.publishBlockedReason));
+  return reasons;
+}
+/** 쇼츠 설명: 훅 한 줄 → 본편 시각 링크(또는 채널 안내) → 영어 한 줄 → 해시태그. */
+export function composeShortDescription({ summaryKo, summaryEn, videoId = null, startSec = 0, introOffsetSec = 0 }) {
+  const link = videoId
+    ? `풀버전 본편 보기: https://www.youtube.com/watch?v=${videoId}&t=${Math.max(0, Math.floor(Number(startSec) + Number(introOffsetSec || 0)))}s`
+    : '풀버전 토론은 @synkbrief 채널 본편에서 보실 수 있습니다.';
+  return [String(summaryKo || '').trim(), link, String(summaryEn || '').trim(), SHORT_HASHTAGS].filter(Boolean).join('\n\n');
+}
+/** 발행/publish-plan.결과.json에 영상 ID가 남은(올라간) 묶음 이름. */
+function uploadedPackageIds(dir) {
+  let result = null;
+  try { result = readJson(path.join(dir, '발행', 'publish-plan.결과.json'), null); } catch { result = null; }
+  return new Set(Object.entries(result?.items || {}).filter(([, it]) => it?.videoId || it?.id).map(([k]) => k));
+}
+/**
+ * 렌더된 쇼츠마다 발행/NN-synkbrief-youtube-hlN 묶음을 만든다. 실제 매니페스트 파일의 지문이 shorts.json · hl_N.meta.json과
+ * 모두 맞는 쇼츠만 묶고, 묶지 못한 미업로드 쇼츠의 낡은 묶음은 지워 옛 영상 · 옛 설명이 올라가지 않게 한다.
+ * 결과는 발행/shorts_packaged.json에 { schema, mainVideoId, packaged, skipped }로 남긴다(자동실행이 이 목록만 올린다).
+ */
+function buildShortBundles(dir, o, { log, koText, enText, info, introOffsetSec = 0, mainDraft = false, hasFactMismatch = false, enReviewNeeded = false }) {
+  const outRoot = path.join(dir, '발행');
+  const shorts = renderedShorts(dir);
+  const videoId = mainVideoIdOf(dir, o);
+  const highlights = highlightsWithCorner(dir);
+  const chapters = readJson(path.join(dir, 'chapters.json'), { corners: [] });
+  const uploaded = uploadedPackageIds(dir);
+  let cornerMeta = null;
+  const made = [], packaged = [], skipped = [];
+  const skip = (id, packageId, reason, message) => { skipped.push({ id, packageId, reason }); log(`⚠ ${id} 쇼츠 묶음을 만들지 않았습니다: ${message}`); };
+  // 영상은 있는데 렌더 기록과 맞지 않는 쇼츠도 건너뛴 쇼츠로 적는다(영상이 아예 없는 쇼츠는 아직 렌더 전이라 적지 않는다).
+  const listed = readJson(path.join(dir, 'shorts', 'shorts.json'), []);
+  const renderedIds = new Set(shorts.map((x) => x.id));
+  for (const x of (Array.isArray(listed) ? listed : []).filter((y) => /^hl_\d+$/.test(String(y?.id))).slice(0, MAX_SHORTS)) {
+    if (!renderedIds.has(x.id) && fs.existsSync(path.join(dir, 'shorts', `${x.id}.mp4`))) skip(x.id, shortPackageId(x.id), 'render_stale', '영상이 렌더 기록과 맞지 않습니다 — 렌더 단계를 다시 하세요.');
+  }
+  for (const s of shorts) {
+    const packageId = shortPackageId(s.id);
+    const curH = highlights.find((x) => x.id === s.id);
+    // highlights.json이 렌더 기록(shorts.json)보다 새로 바뀌었으면 옛 구간(...s)으로 덮어 묶지 않고 건너뛴다.
+    if (curH && [curH.startSec, curH.endSec, s.startSec, s.endSec].every(Number.isFinite)
+      && (Math.abs(curH.startSec - s.startSec) > 0.2 || Math.abs(curH.endSec - s.endSec) > 0.2)) {
+      skip(s.id, packageId, 'highlight_changed', '하이라이트 구간이 매니페스트보다 새로 바뀌었습니다 — 매니페스트와 렌더 단계를 다시 하세요.');
+      continue;
+    }
+    const h = { ...(curH || {}), ...s };
+    if (!packageId || !Number.isFinite(h.startSec) || !Number.isFinite(h.endSec)) { skip(s.id, packageId, 'unknown_range', '쇼츠 구간을 모릅니다 — 매니페스트 단계를 다시 하세요.'); continue; }
+    const manifestFile = path.join(dir, s.manifestPath || `shorts/${s.id}_render_manifest.json`);
+    const actual = fs.existsSync(manifestFile) ? sha256File(manifestFile) : null;
+    const meta = readJson(path.join(dir, 'shorts', `${s.id}.meta.json`), null);
+    if (!actual || actual !== s.manifestSha256 || meta?.manifestSha256 !== actual) { skip(s.id, packageId, 'manifest_mismatch', '렌더 매니페스트가 렌더한 뒤 바뀌었거나 없습니다 — 매니페스트와 렌더 단계를 다시 하세요.'); continue; }
+    const durationSec = Number.isFinite(s.renderDurationSec) ? s.renderDurationSec : Number.isFinite(s.durationSec) ? s.durationSec : h.endSec - h.startSec;
+    let m = matchShortInfo(info.shorts, h);
+    if (!m) m = fallbackShortMeta({ highlight: h, cornerMeta: (cornerMeta ??= readCornerMeta(dir, chapters.corners || [])) });
+    const reasons = [...new Set([...(mainDraft ? ['main_draft'] : []), ...shortDraftReasons(dir, h, { hasFactMismatch, enReviewNeeded })])];
+    const srtEn = sliceSrt(enText, h.startSec, h.endSec);
+    const srtKo = sliceSrt(koText, h.startSec, h.endSec);
+    if (srtKo) writeFileAtomic(path.join(dir, 'shorts', `${s.id}_ko.srt`), srtKo);
+    try {
+      const r = buildShortPublishBundle({ outRoot, packageId, title: m.title, description: composeShortDescription({ summaryKo: m.summaryKo, summaryEn: m.summaryEn, videoId, startSec: h.startSec, introOffsetSec }),
+        srtEn, durationSec, videoPath: s.mp4, tags: [...SHORT_TAGS], draft: reasons.length > 0, draftReasons: reasons });
+      made.push(r);
+      packaged.push(packageId);
+      log(`쇼츠 ${r.draft ? '비공개 초안' : '발행'} 묶음 → ${r.dir}${videoId ? ' (본편 시각 링크 포함)' : ''}`);
+    } catch (error) {
+      if (error.code !== 'BUNDLE_INVALID') throw error;
+      skip(s.id, packageId, 'bundle_invalid', error.message);
+    }
+  }
+  // 이번에 묶지 못했고 아직 올리지 않은 쇼츠 묶음(지난 실행의 잔재 포함)은 지운다. 올라간 쇼츠의 폴더는 결과 대조용으로 남긴다.
+  if (fs.existsSync(outRoot)) {
+    for (const d of fs.readdirSync(outRoot, { withFileTypes: true })) {
+      if (!d.isDirectory() || !/^\d{2}-synkbrief-youtube-hl\d+$/.test(d.name) || packaged.includes(d.name) || uploaded.has(d.name)) continue;
+      fs.rmSync(path.join(outRoot, d.name), { recursive: true, force: true });
+      log(`낡은 쇼츠 묶음을 치웠습니다: ${d.name}`);
+    }
+  }
+  fs.mkdirSync(outRoot, { recursive: true });
+  writeJsonAtomic(path.join(outRoot, 'shorts_packaged.json'), { schema: 'synkbrief-shorts-packaged/v1', mainVideoId: videoId, packaged, skipped });
+  return made;
 }
 
 export async function main(argv = process.argv.slice(2), deps = {}) {

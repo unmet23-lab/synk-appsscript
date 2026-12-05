@@ -2911,7 +2911,8 @@ test('RN7: 지문이 모두 같은 본편은 건너뛰고, 하나라도 다르�
   assert.deepEqual([run().n, fs.existsSync(metaFile)], [2, true]);
   const meta = C.readJson(metaFile);
   const again = run();
-  assert.deepEqual([again.n, again.r.main.skipped, again.r.main.bytes, again.r.main.result.frames], [1, true, fs.statSync(mp4).size, 10], '쇼츠만 다시 렌더한다');
+  assert.deepEqual([again.n, again.r.main.skipped, again.r.main.bytes, again.r.main.result.frames], [0, true, fs.statSync(mp4).size, 10], '같은 지문이면 쇼츠도 건너뛴다');
+  assert.equal(again.r.shorts[0].skipped, true);
   assert.deepEqual(C.readJson(metaFile), meta);
   assert.deepEqual([run({ overwrite: true }).n, run({ includeShorts: false }).n], [2, 0]);
   for (const key of ['episodeWavSha256', 'manifestSha256', 'mp4Sha256']) {
@@ -3251,7 +3252,9 @@ test('ST1: studio3d 명세는 요점 · 출처 · studio · 16:9 자막을 싣�
   assert.ok(errs({ ledLeftRect: undefined }).some((e) => /ledLeft와 ledLeftRect/.test(e)));
   assert.ok(errs({ dollyRects: undefined }).some((e) => /dollyVideo와 dollyRects/.test(e)));
   assert.ok(errs({ plateRight: '' }).some((e) => /plateRight/.test(e)));
-  assert.ok(K.validateRenderManifest({ ...m, mode: '9x16' }).some((e) => /16x9 전용/.test(e)));
+  // 9:16 쇼츠도 실사 스튜디오를 받는다. 그 밖의 화면비는 막는다.
+  assert.deepEqual(K.validateRenderManifest({ ...m, mode: '9x16' }), []);
+  assert.ok(K.validateRenderManifest({ ...m, mode: '4x3' }).some((e) => /16x9.*9x16/.test(e)));
 });
 
 test('ST2: shiftSrt는 분 · 시를 올려 정확히 밀고, shiftChapterDescription은 00:00 인트로를 두어 발행 챕터 검사를 지난다', () => {
@@ -3805,4 +3808,767 @@ test('AUTO4: renderEpisodeThumb는 1280×720 JPEG(2MB 이하)를 실제로 굽�
   assert.equal(r.bytes, buf.length);
   assert.ok(r.titleLines >= 1 && r.titleLines <= 2);
   assert.ok(r.titleFontPx >= 52 && r.titleFontPx <= 72);
+});
+
+// ── 9:16 쇼츠: 하이라이트 훅 · 쇼츠 묶음 · 실사 스튜디오 · 자동 업로드 ──────────────────
+test('SH1: selectHighlights는 약한 이어받기 시작을 깎고 완결된 질문 시작을 고르며, 서로 다른 코너에서 먼저 뽑고 corner를 싣는다', () => {
+  assert.equal(S.hookStartScore('네, 맞아요.'), -4);
+  assert.equal(S.hookStartScore('그러니까 그 부분이 문제라는 거죠, 결국은 말이에요.'), -4);
+  assert.equal(S.hookStartScore('결국 비용 문제인 셈이잖아요.'), -4, '짧은 파편 어미');
+  assert.equal(S.hookStartScore('짧은 문장.'), -4);
+  assert.equal(S.hookStartScore('정부는 AI 기본법 시행을 정말 늦춰야 할까요?'), 2);
+  assert.equal(S.hookStartScore('오픈웨이트 모델은 국가 전략의 기반이 되어야 합니다.'), 2);
+  assert.equal(S.hookStartScore('오픈웨이트 모델은 국가 전략의 기반이 되어야 하고'), 0);
+  // 같은 코너: 맞장구로 시작하는 50초 창보다, 다음 문장의 완결된 질문으로 시작하는 45초 창을 고른다
+  const line = (i, text) => ({ speaker: i % 2 ? 'host_right' : 'host_left', startMs: i * 5000, endMs: i * 5000 + 4800, text, corner: 2 });
+  const talk = [line(0, '네, 맞아요.'), line(1, '정부는 AI 기본법 시행을 정말 늦춰야 할까요?'), ...[2, 3, 4, 5, 6, 7, 8, 9].map((i) => line(i, '산업 쪽 부담이 크다는 지적이 계속 나오고 있습니다.'))];
+  const [best] = S.selectHighlights(talk, { count: 1 });
+  assert.deepEqual([best.startMs, best.corner, best.id], [5000, 2, 'hl_1']);
+  assert.match(best.text, /^정부는 AI 기본법/);
+  // 코너 다양성: 1부가 점수가 가장 높아도 2부 · 3부에 쓸 만한 창이 있으면 하나씩 고른다
+  const corner = (index, from, n, alternate) => Array.from({ length: n }, (_, k) => ({ speaker: alternate && k % 2 ? 'host_right' : 'host_left', startMs: (from + k) * 5000, endMs: (from + k) * 5000 + 4800,
+    text: `${index}부에서 오가는 이야기 가운데 꽤 중요한 대목 ${k}번입니다.`, corner: index }));
+  const ep = [...corner(1, 0, 30, true), ...corner(2, 30, 10, false), ...corner(3, 40, 10, false)];
+  assert.deepEqual(S.selectHighlights(ep).map((h) => h.corner), [1, 2, 3]);
+  assert.deepEqual(S.selectHighlights(ep.filter((s) => s.corner === 1)).map((h) => h.corner), [1, 1, 1], '한 코너뿐이면 같은 코너에서 차순위');
+  // 코너 칸이 없는 옛 문장은 corner: null
+  assert.equal(S.selectHighlights(ep.filter((s) => s.corner === 1).map(({ corner: _, ...s }) => s))[0].corner, null);
+});
+
+test('SH2: sliceSrt · 쇼츠 문구(로컬 · 허깅페이스) · 쇼츠 발행 묶음 · 발행정보 쇼츠 칸 · 패키지의 본편 시각 링크', async () => {
+  const srt = '1\n00:00:00,000 --> 00:00:02,000\n앞\n\n2\n00:00:10,000 --> 00:00:12,500\n가운데\n둘째 줄\n\n3\r\n00:00:20,000 --> 00:00:22,000\r\n뒤\r\n';
+  assert.equal(K.sliceSrt(srt, 9, 21), '1\n00:00:01,000 --> 00:00:03,500\n가운데\n둘째 줄\n\n2\n00:00:11,000 --> 00:00:12,000\n뒤\n');
+  assert.equal(K.sliceSrt(srt, 30, 40), null);
+  assert.equal(K.sliceSrt(srt, 5, 5), null);
+  // 로컬 문구: #Shorts 하나, 68자 안, 가운뎃점 · 줄표 없음, 영어 요약에 한글 없음
+  const hl = { id: 'hl_1', corner: 2, startSec: 100, endSec: 145, text: '네, 그렇죠. 정부가 AI 기본법 시행을 2년 늦춰야 할까요? 저는 반대합니다.' };
+  const cm = { 2: { title: '정책 토론', subtitle: 'AI 기본법 시행 유예 · 찬반 — 산업계와 시민사회의 엇갈린 시선을 놓고 두 진행자가 아주 길게 맞붙는 안건입니다 정말로요' } };
+  const fb = T.fallbackShortMeta({ highlight: hl, cornerMeta: cm });
+  assert.equal(fb.title, '정부가 AI 기본법 시행을 2년 늦춰야 할까요? #Shorts', '첫 질문을 제목으로');
+  const long = T.fallbackShortMeta({ highlight: { ...hl, text: '평범한 이야기입니다.' }, cornerMeta: cm });
+  assert.ok(long.title.endsWith(' #Shorts') && long.title.replace(' #Shorts', '').length <= 68, long.title);
+  for (const m of [fb, long]) {
+    assert.doesNotMatch(`${m.title}${m.summaryKo}${m.summaryEn}`, /[·—–]/);
+    assert.doesNotMatch(m.summaryEn, /[가-힣]/);
+    assert.ok(m.summaryKo.length <= 120 && m.summaryEn.length <= 160);
+    assert.equal((m.title.match(/#Shorts/g) || []).length, 1);
+  }
+  assert.equal(T.ensureShortsTitle('질문 #shorts #Shorts'), '질문 #Shorts');
+  // 허깅페이스 문구: 검사를 지나면 그대로, 원문에 없는 숫자를 지어내면 던진다(부르는 쪽이 로컬 문구로 잇는다)
+  const answer = (items) => async () => ({ 답: JSON.stringify({ items }), 비용usd: 0, 모델: '빠름' });
+  const good = await T.generateShortsMetaWithHf({ highlights: [hl], cornerMeta: cm, askImpl: answer([{ id: 'hl_1', title: 'AI 기본법 2년 유예, 정말 필요할까', summaryKo: 'AI 기본법 시행을 2년 미룰지 두 진행자가 맞붙습니다.', summaryEn: 'Two hosts debate delaying the AI Basic Act by 2 years.' }]) });
+  assert.deepEqual(good.items.map((x) => [x.id, x.title, x.source, x.corner]), [['hl_1', 'AI 기본법 2년 유예, 정말 필요할까 #Shorts', 'hf', 2]]);
+  await assert.rejects(T.generateShortsMetaWithHf({ highlights: [hl], askImpl: answer([{ id: 'hl_1', title: 'AI 기본법 5년 유예?', summaryKo: '요약입니다.', summaryEn: 'A summary.' }]) }), /원문에 없는 숫자/);
+  await assert.rejects(T.generateShortsMetaWithHf({ highlights: [hl], askImpl: answer([{ id: 'hl_1', title: 'AI 기본법 · 유예', summaryKo: '요약입니다.', summaryEn: 'A summary.' }]) }), /가운뎃점/);
+  // 쇼츠 발행 묶음: 원고.json · video.mp4 · subtitles-en.srt, 발행기가 synkbrief-youtube 계정으로 읽는다
+  const out = dir('sh2-bundle'), video = path.join(out, 'hl_1.mp4');
+  fs.writeFileSync(video, '쇼츠 영상');
+  const b = K.buildShortPublishBundle({ outRoot: path.join(out, '발행'), packageId: '02-synkbrief-youtube-hl1', title: fb.title, description: '설명', srtEn: K.sliceSrt(srt, 9, 21), durationSec: 45, videoPath: video, tags: ['Shorts', 'AI'] });
+  assert.deepEqual(fs.readdirSync(b.dir).sort(), ['subtitles-en.srt', 'video.mp4', '원고.json']);
+  assert.deepEqual(C.readJson(path.join(b.dir, '원고.json')), { id: '02-synkbrief-youtube-hl1', accountKey: 'synkbrief-youtube', brand: 'synkbrief', platform: 'YouTube', format: 'radio-short', title: fb.title, caption: '설명',
+    language: 'ko', audioLanguage: 'ko', tags: ['Shorts', 'AI'], alt: [], containsSyntheticMedia: true, durationSec: 45 });
+  const accountsFile = path.join(out, 'accounts.json');
+  fs.writeFileSync(accountsFile, JSON.stringify({ accounts: { 'synkbrief-youtube': { brand: 'synkbrief', platform: 'youtube', handle: '@synkbrief', publisher: 'direct' } }, policy: {} }));
+  const [item] = P.buildPlan({ root: path.join(out, '발행'), accountsFile }).items;
+  assert.deepEqual([item.accountKey, item.format, item.errors, item.subtitles.length, item.thumbnail, item.containsSyntheticMedia], ['synkbrief-youtube', 'radio-short', [], 1, null, true]);
+  K.buildShortPublishBundle({ outRoot: path.join(out, '발행'), packageId: '02-synkbrief-youtube-hl1', title: fb.title, description: '설명', durationSec: 45, videoPath: video, draft: true, draftReasons: ['main_draft'] });
+  assert.deepEqual([fs.existsSync(path.join(b.dir, 'subtitles-en.srt')), fs.existsSync(path.join(b.dir, '이전_subtitles-en.srt')), C.readJson(path.join(b.dir, '원고.json')).draftReasons], [false, true, ['main_draft']], '옛 영어 자막은 비켜 둔다');
+  for (const bad of [{ durationSec: 61 }, { title: '' }, { title: 'x'.repeat(101) }, { packageId: '02-other' }, { videoPath: path.join(out, '없음.mp4') }]) {
+    assert.throws(() => K.buildShortPublishBundle({ outRoot: path.join(out, '발행'), packageId: '02-synkbrief-youtube-hl1', title: 't', description: 'd', durationSec: 45, videoPath: video, ...bad }), (e) => e.code === 'BUNDLE_INVALID', JSON.stringify(bad));
+  }
+  // 발행정보: 본편 문구와 영어는 그대로 두고 비어 있는 쇼츠 칸만 채운다
+  const ep = dir('sh2-info');
+  const put = (f, v) => { fs.mkdirSync(path.dirname(path.join(ep, f)), { recursive: true }); fs.writeFileSync(path.join(ep, f), typeof v === 'string' ? v : JSON.stringify(v)); };
+  const info = { title: '기존 제목', intro: '기존 소개', chapters: '00:00 A', en: { title: 'Old', intro: '', chapters: '00:00 A' } };
+  put('발행정보.json', info);
+  put('youtube_chapters.txt', '00:00 A\n10:00 B\n20:00 C');
+  put('brief.json', { corners: [{ index: 1, motion: '오픈웨이트를 국가 전략으로 삼아야 하나' }, { index: 2, motion: 'AI 기본법 시행을 늦춰야 하나' }] });
+  put('chapters.json', { corners: [{ index: 1, title: '산업 토론', audioStartSec: 0 }, { index: 2, title: '정책 토론', audioStartSec: 600 }] });
+  put('highlights.json', [{ id: 'hl_1', startSec: 10, endSec: 55, text: '오픈웨이트 모델을 국가 전략으로 삼는 게 맞을까요? 저는 찬성합니다.', corner: 1 }, { id: 'hl_2', startSec: 700, endSec: 745, text: '평범한 이야기입니다.' }]);
+  assert.equal(await cli(['발행정보', ep]), 0);
+  const filled = C.readJson(path.join(ep, '발행정보.json'));
+  assert.deepEqual({ ...filled, shorts: undefined }, { ...info, shorts: undefined }, '본편 문구는 그대로');
+  assert.deepEqual(filled.shorts.map((s) => [s.id, s.corner, s.startSec, s.endSec]), [['hl_1', 1, 10, 55], ['hl_2', 2, 700, 745]], '코너 번호가 없으면 시각으로 찾는다');
+  assert.equal(filled.shorts[0].title, '오픈웨이트 모델을 국가 전략으로 삼는 게 맞을까요? #Shorts');
+  assert.equal(filled.shorts[1].title, 'AI 기본법 시행을 늦춰야 하나 #Shorts');
+  const before = fs.readFileSync(path.join(ep, '발행정보.json'), 'utf8');
+  assert.equal(await cli(['발행정보', ep]), 0);
+  assert.equal(fs.readFileSync(path.join(ep, '발행정보.json'), 'utf8'), before, '채운 쇼츠 칸은 다시 쓰지 않는다');
+
+  // 패키지: 렌더된 쇼츠마다 02~ 묶음을 만들고, 본편 영상 ID가 있으면 인트로만큼 민 시각 링크를 넣는다
+  const p = packageEp('sh2-package');
+  p.put('render/episode_16x9.meta.json', { ...p.files['render/episode_16x9.meta.json'], introOffsetSec: 6.75 });
+  p.put('highlights.json', [{ id: 'hl_1', startSec: 0.5, endSec: 40.5, text: '오픈웨이트를 써야 할까요?', corner: 1 }]);
+  p.put('shorts/hl_1.mp4', '쇼츠 hl_1');
+  p.put('shorts/hl_1_render_manifest.json', '{"mode":"9x16"}');
+  const m1 = C.sha256('{"mode":"9x16"}');
+  p.put('shorts/shorts.json', [{ id: 'hl_1', manifestPath: 'shorts/hl_1_render_manifest.json', manifestSha256: m1, publishBlockedReason: null, startSec: 0.5, endSec: 40.5, durationSec: 40, corner: 1 }]);
+  p.put('shorts/hl_1.meta.json', { manifestSha256: m1, mp4Sha256: C.sha256('쇼츠 hl_1'), durationSec: 40.02 });
+  assert.equal(await cli(['패키지', p.d, '--쇼츠제외']), 0);
+  assert.equal(fs.existsSync(path.join(p.d, '발행', '02-synkbrief-youtube-hl1')), false, '--쇼츠제외');
+  assert.equal(await cli(['패키지', p.d]), 0);
+  const short = () => C.readJson(path.join(p.d, '발행', '02-synkbrief-youtube-hl1', '원고.json'));
+  assert.match(short().caption, /풀버전 토론은 @synkbrief 채널 본편에서 보실 수 있습니다\./);
+  assert.deepEqual([short().durationSec, short().title, short().format, short().draft], [40.02, '오픈웨이트를 써야 할까요? #Shorts', 'radio-short', undefined]);
+  assert.match(short().caption, /#Shorts #SYNK브리핑 #AI #AI트렌드$/);
+  assert.equal(fs.readFileSync(path.join(p.d, '발행', '02-synkbrief-youtube-hl1', 'subtitles-en.srt'), 'utf8'), '1\n00:00:00,000 --> 00:00:00,500\na\n');
+  assert.ok(fs.existsSync(path.join(p.d, 'shorts', 'hl_1_ko.srt')), '한국어 조각은 보관용');
+  p.put('발행/publish-plan.결과.json', { items: { '01-synkbrief-youtube': { state: 'private', id: 'MAINvid0001' } } });
+  assert.equal(await cli(['패키지', p.d]), 0);
+  assert.match(short().caption, /풀버전 본편 보기: https:\/\/www\.youtube\.com\/watch\?v=MAINvid0001&t=7s/);
+  assert.equal(await cli(['패키지', p.d, '--본편영상ID', 'OTHERvid002']), 0);
+  assert.match(short().caption, /watch\?v=OTHERvid002&t=7s/);
+  await assert.rejects(cli(['패키지', p.d, '--본편영상ID', 'bad id!']), /본편영상ID/);
+  assert.doesNotMatch(short().caption, /[·—]/);
+  // 렌더 기록과 영상이 어긋나면 묶지 않는다
+  p.put('shorts/hl_1.mp4', '바뀐 영상');
+  fs.rmSync(path.join(p.d, '발행', '02-synkbrief-youtube-hl1'), { recursive: true });
+  assert.equal(await cli(['패키지', p.d]), 0);
+  assert.equal(fs.existsSync(path.join(p.d, '발행', '02-synkbrief-youtube-hl1')), false);
+  // 사실 불일치가 쇼츠 구간에 걸리면 쇼츠도 초안
+  p.put('shorts/hl_1.mp4', '쇼츠 hl_1');
+  p.put('fact_mismatch.json', { hasFactMismatch: true, episodeWavSha256: p.files['chapters.json'].episodeWavSha256, mismatches: [{ type: 'number', startMs: 1000, endMs: 2000 }] });
+  assert.equal(await cli(['패키지', p.d, '--초안']), 0);
+  assert.deepEqual(short().draftReasons, ['main_draft', 'fact_mismatch']);
+});
+
+test('SH3: buildStudioConfig9x16 · 9:16 studio3d 쇼츠 명세 · 쇼츠 장작불과 페이드 렌더 · 같은 조건은 건너뛴다', async () => {
+  const posix = (p) => path.resolve(p).split(path.sep).join('/');
+  const assets = { files: { plate9x16Left: 'D:/s/plate_9x16_left.jpg', plate9x16Right: 'D:/s/plate_9x16_right.jpg', plate9x16Shared: 'D:/s/plate_9x16_shared.jpg', led9x16Left: 'D:/s/led_9x16_left.png', led9x16Right: null },
+    layout9x16: { oledRect: [61.86, 231.04, 956.28, 537.91], ledLeftRect: [18, 1300, 400, 300], ledRightRect: [600, 1300, 400, 300] } };
+  assert.deepEqual(I.buildStudioConfig9x16(assets), { theme: 'studio3d', plateLeft: posix('D:/s/plate_9x16_left.jpg'), plateRight: posix('D:/s/plate_9x16_right.jpg'),
+    plateShared: posix('D:/s/plate_9x16_shared.jpg'), oledRect: [62, 231, 956, 538], ledLeft: posix('D:/s/led_9x16_left.png'), ledLeftRect: [18, 1300, 400, 300] });
+  assert.equal(I.buildStudioConfig9x16({ ...assets, layout9x16: null }), null);
+  assert.equal(I.buildStudioConfig9x16({ ...assets, files: { ...assets.files, plate9x16Shared: null } }), null);
+  // 경로 해석기: 9:16 파일은 선택이라 없어도 ok를 깨지 않고, 배치 JSON은 읽어서 싣는다
+  const { resolveStudioAssets, STUDIO_FILES } = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', '경로.mjs')).href);
+  for (const k of ['plate9x16Left', 'plate9x16Right', 'plate9x16Shared', 'led9x16Left', 'led9x16Right', 'layout9x16']) assert.equal(STUDIO_FILES[k].required, false, k);
+  const studioDir = dir('sh3-studio');
+  for (const { file } of Object.values(STUDIO_FILES)) if (!/9x16|dolly_wide|fireplace_loop/.test(file)) fs.writeFileSync(path.join(studioDir, file), file.endsWith('.json') ? '{"oledRect":[1,2,3,4]}' : 'x');
+  const only = (p) => p.startsWith(studioDir) && fs.existsSync(p);
+  const noVertical = resolveStudioAssets({ dir: studioDir, env: {}, existsSync: only });
+  assert.deepEqual([noVertical.ok, noVertical.layout9x16], [true, null]);
+  fs.writeFileSync(path.join(studioDir, 'studio_layout_9x16.json'), '{"oledRect":[62,231,956,538]}');
+  assert.deepEqual(resolveStudioAssets({ dir: studioDir, env: {}, existsSync: only }).layout9x16, { oledRect: [62, 231, 956, 538] });
+
+  // 9:16 쇼츠 명세: studio를 주면 요점 · 출처 · studio를 싣고 검사를 지난다. 없으면 예전 평면 9:16 그대로
+  const ep = dir('sh3-manifest');
+  tone(path.join(ep, 'episode_full.wav'), { sec: 40, freq: 220 });
+  const args = { episodeDir: ep, highlight: { id: 'hl_1', startSec: 1, endSec: 39 }, sentences: [], cuesKo: [{ startMs: 2000, endMs: 3000, text: '자막', speaker: 'host_left' }],
+    chapters: { corners: [{ index: 1, title: '브리핑', audioStartSec: 0 }] }, cornerMeta: { 1: { subtitle: '안건', keyPoints: ['요점 하나'], sourceNote: '출처: 과기정통부' } } };
+  const studio9 = I.buildStudioConfig9x16(assets);
+  const withStudio = K.buildShortsManifest({ ...args, studio: studio9 }).manifest;
+  assert.deepEqual([withStudio.studio, withStudio.chapters[0].keyPoints, withStudio.chapters[0].sourceNote, withStudio.hardsubs.length], [studio9, ['요점 하나'], '출처: 과기정통부', 1]);
+  assert.deepEqual(K.validateRenderManifest(withStudio), []);
+  const classic = K.buildShortsManifest(args).manifest;
+  assert.deepEqual([('studio' in classic), ('keyPoints' in classic.chapters[0])], [false, false]);
+
+  // 쇼츠 렌더: studio3d 쇼츠는 순수 목소리로 몸통 → 장작불(페이드) → 영상 복사 합본, 임시 파일은 치우고 지문을 남긴다
+  const e = renderEp('sh3-render', ['hl_1']), bin = fakeBin();
+  tone(e.at('shorts', 'hl_1.wav'), { sec: 1, freq: 300 });
+  C.writeJsonAtomic(e.at('shorts', 'hl_1_render_manifest.json'), { mode: '9x16', audioWavPath: 'hl_1.wav', studio: studioCfg() });
+  C.writeJsonAtomic(e.at('shorts', 'shorts.json'), [{ id: 'hl_1', manifestPath: 'shorts/hl_1_render_manifest.json', episodeWavSha256: e.sha, manifestSha256: C.sha256File(e.at('shorts', 'hl_1_render_manifest.json')) }]);
+  const calls = [];
+  const hooks = {
+    mixHearthImpl: (o) => { calls.push(['hearth', o]); fs.writeFileSync(o.outWav, 'master'); },
+    spliceImpl: (o) => { calls.push(['splice', o]); for (const f of [o.bodyMp4, o.audioWav]) assert.ok(fs.existsSync(f), f); fs.writeFileSync(o.outMp4, 'short final'); return { videoEncoder: 'copy', durationSec: 45 }; },
+    studioAssetsImpl: () => ({ files: { fireplace: 'D:/s/fireplace_pd.flac' } }),
+  };
+  const run = (over = {}) => { calls.length = 0; const f = fakeRender(); const r = R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: f.spawnImpl, preview: false, ...hooks, ...over }); return { r, outs: f.calls.map((c) => c.args[c.args.indexOf('--out') + 1]), steps: calls.map((c) => c[0]) }; };
+  const first = run();
+  assert.deepEqual(first.outs, [e.at('render', 'episode_16x9.mp4'), e.at('shorts', 'hl_1.body.tmp.mp4')].map(tmpOut));
+  assert.deepEqual(first.steps, ['hearth', 'splice']);
+  const [hearth, splice] = calls.map((c) => c[1]);
+  assert.deepEqual([hearth.voiceWav, hearth.introIdentWav, hearth.introOffsetSec, hearth.fadeInSec, hearth.fadeOutSec, hearth.outWav, hearth.fireplacePath],
+    [e.at('shorts', 'hl_1.wav'), null, 0, 0.08, 0.25, e.at('shorts', 'hl_1.master.tmp.wav'), 'D:/s/fireplace_pd.flac']);
+  assert.deepEqual([splice.introMp4, splice.bodyMp4, splice.audioWav, splice.outMp4], [null, e.at('shorts', 'hl_1.body.tmp.mp4'), e.at('shorts', 'hl_1.master.tmp.wav'), e.at('shorts', 'hl_1.final.tmp.mp4')]);
+  assert.equal(fs.readFileSync(e.at('shorts', 'hl_1.mp4'), 'utf8'), 'short final');
+  const meta = C.readJson(e.at('shorts', 'hl_1.meta.json'));
+  assert.deepEqual([meta.episodeWavSha256, meta.manifestSha256, meta.mp4Sha256, meta.hearthMixed, meta.durationSec, meta.studioTheme], [e.sha, C.sha256File(e.at('shorts', 'hl_1_render_manifest.json')), C.sha256File(e.at('shorts', 'hl_1.mp4')), true, 45, 'studio3d']);
+  assert.match(meta.renderOptionsKey, /^[0-9a-f]{64}$/);
+  assert.deepEqual(fs.readdirSync(e.at('shorts')).filter((f) => f.includes('.tmp')), [], '임시 파일은 모두 치운다');
+  assert.equal(C.readJson(e.at('shorts', 'render_results.json'))[0].hearthMixed, true);
+  // 같은 조건이면 건너뛰고, --덮어쓰기 · 장작불 끔 · 영상 바뀜이면 다시 굽는다
+  const same = run();
+  assert.deepEqual([same.outs.length, same.steps, same.r.shorts[0].skipped], [0, [], true]);
+  assert.deepEqual(run({ overwrite: true }).steps, ['hearth', 'splice']);
+  const off = run({ withHearth: false });
+  assert.deepEqual([off.steps, off.outs], [[], [e.at('shorts', 'hl_1.mp4')].map(tmpOut)]);
+  assert.equal(C.readJson(e.at('shorts', 'hl_1.meta.json')).hearthMixed, false);
+  fs.writeFileSync(e.at('shorts', 'hl_1.mp4'), '바뀜');
+  assert.equal(run({ withHearth: false }).outs.length, 1);
+  // 가짜 렌더에서 장작불 훅이 없으면 장작불을 켜지 않는다(실제 소리 파일을 찾지 않는다)
+  const { mixHearthImpl: _m, ...noHook } = hooks;
+  assert.equal(R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: fakeRender().spawnImpl, preview: false, overwrite: true, ...noHook }).shorts[0].hearthMixed, false);
+  // 실패하면 옛 쇼츠와 meta는 그대로
+  const kept = [fs.readFileSync(e.at('shorts', 'hl_1.mp4'), 'utf8'), fs.readFileSync(e.at('shorts', 'hl_1.meta.json'), 'utf8')];
+  assert.throws(() => run({ overwrite: true, spliceImpl: () => { throw new Error('합본 실패'); } }), /합본 실패/);
+  assert.deepEqual([fs.readFileSync(e.at('shorts', 'hl_1.mp4'), 'utf8'), fs.readFileSync(e.at('shorts', 'hl_1.meta.json'), 'utf8')], kept);
+  assert.deepEqual(fs.readdirSync(e.at('shorts')).filter((f) => f.includes('.tmp')), []);
+});
+
+test('SH3b: mixHearthMaster의 쇼츠 페이드는 길이를 바꾸지 않고 앞머리와 끝을 0 가까이에서 맺는다', { skip: !hasFfmpeg }, async () => {
+  const { mixHearthMaster } = await import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', 'hearth_audio.mjs')).href);
+  const d = dir('sh3b');
+  const voice = tone(path.join(d, 'voice.wav'), { sec: 3, freq: 440, amp: 0.5 });
+  const fire = tone(path.join(d, 'fire.wav'), { sec: 10, freq: 90, amp: 0.2 });
+  const outWav = path.join(d, 'master.wav');
+  const r = mixHearthMaster({ voiceWav: voice, fireplacePath: fire, introIdentWav: null, outWav, seamlessLoop: false, fadeInSec: 0.08, fadeOutSec: 0.25 });
+  assert.equal(r.samples, 3 * 48000);
+  assert.equal(C.readWavInfo(outWav).totalSamples, 3 * 48000);
+  const buf = fs.readFileSync(outWav), dataAt = buf.indexOf('data') + 8;
+  const rms = (from, n) => { let sum = 0; for (let i = from; i < from + n; i += 1) sum += buf.readInt16LE(dataAt + i * 4) ** 2; return Math.sqrt(sum / n); };
+  const middle = rms(72000, 4800);
+  assert.ok(middle > 1000, `가운데 ${middle}`);
+  assert.ok(rms(0, 480) < middle * 0.2, `앞 10ms ${rms(0, 480)} / 가운데 ${middle}`);
+  assert.ok(rms(3 * 48000 - 480, 480) < middle * 0.1, `끝 10ms ${rms(3 * 48000 - 480, 480)} / 가운데 ${middle}`);
+  // 페이드를 주지 않으면 끝이 그대로 살아 있다(기본값 0은 예전 마스터와 같다)
+  const plainWav = path.join(d, 'plain.wav');
+  mixHearthMaster({ voiceWav: voice, fireplacePath: fire, introIdentWav: null, outWav: plainWav, seamlessLoop: false });
+  const pb = fs.readFileSync(plainWav), pAt = pb.indexOf('data') + 8;
+  let sum = 0; for (let i = 3 * 48000 - 480; i < 3 * 48000; i += 1) sum += pb.readInt16LE(pAt + i * 4) ** 2;
+  assert.ok(Math.sqrt(sum / 480) > middle * 0.5, '페이드 없으면 끝이 줄지 않는다');
+});
+
+/** 쇼츠까지 흉내 내는 가짜 index.mjs · sns-발행.js: 렌더가 쇼츠 세 편을 남기고, 패키지가 묶음을 만들며, quota에 든 항목은 할당량 초과로 실패한다. */
+function fakeShortsRunner({ videoId = 'MAINvid0001', quota = new Set(), skipShorts = new Set() } = {}) {
+  const base = fakeRadioRunner({ videoId });
+  const calls = [];
+  const runNode = (script, args) => {
+    if (script.endsWith('sns-발행.js')) {
+      calls.push([script, ...args]);
+      const [op, plan] = args;
+      const only = args.includes('--항목') ? args[args.indexOf('--항목') + 1].split(',') : null;
+      if (op === '--준비') {
+        const root = args[args.indexOf('--묶음') + 1], out = args[args.indexOf('--출력') + 1];
+        const items = fs.readdirSync(root).filter((n) => /^\d{2}-synkbrief-youtube/.test(n)).sort()
+          .map((id) => ({ id, errors: fs.existsSync(path.join(root, id, 'video.mp4')) ? [] : ['video.mp4 없음'] }));
+        touch(out, JSON.stringify({ items }));
+        return { status: items.some((x) => x.errors.length) ? 2 : 0, stdout: '', stderr: '' };
+      }
+      if (op === '--발행') {
+        const file = plan.replace(/\.json$/, '.결과.json');
+        const result = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : { schema: 'synk-sns-publish-result/v1', items: {} };
+        for (const id of only || ['01-synkbrief-youtube']) {
+          if (quota.has(id)) return { status: 1, stdout: '', stderr: '\n❌ YouTube 업로드 시작 실패 403: The request cannot be completed because you have exceeded your quota.\n' };
+          const vid = id === '01-synkbrief-youtube' ? videoId : `SHORT${id.slice(-3)}vid`;
+          result.items[id] = { state: 'private', id: vid, url: `https://www.youtube.com/watch?v=${vid}` };
+          touch(file, JSON.stringify(result));
+        }
+      }
+      return { status: 0, stdout: '', stderr: '' };
+    }
+    const r = base.runNode(script, args);
+    calls.push([script, ...args]);
+    const [cmd] = args, ep = args[1];
+    if (cmd === '렌더' && !args.includes('--쇼츠제외')) {
+      touch(path.join(ep, 'shorts', 'shorts.json'), JSON.stringify([1, 2, 3].map((n) => ({ id: `hl_${n}` }))));
+      for (const n of [1, 2, 3]) touch(path.join(ep, 'shorts', `hl_${n}.mp4`), 'mp4');
+    }
+    if (cmd === '패키지') {
+      touch(path.join(ep, '발행', '01-synkbrief-youtube', '원고.json'), JSON.stringify({ id: '01-synkbrief-youtube', ...(args.includes('--초안') ? { draft: true, draftReasons: ['fact_mismatch'] } : {}) }));
+      touch(path.join(ep, '발행', '01-synkbrief-youtube', 'video.mp4'), 'main');
+      if (!args.includes('--쇼츠제외')) {
+        const vid = args.includes('--본편영상ID') ? args[args.indexOf('--본편영상ID') + 1] : null;
+        const packaged = [];
+        for (const n of [1, 2, 3]) {
+          const id = `0${n + 1}-synkbrief-youtube-hl${n}`;
+          if (skipShorts.has(id)) continue;
+          touch(path.join(ep, '발행', id, '원고.json'), JSON.stringify({ id, caption: vid ? `https://www.youtube.com/watch?v=${vid}&t=${n * 100}s` : '채널 본편' }));
+          touch(path.join(ep, '발행', id, 'video.mp4'), 'short');
+          packaged.push(id);
+        }
+        // index.mjs처럼 이번에 실제로 묶은 쇼츠와 건너뛴 쇼츠를 남긴다.
+        touch(path.join(ep, '발행', 'shorts_packaged.json'), JSON.stringify({ schema: 'synkbrief-shorts-packaged/v1', mainVideoId: vid, packaged,
+          skipped: [...skipShorts].map((id) => ({ id: `hl_${id.slice(-1)}`, packageId: id, reason: 'manifest_mismatch' })) }));
+      }
+    }
+    return r;
+  };
+  return { calls, runNode };
+}
+const autoSeq = (calls) => calls.map((c) => (c[0].endsWith('index.mjs') ? [c[1], ...c.slice(2).filter((a) => a.startsWith('--'))].join(' ') : `발행 ${c[1]}${c.includes('--항목') ? ` ${c[c.indexOf('--항목') + 1]}` : ''}`));
+
+test('SH4: 자동실행은 본편을 먼저 올려 받은 ID로 쇼츠 링크를 심고, 쇼츠를 하나씩 비공개로 올리며, 할당량 초과는 남겨 다음 실행에 잇는다', async () => {
+  const { runAutoEpisode, findUploadedItems, formatTelegramSummary, pendingShortPackages } = await loadAuto();
+  const base = dir('sh4');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const episodeDir = path.join(base, 'ep'), stateDir = path.join(base, 'state');
+  const common = { date: '2026-12-05', cardsRoot, episodeDir, stateDir, log: () => {}, renderThumbImpl: async (o) => { touch(o.outPath, 'jpg'); } };
+  const sent = [];
+  // 1회차: 셋째 쇼츠에서 할당량 초과 → 본편 · 쇼츠 둘은 남기고 0으로 끝낸다
+  const quota = new Set(['04-synkbrief-youtube-hl3']);
+  const one = fakeShortsRunner({ quota });
+  const r1 = await runAutoEpisode({ ...common, runNode: one.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.equal(r1.code, 0);
+  assert.equal(r1.report.status, 'uploaded_partial_shorts');
+  assert.deepEqual([r1.report.shortsQuotaDeferred, r1.report.pendingShorts, r1.report.shorts.map((x) => x.id), r1.report.video.videoId],
+    [true, ['04-synkbrief-youtube-hl3'], ['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2'], 'MAINvid0001']);
+  assert.deepEqual(autoSeq(one.calls).slice(-11), [
+    '렌더', '패키지 --썸네일', '발행 --준비', '발행 --승인 01-synkbrief-youtube', '발행 --발행 01-synkbrief-youtube',
+    '패키지 --본편영상ID --썸네일', '발행 --준비', '발행 --승인 02-synkbrief-youtube-hl1,03-synkbrief-youtube-hl2,04-synkbrief-youtube-hl3',
+    '발행 --발행 02-synkbrief-youtube-hl1', '발행 --발행 03-synkbrief-youtube-hl2', '발행 --발행 04-synkbrief-youtube-hl3',
+  ]);
+  const pkg2 = one.calls.find((c) => c.includes('--본편영상ID'));
+  assert.equal(pkg2[pkg2.indexOf('--본편영상ID') + 1], 'MAINvid0001', '본편 영상 ID를 쇼츠 묶음에 넘긴다');
+  assert.match(C.readJson(path.join(episodeDir, '발행', '02-synkbrief-youtube-hl1', '원고.json')).caption, /watch\?v=MAINvid0001&t=100s/);
+  assert.equal(one.calls.some((c) => c.includes('--공개')), false, '--공개는 절대 부르지 않는다');
+  assert.equal(sent.length, 1);
+  assert.match(sent[0], /쇼츠 2편도 비공개로/);
+  assert.match(sent[0], /https:\/\/studio\.youtube\.com\/video\/SHORThl1vid\/edit/);
+  assert.match(sent[0], /남은 쇼츠 1편은 다음 실행 때 이어서/);
+  assert.match(sent[0], /https:\/\/studio\.youtube\.com\/video\/MAINvid0001\/edit/);
+  assert.doesNotMatch(sent[0], /[·—]/);
+  assert.deepEqual(pendingShortPackages(episodeDir), ['04-synkbrief-youtube-hl3']);
+  // 2회차: 본편은 이미 올라가 있으니 제작 단계 없이 남은 쇼츠만 잇는다
+  quota.clear();
+  const two = fakeShortsRunner({ quota });
+  const r2 = await runAutoEpisode({ ...common, runNode: two.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.deepEqual([r2.code, r2.report.status], [0, 'shorts_resumed']);
+  assert.deepEqual(autoSeq(two.calls), ['발행정보 --자동번역', '패키지 --본편영상ID --썸네일', '발행 --준비', '발행 --승인 04-synkbrief-youtube-hl3', '발행 --발행 04-synkbrief-youtube-hl3']);
+  assert.equal(findUploadedItems(episodeDir).shorts.length, 3);
+  assert.match(sent.at(-1), /남아 있던 쇼츠만/);
+  assert.doesNotMatch(sent.at(-1), /[·—]/);
+  // 3회차: 본편과 쇼츠가 모두 올라가 있으면 아무것도 부르지 않는다
+  const three = fakeShortsRunner();
+  const r3 = await runAutoEpisode({ ...common, runNode: three.runNode, skipTelegram: true });
+  assert.deepEqual([r3.report.status, three.calls.length, r3.report.shorts.length], ['already_uploaded', 0, 3]);
+  // --쇼츠제외면 렌더된 쇼츠가 있어도 본편만 본다(예전 흐름)
+  const off = fakeShortsRunner();
+  const ro = await runAutoEpisode({ ...common, episodeDir: path.join(base, 'ep-off'), skipShorts: true, runNode: off.runNode, skipTelegram: true });
+  assert.equal(ro.report.status, 'uploaded');
+  // 패키지가 남긴 쇼츠 묶음이 발행/에 있으니 본편 항목만 승인 · 발행한다(쇼츠가 본편 차례에 섞여 올라가지 않는다).
+  assert.deepEqual(autoSeq(off.calls).slice(-4), ['패키지 --썸네일', '발행 --준비', '발행 --승인 01-synkbrief-youtube', '발행 --발행 01-synkbrief-youtube']);
+  assert.deepEqual(Object.keys(C.readJson(path.join(base, 'ep-off', '발행', 'publish-plan.결과.json')).items), ['01-synkbrief-youtube']);
+  // 미리 보기는 쇼츠 현황도 보이고 아무것도 부르지 않는다
+  const logs = [], quiet = fakeShortsRunner();
+  const pv = await runAutoEpisode({ ...common, preview: true, log: (x) => logs.push(x), runNode: quiet.runNode });
+  assert.deepEqual([pv.report.status, quiet.calls.length], ['preview', 0]);
+  assert.ok(logs.some((l) => /쇼츠 3\/3편 올림/.test(l)), logs.join('\n'));
+  // 보고문: 쇼츠가 없으면 예전 꼴(6줄 이하), 쇼츠가 있으면 본편 아래에 쇼츠 링크를 붙인다
+  const plain = formatTelegramSummary({ status: 'uploaded', date: '2026-12-05', title: 't', durationSec: 2527, video: { videoId: 'V1' } });
+  assert.ok(plain.split('\n').length <= 6 && !/쇼츠/.test(plain));
+  const withShorts = formatTelegramSummary({ status: 'uploaded', date: '2026-12-05', title: 't', durationSec: 2527, video: { videoId: 'V1' }, shorts: [{ videoId: 'S1' }, { videoId: 'S2' }, { videoId: 'S3' }] });
+  assert.match(withShorts, /본편은 스튜디오에서 검토해 주세요: https:\/\/studio\.youtube\.com\/video\/V1\/edit\n쇼츠 3편도 비공개로 올려 두었어요/);
+  assert.match(withShorts, /쇼츠 3편: https:\/\/studio\.youtube\.com\/video\/S3\/edit/);
+  assert.match(withShorts, /자동 더빙/);
+  assert.doesNotMatch(withShorts, /[·—]/);
+});
+
+test('SH4b: 저장소 밖 회차는 묶음과 지난 결과를 스테이징해 올린 항목을 건너뛰고, 올린 영상은 스테이징에서 지운다', async () => {
+  const { runAutoEpisode, stageRootOf } = await loadAuto();
+  const outside = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'sh4b-'));
+  const realEp = path.join(outside, `ep-${process.pid}`);
+  const publishRoot = stageRootOf('2026-12-05', realEp);
+  try {
+    const base = dir('sh4b');
+    const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+    const fake = fakeShortsRunner();
+    const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: realEp, stateDir: path.join(base, 'state'), log: () => {}, renderThumbImpl: async (o) => { touch(o.outPath, 'jpg'); }, runNode: fake.runNode, skipTelegram: true });
+    assert.deepEqual([r.code, r.report.status, r.report.shorts.length], [0, 'uploaded', 3]);
+    const prep = fake.calls.filter((c) => c[1] === '--준비');
+    assert.deepEqual(prep.map((c) => c[c.indexOf('--묶음') + 1]), [publishRoot, publishRoot]);
+    // 결과는 회차 폴더로 되돌려 적고, 쇼츠 차례에는 이미 올린 본편 영상을 다시 옮기지 않는다
+    const result = C.readJson(path.join(realEp, '발행', 'publish-plan.결과.json'));
+    assert.deepEqual(Object.keys(result.items).sort(), ['01-synkbrief-youtube', '02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2', '04-synkbrief-youtube-hl3']);
+    assert.equal(fs.existsSync(path.join(publishRoot, '01-synkbrief-youtube', 'video.mp4')), false);
+    for (const n of [1, 2, 3]) assert.equal(fs.existsSync(path.join(publishRoot, `0${n + 1}-synkbrief-youtube-hl${n}`, 'video.mp4')), false, `hl${n}`);
+    assert.ok(fs.existsSync(path.join(realEp, '발행', '02-synkbrief-youtube-hl1', 'video.mp4')), '회차 폴더의 원본은 그대로');
+  } finally {
+    fs.rmSync(publishRoot, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('QA1205-1: 테라 · 기가 · 메가 · 킬로를 trillion · billion · million · thousand로 옮겨도 숫자가 빠졌다고 하지 않는다', async () => {
+  const L = await loadHf();
+  const types = (ko, en) => L.evaluateEnglishSubtitles([ko], [en]).issues.map((x) => x.type);
+  for (const en of ['A 2.74 trillion parameter model', 'A 2.74T parameter model', 'A 2.74 parameter model']) assert.deepEqual(types('2.74 테라 파라미터 모델이에요', en), [], en);
+  assert.deepEqual(types('30기가 메모리', 'It uses 30 billion bytes of memory'), []);
+  assert.deepEqual(types('5메가 파일', 'A 5 million byte file'), []);
+  assert.deepEqual(types('2.74 테라 파라미터 모델이에요', 'A 3.1 trillion parameter model'), ['number_missing'], '다른 수는 여전히 잡는다');
+});
+
+test('QA1205-2: 길어도 「…거요.」로 시작하면 깎고, 「…건요.」로 끝나는 창은 끝 가점 대신 감점한다', () => {
+  assert.equal(S.hookStartScore('폰이나 태블릿에서 완전 오프라인으로 작동한다는 거요.'), -4, '29자 거요 조각');
+  assert.equal(S.hookStartScore('그게 결국 이 모델을 쓰는 가장 큰 이유가 되는 셈이잖아요.'), -4);
+  assert.equal(S.hookStartScore('오픈웨이트 모델은 국가 전략의 기반이 되어야 합니다.'), 2, '완결 선언은 그대로');
+  const lead = { startMs: 0, endMs: 20000, speaker: 'host_left', text: '구글이 새 오픈 모델을 내놓았습니다. 정말 놀라운 일이에요.', corner: 1 };
+  const mid = { startMs: 20000, endMs: 40000, speaker: 'host_right', text: '그 모델은 폰에서도 아주 잘 돌아갑니다.', corner: 1 };
+  const teaser = { startMs: 40000, endMs: 45000, speaker: 'host_left', text: '그런데 더 놀라운 건요.', corner: 1 };
+  const closed = { startMs: 45000, endMs: 52000, speaker: 'host_left', text: '메모리도 아주 적게 씁니다.', corner: 1 };
+  const [best] = S.selectHighlights([lead, mid, teaser, closed], { count: 1, minSec: 35, maxSec: 55, targetSec: 45 });
+  assert.equal(best.endMs, 52000, '건요로 끊긴 45초보다 완결된 52초에서 끊는다');
+});
+
+test('QA1205-3: 쇼츠 경계를 걸친 첫 · 끝 자막은 앞 문장 끝과 다음 문장 시작을 덜어 낸다', () => {
+  const ep = dir('short-trim');
+  tone(path.join(ep, 'episode_full.wav'), { sec: 120, freq: 200 });
+  const highlight = { id: 'hl_1', startSec: 45, endSec: 90, text: '만약 누군가 이 모델을 묻는다면 저는 바로 추천해요. 그만큼 확실히 끝났어요.' };
+  const cuesKo = [
+    { startMs: 44000, endMs: 48000, text: '환영합니다. 만약 누군가 이 모델을', lines: ['환영합니다. 만약 누군가', '이 모델을'], speaker: 'host_left' },
+    { startMs: 60000, endMs: 64000, text: '가운데 자막', speaker: 'host_left' },
+    { startMs: 87000, endMs: 92000, text: '확실히 끝났어요. 그럼 다음 소식', speaker: 'host_right' },
+  ];
+  const s = K.buildShortsManifest({ episodeDir: ep, highlight, sentences: [sent(45, '만약 누군가'), sent(70, '끝났어요')], cuesKo, speakerSegments: [{ startSec: 0, endSec: 200, speaker: 'host_left' }], assets: [] });
+  assert.deepEqual(s.manifest.hardsubs.map((h) => h.text), ['만약 누군가\n이 모델을', '가운데 자막', '확실히 끝났어요.']);
+  assert.equal(K.trimCueHead('전혀 다른 말. 엉뚱한 자막', ['만약', '누군가']), '전혀 다른 말. 엉뚱한 자막', '맞는 어절이 없으면 원문 유지');
+  assert.equal(K.trimCueHead('만약 누군가 묻는다면', ['만약', '누군가']), '만약 누군가 묻는다면');
+  assert.equal(K.trimCueTail('끝났어요.', ['끝났어요.']), '끝났어요.', '빈 문자열이 되지 않는다');
+  assert.equal(K.trimCueTail('다른 말 그럼 다음', ['끝났어요.']), '다른 말 그럼 다음');
+});
+
+test('QA1205-4: readCornerMeta는 쇼츠용 옵션에서 요점을 72자까지 살리고 SYNK Brief 대신 원문 출처를 띄운다', () => {
+  const d = dir('corner-meta-shorts');
+  const long = 'Gemma 3n 모델이 폰이나 태블릿에서 인터넷 연결 없이 완전 오프라인으로 작동하며 메모리는 2기가바이트만 쓴다';
+  const card = strongCard({ organizer: 'SYNK Brief', mediaRefs: [], debate: { ...strongCard().debate, keyFacts: [{ text: long, url: 'https://research.google/blog/gemma', date: '2026-12-01' }] } });
+  C.writeJsonAtomic(path.join(d, 'brief', 'corner_01', 'corner.json'), { motion: '안건', card });
+  C.writeJsonAtomic(path.join(d, 'brief', 'corner_02', 'corner.json'), { motion: '안건2', card: strongCard({ organizer: 'synkbrief', mediaRefs: [{ url: 'https://minimax.io/x.png', type: 'image', label: '표', sourceName: 'minimax.io' }] }) });
+  const corners = [{ index: 1, title: '하나' }, { index: 2, title: '둘' }];
+  const base = I.readCornerMeta(d, corners);
+  assert.ok(base[1].keyPoints[0].endsWith('…') && base[1].keyPoints[0].length <= 37, '기본은 36자');
+  assert.equal(base[1].sourceNote, '출처: SYNK Brief', '기본은 예전 그대로');
+  const shorts = I.readCornerMeta(d, corners, { keyPointMax: 72, skipSelfOrganizer: true });
+  assert.equal(shorts[1].keyPoints[0], long);
+  assert.equal(shorts[1].sourceNote, '출처: research.google');
+  assert.equal(shorts[2].sourceNote, '출처: minimax.io');
+  assert.deepEqual(I.readCornerMeta(d, corners, {}), base, '빈 옵션은 기본과 같다');
+});
+
+// ── 교차 검수(GPT 6.2 Sol P1 넷 · Claude Fable 5.2 P2) 회귀 시험 ──────────────────────
+/** 렌더된 쇼츠 셋(shorts.json + mp4)과 본편 결과를 미리 깔아 둔 회차. results는 publish-plan.결과.json의 items. */
+const seedShortsEpisode = (episodeDir, results = {}) => {
+  touch(path.join(episodeDir, 'shorts', 'shorts.json'), JSON.stringify([1, 2, 3].map((n) => ({ id: `hl_${n}` }))));
+  for (const n of [1, 2, 3]) touch(path.join(episodeDir, 'shorts', `hl_${n}.mp4`), 'mp4');
+  touch(path.join(episodeDir, '발행', '01-synkbrief-youtube', '원고.json'), JSON.stringify({ id: '01-synkbrief-youtube' }));
+  touch(path.join(episodeDir, '발행', 'publish-plan.결과.json'), JSON.stringify({ items: { '01-synkbrief-youtube': { state: 'private', id: 'MAINvid0001' }, ...results } }));
+};
+
+test('XR1(GPT P1-1): --쇼츠제외면 남은 쇼츠 묶음을 스테이징하지 않고, 본편 승인 · 발행에 --항목 01을 붙여 쇼츠가 섞여 올라가지 않는다', async () => {
+  const { runAutoEpisode, stageRootOf } = await loadAuto();
+  const outside = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'xr1-'));
+  const realEp = path.join(outside, `ep-${process.pid}`);
+  const publishRoot = stageRootOf('2026-12-05', realEp);
+  try {
+    // 지난 실행이 남긴 쇼츠 묶음(영상까지 있는)
+    touch(path.join(realEp, '발행', '02-synkbrief-youtube-hl1', '원고.json'), JSON.stringify({ id: '02-synkbrief-youtube-hl1' }));
+    touch(path.join(realEp, '발행', '02-synkbrief-youtube-hl1', 'video.mp4'), 'old short');
+    const base = dir('xr1');
+    const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+    const seen = [];
+    const fake = fakeRadioRunner({ videoId: 'MAINvid0001' });
+    const runNode = (script, args) => {
+      if (script.endsWith('sns-발행.js') && args[0] === '--준비') seen.push(fs.readdirSync(args[args.indexOf('--묶음') + 1]).sort());
+      const r = fake.runNode(script, args);
+      if (args[0] === '패키지') touch(path.join(realEp, '발행', '01-synkbrief-youtube', '원고.json'), JSON.stringify({ id: '01-synkbrief-youtube' }));
+      return r;
+    };
+    const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: realEp, stateDir: path.join(base, 'state'), skipShorts: true, log: () => {}, renderThumbImpl: async (o) => { touch(o.outPath, 'jpg'); }, runNode, skipTelegram: true });
+    assert.deepEqual([r.code, r.report.status], [0, 'uploaded']);
+    assert.deepEqual(seen, [['01-synkbrief-youtube']], '스테이징에는 본편 묶음만');
+    const pub = fake.calls.filter((c) => c[0].endsWith('sns-발행.js'));
+    for (const c of pub.filter((x) => x[1] !== '--준비')) assert.equal(c[c.indexOf('--항목') + 1], '01-synkbrief-youtube', c.join(' '));
+    assert.ok(fs.existsSync(path.join(realEp, '발행', '02-synkbrief-youtube-hl1', 'video.mp4')), '회차의 쇼츠 묶음은 건드리지 않는다');
+  } finally {
+    fs.rmSync(publishRoot, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('XR2(GPT P1-2 · Claude P2-5): 자막이 덜 붙은 partial 쇼츠는 다시 올리지 않되, 「이미 올림」으로 숨기지 않고 이어 채울 쇼츠로 알린다', async () => {
+  const { runAutoEpisode, findUploadedItems, pendingShortPackages, formatTelegramSummary } = await loadAuto();
+  const base = dir('xr2');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const episodeDir = path.join(base, 'ep');
+  seedShortsEpisode(episodeDir, {
+    '02-synkbrief-youtube-hl1': { state: 'private', id: 'SHORThl1vid' },
+    '03-synkbrief-youtube-hl2': { state: 'partial', id: 'SHORThl2vid', missing: ['subtitles'] },
+    '04-synkbrief-youtube-hl3': { state: 'private', id: 'SHORThl3vid' },
+  });
+  const up = findUploadedItems(episodeDir);
+  assert.deepEqual([up.shorts.map((x) => x.id), up.completedShorts.map((x) => x.id), up.partialShorts.map((x) => x.id)],
+    [['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2', '04-synkbrief-youtube-hl3'], ['02-synkbrief-youtube-hl1', '04-synkbrief-youtube-hl3'], ['03-synkbrief-youtube-hl2']]);
+  assert.equal(up.shorts[1].state, 'partial', 'state를 보존한다');
+  assert.deepEqual(pendingShortPackages(episodeDir), [], 'partial 쇼츠는 영상을 다시 올리지 않는다');
+  const sent = [], fake = fakeShortsRunner();
+  const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir, stateDir: path.join(base, 'state'), log: () => {}, runNode: fake.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.deepEqual([r.code, r.report.status, fake.calls.length], [0, 'uploaded_partial_shorts', 0]);
+  assert.deepEqual(r.report.partialShorts.map((x) => x.id), ['03-synkbrief-youtube-hl2']);
+  assert.equal(C.readJson(path.join(episodeDir, 'auto_result.json')).partialShorts[0].videoId, 'SHORThl2vid');
+  assert.match(sent[0], /쇼츠 1편은 영상은 올라갔지만 자막 같은 마무리가 아직 남아 있어요/);
+  assert.match(sent[0], /유튜브이어올리기\.cjs/);
+  assert.doesNotMatch(sent[0], /이미 올라가/);
+  assert.doesNotMatch(sent[0], /[·—]/);
+  // partial이 없으면 예전처럼 이미 올림
+  assert.doesNotMatch(formatTelegramSummary({ status: 'already_uploaded', date: '2026-12-05' }), /이어올리기/);
+});
+
+test('XR3(GPT P1-3): 스테이징에 남은 업로드 결과를 회차 결과로 되살려, 강제 종료 뒤 다시 돌려도 같은 영상을 두 번 올리지 않는다', async () => {
+  const { runAutoEpisode, recoverStagedPlanResult, stageRootOf, REPO_ROOT: AUTO_REPO } = await loadAuto();
+  // 단위: 없는 항목과 더 진행된 항목만 가져오고, 회차의 영상 ID는 지우지 않는다
+  const u = dir('xr3-unit'), ep = path.join(u, 'ep'), stage = path.join(u, 'stage');
+  touch(path.join(ep, '발행', 'publish-plan.결과.json'), JSON.stringify({ schema: 'r/v1', items: {
+    '01-synkbrief-youtube': { state: 'private', id: 'MAINvid0001' }, '02-synkbrief-youtube-hl1': { state: 'partial', id: 'SHORThl1vid' } } }));
+  touch(path.join(stage, 'publish-plan.결과.json'), JSON.stringify({ schema: 'r/v1', items: {
+    '01-synkbrief-youtube': { state: 'failed', error: '중간에 끊김' },
+    '02-synkbrief-youtube-hl1': { state: 'private', id: 'SHORThl1vid', finalized: true },
+    '03-synkbrief-youtube-hl2': { state: 'partial', id: 'SHORThl2vid' } } }));
+  assert.deepEqual(recoverStagedPlanResult(stage, ep).sort(), ['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2']);
+  const merged = C.readJson(path.join(ep, '발행', 'publish-plan.결과.json')).items;
+  assert.deepEqual([merged['01-synkbrief-youtube'].id, merged['01-synkbrief-youtube'].state, merged['02-synkbrief-youtube-hl1'].state, merged['03-synkbrief-youtube-hl2'].id],
+    ['MAINvid0001', 'private', 'private', 'SHORThl2vid']);
+  assert.deepEqual(recoverStagedPlanResult(stage, ep), [], '두 번째는 바뀔 것이 없다');
+  assert.deepEqual(recoverStagedPlanResult(path.join(ep, '발행'), ep), [], '스테이징이 회차 폴더 자체면 아무것도 하지 않는다');
+  // 통합: 본편을 올린 직후 되돌려 적기 전에 죽은 저장소 밖 회차
+  const outside = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'xr3-'));
+  const realEp = path.join(outside, `ep-${process.pid}`);
+  const publishRoot = stageRootOf('2026-12-05', realEp);
+  // 이름이 같은 다른 상위 폴더의 회차는 다른 스테이징을 받고, 스테이징은 저장소 .tmp/라디오발행 아래에 있다
+  const sameA = stageRootOf('2026-12-06', path.join(outside, 'A', '2026-12-06')), sameB = stageRootOf('2026-12-06', path.join(outside, 'B', '2026-12-06'));
+  assert.notEqual(sameA, sameB);
+  assert.match(path.basename(sameA), /^2026-12-06-2026-12-06-[0-9a-f]{8}$/);
+  assert.equal(path.dirname(sameA), path.join(AUTO_REPO, '.tmp', '라디오발행'));
+  assert.equal(stageRootOf('2026-12-06', path.join(outside, 'A', '2026-12-06')), sameA, '같은 회차는 늘 같은 스테이징');
+  try {
+    touch(path.join(realEp, 'brief.json'), JSON.stringify({ corners: [{ index: 1, motion: '안건 1' }], held: [] }));
+    touch(path.join(publishRoot, 'publish-plan.결과.json'), JSON.stringify({ items: { '01-synkbrief-youtube': { state: 'private', id: 'CRASHvid001' } } }));
+    const base = dir('xr3');
+    const fake = fakeRadioRunner();
+    const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot: radioCards(path.join(base, 'cards'), '2026-12-05'), episodeDir: realEp, stateDir: path.join(base, 'state'), log: () => {}, runNode: fake.runNode, skipTelegram: true });
+    assert.deepEqual([r.code, r.report.status, r.report.video.videoId, fake.calls.length], [0, 'already_uploaded', 'CRASHvid001', 0]);
+  } finally {
+    fs.rmSync(publishRoot, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('XR4(GPT P1-4 · Claude P2-3/4): 매니페스트가 바뀐 쇼츠는 묶지 않고 낡은 묶음을 치우며, 묶인 쇼츠가 없으면 「이어서 올렸어요」 대신 실패로 알린다', async () => {
+  // index.mjs: 실제 매니페스트 지문을 확인하고 shorts_packaged.json을 남긴다
+  const p = packageEp('xr4-package');
+  p.put('highlights.json', [{ id: 'hl_1', startSec: 0.5, endSec: 40.5, text: '첫 질문일까요?', corner: 1 }, { id: 'hl_2', startSec: 50, endSec: 90, text: '둘째 질문일까요?', corner: 1 }, { id: 'hl_3', startSec: 100, endSec: 140, text: '셋째 질문일까요?', corner: 1 }]);
+  const list = [];
+  for (const n of [1, 2, 3]) {
+    const body = `{"mode":"9x16","n":${n}}`;
+    p.put(`shorts/hl_${n}.mp4`, `쇼츠 ${n}`);
+    p.put(`shorts/hl_${n}_render_manifest.json`, body);
+    p.put(`shorts/hl_${n}.meta.json`, { manifestSha256: C.sha256(body), mp4Sha256: C.sha256(`쇼츠 ${n}`), durationSec: 40 });
+    const h = [0.5, 50, 100][n - 1];
+    list.push({ id: `hl_${n}`, manifestPath: `shorts/hl_${n}_render_manifest.json`, manifestSha256: C.sha256(body), startSec: h, endSec: h + 40, durationSec: 40, corner: 1 });
+  }
+  p.put('shorts/shorts.json', list);
+  assert.equal(await cli(['패키지', p.d]), 0);
+  const packagedOf = () => C.readJson(path.join(p.d, '발행', 'shorts_packaged.json'));
+  assert.deepEqual(packagedOf(), { schema: 'synkbrief-shorts-packaged/v1', mainVideoId: null, packaged: ['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2', '04-synkbrief-youtube-hl3'], skipped: [] });
+  // hl_2는 렌더 뒤 매니페스트가 바뀌었고, hl_3은 이미 올라가 있는데 매니페스트가 바뀌었다
+  p.put('shorts/hl_2_render_manifest.json', '{"mode":"9x16","n":2,"바뀜":true}');
+  p.put('shorts/hl_3_render_manifest.json', '{"mode":"9x16","n":3,"바뀜":true}');
+  p.put('발행/publish-plan.결과.json', { items: { '01-synkbrief-youtube': { state: 'private', id: 'MAINvid0001' }, '04-synkbrief-youtube-hl3': { state: 'private', id: 'SHORThl3vid' } } });
+  p.put('발행/05-synkbrief-youtube-hl4/원고.json', { id: '05-synkbrief-youtube-hl4' }); // 사라진 하이라이트의 잔재
+  assert.equal(await cli(['패키지', p.d]), 0);
+  assert.deepEqual(packagedOf().packaged, ['02-synkbrief-youtube-hl1']);
+  assert.deepEqual(packagedOf().mainVideoId, 'MAINvid0001');
+  assert.deepEqual(packagedOf().skipped.map((x) => [x.id, x.packageId, x.reason]), [['hl_2', '03-synkbrief-youtube-hl2', 'manifest_mismatch'], ['hl_3', '04-synkbrief-youtube-hl3', 'manifest_mismatch']]);
+  assert.equal(fs.existsSync(path.join(p.d, '발행', '03-synkbrief-youtube-hl2')), false, '올리지 않은 낡은 묶음은 치운다');
+  assert.equal(fs.existsSync(path.join(p.d, '발행', '05-synkbrief-youtube-hl4')), false, '사라진 하이라이트의 묶음도 치운다');
+  assert.ok(fs.existsSync(path.join(p.d, '발행', '04-synkbrief-youtube-hl3', '원고.json')), '올라간 쇼츠의 폴더는 남긴다');
+  // meta 지문만 어긋나도 묶지 않는다
+  p.put('shorts/hl_1.meta.json', { manifestSha256: '옛 지문', mp4Sha256: C.sha256('쇼츠 1'), durationSec: 40 });
+  assert.equal(await cli(['패키지', p.d]), 0);
+  assert.deepEqual(packagedOf().packaged, []);
+
+  // 자동실행: 본편만 올라가 있고 쇼츠 셋이 모두 묶이지 못하면 upload_failed(1)
+  const { runAutoEpisode } = await loadAuto();
+  const base = dir('xr4-auto');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const all = new Set(['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2', '04-synkbrief-youtube-hl3']);
+  const epA = path.join(base, 'all-skipped');
+  seedShortsEpisode(epA);
+  const sent = [], fa = fakeShortsRunner({ skipShorts: all });
+  const ra = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: epA, stateDir: path.join(base, 'state'), log: () => {}, runNode: fa.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.deepEqual([ra.code, ra.report.status, ra.report.step], [1, 'upload_failed', '패키지(쇼츠)']);
+  assert.match(ra.report.reason, /manifest_mismatch/);
+  assert.equal(fa.calls.some((c) => c[1] === '--발행'), false, '아무것도 올리지 않는다');
+  assert.doesNotMatch(sent[0], /이어서 비공개로 올렸어요/);
+  assert.doesNotMatch(sent[0], /[·—]/);
+  // 패키지 단계가 실패해도 헛보고하지 않는다
+  const epB = path.join(base, 'pkg-error');
+  seedShortsEpisode(epB);
+  const fb = fakeShortsRunner();
+  const failPkg = (script, args) => (args[0] === '패키지' ? { status: 1, stdout: '', stderr: '❌ 쇼츠 묶음 실패' } : fb.runNode(script, args));
+  const rb = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: epB, stateDir: path.join(base, 'state'), log: () => {}, runNode: failPkg, skipTelegram: true });
+  assert.deepEqual([rb.code, rb.report.status], [1, 'upload_failed']);
+  assert.match(rb.report.reason, /쇼츠 묶음 실패/);
+  // 옛 shorts_packaged.json은 믿지 않는다(패키지가 새로 남기지 않으면 실패)
+  const epC = path.join(base, 'stale-list');
+  seedShortsEpisode(epC);
+  touch(path.join(epC, '발행', 'shorts_packaged.json'), JSON.stringify({ schema: 'synkbrief-shorts-packaged/v1', mainVideoId: 'MAINvid0001', packaged: [...all], skipped: [] }));
+  const fc = fakeShortsRunner();
+  const silentPkg = (script, args) => (args[0] === '패키지' ? { status: 0, stdout: '패키지 끝', stderr: '' } : fc.runNode(script, args));
+  const rc = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: epC, stateDir: path.join(base, 'state'), log: () => {}, runNode: silentPkg, skipTelegram: true });
+  assert.deepEqual([rc.code, rc.report.status], [1, 'upload_failed']);
+  // 일부만 묶이면 묶인 것만 올리되, 빠진 쇼츠가 있으니 성공으로 덮지 않고 종료 1로 원인을 알린다(XR11)
+  const epD = path.join(base, 'one-skipped');
+  seedShortsEpisode(epD);
+  const fd = fakeShortsRunner({ skipShorts: new Set(['04-synkbrief-youtube-hl3']) });
+  const rd = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: epD, stateDir: path.join(base, 'state'), log: () => {}, runNode: fd.runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.deepEqual([rd.code, rd.report.status, rd.report.step, rd.report.skippedShorts.map((x) => x.packageId)], [1, 'upload_failed', '패키지(쇼츠)', ['04-synkbrief-youtube-hl3']]);
+  assert.deepEqual(rd.report.shorts.map((x) => x.id), ['02-synkbrief-youtube-hl1', '03-synkbrief-youtube-hl2'], '이미 올린 쇼츠는 보고에 남긴다');
+  assert.match(rd.report.reason, /04-synkbrief-youtube-hl3\(manifest_mismatch\)/);
+  assert.deepEqual(autoSeq(fd.calls).filter((x) => x.startsWith('발행 --승인')), ['발행 --승인 02-synkbrief-youtube-hl1,03-synkbrief-youtube-hl2']);
+  assert.match(sent.at(-1), /쇼츠 2편도 비공개로 올려 두었어요/);
+  assert.match(sent.at(-1), /manifest_mismatch/);
+  assert.doesNotMatch(sent.at(-1), /[·—]/);
+});
+
+// ── 교차 검수 2차(GPT 6.2 Sol P1 넷) 회귀 시험 ──────────────────────
+test('XR10(GPT 2차 P1-1): highlights.json이 렌더 기록보다 새로 바뀐 쇼츠는 옛 구간으로 묶지 않고 highlight_changed로 건너뛴다', async () => {
+  const p = packageEp('xr6-package');
+  const starts = [0.5, 50, 100];
+  const list = [];
+  for (const n of [1, 2, 3]) {
+    const body = `{"mode":"9x16","n":${n}}`;
+    p.put(`shorts/hl_${n}.mp4`, `쇼츠 ${n}`);
+    p.put(`shorts/hl_${n}_render_manifest.json`, body);
+    p.put(`shorts/hl_${n}.meta.json`, { manifestSha256: C.sha256(body), mp4Sha256: C.sha256(`쇼츠 ${n}`), durationSec: 40 });
+    list.push({ id: `hl_${n}`, manifestPath: `shorts/hl_${n}_render_manifest.json`, manifestSha256: C.sha256(body), startSec: starts[n - 1], endSec: starts[n - 1] + 40, durationSec: 40, corner: 1 });
+  }
+  p.put('shorts/shorts.json', list);
+  // hl_1은 0.1초만 어긋나(허용), hl_2는 시작이, hl_3은 끝이 크게 바뀌었다
+  p.put('highlights.json', [
+    { id: 'hl_1', startSec: 0.6, endSec: 40.4, text: '첫 질문일까요?', corner: 1 },
+    { id: 'hl_2', startSec: 55, endSec: 90, text: '둘째 질문일까요?', corner: 1 },
+    { id: 'hl_3', startSec: 100, endSec: 150, text: '셋째 질문일까요?', corner: 1 },
+  ]);
+  assert.equal(await cli(['패키지', p.d]), 0);
+  const info = C.readJson(path.join(p.d, '발행', 'shorts_packaged.json'));
+  assert.deepEqual(info.packaged, ['02-synkbrief-youtube-hl1']);
+  assert.deepEqual(info.skipped.map((x) => [x.id, x.packageId, x.reason]), [['hl_2', '03-synkbrief-youtube-hl2', 'highlight_changed'], ['hl_3', '04-synkbrief-youtube-hl3', 'highlight_changed']]);
+  assert.equal(fs.existsSync(path.join(p.d, '발행', '03-synkbrief-youtube-hl2')), false);
+});
+
+test('XR11(GPT 2차 P1-2): 쇼츠를 올린 뒤에도 검수판에서 빠진 쇼츠가 남으면 종료 1로 알리고 올린 쇼츠 목록은 지킨다', async () => {
+  const { runAutoEpisode } = await loadAuto();
+  const base = dir('xr7');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const ep = path.join(base, 'ep');
+  seedShortsEpisode(ep);
+  const fake = fakeShortsRunner();
+  // 패키지는 셋을 다 묶었지만 hl2의 영상이 사라져 검수판이 hl2만 막는다
+  const runNode = (script, args) => {
+    if (script.endsWith('sns-발행.js') && args[0] === '--준비') fs.rmSync(path.join(ep, '발행', '03-synkbrief-youtube-hl2', 'video.mp4'), { force: true });
+    return fake.runNode(script, args);
+  };
+  const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: ep, stateDir: path.join(base, 'state'), log: () => {}, runNode, skipTelegram: true });
+  assert.deepEqual([r.code, r.report.status, r.report.step], [1, 'upload_failed', '패키지(쇼츠)']);
+  assert.deepEqual(r.report.shorts.map((x) => x.id), ['02-synkbrief-youtube-hl1', '04-synkbrief-youtube-hl3']);
+  assert.deepEqual(r.report.pendingShorts, ['03-synkbrief-youtube-hl2']);
+  assert.match(r.report.reason, /아직 올리지 못한 쇼츠: 03-synkbrief-youtube-hl2/);
+  assert.equal(C.readJson(path.join(ep, 'auto_result.json')).ok, false);
+});
+
+test('XR12(GPT 2차 P1-4): hl1이 partial로 올라간 뒤 hl2가 실패해도 partialShorts와 이어올리기 안내를 보고에 남긴다', async () => {
+  const { runAutoEpisode } = await loadAuto();
+  const base = dir('xr8');
+  const cardsRoot = radioCards(path.join(base, 'cards'), '2026-12-05');
+  const ep = path.join(base, 'ep');
+  seedShortsEpisode(ep);
+  const fake = fakeShortsRunner();
+  const runNode = (script, args) => {
+    const item = args.includes('--항목') ? args[args.indexOf('--항목') + 1] : null;
+    if (script.endsWith('sns-발행.js') && args[0] === '--발행' && item === '03-synkbrief-youtube-hl2') return { status: 1, stdout: '', stderr: '❌ 네트워크가 끊겼습니다' };
+    const r = fake.runNode(script, args);
+    if (script.endsWith('sns-발행.js') && args[0] === '--발행' && item === '02-synkbrief-youtube-hl1') {
+      const file = args[1].replace(/\.json$/, '.결과.json');
+      const result = JSON.parse(fs.readFileSync(file, 'utf8'));
+      result.items[item] = { ...result.items[item], state: 'partial', missing: ['subtitles'] };
+      touch(file, JSON.stringify(result));
+    }
+    return r;
+  };
+  const sent = [];
+  const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot, episodeDir: ep, stateDir: path.join(base, 'state'), log: () => {}, runNode, sendTelegramImpl: async (t) => sent.push(t) });
+  assert.deepEqual([r.code, r.report.status, r.report.step], [1, 'upload_failed', '쇼츠 비공개 업로드 03-synkbrief-youtube-hl2'], '실패 상태는 그대로');
+  assert.equal(r.report.completedStatus, undefined);
+  assert.deepEqual(r.report.partialShorts.map((x) => x.id), ['02-synkbrief-youtube-hl1']);
+  assert.deepEqual(C.readJson(path.join(ep, 'auto_result.json')).partialShorts.map((x) => x.videoId), ['SHORThl1vid']);
+  assert.match(sent[0], /유튜브 업로드에서 멈췄어요/);
+  assert.match(sent[0], /쇼츠 1편은 영상은 올라갔지만 자막 같은 마무리가 아직 남아 있어요/);
+  assert.match(sent[0], /유튜브이어올리기\.cjs/);
+  assert.match(sent[0], /네트워크가 끊겼습니다/);
+  assert.doesNotMatch(sent[0], /[·—]/);
+});
+
+test('XR13(GPT 2차 P1-4 덧): --쇼츠제외에서 본편 말고 이름이 다른 잔재 폴더가 있어도 본편 승인 · 발행은 --항목 01로 고정한다', async () => {
+  const { runAutoEpisode, stageRootOf } = await loadAuto();
+  const outside = fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'xr9-'));
+  const realEp = path.join(outside, `ep-${process.pid}`);
+  const publishRoot = stageRootOf('2026-12-05', realEp);
+  try {
+    touch(path.join(realEp, '발행', 'leftover-misc', '원고.json'), JSON.stringify({ id: 'leftover-misc' }));
+    const base = dir('xr9');
+    const fake = fakeRadioRunner({ videoId: 'MAINvid0001' });
+    const runNode = (script, args) => {
+      const r = fake.runNode(script, args);
+      if (args[0] === '패키지') touch(path.join(realEp, '발행', '01-synkbrief-youtube', '원고.json'), JSON.stringify({ id: '01-synkbrief-youtube' }));
+      return r;
+    };
+    const r = await runAutoEpisode({ date: '2026-12-05', cardsRoot: radioCards(path.join(base, 'cards'), '2026-12-05'), episodeDir: realEp, stateDir: path.join(base, 'state'), skipShorts: true, log: () => {}, renderThumbImpl: async (o) => { touch(o.outPath, 'jpg'); }, runNode, skipTelegram: true });
+    assert.deepEqual([r.code, r.report.status], [0, 'uploaded']);
+    const pub = fake.calls.filter((c) => c[0].endsWith('sns-발행.js') && c[1] !== '--준비');
+    assert.ok(pub.length >= 2);
+    for (const c of pub) assert.equal(c[c.indexOf('--항목') + 1], '01-synkbrief-youtube', c.join(' '));
+  } finally {
+    fs.rmSync(publishRoot, { recursive: true, force: true });
+    fs.rmSync(outside, { recursive: true, force: true });
+  }
+});
+
+test('XR5(Claude P2-2): QUOTA_RE는 실제 유튜브 할당량 오류만 잡고 「quota」 낱말이 든 다른 오류는 잡지 않는다', async () => {
+  const { QUOTA_RE } = await loadAuto();
+  for (const t of ['403: The request cannot be completed because you have exceeded your quota.', 'reason: quotaExceeded', 'dailyLimitExceeded', 'uploadLimitExceeded', '유튜브 할당량을 초과했습니다', '하루 업로드 한도에 닿았습니다']) assert.ok(QUOTA_RE.test(t), t);
+  for (const t of ['quota project is not set for this credential', 'Quota usage logged: 1600 units', '할당량 확인 중', 'invalid_grant: token expired']) assert.equal(QUOTA_RE.test(t), false, t);
+});
+
+test('XR6(Claude P2-6 · 9:16 OLED): 발행정보 쇼츠 문구는 구간이 0.2초 안으로 맞을 때만 쓰고, 9:16 OLED에는 summaryKo 한 문장만 싣는다', async () => {
+  const h = { id: 'hl_1', startSec: 10, endSec: 55 };
+  assert.equal(I.matchShortInfo([{ id: 'hl_1', title: '옛 문구', startSec: 300, endSec: 345 }], h), null, '구간이 바뀐 낡은 문구');
+  assert.equal(I.matchShortInfo([{ id: 'hl_1', title: '가까움', startSec: 10.15, endSec: 54.9 }], h).title, '가까움');
+  assert.equal(I.matchShortInfo([{ id: 'hl_1', title: '구간 없음' }], h).title, '구간 없음', '구간을 적지 않은 옛 문구는 id로만 맞춘다');
+  assert.equal(I.matchShortInfo([{ id: 'hl_1', title: '' , startSec: 10, endSec: 55 }], h), null);
+  // 발행정보: 구간이 바뀐 하이라이트만 새 문구를 짓고, 그대로인 하이라이트의 문구(사람이 고친 것)는 지킨다
+  const ep = dir('xr6-info');
+  const put = (f, v) => { fs.mkdirSync(path.dirname(path.join(ep, f)), { recursive: true }); fs.writeFileSync(path.join(ep, f), typeof v === 'string' ? v : JSON.stringify(v)); };
+  put('youtube_chapters.txt', '00:00 A\n10:00 B');
+  put('brief.json', { corners: [{ index: 1, motion: '오픈웨이트를 국가 전략으로 삼아야 하나' }, { index: 2, motion: 'AI 기본법 시행을 늦춰야 하나' }] });
+  put('chapters.json', { corners: [{ index: 1, title: '산업 토론', audioStartSec: 0 }, { index: 2, title: '정책 토론', audioStartSec: 600 }] });
+  put('발행정보.json', { title: 't', intro: 'i', chapters: '00:00 A', en: { title: 'T', chapters: '00:00 A' },
+    shorts: [{ id: 'hl_1', title: '사람이 고친 제목 #Shorts', summaryKo: '고친 요약', startSec: 10, endSec: 55 }, { id: 'hl_2', title: '옛 구간 제목 #Shorts', summaryKo: '옛 요약', startSec: 700, endSec: 745 }] });
+  put('highlights.json', [{ id: 'hl_1', startSec: 10, endSec: 55, text: '오픈웨이트를 써야 할까요?', corner: 1 }, { id: 'hl_2', startSec: 800, endSec: 845, text: 'AI 기본법 시행을 늦추는 게 맞을까요?' }]);
+  assert.equal(await cli(['발행정보', ep]), 0);
+  const shorts = C.readJson(path.join(ep, '발행정보.json')).shorts;
+  assert.deepEqual(shorts.map((s) => [s.id, s.title, s.startSec]), [['hl_1', '사람이 고친 제목 #Shorts', 10], ['hl_2', 'AI 기본법 시행을 늦추는 게 맞을까요? #Shorts', 800]]);
+  // 9:16 OLED: summaryKo가 있으면 그 한 문장, 없으면 말줄임 없는 56자 이내 한국어 요점, 그것도 없으면 첫 요점
+  const meta = { 1: { title: '코너', subtitle: '안건', keyPoints: ['Gemma 3n runs fully offline on phones and tablets with 2GB…', '2기가 메모리로 폰에서 오프라인으로 돈다', '셋째'], sourceNote: '출처: research.google' } };
+  assert.deepEqual(I.shortsOledMeta(meta, { summaryKo: '  구글 새 모델이 폰에서\n오프라인으로 돈다는 소식입니다. ' })[1], { title: '코너', subtitle: '안건', keyPoints: ['구글 새 모델이 폰에서 오프라인으로 돈다는 소식입니다.'], sourceNote: '출처: research.google' });
+  assert.deepEqual(I.shortsOledMeta(meta, null)[1].keyPoints, ['2기가 메모리로 폰에서 오프라인으로 돈다']);
+  assert.deepEqual(I.shortsOledMeta({ 1: { keyPoints: ['아주 길게 이어지다가 잘린 요점…'] } }, { summaryKo: '' })[1].keyPoints, ['아주 길게 이어지다가 잘린 요점…']);
+  assert.deepEqual(I.shortsOledMeta({ 1: { sideALabel: 'A', sideBLabel: 'B' } }, null)[1], { sideALabel: 'A', sideBLabel: 'B' }, '요점도 요약도 없으면 비교판 그대로');
+  assert.deepEqual(meta[1].keyPoints.length, 3, '원본 코너 정보는 바꾸지 않는다(16:9 본편은 그대로)');
+  // 쇼츠 명세에 그대로 실린다
+  const sep = dir('xr6-manifest');
+  tone(path.join(sep, 'episode_full.wav'), { sec: 40, freq: 220 });
+  const studio9 = I.buildStudioConfig9x16({ files: { plate9x16Left: 'D:/s/l.jpg', plate9x16Right: 'D:/s/r.jpg', plate9x16Shared: 'D:/s/s.jpg' }, layout9x16: { oledRect: [62, 231, 956, 538] } });
+  const m = K.buildShortsManifest({ episodeDir: sep, highlight: { id: 'hl_1', startSec: 1, endSec: 39 }, sentences: [], cuesKo: [], chapters: { corners: [{ index: 1, title: '코너', audioStartSec: 0 }] },
+    cornerMeta: I.shortsOledMeta(meta, { summaryKo: '한 문장 요약입니다.' }), studio: studio9 }).manifest;
+  assert.deepEqual(m.chapters[0].keyPoints, ['한 문장 요약입니다.']);
+});
+
+test('XR7(GPT P2-2 · Claude P2-9): trimCueTail은 어절 경계에서만 자르고, WEAK_HOOK_START는 「네 가지」 · 「그럼에도」를 감점하지 않는다', () => {
+  assert.equal(K.trimCueTail('결정이 연기된다. 그럼 다음 소식', ['된다.']), '결정이 연기된다. 그럼 다음 소식', '「연기된다.」 안의 「된다.」에서 자르지 않는다');
+  assert.equal(K.trimCueTail('이제 된다. 그럼 다음 소식', ['된다.']), '이제 된다.');
+  assert.equal(K.trimCueTail('"된다." 그럼 다음', ['된다."']), '"된다."', '문장부호 뒤는 경계');
+  assert.equal(K.trimCueTail('확실히 끝났어요. 그럼 다음 소식', ['확실히', '끝났어요.']), '확실히 끝났어요.');
+  for (const t of ['네 가지 이유가 있습니다. 첫째는 비용이에요.', '예 산 편성이 바뀌었습니다.', '그럼에도 이 모델은 폰에서 오프라인으로 돌아갑니다.']) assert.equal(S.WEAK_HOOK_START.test(t), false, t);
+  for (const t of ['네, 그렇죠. 정부가 늦춰야 할까요?', '예. 맞습니다 그건', '그럼 다음 소식으로 넘어가 볼게요.', '그럼요 당연하죠']) assert.equal(S.WEAK_HOOK_START.test(t), true, t);
+  assert.ok(S.hookStartScore('네 가지 이유로 오픈웨이트 모델이 국가 전략의 기반이 되어야 합니다.') > -4);
 });

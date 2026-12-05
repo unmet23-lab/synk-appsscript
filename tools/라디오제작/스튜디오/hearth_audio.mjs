@@ -56,9 +56,11 @@ export function ensureFireLoop({ fireplacePath, outPath = null, ffmpeg = ffmpegB
 
 /**
  * @param {{ voiceWav: string, introIdentWav?: string|null, fireplacePath?: string|null, introOffsetSec?: number, outWav: string,
- *           ffmpeg?: string, ffprobe?: string, seamlessLoop?: boolean, voiceLufs?: number }} o
+ *           ffmpeg?: string, ffprobe?: string, seamlessLoop?: boolean, voiceLufs?: number, fadeInSec?: number, fadeOutSec?: number }} o
+ *   fadeInSec: 목소리 앞머리 페이드인(쇼츠처럼 문장 중간에서 자른 구간의 딸깍 방지). 0이면 넣지 않는다.
+ *   fadeOutSec: 최종 마스터 끝 페이드아웃. 0이면 넣지 않는다. 둘 다 길이(샘플 수)는 바꾸지 않는다.
  */
-export function mixHearthMaster({ voiceWav, introIdentWav = null, fireplacePath = null, introOffsetSec = 6.75, outWav, ffmpeg = ffmpegBin(), ffprobe = ffprobeBin(), seamlessLoop = true, voiceLufs = -16 }) {
+export function mixHearthMaster({ voiceWav, introIdentWav = null, fireplacePath = null, introOffsetSec = 6.75, outWav, ffmpeg = ffmpegBin(), ffprobe = ffprobeBin(), seamlessLoop = true, voiceLufs = -16, fadeInSec = 0, fadeOutSec = 0 }) {
   if (!voiceWav || !fs.existsSync(voiceWav)) throw new Error(`목소리 WAV가 없습니다: ${voiceWav}`);
   if (introIdentWav && !fs.existsSync(introIdentWav)) throw new Error(`인트로 아이덴트가 없습니다: ${introIdentWav}`);
   if (!outWav) throw new Error('outWav가 필요합니다.');
@@ -75,16 +77,20 @@ export function mixHearthMaster({ voiceWav, introIdentWav = null, fireplacePath 
     ? `afade=t=in:st=${FIRE_IN_START}:d=${(introOffsetSec - FIRE_IN_START).toFixed(3)}:curve=qsin`
     : 'afade=t=in:st=0:d=1.5:curve=qsin';
   const st = `aresample=${SR},aformat=sample_fmts=fltp:sample_rates=${SR}:channel_layouts=stereo`;
+  const fadeIn = Number(fadeInSec) > 0 ? `,afade=t=in:st=0:d=${Number(fadeInSec)}:curve=qsin` : '';   // loudnorm 뒤에 걸어야 앞머리가 다시 부풀지 않는다
+  const fadeOut = Number(fadeOutSec) > 0
+    ? `,afade=t=out:st=${Math.max(0, total / SR - Number(fadeOutSec)).toFixed(3)}:d=${Number(fadeOutSec)}:curve=qsin`
+    : '';
 
   const args = [...inputArgs(voiceWav), ...inputArgs(fireLoop, ['-stream_loop', '-1', ...(fireSeek ? ['-ss', String(fireSeek)] : [])])];
   if (introIdentWav) args.push(...inputArgs(introIdentWav));
   const fc = [
-    `[0:a]${st},loudnorm=I=${voiceLufs}:TP=-1.5:LRA=9,${st}${offSamples ? `,adelay=delays=${offSamples}S:all=1` : ''},apad=whole_len=${total},atrim=end_sample=${total}[vo]`,
+    `[0:a]${st},loudnorm=I=${voiceLufs}:TP=-1.5:LRA=9,${st}${fadeIn}${offSamples ? `,adelay=delays=${offSamples}S:all=1` : ''},apad=whole_len=${total},atrim=end_sample=${total}[vo]`,
     `[1:a]asetpts=N/SR/TB,${st},${FIRE_EQ},volume=${FIRE_LEVEL_DB}dB,${fireFade},atrim=end_sample=${total}[fi]`,
   ];
   let mixIn = '[vo][fi]'; let n = 2;
   if (introIdentWav) { fc.push(`[2:a]${st},apad=whole_len=${total},atrim=end_sample=${total}[id]`); mixIn = '[id][fi][vo]'; n = 3; }
-  fc.push(`${mixIn}amix=inputs=${n}:normalize=0:duration=longest,alimiter=limit=0.95:level=disabled:latency=1,atrim=end_sample=${total},aformat=sample_fmts=s16:sample_rates=${SR}:channel_layouts=stereo[m]`);
+  fc.push(`${mixIn}amix=inputs=${n}:normalize=0:duration=longest,alimiter=limit=0.95:level=disabled:latency=1,atrim=end_sample=${total}${fadeOut},aformat=sample_fmts=s16:sample_rates=${SR}:channel_layouts=stereo[m]`);
   fs.mkdirSync(path.dirname(path.resolve(outWav)), { recursive: true });
   const tmp = `${outWav}.tmp.wav`;
   runFfmpeg([...args, '-filter_complex', fc.join(';'), '-map', '[m]', '-ar', String(SR), '-ac', '2', '-c:a', 'pcm_s16le',

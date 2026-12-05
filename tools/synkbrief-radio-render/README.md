@@ -37,7 +37,7 @@ tools/synkbrief-radio-render/target/release/synk-radio-render \
 | `speakerSegments[]` | `startSec`, `endSec`, `speaker`(`host_left`·`host_right`·`host_shared`) |
 | `cueSheet[]` | B-roll 큐. `id`, `startSec`, `durationSec`, `tier`(1·2), `layout`(`single_card`·`split_vs`), `sourceBadge`(필수), `caption`, `assets[]{path, kind(video·image), shortClipPolicy, label}` |
 | `hardsubs[]` | `startSec`, `endSec`, `text`, `speaker`. 9:16, 그리고 `studio.hardsubs16x9: true`인 16:9에서만 그립니다 |
-| `studio` | 16:9 실사 스튜디오 테마(없으면 평면 화면). `theme: "studio3d"`, `plateLeft`·`plateRight`·`plateShared`, `oledRect[x,y,w,h]`, `ledLeft`+`ledLeftRect`, `ledRight`+`ledRightRect`, `dollyVideo`+`dollyRects`(첫 5초 돌리 → 고정. 돌리 중 OLED는 글자를 다시 그리지 않고 고정 판의 완성된 OLED 화면을 프레임별 소수 사각형에 리니어 라이트 Mitchell 바이큐빅으로 줄여 얹으며, 끝 10프레임에 고정 자리로 앉아 마지막 돌리 프레임과 첫 고정 프레임이 픽셀까지 같습니다), `hardsubs16x9`. 모든 경로는 로컬 파일만 받습니다 |
+| `studio` | 실사 스튜디오 테마(없으면 평면 화면). 16:9 본편과 9:16 쇼츠를 함께 받고, 9:16은 1080×1920 기준 좌표(세로 플레이트 `plate_9x16_*`, `studio_layout_9x16.json`)를 씁니다. `theme: "studio3d"`, `plateLeft`·`plateRight`·`plateShared`, `oledRect[x,y,w,h]`, `ledLeft`+`ledLeftRect`, `ledRight`+`ledRightRect`, `dollyVideo`+`dollyRects`(첫 5초 돌리 → 고정. 돌리 중 OLED는 글자를 다시 그리지 않고 고정 판의 완성된 OLED 화면을 프레임별 소수 사각형에 리니어 라이트 Mitchell 바이큐빅으로 줄여 얹으며, 끝 10프레임에 고정 자리로 앉아 마지막 돌리 프레임과 첫 고정 프레임이 픽셀까지 같습니다), `hardsubs16x9`. 모든 경로는 로컬 파일만 받습니다 |
 | `previewAtSec[]` | 미리보기 PNG를 남길 시각 |
 
 ## 지키는 것(설계 v4 §5-4)

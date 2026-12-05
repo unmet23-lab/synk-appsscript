@@ -528,6 +528,43 @@ test('CB12: 다국어 업로드도 AI 합성 표시와 태그를 처음부터 �
   assert.deepEqual(insert.snippet.tags, ['ai', 'radio']);
 });
 
+test('라디오 쇼츠(radio-short): 원고의 accountKey로 계정을 찾고, 다국어 없이 태그 · AI 합성 표시 · 영어 자막만 비공개로 올린다', async () => {
+  const shortManuscript = (extra = {}) => ({ accountKey: 'golden-youtube', format: 'radio-short', caption: '쇼츠 설명', audioLanguage: 'ko', tags: ['Shorts', 'SYNK브리핑', 'AI'],
+    containsSyntheticMedia: true, durationSec: 45.2, ...extra });
+  const f = fixture({ id: '02-golden-youtube-hl1', manuscript: shortManuscript(), files: ['video.mp4', 'subtitles-en.srt'] });
+  const { item } = f;
+  assert.deepEqual([item.id, item.accountKey, item.format, item.tags, item.containsSyntheticMedia, item.durationSec, 'localizations' in item], ['02-golden-youtube-hl1', 'golden-youtube', 'radio-short', ['Shorts', 'SYNK브리핑', 'AI'], true, 45.2, false]);
+  assert.deepEqual(item.errors, [], '쇼츠는 다국어 챕터 검사를 받지 않는다');
+  assert.ok(P.validateItem({ ...item, durationSec: 61 }).includes('쇼츠 길이가 60초를 넘습니다'));
+  assert.deepEqual(P.validateItem({ ...item, durationSec: 60 }), []);
+  // 승인 해시: 쇼츠 태그 · 합성 표시가 바뀌면 다시 승인해야 한다
+  const base = P.publicationHash(item, ACCOUNT, { channelId: 'golden-channel' });
+  assert.notEqual(P.publicationHash({ ...item, tags: ['Shorts'] }, ACCOUNT, { channelId: 'golden-channel' }), base);
+  assert.notEqual(P.publicationHash({ ...item, containsSyntheticMedia: false }, ACCOUNT, { channelId: 'golden-channel' }), base);
+  const yt = fakeYoutube({ scope: 'https://www.googleapis.com/auth/youtube.upload' });
+  const result = await P.youtubeUpload(item, ACCOUNT, CREDENTIAL, { fetchImpl: yt.fetchImpl });
+  assert.deepEqual(yt.calls.map(short), [
+    'POST https://oauth2.googleapis.com/token', 'GET /youtube/v3/channels?part=id,snippet',
+    'POST /upload/youtube/v3/videos?uploadType=resumable', 'PUT https://upload.invalid/session',
+    'POST /upload/youtube/v3/captions?part=snippet',
+  ], '영어 자막 하나만, 썸네일 · 번역 없이');
+  const insert = yt.calls[2].body;
+  assert.deepEqual(insert.status, { privacyStatus: 'private', selfDeclaredMadeForKids: false, containsSyntheticMedia: true });
+  assert.deepEqual(insert.snippet.tags, ['Shorts', 'SYNK브리핑', 'AI']);
+  assert.deepEqual([insert.snippet.defaultLanguage, insert.snippet.defaultAudioLanguage], ['ko', 'ko']);
+  assert.equal(result.state, 'private');
+  // 쇼츠가 아닌 기존 비다국어 항목은 태그 · 합성 표시가 원고에 있어도 보내지 않는다(예전 요청 그대로)
+  const plain = fixture({ manuscript: { tags: ['x'], containsSyntheticMedia: true } });
+  assert.equal('tags' in plain.item, false);
+  const yt2 = fakeYoutube({ scope: 'https://www.googleapis.com/auth/youtube.upload' });
+  await P.youtubeUpload(plain.item, ACCOUNT, CREDENTIAL, { fetchImpl: yt2.fetchImpl });
+  const insert2 = yt2.calls[2].body;
+  assert.deepEqual(insert2.status, { privacyStatus: 'private', selfDeclaredMadeForKids: false });
+  assert.equal('tags' in insert2.snippet, false);
+  // accountKey가 없으면 예전처럼 묶음 이름에서 계정을 읽는다(02-golden-youtube-hl1 → 없는 계정)
+  assert.throws(() => fixture({ id: '02-golden-youtube-hl1', manuscript: shortManuscript({ accountKey: undefined }), files: ['video.mp4'] }), /golden-youtube-hl1 계정이/);
+});
+
 test('CB10: 초안 묶음(draft: true)은 비공개만 되고 공개·예약은 검사와 공개 전환 모두에서 막힌다', async () => {
   const f = fixture({ manuscript: multiManuscript({ draft: true, draftReasons: ['fact_mismatch'] }) });
   const { item } = f;

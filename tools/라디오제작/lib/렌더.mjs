@@ -240,10 +240,7 @@ export function renderEpisode({ episodeDir, encoder = 'auto', pipeFormat = 'yuv4
         studioTheme, introOffsetSec, hearthMixed: hearthOn, renderOptionsKey: optionsKey, ...(intro ? { intro, introNarration: main.introNarration ?? { enabled: !!introNarration } } : {}) };
       writeJsonAtomic(metaFile, meta);
     }
-    const shorts = shortJobs.map(({ id, manifestPath }) => {
-      const r = renderManifest({ ...common, manifestPath, outputPath: at('shorts', `${id}.mp4`), previewDir: preview ? at('shorts', 'frames', id) : null });
-      return { id, episodeWavSha256: wavSha, manifestSha256: sha256File(manifestPath), outputPath: `shorts/${id}.mp4`, mp4Sha256: r.mp4Sha256, bytes: r.bytes, encoder: r.result.encoder ?? encoder, result: r.result };
-    });
+    const shorts = shortJobs.map(({ id, manifestPath }) => renderShort({ at, id, manifestPath, wavSha, common, encoder, preview, overwrite, withHearth, spawnImpl, studioAssets, fireOf, mixHearthImpl, spliceImpl }));
     if (shorts.length) writeJsonAtomic(at('shorts', 'render_results.json'), shorts);
     return { main, meta, shorts };
   });
@@ -308,3 +305,68 @@ function renderStudioMaster({ at, common, previewDir, mp4, encoder, introOn, hea
 }
 // 주입 훅에는 자산을 찾지 못해도 null을 넘긴다(시험이 외부 폴더를 보지 않게).
 function assetsFire(studioAssets, fireOf) { try { return fireOf(); } catch { return null; } }
+
+export const SHORT_META_SCHEMA = 'synkbrief-radio-short-meta/v1';
+export const SHORT_FADE_IN_SEC = 0.08;
+export const SHORT_FADE_OUT_SEC = 0.25;
+/** 이미 같은 조건으로 구운 쇼츠의 meta(소리 · 명세 · 렌더 선택 · 영상 지문이 모두 같을 때). 아니면 null. */
+function finishedShort(mp4, metaFile, { wavSha, manifestSha256, optionsKey }) {
+  let meta;
+  try { meta = readJson(metaFile, null); } catch { return null; }
+  if (!meta || meta.episodeWavSha256 !== wavSha || meta.manifestSha256 !== manifestSha256 || meta.renderOptionsKey !== optionsKey || !fs.existsSync(mp4)) return null;
+  return meta.mp4Sha256 === sha256File(mp4) ? meta : null;
+}
+
+/**
+ * 9:16 쇼츠 한 편. 실사 스튜디오(studio3d) 명세이고 장작불이 켜지면 순수 목소리로 몸통을 렌더한 뒤(마이크 LED가 목소리에만 반응하게)
+ * 장작불 마스터(-17dB, -16 LUFS, 짧은 페이드인 · 페이드아웃)를 만들어 영상은 그대로 복사하고 소리만 바꿔 넣는다.
+ * 같은 조건으로 이미 구운 쇼츠는 건너뛴다(overwrite면 다시 굽는다). 실패하면 옛 쇼츠는 그대로다.
+ */
+function renderShort({ at, id, manifestPath, wavSha, common, encoder, preview, overwrite, withHearth, spawnImpl, studioAssets, fireOf, mixHearthImpl, spliceImpl }) {
+  const manifestSha256 = sha256File(manifestPath);
+  const mp4 = at('shorts', `${id}.mp4`), metaFile = at('shorts', `${id}.meta.json`);
+  const sm = readJson(manifestPath, {}) || {};
+  const studioTheme = sm.studio?.theme === 'studio3d' ? 'studio3d' : 'classic';
+  const hearthOn = studioTheme === 'studio3d' && withHearth !== false
+    && (!!mixHearthImpl || (!spawnImpl && (() => { try { return !!fireOf(); } catch { return false; } })()));
+  const optionsKey = renderOptionsKey({ studioTheme, introOffsetSec: 0, hearthMixed: hearthOn });
+  const base = { id, episodeWavSha256: wavSha, manifestSha256, outputPath: `shorts/${id}.mp4` };
+  const cached = overwrite ? null : finishedShort(mp4, metaFile, { wavSha, manifestSha256, optionsKey });
+  if (cached) return { ...base, mp4Sha256: cached.mp4Sha256, bytes: fs.statSync(mp4).size, encoder: cached.encoder ?? encoder, result: cached.result ?? {}, hearthMixed: !!cached.hearthMixed, durationSec: cached.durationSec ?? null, skipped: true };
+  const previewDir = preview ? at('shorts', 'frames', id) : null;
+  let r;
+  if (!hearthOn) r = renderManifest({ ...common, manifestPath, outputPath: mp4, previewDir });
+  else {
+    const bodyMp4 = at('shorts', `${id}.body.tmp.mp4`), tmpWav = at('shorts', `${id}.master.tmp.wav`), finalTmp = at('shorts', `${id}.final.tmp.mp4`);
+    const temps = [bodyMp4, tmpWav, finalTmp];
+    const drop = () => { for (const f of temps) { try { fs.rmSync(f, { force: true, maxRetries: 5, retryDelay: 100 }); } catch { /* 원래 오류를 가리지 않는다 */ } } };
+    drop();
+    try {
+      // 1) 순수 목소리(hl_N.wav)로 몸통 렌더
+      const body = renderManifest({ ...common, manifestPath, outputPath: bodyMp4, previewDir });
+      // 2) 장작불 마스터
+      const voiceWav = path.resolve(path.dirname(manifestPath), sm.audioWavPath || `${id}.wav`);
+      const fire = assetsFire(studioAssets, fireOf);
+      const o = { voiceWav, fireplacePath: fire, introIdentWav: null, introOffsetSec: 0, fadeInSec: SHORT_FADE_IN_SEC, fadeOutSec: SHORT_FADE_OUT_SEC, outWav: tmpWav };
+      if (mixHearthImpl) mixHearthImpl({ ...o, seamlessLoop: true });
+      else {
+        if (!fire) throw new Error('장작불 소리(fireplace_pd.flac)를 찾지 못했습니다 — --장작소리없음으로 끄거나 스튜디오 자산을 확인하세요.');
+        const files = studioAssets().files;
+        mixHearthMaster({ ...o, seamlessLoop: !!files.fireplace && fire === files.fireplace });
+      }
+      if (!fs.existsSync(tmpWav)) throw new Error(`쇼츠 장작불 마스터 파일이 없습니다: ${tmpWav}`);
+      // 3) 영상은 그대로 복사(-c:v copy)하고 48kHz 스테레오 AAC 192k로 소리를 얹는다
+      const job = { introMp4: null, bodyMp4, audioWav: tmpWav, outMp4: finalTmp };
+      const spliced = spliceImpl ? spliceImpl(job) : spliceIntroBody(job);
+      if (!fs.existsSync(finalTmp) || fs.statSync(finalTmp).size === 0) throw new Error(`쇼츠 합본 결과 파일이 없거나 비었습니다: ${finalTmp}`);
+      r = { outputPath: mp4, mp4Sha256: sha256File(finalTmp), bytes: fs.statSync(finalTmp).size,
+        result: { ...body.result, output: mp4, bodyEncoder: body.result?.encoder ?? null, finalVideoEncoder: 'copy', durationSec: spliced?.durationSec ?? null, steps: ['body', 'hearth', 'splice'] } };
+      renameWithRetry(finalTmp, mp4);
+    } finally { drop(); }
+  }
+  const durationSec = Number.isFinite(r.result?.durationSec) ? r.result.durationSec : null;
+  const meta = { schema: SHORT_META_SCHEMA, episodeWavSha256: wavSha, manifestSha256, renderOptionsKey: optionsKey, mp4Sha256: r.mp4Sha256, bytes: r.bytes, encoder: r.result.encoder ?? encoder, result: r.result,
+    studioTheme, hearthMixed: hearthOn, durationSec, renderedAt: new Date().toISOString() };
+  writeJsonAtomic(metaFile, meta);
+  return { ...base, mp4Sha256: r.mp4Sha256, bytes: r.bytes, encoder: r.result.encoder ?? encoder, result: r.result, hearthMixed: hearthOn, durationSec, skipped: false };
+}
