@@ -1,0 +1,950 @@
+<title>일터 체험 입체 시안</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<style>
+/* VOICE everyday: 한국에 오기 전 일터의 하루를 미리 걸어 보는 체험. 고르는 순간과 기록이 생기는 순간에만 움직인다
+   IDEA 일터마다 단면 미니어처 방 하나를 블렌더로 굽는다. 줄에서 고른 방이 큰 무대에 올라 불이 켜지고 제 일을 한다
+   PICTURE 첫 화면의 큰 무대(고른 방)와 그 아래 열린 일터를 고르는 줄의 작은 방들, 고르면 3초 안의 클립 한 번
+   COLOUR 운영 일터 체험과 같은 밝은 중립 흰 바탕(#f7f7f4)과 먹, 일터 색(호텔 남색, 무역 바다색, 요양 초록, 면세 산호), 내 것은 버터, 길잡이는 짙은 청금석
+   TYPE SUIT 한 벌(가는 300 머리 앞말, 굵은 800 머리, 700 이름과 단추, 500 본문), 숫자는 tabular
+   LAYOUT PC: 위에 머리글 한 줄, 왼쪽에 큰 무대와 그 아래 고르는 줄, 오른쪽에 고른 일터의 하루(소개, 다섯 장면, 시작 단추).
+          유호님이 만족하신 솔리오 첫 팀 고르기(11-23)의 짜임이다. 휴대폰: 제목, 무대, 고르는 줄, 시작 단추, 그 아래 고른 일터의 하루 */
+:root{
+  --ease:cubic-bezier(.2,.8,.2,1); --spring:cubic-bezier(.3,1.35,.4,1);
+  --sans:'SUIT Variable','SUIT',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --meadow:#7DB45A; --lapis:#3D6BC9; --coral:#F96859; --harbor:#2A8C82; --butter:#f6c744;
+  --bar-h:52px;
+  /* 쪽 양옆 여백: 넓은 화면에서는 내용 폭을 1400px 안에 둔다(머리줄과 첫 화면이 같은 가장자리에 선다) */
+  --gutter:max(5vw,16px,calc((100% - 1400px) / 2));
+}
+[hidden]{display:none!important}
+body{margin:0;font-family:var(--sans);font-size:16px;line-height:1.55;letter-spacing:-.01em;-webkit-font-smoothing:antialiased;word-break:keep-all;overflow-wrap:break-word;
+  color-scheme:light;--bg:#f7f7f4;--surface:#ffffff;--surface-2:#ecece8;--ink:#17171a;--ink-2:#3a3a40;--muted:#63636a;--line:#e2e2dd;--accent:#24448C;--btn:#17171a;--btn-ink:#fff;--btn2:#fff;--btn2-ink:#17171a;--shadow:0 1px 0 #dcdcd7,0 10px 24px rgba(20,20,26,.08);
+  background:var(--bg);color:var(--ink)}
+*{box-sizing:border-box}
+img,video{display:block}
+button{font:inherit;color:inherit}
+:focus-visible{outline:2px solid var(--accent);outline-offset:3px;border-radius:10px}
+
+/* ── 검토 막대(제품 화면 밖) ── */
+.review{position:sticky;top:env(safe-area-inset-top,0px);z-index:20;display:flex;align-items:center;gap:14px;min-height:var(--bar-h);padding:6px max(16px,env(safe-area-inset-right,0px)) 6px max(16px,env(safe-area-inset-left,0px));background:rgba(22,22,26,.88);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);color:#f4f4f6}
+body::before{content:"";position:fixed;inset:0 0 auto 0;height:env(safe-area-inset-top,0px);background:#16161a;z-index:21}
+.review .tag{font-size:13px;font-weight:700;letter-spacing:0;white-space:nowrap;opacity:.9}
+.review .sound{order:2;border:0;background:transparent;color:#f4f4f6;font-size:13px;font-weight:600;padding:8px 6px;cursor:pointer;white-space:nowrap;opacity:.85}
+.review .refbtn{order:1;margin-left:auto;border:1px solid rgba(255,255,255,.24);background:transparent;color:#f4f4f6;font-size:13px;font-weight:700;padding:6px 13px;border-radius:999px;cursor:pointer;white-space:nowrap;-webkit-tap-highlight-color:transparent}
+.review .refbtn[aria-expanded=true]{background:#fff;border-color:#fff;color:#17171a}
+/* 참고 칸: 본 것과 가져온 것(제품 화면 밖, 검토 막대와 같은 겉) */
+.refs{position:fixed;z-index:30;top:calc(env(safe-area-inset-top,0px) + var(--bar-h));right:0;bottom:0;width:min(520px,100%);overflow:auto;overscroll-behavior:contain;background:#16161a;color:#f4f4f6;box-shadow:-18px 0 40px rgba(0,0,0,.28);padding:20px max(20px,env(safe-area-inset-right,0px)) calc(28px + env(safe-area-inset-bottom,0px)) 20px}
+.refs-head{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.refs h2{margin:0;font-size:18px;font-weight:800;letter-spacing:-.02em}
+.refs .src{margin:6px 0 16px;font-size:13px;color:rgba(244,244,246,.66)}
+.refs-x{flex:none;border:0;background:rgba(255,255,255,.12);color:#f4f4f6;font-size:13px;font-weight:700;padding:7px 13px;border-radius:999px;cursor:pointer}
+.refs-list{list-style:none;margin:0;padding:0;display:grid;gap:24px}
+.refs-list img{width:100%;height:auto;border-radius:10px;background:#fff}
+.refs-list h3{margin:10px 0 4px;font-size:15px;font-weight:800;letter-spacing:-.01em}
+.refs-list p{margin:3px 0 0;font-size:14px;line-height:1.55;color:rgba(244,244,246,.8)}
+.refs-list p b{display:inline-block;min-width:4.6em;color:#f4f4f6;font-weight:700}
+.groove{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:999px;background:rgba(255,255,255,.12);min-width:0}
+.groove .pill{position:absolute;top:3px;bottom:3px;left:3px;border-radius:999px;background:#fff;box-shadow:0 1px 0 rgba(0,0,0,.08),0 4px 10px rgba(0,0,0,.22);transition:transform .42s var(--spring),width .42s var(--spring)}
+.groove button{position:relative;z-index:1;border:0;background:transparent;padding:6px 12px;border-radius:999px;font-size:13px;font-weight:700;color:rgba(244,244,246,.78);cursor:pointer;white-space:nowrap;transition:color .2s}
+.groove button[aria-pressed=true]{color:#17171a}
+.groove button b{font-weight:800;margin-right:5px}
+@media (max-width:759px){
+  .review{flex-wrap:wrap;gap:6px 10px;padding-top:8px;padding-bottom:8px}
+  .review .tag{display:none}
+  .groove{width:100%}
+  .review .refbtn{order:0;margin-left:0;padding:6px 11px}
+  .refs{top:0;width:100%;z-index:40;padding-top:calc(16px + env(safe-area-inset-top,0px))}
+  .groove button{padding:6px 4px;font-size:12.5px}
+  .review #screens{width:auto;flex:1 1 0}
+  .review .sound{display:none}
+}
+@media (prefers-reduced-motion:reduce){.groove .pill{transition:none}}
+
+/* ── 제품 화면 ── */
+main{min-height:60vh}
+.screen{display:none}
+.screen.on{display:block}
+.brandbar{display:flex;align-items:center;gap:10px;padding:14px max(5vw,16px);font-size:14px;font-weight:700;color:var(--ink-2)}
+.brandbar .logo{display:block;flex:none;height:26px;width:auto}
+.brandbar span.sub{font-weight:500;color:var(--muted)}
+/* 첫 화면의 머리줄: 운영 일터 체험(experiences/path-vr/workday/index.html)의 머리줄과 같은 구성 */
+.sitebar{display:flex;align-items:center;gap:14px;padding:12px var(--gutter);border-bottom:1px solid var(--line)}
+.sitebar .logo{display:block;flex:none;height:28px;width:auto}
+.sitebar nav{margin-left:auto;display:flex;gap:4px;min-width:0}
+.sitebar nav span{padding:8px 14px;border-radius:999px;font-size:14.5px;font-weight:600;color:var(--ink-2);white-space:nowrap}
+.sitebar nav span[aria-current]{background:var(--ink);color:var(--bg)}
+/* 첫 화면: 머리줄과 무대, 고르는 줄이 한 화면을 채워, 다음 띠가 화면 끝에 반쯤 잘려 걸리지 않게 한다 */
+.s1-first{min-height:calc(100svh - var(--review-h,0px));display:flex;flex-direction:column}
+
+/* 장면 상자: 그림과 클립이 같은 자리에 겹친다 */
+.stage{position:relative;width:100%;overflow:hidden;background:var(--surface-2)}
+.stage > img,.stage > video{position:absolute;left:0;top:0;width:100%;height:100%;object-fit:cover}
+.stage > video{opacity:0;transition:opacity .08s linear}
+.stage > video.on{opacity:1}
+
+/* 1 일터 고르기: 머리글 한 줄 아래, 왼쪽에 큰 무대와 그 밑의 고르는 줄, 오른쪽에 고른 일터의 하루(소개, 다섯 장면, 시작 단추).
+   유호님이 만족하신 솔리오 첫 팀 고르기(11-23)의 짜임이다. 줄에서 고른 방이 무대에 올라 불이 켜지고 제 일을 한 뒤, 바닥의 다섯 자리와 오른쪽의 다섯 장면이 같은 때에 밝아진다.
+   무대 폭은 첫 화면 높이에서 머리줄, 머리글, 고르는 줄을 뺀 높이의 4:3이다(--s1-around) */
+.s1-top{--stage-w:calc((100svh - var(--review-h,0px) - var(--s1-around,250px)) * 4 / 3);flex:1 1 auto;display:grid;grid-template-columns:minmax(0,var(--stage-w)) minmax(300px,clamp(300px,32vw,410px));grid-template-areas:"intro intro" "stage side";grid-template-rows:auto 1fr;justify-content:space-between;align-content:center;column-gap:clamp(28px,4vw,72px);padding:0 var(--gutter) 22px}
+.intro{grid-area:intro;padding:clamp(14px,2.4vh,26px) 0 clamp(8px,1.6vh,16px)}
+.col-stage{grid-area:stage;min-width:0;align-self:start}
+.col-side{grid-area:side;min-width:0;align-self:center;padding-block:4px 8px}
+.hero{aspect-ratio:4/3;background:var(--bg)}
+/* 앞 방의 끝 모습 위로 새 방의 클립이 겹쳐 들어온다 */
+.hero > video{transition:opacity .24s var(--ease)}
+/* 구운 탁자의 가장자리를 쪽 바탕에 녹인다(가장자리는 빈 탁자라 방을 가리지 않는다) */
+.hero::after{content:'';position:absolute;inset:0;box-shadow:inset 0 0 22px 12px var(--bg);pointer-events:none}
+.thin{font-weight:300}
+h1{margin:0;font-size:clamp(30px,2.7vw,42px);line-height:1.08;letter-spacing:-.035em;font-weight:800;text-wrap:balance}
+h1 .thin{display:block}
+/* 고르는 줄: 회색 홈 하나에 지금 열린 일터의 작은 방 넷. 무대 아래에서는 방의 좌우 끝에 맞춰 선다. 고른 칸에만 말랑한 흰 판이 떠 있고, 옮길 때 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라온다.
+   곧 열릴 일터는 빈 칸으로도(12-05 셋째 맹검 「덜 만든 시범판」), 첫 화면의 예고 글로도(넷째 맹검 「미완성 준비 중 문구」) 세우지 않고 첫 화면 아래 한 줄로 둔다 */
+.col-stage .pickbox{padding:0 7.5%;margin-top:16px}
+.roster{container-type:inline-size;position:relative;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:2px;padding:5px;border-radius:22px;background:var(--surface-2);box-shadow:inset 0 1px 2px rgba(20,20,26,.07)}
+.jelly{position:absolute;z-index:0;left:0;top:0;width:0;height:0;border-radius:17px;pointer-events:none;background:linear-gradient(180deg,#fff 0%,#fcfcfb 50%,#f1f1ee 100%);box-shadow:0 1px 1px rgba(20,20,26,.07),0 12px 20px -12px rgba(20,20,26,.42),inset 0 1px 0 #fff,inset 0 -3px 6px rgba(20,20,26,.05)}
+.jelly::before{content:'';position:absolute;left:12px;right:12px;top:2px;height:40%;border-radius:14px;background:linear-gradient(180deg,rgba(255,255,255,.9),rgba(255,255,255,0))}
+.token{position:relative;z-index:1;display:block;min-width:0;padding:2px 2px 9px;border:0;border-radius:17px;background:transparent;cursor:pointer;text-align:center;-webkit-tap-highlight-color:transparent}
+/* 칸 그림은 큰 무대 그림(쉬는 모습, 고르면 불 켠 끝 모습)에서 그 일터를 말하는 구석만 4:3으로 잘라 보인다.
+   방 상자째 줄이면 네 칸이 같은 흰 상자로 보였다(12-05 넷째, 다섯째 맹검). --c*는 자를 창을 그림 크기에 대한 비율로 준다 */
+.token .pic{position:relative;display:block;overflow:hidden;aspect-ratio:4/3;border-radius:12px;background:var(--surface-2)}
+.token .pic img{position:absolute;max-width:none;left:var(--cx,0%);top:var(--cy,0%);width:var(--cw,100%);height:var(--ch,100%);transition:opacity .3s var(--ease),transform .25s var(--ease)}
+.token .pic .lit{opacity:0}
+.token[aria-pressed=true] .pic .lit{opacity:1}
+@media (hover:hover){.token[aria-pressed=false]:hover .pic img{transform:scale(1.03)}}
+.token b{display:block;font-size:14px;line-height:1.3;font-weight:700;letter-spacing:-.02em;color:var(--muted);word-break:keep-all;text-wrap:balance;transition:color .25s var(--ease)}
+.token[aria-pressed=true] b{color:var(--ink)}
+.token:focus-visible{outline-offset:-3px;border-radius:17px}
+/* 줄이 넓으면(무대 아래, 태블릿) 칸마다 작은 방을 왼쪽에, 이름을 오른쪽에 둔다 */
+@container (min-width:560px){
+  .token{display:grid;grid-template-columns:minmax(0,47%) minmax(0,1fr);align-items:center;column-gap:10px;padding:5px 8px 5px 5px;text-align:left}
+  .token b{font-size:15px}
+}
+/* 오른쪽: 고른 일터의 하루 */
+.job-occ{margin:0 0 8px;font-size:14px;line-height:1.4;font-weight:700;color:var(--muted)}
+.job-name{margin:0;display:flex;align-items:center;gap:12px;font-size:clamp(32px,3vw,46px);line-height:1.1;font-weight:800;letter-spacing:-.035em}
+.job-name .dot{flex:none;width:11px;height:11px;border-radius:50%;background:var(--job,var(--line));transition:background-color .3s var(--ease)}
+.job-sum{margin:12px 0 0;font-size:17px;line-height:1.55;color:var(--ink-2)}
+/* 고른 일터의 사실 세 줄(만나는 사람, 막히면, 끝나면): 솔리오 첫 팀 고르기의 「일하는 AI, 드는 돈」 줄과 같은 짜임 */
+.spec{margin:18px 0 0;display:grid;gap:7px}
+.spec div{display:grid;grid-template-columns:6.2em minmax(0,1fr);column-gap:12px;align-items:baseline}
+.spec dt{font-size:13.5px;line-height:1.45;font-weight:600;color:var(--muted)}
+.spec dd{margin:0;font-size:15px;line-height:1.45;color:var(--ink-2);text-wrap:balance}
+/* 다섯 장면: 클립의 다섯 빛점이 켜질 때 위에서부터 하나씩 밝아진다. 왼쪽 줄이 일터 색으로 차오른다 */
+.dayline-cap{margin:22px 0 6px;font-size:14px;line-height:1.3;font-weight:700;color:var(--muted)}
+.dayline{list-style:none;margin:0;padding:0;display:grid}
+.dayline li{display:grid;grid-template-columns:26px minmax(0,1fr);align-items:baseline;padding:8px 0 8px 14px;border-left:2px solid var(--line);font-size:16px;line-height:1.35;color:var(--ink-2);transition:border-color .35s var(--ease),color .35s var(--ease)}
+.dayline .n{font-size:13px;font-weight:700;line-height:1.3;color:var(--muted);font-variant-numeric:tabular-nums;transition:color .35s var(--ease)}
+.dayline .t{display:flex;flex-wrap:wrap;align-items:baseline;column-gap:12px;min-width:0}
+.dayline .at{margin-left:auto;font-size:13.5px;color:var(--muted);white-space:nowrap}
+.dayline li.lit{border-left-color:var(--job);color:var(--ink)}
+.dayline li.lit .n{color:var(--ink)}
+.acts{display:flex;flex-wrap:wrap;gap:10px;margin-top:22px}
+.s1 .acts{align-items:center;column-gap:16px;row-gap:8px;margin-top:22px}
+.s1 .btn{box-shadow:none}
+.start-note{margin:0;flex:1 1 14em;font-size:14px;line-height:1.45;color:var(--muted)}
+/* 곧 열릴 일터: 첫 화면 아래 한 줄 */
+.soon-line{margin:0;padding:22px var(--gutter) 0;font-size:14.5px;line-height:1.5;color:var(--muted)}
+.soon-line:empty{display:none}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:50px;padding:0 22px;border:0;border-radius:999px;background:var(--btn);color:var(--btn-ink);font-size:16px;font-weight:700;letter-spacing:-.02em;cursor:pointer;text-decoration:none;box-shadow:0 1px 0 rgba(0,0,0,.12),0 8px 16px rgba(0,0,0,.12);transition:transform .18s var(--ease),box-shadow .18s}
+.btn:hover{transform:translateY(-1px)}
+.btn:active{transform:translateY(1px) scale(.99)}
+.btn[disabled]{opacity:.38;cursor:not-allowed;transform:none}
+.btn.line{background:var(--btn2);color:var(--btn2-ink);box-shadow:inset 0 0 0 1px var(--line),0 4px 10px rgba(0,0,0,.05)}
+
+/* 1 아래: 기록 한 장 · 이어지는 길 */
+.band{padding:56px var(--gutter) 64px}
+.band-in{max-width:1240px;margin:0;display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:48px;align-items:center}
+.band h2{margin:0;font-size:clamp(26px,2.6vw,36px);line-height:1.15;letter-spacing:-.03em;font-weight:800}
+.band p{margin:12px 0 0;color:var(--ink-2);max-width:34em}
+.band .thumb{border-radius:18px;overflow:hidden;box-shadow:var(--shadow);aspect-ratio:1/1;max-width:420px;width:100%;justify-self:end;background:var(--surface-2)}
+.band .thumb img{width:100%;height:100%;object-fit:cover}
+.facts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin-top:22px}
+.fact{padding:14px 16px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.fact b{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.fact span{display:block;margin-top:2px;font-size:15px;font-weight:700}
+.links{display:flex;flex-wrap:wrap;gap:10px;margin-top:20px}
+.chiplink{display:inline-flex;align-items:center;gap:8px;padding:10px 16px;border-radius:12px;background:var(--surface);box-shadow:var(--shadow);font-weight:700;font-size:15px;color:var(--ink);text-decoration:none}
+
+/* 2 맺음 · 3 앱 · 4 고용주: 물체(정사각)와 글 두 단 */
+.pair{max-width:1240px;margin:0 auto;padding:28px max(5vw,16px) 64px;display:grid;grid-template-columns:minmax(0,6fr) minmax(0,5fr);gap:48px;align-items:start}
+.pair .stage{aspect-ratio:1/1;border-radius:22px;box-shadow:var(--shadow)}
+.eyebrow{margin:0 0 6px;font-size:14px;font-weight:700;color:var(--accent);letter-spacing:0}
+h2.big{margin:0;font-size:clamp(30px,3vw,44px);line-height:1.1;letter-spacing:-.035em;font-weight:800}
+.sheet{margin-top:20px;padding:18px 20px;border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.sheet dl{margin:0;display:grid;grid-template-columns:auto minmax(0,1fr);gap:8px 16px;font-size:15px}
+.sheet dt{color:var(--muted);font-weight:600;white-space:nowrap}
+.sheet dd{margin:0;font-weight:600;font-variant-numeric:tabular-nums;min-width:0;overflow-wrap:anywhere}
+.fine{margin:14px 0 0;font-size:14px;color:var(--muted)}
+.status{margin:18px 0 0;padding:12px 16px;border-radius:12px;background:color-mix(in srgb,var(--butter) 26%,var(--surface));font-weight:700;font-size:15px}
+
+/* 동의(처음 한 번) */
+.sheet-back{position:fixed;inset:0;z-index:40;background:rgba(10,10,14,.42);display:none;align-items:flex-end;justify-content:center}
+.sheet-back.on{display:flex}
+.consent{width:min(560px,100%);max-height:calc(100% - 24px);overflow:auto;background:var(--surface);color:var(--ink);border-radius:24px 24px 0 0;padding:24px max(20px,env(safe-area-inset-left,0px)) calc(24px + env(safe-area-inset-bottom,0px));box-shadow:0 -10px 40px rgba(0,0,0,.25);transform:translateY(16px);opacity:0;transition:transform .32s var(--ease),opacity .2s}
+.sheet-back.on .consent{transform:none;opacity:1}
+@media (min-width:760px){.sheet-back{align-items:center}.consent{border-radius:24px}}
+.consent h3{margin:0;font-size:24px;line-height:1.2;letter-spacing:-.03em}
+.consent .ask{margin:6px 0 0;color:var(--muted);font-size:15px}
+.consent table{width:100%;border-collapse:collapse;margin-top:16px;font-size:14.5px}
+.consent th{text-align:left;color:var(--muted);font-weight:600;padding:8px 12px 8px 0;white-space:nowrap;vertical-align:top;border-top:1px solid var(--line)}
+.consent td{padding:8px 0;border-top:1px solid var(--line);font-weight:600}
+fieldset{border:0;margin:18px 0 0;padding:0}
+legend{font-weight:700;font-size:15px;margin-bottom:8px}
+.ages{display:grid;gap:8px}
+.age{display:flex;align-items:center;gap:10px;padding:12px 14px;border-radius:12px;background:var(--surface-2);font-weight:600;cursor:pointer}
+.age input{width:18px;height:18px;accent-color:var(--btn)}
+.guard{display:none;margin-top:10px;align-items:flex-start;gap:10px;font-size:14.5px;font-weight:600}
+.guard.on{display:flex}
+.under{display:none;margin:10px 0 0;font-size:14.5px;color:#b3261e;font-weight:600}
+.under.on{display:block}
+
+/* 3 앱: 방금 남긴 기록이 맨 위에 서고, 확인 주소는 그 기록으로 켠다 */
+.appbar{display:flex;align-items:center;gap:10px;max-width:1240px;margin:0 auto;padding:16px max(5vw,16px) 0;font-weight:700}
+.appbar .back{font-size:20px;line-height:1;color:var(--muted)}
+.recs{list-style:none;margin:18px 0 0;padding:0;display:grid;gap:8px}
+.rec{display:grid;grid-template-columns:4px minmax(0,1fr) auto;gap:12px;align-items:center;padding:12px 14px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.rec .bar{align-self:stretch;border-radius:3px;background:var(--line)}
+.rec[aria-current=true] .bar{background:var(--butter)}
+.rec b{display:block;font-size:15.5px}
+.rec small{display:block;color:var(--muted);font-size:13.5px;font-variant-numeric:tabular-nums}
+.rec .min{font-variant-numeric:tabular-nums;font-weight:700;color:var(--ink-2);font-size:14px;white-space:nowrap}
+.share{margin-top:18px;padding:18px 20px;border-radius:16px;background:var(--surface);box-shadow:var(--shadow)}
+.share h3{margin:0;font-size:18px;letter-spacing:-.02em}
+.share p{margin:6px 0 0;font-size:14.5px;color:var(--muted)}
+.days{margin-top:12px}
+.url{margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2);font-family:ui-monospace,'SFMono-Regular',Consolas,monospace;font-size:13.5px;overflow-wrap:anywhere}
+.chk{display:flex;align-items:center;gap:10px;margin-top:12px;font-weight:600;font-size:15px}
+.chk input{width:18px;height:18px;accent-color:var(--btn)}
+.seg{position:relative;display:inline-grid;grid-auto-flow:column;grid-auto-columns:1fr;padding:3px;border-radius:999px;background:var(--surface-2)}
+.seg .pill{position:absolute;top:3px;bottom:3px;left:3px;border-radius:999px;background:var(--surface);box-shadow:0 1px 0 rgba(0,0,0,.06),0 4px 10px rgba(0,0,0,.12);transition:transform .42s var(--spring)}
+.seg button{position:relative;z-index:1;border:0;background:transparent;padding:8px 16px;border-radius:999px;font-weight:700;font-size:14px;color:var(--muted);cursor:pointer;font-variant-numeric:tabular-nums}
+.seg button[aria-pressed=true]{color:var(--ink)}
+
+/* 4 고용주 */
+.check-state{margin:18px 0 0;font-size:clamp(20px,2vw,26px);line-height:1.35;font-weight:800;letter-spacing:-.025em}
+.check-state .wait{color:var(--muted);font-weight:600}
+.until{margin:8px 0 0;color:var(--muted);font-size:15px}
+.two{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin-top:18px}
+.two section{padding:16px 18px;border-radius:14px;background:var(--surface);box-shadow:var(--shadow)}
+.two h3{margin:0 0 6px;font-size:15px}
+.two ul{margin:0;padding-left:18px;font-size:14.5px;color:var(--ink-2)}
+.own{display:inline-block;margin-left:8px;padding:2px 8px;border-radius:6px;font-size:13px;line-height:1.45;letter-spacing:0;white-space:nowrap;vertical-align:.2em;font-weight:700;background:color-mix(in srgb,var(--accent) 16%,transparent);color:var(--ink)}
+
+/* PC: 머리글은 한 줄 */
+@media (min-width:1000px){h1 .thin{display:inline}}
+/* 낮은 PC 화면(1280×720, 1366×768)에서는 사실 줄과 장면 줄의 틈을 좁혀 시작 단추까지 첫 화면 안에 둔다.
+   또 고르는 줄이 좁아 작은 방이 이름 위에 서며 키가 커지므로, 무대를 그만큼 줄여 줄까지 첫 화면에 든다 */
+@media (min-width:1000px) and (max-height:780px){
+  .s1-top{--s1-around:316px}
+  .spec{margin-top:14px;gap:4px}
+  .dayline-cap{margin-top:16px}
+  .dayline li{padding-block:6px}
+  .s1 .acts{margin-top:16px}
+}
+/* PC보다 좁으면 제목, 무대, 고르는 줄, 고른 일터의 이름과 소개, 시작 단추 순서로 쌓고, 사실 세 줄과 다섯 장면은 시작 단추 아래로 내린다.
+   일터가 무슨 일인지 말하기 전에 시작 단추가 먼저 서지 않게 한다(12-05 다섯째 맹검) */
+@media (max-width:999px){
+  .s1-top{display:flex;flex-direction:column;align-items:stretch;padding:0 0 8px}
+  .col-stage,.col-side{display:contents}
+  .intro{order:1;width:100%;max-width:720px;align-self:center;padding:18px max(5vw,16px) 12px}
+  .hero{order:2;width:min(100%,720px);align-self:center}
+  .pickbox,.col-stage .pickbox{order:3;width:100%;max-width:720px;align-self:center;padding:2px max(5vw,16px) 0}
+  .job-head{order:4;width:100%;max-width:720px;align-self:center;padding:20px max(5vw,16px) 0}
+  .s1 .acts{order:5;width:100%;max-width:720px;align-self:center;margin-top:16px;padding:0 max(5vw,16px)}
+  .job-more{order:6;width:100%;max-width:720px;align-self:center;padding:24px max(5vw,16px) 0}
+  .job-occ{margin-bottom:4px}
+  .job-name{font-size:28px}
+  .job-sum{margin-top:8px;font-size:16px}
+  .spec{margin-top:0;padding-top:20px;border-top:1px solid var(--line)}
+  .soon-line{max-width:720px;margin:0 auto;padding:18px max(5vw,16px) 0}
+  /* 쌓을 때는 무대 위아래를 방 가까이 덜어 내므로, 가장자리 녹임을 얇게 해 방의 테와 받침 그림자를 덮지 않는다 */
+  .hero::after{box-shadow:inset 0 0 10px 2px var(--bg)}
+}
+/* 높이가 낮은 쌓는 화면(작은 휴대폰, 낮은 태블릿 창)에서는 시작 단추가 첫 화면에 들게 고르는 줄 바로 아래에 두고, 이름과 소개는 그 아래로 내린다 */
+@media (max-width:999px) and (max-height:760px){
+  .job-head{order:6;padding-top:26px}
+  .job-more{order:7}
+}
+/* 좁은 창에서는 무대 폭을 화면 높이에 맞춰 고르는 줄과 시작 단추까지 첫 화면에 둔다. 그림 가장자리가 쪽 바탕과 같은 색이라 좁아져도 이음이 보이지 않는다(--hero-k는 무대의 가로 대 세로) */
+@media (min-width:600px) and (max-width:999px){
+  .hero{width:clamp(min(100%,480px),calc((100svh - var(--review-h,0px) - var(--s1-rest,420px)) * var(--hero-k,1.3333)),min(100%,720px))}
+}
+/* 760 위로는 고르는 줄이 넓은 칸(작은 방과 이름이 옆으로)이 되어 높이가 조금 준다 */
+@media (min-width:760px) and (max-width:999px){.hero{--s1-rest:400px}}
+/* 높이가 넉넉한 쌓는 창은 이름과 소개가 시작 단추 앞에 서므로(높이 760 아래 규칙의 반대), 무대가 그만큼 덜 차지한다 */
+@media (min-width:600px) and (max-width:999px) and (min-height:761px){.hero{--s1-rest:520px}}
+@media (max-width:759px){
+  .sitebar{gap:10px;padding-block:10px}
+  .sitebar .logo{height:24px}
+  .sitebar nav span{padding:7px 12px;font-size:13.5px}
+  h1{font-size:30px}
+  .intro{padding:14px max(5vw,16px) 8px}
+  .s1 .acts{margin-top:12px}
+  .s1 .acts .btn{flex:1 1 100%}
+  .start-note{flex-basis:100%}
+  .band{padding:36px max(5vw,16px) 44px}
+  .band-in{grid-template-columns:minmax(0,1fr);gap:20px}
+  .band .thumb{justify-self:stretch;max-width:none}
+  .facts{grid-template-columns:minmax(0,1fr)}
+  .pair{grid-template-columns:minmax(0,1fr);gap:22px;padding-top:12px}
+  /* 휴대폰에서는 장면의 위아래 빈 벽을 덜어(4:3) 남기기 단추가 첫 화면 안에 들게 한다 */
+  .pair .stage{border-radius:18px;aspect-ratio:4/3}
+  .two{grid-template-columns:minmax(0,1fr)}
+  .acts .btn{flex:1 1 auto}
+}
+/* 휴대폰에서는 네 칸을 한 줄에 우겨넣지 않고 두 칸 두 줄로 둔다. 칸마다 그림 옆에 이름이 서서 긴 이름이 두 줄이 돼도 칸 높이가 같다(12-05 다섯째 맹검).
+   600 위의 좁은 창은 줄이 넓어 네 칸 한 줄이 들어간다(두 줄이면 칸이 커져 시작 단추가 첫 화면 밖으로 밀린다) */
+@media (max-width:599px){
+  .roster{grid-template-columns:repeat(2,minmax(0,1fr));gap:3px;border-radius:22px;padding:5px}
+  .token{display:grid;grid-template-columns:minmax(0,48%) minmax(0,1fr);align-items:center;column-gap:10px;padding:5px 8px 5px 5px;text-align:left}
+  .token .pic{border-radius:11px}
+  .token b{font-size:14px}
+}
+/* 작은 휴대폰(높이 760 아래)에서도 시작 단추가 첫 화면 안에 들게 줄인다 */
+@media (max-width:759px) and (max-height:760px){
+  .sitebar{padding-block:8px}
+  h1{font-size:26px}
+  .intro{padding:10px max(5vw,16px) 6px}
+  .s1 .acts{margin-top:10px}
+}
+/* 작은 휴대폰에서는 무대를 위아래로 자르지 않고 통째로 줄인다(방의 테와 받침이 잘리지 않는다) */
+@media (max-width:599px) and (max-height:760px){.hero{width:min(100%,calc(42svh * var(--hero-k,1.3333)))}}
+@media (prefers-reduced-motion:reduce){*{transition-duration:0s!important}}
+</style>
+
+<header class="review" aria-label="시안 고르기">
+  <span class="tag">일터 체험 입체 시안</span>
+  <div class="groove" id="dirs" role="group" aria-label="방향"><span class="pill" aria-hidden="true"></span></div>
+  <button class="refbtn" id="refbtn" type="button" aria-expanded="false" aria-controls="refs">참고</button>
+  <div class="groove" id="screens" role="group" aria-label="화면"><span class="pill" aria-hidden="true"></span></div>
+  <button class="sound" id="sound" type="button" aria-pressed="true">소리 켬</button>
+</header>
+<aside class="refs" id="refs" aria-labelledby="refs-title" hidden>
+  <div class="refs-head"><h2 id="refs-title">참고한 것</h2><button class="refs-x" id="refs-x" type="button">닫기</button></div>
+  <p class="src">Recent에 올라온 움직임을 열 장면으로 잘라 봤어요. 남의 화면이라 이 시안 안에서만 보여요.</p>
+  <ol class="refs-list" id="refs-list"></ol>
+</aside>
+
+<main id="main">
+  <!-- 1 일터 고르기 -->
+  <section class="screen s1" id="s1" aria-labelledby="s1-title">
+    <div class="s1-first">
+    <header class="sitebar"><img class="logo" src="logo-path-320.webp" alt="SYNK PATH" width="320" height="108"><nav aria-label="체험"><span aria-current="page">일터 체험</span><span>면접 연습</span></nav></header>
+    <div class="s1-top">
+      <div class="intro">
+        <h1 id="s1-title"><span class="thin">가기 전에,</span> 일터의 하루를 걸어 봐요</h1>
+      </div>
+      <div class="col-stage">
+        <div class="stage hero" id="s1-stage">
+          <img id="s1-still" alt="">
+          <video id="s1-clip" muted playsinline preload="auto" aria-hidden="true"></video>
+        </div>
+        <div class="pickbox">
+          <div class="roster" id="s1-roster" role="group" aria-label="일터 고르기"><span class="jelly" aria-hidden="true"></span></div>
+        </div>
+      </div>
+      <div class="col-side">
+        <div class="job-head" aria-live="polite">
+          <p class="job-occ" id="p-occ"></p>
+          <h2 class="job-name"><span class="dot" aria-hidden="true"></span><span id="p-role"></span></h2>
+          <p class="job-sum" id="p-sum"></p>
+        </div>
+        <div class="job-more">
+          <dl class="spec" id="p-spec"></dl>
+          <h3 class="dayline-cap" id="p-days-cap">오늘 걸을 다섯 장면</h3>
+          <ol class="dayline" id="p-days" aria-labelledby="p-days-cap"></ol>
+        </div>
+        <div class="acts"><button class="btn" type="button" id="p-start">하루 시작하기</button><p class="start-note" id="p-note"></p></div>
+      </div>
+    </div>
+    </div>
+    <p class="soon-line" id="s1-soon"></p>
+    <div class="band">
+      <div class="band-in">
+        <div>
+          <h2>끝나면 기록 한 장을 받아요</h2>
+          <p>어느 장면을 마쳤는지, 한국어로 무엇을 해냈는지, 무엇을 골랐는지가 한 장에 남아요. 점수나 합격 판정은 없어요.</p>
+          <div class="facts">
+            <div class="fact"><b>남는 곳</b><span>원하면 내 SYNK 계정</span></div>
+            <div class="fact"><b>고용주에게</b><span>내가 켠 주소로만</span></div>
+            <div class="fact"><b>남기지 않아도</b><span>PDF로 받기</span></div>
+          </div>
+          <div class="links">
+            <a class="chiplink" href="#" data-go="2">맺음 화면 보기</a>
+            <span class="chiplink" aria-disabled="true">체험 뒤 면접 연습으로</span>
+            <span class="chiplink" aria-disabled="true">유학 앱 「내 길」로</span>
+          </div>
+        </div>
+        <div class="thumb"><img id="band-img" alt="기록 한 장이 생긴 모습" loading="lazy"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2 맺음 -->
+  <section class="screen s2" id="s2" aria-labelledby="s2-title">
+    <div class="brandbar"><img class="logo" src="logo-path-320.webp" alt="SYNK PATH" width="320" height="108">일터 체험 <span class="sub" id="s2-sub"></span></div>
+    <div class="pair">
+      <div class="stage" id="s2-stage">
+        <img id="s2-still" alt="">
+        <video id="s2-clip" muted playsinline preload="auto" aria-hidden="true"></video>
+      </div>
+      <div>
+        <p class="eyebrow">하루를 마쳤어요</p>
+        <h2 class="big" id="s2-title">기록 한 장이 생겼어요</h2>
+        <div class="sheet">
+          <dl>
+            <dt>이름</dt><dd>응우옌 티 마이</dd>
+            <dt>일터</dt><dd id="r-job"></dd>
+            <dt>마친 장면</dt><dd id="r-scenes"></dd>
+            <dt>한국어로 한 일</dt><dd id="r-ko"></dd>
+            <dt>날짜</dt><dd id="r-date"></dd>
+            <dt>기록 번호</dt><dd id="r-code"></dd>
+          </dl>
+        </div>
+        <div class="acts">
+          <button class="btn" type="button" id="keep">내 계정에 남기기</button>
+          <button class="btn line" type="button" id="pdf">PDF로 받기</button>
+        </div>
+        <p class="fine">남기지 않아도 체험과 PDF는 그대로 쓸 수 있어요.</p>
+        <p class="status" id="kept" hidden>내 계정에 남겼어요. <a href="#" data-go="3" style="color:inherit">유학 앱에서 보기</a></p>
+      </div>
+    </div>
+  </section>
+
+  <!-- 3 유학 앱 -->
+  <section class="screen s3" id="s3" aria-labelledby="s3-title">
+    <div class="appbar"><span class="back" aria-hidden="true">‹</span>내 계정</div>
+    <div class="pair">
+      <div class="stage" id="s3-stage"><img id="s3-still" alt=""></div>
+      <div>
+        <p class="eyebrow">계정에 남긴</p>
+        <h2 class="big" id="s3-title">일터 체험 기록</h2>
+        <ul class="recs" id="recs"></ul>
+        <div class="share" id="share"></div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4 고용주 확인 -->
+  <section class="screen s4" id="s4" aria-labelledby="s4-title">
+    <div class="brandbar"><img class="logo" src="logo-path-320.webp" alt="SYNK PATH" width="320" height="108"><span class="sub">일터 체험 기록 확인</span></div>
+    <div class="pair">
+      <div class="stage" id="s4-stage">
+        <img id="s4-still" alt="">
+        <video id="s4-clip" muted playsinline preload="auto" aria-hidden="true"></video>
+      </div>
+      <div>
+        <p class="eyebrow">일터 체험 기록 확인</p>
+        <h2 class="big" id="s4-title">응우옌 티 마이 <span class="own">본인이 적음</span></h2>
+        <p class="check-state" id="check-state" aria-live="polite"><span class="wait">기록을 확인하고 있습니다.</span></p>
+        <p class="until" id="s4-until"></p>
+        <div class="sheet">
+          <dl>
+            <dt>일터</dt><dd id="s4-job"></dd>
+            <dt>마친 장면</dt><dd id="s4-scenes"></dd>
+            <dt>한국어로 한 일</dt><dd id="s4-ko"></dd>
+            <dt>고른 것</dt><dd id="s4-chose"></dd>
+            <dt>계정에 남긴 날</dt><dd>2026년 12월 1일</dd>
+          </dl>
+        </div>
+        <div class="two">
+          <section><h3>SYNK가 확인하는 것</h3><ul><li>계정에 남긴 뒤로 기록이 바뀌지 않았는지</li><li>계정에 남긴 날</li><li>일터와 장면, 고른 문장이 SYNK 체험에 실제로 있는 것인지</li></ul></section>
+          <section><h3>SYNK가 확인하지 않는 것</h3><ul><li>실제로 한 말의 내용</li><li>한국어 실력과 일하는 기술</li><li>채용에 맞는지</li><li>이름과 본인이 적은 값이 사실인지</li></ul></section>
+        </div>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="sheet-back" id="consent-back">
+  <div class="consent" role="dialog" aria-modal="true" aria-labelledby="c-title" tabindex="-1" id="consent">
+    <p class="eyebrow">처음 한 번만 물어요</p>
+    <h3 id="c-title">일터 체험 기록을 내 계정에 남길까요?</h3>
+    <p class="ask">PATH 유학 앱에 지금 로그인한 계정으로 남아요.</p>
+    <table>
+      <tr><th>남기는 것</th><td>기록 한 장(이름, 고른 것, 적은 글 포함)</td></tr>
+      <tr><th>남는 곳</th><td>내 SYNK 계정</td></tr>
+      <tr><th>지워지는 때</th><td>내가 지울 때나 계정을 지울 때</td></tr>
+      <tr><th>고용주에게</th><td>SYNK가 먼저 보내지 않아요. 확인 주소는 내가 켤 때만 열려요.</td></tr>
+    </table>
+    <fieldset>
+      <legend>나이</legend>
+      <div class="ages">
+        <label class="age"><input type="radio" name="age" value="adult">만 18세 이상</label>
+        <label class="age"><input type="radio" name="age" value="teen">만 14~17세</label>
+        <label class="age"><input type="radio" name="age" value="under14">만 14세 미만</label>
+      </div>
+      <label class="guard" id="guard"><input type="checkbox" id="guardian">보호자가 이 기록을 계정에 남기는 데 동의했어요</label>
+      <p class="under" id="under">만 14세 미만은 계정에 남길 수 없어요. 체험 화면으로 돌아가 PDF로 받아 두세요.</p>
+    </fieldset>
+    <div class="acts">
+      <button class="btn" type="button" id="agree" disabled>동의하고 남기기</button>
+      <button class="btn line" type="button" id="c-cancel">남기지 않고 돌아가기</button>
+    </div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // 12-05 「이게 최선이야?」 뒤로 방향은 하나(일터 미니어처)만 남겼다. 가(하루의 줄)와 나(출근 명찰)는 고르는 화면이 목록 짜임이라 접었다
+  const DIRS = [
+    { key: 'da', name: '다', title: '일터 미니어처' },
+  ];
+  const SCREENS = [['1', '고르기'], ['2', '맺음'], ['3', '앱 기록'], ['4', '고용주']];
+  // 일터는 유호님이 정한 차례(12-05: 호텔 프런트, 해외영업과 무역, 그 뒤 나머지)로 선다. manifest에 order가 있으면 그것을 따른다
+  const ORDER = ['hotel-front', 'trade-office', 'care-home', 'duty-free', 'medical-coordinator', 'customer-care'];
+  // occ는 직업 이름(index.json의 role), sum은 index.json의 짧은 소개, places는 job.json에서 장면마다 서는 자리, meet는 job.json cast로 센 만나는 사람이다.
+  // crop은 고르는 칸에 보일 큰 무대 그림의 구석([x, y, 너비, 높이], 그림에 대한 비율. 너비와 높이가 같으면 1600×1200에서 4:3 창이 된다).
+  // 넷째 장면의 일터 자료 이름 「오후」는 시간만 말해 세 번의 맹검에서 「마감이 허술하다」고 읽혔다. 시안은 그 장면에서 하는 일로 부르고, 받아 주시면 job.json 이름도 같이 바꾼다
+  const JOBS = {
+    'hotel-front': { role: '호텔 프런트', occ: '호텔 접수사무원', title: '호텔 프런트의 하루', min: 20, color: 'var(--lapis)', sum: '체크인과 체크아웃을 맡아 손님을 맞아요. 친절과 규칙 사이에서 골라요.', meet: '선배와 동료 셋, 손님 일곱 명', crop: [0.2625, 0.1917, 0.575, 0.575], places: ['프런트 데스크', '프런트 데스크', '프런트 데스크', '로비', '프런트 데스크'], days: ['출근과 인계', '아침 체크아웃', '이른 체크인', '로비의 부탁과 전화', '교대 인계'], alt: '불이 켜진 호텔 프런트 미니어처 방. 남색 프런트 데스크 위에 탁상등과 종, 열쇠 카드가 있고, 데스크 앞에 노란 여행 가방, 오른쪽에 로비 소파가 놓여 있으며, 바닥의 다섯 자리가 밝게 켜져 있다.' },
+    'trade-office': { role: '해외영업과 무역', occ: '해외영업원, 무역 사무원', title: '해외영업과 무역의 하루', min: 17, color: 'var(--harbor)', sum: '회의에서 지시를 받고, 해외 거래처와 연락하고, 상사에게 보고해요.', meet: '팀장과 대리, 바이어, 포워더, 학교 선배', crop: [0.169, 0.158, 0.556, 0.556], places: ['회의실', '내 자리', '내 자리', '탕비실', '출고 창고'], days: ['아침 회의', '견적서', '바이어 전화', '선배의 부탁과 배 고르기', '서류와 하루 보고'], alt: '불이 켜진 해외영업과 무역 사무실 미니어처 방. 창 너머로 크레인이 선 항구와 컨테이너선이 보이고, 장 위에 화장품 병과 수출 상자가, 책상 모니터에 뱃길 선이 있으며, 바닥의 다섯 자리가 밝게 켜져 있다.' },
+    'care-home': { role: '요양보호사', occ: '요양보호사', title: '요양보호사의 하루', min: 15, color: 'var(--meadow)', sum: '어르신 두 분을 맡아 하루를 보내요. 건네는 말에 답하고, 갈림길에서 골라요.', meet: '선배와 밤 근무 동료, 어르신 두 분', crop: [0.28, 0.13, 0.5, 0.5], places: ['사무실 앞', '간호사실', '생활실 햇살방', '식당 겸 프로그램실', '간호사실'], days: ['출근', '아침 인계', '아침 인사와 식사', '식당의 두 어르신', '저녁 인계'], alt: '불이 켜진 요양보호사 방 미니어처. 초록 이불을 덮은 침대와 창가의 찻잔, 기록을 뽑는 작은 인쇄기가 있고, 바닥의 다섯 자리가 밝게 켜져 있다.' },
+    'duty-free': { role: '면세점 판매', occ: '면세점 판매사무원', title: '면세점 판매의 하루', min: 19, color: 'var(--coral)', sum: '외국인 손님에게 물건을 안내하고, 면세 규칙을 지키며 팔아요.', meet: '선배와 층 매니저, 손님 셋', crop: [0.169, 0.15, 0.606, 0.606], places: ['직원 대기실', '계산대', '계산대', '스킨케어 진열대', '계산대'], days: ['출근과 조회', '문을 열자마자', '같은 말을 쓰는 손님', '오후 손님', '마감'], alt: '불이 켜진 면세점 판매 미니어처 방. 화장품 진열장과 유리 진열대, 빨간 쇼핑백이 놓인 계산대 사이로 바닥의 다섯 자리가 밝게 켜져 있다.' },
+    'medical-coordinator': { role: '의료 코디네이터', title: '의료 코디네이터의 하루', min: 22, soon: true },
+    'customer-care': { role: '고객상담', title: '고객상담의 하루', min: 33, soon: true },
+  };
+  // 오른쪽 칸 사실 줄 가운데 둘은 네 일터가 같다(job.json hintLanguages가 모두 mn, vi, en이고, 끝나면 맺음의 기록 한 장을 받는다)
+  const HINT_LINE = '몽골어, 베트남어, 영어 힌트를 볼 수 있어요';
+  const END_LINE = '내 이름과 고른 일이 적힌 기록 한 장을 받아요';
+  // 맺음, 앱 기록, 고용주 화면의 본보기 기록(방금 마친 하루). 고른 것은 그 일터 마지막 보고에서 실제로 고를 수 있는 일이고, 까닭은 배우는 사람이 적은 글이다
+  const SAMPLE = {
+    'hotel-front': { min: 21, spoken: 13, typed: 2, extra: '예시 문장 1번', code: 'K7PD2R', chose: '교대 인계에서 방 번호를 알려 드린 일을 저녁 근무자에게 넘겼어요.', why: '제 실수도 다음 근무자가 알아야 해요' },
+    'trade-office': { min: 17, spoken: 5, typed: 1, extra: '메모 3번', code: 'B8LW5N', chose: '하루 보고에서 3일 출항이 어렵다는 것을 팀장님께 보고했어요.', why: '가장 빠른 배가 10일 배예요' },
+    'care-home': { min: 16, spoken: 5, typed: 1, extra: '예시 문장 1번', code: 'H4NW8C', chose: '저녁 인계에서 비틀거리신 일을 보고에 넣었어요.', why: '넘어질 뻔한 것도 알려야 해요' },
+    'duty-free': { min: 18, spoken: 6, typed: 1, extra: '예시 문장 1번', code: 'M3QX9T', chose: '마감에서 여권 세 개로 크림 여섯 개를 사려던 손님 일을 매니저에게 알렸어요.', why: '되팔려는 손님일 수 있어요' },
+  };
+  const DATES = ['2026년 12월 1일', '2026년 11월 28일', '2026년 11월 24일'];
+  // 처음 구운 앱 기록 그림(s3-records.jpg)의 서랍에 선 카드 셋
+  const FIRST_CARDS = ['care-home', 'hotel-front', 'duty-free'];
+  // 그 순간의 소리가 클립의 어느 때에 나는지(초). 일터마다 할 일의 소리는 manifest의 act가 더한다
+  const BEATS = { pick: [['switch', .15], ['hum', .25]], record: [['print', .2]], keep: [['slide', .2], ['thud', 1.3]], check: [['chime', .35]] };
+
+  const $ = (id) => document.getElementById(id);
+  const phoneQ = matchMedia('(max-width: 759px)');
+  const stackQ = matchMedia('(max-width: 999px)');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  const S = { dir: 'da', screen: '1', picked: null, run: null, consented: false, kept: false, share: 'off', days: 30, adult: false, sound: true };
+  const cache = {}, preloaded = new Set();
+  let ac = null, jellyAt = null, dotTimers = [];
+
+  /* ── 소리: 처음 누르기 전에는 만들지도 않는다 ── */
+  function audio() { if (!S.sound) return null; if (!ac) { try { ac = new (window.AudioContext || window.webkitAudioContext)(); } catch { ac = null; } } return ac; }
+  function env(ctx, gain, a, d) { const g = ctx.createGain(); const t = ctx.currentTime; g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(gain, t + a); g.gain.exponentialRampToValueAtTime(0.0001, t + a + d); g.connect(ctx.destination); return g; }
+  function noise(ctx, dur, freq, q, gain, sweepTo) {
+    const n = ctx.createBufferSource(), len = Math.ceil(ctx.sampleRate * dur), buf = ctx.createBuffer(1, len, ctx.sampleRate), ch = buf.getChannelData(0);
+    for (let i = 0; i < len; i++) ch[i] = Math.random() * 2 - 1;
+    n.buffer = buf; const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
+    if (sweepTo) f.frequency.exponentialRampToValueAtTime(sweepTo, ctx.currentTime + dur);
+    n.connect(f); f.connect(env(ctx, gain, 0.005, dur)); n.start(); n.stop(ctx.currentTime + dur + 0.05);
+  }
+  function tone(ctx, freq, dur, gain, type = 'sine', to) {
+    const o = ctx.createOscillator(); o.type = type; o.frequency.value = freq;
+    if (to) o.frequency.exponentialRampToValueAtTime(to, ctx.currentTime + dur);
+    o.connect(env(ctx, gain, 0.01, dur)); o.start(); o.stop(ctx.currentTime + dur + 0.05);
+  }
+  const SOUNDS = {
+    tap: (c) => { tone(c, 520, 0.05, 0.05, 'triangle'); noise(c, 0.03, 1800, 3, 0.04); },
+    click: (c) => { tone(c, 900, 0.035, 0.06, 'square'); noise(c, 0.04, 3200, 4, 0.05); },
+    chime: (c) => { tone(c, 880, 0.9, 0.035); setTimeout(() => tone(c, 1320, 0.8, 0.025), 90); },
+    slide: (c) => noise(c, 0.5, 1200, 0.8, 0.035, 700),
+    switch: (c) => { tone(c, 1400, 0.02, 0.05, 'square'); noise(c, 0.03, 2500, 5, 0.04); },
+    hum: (c) => tone(c, 110, 1.2, 0.012, 'sine'),
+    print: (c) => { for (let i = 0; i < 9; i++) setTimeout(() => noise(c, 0.11, 1500 + (i % 2) * 300, 4, 0.03), i * 180); },
+    thud: (c) => tone(c, 140, 0.18, 0.06, 'sine', 70),
+    bell: (c) => { tone(c, 2093, 1.1, 0.028); tone(c, 3136, 0.6, 0.01); },
+    stamp: (c) => { tone(c, 180, 0.12, 0.06, 'sine', 90); noise(c, 0.05, 900, 2, 0.05); },
+    scan: (c) => tone(c, 1760, 0.09, 0.03, 'square'),
+    page: (c) => noise(c, 0.25, 2400, 0.9, 0.03, 4200),
+  };
+  let beatTimers = [];
+  function beats(moment, extra = []) {
+    beatTimers.forEach(clearTimeout); beatTimers = [];
+    const ctx = audio(); if (!ctx) return;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    for (const [name, at] of [...(BEATS[moment] || []), ...extra]) if (SOUNDS[name]) beatTimers.push(setTimeout(() => { try { SOUNDS[name](ctx); } catch { /* 소리는 없어도 된다 */ } }, at * 1000));
+  }
+
+  /* ── 자료 ── */
+  async function manifest(dir) {
+    if (!cache[dir]) cache[dir] = fetch(dir + '/manifest.json').then((r) => { if (!r.ok) throw new Error('manifest'); return r.json(); }).catch(() => null);
+    return cache[dir];
+  }
+  const url = (name) => (name ? S.dir + '/' + name : '');
+  // 맺음, 앱 기록, 고용주 그림은 일터별로 굽는다. 고른 일터의 판이 있으면 그 일터를, 없으면 호텔 프런트, 그것도 없으면 처음 구운 요양보호사 판을 쓴다
+  const runFor = (m, id) => { const s2 = m?.s2 || {}; if (s2.record) return 'care-home'; return s2[id] ? id : s2['hotel-front'] ? 'hotel-front' : 'care-home'; };
+  const runOf = (m) => S.run || runFor(m, m?.s1?.default || ORDER[0]);
+  const forRun = (sec, run) => (!sec ? null : sec.record || sec.clip || sec.still ? sec : sec[run] || sec['care-home'] || null);
+  const until = () => (S.days === 7 ? '2026년 12월 8일' : S.days === 30 ? '2026년 12월 31일' : '2027년 3월 1일');
+
+  /* ── 클립: 그림 위에서 재생하고 끝 모습에서 멈춘다 ── */
+  function play(video, still, clip, end, moment, done, opts = {}) {
+    const run = (video._run = (video._run || 0) + 1);
+    let started = false;
+    video.classList.remove('on');
+    // 끝 그림(클립의 마지막 장면과 같다)을 다 받은 뒤에 클립 층을 내린다. 그사이 다른 클립이 시작했으면 손대지 않는다.
+    const settle = () => {
+      if (!end) { if (video._run === run) video.classList.remove('on'); return; }
+      still.src = url(end);
+      (still.decode ? still.decode() : Promise.resolve()).catch(() => {}).then(() => { if (video._run === run) video.classList.remove('on'); });
+    };
+    if (!clip || reduced.matches) { settle(); beats(moment, opts.extra); done && done(); return; }
+    video.src = url(clip);
+    video.currentTime = 0;
+    video.onplaying = () => { if (video._run !== run) return; video.classList.add('on'); if (!started) { started = true; opts.onStart && opts.onStart(video); } };
+    video.onended = () => { if (video._run !== run) return; settle(); done && done(); };
+    const go = video.play();
+    if (go && go.catch) go.catch(() => { if (video._run !== run) return; settle(); done && done(); });
+    beats(moment, opts.extra);
+  }
+
+  /* ── 검토 막대 ── */
+  function groove(el, items, current, onPick) {
+    el.querySelectorAll('button').forEach((b) => b.remove());
+    for (const [key, label, strong] of items) {
+      const b = document.createElement('button'); b.type = 'button'; b.dataset.key = key; b.setAttribute('aria-pressed', String(key === current));
+      if (strong) { const s = document.createElement('b'); s.textContent = strong; b.append(s, document.createTextNode(label)); } else b.textContent = label;
+      b.addEventListener('click', () => onPick(key)); el.append(b);
+    }
+    requestAnimationFrame(() => movePill(el));
+  }
+  function movePill(el) {
+    const on = el.querySelector('button[aria-pressed=true]'), pill = el.querySelector('.pill');
+    if (!on || !pill) return;
+    pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft - 3}px)`;
+  }
+
+  /* ── 1 일터 고르기 ── */
+  // 쌓는 화면(휴대폰과 좁은 창)에서는 네 무대의 방이 다 들어가는 세로 띠만 남겨, 고르는 줄과 시작 단추가 첫 화면 안에 들게 한다.
+  // rect는 쉬는 모습의 방 상자이고 클립은 방 쪽으로 2.5% 다가가므로(위아래로 각 1.1%), 위는 3%, 받침 그림자가 있는 아래는 3.5%를 남긴다
+  function heroView(s) {
+    const W = s.w || 1600, H = s.h || 1200, n = (r) => (r.some((x) => x > 1) ? [r[0] / W, r[1] / H, r[2] / W, r[3] / H] : r);
+    const rects = Object.values(s.hero || {}).map((v) => v.rect).filter((r) => Array.isArray(r) && r.length === 4).map(n);
+    if (!rects.length) return [0, 1];
+    const y0 = Math.max(0, Math.min(...rects.map((r) => r[1])) - 0.03), y1 = Math.min(1, Math.max(...rects.map((r) => r[1] + r[3])) + 0.035);
+    return [y0, y1 - y0];
+  }
+  async function renderS1() {
+    const m = await manifest(S.dir), s = m?.s1;
+    const stage = $('s1-stage'), still = $('s1-still'), clip = $('s1-clip'), roster = $('s1-roster');
+    clip._run = (clip._run || 0) + 1; clip.classList.remove('on'); clip.removeAttribute('src');
+    roster.querySelectorAll('.token').forEach((b) => b.remove());
+    S.picked = null; jellyAt = null;
+    if (!s || !s.hero) { still.removeAttribute('src'); return; }
+    const [y0, span] = stackQ.matches ? heroView(s) : [0, 1];
+    stage.style.aspectRatio = span < 1 ? `${s.w || 1600}/${+((s.h || 1200) * span).toFixed(1)}` : '';
+    stage.style.setProperty('--hero-k', ((s.w || 1600) / ((s.h || 1200) * span)).toFixed(4));
+    for (const el of [still, clip]) { el.style.top = span < 1 ? (-y0 / span) * 100 + '%' : ''; el.style.height = span < 1 ? 100 / span + '%' : ''; }
+    // 구운 판의 차례는 열린 방만 줄 수 있다. 쪽의 차례(ORDER)로 빈 자리를 채워야 곧 열릴 일터도 한 줄 글에 든다
+    const soon = [];
+    for (const id of new Set([...(s.order || []), ...ORDER])) {
+      const j = JOBS[id], h = s.hero[id];
+      if (!j) continue;
+      if (j.soon || !h) { soon.push(j.role); continue; }
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'token'; b.dataset.job = id; b.setAttribute('aria-pressed', 'false');
+      b.setAttribute('aria-label', `${j.title}, ${j.min}분`);
+      // 칸 그림은 큰 무대의 쉬는 모습과 불 켠 끝 모습에서 그 일터를 말하는 구석(j.crop)을 잘라 보인다. 무대가 미리 받는 그림이라 더 받지 않는다
+      const pic = document.createElement('span'); pic.className = 'pic';
+      const [cx, cy, cw, ch] = j.crop || [0, 0, 1, 1];
+      pic.style.setProperty('--cx', (-cx / cw) * 100 + '%'); pic.style.setProperty('--cy', (-cy / ch) * 100 + '%');
+      pic.style.setProperty('--cw', 100 / cw + '%'); pic.style.setProperty('--ch', 100 / ch + '%');
+      for (const [k, f] of [['idle', h.idle], ['lit', h.end]]) { if (!f) continue; const im = new Image(); im.className = k; im.alt = ''; im.decoding = 'async'; im.src = url(f); pic.append(im); }
+      // 걸리는 시간은 오른쪽 시작 단추 옆에 한 번만 적는다(맹검 넷째: 칸과 소개에 같은 말이 겹침)
+      const name = document.createElement('b'); name.textContent = j.role;
+      b.append(pic, name);
+      b.addEventListener('click', () => pick(id));
+      roster.append(b);
+    }
+    $('s1-soon').textContent = soon.length ? `${joinKo(soon)}도 곧 열려요.` : '';
+    // 고르면 바로 움직이게 네 무대의 그림과 클립을 미리 받아 둔다
+    for (const v of Object.values(s.hero)) {
+      for (const f of [v.idle, v.end]) if (f && !preloaded.has(f)) { preloaded.add(f); const im = new Image(); im.src = url(f); }
+      if (v.clip && !preloaded.has(v.clip)) { preloaded.add(v.clip); fetch(url(v.clip)).catch(() => {}); }
+    }
+    await pick(s.default || (s.order || ORDER)[0], false);
+    $('band-img').src = url(forRun(m.s2, runOf(m))?.record?.end);
+  }
+  // 고른 칸의 젤리 판: 같은 줄 안에서는 앞쪽 끝이 먼저 닿고 뒤쪽 끝이 따라오며 잠깐 납작해진다. 줄이 바뀌면 그 자리에서 사라졌다가 새 칸에서 말랑하게 솟는다
+  function placeJelly(move) {
+    const roster = $('s1-roster'), jelly = roster.querySelector('.jelly'), b = roster.querySelector('.token[aria-pressed=true]');
+    if (!jelly || !b || !b.offsetWidth) return;
+    const to = { x: b.offsetLeft, y: b.offsetTop, w: b.offsetWidth, h: b.offsetHeight }, at = jellyAt;
+    const tf = (p) => `translate(${p.x}px,${p.y}px)`;
+    jelly.getAnimations?.().forEach((a) => a.cancel());
+    if (move && at && !reduced.matches && jelly.animate && (at.x !== to.x || at.y !== to.y)) {
+      if (Math.abs(at.y - to.y) < 2) {
+        const r = to.x > at.x, L = (a, c, t) => a + (c - a) * t;
+        const l = r ? L(at.x, to.x, .22) : L(at.x, to.x, .78), rr = r ? L(at.x + at.w, to.x + to.w, .78) : L(at.x + at.w, to.x + to.w, .22);
+        const squish = to.h * .06;
+        jelly.animate([
+          { transform: tf(at), width: at.w + 'px', height: at.h + 'px' },
+          { transform: `translate(${l}px,${to.y + squish}px)`, width: rr - l + 'px', height: to.h - squish * 2 + 'px', offset: .45 },
+          { transform: `translate(${to.x}px,${to.y - to.h * .02}px)`, width: to.w + 'px', height: to.h * 1.04 + 'px', offset: .78 },
+          { transform: tf(to), width: to.w + 'px', height: to.h + 'px' },
+        ], { duration: 480, easing: 'cubic-bezier(.3,.7,.25,1)' });
+      } else {
+        jelly.animate([
+          { transform: tf(at), width: at.w + 'px', height: at.h + 'px', opacity: 1 },
+          { transform: `translate(${at.x + at.w * .04}px,${at.y + at.h * .04}px)`, width: at.w * .92 + 'px', height: at.h * .92 + 'px', opacity: 0, offset: .3 },
+          { transform: `translate(${to.x + to.w * .05}px,${to.y + to.h * .05}px)`, width: to.w * .9 + 'px', height: to.h * .9 + 'px', opacity: 0, offset: .31 },
+          { transform: `translate(${to.x - to.w * .01}px,${to.y - to.h * .01}px)`, width: to.w * 1.02 + 'px', height: to.h * 1.02 + 'px', opacity: 1, offset: .78 },
+          { transform: tf(to), width: to.w + 'px', height: to.h + 'px', opacity: 1 },
+        ], { duration: 460, easing: 'cubic-bezier(.3,.7,.25,1)' });
+      }
+    }
+    jelly.style.transform = tf(to); jelly.style.width = to.w + 'px'; jelly.style.height = to.h + 'px';
+    jellyAt = to;
+  }
+  async function pick(id, animate = true) {
+    const m = await manifest(S.dir), s = m?.s1, h = s?.hero?.[id], j = JOBS[id];
+    if (!h || !j) return;
+    if (animate && S.picked === id) return;
+    const prev = S.picked && s.hero[S.picked];
+    S.picked = id;
+    $('s1').style.setProperty('--job', j.color);
+    for (const b of $('s1-roster').querySelectorAll('.token')) b.setAttribute('aria-pressed', String(b.dataset.job === id));
+    placeJelly(animate);
+    $('p-occ').textContent = j.occ || '';
+    $('p-role').textContent = j.role;
+    $('p-sum').textContent = j.sum || '';
+    $('p-start').textContent = `${j.title} 시작하기`;
+    $('p-note').textContent = `${j.min}분 걸려요. 장면마다 쉬었다가 이어서 할 수 있어요.`;
+    // 사실 세 줄: 만나는 사람(job.json cast), 막히면(hintLanguages), 끝나면(맺음의 기록)
+    const spec = $('p-spec'); spec.textContent = '';
+    for (const [k, v] of [['만나는 사람', j.meet], ['막히면', HINT_LINE], ['끝나면', END_LINE]]) {
+      if (!v) continue;
+      const row = document.createElement('div'), dt = document.createElement('dt'), dd = document.createElement('dd');
+      dt.textContent = k; dd.textContent = v; row.append(dt, dd); spec.append(row);
+    }
+    // 다섯 장면은 오른쪽 칸(쌓는 화면에서는 시작 단추 아래)에 있다. 장면마다 그 자리를 붙인다(옮길 때만 적었더니 빠진 것처럼 읽혔다, 12-05 다섯째 맹검)
+    const lists = [$('p-days')];
+    const lights = j.days.map((d, i) => lists.map((ol) => {
+      if (i === 0) ol.textContent = '';
+      const li = document.createElement('li'), n = document.createElement('span'), t = document.createElement('span');
+      n.className = 'n'; n.textContent = String(i + 1);
+      t.className = 't'; t.textContent = d;
+      const place = j.places?.[i];
+      if (place) { const at = document.createElement('span'); at.className = 'at'; at.textContent = place; t.append(at); }
+      li.append(n, t); ol.append(li); return li;
+    }));
+    const light = (i) => { if (S.picked === id) lights[i].forEach((li) => li.classList.add('lit')); };
+    dotTimers.forEach(clearTimeout); dotTimers = [];
+    const lightAll = () => lights.forEach((_, i) => light(i));
+    const still = $('s1-still'), clip = $('s1-clip');
+    still.alt = j.alt;
+    if (!animate) { clip._run = (clip._run || 0) + 1; clip.classList.remove('on'); still.src = url(h.end); lightAll(); return; }
+    // 클립이 끝나기 전에 다른 방을 골라도, 클립 층이 걷히면 앞 방의 불 켜진 모습이 보이게 한다
+    if (prev) still.src = url(prev.end);
+    const extra = h.act && SOUNDS[h.act.sound] ? [[h.act.sound, h.act.t]] : [];
+    play(clip, still, h.clip, h.end, 'pick', lightAll, {
+      extra,
+      // 무대 아래 다섯 장면은 클립의 다섯 빛점이 켜지는 때에 맞춰 하나씩 밝힌다
+      onStart: (v) => { if (!Array.isArray(h.dots)) return; h.dots.forEach((t, i) => { if (lights[i]) dotTimers.push(setTimeout(() => light(i), Math.max(0, (t - (v.currentTime || 0)) * 1000))); }); },
+    });
+  }
+  // 「의료 코디네이터와 고객상담」처럼 이름을 잇는다. 마지막 앞 이름의 받침에 따라 「와」와 「과」를 고른다
+  function joinKo(names) {
+    if (names.length < 2) return names.join('');
+    const last = names[names.length - 2], code = last.charCodeAt(last.length - 1) - 0xac00;
+    const and = code >= 0 && code < 11172 && code % 28 ? '과' : '와';
+    return `${names.slice(0, -2).map((n) => n + ', ').join('')}${last}${and} ${names[names.length - 1]}`;
+  }
+
+  /* ── 2 맺음 ── */
+  async function renderS2() {
+    const m = await manifest(S.dir), run = runOf(m), sec = forRun(m?.s2, run), r = sec?.record, k = sec?.keep, j = JOBS[run], x = SAMPLE[run];
+    const still = $('s2-still'), clip = $('s2-clip');
+    $('s2-sub').textContent = `${j.title}를 마치고`;
+    $('r-job').textContent = j.title;
+    $('r-scenes').textContent = `다섯 장면 모두(${x.min}분)`;
+    $('r-ko').textContent = `말로 ${x.spoken}번, 글로 ${x.typed}번 답했어요`;
+    $('r-date').textContent = DATES[0];
+    $('r-code').textContent = `PW-20261201-${x.code}`;
+    $('kept').hidden = !S.kept; $('keep').disabled = S.kept;
+    if (!r) { still.removeAttribute('src'); return; }
+    clip.classList.remove('on');
+    if (S.kept && k) { still.src = url(k.end); return; }
+    still.src = url(r.start);
+    still.alt = `${j.title} 기록 한 장이 생기는 순간`;
+    play(clip, still, r.clip, r.end, 'record');
+  }
+  async function keepNow() {
+    const m = await manifest(S.dir), k = forRun(m?.s2, runOf(m))?.keep;
+    S.kept = true; $('keep').disabled = true;
+    play($('s2-clip'), $('s2-still'), k?.clip, k?.end, 'keep', () => { $('kept').hidden = false; });
+  }
+
+  /* ── 동의 ── */
+  let lastFocus = null;
+  function openConsent() {
+    lastFocus = document.activeElement;
+    document.querySelectorAll('input[name=age]').forEach((r) => { r.checked = false; });
+    $('guardian').checked = false; ageChanged();
+    $('consent-back').classList.add('on'); $('consent').focus();
+  }
+  function closeConsent() { $('consent-back').classList.remove('on'); lastFocus?.focus?.(); }
+  function ageChanged() {
+    const age = document.querySelector('input[name=age]:checked')?.value || '';
+    $('guard').classList.toggle('on', age === 'teen'); $('under').classList.toggle('on', age === 'under14');
+    $('agree').disabled = !(age === 'adult' || (age === 'teen' && $('guardian').checked));
+  }
+
+  /* ── 3 앱: 서랍 그림의 카드 차례대로, 방금 남긴 기록이 맨 위에 선다 ── */
+  async function renderS3() {
+    const m = await manifest(S.dir), run = runOf(m), sec = forRun(m?.s3, run);
+    $('s3-still').src = url(sec?.still); $('s3-still').alt = '계정에 남긴 일터 체험 기록 세 장';
+    const cards = sec?.cards || (sec && run === 'care-home' ? FIRST_CARDS : [run, ...ORDER.filter((id) => id !== run && !JOBS[id].soon)].slice(0, 3));
+    const list = $('recs'); list.textContent = '';
+    cards.forEach((id, i) => {
+      const li = document.createElement('li'); li.className = 'rec'; if (i === 0) li.setAttribute('aria-current', 'true');
+      li.innerHTML = '<span class="bar"></span><span><b></b><small></small></span><span class="min"></span>';
+      li.querySelector('b').textContent = JOBS[id].title;
+      li.querySelector('small').textContent = DATES[i] + (i === 0 ? ', 방금 남긴 기록' : '');
+      li.querySelector('.min').textContent = (SAMPLE[id]?.min ?? JOBS[id].min) + '분';
+      list.append(li);
+    });
+    renderShare(run);
+  }
+  function renderShare(run) {
+    const box = $('share'), j = JOBS[run], code = SAMPLE[run].code;
+    box.textContent = '';
+    const h = document.createElement('h3'), p = document.createElement('p'); box.append(h, p);
+    if (S.share === 'off') {
+      h.textContent = '확인 주소'; p.textContent = `고용주가 「${j.title}」 기록이 바뀌지 않았는지 직접 확인하는 주소예요. 내가 켠 기간에만 열려요.`;
+      const a = document.createElement('div'); a.className = 'acts';
+      const b = document.createElement('button'); b.className = 'btn'; b.type = 'button'; b.textContent = '확인 주소 켜기';
+      b.addEventListener('click', () => { S.share = 'setup'; S.adult = false; renderShare(run); }); a.append(b); box.append(a);
+    } else if (S.share === 'setup') {
+      h.textContent = '확인 주소 켜기'; p.textContent = `「${j.title}」 기록을 고용주가 그대로 봐요. 내가 적은 글에는 「본인이 적음」 표시가 붙어요. 연락처와 계정 이메일은 보이지 않아요.`;
+      const lab = document.createElement('p'); lab.textContent = '열어 둘 기간'; lab.style.cssText = 'margin:14px 0 0;font-weight:700;color:var(--ink);font-size:15px';
+      const seg = document.createElement('div'); seg.className = 'seg days'; seg.innerHTML = '<span class="pill" aria-hidden="true"></span>';
+      for (const d of [7, 30, 90]) { const b = document.createElement('button'); b.type = 'button'; b.textContent = d + '일'; b.setAttribute('aria-pressed', String(d === S.days)); b.addEventListener('click', () => { S.days = d; renderShare(run); }); seg.append(b); }
+      const chk = document.createElement('label'); chk.className = 'chk'; chk.innerHTML = '<input type="checkbox" id="adult">만 18세 이상이에요';
+      const a = document.createElement('div'); a.className = 'acts';
+      const go = document.createElement('button'); go.className = 'btn'; go.type = 'button'; go.textContent = '주소 만들기'; go.disabled = !S.adult;
+      const no = document.createElement('button'); no.className = 'btn line'; no.type = 'button'; no.textContent = '닫기';
+      go.addEventListener('click', () => { S.share = 'on'; renderShare(run); beats('check'); });
+      no.addEventListener('click', () => { S.share = 'off'; renderShare(run); });
+      a.append(go, no); box.append(lab, seg, chk, a);
+      const input = chk.querySelector('input'); input.checked = S.adult; input.addEventListener('change', () => { S.adult = input.checked; go.disabled = !S.adult; });
+      requestAnimationFrame(() => movePillSeg(seg));
+    } else {
+      h.textContent = '확인 주소가 열려 있어요'; p.textContent = `이 주소를 지원서에 붙이면 고용주가 기록이 바뀌지 않았는지 확인할 수 있어요. ${until()}까지 열려요.`;
+      const u = document.createElement('div'); u.className = 'url';
+      // 주소는 슬래시 뒤와 # 앞에서만 줄을 바꾼다
+      for (const part of `https://synk.im/path/workday/check.html#${code}2K7MQX`.split(/(?<=\/)|(?=#)/)) u.append(part, document.createElement('wbr'));
+      const a = document.createElement('div'); a.className = 'acts';
+      const cp = document.createElement('button'); cp.className = 'btn'; cp.type = 'button'; cp.textContent = '주소 복사';
+      cp.addEventListener('click', () => { cp.textContent = '복사했어요'; try { navigator.clipboard?.writeText(u.textContent).catch(() => {}); } catch { /* 보기용 */ } });
+      const see = document.createElement('a'); see.className = 'btn line'; see.href = '#'; see.dataset.go = '4'; see.textContent = '고용주 화면 보기';
+      const off = document.createElement('button'); off.className = 'btn line'; off.type = 'button'; off.textContent = '끄기';
+      off.addEventListener('click', () => { S.share = 'off'; renderShare(run); });
+      a.append(cp, see, off); box.append(u, a);
+      const f = document.createElement('p'); f.className = 'fine'; f.textContent = '끄고 다시 켜면 새 주소가 만들어져요.'; box.append(f);
+    }
+  }
+  function movePillSeg(seg) { const on = seg.querySelector('button[aria-pressed=true]'), pill = seg.querySelector('.pill'); if (on && pill) { pill.style.width = on.offsetWidth + 'px'; pill.style.transform = `translateX(${on.offsetLeft - 3}px)`; } }
+
+  /* ── 4 고용주 ── */
+  async function renderS4() {
+    const m = await manifest(S.dir), run = runOf(m), v = forRun(m?.s4, run), j = JOBS[run], x = SAMPLE[run];
+    const still = $('s4-still'), clip = $('s4-clip'), st = $('check-state');
+    $('s4-job').textContent = `${j.title}(표준판 1.0)`;
+    $('s4-scenes').textContent = `5개 중 5개(${x.min}분)`;
+    $('s4-ko').textContent = `말로 답함 ${x.spoken}번, 글로 답함 ${x.typed}번${x.extra ? ', ' + x.extra : ''}`;
+    const chose = $('s4-chose'), own = document.createElement('span');
+    own.className = 'own'; own.textContent = '본인이 적음';
+    chose.textContent = `${x.chose} 까닭은 「${x.why}」`; chose.append(own);
+    $('s4-until').textContent = `이 주소는 ${until()}까지 열립니다.`;
+    st.innerHTML = '<span class="wait">기록을 확인하고 있습니다.</span>';
+    if (!v) { still.removeAttribute('src'); return; }
+    still.src = url(v.start); still.alt = `고용주가 여는 ${j.title} 기록 한 장`;
+    const done = () => { st.textContent = '이 기록은 2026년 12월 1일 SYNK 계정에 남긴 뒤로 바뀌지 않았습니다.'; };
+    play(clip, still, v.clip, v.end, 'check', done);
+  }
+
+  /* ── 차례 ── */
+  function route() {
+    const [dir, screen] = (location.hash.replace('#', '') || 'da-1').split('-');
+    if (DIRS.some((d) => d.key === dir)) S.dir = dir;
+    if (SCREENS.some(([k]) => k === screen)) S.screen = screen;
+    render();
+  }
+  function go(dir, screen) { const h = `#${dir}-${screen}`; if (location.hash !== h) location.hash = h; else render(); }
+  function render() {
+    document.body.dataset.dir = S.dir;
+    const dirs = $('dirs'); dirs.hidden = DIRS.length < 2;
+    if (!dirs.hidden) groove(dirs, DIRS.map((d) => [d.key, d.title, d.name]), S.dir, (k) => { S.kept = false; S.consented = false; S.share = 'off'; go(k, S.screen); });
+    groove($('screens'), SCREENS.map(([k, l]) => [k, l, k]), S.screen, (k) => go(S.dir, k));
+    document.querySelectorAll('.screen').forEach((s) => s.classList.toggle('on', s.id === 's' + S.screen));
+    beatTimers.forEach(clearTimeout); beatTimers = [];
+    dotTimers.forEach(clearTimeout); dotTimers = [];
+    if (S.screen === '1') renderS1(); else if (S.screen === '2') renderS2(); else if (S.screen === '3') renderS3(); else renderS4();
+    if (!$('refs').hidden) renderRefs();
+    scrollTo(0, 0);
+  }
+
+  /* ── 참고 칸: Recent에서 본 것과 가져온 것 ── */
+  const REFS = {
+    da: [
+      ['aave-ghost-pass-page', 'Aave Ghost Pass', '옅은 바탕 위의 입체 출입증 하나가 첫 화면 전체를 맡는다.', '첫 화면은 고른 일터의 방 하나가 큰 무대에서 맡고, 나머지는 무대 아래 고르는 줄에 작게 선다.'],
+      ['pop-up-room-book', 'Pop-Up Room Book', '접힌 종이가 펼쳐지며 단면 방이 서고, 넘기면 다음 방이 선다.', '단면 방 한 칸이 일터 하나다. 줄에서 고르면 그 방이 무대에 올라 불이 켜지고 오늘 걸을 자리가 밝아진다.'],
+      ['receipt-printer-checkout', 'Receipt Printer', '기계에서 영수증이 천천히 밀려 나오고 마지막에 멈춘다.', '맺음의 기록 카드가 작은 인쇄기에서 나온다.'],
+      ['boarding-pass-scanner', 'Boarding Pass Scanner', '실물 탑승권을 기계 위로 밀면 작은 표시창이 읽는 중에서 확인으로 바뀐다.', '고용주 확인 쪽에는 기록 한 장과 짧은 상태 한 줄만 둔다.'],
+    ],
+  };
+  // 받침이 있으면 「이」, 없으면 「가」
+  const iga = (w) => { const c = w.charCodeAt(w.length - 1) - 0xac00; return c >= 0 && c < 11172 && c % 28 ? '이' : '가'; };
+  function renderRefs() {
+    const d = DIRS.find((x) => x.key === S.dir), list = $('refs-list');
+    $('refs-title').textContent = `${d.title}${iga(d.title)} 참고한 것`;
+    list.textContent = '';
+    for (const [file, name, saw, took] of REFS[S.dir] || []) {
+      const li = document.createElement('li'), img = document.createElement('img'), h = document.createElement('h3');
+      img.src = `ref/${file}.jpg`; img.alt = `${name}의 움직임을 열 장면으로 자른 띠`; img.loading = 'lazy'; img.width = 1800; img.height = 480;
+      h.textContent = name;
+      const line = (label, text) => { const p = document.createElement('p'), b = document.createElement('b'); b.textContent = label; p.append(b, text); return p; };
+      li.append(img, h, line('본 것', saw), line('가져온 것', took));
+      list.append(li);
+    }
+  }
+  function setRefs(open) {
+    $('refs').hidden = !open; $('refbtn').setAttribute('aria-expanded', String(open));
+    if (open) { renderRefs(); $('refs').scrollTop = 0; $('refs-x').focus(); }
+  }
+
+  document.addEventListener('click', (e) => { const a = e.target.closest('[data-go]'); if (a) { e.preventDefault(); go(S.dir, a.dataset.go); } });
+  // 하루를 시작하면, 맺음과 앱 기록과 고용주 화면은 고른 일터의 기록으로 이어진다
+  $('p-start').addEventListener('click', async () => { const m = await manifest(S.dir); S.run = runFor(m, S.picked); S.kept = false; S.share = 'off'; go(S.dir, '2'); });
+  $('keep').addEventListener('click', () => { if (S.consented) keepNow(); else openConsent(); });
+  $('pdf').addEventListener('click', () => { $('pdf').textContent = 'PDF를 만들었어요'; });
+  document.querySelectorAll('input[name=age]').forEach((r) => r.addEventListener('change', ageChanged));
+  $('guardian').addEventListener('change', ageChanged);
+  $('agree').addEventListener('click', () => { S.consented = true; closeConsent(); keepNow(); });
+  $('c-cancel').addEventListener('click', closeConsent);
+  $('consent-back').addEventListener('click', (e) => { if (e.target === $('consent-back')) closeConsent(); });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if ($('consent-back').classList.contains('on')) closeConsent();
+    else if (!$('refs').hidden) { setRefs(false); $('refbtn').focus(); }
+  });
+  $('refbtn').addEventListener('click', () => setRefs($('refs').hidden));
+  $('refs-x').addEventListener('click', () => { setRefs(false); $('refbtn').focus(); });
+  $('sound').addEventListener('click', () => { S.sound = !S.sound; $('sound').textContent = S.sound ? '소리 켬' : '소리 끔'; $('sound').setAttribute('aria-pressed', String(S.sound)); });
+  phoneQ.addEventListener?.('change', () => render());
+  stackQ.addEventListener?.('change', () => render());
+  addEventListener('resize', () => { movePill($('dirs')); movePill($('screens')); placeJelly(false); });
+  // 그림과 글꼴이 늦게 들어와 줄의 키가 바뀌어도 젤리 판이 고른 칸에 붙어 있게 한다
+  if ('ResizeObserver' in window) new ResizeObserver(() => placeJelly(false)).observe($('s1-roster'));
+  // 심은 글꼴이 늦게 들어오면 단추 폭과 칸 높이가 바뀌므로 알약과 젤리 자리를 다시 잰다
+  document.fonts?.ready.then(() => { movePill($('dirs')); movePill($('screens')); placeJelly(false); });
+  // 첫 화면 높이에서 뺄 시안 띠의 실제 높이(휴대폰은 두 줄, 녹화처럼 띠를 숨기면 0)
+  const review = document.querySelector('.review');
+  const setReviewH = () => document.documentElement.style.setProperty('--review-h', (review?.offsetHeight || 0) + 'px');
+  setReviewH();
+  if (review && 'ResizeObserver' in window) new ResizeObserver(setReviewH).observe(review);
+  addEventListener('hashchange', route);
+  route();
+})();
+</script>

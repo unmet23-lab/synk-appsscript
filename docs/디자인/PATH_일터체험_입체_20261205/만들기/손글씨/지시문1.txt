@@ -1,0 +1,7 @@
+Image 1 is a typesetting draft: nine Korean labels in a 3 by 3 grid on white paper.
+Redraw exactly the same nine labels, in exactly the same grid positions, as real handwriting made with a black felt-tip marker on plain white paper.
+The handwriting is neat, friendly and confident, like a careful person labeling photos by hand: natural slightly uneven strokes, consistent medium pen width, rounded stroke ends, a little ink pooling at stroke starts.
+Every Korean character must match Image 1 exactly, with the same spelling, spacing and line breaks. Labels 7 and 8 keep their two-line breaks. Do not add, drop or change any character.
+Each label sits centered in its own cell with wide empty white margins between cells, so each label can be cut out separately.
+Pure white paper background, flat even lighting, no shadows, no paper texture, no grid lines, no boxes, no underlines, no decorations, no extra words, no signatures.
+Black ink only. High contrast, crisp edges, the whole image sharp and in focus.
