@@ -2,21 +2,29 @@ import {esc,keepDots} from './api.mjs';
 import {k} from './i18n.mjs';
 
 // 승인 사유는 한국어 값으로 둔다(서버 client-preview-approval.mjs와 같은 문장). 그리는 자리(views.mjs 영상 확인 · app.mjs 알림)에서 t()로 옮긴다.
+export const TEAM_REVIEW_REASON=k('보낸 의견이 이번 수정본에 잘 들어갔는지 제작팀이 보고 있어요. 끝나면 승인할 수 있어요.');
 export function previewApprovalState(project,{demo=false}={}){
   const latest=(project?.versions||[]).filter(version=>version.kind==='preview').at(-1);
   const decision=(status,reason,waitingFor=null)=>({versionId:latest?.id||null,canApprove:status==='ready',status,reason,waitingFor});
   if(!latest)return decision('unavailable',k('확인할 시안을 준비하고 있어요.'),'team');
   if(latest.approvedAt)return decision('approved',k('이 시안의 승인을 마쳤어요.'));
   // Live customer responses already contain the authoritative server decision.
-  if(!demo&&project.previewApproval?.versionId===latest.id)return project.previewApproval;
+  if(!demo&&latest.id&&project.previewApproval?.versionId===latest.id)return project.previewApproval;
   // Demo and staff views retain their local records. Missing live projection
   // cannot turn an unresolved earlier request into an enabled approval button.
-  if((project.studio?.feedbackRounds?.drafts||[]).some(draft=>draft.versionId===latest.id&&draft.items?.length))return decision('draft_pending',k('모은 수정 의견을 먼저 보내거나 초안에서 지운 뒤 승인해 주세요.'),'customer');
   const pending=(project.messages||[]).filter(message=>message.author==='customer'&&message.action==='feedback'&&!message.resolved);
-  if(pending.some(message=>message.versionId===latest.id))return decision('feedback_pending',k('이 시안에 보낸 수정 의견이 있어요. 수정본이 오면 그때 승인해 주세요.'),'team');
-  if(!demo&&pending.some(message=>message.workflow?.status!=='waiting_customer'||message.workflow.resultVersionId!==latest.id))return decision('team_review',k('보낸 의견이 이번 수정본에 잘 들어갔는지 제작팀이 보고 있어요. 끝나면 승인할 수 있어요.'),'team');
-  return decision('ready',k('시안이 마음에 들면 승인해 주세요. 이 시안으로 최종본을 만들어요.'),'customer');
+  const settled=pending.some(message=>message.versionId===latest.id)?decision('feedback_pending',k('이 시안에 보낸 수정 의견이 있어요. 수정본이 오면 그때 승인해 주세요.'),'team')
+    :!demo&&pending.some(message=>message.workflow?.status!=='waiting_customer'||message.workflow.resultVersionId!==latest.id)?decision('team_review',TEAM_REVIEW_REASON,'team')
+    :decision('ready',k('시안이 마음에 들면 승인해 주세요. 이 시안으로 최종본을 만들어요.'),'customer');
+  // 이 시안에 새 의견이 와 판정이 feedback_pending이어도 앞 시안에 보낸 의견은 아직 확인하는 중일 수 있다 — 서버와 같은 checking을 싣는다(12-05 검수).
+  const checking=!demo&&settled.status==='feedback_pending'&&pending.some(message=>message.versionId!==latest.id&&(message.workflow?.status!=='waiting_customer'||message.workflow.resultVersionId!==latest.id)),mark=checking?{checking:true}:{};
+  // 초안은 승인부터 막지만 제작팀이 고치는 중인지 확인하는 중인지는 바꾸지 않는다 — 서버(client-preview-approval.mjs)와 같이 그 판정을 underlying에 싣는다.
+  if((project.studio?.feedbackRounds?.drafts||[]).some(draft=>draft.versionId===latest.id&&draft.items?.length))return {...decision('draft_pending',k('모은 수정 의견을 먼저 보내거나 초안에서 지운 뒤 승인해 주세요.'),'customer'),underlying:settled.status,...mark};
+  return {...settled,...mark};
 }
+// 초안을 빼고 본 판정. 차례 · 제목 · 보낸 의견의 머리(「확인하고 있어요 · 반영했어요」)는 이 값을 따르고, 승인 단추만 초안 판정(draft_pending)을 따른다(12-05 검수).
+// 손님이 의견 초안을 적는 동안에도 고치는 중(feedback_pending) · 확인하는 중(team_review)이라고 그대로 말한다.
+export const underlyingStatus=approval=>approval?.status==='draft_pending'&&approval.underlying||approval?.status;
 
 // 이번 확인의 범위 — 옛 탭과 직원 화면만 그린다(의뢰 흐름 손님 화면에는 없다). 한국어 그대로.
 // i18n-skip-start

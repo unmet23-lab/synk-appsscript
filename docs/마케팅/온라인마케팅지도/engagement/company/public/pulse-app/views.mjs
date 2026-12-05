@@ -1,8 +1,8 @@
 import {esc,safeUrl,stamp,clock,day,keepDots} from './api.mjs';
 import {deliverablesView} from './deliverables-view.mjs';
 import {samplesPanel,animaticPanel} from './preview-view.mjs';
-import {feedbackRoundsPanel,feedbackRoundsColumn} from './feedback-rounds-view.mjs';
-import {confirmationScope,previewApprovalState} from './production-context.mjs';
+import {feedbackRoundsPanel,feedbackRoundsColumn,feedbackRoundSheet} from './feedback-rounds-view.mjs';
+import {confirmationScope,previewApprovalState,underlyingStatus,TEAM_REVIEW_REASON} from './production-context.mjs';
 import {kickoffView} from './kickoff-view.mjs';
 import {changesView} from './changes-view.mjs';
 import {scheduleView} from './schedule-view.mjs';
@@ -10,7 +10,7 @@ import {sceneRequestsSummary,sceneRequestView} from './scene-requests-view.mjs';
 import {strategyView,strategySummary,strategyHistory,strategyConfirmDialog,strategyNext,sceneStrategyFields,sceneStrategyContext,sceneDurationNote} from './strategy-view.mjs';
 import {FINISHED_FILMS,filmLine,filmNote,filmsView,hasFinishedFilms,filmTitle} from './films-view.mjs';
 import {arrow} from './film-home.mjs';
-import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,journalAsk,briefView,headBrief,HEAD_ICON} from './film-views.mjs';
+import {entryView,roomView,roomHead,exampleHead,draftView,directionView as directionScreen,journalView,briefView,headBrief,whoMark,HEAD_ICON} from './film-views.mjs';
 import {usesRoom,roomModel,roomState,roomStage,roomTab,draftModel,deskModel,deskQueue,journalModel,journalNew,staffBoard,marketingLine,peopleRequests,openRequest} from './room-view.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
 import {MODEL_LINES,PACKAGES,BOLD,noticeLabel} from './request-data.mjs';
@@ -93,7 +93,7 @@ function staffHeader(s){
 // 의뢰 흐름 손님 방(2판 ①, 11-24): 머리 오른쪽은 아이콘 셋 — 「의뢰서」(서랍) · 「나눈 말」 · 「더 보기」(SYNK 작품 · 마케팅 성과 · 인플루언서 광고 · 내 모델 · 알림 · 앱 설치 · 언어).
 export function header(s){if(s.demo)return demoHeader();if(s.mode==='staff')return staffHeader(s);if(s.project&&isCustomerRoom(s))return headBrief(!!s.briefOpen)+headJournal(s)+headMore(s);return `${s.desktopApp?'':btn(t('앱 설치'),'install','','install-button')}${!s.project?`<a class="button quiet creator-link" href="https://workspace.synk.im/pulse-app/?mode=staff" target="_blank" rel="noopener noreferrer">${esc(t('제작자 공간 ↗'))}</a>`:''}${s.project?btn(s.live?.unreadCount?t('알림 {count}',{count:s.live.unreadCount}):t('알림'),'notifications','aria-controls="pulse-notifications" aria-expanded="'+String(!!s.live?.open)+'"','quiet notify-button'):''}${s.project&&!isCustomerRoom(s)?'':localeMenu()}`;}
 // 머리 막대 가운데: 열린 프로젝트의 이름·지금 단계·전달 예정일(app.mjs가 #header-crumb에 넣는다).
-// 의뢰 흐름 손님(판 3, 11-08): 머리 하나 — 프로젝트 이름(고객 방으로) · 접수 번호 · 단계 다섯. 화면 안에는 단계 줄을 두지 않는다.
+// 의뢰 흐름 손님(판 3, 11-08): 머리 하나 — 프로젝트 이름(내 광고 방으로) · 접수 번호 · 단계 다섯. 화면 안에는 단계 줄을 두지 않는다.
 // 오른쪽 「나눈 말」(판 3b): 새 말 숫자(이 기기에서 일지를 본 뒤 온 담당자 줄) · 답할 되묻기가 있으면 점. 누르면 그 화면의 일지로.
 export const headJournal=(s,j=journalModel(s.project))=>{const n=journalNew(j,s.journalSeen),ask=j.pinned.asks.length;return `<button type="button" class="sx-head-ask sx-head-icon" data-room-do="journal" aria-controls="room-journal" data-journal-count>${HEAD_ICON.talk}<span>${esc(t('나눈 말'))}</span>${n?` <b class="sx-no">${n}</b><span class="sr">${esc(t('개 새 말',{count:n}))}</span>`:''}${ask?`<i class="sx-head-dot" aria-hidden="true"></i><span class="sr">${esc(t(', 답할 것이 있어요'))}</span>`:''}</button>`;};
 // 「더 보기」 차림(2판 ①): 누르면 아래로 작은 목록(aria-expanded). 열림은 s.moreOpen — 머리(#header-actions)는 render()와 앱 설치 안내가 통째로 다시 쓴다.
@@ -361,6 +361,7 @@ const isYi=word=>{const last=String(word).trim().replace(/[^0-9A-Za-z가-힣]+$/
 // 조사는 값에 붙는 한국어 글자라 옮기지 않는다 — 문장 자리표 {josa} · {eul}로 넘기고, 영어 사전은 그 자리표를 뺀다.
 const ieyo=word=>isYi(word)?'이에요':'예요'; // i18n-skip
 const eulOf=word=>isYi(word)?'을':'를'; // i18n-skip
+const igaOf=word=>isYi(word)?'이':'가'; // i18n-skip
 // 오류 글(s.error)은 app.mjs가 언어를 입혀 넘긴다 — 여기서 한 번 더 t()로 감싸도 이미 옮긴 글은 그대로다.
 const alertBox=s=>s.error?`<div class="sx-alert" role="alert"><strong>${esc(s.conflict?t('처리하지 못했어요.'):s.reloadFailed?t('화면을 새로 고치지 못했어요.'):t('저장하지 못했어요.'))}</strong><div>${esc(t(s.error))}</div>${s.conflict?lnk(t('최신 내용 불러오기'),'refresh'):''}</div>`:'';
 function roomPreview(p){
@@ -540,14 +541,14 @@ function reviewMarks(p,current,messages){
   for(const m of messages)if(m.versionId===current.id&&Number.isFinite(m.seconds))marks.push({t:m.seconds,text:m.text,kind:m.resolved?'done':'sent',label:m.authorName||t('의견',null,'mark')});
   return marks.sort((a,b)=>a.t-b.t);
 }
-function reviewLine(p,current,latest,previews,photo=false){
+function reviewLine(p,current,latest,previews){
   // 판 이름에 담당자가 붙인 설명(「2차 시안 · 뚜껑 접사 더함」)은 시안 탭에 보이고 문장에는 앞말만 쓴다.
   const name=String(current.label).split(' · ')[0],josa=ieyo(name);
   if(current.kind==='final')return t('{name}{josa}.',{name,josa});
   const at=previews.findIndex(v=>v.id===current.id),prior=at>0?previews[at-1]:null;
   if(current.id!==latest?.id)return t('{name}{josa}. 지금 보고 계신 판은 수정 전이에요.',{name,josa});
   if(current.approvedAt)return t('{name}{eul} 승인하셨어요. 최종 파일을 준비해 드려요.',{name,eul:eulOf(name)});
-  const open=()=>photo?t('{name}{josa}. 바꿀 곳이 있으면 의견을 남겨 주세요.',{name,josa}):t('{name}{josa}. 바꿀 곳이 있으면 그 순간에 의견을 남겨 주세요.',{name,josa});
+  const open=()=>t('{name}{josa}. 바꿀 곳이 있으면 그 순간에 의견을 남겨 주세요.',{name,josa});
   if(!prior)return open();
   const asked=(p.messages||[]).filter(m=>m.versionId===prior.id&&m.author==='customer'&&m.action==='feedback'),fixed=asked.filter(m=>m.resolved||m.demoResultVersionId===current.id);
   return asked.length?t('{name}{josa}. 지난 의견 {count}개 중 {fixed}개를 반영했어요.',{name,josa,count:asked.length,fixed:fixed.length}):open();
@@ -564,44 +565,44 @@ const legacyAsk=(s,p,latest,staleDraft,panel,messages)=>`<div class="sx-panel" d
 const legacyAskLink=()=>lnk('담당자에게 묻기','review-panel','data-panel="ask"');
 // i18n-skip-end
 function reviewRoom(s){
-  // 의뢰 흐름 손님(판 3, 11-08)은 영상 확인과 납품이 이 화면 하나다. 최종본이 오면 처음 보이는 판은 최종본이다.
+  // 의뢰 흐름 손님(판 3, 11-08)은 영상 확인과 납품이 화면 하나다(watchRoom). 최종본이 오면 처음 보이는 판은 최종본이다.
   const p=s.project,room=isCustomerRoom(s),versions=p.versions||[],previews=versions.filter(v=>v.kind==='preview'),finals=versions.filter(v=>v.kind==='final'),latest=previews.at(-1),current=versions.find(v=>v.id===s.versionId)||(room?finals.at(-1):null)||latest||versions.at(-1);
   if(!current)return room?customerRoom(s):askRoom(s);
-  const finalShown=room&&current.kind==='final',lastFinal=finals.at(-1);
-  const approval=previewApprovalState(p,{demo:s.demo}),latestActive=current.id===latest?.id,rounds=p.studio?.feedbackRounds,next=isCustomerRoom(s)?null:nextOf(s),staleDraft=!s.demo&&!!s.feedbackDraftVersion&&s.feedbackDraftVersion!==latest?.id&&s.feedbackDraftAction!=='support';
+  const approval=previewApprovalState(p,{demo:s.demo}),latestActive=current.id===latest?.id,rounds=p.studio?.feedbackRounds;
   const messages=(p.messages||[]).filter(m=>!(rounds?.rounds||[]).some(r=>r.items?.some(i=>i.messageId===m.id))).filter(m=>m.versionId===current.id||m.action==='support'||m.author==='staff');
   const previous=previews.length>1&&isFilm(current)&&isFilm(previews.at(-2))?previews.at(-2):null,comparing=!!(s.compare&&previous&&latestActive);
   const draftCount=s.demo?0:(rounds?.drafts||[]).filter(d=>d.current&&d.versionId===latest?.id).reduce((n,d)=>n+(d.items?.length||0),0);
-  const approved=!!latest?.approvedAt,collect=!approved&&draftCount>0,video=isFilm(current),url=safeUrl(current.media?.url,{media:true}),panel=!room&&(s.reviewPanel==='ask'||staleDraft)?'ask':'note',photo=isPhoto(p)&&!video;
+  const approved=!!latest?.approvedAt,collect=!approved&&draftCount>0,video=isFilm(current),photo=isPhoto(p)&&!video;
   const marks=video?reviewMarks(p,current,messages):[],still=video?filmStill(p,current):'';
   const scenes=(p.studio?.scenes||[]).filter(scene=>scene.visibility!=='internal'&&Number(scene.duration)>0);
   let from=0;const sceneRows=scenes.map(scene=>{const row={title:scene.title,from,to:from+Number(scene.duration)};from=row.to;return row;});
+  if(room)return watchRoom(s,{versions,previews,finals,latest,current,latestActive,approval,approved,previous,comparing,draftCount,collect,video,photo,marks,still,sceneRows,sceneEnd:from});
+  // 여기부터 의뢰 흐름이 아닌 프로젝트와 체험의 영상 확인이다.
+  const next=nextOf(s),staleDraft=!s.demo&&!!s.feedbackDraftVersion&&s.feedbackDraftVersion!==latest?.id&&s.feedbackDraftAction!=='support';
+  const url=safeUrl(current.media?.url,{media:true}),panel=s.reviewPanel==='ask'||staleDraft?'ask':'note';
   // 승인 사유(approval.reason)는 서버가 정한 문장이거나 production-context의 같은 문장이다 — 그리는 자리에서 옮긴다.
-  const decideHint=!latest?'':approved?'':collect?t('보내기 전까지는 저희에게 보이지 않아요.'):!approval.canApprove?t(approval.reason):!latestActive?t('최신 시안을 고른 뒤 승인해 주세요.'):photo?t('이 시안으로 최종본을 만들까요?',null,'photo'):t('이 시안으로 최종본을 만들까요?');
-  // 승인 뒤: 의뢰 흐름 손님에게는 시안 파일 대신 최종본이 올 길을 보인다(최종본이 왔으면 그리로).
-  const decideButton=!latest?'':approved&&room&&lastFinal?`<p class="sx-review-done">${esc(photo?t('최종본이 도착했어요',null,'photo'):t('최종본이 도착했어요'))} <span class="sx-small">${esc(lastFinal.label)}</span></p><button type="button" class="sx-go is-solid" data-action="version-pick" data-id="${esc(lastFinal.id)}"><span>${esc(photo?t('최종본 보기',null,'photo'):t('최종본 보기'))}</span>${arrow}</button>`:approved?`<p class="sx-review-done">${esc(t('시안 승인을 마쳤어요'))} <span class="sx-small">${esc(latest.label)} · ${esc(stamp(latest.approvedAt))}</span></p>${room?`<p class="sx-small">${esc(t('최종 파일을 준비하고 있어요. 올라오면 알려 드려요.'))}</p>`:''}`:collect?go(t('의견 {count}개 보내기',{count:draftCount}),'open-round-submit'):`<button type="button" class="sx-go is-solid" data-action="approve" data-id="${esc(latest.id)}" ${!approval.canApprove||!latestActive?'disabled':''}><span>${esc(t('이 시안 최종 승인'))}</span>${arrow}</button>`;
-  const creditMeta=finalShown?[photo?t('최종본',null,'photo'):t('최종본'),current.createdAt?stamp(current.createdAt):''].filter(Boolean).join(' · '):current.createdAt?stamp(current.createdAt):(photo?t('사진 확인'):t('영상 확인'));
-  const statusLine=finalShown?t('완성본을 받으세요'):approved&&latestActive?'':reviewLine(p,current,latest,previews,photo);
+  const decideHint=!latest?'':approved?'':collect?t('보내기 전까지는 저희에게 보이지 않아요.'):!approval.canApprove?t(approval.reason):!latestActive?t('최신 시안을 고른 뒤 승인해 주세요.'):t('이 시안으로 최종본을 만들까요?');
+  const decideButton=!latest?'':approved?`<p class="sx-review-done">${esc(t('시안 승인을 마쳤어요'))} <span class="sx-small">${esc(latest.label)} · ${esc(stamp(latest.approvedAt))}</span></p>`:collect?go(t('의견 {count}개 보내기',{count:draftCount}),'open-round-submit'):`<button type="button" class="sx-go is-solid" data-action="approve" data-id="${esc(latest.id)}" ${!approval.canApprove||!latestActive?'disabled':''}><span>${esc(t('이 시안 최종 승인'))}</span>${arrow}</button>`;
+  const statusLine=approved&&latestActive?'':reviewLine(p,current,latest,previews);
   return `<div class="sx-review sx-dr sx-shell${comparing?' is-compare':''}${s.demo?' is-demo':''}" data-mode="${esc(s.mode)}" data-tab="review" data-shape="tall">
-    ${s.example?exampleHead(roomInfo(s),{tab:s.tab}):''}
-    <figure class="sx-dr-films${comparing?' compare-grid':''}"><div class="sx-dr-box" data-film-box>${reviewFilm(current,photo)}${still?`<img class="sx-dr-still" src="${esc(still)}" alt="" decoding="async" data-film-still><span class="sx-small sx-dr-wait" aria-hidden="true">${esc(t('영상을 불러오고 있어요'))}</span>`:''}${video?`<button type="button" class="sx-dr-play" data-film-toggle><i aria-hidden="true"></i><span>${esc(t('재생'))}</span></button>`:''}${comparing?`<figcaption class="sx-small sx-film-label">${esc(current.label)}</figcaption>`:''}</div>${comparing?`<div class="sx-dr-box is-other"><video playsinline muted preload="metadata" src="${esc(safeUrl(previous.media?.url,{media:true}))}" data-version="${esc(previous.id)}" aria-label="${esc(previous.label)}"></video><figcaption class="sx-small sx-film-label">${esc(previous.label)}</figcaption></div>`:''}</figure>
+    <figure class="sx-dr-films${comparing?' compare-grid':''}"><div class="sx-dr-box" data-film-box>${reviewFilm(current)}${still?`<img class="sx-dr-still" src="${esc(still)}" alt="" decoding="async" data-film-still><span class="sx-small sx-dr-wait" aria-hidden="true">${esc(t('영상을 불러오고 있어요'))}</span>`:''}${video?`<button type="button" class="sx-dr-play" data-film-toggle><i aria-hidden="true"></i><span>${esc(t('재생'))}</span></button>`:''}${comparing?`<figcaption class="sx-small sx-film-label">${esc(current.label)}</figcaption>`:''}</div>${comparing?`<div class="sx-dr-box is-other"><video playsinline muted preload="metadata" src="${esc(safeUrl(previous.media?.url,{media:true}))}" data-version="${esc(previous.id)}" aria-label="${esc(previous.label)}"></video><figcaption class="sx-small sx-film-label">${esc(previous.label)}</figcaption></div>`:''}</figure>
     <header class="sx-dr-left">
-      ${s.demo?demoCredit(s):room?`<div class="sx-dr-credit"><h1 class="sx-serif">${esc(current.label)}</h1><p class="sx-small">${esc(creditMeta)}</p>${current.guide?`<p class="sx-body sx-dr-memo"><span class="sx-small">${esc(t('담당 {name}',{name:p.ownerName||''}))}</span>${esc(current.guide)}</p>`:''}</div>${comparing?'':journalOf(s,'side',{tab:'review',versionId:current.id,finals:finalShown},{video:!finalShown&&current.kind==='preview'&&!current.approvedAt,...(photo?{photo:true}:{})})}`:legacyCredit(s,p,current,next)}
-      ${room?'':`<div class="sx-dr-left-foot">${stepsOf(s,next)}</div>`}
+      ${s.demo?demoCredit(s):legacyCredit(s,p,current,next)}
+      <div class="sx-dr-left-foot">${stepsOf(s,next)}</div>
     </header>
     <aside class="sx-dr-right">
       ${alertBox(s)}
-      <div class="sx-vers sx-small" role="group" aria-label="${esc(t('시안',null,'versions'))}">${versions.slice().reverse().filter(v=>v.kind==='preview'||v.id===current.id||v.kind==='final').reverse().map(v=>`<button type="button" class="${v.id===current.id?'is-now':''}" aria-pressed="${v.id===current.id}" data-action="version-pick" data-id="${esc(v.id)}">${esc(v.label)}</button>`).join('')}${previous&&latestActive&&video?`<button type="button" class="sx-vs" data-action="compare">${esc(comparing?t('한 편만 보기'):t('나란히 보기'))}</button>`:''}</div>
-      ${statusLine?`<p class="sx-review-line${finalShown?' sx-serif':''}">${esc(statusLine)}</p>`:''}
-      ${!latestActive&&latest&&current.kind==='preview'&&!s.demo?`<p class="sx-small sx-review-new">${esc(photo?t('새 시안이 도착했어요. 보던 사진과 쓰던 의견은 그대로 있어요.'):t('새 시안이 도착했어요. 보던 영상과 쓰던 의견은 그대로 있어요.'))} ${lnk(t('최신 시안 보기'),'latest-version')}</p>`:''}
-      ${photo?`<p id="video-error" class="sx-small sx-review-error" data-photo-error role="alert" hidden>${esc(t('사진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`:`<p id="video-error" class="sx-small sx-review-error" hidden>${esc(t('영상을 재생하지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`}
-      ${finalShown?'':`<div class="sx-panel" data-panel="note" ${panel==='note'?'':'hidden'}>${s.demo?demoNotes(s,current,latest,latestActive,messages):feedbackRoundsColumn(s)}</div>`}
-      ${s.demo||room?'':legacyAsk(s,p,latest,staleDraft,panel,messages)}
-      ${finalShown?deliverBlock(s,finals):`<section class="sx-review-decide" id="review-approval" tabindex="-1" aria-label="${esc(t('시안 승인'))}">
+      <div class="sx-vers sx-small" role="group" aria-label="${esc(t('시안',null,'versions'))}">${versions.filter(v=>v.kind==='preview'||v.id===current.id||v.kind==='final').map(v=>`<button type="button" class="${v.id===current.id?'is-now':''}" aria-pressed="${v.id===current.id}" data-action="version-pick" data-id="${esc(v.id)}">${esc(v.label)}</button>`).join('')}${previous&&latestActive&&video?`<button type="button" class="sx-vs" data-action="compare">${esc(comparing?t('한 편만 보기'):t('나란히 보기'))}</button>`:''}</div>
+      ${statusLine?`<p class="sx-review-line">${esc(statusLine)}</p>`:''}
+      ${!latestActive&&latest&&current.kind==='preview'&&!s.demo?`<p class="sx-small sx-review-new">${esc(t('새 시안이 도착했어요. 보던 영상과 쓰던 의견은 그대로 있어요.'))} ${lnk(t('최신 시안 보기'),'latest-version')}</p>`:''}
+      <p id="video-error" class="sx-small sx-review-error" hidden>${esc(t('영상을 재생하지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>
+      <div class="sx-panel" data-panel="note" ${panel==='note'?'':'hidden'}>${s.demo?demoNotes(s,current,latest,latestActive,messages):feedbackRoundsColumn(s)}</div>
+      ${s.demo?'':legacyAsk(s,p,latest,staleDraft,panel,messages)}
+      <section class="sx-review-decide" id="review-approval" tabindex="-1" aria-label="${esc(t('시안 승인'))}">
         ${decideHint?`<p class="sx-small">${esc(decideHint)}</p>`:''}
         ${decideButton}
-        <div class="sx-review-sub sx-small">${url&&!room?`<a class="sx-link" href="${esc(url)}" download="${esc(downloadName(p,current))}">${esc(t('파일 받기',null,'download'))}</a>`:''}${s.demo?'':room?journalAsk():panel==='ask'?'':legacyAskLink()}</div>
-      </section>`}
+        <div class="sx-review-sub sx-small">${url?`<a class="sx-link" href="${esc(url)}" download="${esc(downloadName(p,current))}">${esc(t('파일 받기',null,'download'))}</a>`:''}${s.demo||panel==='ask'?'':legacyAskLink()}</div>
+      </section>
     </aside>
     ${video?`<div class="sx-dr-bottom sx-review-bottom">
       <div class="sx-diff sx-small" data-diff hidden>${esc(t('달라진 곳'))} <span class="sx-no"></span></div>
@@ -612,21 +613,88 @@ function reviewRoom(s){
         ${marks.map(m=>`<button type="button" class="sx-mark is-${m.kind}" data-action="seek" data-version="${esc(current.id)}" data-seconds="${m.t}" data-mark-at="${m.t}" data-text="${esc(m.label+' · '+String(m.text||'').slice(0,80))}" aria-label="${esc(t('{time} {label} 의견 장면 보기',{time:clock(m.t),label:m.label}))}"></button>`).join('')}
         <figure class="sx-peek" data-peek hidden><canvas></canvas><figcaption class="sx-no"></figcaption></figure>
       </div>
-      <div class="sx-review-under"><span class="sx-small sx-review-tc" data-tc>0:00</span>${room?`<button type="button" class="sx-small sx-review-full" data-review-full>${esc(t('크게 보기',null,'fullscreen'))}</button>`:''}${sceneRows.length>1?`<ol class="sx-scenes sx-small" data-scenes data-total="${from}" hidden>${sceneRows.map(row=>`<li data-scene-from="${row.from}" data-scene-to="${row.to}" data-w="${row.to-row.from}"><button type="button" data-seek="${row.from}">${esc(row.title)}</button></li>`).join('')}</ol>`:''}</div>
+      <div class="sx-review-under"><span class="sx-small sx-review-tc" data-tc>0:00</span>${sceneRows.length>1?`<ol class="sx-scenes sx-small" data-scenes data-total="${from}" hidden>${sceneRows.map(row=>`<li data-scene-from="${row.from}" data-scene-to="${row.to}" data-w="${row.to-row.from}"><button type="button" data-seek="${row.from}">${esc(row.title)}</button></li>`).join('')}</ol>`:''}</div>
     </div>`:''}
-    ${room&&comparing?journalOf(s,'drawer',{tab:'review',versionId:current.id},{video:true}):''}
   </div>`;
 }
-// 영상 화면의 납품 칸(의뢰 흐름, 판 3): 최종본을 볼 때 의견 · 승인 자리에 파일 줄과 수령 확인. 판 고르기와 같은 차례로, 사용 안내는 펼친 채(안내를 읽고 「확인했어요」를 누르게).
+// 의뢰 흐름 손님의 영상 확인과 납품(하늘 한 벌, 2026-12-04 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md 「방」):
+// 방 틀(data-room-a) 그대로 왼쪽은 글과 영상, 오른쪽 유리 판은 의견과 승인이다. 최종본을 볼 때는 판이 받을 파일이 된다.
+// 고칠 곳을 찾는 화면이라 영상 위에는 아무것도 얹지 않는다. 재생 · 시간줄 · 의견 표시 · 크게 보기는 영상 옆(휴대폰 · 가로 영상은 아래)의 유리 판에 있고, 영상 가운데의 재생 표는 처음 한 번만 보인다. 듣개는 film-review.mjs가 옛 화면과 같이 단다.
+// 차례 · 제목 · 이끄는 글: 누가 할 차례인지는 승인 판정(approval — 서버가 정한 값)을 따른다. 손님이 초안을 적는 동안에도 밑 판정(underlyingStatus)으로 고치는 중 · 확인하는 중을 그대로 말한다.
+// 차례는 보고 있는 탭이 아니라 이 건의 지금 차례다 — 지난 시안이나 승인한 시안을 눌러 봐도 방 첫 화면과 같은 차례이고, 받으신 뒤에는 어느 탭이든 마쳤어요다(12-05 검수).
+function watchCopy(p,{previews,finals,latest,current,latestActive,approval,approved,photo}){
+  const name=String(current.label).split(' · ')[0],phase=underlyingStatus(approval),received=!!p.closeout?.receipt;
+  const turn=received?'done':approved?(finals.length?'you':'us'):phase==='feedback_pending'||phase==='team_review'?'us':'you';
+  if(current.kind==='final')return received?{turn:'done',title:t('완성본을 받으셨어요'),text:t('프로젝트를 마치면 이 방이 닫혀요. 받은 파일은 따로 보관해 주세요.')}:{turn:'you',title:t('완성본을 받으세요'),text:t('올릴 곳에 맞는 파일을 내려받으실 수 있어요.')};
+  if(!latestActive)return {turn,title:name,text:t('지금 보고 계신 판은 수정 전이에요.')};
+  if(approved)return finals.length?{turn,title:t('시안 승인을 마쳤어요'),text:photo?t('최종본이 도착했어요',null,'photo'):t('최종본이 도착했어요')}:{turn:'us',title:t('시안 승인을 마쳤어요'),text:t('최종 파일을 준비하고 있어요. 올라오면 알려 드려요.')};
+  if(phase==='feedback_pending')return {turn,title:t('의견을 반영하고 있어요'),text:t('보내 주신 의견대로 고쳐서 새 판을 보내 드려요.')};
+  // 지난 의견이 이 시안에 다 들어간 뒤에만 승인할 수 있다(approval) — 그때 몇 개였는지 알린다.
+  const prior=previews.at(-2),asked=prior?(p.messages||[]).filter(m=>m.versionId===prior.id&&m.author==='customer'&&m.action==='feedback').length:0;
+  const text=phase==='team_review'?t(TEAM_REVIEW_REASON):asked?t('지난 의견 {count}개를 반영했어요.',{count:asked}):photo?t('바꿀 곳이 있으면 의견을 남겨 주세요.'):t('바꿀 곳이 있으면 그 순간에 의견을 남겨 주세요.');
+  return {turn,title:t('{name}{josa} 왔어요',{name,josa:igaOf(name)}),text};
+}
+function watchRoom(s,view){
+  const p=s.project,{versions,finals,latest,current,latestActive,approval,approved,previous,comparing,draftCount,collect,video,photo,marks,still,sceneRows,sceneEnd}=view,final=current.kind==='final',copy=watchCopy(p,view),ratio=draftModel(p)?.ratio||'9:16';
+  const shown=versions.filter(v=>v.kind==='preview'||v.kind==='final'||v.id===current.id),solid=(label,attrs)=>`<button type="button" class="sx-go is-solid" ${attrs}><span>${esc(label)}</span></button>`;
+  // 판 아래 줄: 지금 할 일 하나만. 의견을 담아 두었으면 보내기, 없으면 승인, 지난 판을 보고 있으면 최신 판으로, 승인한 뒤에는 최종본으로.
+  const foot=final?receiptBlock(s):approved?(finals.length?solid(photo?t('최종본 보기',null,'photo'):t('최종본 보기'),`data-action="version-pick" data-id="${esc(finals.at(-1).id)}"`):''):!latestActive&&latest?solid(t('최신 시안 보기'),'data-action="latest-version"'):collect?solid(t('의견 {count}개 보내기',{count:draftCount}),'data-action="open-round-submit"'):approval.canApprove?`<p class="sx-small sx-watch-ok">${esc(photo?t('이 시안으로 최종본을 만들까요?',null,'photo'):t('이 시안으로 최종본을 만들까요?'))}</p>${solid(t('이 시안 최종 승인'),`data-action="approve" data-id="${esc(latest.id)}"`)}`:'';
+  const bar=video?`<div class="sx-watch-bar">
+            <div class="sx-watch-line" data-line>
+              <i class="sx-watch-slide" data-slider role="slider" tabindex="0" aria-label="${esc(t('영상 시간'))}" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0"></i>
+              <i class="sx-watch-head" data-head aria-hidden="true"></i>
+              ${marks.map(m=>`<button type="button" class="sx-pin is-${m.kind}" data-action="seek" data-version="${esc(current.id)}" data-seconds="${m.t}" data-mark-at="${m.t}" aria-label="${esc(t('{time} {label} 의견 장면 보기',{time:clock(m.t),label:m.label}))}"></button>`).join('')}
+              <figure class="sx-watch-peek" data-peek hidden><canvas></canvas><figcaption class="sx-no"></figcaption></figure>
+            </div>
+            <div class="sx-watch-under"><button type="button" class="sx-watch-go" data-film-toggle aria-label="${esc(t('재생'))}"><i aria-hidden="true"></i></button><span class="sx-no" data-tc>0:00</span><button type="button" class="sx-watch-full" data-review-full>${esc(t('크게 보기',null,'fullscreen'))}</button></div>
+          </div>`:'';
+  return `<div class="sx-room sx-watch" data-room-a data-mode="${esc(s.mode)}" data-tab="review" data-state="${final?'receive':'watch'}" data-ratio="${esc(ratio)}" data-shape="${['16:9','21:9','4:3'].includes(ratio)?'wide':ratio==='1:1'?'square':'tall'}">
+    ${s.example?exampleHead(roomInfo(s),{tab:s.tab}):''}
+    <section class="sx-room-a">
+      <div class="sx-room-intro">
+        ${alertBox(s)}
+        <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}<span>${esc(final?t('납품'):photo?t('사진 확인'):t('영상 확인'))}</span></p>
+        <h1 class="sx-display" data-room-title>${esc(copy.title)}</h1>
+        <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>
+      </div>
+      <div class="sx-room-stage"><div class="sx-watch-set">
+        <div class="sx-watch-films${comparing?' compare-grid':''}">
+          <div class="sx-watch-film" data-film-box>${reviewFilm(current,photo)}${still?`<img class="sx-watch-still" src="${esc(still)}" alt="" decoding="async" data-film-still><span class="sx-watch-tag is-wait" aria-hidden="true">${esc(t('영상을 불러오고 있어요'))}</span>`:''}${comparing?`<span class="sx-watch-tag">${esc(current.label)}</span>`:''}${video?`<button type="button" class="sx-watch-play" data-film-toggle tabindex="-1" aria-hidden="true"><i></i></button>`:''}</div>
+          ${comparing?`<div class="sx-watch-film is-other"><video playsinline muted preload="metadata" src="${esc(safeUrl(previous.media?.url,{media:true}))}" data-version="${esc(previous.id)}" aria-label="${esc(previous.label)}"></video><span class="sx-watch-tag">${esc(previous.label)}</span></div>`:''}
+        </div>
+        ${bar}
+      </div></div>
+      <div class="sx-room-side">
+        <div class="sx-room-main">
+          ${shown.length>1?`<div class="sx-vers-row"><div class="sx-vers" role="group" aria-label="${esc(t('시안',null,'versions'))}">${shown.map(v=>`<button type="button" class="${v.id===current.id?'is-now':''}" aria-pressed="${v.id===current.id}" data-action="version-pick" data-id="${esc(v.id)}">${esc(v.label)}</button>`).join('')}</div>${previous&&latestActive&&video?`<button type="button" class="sx-quiet sx-vs" data-action="compare">${esc(comparing?t('한 편만 보기'):t('나란히 보기'))}</button>`:''}</div>`:''}
+          ${photo?`<p id="video-error" class="sx-small sx-review-error" data-photo-error role="alert" hidden>${esc(t('사진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`:`<p id="video-error" class="sx-small sx-review-error" hidden>${esc(t('영상을 재생하지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.'))}</p>`}
+          ${!final&&current.guide&&(!latestActive||underlyingStatus(approval)!=='feedback_pending')?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(current.guide)}</blockquote><figcaption class="sx-small"><b>${esc(p.ownerName||t('담당자'))}</b></figcaption>${whoMark(p.ownerName)}</figure>`:''}
+          ${video&&!final?`<button type="button" class="sx-watch-diff" data-diff data-seek="" hidden>${esc(t('달라진 곳'))} <b class="sx-no"></b></button>`:''}
+          ${final?deliverBlock(s,finals):`<div class="sx-watch-notes">${feedbackRoundsColumn(s,{sheet:false})}</div>`}
+          ${video&&!final&&sceneRows.length>1?`<ol class="sx-watch-scenes" data-scenes data-total="${sceneEnd}" aria-label="${esc(t('장면'))}" hidden>${sceneRows.map(row=>`<li data-scene-from="${row.from}" data-scene-to="${row.to}" data-w="${row.to-row.from}"><button type="button" data-seek="${row.from}"><span class="sx-no">${esc(clock(row.from))}</span><span>${esc(row.title)}</span></button></li>`).join('')}</ol>`:''}
+        </div>
+        ${foot?`<section class="sx-room-side-foot" ${final?`aria-label="${esc(t('납품 수령 확인'))}"`:`id="review-approval" tabindex="-1" aria-label="${esc(t('시안 승인'))}"`}>${foot}</section>`:''}
+        ${final?'':feedbackRoundSheet(s)}
+      </div>
+    </section>
+    ${journalOf(s,'drawer',{tab:'review',versionId:current.id,finals:final},{video:current.kind==='preview'&&!current.approvedAt,...(photo?{photo:true}:{})})}
+  </div>`;
+}
+// 납품 칸: 최종본을 볼 때 의견 자리에 받을 파일 줄(판 고르기와 같은 차례, 사용 안내는 펼친 채). 수령 확인은 늘 보이는 판 아래 줄(receiptBlock)에 있다.
 function deliverBlock(s,finals){
-  const p=s.project,c=p.closeout,received=!!c?.receipt,specs=!!studio(p).deliverables?.revision;
-  const row=v=>{const media=safeUrl(v.media?.url,{media:true}),link=!media&&safeUrl(v.url);return `<li><div class="sx-deliver-row"><span class="sx-body">${esc(v.label)}</span>${media?`<a class="sx-go" href="${esc(media)}" download="${esc(downloadName(p,v))}"><span>${esc(t('파일 받기',null,'download'))}</span>${arrow}</a>`:link?`<a class="sx-go" href="${esc(link)}" target="_blank" rel="noopener noreferrer"><span>${esc(t('자료 열기'))}</span>${arrow}</a>`:''}</div>${v.guide?`<p class="sx-small sx-deliver-guide">${esc(v.guide)}</p>`:''}</li>`;};
-  const receipt=!c?.deliveryKey?'':received?`<p class="sx-small sx-receipt" aria-label="${esc(t('납품 수령 확인'))}"><b>${esc(t('수령 확인 완료'))}</b> · <time datetime="${esc(c.receipt.confirmedAt)}">${esc(stamp(c.receipt.confirmedAt))}</time> · ${esc(t('프로젝트를 마치면 이 방이 닫혀요. 받은 파일은 따로 보관해 주세요.'))}</p>`:s.mode==='customer'&&c.canConfirm?`<div class="sx-receipt">${go(t('파일과 안내 확인했어요'),'confirm-delivery')}<p class="sx-small">${esc(t('받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'))}</p></div>`:'';
-  return `<section class="sx-review-deliver" id="review-delivery" tabindex="-1" aria-label="${esc(t('납품'))}">
-        <ul class="sx-deliver-files">${finals.map(row).join('')}</ul>
-        ${receipt}
-        <p class="sx-small sx-deliver-foot">${received?'':esc(t('파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요.'))+' '}${esc(isPhoto(p)?t('다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.'):t('다른 형식이나 길이가 필요하면 담당자에게 알려 주세요.'))} <span class="sx-deliver-links">${journalAsk()}${specs?`<button type="button" class="sx-quiet" data-room-do="paper" data-paper="deliverables">${esc(t('납품 규격 보기'))}</button>`:''}</span></p>
-      </section>`;
+  const p=s.project,specs=!!studio(p).deliverables?.revision;
+  const row=v=>{const media=safeUrl(v.media?.url,{media:true}),link=!media&&safeUrl(v.url);return `<li><div class="sx-get-t"><b>${esc(v.label)}</b>${v.guide?`<p class="sx-small sx-deliver-guide">${esc(v.guide)}</p>`:''}</div>${media?`<a class="sx-go" href="${esc(media)}" download="${esc(downloadName(p,v))}" data-get><span>${esc(t('파일 받기',null,'download'))}</span></a>`:link?`<a class="sx-go" href="${esc(link)}" target="_blank" rel="noopener noreferrer" data-get><span>${esc(t('자료 열기'))}</span></a>`:''}</li>`;};
+  return `<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="${esc(t('납품'))}">
+            <ul>${finals.map(row).join('')}</ul>
+            <p class="sx-small sx-deliver-foot">${p.closeout?.receipt?'':esc(t('파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요.'))+' '}${esc(isPhoto(p)?t('다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.'):t('다른 형식이나 길이가 필요하면 담당자에게 알려 주세요.'))}</p>
+            <p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">${esc(t('담당자에게 묻기'))}</button>${specs?`<button type="button" class="sx-quiet" data-room-do="paper" data-paper="deliverables">${esc(t('납품 규격 보기'))}</button>`:''}</p>
+          </section>`;
+}
+// 수령 확인: 파일을 하나라도 받으면 이 단추가 흰색이 된다(film-review.mjs가 방 뿌리에 data-got을 단다). 받기 전에는 파일 받기가 흰색이다.
+function receiptBlock(s){
+  const c=s.project.closeout;if(!c?.deliveryKey)return '';
+  if(c.receipt)return `<p class="sx-small sx-receipt"><b>${esc(t('수령 확인 완료'))}</b> <time datetime="${esc(c.receipt.confirmedAt)}">${esc(stamp(c.receipt.confirmedAt))}</time></p>`;
+  return s.mode==='customer'&&c.canConfirm?`<p class="sx-small">${esc(t('받아 보신 뒤 눌러 주세요. 확인한 시각이 담당자에게 가요.'))}</p><button type="button" class="sx-go is-solid sx-receipt" data-action="confirm-delivery"><span>${esc(t('파일과 안내 확인했어요'))}</span></button>`:'';
 }
 // 체험의 의견 칸 · 옛 흐름의 묻기 화면 · 옛 흐름의 납품 화면(demoNotes부터 deliveryRoom까지) — 의뢰 흐름 손님은 쓰지 않는다. 한국어 그대로.
 // (askRoom의 first 갈래는 의뢰 흐름 손님이 이 화면에 오지 않아 지금은 닿지 않는다 — reviewRoom은 영상이 없으면 customerRoom으로 간다.)
@@ -685,20 +753,34 @@ function deliveryRoom(s){
 // i18n-skip-end
 // 완성 광고: 첫 화면 작품 쪽과 같은 이름 목록. 이름에 손을 올리면 오른쪽 스크린이 그 작품으로, 누르면 소리와 함께 상영한다.
 // 작품 이름은 고유 이름이라 그대로 두고, 한 줄 설명 · 출처는 films-view 자료를 그리는 자리에서 옮긴다(자료에 사전 키가 생기면 영어로 보인다).
+// 의뢰 흐름 손님(하늘 한 벌, 2026-12-04)은 방 틀 그대로다: 왼쪽에 고른 작품의 그림(누르면 상영), 오른쪽 유리 판에 작품 목록.
 function filmsRoom(s){
-  const list=FINISHED_FILMS.filter(film=>film?.full?.src),first=list[0],next=isCustomerRoom(s)?null:nextOf(s);
+  const list=FINISHED_FILMS.filter(film=>film?.full?.src),first=list[0],about=film=>`${esc(t(filmLine(film)))}${filmNote(film)?` · ${esc(t(filmNote(film)))}`:''}`,next=isCustomerRoom(s)?null:nextOf(s);
+  if(isCustomerRoom(s))return `<div class="sx-shell sx-room sx-films" data-room-a data-mode="customer" data-tab="films" data-state="films">
+    <section class="sx-room-a">
+      <div class="sx-room-intro">
+        <p class="sx-kicker">${esc(t('SYNK 작품'))}</p>
+        <h1 class="sx-display" data-room-title>${esc(t('SYNK가 끝까지 만든 작품이에요'))}</h1>
+      </div>
+      <div class="sx-room-stage"><img class="sx-q-fill" data-film-poster${first?.orientation==='pano'?' data-pano':''} src="${esc(first?.poster||'')}" alt="" decoding="async"><button type="button" class="sx-room-play" data-film-play data-film-open="${esc(first?.id||'')}" aria-label="${esc(t('{title} 상영',{title:filmTitle(first)}))}"></button></div>
+      <div class="sx-room-side">
+        <div class="sx-room-main"><ol class="sx-film-list">${list.map(film=>`<li><button type="button" class="sx-film-row${film===first?' is-on':''}" data-film-open="${esc(film.id)}"><img src="${esc(film.poster)}" alt="" loading="lazy" decoding="async"><span><b>${esc(filmTitle(film))}</b><span class="sx-small">${about(film)}</span></span></button></li>`).join('')}</ol></div>
+        <section class="sx-room-side-foot"><button type="button" class="sx-go" data-room-go="room"><span>${esc(t('내 광고 방으로'))}</span></button></section>
+      </div>
+    </section>
+    ${journalOf(s,'drawer',{tab:'films'})}
+  </div>`;
   return `<div class="sx-shell sx-room sx-films${s.demo?' is-demo':''}" data-mode="${esc(s.mode)}" data-tab="films" data-state="films">
     <section class="sx-room-hero">
       <div class="sx-room-left">
         ${s.demo?demoCredit(s):''}
         <p class="sx-kicker">${esc(t('완성 광고'))}</p>
         <h1 class="sx-display">${esc(t('SYNK가 끝까지 만든 작품이에요'))}</h1>
-        <ol class="sx-film-list">${list.map(film=>`<li><button type="button" class="sx-film-row" data-film-open="${esc(film.id)}"><span class="sx-serif">${esc(filmTitle(film))}</span><span class="sx-small">${esc(t(filmLine(film)))}${filmNote(film)?` · ${esc(t(filmNote(film)))}`:''}</span></button></li>`).join('')}</ol>
-        ${isCustomerRoom(s)?'':stepsOf(s,next)}
+        <ol class="sx-film-list">${list.map(film=>`<li><button type="button" class="sx-film-row" data-film-open="${esc(film.id)}"><span class="sx-serif">${esc(filmTitle(film))}</span><span class="sx-small">${about(film)}</span></button></li>`).join('')}</ol>
+        ${stepsOf(s,next)}
       </div>
       <div class="sx-room-screen"><img class="sx-q-fill" data-film-poster${first?.orientation==='pano'?' data-pano':''} src="${esc(first?.poster||'')}" alt="" decoding="async"></div>
     </section>
-    ${isCustomerRoom(s)?journalOf(s,'drawer',{tab:'films'}):''}
   </div>`;
 }
 // 내부 확인: 직원 화면에서만 불러온 desk-view가 그린다. 내려받는 동안에는 잠깐 기다린다.

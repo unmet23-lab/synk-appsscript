@@ -183,7 +183,7 @@ test('서버 검수 GA4: 받으실 날은 확인한 날이 아니라 입금한 �
 // 이제 「광고 의뢰하기」는 처음부터 유리 판 첫 칸에 있고, 휴대폰은 제목 → 유리 판 → 예시로 쌓여 보이는 차례가 문서 차례와 같다.
 test('휴대폰 첫 화면: 「광고 의뢰하기」가 유리 판 첫 칸에 서고, 보이는 차례가 문서 차례와 같다(제목 → 유리 판 → 예시)',async()=>{
   const css=read('film.css');
-  assert.ok(css.includes('\n  .sx-p.is-door{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;gap:0;padding:76px 12px calc(var(--sx-m) + 56px)}'),'휴대폰은 한 줄로 쌓는다');
+  assert.ok(css.includes('\n  .sx-p{display:flex;flex-direction:column;align-items:stretch;justify-content:flex-start;padding:76px 12px calc(var(--sx-m) + 56px)}'),'휴대폰은 한 줄로 쌓는다');
   assert.doesNotMatch(css,/\.sx-door-foot|\.sx-door[^{]*\{[^}]*\border:/,'1쪽 순서를 CSS로 바꾸지 않는다');
   assert.doesNotMatch(code(read('film-home.mjs')),/placeFoot|narrowDoor/,'자리를 옮기는 스크립트도 없다');
   const {entryView}=await import('./public/pulse-app/film-home.mjs');

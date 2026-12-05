@@ -30,12 +30,12 @@ const making=(r={},extra={})=>project({status:'confirmed',scriptApprovedAt:at(-1
 // 무대 복도의 그림 이름표(inert 꾸밈)는 화면 글이 아니라 그림의 일부다.
 const words=html=>html.replace(/<span class="sx-hall-tag">[^]*?<\/span><\/span>/g,'');
 
-test('the room root keeps its pinned prefix and carries data-room-a; the screens that only watch keep their own root',()=>{
+test('the room root keeps its pinned prefix and carries data-room-a; every room screen stands in the same frame with its own root class',()=>{
   const room=projectView(state(making()));
   assert.match(room,/<div class="sx-room" data-state="make" data-room-a>/);
-  // 영상 확인은 방 뿌리(data-room-a)를 그리지 않는다. 1차안(글 콘티 · 장면 이미지)은 2판 ③부터 방 틀이다(뿌리 접두 sx-draft는 그대로).
+  // 1차안(글 콘티 · 장면 이미지)은 2판 ③부터, 영상 확인 · 납품은 12-04 하늘부터 방 틀이다(뿌리 접두 sx-draft · sx-watch).
   const review=projectView(state(project({status:'confirmed',approvedAt:at(-100),rounds:[round('images',{approvedAt:at(-100)})]},{stage:'review',versions:[video('v1','1차 시안')]}),{tab:'review'}));
-  assert.doesNotMatch(review,/data-room-a|data-day/);
+  assert.match(review,/^<div class="sx-room sx-watch" data-room-a data-mode="customer" data-tab="review" data-state="watch"/);assert.doesNotMatch(review,/data-day|\sstyle="/);
   const draft=projectView(state(project({status:'confirmed',rounds:[round('script')]}),{tab:'draft'}));
   assert.match(draft,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script"/);assert.doesNotMatch(draft,/data-day|\sstyle="/);
   // CSP(style-src 'self'): 그린 글에 style 속성이 없다.
@@ -133,19 +133,22 @@ test('the closing card offers to ask about the next piece in the words of that p
   assert.match(app,/if\(field&&\(!field\.value\.trim\(\)\|\|field\.value===journalSaid\)\)\{journalSaid=say;field\.value=say;field\.dispatchEvent\(new Event\('input',\{bubbles:true\}\)\);/);
 });
 
-test('the day look is gone everywhere, and its hooks (address bar colour, echo tidy, play mark) moved to the dark room root',()=>{
+test('the day look is gone everywhere, and its hooks (address bar colour, echo tidy, play mark) moved to the room root',()=>{
   const app=read('app.mjs'),views=read('film-views.mjs'),demo=read('demo-film.mjs'),css=read('film.css'),legacy=read('views.mjs');
   for(const [name,src] of Object.entries({app,views,demo,css,legacy}))assert.doesNotMatch(src,/sx-day|data-day|낮 판 시작/,name);
-  // 앱: 그릴 때마다 판정한다(다른 화면으로 가면 바로 뗀다). 주소창 색은 방 바탕과 같은 검정.
-  assert.match(app,/const roomA=!!main\.querySelector\('\.sx-room\[data-room-a\]'\);document\.querySelector\('meta\[name="theme-color"\]'\)\?\.setAttribute\('content',roomA\?'#060606':'#000000'\);/);
-  assert.match(css,/\.sx-room\[data-room-a\]\{background:var\(--sx-room-bg\);/);
+  // 12-04 하늘: 손님 화면의 주소창은 하늘 사진 맨 위와 같은 파랑, 직원 화면은 검정. 하늘은 화면에 고정된 한 장이고 방은 그 위에 비친다.
+  assert.ok(app.includes("document.querySelector('meta[name=\"theme-color\"]')?.setAttribute('content',s.mode==='staff'?'#000000':'#3E6287');"));
+  // 스크립트가 돌기 전의 기본값은 PC 앱 창 바탕(desktop/src/pulse-app.cjs) · html.sx 바탕과 같은 검정이다. 손님 화면은 처음 그릴 때 위 줄이 하늘 파랑으로 바꾼다.
+  assert.match(read('index.html'),/<meta name="theme-color" content="#000000">/);
+  assert.match(css,/\.sx-room\[data-room-a\]\{background:none;/);
+  assert.ok(css.includes("html.sx.has-room-head:not(.is-staff) body::before{content:'';display:block;position:fixed;inset:0;z-index:-1;background:var(--sky-back)}"));
   // 방 붙이기: 같은 소식 접기와 무대는 새 방 뿌리에서만. 제목은 어절로 떠오른다(강조 구절이 없다).
   assert.match(views,/const roomA=host\.matches\('\.sx-room\[data-room-a\]'\)/);
   assert.match(views,/if\(roomA\)\{tidyEcho\(host\);mountStage\(host\);\}/);
   assert.match(views,/if\(roomTitle\)revealWords\(roomTitle,\{delay:60\}\);/);
-  // 재생 표는 영상의 한가운데에(칸 기준이 아니라 영상 기준 — 가로 영상에서도 영상 위에 선다).
-  assert.match(views,/playMark\.style\.setProperty\('--play-x',`\$\{printed\.offsetLeft\+printed\.offsetWidth\/2\}px`\);/);
-  assert.match(css,/>\.sx-room-play::after\{content:'';position:absolute;left:var\(--play-x,50%\);top:var\(--play-y,44%\);/);
+  // 누르는 자리와 재생 표는 그림 위에만 선다(칸 기준이 아니라 그림 기준 — 가로 영상에서도 영상 위에 선다).
+  assert.ok(views.includes("for(const [name,value] of [['l',printed.offsetLeft],['t',printed.offsetTop],['w',printed.offsetWidth],['h',printed.offsetHeight]])playMark.style.setProperty(`--play-${name}`,`${value}px`);"));
+  assert.ok(css.includes('.sx-room-stage>.sx-room-play{left:var(--play-l,0);top:var(--play-t,0);'));
   // 예시는 장면을 지울 때 서랍 둘의 표식을 함께 걷는다.
   assert.match(demo,/classList\.remove\('view-dr','has-journal-open','has-brief-open'\);journalRelease\(\);briefRelease\(\);/);
   // 같은 소식은 한 번만: 무대에 선 그림은 나눈 말의 그 줄에서 접는다. 나눈 말이 서랍이라 한마디의 글을 한 줄로 접는 is-said는 없다.

@@ -43,11 +43,11 @@ test('2판 ②: the direction screen is the room — the turn line, 「leave it 
   assert.match(html,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>방향과 모델 확인 <b class="sx-no">1\/3<\/b><\/span><\/p>/);
   assert.match(html,/<h1 class="sx-display" data-room-title data-dp-title>추천대로 맡기시겠어요\?<\/h1>/);
   assert.match(html,/data-dp-lede>한결이 나오는 「아니, 잠깐」으로 추천드려요\. 바꾸고 싶은 것만 눌러 고르세요\.<\/p>/,'the model and the direction are named, with the right particles');
-  assert.match(html,/data-dp-say>아니, 잠깐 한 문장<\/p>/,'a customer who leaves it to us still reads what the direction is');
-  assert.match(html,/<figure class="sx-room-say" data-room-in><blockquote class="sx-body">두 방향으로 나눴어요\.<\/blockquote><figcaption class="sx-small"><b>김하늘<\/b><\/figcaption><\/figure>/,'the manager line sits on the pale card');
-  // 아이콘 줄: 모델 · 방향 · 옷 · 머리 · 한마디(옷 · 머리는 그 줄을 그리는 의뢰만 — 이 의뢰는 옷 · 머리 표식이 없다).
-  assert.deepEqual([...html.matchAll(/data-dp-fold="(\w+)"/g)].map(m=>m[1]),['model','dir','note','more']);
-  assert.match(html,/<button type="button" class="sx-fold" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="false"><span class="sx-fold-ico"><img src="\/pulse\/api\/studio\/media\/img-a"[^>]*><\/span><span class="sx-fold-t"><small>방향<\/small><span title="아니, 잠깐">아니, 잠깐<\/span>/);
+  assert.match(html,/<button type="button" class="sx-dp-opt is-on" aria-pressed="true" data-dp-pick="a"><img src="\/pulse\/api\/studio\/media\/img-a" alt="" decoding="async"><span class="sx-dp-opt-t"><b>아니, 잠깐<\/b><em>추천<\/em><span>아니, 잠깐 한 문장<\/span><\/span><\/button>/,'a customer who leaves it to us still reads what the direction is — each direction is a card with its line');
+  assert.match(html,/<figure class="sx-room-say" data-room-in><blockquote class="sx-body">두 방향으로 나눴어요\.<\/blockquote><figcaption class="sx-small"><b>김하늘<\/b><\/figcaption><span class="sx-who" aria-hidden="true">김<\/span><\/figure>/,'the manager line sits on the pale card');
+  // 방향은 카드 줄이고 「흐름 자세히 보기」가 방향 판을 연다. 아이콘 줄은 모델 · 옷 · 머리 · 한마디(옷 · 머리는 그 줄을 그리는 의뢰만 — 이 의뢰는 옷 · 머리 표식이 없다).
+  assert.deepEqual([...html.matchAll(/data-dp-fold="(\w+)"/g)].map(m=>m[1]),['dir','model','note','more']);
+  assert.match(html,/<button type="button" class="sx-link sx-dp-opts-more" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="false">흐름 자세히 보기<\/button><\/div>/);
   assert.match(html,/<form class="sx-room-go sx-dp-answer" id="dp-pick" data-form="direction-pick" data-room-in><input type="hidden" name="optionId" value="a"><input type="hidden" name="modelId" value=""><button type="submit" class="sx-go is-solid sx-dp-go" data-mutate><span data-dp-go>추천대로 맡기기<\/span><span class="sx-dp-go-name" data-dp-go-name hidden><\/span>/);
   assert.match(html,/<textarea name="note" form="dp-pick" rows="3" maxlength="200" placeholder="예\) 「쌉쌀」은 빼 주세요" data-dp-note><\/textarea>/,'the note lives in its sheet but belongs to the form');
   assert.match(html,/<dd class="sx-serif">39만원<\/dd>[\s\S]*<dd class="sx-serif">11월 17일<\/dd>[\s\S]*<dd class="sx-serif">2회<\/dd>/);
@@ -76,8 +76,9 @@ test('the four main-button cases, what the customer sees is what is sent, and wh
   // ① 처음 고름 · 추천 있음 · 바꾼 것 없음: 「추천대로 맡기기」(위 시험). ② 한 칸이라도 바꿈: 「이대로 정하기」 + 방향 이름, 제목도 바뀐다.
   const changed=directionView(p,{ui:{focus:'b'}});
   assert.match(changed,/data-dp-title>고르신 대로 정할까요\?<\/h1>/);assert.match(changed,/<span data-dp-go>이대로 정하기<\/span><span class="sx-dp-go-name" data-dp-go-name>「톡」<\/span>/);
-  assert.match(changed,/data-dp-lede>한결이 나오는 「톡」으로 정해요\. 다른 것도 바꾸려면 아이콘을 누르세요\.<\/p>/);
-  assert.match(changed,/class="sx-fold is-set" data-dp-fold="dir"/,'a changed chip lights its border');
+  assert.match(changed,/data-dp-lede>한결이 나오는 「톡」으로 정해요\. 다른 것도 눌러서 바꿀 수 있어요\.<\/p>/);
+  assert.match(changed,/<button type="button" class="sx-dp-opt is-on" aria-pressed="true" data-dp-pick="b">/,'the changed direction is the pressed card');
+  assert.match(directionView(p,{ui:{modelId:'F02'}}),/class="sx-fold is-set" data-dp-fold="model"/,'a changed chip lights its border');
   for(const ui of [{modelId:'F02'},{note:'쌉쌀은 빼 주세요'}])assert.match(directionView(p,{ui}),/<span data-dp-go>이대로 정하기<\/span>/,JSON.stringify(ui));
   // ③ 추천 표시가 없는 제안(2회차에 흔함): 처음부터 「이대로 정하기」, 방향 판이 먼저 열려 있다. 첫 안을 추천처럼 내세우지 않는다.
   const plain=directionView(roomModel(project({direction:open({round:2,options:[option('a','아니, 잠깐'),option('b','톡')]})})),{ui:{}});

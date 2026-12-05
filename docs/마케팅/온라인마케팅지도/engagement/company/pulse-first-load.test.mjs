@@ -109,19 +109,22 @@ test('the shell worker waits until the page has loaded and gone idle, and the re
 test('first-screen pictures behind later pages are attached only when the visitor comes near them',async()=>{
   const {entryView}=await import('./public/pulse-app/film-home.mjs');
   const html=entryView({});
-  for(const name of ['shard','end'])assert.match(html,new RegExp(`<div class="sx-layer sx-layer-${name}" data-layer="${name}"><img data-src="\\./assets/request/${name}\\.webp" alt="" decoding="async">`),name);
+  for(const [id,file] of [['sky','sky-opalin'],['end','end']])assert.match(html,new RegExp(`<div class="sx-layer sx-layer-${id}" data-layer="${id}"><img data-src="\\./assets/request/${file}\\.webp" alt="" decoding="async">`),id);
   assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,4);
   assert.equal((html.match(/<img data-src="\.\/assets\/request\/sheet-dodam-\d\d\.webp" alt="" loading="lazy"/g)||[]).length,10);
   for(let i=1;i<=10;i++)assert.ok(existsSync(new URL(`assets/request/sheet-dodam-${String(i).padStart(2,'0')}.webp`,appDir)),`sheet-dodam-${i}`);
   assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes("...Array.from({length:10},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0'))"),'서버가 열 장을 낸다');
-  assert.doesNotMatch(html,/<img src="\.\/assets\/request\/(shard|end|model-scene-|sheet-dodam-)/,'뒤쪽 그림은 처음 그릴 때 받지 않는다');
-  assert.match(html,/<img src="\.\/assets\/request\/logo-paper\.webp"/,'로고는 그대로');
+  // 처음 그릴 때 바로 받는 그림은 로고, 1쪽 예시 한 장과 1쪽 모델 줄뿐이다. 2쪽부터의 그림은 모두 data-src로 기다린다.
+  const at=html.indexOf('<section class="sx-p is-works"');assert.ok(at>0,'2쪽이 있다');
+  const first=html.slice(0,at),later=html.slice(at);
+  assert.doesNotMatch(later,/<img\b[^>]*\ssrc=/,'뒤쪽 그림은 처음 그릴 때 받지 않는다(속성 차례와 상관없이)');
+  assert.match(first,/<img src="\.\/assets\/request\/logo-white\.webp"/,'로고는 그대로');
   assert.match(read('film.css'),/^\.sx-home img\[data-src\]\{visibility:hidden\}\r?$/m,'아직 붙이지 않은 빈 그림은 자리 그대로 숨긴다 — 판 6 점검이 「깨짐 18」로 셌다');
   const home=read('film-home.mjs');
-  assert.ok(home.includes('const warm=i=>{if(hold||i<0)return;for(let k=i;k<=i+2&&k<list.length;k++)hydrate(layers.get(list[k].layer));hydrate(sections[i]);hydrate(sections[i+1]);};'),'지금 쪽부터 두 쪽 앞 무대 그림 · 다음 쪽 안 그림');
+  assert.ok(home.includes('const warm=i=>{if(hold||i<0)return;for(let k=i;k<=i+2&&k<list.length;k++)hydrate(layers.get(list[k].layer));hydrate(sections[i]);if(pageLoaded())hydrate(sections[i+1]);};'),'지금 쪽부터 두 쪽 앞 무대 그림 · 지금 쪽 그림, 다음 쪽 그림은 문서가 다 불러진 뒤');
   assert.ok(home.includes('if(i===current)return;current=i;\n    warm(i);')||home.includes('if(i===current)return;current=i;\r\n    warm(i);'));
   assert.ok(home.includes("resume(){hold=false;warm(current);later();"),'덮개가 닫히면 그때 붙인다');
-  assert.ok(home.includes('const warmAll=()=>{if(!hold&&!slowData())hydrate(host);};'),'느리지 않은 연결은 load 뒤 쉴 때 다 붙인다 — 빠른 연결에서 보이는 것은 그대로');
+  assert.ok(home.includes('const warmAll=()=>{if(hold)return;if(slowData())warm(current);else hydrate(host);};'),'느리지 않은 연결은 load 뒤 쉴 때 다 붙이고, 느린 연결은 지금 쪽 둘레만 붙인다');
 });
 
 // 브라우저처럼: src를 붙이면 readyState 0. 창의 load를 흉내 낸다.
@@ -141,36 +144,26 @@ function fakeWindow({readyState='loading',connection}={}){
     restore(){if(saved.document)Object.defineProperty(globalThis,'document',saved.document);else delete globalThis.document;globalThis.addEventListener=saved.add;globalThis.removeEventListener=saved.remove;if(globalThis.navigator){if(saved.nav)Object.defineProperty(globalThis.navigator,'connection',saved.nav);else delete globalThis.navigator.connection;}}};
 }
 
-test('the reel file waits for the page load, a held reel fetches not even its poster, and data saver keeps the poster until a film is chosen',async()=>{
-  const {mountReel}=await import('./public/pulse-app/film-home.mjs');
+test('the moving scene waits for the page load, an early overlay cancels the wait, and data saver keeps the picture until a card is chosen',async()=>{
+  const {mountClips}=await import('./public/pulse-app/film-home.mjs');
+  const make=()=>{const cards=['a','b'].map(id=>{const video=Object.assign(fakeVideo(),{dataset:{clip:`./assets/request/${id}.mp4`}});return {dataset:{work:id},video,classList:{add(){},remove(){}},querySelector:()=>video};});return {a:cards[0].video,b:cards[1].video,api:mountClips(cards)};};
   let w=fakeWindow();
   try{
-    const video=fakeVideo(),api=mountReel(video,{});
-    assert.match(video.poster,/reel-(wide|tall)-poster\.webp$/,'포스터(같은 첫 장면)는 바로');
-    api.play();assert.equal(video.getAttribute('src'),null,'문서를 불러오는 동안은 쇼릴 파일을 붙이지 않는다');
-    assert.equal(w.loads.size,1,'load 기다림은 하나');api.play();assert.equal(w.loads.size,1);
-    w.fireLoad();assert.match(video.getAttribute('src'),/reel-(wide|tall)\.mp4$/,'load 뒤에 붙이고');assert.equal(video.paused,false,'틀어 달라던 대로 튼다');
+    const one=make();assert.equal(one.a.muted,true);assert.equal(one.a.loop,true);
+    one.api.play();assert.equal(one.a.getAttribute('src'),null,'문서를 불러오는 동안은 영상 파일을 붙이지 않는다');
+    assert.equal(w.loads.size,1,'load 기다림은 하나');one.api.play();assert.equal(w.loads.size,1);
+    w.fireLoad();assert.match(one.a.getAttribute('src'),/a\.mp4$/,'load 뒤에 붙이고');assert.equal(one.a.paused,false,'틀어 달라던 대로 튼다');
     // load 전에 덮개가 열리면 기다림도 거둔다.
     w.restore();w=fakeWindow();
-    const early=fakeVideo(),earlyApi=mountReel(early,{});earlyApi.play();earlyApi.suspend();assert.equal(w.loads.size,0);w.fireLoad();assert.equal(early.getAttribute('src'),null);
-    earlyApi.stop();api.stop();
-    // 붙잡힌 쇼릴(의뢰서 · 예시가 곧바로 열림)은 포스터도 받지 않고, 처음 재생할 때 포스터와 파일을 함께 붙인다.
-    w.restore();w=fakeWindow({readyState:'complete'});
-    const held=fakeVideo(),heldApi=mountReel(held,{held:true});
-    assert.equal(held.poster,'');assert.equal(held.getAttribute('src'),null);
-    heldApi.play();assert.match(held.poster,/-poster\.webp$/);assert.match(held.getAttribute('src'),/\.mp4$/);heldApi.stop();
-    // 데이터 절약: 저절로는 받지 않고, 작품 이름을 고르면(ask) 그때 받는다. 쪽이 넘어가며 부르는 focus는 고름이 아니다.
-    w.restore();w=fakeWindow({readyState:'complete',connection:{saveData:true,effectiveType:'4g'}});
-    const names=[],lean=fakeVideo(),leanApi=mountReel(lean,{onCut:film=>names.push(film?.id)});leanApi.play();leanApi.focus('seoullo-bridge');
-    assert.equal(lean.getAttribute('src'),null,'데이터 절약이면 포스터로 둔다');assert.match(lean.poster,/-poster\.webp$/);
-    // Fable 최종: 6쪽 「만드는 사람」(그 작품 컷만 도는 쪽)을 다녀와 1쪽으로 돌아와도, 파일이 안 붙은 동안 이름 줄 · 「지금 작품」은 포스터의 작품이다.
-    leanApi.focus(null);assert.equal(names.at(-1),'dodam-heavy','이름 줄은 포스터(쇼릴 첫 장면)의 작품');assert.equal(leanApi.current().id,'dodam-heavy','누르면 열리는 작품도 보이는 것과 같다');
-    assert.ok(!names.includes('seoullo-bridge'),'안 붙은 동안에는 컷 번호만 옮겨 간 작품 이름을 알리지 않는다');
-    leanApi.focus('seoullo-bridge',{ask:true});assert.match(lean.getAttribute('src'),/\.mp4$/,'손님이 작품을 고르면 받는다');
-    assert.equal(names.at(-1),'seoullo-bridge','붙는 순간부터 고른 작품 이름');assert.equal(leanApi.current().id,'seoullo-bridge');leanApi.stop();
-    w.restore();w=fakeWindow({readyState:'complete',connection:{saveData:false,effectiveType:'2g'}});
-    const slow=fakeVideo(),slowApi=mountReel(slow,{});slowApi.play();assert.equal(slow.getAttribute('src'),null,'2G도 포스터로');slowApi.stop();
+    const early=make();early.api.play();early.api.suspend();assert.equal(w.loads.size,0);w.fireLoad();assert.equal(early.a.getAttribute('src'),null);
+    early.api.stop();one.api.stop();
+    // 데이터 절약과 2G: 저절로는 받지 않고, 손님이 칸을 고르면 그때 받는다. 3G는 load 뒤 받는다.
+    for(const connection of [{saveData:true,effectiveType:'4g'},{saveData:false,effectiveType:'2g'}]){
+      w.restore();w=fakeWindow({readyState:'complete',connection});
+      const lean=make();lean.api.play();assert.equal(lean.a.getAttribute('src'),null,'그림으로 둔다');
+      lean.api.pick('b');assert.match(lean.b.getAttribute('src'),/b\.mp4$/);assert.equal(lean.a.getAttribute('src'),null);lean.api.stop();
+    }
     w.restore();w=fakeWindow({readyState:'complete',connection:{saveData:false,effectiveType:'3g'}});
-    const mid=fakeVideo(),midApi=mountReel(mid,{});midApi.play();assert.match(mid.getAttribute('src'),/\.mp4$/,'3G는 load 뒤 받는다(무대 그림만 가까이 올 때)');midApi.stop();
+    const mid=make();mid.api.play();assert.match(mid.a.getAttribute('src'),/a\.mp4$/);mid.api.stop();
   }finally{w.restore();}
 });

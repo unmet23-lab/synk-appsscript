@@ -155,7 +155,7 @@ test('고객 방: 영상 쪽이 저희 차례면 인물이 「지금 차례」(�
   // 2판 ①: 되묻기 답 칸은 일지(이제 서랍)가 아니라 왼쪽 판 상태 카드다 — 인물 카드는 그 뒤에 선다.
   assert.ok(withJournal.indexOf('class="sx-asks"')>withJournal.indexOf('data-room-title')&&withJournal.indexOf('<section class="sx-persona"')>withJournal.indexOf('class="sx-asks"'),'되묻기 답 칸과 되묻기 글 사이에 인물 카드가 끼지 않는다');
   const ours=roomView(roomModel(project({persona:view('building')})),{bar:false});
-  assert.match(ours,/data-room-title>지금은 저희 차례예요<\/h1>/);
+  assert.match(ours,/data-room-title>의뢰서를 잘 받았어요<\/h1>/);
   assert.ok(ours.includes('sx-persona is-line')&&ours.includes('인물을 준비하고 있어요'),'저희 차례 인물은 작은 한 줄');
   assert.equal(personaCopy(personaModel({persona:view('building')})),null);
   assert.equal(personaScreen(personaModel({persona:view('quote_review')})),'','견적 차례는 방의 스크린 그대로');

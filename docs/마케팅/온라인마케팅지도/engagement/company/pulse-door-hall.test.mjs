@@ -69,17 +69,12 @@ test('제품 주소 한 줄: 다듬은 http(s) 주소만 이 탭에 남겨 의�
   assert.match(read('request-backend.mjs'),/startUrl:true,/);
 });
 
-test('넓은 화면 1쪽: 쪽 번호는 제목 열 왼쪽 끝에 서서 아래까지 늘어난 유리 판과 겹치지 않고, 위 줄 띠는 1쪽이 창보다 길 때만 깐다',()=>{
+test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 판과 겹치지 않고, 위 줄 띠는 쪽이 창보다 길어 글이 그 밑을 지날 때만 깐다',()=>{
   const css=read('film.css'),home=read('film-home.mjs');
-  assert.ok(css.includes('@media (min-width:821px) and (min-aspect-ratio:10001/10000){.sx-home[data-page="0"] .sx-nums{left:clamp(24px,5vw,72px);transform:none}}'),'1쪽 쪽 번호는 넓은 화면에서 왼쪽 열에');
-  assert.match(css,/\.sx-p\.is-door\{[^}]*padding:clamp\(84px,11vh,104px\) clamp\(20px,3\.4vw,56px\) clamp\(20px,3\.4vh,36px\) clamp\(24px,5vw,72px\)/,'왼쪽 끝은 1쪽 왼쪽 여백과 같은 값');
-  assert.ok(home.includes("host.classList.toggle('is-scrolled',current===0&&reel.scrollTop>4&&sections[0].offsetHeight>reel.clientHeight+4)"),'1쪽이 창에 맞으면 띠를 깔지 않는다');
-  // 1쪽을 드나들 때 쪽 번호가 왼쪽 끝과 가운데 사이를 한 번에 건너뛰어 보이지 않게 새 자리에서 살며시 나타난다. 처음 켤 때와 움직임 줄이기 설정에서는 하지 않는다
-  const fade="if(was&&(was==='0')!==(i===0)&&!reduced())$('.sx-nums').animate?.([{opacity:0},{opacity:1}],{duration:320,easing:'ease-out'});";
-  assert.ok(home.includes('const was=host.dataset.page;'),'앞 쪽은 바꾸기 전 data-page로 안다');
-  assert.ok(home.includes(fade),'1쪽 경계에서만 쪽 번호가 나타난다');
-  assert.ok(home.indexOf('const was=host.dataset.page;')<home.indexOf(fade)&&home.indexOf(fade)<home.indexOf('host.dataset.page=String(i);markScroll();'),'data-page를 바꾸기 바로 앞에서 본다');
-  // 쪽 번호가 왼쪽 열로 오니 낮은 창에서 「시스루」 카드가 그 위에서 끝나야 한다 — 설명 글을 접고 칸을 줄이며, 좁고 낮은 창은 카드를 접는다
+  assert.match(css,/\.sx-nums\{--n:28px;position:fixed;left:clamp\(24px,5vw,72px\);/,'12-04 하늘 2판: 일곱 쪽이 같은 짜임이라 쪽 번호가 자리를 옮기지 않는다');
+  assert.match(css,/\.sx-p\{[^}]*padding:clamp\(84px,11vh,104px\) clamp\(20px,3\.4vw,56px\) clamp\(20px,3\.4vh,36px\) clamp\(24px,5vw,72px\)\}/,'왼쪽 끝은 쪽의 왼쪽 여백과 같은 값');
+  assert.ok(home.includes("host.classList.toggle('is-scrolled',y>at.offsetTop+4&&at.offsetHeight>reel.clientHeight+4);"),'창에 맞는 쪽은 띠를 깔지 않는다');
+  // 낮은 창에서 「시스루」 카드는 쪽 번호 위에서 끝나야 한다. 설명 글을 접고 칸을 줄이며, 좁고 낮은 창은 카드를 접는다
   assert.ok(css.includes('@media (min-width:821px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{--pH:clamp(120px,calc(100vh - 445px),160px);--pH:clamp(120px,calc(100dvh - 445px),160px)}.sx-door-film figcaption{display:none}}'));
   assert.ok(css.includes('@media (min-width:821px) and (max-width:960px) and (min-aspect-ratio:10001/10000) and (max-height:660px){.sx-door-film{display:none}}'));
   assert.ok(css.indexOf('(max-height:660px){.sx-door-film{--pH')>css.indexOf('(max-height:700px){.sx-door-cast{display:none}'),'700px 규칙보다 뒤라 이긴다');
@@ -115,7 +110,7 @@ test('복도의 움직임: 손이 닿거나 초점이 안에 있거나 숨은 �
   assert.doesNotMatch(home,/hall\.mjs|mountHall|hallApi/,'12-04부터 첫 화면은 복도를 붙이지 않는다(복도는 손님 방 무대가 쓴다)');
   assert.ok(home.includes('linkForm.after(phone);'),'휴대폰 「내 모델」은 링크 칸 뒤');
   assert.match(read('film.css'),/\.sx-hall-track\.is-still,\.sx-hall-track\.is-still :is\(\.sx-hall-strip,\.sx-hall-tag\)\{transition:none\}/,'조용히 옮길 때 띠 폭 · 이름표 전환도 끈다');
-  assert.ok(home.includes("const reelApi=mountReel($('[data-reel]'),{held:true});"),'쇼릴은 1쪽에서 받지 않는다');
+  assert.ok(home.includes("for(const [set,cls] of [[clips,'is-works'],[pair,'is-promise']]){if(cls===here)set.play();else set.pause();}"),'도는 장면은 그 쪽에 있는 동안만 돌고, 1쪽에서는 받지 않는다');
   const css=read('film.css');
   assert.match(css,/@media \(prefers-reduced-motion:reduce\)\{\.sx-hall-track,\.sx-hall-strip,\.sx-hall-tag\{transition:none\}/);
 });

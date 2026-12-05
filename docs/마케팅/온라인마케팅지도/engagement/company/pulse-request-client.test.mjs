@@ -250,7 +250,7 @@ test('a customer with a request gets the new room; the review and delivery tabs 
   const room=projectView(roomState2(r));
   assert.match(room,/^<div class="sx-room" data-state="check" data-room-a>/);
   assert.doesNotMatch(room,/sx-room-bar/,'the app header is already on top');
-  assert.match(room,/지금은 저희 차례예요/);
+  assert.match(room,/의뢰서를 잘 받았어요/);
   const script=request({status:'confirmed',rounds:[{round:1,kind:'script',oneLine:'한 문장',scenes:[{id:'s',revision:1}]}]});
   const draft=projectView({...roomState2(script),tab:'draft'});
   assert.match(draft,/^<div class="sx-room sx-draft is-script" data-room-a data-draft data-state="script"/,'2판 ③: the first draft is the room too');

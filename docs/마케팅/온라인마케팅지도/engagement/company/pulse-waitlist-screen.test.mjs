@@ -81,8 +81,8 @@ test('앱: 공개 상태의 notify를 읽고(대기까지 찼을 때만), 등록
   assert.ok(app.includes("if(error.code==='SYNK_PULSE_WAITLIST_OPEN'||error.code==='SYNK_PULSE_INTAKE_PAUSED'||error.code==='SYNK_PULSE_WAITLIST_OFF'){const intake=await readIntake({fresh:true});if(intake&&!s.project){s.intake=intake;render();}}"));
   const css=read('film.css');
   assert.match(css,/\.sx-wait\{display:grid;grid-template-columns:minmax\(0,1fr\) auto;/);
-  assert.match(css,/\.sx-hero-act \.sx-wait,\.sx-hero-act \.sx-wait-done,\.sx-hero-act \.sx-paused-when\{display:none\}/,'휴대폰 1쪽(두 줄 높이)에는 칸을 두지 않고 끝 쪽 안내가 맡는다 — 둘째 줄은 내려가는 단추로');
-  assert.match(css,/\n\.sx-wait-jump\{display:none\}/,'넓은 화면에서는 단추가 숨는다');
-  assert.match(css,/\.sx-hero-act \.sx-wait-jump\{display:inline-flex;/);
+  // 12-04 하늘: 메일 칸은 끝 쪽 한 곳이고, 1쪽 유리 판에는 그 칸으로 내려가는 흰 단추가 선다.
+  assert.match(css,/\n\.sx-wait-jump\{display:none\}/,'끝 쪽에는 칸이 있어 단추가 숨는다');
+  assert.match(css,/\.sx-door \.sx-paused \.sx-wait-jump\{display:inline-flex;/);
   assert.ok(read('film-home.mjs').includes(`if(what==='wait'){const end=$('.sx-end');(end?.closest('.sx-p')||end)?.scrollIntoView({behavior:smooth()});$('.sx-end form[data-form="waitlist"] input[name="email"]')?.focus({preventScroll:true});return;}`),'단추는 끝 쪽 칸으로 내려가 주소 칸에 초점');
 });

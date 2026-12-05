@@ -29,23 +29,24 @@ const VIDEO_WORDS=/영상|장면 이미지|순간|재생|길이가|자막|다음
 
 test('the photo review screen speaks of photos: tag, sentence, note box without a clock, and nothing about films',()=>{
   const p=project('photo',{versions:[shot('v1','1차 사진')]}),html=projectView(state(p));
-  assert.match(html,/<h1 class="sx-serif">1차 사진<\/h1>/);
-  assert.match(html,/<p class="sx-review-line">1차 사진이에요\. 바꿀 곳이 있으면 의견을 남겨 주세요\.<\/p>/);
+  assert.match(html,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>사진 확인<\/span><\/p>/);
+  assert.match(html,/<h1 class="sx-display" data-room-title>1차 사진이 왔어요<\/h1>/);
+  assert.match(html,/<p class="sx-body sx-room-lead" data-room-in>바꿀 곳이 있으면 의견을 남겨 주세요\.<\/p>/);
   assert.match(html,/<div class="sx-say-row"><textarea name="text" rows="1" required maxlength="3000" placeholder="이 사진에 남길 의견" aria-label="이 사진에 남길 의견" data-grow>/,'no clock in front of the note box');
   assert.match(html,/<input type="hidden" name="seconds" value="">/,'the form still sends an empty time');
   assert.match(html,/<p class="sx-j-hint" data-when="typing">사진에서 고칠 곳은 <span class="is-wide">오른쪽<\/span><span class="is-phone">사진 아래<\/span> 의견 칸에 남겨 주세요\.<\/p>/);
   assert.match(html,/<p id="video-error" class="sx-small sx-review-error" data-photo-error role="alert" hidden>사진을 불러오지 못했어요\. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요\.<\/p>/);
-  assert.match(html,/<div class="sx-dr-box" data-film-box><button type="button" class="sx-dr-zoom" data-action="image" data-src="[^"]*\/pulse\/api\/media\/v1" data-label="1차 사진" data-close="닫기" data-zoom="확대해서 보기" aria-label="1차 사진 크게 보기"><img src="[^"]*\/pulse\/api\/media\/v1" alt="1차 사진" data-photo-shot><\/button><\/div>/,'the photo itself, no player — press it to see it larger');
+  assert.match(html,/<div class="sx-watch-film" data-film-box><button type="button" class="sx-dr-zoom" data-action="image" data-src="[^"]*\/pulse\/api\/media\/v1" data-label="1차 사진" data-close="닫기" data-zoom="확대해서 보기" aria-label="1차 사진 크게 보기"><img src="[^"]*\/pulse\/api\/media\/v1" alt="1차 사진" data-photo-shot><\/button><\/div>/,'the photo itself, no player — press it to see it larger');
   assert.doesNotMatch(html,VIDEO_WORDS);
   // 영상 상품은 그대로다.
   const film=projectView(state(project('s15',{versions:[clip('v1','1차 시안')]})));
-  assert.match(film,/<h1 class="sx-serif">1차 시안<\/h1>/);assert.match(film,/1차 시안이에요\. 바꿀 곳이 있으면 그 순간에 의견을 남겨 주세요\./);
+  assert.match(film,/<h1 class="sx-display" data-room-title>1차 시안이 왔어요<\/h1>/);assert.match(film,/<p class="sx-body sx-room-lead" data-room-in>바꿀 곳이 있으면 그 순간에 의견을 남겨 주세요\.<\/p>/);
   assert.match(film,/<div class="sx-say-row"><output class="sx-no sx-say-clock round-clock" data-live-clock>0:00<\/output><textarea name="text" rows="1" required maxlength="3000" placeholder="이 순간에 남길 의견" aria-label="이 순간에 남길 의견" data-grow>/);
   assert.match(film,/영상에서 고칠 곳은 <span class="is-wide">오른쪽<\/span><span class="is-phone">영상 아래<\/span> 의견 칸에, 그 장면에서 남겨 주세요\./);
   assert.match(film,/<p id="video-error" class="sx-small sx-review-error" hidden>영상을 재생하지 못했어요\./);assert.doesNotMatch(film,/data-photo-error|사진 확인|이 사진에/);
   // 영상 상품에 그림 판을 올린 경우도 전과 같다(사진 말은 사진 상품에만).
   const still=projectView(state(project('s15',{versions:[shot('v1','표지 시안')]})));
-  assert.match(still,/<h1 class="sx-serif">표지 시안<\/h1>/);assert.match(still,/data-live-clock>0:00/);assert.match(still,/그 순간에 의견을 남겨 주세요/);assert.doesNotMatch(still,/data-photo-error|is-plain|data-photo-shot|sx-dr-zoom/);assert.match(still,/<div class="sx-dr-box" data-film-box><img src="[^"]*\/pulse\/api\/media\/v1" alt="표지 시안"><\/div>/,'a still on a film order stays a plain picture');
+  assert.match(still,/<h1 class="sx-display" data-room-title>표지 시안이 왔어요<\/h1>/);assert.match(still,/data-live-clock>0:00/);assert.match(still,/그 순간에 의견을 남겨 주세요/);assert.doesNotMatch(still,/data-photo-error|is-plain|data-photo-shot|sx-dr-zoom/);assert.match(still,/<div class="sx-watch-film" data-film-box><img src="[^"]*\/pulse\/api\/media\/v1" alt="표지 시안"><\/div>/,'a still on a film order stays a plain picture');
 });
 
 test('notes on a photo carry no time column, drafts and sent alike; a film keeps the time or 「전체」',()=>{
@@ -53,14 +54,14 @@ test('notes on a photo carry no time column, drafts and sent alike; a film keeps
   const html=projectView(state(project('photo',{versions:[shot('v1','1차 사진'),shot('v2','2차 사진')],feedback})));
   assert.match(html,/<article class="sx-note-row is-draft is-plain" ><div><p class="sx-body">라벨을 또렷하게<\/p>/);
   assert.match(html,/<article class="sx-note-row is-plain"><div><p class="sx-body">옛 초안<\/p>/);
-  assert.match(html,/<article class="sx-note-row is-plain"  data-message-id="" data-feedback-round-id="r1" data-feedback-item-id="x1" tabindex="-1"><div><p class="sx-small">1차 · 김합성 · 반영 중<\/p>/);
+  assert.match(html,/<h2 class="sx-sent-head"><b>1차 의견<\/b><span>김합성<\/span><i class="is-done">반영했어요<\/i><\/h2><article class="sx-note-row is-plain is-done"  data-message-id="" data-feedback-round-id="r1" data-feedback-item-id="x1" tabindex="-1"><div><p class="sx-body feedback-round-copy">배경을 밝게<\/p>/,'notes sent on the earlier photo are in the new one — said once on the round head, no time column');
   assert.doesNotMatch(html,/>전체<\/span>/);
-  assert.match(html,/2차 사진이에요\. 바꿀 곳이 있으면 의견을 남겨 주세요\./,'no customer notes on the earlier preview in messages — the open sentence');
+  assert.match(html,/<h1 class="sx-display" data-room-title>2차 사진이 왔어요<\/h1>\s*<p class="sx-body sx-room-lead" data-room-in>바꿀 곳이 있으면 의견을 남겨 주세요\.<\/p>/,'no customer notes on the earlier preview in messages — the open sentence');
   assert.match(read('film-legacy.css'),/\.sx-note-row\.is-plain\{grid-template-columns:minmax\(0,1fr\)\}/);
   const film=projectView(state(project('s15',{versions:[clip('v1','1차 시안'),clip('v2','2차 시안')],feedback})));
   assert.match(film,/<article class="sx-note-row is-draft" ><span class="sx-no sx-ko">전체<\/span><div>/);
   assert.match(film,/<article class="sx-note-row"><span class="sx-no">전체<\/span><div>/);
-  assert.match(film,/<article class="sx-note-row"  data-message-id="" data-feedback-round-id="r1" data-feedback-item-id="x1" tabindex="-1"><span class="sx-no sx-ko">전체<\/span><div>/);
+  assert.match(film,/<h2 class="sx-sent-head"><b>1차 의견<\/b><span>김합성<\/span><i class="is-done">반영했어요<\/i><\/h2><article class="sx-note-row is-done"  data-message-id="" data-feedback-round-id="r1" data-feedback-item-id="x1" tabindex="-1"><span class="sx-no sx-ko">전체<\/span><div>/);
   assert.doesNotMatch(film,/is-plain/);
   // 사진 상품에 영상 파일을 올린 판: 시각이 살아 있어 시계 · 시각 줄 · 영상 말 그대로(시각 없는 의견만 칸 없이).
   const mixed=projectView(state(project('photo',{versions:[clip('v1','움직이는 시안')],feedback:{drafts:[{id:'d1',current:true,versionId:'v1',versionLabel:'움직이는 시안',items:[{id:'i1',text:'3초쯤',seconds:3},{id:'i2',text:'전체로',seconds:null}]}]}})));
@@ -68,14 +69,16 @@ test('notes on a photo carry no time column, drafts and sent alike; a film keeps
   assert.match(mixed,/<article class="sx-note-row is-draft is-plain" ><div><p class="sx-body">전체로<\/p>/);
 });
 
-test('an earlier photo says the new one is here without speaking of a film, and delivery asks about size, not length',()=>{
+test('an earlier photo says it is the version before the changes without speaking of a film, and delivery asks about size, not length',()=>{
   const p=project('photo',{versions:[shot('v1','1차 사진'),shot('v2','2차 사진')]});
   const old=projectView(state(p,{versionId:'v1'}));
-  assert.match(old,/새 시안이 도착했어요\. 보던 사진과 쓰던 의견은 그대로 있어요\./);assert.doesNotMatch(old,/보던 영상과/);
-  assert.match(projectView(state(project('s15',{versions:[clip('v1','1차 시안'),clip('v2','2차 시안')]}),{versionId:'v1'})),/새 시안이 도착했어요\. 보던 영상과 쓰던 의견은 그대로 있어요\./);
+  assert.match(old,/<h1 class="sx-display" data-room-title>1차 사진<\/h1>\s*<p class="sx-body sx-room-lead" data-room-in>지금 보고 계신 판은 수정 전이에요\.<\/p>/);assert.doesNotMatch(old,VIDEO_WORDS);
+  assert.match(old,/<button type="button" class="sx-go is-solid" data-action="latest-version"><span>최신 시안 보기<\/span><\/button>/,'the one button below takes them to the new one');
+  const oldFilm=projectView(state(project('s15',{versions:[clip('v1','1차 시안'),clip('v2','2차 시안')]}),{versionId:'v1'}));
+  assert.match(oldFilm,/<h1 class="sx-display" data-room-title>1차 시안<\/h1>\s*<p class="sx-body sx-room-lead" data-room-in>지금 보고 계신 판은 수정 전이에요\.<\/p>/);assert.match(oldFilm,/data-action="latest-version"><span>최신 시안 보기<\/span>/);
   const done=(pkg,make)=>project(pkg,{stage:'delivered',versions:[make('v1','1차','preview',{approvedAt:at}),make('f1','완성 1','final',{guide:'온라인 광고에 쓰세요.',approvedPreviewId:'v1'}),make('f2','완성 2','final',{guide:'SNS에 쓰세요.',approvedPreviewId:'v1'})],extra:{closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:true,files:[{id:'f1',label:'완성 1'},{id:'f2',label:'완성 2'}]}}});
   const delivery=projectView(state(done('photo',shot)));
-  assert.match(delivery,/<p class="sx-small">최종본 · /);assert.match(delivery,/다른 형식이나 크기가 필요하면 담당자에게 알려 주세요\./);assert.doesNotMatch(delivery,VIDEO_WORDS);
+  assert.match(delivery,/<p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"><\/i>내 차례<span>납품<\/span><\/p>/);assert.match(delivery,/다른 형식이나 크기가 필요하면 담당자에게 알려 주세요\./);assert.doesNotMatch(delivery,VIDEO_WORDS);
   assert.match(projectView(state(done('s15',clip))),/다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\./);
 });
 
@@ -83,7 +86,9 @@ test('the room hangs the arrived photos where a film order plays its film, and t
   const review=project('photo',{versions:[shot('v1','1차 사진'),shot('v2','2차 사진')]}),info=roomModel(review);
   assert.equal(info.state,'review');assert.deepEqual(info.shots,[{src:'/pulse/api/media/v2',label:'2차 사진'}],'the latest preview only');assert.equal(info.film,null);
   const room=roomView(info);
-  assert.match(room,/<div class="sx-room-files is-shots" data-count="1"><img src="http:\/\/localhost\/pulse\/api\/media\/v2" data-cap alt="2차 사진" decoding="async"><\/div><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">사진 보기<\/span><\/button><p class="sx-small sx-room-cap">2차 사진<\/p>/);
+  // 한 장은 다른 그림처럼 제 비율 그대로 건다 — 격자 칸을 채우면 세로 사진의 제품이 잘려 나간다(12-05 하늘 2판).
+  assert.match(room,/<img class="sx-q-fill" src="http:\/\/localhost\/pulse\/api\/media\/v2" data-cap alt="2차 사진" decoding="async"><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">사진 보기<\/span><\/button><p class="sx-small sx-room-cap">2차 사진<\/p>/);
+  assert.doesNotMatch(room,/sx-room-files/);
   assert.doesNotMatch(room,/저희가 만든 광고의 한 장면이에요|[wt]-vest/);
   const finals=[shot('v1','1차 사진','preview',{approvedAt:at}),...[1,2,3,4,5].map(n=>shot('f'+n,'완성 사진 '+n,'final',{guide:'안내',approvedPreviewId:'v1'}))];
   const delivered=project('photo',{stage:'delivered',versions:finals,extra:{closeout:{deliveryKey:'k1',canConfirm:true,files:[]}}});
@@ -153,7 +158,7 @@ test('the first sheet dialog does not wait for a payment that is already confirm
   // 사진을 못 불러오면 그림을 숨기고 사진 상품의 안내만 연다(영상 상품의 그림 판은 전과 같이 조용히 숨는다).
   assert.match(app,/media\.hidden=true;if\(media\.closest\('\[data-film-box\]'\)\)\{const error=document\.querySelector\('#video-error\[data-photo-error\]'\);if\(error\)error\.hidden=false;\}/);
   const en=read('i18n/en.mjs');
-  for(const key of ['사진 확인','{name}{josa}. 바꿀 곳이 있으면 의견을 남겨 주세요.','새 시안이 도착했어요. 보던 사진과 쓰던 의견은 그대로 있어요.','사진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.','다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.','이 사진에 남길 의견','사진에서 고칠 곳은 {where} 의견 칸에 남겨 주세요.','완성 사진 {count}장','사진에 의견 {count}개를 보냈어요','같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요','이 첫 장과 같은 결로 나머지 장을 만들어요. 결제가 확인돼 있어 바로 시작해요.'])assert.ok(en.includes(`"${key}":`),key);
+  for(const key of ['사진 확인','바꿀 곳이 있으면 의견을 남겨 주세요.','지금 보고 계신 판은 수정 전이에요.','사진을 불러오지 못했어요. 인터넷 연결을 확인하고, 계속 안 되면 담당자에게 알려 주세요.','다른 형식이나 크기가 필요하면 담당자에게 알려 주세요.','이 사진에 남길 의견','사진에서 고칠 곳은 {where} 의견 칸에 남겨 주세요.','완성 사진 {count}장','사진에 의견 {count}개를 보냈어요','같은 모델로 다음 사진을 이어 만들 수 있어요. 담당자에게 알려 주세요','이 첫 장과 같은 결로 나머지 장을 만들어요. 결제가 확인돼 있어 바로 시작해요.'])assert.ok(en.includes(`"${key}":`),key);
   assert.ok(en.includes('[`where${C}사진 아래`]:'));
 });
 
@@ -243,15 +248,15 @@ test('in English a photo order never reads film or watch on the review, approval
   };
   // 한국어는 문맥이 붙어도 글자가 같다.
   const ko=screens('photo',shot);
-  for(const text of ['이 시안으로 최종본을 만들까요?','최종본이 도착했어요','최종본 보기','<p class="sx-small">최종본 · ','이 시안대로 최종본을 만드는 데 동의합니다.','이 초안은 지금 시안으로 보내지지 않아요. 새 시안을 본 뒤 필요한 의견을 다시 적어 주세요.'])assert.ok(ko.includes(text),text);
+  for(const text of ['이 시안으로 최종본을 만들까요?','최종본이 도착했어요','최종본 보기','<span>납품</span>','이 시안대로 최종본을 만드는 데 동의합니다.','이 초안은 지금 시안으로 보내지지 않아요. 새 시안을 본 뒤 필요한 의견을 다시 적어 주세요.'])assert.ok(ko.includes(text),text);
   assert.equal(await loadLocale('en'),true);
   try{
     await setLocale('en');
     const photo=screens('photo',shot),words=photo.replace(/<(?:script|style)[\s\S]*?<\/(?:script|style)>/g,' ').replace(/<[^>]*?(?:aria-label|placeholder|alt|title)="([^"]*)"[^>]*>/g,' $1 ').replace(/<[^>]+>/g,' ');
     assert.doesNotMatch(words,/\b(?:films?|watch(?:ing|ed)?|videos?|clips?|footage)\b/i);
-    for(const text of ['Photo review</p>','Make the final photos from this preview?','Your final photos are here','See the final photos','Final photos · ','I agree to have the final photos made as shown.','After looking at the new one, write down any notes you still need.','aria-label="View V1 larger"','data-close="Close"','data-zoom="Zoom in"'])assert.ok(photo.includes(text),text);
+    for(const text of ['Photo review</span>','Make the final photos from this preview?','Your final photos are here','See the final photos','Delivery</span>','I agree to have the final photos made as shown.','After looking at the new one, write down any notes you still need.','aria-label="View V1 larger"','data-close="Close"','data-zoom="Zoom in"'])assert.ok(photo.includes(text),text);
     const film=screens('s15',clip);
-    for(const text of ['Film review</p>','Make the final film from this preview?','Your final film is here','See the final film','Final film · ','I agree to have the final film made as shown.','After watching the new one, write down any notes you still need.'])assert.ok(film.includes(text),text);
+    for(const text of ['Film review</span>','Make the final film from this preview?','Your final film is here','See the final film','Delivery</span>','I agree to have the final film made as shown.','After watching the new one, write down any notes you still need.'])assert.ok(film.includes(text),text);
     assert.match(installationGuide(installationEnvironment({userAgent:'Chrome/130.0'}),{connected:true,photo:true}).notes.join(' '),/you can review photos, leave notes and approve in your browser\./);
   }finally{await setLocale('ko');}
   // 승인 창 · 승인 알림은 사진 판일 때만 사진 문맥으로 부른다.

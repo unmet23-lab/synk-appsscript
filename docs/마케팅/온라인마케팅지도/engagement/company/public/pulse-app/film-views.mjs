@@ -17,10 +17,10 @@ const pad=(value,size=2)=>String(value).padStart(size,'0');
 const secs=value=>t('{sec}초',{sec:Number(value).toFixed(value%1?2:0)});
 const cutName=(index,cut,react='',photo=false)=>{const vars={n:index+1,sec:cut.seconds.toFixed(1)};if(photo)return react==='ok'?t('{n}번째 장, 좋아요',vars):react==='fix'?t('{n}번째 장, 고칠 곳 있음',vars):t('{n}번째 장',vars);return react==='ok'?t('{n}번 컷, {sec}초, 좋아요',vars):react==='fix'?t('{n}번 컷, {sec}초, 고칠 곳 있음',vars):t('{n}번 컷, {sec}초',vars);};
 const modelScene=id=>`${ASSET}model-scene-${String(id).toLowerCase()}.webp`;
-// 고객 방 큰 스크린의 장면 사진(11-13): 화소비가 높은 큰 화면만 큰 판(폭 1600)을 받는다. sizes = cover로 그려지는 폭 ÷ 1.47 —
-// 넓은 창은 스크린 폭(창의 54%)과 창 높이 × 0.805(사진 비율) 가운데 큰 쪽, 세로 창(820px 이하 · 정사각보다 좁음)은 창 폭과 32vh × 0.805 가운데 큰 쪽.
-// 큰 판으로도 모자란 화면(5K 같은)과 스크린의 다른 그림(예시 그림 · 받은 자료 · 소식 그림)은 data-cap이 칸을 실제 화소의 1.47배 안으로 줄인다(api.mjs capPixels).
-export const ROOM_SCENE_SIZES='(max-width:820px) max(68.1vw,17.6vh), (max-aspect-ratio:1/1) max(68.1vw,17.6vh), max(36.8vw,54.8vh)';
+// 고객 방의 장면 사진(11-13, 12-05 다시 잼): 화소비가 높은 큰 화면만 큰 판(폭 1600)을 받는다. sizes = 그려지는 폭 ÷ 1.47, 사진 비율은 0.805다.
+// 사진은 제 비율 그대로 선다. 넓은 창의 높이는 창 높이에서 머리와 제목(360px)을 뺀 만큼, 휴대폰은 창의 42%(많아도 310px)다.
+// 큰 판으로도 모자란 화면(5K 같은)과 다른 그림(받은 자료 · 소식 그림)은 data-cap이 칸을 실제 화소의 1.47배 안으로 줄인다(api.mjs capPixels).
+export const ROOM_SCENE_SIZES='(max-width:820px) min(23vh,170px), (max-aspect-ratio:1/1) min(23vh,170px), max(180px,54.8vh - 197px)';
 const roomScene=src=>{const set=sceneSet(src);return `<img class="sx-q-fill" src="${esc(src)}"${set?` srcset="${esc(set)}" sizes="${ROOM_SCENE_SIZES}"`:''} data-cap alt="">`;};
 // 모델 이름 · 한 줄은 카탈로그 한국어를 그리는 자리에서 번역한다.
 const nameOf=name=>t(name,null,'model');
@@ -42,7 +42,7 @@ export function roomRail(p,{tab='overview'}={}){
 // 머리 하나: 프로젝트 이름(누르면 고객 방) · 단계 막대. 앱에서는 앱 머리 칸에, 예시에서는 화면 안 머리에 같은 마크업을 그린다.
 // 접수 번호는 의뢰서 서랍 맨 위와 결제 카드에만 있다(크몽 「문의하기」에 붙여 넣는 번호). 언어 메뉴는 「더 보기」 차림 안에 있다(views.mjs headMore).
 export function roomHead(p,{tab='overview'}={}){
-  return `<button type="button" class="sx-head-title" data-room-go="room" title="${esc(t('고객 방으로'))}"><b class="crumb-title">${esc(p.title)}</b></button><i class="sx-head-break" aria-hidden="true"></i>${roomRail(p,{tab})}`;
+  return `<button type="button" class="sx-head-title" data-room-go="room" title="${esc(t('내 광고 방으로'))}"><b class="crumb-title">${esc(p.title)}</b></button><i class="sx-head-break" aria-hidden="true"></i>${roomRail(p,{tab})}`;
 }
 // 머리 오른쪽 아이콘(2판 ①): 의뢰서 · 나눈 말 · 더 보기. 그림은 가는 선 하나씩(꾸밈 — 이름은 그림 아래 글이 말한다).
 export const HEAD_ICON={
@@ -150,7 +150,9 @@ function roomPreviewScreen(p){
   const filmSrc=safeUrl(p.film?.src,{media:true});
   if(filmSrc)return `<video class="sx-q-fill" src="${esc(filmSrc)}" muted loop playsinline preload="metadata" data-room-film aria-label="${esc(p.film.label)}"></video><button type="button" class="sx-room-play" data-room-go="${esc(p.film.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:p.film.label}))}</span></button><p class="sx-small sx-room-cap">${esc(p.film.label)}</p>`;
   const shots=Array.isArray(p.shots)?p.shots.map(shot=>({...shot,src:safeUrl(shot?.src,{media:true})})).filter(shot=>shot.src):[];
-  if(shots.length)return `<div class="sx-room-files is-shots" data-count="${Math.min(shots.length,6)}">${shots.slice(0,6).map(shot=>`<img src="${esc(shot.src)}" data-cap alt="${esc(shot.label)}" decoding="async">`).join('')}</div><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(shots.length>1?t('완성 사진 {count}장',{count:shots.length}):shots[0].label)}</p>`;
+  // 한 장이면 다른 그림처럼 제 비율 그대로 건다(세로 사진을 가로 칸에 채우면 제품이 잘려 나간다, 12-05). 여러 장만 격자로 모은다.
+  if(shots.length===1)return `<img class="sx-q-fill" src="${esc(shots[0].src)}" data-cap alt="${esc(shots[0].label)}" decoding="async"><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(shots[0].label)}</p>`;
+  if(shots.length)return `<div class="sx-room-files is-shots" data-count="${Math.min(shots.length,6)}">${shots.slice(0,6).map(shot=>`<img src="${esc(shot.src)}" data-cap alt="${esc(shot.label)}" decoding="async">`).join('')}</div><button type="button" class="sx-room-play" data-room-go="review"><span class="sr">${esc(t('사진 보기'))}</span></button><p class="sx-small sx-room-cap">${esc(t('완성 사진 {count}장',{count:shots.length}))}</p>`;
   const pv=p.preview,pvSrc=safeUrl(pv?.src,{media:true});
   if(pv?.kind==='video'&&pvSrc)return `<video class="sx-q-fill" src="${esc(pvSrc)}" muted loop playsinline preload="metadata" data-room-film aria-label="${esc(pv.label)}"></video><button type="button" class="sx-room-play" data-room-go="${esc(pv.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
   if(pv?.kind==='image'&&pvSrc)return `<img class="sx-q-fill" src="${esc(pvSrc)}" data-cap alt="${esc(pv.label)}" decoding="async"><button type="button" class="sx-room-play" data-room-go="${esc(pv.go||'review')}"><span class="sr">${esc(t('{label} 보기',{label:pv.label}))}</span></button><p class="sx-small sx-room-cap">${esc(pv.label)}</p>`;
@@ -198,8 +200,8 @@ function roomStage(p,{main=false,ui={}}={}){
 }
 // ── 방향 고르기(영상 전 확인 1/3) ──
 // 2판 ②(11-27, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「② 방향 고르기」, 시안 A.html #pick): 방 틀(data-room-a) 그대로 왼쪽 판과 오른쪽 무대.
-// 왼쪽 판: 차례 줄 · 제목 · 이끄는 글 · 보는 방향의 한 문장 · 담당자 한 줄(옅은 판) · 아이콘 줄(모델 · 방향 · 옷 · 머리 · 한마디) · 주 단추 · 값 줄과 「자세히」.
-// 무대가 곧 모델 고르기(후보 넷의 복도 — 누르면 그 사람). 방향 · 옷 · 머리 · 한마디 · 자세히는 무대 위에 열리는 판(넓은 화면은 무대 오른쪽을 덮고, 휴대폰은 아래 시트).
+// 하늘 한 벌(2026-12-04): 왼쪽은 차례 · 제목 · 이끄는 글과 큰 그림, 오른쪽 유리 판은 담당자 한 줄 · 안 카드 · 고를 것(모델 · 옷 · 머리 · 한마디) · 값 줄, 판 아래에 주 단추와 「둘 다 아니에요」.
+// 왼쪽 큰 그림이 곧 모델 고르기(후보 넷의 복도 — 누르면 그 사람). 흐름 · 옷 · 머리 · 한마디 · 자세히는 유리 판을 덮는 판(휴대폰은 아래 시트).
 // 「추천대로 맡기기」는 화면에 보이는 처음 값을 그대로 보낸다. 한 칸이라도 바꾸면 「이대로 정하기」. 보내는 양식 · 숨은 칸 · answer_direction은 그대로다.
 // 화면 상태(보는 안 · 모델 · 옷 · 머리 · 덧붙인 말 · 열린 판 · 「둘 다 아니에요」)는 부른 쪽의 ui(app.mjs s.directionUi)에 두어 실시간 다시 그리기에도 남는다.
 // 조사 도우미(한국어 문장에만 — 다른 언어 사전은 그 자리표를 쓰지 않는다).
@@ -245,8 +247,8 @@ function dpCopy(d,ui){
   const name=m?nameOf(m.name):'',vars={name,josa:name?josa(name):'',dir:o.name,ro:withRo(o.name)};
   const title=ask?t('추천대로 맡기시겠어요?'):before||changed?t('고르신 대로 정할까요?'):d.options.length>2?t('안 가운데 골라 주세요'):t('두 안 가운데 골라 주세요');
   const lede=ask?(name?t('{name}{josa} 나오는 「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars):t('「{dir}」{ro} 추천드려요. 바꾸고 싶은 것만 눌러 고르세요.',vars))
-    :before||changed?(name?t('{name}{josa} 나오는 「{dir}」{ro} 정해요. 다른 것도 바꾸려면 아이콘을 누르세요.',vars):t('「{dir}」{ro} 정해요. 다른 것도 바꾸려면 아이콘을 누르세요.',vars))
-    :t('안마다 그림과 흐름을 보고 하나를 골라 주세요. 방향 아이콘을 누르면 다시 볼 수 있어요.');
+    :before||changed?(name?t('{name}{josa} 나오는 「{dir}」{ro} 정해요. 다른 것도 눌러서 바꿀 수 있어요.',vars):t('「{dir}」{ro} 정해요. 다른 것도 눌러서 바꿀 수 있어요.',vars))
+    :t('안마다 그림과 흐름을 보고 하나를 골라 주세요.');
   return {title,lede,go:ask?t('추천대로 맡기기'):t('이대로 정하기'),goName:ask?'':t('「{name}」',{name:o.name})};
 }
 // 무대 후보: 서버 고름 → 제안 모델 → 같은 결의 모델, 넷까지. 서버 고름은 후보 넷 밖이어도 맨 앞에 선다.
@@ -255,21 +257,24 @@ const worksById=()=>Object.fromEntries(FINISHED_FILMS.map(film=>[film.id,film]))
 const workOf=o=>{const film=o?.workId?worksById()[o.workId]:null;return film?{src:film.excerpt?.src||film.full?.src||'',poster:film.poster||'',title:filmTitle(film),note:filmNote(film)}:null;};
 // 「미리 움직여 보기」(그 안의 첫 판 · 소리 있음)와 「비슷한 작품 보기」 — 방향 판의 카드와 모델 없는 의뢰의 무대 아래에 둔다.
 const dpFilmButtons=o=>`${o.film?`<button type="button" class="sx-dp-taste" data-dp-film="taste" data-dp-for="${esc(o.id)}" aria-pressed="false"><span class="sx-dp-taste-mark">${PLAY_MARK}</span><span><b data-dp-taste-label>${esc(t('미리 움직여 보기'))}</b><span class="sx-small">${esc(t('{note} · 소리 있음',{note:o.filmNote||t('이 방향의 첫 판')}))}</span></span></button>`:''}${workOf(o)?`<button type="button" class="sx-quiet sx-dp-work" data-dp-film="work" data-dp-for="${esc(o.id)}" aria-pressed="false">${esc(t('비슷한 작품 보기'))}</button>`:''}`;
-// 아이콘 줄: 고르는 칩은 테두리, 바꾼 칩은 테두리가 밝아진다(A 색 역할 — 고른 칩은 테두리만). 누르면 무대에 그 판이 열린다. 모델 칩은 무대 복도로 간다.
+// 안 카드: 그림 · 이름 · 한 문장. 누르면 그 안으로 보고 큰 그림 · 제목 · 주 단추가 따라 바뀐다(보내지 않는다). 흐름과 까닭 · 견본은 「흐름 자세히 보기」가 여는 방향 판에 있다.
+function dpOptions(d,ui){
+  return `<div class="sx-dp-opts" role="group" aria-label="${esc(t('방향 고르기'))}" data-room-in data-dp-opts>${d.options.map(o=>{const on=o.id===ui.focus;return `<button type="button" class="sx-dp-opt${on?' is-on':''}" aria-pressed="${on?'true':'false'}" data-dp-pick="${esc(o.id)}">${o.src?`<img src="${esc(o.src)}" alt="" decoding="async">`:''}<span class="sx-dp-opt-t"><b>${esc(o.name)}</b>${o.recommended?`<em>${esc(t('추천'))}</em>`:''}<span>${esc(o.sentence)}</span></span></button>`;}).join('')}<button type="button" class="sx-link sx-dp-opts-more" data-dp-fold="dir" aria-controls="dp-sheet-dir" aria-expanded="${ui.sheet==='dir'?'true':'false'}">${esc(t('흐름 자세히 보기'))}</button></div>`;
+}
+// 고를 것 줄(방향은 위의 안 카드가 맡는다): 누르면 그 판이 열리고, 모델 칸은 왼쪽 복도로 간다. 바꾼 칸은 흰 테두리가 선다.
 function dpFolds(d,ui){
-  const start=dpStart(d),o=focusOf(d,ui),id=dpModelId(d,ui),m=d.noModel?null:modelCard(id),looks=d.looks&&!!modelLooks(lookModel(d,ui)),now=looks?lookOf(lookModel(d,ui),ui):null;
+  const start=dpStart(d),id=dpModelId(d,ui),m=d.noModel?null:modelCard(id),looks=d.looks&&!!modelLooks(lookModel(d,ui)),now=looks?lookOf(lookModel(d,ui),ui):null;
   const chip=(key,ico,label,value,set,extra='')=>`<button type="button" class="sx-fold${set?' is-set':''}" data-dp-fold="${key}"${extra}><span class="sx-fold-ico">${ico}</span><span class="sx-fold-t"><small>${esc(label)}</small><span title="${esc(value)}">${esc(value)}</span></span></button>`;
   const sheet=key=>` aria-controls="dp-sheet-${key}" aria-expanded="${ui.sheet===key?'true':'false'}"`;
   const out=[];
   if(m)out.push(chip('model',`<img src="${esc(m.image)}" alt="" loading="lazy" decoding="async">`,t('모델'),nameOf(m.name),id!==start.model,' aria-controls="dp-hall"'));
   else if(d.persona)out.push(`<span class="sx-fold is-status is-done"><span class="sx-fold-ico">${d.persona.image?`<img src="${esc(d.persona.image)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look}</span><span class="sx-fold-t"><small>${esc(t('인물'))}</small><span>${esc(d.persona.name)}</span></span></span>`);
-  out.push(chip('dir',o.src?`<img src="${esc(o.src)}" alt="" loading="lazy" decoding="async">`:FOLD_ICON.look,t('방향'),o.name,o.id!==start.focus||!d.options.some(item=>item.recommended)&&!!ui.picked,sheet('dir')));
   if(now){
     const pic=(key,label,icon)=>{const src=key==='outfit'?now.outfitSrc:'';return chip(key,src?`<img src="${esc(src)}" alt="" loading="lazy" decoding="async">`:icon,label,now[key+'Label']?t(now[key+'Label']):t('맡김'),now[key]!==(id===start.model?start[key]:''),sheet(key));};
     out.push(pic('outfit',t('옷'),DP_ICON.outfit),pic('hair',t('머리'),DP_ICON.hair));
   }
   const said=String(ui.note||'').trim();
-  out.push(chip('note',DP_ICON.note,t('한마디'),said||t('없음'),said!==start.note.trim(),sheet('note')));
+  out.push(chip('note',DP_ICON.note,t('한마디'),said||t('덧붙이기'),said!==start.note.trim(),sheet('note')));
   return `<div class="sx-folds sx-dp-folds" role="group" aria-label="${esc(t('고를 것'))}" data-room-in data-dp-folds>${out.join('')}</div>`;
 }
 // 무대: 모델이 있는 의뢰는 후보 복도(1판 복도와 같은 띠 — 저절로 넘기지 않고 고른 사람이 가운데에서 걷는다), 모델 없는 의뢰는 보는 방향의 그림,
@@ -313,21 +318,21 @@ export function directionView(p,{top='',ui={},journal='',bar=false}={}){
   return `<div class="sx-room is-direction" data-state="direction" data-room-a data-dp${ui.sheet?` data-sheet="${esc(ui.sheet)}"`:''}>
     ${bar?exampleHead(p,{tab:'pick'}):''}
     <section class="sx-room-a" data-stage="${d.noModel?(d.persona?.image?'persona':'still'):'models'}">
+      <div class="sx-room-intro">
+        ${top}
+        <p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"></i>${esc(t('내 차례'))}<span>${esc(t('방향과 모델 확인'))} <b class="sx-no">1/3</b></span>${d.round>1?`<span>${esc(t('다시 보내 드린 안'))}</span>`:''}</p>
+        <h1 class="sx-display" data-room-title data-dp-title>${esc(c.title)}</h1>
+        <p class="sx-body sx-room-lead" data-room-in data-dp-lede>${esc(c.lede)}</p>
+      </div>
+      <div class="sx-room-stage" data-room-stage data-dp-stage>${dpStage(d,ui)}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
-          ${top}
-          <p class="sx-kicker sx-turn"><i class="is-you" aria-hidden="true"></i>${esc(t('내 차례'))}<span>${esc(t('방향과 모델 확인'))} <b class="sx-no">1/3</b></span>${d.round>1?`<span>${esc(t('다시 보내 드린 안'))}</span>`:''}</p>
-          <h1 class="sx-display" data-room-title data-dp-title>${esc(c.title)}</h1>
-          <p class="sx-body sx-room-lead" data-room-in data-dp-lede>${esc(c.lede)}</p>
-          <p class="sx-serif sx-dp-say" data-room-in data-dp-say>${esc(o.sentence)}</p>
-          ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption></figure>`:''}
+          ${d.lead?`<figure class="sx-room-say" data-room-in><blockquote class="sx-body">${esc(d.lead)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager||t('담당자'))}</b></figcaption>${whoMark(p.manager)}</figure>`:''}
+          ${dpOptions(d,ui)}
           ${dpFolds(d,ui)}
-          <form class="sx-room-go sx-dp-answer" id="dp-pick" data-form="direction-pick" data-room-in><input type="hidden" name="optionId" value="${esc(o.id)}"><input type="hidden" name="modelId" value="${esc(ui.modelId||'')}">${lookFields(d,ui)}<button type="submit" class="sx-go is-solid sx-dp-go" data-mutate><span data-dp-go>${esc(c.go)}</span><span class="sx-dp-go-name" data-dp-go-name${c.goName?'':' hidden'}>${esc(c.goName)}</span>${arrow}</button></form>
           <div class="sx-dp-terms" data-room-in>${termsOf(d)}<p class="sx-small sx-dp-incl">${esc(t('어느 방향이든 값은 같고, 모델 · 목소리 · 음악 · 자막이 모두 들어 있어요. 결제는 글 콘티를 보신 뒤에 해요.'))} <button type="button" class="sx-link" data-dp-fold="more" aria-controls="dp-sheet-more" aria-expanded="${ui.sheet==='more'?'true':'false'}">${esc(t('자세히'))}</button></p></div>
         </div>
-      </div>
-      <div class="sx-room-right">
-        <div class="sx-room-stage" data-room-stage data-dp-stage>${dpStage(d,ui)}</div>
+        <div class="sx-room-side-foot"><form class="sx-room-go sx-dp-answer" id="dp-pick" data-form="direction-pick" data-room-in><input type="hidden" name="optionId" value="${esc(o.id)}"><input type="hidden" name="modelId" value="${esc(ui.modelId||'')}">${lookFields(d,ui)}<button type="submit" class="sx-go is-solid sx-dp-go" data-mutate><span data-dp-go>${esc(c.go)}</span><span class="sx-dp-go-name" data-dp-go-name${c.goName?'':' hidden'}>${esc(c.goName)}</span>${arrow}</button></form><button type="button" class="sx-quiet sx-dp-none" data-dp-do="neither">${esc(d.options.length>2?t('모두 아니에요'):t('둘 다 아니에요'))}</button></div>
         ${dpSheets(p,d,ui)}
       </div>
     </section>
@@ -346,7 +351,8 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
   sweepHalls();if(hallBox)mountHall(hallBox,{items:hallModels(ids),auto:false,center:true,still:stageStill});
   function sync(){
     const c=dpCopy(d,ui),o=focusOf(d,ui);
-    $('[data-dp-title]').textContent=c.title;$('[data-dp-lede]').textContent=c.lede;$('[data-dp-say]').textContent=o.sentence;
+    $('[data-dp-title]').textContent=c.title;$('[data-dp-lede]').textContent=c.lede;
+    host.querySelectorAll('[data-dp-opts] [data-dp-pick]').forEach(button=>{const on=button.dataset.dpPick===o.id;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
     $('[data-dp-go]').textContent=c.go;const goName=$('[data-dp-go-name]');goName.textContent=c.goName;goName.hidden=!c.goName;
     const form=$('[data-form="direction-pick"]');form.elements.optionId.value=o.id;form.elements.modelId.value=ui.modelId||'';
     if(form.elements.outfit){const now=lookOf(lookModel(d,ui),ui);form.elements.outfit.value=now.outfit;form.elements.hair.value=now.hair;}
@@ -399,7 +405,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     stopFilm();ui.view=view;
     const cards=$('[data-dp-cards]'),neither=$('[data-form="direction-neither"]');if(cards)cards.hidden=view!=='choose';if(neither)neither.hidden=view!=='neither';
     if(quiet)return;
-    (view==='neither'?neither?.querySelector('textarea'):$('[data-dp-do="neither"]'))?.focus({preventScroll:true});
+    (view==='neither'?neither?.querySelector('textarea'):cards?.querySelector('[data-dp-do="neither"]'))?.focus({preventScroll:true});
   }
   // 보는 안: 카드의 눌림 · 모델 없는 의뢰의 무대 그림 · 아이콘 줄 · 왼쪽 글.
   function setFocus(id){
@@ -460,7 +466,7 @@ export function mountDirection(root,d,{ui={},history:useHistory=true}={}){
     const look=event.target.closest('[data-dp-look-pick]');if(look){setLook(look.dataset.dpLookPick,look.dataset.value);later(()=>closeSheet());return;}
     const film=event.target.closest('[data-dp-film]');if(film){if(playing&&playing.kind===film.dataset.dpFilm&&playing.id===film.dataset.dpFor)stopFilm();else playFilm(film);return;}
     const act=event.target.closest('[data-dp-do]')?.dataset.dpDo;
-    if(act==='neither')setView('neither');
+    if(act==='neither'){if(ui.sheet!=='dir')openSheet('dir');setView('neither');}
     if(act==='back')setView('choose');
   });
   host.addEventListener('input',event=>{if(event.target.matches('[data-dp-note]')){ui.note=event.target.value;sync();}});
@@ -497,7 +503,8 @@ const proposeLooks=(m,ui,folded=false)=>lookBox(m.id,ui,{box:`data-room-look dat
 // 오른쪽 무대(roomStage). 바탕은 A의 검정이고(11-20 낮 판을 거뒀다), 새 짜임의 CSS는 뿌리 data-room-a 안에서만 건다(옛 현황 · 묻기 · 납품 화면은 같은 칸 이름을 쓴다).
 // 자동 안내가 읽는 마크업(차례 줄 · 제목 · 이끄는 글)과 상태마다 문구(ROOM_COPY · copyBase)는 글자 하나 바꾸지 않는다.
 // 담당자 한마디: 저희 차례에 가장 최근에 올린 소식의 글. 넉 줄까지만 보이고(CSS가 자른다) 전문은 나눈 말의 그 줄에 있다 — 알림과 「소식 보기」가 가는 자리는 그대로 나눈 말이다.
-const wordCard=p=>p.word?`<figure class="sx-room-say" data-room-in data-room-say><blockquote class="sx-body">${esc(p.word.text)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager)}</b>${stamp(p.word.at)?` · <time datetime="${esc(p.word.at)}">${esc(stamp(p.word.at))}</time>`:''} <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.word.id)}">${esc(t('나눈 말에서 보기'))}</button></figcaption></figure>`:'';
+export const whoMark=name=>`<span class="sx-who" aria-hidden="true">${esc(Array.from(String(name||t('담당자')).trim())[0]||'')}</span>`;
+const wordCard=p=>p.word?`<figure class="sx-room-say" data-room-in data-room-say><blockquote class="sx-body">${esc(p.word.text)}</blockquote><figcaption class="sx-small"><b>${esc(p.manager)}</b>${stamp(p.word.at)?` · <time datetime="${esc(p.word.at)}">${esc(stamp(p.word.at))}</time>`:''} <button type="button" class="sx-link" data-room-do="journal" data-journal-target="n:${esc(p.word.id)}">${esc(t('나눈 말에서 보기'))}</button></figcaption>${whoMark(p.manager)}</figure>`:'';
 // 받으실 날: 결제를 확인하며 정한 날(room-view roomDue). 저희 차례에는 남은 날을 함께, 손님 차례에는 날짜만. 지난 날은 싣지 않아 이 줄이 없다. 왼쪽 판 맨 아래에 선다.
 const dueDay=date=>{try{return new Intl.DateTimeFormat(intlLocale(locale()),{month:'long',day:'numeric',weekday:'long',timeZone:'UTC'}).format(new Date(date+'T00:00:00Z'));}catch{return date;}};
 const dueLine=p=>{
@@ -517,8 +524,11 @@ const FOLD_ICON={
   look:'<svg class="sx-head-glyph" viewBox="0 0 20 20" aria-hidden="true" focusable="false"><path d="M5.5 3.5h9v13h-9z"/></svg>',
 };
 const FOLD_AT={next:()=>t('다음',null,'fold'),new:()=>t('도착',null,'fold'),sent:()=>t('의견 보냄',null,'fold'),done:()=>t('확인함',null,'fold')};
+// 의뢰서를 확인하는 동안은 정할 것이 없다 — 판에 보내 주신 의뢰서를 그대로 보이고, 고칠 것이 있으면 여기서 고친다. 받은 자료는 의뢰서 서랍에 있다.
+const briefCard=p=>`<section class="sx-room-brief" data-room-in><h2>${esc(t('보내 주신 의뢰서'))}</h2>${paperRows(p)}</section>`;
 function roomFolds(p){
   if(p.state==='write')return '';
+  if(p.state==='check'&&p.brief?.length)return briefCard(p);
   const d=p.direction,dir=d?.chosen||null,card=!!dir;
   const chip=({ico,label,value,attrs='',cls=''})=>{const body=`<span class="sx-fold-ico">${ico}</span><span class="sx-fold-t"><small>${esc(label)}</small><span>${esc(value)}</span></span>`;return attrs?`<button type="button" class="sx-fold${cls}" ${attrs}>${body}</button>`:`<span class="sx-fold is-status${cls}">${body}</span>`;};
   // 고른 방향 카드는 prepare 차례에만 처음부터 펼쳐 둔다(roomView) — 칩의 펼침 표시도 그 상태를 따른다(카본 A2).
@@ -548,30 +558,30 @@ export function roomView(p,{bar=true,top='',after='',entries='',journal='',tail=
   const propose=!main&&p.state==='model'&&!!p.proposal,stage=roomStage(p,{main,ui});
   // 고른 방향 카드: 방향을 정하고 글 콘티를 기다리는 동안은 펼치고, 그 밖에는 접어 두었다가 모델 · 방향 칩으로 편다.
   const chosen=p.direction?.chosen&&(!main||p.state==='prepare')?`<div class="sx-room-chosen" id="room-chosen"${p.state==='prepare'?'':' hidden'}>${chosenCard(p.direction,{road:p.state==='prepare'})}</div>`:'';
-  const action=propose?modelGo(p.proposal,ui):copy.action?`<div class="sx-room-go" data-room-in><button type="button" class="sx-go is-solid" data-room-go="${esc(copy.action.go)}"><span>${esc(t(copy.action.label))}</span>${arrow}</button></div>`:'';
+  const action=propose?modelGo(p.proposal,ui):copy.action?`<div class="sx-room-go" data-room-in><button type="button" class="sx-go${copy.turn==='us'?'':' is-solid'}" data-room-go="${esc(copy.action.go)}"><span>${esc(t(copy.action.label))}</span>${arrow}</button></div>`:'';
   const due=main?'':dueLine(p);
-  // 지난 결정 줄(2판 ① 후속 F1 · F2, ②에서 고침): 손님 차례에는 주 단추 뒤에 그린다(휴대폰에서 CSS order로 옮기면 Tab · 화면 읽기 차례와 어긋났다).
-  // 칩이 펴는 고른 방향 카드는 늘 칩 줄 바로 뒤에 선다(칩 위에서 열리지 않게).
-  const folds=main?'':roomFolds(p)+chosen,late=copy.turn==='you';
+  // 지난 결정 줄: 칩이 펴는 고른 방향 카드는 늘 칩 줄 바로 뒤에 선다(칩 위에서 열리지 않게). 주 단추는 늘 보이는 판 아래 줄에 있다.
+  const folds=main?'':roomFolds(p)+chosen;
   return `<div class="sx-room" data-state="${esc(p.state)}" data-room-a${propose?` data-propose-key="${esc(p.proposal.key||p.proposal.id)}"`:''}>
     ${bar?exampleHead(p):''}
     <section class="sx-room-a" data-stage="${esc(stage.kind)}">
+      <div class="sx-room-intro">
+        ${top}
+        <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}${confirm?`<span>${esc(t('영상 전 확인'))} <b class="sx-no">${confirm}</b></span>`:''}${main&&pc.confirm?`<span>${esc(t('맞춤 인물 확인'))} <b class="sx-no">${pc.confirm}</b></span>`:''}</p>
+        <h1 class="sx-display" data-room-title>${esc(t(copy.title))}</h1>
+        <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>
+      </div>
+      <div class="sx-room-stage" data-room-stage>${stage.html}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
-          ${top}
-          <p class="sx-kicker sx-turn"><i class="${copy.turn==='you'?'is-you':copy.turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(copy.turn==='you'?t('내 차례'):copy.turn==='done'?t('마쳤어요'):t('저희 차례'))}${confirm?`<span>${esc(t('영상 전 확인'))} <b class="sx-no">${confirm}</b></span>`:''}${main&&pc.confirm?`<span>${esc(t('맞춤 인물 확인'))} <b class="sx-no">${pc.confirm}</b></span>`:''}</p>
-          <h1 class="sx-display" data-room-title>${esc(t(copy.title))}</h1>
-          <p class="sx-body sx-room-lead" data-room-in>${esc(copy.text)}</p>${main?'':wordCard(p)}${late?'':folds}
+          ${main?'':wordCard(p)}
           ${p.state==='ask'?askList(p):''}${p.state==='pay'||p.pay?.phase==='open'?payCard(p):''}${p.state==='done'?doneCard(p):''}${propose?proposeCard(p.proposal,ui):''}${below}
           ${after}
-          ${action}${late?folds:''}${main?personaCard(p.persona,{main:true})+keep+chosen:''}
+          ${main?personaCard(p.persona,{main:true})+keep+chosen:folds}
           ${entries}
+          ${tail?`<div class="sx-room-tail">${tail}</div>`:''}
         </div>
-        ${due?`<div class="sx-room-side-foot">${due}</div>`:''}
-      </div>
-      <div class="sx-room-right">
-        <div class="sx-room-stage" data-room-stage>${stage.html}</div>
-        ${tail?`<div class="sx-room-tail">${tail}</div>`:''}
+        ${action||due?`<div class="sx-room-side-foot">${action}${due}</div>`:''}
       </div>
     </section>
     ${journal}
@@ -619,6 +629,11 @@ function copyBase(p){
   // 사진 상품의 모델 제안: 장면이 아니라 첫 장을 만들기 전이다.
   if(p.state==='model'&&p.photo)return {...ROOM_COPY.model,text:k('첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.')};
   if(p.state==='images'&&p.photo)return {...ROOM_COPY.images,title:k('첫 장이 도착했어요'),text:k('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'),action:{label:k('첫 장 보기'),go:'draft'}};
+  // 영상 확인에서 저희 차례인 때(room-view.mjs reviewPhase): 할 일이 없으니 단추는 조용한 「영상 보기」다(roomView).
+  const watching=p.state==='review'&&['revising','checking','approved'].includes(p.review)?{turn:'us',action:{label:p.photo?k('사진 보기'):k('영상 보기'),go:'review'}}:null;
+  if(watching&&p.review==='revising')return {...watching,title:k('의견을 반영하고 있어요'),text:k('보내 주신 의견대로 고쳐서 새 판을 보내 드려요.')};
+  if(watching&&p.review==='approved')return {...watching,title:k('시안 승인을 마쳤어요'),text:k('최종 파일을 준비하고 있어요. 올라오면 알려 드려요.')};
+  if(watching)return {...watching,title:p.photo?k('사진이 도착했어요'):k('영상이 도착했어요'),text:k('보낸 의견이 이번 수정본에 잘 들어갔는지 제작팀이 보고 있어요. 끝나면 승인할 수 있어요.')};
   if(p.state==='review'&&p.photo)return {...ROOM_COPY.review,title:k('사진이 도착했어요'),text:k('사진을 보고 고칠 곳에 의견을 남겨 주세요.'),action:{label:k('사진 보기'),go:'review'}};
   if(p.state==='prepare'&&p.photo)return {turn:'us',title:k('첫 장을 만들고 있어요'),text:k('보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.')};
   if(p.state==='make'&&p.photo)return {turn:'us',title:k('확인하신 첫 장대로 만들고 있어요'),text:k('나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.')};
@@ -722,9 +737,10 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
     riseAll(host.querySelectorAll('[data-room-in]'),{start:140});
   }
   const film=host.querySelector('[data-room-film]');if(film&&!reduced())film.play?.().catch(()=>{});else if(film)holdPoster(film);
-  // 무대의 영상(시안 · 최종본): 재생 표를 영상 한가운데에 둔다(가로 영상은 무대보다 낮아 칸 기준으로는 영상 밖에 선다). 영상 크기가 바뀔 때마다 다시 잰다 — 지켜보는 것은 영상 노드라 다시 그리면 함께 사라진다.
-  const playMark=roomA?host.querySelector('.sx-room-stage>.sx-room-play'):null,printed=playMark?host.querySelector('.sx-room-stage>video.sx-q-fill'):null;
-  if(printed){const place=()=>{playMark.style.setProperty('--play-x',`${printed.offsetLeft+printed.offsetWidth/2}px`);playMark.style.setProperty('--play-y',`${printed.offsetTop+printed.offsetHeight/2}px`);};place();if(typeof ResizeObserver==='function')new ResizeObserver(place).observe(printed);printed.addEventListener('loadedmetadata',place,{once:true});}
+  // 무대에서 누르면 열리는 그림(시안 · 최종본 · 장면 이미지): 누르는 자리를 그림과 같은 자리 · 크기로 둔다(그림은 제 비율이라 칸보다 좁다). 크기가 바뀔 때마다 다시 잰다 — 지켜보는 것은 그림 노드라 다시 그리면 함께 사라진다.
+  // 설명 줄도 그림 바로 아래에 둔다 — 가로 영상은 칸보다 낮아 칸 바닥의 설명이 떨어져 보였다(12-05 검수).
+  const playMark=roomA?host.querySelector('.sx-room-stage>.sx-room-play'):null,printed=playMark?host.querySelector('.sx-room-stage>.sx-q-fill'):null,printedCap=printed?.parentElement.querySelector(':scope>.sx-room-cap');
+  if(printed){const place=()=>{for(const [name,value] of [['l',printed.offsetLeft],['t',printed.offsetTop],['w',printed.offsetWidth],['h',printed.offsetHeight]])playMark.style.setProperty(`--play-${name}`,`${value}px`);printedCap?.style.setProperty('--cap-top',`${printed.offsetTop+printed.offsetHeight+6}px`);};place();if(typeof ResizeObserver==='function')new ResizeObserver(place).observe(printed);printed.addEventListener(printed.matches('video')?'loadedmetadata':'load',place,{once:true});}
   host.querySelectorAll('video[data-hold]').forEach(video=>holdPoster(video));
   // 모델 제안 차례(2판 ①): 무대 복도에서 가운데로 데려온 모델은 ui.pick에 두고(실시간 다시 그리기에도 남는다) 왼쪽 판 주 단추만 그 모델로 바꿔 그린다. 보내지 않는다.
   const proposal=host.matches('[data-propose-key]')?host.querySelector('[data-room-look]')?.dataset.model||host.querySelector('[data-hall-key^="models:"]')?.dataset.hallKey.split(':')[1]||'':'';
@@ -785,11 +801,9 @@ export function mountRoom(root,{animate=true,onGo,onEdit,onContact,onModel,onFil
 }
 
 // ── 1차안: 글 콘티(영상 전 확인 2/3) · 장면 이미지(3/3) · 사진 상품의 첫 장 ──
-// 2판 ③(11-27, 설계 docs/디자인/PULSE고객앱_다시짓기_20261124/방_설계.md 「③ 글 콘티 · 장면 이미지」, 시안 A.html #images): 방 틀(data-room-a) 그대로 왼쪽 판과 오른쪽 무대.
-// 왼쪽 판: 차례 줄 · 「광고가 남길 한 문장」 · 이끄는 글 · 담당자 메모(옅은 판) · 지난 결정 아이콘 줄(모델 칸 옆 「다른 모델로 바꾸기」) · 주 단추 · 진행 한 줄 · 받으실 날.
-// 무대: 컷 띠 — 고른 컷만 넓고 나머지는 좁은 띠다. 고른 컷의 크기는 비율(data-ratio)로 정한다(넓은 화면은 높이에서 폭, 휴대폰은 폭에서 높이 — mountDraft place).
-// 무대 아래 줄에 컷 번호 · 초 · 내용 · 말 · 화면 글자와 「좋아요 · 고칠 곳」. 글 콘티는 같은 띠에 그림 대신 글 카드(listbox · option · data-cut 그대로).
-// 주 단추는 늘 누를 수 있고 강조만 옮긴다: 컷을 다 보기 전에는 무대의 「좋아요」가 면 단추 · 왼쪽 판 단추는 테두리, 다 보면 왼쪽 판 단추가 면 단추.
+// 하늘 한 벌(2026-12-04, 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md 「방」): 방 틀(data-room-a) 그대로 왼쪽은 글과 큰 그림, 오른쪽 유리 판은 장면 목록.
+// 목록 한 줄에 작은 그림 · 내용 · 말 · 화면 글자와 「좋아요 · 고칠 곳」이 같이 있어 한 장씩 넘기지 않고도 답한다. 판 아래 단추 줄은 늘 보인다(고칠 곳이 있으면 「고칠 곳 n개 보내기」).
+// 글 콘티는 같은 목록에 그림 대신 번호가 서고, 왼쪽에는 고르신 방향의 그림이 선다. 휴대폰은 작은 그림을 누르면 화면 가득 본다.
 // 담당자와 나눈 말은 머리 「나눈 말」이 여는 서랍이다(views.mjs journalOf 'drawer' — 옛 왼쪽 단 side를 거뒀다). 보내는 동작 · 확인 창 · 환불 안내 확인은 그대로(app.mjs mountDraftScreen).
 const moment=value=>`${Math.floor(value/60)}:${pad(Math.floor(value%60))}`;
 // 사진 상품의 첫 장(2026-11-12 — 그림이 붙은 판, d.photo): 첫 장으로 방향을 맞추는 판이라 초 · 「영상 전 확인」 · 움직임 안내가 없다 — 「첫 장 · 장」 말로.
@@ -810,14 +824,27 @@ function draftFolds(d,room,{script,locked}){
   const recast=d.model&&script&&!locked?`<button type="button" class="sx-quiet sx-draft-recast" data-draft-do="recast">${esc(t('다른 모델로 바꾸기'))}</button>`:'';
   return `<div class="sx-folds sx-draft-folds" role="group" aria-label="${esc(t('지난 결정'))}" data-room-in>${out.join('')}</div>${d.look||recast?`<p class="sx-small sx-draft-look">${d.look?`<span>${esc(lookLine(d.look))}</span>`:''}${recast}</p>`:''}`;
 }
-// 컷 띠의 한 칸: 그림이 있으면 그림, 글 콘티는 글 카드(컷 번호 · 초 · 화면 내용 · 말 · 화면 글자). 컷마다 반응 표시(data-state)는 mountDraft가 단다.
-function draftCut(cut,i,{photo,sent}){
-  const card=`<span class="sx-cut-card"><span class="sx-no sx-cut-card-at">${esc(t('{sec}초',{sec:Number(cut.seconds).toFixed(cut.seconds%1?1:0)}))}</span><span class="sx-serif sx-cut-card-what">${esc(cut.what)}</span>${cut.say?`<span class="sx-cut-card-line"><b>${esc(t('말',null,'cut'))}</b> ${esc(cut.say)}</span>`:''}${cut.text?`<span class="sx-cut-card-line"><b>${esc(t('화면 글자'))}</b> ${esc(cut.text)}</span>`:''}</span>`;
-  return `<button type="button" class="sx-strip-cut sx-cut${i===0?' is-on':''}" role="option" aria-selected="${i===0?'true':'false'}" aria-label="${esc(cutName(i,cut,sent,photo))}" tabindex="${i===0?'0':'-1'}" data-cut="${i}" data-w="${cut.seconds}"${sent?` data-state="${esc(sent)}"`:''}>${cut.src?`<img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async">`:card}<span class="sx-no sx-strip-no">${pad(i+1)}</span><i class="sx-strip-state" aria-hidden="true"></i></button>`;
+// 장면 목록의 한 줄: 작은 그림(누르면 크게 선다) · 내용 · 말 · 화면 글자, 그 아래 「좋아요 · 고칠 곳」과 고칠 말 칸. 글 콘티는 그림 자리에 번호만.
+// 눌림과 반응 표시(data-state)는 mountDraft가 단다. 잠긴 판은 단추 대신 보내신 표시만 남긴다.
+const REACT_ICON={ok:'<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 7.4l3 3 6-6.6"/></svg>',fix:'<svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 11.4l.7-2.6 6-6 1.9 1.9-6 6z"/></svg>'};
+function draftCut(cut,i,{photo,sent,locked,from}){
+  const name=esc(cutName(i,cut,sent,photo)),when=photo?'':`<span class="sx-no sx-cut-at">${esc(moment(from))}</span>`;
+  const pic=cut.src?`<button type="button" class="sx-cut-pic" data-cut-see aria-pressed="${i===0?'true':'false'}" aria-label="${name}"><img src="${esc(cut.src)}" alt="" loading="lazy" decoding="async">${when}</button>`:`<span class="sx-cut-pic is-no"><b class="sx-no">${i+1}</b>${when}</span>`;
+  const react=(what,label)=>`<button type="button" class="sx-react" data-draft-do="${what}" aria-pressed="false">${REACT_ICON[what]}${esc(label)}</button>`;
+  const answer=locked?'<p class="sx-small sx-cut-sent" data-cut-sent hidden></p>':`<div class="sx-cut-react" role="group" aria-label="${name}">${react('ok',t('좋아요'))}${react('fix',t('고칠 곳'))}</div><label class="sx-field sx-cut-comment" data-comment hidden><span class="sx-small">${esc(photo?t('이 장에서 무엇을 바꾸면 좋을까요?'):t('이 컷에서 무엇을 바꾸면 좋을까요?'))}</span><textarea rows="2" maxlength="1000" placeholder="${esc(t('예) 강아지가 조금 더 크게 보이면 좋겠어요'))}" data-comment-input></textarea></label>`;
+  return `<li class="sx-cut${i===0?' is-on':''}" data-cut="${i}"${sent?` data-state="${esc(sent)}"`:''}>${pic}<div class="sx-cut-body"><p class="sx-cut-what">${esc(cut.what)}</p>${cut.say?`<p class="sx-cut-say">${esc(t('「{name}」',{name:cut.say}))}</p>`:''}${cut.text?`<p class="sx-small sx-cut-word">${esc(t('화면 글자'))} <b>${esc(cut.text)}</b></p>`:''}${answer}</div></li>`;
+}
+// 무대: 장면 이미지는 보는 장면을 크게(차례로 보기 · 휴대폰은 누르면 화면 가득), 글 콘티는 고르신 방향의 그림이나 고르신 모델.
+function draftStage(d,room,{script,photo}){
+  if(!script){const cut=d.cuts[0];return `<div class="sx-cut-view" data-cut-view><img src="${esc(cut.src||'')}" alt="" decoding="async" data-cut-big><p class="sx-cut-line" data-cut-line></p><i class="sx-cut-head" data-head aria-hidden="true"></i>${photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(t('차례로 보기'))}</span></button>`}<button type="button" class="sx-cut-shut" data-draft-do="shut">${esc(t('닫기'))}</button></div><p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1</b> / ${d.cuts.length}${photo?'':` <span class="sx-no" data-tc>0:00</span>`}</p>`;}
+  const dir=room?.direction?.chosen,src=stageSrc(dir?.src);
+  if(src)return `${stageImg(src)}<p class="sx-small sx-room-cap">${esc(dir.name)}</p>`;
+  if(d.persona?.image)return `<img class="sx-q-fill" src="${esc(d.persona.image)}" data-cap alt="" decoding="async"><p class="sx-small sx-room-cap">${esc(d.persona.name)}</p>`;
+  return d.model?hallOne(d.model.id):stoppedHall();
 }
 // room: 그 방의 화면 자료(views.mjs roomInfo — 차례 · 고른 방향 · 결제 · 받으실 날 · 담당자). 예시는 없다(그때 잠긴 판의 차례는 저희 차례).
 export function draftView(d,{top='',head='',journal='',room=null}={}){
-  const total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),{script,photo}=draftKind(d),locked=draftLocked(d),first=d.cuts[0];
+  const total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),{script,photo}=draftKind(d),locked=draftLocked(d);
   // 차례 줄(설계 「잠긴 판」): 확인할 판은 내 차례, 의견을 보낸 판은 저희 차례, 확인을 마친 판은 지금 방의 차례를 따른다(다시 연 판이 결제처럼 손님 차례일 수 있다).
   const turn=!locked?'you':d.feedbackAt&&!d.approved?'us':room?copyOf(room).turn:'us';
   const label=photo?t('첫 장 확인'):script?t('글 콘티 확인'):t('장면 이미지 확인'),step=photo?'':script?'2/3':'3/3';
@@ -826,38 +853,28 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
   const lede=locked||(photo?t('첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'):script?t('광고가 남길 한 문장과 컷마다 들어갈 말을 글로 먼저 보내 드려요. 컷마다 「좋아요」나 「고칠 곳」을 눌러 주세요.'):t('컷마다 보고 의견을 남겨 주세요. 괜찮으면 그대로 제작을 시작해요.'));
   const warn=photo?t('첫 장으로 방향을 맞춰요. 의견을 주시면 그 결로 나머지 장을 만들어요.'):script?t('글이 맞으면 컷마다 장면 이미지를 만들어 보여 드려요. 장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있어요.'):t('장면 이미지는 그 컷의 첫 화면이에요. 움직이는 동안 작은 부분은 달라질 수 있어요. 제품 · 로고 · 글자는 실제 파일을 얹고, 글자를 또렷이 읽어야 하는 컷은 멈춘 컷으로 잡아요.');
   const facts=photo?withMarks(t('첫 장 · {round}판 · {count}장',{round:String(d.round),count:d.cuts.length}),{}):withMarks(t('{cuts}컷 · {sec}초 · {round}판',{count:d.cuts.length,round:String(d.round)}),{cuts:`<span class="sx-no">${d.cuts.length}</span>`,sec:`<span class="sx-no">${total.toFixed(1)}</span>`});
-  const due=room?dueLine(room):'';
+  const due=room?dueLine(room):'';let from=0;
   return `<div class="sx-room sx-draft ${script?'is-script':'is-images'}${photo?' is-photo':''}${locked?' is-locked':''}" data-room-a data-draft data-state="${esc(locked?room?.state||'revise':script?'script':'images')}" data-ratio="${esc(d.ratio||'9:16')}">
     ${head}
     <section class="sx-room-a" data-stage="${script?'script':'cuts'}">
+      <div class="sx-room-intro">
+        ${top}
+        <p class="sx-kicker sx-turn"><i class="${turn==='you'?'is-you':turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(turn==='you'?t('내 차례'):turn==='done'?t('마쳤어요'):t('저희 차례'))}<span>${esc(label)}${step?` <b class="sx-no">${step}</b>`:''}</span></p>
+        <div class="sx-draft-head"><p class="sx-small sx-draft-label">${esc(t('광고가 남길 한 문장'))}</p><h1 class="sx-display sx-draft-line" data-room-title data-draft-title>${esc(d.oneLine)}</h1></div>
+        <p class="sx-body sx-room-lead" data-room-in data-draft-lede>${esc(lede)}</p>
+      </div>
+      <div class="sx-room-stage${script?'':' sx-cut-stage'}" data-room-stage>${draftStage(d,room,{script,photo})}</div>
       <div class="sx-room-side">
         <div class="sx-room-main">
-          ${top}
-          <p class="sx-kicker sx-turn"><i class="${turn==='you'?'is-you':turn==='done'?'is-done':''}" aria-hidden="true"></i>${esc(turn==='you'?t('내 차례'):turn==='done'?t('마쳤어요'):t('저희 차례'))}<span>${esc(label)}${step?` <b class="sx-no">${step}</b>`:''}</span></p>
-          <div class="sx-draft-head"><p class="sx-small sx-draft-label">${esc(t('광고가 남길 한 문장'))}</p><h1 class="sx-display sx-draft-line" data-room-title data-draft-title>${esc(d.oneLine)}</h1></div>
-          <p class="sx-body sx-room-lead" data-room-in data-draft-lede>${esc(lede)}</p>
-          ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption></figure>`:''}
+          ${d.note?`<figure class="sx-room-say sx-draft-note" data-room-in><blockquote class="sx-body">${esc(d.note)}</blockquote><figcaption class="sx-small"><b>${esc(room?.manager||t('담당자'))}</b></figcaption>${whoMark(room?.manager)}</figure>`:''}
+          <div class="sx-cuts-box"><p class="sx-small sx-cut-facts">${facts}</p>
+          <ol class="sx-cuts" data-cuts aria-label="${esc(photo?t('사진 목록'):t('컷 목록'))}">${d.cuts.map((cut,i)=>{const row=draftCut(cut,i,{photo,sent:sentOf(cut),locked,from});from+=cut.seconds;return row;}).join('')}</ol>
+          <p class="sx-small sx-draft-warn">${esc(warn)}</p></div>
           ${draftFolds(d,room,{script,locked})}
-          ${locked?'':`<div class="sx-room-go sx-draft-go" data-room-in><button type="button" class="sx-go is-ghost" data-draft-do="send" hidden><span>${withMarks(t('고칠 곳 {n}개 보내기'),{n:'<b class="sx-no" data-count>0</b>'})}</span>${arrow}</button><button type="button" class="sx-go is-ghost" data-draft-do="approve"><span>${esc(approve)}</span>${arrow}</button></div>`}
-          <p class="sx-small sx-draft-progress" data-room-in data-decide-note>${esc(locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo))}</p>
         </div>
-        <div class="sx-room-side-foot"><p class="sx-small sx-draft-warn">${esc(warn)}</p>${due}</div>
-      </div>
-      <div class="sx-room-right">
-        <div class="sx-room-stage sx-cut-stage" data-room-stage>
-          <p class="sx-small sx-cut-facts">${facts}</p>
-          <div class="sx-cut-hall" data-cut-hall><div class="sx-cut-track" data-strip role="listbox" aria-label="${esc(photo?t('사진 목록'):t('컷 목록'))}">${d.cuts.map((cut,i)=>draftCut(cut,i,{photo,sent:sentOf(cut)})).join('')}</div></div>
-          ${script||photo?'':`<button type="button" class="sx-dr-play sx-cut-play" data-draft-do="play"><i aria-hidden="true"></i><span data-play-label>${esc(t('차례로 보기'))}</span></button>`}
-          <i class="sx-cut-head" data-head aria-hidden="true"></i>
-        </div>
-        <div class="sx-cut-info" aria-live="polite">
-          <div class="sx-cut-text">
-            <p class="sx-no sx-draft-cut"><b data-cut-no>01</b> / ${pad(d.cuts.length)}${photo?'':` <span class="sx-small" data-cut-sec>${esc(secs(first.seconds))}</span> <span class="sx-small sx-cut-tc" data-tc>0:00</span>`}</p>
-            <h2 class="sx-serif sx-draft-what" data-cut-what>${esc(first.what)}</h2>
-            <dl class="sx-kv is-tight">${photo?'':`<div><dt>${esc(t('말',null,'cut'))}</dt><dd data-cut-say>${esc(first.say||t('없음'))}</dd></div>`}<div><dt>${esc(t('화면 글자'))}</dt><dd data-cut-text>${esc(first.text||t('없음'))}</dd></div></dl>
-          </div>
-          ${locked?`<p class="sx-small sx-draft-sent" data-cut-sent hidden></p>`:`<div class="sx-draft-react"><button type="button" class="sx-chip sx-react" data-draft-do="ok" aria-pressed="false"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.5 7.4l3 3 6-6.6"/></svg>${esc(t('좋아요'))}</button><button type="button" class="sx-chip sx-react" data-draft-do="fix" aria-pressed="false"><svg viewBox="0 0 14 14" aria-hidden="true" focusable="false"><path d="M2.6 11.4l.7-2.6 6-6 1.9 1.9-6 6z"/></svg>${esc(t('고칠 곳'))}</button></div>
-          <label class="sx-field sx-draft-comment" data-comment hidden><span class="sx-small">${esc(photo?t('이 장에서 무엇을 바꾸면 좋을까요?'):t('이 컷에서 무엇을 바꾸면 좋을까요?'))}</span><textarea rows="2" maxlength="1000" placeholder="${esc(t('예) 강아지가 조금 더 크게 보이면 좋겠어요'))}" data-comment-input></textarea></label>`}
+        <div class="sx-room-side-foot">
+          ${locked?'':`<div class="sx-room-go sx-draft-go"><button type="button" class="sx-go is-solid" data-draft-do="send" hidden><span>${withMarks(t('고칠 곳 {n}개 보내기'),{n:'<b class="sx-no" data-count>0</b>'})}</span>${arrow}</button><button type="button" class="sx-go is-solid" data-draft-do="approve"><span>${esc(approve)}</span>${arrow}</button></div>`}
+          <p class="sx-small sx-draft-progress" data-decide-note>${esc(locked?(d.cuts.some(cut=>cut.sent?.react)?t('보내 주신 표시는 그대로 남아 있어요.'):''):decideNote(d,photo))}</p>${due}
         </div>
       </div>
     </section>
@@ -867,98 +884,105 @@ export function draftView(d,{top='',head='',journal='',room=null}={}){
 // 컷마다 남긴 의견은 부른 쪽이 쥘 수 있게 state로 받는다(실시간 갱신으로 화면을 다시 그려도 잃지 않게).
 export function mountDraft(root,d,{animate=true,state:kept,at:startAt=0,onChange,onBack,onApprove,onSend,onRecast}={}){
   const host=root.querySelector('.sx-draft');if(!host)return {stop(){},unmount(){}};
-  const $=selector=>host.querySelector(selector),{script,photo}=draftKind(d),locked=!$('.sx-react');
+  const $=selector=>host.querySelector(selector),{script,photo}=draftKind(d),locked=host.matches('.is-locked');
   // 잠긴 판은 보낸 표시(서버의 컷 의견 — draftModel sent)를, 열린 판은 이 화면에서 남긴 반응을 그린다.
   const state=locked?d.cuts.map(cut=>({react:cut.sent?.react||'',note:cut.sent?.note||''})):kept?.length===d.cuts.length?kept:d.cuts.map(()=>({react:'',note:''}));
-  let at=Math.min(startAt,d.cuts.length-1),timer=0,nextTimer=0,playing=false,startTime=0;
-  const cuts=[...host.querySelectorAll('.sx-strip-cut')],total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),hall=$('[data-cut-hall]'),track=$('[data-strip]');
+  let at=Math.min(startAt,d.cuts.length-1),timer=0,nextTimer=0,playing=false,startTime=0,opener=null;
+  const rows=[...host.querySelectorAll('[data-cut]')],total=d.cuts.reduce((sum,cut)=>sum+cut.seconds,0),view=$('[data-cut-view]'),big=$('[data-cut-big]');
   const [rw,rh]=String(d.ratio||'9:16').split(':').map(Number),ratio=rw>0&&rh>0?rw/rh:9/16;
   const phone=()=>!!globalThis.matchMedia?.(JOURNAL_SHEET)?.matches;
-  // 컷 띠의 크기(설계 「무대」): 넓은 화면은 띠의 높이에서 고른 컷의 폭을(넘치면 폭에 맞춰 높이를 줄인다), 휴대폰은 폭에서 높이를 정한다(화면 높이의 46%까지 — 세로 컷 아래 「좋아요 · 고칠 곳」이 첫 화면에 남게).
-  // 고른 컷은 왼쪽에 서고 앞 컷 하나가 그 옆에 보인다. 글 콘티 카드는 비율이 없어 넓은 화면 520 × 560px까지, 휴대폰은 폭에 맞춘다.
+  host.style.setProperty('--ratio',String(ratio));
+  // 큰 그림은 무대 안에서 제 비율로 가장 크게(세로 장면은 높이에, 가로 장면은 폭에 맞춘다). 그림 아래 한 줄(30px)은 몇 번째 장면인지의 자리다.
   function place(){
-    if(!hall||!track)return;
-    const ph=phone(),w=hall.clientWidth,lead=ph?14:28,w0=ph?40:script?116:92,gap=6,room=w-lead*2-(w0+gap)*(ph?1.2:2.2);
-    let cw,ch;
-    if(script){cw=Math.max(200,Math.min(ph?room:520,room));ch=ph?Math.min(Math.max(300,innerHeight*.46),460):Math.min(hall.clientHeight,560);}
-    else if(ph){cw=Math.max(160,room);ch=cw/ratio;const most=innerHeight*.46;if(ch>most){ch=most;cw=ch*ratio;}}
-    else{ch=hall.clientHeight;cw=ch*ratio;if(cw>room){cw=room;ch=cw/ratio;}}
-    if(hall.scrollLeft)hall.scrollLeft=0;
-    hall.style.setProperty('--cut-w',`${Math.round(cw)}px`);hall.style.setProperty('--cut-h',`${Math.round(ch)}px`);hall.style.setProperty('--cut-w0',`${w0}px`);
-    track.style.transform=`translateX(${lead+(at?w0+gap:0)-at*(w0+gap)}px)`;
+    const box=view?.parentElement;if(!box)return;
+    const wide=Math.max(0,Math.min(box.clientWidth,(box.clientHeight-30)*ratio));
+    view.style.setProperty('--view-w',`${Math.round(wide)}px`);view.style.setProperty('--view-h',`${Math.round(wide/ratio)}px`);
   }
-  cuts.forEach((el,i)=>{el.style.setProperty('--w',String(d.cuts[i].seconds));});
-  // 띠는 translateX로만 옮긴다. 가장자리 컷을 누르거나 초점이 가며 브라우저가 상자를 굴리면 곧바로 되돌린다.
-  hall?.addEventListener('scroll',()=>{if(hall.scrollLeft)hall.scrollLeft=0;},{passive:true});
-  if(animate)riseAll(cuts,{start:200,gap:30,y:10});
+  if(animate)riseAll(rows,{start:200,gap:30,y:10});
   const startOf=index=>d.cuts.slice(0,index).reduce((sum,cut)=>sum+cut.seconds,0);
-  function moveHead(seconds){$('[data-head]')?.style.setProperty('--x',String(total?seconds/total:0));}
-  function show(index,{quick=false}={}){
-    clearTimeout(nextTimer);at=index;const cut=d.cuts[index];
-    $('[data-cut-no]').textContent=pad(index+1);const sec=$('[data-cut-sec]');if(sec)sec.textContent=secs(cut.seconds);$('[data-cut-what]').textContent=cut.what;const say=$('[data-cut-say]');if(say)say.textContent=cut.say||t('없음');$('[data-cut-text]').textContent=cut.text||t('없음');const tc=$('[data-tc]');if(tc)tc.textContent=moment(startOf(index));
-    const held=cuts.includes(document.activeElement);
-    cuts.forEach((el,i)=>{el.classList.toggle('is-on',i===index);el.setAttribute('aria-selected',i===index?'true':'false');el.tabIndex=i===index?0:-1;});
-    if(held&&document.activeElement!==cuts[index])cuts[index].focus({preventScroll:true});
-    if(quick||reduced())track?.classList.add('is-still');place();if(track?.classList.contains('is-still')){void track.offsetWidth;track.classList.remove('is-still');}
+  const moveHead=seconds=>$('[data-head]')?.style.setProperty('--x',String(total?seconds/total:0));
+  // 보는 장면: 목록의 그 줄에 표시하고 무대에 크게 세운다. 넓은 화면에서는 판 안의 그 줄이 보이게 판만 굴린다.
+  function show(index,{quick=false,scroll=true}={}){
+    clearTimeout(nextTimer);const moved=index!==at;at=index;const cut=d.cuts[index];
+    rows.forEach((el,i)=>{const on=i===index;el.classList.toggle('is-on',on);el.querySelector('[data-cut-see]')?.setAttribute('aria-pressed',on?'true':'false');});
+    if(big&&cut.src){if(big.getAttribute('src')!==cut.src)big.src=cut.src;if(moved&&!quick&&!reduced())play(big,[{opacity:.35},{opacity:1}],{duration:260});}
+    const no=$('[data-cut-no]'),tc=$('[data-tc]'),line=$('[data-cut-line]');if(no)no.textContent=String(index+1);if(tc)tc.textContent=moment(startOf(index));if(line)line.textContent=cut.say||'';
+    if(moved&&scroll&&!phone())rows[index].scrollIntoView({block:'nearest',behavior:quick||reduced()?'auto':'smooth'});
     if(!playing)moveHead(startOf(index));
     syncReact();
   }
   // 고칠 곳을 적어 두면 주 단추가 「고칠 곳 n개 보내기」로 바뀐다. 의견을 적어 둔 채 제작이 시작되는 일이 없게 한다.
   function syncReact(){
-    cuts.forEach((el,i)=>{if(state[i].react)el.dataset.state=state[i].react;else delete el.dataset.state;el.setAttribute('aria-label',cutName(i,d.cuts[i],state[i].react,photo));});
-    if(locked){const box=$('[data-cut-sent]'),s=state[at];if(box){box.hidden=!s.react;box.textContent=s.react==='fix'?t('고칠 곳으로 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('좋아요로 보내셨어요'):'';}return;}
+    rows.forEach((el,i)=>{
+      const s=state[i],name=cutName(i,d.cuts[i],s.react,photo);
+      if(s.react)el.dataset.state=s.react;else delete el.dataset.state;
+      el.querySelector('[data-cut-see]')?.setAttribute('aria-label',name);
+      if(locked){const box=el.querySelector('[data-cut-sent]');if(box){box.hidden=!s.react;box.textContent=s.react==='fix'?t('고칠 곳으로 보내셨어요 · {note}',{note:s.note}):s.react==='ok'?t('좋아요로 보내셨어요'):'';}return;}
+      el.querySelector('.sx-cut-react').setAttribute('aria-label',name);
+      el.querySelectorAll('.sx-react').forEach(button=>{const on=button.dataset.draftDo===s.react;button.classList.toggle('is-on',on);button.setAttribute('aria-pressed',on?'true':'false');});
+      const input=el.querySelector('[data-comment-input]');el.querySelector('[data-comment]').hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
+    });
+    if(locked)return;
     onChange?.(state,at);
-    const s=state[at];
     const fixes=state.filter(item=>item.react==='fix'),blank=fixes.filter(item=>!item.note.trim()).length,seen=state.filter(item=>item.react).length,all=seen===d.cuts.length;
-    host.querySelectorAll('.sx-react').forEach(el=>{const on=el.dataset.draftDo===s.react;el.classList.toggle('is-on',on);el.setAttribute('aria-pressed',on?'true':'false');});
-    // 강조(설계 「주 단추」): 다 보기 전에는 무대의 「좋아요」가 면 단추(아직 반응이 없는 컷에서), 다 보면 왼쪽 판 주 단추가 면 단추.
-    $('[data-draft-do="ok"]').classList.toggle('is-main',!all&&!s.react);
-    const box=$('[data-comment]'),input=$('[data-comment-input]'),wasHidden=box.hidden;box.hidden=s.react!=='fix';if(input.value!==s.note)input.value=s.note;
-    if(wasHidden!==box.hidden&&track){track.classList.add('is-still');place();void track.offsetWidth;track.classList.remove('is-still');}
     const send=$('[data-draft-do="send"]'),approve=$('[data-draft-do="approve"]');
     $('[data-count]').textContent=fixes.length;send.hidden=!fixes.length;approve.hidden=!!fixes.length;
-    for(const go of [send,approve]){go.classList.toggle('is-solid',all);go.classList.toggle('is-ghost',!all);}
     $('[data-decide-note]').textContent=blank?t('고칠 곳 {total}개 중 {count}개가 비어 있어요. 무엇을 바꾸면 좋을지 적어 주세요.',{total:fixes.length,count:blank}):fixes.length?t('고칠 곳 {count}개를 모았어요. 보내 주시면 반영한 판을 다시 보여 드려요.',{count:fixes.length}):all?(photo?t('다 확인하셨어요. 이대로 괜찮으면 이 첫 장대로 진행해요.'):script?t('모든 컷을 확인하셨어요. 이대로 괜찮으면 장면 이미지를 만들어요.'):t('모든 컷을 확인하셨어요. 이대로 괜찮으면 제작을 시작해요.')):seen?(photo?t('{total}장 중 {count}장을 확인하셨어요.',{total:d.cuts.length,count:seen}):t('{total}컷 중 {count}컷을 확인하셨어요.',{total:d.cuts.length,count:seen})):decideNote(d,photo);
   }
   const playLabel=on=>{const label=$('[data-play-label]');if(label)label.textContent=on?t('멈춤'):t('차례로 보기');};
+  // 휴대폰: 작은 그림을 누르면 무대가 화면을 채운다(목록 자리는 그대로). 닫기 · 그림 누르기 · Esc로 돌아온다.
+  function zoom(on,from=null){
+    if(!view||on===(host.dataset.zoom==='true'))return;
+    if(on){opener=from;host.dataset.zoom='true';$('.sx-cut-shut')?.focus({preventScroll:true});}
+    else{stop();delete host.dataset.zoom;opener?.focus?.({preventScroll:true});opener=null;}
+    document.documentElement.classList.toggle('has-cut-zoom',on);
+  }
   function stop(){clearTimeout(nextTimer);playing=false;delete host.dataset.playing;cancelAnimationFrame(timer);$('.sx-dr-play')?.classList.remove('is-playing');playLabel(false);}
   function playAll(){
     if(playing){stop();return;}
     if(!$('.sx-dr-play'))return;
+    if(phone())zoom(true,$('.sx-dr-play'));
     playing=true;host.dataset.playing='true';$('.sx-dr-play').classList.add('is-playing');playLabel(true);
     startTime=performance.now()-startOf(at)*1000;
     const tick=now=>{const time=(now-startTime)/1000;if(time>=total){stop();show(0);return;}moveHead(time);const tc=$('[data-tc]');if(tc)tc.textContent=moment(time);let index=d.cuts.length-1;for(let i=0;i<d.cuts.length;i++){if(time<startOf(i+1)){index=i;break;}}if(index!==at)show(index,{quick:true});timer=requestAnimationFrame(tick);};
     timer=requestAnimationFrame(tick);
   }
   host.addEventListener('click',event=>{
-    const cut=event.target.closest('[data-cut]');if(cut){stop();show(Number(cut.dataset.cut));return;}
-    const what=event.target.closest('[data-draft-do]')?.dataset.draftDo;if(!what)return;
+    if(event.target.closest('[data-journal],.sx-j-scrim'))return;
+    const row=event.target.closest('[data-cut]'),index=row?Number(row.dataset.cut):at,what=event.target.closest('[data-draft-do]')?.dataset.draftDo;
+    if(!what){
+      if(event.target.closest('[data-cut-view]')){if(phone()){stop();zoom(host.dataset.zoom!=='true');}return;}
+      if(row&&!event.target.closest('textarea,label')){stop();show(index,{scroll:false});const pic=event.target.closest('[data-cut-see]');if(pic&&phone())zoom(true,pic);}
+      return;
+    }
     if(what==='play')playAll();
+    if(what==='shut')zoom(false);
     if(what==='back')onBack?.();
     if(what==='recast')onRecast?.();
     if(locked)return;
-    // 「좋아요」를 누르면 다음 컷으로 넘어간다(움직임 줄이기면 바로).
-    if(what==='ok'){stop();state[at].react=state[at].react==='ok'?'':'ok';syncReact();if(state[at].react==='ok'&&at<d.cuts.length-1){const from=at;clearTimeout(nextTimer);nextTimer=setTimeout(()=>{if(host.isConnected)show(from+1);},reduced()?0:240);}}
-    if(what==='fix'){stop();state[at].react=state[at].react==='fix'?'':'fix';syncReact();if(state[at].react==='fix')$('[data-comment-input]').focus();}
+    // 「좋아요」를 누르면 다음 장면으로 넘어간다(휴대폰은 목록을 손으로 내리므로 그대로 둔다).
+    if(what==='ok'){stop();state[index].react=state[index].react==='ok'?'':'ok';show(index,{scroll:false});if(state[index].react==='ok'&&index<d.cuts.length-1&&!state[index+1].react&&!phone())nextTimer=setTimeout(()=>{if(host.isConnected)show(index+1);},reduced()?0:240);}
+    if(what==='fix'){stop();state[index].react=state[index].react==='fix'?'':'fix';show(index,{scroll:false});if(state[index].react==='fix')rows[index].querySelector('[data-comment-input]').focus();}
     if(what==='send'){
       const blank=state.findIndex(item=>item.react==='fix'&&!item.note.trim());
-      if(blank>=0){stop();show(blank,{quick:true});$('[data-comment-input]').focus();return;}
+      if(blank>=0){stop();show(blank,{quick:true,scroll:false});const input=rows[blank].querySelector('[data-comment-input]');rows[blank].scrollIntoView({block:'center',behavior:reduced()?'auto':'smooth'});input.focus({preventScroll:true});return;}
       onSend?.(state);
     }
     if(what==='approve')onApprove?.(state);
   });
-  host.addEventListener('input',event=>{if(event.target.matches('[data-comment-input]')){state[at].note=event.target.value;syncReact();}});
-  // 좌우 화살표로 컷을 옮긴다(글 칸 · 입력 칸에 초점이 있거나 대화상자 · 서랍 · 「더 보기」가 열려 있으면 받지 않는다).
+  host.addEventListener('input',event=>{if(event.target.matches('[data-comment-input]')){const index=Number(event.target.closest('[data-cut]').dataset.cut);state[index].note=event.target.value;syncReact();}});
+  // 좌우 화살표로 장면을 옮긴다(글 칸 · 입력 칸에 초점이 있거나 대화상자 · 서랍 · 「더 보기」가 열려 있으면 받지 않는다). Esc는 크게 본 그림을 닫는다.
   const onKey=event=>{
-    if(!host.isConnected||!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey)return;
+    if(!host.isConnected)return;
+    // Esc 차례는 방향 판과 같다(확인 창 → 나눈 말 · 의뢰서 서랍 → 「더 보기」 → 크게 본 그림). 앞의 것이 열려 있으면 그쪽(app.mjs)에 맡긴다(12-05 검수).
+    if(event.key==='Escape'&&host.dataset.zoom==='true'){if(document.querySelector('dialog[open],.sx-round-sheet[open],[data-journal].is-open,[data-brief].is-open,.sx-more:not([hidden])'))return;event.stopPropagation();zoom(false);return;}
+    if(!['ArrowLeft','ArrowRight'].includes(event.key)||event.altKey||event.ctrlKey||event.metaKey)return;
     if(event.target.closest?.('textarea,input,select,[contenteditable],[data-journal],[data-brief],.sx-more,dialog')||document.querySelector('dialog[open],[data-journal].is-open,[data-brief].is-open'))return;
     if(event.key==='ArrowRight'&&at<d.cuts.length-1){stop();show(at+1,{quick:true});}
     if(event.key==='ArrowLeft'&&at>0){stop();show(at-1,{quick:true});}
   };
-  document.addEventListener('keydown',onKey);
-  const onResize=()=>{track?.classList.add('is-still');place();void track?.offsetWidth;track?.classList.remove('is-still');};
-  addEventListener('resize',onResize);
-  show(at,{quick:true});
-  document.fonts?.ready?.then(()=>{if(host.isConnected)onResize();});
-  return {stop,unmount(){stop();document.removeEventListener('keydown',onKey);removeEventListener('resize',onResize);}};
+  document.addEventListener('keydown',onKey,true);addEventListener('resize',place);
+  place();show(at,{quick:true,scroll:false});
+  document.fonts?.ready?.then(()=>{if(host.isConnected)place();});
+  return {stop,unmount(){stop();document.documentElement.classList.remove('has-cut-zoom');document.removeEventListener('keydown',onKey,true);removeEventListener('resize',place);}};
 }

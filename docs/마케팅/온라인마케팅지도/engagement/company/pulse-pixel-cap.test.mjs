@@ -97,8 +97,8 @@ test('the room screen: the model scene takes its large cut through srcset, and e
   // 2판 ①: 모델 장면 그림은 무대 대체 순서의 넷째(고른 모델의 띠 → 받은 자료 → 방향 그림 → 모델 장면 → 멈춘 복도)라 <template data-stage-next> 안에 기다린다.
   const model=roomView(project({answers:{package:'photo',models:['F02']}}));
   assert.ok(model.includes(`<img class="sx-q-fill" src="./assets/request/model-scene-f02.webp" srcset="${sceneSet('./assets/request/model-scene-f02.webp')}" sizes="${ROOM_SCENE_SIZES}" data-cap alt="">`),'the proposed model: two cuts and the cap');
-  // sizes = cover 폭 ÷ 1.47 — 넓은 창은 스크린 폭(54vw)과 창 높이 × 0.805 가운데 큰 쪽, 세로 창은 창 폭과 32vh × 0.805 가운데 큰 쪽.
-  assert.equal(ROOM_SCENE_SIZES,'(max-width:820px) max(68.1vw,17.6vh), (max-aspect-ratio:1/1) max(68.1vw,17.6vh), max(36.8vw,54.8vh)');
+  // sizes = 그려지는 폭 ÷ 1.47. 사진은 제 비율(0.805)로 선다: 넓은 창은 창 높이 − 360px, 휴대폰은 창의 42%(많아도 310px).
+  assert.equal(ROOM_SCENE_SIZES,'(max-width:820px) min(23vh,170px), (max-aspect-ratio:1/1) min(23vh,170px), max(180px,54.8vh - 197px)');
   // 무대는 접지 않는다(is-no-screen을 거뒀다) — 판이 오기 전에는 멈춘 복도, 예시 그림은 없다.
   for(const info of [project(),project({state:'make'})]){
     const html=roomView(info);assert.match(html,/<section class="sx-room-a" data-stage="fall">/);assert.match(html,/data-room-title/);assert.doesNotMatch(html,/is-no-screen/);
@@ -127,7 +127,8 @@ test('the first screen’s third page fetches the model scenes with their large 
     assert.ok(tag.includes(`data-srcset="${sceneSet(src)}" sizes="${HOME_SCENE_SIZES}" data-cap`),tag);
     assert.doesNotMatch(tag,/ src=/,'still drawn lazily — nothing is fetched until the page comes near');
   }
-  assert.equal(HOME_SCENE_SIZES,'(max-width:820px) max(68.1vw,17.6vh), (max-aspect-ratio:1/1) max(68.1vw,17.6vh), max(min(39.5vw,953px),54.8vh)');
+  // 12-04 하늘 2판: 3쪽 판의 폭은 520px, 높이는 창 높이에서 위아래 여백을 뺀 값이다.
+  assert.equal(HOME_SCENE_SIZES,'(max-width:820px) max(68.1vw,22.4vh), (max-aspect-ratio:1/1) max(68.1vw,22.4vh), max(354px,50.9vh)');
   assert.ok(read('film-home.mjs').includes("for(const img of node.querySelectorAll('img[data-src]')){if(img.dataset.srcset){img.srcset=img.dataset.srcset;img.removeAttribute('data-srcset');}img.src=img.dataset.src;img.removeAttribute('data-src');}"),'the set goes on before the src, so a high-density screen fetches only the large cut');
 });
 

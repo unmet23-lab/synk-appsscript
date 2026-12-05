@@ -51,7 +51,7 @@ test('the head bar: five stage buttons with the old lock rules and the name insi
   assert.match(roomRail(roomModel(project({pkg:'photo'}))),/data-room-go="draft">첫 장 확인<\/button>[^]*data-room-go="review">사진 · 납품<\/button>/);
   // 왼쪽은 로고 · 이름만(번호 없음), 줄 끝 입구 셋은 「더 보기」로 옮겼다.
   const s=state(project()),crumb=headerCrumb(s);
-  assert.match(crumb,/^<button type="button" class="sx-head-title" data-room-go="room" title="고객 방으로"><b class="crumb-title">오미톡<\/b><\/button>/);
+  assert.match(crumb,/^<button type="button" class="sx-head-title" data-room-go="room" title="내 광고 방으로"><b class="crumb-title">오미톡<\/b><\/button>/);
   assert.doesNotMatch(crumb,/crumb-no|sx-steps-foot|data-room-go="(films|marketing|people)"/);
   // 오른쪽: 아이콘 단추 셋(의뢰서 · 나눈 말 · 더 보기), 그림 아래 이름.
   const actions=header(s);
@@ -217,15 +217,14 @@ test('the model proposal: a strip tap only brings that model to the centre, the 
   assert.match(plain,/^<div class="sx-room" data-state="model" data-room-a data-propose-key="M06:[^"]+">/);
 });
 
-test('the remember-device notice keeps its full text and both buttons, below the stage on a wide window and at the end of the panel on a phone',()=>{
+test('the remember-device notice keeps its full text and both buttons, and stands last in the glass panel — never over the picture or the main button',()=>{
   const html=projectView(state(project(),{rememberOffer:true}));
-  const tail=html.match(/<div class="sx-room-tail">([^]*?)<\/div>\s*<\/div>\s*<\/section>/)?.[1]||'';
+  const tail=html.match(/<div class="sx-room-tail">([^]*?<\/aside>)/)?.[1]||'';
   assert.match(tail,/<aside class="sx-offer remember-offer" aria-label="이 기기 기억하기"><strong>다음에도 이 기기에서 바로 열까요\?<\/strong><p class="sx-small">「이 기기 기억하기」를 누르면 30일 동안/);
   assert.match(tail,/data-action="remember-device">이 기기 기억하기<\/button><button type="button" class="sx-small sx-link" data-action="remember-dismiss">괜찮아요<\/button>/);
-  assert.ok(html.indexOf('class="sx-room-stage"')<html.indexOf('class="sx-room-tail"')&&html.indexOf('class="sx-room-right"')<html.indexOf('class="sx-room-stage"'),'under the stage in the right column');
+  assert.ok(html.indexOf('class="sx-room-stage"')<html.indexOf('class="sx-room-main"')&&html.indexOf('class="sx-room-main"')<html.indexOf('class="sx-room-tail"'),'inside the panel, after the picture');
+  assert.match(html,/<div class="sx-room-tail">[^]*?<\/aside>\s*<\/div>\s*<\/div>/,'the last card of the panel');
   assert.doesNotMatch(projectView(state(project())),/remember-offer/);
-  const css=read('film.css'),phone=css.slice(css.indexOf('/* 휴대폰 · 세로 화면: 무대가 위'));
-  assert.match(phone,/\.sx-room-right\{display:contents\}[^]*\.sx-room-stage\{order:-1;[^]*\.sx-room-side\{order:0;[^]*\.sx-room-tail\{order:1;/,'phone: stage, panel, then the notice');
 });
 
 test('after a redraw the focus stays where it was (head, drawer or room), and the two drawers never open together',()=>{
@@ -254,7 +253,7 @@ test('the new room keeps to the screen rules: no style attributes, every new wor
   for(const name of ['film-views.mjs','views.mjs','hall.mjs','room-view.mjs','film.css','demo-film.mjs'])assert.doesNotMatch(read(name),/유호님/,name);
 });
 
-test('Carbon review fixes: the chosen-direction chips say open when the card starts open, the example keeps its note, and the two stage badges stack on a narrow stage',()=>{
+test('Carbon review fixes: the chosen-direction chips say open when the card starts open, the example keeps its note, and the two stage labels never meet',()=>{
   // A2: prepare 차례에는 고른 방향 카드가 처음부터 펼쳐져 있다 — 그 카드를 여닫는 칩도 펼침으로 알린다. 다른 차례는 접힘.
   const chosen=project({r:{status:'confirmed',directionProposal:direction()},assets:[asset('d1'),asset('d2')]});
   const open=room(chosen,{state:'prepare'}),shut=room(chosen,{state:'make'});
@@ -266,30 +265,35 @@ test('Carbon review fixes: the chosen-direction chips say open when the card sta
   // A3: 예시의 영상 화면에서 준비 칸 단추는 준비 칸이 없는 서랍을 열지 않고 예전 안내를 말한다.
   assert.ok(read('demo-film.mjs').includes("onContact:()=>say(NOT_REAL),onPaper:()=>say('예시 자료예요.')});"));
   assert.doesNotMatch(read('demo-film.mjs'),/onPaper:\(\)=>openExampleBrief/);
-  // A1: 좁은 무대에서는 「사진을 누르면…」을 「AI로 만든 가상 인물이에요」 아래로 내린다. 기준은 창이 아니라 무대 폭이다(Fable F5 — 눕힌 휴대폰의 넓은 짜임도).
-  // 2판 ① 후속 F3(②에서 고침): 컨테이너 쿼리 앞에 같은 규칙의 화면 폭 판을 한 번 더 둔다(pulse-room-followups 시험).
-  assert.match(read('film.css'),/\.sx-room-stage\{container-type:inline-size\}\r?\n\/\*[^\r\n]*\*\/\r?\n@supports not \(container-type:inline-size\)\{@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{\.sx-room-hint\{[^}]*\}[^\r\n]*\r?\n@container \(max-width:560px\)\{\.sx-room-hint\{left:auto;right:16px;top:52px;max-width:calc\(100% - 32px\)\}\}/);
+  // A1(12-04 하늘): 「사진을 누르면…」은 복도 아래 한 줄에, 「AI로 만든 가상 인물이에요」는 복도 오른쪽 위에 서서 어느 폭에서도 겹치지 않는다.
+  const css=read('film.css');
+  assert.ok(css.includes('.sx-room-hint{position:absolute;left:0;bottom:0;'));
+  assert.ok(css.includes('.sx-room-stage :is(.sx-room-hall,.sx-hall){position:absolute;inset:0 0 var(--cap) 0;'));
+  assert.ok(css.includes('.sx-room-stage .sx-hall-note{top:14px;right:14px;'));
 });
 
-test('Fable follow-ups: a language switch redraws the stage strip, prep alerts open that section of the brief drawer, the phone head is two lines, and the main button stands on the first phone screen on your turn',()=>{
+test('Fable follow-ups: a language switch redraws the stage strip, prep alerts open that section of the brief drawer, the phone head names the current step, and the main button stays on the phone screen',()=>{
   const app=read('app.mjs'),css=read('film.css');
   // F1: 띠를 그린 언어와 지금 언어가 같을 때만 옮겨 끼운다.
   assert.ok(app.includes("if(halls.size&&hallLocale===locale())for(const fresh of main.querySelectorAll('[data-hall-key]'))"));
   assert.ok(app.includes('fresh.replaceWith(old);}}hallLocale=locale();const briefNode='));
   // F2: 준비 칸 알림은 서랍의 그 칸으로.
   assert.ok(app.includes("if(roomCustomer()&&['changes','kickoff','deliverables'].includes(item.target)&&document.querySelector(`#room-brief [data-paper-for=\"${item.target}\"]`)){showRoomPaper(item.target);return;}"));
-  // F3: 휴대폰 막대 줄이 옛 width:100%를 덮어 단계 이름과 한 줄에 선다.
-  assert.match(css,/\.sx-head-steps \.sx-steps-run\{flex:none;width:auto;gap:3px\}/);
-  // F4: 내 차례에는 휴대폰 무대를 낮춘다. 지난 결정 줄은 2판 ② 후속 F1부터 CSS order 대신 roomView가 주 단추 뒤에 그린다(pulse-room-followups 시험).
-  assert.ok(css.includes('.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{height:28vh;height:28dvh;min-height:200px}'));
+  // F3(12-04 하늘): 휴대폰 머리는 이름 오른쪽에 지금 단계를 글로 쓴다. 막대 안의 단계 이름은 글자 크기만 0이라 화면 읽기와 자동 안내가 그대로 읽는다.
+  assert.match(css,/\n  \.sx-head-stage\{position:absolute;right:0;top:4px;display:block;/);
+  assert.match(css,/\n  \.sx-head-steps \.sx-step\{height:22px;[^}]*font-size:0;/);
+  // F4: 내 차례에는 휴대폰 그림을 낮추고, 주 단추 줄은 화면 아래에 붙어 늘 보인다.
+  assert.ok(css.includes('.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{--stage-h:clamp(240px,37vh,310px)}'));
+  // 12-05 검수: 붙박이 줄이 무대 아래 줄을 덮지 않게, svh를 아는 브라우저는 화면 높이에서 무대 높이를 정한다.
+  assert.ok(css.includes('@supports (height:100svh){.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{--stage-h:clamp(200px,calc(100svh - 510px),310px)}}'));
+  assert.match(css,/\n  \.sx-room-side-foot\{position:sticky;bottom:0;/);
   assert.ok(!css.includes('.sx-room-main>.sx-folds{order:1}'));
 });
 
 test('merged review fixes: the stage strip fits its stage on a phone, a press on an outer copy hands its focus to the middle copy, and the chosen-direction card tells only the step it can tell',()=>{
   const css=read('film.css'),hall=read('hall.mjs');
-  // C1: 휴대폰 첫 화면의 고정 높이(40dvh · 280px)가 방 무대의 복도에 남으면 낮은 무대(28dvh)에서 이름표가 잘린다.
-  assert.ok(css.includes('.sx-room-stage :is(.sx-room-hall,.sx-hall){position:absolute;inset:0;height:auto;min-height:0}'));
-  assert.ok(css.includes('@container (max-width:560px){.sx-room-stage .sx-hall-tag{padding:40px 16px 14px}}'));
+  // C1: 휴대폰 첫 화면의 고정 높이가 방 무대의 복도에 남으면 낮은 무대에서 이름표가 잘린다.
+  assert.ok(css.includes('.sx-room-stage :is(.sx-room-hall,.sx-hall){position:absolute;inset:0 0 var(--cap) 0;height:auto;min-height:0;'));
   assert.ok(hall.includes('Math.min(h*(center?.8:9/16),w*(w<520?.62:.46))'),'a low stage keeps the width of the centre model');
   // C2: 양옆 벌을 눌렀을 때만 초점을 가운데 벌로 옮긴다(저절로 넘길 때는 옮기지 않는다).
   assert.match(hall,/if\(i!==cur\)\{set\(i\);picked\(\);\}[\s\S]{0,220}if\(at!==strips\[cur\]&&strips\.includes\(at\)\)strips\[cur\]\.focus\(\{preventScroll:true\}\);/);

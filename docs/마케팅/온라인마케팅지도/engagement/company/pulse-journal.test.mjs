@@ -78,8 +78,8 @@ test('new lines are the ones from staff after this device last saw the journal; 
   assert.match(app,/if\(!Number\.isFinite\(seen\)\)\{seen=journalModel\(s\.project\)\.latestAt;/,'first visit starts at zero');
 });
 
-// 2판 ①: 방의 일지도 단이 아니라 서랍이다(머리 「나눈 말」이 연다).
-test('one journal per screen, in its place: the room, direction, first draft (2판 ③) and films drawer, the video rooms side (E1)',()=>{
+// 2판 ①: 방의 일지도 단이 아니라 서랍이다(머리 「나눈 말」이 연다). 12-04 하늘: 영상 확인 · 납품 방도 같은 서랍이다.
+test('one journal per screen, in its place: the room, direction, first draft (2판 ③), films and the video rooms all open it as a drawer (E1)',()=>{
   const cases={
     check:[state(roomProject()),'drawer'],
     ask:[state(roomProject({asks:[{id:'a',label:'로고 파일',why:'끝 화면에 얹어요',status:'open',at:T(2)}]})),'drawer'],
@@ -87,8 +87,8 @@ test('one journal per screen, in its place: the room, direction, first draft (2�
     pick:[state(roomProject({status:'confirmed',directionProposal:{...direction,status:'chosen',chosenId:'a',answeredAt:T(7)}}),{tab:'pick'}),'drawer'],
     script:[state(roomProject({status:'confirmed',rounds:[round()]}),{tab:'draft'}),'drawer'],
     images:[state(roomProject({status:'confirmed',rounds:[round('images')]}),{tab:'draft'}),'drawer'],
-    review:[state(roomProject({status:'confirmed',approvedAt:T(12),rounds:[round('images')]},{stage:'review',versions:[video('v1','1차 영상')]}),{tab:'review'}),'side'],
-    deliver:[state(full(),{tab:'history'}),'side'],
+    review:[state(roomProject({status:'confirmed',approvedAt:T(12),rounds:[round('images')]},{stage:'review',versions:[video('v1','1차 영상')]}),{tab:'review'}),'drawer'],
+    deliver:[state(full(),{tab:'history'}),'drawer'],
     films:[state(roomProject(),{tab:'films'}),'drawer'],
     contact:[state(roomProject(),{tab:'contact'}),'drawer'],
   };
@@ -104,7 +104,7 @@ test('one journal per screen, in its place: the room, direction, first draft (2�
   // 영상 화면: 승인 전 시안을 볼 때만 「의견 칸으로」 한 줄(D4), 넓은 화면 묻기 링크는 걷고 휴대폰 시트 단추만
   const review=projectView(cases.review[0]);
   assert.match(review,/<p class="sx-j-hint" data-when="typing">영상에서 고칠 곳은 <span class="is-wide">오른쪽<\/span><span class="is-phone">영상 아래<\/span> 의견 칸에, 그 장면에서 남겨 주세요\.<\/p>/);
-  assert.match(review,/<button type="button" class="sx-quiet sx-j-ask-open " data-room-do="journal">담당자에게 묻기<\/button>/);assert.doesNotMatch(review,/data-room-do="contact"/);
+  assert.doesNotMatch(review,/data-room-do="journal"|data-room-do="contact"/,'asking is the head 「나눈 말」 drawer — nothing over or beside the film asks again');
   assert.doesNotMatch(projectView(cases.deliver[0]),/sx-j-hint/,'no notes to leave on a final');
   // 최종본을 볼 때는 납품 칸이 최종본 모두와 안내를 보이므로 최종본 줄은 모두 「이 화면」(같은 안내가 두 번 서지 않게), 시안 줄은 「열기」.
   const deliverAll=projectView(state(full(),{tab:'history',journalAll:true}));
@@ -145,8 +145,8 @@ test('the drawer and sheet: one opener, Esc and the scrim close, focus returns, 
   assert.match(read('demo-film.mjs'),/journalOverlay,journalSetOpen,journalFocus,journalRelease(?:,JOURNAL_SHEET)?(?:,brief\w+)*\} from '\.\/film-views\.mjs'/);
   assert.match(views,/export const journalFocus=box=>\{const title=box\?\.querySelector\('#room-journal-title'\)/,'opening focuses the title, not the box — no phone keyboard over the lines, no released video still (Fable G3)');
   // 판 3c(Fable F2 · FA1): 머리 · 시각 · 이 순간 시계는 보이는 그림의 자리 하나, 레일 채움만 멈춰 선 동안 비운다. 기다림을 풀면 다시 그린다 — 일지 안 초점은 여전히 풀지 않는다.
-  assert.match(review,/const t=video\.currentTime\|\|0,total=duration\(\);/);assert.match(review,/line\?\.style\.setProperty\('--f',String\(total&&!video\.dataset\.holding\?t\/total:0\)\);/);assert.match(review,/if\(clock&&seconds&&seconds\.value===''\)clock\.textContent=short\(t\);/);assert.match(read('film-legacy.css'),/\.sx-line::before\{[^}]*calc\(var\(--f,0\)\*100%\)/);
-  assert.match(review,/if\(event\.target\.matches\?\.\('textarea,input'\)&&!event\.target\.closest\?\.\('\[data-journal\]'\)\)\{poster\?\.release\(\);paintTime\(\);\}/);
+  assert.match(review,/const room=host\.matches\('\.sx-watch'\),shownAt=\(\)=>room&&video\.dataset\.holding\?0:video\.currentTime\|\|0;/,'the new watch room shows 0:00 until play: the still is the last cut, but playing starts at the top');assert.match(review,/const t=shownAt\(\),total=duration\(\);/);assert.match(review,/line\?\.style\.setProperty\('--f',String\(total&&!video\.dataset\.holding\?t\/total:0\)\);/);assert.match(review,/if\(clock&&seconds&&seconds\.value===''\)clock\.textContent=short\(t\);/);assert.match(read('film-legacy.css'),/\.sx-line::before\{[^}]*calc\(var\(--f,0\)\*100%\)/);
+  assert.match(review,/if\(event\.target\.matches\?\.\('textarea,input'\)&&!event\.target\.closest\?\.\(room\?'\[data-journal\],\.sx-round-sheet':'\[data-journal\]'\)\)\{if\(room&&video\?\.dataset\.holding\)video\.dataset\.again=String\(video\.currentTime\);poster\?\.release\(\);paintTime\(\);\}/,'a note box outside the drawer reads the still; the next play starts at the top unless a note moved the video (12-05 F6)');
   assert.match(app,/if\(animate&&s\.journalOpen\)\{s\.journalOpen=false;journalOpener=null;\}/,'a new screen starts with the drawer closed (Fable G9)');
   assert.match(app,/journalTop=main\.querySelector\('\[data-journal\]'\)\?\.scrollTop\|\|0/,'a live refresh keeps where you read (Fable G8)');
   // 2판 ①: Esc는 의견 시트 · 대화상자 → 일지 → 의뢰서 서랍 → 「더 보기」 순으로 하나씩 닫는다.
@@ -180,12 +180,11 @@ test('the wide video screen: the band under the film is as wide as the film, the
   const css=read('film.css')+'\n'+read('film-legacy.css');
   assert.match(css,/:is\(html\.sx\.has-room-head:not\(\.is-staff\) \.sx-review,\.sx-review:has\(>\.sx-room-bar\.is-head\)\):not\(\.is-compare\) \.sx-dr-bottom\{left:calc\(var\(--left-col\) \+ 2\*var\(--dr-m\)\);right:calc\(var\(--right-col\) \+ 2\*var\(--dr-m\)\)\}/);
   assert.match(css,/\.sx-draft\.is-script:has\(>\.sx-room-bar\.is-head\)\) \.sx-sheet\{height:auto;max-height:100%\}/);
-  // 821~1180 가로 창: 머리 단계 줄이 방 그림 위로 뻗어도 읽히게 그늘(3a 남은 것).
-  assert.match(css,/@media \(min-width:821px\) and \(max-width:1180px\) and \(min-aspect-ratio:10001\/10000\)\{html\.sx\.has-room-head:not\(\.is-staff\) \.app-header::before\{/);
+  // 12-04 하늘: 머리는 제 유리 위에 서서 그림 위로 그늘을 깔지 않는다(앱 머리와 예시 머리가 한 규칙).
+  assert.ok(css.includes(':is(html.sx.has-room-head:not(.is-staff) .app-header,.sx-room-bar.is-head)::before{content:none}'),'no shade under the head on the sky');
   // 넓은 가로 창 전부: 머리가 방 그림 위에 얹혀도(운영 확인 1440 · 1366×650) 읽히게 짙은 그늘은 그림 칸 안 위쪽에만 — 머리 그늘 꼬리는 그대로 짧아 머리 아래 글 · 판은 어두워지지 않는다.
   assert.match(css,/@media \(min-width:821px\) and \(min-aspect-ratio:10001\/10000\)\{\.sx-room-screen:not\(\.sx-ask-thread\)::before\{content:'';position:absolute;left:0;right:0;top:0;height:200px;background:linear-gradient\(180deg,rgba\(0,0,0,\.76\),rgba\(0,0,0,\.62\) 36%,rgba\(0,0,0,\.2\) 72%,rgba\(0,0,0,0\)\);z-index:1;pointer-events:none\}\}/);
-  assert.match(css,/\.sx-room-bar\.is-head::before\{[^}]*bottom:-14px;background:linear-gradient\(180deg,rgba\(0,0,0,\.72\),rgba\(0,0,0,0\)\)/);
-  assert.match(css,/\.app-header::before\{[^}]*bottom:-18px;background:linear-gradient\(180deg,rgba\(0,0,0,\.66\),rgba\(0,0,0,0\)\)/);
+  assert.doesNotMatch(css,/\.app-header::before\{[^}]*background:linear-gradient\(180deg,rgba\(0,0,0,/,'the dark head shade is gone');
   assert.doesNotMatch(css,/bottom:-56px/);
 });
 

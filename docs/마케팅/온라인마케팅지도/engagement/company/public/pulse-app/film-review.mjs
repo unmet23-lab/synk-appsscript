@@ -130,12 +130,14 @@ export function mountFinal(root){
   return {unmount(){cancelAnimationFrame(raf);controller.abort();}};
 }
 
+// 이 화면에서 받은 파일(주소) — 다시 그려도 남는다.
+const GOT=new Set();
 export function mountReview(root,{previous=null,onError}={}){
-  const host=root.querySelector('.sx-review');if(!host)return {unmount(){}};
+  const host=root.querySelector('.sx-review,.sx-watch');if(!host)return {unmount(){}};
   const controller=new AbortController(),signal=controller.signal,$=selector=>host.querySelector(selector);
   const video=$('#review-video'),line=$('[data-line]'),slider=$('[data-slider]'),cells=$('[data-cells]'),head=$('[data-head]'),tc=$('[data-tc]'),peek=$('[data-peek]');
   const clock=$('[data-live-clock]'),seconds=$('form[data-form="round-draft"][data-item-id=""] [name=seconds],form[data-form="feedback"] [name=seconds]');
-  const box=$('[data-film-box]'),playButton=$('[data-film-toggle]');
+  const box=$('[data-film-box]'),playButtons=[...host.querySelectorAll('[data-film-toggle]')];
   const poster=video?holdPoster(video,{signal}):null;
   // 영상이 오기 전에 깐 한 장(views.mjs filmStill)은 그 판의 그림이 실제로 서면 걷는다 — 찾아가는 중(seeking)이면 아직 앞 그림이라 기다린다.
   const framed=()=>{if(video&&box&&video.readyState>=2&&!video.seeking)box.classList.add('has-frame');};
@@ -146,9 +148,11 @@ export function mountReview(root,{previous=null,onError}={}){
   const other=$('.is-other video');
   if(video&&other){const sameMoment=()=>{if(video.readyState>=1&&Math.abs(other.currentTime-video.currentTime)>.2)other.currentTime=video.currentTime;};if(other.readyState>=1)sameMoment();else other.addEventListener('loadedmetadata',sameMoment,{once:true,signal});video.addEventListener('seeked',sameMoment,{signal});}
   const duration=()=>Number.isFinite(video?.duration)&&video.duration>0?video.duration:0;
+  // 새 화면(.sx-watch)은 재생 전에 0:00을 보인다. 서 있는 한 장은 끝 컷이지만 재생은 처음부터다. 의견 칸에 들어가면 그 한 장의 시각을 읽고, 그다음 재생도 처음부터 한다.
+  const room=host.matches('.sx-watch'),shownAt=()=>room&&video.dataset.holding?0:video.currentTime||0;
   // 시간 글자 · 머리 · 이 순간 시계
   const paintTime=()=>{
-    if(!video)return;const t=video.currentTime||0,total=duration();
+    if(!video)return;const t=shownAt(),total=duration();
     // 머리 · 시각 · 이 순간 시계는 보이는 그림의 자리 하나로 읽는다(머리는 띠의 값을 물려받음). 레일 채움만, 멈춰 선 한 장(holdPoster)을 보이는 동안은 비운다 — 재생은 처음부터라 채우면 그만큼 본 것처럼 읽힌다.
     (line||head)?.style.setProperty('--p',String(total?t/total:0));line?.style.setProperty('--f',String(total&&!video.dataset.holding?t/total:0));
     if(tc)tc.textContent=total?`${short(t)} / ${short(total)}`:short(t);
@@ -163,9 +167,9 @@ export function mountReview(root,{previous=null,onError}={}){
   let idle=0;
   const wake=()=>{document.documentElement.classList.remove('is-dr-idle');clearTimeout(idle);if(video&&!video.paused&&!reduced())idle=setTimeout(()=>{if(!typingNow()&&!document.querySelector('dialog[open],[data-journal].is-open')&&!document.activeElement?.closest?.('[data-journal]')&&!document.querySelector('[data-journal]:hover'))document.documentElement.classList.add('is-dr-idle');},2200);};
   addEventListener('pointermove',wake,{signal});addEventListener('pointerdown',wake,{signal});addEventListener('keydown',wake,{signal});
-  const syncPlaying=()=>{const on=!!video&&!video.paused;host.classList.toggle('is-playing',on);playButton?.classList.toggle('is-playing',on);wake();};
+  const syncPlaying=()=>{const on=!!video&&!video.paused;host.classList.toggle('is-playing',on);for(const button of playButtons){button.classList.toggle('is-playing',on);if(button.hasAttribute('aria-label'))button.setAttribute('aria-label',on?t('멈춤'):t('재생'));}wake();};
   const toggle=()=>{if(!video)return;if(video.paused){if(video.ended)video.currentTime=0;video.play().catch(()=>{video.muted=true;video.play().catch(()=>{});});}else video.pause();};
-  const seek=value=>{if(!video)return;poster?.release();const total=duration();video.currentTime=Math.max(0,Math.min(value,total?total-.03:value));paintTime();};
+  const seek=value=>{if(!video)return;poster?.release();delete video.dataset.again;const total=duration();video.currentTime=Math.max(0,Math.min(value,total?total-.03:value));paintTime();};
   const placeScenes=()=>{const row=$('[data-scenes]'),total=duration();if(!row||!total)return;const sum=Number(row.dataset.total)||0;row.hidden=Math.abs(sum-total)>1;row.style.setProperty('--cols',[...row.children].map(li=>`${li.dataset.w}fr`).join(' '));};
   const placeMarks=()=>{const total=duration();if(!total)return;host.querySelectorAll('[data-mark-at]').forEach(mark=>mark.style.setProperty('--x',String(Math.min(1,Number(mark.dataset.markAt)/total))));};
   // 사진 상품의 사진 판(views.mjs reviewFilm — data-photo-shot): 영상처럼, 불러와진 사진의 비율로 상자를 맞춘다(가로 · 정사각 사진이 세로 상자 안에 작게 서지 않게).
@@ -177,17 +181,16 @@ export function mountReview(root,{previous=null,onError}={}){
   let stripDrawn=false,stripTimer=0;
   const drawStrip=()=>{
     clearTimeout(stripTimer);
-    if(stripDrawn||!cells||!video||!canDrawStrip())return;
+    if(stripDrawn||!(cells||peek)||!video||!canDrawStrip())return;
     const total=duration();if(!total)return;stripDrawn=true;
     const count=stripCount(total),version=video.dataset.version;
-    cells.style.setProperty('--n',String(count));
-    cells.innerHTML=Array.from({length:count},()=>'<canvas class="sx-cell"></canvas>').join('');
-    const list=[...cells.children];
+    if(cells){cells.style.setProperty('--n',String(count));cells.innerHTML=Array.from({length:count},()=>'<canvas class="sx-cell"></canvas>').join('');}
+    const list=[...(cells?.children||[])];
     const onCell=(i,frame)=>{
       if(signal.aborted)return;
       if(i>=0&&frame&&list[i]){list[i].width=frame.width;list[i].height=frame.height;list[i].getContext('2d').drawImage(frame,0,0);list[i].classList.add('is-on');}
       // 한 칸도 못 그리고 끝났으면 칸 자리(회색)를 걷어 선 하나 시간줄로 돌아간다.
-      if(i===-1&&STRIP.get(version)?.failed&&!list.some(cell=>cell.classList.contains('is-on'))){cells.replaceChildren();cells.classList.add('is-off');}
+      if(cells&&i===-1&&STRIP.get(version)?.failed&&!list.some(cell=>cell.classList.contains('is-on'))){cells.replaceChildren();cells.classList.add('is-off');}
       if(i===-1||i===count-1)compareStrips(version);
     };
     const job=ensureStrip(version,video.currentSrc||video.src,count,onCell);
@@ -208,20 +211,23 @@ export function mountReview(root,{previous=null,onError}={}){
     const total=duration(),count=a.frames.length,from=range.from/count,to=range.to/count;
     label.hidden=false;label.style.setProperty('--from',String(from));label.style.setProperty('--to',String(to));
     label.querySelector('.sx-no').textContent=`${short(from*total)}~${short(to*total)}`;
+    // 새 화면의 「달라진 곳」은 누르면 그 자리로 간다(data-seek). 시간줄에도 그 구간을 칠한다.
+    if('seek' in label.dataset)label.dataset.seek=String(from*total);
+    if(line){line.style.setProperty('--from',String(from));line.style.setProperty('--to',String(to));line.classList.add('has-diff');}
     [...(cells?.children||[])].forEach((cell,i)=>cell.classList.toggle('is-diff',i>=range.from&&i<range.to));
     cells?.classList.add('has-diff');
-    // 수정본은 달라진 곳에 서서 기다린다.
-    poster?.moveTo((range.from+.5)/count*total);
+    // 수정본은 달라진 곳에 서서 기다린다. 새 화면은 처음부터 보게 두고, 달라진 곳은 단추로 간다.
+    if(!room)poster?.moveTo((range.from+.5)/count*total);
   };
   if(video){
-    for(const [type,fn] of Object.entries({play(){cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);syncPlaying();},pause(){cancelAnimationFrame(raf);paintTime();syncPlaying();},seeked:paintTime,timeupdate(){if(video.paused)paintTime();},loadedmetadata(){setShape();placeMarks();placeScenes();paintTime();stripTimer=setTimeout(drawStrip,2500);},canplay:drawStrip,error(){box?.classList.add('is-failed');onError?.();}}))video.addEventListener(type,fn,{signal});
+    for(const [type,fn] of Object.entries({play(){if(video.dataset.again){const held=Number(video.dataset.again);delete video.dataset.again;if(Math.abs(video.currentTime-held)<.05)video.currentTime=0;}cancelAnimationFrame(raf);raf=requestAnimationFrame(tick);syncPlaying();},pause(){cancelAnimationFrame(raf);paintTime();syncPlaying();},seeked:paintTime,timeupdate(){if(video.paused)paintTime();},loadedmetadata(){setShape();placeMarks();placeScenes();paintTime();stripTimer=setTimeout(drawStrip,2500);},canplay:drawStrip,error(){box?.classList.add('is-failed');onError?.();}}))video.addEventListener(type,fn,{signal});
     // 전체 화면에서는 브라우저 조작 막대가 재생을 맡는다(크게 보기). 같이 뒤집지 않는다.
     video.addEventListener('click',()=>{if(document.fullscreenElement!==video)toggle();},{signal});
     if(video.readyState>=1){setShape();placeMarks();placeScenes();paintTime();stripTimer=setTimeout(drawStrip,2500);}
     if(video.readyState>=2)drawStrip();
     syncPlaying();if(!video.paused){raf=requestAnimationFrame(tick);}
   }
-  playButton?.addEventListener('click',toggle,{signal});
+  for(const button of playButtons)button.addEventListener('click',toggle,{signal});
   // 크게 보기(의뢰 흐름의 영상 · 납품 화면): 납품 재생기와 같은 방식.
   const full=$('[data-review-full]');
   if(full&&video){full.addEventListener('click',()=>{(video.requestFullscreen||video.webkitEnterFullscreen)?.call(video);},{signal});addEventListener('fullscreenchange',()=>{video.controls=document.fullscreenElement===video;},{signal});}
@@ -239,15 +245,15 @@ export function mountReview(root,{previous=null,onError}={}){
     },{signal});
     line.addEventListener('pointerup',()=>{down=false;},{signal});line.addEventListener('pointercancel',()=>{down=false;},{signal});
     line.addEventListener('pointerleave',()=>{if(!down&&peek)peek.hidden=true;},{signal});
-    line.addEventListener('keydown',event=>{if(withModifier(event)||event.target!==slider)return;if(event.key==='ArrowLeft'){event.preventDefault();event.stopPropagation();seek(video.currentTime-1);}if(event.key==='ArrowRight'){event.preventDefault();event.stopPropagation();seek(video.currentTime+1);}},{signal});
+    line.addEventListener('keydown',event=>{if(withModifier(event)||event.target!==slider)return;if(event.key==='ArrowLeft'){event.preventDefault();event.stopPropagation();seek(shownAt()-1);}if(event.key==='ArrowRight'){event.preventDefault();event.stopPropagation();seek(shownAt()+1);}},{signal});
   }
   addEventListener('keydown',event=>{
     if(!video||keysAreBusy()||withModifier(event)||document.fullscreenElement===video)return;
     if(event.key===' '){event.preventDefault();toggle();}
-    if(event.key==='ArrowLeft'){event.preventDefault();seek(video.currentTime-1);}
-    if(event.key==='ArrowRight'){event.preventDefault();seek(video.currentTime+1);}
+    if(event.key==='ArrowLeft'){event.preventDefault();seek(shownAt()-1);}
+    if(event.key==='ArrowRight'){event.preventDefault();seek(shownAt()+1);}
   },{signal});
-  host.addEventListener('focusin',event=>{if(event.target.matches?.('textarea,input')&&!event.target.closest?.('[data-journal]')){poster?.release();paintTime();}},{signal});
+  host.addEventListener('focusin',event=>{if(event.target.matches?.('textarea,input')&&!event.target.closest?.(room?'[data-journal],.sx-round-sheet':'[data-journal]')){if(room&&video?.dataset.holding)video.dataset.again=String(video.currentTime);poster?.release();paintTime();}},{signal});
   // 의견을 쓰기 시작하면 그 자리에서 멈춘다(체험의 의견 칸도 같다. 초안은 app.mjs가 시간을 넣는다).
   host.addEventListener('focusin',event=>{
     const area=event.target;if(!video||!area?.matches?.('form[data-form="feedback"] textarea[name="text"]'))return;
@@ -261,6 +267,14 @@ export function mountReview(root,{previous=null,onError}={}){
     const jump=event.target.closest('[data-seek]');if(jump){seek(Number(jump.dataset.seek));video?.pause();}
   },{signal});
   addEventListener('keydown',event=>{if(event.key==='Escape'){const sheet=$('.sx-round-sheet[open]');if(sheet){sheet.open=false;}}},{signal});
+  // 새 화면(.sx-watch): 시간줄의 의견 표시와 목록의 그 의견에 같은 번호를 단다(시각 차례). 파일을 하나라도 받았으면 수령 확인 단추가 흰색이 된다. 납품은 노을 하늘이다.
+  if(host.matches('.sx-watch')){
+    const rows=[...host.querySelectorAll('.sx-note-row[data-note-at]')].filter(row=>row.querySelector('[data-version]')?.dataset.version===video?.dataset.version);
+    [...host.querySelectorAll('[data-mark-at]')].forEach((mark,i)=>{mark.dataset.no=String(i+1);const row=rows.find(item=>!item.dataset.no&&Math.abs(Number(item.dataset.noteAt)-Number(mark.dataset.markAt))<.05);if(row)row.dataset.no=row.querySelector('.sx-no').dataset.no=String(i+1);});
+    const gets=[...host.querySelectorAll('[data-get]')],sync=()=>{if(gets.some(link=>GOT.has(link.href)))host.dataset.got='';};
+    for(const link of gets)link.addEventListener('click',()=>{GOT.add(link.href);sync();},{signal});sync();
+    document.documentElement.classList.toggle('is-dusk',host.dataset.state==='receive');
+  }
   paintTime();
-  return {unmount(){cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(stripTimer);controller.abort();document.documentElement.classList.remove('is-dr-idle');}};
+  return {unmount(){cancelAnimationFrame(raf);clearTimeout(idle);clearTimeout(stripTimer);controller.abort();document.documentElement.classList.remove('is-dr-idle','is-dusk');}};
 }

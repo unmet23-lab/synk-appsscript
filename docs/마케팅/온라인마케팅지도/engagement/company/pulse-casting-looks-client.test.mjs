@@ -123,7 +123,7 @@ test('the request form never sends an empty outfit, and the screen sends both fi
 test('2판 ②: the sheets keep the photos uncropped and the focus rings on, one sheet at a time, and a model switch never carries one model picks to another',()=>{
   const css=read('film.css'),views=read('film-views.mjs');
   assert.ok(css.includes('.sx-dp-picks{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}'),'two photos a row in the sheet');
-  assert.ok(css.includes('.sx-dp-picks .sx-dp-pic img{height:auto;aspect-ratio:3/4;opacity:.9}'),'the 3:4 casting photos keep their own shape');
+  assert.match(css,/\.sx-dp-picks \.sx-dp-pic img\{height:auto;aspect-ratio:3\/4;/,'the 3:4 casting photos keep their own shape');
   assert.doesNotMatch(css,/\.sx-dp-(pic|keep|card|panel)[^{]*\{[^}]*outline:\s*(?:none|0)/,'focus rings stay on');
   assert.ok(views.includes("host.querySelectorAll('[data-dp-sheet]').forEach(el=>{el.hidden=el!==box;});"),'opening one sheet hides the others');
   // 모델을 바꾸면 옛 모델 몫은 접어 두고 새 모델은 그 모델에서 고르던 값(처음이면 맡김, 처음 모델로 돌아오면 앞서 고른 값)으로 다시 그린다(Fable 최종 F2 그대로).
@@ -134,7 +134,7 @@ test('2판 ②: the sheets keep the photos uncropped and the focus rings on, one
 // (1440×961 98px · 세 안 1680×961 60px · 「왜」 세 줄 1440×1080 15px 넘침). 화면이 실제 넘침을 재서 넘치지 않을 때까지만 한 단계씩 접는다.
 test('2판 ②: the sheets are a side panel on wide screens and a bottom dialog on phones; Back closes only the sheet, and a button close takes the history entry back',()=>{
   const css=read('film.css'),views=read('film-views.mjs'),app=read('app.mjs');
-  assert.ok(css.includes('.sx-dp-panel{position:absolute;z-index:6;top:0;right:0;bottom:0;width:min(560px,72%);'),'wide: it covers the right of the stage, the strip stays behind');
+  assert.ok(css.includes('.sx-dp-panel{position:absolute;z-index:6;inset:0;display:flex;flex-direction:column;'),'wide: a sky sheet over the stage glass, the strip stays behind');
   assert.match(css,/@media \(max-width:820px\),\(max-aspect-ratio:1\/1\)\{[^@]*\.sx-dp-panel\{position:fixed;z-index:57;top:auto;left:0;right:0;bottom:0;width:auto;max-height:86vh;/,'phones: a bottom sheet');
   // 휴대폰에서만 대화상자(가림막 · 뒤 inert · 문서 잠금), 넓은 화면은 모달이 아니다.
   assert.ok(views.includes("const box=ui.sheet?$(`[data-dp-sheet=\"${CSS.escape(ui.sheet)}\"]`):null,on=!!box&&phone();"));
@@ -225,7 +225,7 @@ test('the room sends both fields with the accept only when the row is drawn, and
   const en=read('i18n/en.mjs');
   for(const key of ['제품에 맞춰 골라 드려요','고른 옷 · 머리는 사진에서 이 모습 그대로 맞춰요.','모델 {name}{ro} 정했어요 · {look}','모델을 정했어요. 첫 장을 준비해 보내 드릴게요.'])assert.ok(en.includes(`"${key}":`),key);
   // 옷 · 머리 칸에 둔 자판 초점은 실시간 다시 그리기 뒤 같은 칸으로 돌아간다(F4).
-  assert.match(app,/look:previousFocus\.dataset\.roomLookPick\?previousFocus\.dataset\.roomLookPick\+':'\+previousFocus\.dataset\.value:'',summary:previousFocus\.matches\?\.\('summary'\)/);
+  assert.match(app,/look:previousFocus\.dataset\.roomLookPick\?previousFocus\.dataset\.roomLookPick\+':'\+previousFocus\.dataset\.value:'',cut:previousFocus\.closest\('\[data-cut\]'\)\?\.dataset\.cut\|\|'',summary:previousFocus\.matches\?\.\('summary'\)/);
   assert.match(app,/focusKey\.look\?node\.dataset\.roomLookPick\+':'\+node\.dataset\.value===focusKey\.look:focusKey\.room\?/);
   // 2판 ①: 「다른 모델 보기」 벽은 무대의 모델 복도가 되어 굴려 보일 칸이 없다. 복도에서 가운데로 데려온 모델은 ui.pick에만 두고 보내지 않는다 — 보내는 것은 왼쪽 판 주 단추다.
   assert.doesNotMatch(views,/model-others|const frame=box\.closest/);
@@ -315,7 +315,7 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   const html=draftView(d);
   assert.match(html,/^<div class="sx-room sx-draft is-images is-photo" data-room-a data-draft data-state="images"/);
   assert.match(html,/<p class="sx-small sx-cut-facts">첫 장 · 1판 · 1장<\/p>/);
-  assert.match(html,/<b data-cut-no>01<\/b> \/ 01<\/p>/);assert.doesNotMatch(html,/data-cut-sec|data-tc|data-draft-do="play"/,'no seconds, clock or playback on a photo');
+  assert.match(html,/<p class="sx-small sx-room-cap"><b class="sx-no" data-cut-no>1<\/b> \/ 1<\/p>/);assert.doesNotMatch(html,/data-cut-sec|data-tc|data-draft-do="play"/,'no seconds, clock or playback on a photo');
   assert.match(html,/<i class="is-you" aria-hidden="true"><\/i>내 차례<span>첫 장 확인<\/span><\/p>/,'the turn line names the first sheet, with no 1/3 count');
   assert.match(html,/첫 장으로 방향을 맞춰요\. 의견을 주시면 그 결로 나머지 장을 만들어요\./);
   assert.match(html,/data-decide-note>첫 장을 보고 의견을 남겨 주세요\.<\/p>/);
@@ -333,7 +333,7 @@ test('a photo order reads as photos from the stage line to the first sheet, and 
   assert.equal(journalModel(film).items.find(item=>item.id==='r:1').what,'장면 이미지 1판을 보냈어요');
   // 듣개 · 승인 창 · 꾸밈 · 영어.
   const views=read('film-views.mjs'),app=read('app.mjs');
-  assert.ok(views.includes("const sec=$('[data-cut-sec]');if(sec)sec.textContent=secs(cut.seconds);"),'the seconds line is only drawn for films');
+  assert.ok(views.includes("const no=$('[data-cut-no]'),tc=$('[data-tc]'),line=$('[data-cut-line]');if(no)no.textContent=String(index+1);if(tc)tc.textContent=moment(startOf(index));"),'the clock is only drawn for films — a photo has no [data-tc] to fill');
   assert.match(views,/photo\?t\('다 확인하셨어요\. 이대로 괜찮으면 이 첫 장대로 진행해요\.'\):script\?/);
   // 사진 말은 그림이 붙은 판(첫 장)에만 — 글만 든 판은 방 · 일지 · 대본 장과 같이 「글 콘티」 말 그대로다(카본 A1 · Fable F4: 같은 판을 두 이름으로 부르지 않는다).
   const text=project({answers:{package:'photo',models:['F02']},casting:{modelId:'F02'},scenes:[{id:'s1',revision:1,title:'첫 장',description:'캔을 든 반신',duration:3}],rounds:[{round:1,kind:'script',oneLine:'한 줄',scenes:[{id:'s1',revision:1}],sentAt:'2026-11-12T03:00:00.000Z'}]});

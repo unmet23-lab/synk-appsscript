@@ -44,18 +44,31 @@ const screens=[...기기들.map(d=>[d.이름,d.w,d.h,d.화소비]),
 const pick=(candidates,S,dpr)=>candidates.find(c=>c.w/S>=dpr)||candidates.at(-1);
 const cutsOf=src=>sceneSet(src).split(', ').map(item=>{const [url,w]=item.split(' ');return {url,w:Number(w.replace('w','')),real:sizeOf(url.replace('./assets/request/',''))};});
 
-// 칸 크기는 film.css 짜임: 첫 화면 3쪽 창 = min(58%, 1400px) × 쪽 높이(휴대폰은 창 폭 × 32dvh), 고객 방 스크린 = 54% × 창 높이(휴대폰은 창 폭 × 32dvh, 모델 제안 방 — 그 밖의 방은 44dvh).
-const homeBox=(w,h)=>portrait(w,h)?[w,0.32*h]:[Math.min(0.58*w,1400),h];
-const roomBox=(w,h,state='model')=>portrait(w,h)?[w,(state==='model'?0.32:0.44)*h]:[0.54*w,h];
-const homeSizes=(w,h)=>portrait(w,h)?Math.max(0.681*w,0.176*h):Math.max(Math.min(0.395*w,953),0.548*h);
-const roomSizes=(w,h)=>portrait(w,h)?Math.max(0.681*w,0.176*h):Math.max(0.368*w,0.548*h);
+// 칸 크기는 film.css 짜임(12-04 하늘): 첫 화면 3쪽 판 = 폭 520 × (창 높이 − 위 여백 clamp(84,11vh,104) − 아래 여백 clamp(20,3.4vh,36), 적어도 420)에 채우고(cover),
+// 휴대폰은 (창 폭 − 24) × min(창 폭, 44vh)이되, 글 콘티 판이 흐름에 있어 그 글이 다 들어가는 높이까지 자란다(12-05 검수) —
+// 글이 가장 긴 320 폭 영어 판 526px(12-05 실측)을 넉넉히 540으로 잡는다. 고객 방의 사진은 제 비율 그대로 선다 — 높이는 넓은 창이 창 높이 − 360,
+// 휴대폰은 무대 높이 clamp(240,42vh,340)(내 차례면 clamp(240,37vh,310)과 svh 규칙 clamp(200,100svh − 510,310) 중 큰 쪽)에서 이름 줄 30을 뺀 만큼이다.
+// sizes는 그려지는 폭 ÷ 1.47이다(첫 화면은 판 높이를 창 높이로, 방은 사진 비율을 가장 넓은 0.805로 넉넉히 잡는다).
+const clamp=(lo,v,hi)=>Math.max(lo,Math.min(v,hi));
+const homeBox=(w,h)=>portrait(w,h)?[w-24,Math.max(Math.min(w,0.44*h),540)]:[520,Math.max(420,h-clamp(84,0.11*h,104)-clamp(20,0.034*h,36))];
+const roomH=(w,h,turn=false)=>portrait(w,h)?(turn?Math.max(clamp(240,0.37*h,310),clamp(200,h-510,310)):clamp(240,0.42*h,340))-30:h-360;
+const roomBox=(w,h,[nw,nh],turn=false)=>{const H=roomH(w,h,turn);return [H*nw/nh,H];};
+const homeSizes=(w,h)=>portrait(w,h)?Math.max(0.681*w,0.224*h):Math.max(354,0.509*h);
+const roomSizes=(w,h)=>portrait(w,h)?Math.min(0.23*h,170):Math.max(180,0.548*h-197);
 
 test('film.css carries the cap and its bands this test follows',()=>{
   assert.equal(base,1.47);
   assert.deepEqual(bands.map(b=>b.over),[1,1.25,1.5,2,2.5,3,4]);
   for(const ratio of [1,1.1,1.25,1.3,1.5,1.75,2,2.25,2.5,2.625,3,3.5,4])assert.ok(kOf(ratio)*ratio<=1.4701,`${ratio}x: share ${kOf(ratio)}`);
-  assert.equal(HOME_SCENE_SIZES,'(max-width:820px) max(68.1vw,17.6vh), (max-aspect-ratio:1/1) max(68.1vw,17.6vh), max(min(39.5vw,953px),54.8vh)');
-  assert.equal(ROOM_SCENE_SIZES,'(max-width:820px) max(68.1vw,17.6vh), (max-aspect-ratio:1/1) max(68.1vw,17.6vh), max(36.8vw,54.8vh)');
+  assert.equal(HOME_SCENE_SIZES,'(max-width:820px) max(68.1vw,22.4vh), (max-aspect-ratio:1/1) max(68.1vw,22.4vh), max(354px,50.9vh)');
+  assert.equal(ROOM_SCENE_SIZES,'(max-width:820px) min(23vh,170px), (max-aspect-ratio:1/1) min(23vh,170px), max(180px,54.8vh - 197px)');
+  // 시험의 셈이 화면의 짜임을 따라가는지: 3쪽 판 폭 · 여백, 휴대폰 판 높이, 방 사진의 높이.
+  assert.ok(css.includes('grid-template-columns:minmax(0,1fr) minmax(0,520px);gap:48px clamp(32px,4vw,64px);padding:clamp(84px,11vh,104px) clamp(20px,3.4vw,56px) clamp(20px,3.4vh,36px) '),'the third page panel is 520 wide between its margins');
+  assert.ok(css.includes('.sx-check-stage{position:relative;min-height:420px;overflow:hidden}')&&css.includes('  .sx-check-stage{height:auto;min-height:min(100vw,44vh);')&&css.includes('  .sx-check-stage>.sx-pane-word{position:relative;inset:auto;min-height:min(100vw,44vh);'),'the panel height, wide and on phones');
+  assert.ok(css.includes(':is(.sx-room-stage,.sx-dp-still)>.sx-q-fill{inset:0 auto auto 0;width:auto;height:calc(100% - var(--cap));'),'the room photo stands at its own ratio');
+  assert.ok(css.includes('  .sx-room-stage{flex:none;--stage-h:clamp(240px,42vh,340px);height:var(--stage-h);')&&css.includes('  .sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{--stage-h:clamp(240px,37vh,310px)}')
+    &&css.includes('{.sx-room[data-room-a]:has(.sx-turn>i.is-you) .sx-room-stage{--stage-h:clamp(200px,calc(100svh - 510px),310px)}}')
+    &&css.includes('  .sx-room-stage>:is(video.sx-q-fill,img.sx-q-fill:not([srcset])){position:relative;display:block;max-height:calc(var(--stage-h) - var(--cap))}'),'the phone room stage height');
 });
 
 test('the model scene photos on the first screen’s third page and in the client room never stretch past the limit, on the 21 screens',()=>{
@@ -66,15 +79,16 @@ test('the model scene photos on the first screen’s third page and in the clien
     const candidates=cutsOf(`./assets/request/${name}`);
     assert.deepEqual(candidates.map(c=>c.w),[960,1600],name);
     for(const [label,w,h,dpr] of screens){
-      for(const [where,box,S] of [['home 3',homeBox(w,h),homeSizes(w,h)],['room',roomBox(w,h),roomSizes(w,h)]]){
+      for(const [where,box,S] of [['home 3',homeBox(w,h),homeSizes(w,h)],['room',roomBox(w,h,candidates[0].real),roomSizes(w,h)],['room turn',roomBox(w,h,candidates[0].real,true),roomSizes(w,h)]]){
         const chosen=pick(candidates,S,dpr),{scale,clamped,box:drawn}=capped(box,chosen.real,dpr);
         assert.ok(scale<기본기준,`${name} ${where} on ${label} ${w}×${h}@${dpr}: box ${box.map(Math.round).join('×')} picks ${chosen.url.split('/').pop()} → ${drawn.map(Math.round).join('×')} stretches it ${scale}×`);
         if(clamped)clampedOn.add(`${where} ${w}×${h}@${dpr}`);
       }
     }
   }
-  // 칸을 줄이는 것은 큰 판으로도 모자란 화면뿐이다(그 밖은 칸을 채우던 그대로).
-  assert.deepEqual([...clampedOn].sort(),['home 3 2560×1320@2','room 2560×1320@2']);
+  // 칸을 줄이는 것은 큰 판으로도 모자란 화면뿐이다(그 밖은 칸을 채우던 그대로). 12-04 하늘 짜임은 3쪽 판이 폭 520에 서고
+  // 방 사진이 제 비율로 서서 5K(2560×1320 @2)도 큰 판이면 넉넉하다 — 줄이는 화면이 없다.
+  assert.deepEqual([...clampedOn].sort(),[]);
   // 기준 화면은 작은 판 그대로(받는 무게가 늘지 않는다) — 1440 @1.5 · 2560 @1 · 휴대폰 @3.
   const f02=cutsOf('./assets/request/model-scene-f02.webp');
   for(const d of 기기들){
@@ -105,14 +119,14 @@ test('the four candidates beside the request’s big portrait never stretch past
 });
 
 test('the example pictures (no large cut) fill the room screen as before on the reference screens and shrink only where they would stretch',()=>{
-  // 霜の肌理 15초의 장(원본 영상 폭 1080이 한계) — 저희 차례 · 제작 중 고객 방, 업종을 고르기 전 말 · 글자 단계, 자료 단계 예시.
-  const pictures=['w-gift.webp','w-gift-snow.webp','file-gift-set.webp','sheet-gift-05.webp'].map(name=>[name,sizeOf(name)]);
-  assert.deepEqual(Object.fromEntries(pictures.map(([name,size])=>[name,size.join('×')])),{'w-gift.webp':'960×1707','w-gift-snow.webp':'960×1707','file-gift-set.webp':'900×1200','sheet-gift-05.webp':'720×1280'});
+  // 첨벙댕의 장(원본 영상 폭 1080이 한계) — 예시 고객 방, 업종을 고르기 전 말 · 글자 단계, 자료 단계 예시.
+  const pictures=['w-vest.webp','w-vest-alien.webp','file-vest-worn.webp','sheet-vest-08.webp'].map(name=>[name,sizeOf(name)]);
+  assert.deepEqual(Object.fromEntries(pictures.map(([name,size])=>[name,size.join('×')])),{'w-vest.webp':'960×1707','w-vest-alien.webp':'960×1707','file-vest-worn.webp':'900×1200','sheet-vest-08.webp':'720×1280'});
   for(const [name,size] of pictures)for(const [label,w,h,dpr] of screens){
-    for(const state of ['model','other']){
-      const box=roomBox(w,h,state),{scale,clamped}=capped(box,size,dpr);
-      assert.ok(scale<기본기준,`${name} in the room (${state}) on ${label} ${w}×${h}@${dpr}: ${scale}×`);
-      if(name.startsWith('w-gift')&&기기들.some(d=>d.w===w&&d.h===h&&d.화소비===dpr))assert.equal(clamped,false,`${name} on the reference screen ${label} fills the room screen as before`);
+    for(const turn of [false,true]){
+      const box=roomBox(w,h,size,turn),{scale,clamped}=capped(box,size,dpr);
+      assert.ok(scale<기본기준,`${name} in the room (${turn?'your turn':'our turn'}) on ${label} ${w}×${h}@${dpr}: ${scale}×`);
+      if(name.startsWith('w-vest')&&기기들.some(d=>d.w===w&&d.h===h&&d.화소비===dpr))assert.equal(clamped,false,`${name} on the reference screen ${label} fills the room screen as before`);
     }
   }
 });

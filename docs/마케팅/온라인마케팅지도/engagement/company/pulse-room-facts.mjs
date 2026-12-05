@@ -4,6 +4,8 @@
 // (deploy-static-swap.test.mjs 「no server module imports … the static set would carry」). 대신 pulse-auto-reply-facts.test.mjs 「고객 방 일치」가 화면 함수와 글자까지 같은지 견준다 —
 // 화면 글 · 차례 규칙을 바꾸면 이 파일도 함께 고친다(시험이 떨어진다). 재료는 손님 보기(customerSnapshot)뿐이다.
 
+import {buildCustomerPreviewApproval} from './client-preview-approval.mjs';
+
 // 패키지(request-data.mjs PACKAGES의 서버 쪽 — 이름 · 기간 · 수정 횟수만). 기업은 기간 · 횟수가 협의라 없다.
 export const ROOM_PACKAGES=Object.freeze({
   s15:{label:'15초',title:'한 편',days:10,revisions:2},
@@ -20,7 +22,7 @@ const STAGE_OF={write:'request',check:'check',ask:'check',direction:'draft',redi
 // 상태마다 고객 방 왼쪽 글(room-view.mjs ROOM_COPY — 단추는 뺐다).
 const COPY={
   write:{turn:'you',title:'의뢰서를 써 주세요',text:'제품 이름, 올릴 곳, 사진 몇 장이면 시작할 수 있어요. 모르는 칸은 저희가 제안해요.'},
-  check:{turn:'us',title:'지금은 저희 차례예요',text:'보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.'},
+  check:{turn:'us',title:'의뢰서를 잘 받았어요',text:'보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.'},
   ask:{turn:'you',title:'이것만 더 알려 주세요',text:'아래 칸만 채워 주시면 바로 이어서 만들어요.'},
   direction:{turn:'you',title:'두 방향 중 하나를 골라 주세요',text:'요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 나눠 봤어요. 고르시면 글 콘티를 보내 드려요.'},
   redirect:{turn:'us',title:'새 방향을 준비하고 있어요',text:'주신 말씀으로 같은 값에 한 번 더 제안해 드려요.'},
@@ -57,6 +59,15 @@ export function roomPayPhase(r,seat=null){
 }
 // 결제 차례의 차례(room-view.mjs PAY_TURN과 같다): 결제 안내를 기다리는 동안은 저희 차례, 안내가 오거나 거둔 뒤에는 손님 차례.
 export const ROOM_PAY_TURN=Object.freeze({waiting:'us',seat:'us',preparing:'us',open:'you',cancelled:'you'});
+// 영상 확인의 단계(room-view.mjs reviewPhase): 보낸 의견을 고치는 중 · 고친 시안에 의견이 들어갔는지 보는 중 · 승인 뒤 최종본을 만드는 중은 저희 차례다.
+// 손님 보기에는 서버가 정한 승인 판정(previewApproval)이 실려 있다. 없으면(직원 원본) 같은 함수로 정한다.
+const REVIEW_PHASE=Object.freeze({feedback_pending:'revising',team_review:'checking',approved:'approved'});
+export function roomReviewPhase(p){
+  const latest=versionsOf(p,'preview').at(-1);if(!latest)return 'open';
+  // 손님이 의견 초안을 적는 동안(draft_pending)에도 제작팀이 고치는 중인지 확인하는 중인지는 그대로다 — 초안을 빼고 본 판정(underlying)으로 단계를 정한다(12-05 검수).
+  const approval=latest.id&&p.previewApproval?.versionId===latest.id?p.previewApproval:buildCustomerPreviewApproval(p);
+  return REVIEW_PHASE[approval.status==='draft_pending'&&approval.underlying||approval.status]||'open';
+}
 // 고객 방의 지금 상태(room-view.mjs roomState).
 export function roomStateOf(p){
   const r=requestOf(p),round=lastRound(r);
@@ -76,7 +87,7 @@ export function roomStateOf(p){
   return 'check';
 }
 // 그 상태의 왼쪽 글(film-views.mjs copyBase — 방향을 고른 뒤 · 두 번째 제안도 거절한 뒤 · 사진 상품 · 결제 상태로 글이 갈린다). 메일 꼬리 · 맞춤 인물 카드는 넣지 않는다.
-function copyOf(state,r,photo,seat){
+function copyOf(state,r,photo,seat,review='open'){
   const pay=r.payment?.status||'',d=r.directionProposal;
   const chosen=!!d&&Array.isArray(d.options)&&d.options.some(option=>option?.id===d.chosenId),last=!!d&&d.round>=2,options=Array.isArray(d?.options)?d.options.length:0;
   if(state==='pay'){
@@ -93,6 +104,9 @@ function copyOf(state,r,photo,seat){
   if(state==='redirect'&&last)return {turn:'us',title:'담당자가 직접 연락드려요',text:'주신 말씀을 들고 담당자가 연락드려 함께 정해요. 정해지면 글 콘티를 보내 드려요.'};
   if(state==='model'&&photo)return {...COPY.model,text:'첫 장을 만들기 전에 모델부터 정해요. 마음에 들면 그대로, 아니면 다른 모델을 골라 주세요.'};
   if(state==='images'&&photo)return {...COPY.images,title:'첫 장이 도착했어요',text:'첫 장을 보고 의견을 남겨 주세요. 방향이 맞으면 나머지 장을 만들어요.'};
+  if(state==='review'&&review==='revising')return {turn:'us',title:'의견을 반영하고 있어요',text:'보내 주신 의견대로 고쳐서 새 판을 보내 드려요.'};
+  if(state==='review'&&review==='approved')return {turn:'us',title:'시안 승인을 마쳤어요',text:'최종 파일을 준비하고 있어요. 올라오면 알려 드려요.'};
+  if(state==='review'&&review==='checking')return {turn:'us',title:photo?'사진이 도착했어요':'영상이 도착했어요',text:'보낸 의견이 이번 수정본에 잘 들어갔는지 제작팀이 보고 있어요. 끝나면 승인할 수 있어요.'};
   if(state==='review'&&photo)return {...COPY.review,title:'사진이 도착했어요',text:'사진을 보고 고칠 곳에 의견을 남겨 주세요.'};
   if(state==='prepare'&&photo)return {turn:'us',title:'첫 장을 만들고 있어요',text:'보내 주신 사진과 의뢰서대로 첫 장을 먼저 보내 드려요. 방향이 맞으면 나머지 장을 만들어요.'};
   if(state==='make'&&photo)return {turn:'us',title:'확인하신 첫 장대로 만들고 있어요',text:'나머지 장을 같은 결로 만들고 있어요. 다음에 받으실 것은 완성 사진이에요.'};
@@ -129,7 +143,7 @@ export function roomPayHow(photo){
 export function customerRoomFacts(p){
   const r=requestOf(p);if(!r)return null;
   const seat=p?.seat?.state==='queue'?{noticeDate:/^\d{4}-\d{2}-\d{2}$/.test(p.seat.noticeDate||'')?p.seat.noticeDate:''}:null;
-  const state=roomStateOf(p),pkg=Object.hasOwn(ROOM_PACKAGES,r.answers?.package??'')?ROOM_PACKAGES[r.answers.package]:null,photo=r.answers?.package==='photo',copy=copyOf(state,r,photo,seat);
+  const state=roomStateOf(p),pkg=Object.hasOwn(ROOM_PACKAGES,r.answers?.package??'')?ROOM_PACKAGES[r.answers.package]:null,photo=r.answers?.package==='photo',copy=copyOf(state,r,photo,seat,state==='review'?roomReviewPhase(p):'open');
   // 정한 수정 횟수: 방향 제안에 적힌 것, 없으면 패키지 것(feedback-rounds-view.mjs · room-view.mjs payModel과 같은 값).
   const proposed=r.directionProposal?.revisions,revisions=Number.isSafeInteger(proposed)?proposed:pkg?.revisions??null;
   // 접수 번호: 고객 방 머리 · 결제 카드에 보이는 번호(결제할 때 입금 메모에 손님이 적는다).

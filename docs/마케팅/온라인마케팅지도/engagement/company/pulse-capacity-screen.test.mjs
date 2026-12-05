@@ -213,20 +213,20 @@ test('직원 첫 화면의 스위치: 서버가 알 때만 그리고, 바꾸는 
 });
 
 // Fable 5.2 최종 검수(11-11) P2 다섯 — 브라우저 동작(글 묶음 윗변 · 화면으로 돌아올 때 다시 묻기 · 직원 표시 · 폼 글 · 커서)은 손으로 돌린 확인이 보고, 여기서는 그 약속이 코드에 남아 있는지 본다.
-test('좁은 화면 1쪽의 쉬는 안내는 굵은 단추와 같은 높이 안 두 줄이다 — 글 묶음이 올라가 세로 쇼릴의 얼굴을 덮지 않게',()=>{
-  const css=read('film.css'),narrow=css.slice(css.indexOf('@media (max-width:820px),(max-aspect-ratio:1/1){'));
-  assert.ok(narrow.includes('.sx-hero-act .sx-paused{padding:0;background:none;gap:4px;height:52px;align-content:center;overflow:hidden}'),'단추(52px)와 같은 높이');
-  assert.ok(narrow.includes('.sx-hero-act .sx-paused-note,.sx-hero-act .sx-paused-works,.sx-hero-act .sx-wait,.sx-hero-act .sx-wait-done,.sx-hero-act .sx-paused-when{display:none}'),'담당자 안내 · 작품 줄은 좁은 화면 1쪽에서 뺀다(끝 쪽 안내 · 위 작품 줄이 맡는다 — 알림 칸은 둘째 줄 대신 내려가는 단추로)');
-  assert.ok(narrow.includes('.sx-hero-act .sx-paused-head{padding:0;margin:0;border:0}'));
-  assert.ok(narrow.includes('@media (max-width:379.98px){.sx-hero-act .sx-paused{height:auto;min-height:52px}.sx-hero-act .sx-paused .sx-small{white-space:normal}}'),'폭 380 미만에서는 날짜를 자르지 않고 줄을 바꾼다(영어 · 내년 날짜는 폭 360에 한 줄로 안 든다)');
-  // 굵은 단추의 높이가 바뀌면 이 값도 함께 바뀌어야 한다: 글 15px × 줄 1.2 + 위아래 17px씩 = 52px.
-  assert.ok(css.includes('.sx-go{display:inline-flex;align-items:center;justify-content:space-between;gap:14px;font-family:var(--sx-sans);font-weight:600;font-size:15px;letter-spacing:-.02em;line-height:1.2;padding:14px 0;'));
-  assert.ok(css.includes('.sx-go.is-solid{background:var(--sx-ink);color:#0a0a0a;padding:17px 22px;'));
+test('1쪽의 쉬는 안내는 유리 판 안 시작 단추 자리에 서고 담당자 안내까지 다 보인다 — 쉬는 동안 주소 칸과 시작 단추는 숨는다',()=>{
+  const css=read('film.css');
+  // 12-04 하늘: 안내가 얼굴 위에 서지 않아 두 줄로 줄이거나 담당자 안내를 빼지 않는다.
+  assert.match(css,/\.sx-door \.sx-paused\{padding:18px 20px 20px;border-radius:20px;/);
+  assert.doesNotMatch(css,/\.sx-hero-act|\.sx-paused-note[^{]*\{[^}]*display:none/);
+  assert.ok(css.includes('.sx-p.is-door [hidden]{display:none!important}'),'칸의 display가 hidden을 이기지 않는다');
+  const html=entryView({paused:PAUSED}),door=html.slice(html.indexOf('id="door-new"'),html.indexOf('class="sx-door-checks"'));
+  assert.match(door,/<label class="sx-door-url" data-start-note hidden>/);assert.match(door,/data-entry="start" hidden>/);
+  assert.match(door,/<div class="sx-paused" data-paused data-paused-door /);assert.match(text(door),/지금은 잠시 접수를 쉬어요/);assert.match(text(door),/11월 셋째 주까지 제작 일정이 찼어요\./);
 });
 
 test('1쪽은 쇼릴 위가 아니다 — 빈 곳을 눌러 상영하거나 커서 글을 띄우는 일이 없다(11-24 시안 A 문 판)',()=>{
   const home=read('film-home.mjs');
-  assert.doesNotMatch(home,/watch\(reelApi\.current\(\)\)/,'빈 곳을 눌러 쇼릴 작품을 상영하지 않는다');
+  assert.ok(home.includes("const work=event.target.closest('[data-work]');if(work){watch(filmOf(work.dataset.work));return;}"),'작품 칸을 눌러야 상영한다');assert.equal(home.split('watch(').length-1,1,'빈 곳을 눌러 상영하지 않는다');
   assert.doesNotMatch(home,/sx-cursor/,'「소리와 함께 보기」 커서가 없다');
   assert.match(entryView({}),/<section class="sx-p is-door" data-i="0" data-layer="sky">/,'1쪽은 쇼릴 층이 아니다(12-04부터 의뢰서와 같은 하늘 층)');
 });

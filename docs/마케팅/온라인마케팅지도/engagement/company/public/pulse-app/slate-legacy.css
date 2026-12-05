@@ -12,9 +12,9 @@
   --ok-wash:#dfe7dc;--check-wash:#efe4c9;--alert-wash:#efd9d6;--team-wash:#dcdfe6;--idle-wash:var(--paper-2);
 }
 html,body{background:var(--paper)}
-/* 둥글림 없음. 얼굴 원 · 상태 점처럼 동그라미가 뜻인 것만 남긴다. */
-#main :where(*):not(.face,.dot,.led-dot,input[type=radio]),#app-dialog :where(*):not(.face,input[type=radio]),.app-header :where(*){border-radius:0!important}
-#main img,#main video{border-radius:0!important}
+/* 둥글림 없음. 얼굴 원 · 상태 점처럼 동그라미가 뜻인 것만 남긴다. 하늘로 다시 지은 손님 방(has-room-head, 12-04)은 제 모서리를 쓴다. */
+:where(html:not(.has-room-head)) #main :where(*):not(.face,.dot,.led-dot,input[type=radio]),:where(html:not(.has-room-head)) #app-dialog :where(*):not(.face,input[type=radio]),:where(html:not(.has-room-head)) .app-header :where(*){border-radius:0!important}
+:where(html:not(.has-room-head)) #main img,:where(html:not(.has-room-head)) #main video{border-radius:0!important}
 /* 머리 막대 */
 .app-header{background:var(--paper);border-bottom:1px solid var(--hair-p);box-shadow:none}
 /* 단추: 검정 면, 알약 없음. 큰 동작은 베리로 스며든다 */

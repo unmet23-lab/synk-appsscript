@@ -3,6 +3,7 @@ import {KINDS,MODEL_LINES,briefRows,slotsFor,emptyAnswers,ratioOf,pkgOf,PACKAGES
 import {t,k,locale,intlLocale} from './i18n.mjs';
 import {castingOf,MODEL_OPTIONAL_CHOICES} from './casting-choice.mjs';
 import {personaModel,personaJournal,personaFace} from './persona-view.mjs';
+import {previewApprovalState,underlyingStatus} from './production-context.mjs';
 
 // 실제 프로젝트를 슬레이트 판 화면(film-views.mjs)의 자료로 옮긴다. 판단은 여기 한 곳에서 한다.
 // 흐름: 의뢰서 → 확인(되묻기) → 1차안(모델 → 글 콘티 판 → 장면 이미지 판) → 제작 → 영상 확인 → 납품. 공개 약속 「영상 전에 세 번 확인」과 같은 순서다.
@@ -12,6 +13,12 @@ const previews=p=>(p?.versions||[]).filter(v=>v.kind==='preview');
 const finals=p=>(p?.versions||[]).filter(v=>v.kind==='final');
 const lastRound=r=>(r?.rounds||[]).at(-1)||null;
 
+// 영상 확인의 단계(2026-12-05): 손님이 볼 차례(open) · 보낸 의견을 고치는 중(revising) · 고친 시안에 의견이 들어갔는지 보는 중(checking) · 승인 뒤 최종본을 만드는 중(approved).
+// 영상 화면의 승인 판정과 같은 값이라 방 첫 화면과 영상 화면의 차례가 갈리지 않는다(서버 짝은 pulse-room-facts.mjs roomReviewPhase).
+// 직원 목록의 차례(turnOf)는 나누지 않는다 — 보낸 의견은 의견 묶음과 처리 상태가 따로 맡는다.
+const REVIEW_PHASE={feedback_pending:'revising',team_review:'checking',approved:'approved'};
+// 손님이 의견 초안을 적는 동안(draft_pending)에도 단계는 초안을 빼고 본 판정으로 정한다(12-05 검수).
+export const reviewPhase=p=>REVIEW_PHASE[underlyingStatus(previewApprovalState(p))]||'open';
 // 결제 차례(판 4, 결정 11-10 D2): 결제가 확인되지 않았고 ① 담당자가 크몽 결제를 요청했거나(취소 뒤 포함) ② 영상은 글 콘티를 승인했고 장면 이미지 판이 아직 없을 때 · 사진은 첫 장을 승인했을 때.
 // 서버가 결제 상태를 아직 모르는 판(payment 없음)도 ②로 같은 카드를 띄운다 — 담당자는 결제를 확인한 뒤 장면 이미지 판을 보낸다.
 export function payState(r){
@@ -106,7 +113,7 @@ export const CONFIRM_OF=Object.freeze({direction:'1/3',model:'1/3',script:'2/3',
 // 글은 한국어 원문으로 두고(k — 번역 표시만) 그리는 자리(film-views.mjs roomView · copyOf)에서 그 언어로 옮긴다.
 export const ROOM_COPY={
   write:{turn:'you',title:k('의뢰서를 써 주세요'),text:k('제품 이름, 올릴 곳, 사진 몇 장이면 시작할 수 있어요. 모르는 칸은 저희가 제안해요.'),action:{label:k('의뢰서 쓰기'),go:'write'}},
-  check:{turn:'us',title:k('지금은 저희 차례예요'),text:k('보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.')},
+  check:{turn:'us',title:k('의뢰서를 잘 받았어요'),text:k('보내 주신 의뢰서를 확인하고 있어요. 평일 10~19시에 보고, 빠진 게 있으면 그 칸만 다시 여쭤요. 확인이 끝나면 방향 두 안을 보내 드려요.')},
   ask:{turn:'you',title:k('이것만 더 알려 주세요'),text:k('아래 칸만 채워 주시면 바로 이어서 만들어요.')},
   direction:{turn:'you',title:k('두 방향 중 하나를 골라 주세요'),text:k('요청하신 내용은 그대로 두고, 무엇으로 기억에 남길지만 나눠 봤어요. 고르시면 글 콘티를 보내 드려요.')},
   redirect:{turn:'us',title:k('새 방향을 준비하고 있어요'),text:k('주신 말씀으로 같은 값에 한 번 더 제안해 드려요.')},
@@ -189,7 +196,7 @@ export function roomModel(p){
     news:roomNews(p,state),
     // 낮 판(11-20): 방 첫 화면의 담당자 한마디와 받으실 날(없으면 null — 그 줄을 그리지 않는다).
     word:roomWord(p,state),due:roomDue(p,state),
-    chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(firstShot?{firstShot}:{}),
+    chosen,rounds:roundsOf(r,state),payStatus:r?.payment?.status||'',...(state==='review'?{review:reviewPhase(p)}:{}),...(firstShot?{firstShot}:{}),
   };
 }
 // 판마다 어디까지 왔는지(지난 결정 줄): next(다음) · writing(만드는 중) · new(도착) · sent(의견 보냄) · done(확인함).

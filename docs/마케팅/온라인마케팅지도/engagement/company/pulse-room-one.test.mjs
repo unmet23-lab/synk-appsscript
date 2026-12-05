@@ -81,7 +81,7 @@ test('one head: the name leads back to the room, the number and five steps sit i
     const html=projectView(s),head=headerCrumb(s),actions=header({...s,desktopApp:false});
     assert.doesNotMatch(html,/class="sx-steps|sx-room-project|sx-dp-rail|sx-dr-back|sx-dr-left-foot|sx-room-bar/,name+': no second head or step line inside the screen');
     // 2판 ①(11-24): 접수 번호는 머리를 떠나 의뢰서 서랍 맨 위와 결제 카드로 갔다(pulse-room-a.test.mjs).
-    assert.match(head,/^<button type="button" class="sx-head-title" data-room-go="room" title="고객 방으로"><b class="crumb-title">오미톡<\/b><\/button><i class="sx-head-break" aria-hidden="true"><\/i><nav class="sx-steps sx-head-steps"/,name);
+    assert.match(head,/^<button type="button" class="sx-head-title" data-room-go="room" title="내 광고 방으로"><b class="crumb-title">오미톡<\/b><\/button><i class="sx-head-break" aria-hidden="true"><\/i><nav class="sx-steps sx-head-steps"/,name);
     assert.doesNotMatch(head,/crumb-no|P-2026-ABCD/,name);
     assert.equal(head.split('class="sx-step ').length-1,5,name);assert.equal((head.match(/aria-current="page"/g)||[]).length<=1,true,name);
     assert.equal(actions.split('data-room-do="journal"').length-1,1,name+': one way to ask — the journal');assert.match(actions,/data-action="notifications"/,name+': notifications stay apart from asking');
@@ -98,7 +98,7 @@ test('one head: the name leads back to the room, the number and five steps sit i
   assert.match(app,/previousFocus=remote&&\(main\.contains\(document\.activeElement\)\|\|headBox\?\.contains\(document\.activeElement\)\|\|briefHost\?\.contains\(document\.activeElement\)\)/,'live refresh keeps keyboard focus in the head (Fable N2) and in the brief drawer (2판 ①)');
   const legacyCss=read('film-legacy.css'),css=read('film.css');
   assert.match(legacyCss,/html\.view-dr:not\(\.has-room-head\) \.app-header>\.header-crumb/,'the example head inside the screen keeps its name and steps');assert.match(legacyCss,/html\.has-room-head \.sx-dr-left,\.sx-dr:has\(>\.sx-room-bar\.is-head\) \.sx-dr-left\{padding-top:12px\}/,'no 56px gap under the in-flow phone head (Fable N4), in the example too');
-  assert.match(css,/\.sx-head-steps\{flex:none;flex-wrap:nowrap/,'the wide head stays one line so it never covers the version picker (Fable N3)');
+  assert.match(css,/\.sx-head-steps \.sx-steps-run\{display:grid;grid-template-columns:repeat\(5,minmax\(0,1fr\)\);/,'the five steps share one line in their own width, so they never reach the glass panel (Fable N3)');
 });
 
 test('one place to ask: the journal on every screen with its own support form and the whole thread (D6 → 판 3b)',()=>{
@@ -110,8 +110,8 @@ test('one place to ask: the journal on every screen with its own support form an
   assert.match(projectView(state(p,{tab:'overview',error:'그사이 답이 왔어요',conflict:true})),/role="alert"[\s\S]*data-action="refresh"/,'a stale send can be refreshed right there (Fable N5)');
   const review=projectView(state(p,{tab:'review',reviewPanel:'ask'}));
   assert.doesNotMatch(review,/data-panel="ask"|id="review-feedback"/,'the video screen has no second ask box');
-  assert.match(review,/<div class="sx-panel" data-panel="note" >/,'a leftover ask panel state never hides the notes (Fable N8)');
-  assert.match(review,/class="sx-quiet sx-j-ask-open " data-room-do="journal">담당자에게 묻기</,'on a phone the ask opens the sheet; on a wide screen the journal is beside the film');
+  assert.match(review,/<div class="sx-watch-notes">/,'a leftover ask panel state never hides the notes (Fable N8)');
+  assert.match(review,/data-journal [^>]*data-place="drawer"|data-place="drawer"[^>]*data-journal/,'asking opens the drawer from the head — the notes stay where they are');
   assert.equal(review.split('data-form="support"').length-1,1,'the video screen keeps one ask box — in the journal');
   const app=read('app.mjs');
   // 운영 조각 8-B: 글이나 사진 하나는 있어야 보내고, 사진은 id로 함께 간다(사진이 없으면 전처럼 글만).
@@ -124,11 +124,11 @@ test('one place to ask: the journal on every screen with its own support form an
 test('video and delivery are one screen: one player, the final first, files and the receipt in the pillar (D5 · D7 · D8)',()=>{
   for(const tab of ['history','review']){
     const html=projectView(state(delivered(),{tab}));
-    assert.match(html,/^<div class="sx-review sx-dr sx-shell"/,tab);assert.match(html,/<video id="review-video" playsinline preload="metadata" src="[^"]*\/pulse\/api\/media\/f2" data-version="f2"/,tab+': the last final first');
-    assert.doesNotMatch(html,/data-final|\scontrols[\s>=]/,tab+': no second player');assert.equal(html.split('data-film-toggle').length-1,1);assert.equal(html.split('data-review-full').length-1,1);
-    assert.match(html,/<section class="sx-review-deliver" id="review-delivery" tabindex="-1" aria-label="납품">/);assert.doesNotMatch(html,/data-panel="note"|id="review-approval"/,tab+': no notes or approval on a final');
+    assert.match(html,/^<div class="sx-room sx-watch" data-room-a data-mode="customer" data-tab="review" data-state="receive"/,tab);assert.match(html,/<video id="review-video" playsinline preload="metadata" src="[^"]*\/pulse\/api\/media\/f2" data-version="f2"/,tab+': the last final first');
+    assert.doesNotMatch(html,/data-final|\scontrols[\s>=]/,tab+': no second player');assert.equal(html.split('data-film-toggle aria-label="재생"').length-1,1,'one play button — the mark on the film is for the eye only');assert.match(html,/<button type="button" class="sx-watch-play" data-film-toggle tabindex="-1" aria-hidden="true">/);assert.equal(html.split('data-review-full').length-1,1);
+    assert.match(html,/<section class="sx-gets" id="review-delivery" tabindex="-1" aria-label="납품">/);assert.doesNotMatch(html,/sx-watch-notes|id="review-approval"/,tab+': no notes or approval on a final');
     assert.equal(html.split('>파일 받기<').length-1,2,'one row per final');assert.match(html,/<p class="sx-small sx-deliver-guide">릴스에 그대로 올리세요\.<\/p>/,'the guide is open before the receipt button');
-    assert.match(html,/<p class="sx-review-line sx-serif">완성본을 받으세요<\/p>/);assert.ok(html.indexOf('>15초 최종본</span>')<html.indexOf('>세로 30초</span>'),'files in the same order as the version picker');
+    assert.match(html,/<h1 class="sx-display" data-room-title>완성본을 받으세요<\/h1>/);assert.ok(html.indexOf('<b>15초 최종본</b>')>0&&html.indexOf('<b>15초 최종본</b>')<html.indexOf('<b>세로 30초</b>'),'files in the same order as the version picker');
     assert.match(html,/data-action="confirm-delivery"/);
   }
   const first=projectView(state(delivered(),{tab:'review',versionId:'f1'}));assert.match(first,/data-version="f1"/);
@@ -153,9 +153,9 @@ test('video and delivery are one screen: one player, the final first, files and 
 test('the video box lays the still from the last picture round under the hold point until a frame stands (판 3c)',()=>{
   const scene=(id,duration,url)=>({id,revision:1,duration,description:id,title:id,visibility:'customer',...(url?{media:{url}}:{})});
   const project=(scenes,kind='images',extra={})=>roomProject({status:'confirmed',rounds:[round(kind)]},{stage:'review',versions:[{...preview,...extra}]},{scenes});
-  const stillOf=p=>projectView(state(p,{tab:'review'})).match(/<img class="sx-dr-still" src="([^"]*)" alt="" decoding="async" data-film-still>/)?.[1]||'';
+  const stillOf=p=>projectView(state(p,{tab:'review'})).match(/<img class="sx-watch-still" src="([^"]*)" alt="" decoding="async" data-film-still>/)?.[1]||'';
   const html=projectView(state(project([scene('s1',2,'/pulse/api/media/img-1'),scene('s2',3,'/pulse/api/media/img-2')]),{tab:'review'}));
-  assert.match(html,/<div class="sx-dr-box" data-film-box><video id="review-video"[^>]*><\/video><img class="sx-dr-still" src="[^"]*\/pulse\/api\/media\/img-2"/,'84% of 5s falls in the second cut, right after the video so it covers it');
+  assert.match(html,/<div class="sx-watch-film" data-film-box><video id="review-video"[^>]*><\/video><img class="sx-watch-still" src="[^"]*\/pulse\/api\/media\/img-2"/,'84% of 5s falls in the second cut, right after the video so it covers it');
   assert.match(stillOf(project([scene('s1',2,'/pulse/api/media/img-1'),scene('s2',3,'')])),/\/pulse\/api\/media\/img-1$/,'a cut without a picture falls back to the last pictured cut');
   assert.equal(stillOf(project([scene('s1',2,'/pulse/api/media/img-1'),scene('s2',3,'/pulse/api/media/img-2')],'script')),'','a script round has no pictures');
   assert.match(stillOf(project([scene('s1',2),scene('s2',3)],'images',{poster:'/pulse-app/assets/request/sheet-vest-11.webp'})),/\/pulse-app\/assets\/request\/sheet-vest-11\.webp$/,'the example version carries its own still');
@@ -163,6 +163,7 @@ test('the video box lays the still from the last picture round under the hold po
   const review=read('film-review.mjs');
   assert.match(review,/const framed=\(\)=>\{if\(video&&box&&video\.readyState>=2&&!video\.seeking\)box\.classList\.add\('has-frame'\);\};/);
   assert.match(read('film-legacy.css'),/\.sx-dr-box\.has-frame \.sx-dr-still\{opacity:0;visibility:hidden;/);
+  assert.match(read('film.css'),/\.sx-watch-film\.has-frame>\.sx-watch-still\{opacity:0;visibility:hidden;/);
 });
 test('old tab roads close: strategy is the room, and changes, preparation and specs sit below it without links to absent screens (D9)',()=>{
   const p=roomProject({status:'confirmed'},{changes:{enabled:true,status:'changed',changes:[]},kickoff:{enabled:true,status:'waiting'}},{deliverables:{revision:2,request:{deliverableRevision:2},confirmation:null,items:[],history:[]}});
@@ -223,15 +224,18 @@ test('argon 3a: the example draft scenes keep the head, the ask hint only while 
   const open=projectView(state(roomProject({status:'confirmed',rounds:[round('images')]},{stage:'review',versions:[preview]}),{tab:'review'}));
   assert.match(open,/<p class="sx-j-hint" data-when="typing">영상에서 고칠 곳은/);
   for(const p of [roomProject({status:'confirmed',approvedAt:at,rounds:[round('images')]},{stage:'review',versions:[approved]}),delivered()])assert.doesNotMatch(projectView(state(p,{tab:'review'})),/영상에서 고칠 곳은/,'no notes can be left after approval');
-  // 2판 ①: 줄 끝 입구 셋은 「더 보기」로 갔다 — 821~1000 영어 머리는 단계 이름 글을 먼저 감춘다(막대는 남는다).
-  assert.match(read('film.css'),/\(min-width:821px\) and \(max-width:1000px\) and \(min-aspect-ratio:10001\/10000\)\{html:lang\(en\) \.sx-head-stage\{display:none\}\}/);
+  // 12-04 하늘: 좁은 PC 화면의 머리는 지금 단계 이름만 보인다(긴 영어 이름이 서로 겹치지 않게 — 막대와 화면 읽기는 그대로).
+  assert.match(read('film.css'),/@media \(min-width:821px\) and \(max-width:1023\.98px\) and \(min-aspect-ratio:10001\/10000\)\{\r?\n  \.sx-head-steps \.sx-step:not\(\.is-now\)\{color:transparent;/);
   const done=projectView(state(delivered(),{tab:'history'}));
-  // Fable 최종(11-08) P2: 1366×650 기둥에 들게 단추는 문장 뒤 같은 줄, 수령 확인 뒤에는 「언제든 다시」를 확인 줄에 합친다.
-  assert.match(done,/파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요\. 다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\. <span class="sx-deliver-links"><button type="button" class="sx-quiet sx-j-ask-open " data-room-do="journal">담당자에게 묻기<\/button><\/span><\/p>/);
+  assert.match(done,/파일은 이 방이 열려 있는 동안 다시 받으실 수 있어요\. 다른 형식이나 길이가 필요하면 담당자에게 알려 주세요\.<\/p>\s*<p class="sx-deliver-links"><button type="button" class="sx-quiet" data-room-do="journal">담당자에게 묻기<\/button><\/p>/);
   const got=projectView(state(delivered({closeout:{deliveryKey:'k1',approvedPreviewId:'v1',canConfirm:false,receipt:{confirmedAt:at},files:[]}}),{tab:'history'}));
-  assert.match(got,/<\/time> · 프로젝트를 마치면 이 방이 닫혀요\. 받은 파일은 따로 보관해 주세요\.<\/p>/);assert.match(got,/<p class="sx-small sx-deliver-foot">다른 형식이나 길이가/);
+  assert.match(got,/<p class="sx-body sx-room-lead" data-room-in>프로젝트를 마치면 이 방이 닫혀요\. 받은 파일은 따로 보관해 주세요\.<\/p>/);assert.match(got,/<p class="sx-small sx-deliver-foot">다른 형식이나 길이가/);
   // Fable 최종 P3: 지운 예시 머리 상수를 옛 납품 화면이 부르지 않는다(예시가 옛 길로 가면 화면이 비던 지뢰).
   assert.doesNotMatch(read('views.mjs'),/EXAMPLE_LOGO/);
-  assert.match(read('film.css'),/\.sx-room-bar\.is-head::before\{content:'';position:absolute;z-index:-1;left:calc\(-1\*var\(--sx-m\)\)/,'the example head shade starts at the screen edge, not as a box (Fable -c FA2)');
+  assert.ok(read('film.css').includes(':is(html.sx.has-room-head:not(.is-staff) .app-header,.sx-room-bar.is-head)::before{content:none}'),'the app head and the example head share one rule, and neither draws a shade box over the sky');
+  // 12-05 검수: 크게 본 장면의 Esc는 위에 열린 확인 창 · 서랍 · 「더 보기」를 먼저 닫게 둔다(방향 판의 Esc 차례와 같은 막음).
+  const views=read('film-views.mjs'),guard=/if\(document\.querySelector\('dialog\[open\],\.sx-round-sheet\[open\],\[data-journal\]\.is-open,\[data-brief\]\.is-open,\.sx-more:not\(\[hidden\]\)'\)\)return;/.source;
+  assert.match(views,new RegExp(String.raw`if\(event\.key==='Escape'&&host\.dataset\.zoom==='true'\)\{`+guard+String.raw`event\.stopPropagation\(\);zoom\(false\);return;\}`),'the zoomed scene lets an open dialog, drawer or more menu take Esc first');
+  assert.match(views,new RegExp(guard+String.raw`\r?\n {4}event\.stopPropagation\(\);closeSheet\(\);`),'the direction sheet keeps the same order');
   assert.match(read('film-legacy.css'),/html\.has-room-head \.sx-draft:not\(\[data-ratio="16:9"\]\) \.sx-dr-films,\.sx-draft:not\(\[data-ratio="16:9"\]\):has\(>\.sx-room-bar\.is-head\) \.sx-dr-films\{height:calc\(40vh - 50px\)/,'16:9 orders keep the picture height (Fable -c FA1)');
 });

@@ -148,7 +148,6 @@ export function mountFilmDemo(host,{internal=false,start='',onLeave,extra=[]}={}
     root.innerHTML=projectView(state)+exampleBrief();if(briefOpen)briefSetOpen(root,true);
     // 영상 확인과 납품은 의뢰 흐름 손님과 같은 화면 하나다(판 3). 납품은 최종본이 고른 채로 열린다.
     {
-      document.documentElement.classList.add('view-dr');
       const fresh=root.querySelector('#review-video');
       if(kept&&fresh&&kept.node.dataset.version===fresh.dataset.version){fresh.replaceWith(kept.node);if(kept.playing)kept.node.play().catch(()=>{});}
       else if(kept&&fresh&&kept.t){fresh.addEventListener('loadedmetadata',()=>{fresh.currentTime=Math.min(kept.t,fresh.duration||kept.t);if(kept.playing)fresh.play().catch(()=>{});},{once:true});}
