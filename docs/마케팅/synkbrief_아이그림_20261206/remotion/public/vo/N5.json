@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N5",
+ "text": "단추 셔츠는 그대로, 동화책 그림이 왔어요.",
+ "dur": 2.361,
+ "words": [
+  {
+   "text": "단추",
+   "start": 0.06,
+   "end": 0.274
+  },
+  {
+   "text": "셔츠는",
+   "start": 0.317,
+   "end": 0.617
+  },
+  {
+   "text": "그대로,",
+   "start": 0.659,
+   "end": 0.931
+  },
+  {
+   "text": "동화책",
+   "start": 1.273,
+   "end": 1.616
+  },
+  {
+   "text": "그림이",
+   "start": 1.659,
+   "end": 1.887
+  },
+  {
+   "text": "왔어요.",
+   "start": 1.93,
+   "end": 2.361
+  }
+ ],
+ "source": {
+  "key": "918ad0fa8425b2acbfcebfb66e53f1d0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 142
+ }
+}

@@ -1,0 +1,6 @@
+{"type":"thread.started","thread_id":"01a2478f-fab6-71a2-b5d9-661db67c20a6"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll use the imagegen skill to build the kitchen scene around the supplied drawing, preserving its details as closely as possible.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"The image tool was interrupted before it returned a result. I’m checking whether the generation finished before trying again.\n"}}
+{"type":"item.completed","item":{"id":"item_2","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":238219,"cached_input_tokens":219520,"cache_write_input_tokens":0,"output_tokens":2783,"reasoning_output_tokens":684}}

@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N3",
+ "text": "그림은 예쁜데, 아빠 단추 셔츠가 멜빵바지가 됐어요.",
+ "dur": 3.317,
+ "words": [
+  {
+   "text": "그림은",
+   "start": 0.02,
+   "end": 0.302
+  },
+  {
+   "text": "예쁜데,",
+   "start": 0.363,
+   "end": 0.685
+  },
+  {
+   "text": "아빠",
+   "start": 1.329,
+   "end": 1.49
+  },
+  {
+   "text": "단추",
+   "start": 1.55,
+   "end": 1.772
+  },
+  {
+   "text": "셔츠가",
+   "start": 1.832,
+   "end": 2.134
+  },
+  {
+   "text": "멜빵바지가",
+   "start": 2.194,
+   "end": 2.697
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.758,
+   "end": 3.317
+  }
+ ],
+ "source": {
+  "key": "54d93712f7741a7a5d9a2825992301e2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

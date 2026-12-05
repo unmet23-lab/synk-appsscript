@@ -1,0 +1,14 @@
+{
+  "모델": "B89 아이그림 — o1 · o2: 저녁 부엌 냉장고 앞, 오른손이 휴대폰을 크레용 그림 쪽으로 내려 셔터를 한 번 누른 뒤 휴대폰을 화면 밖으로 치워 냉장고 그림이 다 드러난다(「냉장고 그림을 찍어서」 칸). 두 판을 굽고 고른다",
+  "공통": "One continuous shot, no cuts. Photorealistic, exactly like the start frame. The camera is locked off exactly as in the start frame: no zoom, no pan, no tilt, no shake. Keep the same warm evening kitchen light, colours and objects as the start frame to the last frame. The child's crayon drawing on the fridge never moves, never changes, never redraws itself: the same purple Korean title, the same round-faced dad with exactly three black hair strands, the same blue shirt with two black buttons, the same small girl in a pink dress, sun, cloud, grass and red flower, and the same red and yellow magnets. Only one right hand in a soft beige knit sleeve, five fingers, the same size and shape the whole time; no second hand, no face, no head. Nothing new appears that is not in the start frame. No text, no captions, no logos, no app icons. No speed lines, no cartoon effects. No sound.",
+  "클립": [
+    {
+      "id": "o1",
+      "prompt": "Evening kitchen, seen from behind a right shoulder: the right hand holds a black phone upright in front of a child's crayon drawing on the fridge, its screen shows the camera preview, from the start frame. ACTION: from 0 to 0.6 s the hand lowers the phone a little toward the middle of the drawing with a tiny natural sway; from 0.6 s to 1.2 s the thumb presses the round shutter button once, and the phone screen blinks white for a split second; from 1.2 s to 2.6 s the hand lifts the phone up and away to the upper right, out of the frame, the knit sleeve following; from 2.6 s to the end the fridge door is left alone and the whole crayon drawing with its two magnets is seen clearly under the warm light, nothing moves."
+    },
+    {
+      "id": "o2",
+      "prompt": "Over-the-shoulder view in a home kitchen at night: a hand holds a phone up in front of a crayon drawing stuck on the fridge with two magnets, the screen showing the camera view, exactly as in the start frame. ACTION: from 0 to 0.5 s the phone hovers and dips slightly toward the drawing; from 0.5 s to 1.1 s a quick tap on the white shutter dot, the screen flashes white once; from 1.1 s to 2.4 s the arm draws the phone back up and out of the top right of the frame; from 2.4 s to the end the camera stays still on the uncovered drawing, magnets and fridge door, the light steady."
+    }
+  ]
+}

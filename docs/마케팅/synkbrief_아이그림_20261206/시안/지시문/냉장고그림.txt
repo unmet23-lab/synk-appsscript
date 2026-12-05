@@ -1,0 +1,16 @@
+Create one photorealistic image, portrait 3:4 (1024 x 1536). No people, no hands, no faces of real people, no watermark, no logos.
+
+It must look like an ordinary smartphone snapshot that a parent took at home of their young child's crayon drawing stuck on the fridge door — not a styled photo.
+
+The fridge door is a plain off-white metal door with a slight sheen. One sheet of A4 white drawing paper, slightly wavy and a little wrinkled at one corner, is held on the door by two round magnets (one red, one yellow) at the top corners. The paper fills about 80% of the photo, seen almost straight on, tilted a few degrees. A thin strip of fridge door shows around the paper, and the edge of a fridge handle on the right.
+
+The drawing on the paper is clearly made by a 5-year-old with wax crayons: wobbly lines, uneven pressure, coloring that goes outside the lines, visible crayon texture and white paper showing through the color. It shows:
+- In the center, a big DAD figure: a huge round peach-colored face, two black dot eyes, a big red U-shaped smile, two pink round cheeks. On top of the bald round head there are EXACTLY THREE black hair strands, drawn as three separate short wobbly lines sticking straight up — only three, clearly countable, nothing else on the head.
+- Dad's body is a lopsided blue rectangle shirt with two big black buttons, stick arms in black crayon raised up high like a cheer, short stick legs with brown shoe ovals.
+- To the right of dad, a much smaller CHILD figure (round face, dot eyes, smile, two pigtails sticking out sideways in orange, a pink triangle dress), holding dad's hand with a stick arm.
+- Top-left corner: a yellow sun circle with uneven orange rays.
+- Top-right: one blue cloud scribble.
+- Bottom: a green grass band of zig-zag scribbles across the paper, with one red flower made of a dot and five loops.
+- At the very top center, in purple crayon, big uneven child handwriting in Korean: "우리 아빠" (exactly these four characters, wobbly, letters slightly different sizes).
+
+Light: ordinary kitchen ceiling light in the evening, a little warm, soft and slightly uneven, mild phone-camera noise, colors true and flat. Not glossy, no studio lighting, no shallow-depth styling.

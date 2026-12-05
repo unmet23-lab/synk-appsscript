@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N2",
+ "text": "냉장고 그림을 찍어서, 동화책 그림처럼 그려 달랬더니,",
+ "dur": 3.192,
+ "words": [
+  {
+   "text": "냉장고",
+   "start": 0.02,
+   "end": 0.393
+  },
+  {
+   "text": "그림을",
+   "start": 0.449,
+   "end": 0.725
+  },
+  {
+   "text": "찍어서,",
+   "start": 0.767,
+   "end": 1.071
+  },
+  {
+   "text": "동화책",
+   "start": 1.582,
+   "end": 1.942
+  },
+  {
+   "text": "그림처럼",
+   "start": 1.983,
+   "end": 2.356
+  },
+  {
+   "text": "그려",
+   "start": 2.398,
+   "end": 2.536
+  },
+  {
+   "text": "달랬더니,",
+   "start": 2.577,
+   "end": 3.192
+  }
+ ],
+ "source": {
+  "key": "75540d9414ce8371459133f495ff5b4d",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 161
+ }
+}

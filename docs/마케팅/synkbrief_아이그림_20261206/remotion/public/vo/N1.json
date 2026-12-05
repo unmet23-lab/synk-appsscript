@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N1",
+ "text": "아이 그림 한 장, 동화책 그림으로 바꿔 봤어요.",
+ "dur": 2.458,
+ "words": [
+  {
+   "text": "아이",
+   "start": 0.02,
+   "end": 0.142
+  },
+  {
+   "text": "그림",
+   "start": 0.21,
+   "end": 0.413
+  },
+  {
+   "text": "한",
+   "start": 0.453,
+   "end": 0.535
+  },
+  {
+   "text": "장,",
+   "start": 0.575,
+   "end": 0.751
+  },
+  {
+   "text": "동화책",
+   "start": 1.008,
+   "end": 1.306
+  },
+  {
+   "text": "그림으로",
+   "start": 1.347,
+   "end": 1.644
+  },
+  {
+   "text": "바꿔",
+   "start": 1.699,
+   "end": 1.888
+  },
+  {
+   "text": "봤어요.",
+   "start": 1.929,
+   "end": 2.458
+  }
+ ],
+ "source": {
+  "key": "282804b40a3d184834c35fdf000e5efc",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 155
+ }
+}

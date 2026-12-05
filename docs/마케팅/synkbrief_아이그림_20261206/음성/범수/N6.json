@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N6",
+ "text": "멜빵바지는 입혀도, 아빠 머리카락은 끝까지 세 가닥이었어요.",
+ "dur": 3.508,
+ "words": [
+  {
+   "text": "멜빵바지는",
+   "start": 0.03,
+   "end": 0.633
+  },
+  {
+   "text": "입혀도,",
+   "start": 0.678,
+   "end": 0.949
+  },
+  {
+   "text": "아빠",
+   "start": 1.627,
+   "end": 1.763
+  },
+  {
+   "text": "머리카락은",
+   "start": 1.838,
+   "end": 2.32
+  },
+  {
+   "text": "끝까지",
+   "start": 2.366,
+   "end": 2.682
+  },
+  {
+   "text": "세",
+   "start": 2.727,
+   "end": 2.803
+  },
+  {
+   "text": "가닥이었어요.",
+   "start": 2.848,
+   "end": 3.508
+  }
+ ],
+ "source": {
+  "key": "0f50d3550ff0c0a489fbeb3b647e6e6a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 164
+ }
+}

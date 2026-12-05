@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N7",
+ "text": "아이가 그린 옷과 색 그대로라, 액자에 넣어도 우리 아빠예요.",
+ "dur": 3.089,
+ "words": [
+  {
+   "text": "아이가",
+   "start": 0.02,
+   "end": 0.223
+  },
+  {
+   "text": "그린",
+   "start": 0.285,
+   "end": 0.472
+  },
+  {
+   "text": "옷과",
+   "start": 0.519,
+   "end": 0.675
+  },
+  {
+   "text": "색",
+   "start": 0.737,
+   "end": 0.846
+  },
+  {
+   "text": "그대로라,",
+   "start": 0.893,
+   "end": 1.283
+  },
+  {
+   "text": "액자에",
+   "start": 1.673,
+   "end": 1.938
+  },
+  {
+   "text": "넣어도",
+   "start": 2,
+   "end": 2.187
+  },
+  {
+   "text": "우리",
+   "start": 2.281,
+   "end": 2.374
+  },
+  {
+   "text": "아빠예요.",
+   "start": 2.437,
+   "end": 3.089
+  }
+ ],
+ "source": {
+  "key": "b430651d333da66d056f944309f99a59",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 159
+ }
+}

@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N8",
+ "text": "냉장고 그림 찍기 전에, 아래 설명의 한 줄부터 저장해 두세요.",
+ "dur": 3.339,
+ "words": [
+  {
+   "text": "냉장고",
+   "start": 0.02,
+   "end": 0.41
+  },
+  {
+   "text": "그림",
+   "start": 0.466,
+   "end": 0.647
+  },
+  {
+   "text": "찍기",
+   "start": 0.689,
+   "end": 0.856
+  },
+  {
+   "text": "전에,",
+   "start": 0.898,
+   "end": 1.107
+  },
+  {
+   "text": "아래",
+   "start": 1.539,
+   "end": 1.678
+  },
+  {
+   "text": "설명의",
+   "start": 1.72,
+   "end": 2.054
+  },
+  {
+   "text": "한",
+   "start": 2.11,
+   "end": 2.207
+  },
+  {
+   "text": "줄부터",
+   "start": 2.249,
+   "end": 2.542
+  },
+  {
+   "text": "저장해",
+   "start": 2.611,
+   "end": 2.904
+  },
+  {
+   "text": "두세요.",
+   "start": 2.945,
+   "end": 3.339
+  }
+ ],
+ "source": {
+  "key": "4299653cbd8b0fc7b85055595fb9abbd",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 154
+ }
+}

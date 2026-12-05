@@ -1,0 +1,80 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "N4",
+ "text": "그래서 선과 색, 얼굴 모양은 그대로, 이 말을 붙였더니,",
+ "dur": 3.323,
+ "words": [
+  {
+   "text": "그래서",
+   "start": 0.02,
+   "end": 0.268
+  },
+  {
+   "text": "선과",
+   "start": 0.33,
+   "end": 0.609
+  },
+  {
+   "text": "색,",
+   "start": 0.686,
+   "end": 0.872
+  },
+  {
+   "text": "얼굴",
+   "start": 1.104,
+   "end": 1.383
+  },
+  {
+   "text": "모양은",
+   "start": 1.43,
+   "end": 1.708
+  },
+  {
+   "text": "그대로,",
+   "start": 1.755,
+   "end": 2.033
+  },
+  {
+   "text": "이",
+   "start": 2.421,
+   "end": 2.436
+  },
+  {
+   "text": "말을",
+   "start": 2.513,
+   "end": 2.699
+  },
+  {
+   "text": "붙였더니,",
+   "start": 2.761,
+   "end": 3.323
+  }
+ ],
+ "source": {
+  "key": "a3c185dc2fbfbd290ed7e5dd5c001cc0",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 1206,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 136
+ }
+}
