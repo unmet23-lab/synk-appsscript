@@ -586,6 +586,13 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 고침: 경로가 `.jsonl`이고 두 판 모두 글이면 빈 바탕으로 `장부덧붙이기`를 돌려 원격 줄 뒤에 원격에 없는 내 줄만 붙인다(방법 「장부 덧붙임(양쪽 새 파일)」). 장부가 아닌 새 파일이 겹치면 지금처럼 멈춘다. 따라가기 쪽(작업본에 남은 미추적 새 장부와 origin의 새 파일)은 고치지 않았다 — 거기서는 「origin이 새로 넣는 파일과 다른 파일이 작업본에 있다」로 그 경로만 걸린다.
 - 다시 확인: `node --test --test-name-pattern="양쪽이 같은 이름의 덧붙이기" tests/바로올리기_관문.test.js`.
 
+### push가 「unable to rename temporary '*.pack' file · remote unpack failed: index-pack failed」로 거절된다 — GitHub 쪽 일시 오류라 로컬이 그대로인지 보고 같은 명령을 다시 돌린다 (2026-12-06 Claude)
+
+- 증상: 12-06 05시대에 몽글 앱 시안 폴더 52파일(1.4MB)을 `바로올리기 --폴더 --실행`으로 올렸다. 공개 검사, 짝 검사, 관련 시험 29개는 통과했는데 마지막 push가 「[멈춤] push가 거절됐다 — [remote rejected] (failed) / remote: error: unable to write file …/pack/pack-….pack: No such file or directory / remote: fatal: unable to rename temporary '*.pack' file … / error: remote unpack failed: index-pack failed」로 멈췄다(exit 1, 출력 맨 첫 줄).
+- 원인: GitHub 서버가 받은 팩을 제 저장소에 쓰다 실패한 일시 오류로 본다. 같은 시각 다른 세션의 push(69d1a9f91)는 들어갔고 올린 바이트도 작았다. 10-22의 「early EOF · index-pack failed」(부분 클론 사본이 thin pack을 못 만든 경우, [지난 기록](지난기록/배포_공개.md))와는 다르다. 그쪽은 `remote: fatal: early EOF`가 먼저 나온다.
+- 고침: 로컬 master가 그대로인지(`git merge-base --is-ancestor <올릴 커밋> master`가 아니오)와 작업본의 바뀐 파일이 그대로인지 본 뒤, 같은 명령을 출력 파일만 바꿔 한 번 더 돌렸다. 시험 자리를 다시 기다린 뒤 올라갔다(b89005ef3).
+- 다시 확인: 두 번째 출력에 「올린 커밋 … · origin 확인 ✓」가 찍히고 `git ls-remote origin refs/heads/master`가 그 커밋이나 그 뒤 커밋이다. 다시 돌려도 같은 메시지면 GitHub 상태부터 본다.
+
 ## 워크트리·연결 폴더·공간 정리
 
 ### 워크트리에서 `sync-atlas --all --local`이 Study 묶음의 `Cannot find module …/node_modules/esbuild`로 멈춰 날 사본(path-vr trail 등)을 쓰지 않는다 — Study 빌드만 esbuild를 저장소 뿌리 경로로 찾는다 (2026-10-31 Claude)
@@ -820,6 +827,7 @@ ode_modules`)에만 있어서 `esbuild`를 못 찾는다. 바쁜 PC에서는 관
 - 원인: 따라가기는 미커밋 변경을 보존한다. HEAD 판으로 되돌린 줄은 그 순간에는 변경이 아니지만, HEAD가 내 커밋으로 움직이면 「옛 판으로 고친 줄」이 된다. 남의 미커밋 변경이 많은 파일이라 통째로 갱신되지도 않는다.
 - 고침: 올린 뒤 그 줄을 origin 판으로 다시 맞춘다. 걷을 때부터 줄을 지우지 말고, 다른 작업본에서 올린 뒤 공용 작업본의 그 줄을 origin 판으로 맞추는 쪽이 안전하다.
 - 다시 확인: `git diff <파일> | grep "^-"`에 내 커밋이 더한 줄이 나오지 않는다.
+- 12-06 덧붙임(Claude, 몽글 앱 기록): 공용 작업본을 건드리지 않고 임시 인덱스로 트랙 줄을 고쳐 올려도 같은 일이 생긴다. 트랙.md가 남의 미커밋 때문에 며칠째 따라가지 못해 작업본에 내 줄이 넷째 날 판으로 남아 있었고, 바로올리기의 따라가기가 「작업본 줄이 이력의 어느 줄인지 가릴 수 없다(B 줄의 판이었거나 origin이 더했다 지운 줄과 글이 같은데 그 자리가 아니다)」로 트랙.md를 통째로 남겼다. 그 줄의 주인은 이 세션이라 다른 세션이 대신 정리하지 않는다. 기록 커밋을 올린 뒤 작업본의 그 한 줄만 HEAD 판으로 바꿨다(임시 파일에 쓰고, 쓰기 직전에 다시 읽어 그새 바뀌지 않았을 때만 교체, 줄끝은 작업본 그대로). 다시 확인: `git diff HEAD -- docs/_ops/트랙.md`에 내 줄 머리가 나오지 않는다.
 
 ### 관련 시험이 일꾼 서버에서 `tests/synk-id-provision-guard.test.cjs`로 늘 깨지고, 이 PC에서 다시 돌다 15분을 넘긴다 — `SYNK_일꾼=끔`을 PowerShell로 (2026-11-27 Claude)
 - 증상: 업무 백업 엔진의 `platform.rs` · `native.rs`를 고친 `--실행`이 관련 시험 166~225개를 골랐다. 일꾼 서버에서 `synk-id-provision-guard.test.cjs`가 1번 줄에서 깨졌고, 도구가 고른 시험 전부를 이 PC에서 다시 돌리다 「15분 안에 끝나지 않았다」로 다섯 번 멈췄다. 매번 깨진 시험은 달랐고(0.6초 누름 간격, 영상 프레임, 올리기 도구 시험), 혼자 돌리면 모두 통과했다.
