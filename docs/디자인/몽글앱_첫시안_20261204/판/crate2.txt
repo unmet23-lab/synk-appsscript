@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, crate, empty front, green edge, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the crate is now full of books, so a neat row of six or seven felt books stands upright inside the LEFT half of the crate, their tops rising a little above its top edge: smooth plain spines in brick red, slate blue, orange, sage and pink, with no titles, letters or marks. The books stay on the left half: they do not cover any part of the mascot and do not hang over the front of the crate.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

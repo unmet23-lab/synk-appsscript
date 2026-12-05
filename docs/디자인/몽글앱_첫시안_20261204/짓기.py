@@ -76,6 +76,13 @@ SOUNDS = {
     "myeon": 자산 / "myeon.mp3",                 # 면
     "ribbon": 자산 / "ribbon.mp3",               # 리본
     "gamyeon": 자산 / "gamyeon.mp3",             # 가면
+    # 여섯째 날 책방: 모두 한글 단계의 승인 소리
+    "ch": STAGE / "voice" / "14ps.mp3",         # 츠(앞에 온 ㅊ)
+    "ae": STAGE / "voice" / "12zk.mp3",         # 애
+    "ak": STAGE / "voice" / "12yt.mp3",         # 악(글자 아래 ㄱ의 소리)
+    "cha": STAGE / "voice" / "14bs.mp3",        # 차
+    "chae": STAGE / "voice" / "14ck.mp3",       # 채
+    "chaek": STAGE / "voice" / "14cl.mp3",      # 책
 }
 
 
@@ -581,7 +588,8 @@ def build_play():
     print("[자산] 글자를 만드는 자리")
     top, info = 170, {}
     for name, panel, table in [("tote", (71, 530, 946, 1110), 1137), ("board", (80, 491, 937, 1091), 1132), ("planter", (60, 542, 964, 1050), 1090),
-                               ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095)]:
+                               ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095),
+                               ("crate", (68, 528, 960, 1031), 1085)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -591,6 +599,7 @@ def build_play():
     info["planter"]["bloom"] = build_bloom(top)
     info["mug"]["bloom"] = build_steam(top)
     info["pot"]["bloom"] = build_noodles(top)
+    info["crate"]["bloom"] = build_books(top)
     merge_sign(play=info)
 
 
@@ -670,6 +679,40 @@ def build_noodles(top):
     side.paste(chk.convert("RGB"), (0, 0))
     side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
     side.crop((0, 150, W * 2 + 10, 640)).save(OUT.parent / "면_확인.jpg", quality=90)
+    return [o]
+
+
+def build_books(top):
+    """책방 상자: 빈 상자(crate)와 같은 구도로 책이 꽂힌 그림(crate2)에서 위 가장자리 위 왼쪽의 책 줄만 오린다.
+    책은 속이 꽉 찬 덩이라, 차이가 가장 큰 덩이를 닫고 속을 채워 알파로 쓴다(뒤 덤불의 작은 차이는 버린다)."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("crate")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("crate2")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    x0, y0, x1, y1 = 50, 360, 480, 506  # 상자 위 가장자리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.5) - cv2.GaussianBlur(B, (0, 0), 1.5)).sum(2)
+    m = cv2.morphologyEx((d > 40).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    big = max(range(1, n), key=lambda i: st[i, 4])
+    cnt, _ = cv2.findContours((lab == big).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    fill = np.zeros_like(m)
+    cv2.drawContours(fill, cnt, -1, 1, -1)
+    al = cv2.GaussianBlur(fill.astype(np.float32), (0, 0), 1.0)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "books1", q=90)
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "books1"
+    # 확인용(커밋하지 않음): 빈 상자 위에 책을 얹은 모습과 책이 꽂힌 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "books1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 250, W * 2 + 10, 700)).save(OUT.parent / "책_확인.jpg", quality=90)
     return [o]
 
 
@@ -773,7 +816,8 @@ def build_street():
                             ("litPpang", (138, 898, 338, 988), pp),
                             ("litKkot", (728, 692, 842, 787), letter_groups(src, (728, 692, 842, 787), 440, 110, 60, 60, green=True)),
                             ("litKeopi", (205, 566, 352, 642), letter_groups(src, (205, 566, 352, 642), 480, 96, 70, 60)),
-                            ("litRamyeon", (712, 344, 884, 428), letter_groups(src, (712, 344, 884, 428), 480, 96, 70, 60, red=True))]:
+                            ("litRamyeon", (712, 344, 884, 428), letter_groups(src, (712, 344, 884, 428), 480, 96, 70, 60, red=True)),
+                            ("litChaek", (240, 287, 360, 368), letter_groups(src, (240, 287, 360, 368), 440, 110, 60, 60, green=True))]:
         am = np.max(np.stack([p[1] for p in parts]), 0)
         yy, xx2 = np.where(am > 20)
         b = [int(xx2.min()) - 12, int(yy.min()) - 12, int(xx2.max()) + 13, int(yy.max()) + 13]
@@ -796,7 +840,7 @@ def build_street():
     merge_sign(street=info)
     # 확인용(커밋하지 않음): 가 · 방 · 빵에 불이 켜지고 몽글이 빵집 앞으로 옮겨 간 모습
     chk = base.convert("RGBA")
-    for key in ("litGa", "litBang", "litPpang", "litKkot", "litKeopi", "litRamyeon"):
+    for key in ("litGa", "litBang", "litPpang", "litKkot", "litKeopi", "litRamyeon", "litChaek"):
         o = info[key]
         chk.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
     chk.alpha_composite(Image.open(자산 / "streetMongle.webp").convert("RGBA"), (470, 1010))
@@ -1099,6 +1143,57 @@ def build_day5():
     cut_object(Image.open(latest("door5")).convert("RGB"), "door")
 
 
+def build_day6():
+    """여섯째 날 책방: 간판의 ㅊ ㅐ 받침 ㄱ을 하나씩 끄는 조각과 빛(셋 다 오늘 새로 읽는 자리라 늘 켜 두는 글자는 없다), 차와 책 장면, 하루 끝."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 여섯째 날 책방")
+    d6 = Image.open(latest("day6")).convert("RGB")
+    W, H = d6.size
+    save_webp(d6, "day6")
+    arr = np.asarray(d6).astype(np.float32)
+    box = (300, 195, 720, 490)
+    parts = letter_groups(d6, box, 470, 96, 60, 900, reach=12, green=True)
+    if len(parts) < 3:
+        sys.exit(f"책방 간판의 글자 덩이가 셋보다 적다: {[p[0] for p in parts]}")
+    # 받침 ㄱ은 가장 아래에서 시작하는 덩이, 나머지는 가운데 520의 왼쪽(ㅊ)과 오른쪽(ㅐ). 한 글자가 여러 덩이로 구워졌으면 합친다
+    giyeok = max(parts, key=lambda p: p[0][1])
+    names = {"dimG6": giyeok}
+    for bb, al in parts:
+        if (bb, al) is giyeok or bb is giyeok[0]:
+            continue
+        key = "dimCH6" if (bb[0] + bb[2]) / 2 < 532 else "dimAE"
+        if key in names:
+            b0, a0 = names[key]
+            bb, al = [min(b0[0], bb[0]), min(b0[1], bb[1]), max(b0[2], bb[2]), max(b0[3], bb[3])], np.maximum(a0, al)
+        names[key] = (bb, al)
+    if set(names) != {"dimCH6", "dimAE", "dimG6"}:
+        sys.exit(f"책방 간판에서 ㅊ ㅐ ㄱ을 못 갈랐다: {list(names)}")
+    names = {k: names[k] for k in ("dimCH6", "dimAE", "dimG6")}
+    # 꺼진 글자는 이끼빛 판보다 조금 밝은 같은 빛깔 펠트로(넷째 · 다섯째 날처럼 판과 글자의 빛깔에서 1.75배로 잰다)
+    blanks = [(240, 215, 370, 470), (655, 225, 785, 465)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+    dark_k = tuple(float(v) for v in np.clip(board * 1.75 / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, None, blanks, dark_k, (.86, .92, .62), "litBook", "glowChaek", (255, 190, 92)))
+    merge_sign(day6=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (620 * 2 + 10, 340), "white")
+    for k, keys in enumerate([("dimCH6", "dimAE", "dimG6"), ("litBook",)]):
+        q = d6.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((200, 170, 820, 510)), (k * 630, 0))
+    pv.save(OUT.parent / "책방간판_확인.jpg", quality=90)
+
+    for nm in ("tea", "gotbook"):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * .247), im.width, int(im.height * .919))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend6")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend6")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -1118,7 +1213,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):

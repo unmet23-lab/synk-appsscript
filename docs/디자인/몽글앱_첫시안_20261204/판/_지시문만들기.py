@@ -63,6 +63,15 @@ REF_POTBOX = REF_RAMEN + " (4) the same kind of scene in another shop of our app
 REF_RM = REF_KP
 REF_DOOR = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) two felt objects from our app — copy ONLY the right one, the door: its honey-coloured wooden frame, soft sky-blue felt panel and small round brass knob, but make it taller; ignore the ribbon."
 
+# 6일째 책방
+REF_BOOK = REFS + " (3) the bookshop — this is the same shop on our app's map: copy its slate-blue felt roof, deep moss-green signboard colour, cream felt walls, wide wooden window with two shelves of colourful felt books (plain spines in brick red, slate blue, orange, sage and pink, with no titles) and a small stack of books lying flat, and wooden door with warm lit panes; ignore the writing on its sign."
+REF_BOOKSIGN = REF_BOOK + " (4) the exact letter for the sign — copy the shape, position and spacing of its three separate pieces, but make them out of thick cream felt. (5) another shop on the same street from the same app — match ONLY its camera height, distance, framing, sign size and morning light, so the two scenes feel like one street; do not copy its building, colours, bowl or letters."
+REF_CRATEBOX = REF_BOOK + " (4) the same kind of scene in another shop of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty counter in front of it; do not copy its pot, handles, stripes or colours."
+# 간판 밖의 글은 책등과 표지에서 가장 쉽게 새어 나온다: 모든 책은 제목 없이 민무늬로
+TAIL_CHAEK = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the one Korean syllable 책 on the bookshop sign")
+              .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, and every book spine and cover is plain, with no title)")
+              .replace("no sesame seeds, ", ""))
+
 TAIL_RAMYEON = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 라면 on the ramen shop sign").replace("no sesame seeds", "no sesame seeds, no sliced green onion")
 
 PORTRAIT = "portrait 2:3"
@@ -264,6 +273,26 @@ There is NO mascot, no character and no face anywhere in this image.""", REF_DOO
 LIGHT: soft warm late-morning light.
 SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a bowl of ramen should be, stands one small needle-felted LLAMA, a little taller than Mongle: a smooth, soft cream-white wool body, a long upright neck, a small head with two tall banana-shaped ears, a soft light-brown muzzle, plain glossy black bead eyes with no whites, four short straight legs, and one plain brick-red felt blanket over its back with no pattern. The llama stands calmly and looks at Mongle. It must read at once as a llama served at the counter instead of a ramen. Mongle stares at the llama, baffled, as if it had asked for something else. No other objects on the counter.
 LAYOUT: Mongle and the llama both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_RAMEN),
+    # 여섯째 날 책방 — 간판은 책 한 글자(ㅊ ㅐ 받침 ㄱ, 세 조각). 길 그림의 책방과 같은 가게
+    "day6": (PORTRAIT, TAIL_CHAEK, """PLACE: the little bookshop in the bookshop reference image, seen straight from the street in front of it: slate-blue felt roof, cream felt walls, a wide warm window with wooden shelves of colourful felt books (plain spines with no titles) and one small stack of books lying flat, a small wooden door with warm lit panes on the right, a round green bush in a woven pot beside it.
+LIGHT: soft late-morning sun, pale blue sky, long gentle shadows, the shop window glowing warm.
+SIGN: above the window hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly ONE large Korean Hangul syllable made of thick cream felt: 책 (the Korean word for 'book'). Copy it exactly from the letter reference image: ㅊ on the upper left (a short upright tick on top, one flat bar under it, and two legs spreading down from the middle of the bar like a tent), ㅐ on the upper right (two tall upright strokes side by side, joined in the middle by one short stroke), and ㄱ underneath both of them (one flat bar whose right end bends straight down). They are three separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep moss-green felt.
+SCENE: MONGLE stands on the pavement in front of the bookshop, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_BOOKSIGN),
+
+    # 글자 만들기(6일째) — 책방 계산대의 커다란 책 상자. 책을 다 만들면 상자 왼쪽 반에 책이 꽂힌다(crate2.txt로 책만 그린다).
+    # 몽글은 상자 뒤에서 내다본다. 위 가장자리를 정면 높이에서 봐 상자 안이 보이지 않게 한다. 손잡이 구멍(고리 · 구멍 금지)이 생기지 않게 손잡이는 두지 않는다
+    "crate": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little bookshop. On the counter stands one big felt book crate, much bigger than the mascot: a low, wide, open-topped box, wider than it is tall, with plain smooth sides and no handles. Its front is one flat panel of warm oatmeal-cream felt with one thin deep moss-green felt edge around it. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its top edge, so the top edge is one straight line and the inside of the crate cannot be seen at all. The front is completely EMPTY — plain even felt with no letters, patches, buttons, stitches, slots or marks. Behind the crate, the warm shop window and a shelf of colourful felt books with plain spines, softly out of focus.
+LIGHT: soft warm late-morning light from the left, even across the whole front of the crate.
+SCENE: MONGLE peeks over the top edge of the crate from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the edge, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is in or around the crate: no books in it yet.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head; the flat front of the crate fills from 28% to 72% of the height and about 84% of the width; the bottom 28% is the plain wooden counter top in front of the crate, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_CRATEBOX),
+
+    # 몽글 도와주기(6일째) — 책을 「차」라고 써서 차가 나왔다(차는 tea). 커피(넷째 날)와 헷갈리지 않게 찻주전자와 찻잔을 함께 둔다.
+    # 손잡이 고리는 구멍이라 쓰지 않는다: 손잡이 없는 찻잔, 곧은 막대 손잡이의 찻주전자
+    "tea": (SQUARE, TAIL_NO_TEXT, """PLACE: at the counter of the same little bookshop: a wide plain wooden counter in front, the warm shop window and a shelf of colourful felt books with plain spines softly out of focus behind.
+LIGHT: soft warm late-morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a book should be, stands a little tea set on a small plain wooden tray: one small round sage-green felt teapot with a short spout and one short straight solid side handle (a plain stick, not a loop), and beside it one small handle-less sage-green felt teacup, like a Korean teacup, with one soft wavy wisp of white felt steam rising above it (not a circle, not a loop). The teapot is about as tall as Mongle. It must read at once as tea served at the counter instead of a book. Mongle stares at the tea set, baffled, as if it had asked for something else. No other objects on the counter.
+LAYOUT: Mongle and the tea set both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_BOOK),
 }
 
 
@@ -313,6 +342,18 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, win
     "dayend4": """Image 1 is the finished picture to edit.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips on the tray, the felt ball on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the same small wooden tray, next to the vase, there now stands one small takeaway coffee cup of plain cream felt with a plain brown felt sleeve and a smooth domed cream lid that has no hole and no opening, seen from the side.""",
+    # 상자에 책이 꽂힌다(몽글과 겹치지 않게 왼쪽 반에서만)
+    "crate2": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, crate, empty front, green edge, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the crate is now full of books, so a neat row of six or seven felt books stands upright inside the LEFT half of the crate, their tops rising a little above its top edge: smooth plain spines in brick red, slate blue, orange, sage and pink, with no titles, letters or marks. The books stay on the left half: they do not cover any part of the mascot and do not hang over the front of the crate.""",
+    # 쪽지를 고치면 차 대신 책이 나온다
+    "gotbook": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, background and light — and change TWO things only: (1) the tray, teapot, teacup and steam are gone, and in their place on the counter there now stands one closed felt book, upright, about as tall as the mascot, its front cover turned a little towards the camera: a smooth plain slate-blue felt cover with a cream felt page edge, and one thin rose-pink ribbon bookmark peeking out at the bottom. The cover has no title, letters, pictures or marks. It must read at once as a book; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(6일째): 같은 방 바닥에 책 한 권이 늘었다
+    "dayend6": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball and the ramen bowl on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor between the mattress and the ramen bowl there now lies one small closed felt book with a smooth plain slate-blue cover, a cream page edge and one thin rose-pink ribbon bookmark peeking out. The cover has no title, letters or marks.""",
 }
 
 
