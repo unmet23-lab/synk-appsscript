@@ -172,6 +172,99 @@ impl<'a> Canvas<'a> {
         }
     }
 
+    /// 반투명 안티에일리어싱 둥근 사각형. 가운데 밴드는 `blend_rect`, 위·아래 모서리 밴드만 픽셀 단위로 계산한다.
+    pub fn blend_round_rect(&mut self, r: Rect, radius: i32, c: Rgb, alpha: u8) {
+        if alpha == 0 || r.w <= 0 || r.h <= 0 {
+            return;
+        }
+        let rad = radius.min(r.w / 2).min(r.h / 2).max(0);
+        if rad == 0 {
+            self.blend_rect(r, c, alpha);
+            return;
+        }
+        self.blend_rect(Rect::new(r.x, r.y + rad, r.w, r.h - 2 * rad), c, alpha);
+        let radf = rad as f32;
+        let af = alpha as f32;
+        for band in 0..2 {
+            let (by, cy) = if band == 0 { (r.y, (r.y + rad) as f32) } else { (r.bottom() - rad, (r.bottom() - rad) as f32) };
+            for y in by..by + rad {
+                if y < 0 || y >= self.h as i32 {
+                    continue;
+                }
+                let py = y as f32 + 0.5;
+                for x in r.x.max(0)..r.right().min(self.w as i32) {
+                    let px = x as f32 + 0.5;
+                    let cx = if x < r.x + rad {
+                        (r.x + rad) as f32
+                    } else if x >= r.right() - rad {
+                        (r.right() - rad) as f32
+                    } else {
+                        px
+                    };
+                    let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+                    let cov = (radf - d + 0.5).clamp(0.0, 1.0);
+                    self.blend_px(x as usize, y as usize, c, (cov * af).round() as u32);
+                }
+            }
+        }
+    }
+
+    /// 둥근 사각형 커버리지(0..1): 반경 rad의 둥근 사각형 r 안에 픽셀 중심 (px, py)가 얼마나 들어가는지.
+    fn round_rect_cov(r: Rect, rad: i32, px: f32, py: f32) -> f32 {
+        if r.w <= 0 || r.h <= 0 {
+            return 0.0;
+        }
+        let (x0, y0, x1, y1) = (r.x as f32, r.y as f32, r.right() as f32, r.bottom() as f32);
+        let radf = rad as f32;
+        let cx = px.clamp(x0 + radf, x1 - radf);
+        let cy = py.clamp(y0 + radf, y1 - radf);
+        let (dx, dy) = (px - cx, py - cy);
+        if dx == 0.0 && dy == 0.0 {
+            // 모서리 원 밖이 아닌 곧은 변 구간: 가장 가까운 변까지의 거리로 커버리지.
+            let edge = (px - x0).min(x1 - px).min(py - y0).min(y1 - py);
+            return (edge + 0.5).clamp(0.0, 1.0);
+        }
+        let d = (dx * dx + dy * dy).sqrt();
+        if rad == 0 {
+            return 0.0;
+        }
+        (radf - d + 0.5).clamp(0.0, 1.0)
+    }
+
+    /// 1px 안티에일리어싱 둥근 외곽선(바깥 둥근 사각형 − 1px 안쪽 둥근 사각형). 스모크드 글래스 카드의 림용.
+    pub fn blend_round_rect_border(&mut self, r: Rect, radius: i32, c: Rgb, alpha: u8) {
+        if alpha == 0 || r.w <= 0 || r.h <= 0 {
+            return;
+        }
+        let rad = radius.min(r.w / 2).min(r.h / 2).max(0);
+        let inner = r.inset(1);
+        let irad = (rad - 1).max(0);
+        let af = alpha as f32;
+        let px_at = |s: &mut Self, x: i32, y: i32| {
+            if x < 0 || y < 0 || x >= s.w as i32 || y >= s.h as i32 {
+                return;
+            }
+            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
+            let outer = Self::round_rect_cov(r, rad, fx, fy);
+            let inn = Self::round_rect_cov(inner, irad, fx, fy);
+            let cov = (outer - inn).clamp(0.0, 1.0);
+            s.blend_px(x as usize, y as usize, c, (cov * af).round() as u32);
+        };
+        // 위·아래 모서리 밴드(rad+1 행)는 전체 폭을, 그 사이 곧은 변은 좌우 2열만 본다.
+        let band = rad + 1;
+        for y in r.y..r.bottom() {
+            if y < r.y + band || y >= r.bottom() - band {
+                for x in r.x..r.right() {
+                    px_at(self, x, y);
+                }
+            } else {
+                for x in [r.x, r.x + 1, r.right() - 2, r.right() - 1] {
+                    px_at(self, x, y);
+                }
+            }
+        }
+    }
+
     pub fn card(&mut self, r: Rect, radius: i32, fill: Rgb, border: Rgb, thickness: i32) {
         self.round_rect(r, radius, border);
         self.round_rect(r.inset(thickness), (radius - thickness).max(0), fill);
@@ -335,5 +428,45 @@ mod tests {
         assert_eq!(&c.px[0..3], &[110, 110, 110]);
         c.add_rgb_scaled(&src, 4, 4, 0, 0, 0.0);
         assert_eq!(&c.px[0..3], &[110, 110, 110]);
+    }
+    #[test]
+    fn blend_round_rect_and_border_respect_corners() {
+        let (w, h) = (40usize, 30usize);
+        let mut buf = vec![200u8; w * h * 3];
+        let mut c = Canvas::new(w, h, &mut buf);
+        let r = Rect::new(5, 5, 30, 20);
+        c.blend_round_rect(r, 8, [0, 0, 0], 128);
+        let at = |c: &Canvas, x: usize, y: usize| c.px[(y * w + x) * 3];
+        // 모서리 바깥(사각형 꼭짓점)과 사각형 바깥은 그대로.
+        assert_eq!(at(&c, 5, 5), 200);
+        assert_eq!(at(&c, 34, 24), 200);
+        assert_eq!(at(&c, 4, 15), 200);
+        assert_eq!(at(&c, 20, 25), 200);
+        // 가운데와 모서리 밴드 안쪽은 알파만큼 섞인다.
+        let mid = mix(200, 0, 128);
+        assert_eq!(at(&c, 20, 15), mid);
+        assert_eq!(at(&c, 20, 6), mid);
+        assert_eq!(at(&c, 13, 13), mid);
+        // 테두리: 안쪽은 건드리지 않고 1px 림만, 꼭짓점 바깥도 그대로.
+        c.fill([200, 200, 200]);
+        c.blend_round_rect_border(r, 8, [0, 0, 0], 255);
+        assert_eq!(at(&c, 20, 15), 200);
+        assert_eq!(at(&c, 20, 7), 200);
+        assert_eq!(at(&c, 5, 5), 200);
+        assert_eq!(at(&c, 4, 15), 200);
+        assert_eq!(at(&c, 5, 15), 0);
+        assert_eq!(at(&c, 34, 15), 0);
+        assert_eq!(at(&c, 20, 5), 0);
+        assert_eq!(at(&c, 20, 24), 0);
+        assert_eq!(at(&c, 6, 15), 200);
+        // 모서리 호 위 어딘가는 부분적으로 섞인다.
+        let arc = (5..14).flat_map(|y| (5..14).map(move |x| (x, y))).filter(|&(x, y)| at(&c, x, y) < 200).count();
+        assert!(arc > 6, "호 픽셀 {arc}");
+        // 반경 0이면 일반 사각형 외곽선.
+        c.fill([200, 200, 200]);
+        c.blend_round_rect_border(Rect::new(2, 2, 6, 6), 0, [0, 0, 0], 255);
+        assert_eq!(at(&c, 2, 2), 0);
+        assert_eq!(at(&c, 4, 4), 200);
+        assert_eq!(at(&c, 8, 4), 200);
     }
 }

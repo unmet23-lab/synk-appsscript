@@ -286,6 +286,60 @@ impl FontSet {
         }
         lines
     }
+
+    /// 시네마 자막용 균형 줄바꿈(최대 2줄). SRT의 자연스러운 `\n` 2줄은 균형이 맞으면 그대로 쓰고,
+    /// 아니면 낱말 사이 모든 분할을 재서 두 줄 폭이 가장 비슷한 곳(구두점 호흡 우대 · 외톨이 낱말 회피)에서 끊는다.
+    pub fn wrap_balanced(&mut self, face: Face, px: f32, text: &str, max_w: f32) -> Vec<String> {
+        let explicit: Vec<String> = text
+            .lines()
+            .map(|l| l.split_whitespace().collect::<Vec<_>>().join(" "))
+            .filter(|l| !l.is_empty())
+            .collect();
+        if explicit.len() == 2 {
+            let (w1, w2) = (self.measure(face, px, &explicit[0]), self.measure(face, px, &explicit[1]));
+            let n1 = explicit[0].split_whitespace().count();
+            let n2 = explicit[1].split_whitespace().count();
+            let balanced = w1.min(w2) >= 0.48 * w1.max(w2);
+            let no_orphan = n2 > 1 || n1 <= 2;
+            if w1 <= max_w && w2 <= max_w && balanced && no_orphan {
+                return explicit;
+            }
+        }
+        let flat = explicit.join(" ");
+        if flat.is_empty() {
+            return Vec::new();
+        }
+        if self.measure(face, px, &flat) <= max_w {
+            return vec![flat];
+        }
+        let words: Vec<&str> = flat.split_whitespace().collect();
+        let mut best: Option<(f32, usize)> = None;
+        for k in 1..words.len() {
+            let l1 = words[..k].join(" ");
+            let l2 = words[k..].join(" ");
+            let (w1, w2) = (self.measure(face, px, &l1), self.measure(face, px, &l2));
+            if w1 > max_w || w2 > max_w {
+                continue;
+            }
+            let mut score = (w1 - w2).abs();
+            if l1.ends_with([',', '.', '?', '!', '·', ':', ';', '…', '，', '。']) {
+                score -= 95.0;
+            }
+            if words.len() - k == 1 && k >= 3 {
+                score += 260.0;
+            }
+            if w1 >= w2 && (w1 - w2) <= max_w * 0.18 {
+                score -= 10.0;
+            }
+            if best.is_none_or(|(b, _)| score < b) {
+                best = Some((score, k));
+            }
+        }
+        match best {
+            Some((_, k)) => vec![words[..k].join(" "), words[k..].join(" ")],
+            None => self.wrap(face, px, &flat, max_w, 2),
+        }
+    }
 }
 
 #[cfg(test)]
@@ -359,5 +413,44 @@ mod tests {
         for l in &lines {
             assert!(fs.measure(Face::Bold, 40.0, l) <= 400.5, "{l}");
         }
+    }
+    #[test]
+    fn wrap_balanced_avoids_orphans_and_balances_lines() {
+        let mut fs = FontSet::load(&FontPaths::default(), &[]).unwrap();
+        let (px, mw) = (42.0, 780.0);
+        let check = |fs: &mut FontSet, lines: &[String]| {
+            assert_eq!(lines.len(), 2, "{lines:?}");
+            let (w1, w2) = (fs.measure(Face::Semi, px, &lines[0]), fs.measure(Face::Semi, px, &lines[1]));
+            assert!(w1 <= mw && w2 <= mw, "{lines:?} {w1} {w2}");
+            assert!(lines[1].split_whitespace().count() > 1, "외톨이 낱말: {lines:?}");
+            assert!(w1.min(w2) >= 0.5 * w1.max(w2), "불균형: {lines:?} {w1} {w2}");
+            (w1, w2)
+        };
+        let a = "30% 정도가 동료 개발자가 아니라 밤새워 일한 자율형 AI 에이전트가";
+        // 예전 탐욕 줄바꿈은 둘째 줄에 외톨이를 남긴다(이 폭에서 재현되는 경우).
+        let la = fs.wrap_balanced(Face::Semi, px, a, mw);
+        check(&mut fs, &la);
+        assert_ne!(la[1], "에이전트가");
+        assert_eq!(la.join(" "), a);
+        let b = "당장 어제였죠. 12월 2일에 7개 부처가 합동으로 글로벌 AI 전략적";
+        let lb = fs.wrap_balanced(Face::Semi, px, b, mw);
+        check(&mut fs, &lb);
+        assert_ne!(lb[1], "전략적");
+        assert_eq!(lb.join(" "), b);
+        // 균형 잡힌 명시적 \n은 그대로 보존.
+        let keep = fs.wrap_balanced(Face::Semi, px, "오늘은 AI 에이전트 이야기를\n조금 깊게 해 보려고 해요", mw);
+        assert_eq!(keep, vec!["오늘은 AI 에이전트 이야기를".to_string(), "조금 깊게 해 보려고 해요".to_string()]);
+        // 불균형 \n(둘째 줄 외톨이)은 다시 균형을 잡는다.
+        let rb = fs.wrap_balanced(Face::Semi, px, "30% 정도가 동료 개발자가 아니라 밤새워 일한 자율형 AI\n에이전트가", mw);
+        assert_ne!(rb.last().unwrap(), "에이전트가");
+        assert_eq!(rb.join(" "), a);
+        // 짧으면 한 줄, 빈 글은 빈 결과.
+        assert_eq!(fs.wrap_balanced(Face::Semi, px, "  짧은   한 줄  ", mw), vec!["짧은 한 줄".to_string()]);
+        assert!(fs.wrap_balanced(Face::Semi, px, " \n ", mw).is_empty());
+        // 두 줄로도 넘치면 기존 wrap(말줄임)으로 폴백.
+        let long = "아주 긴 자막 ".repeat(40);
+        let ll = fs.wrap_balanced(Face::Semi, px, &long, mw);
+        assert_eq!(ll.len(), 2);
+        assert!(ll[1].ends_with('…'));
     }
 }

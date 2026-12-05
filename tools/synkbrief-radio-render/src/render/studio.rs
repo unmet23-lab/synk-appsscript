@@ -33,10 +33,23 @@ const TOP_VIGNETTE_ALPHA: u8 = 148;
 /// 하단 자막 비네트(위 0 → 아래 212).
 const BOTTOM_VIGNETTE: Rect = Rect::new(0, 840, 1920, 240);
 const BOTTOM_VIGNETTE_ALPHA: u8 = 212;
-const SUB_PX: f32 = 46.0;
-const SUB_LINE_H: i32 = 62;
-const SUB_MAX_W: f32 = 1140.0;
-const SUB_BOTTOM_MARGIN: i32 = 62;
+/// 16:9 시네마 자막: SUIT SemiBold 42px, 균형 2줄, 가운데 스모크드 글래스 카드.
+/// 최대 카드 폭 780 + 34×2 = 848px(x 536..1384)라 좌우 물컵과 마이크 LED(왼쪽 ≤ 462, 오른쪽 ≥ 1385)를 덮지 않는다.
+const SUB_PX: f32 = 42.0;
+const SUB_LINE_H: i32 = 56;
+const SUB_MAX_W: f32 = 780.0;
+const SUB_PAD_X: i32 = 34;
+/// 카드 위쪽 안 여백(화자 강조 바 포함).
+const SUB_PAD_TOP: i32 = 28;
+const SUB_PAD_BOTTOM: i32 = 20;
+/// 카드 아래 끝 = 1080 − 42 = 1038(유튜브 하단 바 위 안전 여백).
+const SUB_BOTTOM_MARGIN: i32 = 42;
+const SUB_CARD_BG: Rgb = hex(0x07080B);
+const SUB_CARD_ALPHA: u8 = 216;
+const SUB_CARD_BORDER: Rgb = hex(0xFBF7F0);
+const SUB_CARD_BORDER_ALPHA: u8 = 30;
+const SUB_CARD_RADIUS: i32 = 14;
+const SUB_MIN_CARD_W: i32 = 240;
 /// 돌리 끝에서 OLED 안을 고정 판으로 녹여 넘기는 프레임 수.
 const DOLLY_XFADE: u64 = 12;
 
@@ -418,7 +431,7 @@ impl Renderer {
         Ok(())
     }
 
-    /// 하단 46px 시네마 자막(hardsubs16x9가 켜졌을 때만).
+    /// 하단 42px 균형 2줄 시네마 자막을 스모크드 글래스 카드에 얹는다(hardsubs16x9가 켜졌을 때만).
     fn studio_subtitle(&mut self, c: &mut Canvas, sub: i32) {
         if !self.studio.as_ref().is_some_and(|s| s.cfg.hardsubs_16x9) {
             return;
@@ -429,26 +442,39 @@ impl Renderer {
         }
         let s = self.plan.subs[sub as usize].clone();
         let text = trim_sub_period(&s.text);
-        let lines = self.fonts.wrap(Face::Semi, SUB_PX, &text, SUB_MAX_W, 2);
+        let lines = self.fonts.wrap_balanced(Face::Semi, SUB_PX, &text, SUB_MAX_W);
         if lines.is_empty() {
             return;
         }
+        let card = self.studio_subtitle_card(&lines);
+        let widths: Vec<i32> = lines.iter().map(|l| self.fonts.measure(Face::Semi, SUB_PX, l).round() as i32).collect();
         let cx = self.w as i32 / 2;
-        let glyph_h = (SUB_PX * 1.18).round() as i32;
-        let last_top = self.h as i32 - SUB_BOTTOM_MARGIN - glyph_h;
-        let first_top = last_top - (lines.len() as i32 - 1) * SUB_LINE_H;
+        let first_top = card.y + SUB_PAD_TOP;
         let bar = match s.speaker {
             Some(Speaker::HostLeft) => AMBER,
             Some(Speaker::HostRight) => SBLUE,
             _ => WHITE,
         };
-        c.fill_rect(Rect::new(cx - 16, first_top - 22, 32, 2), bar);
-        for (i, l) in lines.iter().enumerate() {
-            let lw = self.fonts.measure(Face::Semi, SUB_PX, l).round() as i32;
+        c.blend_round_rect(card, SUB_CARD_RADIUS, SUB_CARD_BG, SUB_CARD_ALPHA);
+        c.blend_round_rect_border(card, SUB_CARD_RADIUS, SUB_CARD_BORDER, SUB_CARD_BORDER_ALPHA);
+        c.round_rect(Rect::new(cx - 22, card.y + 11, 44, 3), 1, bar);
+        for (i, (l, lw)) in lines.iter().zip(widths).enumerate() {
             let (x, y) = (cx - lw / 2, first_top + i as i32 * SUB_LINE_H);
-            self.fonts.draw_alpha(c, Face::Semi, SUB_PX, x, y + 2, BLACK, 150, l);
-            self.fonts.draw(c, Face::Semi, SUB_PX, x, y, WHITE, l);
+            self.fonts.draw_alpha(c, Face::Semi, SUB_PX, x, y + 2, BLACK, 185, l);
+            self.fonts.draw(c, Face::Semi, SUB_PX, x, y, INK, l);
         }
+    }
+
+    /// 자막 줄들을 담는 카드 사각형. 아래 끝은 고정(1038), 줄 수만큼 위로 자라고 폭은 가장 긴 줄에 맞춘다.
+    fn studio_subtitle_card(&mut self, lines: &[String]) -> Rect {
+        let max_lw = lines.iter().map(|l| self.fonts.measure(Face::Semi, SUB_PX, l).round() as i32).max().unwrap_or(0);
+        let glyph_h = (SUB_PX * 1.18).round() as i32;
+        let box_bottom = self.h as i32 - SUB_BOTTOM_MARGIN;
+        let last_top = box_bottom - SUB_PAD_BOTTOM - glyph_h;
+        let first_top = last_top - (lines.len().max(1) as i32 - 1) * SUB_LINE_H;
+        let card_y = first_top - SUB_PAD_TOP;
+        let card_w = (max_lw + SUB_PAD_X * 2).clamp(SUB_MIN_CARD_W, SUB_MAX_W as i32 + SUB_PAD_X * 2);
+        Rect::new(self.w as i32 / 2 - card_w / 2, card_y, card_w, box_bottom - card_y)
     }
 
     // ---------- 프레임마다 ----------
@@ -830,6 +856,43 @@ mod tests {
         r.render_frame(110, &mut rgb).unwrap(); // 3.67초 · 오른쪽 화자 · 큰 소리: 오른쪽만 켜짐
         assert!(px(&rgb, w, rx, ry)[0] > px(&pr, w, rx, ry)[0] + 40, "오른쪽 LED가 안 켜짐");
         assert_eq!(px(&rgb, w, lx, ly), px(&pr, w, lx, ly), "오른쪽 화자인데 왼쪽 LED가 켜짐");
+    }
+
+    #[test]
+    fn studio_subtitle_card_stays_between_leds_and_below_oled() {
+        let (mut r, _d) = studio_renderer(false, None);
+        let (w, h) = (r.w, r.h);
+        let (ll, lr) = {
+            let s = r.studio.as_ref().unwrap();
+            (s.led_left.as_ref().unwrap().rect, s.led_right.as_ref().unwrap().rect)
+        };
+        let long = "30% 정도가 동료 개발자가 아니라 밤새워 일한 자율형 AI 에이전트가 직접 짠 코드의 한 줄 한 줄이었다는 거예요".to_string();
+        for (text, want_lines) in [("짧게", 1usize), ("당장 어제였죠. 12월 2일에 7개 부처가 합동으로 글로벌 AI 전략적", 2), (long.as_str(), 2)] {
+            r.plan.subs[0].text = text.to_string();
+            let mut base = vec![30u8; w * h * 3];
+            let mut with = base.clone();
+            r.studio_subtitle(&mut Canvas::new(w, h, &mut base), -1);
+            r.studio_subtitle(&mut Canvas::new(w, h, &mut with), 0);
+            let lines = r.fonts.wrap_balanced(Face::Semi, SUB_PX, &trim_sub_period(text), SUB_MAX_W);
+            assert_eq!(lines.len(), want_lines, "{lines:?}");
+            let card = r.studio_subtitle_card(&lines);
+            assert!(card.x >= 536 && card.right() <= 1384, "{card:?}");
+            assert!(card.y >= 840 && card.bottom() == 1038, "{card:?}");
+            assert!(card.x >= ll.right() && card.right() <= lr.x, "LED와 겹침 {card:?} {ll:?} {lr:?}");
+            // 바뀐 픽셀은 모두 카드 안에 있고, 카드 가운데는 어두운 유리로 덮인다.
+            let (mut x0, mut y0, mut x1, mut y1) = (i32::MAX, i32::MAX, i32::MIN, i32::MIN);
+            for y in 0..h as i32 {
+                for x in 0..w as i32 {
+                    if px(&base, w, x as usize, y as usize) != px(&with, w, x as usize, y as usize) {
+                        (x0, y0, x1, y1) = (x0.min(x), y0.min(y), x1.max(x), y1.max(y));
+                    }
+                }
+            }
+            assert!(x0 >= card.x && x1 < card.right() && y0 >= card.y && y1 < card.bottom(), "카드 밖 픽셀 {x0},{y0}..{x1},{y1} {card:?}");
+            assert!(x0 >= 472 && x1 <= 1384 && y0 >= 840);
+            let lit = (card.y..card.bottom()).flat_map(|y| (card.x..card.right()).map(move |x| (x, y))).filter(|&(x, y)| px(&with, w, x as usize, y as usize)[0] > 200).count();
+            assert!(lit > 200, "글자 픽셀이 안 보임 {lit}");
+        }
     }
 
     #[test]
