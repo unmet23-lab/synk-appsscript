@@ -598,7 +598,7 @@ test('개발 서버: 흉내 모드 화면과 번들을 내준다', async () => {
 });
 
 // ── 실연동: SYNK-talk의 실제 서버 함수(createCommunityService) + PGlite 저장소에 웹 · 데스크톱 클라이언트를 바로 잇는다 ──
-const HAS_TALK = Boolean(process.env.SYNK_TALK_DIR);
+const LIVE = process.env.SYNK_TALK_DIR ? false : 'SYNK_TALK_DIR가 없어 건너뜀';
 const LIVE_BASE = 'https://synthetic.invalid/functions/v1';
 async function liveServer() {
   const talk = createRequire(path.join(process.env.SYNK_TALK_DIR, 'package.json'));
@@ -625,7 +625,7 @@ async function liveServer() {
   return { fx, fetcher, seen, setAdmins: ids => { adminIds = ids; } };
 }
 
-if (HAS_TALK) test('실연동(웹): 글 쓰기부터 내가 쓴 글까지 실제 서버 함수와 저장소로 돈다', async () => {
+test('실연동(웹): 글 쓰기부터 내가 쓴 글까지 실제 서버 함수와 저장소로 돈다', { skip: LIVE }, async () => {
   const { fx, fetcher, seen, setAdmins } = await liveServer();
   try {
     const author = await fx.member({ name: '단발머리 원장' }), helper = await fx.member({ name: '국밥집 사장' }), admin = await fx.member({ name: '운영자' });
@@ -720,7 +720,7 @@ if (HAS_TALK) test('실연동(웹): 글 쓰기부터 내가 쓴 글까지 실제
   } finally { await fx.close(); }
 });
 
-if (HAS_TALK) test('실연동(데스크톱): createSolioCommunity도 같은 서버 함수와 저장소로 같은 과정을 돈다', async () => {
+test('실연동(데스크톱): createSolioCommunity도 같은 서버 함수와 저장소로 같은 과정을 돈다', { skip: LIVE }, async () => {
   const { fx, fetcher, setAdmins } = await liveServer();
   const { createSolioCommunity } = createRequire(import.meta.url)(path.join(root, 'desktop/src/solio-community.cjs'));
   try {

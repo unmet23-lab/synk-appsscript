@@ -113,7 +113,7 @@ jobs:
       # 저마다 특정 파일이 있을 때만 켜진다. WORLD · 교사 앱 실제 브라우저 시험(11-03)이 읽는 파일까지 넣었다 — 목록은 SYNK-talk origin/master 판으로 시험을 돌려 실제 require · 읽기를 재서 정했고,
       # lib/world-v1-server.js 등 켜짐 조건 파일을 더하면 그 조건을 보는 다른 시험도 함께 켜지니 더하기 전에 찾는다(현장노트 시험_화면확인).
       - name: checkout SYNK-talk test inputs
-        if: ${{ vars.SYNK_TALK_CI == 'on' && (matrix.bundle == '루트' || matrix.bundle == 'desktop' || matrix.bundle == 'experiences') }}
+        if: ${{ vars.SYNK_TALK_CI == 'on' && (matrix.bundle == '루트' || matrix.bundle == '회사' || matrix.bundle == 'desktop' || matrix.bundle == 'experiences') }}
         uses: actions/checkout@v5
         with:
           repository: unmet23-lab/SYNK-talk
@@ -254,7 +254,7 @@ jobs:
       # 형제 저장소 자리의 시험 도구 — PC에서 형제 저장소의 node_modules가 하는 몫을 시험이 쓰는 꾸러미만으로 채운다(앱 의존성 Expo 등은 받지 않는다).
       # SYNK-talk 쪽(PGlite·postgres·postcss)은 그 저장소 lock의 판 그대로, parse5는 PC의 SYNK-website 판이다.
       - name: sibling repository test tools
-        if: ${{ matrix.bundle == '루트' || matrix.bundle == 'desktop' || matrix.bundle == 'experiences' }}
+        if: ${{ matrix.bundle == '루트' || matrix.bundle == '회사' || matrix.bundle == 'desktop' || matrix.bundle == 'experiences' }}
         env:
           BUNDLE: ${{ matrix.bundle }}
         run: |
@@ -287,8 +287,8 @@ jobs:
           # 운영 서버를 쓰지 않는 격리 fixture에서 실제 Linux flock의 120초 대기까지 확인한다.
           SYNK_TEST_REAL_BACKUP_LOCK_TIMEOUT: ${{ matrix.bundle == '회사' && '1' || '0' }}
           SYNK_ME2_QA_X11: ${{ matrix.bundle == 'experiences' && '1' || '0' }}
-          # 솔리오 커뮤니티 실연동 시험(실제 서버 함수 + PGlite)은 SYNK_TALK_DIR이 있을 때만 돈다. 없으면 건너뛰어 「등록되지 않은 조건부 제외」로 빨갛다.
-          SYNK_TALK_DIR: ${{ matrix.bundle == 'experiences' && vars.SYNK_TALK_CI == 'on' && format('{0}/SYNK-talk', github.workspace) || '' }}
+          # 솔리오 커뮤니티 실연동 시험(실제 서버 함수 + PGlite · 회사 묶음의 신고 사유 대조와 종단간 실연동 포함)은 SYNK_TALK_DIR이 있을 때만 돈다. experiences는 없으면 건너뛰어 「등록되지 않은 조건부 제외」로 빨갛다.
+          SYNK_TALK_DIR: ${{ (matrix.bundle == 'experiences' || matrix.bundle == '회사') && vars.SYNK_TALK_CI == 'on' && format('{0}/SYNK-talk', github.workspace) || '' }}
         run: |
           runner=(node)
           if [ "$BUNDLE" = "experiences" ]; then
