@@ -50,8 +50,6 @@ const SUB_CARD_BORDER: Rgb = hex(0xFBF7F0);
 const SUB_CARD_BORDER_ALPHA: u8 = 30;
 const SUB_CARD_RADIUS: i32 = 14;
 const SUB_MIN_CARD_W: i32 = 240;
-/// 돌리 끝에서 OLED 안을 고정 판으로 녹여 넘기는 프레임 수.
-const DOLLY_XFADE: u64 = 12;
 
 pub(super) struct Led {
     pub px: Vec<u8>,
@@ -572,10 +570,12 @@ impl Renderer {
         }
     }
 
-    /// 돌리 구간 전체 프레임: 돌리 영상 + 프레임별 OLED 사각형 안 큰 제목 + 방송 바 · 자막.
+    /// 돌리 구간 전체 프레임: 돌리 영상 위, 프레임별 소수 사각형에 고정 판의 완성된 OLED 화면을 리니어 라이트
+    /// 바이큐빅으로 줄여 얹는다(글자를 다시 그리지 않으므로 크기 계단 · 1px 떨림이 없다). 끝 프레임들은 사각형을
+    /// 고정 OLED 자리로 부드럽게 앉혀, 마지막 돌리 프레임의 OLED가 첫 고정 프레임과 픽셀까지 같다.
     pub(super) fn compose_dolly(&mut self, f: u64, key: u8, out: &mut [u8]) -> Result<(), String> {
         let fi = (f as usize).min(self.plan.timeline.chapter.len().saturating_sub(1));
-        let (ch, sp, sub) = (self.plan.timeline.chapter[fi] as usize, self.plan.timeline.speaker[fi], self.plan.timeline.sub[fi]);
+        let (ch, sub) = (self.plan.timeline.chapter[fi] as usize, self.plan.timeline.sub[fi]);
         let (rect, len, oled) = {
             let s = self.studio.as_mut().expect("studio");
             let oled = s.oled;
@@ -584,29 +584,18 @@ impl Renderer {
             out.copy_from_slice(fr);
             (d.rects[f as usize], d.len(), oled)
         };
+        let (target, settle) = dolly_target(rect, f, len, oled);
         let base = self.bases[&key].clone();
         let mut c = Canvas::new(self.w, self.h, out);
-        self.dolly_oled(&mut c, ch, sp, rect, oled);
-        // 마지막 몇 프레임: 화면이 고정 위치에 닿았으면 OLED 안을 고정 판 내용으로 녹여 넘긴다.
-        if f + DOLLY_XFADE >= len {
-            let near = (rect[0] - oled.x as f64).abs() < 2.0
-                && (rect[1] - oled.y as f64).abs() < 2.0
-                && (rect[2] - oled.w as f64).abs() < 2.0
-                && (rect[3] - oled.h as f64).abs() < 2.0;
-            if near {
-                // 두 판을 겹치면 글자가 이중으로 보이므로, 앞 절반은 돌리 제목을 OLED 바탕으로 지우고
-                // 뒤 절반은 고정 판을 떠오르게 한다(짧은 딥 투 블랙).
-                let phase = f + DOLLY_XFADE + 1 - len; // 1..=DOLLY_XFADE
-                let span = DOLLY_XFADE + 1;
-                let a_out = ((phase * 2 * 255) / span).min(255) as u32;
-                let a_in = ((phase * 2).saturating_sub(span) * 255 / span).min(255) as u32;
-                let (x0, x1) = (oled.x.max(0) as usize, (oled.right() as usize).min(self.w));
-                for y in oled.y.max(0) as usize..(oled.bottom() as usize).min(self.h) {
-                    let i0 = (y * self.w + x0) * 3;
-                    let i1 = (y * self.w + x1) * 3;
-                    for (k, (d, b)) in c.px[i0..i1].iter_mut().zip(&base[i0..i1]).enumerate() {
-                        *d = mix(mix(*d, OLED_BG[k % 3], a_out), *b, a_in);
-                    }
+        c.blit_region_bicubic_linear(&base, self.w, self.h, oled, target);
+        if settle > 0.0 && settle < 1.0 {
+            // 마지막 정착 구간: 바이큐빅의 아주 옅은 번짐을 고정 판의 원본 픽셀로 서서히 넘겨, 끝에서 선명도가 툭 바뀌지 않게 한다.
+            let a = (settle * 255.0).round() as u32;
+            let (x0, x1) = (oled.x.max(0) as usize, (oled.right().max(0) as usize).min(self.w));
+            for y in oled.y.max(0) as usize..(oled.bottom().max(0) as usize).min(self.h) {
+                let (i0, i1) = ((y * self.w + x0) * 3, (y * self.w + x1) * 3);
+                for (d, b) in c.px[i0..i1].iter_mut().zip(&base[i0..i1]) {
+                    *d = mix(*d, *b, a);
                 }
             }
         }
@@ -621,45 +610,31 @@ impl Renderer {
         }
         Ok(())
     }
+}
 
-    /// 와이드 화면에서도 읽히는 큼직한 제목 한 덩어리(OLED 너비 비례).
-    fn dolly_oled(&mut self, c: &mut Canvas, ch: usize, sp: Speaker, rect: [f64; 4], oled: Rect) {
-        let x0 = rect[0].round() as i32;
-        let y0 = rect[1].round() as i32;
-        let r = Rect::new(x0, y0, (rect[0] + rect[2]).round() as i32 - x0, (rect[1] + rect[3]).round() as i32 - y0);
-        c.fill_rect(r, OLED_BG);
-        let s = (rect[2] / oled.w.max(1) as f64).clamp(0.2, 2.0);
-        let q = |v: f64| ((v * s * 2.0).round() / 2.0) as f32; // 0.5px 단위로 맞춰 글리프 캐시를 묶는다
-        let (tp, sp_px) = (q(64.0), q(30.0));
-        let pad = (54.0 * s).round() as i32;
-        let maxw = (r.w - pad * 2).max(10) as f32;
-        let chap = self.plan.chapters[ch].clone();
-        let lines = self.fonts.wrap(Face::Bold, tp, &chap.title, maxw, 2);
-        let sub = chap.subtitle.clone().map(|t| t.trim().to_string()).filter(|t| !t.is_empty()).map(|t| self.fonts.ellipsize(Face::Semi, sp_px, &t, maxw));
-        let accent_h = ((3.0 * s).round() as i32).max(2);
-        let accent_w = (64.0 * s).round() as i32;
-        let gap1 = (24.0 * s).round() as i32;
-        let line_h = (tp * 1.25).round() as i32;
-        let gap2 = (20.0 * s).round() as i32;
-        let block = accent_h + gap1 + lines.len() as i32 * line_h + sub.as_ref().map_or(0, |_| gap2 + (sp_px * 1.3).round() as i32);
-        let x = r.x + pad;
-        let mut y = r.y + (r.h - block) / 2;
-        match sp {
-            Speaker::HostShared => {
-                c.fill_rect(Rect::new(x, y, accent_w / 2, accent_h), AMBER);
-                c.fill_rect(Rect::new(x + accent_w / 2, y, accent_w - accent_w / 2, accent_h), SBLUE);
-            }
-            _ => c.fill_rect(Rect::new(x, y, accent_w, accent_h), accent(sp)),
-        }
-        y += accent_h + gap1;
-        for l in &lines {
-            self.fonts.draw(c, Face::Bold, tp, x, y, INK, l);
-            y += line_h;
-        }
-        if let Some(t) = sub {
-            self.fonts.draw(c, Face::Semi, sp_px, x, y + gap2, hex(0xCFCAC1), &t);
-        }
+/// 돌리 끝에서 사각형을 고정 OLED 자리로 앉히는 프레임 수.
+const DOLLY_SETTLE: u64 = 10;
+
+/// 프레임 f의 돌리 사각형과 정착 정도(0 = 영상 그대로, 1 = 고정 OLED와 정확히 같음).
+/// 끝 DOLLY_SETTLE 프레임 동안 사각형이 고정 자리와 2px 안이면 smoothstep으로 고정 자리에 붙인다.
+fn dolly_target(rect: [f64; 4], f: u64, len: u64, oled: Rect) -> ([f64; 4], f64) {
+    let o = [oled.x as f64, oled.y as f64, oled.w as f64, oled.h as f64];
+    if len <= DOLLY_SETTLE || f + DOLLY_SETTLE < len {
+        return (rect, 0.0);
     }
+    if rect.iter().zip(&o).any(|(r, v)| (r - v).abs() >= 2.0) {
+        return (rect, 0.0);
+    }
+    let u = (f + DOLLY_SETTLE + 1 - len) as f64 / DOLLY_SETTLE as f64; // 1/N..=1
+    let t = u * u * (3.0 - 2.0 * u);
+    if t >= 1.0 {
+        return (o, 1.0);
+    }
+    let mut r = rect;
+    for (v, ov) in r.iter_mut().zip(&o) {
+        *v += (ov - *v) * t;
+    }
+    (r, t)
 }
 
 #[cfg(test)]
@@ -771,6 +746,15 @@ mod tests {
                     assert_eq!(px(&rgb, w, x, y), px(&plate_left, w, x, y), "({x},{y})");
                 }
                 assert!(px(&last_dolly, w, 100, 500) != px(&plate_left, w, 100, 500), "돌리 프레임이 플레이트와 같음(시험 전제)");
+                // 마지막 돌리 프레임의 OLED 안은 첫 고정 프레임과 픽셀까지 같다(점프 · 깜박임 없음).
+                let o = r.studio.as_ref().unwrap().oled;
+                let mut diff = 0usize;
+                for y in o.y as usize..o.bottom() as usize {
+                    for x in o.x as usize..o.right() as usize {
+                        diff += (px(&rgb, w, x, y) != px(&last_dolly, w, x, y)) as usize;
+                    }
+                }
+                assert_eq!(diff, 0, "돌리 끝 → 고정 판 OLED 픽셀 차이");
             }
         }
         assert!(r.studio.as_ref().unwrap().dolly.as_ref().unwrap().opens >= 3, "뒤로 가기에서 디코더를 다시 열지 않음");
@@ -920,5 +904,37 @@ mod tests {
         assert!(mk("small_plate.png", "led_left.png").unwrap().contains("plateLeft"));
         assert!(mk("plate_left.png", "small_led.png").unwrap().contains("ledLeft"));
         assert!(mk("plate_left.png", "led_left.png").is_none());
+    }
+
+    #[test]
+    fn dolly_target_settles_smoothly_onto_oled() {
+        let oled = Rect::new(477, 178, 966, 544);
+        let len = 150u64;
+        // 실제 파일럿처럼 끝이 966.921×543.893 근처에서 멈추는 사각형.
+        let raw = |f: u64| {
+            let t = (f as f64 / (len - 1) as f64).min(1.0);
+            let k = 1.0 - (1.0 - t).powi(3);
+            [597.4 + (477.3 - 597.4) * k, 268.1 + (178.2 - 268.1) * k, 725.185 + (966.921 - 725.185) * k, 409.343 + (543.893 - 409.343) * k]
+        };
+        // 정착 전에는 영상 사각형 그대로.
+        assert_eq!(dolly_target(raw(10), 10, len, oled), (raw(10), 0.0));
+        assert_eq!(dolly_target(raw(139), 139, len, oled).1, 0.0);
+        // 마지막 프레임은 고정 OLED와 정확히 같다.
+        let (last, t) = dolly_target(raw(len - 1), len - 1, len, oled);
+        assert_eq!(t, 1.0);
+        assert_eq!(last, [477.0, 178.0, 966.0, 544.0]);
+        // 프레임 사이 이동량은 작고(0.5px 미만) 정착 정도는 단조 증가.
+        let mut prev = dolly_target(raw(len - 12), len - 12, len, oled);
+        for f in len - 11..len {
+            let cur = dolly_target(raw(f), f, len, oled);
+            assert!(cur.1 >= prev.1);
+            for i in 0..4 {
+                assert!((cur.0[i] - prev.0[i]).abs() < 0.5, "프레임 {f} 축 {i}: {} → {}", prev.0[i], cur.0[i]);
+            }
+            prev = cur;
+        }
+        // 고정 자리와 2px 넘게 떨어지면 억지로 끌어당기지 않는다.
+        let far = [400.0, 178.0, 966.0, 544.0];
+        assert_eq!(dolly_target(far, len - 1, len, oled), (far, 0.0));
     }
 }
