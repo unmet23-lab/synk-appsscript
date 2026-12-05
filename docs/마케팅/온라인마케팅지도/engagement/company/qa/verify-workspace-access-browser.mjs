@@ -57,16 +57,24 @@ async function session(user,viewport={width:1440,height:900}){
   page.on('response',response=>{if(response.status()>=400&&['image','font','script','stylesheet'].includes(response.request().resourceType()))report.assets.push({path:new URL(response.url()).pathname,status:response.status()});});
   return {context,page};
 }
-async function openTools(page){await page.locator('#ws-tools-toggle').click();await page.locator('#ws-tools-drawer').waitFor({state:'visible'});}
+// 서랍은 다음 화면 갱신(requestAnimationFrame)에 첫 칸으로 초점을 옮긴다. 컴퓨터가 바쁠 때도 그 뒤에 재도록 초점이 들어올 때까지 기다린다
+async function openTools(page){await page.locator('#ws-tools-toggle').click();await page.locator('#ws-tools-drawer').waitFor({state:'visible'});await page.waitForFunction(()=>document.getElementById('ws-tools-drawer')?.contains(document.activeElement),null,{timeout:5000});}
 // 넓은 화면(761px 이상)은 왼쪽 메뉴(.ws-side)가, 휴대폰은 아래 탭 「더보기」 시트가 같은 탭 집합을 연다.
 async function sideVisible(page){return page.locator('.ws-side').isVisible();}
+// 12-05 젤리 유리 독: 회사 안내 · 관리 묶음 · 범위 · 바탕은 독 아래 「관리(더보기)」 창 안에 있다.
+async function openSideFoot(page){const more=page.locator('.ws-side .ws-side-more');if(!await more.isVisible()||await more.getAttribute('aria-expanded')==='true')return;await more.click();await page.locator('.ws-side-foot').waitFor({state:'visible'});}
+async function closeSideFoot(page){const more=page.locator('.ws-side .ws-side-more');if(await more.getAttribute('aria-expanded')!=='true')return;await page.keyboard.press('Escape');await page.locator('.ws-side-foot').waitFor({state:'hidden'});}
 async function visibleTabs(page){
-  if(await sideVisible(page))return page.locator('.ws-side [data-tab]').evaluateAll((nodes,primary)=>[...new Set(nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.tab).filter(tab=>primary.includes(tab)))].sort(),primary);
+  if(await sideVisible(page)){
+    await openSideFoot(page);
+    const tabs=await page.locator('.ws-side [data-tab]').evaluateAll((nodes,primary)=>[...new Set(nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.tab).filter(tab=>primary.includes(tab)))].sort(),primary);
+    await closeSideFoot(page);return tabs;
+  }
   await openTools(page);
   const tabs=await page.locator('#ws-tools-drawer [data-tab]').evaluateAll((nodes,primary)=>[...new Set(nodes.filter(node=>node.getClientRects().length).map(node=>node.dataset.tab).filter(tab=>primary.includes(tab)))].sort(),primary);
   await page.keyboard.press('Escape');await page.locator('#ws-tools-drawer').waitFor({state:'hidden'});return tabs;
 }
-async function navigate(page,tab){if(await sideVisible(page)){await page.locator('.ws-side [data-tab="'+tab+'"]').first().click();return;}await openTools(page);await page.locator('#ws-tools-drawer [data-tab="'+tab+'"]').first().click();}
+async function navigate(page,tab){if(await sideVisible(page)){const link=page.locator('.ws-side .ws-side-link[data-tab="'+tab+'"]').first();if(!await link.isVisible())await openSideFoot(page);await link.click();return;}await openTools(page);await page.locator('#ws-tools-drawer [data-tab="'+tab+'"]').first().click();}
 async function shot(page,name){await page.screenshot({path:join(output,name),fullPage:true});report.shots.push(name);}
 async function fillInvite(page,name,email){
   await page.locator('#main [data-action="invite"]').first().click();
@@ -127,7 +135,7 @@ try{
     check(key+' bare entry opens the assigned workspace',await page.locator('.synk-workspace').getAttribute('data-view')===expectedTab);
     if(expectedTab!=='home')check(key+' only loads writing assets on the employee home',(await staffStoryFiles(page)).length===0);
     if(expectedSection)check(key+' starts with customer assignments',await page.evaluate(()=>wr.view)===expectedSection);
-    await page.locator('.ws-side-brand[data-tab="home"]').click();await page.locator('#ws-office').waitFor();
+    await page.locator('.ws-side-link[data-tab="home"]').click();await page.locator('#ws-office').waitFor();
     check(key+' explicit return stays on the assignment board',await page.locator('.synk-workspace').getAttribute('data-view')==='home');
     if(key==='shift'){
       const create=page.locator('#staff-stories-root [data-action="ss-new"]:enabled');
@@ -192,7 +200,7 @@ try{
   const adminSession=await session(admin),adminPage=adminSession.page;
   await adminPage.goto(base+'/?tab=members');await adminPage.locator('.organization-page').waitFor();
   await adminPage.locator('[data-org-filter="query"]').fill('shift');
-  check('Turkish locale still finds ASCII SHIFT memberships',await adminPage.locator('.org-table tbody tr').count()===4);
+  check('Turkish locale still finds ASCII SHIFT memberships',await adminPage.locator('.org-results .org-tag').count()===4);
   const group=adminPage.getByRole('group',{name:'소속 회사로 직원 찾기'});check('company card group has an accessible name',await group.count()===1);
   await adminPage.locator('[data-org-filter="query"]').fill('');
   const invite=await fillInvite(adminPage,'합성 새 겸임 직원','invited@example.test');

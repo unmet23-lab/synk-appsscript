@@ -58,7 +58,8 @@ try{
   await page.locator('#messenger-frame').evaluate(frame=>{frame.dataset.qaIdentity='retained-frame';frame.contentWindow.__layoutQaLifetime='retained-document';});
   // 넓은 화면은 왼쪽 메뉴, 휴대폰(760px 이하)은 아래 탭의 「더보기」 시트(#ws-tools-drawer)로 옮겨 다닌다.
   const openTools=async()=>{await page.locator('#ws-tools-toggle').click();await page.locator('#ws-tools-drawer').waitFor({state:'visible'});};
-  const navigate=async tab=>{const side=page.locator('.ws-side [data-tab="'+tab+'"]').first();if(await side.isVisible())await side.click();else{await openTools();await page.locator('#ws-tools-drawer [data-tab="'+tab+'"]').first().click();}};
+  // 12-05 젤리 유리 독: 회사 안내 · 관리 묶음은 독 아래 「관리(더보기)」 창을 먼저 연다
+  const navigate=async tab=>{const side=page.locator('.ws-side .ws-side-link[data-tab="'+tab+'"]').first();const more=page.locator('.ws-side .ws-side-more');if(!await side.isVisible()&&await more.isVisible()){await more.click();await page.locator('.ws-side-foot').waitFor({state:'visible'});}if(await side.isVisible())await side.click();else{await openTools();await page.locator('#ws-tools-drawer [data-tab="'+tab+'"]').first().click();}};
   await navigate('home');await page.locator('#ws-office').waitFor();
   await navigate('messenger');await messenger.locator('#composer-input').waitFor({state:'visible'});
   check('same iframe survives navigation',await page.locator('#messenger-frame').getAttribute('data-qa-identity')==='retained-frame');
@@ -106,7 +107,7 @@ try{
   }
   // A real changing state response must retain the current scroll and an active search draft.
   await page.setViewportSize({width:1440,height:900});
-  await page.goto(base+'/?tab=members');await page.locator('.org-table tbody tr').first().waitFor();
+  await page.goto(base+'/?tab=members');await page.locator('.org-results .org-tag').first().waitFor();
   const scrollBefore=await page.evaluate(()=>{const main=document.querySelector('main'),scroll=main.scrollHeight>main.clientHeight+2?main:document.scrollingElement;scroll.scrollTop=Math.min(600,scroll.scrollHeight-scroll.clientHeight);return {kind:scroll===main?'main':'document',top:scroll.scrollTop};});
   check('people list has a meaningful scroll position',scrollBefore.top>200);
   const changed=people.at(-1);app.store.put('users',changed.id,{...app.store.get('users',changed.id),name:'합성 직원 29 갱신'});

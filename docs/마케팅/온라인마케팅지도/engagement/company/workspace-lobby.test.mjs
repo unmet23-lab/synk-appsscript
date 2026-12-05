@@ -62,7 +62,9 @@ test('every rule stays under the workspace, sign-in, loading or teaching shell',
 test('the skin is the last stylesheet, the server serves it, and its fonts are files the server already serves', () => {
   const html = read('./public/index.html'), server = read('./server.mjs');
   const links = [...html.split('</head>')[0].matchAll(/<link rel="stylesheet" href="([^"]+)">/g)].map(m => m[1]);
-  assert.equal(links.at(-1), '/workspace-lobby.css');
+  // 12-05: 젤리 유리 겉(workspace-jelly.css)이 로비 겉 바로 뒤에 읽혀 로비의 재료를 그대로 쓴다
+  assert.deepEqual(links.slice(-2), ['/workspace-lobby.css', '/workspace-jelly.css']);
+  assert.ok(server.includes("'/workspace-jelly.css':['public/workspace-jelly.css','text/css; charset=utf-8']"));
   assert.ok(server.includes("'/workspace-lobby.css':['public/workspace-lobby.css','text/css; charset=utf-8']"));
   for (const font of ['NotoSerifKR-300.woff2', 'NotoSerifDisplay-Light-latin.woff2']) {
     assert.ok(css.includes(`url('/pulse-app/assets/${font}')`), font);
@@ -168,7 +170,7 @@ test('the picker is three radio swatches, starts before the first paint, and rem
   const html = read('./public/index.html'), server = read('./server.mjs'), ws = read('./public/workspace.js');
   assert.ok(html.split('</head>')[0].includes('<script src="/workspace-theme.js"></script>'), 'loaded in <head>');
   assert.ok(server.includes("'/workspace-theme.js':['public/workspace-theme.js','text/javascript; charset=utf-8']"));
-  assert.ok(ws.includes("${workspaceThemePick('side')}${me}"), 'side menu, above the account');
+  assert.ok(ws.includes("${scope}${workspaceThemePick('side')}</div></nav>"), 'side menu: the 관리 window under the dock (12-05 jelly glass)');
   assert.ok(ws.includes("계정과 기기</div>${workspaceThemePick('drawer')}"), 'phone: the 더보기 sheet');
 
   const vm = await import('node:vm');

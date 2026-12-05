@@ -303,8 +303,10 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   const slot=f.element('section');slot.id='wa-mine-work';f.nodes.set('wa-mine-work',slot);
   const initialHtml=f.run('marinHomePage()');
   // 11-25 사무실: 방에는 수를 붙이지 않는다(설계 13절). 받기 전에는 「확인하고 있어요」를 보이고 0이라고 말하지 않는다.
-  assert.match(initialHtml,/data-room="shift" data-action="ws-inbox" aria-label="SHIFT AI 강의실 · 이 방의 일 보기"/);
-  assert.match(initialHtml,/data-room="path" data-action="ws-inbox" aria-label="PATH 유학 상담실 · 이 방의 일 보기"/);
+  // 12-05 젤리 유리: 방 선반은 누르면 그 방 카드만 남기고, 받기 전에는 장수를 말하지 않고 일을 마친 모습으로도 두지 않는다.
+  assert.match(initialHtml,/data-room="shift" data-wj="room" data-play="rest" aria-pressed="false" aria-label="SHIFT AI 강의, 확인하고 있어요"/);
+  assert.match(initialHtml,/data-room="path" data-wj="room" data-play="rest" aria-pressed="false" aria-label="PATH 유학 상담, 확인하고 있어요"/);
+  assert.doesNotMatch(initialHtml,/남은 카드 없음|data-room="(?:shift|path)"[^>]*data-play="end"/);
   assert.match(initialHtml,/내 차례를 확인하고 있어요/);
   assert.doesNotMatch(initialHtml,/지금 손댈 일이 없어요|내 차례 없음/);
   await tick();
@@ -337,7 +339,7 @@ test('SHIFT and PATH staff load personal open schedules immediately on home with
   assert.doesNotMatch(slot.innerHTML,/javascript:alert/);
   assert.doesNotMatch(slot.innerHTML,new RegExp(`data-work-id="${WORK_UUID_3}"`));
   // 11-24 사무실: 범위를 고르면 방 수도 그 회사 일정만 센다(지난 6 + 오늘 1 = SHIFT 7, PATH는 다음 주 · 날짜 미정뿐이라 0).
-  f.run("wa.company='SHIFT'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'shift')"),7);assert.match(f.run('marinHomePage()'),/모두 <span class="ws-num">7<\/span>개/);assert.doesNotMatch(f.run('marinHomePage()'),/다음 주 정착 상담/);
+  f.run("wa.company='SHIFT'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'shift')"),7);assert.match(f.run('marinHomePage()'),/오늘 넘길 카드는<span class="sr-only"> <span class="ws-num">7<\/span>장이에요/);assert.doesNotMatch(f.run('marinHomePage()'),/다음 주 정착 상담/);
   f.run("wa.company='PATH'");assert.equal(f.run("wsRoomCount(workspaceTurnModel(),'path')"),0);assert.match(f.run('marinHomePage()'),/내 차례를 확인하고 있어요/,'메신저를 아직 읽는 중이라 「없어요」라고 하지 않는다');assert.doesNotMatch(f.run('marinHomePage()'),/오늘 자동화 실습 강의/);
   assert.equal(f.requests.length,1,'switching scope reuses stamped personal schedule without extra GETs');
 });
@@ -781,7 +783,7 @@ test('every membership reaches exactly the frozen drawer destinations: 1440 thro
   assert.doesNotMatch(member.run('workspaceSideNav(false)'),/data-tab="admin"|data-tab="tips"/);
   assert.match(admin.dialog(),/data-action="invite"[\s\S]*data-action="wa-invites"/);assert.doesNotMatch(member.dialog(),/data-action="invite"|data-action="wa-invites"/);
   // 회사 안내는 모든 직원에게, 관리 묶음 밖에.
-  assert.match(member.run('workspaceSideNav(false)'),/<div class="ws-side-foot"><ul class="ws-side-list"><li><a class="ws-side-link" href="\/\?tab=handbook"/);
+  assert.match(member.run('workspaceSideNav(false)'),/<div class="ws-side-foot"[^>]*><ul class="ws-side-list"><li><a class="ws-side-link" href="\/\?tab=handbook"/);
 });
 
 test('account menu 내 할 일 and 저장한 메시지 close the dialog and operate the messenger',()=>{
@@ -845,8 +847,12 @@ test('room counts add up to the inbox total; SNS reviews stay in 알아 둘 것 
   for(const room of rooms){f.context.room=room;f.run('workspaceInbox.room=room');assert.equal(f.run('wsInboxItems(workspaceTurnModel()).items.length'),f.run('wsRoomCount(workspaceTurnModel(),room)'),room);}
   assert.equal(model.items.some(item=>item.group==='sns'),false,'SNS reviews are never counted as my turn');
   assert.deepEqual(model.notes.filter(note=>note.group==='sns').map(note=>note.room).sort(),['desk','lab'],'SNS notes go to the LAB room by account, others to the desk');
-  assert.match(f.run('wsOfficeTurnHtml(workspaceTurnModel()).lead'),new RegExp(`모두 <span class="ws-num">${model.total}</span>개`),'the 1순위 card shows the same total');
-  assert.doesNotMatch(f.run('wsOfficeRoomsHtml()'),/ws-pill|내 차례 \d/,'the office picture carries no counts (설계 13절)');
+  // 12-05 젤리 유리: 인사와 큰 장수가 같은 수를 말하고, 방 선반 이름 옆 장수를 모두 더하면 그 수가 된다.
+  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),new RegExp(`<span class="ws-num">${model.total}</span>장이에요`),'the hello shows the same total');
+  assert.equal(f.run('wsOfficeCount(workspaceTurnModel())'),model.total,'the big count shows the same total');
+  const shelf=f.run('wsOfficeRoomsHtml()');
+  assert.equal([...shelf.matchAll(/<b>(\d+)장<\/b>/g)].reduce((total,match)=>total+Number(match[1]),0),model.total,'the shelf counts add up to the same total');
+  assert.doesNotMatch(shelf,/ws-pill|내 차례 \d/,'the shelf carries no old pills');
   assert.equal(f.run('workspaceTurnTotal()'),model.total,'the menu badge shows the same total');
 });
 
@@ -991,12 +997,14 @@ test('11-25 한 번에 처리: 모든 내 차례를 한 줄로 세운다 — 고
   assert.equal(why['work:w1'],'오늘 일정');
   const short=day(3).slice(5).split('-').map(Number).join('.');
   assert.equal(why['chat:t3'],`${short}까지`,'이번 주 기한은 「오늘 안에」로 부르지 않는다(카본 H2)');
-  // 첫 화면: 1순위 한 장 · 단추 하나 · 2순위부터 세 장(그 카드 뒤에 머리 줄로 겹친다, 11-26 로비 겉) · 나머지는 수로만.
+  // 첫 화면(12-05 젤리 유리): 1순위가 맨 앞 카드이고 그 뒤에 세 장이 머리만 겹친다(다섯째 장은 넘길 때 들어올 자리). 나머지는 수로만.
   const office=f.run('wsOfficeTurnHtml(workspaceTurnModel())');
-  assert.match(office.lead,/1순위[\s\S]*편집본 확인[\s\S]*data-action="ws-queue-start"[\s\S]*1순위부터 처리/);
-  assert.equal([...office.rest.matchAll(/data-action="ws-queue-open"/g)].length,3);
-  assert.match(office.rest,/그 밖에 <span class="ws-num">5<\/span>개/);
-  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/처리할 일이 <span class="ws-num">9<\/span>개 있어요/);
+  assert.match(office.lead,/^<li class="wj-card" data-key="client:c1" data-room="pulse" data-at="0">/);
+  assert.deepEqual([...office.lead.matchAll(/<li class="wj-card" data-key="([^"]+)"[^>]*data-at="(\d)"/g)].map(match=>`${match[2]}:${match[1]}`),['0:client:c1','1:client:c3','2:chat:t2','3:chat:t1','4:work:w2']);
+  assert.match(office.lead,/data-at="0">[\s\S]*?<h2 class="wj-title">편집본 확인<\/h2>/);
+  assert.match(office.lead,/<span>학원 광고, 고객이 기다려요<\/span>/,'the card flag says why in plain words and leaves the date to the card head');
+  assert.match(office.rest,/그 밖에 <span class="ws-num">5<\/span>장 더 있어요/);
+  assert.match(f.run('wsHelloHtml(workspaceTurnModel())'),/오늘 넘길 카드는<span class="sr-only"> <span class="ws-num">9<\/span>장이에요/);
 });
 
 test('11-25 「1순위부터 처리」는 1순위를 연 채로 받은편지함을 열고, 건너뛰기는 그 일을 줄 끝으로, 고른 시안 뒤에는 「다음 일」 하나로 넘어간다',async()=>{
