@@ -1,22 +1,17 @@
 {
  "tool": "tools/나레이션굽기.mjs",
  "id": "m5b",
- "text": "도착, 했어?",
- "dur": 1.009,
+ "text": "도착했어…?",
+ "dur": 0.987,
  "words": [
   {
-   "text": "도착,",
+   "text": "도착했어…?",
    "start": 0.02,
-   "end": 0.446
-  },
-  {
-   "text": "했어?",
-   "start": 0.548,
-   "end": 1.009
+   "end": 0.987
   }
  ],
  "source": {
-  "key": "942dba4e50b5bca330ff58c4e09d4158",
+  "key": "720117de542c5376243dca54956c9922",
   "voice": {
    "id": "tc_666a9871abcf27a5169850d0",
    "name": "소진"
@@ -26,11 +21,11 @@
    "lang": "ko",
    "emotion": "smart",
    "intensity": 1,
-   "tempo": 0.8,
-   "seed": 6709,
+   "tempo": 0.85,
+   "seed": 7019,
    "lufs": -16,
    "voiceId": "tc_666a9871abcf27a5169850d0",
-   "prev": "같은 문자를 한 번 더, 낮은 목소리로 낱말마다 또박또박 천천히 읽는다. 끝을 아주 살짝만 올린다.",
+   "prev": "같은 문자를 한 번 더, 마음이 뭉클해져서 낮고 조용한 목소리로 천천히 혼잣말처럼 읽는다. 끝을 거의 올리지 않는다.",
    "next": ""
   },
   "speed": 1,
@@ -42,6 +37,6 @@
   "limit": 0.89,
   "clippedSource": 0,
   "clippedOut": 0,
-  "topPitchHz": 440
+  "topPitchHz": 489
  }
 }

@@ -4,7 +4,7 @@
 import React from 'react';
 import { AbsoluteFill, Audio, Easing, getStaticFiles, Img, interpolate, OffthreadVideo, Sequence, staticFile, useCurrentFrame } from 'remotion';
 import { EN, KO } from '../lib/fonts';
-import { Chat, CHATS, CUTS, Cut, FILM, FPS, fr, HEADS, MEANING, NAMETAG, SAYS, SCENE_FROM, SCENE_TO, SFX, VO } from './data';
+import { Chat, CHATS, CUTS, Cut, FILM, FPS, fr, HEADS, MEANING, SAYS, SCENE_FROM, SCENE_TO, SFX, VO } from './data';
 import { 말풍선 } from './말풍선';
 
 export { FPS };
@@ -59,12 +59,15 @@ const Heads: React.FC = () => {
         style={{
           background: 드라마 ? 'linear-gradient(180deg, #8E1F5B 0%, #5E1240 100%)' : '#1F7A4D',
           border: 드라마 ? '6px solid #E9C46A' : '6px solid #FFFFFF',
-          borderRadius: 드라마 ? 22 : 999,
+          borderRadius: 드라마 ? 22 : h.둘째 ? 36 : 999,
           padding: 드라마 ? '14px 44px 18px' : '12px 48px 16px',
           boxShadow: '0 12px 24px rgba(0,0,0,0.4)',
         }}
       >
-        <span style={{ fontFamily: EN, fontWeight: 800, fontStyle: 드라마 ? 'italic' : 'normal', fontSize: 66, color: 드라마 ? '#FFE9B0' : '#FFFFFF', whiteSpace: 'nowrap', letterSpacing: 드라마 ? 1 : 0 }}>{h.t}</span>
+        <div style={{ textAlign: 'center' }}>
+          <span style={{ fontFamily: EN, fontWeight: 800, fontStyle: 드라마 ? 'italic' : 'normal', fontSize: 66, color: 드라마 ? '#FFE9B0' : '#FFFFFF', whiteSpace: 'nowrap', letterSpacing: 드라마 ? 1 : 0 }}>{h.t}</span>
+          {h.둘째 ? <div style={{ fontFamily: EN, fontWeight: 700, fontSize: 46, color: '#E8FFF1', lineHeight: 1.2, whiteSpace: 'nowrap' }}>{h.둘째}</div> : null}
+        </div>
       </div>
     </div>
   );
@@ -113,25 +116,6 @@ const Meaning: React.FC = () => {
   );
 };
 
-// 이름표 — 크림 알약에 짙은 글, 아래로 향한 작은 세모가 인물을 가리킨다(이모지 없음 — 교훈 P34)
-const NameTag: React.FC = () => {
-  const frame = useCurrentFrame();
-  if (frame < fr(NAMETAG.at) || frame >= fr(NAMETAG.to)) return null;
-  const p = pop(frame, NAMETAG.at);
-  const o = interpolate(frame, [fr(NAMETAG.to) - 4, fr(NAMETAG.to)], [1, 0], clamp);
-  const { x, y, 화살x, 화살y } = NAMETAG;
-  return (
-    <AbsoluteFill style={{ opacity: Math.min(1, p * 1.5) * o }}>
-      <svg width={1080} height={1920} style={{ position: 'absolute', left: 0, top: 0 }}>
-        <polygon points={`${화살x},${화살y} ${화살x - 20},${y + 30} ${화살x + 20},${y + 30}`} fill="#FFF8EC" stroke={INK} strokeWidth={4} strokeLinejoin="round" />
-      </svg>
-      <div style={{ position: 'absolute', left: x, top: y - 42, transform: `translateX(-50%) scale(${0.9 + 0.1 * p})`, background: '#FFF8EC', border: `5px solid ${INK}`, borderRadius: 999, padding: '10px 34px 14px', boxShadow: '0 8px 16px rgba(0,0,0,0.3)', whiteSpace: 'nowrap' }}>
-        <span style={{ fontFamily: EN, fontWeight: 800, fontSize: 50, color: INK }}>{NAMETAG.t}</span>
-      </div>
-    </AbsoluteFill>
-  );
-};
-
 const Sound: React.FC<{ from: number; to: number; music: boolean }> = ({ from, to, music }) => (
   <>
     {music ? <Audio src={staticFile('bgm.wav')} volume={(i) => MASTER * 0.16 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(to - from)} /> : null}
@@ -160,7 +144,6 @@ export const Film: React.FC = () => (
   <AbsoluteFill style={{ backgroundColor: '#1d1712' }}>
     <Cuts />
     <Heads />
-    <NameTag />
     {SAYS.map((s, i) => <말풍선 key={i} w={s} />)}
     {CHATS.map((c, i) => <ChatBox key={i} c={c} />)}
     <Meaning />

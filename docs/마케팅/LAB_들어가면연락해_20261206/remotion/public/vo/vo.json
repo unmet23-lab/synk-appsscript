@@ -15,7 +15,7 @@
   "seed": 6401,
   "lufs": -16
  },
- "made": "2026-12-05T20:51:18.652Z",
+ "made": "2026-12-05T21:58:26.530Z",
  "lines": [
   {
    "id": "k1",
@@ -47,10 +47,10 @@
   {
    "id": "r1b",
    "text": "들어가면, 연락해.",
-   "dur": 2.112,
-   "syllablesPerSec": 3.31,
+   "dur": 1.792,
+   "syllablesPerSec": 3.91,
    "src": "r1b.wav",
-   "key": "6aa17f68f8f0bf9b971b87af2c0ae9a2",
+   "key": "3425056622044240a5138098d0ceb178",
    "words": 2
   },
   {
@@ -91,12 +91,12 @@
   },
   {
    "id": "m5b",
-   "text": "도착, 했어?",
-   "dur": 1.009,
-   "syllablesPerSec": 3.96,
+   "text": "도착했어…?",
+   "dur": 0.987,
+   "syllablesPerSec": 4.05,
    "src": "m5b.wav",
-   "key": "942dba4e50b5bca330ff58c4e09d4158",
-   "words": 2
+   "key": "720117de542c5376243dca54956c9922",
+   "words": 1
   },
   {
    "id": "m6",
