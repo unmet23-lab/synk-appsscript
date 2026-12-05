@@ -1,0 +1,18 @@
+{
+ "pc": [
+  ["--shot", "pc", "--clip", "care-home", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "pc", "--clip", "hotel-front", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "pc", "--clip", "duty-free", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"]
+ ],
+ "phone": [
+  ["--shot", "phone", "--clip", "care-home", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "phone", "--clip", "hotel-front", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "phone", "--clip", "duty-free", "--frames", "1,4-64", "--scale", "1.0", "--spp", "80"]
+ ],
+ "close": [
+  ["--shot", "s2", "--clip", "record", "--frames", "1,5-56", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "s2", "--clip", "keep", "--frames", "4-47", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "s4", "--clip", "check", "--frames", "1,4-55", "--scale", "1.0", "--spp", "80"],
+  ["--shot", "s3", "--clip", "rest", "--scale", "1.0", "--spp", "80"]
+ ]
+}
