@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows the felt burger.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl and the book on the floor, the same sleeping mascot with its graduation cap and closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor in front of the ramen bowl there now sits the felt burger from Image 2, small, about half as tall as the ramen bowl: a smooth golden bun with no seeds, a green lettuce frill, a yellow cheese slice and a brown patty.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

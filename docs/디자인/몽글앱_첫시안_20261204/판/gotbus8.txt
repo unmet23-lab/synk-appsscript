@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit. Image 2 shows the little city bus of this street.
+
+Keep Image 1 exactly as it is — the same square frame, camera, bench, shelter, street, background and light — and change TWO things only: (1) the burger is gone, and right behind the bench the little city bus from Image 2 has pulled in and stopped, filling the right half of the background, its front door open, with nobody inside; (2) the mascot is caught in a small happy hop just above the bench: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the bench under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

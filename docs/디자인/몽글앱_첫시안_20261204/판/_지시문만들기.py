@@ -81,6 +81,21 @@ TAIL_HAKGYO = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign
 
 TAIL_RAMYEON = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 라면 on the ramen shop sign").replace("no sesame seeds", "no sesame seeds, no sliced green onion")
 
+# ── 둘째 주: 대학가 거리(유호님 12-06 「니 제안데로 할게. 제대로 내 성향재로 니가 진행해봐」) ──
+# 첫 주 길은 아래 버스 정류장에서 끝난다. 둘째 주는 버스에서 내린 새 동네라 첫 간판이 정류장의 버스이고, 꼭대기가 대학교 정문이다.
+# 길 그림에는 몽글을 굽지 않는다: 첫 주 길에서 오린 몽글 조각을 그대로 옮겨 다니게 한다(오리고 길바닥을 메울 일이 없다).
+REF_STREET2 = "Attached images in order: (1) a still from our short videos — match ONLY its needle-felt miniature craft, wool textures, macro lens and warm lighting quality; do not copy its place, objects, food or characters, (2) the first street of our app — match ONLY its camera height and angle, the size of its shops and signs, its chunky cream felt sign letters, its felt craft and its morning-to-evening light, so both streets feel like one world; do not copy its shops, its layout or its words."
+TAIL_STREET2 = """Everything is needle-felt and wool craft, no glossy realistic surfaces. The ONLY writing anywhere in the image is the seven short Korean words on the seven signs listed above — 버스, 우유, 피자, 약국, 케이크, 토스트, 대학교 — each spelled exactly, in big chunky cream felt letters that fill its sign. No other text, letters, numbers, symbols, crosses, question marks, speech bubbles, emoji or watermarks anywhere (every other board, window, banner and tag is blank, the bus has no number and no destination sign, and the tower has no clock). No real brand, no logos. No rings, holes or dense dot patterns anywhere (no polka dots, no speckles, no sesame seeds, no perforated panels, no bubbles, no visible wheels). There is no mascot, no person, no animal and no character anywhere in this image."""
+
+# 8일째 버스 정류장. (3)은 둘째 주 길 그림에서 오린 정류장이다
+REF_BUSSTOP = REFS + " (3) the bus stop — this is the same place on our app's map: copy its small roofed felt shelter with the wooden bench, the big flat sign on its sturdy post, and the little felt city bus with its colours; ignore the writing on its sign."
+REF_BUSSIGN = REF_BUSSTOP + " (4) the exact word for the sign — copy the shape, position and spacing of its four separate pieces, but make them out of thick cream felt. (5) another place in our app — match ONLY its camera height, distance, framing and sign size, so the scenes feel like one world; do not copy its building, gate, colours or letters."
+REF_SIGNBOX = REFS + " (3) the bus stop — copy ONLY the colours and felt of its shelter, its sign post and its little bus; ignore its writing. (4) the same kind of scene in another place of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty floor in front of it; do not copy its desk, chalkboard or colours."
+REF_SAN = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) a letter shape — only the mountain's ridge line follows it; the mountain itself is a solid, filled body, and never draw the letter itself."
+TAIL_BEOSEU = (TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 버스 on the bus stop sign")
+               .replace("(every other sign, window and board is blank)", "(every other sign, window and board is blank, there is no route map and no timetable, and the bus has no number and no destination sign)")
+               .replace("no sesame seeds, ", "no visible wheels, "))
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -333,6 +348,45 @@ LAYOUT: Mongle and the crane both sit in the middle band of the image, between 1
 LIGHT: warm golden afternoon light.
 SCENE: MONGLE in close-up, centred, filling about half of the frame, caught in a small happy hop just above the path, its dome squashed a little wider, with a soft shadow on the path under it. Mongle keeps its normal plain glossy black bead eyes, open and round — NOT stars, NOT hearts, NOT closed, and no mouth. The joy shows only in the hop and the squash.
 LAYOUT: Mongle sits in the middle band of the image, between 25% and 80% of its height; leave calm space all around it.""", REF_SCHOOL),
+
+    # ── 둘째 주 길 — 오른쪽 아래 버스 정류장에서 왼쪽 위 대학교 정문까지 오르는 대학가 한 판. 첫 주 길과 같은 세계, 거꾸로 감기는 길 ──
+    "street2": (PORTRAIT, TAIL_STREET2, """PLACE: a second little needle-felt neighbourhood of Seoul, a lively university town, built like a miniature model on a table and seen from a high three-quarter angle, exactly like the first street in reference image (2): the same camera height, the same size of shops and signs, the same felt craft. It must feel like a NEW place: warm red-brick and cream felt buildings, some shops two storeys tall, low felt stone walls and round trees. One gently winding street climbs from the bottom RIGHT of the image to the top LEFT. Along it, alternating right and left, from bottom to top, sit seven places, each clearly separate and easy to tell apart, each with one big flat felt sign facing the camera with one short Korean word in big chunky cream felt letters:
+(1) at the bottom right, a bus stop: a small roofed felt shelter with a wooden bench, a little rounded felt city bus in soft mint green and cream waiting beside it, and one big flat sign on a sturdy post next to the shelter — sign 버스 (deep teal board);
+(2) a little milk shop with a sky-blue awning and plain felt milk bottles and cartons in the window — sign 우유 (deep navy board);
+(3) a pizza shop with one round felt pizza on a wooden board in the window — sign 피자 (deep brick-red board);
+(4) a pharmacy with neat felt shelves of small plain boxes in the window — sign 약국 (deep forest-green board);
+(5) a cake shop with a pink awning and one tall felt layer cake in the window — sign 케이크 (deep plum board);
+(6) a toast stall: a small wooden street-food cart with a warm griddle and a stack of felt toast sandwiches — sign 토스트 (deep chocolate-brown board);
+(7) at the top left, a university gate: two tall red-brick pillars joined by one wide flat beam, and behind it a calm campus of red-brick buildings with one tall square tower — sign 대학교 (deep navy board across the beam).
+Each sign is big enough to read at a glance, and every word is spelled exactly as written here.
+LIGHT: early-morning light at the bottom of the street turning gradually into warm evening light at the top.
+LAYOUT: the street fills the whole image from bottom to top; keep the seven places spread evenly so each one can be tapped; keep all seven places inside the middle 82% of the image width, with only trees and bushes in the outer 9% on each side; keep the top 10% calm (soft evening sky over far hills) and the bottom 6% calm (plain pavement and bushes).""", REF_STREET2),
+
+    # ── 여덟째 날, 버스(둘째 주 첫날). 쪽지에 버거라고 써서 버스 대신 버거를 받는다 ──
+    # 오늘의 장면(8일째) — 간판 「버스」. ㅂ, ㅓ, ㅅ, ㅡ가 따로 떨어진 네 조각(이미 아는 ㅂ ㅓ는 늘 켜 둔다)
+    "day8": (PORTRAIT, TAIL_BEOSEU, """PLACE: the bus stop in the bus stop reference image, seen straight from the pavement in front of it: the small roofed felt shelter with its wooden bench on the LEFT, round green bushes, and behind it the red-brick felt street of the university town softly out of focus. The little bus is not here yet.
+LIGHT: soft early-morning sun, pale blue sky, long gentle shadows.
+SIGN: right of the shelter, on one sturdy post, one big flat felt signboard facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 버스 (the Korean word for 'bus'). Copy them exactly from the word reference image: 버 on the left, made of ㅂ (two upright strokes joined by two flat bars, like a little ladder) and ㅓ to its right (one tall upright stroke with one short stroke pointing LEFT from its middle); 스 on the right, made of ㅅ on top (two strokes leaning on each other like a tent, the right one starting from the middle of the left one) and ㅡ under it (one long flat bar). They are four separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep teal felt.
+SCENE: MONGLE stands on the pavement in front of the sign post, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_BUSSIGN),
+
+    # 글자 만들기(8일째) — 정류장의 커다란 빈 안내판. 버스를 다 만들면 판 뒤 왼쪽에 버스가 들어온다(bus8b.txt로 버스만 그린다).
+    "board8": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the same little bus stop on the red-brick street of the university town. On the pavement stands one big felt bus stop board, much bigger than the mascot: a low, wide, solid board, wider than it is tall, standing on the ground. Its front is one flat panel of warm oatmeal-cream felt with one thin deep teal felt edge around it, and the panel reaches all the way down to the pavement, so no legs or posts show. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its top edge, so the top edge is one straight line. The front is completely EMPTY — plain even felt with no letters, maps, timetables, patches, buttons, stitches or marks. Behind the board, the empty street and soft red-brick felt shops, softly out of focus; the bus is not here yet.
+LIGHT: soft early-morning light from the left, even across the whole front of the board.
+SCENE: MONGLE peeks over the top edge of the board from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the edge, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is on or around the board.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head, with calm empty street on the LEFT half; the flat front of the board fills from 28% to 72% of the height and about 84% of the width; the bottom 28% is the plain pavement in front of the board, a broad, calm, completely empty, evenly lit surface of smooth pale-grey felt. Loose letters will be laid on the pavement and on the front by the app, so keep both perfectly clear.""", REF_SIGNBOX),
+
+    # 글자를 닮은 물건(8일째) — ㅅ은 산(한글 단계의 기억 그림과 같은 생각). 두 획만 펠트로 세우면 산이 아니라 눈 얹은 ㅅ으로 읽혔다(여덟째 날 맹검). 속이 찬 산 몸에 능선만 ㅅ을 닮게
+    "san": (SQUARE, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 70% of the image height, seen straight from the front: a little felt MOUNTAIN that reads at once as a real mountain, never as a letter. It is one solid, filled mountain body standing on a flat base, not two thin strokes. Its ridge line follows the letter shape in the second reference image: a long left slope rises from the bottom left to one sharp summit; a second, lower ridge starts on the right side a little below the summit and runs down to the bottom right, like the mountain's shoulder. The whole area under both slopes is filled with mountain, down to the base. Smooth deep green felt with two or three soft, slightly lighter green felt folds running down the slopes, a small cream felt snowcap on the summit only, and three or four tiny round dark-green felt pine trees standing along the base. Keep it chunky and simple so it reads as a mountain at a glance. The mountain has NO face, no paths, no buildings and no marks.
+LIGHT: soft, even light from the upper left. Under the object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_SAN),
+
+    # 몽글 도와주기(8일째) — 쪽지에 버스 대신 버거라고 써서 버거가 왔다. 깨는 점처럼 보이지 않게 빵에 깨를 두지 않는다
+    "burger8": (SQUARE, TAIL_NO_TEXT, """PLACE: on the wooden bench of the same little bus stop: the roofed felt shelter around it, and behind it the red-brick felt street of the university town softly out of focus. The bus is not here.
+LIGHT: soft morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about a third of the frame, standing on the bench with its whole dome leaning back in surprise, eyes round. On the bench right next to Mongle, to the right, sits one big needle-felted BURGER, a little taller than Mongle: a soft round golden bun on top with a smooth plain surface (no sesame seeds, no dots), one frilly green felt lettuce leaf, one square yellow felt cheese slice drooping at the corners, one thick brown felt patty, and the flat bottom bun. It must read at once as a burger delivered to the bus stop instead of a bus. Mongle stares at the burger, baffled, as if it had asked for something else. No other objects on the bench.
+LAYOUT: Mongle and the burger both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_BUSSTOP),
 }
 
 
@@ -398,6 +452,18 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, win
     "desk7b": """Image 1 is the finished picture to edit.
 
 Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, desk, empty front, wooden edge, floor, chalkboard, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the mascot now wears one small deep-navy felt graduation cap, sitting level on the very top of its dome: a flat square top on a short round band, with one short cream wool tassel hanging down at its right side. The cap is small, about half as wide as the mascot, and does not cover its eyes.""",
+    # 안내판 뒤 왼쪽으로 버스가 들어온다(이 차이만 오려 화면이 미끄러져 들어오게 한다)
+    "board8b": """Image 1 is the finished picture to edit. Image 2 shows the little city bus of this street.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, board, empty front, teal edge, pavement, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the little city bus from Image 2 has pulled in behind the board on the LEFT half of the image, facing left, so its upper part shows above the board's top edge: its rounded mint-green and cream felt roof and a row of three warm lit windows, with nobody inside. The bus stays on the left half: it does not touch or cover any part of the mascot, and it does not hang over the front of the board.""",
+    # 쪽지를 버스로 고치면 버거 대신 버스가 온다
+    "gotbus8": """Image 1 is the finished picture to edit. Image 2 shows the little city bus of this street.
+
+Keep Image 1 exactly as it is — the same square frame, camera, bench, shelter, street, background and light — and change TWO things only: (1) the burger is gone, and right behind the bench the little city bus from Image 2 has pulled in and stopped, filling the right half of the background, its front door open, with nobody inside; (2) the mascot is caught in a small happy hop just above the bench: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the bench under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(8일째): 같은 방 바닥에 버거가 늘었다(잘못 받은 물건도 방에 남는다: 열쇠 · 공처럼)
+    "dayend8": """Image 1 is the finished picture to edit. Image 2 shows the felt burger.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball, the ramen bowl and the book on the floor, the same sleeping mascot with its graduation cap and closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor in front of the ramen bowl there now sits the felt burger from Image 2, small, about half as tall as the ramen bowl: a smooth golden bun with no seeds, a green lettuce frill, a yellow cheese slice and a brown patty.""",
     # 하루 끝(7일째): 같은 방에서 잠든 몽글이 학사모를 썼다(한 주의 끝)
     "dayend7": """Image 1 is the finished picture to edit.
 
@@ -407,7 +473,7 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, win
 
 def main():
     for name, (shape, tail, body, *refs) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4", "things5", "door5", "sunhat") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4", "things5", "door5", "sunhat", "street2", "san") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
     for name, body in EDITS.items():

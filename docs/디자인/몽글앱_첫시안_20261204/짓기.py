@@ -92,6 +92,14 @@ SOUNDS = {
     "hakgyo": STAGE / "voice" / "1655y8g.mp3",  # 학교
     "hak": 자산 / "hak.mp3",                     # 학
     "hagyo": 자산 / "hagyo.mp3",                 # 하교
+    # 여덟째 날 버스(둘째 주 첫날). 「버스」 · 「버거」는 승인 목록에 없어 같은 목소리 · 같은 설정으로 새로 만들었다(씨앗 1005: 1003 · 1004는 끝이 올라가 묻는 말로 들렸다)
+    "s": STAGE / "voice" / "12g4.mp3",          # 스(ㅅ의 소리)
+    "eu": STAGE / "voice" / "13cs.mp3",         # 으
+    "beo": STAGE / "voice" / "118k.mp3",        # 버
+    "seu": STAGE / "voice" / "12g4.mp3",        # 스
+    "san": STAGE / "voice" / "1228.mp3",        # 산
+    "beoseu": 자산 / "beoseu.mp3",               # 버스
+    "beogeo": 자산 / "beogeo.mp3",               # 버거
 }
 
 
@@ -598,7 +606,8 @@ def build_play():
     top, info = 170, {}
     for name, panel, table in [("tote", (71, 530, 946, 1110), 1137), ("board", (80, 491, 937, 1091), 1132), ("planter", (60, 542, 964, 1050), 1090),
                                ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095),
-                               ("crate", (68, 528, 960, 1031), 1085), ("desk7", (68, 530, 953, 1029), 1088)]:
+                               ("crate", (68, 528, 960, 1031), 1085), ("desk7", (68, 530, 953, 1029), 1088),
+                               ("board8", (72, 527, 942, 1040), 1090)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -610,6 +619,7 @@ def build_play():
     info["pot"]["bloom"] = build_noodles(top)
     info["crate"]["bloom"] = build_books(top)
     info["desk7"]["bloom"] = build_cap(top)
+    info["board8"]["bloom"] = build_bus(top)
     merge_sign(play=info)
 
 
@@ -762,6 +772,44 @@ def build_cap(top):
     return [o]
 
 
+def build_bus(top):
+    """정류장 안내판: 빈 판(board8)과 같은 구도로 판 뒤 왼쪽에 버스가 들어온 그림(board8b)에서 판 위로 보이는 버스만 오린다.
+    버스는 속이 꽉 찬 덩이라 차이가 가장 큰 덩이를 닫고 속을 채운다. 화면에서는 다 만든 뒤 왼쪽에서 짧게 미끄러져 들어와 선다."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("board8")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("board8b")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    x0, y0, x1, y1 = 40, 300, 560, 506  # 판 위 가장자리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.5) - cv2.GaussianBlur(B, (0, 0), 1.5)).sum(2)
+    m = cv2.morphologyEx((d > 50).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))
+    m = cv2.morphologyEx(m, cv2.MORPH_OPEN, np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    big = max(range(1, n), key=lambda i: st[i, 4])
+    cnt, _ = cv2.findContours((lab == big).astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    fill = np.zeros_like(m)
+    cv2.drawContours(fill, cnt, -1, 1, -1)
+    # 판 위 가장자리 아래로는 내려오지 않는다(판이 버스를 가린다)
+    fill[506 - y0 - 4:, :] = 0
+    al = cv2.GaussianBlur(fill.astype(np.float32), (0, 0), 1.0)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "bus1", q=90)
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "bus1"
+    o["c"] = "bus"
+    # 확인용(커밋하지 않음): 빈 판 위에 버스를 얹은 모습과 버스가 들어온 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "bus1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 220, W * 2 + 10, 620)).save(OUT.parent / "버스_확인.jpg", quality=90)
+    return [o]
+
+
 def build_bloom(top):
     """꽃집 화분: 봉오리 그림(planter)과 같은 구도로 핀 그림(planter2)에서 꽃 셋만 오린다. 둘레 빛깔은 봉오리 그림에 맞춘다."""
     import cv2
@@ -795,6 +843,60 @@ def build_bloom(top):
         save_webp(im, f"bloom{k + 1}", q=90)
         out.append(pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top))
     return out
+
+
+def street_lit(a, key, box, parts):
+    """길 간판의 켜지는 글자 한 벌: 같은 천의 결을 남긴 채 버터색으로 물들이고 둘레에 옅은 빛을 둔다. 원본 픽셀 자리를 낸다."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    am = np.max(np.stack([p[1] for p in parts]), 0)
+    yy, xx2 = np.where(am > 20)
+    b = [int(xx2.min()) - 12, int(yy.min()) - 12, int(xx2.max()) + 13, int(yy.max()) + 13]
+    pad = np.zeros((am.shape[0] + 40, am.shape[1] + 40), np.uint8)
+    pad[20:-20, 20:-20] = am
+    c = [b[0] + 20, b[1] + 20, b[2] + 20, b[3] + 20]
+    am2 = pad[c[1]:c[3], c[0]:c[2]].astype(np.float32) / 255
+    g = [b[0] + box[0], b[1] + box[1], b[2] + box[0], b[3] + box[1]]
+    px = a[g[1]:g[3], g[0]:g[2]]
+    lum = px.mean(2)
+    ref = float(np.percentile(lum[am2 > .8], 70))
+    col = np.array([252, 198, 80], np.float32) * np.clip(lum / ref, .5, 1.1)[..., None]
+    halo = cv2.GaussianBlur(cv2.dilate(am2, np.ones((5, 5), np.uint8)), (0, 0), 5) * .34
+    alpha = am2 + halo * (1 - am2)
+    rgb = (col * am2[..., None] + np.array([240, 160, 56], np.float32) * (halo * (1 - am2))[..., None]) / np.maximum(alpha, 1e-4)[..., None]
+    # 투명한 곳도 같은 빛깔로 채우고 무손실로 담는다(작은 글자는 손실 압축의 색 번짐에 올리브색으로 탁해진다)
+    rgb = np.where(alpha[..., None] > .02, rgb, np.array([240, 160, 56], np.float32))
+    save_webp(Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.clip(alpha * 255, 0, 255)]).astype(np.uint8), "RGBA"), key, lossless=True)
+    return g
+
+
+def build_street2():
+    """둘째 주 길(대학가): 몽글 없이 구운 한 판이라 오리고 메울 것이 없다. 몽글은 첫 주 길에서 오린 조각이 그대로 옮겨 다닌다.
+    아래 버스 정류장부터 위 대학교까지 일곱 간판에 버터색 불을 켤 조각만 만든다."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 둘째 주 길: 켜지는 글자")
+    src = Image.open(latest("street2")).convert("RGB")
+    W, H = src.size
+    a = np.asarray(src).astype(np.float32)
+    save_webp(src, "street2")
+    info = {"size": [W, H]}
+    # 간판 판 안쪽만 잰다(판 둘레의 차양 · 창 · 기둥이 섞이지 않게). 붉은 판(피자 · 케이크 · 토스트)은 초록으로, 초록 판(약국)은 빨강으로 잰다
+    for key, box, kw in [("litBeoseu", (780, 1138, 962, 1240), {}), ("litUyu", (185, 992, 356, 1092), {}),
+                         ("litPija", (668, 736, 862, 830), {"red": True}), ("litYakguk", (200, 660, 375, 752), {"green": True}),
+                         ("litKeikeu", (640, 390, 862, 472), {"red": True}), ("litToseuteu", (145, 372, 345, 448), {"red": True}),
+                         ("litDaehakgyo", (215, 180, 425, 258), {})]:
+        g = kw.get("green")
+        parts = letter_groups(src, box, 440 if g else 480, 110 if g else 96, 60 if g else 70, 60, **kw)
+        info[key] = pct(street_lit(a, key, box, parts), W, H)
+    merge_sign(street2=info)
+    # 확인용(커밋하지 않음): 일곱 간판이 모두 켜진 모습
+    chk = src.convert("RGBA")
+    for key in ("litBeoseu", "litUyu", "litPija", "litYakguk", "litKeikeu", "litToseuteu", "litDaehakgyo"):
+        o = info[key]
+        chk.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+    chk.convert("RGB").save(OUT.parent / "길2_확인.jpg", quality=90)
 
 
 def build_street():
@@ -865,25 +967,7 @@ def build_street():
                             ("litRamyeon", (712, 344, 884, 428), letter_groups(src, (712, 344, 884, 428), 480, 96, 70, 60, red=True)),
                             ("litChaek", (240, 287, 360, 368), letter_groups(src, (240, 287, 360, 368), 440, 110, 60, 60, green=True)),
                             ("litHakgyo", (705, 146, 865, 204), letter_groups(src, (705, 146, 865, 204), 480, 96, 70, 60))]:
-        am = np.max(np.stack([p[1] for p in parts]), 0)
-        yy, xx2 = np.where(am > 20)
-        b = [int(xx2.min()) - 12, int(yy.min()) - 12, int(xx2.max()) + 13, int(yy.max()) + 13]
-        pad = np.zeros((am.shape[0] + 40, am.shape[1] + 40), np.uint8)
-        pad[20:-20, 20:-20] = am
-        c = [b[0] + 20, b[1] + 20, b[2] + 20, b[3] + 20]
-        am2 = pad[c[1]:c[3], c[0]:c[2]].astype(np.float32) / 255
-        g = [b[0] + box[0], b[1] + box[1], b[2] + box[0], b[3] + box[1]]
-        px = a[g[1]:g[3], g[0]:g[2]]
-        lum = px.mean(2)
-        ref = float(np.percentile(lum[am2 > .8], 70))
-        col = np.array([252, 198, 80], np.float32) * np.clip(lum / ref, .5, 1.1)[..., None]
-        halo = cv2.GaussianBlur(cv2.dilate(am2, np.ones((5, 5), np.uint8)), (0, 0), 5) * .34
-        alpha = am2 + halo * (1 - am2)
-        rgb = (col * am2[..., None] + np.array([240, 160, 56], np.float32) * (halo * (1 - am2))[..., None]) / np.maximum(alpha, 1e-4)[..., None]
-        # 투명한 곳도 같은 빛깔로 채우고 무손실로 담는다(작은 글자는 손실 압축의 색 번짐에 올리브색으로 탁해진다)
-        rgb = np.where(alpha[..., None] > .02, rgb, np.array([240, 160, 56], np.float32))
-        save_webp(Image.fromarray(np.dstack([np.clip(rgb, 0, 255), np.clip(alpha * 255, 0, 255)]).astype(np.uint8), "RGBA"), key, lossless=True)
-        info[key] = pct(g, W, H)
+        info[key] = pct(street_lit(a, key, box, parts), W, H)
     merge_sign(street=info)
     # 확인용(커밋하지 않음): 가 · 방 · 빵에 불이 켜지고 몽글이 빵집 앞으로 옮겨 간 모습
     chk = base.convert("RGBA")
@@ -1306,6 +1390,57 @@ def build_day7():
     cut_object(Image.open(latest("sunhat")).convert("RGB"), "sunhat")
 
 
+def build_day8():
+    """여덟째 날 버스 정류장(둘째 주 첫날): 간판의 ㅅ과 ㅡ를 끄는 조각과 빛(이미 아는 ㅂ과 ㅓ는 늘 켜 둔다),
+    버거와 버스 장면, 하루 끝, ㅅ을 닮은 산."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 여덟째 날 버스 정류장")
+    d8 = Image.open(latest("day8")).convert("RGB")
+    W, H = d8.size
+    save_webp(d8, "day8")
+    arr = np.asarray(d8).astype(np.float32)
+    box = (380, 320, 950, 610)
+    parts = letter_groups(d8, box, 470, 96, 60, 900, reach=12)
+    if len(parts) != 4:
+        sys.exit(f"버스 간판의 글자 덩이가 넷이 아니다: {[p[0] for p in parts]}")
+    # 버의 ㅂ과 ㅓ는 왼쪽 둘, 스의 ㅅ은 오른쪽 위, ㅡ는 오른쪽 아래
+    xs = sorted(parts, key=lambda p: (p[0][0] + p[0][2]) / 2)
+    beo, seu = xs[:2], xs[2:]
+    s_ = min(seu, key=lambda p: p[0][1])
+    eu = max(seu, key=lambda p: p[0][1])
+
+    def join(ps):
+        return ([min(p[0][0] for p in ps), min(p[0][1] for p in ps), max(p[0][2] for p in ps), max(p[0][3] for p in ps)], np.max(np.stack([p[1] for p in ps]), 0))
+    names = {"dimS": s_, "dimEU": eu}
+    rest = join(beo)
+    # 꺼진 글자는 청록 판보다 밝은 청록 펠트로. 남색 판들의 1.75배를 옮겨 쓰니 대비가 2.0:1이라 카드와 간판 읽기에서 스가 판에 묻혔다(여덟째 날 미학 맹검 둘): 2.2배(2.9:1)로
+    blanks = [(372, 330, 426, 600), (924, 330, 956, 600)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+    dark_k = tuple(float(v) for v in np.clip(board * 2.2 / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, rest, blanks, dark_k, (.6, .62, .76), "litBus", "glowBeoseu", (255, 190, 92)))
+    merge_sign(day8=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (640 * 2 + 10, 360), "white")
+    for k, keys in enumerate([("dimS", "dimEU"), ("litBus",)]):
+        q = d8.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((340, 280, 980, 640)), (k * 650, 0))
+    pv.save(OUT.parent / "버스간판_확인.jpg", quality=90)
+
+    # 버거와 버스: 의자 위 몽글과 버거(버스)가 함께 들어오는 가로 판. 두 장을 같은 자리로 잘라 겹쳐 바뀌게 한다
+    for nm in ("burger8", "gotbus8"):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * .27), im.width, int(im.height * .942))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend8")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend8")
+    # ㅅ을 닮은 물건: 산(흰 바탕 한 장). 두 획만 세운 펠트는 눈 얹은 ㅅ으로 읽혀(여덟째 날 미학 맹검) 속이 찬 산으로 다시 구웠다
+    cut_object(Image.open(latest("san")).convert("RGB"), "san")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -1325,7 +1460,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째길": build_street2, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "여섯째날": build_day6, "일곱째날": build_day7, "여덟째날": build_day8, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):

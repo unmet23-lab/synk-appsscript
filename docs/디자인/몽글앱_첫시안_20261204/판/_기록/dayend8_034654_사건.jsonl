@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24787-da36-70c3-8152-66c97c47083d"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll add the small felt burger in front of the ramen bowl and preserve the rest of Image 1.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Added a tiny felt burger on the wooden floor in front of the ramen bowl."}}
+{"type":"turn.completed","usage":{"input_tokens":77690,"cached_input_tokens":66560,"cache_write_input_tokens":0,"output_tokens":910,"reasoning_output_tokens":188}}
