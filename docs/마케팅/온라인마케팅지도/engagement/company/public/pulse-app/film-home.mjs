@@ -6,7 +6,7 @@ import {CASTING_BOOK_URL} from './casting-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {reduced} from './motion.mjs';
 import * as reqData from './request-data.mjs';
-const {sceneSet,START_URL_KEY,startUrlOf}=reqData;
+const {sceneSet}=reqData;
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 const trustListHtml=({real=false}={})=>trustItems({real}).map(item=>`<div class="sx-trust-item" data-trust-id="${esc(item.id)}"><dt>${esc(t(item.q))}</dt><dd>${esc(t(item.a))}</dd></div>`).join('');
 
@@ -181,7 +181,7 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
 }
 
 // 1쪽(2026-12-04 하늘 한 벌 — docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md): 하늘 무대 위 왼쪽에 제목, 그 아래 남긴 작품 「시스루」 한 편(누르면 본편),
-// 오른쪽 남색 유리 판은 젤리 홈 두 칸이다. 「새 광고 맡기기」는 제품 주소 한 줄과 「광고 의뢰하기」(주소는 의뢰서의 제품 페이지 주소 칸에 들어간다),
+// 오른쪽 남색 유리 판은 젤리 홈 두 칸이다. 「새 광고 맡기기」는 주소 칸 없이 「광고 의뢰하기」로 바로 의뢰서에 들어간다(제품 주소는 의뢰서 자료 단계에서 받는다, 12-05),
 // 「내 광고 방」은 다시 여는 양식이다. 받은 링크 오류가 있으면 방 칸이 열린 채 그린다. 문서 차례는 제목 → 유리 판 → 예시라 휴대폰은 그 차례로 쌓인다.
 // 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
 const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
@@ -198,7 +198,7 @@ const pages=({start,demoHref,paused=null,resume=false,entryError=null,real=false
   {layer:'sky',cls:'is-door',html:`<div class="sx-door-hero"><p class="sx-kicker" data-door-kicker data-in>${esc(t('SYNK PULSE · AI 광고 제작'))}</p><h1 class="sx-door-title" data-door-title>${esc(t('사진 한 장 보내면 광고가 돼요'))}</h1><p class="sx-door-sub" data-in>${esc(t('모델과 목소리, 음악까지 저희가 맡아요.'))}</p></div>
     <div class="sx-door" data-door><div class="sx-door-tabs" role="tablist" aria-label="${esc(t('바로 가기'))}" data-door-tabs data-on="${entryError?'room':'new'}"><button type="button" role="tab" id="door-tab-new" aria-controls="door-new" aria-selected="${entryError?'false':'true'}" tabindex="${entryError?'-1':'0'}" data-door-tab="new">${esc(t('새 광고 맡기기'))}</button><button type="button" role="tab" id="door-tab-room" aria-controls="door-room" aria-selected="${entryError?'true':'false'}" tabindex="${entryError?'0':'-1'}" data-door-tab="room">${esc(t('내 광고 방'))}</button></div>
       <div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new"${entryError?' hidden':''}>
-        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><label class="sx-door-url" data-start-note${paused?' hidden':''}><span>${esc(t('제품 · 서비스 페이지 주소'))}</span><input name="url" type="text" inputmode="url" maxlength="1000" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="door-url-help" data-entry-url></label><p class="sx-small sx-door-url-help" id="door-url-help" data-start-note${paused?' hidden':''}>${esc(t('스마트스토어나 인스타그램 주소면 돼요. 없으면 비워 두셔도 돼요.'))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
+        <form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note${paused?' hidden':''}>${esc(doorAsk(resume))}</p><button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"${paused?' hidden':''}><span data-start-label>${esc(start)}</span>${arrow}</button>${pausedSlot(paused,false,true)}</form>
         <ul class="sx-door-checks">${DOOR_CHECKS.map(text=>`<li>${CHECK_MARK}<span>${esc(t(text))}</span></li>`).join('')}</ul>${hasTrust?`\n        <button type="button" class="sx-door-link sx-small sx-trust-open" data-trust-open aria-haspopup="dialog">${esc(t('권리와 안전 안내 보기'))}</button>`:''}
         <div class="sx-door-cast"><p class="sx-door-cast-head">${esc(t('광고에 나올 모델'))}</p><ol>${doorCast()}</ol><p class="sx-small">${esc(t('이름과 얼굴이 정해진 AI 모델 21명 가운데 골라요. 다음 편도 같은 모델과 같은 자막 규격으로 이어요.'))}</p></div></div>
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}><p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
@@ -334,9 +334,8 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,onTrustOpen,an
   const doorTabs=$$('[data-door-tab]'),doorPanels=$$('[data-door-panel]'),doorTabBox=$('[data-door-tabs]');
   const showTab=(id,{focus=false}={})=>{cancelTrustWait();doorTabs.forEach(tab=>{const on=tab.dataset.doorTab===id;tab.setAttribute('aria-selected',on?'true':'false');tab.tabIndex=on?0:-1;if(on&&focus)tab.focus();});doorPanels.forEach(panel=>{panel.hidden=panel.dataset.doorPanel!==id;});doorTabBox?.setAttribute('data-on',id);};
   doorTabs.forEach((tab,at)=>{tab.addEventListener('click',()=>showTab(tab.dataset.doorTab));tab.addEventListener('keydown',event=>{const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];if(to===undefined)return;event.preventDefault();showTab(doorTabs[(to+doorTabs.length)%doorTabs.length].dataset.doorTab,{focus:true});});});
-  // 제품 주소 한 줄: 「광고 의뢰하기」(또는 칸에서 Enter)를 누르면 다듬은 주소를 이 탭에만 남기고 의뢰서를 연다. 빈칸이면 남은 주소도 지운다.
-  const handUrl=()=>{const url=startUrlOf($('[data-entry-url]')?.value);try{if(url)sessionStorage.setItem(START_URL_KEY,url);else sessionStorage.removeItem(START_URL_KEY);}catch{}};
-  $('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;handUrl();onStart?.();});
+  // 「광고 의뢰하기」: 접수를 쉬는 동안(버튼 숨김)은 열지 않고, 아니면 바로 의뢰서를 연다.
+  $('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;onStart?.();});
   const showLink=(open,{focus=false}={})=>{linkForm.hidden=!open;linkButton.setAttribute('aria-expanded',open?'true':'false');if(open&&focus)linkForm.querySelector('input')?.focus();};
   const goDoor=()=>{cancelTrustWait();showTab('room');sections[0].scrollIntoView({behavior:smooth()});const mail=$('[data-entry-mail]');if(!mail||mail.hidden)showLink(true);const field=mail&&!mail.hidden?mail.querySelector('[data-mail-step]:not([hidden]) input'):linkForm.querySelector('input');field?.focus({preventScroll:true});};
   host.addEventListener('click',event=>{
@@ -344,7 +343,7 @@ export function mountEntry(root,{onStart,onInvite,onDemo,onModels,onTrustOpen,an
     if(onDemo&&event.target.closest('[data-entry-demo]')){event.preventDefault();onDemo();return;}
     const work=event.target.closest('[data-work]');if(work){watch(filmOf(work.dataset.work));return;}
     const what=event.target.closest('[data-entry]')?.dataset.entry;
-    if(what==='start'){if(event.target.closest('[data-entry-start]'))return;handUrl();onStart?.();return;}
+    if(what==='start'){if(event.target.closest('[data-entry-start]'))return;onStart?.();return;}
     if(what==='models'){onModels?.();return;}
     if(what==='works'){sections[1]?.scrollIntoView({behavior:smooth()});return;}
     if(what==='wait'){const end=$('.sx-end');(end?.closest('.sx-p')||end)?.scrollIntoView({behavior:smooth()});$('.sx-end form[data-form="waitlist"] input[name="email"]')?.focus({preventScroll:true});return;}

@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,START_URL_KEY,startUrlOf,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
@@ -371,8 +371,6 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 맞춤 인물 스위치(판 3, 서버가 허락한 값 — request-backend). 꺼져 있으면 저장돼 있던 「맞춤 인물」 고름은 비운다(서버가 보내기를 409로 막는다).
   // 실제 인물 출연은 그 스위치가 켜져 있을 때만 — 꺼져 있으면 새 가상 인물로 돌린다. photos: 인물 사진을 받는 길(공개 의뢰서)인가.
   const ctx={flags:backend.personaFlags?.()||{request:false,real:false,models:false},photos:!!backend.personaPhotos};
-  // 첫 화면에 적은 제품 주소(12-04 하늘 1쪽): 공개 의뢰서(backend.startUrl)에서만, 비어 있는 칸에 넣고 한 번 읽으면 지운다. 다음 저장(saved)에 함께 실린다.
-  if(backend.startUrl){try{const handed=startUrlOf(sessionStorage.getItem(START_URL_KEY));sessionStorage.removeItem(START_URL_KEY);if(handed&&!a.pageUrl)a.pageUrl=handed;}catch{}}
   if(!a.personaRequest||typeof a.personaRequest!=='object')a.personaRequest=emptyAnswers().personaRequest;
   // 꺼진 스위치로 비우는 것은 공개 초안 길(photos)뿐이다 — 프로젝트 길 의뢰서는 진행 중인 인물 요청 · 내 모델 다시 쓰기를 그대로 둔다(판 3 화면 검수 F3, 판 4 D8).
   if(ctx.photos&&a.modelChoice==='custom'&&!ctx.flags.request)a.modelChoice='';

@@ -2227,7 +2227,6 @@ export default {
   "사진 한 장 보내면 광고가 돼요":"Send one photo, get an ad",
   "모델과 목소리, 음악까지 저희가 맡아요.":"We take care of the model, the voice and the music.",
   "새 광고 맡기기":"Order a new ad",
-  "스마트스토어나 인스타그램 주소면 돼요. 없으면 비워 두셔도 돼요.":"A store page or Instagram link is fine. If you don’t have one, leave it blank.",
   "글 콘티를 먼저 보고 결제해요":"You read the script before you pay",
   "장면을 확정하기 전에 그만두시면 전액 돌려드려요":"Stop before you approve the scenes and we refund you in full",
   "제품과 로고는 보내 주신 파일 그대로 합성해요":"Your product and logo go in straight from the files you send",

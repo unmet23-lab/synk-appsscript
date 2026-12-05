@@ -213,14 +213,14 @@ test('직원 첫 화면의 스위치: 서버가 알 때만 그리고, 바꾸는 
 });
 
 // Fable 5.2 최종 검수(11-11) P2 다섯 — 브라우저 동작(글 묶음 윗변 · 화면으로 돌아올 때 다시 묻기 · 직원 표시 · 폼 글 · 커서)은 손으로 돌린 확인이 보고, 여기서는 그 약속이 코드에 남아 있는지 본다.
-test('1쪽의 쉬는 안내는 유리 판 안 시작 단추 자리에 서고 담당자 안내까지 다 보인다 — 쉬는 동안 주소 칸과 시작 단추는 숨는다',()=>{
+test('1쪽의 쉬는 안내는 유리 판 안 시작 단추 자리에 서고 담당자 안내까지 다 보인다 — 쉬는 동안 안내 말과 시작 단추는 숨는다',()=>{
   const css=read('film.css');
   // 12-04 하늘: 안내가 얼굴 위에 서지 않아 두 줄로 줄이거나 담당자 안내를 빼지 않는다.
   assert.match(css,/\.sx-door \.sx-paused\{padding:18px 20px 20px;border-radius:20px;/);
   assert.doesNotMatch(css,/\.sx-hero-act|\.sx-paused-note[^{]*\{[^}]*display:none/);
   assert.ok(css.includes('.sx-p.is-door [hidden]{display:none!important}'),'칸의 display가 hidden을 이기지 않는다');
   const html=entryView({paused:PAUSED}),door=html.slice(html.indexOf('id="door-new"'),html.indexOf('class="sx-door-checks"'));
-  assert.match(door,/<label class="sx-door-url" data-start-note hidden>/);assert.match(door,/data-entry="start" hidden>/);
+  assert.match(door,/<p class="sx-door-ask" data-door-ask data-start-note hidden>/);assert.doesNotMatch(door,/data-entry-url/);assert.match(door,/data-entry="start" hidden>/);
   assert.match(door,/<div class="sx-paused" data-paused data-paused-door /);assert.match(text(door),/지금은 잠시 접수를 쉬어요/);assert.match(text(door),/11월 셋째 주까지 제작 일정이 찼어요\./);
 });
 

@@ -9,7 +9,7 @@ const {entryView}=await import('./public/pulse-app/film-home.mjs');
 const {hallItems,hallView,inHall}=await import('./public/pulse-app/hall.mjs');
 const {MOVING_MODELS,MODEL_FILM_BASE}=await import('./public/pulse-app/request-flow.mjs');
 const {FINISHED_FILMS}=await import('./public/pulse-app/films-view.mjs');
-const {START_URL_KEY,startUrlOf}=await import('./public/pulse-app/request-data.mjs');
+const {startUrlOf}=await import('./public/pulse-app/request-data.mjs');
 const appDir=new URL('./public/pulse-app/',import.meta.url);
 const read=name=>readFileSync(new URL(name,appDir),'utf8');
 const doorOf=html=>{const at=html.indexOf('<section class="sx-p is-door"');return html.slice(at,html.indexOf('</section>',at));};
@@ -23,10 +23,11 @@ test('1쪽은 하늘 입구다 — 제목 하나, 두 칸(새 광고 맡기기 �
   assert.ok(door.includes('<div class="sx-door-panel" id="door-new" role="tabpanel" aria-labelledby="door-tab-new" data-door-panel="new">'));
   assert.ok(door.includes('<div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room" hidden>'));
   assert.ok(read('film-home.mjs').includes("const to={ArrowLeft:at-1,ArrowRight:at+1,Home:0,End:doorTabs.length-1}[event.key];"));
-  // 새 광고 칸: 제품 주소 한 줄(비워도 된다)과 「광고 의뢰하기」. 칸에서 Enter를 눌러도 의뢰서가 열린다.
-  assert.ok(door.includes('<form class="sx-door-form" data-entry-start novalidate>'));
-  assert.ok(door.includes('<input name="url" type="text" inputmode="url" maxlength="1000" autocomplete="url" autocapitalize="off" spellcheck="false" placeholder="https://" aria-describedby="door-url-help" data-entry-url>'));
-  assert.ok(door.includes('스마트스토어나 인스타그램 주소면 돼요. 없으면 비워 두셔도 돼요.'));
+  // 새 광고 칸(12-05): 주소 칸 없이 「광고 의뢰하기」 하나로 바로 의뢰서에 들어간다. 제품 주소는 의뢰서 자료 단계에서 받는다.
+  assert.ok(door.includes('<form class="sx-door-form" data-entry-start novalidate><p class="sx-door-ask" data-door-ask data-start-note>'));
+  const doorNew=door.slice(door.indexOf('id="door-new"'),door.indexOf('id="door-room"'));
+  assert.doesNotMatch(doorNew,/data-entry-url|sx-door-url|door-url-help/,'첫 화면 1쪽에 주소 칸이 없다');
+  assert.ok(!doorNew.includes('스마트스토어나 인스타그램 주소면 돼요'));
   assert.match(door,/<button type="submit" class="sx-go is-solid sx-door-start" data-entry="start"><span data-start-label>광고 의뢰하기<\/span>/);
   // 내 광고 방 칸: 11-24 문 판의 양식을 그대로 옮겼다(앱이 찾는 속성 그대로).
   assert.ok(door.includes('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'));
@@ -55,8 +56,7 @@ test('쓰던 의뢰서가 있으면 새 광고 칸의 말이 「쓰던 의뢰서
   assert.ok(read('film-home.mjs').includes("$$('[data-door-ask]').forEach(node=>{node.textContent=doorAsk(resume);});"),'이미 그려진 화면도 따라 바뀐다');
 });
 
-test('제품 주소 한 줄: 다듬은 http(s) 주소만 이 탭에 남겨 의뢰서 자료 단계로 넘기고, 받는 쪽은 한 번 쓰고 지운다',()=>{
-  assert.equal(START_URL_KEY,'pulse-start-url');
+test('제품 주소 다듬기는 http(s) 주소만 받고, 첫 화면에서 의뢰서로 주소를 넘기는 길은 없다',()=>{
   assert.equal(startUrlOf('smartstore.naver.com/abc'),'https://smartstore.naver.com/abc');
   assert.equal(startUrlOf('  https://www.instagram.com/synk  '),'https://www.instagram.com/synk');
   for(const bad of ['','   ','javascript:alert(1)','ftp://a.com/x','a b.com','localhost','http://localhost:3000','x'.repeat(1001)+'.com','https://user:pw@a.com/x'])assert.equal(startUrlOf(bad),'',bad);
@@ -64,9 +64,10 @@ test('제품 주소 한 줄: 다듬은 http(s) 주소만 이 탭에 남겨 의�
   const korean='https://smartstore.naver.com/가게/'+'가'.repeat(400);assert.equal(startUrlOf(korean),korean);
   assert.equal(startUrlOf('a.com/'+'가'.repeat(994)),'');
   const home=read('film-home.mjs'),flow=read('request-flow.mjs');
-  assert.ok(home.includes("const handUrl=()=>{const url=startUrlOf($('[data-entry-url]')?.value);try{if(url)sessionStorage.setItem(START_URL_KEY,url);else sessionStorage.removeItem(START_URL_KEY);}catch{}};"),'빈칸이면 남은 주소도 지운다');
-  assert.ok(flow.includes("if(backend.startUrl){try{const handed=startUrlOf(sessionStorage.getItem(START_URL_KEY));sessionStorage.removeItem(START_URL_KEY);if(handed&&!a.pageUrl)a.pageUrl=handed;}catch{}}"),'공개 의뢰서만 받고, 이미 적은 주소는 덮지 않는다');
-  assert.match(read('request-backend.mjs'),/startUrl:true,/);
+  for(const [name,body] of [['film-home.mjs',home],['request-flow.mjs',flow],['request-backend.mjs',read('request-backend.mjs')],['request-data.mjs',read('request-data.mjs')]])
+    assert.doesNotMatch(body,/START_URL_KEY|pulse-start-url|handUrl|startUrl:|backend.startUrl|data-entry-url/,name);
+  assert.ok(home.includes("$('[data-entry-start]')?.addEventListener('submit',event=>{event.preventDefault();cancelTrustWait();if($('.sx-door-start')?.hidden)return;onStart?.();});"),'쉬는 동안은 열지 않고, 아니면 바로 의뢰서를 연다');
+  assert.ok(flow.includes("field({bind:'pageUrl',"),'의뢰서 자료 단계의 주소 칸은 그대로');
 });
 
 test('쪽 번호는 모든 쪽에서 제목 열 왼쪽 끝에 서서 오른쪽 판과 겹치지 않고, 위 줄 띠는 쪽이 창보다 길어 글이 그 밑을 지날 때만 깐다',()=>{

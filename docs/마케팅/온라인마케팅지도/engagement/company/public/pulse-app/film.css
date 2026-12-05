@@ -2264,13 +2264,10 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
 .sx-door-form{display:grid;gap:8px}
 .sx-door-ask{font-size:15px;font-weight:800;color:#fff}
 .sx-door-ask:empty{display:none}
-.sx-door-url{display:grid;gap:8px}
-.sx-door-url>span{font-size:13px;font-weight:800;color:var(--sx-dim)}
-.sx-door-url input,.sx-door .sx-invite input{width:100%;height:56px;padding:0 18px;border:0;border-radius:14px;background:var(--d-fill);box-shadow:inset 0 0 0 1px var(--d-line);color:#fff;font-size:16px;font-weight:500;outline:none;transition:box-shadow .18s,background .18s}
-.sx-door-url input::placeholder,.sx-door .sx-invite input::placeholder{color:var(--sx-faint)}
-.sx-door-url input:focus-visible,.sx-door .sx-invite input:focus-visible{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 2px #fff}
-.sx-door :is(.sx-door-url,.sx-invite) input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:inset 0 0 0 1px var(--d-line),inset 0 0 0 100px #1d4d86;transition:background-color 99999s}
-.sx-door-url-help{color:var(--sx-dim)}
+.sx-door .sx-invite input{width:100%;height:56px;padding:0 18px;border:0;border-radius:14px;background:var(--d-fill);box-shadow:inset 0 0 0 1px var(--d-line);color:#fff;font-size:16px;font-weight:500;outline:none;transition:box-shadow .18s,background .18s}
+.sx-door .sx-invite input::placeholder{color:var(--sx-faint)}
+.sx-door .sx-invite input:focus-visible{background:rgba(255,255,255,.2);box-shadow:inset 0 0 0 2px #fff}
+.sx-door .sx-invite input:-webkit-autofill{-webkit-text-fill-color:#fff;box-shadow:inset 0 0 0 1px var(--d-line),inset 0 0 0 100px #1d4d86;transition:background-color 99999s}
 /* 단추: 흰 알약(다음으로 가는 일 — 광고 의뢰하기 · 코드 받기), 남색 유리 알약(그 밖), 글자 단추(링크로 열기 · 다시 확인) */
 .sx-door .sx-go{justify-content:center;gap:10px;min-height:56px;padding:0 24px;border-radius:999px;font-size:17px;font-weight:800;letter-spacing:-.02em}
 .sx-door .sx-go .sx-arw{display:none}
@@ -2390,7 +2387,7 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
   .sx-door{gap:16px;padding:22px 24px 20px}
   .sx-door-panel{gap:18px}
   .sx-door-tabs button{min-height:40px}
-  .sx-door-url input,.sx-door .sx-invite input{height:50px}
+  .sx-door .sx-invite input{height:50px}
   .sx-door .sx-go{min-height:50px}
   .sx-door-cast img{aspect-ratio:1/1}
   .sx-door-cast>.sx-small{display:none}
@@ -2455,7 +2452,7 @@ html.sx.has-room-head:not(.is-staff) .notification-panel .empty-note{font-size:1
   .sx-door-play{width:100%}
   .sx-door-film figcaption{max-width:none}
 }
-@media (prefers-reduced-motion:reduce){.sx-top::before,.sx-play-tag,.sx-door-tabs button,.sx-door-url input,.sx-door .sx-invite input{transition:none}}
+@media (prefers-reduced-motion:reduce){.sx-top::before,.sx-play-tag,.sx-door-tabs button,.sx-door .sx-invite input{transition:none}}
 /* ── 의뢰서, 하늘 한 벌(2026-12-04 — 설계 docs/디자인/PULSE고객앱_다시짓기_20261203/하늘_짓기.md · 시안 index.html의 나) ──
    12-04 시안의 세 겉모습 가운데 하늘로 정했다. 아홉 단계가 모두 하늘 사진 한 장 위에 서고, 왼쪽은 제목, 오른쪽은 남색 유리 판 하나다.
    색은 역할마다 하나: 흰색은 글자 · 다음 단추 · 고른 칸, 남색(--q-navy)은 흰 바탕 위 글자, 노랑(--q-mark)은 지금 자리와 추천, 민트(--q-ok)는 된 것, 살구(--q-warn)는 빠진 칸.

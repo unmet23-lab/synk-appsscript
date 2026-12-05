@@ -194,10 +194,8 @@ export const MODEL_PICKS=Object.freeze({
   place:['F05','F07','M05','F06'],
   brand:['F03','M01','F06','M02'],
 });
-// 첫 화면의 제품 주소 한 줄(12-04 하늘 1쪽): 의뢰서를 열 때까지 이 탭에만 두고, 의뢰서가 비어 있는 「제품 · 서비스 페이지 주소」 칸에 넣는다.
-// http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
+// 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
-export const START_URL_KEY='pulse-start-url';
 export const startUrlOf=value=>{const text=String(value||'').trim();if(!text||text.length>1000||/\s/.test(text))return '';const raw=/^https?:\/\//i.test(text)?text:/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(text)?`https://${text}`:'';if(!raw||raw.length>1000)return '';try{const url=new URL(raw);return /^https?:$/.test(url.protocol)&&url.hostname.includes('.')&&!url.username&&!url.password?raw:'';}catch{return '';}};
 // 권리와 안전 안내(2026-12-04): 첫 고객이 맡기기 전에 가장 많이 물어보는 다섯 가지. 첫 화면 1쪽 다이얼로그와 의뢰서 확인 단계가 같이 쓴다.
 // 실제 인물 출연 스위치(real)가 꺼져 있으면 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 기준으로 안내한다.
