@@ -7,7 +7,8 @@ const zlib = require('node:zlib');
 const fs = require('node:fs/promises');
 const path = require('node:path');
 const { execFile } = require('node:child_process');
-const { deriveKeys, failure, within, assertNoLinks, hasStream, isoTime, canonicalPath, canonicalRoots, insideAny, realpathNative, discoverSyncRoots } = require('./recovery-code.cjs');
+const os = require('node:os');
+const { deriveKeys, keyIdForVaultKey, failure, within, assertNoLinks, hasStream, isoTime, canonicalPath, canonicalRoots, insideAny, realpathNative, discoverSyncRoots } = require('./recovery-code.cjs');
 const { looksSecret } = require('./move-apps.cjs');
 
 const FORMAT = 'synk-secret-vault-v1';
@@ -200,43 +201,110 @@ async function collectSecretEntries({ items = [], homeDir, maxFileBytes = LIMITS
     if (total + r.entry.size > maxTotalBytes) { rejected.push({ path: where, kind: item.kind, reason: 'total_limit' }); r.entry.data.fill(0); continue; }
     seen.add(key); total += r.entry.size; entries.push(r.entry);
   }
-  // SSH 열쇠 쌍: the private key `x` and the public key `x.pub` beside it share one pairId.
+  pairKeys(entries);
+  return { entries, rejected };
+}
+
+/**
+ * Reads again, from the disk, every file a stored vault noted (`lastSecretVault.sealedFiles`) — for the automatic reseal
+ * right before a backup or a fill (2026-12-05). Every rule `collectSecretEntries` reads by holds the same (readItem: no
+ * link or junction on the way, a plain file, no alternate stream, no sign-in file by path — the given profile, this
+ * account's profile and CODEX_HOME — nor by content, the size limits, the SSH formats), and each entry keeps the place it
+ * was sealed from (`base`, `relPath`, `rootId`). All or nothing: a note from an older vault (r1 ~ r3, without `kind` ·
+ * `base` · `relPath`), any file refused (gone, link, unreadable, too large, a sign-in file …) or a count that does not
+ * match ends it with every byte read wiped — a file gone from the disk is never quietly dropped from the vault.
+ * Returns { entries } or { refused: { path, reason } }.
+ */
+async function recollectSealedEntries(sealedFiles, { homeDir = os.homedir(), env = process.env, maxFileBytes = LIMITS.maxFileBytes, maxTotalBytes = LIMITS.maxTotalBytes, maxFiles = LIMITS.maxFiles } = {}) {
+  if (!Array.isArray(sealedFiles) || !sealedFiles.length) return { refused: { path: null, reason: 'no_notes' } };
+  if (typeof homeDir !== 'string' || !path.isAbsolute(homeDir)) return { refused: { path: null, reason: 'invalid' } };
+  for (const f of sealedFiles) {
+    if (!f || typeof f.path !== 'string' || !path.isAbsolute(f.path) || f.path.split(/[\\/]/).includes('..') || !KINDS.has(f.kind) || !['profile', 'mapped'].includes(f.base)
+      || typeof f.relPath !== 'string' || !f.relPath || (f.base === 'profile' && !safeRel(f.relPath)) || (f.rootId !== undefined && typeof f.rootId !== 'string')) return { refused: { path: f?.path ?? null, reason: 'old_notes' } };
+  }
+  if (sealedFiles.length > maxFiles) return { refused: { path: null, reason: 'too_many' } };
+  const entries = [], seen = new Set();
+  const stop = (p, reason) => { wipe(entries); entries.length = 0; return { refused: { path: p, reason } }; };
+  let total = 0;
+  for (const f of sealedFiles) {
+    const abs = path.resolve(f.path);
+    // Both profiles: the one handed in and this account's own, plus the profile relPath itself (r3 GB4).
+    if (isAiLoginPath(abs, { homeDir, env }) || isAiLoginPath(abs, { homeDir: os.homedir(), env })
+      || (f.base === 'profile' && (isAiLoginPath(path.resolve(homeDir, ...f.relPath.split('/')), { homeDir, env }) || isAiLoginPath(path.resolve(os.homedir(), ...f.relPath.split('/')), { homeDir: os.homedir(), env })))) return stop(abs, 'ai_login_token');
+    let r;
+    try { r = await readItem({ kind: f.kind, path: abs }, homeDir, { maxFileBytes }, env); } catch (e) { r = { reason: 'unreadable', error: e?.code || 'FAILED' }; }
+    if (!r.entry) return stop(abs, r.reason);
+    const key = await canonicalPath(r.entry.originalPath).catch(() => null);
+    if (!key || seen.has(key)) { r.entry.data.fill(0); return stop(abs, 'duplicate'); }
+    if (total + r.entry.size > maxTotalBytes) { r.entry.data.fill(0); return stop(abs, 'total_limit'); }
+    // Kept where it was sealed from, as it was checked then.
+    r.entry.base = f.base; r.entry.relPath = f.relPath;
+    if (f.rootId) r.entry.rootId = f.rootId; else delete r.entry.rootId;
+    seen.add(key); total += r.entry.size; entries.push(r.entry);
+  }
+  if (entries.length !== sealedFiles.length) return stop(null, 'count_mismatch');
+  pairKeys(entries);
+  return { entries };
+}
+
+/** SSH 열쇠 쌍: the private key `x` and the public key `x.pub` beside it share one pairId. */
+function pairKeys(entries) {
   const low = p => process.platform === 'win32' ? p.toLowerCase() : p;
   for (const pub of entries.filter(e => e.kind === 'ssh_public_key' && /\.pub$/i.test(e.originalPath))) {
     const stem = low(pub.originalPath.slice(0, -4));
     const priv = entries.find(e => e.kind === 'ssh_private_key' && low(e.originalPath) === stem && !e.pairId);
     if (priv) { const id = 'pair-' + sha256('synk-ssh-pair:' + stem).slice(0, 16); priv.pairId = id; pub.pairId = id; }
   }
-  return { entries, rejected };
 }
 
 const vaultAad = v => Buffer.from([FORMAT, 1, v.repositoryId, v.deviceId, v.keyId, v.createdAt, v.itemCount, v.totalBytes].join('|'));
 const ENTRY_KEYS = ['kind', 'pairId', 'base', 'rootId', 'relPath', 'originalPath', 'size', 'sha256', 'mtime', 'sshFingerprint', 'sshHosts'];
 
-/** Seals the entries (gzip, then AES-256-GCM with the code's vault key; every header field is in the AAD). */
-function encryptSecretVault({ entries, recoveryCode, repositoryId, deviceId, createdAt } = {}) {
+/**
+ * The vault key to seal or open with, as a copy the caller wipes: derived from the paper code (`recoveryCode`), or the key
+ * itself (`secretVaultKey`, 32 bytes — this PC's DPAPI copy for the automatic reseal). Never both (INVALID). A `keyId`
+ * given that is not the key's is KEY_MISMATCH. The caller's buffer is never changed.
+ */
+function resolveVaultKey({ recoveryCode, secretVaultKey, keyId, repositoryId } = {}) {
+  if (recoveryCode !== undefined && secretVaultKey !== undefined) throw failure('INVALID', '복구 코드와 금고 열쇠는 함께 줄 수 없습니다.');
+  let key, id;
+  if (secretVaultKey === undefined) {
+    const k = deriveKeys(recoveryCode, repositoryId);
+    k.backupWrapKey.fill(0);
+    key = k.secretVaultKey; id = k.keyId;
+  } else {
+    if (typeof repositoryId !== 'string' || !REPO.test(repositoryId)) throw failure('INVALID', '저장소 번호가 올바르지 않습니다.');
+    if (!Buffer.isBuffer(secretVaultKey) || secretVaultKey.length !== 32) throw failure('INVALID', '금고 열쇠가 올바르지 않습니다.');
+    key = Buffer.from(secretVaultKey); id = keyIdForVaultKey(key);
+  }
+  if (keyId !== undefined && keyId !== id) { key.fill(0); throw failure('KEY_MISMATCH', '이 금고 열쇠의 번호가 맞지 않습니다.'); }
+  return { secretVaultKey: key, keyId: id };
+}
+
+/** Seals the entries (gzip, then AES-256-GCM with the vault key — from the code or given; every header field is in the AAD). */
+function encryptSecretVault({ entries, recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId, deviceId, createdAt } = {}) {
   if (!Array.isArray(entries)) throw failure('INVALID', '금고에 넣을 항목이 없습니다.');
   if (typeof deviceId !== 'string' || !DEVICE.test(deviceId)) throw failure('INVALID', '기기 번호가 올바르지 않습니다.');
   const at = isoTime(createdAt, new Date().toISOString());
-  const { backupWrapKey, secretVaultKey, keyId } = deriveKeys(recoveryCode, repositoryId);
-  backupWrapKey.fill(0);
-  const list = entries.map(e => {
-    if (!KINDS.has(e.kind) || !Buffer.isBuffer(e.data) && typeof e.dataBase64 !== 'string') throw failure('INVALID', '금고 항목이 올바르지 않습니다.');
-    const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.dataBase64, 'base64');
-    const out = {};
-    for (const k of ENTRY_KEYS) if (e[k] !== undefined) out[k] = e[k];
-    out.size = data.length; out.sha256 = sha256(data); out.dataBase64 = data.toString('base64');
-    return out;
-  });
-  const head = { format: FORMAT, version: 1, repositoryId, deviceId, keyId, createdAt: at, itemCount: list.length, totalBytes: list.reduce((n, e) => n + e.size, 0) };
-  const packed = zlib.gzipSync(Buffer.from(JSON.stringify({ schema: 1, deviceId, createdAt: at, entries: list }), 'utf8'));
+  const { secretVaultKey, keyId } = resolveVaultKey({ recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId });
+  let packed = null;
   try {
+    const list = entries.map(e => {
+      if (!KINDS.has(e.kind) || !Buffer.isBuffer(e.data) && typeof e.dataBase64 !== 'string') throw failure('INVALID', '금고 항목이 올바르지 않습니다.');
+      const data = Buffer.isBuffer(e.data) ? e.data : Buffer.from(e.dataBase64, 'base64');
+      const out = {};
+      for (const k of ENTRY_KEYS) if (e[k] !== undefined) out[k] = e[k];
+      out.size = data.length; out.sha256 = sha256(data); out.dataBase64 = data.toString('base64');
+      return out;
+    });
+    const head = { format: FORMAT, version: 1, repositoryId, deviceId, keyId, createdAt: at, itemCount: list.length, totalBytes: list.reduce((n, e) => n + e.size, 0) };
+    packed = zlib.gzipSync(Buffer.from(JSON.stringify({ schema: 1, deviceId, createdAt: at, entries: list }), 'utf8'));
     const nonce = crypto.randomBytes(12);
     const c = crypto.createCipheriv('aes-256-gcm', secretVaultKey, nonce);
     c.setAAD(vaultAad(head));
     const ciphertext = Buffer.concat([c.update(packed), c.final()]);
     return { ...head, nonce: nonce.toString('base64'), tag: c.getAuthTag().toString('base64'), ciphertext: ciphertext.toString('base64') };
-  } finally { secretVaultKey.fill(0); packed.fill(0); }
+  } finally { secretVaultKey.fill(0); if (packed) packed.fill(0); }
 }
 
 function readEnvelope(v) {
@@ -255,11 +323,10 @@ function readEnvelope(v) {
  * KEY_MISMATCH (a valid code, but not the one that made this vault — an older or another device's), AUTH_FAILED
  * (the vault was changed), INVALID. Returns { deviceId, createdAt, keyId, entries } with each entry's bytes in `data`.
  */
-function decryptSecretVault(vaultEnvelope, { recoveryCode, repositoryId } = {}) {
+function decryptSecretVault(vaultEnvelope, { recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId } = {}) {
   const v = readEnvelope(vaultEnvelope);
   if (repositoryId !== undefined && repositoryId !== v.repositoryId) throw failure('REPO_MISMATCH', '다른 저장소의 금고입니다.');
-  const { backupWrapKey, secretVaultKey, keyId } = deriveKeys(recoveryCode, v.repositoryId);
-  backupWrapKey.fill(0);
+  const { secretVaultKey, keyId } = resolveVaultKey({ recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId: v.repositoryId });
   let packed;
   try {
     if (keyId !== v.keyId) throw failure('KEY_MISMATCH', '이 금고를 만든 복구 코드가 아닙니다. 예전 코드나 다른 기기의 코드인지 확인해 주세요.');
@@ -580,26 +647,98 @@ async function fileNow(p) {
  * GA2) — and clears the changed and missing notes.
  */
 // The settings a stored vault writes (r4 GD9): kept before, put back when the settings file could not be written.
-const VAULT_NOTES = ['secretVaultSaved', 'secretVaultPaths', 'lastSecretVault', 'secretVaultStale', 'secretVaultMissing', 'lastPlainBeforeVaultAt', 'secretVaultExcludedSince', 'secretVaultExcludedSnapshot', 'secretVaultPriorPlainGoneAt', 'secretVaultKeysRotatedAt', 'secretVaultExcludedIds'];
-async function storeSecretVaultBody(engine, { entries, recoveryCode, repositoryId, deviceId, createdAt, host = engine.hostName || engine.config.vaultId, env = process.env, allowRemoval = false } = {}) {
+const VAULT_NOTES = ['secretVaultSaved', 'secretVaultPaths', 'lastSecretVault', 'secretVaultStale', 'secretVaultMissing', 'lastSecretVaultError', 'lastPlainBeforeVaultAt', 'secretVaultExcludedSince', 'secretVaultExcludedSnapshot', 'secretVaultPriorPlainGoneAt', 'secretVaultKeysRotatedAt', 'secretVaultExcludedIds', 'secretVaultKeyToken'];
+// ---- 이 PC의 금고 열쇠 (2026-12-05 유호님 승인, 설계 1장 2): the vault key alone — never the paper code, never the backup
+// wrap key — sealed by this PC's secret store (DPAPI) in the engine's own state folder, which no backup holds. It lets the
+// next backup or fill reseal changed secret files without the paper code. Nothing of it goes to the cloud or the settings.
+const KEY_FILE = 'secret-vault-key.bin';
+const keyFilePath = engine => (typeof engine?.stateDir === 'string' && engine.stateDir ? path.join(engine.stateDir, KEY_FILE) : null);
+const autoResealOn = engine => engine?.config?.secretVaultAutoReseal !== false;
+/**
+ * Removes this PC's copy of the vault key (none there is fine). Never throws by default; `strict` (turning the automatic
+ * reseal off, GA1) passes on every failure but "not there" (EBUSY, EPERM, EACCES …), so the caller hears of a copy left behind.
+ */
+async function clearVaultKeyFile(engine, { strict = false } = {}) {
+  const file = keyFilePath(engine);
+  if (!file) return;
+  try { await fs.rm(file, { force: true }); } catch (err) { if (strict && err?.code !== 'ENOENT') throw err; }
+}
+/**
+ * Writes this PC's copy of the vault key: { version: 1, repositoryId, deviceId, keyId, keyToken, secretVaultKeyBase64 },
+ * DPAPI-sealed. `keyToken` is the settings' `secretVaultKeyToken` of this copy (GA1): a copy whose token the settings no
+ * longer hold (the reseal turned off, a copy that could not be removed) is never read again.
+ */
+async function writeVaultKeyFile(engine, { secretVaultKey, keyId, deviceId, keyToken = engine?.config?.secretVaultKeyToken }) {
+  const file = keyFilePath(engine);
+  if (!file || typeof engine.secretStore?.encrypt !== 'function') return false;
+  if (!Buffer.isBuffer(secretVaultKey) || secretVaultKey.length !== 32 || keyIdForVaultKey(secretVaultKey) !== keyId) throw failure('INVALID', '금고 열쇠가 올바르지 않습니다.');
+  if (typeof keyToken !== 'string' || !keyToken) throw failure('INVALID', '금고 열쇠 사본 번호가 없습니다.');
+  const { atomic } = require('./paths.cjs');
+  const b64 = secretVaultKey.toString('base64');
+  // Told nowhere: a message that would carry it is cleaned of it while it exists (engine.clean), then forgotten.
+  const secrets = Array.isArray(engine.transientSecrets) ? engine.transientSecrets : null;
+  if (secrets) secrets.push(b64);
+  try {
+    const sealed = await engine.secretStore.encrypt(JSON.stringify({ version: 1, repositoryId: engine.config.repositoryId, deviceId, keyId, keyToken, secretVaultKeyBase64: b64 }));
+    await atomic(file, sealed);
+    return true;
+  } finally { if (secrets) { const i = secrets.indexOf(b64); if (i >= 0) secrets.splice(i, 1); } }
+}
+/**
+ * This PC's copy of the vault key, only when it is the one the stored vault was sealed with: version 1, this repository,
+ * the vault's device and key number, the settings' current `secretVaultKeyToken` (GA1), 32 bytes whose key number is that
+ * one. Anything else (none, damaged, another repository or key, a copy the settings gave up) is null — never a reason to stop a backup. Returns { secretVaultKey, keyId, deviceId } (the caller wipes it).
+ */
+async function readVaultKeyFile(engine) {
+  const file = keyFilePath(engine), c = engine?.config;
+  if (!file || !c || typeof c.secretVaultKeyToken !== 'string' || c.secretVaultKeyToken.length === 0 || typeof engine.secretStore?.decrypt !== 'function') return null;
+  let o;
+  try { const raw = await engine.secretStore.decrypt(await fs.readFile(file)); o = JSON.parse(Buffer.isBuffer(raw) ? raw.toString('utf8') : String(raw)); } catch { return null; }
+  let buf = null;
+  try {
+    if (!o || typeof o !== 'object' || o.version !== 1 || typeof c.repositoryId !== 'string' || o.repositoryId !== c.repositoryId
+      || typeof c.secretVaultKeyToken !== 'string' || c.secretVaultKeyToken.length === 0 || o.keyToken !== c.secretVaultKeyToken
+      || typeof o.deviceId !== 'string' || !DEVICE.test(o.deviceId) || o.deviceId !== c.lastSecretVault?.deviceId
+      || typeof o.keyId !== 'string' || !KEY_ID.test(o.keyId) || o.keyId !== c.lastSecretVault?.keyId
+      || typeof o.secretVaultKeyBase64 !== 'string' || !B64.test(o.secretVaultKeyBase64)) return null;
+    buf = Buffer.from(o.secretVaultKeyBase64, 'base64');
+    if (buf.length !== 32 || keyIdForVaultKey(buf) !== o.keyId) return null;
+    const out = { secretVaultKey: buf, keyId: o.keyId, deviceId: o.deviceId };
+    buf = null;
+    return out;
+  } finally { if (buf) buf.fill(0); if (o && typeof o === 'object') o.secretVaultKeyBase64 = null; }
+}
+
+async function storeSecretVaultBody(engine, { entries, recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId, deviceId, createdAt, host = engine.hostName || engine.config.vaultId, env = process.env, allowRemoval = false, skipKeyStore = false } = {}) {
   const { APP } = require('./engine.cjs');
   const repo = engine.config.repositoryId;
   if (repositoryId !== undefined && repositoryId !== repo) throw failure('REPO_MISMATCH', '이 백업의 저장소와 다른 저장소 번호입니다. 금고를 저장하지 않았습니다.');
+  if (recoveryCode !== undefined && givenKey !== undefined) throw failure('INVALID', '복구 코드와 금고 열쇠는 함께 줄 수 없습니다.');
   if (!Array.isArray(entries) || entries.length === 0) throw failure('EMPTY_VAULT', '금고에 넣을 파일이 없어 저장하지 않았습니다.');
   // r4 GD3: whatever way the entries were made, a subscription sign-in file never goes in — by where it was, or by what it is.
   for (const e of entries) {
     const bytes = Buffer.isBuffer(e?.data) ? e.data : typeof e?.dataBase64 === 'string' ? Buffer.from(e.dataBase64, 'base64') : null;
     if (isAiLoginPath(e?.originalPath, { env }) || (bytes && isAiLoginContent(bytes))) throw failure('AI_LOGIN_FORBIDDEN', '구독 로그인 파일은 금고에 저장할 수 없습니다.');
   }
-  const v = encryptSecretVault({ entries, recoveryCode, repositoryId: repo, deviceId, createdAt });
-  // What is really inside, read back with the same code: the only source of the paths the plain backup leaves out.
-  const opened = decryptSecretVault(v, { recoveryCode, repositoryId: repo });
+  if (typeof deviceId !== 'string' || !DEVICE.test(deviceId)) throw failure('INVALID', '기기 번호가 올바르지 않습니다.');
+  // One copy of the vault key for the whole store (sealed, opened again, kept on this PC), wiped in `finally`.
+  const { secretVaultKey, keyId } = resolveVaultKey({ recoveryCode, secretVaultKey: givenKey, keyId: givenKeyId, repositoryId: repo });
+  try {
+    return await storeSealed(engine, { entries, secretVaultKey, keyId, repo, deviceId, createdAt, host, allowRemoval, keepKey: givenKey === undefined && !skipKeyStore, APP });
+  } finally { secretVaultKey.fill(0); }
+}
+async function storeSealed(engine, { entries, secretVaultKey, keyId, repo, deviceId, createdAt, host, allowRemoval, keepKey, APP }) {
+  const v = encryptSecretVault({ entries, secretVaultKey, keyId, repositoryId: repo, deviceId, createdAt });
+  // What is really inside, read back with the same key: the only source of the paths the plain backup leaves out.
+  const opened = decryptSecretVault(v, { secretVaultKey, keyId, repositoryId: repo });
   let sealedPaths, sealedFiles;
   try {
     if (opened.entries.length !== entries.length) throw failure('INVALID', '금고 내용이 넣은 파일과 맞지 않습니다.');
     const placed = opened.entries.filter(e => typeof e.originalPath === 'string' && path.isAbsolute(e.originalPath));
     sealedPaths = [...new Set(placed.map(e => path.resolve(e.originalPath)))];
-    sealedFiles = placed.map(e => ({ path: path.resolve(e.originalPath), sha256: e.sha256, size: e.size }));
+    // 2026-12-05: where each file was sealed from, nothing secret (kind · base · relPath · rootId) — what the automatic
+    // reseal reads the same files again by (recollectSealedEntries).
+    sealedFiles = placed.map(e => ({ path: path.resolve(e.originalPath), sha256: e.sha256, size: e.size, kind: e.kind, base: e.base, relPath: e.relPath, ...(e.rootId ? { rootId: e.rootId } : {}) }));
     // GB1: what goes up is what is on the disk now — a file changed since it was collected is not sealed by its old bytes.
     for (const e of placed) {
       let now;
@@ -641,11 +780,28 @@ async function storeSecretVaultBody(engine, { entries, recoveryCode, repositoryI
   engine.config.lastSecretVault = { id, at: new Date(typeof engine.now === 'function' ? engine.now() : Date.now()).toISOString(), deviceId, keyId: v.keyId, itemCount: v.itemCount, sealedPaths, sealedFiles };
   engine.config.secretVaultStale = null;
   engine.config.secretVaultMissing = null;
+  engine.config.lastSecretVaultError = null;
+  // GA1: a copy kept now gets a new number of its own, saved with the vault's notes (and rolled back with them); the
+  // automatic reseal (skipKeyStore) keeps the copy's number, and with the reseal off no copy is valid.
+  const storeKey = keepKey && autoResealOn(engine) && keyFilePath(engine) && typeof engine.secretStore?.encrypt === 'function';
+  if (storeKey) c.secretVaultKeyToken = crypto.randomUUID();
+  else if (!autoResealOn(engine)) delete c.secretVaultKeyToken;
   if (typeof engine.save === 'function') {
     try { await engine.save(); } catch (err) {
       // r4 GD9: nothing noted that the settings file does not hold — this engine and a restarted one agree.
       for (const k of VAULT_NOTES) { if (Object.prototype.hasOwnProperty.call(before, k)) c[k] = before[k]; else delete c[k]; }
       throw err;
+    }
+  }
+  // Only once the vault and its settings are both kept (2026-12-05): this PC's copy of the key follows the code that made
+  // it (a new code, a new key). A copy that could not be written is removed, never left to disagree; the vault stays stored.
+  if (!autoResealOn(engine)) await clearVaultKeyFile(engine);
+  else if (storeKey) {
+    try { await writeVaultKeyFile(engine, { secretVaultKey, keyId: v.keyId, deviceId, keyToken: c.secretVaultKeyToken }); } catch {
+      await clearVaultKeyFile(engine);
+      // The number is given up too: whatever part of the copy is left is never read (GA1).
+      delete c.secretVaultKeyToken;
+      if (typeof engine.save === 'function') await engine.save().catch(() => {});
     }
   }
   return engine.config.lastSecretVault;
@@ -670,6 +826,7 @@ async function storeSecretVault(engine, opts = {}) {
 
 module.exports = {
   FORMAT, TAG, KINDS, SECRET_KINDS, LIMITS, AI_LOGIN, sshFingerprint, sshHosts, publicFileFingerprint, isAiLoginPath, isAiLoginContent,
-  collectSecretEntries, encryptSecretVault, decryptSecretVault, inspectSecretVault, restoreSecretVault,
+  collectSecretEntries, recollectSealedEntries, resolveVaultKey, encryptSecretVault, decryptSecretVault, inspectSecretVault, restoreSecretVault,
+  KEY_FILE, readVaultKeyFile, writeVaultKeyFile, clearVaultKeyFile,
   makePlaceOwnerOnlyFile, defaultPlaceOwnerOnlyFile, currentSid, currentUser, snapshotFilename, snapshotTags, storeSecretVault, storeSecretVaultBody, fileNow,
 };

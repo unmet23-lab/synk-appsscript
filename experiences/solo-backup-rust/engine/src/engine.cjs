@@ -817,6 +817,7 @@ class BackupEngine extends EventEmitter {
     this.runner = runner; this.oddWalkHost = oddWalkHost; this.now = now; this.intervalMs = intervalMs;
     this.providerType = providerType; this.cloudCredentials = null; this.connection = null; this.transientSecrets = []; this.probe = probe; this.forbiddenPaths = forbiddenPaths;
     this.config = null; this.secret = null; this.job = null; this.child = null; this.stopping = false; this.lastAttempt = 0;
+    this.vaultSettingBusy = false;
     this.fileCatalog = null; this.hostEndSignal = hostEndSignal;
   }
   async open() {
@@ -951,21 +952,112 @@ class BackupEngine extends EventEmitter {
    * stored before `sealedFiles` was noted (r1 ~ r3) counts every sealed path as changed. The backup is never stopped for it:
    * the sealed paths stay left out, `secretVaultStale` says so with the time it was first seen, and the backup's warning
    * asks for a new seal (the new bytes are in no backup until then — a limit the design names).
+   * 2026-12-05 (유호님 승인): asked from a backup or a fill (`autoReseal`), changed files are sealed again once, without the
+   * paper code, with this PC's DPAPI copy of the vault key (secret-vault-key.bin) — only when every sealed file is still a
+   * plain file that can be read (none gone, none a link or folder now, none unreadable), the vault notes say where each was
+   * sealed from, and the key copy is this vault's own. Otherwise, or when the reseal fails, the backup goes on as before
+   * with `secretVaultStale` and its warning; a failed or held reseal is noted in `lastSecretVaultError` (`auto: true`),
+   * never in `lastError`.
    */
-  async checkSecretVaultStale() {
+  async checkSecretVaultStale({ autoReseal = false } = {}) {
     const c = this.config;
     if (!secretVaultSealed(c)) { if (c && c.secretVaultStale) c.secretVaultStale = null; return null; }
     const files = Array.isArray(c.lastSecretVault?.sealedFiles) ? c.lastSecretVault.sealedFiles.filter(f => f && typeof f.path === 'string' && path.isAbsolute(f.path) && typeof f.sha256 === 'string') : [];
-    const paths = [], unreadable = [];
+    const paths = [], unreadable = [], gone = [], linked = [];
     if (!files.length) paths.push(...c.secretVaultPaths.filter(p => typeof p === 'string' && path.isAbsolute(p)).map(p => path.resolve(p)));
+    // GA3: a file already changed (or unconfirmed) since its seal stays changed when it is then removed — the vault holds
+    // only its older bytes, so the warning lasts until a new seal or the sealed bytes come back.
+    const prevStale = [...(Array.isArray(c.secretVaultStale?.paths) ? c.secretVaultStale.paths : []), ...(Array.isArray(c.secretVaultStale?.unreadable) ? c.secretVaultStale.unreadable : [])].filter(p => typeof p === 'string');
     for (const { path: p, sha256 } of files) {
       let now;
       try { now = await require('./secret-vault.cjs').fileNow(p); } catch { unreadable.push(p); continue; }
-      if (now.gone) continue;
-      if (now.linked || now.sha256 !== sha256) paths.push(p);
+      if (now.gone) { gone.push(p); if (prevStale.some(q => sameFile(q, p))) paths.push(p); continue; }
+      if (now.linked) { linked.push(p); paths.push(p); } else if (now.sha256 !== sha256) paths.push(p);
     }
-    c.secretVaultStale = paths.length || unreadable.length ? { paths, unreadable, since: c.secretVaultStale?.since || new Date(this.now()).toISOString() } : null;
-    return c.secretVaultStale;
+    const stale = () => ({ paths, unreadable, since: c.secretVaultStale?.since || new Date(this.now()).toISOString() });
+    if (!paths.length && !unreadable.length) {
+      c.secretVaultStale = null;
+      // Nothing changed any more: an automatic reseal's earlier failure has nothing left to say.
+      if (c.lastSecretVaultError?.auto === true) c.lastSecretVaultError = null;
+      return null;
+    }
+    c.secretVaultStale = stale();
+    if (!autoReseal || c.secretVaultAutoReseal === false || c.mode !== 'backup' || c.readOnly || !c.repositoryId) return c.secretVaultStale;
+    // An older vault's notes (r1 ~ r3: no sealedFiles, or without where each was sealed from) are sealed again by hand.
+    if (!files.length || files.length !== c.lastSecretVault.sealedFiles.length || !files.every(f => typeof f.kind === 'string' && typeof f.base === 'string' && typeof f.relPath === 'string' && f.relPath)) return c.secretVaultStale;
+    const sv = require('./secret-vault.cjs');
+    const key = await sv.readVaultKeyFile(this);
+    if (!key) return c.secretVaultStale;
+    // Cleaned out of any message while it is in memory (this.clean), forgotten in `finally`.
+    const told = key.secretVaultKey.toString('base64');
+    this.transientSecrets.push(told);
+    try {
+      // A file gone, made a link or a folder, or unreadable is never resealed around (a gone file is not quietly dropped).
+      if (gone.length || linked.length || unreadable.length) {
+        const reason = linked.length ? 'link' : gone.length ? 'missing' : 'unreadable';
+        c.lastSecretVaultError = { at: new Date(this.now()).toISOString(), code: 'AUTO_RESEAL_HELD', reason, auto: true, message: '봉인한 비밀 파일 가운데 사라졌거나 링크로 바뀌었거나 읽을 수 없는 파일이 있어 금고를 자동으로 다시 봉인하지 않았습니다.' };
+        return c.secretVaultStale;
+      }
+      await this.autoResealSecretVault(key);
+      c.secretVaultStale = null;
+      c.lastSecretVaultError = null;
+      return null;
+    } catch (err) {
+      const code = typeof err?.code === 'string' && /^[A-Z][A-Z0-9_]{1,40}$/.test(err.code) ? err.code : 'AUTO_RESEAL_FAILED';
+      c.lastSecretVaultError = { at: new Date(this.now()).toISOString(), code, ...(typeof err?.reason === 'string' ? { reason: err.reason } : {}), auto: true,
+        message: this.clean(err?.message || '비밀 열쇠 금고를 자동으로 다시 봉인하지 못했습니다.') };
+      c.secretVaultStale = stale();
+      return c.secretVaultStale;
+    } finally {
+      key.secretVaultKey.fill(0);
+      const i = this.transientSecrets.indexOf(told);
+      if (i >= 0) this.transientSecrets.splice(i, 1);
+    }
+  }
+  /**
+   * The automatic reseal itself, inside the backup or fill already running (never a job of its own): every sealed file read
+   * again under the vault's rules, sealed with this PC's key copy and stored like a vault stored by hand — the same files,
+   * nothing added or dropped. Throws on any refusal; the caller notes it and goes on.
+   */
+  async autoResealSecretVault(key) {
+    this.assertBackupReady();
+    const c = this.config, sv = require('./secret-vault.cjs');
+    this.stage('바뀐 비밀 파일 금고 자동 재봉인 중');
+    const got = await sv.recollectSealedEntries(c.lastSecretVault.sealedFiles, { homeDir: require('node:os').homedir(), env: process.env });
+    if (!got.entries) {
+      const reason = got.refused?.reason || 'refused';
+      throw Object.assign(new Error(reason === 'ai_login_token' ? '구독 로그인 파일은 금고에 저장할 수 없습니다.' : `금고에 담은 비밀 파일을 다시 읽지 못했습니다(${reason}).`),
+        { code: reason === 'ai_login_token' ? 'AI_LOGIN_FORBIDDEN' : 'AUTO_RESEAL_REFUSED', reason });
+    }
+    try {
+      return await sv.storeSecretVaultBody(this, { entries: got.entries, secretVaultKey: key.secretVaultKey, keyId: key.keyId, deviceId: c.lastSecretVault.deviceId, allowRemoval: false, skipKeyStore: true, env: process.env });
+    } finally { for (const e of got.entries) if (Buffer.isBuffer(e.data)) e.data.fill(0); }
+  }
+  /** This PC's copy of the vault key removed (none there is fine). */
+  async clearSecretVaultKey() { await require('./secret-vault.cjs').clearVaultKeyFile(this); }
+  /**
+   * The automatic reseal on or off (on unless turned off). Off first saves the setting with this PC's key copy number
+   * (`secretVaultKeyToken`) given up, so a copy left on the disk is never read again, then removes the copy — a copy that
+   * could not be removed is told to the caller (GA1). One change at a time, never beside a job (GA2).
+   */
+  async setSecretVaultAutoReseal(enabled) {
+    if (this.job || this.stopping || this.vaultSettingBusy) throw new Error('진행 중인 작업이 끝난 뒤 변경해 주세요.');
+    if (!this.config) throw new Error('백업을 연결한 뒤 변경해 주세요.');
+    const next = Boolean(enabled);
+    this.vaultSettingBusy = true;
+    try {
+      const c = this.config, has = k => Object.prototype.hasOwnProperty.call(c, k);
+      const before = { reseal: [has('secretVaultAutoReseal'), c.secretVaultAutoReseal], token: [has('secretVaultKeyToken'), c.secretVaultKeyToken] };
+      c.secretVaultAutoReseal = next;
+      if (!next) delete c.secretVaultKeyToken;
+      try { await this.save(); } catch (e) {
+        if (before.reseal[0]) c.secretVaultAutoReseal = before.reseal[1]; else delete c.secretVaultAutoReseal;
+        if (before.token[0]) c.secretVaultKeyToken = before.token[1]; else delete c.secretVaultKeyToken;
+        throw e;
+      }
+      if (!next) await require('./secret-vault.cjs').clearVaultKeyFile(this, { strict: true });
+      return this.getState();
+    } finally { this.vaultSettingBusy = false; }
   }
   /** Stores a sealed vault as one of this engine's jobs (Fable 축 1-5 · r3 GB2): never beside a running backup or a settings write. */
   async storeSecretVault(opts = {}) {
@@ -1010,6 +1102,7 @@ class BackupEngine extends EventEmitter {
       lastRestore: c?.lastRestore || null, lastRestoreError: c?.lastRestoreError || null, lastMoveError: c?.lastMoveError || null, moveKit: c?.moveKit || null, health: c?.health || null, lastError: c?.lastError || null, movedTo: c?.movedTo || null, nextSources: c?.nextSources || [],
       secretVaultPriorPlain: secretVaultPriorPlainWarning(c, this.now(), { isCloud: this.isCloud() }), lastSecretVault: c?.lastSecretVault || null,
       secretVaultStale: c?.secretVaultStale || null, secretVaultMissing: c?.secretVaultMissing || null, lastSecretVaultError: c?.lastSecretVaultError || null,
+      secretVaultAutoReseal: c?.secretVaultAutoReseal !== false,
       lastSelectedRestore: c?.lastSelectedRestore || null, lastSelectedRestoreError: c?.lastSelectedRestoreError || null,
       pausedUntil: c?.pausedUntil || null, lastAttemptAt: c?.lastAttemptAt || null, nextBackupAt: timing.nextBackupAt, clockHold: timing.clockHold,
       lastProbe: c?.lastProbe || null, probeHold: c?.probeHold || null, massHold: c?.massHold || null, protectRun: c?.protectRun || null, startupWarning: c?.startupWarning || null,
@@ -1081,7 +1174,7 @@ class BackupEngine extends EventEmitter {
   }
   // `note`: what the failure record of this job also says (a restore to the window's default place: `named`).
   async operation(kind, fn, note = {}) {
-    if (this.job || this.stopping) throw new Error('진행 중인 작업이 끝난 뒤 다시 눌러 주세요.');
+    if (this.job || this.stopping || this.vaultSettingBusy) throw new Error('진행 중인 작업이 끝난 뒤 다시 눌러 주세요.');
     if (this.config && !['protect', 'probe'].includes(kind) && !(kind === 'backup' && this.config.firstBackupCheckpoint)) this.config.protectRun = null;
     // A move started again says nothing of the last one's failure while it runs (화면 세션 E4); a new failure is written below.
     if (kind === 'move' && this.config?.lastMoveError) this.config.lastMoveError = null;
@@ -1730,7 +1823,8 @@ class BackupEngine extends EventEmitter {
       // and no command line long enough to stop the backup however many files the vault holds.
       const vaultLines = await this.secretExcludeLines({ sources: present });
       const vaultApplied = vaultLines.length > 0;
-      if (vaultApplied) await this.checkSecretVaultStale();
+      // 2026-12-05: changed ones are sealed again first with this PC's key copy when they safely can be; otherwise told.
+      if (vaultApplied) await this.checkSecretVaultStale({ autoReseal: true });
       const vaultWarning = () => [secretVaultStaleWarning(this.config), secretVaultMissingWarning(this.config)].filter(Boolean).join(' ') || null;
       this.stage('작업 파일 백업 중');
       // OneDrive online-only files would be downloaded by reading them; OneDrive keeps them (4.2 step 7, review GA1).
@@ -2199,7 +2293,7 @@ class BackupEngine extends EventEmitter {
     this.stage('다른 프로그램이 쓰던 파일을 담는 중');
     // Each path ends in NUL, the last one too: restic 0.19.1 refuses a list without the trailing zero byte (exit 1).
     // Sealed files changed since the vault are told here too, never a reason to stop (r3 GA2).
-    if (sealed.length) await this.checkSecretVaultStale();
+    if (sealed.length) await this.checkSecretVaultStale({ autoReseal: true });
     // The sealed paths as written, as the disk names them and through the shadow-copy links, in an exclude file: a folder
     // asked again keeps its .env out (r3 GA1 · r4 GC2 · GC4); CODEX_HOME's auth.json through its link too (r4 GC1).
     const vaultLines = await this.secretExcludeLines({ roots });
@@ -3146,7 +3240,7 @@ class BackupEngine extends EventEmitter {
   async hold(kind, fn) {
     // The new read/selected-restore flow must never clear a backup's error or
     // interrupted protection journal. operation() remains unchanged for it.
-    if (this.job || this.stopping) throw selection.issue('JOB_BUSY');
+    if (this.job || this.stopping || this.vaultSettingBusy) throw selection.issue('JOB_BUSY');
     this.job = { kind, stage: '파일 목록 확인 중', percent: null }; this.emitState();
     try { return await fn(); }
     finally { this.transientSecrets = []; this.job = null; this.emitState(); this.emit('idle'); }
@@ -3523,7 +3617,7 @@ class BackupEngine extends EventEmitter {
     if (c.movedTo) return { outcome: 'skipped', reason: 'moved' };
     if (this.accountHold) return { outcome: 'skipped', reason: this.accountHold };
     if (!c.automatic && !force && !c.firstBackupCheckpoint?.oneShot) return { outcome: 'skipped', reason: 'off' };
-    if (this.job || this.stopping) return { outcome: 'busy', reason: 'job' };
+    if (this.job || this.stopping || this.vaultSettingBusy) return { outcome: 'busy', reason: 'job' };
     if (skipCloud && this.isCloud() && !force) return { outcome: 'skipped', reason: String(skipCloud).slice(0, 40) };
     if (!force) {
       const timing = schedule(c, Math.min(this.intervalMs, dueMs), this.now(), this.lastAttempt);

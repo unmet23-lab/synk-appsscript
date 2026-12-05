@@ -98,9 +98,12 @@ function deriveKeys(recoveryCode, repositoryId) {
     const salt = crypto.createHash('sha256').update('synk-rk1-salt:' + repositoryId).digest();
     const backupWrapKey = Buffer.from(crypto.hkdfSync('sha256', raw, salt, 'synk-workbackup-v1-backup-envelope', 32));
     const secretVaultKey = Buffer.from(crypto.hkdfSync('sha256', raw, salt, 'synk-workbackup-v1-secret-vault', 32));
-    const keyId = crypto.createHash('sha256').update('synk-rk1-keyid:').update(secretVaultKey).digest('hex').slice(0, 16);
-    return { backupWrapKey, secretVaultKey, keyId };
+    return { backupWrapKey, secretVaultKey, keyId: keyIdForVaultKey(secretVaultKey) };
   } finally { raw.fill(0); }
+}
+/** The vault key's public number (`key:<keyId>` on a vault snapshot): the first 16 hex of SHA-256("synk-rk1-keyid:" || key). */
+function keyIdForVaultKey(secretVaultKey) {
+  return crypto.createHash('sha256').update('synk-rk1-keyid:').update(secretVaultKey).digest('hex').slice(0, 16);
 }
 
 function isoTime(value, fallback) {
@@ -423,7 +426,7 @@ async function assertSafeKitPath(targetPath, { backupSources = [], syncRoots = [
 
 module.exports = {
   ALPHABET, PREFIX, WRAP_FORMAT, KIT_FORMAT, KIT_NAME, ALL_IN_ONE_WARNING, failure, encodeBase32,
-  generateRecoveryCode, normalizeRecoveryCode, parseRecoveryCode, deriveKeys,
+  generateRecoveryCode, normalizeRecoveryCode, parseRecoveryCode, deriveKeys, keyIdForVaultKey,
   wrapEnvelope, unwrapEnvelope, buildRecoveryKit, parseRecoveryKit, isKitStale, assertSafeKitPath,
   within, defaultSyncRoots, systemSyncRoots, checkEnvelope, assertNoLinks, hasStream, isoTime,
   canonicalPath, canonicalRoots, insideAny, realpathNative, discoverSyncRoots, parseSyncRootManager, parseSyncRootOutput, defaultRegQuery, SYNC_ROOT_SCRIPT, parseDropboxInfo, SYNC_ROOT_KEY,

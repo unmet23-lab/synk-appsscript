@@ -302,7 +302,9 @@ test('stored as its own restic snapshot: per-device name and tags the engine kno
   const sealedPaths = [keyFile, path.join(f.home, '.ssh', 'deploy_key')];
   assert.equal(engine.config.secretVaultSaved, true);
   assert.deepEqual(engine.config.secretVaultPaths, sealedPaths);
-  const sealedFiles = await Promise.all(sealedPaths.map(async p => { const b = await fs.readFile(p); return { path: p, sha256: crypto.createHash('sha256').update(b).digest('hex'), size: b.length }; }));
+  // 2026-12-05: besides { path, sha256, size }, where each was sealed from (nothing secret) for the automatic reseal.
+  const where = [{ kind: 'api_key_file', base: 'mapped', relPath: keyFile.split(path.sep).join('/').replace(/^([A-Za-z]):/, '$1') }, { kind: 'ssh_private_key', base: 'profile', relPath: '.ssh/deploy_key' }];
+  const sealedFiles = await Promise.all(sealedPaths.map(async (p, i) => { const b = await fs.readFile(p); return { path: p, sha256: crypto.createHash('sha256').update(b).digest('hex'), size: b.length, ...where[i] }; }));
   assert.deepEqual(engine.config.lastSecretVault, { id: snapId, at: engine.config.lastSecretVault.at, deviceId: DEVICE, keyId, itemCount: 2, sealedPaths, sealedFiles });
   assert.deepEqual([engine.config.secretVaultStale, engine.config.secretVaultMissing], [null, null]);
   assert.deepEqual(last, engine.config.lastSecretVault);
@@ -676,6 +678,17 @@ test('GA22: one unreadable file is that item\'s refusal; the rest are still coll
  * A BackupEngine on a fake restic that keeps every snapshot (stdin ones too, so a vault and a list are listed back), with
  * `ctl` to make the next plain backup fail and to see the job each restic call ran in.
  */
+// GA4: a stand-in for this PC's DPAPI store that really changes what it keeps — a header and every byte turned — and opens
+// only what it sealed itself, so nothing of a key copy is ever readable from the file as plain text.
+const STORE_HEAD = Buffer.from('TEST-DPAPI1\0');
+const fixtureStore = {
+  encrypt: x => Buffer.concat([STORE_HEAD, Buffer.from(Buffer.from(x).map(v => v ^ 0x5a))]),
+  decrypt: b => {
+    const buf = Buffer.from(b);
+    if (buf.length <= STORE_HEAD.length || !buf.subarray(0, STORE_HEAD.length).equals(STORE_HEAD)) throw new Error('not sealed by this store');
+    return Buffer.from(buf.subarray(STORE_HEAD.length).map(v => v ^ 0x5a)).toString('utf8');
+  },
+};
 async function richFixture(t, { cloud = false } = {}) {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), 'secret-rich-'));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -685,8 +698,9 @@ async function richFixture(t, { cloud = false } = {}) {
   const ctl = { failBackup: false, jobs: [], backups: [], snapshots: [], forgot: [], lists: [], retagged: [] };
   let clock = Date.now();
   const push = (args, paths) => { const s = { id: crypto.randomBytes(32).toString('hex'), time: new Date(clock += 1000).toISOString(), hostname: args[args.indexOf('--host') + 1], paths, tags: args[args.indexOf('--tag') + 1].split(','), summary: { total_files_processed: 1, total_bytes_processed: 5 } }; ctl.snapshots.push(s); return s; };
-  const engine = new BackupEngine({ stateDir: path.join(root, 'state'), resticPath: 'fixture', secretStore: { encrypt: x => Buffer.from(x), decrypt: b => b.toString() }, runner: async (args, opts = {}) => {
-    ctl.jobs.push([args[0], engine.job?.kind || null]);
+  const engine = new BackupEngine({ stateDir: path.join(root, 'state'), resticPath: 'fixture', secretStore: { ...fixtureStore }, runner: async (args, opts = {}) => {
+    // GA5: the command, whether it is a vault (--stdin) and the job it ran inside.
+    ctl.jobs.push([args[0], engine.job?.kind || null, args.includes('--stdin')]);
     if (args[0] === 'cat') return JSON.stringify({ id: 'd'.repeat(64) });
     if (args[0] === 'ls') { await opts.consumeStdout?.(require('node:stream').Readable.from([Buffer.from('')])); return ''; }
     if (args[0] === 'diff') { await opts.consumeStdout?.(require('node:stream').Readable.from([Buffer.from('{"message_type":"statistics","removed":{"files":0,"others":0}}\n')])); return ''; }
@@ -874,7 +888,7 @@ test('r3 GB2 · Fable 축 1-5: another repository number is refused before anyth
   const rich = await richFixture(t);
   const keyFile = path.join(rich.source, 'k.json'); await fs.writeFile(keyFile, '{}');
   await sealFiles(rich, [keyFile]);
-  assert.deepEqual(rich.ctl.jobs.filter(([verb]) => verb === 'backup'), [['backup', 'vault']]);
+  assert.deepEqual(rich.ctl.jobs.filter(([verb]) => verb === 'backup'), [['backup', 'vault', true]]);
   assert.equal(rich.engine.getState().lastSecretVault.sealedFiles[0].path, keyFile);
   rich.engine.config.readOnly = true;
   await assert.rejects(sealFiles(rich, [keyFile]), e => e.code === 'NOT_BACKUP');
@@ -890,9 +904,12 @@ test('r3 GA2 · Fable 축 1: a sealed file changed since the vault never stops t
   const f = await richFixture(t);
   await f.engine.backupNow();
   await f.engine.enableSecretVault();
+  // 2026-12-05: with the automatic reseal turned off (this PC keeps no key copy), a change is told as before.
+  await f.engine.setSecretVaultAutoReseal(false);
   const keyFile = path.join(f.source, 'k.json'), envFile = path.join(f.source, '.env');
   await fs.writeFile(keyFile, '{"k":1}'); await fs.writeFile(envFile, 'A=1\n');
   await sealFiles(f, [keyFile, envFile]);
+  assert.equal(await fs.stat(path.join(f.engine.stateDir, sv.KEY_FILE)).catch(() => null), null, 'no key copy kept while it is off');
   await f.engine.backupNow();
   assert.equal(f.engine.getState().secretVaultStale, null, 'unchanged: nothing to say');
   // The person replaces the key in .env: the backup goes on, the file stays left out, the state names it.
@@ -1096,8 +1113,13 @@ test('r3 GA1: a fill passes sealed files by, leaves them out through the shadow-
   // The helper's shadow-copy link for that drive, holding the same paths.
   const shadow = path.join(f.root, `shadow-${vol[0]}`);
   for (const p of [envFile, locked, path.join(folder, '.env'), claudeLogin, path.join(codexHome, 'auth.json')]) { const m = shadow + p.slice(2); await fs.mkdir(path.dirname(m), { recursive: true }); await fs.copyFile(p, m); }
+  // 2026-12-05: a sealed .env changed before the fill is sealed again first, with this PC's key copy, no paper code.
+  const vaultBefore = f.engine.config.lastSecretVault.id;
+  await fs.writeFile(envFile, 'A=2\n');
   const out = await f.engine.fillNow({ links: [{ volume: vol, root: shadow }] });
   assert.equal(out.outcome, 'fill');
+  assert.notEqual(f.engine.config.lastSecretVault.id, vaultBefore, 'resealed right before the fill');
+  assert.deepEqual([f.engine.getState().secretVaultStale, f.engine.getState().lastSecretVaultError], [null, null]);
   const asked = f.ctl.lists.at(-1).split('\0').filter(Boolean);
   assert.deepEqual(asked, [shadow + locked.slice(2), shadow + folder.slice(2)], 'the sealed .env and the sign-in files are not asked');
   assert.ok(f.ctl.backups.at(-1).includes(secretPathPattern(shadow + path.join(codexHome, 'auth.json').slice(2))), 'CODEX_HOME\'s auth.json is left out through the link too');
@@ -1703,4 +1725,475 @@ test('r6 GA4: a fill that succeeds before the first excluding backup is never co
   assert.ok(f.engine.config.secretVaultExcludedIds.includes(fill.id));
   assert.equal(Date.parse(f.engine.config.lastPlainBeforeVaultAt) <= Date.parse(plain.time), true, 'the fill did not become the last plain backup');
   assert.equal(secretVaultPriorPlainWarning(f.engine.config, Date.now(), { isCloud: false }).keysRotated, true);
+});
+
+// ---- 2026-12-05 유호님 승인: 이 PC의 DPAPI 보관소에 둔 금고 열쇠로 백업 · 채움 직전 자동 재봉인.
+const wipe = list => { for (const e of list || []) if (Buffer.isBuffer(e.data)) e.data.fill(0); };
+/**
+ * A rich engine with a stored vault of `k.json` and `.env` (sealed with CODE, so this PC keeps its key copy), one
+ * excluding backup made, and every vault restic was handed (`vaults`, the stdin texts) and a switch to fail them.
+ */
+async function autoFixture(t) {
+  const f = await richFixture(t);
+  f.vaults = []; f.failVault = false;
+  const runner = f.engine.runner;
+  f.engine.runner = async (args, opts = {}) => {
+    if (args[0] === 'backup' && args.includes('--stdin')) { if (f.failVault) throw Object.assign(new Error('restic: upload failed'), { exitCode: 1 }); f.vaults.push(opts.stdinText); }
+    return runner(args, opts);
+  };
+  await f.engine.backupNow();
+  await f.engine.enableSecretVault();
+  f.keyFile = path.join(f.source, 'k.json'); f.envFile = path.join(f.source, '.env');
+  await fs.writeFile(f.keyFile, '{"k":1}'); await fs.writeFile(f.envFile, 'A=1\n');
+  await sealFiles(f, [f.keyFile, f.envFile]);
+  await f.engine.backupNow();
+  f.keyBin = path.join(f.engine.stateDir, sv.KEY_FILE);
+  return f;
+}
+/** This PC's key copy opened by the store that sealed it, and one written back through it (GA4). */
+const readCopy = async f => JSON.parse(fixtureStore.decrypt(await fs.readFile(f.keyBin)));
+const writeCopy = (f, o) => fs.writeFile(f.keyBin, fixtureStore.encrypt(typeof o === 'string' ? o : JSON.stringify(o)));
+/** The fallback every refusal ends in: the backup went on, the change is told, the file stays out, the vault is the old one. */
+async function assertFellBack(f, { vaultId, changed = [f.envFile] }) {
+  const before = f.ctl.backups.length;
+  await f.engine.backupNow();
+  const s = f.engine.getState();
+  assert.equal(f.ctl.backups.length, before + 1, 'the plain backup ran');
+  assert.equal(s.lastError, null, 'the backups are not marked failed');
+  assert.equal(s.lastSecretVault.id, vaultId, 'the stored vault is not replaced');
+  assert.deepEqual(s.secretVaultStale.paths, changed);
+  assert.match(s.warning, /봉인한 뒤 바뀌었습니다/);
+  for (const p of changed) assert.ok(secretExcludes(f.ctl.backups.at(-1)).includes(p), 'still left out of the plain backup');
+  return s;
+}
+
+test('자동 재봉인: a changed .env is sealed again before the backup without the paper code; the key copy holds the vault key alone', async t => {
+  const f = await autoFixture(t);
+  // This PC's copy: the vault key alone, for this repository, device and key number — never the code, never the wrap key.
+  const keys = rc.deriveKeys(CODE, f.engine.config.repositoryId);
+  // GA4: on the disk only what the store sealed — no key, no JSON as plain text.
+  const raw = await fs.readFile(f.keyBin);
+  assert.ok(raw.subarray(0, STORE_HEAD.length).equals(STORE_HEAD), 'sealed by the store');
+  const kept = fixtureStore.decrypt(raw);
+  const o = JSON.parse(kept);
+  for (const plain of [o.secretVaultKeyBase64, kept, '"secretVaultKeyBase64"', '"keyId"', o.keyId, o.repositoryId]) assert.ok(!raw.includes(Buffer.from(plain)), 'nothing of the copy readable as it is');
+  assert.deepEqual(Object.keys(o).sort(), ['deviceId', 'keyId', 'keyToken', 'repositoryId', 'secretVaultKeyBase64', 'version']);
+  assert.deepEqual([o.version, o.repositoryId, o.deviceId, o.keyId], [1, f.engine.config.repositoryId, DEVICE, keys.keyId]);
+  assert.equal(o.secretVaultKeyBase64, keys.secretVaultKey.toString('base64'));
+  assert.match(o.keyToken, /^[0-9a-f-]{36}$/);
+  assert.equal(o.keyToken, f.engine.config.secretVaultKeyToken, 'the copy\'s number is the settings\' one');
+  for (const no of [CODE, rc.normalizeRecoveryCode(CODE), CODE.replace(/-/g, ''), keys.backupWrapKey.toString('base64'), keys.backupWrapKey.toString('hex')]) assert.ok(!kept.includes(no), 'neither the code nor the backup wrap key');
+  // The copy as plain JSON straight in the file (never through the store) is not read.
+  const sealedCopy = raw;
+  await fs.writeFile(f.keyBin, kept);
+  assert.equal(await sv.readVaultKeyFile(f.engine), null, 'plain JSON is no copy');
+  await fs.writeFile(f.keyBin, sealedCopy);
+  const back = await sv.readVaultKeyFile(f.engine);
+  assert.equal(back.keyId, keys.keyId); back.secretVaultKey.fill(0);
+  // Nothing of the key in the settings.
+  const settings = await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8');
+  assert.ok(!settings.includes(o.secretVaultKeyBase64) && !settings.includes(CODE));
+  // Changes made before: the switch, its snapshots and replaced keys.
+  await f.engine.markSecretVaultKeysRotated();
+  const c = f.engine.config, vaultId = c.lastSecretVault.id;
+  const keep = { since: c.secretVaultExcludedSince, ids: [...c.secretVaultExcludedIds], rotated: c.secretVaultKeysRotatedAt };
+  assert.ok(keep.since && keep.ids.length && keep.rotated);
+  await fs.writeFile(f.envFile, 'A=2\n');
+  const vaultsBefore = f.vaults.length, tokenBefore = c.secretVaultKeyToken;
+  f.ctl.jobs.length = 0;
+  await f.engine.backupNow();
+  const s = f.engine.getState();
+  assert.equal(f.vaults.length, vaultsBefore + 1, 'a new vault snapshot went up');
+  assert.notEqual(s.lastSecretVault.id, vaultId);
+  assert.deepEqual([s.secretVaultStale, s.lastSecretVaultError, s.lastError], [null, null, null]);
+  assert.equal(s.secretVaultAutoReseal, true);
+  assert.doesNotMatch(s.warning || '', /봉인한 뒤 바뀌었습니다/);
+  assert.ok(secretExcludes(f.ctl.backups.at(-1)).includes(f.envFile), 'the .env stays out of the plain backup');
+  // GA5: inside this backup's own job, never a job of its own, and before the plain backup reads the folders.
+  const vaultAt = f.ctl.jobs.findIndex(([cmd, , stdin]) => cmd === 'backup' && stdin);
+  const plainAt = f.ctl.jobs.findIndex(([cmd, , stdin]) => cmd === 'backup' && !stdin);
+  assert.ok(vaultAt >= 0, 'the vault went up during this backupNow');
+  assert.equal(f.ctl.jobs[vaultAt][1], 'backup', 'inside the backup job');
+  assert.ok(plainAt >= 0 && vaultAt < plainAt, 'before the plain backup');
+  assert.equal(f.ctl.jobs.filter(([cmd, , stdin]) => cmd === 'backup' && stdin).length, 1, 'one vault only');
+  // The paper code opens the new vault, holding the new bytes.
+  const opened = sv.decryptSecretVault(JSON.parse(f.vaults.at(-1)), { recoveryCode: CODE, repositoryId: c.repositoryId });
+  assert.equal(opened.entries.find(e => e.originalPath === f.envFile).data.toString(), 'A=2\n');
+  assert.equal(opened.entries.find(e => e.originalPath === f.keyFile).data.toString(), '{"k":1}');
+  assert.equal(opened.keyId, keys.keyId);
+  // Nothing added: the switch, its snapshots (only this backup's own added) and replaced keys are as they were.
+  assert.equal(c.secretVaultExcludedSince, keep.since);
+  assert.deepEqual(c.secretVaultExcludedIds.slice(0, keep.ids.length), keep.ids);
+  assert.equal(c.secretVaultKeysRotatedAt, keep.rotated);
+  assert.deepEqual(c.lastSecretVault.sealedFiles.map(x => [x.path, x.kind]), [[f.keyFile, 'api_key_file'], [f.envFile, 'api_key_file']]);
+  // The key copy is the same key, with the same number (an automatic reseal never writes a copy).
+  assert.equal((await readCopy(f)).keyId, keys.keyId);
+  assert.equal(c.secretVaultKeyToken, tokenBefore);
+  assert.equal((await readCopy(f)).keyToken, tokenBefore);
+  keys.secretVaultKey.fill(0); keys.backupWrapKey.fill(0);
+});
+
+test('자동 재봉인: the fill path asks for it too, and an automatic reseal runs on the engine directly (every platform)', async t => {
+  assert.match(BackupEngine.prototype.fillBody.toString(), /checkSecretVaultStale\(\{ autoReseal: true \}\)/);
+  assert.match(BackupEngine.prototype.backupBody.toString(), /checkSecretVaultStale\(\{ autoReseal: true \}\)/);
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id;
+  await fs.writeFile(f.envFile, 'A=3\n');
+  // Without autoReseal (a status look) the change is only told.
+  assert.deepEqual((await f.engine.checkSecretVaultStale()).paths, [f.envFile]);
+  assert.equal(f.engine.config.lastSecretVault.id, vaultId);
+  // With it — what backupBody and fillBody ask — resealed.
+  assert.equal(await f.engine.checkSecretVaultStale({ autoReseal: true }), null);
+  assert.notEqual(f.engine.config.lastSecretVault.id, vaultId);
+  assert.equal(sv.decryptSecretVault(JSON.parse(f.vaults.at(-1)), { recoveryCode: CODE }).entries.find(e => e.originalPath === f.envFile).data.toString(), 'A=3\n');
+});
+
+test('자동 재봉인: a new code replaces the key copy; a settings write that fails never does; a copy that cannot be written is removed', async t => {
+  const f = await autoFixture(t);
+  const code2 = rc.generateRecoveryCode(), code3 = rc.generateRecoveryCode(), repo = f.engine.config.repositoryId;
+  const { entries } = await sv.collectSecretEntries({ items: [f.keyFile, f.envFile].map(p => ({ kind: 'api_key_file', path: p })), homeDir: path.dirname(f.source) });
+  await sv.storeSecretVault(f.engine, { entries, recoveryCode: code2, deviceId: DEVICE });
+  const k2 = rc.deriveKeys(code2, repo).keyId;
+  assert.equal(f.engine.config.lastSecretVault.keyId, k2);
+  const kept2 = await fs.readFile(f.keyBin);
+  assert.equal((await readCopy(f)).keyId, k2, 'the copy follows the new code');
+  const token2 = f.engine.config.secretVaultKeyToken;
+  assert.equal((await readCopy(f)).keyToken, token2, 'a new copy, a new number');
+  // The settings file cannot be written: the vault notes are put back and the copy stays the one that matches them.
+  const save = f.engine.save;
+  f.engine.save = async () => { throw Object.assign(new Error('settings write failed'), { code: 'EIO' }); };
+  const again = await sv.collectSecretEntries({ items: [f.keyFile, f.envFile].map(p => ({ kind: 'api_key_file', path: p })), homeDir: path.dirname(f.source) });
+  await assert.rejects(sv.storeSecretVault(f.engine, { entries: again.entries, recoveryCode: code3, deviceId: DEVICE }));
+  f.engine.save = save;
+  assert.equal(f.engine.config.lastSecretVault.keyId, k2);
+  assert.equal(f.engine.config.secretVaultKeyToken, token2, 'the number is put back with the notes');
+  assert.deepEqual(await fs.readFile(f.keyBin), kept2, 'not overwritten');
+  // The copy cannot be written after the vault is kept: the vault stays stored, the old copy goes.
+  const encrypt = f.engine.secretStore.encrypt;
+  let last;
+  f.engine.secretStore.encrypt = () => { throw new Error('DPAPI unavailable'); };
+  try {
+    const third = await sv.collectSecretEntries({ items: [f.keyFile, f.envFile].map(p => ({ kind: 'api_key_file', path: p })), homeDir: path.dirname(f.source) });
+    last = await sv.storeSecretVault(f.engine, { entries: third.entries, recoveryCode: code3, deviceId: DEVICE });
+  } finally { f.engine.secretStore.encrypt = encrypt; }
+  assert.equal(last.keyId, rc.deriveKeys(code3, repo).keyId);
+  assert.equal(await fs.stat(f.keyBin).catch(() => null), null, 'no copy left to disagree');
+  assert.equal(f.engine.config.secretVaultKeyToken, undefined, 'its number given up too');
+  assert.equal(JSON.parse(await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8')).secretVaultKeyToken, undefined);
+  assert.equal(f.engine.getState().lastSecretVaultError, null);
+  // Without a copy the next change falls back.
+  await fs.writeFile(f.envFile, 'A=2\n');
+  await assertFellBack(f, { vaultId: last.id });
+});
+
+test('자동 재봉인 폴백 1: no key copy, a damaged one, another repository\'s or another key\'s — told as before, never resealed', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, good = await fs.readFile(f.keyBin), o = await readCopy(f);
+  const other = rc.deriveKeys(rc.generateRecoveryCode(), f.engine.config.repositoryId);
+  await fs.writeFile(f.envFile, 'A=2\n');
+  const variants = [
+    ['none', null],
+    ['damaged', 'not json at all'],
+    ['another repository', JSON.stringify({ ...o, repositoryId: 'c'.repeat(64) })],
+    ['another key number', JSON.stringify({ ...o, keyId: other.keyId, secretVaultKeyBase64: other.secretVaultKey.toString('base64') })],
+    ['bytes not the key number', JSON.stringify({ ...o, secretVaultKeyBase64: other.secretVaultKey.toString('base64') })],
+    ['short key', JSON.stringify({ ...o, secretVaultKeyBase64: Buffer.alloc(31, 1).toString('base64') })],
+    ['another device', JSON.stringify({ ...o, deviceId: 'zzz999zzz999' })],
+    ['another version', JSON.stringify({ ...o, version: 2 })],
+    ['another copy number', JSON.stringify({ ...o, keyToken: crypto.randomUUID() })],
+    ['no copy number', JSON.stringify((({ keyToken, ...rest }) => rest)(o))],
+  ];
+  for (const [name, text] of variants) {
+    if (text === null) await fs.rm(f.keyBin, { force: true }); else if (name === 'damaged') await fs.writeFile(f.keyBin, text); else await writeCopy(f, text);
+    const s = await assertFellBack(f, { vaultId });
+    assert.equal(s.lastSecretVaultError, null, `${name}: nothing was tried`);
+  }
+  // The good copy back: the same change is resealed.
+  await fs.writeFile(f.keyBin, good);
+  await f.engine.backupNow();
+  assert.notEqual(f.engine.config.lastSecretVault.id, vaultId);
+  assert.equal(f.engine.getState().secretVaultStale, null);
+  other.secretVaultKey.fill(0); other.backupWrapKey.fill(0);
+});
+
+test('자동 재봉인 폴백 2: turned off, the key copy goes at once and changes are told; on again it waits for a seal by hand', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, oldToken = f.engine.config.secretVaultKeyToken;
+  assert.ok(await fs.stat(f.keyBin));
+  assert.ok(oldToken);
+  const state = await f.engine.setSecretVaultAutoReseal(false);
+  assert.equal(f.engine.config.secretVaultKeyToken, undefined, 'the copy number given up');
+  assert.equal(state.secretVaultAutoReseal, false);
+  assert.equal(await fs.stat(f.keyBin).catch(() => null), null, 'removed at once');
+  assert.equal(JSON.parse(await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8')).secretVaultAutoReseal, false, 'kept in the settings');
+  await fs.writeFile(f.envFile, 'A=2\n');
+  await assertFellBack(f, { vaultId });
+  // A copy put back by anything else is not used while it is off.
+  const keys = rc.deriveKeys(CODE, f.engine.config.repositoryId);
+  await writeCopy(f, { version: 1, repositoryId: f.engine.config.repositoryId, deviceId: DEVICE, keyId: keys.keyId, keyToken: oldToken, secretVaultKeyBase64: keys.secretVaultKey.toString('base64') });
+  await assertFellBack(f, { vaultId });
+  await fs.rm(f.keyBin);
+  // On again: no copy until the next seal with the code, so still told.
+  assert.equal((await f.engine.setSecretVaultAutoReseal(true)).secretVaultAutoReseal, true);
+  await assertFellBack(f, { vaultId });
+  await sealFiles(f, [f.keyFile, f.envFile]);
+  assert.ok(await fs.stat(f.keyBin), 'the seal by hand keeps a copy again');
+  // Never beside a running job.
+  f.engine.job = { kind: 'backup' };
+  await assert.rejects(f.engine.setSecretVaultAutoReseal(false), /진행 중인 작업/);
+  f.engine.job = null;
+  keys.secretVaultKey.fill(0); keys.backupWrapKey.fill(0);
+});
+
+test('자동 재봉인 폴백 3: one sealed file deleted and one changed — the deleted one is never quietly dropped; held and told', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, vaults = f.vaults.length;
+  await fs.rm(f.keyFile); await fs.writeFile(f.envFile, 'A=2\n');
+  const s = await assertFellBack(f, { vaultId });
+  assert.equal(f.vaults.length, vaults, 'no vault went up');
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.reason, s.lastSecretVaultError.auto], ['AUTO_RESEAL_HELD', 'missing', true]);
+  assert.ok(f.engine.config.secretVaultPaths.includes(f.keyFile), 'the deleted file stays a vault file');
+  // Only deleted (the change undone): nothing to say, as before — the held note goes too.
+  await fs.writeFile(f.envFile, 'A=1\n');
+  await f.engine.backupNow();
+  assert.deepEqual([f.engine.getState().secretVaultStale, f.engine.getState().lastSecretVaultError], [null, null]);
+});
+
+test('자동 재봉인 폴백 4: a sign-in file\'s content, a file over 1 MiB, a folder or link in its place — refused, told, never the backups\' failure', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, vaults = f.vaults.length;
+  // The .env now holds a subscription sign-in.
+  await fs.writeFile(f.envFile, '{"claudeAiOauth":{"accessToken":"x"}}');
+  let s = await assertFellBack(f, { vaultId });
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.auto], ['AI_LOGIN_FORBIDDEN', true]);
+  // Over the vault's 1 MiB a file.
+  await fs.writeFile(f.envFile, 'A=' + 'x'.repeat(sv.LIMITS.maxFileBytes) + '\n');
+  s = await assertFellBack(f, { vaultId });
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.reason], ['AUTO_RESEAL_REFUSED', 'too_large']);
+  // A folder (or a link) where the key file was, the .env changed too.
+  await fs.writeFile(f.envFile, 'A=2\n');
+  await fs.rm(f.keyFile); await fs.mkdir(f.keyFile);
+  s = await assertFellBack(f, { vaultId, changed: [f.keyFile, f.envFile] });
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.reason], ['AUTO_RESEAL_HELD', 'link']);
+  await fs.rm(f.keyFile, { recursive: true });
+  const target = path.join(f.root, 'elsewhere.json'); await fs.writeFile(target, '{"k":1}');
+  let linked = true;
+  try { await fs.symlink(target, f.keyFile, 'file'); } catch { linked = false; }
+  if (linked) {
+    s = await assertFellBack(f, { vaultId, changed: [f.keyFile, f.envFile] });
+    assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.reason], ['AUTO_RESEAL_HELD', 'link']);
+  }
+  assert.equal(f.vaults.length, vaults, 'no vault went up');
+  assert.ok(!JSON.stringify(f.engine.getState()).includes('accessToken'));
+});
+
+test('자동 재봉인 폴백 5: a vault upload that fails leaves the plain backup done, the change told and the failure in lastSecretVaultError', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, lastBackup = f.engine.config.lastBackup.id;
+  await fs.writeFile(f.envFile, 'A=2\n');
+  f.failVault = true;
+  const s = await assertFellBack(f, { vaultId });
+  assert.notEqual(s.lastBackup.id, lastBackup, 'the plain backup was saved');
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.auto], ['AUTO_RESEAL_FAILED', true]);
+  assert.ok(Date.parse(s.lastSecretVaultError.at));
+  // The upload works again: the next backup reseals.
+  f.failVault = false;
+  await f.engine.backupNow();
+  assert.notEqual(f.engine.config.lastSecretVault.id, vaultId);
+  assert.deepEqual([f.engine.getState().secretVaultStale, f.engine.getState().lastSecretVaultError], [null, null]);
+});
+
+test('자동 재봉인 폴백 6: a vault noted by r1 ~ r3 (no sealedFiles, or without where each was sealed from) is sealed again by hand', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, files = f.engine.config.lastSecretVault.sealedFiles;
+  await fs.writeFile(f.envFile, 'A=2\n');
+  f.engine.config.lastSecretVault.sealedFiles = files.map(({ path: p, sha256, size }) => ({ path: p, sha256, size }));
+  let s = await assertFellBack(f, { vaultId });
+  assert.equal(s.lastSecretVaultError, null);
+  f.engine.config.lastSecretVault.sealedFiles = files.map(({ kind, ...rest }) => rest);
+  s = await assertFellBack(f, { vaultId });
+  assert.equal(s.lastSecretVaultError, null);
+  delete f.engine.config.lastSecretVault.sealedFiles;
+  s = await assertFellBack(f, { vaultId, changed: [f.keyFile, f.envFile] });
+  assert.equal(s.lastSecretVaultError, null);
+  // The notes back: resealed.
+  f.engine.config.lastSecretVault.sealedFiles = files;
+  await f.engine.backupNow();
+  assert.notEqual(f.engine.config.lastSecretVault.id, vaultId);
+});
+
+test('자동 재봉인 폴백 7: the settings write right after an automatic reseal fails — the vault notes are put back and the backup goes on', async t => {
+  const f = await autoFixture(t);
+  const c = f.engine.config, vaultId = c.lastSecretVault.id, sealedPaths = [...c.secretVaultPaths], kept = await fs.readFile(f.keyBin);
+  await fs.writeFile(f.envFile, 'A=2\n');
+  const save = f.engine.save.bind(f.engine);
+  let failed = 0;
+  f.engine.save = async () => { if (!failed && f.engine.config.lastSecretVault?.id !== vaultId) { failed++; throw Object.assign(new Error('settings write failed'), { code: 'EIO' }); } return save(); };
+  const s = await assertFellBack(f, { vaultId });
+  assert.equal(failed, 1);
+  assert.deepEqual(c.secretVaultPaths, sealedPaths);
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.auto], ['EIO', true]);
+  assert.deepEqual(await fs.readFile(f.keyBin), kept, 'the key copy is untouched');
+  // Written back to disk as the engine holds it: the old vault.
+  assert.equal(JSON.parse(await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8')).lastSecretVault.id, vaultId);
+});
+
+test('자동 재봉인 GA1: a key copy that cannot be removed fails turning it off, and is never used again, even once it is turned back on', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, vaults = f.vaults.length, oldToken = f.engine.config.secretVaultKeyToken;
+  assert.ok(oldToken);
+  const leftover = await fs.readFile(f.keyBin);
+  // The copy is locked (another program holds it): removing it fails.
+  const rm = fs.rm;
+  fs.rm = async (p, o) => { if (path.resolve(String(p)) === path.resolve(f.keyBin)) throw Object.assign(new Error('EBUSY: resource busy or locked'), { code: 'EBUSY' }); return rm(p, o); };
+  try { await assert.rejects(f.engine.setSecretVaultAutoReseal(false), e => e.code === 'EBUSY'); } finally { fs.rm = rm; }
+  // Told, yet the copy's number is already given up, in the engine and in the settings file.
+  assert.deepEqual(await fs.readFile(f.keyBin), leftover, 'the locked copy is still there');
+  assert.equal(f.engine.config.secretVaultKeyToken, undefined);
+  const saved = JSON.parse(await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8'));
+  assert.deepEqual([saved.secretVaultAutoReseal, saved.secretVaultKeyToken], [false, undefined]);
+  // The lock gone, turned on again: the old copy still matches the repository, device and key, but not the settings' number.
+  assert.equal((await f.engine.setSecretVaultAutoReseal(true)).secretVaultAutoReseal, true);
+  assert.ok(await fs.stat(f.keyBin), 'turning it on does not remove it');
+  assert.equal((await readCopy(f)).keyToken, oldToken);
+  assert.equal(await sv.readVaultKeyFile(f.engine), null, 'the old copy is no copy');
+  await fs.writeFile(f.envFile, 'A=2\n');
+  const s = await assertFellBack(f, { vaultId });
+  assert.equal(s.lastSecretVaultError, null, 'nothing was tried with it');
+  assert.equal(f.vaults.length, vaults, 'no vault went up');
+  // Only a seal with the paper code makes a copy again — a new one, with a new number — and then changes are resealed.
+  await sealFiles(f, [f.keyFile, f.envFile]);
+  const newToken = f.engine.config.secretVaultKeyToken;
+  assert.ok(newToken && newToken !== oldToken);
+  assert.equal((await readCopy(f)).keyToken, newToken);
+  const sealedId = f.engine.config.lastSecretVault.id;
+  await fs.writeFile(f.envFile, 'A=3\n');
+  await f.engine.backupNow();
+  assert.notEqual(f.engine.config.lastSecretVault.id, sealedId);
+  assert.equal(f.engine.getState().secretVaultStale, null);
+});
+
+test('자동 재봉인 GA2: off and on asked together — the second is refused while the first saves, and the first removes the copy', async t => {
+  const f = await autoFixture(t);
+  const save = f.engine.save.bind(f.engine);
+  let release, entered;
+  const gate = new Promise(r => { release = r; }), started = new Promise(r => { entered = r; });
+  f.engine.save = async () => { entered(); await gate; return save(); };
+  const off = f.engine.setSecretVaultAutoReseal(false);
+  await started;
+  // While the first waits on the settings file: the second change, a backup and a vault store are all refused.
+  await assert.rejects(f.engine.setSecretVaultAutoReseal(true), /진행 중인 작업/);
+  await assert.rejects(f.engine.backupNow(), /진행 중인 작업/);
+  assert.equal(f.engine.config.secretVaultAutoReseal, false, 'the second never touched the setting');
+  release();
+  f.engine.save = save;
+  assert.equal((await off).secretVaultAutoReseal, false);
+  assert.equal(await fs.stat(f.keyBin).catch(() => null), null, 'the copy is removed');
+  assert.equal(f.engine.config.secretVaultKeyToken, undefined);
+  const saved = JSON.parse(await fs.readFile(path.join(f.engine.stateDir, 'settings.json'), 'utf8'));
+  assert.deepEqual([saved.secretVaultAutoReseal, saved.secretVaultKeyToken], [false, undefined]);
+  // Done: changes are taken again; reseal with the paper code so a real token exists before testing rollback.
+  assert.equal((await f.engine.setSecretVaultAutoReseal(true)).secretVaultAutoReseal, true);
+  await sealFiles(f, [f.keyFile, f.envFile]);
+  // A settings write that fails puts both back.
+  const token = f.engine.config.secretVaultKeyToken;
+  assert.ok(typeof token === 'string' && token.length > 0, 'real token present before rollback test');
+  f.engine.save = async () => { throw Object.assign(new Error('settings write failed'), { code: 'EIO' }); };
+  await assert.rejects(f.engine.setSecretVaultAutoReseal(false), /settings write failed/);
+  f.engine.save = save;
+  assert.deepEqual([f.engine.config.secretVaultAutoReseal, f.engine.config.secretVaultKeyToken], [true, token]);
+});
+
+test('자동 재봉인 GA3: a changed file whose reseal failed stays told when it is then deleted; an unchanged one deleted is still fine', async t => {
+  const f = await autoFixture(t);
+  const vaultId = f.engine.config.lastSecretVault.id, vaults = f.vaults.length;
+  await fs.writeFile(f.envFile, 'A=2\n');
+  f.failVault = true;
+  let s = await assertFellBack(f, { vaultId });
+  assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.auto], ['AUTO_RESEAL_FAILED', true]);
+  const since = s.secretVaultStale.since;
+  f.failVault = false;
+  // The changed .env deleted: the vault holds only A=1, so the warning stays (backup after backup).
+  await fs.rm(f.envFile);
+  for (let i = 0; i < 2; i++) {
+    s = await assertFellBack(f, { vaultId });
+    assert.equal(s.secretVaultStale.since, since, 'first seen when it changed');
+    assert.ok(s.lastSecretVaultError && s.lastSecretVaultError.auto === true, 'the automatic reseal\'s note is not cleared');
+    assert.deepEqual([s.lastSecretVaultError.code, s.lastSecretVaultError.reason], ['AUTO_RESEAL_HELD', 'missing']);
+  }
+  assert.equal(f.vaults.length, vaults, 'no vault went up');
+  // The sealed bytes back: nothing to say any more.
+  await fs.writeFile(f.envFile, 'A=1\n');
+  await f.engine.backupNow();
+  assert.deepEqual([f.engine.getState().secretVaultStale, f.engine.getState().lastSecretVaultError], [null, null]);
+  // r3 GA2 as before: a sealed file deleted as it was sealed is fine (the vault holds it).
+  await fs.rm(f.keyFile);
+  await f.engine.backupNow();
+  assert.deepEqual([f.engine.getState().secretVaultStale, f.engine.getState().lastSecretVaultError], [null, null]);
+  assert.equal(f.engine.config.lastSecretVault.id, vaultId);
+});
+
+test('금고 열쇠로 봉인 · 열기: the code and the key never together; a wrong key number or length is refused; the caller\'s key is untouched', async t => {
+  const f = await oldPc(t);
+  const { entries } = await sv.collectSecretEntries({ items: f.items, homeDir: f.home });
+  const keys = rc.deriveKeys(CODE, REPO);
+  assert.equal(rc.keyIdForVaultKey(keys.secretVaultKey), keys.keyId, 'one key number formula');
+  const copy = Buffer.from(keys.secretVaultKey);
+  const base = { entries, repositoryId: REPO, deviceId: DEVICE, createdAt: '2026-12-05T03:00:00.000Z' };
+  const v = sv.encryptSecretVault({ ...base, secretVaultKey: keys.secretVaultKey, keyId: keys.keyId });
+  assert.deepEqual(keys.secretVaultKey, copy, 'the caller\'s buffer is not wiped');
+  assert.equal(v.keyId, keys.keyId);
+  // The paper code opens what the key sealed, and the key opens what the code sealed.
+  assert.equal(sv.decryptSecretVault(v, { recoveryCode: CODE, repositoryId: REPO }).entries.length, entries.length);
+  assert.equal(sv.decryptSecretVault(await sealed(f), { secretVaultKey: keys.secretVaultKey, repositoryId: REPO }).entries.length, entries.length);
+  assert.deepEqual(keys.secretVaultKey, copy);
+  const code = e => x => x.code === e;
+  assert.throws(() => sv.encryptSecretVault({ ...base, recoveryCode: CODE, secretVaultKey: keys.secretVaultKey }), code('INVALID'));
+  assert.throws(() => sv.decryptSecretVault(v, { recoveryCode: CODE, secretVaultKey: keys.secretVaultKey }), code('INVALID'));
+  assert.throws(() => sv.encryptSecretVault({ ...base, secretVaultKey: keys.secretVaultKey, keyId: '0'.repeat(16) }), code('KEY_MISMATCH'));
+  assert.throws(() => sv.decryptSecretVault(v, { secretVaultKey: keys.secretVaultKey, keyId: '0'.repeat(16) }), code('KEY_MISMATCH'));
+  assert.throws(() => sv.encryptSecretVault({ ...base, recoveryCode: CODE, keyId: '0'.repeat(16) }), code('KEY_MISMATCH'));
+  for (const bad of [Buffer.alloc(31), Buffer.alloc(33), 'a'.repeat(32), null]) {
+    assert.throws(() => sv.encryptSecretVault({ ...base, secretVaultKey: bad }), code('INVALID'));
+    assert.throws(() => sv.decryptSecretVault(v, { secretVaultKey: bad }), code('INVALID'));
+  }
+  assert.throws(() => sv.encryptSecretVault({ ...base, repositoryId: '../x', secretVaultKey: keys.secretVaultKey }), code('INVALID'));
+  // Another key: its number is not the vault's.
+  const other = rc.deriveKeys(rc.generateRecoveryCode(), REPO);
+  assert.throws(() => sv.decryptSecretVault(v, { secretVaultKey: other.secretVaultKey }), code('KEY_MISMATCH'));
+  // Storing: never both either.
+  const { engine } = storeStub();
+  await assert.rejects(sv.storeSecretVaultBody(engine, { entries, recoveryCode: CODE, secretVaultKey: keys.secretVaultKey, deviceId: DEVICE }), code('INVALID'));
+  await assert.rejects(sv.storeSecretVaultBody(engine, { entries, secretVaultKey: keys.secretVaultKey, keyId: other.keyId, deviceId: DEVICE }), code('KEY_MISMATCH'));
+  const stored = await sv.storeSecretVaultBody(engine, { entries, secretVaultKey: keys.secretVaultKey, deviceId: DEVICE });
+  assert.equal(stored.keyId, keys.keyId);
+  assert.deepEqual(keys.secretVaultKey, copy);
+  wipe(entries); keys.secretVaultKey.fill(0); keys.backupWrapKey.fill(0); other.secretVaultKey.fill(0); other.backupWrapKey.fill(0);
+});
+
+test('recollectSealedEntries: all or nothing — older notes, a file gone or a sign-in file end it with every byte wiped; pairs and places kept', async t => {
+  const f = await oldPc(t);
+  const { entries } = await sv.collectSecretEntries({ items: f.items, homeDir: f.home });
+  const notes = entries.map(e => ({ path: e.originalPath, sha256: e.sha256, size: e.size, kind: e.kind, base: e.base, relPath: e.relPath }));
+  const got = await sv.recollectSealedEntries(notes, { homeDir: f.home });
+  assert.deepEqual(got.entries.map(e => [e.originalPath, e.kind, e.base, e.relPath, e.sha256]), entries.map(e => [e.originalPath, e.kind, e.base, e.relPath, e.sha256]));
+  assert.deepEqual(got.entries.map(e => e.pairId || null), entries.map(e => e.pairId || null), 'the key pair is paired again');
+  assert.deepEqual((await sv.recollectSealedEntries(notes.map(({ base, ...x }) => x), { homeDir: f.home })).refused.reason, 'old_notes');
+  assert.deepEqual((await sv.recollectSealedEntries([{ ...notes[0], relPath: '../x' }], { homeDir: f.home })).refused.reason, 'old_notes');
+  assert.equal((await sv.recollectSealedEntries([], { homeDir: f.home })).refused.reason, 'no_notes');
+  assert.equal((await sv.recollectSealedEntries(notes, { homeDir: f.home, maxFiles: 2 })).refused.reason, 'too_many');
+  assert.equal((await sv.recollectSealedEntries(notes, { homeDir: f.home, maxTotalBytes: 10 })).refused.reason, 'total_limit');
+  // The bytes read before a refusal are wiped.
+  const fill = Buffer.prototype.fill; const wiped = [];
+  Buffer.prototype.fill = function (...a) { if (a[0] === 0) wiped.push(this.length); return fill.apply(this, a); };
+  let gone;
+  try { await fs.rm(path.join(f.proj, '.env')); gone = await sv.recollectSealedEntries(notes, { homeDir: f.home }); } finally { Buffer.prototype.fill = fill; }
+  assert.deepEqual(gone.refused, { path: path.join(f.proj, '.env'), reason: 'missing' });
+  assert.ok(wiped.length >= entries.length - 1, 'every file read was wiped');
+  // A sign-in file by content, and by path (CODEX_HOME).
+  await fs.writeFile(path.join(f.proj, '.env'), '{"auth_mode":"chatgpt"}');
+  assert.equal((await sv.recollectSealedEntries(notes, { homeDir: f.home })).refused.reason, 'ai_login_token');
+  const codex = path.join(f.root, 'codex'); await fs.mkdir(codex); await fs.writeFile(path.join(codex, 'auth.json'), 'k=v\n');
+  assert.equal((await sv.recollectSealedEntries([{ path: path.join(codex, 'auth.json'), kind: 'api_key_file', base: 'mapped', relPath: 'x/auth.json' }], { homeDir: f.home, env: { CODEX_HOME: codex } })).refused.reason, 'ai_login_token');
+  wipe(entries); wipe(got.entries);
 });
