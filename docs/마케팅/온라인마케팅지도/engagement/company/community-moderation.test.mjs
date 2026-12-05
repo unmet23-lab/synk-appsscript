@@ -1449,37 +1449,41 @@ function extractJsStrings(source){
     throw new Error('unterminated template');
   };
   const code=inExpression=>{
-    let depth=0,regexOk=true,lastIdent='',postfix=false;const parenStack=[];
+    let depth=0,regexOk=true,lastIdent='',postfix=false,afterDot=false;const parenStack=[];
     while(i<n){
       const c=src[i],next=src[i+1];
       if(/\s/.test(c)){if(c==='\n'&&postfix){regexOk=true;postfix=false;}i++;continue;}
       if(c==='/'&&next==='/'){while(i<n&&src[i]!=='\n')i++;continue;}
       if(c==='/'&&next==='*'){const e=src.indexOf('*/',i+2);if(e<0)throw new Error('unterminated comment');if(postfix&&src.slice(i,e).includes('\n')){regexOk=true;postfix=false;}i=e+2;continue;}
       postfix=false;
-      if(c==="'"||c==='"'){quoted(c);regexOk=false;lastIdent='';continue;}
-      if(c==='`'){template();regexOk=false;lastIdent='';continue;}
+      if(c==="'"||c==='"'){afterDot=false;quoted(c);regexOk=false;lastIdent='';continue;}
+      if(c==='`'){afterDot=false;template();regexOk=false;lastIdent='';continue;}
       if(c==='/'){
+        afterDot=false;
         if(regexOk){regex();regexOk=false;lastIdent='';continue;}
         i+=next==='='?2:1;regexOk=true;lastIdent='';continue;
       }
       if(/[A-Za-z_$]/.test(c)){
         let j=i;while(j<n&&/[A-Za-z0-9_$]/.test(src[j]))j++;
-        const word=src.slice(i,j);i=j;regexOk=KEYWORDS.has(word);lastIdent=word;continue;
+        const word=src.slice(i,j),member=afterDot;i=j;afterDot=false;
+        regexOk=!member&&KEYWORDS.has(word);lastIdent=member?'':word;continue;
       }
       if(/[0-9]/.test(c)||(c==='.'&&/[0-9]/.test(next))){
+        afterDot=false;
         let j=i+1;while(j<n&&/[0-9A-Za-z_.]/.test(src[j]))j++;
         i=j;regexOk=false;lastIdent='';continue;
       }
-      if((c==='+'||c==='-')&&next===c){i+=2;regexOk=false;lastIdent='';postfix=true;continue;}
-      if(c==='('){parenStack.push(CONTROL_PARENS.has(lastIdent));i++;regexOk=true;lastIdent='';continue;}
-      if(c===')'){const wasControl=parenStack.length?parenStack.pop():false;i++;regexOk=wasControl;lastIdent='';continue;}
-      if(c===']'){i++;regexOk=false;lastIdent='';continue;}
-      if(c==='{'){depth++;i++;regexOk=true;lastIdent='';continue;}
-      if(c==='}'){i++;if(inExpression&&depth===0)return;depth--;regexOk=true;lastIdent='';continue;}
-      if(c==='.'&&src.startsWith('...',i)){i+=3;regexOk=true;lastIdent='';continue;}
-      if(c==='.'){i++;regexOk=false;lastIdent='';continue;}
+      if((c==='+'||c==='-')&&next===c){afterDot=false;i+=2;regexOk=false;lastIdent='';postfix=true;continue;}
+      if(c==='('){afterDot=false;parenStack.push(CONTROL_PARENS.has(lastIdent));i++;regexOk=true;lastIdent='';continue;}
+      if(c===')'){afterDot=false;const wasControl=parenStack.length?parenStack.pop():false;i++;regexOk=wasControl;lastIdent='';continue;}
+      if(c===']'){afterDot=false;i++;regexOk=false;lastIdent='';continue;}
+      if(c==='{'){afterDot=false;depth++;i++;regexOk=true;lastIdent='';continue;}
+      if(c==='}'){afterDot=false;i++;if(inExpression&&depth===0)return;depth--;regexOk=true;lastIdent='';continue;}
+      if(c==='?'&&next==='.'&&!/[0-9]/.test(src[i+2]||'')){i+=2;regexOk=false;lastIdent='';afterDot=true;continue;}
+      if(c==='.'&&src.startsWith('...',i)){afterDot=false;i+=3;regexOk=true;lastIdent='';continue;}
+      if(c==='.'){i++;regexOk=false;lastIdent='';afterDot=true;continue;}
       // 그 밖의 연산자와 구분자(, = : [ ! & | ? ; + - * % < > ~ ^ 등) 뒤에는 새 식이 온다.
-      i++;regexOk=true;lastIdent='';
+      afterDot=false;i++;regexOk=true;lastIdent='';
     }
     if(inExpression)throw new Error('unterminated template expression');
   };
@@ -1505,9 +1509,12 @@ test('r3 GA3: the nested-template lexer finds every screen string, catches a pla
   // 깨진 옛 정규식은 같은 심은 글자를 놓쳤다(작은따옴표 사이 템플릿을 가로질러 잘못 짝짓는다). 렉서는 줄 하나에 섞인 따옴표에도 흔들리지 않는다.
   const tricky="const a = `x ${b ? `<i>${c ? '안' : '밖'}</i>` : ''} ·y`; const r = /['`]/g; const d = '끝';";
   assert.deepEqual(extractJsStrings(tricky),['x ','<i>','안','밖','</i>','',' ·y','끝']);
-  // r4 GA4: 제어문 괄호 뒤의 정규식, 끼어든 주석, 묶음 괄호 뒤의 나눗셈을 앞에서부터 읽은 토큰 상태로 가린다.
+  // r4 GA4 + r5 GA2: 제어문 괄호 뒤의 정규식, 끼어든 주석, 묶음 괄호와 멤버 호출(obj.if) 뒤의 나눗셈을 토큰 상태로 가린다.
   assert.deepEqual(extractJsStrings('if (ok) /"/.test(text); const s = "ok·";'),['ok·']);
   assert.ok(extractJsStrings('if (ok) /"/.test(text); const s = "ok·";').some(text=>DOT_OR_DASH.test(text)),'the dot after an if-paren regex is caught');
+  assert.deepEqual(extractJsStrings("const n = obj.if(8) / render('안·내') / 2;"),['안·내']);
+  assert.deepEqual(extractJsStrings("const n = obj?.if(8) / render('안·내') / 2;"),['안·내']);
+  assert.deepEqual(extractJsStrings("const n = obj.return / '안—내'.length;"),['안—내']);
   assert.deepEqual(extractJsStrings('if (ok) /* comment */ /"/.test(text); const s = "ok·";'),['ok·']);
   const mixed="while (a) /* comment */ /'/.test(b); const x = (a + b) / 2; const y = `안 ${c ? '—' : ''}`;";
   assert.deepEqual(extractJsStrings(mixed),['안 ','—','','']);
@@ -1785,18 +1792,48 @@ test('r3 GA2: the dismiss_reports toast follows the server resolution, never the
 
 /* GPT 검수 r4 지적(GA1~GA7) 회귀 시험. GA3은 위 종단간 시험, GA4는 r3 GA3 렉서 시험 안의 자체 회귀가 맡는다. */
 
-test('r4 GA1: with schedule:false neither the startup nor a hidden periodic morning check runs, even with a check token after 9 in Korea; a manual scan still works',async t=>{
-  const tenIso=new Date(lastKstHour(10)).toISOString();
-  // 옛 communityOverdueSchedule 옵션은 더 이상 읽지 않는다. schedule:false면 켤 길이 없다.
-  const f=await fixture(t,okCentral,{communityOverdueCheckToken:'synthetic-overdue-check-token',communityOverdueSchedule:true,clock:()=>tenIso});
-  for(let k=0;k<5;k++)await tick();
-  assert.equal(f.calls.length,0,'no startup check');
-  assert.equal(f.app.store.all('ownerAlerts').filter(row=>row.action==='community-overdue').length,0);
-  const server=await readFile(new URL('server.mjs',here),'utf8');
-  assert.match(server,/const communityOverdueSchedule=options\.schedule!==false;/,'one switch drives the startup and the periodic check');
-  assert.ok(!server.includes('options.communityOverdueSchedule'),'no separate switch can leave the periodic check off');
-  const done=await f.app.scanCommunityOverdue(tenIso);
-  assert.equal(done.checked,true);assert.deepEqual(f.calls.at(-1).body,{action:'overdue_summary'});
+test('r4 GA1 and r5 GA1/GA4: communityOverdueSchedule honors explicit on/off independently of schedule:false and starts a periodic timer when needed',async t=>{
+  const eightIso=new Date(lastKstHour(8)).toISOString(),tenIso=new Date(lastKstHour(10)).toISOString();
+  // ① schedule:false, communityOverdueSchedule 미지정이면 시작 점검도 주기 점검도 돌지 않는다.
+  {
+    const f=await fixture(t,okCentral,{communityOverdueCheckToken:'synthetic-overdue-check-token',clock:()=>tenIso});
+    for(let k=0;k<5;k++)await tick();
+    assert.equal(f.calls.length,0,'default off when schedule:false');
+    assert.equal(f.app.store.all('ownerAlerts').filter(row=>row.action==='community-overdue').length,0);
+    const done=await f.app.scanCommunityOverdue(tenIso);
+    assert.equal(done.checked,true);assert.deepEqual(f.calls.at(-1).body,{action:'overdue_summary'});
+  }
+  // ② schedule:true, communityOverdueSchedule:false면 관리자가 끈 커뮤니티 점검은 시작·주기 모두 돌지 않는다(r5 GA1).
+  {
+    const timers=[],orig=globalThis.setInterval;
+    t.mock.method(globalThis,'setInterval',(cb,ms,...a)=>{const h=orig(cb,ms,...a);timers.push({cb,ms,h});return h;});
+    const f=await fixture(t,okCentral,{schedule:true,communityOverdueSchedule:false,communityOverdueCheckToken:'synthetic-overdue-check-token',clock:()=>tenIso});
+    for(let k=0;k<5;k++)await tick();
+    assert.equal(f.calls.length,0,'explicit communityOverdueSchedule:false blocks startup check');
+    assert.equal(f.app.store.all('ownerAlerts').filter(row=>row.action==='community-overdue').length,0);
+    // checkResearch(30초 주기)가 돌아도 커뮤니티 점검은 호출되지 않는다.
+    const research=timers.find(row=>row.cb.name==='checkResearch');assert.ok(research);
+    await research.cb();for(let k=0;k<5;k++)await tick();
+    assert.equal(f.calls.length,0,'explicit communityOverdueSchedule:false blocks periodic check');
+    t.mock.restoreAll();
+  }
+  // ③ schedule:false, communityOverdueSchedule:true면 시작 점검뿐 아니라 독립 10분 주기도 등록돼 가동 중 72시간을 넘긴 신고를 자동 알림한다(r4 GA1, r5 GA4).
+  {
+    const timers=[],orig=globalThis.setInterval;
+    t.mock.method(globalThis,'setInterval',(cb,ms,...a)=>{const h=orig(cb,ms,...a);timers.push({cb,ms,h});return h;});
+    let nowIso=eightIso;
+    const f=await fixture(t,okCentral,{schedule:false,communityOverdueSchedule:true,communityOverdueCheckToken:'synthetic-overdue-check-token',clock:()=>nowIso});
+    for(let k=0;k<5;k++)await tick();
+    assert.equal(f.calls.length,0,'before 9 KST startup skips without network call');
+    const periodic=timers.find(row=>row.ms===10*60_000);assert.ok(periodic,'independent 10-minute timer registered when schedule:false');
+    // 가동 중 10시가 되어 72시간 넘은 신고가 생기면 주기 콜백이 알림을 저장한다.
+    nowIso=tenIso;
+    periodic.cb();
+    for(let k=0;k<20;k++)await tick();
+    assert.equal(f.calls.length,1,'periodic callback called overdue_summary');
+    assert.equal(f.app.store.all('ownerAlerts').filter(row=>row.action==='community-overdue').length,1,'owner alert recorded by periodic check');
+    t.mock.restoreAll();
+  }
 });
 
 test('r4 GA5, GA6 and GA7: summaries compare generatedAt in BigInt nanoseconds across time zones, ties fall to the later request, and impossible dates or offsets are refused by the proxy and the screen',async t=>{
@@ -1838,6 +1875,11 @@ test('r4 GA5, GA6 and GA7: summaries compare generatedAt in BigInt nanoseconds a
   assert.equal(nanos('2026-12-05T00:00:00.123456Z'),nanos('2026-12-05T09:00:00.123456+09:00'));
   assert.equal(nanos('2026-12-05T00:00:00.123456789Z')-nanos('2026-12-05T00:00:00.123456788Z'),1n,'nanoseconds survive');
   assert.ok(nanos('2026-12-05T00:00:00.123900Z')>nanos('2026-12-05T00:00:00.123100Z'));
+  // r5 GA3: 두 자리 연도(0000~0099)도 Date.UTC의 1900 보정 없이 그대로 검증하고 비교한다.
+  assert.equal(readCommunityResponse('overdue_summary',200,{ok:true,generatedAt:'0099-01-01T00:00:00Z',summary:{openReports:0,overdue:0,openAppeals:0}}).generatedAt,'0099-01-01T00:00:00Z');
+  assert.notEqual(nanos('0099-01-01T00:00:00Z'),null);
+  assert.ok(nanos('0099-01-01T00:00:00Z')<nanos('1999-01-01T00:00:00Z'),'year 99 is not mapped to 1999');
+  assert.equal(nanos('0099-02-29T00:00:00Z'),null,'year 99 is not a leap year');
   assert.equal(nanos('2026-12-04T15:30:00-08:30'),nanos('2026-12-05T00:00:00Z'));
   // 달력에 없는 날과 틀린 시간대는 화면과 프록시가 같이 거절한다.
   const bad=['2026-02-30T00:00:00Z','2026-12-05T00:00:00+25:00','2026-12-05T00:00:00+09:60','2026-04-31T00:00:00Z','2025-02-29T00:00:00Z','2026-12-05T24:00:00Z','2026-12-05T00:60:00Z','2026-12-05T00:00:60Z','2026-00-05T00:00:00Z','2026-12-00T00:00:00Z'];

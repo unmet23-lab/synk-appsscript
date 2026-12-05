@@ -31,7 +31,8 @@ function isoTimeValid(value){
   const m=ISO_TIME.exec(value);if(!m)return false;
   const year=Number(m[1]),month=Number(m[2]),day=Number(m[3]),hour=Number(m[4]),minute=Number(m[5]),second=Number(m[6]);
   if(month<1||month>12||day<1||day>31||hour>23||minute>59||second>59)return false;
-  const check=new Date(Date.UTC(year,month-1,day,hour,minute,second));
+  const check=new Date(0);
+  check.setUTCFullYear(year,month-1,day);check.setUTCHours(hour,minute,second,0);
   if(check.getUTCFullYear()!==year||check.getUTCMonth()+1!==month||check.getUTCDate()!==day)return false;
   if(m[8]!=='Z'&&(Number(m[10])>23||Number(m[11])>59))return false;
   return Number.isFinite(Date.parse(value));
