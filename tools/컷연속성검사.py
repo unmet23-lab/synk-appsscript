@@ -1114,6 +1114,127 @@ def 그림지문읽기(검수폴더):
     return out
 
 
+# ───────── 본보기 견줌의 열린 줄(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부 「줄의 상태와 잇기」 · 기록 「구현이 볼 것 1」) ─────────
+# tools/관문본보기.js의 줄상태읽기 · 열린줄과 같은 규칙을 한 벌 더 가진다(Node를 부르지 않는다). 규칙을 고치면 두 곳을 함께 고치고
+# tests/관문본보기.test.js의 본보기 나무 시험(두 구현이 같은 열린 줄을 읽는지)을 돌린다. 감정 자리 줄만 컷을 세운다(겉의 결은 아무것도 막지 않는다).
+_견상태 = ("확인", "유지", "기각", "고쳐짐", "닫힘")
+_견열린 = ("채점 전", "견줌 파일 없음", "확인", "유지")
+
+
+def _견붙임(v):
+    import unicodedata
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", "" if v is None else str(v)))
+
+
+def _견컷(v):
+    import unicodedata
+    return unicodedata.normalize("NFC", "" if v is None else str(v)).strip()
+
+
+def _견정수(v):
+    if isinstance(v, bool): return None
+    if isinstance(v, int): return v
+    if isinstance(v, float) and v.is_integer(): return int(v)
+    if isinstance(v, str) and re.fullmatch(r"[0-9]+", v): return int(v)
+    return None
+
+
+def _견차림(v):
+    if isinstance(v, bool): return "true" if v else "false"
+    if isinstance(v, int): return str(v)
+    if isinstance(v, float) and v.is_integer(): return str(int(v))
+    return ("" if v is None else str(v)).strip()
+
+
+def _견읽기(파일):
+    """JSON 파일 → (있음, 글, 값, 깨짐) — Node의 json읽기와 같게 BOM을 떼고 읽는다"""
+    try:
+        글 = Path(파일).read_bytes().decode("utf-8", errors="replace")
+    except OSError:
+        return False, None, None, False
+    try:
+        return True, 글, json.loads(글[1:] if 글.startswith("﻿") else 글), False
+    except ValueError:
+        return True, 글, None, True
+
+
+def _견실림지문(글):
+    import hashlib
+    글 = 글[1:] if 글.startswith("﻿") else 글
+    return hashlib.sha256(글.replace("\r\n", "\n").encode("utf-8")).hexdigest()
+
+
+def _견줌열린줄(편폴더, 관문, 컷표컷=None):
+    """편의 검수/<관문>_* 폴더(결과.json이 객체로 읽히는 것, 이름 차례)를 읽어 감정 자리 줄의 지금 상태 → {컷: 상태}(상태가 있는 컷만, 컷표컷을 주면 그 컷만).
+    밑 상태(확인 · 유지 · 기각 · 고쳐짐 · 닫힘)를 덮는 상태(채점 전 · 견줌 파일 없음)가 있으면 덮는 상태가 지금 상태다. 폴더마다 (1) 실림이 없는데 결과의 「견줌」에
+    감정 자리 항목이 있거나 「견줌」이 빈 목록(잇기만 한 회차의 표식)이면 그 결과의 컷별을 견줌 파일 없음으로 덮고 (2) 감정 자리를 실은 전체 회차면 견줌 파일 없음 덮개를 모두 걷고 (3) 실렸는데 상태가 적히지 않은 컷은
+    그 실림으로 채점하지 않았으면 채점 전, 채점했으면 잴 장은 두 차림이 모두 받아졌을 때 · 이어감 컷은 그대로 덮개를 걷고 (4) 견줌결과에 적힌 상태가 밑 상태가 된다."""
+    검수 = Path(편폴더) / "검수"
+    try:
+        이름들 = sorted(p.name for p in 검수.iterdir() if p.is_dir())
+    except OSError:
+        return {}
+    import unicodedata
+    상태 = {}
+
+    def 자리(c):
+        return 상태.setdefault(c, {"S": None, "O": None})
+    감정 = _견붙임("감정 자리")
+    for 이름 in 이름들:
+        if not unicodedata.normalize("NFC", 이름).startswith(f"{관문}_"):
+            continue
+        폴더 = 검수 / 이름
+        있음, _, 결과, 깨짐 = _견읽기(폴더 / "결과.json")
+        if not 있음 or 깨짐 or not isinstance(결과, dict):
+            continue
+        있음, 실림글, 실림, 깨짐 = _견읽기(폴더 / "견줌실림.json")
+        실림 = 실림 if 있음 and not 깨짐 and isinstance(실림, dict) else None
+        실림지문 = _견실림지문(실림글) if 실림 is not None else None
+        있음, _, 견결, 깨짐 = _견읽기(폴더 / "견줌결과.json")
+        견결 = 견결 if 있음 and not 깨짐 and isinstance(견결, dict) else None
+        감정칸들 = [k for k in (실림.get("칸") if 실림 is not None and isinstance(실림.get("칸"), list) else []) if isinstance(k, dict) and _견붙임(k.get("칸")) == 감정]
+        채점됨 = bool(견결 is not None and 실림지문 and isinstance(견결.get("실림지문"), str) and 견결.get("실림지문") == 실림지문)
+        결과줄 = [z for z in (견결.get("줄") if 견결 is not None and isinstance(견결.get("줄"), list) else []) if isinstance(z, dict)]
+        적힌 = {}
+        for z in 결과줄:
+            if _견붙임(z.get("칸")) != 감정: continue
+            c = _견컷(z.get("컷"))
+            if c and isinstance(z.get("상태"), str) and z.get("상태") in _견상태: 적힌[c] = z
+        견줌칸 = 결과.get("견줌")
+        if 실림 is None and isinstance(견줌칸, list) and (len(견줌칸) == 0 or any(isinstance(x, dict) and _견붙임(x.get("칸")) == 감정 for x in 견줌칸)):
+            for x in (결과.get("컷별") if isinstance(결과.get("컷별"), list) else []):
+                if isinstance(x, dict) and x.get("cut"):
+                    c = _견컷(x.get("cut"))
+                    if c: 자리(c)["O"] = "견줌 파일 없음"
+        if 감정칸들 and 결과.get("다시") is not True:
+            for s in 상태.values():
+                if s["O"] == "견줌 파일 없음": s["O"] = None
+        묶음들 = [m for m in (견결.get("묶음") if 견결 is not None and isinstance(견결.get("묶음"), list) else []) if isinstance(m, dict)]
+
+        def 두차림(칸, 묶음, 수):
+            if 묶음 is None: return False
+            return all(any(_견붙임(m.get("칸")) == _견붙임(칸) and _견정수(m.get("묶음")) == 묶음 and _견차림(m.get("차림")) == str(c) and m.get("받음") is True for m in 묶음들) for c in range(1, 수 + 1))
+        for k in 감정칸들:
+            n = _견정수(k.get("차림수"))
+            수 = n if n is not None and n >= 1 else 2
+            for j in (k.get("잴장") if isinstance(k.get("잴장"), list) else []):
+                if not isinstance(j, dict): continue
+                c = _견컷(j.get("컷"))
+                if not c or c in 적힌: continue
+                s = 자리(c)
+                if not 채점됨: s["O"] = "채점 전"
+                elif 두차림(k.get("칸"), _견정수(j.get("묶음")), 수): s["O"] = None
+            for j in (k.get("이어감") if isinstance(k.get("이어감"), list) else []):
+                if not isinstance(j, dict): continue
+                c = _견컷(j.get("컷"))
+                if not c or c in 적힌: continue
+                자리(c)["O"] = None if 채점됨 else "채점 전"
+        for c, z in 적힌.items():
+            s = 자리(c); s["S"] = z["상태"]; s["O"] = None
+    표 = None if 컷표컷 is None else set(컷표컷)
+    return {c: (s["O"] or s["S"]) for c, s in 상태.items() if (s["O"] or s["S"]) and (표 is None or c in 표)}
+
+
 def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None, 구운판=None):
     """광고 · 공모전 · 포트폴리오 편(편.분야)의 판을 내기 전에 굽기 전 검수(/굽기전검수) 결과가 그 컷을 「그대로」로 봤는지 → [(등급, 글)].
     결과는 <편>/검수/굽기전_*/결과.json(나중 결과가 앞 결과를 덮는다 · 「다시」 포함). 검수가 본 그림은 같은 폴더의 그림지문.json이다
@@ -1174,7 +1295,19 @@ def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None, 구운
         if any(p is None for _, p in 꾸러미): 시작없음.append(c); continue
         if all(맞나(본[c], 판id, p) for 판id, p in 꾸러미): continue
         (옛꾸러미 if 콘티맞음 else 바뀜).append(c)
-    if not (못봄 or 고칠것 or 바뀜 or 지문없음 or 옛꾸러미 or 시작없음): return []
+    # 본보기 견줌의 열린 줄 — 워크플로의 판정이 「그대로」여도 열린 감정 자리 줄이 있는 컷은 세운다(견줌 파일이 없는 편은 아무것도 더하지 않는다)
+    견줌서있음, 견줌채점전, 견줌파일없음, 견줌못읽음 = [], [], [], ""
+    try:
+        표컷 = [c for c in (_견컷(d.get("cut")) for d in (seq.get("detail") or []) if isinstance(d, dict)) if c]
+        견줌 = _견줌열린줄(폴더, "굽기전", 표컷)
+    except Exception as e:   # 읽다 멈추면 막는 쪽으로 — 서 있는 컷을 놓치지 않는다
+        견줌, 견줌못읽음 = {}, f"{type(e).__name__}: {e}"
+    for c in 컷들:
+        s = 견줌.get(_견컷(c))
+        if s in ("확인", "유지"): 견줌서있음.append(f"{c}({s})")
+        elif s == "채점 전": 견줌채점전.append(c)
+        elif s == "견줌 파일 없음": 견줌파일없음.append(c)
+    if not (못봄 or 고칠것 or 바뀜 or 지문없음 or 옛꾸러미 or 시작없음 or 견줌서있음 or 견줌채점전 or 견줌파일없음 or 견줌못읽음): return []
     등급 = "주의" if 판수 <= 2 else _경계등급(seq, 폴더)
     말 = []
     if 못봄: 말.append(f"굽기 전 검수가 보지 않은 컷 {' · '.join(못봄)}")
@@ -1183,7 +1316,11 @@ def 관문결과검사(seq, 표경로, 컷들, 판수, 그림폴더=None, 구운
     if 지문없음: 말.append(f"검수가 본 그림의 지문을 못 읽은 컷 {' · '.join(지문없음)}(검수 폴더에 그림지문.json이 없거나 그 컷이 없다 — 지문을 쓰는 관문 판으로 다시 검수한다)")
     if 옛꾸러미: 말.append(f"꾸러미의 시작 그림이 검수가 본 그림보다 옛것인 컷 {' · '.join(옛꾸러미)}(지금 콘티 그림은 검수가 본 그대로다 — 다시 검수하지 않고 tools/꾸러미만들기.py <편> --실행으로 꾸러미만 다시 짓는다)")
     if 시작없음: 말.append(f"꾸러미에 시작 그림이 없는 컷 {' · '.join(시작없음)}(컷표 「시작그림」 칸을 채우고 꾸러미를 다시 짓는다)")
-    다시 = "다시 검수는 제작 세션이 검수 세션에 「/굽기전검수 [다시] <편> <컷…>」을 넘기고 고칠 표를 고친 뒤 낸다. " if (못봄 or 고칠것 or 바뀜 or 지문없음) else ""   # 꾸러미만 고칠 일에는 다시 검수를 권하지 않는다
+    if 견줌서있음: 말.append(f"견줌으로 서 있는 컷 {' · '.join(견줌서있음)} — 확인은 검수 세션이 그 장과 견준 두 장을 열어 tools/관문본보기.js 정하기로 유지나 기각을 적고, 유지는 고칠 곳대로 고친 뒤 다시 검수한다")
+    if 견줌채점전: 말.append(f"견줌 채점 전인 컷 {' · '.join(견줌채점전)} — 검수 세션에 넘겨 tools/관문본보기.js 채점 <검수 폴더>를 돌리게 한다(메모와 열쇠는 검수 세션의 사본에만 있다)")
+    if 견줌파일없음: 말.append(f"견줌 파일이 없는 컷 {' · '.join(견줌파일없음)} — 검수 세션에 넘긴다(그 회차의 견줌실림.json을 되살리거나 다시 검수한다. 그 장을 열어 정하기로 정할 수도 있다)")
+    if 견줌못읽음: 말.append(f"견줌 줄을 읽지 못했다({견줌못읽음}) — 검수 세션에 넘겨 node tools/관문본보기.js 열린줄 <편> --관문 굽기전으로 서 있는 컷을 본다")
+    다시 ="다시 검수는 제작 세션이 검수 세션에 「/굽기전검수 [다시] <편> <컷…>」을 넘기고 고칠 표를 고친 뒤 낸다. " if (못봄 or 고칠것 or 바뀜 or 지문없음) else ""   # 꾸러미만 고칠 일에는 다시 검수를 권하지 않는다
     return [(등급, f"{분야} 편은 굽기 전 검수가 「그대로」로 본 컷만 판 셋 이상으로 낸다 — {' / '.join(말)}. "
                   f"{다시}판 둘 이하 첫 시험은 주의로 지나간다(11-18 7번 「사랑 한 칸」)")]
 

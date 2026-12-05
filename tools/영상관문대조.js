@@ -32,9 +32,15 @@
  * 못 가리는 것: 11-17 전에 나온 결과는 지난 결과의 「다시결과」에서 넘어온 지적도 「지난 」 없이 적었다. 그 번호가 지난 결과의 새 지적 번호와 겹치면
  *   새 지적으로 읽는다(가릴 길이 없다). 그런 줄은 「다시 보지 않은 것」으로 한 번 더 나오니 검수 세션이 「무엇」을 읽어 정한다.
  * 끝 코드: 0 넣을 것 · 따져 볼 것 · 번호를 확인할 것 · 다시 보지 않은 것이 없고 사슬을 첫 관문까지 읽음 · 2 볼 것이 있거나 사슬이 끊김 · 1 입력 오류. 시험: node --test tests/영상관문대조.test.js
+ *
+ * 견줌과 귀(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부 「마감에는 내기 관문 같은 기계 문이 없다」): 결과.json이 편의 검수/<굽기전|마감>_* 아래이면
+ *   끝에 tools/관문본보기.js 열린줄의 서 있는 컷과 까닭을, 마감이면 가장 최근 귀결과.json의 걸림 · 먼저 들어 보실 자리 · 다시 듣지 못한 줄 수를 찍는다(첫 관문 결과도).
+ *   채점 전 · 견줌 파일 없음 · 정하지 않은 확인이 있거나, 이번 다시 회차에 고친 컷으로 넘겨받은 컷에 유지 줄이 걸렸으면(기록 「구현이 볼 것 2 (가)」) 끝 코드는 2다.
+ *   판/귀.json은 있는데 귀결과.json이 없는 회차(가장 최근 귀결과보다 뒤)는 「싣기 전」으로 알린다. 견줌 파일도 귀 파일도 없으면 출력과 끝 코드는 예전 그대로다.
  */
 const fs = require('node:fs');
 const path = require('node:path');
+const 관문본보기 = require('./관문본보기.js');
 
 const 무거운등급 = g => g === 'P0' || g === 'P1';
 const 등급순 = ['P0', 'P1', 'P2', 'P3'];
@@ -274,6 +280,114 @@ function 보고글(d) {
   return 줄;
 }
 
+/* ── 견줌 · 귀 덧붙임 ── */
+
+/** 결과.json 경로 → { 편, 관문, 폴더, 이름 } | null(편의 검수/<굽기전|마감>_* 아래가 아니다) */
+function 회차자리(결과파일) {
+  const 폴더 = path.dirname(path.resolve(결과파일));
+  const 위 = path.dirname(폴더);
+  if (path.basename(위).normalize('NFC') !== '검수') return null;
+  const 이름 = path.basename(폴더);
+  const 관문 = ['굽기전', '마감'].find(g => 이름.normalize('NFC').startsWith(`${g}_`));
+  return 관문 ? { 편: path.dirname(위), 관문, 폴더, 이름 } : null;
+}
+
+function JSON읽기(파일) {
+  try { return JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^﻿/, '')); } catch { return null; }
+}
+
+/** 편의 같은 관문 검수 폴더에 견줌 파일이나 결과의 「견줌」 칸이 있나(열린줄을 못 읽었을 때 막을지 가른다) */
+function 견줌흔적(편, 관문) {
+  try {
+    return fs.readdirSync(path.join(편, '검수')).some(n => n.normalize('NFC').startsWith(`${관문}_`)
+      && (['견줌실림.json', '견줌결과.json'].some(f => fs.existsSync(path.join(편, '검수', n, f)))
+        || Array.isArray((JSON읽기(path.join(편, '검수', n, '결과.json')) || {}).견줌)));
+  } catch { return false; }
+}
+
+/** 이번 다시 회차에 고친 컷으로 넘겨받은 컷 — 이 회차 실림의 감정 자리 컷(잴 장 · 이어감), 감정 자리를 싣지 않았으면 결과의 컷별 */
+function 넘겨받은컷(자리, r) {
+  const 실림 = JSON읽기(path.join(자리.폴더, '견줌실림.json'));
+  const 붙임 = s => String(s ?? '').normalize('NFC').replace(/\s+/g, '');
+  const 감정 = 실림 && Array.isArray(실림.칸) ? 실림.칸.filter(k => k && typeof k === 'object' && 붙임(k.칸) === '감정자리') : [];
+  const 컷 = v => String(v ?? '').normalize('NFC').trim();
+  if (감정.length) return new Set(감정.flatMap(k => [...(Array.isArray(k.잴장) ? k.잴장 : []), ...(Array.isArray(k.이어감) ? k.이어감 : [])]).filter(j => j && typeof j === 'object').map(j => 컷(j.컷)).filter(Boolean));
+  return new Set((Array.isArray(r.컷별) ? r.컷별 : []).filter(c => c && typeof c === 'object' && c.cut).map(c => 컷(c.cut)));
+}
+
+/** 마감 귀 — 가장 최근 귀결과.json(읽히는 것)과 그보다 뒤에 판/귀.json만 있는 회차(싣기 전) */
+function 귀읽기(편) {
+  let 이름들;
+  try { 이름들 = fs.readdirSync(path.join(편, '검수')).filter(n => /^마감_/.test(n.normalize('NFC'))).sort(); } catch { return null; }
+  let 최근 = null;
+  const 싣기전 = [];
+  for (const n of 이름들.reverse()) {
+    const 폴더 = path.join(편, '검수', n);
+    const 귀결과 = fs.existsSync(path.join(폴더, '귀결과.json')) ? JSON읽기(path.join(폴더, '귀결과.json')) : null;
+    if (귀결과 && typeof 귀결과 === 'object') { 최근 = { 폴더: n, 결과: 귀결과 }; break; }
+    if (fs.existsSync(path.join(폴더, '판', '귀.json')) && !fs.existsSync(path.join(폴더, '귀결과.json'))) 싣기전.push(n);
+  }
+  if (!최근 && !싣기전.length) return null;
+  const 수 = 최근 && 최근.결과.수 && typeof 최근.결과.수 === 'object' ? 최근.결과.수 : {};
+  const n = v => (Number.isFinite(v) ? v : 0);
+  return {
+    최근: 최근 ? { 폴더: 최근.폴더, 상태: 최근.결과.상태 || '', 걸림: n(수.걸림) + n(수.다시재지못함), 먼저들어보실자리: n(수.먼저들어보실자리), 다시듣지못함: n(수.다시듣지못함) } : null,
+    싣기전: 싣기전.reverse(),
+  };
+}
+
+/** → { 견줌?, 귀?, 볼것 } | null — 견줌 파일도 귀 파일도 없거나 편의 검수 폴더 아래가 아니면 null(출력과 끝 코드를 바꾸지 않는다) */
+function 덧붙임(결과파일, r) {
+  const 자리 = 회차자리(결과파일);
+  if (!자리) return null;
+  const 덧 = { 볼것: 0 };
+  const 열린 = 관문본보기.열린줄({ 편: 자리.편, 관문: 자리.관문 });
+  if (!열린.ok) {
+    if (견줌흔적(자리.편, 자리.관문)) { 덧.견줌 = { 못읽음: 열린.까닭 }; 덧.볼것 += 1; }
+  } else if (열린.견줌있음) {
+    const 까닭별 = 까닭 => 열린.열린컷.filter(x => x.까닭 === 까닭).map(x => x.컷);
+    const 넘겨받음 = r.다시 === true ? 넘겨받은컷(자리, r) : new Set();
+    const 유지넘겨받음 = 열린.줄.filter(z => z.상태 === '유지' && 넘겨받음.has(z.컷));
+    덧.견줌 = {
+      관문: 열린.관문, 회차수: 열린.회차.length, 서있는컷: 열린.열린컷.map(x => ({ 컷: x.컷, 까닭: x.까닭 })), 줄: 열린.줄,
+      채점전: 까닭별('채점 전'), 파일없음: 까닭별('견줌 파일 없음'), 확인: 까닭별('확인'), 유지넘겨받음: 유지넘겨받음.map(z => z.컷),
+    };
+    덧.볼것 += 덧.견줌.채점전.length + 덧.견줌.파일없음.length + 덧.견줌.확인.length + 덧.견줌.유지넘겨받음.length;
+  }
+  if (자리.관문 === '마감') { const 귀 = 귀읽기(자리.편); if (귀) 덧.귀 = 귀; }
+  return 덧.견줌 || 덧.귀 ? { ...덧, 자리 } : null;
+}
+
+function 덧붙임글(덧) {
+  const 줄 = [];
+  const 자리 = 덧.자리;
+  const 폴더 = 이름 => path.join(자리.편, '검수', 이름);
+  if (덧.견줌 && 덧.견줌.못읽음) {
+    줄.push('', `견줌 줄을 읽지 못했다 — ${덧.견줌.못읽음}. 서 있는 컷을 놓치지 않게 통과로 치지 않는다. 컷표와 검수 폴더를 바로잡고 다시 돌린다.`);
+  } else if (덧.견줌) {
+    const j = 덧.견줌;
+    const 줄들 = new Map(j.줄.map(z => [z.컷, z]));
+    줄.push('', `견줌(${j.관문}, 결과가 있는 회차 ${j.회차수}개): ${j.서있는컷.length ? `서 있는 컷 ${j.서있는컷.length} — ${j.서있는컷.map(x => `${x.컷}(${x.까닭})`).join(' · ')}` : '서 있는 컷 없음'}`);
+    if (j.확인.length) {
+      줄.push(`  정하지 않은 확인 ${j.확인.length}줄 — 검수 세션이 그 장과 견준 두 장, 메모의 까닭을 열어 보고 정하기로 유지나 기각을 적는다:`);
+      for (const c of j.확인) 줄.push(`    node tools/관문본보기.js 정하기 "${폴더(줄들.get(c).폴더)}" ${줄들.get(c).이름} 유지|기각`);
+    }
+    if (j.채점전.length) 줄.push(`  채점 전 ${j.채점전.length}컷: ${j.채점전.join(' · ')} — 검수 세션(메모와 열쇠가 있는 사본)이 node tools/관문본보기.js 채점 "${폴더(줄들.get(j.채점전[0]).폴더)}"를 돌리거나, 그 장을 열어 정하기로 정한다`);
+    if (j.파일없음.length) 줄.push(`  견줌 파일 없음 ${j.파일없음.length}컷: ${j.파일없음.join(' · ')} — 그 회차(${줄들.get(j.파일없음[0]).폴더})의 견줌실림.json을 되살리거나 다시 검수한다. 그 장을 열어 정하기로 정할 수도 있다`);
+    if (j.유지넘겨받음.length) {
+      줄.push(`  이번 다시 회차에 고친 컷으로 넘겨받은 유지 줄 ${j.유지넘겨받음.length}: ${j.유지넘겨받음.map(c => `${c}${줄들.get(c).붙임 ? `(${줄들.get(c).붙임})` : ''}`).join(' · ')} — 검수 세션이 새 장을 열어 고쳐졌으면 이 회차에 정하기로 고쳐짐을 적는다:`);
+      for (const c of j.유지넘겨받음) 줄.push(`    node tools/관문본보기.js 정하기 "${자리.폴더}" ${줄들.get(c).이름} 고쳐짐`);
+    }
+  }
+  if (덧.귀) {
+    const g = 덧.귀;
+    if (g.최근) 줄.push('', `귀(가장 최근 귀결과: ${g.최근.폴더}${g.최근.상태 ? `, 상태 ${g.최근.상태}` : ''}): 걸림 ${g.최근.걸림} · 먼저 들어 보실 자리 ${g.최근.먼저들어보실자리} · 다시 듣지 못한 줄 ${g.최근.다시듣지못함}`);
+    else 줄.push('', '귀: 귀결과.json이 아직 없다.');
+    if (g.싣기전.length) 줄.push(`  싣기 전: ${g.싣기전.join(' · ')} — 판/귀.json은 있는데 귀결과.json이 없다. 검수 세션이 node tools/마감귀.js 싣기 <검수 폴더>를 돌린다`);
+  }
+  return 줄;
+}
+
 function 실행(argv) {
   const 인자 = argv.slice();
   const json = 인자.includes('--json');
@@ -299,7 +413,15 @@ function 실행(argv) {
   // 끊긴 사슬은 열린 지적을 다 읽지 못한 것이라 통과(0)로 치지 않는다
   const 걸림 = d.넣을것.length + d.따져볼것.length + d.번호확인.length + d.안본것.length + (d.끊김 ? 1 : 0);
   const 머리 = 적은.length ? [`결과.json에 검수 세션이 본 것 ${적은.length}줄을 적었다: ${적은.map(x => `${x.번호} ${x.상태}`).join(' · ')}`, ''] : [];
-  return { 코드: 걸림 ? 2 : 0, 줄: json ? [JSON.stringify({ ...d, 적은 }, null, 1)] : 머리.concat(보고글(d)), 대조: d, 적은 };
+  // 견줌 · 귀 — 파일이 없으면 null이라 출력과 끝 코드가 예전 그대로다
+  let 덧 = null;
+  try { 덧 = 덧붙임(결과파일, 읽기(결과파일)); } catch (e) { 덧 = { 볼것: 1, 견줌: { 못읽음: e.message }, 자리: 회차자리(결과파일) || { 편: '', 폴더: '' } }; }
+  const 끝코드 = 걸림 || (덧 && 덧.볼것) ? 2 : 0;
+  if (json) {
+    const 덧값 = 덧 ? { ...(덧.견줌 ? { 견줌: 덧.견줌 } : {}), ...(덧.귀 ? { 귀: 덧.귀 } : {}) } : {};
+    return { 코드: 끝코드, 줄: [JSON.stringify({ ...d, 적은, ...덧값 }, null, 1)], 대조: d, 적은 };
+  }
+  return { 코드: 끝코드, 줄: 머리.concat(보고글(d), 덧 ? 덧붙임글(덧) : []), 대조: d, 적은 };
 }
 
 if (require.main === module) {

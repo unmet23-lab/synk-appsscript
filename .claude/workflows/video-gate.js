@@ -15,17 +15,27 @@ export const meta = {
 // args: { 관문: '굽기전' | '마감', 편, 컷표, 출력, 판폴더(tools/영상관문판.py의 --출력), 최종?(마감), 그림지시문?, 꾸러미?,
 //         다시?: true, 컷?: ['C3', …](다시), 앞결과?: '<지난 결과.json>'(다시),
 //         한도대체?: '<Fable 한도 근거 — get_usage 값 · 오류 원문>'(운영 원칙 「한도 — 벽에 닿기 전에 넘긴다」 — 이때만 claude-opus-5-5 답도 받는다) }
+//       되돌려 재는 길: { 견줌만: true, 출력, 판폴더(tools/영상관문판.py --견줌만의 <출력>/판), 한도대체? } — 편 · 컷표 · 컷 없이 견줌 검수자만 세우고 결과.json에
+//         「견줌」을 적는다. 출력이나 판폴더 경로에 「검수」 마디가 있으면(편 폴더의 검수/ 아래) 받지 않는다(내기 관문이 검수/굽기전_*의 결과를 모두 읽는다).
 // 판은 세션이 먼저 tools/영상관문판.py로 만든다 — 하위 에이전트가 오래 도는 명령을 백그라운드로 돌리면 깨어나지 않을 때가 있어서다(현장 노트 AI_CLI).
 
 const A = args || {}
 const 관문 = A.관문
 const 다시 = A.다시 === true
+const 견줌만 = A.견줌만 === true
 const 그림한도 = 30 // 검수자 하나가 여는 그림 — 10-06 Fable이 90여 장을 한 번에 받다 한도로 아무것도 못 남겼고, 30장 안쪽은 끝까지 갔다
 const 지적한도 = 8 // 반박 검수자 하나가 보는 지적 수
-if (관문 !== '굽기전' && 관문 !== '마감') throw new Error('args.관문은 「굽기전」 · 「마감」 가운데 하나다')
-for (const k of ['편', '컷표', '출력', '판폴더']) if (!A[k]) throw new Error(`args.${k}가 없다`)
-if (관문 === '마감' && !A.최종) throw new Error('마감에는 args.최종(최종 mp4 경로)이 필요하다')
-if (다시 && !(Array.isArray(A.컷) && A.컷.length && A.앞결과)) throw new Error('다시 검수에는 args.컷(고친 컷 목록)과 args.앞결과(지난 결과.json)가 필요하다')
+const 검수아래 = p => String(p ?? '').split(/[\\/]+/).some(m => m.normalize('NFC') === '검수')
+if (견줌만) {
+  for (const k of ['출력', '판폴더']) if (!A[k]) throw new Error(`args.${k}가 없다`)
+  if (다시) throw new Error('견줌만에는 args.다시를 주지 않는다 — 되돌려 재는 길은 돌림마다 새 출력으로 돈다')
+  for (const k of ['출력', '판폴더']) if (검수아래(A[k])) throw new Error(`견줌만의 args.${k}가 편 폴더의 검수/ 아래다(${A[k]}) — 되돌려 잰 결과는 창고의 되돌려\\ 아래나 .tmp/ 아래에 둔다`)
+} else {
+  if (관문 !== '굽기전' && 관문 !== '마감') throw new Error('args.관문은 「굽기전」 · 「마감」 가운데 하나다')
+  for (const k of ['편', '컷표', '출력', '판폴더']) if (!A[k]) throw new Error(`args.${k}가 없다`)
+  if (관문 === '마감' && !A.최종) throw new Error('마감에는 args.최종(최종 mp4 경로)이 필요하다')
+  if (다시 && !(Array.isArray(A.컷) && A.컷.length && A.앞결과)) throw new Error('다시 검수에는 args.컷(고친 컷 목록)과 args.앞결과(지난 결과.json)가 필요하다')
+}
 // Fable이 사용량 한도로 막히면 Opus 5.5로 같은 관문을 돈다(2026-11-13 유호님 「페이블 한도때문에 안되면 오푸스 5.5로 자동으로 진행」 · 운영 원칙 「한도 — 벽에 닿기 전에 넘긴다」).
 // 근거 글이 있어야 대체로 센다 — 근거 없이 다른 모델 답을 받으면 아래 모델 확인이 「쓰지 않는다」로 막는다.
 if (A.한도대체 !== undefined && !(typeof A.한도대체 === 'string' && A.한도대체.trim())) throw new Error('args.한도대체에는 Fable 한도 근거(get_usage 값 · 오류 원문)를 글로 적는다')
@@ -77,6 +87,32 @@ const 반박틀 = {
   required: ['모델', '판정'],
 }
 const 빠짐틀 = { type: 'object', properties: { 모델: 글, 빠짐: 글들, 지적: { type: 'array', items: 지적틀 } }, required: ['모델', '빠짐', '지적'] }
+// 판목록 「견줌」(없어도 되는 칸) — 판 도구가 관문본보기.js 뽑기의 답에서 옮겨 싣는다. 열쇠 · 본보기 번호 · 출처는 없다.
+const 견줌칸틀 = {
+  type: 'object',
+  properties: {
+    칸: 글,
+    단계: 글,
+    물음: 글,
+    차림: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          차림: 글,
+          묶음: {
+            type: 'array',
+            items: { type: 'object', properties: { 묶음: { type: 'integer' }, ㄱ: 글, ㄴ: 글, 장: 글들, 답파일: 글 }, required: ['묶음', 'ㄱ', 'ㄴ', '장', '답파일'] },
+          },
+        },
+        required: ['차림', '묶음'],
+      },
+    },
+    싣지않은컷: { type: 'integer' },
+    이어간컷: { type: 'integer' },
+  },
+  required: ['칸', '단계', '차림'],
+}
 const 판목록틀 = {
   type: 'object',
   properties: {
@@ -92,9 +128,12 @@ const 판목록틀 = {
     도구: { type: 'array', items: { type: 'object', properties: { 이름: 글, 끝코드: { type: 'integer' }, 요약: 글 }, required: ['이름'] } },
     못함: 글들,
     현장주의: 글들,
+    견줌: { type: 'array', items: 견줌칸틀 },
   },
   required: ['끝코드', '컷', '기준', '판', '숫자', '못함'],
 }
+const 견줌만판목록틀 = { type: 'object', properties: { 견줌: { type: 'array', items: 견줌칸틀 } }, required: ['견줌'] }
+const 견줌만기록틀 = { type: 'object', properties: { 결과파일: 글 }, required: ['결과파일'] }
 const 기록틀 = {
   type: 'object',
   properties: { 결과파일: 글, 보고파일: 글, 지적수: { type: 'integer' }, 컷수: { type: 'integer' } },
@@ -115,6 +154,9 @@ const 칸표 = {
   숫자: 'k_numbers', 살펴볼움직임: 'k_motion_to_check', 도구: 'k_tools', 요약: 'k_summary', 못함: 'k_failed',
   현장주의: 'k_field_notes',
   결과파일: 'k_result_file', 보고파일: 'k_report_file', 지적수: 'k_finding_count', 컷수: 'k_cut_count',
+  견줌: 'k_compare', 칸: 'k_slot', 단계: 'k_stage', 물음: 'k_question', 차림: 'k_arrangement', 묶음: 'k_batch',
+  ㄱ: 'k_ref_a', ㄴ: 'k_ref_b', 장: 'k_frames', 답파일: 'k_answer_file', 싣지않은컷: 'k_cuts_not_loaded', 이어간컷: 'k_cuts_carried',
+  답한장수: 'k_answered_frames', 못연그림수: 'k_unopened_images',
 }
 const 칸거꾸로 = Object.fromEntries(Object.entries(칸표).map(([k, v]) => [v, k]))
 function 영문틀(s) {
@@ -148,6 +190,128 @@ async function 에이전트(글, opts) {
   if (o.schema) o.schema = 영문틀(o.schema)
   const r = await agent(칸안내 + 글, o)
   return r == null ? r : 한글칸(r)
+}
+
+// 본 모델 확인 — 관문의 모든 검수자(견줌 검수자도)가 Fable 5.2인지, 한도 근거가 있을 때만 Opus 5.5 답도 받는다
+function 모델확인짓기(본모델) {
+  const 모델들 = [...new Set(본모델.filter(Boolean))]
+  const 받는모델 = 한도대체 ? ['fable-5-2', 'opus-5-5'] : ['fable-5-2']
+  const 어긋남 = 모델들.filter(m => !받는모델.some(k => String(m).includes(k)))
+  const 맞음 = 모델들.length > 0 && !어긋남.length
+  // 「대체 검수」는 실제로 Opus 5.5가 답했고 결과를 쓸 수 있을 때만 적는다 — 근거 글만 넘어오고 Fable이 다 답한 판 · 쓰지 않을 판에는 남기지 않는다(11-14 카본 A3).
+  const 대체함 = 맞음 && 모델들.some(m => String(m).includes('opus-5-5'))
+  if (!맞음) log(`⚠ ${한도대체 ? 'Fable 5.2 · Opus 5.5' : 'Fable 5.2'}가 아닌 답이 섞였다(${어긋남.join(', ') || '모델을 적은 답 없음'}) — 이 결과는 쓰지 않는다`)
+  else if (대체함) log(`Opus 5.5 대체 검수(Fable 한도) — 본 모델: ${모델들.join(', ')} · 근거: ${한도대체}`)
+  return { 맞음, 본것: 모델들, 대체: 대체함 ? `Opus 5.5 대체 검수 — 한도 근거: ${한도대체}` : '' }
+}
+
+// ── 본보기 견줌(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
+// 판 도구가 켠 칸의 견줌 판을 떠 판목록 「견줌」에 실었을 때만 묻는다. 묶음을 나누는 것은 판 도구(관문본보기.js 뽑기)이고, 여기서는 실린 차림 · 묶음마다
+// 검수자 하나를 세울 뿐이다(검수자 하나 = 본보기 둘 + 장 여섯까지, 그림 여덟 장 안쪽). 견줌 검수자는 「머리」를 쓰지 않는다 — 머리의 미감 줄과 등급 뜻풀이가
+// 견줌과 맞지 않는다. 받은 그림만 열어 메모/의 답 파일 하나에 쓰고, 돌려주는 답 틀에는 모델 말고 글 칸이 없다 — 숨은 장의 답과 본보기를 풀어 쓴 글이
+// 워크플로 · 결과.json · 보고.md를 지나지 않게 한다(채점은 관문본보기.js 채점이 메모를 열쇠에 대어 워크플로 밖에서 한다). 견줌의 줄은 「지적」에 넣지 않고,
+// 다른 관점 · 반박 · 빠진 것 · 기록의 지시문은 견줌이 실려도 한 글자도 바뀌지 않는다(견줌 검수자는 「관점들」 밖에서 같은 훑기 단계에 나란히 선다).
+// 한 번에 세우는 수: 워크플로는 에이전트를 동시에 min(16, CPU − 2)까지 돌리고 넘치는 것은 줄을 세워 차례로 돌린다(한 워크플로 평생 1000). 관점 일곱에서
+// 아홉에 견줌 넷에서 열이 더해져도 따로 나눠 세울 필요가 없다 — 관점들을 먼저 부르므로 자리가 모자라면 견줌 검수자가 뒤에 선다.
+const 견줌물음 = {
+  '감정 자리': '이 장 하나만 보고, 인물의 마음이 표정 · 눈 · 입 · 몸짓으로 얼마나 읽히나',
+  '겉의 결': '싸 보이나, 공들여 보이나 — 색감, 질감, CG의 완성도',
+}
+const 칸붙임 = s => String(s ?? '').normalize('NFC').replace(/\s+/g, '')
+function 견줌검수자들(목록) {
+  const out = []
+  for (const k of Array.isArray(목록) ? 목록 : []) {
+    const 칸 = Object.keys(견줌물음).find(x => 칸붙임(x) === 칸붙임(k && k.칸))
+    if (!칸) {
+      log(`⚠ 모르는 견줌 칸 「${k && k.칸}」 — 묻지 않는다`)
+      continue
+    }
+    for (const c of Array.isArray(k.차림) ? k.차림 : []) {
+      for (const b of Array.isArray(c && c.묶음) ? c.묶음 : []) {
+        const 차림 = String(c.차림)
+        const 묶음 = Number(b && b.묶음)
+        if (!['1', '2'].includes(차림) || !Number.isInteger(묶음) || 묶음 < 1 || !b.ㄱ || !b.ㄴ || !Array.isArray(b.장) || !b.장.length) {
+          log(`⚠ 견줌 ${칸} 차림 ${차림} 묶음 ${b && b.묶음}의 꼴이 다르다 — 묻지 않는다`)
+          continue
+        }
+        // 답 파일 이름은 관문본보기.js 뽑기와 같은 꼴로 정한다(채점이 견줌실림.json의 같은 이름을 읽는다)
+        const 답파일 = `메모/견줌_${칸붙임(칸)}_${차림}_${묶음}.txt`
+        if (b.답파일 && b.답파일 !== 답파일) log(`⚠ 판목록의 답 파일 「${b.답파일}」이 정한 꼴(${답파일})과 다르다 — 정한 꼴로 묻는다`)
+        out.push({ 칸, 차림, 묶음, ㄱ: b.ㄱ, ㄴ: b.ㄴ, 장: b.장, 답파일 })
+      }
+    }
+  }
+  return out
+}
+function 견줌글(v) {
+  const 장이름 = p => (String(p).match(/(장\d+)\.[A-Za-z]+$/) || [])[1] || String(p)
+  return [
+    견줌만
+      ? `너는 SYNK 영상 관문의 본보기 견줌 검수자다(본보기로 되돌려 재는 회차). 칸: ${v.칸} · 차림 ${v.차림} · 묶음 ${v.묶음}.`
+      : `너는 SYNK 영상 「${관문이름}」 관문의 본보기 견줌 검수자다. 칸: ${v.칸} · 차림 ${v.차림} · 묶음 ${v.묶음}.`,
+    'StructuredOutput 「모델」 칸에는 지금 너를 돌리는 모델 id를 시스템 안내에 적힌 그대로 적는다(예: claude-fable-5-2). 지어내지 않는다.',
+    `물음: ${견줌물음[v.칸]}`,
+    `받은 그림(Read로 한 장씩 원래 크기로 연다):\n- ㄱ: ${v.ㄱ}\n- ㄴ: ${v.ㄴ}\n${v.장.map(p => `- ${장이름(p)}: ${p}`).join('\n')}`,
+    `할 일:
+① ㄱ과 ㄴ은 이 물음에서 서로 반대 판정을 받은 장이다. 어느 쪽이 좋은 쪽인지는 알려 주지 않는다. 두 장을 먼저 열어 이 물음에서 무엇이 다른지 가린다.
+② 장마다 이 물음에서 ㄱ과 ㄴ 가운데 어느 쪽에 가까운지 고른다. 정말 어느 쪽으로도 가를 수 없을 때만 「가를 수 없음」이다.
+③ 자막 · 박힌 글자 · 로고 · 화면 비율 · 해상도로 가르지 않는다. 본보기와 장은 출처가 달라 이런 것이 다를 수 있다 — 물음에 적힌 것만 본다.`,
+    `답 파일: ${메모}/${v.답파일.replace(/^메모\//, '')}
+첫 줄에 ㄱ과 ㄴ의 차이를 한 줄로 쓴다. 그 아래에 받은 장마다 한 줄씩 「장01: ㄱ | 까닭 한 줄」 꼴로 쓴다. 쪽은 ㄱ · ㄴ · 가를 수 없음 가운데 하나이고, 장 이름은 파일 이름 그대로(장01, 장02 …) 받은 장을 빠짐없이 한 번씩 쓴다.`,
+    `지킬 것:
+- 받은 그림만 연다. 판목록, 견줌실림.json, 본보기 창고, 다른 검수자의 메모, 컷표, 숫자 같은 다른 파일은 열지 않고 폴더를 둘러보지 않는다.
+- 쓰기는 메모 아래에만 — 위 답 파일 하나에만 쓴다. 다른 파일은 만들거나 고치지 않는다. 스크립트를 돌리지 않는다.
+- 돌려주는 답 틀(StructuredOutput)에는 모델 · 칸 · 차림 · 묶음 · 답한 장 수(답 파일에 쓴 장 줄 수) · 못 연 그림 수만 낸다. 까닭이나 본 것은 답 틀에 쓰지 않는다.`,
+  ].join('\n\n')
+}
+// 답 틀 — 글 칸은 모델뿐이다(칸 · 차림 · 묶음은 그 검수자의 값 하나만 받는 enum, 나머지는 수)
+function 견줌답틀(v) {
+  return {
+    type: 'object',
+    properties: {
+      모델: 글,
+      칸: { type: 'string', enum: [v.칸] },
+      차림: { type: 'string', enum: [v.차림] },
+      묶음: { type: 'integer', enum: [v.묶음] },
+      답한장수: { type: 'integer' },
+      못연그림수: { type: 'integer' },
+    },
+    required: ['모델', '칸', '차림', '묶음', '답한장수', '못연그림수'],
+  }
+}
+// → 검수자마다 { 칸, 차림, 묶음, 모델, 답한장수, 못연그림수 } — 결과 없는 검수자는 모델이 빈 글이다
+async function 견줌묻기(검수자들) {
+  const 답 = await parallel(검수자들.map(v => () => 에이전트(견줌글(v), { label: `견줌 ${v.칸} ${v.차림}-${v.묶음}`, phase: '훑기', schema: 견줌답틀(v) })))
+  const 수 = x => (Number.isInteger(x) && x >= 0 ? x : 0)
+  return 검수자들.map((v, i) => {
+    const r = 답[i]
+    if (!r) log(`⚠ 견줌 ${v.칸} 차림 ${v.차림} 묶음 ${v.묶음} 결과 없음 — 채점이 그 답 파일을 찾지 못하면 그 차림을 버린다`)
+    else if (수(r.못연그림수)) log(`⚠ 견줌 ${v.칸} 차림 ${v.차림} 묶음 ${v.묶음}: 못 연 그림 ${수(r.못연그림수)}장`)
+    return { 칸: v.칸, 차림: v.차림, 묶음: v.묶음, 모델: r ? String(r.모델 || '') : '', 답한장수: r ? 수(r.답한장수) : 0, 못연그림수: r ? 수(r.못연그림수) : 0 }
+  })
+}
+
+// ── 견줌만(되돌려 재는 길) — 편 · 컷표 · 컷 없이 견줌 검수자만 세우고 결과.json에 「견줌」을 적는다 ──
+if (견줌만) {
+  phase('준비')
+  const 견판 = await 에이전트(
+    `판목록 옮기기 — 기계 일이다. 판단하지 않는다.\n\n${A.판폴더}/판목록.json을 Read로 읽고, 그 내용을 고치거나 줄이지 말고 그대로 StructuredOutput 칸에 옮긴다.\n파일이 없으면 견줌을 빈 목록으로 낸다.`,
+    { label: '판목록', phase: '준비', schema: 견줌만판목록틀, model: 'sonnet', effort: 'low' },
+  )
+  const 검수자들 = 견줌검수자들(견판 && 견판.견줌)
+  if (!검수자들.length) throw new Error(`견줌 판목록을 못 받았다(${A.판폴더}/판목록.json) — tools/영상관문판.py --견줌만을 먼저 돌린다`)
+  phase('훑기')
+  log(`견줌만 — 견줌 검수자 ${검수자들.length}명: ${검수자들.map(v => `${v.칸} ${v.차림}-${v.묶음}`).join(' · ')}`)
+  const 견줌답 = await 견줌묻기(검수자들)
+  const 모델확인 = 모델확인짓기(견줌답.map(x => x.모델))
+  const 결과 = { 견줌만: true, 출력: A.출력, 판폴더: A.판폴더, 모델확인, 견줌: 견줌답 }
+  phase('기록')
+  const 기록 = await 에이전트(
+    `기록 — 기계 일이다. 판단하지 않는다.\n아래 JSON을 고치거나 줄이지 말고 ${A.출력}/결과.json에 그대로 쓴다(Write). 다 쓰면 결과파일(절대 경로)을 StructuredOutput으로 낸다.\n\nJSON:\n${JSON.stringify(결과)}`,
+    { label: '기록', phase: '기록', schema: 견줌만기록틀, model: 'sonnet', effort: 'low' },
+  )
+  if (!기록) log(`⚠ 기록 에이전트 결과 없음 — 세션이 반환값으로 ${A.출력}/결과.json을 쓴다`)
+  return { 견줌만: true, 출력: A.출력, 결과파일: 기록 ? 기록.결과파일 : '', 모델확인, 견줌: 견줌답, 결과: 기록 ? undefined : 결과 }
 }
 
 // ── 준비: 판목록 읽기(Sonnet — 기계 일) ──
@@ -366,7 +530,14 @@ const 관점들 = 다시
   ? 조각내기(컷들).map(다시관점).concat(사이관점(), 얼굴관점()) // 판 도구가 --컷으로 고친 컷과 앞뒤 이웃만 판을 만들었다
   : 조각내기(컷들).map(컷관점).concat(사이관점(), 얼굴관점(), 이야기관점())
 log(`관점 ${관점들.length}개: ${관점들.map(v => `${v.관점}(그림 ${v.그림수})`).join(' · ')}`)
-const 훑기 = await parallel(관점들.map(v => () => 에이전트(머리(v.관점, v.글), { label: v.관점, phase: '훑기', schema: 훑기틀 })))
+const 견줌검수 = 견줌검수자들(판.견줌) // 판목록에 「견줌」이 실렸을 때만 선다 — 관점들 밖이라 다른 관점 · 빠진 것의 지시문을 바꾸지 않는다
+// 판 도구가 견줌을 실은 회차 — 앞 회차에 가린 장과 같아 묻지 않고 잇기만 한 칸(차림이 빈 칸)만 실려 검수자가 없어도 결과에 「견줌」 칸을 둔다(실은 회차라는 표식)
+const 견줌실음 = Array.isArray(판.견줌) && 판.견줌.length > 0
+if (견줌검수.length) log(`견줌 검수자 ${견줌검수.length}명(그림 8장 안쪽): ${견줌검수.map(v => `${v.칸} ${v.차림}-${v.묶음}`).join(' · ')}`)
+const [훑기, 견줌답] = await Promise.all([
+  parallel(관점들.map(v => () => 에이전트(머리(v.관점, v.글), { label: v.관점, phase: '훑기', schema: 훑기틀 }))),
+  견줌검수.length ? 견줌묻기(견줌검수) : [],
+])
 
 const 본모델 = []
 let 번호 = 0
@@ -391,6 +562,7 @@ const 다시결과 = []
   }
 })
 const 맹검읽기 = (훑기.find((r, i) => r && 관점들[i].key === '이야기') || {}).맹검읽기 || ''
+for (const x of 견줌답) if (x.모델) 본모델.push(x.모델) // 견줌 검수자도 같은 모델 확인을 지난다
 
 // ── 반박 ──
 const 그림경로 = s => (String(s).match(/[A-Za-z]:[\\/][^\s"'`]+?\.(?:jpe?g|png|webp)/gi) || [])
@@ -508,6 +680,8 @@ ${줄바꿈(요약.length ? 요약 : ['(없음)'])}
 } else {
   log('다시 검수는 고친 자리만 본다 — 빠진 것 찾기 · 이야기 관점은 돌리지 않는다')
 }
+// 결과 없는 견줌 검수자는 빠진 것 찾기가 끝난 뒤에 적는다 — 빠진 것 찾기의 지시문은 견줌이 실려도 그대로다
+for (const x of 견줌답) if (!x.모델) 빠짐.push(`견줌 검수자 결과 없음: ${x.칸} 차림 ${x.차림} 묶음 ${x.묶음}`)
 
 // ── 컷별 표 ──
 // 이 구획(「컷별 표 셈」~「컷별 표 셈 끝」)은 시험이 통째로 떼어 돌린다(tests/영상관문.test.js) — 구획 밖 변수를 쓰지 않고 받은 값만 쓴다.
@@ -597,15 +771,7 @@ for (const f of 다시결과) {
     f.등급 = 센
   }
 }
-const 모델들 = [...new Set(본모델.filter(Boolean))]
-const 받는모델 = 한도대체 ? ['fable-5-2', 'opus-5-5'] : ['fable-5-2']
-const 어긋남 = 모델들.filter(m => !받는모델.some(k => String(m).includes(k)))
-const 맞음 = 모델들.length > 0 && !어긋남.length
-// 「대체 검수」는 실제로 Opus 5.5가 답했고 결과를 쓸 수 있을 때만 적는다 — 근거 글만 넘어오고 Fable이 다 답한 판 · 쓰지 않을 판에는 남기지 않는다(11-14 카본 A3).
-const 대체함 = 맞음 && 모델들.some(m => String(m).includes('opus-5-5'))
-const 모델확인 = { 맞음, 본것: 모델들, 대체: 대체함 ? `Opus 5.5 대체 검수 — 한도 근거: ${한도대체}` : '' }
-if (!맞음) log(`⚠ ${한도대체 ? 'Fable 5.2 · Opus 5.5' : 'Fable 5.2'}가 아닌 답이 섞였다(${어긋남.join(', ') || '모델을 적은 답 없음'}) — 이 결과는 쓰지 않는다`)
-else if (대체함) log(`Opus 5.5 대체 검수(Fable 한도) — 본 모델: ${모델들.join(', ')} · 근거: ${한도대체}`)
+const 모델확인 = 모델확인짓기(본모델)
 const 셈상태 = {}
 for (const f of 지적) 셈상태[f.상태] = (셈상태[f.상태] || 0) + 1
 
@@ -627,6 +793,8 @@ const 결과 = {
   살펴볼움직임: 판.살펴볼움직임 || [],
   도구: 판.도구 || [],
   빠짐,
+  // 견줌을 실은 회차에만 — 이 칸이 견줌을 실은 회차라는 표식이다(관문본보기.js 열린줄 · 내기 관문이 읽는다). 검수자마다 수만 적고 글은 싣지 않는다
+  ...(견줌실음 ? { 견줌: 견줌답 } : {}),
 }
 
 // ── 기록(Sonnet — 기계 일) ──
@@ -684,5 +852,6 @@ return {
   컷별: 컷별.filter(c => c.판정 !== '그대로'),
   살펴볼움직임: 결과.살펴볼움직임,
   빠짐,
+  ...(견줌실음 ? { 견줌: 견줌답 } : {}),
   결과: 기록 && 기록.지적수 === 지적.length ? undefined : 결과,
 }

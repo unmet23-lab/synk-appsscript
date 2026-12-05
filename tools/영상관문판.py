@@ -10,6 +10,7 @@
 #   늘어, 깨노니 CM 굽기전 관문(11-29)에서 검수 세션이 끝 그림을 손으로 판에 더했다. 적힌 파일이 없으면 「못함」에 남는다.
 #   python -I -X utf8 tools/영상관문판.py <컷표.json> --관문 굽기전 [--그림 <정지 폴더>] [--그림지시문 <폴더>] [--꾸러미 <폴더>] [--출력 <폴더>] [--컷 C3,C7]
 #   python -I -X utf8 tools/영상관문판.py <컷표.json> --관문 마감 --최종 <최종.mp4> [--원본 <원본.mp4>] [--그림 <정지 폴더>] [--출력 <폴더>] [--컷 C3,C7]
+#   python -I -X utf8 tools/영상관문판.py --견줌만 --칸 <감정 자리|겉의 결> --단계 <시작 그림|영상에서 뜬 장> --컨셉 <컨셉|공통> --돌림 <1|2|3> --소금 <글> --출력 <폴더>
 #
 #   기본값(편 = 컷표가 있는 폴더): --그림 <편>/정지 · --그림지시문 <편>/이미지지시문 · --꾸러미 <편>/꾸러미 · --출력 <편>/검수/판_<관문>
 #   --컷: 다시 검수 — 그 컷과 앞뒤 이웃 컷의 판만 만든다(이웃은 이어짐을 보려고).
@@ -37,6 +38,19 @@
 #     설정(docs/마케팅/제작양식/영상양식/관문귀견줌.json · 환경 변수 SYNK_관문귀견줌으로 바꿈)의 「마감관문에서돌림」이 참일 때만 최종본검사와 함께 띄워 출력 폴더에
 #     귀.json을 받는다(마감귀가 제 기한 「기한초」를 넘기면 들은 것까지만 낸다). 판목록 「도구」에는 끝 코드와 줄 수만 싣는다 — 이 줄은 검수자 지시문과 결과.json에
 #     실리므로 들린 말 · 원고 글을 싣지 않는다. 못 띄우거나 귀.json을 못 받으면 「못함」에 남긴다. 거짓이거나 설정 파일이 없으면 판은 그 전과 글자까지 같다.
+#   본보기 견줌(같은 장 3부): 같은 설정의 「견줌」 절에서 「상태」가 「켬」인 칸(감정 자리 · 겉의 결)만 싣는다. 잴 장은 감정 자리가 컷표 「감정자리」 컷과
+#     사건 「감정」 컷, 겉의 결이 기 · 승 · 전 · 결 띠마다 첫 컷과 끝 컷이다(굽기전은 판에 실은 그 컷의 시작 그림 · 지문은 파일 sha256, 마감은 최종본에서 그 컷
+#     첫 토막의 3분의 2 지점을 긴 변 1568로 뜬 장 · 지문은 dHash 16진 글). 감정 자리가 「견줌.잴장상한」을 넘으면 열린 줄이 있는 컷 → 사건 「감정」 컷(사건
+#     차례) → 「감정자리」 컷(컷 차례)으로 고르고 넘친 수를 적는다. --컷(다시 회차)은 고친 컷 가운데 그 칸의 잴 컷이거나 열린 줄이 있는 컷만 싣고, 앞 회차에
+#     가린 장과 같은 컷(굽기전 지문이 같음 · 마감 닮음 거리 「견줌.같은장거리」 이하)은 묻지 않고 「이어갈장」으로 넘긴다(열린 줄과 가린 장은 관문본보기.js 열린줄.
+#     물을 장 없이 잇는 컷만 있는 칸도 보낸다 — 채점이 실림의 「이어감」 컷에 앞 판정을 다시 적는다).
+#     판 폴더 · 메모 아래 놓일 파일이 올라가지 않는 자리인지 파일 경로로 git에 물은 뒤 관문본보기.js 뽑기를 부른다(판폴더 <출력>/견줌, 실림 <검수 폴더>/견줌실림.json,
+#     소금 = 검수 폴더 이름). 판목록에는 「견줌」(칸마다 물음 · 차림과 묶음마다 ㄱ · ㄴ · 장 경로 · 답 파일 · 싣지 않은 컷 수 · 이어간 컷 수)만 더한다 — 열쇠 ·
+#     본보기 번호 · 출처는 싣지 않는다. 켠 칸이 있는 회차에만 꺼 둔 칸의 까닭을 「견줌안실음」에 적는다(「못함」 · 끝 코드에는 넣지 않는다). 설정을 못 읽거나
+#     검수 폴더가 아니거나 올라가는 자리이거나 창고 · 본보기가 모자라 못 뜨면 견줌만 빠지고 까닭이 「못함」에 남는다. 두 칸이 모두 꺼져 있으면(「견줌」 절이 없거나
+#     설정 파일이 없을 때도) 판은 그 전과 글자까지 같고 오류 화면에 한 줄만 낸다. 창고 도구는 환경 변수 SYNK_관문본보기도구(node로 돌릴 스크립트)로 바꿔 끼운다.
+#   --견줌만(되돌려 재는 길): 편 · 컷표 없이 「뽑기」에 되돌려 요청을 넘겨 <출력>/판/판목록.json(「견줌」만)과 <출력>/견줌실림.json을 놓는다. 설정의 켬 · 끔은
+#     보지 않는다. 출력 경로에 「검수」 마디가 있으면(편 폴더의 검수/ 아래) 거절한다. 끝 코드: 0 뜸 · 2 못 뜸 · 1 입력 오류.
 #
 # 숫자 문턱(거르기용): 첫 장 dHash 거리 5 이하면 같은 시작 그림 의심(「이어찍기」 이웃은 뺌) · 같은 시간대 이웃 평균보다 밝기 30 · 붉푸 비 0.3 넘게
 #   다르면 튐(같은 장면 이웃끼리) · 사람 컷인데 얼굴 0 · 사람 없는 컷인데 얼굴 · 한 사람 컷에 얼굴 여럿 · 사람 움직임(컷 가운데 2.5초) 0.12 아래는 「살펴볼움직임」 —
@@ -52,6 +66,7 @@ import subprocess
 import sys
 import time
 import tempfile
+import unicodedata
 from concurrent.futures import ThreadPoolExecutor
 from io import BytesIO
 from pathlib import Path
@@ -93,6 +108,14 @@ def 컷표읽기():
 마감귀도구 = 뿌리 / "tools" / "마감귀.js"
 귀설정기본 = 뿌리 / "docs" / "마케팅" / "제작양식" / "영상양식" / "관문귀견줌.json"
 귀여유초 = 300   # 마감귀는 제 기한(설정 「기한초」, 첫 값 15분)을 넘기면 들은 것까지만 내고 끝난다 — 그때 듣던 한 판(agy 한 번 최대 3분)과 쓰기를 기다린다
+본보기도구 = 뿌리 / "tools" / "관문본보기.js"
+견줌칸들 = (("감정 자리", "감정자리"), ("겉의 결", "겉의결"))   # (칸 이름, 설정 「견줌」 절의 열쇠)
+견줌물음 = {"감정 자리": "이 장 하나만 보고 인물의 마음이 표정 · 눈 · 입 · 몸짓으로 읽히는 정도",
+          "겉의 결": "싸 보이는지 공들여 보이는지(색감, 질감, CG의 완성도)"}
+견줌단계 = {"굽기전": "시작 그림", "마감": "영상에서 뜬 장"}
+견줌상한기본, 같은장거리기본 = 12, 5
+견줌묶음상한 = 4      # 관문본보기.js의 묶음상한과 같다 — 뽑기 전에 올라가는 자리인지 물을 파일 경로를 셀 때만 쓴다
+견줌뽑기초 = 1800     # 뽑기는 장마다 ffmpeg로 다시 뜬다 — 칸 둘 · 묶음 셋이면 그림 마흔여덟 장
 YUNET = Path.home() / ".rembg" / "models" / "yunet" / "face_detection_yunet_2023mar.onnx"
 글꼴후보 = [Path("C:/Windows/Fonts/malgunbd.ttf"), Path("C:/Windows/Fonts/malgun.ttf"), Path("/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf")]
 긴변, 화소 = 1568, 1_150_000
@@ -595,7 +618,412 @@ def 귀받기(일, 끝시각, 출력, 도구, 못함):
                       f" · 못 맞춤 {셈['못맞춤']} · 못 들음 {셈['못들음']}"})
 
 
+# ── 본보기 견줌(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 3부) ──
+
+def 붙여쓴(글):
+    """칸 이름을 견줄 때 쓴다 — NFC로 고르고 빈칸을 뺀다(관문본보기.js의 칸이름과 같은 셈: 「감정 자리」 → 「감정자리」)"""
+    return re.sub(r"\s+", "", unicodedata.normalize("NFC", str(글 if 글 is not None else "")))
+
+
+def 본보기명령(*인자):
+    """관문본보기.js를 부르는 명령 — 환경 변수 SYNK_관문본보기도구에 node로 돌릴 다른 스크립트(시험의 가짜)를 끼울 수 있다"""
+    return ["node", os.environ.get("SYNK_관문본보기도구") or str(본보기도구), *인자]
+
+
+def 본보기부름(인자, 시간):
+    """→ (끝 코드 | None, JSON 답 | None, 오류 글). 답은 표준 출력 전체를 JSON으로 읽는다(--json)."""
+    코드, 나옴, 오류 = 돌리기(본보기명령(*인자), 시간)
+    답 = None
+    글 = (나옴 or "").strip()
+    if 글:
+        try:
+            답 = json.loads(글)
+        except json.JSONDecodeError:
+            a, b = 글.find("{"), 글.rfind("}")
+            try:
+                답 = json.loads(글[a:b + 1]) if 0 <= a < b else None
+            except json.JSONDecodeError:
+                답 = None
+    return 코드, 답, (오류 or "").strip()
+
+
+def 견줌설정읽기():
+    """관문귀견줌.json의 「견줌」 절 → (켠 칸 [칸], 끈 칸 [(칸, 까닭)], 잴장상한, 같은장거리, 못함 글 | None).
+    파일이 없거나 「견줌」 절이 없으면 모두 꺼진 것으로 읽고 아무것도 남기지 않는다(판이 그 전과 글자까지 같다). 파일을 못 읽으면 견줌을 싣지 않고 까닭을 낸다."""
+    경로 = Path(os.environ.get("SYNK_관문귀견줌") or 귀설정기본)
+    try:
+        j = json.loads(경로.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return [], [], 견줌상한기본, 같은장거리기본, None
+    except (OSError, ValueError) as e:
+        return [], [], 견줌상한기본, 같은장거리기본, f"견줌 설정을 못 읽어 견줌을 싣지 않음: {type(e).__name__}"
+    견 = j.get("견줌") if isinstance(j, dict) else None
+    if not isinstance(견, dict):
+        return [], [], 견줌상한기본, 같은장거리기본, None
+    켠, 끈 = [], []
+    for 칸, 열쇠 in 견줌칸들:
+        v = 견.get(열쇠)
+        if isinstance(v, dict) and v.get("상태") == "켬":
+            켠.append(칸)
+        else:
+            까닭 = v.get("까닭") if isinstance(v, dict) and isinstance(v.get("까닭"), str) and v.get("까닭").strip() else "설정에 켬이 없음"
+            끈.append((칸, 까닭.strip()))
+    수 = lambda x: isinstance(x, int) and not isinstance(x, bool)   # noqa: E731
+    상한 = 견.get("잴장상한") if 수(견.get("잴장상한")) and 견.get("잴장상한") > 0 else 견줌상한기본
+    거리 = 견.get("같은장거리") if 수(견.get("같은장거리")) and 견.get("같은장거리") >= 0 else 같은장거리기본
+    return 켠, 끈, 상한, 거리, None
+
+
+def 견줌잴컷(표, 컷들):
+    """컷표 → 잴 컷 후보(모두 컷 차례). 사건: 사건 「감정」에 적힌 컷(사건 차례). 자리: detail 「감정자리」가 빈 글이 아닌 컷. 겉: 띠(detail 「band」,
+    없으면 seq 셋째 칸)가 기 · 승 · 전 · 결인 컷 가운데 띠마다 첫 컷과 끝 컷. 같은 컷의 토막이 여럿이면 한 번만 센다."""
+    순 = list(dict.fromkeys(str(c) for c in 컷들))
+    있는 = set(순)
+    줄들 = [d for d in 표.get("detail") or [] if isinstance(d, dict)]
+    띠값 = {}
+    for d in 줄들:
+        b = d.get("band")
+        if isinstance(b, str) and b.strip():
+            띠값.setdefault(str(d.get("cut")), b.strip())
+    for r in 표.get("seq") or []:
+        if isinstance(r, list) and len(r) > 2 and isinstance(r[2], str) and r[2].strip():
+            띠값.setdefault(str(r[0]), r[2].strip())
+    겉 = set()
+    for 띠 in "기승전결":
+        든 = [c for c in 순 if 띠값.get(c) == 띠]
+        if 든:
+            겉.update((든[0], 든[-1]))
+    사건 = []
+    for s in 표.get("사건") or []:
+        v = s.get("감정") if isinstance(s, dict) else None
+        if isinstance(v, str) and v.strip() in 있는 and v.strip() not in 사건:
+            사건.append(v.strip())
+    자리 = {str(d.get("cut")) for d in 줄들 if isinstance(d.get("감정자리"), str) and d.get("감정자리").strip()}
+    return {"사건": 사건, "자리": [c for c in 순 if c in 자리], "겉": [c for c in 순 if c in 겉], "순": 순}
+
+
+def 감정고르기(물을, 사건, 자리, 순, 상한, 먼저=()):
+    """감정 자리에서 물을 컷이 상한을 넘으면 ① 먼저(다시 회차에 열린 줄이 있는 컷) ② 사건 「감정」 컷(사건 차례) ③ 「감정자리」 컷(컷 차례) ④ 그 밖(컷 차례)으로
+    상한까지 고른다 → (고른 컷(컷 차례), 넘쳐서 싣지 않은 컷 수)"""
+    물을 = set(물을)
+    차례 = [c for c in dict.fromkeys([*먼저, *사건, *자리, *순]) if c in 물을]
+    고름 = set(차례[:상한])
+    return [c for c in 순 if c in 고름], max(0, len(차례) - 상한)
+
+
+def 같은장(관문, 지문값, 가린목록, 거리):
+    """앞 회차에 가린 장(새것부터) 가운데 이 장과 같은 것의 지문 글(받은 그대로) | None — 굽기전은 파일 지문이 같을 때, 마감은 dHash 거리가 거리 이하일 때.
+    그림을 옛것으로 되돌린 컷은 그 그림에 내려진 가장 나중 판정을 잇는다(목록이 새것부터라 처음 맞는 것)."""
+    for x in 가린목록 if isinstance(가린목록, list) else []:
+        v = x.get("지문") if isinstance(x, dict) else None
+        if not isinstance(v, str) or not v.strip():
+            continue
+        if 관문 == "굽기전":
+            if v.strip().lower() == str(지문값).lower():
+                return v
+        else:
+            try:
+                d = bin(int(v.strip(), 16) ^ int(str(지문값), 16)).count("1")
+            except ValueError:
+                continue
+            if d <= 거리:
+                return v
+    return None
+
+
+def 칸값(사전, 칸):
+    """칸 이름이 열쇠인 사전에서 빈칸을 가리지 않고 찾는다(「감정 자리」 · 「감정자리」)"""
+    if not isinstance(사전, dict):
+        return None
+    return next((v for k, v in 사전.items() if 붙여쓴(k) == 붙여쓴(칸)), None)
+
+
+def 묶음크기(n):
+    """관문본보기.js 묶음나누기와 같은 셈 — 잴 장 n을 넷까지의 묶음으로 고르게(다섯이면 셋 · 둘)"""
+    if n <= 0:
+        return []
+    k = -(-n // 견줌묶음상한)
+    return [n // k + (1 if b < n % k else 0) for b in range(k)]
+
+
+def 견줌놓일파일(판폴더, 메모뿌리, 칸, 잴수):
+    """뽑기가 판폴더 · 메모 아래에 놓을 파일 경로들(차림 둘 · 묶음마다 ㄱ · ㄴ · 장 · 답 파일)"""
+    out = []
+    for 차림 in ("1", "2"):
+        for b, 크기 in enumerate(묶음크기(잴수), 1):
+            폴더 = Path(판폴더) / 붙여쓴(칸) / 차림 / str(b)
+            out += [폴더 / "ㄱ.png", 폴더 / "ㄴ.png", *(폴더 / f"장{i:02d}.png" for i in range(1, 크기 + 3))]
+            out.append(Path(메모뿌리) / "메모" / f"견줌_{붙여쓴(칸)}_{차림}_{b}.txt")
+    return out
+
+
+def 깃뿌리(폴더):
+    """그 폴더를 품은 git 작업 폴더의 뿌리 | None(저장소 밖) | {"모름": 까닭}(git을 못 불렀거나 답이 이상한데 위에 .git이 있다)"""
+    try:
+        r = subprocess.run(["git", "-C", str(폴더), "--no-optional-locks", "-c", "core.quotepath=off", "rev-parse", "--show-toplevel"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        까닭 = None if r.returncode == 0 else f"끝 코드 {r.returncode}"
+    except (OSError, subprocess.TimeoutExpired) as e:
+        r, 까닭 = None, type(e).__name__
+    if 까닭 is None and r is not None and r.stdout.strip():
+        return Path(r.stdout.strip()).resolve()
+    d = Path(폴더)
+    if any((p / ".git").exists() for p in (d, *d.parents)):
+        return {"모름": 까닭 or "뿌리를 답하지 않음"}
+    return None
+
+
+def 안올라가는지(파일들):
+    """쓸 파일이 모두 저장소 밖이거나 git 무시 규칙에 걸리는지 → (참 | 거짓, 까닭). 아직 없는 폴더는 무시 규칙(「판/」처럼 폴더 꼴)에 걸리지 않으니 파일 경로로 묻는다."""
+    뿌리별, 기억 = {}, {}
+    for 원래 in 파일들:
+        절대 = Path(os.path.abspath(원래))
+        조상, 나머지 = 절대.parent, [절대.name]
+        while not 조상.exists() and 조상.parent != 조상:
+            나머지.insert(0, 조상.name)
+            조상 = 조상.parent
+        try:
+            실제 = Path(os.path.realpath(조상))
+        except OSError:
+            실제 = 조상
+        if 실제 not in 기억:
+            기억[실제] = 깃뿌리(실제)
+        g = 기억[실제]
+        if g is None:
+            continue
+        if isinstance(g, dict):
+            return False, f"판 폴더나 메모가 저장소에 올라가는 자리인지 git에 묻지 못함({g['모름']})"
+        try:
+            상대 = os.path.relpath(실제.joinpath(*나머지), g)
+        except ValueError:
+            continue   # 다른 드라이브 — 저장소 밖
+        if 상대 == os.curdir or 상대 == os.pardir or 상대.startswith(os.pardir + os.sep):
+            continue
+        뿌리별.setdefault(g, []).append(상대.replace(os.sep, "/"))
+    for g, 목록 in 뿌리별.items():
+        try:
+            r = subprocess.run(["git", "-C", str(g), "--no-optional-locks", "-c", "core.quotepath=off", "check-ignore", "--stdin", "-z"],
+                               input="\0".join(목록) + "\0", capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=120)
+        except (OSError, subprocess.TimeoutExpired) as e:
+            return False, f"git이 무시 규칙을 답하지 못함({type(e).__name__}) — 올라가는 자리일 수 있음"
+        if r.returncode not in (0, 1):
+            return False, f"git이 무시 규칙을 답하지 못함(끝 코드 {r.returncode}) — 올라가는 자리일 수 있음"
+        무시 = set(filter(None, r.stdout.split("\0")))
+        걸림 = [x for x in 목록 if x not in 무시]
+        if 걸림:
+            return False, f"판 폴더나 메모 아래 파일 {len(걸림)}개가 git 작업 폴더 안인데 무시 규칙에 걸리지 않아 공개 저장소에 올라갈 수 있음(예: {걸림[0]})"
+    return True, None
+
+
+def 견줌판목록(답견줌, 넘침=None, 이어=None):
+    """뽑기가 돌려준 「견줌」에서 판목록에 실을 칸만 옮긴다(열쇠 · 본보기 번호 · 출처 같은 다른 칸은 옮기지 않는다)"""
+    out = []
+    for x in 답견줌 if isinstance(답견줌, list) else []:
+        if not isinstance(x, dict):
+            continue
+        칸 = next((k for k, _ in 견줌칸들 if 붙여쓴(k) == 붙여쓴(x.get("칸"))), str(x.get("칸")))
+        항목 = {"칸": 칸, "단계": str(x.get("단계") or ""), "물음": 견줌물음.get(칸, ""), "차림": [
+            {"차림": str(c.get("차림")), "묶음": [
+                {"묶음": b.get("묶음"), "ㄱ": str(b.get("ㄱ") or ""), "ㄴ": str(b.get("ㄴ") or ""), "장": [str(p) for p in b.get("장") or []], "답파일": str(b.get("답파일") or "")}
+                for b in c.get("묶음") or [] if isinstance(b, dict)]}
+            for c in x.get("차림") or [] if isinstance(c, dict)]}
+        if 넘침 is not None:
+            항목["싣지않은컷"] = int(넘침.get(칸, 0))
+        if 이어 is not None:
+            항목["이어간컷"] = int(이어.get(칸, 0))
+        out.append(항목)
+    return out
+
+
+def 뽑기받기(요청, 요청파일, 못함, 앞="견줌"):
+    """요청을 파일로 써서 관문본보기.js 뽑기를 부른다 → 뽑기의 「견줌」 목록(뜬 칸) | None. 못 뜬 까닭은 「못함」에 옮긴다."""
+    Path(요청파일).write_text(json.dumps(요청, ensure_ascii=False), encoding="utf-8")
+    코드, 답, 오류 = 본보기부름(["뽑기", "--요청", str(요청파일), "--json"], 견줌뽑기초)
+    if not isinstance(답, dict):
+        못함.append(f"{앞}: 판 뜨기(관문본보기.js 뽑기)의 답을 못 읽음(끝 코드 {코드}) — {경로가림(오류)[:200]}")
+        return None
+    if 답.get("ok") is not True:
+        못함.append(f"{앞}: 판을 못 뜸 — {str(답.get('까닭') or '까닭 없음')[:400]}")
+        return None
+    for x in 답.get("못뜬칸") or []:
+        if isinstance(x, dict):
+            못함.append(f"{앞} {x.get('칸')} · {x.get('단계')}: 못 뜸 — {str(x.get('까닭') or '')[:400]}")
+    뜬 = [x for x in 답.get("견줌") or [] if isinstance(x, dict)]
+    return 뜬 or None
+
+
+def 견줌싣기(o, 표, 읽은, 컷표, 편, 출력, 검수폴더, 사본폴더, 견줌원본, 최종, 못함, 화면):
+    """두 관문에서 켠 칸의 견줌 판을 뽑기로 뜬다 → (판목록 「견줌」 | None, 「견줌안실음」 | None). 두 칸이 모두 꺼졌으면 아무것도 남기지 않는다."""
+    켠, 끈, 상한, 거리, 탈 = 견줌설정읽기()
+    if 탈:
+        못함.append(탈)
+        return None, None
+    if not 켠:
+        print("견줌: 켠 칸이 없어 견줌 판을 싣지 않았다(설정 「견줌」)", file=sys.stderr)
+        return None, None
+    안실음 = [f"{칸}: 설정에서 꺼 둠 — {까닭}" for 칸, 까닭 in 끈] or None
+    for x in 안실음 or []:
+        화면.append(f"  견줌 안 실음: {x}")
+    if 검수폴더 is None:
+        못함.append("견줌: 출력이 검수 폴더의 판(<편>/검수/<관문>_<시각>/판)이 아니어서 견줌 판을 싣지 않음")
+        return None, 안실음
+    단계 = 견줌단계[o.관문]
+    잴 = 견줌잴컷(표, 읽은.컷들)
+    고친 = None
+    열린, 가린 = [], {}
+    if o.컷:
+        원함 = [c.strip() for c in o.컷.split(",") if c.strip()]
+        고친 = [c for c in 잴["순"] if c in 원함]
+        코드, 답, 오류 = 본보기부름(["열린줄", str(편), "--관문", o.관문, "--컷표", str(컷표), "--json"], 600)
+        if 코드 in (0, 2) and isinstance(답, dict):
+            열린 = [x for x in 답.get("줄") or [] if isinstance(x, dict)]
+            가린 = 답.get("가린장") if isinstance(답.get("가린장"), dict) else {}
+        else:
+            못함.append(f"견줌: 앞 회차의 열린 줄을 못 읽음(관문본보기.js 열린줄 끝 코드 {코드}) — 고친 컷 가운데 잴 컷만 싣고 앞 회차에 가린 장과 견주지 않음")
+    if o.관문 == "마감":
+        w, h, _, 길이 = 영상정보(최종)
+        크기 = 뽑을크기(w, h, 긴변)
+        시각들 = 컷시간(표)
+        detail = 표.get("detail") or []
+    장자리 = Path(사본폴더) / "견줌장"
+    장자리.mkdir(exist_ok=True)
+    장들 = {}
+
+    def 장얻기(c):
+        """그 컷의 잴 장 → (경로, 지문) | None(까닭은 「못함」에)"""
+        if c in 장들:
+            return 장들[c]
+        값 = None
+        if o.관문 == "굽기전":
+            사본 = 견줌원본.get(c)
+            if 사본 is None:
+                못함.append(f"견줌: {c} 시작 그림이 판에 없어 싣지 않음")
+            else:
+                값 = (str(사본), hashlib.sha256(Path(사본).read_bytes()).hexdigest())
+        else:
+            i = next((i for i, d in enumerate(detail) if str(d.get("cut")) == c), None)
+            t, dur = 시각들[i] if i is not None else (None, None)
+            g = None
+            if t is not None and dur and dur > 0 and t < 길이:
+                g = 한장(최종, t + min(dur, 길이 - t) * 2 / 3, *크기)
+            v = 지문(g) if g is not None else None
+            if g is None:
+                못함.append(f"견줌: {c} 최종본에서 장을 못 뜸 — 싣지 않음")
+            elif v is None:
+                못함.append(f"견줌: {c} 뜬 장이 거의 한 색이라 닮음 지문이 없어 싣지 않음")
+            else:
+                p = 장자리 / f"{len(장들) + 1:03d}.png"
+                g.save(p, "PNG")
+                값 = (str(p), f"{v:016x}")
+        장들[c] = 값
+        return 값
+
+    칸요청, 넘침, 이어수, 쓸파일 = [], {}, {}, []
+    for 칸 in 켠:
+        후보 = list(dict.fromkeys(잴["사건"] + 잴["자리"])) if 칸 == "감정 자리" else 잴["겉"]
+        먼저 = []
+        if 고친 is not None:
+            먼저 = [c for c in 고친 if any(붙여쓴(x.get("칸")) == 붙여쓴(칸) and str(x.get("컷")) == c and x.get("열림") is True for x in 열린)]
+            후보 = [c for c in 고친 if c in 후보 or c in 먼저]
+        가린칸 = 칸값(가린, 칸) or {}
+        물을, 이어 = [], []
+        for c in 후보:
+            값 = 장얻기(c)
+            if 값 is None:
+                continue
+            앞지문 = 같은장(o.관문, 값[1], 가린칸.get(c), 거리) if 고친 is not None and isinstance(가린칸, dict) else None
+            if 앞지문 is not None:
+                이어.append({"컷": c, "지문": 앞지문})
+            else:
+                물을.append(c)
+        넘침[칸] = 0
+        if 칸 == "감정 자리":
+            물을, 넘침[칸] = 감정고르기(물을, 잴["사건"], 잴["자리"], 잴["순"], 상한, 먼저)
+        이어수[칸] = len(이어)
+        if 넘침[칸]:
+            화면.append(f"  견줌 {칸}: 잴 장 상한 {상한}을 넘어 {넘침[칸]}컷은 싣지 않음")
+        if 이어:
+            화면.append(f"  견줌 {칸}: 앞 회차에 가린 장과 같아 묻지 않고 잇는 컷 {', '.join(x['컷'] for x in 이어)}")
+        if not 물을 and not 이어:
+            화면.append(f"  견줌 {칸}: 물을 장이 없음")
+            continue
+        if not 물을:   # 잇기만 하는 칸도 보낸다 — 채점이 실림의 「이어감」 컷에 앞 판정을 다시 적는다(관문본보기.js 뽑기 머리글)
+            화면.append(f"  견줌 {칸}: 물을 장이 없어 잇는 컷만 싣는다")
+        항목 = {"칸": 칸, "단계": 단계, "잴장": [{"컷": c, "경로": 장들[c][0], "지문": 장들[c][1]} for c in 물을]}
+        if 이어:
+            항목["이어갈장"] = 이어
+        칸요청.append(항목)
+        쓸파일 += 견줌놓일파일(출력 / "견줌", 검수폴더, 칸, len(물을))
+    if not 칸요청:
+        return None, 안실음
+    됨, 까닭 = 안올라가는지(쓸파일)
+    if not 됨:
+        못함.append(f"견줌: {까닭} — 견줌 판을 싣지 않음")
+        return None, 안실음
+    컨셉 = 표.get("컨셉") if isinstance(표.get("컨셉"), str) and 표.get("컨셉").strip() else "공통"
+    요청 = {"편": str(편), "컨셉": 컨셉, "소금": 검수폴더.name, "판폴더": str(출력 / "견줌"), "실림": str(검수폴더 / "견줌실림.json"), "칸": 칸요청}
+    뜬 = 뽑기받기(요청, Path(사본폴더) / "견줌요청.json", 못함)
+    if not 뜬:
+        return None, 안실음
+    목록 = 견줌판목록(뜬, 넘침, 이어수)
+    for x in 목록:
+        묶음수 = len(x["차림"][0]["묶음"]) if x["차림"] else 0
+        화면.append(f"  견줌 {x['칸']} · {x['단계']}: 차림 {len(x['차림'])} · 묶음 {묶음수} — 검수자 {sum(len(c['묶음']) for c in x['차림'])}")
+    return 목록, 안실음
+
+
+def 견줌만판(argv):
+    """되돌려 재는 길 — 편 · 컷표 · 컷 없이 견줌 판만 뜬다(설정의 켬 · 끔은 보지 않는다)"""
+    class 파서(argparse.ArgumentParser):
+        def error(self, message):   # 인자 오류도 「입력 오류」 1로 끝낸다 — argparse의 2는 이 길에서 「못 뜸」이다
+            self.print_usage(sys.stderr)
+            print(f"{self.prog}: {message}", file=sys.stderr)
+            sys.exit(1)
+    ap = 파서(prog="영상관문판.py --견줌만", add_help=True)
+    ap.add_argument("--견줌만", action="store_true", required=True)
+    for 이름 in ("--칸", "--단계", "--컨셉", "--소금", "--출력"):
+        ap.add_argument(이름, required=True)
+    ap.add_argument("--돌림", required=True, type=int, choices=[1, 2, 3])
+    o = ap.parse_args(argv)
+    sys.stdout.reconfigure(encoding="utf-8")
+    칸 = next((k for k, _ in 견줌칸들 if 붙여쓴(k) == 붙여쓴(o.칸)), None)
+    단계 = next((v for v in 견줌단계.values() if 붙여쓴(v) == 붙여쓴(o.단계)), None)
+    if 칸 is None or 단계 is None or not o.소금.strip() or not o.컨셉.strip():
+        print(f"--칸은 {' · '.join(k for k, _ in 견줌칸들)}, --단계는 {' · '.join(견줌단계.values())}, --소금 · --컨셉은 빈 글이 아니다", file=sys.stderr)
+        return 1
+    출력 = Path(o.출력).resolve()
+    if any(unicodedata.normalize("NFC", m) == "검수" for m in 출력.parts):
+        print(f"되돌려 잰 판은 편 폴더의 검수/ 아래에 두지 않는다(내기 관문이 검수/굽기전_*의 결과를 모두 읽는다): {출력} — 창고의 되돌려\\ 아래나 .tmp/ 아래로 준다", file=sys.stderr)
+        return 1
+    판 = 출력 / "판"
+    if (판 / "판목록.json").exists() or (출력 / "견줌실림.json").exists():
+        print(f"이미 뜬 출력이다: {출력} — 돌림마다 새 출력 폴더를 준다", file=sys.stderr)
+        return 1
+    됨, 까닭 = 안올라가는지(견줌놓일파일(판 / "견줌", 출력, 칸, 견줌묶음상한))
+    if not 됨:
+        print(f"견줌만: {까닭} — 아무것도 뜨지 않았다", file=sys.stderr)
+        return 2
+    요청 = {"되돌려": {"돌림": o.돌림}, "컨셉": o.컨셉.strip(), "소금": o.소금.strip(), "판폴더": str(판 / "견줌"), "실림": str(출력 / "견줌실림.json"),
+          "칸": [{"칸": 칸, "단계": 단계}]}
+    못함 = []
+    with tempfile.TemporaryDirectory(prefix="synk-compare-only-") as 임시:
+        뜬 = 뽑기받기(요청, Path(임시) / "견줌요청.json", 못함, "견줌만")
+    if not 뜬 or 못함:
+        for m in 못함 or ["견줌만: 뜬 칸이 없음"]:
+            print(m, file=sys.stderr)
+        return 2
+    판.mkdir(parents=True, exist_ok=True)
+    목록 = 견줌판목록(뜬)
+    (판 / "판목록.json").write_text(json.dumps({"견줌": 목록}, ensure_ascii=False, indent=1), encoding="utf-8")
+    print(f"판목록 {판 / '판목록.json'}")
+    for x in 목록:
+        print(f"견줌만 {x['칸']} · {x['단계']} · 돌림 {o.돌림}: 차림 {len(x['차림'])} · 검수자 {sum(len(c['묶음']) for c in x['차림'])}")
+    return 0
+
+
 def main(argv):
+    if "--견줌만" in argv:
+        return 견줌만판(argv)
     with tempfile.TemporaryDirectory(prefix="synk-cut-gate-") as 사본폴더:
         return 판만들기(argv, Path(사본폴더))
 
@@ -714,6 +1142,7 @@ def 판만들기(argv, 사본폴더):
     그림지문표 = {}   # 컷 → {판: sha1 앞 16자} — 굽기전 판에 실은 그림
     관문그림 = {}     # 판에 실은 원본 바이트와 경로. 하위 검사가 작업 도중 새로 생긴 다른 판을 고르지 않게 한다.
     대표 = {}      # 컷 → 대표 그림(굽기전: 시작 그림, 마감: 컷 가운데 장)
+    견줌원본 = {}  # 컷 → 대표 시작 그림의 관문 사본(굽기전) — 견줌의 잴 장
     첫장 = {}      # 컷 → 겹침을 잴 그림(굽기전: 시작 그림, 마감: 컷 첫 장)
     끝장 = {}      # 컷 → 끝 그림(굽기전에서 컷표 「끝그림」이 있는 컷 — 시작 그림과 같은 크기)
     얼굴재료 = {}  # 컷 → [(그림, 꼬리)]
@@ -798,6 +1227,7 @@ def 판만들기(argv, 사본폴더):
                         그림들.append(저장(g, 출력 / 이름))
                         if 대표판:
                             대표[c] = 첫장[c] = g
+                            견줌원본[c] = 사본   # 견줌의 잴 장 — 판에 실은 그 컷의 시작 그림(사본은 원본과 같은 바이트)
                             비 = 비 or g.size[0] / g.size[1]
                             숫자[c].update(엔진흔적=엔진흔적(사본), 원본파일=str(p), 원본지문=지문값)
                     if not 끝p: continue
@@ -959,6 +1389,10 @@ def 판만들기(argv, 사본폴더):
             for x, y in ((a, b), (b, a)):
                 숫자[x].setdefault("의심", []).append(f"{y}와 첫 장이 거의 같음(거리 {d}) — 같은 시작 그림?")
 
+    # ── 본보기 견줌 — 마감에서는 귀를 띄운 뒤 · 받기 전이다(귀받기의 기다림과 「도구」 줄의 차례는 그대로) ──
+    견줌화면 = []
+    견줌목록, 견줌안실음 = 견줌싣기(o, 표, 읽은, 컷표, 편, 출력, 검수폴더, 사본폴더, 견줌원본, 최종, 못함, 견줌화면)
+
     # ── 도구 ──
     연속성출력 = 출력 / "연속성"
     if o.관문 == "굽기전":
@@ -1045,6 +1479,10 @@ def 판만들기(argv, 사본폴더):
         "숫자": str((출력 / "숫자.json").resolve()),
         "살펴볼움직임": 살펴볼, "도구": 도구, "못함": 못함,
     }
+    if 견줌목록:   # 견줌이 실린 회차에만 — 없어도 되는 칸이다
+        판목록["견줌"] = 견줌목록
+    if 견줌안실음:   # 켠 칸이 있는 회차에만 — 꺼 둔 칸의 까닭(「못함」 · 끝 코드에는 넣지 않는다)
+        판목록["견줌안실음"] = 견줌안실음
     try:
         카드모듈경로 = 뿌리 / "tools" / "lib" / "현장주입.py"
         if 카드모듈경로.is_file():
@@ -1072,6 +1510,8 @@ def 판만들기(argv, 사본폴더):
     print(f"{time.monotonic() - 시작시각:.0f}초 · 컷 {len(컷목록)} · 판 {그림수}장 · 튐 {len(튐)} · 겹침 {len(겹침)} · 살펴볼 움직임 {len(살펴볼)} · " + " · ".join(f"{d['이름']} {d['요약']}" for d in 도구))
     for m in 못함:
         print(f"  못함: {m}")
+    for m in 견줌화면:
+        print(m)
     return 판목록["끝코드"]
 
 
