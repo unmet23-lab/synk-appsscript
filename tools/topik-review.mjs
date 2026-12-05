@@ -10,7 +10,7 @@
 //   node tools/topik-review.mjs 준비 <이름> --드라마 [<줄 id…>] [--미판정]   드라마 말하기 대사 칸 명세(drama-spec-r1 — 목록이 없으면 대본의 학생 줄 + 처음 보는 대사 전부),
 //                                                                반영은 대본 검수:'passed'·검수지문과 experiences/drama/review/spec-review.json
 //   node tools/topik-review.mjs 클로드 <이름> [--보내기|--받기]   1차: 블라인드 풀이 + 기준 검수 일괄(반값)
-//   node tools/topik-review.mjs 카본 <이름> [--묶음 4] [--동시 3]   2차: 독립 검수 + 해설 역번역(묶음 셋을 함께 보낸다, --동시 1이면 차례로, 옛 명령 이름도 받는다)
+//   node tools/topik-review.mjs 카본 <이름> [--묶음 4] [--동시 3] [--줄 <id…>]   2차: 독립 검수 + 해설 역번역(묶음 셋을 함께 보낸다, --동시 1이면 차례로, --줄이면 그 줄만, 옛 명령 이름도 받는다)
 //   node tools/topik-review.mjs 판정 <이름> [--보내기 [--줄 <id…>]]  두 검수 합치기 · 엇갈린 문항은 Opus 판정(--줄이면 그 줄만)
 //   node tools/topik-review.mjs 반영 <이름>                         새 문항 review 줄·reviewStatus, 기존 문항 existing-verdicts.json
 //   node tools/topik-review.mjs 보고 <이름>                         판정 수·쓴 비용·1,000문항 어림(report.md)
@@ -324,7 +324,50 @@ export function composeMisses(unit, solved = []) {
 // 이 도구가 지금 명세로 판정해 오노트(맞는 말에 노트) · 너그러움(틀린 말을 확실한 통과로)을 잰다. 검수 몫은 명세와 이 도구가 돌린 판정 시험이다.
 // 통과한 줄만 대본에 검수:'passed'와 검수지문(tools/lib/drama-spec-review-unit.mjs — 고치면 풀린다)을 단다.
 export const DRAMA_EVIDENCE_FILE = path.join(root, 'experiences/drama/review/spec-review.json');
-const DRAMA_TO = Object.freeze({ professor: '교수', senior: '선배', staff: '직원(조교 · 사감 · 교직원 · 안내 데스크 직원)', group: '여럿 앞(자기소개)', stranger: '처음 보는 어른' });
+const DRAMA_TO = Object.freeze({ professor: '교수', senior: '선배', staff: '직원(조교 · 사감 · 교직원 · 안내 데스크 직원)', group: '여럿 앞(자기소개)', stranger: '처음 보는 어른',
+  // 2화부터 더해진 듣는 사람(rubric-spec-r8 「2화부터 더해진 줄」)
+  friend: '동갑 친구(말을 놓은 뒤의 줄은 반말, 놓기 전의 줄은 해요체)', 'friend-polite': '아직 말을 놓지 않은 또래나 동기(해요체)', parent: '학생의 엄마(가족 사이라 반말)', judge: '오디션 심사위원',
+  audience: '무대나 상영 뒤의 관객', class: '수업 시간의 교수와 반 학생들(발표)', customer: '학생이 응대하는 손님(카페 · 부스)', doctor: '의사',
+  elder: '처음 보는 어르신이나 위원장 같은 어른', guest: '상영회 초청 손님', peers: '같은 조 학생들', host: '무대 진행자', reporter: '기자' });
+// 여럿 앞에서 하는 말은 바로 앞에 말한 인물이 듣는 사람이 아니다(5화 무대 인사의 앞말은 심사위원이지만 듣는 사람은 관객).
+const DRAMA_GROUP_TO = new Set(['group', 'audience', 'class', 'peers']);
+/** 장면 대사의 상대 인물 — 대본의 듣는이, 없으면 그 줄 앞에서 마지막으로 말한 인물(여럿 앞에서 하는 말은 듣는이만 본다). 2~8화 시험의 addresseeOf와 같은 규칙이고, 1화는 명세 to의 교수 · 선배와 같다. */
+export function dramaAddressee({ row, kind, day }, spec = dramaSpecOf({ row, kind })) {
+  if (kind !== 'scene') return null;
+  if (row.듣는이) return row.듣는이;
+  if (DRAMA_GROUP_TO.has(spec.to)) return null;
+  const list = day?.줄 || [], at = list.findIndex(r => r.id === row.id);
+  for (let k = at - 1; k >= 0; k--) if (list[k].누가 && !['학생', '나'].includes(list[k].누가)) return list[k].누가;
+  return null;
+}
+/** 2화부터 더해진 줄 갈래(rubric-spec-r8) — 장면 대사가 어떤 자리에서 어떻게 말해지는지. 1화 꼴의 줄은 빈 목록이다. */
+export function dramaLineKinds({ row, kind, day }) {
+  if (kind !== 'scene') return [];
+  const out = [], c = row.id.match(/-c(\d+)$/), nth = c ? Number(c[1]) : 1;
+  const base = c ? (day?.줄 || []).find(r => r.id === row.id.replace(/-c\d+$/, '')) : row;
+  if (row.판정 === '새 상황') out.push('꿈 장면의 새 상황 — 대사 카드 없이 장면 상황만 보고 처음 말하는 줄이다(스스로 만드는 말이라 명세에 free가 있다).');
+  else if (row.테이크) out.push('해 보는 30초(테이크) — 대사 카드를 보며 말하는 짧은 장면 대사다(난도 1).');
+  if (row.슬롯?.고른곳) out.push(`슬롯 — 5화 ${row.슬롯.고른곳}에서 고른 줄을 다시 말하는 테이크다. 5화 후보마다 한 줄씩 실리고 이 줄은 ${nth}번째 후보다. 학생이 5화에 고른 후보의 글이 카드로 보이고, 명세(듣는 사람 포함)는 5화의 그 줄과 같다.`);
+  else if (base?.후보) out.push(`고르는 줄 — 학생이 후보 ${base.후보.length}개 가운데 하나를 골라 말하고, 판정은 고른 후보의 명세로 한다. 이 줄은 ${nth}번째 후보다(${row.판정 === '새 상황' ? '화면에 글 없이 고름 그림만 보인다' : '고른 후보의 글이 카드로 보인다'}).`);
+  if (row.말투) out.push(`말투 길 — 「말 놓을까요?」에 ${row.말투}을 고른 학생만 말하는 줄이다.`);
+  if (row.나라) out.push(`나라 줄 — 「밥 먹었어?」가 ${row.나라 === '있는나라' ? '인사인' : '인사가 아닌'} 나라의 학생만 말하는 줄이다.`);
+  if (row.부름) out.push(`부르는 말 자리 — 대사 속 「선배」는 화면에서 학생이 고른 ${row.부름 === '선배' ? '선배를 부르는 말(형 · 누나 · 오빠 · 언니 · 선배)' : `${row.부름}를 부르는 말(누나 · 언니 · 선배)`}로 바뀐다.`);
+  return out;
+}
+/** 꿈 장면 판(아이돌 · 배우)의 장소와 상황 — 새 상황 줄은 이것만 보고 말한다. {줄 id: 판} */
+function dramaPans(ep) {
+  const out = new Map();
+  for (const day of ep?.촬영일 || []) for (const [이름, 판] of Object.entries(day.꿈?.판 || {})) for (const r of 판.줄 || []) if (r.id) out.set(r.id, { 이름, 장소: 판.장소, 상황: 판.상황 });
+  return out;
+}
+/** 블라인드의 앞 줄 — 상대의 말, 글 줄(쓴사람), 우리말 줄(뜻만), 지문만 있는 줄. */
+function dramaBefore(before) {
+  if (!before) return {};
+  if (before.누가 && before.말) return { 앞_사람_말: `${before.누가}: ${before.말}` };
+  if (before.쓴사람) return { 앞_사람_말: `${before.쓴사람}(글): ${before.글 || before.말 || ''}` };
+  if (before.누가 && before.우리말) return { 앞_사람_말: `${before.누가}(학생 나라 말로): ${before.뜻 || ''}` };
+  return before.지문 ? { 앞_지문: before.지문 } : {};
+}
 const SPEAKING_MAP = path.join(root, 'strata/maps/ko-speaking.json');
 function judgedLabel(r) {
   if (r.status !== 'ok') return `관문 ${r.status}`;
@@ -365,18 +408,23 @@ export async function dramaUnits(ids = null, { episodes = null } = {}) {
     return { 글: label, id, TOPIK2_읽기문법_이음: Boolean(id && map.edges.some(e => e.from === id && e.to === 'ko2.reading.grammar')) }; });
   const units = [];
   for (const ep of eps) {
-    const rows = dramaReviewRows(ep);
+    const rows = dramaReviewRows(ep), pans = dramaPans(ep);
     for (const entry of rows) {
       const { row, kind, day, before } = entry;
       if (ids?.length && !ids.includes(row.id)) continue;
       // 장면 대사의 듣는 사람은 그 장면 인물이고, 처음 보는 대사는 다른 상황 · 다른 사람이라 일반 이름으로 보인다.
-      const spec = dramaSpecOf(entry), who = kind === 'scene' ? { professor: '교수', senior: '선배' }[spec.to] : null, person = who ? ep.인물?.[who] : null;
+      const spec = dramaSpecOf(entry), who = dramaAddressee(entry, spec), person = who ? ep.인물?.[who] : null, label = DRAMA_TO[spec.to] || spec.to;
       const same = kind === 'unseen' ? rows.filter(r => r.kind === 'scene' && r.row.능력 === row.능력).map(r => `${r.row.id}: ${r.row.말}`) : [];
+      const pan = kind === 'scene' ? pans.get(row.id.replace(/-c\d+$/, '')) : null, kinds = dramaLineKinds(entry);
       const blind = { 줄: row.id,
-        종류: kind === 'scene' ? '장면 대사 — 대사 카드를 보며 이야기 속 장면의 대사를 말한다(연습, 평가로 세지 않음)' : '처음 보는 대사 — 상황 카드(뜻 · 상황)만 보고 한국어 답 없이 처음 말한다(확실한 통과 = 혼자 해 봄)',
+        종류: kind !== 'scene' ? '처음 보는 대사 — 상황 카드(뜻 · 상황)만 보고 한국어 답 없이 처음 말한다(확실한 통과 = 혼자 해 봄)'
+          : row.판정 === '새 상황' ? '장면 대사 — 꿈 장면의 새 상황이라 대사 카드 없이 장면 상황만 보고 처음 말한다(연습, 평가로 세지 않음)'
+          : '장면 대사 — 대사 카드를 보며 이야기 속 장면의 대사를 말한다(연습, 평가로 세지 않음)',
+        ...(kinds.length ? { 줄_갈래: kinds } : {}),
         ...(day ? { 장면: [day.이름, day.장소].filter(Boolean).join(' · ') } : {}), ...(row.상황 ? { 상황: row.상황 } : {}),
-        듣는_사람: person ? `${spec.to} — ${who} ${person.이름}: ${person.소개} 학생에게 하는 말투: ${person.말투}` : `${spec.to} — ${DRAMA_TO[spec.to] || spec.to}`,
-        ...(before ? { 앞_사람_말: `${before.누가}: ${before.말}` } : {}),
+        ...(pan ? { 꿈_판: `${pan.이름} 판 — ${[pan.장소, pan.상황].filter(Boolean).join(' · ')}` } : {}),
+        듣는_사람: person ? `${spec.to} — ${label}${who === label ? '' : ` · 장면 인물 ${who}`}${person.이름 && person.이름 !== who ? ` ${person.이름}` : ''}: ${person.소개 || ''}${person.말투 ? ` 학생에게 하는 말투: ${person.말투}` : ''}` : `${spec.to} — ${label}`,
+        ...dramaBefore(before),
         모범_대사: row.말, 뜻: row.뜻 ?? null, 능력: { id: row.능력 ?? null, 이름: labels[row.능력] || null },
         ...(row.문법?.length ? { 문법: tags(row.문법) } : {}), ...(row.어휘?.length ? { 어휘: tags(row.어휘).map(({ 글, id }) => ({ 글, id })) } : {}),
         ...(same.length ? { 같은_능력의_장면_대사: same } : {}) };
@@ -670,10 +718,12 @@ export function argonDramaPrompt(units, rubric = rubricText('drama')) {
 // 묶음을 parallel 개수만큼 함께 보낸다(카본 high는 한 묶음이 몇 분이라 차례로만 돌면 86문항에 두 시간이 넘는다 — 현장 노트 AI_CLI).
 // 묶음을 parallel개씩 함께 보낸다(11-29 기본 3 — 태그 도구의 아르곤 --동시와 같다). 이미 받은 문항은 건너뛰고, 묶음이 끝날 때마다
 // argon.json을 임시 파일로 쓴 뒤 바꿔 끼운다. 한 묶음이 실패해도 나머지는 돌고, 끝에 빠진 문항을 알린다.
-export async function runArgon(packet, dir, { groupSize = 4, parallel = 3, call, log = console.log } = {}) {
+// only(줄 id 목록)가 있으면 그 줄의 문항만 보낸다. 묶음을 만든 뒤 고쳐 다음 묶음으로 넘긴 줄에 카본 몫을 쓰지 않으려고(12-05).
+export async function runArgon(packet, dir, { groupSize = 4, parallel = 3, call, log = console.log, only = null } = {}) {
   const outFile = path.join(dir, 'argon.json');
   const state = fs.existsSync(outFile) ? readJson(outFile) : { model: ARGON.label, rubric: packet.rubric, calls: [], results: {} };
-  const pending = packet.units.filter(unit => !state.results[unit.ref]);
+  const chosen = packet.units.filter(unit => !only?.length || only.includes(unit.id) || only.includes(unit.key));
+  const pending = chosen.filter(unit => !state.results[unit.ref]);
   // 쓰기 · 고르기 · 찻집 줄 · 드라마 대사는 기준이 달라 한 번에 섞어 보내지 않는다(쓰기는 길어 두 개씩).
   const groups = [], kindOf = unit => (['writing', 'compose', 'drama'].includes(unit.kind) ? unit.kind : 'choice');
   for (const kind of ['choice', 'writing', 'compose', 'drama']) {
@@ -700,7 +750,7 @@ export async function runArgon(packet, dir, { groupSize = 4, parallel = 3, call,
   };
   const worker = async () => { while (groups.length) await one(groups.shift()); };
   await Promise.all(Array.from({ length: Math.max(1, Math.min(Number(parallel) || 3, 6)) }, worker));
-  const missing = packet.units.filter(unit => !state.results[unit.ref]).map(unit => unit.ref);
+  const missing = chosen.filter(unit => !state.results[unit.ref]).map(unit => unit.ref);
   if (missing.length) log(`카본 빠진 문항 ${missing.length}: ${missing.join(',')} — 같은 명령을 다시 부르면 이것만 보낸다`);
   return state;
 }
@@ -937,9 +987,11 @@ async function main([command, name, ...argv]) {
   }
   if (command === '카본' || command === '아르곤') { // 11-11부터 보이는 이름은 카본(gemini-4-carbon high), 옛 명령 아르곤도 같다
     const { 부르기 } = require('./lib/제미나이구독호출.js');
-    const state = await runArgon(packet, dir, { groupSize: num(argv, '--묶음') || 4, parallel: num(argv, '--동시') || 3, call: 부르기 });
-    console.log(`카본 결과 ${Object.keys(state.results).length}/${packet.units.length} · 호출 ${state.calls.length}`);
-    return Object.keys(state.results).length === packet.units.length ? 0 : 1;
+    const only = list(argv, '--줄');
+    const state = await runArgon(packet, dir, { groupSize: num(argv, '--묶음') || 4, parallel: num(argv, '--동시') || 3, call: 부르기, only });
+    const chosen = packet.units.filter(unit => !only?.length || only.includes(unit.id) || only.includes(unit.key)), done = chosen.filter(unit => state.results[unit.ref]).length;
+    console.log(`카본 결과 ${Object.keys(state.results).length}/${packet.units.length}${only?.length ? ` · 고른 줄 ${done}/${chosen.length}` : ''} · 호출 ${state.calls.length}`);
+    return done === chosen.length ? 0 : 1;
   }
   const claude = fs.existsSync(path.join(dir, 'claude.json')) ? readJson(path.join(dir, 'claude.json')).results : {};
   const argon = fs.existsSync(path.join(dir, 'argon.json')) ? readJson(path.join(dir, 'argon.json')) : null;

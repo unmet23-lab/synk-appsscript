@@ -45,10 +45,15 @@ test('판정 사본은 옮길 수 없는 꼴에서 멈추고, 한 줄에 여럿�
  assert.throws(()=>judgeModule(`${text}\nexport default 1;\n`),/옮기지 못하는/);
 });
 
-test('대사 은행: 대본의 학생 줄 9(scene) + 처음 보는 대사 9(unseen — t9는 11-02 시범판 새 상황), 판정 명세는 대본 그대로 · 검수 상태는 대본의 검수지문이 지금 내용과 같은 줄만 passed · 녹음 상한 8~30초', async()=>{
+test('대사 은행: 시즌 1 여덟 편을 차례로 싣고 1화는 학생 줄 9(scene) + 처음 보는 대사 9(unseen — t9는 11-02 시범판 새 상황), 판정 명세는 대본 그대로 · 검수 상태는 대본의 검수지문이 지금 내용과 같은 줄만 passed · 녹음 상한 8~30초', async()=>{
  const episodes=await readEpisodes(),lines=dramaLines(episodes);
  const rows=episodes.flatMap(ep=>dramaReviewRows(ep).map(entry=>({entry,ep})));
- assert.deepEqual([lines.filter(l=>l.kind==='scene').length,lines.filter(l=>l.kind==='unseen').length],[9,9]);
+ // 12-05: 2~8화를 이었다(2~8화 줄 수와 꼴은 tests/drama-s1-ep02-08.test.mjs가 본다).
+ assert.deepEqual(episodes.map(ep=>ep.id),['s1e01','s1e02','s1e03','s1e04','s1e05','s1e06','s1e07','s1e08']);
+ assert.deepEqual([...new Set(lines.map(l=>l.episode))],episodes.map(ep=>ep.id),'회차 차례대로 싣는다');
+ const first=lines.filter(l=>l.episode==='s1e01');
+ assert.deepEqual([first.filter(l=>l.kind==='scene').length,first.filter(l=>l.kind==='unseen').length],[9,9]);
+ assert.equal(lines.length,rows.length);
  for(const [i,line] of lines.entries()){
   assert.deepEqual(judge.checkSpec(line.spec),[],line.id);
   const {entry,ep}=rows[i];

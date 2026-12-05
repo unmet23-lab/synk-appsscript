@@ -28,7 +28,8 @@ const root=resolve(dirname(fileURLToPath(import.meta.url)),'..');
 export const BANK_FILE=join(root,'experiences/synk-world-app/world-speaking-items.json');
 export const CORE_FILE=join(root,'tools/lib/말하기피드백.mjs');
 export const JUDGE_FILE=join(root,'tools/lib/드라마판정.mjs');
-export const EPISODE_FILES=Object.freeze([join(root,'experiences/drama/s1/ep01.mjs')]);
+// 시즌 1 여덟 편(12-05: 2~8화를 이었다). 꿈 장면 날의 줄은 회차 파일의 은행줄()이 두 판과 고른 후보를 편 것이다(experiences/drama/s1/ep02.mjs).
+export const EPISODE_FILES=Object.freeze(['ep01','ep02','ep03','ep04','ep05','ep06','ep07','ep08'].map(ep=>join(root,`experiences/drama/s1/${ep}.mjs`)));
 const lf=text=>String(text).replace(/\r\n/g,'\n');
 const sorted=value=>Array.isArray(value)?value.map(sorted):value&&typeof value==='object'?Object.fromEntries(Object.keys(value).sort().map(key=>[key,sorted(value[key])])):value;
 // 판 지문은 서버가 쓰는 세 칸(types·items·roleplays)으로만 셈한다 — 머리말(note·basis)이 바뀌어도 서버 사본을 다시 낼 일이 없다.

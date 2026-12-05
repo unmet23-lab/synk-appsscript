@@ -110,6 +110,24 @@ test('아르곤: --동시 값만큼 묶음을 함께 보내고 결과를 모두 
   } finally { fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
+test('아르곤: --줄로 고른 줄의 문항만 보내고, 빠진 문항 알림도 고른 줄만 센다', async () => {
+  const { runArgon } = await tool();
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'topik-review-'));
+  try {
+    const units = [['u001', 'a'], ['u002', 'b'], ['u003', 'c']].map(([ref, id]) => ({ ref, id, view: view() }));
+    const sent = [], logs = [];
+    const call = async ({ prompt }) => {
+      const refs = [...prompt.matchAll(/## ref (u\d{3})/g)].map(m => m[1]);
+      sent.push(...refs);
+      return { text: JSON.stringify({ seen: refs, items: refs.map(ref => ({ ref, ...review('pass'), backTranslation: { en: '', mn: '' }, translation_match: { ok: true, note: '' } })) }), selectedModel: 'gemini-4-carbon-high' };
+    };
+    const state = await runArgon(packet(units), dir, { groupSize: 4, parallel: 1, call, log: line => logs.push(line), only: ['a', 'c'] });
+    assert.deepEqual(sent.sort(), ['u001', 'u003']);
+    assert.deepEqual(Object.keys(state.results).sort(), ['u001', 'u003']);
+    assert.ok(!logs.some(line => /빠진 문항/.test(line)));
+  } finally { fs.rmSync(dir, { recursive: true, force: true }); }
+});
+
 test('아르곤: --동시가 없으면 묶음 셋을 함께 보내고, 한 묶음이 실패해도 나머지를 받은 뒤 빠진 문항을 알리며, 다시 부르면 그것만 보낸다', async () => {
   const { runArgon } = await tool();
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'topik-review-'));
@@ -355,6 +373,25 @@ test('드라마 대사 — 시험 말은 지금 명세로 판정해 오노트 ·
   assert.equal(t.judgeRequest(u, merged.u001, 'drama-spec-r1').system[0].text.includes('drama-spec-r1'), true, '묶음은 만든 때의 기준 판으로 판정한다');
   assert.equal(t.judgeRequest(u, merged.u001).system[0].text.includes(t.DRAMA_RUBRIC_ID), true);
   assert.equal(t.rubricText('drama', 'drama-spec-r1').id, 'drama-spec-r1');
+});
+
+test('드라마 대사 — 2~8화 줄의 블라인드 몫에는 줄 갈래 · 꿈 판 상황 · 장면 인물이 붙고(rubric-spec-r8), 여럿 앞에서 하는 말에는 앞에 말한 인물을 붙이지 않는다', async () => {
+  const t = await tool();
+  const eps = [];
+  for (const ep of ['ep05', 'ep06', 'ep08']) eps.push((await freshImport(path.join(root, `experiences/drama/s1/${ep}.mjs`))).default);
+  const units = await t.dramaUnits(['s1e05-i3', 's1e05-4', 's1e06-i3-c2', 's1e06-i5-yo', 's1e08-i5'], { episodes: eps });
+  const by = Object.fromEntries(units.map(u => [u.id, u.blind]));
+  assert.equal(by['s1e05-i3'].듣는_사람, 'audience — 무대나 상영 뒤의 관객', '무대 인사는 앞에서 물은 심사위원이 아니라 관객에게 한다');
+  assert.match(by['s1e05-i3'].줄_갈래.join(' '), /고르는 줄 — 학생이 후보 3개 가운데 .*1번째 후보다/);
+  assert.match(by['s1e05-i3'].꿈_판, /^아이돌 판 — 학교 공연장 무대/);
+  assert.match(by['s1e05-4'].줄_갈래.join(' '), /서하를 부르는 말\(누나 · 언니 · 선배\)/);
+  assert.match(by['s1e05-4'].듣는_사람, /^senior — 선배 · 장면 인물 서하: /);
+  assert.match(by['s1e06-i3-c2'].종류, /새 상황이라 대사 카드 없이/);
+  assert.match(by['s1e06-i3-c2'].줄_갈래.join(' '), /2번째 후보다\(화면에 글 없이 고름 그림만 보인다\)/);
+  assert.match(by['s1e06-i3-c2'].듣는_사람, /장면 인물 수민/);
+  assert.match(by['s1e06-i5-yo'].줄_갈래.join(' '), /존댓말을 고른 학생만/);
+  assert.ok(by['s1e08-i5'].앞_지문 && !('앞_사람_말' in by['s1e08-i5']), '앞 줄이 지문뿐이면 앞_지문으로 보인다');
+  for (const u of units) assert.ok(!('명세' in u.blind) && !JSON.stringify(u.blind).includes('"alts"'), `${u.id} 블라인드에 명세가 없다`);
 });
 
 test('드라마 대사 — 반영: 통과한 줄에만 검수:passed와 검수지문을 달고 못 넘은 줄은 검수 칸을 지우며, 빌더는 지문이 같을 때만 passed로 싣는다(고치면 풀린다)', async () => {
