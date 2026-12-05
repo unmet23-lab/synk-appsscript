@@ -20,8 +20,8 @@ const ST = ' The cards, the receipt and the card terminal stay completely blank:
 // [칸, 길이(초), 글, key, b판 key, 몽글 나옴, 마린 나옴, 까몽 나옴]
 const clips = [
   ['s1', 3,
-    'Wide shot of the felt restaurant counter from the start frame. ACTION: From 0 to 0.6 s Mongle on the left hops in toward the counter with its blank sky-blue card lying on top of its dome, while Marin on the right leans in holding its blank mustard-yellow card out; at 0.6 s both cards drop onto the small round wooden tray at exactly the same moment, side by side, and both Mongle and Marin freeze there, leaning in; from 0.6 to 3 s Kkamong behind the counter blinks twice in surprise, its ears popping up, and looks from one card to the other.',
-    'both cards drop onto the small round wooden tray at exactly the same moment',
+    'Wide shot of the felt restaurant counter from the start frame. ACTION: From 0 to 0.6 s Mongle on the left hops in toward the counter with its blank sky-blue card lying on top of its dome, while Marin on the right leans in holding its blank mustard-yellow card out; at 0.6 s both cards fall onto the small round wooden tray at exactly the same moment, side by side, and both Mongle and Marin freeze there, leaning in; from 0.6 to 3 s Kkamong behind the counter blinks twice in surprise and looks from one card to the other; its two small rounded ears keep exactly the same small shape and size the whole shot (they never grow long or pointed).',
+    'both cards fall onto the small round wooden tray at exactly the same moment',
     'both cards land on the small round wooden tray at exactly the same moment', true, true, true],
   ['s2', 4,
     'Extreme close-up of Mongle at the counter edge from the start frame. ACTION: From 0 to 1.3 s Mongle leans its whole round body forward and pushes its blank sky-blue card ahead along the counter with the front of its dome, its tiny felt mouth opening as it says a short determined phrase; from 1.3 to 2 s it squashes a little and settles; from 2 to 4 s it pushes the card forward a little again, slower, its cheeks blushing pinker, its tiny mouth saying the same short phrase again slowly and firmly. Marin and Kkamong are not in this shot.',
@@ -61,21 +61,22 @@ const clips = [
     'tilts its whole dome forward toward the right in a small polite bow',
     'tips its whole dome forward toward the right in a small polite bow', true, false, false],
   ['s10', 3,
-    'Wide shot of the felt restaurant tables from the start frame. ACTION: From 0 to 3 s Mongle, its blank sky-blue card lying on top of its dome, dashes in quick little hops away from the table toward the counter on the right side of the frame, leaning forward with determination; the empty cushions and the fresh plate of meat stay still at the table behind it.',
-    'dashes in quick little hops away from the table toward the counter',
-    'rushes in quick little hops away from the table toward the counter', true, false, false],
+    'Wide shot of the felt restaurant tables from the start frame. ACTION: From 0 to 3 s Mongle, its blank sky-blue card lying on top of its dome, bounces away from the table toward the counter on the right side of the frame like a jelly, squashing and springing its whole round dome forward in quick small bounces, leaning forward with determination; no legs, feet or arms ever appear and its sides stay smooth and round; the empty cushions and the fresh plate of meat stay still at the table behind it.',
+    'bounces away from the table toward the counter on the right side of the frame like a jelly',
+    'springs away from the table toward the counter on the right side of the frame like a jelly', true, false, false],
   ['s11', 5,
-    'Medium shot of the counter from the start frame. ACTION: From 0 to 0.6 s Mongle and Marin stay frozen, face to face, startled; at 0.6 s Mongle\'s tiny felt mouth opens wide as it shouts a short phrase, and at 1.2 s Marin answers by thrusting its blank mustard-yellow card a little further forward toward the tray; from 1.6 to 5 s they both lean toward the tray, facing each other stubbornly, while behind the counter Kkamong lets its ears droop all the way down and closes its eyes in a long tired sigh, its body sagging.',
-    'lets its ears droop all the way down and closes its eyes in a long tired sigh',
-    'lets its ears sink all the way down and closes its eyes in a long tired sigh', true, true, true],
+    // 최종 확인(Fable 5.2) 둘 · 셋이 끝 컷 까몽의 처진 귀(강아지처럼)와 울상 몽글을 짚어 시작 그림을 새로 구웠다(12-05 11:17) — 귀는 끝까지 선 채, 눈만 반쯤 감고 한숨
+    'Medium shot of the counter from the start frame. ACTION: From 0 to 0.6 s Mongle and Marin stay face to face, fierce and stubborn; at 0.6 s Mongle\'s tiny felt mouth opens wide as it shouts a short phrase, its dome leaning toward the tray, and at 1.2 s Marin answers by thrusting its blank mustard-yellow card a little further forward toward the tray; from 1.6 to 5 s they both lean toward the tray, facing each other stubbornly, while behind the counter Kkamong slowly closes its half-closed eyes and lets out a long tired sigh, its round body sagging a little; Kkamong\'s two small pointed ears stay standing up exactly as in the start frame the whole shot (they never droop or fold).',
+    'slowly closes its half-closed eyes and lets out a long tired sigh',
+    'slowly shuts its half-closed eyes and lets out a long tired sigh', true, true, true],
 ];
 
 const plan = {
   _예산: 200,
   _배우는말: [
-    { 말: '내가 낼게', 한글: '내가 낼게!', 읽기: 'нэга нэлгэ!', 뜻: 'Би төлье!', 초: 3.6, 칸: ['s2'], 음성: ['m2', 'm2b'] },
+    { 말: '내가 낼게', 한글: '내가 낼게!', 읽기: 'нэга нэлгэ!', 뜻: 'Би төлье!', 초: 4.0, 칸: ['s2'], 음성: ['m2', 'm2b'] },
     { 말: '됐어, 넣어 둬', 한글: '됐어, 넣어 둬.', 읽기: 'дүэссө, нө-ө дүө.', 뜻: 'Зүгээр, картаа буцааж ав.', 초: 4.0, 칸: ['s3'], 음성: ['r4', 'r4b'] },
-    { 말: '다음엔 네가 사', 한글: '다음엔 네가 사.', 읽기: 'да-ымэн нэга са.', 뜻: 'Дараа чи дайлаарай.', 초: 3.8, 칸: ['s8'], 음성: ['r11', 'r11b'] },
+    { 말: '다음엔 네가 사', 한글: '다음엔 네가 사.', 읽기: 'да-ымэн нига са.', 뜻: 'Дараа чи дайлаарай.', 초: 3.8, 칸: ['s8'], 음성: ['r11', 'r11b'] },
     { 말: '잘 먹었어', 한글: '잘 먹었어!', 읽기: 'жал мөгөссө!', 뜻: 'Сайхан хооллолоо, баярлалаа!', 초: 3.8, 칸: ['s9'], 음성: ['m13', 'm13b'] },
   ],
 };

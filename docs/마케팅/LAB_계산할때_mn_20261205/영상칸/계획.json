@@ -6,7 +6,7 @@
       "한글": "내가 낼게!",
       "읽기": "нэга нэлгэ!",
       "뜻": "Би төлье!",
-      "초": 3.6,
+      "초": 4,
       "칸": [
         "s2"
       ],
@@ -32,7 +32,7 @@
     {
       "말": "다음엔 네가 사",
       "한글": "다음엔 네가 사.",
-      "읽기": "да-ымэн нэга са.",
+      "읽기": "да-ымэн нига са.",
       "뜻": "Дараа чи дайлаарай.",
       "초": 3.8,
       "칸": [
@@ -65,7 +65,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s1",
-    "key": "both cards land on the small round wooden tray at exactly the same moment"
+    "key": "both cards fall onto the small round wooden tray at exactly the same moment"
   },
   "s2": {
     "model": "Omni 1.2 Flash",
@@ -74,7 +74,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s2",
-    "key": "nudges its blank sky-blue card forward along the counter with the front of its dome"
+    "key": "pushes its blank sky-blue card ahead along the counter with the front of its dome"
   },
   "s3": {
     "model": "Omni 1.2 Flash",
@@ -83,7 +83,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s3",
-    "key": "pushes the card back toward Mongle on the left and tilts its navy helmet side to side in a friendly no"
+    "key": "slides the card back toward Mongle on the left and tilts its navy helmet side to side in a friendly no"
   },
   "s4": {
     "model": "Omni 1.2 Flash",
@@ -92,7 +92,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s4",
-    "key": "swings its head left, right, left, right, following the card like watching a ball"
+    "key": "turns its head left, right, left, right, following the card like watching a ball"
   },
   "s5": {
     "model": "Omni 1.2 Flash",
@@ -101,7 +101,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s5",
-    "key": "having just flopped down, its dome squashing wide then bouncing back once"
+    "key": "having just plopped down, its dome squashing wide then bouncing back once"
   },
   "s6": {
     "model": "Omni 1.2 Flash",
@@ -110,7 +110,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s6",
-    "key": "stretches its RIGHT wing out toward the right edge of the frame"
+    "key": "sweeps its RIGHT wing out toward the right edge of the frame"
   },
   "s7": {
     "model": "Omni 1.2 Flash",
@@ -119,7 +119,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7",
-    "key": "sags and flattens like a balloon slowly losing air"
+    "key": "sinks and flattens like a balloon slowly losing air"
   },
   "s7r": {
     "model": "Omni 1.2 Flash",
@@ -128,7 +128,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s7r",
-    "key": "sneaks away from the table toward the counter in the background, quietly and carefully"
+    "key": "tiptoes away from the table toward the counter in the background, quietly and carefully"
   },
   "s8": {
     "model": "Omni 1.2 Flash",
@@ -137,7 +137,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s8",
-    "key": "softly pats the top of Mongle's dome twice with one small hand"
+    "key": "gently pats the top of Mongle's dome twice with one small hand"
   },
   "s9": {
     "model": "Omni 1.2 Flash",
@@ -146,7 +146,7 @@
     "dur": "4초",
     "proj": "omni",
     "start": "s9",
-    "key": "tips its whole dome forward toward the right in a small polite bow"
+    "key": "tilts its whole dome forward toward the right in a small polite bow"
   },
   "s10": {
     "model": "Omni 1.2 Flash",
@@ -155,7 +155,7 @@
     "dur": "3초",
     "proj": "omni",
     "start": "s10",
-    "key": "rushes in quick little hops away from the table toward the counter"
+    "key": "bounces away from the table toward the counter on the right side of the frame like a jelly"
   },
   "s11": {
     "model": "Omni 1.2 Flash",
@@ -164,6 +164,6 @@
     "dur": "5초",
     "proj": "omni",
     "start": "s11",
-    "key": "lets its ears sink all the way down and closes its eyes in a long tired sigh"
+    "key": "slowly closes its half-closed eyes and lets out a long tired sigh"
   }
 }

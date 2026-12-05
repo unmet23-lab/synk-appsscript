@@ -101,7 +101,7 @@ const TopLine: React.FC = () => {
 
 const Sound: React.FC<{ from: number; to: number; music: boolean; 음악앞?: number }> = ({ from, to, music, 음악앞 = 0 }) => (
   <>
-    {music ? <Audio src={staticFile('bgm.wav')} startFrom={fr(음악앞)} volume={(i) => MASTER * 0.15 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(음악앞) + fr(to - from)} /> : null}
+    {music ? <Audio src={staticFile('bgm.wav')} startFrom={fr(음악앞)} volume={(i) => MASTER * 0.22 * interpolate(i, [fr(to - from) - 15, fr(to - from)], [1, 0], clamp)} endAt={fr(음악앞) + fr(to - from)} /> : null}
     {/* 방 바탕(합성 잡음)은 두지 않는다 — 11-27 결정 「바탕 소리는 실제 녹음만」 */}
     {VO.filter(([t]) => t >= from - 0.01 && t < to).map(([t, v, vol]) => (
       <Sequence key={v} from={fr(t - from)} layout="none">
