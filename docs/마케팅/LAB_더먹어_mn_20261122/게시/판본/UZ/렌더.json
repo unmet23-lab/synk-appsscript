@@ -1,0 +1,38 @@
+{
+  "판본": "UZ",
+  "컴포지션": "deomeogeo-UZ",
+  "언어": "uz",
+  "글": "docs/마케팅/LAB_더먹어_mn_20261122/remotion/src/film/판본/UZ.json",
+  "글sha256": "663ae22ca021228e59535fe9ea97853353ece9882fd394b3a1003bfb891670ff",
+  "시각": "2026-12-05T19:14:05.756Z",
+  "영상": "docs/마케팅/LAB_더먹어_mn_20261122/게시/판본/UZ/video.mp4",
+  "표지": "docs/마케팅/LAB_더먹어_mn_20261122/게시/판본/UZ/cover.png",
+  "표지초": 9.15,
+  "돌림판본": {
+    "언어": "uz",
+    "파일": "게시/판본/UZ/video.mp4",
+    "표지": "게시/판본/UZ/cover.png",
+    "글": "게시/판본/UZ/글.json",
+    "원고": {
+      "instagram": "게시/판본/UZ/원고_instagram.json",
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
+    }
+  },
+  "음량": {
+    "LUFS": -14.5,
+    "봉우리dBFS": -1.4,
+    "리미터": 0.84
+  },
+  "길이초": 19.285,
+  "프레임": 578,
+  "영상Mbps": 11.79,
+  "소리kbps": 332,
+  "영상sha256": "3d940fc53e63ddac2f38d456b6b6210da15c48e70e087f0e78b31cdefadc1589",
+  "자산sha256": "106b4ed96f716a16bf79176b6719e2ec33db7666ed28a9bf8284bd7aa3a16a6e",
+  "자산수": 58,
+  "구운때": "2026-12-05T19:14:04.217Z",
+  "인사sha256": "d5c696f8dd7ca48b411ed7aec905e624e4c49b83b8031e280967dca2679d0965",
+  "인사초": 1.55,
+  "표지프레임": 275
+}

@@ -104,8 +104,8 @@
     {
       "id": "sit",
       "칸": "진행",
-      "글": "La casera y su\ninquilino de Mongolia",
-      "원문": "집주인 할머니와 그 집에 사는\n몽골에서 온 세입자(하숙생)",
+      "글": "La dueña y su\ninquilina de Mongolia",
+      "원문": "집주인 할머니와 그 집에 사는\n몽골에서 온 여자 세입자(하숙생)",
       "초": [
         1.25,
         4.95
@@ -283,8 +283,8 @@
     {
       "id": "cardEq",
       "칸": "뜻",
-      "글": "-eo-ra: así mandan los mayores",
-      "원문": "-eo-ra(어라): 어른들은 이렇게 시킨다(명령한다)",
+      "글": "Así mandan los mayores",
+      "원문": "어른들은 이렇게 시킨다(명령한다)",
       "초": [
         8.85,
         11.05
@@ -296,7 +296,7 @@
         "최대줄": 1,
         "줄바꿈": "nowrap",
         "가운데": true,
-        "글자크기": 42,
+        "글자크기": 52,
         "글꼴": "'Inter Tight', 'SUIT', sans-serif"
       }
     },

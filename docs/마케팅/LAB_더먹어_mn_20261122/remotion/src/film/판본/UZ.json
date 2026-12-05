@@ -156,8 +156,8 @@
   "head": "«Toʻydim» desang ham,\nxola yana solaveradi!",
   "headSize": 60,
   "pills": [
-    "✗ Xola: «Tortinyapti»",
-    "✓ Ovqat tugadi degani"
+    "✗ Xola tortinish deb bildi",
+    "✓ Ovqatdan keyingi rahmat"
   ],
   "reads": [
     "deo meo-geo~",
@@ -176,9 +176,9 @@
     "Toʻydim, xola~",
     "Tortinma, ye!",
     "Rostdan toʻydim!",
-    "Ozgina yana~",
+    "Yana ozgina~",
     "«잘 먹었습니다» de!",
-    "Rahmat, mazali edi!",
+    "Mazali boʻldi!",
     "Xoʻp, mayli~",
     "Uf, qutuldim~",
     "Unda meva ye, bolam~"
@@ -211,25 +211,26 @@
   "endSize": 54,
   "ask": "",
   "askSize": 44,
-  "coverAt": 7.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 9.15,
+  "hello": "Deomeogeo,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "더 먹어, 우즈베키스탄!",
+  "helloSec": 1.55,
   "_원문": {
     "head": "「배불러요(toʻydim)」라고 해도\n아주머니(xola)는 계속 더 퍼 준다!",
-    "pills.0": "✗ 아주머니: 「사양하는(쑥스러워하는) 거구나」",
-    "pills.1": "✓ 「식사가 끝났다」는 뜻",
+    "pills.0": "✗ 아주머니는 (이 말을) 사양(쑥스러움)으로 받아들였다",
+    "pills.1": "✓ 식사를 마친 뒤에 하는 감사 인사",
     "means.0": "더 먹어, 얘야~",
     "means.1": "배불러요, 아주머니~",
     "means.2": "사양하지 말고 먹어!",
     "means.3": "진짜 배불러요!",
     "means.4": "조금만 더~",
     "means.5": "「잘 먹었습니다」라고 해!",
-    "means.6": "감사합니다, 맛있었어요!(잘 먹었습니다)",
+    "means.6": "맛있었어요!(잘 먹었습니다)",
     "means.7": "그래, 알았어~",
     "means.8": "휴, 살았다~",
-    "means.9": "그럼 과일 먹으렴, 얘야~"
+    "means.9": "그럼 과일 먹으렴, 얘야~",
+    "hello": "더 먹어 — 이 편의 낱말"
   }
 }

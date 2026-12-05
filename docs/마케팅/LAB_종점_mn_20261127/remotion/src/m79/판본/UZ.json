@@ -147,19 +147,34 @@
       "보이는초": 3.8
     }
   },
-  "_원문": {},
+  "_원문": {
+    "head": "정류장을\n지나쳐 버렸어?",
+    "headSub": "한국어 문장 3개",
+    "bands.0": "정류장마다 하나씩…",
+    "bands.1": "…종점까지",
+    "bands.2": "밖에는 — 초원, 별들…",
+    "bands.3": "파주: 서울 옆 도시",
+    "means.0": "손님(존경하는 승객님), 종점이에요!",
+    "means.1": "몽골! 내 집!",
+    "means.2": "여기가 어디예요?",
+    "means.3": "여기는… 파주예요.",
+    "means.4": "첫 버스는… 몇 시예요?",
+    "endLine": "별이 꼭 집에서 보던 것 같다…",
+    "endSub": "엄마에게 영상 통화",
+    "hello": "종점(버스 마지막 정류장) — 이 편의 낱말"
+  },
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "head": "",
+  "head": "Bekatdan oʻtib\nketdingmi?",
   "headSize": 70,
-  "headSub": "",
+  "headSub": "3 ta koreyscha gap",
   "headSubSize": 50,
   "bands": [
-    "",
-    "",
-    "",
-    ""
+    "Bekatma-bekat…",
+    "…oxirgi bekatgacha",
+    "Tashqarida — dasht, yulduzlar…",
+    "Paju: Seul yonidagi shahar"
   ],
   "bandSizes": [
     54,
@@ -182,27 +197,27 @@
     54
   ],
   "means": [
-    "",
-    "",
-    "",
-    "",
-    ""
+    "Hurmatli yoʻlovchi, oxirgi bekat!",
+    "Moʻgʻuliston! Uyim!",
+    "Bu qayer boʻladi?",
+    "Bu yer… Paju.",
+    "Birinchi avtobus… soat nechada?"
   ],
   "meanSizes": [
-    54,
+    46,
     62,
     62,
     62,
-    52
+    48
   ],
-  "endLine": "",
-  "endSize": 60,
-  "endSub": "",
+  "endLine": "Yulduzlar xuddi uydagidek…",
+  "endSize": 56,
+  "endSub": "Onasiga video qoʻngʻiroq",
   "endSubSize": 44,
-  "coverAt": 1,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1
+  "coverAt": 2.6,
+  "hello": "Jong-jeom,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "종점, 우즈베키스탄!",
+  "helloSec": 1.6
 }
