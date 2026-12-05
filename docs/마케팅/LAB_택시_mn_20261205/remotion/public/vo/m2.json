@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "기숙사로 가 주세요.",
+ "dur": 1.334,
+ "words": [
+  {
+   "text": "기숙사로",
+   "start": 0.02,
+   "end": 0.583
+  },
+  {
+   "text": "가",
+   "start": 0.643,
+   "end": 0.744
+  },
+  {
+   "text": "주세요.",
+   "start": 0.804,
+   "end": 1.334
+  }
+ ],
+ "source": {
+  "key": "67d406c68b28b1507ccf357b3591d70c",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.95,
+   "seed": 1206,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "밤늦게 택시 뒷좌석에 올라탄 외국인 유학생이 기사님께 가야 할 곳을 공손하고 또박또박 말한다.",
+   "next": "감사합니다."
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 459
+ }
+}

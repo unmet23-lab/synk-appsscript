@@ -1,0 +1,165 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../../../음성/계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_666a9871abcf27a5169850d0",
+  "name": "소진"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "smart",
+  "intensity": 1,
+  "tempo": 0.95,
+  "seed": 1206,
+  "lufs": -16
+ },
+ "made": "2026-12-05T09:46:30.802Z",
+ "lines": [
+  {
+   "id": "m2",
+   "text": "기숙사로 가 주세요.",
+   "dur": 1.334,
+   "syllablesPerSec": 6,
+   "src": "m2.wav",
+   "key": "67d406c68b28b1507ccf357b3591d70c",
+   "words": 3
+  },
+  {
+   "id": "m2b",
+   "text": "기숙사로, 가 주세요.",
+   "dur": 1.387,
+   "syllablesPerSec": 5.77,
+   "src": "m2b.wav",
+   "key": "1330d4eaf8888c6d0a3b16a797e1264f",
+   "words": 3
+  },
+  {
+   "id": "k4",
+   "text": "어디서 왔어요?",
+   "dur": 1.087,
+   "syllablesPerSec": 5.52,
+   "src": "k4.wav",
+   "key": "01b36ac70eac690256d4be62258a691f",
+   "words": 2
+  },
+  {
+   "id": "m5",
+   "text": "몽골에서 왔어요!",
+   "dur": 1.198,
+   "syllablesPerSec": 5.84,
+   "src": "m5.wav",
+   "key": "7660543c0f0a740774736b8d476653cb",
+   "words": 2
+  },
+  {
+   "id": "m5b",
+   "text": "몽골에서, 왔어요!",
+   "dur": 1.509,
+   "syllablesPerSec": 4.64,
+   "src": "m5b.wav",
+   "key": "8fd4d2225d81226583d409ca3e81ab16",
+   "words": 2
+  },
+  {
+   "id": "k7",
+   "text": "와~ 한국말 잘하네!",
+   "dur": 2.002,
+   "syllablesPerSec": 3.5,
+   "src": "k7.wav",
+   "key": "b3441a5fcf7e89ac3db654682ee04242",
+   "words": 3
+  },
+  {
+   "id": "m8",
+   "text": "아직 잘 못해요~",
+   "dur": 1.588,
+   "syllablesPerSec": 3.78,
+   "src": "m8.wav",
+   "key": "3864d1bbd3213095c84d04c66255baab",
+   "words": 3
+  },
+  {
+   "id": "m8b",
+   "text": "아직, 잘 못해요~",
+   "dur": 1.74,
+   "syllablesPerSec": 3.45,
+   "src": "m8b.wav",
+   "key": "bfcfb4f40e1190998ce26944c2c53e62",
+   "words": 3
+  },
+  {
+   "id": "m10",
+   "text": "어?! 기숙사…!",
+   "dur": 1.277,
+   "syllablesPerSec": 3.13,
+   "src": "m10.wav",
+   "key": "4ee95436a1d2f453c4cbb4b5c8530794",
+   "words": 2
+  },
+  {
+   "id": "k11",
+   "text": "몽골은 많이 추워요?",
+   "dur": 1.792,
+   "syllablesPerSec": 4.46,
+   "src": "k11.wav",
+   "key": "b2df0f28fbee1cf4598089af92a2fc23",
+   "words": 3
+  },
+  {
+   "id": "m12",
+   "text": "여기서 세워 주세요!",
+   "dur": 1.429,
+   "syllablesPerSec": 5.6,
+   "src": "m12.wav",
+   "key": "a50a3625caa112d430e6578a40b301b4",
+   "words": 3
+  },
+  {
+   "id": "m12b",
+   "text": "여기서, 세워 주세요!",
+   "dur": 1.553,
+   "syllablesPerSec": 5.15,
+   "src": "m12b.wav",
+   "key": "e8e798a5aada1b7dab473a6a538b2dae",
+   "words": 3
+  },
+  {
+   "id": "k14",
+   "text": "아이고, 지나쳤네!",
+   "dur": 1.635,
+   "syllablesPerSec": 4.28,
+   "src": "k14.wav",
+   "key": "222f017225c855d9ef5610d7d889aa33",
+   "words": 2
+  },
+  {
+   "id": "m15",
+   "text": "여기서 세워 주세요!",
+   "dur": 1.234,
+   "syllablesPerSec": 6.48,
+   "src": "m15.wav",
+   "key": "d79d854eb6c02cccbb5801cf0035d28a",
+   "words": 3
+  },
+  {
+   "id": "k16",
+   "text": "한국말 진짜 잘하네!",
+   "dur": 1.588,
+   "syllablesPerSec": 5.04,
+   "src": "k16.wav",
+   "key": "346947c7844ae67cc30a29d26c96e0d1",
+   "words": 3
+  },
+  {
+   "id": "m16",
+   "text": "아직 잘 못해요~",
+   "dur": 1.317,
+   "syllablesPerSec": 4.56,
+   "src": "m16.wav",
+   "key": "c2bb3011817af8c2f54f2982eb071354",
+   "words": 3
+  }
+ ]
+}

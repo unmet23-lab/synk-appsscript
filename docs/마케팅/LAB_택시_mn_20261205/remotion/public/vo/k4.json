@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k4",
+ "text": "어디서 왔어요?",
+ "dur": 1.087,
+ "words": [
+  {
+   "text": "어디서",
+   "start": 0.04,
+   "end": 0.422
+  },
+  {
+   "text": "왔어요?",
+   "start": 0.483,
+   "end": 1.087
+  }
+ ],
+ "source": {
+  "key": "01b36ac70eac690256d4be62258a691f",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4206,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "말 많고 정 많은 택시 기사님이 백미러로 뒷좌석 외국인 손님을 보며 반갑고 궁금한 듯 밝게 묻는다.",
+   "next": "학생이에요?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 467
+ }
+}

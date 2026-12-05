@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m12b",
+ "text": "여기서, 세워 주세요!",
+ "dur": 1.553,
+ "words": [
+  {
+   "text": "여기서,",
+   "start": 0.02,
+   "end": 0.464
+  },
+  {
+   "text": "세워",
+   "start": 0.525,
+   "end": 0.767
+  },
+  {
+   "text": "주세요!",
+   "start": 0.848,
+   "end": 1.553
+  }
+ ],
+ "source": {
+  "key": "e8e798a5aada1b7dab473a6a538b2dae",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.85,
+   "seed": 3212,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "외국인 친구도 따라 할 수 있게, 또렷한 목소리로 한 마디씩 천천히, 자연스럽게 한 번 더 말한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 482
+ }
+}

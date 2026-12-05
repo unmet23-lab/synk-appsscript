@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k16",
+ "text": "한국말 진짜 잘하네!",
+ "dur": 1.588,
+ "words": [
+  {
+   "text": "한국말",
+   "start": 0.03,
+   "end": 0.553
+  },
+  {
+   "text": "진짜",
+   "start": 0.673,
+   "end": 0.975
+  },
+  {
+   "text": "잘하네!",
+   "start": 1.035,
+   "end": 1.588
+  }
+ ],
+ "source": {
+  "key": "346947c7844ae67cc30a29d26c96e0d1",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4216,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "기숙사 앞에 딱 맞춰 차를 세운 택시 기사님이 뒤를 돌아보며, 이번에는 인사치레가 아니라 진심으로 깜짝 놀라 감탄한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 482
+ }
+}

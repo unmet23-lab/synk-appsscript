@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k7",
+ "text": "와~ 한국말 잘하네!",
+ "dur": 2.002,
+ "words": [
+  {
+   "text": "와~",
+   "start": 0.04,
+   "end": 0.625
+  },
+  {
+   "text": "한국말",
+   "start": 0.827,
+   "end": 1.291
+  },
+  {
+   "text": "잘하네!",
+   "start": 1.372,
+   "end": 2.002
+  }
+ ],
+ "source": {
+  "key": "b3441a5fcf7e89ac3db654682ee04242",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4207,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "몽골에서 왔다는 손님의 한국말을 듣고 택시 기사님이 깜짝 놀라 크게 감탄하며 칭찬한다.",
+   "next": "어디서 배웠어요?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 472
+ }
+}

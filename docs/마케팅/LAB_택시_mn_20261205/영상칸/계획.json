@@ -1,0 +1,169 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "기숙사로 가 주세요",
+      "한글": "기숙사로 가 주세요.",
+      "읽기": "гисуксаро га жусэё.",
+      "뜻": "Дотуур байр луу явъя.",
+      "초": 4.2,
+      "칸": [
+        "s2"
+      ],
+      "음성": [
+        "m2",
+        "m2b"
+      ]
+    },
+    {
+      "말": "몽골에서 왔어요",
+      "한글": "몽골에서 왔어요!",
+      "읽기": "монгорэсо вассоё!",
+      "뜻": "Би Монголоос ирсэн!",
+      "초": 4.2,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "m5",
+        "m5b"
+      ]
+    },
+    {
+      "말": "아직 잘 못해요",
+      "한글": "아직 잘 못해요~",
+      "읽기": "ажиг жал мотэё~",
+      "뜻": "Одоохондоо сайн чадахгүй ээ~",
+      "초": 4.2,
+      "칸": [
+        "s6"
+      ],
+      "음성": [
+        "m8",
+        "m8b"
+      ]
+    },
+    {
+      "말": "여기서 세워 주세요",
+      "한글": "여기서 세워 주세요!",
+      "읽기": "ёгисо сэвө жусэё!",
+      "뜻": "Энд зогсоорой!",
+      "초": 4.2,
+      "칸": [
+        "s9"
+      ],
+      "음성": [
+        "m12",
+        "m12b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "bounces back up from its squashed landing into its full round dome shape"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "tips its whole dome forward in a small polite nod"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "asks a short cheerful question with a wide friendly smile, nodding once"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "swells its dome up proudly"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "raising both small lime-green wings up and down twice in delight"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "glides past toward the left and disappears completely out of the window frame by 4 s"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7v2",
+    "key": "tilts its whole dome toward the window"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "keeps chatting without noticing anything"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "squashes gently against the back of the front seat like a jelly"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "the meter's soft red glow goes completely dark"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "12",
+    "dur": "4초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "calls out a short sentence first, clearly"
+  },
+  "s12": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s12",
+    "key": "gives a cheeky little wink with one bead eye"
+  }
+}

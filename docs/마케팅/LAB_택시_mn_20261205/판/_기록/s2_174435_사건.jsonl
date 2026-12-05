@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24560-6c73-73c0-b347-82b17a0c30b0"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one portrait image, preserving Mongle’s reference design and the calm space at the top.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Mongle speaks politely from a cozy felt taxi’s caramel back seat, with warm amber light and a blurred blue night outside."}}
+{"type":"turn.completed","usage":{"input_tokens":65225,"cached_input_tokens":49024,"cache_write_input_tokens":0,"output_tokens":725,"reasoning_output_tokens":0}}

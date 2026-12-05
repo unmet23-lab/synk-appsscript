@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m10",
+ "text": "어?! 기숙사…!",
+ "dur": 1.277,
+ "words": [
+  {
+   "text": "어?!",
+   "start": 0.02,
+   "end": 0.061
+  },
+  {
+   "text": "기숙사…!",
+   "start": 0.547,
+   "end": 1.277
+  }
+ ],
+ "source": {
+  "key": "4ee95436a1d2f453c4cbb4b5c8530794",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1210,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "택시 뒷창으로 돌아보니 내려야 할 기숙사가 벌써 저 뒤로 지나가 버린 것을 보고, 유학생이 깜짝 놀라 당황한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 556
+ }
+}

@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m15",
+ "text": "여기서 세워 주세요!",
+ "dur": 1.234,
+ "words": [
+  {
+   "text": "여기서",
+   "start": 0.02,
+   "end": 0.362
+  },
+  {
+   "text": "세워",
+   "start": 0.423,
+   "end": 0.604
+  },
+  {
+   "text": "주세요!",
+   "start": 0.664,
+   "end": 1.234
+  }
+ ],
+ "source": {
+  "key": "d79d854eb6c02cccbb5801cf0035d28a",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 1215,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "돌아가는 길, 이번에는 창밖을 지켜보던 유학생이 기숙사가 보이자마자 기사님보다 먼저 자신 있고 씩씩하게 외친다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 517
+ }
+}

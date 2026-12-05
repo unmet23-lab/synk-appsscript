@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k11",
+ "text": "몽골은 많이 추워요?",
+ "dur": 1.792,
+ "words": [
+  {
+   "text": "몽골은",
+   "start": 0.02,
+   "end": 0.543
+  },
+  {
+   "text": "많이",
+   "start": 0.804,
+   "end": 1.085
+  },
+  {
+   "text": "추워요?",
+   "start": 1.166,
+   "end": 1.792
+  }
+ ],
+ "source": {
+  "key": "b2df0f28fbee1cf4598089af92a2fc23",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 4211,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "손님이 당황한 줄도 모르고, 수다에 신이 난 택시 기사님이 백미러만 보며 해맑게 또 묻는다.",
+   "next": "겨울에 영하 몇 도예요?"
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 470
+ }
+}
