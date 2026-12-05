@@ -376,6 +376,107 @@ def 끝그림(읽은, 컷, 판값=None):
     return g.경로, g.탈
 
 
+# 최종본검사(merged_segs)는 컷표 경계를 소수 셋째 자리로 받아 그 장에서 3장 안에 찾은 경계가 있으면 찾은 경계로 합친다
+말넘김합침장 = 3
+
+
+def 컷장(t, fps):
+    """컷표 시작 초 → 최종본검사가 쓰는 장 번호 — 컷표컷초(f"{t:.3f}")와 int(round(초 × fps))와 같은 셈"""
+    return int(round(float(f"{t:.3f}") * fps))
+
+
+def 컷표순번(시간):
+    """--컷초 입력 순번 → 컷 이름. 최종본검사.컷표컷초와 같은 거름(첫 컷을 빼고 시각 있는 컷만)이라 순번이 1:1로 맞는다.
+    시간: [(컷, 시작초, 길이초)] → [(순번, 컷, 시작초)]"""
+    return [(i, c, t) for i, (c, t) in enumerate((c, t) for c, t, _ in 시간[1:] if t is not None)]
+
+
+def 걸림컷(h, 시간, fps):
+    """최종본검사 걸림 하나 → 그 시각이 든 컷 이름(없으면 None). 시간: [(컷, 시작초, 길이초)].
+    「원본경계순번」이 없는 옛 결과를 위한 길이다(걸림컷들이 부른다). 말넘김은 경계 뒤 컷에 붙인다 — 그 장에서 정수 3장 안(검사가 합치는 거리)의
+    가장 가까운 컷표 경계를 찾고, 없으면 장 한가운데로 찾는다(GB5 · GA1 · GA6). 장은 걸림의 정수 「장」, 없으면 round(초 × fps)다."""
+    a = float(h.get("초") or 0)
+    b = float(h.get("끝초") or a)
+    m = (a + b) / 2
+    if h.get("항목") == "말넘김" and fps:
+        fps = float(fps)
+        장 = int(h["장"]) if isinstance(h.get("장"), int) and not isinstance(h.get("장"), bool) else round(a * fps)
+        가까운 = []
+        for c, t, dur in 시간:
+            if t is None or not dur or t <= 0:
+                continue
+            차 = abs(컷장(t, fps) - 장)
+            if 차 <= 말넘김합침장:
+                가까운.append((차, -t, c))   # 같은 거리면 뒤 컷(말넘김은 경계 뒤 컷에 붙인다)
+        if 가까운:
+            return min(가까운)[2]
+        m = (장 + 0.5) / fps
+    for c, t, dur in 시간:
+        if t is not None and dur and t <= m < t + dur:
+            return c
+    return None
+
+
+def 장든컷(장, 시간, fps):
+    """장 번호가 든 컷 — 최종본검사와 같은 셈의 컷 시작 장이 그 장 이하인 마지막 컷(시각 없는 컷은 건너뛴다).
+    그 컷의 끝(시작 + 길이 — 컷시간이 컷표의 길이 · 다음 컷 시작 · 편 끝으로 정한다)이 장 한가운데보다 앞이면 None이다. 컷표 컷 사이 빈 틈의
+    자동 경계(A 0~2초 · B 5초 시작 · 3초 경계)를 이미 끝난 A에 붙이면 --컷 C 다시 검수에서 편 단위 경고까지 사라진다(GA4). 길이를 모르면 끝을 열어 둔다."""
+    든 = None
+    for c, t, dur in 시간:
+        if t is None:
+            continue
+        if 컷장(t, fps) <= 장:
+            든 = (c, t, dur)
+    if 든 is None:
+        return None
+    c, t, dur = 든
+    if dur is not None and not (장 + 0.5) / fps < t + dur:
+        return None
+    return c
+
+
+def 걸림컷들(h, 시간, fps):
+    """최종본검사 걸림 하나 → [(컷 이름, 앞컷)] — 경고를 붙일 모든 컷. 앞컷이 참이면 「경계 앞 컷」 표기로 붙인다(GA5 · GA9).
+    말넘김 걸림에 「원본경계순번」이 있으면 그 순번의 컷표 컷(경계 뒤 컷)을 모두 넣는다 — 3장 안에서 한 경계로 합쳐진 컷표 경계 X · B가 모두 경고를 받아
+    --컷 B로 B만 다시 검수해도 세부 경고가 빠지지 않는다. 「자동경계」가 참이거나 순번이 비었으면 정수 「장」이 든 컷도 넣는다 — 순번으로 뒤 컷에 이미
+    귀속된 경계면 그 컷은 앞컷 표기(A 안의 찾은 경계가 컷표 B와 합쳐진 자리: A · B 어느 쪽만 다시 봐도 경고가 남는다). 옛 결과(순번 · 장 없음)는 걸림컷 길."""
+    if h.get("항목") != "말넘김" or not fps or not isinstance(h.get("원본경계순번"), list):
+        c = 걸림컷(h, 시간, fps)
+        return [(c, False)] if c is not None else []
+    fps = float(fps)
+    이름 = {i: c for i, c, _ in 컷표순번(시간)}
+    out = []
+    for i in h["원본경계순번"]:
+        c = 이름.get(i) if isinstance(i, int) and not isinstance(i, bool) else None
+        if c is not None and all(c != x for x, _ in out):
+            out.append((c, False))
+    if h.get("자동경계") or not out:
+        장 = h.get("장")
+        장 = int(장) if isinstance(장, int) and not isinstance(장, bool) else round(float(h.get("초") or 0) * fps)
+        c = 장든컷(장, 시간, fps)
+        if c is not None and all(c != x for x, _ in out):
+            out.append((c, bool(out)))
+    return out
+
+
+_가림 = None
+
+
+def 경로가림(글):
+    """최종본검사.오류.txt 같은 외부 원문을 판에 옮길 때 이 PC 절대 경로를 가린다 — 최종본검사.mask_paths를 빌리고, 못 부르면 경로 머리부터 줄 끝까지 가린다(GA8)"""
+    global _가림
+    if _가림 is None:
+        try:
+            import importlib.util
+            spec = importlib.util.spec_from_file_location("최종본검사_가림", str(최종본도구))
+            mod = importlib.util.module_from_spec(spec)
+            spec.loader.exec_module(mod)
+            _가림 = mod.mask_paths
+        except Exception:  # noqa: BLE001 — cv2 등이 없는 PC
+            _가림 = lambda x: re.sub(r"(?:(?<!\w)[A-Za-z]:[\\/]|\\{2,}|(?<![\w.:/])/(?:Users|home|tmp|var|private|root|mnt|media|Volumes)/)[^\r\n]*", "<경로>", str(x))  # noqa: E731
+    return _가림(글)
+
+
 def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함):
     """함께 돌린 최종본검사를 받아 걸린 항목을 그 시각이 든 컷의 숫자 「최종본」 줄에 붙인다. 흐름 · 굳음 · 첫머리굳음이 걸린 컷은 살펴볼움직임에, 흐름이 걸린 컷엔 시간띠를."""
     try:
@@ -392,24 +493,11 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
         j = {}
     if "걸림" not in j:
         오류 = (출력 / "최종본검사.오류.txt").read_text(encoding="utf-8", errors="replace").strip() if (출력 / "최종본검사.오류.txt").exists() else ""
-        못함.append(f"최종본검사 결과를 못 읽음(끝 코드 {코드}): {(j.get('오류') or 오류)[:200]}")
+        못함.append(f"최종본검사 결과를 못 읽음(끝 코드 {코드}): {경로가림(j.get('오류') or 오류)[:200]}")
         도구.append({"이름": "최종본검사", "끝코드": 코드, "요약": "결과 없음"})
         return
     시간 = [(c, *tt) for c, tt in zip(순서, 컷시간(표))]
     항목별 = {}
-
-    def 그컷(h):
-        a = float(h.get("초") or 0)
-        b = float(h.get("끝초") or a)
-        m = (a + b) / 2
-        if h.get("항목") == "말넘김":
-            # 표기용 소수 둘째 자리를 실제 경계 장으로 복원하고 그 장의 한가운데로 새 컷을 찾는다.
-            fps = j["fps"]
-            m = (round(a * fps) + 0.5) / fps
-        for c, t, dur in 시간:
-            if t is not None and dur and t <= m < t + dur:
-                return c
-        return None
 
     띠한 = set()
     w, hgt, _, _ = 영상정보(최종)
@@ -418,25 +506,26 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
     for h in j.get("걸림", []):
         이름 = str(h.get("항목"))
         항목별[이름] = 항목별.get(이름, 0) + 1
-        c = 그컷(h)
         글 = f"{이름} · {str(h.get('글'))[:260]}"
-        if c is None:
+        붙일 = 걸림컷들(h, 시간, j.get("fps"))   # 말넘김은 합쳐진 컷표 경계의 뒤 컷 모두(+ 경계 앞 컷) — GA5 · GA9
+        if not 붙일:
             편항목.append(f"최종본 · {글}")
             continue
-        if c not in 숫자:
-            continue   # 다시 검수(--컷)에서 고르지 않은 컷
-        숫자[c].setdefault("최종본", []).append(글)
-        if (이름 in 흐름항목 or 이름 in ("굳음", "구간굳음", "첫머리굳음")) and c not in 살펴볼:
-            살펴볼.append(c)
-        if 이름 in 흐름항목 and c not in 띠한:
-            띠한.add(c)
-            t, dur = 시간[줄[c]][1], 시간[줄[c]][2]
-            그림 = 시간띠(최종, t, dur, 크기) if t is not None and dur else None
-            항목 = next((x for x in 컷목록 if x["cut"] == c), None)
-            if 그림 is not None and 항목 is not None:
-                항목["그림"].append(저장(그림, 출력 / f"흐름_{파일이름(c)}.jpg"))
+        for c, 앞컷 in 붙일:
+            if c not in 숫자:
+                continue   # 다시 검수(--컷)에서 고르지 않은 컷
+            숫자[c].setdefault("최종본", []).append(f"{이름}(경계 앞 컷 — 이 컷 끝에서 다음 컷으로 넘어가는 말) · {str(h.get('글'))[:260]}" if 앞컷 else 글)
+            if (이름 in 흐름항목 or 이름 in ("굳음", "구간굳음", "첫머리굳음")) and c not in 살펴볼:
+                살펴볼.append(c)
+            if 이름 in 흐름항목 and c not in 띠한:
+                띠한.add(c)
+                t, dur = 시간[줄[c]][1], 시간[줄[c]][2]
+                그림 = 시간띠(최종, t, dur, 크기) if t is not None and dur else None
+                항목 = next((x for x in 컷목록 if x["cut"] == c), None)
+                if 그림 is not None and 항목 is not None:
+                    항목["그림"].append(저장(그림, 출력 / f"흐름_{파일이름(c)}.jpg"))
     for x in j.get("못잼", []):
-        못함.append(f"최종본검사 {x.get('항목')}: 못 잼 — {str(x.get('오류'))[:160]}")
+        못함.append(f"최종본검사 {x.get('항목')}: 못 잼 — {경로가림(str(x.get('오류')))[:160]}")
     단단 = {k: v for k, v in 항목별.items() if k not in 확인항목}
     부드 = {k: v for k, v in 항목별.items() if k in 확인항목}
     도구.append({"이름": "최종본검사", "끝코드": 코드,

@@ -18,6 +18,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const childProcess = require('node:child_process');
 const crypto = require('node:crypto');
+const { DatabaseSync } = require('node:sqlite');
 const { FIX, LOOK } = require('./게시글규칙.js');
 const 묶음 = require('./게시묶음.js');
 const 예외 = require('./예외판단.js');   // 「최종본판단」과 통합 칸 「판단.최종본」(12-04)
@@ -52,6 +53,26 @@ function applies(prep) {
   return inWindow(prep, FINAL_FROM);
 }
 
+/// 오류 글은 확인할 것 줄(final-cut-failed)로 게시 묶음 · 판에 남는다. 이 PC 사용자 폴더가 든 절대 경로는 파일 이름만 남기고 가린다(GA8 · CA1 · Fable P1).
+//   최종본검사.py의 mask_paths와 같은 규칙 — 가운데 마디는 공백을 품을 수 있고(C:\Users\홍 길동\…), 마지막 구분자 뒤 공백 없는 조각까지를 경로로 본다.
+//   마디는 줄끝 · 닫는 괄호 · 쉼표 · 쌍반점 · 큰따옴표 · Windows 이름에 못 쓰는 글자(: < > | * ?)와 공백 뒤 다음 경로 머리를 넘지 않는다.
+const PATH_HEAD = String.raw`(?:(?<!\w)[A-Za-z]:[\\/]|\\{2,}(?=[^\\\s])|(?<![\w.:/])/(?:Users|home|tmp|var|private|root|mnt|media|Volumes|opt|srv|run|data|workspace|github)/)`;
+const SEG_CHAR = String.raw`(?:(?!\s+${PATH_HEAD})[^\\/\r\n"),;:<>|*?])`;
+const QUOTED_PATHS = [new RegExp(String.raw`(")(${PATH_HEAD}[^"\r\n]*)"`, 'g'), new RegExp(String.raw`(')(${PATH_HEAD}[^'\r\n]*)'`, 'g')];
+const BARE_PATH = new RegExp(String.raw`${PATH_HEAD}(?:${SEG_CHAR}*[\\/])*[^\s\\/"),;:<>|*?]*`, 'g');
+function pathTail(p) {
+  const parts = String(p).split(/[\\/]+/).filter(Boolean);
+  return '<경로>' + (parts.length > 1 ? '/' + parts[parts.length - 1] : '');
+}
+function maskPaths(text) {
+  let out = String(text ?? '');
+  for (const re of QUOTED_PATHS) out = out.replace(re, (_, q, p) => q + pathTail(p) + q);
+  return out.replace(BARE_PATH, (m) => {
+    const kept = m.replace(/['\]}]+$/, '');   // 짝 잃은 닫는 따옴표 · 괄호는 경로 밖으로 돌려준다
+    return pathTail(kept) + m.slice(kept.length);
+  });
+}
+
 const runtimeFiles = Symbol('VAD files');
 const runtimePrefix = 'SYNK_VAD_CACHE_INPUTS=';
 
@@ -61,16 +82,16 @@ function runTool(file, stampOnly = false) {
   const flag = stampOnly ? '--말입력지문' : '--json';
   const r = childProcess.spawnSync(py, ['-I', '-X', 'utf8', TOOL, file, flag], { encoding: 'utf8', windowsHide: true, timeout: stampOnly ? 60000 : 30 * 60 * 1000, maxBuffer: 32 * 1024 * 1024,
     env: { ...process.env, SYNK_검사이력: '끔', SYNK_VAD_CACHE_INPUTS: '1' } });
-  if (r.error) throw r.error;
+  if (r.error) throw Error(maskPaths(r.error.message || r.error.code || 'spawn 실패'));   // 「spawnSync <사용자 폴더>/python.exe ENOENT」 — 경로는 가린다
   const errors = (r.stderr || '').trim().split(/\r?\n/);
   const runtime = errors.find((l) => l.startsWith(runtimePrefix));
   let files;
   try { if (runtime) files = JSON.parse(runtime.slice(runtimePrefix.length)); } catch { /* 로컬 캐시만 건너뛴다. */ }
   if (stampOnly) return { 말입력지문: r.status === 0 ? r.stdout.trim() : null, [runtimeFiles]: files };
   const line = String(r.stdout || '').trim().split(/\r?\n/).filter((l) => l.startsWith('{')).pop();
-  if (!line) throw Error(errors.filter((l) => !l.startsWith(runtimePrefix)).pop() || `끝 코드 ${r.status}`);
+  if (!line) throw Error(maskPaths(errors.filter((l) => !l.startsWith(runtimePrefix)).pop() || `끝 코드 ${r.status}`));
   const j = JSON.parse(line);
-  if (j.오류) throw Error(j.오류);
+  if (j.오류) throw Error(maskPaths(j.오류));
   j[runtimeFiles] = files;
   return j;   // 「못잼」(항목 몇이 죽음)이 있어도 잰 것은 쓴다
 }
@@ -108,32 +129,73 @@ function speechInputs(file) {
 }
 
 // 공개 검사 기록에는 Python 설치 경로를 쓰지 않는다. 이 PC에서 확인한 파일 상태만 로컬 캐시에 둔다.
-function observationFile(file) {
-  return path.join(__dirname, '..', '..', '.tmp', '최종본검사캐시', '말입력-' + digest(path.resolve(file)) + '.json');
+// 폴더는 options.cacheDir 또는 SYNK_최종본관문캐시로 바꿀 수 있다 — 시험이 저장소 .tmp/최종본검사캐시에 관측 파일을 쌓지 않게(GB7 · CB1).
+const DEFAULT_CACHE_DIR = path.join(__dirname, '..', '..', '.tmp', '최종본검사캐시');
+function cacheDirOf(cacheDir) { return cacheDir || process.env.SYNK_최종본관문캐시 || DEFAULT_CACHE_DIR; }
+function observationFile(file, cacheDir) {
+  return path.join(cacheDirOf(cacheDir), '말입력-' + digest(path.resolve(file)) + '.json');
 }
 
-function observe(file, result, inputs) {
+// 측정 전후로 견줄 입력 지문 — 영상 상태(크기 · 수정 시각) · 바이트 SHA-256 · 전사 후보와 실행 환경(speechInputs). 못 읽으면 null(바뀐 것으로 본다)
+function sha256File(file) {
+  const h = crypto.createHash('sha256');
+  const fd = fs.openSync(file, 'r');
+  try {
+    const buf = Buffer.alloc(1 << 20);
+    for (let n; (n = fs.readSync(fd, buf, 0, buf.length, null)) > 0;) h.update(buf.subarray(0, n));
+  } finally { fs.closeSync(fd); }
+  return h.digest('hex');
+}
+// 영상 한 판의 스냅샷 — 크기 · 수정 시각 · 바이트 SHA-256(해시하는 동안 바뀌면 null). 기록에는 측정 직전에 찍은 이 스냅샷만 쓴다(GA4)
+function snapshot(file) {
+  try {
+    const stat = fs.statSync(file);
+    const before = fileStat(file);
+    const sha256 = sha256File(file);
+    const after = fileStat(file);
+    if (!before || JSON.stringify(before) !== JSON.stringify(after)) return null;
+    return { size: stat.size, mtimeMs: stat.mtimeMs, sha256, stat: before };
+  } catch { return null; }
+}
+function sameSnapshot(file, snap) {
+  const now = snapshot(file);
+  return Boolean(now && snap && now.sha256 === snap.sha256 && JSON.stringify(now.stat) === JSON.stringify(snap.stat));
+}
+function fingerprintOf(snap, inputs) {
+  return snap && inputs ? digest([snap.stat, snap.sha256, inputs]) : null;
+}
+function inputFingerprint(file) {
+  try {
+    const inputs = speechInputs(file);
+    return fingerprintOf(snapshot(file), inputs);
+  } catch { return null; }
+}
+
+// snap: 측정 직전 영상 스냅샷 — 주면 관측 기록의 영상 상태를 지금 다시 stat하지 않고 그 값으로 쓴다(새 렌더 상태에 옛 지문을 묶지 않게, GA4)
+function observe(file, result, inputs, cacheDir, snap = null) {
   const files = process.env.SYNK_말시각 === '끔' ? [] : result[runtimeFiles];
   if (!inputs || !Array.isArray(files) || !result.말입력지문 || speechInputs(file) !== inputs) return;
+  if (snap && JSON.stringify(fileStat(file)) !== JSON.stringify(snap.stat)) return;
   try {
     const paths = files.map(([name]) => name);
     const stats = paths.map(fileStat);
     if (files.some(([, size, mtime], i) => stats[i]?.[0] !== size || stats[i]?.[1] !== mtime)) return;
-    const state = { stamp: result.말입력지문, inputs, video: digest(fileStat(file)), files: paths, runtime: digest(stats) };
-    const dest = observationFile(file);
+    const state = { stamp: result.말입력지문, inputs, video: digest(snap ? snap.stat : fileStat(file)), files: paths, runtime: digest(stats) };
+    const dest = observationFile(file, cacheDir);
     fs.mkdirSync(path.dirname(dest), { recursive: true });
     fs.writeFileSync(dest, JSON.stringify(state));
   } catch { /* 로컬 상태를 기록할 수 없으면 다음에는 Python에서 지문을 확인한다. */ }
 }
 
-function cached(cacheFile, key, file, inputs, save) {
+function cached(cacheFile, key, file, inputs, save, cacheDir) {
   try {
     const stat = fs.statSync(file);
     const row = JSON.parse(fs.readFileSync(cacheFile, 'utf8'))[key];
-    if (row && row.바이트 === stat.size && row.수정 === new Date(stat.mtimeMs).toISOString() && row.도구 === stamp()) {
+    if (row && row.바이트 === stat.size && row.수정 === new Date(stat.mtimeMs).toISOString() && row.도구 === stamp()
+      && (!row.sha256 || row.sha256 === sha256File(file))) {   // 크기 · 수정 시각이 같은 다른 렌더도 옛 결과로 읽지 않는다(GA4)
       if (row.결과.말입력지문) {
         let previous;
-        try { previous = JSON.parse(fs.readFileSync(observationFile(file), 'utf8')); } catch { /* 처음 또는 다른 PC */ }
+        try { previous = JSON.parse(fs.readFileSync(observationFile(file, cacheDir), 'utf8')); } catch { /* 처음 또는 다른 PC */ }
         if (previous?.stamp === row.결과.말입력지문) {
           if (previous.video !== digest(fileStat(file))) return null;
           if (inputs && previous.inputs === inputs && previous.runtime === digest(previous.files.map(fileStat))) return row.결과;
@@ -141,7 +203,7 @@ function cached(cacheFile, key, file, inputs, save) {
         // 후보 파일이 바뀌어도 실제로 선택한 낱말과 모델이 같으면 측정 결과를 그대로 쓴다.
         const current = runTool(file, true);
         if (current.말입력지문 !== row.결과.말입력지문 || speechInputs(file) !== inputs) return null;
-        if (save) observe(file, current, inputs);
+        if (save) observe(file, current, inputs, cacheDir);
       }
       return row.결과;
     }
@@ -149,21 +211,140 @@ function cached(cacheFile, key, file, inputs, save) {
   return null;
 }
 
-function remember(cacheFile, key, file, result) {
-  let all = {};
-  try { all = JSON.parse(fs.readFileSync(cacheFile, 'utf8')); } catch { /* 처음 */ }
-  const stat = fs.statSync(file);
-  const { 파일: _abs, ...kept } = result;   // 이 PC 절대 경로는 공개 저장소에 올리지 않는다(Fable 검수 7)
-  // 잰때: 흠 장부가 이 기록을 「그 판정 전에 기계가 띄운 것」으로 읽을 때 쓴다 — 판정 뒤에 다시 잰 기록을 앞선 경고로 세지 않게(11-15 3단계 GPT 검수 GA1)
-  // 처음: 같은 영상(바이트 · 수정 시각)을 도구 판이 바뀌어 다시 잴 때 그 영상을 처음 잰 때와 걸린 항목 이름을 넘겨 둔다 — 다시 재도 앞서 띄운 증거가
-  //   사라지지 않게(잰때가 없는 옛 줄은 영상 수정 시각). 영상이 바뀌면 새로 시작한다
-  const 수정 = new Date(stat.mtimeMs).toISOString();
-  const prev = all[key];
-  const 같은영상 = prev && prev.바이트 === stat.size && prev.수정 === 수정;
-  const 처음 = 같은영상 ? (prev.처음 || { 잰때: prev.잰때 || prev.수정, 걸림항목: [...new Set([].concat(prev.결과?.걸림 || []).map((h) => h && h.항목).filter(Boolean))] }) : undefined;
-  all[key] = { 바이트: stat.size, 수정, 도구: stamp(), 잰때: new Date().toISOString(), ...(처음 ? { 처음 } : {}), 결과: kept };
+/// 게시/최종본검사.json 전체를 읽는다 — 없으면 {}. 있는데 JSON이 깨졌으면 원본을 「최종본검사.json.corrupt-<시각>」으로 옆에 복사해 두고 {}에서 새로 쓴다.
+//   조용히 {}로 덮으면 다른 영상 줄과 「처음」(앞서 띄운 경고의 증거)이 사라진다(Fable P1). 복사를 못 하면 던져 쓰지 않게 한다(write-error)
+function readCacheAll(cacheFile) {
+  let text;
+  try { text = fs.readFileSync(cacheFile, 'utf8'); } catch (error) {
+    if (error && error.code === 'ENOENT') return {};
+    throw error;
+  }
+  try {
+    const all = JSON.parse(text);
+    if (all && typeof all === 'object' && !Array.isArray(all)) return all;
+  } catch { /* 아래에서 옆으로 둔다 */ }
+  const stampText = new Date().toISOString().replace(/[:.]/g, '-');
+  let backup = `${cacheFile}.corrupt-${stampText}`;
+  for (let k = 1; fs.existsSync(backup); k++) backup = `${cacheFile}.corrupt-${stampText}-${k}`;
+  fs.copyFileSync(cacheFile, backup, fs.constants.COPYFILE_EXCL);
+  return {};
+}
+
+function pause(ms) { Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms); }
+
+// 같은 폴더 임시 파일에 쓰고 rename으로 바꾼다 — 쓰다 멈춰도 잘린 JSON이 남지 않는다. Windows에서 다른 프로세스가 잠깐 잡고 있으면 짧게 다시 한다
+function writeCacheAtomic(cacheFile, text) {
   fs.mkdirSync(path.dirname(cacheFile), { recursive: true });
-  fs.writeFileSync(cacheFile, JSON.stringify(all, null, 2) + '\n');
+  const tmp = `${cacheFile}.${process.pid}-${crypto.randomBytes(4).toString('hex')}.tmp`;
+  // 쓰는 도중 ENOSPC 같은 오류가 나도 잘린 임시 파일을 게시/에 남기지 않는다(GA5 · CA3)
+  try { fs.writeFileSync(tmp, text); } catch (error) {
+    try { fs.rmSync(tmp, { force: true }); } catch { /* 이미 없다 */ }
+    throw error;
+  }
+  for (let attempt = 0; ; attempt++) {
+    try { fs.renameSync(tmp, cacheFile); return; } catch (error) {
+      if (attempt < 5 && ['EPERM', 'EBUSY', 'EACCES'].includes(error && error.code)) { pause(20 * (attempt + 1)); continue; }
+      try { fs.unlinkSync(tmp); } catch { /* 이미 없다 */ }
+      throw error;
+    }
+  }
+}
+
+// 같은 편 폴더의 기록을 여러 관문 프로세스가 함께 고칠 때 읽기 → 고치기 → 쓰기를 OS 커널 배타 잠금으로 한 줄로 세운다(GA1 · GA3 · GA5).
+//   SQLite BEGIN EXCLUSIVE(Windows LockFileEx · POSIX fcntl)는 살아 있는 세션의 잠금을 빼앗을 수 없고, 프로세스가 죽으면 OS가 곧바로 푼다.
+//   잠금 파일(.최종본검사.json.lock.sqlite)은 지우지 않아 오래된 잠금 회수 경합이나 inode 엇갈림이 없다. ROLLBACK으로 0바이트를 유지한다.
+const LOCK_WAIT_MS = 5000;
+const activeCacheLocks = new Set();
+const lockBusy = (e) => e?.errcode === 5 || e?.errcode === 6 || /database(?: table)? is locked|busy/i.test(e?.message ?? '');
+function cacheLockPath(cacheFile) {
+  return path.join(path.dirname(cacheFile), `.${path.basename(cacheFile)}.lock.sqlite`);
+}
+function cacheLockKey(lockFile) {
+  const dir = path.dirname(path.resolve(lockFile));
+  let realDir = dir;
+  try { realDir = fs.realpathSync.native(dir); } catch { /* 그대로 둔다 */ }
+  const key = path.join(realDir, path.basename(lockFile));
+  return process.platform === 'win32' ? key.toLowerCase() : key;
+}
+function tryCacheLock(lockFile) {
+  let db = null;
+  try {
+    db = new DatabaseSync(lockFile);
+    db.exec('PRAGMA busy_timeout = 0');
+    db.exec('BEGIN EXCLUSIVE');
+    // SQLite가 쓰기 권한 부족으로 읽기 전용 폴백 열기를 했으면 여기서 즉시 SQLITE_READONLY로 막는다(GA4 — 무한 대기 없이 호출자에게 전달)
+    db.exec('PRAGMA user_version = 0');
+    return db;
+  } catch (error) {
+    try { db?.close(); } catch { /* 원래 오류를 가리지 않는다 */ }
+    if (lockBusy(error)) return null;
+    throw error;
+  }
+}
+function withCacheLock(cacheFile, fn) {
+  const lockFile = cacheLockPath(cacheFile);
+  fs.mkdirSync(path.dirname(lockFile), { recursive: true });
+  const lockKey = cacheLockKey(lockFile);
+  if (activeCacheLocks.has(lockKey)) throw Object.assign(new Error('같은 프로세스 안에서 기록 잠금을 겹쳐 잡았다'), { code: 'ELOCK' });
+  activeCacheLocks.add(lockKey);
+  const deadline = Date.now() + LOCK_WAIT_MS;
+  let db = null;
+  try {
+    while (!(db = tryCacheLock(lockFile))) {
+      if (Date.now() >= deadline) throw Object.assign(new Error(`기록 잠금을 ${LOCK_WAIT_MS}ms 안에 못 잡았다(SQLITE_BUSY)`), { code: 'ELOCK' });
+      pause(25);
+    }
+    return fn();
+  } finally {
+    if (db) {
+      try { db.exec('ROLLBACK'); } catch { /* 닫으면 풀린다 */ }
+      try { db.close(); } catch { /* 이미 닫혔다 */ }
+    }
+    activeCacheLocks.delete(lockKey);
+  }
+}
+
+// snap: 측정 직전에 찍은 영상 스냅샷(snapshot) · inputs: 그때의 speechInputs. 기록에는 snap만 쓰고 지금 파일을 다시 stat하지 않는다(GA4).
+// 돌려주는 값: { status: 'saved' } · { status: 'changed' }(쓰기 직전이나 직후에 영상이나 전사 입력이 snap · inputs와 다름 — 그 결과는 버리고 다시 잰다, GA7 · CA4.
+//   쓰는 도중에 바뀌었으면 방금 쓴 줄을 직전 상태로 되돌려 구판 결과가 다음 호출의 기록 · 「처음」에 남지 않게 한다)
+//   · { status: 'write-error', error }(잠금 · 읽기 · 쓰기 IO 실패 — 판정은 그대로 쓰고 확인할 것 한 줄만 붙인다)
+// 읽기 → 직전 대조 → 쓰기 → 직후 대조 → (바뀌었으면) 되돌리기까지 한 번의 OS 배타 잠금 안에서 끝낸다(GA1 · GA3 · GA5).
+//   잠금을 풀기 전에 되돌리므로 다른 프로세스가 구판 줄을 읽거나 구판 경고를 「처음」으로 물려받을 창 자체가 없다.
+function remember(cacheFile, key, file, result, snap, inputs) {
+  if (!snap || !inputs) return { status: 'changed' };
+  const moved = () => !sameSnapshot(file, snap) || speechInputs(file) !== inputs;
+  const { 파일: _abs, ...kept } = result;   // 이 PC 절대 경로는 공개 저장소에 올리지 않는다(Fable 검수 7)
+  try {
+    return withCacheLock(cacheFile, () => {
+      const all = readCacheAll(cacheFile);
+      if (moved()) return { status: 'changed' };
+      const stat = snap;
+      // 잰때: 흠 장부가 이 기록을 「그 판정 전에 기계가 띄운 것」으로 읽을 때 쓴다 — 판정 뒤에 다시 잰 기록을 앞선 경고로 세지 않게(11-15 3단계 GPT 검수 GA1)
+      // 처음: 같은 영상(바이트 · 수정 시각 · sha256)을 도구 판이 바뀌어 다시 잴 때 그 영상을 처음 잰 때와 걸린 항목 이름을 넘겨 둔다 — 다시 재도 앞서 띄운 증거가
+      //   사라지지 않게(잰때가 없는 옛 줄은 영상 수정 시각). 영상이 바뀌면 새로 시작한다. sha256이 있는 줄은 바이트까지 같아야 같은 영상이다 —
+      //   크기 · 수정 시각만 같은 다른 렌더가 옛 「처음」을 물려받지 않게(GA1 · CA2). sha256이 없던 옛 줄은 크기 · 수정 시각으로 본다
+      const 수정 = new Date(stat.mtimeMs).toISOString();
+      const prev = all[key];
+      const 같은영상 = prev && prev.바이트 === stat.size && prev.수정 === 수정 && (!prev.sha256 || prev.sha256 === snap.sha256);
+      const 처음 = 같은영상 ? (prev.처음 || { 잰때: prev.잰때 || prev.수정, 걸림항목: [...new Set([].concat(prev.결과?.걸림 || []).map((h) => h && h.항목).filter(Boolean))] }) : undefined;
+      all[key] = { 바이트: stat.size, 수정, sha256: snap.sha256, 도구: stamp(), 잰때: new Date().toISOString(), ...(처음 ? { 처음 } : {}), 결과: kept };
+      writeCacheAtomic(cacheFile, JSON.stringify(all, null, 2) + '\n');
+      if (moved()) {
+        // 같은 잠금 안에서 직전 상태로 되돌린다 — 되돌려 쓰지 못해도 남은 줄은 구판 sha256이라 cached()가 읽지 않는다
+        try {
+          if (prev === undefined) delete all[key];
+          else all[key] = prev;
+          writeCacheAtomic(cacheFile, JSON.stringify(all, null, 2) + '\n');
+        } catch { /* 위 까닭으로 넘어간다 */ }
+        return { status: 'changed' };
+      }
+      return { status: 'saved' };
+    });
+  } catch (error) {
+    // 잠금 · 읽기 · 쓰기가 실패한 사이에 영상이나 전사가 바뀌었으면 구판 결과를 쓰지 않고 다시 잰다 — 입력이 그대로일 때만 write-error다(GA4 · GA6)
+    if (moved()) return { status: 'changed' };
+    return { status: 'write-error', error };
+  }
 }
 
 function reasonFor(prep, hit) {
@@ -271,8 +452,12 @@ function targets(bundle, videoFiles) {
   return [...listed, ...extra];
 }
 
+// 측정 중 영상이나 전사가 바뀌면 다시 재는 횟수 — 그래도 바뀌면 옛 결과로 통과시키지 않고 확인할 것 한 줄을 낸다(GB3)
+const CHANGED_RETRIES = 1;
+
 // bundle: 게시묶음 · videoFiles: 판이 쓰는 영상 파일 절대 경로 · run: 시험에서 바꿔 끼운다 · save: false면 기록을 쓰지 않는다(--저장안함)
-function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관문 = null } = {}) {
+// cacheDir: 이 PC 관측 캐시 폴더(기본 SYNK_최종본관문캐시 또는 저장소 .tmp/최종본검사캐시)
+function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관문 = null, cacheDir = null } = {}) {
   const findings = [];
   const prep = 예외.펼침(bundle.prep || {}, bundle.판지문);
   if (!applies(prep)) return findings;
@@ -281,19 +466,58 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
   for (const file of targets(bundle, videoFiles)) {
     const where = `최종본 ${path.basename(file)}`;
     const key = cacheKey(bundle, file);
-    const inputs = speechInputs(file);
-    let result = cached(cacheFile, key, file, inputs, save);
+    let inputs = speechInputs(file);
+    let result = cached(cacheFile, key, file, inputs, save, cacheDir);
     if (!result) {
-      try {
-        result = run(file);
-      } catch (error) {
-        findings.push({ level: LOOK, code: 'final-cut-failed', where, message: `최종본 검사를 못 했다(${error.message}) — python -I -X utf8 tools/최종본검사.py <영상>으로 직접 돌려 보거나 컷 전수에서 눈으로 본다` });
+      // 측정 전 입력 지문을 적고, 끝난 뒤 달라졌으면 바뀌기 전 영상 · 전사로 잰 결과를 이번 판정에 쓰지 않는다(GB3)
+      let changed = false;
+      let failed = false;
+      let writeError = null;
+      for (let attempt = 0; attempt <= CHANGED_RETRIES; attempt++) {
+        inputs = speechInputs(file);
+        const beforeStat = snapshot(file);   // 측정 직전 스냅샷 — 기록에는 이것만 쓴다(GA4)
+        const before = fingerprintOf(beforeStat, inputs);
+        writeError = null;
+        try {
+          result = run(file);
+        } catch (error) {
+          findings.push({ level: LOOK, code: 'final-cut-failed', where, message: `최종본 검사를 못 했다(${maskPaths(error && error.message)}) — python -I -X utf8 tools/최종본검사.py <영상>으로 직접 돌려 보거나 컷 전수에서 눈으로 본다` });
+          failed = true;
+          break;
+        }
+        if (inputs) changed = !before || inputFingerprint(file) !== before;
+        else {
+          // 전사 후보 상태를 못 읽었다(speechInputs null, CA3) — 그것만으로 바뀐 것으로 보지 않는다. 영상 스냅샷이 그대로인지 보고,
+          //   말 입력 지문을 낸 결과면 정밀 지문을 한 번 더 받아 대조한다. 판정은 그대로 쓰고 기록만 건너뛴다
+          changed = !beforeStat || !sameSnapshot(file, beforeStat);
+          if (!changed && typeof result.말입력지문 === 'string') {
+            let current = null;
+            try { current = run(file, true); } catch { /* 대조 못 함 — 바뀐 것으로 본다 */ }
+            // 정밀 지문을 받는 동안 영상이 바뀌어도(말 측정을 꺼 지문이 같아도) 구판 결과를 쓰지 않는다(GA2)
+            changed = !current || current.말입력지문 !== result.말입력지문 || !sameSnapshot(file, beforeStat);
+          }
+        }
+        if (changed) continue;
+        // 마지막 대조 뒤 · 저장 직전에 전사나 영상이 바뀌었으면 저장만 건너뛰지 않고 구판 결과를 버려 다시 잰다(GA7)
+        if ((inputs && speechInputs(file) !== inputs) || !sameSnapshot(file, beforeStat)) { changed = true; continue; }
+        const 다시잴말 = result.말입력지문 === null;
+        if (save && inputs && !(result.못잼 || []).length && !다시잴말) {
+          // 마지막 대조 뒤 · 기록 직전에 새 렌더로 바뀌었으면 remember가 쓰지 않고 changed를 돌려준다 — 구판 결과는 버리고 다시 잰다(GA4 · GA7)
+          const saved = remember(cacheFile, key, file, result, beforeStat, inputs);
+          if (saved.status === 'changed') { changed = true; continue; }
+          if (saved.status === 'write-error') writeError = saved.error;
+          else observe(file, result, inputs, cacheDir, beforeStat);
+        }
+        break;
+      }
+      if (failed) continue;
+      if (changed) {
+        // 실사 재연(굳음 · 같은판이 고칠 것인 편)에서는 고칠 것이다 — 렌더를 계속 바꿔 굳음 · 같은판 판정을 비켜 가지 못하게(Fable P1). 그 밖은 확인할 것
+        findings.push({ level: live ? FIX : LOOK, code: 'final-cut-changed', where, message: `측정 중 영상이나 전사 입력이 바뀌어 다시 확인이 필요하다 — 렌더 · 받아쓰기가 끝난 뒤 올리기 전 검사를 다시 돌린다(바뀌기 전 결과는 쓰지 않았다${live ? ' · 실사 재연은 굳음 · 같은판을 확인하기 전까지 고칠 것' : ''})` });
         continue;
       }
-      const 다시잴말 = result.말입력지문 === null;
-      if (save && !(result.못잼 || []).length && !다시잴말 && (!result.말입력지문 || (inputs && speechInputs(file) === inputs))) {
-        remember(cacheFile, key, file, result);
-        observe(file, result, inputs);
+      if (writeError) {
+        findings.push({ level: LOOK, code: 'final-cut-unsaved', where, message: `최종본 검사 기록(게시/최종본검사.json)을 못 썼다(${maskPaths(writeError.code || writeError.message || '쓰기 실패')}) — 판정은 이번 측정 그대로다. 다음 검사가 다시 잰다` });
       }
     }
     for (const hit of result.걸림 || []) {
@@ -313,4 +537,4 @@ function finalCutFindings(bundle, videoFiles, { run = runTool, save = true, 관�
   return findings;
 }
 
-module.exports = { finalCutFindings, applies, inWindow, reasonFor, targets, FINAL_FROM, BRANDS, HARD, 까닭관문, 글자까닭올림, 까닭항목, 까닭코드, 끝화면까닭 };
+module.exports = { finalCutFindings, maskPaths, applies, inWindow, reasonFor, targets, FINAL_FROM, BRANDS, HARD, 까닭관문, 글자까닭올림, 까닭항목, 까닭코드, 끝화면까닭 };

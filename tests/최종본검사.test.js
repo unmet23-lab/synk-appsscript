@@ -407,7 +407,12 @@ test('말넘김은 말이 이어지는 자동 경계와 컷표 경계를 짚고,
   const onlyTable = 말검사(video, ['--항목', '말']);
   assert.deepEqual(onlyTable.걸림, []);
   assert.deepEqual(onlyTable.알림.map((n) => n.항목), ['말']);
-  assert.deepEqual(말넘김자리(말검사(말영상(t, 2))), []);
+  // 짧은 발화가 컷 전에 끝나 지나간 것이지, VAD 추론이 실패해 빈 목록이 된 것이 아님을 함께 본다(GA2)
+  const short = 말검사(말영상(t, 2));
+  assert.deepEqual(말넘김자리(short), []);
+  const shortNote = short.알림.find((n) => n.항목 === '말넘김');
+  assert.ok(shortNote && shortNote.못잼 === undefined && shortNote.근거 === 'silero VAD v6' && shortNote.잰경계 === 1, JSON.stringify(short.알림));
+  assert.ok(!short.알림.some((n) => n.못잼), `VAD 실패 · 못잼 알림이 없어야 한다 — ${JSON.stringify(short.알림)}`);
   // 0.5초 경계는 화면만 보면 알 수 없다. 같은 영상 캐시를 읽더라도 새로 준 경계를 반영한다.
   assert.deepEqual(말넘김자리(말검사(video, ['--컷초', '0.5,1'])), [0.5, 1]);
   const sheet = path.join(path.dirname(video), 'cuts.json');
@@ -533,9 +538,11 @@ for items, compare, expected_calls in [
     assert [(h["초"], h["값"]["근거"]) for h in result["걸림"]] == [(1, "받아쓰기 낱말 시각")]
     notes = {n["항목"]: n for n in result["알림"]}
     assert list(notes) == items.split(",")
+    # 외부 예외 원문은 공개 기록에 싣지 않고 형 이름만 남긴다(GA8 · CA1 허용 목록)
+    assert "decode failed" not in json.dumps(result, ensure_ascii=False)
     if "말" in notes:
-        assert "decode failed" in notes["말"]["못잼"] and "건너뛰었다" not in notes["말"]["못잼"]
-    assert ("decode failed" in notes["말넘김"].get("못잼", "")) == compare
+        assert "RuntimeError" in notes["말"]["못잼"] and "건너뛰었다" not in notes["말"]["못잼"]
+    assert ("RuntimeError" in notes["말넘김"].get("못잼", "")) == compare
     assert result["말입력지문"] == (None if expected_calls else "stamp")
 `;
   execFileSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], {
@@ -625,7 +632,17 @@ test('받아쓰기 줄의 실제 낱말 끝을 우선하며 같은 영상에서 
     assert.match(j.알림.find((n) => n.항목 === '말').못잼, /말넘김/);
   }
   // 이미 VAD·낱말 결과가 캐시에 있어도 패키지를 못 부르는 환경이면 같은 알림 한 줄만 남는다.
-  const noPackage = 'import runpy, sys; sys.modules["faster_whisper.vad"] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name="__main__")';
+  // 그 전에 자동 탐색 첫 자리(speech.words.json)에 이 영상 지문이 맞는 온전한 전사가 실제로 있고 채택됨을 확인한다(GA3) — 전사가 없어서 한 줄이 된 것이 아니게
+  write([[word(0.22, 0.9)], [word(1.1, 4.6)]]);
+  const found = spawnSync(py, ['-I', '-X', 'utf8', '-c', [
+    'import importlib.util, json, sys',
+    'spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)',
+    'print(json.dumps(m.transcript_timing(sys.argv[2], None, 5)))',
+  ].join('\n'), tool, video], { encoding: 'utf8' });
+  assert.equal(found.status, 0, found.stderr);
+  assert.deepEqual(JSON.parse(found.stdout), [[[0.22, 0.9], [1.1, 4.6]], null, false], '자동 탐색 경로의 전사를 그대로 채택한다');
+  if (VAD있음) assert.equal(말검사(video).알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각', 'VAD가 있으면 그 전사로 잰다');
+  const noPackage ='import runpy, sys; sys.modules["faster_whisper.vad"] = None; sys.argv = sys.argv[1:]; runpy.run_path(sys.argv[0], run_name="__main__")';
   const missing = spawnSync(py, ['-I', '-X', 'utf8', '-c', noPackage, tool, video, '--항목', '말넘김', '--json'],
     { encoding: 'utf8', env: { ...process.env, SYNK_검사이력: '끔', SYNK_말시각: '' } });
   assert.equal(missing.status, 0, missing.stderr);
@@ -633,6 +650,865 @@ test('받아쓰기 줄의 실제 낱말 끝을 우선하며 같은 영상에서 
   assert.deepEqual(말넘김자리(skipped), []);
   assert.deepEqual(skipped.알림.map((n) => n.항목), ['말']);
   assert.match(skipped.알림[0].못잼, /faster-whisper VAD.*말넘김/);
+});
+
+test('지문이 맞는 전사 내 일부 구간의 낱말 시각 누락 시 VAD가 누락된 경계의 말넘김을 잡는다(GB1)', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const transcript = path.join(path.dirname(video), 'speech.words.json');
+  const save = (words) => fs.writeFileSync(transcript, JSON.stringify({ source_sha256: 영상지문(video), segments: [{ start: 0, end: 5, words }] }));
+  // 1초 경계를 넘는 대사의 낱말만 시각을 비운다. 시각이 남은 앞 낱말은 컷 전에 끝난다
+  save([{ word: '앞', start: 0.2, end: 0.6 }, { word: '넘는' }, { word: '말' }]);
+  const partial = 말검사(video);
+  if (!VAD있음) {
+    assert.deepEqual(말넘김자리(partial), []);
+    return;
+  }
+  assert.deepEqual(말넘김자리(partial), [1], '시각이 남은 일부 낱말만으로 걸림 없이 지나가지 않는다');
+  const note = partial.알림.find((n) => n.항목 === '말넘김');
+  assert.equal(note.근거, '받아쓰기 낱말 시각 + silero VAD v6');
+  assert.equal(note.못잼, undefined);
+  assert.match(partial.걸림[0].글, /silero VAD/);
+  // 모든 낱말에 시각이 있는 온전한 표는 그 표만으로 잰다(기존 계약)
+  fs.writeFileSync(transcript, JSON.stringify({ source_sha256: 영상지문(video), segments: [
+    { start: 0, end: 0.9, words: [{ word: '앞', start: 0.2, end: 0.6 }] }, { start: 1, end: 5, words: [{ word: '뒤', start: 1.1, end: 4.6 }] }] }));
+  const whole = 말검사(video);
+  assert.deepEqual(말넘김자리(whole), []);
+  assert.equal(whole.알림.find((n) => n.항목 === '말넘김').근거, '받아쓰기 낱말 시각');
+});
+
+test('VAD 구현 파일이 바뀌면 모델 바이트와 전사가 같아도 정밀 지문이 달라 옛 캐시를 쓰지 않는다(GB2)', { skip: !그림라이브러리 }, () => {
+  const code = `
+import contextlib, importlib.util, io, os, sys, tempfile, types
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+with tempfile.TemporaryDirectory() as folder:
+    folder = Path(folder)
+    model_file = folder / "vad.onnx"
+    model_file.write_bytes(b"same model bytes")
+    impl = folder / "fake_vad_impl.py"
+    impl.write_text("class FakeVAD:\\n    def __call__(self, pcm):\\n        return []\\n", encoding="utf-8")
+    spec2 = importlib.util.spec_from_file_location("fake_vad_impl", impl)
+    mod = importlib.util.module_from_spec(spec2); sys.modules["fake_vad_impl"] = mod; spec2.loader.exec_module(mod)
+    model = mod.FakeVAD()
+    model.session = types.SimpleNamespace(_model_path=str(model_file))
+    words = [[], None, False]
+    first = m.speech_input_stamp(model, None, words)
+    assert first and first == m.speech_input_stamp(model, None, words), "같은 입력이면 같은 지문"
+    impl.write_text("class FakeVAD:\\n    def __call__(self, pcm):\\n        return [0.9] * (len(pcm) // 512)\\n", encoding="utf-8")
+    second = m.speech_input_stamp(model, None, words)
+    assert second and second != first, "VAD 구현 파일이 바뀌면 지문이 달라진다"
+    # 올리기 전 검사의 로컬 관측 캐시도 구현 파일을 지켜본다
+    os.environ["SYNK_VAD_CACHE_INPUTS"] = "1"
+    err = io.StringIO()
+    with contextlib.redirect_stderr(err):
+        m.speech_input_stamp(model, None, words)
+    assert str(impl) in err.getvalue().replace("\\\\\\\\", "\\\\"), err.getvalue()
+    del os.environ["SYNK_VAD_CACHE_INPUTS"]
+try:
+    from faster_whisper.vad import get_vad_model
+except Exception:
+    pass
+else:
+    assert m.speech_input_stamp(get_vad_model(), None, [[], None, False]), "실제 silero VAD 모델도 지문을 낸다(캐시가 계속 쓰인다)"
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool], { encoding: 'utf8', timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('VAD 모델을 못 열 때 오류 글의 사용자 홈 절대 경로를 알림 · JSON에 남기지 않는다(GB4)', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const code = `
+import contextlib, importlib.util, io, json, sys, types
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+package = types.ModuleType("faster_whisper"); package.__path__ = []
+fake = types.ModuleType("faster_whisper.vad")
+sys.modules["faster_whisper"], sys.modules["faster_whisper.vad"] = package, fake
+for missing in ["C:\\\\Users\\\\홍 길동\\\\AppData\\\\Local\\\\silero_vad_v6.onnx", "/home/someone/.cache/silero_vad_v6.onnx",
+                "/Users/someone/Library/silero_vad_v6.onnx", "\\\\\\\\pc\\\\share\\\\silero_vad_v6.onnx"]:
+    def get_vad_model(missing=missing):
+        raise FileNotFoundError(2, "No such file or directory", missing)
+    fake.get_vad_model = get_vad_model
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert m.main([sys.argv[2], "--항목", "말,말넘김", "--json"]) == 0
+    result = json.loads(output.getvalue())
+    result.pop("파일")   # 영상 경로 자체는 올리기 전 검사가 기록 전에 뺀다
+    text = json.dumps(result, ensure_ascii=False)
+    for secret in ("홍 길동", "someone", "Users", "/home", "AppData", "share"):
+        assert secret not in text, (secret, text)
+    assert "FileNotFoundError" in text and "<경로>/silero_vad_v6.onnx" in text, text
+assert m.mask_paths("open D:/SYNK/out/a.mp4 failed: [Errno 13] '/tmp/x y/b.onnx'") == "open <경로>/a.mp4 failed: [Errno 13] '<경로>/b.onnx'"
+assert m.mask_paths("1/8초 · 3:4 · https://example.com/a") == "1/8초 · 3:4 · https://example.com/a"
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('관문 판은 59.94fps 4.35435초 컷표 경계의 말넘김을 반올림 오차로 앞 컷에 붙이지 않고 뒤 컷에 붙인다(GB5)', { skip: !그림라이브러리 }, () => {
+  const code = `
+import importlib.util, json, sys, tempfile
+from pathlib import Path
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, file); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
+check, gate = load("check", sys.argv[1]), load("gate", sys.argv[2])
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.35435}, {"cut": "C", "t": 6.5}], "end": 8}
+with tempfile.TemporaryDirectory() as folder:
+    sheet = Path(folder) / "cuts.json"
+    sheet.write_text(json.dumps(table), encoding="utf-8")
+    passed = check.컷표컷초(str(sheet))
+assert passed == "4.354,6.500", passed
+fps = check.FPS
+frame = int(round(float(passed.split(",")[0]) * fps))   # 최종본검사 msegs와 같은 셈
+hit = {"항목": "말넘김", "초": round(frame / fps, 2), "끝초": 5.0}
+assert (frame + 0.5) / fps < 4.35435, "장 한가운데가 실제 경계보다 앞선다(예전 판정은 A)"
+times = [(c, *tt) for c, tt in zip("ABC", gate.컷시간(table))]
+assert gate.걸림컷(hit, times, fps) == "B", gate.걸림컷(hit, times, fps)
+assert gate.걸림컷({"항목": "말넘김", "초": 6.5, "끝초": 7}, times, fps) == "C"
+assert gate.걸림컷({"항목": "말넘김", "초": round(103 / fps, 2), "끝초": 5}, times, fps) == "B", "찾은 경계에 합쳐진 3장 안의 컷표 경계"
+assert gate.걸림컷({"항목": "말넘김", "초": 2.0, "끝초": 3}, times, fps) == "A", "컷표 경계에서 먼 찾은 경계는 장 한가운데로"
+assert gate.걸림컷({"항목": "굳음", "초": 4.0, "끝초": 4.3}, times, fps) == "A", "다른 항목은 가운데 시각 그대로"
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, path.join(path.dirname(tool), '영상관문판.py')], { encoding: 'utf8', timeout: 120000 });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('말넘김은 반올림 전 말끝 시각을 0.45초 문턱에 견준다 — 0.25초 컷 · 0.704초 말끝(0.454초)을 잡는다(GB6)', { skip: 없음 }, (t) => {
+  const video = 말영상(t);
+  const code = `
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+probs = [0.9] * 22 + [0.0] * 134   # 32ms 칸 22개 — 말끝 0.704초
+exact = m.speech_runs(probs, join=m.SPEECH_CUT_JOIN, digits=None)
+assert len(exact) == 1 and abs(exact[0][1] - 0.704) < 1e-9, exact
+hits = m.speech_cut_hits([(0, 6), (6, 48)], 24, exact, "silero VAD v6")
+assert [h["초"] for h in hits] == [0.25] and hits[0]["값"]["넘긴초"] == 0.454, hits
+assert m.speech_runs(probs) == [(0.0, 0.7)], "말 표의 표시 형식은 소수 둘째 자리 그대로"
+assert not m.speech_cut_hits([(0, 6), (6, 48)], 24, m.speech_runs(probs, join=m.SPEECH_CUT_JOIN), "VAD"), "반올림한 시각으로는 빠지던 자리"
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (np.asarray(probs, np.float32), None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "0.25", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+assert [h["초"] for h in said] == [0.25], said
+assert said[0]["끝초"] == 0.7 and "0.70초까지 0.454초" in said[0]["글"], said   # 넘긴 길이는 셋째 자리 올림(GA4)
+# 컷표 경계 하나가 그대로 경계가 되면 걸림에 정수 장 · 입력 순번이 실린다(GA5 · GA9)
+assert said[0]["장"] == 6 and said[0]["원본경계순번"] == [0] and said[0]["자동경계"] is False, said
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+const 파이썬 = (code, ...args) => spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, ...args], { encoding: 'utf8', timeout: 120000 });
+
+test('관문 판은 말넘김 컷표 경계를 검사가 실제로 합치는 정수 3장 거리로만 뒤 컷에 붙인다 — 4장 떨어진 경계는 앞 컷(GA1), 정확히 3장은 뒤 컷(GA6)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, json, sys, tempfile
+from pathlib import Path
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, file); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
+check, gate = load("check", sys.argv[1]), load("gate", str(Path(sys.argv[1]).with_name("영상관문판.py")))
+fps = check.FPS
+
+def case(b_start, auto):
+    """컷표 B 시작 b_start · 영상에서 찾은 경계 auto(장) → (검사가 컷표 경계를 합쳤는가, 걸림컷 판정)"""
+    table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": b_start}, {"cut": "C", "t": 7.5}], "end": 9}
+    with tempfile.TemporaryDirectory() as folder:
+        sheet = Path(folder) / "cuts.json"
+        sheet.write_text(json.dumps(table), encoding="utf-8")
+        passed = check.컷표컷초(str(sheet))
+    extra = [int(round(float(x) * fps)) for x in passed.split(",") if x.strip()]   # 최종본검사 msegs와 같은 셈
+    n = int(9 * fps)
+    bounds = [a for a, _ in check.merged_segs([auto], extra, n)]
+    hit = {"항목": "말넘김", "초": round(auto / fps, 2), "끝초": round(auto / fps + 1, 2)}
+    times = [(c, *tt) for c, tt in zip("ABC", gate.컷시간(table))]
+    return extra[0], extra[0] not in bounds, gate.걸림컷(hit, times, fps)
+
+# GA1: B 4.020683초 → 넘긴 4.021초 → 97장, 찾은 경계 93장(4장 앞, 합치지 않음). 부동소수 거리 96.496 − 93 = 3.496이라 예전엔 B에 붙었다
+frame, merged, cut = case(4.020683, 93)
+assert frame == 97 and not merged and abs(4.020683 * fps - 93) <= 3.5, (frame, merged)
+assert cut == "A", cut
+# GA6: B 4.35435초 → 넘긴 4.354초 → 104장, 찾은 경계 101장(정수 3장, 합침). 부동소수 거리 104.504 − 101 = 3.504라 예전엔 A에 붙었다
+frame, merged, cut = case(4.35435, 101)
+assert frame == 104 and merged and abs(4.35435 * fps - 101) > 3.5, (frame, merged)
+assert cut == "B", cut
+# 판정은 검사의 합침과 1장도 어긋나지 않는다 — 컷표 경계 근처 시각 · 앞뒤 6장 안의 찾은 경계를 모두 훑는다
+for k in range(0, 2400, 31):
+    b_start = 4.0 + k / 10000
+    cf = int(round(float(f"{b_start:.3f}") * fps))
+    for auto in range(cf - 6, cf + 7):
+        frame, merged, cut = case(b_start, auto)
+        want = "B" if merged or auto >= frame else "A"
+        assert cut == want, (b_start, auto, frame, merged, cut)
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('말넘김은 정확히 0.45초 넘김을 부동소수 오차로 걸지 않고 0.454초는 건다(GA2)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+end = 350 * 0.032
+assert end - 258 / 24 > m.SPEECH_CUT_SEC, "부동소수로는 0.45를 살짝 넘는다(재현 조건)"
+assert not m.speech_cut_hits([(0, 258), (258, 400)], 24, [(10.0, end)], "VAD"), "정확히 0.45초는 지나간다"
+hits = m.speech_cut_hits([(0, 6), (6, 48)], 24, [(0.0, 0.704)], "VAD")
+assert [h["초"] for h in hits] == [0.25] and hits[0]["값"]["넘긴초"] == 0.454, hits
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('onnxruntime 파일이나 판만 바뀌어도 정밀 지문이 달라지고 관측 목록과 해시 입력이 같은 목록이다(GA3)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import contextlib, importlib.util, io, json, os, sys, tempfile, types
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+with tempfile.TemporaryDirectory() as folder:
+    folder = Path(folder)
+    model_file = folder / "vad.onnx"
+    model_file.write_bytes(b"same model bytes")
+    impl = folder / "fake_vad_impl_ga3.py"
+    impl.write_text("class FakeVAD:\n    pass\n", encoding="utf-8")
+    spec2 = importlib.util.spec_from_file_location("fake_vad_impl_ga3", impl)
+    mod = importlib.util.module_from_spec(spec2); sys.modules["fake_vad_impl_ga3"] = mod; spec2.loader.exec_module(mod)
+    model = mod.FakeVAD()
+    model.session = types.SimpleNamespace(_model_path=str(model_file))
+    ort_file = folder / "onnxruntime_pybind11_state.pyd"
+    ort_file.write_bytes(b"runtime one")
+    ort = types.ModuleType("onnxruntime"); ort.__file__ = str(ort_file); ort.__version__ = "1.0.0"
+    saved = {k: sys.modules.get(k) for k in m.VAD_RUNTIME_MODULES}
+    for k in m.VAD_RUNTIME_MODULES:
+        sys.modules.pop(k, None)
+    sys.modules["onnxruntime"] = ort
+    try:
+        words = [[], None, False]
+        first = m.speech_input_stamp(model, None, words)
+        assert first and first == m.speech_input_stamp(model, None, words)
+        ort_file.write_bytes(b"runtime two")   # ONNX Runtime 파일만 바뀐다(크기 같음)
+        second = m.speech_input_stamp(model, None, words)
+        assert second and second != first, "onnxruntime 파일이 바뀌면 지문이 달라진다"
+        ort.__version__ = "1.0.1"
+        third = m.speech_input_stamp(model, None, words)
+        assert third and third != second, "onnxruntime 판이 바뀌면 지문이 달라진다"
+        files = m.vad_input_files(str(model_file), m.vad_source_files(model))
+        assert str(ort_file) in files and os.path.abspath(m.__file__) in files, files
+        os.environ["SYNK_VAD_CACHE_INPUTS"] = "1"
+        err = io.StringIO()
+        with contextlib.redirect_stderr(err):
+            m.speech_input_stamp(model, None, words)
+        del os.environ["SYNK_VAD_CACHE_INPUTS"]
+        line = [l for l in err.getvalue().splitlines() if l.startswith("SYNK_VAD_CACHE_INPUTS=")][-1]
+        reported = [row[0] for row in json.loads(line.split("=", 1)[1])]
+        assert reported == files, (reported, files)
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('경로 가림은 따옴표 안팎의 O\'Connor · O"Brien 같은 이름에서 끊기지 않고 OSError의 파일 이름도 가린다(GA5)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+cases = {
+    'open "/home/O\'Connor/.cache/silero_vad_v6.onnx" failed': 'open "<경로>/silero_vad_v6.onnx" failed',
+    "open '/home/O\"Brien/a.onnx' failed": "open '<경로>/a.onnx' failed",
+    'open "C:\\Users\\O\'Connor\\AppData\\model.onnx" failed': 'open "<경로>/model.onnx" failed',
+    "open /home/O'Connor/.cache/silero_vad_v6.onnx, again": "open <경로>/silero_vad_v6.onnx, again",
+    "(C:/Users/O'Connor/x y.onnx)": None,   # 공백 뒤는 파일 이름 조각만 남는다 — 사람 이름 · 중간 경로는 없어야 한다
+}
+for text, want in cases.items():
+    got = m.mask_paths(text)
+    for secret in ("O'Connor", 'O"Brien', "Connor", "Brien", ".cache", "AppData", "Users", "/home"):
+        assert secret not in got, (text, got)
+    if want is not None:
+        assert got == want, (text, got)
+for name in ("/home/O'Connor/.cache/silero_vad_v6.onnx", "C:\\Users\\O'Connor\\App Data\\model.onnx", "/home/O\"Brien/a b/a.onnx"):
+    error = FileNotFoundError(2, "No such file or directory", name, None)
+    got = m.mask_paths(error)
+    assert "Connor" not in got and "Brien" not in got and "App Data" not in got and ".cache" not in got, got
+    assert "<경로>/" + name.replace("\\", "/").rsplit("/", 1)[1] in got, got
+    got = m.error_text(error, 400)
+    assert got.startswith("FileNotFoundError: ") and "Connor" not in got and "Brien" not in got, got
+error = OSError(13, "Permission denied", "/home/O'Connor/a.onnx", None, "/home/O'Connor/b.onnx")
+got = m.mask_paths(error)
+assert "Connor" not in got and "<경로>/a.onnx" in got and "<경로>/b.onnx" in got, got
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('말넘김 걸림은 합쳐진 컷표 경계의 입력 순번을 모두 실어 관문 판이 관련 컷 모두에 붙인다(GA5 · GA9)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, json, sys, tempfile
+from pathlib import Path
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, file); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
+check, gate = load("check", sys.argv[1]), load("gate", str(Path(sys.argv[1]).with_name("영상관문판.py")))
+fps = check.FPS
+
+def passed_of(table):
+    with tempfile.TemporaryDirectory() as folder:
+        sheet = Path(folder) / "cuts.json"
+        sheet.write_text(json.dumps(table), encoding="utf-8")
+        return check.컷표컷초(str(sheet))
+
+def attach(table, names, auto, run):
+    """컷표 · 찾은 경계 · 말 구간 하나 → (걸림, 걸림컷들)"""
+    extra = [int(round(float(x) * fps)) for x in passed_of(table).split(",") if x.strip()]   # 최종본검사 extra_frames와 같은 셈
+    n = int(float(table["end"]) * fps)
+    bounds = check.merged_bounds(auto, extra, n)
+    assert [f for f, _, _ in bounds] == [a for a, _ in check.merged_segs(auto, extra, n)][1:], "merged_segs와 같은 경계"
+    hits = check.speech_cut_hits(check.merged_segs(auto, extra, n), fps, [run], "VAD", bounds)
+    times = [(c, *tt) for c, tt in zip(names, gate.컷시간(table))]
+    return hits, [gate.걸림컷들(h, times, fps) for h in hits]
+
+# ① 59.94fps 편집 B=4.020초(96장)가 A 안의 찾은 경계 93장에 합쳐진다 → B(경계 뒤 컷)와 A(경계 앞 컷) 모두
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.020}, {"cut": "C", "t": 7.5}], "end": 9}
+hits, cuts = attach(table, "ABC", [93], (3.0, 5.0))
+assert [(h["장"], h["자동경계"], h["원본경계순번"]) for h in hits] == [(93, True, [0])], hits
+assert cuts == [[("B", False), ("A", True)]], cuts
+# ② X=100장 · B=104장이 모두 찾은 경계 101장에 합쳐진다 → X와 B 모두(B만 다시 검수해도 경고가 남는다)
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "X", "t": 100 / 24}, {"cut": "B", "t": 104 / 24}, {"cut": "C", "t": 7.5}], "end": 9}
+hits, cuts = attach(table, "AXBC", [101], (3.5, 5.0))
+assert [(h["장"], h["원본경계순번"]) for h in hits] == [(101, [0, 1])], hits
+assert cuts == [[("X", False), ("B", False)]], cuts
+# 관문 판 최종본받기 — --컷 B로 B만 고른 다시 검수에서도 B에 말넘김 세부 경고가 붙는다
+with tempfile.TemporaryDirectory() as folder:
+    out = Path(folder)
+    (out / "최종본검사.json").write_text(json.dumps({"fps": fps, "걸림": hits}, ensure_ascii=False), encoding="utf-8")
+    class Done:
+        def wait(self, timeout=None): return 0
+    gate.영상정보 = lambda _p: (160, 90, 24.0, 9.0)
+    숫자, 편항목, 도구, 못함 = {"B": {}}, [], [], []
+    gate.최종본받기(Done(), out, Path("final.mp4"), table, list("AXBC"), 숫자, [], [], 편항목, 도구, 못함)
+    assert 숫자["B"]["최종본"] and 숫자["B"]["최종본"][0].startswith("말넘김 · "), 숫자
+    assert not 편항목 and not 못함, (편항목, 못함)
+    숫자 = {"A": {}, "B": {}}
+    (out / "최종본검사.json").write_text(json.dumps({"fps": fps, "걸림": attach({"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.020}, {"cut": "C", "t": 7.5}], "end": 9}, "ABC", [93], (3.0, 5.0))[0]}, ensure_ascii=False), encoding="utf-8")
+    gate.최종본받기(Done(), out, Path("final.mp4"), {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.020}, {"cut": "C", "t": 7.5}], "end": 9}, list("ABC"), 숫자, [], [], [], [], [])
+    assert 숫자["B"]["최종본"][0].startswith("말넘김 · ") and 숫자["A"]["최종본"][0].startswith("말넘김(경계 앞 컷"), 숫자
+# ③ 컷표 경계끼리 3장 안(96 · 98장) → 한 경계에 두 순번, 찾은 경계가 없으니 앞 컷은 붙지 않는다
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.0}, {"cut": "C", "t": 4.1}, {"cut": "D", "t": 7.5}], "end": 9}
+hits, cuts = attach(table, "ABCD", [], (3.0, 5.0))
+assert [(h["장"], h["자동경계"], h["원본경계순번"]) for h in hits] == [(96, False, [0, 1])] and cuts == [[("B", False), ("C", False)]], (hits, cuts)
+# ④ 같은 장에 떨어진 두 컷
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.0}, {"cut": "C", "t": 4.0}, {"cut": "D", "t": 7.5}], "end": 9}
+hits, cuts = attach(table, "ABCD", [], (3.0, 5.0))
+assert [h["원본경계순번"] for h in hits] == [[0, 1]] and cuts == [[("B", False), ("C", False)]], (hits, cuts)
+# ⑤ 시각 없는 컷(B) 뒤의 순번은 시각 있는 컷만 센다 — 순번 1은 D다(C가 아니다)
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B"}, {"cut": "C", "t": 4.0}, {"cut": "D", "t": 6.0}], "end": 8}
+assert passed_of(table) == "4.000,6.000"
+times = [(c, *tt) for c, tt in zip("ABCD", gate.컷시간(table))]
+assert [(i, c) for i, c, _ in gate.컷표순번(times)] == [(0, "C"), (1, "D")]
+hits, cuts = attach(table, "ABCD", [], (5.5, 7.0))
+assert [h["원본경계순번"] for h in hits] == [[1]] and cuts == [[("D", False)]], (hits, cuts)
+# ⑥ 범위 밖(2 <= e <= n - 2 밖) 컷표 경계는 어디에도 귀속하지 않는다
+assert check.merged_bounds([50], [1, 51, 200], 200) == [(50, True, [1])]
+# ⑦ 옛 결과(원본경계순번 · 장 없음)는 예전 걸림컷 길로 같은 컷에 붙는다
+table = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 4.35435}, {"cut": "C", "t": 6.5}], "end": 8}
+times = [(c, *tt) for c, tt in zip("ABC", gate.컷시간(table))]
+old = {"항목": "말넘김", "초": round(104 / fps, 2), "끝초": 5.0}
+assert gate.걸림컷들(old, times, fps) == [("B", False)] == [(gate.걸림컷(old, times, fps), False)]
+assert gate.걸림컷들({"항목": "굳음", "초": 4.0, "끝초": 4.3}, times, fps) == [("A", False)]
+assert gate.걸림컷들({"항목": "말넘김", "초": 2.0, "끝초": 3, "장": 48, "자동경계": True, "원본경계순번": []}, times, fps) == [("A", False)], "찾은 경계만이면 그 장이 든 컷"
+# merged_bounds의 경계는 예전 merged_segs 셈과 1장도 다르지 않다
+def old_segs(cuts, extra, n):
+    bs = sorted(set(cuts))
+    for e in sorted(set(extra)):
+        if 2 <= e <= n - 2 and all(abs(e - c) > 3 for c in bs):
+            bs.append(e)
+    bs = [0] + sorted(bs) + [n]
+    return [(bs[k], bs[k + 1]) for k in range(len(bs) - 1)]
+import random
+rng = random.Random(7)
+for _ in range(3000):
+    n = rng.randint(10, 120)
+    auto = rng.sample(range(1, n), rng.randint(0, 5))
+    extra = [rng.randint(-2, n + 2) for _ in range(rng.randint(0, 8))]
+    assert check.merged_segs(auto, extra, n) == old_segs(auto, extra, n), (auto, extra, n)
+    bounds = check.merged_bounds(auto, extra, n)
+    kept = sorted(i for _, _, order in bounds for i in order)
+    assert kept == sorted(i for i, e in enumerate(extra) if 2 <= e <= n - 2), (auto, extra, n, bounds)
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('오류 글은 허용 목록으로만 짓고, 따옴표 없는 공백 든 경로 · 한 줄 여러 경로도 파일 이름만 남긴다(GA8 · CA1)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+cases = {
+    r"Load model from C:\Users\Sample Person\AppData\Local\silero_vad_v6.onnx failed": "Load model from <경로>/silero_vad_v6.onnx failed",
+    r"C:\Users\홍 길동\AppData\Local\silero_vad_v6.onnx": "<경로>/silero_vad_v6.onnx",
+    r"a C:\Users\홍 길동\x\a.onnx and D:\Other Man\y z\b.onnx, /home/kim lee/c.onnx end": "a <경로>/a.onnx and <경로>/b.onnx, <경로>/c.onnx end",
+    r"\\pc\share name\x.onnx ok": "<경로>/x.onnx ok",
+    "open D:/SYNK/out/a.mp4 failed: [Errno 13] '/tmp/x y/b.onnx'": "open <경로>/a.mp4 failed: [Errno 13] '<경로>/b.onnx'",
+    "1/8초 · 3:4 · https://example.com/a": "1/8초 · 3:4 · https://example.com/a",
+}
+for text, want in cases.items():
+    assert m.mask_paths(text) == want, (text, m.mask_paths(text))
+# 외부 예외 원문은 싣지 않는다 — 형 이름 · 모듈 이름 · errno/winerror · 파일 이름만
+class NoSuchFile(Exception):
+    pass
+secret = r"Load model from C:\Users\Sample Person\AppData\Local\silero_vad_v6.onnx failed"
+assert m.error_text(NoSuchFile("[ONNXRuntimeError] : 3 : NO_SUCHFILE : " + secret)) == "NoSuchFile"
+assert m.error_text(RuntimeError(secret)) == "RuntimeError"
+assert m.error_text(ModuleNotFoundError("No module named 'faster_whisper'", name="faster_whisper")) == "ModuleNotFoundError: no faster_whisper"
+assert m.error_text(FileNotFoundError(2, "No such file", r"C:\Users\홍 길동\AppData\silero_vad_v6.onnx")) == "FileNotFoundError: [Errno 2] <경로>/silero_vad_v6.onnx"
+assert m.error_text(OSError(13, "denied " + secret, "/home/kim lee/a.onnx", None, r"\\pc\s s\b.onnx")) == "PermissionError: [Errno 13] <경로>/a.onnx <경로>/b.onnx"
+assert m.error_text(OSError(22, secret)) == "OSError: [Errno 22]"
+assert m.error_text(m.SafeError("ffprobe가 영상을 읽지 못했다")) == "SafeError: ffprobe가 영상을 읽지 못했다"
+# VAD 모델을 못 열면 알림 글은 허용 목록 그대로 — 사용자 폴더도, 원문도 남지 않는다
+import contextlib, io, json, types
+package = types.ModuleType("faster_whisper"); package.__path__ = []
+fake = types.ModuleType("faster_whisper.vad")
+def get_vad_model():
+    raise NoSuchFile("[ONNXRuntimeError] : 3 : NO_SUCHFILE : " + secret)
+fake.get_vad_model = get_vad_model
+sys.modules["faster_whisper"], sys.modules["faster_whisper.vad"] = package, fake
+model, why = m.load_vad()
+assert model is None and why == "faster-whisper VAD를 못 불렀다(NoSuchFile)", why
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('VAD 정밀 지문은 onnxruntime 꾸러미의 .py 바이트만 바뀌어도 달라지고, 설치 · 체크아웃 자리와 CRLF/LF가 달라도 같다(GA6 · GA3)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, os, shutil, sys, tempfile, types
+from pathlib import Path
+source = Path(sys.argv[1]).read_bytes()
+
+def build(root):
+    """root 아래에 가짜 faster_whisper · onnxruntime 꾸러미 · 모델을 짓는다(내용은 어디서나 같다)"""
+    (root / "faster_whisper" / "assets").mkdir(parents=True)
+    (root / "faster_whisper" / "__init__.py").write_text("__version__ = '9.9'\n", encoding="utf-8")
+    (root / "faster_whisper" / "vad.py").write_text("class FakeVAD:\n    pass\n", encoding="utf-8")
+    (root / "faster_whisper" / "assets" / "silero_vad_v6.onnx").write_bytes(b"same model bytes")
+    (root / "onnxruntime" / "capi").mkdir(parents=True)
+    (root / "onnxruntime" / "__init__.py").write_text("__version__ = '1.0'\n", encoding="utf-8")
+    (root / "onnxruntime" / "capi" / "onnxruntime_inference_collection.py").write_text("def run(x):\n    return x * 1\n", encoding="utf-8")
+    (root / "onnxruntime" / "capi" / "onnxruntime_pybind11_state.pyd").write_bytes(b"native one")
+    (root / "onnxruntime" / "capi" / "__pycache__").mkdir()
+    (root / "onnxruntime" / "capi" / "__pycache__" / "x.cpython.pyc").write_bytes(b"cache")
+
+def stamp(tool_file, root):
+    spec = importlib.util.spec_from_file_location("check_" + str(abs(hash(str(tool_file)))), tool_file)
+    m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+    for k in list(sys.modules):
+        if k.split(".")[0] in ("faster_whisper", "onnxruntime"):
+            del sys.modules[k]
+    for name in ("faster_whisper", "onnxruntime"):
+        pkg = types.ModuleType(name); pkg.__path__ = [str(root / name)]; pkg.__file__ = str(root / name / "__init__.py"); pkg.__version__ = "1.0"
+        sys.modules[name] = pkg
+    spec2 = importlib.util.spec_from_file_location("faster_whisper.vad", root / "faster_whisper" / "vad.py")
+    vad = importlib.util.module_from_spec(spec2); sys.modules["faster_whisper.vad"] = vad; spec2.loader.exec_module(vad)
+    model = vad.FakeVAD()
+    model.session = types.SimpleNamespace(_model_path=str(root / "faster_whisper" / "assets" / "silero_vad_v6.onnx"))
+    keys = [k for k, _ in m.vad_input_entries(model.session._model_path, m.vad_source_files(model))]
+    files = m.vad_input_files(model.session._model_path, m.vad_source_files(model))
+    return m.speech_input_stamp(model, None, [[], None, False]), keys, files
+
+with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+    a, b = Path(a) / "체크아웃 하나", Path(b) / "other place" / "둘"
+    for root in (a, b):
+        build(root)
+        (root / "tools").mkdir()
+    (a / "tools" / "최종본검사.py").write_bytes(source.replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))   # CRLF 체크아웃
+    (b / "tools" / "최종본검사.py").write_bytes(source.replace(b"\r\n", b"\n"))                          # LF 체크아웃
+    first, keys, files = stamp(a / "tools" / "최종본검사.py", a)
+    assert first, "지문이 나온다"
+    assert "pkg:onnxruntime/capi/onnxruntime_inference_collection.py" in keys and "pkg:onnxruntime/capi/onnxruntime_pybind11_state.pyd" in keys, keys
+    assert "pkg:faster_whisper/vad.py" in keys and "model" in keys and "tool:최종본검사.py" in keys, keys
+    assert not any("__pycache__" in k or ":" in k.split(":", 1)[-1] or "\\" in k or str(a) in k for k in keys), "논리 이름에는 드라이브 · 절대 경로가 없다"
+    assert all(os.path.isabs(f) for f in files) and str(a / "onnxruntime" / "capi" / "onnxruntime_inference_collection.py") in files, files
+    other, _, _ = stamp(b / "tools" / "최종본검사.py", b)
+    assert other == first, "설치 · 체크아웃 자리와 줄끝이 달라도 같은 지문"
+    # GA6: 설치된 onnxruntime의 .py 한 파일 바이트만 바꾼다(크기 같음)
+    target = a / "onnxruntime" / "capi" / "onnxruntime_inference_collection.py"
+    target.write_text("def run(x):\n    return x * 2\n", encoding="utf-8")
+    changed, _, _ = stamp(a / "tools" / "최종본검사.py", a)
+    assert changed and changed != first, "onnxruntime .py 바이트가 바뀌면 지문이 달라진다"
+    (b / "onnxruntime" / "capi" / "onnxruntime_pybind11_state.pyd").write_bytes(b"native two")
+    native, _, _ = stamp(b / "tools" / "최종본검사.py", b)
+    assert native and native != first, "네이티브 파일이 바뀌어도 달라진다"
+    # 32MB를 넘는 네이티브 파일은 크기 · 앞뒤 조각으로 본다
+    big = b / "onnxruntime" / "capi" / "onnxruntime_providers_cuda.dll"
+    with open(big, "wb") as f:
+        f.truncate(33 * 1024 * 1024)
+    s1, _, _ = stamp(b / "tools" / "최종본검사.py", b)
+    with open(big, "r+b") as f:
+        f.seek(33 * 1024 * 1024 - 10); f.write(b"tail")
+    s2, _, _ = stamp(b / "tools" / "최종본검사.py", b)
+    assert s1 and s2 and s1 != s2, "큰 파일의 끝 조각이 바뀌면 달라진다"
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('전사에서 6초대 낱말만 시각이 빠지면 VAD는 그 자리 경계만 보완하고 전사가 확인한 1초 경계에 오탐을 덧씌우지 않는다(GA2)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=8', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=8',
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  // 0.98초에 끝나고 1.02초에 새로 시작한 두 말(전사가 확인) · 6초대 「넷」만 시각이 빠졌다
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), words: [
+    { w: '하나.', s: 0.5, e: 0.98 }, { w: '둘.', s: 1.02, e: 1.6 }, { w: '셋', s: 5.5, e: 5.9 }, { w: '넷' }, { w: '다섯.', s: 7.2, e: 7.5 }] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+assert why is None and compare == [[5.5, 7.2]], (words, why, compare)   # 앞 낱말 「셋」 5.5~5.9초: max(5.5, 5.9 - 0.45)
+# VAD는 0.98~1.02초 쉼을 잇고(1초 경계 오탐) 6.2~7.0초 말이 6.5초 경계를 넘는 것을 본다
+probs = np.asarray([0.9 if (0.5 <= i * 0.032 < 1.6 or 6.2 <= i * 0.032 < 7.0) else 0.0 for i in range(250)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "1,6.5", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+assert [h["초"] for h in said] == [6.5], said
+assert said[0]["값"]["근거"] == "silero VAD v6" and said[0]["원본경계순번"] == [1], said
+note = [n for n in result["알림"] if n["항목"] == "말넘김"][0]
+assert note["근거"] == "받아쓰기 낱말 시각 + silero VAD v6" and "못잼" not in note, note
+# 빠진 자리를 특정할 수 없는 표(dict가 아닌 줄 → gaps에 None)는 예전처럼 모든 경계를 보완한다(CA2)
+from pathlib import Path
+words_file = Path(sys.argv[2]).with_suffix(".words.json")
+saved_words = words_file.read_text(encoding="utf-8")
+table = json.loads(saved_words)
+table.pop("words")
+table["segments"] = [{"text": "하나.", "start": 0.5, "end": 0.98, "words": [{"word": "하나.", "start": 0.5, "end": 0.98}]}, "깨진 줄",
+                     {"text": "다섯.", "start": 7.2, "end": 7.5, "words": [{"word": "다섯.", "start": 7.2, "end": 7.5}]}]
+words_file.write_text(json.dumps(table), encoding="utf-8")
+words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+assert why is None and compare is True and words == [[0.5, 0.98], [7.2, 7.5]], (words, why, compare)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "1,6.5", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+# 자리를 모르니 전사가 확인한 1초 경계도 VAD로 보완한다 — 낱말만으로는 둘 다 걸리지 않는다
+assert [h["초"] for h in said] == [1.0, 6.5] and all(h["값"]["근거"] == "silero VAD v6" for h in said), said
+# 표가 빈 자리 목록(best_gaps == [])만 남겨 자리를 특정할 수 없을 때도 True(모든 경계)다
+real_word_runs = m.word_runs
+def no_gap_runs(rows, flat, dur, gaps=None):
+    runs, count, _complete = real_word_runs(rows, flat, dur, None)
+    return runs, count, False   # 온전하지 않은데 자리를 하나도 못 적었다
+m.word_runs = no_gap_runs
+try:
+    words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+finally:
+    m.word_runs = real_word_runs
+assert why is None and compare is True and words, (words, why, compare)
+words_file.write_text(saved_words, encoding="utf-8")
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('빠진 낱말 바로 앞 낱말 도중의 컷(6.5초 · 앞 낱말 6.2~6.6초 · 다음 낱말 시각 누락)도 VAD 보완 대상이라 말넘김을 잡고, 무관한 1초 경계는 보완하지 않는다(GA1 · CA1)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-left-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=8', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=8',
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), words: [
+    { w: '하나.', s: 0.5, e: 0.98 }, { w: '둘.', s: 1.02, e: 1.6 }, { w: '셋', s: 6.2, e: 6.6 }, { w: '넷' }, { w: '다섯.', s: 7.2, e: 7.5 }] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+assert why is None and compare == [[6.2, 7.2]], (words, why, compare)   # max(연속 발화 시작 6.2, 6.6 - 0.45 = 6.15)
+# 낱말만으로는 6.5초 경계를 못 잡는다 — 앞 낱말은 6.6 - 6.5 = 0.1초만 넘는다
+assert m.speech_cut_hits([(0, 156), (156, 192)], 24, words, "낱말") == []
+# VAD는 0.98~1.02초 쉼을 잇고(1초 경계 오탐) 6.2~7.5초 말이 6.5초 경계를 1초 넘는 것을 본다
+probs = np.asarray([0.9 if (0.5 <= i * 0.032 < 1.6 or 6.2 <= i * 0.032 < 7.5) else 0.0 for i in range(250)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "1,6.5", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+assert [h["초"] for h in said] == [6.5], said
+assert said[0]["값"]["근거"] == "silero VAD v6" and said[0]["원본경계순번"] == [1], said
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('앞 문장이 0.98초에 끝나고 1초 컷 뒤 1.02~1.20초에 새 문장이 시작해 1.20~1.80초 낱말 시각이 빠져도 VAD 보완은 그 연속 발화 시작(1.02초) 앞의 1초 컷을 끌어오지 않는다(GA2)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-span-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=4', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=4',
+    '-t', '4', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), words: [
+    { w: '하나.', s: 0.5, e: 0.98 }, { w: '둘', s: 1.02, e: 1.2 }, { w: '셋' }, { w: '넷.', s: 1.8, e: 2.2 }] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words, why, compare = m.transcript_timing(sys.argv[2], None, 4.0)
+# 왼쪽 = max(연속 발화 시작 1.02, 1.20 - 0.45 = 0.75) = 1.02 — 무조건 0.45초를 넓히면 0.75초라 1초 컷이 끌려온다
+assert why is None and compare == [[1.02, 1.8]], (words, why, compare)
+# VAD는 0.98~1.02초 쉼을 이어 0.5~2.2초를 한 말로 본다 — 1초 컷을 보완 대상에 넣으면 오탐이다
+probs = np.asarray([0.9 if 0.5 <= i * 0.032 < 2.2 else 0.0 for i in range(125)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "1", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+assert said == [], said
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('24fps 136장(5.666667초) 컷 · 앞 낱말 5.5~6.1166초 · 다음 낱말 시각 누락이면 왼쪽 경계를 반올림하지 않아(6.1166 - 0.45 = 5.6666) 136장 컷을 VAD로 잡는다(GA5)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-round-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=8', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=8',
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), words: [
+    { w: '하나.', s: 0.5, e: 0.98 }, { w: '셋', s: 5.5, e: 6.1166 }, { w: '넷' }, { w: '다섯.', s: 7.2, e: 7.5 }] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+assert why is None and len(compare) == 1 and compare[0][1] == 7.2, (words, why, compare)
+assert abs(compare[0][0] - (6.1166 - m.SPEECH_CUT_SEC)) < 1e-12 and compare[0][0] <= 136 / 24, compare   # 반올림했으면 6.117 - 0.45 = 5.667 > 5.666667
+# 낱말만으로는 못 잡는다 — 앞 낱말은 6.1166 - 5.666667 = 0.4499초만 넘는다
+assert m.speech_cut_hits([(0, 136), (136, 192)], 24, words, "낱말") == []
+probs = np.asarray([0.9 if 5.5 <= i * 0.032 < 7.5 else 0.0 for i in range(250)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "5.666667", "--json"]) == 0
+result = json.loads(output.getvalue())
+said = [h for h in result["걸림"] if h["항목"] == "말넘김"]
+assert len(said) == 1 and said[0]["값"]["근거"] == "silero VAD v6" and said[0]["원본경계순번"] == [0], said
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('구간 경계를 넘는 연속 발화(구간1 「셋」 5.5~5.9초 → 구간2 첫 낱말 누락 · 빈 words · words 없음)도 앞 낱말 기준으로 VAD 보완해 24fps 137장 컷을 잡고, 마침표로 끝난 앞 구간은 끌어오지 않는다(GA1 · GA4 · CA1)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-seg-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=8', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=8',
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), segments: [] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+from pathlib import Path
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words_file = Path(sys.argv[2]).with_suffix(".words.json")
+table = json.loads(words_file.read_text(encoding="utf-8"))
+probs = np.asarray([0.9 if 5.5 <= i * 0.032 < 6.6 else 0.0 for i in range(250)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+cut = 137 / 24   # 5.708333초
+def said_at(segments):
+    table["segments"] = segments
+    words_file.write_text(json.dumps(table), encoding="utf-8")
+    words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+    # 낱말만으로는 못 잡는다 — 「셋」은 5.9 - 5.708 = 0.19초만 넘는다
+    assert m.speech_cut_hits([(0, 137), (137, 192)], 24, words, "낱말") == [], words
+    output = io.StringIO()
+    with contextlib.redirect_stdout(output):
+        assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", f"{cut:.6f}", "--json"]) == 0
+    return compare, [h for h in json.loads(output.getvalue())["걸림"] if h["항목"] == "말넘김"]
+first = {"start": 5.0, "end": 5.9, "text": "셋", "words": [{"word": "셋", "start": 5.5, "end": 5.9}]}
+variants = [
+    ({"start": 5.9, "end": 7.5, "text": "넷 다섯", "words": [{"word": "넷"}, {"word": "다섯", "start": 7.2, "end": 7.5}]}, [[5.5, 7.2]]),
+    ({"start": 5.9, "end": 7.5, "text": "넷 다섯", "words": []}, [[5.5, 7.5]]),
+    ({"start": 5.9, "end": 7.5, "text": "넷 다섯"}, [[5.5, 7.5]]),
+]
+for second, expected in variants:
+    compare, said = said_at([first, second])
+    # 왼쪽 = min(구간2 시작 5.9, max(연속 발화 시작 5.5, 5.9 - 0.45)) = 5.5 — 예전에는 구간 시작 5.9라 137장 컷이 빠졌다
+    assert compare == expected, (second, compare)
+    assert len(said) == 1 and said[0]["값"]["근거"] == "silero VAD v6" and said[0]["원본경계순번"] == [0], (second, said)
+# 구간1이 마침표로 끝났으면 구간2(5.95초 시작)의 누락 자리는 구간2 시작부터다 — 앞 구간 컷을 끌어오지 않는다
+ended = dict(first, text="셋.", words=[{"word": "셋.", "start": 5.5, "end": 5.9}])
+compare, said = said_at([ended, {"start": 5.95, "end": 7.5, "text": "넷 다섯", "words": [{"word": "넷"}, {"word": "다섯", "start": 7.2, "end": 7.5}]}])
+assert compare == [[5.95, 7.2]] and said == [], (compare, said)
+# 구간1의 words에는 마침표가 없고 text 끝에만 마침표가 있어도 문장 끝으로 본다(GA3)
+ended_text_only = dict(first, text="셋.", words=[{"word": "셋", "start": 5.5, "end": 5.9}])
+compare, said = said_at([ended_text_only, {"start": 5.9, "end": 7.5, "text": "넷 다섯", "words": [{"word": "넷"}, {"word": "다섯", "start": 7.2, "end": 7.5}]}])
+assert compare == [[5.9, 7.2]] and said == [], (compare, said)
+# 겹치는 두 구간: 앞 구간 발화가 5.68초에 시작하고 뒤 구간 낱말이 5.66~6.00초면 발화 시작을 5.66으로 넓혀 24fps 136장(5.666667초)을 포함한다(GA2)
+overlap_rows = [
+    {"start": 5.68, "end": 5.90, "text": "앞", "words": [{"word": "앞", "start": 5.68, "end": 5.90}]},
+    {"start": 5.66, "end": 7.20, "text": "뒤 누락", "words": [{"word": "뒤", "start": 5.66, "end": 6.00}, {"word": "누락"}]},
+    {"start": 7.20, "end": 7.50, "text": "끝", "words": [{"word": "끝", "start": 7.20, "end": 7.50}]},
+]
+table["segments"] = overlap_rows
+words_file.write_text(json.dumps(table), encoding="utf-8")
+words_ov, why_ov, compare_ov = m.transcript_timing(sys.argv[2], None, 8.0)
+assert why_ov is None and compare_ov == [[5.66, 7.2]], (words_ov, compare_ov)
+assert m.speech_cut_hits([(0, 136), (136, 192)], 24, words_ov, "낱말") == [], words_ov
+output_ov = io.StringIO()
+with contextlib.redirect_stdout(output_ov):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", f"{136 / 24:.6f}", "--json"]) == 0
+said_ov = [h for h in json.loads(output_ov.getvalue())["걸림"] if h["항목"] == "말넘김"]
+assert len(said_ov) == 1 and said_ov[0]["값"]["근거"] == "silero VAD v6" and said_ov[0]["원본경계순번"] == [0], said_ov
+# 시각 있는 낱말이 없던 구간 뒤에서는 낡은 「셋」 시각을 다음 구간으로 넘기지 않는다
+rows = [first, {"start": 5.9, "end": 6.4, "text": "넷"}, {"start": 6.45, "end": 7.5, "text": "다섯", "words": [{"word": "다섯"}]}]
+gaps = []
+m.word_runs(rows, False, 8.0, gaps)
+# text가 빈 문자열이고 words가 빈 목록인 구간이 끼어도 앞 발화 상태를 초기화해 137장 컷을 끌어오지 않는다(GA2)
+compare_empty, said_empty = said_at([first, {"start": 5.9, "end": 5.9, "text": "", "words": []}, {"start": 5.9, "end": 7.5, "text": "넷 다섯", "words": [{"word": "넷"}, {"word": "다섯", "start": 7.2, "end": 7.5}]}])
+assert compare_empty == [[5.9, 7.2]] and said_empty == [], (compare_empty, said_empty)
+assert gaps == [[5.5, 6.4], [6.45, 7.5]], gaps
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('누락 낱말 양옆 시각이 겹치면(앞 6.20~6.52초 · 뒤 6.48~6.90초) 보완 범위 오른쪽을 앞 낱말 원래 끝 6.52초로 지켜 6.50초 컷을 VAD로 잡는다(GA2)', { skip: 없음 }, (t) => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'speech-gap-overlap-'));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const video = path.join(dir, 'gap.mp4');
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=white:s=160x90:r=24:d=8', '-f', 'lavfi', '-i', 'sine=frequency=220:sample_rate=16000:duration=8',
+    '-t', '8', '-c:v', 'libx264', '-c:a', 'aac', video]);
+  fs.writeFileSync(path.join(dir, 'gap.words.json'), JSON.stringify({ source_sha256: 영상지문(video), words: [
+    { w: '하나.', s: 0.5, e: 0.98 }, { w: '셋', s: 6.2, e: 6.52 }, { w: '넷' }, { w: '다섯.', s: 6.48, e: 6.9 }] }));
+  const code = String.raw`
+import contextlib, importlib.util, io, json, sys
+import numpy as np
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+words, why, compare = m.transcript_timing(sys.argv[2], None, 8.0)
+# [min(6.20, 6.48), max(6.48, 6.52)] — 예전에는 [6.20, 6.48]이라 6.50초 컷이 빠졌다
+assert why is None and compare == [[6.2, 6.52]], (words, why, compare)
+assert m.speech_cut_hits([(0, 156), (156, 192)], 24, words, "낱말") == [], words
+probs = np.asarray([0.9 if 6.2 <= i * 0.032 < 7.1 else 0.0 for i in range(250)], np.float32)
+m.load_vad = lambda: ((lambda pcm: pcm), None)
+m.vad_probs = lambda *_a, **_k: (probs, None)
+output = io.StringIO()
+with contextlib.redirect_stdout(output):
+    assert m.main([sys.argv[2], "--항목", "말넘김", "--컷초", "6.5", "--json"]) == 0
+said = [h for h in json.loads(output.getvalue())["걸림"] if h["항목"] == "말넘김"]
+assert [h["초"] for h in said] == [6.5] and said[0]["값"]["근거"] == "silero VAD v6", said
+`;
+  const r = spawnSync(py, ['-I', '-X', 'utf8', '-c', code, tool, video], { encoding: 'utf8', timeout: 120000,
+    env: { ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '' } });
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('정밀 지문은 32MiB 넘는 바인딩도 전체 바이트를 해시해 33MiB 파일의 가운데 1바이트만 바뀌어도 달라진다(GA3 · GA6)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import hashlib, importlib.util, os, sys, tempfile, types
+from pathlib import Path
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+with tempfile.TemporaryDirectory() as folder:
+    folder = Path(folder)
+    model_file = folder / "vad.onnx"
+    model_file.write_bytes(b"same model bytes")
+    impl = folder / "fake_vad_impl_ga6.py"
+    impl.write_text("class FakeVAD:\n    pass\n", encoding="utf-8")
+    spec2 = importlib.util.spec_from_file_location("fake_vad_impl_ga6", impl)
+    mod = importlib.util.module_from_spec(spec2); sys.modules["fake_vad_impl_ga6"] = mod; spec2.loader.exec_module(mod)
+    model = mod.FakeVAD()
+    model.session = types.SimpleNamespace(_model_path=str(model_file))
+    ort_file = folder / "onnxruntime_pybind11_state.pyd"
+    size = 33 * 1024 * 1024
+    with open(ort_file, "wb") as f:
+        f.truncate(size)
+    ort = types.ModuleType("onnxruntime"); ort.__file__ = str(ort_file); ort.__version__ = "1.0.0"
+    saved = {k: sys.modules.get(k) for k in m.VAD_RUNTIME_MODULES}
+    for k in m.VAD_RUNTIME_MODULES:
+        sys.modules.pop(k, None)
+    sys.modules["onnxruntime"] = ort
+    try:
+        words = [[], None, False]
+        first = m.speech_input_stamp(model, None, words)
+        assert first and first == m.speech_input_stamp(model, None, words)
+        assert m._stamp_digest("dist:onnxruntime/x", str(ort_file)) == (size, hashlib.sha256(ort_file.read_bytes()).digest()), "전체 바이트의 SHA-256"
+        with open(ort_file, "r+b") as f:
+            f.seek(16 * 1024 * 1024)
+            f.write(b"\x01")   # 앞뒤 1MiB 밖 가운데 1바이트만(크기 같음)
+        assert os.path.getsize(ort_file) == size
+        second = m.speech_input_stamp(model, None, words)
+        assert second and second != first, "가운데 1바이트만 바뀌어도 지문이 달라진다"
+    finally:
+        for k, v in saved.items():
+            if v is None:
+                sys.modules.pop(k, None)
+            else:
+                sys.modules[k] = v
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('컷표 컷 사이 빈 틈의 자동 경계 말넘김(24fps A 0~2초 · B 5~7초 · C 7~9초 · 3초 경계)은 끝난 A에 붙지 않고 편 단위 경고로 남아 --컷 C 다시 검수에서도 유지된다(GA4)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, json, sys, tempfile
+from pathlib import Path
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, file); mod = importlib.util.module_from_spec(spec); spec.loader.exec_module(mod); return mod
+gate = load("gate", str(Path(sys.argv[1]).with_name("영상관문판.py")))
+fps = 24
+table = {"detail": [{"cut": "A", "t": 0, "dur": 2}, {"cut": "B", "t": 5, "dur": 2}, {"cut": "C", "t": 7, "dur": 2}], "end": 9}
+times = [(c, *tt) for c, tt in zip("ABC", gate.컷시간(table))]
+gap = {"항목": "말넘김", "초": 3.0, "끝초": 3.8, "장": 72, "자동경계": True, "원본경계순번": [], "글": "3.00초 컷 경계에서 말이 넘어간다"}
+assert gate.걸림컷들(gap, times, fps) == [], "빈 틈의 자동 경계는 어느 컷에도 붙지 않는다"
+# 컷 안의 자동 경계는 그대로 그 컷에 붙는다(A 1초 · C 8초)
+assert gate.걸림컷들({**gap, "초": 1.0, "장": 24}, times, fps) == [("A", False)]
+assert gate.걸림컷들({**gap, "초": 8.0, "장": 192}, times, fps) == [("C", False)]
+# 길이가 없는 컷표는 다음 컷 시작이 끝이다 — A 0~5초면 3초 경계는 A다
+loose = {"detail": [{"cut": "A", "t": 0}, {"cut": "B", "t": 5}, {"cut": "C", "t": 7}], "end": 9}
+assert gate.걸림컷들(gap, [(c, *tt) for c, tt in zip("ABC", gate.컷시간(loose))], fps) == [("A", False)]
+with tempfile.TemporaryDirectory() as folder:
+    out = Path(folder)
+    (out / "최종본검사.json").write_text(json.dumps({"fps": fps, "걸림": [gap]}, ensure_ascii=False), encoding="utf-8")
+    class Done:
+        def wait(self, timeout=None): return 0
+    gate.영상정보 = lambda _p: (160, 90, 24.0, 9.0)
+    for 고른 in ({"C": {}}, {"A": {}, "B": {}, "C": {}}):
+        숫자, 편항목, 도구, 못함 = 고른, [], [], []
+        gate.최종본받기(Done(), out, Path("final.mp4"), table, list("ABC"), 숫자, [], [], 편항목, 도구, 못함)
+        assert 편항목 and 편항목[0].startswith("최종본 · 말넘김 · "), (고른, 편항목)
+        assert not any(v.get("최종본") for v in 숫자.values()), 숫자
+        assert not 못함, 못함
+`);
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test('0.45초를 조금 넘긴 말넘김은 글과 값.넘긴초에 0.45초가 아니라 셋째 자리 올림(0.454초 · 0.451초)으로 적는다(GA4)', { skip: !그림라이브러리 }, () => {
+  const r = 파이썬(String.raw`
+import importlib.util, sys
+spec = importlib.util.spec_from_file_location("check", sys.argv[1]); m = importlib.util.module_from_spec(spec); spec.loader.exec_module(m)
+for end, shown in ((0.704, 0.454), (0.7002, 0.451), (0.75, 0.5), (1.85, 1.6)):
+    hits = m.speech_cut_hits([(0, 6), (6, 48)], 24, [(0.0, end)], "VAD")
+    assert len(hits) == 1 and hits[0]["값"]["넘긴초"] == shown, (end, hits)
+    assert f"{shown:.3f}초 이어진다" in hits[0]["글"] and "0.45초 이어진다" not in hits[0]["글"], hits[0]["글"]
+    assert hits[0]["값"]["넘긴초"] > m.SPEECH_CUT_SEC
+assert m.over_seconds(0.4500000001) == 0.451 and m.over_seconds(0.454) == 0.454
+`);
+  assert.equal(r.status, 0, r.stderr);
 });
 
 test('전사 파서는 같은 이름의 영상과 낱말 필드를 형식에 따라 고르고 구간 전체 시각을 제외한다', { skip: !그림라이브러리 }, () => {
@@ -1728,7 +2604,8 @@ test('올리기 전 검사에서 실제 말넘김이 확인할 것으로 보이�
   fs.writeFileSync(motion, 'W, H = 160, 90\ndef pairs(path):\n    return []\n');
   function runGate(speech) {
     const r = spawnSync(process.execPath, [gate, dir, '--링크건너뛰기', '--글자인식건너뛰기', '--오디오청취건너뛰기'],
-      { encoding: 'utf8', timeout: 180000, env: { ...process.env, SYNK_말시각: speech, SYNK_검사이력: '', SYNK_검사편: dir, SYNK_MOTION_PY: motion } });
+      { encoding: 'utf8', timeout: 180000, env: { ...process.env, SYNK_말시각: speech, SYNK_검사이력: '', SYNK_검사편: dir, SYNK_MOTION_PY: motion,
+        SYNK_최종본관문캐시: path.join(dir, '관문캐시') } });   // 관측 캐시를 저장소 .tmp에 쌓지 않는다(GB7)
     assert.equal(r.status, 0, r.stderr || r.stdout);
     return fs.readFileSync(path.join(dir, '게시', '검사이력.jsonl'), 'utf8').trim().split(/\r?\n/).map((s) => JSON.parse(s)).at(-1);
   }
@@ -1750,6 +2627,23 @@ test('올리기 전 검사에서 실제 말넘김이 확인할 것으로 보이�
     assert.deepEqual([fs.statSync(cache).mtimeMs, measured()], [modified, first], '같은 조건이면 저장한 결과를 다시 쓴다');
     assert.ok(!runGate('끔').걸림.some((h) => h.규칙 === 'final-cut-말넘김'), '말 시각을 끄면 지난 올리기 전 검사 캐시에서 걸림을 되살리지 않는다');
   } else assert.deepEqual(hits, []);
+  // VAD가 없는 PC(syntax-check)에서도 말넘김 걸림이 올리기 전 검사까지 「확인할 것」으로 전달 · 표시되는지 본다(GA1).
+  // 이 영상 · 도구 판에 맞춘 측정 기록에 말넘김 한 줄을 두면 Python 없이 그 기록을 읽는다
+  const cacheFile = path.join(dir, '게시', '최종본검사.json');
+  const stat = fs.statSync(video);
+  const toolStamp = createHash('sha1').update(fs.readFileSync(tool)).update(fs.readFileSync(motion)).digest('hex').slice(0, 12);
+  const 말넘김 = { 항목: '말넘김', 초: 1, 끝초: 4.6, 값: { 말시작초: 0.15, 넘긴초: 3.6, 문턱초: 0.45, 근거: '받아쓰기 낱말 시각' },
+    글: '1.00초 컷 경계에서 말이 끝나지 않고 다음 컷으로 넘어간다(점검표 10). 받아쓰기 낱말 시각 기준으로 4.60초까지 3.60초 이어진다.' };
+  fs.writeFileSync(cacheFile, JSON.stringify({ 'speech.mp4': { 바이트: stat.size, 수정: new Date(stat.mtimeMs).toISOString(), 도구: toolStamp,
+    잰때: new Date().toISOString(), 결과: { 걸림: [말넘김], 알림: [{ 항목: '말넘김', 근거: '받아쓰기 낱말 시각', 문턱초: 0.45, 잰경계: 1 }] } } }));
+  const mocked = runGate('');
+  const mockedHits = mocked.걸림.filter((h) => h.규칙 === 'final-cut-말넘김');
+  assert.equal(mocked.결과, '확인', JSON.stringify(mocked));
+  assert.deepEqual(mockedHits.map((h) => h.등급), ['확인']);
+  const shown = JSON.parse(fs.readFileSync(path.join(dir, '게시', '준비.json'), 'utf8')).검사;
+  assert.ok(shown.확인할것.some((s) => s.includes('점검표 10') && s.includes('1.00초 컷 경계')), JSON.stringify(shown));
+  const observation = '말입력-' + createHash('sha256').update(JSON.stringify(path.resolve(video))).digest('hex') + '.json';
+  assert.equal(fs.existsSync(path.join(__dirname, '..', '.tmp', '최종본검사캐시', observation)), false, '이 시험은 저장소 .tmp/최종본검사캐시에 관측 파일을 남기지 않는다');
 });
 
 // ── 흐름(11-16 — 컷 안 탈것 · 배경 움직임, 영상 마감 관문이 「--항목 흐름」으로 부른다) ──

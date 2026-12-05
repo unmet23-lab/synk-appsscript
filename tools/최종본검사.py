@@ -106,6 +106,7 @@
 import argparse
 import hashlib
 import importlib.util
+import inspect
 import json
 import math
 import os
@@ -192,7 +193,7 @@ def probe(path):
     r = subprocess.run(["ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=width,height,r_frame_rate",
                         "-show_entries", "format=duration", "-of", "json", path], capture_output=True, text=True)
     if r.returncode:
-        raise RuntimeError(r.stderr.strip() or "ffprobe 실패")
+        raise SafeError("ffprobe가 영상을 읽지 못했다")   # stderr 원문에는 이 PC 경로가 든다(GA8)
     j = json.loads(r.stdout)
     s = j["streams"][0]
     n, d = (int(x) for x in s["r_frame_rate"].split("/"))
@@ -723,12 +724,31 @@ def frozen_runs(dd, fps, th=FROZEN_DIFF):
 def merged_segs(cuts, extra, n):
     """장 차이로 찾은 경계(cuts)에 컷표 경계(extra, 장 번호)를 합친 (첫 장, 끝 장) 줄 — 3장 안은 하나로(찾은 경계가 이긴다).
     컷표가 낡았어도 한 컷이 둘로 나뉠 뿐이다. 흐름 · 첫머리가 함께 쓴다"""
-    bs = sorted(set(cuts))
-    for e in sorted(set(extra)):
-        if 2 <= e <= n - 2 and all(abs(e - c) > 3 for c in bs):
-            bs.append(e)
-    bs = [0] + sorted(bs) + [n]
+    bs = [0] + [f for f, _, _ in merged_bounds(cuts, extra, n)] + [n]
     return [(bs[k], bs[k + 1]) for k in range(len(bs) - 1)]
+
+
+말넘김합침장 = 3   # 컷표 경계가 이 장 수 안에서 앞선 경계(찾은 경계 · 먼저 들어간 컷표 경계)를 만나면 그 경계로 합친다
+
+
+def merged_bounds(cuts, extra, n):
+    """merged_segs의 안쪽 경계마다 (장, 자동경계, 원본경계순번) — 원본경계순번은 그 경계로 들어오거나 합쳐진 --컷초의 입력 순번(0부터) 목록이다(GA5 · GA9).
+    컷표 경계는 장 순서로 보며, 찾은 경계나 먼저 들어간 컷표 경계와 3장 안이면 버리고 그 순번을 가장 가까운 살아남은 경계(같은 거리면 뒤 경계)에 모은다.
+    같은 장에 떨어진 두 컷표 경계는 한 경계에 두 순번이 든다. 2 <= e <= n - 2 밖이라 버린 경계는 어디에도 귀속하지 않는다."""
+    auto = set(cuts)
+    kept = {c: [] for c in sorted(auto)}
+    by_frame = {}
+    for i, e in enumerate(extra):
+        by_frame.setdefault(e, []).append(i)
+    for e in sorted(by_frame):
+        if not 2 <= e <= n - 2:
+            continue
+        near = [c for c in kept if abs(e - c) <= 말넘김합침장]
+        if near:
+            kept[min(near, key=lambda c: (abs(e - c), -c))].extend(by_frame[e])
+        else:
+            kept[e] = list(by_frame[e])
+    return [(f, f in auto, sorted(set(kept[f]))) for f in sorted(kept)]
 
 
 def small_camera(small):
@@ -778,9 +798,10 @@ def head_freeze(dd, segs, fps, shift, texture=None, th=HEAD_RATIO):
     return sorted(out, key=lambda x: x["비"])
 
 
-def speech_runs(probs, hop=0.032, th=SPEECH_TH, join=SPEECH_JOIN, min_speech=0.1):
+def speech_runs(probs, hop=0.032, th=SPEECH_TH, join=SPEECH_JOIN, min_speech=0.1, digits=2):
     """말 확률 줄(칸 hop초) → 말 구간 [(시작초, 끝초)] 시간 순. 확률이 th 위면 들어가고 th−0.15 아래로 내려가면 나온다.
-    join초보다 짧은 쉼은 한 말로 잇고, min_speech초보다 짧은 조각은 버린다"""
+    join초보다 짧은 쉼은 한 말로 잇고, min_speech초보다 짧은 조각은 버린다. 시각은 소수 digits자리로 내고, digits=None이면 반올림하지 않는다 —
+    말넘김은 반올림 전 시각을 0.45초 문턱에 견준다(0.704초 말끝이 0.70으로 잘려 0.454초 넘김이 빠지지 않게, GB6). 표시 글만 둘째 자리다"""
     out_th = th - 0.15
     runs, on, s = [], False, 0
     for i, p in enumerate(probs):
@@ -797,7 +818,8 @@ def speech_runs(probs, hop=0.032, th=SPEECH_TH, join=SPEECH_JOIN, min_speech=0.1
             merged[-1][1] = b
         else:
             merged.append([a, b])
-    return [(round(a, 2), round(b, 2)) for a, b in merged if b - a >= min_speech]
+    keep = [(a, b) for a, b in merged if b - a >= min_speech]
+    return keep if digits is None else [(round(a, digits), round(b, digits)) for a, b in keep]
 
 
 def _power_db(db, a, b):
@@ -864,6 +886,98 @@ def speech_text(n):
     return out
 
 
+# 오류 글은 게시/최종본검사.json(공개 저장소)에 그대로 남는다. 이 PC 사용자 폴더가 든 절대 경로는 파일 이름만 남기고 가린다(GB4).
+_PATH_HEAD = (r"(?:(?<!\w)[A-Za-z]:[\\/]|\\{2,}(?=[^\\\s])"
+              r"|(?<![\w.:/])/(?:Users|home|tmp|var|private|root|mnt|media|Volumes|opt|srv|run|data|workspace|github)/)")
+# 큰따옴표 경로 안의 작은따옴표(O'Connor)와 작은따옴표 경로 안의 큰따옴표(O"Brien)에서 끊기지 않게 따옴표 종류마다 따로 먼저 가린다(GA5)
+_DQUOTED_PATH = re.compile(r'(")(' + _PATH_HEAD + r'[^"\r\n]*)"')
+_SQUOTED_PATH = re.compile(r"(')(" + _PATH_HEAD + r"[^'\r\n]*)'")
+# 따옴표 없는 경로 — 가운데 마디는 공백을 품을 수 있다(C:\Users\홍 길동\…, Sample Person). 마지막 구분자 뒤 공백 없는 조각까지를 경로로 보고,
+#   마디는 줄끝 · 닫는 괄호 · 쉼표 · 쌍반점 · 큰따옴표 · Windows 이름에 못 쓰는 글자(: < > | * ?)와 다음 경로 머리(공백 뒤)를 넘지 않는다(GA8 · CA1).
+#   이름 안의 작은따옴표(/home/O'Connor/…)에서는 멈추지 않는다. 핵심 방어는 error_text의 허용 목록이고 이 정규식은 이중 방어다
+_SEG_CHAR = r'(?:(?!\s+' + _PATH_HEAD + r')[^\\/\r\n"),;:<>|*?])'
+_BARE_PATH = re.compile(_PATH_HEAD + r'(?:' + _SEG_CHAR + r'*[\\/])*' + r'[^\s\\/"),;:<>|*?]*')
+
+
+def _path_tail(path):
+    name = [part for part in re.split(r"[\\/]+", path) if part]
+    return "<경로>" + (f"/{name[-1]}" if len(name) > 1 else "")
+
+
+def mask_paths(text):
+    """오류 글의 절대 경로(Windows 드라이브 · UNC · /Users · /home · /tmp 따위)를 「<경로>/파일 이름」으로 바꾼다."""
+    if isinstance(text, OSError):   # 예외의 filename · filename2부터 이름만 남긴다 — str()은 repr로 감싸 역슬래시를 겹쳐 쓴다
+        message = str(text)
+        for name in (text.filename, text.filename2):
+            try:
+                name = os.fsdecode(name) if name is not None else None
+            except TypeError:
+                name = None
+            if name:
+                message = message.replace(repr(name), repr(_path_tail(name))).replace(name, _path_tail(name))
+        text = message
+    text = str(text)
+    for quoted in (_DQUOTED_PATH, _SQUOTED_PATH):
+        text = quoted.sub(lambda m: m.group(1) + _path_tail(m.group(2)) + m.group(1), text)
+
+    def bare(m):
+        path = m.group(0)
+        kept = path.rstrip("']}")   # 짝 잃은 닫는 따옴표 · 괄호는 경로 밖으로 돌려준다
+        return _path_tail(kept) + path[len(kept):]
+    return _BARE_PATH.sub(bare, text)
+
+
+def mask_paths_in(value):
+    """알림 · 못잼 줄 안의 모든 글자 값에 mask_paths를 건다(숫자 · 참거짓은 그대로)."""
+    if isinstance(value, str):
+        return mask_paths(value)
+    if isinstance(value, list):
+        return [mask_paths_in(v) for v in value]
+    if isinstance(value, dict):
+        return {k: mask_paths_in(v) for k, v in value.items()}
+    return value
+
+
+class SafeError(RuntimeError):
+    """이 도구가 직접 지은 글만 담는 예외 — 외부 원문이 없어 error_text가 글을 싣는다(경로는 그래도 가린다)."""
+
+
+def _base_name(name):
+    """예외의 filename에서 드라이브 · 폴더를 모두 떼고 파일 이름만. 못 읽으면 None"""
+    try:
+        name = os.fsdecode(name) if name is not None else None
+    except TypeError:
+        return None
+    if not name:
+        return None
+    parts = [p for p in re.split(r"[\\/]+", str(name)) if p and not re.fullmatch(r"[A-Za-z]:", p)]
+    return parts[-1] if parts else None
+
+
+def error_text(e, limit=200):
+    """외부 예외 → 공개 기록에 실어도 되는 글. 원문 str(e)는 싣지 않고 허용한 조각만 잇는다(GA8 · CA1):
+    형 이름 · ImportError.name(모듈 이름) · OSError의 errno/winerror · filename의 파일 이름(폴더 · 드라이브 없이).
+    예: ModuleNotFoundError: no faster_whisper · FileNotFoundError: [Errno 2] <경로>/silero_vad_v6.onnx · NoSuchFile"""
+    name = type(e).__name__
+    if isinstance(e, SafeError):
+        return f"{name}: {mask_paths(str(e))}"[:limit]
+    detail = []
+    module = getattr(e, "name", None) if isinstance(e, ImportError) else None
+    if isinstance(module, str) and re.fullmatch(r"[A-Za-z_][\w.]*", module):
+        detail.append(f"no {module}")
+    if isinstance(e, OSError):
+        winerror = getattr(e, "winerror", None)
+        if isinstance(winerror, int):
+            detail.append(f"[WinError {winerror}]")
+        elif isinstance(e.errno, int):
+            detail.append(f"[Errno {e.errno}]")
+        for filename in (e.filename, e.filename2):
+            base = _base_name(filename)
+            if base:
+                detail.append(_path_tail("x/" + base))
+    return (f"{name}: {' '.join(detail)}" if detail else name)[:limit]
+
+
 def load_vad():
     if os.environ.get("SYNK_말시각") == "끔":
         return None, "SYNK_말시각=끔"
@@ -871,7 +985,7 @@ def load_vad():
         from faster_whisper.vad import get_vad_model
         return get_vad_model(), None
     except Exception as e:  # noqa: BLE001 — 패키지가 없는 PC · CI
-        return None, f"faster-whisper VAD를 못 불렀다({type(e).__name__}: {e})"[:200]
+        return None, f"faster-whisper VAD를 못 불렀다({error_text(e, 400)})"[:200]
 
 
 NO_AUDIO_TRACK = "소리 줄기 없음"
@@ -905,7 +1019,7 @@ def vad_probs(path, model=None, *, timeline=False, previous=None):
     try:
         probs = np.asarray(model(np.pad(x, (0, 512 - len(x) % 512))), np.float32).ravel()
     except Exception as e:  # noqa: BLE001
-        return None, f"VAD 실패({type(e).__name__}: {e})"[:200]
+        return None, f"VAD 실패({error_text(e, 400)})"[:200]
     if previous is not None:
         previous[pcm_digest] = probs
     return probs, None
@@ -1378,20 +1492,99 @@ def word_groups(rows, flat):
         yield {"words": pending}, True
 
 
-def word_runs(rows, flat, dur):
-    """시각을 배정받은 낱말만 쓴다. 누락된 낱말을 넘어 평평한 자료의 두 줄을 잇지 않는다."""
+def _row_time(row, *keys):
+    for key in keys:
+        value = row.get(key)
+        if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0:
+            return float(value)
+    return None
+
+
+def word_runs(rows, flat, dur, gaps=None):
+    """시각을 배정받은 낱말만 쓴다. 누락된 낱말을 넘어 평평한 자료의 두 줄을 잇지 않는다.
+    gaps(목록)를 주면 시각이 빠진 낱말 · 구간 자리에서 VAD로 다시 볼 경계 범위 [왼쪽, 오른쪽]을 반올림 없이 담는다(GA5).
+    왼쪽은 바로 앞 시각 있는 낱말의 끝에서 SPEECH_CUT_SEC 안쪽까지 넓히되(그 낱말 도중의 컷은 낱말 판정이 문턱 아래로 넘긴다, GA1 · CA1),
+    그 낱말이 속한 연속 발화의 시작보다 앞으로는 가지 않는다 — 문장 끝이나 SPEECH_JOIN 넘는 쉼으로 전사가 이미 끊긴 앞 컷을 VAD 오탐에
+    끌어오지 않게(GA2). 앞 낱말이 없으면 구간 시작(없으면 그 앞 낱말 기준 · 0). 오른쪽은 바로 뒤 시각 있는 낱말의 시작(없으면 구간 끝 · 영상 끝)이되,
+    옮기지 않은 앞 낱말 끝보다 앞으로 오지 않는다 — 양옆 낱말 시각이 겹쳐도 그 사이 컷을 놓치지 않게(GA2).
+    연속 발화 상태는 구간 경계를 넘어 잇는다 — 앞 구간 말이 문장 끝 없이 SPEECH_JOIN 안에 다음 구간으로 이어지면 다음 구간 첫 누락 자리의
+    왼쪽도 앞 구간 낱말 기준이다(GA1 · GA4 · CA1). 시각 있는 낱말이 없던 구간 뒤에서는 그 상태를 끊는다.
+    자리를 못 정하는 줄이 있으면 gaps에 None을 넣는다(GA2)."""
     runs = []
     timed = 0
     complete = True
+    last_end = 0.0
+    # 앞 구간에서 넘겨받는 연속 발화 상태 — 구간 경계를 넘는 말도 한 발화로 본다(GA1 · GA4 · CA1)
+    prior_span_start, prior_end, prior_sentence_end = None, None, False
+    prior_left, prior_raw = 0.0, 0.0   # 구간 시작 시각이 없을 때 쓰는 왼쪽 경계(옮긴 값 · 옮기지 않은 앞 낱말 끝)
     for segment, flat_group in word_groups(rows, flat):
         if not isinstance(segment, dict):
             complete = False
+            if gaps is not None:
+                gaps.append(None)
             continue
         has_text = bool(str(segment.get("text") or "").strip())
+        seg_start, seg_end = _row_time(segment, "start", "s"), _row_time(segment, "end", "e")
+        seg_right = seg_end if seg_end is not None else dur
+        # 구간 시작의 왼쪽 경계: 앞 구간 말이 문장 끝 없이 SPEECH_JOIN 안에 이어지면 그 발화의 왼쪽 경계를 그대로 잇는다
+        if seg_start is None:
+            left, raw_left = prior_left, prior_raw
+        elif prior_end is not None and not prior_sentence_end and seg_start - prior_end < SPEECH_JOIN:
+            left = min(seg_start, max(prior_span_start, prior_end - SPEECH_CUT_SEC))
+            raw_left = max(seg_start, prior_end)
+        else:
+            left, raw_left = seg_start, seg_start
+
+        def reset_prior():
+            # 시각 있는 낱말이 없던 구간 — 다음 구간이 낡은 앞 낱말 시각을 끌어오지 않게 끊는다
+            nonlocal prior_span_start, prior_end, prior_sentence_end, prior_left, prior_raw
+            prior_span_start, prior_end, prior_sentence_end = None, None, False
+            prior_left, prior_raw = seg_right, max(seg_right, raw_left)
+
         if not isinstance(segment.get("words"), list):
             if has_text or segment.get("words") is not None:
                 complete = False
+                if gaps is not None:
+                    gaps.append([min(left, seg_right), max(seg_right, raw_left)])
+            reset_prior()
             continue
+        if gaps is not None:
+            intervals = [word_interval(w) for w in segment["words"]]
+            intervals = [iv if iv is not None and iv[0] < dur else None for iv in intervals]
+            span_start, prev_end, sentence_end = prior_span_start, prior_end, prior_sentence_end
+            any_timed = False
+            k = 0
+            while k < len(intervals):
+                if intervals[k] is not None:
+                    start, end = intervals[k]
+                    # 연속 발화: 문장 끝 낱말 뒤나 SPEECH_JOIN 넘는 쉼 뒤에서 새로 시작한다
+                    if span_start is None or sentence_end or start - prev_end >= SPEECH_JOIN:
+                        span_start, prev_end = start, end
+                    else:
+                        span_start = min(span_start, start)
+                        prev_end = max(prev_end, end)
+                    word = segment["words"][k]
+                    sentence_end = str(word.get("word", word.get("w", word.get("text", "")))).rstrip().endswith((".", "!", "?", "。", "！", "？"))
+                    # 왼쪽은 SPEECH_CUT_SEC만큼 옮기고, 오른쪽 끝은 옮기지 않은 앞 낱말 끝을 지킨다 — 양옆 시각이 겹쳐도 그 사이 컷을 놓치지 않게(GA2)
+                    left = max(span_start, min(end, prev_end) - SPEECH_CUT_SEC)
+                    raw_left = prev_end
+                    any_timed = True
+                    k += 1
+                    continue
+                j = k
+                while j < len(intervals) and intervals[j] is None:
+                    j += 1
+                right = intervals[j][0] if j < len(intervals) else seg_right
+                gaps.append([min(left, right), max(right, raw_left)])
+                k = j
+            if not segment["words"] and has_text:
+                gaps.append([min(left, seg_right), max(seg_right, raw_left)])
+            if any_timed:
+                seg_text_end = str(segment.get("text") or "").rstrip().endswith((".", "!", "?", "。", "！", "？"))
+                prior_span_start, prior_end, prior_sentence_end = span_start, prev_end, sentence_end or seg_text_end
+                prior_left, prior_raw = left, raw_left
+            else:
+                reset_prior()
         line = []
         new_sentence = True
         for word in segment["words"]:
@@ -1401,6 +1594,7 @@ def word_runs(rows, flat, dur):
                 if flat_group:
                     new_sentence = True
                 continue
+            last_end = max(last_end, min(interval[1], dur))
             start, end = interval
             timed += 1
             end = min(end, dur)
@@ -1417,7 +1611,7 @@ def word_runs(rows, flat, dur):
 
 def document_runs(entry, dur, source, scope, automatic):
     """시각 오류가 있는 표현은 모든 어절의 글자와 양 끝 시각이 차례로 확인되는 자료로만 바꾼다."""
-    best, best_count = [], 0
+    best, best_count, best_gaps = [], 0, None
     complete_tables, unchecked_tables = [], []
     for key in TRANSCRIPT_FIELDS:
         rows = entry.get(key)
@@ -1429,11 +1623,12 @@ def document_runs(entry, dur, source, scope, automatic):
             unchecked_tables.append(sequence)
             continue
         flat = key != "segments"
-        runs, count, complete = word_runs(rows, flat, dur)
+        gaps = []
+        runs, count, complete = word_runs(rows, flat, dur, gaps)
         if runs and complete:
             complete_tables.append((runs, sequence))
         if count > best_count:
-            best, best_count = runs, count
+            best, best_count, best_gaps = runs, count, gaps
     def covers(required, available):
         # 시계를 확인하지 못했고 어절 글자도 없으면 다른 표에서 같은 발화를 식별할 수 없다.
         remaining = iter(available)
@@ -1443,7 +1638,17 @@ def document_runs(entry, dur, source, scope, automatic):
         if all(covers(required, sequence) for required in unchecked_tables):
             # 글자와 원시 시각이 같아도 미확인 오디오 시계가 밀려 있으면 별개의 발화일 수 있다.
             return runs, bool(unchecked_tables)
-    return ([] if unchecked_tables else best), False
+    if unchecked_tables:
+        return [], False
+    # 온전한 표가 없어 시각이 빠진 낱말이 섞인 표를 쓴다. 빠진 낱말이 컷을 넘는 말이었을 수 있어 낱말만으로 VAD를 생략하지 않는다(GB1).
+    # 빠진 자리를 앞뒤 시각으로 특정할 수 있으면 그 자리 목록을 돌려 VAD 보완을 그 자리와 겹치는 경계에만 건다 — 전사가 온전히 확인한 경계에
+    # VAD 오탐(0.98초에 끝나고 1.02초에 새로 시작한 두 말을 한 말로 이음)을 덧씌우지 않게(GA2). 특정할 수 없으면 True(모든 경계 보완)
+    if not best:
+        return best, False
+    if best_gaps and all(g is not None for g in best_gaps):
+        # 반올림하지 않는다 — 6.1166을 6.117로 올리면 왼쪽 경계가 24fps 136장(5.666667초) 뒤로 밀려 그 컷이 빠진다(GA5)
+        return best, [[a, b] for a, b in best_gaps]
+    return best, True
 
 
 def transcript_timing(mp4, explicit, dur, layout="자동"):
@@ -1490,17 +1695,108 @@ def transcript_runs(mp4, explicit, dur, layout="자동"):
     return runs, reason
 
 
-def report_vad_files(model_path):
-    """올리기 전 검사가 측정 중 바뀐 모델이나 실행 환경을 재사용하지 않게 한다."""
-    modules = ("faster_whisper.vad", "onnxruntime", "onnxruntime.capi.onnxruntime_pybind11_state")
-    paths = [sys.executable, model_path]
-    for name in modules:
-        path = getattr(sys.modules.get(name), "__file__", None)
-        if path:
-            paths.append(path)
+def vad_source_files(model):
+    """불러온 VAD 구현의 소스 파일 — 모델 클래스가 정의된 파일과 그 모듈 파일. 하나라도 못 찾으면 None(식별할 수 없다)."""
     files = []
     try:
-        for path in paths:
+        files.append(inspect.getsourcefile(type(model)))
+        module = sys.modules.get(getattr(type(model), "__module__", None) or "")
+        files.append(getattr(module, "__file__", None))
+    except (TypeError, OSError):
+        return None
+    files = [str(f) for f in files if f]
+    return list(dict.fromkeys(files)) or None
+
+
+VAD_RUNTIME_MODULES = ("faster_whisper.vad", "onnxruntime", "onnxruntime.capi.onnxruntime_pybind11_state")
+VAD_PACKAGES = ("faster_whisper", "onnxruntime")
+VAD_CODE_SUFFIXES = (".py", ".pyd", ".so", ".dll", ".dylib")
+VAD_CHUNK = 4 << 20   # 지문은 모든 파일의 전체 바이트를 이 크기씩 흘려 해시한다(GA3 · GA6)
+TOOL_KEY = "tool:최종본검사.py"
+
+
+def _package_dirs(name):
+    module = sys.modules.get(name)
+    return [str(p) for p in (getattr(module, "__path__", None) or []) if p and os.path.isdir(p)]
+
+
+def _dist_record(name, package_dir):
+    """설치 꾸러미의 dist-info/RECORD 경로 — 그 꾸러미가 지금 불러온 폴더에 설치된 것일 때만. 없으면 None"""
+    import importlib.metadata as metadata
+    for dist_name in dict.fromkeys((name, name.replace("_", "-"))):
+        try:
+            dist = metadata.distribution(dist_name)
+            records = [f for f in (dist.files or []) if f.name == "RECORD" and f.parent.name.endswith(".dist-info")]
+            if not records or not os.path.samefile(os.fspath(dist.locate_file(name)), package_dir):
+                continue
+            record = os.fspath(dist.locate_file(records[0]))
+        except Exception:  # noqa: BLE001 — 꾸러미 정보가 없거나 다른 형식 · 다른 자리 설치
+            continue
+        if os.path.isfile(record):
+            return os.path.abspath(record)
+    return None
+
+
+def vad_input_entries(model_path, sources=()):
+    """VAD 판정에 드는 파일 → [(논리 이름, 절대 경로)]. 지문은 논리 이름만 넣어 체크아웃 · 설치 자리가 달라도 같다(GA3).
+    faster_whisper · onnxruntime 꾸러미는 폴더 아래 모든 .py와 네이티브 파일(.pyd · .so · .dll · .dylib)과 RECORD를 넣는다 —
+    RECORD만 보면 설치 뒤 손댄 onnxruntime_inference_collection.py 같은 실제 바이트 변경을 못 잡는다(GA6)."""
+    entries, seen = [], set()
+
+    def add(key, path):
+        if not path:
+            return
+        path = os.path.abspath(str(path))
+        norm = os.path.normcase(path)
+        if norm not in seen:
+            seen.add(norm)
+            entries.append((key, path))
+
+    add("python", sys.executable)
+    add("model", model_path)
+    packaged = {}
+    for name in VAD_PACKAGES:
+        for package_dir in _package_dirs(name):
+            found = []
+            for root, dirs, files in os.walk(package_dir):
+                dirs[:] = sorted(d for d in dirs if d != "__pycache__")
+                for f in sorted(files):
+                    if f.lower().endswith(VAD_CODE_SUFFIXES):
+                        full = os.path.join(root, f)
+                        found.append((f"pkg:{name}/" + os.path.relpath(full, package_dir).replace(os.sep, "/"), full))
+            for key, full in found:
+                packaged[os.path.normcase(os.path.abspath(full))] = key
+            record = _dist_record(name, package_dir)
+            if record:
+                add(f"dist:{name}/RECORD", record)
+            for key, full in found:
+                add(key, full)
+    for source in sources:
+        full = os.path.abspath(str(source))
+        add(packaged.get(os.path.normcase(full), "src:" + os.path.basename(full)), full)
+    for name in VAD_RUNTIME_MODULES:
+        path = getattr(sys.modules.get(name), "__file__", None)
+        if path:
+            full = os.path.abspath(str(path))
+            add(packaged.get(os.path.normcase(full), f"mod:{name}"), full)
+    add(TOOL_KEY, __file__)
+    return entries
+
+
+def vad_input_files(model_path, sources=()):
+    """VAD 판정에 드는 파일의 절대 경로 — 관측 목록(report_vad_files)과 정밀 지문(speech_input_stamp)이 같은 목록을 쓴다(GA3)."""
+    return [path for _, path in vad_input_entries(model_path, sources)]
+
+
+def vad_runtime_versions():
+    return [[name, str(getattr(sys.modules.get(name), "__version__", ""))] for name in VAD_RUNTIME_MODULES]
+
+
+def report_vad_files(model_path, sources=()):
+    """올리기 전 검사가 측정 중 바뀐 모델이나 실행 환경을 재사용하지 않게 한다. 이 PC 로컬 캐시만 읽으므로 절대 경로를 낸다."""
+    files = []
+    try:
+        for path in vad_input_files(model_path, sources):
             stat = os.stat(path)
             files.append([str(path), str(stat.st_size), str(stat.st_mtime_ns)])
     except OSError:
@@ -1508,32 +1804,68 @@ def report_vad_files(model_path):
     print("SYNK_VAD_CACHE_INPUTS=" + json.dumps(files), file=sys.stderr)
 
 
+def _stamp_digest(key, path):
+    """지문에 넣을 한 파일의 (바이트 수, SHA-256) — 이 도구는 줄끝을 LF로 맞춘다. 나머지는 크기와 상관없이 전체 바이트를 4MiB씩 흘려 해시한다.
+    앞뒤만 보면 33MiB 바인딩의 가운데만 바뀐 판을 같은 판으로 읽는다(GA3 · GA6)."""
+    if key == TOOL_KEY:
+        data = Path(path).read_bytes().replace(b"\r\n", b"\n")
+        return len(data), hashlib.sha256(data).digest()
+    h = hashlib.sha256()
+    size = 0
+    with open(path, "rb") as f:
+        while True:
+            chunk = f.read(VAD_CHUNK)
+            if not chunk:
+                break
+            size += len(chunk)
+            h.update(chunk)
+    return size, h.digest()
+
+
 def speech_input_stamp(model, error, words):
-    """두 캐시에서 같은 VAD 판과 낱말 시각만 재사용한다. 모델 파일을 식별할 수 없어도 측정은 진행한다."""
+    """두 캐시에서 같은 VAD 판과 낱말 시각만 재사용한다. 모델 파일을 식별할 수 없어도 측정은 진행한다.
+    모델 바이트만으로는 VAD 구현(faster_whisper.vad의 확률 계산 · 창 나눔)을 바꿔도 지문이 같아 옛 빈 결과를 다시 쓴다(GB2).
+    그래서 모델 · VAD 구현 · faster_whisper와 onnxruntime 꾸러미 코드 · 판정 코드인 이 파일의 바이트를 논리 이름과 함께 넣는다(GA3 · GA6)."""
     h = hashlib.sha256(json.dumps([error, words]).encode())
     if model is not None:
+        h.update(json.dumps(vad_runtime_versions()).encode())
         model_path = getattr(getattr(model, "session", None), "_model_path", None)
-        if not model_path:
+        sources = vad_source_files(model)
+        if not model_path or not sources:
             return None
         if os.environ.get("SYNK_VAD_CACHE_INPUTS") == "1":
-            report_vad_files(model_path)
+            report_vad_files(model_path, sources)
         try:
-            h.update(Path(model_path).read_bytes())
+            for key, path in vad_input_entries(model_path, sources):
+                size, digest = _stamp_digest(key, path)
+                h.update(key.encode("utf-8", "surrogatepass") + b"|" + str(size).encode() + b":" + digest)
         except OSError:
             return None
     return h.hexdigest()
 
 
-def speech_cut_hits(segs, fps, runs, source):
+def over_seconds(over):
+    """문턱을 넘긴 길이의 표시 값 — 소수 셋째 자리 올림. 0.4502초가 0.45초로 읽혀 「문턱 그대로인데 왜 걸렸나」가 되지 않게(GA4)"""
+    return math.ceil(over * 1000 - 1e-9) / 1000
+
+
+def speech_cut_hits(segs, fps, runs, source, bounds=None, only=None):
+    """컷 경계마다 말이 0.45초 넘게 이어지면 걸림 한 줄. bounds: merged_bounds 결과 — 걸림에 정수 「장」 · 「자동경계」 · 「원본경계순번」을 싣는다.
+    bounds가 없으면 모든 경계를 찾은 경계로 본다. only: 이 장 집합의 경계만 본다(None이면 모두)."""
+    info = {f: (a, list(i)) for f, a, i in (bounds or [])}
     hits = []
     for frame, _ in segs[1:]:
+        if only is not None and frame not in only:
+            continue
         cut = frame / fps
         for start, end in runs:
-            if start < cut and end > cut + SPEECH_CUT_SEC:
-                hits.append({"항목": "말넘김", "초": round(cut, 2), "끝초": round(end, 2),
-                             "값": {"말시작초": round(start, 2), "넘긴초": round(end - cut, 3), "문턱초": SPEECH_CUT_SEC, "근거": source},
+            if start < cut and end - cut > SPEECH_CUT_SEC + 1e-9:   # 350 × 0.032 − 258/24 같은 정확히 0.45초가 부동소수 오차로 걸리지 않게(GA2)
+                shown = over_seconds(end - cut)
+                automatic, order = info.get(frame, (True, []))
+                hits.append({"항목": "말넘김", "초": round(cut, 2), "끝초": round(end, 2), "장": int(frame), "자동경계": bool(automatic), "원본경계순번": order,
+                             "값": {"말시작초": round(start, 2), "넘긴초": shown, "문턱초": SPEECH_CUT_SEC, "근거": source},
                              "글": f"{cut:.2f}초 컷 경계에서 말이 끝나지 않고 다음 컷으로 넘어간다(점검표 10). "
-                                   f"{source} 기준으로 {end:.2f}초까지 {end - cut:.2f}초 이어진다."})
+                                   f"{source} 기준으로 {end:.2f}초까지 {shown:.3f}초 이어진다."})
                 break
     return hits
 
@@ -1556,7 +1888,7 @@ def main(argv=None):
         try:
             o.컷초 = o.컷초 or 컷표컷초(o.컷표)
         except Exception as e:  # noqa: BLE001 — 끝 코드 2로 알린다
-            print(json.dumps({"파일": o.mp4, "오류": f"컷표를 못 읽음: {e}"}, ensure_ascii=False) if o.json else f"컷표를 못 읽음: {e}")
+            print(json.dumps({"파일": o.mp4, "오류": f"컷표를 못 읽음: {error_text(e)}"}, ensure_ascii=False) if o.json else f"컷표를 못 읽음: {error_text(e)}")
             return 2
         if o.항목 == DEFAULT_ITEMS:
             o.항목 = 관문항목
@@ -1566,7 +1898,7 @@ def main(argv=None):
     try:
         w, h, src_fps, dur = probe(o.mp4)
     except Exception as e:  # noqa: BLE001 — 끝 코드 2로 알린다
-        print(json.dumps({"파일": o.mp4, "오류": str(e)}, ensure_ascii=False) if o.json else f"잴 수 없음: {e}")
+        print(json.dumps({"파일": o.mp4, "오류": error_text(e)}, ensure_ascii=False) if o.json else f"잴 수 없음: {error_text(e)}")
         return 2
     speech_stamp = None
     if want & {"말", "말넘김"} or o.말입력지문:
@@ -1596,9 +1928,13 @@ def main(argv=None):
     bounds = [0] + cuts + [n]
     segs = [(bounds[i], bounds[i + 1]) for i in range(len(bounds) - 1)]
 
+    def extra_frames():
+        """--컷초를 입력 순번 그대로 장 번호로 — 순번은 관문 판(영상관문판.py)의 시각 있는 컷표 컷 순번과 1:1이다(GA5 · GA9)"""
+        return [int(round(float(x) * fps)) for x in o.컷초.split(",") if x.strip()]
+
     def msegs():
         """흐름 · 첫머리는 컷표 경계(--컷초)를 더한 덩이로 잰다 — 천 닦기 같은 전환은 장 차이로 못 찾는다. 항목 안에서 불러 --컷초가 틀려도 그 항목만 못잼이다"""
-        return merged_segs(cuts, [int(round(float(x) * fps)) for x in o.컷초.split(",") if x.strip()], n)
+        return merged_segs(cuts, extra_frames(), n)
     t = lambda k: round(k / fps, 2)  # noqa: E731
     hits, notes, failed = [], [], []
 
@@ -1607,7 +1943,7 @@ def main(argv=None):
         try:
             fn()
         except Exception as e:  # noqa: BLE001
-            failed.append({"항목": name, "오류": f"{type(e).__name__}: {e}"[:300]})
+            failed.append({"항목": name, "오류": error_text(e, 300)})
 
     need = set()
     if "같은판" in want:
@@ -1621,7 +1957,7 @@ def main(argv=None):
     try:
         mid = pick(o.mp4, size, need) if need else None
     except Exception as e:  # noqa: BLE001
-        failed.append({"항목": "같은판 · 되풀이", "오류": f"{type(e).__name__}: {e}"[:300]})
+        failed.append({"항목": "같은판 · 되풀이", "오류": error_text(e, 300)})
 
     def _same():
         if "같은판" in want and mid is not None:
@@ -1783,7 +2119,7 @@ def main(argv=None):
                 probabilities, reason = vad_probs(o.mp4, model, timeline=timeline, previous=previous)
                 return (None, reason or "VAD 결과 없음") if probabilities is None else (probabilities, None)
             except Exception as e:
-                return None, f"{type(e).__name__}: {str(e)[:160]}"
+                return None, error_text(e, 200)
 
         if "말" in want or not words:
             probs, why = read_vad(timeline="말" not in want)
@@ -1796,7 +2132,7 @@ def main(argv=None):
                         table = speech_table(speech_runs(probs), db, dur)
                         notes.append({"항목": "말", "모델": "silero VAD v6", **(table or {"말dB": None, "말없는자리": [], "첫말초": None, "꼬리": None})})
                 except Exception as e:
-                    why = f"{type(e).__name__}: {str(e)[:160]}"
+                    why = error_text(e, 200)
             if why:
                 notes.append({"항목": "말", "못잼": why + ("" if words else skip)})
                 if model is not None and why not in (NO_AUDIO_TRACK, SHORT_VAD_AUDIO):
@@ -1808,8 +2144,14 @@ def main(argv=None):
         supplement_error = None
         try:
             source = "받아쓰기 낱말 시각" if words else "silero VAD v6"
-            spans = msegs()
-            found = speech_cut_hits(spans, fps, words, source) if words else []
+            bounds = merged_bounds(cuts, extra_frames(), n)
+            spans = merged_segs(cuts, extra_frames(), n)
+            found = speech_cut_hits(spans, fps, words, source, bounds) if words else []
+            # 전사가 빠진 자리를 특정했으면(GA2) 그 자리와 겹치는 경계만 VAD로 보완한다. True면 모든 경계
+            only = None
+            if isinstance(compare_vad, list):
+                # 왼쪽 a는 word_runs가 이미 앞 낱말 도중(0.45초 안쪽)까지 넓히고 그 낱말의 연속 발화 시작에서 멈춘 값이다(GA1 · GA2 · CA1)
+                only = {f for f, _, _ in bounds if any(a - 1e-9 <= f / fps <= b + 1e-9 for a, b in compare_vad)}
             if compare_vad or paired_vad:
                 probs, why = read_vad(True)
                 if probs is None and not words:
@@ -1822,15 +2164,15 @@ def main(argv=None):
                     return
                 supplement_error = why
             if not words:
-                found = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN), source)
+                found = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN, digits=None), source, bounds)
             elif compare_vad and not supplement_error:
                 try:
-                    vad_hits = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN), "silero VAD v6")
+                    vad_hits = speech_cut_hits(spans, fps, speech_runs(probs, join=SPEECH_CUT_JOIN, digits=None), "silero VAD v6", bounds, only)
                 except Exception as e:
-                    supplement_error = f"{type(e).__name__}: {str(e)[:160]}"
+                    supplement_error = error_text(e, 200)
                 else:
-                    word_cuts = {hit["초"] for hit in found}
-                    found.extend(hit for hit in vad_hits if hit["초"] not in word_cuts)
+                    word_cuts = {hit["장"] for hit in found}
+                    found.extend(hit for hit in vad_hits if hit["장"] not in word_cuts)
                     found.sort(key=lambda hit: hit["초"])
                     source = "받아쓰기 낱말 시각 + silero VAD v6"
             hits.extend(found)
@@ -1843,7 +2185,7 @@ def main(argv=None):
                 note["낱말제외사유"] = word_error
             notes.append(note)
         except (ValueError, OverflowError) as e:
-            notes.append({"항목": "말넘김", "못잼": f"컷 경계를 읽지 못했다({e})"})
+            notes.append({"항목": "말넘김", "못잼": f"컷 경계를 읽지 못했다({error_text(e)})"})
             speech_stamp = None
 
     guard("말", _speech)
@@ -1873,6 +2215,7 @@ def main(argv=None):
 
     guard("굳음", _motion)
 
+    notes, failed = mask_paths_in(notes), mask_paths_in(failed)   # 어떤 항목의 오류 글에도 이 PC 절대 경로를 남기지 않는다(GB4)
     out = {"파일": o.mp4, "길이": round(dur, 2), "fps": fps, "원본fps": round(src_fps, 3), "컷": [t(c) for c in cuts], "걸림": hits, "알림": notes,
            **({"말입력지문": speech_stamp} if want & {"말", "말넘김"} else {}), **({"못잼": failed} if failed else {})}
     if 캐시 and not failed and (speech_stamp or not want & {"말", "말넘김"}):
