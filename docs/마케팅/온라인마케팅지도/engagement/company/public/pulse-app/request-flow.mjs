@@ -2,7 +2,7 @@ import {esc,dropSrcset,aboutDay} from './api.mjs';
 import {t,k,locale,intlLocale,htmlLang} from './i18n.mjs';
 import {localeMenu,offeredLocales,LOCALE_EVENT} from './locale-menu.mjs';
 import {CASTING_MODELS} from './casting-catalog.mjs';
-import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet} from './request-data.mjs';
+import {KINDS,CHANNELS,PACKAGES,slotsFor,WATCH_WORDS,claimText,ACTIONS,WIN,BOLD,NOTICE_KINDS,noticeLabel,noticeOn,VOICES,REFERENCE_POINTS,MODEL_LINES,MODEL_PICKS,STEPS,OLD_STEPS,GROUPS,groupOf,guessGroup,ENDS,FEEL_LABELS,emptyAnswers,photoAdvice,price,DRAFT_FILES_GONE,pkgOf,kindOf,channelText,modelOf,modelList,filesOf,slotCount,briefRows,ratioOf,termsOf,dueDay,revisionNote,PERSONA_SLOTS,isPersonaSlot,PERSONA_KINDS,PERSONA_KEEPS,PERSONA_RELATIONS,PERSONA_CONSENTS,personaKindLabel,sceneSet,hasPage,needOf} from './request-data.mjs';
 import * as reqData from './request-data.mjs';
 const trustItems=({real=false}={})=>typeof reqData.trustGuideFor==='function'?reqData.trustGuideFor({real}):[];
 import {rise,riseAll,sink,revealWords,typeIn,play,ease,reduced} from './motion.mjs';
@@ -217,9 +217,9 @@ const views={
     const main=slots.filter(slot=>!RARE_SLOTS.includes(slot.id)),more=slots.filter(slot=>RARE_SLOTS.includes(slot.id));
     const open=slotsMoreOpen||more.some(slot=>filesOf(a,slot.id).length);
     return ask(step,i,n,t('이것만 보내 주세요'),t('제품 · 로고 · 글자는 AI로 다시 그리지 않고 보내 주신 파일을 그대로 얹어요. 그래서 원본이 중요해요. 지금 없는 건 나중에 보내도 돼요.'),
+      field({bind:'pageUrl',label:t('스마트스토어나 홈페이지, 인스타그램 주소'),value:a.pageUrl,placeholder:'https://',help:t('여기서 볼 수 있는 사진과 설명은 다시 보내지 않으셔도 돼요.'),type:'url',max:1000})+
       `<div class="sx-slots">${main.map(slotView.bind(null,a)).join('')}</div>`+
       (more.length?`<details class="sx-slots-more" data-slots-more data-in${open?' open':''}><summary class="sx-small">${esc(moreLabel(more))}</summary><div class="sx-slots">${more.map(slotView.bind(null,a)).join('')}</div></details>`:'')+
-      field({bind:'pageUrl',label:t('제품 · 서비스 페이지 주소'),value:a.pageUrl,placeholder:'https://',help:t('여기 적힌 내용은 다시 적지 않으셔도 돼요.'),type:'url',max:1000})+
       ((KINDS.find(item=>item.id===a.kind)?.group||'product')==='product'?field({bind:'size',label:t('손에 들면 어느 정도 크기인가요?'),value:a.size,placeholder:t('예) 355ml 캔, 손바닥 안에 들어와요'),max:120}):'')+
       field({bind:'driveUrl',label:t('파일이 크면 드라이브 링크로'),value:a.driveUrl,placeholder:'https://',type:'url',max:1000}));
   },
@@ -321,20 +321,20 @@ function withPersonaRow(a,rows,ctx){
 }
 const approverMore=a=>a.approver==='many'?`<small class="sx-small sx-q-hint">${esc(t('의견을 모아 한 번에 보내 주시면 수정이 크게 줄어요. 컷마다 의견을 모아 보낼 수 있어요.'))}</small>${field({bind:'approverName',label:t('최종 결정하시는 분 · 선택'),value:a.approverName,max:80})}`:'';
 function slotView(a,slot){
-  const files=filesOf(a,slot.id),none=a.slots[slot.id]?.none,label=t(slot.label);
+  const files=filesOf(a,slot.id),need=needOf(a,slot),none=need&&!!a.slots[slot.id]?.none,label=t(slot.label);
   return `<article class="sx-slot ${files.length?'has-file':''} ${none?'is-none':''}" data-slot="${slot.id}" data-in>
     <label class="sx-slot-frame"><input type="file" class="sr" data-file="${slot.id}" accept="${esc(slot.accept)}" aria-label="${esc(t('{label} 파일 고르기',{label}))}" ${slot.multiple?'multiple':''}>${files.length?files.slice(0,3).map(fileThumb).join(''):'<span class="sx-slot-plus" aria-hidden="true">+</span>'}</label>
-    <div class="sx-slot-text"><h3>${esc(label)}<span class="sx-small">${esc(slot.need?t('꼭'):t('있으면'))}</span></h3><p class="sx-small">${esc(t(slot.why))}</p>
+    <div class="sx-slot-text"><h3>${esc(label)}<span class="sx-small">${esc(need?t('꼭'):t('있으면'))}</span></h3><p class="sx-small">${esc(t(slot.why))}</p>
       <div class="sx-small sx-slot-status" data-status="${slot.id}">${slotStatus(a,slot)}</div>
       ${files.length?`<ul class="sx-slot-files">${files.map((file,i)=>`<li class="sx-small"><span>${esc(file.fileName)}</span>${file.uploading?'':retryable.has(file)?`<span class="sx-slot-file-act"><button type="button" class="sx-link" data-do="retryfile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 다시 올리기',{name:file.fileName}))}">${esc(t('다시 올리기'))}</button>${`<button type="button" class="sx-link" data-do="removefile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 지우기',{name:file.fileName}))}">${esc(t('지우기',null,'file'))}</button>`}</span>`:`<button type="button" class="sx-link" data-do="removefile" data-slot-id="${slot.id}" data-at="${i}" data-key="${fileKey(file)}" aria-label="${esc(t('{name} 지우기',{name:file.fileName}))}">${esc(t('지우기',null,'file'))}</button>`}</li>`).join('')}</ul>`:''}
       ${slot.note?`<input class="sx-slot-note" data-bind="useNote" value="${esc(a.useNote)}" maxlength="200" placeholder="${esc(t(slot.note))}" aria-label="${esc(t('{label} 한 줄로 적기',{label}))}">`:''}
-      ${slot.need?`<button type="button" class="sx-chip is-small ${none?'is-on':''}" data-do="none" data-id="${slot.id}" aria-pressed="${none?'true':'false'}">${esc(t('지금 없어요'))}</button>`:''}
+      ${need?`<button type="button" class="sx-chip is-small ${none?'is-on':''}" data-do="none" data-id="${slot.id}" aria-pressed="${none?'true':'false'}">${esc(t('지금 없어요'))}</button>`:''}
     </div></article>`;
 }
 const fileThumb=file=>file.preview?`<img src="${esc(file.preview)}" alt="${esc(file.fileName)}">`:`<span class="sx-slot-doc sx-no">${esc((file.fileName.split('.').pop()||'FILE').toUpperCase().slice(0,4))}</span>`;
 function slotStatus(a,slot){
   const files=filesOf(a,slot.id);
-  if(a.slots[slot.id]?.none)return `<i class="sx-led is-wait"></i>${esc(t('나중에 보내 주세요. 받기 전까지는 자리만 잡아 둘게요.'))}`;
+  if(needOf(a,slot)&&a.slots[slot.id]?.none)return `<i class="sx-led is-wait"></i>${esc(t('나중에 보내 주세요. 받기 전까지는 자리만 잡아 둘게요.'))}`;
   if(!files.length)return '';
   // 올리는 중인 줄 → 실패한 줄 → 마지막 줄 차례로 말한다(최종 검수 F5 — 실패한 앞 줄을 다시 올릴 때도 진행 · 실패 까닭이 보이게).
   const last=files.find(file=>file.uploading)||[...files].reverse().find(file=>file.error)||files[files.length-1];
@@ -402,7 +402,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   // 듣개는 이 화면과 함께 사라지는 래퍼에 건다. root는 앱 전체가 다시 쓰는 칸이라 여기에 걸면 다시 그릴 때마다 겹친다.
   const host=root.querySelector('.sx-q'),$=selector=>host.querySelector(selector),form=$('[data-ask]'),mon=$('[data-mon]'),lines=$('[data-lines]');
   // 세 막의 손님 상태(서버로 보내지 않는다): 고른 갈래(제품은 업종을 고르기 전까지 kind가 비어 있다) · 갈래 추천 · 같은 이름 알림 · 달력 쪽.
-  const view={group:groupOf(a.kind)?.id||'',peek:'',guess:{},sameName:'',nameOk:false,page:0};
+  const view={group:groupOf(a.kind)?.id||'',peek:'',guess:{},sameName:'',nameOk:false,page:0,hadPage:hasPage(a)};
   const blobs=new Set();
   const step=()=>steps[index];
   const say=text=>{$('[data-live]').textContent=text;};
@@ -444,6 +444,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     $('.sx-q-screen').setAttribute('aria-label',s.id==='model'?t('모델 고르기'):t('미리 보기'));
     showError('');
     if(s.id==='who'||s.id==='review')defaultContactLocale();
+    if(s.id==='files')view.hadPage=hasPage(a);
     host.dataset.act=String(s.act||1);
     form.innerHTML=views[s.id](a,s,index,steps.length,{...ctx,hasModel,group:view.group,guess:view.guess,sameName:view.sameName,page:view.page,seat:s.id==='when'?backend.seat:null});
     if(index===seatAt&&backend.seat&&s.id!=='when')(form.querySelector('.sx-q-lead')||form.querySelector('[data-title]'))?.insertAdjacentHTML('afterend',`<p class="sx-small sx-q-seat" data-seat data-in>${esc(seatText(backend.seat))}</p>`);
@@ -469,7 +470,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
   const missing=()=>!a.name?{step:'name',bind:'name',text:k('광고할 것의 이름을 알려 주세요')}:!(a.contactName&&(a.email||a.phone))?{step:'who',bind:a.contactName?'email':'contactName',text:k('성함과 연락받을 곳을 알려 주세요')}:!(a.consent&&a.rights)?{step:'review',bind:a.consent?'rights':'consent',text:k('동의 칸을 확인해 주세요')}:null;
   function updateNext(){
     const gap=step().id==='review'?missing():null;
-    const id=step().id,later=id==='files'&&slotsFor(a.kind).some(slot=>slot.need&&!filesOf(a,slot.id).length&&!a.slots[slot.id]?.none);
+    const id=step().id,later=id==='files'&&slotsFor(a.kind).some(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length&&!a.slots[slot.id]?.none);
     $('[data-next-label]').textContent=id==='review'?(gap?t(gap.text):t('의뢰서 보내기')):id==='more'&&a.finish!=='custom'?t('추천대로 할게요'):later?t('나중에 보낼게요'):t('다음',null,'step');
     $('[data-do="next"]').classList.toggle('is-gap',!!gap);
   }
@@ -682,6 +683,15 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     try{const {preview,...stored}=await backend.upload(id,file,progress=>{entry.progress=progress;updateSlotStatus(id);});Object.assign(entry,stored,{uploading:false});if(preview&&!entry.preview)entry.preview=preview;}
     catch(error){entry.uploading=false;entry.error=error.message||t('올리지 못했어요. 다시 시도해 주세요.');if(canRetry(error))retryable.set(entry,file);}
   }
+  // 주소 칸을 고치는 동안 사진 칸의 「꼭 · 있으면」을 제자리에서 다시 그린다(주소 칸 초점은 그대로).
+  function redrawNeeds(){
+    const now=hasPage(a);
+    if(now===view.hadPage)return;
+    view.hadPage=now;
+    if(step().id!=='files')return;
+    slotsFor(a.kind).filter(slot=>slot.need&&slot.kind==='photo').forEach(redrawSlot);
+    updateNext();
+  }
   function redrawSlot(slot){
     const old=form.querySelector(`[data-slot="${slot.id}"]`);if(!old)return;
     // 그 칸 안에서 손님 초점이 있던 자리(글 칸 data-bind · 파일 고르기 data-file · 칩 · 줄 단추 data-do)는 새 칸의 같은 자리로 옮긴다 — 글 칸은 커서까지(최종 검수 F1 · Q1, 다시 그리기가 손님 초점을 없애지 않게).
@@ -762,6 +772,7 @@ export function mountRequestFlow(root,{backend,onRoom,onExit}){
     if(bind==='name'&&view.sameName){view.sameName='';form.querySelector('[data-same-name]')?.remove();}
     if(bind==='screenText'||bind==='oneThing'||bind==='name')updateCopy();
     if(bind==='noticeText')updateNoticeLine();
+    if(bind==='pageUrl')redrawNeeds();
     if(step().id==='review')updateNext();
     if(!['consent','rights'].includes(bind))renderSlateSoon();
     saved();

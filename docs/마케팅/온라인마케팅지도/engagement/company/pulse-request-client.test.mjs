@@ -99,7 +99,8 @@ test('the brief shows what was written instead of files, and every reference tha
   assert.ok(row({},'받은 자료').missing,'nothing yet says so');
   const written=row({kind:'food',pageUrl:'https://example.com/a',driveUrl:'https://example.com/d',useNote:'뚜껑을 돌려요'},'받은 자료');
   assert.equal(written.missing,'','a link or a line is not 「nothing yet」');
-  assert.match(written.value,/제품 페이지 · 드라이브 링크 · 쓰는 모습 설명 · 아직 없음: 제품 정면 사진/);
+  assert.match(written.value,/제품 페이지 · 드라이브 링크 · 쓰는 모습 설명 · 아직 없음: 로고 파일$/,'주소에서 볼 수 있는 사진 칸은 「아직 없음」에서 빠진다');
+  assert.match(row({kind:'food',driveUrl:'https://example.com/d'},'받은 자료').value,/아직 없음: 제품 정면 사진/,'주소가 없으면 사진 칸이 남는다');
   assert.match(row({kind:'food',slots:{front:{files:[{id:'a'},{id:'b'}]}}},'받은 자료').value,/^파일 2개 · 아직 없음: /);
   const reference=row({refs:[{url:'',points:['색감 · 빛'],why:''},{url:'https://youtu.be/x',points:[],why:'끝 장면'}]},'참고 광고');
   assert.equal(reference.missing,'');assert.equal(reference.value,'색감 · 빛 / https://youtu.be/x · 끝 장면');

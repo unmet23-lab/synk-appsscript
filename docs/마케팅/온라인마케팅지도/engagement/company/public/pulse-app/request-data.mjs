@@ -197,6 +197,10 @@ export const MODEL_PICKS=Object.freeze({
 // 손님이 적은 제품 주소 다듬기: http(s) 주소만 받는다. 「smartstore.naver.com/…」처럼 앞을 뺀 주소는 https://를 붙이고, 빈칸 · 띄어 쓴 글 · 주소가 아닌 글 · 아이디와 비밀번호가 든 주소는 버린다.
 // 넘기는 값은 적은 글자 그대로다(서버도 의뢰서 주소를 적은 그대로 두고 보낼 때 다듬는다). 한글을 %로 바꾸면 몇 배로 길어져 서버의 1000자 한도를 넘는다.
 export const startUrlOf=value=>{const text=String(value||'').trim();if(!text||text.length>1000||/\s/.test(text))return '';const raw=/^https?:\/\//i.test(text)?text:/^[\w-]+(\.[\w-]+)+([/?#]\S*)?$/.test(text)?`https://${text}`:'';if(!raw||raw.length>1000)return '';try{const url=new URL(raw);return /^https?:$/.test(url.protocol)&&url.hostname.includes('.')&&!url.username&&!url.password?raw:'';}catch{return '';}};
+// 스마트스토어 · 홈페이지 · 인스타그램 주소를 적었으면, 거기서 볼 수 있는 사진 칸은 「꼭」이 아니라 「있으면」이다.
+// 로고 · 앱 화면처럼 원본 파일을 그대로 얹는 칸은 주소가 있어도 「꼭」이다.
+export const hasPage=a=>!!startUrlOf(a?.pageUrl);
+export const needOf=(a,slot)=>!!slot?.need&&!(slot.kind==='photo'&&hasPage(a));
 // 권리와 안전 안내(2026-12-04): 첫 고객이 맡기기 전에 가장 많이 물어보는 다섯 가지. 첫 화면 1쪽 다이얼로그와 의뢰서 확인 단계가 같이 쓴다.
 // 실제 인물 출연 스위치(real)가 꺼져 있으면 「실존 인물을 닮게 만드는 요청은 받지 않아요」와 같은 기준으로 안내한다.
 const MODEL_RIGHTS_VIRTUAL=k('SYNK 창업자 본인 기반 모델(유호)을 뺀 기본 출연 인물은 가상 모델이라 초상권 문제 없이 쓰실 수 있어요. 실존 인물을 닮게 만드는 요청은 받지 않아요. 동종 업계 중복 노출을 피하고 싶으시면 계약하기 전에 일정 기간 전용 사용을 협의하실 수 있어요.');
@@ -286,7 +290,7 @@ export const slotCount=a=>Object.entries(a.slots).reduce((sum,[id,slot])=>isPers
 // 의뢰서 한 장. 비어 있으면 막지 않고, 없으면 어떻게 하는지를 그 자리에 쓴다.
 export function briefRows(a){
   // 줄 이름(key)과 빈칸 안내(missing)는 한국어 키 그대로 두고 그리는 자리에서 번역한다(내부 확인이 그 글로 견준다). 값의 고정 낱말은 여기서 번역한다.
-  const pkg=pkgOf(a),slots=slotsFor(a.kind),missing=slots.filter(slot=>slot.need&&!filesOf(a,slot.id).length).map(slot=>t(slot.label));
+  const pkg=pkgOf(a),slots=slotsFor(a.kind),missing=slots.filter(slot=>needOf(a,slot)&&!filesOf(a,slot.id).length).map(slot=>t(slot.label));
   const win=WIN.find(item=>item.id===a.win)?.label||(a.win==='ask'?k('맡길게요'):'');
   const fileCount=slotCount(a),written=[a.pageUrl&&k('제품 페이지'),a.driveUrl&&k('드라이브 링크'),a.useNote&&k('쓰는 모습 설명')].filter(Boolean).map(text=>t(text));
   const refs=(a.refs||[]).map(ref=>[ref.url,(ref.points||[]).map(point=>t(point)).join(', '),ref.why].filter(Boolean).join(' · ')).filter(Boolean).join(' / ');
