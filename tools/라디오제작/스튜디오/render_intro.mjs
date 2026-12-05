@@ -2,7 +2,10 @@
 // SYNK 브리핑 7.2초 브랜드 인트로 렌더러(회차마다 재사용).
 //   node tools/라디오제작/스튜디오/render_intro.mjs --title "<회차 쟁점>" --subtitle "<질문 부제>" --out <intro.mp4>
 //        [--chapter "오늘의 브리핑"] [--audio-out <ident.wav>] [--stills 36:a.png,105:b.png] [--studio-dir <dir>]
-// 만드는 것: 1920×1080 30fps 216프레임 H.264(yuv420p) + 48kHz 스테레오 AAC(사운드 아이덴트) MP4, 그리고 아이덴트 WAV.
+//        [--narration <문구> | --no-narration | --narration-required] [--narration-wav <경로>] [--kicker <문구>] [--tag-main <문구>] [--tag-sub <문구>]
+// 만드는 것: 1920×1080 30fps 216프레임 H.264(yuv420p) + 48kHz 스테레오 AAC MP4, 그리고 인트로 소리 WAV.
+// 인트로 소리는 사운드 아이덴트 위에 심야 라디오 앵커 나레이션(일레븐랩스 v4, intro_narration.mjs)을 0.35~0.40초부터 얹은 것이다.
+// 키가 없으면(narration='auto') 예전처럼 아이덴트만 쓴다.
 // 끝 14프레임(202~215)은 dolly_wide_to_lock.mp4의 첫 14프레임(없으면 studio_wide_dark.jpg)으로 완전히 넘어가므로,
 // 돌리를 6.75초(introOffsetSec)에 0.45초 크로스디졸브로 이어 붙여도 이중 잔상이 생기지 않는다.
 import fs from 'node:fs';
@@ -13,10 +16,15 @@ import { spawn, spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
 import { runFfmpeg, ffmpegBin, assertWhitelisted, inputArgs } from '../lib/공용.mjs';
 import { resolveStudioAssets, REPO_ROOT, STUDIO_HERE } from './경로.mjs';
+import { readElevenLabsKey, buildIntroNarrationText, synthesizeIntroNarration, fitNarrationWav, mixIntroAudio } from './intro_narration.mjs';
 
 export const INTRO_FRAMES = 216;
 export const INTRO_FPS = 30;
 export const INTRO_HEAD_FRAMES = 14;
+export const DEFAULT_KICKER = 'AI 시대 트렌드 분석';
+export const DEFAULT_TAG_MAIN = 'AI 시대 트렌드 분석';
+export const DEFAULT_TAG_SUB = '복잡한 쟁점을 두 시선으로 선명하게';
+const NARRATION_VALUES = ['auto', true, false];
 const CHROME_CANDIDATES = [process.env.CHROME_PATH, 'C:/Program Files/Google/Chrome/Application/chrome.exe', 'C:/Program Files (x86)/Google/Chrome/Application/chrome.exe'].filter(Boolean);
 const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.svg': 'image/svg+xml', '.woff2': 'font/woff2', '.ttf': 'font/ttf', '.otf': 'font/otf', '.png': 'image/png', '.jpg': 'image/jpeg', '.css': 'text/css' };
 
@@ -50,11 +58,18 @@ export function buildIntroIdent({ outWav, ffmpeg = ffmpegBin(), python = process
 
 /**
  * 회차 브랜드 인트로를 굽는다.
+ * narration: 'auto'(키가 있으면 나레이션, 없으면 아이덴트만) | true(없으면 오류) | false(아이덴트만).
+ * narrationText를 주면 그 문구를, narrationWav를 주면 그 음성을 쓴다(길이는 인트로에 맞춘다).
  * @param {{ title: string, subtitle?: string, chapterLabel?: string, outMp4: string, audioOutWav?: string|null,
- *           studioAssets?: ReturnType<typeof resolveStudioAssets>, ffmpeg?: string, stills?: Array<[number,string]>|null }} o
+ *           studioAssets?: ReturnType<typeof resolveStudioAssets>, ffmpeg?: string, stills?: Array<[number,string]>|null,
+ *           narration?: 'auto'|boolean, narrationText?: string|null, narrationWav?: string|null, kicker?: string, tagMain?: string, tagSub?: string,
+ *           synthesizeImpl?: typeof synthesizeIntroNarration, hasKeyImpl?: () => boolean }} o
  */
-export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '오늘의 브리핑', outMp4, audioOutWav = null, studioAssets = null, ffmpeg = ffmpegBin(), stills = null }) {
+export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '오늘의 브리핑', outMp4, audioOutWav = null, studioAssets = null, ffmpeg = ffmpegBin(), stills = null,
+  narration = 'auto', narrationText = null, narrationWav = null, kicker = DEFAULT_KICKER, tagMain = DEFAULT_TAG_MAIN, tagSub = DEFAULT_TAG_SUB,
+  synthesizeImpl = synthesizeIntroNarration, hasKeyImpl = () => !!readElevenLabsKey() }) {
   if (!title) throw new Error('인트로 제목(title)이 필요합니다.');
+  if (!NARRATION_VALUES.includes(narration)) throw new Error(`narration은 'auto' · true · false 중 하나입니다: ${narration}`);
   if (!outMp4 && !stills) throw new Error('outMp4가 필요합니다.');
   const assets = studioAssets || resolveStudioAssets();
   if (!assets.files.studioWideDark) throw new Error(`studio_wide_dark.jpg를 찾지 못했습니다(찾은 폴더: ${assets.dirs.join(' → ')}).`);
@@ -70,13 +85,46 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
       headSource = 'dolly';
     }
     const params = {
-      title, subtitle, chapterLabel,
+      title, subtitle, chapterLabel, kicker, tagMain, tagSub,
       wideUrl: '/__studio/studio_wide_dark.jpg',
       headUrls: headDir ? [...Array(INTRO_HEAD_FRAMES).keys()].map((k) => `/__head/${String(k).padStart(2, '0')}.png`) : [],
     };
-    // 2) 아이덴트 소리
+    // 2) 인트로 소리: 아이덴트 → (나레이션을 얹어) 정확히 7.200초
     const identWav = audioOutWav || path.join(tmp, 'intro_ident.wav');
-    const ident = stills ? null : buildIntroIdent({ outWav: identWav, ffmpeg });
+    let ident = null; let narrationInfo = { enabled: false, reason: stills ? 'stills' : 'off' };
+    if (!stills) {
+      const rawIdentWav = path.join(tmp, 'intro_ident_raw.wav');
+      ident = buildIntroIdent({ outWav: rawIdentWav, ffmpeg });
+      let vo = null;
+      if (narration !== false) {
+        const voWav = path.join(tmp, 'intro_vo.wav');
+        if (narrationWav) {
+          if (!fs.existsSync(narrationWav)) throw new Error(`나레이션 음성 파일이 없습니다: ${narrationWav}`);
+          const fit = fitNarrationWav({ rawWav: narrationWav, outWav: voWav, ffmpeg });
+          vo = { ...fit, text: null, source: 'file', cached: false, characterCost: 0 };
+        } else if (hasKeyImpl()) {
+          const text = buildIntroNarrationText({ title, subtitle, narrationText });
+          try {
+            const r = await synthesizeImpl({ text, outWav: voWav, ffmpeg });
+            vo = { ...r, source: 'elevenlabs' };
+          } catch (error) {
+            if (narration === true) throw error;
+            narrationInfo = { enabled: false, reason: 'synth_failed', error: String(error.message || error).slice(0, 300) };
+            process.stderr.write(`인트로 나레이션을 만들지 못해 아이덴트만 씁니다: ${narrationInfo.error}\n`);
+          }
+        } else if (narration === true) {
+          throw new Error('인트로 나레이션에 일레븐랩스 API 키가 필요합니다(ELEVENLABS_API_KEY 또는 ~/SYNK_보안/elevenlabs.txt). 끄려면 --no-narration.');
+        } else narrationInfo = { enabled: false, reason: 'no_api_key' };
+      }
+      if (vo) {
+        const mixed = mixIntroAudio({ identWav: rawIdentWav, narrationWav: vo.outWav, outWav: identWav, startSec: vo.startSec, ffmpeg });
+        narrationInfo = { enabled: true, source: vo.source, text: vo.text, voiceId: vo.voiceId ?? null, modelId: vo.modelId ?? null, durationSec: vo.durationSec, startSec: mixed.startSec,
+          tempoApplied: vo.tempoApplied ?? 1, cached: !!vo.cached, characterCost: vo.characterCost ?? null };
+      } else {
+        fs.mkdirSync(path.dirname(path.resolve(identWav)), { recursive: true });
+        fs.copyFileSync(rawIdentWav, identWav);
+      }
+    }
 
     // 3) 브라우저에서 프레임을 그려 ffmpeg로 바로 넘긴다
     const { chromium } = await import('playwright');
@@ -120,7 +168,7 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
     } finally { await browser.close(); server.close(); }
     const errs = logs.filter((l) => /^ERR|rror/.test(l));
     if (errs.length) throw new Error(`인트로 페이지 오류: ${errs.join('\n')}`);
-    return { outMp4: stills ? null : outMp4, audioOutWav: audioOutWav || null, identLog: ident?.log || null, frames: INTRO_FRAMES, fps: INTRO_FPS, durationSec: INTRO_FRAMES / INTRO_FPS, headSource, layout: info };
+    return { outMp4: stills ? null : outMp4, audioOutWav: audioOutWav || null, identLog: ident?.log || null, narration: narrationInfo, frames: INTRO_FRAMES, fps: INTRO_FPS, durationSec: INTRO_FRAMES / INTRO_FPS, headSource, layout: info };
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }
@@ -129,11 +177,15 @@ export async function renderBrandIntro({ title, subtitle = '', chapterLabel = '�
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const a = process.argv.slice(2); const v = (k, d = null) => (a.includes(k) ? a[a.indexOf(k) + 1] : d);
   if (a.includes('--help') || !v('--title')) {
-    console.log('node tools/라디오제작/스튜디오/render_intro.mjs --title <제목> [--subtitle <부제>] [--chapter <라벨>] --out <intro.mp4> [--audio-out <ident.wav>] [--stills f:out.png,...] [--studio-dir <dir>]');
+    console.log('node tools/라디오제작/스튜디오/render_intro.mjs --title <제목> [--subtitle <부제>] [--chapter <라벨>] --out <intro.mp4> [--audio-out <ident.wav>] [--stills f:out.png,...] [--studio-dir <dir>]\n'
+      + '  [--narration <문구> | --no-narration | --narration-required] [--narration-wav <경로>] [--kicker <문구>] [--tag-main <문구>] [--tag-sub <문구>]');
     process.exit(a.includes('--help') ? 0 : 1);
   }
   const stills = v('--stills') ? v('--stills').split(',').map((s) => { const [f, o] = s.split(':'); return [Number(f), o]; }) : null;
   const studioAssets = resolveStudioAssets({ dir: v('--studio-dir') });
-  const r = await renderBrandIntro({ title: v('--title'), subtitle: v('--subtitle', ''), chapterLabel: v('--chapter', '오늘의 브리핑'), outMp4: v('--out'), audioOutWav: v('--audio-out'), studioAssets, stills });
+  if (a.includes('--no-narration') && (a.includes('--narration-required') || v('--narration') || v('--narration-wav'))) { console.error('--no-narration은 다른 나레이션 옵션과 함께 쓸 수 없습니다.'); process.exit(1); }
+  const narration = a.includes('--no-narration') ? false : a.includes('--narration-required') ? true : 'auto';
+  const r = await renderBrandIntro({ title: v('--title'), subtitle: v('--subtitle', ''), chapterLabel: v('--chapter', '오늘의 브리핑'), outMp4: v('--out'), audioOutWav: v('--audio-out'), studioAssets, stills,
+    narration, narrationText: v('--narration'), narrationWav: v('--narration-wav'), kicker: v('--kicker', DEFAULT_KICKER), tagMain: v('--tag-main', DEFAULT_TAG_MAIN), tagSub: v('--tag-sub', DEFAULT_TAG_SUB) });
   console.log(JSON.stringify(r, null, 1));
 }

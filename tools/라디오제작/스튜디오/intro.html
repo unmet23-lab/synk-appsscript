@@ -2,8 +2,8 @@
 <html lang="ko"><head><meta charset="utf-8">
 <!--
   SYNK 브리핑 7.2초 브랜드 인트로(216프레임, 30fps). render_intro.mjs가 띄워 프레임마다 renderFrame(f)를 부른다.
-  회차 문구는 render_intro.mjs가 window.__INTRO_PARAMS로 넣는다: { title, subtitle, chapterLabel, wideUrl, headUrls[14] }
-  1막 0.00~2.05 두 빛줄기 → 2막 2.05~4.92 정본 로고 록업 → 3막 4.98~6.82 회차 슬레이트 → 6.72~7.10 스튜디오 돌리 첫 프레임으로 완전히 넘어감
+  회차 문구는 render_intro.mjs가 window.__INTRO_PARAMS로 넣는다: { title, subtitle, chapterLabel, kicker, tagMain, tagSub, wideUrl, headUrls[14] }
+  1막 0.00~2.05 두 빛줄기 + 키커(0.30~0.80 등장, 나레이션 첫 마디와 함께) → 2막 2.05~4.92 정본 로고 록업 → 3막 4.98~6.82 회차 슬레이트 → 6.72~7.10 스튜디오 돌리 첫 프레임으로 완전히 넘어감
 -->
 <style>
 @font-face{font-family:SUIT;src:url('/docs/브랜드_폰트/SUIT/SUIT-Variable.woff2') format('woff2');font-weight:100 900}
@@ -20,19 +20,25 @@ canvas{position:absolute;left:0;top:0;width:1920px;height:1080px}
 #logo{display:block;overflow:visible}
 #vrule{position:absolute;width:1px;background:rgba(251,247,240,.28);transform-origin:50% 50%}
 #word{font-family:SUIT;font-weight:350;font-size:54px;letter-spacing:.06em;color:#EAE6DF;line-height:1;white-space:nowrap;display:block}
-.seg{position:absolute;height:2px;display:flex}
-.seg i{display:block;width:28px;height:2px}
+.seg{position:absolute;height:3px;display:flex}
+.seg i{display:block;width:36px;height:3px}
 .seg i:first-child{background:#60A5FA}.seg i:last-child{background:#F0AD3E}
-#tag{top:604px;font-family:SUIT;font-weight:500;font-size:28px;letter-spacing:-.015em;color:#ECE8E0;text-shadow:0 0 22px rgba(251,247,240,.10)}
-#sig{bottom:56px;font-family:InterT;font-weight:500;font-size:15px;letter-spacing:.22em;color:#B5B0A8}
+#tag{top:538px;font-family:SUIT;font-weight:750;font-size:48px;letter-spacing:-.02em;color:#FBF7F0;white-space:nowrap;text-shadow:0 2px 28px rgba(251,247,240,.14)}
+#tagSub{top:606px;font-family:SUIT;font-weight:500;font-size:32px;letter-spacing:-.015em;color:#DDD8CE;white-space:nowrap}
+#sig{bottom:50px;font-family:InterT;font-weight:500;font-size:18px;letter-spacing:.22em;color:#B5B0A8}
+/* 1막 키커 */
+#kicker{top:444px;font-family:SUIT;font-weight:650;font-size:36px;letter-spacing:.06em;color:#FBF7F0;white-space:nowrap;text-shadow:0 0 18px rgba(240,173,62,.22),0 0 42px rgba(251,236,210,.10)}
 /* 3막 슬레이트 */
-#ep{top:448px;font-family:SUIT;font-weight:600;font-size:20px;letter-spacing:.08em;color:#D8D4CC}
-#titleMask{position:absolute;left:0;right:0;top:486px;height:96px;overflow:hidden}
-#title{font-family:SUIT;font-weight:700;font-size:66px;letter-spacing:-.025em;color:#FBF7F0;line-height:96px;text-align:center;white-space:nowrap;text-shadow:0 0 30px rgba(251,247,240,.08)}
-#sub{top:600px;font-family:SUIT;font-weight:450;font-size:32px;letter-spacing:-.015em;color:#E5E1D8;white-space:nowrap}
+#ep{top:426px;font-family:SUIT;font-weight:600;font-size:26px;letter-spacing:.08em;color:#E8D5B5}
+#titleMask{position:absolute;left:0;right:0;top:472px;height:106px;overflow:hidden}
+#title{font-family:SUIT;font-weight:700;font-size:72px;letter-spacing:-.025em;color:#FBF7F0;line-height:106px;text-align:center;white-space:nowrap;text-shadow:0 0 30px rgba(251,247,240,.08)}
+#sub{top:598px;font-family:SUIT;font-weight:450;font-size:36px;letter-spacing:-.015em;color:#E5E1D8;white-space:nowrap}
 </style></head>
 <body>
 <canvas id="bg" width="1920" height="1080"></canvas>
+<div class="layer" id="act1">
+  <div class="c" id="kicker"></div>
+</div>
 <div class="layer" id="act2">
   <div id="lock">
     <div id="logoMask"><svg id="logo" xmlns="http://www.w3.org/2000/svg">
@@ -45,7 +51,8 @@ canvas{position:absolute;left:0;top:0;width:1920px;height:1080px}
     <div id="wordMask"><span id="word">브리핑</span></div>
   </div>
   <div class="seg" id="seg2"><i></i><i></i></div>
-  <div class="c" id="tag">AI 시대의 복잡한 쟁점, 두 시선으로 선명하게</div>
+  <div class="c" id="tag"></div>
+  <div class="c" id="tagSub"></div>
   <div class="c" id="sig">A SYNK ORIGINAL&nbsp;&nbsp;·&nbsp;&nbsp;synk.im</div>
 </div>
 <div class="layer" id="act3">
@@ -57,7 +64,7 @@ canvas{position:absolute;left:0;top:0;width:1920px;height:1080px}
 <canvas id="grain" width="1920" height="1080"></canvas>
 <script>
 const W=1920,H=1080,FPS=30,CX=960,CY=540;
-const P=Object.assign({title:'오늘의 쟁점',subtitle:'',chapterLabel:'오늘의 브리핑',wideUrl:'',headUrls:[],logoUrl:'/docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Paper-정밀.svg'},window.__INTRO_PARAMS||{});
+const P=Object.assign({title:'오늘의 쟁점',subtitle:'',chapterLabel:'오늘의 브리핑',kicker:'AI 시대 트렌드 분석',tagMain:'AI 시대 트렌드 분석',tagSub:'복잡한 쟁점을 두 시선으로 선명하게',wideUrl:'',headUrls:[],logoUrl:'/docs/홍보물/마케팅실행_20260909/브랜드킷/SYNK-Paper-정밀.svg'},window.__INTRO_PARAMS||{});
 // 돌리 영상은 인트로 6.75초(=202.5프레임)부터 깔린다. 인트로 프레임 f에서 보이는 돌리 프레임은 floor(f-202.5) → f-203.
 const DOLLY_OFFSET_FRAMES=203, HEAD_N=14;
 // 승인본(A4 v2 첫 화면 112~252행)의 평균 밝기. 불 꺼진 와이드 플레이트를 이 밝기로 끌어올려 같은 루버 질감을 만든다.
@@ -78,6 +85,7 @@ const loadImg=src=>new Promise((r,j)=>{const i=new Image();i.onload=()=>r(i);i.o
 
 async function init(){
   $('ep').textContent=P.chapterLabel; $('title').textContent=P.title; $('sub').textContent=P.subtitle;
+  $('kicker').textContent=P.kicker; $('tag').textContent=P.tagMain; $('tagSub').textContent=P.tagSub;
   // 1) 정본 로고 패스를 브랜드킷 SVG에서 그대로 읽는다(평면 #FBF7F0, 펠트 필터 없음)
   const svgTxt=await (await fetch(P.logoUrl)).text();
   const doc=new DOMParser().parseFromString(svgTxt,'image/svg+xml');
@@ -88,26 +96,27 @@ async function init(){
   const svg=$('logo'); svg.setAttribute('viewBox',`${bb.x} ${bb.y} ${bb.width} ${bb.height}`); svg.setAttribute('width',LW); svg.setAttribute('height',LH);
   window.__logoBox={x:bb.x,y:bb.y,w:bb.width,h:bb.height,LW,LH};
   const xc=((46.7+86)/2-bb.y)*s, base=(86-bb.y)*s;     // x높이 중심(46.7 ~ 기준선 86)
-  await Promise.all([document.fonts.load('350 54px SUIT','브리핑'),document.fonts.load('500 15px InterT','A'),
-    document.fonts.load('700 66px SUIT',P.title||'가'),document.fonts.load('600 20px SUIT',P.chapterLabel||'가'),
-    document.fonts.load('500 28px SUIT','AI'),document.fonts.load('450 32px SUIT',P.subtitle||'가')]);
+  await Promise.all([document.fonts.load('350 54px SUIT','브리핑'),document.fonts.load('500 18px InterT','A'),
+    document.fonts.load('650 36px SUIT',P.kicker||'AI'),document.fonts.load('750 48px SUIT',P.tagMain||'AI'),document.fonts.load('500 32px SUIT',P.tagSub||'가'),
+    document.fonts.load('700 72px SUIT',P.title||'가'),document.fonts.load('600 26px SUIT',P.chapterLabel||'가'),document.fonts.load('450 36px SUIT',P.subtitle||'가')]);
   await document.fonts.ready;
-  // 긴 제목·부제는 화면 폭 86% 안으로 줄인다
-  for(const [id,max] of [['title',W*0.86],['sub',W*0.86]]){const e=$(id);const w=e.scrollWidth;if(w>max)e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)*max/w).toFixed(1)+'px';}
+  // 긴 글은 화면 폭 86% 안으로 줄인다. 상자 폭(1920)이 아니라 실제 글자 폭을 잰다.
+  const textW=e=>{const r=document.createRange();r.selectNodeContents(e);return r.getBoundingClientRect().width;};
+  for(const id of ['kicker','tag','tagSub','title','sub']){const e=$(id),max=W*0.86,w=textW(e);if(w>max)e.style.fontSize=(parseFloat(getComputedStyle(e).fontSize)*max/w).toFixed(1)+'px';}
   const word=$('word'), ww=word.getBoundingClientRect().width, wh=54;
   const gap=34, total=LW+gap+1+gap+ww;
-  const top=404, left=Math.round(CX-total/2);
+  const top=344, left=Math.round(CX-total/2);
   const lock=$('lock'); lock.style.left=left+'px'; lock.style.top=top+'px';
   Object.assign($('logoMask').style,{left:'0px',top:'-6px',width:(LW+8)+'px',height:(LH+12)+'px'});
   svg.style.marginTop='6px';
   const rh=56; Object.assign($('vrule').style,{left:(LW+gap)+'px',top:(xc-rh/2)+'px',height:rh+'px'});
   Object.assign($('wordMask').style,{left:(LW+gap+1+gap)+'px',top:(xc-wh*0.56)+'px',width:(ww+10)+'px',height:(wh*1.2)+'px'});
   window.__lock={left,top,LW,ww,xc,base,total};
-  for(const id of ['seg2','seg3']) $(id).style.left=(CX-28)+'px';
+  for(const id of ['seg2','seg3']) $(id).style.left=(CX-36)+'px';
   // 2막 장식선: 로고 기준선과 태그라인 글자 윗선 사이 한가운데(위아래 여백이 같게)
-  const tagR=$('tag').getBoundingClientRect(), tagGlyphTop=tagR.top+(tagR.height-28)/2+28*0.12;
+  const tagFs=parseFloat(getComputedStyle($('tag')).fontSize), tagR=$('tag').getBoundingClientRect(), tagGlyphTop=tagR.top+(tagR.height-tagFs)/2+tagFs*0.12;
   const seg2Top=Math.round((top+base+tagGlyphTop)/2)-1;
-  $('seg2').style.top=seg2Top+'px'; $('seg3').style.top='424px';
+  $('seg2').style.top=seg2Top+'px'; $('seg3').style.top='400px';
   window.__seg2={baseline:top+base,tagGlyphTop,seg2Top};
   // 2) 같은 스튜디오: 불 꺼진 와이드 플레이트의 루버 벽을 빌려 와 배경 질감으로 쓴다
   const wide=await loadImg(P.wideUrl);
@@ -178,6 +187,9 @@ function renderFrame(f){
   if(tickEnv>0){for(let i=-30;i<=30;i++){const x=CX+i*22;const dA=Math.abs(x-xA),dB=Math.abs(x-xB);const near=Math.max(Math.exp(-(dA*dA)/(2*70*70)),Math.exp(-(dB*dB)/(2*70*70)));const cen=meet*Math.exp(-(i*i)/40);const a=tickEnv*(0.05+0.42*near+0.4*cen)*(1-Math.abs(i)/34);const h=i%5===0?11:5;ctx.fillStyle=`rgba(251,247,240,${a})`;ctx.fillRect(Math.round(x),CY+14,1,h);}}
   const vg=ctx.createRadialGradient(CX,CY,300,CX,CY,1150);vg.addColorStop(0,'rgba(0,0,0,0)');vg.addColorStop(1,`rgba(0,0,0,${.55*(1-toLive)})`);ctx.fillStyle=vg;ctx.fillRect(0,0,W,H);
 
+  // ── 1막 키커: 나레이션 첫 마디(0.35~0.40초)와 함께 올라와 임팩트(2.05초) 직전에 물러난다
+  $('act1').style.opacity=fade(t,0.30,0.80,1.82,2.04);
+  $('kicker').style.transform=`translateY(${(1-seg(t,0.30,0.85,EX))*16}px)`;
   // ── 2막 DOM
   const out2=1-seg(t,4.60,4.92,SM);
   $('act2').style.opacity=out2*(t>=2.04?1:0);
@@ -189,8 +201,9 @@ function renderFrame(f){
   const sx=lerp(lb.x-50,lb.x+lb.w+30,sp);
   document.querySelector('#sheen').setAttribute('gradientTransform',`translate(${sx} 0) skewX(-22)`);
   $('sheenG').setAttribute('opacity',(0.42*Math.sin(Math.PI*clamp((t-2.45)/0.9))).toFixed(3));
-  const s2=seg(t,2.70,3.15,EX);$('seg2').style.transform=`scaleX(${s2})`;
-  const tg=seg(t,2.85,3.45,EX);$('tag').style.opacity=seg(t,2.85,3.25);$('tag').style.transform=`translateY(${(1-tg)*14}px)`;
+  const s2=seg(t,2.35,2.80,EX);$('seg2').style.transform=`scaleX(${s2})`;
+  const tg=seg(t,2.45,3.00,EX);$('tag').style.opacity=seg(t,2.45,2.85);$('tag').style.transform=`translateY(${(1-tg)*16}px)`;
+  const ts=seg(t,2.65,3.20,EX);$('tagSub').style.opacity=seg(t,2.65,3.05);$('tagSub').style.transform=`translateY(${(1-ts)*12}px)`;
   $('sig').style.opacity=seg(t,3.05,3.7);
   // ── 3막 DOM
   const out3=1-seg(t,6.58,6.82,SM);

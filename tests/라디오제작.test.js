@@ -3430,3 +3430,166 @@ test('ST6: 매니페스트는 기본 studio3d(요점 · 출처 · 자막)이고 
     assert.equal(C.readJson(path.join(d, 'render', 'episode_16x9.meta.json')).introOffsetSec, off);
   }
 });
+
+// ── 인트로 키워드 · 심야 앵커 맞춤 나레이션(일레븐랩스 v4) ─────────────────
+const loadNarration = () => import(require('node:url').pathToFileURL(path.join(REPO, 'tools', '라디오제작', '스튜디오', 'intro_narration.mjs')).href);
+
+test('ST7: 인트로 나레이션 글은 SYNK를 싱크로 읽고, 긴 제목은 조사 · 관형어로 끝나지 않는 명사구로 줄이며, 명시 문구와 물음표를 지킨다', async () => {
+  const V = await loadNarration();
+  const lead = 'AI 시대 트렌드 분석, 싱크 브리핑.';
+  assert.equal(V.buildIntroNarrationText({ title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오' }), `${lead} 오픈웨이트를 써야 하나, 지금 짚어봅니다.`, '브랜드 꼬리는 뗀다');
+  assert.equal(V.buildIntroNarrationText({ title: '🔥 [속보] "AI 교과서, 정말 필요한가?"' }), `${lead} AI 교과서, 정말 필요한가? 지금 짚어봅니다.`, '물음표면 쉼표 없이 잇는다');
+  assert.equal(V.buildIntroNarrationText({}), `${lead} 오늘의 핵심 쟁점, 지금 짚어봅니다.`);
+  assert.equal(V.buildIntroNarrationText({ title: '', subtitle: 'AI 저작권 소송' }), `${lead} AI 저작권 소송, 지금 짚어봅니다.`, '제목이 없으면 부제');
+  assert.equal(V.buildIntroNarrationText({ title: '무시', narrationText: '  SYNK 브리핑   특별편,  synk 와 함께 ' }), '싱크 브리핑 특별편, 싱크 와 함께', '명시 문구는 공백만 정리하고 SYNK만 바꾼다');
+  assert.equal(V.compactTopicForNarration('SYNK & 교육'), '싱크 그리고 교육');
+  const cases = {
+    '한국은 AI 기본법 규제를 늦추고 오픈웨이트 도입을 앞당겨야 하는가': '한국은 AI 기본법 규제',
+    'AI 데이터센터 전력 수요가 지역 전력망을 흔드는 이유': 'AI 데이터센터 전력 수요',
+    'AI 에이전트가 바꾸는 일의 방식과 교육의 미래': 'AI 에이전트가 바꾸는 일의 방식',
+    'AI 저작권 소송이 창작자에게 미치는 영향과 대응 전략': 'AI 저작권 소송이 창작자에게 미치는 영향',
+    '오픈AI vs 앤트로픽: 에이전트 전쟁의 승자는?': '오픈AI vs 앤트로픽',
+    'AI 에이전트 속도전인가 빅테크 종속인가': 'AI 에이전트 속도전인가?',
+    '글로벌 AI 반도체 빅테크 재평가': '글로벌 AI 반도체 빅테크 재평가',
+  };
+  const awkward = /(?:하는|되는|바꾸는|만드는|있는|없는|위한|대한|통한|따른|에서의|에서|으로|로|의|을|를|이|가|은|는|와|과)$/;
+  for (const [raw, want] of Object.entries(cases)) {
+    const got = V.compactTopicForNarration(raw);
+    assert.equal(got, want, raw);
+    assert.ok([...got].length <= 24, `${got}: 24자 이내`);
+    const lastWord = got.replace(/[?？]+$/, '').split(' ').pop();
+    if (lastWord.length >= 3 && !/(?:인가|평가)$/.test(lastWord)) assert.doesNotMatch(lastWord, awkward, got);
+  }
+  assert.equal(V.compactTopicForNarration('「AI 교과서 도입」.'), 'AI 교과서 도입', '따옴표 · 끝 마침표를 뗀다');
+  assert.equal(V.compactTopicForNarration('(단독) AI 반도체 수출 규제'), 'AI 반도체 수출 규제', '괄호를 뗀다');
+  // 키: 인자 → 환경 변수 → 파일 첫 줄, 없으면 null(값을 찍지 않는다)
+  const keyFile = path.join(dir('vo-key'), 'k.txt');
+  fs.writeFileSync(keyFile, '\n  file-key  \nnext\n');
+  const saved = process.env.ELEVENLABS_API_KEY;
+  try {
+    delete process.env.ELEVENLABS_API_KEY;
+    assert.equal(V.readElevenLabsKey({ keyFile }), 'file-key');
+    assert.equal(V.readElevenLabsKey({ keyFile: path.join(ROOT, '없음.txt') }), null);
+    process.env.ELEVENLABS_API_KEY = 'env-key';
+    assert.equal(V.readElevenLabsKey({ keyFile }), 'env-key');
+    assert.equal(V.readElevenLabsKey({ apiKey: ' arg-key ', keyFile }), 'arg-key');
+  } finally { if (saved === undefined) delete process.env.ELEVENLABS_API_KEY; else process.env.ELEVENLABS_API_KEY = saved; }
+  assert.deepEqual([V.DEFAULT_VOICE_ID, V.DEFAULT_MODEL_ID, V.INTRO_SAMPLES, V.INTRO_SR, V.MAX_SPEECH_SEC], ['YBRudLRm83BV5Mazcr42', 'eleven_v4', 345600, 48000, 6.1]);
+});
+
+test('ST8: 나레이션은 6.10초 안으로만 빨라지고(감속 없음), 아이덴트와 합친 인트로 소리는 정확히 345,600샘플 48kHz 스테레오다 · 받은 음성은 캐시한다', { skip: !hasFfmpeg }, async () => {
+  const V = await loadNarration();
+  const d = dir('intro-vo');
+  const ident = tone(path.join(d, 'ident.wav'), { sec: 7.2, freq: 110, amp: 0.4 });
+  const speech = tone(path.join(d, 'speech.wav'), { sec: 5.8, rate: 44100, channels: 1, segments: [{ from: 0, to: 0.3, freq: 0 }, { from: 0.3, to: 5.5, freq: 330 }, { from: 5.5, to: 5.8, freq: 0 }] });
+  const fit = V.fitNarrationWav({ rawWav: speech, outWav: path.join(d, 'vo.wav') });
+  assert.ok(Math.abs(fit.durationSec - 5.2) < 0.08, `앞뒤 무음을 뗀다: ${fit.durationSec}`);
+  assert.deepEqual([fit.startSec, fit.tempoApplied], [0.4, 1], '짧으면 0.40초에 시작하고 빠르게 하지 않는다');
+  const info = C.readWavInfo(fit.outWav);
+  assert.deepEqual([info.sampleRate, info.channels, info.bitsPerSample], [48000, 2, 16]);
+  const long = V.fitNarrationWav({ rawWav: tone(path.join(d, 'long.wav'), { sec: 7, freq: 300 }), outWav: path.join(d, 'vo_long.wav') });
+  assert.ok(long.durationSec <= V.MAX_SPEECH_SEC + 0.02 && long.durationSec > 5.8, `6.10초 안으로: ${long.durationSec}`);
+  assert.ok(long.tempoApplied > 1.10 && long.tempoApplied <= 1.16, `단일 패스 최대 1.16배: ${long.tempoApplied}`);
+  assert.equal(long.startSec, Math.max(0.2, Number((V.MAX_END_SEC - long.durationSec).toFixed(3))));
+  const mixed = V.mixIntroAudio({ identWav: ident, narrationWav: fit.outWav, outWav: path.join(d, 'intro.wav'), startSec: fit.startSec });
+  assert.deepEqual([mixed.samples, mixed.durationSec, mixed.startSec], [345600, 7.2, 0.4]);
+  const m = C.readWavInfo(path.join(d, 'intro.wav'));
+  assert.deepEqual([m.totalSamples, m.sampleRate, m.channels, m.bitsPerSample, m.audioFormat], [345600, 48000, 2, 16, 1]);
+  // 나레이션 구간(1~5초)은 아이덴트만 있을 때와 소리가 다르고, 나레이션이 끝난 뒤(6.8초~)에는 아이덴트가 다시 들린다
+  const rms = (file, a, b) => { const x = C.readWavMono(file, Math.round(a * 48000), Math.round(b * 48000)); let s = 0; for (const v of x) s += v * v; return Math.sqrt(s / x.length); };
+  assert.ok(rms(path.join(d, 'intro.wav'), 6.8, 7.1) > 0.01, '끝까지 아이덴트가 남는다');
+  assert.notEqual(C.sha256File(path.join(d, 'intro.wav')), C.sha256File(ident));
+  assert.throws(() => V.mixIntroAudio({ identWav: path.join(d, '없음.wav'), narrationWav: fit.outWav, outWav: path.join(d, 'x.wav') }), /아이덴트 WAV가 없습니다/);
+  // 일레븐랩스 호출(가짜): v4 · Jason · pcm_48000 · ko로 부르고, 같은 요청은 캐시에서 꺼낸다
+  const pcm = Buffer.alloc(48000 * 2 * 3);
+  for (let i = 0; i < 48000 * 3; i += 1) pcm.writeInt16LE(Math.round(Math.sin(2 * Math.PI * 220 * i / 48000) * 9000), i * 2);
+  const calls = [];
+  const fetchImpl = async (url, init) => { calls.push({ url, init }); return { ok: true, status: 200, headers: new Headers({ 'character-cost': '41' }), arrayBuffer: async () => pcm.buffer.slice(pcm.byteOffset, pcm.byteOffset + pcm.length) }; };
+  const cacheDir = path.join(d, 'cache');
+  const text = V.buildIntroNarrationText({ title: 'AI 교과서' });
+  const first = await V.synthesizeIntroNarration({ text, outWav: path.join(d, 'tts.wav'), cacheDir, apiKey: 'test-key', fetchImpl });
+  assert.equal(calls.length, 1);
+  assert.match(calls[0].url, /^https:\/\/api\.elevenlabs\.io\/v1\/text-to-speech\/YBRudLRm83BV5Mazcr42\?output_format=pcm_48000$/);
+  assert.equal(calls[0].init.headers['xi-api-key'], 'test-key');
+  const body = JSON.parse(calls[0].init.body);
+  assert.deepEqual([body.text, body.model_id, body.language_code, body.voice_settings.speed, body.voice_settings.stability], [text, 'eleven_v4', 'ko', 1.08, 0.65]);
+  assert.deepEqual([first.cached, first.characterCost, first.voiceId, first.modelId, first.startSec], [false, 41, 'YBRudLRm83BV5Mazcr42', 'eleven_v4', 0.4]);
+  assert.ok(Math.abs(first.durationSec - 3) < 0.08, String(first.durationSec));
+  assert.equal(fs.readdirSync(cacheDir).filter((f) => /^raw_[0-9a-f]{64}\.wav$/.test(f)).length, 1, '원본은 지문 이름으로 캐시하고 임시 파일은 치운다');
+  assert.equal(fs.readdirSync(cacheDir).length, 1);
+  const again = await V.synthesizeIntroNarration({ text, outWav: path.join(d, 'tts2.wav'), cacheDir, apiKey: 'test-key', fetchImpl });
+  assert.deepEqual([calls.length, again.cached, again.characterCost], [1, true, 0]);
+  await assert.rejects(V.synthesizeIntroNarration({ text: '다른 글', outWav: path.join(d, 'tts3.wav'), cacheDir, apiKey: 'test-key', fetchImpl: async () => ({ ok: false, status: 401, text: async () => 'invalid api key' }) }), /HTTP 401/);
+  assert.ok(!fs.readdirSync(cacheDir).some((f) => /test-key/.test(fs.readFileSync(path.join(cacheDir, f), 'latin1'))), '키를 파일에 남기지 않는다');
+});
+
+test('ST9: 인트로 나레이션 선택과 문구가 렌더 지문에 들어가 바뀌면 다시 굽고, CLI --인트로나레이션없음 · --인트로나레이션과 한국어 시작 지시를 싣는다', async () => {
+  const old = (o) => C.sha256(JSON.stringify(o));
+  assert.equal(R.renderOptionsKey(), old({ studioTheme: 'classic', introOffsetSec: 0, hearthMixed: false, intro: null }), '평면 기본 지문은 예전 그대로');
+  const intro = { title: 'T', subtitle: 'S', chapterLabel: 'C', narrationText: '' };
+  assert.equal(R.renderOptionsKey({ studioTheme: 'studio3d', introOffsetSec: 6.75, hearthMixed: true, intro }), old({ studioTheme: 'studio3d', introOffsetSec: 6.75, hearthMixed: true, intro: { title: 'T', subtitle: 'S', chapterLabel: 'C' } }), '나레이션을 주지 않으면 예전 지문');
+  const k = (introNarration, narrationText = '') => R.renderOptionsKey({ studioTheme: 'studio3d', introOffsetSec: 6.75, hearthMixed: true, intro: { ...intro, narrationText }, introNarration });
+  assert.equal(new Set([k(undefined), k(true), k(false), k(true, '직접')]).size, 4);
+  assert.equal(k(false, '직접'), k(false), '꺼져 있으면 문구는 지문에 넣지 않는다');
+
+  const e = renderEp('studio-narration'), bin = fakeBin();
+  C.writeJsonAtomic(e.at('render_manifest.json'), { mode: '16x9', audioWavPath: 'episode_full.wav', chapters: [{ cornerIndex: 1, title: '1부', subtitle: '공개 모델을 써야 하나', audioStartSec: 0 }], studio: studioCfg() });
+  C.writeJsonAtomic(e.at('render_manifest.meta.json'), { audioWavSha256: e.sha, renderManifestSha256: C.sha256File(e.at('render_manifest.json')), cueSheetSha256: 'cue' });
+  C.writeJsonAtomic(e.at('발행정보.json'), { title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오' });
+  let seen = [], reply = undefined;
+  const hooks = {
+    renderIntroImpl: (o) => { seen.push(o); fs.writeFileSync(o.outMp4, 'i'); fs.writeFileSync(o.audioOutWav, 'w'); return reply; },
+    mixHearthImpl: (o) => fs.writeFileSync(o.outWav, 'm'),
+    spliceImpl: (o) => { fs.writeFileSync(o.outMp4, 'f'); return { videoEncoder: o.videoEncoder, durationSec: 7 }; },
+    studioAssetsImpl: () => ({ files: {} }),
+  };
+  const run = (over = {}) => { seen = []; const r = R.renderEpisode({ episodeDir: e.d, bin, spawnImpl: fakeRender().spawnImpl, preview: false, ...hooks, ...over }); return { r, intro: seen[0] || null }; };
+  const first = run();
+  assert.deepEqual([first.intro.narration, first.intro.narrationText, first.intro.title], ['auto', '', '오픈웨이트를 써야 하나'], '기본은 auto, 문구는 제목으로 자동');
+  assert.deepEqual(first.r.meta.introNarration, { enabled: true });
+  assert.equal(run().intro, null, '같으면 건너뛴다');
+  const off = run({ withIntroNarration: false });
+  assert.equal(off.intro.narration, false, '끄면 다시 굽는다');
+  assert.equal(run({ withIntroNarration: false }).intro, null);
+  assert.equal(run({ withIntroNarration: false, introMeta: { narrationText: '바뀐 문구' } }).intro, null, '꺼져 있으면 문구가 바뀌어도 그대로');
+  const custom = run({ introMeta: { narrationText: '  직접 쓴   문구 ' } });
+  assert.deepEqual([custom.intro.narration, custom.intro.narrationText, custom.r.meta.intro.narrationText], ['auto', '직접 쓴 문구', '직접 쓴 문구']);
+  assert.equal(run({ introMeta: { narrationText: '직접 쓴 문구' } }).intro, null);
+  C.writeJsonAtomic(e.at('발행정보.json'), { title: '오픈웨이트를 써야 하나 | SYNK 브리핑 AI 토론 라디오', introNarration: '발행정보에 적은 문구' });
+  assert.equal(run().intro.narrationText, '발행정보에 적은 문구', '발행정보.json의 introNarration을 읽는다');
+  // auto인데 실제로 얹지 못했으면(생성 실패) 그렇게 기록하고, 다음 렌더가 다시 얹어 본다
+  reply = { narration: { enabled: false, reason: 'synth_failed' } };
+  const failed = run({ overwrite: true });
+  assert.deepEqual(failed.r.meta.introNarration, { enabled: false, reason: 'synth_failed' });
+  reply = { narration: { enabled: true, source: 'elevenlabs' } };
+  assert.notEqual(run().intro, null, '나레이션 없이 구운 인트로는 다시 굽는다');
+  assert.equal(run().intro, null);
+  const noKey = run({ renderIntroImpl: null, withIntro: false });
+  assert.equal(noKey.r.meta.introNarration, undefined, '인트로가 없으면 나레이션 칸도 없다');
+  assert.throws(() => run({ withIntroNarration: 'yes' }), /withIntroNarration/);
+  // render_intro 자식 프로세스 인자
+  const spawned = [];
+  const spawn = (exe, args) => { spawned.push(args); for (const f of [args[args.indexOf('--out') + 1], args[args.indexOf('--audio-out') + 1]]) fs.writeFileSync(f, 'x'); return { status: 0, stdout: JSON.stringify({ narration: { enabled: true } }, null, 1), stderr: '' }; };
+  const so = { title: 'T', outMp4: path.join(e.d, 'i.mp4'), audioOutWav: path.join(e.d, 'i.wav'), spawn };
+  assert.deepEqual(R.renderBrandIntroSync({ ...so, narrationText: '문구' }).narration, { enabled: true });
+  R.renderBrandIntroSync({ ...so, narration: false, narrationText: '문구' });
+  R.renderBrandIntroSync({ ...so, narration: true });
+  R.renderBrandIntroSync(so);
+  assert.deepEqual(spawned.map((a) => a.slice(a.indexOf(path.join(e.d, 'i.wav')) + 1)), [['--narration', '문구'], ['--no-narration'], ['--narration-required'], []]);
+  // CLI 깃발
+  assert.deepEqual(I.introNarrationOf(I.parseArgs(['렌더', 'd'])), { withIntroNarration: 'auto', introMeta: null });
+  assert.deepEqual(I.introNarrationOf(I.parseArgs(['렌더', 'd', '--인트로나레이션없음'])), { withIntroNarration: false, introMeta: null });
+  assert.deepEqual(I.introNarrationOf(I.parseArgs(['전체실행', 'd', '--인트로나레이션', ' 오늘은  특집 '])), { withIntroNarration: 'auto', introMeta: { narrationText: '오늘은 특집' } });
+  assert.throws(() => I.introNarrationOf(I.parseArgs(['렌더', 'd', '--인트로나레이션없음', '--인트로나레이션', '문구'])), /함께 쓸 수 없습니다/);
+  assert.throws(() => I.parseArgs(['렌더', 'd', '--인트로나레이션']), /값이 필요합니다/);
+  for (const [flags, want] of [[['--인트로나레이션없음'], [false, '발행정보에 적은 문구']], [['--인트로나레이션', 'CLI 문구'], ['auto', 'CLI 문구']]]) {
+    seen = [];
+    assert.equal(await cli(['렌더', e.d, '--미리보기없음', '--쇼츠제외', '--덮어쓰기', '--바이너리', bin, ...flags], { renderSpawnImpl: fakeRender().spawnImpl, ...hooks }), 0);
+    assert.deepEqual([seen[0].narration, seen[0].narrationText], want, flags.join(' '));
+  }
+  // 노트북LM 맞춤 지시문: 영어 인사 없이 한국어로 시작
+  for (const p of [B.buildFocusPrompt({ format: '토론', motion: strongCard().debate.motion }), B.buildFocusPrompt({ format: '비평', title: 'AI와 교육' })]) {
+    assert.match(p, /영어 인사 없이 첫 마디부터 한국어로 시작하세요\./);
+    assert.ok(p.length <= 500);
+  }
+});
