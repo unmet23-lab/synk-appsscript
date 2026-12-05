@@ -5,8 +5,13 @@ import datetime as dt
 import hashlib
 import json
 import os
+try:
+    import pwd
+except ImportError:  # non-POSIX test hosts
+    pwd = None
 from pathlib import Path
 import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -16,10 +21,22 @@ import urllib.request
 
 ROOT = Path('/var/lib/synk-argon-alerts')
 RUN_STATE = Path('/var/lib/synk-argon-77yuhbs/run-status')
-RUN_UID = 994
+RUN_USER = 'synk-argon-ultra'
+IS_POSIX = os.name == 'posix'
+RUN_UID = None  # resolved from RUN_USER at run time (synk-auto-1: 991); an int overrides
 PROJECT = 'synk-bake-unmet27'
 LOG_NAME = 'projects/' + PROJECT + '/logs/synk_argon_ops'
 METADATA_URL = 'http://metadata.google.internal/computeMetadata/v1/instance/service-accounts/default/token'
+# synk-auto-1 has no VM service account (serviceAccounts: []); the metadata server has
+# no token there. The least-privilege logging key shared with synk-server-backup is used.
+LOGGING_SA = Path('/etc/synk-server-backup/logging-sa.json')
+SA_TOKEN = Path('/opt/synk-server-backup/sa-token.mjs')
+NODE_BIN = Path('/opt/synk-auto/bin/node')
+TOKEN_OWNER_UID = 0
+# Only root-managed system directories: /usr/local/bin is left out because some hosts make it
+# group- or other-writable, which would let a non-root account swap the node root runs.
+TOKEN_ENV = {'PATH': '/opt/synk-auto/bin:/usr/bin:/bin', 'LANG': 'C.UTF-8'}
+MAX_LINK_DEPTH = 10
 LOGGING_URL = 'https://logging.googleapis.com/v2/entries:write'
 UNITS = {'synk-argon-ultra-' + role + '.service': role
          for role in ('full', 'yt-tt', 'meta-brand', 'synkbrief',
@@ -169,12 +186,24 @@ def show_unit(unit):
     return parsed
 
 
+def resolve_run_uid():
+    if isinstance(RUN_UID, int) and not isinstance(RUN_UID, bool):
+        return RUN_UID
+    if not IS_POSIX or pwd is None:
+        return 0
+    try:
+        return pwd.getpwnam(RUN_USER).pw_uid
+    except KeyError:
+        raise SafeFailure('RUN_USER_UNKNOWN') from None
+
+
 def error_code(role, invocation=None):
     if role == 'alert-test':
         return 'SYNTHETIC_ALERT_TEST'
     try:
-        check_private(RUN_STATE, directory=True, uid=RUN_UID)
-        record = read_json(RUN_STATE / (role + '.json'), uid=RUN_UID, max_size=512 * 1024)
+        uid = resolve_run_uid()
+        check_private(RUN_STATE, directory=True, uid=uid)
+        record = read_json(RUN_STATE / (role + '.json'), uid=uid, max_size=512 * 1024)
         if not isinstance(record, dict) or record.get('role') != role:
             return 'RUN_STATE_UNAVAILABLE'
         if 'invocationId' in record and record['invocationId'] != invocation:
@@ -231,14 +260,186 @@ def request_json(url, headers, body=None):
         raise SafeFailure('HTTP_FAILED') from None
 
 
-def send(event):
-    validate_event(event)
+def valid_token(token):
+    # Printable ASCII only: no NUL, control characters, whitespace, or non-ASCII.
+    return (isinstance(token, str) and bool(token) and len(token) <= 8192
+            and all(33 <= ord(c) <= 126 for c in token))
+
+
+def trusted_dir_owner(uid):
+    """Root, or the account that owns the token files, may own a directory on a trusted path."""
+    return uid in (0, TOKEN_OWNER_UID)
+
+
+def check_trusted_dir(directory, child_uid, code):
+    """A directory on a trusted path must be one no other account can rewrite.
+
+    It must be a real directory owned by root or TOKEN_OWNER_UID. If it is group/other
+    writable it must be sticky and the entry below it (child_uid) must be trusted-owned:
+    the sticky bit stops other accounts from renaming or unlinking that entry.
+    """
+    try:
+        info = directory.lstat()
+    except OSError:
+        raise SafeFailure(code) from None
+    if not stat.S_ISDIR(info.st_mode) or not trusted_dir_owner(info.st_uid):
+        raise SafeFailure(code)
+    if info.st_mode & 0o022:
+        if not (info.st_mode & stat.S_ISVTX and child_uid is not None and trusted_dir_owner(child_uid)):
+            raise SafeFailure(code)
+
+
+def walk_trusted(path, code, *, follow_final=False):
+    """Resolve an absolute path the way the POSIX kernel does, checking every step.
+
+    Components are taken left to right. Each directory crossed (including the root, every
+    directory reached through a symlink, and every directory left by '..') must pass
+    check_trusted_dir, and every symlink must be trusted-owned. Link text is spliced in front of
+    the remaining components without folding '..' first, so '..' after a symlinked directory
+    climbs from the link's target exactly as the kernel would. A symlink as the final component
+    is refused unless follow_final; more than MAX_LINK_DEPTH symlinks are refused. Returns the
+    final real path; the caller checks the file itself.
+    """
+    path = Path(path)
+    if not IS_POSIX:
+        if follow_final:
+            try:
+                return path.resolve(strict=True)
+            except (OSError, RuntimeError):
+                raise SafeFailure(code) from None
+        try:
+            resolved = path.resolve()
+        except (OSError, RuntimeError):
+            # A self-referencing symlink raises RuntimeError on Windows Python 3.12.
+            raise SafeFailure(code) from None
+        # Newer Pythons resolve a self-referencing link to itself without raising, so a final
+        # symlink is refused outright, as on POSIX.
+        if resolved != path.absolute() or path.is_symlink():
+            raise SafeFailure(code)
+        return path
+    if not path.is_absolute():
+        raise SafeFailure(code)
+    current = Path(path.anchor)
+    queue = list(path.parts[1:])
+    links = 0
+    check_trusted_dir(current, None, code)
+    while queue:
+        part = queue.pop(0)
+        if not part or part == '.':
+            continue
+        if part == '..':
+            # The '..' entry belongs to the directory itself, so a sticky world-writable directory
+            # such as /tmp (root-owned, 1777) may be left; a non-sticky or untrusted one may not.
+            try:
+                dir_uid = current.lstat().st_uid
+            except OSError:
+                raise SafeFailure(code) from None
+            check_trusted_dir(current, dir_uid, code)
+            current = current.parent
+            continue
+        nxt = current / part
+        try:
+            info = nxt.lstat()
+        except OSError:
+            raise SafeFailure(code) from None
+        # The directory holding nxt must stop other accounts from replacing it.
+        check_trusted_dir(current, info.st_uid, code)
+        is_last = not queue
+        if stat.S_ISLNK(info.st_mode):
+            if is_last and not follow_final:
+                raise SafeFailure(code)
+            if not trusted_dir_owner(info.st_uid):
+                raise SafeFailure(code)
+            links += 1
+            if links > MAX_LINK_DEPTH:
+                raise SafeFailure(code)
+            try:
+                raw = os.readlink(nxt)
+            except OSError:
+                raise SafeFailure(code) from None
+            link = Path(raw)  # pathlib keeps '..' components; nothing is folded here
+            if link.is_absolute() or link.anchor:
+                current = Path(link.anchor)
+                check_trusted_dir(current, None, code)
+                extra = list(link.parts[1:])
+            else:
+                extra = list(link.parts)
+            queue = extra + queue
+            continue
+        if not is_last and not stat.S_ISDIR(info.st_mode):
+            raise SafeFailure(code)
+        current = nxt
+    return current
+
+
+def check_root_executable(path, code, follow=False):
+    """Root-owned, not group/other writable, regular, single link, no path tricks.
+
+    On POSIX walk_trusted checks every directory and symlink on the way, so no non-root account
+    can swap an entry after the check; the returned path is the one to execute.
+    """
+    target = walk_trusted(path, code, follow_final=follow)
+    try:
+        info = target.lstat()
+    except OSError:
+        raise SafeFailure(code) from None
+    if not stat.S_ISREG(info.st_mode) or info.st_nlink != 1:
+        raise SafeFailure(code)
+    if IS_POSIX and (info.st_uid != TOKEN_OWNER_UID or info.st_mode & 0o022):
+        raise SafeFailure(code)
+    return target
+
+
+def resolve_node():
+    """The bundled node, else the PATH node; either way the final target must be root-owned."""
+    if os.path.lexists(NODE_BIN):
+        # The bundled node may be a version symlink; its final target must still be root-owned.
+        return check_root_executable(NODE_BIN, 'NODE_BIN_UNSAFE', follow=True)
+    found = shutil.which('node', path=TOKEN_ENV['PATH'])
+    if not found:
+        raise SafeFailure('NODE_BIN_UNSAFE')
+    return check_root_executable(Path(found), 'NODE_BIN_UNSAFE', follow=True)
+
+
+def fetch_token():
+    if os.path.lexists(LOGGING_SA):
+        # Every ancestor (root-owned directory symlinks included) is checked; a symlinked key is
+        # refused. Only the resolved real path is checked and handed on, so a later change to an
+        # ancestor symlink cannot swap in a different file between the check and the use.
+        sa_file = walk_trusted(LOGGING_SA, 'UNSAFE_PATH', follow_final=False)
+        check_private(sa_file, uid=TOKEN_OWNER_UID)
+        sa_script = check_root_executable(SA_TOKEN, 'SA_TOKEN_UNSAFE')
+        node = str(resolve_node())
+        # sa-token.mjs must read exactly the key file validated above.
+        env = {**TOKEN_ENV, 'SYNK_LOGGING_SA_FILE': str(sa_file)}
+        try:
+            # Bytes, not text: undecodable stderr must not escape as UnicodeDecodeError.
+            result = subprocess.run([node, str(sa_script)], capture_output=True, timeout=45,
+                                    check=False, env=env)
+        except (OSError, subprocess.SubprocessError):
+            raise SafeFailure('SA_TOKEN_FAILED') from None
+        if result.returncode != 0:
+            raise SafeFailure('SA_TOKEN_FAILED')
+        if not isinstance(result.stdout, bytes):
+            raise SafeFailure('SA_TOKEN_INVALID')
+        try:
+            token = result.stdout.decode('ascii').strip()
+        except UnicodeDecodeError:
+            raise SafeFailure('SA_TOKEN_INVALID') from None
+        if not valid_token(token):
+            raise SafeFailure('SA_TOKEN_INVALID')
+        return token
     metadata = request_json(METADATA_URL, {'Metadata-Flavor': 'Google'})
     token = metadata.get('access_token') if isinstance(metadata, dict) else None
-    if not isinstance(token, str) or not token or len(token) > 8192 or '\r' in token or '\n' in token:
+    if not valid_token(token):
         raise SafeFailure('METADATA_TOKEN_INVALID')
-    payload = {'logName': LOG_NAME, 'resource': {'type': 'gce_instance', 'labels': {
-        'project_id': PROJECT, 'instance_id': '8318146427425792493', 'zone': 'asia-northeast3-b'}},
+    return token
+
+
+def send(event):
+    validate_event(event)
+    token = fetch_token()
+    payload = {'logName': LOG_NAME, 'resource': {'type': 'global', 'labels': {'project_id': PROJECT}},
         'partialSuccess': False, 'entries': [{'insertId': event['eventId'],
         'timestamp': event['occurredAt'], 'severity': 'ERROR', 'jsonPayload': event}]}
     request_json(LOGGING_URL, {'Authorization': 'Bearer ' + token, 'Content-Type': 'application/json'},
