@@ -67,11 +67,28 @@ function 받기(m) {
     기록({ 제어: 'get_usage' });
     const 기본 = { extra_usage: { is_enabled: false }, spend: { enabled: false }, five_hour: { utilization: 10, resets_at: new Date(Date.now() + 3600000).toISOString() }, seven_day: { utilization: 40, resets_at: new Date(Date.now() + 86400000).toISOString() } };
     쓰기({ type: 'control_response', response: { subtype: 'success', request_id: m.request_id, response: { rate_limits_available: !사용량덮기[누구]?.__한도없음, rate_limits: { ...기본, ...(사용량덮기[누구] || {}) } } } });
-    // 재인증(auth status)이 늦는 동안 벌어지는 일
-    if (할일 === 'reauth-overage') setTimeout(() => 쓰기({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', isUsingOverage: true } }), 50);
-    if (할일 === 'reauth-apikey') setTimeout(() => 줄({ type: 'system', subtype: 'init', apiKeySource: 'apiKeyHelper', permissionMode: 'auto' }), 50);
-    if (할일 === 'reauth-perm') setTimeout(() => 줄({ type: 'system', subtype: 'init', apiKeySource: 'none', permissionMode: 'default' }), 50);
-    if (할일 === 'reauth-exit') setTimeout(() => process.exit(0), 50);
+    // 재인증(auth status)이 실제로 뜬 뒤(로그 2회째 기록) 아직 기다리는 동안 벌어지는 일 — 고정 50ms 대기는 느린 CI에서 2회째 auth status 부팅보다 먼저 터질 수 있다.
+    const 재인증시작뒤 = fn => {
+      const 마감 = Date.now() + 3000;
+      const 보기 = () => {
+        let 수 = 0;
+        try {
+          if (fs.existsSync(LOG)) {
+            for (const l of fs.readFileSync(LOG, 'utf8').split('\\n')) {
+              if (!l) continue;
+              try { const c = JSON.parse(l); if (c.auth && c.누구 === 누구) 수++; } catch {}
+            }
+          }
+        } catch {}
+        if (수 >= 2 || Date.now() >= 마감) return fn();
+        setTimeout(보기, 10);
+      };
+      setTimeout(보기, 10);
+    };
+    if (할일 === 'reauth-overage') 재인증시작뒤(() => 쓰기({ type: 'rate_limit_event', rate_limit_info: { status: 'allowed_warning', isUsingOverage: true } }));
+    if (할일 === 'reauth-apikey') 재인증시작뒤(() => 줄({ type: 'system', subtype: 'init', apiKeySource: 'apiKeyHelper', permissionMode: 'auto' }));
+    if (할일 === 'reauth-perm') 재인증시작뒤(() => 줄({ type: 'system', subtype: 'init', apiKeySource: 'none', permissionMode: 'default' }));
+    if (할일 === 'reauth-exit') 재인증시작뒤(() => process.exit(0));
     return;
   }
   if (m.type === 'user') { 받음 = true; 실행(m.message.content); }
@@ -512,7 +529,7 @@ test('r4 GA1 · orgId 없이 orgName만 바뀌어도 재확인에서 인증으�
 
 test('r4 GA2 · 재인증을 기다리는 동안 온 종량제 이벤트와 자식 종료를 처리하고 지시문을 보내지 않는다', t => {
   const 판값 = 판(t, 두계정());
-  const 종량제 = 돌리기(판값, { 계획: { 'claude-aaa': 'reauth-overage' }, 인증: { 'claude-aaa': [{}, { __지연: 300 }] } });
+  const 종량제 = 돌리기(판값, { 계획: { 'claude-aaa': 'reauth-overage' }, 인증: { 'claude-aaa': [{}, { __지연: 2000 }] } });
   assert.equal(종량제.code, 0, 종량제.stderr);
   assert.equal(종량제.부름.filter(c => c.누구 === 'claude-aaa').length, 0);
   assert.equal(종량제.인증부름.filter(c => c.누구 === 'claude-aaa').length, 2);
@@ -532,7 +549,7 @@ test('r5 GA1 · 재인증을 기다리는 동안 온 system/init의 API 키 · �
   const 판값 = 판(t, 두계정());
   for (const [할일, 까닭] of [['reauth-apikey', /계정 aaa 건너뜀 · 지시문을 보내기 전 인증\(API 키로 돈다\(apiKeySource apiKeyHelper\)\)/],
     ['reauth-perm', /계정 aaa 건너뜀 · 지시문을 보내기 전 권한\(권한 모드가 auto가 아니다\(default\)\)/]]) {
-    const r = 돌리기(판값, { 계획: { 'claude-aaa': 할일 }, 인증: { 'claude-aaa': [{}, { __지연: 300 }] } });
+    const r = 돌리기(판값, { 계획: { 'claude-aaa': 할일 }, 인증: { 'claude-aaa': [{}, { __지연: 2000 }] } });
     assert.equal(r.code, 0, r.stderr);
     assert.equal(r.부름.filter(c => c.누구 === 'claude-aaa').length, 0);
     assert.deepEqual(r.부름.map(c => c.누구), ['claude-bbb']);
@@ -990,7 +1007,7 @@ test('고정 P1-2 · 저장 · 지우기는 다른 프로세스의 트랜잭션�
 test('고정 P2 · 지시문을 쓰기 직전에 자식이 끝나거나 stdin이 닫히면 보낸 것으로 치지 않고 고정하지 않는다', t => {
   const 판값 = 판(t, 두계정());
   const 종료 = 돌리기(판값, { 계획: { 'claude-aaa': 'reauth-exit', 'claude-bbb': 'reauth-exit', default: 'reauth-exit' },
-    인증: { 'claude-aaa': [{}, { __지연: 300 }], 'claude-bbb': [{}, { __지연: 300 }], default: [{}, { __지연: 300 }] } });
+    인증: { 'claude-aaa': [{}, { __지연: 2000 }], 'claude-bbb': [{}, { __지연: 2000 }], default: [{}, { __지연: 2000 }] } });
   assert.equal(종료.code, 1, 종료.stderr);
   assert.equal(종료.부름.length, 0);
   assert.equal(고정읽기(판값), null);
