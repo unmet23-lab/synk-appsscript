@@ -87,6 +87,23 @@ async function rehearsal(root, env, output) {
     throw Error('Owned rehearsal server readiness timeout');
   } catch (error) { await stop(); throw error; }
 }
+// A red hosted run shows only its job log, so the log names every case that did not pass and what its test reported.
+// 「✗ 새 실패: 파일 — 이름」 is a line tools/ci빨간불.js reads as a broken test.
+function failureLines(result) {
+  const short = text => String(text ?? '').replace(/\s+/g, ' ').trim().slice(0, 800);
+  const lines = [], told = new Set();
+  const add = (file, name, error) => { lines.push(`✗ 새 실패: ${file || '(파일 모름)'} — ${name}`); if (error?.message) lines.push(`    ${short(error.message)}`); };
+  for (const row of result.rows) {
+    if (row.status === 'pass') continue;
+    const failure = result.unexpectedFailures.find(item => item.file === row.file && item.name === row.name);
+    if (failure) told.add(failure);
+    add(row.file, `${row.id} ${row.status}: ${row.name}`, failure?.error);
+  }
+  for (const failure of result.unexpectedFailures) if (!told.has(failure)) add(failure.file, failure.name, failure.error);
+  if (result.timedOut) lines.push('the test process ran out of time');
+  else if (result.exitCode !== 0 && !lines.length) lines.push(`the test process ended with ${result.exitCode}`);
+  return lines;
+}
 async function run({ route, output, context, root = ROOT }) {
   // The parent worker caps a local run at 50 minutes. Leave two minutes for final source checks and the receipt.
   const localDeadline = Date.now() + 48 * 60_000;
@@ -136,7 +153,8 @@ async function run({ route, output, context, root = ROOT }) {
         const result = judge(selected, events, { root, ...execution });
         receipt.phases.push({ profile, fileConcurrency: concurrency, ...result, ...(execution.timedOut && { timeoutReason: execution.timeoutReason }) }); receipt.rows.push(...result.rows);
         console.log(`${profile}: ${result.passed}/${result.expected}; ${result.ok ? 'PASS' : 'INCOMPLETE OR FAILED'}`);
-      } catch (error) { receipt.phases.push({ profile, ok: false, error: error.message }); }
+        for (const line of failureLines(result)) console.log(line);
+      } catch (error) { receipt.phases.push({ profile, ok: false, error: error.message }); console.log(`${profile}: ${error.message}`); }
       finally { if (server) await server.stop(); }
     }
     const after = sourceState(root, [...files, 'tools/conditional-qa/cases.json']);
@@ -155,4 +173,4 @@ if (require.main === module) {
     .then(result => { console.log(JSON.stringify({ commit: result.commit, route: result.route, passed: result.passed, expected: result.expected, ok: result.ok })); process.exitCode = result.ok ? 0 : 1; })
     .catch(error => { console.error(error); process.exitCode = 1; });
 }
-module.exports = { sourceState, childRun, run, temporaryEnvironment, profileBudget, fileConcurrency };
+module.exports = { sourceState, childRun, run, temporaryEnvironment, profileBudget, fileConcurrency, failureLines };

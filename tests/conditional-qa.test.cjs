@@ -4,7 +4,7 @@ const fs = require('node:fs'), path = require('node:path'), os = require('node:o
 const { pathToFileURL } = require('node:url');
 const root = path.resolve(__dirname, '..'), c = require('../tools/conditional-qa/contract.cjs');
 const { check } = require('../tools/conditional-qa/guard.cjs');
-const { childRun, temporaryEnvironment, profileBudget, fileConcurrency } = require('../tools/conditional-qa/run.cjs');
+const { childRun, temporaryEnvironment, profileBudget, fileConcurrency, failureLines } = require('../tools/conditional-qa/run.cjs');
 const { materialize, write, release, prepare, slotConfigs, slotState, repairCheckout, loadConfig, git: runGit } = require('../tools/conditional-qa/inputs.cjs');
 const { extendQueue, nextItem, advanceTurn, acquire, sleptDuring, failureDisposition, due, resumeFinished, markCancelledRuns, republishFailures, diskWaitFor, browserProfileDiskFull, runPool, cpuMeter, roomForFirst, roomForAnother, calmGate, trimPassedRun, tick } = require('../tools/conditional-qa/worker.cjs');
 const { plan } = require('../tools/conditional-qa/install.cjs');
@@ -19,6 +19,23 @@ function scratch(t) { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'conditi
 test('all 113 original cases have one concrete route and a live source file', () => {
   assert.equal(check(root), 277);
   assert.deepEqual(Object.fromEntries(['windows', 'linux', 'local'].map(route => [route, manifest.cases.filter(row => row.route === route).length])), { windows: 171, linux: 17, local: 89 });
+});
+test('a red run names every case that did not pass in lines the CI report reads as broken tests', () => {
+  // 12-04–05 the hosted Windows job stayed red as 「170/171」 with no case named: the ledger sat in a 70 MB artifact.
+  const rows = [['S900', 'tests/a.test.js', 'passes'], ['S901', 'tests/a.test.js', 'breaks'], ['S902', 'tests/b.test.js', 'never ran']]
+    .map(([id, file, name]) => ({ id, file, name }));
+  const event = (kind, name, file, extra) => ({ event: kind, name, file: path.join(root, file), ...extra });
+  const result = c.judge(rows, [event('test:pass', 'passes', 'tests/a.test.js'),
+    event('test:fail', 'breaks', 'tests/a.test.js', { error: { message: 'first line\n  second line' } }),
+    event('test:fail', 'tests/c.test.js', 'tests/c.test.js', { error: { message: 'Cannot find module' } })], { root, exitCode: 1 });
+  const lines = failureLines(result);
+  assert.deepEqual(lines, ['✗ 새 실패: tests/a.test.js — S901 fail: breaks', '    first line second line',
+    '✗ 새 실패: tests/b.test.js — S902 missing: never ran', '✗ 새 실패: tests/c.test.js — tests/c.test.js', '    Cannot find module']);
+  const log = lines.map(line => `hosted (windows-latest, windows)\tverify exact registered cases, with no skips\t2026-12-05T00:00:00.0000000Z ${line}`).join('\n');
+  assert.deepEqual(require('../tools/ci빨간불.js').실패읽기(log).시험.map(item => [item.위치, item.이름]), [
+    ['tests/a.test.js', 'S901 fail: breaks'], ['tests/b.test.js', 'S902 missing: never ran'], ['tests/c.test.js', 'tests/c.test.js']]);
+  assert.deepEqual(failureLines(c.judge(rows.slice(0, 1), [event('test:pass', 'passes', 'tests/a.test.js')], { root, exitCode: 0 })), []);
+  assert.deepEqual(failureLines(c.judge(rows.slice(0, 1), [event('test:pass', 'passes', 'tests/a.test.js')], { root, exitCode: 1 })), ['the test process ended with 1']);
 });
 test('the temp-folder cleanup Windows cases (robocopy, junctions) are exactly the skip-marked tests in their source', () => {
   // 11-10 `171259080` added five Windows-only tests without registering them; Linux skipped them and syntax-check stayed red for 31 runs.
