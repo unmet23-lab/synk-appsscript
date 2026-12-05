@@ -132,11 +132,13 @@ export async function 클로드실행(o) {
 }
 
 /** 가벼운 요약 한 번(Messages API) → 글. 같은 묶음과 같은 키 차례를 쓴다. */
-export async function 클로드API요약({ credFile, stateDir, system, 입력, maxTokens = 1500, 용도 = 'auto-summary', fetch, 지금, tmpRoot }) {
+export async function 클로드API요약({ credFile, stateDir, system, 입력, maxTokens = 1500, 용도 = 'auto-summary', fetch, 지금, tmpRoot, timeoutMs = 180_000 }) {
+  // 부르는 쪽이 남은 시간 예산을 넘기면 그 안에서 끊는다(5초~180초).
+  const 시간제한 = Math.max(5_000, Math.min(180_000, Number(timeoutMs) || 180_000));
   return 키폴더로(credFile, async (목록) => {
     try {
       const r = await 클로드.보내기({ model: 모델, max_tokens: maxTokens, ...(system ? { system } : {}), messages: [{ role: 'user', content: 입력 }] },
-        { ...자리(stateDir, 목록, { fetch, 지금 }), 용도, 한도키제외: true, 시간제한: 180_000 });
+        { ...자리(stateDir, 목록, { fetch, 지금 }), 용도, 한도키제외: true, 시간제한 });
       const 글 = (r.응답?.content || []).filter((b) => b?.type === 'text').map((b) => b.text).join('\n').trim();
       if (!글) throw new 클로드오류('EMPTY_SUMMARY');
       키건강(stateDir, true);
