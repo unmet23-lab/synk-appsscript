@@ -65,6 +65,17 @@ SOUNDS = {
     "kaetawo": STAGE / "voice" / "14tf158g139o.mp3",  # 캣타워
     "piano": STAGE / "voice" / "164c12ysz20.mp3",     # 피아노
     "kopi": 자산 / "kopi.mp3",                   # 코피
+    # 다섯째 날 라면집. 「리본」 · 「면」 · 「가면」은 승인 목록에 없어 꽃과 같은 목소리 · 같은 설정으로 새로 만들었다
+    "r": STAGE / "voice" / "10ms.mp3",          # 르
+    "m": STAGE / "voice" / "1134.mp3",          # 므
+    "yeo": STAGE / "voice" / "133g.mp3",        # 여
+    "an": STAGE / "voice" / "12yw.mp3",         # 안(글자 아래 ㄴ의 소리)
+    "ra": STAGE / "voice" / "108s.mp3",         # 라
+    "ramyeon": STAGE / "voice" / "108s10tw.mp3",  # 라면
+    "mun": STAGE / "voice" / "10zc.mp3",        # 문
+    "myeon": 자산 / "myeon.mp3",                 # 면
+    "ribbon": 자산 / "ribbon.mp3",               # 리본
+    "gamyeon": 자산 / "gamyeon.mp3",             # 가면
 }
 
 
@@ -570,7 +581,7 @@ def build_play():
     print("[자산] 글자를 만드는 자리")
     top, info = 170, {}
     for name, panel, table in [("tote", (71, 530, 946, 1110), 1137), ("board", (80, 491, 937, 1091), 1132), ("planter", (60, 542, 964, 1050), 1090),
-                               ("mug", (50, 505, 866, 1060), 1095)]:
+                               ("mug", (50, 505, 866, 1060), 1095), ("pot", (90, 512, 934, 1060), 1095)]:
         im = Image.open(latest(name)).convert("RGB")
         W, H = im.size
         c = im.crop((0, top, W, H))
@@ -579,6 +590,7 @@ def build_play():
                       "table": round((table - top) / c.height * 100, 3)}
     info["planter"]["bloom"] = build_bloom(top)
     info["mug"]["bloom"] = build_steam(top)
+    info["pot"]["bloom"] = build_noodles(top)
     merge_sign(play=info)
 
 
@@ -616,6 +628,48 @@ def build_steam(top):
     side.paste(chk.convert("RGB"), (0, 0))
     side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
     side.crop((0, 120, W * 2 + 10, 640)).save(OUT.parent / "김_확인.jpg", quality=90)
+    return [o]
+
+
+def build_noodles(top):
+    """라면집 냄비: 빈 냄비(pot)와 같은 구도로 면이 담긴 그림(pot2)에서 테두리 위 왼쪽의 면 · 달걀 · 김만 오린다.
+    면 무더기는 속까지 꽉 채우고(바탕 빛과 비슷한 노란 면이 비치지 않게), 가는 김은 차이의 크기를 그대로 알파로 쓴다."""
+    import cv2
+    import numpy as np
+    from PIL import Image
+    a = np.asarray(Image.open(latest("pot")).convert("RGB")).astype(np.float32)
+    b = np.asarray(Image.open(latest("pot2")).convert("RGB")).astype(np.float32)
+    H, W = a.shape[:2]
+    x0, y0, x1, y1 = 90, 196, 468, 540  # 테두리 위, 몽글 왼쪽
+    A, B = a[y0:y1, x0:x1], b[y0:y1, x0:x1]
+    d0 = np.abs(cv2.GaussianBlur(A, (0, 0), 2) - cv2.GaussianBlur(B, (0, 0), 2)).sum(2)
+    known = cv2.erode((d0 < 40).astype(np.uint8), np.ones((9, 9), np.uint8)).astype(np.float32)
+    ks = cv2.GaussianBlur(known, (0, 0), 24) + 1e-4
+    B2 = np.clip(B + cv2.GaussianBlur((A - B) * known[..., None], (0, 0), 24) / ks[..., None], 0, 255)
+    d = np.abs(cv2.GaussianBlur(A, (0, 0), 1.2) - cv2.GaussianBlur(B2, (0, 0), 1.2)).sum(2)
+    al = np.clip((d - 16) / 54, 0, 1)
+    m = cv2.morphologyEx((al > .3).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((7, 7), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(m)
+    keep = np.isin(lab, [i for i in range(1, n) if st[i, 4] > 220]).astype(np.uint8)
+    # 면 무더기(가장 큰 덩이): 테두리 바로 위의 덩이를 닫고 속을 채운다
+    heap = np.zeros_like(m)
+    big = max(range(1, n), key=lambda i: st[i, 4])
+    cnt, _ = cv2.findContours(cv2.morphologyEx((lab == big).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8)), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cv2.drawContours(heap, cnt, -1, 1, -1)
+    al = np.maximum(al, cv2.GaussianBlur(heap.astype(np.float32), (0, 0), 1.2))
+    al = cv2.GaussianBlur(al * cv2.dilate(np.maximum(keep, heap), np.ones((11, 11), np.uint8)), (0, 0), .8)
+    yy, xx = np.where(al > .03)
+    g = [int(xx.min()), int(yy.min()), int(xx.max()) + 1, int(yy.max()) + 1]
+    save_webp(Image.fromarray(np.dstack([B2, al * 255])[g[1]:g[3], g[0]:g[2]].clip(0, 255).astype(np.uint8), "RGBA"), "noodles1", q=90)
+    o = pct([g[0] + x0, g[1] + y0 - top, g[2] + x0, g[3] + y0 - top], W, H - top)
+    o["k"] = "noodles1"
+    # 확인용(커밋하지 않음): 빈 냄비 위에 면을 얹은 모습과 면이 담긴 그림의 실제 모습
+    chk = Image.fromarray(a.astype(np.uint8)).convert("RGBA")
+    chk.alpha_composite(Image.open(자산 / "noodles1.webp").convert("RGBA"), (g[0] + x0, g[1] + y0))
+    side = Image.new("RGB", (W * 2 + 10, H), "white")
+    side.paste(chk.convert("RGB"), (0, 0))
+    side.paste(Image.fromarray(b.astype(np.uint8)), (W + 10, 0))
+    side.crop((0, 150, W * 2 + 10, 640)).save(OUT.parent / "면_확인.jpg", quality=90)
     return [o]
 
 
@@ -718,7 +772,8 @@ def build_street():
                             ("litBang", (660, 1098, 958, 1214), [g for g in ga if g[0][0] > cutx]),
                             ("litPpang", (138, 898, 338, 988), pp),
                             ("litKkot", (728, 692, 842, 787), letter_groups(src, (728, 692, 842, 787), 440, 110, 60, 60, green=True)),
-                            ("litKeopi", (205, 566, 352, 642), letter_groups(src, (205, 566, 352, 642), 480, 96, 70, 60))]:
+                            ("litKeopi", (205, 566, 352, 642), letter_groups(src, (205, 566, 352, 642), 480, 96, 70, 60)),
+                            ("litRamyeon", (712, 344, 884, 428), letter_groups(src, (712, 344, 884, 428), 480, 96, 70, 60, red=True))]:
         am = np.max(np.stack([p[1] for p in parts]), 0)
         yy, xx2 = np.where(am > 20)
         b = [int(xx2.min()) - 12, int(yy.min()) - 12, int(xx2.max()) + 13, int(yy.max()) + 13]
@@ -741,7 +796,7 @@ def build_street():
     merge_sign(street=info)
     # 확인용(커밋하지 않음): 가 · 방 · 빵에 불이 켜지고 몽글이 빵집 앞으로 옮겨 간 모습
     chk = base.convert("RGBA")
-    for key in ("litGa", "litBang", "litPpang", "litKkot", "litKeopi"):
+    for key in ("litGa", "litBang", "litPpang", "litKkot", "litKeopi", "litRamyeon"):
         o = info[key]
         chk.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
     chk.alpha_composite(Image.open(자산 / "streetMongle.webp").convert("RGBA"), (470, 1010))
@@ -995,6 +1050,55 @@ def build_day4():
     print("  캣타워 받침", int(base.sum()), "점을 기둥 빛으로")
 
 
+def build_day5():
+    """다섯째 날 라면집: 간판의 ㄹ ㅁ ㅕ를 하나씩 끄는 조각과 빛(이미 아는 ㅏ와 받침 ㄴ은 늘 켜 둔다), 라마와 라면 장면, 하루 끝,
+    ㄹ · ㅁ을 닮은 리본과 문."""
+    import numpy as np
+    from PIL import Image
+    print("[자산] 다섯째 날 라면집")
+    d5 = Image.open(latest("day5")).convert("RGB")
+    W, H = d5.size
+    save_webp(d5, "day5")
+    arr = np.asarray(d5).astype(np.float32)
+    box = (255, 222, 790, 490)
+    parts = letter_groups(d5, box, 470, 96, 60, 900, reach=12, red=True)
+    if len(parts) != 5:
+        sys.exit(f"라면집 간판의 글자 덩이가 다섯이 아니다: {[p[0] for p in parts]}")
+    # 받침 ㄴ은 가장 아래에서 시작하는 덩이, 나머지는 왼쪽부터 ㄹ ㅏ ㅁ ㅕ
+    nieun = max(parts, key=lambda p: p[0][1])
+    row = sorted([p for p in parts if p is not nieun], key=lambda p: p[0][0])
+    names = dict(zip(("dimR", "dimA5", "dimM", "dimYEO"), row))
+    a5 = names.pop("dimA5")
+    rest = ([min(a5[0][0], nieun[0][0]), min(a5[0][1], nieun[0][1]), max(a5[0][2], nieun[0][2]), max(a5[0][3], nieun[0][3])], np.maximum(a5[1], nieun[1]))
+    # 꺼진 글자는 벽돌빛 판보다 조금 밝은 같은 빛깔 펠트로(판과 글자의 빛깔에서 비율을 잰다).
+    # 넷째 날의 옛 값 1.45배를 옮겨 썼더니 ㄹ ㅁ ㅕ가 판에 묻혔다(다섯째 날 미학 맹검, 카드와 간판 읽기 둘): 넷째 날처럼 1.75배로
+    blanks = [(198, 232, 272, 470), (770, 232, 828, 470)]
+    board = np.median(np.concatenate([arr[b[1]:b[3], b[0]:b[2]].reshape(-1, 3) for b in blanks]), 0)
+    letter = np.median(np.concatenate([arr[bb[1]:bb[3], bb[0]:bb[2]][al[bb[1] - box[1]:bb[3] - box[1], bb[0] - box[0]:bb[2] - box[0]] > 200] for bb, al in parts]), 0)
+    dark_k = tuple(float(v) for v in np.clip(board * 1.75 / letter, .05, 1))
+    info = {"size": [W, H]}
+    info.update(sign_overlays(arr, box, names, rest, blanks, dark_k, (1.0, .74, .66), "litRamen", "glowRamyeon", (255, 172, 88)))
+    merge_sign(day5=info)
+    print("  판", board.round().tolist(), "글자", letter.round().tolist(), "끈 글자 비율", [round(v, 3) for v in dark_k])
+    pv = Image.new("RGB", (620 * 2 + 10, 340), "white")
+    for k, keys in enumerate([("dimR", "dimM", "dimYEO"), ("litRamen",)]):
+        q = d5.convert("RGBA")
+        for key in keys:
+            o = info[key]
+            q.alpha_composite(Image.open(자산 / f"{key}.webp").convert("RGBA"), (round(o["l"] * W / 100), round(o["t"] * H / 100)))
+        pv.paste(q.convert("RGB").crop((200, 170, 820, 510)), (k * 630, 0))
+    pv.save(OUT.parent / "라면집간판_확인.jpg", quality=90)
+
+    for nm in ("llama", "gotramen"):
+        im = Image.open(latest(nm)).convert("RGB")
+        save_webp(im.crop((0, int(im.height * .247), im.width, int(im.height * .919))).resize((684, 460), Image.LANCZOS), nm)
+    save_webp(Image.open(latest("dayend5")).convert("RGB").resize((800, 1200), Image.LANCZOS), "dayend5")
+    # ㄹ · ㅁ을 닮은 물건: 흰 바탕 한 장의 왼쪽 반은 리본. 문은 세로로 길게 다시 구운 한 장(첫 판의 정사각 문은 액자처럼 보였다)
+    th = Image.open(latest("things5")).convert("RGB")
+    cut_object(th.crop((0, 0, th.width // 2, th.height)), "ribbon")
+    cut_object(Image.open(latest("door5")).convert("RGB"), "door")
+
+
 def build_first():
     """첫날: 첫 화면 가 · 가방 가게 간판 · 몽글 도와주기 · 하루 끝."""
     from PIL import Image
@@ -1014,7 +1118,7 @@ def build_first():
     merge_sign(**sign)
 
 
-PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "만들기": build_play, "물건": build_things}
+PARTS = {"첫날": build_first, "길": build_street, "둘째날": build_day2, "셋째날": build_day3, "넷째날": build_day4, "다섯째날": build_day5, "만들기": build_play, "물건": build_things}
 
 
 def build_assets(names):

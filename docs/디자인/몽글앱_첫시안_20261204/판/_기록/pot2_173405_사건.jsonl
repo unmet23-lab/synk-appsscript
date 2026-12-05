@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24556-d4b1-7472-907f-25e0d037b5b3"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll add the felt ramen, egg, and two gentle steam wisps on the left, preserving the rest of the image.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Golden wool ramen, one felt egg, and two gentle steam wisps sit on the left, leaving the mascot unobstructed."}}
+{"type":"turn.completed","usage":{"input_tokens":82736,"cached_input_tokens":63104,"cache_write_input_tokens":0,"output_tokens":713,"reasoning_output_tokens":65}}

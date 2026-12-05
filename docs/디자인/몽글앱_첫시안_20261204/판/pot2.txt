@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, pot, empty front, brick-red stripes, handles, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the big pot is now full of hot ramen, so a soft rounded heap of curly golden yarn noodles rises just above the LEFT half of its rim, with one soft fried egg (white, with one round yellow yolk) resting on top, and two soft wavy wisps of white felt steam rise from the noodles (gentle S-shaped wisps — not circles, not loops, not spirals). The noodles, egg and steam stay on the left half: they do not cover any part of the mascot, do not touch the handles and do not hang over the front of the pot.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.

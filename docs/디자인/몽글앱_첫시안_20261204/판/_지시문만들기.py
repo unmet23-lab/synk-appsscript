@@ -56,6 +56,15 @@ REF_KP = "Attached images in order: (1) four felt objects from our app — match
 
 TAIL_KEOPI = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 커피 on the café sign").replace("no sesame seeds", "no coffee beans")
 
+# 다섯째 날 장면의 참고 그림 설명(붙이는 차례가 곧 번호다). (3)은 길 그림에서 오린 라면집이다.
+REF_RAMEN = REFS + " (3) the ramen shop — this is the same shop on our app's map: copy its brick-red felt roof, deep brick-red signboard colour, brick-red scalloped felt awning, cream felt walls, wide warm window with one red felt bowl of curly golden noodles, and wooden door with warm lit panes; ignore the writing on its sign."
+REF_RAMENSIGN = REF_RAMEN + " (4) the exact word for the sign — copy the shape, position and spacing of its five separate pieces, but make them out of thick cream felt. (5) another shop on the same street from the same app — match ONLY its camera height, distance, framing, sign size and morning light, so the two scenes feel like one street; do not copy its building, colours, table or letters."
+REF_POTBOX = REF_RAMEN + " (4) the same kind of scene in another shop of our app — match ONLY its camera and layout: the exact position and size of the big flat empty front and of the empty counter in front of it; do not copy its mug, handle, stripes or colours."
+REF_RM = REF_KP
+REF_DOOR = "Attached images in order: (1) four felt objects from our app — match ONLY their clean needle-felt craft, size on the white background and soft light; do not copy the objects, (2) two felt objects from our app — copy ONLY the right one, the door: its honey-coloured wooden frame, soft sky-blue felt panel and small round brass knob, but make it taller; ignore the ribbon."
+
+TAIL_RAMYEON = TAIL_PPANG.replace("the one Korean syllable 빵 on the bakery sign", "the two Korean syllables 라면 on the ramen shop sign").replace("no sesame seeds", "no sesame seeds, no sliced green onion")
+
 PORTRAIT = "portrait 2:3"
 SQUARE = "square 1:1"
 LAND = "landscape 3:2"
@@ -220,6 +229,41 @@ There is NO mascot, no character and no face anywhere in this image.""", REF_KP)
 LIGHT: soft warm morning light.
 SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, lies one small plain wooden tray, and on the tray, exactly where a cup of coffee should be, stands one small box of tissues made of plain cream felt, with one soft white tissue puffing up out of its top. The box is seen from the front at counter height, so its top opening cannot be seen. It must read at once as a box of tissues handed over instead of a coffee. Mongle stares at the tissues, baffled, as if it had asked for something else. No other objects on the counter.
 LAYOUT: Mongle and the tray both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_CAFE),
+
+    # ── 다섯째 날, 라면집(유호님 12-05 「응, 이어서 만들어줘」). 라면을 주문했는데 라마라고 써서 라마가 나온다 ──
+    # 오늘의 장면(5일째) — 간판 「라면」. ㄹ, ㅏ, ㅁ, ㅕ, ㄴ이 따로 떨어진 펠트 조각이어야 차례로 켤 수 있다(글꼴에서는 ㅁ과 ㅕ가 붙어 있어 본에서 갈랐다).
+    "day5": (PORTRAIT, TAIL_RAMYEON, """PLACE: the little ramen shop in the ramen shop reference image, seen straight from the street in front of it: brick-red felt roof, brick-red scalloped felt awning, cream felt walls, a wide warm window with one big red felt bowl of curly golden yarn noodles on its sill and one soft wavy wisp of white felt steam above it (not a circle, not a loop), a small wooden door with warm lit panes on the right, round green bushes beside it.
+LIGHT: soft late-morning sun, pale blue sky, long gentle shadows, the shop window glowing warm.
+SIGN: above the awning hangs one big flat felt signboard, facing the camera straight on (not tilted, no perspective), placed in the upper middle of the image, fully visible and in sharp focus, with wide margins around it. On the board, exactly TWO large Korean Hangul syllables made of thick cream felt: 라면 (the Korean word for 'ramen'). Copy them exactly from the word reference image: 라 on the left, made of ㄹ (three flat bars joined by two short upright strokes in a zigzag) and ㅏ (whose short stroke points RIGHT), and 면 on the right, made of the square ㅁ, then ㅕ (one long upright stroke with TWO short strokes pointing LEFT), and ㄴ underneath both of them. They are five separate pieces of felt: leave a clear narrow gap of dark board around every piece, so that no piece touches another. Nothing else on the board. The board itself is deep brick-red felt.
+SCENE: MONGLE stands on the pavement in front of the ramen shop, in the lower middle of the image, its whole dome leaning back a little as it looks up at the sign, eyes round.
+LAYOUT: the sign high, Mongle low, clearly apart. Keep the BOTTOM 24% of the image calm and plain (soft out-of-focus pavement) — buttons will sit there.""", REF_RAMENSIGN),
+
+    # 글자 만들기(5일째) — 라면집 계산대의 커다란 냄비. 라면을 다 만들면 면이 담기고 김이 오른다(pot2.txt로 면과 김만 그린다).
+    # 몽글은 냄비 뒤에서 내다본다. 테두리를 정면 높이에서 봐 냄비 안(구멍)이 보이지 않게 한다.
+    "pot": (PORTRAIT, TAIL_NO_TEXT, """PLACE: the wooden counter inside the same little ramen shop. On the counter stands one big felt ramen pot, much bigger than the mascot: a short, wide cylinder of warm oatmeal-cream felt, wider than it is tall, with one small rounded brick-red felt handle on each side, left and right. Its front faces the camera perfectly straight on: no tilt, no perspective, sides vertical, bottom edge horizontal. The camera is exactly level with its rim, so the rim is one straight line and the inside of the pot cannot be seen at all. There is no lid. The front is completely EMPTY — plain even felt with no letters, patches, buttons, stitches or marks; one thin brick-red felt stripe runs along its rim and one along its base. Behind the pot, the warm shop window and a shelf of small red bowls, softly out of focus.
+LIGHT: soft warm late-morning light from the left, even across the whole front of the pot.
+SCENE: MONGLE peeks over the rim of the pot from BEHIND it, right of the centre: only the upper half of its dome and its two round eyes show above the rim, nothing in front of its face, looking down at the empty front, curious and eager. Nothing else is on or around the pot: no noodles, no steam.
+LAYOUT, from top to bottom of the image: the top 28% is the soft background with Mongle's head; the flat front of the pot fills from 28% to 72% of the height and about 80% of the width, with the two handles reaching towards the left and right edges; the bottom 28% is the plain wooden counter top in front of the pot, a broad, calm, completely empty, evenly lit surface in honey-coloured felt-wood. Loose letters will be laid on the counter and on the front by the app, so keep both perfectly clear.""", REF_POTBOX),
+
+    # 글자를 닮은 물건(5일째) — ㄹ은 지그재그로 접은 리본, ㅁ은 문(굵은 나무 문틀이 ㅁ). 한 장에서 반씩 오린다.
+    "things5": (LAND, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly two separate needle-felt objects side by side, one centred in each half of the image, each filling about 70% of the image height, with wide empty white space between them. Each object is seen straight from the front.
+LEFT, a gift ribbon that follows the left letter shape: one long, flat, smooth rose-pink felt ribbon of even width, laid flat and folded into a zigzag: from its top-left end it runs straight to the right, folds straight down, runs straight back to the left, folds straight down again, and runs straight to the right. So it makes three straight horizontal runs joined by two short upright folds at alternating ends, with crisp right-angle corners. Both ends of the ribbon are cut in a small V notch like a gift ribbon. Nothing else: no bow, no knot.
+RIGHT, a small wooden front door that follows the right letter shape: one thick, chunky frame of warm honey-coloured wood around one plain soft sky-blue felt door panel; the frame is as thick as the ribbon is wide, so the frame alone makes the letter's square outline. One small round brass-coloured felt knob near the right edge of the panel. The door stands upright by itself, without a wall.
+LIGHT: soft, even light from the upper left. Under each object only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_RM),
+
+    # ㅁ을 닮은 문만 다시(5일째). 첫 판의 문은 정사각형이라 액자처럼 보였다 → 세로로 긴 문, 문틀이 사방 같은 굵기로 네모를 그린다
+    "door5": (SQUARE, TAIL_NO_TEXT, """PLACE: no place at all. A perfectly plain, flat, pure white studio background with no texture, no horizon line, no table edge and no gradient.
+SUBJECT: exactly ONE needle-felt object, centred, filling about 76% of the image height, seen straight from the front: a little wooden front door that stands upright by itself, without a wall, about one and a half times as tall as it is wide. One thick, chunky frame of warm honey-coloured wood runs all the way around it, the same thickness on all four sides, including along the bottom, so that the frame alone draws one clean rectangle outline. Inside the frame, one plain soft sky-blue felt door panel with no window, no lines and no marks. One small round brass-coloured felt knob near the right edge of the panel, at middle height.
+LIGHT: soft, even light from the upper left. Under the door only a very small, very faint contact shadow.
+There is NO mascot, no character and no face anywhere in this image.""", REF_DOOR),
+
+    # 몽글 도와주기(5일째) — 라면을 「라마」라고 써서 라마가 나왔다(라마는 llama).
+    "llama": (SQUARE, TAIL_NO_TEXT, """PLACE: at the pickup counter of the same little ramen shop: a wide plain wooden counter in front, the warm shop window and a shelf of small red bowls softly out of focus behind.
+LIGHT: soft warm late-morning light.
+SCENE: MONGLE in close-up, left of the centre, filling about half of the frame, standing on the counter with its whole dome leaning back in surprise, eyes round. On the counter right next to Mongle, to the right, exactly where a bowl of ramen should be, stands one small needle-felted LLAMA, a little taller than Mongle: a smooth, soft cream-white wool body, a long upright neck, a small head with two tall banana-shaped ears, a soft light-brown muzzle, plain glossy black bead eyes with no whites, four short straight legs, and one plain brick-red felt blanket over its back with no pattern. The llama stands calmly and looks at Mongle. It must read at once as a llama served at the counter instead of a ramen. Mongle stares at the llama, baffled, as if it had asked for something else. No other objects on the counter.
+LAYOUT: Mongle and the llama both sit in the middle band of the image, between 25% and 80% of its height; leave calm space all around them.""", REF_RAMEN),
 }
 
 
@@ -253,6 +297,18 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, mug, empt
     "gotcoffee": """Image 1 is the finished picture to edit.
 
 Keep Image 1 exactly as it is — the same square frame, camera, counter, wooden tray, café, background and light — and change TWO things only: (1) the box of tissues is gone, and on the same tray there now stands one takeaway coffee cup as tall as the box was: plain cream felt with a wide plain chocolate-brown felt sleeve around its middle and a smooth domed cream lid that has no hole and no opening, seen from the side, with one soft wavy wisp of white felt steam rising just above the lid (not a circle, not a loop). It must read at once as a hot coffee to go; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 냄비에 라면이 차서 면이 솟고 김이 오른다(몽글과 겹치지 않게 왼쪽 반에서만)
+    "pot2": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, pot, empty front, brick-red stripes, handles, counter, background and light, and the same mascot in exactly the same place with the same eyes — and change ONE thing only: the big pot is now full of hot ramen, so a soft rounded heap of curly golden yarn noodles rises just above the LEFT half of its rim, with one soft fried egg (white, with one round yellow yolk) resting on top, and two soft wavy wisps of white felt steam rise from the noodles (gentle S-shaped wisps — not circles, not loops, not spirals). The noodles, egg and steam stay on the left half: they do not cover any part of the mascot, do not touch the handles and do not hang over the front of the pot.""",
+    # 주문을 고치면 라마 대신 라면이 나온다. 라면집 창가의 붉은 그릇과 같은 그릇
+    "gotramen": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same square frame, camera, counter, shop, background and light — and change TWO things only: (1) the llama is gone, and in its place on the counter there now stands one round brick-red felt ramen bowl seen from the side at counter height, about half as tall as the mascot, holding a soft heap of curly golden yarn noodles that rises just above its rim, with one soft fried egg on top, one pair of plain wooden chopsticks resting across the rim, and one soft wavy wisp of white felt steam rising above it (not a circle, not a loop). It must read at once as a hot bowl of ramen; (2) the mascot is caught in a small happy hop just above the counter: its dome is upright instead of leaning back and squashed a little wider, with a soft shadow on the counter under it. Its eyes stay plain glossy black beads, open and round — no stars, no hearts, not closed — and it has no mouth. The joy shows only in the hop.""",
+    # 하루 끝(5일째): 같은 방 바닥에 라면 그릇이 늘었다
+    "dayend5": """Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor beside the felt ball there now sits one small round brick-red felt ramen bowl seen from the side, with a soft heap of curly golden yarn noodles just above its rim and one pair of plain wooden chopsticks resting across it.""",
     # 하루 끝(4일째): 같은 방 쟁반에 커피 컵이 늘었다
     "dayend4": """Image 1 is the finished picture to edit.
 
@@ -262,7 +318,7 @@ Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, win
 
 def main():
     for name, (shape, tail, body, *refs) in PANELS.items():
-        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
+        text = HEAD.format(shape=shape) + "\n\n" + body + ("\n" + MONGLE if name not in ("things", "hung", "things4", "things5", "door5") else "") + "\n\n" + (refs[0] if refs else REFS) + "\n\n" + tail + "\n"
         (HERE / f"{name}.txt").write_text(text, encoding="utf-8")
         print(name, len(text))
     for name, body in EDITS.items():

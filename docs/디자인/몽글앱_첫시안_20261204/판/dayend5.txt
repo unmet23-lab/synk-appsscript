@@ -1,0 +1,7 @@
+Use your image generation tool to create exactly ONE image by EDITING the first attached image. Do not write code, do not edit files, do not run shell commands. After the image is generated, reply with one short line describing it.
+
+Image 1 is the finished picture to edit.
+
+Keep Image 1 exactly as it is — the same portrait 2:3 frame, camera, room, window, curtains, lamp, mattress, blanket, key and tag on the wall, the vase of tulips and the coffee cup on the tray, the felt ball on the floor, the same sleeping mascot with its closed eyes, the same colours and evening light — and change ONE thing only: on the wooden floor beside the felt ball there now sits one small round brick-red felt ramen bowl seen from the side, with a soft heap of curly golden yarn noodles just above its rim and one pair of plain wooden chopsticks resting across it.
+
+Everything stays needle-felt and wool craft. No text, letters, numbers, symbols or watermarks anywhere. No rings, holes or dense dot patterns anywhere.
