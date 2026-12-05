@@ -28,7 +28,7 @@ import { initAssetsManifest, fetchAssets, normalizeBroll, buildCueSheet } from '
 import { buildRenderManifest16x9, buildShortsManifest, validateRenderManifest, buildPublishBundle, composeDescription, EN_REVIEW_HINT, shiftSrt, shiftChapterDescription } from './lib/발행패키지.mjs';
 import { resolveStudioAssets } from './스튜디오/경로.mjs';
 
-const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--도움', '--help']);
+const FLAGS = new Set(['--예비', '--예비추가', '--초안', '--재시도초기화', '--영어자동', '--영어자동끄기', '--허깅페이스안씀', '--자동번역', '--덮어쓰기', '--미리보기없음', '--쇼츠제외', '--렌더생략', '--클래식', '--인트로없음', '--장작소리없음', '--인트로나레이션없음', '--승인자료만', '--도움', '--help']);
 const VALUES = new Set(['--회차', '--수집일', '--번역파일', '--영상', '--썸네일', '--번역모델', '--제목', '--소개', '--인코더', '--바이너리', '--시간제한분', '--인트로나레이션']);
 const LISTS = new Set(['--카드']); // 다음 깃발이 나올 때까지 여러 값을 받는다
 export function parseArgs(argv) {
@@ -252,11 +252,14 @@ export const commands = {
   },
   async 큐시트(o, { log }) {
     const dir = episodeOf(o);
-    const sheet = buildCueSheet({ sentences: readJson(path.join(dir, 'sentences.json')), assets: readJson(path.join(dir, 'assets_manifest.json')).assets });
+    const rawAssets = readJson(path.join(dir, 'assets_manifest.json')).assets || [];
+    const assets = o['--승인자료만'] ? rawAssets.filter((a) => a.tier === 1 || a.rightsVerified === true) : rawAssets;
+    const sheet = buildCueSheet({ sentences: readJson(path.join(dir, 'sentences.json')), assets });
     // 문장이 나온 합본 소리의 지문(자막 단계가 적은 것)을 이어 적는다.
     sheet.episodeWavSha256 = readJson(path.join(dir, 'fact_mismatch.json'), {}).episodeWavSha256 ?? null;
     writeJsonAtomic(path.join(dir, 'cue_sheet.json'), sheet);
-    log(`큐 ${sheet.cues.length}개${sheet.publishBlockedReason ? ` · 자동 공개 차단(${sheet.publishBlockedReason})` : ''}`);
+    const skipped = rawAssets.length - assets.length;
+    log(`큐 ${sheet.cues.length}개${skipped > 0 ? ` · 미승인 외부 자료 ${skipped}개 제외` : ''}${sheet.publishBlockedReason ? ` · 자동 공개 차단(${sheet.publishBlockedReason})` : ''}`);
     return 0;
   },
   async 매니페스트(o, deps) {
@@ -478,11 +481,13 @@ function buildManifests(dir, o = {}, { log, studioAssetsImpl = resolveStudioAsse
   writeJsonAtomic(manifestFile, main);
   // 렌더러가 읽는 파일에는 계약 칸만 두고, 어느 합본에서 나왔는지는 옆 파일에 적는다.
   writeJsonAtomic(path.join(dir, 'render_manifest.meta.json'), { audioWavSha256: chapters.episodeWavSha256 ?? null, renderManifestSha256: sha256File(manifestFile), cueSheetSha256: fs.existsSync(cueFile) ? sha256File(cueFile) : null });
+  const rawShortAssets = readJson(path.join(dir, 'assets_manifest.json'), { assets: [] }).assets || [];
+  const shortAssets = o['--승인자료만'] ? rawShortAssets.filter((a) => a.tier === 1 || a.rightsVerified === true) : rawShortAssets;
   const shorts = [];
   for (const h of readJson(path.join(dir, 'highlights.json'), [])) {
     let s;
     try { s = buildShortsManifest({ episodeDir: dir, highlight: h, sentences: readJson(path.join(dir, 'sentences.json')), cuesKo: readJson(path.join(dir, 'cues_ko.json')), speakerSegments: segs,
-      assets: readJson(path.join(dir, 'assets_manifest.json'), { assets: [] }).assets, chapters, cornerMeta });
+      assets: shortAssets, chapters, cornerMeta });
     } catch (error) {
       if (error.code !== 'SHORT_DURATION') throw error;
       log(`⚠ ${h.id} 쇼츠를 건너뜁니다: ${error.message}`);

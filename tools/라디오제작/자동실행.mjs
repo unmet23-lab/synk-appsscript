@@ -273,12 +273,33 @@ export async function runAutoEpisode(options = {}) {
         }
       } else if (!r.ok) return fail('합본', r);
 
+      // 자막: 엄격 자동 번역(--자동번역)을 먼저 시도하되, STT 오타 숫자 등으로 일부 줄만 막히면
+      // 이미 번역된 번역할줄.json을 이어 쓰는 기본 자동 번역(점검표 생성 → 비공개 초안 경로)으로 안전 폴백한다.
+      // 45~60분 긴 회차에서 1회 호출 상한(96번)에 닿으면 남은 빈 줄이 줄어드는 동안 최대 4회까지 자동 이어 번역한다.
+      const filledEnCount = () => {
+        const t = readJson(path.join(episodeDir, '번역할줄.json'), null);
+        return t && typeof t === 'object' ? Object.values(t).filter((v) => typeof v === 'string' && v.trim()).length : 0;
+      };
+      const enSrtPath = path.join(episodeDir, 'subtitles-en.srt');
+      r = await radio('자막', ['자막', episodeDir, '--자동번역']);
+      if (!r.ok && /영어 자막 번역.*실패|숫자가 빠졌거나 바뀌었습니다|한글이 남았습니다|호출 상한/.test(r.out) && fs.existsSync(path.join(episodeDir, 'subtitles-ko.srt'))) {
+        log('⚠ 엄격 영어 자동 번역이 일부 줄 검증이나 호출 상한에 걸려 기본 자동 번역(점검표 · 비공개 초안 경로)으로 이어갑니다.');
+        report.subtitleFallback = tail(r.out, 300);
+        r = await radio('자막(기본번역)', ['자막', episodeDir]);
+      }
+      if (!r.ok) return fail('자막', r);
+      for (let pass = 2; pass <= 5 && !fs.existsSync(enSrtPath) && fs.existsSync(path.join(episodeDir, '번역할줄.json')); pass += 1) {
+        const before = filledEnCount();
+        r = await radio(`자막(이어번역 ${pass})`, ['자막', episodeDir]);
+        if (!r.ok) return fail(`자막(이어번역 ${pass})`, r);
+        if (!fs.existsSync(enSrtPath) && filledEnCount() <= before) break;
+      }
+
       for (const [name, args] of [
-        ['자막', ['자막', episodeDir, '--자동번역']],
         ['발행정보', ['발행정보', episodeDir, '--자동번역']],
         ['자료받기', ['자료받기', episodeDir]],
-        ['큐시트', ['큐시트', episodeDir]],
-        ['매니페스트', ['매니페스트', episodeDir]],
+        ['큐시트', ['큐시트', episodeDir, '--승인자료만']],
+        ['매니페스트', ['매니페스트', episodeDir, '--승인자료만']],
         ['렌더', ['렌더', episodeDir, ...(skipShorts ? ['--쇼츠제외'] : [])]],
       ]) {
         r = await radio(name, args);
