@@ -479,14 +479,16 @@ function nextScheduleSlot(ledger, channel, now = new Date()) {
   };
 }
 
+const PASS_VERDICTS = new Set(['통과', '작은 흠', '작은흠']);
+
 function isFinalCheckPass(j) {
   if (!j || typeof j !== 'object') return false;
-  return j.결과 === '통과' || j.판정 === '통과' || j.pass === true;
+  return PASS_VERDICTS.has(j.결과) || PASS_VERDICTS.has(j.판정) || j.pass === true;
 }
 
 function normRel(p) { return String(p || '').replace(/\\/g, '/').replace(/\/+$/, ''); }
 
-/** 최종 확인을 통과했고 제외 접두어에 걸리지 않으며 아직 장부에 없는 편. */
+/** 최종 확인 통과·작은 흠(미흡 제외)이고 제외 접두어에 걸리지 않으며 아직 장부에 없는 편(최신 날짜 우선). */
 function findReadyCandidates(repoRoot, ledger) {
   const base = path.join(repoRoot, 'docs', '마케팅');
   const registered = new Set((ledger.items || []).map((it) => normRel(it.sourceDir)));
@@ -494,9 +496,11 @@ function findReadyCandidates(repoRoot, ledger) {
   const out = [];
   let names = [];
   try { names = fs.readdirSync(base, { withFileTypes: true }).filter((e) => e.isDirectory()).map((e) => e.name); } catch { return out; }
+  const dateKey = (n) => { const m = /(\d{8})$/.exec(n); return m ? m[1] : '00000000'; };
   for (const ch of CHANNELS) {
     const prefix = CHANNEL_DEFAULTS[ch].sourcePrefix;
-    for (const name of names.filter((n) => n.startsWith(prefix)).sort()) {
+    const sorted = names.filter((n) => n.startsWith(prefix)).sort((a, b) => dateKey(b).localeCompare(dateKey(a)) || b.localeCompare(a));
+    for (const name of sorted) {
       const rest = name.slice(prefix.length);
       const sourceDir = `docs/마케팅/${name}`;
       const excludedBy = excludes.find((p) => rest.startsWith(p) || name.startsWith(p));

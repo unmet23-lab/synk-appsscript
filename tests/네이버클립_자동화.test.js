@@ -276,7 +276,7 @@ test('8. CLI 드라이런: 카드삽입 · 자동예약 종료 코드 0', () => 
   assert.equal(fs.readFileSync(S.LEDGER_PATH, 'utf8'), before, '드라이런은 장부를 바꾸지 않는다');
 });
 
-test('9. findReadyCandidates: 통과 판정 · 제외 접두어 · 이미 등록된 편', () => {
+test('9. findReadyCandidates: 통과·작은 흠 포함 · 미흡 차단 · 제외 접두어 · 이미 등록된 편', () => {
   const root = fs.mkdtempSync(path.join(os.tmpdir(), 'nc-cand-'));
   const mk = (name, verdict) => {
     const d = path.join(root, 'docs', '마케팅', name, '게시');
@@ -286,12 +286,19 @@ test('9. findReadyCandidates: 통과 판정 · 제외 접두어 · 이미 등록
   mk('yuhobuilds_통과편_20261210', { 결과: '통과' });
   mk('yuhobuilds_판정통과_20261210', { 판정: '통과' });
   mk('synkbrief_패스_20261210', { pass: true });
-  mk('yuhobuilds_작은흠_20261210', { 결과: '작은 흠' });
+  mk('yuhobuilds_작은흠_20261211', { 결과: '작은 흠' });
+  mk('yuhobuilds_미흡편_20261212', { 결과: '미흡' });
   mk('yuhobuilds_전광판_20261210', { 결과: '통과' });
   mk('synkbrief_파일럿편_20261210', { 결과: '통과' });
   mk('yuhobuilds_등록됨_20261210', { 결과: '통과' });
   mk('yuhobuilds_확인없음_20261210', null);
   const ledger = { excludePrefixes: ['전광판', '무료줌', '파일럿'], items: [{ sourceDir: 'docs/마케팅/yuhobuilds_등록됨_20261210' }] };
-  const got = S.findReadyCandidates(root, ledger).map((c) => `${c.channel}:${c.name}`).sort();
-  assert.deepEqual(got, ['brief:synkbrief_패스_20261210', 'shift:yuhobuilds_판정통과_20261210', 'shift:yuhobuilds_통과편_20261210'].sort());
+  const got = S.findReadyCandidates(root, ledger).map((c) => `${c.channel}:${c.name}`);
+  assert.equal(got[0], 'shift:yuhobuilds_작은흠_20261211', '최신 날짜 우선');
+  assert.deepEqual([...got].sort(), [
+    'brief:synkbrief_패스_20261210',
+    'shift:yuhobuilds_작은흠_20261211',
+    'shift:yuhobuilds_판정통과_20261210',
+    'shift:yuhobuilds_통과편_20261210',
+  ].sort());
 });
