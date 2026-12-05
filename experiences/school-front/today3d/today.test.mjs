@@ -200,6 +200,23 @@ test('synk.im에 나가는 입체판 파일(시험과 문서 밖)의 글과 주�
   assert.deepEqual(bad, []);
 });
 
+test('오늘의 문장이 없고 오늘 추천이 첫 레슨인 학생에게는 그 레슨의 첫 인사를 세운다: 구운 팩이 있고, 뜻은 WORLD 생활 한국어의 것과 같다', () => {
+  const app = readFileSync(path.join(HERE, '../school-app.mjs'), 'utf8');
+  const m = /const T3_FIRST=Object\.freeze\(\{before:'',mark:'([^']+)',after:'',en:'([^']+)',mn:'([^']+)'\}\),T3_FIRST_LESSON='([^']+)';/.exec(app);
+  assert.ok(m, '첫 인사 줄(T3_FIRST)과 그 레슨(T3_FIRST_LESSON)이 있다');
+  assert.match(app, /const t3Line=d=>d\?\.line\?\.mark\?d\.line:S\.plan\?\.selected\?\.lessonId===T3_FIRST_LESSON\?T3_FIRST:null;/, '오늘의 문장이 있으면 그 문장, 없으면 오늘 추천이 첫 레슨일 때만 첫 인사, 그 밖에는 없음(종이 책상)');
+  assert.match(app, /const l=t3Line\(d\);if\(t3Off\|\|!T3\?\.loaded\|\|!l\|\|[^;]*;return T3\.m\.todayPack\(T3\.loaded,l\.mark\)/, '입체판은 t3Line으로 팩을 고르고, 줄이 없으면 세우지 않는다');
+  assert.match(app, /gloss=other\?String\(t3Line\(d\)\?\.\[S\.lang\]\|\|''\):''/, '쉬는 자막의 뜻도 같은 줄에서 읽는다');
+  const life = readFileSync(path.join(HERE, '../../synk-world-app/life-content.mjs'), 'utf8');
+  assert.ok(life.includes(`lesson('${m[4]}', 'expressions', '첫 인사 세 마디'`), '그 레슨이 첫 레슨 「첫 인사 세 마디」다');
+  assert.ok(life.includes(`expression('greet-hello', '${m[1]}'`), '첫 인사는 그 레슨의 첫 표현이다');
+  const lang = readFileSync(path.join(HERE, '../../synk-world-app/life-content-lang.mjs'), 'utf8');
+  assert.ok(lang.includes(`'${m[1]}':{en:'${m[2]}',mn:'${m[3]}'}`), 'WORLD 생활 한국어의 영어 · 몽골어 뜻과 같다');
+  const idx = JSON.parse(read('packs/index.json').toString('utf8')), id = (idx.packs || idx)[m[1]]?.id;
+  assert.ok(id, '구운 문장 목록에 있다');
+  for (const kind of ['phone', 'pc']) assert.ok(existsSync(path.join(HERE, 'packs', kind, id, 'scene.json')), `${kind} 팩이 있다`);
+});
+
 const PACKS = path.join(HERE, 'packs');
 test('구운 팩: 모든 녹음 문장이 휴대폰과 PC로 있고, 소리 칸이 발음 규칙과 맞고, 크기가 정해진 안이다', {skip: !existsSync(path.join(PACKS, 'index.json'))}, () => {
   const index = json('packs/index.json');

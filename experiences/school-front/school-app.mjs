@@ -702,7 +702,12 @@ let t3=null,t3Off=false,T3=null,t3Small=[];
 const t3Tight=()=>{const k=$('#desk');return !!k&&t3Small.some(z=>k.clientWidth<=z.w+24&&k.clientHeight<=z.h+24);};
 let t3Grow=0;addEventListener('resize',()=>{if(!t3Small.length||t3Grow)return;t3Grow=requestAnimationFrame(()=>{t3Grow=0;if(!t3&&isOn(home)&&topLayer()===home&&!t3Tight())renderHome();});});
 const t3Load=import('./today3d/today.mjs').then(async m=>({m,loaded:await m.loadToday()})).catch(()=>null);
-function t3Pack(d){try{if(t3Off||!T3?.loaded||!d?.line?.mark||!T3.m.canDraw3d()||t3Tight())return null;return T3.m.todayPack(T3.loaded,d.line.mark);}catch{return null;}}
+// 오늘의 문장이 아직 없고(레슨이 열리기 전이고 다시 볼 말도 없음) 오늘 추천이 첫 레슨 「첫 인사 세 마디」인 학생에게는 그 레슨의 첫 인사를 세운다.
+// 12-06 라이브 확인: WORLD가 새 학생에게 오늘의 문장을 비워 넘겨 입체판이 서지 않고 종이 책상만 보였다. 다른 일을 추천받은 학생(4급 읽기 따위)에게는
+// 그 일과 맞지 않는 첫 인사가 날마다 서게 되므로 세우지 않는다. 뜻은 WORLD 생활 한국어(life-content-lang.mjs)의 것 그대로다
+const T3_FIRST=Object.freeze({before:'',mark:'안녕하세요.',after:'',en:'Hello. (a polite greeting)',mn:'Сайн байна уу? (эелдэг мэндчилгээ)'}),T3_FIRST_LESSON='greetings-expressions';
+const t3Line=d=>d?.line?.mark?d.line:S.plan?.selected?.lessonId===T3_FIRST_LESSON?T3_FIRST:null;
+function t3Pack(d){try{const l=t3Line(d);if(t3Off||!T3?.loaded||!l||!T3.m.canDraw3d()||t3Tight())return null;return T3.m.todayPack(T3.loaded,l.mark);}catch{return null;}}
 function t3Drop(){if(!t3)return;const c=t3;t3=null;try{c.destroy();}catch{}}
 // 층이 바뀔 때(setTop): 오늘의 하루가 다시 맨 위가 되면 입체판 그림을 깨운다. 덮일 때 목소리와 마이크는 입체판이 스스로 거둔다.
 // setTop은 이 줄보다 위에 있어 처음 그릴 때 t3를 아직 못 볼 수 있으니 try로 감싼다
@@ -710,7 +715,7 @@ function t3Top(top){try{if(t3&&top===home&&isOn(home))t3.wake();}catch{}}
 // 입체판의 쉬는 자막: 서하가 하는 말(없으면 오늘 추천의 까닭). 작은 줄은 늘 큰 줄의 뜻이다(다른 언어 화면의 번역, 없으면 입체판의 안내).
 // 오늘 문장의 뜻은 큰 줄이 비어 「오늘의 문장이에요」가 설 때만 그 밑에 둔다. 서하 말 밑에 다른 문장의 뜻을 두면 그 말의 뜻으로 읽힌다.
 function t3Idle(sp,d){
- const other=S.lang!=='ko',gloss=other?String(d?.line?.[S.lang]||''):'';
+ const other=S.lang!=='ko',gloss=other?String(t3Line(d)?.[S.lang]||''):'';
  if(sp.status==='ready'&&sp.line?.text){const l=sp.line,tr_=other&&l.show!=='ko'?String(l.tr||''):'';return {big:String(l.text),small:tr_,smallLang:S.lang};}
  const why=S.plan?.reasonUi,ko=String(why?.ko||sp.reason||'');
  return ko?{big:ko,small:other?String(why?.[S.lang]||''):'',smallLang:S.lang}:{big:'',small:gloss,smallLang:S.lang};
