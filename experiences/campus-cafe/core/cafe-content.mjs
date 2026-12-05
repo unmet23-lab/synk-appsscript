@@ -6,6 +6,7 @@ import { CONVS_A } from './content/cafe-convs-a.mjs';
 import { CONVS_B } from './content/cafe-convs-b.mjs';
 import { RETURNS } from './content/cafe-returns.mjs';
 import { DAYS } from './content/cafe-days.mjs';
+import { attachMn } from './content/cafe-mn.mjs';
 
 export const CONTENT_VERSION = '2026-12-04.2';
 
@@ -221,3 +222,7 @@ export const CONTENT = {
     ladder: T('Cafe shift, then manager, then club board. A manager decides cafe matters with the club board.', '카페 당번에서 매니저, 그다음 운영진. 매니저는 동아리 운영진과 함께 가게 일을 정하는 자리예요.'),
   },
 };
+
+// 몽골어 뜻은 따로 둔 표(content/cafe-mn.mjs)에서 붙인다. 열쇠가 한국어와 영어 쌍이라 글을 고치면 그 줄이 빠지고,
+// 빠지거나 남는 줄은 시험이 막는다. 엔진과 저장은 mn을 읽지 않으니 내용 판(CONTENT_VERSION)은 바꾸지 않는다.
+export const MN_COVERAGE = attachMn(CONTENT);

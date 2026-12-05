@@ -1,24 +1,27 @@
 // 지금 화면에 필요한 글과 보기를 흔적대로 골라 낸다. 순수 함수라 화면, 시험, 바깥 앱이 같이 쓴다.
-// 한국어 줄은 { ko, en }(ko가 배울 말, en이 뜻), 화면 글은 { en, ko }(화면 언어대로 하나)를 그대로 넘긴다.
+// 한국어 줄은 { ko, en, mn }(ko가 배울 말, en과 mn이 뜻), 화면 글은 { en, ko, mn }(화면 언어대로 하나)를 그대로 넘긴다.
+// 몽골어 뜻(mn)은 content/cafe-mn.mjs가 붙인 마디에만 있고, 없으면 화면이 영어로 보인다.
 // 언어 고르기는 화면(ui/cafe-i18n.mjs)이 한다.
 import { CONTENT } from './cafe-content.mjs';
 import {
   LAST_DAY, dayOf, matches, pickVariant, stepById, noteById, nextVisit, todaysReviews, blankOptions, choicesReady,
 } from './cafe-engine.mjs';
 
-const line = (x) => (x ? { ko: x.ko, en: x.en, narration: !!x.narration } : null);
+/** 배울 한국어와 뜻(영어, 몽골어)만 옮긴다. 몽골어가 없는 마디에는 mn을 두지 않는다. */
+const words = (x) => (x.mn ? { ko: x.ko, en: x.en, mn: x.mn } : { ko: x.ko, en: x.en });
+const line = (x) => (x ? { ...words(x), narration: !!x.narration } : null);
 const person = (content, who) => (who && content.people[who] ? { id: who, ...content.people[who] } : null);
 
 export function view(s, content = CONTENT) {
   const day = dayOf(s, content);
   const v = {
     day: s.day, lastDay: LAST_DAY, phase: s.phase,
-    weather: { id: day.weather.id, ko: day.weather.ko, en: day.weather.en },
+    weather: { id: day.weather.id, ...words(day.weather) },
     funds: s.funds,
     chip: s.chipShown ? content.chip : null,
     decor: { ...s.decor },
     unlocked: { ...s.unlocked },
-    menuToday: s.phase === 'open' ? [] : s.choices.menu.map((id) => ({ id, ko: content.menu[id].ko, en: content.menu[id].en })),
+    menuToday: s.phase === 'open' ? [] : s.choices.menu.map((id) => ({ id, ...words(content.menu[id]) })),
     promoToday: s.phase === 'open' || !s.choices.promo ? null : line(content.promos[s.choices.promo]),
     crowd: s.phase === 'open' ? 0 : s.today.crowd,
     silhouettes: s.phase === 'open' ? [] : [...s.today.silhouettes],
@@ -43,7 +46,7 @@ export function view(s, content = CONTENT) {
 
 function openView(s, day, content) {
   const c = s.choices;
-  const menuItem = (id) => ({ id, ko: content.menu[id].ko, en: content.menu[id].en });
+  const menuItem = (id) => ({ id, ...words(content.menu[id]) });
   return {
     info: day.info.map((card) => ({
       kind: card.kind,
@@ -53,9 +56,9 @@ function openView(s, day, content) {
     })),
     menu: day.offer.menu.map((id) => ({ ...menuItem(id), picked: c.menu.includes(id) })),
     menuSlots: [0, 1].map((k) => (c.menu[k] ? menuItem(c.menu[k]) : null)),
-    promos: day.offer.promos.map((id) => ({ id, ko: content.promos[id].ko, en: content.promos[id].en, picked: c.promo === id })),
-    seats: Object.entries(content.seats).map(([id, x]) => ({ id, ko: x.ko, en: x.en, picked: c.seat === id })),
-    modes: Object.entries(content.modes).map(([id, x]) => ({ id, en: x.en, ko: x.ko, picked: c.mode === id })),
+    promos: day.offer.promos.map((id) => ({ id, ...words(content.promos[id]), picked: c.promo === id })),
+    seats: Object.entries(content.seats).map(([id, x]) => ({ id, ...words(x), picked: c.seat === id })),
+    modes: Object.entries(content.modes).map(([id, x]) => ({ id, ...words(x), picked: c.mode === id })),
     ready: choicesReady(c),
   };
 }
@@ -125,7 +128,7 @@ function counterView(s, content) {
     attempt: cur.attempt,
     task: step.task,
     family: step.family ? { id: step.family, ...content.families[step.family] } : null,
-    options: step.options ? step.options.map((o, i) => ({ i, ko: o.ko, en: o.en })) : null,
+    options: step.options ? step.options.map((o, i) => ({ i, ...words(o) })) : null,
     chunks: step.chunks ? [...step.chunks] : null,
     model,
   };
@@ -139,11 +142,9 @@ function writingView(s, content) {
     const st = w.blanks[key];
     const def = task.blanks[key];
     if (!st.done) return null;
-    if (def.taste) {
-      const o = def.options[st.choice];
-      return { ko: o.ko, en: o.en };
-    }
-    return { ko: `${(st.chunks || def.answers[0]).join(' ')}.`, en: def.model.en };
+    if (def.taste) return words(def.options[st.choice]);
+    const ko = `${(st.chunks || def.answers[0]).join(' ')}.`;
+    return def.model.mn ? { ko, en: def.model.en, mn: def.model.mn } : { ko, en: def.model.en };
   };
   const blanks = Object.entries(task.blanks).map(([key, def]) => {
     const st = w.blanks[key];
@@ -154,7 +155,7 @@ function writingView(s, content) {
       done: st.done,
       outcome: st.outcome,
       attempt: st.attempt,
-      options: def.taste ? blankOptions(def, s, content).map(({ o, i }) => ({ i, ko: o.ko, en: o.en })) : null,
+      options: def.taste ? blankOptions(def, s, content).map(({ o, i }) => ({ i, ...words(o) })) : null,
       chunks: def.taste ? null : [...def.chunks],
       model: !def.taste && st.model && !st.done ? { line: line(def.model), chunks: [...def.answers[0]] } : null,
       coach: st.done ? null : st.coach,
@@ -169,10 +170,18 @@ function writingView(s, content) {
     intro: task.intro,
     grant: !!task.grant,
     lines: task.lines.map((ln) => {
+      // 뜻 줄의 ___에 채운 칸의 뜻을 넣는다. 몽골어 줄은 몽골어 뜻으로, 그것이 없는 칸은 영어 뜻으로 채운다
       let en = ln.en;
-      for (const seg of ln.ko) if (typeof seg === 'object' && filled[seg.blank]) en = en.replace('___', filled[seg.blank].en.replace(/\.$/, ''));
+      let mn = ln.mn ?? null;
+      for (const seg of ln.ko) {
+        const f = typeof seg === 'object' ? filled[seg.blank] : null;
+        if (!f) continue;
+        en = en.replace('___', f.en.replace(/\.$/, ''));
+        if (mn != null) mn = mn.replace('___', (f.mn ?? f.en).replace(/\.$/, ''));
+      }
       return {
         en,
+        ...(mn != null ? { mn } : {}),
         segs: ln.ko.map((seg) => (typeof seg === 'string'
           ? { text: seg }
           : { blank: seg.blank, fill: filled[seg.blank]?.ko ?? null, active: seg.blank === active })),
@@ -192,10 +201,10 @@ function shopView(s, day, content) {
     slots: Object.entries(content.shop.slots).map(([id, def]) => {
       const locked = !!def.needs && !s.unlocked[def.needs];
       return {
-        id, ko: def.ko, en: def.en, locked,
+        id, ...words(def), locked,
         lockedNote: locked ? content.shop.lockedTerrace : null,
         options: def.options.map((o) => ({
-          id: o.id, ko: o.ko, en: o.en, price: o.price, start: !!o.start,
+          id: o.id, ...words(o), price: o.price, start: !!o.start,
           owned: (s.owned[id] || []).includes(o.id),
           equipped: s.decor[id] === o.id,
           affordable: s.funds >= o.price,
@@ -232,7 +241,7 @@ function weekView(s, content) {
       const now = s.decor[slot];
       if (!now || now === firstDecor[slot]) return [];
       const o = def.options.find((x) => x.id === now);
-      return o ? [{ slot, ko: o.ko, en: o.en }] : [];
+      return o ? [{ slot, ...words(o) }] : [];
     }),
     notes: notes.slice(0, 6),
     families: Object.keys(content.families).filter((f) => s.practice[f]).map((f) => ({ id: f, ...content.families[f] })),

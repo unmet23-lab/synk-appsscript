@@ -233,7 +233,7 @@ test('동기화를 켠 학습자: 시트를 연 직후 시작해도 30초 규칙
 });
 
 // 싱크타운의 첫 가게 캠퍼스 카페(12-05). 누를 단추는 카페의 자동 진행(cafe-next-click.mjs)이 고르고, 실제 마우스로 누른다.
-test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도 하던 자리에서 이어지고, 말한 대화가 계정 학습 기록에 남는다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)',{timeout:300000,skip:skip||STAGE==='전'&&'바뀌기 전 판에는 이 화면이 없다'},async t=>{
+test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도 하던 자리에서 이어지고, 말한 대화가 계정 학습 기록에 남는다. 화면 언어는 앱 언어로 열고, 카페 안에서 고른 말이 다시 열어도 남으며, 앱 언어를 바꾸면 다시 앱 언어를 따른다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)',{timeout:300000,skip:skip||STAGE==='전'&&'바뀌기 전 판에는 이 화면이 없다'},async t=>{
  const shots=process.env.SYNK_TOWN_CHECK_SHOTS||fs.mkdtempSync(path.join(os.tmpdir(),'synk-town-check-shots-'));
  const s=await scenario(t,{sync:true,shots,tag:'cafe'}),{page}=s,problems=[];
  page.on('console',message=>{if(message.type()==='error'&&!message.location().url.includes('/synk-personal'))problems.push(message.text());});
@@ -257,6 +257,27 @@ test('캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고
  await page.reload({waitUntil:'domcontentloaded'});await page.waitForFunction(()=>document.querySelector('.world-shell')?.dataset.entry==='ready');
  await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();
  assert.deepEqual(await saved(),day2,'새로 고친 뒤에도 하던 자리 그대로다');
+ // 화면 언어(카페 README 「화면 언어는 무엇을 따르나」): 처음에는 앱 언어로 열고, 카페 안에서 고른 말은 이 계정에 남아 다시 열어도 그 말이며, 앱 언어를 바꾸면 다시 앱 언어를 따른다.
+ const cafeLang=()=>cafe.locator('#app').evaluate(el=>el.dataset.lang);
+ const waitLang=async want=>{for(let i=0;i<50&&await cafeLang()!==want;i++)await page.waitForTimeout(100);return cafeLang();};
+ const appLang=value=>page.evaluate(async language=>{const u=performance.getEntriesByType('resource').map(e=>e.name).find(n=>n.includes('world-lang.mjs'));const m=await import(u);m.setLang(language,{save:false});},value);
+ assert.equal(await cafeLang(),'ko','한국어 앱이면 카페도 한국어로 연다');
+ await cafe.locator('[data-k="lang:mn"]').click();assert.equal(await waitLang('mn'),'mn');
+ await cafe.locator('[data-k^="help:info:"]').first().click();
+ assert.equal(await cafe.locator('.info .mean').first().getAttribute('lang'),'mn','몽골어 화면은 뜻도 몽골어로 편다');
+ assert.match(await cafe.locator('.top .day').innerText(),/өдөр/,'몽골어 화면 글');
+ await page.mouse.move(0,0);await s.shot('cafe-mn');
+ await page.locator('#panel-close').click();await page.waitForFunction(()=>!('SYNKCafeHost' in window));
+ await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();
+ assert.equal(await cafeLang(),'mn','카페 안에서 고른 말은 이 계정에 남아 다시 열어도 그대로다');
+ await appLang('en');assert.equal(await waitLang('en'),'en','앱 언어를 바꾸면 카페도 다시 앱 언어를 따른다');
+ await appLang('ko');assert.equal(await waitLang('ko'),'ko');
+ // 카페를 닫아 둔 사이 앱 언어를 갔다가 되돌려도(한국어 → 몽골어 → 한국어) 카페 안의 옛 고름은 되살아나지 않는다(앱이 설 때 건 followAppLang).
+ await cafe.locator('[data-k="lang:en"]').click();assert.equal(await waitLang('en'),'en');
+ await page.locator('#panel-close').click();await page.waitForFunction(()=>!('SYNKCafeHost' in window));
+ await appLang('mn');await appLang('ko');
+ await openTown(page);await door.click();await cafe.locator('[data-k="openShop"]').waitFor();
+ assert.equal(await cafeLang(),'ko','닫힌 사이 앱 언어를 갔다가 되돌리면 마지막 앱 언어로 연다');
  // 배우기가 「준비 중」인 공개본(<html>에 data-learn-soon="off"가 없다): 시트는 앞 판 글 그대로 동네가 앞이고, 카페 문은 준비 중 안내만 띄운다(Fable F2).
  // 공개본에서 이 시트를 여는 방 안의 「싱크타운」 표시는 준비 중이 막지 않으므로, 같은 명령을 부르는 단추로 연다.
  await page.locator('#panel-close').click();await page.waitForFunction(()=>!('SYNKCafeHost' in window));

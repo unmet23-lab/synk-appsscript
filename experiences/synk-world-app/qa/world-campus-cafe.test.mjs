@@ -1,15 +1,16 @@
-// 캠퍼스 카페 다리(world-campus-cafe.mjs): 계정별 저장 · 앱 언어 · 학습 기록 · 드라마와 이어진 날을 카페 쪽 약속(ui/cafe-host.mjs)과 함께 본다.
+// 캠퍼스 카페 다리(world-campus-cafe.mjs): 계정별 저장 · 앱 언어와 카페 안에서 고른 말 · 학습 기록 · 드라마와 이어진 날을 카페 쪽 약속(ui/cafe-host.mjs)과 함께 본다.
 // 실제로 들어갔다 나오는 확인은 town-check-browser.test.mjs(실제 Chrome)가 한다.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import fs from 'node:fs';
-import {openCampusCafe,dramaDay,cafeTimes,clearCafeTimes} from '../world-campus-cafe.mjs';
+import {openCampusCafe,dramaDay,cafeTimes,clearCafeTimes,followAppLang} from '../world-campus-cafe.mjs';
 import {wrapHost} from '../../campus-cafe/ui/cafe-host.mjs';
+import {LANGS as CAFE_LANGS} from '../../campus-cafe/ui/cafe-i18n.mjs';
 import {saveKeyFor} from '../../campus-cafe/core/cafe-store.mjs';
 
 const A='11111111-1111-4111-8111-111111111111',B='22222222-2222-4222-8222-222222222222',DAY=864e5,MIN=60000;
 const NOW=new Date(2026,11,5,15,0).getTime();
-function memory(){const rows=new Map();return {getItem:key=>rows.get(key)??null,setItem:(key,value)=>rows.set(key,String(value)),removeItem:key=>rows.delete(key),rows};}
+function memory(){const rows=new Map();return {getItem:key=>rows.get(key)??null,setItem:(key,value)=>rows.set(key,String(value)),removeItem:key=>rows.delete(key),key:index=>[...rows.keys()][index]??null,get length(){return rows.size;},rows};}
 function setup({owner=A,lang='ko',coach=()=>null,measure=input=>({skillId:'ko.speaking.roleplay',type:input.type}),...more}={}){
  const win={},storage=memory(),clock={at:NOW},heard=new Set();let spoken=lang;
  const cafe=openCampusCafe({win,owner,lang:()=>spoken,onLang:listener=>{heard.add(listener);return ()=>heard.delete(listener);},coach,measure,storage,now:()=>clock.at,...more});
@@ -22,11 +23,13 @@ function fakeCoach({broken=0}={}){
  return {coach,calls};
 }
 
-test('카페는 계정마다 다른 열쇠로 이 기기에 저장하고 앱 언어로 연다',()=>{
+test('카페는 계정마다 다른 열쇠로 이 기기에 저장하고 처음에는 앱 언어로 연다',()=>{
  const a=setup(),b=setup({owner:B,lang:'mn'});
  const read=host=>wrapHost(host,{localStorage:memory()});
  assert.equal(read(a.host).owner,A);assert.equal(read(a.host).lang,'ko');
- assert.equal(read(b.host).lang,'en','카페에 없는 몽골어는 영어로 연다');
+ assert.equal(read(b.host).lang,'mn','몽골어 앱이면 카페도 몽골어로 연다');
+ for(const lang of CAFE_LANGS)assert.equal(read(setup({lang}).host).lang,lang,`앱 언어 ${lang}를 카페가 그대로 받는다`);
+ assert.equal(read(setup({lang:'fr'}).host).lang,'en','카페가 모르는 앱 언어는 영어로 연다');
  assert.notEqual(saveKeyFor(read(a.host).owner),saveKeyFor(read(b.host).owner));
  assert.ok(read(a.host).usesLocalStorage&&read(a.host).persistent,'저장은 카페가 직접 한다(다른 탭의 저장을 따라오고, 막힌 기기를 스스로 알린다)');
  assert.equal(wrapHost(a.host,{get localStorage(){throw Error('막힘');}}).persistent,false);
@@ -34,8 +37,60 @@ test('카페는 계정마다 다른 열쇠로 이 기기에 저장하고 앱 언
 
 test('카페가 열린 동안 앱 언어가 바뀌면 카페도 바뀌고, 닫은 뒤에는 듣지 않는다',()=>{
  const s=setup(),heard=[];s.host.ready({state:()=>({phase:'open'}),setLang:value=>heard.push(value),abandonArrival(){}});
- s.say('en');s.say('mn');s.say('ko');assert.deepEqual(heard,['en','en','ko']);
+ s.say('en');s.say('mn');s.say('ko');assert.deepEqual(heard,['en','mn','ko']);
  s.cafe.dispose();assert.equal(s.heard.size,0);assert.equal('SYNKCafeHost' in s.win,false);
+});
+
+test('카페 안에서 고른 말은 계정마다 이 기기에 남아 다음에도 그 말로 열고, 앱 언어를 바꾸면 그 고름을 지우고 다시 앱을 따른다',()=>{
+ const s=setup({lang:'mn'}),told=[];
+ s.host.ready({state:()=>({phase:'open'}),setLang:value=>told.push(value),abandonArrival(){}});
+ assert.equal(s.host.lang,'mn','처음에는 앱 언어로 연다');
+ s.host.pickLang('en');
+ assert.equal(s.host.lang,'en','카페 안에서 고른 말이 앞선다');
+ assert.deepEqual(told,[],'카페가 고른 말을 카페에 되돌려 보내지 않는다');
+ s.cafe.dispose();
+ const reopen=(owner,app)=>{const win={};openCampusCafe({win,owner,lang:()=>app,storage:s.storage,now:()=>NOW});return win.SYNKCafeHost;};
+ assert.equal(reopen(A,'mn').lang,'en','같은 계정은 다음에 열어도 고른 말로 연다');
+ assert.equal(reopen(B,'mn').lang,'mn','다른 계정은 그 고름을 받지 않는다');
+ assert.equal(reopen(A,'ko').lang,'ko','닫힌 사이 앱 언어를 바꿨으면 다시 앱 언어를 따른다');
+ assert.equal(reopen(A,'mn').lang,'mn','앱 언어를 바꾼 뒤에는 옛 고름이 되살아나지 않는다');
+
+ const t=setup({lang:'mn'}),heard=[],saved=()=>JSON.parse(t.storage.rows.get(`synk.world.campusCafe.v1:${A}`)??'{}');
+ t.host.ready({state:()=>({phase:'open'}),setLang:value=>heard.push(value),abandonArrival(){}});
+ t.host.pickLang('ko');t.say('en');
+ assert.deepEqual(heard,['en'],'열린 동안 앱 언어를 바꾸면 카페도 새 앱 언어로 바뀐다');
+ t.say('mn');assert.equal(t.host.lang,'mn','앞서 고른 한국어는 남지 않는다');
+ t.host.pickLang('ko');t.host.pickLang('mn');
+ assert.equal(saved().lang,undefined,'앱 언어와 같은 말을 고르면 따로 남기지 않는다');
+ t.host.pickLang('fr');t.host.pickLang(null);assert.equal(t.host.lang,'mn','카페가 모르는 말은 받지 않는다');
+ t.host.pickLang('en');t.host.onLearningEvent({t:'answer',ok:true});clearCafeTimes({storage:t.storage,owner:A});
+ assert.deepEqual(saved(),{times:[],arrivedAt:null,lang:{pick:'en',app:'mn'}},'연습 기록을 비워도 고른 말은 남는다');
+ t.cafe.dispose();t.host.pickLang('ko');assert.equal(saved().lang.pick,'en','닫은 뒤에 온 고름은 넘긴다');
+});
+
+test('앱 언어가 바뀌면 카페가 닫혀 있어도 이 기기 모든 계정의 카페 안 고름이 지워져, 갔다가 되돌린 앱 언어에서도 옛 고름이 되살아나지 않는다',()=>{
+ const storage=memory(),listeners=new Set();let app='mn';
+ const onLang=listener=>{listeners.add(listener);return ()=>listeners.delete(listener);};
+ const say=next=>{app=next;for(const listener of [...listeners])listener(next);};
+ const visit=(owner,run=()=>{})=>{const win={},cafe=openCampusCafe({win,owner,lang:()=>app,onLang,storage,now:()=>NOW});run(win.SYNKCafeHost);const lang=win.SYNKCafeHost.lang;cafe.dispose();return lang;};
+ const stop=followAppLang({onLang,storage});
+ assert.equal(visit(A,host=>host.pickLang('en')),'en');assert.equal(visit(B,host=>host.pickLang('ko')),'ko');
+ say('ko');say('mn');
+ assert.equal(visit(A),'mn','닫힌 사이 앱 언어를 갔다가 되돌려도 마지막에 고른 앱 언어로 연다');
+ assert.equal(visit(B),'mn','이 기기의 다른 계정도 같다');
+ assert.equal(visit(A,host=>host.pickLang('en')),'en');
+ stop();say('ko');say('mn');assert.equal(visit(A),'en','끊은 뒤에는 듣지 않는다');
+ const blocked={getItem(){throw Error('막힘');},setItem(){throw Error('막힘');},get length(){throw Error('막힘');}};
+ const off=followAppLang({onLang,storage:blocked});assert.doesNotThrow(()=>say('ko'),'저장이 막힌 기기에서도 앱 언어 바꾸기를 막지 않는다');off();
+ assert.equal(followAppLang({storage}),null,'언어 소식을 줄 수 없는 앱에서는 아무것도 걸지 않는다');
+});
+
+test('카페 쪽 약속: 바깥 앱이 고름을 맡으면 알리고, 맡지 않으면 카페가 이 기기에 남기도록 false를 돌려준다',()=>{
+ const picked=[],host={pickLang:value=>picked.push(value)};
+ assert.equal(wrapHost(host,{localStorage:memory()}).pickLang('mn'),true);assert.deepEqual(picked,['mn']);
+ assert.equal(wrapHost({pickLang(){throw Error('깨짐');}},{localStorage:memory()}).pickLang('ko'),true,'바깥 앱 오류가 놀이를 막지 않는다');
+ assert.equal(wrapHost({},{localStorage:memory()}).pickLang('ko'),false);
+ assert.equal(wrapHost(null,{localStorage:memory()}).pickLang('ko'),false,'혼자 돌 때는 카페가 이 기기에 남긴다');
 });
 
 test('소리 내어 말한 대화만 「채점 안 함」으로 학습 기록에 남고, 답을 본 도움이 먼저 남는다',()=>{

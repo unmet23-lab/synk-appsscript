@@ -1,5 +1,5 @@
 // 실제 브라우저로 7일을 끝까지 눌러 보는 화면 시험.
-//   node experiences/campus-cafe/qa/cafe-play.mjs                 네 판(1440 한국어, 390 한국어, 390 영어, 1440 영어)
+//   node experiences/campus-cafe/qa/cafe-play.mjs                 여섯 판(1440 한국어, 390 한국어, 390 영어, 1440 영어, 390 몽골어, 1440 몽골어)
 //   node experiences/campus-cafe/qa/cafe-play.mjs --only 390-ko   한 판만
 //   --headed                                                 브라우저 창을 띄워서
 // 판마다 진짜 마우스로 누른다(Playwright가 누르기 전에 가림과 움직임을 확인한다). 콘솔 오류, 실패한 요청,
@@ -62,6 +62,17 @@ const RUNS = [
     name: '1440-en', ctx: DESK, lang: 'en', seed: 44, shots: 'key',
     policy: { answers: 'wrongFirst', mode: 'speak' },
     extras: [{ day: 2, phase: 'open', do: 'lang' }],
+  },
+  // 몽골어 화면: 낱말이 길어 휴대폰에서 잘리거나 넘치기 쉬우므로 휴대폰 판은 모든 장면을 찍는다
+  {
+    name: '390-mn', ctx: PHONE, lang: 'mn', seed: 55, shots: 'all',
+    policy: { answers: 'wrongFirst', mode: 'speak', secondFirst: true },
+    extras: [{ day: 2, phase: 'counter', do: 'idle' }, { day: 3, phase: 'open', do: 'notebook' }, { day: 4, phase: 'open', do: 'lang' }],
+  },
+  {
+    name: '1440-mn', ctx: DESK, lang: 'mn', seed: 66, shots: 'key',
+    policy: { answers: 'right', fit: false },
+    extras: [{ day: 2, phase: 'open', do: 'lang' }, { phase: 'week', do: 'restart' }],
   },
 ];
 
@@ -197,7 +208,7 @@ function clippedText() {
   return out;
 }
 
-// 낱말 중간에서 줄이 바뀐 한국어. 줄은 띄어쓰기에서만 바뀐다.
+// 낱말 중간에서 줄이 바뀐 한국어와 몽골어(키릴 글자). 줄은 띄어쓰기에서만 바뀐다.
 function splitWords() {
   const out = [];
   const root = document.querySelector('dialog[open]') || document.getElementById('app');
@@ -206,10 +217,10 @@ function splitWords() {
   const range = document.createRange();
   for (let n = walk.nextNode(); n; n = walk.nextNode()) {
     const el = n.parentElement;
-    if (!/[가-힣]/.test(n.data) || !el || el.closest('svg') || !el.getClientRects().length) continue;
+    if (!/[가-힣Ѐ-ӿ]/.test(n.data) || !el || el.closest('svg') || !el.getClientRects().length) continue;
     const b = el.getBoundingClientRect();
     if (b.width <= 2 || b.height <= 2) continue; // 화면 읽기 전용 글
-    for (const m of n.data.matchAll(/\S*[가-힣]\S*/g)) {
+    for (const m of n.data.matchAll(/\S*[가-힣Ѐ-ӿ]\S*/g)) {
       range.setStart(n, m.index);
       range.setEnd(n, m.index + m[0].length);
       const tops = [...range.getClientRects()].filter((r) => r.width > 0.5).map((r) => r.top);
@@ -347,13 +358,20 @@ async function doExtra(page, x, rec, url) {
       log(`새로 고침 뒤 그대로 이어짐 ${after === before ? '✓' : '✗'}`);
       break;
     }
-    case 'lang':
-      await clickKey(page, 'lang:ko');
-      await shot(page, rec, 'lang-ko');
-      await clickKey(page, 'lang:en');
-      await settle(page);
+    case 'lang': {
+      // 다른 두 말로 바꿔 찍고, 판의 말로 되돌린다. 바꿀 때마다 뜻 줄이 그 말을 따르는지 본다.
+      for (const l of ['ko', 'en', 'mn'].filter((x) => x !== rec.lang).concat(rec.lang)) {
+        await clickKey(page, `lang:${l}`);
+        await settle(page);
+        const seen = await page.evaluate(() => ({ lang: document.getElementById('app')?.dataset.lang, means: [...document.querySelectorAll('#app .mean, #app .sub')].map((el) => el.lang) }));
+        const want = l === 'mn' ? 'mn' : 'en';
+        if (seen.lang !== l) rec.problems.push(`언어를 ${l}로 바꿨는데 화면은 ${seen.lang}`);
+        if (seen.means.some((x) => x && x !== want)) rec.problems.push(`${l} 화면에 ${want}가 아닌 뜻 줄: ${[...new Set(seen.means)].join(', ')}`);
+        if (l !== rec.lang) await shot(page, rec, `lang-${l}`);
+      }
       log('언어 바꿨다 되돌림');
       break;
+    }
     case 'restart': {
       await clickKey(page, 'restart');
       await shot(page, rec, 'restart-ask');
@@ -383,7 +401,7 @@ async function play(browser, url, run, outDir) {
     seenIssue: new Set(), clicks: 0, days: [],
   };
   fs.mkdirSync(rec.dir, { recursive: true });
-  const context = await browser.newContext({ ...run.ctx, locale: run.lang === 'ko' ? 'ko-KR' : 'en-US' });
+  const context = await browser.newContext({ ...run.ctx, locale: { ko: 'ko-KR', mn: 'mn-MN' }[run.lang] || 'en-US' });
   const page = await context.newPage();
   page.on('console', (m) => { if (m.type() === 'error') rec.errors.push(m.text()); });
   page.on('pageerror', (e) => rec.errors.push(String(e)));

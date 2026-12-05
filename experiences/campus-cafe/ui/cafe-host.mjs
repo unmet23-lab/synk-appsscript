@@ -5,13 +5,17 @@
 // window.parent.SYNKCafeHost = {
 //   owner?:    string                              // 저장 열쇠의 주인(synk.campusCafe.v1:u:<인코딩한 owner>). 없으면 local
 //   storage?:  { getItem, setItem, removeItem }   // 값이나 Promise를 돌려도 된다. 없으면 localStorage
-//   lang?:     'en' | 'ko'                         // 화면 언어
+//   lang?:     'en' | 'mn' | 'ko'                  // 처음 열 화면 언어. 그 밖의 값은 없는 것으로 본다
+//   pickLang?(lang)                                // 손님이 카페 안에서 화면 언어를 고르면 알린다. 있으면 그 고름은 바깥 앱이 맡아
+//                                                  // 남기고, 카페는 이 기기의 화면 설정에 쓰지 않는다
 //   dramaContext?(): { storyDay?: boolean, cWindowUnmet?: boolean } | null
 //                                                  // 측정 손님이 올 수 있는 날이면 칩을 하루 비운다(기획 4-4)
 //   onLearningEvent?(event)                        // 학습 기록 줄(도움, 답, 넘어감, 말하기, 쓰기)
-//   ready?(api)                                    // api = { abandonArrival(), setLang(lang), state() }
+//   ready?(api)                                    // api = { abandonArrival(), setLang(lang), state() }. setLang은 바깥 앱이
+//                                                  // 언어를 바꿀 때 부르고, 카페는 그것을 pickLang으로 되돌려 알리지 않는다
 // }
 import { browserBackend, memoryBackend } from '../core/cafe-store.mjs';
+import { LANGS } from './cafe-i18n.mjs';
 
 export const HOST_WAIT_MS = 1500;
 
@@ -48,7 +52,7 @@ export async function findHost(win = globalThis, { waitMs = HOST_WAIT_MS, sleep 
 export function wrapHost(host, win = globalThis) {
   const local = host?.storage ? null : browserBackend(win);
   const storage = host?.storage || local || memoryBackend();
-  const lang = host?.lang === 'ko' || host?.lang === 'en' ? host.lang : null;
+  const lang = LANGS.includes(host?.lang) ? host.lang : null;
   return {
     embedded: !!host,
     owner: typeof host?.owner === 'string' && host.owner ? host.owner : 'local',
@@ -69,6 +73,16 @@ export function wrapHost(host, win = globalThis) {
       } catch {
         /* 바깥 앱 오류가 놀이를 막지 않는다 */
       }
+    },
+    /** 손님이 고른 화면 언어를 바깥 앱에 알린다. 바깥 앱이 받지 않으면 false라서 카페가 이 기기에 남긴다. */
+    pickLang(l) {
+      if (typeof host?.pickLang !== 'function') return false;
+      try {
+        host.pickLang(l);
+      } catch {
+        /* 같은 까닭 */
+      }
+      return true;
     },
     ready(api) {
       try {

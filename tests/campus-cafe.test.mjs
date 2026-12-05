@@ -9,7 +9,9 @@ import { view, notebook } from '../experiences/campus-cafe/core/cafe-view.mjs';
 import { createStore, memoryBackend, browserBackend, saveKeyFor, SAVE_PREFIX } from '../experiences/campus-cafe/core/cafe-store.mjs';
 import { validateContent, allStrings, FORBIDDEN_MARKS } from '../experiences/campus-cafe/core/cafe-validate.mjs';
 import { seedFrom, shuffled, nextRand } from '../experiences/campus-cafe/core/cafe-rng.mjs';
-import { UI, tx, money } from '../experiences/campus-cafe/ui/cafe-i18n.mjs';
+import { UI, tx, money, meaning, meanLang, LANGS } from '../experiences/campus-cafe/ui/cafe-i18n.mjs';
+import { MN_COVERAGE } from '../experiences/campus-cafe/core/cafe-content.mjs';
+import { MN_ROWS, attachMn } from '../experiences/campus-cafe/core/content/cafe-mn.mjs';
 import { subsDuration } from '../experiences/campus-cafe/ui/cafe-render.mjs';
 import { wrapHost, findHost } from '../experiences/campus-cafe/ui/cafe-host.mjs';
 import { nextClick } from '../experiences/campus-cafe/qa/cafe-next-click.mjs';
@@ -197,7 +199,7 @@ test('내용: 가게에 붙일 글은 제목을 첫 줄에 되풀이하지 않�
   }
 });
 
-test('내용: 화면 글과 손님 줄은 두 언어가 모두 있어 대화 중에 언어를 바꿔도 비지 않는다', () => {
+test('내용: 화면 글과 손님 줄은 세 언어(한국어, 영어 뜻, 몽골어 뜻)가 모두 있어 대화 중에 언어를 바꿔도 비지 않는다', () => {
   const holes = [];
   const walk = (node, path) => {
     if (node == null || typeof node !== 'object') return;
@@ -217,21 +219,82 @@ test('내용: 화면 글과 손님 줄은 두 언어가 모두 있어 대화 중
           && node.ko.some((x) => (typeof x === 'string' ? x.trim() !== '' : !!x?.blank))
         : typeof node.ko === 'string' && node.ko.trim() !== '';
       if (!koOk || typeof node.en !== 'string' || !node.en.trim()) holes.push(path);
+      if (typeof node.mn !== 'string' || !node.mn.trim()) holes.push(`${path} (몽골어)`);
     }
-    for (const [k, v] of Object.entries(node)) if (k !== 'en' && k !== 'ko') walk(v, `${path}.${k}`);
+    for (const [k, v] of Object.entries(node)) if (k !== 'en' && k !== 'ko' && k !== 'mn') walk(v, `${path}.${k}`);
   };
   walk(C, 'content');
   walk(UI, 'UI');
-  walk(UI.dayN(2), 'UI.dayN');
-  walk(UI.takeOut(C.menu.latte), 'UI.takeOut');
-  walk(UI.bonusCame(C.people.lin), 'UI.bonusCame');
-  for (const n of [1, 2, 7]) walk(UI.visits(n), `UI.visits(${n})`);
+  // 함수로 만드는 화면 글은 UI의 모든 함수를 견본 인자로 불러 같은 잣대로 본다(qa/mn-batches.mjs의 견본을 품는다).
+  // UI에 함수 글을 더하고 여기에 견본을 더하지 않으면 이 시험이 멈춘다.
+  const SAMPLES = {
+    dayN: [[1], [2], [4], [7]],
+    takeOut: [[C.menu.latte], [C.menu.yuja]],
+    bonusCame: [[C.people.lin]],
+    visits: [[1], [2], [3], [7]],
+  };
+  const sampleCalls = (ui) => Object.entries(ui).filter(([, f]) => typeof f === 'function').flatMap(([k, f]) => {
+    if (!SAMPLES[k]) throw new Error(`UI.${k}의 견본 인자가 없다(이 시험의 SAMPLES에 더한다)`);
+    return SAMPLES[k].map((args) => [`UI.${k}(${args.map((a) => (typeof a === 'object' ? a.ko : a)).join(',')})`, f(...args)]);
+  });
+  for (const [at, value] of sampleCalls(UI)) walk(value, at);
   assert.deepEqual(holes, []);
+  // 함수 글이 몽골어 칸을 빠뜨리면 잡히고, 견본 없는 함수를 더하면 멈추는지도 본다
+  for (const [at, value] of sampleCalls({ dayN: (n) => ({ en: `Day ${n}`, ko: `${n}일째` }) })) walk(value, at);
+  assert.deepEqual(holes, ['UI.dayN(1) (몽골어)', 'UI.dayN(2) (몽골어)', 'UI.dayN(4) (몽골어)', 'UI.dayN(7) (몽골어)']);
+  assert.throws(() => sampleCalls({ leftOver: () => ({ en: 'x', ko: 'x', mn: 'x' }) }), /UI\.leftOver의 견본 인자가 없다/);
   assert.equal(UI.visits(2).ko, '대화 두 번');
   assert.equal(tx(UI.next, 'ko'), '다음');
   assert.equal(tx(null, 'ko'), '');
   assert.deepEqual(money(12000, 'ko'), { num: '12,000', unit: '원' });
   assert.deepEqual(money(12000, 'en'), { num: '12,000', unit: ' won' });
+  assert.deepEqual(money(12000, 'mn'), { num: '12,000', unit: ' вон' });
+});
+
+test('몽골어: 표의 모든 줄이 지금 내용의 한국어와 영어 쌍에 붙고, 한국어나 영어를 고치면 그 줄이 빠진 것으로 잡힌다', () => {
+  assert.deepEqual(MN_COVERAGE, { missing: [], unused: [] });
+  assert.equal(new Set(MN_ROWS.map(([ko, en]) => `${ko}\u0000${en}`)).size, MN_ROWS.length, '같은 쌍이 두 번 있으면 안 됨');
+  // 한 줄의 한국어를 바꾸면 그 마디는 몽골어 없이 남고, 표의 옛 줄은 쓰이지 않은 줄로 잡힌다
+  const changed = { a: { ko: '안녕하세요?', en: 'Hello?' }, b: { ko: ['이름: ', { blank: 'name' }], en: 'Name: ___' } };
+  const rows = [['안녕하세요.', 'Hello?', 'Сайн байна уу?'], ['이름: {name}', 'Name: ___', 'Нэр: ___']];
+  assert.deepEqual(attachMn(changed, rows), { missing: ['content.a'], unused: ['안녕하세요. / Hello?'] });
+  assert.equal(changed.b.mn, 'Нэр: ___');
+});
+
+test('몽골어: 화면 언어가 몽골어면 뜻도 몽골어로, 영어와 한국어 화면은 지금처럼 영어 뜻을 편다', () => {
+  assert.deepEqual(LANGS, ['en', 'mn', 'ko']);
+  const line = C.people.minjae.arrive;
+  assert.deepEqual(meaning(line, 'mn'), { text: line.mn, lang: 'mn' });
+  assert.deepEqual(meaning(line, 'en'), { text: line.en, lang: 'en' });
+  assert.deepEqual(meaning(line, 'ko'), { text: line.en, lang: 'en' }, '한국어 화면의 「뜻 보기」는 영어 뜻이다');
+  assert.deepEqual(meaning({ ko: '새 줄', en: 'New line' }, 'mn'), { text: 'New line', lang: 'en' }, '몽골어가 아직 없는 줄은 영어 뜻으로 비지 않는다');
+  assert.deepEqual(['en', 'mn', 'ko'].map(meanLang), ['en', 'mn', 'en']);
+  assert.equal(tx(UI.next, 'mn'), 'Дараах');
+  assert.equal(tx({ ko: '가', en: 'A' }, 'mn'), 'A', '몽골어가 없는 화면 글은 영어로');
+  // 서수: 1, 4, 9로 끝나는 수와 40, 90은 「дэх」, 나머지는 「дахь」
+  assert.deepEqual([1, 2, 3, 4, 5, 6, 7].map((n) => tx(UI.dayN(n), 'mn')), ['1 дэх өдөр', '2 дахь өдөр', '3 дахь өдөр', '4 дэх өдөр', '5 дахь өдөр', '6 дахь өдөр', '7 дахь өдөр']);
+});
+
+test('몽골어: 한 주를 지나는 동안 화면에 나오는 한국어 줄, 이름, 쓰기 줄은 모두 몽골어 뜻을 가진다', () => {
+  const holes = new Set();
+  const walk = (node, path) => {
+    if (node == null || typeof node !== 'object') return;
+    if (Array.isArray(node)) {
+      node.forEach((x, i) => walk(x, `${path}[${i}]`));
+      return;
+    }
+    const meaningful = (typeof node.ko === 'string' || Array.isArray(node.segs)) && typeof node.en === 'string';
+    if (meaningful && !(typeof node.mn === 'string' && node.mn.trim())) holes.add(`${path}: ${node.ko ?? node.en}`);
+    for (const [k, v] of Object.entries(node)) walk(v, `${path}.${k}`);
+  };
+  const look = (s) => {
+    walk(view(s), `${s.day}일째 ${s.phase}`);
+    walk(notebook(s), `${s.day}일째 수첩`);
+  };
+  for (const [p, seed] of [[RIGHT, 'mn1'], [{ answers: 'wrong', fit: false, mode: 'tap', secondFirst: true }, 'mn2'], [{ answers: 'wrongFirst', skipSay: true, skipWriting: true }, 'mn3']]) {
+    look(drive(E.newGame({ seed }), { ...p, visit: look }));
+  }
+  assert.deepEqual([...holes], []);
 });
 
 test('내용: 드라마 인물 다섯(태오, 하린, 문 교수, 지호, 정 실장)과 두 번 이상 오는 단골 여섯 이상이 카운터에 오고, 서하는 가게 선배로 정보 카드와 한 주 정리에서 말한다', () => {
@@ -1497,6 +1560,7 @@ test('바깥 앱: 틀 안이면 1.5초까지 host를 기다리고, 오면 그 �
   const rude = wrapHost({ dramaContext() { throw new Error('x'); }, onLearningEvent() { throw new Error('x'); }, ready() { throw new Error('x'); }, lang: 'fr' }, fakeWindow());
   assert.equal(rude.dramaContext(), null);
   assert.equal(rude.lang, null);
+  for (const lang of ['en', 'mn', 'ko']) assert.equal(wrapHost({ lang }, fakeWindow()).lang, lang, `바깥 앱이 준 ${lang}를 받는다`);
   rude.learningEvent({});
   rude.ready({});
 });

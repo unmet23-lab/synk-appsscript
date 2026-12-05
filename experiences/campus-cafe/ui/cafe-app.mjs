@@ -6,6 +6,7 @@ import { validateContent } from '../core/cafe-validate.mjs';
 import { findHost } from './cafe-host.mjs';
 import { mount, paint, placeJellies, measureFlip, playFlip, playCounts, resetCounts, subsDuration } from './cafe-render.mjs';
 import { createSound } from './cafe-sound.mjs';
+import { LANGS } from './cafe-i18n.mjs';
 
 const params = new URLSearchParams(location.search);
 const FAST = params.has('fast'); // 화면 확인용: 홀 박자와 자막을 짧게
@@ -36,9 +37,11 @@ async function boot() {
 
   const host = await findHost(window);
   const prefs = readPrefs();
-  const qLang = params.get('lang');
-  let lang = host.lang || (qLang === 'ko' || qLang === 'en' ? qLang : null) || prefs.lang
-    || ((navigator.language || '').toLowerCase().startsWith('ko') ? 'ko' : 'en');
+  // 화면 언어: 바깥 앱이 준 말 → 주소의 ?lang= → 이 기기에서 고른 말 → 브라우저 말(한국어, 몽골어가 아니면 영어)
+  const known = (l) => (LANGS.includes(l) ? l : null);
+  const device = (navigator.language || '').toLowerCase();
+  let lang = host.lang || known(params.get('lang')) || known(prefs.lang)
+    || (device.startsWith('ko') ? 'ko' : device.startsWith('mn') ? 'mn' : 'en');
   const sound = createSound({ on: prefs.sound !== false });
   // 확인 도구 판(?qa)은 손님 저장과 다른 열쇠를 쓰고, 저장 지우기(?new)도 그 판에서만 받는다.
   // 손님 저장은 「처음부터 다시 하기」 확인을 거쳐서만 새로 시작한다.
@@ -240,12 +243,18 @@ async function boot() {
     }
   }
 
-  function setLang(l) {
-    if ((l !== 'en' && l !== 'ko') || l === lang) return;
+  /**
+   * 화면 언어를 바꾼다. 손님이 고르면(by 'guest') 바깥 앱에 알리고, 바깥 앱이 맡지 않으면 이 기기의 화면 설정에 남긴다.
+   * 바깥 앱이 바꾼 말(by 'host')은 되돌려 알리지도 남기지도 않는다. 앱 언어가 정본이라서다.
+   */
+  function setLang(l, by = 'guest') {
+    if (!LANGS.includes(l) || l === lang) return;
     lang = l;
-    prefs.lang = l;
-    writePrefs(prefs);
-    els.arrival.dataset.sig = ''; // 자막은 언어와 상관없이 같은 줄이라 다시 그리지 않는다(읽던 문장이 사라지지 않게)
+    if (by === 'guest' && !host.pickLang(l)) {
+      prefs.lang = l;
+      writePrefs(prefs);
+    }
+    els.arrival.dataset.sig = ''; // 자막은 한국어 줄이 그대로라 다시 그리지 않고 뜻 줄만 바꾼다(읽던 문장이 사라지지 않게)
     repaint();
   }
 
@@ -351,7 +360,7 @@ async function boot() {
 
   host.ready({
     abandonArrival: () => dispatch({ type: 'abandonArrival' }),
-    setLang: (l) => setLang(l),
+    setLang: (l) => setLang(l, 'host'),
     state: () => structuredClone(state),
   });
 

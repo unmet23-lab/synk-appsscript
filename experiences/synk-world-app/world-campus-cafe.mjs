@@ -1,14 +1,19 @@
 // 캠퍼스 카페(experiences/campus-cafe)를 WORLD 게임 판에서 열 때의 다리다. 카페는 같은 출처 틀 안에서 부모 창의 SYNKCafeHost를 읽는다(ui/cafe-host.mjs).
 // · 저장: 주인(계정 id)만 넘긴다. 카페가 그 주인 열쇠로 이 기기에 저장하므로 계정마다 따로 남는다. storage를 넘기지 않는 까닭은, 넘기면 저장이 막힌
 //   기기를 카페가 스스로 알리지 못하고 다른 탭의 저장도 따라가지 못해서다.
-// · 언어: 앱 언어를 따른다. 카페 글은 한국어와 영어뿐이라 몽골어는 영어로 연다.
+// · 언어: 처음에는 앱 언어(영어, 몽골어, 한국어)로 연다. 손님이 카페 안에서 다른 말을 고르면 그 고름을 계정마다 이 기기에 남겨 다음에도 그 말로 열고,
+//   앱 언어를 바꾸면 그 고름을 지우고 다시 앱 언어를 따른다. 카페가 닫혀 있던 사이에 바뀐 것은 앱이 설 때 건 followAppLang이 지운다.
+//   가장 나중에 직접 고른 쪽이 앞선다(카페 README 「바깥 앱과의 약속」).
 // · 학습 기록: 가게의 매일 연습은 학습 근거가 아니다(docs/WORLD_게임방향_재설계_20261031.md 5절). 공부한 시각은 이 기기에 남겨 알림이 읽고, 소리 내어
 //   말한 대화는 말하기 · 쓰기 연습처럼 「채점 안 함」으로 학습 기록에 남긴다. 만든 문장을 보면서 말하므로 답을 본 도움이 함께 남는다.
 // · 드라마: 측정 손님이 올 수 있는 날(이야기 당일 · 다시 보는 창 안)을 알려 「드라마에서 온 말」 칩을 비우게 한다(같은 문서 4-4).
 import {JUDGED,scanPresentations} from './drama-lines.mjs';
 
 const LOG_MAX=200,MINUTE=60000;
-const logKey=owner=>`synk.world.campusCafe.v1:${owner||'guest'}`;
+// 카페가 그릴 수 있는 화면 언어(campus-cafe/ui/cafe-i18n.mjs의 LANGS와 같다).
+const CAFE_LANGS=Object.freeze(['en','mn','ko']);
+const LOG_PREFIX='synk.world.campusCafe.v1:';
+const logKey=owner=>`${LOG_PREFIX}${owner||'guest'}`;
 const quiet=run=>{try{return run()??null;}catch{return null;}};
 // 저장이 막힌 브라우저는 localStorage를 읽는 순간 던진다. 그때는 저장 없이 이어 간다.
 const device=()=>quiet(()=>globalThis.localStorage);
@@ -39,19 +44,30 @@ export function dramaDay({scenes=null,events=null,complete=false,now=Date.now()}
 }
 
 /* ── 이 기기의 기록 ── */
-// {times: 공부한 시각(1분에 하나, 200개까지), arrivedAt: 카운터에서 기다리는 손님이 온 때}
+// {times: 공부한 시각(1분에 하나, 200개까지), arrivedAt: 카운터에서 기다리는 손님이 온 때, lang?: 카페 안에서 고른 말 {pick, app: 고를 때의 앱 언어}}
+const chosenLang=value=>CAFE_LANGS.includes(value?.pick)&&typeof value?.app==='string'&&value.app?{pick:value.pick,app:value.app}:null;
 function readLog(storage,owner){
  const value=quiet(()=>JSON.parse(storage?.getItem(logKey(owner))||'null'));
- return {times:Array.isArray(value?.times)?value.times.filter(time):[],arrivedAt:time(value?.arrivedAt)?value.arrivedAt:null};
+ return {times:Array.isArray(value?.times)?value.times.filter(time):[],arrivedAt:time(value?.arrivedAt)?value.arrivedAt:null,lang:chosenLang(value?.lang)};
 }
 function changeLog(storage,owner,change){
  const log=readLog(storage,owner);change(log);
- quiet(()=>storage?.setItem(logKey(owner),JSON.stringify({times:log.times.slice(-LOG_MAX),arrivedAt:log.arrivedAt})));
+ quiet(()=>storage?.setItem(logKey(owner),JSON.stringify({times:log.times.slice(-LOG_MAX),arrivedAt:log.arrivedAt,...(log.lang?{lang:log.lang}:{})})));
 }
 /** 카페에서 공부한 시각들(ms). 학습 알림이 「그날 이미 공부했는지」를 볼 때 읽는다. */
 export const cafeTimes=({storage=device(),owner='guest'}={})=>readLog(storage,owner).times;
 /** 연습 기록 비우기: 공부한 시각을 지운다. 카페의 진도 · 돈 · 꾸미기는 놀이 저장이라 그대로다. */
 export function clearCafeTimes({storage=device(),owner='guest'}={}){if(readLog(storage,owner).times.length)changeLog(storage,owner,log=>{log.times=[];});}
+/**
+ * 앱 언어가 바뀌면 카페가 닫혀 있어도 이 기기의 모든 계정에서 카페 안 고름을 지운다(앱 언어는 기기에 하나다). 앱이 설 때 한 번 건다.
+ * 그래서 닫힌 사이 앱 언어를 갔다가 되돌려도(몽골어 → 한국어 → 몽골어) 옛 고름이 되살아나지 않는다. 끊기 함수를 돌려준다.
+ */
+export function followAppLang({onLang,storage=device()}={}){
+ return onLang?.(()=>{
+  const owners=(quiet(()=>Array.from({length:storage.length},(_,index)=>storage.key(index)))||[]).filter(key=>key?.startsWith(LOG_PREFIX)).map(key=>key.slice(LOG_PREFIX.length));
+  for(const owner of owners)if(readLog(storage,owner).lang)changeLog(storage,owner,log=>{log.lang=null;});
+ })??null;
+}
 
 /**
  * 카페 판 하나의 호스트를 win.SYNKCafeHost에 건다. 판을 닫을 때 dispose()를 부른다.
@@ -60,7 +76,16 @@ export function clearCafeTimes({storage=device(),owner='guest'}={}){if(readLog(s
  */
 export function openCampusCafe({win=globalThis.window,owner,lang=()=>'ko',onLang=null,arrival=()=>null,evidence=()=>null,coach=()=>null,measure=null,storage=device(),now=()=>Date.now()}){
  let api=null,spoke=false,closed=false;
- const pick=()=>lang()==='ko'?'ko':'en';
+ // 앱 언어를 카페 말로. 카페가 모르는 말이면 영어로 연다.
+ const appLang=()=>{const value=lang();return CAFE_LANGS.includes(value)?value:'en';};
+ // 카페에 보일 말: 손님이 카페 안에서 고른 말이 앞선다. 고를 때의 앱 언어가 지금과 다르면(그새 앱 언어를 바꿨으면) 그 고름을 지우고 앱 언어를 따른다.
+ function pick(){
+  const own=readLog(storage,owner).lang;
+  if(!own)return appLang();
+  if(own.app===lang())return own.pick;
+  changeLog(storage,owner,log=>{log.lang=null;});
+  return appLang();
+ }
  // 대화 하나 = 한 판. 카페 대화는 손님과 묻고 답하는 일이라 말하기의 역할 수행 칸에 남긴다. 판이 코치에서 끝나 있으면 새 판으로 한 번 더 남긴다.
  function record(conv,retry=true){
   const span=quiet(()=>measure?.({type:2})),port=span&&quiet(coach);if(!port)return;
@@ -82,6 +107,12 @@ export function openCampusCafe({win=globalThis.window,owner,lang=()=>'ko',onLang
  const host=Object.freeze({
   owner,
   get lang(){return pick();},
+  // 손님이 카페 안에서 말을 고르면 카페가 부른다. 앱 언어와 같은 말을 고르면 따로 남기지 않고 다시 앱을 따른다.
+  pickLang(value){
+   if(closed||!CAFE_LANGS.includes(value))return;
+   const app=lang();
+   changeLog(storage,owner,log=>{log.lang=value===appLang()?null:{pick:value,app};});
+  },
   dramaContext(){
    const read=quiet(evidence);
    return dramaDay({scenes:quiet(arrival)?.scenes,events:read?.events,complete:read?.evidenceComplete===true,now:now()});

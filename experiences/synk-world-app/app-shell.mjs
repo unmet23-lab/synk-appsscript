@@ -13,7 +13,7 @@ import {createWritingPractice,writingRow,loadWritingBank,writingReady,writingCan
 import {createWorldReminders,createTrailTimes} from './world-reminder-device.mjs';
 import {createWorldPush} from './world-push.mjs';
 import {createTownWorldHost} from './world-town-client.mjs';
-import {openCampusCafe,cafeTimes,clearCafeTimes} from './world-campus-cafe.mjs';
+import {openCampusCafe,cafeTimes,clearCafeTimes,followAppLang} from './world-campus-cafe.mjs';
 import {createLifeSession,sheetResource} from './world-session.mjs';
 import {WARDROBE_ITEMS} from '../synk-world-home/wardrobe-catalog.mjs';
 import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../synk-world-home/wardrobe-workbench.mjs';
@@ -128,6 +128,9 @@ let shellOpen=false,shellMissed=false,shellHidden=false,authBoundary=0;
 const account=operating?createWorldAccount({config:connection.account,onInvalidate:()=>{sessionConfirmed=false;client?.invalidate();},onConnect:restoreConnectedHome}):null;
 client=new WorldClient({onChange:()=>{if(shellOpen)onClientChange();else shellMissed=true;},account});
 window.addEventListener('pagehide',()=>{if(shellOpen)return;shellHidden=true;authBoundary++;account?.stop();});
+// 앱 언어가 바뀌면 카페가 닫혀 있어도 카페 안에서 고른 말을 지운다(campus-cafe README 「화면 언어는 무엇을 따르나」 3).
+// 계정 복원이 화면 언어를 바꿀 수 있으므로 복원을 시작하기 전에 건다.
+followAppLang({onLang});
 // 결과·오류를 그 자리에서 받아 둔다(미처리 거절 없음). 판단은 시도한 인증 경계로 한다(restoreCurrent).
 const initialRestore=attemptRestore();
 initialRestore.then(()=>warmAtlas());

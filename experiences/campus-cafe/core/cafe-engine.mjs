@@ -388,7 +388,9 @@ function answer(s, a, content) {
         log(s, { t: 'spoke', step: step.id, how: 'unable' }); // 눌러서 만들기 날: 그날 말하기는 「못 함」
       } else {
         cur.say = true;
-        cur.sayLine = picked ? { ko: picked.ko, en: picked.en } : { ko: step.model.ko, en: step.model.en };
+        // 말할 줄과 그 뜻을 저장에 남긴다(몽골어 뜻이 있으면 함께, 없으면 화면이 영어 뜻을 보인다)
+        const spoken = picked || step.model;
+        cur.sayLine = spoken.mn ? { ko: spoken.ko, en: spoken.en, mn: spoken.mn } : { ko: spoken.ko, en: spoken.en };
         cur.react = null;
         cur.coach = null;
         cur.pendingLead = lead;

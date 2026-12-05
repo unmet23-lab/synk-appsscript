@@ -1,6 +1,6 @@
 // 차례별 판 그리기. 상태는 엔진이 쥐고, 여기는 view(state)를 받아 DOM만 만든다.
 // style 속성 대신 클래스와 CSS 변수(setProperty)만 쓴다(CSP 'self').
-import { UI, tx, money } from './cafe-i18n.mjs';
+import { UI, tx, money, meaning, meanLang } from './cafe-i18n.mjs';
 import { hallSvg, counterSvg } from './cafe-stage.mjs';
 
 /* ------------------------------------------------------------ 작은 도구 */
@@ -24,18 +24,29 @@ export function h(tag, props, ...children) {
 }
 
 const koP = (line, cls = 'ko') => h('p', { class: cls, lang: 'ko' }, line.ko);
-const meanP = (line, cls = 'mean') => h('p', { class: cls, lang: 'en' }, line.en);
+/** 한국어 줄의 뜻. 몽골어 화면은 몽골어 뜻을, 영어와 한국어 화면은 영어 뜻을 편다(cafe-i18n.mjs의 meaning). */
+const meanP = (line, L, cls = 'mean') => {
+  const m = meaning(line, L);
+  return h('p', { class: cls, lang: m.lang }, m.text);
+};
+
+/** 한국어 아래에 작게 붙는 뜻. 한국어 화면에서는 붙이지 않는다. */
+function subMean(item, L, lead = '') {
+  if (L === 'ko' || !item) return null;
+  const m = meaning(item, L);
+  return m.text ? h('small', { class: 'sub', lang: m.lang }, `${lead}${m.text}`) : null;
+}
 
 function btn(label, onClick, { kind = 'secondary', disabled = false, k = null, cls = '', lang = null, title = null } = {}) {
   return h('button', { type: 'button', class: `btn btn-${kind} ${cls}`.trim(), disabled, 'data-k': k, lang, title, onclick: disabled ? null : onClick }, label);
 }
 
-/** 화면 언어가 영어면 한국어 이름 아래에 영어 뜻을 작게 붙인다(이름표, 메뉴, 꾸미기 물건). */
+/** 화면 언어가 한국어가 아니면 한국어 이름 아래에 그 화면 말의 뜻을 작게 붙인다(이름표, 메뉴, 꾸미기 물건). */
 function nameWithSub(item, lang) {
-  return [h('span', { class: 'nm', lang: 'ko' }, item.ko), lang === 'en' && item.en ? h('small', { class: 'sub', lang: 'en' }, item.en) : null];
+  return [h('span', { class: 'nm', lang: 'ko' }, item.ko), subMean(item, lang)];
 }
 
-const personName = (p, lang) => (p ? (lang === 'ko' ? p.ko : p.en) : '');
+const personName = (p, lang) => (p ? tx(p, lang) : '');
 
 /* ------------------------------------------------------------ 젤리 홈(고르는 줄) */
 
@@ -121,7 +132,7 @@ export function mount(root) {
     subs: h('div', { class: 'subs', 'aria-live': 'polite' }),
     panel: h('section', { class: 'panel' }),
     dialog: h('dialog', { class: 'sheet', 'aria-labelledby': 'notebook-title' }),
-    cache: { hallKey: '', counterKey: '', subsKey: '', phase: '', conv: '', decor: null },
+    cache: { hallKey: '', counterKey: '', subsKey: '', subsMean: '', phase: '', conv: '', decor: null },
   };
   els.stage.append(els.hall, els.counter);
   els.stageCol.append(els.stage, els.subs);
@@ -166,6 +177,7 @@ function paintTop(els, v, ctx) {
         icon(ctx.soundOn ? 'sound' : 'mute')),
       jelly('lang', tx(UI.langLabel, L), [
         { id: 'en', picked: L === 'en', label: 'EN' },
+        { id: 'mn', picked: L === 'mn', label: h('span', { lang: 'mn' }, 'Монгол') },
         { id: 'ko', picked: L === 'ko', label: h('span', { lang: 'ko' }, '한국어') },
       ], (id) => ctx.setLang(id), { cls: 'lang' })),
   );
@@ -270,13 +282,21 @@ function paintSubs(els, v, ctx) {
   const items = subsFor(v);
   const showMeaning = (v.phase === 'counter' || v.phase === 'afterhours') ? !!v.counter.meaning : (v.phase === 'hall' ? !!ctx.ui.hallMeaning : false);
   const key = JSON.stringify(items.map((x) => [x.kind, x.tag, x.line?.ko]));
+  const mean = meanLang(ctx.lang);
   const subs = els.subs;
   subs.classList.toggle('empty', !items.length);
   if (key === els.cache.subsKey) {
     subs.classList.toggle('show-mean', showMeaning);
+    if (mean !== els.cache.subsMean) {
+      // 화면 언어만 바뀌었다. 읽던 한국어 자막은 그대로 두고 뜻 줄만 그 말로 갈아 끼운다
+      const rows = subs.querySelectorAll('.sub-line');
+      items.filter((it) => it.line).forEach((it, i) => rows[i]?.querySelector('.mean')?.replaceWith(meanP(it.line, ctx.lang)));
+      els.cache.subsMean = mean;
+    }
     return;
   }
   els.cache.subsKey = key;
+  els.cache.subsMean = mean;
   subs.textContent = '';
   subs.classList.remove('all'); // 눌러서 한 번에 펼친 것은 그 자막에만. 새 자막은 다시 한 낱말씩 나온다
   subs.classList.toggle('show-mean', showMeaning);
@@ -294,7 +314,7 @@ function paintSubs(els, v, ctx) {
       ko.append(span, i < words.length - 1 ? ' ' : '');
     });
     if (!it.still) delay += words.length * step + (it.kind === 'lead' ? 260 : 0);
-    row.append(ko, h('p', { class: 'mean', lang: 'en' }, it.line.en));
+    row.append(ko, meanP(it.line, ctx.lang));
     subs.append(row);
   }
   subs.onclick = () => subs.classList.add('all');
@@ -382,7 +402,7 @@ function openPanel(v, ctx) {
     return h('article', { class: 'info' },
       h('header', { class: 'info-head' }, h('span', { class: 'info-kind' }, tx(UI.infoKinds[c.kind] || UI.infoKinds.notice, L)), from ? h('span', { class: 'info-from' }, from) : null),
       koP(c.line, 'ko info-ko'),
-      open ? meanP(c.line) : null,
+      open ? meanP(c.line, L) : null,
       helpToggle(open, () => ctx.toggleMeaning(key, { type: 'readHelp', what: 'meaning', index: i }), L, `help:${key}`));
   });
 
@@ -445,7 +465,7 @@ function counterPanel(v, ctx) {
   if (c.say) {
     return [head,
       h('p', { class: 'task' }, tx(UI.sayPrompt, L)),
-      h('div', { class: 'say-box' }, koP(c.say.line, 'ko say-ko'), meanP(c.say.line, 'mean say-mean')),
+      h('div', { class: 'say-box' }, koP(c.say.line, 'ko say-ko'), meanP(c.say.line, L, 'mean say-mean')),
       h('div', { class: 'actions row' },
         btn(tx(UI.said, L), () => act({ type: 'said' }), { kind: 'primary', k: 'said' }),
         btn(tx(UI.skipSay, L), () => act({ type: 'skipSay' }), { kind: 'secondary', k: 'skipSay' }))];
@@ -461,7 +481,7 @@ function counterPanel(v, ctx) {
     c.hint ? h('p', { class: 'coach-line' }, tx(c.hint, L)) : null) : null;
   // 두 번째로 틀리면 모범을 보인다. 모범은 차례 값(view의 counter.step.model)에 있다
   const md = st.model;
-  const model = md ? h('div', { class: 'model', role: 'note' }, h('span', { class: 'model-label' }, tx(UI.modelLabel, L)), koP(md.line, 'ko model-ko'), meanP(md.line)) : null;
+  const model = md ? h('div', { class: 'model', role: 'note' }, h('span', { class: 'model-label' }, tx(UI.modelLabel, L)), koP(md.line, 'ko model-ko'), meanP(md.line, L)) : null;
   let work;
   if (st.type === 'build') {
     work = buildBox({ key: `${st.id}:${st.attempt}`, chunks: st.chunks, ctx, onSubmit: (chunks) => act({ type: 'answer', step: st.id, attempt: st.attempt, chunks, ms: ctx.answerMs() }) });
@@ -469,7 +489,7 @@ function counterPanel(v, ctx) {
     work = h('div', { class: `options${st.type === 'taste' ? ' taste' : ''}`, role: 'group', 'aria-label': tx(st.task, L) }, st.options.map((o) => h('button', {
       type: 'button', class: `opt${md && md.index === o.i ? ' is-model' : ''}`, 'data-k': `opt:${st.id}:${o.i}`,
       onclick: () => act({ type: 'answer', step: st.id, attempt: st.attempt, choice: o.i, ms: ctx.answerMs() }),
-    }, h('span', { class: 'opt-ko', lang: 'ko' }, o.ko), st.type === 'taste' && L === 'en' ? h('small', { class: 'sub', lang: 'en' }, o.en) : null)));
+    }, h('span', { class: 'opt-ko', lang: 'ko' }, o.ko), st.type === 'taste' ? subMean(o, L) : null)));
   }
   return [head,
     h('p', { class: 'task' }, tx(st.task, L)),
@@ -503,7 +523,7 @@ function reviewsPanel(v, ctx) {
       const open = !!ctx.ui.meaning[key];
       return h('article', { class: 'review' },
         h('header', { class: 'review-head' }, h('span', { class: 'mono-tag' }, r.who ? r.who.tag : 'GUEST'), h('span', { class: 'review-who' }, r.who ? personName(r.who, L) : tx(UI.aGuest, L))),
-        koP(r.line, 'ko review-ko'), open ? meanP(r.line) : null,
+        koP(r.line, 'ko review-ko'), open ? meanP(r.line, L) : null,
         helpToggle(open, () => ctx.toggleMeaning(key, { type: 'readHelp', what: 'meaning', index: i }), L, `help:${key}`));
     })),
     h('div', { class: 'actions' }, btn(tx(UI.next, L), () => ctx.act({ type: 'next' }), { kind: 'primary', k: 'next:reviews' })),
@@ -519,21 +539,21 @@ function writingPanel(v, ctx) {
     h('p', { class: 'doc-title' }, w.title.ko),
     w.lines.map((ln) => h('div', { class: 'doc-line' },
       h('p', { class: 'doc-ko' }, ln.segs.map((s) => (s.text != null ? s.text : h('span', { class: `blank${s.fill ? ' filled' : ''}${s.active ? ' active' : ''}` }, s.fill || ' ', s.fill ? null : h('span', { class: 'sr-only' }, tx(s.active ? UI.blankNow : UI.blankLater, L)))))),
-      L === 'en' ? h('p', { class: 'doc-en', lang: 'en' }, ln.en) : null)));
+      L !== 'ko' ? meanP(ln, L, 'doc-en') : null)));
   const b = w.blanks.find((x) => x.key === w.active);
   let work = null;
   if (b) {
-    // 영어 화면만 고정폭 대문자 꼬리표를 단다. 한국어 화면은 할 일 줄이 「무엇이든 좋아요」를 이미 말한다.
+    // 영어 화면만 고정폭 대문자 꼬리표를 단다(고정폭 글꼴에 라틴 글자만 있다). 한국어와 몽골어 화면은 할 일 줄이 「무엇이든 좋아요」를 이미 말한다.
     const head = [b.taste && L === 'en' ? h('span', { class: 'mono-tag' }, tx(UI.writingPick, 'en').toUpperCase()) : null, h('p', { class: 'task' }, tx(b.task, L))];
     if (b.taste) {
       work = h('div', { class: 'blank-work' }, head, h('div', { class: 'options taste' }, b.options.map((o) => h('button', {
         type: 'button', class: 'opt', 'data-k': `wopt:${b.key}:${o.i}`,
         onclick: () => act({ type: 'writeBlank', blank: b.key, attempt: b.attempt, choice: o.i }),
-      }, h('span', { class: 'opt-ko', lang: 'ko' }, o.ko), L === 'en' ? h('small', { class: 'sub', lang: 'en' }, o.en) : null))));
+      }, h('span', { class: 'opt-ko', lang: 'ko' }, o.ko), subMean(o, L)))));
     } else {
       work = h('div', { class: 'blank-work' }, head,
         b.coach ? h('div', { class: 'coach' }, h('span', { class: 'mono-tag sky' }, UI.coachTag), h('p', { class: 'coach-line' }, tx(b.coach, L))) : null,
-        b.model ? h('div', { class: 'model' }, h('span', { class: 'model-label' }, tx(UI.modelLabel, L)), koP(b.model.line, 'ko model-ko'), meanP(b.model.line)) : null,
+        b.model ? h('div', { class: 'model' }, h('span', { class: 'model-label' }, tx(UI.modelLabel, L)), koP(b.model.line, 'ko model-ko'), meanP(b.model.line, L)) : null,
         buildBox({ key: `w:${w.task}:${b.key}:${b.attempt}`, chunks: b.chunks, ctx, submitLabel: tx(UI.writeSubmit, L), onSubmit: (chunks) => act({ type: 'writeBlank', blank: b.key, attempt: b.attempt, chunks }) }));
     }
   }
@@ -552,7 +572,7 @@ function speakerCard(person, line, ctx, key) {
   const open = !!ctx.ui.meaning[key];
   return h('figure', { class: 'speaker' },
     h('figcaption', {}, h('span', { class: 'mono-tag' }, person?.tag || ''), h('span', { class: 'who-name' }, personName(person, L))),
-    koP(line, 'ko speaker-ko'), open ? meanP(line) : null,
+    koP(line, 'ko speaker-ko'), open ? meanP(line, L) : null,
     helpToggle(open, () => ctx.toggleMeaning(key, null), L, `help:${key}`));
 }
 
@@ -610,7 +630,7 @@ function shopPanel(v, ctx) {
             !o.owned && !o.affordable ? h('p', { class: 'tiny' }, tx(UI.notYet, L)) : null);
         }))))),
     h('p', { class: 'note' }, tx(s.upstairs, L)),
-    s.teaser ? h('div', { class: 'teaser' }, h('span', { class: 'teaser-label' }, tx(UI.tomorrow, L)), koP(s.teaser, 'ko teaser-ko'), L === 'en' ? meanP(s.teaser) : null) : null,
+    s.teaser ? h('div', { class: 'teaser' }, h('span', { class: 'teaser-label' }, tx(UI.tomorrow, L)), koP(s.teaser, 'ko teaser-ko'), L !== 'ko' ? meanP(s.teaser, L) : null) : null,
     h('div', { class: 'actions' }, btn(tx(s.last ? UI.endWeek : UI.endDay, L), () => ctx.act({ type: 'endDay' }), { kind: 'primary', k: 'endDay' })),
   ];
 }
@@ -628,16 +648,16 @@ function weekPanel(v, ctx) {
   };
   const confirm = ctx.ui.confirm === 'restart';
   return [
-    title(w.title.ko, L === 'en' ? w.title.en : null),
+    title(w.title.ko, L !== 'ko' ? meaning(w.title, L).text : null),
     h('div', { class: 'compare' }, mini(w.firstDecor, {}, tx(UI.firstDay, L), 'w1'), mini(w.nowDecor, { terrace: w.terrace }, tx(UI.nowShop, L), 'w2')),
     h('p', { class: 'note compare-note', 'data-k': 'week:changed' }, w.changed.length || w.terrace
-      ? `${tx(UI.weekChanged, L)} ${[...w.changed.map((c) => (L === 'en' ? c.en : c.ko)), ...(w.terrace ? [tx(UI.weekTerrace, L)] : [])].join(', ')}`
+      ? `${tx(UI.weekChanged, L)} ${[...w.changed.map((c) => tx(c, L)), ...(w.terrace ? [tx(UI.weekTerrace, L)] : [])].join(', ')}`
       : tx(UI.weekSame, L)),
     speakerCard(w.from, w.seoha, ctx, 'week:seoha'),
-    w.notes.length ? section(tx(UI.weekNotes, L), h('ul', { class: 'notes' }, w.notes.map((n) => h('li', {}, h('span', { class: 'mono-tag' }, n.who.tag), koP(n.line, 'ko note-ko'), L === 'en' ? meanP(n.line) : null)))) : null,
-    w.families.length ? section(tx(UI.weekPracticed, L), h('ul', { class: 'families' }, w.families.map((f) => h('li', {}, h('span', { lang: 'ko' }, f.ko), L === 'en' ? h('small', { class: 'sub' }, f.en) : null)))) : null,
-    w.again.length ? section(tx(UI.weekAgain, L), h('ul', { class: 'notes' }, w.again.map((a) => h('li', { 'data-k': `again:${a.step}` }, koP(a.line, 'ko note-ko'), L === 'en' ? meanP(a.line) : null))), h('p', { class: 'note' }, tx(UI.weekAgainNote, L))) : null,
-    h('p', { class: 'note', lang: 'ko' }, w.next.ko, L === 'en' ? h('small', { class: 'sub', lang: 'en' }, ` ${w.next.en}`) : null),
+    w.notes.length ? section(tx(UI.weekNotes, L), h('ul', { class: 'notes' }, w.notes.map((n) => h('li', {}, h('span', { class: 'mono-tag' }, n.who.tag), koP(n.line, 'ko note-ko'), L !== 'ko' ? meanP(n.line, L) : null)))) : null,
+    w.families.length ? section(tx(UI.weekPracticed, L), h('ul', { class: 'families' }, w.families.map((f) => h('li', {}, h('span', { lang: 'ko' }, f.ko), subMean(f, L))))) : null,
+    w.again.length ? section(tx(UI.weekAgain, L), h('ul', { class: 'notes' }, w.again.map((a) => h('li', { 'data-k': `again:${a.step}` }, koP(a.line, 'ko note-ko'), L !== 'ko' ? meanP(a.line, L) : null))), h('p', { class: 'note' }, tx(UI.weekAgainNote, L))) : null,
+    h('p', { class: 'note', lang: 'ko' }, w.next.ko, subMean(w.next, L, ' ')),
     h('p', { class: 'note' }, tx(w.ladder, L)),
     confirm
       ? h('div', { class: 'confirm', role: 'group' }, h('p', {}, tx(UI.restartAsk, L)), h('div', { class: 'actions row' },
@@ -667,7 +687,7 @@ function paintDialog(els, v, ctx) {
       return h('li', { class: 'nb-person' },
         h('header', {}, h('span', { class: 'mono-tag' }, p.who.tag), h('strong', { class: 'who-name' }, personName(p.who, L)), h('span', { class: 'who-about' }, tx(p.who.about, L))),
         h('p', { class: 'nb-visits' }, tx(UI.visits(p.visits), L)),
-        h('ul', { class: 'nb-notes' }, p.notes.map((n) => h('li', {}, koP(n, 'ko nb-ko'), L === 'en' ? meanP(n) : null))),
+        h('ul', { class: 'nb-notes' }, p.notes.map((n) => h('li', {}, koP(n, 'ko nb-ko'), L !== 'ko' ? meanP(n, L) : null))),
         ask
           ? h('div', { class: 'actions row' }, h('p', { class: 'tiny' }, tx(UI.eraseAsk, L)),
             btn(tx(UI.eraseYes, L), () => ctx.erase(p.who.id), { kind: 'secondary', k: `erase:yes:${p.who.id}` }),

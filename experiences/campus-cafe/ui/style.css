@@ -3,6 +3,10 @@
 
 @font-face{font-family:'Cafe SUIT';src:url(../../brand-opening/assets/SUIT.woff2) format('woff2');font-weight:100 900;font-display:swap}
 @font-face{font-family:'Cafe Inter';src:url(../../brand-opening/assets/InterTight.woff2) format('woff2');font-weight:100 900;font-display:swap;unicode-range:U+0020-007E,U+00A0-00FF,U+2010-2027,U+2030-203A,U+20A9}
+/* 몽골어 화면의 키릴 글자. SYNK 키릴 글꼴을 글자 범위로만 이어 받아 라틴과 한글은 그대로 Inter와 SUIT가 그린다. */
+@font-face{font-family:'Cafe Cyrillic';src:url(../../brand-opening/assets/SYNKCyrillic-Regular.woff2) format('woff2');font-weight:100 549;font-display:swap;unicode-range:U+0400-052F,U+2116}
+@font-face{font-family:'Cafe Cyrillic';src:url(../../brand-opening/assets/SYNKCyrillic-SemiBold.woff2) format('woff2');font-weight:550 649;font-display:swap;unicode-range:U+0400-052F,U+2116}
+@font-face{font-family:'Cafe Cyrillic';src:url(../../brand-opening/assets/SYNKCyrillic-Bold.woff2) format('woff2');font-weight:650 1000;font-display:swap;unicode-range:U+0400-052F,U+2116}
 @font-face{font-family:'Cafe Mono';src:url(../assets/fonts/DMMono-Medium.woff2) format('woff2');font-weight:500;font-display:swap;unicode-range:U+0020-007E}
 
 :root{
@@ -12,8 +16,8 @@
   --glass:rgba(255,255,255,.07); --glass2:rgba(255,255,255,.1); --glass3:rgba(255,255,255,.13);
   --line:rgba(255,255,255,.08);
   --ease:cubic-bezier(.23,1,.32,1);
-  --ko:'Cafe SUIT',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
-  --en:'Cafe Inter','Cafe SUIT',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --ko:'Cafe SUIT','Cafe Cyrillic',system-ui,-apple-system,'Apple SD Gothic Neo','Malgun Gothic',sans-serif;
+  --en:'Cafe Inter','Cafe Cyrillic','Cafe SUIT',system-ui,-apple-system,'Segoe UI',sans-serif;
   --mono:'Cafe Mono',ui-monospace,'SFMono-Regular',Menlo,monospace;
   --panel-w:440px;
   color-scheme:dark;
@@ -21,9 +25,11 @@
 *,*::before,*::after{box-sizing:border-box}
 html{background:var(--bg);-webkit-text-size-adjust:100%}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:var(--ko);font-size:15px;line-height:1.5;-webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale;overflow-x:hidden;word-break:keep-all;overflow-wrap:break-word}
-.app[data-lang="en"]{font-family:var(--en)}
+.app[data-lang="en"],.app[data-lang="mn"]{font-family:var(--en)}
+/* 'Cafe Inter' 파일은 굵은 꼴 하나뿐이라 몽골어 글 사이의 숫자와 라틴 글자만 굵게 섞인다. 몽골어 화면에서는 숫자와 라틴을 굵기가 이어지는 SUIT로 그린다. */
+.app[data-lang="mn"]{--en:'Cafe Cyrillic','Cafe SUIT',system-ui,-apple-system,'Segoe UI',sans-serif}
 [lang="ko"]{font-family:var(--ko)}
-[lang="en"]{font-family:var(--en)}
+[lang="en"],[lang="mn"]{font-family:var(--en)}
 .app[data-lang="ko"] .mean{font-family:var(--ko)}
 p,h2,h3,figure,dl,dd,ul{margin:0;padding:0}
 ul{list-style:none}
@@ -40,7 +46,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--sky);outli
 .weather{color:var(--ink3);font-size:14px}
 .top-tags{display:flex;gap:14px;flex:1;min-width:0}
 .tag-ko{font:600 12px/1.2 var(--ko);color:var(--ink2);padding-left:14px;border-left:1px solid var(--line)}
-.app[data-lang="en"] .day,.app[data-lang="en"] .tag-ko{font-family:var(--en)}
+.app:is([data-lang="en"],[data-lang="mn"]) :is(.day,.tag-ko){font-family:var(--en)}
 .top-tools{display:flex;align-items:center;gap:6px;flex:none}
 .tool{display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 12px;border:0;border-radius:12px;background:transparent;color:var(--ink2);cursor:pointer;font-size:14px;font-weight:600;transition:background .25s var(--ease),color .25s var(--ease)}
 .tool:hover{background:var(--glass);color:var(--ink)}
@@ -95,7 +101,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--sky);outli
 .arrive-card{pointer-events:auto;display:flex;flex-direction:column;align-items:center;gap:18px;padding:26px 28px 24px;min-width:min(420px,100%);max-width:640px;border-radius:24px;background:rgba(10,10,14,.62);border:1px solid rgba(255,255,255,.1);backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);box-shadow:0 30px 80px -30px rgba(0,0,0,.9);animation:drop .4s var(--ease) both}
 @keyframes drop{from{transform:translateY(-8px);opacity:0}to{transform:none;opacity:1}}
 .arrive-line{font:720 24px/1.3 var(--ko);letter-spacing:-.02em;text-align:center}
-.app[data-lang="en"] .arrive-line{font-family:var(--en);font-weight:650}
+.app:is([data-lang="en"],[data-lang="mn"]) .arrive-line{font-family:var(--en);font-weight:650}
 .arrive-note{color:var(--ink2);text-align:center;text-wrap:balance;font-size:14px;margin-top:-8px}
 .pair-row{display:grid;grid-template-columns:1fr 1fr;gap:14px;width:100%}
 .pair-col{display:flex;flex-direction:column;align-items:flex-start;gap:8px;padding:16px 16px 14px;border-radius:18px;border:1px solid var(--line);background:var(--glass);text-align:left;cursor:pointer;transition:background .25s var(--ease),border-color .25s var(--ease),transform .2s var(--ease)}
@@ -112,7 +118,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--sky);outli
 @keyframes rise{from{transform:translateY(6px);opacity:0}to{transform:none;opacity:1}}
 .p-head{display:flex;flex-direction:column;gap:6px}
 .p-title{font:650 20px/1.3 var(--ko);letter-spacing:-.02em}
-.app[data-lang="en"] .p-title{font-family:var(--en)}
+.app:is([data-lang="en"],[data-lang="mn"]) .p-title{font-family:var(--en)}
 .p-sub{color:var(--ink2);font-size:14px}
 .blk{display:flex;flex-direction:column;gap:10px}
 .blk-title{font-weight:650;font-size:14px;line-height:1.3;color:var(--ink2);letter-spacing:-.005em}
@@ -191,7 +197,7 @@ button:focus-visible,[tabindex]:focus-visible{outline:2px solid var(--sky);outli
 
 /* 가게 안 */
 .crowd{font:700 22px/1.3 var(--ko);letter-spacing:-.02em}
-.app[data-lang="en"] .crowd{font-family:var(--en);font-weight:650}
+.app:is([data-lang="en"],[data-lang="mn"]) .crowd{font-family:var(--en);font-weight:650}
 .facts{display:flex;flex-direction:column;gap:8px;padding:14px 16px;border-radius:16px;background:var(--glass)}
 .facts div{display:flex;gap:12px;align-items:baseline}
 .facts dt{flex:none;width:7.5em;color:var(--ink3);font-size:13px}
