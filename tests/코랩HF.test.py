@@ -1353,7 +1353,7 @@ class 원격실행_마감(Base):
         path = self.file("03.ipynb", (nbs.OUT_DIR / "03_gpu_quality_gate.ipynb").read_bytes())
         code, _, err = self.remote(path, client, env={"SYNK_COLAB_HF_REPO": "other/repo"})
         self.assertEqual(code, 0, err)
-        sent = "".join(x[1] for x in client.log if isinstance(x, tuple))
+        sent = "".join(cli.remote_client.cell_source(x[1]) for x in client.log if isinstance(x, tuple))      # 긴 셀은 백그라운드 시작 코드에 담겨 간다
         self.assertIn('HF_REPO_ID = "other/repo"', sent)
         self.assertNotIn('HF_REPO_ID = "q121235/synk-colab-jobs"', sent)
 
@@ -1820,7 +1820,7 @@ class 원격실행_정리(Base):
         data = nbs.adapt_notebook_bytes((nbs.OUT_DIR / "03_gpu_quality_gate.ipynb").read_bytes(), hf_repo="old/repo")
         code, _, err = self.remote(self.file("03.ipynb", data), client, env={})
         self.assertEqual(code, 0, err)
-        sent = "".join(x[1] for x in client.log if isinstance(x, tuple))
+        sent = "".join(cli.remote_client.cell_source(x[1]) for x in client.log if isinstance(x, tuple))      # 긴 셀은 백그라운드 시작 코드에 담겨 간다
         self.assertIn(f'HF_REPO_ID = "{c.DEFAULT_HF_REPO}"', sent)
         self.assertNotIn('HF_REPO_ID = "old/repo"', sent)
 

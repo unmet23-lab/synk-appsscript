@@ -5,10 +5,12 @@ get_subscription, list_sessions, delete_runtime, get_runtime, list_runtimes, lis
 run_notebook 도구는 없어서 노트북은 한 세션에서 코드 셀을 차례로 돌린다.
 get_subscription은 요금 등급만 주고 잔액은 주지 않는다.
 
-토큰은 SYNK_COLAB_ACCESS_TOKEN이나 저장소 밖 파일에서만 읽고, 어떤 글에도 그대로 찍지 않는다.
+토큰은 SYNK_COLAB_ACCESS_TOKEN이나 저장소 밖 파일, 또는 원격 로그인으로 저장한 OAuth 토큰(oauth.py)에서만 읽고,
+어떤 글에도 그대로 찍지 않는다. OAuth 토큰은 token_provider로 받아 401이 오면 한 번 강제 갱신해 다시 보낸다.
 런타임을 만들었으면 실패하든 멈추든 반드시 지운다(쉬는 런타임도 단위를 쓴다).
 """
 import ast
+import inspect
 import json
 import os
 import sys
@@ -37,14 +39,15 @@ class RemoteError(ColabError):
 
 
 class AccessToken:
-    """값을 감싸 로그와 repr에 나오지 않게 한다."""
-    __slots__ = ("_value",)
+    """값을 감싸 로그와 repr에 나오지 않게 한다. subject는 저장한 OAuth 토큰의 구글 계정 주체(sub 해시)이고, 모르면 None이다."""
+    __slots__ = ("_value", "subject")
 
-    def __init__(self, value):
+    def __init__(self, value, subject=None):
         value = (value or "").strip()
         if not value or any(ord(c) < 33 or ord(c) > 126 for c in value):
             raise SafetyError("접근 토큰 형식이 잘못됐다")
         self._value = value
+        self.subject = subject if isinstance(subject, str) and subject else None
 
     def header(self):
         return f"Bearer {self._value}"
@@ -62,8 +65,13 @@ class AccessToken:
 
 
 def load_access_token(token_file=None):
-    value = os.environ.get("SYNK_COLAB_ACCESS_TOKEN")
-    if token_file:
+    """--토큰파일이 주어지면 그 파일만, 아니면 SYNK_COLAB_ACCESS_TOKEN만 쓴다. 둘 다 없을 때만 저장한 OAuth 토큰을 쓴다.
+
+    파일이나 환경변수를 주었는데 비어 있으면 OAuth로 몰래 넘어가지 않고 오류를 낸다(무엇을 쓰는지 사람이 헷갈리지 않게).
+    """
+    if token_file is not None:
+        if not str(token_file).strip():
+            raise ColabError("토큰 파일 자리가 비었다")
         real = Path(os.path.realpath(token_file))
         try:
             real.relative_to(Path(os.path.realpath(REPO_ROOT)))
@@ -75,9 +83,75 @@ def load_access_token(token_file=None):
             value = real.read_text(encoding="utf-8-sig")
         except (OSError, UnicodeDecodeError):
             raise ColabError("토큰 파일을 읽지 못했다") from None
-    if not value:
-        raise ColabError("SYNK_COLAB_ACCESS_TOKEN이나 --토큰파일이 필요하다")
-    return AccessToken(value)
+        if not value.strip():
+            raise ColabError("토큰 파일이 비어 있다")
+        return AccessToken(value)
+    value = os.environ.get("SYNK_COLAB_ACCESS_TOKEN")
+    if value is not None:
+        if not value.strip():
+            raise ColabError("SYNK_COLAB_ACCESS_TOKEN 환경변수가 비어 있다. 저장한 OAuth 토큰을 쓰려면 그 환경변수를 지운다")
+        return AccessToken(value)
+    from . import oauth
+    if oauth.default_token_path().exists():         # 원격 로그인으로 저장한 토큰이 있으면 그것을 쓴다(만료 임박이면 갱신)
+        return oauth.load_or_refresh_token()
+    raise ColabError(NO_TOKEN_MESSAGE)
+
+
+NO_TOKEN_MESSAGE = "SYNK_COLAB_ACCESS_TOKEN이나 --토큰파일이 필요하다 (또는 tools/코랩.py 원격 로그인으로 로그인한다)"
+
+
+def build_client(token_file=None, client_path=None, url=None, transport=None, timeout=660, account=None, background=False):
+    """원격 명령이 쓰는 클라이언트.
+
+    background면 run_remote_job이 긴 셀을 커널 안 백그라운드 스레드와 짧은 폴링으로 돌리도록 표시해 둔다. 통합 노트북을 돌리는
+    자동실행만 켜고, 일반 원격 실행은 --백그라운드를 줄 때만 켠다. 백그라운드 셀은 주 스레드가 아니라 signal.signal을 못 쓰고
+    Jupyter의 execute_result나 display() 출력도 받지 못하므로, 기본은 셀을 그대로(동기로) 돌린다.
+    """
+    client = _build_client(token_file, client_path, url, transport, timeout, account)
+    try:
+        client.background_cells = bool(background)
+    except AttributeError:
+        pass
+    return client
+
+
+def _build_client(token_file=None, client_path=None, url=None, transport=None, timeout=660, account=None):
+    """정적 토큰(--토큰파일, SYNK_COLAB_ACCESS_TOKEN)이 있으면 그것을, 없으면 저장한 OAuth 토큰을 저절로 갱신하며 쓰는 클라이언트.
+
+    account를 주면 그 별명의 토큰(oauth_accounts/<별명>.json)만 쓴다. SYNK_COLAB_ACCESS_TOKEN이 남아 있어도 밝힌 계정이 먼저이고,
+    --토큰파일과는 함께 쓰지 않는다. 주지 않았는데 이름 있는 계정이 풀에 있으면 쓸 수 있는 첫 후보(활성 계정부터)를,
+    없으면 예전처럼 oauth_token.json을 쓴다.
+    """
+    kw = {k: v for k, v in (("url", url), ("transport", transport)) if v is not None}
+    if timeout != 660:
+        kw["timeout"] = timeout
+    if account is not None and token_file is not None:
+        raise ColabError("--계정과 --토큰파일은 함께 쓸 수 없다")
+    if token_file is not None or (account is None and os.environ.get("SYNK_COLAB_ACCESS_TOKEN") is not None):
+        return ColabMcpClient(load_access_token(token_file), **kw)
+    from . import oauth
+
+    if account is None:
+        account = oauth.default_account()
+    if account is not None:
+        name = oauth._resolve_existing_alias(account)
+        if not oauth.account_token_path(name).is_file():
+            raise ColabError(f"계정 '{name}' 로그인 토큰이 없다. tools/코랩.py 원격 로그인 --계정 {name}를 먼저 실행한다")
+
+        def account_provider(force_refresh=False, failed_token=None):
+            return oauth.load_or_refresh_token(client_path=client_path, force_refresh=force_refresh, failed_token=failed_token,
+                                               account=name)
+        return ColabMcpClient(token_provider=account_provider, **kw)
+
+    def provider(force_refresh=False, failed_token=None):
+        return oauth.load_or_refresh_token(client_path=client_path, force_refresh=force_refresh, failed_token=failed_token)
+    if oauth.default_token_path().exists():
+        return ColabMcpClient(token_provider=provider, **kw)
+    token = load_access_token(token_file)        # 저장한 토큰이 없으면 NO_TOKEN_MESSAGE로 끝난다
+    # 확인과 읽기 사이에 원격 로그인이 끼어들어 토큰 파일이 생겼으면, 갱신 없는 정적 토큰 대신 자동 갱신 클라이언트로 간다
+    if oauth.default_token_path().exists():
+        return ColabMcpClient(token_provider=provider, **kw)
+    return ColabMcpClient(token, **kw)
 
 
 def check_url(url):
@@ -168,9 +242,16 @@ def urllib_transport(url, headers, body, timeout):
 
 
 class ColabMcpClient:
-    def __init__(self, token, url=None, transport=None, timeout=660):
-        self.token = token if isinstance(token, AccessToken) else AccessToken(token)
+    def __init__(self, token=None, url=None, transport=None, timeout=660, token_provider=None):
+        """token이나 token_provider 가운데 하나는 꼭 준다. token_provider(force_refresh)는 그때 쓸 AccessToken을 돌려준다."""
+        if token is None and token_provider is None:
+            raise ColabError(NO_TOKEN_MESSAGE)
         self.url = endpoint_url() if url is None else check_url(url)
+        self.token_provider = token_provider
+        self._seen_tokens = []
+        self._bound_subject = None       # 첫 토큰의 구글 계정 주체. 실행 도중 같은 별명에 다른 계정이 로그인돼도 갈아타지 않는다
+        self.token = self._remember(token) if token is not None else self._get_token(False)
+        self._bound_subject = getattr(self.token, "subject", None)
         self.transport = transport or urllib_transport
         self.timeout = timeout
         self.session_id = None
@@ -181,7 +262,50 @@ class ColabMcpClient:
     def __repr__(self):
         return f"ColabMcpClient({self.url}, token=***)"
 
-    def _post(self, payload, timeout=None):
+    def _remember(self, token):
+        token = token if isinstance(token, AccessToken) else AccessToken(token)
+        if not any(t.header() == token.header() for t in self._seen_tokens):
+            self._seen_tokens.append(token)
+        return token
+
+    def _get_token(self, force_refresh, failed_token=None):
+        if force_refresh and failed_token is not None and self._takes_failed_token():
+            return self._remember(self.token_provider(True, failed_token=failed_token))
+        return self._remember(self.token_provider(force_refresh))
+
+    def _other_subject(self, token):
+        """처음 고정한 구글 계정과 다른 계정의 토큰인가(어느 한쪽이라도 주체를 모르면 아니라고 본다)."""
+        sub = getattr(token, "subject", None)
+        return self._bound_subject is not None and sub is not None and sub != self._bound_subject
+
+    def _takes_failed_token(self):
+        """token_provider가 failed_token을 받나(옛 provider(force_refresh)도 그대로 쓴다)."""
+        try:
+            params = inspect.signature(self.token_provider).parameters.values()
+        except (TypeError, ValueError):
+            return False
+        return any(p.name == "failed_token" or p.kind is inspect.Parameter.VAR_KEYWORD for p in params)
+
+    def _scrub_all(self, text):
+        """지금 토큰과 이 클라이언트가 한 번이라도 쓴 토큰을 모두 가린다."""
+        text = str(text)
+        for t in sorted(self._seen_tokens, key=lambda t: len(t.header()), reverse=True):
+            text = t.scrub(text)
+        return text
+
+    def _post(self, payload, timeout=None, use_current=False):
+        """use_current면 캐시를 다시 묻지 않고 지금 토큰(방금 강제 갱신한 토큰)으로 보낸다."""
+        if self.token_provider is not None and not use_current:
+            try:
+                fresh = self._get_token(False)
+            except Exception:  # noqa: BLE001 - 도중 로그아웃, 파일 잠금, 망 오류여도 쥔 토큰으로 정리와 삭제를 끝낸다
+                if self.token is None:
+                    raise
+            else:
+                # 같은 별명에 다른 구글 계정이 다시 로그인됐으면 그 토큰으로 갈아타지 않는다. 지금 런타임의 정리와 삭제는
+                # 런타임을 만든 원래 계정의 토큰으로 끝낸다
+                if not self._other_subject(fresh):
+                    self.token = fresh
         headers = {"Content-Type": "application/json", "Accept": "application/json, text/event-stream",
                    "Authorization": self.token.header(), "User-Agent": "colab-mcp-client/1.0"}
         if self._ready:
@@ -192,11 +316,31 @@ class ColabMcpClient:
             status, resp_headers, body = self.transport(
                 self.url, headers, json.dumps(payload, ensure_ascii=False).encode("utf-8"), timeout or self.timeout)
         except Exception as e:  # noqa: BLE001 - 주입한 전송부가 던진 망 오류도 같은 꼴로 바꾼다
-            raise RemoteError(self.token.scrub(f"요청 실패({type(e).__name__}): {e}"), retryable=True) from None
+            raise RemoteError(self._scrub_all(f"요청 실패({type(e).__name__}): {e}"), retryable=True) from None
         sid = next((v for k, v in (resp_headers or {}).items() if k.lower() == "mcp-session-id"), None)
         if sid:
             self.session_id = sid
         return status, resp_headers or {}, body or b""
+
+    def _post_auth(self, payload, timeout=None):
+        """401이면 토큰을 한 번만 강제로 갱신해 같은 요청을 다시 보낸다(서버가 받기 전에 거절한 요청이라 두 번 돌지 않는다).
+
+        다시 보낼 때는 처음 요청과 갱신에 쓴 시간을 뺀 남은 시간만 준다. 남은 시간이 없으면 TIMEOUT이다.
+        """
+        end = time.monotonic() + (timeout or self.timeout)
+        status, headers, body = self._post(payload, timeout)
+        if status == 401 and self.token_provider is not None:
+            # 방금 거절된 토큰을 넘겨, 다른 프로세스가 이미 갱신했으면 구글을 다시 부르지 않고 그 토큰을 받는다
+            fresh = self._get_token(True, failed_token=self.token)
+            if self._other_subject(fresh):
+                raise RemoteError("실행 도중 같은 계정 별명에 다른 구글 계정이 다시 로그인돼, 처음 계정의 토큰을 새로 받지 못했다. "
+                                  "코랩의 실행 중 목록을 직접 확인한다", code=401)
+            self.token = fresh
+            rem = end - time.monotonic()
+            if rem <= 0:
+                raise RemoteError("정한 시간을 넘겼다", code="TIMEOUT")
+            status, headers, body = self._post(payload, rem, use_current=True)
+        return status, headers, body
 
     def _decode(self, headers, body, request_id):
         text = body.decode("utf-8", "replace")
@@ -216,12 +360,12 @@ class ColabMcpClient:
         return msg
 
     def _raise(self, message, code=None):
-        text = self.token.scrub(message)[:500]
+        text = self._scrub_all(message)[:500]
         raise RemoteError(text, code=code, retryable=any(r in text for r in RETRYABLE))
 
     def _http_error(self, status, body):
         # 먼저 다 가리고 나서 자른다. 순서가 바뀌면 잘린 토큰 조각이 남는다.
-        return f"HTTP {status}: {self.token.scrub(body.decode('utf-8', 'replace'))[:300]}"
+        return f"HTTP {status}: {self._scrub_all(body.decode('utf-8', 'replace'))[:300]}"
 
     def rpc(self, method, params=None, timeout=None):
         self._id += 1
@@ -229,7 +373,7 @@ class ColabMcpClient:
         payload = {"jsonrpc": "2.0", "id": rid, "method": method}
         if params is not None:
             payload["params"] = params
-        status, headers, body = self._post(payload, timeout)
+        status, headers, body = self._post_auth(payload, timeout)
         if not 200 <= status < 300:
             raise RemoteError(self._http_error(status, body), code=status, retryable=status in (408, 502, 503, 504))
         try:
@@ -249,7 +393,7 @@ class ColabMcpClient:
         if isinstance(result, dict) and isinstance(result.get("protocolVersion"), str):
             self.protocol = result["protocolVersion"]
         self._ready = True
-        status, _, body = self._post({"jsonrpc": "2.0", "method": "notifications/initialized"}, limit())
+        status, _, body = self._post_auth({"jsonrpc": "2.0", "method": "notifications/initialized"}, limit())
         if not 200 <= status < 300:
             raise RemoteError(self._http_error(status, body), code=status)
         return result
@@ -343,22 +487,7 @@ def check_compiles(code):
 
 
 def notebook_code_cells(notebook):
-    cells = []
-    for number, cell in enumerate((notebook.get("cells") if isinstance(notebook, dict) else None) or [], 1):
-        if not isinstance(cell, dict):
-            raise ColabError(f"노트북 {number}번째 셀의 꼴이 잘못됐다")
-        if cell.get("cell_type") == "code":
-            src = cell.get("source") or ""
-            src = "".join(src) if isinstance(src, list) else src
-            if src.strip():
-                try:
-                    check_cell_syntax(src)
-                except SyntaxError as e:
-                    raise ColabError(f"노트북 {number}번째 셀(코드로는 {len(cells) + 1}번째) {e.lineno}줄 문법 오류: {e.msg}") from None
-                cells.append(src)
-    if not cells:
-        raise ColabError("돌릴 코드 셀이 없다")
-    return cells
+    return [src for src, _ in _code_cells(notebook)]
 
 
 def _left(deadline, clock):
@@ -368,15 +497,15 @@ def _left(deadline, clock):
     return left
 
 
-def _execute(client, session, code, deadline, sleep, clock, sent=None):
+def _execute(client, session, code, deadline, sleep, clock, sent=None, cap=None):
     """서버가 600초에서 끊어도 같은 번호로 다시 불러 이어 듣는다. 코드가 두 번 돌지 않는다.
 
-    sent(dict)를 주면 마감 확인을 통과해 실제로 요청을 보내기 바로 앞에서 sent["code_sent"]를 켠다.
+    sent(dict)를 주면 마감 확인을 통과해 실제로 요청을 보내기 바로 앞에서 sent["code_sent"]를 켠다. cap은 호출 하나의 최대 대기(초)다.
     """
     execution_id, wait = str(uuid.uuid4()), 1
     while True:
         try:
-            left = min(client.timeout, _left(deadline, clock))
+            left = min(client.timeout, _left(deadline, clock), *([cap] if cap else []))
             if sent is not None:
                 sent["code_sent"] = True
             return client.execute_code(code, session=session, execution_id=execution_id, timeout=left)
@@ -393,18 +522,291 @@ def _raise_execution(out, where):
         raise RemoteError(f"{where}: {err.get('name')}: {err.get('value')}", code="EXECUTION_ERROR")
 
 
-def run_notebook(client, session, notebook, deadline, sleep=time.sleep, clock=time.monotonic, sent=None):
+# 긴 셀은 한 번의 execute_code로 몇 분씩 기다리면 중간 연결이 닫히고, 그 취소가 커널 인터럽트(KeyboardInterrupt)로 이어진다
+# (2026-12-05 무료 T4, 통합 노트북 런너 셀이 4~5분 만에 멈춤). 그래서 셀을 커널 안 백그라운드 스레드로 돌리고,
+# PC는 60초 안쪽의 짧은 호출로 새 출력과 끝 여부만 받아 간다. 출력은 순번(since)으로 받아, 답을 잃고 다시 물어도 빠지거나 겹치지 않는다.
+BG_MARK = "@@SYNK_BG@@"
+BG_POLL_SEC = 30                 # 폴링 간격
+BG_CALL_TIMEOUT = 60             # 시작과 폴링 호출 하나가 기다리는 가장 긴 시간
+BG_POLL_RETRIES = 5              # 폴링이 잇달아 실패해도 버티는 횟수
+BG_CHUNK_LIMIT = 200_000         # 폴링 답 하나에 싣는 출력 글자 수(넘치면 바로 다음 폴링으로 이어 받는다)
+SYNC_CELL_KEY = "synk_run"       # 셀 metadata에 {"synk_run": "sync"}가 있으면 백그라운드 없이 바로 돌린다(토큰 셀처럼 짧은 셀)
+
+# 커널 안에서 도는 준비 코드. 여러 번 돌아도 같은 상태를 쓴다. 테스트 흉내가 본문 낱말을 찾으므로 영어 이름만 쓴다.
+_BG_SETUP = r'''
+def _synk_bg_setup(_g):
+    import json, sys, threading, traceback
+    st = _g.get("_SYNK_BG")
+    if not isinstance(st, dict) or st.get("v") != 1:
+        st = {"v": 1, "lock": threading.Lock(), "bufs": {}, "jobs": {}}
+        _g["_SYNK_BG"] = st
+    mark = __MARK__
+
+    class Tee:
+        _synk_bg = True
+
+        def __init__(self, orig):
+            self._orig = orig
+
+        def write(self, s):
+            cur = _g.get("_SYNK_BG") or {}
+            buf = (cur.get("bufs") or {}).get(threading.get_ident())
+            if buf is None:
+                return self._orig.write(s)
+            s = str(s)
+            with cur["lock"]:
+                buf.append(s)
+            return len(s)
+
+        def flush(self):
+            cur = _g.get("_SYNK_BG") or {}
+            if threading.get_ident() not in (cur.get("bufs") or {}):
+                try:
+                    self._orig.flush()
+                except Exception:
+                    pass
+
+        def __getattr__(self, name):
+            return getattr(self._orig, name)
+
+    for name in ("stdout", "stderr"):
+        cur = getattr(sys, name)
+        if not getattr(cur, "_synk_bg", False):
+            setattr(sys, name, Tee(cur))
+
+    def say(obj):
+        out = sys.stdout
+        out = getattr(out, "_orig", out) if getattr(out, "_synk_bg", False) else out
+        out.write(mark + json.dumps(obj, ensure_ascii=True) + "\n")
+        try:
+            out.flush()
+        except Exception:
+            pass
+
+    def start(key, src, name):
+        if key in st["jobs"]:
+            say({"started": key, "again": True})
+            return
+        ip = _g.get("get_ipython")
+        try:
+            ip = ip() if callable(ip) else None
+        except Exception:
+            ip = None
+        if ip is not None and hasattr(ip, "transform_cell"):
+            src = ip.transform_cell(src)
+        try:
+            code = compile(src, "<" + name + ">", "exec")
+        except SyntaxError:
+            import ast
+            code = compile(src, "<" + name + ">", "exec", flags=ast.PyCF_ALLOW_TOP_LEVEL_AWAIT)
+        job = {"chunks": [], "done": False, "error": None}
+
+        def run():
+            tid = threading.get_ident()
+            st["bufs"][tid] = job["chunks"]
+            try:
+                res = eval(code, _g)
+                if hasattr(res, "__await__"):
+                    import asyncio
+                    asyncio.run(res)
+            except BaseException as e:
+                job["error"] = {"name": type(e).__name__, "value": str(e), "traceback": traceback.format_exc()}
+            finally:
+                st["bufs"].pop(tid, None)
+                job["done"] = True
+        st["jobs"][key] = job
+        # 시작 표시는 셀 스레드를 띄우기 전에 낸다. 띄운 뒤에 내면 셀이 바로 sys.stdout을 바꿔(redirect_stdout 등) 표시를 가로챌 수 있다
+        say({"started": key})
+        try:
+            threading.Thread(target=run, name=name, daemon=True).start()
+        except BaseException as e:
+            job["error"] = {"name": type(e).__name__, "value": str(e), "traceback": traceback.format_exc()}
+            job["done"] = True
+
+    def poll(key, since, limit):
+        job = st["jobs"].get(key)
+        if job is None:
+            say({"key": key, "missing": True})
+            return
+        limit = max(1, int(limit))
+        done = job["done"]
+        with st["lock"]:
+            chunks = job["chunks"]
+            out, size, i = [], 0, since
+            while i < len(chunks):
+                c = chunks[i]
+                if size + len(c) > limit:
+                    if out:
+                        break
+                    # 한 조각이 limit보다 크면 그 자리에서 둘로 나눠 앞쪽만 보낸다. 나머지는 다음 순번으로 이어 받는다
+                    chunks[i:i + 1] = [c[:limit], c[limit:]]
+                    c = chunks[i]
+                out.append(c)
+                size += len(c)
+                i += 1
+            more = i < len(chunks)
+        res = {"key": key, "since": since, "chunks": out, "done": done and not more, "more": more}
+        if res["done"]:
+            res["error"] = job["error"]
+        say(res)
+
+    st["start"], st["poll"] = start, poll
+    return st
+
+
+_synk_bg_setup(globals())
+del _synk_bg_setup
+'''.replace("__MARK__", repr(BG_MARK))
+
+
+def bg_start_code(key, src, name):
+    """셀을 백그라운드 스레드로 띄우는 짧은 코드. 셀 본문은 json 문자열 리터럴로 넣어 따옴표나 줄바꿈이 깨지지 않게 한다."""
+    return _BG_SETUP + f"_SYNK_BG['start']({key!r}, {json.dumps(src, ensure_ascii=False)}, {name!r})\n"
+
+
+def cell_source(code):
+    """백그라운드 시작 코드면 그 안에 넣은 셀 본문을, 아니면 받은 코드를 그대로 돌려준다(시험 흉내와 진단용)."""
+    if not isinstance(code, str) or not code.startswith(_BG_SETUP) or "_SYNK_BG['start'](" not in code:
+        return code
+    try:
+        call = ast.parse(code[len(_BG_SETUP):]).body[-1].value
+        return ast.literal_eval(call.args[1])
+    except (SyntaxError, ValueError, AttributeError, IndexError):
+        return code
+
+
+def bg_poll_code(key, since, limit=None):
+    limit = BG_CHUNK_LIMIT if limit is None else limit
+    return _BG_SETUP + f"_SYNK_BG['poll']({key!r}, {int(since)}, {int(limit)})\n"
+
+
+def _texts(value):
+    if isinstance(value, str):
+        yield value
+    elif isinstance(value, dict):
+        for v in value.values():
+            yield from _texts(v)
+    elif isinstance(value, list):
+        for v in value:
+            yield from _texts(v)
+
+
+def _bg_marks(value):
+    """execute_code 답 안의 모든 글에서 표시 줄(BG_MARK + JSON 한 줄)을 꺼낸다.
+
+    splitlines는 \\u2028 같은 유니코드 줄 구분자에서도 끊어 JSON 한가운데를 자르므로, 줄바꿈(\\n, \\r\\n)으로만 나눈다.
+    """
+    for text in _texts(value):
+        for line in text.replace("\r\n", "\n").split("\n"):
+            i = line.find(BG_MARK)
+            if i < 0:
+                continue
+            try:
+                msg = json.loads(line[i + len(BG_MARK):])
+            except ValueError:
+                continue
+            if isinstance(msg, dict):
+                yield msg
+
+
+def _execute_background(client, session, src, number, deadline, sleep, clock, sent=None, poll_every=BG_POLL_SEC):
+    """셀을 백그라운드로 띄우고 짧은 폴링으로 끝을 기다린다. 결과는 동기 실행과 같은 꼴(출력 글, executionError)이다."""
+    key = f"c{number}-{uuid.uuid4().hex[:12]}"
+    out = _execute(client, session, bg_start_code(key, src, f"synk-cell-{number}"), deadline, sleep, clock, sent,
+                   cap=BG_CALL_TIMEOUT)
+    if not isinstance(out, dict) or out.get("executionError"):
+        return out if isinstance(out, dict) else {"value": out}          # 셀 문법 오류처럼 띄우기 전에 난 오류
+    if not any(m.get("started") == key for m in _bg_marks(out)):
+        # 시작 표시 없이 끝난 것으로 보면 셀이 돌지 않았거나 아직 도는데도 성공으로 넘어간다. 끝났다고 보지 않고 멈춘다
+        raise RemoteError(f"코드 셀 {number}: 백그라운드 실행 시작 표시를 받지 못했다", code="BG_NO_START")
+    chunks, fails, final = [], 0, False
+    while True:
+        try:
+            left = min(BG_CALL_TIMEOUT, client.timeout, _left(deadline, clock))
+            res = client.execute_code(bg_poll_code(key, len(chunks)), session=session, execution_id=str(uuid.uuid4()),
+                                      timeout=left)
+            err = res.get("executionError") if isinstance(res, dict) else None
+            if err:
+                raise RemoteError(f"폴링 실행 오류: {err.get('name')}: {err.get('value')}", retryable=True)
+            info = next((m for m in _bg_marks(res) if m.get("key") == key), None)
+            if info is None:
+                raise RemoteError("폴링 답에 셀 상태가 없다", retryable=True)
+        except RemoteError as e:
+            if e.code == "TIMEOUT":
+                raise
+            fails += 1
+            if fails > BG_POLL_RETRIES:
+                raise RemoteError(f"코드 셀 {number} 진행 확인이 {fails}번 잇달아 실패했다: {e}", code=e.code) from None
+            sleep(min(2 ** fails, _left(deadline, clock)))
+            continue
+        fails = 0
+        if info.get("missing"):
+            raise RemoteError(f"코드 셀 {number}의 실행 기록이 원격 커널에서 사라졌다(커널이 다시 시작됐을 수 있다)")
+        if info.get("since") == len(chunks):      # 늦게 온 옛 답이면 버리고 다시 묻는다
+            chunks += [str(c) for c in info.get("chunks") or []]
+            if info.get("done"):
+                result = {"outputs": [{"output_type": "stream", "name": "stdout", "text": "".join(chunks)}], "background": True}
+                if info.get("error"):
+                    result["executionError"] = info["error"]
+                return result
+            if info.get("more"):
+                continue
+        sleep(_poll_gap(poll_every, _left(deadline, clock), final))
+        final = final or _left(deadline, clock) <= 0.5
+
+
+def _poll_gap(poll_every, left, final=False):
+    """다음 폴링까지 쉴 시간. 마감이 폴링 간격보다 가까우면 남은 시간의 절반만 쉬어(최소 0.1초) 마감 전에 다시 묻는다.
+    남은 시간이 0.5초 안이면 쉬지 않고 마지막으로 한 번 더 묻고, 그 뒤에도 끝나지 않았으면 남은 시간을 다 쉬어 TIMEOUT으로 끝낸다."""
+    if left <= 0.5:
+        return left if final else 0
+    if left > poll_every:
+        return poll_every
+    return max(0.1, left / 2)
+
+
+def _code_cells(notebook):
+    """(셀 본문, 바로 돌릴 셀인가)의 목록."""
+    cells = []
+    for number, cell in enumerate((notebook.get("cells") if isinstance(notebook, dict) else None) or [], 1):
+        if not isinstance(cell, dict):
+            raise ColabError(f"노트북 {number}번째 셀의 꼴이 잘못됐다")
+        if cell.get("cell_type") == "code":
+            src = cell.get("source") or ""
+            src = "".join(src) if isinstance(src, list) else src
+            if src.strip():
+                try:
+                    check_cell_syntax(src)
+                except SyntaxError as e:
+                    raise ColabError(f"노트북 {number}번째 셀(코드로는 {len(cells) + 1}번째) {e.lineno}줄 문법 오류: {e.msg}") from None
+                meta = cell.get("metadata") if isinstance(cell.get("metadata"), dict) else {}
+                cells.append((src, meta.get(SYNC_CELL_KEY) == "sync"))
+    if not cells:
+        raise ColabError("돌릴 코드 셀이 없다")
+    return cells
+
+
+def run_notebook(client, session, notebook, deadline, sleep=time.sleep, clock=time.monotonic, sent=None, background=False,
+                 poll_every=BG_POLL_SEC):
+    """background면 metadata에 synk_run: sync가 없는 셀을 백그라운드 스레드와 짧은 폴링으로 돌린다."""
     results = []
-    for i, src in enumerate(notebook_code_cells(notebook)):
-        out = _execute(client, session, src, deadline, sleep, clock, sent)
+    for i, (src, sync) in enumerate(_code_cells(notebook)):
+        if background and not sync:
+            out = _execute_background(client, session, src, i + 1, deadline, sleep, clock, sent, poll_every)
+        else:
+            out = _execute(client, session, src, deadline, sleep, clock, sent)
         results.append(out)
         _raise_execution(out, f"코드 셀 {i + 1} 실행 오류")
     return results
 
 
 def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3600, create_attempts=3,
-                   delete_attempts=3, sleep=time.sleep, clock=time.monotonic, log=None, cleanup_code=None):
+                   delete_attempts=3, sleep=time.sleep, clock=time.monotonic, log=None, cleanup_code=None, background=None,
+                   poll_every=BG_POLL_SEC):
     """런타임을 만들고 일을 돌린 뒤 반드시 지운다.
+
+    background를 주지 않으면 client.background_cells를 따른다(build_client(background=True)로 만든 클라이언트만 켜져 있다). 켜져 있으면 긴 셀을 커널 안 백그라운드 스레드로 돌리고 짧은 폴링(poll_every초 간격, 호출 하나 60초 안쪽)으로 끝을 기다린다.
+    한 호출을 몇 분씩 열어 두다 중간 연결이 끊겨 커널이 인터럽트되는 일을 막는다. 정리 코드는 늘 바로(동기로) 돈다.
 
     cleanup_code를 주면 본문이 성공하든 오류나 시간 초과로 멈추든, 런타임을 지우기 바로 앞에서 그 세션에 한 번 돌린다
     (예: 메모리에 넣은 토큰 지우기). 이 정리 코드의 결과와 오류는 돌려주지 않는다.
@@ -420,6 +822,8 @@ def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3
         ast.parse(code)
         check_compiles(code)
     log = log or (lambda text: print(text, file=sys.stderr))
+    if background is None:
+        background = getattr(client, "background_cells", False) is True
     out = {"ok": False, "runtime_id": None, "results": [], "error": None, "cleanup": "not_created", "warnings": [], "code_sent": False}
     request_id = str(uuid.uuid4())
     deadline = clock() + timeout
@@ -444,14 +848,19 @@ def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3
         if not session:
             raise RemoteError("세션 이름이 없다")
         if notebook is not None:            # code_sent는 첫 execute_code 요청을 실제로 보내기 바로 앞에서 켠다
-            out["results"] = run_notebook(client, session, notebook, deadline, sleep, clock, sent=out)
+            out["results"] = run_notebook(client, session, notebook, deadline, sleep, clock, sent=out, background=background,
+                                          poll_every=poll_every)
+        elif background:
+            result = _execute_background(client, session, code, 1, deadline, sleep, clock, out, poll_every)
+            out["results"] = [result]
+            _raise_execution(result, "실행 오류")
         else:
             result = _execute(client, session, code, deadline, sleep, clock, sent=out)
             out["results"] = [result]
             _raise_execution(result, "실행 오류")
         out["ok"] = True
     except Exception as e:  # noqa: BLE001 - 무엇이 나든 아래에서 지우고 결과로 알린다
-        out["error"] = client.token.scrub(f"{type(e).__name__}: {e}")
+        out["error"] = _scrub(client, f"{type(e).__name__}: {e}")
     finally:                # KeyboardInterrupt에도 돈다
         try:
             if cleanup_code and session:
@@ -464,6 +873,12 @@ def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3
         finally:
             _cleanup(client, out, asked and not refused, before, accelerator, request_id, delete_attempts, sleep, log)
     return out
+
+
+def _scrub(client, text):
+    """클라이언트가 쓴 모든 토큰을 가린다(시험용 가짜 클라이언트는 token.scrub만 있다)."""
+    fn = getattr(client, "_scrub_all", None)
+    return fn(text) if callable(fn) else client.token.scrub(text)
 
 
 def _is_refused(e):
@@ -525,7 +940,7 @@ def _cleanup(client, out, uncertain, before, accelerator, request_id, attempts, 
                 return
             except Exception as e:  # noqa: BLE001
                 out["cleanup"] = "runtime_cleanup_failed"
-                out["cleanup_error"] = client.token.scrub(f"{type(e).__name__}: {e}")
+                out["cleanup_error"] = _scrub(client, f"{type(e).__name__}: {e}")
                 if attempt + 1 < attempts:
                     sleep(2 ** attempt)
         out["ok"] = False

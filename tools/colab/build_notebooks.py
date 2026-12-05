@@ -15,6 +15,7 @@ from pathlib import Path
 from .common import COLAB_DRIVE_ROOT, DEFAULT_HF_REPO, ColabError, SafetyError, atomic_write_bytes, check_public_text
 
 OUT_DIR = Path(__file__).resolve().parent / "notebooks"
+JOB_ID_RE = re.compile(r"^(radio|post|qa|pattern)_\d{8}_\d{6}_[0-9a-f]{8}$")      # 작업 번호 꼴(job_specs.JOB_RE와 같다)
 
 # ── 네 노트북이 함께 쓰는 셀 ────────────────────────────────────────────
 
@@ -3428,11 +3429,27 @@ INTRO = {
 **출력:** `insights.json`, `insights_report.md`, 차트 PNG 3장, `train.jsonl`, `val.jsonl`, LoRA, GGUF""",
 }
 
+# faster-whisper(ctranslate2)는 CUDA 12 라이브러리를 찾는다. 코랩 기본 CUDA가 더 새 판이면 libcublas.so.12가 없어 받아쓰기가 멈추므로, pip 판 CUDA 12 라이브러리를 깔고 프로세스에 미리 올린다.
+CUDA12_LIBS = ('pip_install("nvidia-cublas-cu12", "nvidia-cudnn-cu12>=9,<10")\n'
+               'import ctypes as _ct, glob as _gl, importlib.util as _iu, os as _os\n'
+               'for _pkg, _pats in (("nvidia.cublas", ("libcublasLt.so.12", "libcublas.so.12")), ("nvidia.cudnn", ("libcudnn*.so.9",))):\n'
+               '    try:\n'
+               '        _spec = _iu.find_spec(_pkg)\n'
+               '    except Exception:\n'
+               '        _spec = None\n'
+               '    for _base in (list(_spec.submodule_search_locations) if _spec and _spec.submodule_search_locations else []):\n'
+               '        for _pat in _pats:\n'
+               '            for _f in sorted(_gl.glob(_os.path.join(_base, "lib", _pat))):\n'
+               '                try:\n'
+               '                    _ct.CDLL(_f, mode=_ct.RTLD_GLOBAL)\n'
+               '                except OSError:\n'
+               '                    pass')
+
 PACKAGES = {
-    "radio": 'pip_install("faster-whisper>=1.1", "soundfile", "librosa", "scikit-learn")\nif HF_TOKEN:\n    pip_install("pyannote.audio>=3.3")\n'
+    "radio": CUDA12_LIBS + '\n' + 'pip_install("faster-whisper>=1.2", "av>=11,<14", "soundfile", "librosa", "scikit-learn")\nif HF_TOKEN:\n    pip_install("pyannote.audio>=3.3")\n'
              'if OPT["align"]:\n    pip_install("qwen-asr==0.0.6")',
     "post": 'pip_install("transformers>=4.56", "accelerate", "einops", "opencv-python-headless")',
-    "qa": 'pip_install("faster-whisper>=1.1", "librosa", "mediapipe", "opencv-python-headless")\nif OPT["face_refs"]:\n    pip_install("insightface", "onnxruntime-gpu")\n'
+    "qa": CUDA12_LIBS + '\n' + 'pip_install("faster-whisper>=1.2", "av>=11,<14", "librosa", "mediapipe", "opencv-python-headless")\nif OPT["face_refs"]:\n    pip_install("insightface", "onnxruntime-gpu")\n'
           'if OPT["script"]:\n    pip_install("qwen-asr==0.0.6")',
     "pattern": 'if OPT["mode"] == "pattern_analysis":\n    pip_install("sentence-transformers", "scikit-learn>=1.3", "matplotlib")\n'
                'elif OPT["mode"] == "finetune_unsloth" and not any(d["step"].startswith("finetune_unsloth") for d in PLAN["deferred_steps"]):\n'
@@ -3771,20 +3788,51 @@ def _setting_cells(nb):
     return tagged or code[:1]
 
 
-def adapt_notebook_dict(nb, storage=None, hf_repo=None, strict=True):
+def adapt_notebook_dict(nb, storage=None, hf_repo=None, strict=True, only_job_ids=None, allow_rerun=None):
     """첫 칸(과 통합 노트북의 runner 칸)의 STORAGE와 HF_REPO_ID 줄을 바꾼 새 노트북을 돌려준다. 원본은 건드리지 않는다.
 
     strict면 바꿀 줄이 없을 때 ColabError다. 통합 노트북은 허깅페이스 전용이라 storage="drive"를 받지 않는다.
+    only_job_ids(작업 번호 목록)와 allow_rerun(bool)은 주었을 때만 통합 노트북의 ONLY_JOB_IDS = []와 ALLOW_RERUN = False 줄을
+    JSON 리터럴로 바꾼다(자동실행이 메모리 사본에만 쓴다).
     """
     if storage is not None and storage not in ("hf", "drive"):
         raise ColabError('노트북 보관 설정은 "hf"나 "drive"다')
     if hf_repo is not None:
         from .hf_storage import validate_repo_id
         validate_repo_id(hf_repo)
+    if only_job_ids is not None:
+        if isinstance(only_job_ids, (str, bytes)):
+            raise SafetyError("작업 번호 꼴이 잘못됐다(글 하나가 아니라 목록으로 준다)")
+        items = list(only_job_ids)          # 제너레이터도 한 번만 꺼내 검사한 값 그대로 쓴다
+        if not items:
+            raise ValueError("ONLY_JOB_IDS가 비어 있다")
+        if not all(isinstance(j, str) and JOB_ID_RE.fullmatch(j) for j in items):      # 끝 줄바꿈도 받지 않는다
+            raise SafetyError("작업 번호 꼴이 잘못됐다")
+        only_job_ids = list(dict.fromkeys(items))
+    if allow_rerun is not None and not isinstance(allow_rerun, bool):
+        raise ColabError("allow_rerun은 True나 False다")
     nb = json.loads(json.dumps(nb))
     cells = _setting_cells(nb)
     if storage == "drive" and any("runner" in ((c.get("metadata") or {}).get("tags") or []) for c in cells):
         raise ColabError(f"{ALL_NOTEBOOK}은 허깅페이스 전용이라 드라이브용으로 바꾸지 않는다")
+    extra = []
+    # 값 뒤로는 공백과 # 주석만 올 수 있게 줄 끝까지 고정한다. 「[] + [...]」나 「False or ...」 같은 변형 식을 반쪽만 바꾸지 않는다
+    if only_job_ids is not None:
+        extra.append(("ONLY_JOB_IDS", r"(?m)^ONLY_JOB_IDS = \[\](?=[ \t]*(?:#[^\r\n]*)?\r?$)",
+                      f"ONLY_JOB_IDS = {json.dumps(only_job_ids, ensure_ascii=False)}"))
+    if allow_rerun is not None:
+        extra.append(("ALLOW_RERUN", r"(?m)^ALLOW_RERUN = False(?=[ \t]*(?:#[^\r\n]*)?\r?$)", f"ALLOW_RERUN = {bool(allow_rerun)!r}"))
+    if extra:
+        hits = {name: 0 for name, _, _ in extra}
+        for cell in cells:
+            src = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
+            for name, pattern, line in extra:
+                src, n = re.subn(pattern, lambda m, v=line: v, src, count=1)
+                hits[name] += n
+            cell["source"] = src.splitlines(keepends=True) if isinstance(cell["source"], list) else src
+        missing = [name for name, n in hits.items() if not n]
+        if strict and missing:
+            raise ColabError(f"노트북 설정 칸에 {', '.join(missing)} 줄이 없다(통합 노트북 옛 판이거나 직접 고친 노트북). 노트북빌드를 다시 돌린다")
     found = {"STORAGE": 0, "HF_REPO_ID": 0}
     for cell in cells:
         src = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])

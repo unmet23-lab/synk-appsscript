@@ -290,7 +290,8 @@ def list_jobs(repo_id=None, api=None, limit=20):
     if ensure_private_dataset(repo_id, api=api, create=False) is None:
         return []
     out = []
-    for job_id, (slug, names) in sorted(_group(_files(api, repo_id)).items(), key=lambda x: x[0].split("_", 1)[1], reverse=True)[:limit]:
+    rows = sorted(_group(_files(api, repo_id)).items(), key=lambda x: x[0].split("_", 1)[1], reverse=True)
+    for job_id, (slug, names) in (rows if limit is None or limit <= 0 else rows[:limit]):      # limit None이나 0 이하면 모두
         if "result.json" in names:
             status = "done"
             try:
