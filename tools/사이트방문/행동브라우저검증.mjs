@@ -133,6 +133,11 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       첫화면기록 = [...기록들];
       await page.reload();
       await page.locator('section.done').waitFor();
+      // 입력 없이 다시 연 화면은 보인 채 4초가 지나야 들어옴을 보낸다. 정상 모드에서는 그 한 건이 올 때까지 기다린다.
+      if (모드 === '정상') {
+        const 기한 = Date.now() + 10000;
+        while (!기록들.slice(첫화면기록.length).some(r => r.기록 === '들어옴') && Date.now() < 기한) await page.waitForTimeout(200);
+      }
     } else if (쪽 === 진단) {
       // 고르기 네 번이면 결과가 열린다. 복사 거절은 행동 0건, 주 단추와 의뢰서 링크의 성공한 복사는 각각 1건이다.
       for (const 칸 of ['cat:product', 'place:short', 'budget:b39', 'feel:hook']) await page.locator(`[data-key="${칸}"]`).click();
@@ -214,7 +219,9 @@ async function 화면시험(browser, 쪽, 모드, 접속경로 = 쪽) {
       assert.deepEqual(기록들.filter(r => r.판 === 'action-v1'), 쪽 === 진단 ? [행동, 행동] : [행동]);
       assert.deepEqual(집계입력.filter(r => r.판 === 'visit-v1' && r.기록 === '들어옴').map(r => r.쪽), [쪽]);
       const 다시들어옴 = 기록들.slice(집계입력.length).filter(r => r.기록 === '들어옴').map(r => r.쪽);
-      if (다시들어옴.length) assert.deepEqual(다시들어옴, [쪽]);
+      // 새로고침한 화면(관용구)은 정상 방문 한 건을 반드시 보내야 한다. 0건이면 방문 송신이 빠진 것이다.
+      // 새로고침하지 않은 화면은 첫 방문 뒤에 들어옴이 더 오면 안 된다.
+      assert.deepEqual(다시들어옴, 첫화면기록 ? [쪽] : []);
     } else assert.equal(기록들.length, 0);
     console.log(접속경로, 모드, '설문 요청', 기록들.length, '핵심 행동', 행동수());
     return [...집계입력];

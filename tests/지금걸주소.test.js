@@ -111,6 +111,90 @@ test('캡션과 블로그 본문에 이미 있는 주소를 두 번 붙이지 �
   assert.equal(주소붙이기('직접 적은 글\n' + 한줄원고, 영어판, { 파일 }), '직접 적은 글\n' + 한줄원고);
 });
 
+test('체험 주소의 수집 끄기 매개변수(nocount)는 지워 집계되는 정식 주소로 되돌리고 알린다', t => {
+  const { 쓰기, 파일 } = 시험파일(t);
+  쓰기({ ...기본행, url: 업무쪽 });
+  const 바꾸기 = 글 => {
+    const 알림 = [];
+    const 결과 = 원고주소적용(글, 영어판, { 파일, 알림: 말 => 알림.push(말) });
+    return { ...결과, 알림 };
+  };
+  for (const [링크, 정리] of [
+    [업무쪽 + '?nocount=1', 업무쪽],
+    [업무쪽 + '?a=1&nocount=true', 업무쪽 + '?a=1'],
+    [업무쪽 + '?NoCount=0#go', 업무쪽 + '#go'],
+    [업무쪽 + '?from=post&nocount=1#top', 업무쪽 + '?from=post#top'],
+    [업무쪽 + '?nocount=1&from=post', 업무쪽 + '?from=post'],
+    ['synk.im/shift/ai-one-task?nocount', 'synk.im/shift/ai-one-task'],
+    ['[해 보기](' + 업무쪽 + '?nocount=1)', '[해 보기](' + 업무쪽 + ')'],
+    [업무쪽 + '?a=1&amp;nocount=1', 업무쪽 + '?a=1'],
+    [업무쪽 + '?no%63ount=1', 업무쪽],
+    [업무쪽 + '?nocount=1에서', 업무쪽 + '에서'],
+    [업무쪽 + '?nocount=1.', 업무쪽 + '.'],
+  ]) {
+    const 결과 = 바꾸기('오늘의 일 ' + 링크);
+    assert.equal(결과.본문, '오늘의 일 ' + 정리, 링크);
+    assert.doesNotMatch(결과.본문, /nocount|no%63ount/i, 링크);
+    // 정식 주소가 본문에 살아 있으니 끝줄을 또 붙이지 않는다.
+    assert.equal(결과.자동끝줄, null, 링크);
+    assert.deepEqual(결과.알림, ['체험 주소에서 수집 끄기 매개변수(nocount)를 제거했습니다.'], 링크);
+  }
+  // 수집 끄기와 정식 주소가 함께 있어도 끄기 링크만 정리한다.
+  const 둘다 = 바꾸기('끄기 ' + 업무쪽 + '?nocount=1 정식 ' + 업무쪽);
+  assert.equal(둘다.본문, '끄기 ' + 업무쪽 + ' 정식 ' + 업무쪽);
+  assert.equal(둘다.알림.length, 1);
+  // 남의 사이트와 다른 매개변수는 건드리지 않는다.
+  const 남의사이트 = 바꾸기('참고 https://example.com/?nocount=1');
+  assert.equal(남의사이트.본문, '참고 https://example.com/?nocount=1\n\nTry it here ' + 업무쪽);
+  assert.deepEqual(남의사이트.알림, []);
+  for (const 링크 of [업무쪽 + '?from=post', 업무쪽 + '?nocounter=1', 업무쪽 + '#nocount=1']) {
+    const 결과 = 바꾸기('오늘 ' + 링크);
+    assert.equal(결과.본문, '오늘 ' + 링크, 링크);
+    assert.deepEqual(결과.알림, [], 링크);
+  }
+});
+
+test('표 칸, 굵게, 따옴표로 감싼 체험 주소와 쿼리 안의 한글·작은따옴표를 주소 경계에 맞게 정리한다', t => {
+  const { 쓰기, 파일 } = 시험파일(t);
+  쓰기({ ...기본행, url: 업무쪽 });
+  const 바꾸기 = 글 => {
+    const 알림 = [];
+    return { ...원고주소적용(글, 영어판, { 파일, 알림: 말 => 알림.push(말) }), 알림 };
+  };
+  for (const [글, 정리] of [
+    // 표 구분자 | 뒤의 칸은 주소가 아니다.
+    ['|체험|' + 업무쪽 + '?nocount=1|안내|', '|체험|' + 업무쪽 + '|안내|'],
+    // 닫는 강조 기호는 같은 줄 앞에 여는 짝이 있을 때만 주소 밖으로 뗀다.
+    ['**' + 업무쪽 + '?nocount=1**', '**' + 업무쪽 + '**'],
+    ['**체험: ' + 업무쪽 + '?nocount=1**', '**체험: ' + 업무쪽 + '**'],
+    ['~~' + 업무쪽 + '?nocount=1~~', '~~' + 업무쪽 + '~~'],
+    ['__' + 업무쪽 + '?nocount=1__', '__' + 업무쪽 + '__'],
+    // 쿼리의 한글 키와 값은 주소의 일부라 경로로 옮기지 않는다.
+    [업무쪽 + '?nocount=1&미리보기', 업무쪽 + '?미리보기'],
+    [업무쪽 + '?nocount=1&도', 업무쪽 + '?도'],
+    [업무쪽 + '?q=미리보기&nocount=1', 업무쪽 + '?q=미리보기'],
+    // 작은따옴표는 주소 안의 글자이고, 바깥을 감싼 따옴표만 주소 밖이다.
+    [업무쪽 + "?utm_content=team's-pick&nocount=1", 업무쪽 + "?utm_content=team's-pick"],
+    ["'" + 업무쪽 + "?utm_content=team's-pick&nocount=1'", "'" + 업무쪽 + "?utm_content=team's-pick'"],
+    // 끝 매개변수 nocount의 값 바로 뒤에 붙은 조사는 문장의 일부다.
+    [업무쪽 + '?nocount=1에서', 업무쪽 + '에서'],
+    ['**' + 업무쪽 + '?nocount=1**에서', '**' + 업무쪽 + '**에서'],
+    ["'" + 업무쪽 + "?nocount=1'에서", "'" + 업무쪽 + "'에서"],
+  ]) {
+    const 결과 = 바꾸기('오늘의 일 ' + 글);
+    assert.equal(결과.본문, '오늘의 일 ' + 정리, 글);
+    assert.equal(결과.자동끝줄, null, 글);
+    assert.deepEqual(결과.알림, ['체험 주소에서 수집 끄기 매개변수(nocount)를 제거했습니다.'], 글);
+  }
+  // 이미 굵게, 따옴표, 표 칸으로 감싼 정식 주소는 기존 주소로 보고 끝줄을 더하지 않는다.
+  for (const 글 of ['**' + 업무쪽 + '**', '**' + 업무쪽 + '**에서', "'" + 업무쪽 + "'", '|체험|' + 업무쪽 + '|안내|', 업무쪽 + '에서는']) {
+    const 결과 = 바꾸기('오늘 ' + 글);
+    assert.equal(결과.본문, '오늘 ' + 글, 글);
+    assert.equal(결과.자동끝줄, null, 글);
+    assert.deepEqual(결과.알림, [], 글);
+  }
+});
+
 test('복제한 초안의 자동 끝줄만 새 채널에 맞게 교체하고 같은 모양의 수동 문단은 보존한다', t => {
   const { 쓰기, 파일, 폴더 } = 시험파일(t);
   const 인스타 = { 브랜드: 'lab', 언어: 'mn', 채널: 'instagram' };
@@ -201,4 +285,83 @@ test('설정 한 파일을 바꾸면 다음 세 브랜드 캡션과 SHIFT 네이
     for (const i of [1, 2]) assert.equal(원고[i](), '오늘의 캡션\n\n직접 해보기 ' + 주소[i]);
     assert.ok(원고[3]().trimEnd().endsWith('<p>직접 해보기 <a href="' + 주소[3] + '">' + 주소[3] + '</a></p>'));
   }
+});
+
+test('nocount 값 뒤에 꼬리로 못 뗀 글자는 지우지 않고, 끝 칸이 아니면 링크를 그대로 두고 끝줄을 붙인다', t => {
+  const { 쓰기, 파일 } = 시험파일(t);
+  const 바꾸기 = (주소, 글) => {
+    쓰기({ ...기본행, url: 주소 });
+    const 알림 = [];
+    return { ...원고주소적용(글, 영어판, { 파일, 알림: 말 => 알림.push(말) }), 알림 };
+  };
+  for (const [주소, 글, 정리] of [
+    [업무쪽, 업무쪽 + '?nocount=1입니다.', 업무쪽 + '입니다.'],
+    [업무쪽, 업무쪽 + '?nocount=1이라는 주소', 업무쪽 + '이라는 주소'],
+    [업무쪽, 업무쪽 + '?nocount=1로부터 시작', 업무쪽 + '로부터 시작'],
+    [업무쪽, '「' + 업무쪽 + '?nocount=1」에서 해 보세요', '「' + 업무쪽 + '」에서 해 보세요'],
+    [업무쪽, '여기 ' + 업무쪽 + '?nocount=1👈', '여기 ' + 업무쪽 + '👈'],
+    [업무쪽, 업무쪽 + '?a=1&nocount=1、다음', 업무쪽 + '?a=1、다음'],
+    [한국어쪽, "Don't miss it: '" + 한국어쪽 + "?nocount=1'", "Don't miss it: '" + 한국어쪽 + "'"],
+    [업무쪽, 업무쪽 + '?nocount=1**', 업무쪽 + '**'],
+    [업무쪽, 업무쪽 + '?nocount입니다.', 업무쪽 + '입니다.'],
+    [업무쪽, '_' + 업무쪽 + '?nocount=1_', '_' + 업무쪽 + '_'],
+    [업무쪽, 업무쪽 + '?utm_source=blog&nocount=qa_preview', 업무쪽 + '?utm_source=blog'],
+    [업무쪽, 업무쪽 + '?utm_source=blog&nocount=qa_preview_', 업무쪽 + '?utm_source=blog'],
+    [업무쪽, 업무쪽 + '?utm_content=team(kr)&nocount=1', 업무쪽 + '?utm_content=team(kr)'],
+    [업무쪽, '(' + 업무쪽 + '?utm_content=team(kr)&nocount=1)', '(' + 업무쪽 + '?utm_content=team(kr))'],
+    [업무쪽, '[체험](' + 업무쪽 + '?utm_content=team(kr)&nocount=1)', '[체험](' + 업무쪽 + '?utm_content=team(kr))'],
+    [업무쪽, '<' + 업무쪽 + '?utm_content=team(a(b(c)))&nocount=1>', '<' + 업무쪽 + '?utm_content=team(a(b(c)))>'],
+    [업무쪽, 업무쪽 + '?utm_content=team(a(b(c)))&nocount=1', 업무쪽 + '?utm_content=team(a(b(c)))'],
+    [업무쪽, '<' + 업무쪽 + '?nocount=1>', '<' + 업무쪽 + '>'],
+  ]) {
+    const 결과 = 바꾸기(주소, 글);
+    assert.equal(결과.본문, 정리, 글);
+    assert.equal(결과.자동끝줄, null, 글);
+    assert.deepEqual(결과.알림, ['체험 주소에서 수집 끄기 매개변수(nocount)를 제거했습니다.'], 글);
+  }
+  // 중간 칸, 해시, 마크다운 대상 안에서 남은 글자가 생기거나 비표준 ASCII 값이 남으면 원문을 보존하고 누를 수 있는 끝줄만 더한다.
+  for (const 글 of [업무쪽 + '?nocount=1입니다&b=2', 업무쪽 + '?nocount=1입니다#top', '[해 보기](' + 업무쪽 + '?nocount=1입니다)', 업무쪽 + '?utm_source=blog&nocount=1=2']) {
+    const 결과 = 바꾸기(업무쪽, 글);
+    assert.equal(결과.본문, 글 + '\n\nTry it here ' + 업무쪽, 글);
+    assert.deepEqual(결과.알림, [], 글);
+  }
+  // nocounter, nocount_x, nocount메모, nocount이벤트는 다른 매개변수다.
+  for (const 글 of [업무쪽 + '?nocounter=1', 업무쪽 + '?nocount_x=1', 업무쪽 + '?nocount메모=1', 업무쪽 + '?nocount메모', 업무쪽 + '?nocount이벤트']) {
+    const 결과 = 바꾸기(업무쪽, 글);
+    assert.equal(결과.본문, 글, 글);
+    assert.deepEqual(결과.알림, [], 글);
+  }
+  // 닫히지 않은 '('가 긴 UTM 값에 있어도 역추적 없이 선형 시간에 끝난다(GA1).
+  const 긴열림 = '<' + 업무쪽 + '?utm_content=team(community-newsletter-december-' + 'a'.repeat(200) + '>';
+  const 시작ms = Date.now();
+  assert.equal(바꾸기(업무쪽, 긴열림).본문, 긴열림);
+  assert.ok(Date.now() - 시작ms < 200, '긴 미닫힘 괄호도 선형 시간 안에 끝나야 한다');
+});
+
+test('닫는 기호, 이모지, 한글이 붙은 정식 경로와 기울임·아포스트로피 문장 속 주소는 기존 주소로 보고, 스킴필수면 https만 인정한다', t => {
+  const { 쓰기, 파일 } = 시험파일(t);
+  const 확인 = (주소, 글, 옵션) => {
+    쓰기({ ...기본행, url: 주소 });
+    return 원고주소적용(글, 영어판, { 파일, ...옵션 });
+  };
+  for (const [주소, 글] of [
+    [업무쪽, '「' + 업무쪽 + '」에서'],
+    [업무쪽, '여기 ' + 업무쪽 + '👈'],
+    [업무쪽, 업무쪽 + '입니다'],
+    [한국어쪽, "Don't miss it: '" + 한국어쪽 + "'"],
+    [업무쪽, '_' + 업무쪽 + '_'],
+  ]) {
+    assert.deepEqual(확인(주소, 글), { 본문: 글, 자동끝줄: null }, 글);
+  }
+  // 명시된 <…> 주소(따옴표 포함)나 다른 한글 하위 경로(/후기)는 정식 체험 주소와 다른 경로로 본다.
+  for (const 다른경로 of ['<' + 업무쪽 + '후기>', '<' + 업무쪽 + '도‘후기’>', 업무쪽 + '후기']) {
+    assert.equal(확인(업무쪽, 다른경로).본문, 다른경로 + '\n\nTry it here ' + 업무쪽, 다른경로);
+  }
+  // 앞 글자에 붙은 밑줄은 기울임이 아니다.
+  const 붙음 = 'a_' + 업무쪽;
+  assert.equal(확인(업무쪽, 붙음).본문, 붙음 + '\n\nTry it here ' + 업무쪽);
+  const 스킴없음 = '오늘 synk.im/shift/ai-one-task/ 에서';
+  assert.deepEqual(확인(업무쪽, 스킴없음), { 본문: 스킴없음, 자동끝줄: null });
+  assert.equal(확인(업무쪽, 스킴없음, { 스킴필수: true }).본문, 스킴없음 + '\n\nTry it here ' + 업무쪽);
+  assert.equal(확인(업무쪽, '오늘 ' + 업무쪽, { 스킴필수: true }).자동끝줄, null);
 });

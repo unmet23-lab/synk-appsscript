@@ -154,7 +154,11 @@ test('기존 네이버 게시기가 다른 구간으로 읽을 초안은 파일�
     '**제목**\n시험\n**본문**\n앞\n```md\n**제목**\n예시\n```\n진짜 마지막\n**태그**\n업무',
     '**제목**\n시험\n**본문**\n~~~md\n**태그**\n~~~\n진짜 마지막',
     '**본문**\n설명\n~~~md\n**제목:** 예시 제목\n~~~\n**태그**\n업무',
-    '**제목**\n```md\n예시 제목\n```\n**본문**\n글',
+    // 게시기는 ~~~ 울타리 줄 자체를 제목으로 읽고, 빈 ``` 블록이나 안에 표지만 있는 블록에는 제목이 없다.
+    '**제목**\n~~~md\n예시 제목\n~~~\n**본문**\n글',
+    '**제목**\n```md\n```\n**본문**\n글',
+    '**제목**\n```md\n\n```\n**본문**\n글',
+    '**제목**\n```md\n**본문**\n```\n**본문**\n글',
     '**제목**\n    예시 제목\n**본문**\n글',
     '**본문**\n설명\n\n- 예시\n\n    ~~~md\n    **제목**\n    예시 제목\n    ~~~\n\n**태그**\n업무',
     '**제목**\n시험\n**본문**\n````md\n```\n**태그**\n````\n진짜 마지막',
@@ -173,6 +177,132 @@ test('기존 네이버 게시기가 다른 구간으로 읽을 초안은 파일�
   const 목록결과 = 생성(초안('목록초안.md', 목록), 목록출력, 'shift_blog', 'naver-blog', 'ko');
   assert.equal(목록결과.status, 0, 목록결과.stderr);
   assert.equal(fs.readFileSync(목록출력, 'utf8'), 목록.replace('\n\n**태그**', '\n\n직접 해보기 ' + 업무 + '\n\n**태그**'));
+});
+
+test('네이버 제목을 ``` 울타리로 감싸도 게시기처럼 안의 글을 제목으로 읽고 끝줄을 붙인다', t => {
+  const { 편, 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('shift_blog', 'naver-blog', 'ko', 업무));
+  const 원문 = '**제목**\n```md\n오늘의 일\n```\n\n**본문**\n\n해 볼까요?\n\n**태그**\n업무\n';
+  const 출력 = path.join(게시, '원고.md');
+  const 결과 = 생성(초안('네이버.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko');
+  assert.equal(결과.status, 0, 결과.stderr);
+  assert.equal(fs.readFileSync(출력, 'utf8'), 원문.replace('해 볼까요?', '해 볼까요?\n\n직접 해보기 ' + 업무));
+  const html파일 = path.join(편, '붙여넣기.html');
+  const html결과 = spawnSync(process.execPath, [네이버, 출력, '--출력', html파일], { encoding: 'utf8' });
+  assert.equal(html결과.status, 0, html결과.stderr);
+  assert.ok(fs.readFileSync(html파일, 'utf8').includes('오늘의 일'));
+});
+
+test('네이버 본문의 ``` 코드 블록 안에만 체험 주소가 있으면 누를 수 있는 끝줄을 붙이고, 붙여넣기에서 링크가 되는 주소에는 붙이지 않는다', t => {
+  const { 편, 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('shift_blog', 'naver-blog', 'ko', 업무));
+  // 블로그붙여넣기.js는 앞뒤 공백을 뗀 줄이 ```로 시작하면 들여쓰기와 상관없이 코드 블록으로 읽는다.
+  const 코드안 = [
+    '설명\n\n```\n' + 업무 + '\n```',
+    '설명\n\n    ```\n' + 업무 + '\n    ```',
+    '설명\n\n        ```text\n주소: ' + 업무 + '\n        ```',
+    '설명\n\n````md\n' + 업무 + '\n````',
+  ];
+  // ~~~ 줄, 들여쓴 줄과 인라인 백틱 안의 주소는 붙여넣기에서 누를 수 있는 링크가 된다.
+  const 링크됨 = [
+    '설명\n\n~~~text\n주소: ' + 업무 + '\n~~~',
+    '설명\n\n    ' + 업무,
+    '설명 `' + 업무 + '` 를 복사해요.',
+    '`주소는 ' + 업무 + ' 입니다`',
+    '설명 ``주소 ' + 업무 + ' 예시`` 끝',
+  ];
+  const html링크수 = (출력, 이름) => {
+    const html파일 = path.join(편, 이름 + '.html');
+    const html결과 = spawnSync(process.execPath, [네이버, 출력, '--출력', html파일], { encoding: 'utf8' });
+    assert.equal(html결과.status, 0, html결과.stderr);
+    // 붙여넣기.html은 같은 본문을 복사용 <template>과 보이는 판에 한 번씩 담는다. 보이는 판에서만 센다.
+    const 보이는판 = fs.readFileSync(html파일, 'utf8').split('</template>').at(-1);
+    return 보이는판.split('<a href="' + 업무 + '">').length - 1;
+  };
+  for (const [i, 본문] of [...코드안, ...링크됨].entries()) {
+    const 원문 = '**제목**\n시험\n\n**본문**\n\n' + 본문 + '\n\n**태그**\n업무\n';
+    const 출력 = path.join(게시, '코드' + i + '.md');
+    const 결과 = 생성(초안('코드' + i + '.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko');
+    assert.equal(결과.status, 0, 결과.stderr);
+    // 원고 본문은 그대로 두고, 필요할 때만 끝에 안내 줄을 붙인다.
+    const 끝줄붙임 = i < 코드안.length;
+    const 기대 = 끝줄붙임 ? 원문.replace('\n\n**태그**', '\n\n직접 해보기 ' + 업무 + '\n\n**태그**') : 원문;
+    assert.equal(fs.readFileSync(출력, 'utf8'), 기대, 본문);
+    // 어느 쪽이든 붙여넣기 결과에는 누를 수 있는 체험 링크가 정확히 하나다.
+    assert.equal(html링크수(출력, '코드' + i), 1, 본문);
+  }
+  // 코드 밖의 본문에 이미 주소가 있으면 붙이지 않는다.
+  const 원문 = '**제목**\n시험\n\n**본문**\n\n`예시` 다음 ' + 업무 + ' 에서 해 보세요.\n\n**태그**\n업무\n';
+  const 출력 = path.join(게시, '본문주소.md');
+  assert.equal(생성(초안('본문주소.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko').status, 0);
+  assert.equal(fs.readFileSync(출력, 'utf8'), 원문);
+});
+
+test('TXT 캡션과 네이버 본문의 체험 주소에 붙은 nocount는 새 판에서 지우고, 코드 블록 안의 예시는 그대로 둔다', t => {
+  const { 편, 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('lab', 'youtube', 'en', 업무), 판본('shift_blog', 'naver-blog', 'ko', 업무));
+  const 캡션 = '[제목]\n오늘\n[캡션]\n해 보기 ' + 업무 + '?from=post&nocount=1#top 에서\n[해시태그]\n#업무\n';
+  const 캡션출력 = path.join(게시, '원고.txt');
+  const 캡션결과 = 생성(초안('초안.txt', 캡션), 캡션출력, 'lab', 'youtube', 'en');
+  assert.equal(캡션결과.status, 0, 캡션결과.stderr);
+  assert.match(캡션결과.stderr, /수집 끄기 매개변수\(nocount\)를 제거했습니다/);
+  assert.equal(fs.readFileSync(캡션출력, 'utf8'), 캡션.replace('?from=post&nocount=1#top', '?from=post#top'));
+  // 코드 블록 안의 nocount 예시는 누를 수 없으니 그대로 두고, 본문의 끄기 링크만 정식 주소로 고친다.
+  const 원문 = '**제목**\n시험\n\n**본문**\n\n```\n' + 업무 + '?nocount=1\n```\n\n[해 보기](' + 업무 + '?nocount=1) 입니다.\n\n**태그**\n업무\n';
+  const 출력 = path.join(게시, '원고.md');
+  const 결과 = 생성(초안('네이버.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko');
+  assert.equal(결과.status, 0, 결과.stderr);
+  const 새판 = fs.readFileSync(출력, 'utf8');
+  assert.equal(새판, 원문.replace('[해 보기](' + 업무 + '?nocount=1)', '[해 보기](' + 업무 + ')'));
+  const html파일 = path.join(편, '끄기.html');
+  assert.equal(spawnSync(process.execPath, [네이버, 출력, '--출력', html파일], { encoding: 'utf8' }).status, 0);
+  assert.doesNotMatch(fs.readFileSync(html파일, 'utf8'), /<a href="[^"]*nocount/);
+});
+
+test('네이버 본문이 붙여넣기 규칙상 닫히지 않은 ``` 코드 블록으로 끝나면 초안을 거부하고 파일을 확정하지 않는다', t => {
+  const { 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('shift_blog', 'naver-blog', 'ko', 업무));
+  // CommonMark로는 닫혀 있지만 붙여넣기 blocks()로는 열린 채 본문이 끝나는 원고(8칸 들여쓴 ```, ~~~ 안의 ```)도
+  // 게시기가 뒤 본문과 안내 줄을 통째로 코드 블록으로 삼키므로 확정 전에 거부한다.
+  const 원문들 = [
+    ['태그', '**제목**\n시험\n\n**본문**\n\n설명\n\n        ```\n' + 업무 + '\n\n**태그**\n업무\n'],
+    ['끝', '**제목**\n시험\n\n**본문**\n\n설명\n\n~~~md\n```\n~~~\n\n주소: ' + 업무 + '\n'],
+  ];
+  for (const [이름, 원문] of 원문들) {
+    const 출력 = path.join(게시, '열림' + 이름 + '.md');
+    const 결과 = 생성(초안('열림' + 이름 + '.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko');
+    assert.notEqual(결과.status, 0, 이름);
+    assert.match(결과.stderr, /닫히지 않은 네이버 원고의 코드 블록/, 이름);
+    assert.equal(fs.existsSync(출력), false, 이름);
+  }
+});
+
+test('TXT 캡션의 표 칸, 굵게, 따옴표 속 체험 주소와 쿼리의 한글·작은따옴표는 nocount만 지운다', t => {
+  const { 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('lab', 'youtube', 'en', 업무));
+  const 바뀜 = [
+    ['|체험|' + 업무 + '?nocount=1|안내|', '|체험|' + 업무 + '|안내|'],
+    ['**' + 업무 + '?nocount=1**', '**' + 업무 + '**'],
+    ['**체험: ' + 업무 + '?nocount=1**', '**체험: ' + 업무 + '**'],
+    [업무 + '?nocount=1&미리보기', 업무 + '?미리보기'],
+    [업무 + '?nocount=1&도', 업무 + '?도'],
+    [업무 + "?utm_content=team's-pick&nocount=1", 업무 + "?utm_content=team's-pick"],
+    ["'" + 업무 + "?utm_content=team's-pick&nocount=1'", "'" + 업무 + "?utm_content=team's-pick'"],
+    [업무 + '?nocount=1에서', 업무 + '에서'],
+  ];
+  for (const [i, [링크, 정리]] of 바뀜.entries()) {
+    const 캡션 = '[제목]\n오늘\n[캡션]\n해 보기 ' + 링크 + '\n[해시태그]\n#업무\n';
+    const 출력 = path.join(게시, '캡션' + i + '.txt');
+    const 결과 = 생성(초안('캡션' + i + '.txt', 캡션), 출력, 'lab', 'youtube', 'en');
+    assert.equal(결과.status, 0, 결과.stderr);
+    assert.match(결과.stderr, /수집 끄기 매개변수\(nocount\)를 제거했습니다/, 링크);
+    assert.equal(fs.readFileSync(출력, 'utf8'), 캡션.replace(링크, 정리), 링크);
+  }
+  // 굵게 감싼 정식 주소는 이미 있는 주소라 끝줄을 더 붙이지 않는다.
+  const 굵게 = '[제목]\n오늘\n[캡션]\n해 보기 **' + 업무 + '**\n[해시태그]\n#업무\n';
+  const 출력 = path.join(게시, '굵게.txt');
+  assert.equal(생성(초안('굵게.txt', 굵게), 출력, 'lab', 'youtube', 'en').status, 0);
+  assert.equal(fs.readFileSync(출력, 'utf8'), 굵게);
 });
 
 test('설정고정은 명시한 정본, 기본 정본, 같은 파일의 다른 이름을 확정 사본으로 재사용하지 않는다', t => {
@@ -252,9 +382,21 @@ test('같은 편의 JSON과 TXT는 주소 변경 전 설정을 공유하고 다�
   assert.ok(판확정(초안('초안.txt', '글'), '첫.txt', 첫설정).endsWith(한국어));
   assert.equal(고정(다음설정).status, 0);
   assert.ok(판확정(초안('초안.txt', '글'), '다음.txt', 다음설정).endsWith(업무));
-  fs.writeFileSync(설정, '{');
+  // 정본이 깨졌거나 없거나 판이 다르면 빈 사본을 만들지 않고 실패한다.
   const 빈설정 = path.join(편, '빈설정.json');
-  assert.equal(고정(빈설정).status, 0);
+  for (const [내용, 자리] of [['{', 설정], [JSON.stringify({ version: 2, links: [첫판] }), 설정], [null, path.join(편, '오타.json')]]) {
+    if (내용 !== null) fs.writeFileSync(자리, 내용);
+    const 결과 = CLI실행('설정고정', 빈설정, '--설정', 자리);
+    assert.equal(결과.status, 1, 결과.stdout);
+    assert.match(결과.stderr, /주소 설정 정본을 읽을 수 없습니다/);
+    assert.equal(fs.existsSync(빈설정), false);
+  }
+  // 명시적으로 주소를 비운 유효한 정본은 빈 목록으로 고정한다.
+  주소설정();
+  const 결과 = 고정(빈설정);
+  assert.equal(결과.status, 0, 결과.stderr);
+  assert.match(결과.stdout, /주소 목록을 비웠습니다/);
+  assert.deepEqual(JSON.parse(fs.readFileSync(빈설정, 'utf8')), { version: 1, links: [] });
   assert.equal(판확정(초안('초안.txt', '글'), '빈주소.txt', 빈설정), '글');
 });
 
@@ -316,4 +458,36 @@ test('이전 제작기가 여러 채널·언어를 함께 고정한 안전한 �
     assert.notEqual(고정({ ...판, ...변경 }), 0);
   }
   assert.notEqual(고정(판, 판), 0);
+});
+
+test('네이버 원고의 nocount는 뒤 글자를 잃지 않게 지우고, 스킴 없는 주소만 있으면 누를 수 있는 끝줄을 붙이며, **태그** 칸이 있으면 본문의 길이·태그 줄에서 끊지 않는다', t => {
+  const { 편, 게시, 초안, 생성, 주소설정 } = 마당(t);
+  주소설정(판본('shift_blog', 'naver-blog', 'ko', 업무));
+  const html = 파일 => {
+    const html파일 = 파일.replace(/\.md$/, '.html');
+    const 결과 = spawnSync(process.execPath, [네이버, 파일, '--출력', html파일], { encoding: 'utf8' });
+    assert.equal(결과.status, 0, 결과.stderr);
+    return fs.readFileSync(html파일, 'utf8').match(/id="body">([\s\S]*?)<\/div>/)[1];
+  };
+  const 원문 = '**제목**\n시험\n\n**본문**\n\n글「' + 업무 + '?nocount=1」입니다.\n\n**태그**\n업무\n';
+  const 출력 = path.join(게시, '꼬리.md');
+  const 결과 = 생성(초안('꼬리.md', 원문), 출력, 'shift_blog', 'naver-blog', 'ko');
+  assert.equal(결과.status, 0, 결과.stderr);
+  assert.equal(fs.readFileSync(출력, 'utf8'), 원문.replace('?nocount=1」', '」'));
+  assert.doesNotMatch(html(출력), /nocount/);
+
+  const 스킴원문 = '**제목**\n시험\n\n**본문**\n\n여기서 synk.im/shift/ai-one-task/ 해 보세요.\n\n**태그**\n업무\n';
+  const 스킴출력 = path.join(게시, '스킴.md');
+  assert.equal(생성(초안('스킴.md', 스킴원문), 스킴출력, 'shift_blog', 'naver-blog', 'ko').status, 0);
+  assert.equal(fs.readFileSync(스킴출력, 'utf8'), 스킴원문.replace('해 보세요.', '해 보세요.\n\n직접 해보기 ' + 업무));
+  assert.ok(html(스킴출력).includes('<a href="' + 업무 + '">'));
+
+  const 태그원문 = '**제목**\n시험\n\n**본문**\n\n첫 문단\n\n- 길이: 100자 태그: 예시\n\n뒷 문단\n\n**태그**\n업무\n';
+  const 태그출력 = path.join(게시, '태그.md');
+  assert.equal(생성(초안('태그.md', 태그원문), 태그출력, 'shift_blog', 'naver-blog', 'ko').status, 0);
+  assert.equal(fs.readFileSync(태그출력, 'utf8'), 태그원문.replace('뒷 문단', '뒷 문단\n\n직접 해보기 ' + 업무));
+  const 태그본문 = html(태그출력);
+  assert.ok(태그본문.includes('뒷 문단'));
+  assert.ok(태그본문.trimEnd().endsWith('<p>직접 해보기 <a href="' + 업무 + '">' + 업무 + '</a></p>'));
+  assert.ok(편);
 });

@@ -157,8 +157,15 @@ test('동봉본은 공개 확인 시각부터 SHIFT를 승인하고, 최신 제�
   const 신판 = await 조회(공개, { 범위: { ...구판, 확인때: 직전 } });
   assert.deepEqual(구판.measured, require('../tools/사이트방문/site-visit-scope-20261202.json').measured);
   assert.ok(!구판.measured.includes(업무));
-  assert.deepEqual(신판.measured, require('../tools/사이트방문/site-visit-scope.json').measured);
+  // 업무 공개 시각의 동봉본은 광고 진단 공개(12-04) 전이라 /studio/fit/만 뺀 현재 동봉 목록이다.
+  const 동봉정본 = require('../tools/사이트방문/site-visit-scope.json').measured;
+  assert.deepEqual(신판.measured, 동봉정본.filter(p => p !== '/studio/fit/'));
   assert.ok(신판.measured.includes(업무));
+  assert.ok(동봉정본.includes('/studio/fit/'));
+  const 진단공개 = await 조회('2026-12-04T15:30:42.000Z');
+  assert.deepEqual(진단공개.measured, 동봉정본);
+  assert.equal(진단공개.동봉적용때, '2026-12-04T15:30:42.000Z');
+  assert.ok(!(await 조회('2026-12-04T15:30:41.999Z')).measured.includes('/studio/fit/'));
   assert.deepEqual(구판.excluded, 신판.excluded);
   assert.deepEqual(구판.retiredMeasured, 신판.retiredMeasured);
   assert.equal(신판.확인때, null);
@@ -399,4 +406,68 @@ test('유학 확인 화면은 측정 목록에 들어간 뒤 path_study_check_co
   assert.match(조회(자리, '--경로', 관용구).stdout, /방문 1회, 핵심 행동 1건 \(idiom_daily_complete 1건\), 전환율 100%/);
   const 전 = await 모으기(임시폴더(t), 행들);
   assert.ok(!전.행동.화면별.some(x => x.쪽 === 유학));
+});
+
+test('같은 동봉판 기간에 공개 목록이 넓어져도 재집계는 그 마감에 확인한 목록으로 사람 수를 지킨다', async t => {
+  const 진단 = '/studio/fit/';
+  const 최신 = { version: 1, measured: ['/', 관용구, 업무, 진단], excluded: [], retiredMeasured: [],
+    상태: '공개본 확인', 확인때: '2026-12-05T02:00:00.000Z' };
+  // 12-03은 진단 공개 전 동봉판, 12-05 09:00은 최신 확인본과 같은 동봉판 기간이다.
+  for (const [당시, 오전당시] of [['2026-12-03T12:00:00+09:00', '2026-12-03T09:00:00+09:00'],
+    ['2026-12-05T09:00:00+09:00', '2026-12-05T08:00:00+09:00']]) {
+    const 행들 = [줄(방문, 오전당시), 줄({ ...방문, 쪽: 진단 }, 오전당시)];
+    const s = await 모으기(임시폴더(t), 행들, { 지금: 당시 });
+    assert.equal(s.방문.사람, 1);
+    const 범위 = 마감범위(설정, 최신, s.만든때, s);
+    assert.ok(!범위.measured.includes(진단));
+    const 입력 = { 값: [['타임스탬프', '기록'], ...행들], 설정, 범위, 앞: s, 장부: [숫자줄(s)] };
+    const 결과 = 재계산(입력);
+    assert.equal(결과.요약.방문.사람, 1);
+    assert.equal(결과.장부[0].사람, 1);
+    // 1회차 결과를 저장한 뒤 그 저장본으로 2회차, 3회차를 돌려도 당시 공개 목록을 지킨다.
+    let 앞 = 결과.요약, 장부 = 결과.장부;
+    for (let 회차 = 2; 회차 <= 3; 회차++) {
+      앞 = JSON.parse(JSON.stringify(앞));
+      const 다음범위 = 마감범위(설정, 최신, 앞.만든때, 앞);
+      assert.ok(!다음범위.measured.includes(진단), 회차 + '회차');
+      assert.equal(다음범위.상태, '당시 공개 목록');
+      const 다음 = 재계산({ ...입력, 범위: 다음범위, 앞, 장부 });
+      assert.equal(다음.요약.방문.사람, 1, 회차 + '회차');
+      assert.equal(다음.장부[0].사람, 1, 회차 + '회차');
+      앞 = 다음.요약; 장부 = 다음.장부;
+    }
+    // 최신 목록을 그대로 쓰면 당시 세지 않던 화면이 사람 수에 섞인다.
+    assert.equal(재계산({ ...입력, 범위: 최신 }).요약.방문.사람, 2);
+  }
+});
+
+test('동봉본은 광고 진단 공개 뒤 오프라인 회차에도 /studio/fit/ 행동을 보존하고 공개 전 행은 소급하지 않는다', async t => {
+  const 진단 = '/studio/fit/', 진단공개 = '2026-12-04T15:30:42.000Z';
+  const 진단방문 = { ...방문, 쪽: 진단 }, 진단복사 = { 판: 'action-v1', 쪽: 진단, 행동: 'studio_fit_brief_copy' };
+  const 공개전 = '2026-12-05T00:20:00+09:00', 공개뒤 = '2026-12-05T08:00:00+09:00';
+  const 행들 = [줄(진단방문, 공개전), 줄(진단복사, 공개전), 줄(진단방문, 공개뒤), 줄(진단복사, 공개뒤)];
+  const 폴더 = 임시폴더(t);
+  const 오프라인 = await 모으기(폴더, 행들, { 범위: null, 지금: '2026-12-05T09:00:00+09:00' });
+  assert.equal(오프라인.범위.상태, '동봉 목록 사용');
+  assert.ok(오프라인.범위.measured.includes(진단));
+  assert.equal(오프라인.행동수집범위.하한[진단], 진단공개);
+  assert.match(행동보기글(오프라인, 진단), /방문 1회, 핵심 행동 1건/);
+  const 복구 = await 모으기(폴더, 행들, { 범위: { version: 1, measured: ['/', 관용구, 업무, 진단], excluded: [] },
+    앞요약: 오프라인, 지금: '2026-12-05T10:00:00+09:00' });
+  assert.equal(복구.범위.상태, '공개본 확인');
+  assert.equal(복구.행동수집범위.하한[진단], 진단공개);
+  assert.match(행동보기글(복구, 진단), /방문 1회, 핵심 행동 1건 .*전환율 100%/);
+});
+
+test('요약 없이 하루 장부만 남아도 장부에 적힌 첫 행동 수신을 이어 다음 날 0건을 센다', async t => {
+  const 첫판 = await 모으기(임시폴더(t), [줄(방문), 줄(완료)]);
+  const 장부줄 = 숫자줄(첫판);
+  assert.equal(장부줄.화면별행동.find(r => r.쪽 === 관용구).핵심행동, 1);
+  const 폴더 = 임시폴더(t);
+  fs.writeFileSync(path.join(폴더, '하루.jsonl'), JSON.stringify(장부줄) + '\n');
+  const 다음 = await 모으기(폴더, [줄(방문, '2026-12-03T10:00:00+09:00')], { 지금: '2026-12-03T11:00:00+09:00' });
+  assert.equal(다음.행동수집범위.첫수신[관용구], '2026-12-02');
+  assert.match(행동보기글(다음, 관용구), /방문 1회, 핵심 행동 0건 .*전환율 0%/);
+  // 장부에 행동이 없던 화면은 그대로 미측정이다.
+  assert.match(행동보기글(다음, 업무), /핵심 행동 미측정/);
 });

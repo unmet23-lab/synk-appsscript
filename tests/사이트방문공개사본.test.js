@@ -303,8 +303,8 @@ test('세 화면을 이어서 준비해도 앞 두 화면의 사본은 진단 �
   공개사본({ 원본: path.resolve(__dirname, '../experiences/studio-fit'), 경로: 진단, 기준: path.join(업무폴더, 'site-visit-scope.json'), 출력: 진단폴더 });
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(진단폴더, 'site-visit-scope.json'))).measured, ['/', 관용구, 업무, 진단]);
   const 관용구앱 = fs.readFileSync(path.join(출력, 'korean/idioms/app.js'), 'utf8');
-  assert.match(관용구앱, /const wasDone = isDone\(state\.days\[today\]\);\n  state = answer/);
-  assert.match(관용구앱, /if \(!wasDone && last\) import\('\.\/core-action\.mjs'\)/);
+  assert.match(관용구앱, /const __synkWasDone = isDone\(state\.days\[today\]\);\n  state = answer/);
+  assert.match(관용구앱, /if \(!__synkWasDone && last\) import\('\.\/core-action\.mjs'\)/);
   const 업무앱 = fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/app.js'), 'utf8');
   assert.match(업무앱, /const ok = await copyText\(p\.text\);\n    if \(ok\) \{\n      import\('\.\/core-action\.mjs'\)/);
   assert.equal((fs.readFileSync(path.join(업무폴더, 'shift/ai-one-task/index.html'), 'utf8').match(/visit-count/g) || []).length, 1);
@@ -359,9 +359,10 @@ test('유학 확인 화면 공개 후보는 정본 자료 사본과 필수 파�
   assert.equal((fs.readFileSync(path.join(화면, 'index.html'), 'utf8').match(/visit-count\.js/g) || []).length, 1);
   assert.deepEqual(JSON.parse(fs.readFileSync(path.join(출력, 'site-visit-scope.json'))).measured, ['/', 유학]);
   assert.throws(() => 화면앱(유학, 사본), /이미/);
-  for (const 수정 of [원문.replace('if (ok) {', 'if (!ok) {'), 원문.replace('const ok = await copyText(summaryText, isStillCurrent);', 'const ok = await copyText(text, isStillCurrent);'),
-    원문.replace('  if (ok) {\n    copyDone(seq, rev, true', '  console.log(ok);\n  if (ok) {\n    copyDone(seq, rev, true')]) {
-    assert.notEqual(수정, 원문, '변형이 원문에 실제로 들어가야 한다');
+  const 원문LF = 원문.replaceAll('\r\n', '\n');
+  for (const 수정 of [원문LF.replace('if (ok) {', 'if (!ok) {'), 원문LF.replace('const ok = await copyText(summaryText, isStillCurrent);', 'const ok = await copyText(text, isStillCurrent);'),
+    원문LF.replace('  if (ok) {\n    copyDone(seq, rev, true', '  console.log(ok);\n  if (ok) {\n    copyDone(seq, rev, true')]) {
+    assert.notEqual(수정, 원문LF, '변형이 원문에 실제로 들어가야 한다');
     assert.throws(() => 화면앱(유학, 수정), /한 곳|달라졌/);
   }
 });
@@ -428,4 +429,55 @@ test('화면HTML은 img와 source의 srcset 후보 주소와 WHATWG 디스크립
   assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png,./assets/b.png">'), 파일들, 업무), /공개 사본에 없는 자산/);
   assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png 00w">'), 파일들, 업무), /srcset 후보/);
   assert.throws(() => 화면HTML(문서('<img src="./assets/a.png" srcset="./assets/a.png 2x 3x">'), 파일들, 업무), /srcset 후보/);
+});
+
+test('관용구 pick에 wasDone이나 내부 이름이 이미 있어도 겹치지 않는 이름으로 넣고 구문이 맞는 사본만 낸다', async () => {
+  const { 화면앱 } = await 공개도구;
+  const { parse } = require('acorn');
+  const 원문 = fs.readFileSync(path.resolve(__dirname, '../experiences/idiom-daily/app.js'), 'utf8');
+  const 자리 = 'state = answer(state, today, index, opt.correct);';
+  const 겹침 = 원문.replace(자리, 'const wasDone = false;\n  ' + 자리);
+  const 사본 = 화면앱(관용구, 겹침);
+  assert.doesNotThrow(() => parse(사본, { ecmaVersion: 'latest', sourceType: 'module' }));
+  assert.match(사본, /const wasDone = false;/);
+  assert.match(사본, /if \(!__synkWasDone && last\) import\(/);
+  const 내부이름 = 원문.replace(자리, 'const __synkWasDone = false;\n  ' + 자리);
+  const 둘째 = 화면앱(관용구, 내부이름);
+  assert.doesNotThrow(() => parse(둘째, { ecmaVersion: 'latest', sourceType: 'module' }));
+  assert.match(둘째, /const __synkWasDone_1 = isDone\(state\.days\[today\]\);/);
+  assert.match(둘째, /if \(!__synkWasDone_1 && last\) import\(/);
+});
+
+test('img와 source의 srcset 후보마다 공개 사본에 있는 자산인지 확인한다', async () => {
+  const { 화면HTML, srcset주소들 } = await 공개도구;
+  const 파일들 = new Map([['app.js', ''], ['assets/a.png', ''], ['assets/a@2x.png', ''], ['assets/b.webp', '']]);
+  const 문서 = 몸 => '<script type="module" src="./app.js"></script>' + 몸;
+  for (const 몸 of [
+    '<img src="./assets/a.png" srcset="./assets/a.png 1x, ./assets/a@2x.png 2x">',
+    '<picture><source srcset="./assets/b.webp 480w,./assets/a.png 960w" type="image/webp"><img src="./assets/a.png"></picture>',
+    '<img srcset="./assets/a.png">',
+  ]) assert.doesNotThrow(() => 화면HTML(문서(몸), 파일들, 업무), 몸);
+  for (const 몸 of [
+    '<img src="./assets/a.png" srcset="./assets/a.png 1x, ./assets/missing@2x.png 2x">',
+    '<picture><source srcset="./assets/missing.webp 480w"><img src="./assets/a.png"></picture>',
+    '<img src="./assets/a.png" srcset="https://example.com/a.png 2x">',
+  ]) assert.throws(() => 화면HTML(문서(몸), 파일들, 업무), /공개 사본에 없는 자산/, 몸);
+  for (const 값 of ['', ' ', './a.png 1x,, ./b.png 2x', ',./a.png', './a.png 1x,', './a.png 2q',
+    './a.png 1x 2x', './a.png 480w 2x', './a.png 1x, ./b.png 1x', './a.png 0x', './a.png 300h']) {
+    assert.throws(() => srcset주소들(값), /srcset/, JSON.stringify(값));
+  }
+  assert.deepEqual(srcset주소들(' ./a.png 1.5x,\n./b.png 2x , ./c.png'), ['./a.png', './b.png', './c.png']);
+  assert.deepEqual(srcset주소들('./a.png 480w 300h, ./b.png,'.slice(0, -1)), ['./a.png', './b.png']);
+  // HTML 표준의 음 아닌 정수는 선행 0을 허용한다. 0800w는 800w이고, 0w와 00w는 0이라 거부한다.
+  assert.deepEqual(srcset주소들('./a.png 0800w'), ['./a.png']);
+  assert.deepEqual(srcset주소들('./a.png 0800w 0300h, ./b.png 1600w'), ['./a.png', './b.png']);
+  for (const 값 of ['./a.png 0w', './a.png 00w', './a.png 800w, ./b.png 0800w', './a.png 800w 0h']) {
+    assert.throws(() => srcset주소들(값), /srcset/, 값);
+  }
+  assert.throws(() => srcset주소들('./a.png 800w, ./b.png 0800w'), /같은 기술자/);
+  // 2^53을 넘는 너비도 정밀도를 잃지 않고 서로 다른 기술자로 본다. 선행 0만 다른 같은 너비는 겹침이다.
+  assert.deepEqual(srcset주소들('a.webp 9007199254740992w, b.webp 9007199254740993w'), ['a.webp', 'b.webp']);
+  assert.throws(() => srcset주소들('a.webp 09007199254740992w, b.webp 9007199254740992w'), /같은 기술자/);
+  // 무한대로 넘치는 배율은 0보다 큰 유한 배율이 아니다.
+  assert.throws(() => srcset주소들('./a.png 1e400x'), /srcset/);
 });

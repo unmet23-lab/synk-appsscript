@@ -72,8 +72,12 @@ function 관용구주입(코드, 문장들) {
   const 날 = 위치(몸, 'const day = state.days[today];');
   const 끝 = 위치(몸, 'const last = isDone(day);');
   if (!(답.end <= 저장.start && 저장.end <= 날.start && 날.end <= 끝.start)) throw new Error('답 확정 순서가 달라졌습니다.');
-  const 수정 = [[답.start, 답.start, "const wasDone = isDone(state.days[today]);\n  "],
-    [끝.end, 끝.end, "\n  if (!wasDone && last) " + 송신주입]];
+  // 원본에 같은 이름이 있으면 중복 선언이 되므로 원본 어디에도 없는 내부 이름을 고른다.
+  const 쓰임 = 이름 => new RegExp('(?<![\\p{L}\\p{N}_$])' + 이름.replaceAll('$', '\\$') + '(?![\\p{L}\\p{N}_$])', 'u').test(코드);
+  let 직전완료 = '__synkWasDone';
+  for (let i = 1; 쓰임(직전완료); i++) 직전완료 = '__synkWasDone_' + i;
+  const 수정 = [[답.start, 답.start, 'const ' + 직전완료 + ' = isDone(state.days[today]);\n  '],
+    [끝.end, 끝.end, '\n  if (!' + 직전완료 + ' && last) ' + 송신주입]];
   const 진행자리 = 진행그림속성(문장들);
   if (진행자리 !== null) 수정.push([진행자리, 진행자리, " role: 'img',"]);
   const 지시 = 빈칸지시요소(문장들);
@@ -137,7 +141,11 @@ export function 화면앱(쪽, 원문) {
   const 코드 = 원문.replaceAll('\r\n', '\n');
   if (코드.includes('./core-action.mjs')) throw new Error('이미 행동 송신이 들어간 사본입니다.');
   const 문장들 = parse(코드, { ecmaVersion: 'latest', sourceType: 'module' }).body;
-  return 규칙(쪽).앱주입(코드, 문장들);
+  const 사본 = 규칙(쪽).앱주입(코드, 문장들);
+  // 주입 결과가 구문 오류인 사본은 공개 후보로 내보내지 않는다.
+  try { parse(사본, { ecmaVersion: 'latest', sourceType: 'module' }); }
+  catch (e) { throw new Error(규칙(쪽).이름 + ' 송신을 넣은 코드의 구문을 확인하세요: ' + e.message); }
+  return 사본;
 }
 
 const 전역이름 = new Set(['window', 'self', 'globalThis']);
@@ -266,6 +274,55 @@ export function srcset후보(묶음) {
   }
 }
 
+// HTML 표준의 srcset 후보 목록(쉼표로 나눈 「URL [너비w | 배율x]」)에서 URL만 꺼낸다.
+// 빈 후보, 알 수 없는 기술자, 같은 기술자를 두 번 쓴 목록은 브라우저가 무엇을 받을지 확정할 수 없어 거부한다.
+const 빈칸글자 = /[\t\n\f\r ]/;
+export function srcset주소들(값) {
+  const 주소들 = [], 본기술자 = new Set();
+  let i = 0, 쉼표뒤 = false;
+  const 거부 = 까닭 => { throw new Error('srcset 후보를 읽을 수 없습니다(' + 까닭 + '): ' + 값); };
+  while (true) {
+    while (i < 값.length && 빈칸글자.test(값[i])) i++;
+    if (i >= 값.length) break;
+    if (값[i] === ',') 거부('빈 후보');
+    let 끝 = i;
+    while (끝 < 값.length && !빈칸글자.test(값[끝])) 끝++;
+    let url = 값.slice(i, 끝), 기술자 = '';
+    i = 끝;
+    쉼표뒤 = false;
+    if (url.endsWith(',')) {
+      url = url.slice(0, -1);
+      if (url.endsWith(',')) 거부('빈 후보');
+      쉼표뒤 = true;
+    } else {
+      let 괄호 = false, k = i;
+      for (; k < 값.length; k++) {
+        if (값[k] === '(') 괄호 = true;
+        else if (값[k] === ')') 괄호 = false;
+        else if (값[k] === ',' && !괄호) break;
+      }
+      기술자 = 값.slice(i, k).trim();
+      쉼표뒤 = k < 값.length;
+      i = k + 1;
+    }
+    if (!url) 거부('빈 주소');
+    const 낱말 = 기술자 ? 기술자.split(/[\t\n\f\r ]+/) : [];
+    // 너비와 높이는 HTML 표준의 0보다 큰 음 아닌 정수라 선행 0(예: 0800w)도 받는다. 0w, 00w는 거부한다.
+    const 양의정수 = (w, 단위) => new RegExp('^\\d+' + 단위 + '$').test(w) && /[1-9]/.test(w);
+    const 너비 = 낱말.filter(w => 양의정수(w, 'w')), 배율 = 낱말.filter(w => /^(?:\d+(?:\.\d+)?|\.\d+)(?:[eE][+-]?\d+)?x$/.test(w));
+    const 높이 = 낱말.filter(w => 양의정수(w, 'h'));
+    if (너비.length + 배율.length + 높이.length !== 낱말.length || 너비.length > 1 || 배율.length > 1 || 높이.length > 1 ||
+        (너비.length && 배율.length) || (높이.length && !너비.length) || (배율.length && !(Number.isFinite(parseFloat(배율[0])) && parseFloat(배율[0]) > 0))) 거부('기술자');
+    // 0800w와 800w는 같은 너비다. 숫자로 바꾸면 큰 너비끼리 정밀도를 잃으니 선행 0만 뗀 글자로 견준다.
+    const 키 = 너비.length ? 너비[0].slice(0, -1).replace(/^0+/, '') + 'w' : (배율.length ? parseFloat(배율[0]) + 'x' : '1x');
+    if (본기술자.has(키)) 거부('같은 기술자');
+    본기술자.add(키);
+    주소들.push(url);
+  }
+  if (쉼표뒤 || !주소들.length) 거부('빈 후보');
+  return 주소들;
+}
+
 export function 화면HTML(문서, 파일들, 쪽) {
   const 노드들 = [];
   function 모으기(n) { 노드들.push(n); n.childNodes?.forEach(모으기); }
@@ -286,15 +343,8 @@ export function 화면HTML(문서, 파일들, 쪽) {
       const url = 속성(n, 이름);
       if (url && url !== 방문자산) 자산확인(url);
     }
-    const 묶음 = 속성(n, 'srcset');
-    if (묶음 !== undefined) {
-      const 후보들 = srcset후보(묶음);
-      if (!후보들.length) throw new Error('srcset이 비어 있습니다.');
-      for (const { url, 서술 } of 후보들) {
-        if (서술.length > 1 || (서술.length && !srcset서술맞음(서술[0]))) throw new Error('srcset 후보를 읽을 수 없습니다: ' + url + ' ' + 서술.join(' '));
-        자산확인(url);
-      }
-    }
+    const 후보 = 속성(n, 'srcset');
+    if (후보 !== undefined && ['img', 'source'].includes(n.tagName)) srcset주소들(후보).forEach(자산확인);
   }
   if (방문.length) return 문서;
   const 자리 = 앱.sourceCodeLocation.endOffset;

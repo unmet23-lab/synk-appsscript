@@ -20,7 +20,8 @@
     "/en/ai/",
     "/en/studio/",
     "/korean/idioms/",
-    "/shift/ai-one-task/"
+    "/shift/ai-one-task/",
+    "/studio/fit/"
   ],
   "excluded": [
     "/ub/",
