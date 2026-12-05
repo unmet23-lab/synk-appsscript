@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V2",
+ "text": "사진을 움직이게 해 주는 무료 웹 도구예요.",
+ "dur": 1.994,
+ "words": [
+  {
+   "text": "사진을",
+   "start": 0.02,
+   "end": 0.322
+  },
+  {
+   "text": "움직이게",
+   "start": 0.376,
+   "end": 0.691
+  },
+  {
+   "text": "해",
+   "start": 0.732,
+   "end": 0.774
+  },
+  {
+   "text": "주는",
+   "start": 0.814,
+   "end": 1.006
+  },
+  {
+   "text": "무료",
+   "start": 1.061,
+   "end": 1.226
+  },
+  {
+   "text": "웹",
+   "start": 1.266,
+   "end": 1.389
+  },
+  {
+   "text": "도구예요.",
+   "start": 1.43,
+   "end": 1.994
+  }
+ ],
+ "source": {
+  "key": "9bd9395375c882e0899ec20604cbafe6",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 158
+ }
+}

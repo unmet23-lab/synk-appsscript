@@ -1,0 +1,85 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2",
+ "text": "잘 되는 사진 고르는 법은, 댓글에 움직여라고 남기시면 보내 드려요.",
+ "dur": 3.346,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.186
+  },
+  {
+   "text": "되는",
+   "start": 0.237,
+   "end": 0.39
+  },
+  {
+   "text": "사진",
+   "start": 0.428,
+   "end": 0.607
+  },
+  {
+   "text": "고르는",
+   "start": 0.658,
+   "end": 0.901
+  },
+  {
+   "text": "법은,",
+   "start": 0.939,
+   "end": 1.181
+  },
+  {
+   "text": "댓글에",
+   "start": 1.513,
+   "end": 1.78
+  },
+  {
+   "text": "움직여라고",
+   "start": 1.844,
+   "end": 2.226
+  },
+  {
+   "text": "남기시면",
+   "start": 2.265,
+   "end": 2.712
+  },
+  {
+   "text": "보내",
+   "start": 2.75,
+   "end": 2.902
+  },
+  {
+   "text": "드려요.",
+   "start": 2.941,
+   "end": 3.346
+  }
+ ],
+ "source": {
+  "key": "fa537072c08fc0b6e434d68d5b68e5f3",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 171
+ }
+}

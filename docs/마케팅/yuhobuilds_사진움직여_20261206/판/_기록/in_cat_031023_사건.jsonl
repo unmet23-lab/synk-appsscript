@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24766-7b7f-7161-baeb-35f5800adfd1"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’m using the imagegen skill to create the photo with your framing and markings.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":""}}
+{"type":"turn.completed","usage":{"input_tokens":96619,"cached_input_tokens":81664,"cache_write_input_tokens":0,"output_tokens":632,"reasoning_output_tokens":66}}

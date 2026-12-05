@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V4",
+ "text": "강아지 사진은 짖는 소리까지 나와요.",
+ "dur": 1.632,
+ "words": [
+  {
+   "text": "강아지",
+   "start": 0.02,
+   "end": 0.273
+  },
+  {
+   "text": "사진은",
+   "start": 0.311,
+   "end": 0.601
+  },
+  {
+   "text": "짖는",
+   "start": 0.652,
+   "end": 0.854
+  },
+  {
+   "text": "소리까지",
+   "start": 0.892,
+   "end": 1.183
+  },
+  {
+   "text": "나와요.",
+   "start": 1.221,
+   "end": 1.632
+  }
+ ],
+ "source": {
+  "key": "491651b984597aa2bb62dabb37dec9d3",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 129
+ }
+}

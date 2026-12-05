@@ -1,0 +1,60 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V6",
+ "text": "기본 2초로 두니, 무늬가 그대로였어요.",
+ "dur": 2.055,
+ "words": [
+  {
+   "text": "기본",
+   "start": 0.02,
+   "end": 0.262
+  },
+  {
+   "text": "2초로",
+   "start": 0.317,
+   "end": 0.54
+  },
+  {
+   "text": "두니,",
+   "start": 0.614,
+   "end": 0.764
+  },
+  {
+   "text": "무늬가",
+   "start": 1.062,
+   "end": 1.303
+  },
+  {
+   "text": "그대로였어요.",
+   "start": 1.359,
+   "end": 2.055
+  }
+ ],
+ "source": {
+  "key": "249b448cb2ae2203c106567bb153b254",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 143
+ }
+}

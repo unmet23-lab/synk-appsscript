@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a24790-581a-7530-99f5-50c881e5b437"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 요청하신 다섯 줄의 손글씨 이미지 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Five centered lines of bold black Korean hand lettering on a white portrait canvas."}}
+{"type":"turn.completed","usage":{"input_tokens":75759,"cached_input_tokens":63488,"cache_write_input_tokens":0,"output_tokens":743,"reasoning_output_tokens":170}}

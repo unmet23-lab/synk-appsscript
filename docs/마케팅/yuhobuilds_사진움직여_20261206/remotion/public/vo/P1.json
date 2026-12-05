@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P1",
+ "text": "고양이 사진 한 장 움직였더니, 다른 고양이가 됐어요.",
+ "dur": 2.613,
+ "words": [
+  {
+   "text": "고양이",
+   "start": 0.03,
+   "end": 0.281
+  },
+  {
+   "text": "사진",
+   "start": 0.319,
+   "end": 0.494
+  },
+  {
+   "text": "한",
+   "start": 0.532,
+   "end": 0.594
+  },
+  {
+   "text": "장",
+   "start": 0.632,
+   "end": 0.72
+  },
+  {
+   "text": "움직였더니,",
+   "start": 0.77,
+   "end": 1.209
+  },
+  {
+   "text": "다른",
+   "start": 1.573,
+   "end": 1.786
+  },
+  {
+   "text": "고양이가",
+   "start": 1.836,
+   "end": 2.124
+  },
+  {
+   "text": "됐어요.",
+   "start": 2.161,
+   "end": 2.613
+  }
+ ],
+ "source": {
+  "key": "a9295c494eaae361fada8e1d3775486a",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

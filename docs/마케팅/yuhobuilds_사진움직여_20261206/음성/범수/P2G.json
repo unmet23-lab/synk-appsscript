@@ -1,0 +1,75 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "P2G",
+ "text": "잘 되는 사진 고르는 법은, 게시글에 적어 뒀어요.",
+ "dur": 2.348,
+ "words": [
+  {
+   "text": "잘",
+   "start": 0.02,
+   "end": 0.161
+  },
+  {
+   "text": "되는",
+   "start": 0.199,
+   "end": 0.352
+  },
+  {
+   "text": "사진",
+   "start": 0.39,
+   "end": 0.583
+  },
+  {
+   "text": "고르는",
+   "start": 0.634,
+   "end": 0.89
+  },
+  {
+   "text": "법은,",
+   "start": 0.928,
+   "end": 1.159
+  },
+  {
+   "text": "게시글에",
+   "start": 1.364,
+   "end": 1.696
+  },
+  {
+   "text": "적어",
+   "start": 1.735,
+   "end": 1.889
+  },
+  {
+   "text": "뒀어요.",
+   "start": 1.926,
+   "end": 2.348
+  }
+ ],
+ "source": {
+  "key": "6036cb5690f1642497a14b88ea9a4a86",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 148
+ }
+}

@@ -1,0 +1,70 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V3",
+ "text": "사진 올리고, 한 줄 적고, 누르면 끝.",
+ "dur": 1.95,
+ "words": [
+  {
+   "text": "사진",
+   "start": 0.02,
+   "end": 0.256
+  },
+  {
+   "text": "올리고,",
+   "start": 0.301,
+   "end": 0.522
+  },
+  {
+   "text": "한",
+   "start": 0.728,
+   "end": 0.832
+  },
+  {
+   "text": "줄",
+   "start": 0.876,
+   "end": 0.95
+  },
+  {
+   "text": "적고,",
+   "start": 1.009,
+   "end": 1.186
+  },
+  {
+   "text": "누르면",
+   "start": 1.437,
+   "end": 1.732
+  },
+  {
+   "text": "끝.",
+   "start": 1.776,
+   "end": 1.95
+  }
+ ],
+ "source": {
+  "key": "2db664301ff069055c4663a2bdda3745",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 144
+ }
+}

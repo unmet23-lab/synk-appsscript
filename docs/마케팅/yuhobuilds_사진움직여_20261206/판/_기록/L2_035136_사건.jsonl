@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2478c-2660-7d11-be9d-f5c67e20904d"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"이미지 생성 도구로 요청하신 다섯 줄의 손글씨 이미지 한 장을 만들겠습니다.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"흰 배경에 굵은 검정 마커 손글씨 다섯 줄을 담은 세로 이미지입니다."}}
+{"type":"turn.completed","usage":{"input_tokens":39504,"cached_input_tokens":36096,"cache_write_input_tokens":0,"output_tokens":470,"reasoning_output_tokens":0}}

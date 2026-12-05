@@ -1,0 +1,93 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "plan": "../계획.json",
+ "version": null,
+ "voice": {
+  "id": "tc_5c3c52cb5827e00008dd7f3b",
+  "name": "범수"
+ },
+ "defaults": {
+  "model": "ssfm-v30",
+  "lang": "ko",
+  "emotion": "normal",
+  "intensity": 1,
+  "tempo": 1.12,
+  "seed": 2912,
+  "lufs": -17
+ },
+ "made": "2026-12-05T19:46:16.466Z",
+ "lines": [
+  {
+   "id": "P1",
+   "text": "고양이 사진 한 장 움직였더니, 다른 고양이가 됐어요.",
+   "dur": 2.613,
+   "syllablesPerSec": 8.04,
+   "src": "P1.wav",
+   "key": "a9295c494eaae361fada8e1d3775486a",
+   "words": 8
+  },
+  {
+   "id": "V2",
+   "text": "사진을 움직이게 해 주는 무료 웹 도구예요.",
+   "dur": 1.994,
+   "syllablesPerSec": 8.53,
+   "src": "V2.wav",
+   "key": "9bd9395375c882e0899ec20604cbafe6",
+   "words": 7
+  },
+  {
+   "id": "V3",
+   "text": "사진 올리고, 한 줄 적고, 누르면 끝.",
+   "dur": 1.95,
+   "syllablesPerSec": 6.67,
+   "src": "V3.wav",
+   "key": "2db664301ff069055c4663a2bdda3745",
+   "words": 7
+  },
+  {
+   "id": "V4",
+   "text": "강아지 사진은 짖는 소리까지 나와요.",
+   "dur": 1.632,
+   "syllablesPerSec": 9.19,
+   "src": "V4.wav",
+   "key": "491651b984597aa2bb62dabb37dec9d3",
+   "words": 5
+  },
+  {
+   "id": "V5",
+   "text": "얼룩이 사라진 건, 길이를 4초로 늘려서였어요.",
+   "dur": 2.437,
+   "syllablesPerSec": 7.39,
+   "src": "V5.wav",
+   "key": "edd5b935e1d7232b29dcf085ec3995b2",
+   "words": 6
+  },
+  {
+   "id": "V6",
+   "text": "기본 2초로 두니, 무늬가 그대로였어요.",
+   "dur": 2.055,
+   "syllablesPerSec": 7.3,
+   "src": "V6.wav",
+   "key": "249b448cb2ae2203c106567bb153b254",
+   "words": 5
+  },
+  {
+   "id": "P2",
+   "text": "잘 되는 사진 고르는 법은, 댓글에 움직여라고 남기시면 보내 드려요.",
+   "dur": 3.346,
+   "syllablesPerSec": 8.07,
+   "src": "P2.wav",
+   "key": "fa537072c08fc0b6e434d68d5b68e5f3",
+   "words": 10
+  },
+  {
+   "id": "P2G",
+   "text": "잘 되는 사진 고르는 법은, 게시글에 적어 뒀어요.",
+   "dur": 2.348,
+   "syllablesPerSec": 8.09,
+   "src": "P2G.wav",
+   "key": "6036cb5690f1642497a14b88ea9a4a86",
+   "words": 8
+  }
+ ]
+}

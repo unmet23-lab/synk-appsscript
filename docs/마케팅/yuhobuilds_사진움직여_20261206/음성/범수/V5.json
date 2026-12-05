@@ -1,0 +1,65 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "V5",
+ "text": "얼룩이 사라진 건, 길이를 4초로 늘려서였어요.",
+ "dur": 2.437,
+ "words": [
+  {
+   "text": "얼룩이",
+   "start": 0.02,
+   "end": 0.257
+  },
+  {
+   "text": "사라진",
+   "start": 0.299,
+   "end": 0.577
+  },
+  {
+   "text": "건,",
+   "start": 0.619,
+   "end": 0.814
+  },
+  {
+   "text": "길이를",
+   "start": 1.051,
+   "end": 1.329
+  },
+  {
+   "text": "4초로",
+   "start": 1.371,
+   "end": 1.65
+  },
+  {
+   "text": "늘려서였어요.",
+   "start": 1.691,
+   "end": 2.437
+  }
+ ],
+ "source": {
+  "key": "edd5b935e1d7232b29dcf085ec3995b2",
+  "voice": {
+   "id": "tc_5c3c52cb5827e00008dd7f3b",
+   "name": "범수"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "normal",
+   "intensity": 1,
+   "tempo": 1.12,
+   "seed": 2912,
+   "lufs": -17,
+   "voiceId": "tc_5c3c52cb5827e00008dd7f3b"
+  },
+  "speed": 1.08,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 9,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 150
+ }
+}

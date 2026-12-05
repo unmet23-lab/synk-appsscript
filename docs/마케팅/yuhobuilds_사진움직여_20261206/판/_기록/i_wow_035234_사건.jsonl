@@ -1,0 +1,5 @@
+{"type":"thread.started","thread_id":"01a2478d-1cb6-7fc1-a754-e2d958b5f86a"}
+{"type":"turn.started"}
+{"type":"item.completed","item":{"id":"item_0","type":"agent_message","text":"I’ll create one felt-diorama image, keeping Mongle’s shape and the upper wall clear for titles.\n"}}
+{"type":"item.completed","item":{"id":"item_1","type":"agent_message","text":"Startled Mongle beside a felt phone in a cosy, sunlit miniature living room."}}
+{"type":"turn.completed","usage":{"input_tokens":152179,"cached_input_tokens":135040,"cache_write_input_tokens":0,"output_tokens":1505,"reasoning_output_tokens":316}}
