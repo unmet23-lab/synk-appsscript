@@ -68,7 +68,7 @@ const SECRET_SHAPES = [
   /\bsk-[A-Za-z0-9_-]{16,}/, /\bgh[pousr]_[A-Za-z0-9]{20,}/, /\bgithub_pat_[A-Za-z0-9_]{20,}/, /\bglpat-[A-Za-z0-9_-]{20,}/,
   /\bAKIA[0-9A-Z]{16}\b/, /\bAIza[0-9A-Za-z_-]{30,}/, /\bxox[abposr]-[A-Za-z0-9-]{10,}/, /\bhf_[A-Za-z0-9]{20,}/, /\bnpm_[A-Za-z0-9]{30,}/,
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, /-----BEGIN [A-Z ]*PRIVATE KEY-----/,
-  /[a-z][a-z0-9+.-]*:\/\/[^\s/:@]+:[^\s/@]+@/i,
+  // A URL with a user and password (`scheme://user:pass@`) is hasUrlCredential's (r4 GC12): read once, in linear time.
   // An Authorization value, and a bearer or basic credential: a run that is not a plain word (카본 끝판 A1 — 「basic
   // configuration」 and 「Bearer authentication」 are English, not keys), i.e. it has a capital, digit, `+` or `/` after
   // its first character.
@@ -78,7 +78,30 @@ const SECRET_SHAPES = [
   /(?<![A-Za-z0-9])(?:[Bb]earer|BEARER)\s+(?=[A-Za-z0-9._~+\/-]{16,})[A-Za-z0-9._~+\/-][a-z._~-]*[A-Z0-9+\/]/,
   /(?<![A-Za-z0-9])(?:[Bb]asic|BASIC)\s+(?=[A-Za-z0-9+\/]{12,})[A-Za-z0-9+\/][a-z]*[A-Z0-9+\/]/,
 ];
-const looksSecret = text => SECRET_SHAPES.some(re => re.test(text));
+const SCHEME_CHAR = /[A-Za-z0-9+.-]/, LETTER = /[A-Za-z]/, USER_END = /[\s/:@]/, PASS_END = /[\s/@]/;
+/**
+ * Whether a text holds a URL with a password, `scheme://user:pass@` (r4 GC12), in one pass: at each `://`, the scheme
+ * before it is a run of RFC 3986 scheme characters with a letter in it (any length — a scheme cut short by a limit let a
+ * long one through), and after it come a user (no white space, `/`, `:` or `@`), `:`, a password (no white space,
+ * `/` or `@`) and `@`. Each run stops at a `:` or `/`, so no character is read twice over: no pattern to backtrack.
+ */
+function hasUrlCredential(text) {
+  const t = String(text);
+  for (let at = t.indexOf('://'); at >= 0; at = t.indexOf('://', at + 3)) {
+    let letter = false;
+    for (let i = at - 1; i >= 0 && SCHEME_CHAR.test(t[i]); i--) if (LETTER.test(t[i])) { letter = true; break; }
+    if (!letter) continue;
+    let i = at + 3;
+    const userStart = i;
+    while (i < t.length && !USER_END.test(t[i])) i++;
+    if (i === userStart || t[i] !== ':') continue;
+    const passStart = ++i;
+    while (i < t.length && !PASS_END.test(t[i])) i++;
+    if (i > passStart && t[i] === '@') return true;
+  }
+  return false;
+}
+const looksSecret = text => hasUrlCredential(text) || SECRET_SHAPES.some(re => re.test(text));
 /** The kit's rule version: a kit made with older rules carries originals, so a new PC does not put its app files anywhere. */
 const RULES = 2;
 
@@ -299,19 +322,35 @@ function nameFits(installed, m) {
   if (/^[a-z가-힣]/.test(tail) && /[a-z가-힣]$/.test(m)) return false;
   return tail.replace(/\([^)]*\)/g, ' ').split(/[^a-z0-9가-힣]+/).filter(Boolean).every(w => /^v?\d/.test(w) || TAIL_WORDS.has(w));
 }
+const atLeast = (v, min) => { const a = String(v).split('.').map(n => parseInt(n, 10) || 0), b = String(min).split('.').map(n => parseInt(n, 10) || 0); for (let i = 0; i < b.length; i++) if ((a[i] || 0) !== b[i]) return (a[i] || 0) > b[i]; return true; };
+/**
+ * Whether an installed program's name (lower case) is this table program. r6 GA3 · GA16: one with `minVersion` (an ID or
+ * name an older program once used — Antigravity 1.x was an IDE) is matched by its table name or `names` only with a
+ * version written after it that is at least `minVersion` (「Antigravity 2.38.0」); 「Antigravity (User)」 or 1.x is not it.
+ */
+function programFits(n, p) {
+  if (!p.minVersion) return p.names.some(m => nameFits(n, m));
+  return [...p.names, String(p.name || '').toLowerCase()].filter(Boolean).some(m => {
+    if (!nameFits(n, m)) return false;
+    const v = /(?:^|[^a-z0-9])v?(\d+(?:\.\d+)*)/.exec(n.slice(m.length));
+    return !!v && atLeast(v[1], p.minVersion);
+  });
+}
 function reinstallList(kit, installedHere = []) {
   const here = new Set(installedHere), old = kit?.programs || {};
   const wingetIds = [...new Set((old.winget || []).map(p => p?.id).filter(validId))].filter(id => !skipId(id));
   const names = (old.installed || []).map(p => String(p?.name || '').toLowerCase()).filter(Boolean);
   const table = [], others = [], manual = [];
+  // r5 GD3: an ID another program once used (Google.Antigravity was an older IDE's) picks itself only from `minVersion` on.
+  const idFits = p => wingetIds.includes(p.id) && (!p.minVersion || (old.winget || []).some(w => w?.id === p.id && typeof w.version === 'string' && /^\d/.test(w.version) && atLeast(w.version, p.minVersion)));
   for (const p of TABLE.programs) {
-    const found = wingetIds.includes(p.id) || names.some(n => p.names.some(m => nameFits(n, m)));
-    if (found) table.push({ id: p.id, name: p.name, scope: p.scope, site: p.site, license: p.license, installed: here.has(p.id), chosen: !here.has(p.id), command: `winget install --id ${p.id} -e` });
+    const byName = names.some(n => programFits(n, p)), sure = byName || idFits(p);
+    if (sure || wingetIds.includes(p.id)) table.push({ id: p.id, name: p.name, scope: p.scope, site: p.site, license: p.license, installed: here.has(p.id), chosen: sure && !here.has(p.id), command: `winget install --id ${p.id} -e` });
   }
   for (const id of wingetIds) if (!TABLE.programs.some(p => p.id === id)) others.push({ id, installed: here.has(id), chosen: false, command: `winget install --id ${id} -e` });
   // The same match as the table's (카본 끝판 A2): 「Notion Calendar」 or 「TortoiseGit」 is not a table program, so it stays
   // in the list of what winget does not have instead of falling out of every list.
-  const matched = n => TABLE.programs.some(p => p.names.some(m => nameFits(n, m)));
+  const matched = n => TABLE.programs.some(p => programFits(n, p));
   for (const m of TABLE.manual) if (names.some(n => m.names.some(x => n.includes(x)))) manual.push({ name: m.name, site: m.site, ...(m.command ? { command: m.command } : {}) });
   const unlisted = [...new Set((old.installed || []).filter(p => p?.name && !matched(String(p.name).toLowerCase()) && !TABLE.manual.some(m => m.names.some(x => String(p.name).toLowerCase().includes(x)))).map(p => `${p.name}`))].slice(0, 300);
   for (const name of unlisted) manual.push({ name, site: null });
@@ -322,7 +361,7 @@ function checklist(kit) {
   // A table program found by its installed name counts as well, as it does for 「다시 깔 것」 (카본 끝판 A8).
   const names = (kit?.programs?.installed || []).map(p => String(p?.name || '').toLowerCase()).filter(Boolean);
   const ids = new Set([...(kit?.programs?.winget || []).map(p => p?.id),
-    ...TABLE.programs.filter(p => names.some(n => p.names.some(m => nameFits(n, m)))).map(p => p.id)]);
+    ...TABLE.programs.filter(p => names.some(n => programFits(n, p))).map(p => p.id)]);
   const apps = new Set((kit?.apps || []).map(a => a.app));
   const out = [];
   for (const s of TABLE.settings) if (s.signIn && (apps.has(s.app) || ids.has(s.program))) out.push({ id: `app:${s.app}`, text: `${s.name}: ${s.signIn}` });
@@ -330,4 +369,4 @@ function checklist(kit) {
   for (const a of TABLE.always) out.push({ id: a.id, text: a.text });
   return out;
 }
-module.exports = { TABLE, RULES, looksSecret, keep, obsidianPick, nameFits, parseJsonc, filtered, gitconfig, vscodeSettings, vscodeKeys, terminalSettings, claudeSettings, obsidianVaults, extensionList, reinstallList, checklist, validId, secretName, risky, plan };
+module.exports = { TABLE, RULES, looksSecret, hasUrlCredential, keep, obsidianPick, nameFits, parseJsonc, filtered, gitconfig, vscodeSettings, vscodeKeys, terminalSettings, claudeSettings, obsidianVaults, extensionList, reinstallList, checklist, validId, secretName, risky, plan };

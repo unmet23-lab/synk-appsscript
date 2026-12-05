@@ -500,8 +500,10 @@ const isId = s => typeof s === 'string' && /^[a-f0-9]{64}$/.test(s);
 // 복구 키 · 계정으로 잇는 두 목록에서 빼므로, 정리의 모든 길(매 회차 정리 · 다른 기기 판 정리 · 폴더 빼기 30일)은 그 판을 지울 판으로
 // 보지 못하고(정리는 목록에서 고른 번호만 forget한다), 고르는 자리(가장 새 확인된 판 · 폴더별 지킬 판 · 「지금 상태」 되살리기 · 파일
 // 골라 되살리기 · 되살리기 증명 · 대량 변경 비교)는 그 판을 고르지 않는다.
-const KNOWN_TAGS = new Set([APP, VERIFIED, 'pending', 'meta', 'partial', 'fill', 'movekit', 'recommended-verified-v1']);
-const KNOWN_TAG = /^(vault|run|fills):[a-f0-9-]{36}$/;
+// 비밀 열쇠 금고 판(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md 1장 3 · 4): `secret-vault`와 그 기기 꼬리표 `device:<기기 번호>`, 그 판을 여는
+// 복구 코드의 꼬리표 `key:<열쇠 번호 16자리>`를 단다(GA20).
+const KNOWN_TAGS = new Set([APP, VERIFIED, 'pending', 'meta', 'partial', 'fill', 'movekit', 'secret-vault', 'recommended-verified-v1']);
+const KNOWN_TAG = /^(?:(?:vault|run|fills):[a-f0-9-]{36}|device:[a-z0-9]{12}|key:[a-f0-9]{16})$/;
 const knownTags = s => Array.isArray(s?.tags) && s.tags.every(t => KNOWN_TAGS.has(t) || KNOWN_TAG.test(t));
 const json = s => JSON.parse(s.replace(/^\uFEFF/, ''));
 // Stream the pinned restic (31 MB) instead of reading it whole, and verify a
@@ -521,7 +523,7 @@ async function namedFolder(base, now) {
   throw new Error('되살린 파일을 놓을 새 폴더를 만들지 못했습니다.');
 }
 // Jobs whose failure is written apart from the backups' (lastError): a restore's, and 「새 PC로 옮겨 오기」's (4.6).
-const OWN_ERROR = { restore: 'lastRestoreError', move: 'lastMoveError' };
+const OWN_ERROR = { restore: 'lastRestoreError', move: 'lastMoveError', vault: 'lastSecretVaultError' };
 // 옮겨 오기 writes into a temporary file beside its final name (move-restore.cjs): one left by a move that stopped is
 // never backed up (4.6 — the next move removes it).
 const MOVE_TEMP = '~synk-*.part';
@@ -529,6 +531,202 @@ const MOVE_TEMP = '~synk-*.part';
 // 모으거나 저장하는 것을 막는다(2026-11-24 결정). Claude는 계정 폴더가 여럿일 수 있어 파일 이름으로 어디서든 뺀다.
 const AI_LOGIN_FILES = Object.freeze(['.credentials.json', '.codex/auth.json', '.gemini/oauth_creds.json']);
 const AI_LOGIN_EXCLUDES = Object.freeze(AI_LOGIN_FILES.flatMap(p => ['--iexclude', p]));
+/**
+ * AI_LOGIN_EXCLUDES and, when CODEX_HOME moves Codex's profile elsewhere, that profile's `auth.json` by its exact path (r3 GB4)
+ * — and, for a fill (`roots`), that same file through its drive's shadow-copy link (r4 GC1).
+ */
+function aiLoginExcludes(env = process.env, roots = null) {
+  const out = [...AI_LOGIN_EXCLUDES];
+  const home = env?.CODEX_HOME;
+  if (typeof home === 'string' && home && path.isAbsolute(home)) {
+    const auth = path.join(home, 'auth.json');
+    for (const p of [auth, ...(Array.isArray(roots) ? [linked(roots, auth)] : [])]) { const x = p && secretPathPattern(p); if (x && !out.includes(x)) out.push('--iexclude', x); }
+  }
+  return out;
+}
+/** The sign-in files by name (AI_LOGIN_FILES, matched at the end of any path) and CODEX_HOME's `auth.json` by its path (r4 GC1). */
+function aiLoginPaths(env = process.env) {
+  const home = env?.CODEX_HOME;
+  return { suffixes: [...AI_LOGIN_FILES], exact: typeof home === 'string' && home && path.isAbsolute(home) ? [path.resolve(home, 'auth.json')] : [] };
+}
+/** r5 GC2: the part of `real` under `srcReal`, both as the disk names them, compared in exact case; null when not under it. */
+function underReal(srcReal, real) {
+  const base = srcReal.endsWith(path.sep) ? srcReal : srcReal + path.sep;
+  return real.startsWith(base) && real.length > base.length ? real.slice(base.length) : null;
+}
+/**
+ * r5 GC1: CODEX_HOME's `auth.json` in every form restic may read it, like a sealed file (secretVaultPathForms): as written,
+ * as the disk names it (a `subst` drive seen through) and under each backup source whose real folder holds it; with
+ * `roots` (a fill) each of them through its drive's shadow-copy link too. { exact, canon, lines }.
+ */
+async function codexAuthForms(env = process.env, { sources = [], roots = null } = {}) {
+  const exact = new Set(), canon = new Set();
+  const [auth] = aiLoginPaths(env).exact;
+  if (auth) {
+    const { canonicalPath } = require('./recovery-code.cjs');
+    const real = await canonicalPath(auth);
+    exact.add(auth); exact.add(real); canon.add(real);
+    for (const s of Array.isArray(sources) ? sources : []) if (typeof s === 'string' && path.isAbsolute(s)) { const rel = underReal(await canonicalPath(s), real); if (rel) exact.add(path.join(path.resolve(s), rel)); }
+  }
+  const all = new Set(exact);
+  if (Array.isArray(roots)) for (const p of exact) { const l = linked(roots, p); if (l) all.add(l); }
+  return { exact, canon, lines: [...all].map(excludeFileLine).filter(Boolean) };
+}
+/**
+ * Whether a path a fill would ask for is a subscription sign-in file (r4 GC1): restic applies no exclude to a file named
+ * in `--files-from-raw` itself, so such a file is never put in that list — by AI_LOGIN_FILES, CODEX_HOME's `auth.json`,
+ * or the vault's own path rules (renamed `.claude*` · `.codex*` · `.gemini*` profile folders).
+ */
+function isAiLoginTarget(item, env = process.env) {
+  if (typeof item !== 'string' || !item) return false;
+  const { suffixes, exact } = aiLoginPaths(env);
+  const s = '/' + item.replace(/\\/g, '/').toLowerCase();
+  if (suffixes.some(x => s.endsWith('/' + x.toLowerCase()))) return true;
+  if (exact.some(p => sameFile(p, item))) return true;
+  return require('./secret-vault.cjs').isAiLoginPath(item, { env });
+}
+/**
+ * One line of a restic `--exclude-file` for one absolute path, or null (r4 GC2 · GC4). restic trims each line, skips `#`
+ * lines and expands `$VAR` in it, then matches it as a case-sensitive glob — so `$` is written `[$]`, a glob character is
+ * escaped (Windows: `[` → `[[]`; elsewhere `\*` `\?` `\[` `\\`), trailing white space is kept as `[ ]`, and a path that
+ * would start with `#` or `!`, holds a line break or names a drive root is refused.
+ */
+function excludeFileLine(p) {
+  if (typeof p !== 'string' || !p.trim() || /[\0\r\n]/.test(p) || !path.isAbsolute(p)) return null;
+  const abs = path.resolve(p);
+  if (path.parse(abs).root === abs || abs.replace(/^[A-Za-z]:/, '').includes(':')) return null;
+  let out;
+  if (process.platform === 'win32') { if (/[*?]/.test(abs)) return null; out = abs.replace(/[[$]/g, ch => `[${ch}]`); }
+  else out = abs.replace(/[\\*?[]/g, ch => '\\' + ch).replace(/\$/g, '[$]');
+  out = out.replace(/\s+$/, m => [...m].map(ch => `[${ch}]`).join(''));
+  return /^[#!]/.test(out) ? null : out;
+}
+/**
+ * Every way restic may name each sealed file (r4 GC2 · GC3): as written, as the disk really names it (canonicalPath: 8.3
+ * short names and `subst` drives seen through, the real case kept), and — for each backup source whose real folder holds
+ * that real file — the source as written joined with the file's real path under it (what restic reads: `subst X: C:\Work`,
+ * `X:\app\.env` sealed and `C:\Work` backed up gives `C:\Work\app\.env`). { exact, canon }: sets of paths, case kept.
+ */
+async function secretVaultPathForms(c, { sources = [] } = {}) {
+  const exact = new Set(), canon = new Set();
+  if (!secretVaultSealed(c)) return { exact, canon };
+  const { canonicalPath } = require('./recovery-code.cjs');
+  const srcs = [];
+  for (const s of Array.isArray(sources) ? sources : []) if (typeof s === 'string' && path.isAbsolute(s)) srcs.push({ src: path.resolve(s), real: await canonicalPath(s) });
+  for (const p of c.secretVaultPaths) {
+    if (secretPathPattern(p) === null) continue;
+    const abs = path.resolve(p), real = await canonicalPath(p);
+    exact.add(abs); exact.add(real); canon.add(real);
+    for (const { src, real: srcReal } of srcs) {
+      const rel = underReal(srcReal, real);
+      if (rel) exact.add(path.join(src, rel));
+    }
+  }
+  return { exact, canon };
+}
+/**
+ * The `--exclude-file` lines that leave the sealed files out of a plain backup or a fill (r4 GC2 · GC3 · GC4): every form
+ * secretVaultPathForms gives and, for a fill (`roots`), each of them through its drive's shadow-copy link. Exact case: a
+ * `.ENV` beside a sealed `.env` in a case-sensitive folder stays in the backup. [] while no vault is sealed.
+ */
+async function buildSecretExcludeLines(c, { sources = [], roots = null } = {}) {
+  const { exact } = await secretVaultPathForms(c, { sources });
+  const all = new Set(exact);
+  if (Array.isArray(roots)) for (const p of exact) { const l = linked(roots, p); if (l) all.add(l); }
+  return [...new Set([...all].map(excludeFileLine).filter(Boolean))];
+}
+// 비밀 열쇠 금고를 켠 설정(`secretVaultEnabled: true`)의 일반 백업은 금고에 담은 비밀 파일을 담지 않는다. 그 파일은 복구 코드로만 열리는
+// 금고에 따로 담겨, Google 봉투만으로 열리는 일반 백업에 겹쳐 남지 않는다(RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md 1장 2). 이 표시가
+// 없는 설정의 범위는 말없이 바꾸지 않는다.
+// - 금고를 켰는데 검증된 금고가 아직 없으면 일반 백업 자체를 멈춘다(SECRET_VAULT_NOT_SEALED, GA1): 그 사이의 일반 판에 .env와 SSH 열쇠가
+//   새로 들어가 Google 계정 복구로 열리는 일이 없게, 첫 금고를 먼저 저장해야 일반 백업이 이어진다.
+// - 금고가 저장된 뒤에는 `.env` · `.ssh/*` 같은 무늬 대신 금고에 실제로 담겨 검증된 파일 자리(`secretVaultPaths`, storeSecretVault가
+//   금고 안의 originalPath에서만 적는다)만 정확히 뺀다(GA2 · GA5 · GA6): 금고에 아직 넣지 않은 파일은 일반 백업에 그대로 남아 사본이
+//   어디에도 없는 일이 생기지 않는다.
+const secretVaultStored = c => c?.secretVaultEnabled === true && (c.secretVaultSaved === true || Boolean(c.lastSecretVault?.id));
+const secretVaultSealed = c => secretVaultStored(c) && Array.isArray(c.secretVaultPaths) && c.secretVaultPaths.some(p => secretPathPattern(p) !== null);
+/** One sealed secret file as an exclude pattern: absolute, resolved, not a drive root, no pattern characters left to widen it. */
+function secretPathPattern(p) {
+  if (typeof p !== 'string' || !p.trim() || /[\0\r\n]/.test(p) || !path.isAbsolute(p)) return null;
+  const abs = path.resolve(p);
+  if (path.parse(abs).root === abs || abs.replace(/^[A-Za-z]:/, '').includes(':')) return null;
+  if (process.platform === 'win32') return /[*?]/.test(abs) ? null : abs.replace(/\[/g, '[[]');
+  return abs.replace(/[\\*?[]/g, ch => '\\' + ch);
+}
+/** The plain backup's excludes: exactly the files the stored vault holds, nothing before one is stored. */
+function secretVaultExcludes(c) {
+  if (!secretVaultSealed(c)) return [];
+  return [...new Set(c.secretVaultPaths.map(secretPathPattern).filter(Boolean))].flatMap(p => ['--iexclude', p]);
+}
+/**
+ * The same files as a fill reads them (r3 GA1): a fill hands restic the paths through the helper's links to each drive's
+ * shadow copy (`linked`), so the exclude for a sealed file is its path through that link too — else a folder the partial
+ * snapshot could not read carries its `.env` into the fill.
+ */
+function secretVaultExcludesForRoots(c, roots) {
+  if (!secretVaultSealed(c)) return [];
+  return [...new Set(c.secretVaultPaths.map(p => linked(roots, p)).filter(Boolean).map(secretPathPattern).filter(Boolean))].flatMap(p => ['--iexclude', p]);
+}
+const sameFile = (a, b) => typeof a === 'string' && typeof b === 'string' && (process.platform === 'win32' ? path.resolve(a).toLowerCase() === path.resolve(b).toLowerCase() : path.resolve(a) === path.resolve(b));
+/** What a backup says while sealed files changed since the vault (r3 GA2 · Fable 축 1): the backup goes on, the person reseals. */
+function secretVaultStaleWarning(c) {
+  const s = c?.secretVaultEnabled === true ? c.secretVaultStale : null;
+  if (!s) return null;
+  const changed = Array.isArray(s.paths) ? s.paths.length : 0, unread = Array.isArray(s.unreadable) ? s.unreadable.length : 0;
+  return [changed ? `금고에 담은 비밀 파일 ${changed}개가 봉인한 뒤 바뀌었습니다. 바뀐 내용은 일반 백업에 담지 않으니, 복구 코드로 금고를 다시 저장해 주세요.` : '',
+    unread ? `금고에 담은 비밀 파일 ${unread}개는 다른 프로그램이 쓰고 있어 바뀌었는지 확인하지 못했습니다.` : ''].filter(Boolean).join(' ') || null;
+}
+/** What a backup says while the vault the settings point to is no longer in the repository (r3 GA3). */
+const secretVaultMissingWarning = c => c?.secretVaultEnabled === true && c.secretVaultMissing ? '저장해 둔 비밀 열쇠 금고를 백업 저장소에서 찾지 못했습니다. 복구 코드로 금고를 다시 저장해 주세요.' : null;
+/** Throws SECRET_VAULT_NOT_SEALED while the vault is on but no verified vault is stored yet (GA1). */
+function assertSecretVaultReady(c) {
+  if (c?.secretVaultEnabled === true && !secretVaultSealed(c)) {
+    throw Object.assign(new Error('비밀 열쇠 금고를 켜셨으니 첫 금고를 먼저 저장해 주세요. 그 전까지는 .env와 SSH 열쇠가 일반 백업에 들어가지 않도록 백업을 쉽니다.'), { code: 'SECRET_VAULT_NOT_SEALED' });
+  }
+}
+// 금고를 켜기 전에 만든 일반 판(GA7 · r3 GA4 · GB7 · Fable 축 2). 그 판이 사라진 때는 시계로 짐작하지 않고 정리(retain)가 실제로 본 것으로만
+// 적는다(`secretVaultPriorPlainGoneAt`): 처음 비밀을 뺀 판(`secretVaultExcludedSince`, 그 판의 restic 시각)보다 이른 이 기기의 일반 판이
+// 목록에 하나도 없을 때, 또는 남은 그 판을 forget과 prune이 모두 마쳤을 때다. 로컬 저장소는 prune이 끝난 때 사라진다.
+// 클라우드는 prune --max-repack-size 0이라 일부만 쓰이는 팩 속 조각이 기한 없이 남을 수 있어, 「지워졌다」고 말하지 않고 열쇠 교체가 확실한
+// 조치라고 안내한다. 경고는 열쇠를 바꿨다는 표시(`secretVaultKeysRotatedAt`)로만 걷힌다(클라우드는 그 판이 빠지고 B2 숨김 수명 30일이 지난 뒤).
+const PACK_RESIDUE_DAYS = 30;
+function secretVaultPriorPlainWarning(c, now = Date.now(), { isCloud } = {}) {
+  if (c?.secretVaultEnabled !== true) return null;
+  const cloud = isCloud ?? (c?.provider?.type === 'b2');
+  const t = v => { const n = Date.parse(v); return Number.isFinite(n) ? n : null; };
+  const enabledAt = t(c.secretVaultEnabledAt);
+  // The recorded one is pre-vault by how it was written; before the first excluding run the last backup is too (backups
+  // stop until a vault is sealed), as long as it is older than the switch.
+  const latest = c.secretVaultExcludedSince ? null : t(c.lastBackup?.at);
+  const plainAt = t(c.lastPlainBeforeVaultAt) ?? (latest !== null && (enabledAt === null || latest < enabledAt) ? latest : null);
+  if (plainAt === null) return null;
+  const rotatedAt = t(c.secretVaultKeysRotatedAt);
+  const keysRotated = rotatedAt !== null && rotatedAt >= plainAt;
+  // A prune still owed after a forget (r4 GC11 · GA2): the older snapshots are out of the list but their data is not.
+  const goneAt = c.secretVaultPrunePending === true ? null : t(c.secretVaultPriorPlainGoneAt);
+  const priorSnapshotsRemain = goneAt === null;
+  const base = { code: 'SECRET_VAULT_PRIOR_PLAIN', lastPlainBackupAt: new Date(plainAt).toISOString(), priorSnapshotsRemain, keysRotated, actionRequired: !keysRotated };
+  // r5 GC7: a local repository's older snapshots open with that repository and its recovery key, not a Google account.
+  const opener = cloud ? 'Google 계정 복구만으로도' : '로컬 저장소와 기존 복구 키로';
+  const remainMessage = keysRotated
+    ? `열쇠는 새로 바꾸셨습니다. 다만 금고를 켜기 전에 만든 백업이 지워질 때까지는 예전 .env와 SSH 열쇠가 그 백업 안에 남아 있어, ${opener} 읽을 수 있습니다.`
+    : `금고를 켜기 전에 만든 백업에는 .env와 SSH 열쇠가 그대로 들어 있어, 그 백업이 지워질 때까지는 ${opener} 읽을 수 있습니다. 지금 쓰는 SSH 열쇠와 API 키는 새로 발급해 바꿔 두시길 권합니다.`;
+  // Local (r4 GC11): restic's own prune may keep a pack that is only partly used (its 5% allowance), so a piece of an old
+  // .env can stay beside files still in use. Out of the list is never told as erased; replaced keys alone end it.
+  if (!cloud) {
+    if (!priorSnapshotsRemain && keysRotated) return null;
+    return { ...base, packResiduePossible: true, priorPlainExpiresAt: goneAt === null ? null : new Date(goneAt).toISOString(),
+      message: priorSnapshotsRemain ? remainMessage : '금고를 켜기 전의 백업은 목록에서 빠졌지만 백업 저장소 조각에는 더 남을 수 있습니다. 지금 쓰는 SSH 열쇠와 API 키를 새로 발급해 바꾸는 것이 확실한 조치입니다.' };
+  }
+  // Cloud: out of the list is not out of the storage — the earliest it could be gone is 30 days after (B2 hidden life).
+  const earliest = goneAt === null ? null : goneAt + PACK_RESIDUE_DAYS * DAY;
+  if (keysRotated && earliest !== null && now >= earliest) return null;
+  return { ...base, packResiduePossible: true, priorPlainExpiresAt: earliest === null ? null : new Date(earliest).toISOString(),
+    message: priorSnapshotsRemain ? remainMessage
+      : keysRotated
+        ? '열쇠는 새로 바꾸셨습니다. 금고를 켜기 전의 백업은 목록에서 빠졌고, 클라우드 저장소 조각에 남을 수 있는 예전 열쇠는 이제 쓸 수 없습니다.'
+        : '이전 백업은 목록에서 빠졌지만 클라우드 저장소 조각에는 더 남을 수 있습니다. 지금 쓰는 SSH 열쇠와 API 키를 새로 발급해 바꾸는 것이 확실한 조치입니다.' };
+}
 // 새로 시작한 백업이 빼는 폴더(STAGE1_DESIGN.md 4.17 「다시 만들 수 있는 폴더와 로그인 폴더 빼기」). 이 표시(`skipRebuildable`)가 있는
 // 설정 — 이 판부터 새로 시작한 클라우드 백업 — 에만 준다. 보호 중인 손님의 범위를 말없이 바꾸지 않는다.
 // - 다시 만들 수 있는 폴더: 캐시 표준 표식(CACHEDIR.TAG의 서명 줄까지, Rust target)이 든 폴더의 나머지와, 이름이 node_modules인 폴더.
@@ -594,6 +792,14 @@ const NO_REPOSITORY = 10, WRONG_PASSWORD = 12;
 function parseKit(text) {
   if (typeof text !== 'string' || Buffer.byteLength(text) > 65536) throw new Error('복구 키 파일을 읽을 수 없습니다.');
   const kit = json(text);
+  // 솔리오 복구 키트 (r4 GC6): the window's first look at a picked file lets the USB kit through — split or all-in-one —
+  // with its form, wrapped envelope, warning and header checked; the code itself is asked by importRecoveryKit.
+  const rc = require('./recovery-code.cjs');
+  if (kit?.format === rc.KIT_FORMAT) {
+    let parsed;
+    try { parsed = rc.parseRecoveryKit(text); } catch { throw new Error('솔리오 복구 키트가 올바르지 않습니다.'); }
+    return { format: rc.KIT_FORMAT, version: 1, type: 'b2', mode: parsed.kit.mode, repositoryId: parsed.kit.repositoryId, keyId: parsed.kit.keyId, envelopeGeneration: parsed.kit.envelopeGeneration, needsCode: parsed.needsCode };
+  }
   if (kit.format !== APP || !isId(kit.repositoryId) || !/^[a-f0-9-]{36}$/.test(kit.vaultId) || !/^[A-Za-z0-9_-]{43}$/.test(kit.password) || !((kit.version === 1 && kit.type === 'local') || (kit.version === 2 && kit.type === 'b2'))) throw new Error('이 앱에서 만든 복구 키 파일이 아닙니다.');
   if (kit.type === 'b2') {
     kit.provider = b2.provider(kit.provider, kit.vaultId);
@@ -682,6 +888,116 @@ class BackupEngine extends EventEmitter {
     try { const s = await fs.stat(path.join(this.stateDir, 'settings.json')); return `${s.size}:${s.mtimeMs}`; } catch { return null; }
   }
   async settingsStamp() { this.settingsKey = await this.settingsKeyNow(); }
+  /**
+   * The plain backup's secret excludes for this run — nothing more (r3 GA4): no setting is written here. The switch is
+   * noted only once a snapshot that left the sealed files out is confirmed (noteSecretVaultExcluded), so a run that fails
+   * notes nothing. Whether the run may start at all is assertSecretVaultReady's, called by the paths that make a backup.
+   */
+  secretVaultArgs() { return secretVaultExcludes(this.config); }
+  /** The excludes for a fill, through its shadow-copy link roots (r3 GA1): the sealed paths as written and as linked. */
+  secretVaultArgsForRoots(roots) { return [...secretVaultExcludes(this.config), ...secretVaultExcludesForRoots(this.config, roots)]; }
+  /** The --exclude-file lines for this run (r4 GC2 · GC3 · GC4): buildSecretExcludeLines over this engine's settings. */
+  secretExcludeLines({ sources = this.config?.sources || [], roots = null } = {}) { return buildSecretExcludeLines(this.config, { sources, roots }); }
+  /** Writes the run's exclude file beside the settings (never an existing one: `wx`); the caller removes it when restic is done. */
+  async writeExcludeFile(runTag, lines) {
+    const file = path.join(this.stateDir, `vault-exclude-${runTag.slice(4)}.list`);
+    await fs.writeFile(file, lines.join('\n') + '\n', { flag: 'wx' });
+    return file;
+  }
+  /**
+   * Whether a path a fill would ask for is a sealed file (r4 GC2 · GC3): the same file by one of the forms restic may name it
+   * (exact case), or by its real path. A `.ENV` beside a sealed `.env` in a case-sensitive folder is another file.
+   */
+  async vaultSealedMatcher({ sources = this.config?.sources || [] } = {}) {
+    const { exact, canon } = await secretVaultPathForms(this.config, { sources });
+    if (!exact.size) return async () => false;
+    const { canonicalPath } = require('./recovery-code.cjs');
+    return async item => typeof item === 'string' && path.isAbsolute(item) && (exact.has(path.resolve(item)) || canon.has(await canonicalPath(item)));
+  }
+  /**
+   * After a snapshot is confirmed (tagged partial or complete and listed back): with the vault on and this run's excludes
+   * applied, the first such snapshot notes the switch by its own number and restic time — and, when the last backup before
+   * this run was made before the vault was turned on, that one as the last plain backup (r3 GA4 · GB7). With the vault off
+   * every note of the switch goes, so turning it on again notes a new one.
+   */
+  noteSecretVaultExcluded(s, { applied, priorLastBackupAt }) {
+    const c = this.config;
+    if (c.secretVaultEnabled !== true) {
+      for (const k of ['secretVaultExcludedSince', 'secretVaultExcludedSnapshot', 'secretVaultEnabledAt', 'secretVaultPriorPlainGoneAt', 'secretVaultStale', 'secretVaultMissing', 'secretVaultExcludedIds']) delete c[k];
+      return;
+    }
+    if (!applied || !s?.time) return;
+    c.secretVaultEnabledAt ??= s.time;
+    if (!c.secretVaultExcludedSince) {
+      if (!c.lastPlainBeforeVaultAt && priorLastBackupAt && Date.parse(priorLastBackupAt) <= Date.parse(c.secretVaultEnabledAt)) c.lastPlainBeforeVaultAt = priorLastBackupAt;
+      c.secretVaultExcludedSince = s.time;
+      c.secretVaultExcludedSnapshot = { id: s.id, at: s.time };
+      // r6 GA4: a fill that came first has already noted its number — kept, this one added after it.
+      if (!Array.isArray(c.secretVaultExcludedIds)) c.secretVaultExcludedIds = [];
+    }
+    this.noteExcludedId(s.id);
+  }
+  /** r5 GC4: the snapshots that left the sealed files out, by number — what cleanup tells the older plain ones by, whatever the clock said. */
+  noteExcludedId(id) {
+    // r6 GA4: a fill right after the first seal, before any plain backup noted the switch, starts the list itself.
+    if (!Array.isArray(this.config.secretVaultExcludedIds)) this.config.secretVaultExcludedIds = [];
+    const ids = this.config.secretVaultExcludedIds;
+    if (Array.isArray(ids) && typeof id === 'string' && id && !ids.includes(id)) ids.push(id);
+  }
+  /**
+   * Right before a backup or a fill reads the work folders (r3 GA2 · Fable 축 1): each sealed file on the disk against its
+   * sealed sha256. A file gone is fine (the vault holds it); a file that became a link or anything but a file, or whose
+   * bytes differ, is changed (`paths`); one that cannot be read (EACCES, EBUSY …) is unconfirmed (`unreadable`). A vault
+   * stored before `sealedFiles` was noted (r1 ~ r3) counts every sealed path as changed. The backup is never stopped for it:
+   * the sealed paths stay left out, `secretVaultStale` says so with the time it was first seen, and the backup's warning
+   * asks for a new seal (the new bytes are in no backup until then — a limit the design names).
+   */
+  async checkSecretVaultStale() {
+    const c = this.config;
+    if (!secretVaultSealed(c)) { if (c && c.secretVaultStale) c.secretVaultStale = null; return null; }
+    const files = Array.isArray(c.lastSecretVault?.sealedFiles) ? c.lastSecretVault.sealedFiles.filter(f => f && typeof f.path === 'string' && path.isAbsolute(f.path) && typeof f.sha256 === 'string') : [];
+    const paths = [], unreadable = [];
+    if (!files.length) paths.push(...c.secretVaultPaths.filter(p => typeof p === 'string' && path.isAbsolute(p)).map(p => path.resolve(p)));
+    for (const { path: p, sha256 } of files) {
+      let now;
+      try { now = await require('./secret-vault.cjs').fileNow(p); } catch { unreadable.push(p); continue; }
+      if (now.gone) continue;
+      if (now.linked || now.sha256 !== sha256) paths.push(p);
+    }
+    c.secretVaultStale = paths.length || unreadable.length ? { paths, unreadable, since: c.secretVaultStale?.since || new Date(this.now()).toISOString() } : null;
+    return c.secretVaultStale;
+  }
+  /** Stores a sealed vault as one of this engine's jobs (Fable 축 1-5 · r3 GB2): never beside a running backup or a settings write. */
+  async storeSecretVault(opts = {}) {
+    if (this.config?.mode !== 'backup' || this.config.readOnly || !this.config.repositoryId) throw Object.assign(new Error('백업용 연결에서만 비밀 열쇠 금고를 저장할 수 있습니다.'), { code: 'NOT_BACKUP' });
+    // The same holds as a backup (r4 GC5): a server restore, a move to another PC, the account's restore or over-quota hold,
+    // a missing credential or recovery — nothing is written to the repository then. The vault's own seal check is not here.
+    return this.operation('vault', () => { this.assertBackupReady(); return require('./secret-vault.cjs').storeSecretVaultBody(this, opts); });
+  }
+  /** Turns the secret vault on, noting when (GA7); backups wait for the first stored vault from here (GA1). */
+  async enableSecretVault() {
+    if (this.job || this.stopping) throw new Error('진행 중인 작업이 끝난 뒤 변경해 주세요.');
+    if (this.config.secretVaultEnabled !== true) {
+      // r5 GC3: settings that could not be written are put back, so turning it on again really writes them.
+      const keys = ['secretVaultEnabled', 'secretVaultEnabledAt', 'lastPlainBeforeVaultAt', 'secretVaultExcludedSince', 'secretVaultExcludedSnapshot', 'secretVaultPriorPlainGoneAt', 'secretVaultExcludedIds'];
+      const before = Object.fromEntries(keys.filter(k => Object.prototype.hasOwnProperty.call(this.config, k)).map(k => [k, this.config[k]]));
+      this.config.secretVaultEnabled = true;
+      this.config.secretVaultEnabledAt = new Date(this.now()).toISOString();
+      if (this.config.lastBackup?.at) this.config.lastPlainBeforeVaultAt = this.config.lastBackup.at;
+      for (const k of ['secretVaultExcludedSince', 'secretVaultExcludedSnapshot', 'secretVaultPriorPlainGoneAt', 'secretVaultExcludedIds']) delete this.config[k];
+      try { await this.save(); } catch (e) {
+        for (const k of keys) { if (Object.prototype.hasOwnProperty.call(before, k)) this.config[k] = before[k]; else delete this.config[k]; }
+        throw e;
+      }
+    }
+    return this.getState();
+  }
+  /** The person says the SSH keys and API keys were reissued: 「키 교체 완료」 only — the older snapshots' warning stays until they expire. */
+  async markSecretVaultKeysRotated() {
+    this.config.secretVaultKeysRotatedAt = new Date(this.now()).toISOString();
+    await this.save();
+    return this.getState();
+  }
   getState() {
     const c = this.config;
     const timing = schedule(c, this.intervalMs, this.now(), this.lastAttempt);
@@ -692,6 +1008,8 @@ class BackupEngine extends EventEmitter {
       recoverySaved: this.hasRecovery(), manualRecoverySaved: c?.recoverySaved || false, readOnly: !!c?.readOnly, automatic: c?.automatic || false, lastBackup: c?.lastBackup || null, lastPartial: c?.lastPartial || null, lastFill: c?.lastFill || null, leftOutNames: c?.leftOutNames || null, missingSources: c?.missingSources || [],
       removedSources: (c?.removedSources || []).map(r => ({ path: r.path, at: r.at, until: new Date(Date.parse(r.since ?? r.at) + REMOVED_KEEP).toISOString() })),
       lastRestore: c?.lastRestore || null, lastRestoreError: c?.lastRestoreError || null, lastMoveError: c?.lastMoveError || null, moveKit: c?.moveKit || null, health: c?.health || null, lastError: c?.lastError || null, movedTo: c?.movedTo || null, nextSources: c?.nextSources || [],
+      secretVaultPriorPlain: secretVaultPriorPlainWarning(c, this.now(), { isCloud: this.isCloud() }), lastSecretVault: c?.lastSecretVault || null,
+      secretVaultStale: c?.secretVaultStale || null, secretVaultMissing: c?.secretVaultMissing || null, lastSecretVaultError: c?.lastSecretVaultError || null,
       lastSelectedRestore: c?.lastSelectedRestore || null, lastSelectedRestoreError: c?.lastSelectedRestoreError || null,
       pausedUntil: c?.pausedUntil || null, lastAttemptAt: c?.lastAttemptAt || null, nextBackupAt: timing.nextBackupAt, clockHold: timing.clockHold,
       lastProbe: c?.lastProbe || null, probeHold: c?.probeHold || null, massHold: c?.massHold || null, protectRun: c?.protectRun || null, startupWarning: c?.startupWarning || null,
@@ -738,6 +1056,8 @@ class BackupEngine extends EventEmitter {
   async save() { await atomic(path.join(this.stateDir, 'settings.json'), JSON.stringify(this.config, null, 2)); await this.settingsStamp(); this.emitState(); }
   async recoverCredential(text, credentials = this.cloudCredentials) {
     const kit = parseKit(text);
+    // A USB recovery kit opens a new restore-only connection (importRecoveryKit), never this one's credential (r4 GC6).
+    if (kit.format !== APP) throw new Error('현재 설정에 맞는 복구 키가 아닙니다.');
     if (!this.config?.repositoryId || kit.repositoryId !== this.config.repositoryId || kit.vaultId !== this.config.vaultId) throw new Error('현재 설정에 맞는 복구 키가 아닙니다.');
     if (kit.type !== this.providerType || (this.isCloud() && kit.repository !== this.config.repository)) throw new Error('다른 종류의 백업 복구 키입니다.');
     if (!this.isCloud()) await directory(this.config.repository);
@@ -784,7 +1104,7 @@ class BackupEngine extends EventEmitter {
       // Failing now: a stop that comes while this is written can no longer change it (카본 끝판 A2).
       if (this.job) this.job.final = true;
       if (this.config && OWN_ERROR[kind]) {
-        const code = cancelled ? 'CANCELED' : e.exitCode === 11 ? 'BUSY' : typeof e.code === 'string' && /^[A-Z][A-Z_]{1,31}$/.test(e.code) ? e.code : kind === 'move' ? 'MOVE_FAILED' : 'RESTORE_FAILED';
+        const code = cancelled ? 'CANCELED' : e.exitCode === 11 ? 'BUSY' : typeof e.code === 'string' && /^[A-Z][A-Z_]{1,31}$/.test(e.code) ? e.code : kind === 'move' ? 'MOVE_FAILED' : kind === 'vault' ? 'VAULT_FAILED' : 'RESTORE_FAILED';
         this.config[OWN_ERROR[kind]] = { code, at: new Date(this.now()).toISOString(), ...(typeof e.restorePath === 'string' ? { path: e.restorePath } : {}), ...(note.named === true ? { named: true } : {}), ...(typeof note.from === 'string' ? { from: note.from } : {}),
           // 「지워지기 전으로 되살리기」가 받으려던 범위(화면 세션 E31).
           ...(note.mass ? { mass: note.mass } : {}) };
@@ -1001,9 +1321,22 @@ class BackupEngine extends EventEmitter {
       return this.getState();
     });
   }
-  async importRecoveryKit({ text, repository, credentials, readOnly = false }) {
+  /**
+   * Opens a repository from a recovery key file. Two kinds come here: the app's own key file (`solo-work-backup-v1`, parseKit)
+   * and the USB recovery kit (`synk-recovery-kit`, r3 GA12). The kit's wrapped envelope opens with the paper recovery code
+   * (an all-in-one kit carries it), and the envelope holds the repository, its password and its read key: the connection
+   * is always restore-only (`readOnly` and `credentials` handed in are not used), through the same work as
+   * importRepository. The code, its normalized form and the envelope's secrets are kept out of every message
+   * (transientSecrets); none of them is written to any setting. A kit whose read key B2 no longer accepts is told as
+   * STALE_RECOVERY_KIT.
+   */
+  async importRecoveryKit({ text, repository, credentials, recoveryCode, readOnly = false }) {
     return this.operation('import', async () => {
       if (this.config) throw new Error('기존 설정을 덮어쓸 수 없습니다.');
+      let format = null;
+      try { format = typeof text === 'string' ? json(text)?.format : null; } catch { format = null; }
+      // The window may hand the paper code in with the read key fields (r4 GC6).
+      if (format === require('./recovery-code.cjs').KIT_FORMAT) return this.importUsbRecoveryKit({ text, recoveryCode: recoveryCode ?? credentials?.recoveryCode });
       const kit = parseKit(text);
       this.transientSecrets = [kit.password, credentials?.keyId, credentials?.applicationKey];
       if (kit.type !== this.providerType) throw new Error('복구 키와 맞는 로컬·클라우드 탭을 선택해 주세요.');
@@ -1030,12 +1363,40 @@ class BackupEngine extends EventEmitter {
   // A new PC opens the customer repository from the account envelope (v3) with the customer read key: restore only,
   // reading the device whose complete backup is newest, until this PC takes the write seat (becomeWriter).
   async importRepository({ repository, repositoryId, password, credentials }) {
-    return this.operation('import', async () => {
+    return this.operation('import', () => this.importCustomerRepositoryBody({ repository, repositoryId, password, credentials }));
+  }
+  /** The USB recovery kit's part of importRecoveryKit, inside its job (r3 GA12 · Fable 축 2). */
+  async importUsbRecoveryKit({ text, recoveryCode }) {
+    const rc = require('./recovery-code.cjs');
+    if (!this.isCloud()) throw new Error('클라우드 프로필에서 연결해 주세요.');
+    const keep = v => { if (typeof v === 'string' && v) this.transientSecrets.push(v); };
+    const normalized = v => { try { return rc.normalizeRecoveryCode(v); } catch { return null; } };
+    keep(recoveryCode); keep(normalized(recoveryCode));
+    // An all-in-one kit carries its own code: kept out of messages the same way.
+    try { const inKit = json(text)?.recoveryCode; keep(inKit); keep(normalized(inKit)); } catch { /* parseRecoveryKit says what is wrong */ }
+    const parsed = rc.parseRecoveryKit(text, { recoveryCode });
+    if (parsed.needsCode) throw Object.assign(new Error('종이에 적어 둔 복구 코드를 함께 입력해 주세요.'), { code: 'RECOVERY_CODE_REQUIRED' });
+    const envelope = parsed.envelope;
+    keep(envelope.password); keep(envelope.readKey.keyId); keep(envelope.readKey.applicationKey);
+    try {
+      // A vault stored before the first plain backup is enough to connect (r4 GC7): the kit exists to bring it back.
+      return await this.importCustomerRepositoryBody({ repository: envelope.repository, repositoryId: envelope.repositoryId, password: envelope.password, credentials: envelope.readKey, allowVaultOnly: true });
+    } catch (e) {
+      const said = `${e?.message || ''} ${e?.stderr || ''}`;
+      if (/\b401\b|unauthori[sz]ed|bad_auth_token|bad_bearer_token|expired_auth_token|invalid (?:application )?key|access denied/i.test(said)) {
+        throw Object.assign(new Error('키트가 예전 세대의 것이거나 복구 키가 만료되었습니다. 최신 복구 키트를 사용해 주세요.'), { code: 'STALE_RECOVERY_KIT', exitCode: e?.exitCode });
+      }
+      throw e;
+    }
+  }
+  /** importRepository's work, shared with the USB recovery kit (no job of its own: the caller's job holds the engine). */
+  async importCustomerRepositoryBody({ repository, repositoryId, password, credentials, allowVaultOnly = false }) {
+    {
       if (!this.isCloud()) throw new Error('클라우드 프로필에서 연결해 주세요.');
       if (this.config) throw new Error('기존 설정을 덮어쓸 수 없습니다.');
       if (!repository || typeof repository !== 'object' || !b2.customerRepository(repository.prefix) || !isId(repositoryId) || typeof password !== 'string' || !/^[A-Za-z0-9_-]{43}$/.test(password)) throw new Error('계정의 백업 정보를 확인할 수 없습니다.');
       const key = b2.credentials(credentials);
-      this.transientSecrets = [password, key.keyId, key.applicationKey];
+      this.transientSecrets.push(password, key.keyId, key.applicationKey);
       const vaultId = customerVault(repository.prefix);
       const provider = b2.provider({ endpoint: repository.endpoint, bucket: repository.bucket, prefix: repository.prefix }, vaultId), target = b2.repository(provider, vaultId);
       const options = { repository: target, password, provider, credentials: key, timeoutMs: 60000, readOnly: true };
@@ -1043,13 +1404,21 @@ class BackupEngine extends EventEmitter {
       if (info.id !== repositoryId) throw new Error('계정에 적힌 저장소와 연결한 저장소가 다릅니다.');
       const list = json(await this.run(['snapshots', '--json', '--tag', `${APP},vault:${vaultId},${VERIFIED}`], options));
       if (!Array.isArray(list)) throw new Error('백업 목록을 읽지 못했습니다.');
-      const latest = list.filter(s => isId(s.id) && DEVICE.test(s.hostname || '') && s.tags?.includes(VERIFIED) && s.tags.includes(APP) && s.tags.includes(`vault:${vaultId}`) && Number.isFinite(Date.parse(s.time)) && knownTags(s)).sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0];
-      if (!latest) throw new Error('완료된 백업이 없습니다. 원래 PC에서 백업을 완료해 주세요.');
+      const newest = (items, tag) => items.filter(s => isId(s.id) && DEVICE.test(s.hostname || '') && s.tags?.includes(tag) && s.tags.includes(APP) && s.tags.includes(`vault:${vaultId}`) && Number.isFinite(Date.parse(s.time)) && knownTags(s)).sort((a, b) => Date.parse(b.time) - Date.parse(a.time))[0];
+      const latest = newest(list, VERIFIED);
+      // No complete backup yet: the USB kit may still connect to a stored secret vault alone (r4 GC7), restore-only.
+      let vaultSnap = null;
+      if (!latest && allowVaultOnly === true) {
+        const vaults = json(await this.run(['snapshots', '--json', '--tag', `${APP},vault:${vaultId},secret-vault`], options));
+        if (Array.isArray(vaults)) vaultSnap = newest(vaults, 'secret-vault') || null;
+      }
+      if (!latest && !vaultSnap) throw new Error('완료된 백업이 없습니다. 원래 PC에서 백업을 완료해 주세요.');
       await this.storeCredential(password, key);
       this.secret = password; this.cloudCredentials = key;
-      this.config = { schema: 1, mode: 'restore', readOnly: true, provider, vaultId, host: latest.hostname, repository: target, repositoryId: info.id, sources: [], automatic: false, recoverySaved: true, lastBackup: { id: latest.id, at: latest.time, files: latest.summary?.total_files_processed || 0, bytes: latest.summary?.total_bytes_processed || 0 }, health: null, warning: '복구 전용 연결입니다. 이 저장소의 백업을 지우거나 자동 백업하지 않습니다.' };
+      const lastBackup = latest ? { id: latest.id, at: latest.time, files: latest.summary?.total_files_processed || 0, bytes: latest.summary?.total_bytes_processed || 0 } : null;
+      this.config = { schema: 1, mode: 'restore', readOnly: true, provider, vaultId, host: (latest || vaultSnap).hostname, repository: target, repositoryId: info.id, sources: [], automatic: false, recoverySaved: true, lastBackup, health: null, warning: latest ? '복구 전용 연결입니다. 이 저장소의 백업을 지우거나 자동 백업하지 않습니다.' : '복구 전용 연결입니다. 아직 완료된 백업은 없고, 저장해 둔 비밀 열쇠 금고만 되살릴 수 있습니다.' };
       await this.save(); return this.getState();
-    });
+    }
   }
   // This PC took the write seat (STAGE1_DESIGN.md 4.6): the restore-only connection to the customer repository becomes
   // this device's backup of it. Its own backups carry its own device number; the old device's stay as they are.
@@ -1178,6 +1547,8 @@ class BackupEngine extends EventEmitter {
     if (this.accountHold === 'over-quota') throw Object.assign(new Error('백업 용량을 넘어 새 백업을 쉽니다. 백업할 폴더를 줄여 주세요.'), { code: 'OVER_QUOTA' });
     if (!this.secret) throw new Error('저장된 인증 정보를 다시 연결해 주세요.');
     if (!this.hasRecovery()) throw new Error('복구 키를 먼저 저장한 뒤 백업을 시작해 주세요.');
+    // The vault's own check is not here (r3 GA5): a sample restore, a pause or a resume makes no backup. The paths that
+    // do (protectNow, backupWithCheckpoint, backupBody, fillBody) call assertSecretVaultReady themselves.
   }
   async pauseAutomatic(minutes) {
     if (this.job || this.stopping) throw new Error('진행 중인 작업이 끝난 뒤 변경해 주세요.');
@@ -1230,7 +1601,7 @@ class BackupEngine extends EventEmitter {
     });
   }
   async protectNow({ registerStartup, handoffSignal = this.hostEndSignal } = {}) {
-    this.assertBackupReady();
+    this.assertBackupReady(); assertSecretVaultReady(this.config);
     return this.operation('protect', async () => {
       this.stage('보호 시작 전 연결과 작업 폴더 확인 중');
       await this.identity();
@@ -1262,7 +1633,7 @@ class BackupEngine extends EventEmitter {
     return this.operation('backup', () => this.backupWithCheckpoint(this.hostEndSignal, resumeHandoff));
   }
   async backupWithCheckpoint(signal, resumeHandoff = true) {
-    this.assertBackupReady();
+    this.assertBackupReady(); assertSecretVaultReady(this.config);
     const c = this.config;
     let prior = c.firstBackupCheckpoint;
     if (!prior && (!signal || c.lastBackup)) return this.backupBody();
@@ -1345,12 +1716,22 @@ class BackupEngine extends EventEmitter {
     return this.getState();
   }
   async backupBody({ runId, parent } = {}) {
-      this.assertBackupReady();
+      this.assertBackupReady(); assertSecretVaultReady(this.config);
+      // The last backup before this run, taken before anything changes it: the last plain one when this run is the first to
+      // leave the sealed files out (noteSecretVaultExcluded, r3 GA4).
+      const priorLastBackupAt = this.config.lastBackup?.at || null;
       this.lastAttempt = this.now();
       this.config.lastAttemptAt = new Date(this.lastAttempt).toISOString(); await this.save();
       await this.identity();
       const { present, missing } = await this.sourcesNow();
       const runTag = `run:${runId || crypto.randomUUID()}`;
+      // Sealed files changed since the vault are told, never a reason to stop (r3 GA2 · Fable 축 1); they stay left out.
+      // They go to restic in a temporary --exclude-file (r4 GC2 · GC3 · GC4): exact case, every way restic may name them,
+      // and no command line long enough to stop the backup however many files the vault holds.
+      const vaultLines = await this.secretExcludeLines({ sources: present });
+      const vaultApplied = vaultLines.length > 0;
+      if (vaultApplied) await this.checkSecretVaultStale();
+      const vaultWarning = () => [secretVaultStaleWarning(this.config), secretVaultMissingWarning(this.config)].filter(Boolean).join(' ') || null;
       this.stage('작업 파일 백업 중');
       // OneDrive online-only files would be downloaded by reading them; OneDrive keeps them (4.2 step 7, review GA1).
       // Exit 3 (some files could not be read) still saves the snapshot. With the list U of what was not read, it is kept
@@ -1369,10 +1750,14 @@ class BackupEngine extends EventEmitter {
         if (item !== null && oddName(item)) read.add(item);
         if (item !== null && unreadable.length < UNREADABLE_MAX) unreadable.push(item); else cut = true;
       };
+      // r5 GC1: CODEX_HOME's auth.json as each backed-up folder reads it (a subst drive seen through) goes in the same file.
+      const loginLines = (await codexAuthForms(process.env, { sources: present })).lines;
+      const excludeFile = vaultApplied || loginLines.length ? await this.writeExcludeFile(runTag, [...vaultLines, ...loginLines]) : null;
       try {
-        await this.run(['backup', '--json', ...(parent ? ['--parent', parent] : []), ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...AI_LOGIN_EXCLUDES, ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present],
+        await this.run(['backup', '--json', ...(parent ? ['--parent', parent] : []), ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...aiLoginExcludes(), ...(excludeFile ? ['--exclude-file', excludeFile] : []), ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`, '--', ...present],
           { onErrorItem, onErrorOther, interruptible: true });
       } catch (e) {
+        if (excludeFile) await fs.rm(excludeFile, { force: true }).catch(() => {});
         if (e.exitCode !== 3 || !unreadable.length) throw e;
         partial = true;
         // 새로 시작한 백업이 담지 않는 폴더의 목록을 restic이 열지 못한 것은 빠뜨린 것이 아니다(4.17) — 그것만이면 완료다. 하나라도 다른 것이
@@ -1387,6 +1772,7 @@ class BackupEngine extends EventEmitter {
           if (blind) cut = true;
         }
       }
+      if (excludeFile) await fs.rm(excludeFile, { force: true }).catch(() => {});
       for (const item of read) odd.delete(item);
       const pending = await this.snapshots([runTag, 'pending']);
       if (pending.length !== 1) throw new Error('새 백업을 정확하게 확인하지 못했습니다. 이전 정상 백업은 유지됩니다.');
@@ -1414,6 +1800,8 @@ class BackupEngine extends EventEmitter {
         const marked = await this.snapshots([runTag, 'partial']);
         if (marked.length !== 1) throw new Error('부분 백업 기록을 확인하지 못했습니다.');
         const s = marked[0];
+        // A partial snapshot left the sealed files out too: confirmed now, it may note the switch (r3 GA4 · Fable 축 2).
+        this.noteSecretVaultExcluded(s, { applied: vaultApplied, priorLastBackupAt });
         this.config.lastPartial = { id: s.id, at: s.time, unreadable: unreadable.length, cut, files: s.summary?.total_files_processed || 0, bytes: s.summary?.total_bytes_processed || 0,
           // The drives a file another program holds is on: the ones a fill asks the helper to copy (4.2 「도우미」).
           volumes: await lockedVolumes(unreadable) };
@@ -1424,7 +1812,7 @@ class BackupEngine extends EventEmitter {
         }
         this.lastSummary = s.summary || null; this.lastRun = 'partial';
         // No promise that an earlier backup holds them: a file made since the last complete one is in none (GPT GA2).
-        const warn = () => [vague ? '이번 백업에서 읽지 못한 것이 무엇인지 다 확인하지 못했습니다. 다음 백업에서 다시 확인합니다.' : `다른 프로그램이 쓰는 중인 파일 ${unreadable.length}${cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.`, oddWarning(this.config.leftOutNames), missingWarning(missing)].filter(Boolean).join(' ');
+        const warn = () => [vague ? '이번 백업에서 읽지 못한 것이 무엇인지 다 확인하지 못했습니다. 다음 백업에서 다시 확인합니다.' : `다른 프로그램이 쓰는 중인 파일 ${unreadable.length}${cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.`, oddWarning(this.config.leftOutNames), missingWarning(missing), vaultWarning()].filter(Boolean).join(' ');
         // Written down before the walk, which may take minutes (설계 검토 F7), with the names as known so far (r2 GA1).
         await this.recordSnapshotNames(s, present, odd, oddCut, warn);
       } else {
@@ -1433,11 +1821,12 @@ class BackupEngine extends EventEmitter {
         const promoted = await this.snapshots([runTag, VERIFIED]);
         if (promoted.length !== 1) throw new Error('백업 완료 기록을 확인하지 못했습니다.');
         const s = promoted[0];
+        this.noteSecretVaultExcluded(s, { applied: vaultApplied, priorLastBackupAt });
         this.config.lastBackup = { id: s.id, at: s.time, files: s.summary?.total_files_processed || 0, bytes: s.summary?.total_bytes_processed || 0 };
         if (runId && this.config.firstBackupCheckpoint?.runId === runId) this.config.firstBackupCheckpoint.snapshotId = s.id;
         this.config.lastPartial = null;
         this.lastSummary = s.summary || null; this.lastRun = 'complete';
-        const warn = () => [oddWarning(this.config.leftOutNames), missingWarning(missing)].filter(Boolean).join(' ') || null;
+        const warn = () => [oddWarning(this.config.leftOutNames), missingWarning(missing), vaultWarning()].filter(Boolean).join(' ') || null;
         await this.recordSnapshotNames(s, present, odd, oddCut, warn);
       }
       return this.finishBackup();
@@ -1735,6 +2124,8 @@ class BackupEngine extends EventEmitter {
     if (!p?.volumes?.length || c.mode !== 'backup' || c.readOnly) return null;
     // A run that rests (server restore, moved seat, the status this run read) asks no fill either (GPT runstatus GA1).
     if (c.serverRestore || c.movedTo || this.accountHold) return null;
+    // r5 GC5: the vault on and no first seal yet — no fill is asked, and none is noted as tried.
+    if (c.secretVaultEnabled === true && !secretVaultSealed(c)) return null;
     if (f && (f.partial === p.id || now - Date.parse(f.at) < FILL_SPACING)) return null;
     return p.volumes;
   }
@@ -1748,6 +2139,8 @@ class BackupEngine extends EventEmitter {
       try { return await this.fillBody(links); }
       catch (e) {
         if (e.message === 'FILL_INPUT') throw e;
+        // r5 GC5: waiting for the first seal is not a failed fill — the partial snapshot stays to be filled once it is sealed.
+        if (e.code === 'SECRET_VAULT_NOT_SEALED') return { outcome: 'skipped', reason: 'vault-not-sealed' };
         const p = this.config.lastPartial, busy = e.exitCode === 11;
         if (p && !busy) { this.config.lastFill = { at: new Date(this.now()).toISOString(), partial: p.id, id: null, outcome: 'failed', exitCode: e.exitCode ?? null }; await this.save().catch(() => {}); }
         return { outcome: busy ? 'busy' : 'failed', exitCode: e.exitCode ?? null };
@@ -1755,7 +2148,7 @@ class BackupEngine extends EventEmitter {
     });
   }
   async fillBody(links) {
-    this.assertBackupReady();
+    this.assertBackupReady(); assertSecretVaultReady(this.config);
     if (!Array.isArray(links) || links.length > 26 || links.some(l => !l || typeof l.volume !== 'string' || !/^[A-Z]:$/.test(l.volume) || typeof l.root !== 'string' || !/^[A-Za-z]:\\[^<>"|?*\0]+$/.test(l.root) || l.root.length > 1024)
       || new Set(links.map(l => l.volume)).size !== links.length) throw new Error('FILL_INPUT');
     const p = this.config.lastPartial, started = this.now();
@@ -1773,25 +2166,51 @@ class BackupEngine extends EventEmitter {
     // What it could not read, through the link of its drive. A path gone since — not in the shadow copy either — is
     // not asked: a restore then takes it from the earlier backups as before.
     const asked = [], targets = [];
+    // A sealed secret file is never asked again (r3 GA1): it is in the vault, and it would go into the fill in the clear —
+    // judged by its real path, exact case (r4 GC3). A subscription sign-in file is never asked either (r4 GC1): restic
+    // applies no exclude to a file named in the list itself.
+    const sealed = secretVaultSealed(this.config) ? this.config.secretVaultPaths : [];
+    const isVaultSealedPath = await this.vaultSealedMatcher();
+    // r5 GC1: CODEX_HOME's auth.json by every form a backed-up folder reads it, and by its real path.
+    const codex = await codexAuthForms(process.env, { sources: this.config?.sources || [], roots });
+    const { canonicalPath } = require('./recovery-code.cjs');
+    const isCodexAuth = async item => typeof item === 'string' && path.isAbsolute(item) && (codex.exact.has(path.resolve(item)) || (codex.canon.size > 0 && codex.canon.has(await canonicalPath(item))));
+    let skippedVault = 0, skippedLeftOut = 0;
     for (const item of list.unreadable) {
+      if (isAiLoginTarget(item) || await isCodexAuth(item)) { skippedLeftOut++; continue; }
+      if (await isVaultSealedPath(item)) { skippedVault++; continue; }
       const mapped = linked(roots, item);
       if (!mapped) continue;
       if (this.config.skipRebuildable === true && (inSkippedDir(mapped) || await leftOutFolder(mapped))) continue;
       try { await fs.lstat(mapped); } catch (e) { if (e.code === 'ENOENT' || e.code === 'ENOTDIR') continue; }
       asked.push(item); targets.push(mapped);
     }
-    if (!targets.length) { await attempt({ id: null, outcome: 'nothing' }); return { outcome: 'skipped', reason: 'nothing' }; }
+    if (!targets.length) {
+      // r5 GC6: a file now sealed is no longer told as one the next backup will hold.
+      if (skippedVault > 0) {
+        const left = Math.max(0, list.unreadable.length - skippedVault - skippedLeftOut);
+        this.config.warning = [left > 0 ? `다른 프로그램이 쓰는 중인 파일 ${left}${list.cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.` : '', oddWarning(this.config.leftOutNames), missingWarning(this.config.missingSources || []), secretVaultStaleWarning(this.config), secretVaultMissingWarning(this.config)].filter(Boolean).join(' ') || null;
+      }
+      await attempt({ id: null, outcome: 'nothing' }); return { outcome: 'skipped', reason: 'nothing' };
+    }
     const runTag = `run:${crypto.randomUUID()}`;
     const listFile = path.join(this.stateDir, `fill-${runTag.slice(4)}.list`);
     const failedAt = []; let failedCut = false;
     this.stage('다른 프로그램이 쓰던 파일을 담는 중');
     // Each path ends in NUL, the last one too: restic 0.19.1 refuses a list without the trailing zero byte (exit 1).
+    // Sealed files changed since the vault are told here too, never a reason to stop (r3 GA2).
+    if (sealed.length) await this.checkSecretVaultStale();
+    // The sealed paths as written, as the disk names them and through the shadow-copy links, in an exclude file: a folder
+    // asked again keeps its .env out (r3 GA1 · r4 GC2 · GC4); CODEX_HOME's auth.json through its link too (r4 GC1).
+    const vaultLines = await this.secretExcludeLines({ roots });
     await fs.writeFile(listFile, targets.map(t => t + '\0').join(''), { flag: 'wx' });
+    let excludeFile = null;
     try {
-      await this.run(['backup', '--json', ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...AI_LOGIN_EXCLUDES, ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--files-from-raw', listFile, '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`],
+      if (vaultLines.length || codex.lines.length) excludeFile = await this.writeExcludeFile(runTag, [...vaultLines, ...codex.lines]);
+      await this.run(['backup', '--json', ...(process.platform === 'win32' ? ['--exclude-cloud-files'] : []), '--exclude', MOVE_TEMP, ...aiLoginExcludes(process.env, roots), ...(excludeFile ? ['--exclude-file', excludeFile] : []), ...(this.config.skipRebuildable === true ? REBUILDABLE_EXCLUDES : []), '--files-from-raw', listFile, '--host', this.hostName, '--tag', `${APP},vault:${this.config.vaultId},${runTag},pending`],
         { onErrorItem: item => { if (item !== null && failedAt.length < UNREADABLE_MAX) failedAt.push(item); else failedCut = true; } });
     } catch (e) { if (e.exitCode !== 3) throw e; }
-    finally { await fs.rm(listFile, { force: true }).catch(() => {}); }
+    finally { await fs.rm(listFile, { force: true }).catch(() => {}); if (excludeFile) await fs.rm(excludeFile, { force: true }).catch(() => {}); }
     const pending = await this.snapshots([runTag, 'pending']);
     if (pending.length !== 1) throw new Error('채움 백업을 정확하게 확인하지 못했습니다.');
     // What it could not read, as original paths; one not under a link root is not ours to place, so the whole is cut.
@@ -1808,8 +2227,11 @@ class BackupEngine extends EventEmitter {
     await this.run(['tag', '--add', 'fill', '--add', `fills:${info.fills}`, '--remove', 'pending', pending[0].id]);
     const marked = await this.snapshots([runTag, 'fill']);
     if (marked.length !== 1) throw new Error('채움 백업 기록을 확인하지 못했습니다.');
-    const read = info.cut ? 0 : asked.length - failed.length, left = list.unreadable.length - read;
-    this.config.warning = [left > 0 ? `다른 프로그램이 쓰는 중인 파일 ${left}${list.cut || info.cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.` : '', oddWarning(this.config.leftOutNames), missingWarning(this.config.missingSources || [])].filter(Boolean).join(' ') || null;
+    // r5 GC4: a fill left the sealed files out too — counted among the excluding snapshots, never as an older plain one.
+    if (sealed.length) this.noteExcludedId(marked[0].id);
+    // A sealed file passed by is not one left out: it is in the vault (r3 GA1).
+    const read = info.cut ? 0 : asked.length - failed.length, left = Math.max(0, list.unreadable.length - skippedVault - skippedLeftOut - read);
+    this.config.warning = [left > 0 ? `다른 프로그램이 쓰는 중인 파일 ${left}${list.cut || info.cut ? '개 이상을' : '개를'} 이번 백업에 담지 못했습니다. 그 프로그램을 닫으면 다음 백업에 담깁니다.` : '', oddWarning(this.config.leftOutNames), missingWarning(this.config.missingSources || []), secretVaultStaleWarning(this.config), secretVaultMissingWarning(this.config)].filter(Boolean).join(' ') || null;
     await attempt({ id: marked[0].id, outcome: 'fill', asked: asked.length, failed: failed.length, cut: info.cut });
     // left: what is still not in any snapshot of this run — 0 tells the run executable there is nothing to tell (4.2).
     return { outcome: 'fill', asked: asked.length, failed: failed.length, left: Math.max(0, left), ...(list.cut || info.cut ? { cut: true } : {}), durationMs: this.now() - started, newSnapshot: true, dataAdded: marked[0].summary?.data_added ?? null };
@@ -1867,10 +2289,62 @@ class BackupEngine extends EventEmitter {
     }
     await this.save(); return this.config.lastProbe;
   }
+  /**
+   * What cleanup sees of the vault, right after the list is read and before any early return (r3 GA3 · GA4 · Fable 축 2):
+   * - the vault the settings point to (`lastSecretVault.id`) no longer listed → `secretVaultMissing` (the plain backup keeps
+   *   leaving files out that no vault holds — told like a changed seal); listed again → cleared;
+   * - with the switch noted (`secretVaultExcludedSince`, the first excluding snapshot's restic time), this device's plain
+   *   snapshots older than it (vault, move kit and list snapshots aside) are the ones that still hold the secrets in the
+   *   clear: none listed → `secretVaultPriorPlainGoneAt` is noted now. Returns { changed, preVault }.
+   */
+  noteSecretVaultSnapshots(own, now) {
+    const c = this.config;
+    let changed = false;
+    const id = c.secretVaultEnabled === true ? c.lastSecretVault?.id : null;
+    if (id) {
+      if (own.some(s => s.id === id)) { if (c.secretVaultMissing) { c.secretVaultMissing = null; changed = true; } }
+      else if (c.secretVaultMissing?.id !== id) { c.secretVaultMissing = { id, detectedAt: new Date(now).toISOString() }; changed = true; }
+    } else if (c.secretVaultMissing) { c.secretVaultMissing = null; changed = true; }
+    let preVault = [];
+    const cut = c.secretVaultEnabled === true && c.secretVaultExcludedSince ? Date.parse(c.secretVaultExcludedSince) : NaN;
+    if (Number.isFinite(cut)) {
+      // Every plain one older than the switch, unfinished ones too (a pending one left by a run that died holds the secrets
+      // as well): vault, move kit and list snapshots alone hold none.
+      // r5 GC4: told apart by the excluding snapshots' numbers when they are noted (a clock set back cannot hide one), by
+      // time only for settings from before; numbers no longer listed are dropped.
+      const ids = Array.isArray(c.secretVaultExcludedIds) ? c.secretVaultExcludedIds : null;
+      if (ids) { const kept = ids.filter(x => own.some(s => s.id === x)); if (kept.length !== ids.length) { c.secretVaultExcludedIds = kept; changed = true; } }
+      const excluded = ids ? new Set(c.secretVaultExcludedIds) : null;
+      preVault = own.filter(s => !s.tags.includes('secret-vault') && !s.tags.includes('movekit') && !s.tags.includes('meta') && (excluded ? !excluded.has(s.id) : Date.parse(s.time) < cut));
+      if (preVault.length) {
+        // r4 GC9: the newest of them is the last plain backup, whether or not a complete one was ever noted.
+        const newest = preVault.reduce((a, s) => (Date.parse(s.time) > Date.parse(a.time) ? s : a));
+        const noted = Date.parse(c.lastPlainBeforeVaultAt);
+        if (!Number.isFinite(noted) || noted < Date.parse(newest.time)) { c.lastPlainBeforeVaultAt = newest.time; changed = true; }
+        // r4 GC10: listed again (a B2 undo brought one back): what was seen gone is no longer so.
+        if (c.secretVaultPriorPlainGoneAt) { delete c.secretVaultPriorPlainGoneAt; changed = true; }
+      } else if (!c.secretVaultPriorPlainGoneAt && c.secretVaultPrunePending !== true) {
+        // r4 GC11 · GA2: out of the list only counts once the prune after their forget has finished.
+        c.secretVaultPriorPlainGoneAt = new Date(now).toISOString(); changed = true;
+      }
+    }
+    return { changed, preVault };
+  }
   async retain() {
     if (this.config.mode !== 'backup' || this.config.health?.status !== 'ok' || this.config.probeHold) throw new Error('이 저장소는 정리할 수 없습니다.');
     // 대량 삭제 · 변경 멈춤 (4.4): while a hold waits for the person, no backup is forgotten — the one before it stays by number.
-    if (this.config.massHold) return;
+    // The vault's notes are still read from the list then (r3 GA3 · GA4: before any early return), nothing forgotten.
+    if (this.config.massHold) {
+      const c = this.config;
+      if (c.secretVaultEnabled === true && (c.lastSecretVault?.id || c.secretVaultExcludedSince)) {
+        try {
+          await this.identity();
+          const listed = (await this.snapshots()).filter(s => s.hostname === this.hostName && !s.tags.includes('recommended-verified-v1'));
+          if (this.noteSecretVaultSnapshots(listed, this.now()).changed) await this.save();
+        } catch { /* told by the next cleanup */ }
+      }
+      return;
+    }
     await this.identity();
     let now = this.now();
     if (this.isCloud()) {
@@ -1881,6 +2355,9 @@ class BackupEngine extends EventEmitter {
     const all = await this.snapshots(); // Tag edits change IDs, so enumerate immediately before exact-ID deletion.
     // A recommended-backup snapshot is not this one's to keep or forget, as restoreLatest does not mix it in (끝판 카본 A2).
     const mine = s => s.hostname === this.hostName && !s.tags.includes('recommended-verified-v1');
+    // The vault's notes, before anything below may return early (r3 GA3 · GA4).
+    const vaultNotes = this.noteSecretVaultSnapshots(all.filter(mine), now);
+    if (vaultNotes.changed) await this.save();
     // This device's newest complete backup: another device's in the same customer repository is not this one's (4.6).
     const verified = all.filter(s => s.tags.includes(VERIFIED) && mine(s));
     const latest = verified[0];
@@ -1905,6 +2382,13 @@ class BackupEngine extends EventEmitter {
     // 옮겨 오기 꾸러미 (4.6): this device's newest one stays, the older ones go like other snapshots after a day.
     const kit = own.find(s => s.tags.includes('movekit'));
     if (kit) keep.add(kit.id);
+    // 비밀 열쇠 금고 (RECOVERY_VAULT_AND_CONTINUITY_DESIGN.md 1장 3): this device's newest one stays like its kit, and so
+    // does the one the settings point to (r3 GA3: a newer vault stored but not yet noted must not push out the one the
+    // plain backup's excludes and the person's code still rely on).
+    const secretVault = own.find(s => s.tags.includes('secret-vault'));
+    if (secretVault) keep.add(secretVault.id);
+    const pointed = this.config.lastSecretVault?.id && own.find(s => s.id === this.config.lastSecretVault.id);
+    if (pointed) keep.add(pointed.id);
     // While the complete place is itself a partial snapshot (no backup has read everything yet), the listed partial
     // snapshots before it stay too: a file only they hold — one the later ones could not read — is in no other. This
     // is the vault whose first backups were partial under the previous version (GPT workbackup-missing GA1); a
@@ -1973,14 +2457,26 @@ class BackupEngine extends EventEmitter {
       }
     }
     let ids = all.filter(s => !keep.has(s.id) && mine(s) && now - Date.parse(s.time) > DAY).map(s => s.id);
-    if (!ids.length) return;
-    ids = await this.massCheck(all, latest, ids, mine, chosen);
-    if (!ids.length) return;
+    if (ids.length) ids = await this.massCheck(all, latest, ids, mine, chosen);
+    // A prune owed since an earlier forget (r4 GC11 · GA2) runs even with nothing new to forget.
+    const owed = this.config.secretVaultPrunePending === true;
+    if (!ids.length && !owed) return;
+    // Before a plain snapshot from before the switch is forgotten, the prune it needs is noted as owed: a prune that fails
+    // or never runs leaves it noted, so the next cleanup does not take 「out of the list」 for gone.
+    const pre = new Set(vaultNotes.preVault.map(s => s.id));
+    if (!owed && ids.some(id => pre.has(id))) { this.config.secretVaultPrunePending = true; await this.save(); }
     this.stage('24시간이 지난 이전 백업 정리 중');
     for (let i = 0; i < ids.length; i += 100) await this.run(['forget', ...ids.slice(i, i + 100)]);
     const gone = new Set(ids);
     for (const id of gone) { this.listCache?.delete(id); await fs.rm(path.join(this.stateDir, 'lists', `${id}.json`), { force: true }).catch(() => {}); }
     await this.run(['prune', ...(this.isCloud() ? ['--max-repack-size', '0'] : [])]);
+    // The prune finished: only now is nothing owed, and only now — by this clock — are the plain snapshots from before the
+    // switch seen gone, when none of them is left in the list (r3 GA4 · r4 GC11).
+    if (this.config.secretVaultPrunePending === true) delete this.config.secretVaultPrunePending;
+    if (this.config.secretVaultEnabled === true && this.config.secretVaultExcludedSince && vaultNotes.preVault.every(s => gone.has(s.id)) && !this.config.secretVaultPriorPlainGoneAt) {
+      this.config.secretVaultPriorPlainGoneAt = new Date(now).toISOString();
+    }
+    await this.save();
   }
   /**
    * 대량 삭제 · 변경 멈춤 (4.4). Every backup retain() would forget is first compared (massCompare) — oldest first,
@@ -2005,7 +2501,7 @@ class BackupEngine extends EventEmitter {
       return (t !== to || from === to) && t >= Math.min(from, to) && t <= Math.max(from, to);
     }));
     const passed = s => { const t = Date.parse(s.time), plans = this.plansOf(s); return plans ? plans.length > 0 && plans.every(p => covers(p.original, t)) : covers(null, t); };
-    const comparable = s => mine(s) && (s.tags.includes(VERIFIED) || s.tags.includes('partial')) && !s.tags.some(t => ['fill', 'meta', 'movekit', 'pending'].includes(t));
+    const comparable = s => mine(s) && (s.tags.includes(VERIFIED) || s.tags.includes('partial')) && !s.tags.some(t => ['fill', 'meta', 'movekit', 'secret-vault', 'pending'].includes(t));
     const stays = all.filter(s => comparable(s) && !forget.has(s.id)), newest = stays[0] || latest;
     const due = all.filter(s => forget.has(s.id) && comparable(s) && !passed(s)).reverse();
     if (!due.length) return ids;
@@ -3075,4 +3571,4 @@ class BackupEngine extends EventEmitter {
     return this.job ? new Promise(resolve => this.once('idle', resolve)) : Promise.resolve();
   }
 }
-module.exports = { BackupEngine, customerVault, AI_LOGIN_EXCLUDES, REBUILDABLE_EXCLUDES, LOGIN_DIRS, inSkippedDir, leftOutFolder, skippedPlace, refuseSkipped, APP, VERIFIED, knownTags, KNOWN_TAGS, DAY, RESTIC_SHA256, parseKit, errorItems, oddName, walkOdd, stillThere, oddReads, topMost, gatherEarlier, restoreBases, checkFill, linked, subtreeOf, lockedVolumes, FILL_SPACING };
+module.exports = { BackupEngine, customerVault, AI_LOGIN_FILES, AI_LOGIN_EXCLUDES, aiLoginExcludes, aiLoginPaths, codexAuthForms, isAiLoginTarget, excludeFileLine, secretVaultPathForms, buildSecretExcludeLines, secretVaultExcludes, secretVaultExcludesForRoots, secretVaultStaleWarning, secretVaultSealed, assertSecretVaultReady, secretVaultPriorPlainWarning, secretPathPattern, REBUILDABLE_EXCLUDES, LOGIN_DIRS, inSkippedDir, leftOutFolder, skippedPlace, refuseSkipped, APP, VERIFIED, knownTags, KNOWN_TAGS, DAY, RESTIC_SHA256, parseKit, errorItems, oddName, walkOdd, stillThere, oddReads, topMost, gatherEarlier, restoreBases, checkFill, linked, subtreeOf, lockedVolumes, FILL_SPACING };

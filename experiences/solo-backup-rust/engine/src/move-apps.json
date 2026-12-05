@@ -42,7 +42,9 @@
     { "id": "Anthropic.ClaudeCode", "name": "Claude Code", "scope": "user", "names": ["claude code"], "site": "https://claude.com/product/claude-code", "license": "https://www.anthropic.com/legal/commercial-terms" },
     { "id": "OpenAI.Codex", "name": "Codex CLI", "scope": "user", "names": ["codex cli", "codex"], "site": "https://github.com/openai/codex", "license": "https://github.com/openai/codex/blob/HEAD/LICENSE" },
     { "id": "Ollama.Ollama", "name": "Ollama", "scope": "user", "names": ["ollama"], "site": "https://ollama.com/", "license": "https://github.com/ollama/ollama/blob/HEAD/LICENSE" },
-    { "id": "Figma.Figma", "name": "Figma", "scope": "user", "names": ["figma"], "site": "https://www.figma.com/downloads/", "license": "https://www.figma.com/tos/" }
+    { "id": "Figma.Figma", "name": "Figma", "scope": "user", "names": ["figma"], "site": "https://www.figma.com/downloads/", "license": "https://www.figma.com/tos/" },
+    { "id": "Google.Antigravity", "name": "Antigravity", "scope": "user", "minVersion": "2.0.0", "names": ["google antigravity"], "site": "https://antigravity.google/", "license": "https://policies.google.com/terms" },
+    { "id": "Google.AntigravityCLI", "name": "Antigravity CLI", "scope": "user", "names": ["antigravity cli", "agy"], "site": "https://antigravity.google/", "license": "https://policies.google.com/terms" }
   ],
   "manual": [
     { "name": "네이버 웨일", "names": ["naver whale", "whale", "웨일"], "site": "https://whale.naver.com/" },
@@ -108,6 +110,7 @@
     { "match": ["GitHub.cli"], "text": "터미널에서 gh auth login을 합니다." },
     { "match": ["Anthropic.Claude"], "text": "Claude 앱을 열고 다시 로그인합니다." },
     { "match": ["OpenAI.ChatGPT"], "text": "ChatGPT 앱을 열고 다시 로그인합니다." },
+    { "match": ["Google.Antigravity", "Google.AntigravityCLI"], "text": "Antigravity를 열고 Google 계정으로 다시 로그인합니다." },
     { "match": ["Notion.Notion", "SlackTechnologies.Slack", "Discord.Discord", "Zoom.Zoom", "Figma.Figma"], "text": "업무용 앱(Notion · Slack · Discord · Zoom · Figma)에 다시 로그인합니다." }
   ],
   "always": [

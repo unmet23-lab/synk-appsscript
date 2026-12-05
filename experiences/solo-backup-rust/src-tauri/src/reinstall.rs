@@ -528,7 +528,7 @@ pub fn host(method: &str, args: &[Value]) -> Option<Result<Value, String>> {
     #[test] fn no_progress_without_a_run() { assert_eq!(progress(), Value::Null); }
     #[test] fn the_table_is_whole() {
         let t = table();
-        assert_eq!(t.len(), 27);
+        assert_eq!(t.len(), 29);
         assert_eq!(t.iter().filter(|p| p.scope == "machine").count(), 12);
         assert!(t.iter().all(|p| valid_id(&p.id) && matches!(p.scope.as_str(), "machine" | "user")));
         for bad in ["", "a b", "Git.Git;calc", "--source", "x\"y", &"a".repeat(129), "../x"] { assert!(!valid_id(bad), "{bad}"); }

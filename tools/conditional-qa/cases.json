@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 266,
+  "expectedCount": 277,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2132,6 +2132,94 @@
       "name": "캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도 하던 자리에서 이어지고, 말한 대화가 계정 학습 기록에 남는다. 화면 언어는 앱 언어로 열고, 카페 안에서 고른 말이 다시 열어도 남으며, 앱 언어를 바꾸면 다시 앱 언어를 따른다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)",
       "group": "GPU 또는 실제 브라우저 실행 조건",
       "route": "local",
+      "profile": "default"
+    },
+    {
+      "id": "S267",
+      "file": "experiences/solo-backup-rust/engine/tests/recovery-code.test.cjs",
+      "name": "r3 GA11: a kit place inside a folder only SyncRootManager or Dropbox names is refused",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S268",
+      "file": "experiences/solo-backup-rust/engine/tests/recovery-code.test.cjs",
+      "name": "r5 GD1: REG_EXPAND_SZ is expanded in one pass as Windows does — any name, a % inside a value kept",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S269",
+      "file": "experiences/solo-backup-rust/engine/tests/recovery-code.test.cjs",
+      "name": "r6 GA1 · GA15: a literal % before a %VAR% keeps only itself and the variable after it still expands",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S270",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r3 GA1: a fill passes sealed files by, leaves them out through the shadow-copy links too, and does not count them as left",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S271",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r4 GC2: a file sealed by a subst drive leaves the backup of the real folder too; the drive is let go once (GF1)",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S272",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r4 GC3: in a case-sensitive folder only the sealed .env leaves; .ENV beside it stays, in the backup and the fill",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S273",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r4 GD7: keys collected from .SSH on Windows make the .ssh folder on the new PC",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S274",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r5 GE5: the same file named in another case is one entry (the name the disk gives it)",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S275",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r5 GE7: a parent folder turned into a junction after collecting is VAULT_SOURCE_CHANGED",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S276",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r5 GC1 · GC2: CODEX_HOME through a link is left out as the backed-up folder reads it; a folder differing only in case is another folder",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S277",
+      "file": "experiences/solo-backup-rust/engine/tests/secret-vault.test.cjs",
+      "name": "r6 GA4: a fill that succeeds before the first excluding backup is never counted as an older plain snapshot",
+      "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
+      "route": "windows",
       "profile": "default"
     }
   ]
