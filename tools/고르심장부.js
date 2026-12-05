@@ -38,6 +38,42 @@ const 없음말 = new Set(['없음', '모두기각', '다시']);
 
 class 받지않음 extends Error {}
 
+// ── 장부 잠금(12-05 교차 검수 GA1 · telegram-preview-impl-r2 GA6) ──────────────
+// PC 「고르심」과 텔레그램 「고르심멱등」이 같은 장부를 읽고-판정하고-덧붙이는 사이에 끼어들지 못하게 장부 옆 <장부>.lock.sqlite에
+// node:sqlite BEGIN IMMEDIATE(OS 파일 잠금)를 잡는다. 프로세스가 끝나거나 죽으면 커널이 바로 거두므로 낡은 잠금 회수가 없다.
+const { OS잠금 } = require('./lib/OS잠금.js');
+const 장부잠금기다림ms = 5_000;
+const 잡은장부 = new Set();   // 같은 프로세스 안의 겹쳐 부르기(고르심멱등 → 고르심)는 다시 잡지 않는다(자기 교착 방지)
+/** 있는 가장 가까운 상위까지 realpath를 적용한다(없는 꼬리는 그대로 잇는다) — 장부를 가리키는 심볼릭 링크 · 정션 별칭도 같은 실제 경로가 된다 */
+function 실경로(p) {
+  let 머리 = path.resolve(p); const 꼬리 = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(머리), ...꼬리); } catch { /* 없으면 위로 */ }
+    const 위 = path.dirname(머리);
+    if (위 === 머리) return path.resolve(p);
+    꼬리.unshift(path.basename(머리)); 머리 = 위;
+  }
+}
+// 잠금 DB는 장부의 실제 경로 옆에 둔다 — 별칭으로 접근해도 같은 잠금을 쓰게(GB4)
+const 장부잠금경로 = (장부) => `${실경로(장부)}.lock.sqlite`;
+
+/** 남은ms(없으면 5초, 많아도 5초)만큼 기다려 장부 잠금을 잡는다 — 못 잡으면 받지않음 */
+function 장부잠그기(장부, { 남은ms } = {}) {
+  const 기다림ms = Math.max(0, Math.min(Number(남은ms ?? 장부잠금기다림ms) || 0, 장부잠금기다림ms));
+  const 잠금 = OS잠금(장부잠금경로(장부), { 기다림ms });
+  if (잠금.busy) throw new 받지않음(`장부 잠금(${path.basename(장부잠금경로(장부))})을 ${(기다림ms / 1000).toFixed(1)}초 안에 잡지 못했다 — 다른 기록이 끝난 뒤 다시`);
+  return 잠금;
+}
+
+/** 장부 읽기 → 판정 → 덧붙이기를 장부 잠금 안에서 한 번에 한다 */
+function 잠근채(장부, 일, 잠금옵션 = {}) {
+  const 열쇠 = 실경로(장부).toLowerCase();
+  if (잡은장부.has(열쇠)) return 일();
+  const 잠금 = 장부잠그기(장부, 잠금옵션);
+  잡은장부.add(열쇠);
+  try { return 일(); } finally { 잡은장부.delete(열쇠); 잠금.풀기(); }
+}
+
 function 인자(argv) {
   const o = { 명령: argv[0] || '', 후보: [], 뒤늦게: false, json: false };
   const 값있는 = ['묶음', '편', '단계', '장르', '누가', '고름', '순위', '까닭', '근거', '맹검', '말씀', '장부', '때'];
@@ -86,8 +122,12 @@ function 묶음들(사건들) {
 
 function 고름풀기(글, 이름들, 무엇) {
   if (글 === undefined) throw new 받지않음(`--${무엇}이 없다(고를 것이 없으면 「없음」)`);
-  if (없음말.has(String(글).trim())) return [];
-  const 고름 = 쉼표(글);
+  // 배열은 라이브러리 호출(tools/시안승인.js)용 — 후보 이름에 쉼표가 섞여도 쪼개지 않고 이름 그대로 대조한다.
+  // 빈 배열은 후보 이름에 「없음」이 있어도 언제나 선택 없음(반려)이다(final2 GC5)
+  if (Array.isArray(글) && 글.length === 0) return [];
+  if (!Array.isArray(글) && 없음말.has(String(글).trim())) return [];
+  if (Array.isArray(글) && 글.length === 1 && 없음말.has(String(글[0]).trim()) && !이름들.includes(String(글[0]).trim())) return [];
+  const 고름 = Array.isArray(글) ? 글.map((x) => String(x).trim()).filter(Boolean) : 쉼표(글);
   if (!고름.length) throw new 받지않음(`--${무엇}이 비었다(고를 것이 없으면 「없음」)`);
   const 모름 = 고름.filter((x) => !이름들.includes(x));
   if (모름.length) throw new 받지않음(`후보에 없는 이름: ${모름.join(', ')} — 후보는 ${이름들.join(', ')}`);
@@ -111,8 +151,12 @@ function 맹검읽기(파일, 이름들) {
   return { 누가: String(결과.눈 || '아르곤'), 고름, 순위, 까닭 };
 }
 
-function 예측(o, 장부) {
+function 예측(o, 장부, 잠금옵션) {
   if (!o.묶음) throw new 받지않음('--묶음이 없다');
+  return 잠근채(장부, () => 예측안(o, 장부), 잠금옵션);
+}
+
+function 예측안(o, 장부) {
   const 사건들 = 읽기(장부); const 지금 = 묶음들(사건들).get(o.묶음);
   let 후보 = o.후보.map((x) => { const i = x.indexOf('='); return i < 0 ? { 이름: x.trim(), 설명: '' } : { 이름: x.slice(0, i).trim(), 설명: x.slice(i + 1).trim() }; });
   if (후보.some((c) => !c.이름) || new Set(후보.map((c) => c.이름)).size !== 후보.length) throw new 받지않음('--후보의 이름이 비었거나 겹친다');
@@ -137,20 +181,75 @@ function 예측(o, 장부) {
   return `예측 적음 — ${o.묶음} · ${누가} → ${고름.length ? 고름.join(', ') : '없음'}${o.뒤늦게 ? '(뒤늦게 — 집계에서 뺀다)' : ''}`;
 }
 
-function 고르심(o, 장부) {
+function 고르심(o, 장부, 참고사건, 잠금옵션) {
   if (!o.묶음) throw new 받지않음('--묶음이 없다');
-  const 지금 = 묶음들(읽기(장부)).get(o.묶음);
+  return 잠근채(장부, () => 고르심안(o, 장부, 참고사건), 잠금옵션);
+}
+
+/** 참고사건(origin 판 장부 사건)을 주면 작업본에 예측이 아직 없어도 그 판의 후보로 대조한다(이미 origin에 있는 예측을 되살려 겹치지 않게) */
+function 고르심안(o, 장부, 참고사건) {
+  let 지금 = 묶음들(읽기(장부)).get(o.묶음);
+  if ((!지금 || !지금.후보.length) && Array.isArray(참고사건)) 지금 = 묶음들(참고사건).get(o.묶음) || 지금;
   if (!지금 || !지금.후보.length) throw new 받지않음(`묶음 ${o.묶음}이 장부에 없다 — 보이기 전에 예측부터 적는다(예측 없이 보여 드렸으면 그 묶음은 적지 않는다)`);
   if (!o.말씀 || !o.말씀.trim()) throw new 받지않음('--말씀이 없다(유호님 말씀을 그대로 적는다)');
   const 고름 = 고름풀기(o.고름, 지금.후보.map((c) => c.이름), '고름');
-  덧붙이기(장부, { 때: o.때 || new Date().toISOString(), 묶음: o.묶음, 종류: '고르심', 고름, 말씀: o.말씀.trim() });
-  const 줄 = 맞힘표(묶음들(읽기(장부)).get(o.묶음)).map((x) => `${x.누가} ${x.맞힘 ? '맞힘' : '빗나감'}(${x.예측.length ? x.예측.join(', ') : '없음'})`);
+  덧붙이기(장부, { 때: o.때 || new Date().toISOString(), 묶음: o.묶음, 종류: '고르심', 고름, 말씀: o.말씀.trim(), ...(o.출처id ? { 출처id: String(o.출처id) } : {}) });
+  const 줄 = 맞힘표(묶음들([...(Array.isArray(참고사건) ? 참고사건 : []), ...읽기(장부)]).get(o.묶음)).map((x) => `${x.누가} ${x.맞힘 ? '맞힘' : '빗나감'}(${x.예측.length ? x.예측.join(', ') : '없음'})`);
   return `고르심 적음 — ${o.묶음} → ${고름.length ? 고름.join(', ') : '없음'} · ${줄.join(' · ') || '센 예측 없음'}`;
 }
 
+/** 예측 사건 원본 배열을 대상 장부에 건별로 되살린다 — (때, 누가, Boolean(뒤늦게), 고름, 까닭)이 같은 예측이 장부에 없을 때만 필드 그대로 덧붙인다.
+ *  참고사건(origin 판 장부 사건)에 이미 있는 예측도 되살리지 않는다(같은 줄이 두 경로로 origin에 들어가지 않게 — 교차 검수 CA3). → 덧붙인 수 */
+function 예측사건복원(사건들, 장부, 참고사건, 잠금옵션) {
+  return 잠근채(장부, () => 예측사건복원안(사건들, 장부, 참고사건), 잠금옵션);
+}
+
+function 예측사건복원안(사건들, 장부, 참고사건) {
+  // 고름 · 까닭까지 본다 — 같은 --때로 남긴 별개 정정 예측이 같은 사건으로 씹히지 않게(GB3)
+  // 순위도 본다 — 고름 · 까닭이 같고 순위만 다른 정정 예측도 별개로 되살리게(final2 GC11)
+  const 열쇠 = (e) => JSON.stringify([e.묶음, String(e.때), String(e.누가), Boolean(e.뒤늦게), e.고름 || [], e.까닭 ?? null, e.순위 || []]);
+  const 있음 = new Set([...읽기(장부), ...(Array.isArray(참고사건) ? 참고사건 : [])].filter((e) => e && e.종류 === '예측').map(열쇠));
+  const 처음있음 = new Set(있음);
+  // 같은 (묶음, 누가, 뒤늦게)의 예측은 원천 배열 차례가 곧 정정 차례다. 원천에서 e보다 뒤에 적힌 같은 눈의 예측(때 ≥ e.때)이
+  // 이미 대상 · 참고에 있으면 e는 그보다 앞선 옛 예측이다 — 뒤에 덧붙이면 맞힘표가 같은 때의 마지막 줄로 옛 예측을 고르므로 되살리지 않는다(GA4)
+  const 눈열쇠 = (e) => JSON.stringify([e.묶음, String(e.누가), Boolean(e.뒤늦게)]);
+  const 원천 = (사건들 || []).filter((e) => e && e.종류 === '예측' && typeof e.묶음 === 'string');
+  let 덧붙임 = 0;
+  for (let i = 0; i < 원천.length; i++) {
+    const e = 원천[i];
+    const k = 열쇠(e);
+    if (있음.has(k)) continue;
+    const 뒤정정있음 = 원천.slice(i + 1).some((후) => 눈열쇠(후) === 눈열쇠(e) && String(후.때) >= String(e.때) && 열쇠(후) !== k && 처음있음.has(열쇠(후)));
+    if (뒤정정있음) continue;
+    덧붙이기(장부, e);
+    있음.add(k);
+    덧붙임++;
+  }
+  return 덧붙임;
+}
+
+/** 같은 (묶음, 출처id)가 이미 있으면 「중복」, 묶음에 고르심 · 닫음이 이미 있으면 「이미결정」(덮어쓰지 않는다), 아니면 1회 적고 「기록」.
+ *  o.복원예측(예측 사건 배열)을 주면 아직 미결정일 때만 같은 잠금 안에서 먼저 되살린다 — 그 사이 PC가 끝낸 묶음에 옛 예측이 붙지 않게(final2 GC6) */
+function 고르심멱등(o, 장부, 참고사건, 잠금옵션) {
+  if (!o || !o.묶음) throw new 받지않음('--묶음이 없다');
+  if (!o.출처id) throw new 받지않음('출처id가 없다(멱등 기록에는 출처id가 꼭 있어야 한다)');
+  // 읽기 · 판정 · 덧붙이기를 한 잠금 안에서 — PC 고르심이 그 사이에 끼면 이 판정은 「이미결정」이 된다(GA1)
+  return 잠근채(장부, () => {
+    const 지금 = 묶음들(읽기(장부)).get(o.묶음);
+    if (지금 && 지금.고르심.some((e) => e.출처id === o.출처id)) return { 상태: '중복' };
+    if (지금 && (지금.고르심.length || 지금.닫음)) return { 상태: '이미결정' };
+    if (Array.isArray(o.복원예측) && o.복원예측.length) 예측사건복원안(o.복원예측, 장부, 참고사건);
+    return { 상태: '기록', 글: 고르심안(o, 장부, 참고사건) };
+  }, 잠금옵션);
+}
+
 /** 고르심 없이 지나간 묶음(편이 제출 · 게시 · 폐기됐거나 뒤 판 묶음이 같은 자리를 이었다)을 목록에서 닫는다. 집계에는 넣지 않는다. */
-function 닫기(o, 장부) {
+function 닫기(o, 장부, 잠금옵션) {
   if (!o.묶음) throw new 받지않음('--묶음이 없다');
+  return 잠근채(장부, () => 닫기안(o, 장부), 잠금옵션);
+}
+
+function 닫기안(o, 장부) {
   const 지금 = 묶음들(읽기(장부)).get(o.묶음);
   if (!지금) throw new 받지않음(`묶음 ${o.묶음}이 장부에 없다`);
   if (지금.고르심.length) throw new 받지않음(`묶음 ${o.묶음}에는 고르심이 이미 적혀 있다 — 닫을 것이 없다`);
@@ -159,12 +258,22 @@ function 닫기(o, 장부) {
   return `닫음 — ${o.묶음}(집계에서 빠진다)`;
 }
 
-/** 한 묶음 → 눈마다 {누가, 예측: [고름], 맞힘, 둘안} — 첫 고르심보다 먼저 적힌 마지막 예측만 */
+/** 한 묶음 → 눈마다 {누가, 예측: [고름], 맞힘, 둘안} — 첫 고르심보다 먼저 적힌 마지막 예측만.
+ *  답은 PC 결정(출처id가 tg-로 시작하지 않는 고르심)이 하나라도 있으면 그 마지막 행이다 — fetch~push 틈에 텔레그램 행이
+ *  합치기로 뒤에 붙어도 PC 결정이 이긴다(교차 검수 telegram-preview-impl-r2 GA9). PC 결정이 없으면 마지막 고르심. */
 function 맞힘표(m) {
   if (!m || !m.고르심.length) return [];
-  const 첫 = m.고르심[0].때; const 답 = m.고르심[m.고르심.length - 1].고름 || [];
+  // 첫 고르심은 적힌 차례가 아니라 가장 이른 때다 — 합치기로 줄 차례가 바뀌어도 같은 기준을 쓴다(GA4)
+  const 첫 = m.고르심.map((e) => String(e.때 ?? '')).reduce((a, b) => (b < a ? b : a));
+  const pc = m.고르심.filter((e) => !String(e.출처id || '').startsWith('tg-'));
+  const 답 = (pc.length ? pc : m.고르심).at(-1).고름 || [];
   const 눈들 = new Map();
-  for (const e of m.예측) if (!e.뒤늦게 && String(e.때) <= String(첫)) 눈들.set(e.누가, e);
+  // 복원된 옛 예측이 장부 뒤에 붙어도 같은 눈의 더 늦은(최신) 예측을 밀어내지 않는다(GB1)
+  for (const e of m.예측) {
+    if (e.뒤늦게 || String(e.때) > String(첫)) continue;
+    const 이전 = 눈들.get(e.누가);
+    if (!이전 || String(e.때) >= String(이전.때)) 눈들.set(e.누가, e);
+  }
   return [...눈들.values()].map((e) => {
     const 고름 = e.고름 || []; const 앞둘 = (e.순위 && e.순위.length ? e.순위 : 고름).slice(0, 2);
     const 맞힘 = 고름.length ? 답.includes(고름[0]) : !답.length;
@@ -225,5 +334,5 @@ async function main(argv) {
   }
 }
 
-module.exports = { 읽기, 묶음들, 맞힘표, 집계, 맹검읽기, 단계들 };
+module.exports = { 읽기, 묶음들, 맞힘표, 집계, 맹검읽기, 단계들, 예측, 고르심, 닫기, 기본장부, 예측사건복원, 고르심멱등, 장부잠그기, 장부잠금경로, 받지않음 };
 if (require.main === module) main(process.argv.slice(2)).then((코드) => { process.exitCode = 코드; }, (e) => { console.error(e); process.exitCode = 1; });

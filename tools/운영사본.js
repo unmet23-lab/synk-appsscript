@@ -50,6 +50,9 @@ const 잠금한도ms = 25 * 60_000;
 const 기본상태폴더 = () => process.env.SYNK_운영사본_상태
   || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local'), 'synk', 'ops');
 
+// 프로세스가 시작할 때의 실제 LOCALAPPDATA — 시험이 그 변수를 임시 폴더로 바꿔도 운영 기본 시안 상태 경로를 알아보게(GC1)
+const 시작로컬앱 = process.env.LOCALAPPDATA;
+
 const 기록자리인가 = (경로) => 기록자리.some((p) => 경로.startsWith(p));
 
 function 같은곳(가, 나) {
@@ -60,6 +63,14 @@ function 같은곳(가, 나) {
     return process.platform === 'win32' ? q.toLowerCase() : q;
   };
   return 풀기(가) === 풀기(나);
+}
+
+/** 폴더가 OS 임시 폴더 아래인가(시험이 만든 운영 사본) */
+function 임시폴더안(폴더) {
+  if (!폴더) return false;
+  const 풀기 = (p) => { let q; try { q = fs.realpathSync.native(p); } catch { q = path.resolve(p); } return process.platform === 'win32' ? q.toLowerCase() : q; };
+  const r = path.relative(풀기(os.tmpdir()), 풀기(폴더));
+  return !(r === '..' || r.startsWith(`..${path.sep}`) || path.isAbsolute(r));
 }
 
 /** 이 저장소의 어느 작업본에서든 → {공용git, 공용작업본, 운영사본(없으면 null), 지금(이 작업본 뿌리)} */
@@ -566,6 +577,43 @@ async function 갱신(옵션 = {}) {
     }
     // 앞 회차가 합친 판을 쓰기 전에 끊겼으면 먼저 쓴다(대기 목록) — 아래 기록 · 남은장부가 그 판을 본다
     if (옵션.실행) 합친기록맞추기(git, f.운영사본, 상태폴더);
+    // 텔레그램 시안 승인 수신(12-05) — 예약 「SYNK 운영 사본 갱신」 회차에서만(바로올리기 · 게시성과가 부르면 부른곳이 있다).
+    // 대기 · 최근 결정이 없으면 네트워크 0회. 받은 판정은 고르심기록.jsonl에 쓰고 남은장부에 적으므로 바로 아래 다시 올리기가 같은 회차에 push한다.
+    // 무슨 일이 나도 갱신을 막지 않는다(하드 마감 15초) — 시험 자리 판정 · 도구 로드 · 대기 확인 · 수신 전체를 한 try에 넣는다(CC1)
+    let 시안승인 = null;
+    let 승인도구 = null;   // 수신을 실제로 부를 수 있었던 회차에만 채운다 — 아래 장부 push 뒤 확정알림을 이 회차에서만 부른다(GA9)
+    if (옵션.실행 && !옵션.부른곳) {
+      try {
+        // 시험 자리(node --test 자식이거나 운영 사본이 임시 폴더 아래)에서는 시험용 SYNK_PREVIEW_APPROVAL_STATE를 줬을 때만 받는다 —
+        // 시험 파일을 node로 바로 돌려도 실제 봇 토큰 · 기본 상태로 운영 텔레그램 수신이 돌지 않게(교차 검수 CB2)
+        const 시험자리 = Boolean(process.env.NODE_TEST_CONTEXT) || 임시폴더안(f.운영사본);
+        const 시험상태 = process.env.SYNK_PREVIEW_APPROVAL_STATE;
+        if (!시험자리 || 시험상태) {
+          const 도구 = require('./시안승인.js');
+          // 운영 기본 상태는 이 모듈 · 시안승인 모듈을 불러온 때의 LOCALAPPDATA와 사용자 기본 폴더 기준으로 본다(GA11).
+          // 지금 환경의 기본 경로는 빼다 — 시험은 시험용 LOCALAPPDATA 아래 기본 경로로 운영 판을 흉내 내고(예약받기는 별도 state를 거절, GB1),
+          // 로드 뒤 LOCALAPPDATA를 바꿔 운영 설정을 물려받는 구성은 바로 아래 격리망검사가 막는다
+          const 운영기본상태들 = [도구.기본상태경로({ LOCALAPPDATA: 시작로컬앱 }), ...도구.로드때운영상태경로들()];
+          if (시험자리 && 운영기본상태들.some((p) => 도구.같은실경로(시험상태, p))) {
+            // 시험 자리에서 그 변수가 운영 기본 상태(정션 · 링크로 같은 곳 포함)를 가리키면 절대 받지 않는다(GC1 · GA11)
+            시안승인 = { ok: true, skipped: true, 이유: '시험 자리 — SYNK_PREVIEW_APPROVAL_STATE가 운영 기본 상태라 받지 않는다' };
+          } else if (시험자리 && 도구.격리망검사({ 격리: true }, process.env)) {
+            // 시험 자리인데 지금 봇 토큰이 운영 봇(모듈 로드 때 붙잡은 토큰 포함)과 같거나 별도 시험 토큰이 없다 — 운영 큐를 먹지 않게(GA11)
+            시안승인 = { ok: true, skipped: true, 이유: '시험 자리 — 운영 봇 토큰이라 받지 않는다' };
+          } else if (!도구.대기있음({ env: process.env })) {
+            // 받을 시안(대기 · 최근 7일 결정)이 없거나 꺼져 있으면 추가 git fetch도 텔레그램도 부르지 않는다(교차 검수 telegram-preview-impl-r2 GA5)
+            const 끔 = String(process.env.SYNK_PREVIEW_APPROVAL_ENABLED || '').trim().toLowerCase() === 'off';
+            시안승인 = { ok: true, skipped: true, 이유: 끔 ? 'SYNK_PREVIEW_APPROVAL_ENABLED=off' : '대기 없음' };
+          } else {
+            // 원격 장부를 미리 읽어 넘기지 않는다 — 예약받기가 getUpdates로 처리할 새 결정이 있을 때만, 판정 직전에
+            // 결정 건마다 이 사본에서 git fetch --no-tags --refmap= origin 뒤 전용 참조(refs/synk/preview-approval/master) 장부를 읽어
+            // 최신 PC 결정과 대조한다(GC4 · GA5 · GA12)
+            시안승인 = await 도구.예약받기({ 시간제한ms: 15000, 저장소: f.운영사본, 운영상태폴더: 상태폴더 });
+            if (시안승인 && 시안승인.코드 !== 2) 승인도구 = 도구;
+          }
+        }
+      } catch (e) { 시안승인 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+    }
     // 목록을 git 상태보다 먼저 읽는다 — 도구는 기록을 쓴 다음 목록에 적으므로, 이 목록에 있는 항목의 변화는 아래 기록에 보인다
     let 남은 = 남은장부읽기(상태폴더);
     if (옵션.실행 && Object.values(남은).some((x) => !x?.표)) 남은 = 남은장부고치기(상태폴더, 표달기);
@@ -604,6 +652,18 @@ async function 갱신(옵션 = {}) {
       B = git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
       O = 추적판();
     }
+    // 시안 승인 확인 답장(GA9) — 고르심 장부가 origin에 오른 직후(이번에 올렸거나, 고칠 것도 남은장부도 없어 이미 올라가 있음)에만
+    // 최종 장부를 보고 보낸다. 확인 답장과 최종 집계가 어긋나지 않게. 무슨 일이 나도 갱신을 막지 않는다
+    if (승인도구 && 시안승인) {
+      const 고르심장부 = 'docs/_ops/고르심기록.jsonl';
+      const 이번에올림 = Boolean(장부 && 장부.결과 === '올림' && 다시올릴.includes(고르심장부) && !(장부.남김 || []).includes(고르심장부));
+      const 이미올라감 = !다시올릴.includes(고르심장부) && !기록.includes(고르심장부) && !남은[고르심장부];
+      if (이번에올림 || 이미올라감) {
+        // 장부가 origin에 오른 직후라 운영 사본 장부의 내 기록도 확인으로 본다(게시완료확인 — final2 GC4)
+        try { 시안승인.확정 = await 승인도구.확정알림({ 저장소: f.운영사본, 시간제한ms: 5000, 게시완료확인: true }); }
+        catch (e) { 시안승인.확정 = { ok: false, error: String(e?.message || e).slice(0, 200) }; }
+      }
+    }
     if (!조상인가(git, B, O)) {
       return 남기기({ 결과: '멈춤', 까닭: '갈라짐', 이유: '운영 사본 HEAD가 origin/master의 조상이 아니다(이 사본에서 커밋했거나 origin이 되감겼다) — 따라가지 않았다', 머리: B, origin: O, 뒤짐: 뒤짐(), 안올림: 기록바뀜(git), 마무리 });
     }
@@ -631,7 +691,7 @@ async function 갱신(옵션 = {}) {
     }
     const 머리 = git.글(['rev-parse', '--verify', 'HEAD^{commit}']);
     const 헤르메스 = 헤르메스맞추기(f.운영사본, { 실행: 옵션.실행, 헤르메스: 옵션.헤르메스, 직전: 이전?.hermes });
-    const 값 = { 결과: 머리 === 처음 ? '같음' : '따라감', 머리, origin: O, 뒤짐: Number(git.글(['rev-list', '--count', `${머리}..${O}`])), 헤르메스, 안올림: 기록바뀜(git), 마무리, ...(장부 ? { 장부 } : {}) };
+    const 값 = { 결과: 머리 === 처음 ? '같음' : '따라감', 머리, origin: O, 뒤짐: Number(git.글(['rev-list', '--count', `${머리}..${O}`])), 헤르메스, 안올림: 기록바뀜(git), 마무리, ...(장부 ? { 장부 } : {}), ...(시안승인 ? { 시안승인 } : {}) };
     if (따라 && 따라.주의) 값.주의 = 따라.주의;
     if (헤르메스.결과 === '실패') return 남기기({ ...값, 결과: '실패', 까닭: '헤르메스', 이유: 헤르메스.이유 });
     // 다시 합치지도 못한 기록이 있으면 사람이 합칠 때까지 멈춤으로 남긴다(따라가기 · 올리기는 그대로 한다) — 감시가 30분 뒤 알린다
@@ -719,6 +779,7 @@ function 글로(r) {
   if (r.장부) 줄.push(`남은 장부: ${r.장부.결과}${r.장부.이유 ? ` — ${r.장부.이유}` : ''}`);
   if (r.헤르메스) 줄.push(`헤르메스 감시 계약: ${r.헤르메스.결과}${r.헤르메스.이유 ? ` — ${r.헤르메스.이유}` : ''}`);
   if (r.기록) 줄.push(`마지막 갱신: ${r.기록.checkedAt} · ${r.기록.state}${r.기록.reason ? ` — ${r.기록.reason}` : ''}`);
+  if (r.시안승인 && !r.시안승인.skipped) 줄.push(`시안 승인 수신: ${r.시안승인.ok ? `${(r.시안승인.처리 || []).length}건` : `실패 — ${r.시안승인.error || r.시안승인.code || ''}`}${r.시안승인.busy ? ' (다른 받기가 도는 중)' : ''}`);
   if (r.주의) 줄.push(`주의: ${r.주의}`);
   if (r.결과 === '미리 보기') 줄.push('--실행을 붙이면 한다.');
   return 줄.join('\n');
@@ -759,6 +820,6 @@ function 운영시험(입력, { 시험 = require('./관련시험.js'), 기다림
   try { return { ...시험.돌리기({ ...입력, 자리: false }), 자리: { 번호: 자리.번호, 수: 자리.수, 기다린초: 자리.기다린초 } }; } finally { 자리.놓기(); }
 }
 
-module.exports = { 찾기, 운영사본인가, 만들기, 갱신, 밀린뒤, 상태, 헤르메스맞추기, 기록자리인가, 남은장부읽기, 남은장부적기, 잠그기, 올리기잠그기, 운영시험, 상태읽기, 같은곳, 인자읽기, main, 가리킴파일, 뺄폴더, 사람몫, 헤르메스판단, 합친기록보류읽기 };
+module.exports = { 찾기, 운영사본인가, 만들기, 갱신, 밀린뒤, 상태, 헤르메스맞추기, 기록자리인가, 남은장부읽기, 남은장부적기, 잠그기, 올리기잠그기, 운영시험, 상태읽기, 같은곳, 인자읽기, main, 가리킴파일, 뺄폴더, 사람몫, 헤르메스판단, 합친기록보류읽기, 임시폴더안 };
 
 if (require.main === module) main().then((code) => { process.exitCode = code; });
