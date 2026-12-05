@@ -71,7 +71,9 @@ const escapeRegExp=value=>value.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
 const EMAIL_RE=/(?:mailto:)?[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gi;
 // +82 (0)10-… 처럼 국가 번호 뒤에 (0)을 붙인 국제 표기도 잡는다(설계 검토 B-3).
 // (02) 1234-5678 · 02) 1234-5678처럼 지역번호를 괄호로 감싼 표기도 잡는다(r112 GA4). 여는 괄호는 닫는 괄호와 짝일 때만 먹어 "(02-1234-5678)"의 바깥 괄호는 남긴다.
-const PHONE_RE=/(?:\+?82[-.\s]?(?:\(0\)[-.\s]?)?(?:1[016789]|2|[3-6]\d|70|80|50\d)|\(0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)|0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)?)[-.\s]?\d{3,4}[-.\s]?\d{4}|\b1[568]\d{2}[-.\s]?\d{4}\b/g;
+// 개인 전화번호는 앞뒤가 숫자가 아닐 때만 잡는다 — 주소 경로의 긴 주문 번호(/orders/202601012345678) 안에서 번호 조각을 떼어 가리지 않는다(r112-r4 GA1).
+const PERSONAL_PHONE_RE=/(?<!\d)(?:\+?82[-.\s]?(?:\(0\)[-.\s]?)?(?:1[016789]|2|[3-6]\d|70|80|50\d)|\(0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)|0(?:1[016789]|2|[3-6]\d|70|80|50\d)\)?)[-.\s]?\d{3,4}[-.\s]?\d{4}(?!\d)/g;
+const PHONE_RE=new RegExp(`${PERSONAL_PHONE_RE.source}|\\b1[568]\\d{2}[-.\\s]?\\d{4}\\b`,'g');
 // 주소는 한글 도메인 · 한글 계정 경로까지 통째로 잡는다(v2-r3 GA2). 영문 주소 바로 뒤에 붙은 한글 조사(https://brand.co에서)만 redactUrl이 살린다.
 // 쉼표 앞에서 멈춘다 — 연락처 칸의 https://brand.test/contact,김유리에서 쉼표 뒤 이름을 살려 가린다(v2-r4 GA3).
 const URL_RE=/(?:https?:\/\/|www\.)[^\s<>(),]+/gi;
@@ -189,7 +191,8 @@ function anonymousIdentifiers(row){
 }
 // 브랜드명 공개 초안(r112 GA3): 브랜드명 · 브랜드 주소 · SNS 계정은 공개 범위라 남기고, 담당자 개인 전자우편 · 전화번호만 자동으로 가린다.
 // 브랜드 이름 공개 초안은 웹 주소를 남기고 전화번호만 가린다. 주소 · 도메인을 한 번에 먼저 잡아 통째로 넘겨, https://15881234.example.test 안의 숫자가 대표번호로 깨지지 않게 한다(r112-r2 GA3).
-// 주소의 호스트는 그대로 두고, 경로 · 쿼리 · 조각(/contact/010-..., ?tel=010-...)에 든 전화번호만 가린다(r112-r3 GA1).
+// 주소의 호스트는 그대로 두고, 경로 · 쿼리 · 조각(/contact/010-..., ?tel=010-...)에 든 개인 전화번호만 가린다(r112-r3 GA1).
+// 경로 · 쿼리에는 대표번호 규칙을 쓰지 않는다 — ?productId=15881234 같은 상품 번호가 대표번호로 깨지지 않는다(r112-r4 GA1).
 const CONTACT_OR_LINK_RE=new RegExp(`${URL_RE.source}|${DOMAIN_RE.source}|${PHONE_RE.source}`,'gi');
 const LINK_HOST_SPLIT_RE=/^((?:https?:\/\/|www\.)?[^/?#\s<>(),]+)(.*)$/i;
 function redactPersonalContacts(text){
@@ -197,7 +200,7 @@ function redactPersonalContacts(text){
   return text.replace(EMAIL_RE,'[비공개]').replace(CONTACT_OR_LINK_RE,match=>{
     if(!/[A-Za-z]/.test(match))return '[비공개]';
     const m=LINK_HOST_SPLIT_RE.exec(match);
-    return m&&m[2]?m[1]+m[2].replace(PHONE_RE,'[비공개]'):match;
+    return m&&m[2]?m[1]+m[2].replace(PERSONAL_PHONE_RE,'[비공개]'):match;
   });
 }
 function redactAnonymousText(text,row){

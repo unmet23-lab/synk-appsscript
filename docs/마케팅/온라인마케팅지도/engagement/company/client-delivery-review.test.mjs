@@ -822,6 +822,21 @@ test('r112-r3 GA1: 브랜드명 공개 초안은 숫자 호스트를 남기고 �
   assert.doesNotMatch(draft,/010-1234-5678|yuri@example\.test|\(02\) 1234-5678/);
 });
 
+// r112-r4 GA1: 주소 경로 · 쿼리의 상품 · 주문 번호는 대표번호나 전화번호 조각으로 깨지지 않고, 개인 전화번호만 가린다.
+test('r112-r4 GA1: 브랜드명 공개 초안은 주소 속 상품 · 주문 번호를 남기고 경로 · 쿼리의 개인 전화번호만 가린다',()=>{
+  const helpfulPoint='https://example.test/catalog?productId=15881234 와 https://example.test/orders/202601012345678 와 https://example.test/orders/010123456789 를 보시고, https://example.test/contact/010-1234-5678 와 https://15881234.example.test/call?tel=010-1234-5678 로 문의하세요. 대표번호 1588-1234, 15881234로도 받아요.';
+  const row={customerName:'달빛베이커리',deliveryReviews:[{deliveryKey:'k',beforeWorry:'',helpfulPoint,changeAfter:'',consent:'named',displayName:'달빛베이커리',submittedAt:'2026-12-05T00:00:00.000Z',updatedAt:'2026-12-05T00:00:00.000Z'}]};
+  const draft=staffDeliveryReview(row,'k').caseStudyDraft.text;
+  const line=draft.split('\n').find(text=>text.startsWith('도움이 된 점: '));
+  assert.equal(line,'도움이 된 점: https://example.test/catalog?productId=15881234 와 https://example.test/orders/202601012345678 와 https://example.test/orders/010123456789 를 보시고, https://example.test/contact/[비공개] 와 https://15881234.example.test/call?tel=[비공개] 로 문의하세요. 대표번호 [비공개], [비공개]로도 받아요.');
+  assert.ok(line.includes('https://example.test/catalog?productId=15881234 '),'상품 번호 주소는 보존');
+  assert.ok(line.includes('https://example.test/orders/202601012345678 '),'긴 주문 번호 주소는 보존');
+  assert.ok(line.includes('https://example.test/orders/010123456789 '),'010으로 시작하는 12자리 주문 번호도 보존');
+  assert.ok(line.includes('https://example.test/contact/[비공개]'));
+  assert.ok(line.includes('https://15881234.example.test/call?tel=[비공개]'));
+  assert.doesNotMatch(draft,/010-1234-5678|1588-1234/);
+});
+
 // r112-r2 GA2 · r112-r3 GA2/GA3: 이전 납품 후기 안내 문구가 실제 동작(바로 직전 후기만 자동 비공개, 비공개로 바뀐 뒤 다시 동의한 후기는 유지)과 같다.
 test('r112-r2 GA2: 이전 납품 후기 안내 문구가 바로 직전 후기만 자동 비공개되는 동작과 맞다',()=>{
   const ko='새 최종본이 올라오면 바로 직전 납품 후기는 저절로 비공개로 바뀌어요. 그렇게 비공개로 바뀐 뒤 여기서 다시 공개 동의하신 후기는 다음 최종본이 올라와도 유지되며, 언제든 직접 바꿀 수 있어요.';
