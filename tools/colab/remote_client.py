@@ -368,13 +368,18 @@ def _left(deadline, clock):
     return left
 
 
-def _execute(client, session, code, deadline, sleep, clock):
-    """서버가 600초에서 끊어도 같은 번호로 다시 불러 이어 듣는다. 코드가 두 번 돌지 않는다."""
+def _execute(client, session, code, deadline, sleep, clock, sent=None):
+    """서버가 600초에서 끊어도 같은 번호로 다시 불러 이어 듣는다. 코드가 두 번 돌지 않는다.
+
+    sent(dict)를 주면 마감 확인을 통과해 실제로 요청을 보내기 바로 앞에서 sent["code_sent"]를 켠다.
+    """
     execution_id, wait = str(uuid.uuid4()), 1
     while True:
         try:
-            return client.execute_code(code, session=session, execution_id=execution_id,
-                                       timeout=min(client.timeout, _left(deadline, clock)))
+            left = min(client.timeout, _left(deadline, clock))
+            if sent is not None:
+                sent["code_sent"] = True
+            return client.execute_code(code, session=session, execution_id=execution_id, timeout=left)
         except RemoteError as e:
             if not e.retryable:
                 raise
@@ -388,20 +393,23 @@ def _raise_execution(out, where):
         raise RemoteError(f"{where}: {err.get('name')}: {err.get('value')}", code="EXECUTION_ERROR")
 
 
-def run_notebook(client, session, notebook, deadline, sleep=time.sleep, clock=time.monotonic):
+def run_notebook(client, session, notebook, deadline, sleep=time.sleep, clock=time.monotonic, sent=None):
     results = []
     for i, src in enumerate(notebook_code_cells(notebook)):
-        out = _execute(client, session, src, deadline, sleep, clock)
+        out = _execute(client, session, src, deadline, sleep, clock, sent)
         results.append(out)
         _raise_execution(out, f"코드 셀 {i + 1} 실행 오류")
     return results
 
 
 def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3600, create_attempts=3,
-                   delete_attempts=3, sleep=time.sleep, clock=time.monotonic, log=None):
+                   delete_attempts=3, sleep=time.sleep, clock=time.monotonic, log=None, cleanup_code=None):
     """런타임을 만들고 일을 돌린 뒤 반드시 지운다.
 
-    돌려주는 것: ok, runtime_id, results, error, warnings,
+    cleanup_code를 주면 본문이 성공하든 오류나 시간 초과로 멈추든, 런타임을 지우기 바로 앞에서 그 세션에 한 번 돌린다
+    (예: 메모리에 넣은 토큰 지우기). 이 정리 코드의 결과와 오류는 돌려주지 않는다.
+
+    돌려주는 것: ok, runtime_id, results, error, warnings, code_sent(세션을 만든 뒤 코드를 실제로 보내기 시작했나),
     cleanup(deleted | not_created | runtime_cleanup_failed | uncertain_manual_check_required)
     """
     if (code is None) == (notebook is None):
@@ -412,10 +420,10 @@ def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3
         ast.parse(code)
         check_compiles(code)
     log = log or (lambda text: print(text, file=sys.stderr))
-    out = {"ok": False, "runtime_id": None, "results": [], "error": None, "cleanup": "not_created", "warnings": []}
+    out = {"ok": False, "runtime_id": None, "results": [], "error": None, "cleanup": "not_created", "warnings": [], "code_sent": False}
     request_id = str(uuid.uuid4())
     deadline = clock() + timeout
-    before, asked, refused = set(), False, False
+    before, asked, refused, session = set(), False, False, None
     try:
         client.initialize(lambda: _left(deadline, clock))
         before = {r.get("name") for r in client.list_runtimes(min(60, _left(deadline, clock)))}
@@ -435,17 +443,26 @@ def run_remote_job(client, accelerator="T4", code=None, notebook=None, timeout=3
         session = client.create_session(out["runtime_id"], timeout=min(120, _left(deadline, clock))).get("name")
         if not session:
             raise RemoteError("세션 이름이 없다")
-        if notebook is not None:
-            out["results"] = run_notebook(client, session, notebook, deadline, sleep, clock)
+        if notebook is not None:            # code_sent는 첫 execute_code 요청을 실제로 보내기 바로 앞에서 켠다
+            out["results"] = run_notebook(client, session, notebook, deadline, sleep, clock, sent=out)
         else:
-            result = _execute(client, session, code, deadline, sleep, clock)
+            result = _execute(client, session, code, deadline, sleep, clock, sent=out)
             out["results"] = [result]
             _raise_execution(result, "실행 오류")
         out["ok"] = True
     except Exception as e:  # noqa: BLE001 - 무엇이 나든 아래에서 지우고 결과로 알린다
         out["error"] = client.token.scrub(f"{type(e).__name__}: {e}")
     finally:                # KeyboardInterrupt에도 돈다
-        _cleanup(client, out, asked and not refused, before, accelerator, request_id, delete_attempts, sleep, log)
+        try:
+            if cleanup_code and session:
+                try:
+                    res = client.execute_code(cleanup_code, session=session, timeout=15)
+                    if not isinstance(res, dict) or res.get("executionError") or res.get("isError") or not res.get("ok", True):
+                        out["warnings"].append("cleanup_code_failed")
+                except Exception:  # noqa: BLE001 - 정리 코드가 실패해도 런타임은 아래에서 지운다
+                    out["warnings"].append("cleanup_code_failed")
+        finally:
+            _cleanup(client, out, asked and not refused, before, accelerator, request_id, delete_attempts, sleep, log)
     return out
 
 

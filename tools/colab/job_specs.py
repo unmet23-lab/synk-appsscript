@@ -19,6 +19,7 @@ JINGLE_SAMPLES = 86400            # 1.800초 @ 48kHz
 MODELS = ("qwen3-4b", "qwen3-8b", "qwen3-14b")
 LANG_RE = re.compile(r"^[a-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$")
 JOB_RE = re.compile(r"^(radio|post|qa|pattern)_\d{8}_\d{6}_[0-9a-f]{8}$")
+ALL_NOTEBOOK = "00_synk_colab_all.ipynb"      # 허깅페이스 저장소의 대기 작업을 모두 차례대로 돌리는 노트북
 
 
 def new_job_id(workflow):
@@ -30,11 +31,14 @@ def new_job_id(workflow):
 class JobBuilder:
     """작업 폴더를 채우고 manifest.json을 맨 마지막에 쓴다. 노트북은 manifest가 있는 폴더만 집는다."""
 
-    def __init__(self, workflow):
+    def __init__(self, workflow, stage_root=None):
         self.workflow = workflow
         self.job_id = new_job_id(workflow)
-        root = c.ensure_drive_layout()
-        self.dir = c.assert_drive_write_path(root / "jobs" / c.WORKFLOWS[workflow]["slug"] / self.job_id)
+        if stage_root is None:
+            root = c.ensure_drive_layout()
+            self.dir = c.assert_drive_write_path(root / "jobs" / c.WORKFLOWS[workflow]["slug"] / self.job_id)
+        else:                                  # 허깅페이스로 올리기 전에 상태 폴더에 같은 꼴로 담는다
+            self.dir = Path(stage_root) / "jobs" / c.WORKFLOWS[workflow]["slug"] / self.job_id
         self.dir.parent.mkdir(parents=True, exist_ok=True)
         self.dir.mkdir()
         self.inputs, self._n = [], 0
@@ -80,28 +84,99 @@ class JobBuilder:
         return manifest
 
 
+def drive_notebook_bytes(nb):
+    """드라이브에 둘 노트북 바이트. 작업 노트북은 STORAGE = "drive"로 맞춰 드라이브에 준비한 작업을 열자마자 돌게 한다.
+    통합 노트북(00)은 허깅페이스 전용이라 STORAGE = "hf"와 지금 설정한 허깅페이스 저장소로 맞춘다."""
+    from .build_notebooks import adapt_notebook_bytes
+    nb = Path(nb)
+    if nb.name == ALL_NOTEBOOK:
+        return adapt_notebook_bytes(nb.read_bytes(), storage="hf", hf_repo=c.resolve_hf_repo())
+    return adapt_notebook_bytes(nb.read_bytes(), storage="drive")
+
+
+def write_drive_notebook(nb, dst, data=None):
+    """드라이브용으로 맞춘 노트북 바이트를 dst에 통째로 바꿔 끼운다. 상태 폴더에 먼저 쓰고 atomic_copy로 옮긴다."""
+    data = drive_notebook_bytes(nb) if data is None else data
+    tmp = c.state_dir() / "nb_tmp" / uuid.uuid4().hex[:12] / Path(nb).name
+    tmp.parent.mkdir(parents=True)
+    try:
+        tmp.write_bytes(data)
+        c.atomic_copy(tmp, dst)
+    finally:
+        shutil.rmtree(tmp.parent, ignore_errors=True)
+    return dst
+
+
 def copy_notebook(nb, update=False):
     """노트북을 드라이브에 놓는다. 이미 있으면 사용자가 고쳐 저장했을 수 있어 update일 때만 덮는다. (자리, 새 판과 다른가)"""
     dst = c.assert_drive_write_path(c.drive_root() / "notebooks" / nb.name)
+    data = drive_notebook_bytes(nb)
     if update or not dst.exists():
-        c.atomic_copy(nb, dst)
-    return dst, c.sha256_file(dst) != c.sha256_file(nb)
+        write_drive_notebook(nb, dst, data)
+    return dst, c.sha256_file(dst) != c.sha256_bytes(data)
 
 
-def sync_notebooks():
-    """네 노트북을 새 판으로 덮는다. 사용자가 직접 시킬 때만 부른다."""
-    c.ensure_drive_layout()
-    sources = [NOTEBOOK_DIR / w["notebook"] for w in c.WORKFLOWS.values()]
+def _notebook_sources(names):
+    sources = [NOTEBOOK_DIR / n for n in names]
     for nb in sources:
         if not nb.is_file():
             raise c.ColabError(f"노트북이 없다: {nb.name} (python -X utf8 tools/코랩.py 노트북빌드를 먼저 돌린다)")
-    return [str(copy_notebook(nb, True)[0]) for nb in sources]
+    return sources
 
 
-def _build(workflow, plan, fill, update_notebook=False):
+def sync_notebooks_info(storage=None, hf_repo=None):
+    """노트북을 새 판으로 덮고 {"storage": 실제로 올린 곳, "notebooks": 자리 목록, "hf_repo": 저장소나 None}을 돌려준다.
+
+    드라이브에는 네 작업 노트북을 STORAGE = "drive"로 맞춰 둔다. 통합 노트북(00)은 드라이브 연결 없이 도는 허깅페이스 전용이라
+    허깅페이스에만 올리고, 이때 다섯 노트북 모두 STORAGE = "hf"와 고른 저장소로 맞춘다.
+    """
+    backend = c.resolve_storage(storage)
+    if backend == "hf":
+        from . import hf_storage
+        repo = c.resolve_hf_repo(hf_repo)
+        names = [ALL_NOTEBOOK, *(w["notebook"] for w in c.WORKFLOWS.values())]
+        hf_storage.upload_notebooks(_notebook_sources(names), repo_id=repo)
+        return {"storage": "hf", "hf_repo": repo, "notebooks": [f"hf://datasets/{repo}/notebooks/{n}" for n in names]}
+    c.ensure_drive_layout()
+    sources = _notebook_sources(w["notebook"] for w in c.WORKFLOWS.values())
+    return {"storage": "drive", "hf_repo": None, "notebooks": [str(copy_notebook(nb, True)[0]) for nb in sources]}
+
+
+def sync_notebooks(storage=None, hf_repo=None):
+    """노트북을 새 판으로 덮는다. 사용자가 직접 시킬 때만 부른다. 자리 목록을 돌려준다(옛 호출 호환)."""
+    return sync_notebooks_info(storage, hf_repo)["notebooks"]
+
+
+def _build_hf(workflow, plan, fill, hf_repo=None):
+    """상태 폴더에 작업을 담고 검사를 모두 마친 뒤, 노트북과 작업을 비공개 허깅페이스 저장소에 올린다."""
+    from . import hf_storage
+    slug = c.WORKFLOWS[workflow]["slug"]
+    repo = c.resolve_hf_repo(hf_repo)
+    hf_storage.validate_repo_id(repo)
+    nbs = _notebook_sources([ALL_NOTEBOOK] + [w["notebook"] for w in c.WORKFLOWS.values()])     # 00이 기대하는 다섯 장을 한 판으로
+    stage = c.state_dir() / "hf_stage" / uuid.uuid4().hex[:12]
+    try:
+        b = JobBuilder(workflow, stage_root=stage)
+        options = fill(b)
+        manifest = b.finish(plan, options)     # 아직 상태 폴더 안이라 아무도 못 본다
+        api = hf_storage._make_api()
+        hf_storage.upload_notebooks(nbs, repo_id=repo, api=api)       # 작업이 보이기 전에 맞는 노트북부터 둔다
+        hf_storage.upload_job(b.dir, slug, b.job_id, repo_id=repo, api=api)
+        # 올리기에 성공한 뒤에만 적는다. 실패했는데 준비 기록이 남으면 없는 작업을 센다.
+        c.append_usage({"kind": "준비", **_usage_workflow(slug), "job_id": b.job_id, "gpu": plan["gpu"], "inputs": len(b.inputs),
+                        "storage": "hf", "hf_repo": repo})
+    finally:
+        shutil.rmtree(stage, ignore_errors=True)
+    return {"ok": True, "exit_code": 0, "job_id": b.job_id, "job_dir": f"hf://datasets/{repo}/jobs/{slug}/{b.job_id}",
+            "notebook": ALL_NOTEBOOK, "notebook_differs": False, "gpu_plan": plan, "manifest": manifest, "storage": "hf", "hf_repo": repo}
+
+
+def _build(workflow, plan, fill, update_notebook=False, storage=None, hf_repo=None):
     """중간에 실패하면 이번에 만든 작업 폴더만 치운다."""
     if plan["status"] != "OK":
         return {"ok": False, **plan}
+    if c.resolve_storage(storage) == "hf":
+        return _build_hf(workflow, plan, fill, hf_repo)
     nb = NOTEBOOK_DIR / c.WORKFLOWS[workflow]["notebook"]
     if not nb.is_file():
         raise c.ColabError(f"노트북이 없다: {nb.name} (python -X utf8 tools/코랩.py 노트북빌드를 먼저 돌린다)")
@@ -263,7 +338,7 @@ def check_glossary(value):
 
 
 def prepare_radio(wavs, brief=None, glossary=None, chapters=None, scripts=(), language="ko", align=False,
-                  confirmed=False, gpu="auto", ccu=None, update_notebook=False):
+                  confirmed=False, gpu="auto", ccu=None, update_notebook=False, storage=None, hf_repo=None):
     if not wavs:
         raise c.ColabError("WAV가 하나 이상 필요하다")
     if not LANG_RE.match(language or ""):
@@ -296,14 +371,14 @@ def prepare_radio(wavs, brief=None, glossary=None, chapters=None, scripts=(), la
                 "brief": b.add(brief_p, "brief")["staged"] if brief_p else None}
         b.add_generated("glossary.json", json.dumps(gloss, ensure_ascii=False, indent=2) + "\n", "glossary", gloss)
         return opts
-    return _build("라디오", plan, fill, update_notebook)
+    return _build("라디오", plan, fill, update_notebook, storage, hf_repo)
 
 
 # ── 2번 후반공방 ───────────────────────────────────────────────────────
 
 def prepare_post(sources, steps=None, target="person", prompt=None, exposure=0.25, feather=18,
                  interpolation="24fps_shutter_blur", frame_fps=24, confirmed=False, gpu="auto", ccu=None,
-                 update_notebook=False):
+                 update_notebook=False, storage=None, hf_repo=None):
     steps = list(POST_STEPS) if steps is None else list(steps)
     if not sources or not steps or any(s not in POST_STEPS for s in steps):
         raise c.ColabError(f"작업은 {','.join(POST_STEPS)} 가운데 고른다")
@@ -342,7 +417,7 @@ def prepare_post(sources, steps=None, target="person", prompt=None, exposure=0.2
                 cuts.append({"cut": f"input_{i:03d}", "kind": "video", "path": rec["staged"]})
         return {"cuts": cuts, "steps": steps, "target": target, "prompt": prompt, "exposure_stops": exposure,
                 "feather_px": feather, "interpolation": interpolation}
-    return _build("후반공방", plan, fill, update_notebook)
+    return _build("후반공방", plan, fill, update_notebook, storage, hf_repo)
 
 
 # ── 3번 자동검수 ───────────────────────────────────────────────────────
@@ -359,7 +434,8 @@ def parse_cuts(text):
     return sorted(set(values))
 
 
-def prepare_qa(videos, face_ref=None, script=None, cuts=None, kind="말", language="ko", confirmed=False, gpu="auto", ccu=None, update_notebook=False):
+def prepare_qa(videos, face_ref=None, script=None, cuts=None, kind="말", language="ko", confirmed=False, gpu="auto", ccu=None, update_notebook=False,
+               storage=None, hf_repo=None):
     if not videos:
         raise c.ColabError("영상이 하나 이상 필요하다")
     if kind not in ("말", "노래"):
@@ -386,7 +462,7 @@ def prepare_qa(videos, face_ref=None, script=None, cuts=None, kind="말", langua
     def fill(b):
         return {"videos": [b.add(p, "video")["staged"] for p in vids], "face_refs": [b.add(p, "face_ref")["staged"] for p in refs],
                 "script": b.add(script_p, "script")["staged"] if script_p else None, "cuts": cut_list, "kind": kind, "language": language}
-    return _build("자동검수", plan, fill, update_notebook)
+    return _build("자동검수", plan, fill, update_notebook, storage, hf_repo)
 
 
 # ── 5번 패턴분석 ───────────────────────────────────────────────────────
@@ -676,7 +752,8 @@ def export_sanitized_analytics_dataset(repo=None, cards=(), days=90, out_dir=Non
     return {"dataset": dataset, "chatml": chatml, "report": report, "records": records, "chat": chat}
 
 
-def prepare_pattern(mode="pattern_analysis", repo=None, cards=(), days=90, model="qwen3-4b", gpu="auto", confirmed=False, ccu=None, update_notebook=False):
+def prepare_pattern(mode="pattern_analysis", repo=None, cards=(), days=90, model="qwen3-4b", gpu="auto", confirmed=False, ccu=None, update_notebook=False,
+                    storage=None, hf_repo=None):
     if mode not in ("pattern_analysis", "finetune_prepare", "finetune_unsloth"):
         raise c.ColabError("모드는 pattern_analysis, finetune_prepare, finetune_unsloth 가운데 하나다")
     if model not in MODELS:
@@ -706,16 +783,40 @@ def prepare_pattern(mode="pattern_analysis", repo=None, cards=(), days=90, model
         if mode != "pattern_analysis":
             b.add_generated("chatml.jsonl", data["chatml"], "chatml", data["chat"])
         return {"mode": mode, "model": model, "days": days}
-    return _build("패턴분석", plan, fill, update_notebook)
+    return _build("패턴분석", plan, fill, update_notebook, storage, hf_repo)
 
 
 # ── 회수 ───────────────────────────────────────────────────────────────
 
-def find_job(ref):
-    text = str(ref)
-    if JOB_RE.match(text):
+def _drive_job(text, fallback=True):
+    """드라이브의 작업 폴더. 없으면 None.
+
+    fallback(보관 auto)이면 드라이브 앱이 꺼졌거나 자리를 정할 수 없을 때도 None을 돌려 허깅페이스로 넘어간다.
+    드라이브만 고른 회수(fallback=False)는 그 오류를 그대로 올려 까닭을 알 수 있게 한다. 안전 막음(SafetyError)은 늘 올린다.
+    """
+    try:
         job = c.drive_root() / "jobs" / text.split("_", 1)[0] / text
-        if not job.is_dir():
+        return job if job.is_dir() else None
+    except c.SafetyError:
+        raise
+    except (c.ColabError, OSError):
+        if not fallback:
+            raise
+        return None
+
+
+def find_job(ref, storage=None, hf_repo=None):
+    """job_id나 작업 폴더. storage가 drive면 드라이브만, hf면 허깅페이스만, auto(또는 설정이 hf)면 드라이브에 없을 때 허깅페이스에서 받는다."""
+    text = str(ref)
+    if storage not in (None, *c.STORAGE_CHOICES):
+        raise c.ColabError(f"보관 설정은 {', '.join(c.STORAGE_CHOICES)} 가운데 하나다")
+    if JOB_RE.match(text):
+        mode = storage if storage in ("drive", "hf", "auto") else ("auto" if c.resolve_storage(None) == "hf" else "drive")
+        job = None if mode == "hf" else _drive_job(text, fallback=mode == "auto")
+        if job is None and mode in ("hf", "auto"):
+            from . import hf_storage
+            job = hf_storage.download_job(text, repo_id=c.resolve_hf_repo(hf_repo))
+        if job is None:
             raise c.ColabError(f"작업이 없다: {text}")
     else:
         if ".." in c._components(text):
@@ -912,12 +1013,23 @@ def _recover_unfinished(folder):
         raise c.ColabError("앞선 회수가 끊겨 되돌리는 중인데 파일이 잠겨 있다. 그 파일을 쓰는 프로그램을 닫고 다시 한다")
 
 
-def recover(ref, dest=None, overwrite=False, verify_only=False):
-    job = find_job(ref)
+def job_source(job):
+    """받은 작업 폴더가 어디서 왔나: hf(허깅페이스에서 받은 것)나 drive."""
+    try:
+        Path(os.path.realpath(job)).relative_to(Path(os.path.realpath(c.state_dir() / "hf_jobs")))
+        return "hf"
+    except ValueError:
+        return "drive"
+
+
+def recover(ref, dest=None, overwrite=False, verify_only=False, storage=None, hf_repo=None):
+    job = find_job(ref, storage, hf_repo)
     manifest, result, items = verify_result(job)
     _check_job_id(ref, job, manifest)
     info = {"ok": True, "exit_code": 0, "job_id": manifest["job_id"], "workflow": manifest["workflow"],
             "job_status": result["status"], "files": len(items), "copied": []}
+    if job_source(job) == "hf":
+        info["storage"] = "hf"
     if verify_only:
         return info
     if not dest:

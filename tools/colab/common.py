@@ -130,6 +130,58 @@ def state_dir():
     return base
 
 
+# ── 작업을 주고받는 곳(구글 드라이브 / 허깅페이스 비공개 저장소) ─────────
+
+STORAGE_CHOICES = ("auto", "drive", "hf")
+DEFAULT_HF_REPO = "q121235/synk-colab-jobs"
+
+
+def load_storage_config():
+    """상태 폴더의 config.json. 없거나 깨졌으면 빈 설정이다."""
+    try:
+        value = read_json(state_dir() / "config.json")
+    except (OSError, ValueError):
+        return {}
+    if not isinstance(value, dict):
+        return {}
+    return {k: value[k] for k in ("storage", "hf_repo") if isinstance(value.get(k), str)}
+
+
+def save_storage_config(storage=None, hf_repo=None, reset=False):
+    """준 값만 바꿔 쓴다. reset이면 지운 뒤 준 값만 남긴다."""
+    if storage is not None and storage not in ("drive", "hf"):
+        raise ColabError("보관 설정은 drive나 hf다")
+    if hf_repo is not None:
+        from .hf_storage import validate_repo_id
+        validate_repo_id(hf_repo)
+    value = {} if reset else load_storage_config()
+    if storage is not None:
+        value["storage"] = storage
+    if hf_repo is not None:
+        value["hf_repo"] = hf_repo
+    atomic_write_json(state_dir() / "config.json", value)
+    return value
+
+
+def resolve_storage(requested=None):
+    """명시 인자 → SYNK_COLAB_STORAGE → config.json → 기본 drive. auto는 명시하지 않은 것과 같다."""
+    for value, where in ((requested, "--보관"), (os.environ.get("SYNK_COLAB_STORAGE"), "SYNK_COLAB_STORAGE"),
+                         (load_storage_config().get("storage"), "config.json")):
+        if value in (None, "", "auto"):
+            continue
+        if value not in ("drive", "hf"):
+            raise ColabError(f"{where}의 보관 설정은 drive나 hf다: {value}")
+        return value
+    return "drive"
+
+
+def resolve_hf_repo(requested=None):
+    for value in (requested, os.environ.get("SYNK_COLAB_HF_REPO"), load_storage_config().get("hf_repo")):
+        if value:
+            return value
+    return DEFAULT_HF_REPO
+
+
 def append_usage(record):
     """사용기록.jsonl에 한 줄을 더한다. 중간에 꺼져도 반쪽 줄이 남지 않게 통째로 바꿔 끼운다."""
     folder = state_dir()

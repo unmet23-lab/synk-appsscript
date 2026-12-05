@@ -187,8 +187,10 @@ def _num_text(v):
 
 # ── 코랩 결과 읽기 ─────────────────────────────────────────────────────
 
-def load_outputs(ref, slug, required=()):
+def load_outputs(ref, slug, required=(), storage=None, hf_repo=None):
     """job_id나 드라이브 작업 폴더면 해시까지 검증하고, 이미 회수한 폴더면 링크와 탈출만 막고 읽는다.
+
+    job_id가 드라이브에 없고 보관 설정이 hf(또는 auto)면 비공개 허깅페이스 저장소에서 받아 똑같이 검증한다.
 
     files는 outputs/ 아래 상대 경로(빗금) → 실제 파일이다.
     """
@@ -197,13 +199,13 @@ def load_outputs(ref, slug, required=()):
     drive = bool(j.JOB_RE.match(text)) or (".." not in c._components(text) and p.is_dir()
                                            and (p / "manifest.json").exists() and (p / "result.json").exists())
     if drive:
-        job = j.find_job(text)
+        job = j.find_job(text, storage=storage, hf_repo=hf_repo)
         manifest, result, items = j.verify_result(job)
         j._check_job_id(text, job, manifest)
         if manifest["workflow"] != slug:
             raise c.ColabError(f"{c.SLUG_TO_WORKFLOW.get(slug, slug)} 결과가 아니다({manifest['workflow']})")
         files = {"/".join(parts): src for src, parts, _ in items}
-        out = {"job_id": manifest["job_id"], "status": result["status"], "verified": True, "source": "drive",
+        out = {"job_id": manifest["job_id"], "status": result["status"], "verified": True, "source": j.job_source(job),
                "files": files, "manifest": manifest, "sha256": {"/".join(parts): d for _, parts, d in items}}
     else:
         folder = resolve_dir(text, "회수 폴더")
@@ -690,8 +692,8 @@ def _check_out_dir(dest, base):
     return dest
 
 
-def reflect_origin(ref, out_dir=None, execute=False, overwrite=False, now=None):
-    r = load_outputs(ref, "pattern", required=("insights.json", "insights_report.md"))
+def reflect_origin(ref, out_dir=None, execute=False, overwrite=False, now=None, storage=None, hf_repo=None):
+    r = load_outputs(ref, "pattern", required=("insights.json", "insights_report.md"), storage=storage, hf_repo=hf_repo)
     files = r["files"]
     raw, source_sha = _read_verified_bytes(r, "insights.json")
     insights = _json_bytes(raw, "insights.json")
@@ -1024,7 +1026,8 @@ def brief_markdown(ep, brief, indices):
     return "\n".join(md).strip() + "\n" if md else None
 
 
-def prepare_radio_episode(episode, gpu="auto", align=False, confirmed=False, update_notebook=False, ccu=None, scripts=()):
+def prepare_radio_episode(episode, gpu="auto", align=False, confirmed=False, update_notebook=False, ccu=None, scripts=(),
+                          storage=None, hf_repo=None):
     scripts = list(scripts or ())
     if align and not scripts:
         raise c.ColabError("정렬(--정렬)을 쓰려면 코너 수와 같은 차례로 --대본 파일을 준다")
@@ -1054,7 +1057,8 @@ def prepare_radio_episode(episode, gpu="auto", align=False, confirmed=False, upd
                 slim["totalSamples"] = chapters["totalSamples"]
             chap_p = staging / "chapters.json"
             c.atomic_write_json(chap_p, slim)
-        r = j.prepare_radio([x["wav"] for x in corners], brief_p, gloss_p, chap_p, scripts, "ko", align, confirmed, gpu, ccu, update_notebook)
+        r = j.prepare_radio([x["wav"] for x in corners], brief_p, gloss_p, chap_p, scripts, "ko", align, confirmed, gpu, ccu, update_notebook,
+                            storage=storage, hf_repo=hf_repo)
     finally:
         shutil.rmtree(staging, ignore_errors=True)
     r["episode"] = {"dir": str(ep), "corners": [{"index": x["index"], "wav": x["rel"]} for x in corners],
@@ -1168,12 +1172,12 @@ def _same_total(got, want, slack):
     return type(got) is int and abs(got - want) <= slack
 
 
-def apply_radio(episode, ref, execute=False, overwrite=False):
+def apply_radio(episode, ref, execute=False, overwrite=False, storage=None, hf_repo=None):
     ep = resolve_episode(episode)
     recovered = _recover_pending(ep) if execute else None
     corners, chapters = episode_corners(ep)
     _verify_corner_wavs(ep, corners, chapters)
-    r = load_outputs(ref, "radio", required=("transcript_merged.json",))
+    r = load_outputs(ref, "radio", required=("transcript_merged.json",), storage=storage, hf_repo=hf_repo)
     files = r["files"]
     merged_bytes, _ = _read_verified_bytes(r, "transcript_merged.json")
     merged = _json_bytes(merged_bytes, "transcript_merged.json")
@@ -1366,7 +1370,7 @@ def _fmt_sec(v):
 
 def prepare_episode_video(episode, mode, videos=None, face_ref=None, script=None, target="person", exposure=0.25, feather=18,
                           interpolation="24fps_shutter_blur", kind="말", gpu="auto", confirmed=False, update_notebook=False, ccu=None,
-                          language="ko", apply_cut_table=False):
+                          language="ko", apply_cut_table=False, storage=None, hf_repo=None):
     """편 폴더로 3번 자동검수(qa)나 2번 후반공방(post) 작업을 놓는다.
 
     컷표.json은 --영상을 생략해 최종.mp4가 자동으로 골렸을 때만 기본 적용한다. 게시/*/video.mp4가 더 최근이라 골렸거나
@@ -1387,7 +1391,7 @@ def prepare_episode_video(episode, mode, videos=None, face_ref=None, script=None
         cuts = []
         cut_meta = {"source": None, "applied": False, "error": None,
                     "note": "게시본 영상이나 직접 고른 영상에는 컷표.json을 자동 적용하지 않았다(최종.mp4와 같은 타이밍이면 --컷표적용을 붙인다)"}
-        r = j.prepare_qa(vids, face_ref, script, "", kind, language, confirmed, gpu, ccu, update_notebook)
+        r = j.prepare_qa(vids, face_ref, script, "", kind, language, confirmed, gpu, ccu, update_notebook, storage=storage, hf_repo=hf_repo)
         cut_meta["cuts"] = cuts
     elif mode == "qa":
         try:
@@ -1400,11 +1404,13 @@ def prepare_episode_video(episode, mode, videos=None, face_ref=None, script=None
             cuts, cut_meta = cut_seconds(table)
         elif cut_meta is None:
             cuts, cut_meta = [], {"source": None, "error": "컷표.json 없음"}
-        r = j.prepare_qa(vids, face_ref, script, ",".join(_fmt_sec(v) for v in cuts), kind, language, confirmed, gpu, ccu, update_notebook)
+        r = j.prepare_qa(vids, face_ref, script, ",".join(_fmt_sec(v) for v in cuts), kind, language, confirmed, gpu, ccu, update_notebook,
+                         storage=storage, hf_repo=hf_repo)
         cut_meta["applied"] = not cut_meta.get("error")
         cut_meta["cuts"] = cuts
     else:
-        r = j.prepare_post(vids, None, target, None, exposure, feather, interpolation, 24, confirmed, gpu, ccu, update_notebook)
+        r = j.prepare_post(vids, None, target, None, exposure, feather, interpolation, 24, confirmed, gpu, ccu, update_notebook,
+                           storage=storage, hf_repo=hf_repo)
     r["episode"] = {"dir": str(ep), "mode": mode, "videos": [str(v) for v in vids], "cut_table": cut_meta,
                     "language": language if mode == "qa" else None}
     return r
@@ -1524,10 +1530,10 @@ def _qa_managed(dest):
     return [n for n in names if good(n)]
 
 
-def apply_qa(episode, ref, execute=False, overwrite=False):
+def apply_qa(episode, ref, execute=False, overwrite=False, storage=None, hf_repo=None):
     ep = resolve_dir(episode, "편 폴더")
     recovered = _recover_pending(ep) if execute else None
-    r = load_outputs(ref, "qa", required=("qa_report.json",))
+    r = load_outputs(ref, "qa", required=("qa_report.json",), storage=storage, hf_repo=hf_repo)
     files = r["files"]
     report_bytes, report_sha = _read_verified_bytes(r, "qa_report.json")
     report = _json_bytes(report_bytes, "qa_report.json")

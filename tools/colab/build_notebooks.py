@@ -1,37 +1,65 @@
-"""코랩 노트북 4종을 같은 입력이면 늘 같은 바이트로 만들고, 문법과 꼴을 검사한다.
+"""코랩 노트북(작업 노트북 4종과 통합 노트북 00)을 같은 입력이면 늘 같은 바이트로 만들고, 문법과 꼴을 검사한다.
+
+작업은 기본으로 허깅페이스 비공개 저장소(STORAGE = "hf")에서 받아 돌린다. 이때는 구글 드라이브를 연결하지 않아
+「Google Drive에 연결」 팝업이 뜨지 않는다. STORAGE = "drive"로 바꾸면 예전처럼 드라이브를 연결해 쓴다.
 
 노트북을 고치려면 .ipynb가 아니라 이 파일을 고치고 `python -X utf8 tools/코랩.py 노트북빌드`를 돌린다.
 셀 표시: setup(준비) / deps(설치) / pure(계산만, 시험이 로컬에서 실제로 돌린다) / pipeline(GPU 작업) / finalize(결과 기록)
 """
 import ast
+import hashlib
 import json
+import re
 from pathlib import Path
 
-from .common import COLAB_DRIVE_ROOT, ColabError, atomic_write_bytes
+from .common import COLAB_DRIVE_ROOT, DEFAULT_HF_REPO, ColabError, SafetyError, atomic_write_bytes, check_public_text
 
 OUT_DIR = Path(__file__).resolve().parent / "notebooks"
 
 # ── 네 노트북이 함께 쓰는 셀 ────────────────────────────────────────────
 
 SETUP = r'''
+# 같은 런타임에서 이 칸을 다시 돌렸으면 앞선 실행의 심장박동과 허깅페이스 잠금부터 정리한다(앞선 설정 그대로 푼다).
+if callable(globals().get("HF_STOP_BEAT")):
+    try:
+        HF_STOP_BEAT()
+    except Exception:
+        pass
+if callable(globals().get("hf_abort")) and globals().get("HF_JOB_ID"):
+    try:
+        hf_abort()
+    except Exception as _e:
+        print("앞선 실행의 허깅페이스 잠금을 풀지 못했다(30분 뒤 저절로 풀린다):", type(_e).__name__)
+if globals().get("HF_API_OWNED"):      # 앞선 실행이 스스로 만든 연결과 토큰은 버린다: 보안 비밀을 바꾼 뒤 다시 돌리면 새 토큰을 읽는다
+    HF_API, _HF_STORE_TOKEN, HF_API_OWNED = None, None, False
+
 # 환경 설정: 보통은 그대로 두고 실행한다. 특정 작업을 고르려면 JOB_ID에 작업 번호를 넣는다.
+STORAGE = "hf"                # "hf": 허깅페이스 비공개 저장소(드라이브 연결 팝업 없음) / "drive": 구글 드라이브 마운트
+HF_REPO_ID = "@@HF_REPO@@"
 DRIVE_ROOT = "@@DRIVE_ROOT@@"
 JOB_ID = ""
 AUTO_PICK_LATEST = True
-ALLOW_RERUN = False            # 끝난 작업을 다시 돌리려면 JOB_ID를 넣고 True로 바꾼다. 옛 결과는 outputs_prev_*에 남는다.
-AUTO_UNMOUNT = False           # True면 다 끝난 뒤 드라이브에 모두 올라갈 때까지 기다리고 연결을 푼다.
+ALLOW_RERUN = False            # 끝난 작업을 다시 돌리려면 JOB_ID를 넣고 True로 바꾼다. 드라이브는 옛 결과를 outputs_prev_*에 남기고, 허깅페이스는 원격의 옛 outputs/를 새 결과로 바꾼다.
+AUTO_UNMOUNT = False           # STORAGE="drive"일 때만 쓰인다. True면 다 끝난 뒤 드라이브에 모두 올라갈 때까지 기다리고 연결을 푼다.
 WORKFLOW = "@@WORKFLOW@@"
 
 import gc, hashlib, inspect, json, math, os, re, shutil, subprocess, sys, threading, time, traceback, uuid
 from pathlib import Path
 
 STARTED = time.time()
-try:
-    from google.colab import drive as _drive
-except ImportError:
-    _drive = None
-if _drive is not None and DRIVE_ROOT.startswith("/content/drive"):
-    _drive.mount("/content/drive")
+EXPLICIT_JOB_ID = bool(str(JOB_ID or "").strip())      # 사람이 고른 작업인가. 저절로 고른 작업은 ALLOW_RERUN이어도 끝난 것을 다시 돌리지 않는다
+if STORAGE not in ("hf", "drive"):
+    raise ValueError('STORAGE는 "hf"나 "drive"로 쓴다')
+if not DRIVE_ROOT.startswith("/content/drive"):
+    STORAGE = "local"          # DRIVE_ROOT를 드라이브 밖 폴더로 바꿨으면 연결 없이 그 폴더를 그대로 쓴다(시험과 로컬 실행)
+_drive = None
+if STORAGE != "hf":            # 허깅페이스를 쓸 때는 드라이브 모듈을 아예 부르지 않는다. 그래서 연결 팝업이 뜰 일이 없다
+    try:
+        from google.colab import drive as _drive
+    except ImportError:
+        _drive = None
+    if _drive is not None and STORAGE == "drive":
+        _drive.mount("/content/drive")
 
 
 def detect_gpu():
@@ -76,6 +104,45 @@ def write_text(path, text):
 
 def write_json(path, value):
     write_text(path, json.dumps(value, ensure_ascii=False, indent=2, allow_nan=False) + "\n")
+
+
+SECRET_ENV_KEYS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_API_TOKEN", "SYNK_COLAB_HF_TOKEN", "HF_MODEL_TOKEN")
+
+
+def safe_job_path(rel, job=None):
+    """manifest가 가리키는 입력 경로를 작업 폴더의 inputs/ 안으로만 푼다. 절대 경로, 상위 경로(..), 링크는 막는다."""
+    job = Path(job if job is not None else JOB)
+    text = str(rel) if isinstance(rel, (str, Path)) else ""
+    parts = Path(text).parts
+    if not text or "\\" in text or Path(text).is_absolute() or text.startswith("/") or ".." in parts or not parts or parts[0] != "inputs":
+        raise ValueError(f"허용되지 않은 입력 경로: {rel}")
+    cur = job
+    for part in parts:
+        cur = cur / part
+        if cur.is_symlink():
+            raise ValueError(f"허용되지 않은 입력 경로: {rel}")
+    try:
+        (job / text).resolve().relative_to((job / "inputs").resolve())
+    except ValueError:
+        raise ValueError(f"허용되지 않은 입력 경로: {rel}") from None
+    return job / text
+
+
+def check_option_paths(value, job=None):
+    """options 안에서 inputs/로 시작하는 글을 모두 safe_job_path로 미리 검사한다(첫 칸 검증)."""
+    if isinstance(value, dict):
+        for v in value.values():
+            check_option_paths(v, job)
+    elif isinstance(value, list):
+        for v in value:
+            check_option_paths(v, job)
+    elif isinstance(value, str) and (value.startswith(("inputs/", "inputs\\", "../"))):
+        safe_job_path(value, job)
+
+
+def clean_env():
+    """바깥 프로그램(pip, git 등)에 넘길 환경. 토큰이 든 변수는 뺀다."""
+    return {k: v for k, v in os.environ.items() if k not in SECRET_ENV_KEYS}
 
 
 class NotebookStop(Exception):
@@ -303,20 +370,509 @@ def pick_job():
     return max(free, key=lambda j: json.loads((j / "manifest.json").read_text(encoding="utf-8"))["created_at"])
 
 
-GPU = detect_gpu()
-JOB = pick_job()
-MANIFEST_SHA256 = sha256_file(JOB / "manifest.json")
-MANIFEST = json.loads((JOB / "manifest.json").read_text(encoding="utf-8"))
-OPT, PLAN = MANIFEST["options"], MANIFEST["gpu_plan"]
-if MANIFEST["workflow"] != WORKFLOW:
-    raise ValueError("이 노트북의 작업이 아니다")
-for rec in MANIFEST["inputs"]:
-    if sha256_file(JOB / rec["staged"]) != rec["sha256"]:
-        raise ValueError(f"입력 파일이 준비 때와 다르다: {rec['staged']} (드라이브 동기화가 끝났는지 본다)")
-ORIGINAL = {rec["staged"]: rec["original_name"] for rec in MANIFEST["inputs"]}
+# ── 허깅페이스 비공개 저장소(STORAGE = "hf") ─────────────────────────────
+# 작업의 manifest.json과 inputs/만 이 런타임의 로컬 폴더로 받아, 아래 코드가 드라이브 작업과 똑같이 돌린다.
+# 결과(result.json과 outputs/)는 마지막 칸에서 한 커밋으로 올린다. 공개 저장소는 쓰지 않는다.
+# 다시 돌리면(ALLOW_RERUN) 원격의 옛 outputs/는 새 결과로 통째로 바뀐다(드라이브처럼 outputs_prev_*를 원격에 남기지 않는다).
+HF_LOCAL_ROOT = "/content/synk_work"
+HF_LOCK_SEC, HF_LOCK_BEAT_SEC, HF_LOCK_SETTLE_SEC = 1800, 600, 3
+HF_TOKEN_KEYS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_API_TOKEN")
+HF_API = globals().get("HF_API")         # 통합 노트북이 미리 만들어 넘긴 연결(이나 앞선 실행이 검증해 둔 연결)은 그대로 쓴다
+HF_API_INJECTED = HF_API is not None and not globals().get("HF_API_OWNED")
+HF_JOB_ID, HF_LOCK_ID = None, uuid.uuid4().hex
+HF_STOP_BEAT = lambda: None
+HF_MAX_BEAT_SEC = 4 * 3600               # 심장박동은 길어도 네 시간 뒤 저절로 멈춘다(잊고 둔 런타임이 잠금을 영영 쥐지 않게)
 
-OUT, WORK = JOB / "outputs", Path("/content/synk_work" if Path("/content").exists() else JOB / "work") / JOB.name
-release_lock = start_heartbeat(acquire_lock(JOB))
+
+class HfLockReadError(Exception):
+    """원격 잠금을 망 오류로 읽지 못했다. 잠금이 없다는 뜻이 아니다."""
+
+
+class HfKeptResult(RuntimeError):
+    """다시 돌린 작업이 산출물 없이 실패해, 원격의 앞선 성공 결과를 덮지 않고 멈췄다."""
+
+
+def hf_token():
+    """원격 실행이 넣어 준 환경변수나 코랩 보안 비밀 HF_TOKEN. 값은 찍지 않고, 바깥 프로그램이 물려받지 않게 환경에서 뺀다.
+
+    환경변수는 HF_TOKEN, HUGGING_FACE_HUB_TOKEN, HUGGINGFACEHUB_API_TOKEN 차례로 앞의 것이 이긴다. 셋 다 환경에서 뺀다.
+    """
+    tok = ""
+    for key in HF_TOKEN_KEYS:
+        val = os.environ.pop(key, None)
+        if val and not tok:
+            tok = val
+    tok = tok or globals().get("_HF_STORE_TOKEN")
+    why = None
+    if not tok:
+        try:
+            from google.colab import userdata as _userdata
+            tok = _userdata.get("HF_TOKEN")
+        except Exception as e:
+            tok, why = None, type(e).__name__
+    if not tok:
+        if why == "NotebookAccessError":
+            raise NotebookStop("보안 비밀 HF_TOKEN은 있는데 이 노트북의 「노트북 액세스」가 꺼져 있다. 코랩 왼쪽 열쇠 아이콘에서 "
+                               "HF_TOKEN 줄의 노트북 액세스 토글을 켠 뒤 다시 실행한다")
+        raise NotebookStop("HF_TOKEN이 없다. 코랩 왼쪽 열쇠 아이콘(보안 비밀)에 이름 HF_TOKEN으로 토큰을 한 번 넣고, 이 노트북의 "
+                           "「노트북 액세스」 토글을 켠 뒤 다시 실행한다. 드라이브에 준비한 작업이면 맨 위를 STORAGE = \"drive\"로 바꾼다")
+    globals()["_HF_STORE_TOKEN"] = tok
+    return tok
+
+
+def hf_api():
+    """허깅페이스 연결. 새로 만든 연결은 저장소가 비공개인지 확인한 뒤에야 HF_API에 담아 둔다.
+
+    그래서 토큰이 틀렸거나 저장소를 못 읽어 멈췄으면, 보안 비밀을 고친 뒤 첫 칸을 다시 돌릴 때 새 토큰을 읽는다.
+    """
+    global HF_API, HF_API_OWNED
+    if HF_API is None:
+        tok = hf_token()                                 # 토큰을 환경에서 먼저 빼 둔 뒤에야 설치 프로그램을 부른다
+        try:
+            from huggingface_hub import HfApi
+        except ImportError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub"], capture_output=True, env=clean_env())
+            from huggingface_hub import HfApi
+        api = HfApi(token=tok)
+        hf_ensure_private(api)                           # 실패하면 담지 않는다
+        HF_API, HF_API_OWNED = api, True
+    return HF_API
+
+
+def hf_supported(fn, **kw):
+    """fn이 받는 키워드만 넘긴다(옛 huggingface_hub 호환). 값이 None이면 넘기지 않는다."""
+    kw = {k: v for k, v in kw.items() if v is not None}
+    try:
+        params = inspect.signature(fn).parameters
+    except (TypeError, ValueError):
+        return {}
+    if any(p.kind is inspect.Parameter.VAR_KEYWORD for p in params.values()):
+        return kw
+    return {k: v for k, v in kw.items() if k in params}
+
+
+def hf_ensure_private(api=None):
+    """저장소가 아직 비공개인지 본다. 공개면 멈추고, 망 오류는 그대로 올려 부른 쪽이 다시 하게 둔다. 저장소 정보를 돌려준다."""
+    info = (api or hf_api()).dataset_info(HF_REPO_ID)
+    if getattr(info, "private", None) is not True:
+        raise NotebookStop("공개 허깅페이스 저장소는 쓰지 않는다(private=True 필요)")
+    return info
+
+
+def hf_forget_api():
+    """검증에 실패한 연결과 토큰을 버린다. 통합 노트북이 넘겨준 토큰은 그 노트북 것이라 그대로 둔다."""
+    global HF_API, HF_API_OWNED
+    HF_API, HF_API_OWNED = None, False
+    if not HF_API_INJECTED:
+        globals().pop("_HF_STORE_TOKEN", None)
+
+
+def hf_check_private():
+    try:
+        return hf_ensure_private()
+    except NotebookStop:
+        hf_forget_api()
+        raise
+    except Exception as e:
+        hf_forget_api()
+        raise NotebookStop(f"허깅페이스 저장소를 읽지 못했다: {HF_REPO_ID} ({type(e).__name__}). "
+                           "PC에서 준비 --보관 hf를 먼저 돌렸는지, HF_TOKEN에 이 저장소 읽기와 쓰기 권한이 있는지 본다") from None
+
+
+def hf_missing(e):
+    return isinstance(e, FileNotFoundError) or type(e).__name__ in ("EntryNotFoundError", "RemoteEntryNotFoundError") \
+        or getattr(getattr(e, "response", None), "status_code", None) == 404
+
+
+def hf_conflict(e):
+    """parent_commit을 걸고 쓴 사이 남이 먼저 커밋했다(412 Precondition Failed나 409 Conflict)."""
+    code = getattr(getattr(e, "response", None), "status_code", None)
+    return code in (409, 412) or any(k in str(e) for k in ("412", "Precondition Failed", "parent commit", "parent_commit"))
+
+
+def hf_get(remote, local_dir, revision=None):
+    api = hf_api()
+    fn = getattr(api, "hf_hub_download", None)
+    if fn is None:                                       # 옛 huggingface_hub
+        from huggingface_hub import hf_hub_download
+        return Path(hf_hub_download(repo_id=HF_REPO_ID, repo_type="dataset", filename=remote, local_dir=str(local_dir),
+                                    force_download=True, token=globals().get("_HF_STORE_TOKEN") or hf_token(),
+                                    **({"revision": revision} if revision else {})))
+    return Path(fn(repo_id=HF_REPO_ID, repo_type="dataset", filename=remote, local_dir=str(local_dir), force_download=True,
+                   **hf_supported(fn, revision=revision)))
+
+
+def hf_list_files(revision=None):
+    """저장소 파일 목록. revision을 주면 그 커밋의 목록이다(같은 머리 커밋에서 보고 판단한다)."""
+    fn = hf_api().list_repo_files
+    return list(fn(HF_REPO_ID, repo_type="dataset", **hf_supported(fn, revision=revision)))
+
+
+def hf_read_json(remote, revision=None):
+    """원격 JSON 하나. 깨졌으면 {}를 돌려준다. 파일이 없거나 망 오류면 그대로 올린다."""
+    tmp = Path(HF_LOCAL_ROOT) / ".reads" / uuid.uuid4().hex
+    try:
+        raw = hf_get(remote, tmp, revision).read_text(encoding="utf-8")
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        value = json.loads(raw)
+    except ValueError:
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def hf_jobs(workflow=None):
+    """{job_id: {작업 폴더 안 파일}}. manifest.json이 올라간 작업만 센다."""
+    workflow, jobs = workflow or WORKFLOW, {}
+    pre = f"jobs/{workflow}/"
+    for f in hf_list_files():
+        if f.startswith(pre):
+            parts = f[len(pre):].split("/", 1)
+            if len(parts) == 2 and re.fullmatch(rf"{workflow}_\d{{8}}_\d{{6}}_[0-9a-f]{{8}}", parts[0]):
+                jobs.setdefault(parts[0], set()).add(parts[1])
+    return {k: v for k, v in jobs.items() if "manifest.json" in v}
+
+
+def hf_lock_path(job_id):
+    return f"jobs/{WORKFLOW}/{job_id}/.running.lock"
+
+
+def hf_read_lock(job_id, revision=None):
+    """원격 잠금. 파일이 없을(404) 때만 None, 읽었는데 깨졌으면 {}. 망 오류는 세 번 다시 해 보고 HfLockReadError로 올린다.
+
+    revision을 주면 그 커밋에서 읽는다. 머리 커밋 하나를 정해 두고 그 커밋 기준으로 판단할 때 쓴다.
+    """
+    last = None
+    for n in range(3):
+        tmp = Path(HF_LOCAL_ROOT) / ".locks" / uuid.uuid4().hex
+        try:
+            raw = hf_get(hf_lock_path(job_id), tmp, revision).read_text(encoding="utf-8")
+        except Exception as e:
+            if hf_missing(e):
+                return None
+            last = e
+            time.sleep(min(2.0, HF_LOCK_SETTLE_SEC))
+            continue
+        finally:
+            shutil.rmtree(tmp, ignore_errors=True)
+        try:
+            value = json.loads(raw)
+        except ValueError:
+            return {}
+        return value if isinstance(value, dict) else {}
+    raise HfLockReadError(f"허깅페이스 잠금을 읽지 못했다: {job_id} ({type(last).__name__})")
+
+
+def hf_lock_alive(info):
+    """남이 30분 안에 새로 쓴 잠금인가. 깨진 잠금은 끊긴 것으로 본다."""
+    try:
+        return bool(info) and info.get("lock_id") != HF_LOCK_ID and float(info.get("expires_at") or 0) > time.time()
+    except (TypeError, ValueError):
+        return False
+
+
+def hf_busy(job_id):
+    """남이 돌리고 있나. 잠금을 망 오류로 못 읽었으면 남의 것일 수 있어 돌리고 있다고 본다."""
+    try:
+        return hf_lock_alive(hf_read_lock(job_id))
+    except HfLockReadError:
+        return True
+
+
+def hf_write_lock(job_id, base_sha=None):
+    """잠금을 쓴다. base_sha를 주면 parent_commit으로 걸어, 그사이 남이 커밋했으면 서버가 412로 거절한다."""
+    api = hf_api()
+    body = {"lock_id": HF_LOCK_ID, "runtime_id": RUNTIME_ID, "job_id": job_id, "expires_at": time.time() + HF_LOCK_SEC,
+            "started_at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(STARTED))}
+    api.upload_file(path_or_fileobj=json.dumps(body).encode("utf-8"), path_in_repo=hf_lock_path(job_id), repo_id=HF_REPO_ID,
+                    repo_type="dataset", commit_message=f"lock {job_id}", **hf_supported(api.upload_file, parent_commit=base_sha))
+
+
+def pick_hf_job():
+    jobs = hf_jobs()
+    if JOB_ID:
+        if not re.fullmatch(r"[a-z]+_\d{8}_\d{6}_[0-9a-f]{8}", JOB_ID):
+            raise ValueError("JOB_ID 꼴이 다르다")
+        if JOB_ID not in jobs:
+            raise NotebookStop(f"허깅페이스 저장소에 작업이 없다: {JOB_ID}")
+        if "result.json" in jobs[JOB_ID] and not ALLOW_RERUN:
+            raise NotebookStop(f"이미 끝난 작업이다: {JOB_ID}. 다시 돌리려면 맨 위의 ALLOW_RERUN을 True로 바꾼다")
+        if ".running.lock" in jobs[JOB_ID] and hf_busy(JOB_ID):
+            raise NotebookStop(f"다른 런타임이 이 작업을 돌리고 있다: {JOB_ID}")
+        return JOB_ID
+    if not AUTO_PICK_LATEST:
+        raise ValueError("JOB_ID를 넣거나 AUTO_PICK_LATEST를 True로 둔다")
+    waiting = sorted((k for k, v in jobs.items() if "result.json" not in v), key=lambda k: k.split("_", 1)[1], reverse=True)
+    for k in waiting:                                    # 끝난 작업은 저절로 다시 돌리지 않는다
+        if ".running.lock" not in jobs[k] or not hf_busy(k):
+            return k
+    raise NotebookStop("남은 작업을 모두 다른 런타임이 돌리고 있다" if waiting else
+                       "새로 돌릴 작업이 없다. PC에서 준비 --보관 hf를 먼저 돌린다(드라이브에 준비했으면 맨 위를 STORAGE = \"drive\"로 바꾼다). "
+                       "끝난 작업을 다시 돌리려면 JOB_ID에 작업 번호를 넣고 ALLOW_RERUN을 True로 바꾼다")
+
+
+def hf_take_lock(job_id):
+    """저장소 머리 커밋(sha)을 읽고, 잠금이 비었거나 끊겼을 때만 parent_commit=그 sha로 잠금을 쓴다.
+
+    두 런타임이 같은 빈 잠금을 보고 함께 써도 서버는 먼저 온 커밋 하나만 받고 나머지는 412로 거절한다.
+    남의 다른 작업 커밋 때문에 거절됐으면 머리를 새로 읽어 세 번까지 다시 한다.
+    잠그기 바로 앞에서 같은 머리 커밋의 result.json도 본다. 그사이 다른 런타임이 끝냈으면 여기서 멈추고,
+    끝낸 커밋이 잠금 쓰기와 엇갈리면 412가 나서 다음 차례에 새 머리의 result.json을 보고 멈춘다.
+    """
+    global HF_JOB_ID
+    for n in range(3):
+        info = hf_ensure_private()
+        head = getattr(info, "sha", None)
+        if not (ALLOW_RERUN and EXPLICIT_JOB_ID) and f"jobs/{WORKFLOW}/{job_id}/result.json" in hf_list_files(revision=head):
+            raise NotebookStop(f"이미 다른 런타임이 완료한 작업이다: {job_id}")
+        try:
+            lock = hf_read_lock(job_id, revision=head)
+        except HfLockReadError:
+            raise NotebookStop(f"잠금을 읽지 못해 다른 런타임이 돌리고 있을 수 있다: {job_id}. 잠시 뒤 다시 실행한다") from None
+        if hf_lock_alive(lock):
+            raise NotebookStop(f"다른 런타임이 이 작업을 먼저 잡았다: {job_id}")
+        try:
+            HF_JOB_ID = job_id                           # 쓰다 끊겨도 내 잠금이면 hf_release가 지운다
+            hf_write_lock(job_id, head)
+            break
+        except Exception as e:
+            if not hf_conflict(e):
+                raise
+            if n == 2:
+                HF_JOB_ID = None
+                raise NotebookStop(f"다른 런타임과 동시에 잡으려 해 잠금을 얻지 못했다: {job_id}. 잠시 뒤 다시 실행한다") from None
+            time.sleep(min(2.0, HF_LOCK_SETTLE_SEC) * (n + 1))
+    time.sleep(HF_LOCK_SETTLE_SEC)                       # parent_commit을 못 쓰는 옛 판이면 나중에 쓴 쪽만 남으니 한 번 더 본다
+    if (hf_read_lock(job_id) or {}).get("lock_id") != HF_LOCK_ID:
+        HF_JOB_ID = None
+        raise NotebookStop(f"다른 런타임이 이 작업을 먼저 잡았다: {job_id}")
+
+
+def hf_start_beat(job_id):
+    """10분마다 잠금 만료를 뒤로 미룬다. 돌려준 함수를 부르면 멈춘다.
+
+    망이 잠깐 끊겨 잠금을 못 읽거나 못 쓰면 스레드를 끝내지 않고 다음 주기에 다시 한다.
+    잠금을 실제로 읽었는데 남의 것(또는 지워짐)으로 확인됐을 때와, 시작한 지 HF_MAX_BEAT_SEC가 지났을 때 멈춘다.
+    """
+    stop, began = threading.Event(), time.time()
+
+    def beat():
+        while not stop.wait(HF_LOCK_BEAT_SEC):
+            if time.time() - began > HF_MAX_BEAT_SEC:
+                print("심장박동이 최대 시간을 넘겨 멈췄다(잠금은 30분 뒤 끊긴 것으로 본다)", flush=True)
+                return
+            try:
+                info = hf_ensure_private()
+                if (hf_read_lock(job_id) or {}).get("lock_id") != HF_LOCK_ID:
+                    return                               # 남에게 넘어갔으면 덮지 않는다
+                if not stop.is_set():
+                    hf_write_lock(job_id, getattr(info, "sha", None))
+            except NotebookStop:
+                return                                   # 저장소가 공개로 바뀌었다
+            except Exception:
+                pass                                     # 망 오류와 412는 다음 주기에 다시 한다
+    thread = threading.Thread(target=beat, daemon=True)
+    thread.start()
+
+    def finish():
+        stop.set()
+        thread.join(timeout=60)
+    return finish
+
+
+def hf_release():
+    """내 잠금일 때만 지운다. 머리 커밋을 읽어 그 커밋에서 내 잠금인지 보고, parent_commit=그 커밋으로 지운다.
+
+    그사이 남이 커밋하면(412) 새 머리에서 내 잠금인지 다시 본다. 남의 잠금은 절대 지우지 않는다. 못 지워도 30분 뒤면 끊긴 것으로 본다.
+    """
+    global HF_JOB_ID
+    job_id, HF_JOB_ID = HF_JOB_ID, None
+    if job_id is None:
+        return
+    for n in range(3):
+        try:
+            api = hf_api()
+            head = getattr(api.dataset_info(HF_REPO_ID), "sha", None)
+            lock = hf_read_lock(job_id, revision=head)
+            if not lock or lock.get("lock_id") != HF_LOCK_ID:
+                return
+            api.delete_file(hf_lock_path(job_id), HF_REPO_ID, repo_type="dataset", commit_message=f"unlock {job_id}",
+                            **hf_supported(api.delete_file, parent_commit=head))
+            return
+        except Exception as e:
+            if hf_missing(e):
+                return                                   # 이미 없다
+            if n == 2:
+                print("허깅페이스 잠금을 못 풀었다(30분 뒤 저절로 풀린다):", type(e).__name__)
+            else:
+                time.sleep(min(2.0, HF_LOCK_SETTLE_SEC))
+
+
+def hf_abort():
+    """멈추거나 실패했을 때 심장박동과 원격 잠금을 함께 정리한다."""
+    try:
+        HF_STOP_BEAT()
+    finally:
+        hf_release()
+
+
+def hf_download(job_id):
+    """manifest.json과 inputs/만 받는다. 코랩 로컬 디스크라 드라이브보다 빠르다."""
+    job = Path(DRIVE_ROOT) / "jobs" / WORKFLOW / job_id
+    outs = job / "outputs"
+    made = (job / "result.json").exists() or (outs.is_dir() and any(p.is_file() and p.stat().st_size > 0 for p in outs.rglob("*")))
+    if made and not (job / ".hf_synced").exists():
+        # 앞서 이 런타임에서 만들었는데 허깅페이스에 못 올린 결과나 중간 산출물이다. 지우지 않고 옆에 옮겨 둔다.
+        backup = Path(HF_LOCAL_ROOT) / "unsynced_backup" / f"{job_id}_{time.strftime('%Y%m%d_%H%M%S')}_{uuid.uuid4().hex[:6]}"
+        backup.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(job), str(backup))
+        print("허깅페이스에 못 올린 앞선 결과를 옮겨 두었다:", backup)
+    shutil.rmtree(job, ignore_errors=True)               # 같은 런타임에서 앞서 돌려 이미 올린 흔적은 지우고 새로 받는다
+    prefix = f"jobs/{WORKFLOW}/{job_id}/"
+    api = hf_api()
+    fn = getattr(api, "snapshot_download", None)
+    if fn is not None:
+        fn(repo_id=HF_REPO_ID, repo_type="dataset", local_dir=DRIVE_ROOT, allow_patterns=[prefix + "manifest.json", prefix + "inputs/*"])
+    else:
+        for f in api.list_repo_files(HF_REPO_ID, repo_type="dataset"):
+            if f == prefix + "manifest.json" or f.startswith(prefix + "inputs/"):
+                hf_get(f, DRIVE_ROOT)
+    if not (job / "manifest.json").exists():
+        raise NotebookStop(f"허깅페이스 저장소에서 작업을 받지 못했다: {job_id}")
+    manifest = json.loads((job / "manifest.json").read_text(encoding="utf-8"))
+    for rec in manifest["inputs"]:
+        staged = safe_job_path(rec["staged"], job)
+        if not staged.is_file() or sha256_file(staged) != rec["sha256"]:
+            raise ValueError(f"받은 입력 파일이 준비 때와 다르다: {rec['staged']}")
+    return job
+
+
+def hf_commit_ops(api):
+    """(CommitOperationAdd, CommitOperationDelete). 이 판이나 연결이 create_commit을 못 쓰면 None."""
+    if not callable(getattr(api, "create_commit", None)):
+        return None
+    try:
+        from huggingface_hub import CommitOperationAdd, CommitOperationDelete
+    except ImportError:
+        return None
+    return CommitOperationAdd, CommitOperationDelete
+
+
+def hf_local_results():
+    """올릴 로컬 파일: {저장소 안 상대 경로: 로컬 경로}. result.json과 outputs/ 아래 모든 파일(*.tmp, *.part 뺌)."""
+    files = {"result.json": JOB / "result.json"}
+    out = JOB / "outputs"
+    if out.is_dir():
+        for p in sorted(out.rglob("*")):
+            if p.is_file() and not p.name.endswith((".tmp", ".part")):
+                files["outputs/" + p.relative_to(out).as_posix()] = p
+    return files
+
+
+def hf_publish(result):
+    """result.json과 outputs/를 한 커밋으로 올린다.
+
+    올리기 바로 앞에서 저장소가 아직 비공개인지, 잠금이 아직 내 것인지 다시 보고, 그때 읽은 머리 커밋을 parent_commit으로 건다.
+    create_commit을 쓸 수 있으면 옛 outputs/ 지우기와 새 파일 넣기를 create_commit 한 번에 담는다(큰 파일도 커밋이 나뉘지 않는다).
+    다시 돌린 작업이 산출물 없이 실패했고 원격에 앞선 성공 결과가 있으면, 그 결과를 지우거나 덮지 않고 멈춘다.
+    세 번 다 실패하면 원격 잠금은 풀되(마지막 칸의 release_lock) 이 런타임의 결과는 지우지 않고 남긴다.
+    """
+    api = hf_api()
+    ops = hf_commit_ops(api)
+    prefix = f"jobs/{WORKFLOW}/{HF_JOB_ID}"
+    for n in range(3):
+        try:
+            info = hf_ensure_private()                   # 도는 사이 공개로 바뀌었으면 여기서 멈춘다(NotebookStop). 망 오류는 다시 한다
+            head = getattr(info, "sha", None)
+            try:
+                mine = (hf_read_lock(HF_JOB_ID, revision=head) or {}).get("lock_id") == HF_LOCK_ID
+            except HfLockReadError:
+                mine = None
+            if mine is False:
+                raise NotebookStop(f"허깅페이스 작업 잠금이 내 것이 아니라 결과를 올리지 않았다: {HF_JOB_ID}. 결과는 이 런타임의 {JOB}에 남아 있다")
+            if mine is None:
+                raise HfLockReadError("잠금을 읽지 못했다")
+            remote = [f for f in hf_list_files(revision=head) if f.startswith(prefix + "/")]
+            if ALLOW_RERUN and result.get("status") == "failed" and not result.get("outputs") and f"{prefix}/result.json" in remote:
+                prev = hf_read_json(f"{prefix}/result.json", revision=head)
+                if prev.get("status") in ("completed", "partial") or bool(prev.get("outputs")):
+                    print("재실행이 실패(산출물 없음)해 기존의 성공 결과를 그대로 보존했다")
+                    raise HfKeptResult(f"재실행 실패로 기존 성공 결과를 보존했다: {HF_JOB_ID}")
+            message = f"finish {HF_JOB_ID} ({result['status']})"
+            if ops is not None:
+                add, delete = ops
+                local = hf_local_results()
+                changes = [delete(path_in_repo=f) for f in remote
+                           if f.startswith(prefix + "/outputs/") and f[len(prefix) + 1:] not in local]
+                changes += [add(path_in_repo=f"{prefix}/{rel}", path_or_fileobj=str(p)) for rel, p in local.items()]
+                hf_ensure_private()                      # 목록을 읽고 묶는 사이 공개로 바뀌었으면 쓰기 바로 앞에서 멈춘다
+                api.create_commit(repo_id=HF_REPO_ID, repo_type="dataset", operations=changes, commit_message=message,
+                                  **hf_supported(api.create_commit, parent_commit=head))
+            else:                                        # 옛 huggingface_hub: upload_folder 한 번
+                hf_ensure_private()                      # 쓰기 바로 앞에서 비공개를 한 번 더 본다
+                api.upload_folder(repo_id=HF_REPO_ID, repo_type="dataset", folder_path=str(JOB), path_in_repo=prefix,
+                                  allow_patterns=["result.json", "outputs/**"], ignore_patterns=["*.tmp", "*.part"], commit_message=message,
+                                  **hf_supported(api.upload_folder, parent_commit=head, delete_patterns=["outputs/**"]))
+            try:                                         # 커밋 바로 뒤 비공개를 다시 본다. 망 오류면 커밋은 끝났으니 다시 올리지 않는다
+                after = api.dataset_info(HF_REPO_ID)
+            except Exception as e:
+                print("경고: 결과 커밋은 성공했으나 비공개 사후 확인이 망 오류로 실패해 로컬 결과도 함께 보존했다:", type(e).__name__)
+                return                                   # 비공개를 확인하지 못했으니 .hf_synced를 쓰지 않는다
+            if getattr(after, "private", None) is not True:
+                raise NotebookStop(f"결과를 올리는 사이 저장소가 공개로 바뀌었다({HF_REPO_ID}). 허깅페이스에서 즉시 비공개로 되돌리고 확인한다")
+            write_text(JOB / ".hf_synced", HF_REPO_ID + "\n")
+            print("허깅페이스 비공개 저장소에 결과를 올렸다:", HF_REPO_ID)
+            return
+        except (NotebookStop, HfKeptResult):
+            raise
+        except Exception as e:
+            if n == 2:
+                print("허깅페이스에 결과를 올리지 못했다. 결과는 이 런타임의", JOB, "에 남아 있다(다시 돌리면 unsynced_backup에 옮겨 둔다)")
+                raise
+            print("결과 올리기 실패, 다시 한다:", type(e).__name__)
+            time.sleep(5 * (n + 1))
+
+
+if STORAGE == "hf":
+    DRIVE_ROOT = HF_LOCAL_ROOT
+    Path(DRIVE_ROOT).mkdir(parents=True, exist_ok=True)
+    hf_check_private()
+    JOB_ID = pick_hf_job()
+    try:
+        hf_take_lock(JOB_ID)
+        HF_STOP_BEAT = hf_start_beat(JOB_ID)             # 큰 입력을 받느라 30분을 넘겨도 잠금이 살아 있게 받기 전에 켠다
+        hf_download(JOB_ID)
+    except BaseException:
+        hf_abort()
+        raise
+
+try:                                                     # 여기서 멈추거나 실패하면 허깅페이스 잠금과 심장박동도 함께 정리한다
+    GPU = detect_gpu()
+    JOB = pick_job()
+    MANIFEST_SHA256 = sha256_file(JOB / "manifest.json")
+    MANIFEST = json.loads((JOB / "manifest.json").read_text(encoding="utf-8"))
+    OPT, PLAN = MANIFEST["options"], MANIFEST["gpu_plan"]
+    if MANIFEST["workflow"] != WORKFLOW:
+        raise ValueError("이 노트북의 작업이 아니다")
+    for rec in MANIFEST["inputs"]:
+        if sha256_file(safe_job_path(rec["staged"])) != rec["sha256"]:
+            raise ValueError(f"입력 파일이 준비 때와 다르다: {rec['staged']} (드라이브 동기화가 끝났는지 본다)")
+    ORIGINAL = {rec["staged"]: rec["original_name"] for rec in MANIFEST["inputs"]}
+    check_option_paths(OPT)                              # options가 가리키는 파일은 모두 inputs/ 안이어야 한다
+
+    OUT, WORK = JOB / "outputs", Path("/content/synk_work" if Path("/content").exists() else JOB / "work") / JOB.name
+    release_lock = start_heartbeat(acquire_lock(JOB))
+except BaseException:
+    if STORAGE == "hf":
+        hf_abort()
+    raise
+if STORAGE == "hf":                                      # 잠금을 풀 때 허깅페이스 잠금도 함께 푼다
+    def release_lock(_local=release_lock):
+        try:
+            _local()
+        finally:
+            hf_abort()
 try:
     for _moving in JOB.glob("result_moving_*.json"):     # 옛 결과를 옮기다 끊긴 자리를 마저 옮긴다
         _prev = JOB / f"outputs_prev_{_moving.stem.rsplit('_', 1)[1]}"
@@ -324,7 +880,7 @@ try:
             OUT.rename(_prev) if OUT.exists() else _prev.mkdir()
         os.replace(_moving, _prev / "result_prev.json")
     _done = (JOB / "result.json").exists()
-    if _done and not (ALLOW_RERUN and JOB_ID):           # 잠금을 기다리는 사이 다른 런타임이 끝냈다
+    if _done and not (ALLOW_RERUN and EXPLICIT_JOB_ID):  # 잠금을 기다리는 사이 다른 런타임이 끝냈다
         raise NotebookStop(f"이미 끝난 작업이다: {JOB.name}")
     if OUT.exists() or _done:
         _stamp = time.time_ns()
@@ -406,6 +962,7 @@ def run_pipeline(fn):
 
 
 def sh(*args, **kw):
+    kw.setdefault("env", clean_env())                    # 바깥 프로그램은 토큰 환경변수를 물려받지 않는다
     r = subprocess.run([str(a) for a in args], capture_output=True, **kw)
     if r.returncode:
         raise RuntimeError(f"{args[0]} 실패: {r.stderr.decode('utf-8', 'replace')[-500:]}")
@@ -416,21 +973,37 @@ print("작업", JOB.name, "| GPU", GPU["name"], GPU["vram_gb"], "GB |", {"free":
 '''
 
 DEPS = r'''
-# 설치: 모델은 드라이브 cache에 두어 다음에 다시 받지 않는다.
+# 설치: 모델은 DRIVE_ROOT의 cache에 둔다(드라이브면 다음에 다시 받지 않고, 허깅페이스 보관이면 이 런타임의 로컬 디스크다).
 CACHE = Path(DRIVE_ROOT) / "cache"
 for env, sub in (("HF_HOME", "huggingface"), ("TORCH_HOME", "torch"), ("INSIGHTFACE_HOME", "insightface")):
     (CACHE / sub).mkdir(parents=True, exist_ok=True)
     os.environ[env] = str(CACHE / sub)
 os.environ["HF_HUB_DISABLE_SYMLINKS_WARNING"] = "1"
 # 토큰은 이 변수에만 둔다. 환경 변수에 넣으면 pip, git, ffmpeg 같은 바깥 프로그램까지 물려받는다.
-HF_TOKEN = None
+# 모델 받기(승인제 모델 포함)는 보안 비밀 HF_MODEL_TOKEN을 먼저 쓰고, 없으면 HF_TOKEN(첫 칸이 받아 둔 저장소 토큰)을 쓴다.
+_env_token = ""
 for _key in ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_API_TOKEN"):
-    HF_TOKEN = os.environ.pop(_key, None) or HF_TOKEN
-try:
-    from google.colab import userdata as _userdata
-    HF_TOKEN = _userdata.get("HF_TOKEN") or HF_TOKEN     # 코랩 보안 비밀에 넣었을 때만. 값은 찍지 않는다.
-except Exception:
-    pass
+    _val = os.environ.pop(_key, None)
+    if _val and not _env_token:
+        _env_token = _val
+_model_token = os.environ.pop("HF_MODEL_TOKEN", None)
+
+
+def _secret(name):
+    """코랩 보안 비밀에 넣었을 때만 읽는다. 값은 찍지 않는다."""
+    try:
+        from google.colab import userdata as _userdata
+        return _userdata.get(name)
+    except Exception:
+        return None
+
+
+# 통합 노트북이 작업마다 넘긴 모델 토큰은 그 표식이 있을 때만 쓴다. 단독 노트북은 보안 비밀에서 읽은 값을 전역에 남기지 않아,
+# 비밀 액세스를 끄고 이 칸을 다시 돌리면 바로 저장소 토큰으로 넘어간다.
+_model_token = (_model_token or _secret("HF_MODEL_TOKEN")
+                or (globals().get("_HF_MODEL_TOKEN") if globals().get("_HF_MODEL_TOKEN_FROM_RUNNER") else None))
+HF_TOKEN = _model_token or _secret("HF_TOKEN") or _env_token or globals().get("_HF_STORE_TOKEN")
+del _env_token, _model_token
 
 
 def hf_auth(fn):
@@ -451,7 +1024,7 @@ def pip_install(*packages):
     """설치가 안 되면 멈추지 않고 적어 둔다. 그 패키지를 쓰는 단계가 실패나 대체 방법으로 기록된다."""
     if _drive is None and not Path("/content").exists():
         return                               # 코랩이 아닌 곳의 파이썬은 건드리지 않는다
-    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", *packages], capture_output=True, text=True)
+    r = subprocess.run([sys.executable, "-m", "pip", "install", "-q", *packages], capture_output=True, text=True, env=clean_env())
     if r.returncode:
         INSTALL_ERRORS[" ".join(packages)] = r.stderr[-300:]
         print("설치 실패:", packages)
@@ -533,6 +1106,8 @@ def finalize():
 
 try:
     RESULT = finalize()
+    if STORAGE == "hf":
+        hf_publish(RESULT)
 finally:
     release_lock()
 if _drive is not None and AUTO_UNMOUNT:
@@ -1201,7 +1776,7 @@ def step_transcribe():
         try:
             model = WhisperModel(name, device="cuda" if cuda else "cpu", compute_type=compute, download_root=str(CACHE / "huggingface" / "whisper"))
             for corner in CORNERS:
-                segs, _ = model.transcribe(str(JOB / corner["wav"]), language=LANGUAGE.split("-")[0], word_timestamps=True,
+                segs, _ = model.transcribe(str(safe_job_path(corner["wav"])), language=LANGUAGE.split("-")[0], word_timestamps=True,
                                            vad_filter=True, condition_on_previous_text=False)
                 words = [{"word": w.word.strip(), "start": float(w.start), "end": max(float(w.start), float(w.end)), "prob": round(float(w.probability), 3)}
                          for s in segs for w in (s.words or []) if w.word.strip()]
@@ -1294,9 +1869,9 @@ def step_diarize():
         if not d["words"]:
             d.update(turns=[], f0={}, method="none")
             continue
-        y, sr = librosa.load(str(JOB / corner["wav"]), sr=16000, mono=True)
+        y, sr = librosa.load(str(safe_job_path(corner["wav"])), sr=16000, mono=True)
         try:
-            turns, method = pyannote_turns(JOB / corner["wav"]), "pyannote"
+            turns, method = pyannote_turns(safe_job_path(corner["wav"])), "pyannote"
         except Exception as e:
             print("pyannote 대신 대체 방법을 쓴다:", type(e).__name__)
             turns, method = cluster_turns(y, sr, d["words"]), "mfcc_kmeans"
@@ -1316,8 +1891,8 @@ def step_align():
     aligner = load_aligner()
     for corner in todo:
         d = DATA[corner["id"]]
-        script = (JOB / corner["script"]).read_text(encoding="utf-8-sig")
-        aligned, report = align_audio(aligner, decode_audio(JOB / corner["wav"]), script, d["words"], LANGUAGE)
+        script = safe_job_path(corner["script"]).read_text(encoding="utf-8-sig")
+        aligned, report = align_audio(aligner, decode_audio(safe_job_path(corner["wav"])), script, d["words"], LANGUAGE)
         d["alignReport"] = report
         if report["warning"]:                            # 대본과 녹음이 안 맞으면 어긋난 시각 대신 받아쓴 시각을 그대로 쓴다
             print("정렬을 믿기 어려워 받아쓴 시각을 쓴다:", corner["id"], report)
@@ -1331,8 +1906,8 @@ def step_outputs():
     import soundfile as sf
     if not DATA:
         raise SkipStep("no_transcript")
-    glossary = json.loads((JOB / "inputs/glossary.json").read_text(encoding="utf-8"))
-    brief = (JOB / OPT["brief"]).read_text(encoding="utf-8-sig") if OPT["brief"] else ""
+    glossary = json.loads(safe_job_path("inputs/glossary.json").read_text(encoding="utf-8"))
+    brief = safe_job_path(OPT["brief"]).read_text(encoding="utf-8-sig") if OPT["brief"] else ""
     merged, raw, changes, wave, corner_info = [], [], [], [], []
     for corner in CORNERS:
         d, offset = DATA[corner["id"]], corner["audioStartSample"] / 48000
@@ -1342,7 +1917,7 @@ def step_outputs():
             for w in source:
                 target.append({**w, "start": w["start"] + offset, "end": w["end"] + offset, "corner": corner["id"],
                                "host": speaker_at(turns, (w["start"] + w["end"]) / 2)})
-        samples, sr = sf.read(str(JOB / corner["wav"]), dtype="float32", always_2d=True)
+        samples, sr = sf.read(str(safe_job_path(corner["wav"])), dtype="float32", always_2d=True)
         wave.append((corner["audioStartSample"], frame_levels(samples.mean(axis=1), sr), turns))
         corner_info.append({"id": corner["id"], "audioStartSec": offset, "diarization": d.get("method", "failed"),
                             "f0Hz": d.get("f0", {}), "aligned": bool(d.get("aligned")), "alignReport": d.get("alignReport")})
@@ -1563,7 +2138,8 @@ def prepare_cut(cut):
     if not folder.exists():
         folder.mkdir(parents=True)
         if spec["kind"] == "frames":
-            files = sorted((JOB / spec["path"]).iterdir())
+            base = safe_job_path(spec["path"])           # manifest에 적혀 해시를 맞춘 파일만 읽는다
+            files = sorted(f for f in (safe_job_path(rec["staged"]) for rec in MANIFEST["inputs"]) if f.parent == base)
             size = None
             for i, f in enumerate(files, 1):
                 img = cv2.imread(str(f))
@@ -1575,7 +2151,7 @@ def prepare_cut(cut):
                 cv2.imwrite(str(folder / f"{i:06d}.png"), img)
             spec.update(fps=float(spec["fps"]), rate=str(spec["fps"]), audio=None)
         else:
-            src = JOB / spec["path"]
+            src = safe_job_path(spec["path"])
             _, _, fps, rate = probe(src)
             sh("ffmpeg", "-v", "error", "-y", "-i", src, "-fps_mode", "cfr", "-r", rate, folder / "%06d.png")
             spec.update(fps=fps, rate=rate, audio=str(src))
@@ -1894,7 +2470,7 @@ def step_upscale():
 
     def one(cut):
         spec, files = prepare_cut(cut)
-        src = LATEST.get(cut) or (JOB / spec["path"] if spec["kind"] == "video" else None)
+        src = LATEST.get(cut) or (safe_job_path(spec["path"]) if spec["kind"] == "video" else None)
         if src is None:
             h, w = cv2.imread(str(files[0])).shape[:2]
             src = WORK / f"{cut}_plain.mp4"
@@ -2172,7 +2748,7 @@ try:
     import numpy as np
 
     VIDEOS = OPT["videos"]
-    REPORT = {v: {"video": ORIGINAL[v], "staged": v, "sha256": sha256_file(JOB / v), "걸림": [], "확인": [], "통과": [], "metrics": {}} for v in VIDEOS}
+    REPORT = {v: {"video": ORIGINAL[v], "staged": v, "sha256": sha256_file(safe_job_path(v)), "걸림": [], "확인": [], "통과": [], "metrics": {}} for v in VIDEOS}
 except Exception as _e:
     pipeline_error("pipeline_prepare", _e)
 INFO = {}
@@ -2261,7 +2837,7 @@ def read_video(path, width):
 def step_video_basics():
     def one(v):
         prev, found, luma, sharp, n, last_t = None, [], [], [], 0, 0.0
-        for t, f in read_video(JOB / v, 640):
+        for t, f in read_video(safe_job_path(v), 640):
             g = cv2.cvtColor(f, cv2.COLOR_BGR2GRAY)
             small = cv2.resize(g, (96, 54)).astype(np.int16)
             if prev is not None and np.mean(np.abs(small - prev) > 25) > 0.3 and (not found or t - found[-1] > 0.2):
@@ -2296,7 +2872,7 @@ def step_face():
     app.prepare(ctx_id=0 if GPU.get("cuda") else -1, det_size=(640, 640))
     refs = []
     for r in OPT["face_refs"]:
-        faces = app.get(cv2.imread(str(JOB / r)))
+        faces = app.get(cv2.imread(str(safe_job_path(r))))
         if faces:
             refs.append(max(faces, key=lambda f: (f.bbox[2] - f.bbox[0]) * (f.bbox[3] - f.bbox[1])).normed_embedding)
     if not refs:
@@ -2308,7 +2884,7 @@ def step_face():
             raise RuntimeError("영상 길이를 재지 못했다")
         want = sample_times(INFO[v]["duration"], INFO[v]["cuts"])
         samples, k = [], 0
-        for t, f in read_video(JOB / v, 1280):
+        for t, f in read_video(safe_job_path(v), 1280):
             while k < len(want) and t + 1 / 60 >= want[k]:
                 # 사람이 여럿이면 참조와 가장 닮은 얼굴로 본다.
                 sims = [float(np.max(refs @ face.normed_embedding)) for face in app.get(f)]
@@ -2328,12 +2904,12 @@ SPEECH, AUDIO = {}, {}
 
 def get_audio(v):
     if v not in AUDIO:
-        streams = json.loads(sh("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "json", JOB / v))["streams"]
+        streams = json.loads(sh("ffprobe", "-v", "error", "-select_streams", "a", "-show_entries", "stream=index", "-of", "json", safe_job_path(v)))["streams"]
         if not streams:
             raise SkipStep("no_audio")
-        meta = json.loads(sh("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time:format=start_time", "-of", "json", JOB / v))
+        meta = json.loads(sh("ffprobe", "-v", "error", "-select_streams", "v:0", "-show_entries", "stream=start_time:format=start_time", "-of", "json", safe_job_path(v)))
         skip = video_offset((meta.get("streams") or [{}])[0].get("start_time"), (meta.get("format") or {}).get("start_time"))
-        AUDIO[v] = decode_audio(JOB / v, timeline=True, skip_sec=skip)      # 영상 첫 장을 0초로 맞춘 소리
+        AUDIO[v] = decode_audio(safe_job_path(v), timeline=True, skip_sec=skip)      # 영상 첫 장을 0초로 맞춘 소리
     if not len(AUDIO[v]):
         raise SkipStep("no_audio_under_video")
     return AUDIO[v]
@@ -2371,7 +2947,7 @@ def step_lip():
             base_options=mpt.BaseOptions(model_asset_buffer=task.read_bytes()), running_mode=vision.RunningMode.VIDEO, num_faces=2))
         opening, crops, several = [], [], 0
         try:
-            for t, f in read_video(JOB / v, 1280):
+            for t, f in read_video(safe_job_path(v), 1280):
                 rgb = np.ascontiguousarray(f[..., ::-1])
                 faces = lm.detect_for_video(mp.Image(image_format=mp.ImageFormat.SRGB, data=rgb), int(round(t * 1000))).face_landmarks
                 if not faces:
@@ -2440,7 +3016,7 @@ def rough_words(x):
 def step_align():
     if not OPT["script"]:
         raise SkipStep("no_script")
-    script = (JOB / OPT["script"]).read_text(encoding="utf-8-sig")
+    script = safe_job_path(OPT["script"]).read_text(encoding="utf-8-sig")
     aligner, used = load_aligner(), set()
 
     def one(v):
@@ -2698,7 +3274,7 @@ def charts(clusters, flaws):
 
 
 def step_pattern():
-    RECORDS[:] = [json.loads(line) for line in jsonl_lines(JOB / "inputs/dataset.jsonl") if line.strip()]
+    RECORDS[:] = [json.loads(line) for line in jsonl_lines(safe_job_path("inputs/dataset.jsonl")) if line.strip()]
     rows = [r for r in RECORDS if r.get("text")]
     if len(rows) < 10:
         raise SkipStep("not_enough_records")
@@ -2728,7 +3304,7 @@ SPLIT = {}
 
 
 def step_prepare():
-    good, bad = check_chatml(jsonl_lines(JOB / "inputs/chatml.jsonl"))
+    good, bad = check_chatml(jsonl_lines(safe_job_path("inputs/chatml.jsonl")))
     if len(good) < 2:
         raise RuntimeError("쓸 수 있는 학습 대화가 두 개보다 적다")
     train, val = split_train_val(good)
@@ -2870,15 +3446,382 @@ NOTEBOOKS = {
     "05_synk_pattern_and_finetune.ipynb": ("pattern", [("pure", PATTERN_PURE), ("pipeline", PATTERN_RUN)]),
 }
 
+ALL_NOTEBOOK = "00_synk_colab_all.ipynb"
+
+ALL_INTRO = """# SYNK 코랩 한 번에 돌리기 (드라이브 연결 없음)
+
+허깅페이스 비공개 저장소에서 기다리는 작업(5번 패턴분석, 2번 후반공방, 3번 자동검수, 1번 라디오)을 차례대로 모두 돌린다.
+구글 드라이브를 연결하지 않으므로 「Google Drive에 연결」 창이 뜨지 않는다.
+
+**처음 한 번만:** 코랩 왼쪽 열쇠 아이콘(보안 비밀)에 이름 `HF_TOKEN`으로 허깅페이스 토큰을 한 번 저장하고(이 비공개 Dataset만 읽고 쓰는 Fine-grained 토큰을 권한다),
+이 노트북에서 그 줄의 「노트북 액세스」 토글을 한 번 켠다. 이 노트북 한 장만 켜 두면 된다.
+
+**쓰는 법:** PC에서 `tools/코랩.py 준비 … --보관 hf`로 작업을 올린 뒤, 이 노트북에서 「런타임 → 모두 실행」을 누른다.
+한 작업이 실패해도 결과를 남기고 다음 작업으로 넘어가며, 마지막에 작업마다 결과를 표로 보여 준다. 하나라도 실패하면 표 뒤에 셀이 오류로 끝난다.
+받은 작업 노트북은 같은 판의 SHA-256과 맞을 때만 돌린다. 다르면 「노트북 무결성 검증 실패」로 그 노트북을 돌리지 않는다.
+
+**결과 가져오기:** PC에서 `tools/코랩.py 회수 <job_id> --받을곳 <폴더> --보관 hf`나 `오리진반영`, `라디오적용`, `검수적용`에 job_id만 준다."""
+
+ALL_RUNNER = r'''
+# 설정: 보통은 그대로 두고 실행한다. 허깅페이스 비공개 저장소에서 기다리는 작업을 모두 차례대로 돌린다.
+STORAGE = "hf"                 # 이 노트북은 허깅페이스 비공개 저장소만 쓴다(드라이브 연결 팝업 없음)
+HF_REPO_ID = "@@HF_REPO@@"
+WORKFLOWS_ORDER = ["pattern", "post", "qa", "radio"]
+ONLY_JOB_IDS = []              # 특정 작업만 돌리려면 작업 번호를 넣는다. 비워 두면 기다리는 작업을 모두 돌린다.
+ALLOW_RERUN = False            # ONLY_JOB_IDS에 넣은 끝난 작업을 다시 돌리려면 True로 바꾼다. 원격의 옛 outputs/는 새 결과로 바뀐다.
+NOTEBOOK_FOR = @@NOTEBOOK_FOR@@
+# 같은 판에서 만든 작업 노트북의 SHA-256(HF_REPO_ID 한 줄만 자리표시자로 맞춘 바이트). 받은 노트북이 1바이트라도 다르면 돌리지 않는다.
+EXPECTED_NOTEBOOK_SHA256 = @@NOTEBOOK_SHA@@
+
+import gc, hashlib, json, os, re, shutil, subprocess, sys, time, traceback, uuid
+from pathlib import Path
+
+HF_LOCAL_ROOT = "/content/synk_work"
+HF_TOKEN_KEYS = ("HF_TOKEN", "HUGGING_FACE_HUB_TOKEN", "HUGGINGFACEHUB_API_TOKEN")
+SECRET_ENV_KEYS = (*HF_TOKEN_KEYS, "SYNK_COLAB_HF_TOKEN", "HF_MODEL_TOKEN")
+if globals().get("HF_API_OWNED"):      # 앞선 실행이 스스로 만든 연결과 토큰은 버린다: 보안 비밀을 바꾼 뒤 다시 돌리면 새 토큰을 읽는다
+    HF_API, _HF_STORE_TOKEN, HF_API_OWNED = None, None, False
+HF_API = globals().get("HF_API")
+HF_API_INJECTED = HF_API is not None and not globals().get("HF_API_OWNED")
+_HF_MODEL_TOKEN = os.environ.pop("HF_MODEL_TOKEN", None) or globals().get("_HF_MODEL_TOKEN")      # 작업마다 새 이름공간이라 한 번 꺼내 넘긴다
+SKIPPED_LOCKED, FOUND_JOB_IDS = [], set()
+JOB_NAME = re.compile(r"(radio|post|qa|pattern)_\d{8}_\d{6}_[0-9a-f]{8}")
+REPO_LINE = re.compile(rb'"HF_REPO_ID = \\"[A-Za-z0-9._/-]*\\"')
+REPO_PLACEHOLDER = b'"HF_REPO_ID = \\"-\\"'
+
+
+class NotebookStop(Exception):
+    """정상적으로 멈춘다. 코랩 화면에는 긴 오류 대신 안내 한 줄만 나온다."""
+
+    def _render_traceback_(self, *args, **kwargs):
+        return [f"멈춤: {self}"]
+
+
+def clean_env():
+    """바깥 프로그램(pip)에 넘길 환경. 토큰이 든 변수는 뺀다."""
+    return {k: v for k, v in os.environ.items() if k not in SECRET_ENV_KEYS}
+
+
+def hf_token():
+    """원격 실행이 넣어 준 환경변수나 코랩 보안 비밀 HF_TOKEN. 값은 찍지 않고 환경에서 뺀다. 환경변수는 HF_TOKEN이 가장 앞선다."""
+    tok = ""
+    for key in HF_TOKEN_KEYS:
+        val = os.environ.pop(key, None)
+        if val and not tok:
+            tok = val
+    tok = tok or globals().get("_HF_STORE_TOKEN")
+    why = None
+    if not tok:
+        try:
+            from google.colab import userdata as _userdata
+            tok = _userdata.get("HF_TOKEN")
+        except Exception as e:
+            tok, why = None, type(e).__name__
+    if not tok:
+        if why == "NotebookAccessError":
+            raise NotebookStop("보안 비밀 HF_TOKEN은 있는데 이 노트북의 「노트북 액세스」가 꺼져 있다. 코랩 왼쪽 열쇠 아이콘에서 "
+                               "HF_TOKEN 줄의 노트북 액세스 토글을 켠 뒤 다시 실행한다")
+        raise NotebookStop("HF_TOKEN이 없다. 코랩 왼쪽 열쇠 아이콘(보안 비밀)에 이름 HF_TOKEN으로 토큰을 한 번 넣고, "
+                           "이 노트북의 「노트북 액세스」 토글을 켠 뒤 다시 실행한다")
+    globals()["_HF_STORE_TOKEN"] = tok
+    return tok
+
+
+def private_info(api):
+    info = api.dataset_info(HF_REPO_ID)
+    if getattr(info, "private", None) is not True:
+        raise NotebookStop("공개 허깅페이스 저장소는 쓰지 않는다(private=True 필요)")
+    return info
+
+
+def hf_api():
+    """새로 만든 연결은 저장소가 비공개인지 확인한 뒤에야 HF_API에 담는다(실패하면 다시 돌릴 때 새 토큰을 읽는다)."""
+    global HF_API, HF_API_OWNED
+    if HF_API is None:
+        tok = hf_token()                                 # 토큰을 환경에서 먼저 빼 둔 뒤에야 설치 프로그램을 부른다
+        try:
+            from huggingface_hub import HfApi
+        except ImportError:
+            subprocess.run([sys.executable, "-m", "pip", "install", "-q", "huggingface_hub"], capture_output=True, env=clean_env())
+            from huggingface_hub import HfApi
+        api = HfApi(token=tok)
+        private_info(api)
+        HF_API, HF_API_OWNED = api, True
+    return HF_API
+
+
+def hf_get(remote, local_dir, revision=None):
+    api = hf_api()
+    fn = getattr(api, "hf_hub_download", None)
+    rev = {"revision": revision} if revision else {}
+    if fn is None:
+        from huggingface_hub import hf_hub_download
+        return Path(hf_hub_download(repo_id=HF_REPO_ID, repo_type="dataset", filename=remote, local_dir=str(local_dir),
+                                    force_download=True, token=globals().get("_HF_STORE_TOKEN") or hf_token(), **rev))
+    return Path(fn(repo_id=HF_REPO_ID, repo_type="dataset", filename=remote, local_dir=str(local_dir), force_download=True, **rev))
+
+
+def check_private():
+    """저장소 정보(머리 커밋 sha 포함)를 돌려준다. 실패하면 연결과 토큰을 버려, 고친 뒤 다시 돌릴 때 새로 읽는다."""
+    global HF_API, HF_API_OWNED
+    try:
+        return private_info(hf_api())
+    except Exception as e:
+        HF_API, HF_API_OWNED = None, False
+        if not HF_API_INJECTED:
+            globals().pop("_HF_STORE_TOKEN", None)
+        if isinstance(e, NotebookStop):
+            raise
+        raise NotebookStop(f"허깅페이스 저장소를 읽지 못했다: {HF_REPO_ID} ({type(e).__name__}). "
+                           "PC에서 준비 --보관 hf를 먼저 돌렸는지, HF_TOKEN에 이 저장소 권한이 있는지 본다") from None
+
+
+def lock_alive(wf, job_id, head=None):
+    """같은 머리 커밋에서 읽은 .running.lock의 expires_at(UTC epoch 초)이 아직 미래인가. 망 오류로 못 읽으면 돌고 있다고 본다."""
+    tmp = Path(HF_LOCAL_ROOT) / ".locks" / uuid.uuid4().hex
+    try:
+        raw = hf_get(f"jobs/{wf}/{job_id}/.running.lock", tmp, head).read_text(encoding="utf-8")
+    except Exception as e:
+        missing = type(e).__name__ in ("EntryNotFoundError", "RemoteEntryNotFoundError") or isinstance(e, FileNotFoundError) \
+            or getattr(getattr(e, "response", None), "status_code", None) == 404
+        return not missing
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    try:
+        value = json.loads(raw)
+        return float(value.get("expires_at") or 0) > time.time()
+    except (ValueError, TypeError, AttributeError):
+        return False                                     # 깨진 잠금은 끊긴 것으로 본다
+
+
+def waiting_jobs(files, head=None):
+    """[(workflow, job_id)]. 종류는 WORKFLOWS_ORDER 차례, 같은 종류는 먼저 준비한 작업부터.
+
+    다른 런타임이 실행 중인(유효한 잠금이 있는) 작업은 빼서 SKIPPED_LOCKED에 적는다. 저장소에 있는 작업 번호는 FOUND_JOB_IDS에 모은다.
+    """
+    plan = []
+    SKIPPED_LOCKED.clear()
+    FOUND_JOB_IDS.clear()
+    for wf in WORKFLOWS_ORDER:
+        if wf not in NOTEBOOK_FOR:
+            raise ValueError(f"모르는 작업 종류: {wf}")
+        jobs, pre = {}, f"jobs/{wf}/"
+        for f in files:
+            if f.startswith(pre):
+                parts = f[len(pre):].split("/", 1)
+                if len(parts) == 2 and JOB_NAME.fullmatch(parts[0]) and parts[0].startswith(wf + "_"):
+                    jobs.setdefault(parts[0], set()).add(parts[1])
+        FOUND_JOB_IDS.update(jobs)
+        ids = [k for k, v in jobs.items() if "manifest.json" in v
+               and ("result.json" not in v or (ALLOW_RERUN and k in ONLY_JOB_IDS))]
+        if ONLY_JOB_IDS:
+            ids = [k for k in ids if k in ONLY_JOB_IDS]
+        for k in sorted(ids, key=lambda k: k.split("_", 1)[1]):
+            if ".running.lock" in jobs[k] and lock_alive(wf, k, head):
+                SKIPPED_LOCKED.append(k)
+            else:
+                plan.append((wf, k))
+    return plan
+
+
+def canonical_sha256(data):
+    """HF_REPO_ID 한 줄만 자리표시자로 바꾼 바이트의 SHA-256. PC의 build_notebooks.canonical_notebook_sha256과 같은 계산이다."""
+    return hashlib.sha256(REPO_LINE.sub(lambda m: REPO_PLACEHOLDER, data)).hexdigest()
+
+
+class IntegrityError(RuntimeError):
+    """받은 작업 노트북이 이 판에서 만든 것과 다르다."""
+
+
+def load_notebook(name):
+    """PC의 노트북동기화나 준비가 올려 둔 작업 노트북을 받는다. 코드를 한 줄도 돌리기 전에 해시부터 맞춘다."""
+    tmp = Path(HF_LOCAL_ROOT) / ".notebooks" / uuid.uuid4().hex
+    try:
+        data = hf_get(f"notebooks/{name}", tmp).read_bytes()
+    finally:
+        shutil.rmtree(tmp, ignore_errors=True)
+    want = EXPECTED_NOTEBOOK_SHA256.get(name)
+    if not want or canonical_sha256(data) != want:
+        raise IntegrityError(f"노트북 무결성 검증 실패(해시 불일치): {name}")
+    return json.loads(data.decode("utf-8"))
+
+
+def job_cells(nb, job_id):
+    """작업 노트북의 코드 칸. 첫 칸의 설정 줄만 이 작업에 맞게 바꾼다."""
+    cells = []
+    for cell in nb["cells"]:
+        if cell.get("cell_type") != "code":
+            continue
+        src = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
+        if "setup" in ((cell.get("metadata") or {}).get("tags") or []):
+            # 다시 돌리기는 ONLY_JOB_IDS에 적은 작업에만: 저절로 고른 작업은 다른 런타임이 먼저 끝냈으면 덮지 않는다
+            rerun = bool(ALLOW_RERUN and job_id in ONLY_JOB_IDS)
+            for name, value in (("STORAGE", "hf"), ("HF_REPO_ID", HF_REPO_ID), ("JOB_ID", job_id), ("ALLOW_RERUN", rerun)):
+                src, n = re.subn(rf"(?m)^{name} = .*$", f"{name} = {value!r}", src, count=1)
+                if n != 1:
+                    raise NotebookStop(f"작업 노트북 첫 칸에 {name} 설정이 없다(옛 판). PC에서 노트북동기화 --보관 hf를 돌린다")
+        cells.append(src)
+    return cells
+
+
+def free_memory():
+    gc.collect()
+    try:
+        import torch
+        if torch.cuda.is_available():
+            torch.cuda.empty_cache()
+    except Exception:                                    # 정리가 실패해도 뒤 작업은 이어 간다
+        pass
+
+
+def run_job(wf, job_id, nb):
+    """작업 하나를 새 이름공간에서 처음부터 끝까지 돌린다. 실패해도 다음 작업으로 넘어간다."""
+    ns = {"__name__": "__main__", "HF_API": hf_api(), "_HF_STORE_TOKEN": hf_token(), "_HF_MODEL_TOKEN": _HF_MODEL_TOKEN,
+          "_HF_MODEL_TOKEN_FROM_RUNNER": True}
+    t0, status, note = time.time(), "error", ""
+    try:
+        for i, src in enumerate(job_cells(nb, job_id)):
+            exec(compile(src, f"{NOTEBOOK_FOR[wf]}#{i}", "exec"), ns)
+        status = (ns.get("RESULT") or {}).get("status", "error")
+    except Exception as e:
+        if type(e).__name__ == "NotebookStop":
+            status, note = "stopped", str(e)[:300]
+            if any(k in note for k in ("이미 다른 런타임이 완료한 작업", "이미 끝난 작업", "다른 런타임이 이 작업을")):
+                status = "skipped"                       # 다른 런타임에 정상으로 양보했다(실패 아님)
+        else:
+            status, note = "error", f"{type(e).__name__}: {e}"[:300]
+            traceback.print_exc()
+    finally:
+        if "RESULT" not in ns and callable(ns.get("release_lock")):
+            try:
+                ns["release_lock"]()                     # 중간에 멈췄으면 잠금을 풀어 다음 런타임이 이어받게 한다
+            except Exception:
+                pass
+        for name in ("HF_STOP_BEAT", "hf_release"):      # 첫 칸에서 멈췄어도 원격 잠금과 심장박동은 꼭 정리한다(이미 풀었으면 아무 일 없다)
+            if callable(ns.get(name)):
+                try:
+                    ns[name]()
+                except Exception:
+                    pass
+        ns.clear()
+        free_memory()
+    return {"job_id": job_id, "workflow": wf, "status": status, "sec": round(time.time() - t0, 1), "note": note}
+
+
+if STORAGE != "hf":
+    raise NotebookStop("이 노트북은 허깅페이스 비공개 저장소 전용이다. 드라이브를 쓰려면 01~05 작업 노트북을 연다")
+HEAD = getattr(check_private(), "sha", None)          # 목록과 잠금을 같은 머리 커밋에서 본다
+PLAN = waiting_jobs(list(hf_api().list_repo_files(HF_REPO_ID, repo_type="dataset", **({"revision": HEAD} if HEAD else {}))), HEAD)
+MISSING = [k for k in ONLY_JOB_IDS if k not in FOUND_JOB_IDS]
+if MISSING:
+    raise RuntimeError(f"지정한 작업을 저장소에서 찾지 못했다: {', '.join(MISSING)}")
+SUMMARY, NOTEBOOKS = [], {}
+if SKIPPED_LOCKED:
+    print("다른 런타임이 실행 중이라 건너뜀:", ", ".join(SKIPPED_LOCKED), flush=True)
+print(f"기다리는 작업 {len(PLAN)}개:", ", ".join(k for _, k in PLAN) or "없음", flush=True)
+for wf, job_id in PLAN:
+    print(f"\n===== {job_id} ({NOTEBOOK_FOR[wf]}) =====", flush=True)
+    if wf not in NOTEBOOKS:
+        try:
+            NOTEBOOKS[wf] = load_notebook(NOTEBOOK_FOR[wf])
+        except IntegrityError as e:
+            NOTEBOOKS[wf] = ("integrity_failed", f"{e}. 코랩에 열어 둔 00 노트북이 옛 판이거나 저장소 노트북이 어긋났다. "
+                                                 "최신 00 노트북을 다시 열거나 PC에서 노트북동기화 --보관 hf를 돌린다")
+        except Exception as e:
+            NOTEBOOKS[wf] = ("no_notebook", f"노트북을 못 받았다({type(e).__name__}). PC에서 노트북동기화 --보관 hf를 돌린다")
+    if isinstance(NOTEBOOKS[wf], tuple):                 # 받지 못했거나 변조된 노트북은 한 줄도 돌리지 않는다
+        SUMMARY.append({"job_id": job_id, "workflow": wf, "status": NOTEBOOKS[wf][0], "sec": 0.0, "note": NOTEBOOKS[wf][1]})
+        continue
+    SUMMARY.append(run_job(wf, job_id, NOTEBOOKS[wf]))
+
+print("\n작업별 결과")
+print(f"{'작업':<34} {'상태':<16} {'초':>8}  알림")
+for row in SUMMARY:
+    print(f"{row['job_id']:<34} {row['status']:<16} {row['sec']:>8}  {row['note']}")
+OK = sum(row["status"] == "completed" for row in SUMMARY)
+print(f"끝: 작업 {len(SUMMARY)}개 가운데 {OK}개가 완료됐다 | 다 썼으면 런타임 메뉴에서 연결을 끊는다")
+if SKIPPED_LOCKED:
+    print("다른 런타임이 실행 중이라 건너뛴 작업(실패 아님):", ", ".join(SKIPPED_LOCKED))
+FAILED = [row for row in SUMMARY if row["status"] not in ("completed", "skipped")]      # partial도 실패로 센다. 양보(skipped)는 실패가 아니다
+if FAILED:                                               # 원격 실행과 CLI가 실패(끝 코드 1)로 알 수 있게 셀을 실패로 끝낸다
+    raise RuntimeError(f"실패한 작업 {len(FAILED)}건: " + ", ".join(f"{row['job_id']}({row['status']})" for row in FAILED))
+'''
+
 
 def _lines(text):
     return text.strip("\n").splitlines(keepends=True)
 
 
+REPO_LINE_RE = re.compile(rb'"HF_REPO_ID = \\"[A-Za-z0-9._/-]*\\"')
+REPO_PLACEHOLDER = b'"HF_REPO_ID = \\"-\\"'
+
+
+def canonical_notebook_sha256(data):
+    """노트북 바이트에서 HF_REPO_ID 한 줄만 자리표시자로 바꾼 뒤의 SHA-256. 통합 노트북의 canonical_sha256과 같은 계산이다.
+
+    저장소 이름만 다르고 나머지가 같은 판이면 같은 값이 나온다. 그래서 --hf레포로 다른 저장소에 올려도 검증이 통한다.
+    """
+    return hashlib.sha256(REPO_LINE_RE.sub(lambda m: REPO_PLACEHOLDER, bytes(data))).hexdigest()
+
+
+def _setting_cells(nb):
+    """설정 줄이 있는 칸: setup이나 runner 표시가 붙은 칸, 없으면 첫 코드 칸."""
+    code = [c for c in nb.get("cells") or [] if isinstance(c, dict) and c.get("cell_type") == "code"]
+    tagged = [c for c in code if {"setup", "runner"} & set((c.get("metadata") or {}).get("tags") or [])]
+    return tagged or code[:1]
+
+
+def adapt_notebook_dict(nb, storage=None, hf_repo=None, strict=True):
+    """첫 칸(과 통합 노트북의 runner 칸)의 STORAGE와 HF_REPO_ID 줄을 바꾼 새 노트북을 돌려준다. 원본은 건드리지 않는다.
+
+    strict면 바꿀 줄이 없을 때 ColabError다. 통합 노트북은 허깅페이스 전용이라 storage="drive"를 받지 않는다.
+    """
+    if storage is not None and storage not in ("hf", "drive"):
+        raise ColabError('노트북 보관 설정은 "hf"나 "drive"다')
+    if hf_repo is not None:
+        from .hf_storage import validate_repo_id
+        validate_repo_id(hf_repo)
+    nb = json.loads(json.dumps(nb))
+    cells = _setting_cells(nb)
+    if storage == "drive" and any("runner" in ((c.get("metadata") or {}).get("tags") or []) for c in cells):
+        raise ColabError(f"{ALL_NOTEBOOK}은 허깅페이스 전용이라 드라이브용으로 바꾸지 않는다")
+    found = {"STORAGE": 0, "HF_REPO_ID": 0}
+    for cell in cells:
+        src = cell["source"] if isinstance(cell["source"], str) else "".join(cell["source"])
+        for name, value in (("STORAGE", storage), ("HF_REPO_ID", hf_repo)):
+            if value is None:
+                continue
+            src, n = re.subn(rf'(?m)^({name} = )"[^"\n]*"', lambda m, v=value: m.group(1) + json.dumps(v), src, count=1)
+            found[name] += n
+        cell["source"] = src.splitlines(keepends=True) if isinstance(cell["source"], list) else src
+    for name, value in (("STORAGE", storage), ("HF_REPO_ID", hf_repo)):
+        if strict and value is not None and not found[name]:
+            raise ColabError(f"노트북 첫 칸에 {name} 줄이 없다(옛 판이거나 직접 고친 노트북). 노트북빌드를 다시 돌린다")
+    return nb
+
+
+def adapt_notebook_bytes(data, storage=None, hf_repo=None, strict=True):
+    """노트북 바이트를 받아 설정 줄을 바꾸고, 빌드와 같은 정규화된 JSON(LF 줄끝) 바이트를 돌려준다."""
+    try:
+        nb = json.loads(bytes(data).decode("utf-8-sig"))
+    except ValueError:
+        raise ColabError("노트북 JSON이 깨졌다") from None
+    if not isinstance(nb, dict):
+        raise ColabError("노트북이 객체가 아니다")
+    return notebook_bytes(adapt_notebook_dict(nb, storage, hf_repo, strict))
+
+
 def build_notebook(name):
-    slug, body = NOTEBOOKS[name]
-    setup = SETUP.replace("@@DRIVE_ROOT@@", COLAB_DRIVE_ROOT).replace("@@WORKFLOW@@", slug)
-    parts = [("markdown", INTRO[name]), ("setup", setup), ("deps", DEPS.replace("@@PACKAGES@@", PACKAGES[slug])), *body, ("finalize", FINALIZE)]
+    if name == ALL_NOTEBOOK:
+        slug = "all"
+        mapping = "{" + ", ".join(f"{s!r}: {n!r}" for n, (s, _) in sorted(NOTEBOOKS.items(), key=lambda x: x[1][0])) + "}"
+        hashes = "{" + ", ".join(f"{n!r}: {canonical_notebook_sha256(notebook_bytes(build_notebook(n)))!r}" for n in sorted(NOTEBOOKS)) + "}"
+        parts = [("markdown", ALL_INTRO), ("runner", ALL_RUNNER.replace("@@HF_REPO@@", DEFAULT_HF_REPO).replace("@@NOTEBOOK_FOR@@", mapping)
+                                                    .replace("@@NOTEBOOK_SHA@@", hashes))]
+    else:
+        slug, body = NOTEBOOKS[name]
+        setup = SETUP.replace("@@DRIVE_ROOT@@", COLAB_DRIVE_ROOT).replace("@@WORKFLOW@@", slug).replace("@@HF_REPO@@", DEFAULT_HF_REPO)
+        parts = [("markdown", INTRO[name]), ("setup", setup), ("deps", DEPS.replace("@@PACKAGES@@", PACKAGES[slug])), *body, ("finalize", FINALIZE)]
     cells = []
     for i, (tag, src) in enumerate(parts):
         cell = {"id": f"{slug}-{i:02d}", "metadata": {"tags": [tag]}, "source": _lines(src)}
@@ -2912,8 +3855,8 @@ def _writes_result(src):
     return called and placed
 
 
-def validate_notebook(nb):
-    """nbformat 4.5 꼴과 파이썬 문법을 본다. 문제 목록을 돌려준다."""
+def validate_notebook(nb, require_result=True):
+    """nbformat 4.5 꼴과 파이썬 문법을 본다. 문제 목록을 돌려준다. 통합 노트북은 결과를 작업 노트북이 쓰므로 require_result=False다."""
     if not isinstance(nb, dict):
         return ["노트북이 객체가 아니다"]
     bad, seen = [], set()
@@ -2954,7 +3897,7 @@ def validate_notebook(nb):
         bad.append("첫 셀은 설명이어야 한다")
     last = cells[-1].get("source") if isinstance(cells[-1], dict) else None
     last = last if isinstance(last, str) else "".join(x for x in last if isinstance(x, str)) if isinstance(last, list) else ""
-    if not isinstance(cells[-1], dict) or cells[-1].get("cell_type") != "code" or not _writes_result(last):
+    if not isinstance(cells[-1], dict) or cells[-1].get("cell_type") != "code" or (require_result and not _writes_result(last)):
         bad.append("마지막 셀이 result.json을 쓰지 않는다")
     return bad
 
@@ -2963,16 +3906,20 @@ def build_all(out_dir=None, check_only=False):
     """만들거나(check_only=False), 디스크의 노트북이 지금 원고와 바이트까지 같은지 본다."""
     out_dir = Path(out_dir or OUT_DIR)
     report = []
-    for name in NOTEBOOKS:
-        nb = build_notebook(name)
-        data, bad, path = notebook_bytes(nb), validate_notebook(nb), out_dir / name
+    for name in [*NOTEBOOKS, ALL_NOTEBOOK]:
+        nb, need = build_notebook(name), name != ALL_NOTEBOOK
+        data, bad, path = notebook_bytes(nb), validate_notebook(nb, need), out_dir / name
+        try:
+            check_public_text(data.decode("utf-8"), name, code=True)      # 공개 저장소와 허깅페이스에 올라가도 되는 글인가
+        except SafetyError as e:
+            bad.append(str(e))
         if check_only:
             if not path.exists():
                 bad.append("파일이 없다")
             else:
                 disk = path.read_bytes()
                 try:
-                    bad += validate_notebook(json.loads(disk.decode("utf-8")))
+                    bad += validate_notebook(json.loads(disk.decode("utf-8")), need)
                 except ValueError:
                     bad.append("JSON이 깨졌다")
                 if disk != data and disk.replace(b"\r\n", b"\n") == data:
