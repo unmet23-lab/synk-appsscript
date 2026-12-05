@@ -12,8 +12,9 @@ const PULSE_DEMO_SEARCH='?demo=coffee',PULSE_DEMO_ENTRY=PULSE_APP_ENTRY+PULSE_DE
 // Customer media carries the types the server accepts for project files
 // (studio-media.mjs, MP3·WAV attachments included).
 const MEDIA=/^\/pulse\/api\/(?:studio\/)?media\/[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/i,MEDIA_TYPES=['video/mp4','video/webm','image/png','image/jpeg','audio/mpeg','audio/wav'];
-// The demo's 「파일 받기」 serves only its two prepared sample videos.
-const DEMO_MEDIA=/^\/pulse-app\/demo-assets\/preview-v[12]\.mp4$/,DEMO_MEDIA_TYPES=['video/mp4'];
+// The demo's 「파일 받기」 serves only its prepared sample videos: the Dodam first draft and
+// the finished Dodam film since 12-05, plus the two earlier samples for pages opened before that.
+const DEMO_MEDIA=/^\/pulse-app\/(?:demo-assets\/(?:preview-v[12]|dodam-v1)\.mp4|assets\/films\/dodam-heavy-v1\.mp4)$/,DEMO_MEDIA_TYPES=['video/mp4'];
 // Public pages under the app open in the browser like other new-tab links: the
 // production library (only its model query is passed on) and static media
 // files under /pulse-app/assets/. The shell itself never leaves the window.

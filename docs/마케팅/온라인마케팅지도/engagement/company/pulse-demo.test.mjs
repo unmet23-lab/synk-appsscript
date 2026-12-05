@@ -18,34 +18,34 @@ async function throughScenes(demo){
 
 test('seed uses fictional planning, local media and no pre-recorded customer choices',()=>{
   const {demo}=setup(),p=project(demo),s=p.studio;
-  assert.equal(demo.guide().action,'taste');assert.equal(p.stage,'planning');assert.equal(s.references.length,3);assert.equal(s.concepts.length,2);assert.equal(s.scenes.length,4);assert.equal(s.scenes.reduce((n,s)=>n+s.duration,0),24);
-  assert.equal(s.strategy.data.aspectRatio,'9:16');assert.equal(s.strategy.request.strategyRevision,1);assert.equal(s.strategy.confirmation,null);assert.equal(s.selectedConcept,null);assert.equal(s.sceneReviews.length,0);assert.equal(p.versions.length,0);
-  assert.match(p.terms,/체험용 예시/);assert.match(s.strategy.data.voice,/진지하게 읽어요/);assert.equal(s.strategy.data.budgetProduction,null);assert.equal(s.strategy.data.budgetMedia,null);
-  assert.ok(s.assets.every(a=>a.url.startsWith('/pulse-app/demo-assets/')));
+  assert.equal(demo.guide().action,'taste');assert.equal(p.stage,'planning');assert.equal(s.references.length,3);assert.equal(s.concepts.length,2);assert.equal(s.scenes.length,4);assert.equal(s.scenes.reduce((n,s)=>n+s.duration,0),60);
+  assert.equal(s.strategy.data.aspectRatio,'16:9');assert.equal(s.strategy.request.strategyRevision,1);assert.equal(s.strategy.confirmation,null);assert.equal(s.selectedConcept,null);assert.equal(s.sceneReviews.length,0);assert.equal(p.versions.length,0);
+  assert.match(p.terms,/체험용 예시/);assert.match(s.strategy.data.voice,/낮고 천천히 읽어요/);assert.equal(s.strategy.data.budgetProduction,null);assert.equal(s.strategy.data.budgetMedia,null);
+  assert.ok(s.assets.every(a=>a.url.startsWith('/pulse-app/assets/request/')));
 });
 
-test('the demo is 「첨벙댕」 (since 11-26) with its real revision and the ads taken down are gone from every line a customer can read',async()=>{
+test('the demo is 도담중공업 「이 아이를 보냅니다」 (since 12-05) with its real revision and the ads taken down are gone from every line a customer can read',async()=>{
   const {demo}=setup(),p=project(demo);
-  assert.match(p.title,/첨벙댕/);assert.match(p.summary,/가상 브랜드로 만든 자체 작품/);assert.equal(p.studio.strategy.data.channels.join(),'instagram,youtube');assert.equal(p.studio.strategy.data.durationSeconds,30);
-  assert.deepEqual(p.studio.scenes.map(scene=>scene.duration),[7,5,4,8],'the scene plan is the first draft: no shot in space yet');
-  await throughScenes(demo);demo.advance();const first=project(demo).versions.at(-1);assert.match(first.guide,/끝 장면/);await action(demo,{action:'feedback',versionId:first.id,seconds:22.5,text:'글자로만 지나가요.'});assert.match(demo.guide().description,/우주 장면/);demo.advance();
-  const second=project(demo).versions.at(-1);assert.match(second.label,/우주 장면/);assert.match(project(demo).messages.at(-1).text,/우주에 뜬 장면을 2초 더했어요/);
+  assert.match(p.title,/도담중공업/);assert.match(p.summary,/가상 브랜드로 만든 자체 작품/);assert.equal(p.studio.strategy.data.channels.join(),'youtube,website');assert.equal(p.studio.strategy.data.durationSeconds,60);
+  assert.deepEqual(p.studio.scenes.map(scene=>scene.duration),[9,16,21,14],'the scene plan follows the 60-second film');
+  await throughScenes(demo);demo.advance();const first=project(demo).versions.at(-1);assert.match(first.guide,/끝 장면/);await action(demo,{action:'feedback',versionId:first.id,seconds:59.5,text:'끝에 회사 로고가 너무 잠깐 지나가요.'});assert.match(demo.guide().description,/끝 로고/);demo.advance();
+  const second=project(demo).versions.at(-1);assert.match(second.label,/끝 로고/);assert.match(project(demo).messages.at(-1).text,/끝에 회사 로고를 세웠어요/);
   const old=/모루|MORU|Moru|드립백|커피|마지막 문구|960×540|가로/;
-  for(const text of [JSON.stringify(project(demo)),JSON.stringify(demo.guide())]){assert.doesNotMatch(text,old);assert.doesNotMatch(text,/유리결|YURIGYEOL|서리꽃|霜|홀리데이/);}
-  for(const file of ['demo.mjs','views.mjs','app.mjs'])assert.doesNotMatch(await readFile(new URL('./public/pulse-app/'+file,import.meta.url),'utf8'),/모루|MORU|Moru|드립백/,file);
+  for(const text of [JSON.stringify(project(demo)),JSON.stringify(demo.guide())]){assert.doesNotMatch(text,old);assert.doesNotMatch(text,/유리결|YURIGYEOL|서리꽃|霜|홀리데이/);assert.doesNotMatch(text,/첨벙댕|구명조끼|반려견/);}
+  for(const file of ['demo.mjs','demo-film.mjs','views.mjs','app.mjs'])assert.doesNotMatch(await readFile(new URL('./public/pulse-app/'+file,import.meta.url),'utf8'),/모루|MORU|Moru|드립백|첨벙댕/,file);
   assert.match(await readFile(new URL('./public/pulse-app/views.mjs',import.meta.url),'utf8'),/href="\?demo=gift"/);
 });
 
 test('full customer flow preserves time/version feedback and explicit approval before delivery',async()=>{
   const {demo,store}=setup();await throughScenes(demo);assert.equal(demo.guide().action,'publish_preview');demo.advance();
-  const v1=project(demo).versions.at(-1);assert.equal(v1.media.url,'/pulse-app/demo-assets/preview-v1.mp4');assert.equal(demo.guide().action,'feedback');
+  const v1=project(demo).versions.at(-1);assert.equal(v1.media.url,'/pulse-app/demo-assets/dodam-v1.mp4');assert.equal(demo.guide().action,'feedback');
   await action(demo,{action:'feedback',versionId:v1.id,seconds:12.4,text:'마지막 행동 문구를 더 크게 보여 주세요.'});
   let feedback=project(demo).messages.find(m=>m.action==='feedback');assert.equal(feedback.seconds,12.4);assert.equal(feedback.versionId,v1.id);assert.equal(feedback.resolved,false);
   await assert.rejects(action(demo,{action:'approve',versionId:v1.id}),{status:409});assert.equal(demo.guide().action,'publish_correction');demo.advance();
-  const v2=project(demo).versions.at(-1);assert.equal(v2.media.url,'/pulse-app/demo-assets/preview-v2.mp4');assert.notEqual(v1.id,v2.id);assert.equal(project(demo).messages.find(m=>m.id===feedback.id).resolved,false);assert.match(project(demo).messages.at(-1).text,/미리 만든 수정본/);
+  const v2=project(demo).versions.at(-1);assert.equal(v2.media.url,'/pulse-app/assets/films/dodam-heavy-v1.mp4');assert.notEqual(v1.id,v2.id);assert.equal(project(demo).messages.find(m=>m.id===feedback.id).resolved,false);assert.match(project(demo).messages.at(-1).text,/미리 만든 수정본/);
   await assert.rejects(action(demo,{action:'approve',versionId:v1.id}),{status:409});await action(demo,{action:'approve',versionId:v2.id});
   feedback=project(demo).messages.find(m=>m.id===feedback.id);assert.equal(feedback.resolved,true);assert.ok(project(demo).versions.at(-1).approvedAt);assert.equal(demo.guide().action,'deliver');demo.advance();
-  const final=project(demo).versions.at(-1);assert.equal(final.kind,'final');assert.equal(final.approvedPreviewId,v2.id);assert.equal(final.media.url,v2.media.url);assert.match(final.guide,/720×1280/);assert.equal(project(demo).stage,'delivered');assert.equal(demo.guide().complete,true);
+  const final=project(demo).versions.at(-1);assert.equal(final.kind,'final');assert.equal(final.approvedPreviewId,v2.id);assert.equal(final.media.url,v2.media.url);assert.match(final.guide,/1920×1080/);assert.equal(project(demo).stage,'delivered');assert.equal(demo.guide().complete,true);
   assert.deepEqual([...store.values.keys()],[DEMO_STORAGE_KEY]);assert.equal(createDemoSession({storage:store}).guide().complete,true);
 });
 
@@ -111,8 +111,8 @@ test('storage-disabled and quota cases remain explicitly memory-only with no net
 });
 
 test('corrupt or manipulated local records never render server media or turn into real projects',()=>{
-  const store=storage();store.setItem(DEMO_STORAGE_KEY,'{invalid');let demo=createDemoSession({storage:store});assert.equal(demo.guide().action,'taste');demo.reset();assert.equal(JSON.parse(store.getItem(DEMO_STORAGE_KEY)).schema,5);{const old=JSON.parse(store.getItem(DEMO_STORAGE_KEY));old.schema=4;old.project.title='霜の肌理 홀리데이 세트 15초 광고';store.setItem(DEMO_STORAGE_KEY,JSON.stringify(old));const again=createDemoSession({storage:store});assert.match(project(again).title,/첨벙댕/,'a schema 4 record that still carries the old ad starts over');again.reset();}
-  for(const mutate of [s=>{s.project.id='real-project';},s=>{s.project.studio.assets[0].url='/api/client-media/secret';},s=>{s.project.studio.concepts[0].imageUrl='https://example.com/tracking.png';},s=>{s.project.studio.scenes=[null];},s=>{s.project.studio.strategy.data.channels='invalid';}]){const record=JSON.parse(store.getItem(DEMO_STORAGE_KEY));mutate(record);store.setItem(DEMO_STORAGE_KEY,JSON.stringify(record));demo=createDemoSession({storage:store});assert.equal(project(demo).id,'00000000-0000-4000-8000-000000000001');assert.equal(demo.guide().action,'taste');assert.equal(project(demo).studio.assets[0].url,'/pulse-app/demo-assets/reference-warm.png');demo.reset();}
+  const store=storage();store.setItem(DEMO_STORAGE_KEY,'{invalid');let demo=createDemoSession({storage:store});assert.equal(demo.guide().action,'taste');demo.reset();assert.equal(JSON.parse(store.getItem(DEMO_STORAGE_KEY)).schema,6);{const old=JSON.parse(store.getItem(DEMO_STORAGE_KEY));old.schema=5;old.project.title='첨벙댕 반려견 구명조끼 30초 광고';store.setItem(DEMO_STORAGE_KEY,JSON.stringify(old));const again=createDemoSession({storage:store});assert.match(project(again).title,/도담중공업/,'a schema 5 record that still carries the old ad starts over');again.reset();}
+  for(const mutate of [s=>{s.project.id='real-project';},s=>{s.project.studio.assets[0].url='/api/client-media/secret';},s=>{s.project.studio.concepts[0].imageUrl='https://example.com/tracking.png';},s=>{s.project.studio.scenes=[null];},s=>{s.project.studio.strategy.data.channels='invalid';}]){const record=JSON.parse(store.getItem(DEMO_STORAGE_KEY));mutate(record);store.setItem(DEMO_STORAGE_KEY,JSON.stringify(record));demo=createDemoSession({storage:store});assert.equal(project(demo).id,'00000000-0000-4000-8000-000000000001');assert.equal(demo.guide().action,'taste');assert.equal(project(demo).studio.assets[0].url,'/pulse-app/assets/request/w-dodam.webp');demo.reset();}
 });
 
 test('staff endpoints, invites, uploads and unknown actions fail closed without network calls',async()=>{

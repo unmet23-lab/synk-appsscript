@@ -102,7 +102,7 @@ test('the room screen: the model scene takes its large cut through srcset, and e
   // 무대는 접지 않는다(is-no-screen을 거뒀다) — 판이 오기 전에는 멈춘 복도, 예시 그림은 없다.
   for(const info of [project(),project({state:'make'})]){
     const html=roomView(info);assert.match(html,/<section class="sx-room-a" data-stage="fall">/);assert.match(html,/data-room-title/);assert.doesNotMatch(html,/is-no-screen/);
-    assert.doesNotMatch(html,/w-(?:gift|vest)|<div class="sx-room-screen">/,'there is no example or empty screen before actual work arrives');
+    assert.doesNotMatch(html,/w-(?:gift|vest|dodam)|sheet-dodam-|<div class="sx-room-screen">/,'there is no example or empty screen before actual work arrives');
   }
   // 받은 자료의 첫 사진은 대체 순서의 한 자리다. 다만 시안처럼 보이지 않는다 — 재생 표 · 「보기」가 없고, 붙는 글은 손님 자료라는 이름표 하나다(작품 세 편 판 후속 F3).
   const files=roomView(project({files:['/m/a.jpg','/m/b.jpg']}));
@@ -113,7 +113,7 @@ test('the room screen: the model scene takes its large cut through srcset, and e
   assert.match(briefView(project({files:['/m/a.jpg','/m/b.jpg']})),/<img src="\/m\/a\.jpg"[\s\S]*<img src="\/m\/b\.jpg"/,'both attachments remain in the request details (the brief drawer)');
   const views=read('film-views.mjs'),legacy=read('views.mjs'),persona=read('persona-view.mjs');
   assert.ok(views.includes('<img class="sx-q-fill" src="${esc(pics[0])}" data-cap alt="" decoding="async">')&&views.includes('const stageImg=src=>`<img class="sx-q-fill" src="${esc(src)}" data-cap alt="" decoding="async">`;'),'work news and the stage pictures (attachment, direction, first sheet)');
-  assert.equal((legacy.match(/<img class="sx-q-fill" src="\.\/assets\/request\/(?:w-vest|sheet-vest-08)\.webp" data-cap alt="" decoding="async">/g)||[]).length,3,'the older project screens’ example pictures');
+  assert.equal((legacy.match(/<img class="sx-q-fill" src="\.\/assets\/request\/(?:w-dodam|sheet-dodam-04)\.webp" data-cap alt="" decoding="async">/g)||[]).length,3,'the older project screens’ example pictures');
   assert.equal((persona.match(/<img class="sx-q-fill" src="\$\{esc\(m\.reference\.assets\[0\]\.url\)\}" data-cap alt="" decoding="async">/g)||[]).length,2,'the persona card’s reference face');
   assert.doesNotMatch(views+legacy+persona,/<img class="sx-q-fill" src="[^"]*"(?![^>]*data-cap)[^>]*>/,'no screen picture left without the cap');
 });

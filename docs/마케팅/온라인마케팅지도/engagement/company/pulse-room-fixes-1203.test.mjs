@@ -200,10 +200,10 @@ test('예시 접수 번호도 날짜처럼 오늘 기준이다: 예시 방은 �
   assert.match(demo,/submit:async\(\)=>\(\{number:demoNumber\(0\),at:new Date\(\)\.toISOString\(\)/);
 });
 
-test('예시 프로젝트의 날짜는 늘 오늘 기준이다: 넷째 날이 어제, 받으실 날은 결제한 둘째 날부터 14일',async()=>{
+test('예시 프로젝트의 날짜는 늘 오늘 기준이다: 넷째 날이 어제, 받으실 날은 결제한 둘째 날부터 21일(12-05부터 도담 60초 패키지)',async()=>{
   const demo=read('demo-film.mjs');
   assert.doesNotMatch(code(demo),/2026-11-\d\d/,'11월에 멈춘 날짜가 없다');
-  const labelAt=now=>{const want=new Date(now+9*3600000);want.setUTCHours(0,0,0,0);want.setUTCDate(want.getUTCDate()-3+14);return `${want.getUTCMonth()+1}월 ${want.getUTCDate()}일 (${'일월화수목금토'[want.getUTCDay()]})`;};
+  const labelAt=now=>{const want=new Date(now+9*3600000);want.setUTCHours(0,0,0,0);want.setUTCDate(want.getUTCDate()-3+21);return `${want.getUTCMonth()+1}월 ${want.getUTCDate()}일 (${'일월화수목금토'[want.getUTCDay()]})`;};
   // 모듈은 가져오는 순간의 오늘로 날짜를 짓는다 — 가져오기 앞뒤의 날을 모두 받아 KST 자정에 걸려도 흔들리지 않게(서버 검수 GA7).
   const before=labelAt(Date.now()),{DEMO_BRIEF}=await import('./public/pulse-app/demo-film.mjs'),after=labelAt(Date.now());
   const got=DEMO_BRIEF.find(([key])=>key==='받고 싶은 날');

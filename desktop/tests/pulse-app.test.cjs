@@ -247,8 +247,10 @@ test('downloads accept only customer media routes, safe MIME and bounded size',a
   // MP3·WAV project attachments (「첨부 받기」) are the server's other accepted types.
   for(const [mime,ok] of [['audio/mpeg',true],['audio/wav',true],['audio/x-wav',false],['audio/ogg',false],['text/html',false]]){const before=prevented;item.getMimeType=()=>mime;item.getTotalBytes=()=>1024;s.emit('will-download',event,item,w.webContents);assert.equal(prevented===before,ok,mime);}
 });
-test('the demo download accepts only its two prepared sample MP4s, bounded like customer media',async()=>{
-  for(const file of ['preview-v1.mp4','preview-v2.mp4'])assert.equal(pulseAppMediaAllowed(ENTRY+'demo-assets/'+file),true,file);
+test('the demo download accepts only its prepared sample MP4s, bounded like customer media',async()=>{
+  for(const file of ['preview-v1.mp4','preview-v2.mp4','dodam-v1.mp4'])assert.equal(pulseAppMediaAllowed(ENTRY+'demo-assets/'+file),true,file);
+  assert.equal(pulseAppMediaAllowed(ENTRY+'assets/films/dodam-heavy-v1.mp4'),true);
+  for(const value of [ENTRY+'assets/films/seoullo-bridge-v1.mp4',ENTRY+'assets/films/dodam-heavy-v1.mp4?x=1',ENTRY+'demo-assets/dodam-v2.mp4',ENTRY+'assets/films/dodam-heavy-poster-v1.webp'])assert.equal(pulseAppMediaAllowed(value),false,value);
   for(const value of [ENTRY+'demo-assets/preview-v3.mp4',ENTRY+'demo-assets/scene-1.png',ENTRY+'demo-assets/reference-warm.png',ENTRY+'demo-assets/preview-v1.mp4?x=1',ENTRY+'demo-assets/preview-v1.mp4#t=1',ENTRY+'demo-assets/PREVIEW-V1.MP4',ORIGIN+'/demo-assets/preview-v1.mp4',ENTRY+'assets/casting/video/M03-mv-happy-gangster-full-v1.mp4','http://workspace.synk.im/pulse-app/demo-assets/preview-v1.mp4','https://evil.invalid/pulse-app/demo-assets/preview-v1.mp4'])assert.equal(pulseAppMediaAllowed(value),false,value);
   const f=fixture();await f.service.open();const w=f.windows[0],s=f.latestSession;
   const attempt=({url=ENTRY+'demo-assets/preview-v2.mp4',mime='video/mp4',total=223356,source=w.webContents}={})=>{let prevented=false,options=null;const item=new EventEmitter();Object.assign(item,{getURL:()=>url,getMimeType:()=>mime,getTotalBytes:()=>total,getReceivedBytes:()=>0,getFilename:()=> '霜の肌理 광고_시안 v2.mp4',setSaveDialogOptions:value=>{options=value;},cancel(){this.cancelled=true;}});s.emit('will-download',{preventDefault(){prevented=true;}},item,source);return {prevented,options,item};};

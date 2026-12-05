@@ -1,7 +1,7 @@
 import {esc,day,aboutDay} from './api.mjs';
 import {t,k,locale} from './i18n.mjs';
 import {localeMenu} from './locale-menu.mjs';
-import {FINISHED_FILMS,filmLine,filmNote,filmTitle} from './films-view.mjs';
+import {FINISHED_FILMS,filmFine,filmLine,filmNote,filmTitle} from './films-view.mjs';
 import {CASTING_BOOK_URL} from './casting-view.mjs';
 import {modelCard} from './room-view.mjs';
 import {reduced} from './motion.mjs';
@@ -61,9 +61,10 @@ const demoOn=()=>locale()==='ko';
 const DEMO_LABEL={top:'예시 프로젝트',after:'예시 프로젝트 체험하기 →'}; // i18n-skip
 
 const filmOf=id=>FINISHED_FILMS.find(film=>film.id===id);
-// 2쪽 「완성 광고」의 세 칸(12-04 하늘 2판): 큰 칸은 「시스루」, 옆은 넓은 애니메이션과 기업 영상이다. 저마다 [작품, 그림, 폭, 높이, 소리 없이 도는 장면]이고 누르면 본편이 소리와 함께 열린다.
-// 큰 칸의 그림은 도는 장면의 첫 프레임이라 켜질 때 그림이 튀지 않는다. 옆의 두 영상은 16:9 안에 검은 띠가 있어 칸 비율대로 채워 띠를 잘라 낸다.
-export const WORKS=[['opalin-seethrough',`${A}reel-wide-poster.webp`,1600,900,`${A}reel-wide.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`],['dodam-heavy','',1280,720,`${A}film-dodam.mp4`]];
+// 2쪽 「완성 광고」의 네 칸(12-04 하늘 2판, 12-05 깨노니를 더함): 큰 칸은 「시스루」, 가운데는 넓은 애니메이션과 기업 영상, 오른쪽 끝은 세로 CM송이다.
+// 저마다 [작품, 그림, 폭, 높이, 소리 없이 도는 장면]이고 누르면 본편이 소리와 함께 열린다.
+// 큰 칸의 그림은 도는 장면의 첫 프레임이라 켜질 때 그림이 튀지 않는다. 가운데 두 영상은 16:9 안에 검은 띠가 있어 칸 비율대로 채워 띠를 잘라 낸다.
+export const WORKS=[['opalin-seethrough',`${A}reel-wide-poster.webp`,1600,900,`${A}reel-wide.mp4`],['seoullo-bridge','',1280,352,`${A}film-seoullo.mp4`],['dodam-heavy','',1280,720,`${A}film-dodam.mp4`],['kkenoni-wake','',720,1280,`${A}film-kkenoni.mp4`]];
 // 첫 방문 무게(11-11): 문서가 다 불러졌는지(그 전에 받으면 화면 모듈 · 글꼴과 대역을 나눈다), 데이터를 아껴야 하는 연결인지.
 // navigator.connection이 없는 브라우저(사파리 · 파이어폭스)는 아끼지 않는 쪽 — 저절로 받는 것은 load 뒤라 첫 그리기와 겹치지 않는다.
 export const pageLoaded=()=>typeof document!=='object'||document.readyState==='complete';
@@ -118,7 +119,7 @@ export function openScreening(film,{onClose}={}){
   if(!film?.full?.src)return null;
   const opener=document.activeElement,box=document.createElement('div');
   box.className='sx-screening';box.setAttribute('role','dialog');box.setAttribute('aria-modal','true');box.setAttribute('aria-label',t('{title} 상영',{title:filmTitle(film)}));box.dataset.ratio=film.orientation==='portrait'?'9:16':film.orientation==='pano'?'40:11':'16:9';
-  box.innerHTML=`<video class="sx-screening-film" playsinline src="${esc(film.full.src)}"></video><div class="sx-screening-ui"><button type="button" class="sx-small sx-screening-close" data-close>${esc(t('닫기'))}</button>${film.orientation==='pano'?`<p class="sx-small sx-screening-turn">${esc(t('화면을 가로로 돌리면 크게 보여요'))}</p>`:''}<p class="sx-screening-title"><b>${esc(filmTitle(film))}</b> <span>${esc(filmLine(film))}</span><em>${esc(filmNote(film))}</em></p><div class="sx-screening-time"><span class="sx-no" data-t>0:00</span><div class="sx-screening-line" data-line><i data-fill></i></div></div></div>`;
+  box.innerHTML=`<video class="sx-screening-film" playsinline src="${esc(film.full.src)}"></video><div class="sx-screening-ui"><button type="button" class="sx-small sx-screening-close" data-close>${esc(t('닫기'))}</button>${film.orientation==='pano'?`<p class="sx-small sx-screening-turn">${esc(t('화면을 가로로 돌리면 크게 보여요'))}</p>`:''}<p class="sx-screening-title"><b>${esc(filmTitle(film))}</b> <span>${esc(filmLine(film))}</span><em>${esc(filmNote(film))}</em>${filmFine(film)?`<small class="sx-screening-fine">${esc(filmFine(film))}</small>`:''}</p><div class="sx-screening-time"><span class="sx-no" data-t>0:00</span><div class="sx-screening-line" data-line><i data-fill></i></div></div></div>`;
   document.body.append(box);
   requestAnimationFrame(()=>box.classList.add('is-on'));
   const video=box.querySelector('video'),fill=box.querySelector('[data-fill]'),tc=box.querySelector('[data-t]');
@@ -186,7 +187,7 @@ export function applyEntryIntake({starts,notes,slots,say=null},state){
 // 값은 여기 두지 않는다(11-05 결정). 약속 셋은 지금 사실인 것만 — 글 콘티 뒤 결제, 장면 확정 전 전액 환불, 보내 주신 파일 그대로 합성. 11-24 문 판과 복도는 걷었다.
 const doorAsk=resume=>resume?t('쓰던 의뢰서가 있어요'):'';
 const DOOR_CAST=['F01','F02','M01','F04','M02'];
-// 1쪽 예시는 남긴 세 편 가운데 「시스루」 한 편이다(11-26 결정: 내린 작품은 어디에도 보이지 않는다). 누르면 2쪽과 같은 상영 창이 열린다.
+// 1쪽 예시는 남긴 작품 가운데 「시스루」 한 편이다(11-26 결정: 내린 작품은 어디에도 보이지 않는다). 누르면 2쪽과 같은 상영 창이 열린다.
 const DOOR_FILM=filmOf('opalin-seethrough');
 const PLAY_MARK='<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M6.5 4.2v11.6L16 10z" fill="currentColor"/></svg>';
 const DOOR_CHECKS=[k('글 콘티를 먼저 보고 결제해요'),k('장면을 확정하기 전에 그만두시면 전액 돌려드려요'),k('제품과 로고는 보내 주신 파일 그대로 합성해요')];
@@ -204,7 +205,7 @@ const pages=({start,demoHref,paused=null,resume=false,entryError=null,real=false
       <div class="sx-door-panel" id="door-room" role="tabpanel" aria-labelledby="door-tab-room" data-door-panel="room"${entryError?'':' hidden'}><p class="sx-body sx-door-lead" data-door-lead>${esc(t('의뢰서에 적은 메일만 넣으면 열려요. 가입도 비밀번호도 없어요.'))}</p>
         ${inviteForm(entryError)}</div><p class="sr" role="status" data-door-say></p></div>
     ${DOOR_FILM?`<figure class="sx-door-film" data-in><button type="button" class="sx-door-play" data-work="${esc(DOOR_FILM.id)}" aria-describedby="door-film-note"><img src="${esc(DOOR_FILM.poster)}" alt="" width="1280" height="720" decoding="async">${playTag(DOOR_FILM)}</button><figcaption class="sx-small" id="door-film-note">${esc(t('저희가 만든 뮤직비디오 「시스루」예요. 여기 나온 모델도 광고에 쓰실 수 있어요.'))}</figcaption></figure>`:''}`},
-  {layer:'sky',cls:'is-works',html:`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t('완성 광고'))}</h2><p class="sx-lead" data-in>${esc(t('SYNK가 끝까지 만든 작품이에요. 공모전 당선작과 AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요. 새 작품은 완성되는 대로 더해요.'))}</p></header>
+  {layer:'sky',cls:'is-works',html:`<header class="sx-side"><h2 class="sx-display" data-in>${esc(t('완성 광고'))}</h2><p class="sx-lead" data-in>${esc(t('SYNK가 끝까지 만든 작품이에요. 공모전 당선작과 CM송 출품작, AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요. 새 작품은 완성되는 대로 더해요.'))}</p></header>
     <ol class="sx-works">${WORKS.map(workCard).join('')}</ol>`},
   {layer:'sky',cls:'is-check',html:`<div class="sx-side"><h2 class="sx-display" data-in>${esc(t('영상 전에 세 번 확인해요'))}</h2><p class="sx-lead" data-in>${esc(t(CHECK_LEAD))}</p>
       <ol class="sx-check-list" data-in>${CHECK_THREE.map((text,i)=>`<li><button type="button" data-check="${i}"><span class="sx-check-no">${i+1}/3</span><span>${esc(t(text))}</span></button></li>`).join('')}</ol>
@@ -421,6 +422,6 @@ export function mountFilmList(root){
   play?.addEventListener('click',()=>open(play.dataset.filmOpen));
   // 포스터는 새 그림을 다 받은 뒤에 주소와 넓은 판 표시(data-pano)를 함께 바꾼다 — 먼저 표시만 바꾸면 받는 동안 앞 그림이 잘리거나 띠로 줄어 보였다(11-18 검수).
   // 받는 사이 지금 보이는 작품 줄로 되돌아오면 기다리던 그림을 버리고(want를 지금 그림으로) 표시를 그 줄에 맞춘다 — 늦게 온 그림이 켜진 줄과 다른 작품을 띄우지 않게(11-18 다시 검수).
-  const show=row=>{const film=filmOf(row.dataset.filmOpen);if(poster&&film?.poster&&poster.dataset.want!==film.poster){const want=film.poster,pano=film.orientation==='pano';poster.dataset.want=want;const swap=()=>{if(poster.dataset.want!==want)return;poster.src=want;poster.toggleAttribute('data-pano',pano);};if(poster.getAttribute('src')===want){swap();}else{const next=new Image();next.onload=swap;next.onerror=swap;next.src=want;if(next.complete)swap();}}if(play&&film){play.dataset.filmOpen=film.id;play.setAttribute('aria-label',t('{title} 상영',{title:filmTitle(film)}));}host.querySelectorAll('.sx-film-row').forEach(item=>item.classList.toggle('is-on',item===row));};
+  const show=row=>{const film=filmOf(row.dataset.filmOpen);if(poster&&film?.poster&&poster.dataset.want!==film.poster){const want=film.poster,pano=film.orientation==='pano',tall=film.orientation==='portrait';poster.dataset.want=want;const swap=()=>{if(poster.dataset.want!==want)return;poster.src=want;poster.toggleAttribute('data-pano',pano);poster.toggleAttribute('data-tall',tall);};if(poster.getAttribute('src')===want){swap();}else{const next=new Image();next.onload=swap;next.onerror=swap;next.src=want;if(next.complete)swap();}}if(play&&film){play.dataset.filmOpen=film.id;play.setAttribute('aria-label',t('{title} 상영',{title:filmTitle(film)}));}host.querySelectorAll('.sx-film-row').forEach(item=>item.classList.toggle('is-on',item===row));};
   host.querySelectorAll('.sx-film-row').forEach(row=>{row.addEventListener('pointerenter',()=>show(row));row.addEventListener('focus',()=>show(row));row.addEventListener('click',()=>open(row.dataset.filmOpen));});
 }

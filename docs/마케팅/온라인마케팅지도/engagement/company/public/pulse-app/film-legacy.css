@@ -182,6 +182,9 @@ html:has(:is(.sx-shell-head,.sx-room-left)>.sx-guide) .notice{top:calc(var(--gui
 .sx-shell[data-tab=direction] .reference-grid{grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(8px,1vw,14px)}
 .sx-shell[data-tab=direction] .reference-media{aspect-ratio:9/16;background:#000;overflow:hidden;cursor:zoom-in}
 .sx-shell[data-tab=direction] .reference-media img{width:100%;height:100%;object-fit:contain}
+/* 세로 그림이 하나도 없는 보드(가로 영상 의뢰)는 칸도 16:9다. 9:16 칸 가운데에 가로 그림이 작게 떠 위아래가 비었다(12-06, 옛 체험 예시가 도담중공업 16:9로 바뀜).
+   세로 그림은 app.mjs가 잰 뒤 칸에 .is-portrait를 달므로, 세로 그림이 든 보드는 지금처럼 9:16 칸이다. */
+.sx-shell[data-tab=direction] .reference-grid:not(:has(.is-portrait)) .reference-media{aspect-ratio:16/9}
 .sx-shell[data-tab=direction] .reference-copy{display:grid;gap:3px;padding-top:8px;justify-items:start}
 .sx-shell[data-tab=direction] .reference-copy .tags{display:none}
 .sx-shell[data-tab=direction] .reference-copy h4{font-size:clamp(18px,1.5vw,21px);line-height:1.3}

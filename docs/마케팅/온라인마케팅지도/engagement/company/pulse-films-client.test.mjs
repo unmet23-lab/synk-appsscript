@@ -12,28 +12,29 @@ const appDir=new URL('./public/pulse-app/',import.meta.url);
 // 출시 영상(*.mp4)은 .gitignore라 공용 작업본에만 있다 — CI 체크아웃에서는 그 파일만 빼고 재고, 뺀 것을 진단으로 남긴다.
 const present=(t,src)=>{if(!process.env.CI||!/\.mp4$/.test(src)||existsSync(new URL(src,appDir)))return true;t.diagnostic(`CI 체크아웃에는 없다 — public/pulse-app/${src.slice(2)} (git 밖 출시 영상)`);return false;};
 
-// 2026-11-26 남긴 세 편(「다리가 기억하는 것」 · 오팔린 「시스루」 · 도담중공업)만 둔다. 내린 작품의 판정 · 파일은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열(작품.json down)에 있다.
-// [id, kind, title, 파일 이름, 길이, 세로 · 넓은 판, featured, 출연, 구분, 포스터 sha256, 본편 sha256, 출품]
+// 2026-11-26 남긴 세 편(「다리가 기억하는 것」 · 오팔린 「시스루」 · 도담중공업)과 12-05에 더한 깨노니 CM송 가요제 출품작(「깨노니로 깨어나라」)만 둔다. 내린 작품의 판정 · 파일은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열(작품.json down)에 있다.
+// [id, kind, title, 파일 이름, 길이, 세로 · 넓은 판, featured, 출연, 구분, 포스터 sha256, 본편 sha256, 출품, 완성(없으면 2026년 11월)]
 const OWN=[
   ['seoullo-bridge','animation','다리가 기억하는 것','seoullo-bridge','2분 58초','pano',true,undefined,'공모전 당선작','9df19497755b40e1486572c21b6148c2b9cfa5abcc785837e3814039db2027f3','bd35b07c195f5f426bfc79c8d914da262dec3e787fd21956a340cef8c7d4a4ee','2026 서울로미디어캔버스 단편 애니메이션 공모'],
   ['opalin-seethrough','music-video','시스루','opalin-seethrough','3분 27초',undefined,true,'윤슬 · 로하 · 새봄 · 해인','AI 아이돌 뮤직비디오','44528f136ebd3db6078c20991e89962bbc6e6d541220b58e969034b210e844d9','dd79178733a0b8e0da1f7dbaab707e3c1440640631c5e5dc0d9446f843f0e3e6'],
   ['dodam-heavy','film','이 아이를 보냅니다','dodam-heavy','1분 1초',undefined,true,'준호','가상 브랜드로 만든 자체 작품','6dc8a4c252880328743db47891922aabf6707650903fef7a9d9aa2df005d86c7','e8eb024b412f695548aa29ec016523608c0d95769653337a506fd38c9ddefe7a'],
+  ['kkenoni-wake','song','깨노니로 깨어나라','kkenoni-wake','25초','portrait',true,'유나 · 한결 · 민재 · 채원 · 소연 · 준호 · 은정','공모전 출품작','aa12617abc1dfa8b75caaf7dbd315420fb0bb61aa3f8b39a1382f31c9a09e02d','1111a22889fb1e168eda4bbbc979a96e80d6e17db4edb872bdc031bb6a3d4668','2026 깨노니 CM송 가요제','2026년 12월'],
 ];
-// 카드가 그리는 꼴(세로 · 넓은 판 · 발췌와 본편 · 출처 줄)을 모두 가진 지은 예. 남긴 세 편에는 세로 · 발췌 · 출처가 없다.
+// 카드가 그리는 꼴(세로 · 넓은 판 · 발췌와 본편 · 출처 줄)을 모두 가진 지은 예. 남긴 네 편 가운데 세로는 깨노니 하나이고, 발췌 · 출처는 없다.
 const SAMPLES=Object.freeze([
   ...FINISHED_FILMS,
   {id:'sample-portrait',kind:'short',title:'세로 예시',orientation:'portrait',poster:'./assets/films/sample-portrait-poster-v1.webp',full:{src:'./assets/films/sample-portrait-v1.mp4',duration:'15초'},description:'세로 예시 설명이에요.',entry:'예시 공모전',finished:'2026년 10월',credits:['예시 출처 하나','예시 출처 둘']},
   {id:'sample-mv',kind:'music-video',title:'Sample MV',poster:'./assets/films/sample-mv-poster-v1.webp',excerpt:{src:'./assets/films/sample-mv-excerpt-v1.mp4',duration:'20초'},full:{src:'./assets/films/sample-mv-full-v1.mp4',duration:'3분 18초'},description:'긴 작품 예시 설명이에요.',cast:'유호 · M03',finished:'2026년 10월'},
 ]);
 
-test('the finished films list holds exactly the three kept works in their showing order, with exact media paths and bytes',async t=>{
+test('the finished films list holds exactly the four kept works in their showing order, with exact media paths and bytes',async t=>{
   assert.deepEqual(FINISHED_FILMS.map(film=>film.id),OWN.map(row=>row[0]));
   const media=[];
-  for(const [index,[id,kind,title,name,duration,orientation,featured,cast,origin,posterDigest,fullDigest,entry]]of OWN.entries()){
+  for(const [index,[id,kind,title,name,duration,orientation,featured,cast,origin,posterDigest,fullDigest,entry,finished='2026년 11월']]of OWN.entries()){
     const film=FINISHED_FILMS[index];
     assert.deepEqual({id:film.id,kind:film.kind,title:film.title,orientation:film.orientation,featured:film.featured,poster:film.poster,excerpt:film.excerpt,full:film.full,entry:film.entry,cast:film.cast,origin:film.origin,finished:film.finished,credits:film.credits},{
       id,kind,title,orientation,featured,poster:`./assets/films/${name}-poster-v1.webp`,excerpt:undefined,full:{src:`./assets/films/${name}-v1.mp4`,duration},
-      entry,cast,origin,finished:'2026년 11월',credits:undefined,
+      entry,cast,origin,finished,credits:undefined,
     });
     media.push([film.poster,posterDigest],[film.full.src,fullDigest]);
   }
@@ -54,10 +55,10 @@ test('short films play in full inside their card and only a long one keeps an ex
   ]);
   // 세로 작품은 세로 카드로, 아주 넓은 작품은 넓은 카드로 그린다.
   assert.deepEqual(Array.from(html.matchAll(/<article class="([^"]+)" aria-labelledby="([^"]+)">/g),match=>[match[2],match[1]]),[
-    ['film-seoullo-bridge','film-card film-card--pano'],['film-opalin-seethrough','film-card'],['film-dodam-heavy','film-card'],['film-sample-portrait','film-card film-card--portrait'],['film-sample-mv','film-card'],
+    ['film-seoullo-bridge','film-card film-card--pano'],['film-opalin-seethrough','film-card'],['film-dodam-heavy','film-card'],['film-kkenoni-wake','film-card film-card--portrait'],['film-sample-portrait','film-card film-card--portrait'],['film-sample-mv','film-card'],
   ]);
   assert.deepEqual(Array.from(html.matchAll(/<span class="eyebrow ko">([^<]+)<\/span><h2 id="([^"]+)">([^<]+)<\/h2>/g),match=>match.slice(1)),[
-    ['단편 애니메이션','film-seoullo-bridge','다리가 기억하는 것'],['뮤직비디오','film-opalin-seethrough','시스루'],['브랜드 필름','film-dodam-heavy','이 아이를 보냅니다'],['숏폼','film-sample-portrait','세로 예시'],['뮤직비디오','film-sample-mv','Sample MV'],
+    ['단편 애니메이션','film-seoullo-bridge','다리가 기억하는 것'],['뮤직비디오','film-opalin-seethrough','시스루'],['브랜드 필름','film-dodam-heavy','이 아이를 보냅니다'],['CM송','film-kkenoni-wake','깨노니로 깨어나라'],['숏폼','film-sample-portrait','세로 예시'],['뮤직비디오','film-sample-mv','Sample MV'],
   ]);
   for(const film of films)assert.ok(html.includes(`<p>${film.description}</p>`),film.id);
   assert.ok(html.includes('<dl class="film-facts"><div><dt>길이</dt><dd>1분 1초</dd></div><div><dt>출연</dt><dd>준호</dd></div><div><dt>구분</dt><dd>가상 브랜드로 만든 자체 작품</dd></div><div><dt>완성</dt><dd>2026년 11월</dd></div></dl>'));
@@ -78,12 +79,13 @@ test('short films play in full inside their card and only a long one keeps an ex
   assert.doesNotMatch(filmsView(),/같은 얼굴/);
 });
 
-test('the entry page shows only the three kept films, playing in place with no autoplay, and only safe media paths',()=>{
+test('the entry page shows only the four kept films, playing in place with no autoplay, and only safe media paths',()=>{
   const html=featuredFilmsView();
   assert.deepEqual(Array.from(html.matchAll(/<article class="([^"]+)"><video controls playsinline preload="none" data-film-player poster="([^"]+)" src="([^"]+)" aria-label="([^"]+)"><\/video><h3>([^<]+)<\/h3>/g),match=>match.slice(1)),[
     ['welcome-work welcome-work--pano','./assets/films/seoullo-bridge-poster-v1.webp','./assets/films/seoullo-bridge-v1.mp4','다리가 기억하는 것 · 2분 58초','다리가 기억하는 것'],
     ['welcome-work','./assets/films/opalin-seethrough-poster-v1.webp','./assets/films/opalin-seethrough-v1.mp4','시스루 · 3분 27초','시스루'],
     ['welcome-work','./assets/films/dodam-heavy-poster-v1.webp','./assets/films/dodam-heavy-v1.mp4','이 아이를 보냅니다 · 1분 1초','이 아이를 보냅니다'],
+    ['welcome-work welcome-work--portrait','./assets/films/kkenoni-wake-poster-v1.webp','./assets/films/kkenoni-wake-v1.mp4','깨노니로 깨어나라 · 25초','깨노니로 깨어나라'],
   ]);
   assert.doesNotMatch(html,/autoplay|\bloop\b|preload="auto"|hwaseong|gangster/i);
   assert.match(featuredFilmsView([{...SAMPLES.find(film=>film.id==='sample-portrait'),featured:true}]),/<article class="welcome-work welcome-work--portrait">/,'세로 작품은 세로 칸');
@@ -231,7 +233,7 @@ test('the customer films page lists every film by name and opens it in the scree
   assert.match(customer,/<h1 class="sx-display">SYNK가 끝까지 만든 작품이에요<\/h1>/);
   assert.equal((customer.match(/class="sx-film-row" data-film-open="/g)||[]).length,FINISHED_FILMS.length);
   assert.match(customer,/data-film-poster data-pano src="\.\/assets\/films\/seoullo-bridge-poster-v1\.webp"/);
-  assert.doesNotMatch(customer,/공모전 출품작/);assert.match(customer,/단편 애니메이션 · 2분 58초 · 공모전 당선작/);assert.match(customer,/가상 브랜드로 만든 자체 작품/);
+  assert.doesNotMatch(customer,/2분 58초 · 공모전 출품작/);assert.match(customer,/단편 애니메이션 · 2분 58초 · 공모전 당선작/);assert.match(customer,/깨노니 CM송 · 25초 · 공모전 출품작/);assert.match(customer,/가상 브랜드로 만든 자체 작품/);
   assert.doesNotMatch(customer,/refresh-button|staff-note|confirmation-scope|schedule-|casting-configurator|<form/);
 });
 test('the staff films page has its own head, the next step and the film list, and no project tools, confirmation or schedule blocks',()=>{

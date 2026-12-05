@@ -929,7 +929,7 @@ export default {
   "앱을 설치하지 않아도 휴대폰과 컴퓨터에서 열려요. 영상 속 사람과 목소리는 모두 AI로 만들어요. 실존 인물을 닮게 만드는 요청은 받지 않아요.":"Opens on your phone or computer with nothing to install. Every person and voice in our films is made with AI. We don’t take requests to make anyone look like a specific real person.",
   "{title} 상영":"Now playing: {title}",
   "이 기기에서 다시 확인":"Check again on this device",
-  "SYNK가 끝까지 만든 작품이에요. 공모전 당선작과 AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요. 새 작품은 완성되는 대로 더해요.":"Made by SYNK from start to finish: a contest-winning short animation, an AI idol music video and our own ad for a fictional brand. New work is added as it’s finished.",
+  "SYNK가 끝까지 만든 작품이에요. 공모전 당선작과 CM송 출품작, AI 아이돌 뮤직비디오, 가상 브랜드로 만든 자체 광고예요. 새 작품은 완성되는 대로 더해요.":"Made by SYNK from start to finish: a contest-winning short animation, a jingle contest entry, an AI idol music video and our own ad for a fictional brand. New work is added as it’s finished.",
   "공모전 출품작":"Contest entry",
   "이렇게 만들어요":"How we make it",
   "장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요.":"Each still image is the first frame of its shot, so small details may change in motion, while your product, logo and text are composited and never change.",
@@ -1596,6 +1596,11 @@ export default {
   "AI 아이돌 뮤직비디오":"AI idol music video",
   "2분 58초":"2 min 58 sec",
   "공모전 당선작":"Contest winner",
+  // 넷째 작품(12-05): 깨노니 CM송 가요제 출품작
+  "깨노니로 깨어나라":"Wake Up with Kkenoni",
+  "깨노니 CM송 · 25초":"Kkenoni jingle · 25 sec",
+  "25초":"25 sec",
+  "본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.":"This product is not a health functional food. Excessive drinking is harmful to your health.",
   "화면을 가로로 돌리면 크게 보여요":"Turn your screen sideways to see it larger",
   "「이 아이를 보냅니다」 도담중공업 · 가상 브랜드로 만든 자체 작품":"“We Send This One Off” · Dodam Heavy Industries · Our own ad for a fictional brand",
   // 판 4(11-10): 결제 안내 · 끝맺음 · 다시 열기 · 동의

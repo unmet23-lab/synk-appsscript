@@ -2559,17 +2559,20 @@ export function createCompanyApp(options={}) {
     for(const file of ['slate.css','slate-screens.css','slate-legacy.css','film.css','film-legacy.css','staff.css'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/css; charset=utf-8'];
     // 시사실 판(2026-11-05) 그림 · 영상. 쇼릴 mp4 둘은 git 밖 — 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
     // model-scene-<id>-l(폭 1600, 11-12): 의뢰서 큰 칸이 화소비가 높은 큰 화면에서만 srcset으로 받는 큰 판(request-flow.mjs SCENE_SIZES).
-    for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-vest-top','file-vest-worn','file-vest-dog','still-vest-space','still-vest-float','still-opalin',...Array.from({length:12},(_,index)=>'sheet-vest-'+String(index+1).padStart(2,'0')),...Array.from({length:10},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['reel-wide-poster','reel-tall-poster','shard','end','file-dodam-cover','file-dodam-hall','still-opalin',...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0')),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()),...CASTING_MODELS.map(model=>'model-scene-'+model.id.toLowerCase()+'-l')])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     for(const name of ['reel-wide','reel-tall'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
     files['/pulse-app/assets/NotoSerifKR-300.woff2']=['public/pulse-app/assets/NotoSerifKR-300.woff2','font/woff2'];
     // 첫 방문 무게(11-11): 고객 앱 글꼴 조각(tools/build-pulse-fonts.py). 통째 SUIT · 명조는 직원 화면(app.css)과 옛 탭 · 옛 셸을 위해 그대로 둔다.
     for(const name of ['SYNKSans-pulse-latin','SYNKSans-pulse-first','SYNKSans-pulse-ui','SYNKSans-pulse-rest','NotoSerifKR-300-sym','NotoSerifKR-300-ui','NotoSerifKR-300-rest'])files['/pulse-app/assets/'+name+'.woff2']=['public/pulse-app/assets/'+name+'.woff2','font/woff2'];
     // 11-11 영어 화면 제목 글꼴 B(Noto Serif Display Light 300 라틴 묶음 · OFL — 원본 · 지문은 docs/브랜드_폰트/NotoSerifDisplay).
     files['/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2']=['public/pulse-app/assets/NotoSerifDisplay-Light-latin.woff2','font/woff2'];
-    for(const name of ['logo-paper','logo-ink','logo-white','solio-hello','solio-product','solio-place','solio-app','solio-brand','sky-opalin','w-vest','w-vest-alien','w-vest-water','w-dodam','w-seoullo','how-conti-S05','how-final-S05','demo-can-front','demo-can-side','demo-can-back','demo-logo',...Array.from({length:10},(_,index)=>'cut-'+String(index+1).padStart(2,'0'))])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
+    for(const name of ['logo-paper','logo-ink','logo-white','solio-hello','solio-product','solio-place','solio-app','solio-brand','sky-opalin','w-dodam','w-seoullo','how-conti-S05','how-final-S05','demo-can-front','demo-can-side','demo-can-back','demo-logo',...Array.from({length:10},(_,index)=>'cut-'+String(index+1).padStart(2,'0'))])files['/pulse-app/assets/request/'+name+'.webp']=['public/pulse-app/assets/request/'+name+'.webp','image/webp'];
     // 의뢰서 세 막(11-26): 2막 문 장면(시스루 5.30~6.46초) — mp4라 git 밖, 운영 원문은 회사 릴리스 후보(완성 광고 영상과 같은 길).
-    for(const name of ['film-dodam','film-seoullo','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
-    for(const file of ['reference-warm.png','reference-bold.png','reference-calm.png','scene-1.png','scene-2.png','scene-3.png','scene-4.png','preview-v1.mp4','preview-v2.mp4'])files['/pulse-app/demo-assets/'+file]=['public/pulse-app/demo-assets/'+file,file.endsWith('.mp4')?'video/mp4':'image/png'];
+    // 12-05 넷째 작품 깨노니의 2쪽 카드 장면(film-kkenoni, 세로 540 × 960)도 같은 길이다.
+    for(const name of ['film-dodam','film-seoullo','film-kkenoni','door-opalin'])files['/pulse-app/assets/request/'+name+'.mp4']=['public/pulse-app/assets/request/'+name+'.mp4','video/mp4'];
+    // 예시 방 · 옛 체험(12-05부터 도담중공업): 1차 시안 영상만 여기 있고, 그림은 assets/request의 도담 장면, 2차 시안은 완성 광고 본편이다.
+    // 반려견 구명조끼 예시의 그림 · 영상(reference-* · scene-* · preview-v1 · v2, 요청 그림의 *-vest-*)은 저장소에 그대로 두고 이 목록에서만 뺐다.
+    for(const file of ['dodam-v1.mp4'])files['/pulse-app/demo-assets/'+file]=['public/pulse-app/demo-assets/'+file,file.endsWith('.mp4')?'video/mp4':'image/png'];
     for(const file of ['production.css','preview.css'])files['/pulse-app/'+file]=['public/pulse-app/'+file,'text/css; charset=utf-8'];
     files['/pulse-app/app.css']=['public/pulse-app/app.css','text/css; charset=utf-8'];
     files['/pulse-app/casting.css']=['public/pulse-app/casting.css','text/css; charset=utf-8'];
@@ -2584,7 +2587,8 @@ export function createCompanyApp(options={}) {
     for(const id of castingIds.map(value=>value.toLowerCase()))for(const shot of ['fullbody','look-1','look-2','context','hair-2','hair-3'])files['/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp']=['public/pulse-app/assets/casting/photos/'+id+'-'+shot+'.webp','image/webp'];
     // 완성 광고(films-view.mjs): 2026-11-26부터 남긴 세 편만 공개한다(유호님 11-25 「포트폴리오 영상 전부 내리고 … 3개만 일단 남기자」).
     // 내린 작품의 포스터 · 영상은 저장소와 판에 남아 있고 이 목록에서만 뺐다(주소는 404). 다시 올리려면 이름을 여기에 더한다.
-    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
+    // 12-05 깨노니 「깨노니로 깨어나라」(공모전 출품작)를 넷째로 더했다(유호님 12-05 「여기에 깨노니 추가해도 좋을것같아」).
+    for(const name of ['dodam-heavy','seoullo-bridge','opalin-seethrough','kkenoni-wake'])for(const [file,mime] of [[name+'-poster-v1.webp','image/webp'],[name+'-v1.mp4','video/mp4']])files['/pulse-app/assets/films/'+file]=['public/pulse-app/assets/films/'+file,mime];
     files['/pulse-app/manifest.webmanifest']=['public/pulse-app/manifest.webmanifest','application/manifest+json; charset=utf-8'];
     for(const file of ['scrapbook.css','brand-pulse.webp','thread-pulse.webp','SUIT.woff2','InterTight.woff2','SYNKLatin-Regular.woff2','SYNKLatin-SemiBold.woff2','SYNKLatin-Bold.woff2','DMMono.ttf','studio-camera.webp','sticker-check.webp'])files['/pulse-app/assets/'+file]=['public/pulse-app/assets/'+file,file.endsWith('.css')?'text/css; charset=utf-8':file.endsWith('.woff2')?'font/woff2':file.endsWith('.ttf')?'font/ttf':'image/webp'];
     for(const file of ['hero-camera','stage-strategy','stage-direction','stage-concepts','stage-storyboard','stage-review','stage-history'])files['/pulse-app/assets/stage/'+file+'.webp']=['public/pulse-app/assets/stage/'+file+'.webp','image/webp'];

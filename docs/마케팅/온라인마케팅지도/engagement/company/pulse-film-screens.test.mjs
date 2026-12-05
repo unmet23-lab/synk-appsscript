@@ -5,7 +5,7 @@ import {rangeFromDiffs,changedRange,stripCount,holdPoster,POSTER_AT} from './pub
 import {draftView} from './public/pulse-app/film-views.mjs';
 import {entryView,WORKS} from './public/pulse-app/film-home.mjs';
 import {projectView} from './public/pulse-app/views.mjs';
-import {FINISHED_FILMS,filmLine,filmNote} from './public/pulse-app/films-view.mjs';
+import {FINISHED_FILMS,filmLine,filmNote,filmFine} from './public/pulse-app/films-view.mjs';
 
 // 시사실 판(2026-11-05 유호님 「A 시사실로」): 화면을 다시 그려도 지키는 약속. 화면 그림은 끝까지 눌러 보는 점검(docs/마케팅/PULSE_프론트재구성_20261104/README.md 10절)이 본다.
 globalThis.location??=new URL('http://localhost/pulse-app/');
@@ -41,7 +41,7 @@ test('the first screen reads only the new stylesheet; the old sheets stay served
 test('the server serves every new file and the service worker caches the shell but not the films',()=>{
   const server=readFileSync(new URL('./server.mjs',import.meta.url),'utf8'),sw=read('sw.js');
   for(const name of ['film-home.mjs','film-review.mjs','hall.mjs'])assert.ok(server.includes(`'${name}'`),name);
-  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-vest-top','file-vest-worn','file-vest-dog','still-vest-space','still-vest-float','still-opalin'","'sheet-vest-'","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
+  for(const name of ["'film.css'","'film-legacy.css'","'reel-wide','reel-tall'","'reel-wide-poster','reel-tall-poster','shard','end'","'file-dodam-cover','file-dodam-hall','still-opalin'","'sheet-dodam-'","'film-kkenoni'","'kkenoni-wake'","['dodam-v1.mp4']","'model-scene-'","NotoSerifKR-300.woff2"])assert.ok(server.includes(name),name);
   for(const name of ['film.css','film-legacy.css','film-home.mjs','film-review.mjs','hall.mjs','assets/NotoSerifKR-300.woff2'])assert.ok(sw.includes(name),name);
   assert.doesNotMatch(sw,/reel-(wide|tall)\.mp4/,'the reel is not stored on the device');
   assert.match(sw,/const CACHE = 'synk-pulse-shell-v82-room-pan2-20261127';/);
@@ -64,7 +64,7 @@ test('words stand beside the pictures, never on a face: the maker page, the exam
   assert.match(page('is-maker'),/<\/ul><\/div>\s*<figure class="sx-maker-shot"[^>]*><img[^>]*><figcaption>/,'the credits end before the picture begins');
   assert.match(page('is-door'),/<button type="button" class="sx-door-play"[^>]*><img[^>]*><span class="sx-play-tag">/);
   assert.doesNotMatch(page('is-works'),/<img[^>]*><h|<img[^>]*><p/,'a work card names the film under its picture');
-  assert.equal((page('is-works').match(/<button type="button" class="sx-work" data-work="/g)||[]).length,3,'the works page lists the three kept works');
+  assert.equal((page('is-works').match(/<button type="button" class="sx-work" data-work="/g)||[]).length,4,'the works page lists the four kept works');
   assert.doesNotMatch(read('film.css'),/\.sx-maker-credits\{[^}]*display:none/);
 });
 test('customer screens name no tool and promise nothing the rules forbid',()=>{
@@ -81,18 +81,20 @@ test('customer screens name no tool and promise nothing the rules forbid',()=>{
   assert.match(text,/장면 이미지는 그 컷의 첫 화면이라 움직이는 동안 작은 부분은 달라질 수 있고, 제품·로고·글자는 합성이라 달라지지 않아요\./);
 });
 test('the home page credits every film it shows: own films as virtual brands, the contest film as a contest entry',()=>{
-  // 2026-11-26 남긴 세 편(다리가 기억하는 것 · 시스루 · 도담중공업)이 쇼릴이자 첫 화면 목록이다. 애니메이션은 공모전 당선작으로 적는다.
-  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['seoullo-bridge','opalin-seethrough','dodam-heavy']);
+  // 2026-11-26 남긴 세 편(다리가 기억하는 것 · 시스루 · 도담중공업)과 12-05에 더한 깨노니 CM송이 쇼릴이자 첫 화면 목록이다.
+  // 애니메이션은 공모전 당선작, 깨노니는 공모전 출품작으로 적고, 깨노니는 synk.im과 같은 주의 문구를 제목 아래에 단다.
+  assert.deepEqual(FINISHED_FILMS.map(film=>film.id),['seoullo-bridge','opalin-seethrough','dodam-heavy','kkenoni-wake']);
   for(const film of FINISHED_FILMS){assert.ok(filmLine(film),film.id);assert.ok(filmNote(film),film.id);}
-  assert.deepEqual(FINISHED_FILMS.map(filmNote),['공모전 당선작','AI 아이돌 뮤직비디오','가상 브랜드로 만든 자체 작품']);
+  assert.deepEqual(FINISHED_FILMS.map(filmNote),['공모전 당선작','AI 아이돌 뮤직비디오','가상 브랜드로 만든 자체 작품','공모전 출품작']);
+  assert.deepEqual(FINISHED_FILMS.map(filmFine),['','','','본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.']);
   assert.equal(filmNote({entry:'공모전'}),'공모전 출품작');
-  // 2쪽 목록 세 편과 1쪽 예시 「시스루」 한 편(12-04 하늘 입구). 예시도 남긴 작품 가운데서만 고른다.
-  assert.equal(entryView({}).split('data-work="').length-1,4);
+  // 2쪽 목록 네 편과 1쪽 예시 「시스루」 한 편(12-04 하늘 입구, 12-05 깨노니). 예시도 남긴 작품 가운데서만 고른다.
+  assert.equal(entryView({}).split('data-work="').length-1,5);
   for(const [,id] of entryView({}).matchAll(/data-work="([^"]+)"/g))assert.ok(FINISHED_FILMS.some(film=>film.id===id&&film.featured),id);
   assert.doesNotMatch(entryView({}),/is-contest/,'the entry list is the reel films');
   // 2쪽의 도는 장면도 남긴 작품만 가리키고, 저마다 누르면 본편이 열린다.
   assert.deepEqual(WORKS.map(([id])=>id).sort(),FINISHED_FILMS.map(film=>film.id).sort());
-  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(reel-wide|film-seoullo|film-dodam)\.mp4$/,id);}
+  for(const [id,,,,clip] of WORKS){assert.ok(FINISHED_FILMS.find(film=>film.id===id).full?.src,id);assert.match(clip,/^\.\/assets\/request\/(reel-wide|film-seoullo|film-dodam|film-kkenoni)\.mp4$/,id);}
 });
 test('changed places are marked only when one stretch clearly stands out; otherwise nothing is claimed',()=>{
   const quiet=Array(15).fill(3);

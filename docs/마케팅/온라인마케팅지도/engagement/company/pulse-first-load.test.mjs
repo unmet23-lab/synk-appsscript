@@ -113,7 +113,9 @@ test('first-screen pictures behind later pages are attached only when the visito
   assert.equal((html.match(/<img data-src="\.\/assets\/request\/model-scene-/g)||[]).length,4);
   assert.equal((html.match(/<img data-src="\.\/assets\/request\/sheet-dodam-\d\d\.webp" alt="" loading="lazy"/g)||[]).length,10);
   for(let i=1;i<=10;i++)assert.ok(existsSync(new URL(`assets/request/sheet-dodam-${String(i).padStart(2,'0')}.webp`,appDir)),`sheet-dodam-${i}`);
-  assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes("...Array.from({length:10},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0'))"),'서버가 열 장을 낸다');
+  // 서버는 열한 장을 낸다: 열 장은 2쪽 도담 카드, 11은 예시 방의 시험장 장면(12-05)이다.
+  assert.ok(existsSync(new URL('assets/request/sheet-dodam-11.webp',appDir)),'sheet-dodam-11');
+  assert.ok(readFileSync(new URL('./server.mjs',import.meta.url),'utf8').includes("...Array.from({length:11},(_,index)=>'sheet-dodam-'+String(index+1).padStart(2,'0'))"),'서버가 열한 장을 낸다');
   // 처음 그릴 때 바로 받는 그림은 로고, 1쪽 예시 한 장과 1쪽 모델 줄뿐이다. 2쪽부터의 그림은 모두 data-src로 기다린다.
   const at=html.indexOf('<section class="sx-p is-works"');assert.ok(at>0,'2쪽이 있다');
   const first=html.slice(0,at),later=html.slice(at);

@@ -7,6 +7,7 @@ import {t,k} from './i18n.mjs';
 //      1분 안쪽 작품은 발췌 없이 본편(full)만 두고 카드에서 바로 튼다. 긴 작품은 발췌를 카드에서 틀고 본편은 새 탭으로 연다.
 //   ② server.mjs 공개 파일 목록에 그 파일들을 더한다. ③ 아래 FINISHED_FILMS에 한 칸을 더한다(주소는 아래 규칙만 받는다).
 // 2026-11-26 남길 작품만 둔다(차례는 synk.im 홈 앨범과 같다): 「다리가 기억하는 것」(서울로미디어캔버스 단편 애니메이션 공모 당선작) · 오팔린 「시스루」(AI 아이돌 뮤직비디오) · 도담중공업.
+// 12-05에 깨노니 「깨노니로 깨어나라」(2026 깨노니 CM송 가요제 출품작, 세로 9:16)를 넷째로 더했다. synk.im 작품 쪽처럼 본편을 열면 공모 필수 문구(fine)를 제목 아래에 함께 적는다.
 // 내린 작품은 docs/마케팅/PULSE_포트폴리오_제작준비_20261012/진열/작품.json의 down에 있다(파일은 그대로 두고 서버 공개 목록에서만 뺐다).
 // featured는 첫 화면 쇼릴(film-home.mjs REEL)에 나오는 편과 같다. 새 영상 · 포스터는 굽기.cjs가 최종본에서 만들고 메타데이터를 비운다.
 // 「다리가 기억하는 것」은 2000 × 550 아주 넓은 작품(orientation 'pano')이라 어느 칸에서도 자르지 않는다 — 본편은 소리 있는 자막 판을 원본 크기 그대로 구웠다(굽기.cjs app).
@@ -35,11 +36,21 @@ export const FINISHED_FILMS=Object.freeze([
     description:'발전용 가스터빈 한 대가 공장을 떠나는 날을, 아이를 떠나보내는 마음으로 따라간 기업 홍보영상이에요. 가상 제조사 「도담중공업」의 규모와 신뢰를 한 사람의 시선으로 보여 줘요.', // i18n-skip
     cast:'준호',origin:SELF_MADE,finished:'2026년 11월', // i18n-skip
   },
+  {
+    id:'kkenoni-wake',kind:'song',title:k('깨노니로 깨어나라'),orientation:'portrait',featured:true,line:k('깨노니 CM송 · 25초'),
+    poster:'./assets/films/kkenoni-wake-poster-v1.webp',
+    full:{src:'./assets/films/kkenoni-wake-v1.mp4',duration:k('25초')},
+    fine:k('본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.'),
+    description:'늘어진 노래처럼 녹아 있던 사무실이 깨노니 CM송에 맞춰 한 명씩 깨어나요. 노래와 제품 그림은 종근당이 참가자에게 준 공식 자료예요. 본 제품은 건강기능식품이 아니며, 과도한 음주는 건강을 해칩니다.', // i18n-skip
+    cast:'유나 · 한결 · 민재 · 채원 · 소연 · 준호 · 은정',entry:'2026 깨노니 CM송 가요제',origin:k('공모전 출품작'),finished:'2026년 12월', // i18n-skip
+  },
 ]);
 // 시사실 판(2026-11-05)의 크레딧 한 줄. 자료에 없으면 길이만 쓴다. 이름 · 한 줄 · 구분은 지금 언어로(한국어는 원문 그대로).
 export const filmTitle=film=>t(film?.title||'');
 export const filmLine=film=>t(film?.line||film?.full?.duration||'');
 export const filmNote=film=>film?.origin?t(film.origin):film?.entry?t('공모전 출품작'):'';
+// 작품에 붙여 적어야 하는 문구(공모 필수 문구 같은 것). 상영 창이 제목 아래에 적는다.
+export const filmFine=film=>film?.fine?t(film.fine):'';
 // i18n-skip-start
 // 여기부터 옛 탭(완성 광고 카드)과 옛 첫 화면 칸 — 한국어로 둔다(손님 길 판 2 범위 밖).
 const KINDS={'music-video':'뮤직비디오',ad:'광고',short:'숏폼',song:'CM송',film:'브랜드 필름',animation:'단편 애니메이션'};
