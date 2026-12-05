@@ -93,7 +93,7 @@
   "lang": "uz",
   "font": "'Inter Tight', 'SUIT', sans-serif",
   "lineH": 1.14,
-  "title": "Koreys tilingiz\nyaxshilanyapti: 3 ta belgi",
+  "title": "Koreys tilingiz\nyaxshilanyapti: 3 ta alomat",
   "titleSize": 34,
   "signLabel": "{n}",
   "signs": [
@@ -115,14 +115,14 @@
   "endMeanSize": 48,
   "endCard": "",
   "endSize": 44,
-  "ask": "3 ta belgidan nechtasi\nsizda bor?",
+  "ask": "Nechta alomat sizga\ntoʻgʻri keldi?",
   "askSize": 42,
-  "coverAt": 6.3,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 7.9,
+  "hello": "A-i-go,",
+  "helloName": "우즈베키스탄!",
+  "helloRead": "u-jeu-be-ki-seu-tan",
+  "helloVo": "아이고, 우즈베키스탄!",
+  "helloSec": 1.6,
   "_원문": {
     "title": "네 한국어가\n좋아지고 있다: 신호 3가지",
     "signs.0": "드라마를 자막 없이\n보고 웃는다",
@@ -132,6 +132,7 @@
     "reads.1": "하나 둘 셋 = 1 2 3",
     "reads.2": "아이고! = 보이!(아플 때 우즈베크 사람이 내는 소리)",
     "endMean": "어? 나… 한국 사람이\n돼 버렸나?!",
-    "ask": "신호 3개 중 몇 개가\n너한테 있어?"
+    "ask": "신호 몇 개가\n너한테 맞았어?",
+    "hello": "아이고 — 이 편의 낱말"
   }
 }

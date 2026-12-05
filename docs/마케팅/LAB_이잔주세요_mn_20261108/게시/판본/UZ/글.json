@@ -722,6 +722,12 @@
       "칸": "게시글",
       "글": "Uch kishi boʻlsangiz, uch chashka kofeni koreyscha qanday soʻraysiz?",
       "원문": "세 사람이면 커피 세 잔을 한국어로 어떻게 달라고 할까요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Koreyscha ikki chashka kofe soʻradim, ulkan krujka berishdi ☕ #koreystili",
+      "원문": "한국어로 커피 두 잔을 달라고 했는데, 거대한 머그를 줬다 ☕ #koreystili"
     }
   ],
   "원천": {
@@ -729,7 +735,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

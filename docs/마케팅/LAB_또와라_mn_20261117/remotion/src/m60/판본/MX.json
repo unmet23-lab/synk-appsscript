@@ -172,11 +172,11 @@
     52,
     52
   ],
-  "cardEq": "Así mandan los mayores",
-  "cardEqSize": 52,
+  "cardEq": "-eo-ra: así mandan los mayores",
+  "cardEqSize": 42,
   "cap": "Regreso a Mongolia",
   "capSize": 66,
-  "sit": "",
+  "sit": "La casera y su\ninquilino de Mongolia",
   "sitSize": 46,
   "cardExMeans": [
     "",
@@ -201,7 +201,8 @@
     "means.5": "곧 또 와라, 알았지?",
     "means.6": "네!",
     "means.7": "반찬통 하나 더 가져가라!",
-    "cardEq": "어른들은 이렇게 시킨다(명령한다)",
-    "cap": "몽골로 돌아감"
+    "cardEq": "-eo-ra(어라): 어른들은 이렇게 시킨다(명령한다)",
+    "cap": "몽골로 돌아감",
+    "sit": "집주인 할머니와 그 집에 사는\n몽골에서 온 세입자(하숙생)"
   }
 }

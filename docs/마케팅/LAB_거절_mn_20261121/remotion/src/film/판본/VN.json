@@ -188,12 +188,12 @@
   "recall": "Lúc nãy:\n“để lần sau”",
   "end": "2 lần “để lần sau”\n= thật ra là\nkhông muốn đi",
   "endSize": 76,
-  "coverAt": 4.4,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 5.8,
+  "hello": "Daeumeyo,",
+  "helloName": "베트남!",
+  "helloRead": "be-teu-nam",
+  "helloVo": "다음에요, 베트남!",
+  "helloSec": 1.4,
   "_원문": {
     "hook": "부드럽게 거절하기\n한국식",
     "means.0": "싫어!",
@@ -211,6 +211,7 @@
     "ngPill": "윗사람에게\n무례하다",
     "okPill": "부드러운 거절",
     "recall": "아까:\n「다음에」",
-    "end": "「다음에」를 두 번\n= 사실은\n가기 싫다"
+    "end": "「다음에」를 두 번\n= 사실은\n가기 싫다",
+    "hello": "다음에요 — 이 편의 낱말"
   }
 }

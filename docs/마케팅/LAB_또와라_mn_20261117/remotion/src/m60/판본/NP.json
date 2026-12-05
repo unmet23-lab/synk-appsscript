@@ -176,21 +176,21 @@
   "cardEqSize": 56,
   "cap": "मङ्गोलिया फर्कने दिन…",
   "capSize": 66,
-  "sit": "",
+  "sit": "घरबेटी हजुरआमा र\nमङ्गोलियाली विद्यार्थी",
   "sitSize": 46,
   "cardExMeans": [
-    "",
-    "",
-    "",
-    ""
+    "खाऊ",
+    "लुगा लगाऊ",
+    "जाऊ",
+    "आऊ"
   ],
   "cardExMeanSize": 40,
-  "coverAt": 14.6,
-  "hello": "",
-  "helloName": "",
-  "helloRead": "",
-  "helloVo": "",
-  "helloSec": 1,
+  "coverAt": 15.65,
+  "hello": "Tto-wa-ra,",
+  "helloName": "네팔!",
+  "helloRead": "ne-pal",
+  "helloVo": "또 와라, 네팔!",
+  "helloSec": 1.05,
   "_원문": {
     "means.0": "많이 먹어라!",
     "means.1": "재킷 입어라!",
@@ -201,6 +201,12 @@
     "means.6": "네(어른께 하는 높임 대답)!",
     "means.7": "다른 통도 가져가라!",
     "cardEq": "뜻: 어른의 명령",
-    "cap": "몽골로 돌아가는 날…"
+    "cap": "몽골로 돌아가는 날…",
+    "hello": "또 와라 — 이 편의 낱말",
+    "sit": "집주인 할머니와\n몽골 학생",
+    "cardExMeans.0": "먹어",
+    "cardExMeans.1": "옷 입어",
+    "cardExMeans.2": "가",
+    "cardExMeans.3": "와"
   }
 }

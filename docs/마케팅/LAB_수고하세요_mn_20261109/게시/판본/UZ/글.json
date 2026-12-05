@@ -562,6 +562,12 @@
       "칸": "게시글",
       "글": "Darsdan chiqayotganda ustozingizga nima deysiz?",
       "원문": "수업에서 나갈 때 선생님께 뭐라고 하세요?"
+    },
+    {
+      "id": "게시글.youtube.제목.1",
+      "칸": "게시글",
+      "글": "Ustozga «수고하세요» deyish mumkinmi? 🥶 #koreystili",
+      "원문": "선생님께 「수고하세요」라고 말해도 될까? 🥶 #koreystili"
     }
   ],
   "원천": {
@@ -569,7 +575,8 @@
     "지도": "판본지도.json",
     "원고": {
       "instagram": "게시/판본/UZ/원고_instagram.json",
-      "telegram": "게시/판본/UZ/원고_telegram.json"
+      "telegram": "게시/판본/UZ/원고_telegram.json",
+      "youtube": "게시/판본/UZ/원고_youtube.json"
     },
     "도구": "tools/lib/판본잇기.js — 손으로 고치지 않는다(원천을 고치고 node tools/판본글잇기.js 뽑기)"
   }

@@ -324,25 +324,25 @@
       }
     },
     {
-      "id": "게시글.tiktok.본문.1",
+      "id": "게시글.instagram.본문.1",
       "칸": "게시글",
       "글": "아이고! (a-i-go) là câu người Hàn buột miệng thốt ra khi đau, giật mình hay mệt.",
       "원문": "아이고!(a-i-go)는 한국 사람이 아프거나 깜짝 놀라거나 지칠 때 저도 모르게 튀어나오는 말이다."
     },
     {
-      "id": "게시글.tiktok.본문.2",
+      "id": "게시글.instagram.본문.2",
       "칸": "게시글",
       "글": "Đau mà không kêu “Ui da!” lại kêu “아이고!” thì tiếng Hàn đã ngấm vào máu rồi 😆",
       "원문": "아픈데 「아야!」가 아니라 「아이고!」라고 외친다면 한국어가 이미 피에 스며든 거야 😆"
     },
     {
-      "id": "게시글.tiktok.본문.3",
+      "id": "게시글.instagram.본문.3",
       "칸": "게시글",
       "글": "3 dấu hiệu: ① xem phim Hàn không sub vẫn cười được ② đếm 하나 (ha-na), 둘 (dul), 셋 (set) ③ đau là kêu “아이고!”",
       "원문": "신호 3가지: ① 한국 드라마를 자막 없이 봐도 웃을 수 있다 ② 하나(ha-na), 둘(dul), 셋(set)으로 센다 ③ 아프면 「아이고!」라고 외친다"
     },
     {
-      "id": "게시글.tiktok.본문.4",
+      "id": "게시글.instagram.본문.4",
       "칸": "게시글",
       "글": "Trong 3 dấu hiệu này, bạn dính mấy cái? Comment kết quả nha 👇",
       "원문": "신호 3가지 중에 몇 개 해당돼? 결과를 댓글로 남겨 👇"
@@ -358,6 +358,7 @@
     "글": "remotion/src/film/판본/VN.json",
     "지도": "판본지도.json",
     "원고": {
+      "instagram": "게시/판본/VN/원고_instagram.json",
       "tiktok": "게시/판본/VN/원고_tiktok.json",
       "youtube": "게시/판본/VN/원고_youtube.json"
     },
