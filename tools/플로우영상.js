@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 'use strict';
 /**
- * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 두 계정, 12-04 yuhobuilds 세 계정으로 넓힘).
+ * 플로우영상 — 매일 편(LAB · synkbrief · yuhobuilds)의 장면을 샷마다 Flow Omni 1.2 Flash 영상으로 굽는다(2026-11-25 Claude, 11-26 두 계정, 12-04 yuhobuilds 세 계정, 12-06 unmet25 네 계정으로 넓힘).
  * 결정 11-25 「LAB 영상 칸 엔진 · Omni 1.2 Flash · Veo 안 씀」 · 「LAB 편 전체를 영상으로」, 11-26 「Flow 크레딧은 매일 편에만 · 두 계정」. 시험과 근거는
  * docs/마케팅/LAB_하루두편_설계_20261110/검토/영상시험_20261125/README.md, 절차는 제작 절차 「LAB 영상 칸」.
  * 브라우저 조작은 tools/플로우영상/(광명역 공모 편 Flow 실행기를 옮긴 것)이 하고, 이 파일은 편 폴더 설정을 읽어 차례대로 부른다.
@@ -11,8 +11,8 @@
  *   node tools/플로우영상.js 굽기 <편 폴더> [칸…]      칸(샷)마다 한 판 굽고 영상칸/받음/<칸>_<a|b|…>.mp4로 받는다(칸을 안 주면 계획의 모든 칸). 끝에 작업 공간을 닫는다
  *   node tools/플로우영상.js 띠 <편 폴더> <칸> [판]    받은 판을 0.5초 간격 띠(영상칸/flow/<칸>_<판>_띠.jpg)로 — 몽글 검사용
  *   node tools/플로우영상.js 넣기 <편 폴더> <칸> [판]  고른 판(기본 a)을 remotion/public/vid/<칸>.mp4로 복사한다
- *   node tools/플로우영상.js 계정                      세 Flow 계정의 마지막으로 읽은 크레딧 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
- *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds>을 주면 그 계정으로만 낸다. 안 주면 샷마다 고른다: 오늘 「비정상적인 활동」이 두 번 났거나
+ *   node tools/플로우영상.js 계정                      네 Flow 계정의 마지막으로 읽은 크레딧 · 경고 · 다시 차는 때와 지금 고를 계정을 보인다
+ *   준비 · 굽기에 --계정 <77yuhbs|unmet23|yuhobuilds|unmet25>을 주면 그 계정으로만 낸다. 안 주면 샷마다 고른다: 오늘 「비정상적인 활동」이 두 번 났거나
  *   3시간 안에 한 번 난 계정은 빼고, 남은 크레딧이 그 샷 값 + 바닥(300)보다 적은 계정도 빼고, 남은 것 가운데 다시 차는 때가 먼저 오는
  *   계정(그때 사라질 크레딧)부터 쓴다. 고른 계정에 이 편의 프로젝트 · 그림이 없으면 그 자리에서 만들고 올린다. 계정 상태는
  *   여러 세션이 같이 보는 synk-vendor/_공용차례/flow_계정.json에 남는다.
@@ -44,15 +44,16 @@ const 실행기 = path.join(__dirname, '플로우영상');
 const OMNI = 'Omni 1.2 Flash';
 const 초당 = 3;
 const 기본예산 = 360;
-// Flow 계정 셋(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds Ultra 추가). 다시 차는 때는 각 계정 Flow 프로필 「… 초기화」(77yuhbs·unmet23 11-26 읽음, yuhobuilds 12-04 읽음, KST)
-// 공개 저장소에 새로 적지 않는 계정(yuhobuilds 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 · lib.mjs와 같은 규칙).
-const 계정들 = Object.freeze(['77yuhbs', 'unmet23', 'yuhobuilds']);
+// Flow 계정 넷(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 Ultra 추가). 다시 차는 때는 각 계정 Flow 프로필 「… 초기화」(77yuhbs·unmet23 11-26 읽음, yuhobuilds 12-04 읽음, unmet25 12-05 읽음, KST)
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 · lib.mjs와 같은 규칙).
+const 계정들 = Object.freeze(['77yuhbs', 'unmet23', 'yuhobuilds', 'unmet25']);
 const 기본메일 = Object.freeze({ '77yuhbs': '77yuhbs@gmail.com', unmet23: 'unmet23@gmail.com' });
 const 메일꼴 = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const 다시참 = Object.freeze({
   '77yuhbs': { 날: 1, 시: 21, 분: 29 },
   unmet23: { 날: 26, 시: 6, 분: 37 },
   yuhobuilds: { 날: 4, 시: 6, 분: 15 },
+  unmet25: { 날: 5, 시: 18, 분: 38 },
 });
 const 바닥 = 300; // tools/플로우영상/lib.mjs FLOOR와 같게
 const 경고쉼 = 3 * 3600 * 1000;
@@ -366,7 +367,7 @@ function main(argv) {
     const 쓴 = [];
     let 받음 = null;
     // 한 계정이 「비정상적인 활동」이나 바닥으로 막히면 다른 계정으로 넘긴다(--계정을 준 때는 넘기지 않는다).
-    // 같은 실행 안에서 서로 다른 두 계정에 「비정상적인 활동」이 나면 기기·IP 탓일 수 있어 셋째 계정 보호를 위해 남은 샷까지 모두 접는다(GPT GA8 · Claude CA2).
+    // 같은 실행 안에서 서로 다른 두 계정에 「비정상적인 활동」이 나면 기기·IP 탓일 수 있어 남은 계정 보호를 위해 남은 샷까지 모두 접는다(GPT GA8 · Claude CA2).
     while (!받음 && 쓴.length < 계정들.length) {
       const 골라 = 고른계정
         ? (쓴.length ? { 계정: null, 까닭: '' } : 계정고르기(값, Date.now(), undefined, 고른계정, undefined, 경고난계정))
@@ -382,7 +383,7 @@ function main(argv) {
       const 비정상 = r.줄.some((s) => /비정상적인 활동/.test(JSON.stringify(s)));
       const 바닥막힘 = r.줄.some((s) => /Flow 크레딧 바닥/.test(JSON.stringify(s)));
       if (비정상) 경고난계정.add(골라.계정);
-      if (경고난계정.size >= 2) { console.log(`  ✗ ${id} 두 계정 「비정상적인 활동」 — 셋째 계정 보호를 위해 남은 샷까지 접음`); 연속경고중단 = true; break; }
+      if (경고난계정.size >= 2) { console.log(`  ✗ ${id} 두 계정 「비정상적인 활동」 — 남은 계정 보호를 위해 남은 샷까지 접음`); 연속경고중단 = true; break; }
       if (!받음 && (!비정상 && !바닥막힘)) break;
     }
     if (!받음) { 실패 += 1; console.log(`  ✗ ${id} 받지 못함`); }
@@ -466,10 +467,19 @@ function 상태읽기상세() {
   }
   const base = 안전JSON읽기(f, 'flow_계정.json');
   if (!base.ok) return base;
+  const mRes = 메일맵읽기();
+  const 현재해시 = (계정) => {
+    const m = Object.hasOwn(기본메일, 계정) ? 기본메일[계정] : (mRes.ok ? 계정메일상세(계정, mRes.값).메일 : null);
+    return m ? 메일해시(m) : null;
+  };
+  const 비기본 = (계정) => 계정들.includes(계정) && !Object.hasOwn(기본메일, 계정);
   const 상태 = {};
   for (const [k, v] of Object.entries(base.값)) {
     if (v && typeof v === 'object' && !Array.isArray(v)) {
-      상태[k] = { ...v, ...(Array.isArray(v.경고) ? { 경고: [...v.경고] } : {}) };
+      const a = { ...v, ...(Array.isArray(v.경고) ? { 경고: [...v.경고] } : {}) };
+      // 비기본 계정의 기본 잔액도 지금 flow_메일.json 메일의 해시와 맞을 때만 쓴다 — 메일을 바꾸면 옛 잔액이 새 계정을 막지 않게(GPT 6.2 P1). 경고는 기기·IP 보호용이라 남긴다
+      if (비기본(k) && !(v.메일해시 && v.메일해시 === 현재해시(k))) { delete a.크레딧; delete a.크레딧때; }
+      상태[k] = a;
     }
   }
   // 덧붙이기 전용 기록(.jsonl)을 시간순으로 재생해 다중 세션 동시 기록 덮어쓰기를 없앤다(Fable 설계 검토 · GPT r2 GA4)
@@ -479,11 +489,6 @@ function 상태읽기상세() {
     if (e && e.code === 'ENOENT') return { ok: true, 값: 상태, 없음: base.없음 };
     return { ok: false, 오류: `flow_계정.json.jsonl 읽기 실패: ${e.code || '오류'}` };
   }
-  const mRes = 메일맵읽기();
-  const 현재해시 = (계정) => {
-    const m = Object.hasOwn(기본메일, 계정) ? 기본메일[계정] : (mRes.ok ? 계정메일상세(계정, mRes.값).메일 : null);
-    return m ? 메일해시(m) : null;
-  };
   const lines = logText.replace(/^\uFEFF/, '').split(/\r?\n/);
   for (const line of lines) {
     if (!line.trim()) continue;
@@ -492,7 +497,10 @@ function 상태읽기상세() {
     catch { return { ok: false, 오류: 'flow_계정.json.jsonl 파싱 실패(문법 확인)' }; }
     if (!rec || typeof rec !== 'object' || typeof rec.계정 !== 'string' || !계정들.includes(rec.계정)) continue;
     const a = 상태[rec.계정] || {};
-    const 해시맞음 = !rec.메일해시 || rec.메일해시 === 현재해시(rec.계정);
+    // 비기본 계정은 메일해시가 있고 지금 메일과 맞을 때만 잔액을 적용한다(GPT 6.2 P1)
+    const 해시맞음 = 비기본(rec.계정)
+      ? Boolean(rec.메일해시 && rec.메일해시 === 현재해시(rec.계정))
+      : (!rec.메일해시 || rec.메일해시 === 현재해시(rec.계정));
     if (해시맞음 && Number.isFinite(rec.크레딧) && Number.isFinite(rec.크레딧때) && (a.크레딧때 == null || rec.크레딧때 >= a.크레딧때)) {
       a.크레딧 = rec.크레딧;
       a.크레딧때 = rec.크레딧때;
@@ -595,14 +603,14 @@ const kst날 = (t) => new Date(t + 9 * 3600 * 1000).toISOString().slice(0, 10);
 function 계정고르기스냅샷(값, now, 실상태, 고정, mRes, 제외 = null) {
   const 실메일맵 = mRes.ok ? mRes.값 : {};
   const 메일오류 = mRes.ok ? null : mRes.오류;
-  // 기록된 상태와 이번 실행 제외 목록을 합쳐 3시간 안에 두 계정 이상 경고면 기기·IP 탓일 수 있어 셋째 계정을 보호한다(Fable 설계 검토 P1)
+  // 기록된 상태와 이번 실행 제외 목록을 합쳐 3시간 안에 두 계정 이상 경고면 기기·IP 탓일 수 있어 남은 계정을 보호한다(Fable 설계 검토 P1)
   const 최근경고계정 = 계정들.filter((계정) => {
     if (제외 && 제외.has(계정)) return true;
     const 경고 = ((실상태[계정] || {}).경고 || []).filter((t) => t <= now);
     return 경고.some((t) => now - t < 경고쉼);
   });
   if (최근경고계정.length >= 2) {
-    return { 계정: null, 까닭: `최근 3시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 셋째 계정 보호를 위해 접음` };
+    return { 계정: null, 까닭: `최근 3시간 안에 두 계정 이상(${최근경고계정.join(' · ')}) 「비정상적인 활동」 — 남은 계정 보호를 위해 접음` };
   }
   const 까닭 = [];
   const 후보 = (고정 ? [고정] : 계정들).filter((계정) => {

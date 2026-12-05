@@ -32,11 +32,11 @@ export const JSON_COPY = FLOW + "지시문_사본.json";
 // 12-05에 Omni 1.1 Flash · Veo 3.1 Fast · Veo 3.1 Quality가 지원 중단되고 Omni 1.2 Flash와 Veo 3.1 Lite만 남는다(매일 편은 OMNI 전용).
 export const VEO = "Veo 3.1 - Lite";
 export const OMNI = "Omni 1.2 Flash";
-// Flow 계정 셋(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds Ultra 추가). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
+// Flow 계정 넷(11-26 77yuhbs·unmet23 + 12-04 yuhobuilds + 12-06 unmet25 Ultra 추가). 부르는 쪽이 V4.account로 고른다(없으면 77yuhbs).
 // 주소는 /u/<번호> 대신 메일로 연다 — 번호는 로그인 차례로 바뀐다.
-// 공개 저장소에 새로 적지 않는 계정(yuhobuilds 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 — GPT GA4).
+// 공개 저장소에 새로 적지 않는 계정(yuhobuilds · unmet25 등)의 메일은 읽기 전용 로컬 파일(flow_메일.json)에서만 읽는다(flow_계정.json과 분리 — GPT GA4).
 export const ACCOUNTS = Object.freeze({ "77yuhbs": "77yuhbs@gmail.com", unmet23: "unmet23@gmail.com" });
-export const ACCOUNT_NAMES = Object.freeze(["77yuhbs", "unmet23", "yuhobuilds"]);
+export const ACCOUNT_NAMES = Object.freeze(["77yuhbs", "unmet23", "yuhobuilds", "unmet25"]);
 const MAIL_RE = /^[^@\s]+@[^@\s]+\.[^@\s]+$/;
 const readJsonStrict = (filePath, label) => {
   let text;
@@ -81,7 +81,7 @@ export function resolveAccountEmail(
 export const ACCOUNT = (globalThis.V4 && globalThis.V4.account) || "77yuhbs";
 export const EMAIL = resolveAccountEmail(ACCOUNT);
 export const FLOW_HOME = "https://labs.google/fx/ko/tools/flow?authuser=" + encodeURIComponent(EMAIL);
-// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」).
+// 프로젝트와 올린 그림은 계정마다 따로다. 77yuhbs는 옛 기록과 같은 열쇠(「omni」), 다른 계정은 「omni@<계정>」(예: 「omni@unmet23」 · 「omni@yuhobuilds」 · 「omni@unmet25」).
 export const projKey = (p) => (ACCOUNT === "77yuhbs" ? p : `${p}@${ACCOUNT}`);
 
 // 모델 · 판 · 「생성 시」 크레딧 · 줄 찾기 KEY · 프로젝트 · 시작 그림
