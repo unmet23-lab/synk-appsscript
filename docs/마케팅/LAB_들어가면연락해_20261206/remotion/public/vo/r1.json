@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1",
+ "text": "들어가면 연락해.",
+ "dur": 1.466,
+ "words": [
+  {
+   "text": "들어가면",
+   "start": 0.21,
+   "end": 0.732
+  },
+  {
+   "text": "연락해.",
+   "start": 0.792,
+   "end": 1.466
+  }
+ ],
+ "source": {
+  "key": "f15910ae62950ab269b936d319d0121c",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6603,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "밤 지하철역 앞에서 헤어지며, 친구가 손을 가볍게 흔들고 담담하고 다정하게 말한다. 아무렇지 않은 듯 편한 말투.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 282
+ }
+}

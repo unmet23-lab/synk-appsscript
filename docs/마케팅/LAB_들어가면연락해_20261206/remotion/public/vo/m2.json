@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m2",
+ "text": "…사랑해는?",
+ "dur": 0.905,
+ "words": [
+  {
+   "text": "…사랑해는?",
+   "start": 0.23,
+   "end": 0.905
+  }
+ ],
+ "source": {
+  "key": "253885156092dbe39a67fbe4a84dc0eb",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6805,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "드라마처럼 사랑한다는 말을 기대했는데 친구가 그 말 없이 한마디만 하고 끝나자, 작은 친구가 섭섭해서 작게 되묻는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 469
+ }
+}

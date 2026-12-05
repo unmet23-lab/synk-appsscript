@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "k1",
+ "text": "사랑해!",
+ "dur": 0.748,
+ "words": [
+  {
+   "text": "사랑해!",
+   "start": 0.03,
+   "end": 0.748
+  }
+ ],
+ "source": {
+  "key": "0a42377fd57678591eb9d33ff17ae138",
+  "voice": {
+   "id": "tc_619d7eb59233f1f0771197ed",
+   "name": "모르"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6401,
+   "lufs": -16,
+   "voiceId": "tc_619d7eb59233f1f0771197ed",
+   "prev": "비 내리는 밤 골목, 드라마 주인공이 떠나는 사람을 향해 낮고 묵직한 목소리로 진심을 담아 크게 말한다. 높게 소리 지르지 않는다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 540
+ }
+}

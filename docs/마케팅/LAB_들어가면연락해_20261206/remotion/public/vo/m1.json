@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m1",
+ "text": "꺄아~!",
+ "dur": 0.538,
+ "words": [
+  {
+   "text": "꺄아~!",
+   "start": 0.04,
+   "end": 0.245
+  }
+ ],
+ "source": {
+  "key": "9b2a94240781902863c5427475a47efe",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6202,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "소파에서 드라마를 보던 작은 친구가 로맨틱한 장면에 두 볼이 빨개져, 작게 설레는 소리를 낸다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 455
+ }
+}

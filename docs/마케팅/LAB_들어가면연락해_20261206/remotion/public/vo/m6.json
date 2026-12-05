@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m6",
+ "text": "드라마보다 좋아…",
+ "dur": 1.548,
+ "words": [
+  {
+   "text": "드라마보다",
+   "start": 0.18,
+   "end": 0.747
+  },
+  {
+   "text": "좋아…",
+   "start": 0.808,
+   "end": 1.548
+  }
+ ],
+ "source": {
+  "key": "50e80e961660562baef8189fdec29546",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6110,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "친구가 자기를 걱정하고 있었다는 걸 알고, 작은 친구가 행복해서 녹아내리며 작게 속삭인다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 472
+ }
+}

@@ -1,0 +1,42 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5",
+ "text": "도착했어?",
+ "dur": 0.77,
+ "words": [
+  {
+   "text": "도착했어?",
+   "start": 0.02,
+   "end": 0.77
+  }
+ ],
+ "source": {
+  "key": "3ef5e2f3aa74d96d21b253fe3a774720",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6608,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "방에 들어오자마자 폰에 친구의 문자가 와서, 작은 친구가 화면의 글을 소리 내어 읽는다. 조금 놀란 목소리.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 489
+ }
+}

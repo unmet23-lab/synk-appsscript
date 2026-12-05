@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r1b",
+ "text": "들어가면, 연락해.",
+ "dur": 2.112,
+ "words": [
+  {
+   "text": "들어가면,",
+   "start": 0.04,
+   "end": 0.884
+  },
+  {
+   "text": "연락해.",
+   "start": 0.944,
+   "end": 2.112
+  }
+ ],
+ "source": {
+  "key": "6aa17f68f8f0bf9b971b87af2c0ae9a2",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.8,
+   "seed": 6734,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "같은 말을 한 번 더, 배우는 사람이 따라 할 수 있게 낱말마다 또박또박 천천히 들려준다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 329
+ }
+}

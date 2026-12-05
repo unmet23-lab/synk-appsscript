@@ -1,0 +1,47 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "m5b",
+ "text": "도착, 했어?",
+ "dur": 1.009,
+ "words": [
+  {
+   "text": "도착,",
+   "start": 0.02,
+   "end": 0.446
+  },
+  {
+   "text": "했어?",
+   "start": 0.548,
+   "end": 1.009
+  }
+ ],
+ "source": {
+  "key": "942dba4e50b5bca330ff58c4e09d4158",
+  "voice": {
+   "id": "tc_666a9871abcf27a5169850d0",
+   "name": "소진"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 0.8,
+   "seed": 6709,
+   "lufs": -16,
+   "voiceId": "tc_666a9871abcf27a5169850d0",
+   "prev": "같은 문자를 한 번 더, 낮은 목소리로 낱말마다 또박또박 천천히 읽는다. 끝을 아주 살짝만 올린다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 440
+ }
+}

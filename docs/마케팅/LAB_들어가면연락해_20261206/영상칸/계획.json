@@ -1,0 +1,151 @@
+{
+  "_예산": 200,
+  "_배우는말": [
+    {
+      "말": "들어가면 연락해",
+      "한글": "들어가면 연락해.",
+      "읽기": "deureogamyeon yeollakhae",
+      "뜻": "Text me when you get home.",
+      "초": 4.6,
+      "칸": [
+        "s4"
+      ],
+      "음성": [
+        "r1",
+        "r1b"
+      ]
+    },
+    {
+      "말": "도착했어",
+      "한글": "도착했어?",
+      "읽기": "dochakhaesseo?",
+      "뜻": "Did you get home?",
+      "초": 4.4,
+      "칸": [
+        "s9",
+        "s10"
+      ],
+      "음성": [
+        "m5",
+        "m5b"
+      ]
+    }
+  ],
+  "s1": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s1",
+    "key": "flings both small lime-green wings wide open"
+  },
+  "s2": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s2",
+    "key": "slowly melts and sags sideways like warm jelly"
+  },
+  "s3": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s3",
+    "key": "rocks its whole dome gently back and forth once, as if its heart is pounding"
+  },
+  "s4": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s4",
+    "key": "gives two light, casual little waves"
+  },
+  "s5": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s5",
+    "key": "its whole dome sags down a little lower, deflated"
+  },
+  "s6": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s6",
+    "key": "one dry orange felt leaf drifts slowly through the air from right to left"
+  },
+  "s7": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s7",
+    "key": "lets out a long sigh, its whole dome slumping lower"
+  },
+  "s8": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s8",
+    "key": "buzzes (it jiggles a little on the blanket)"
+  },
+  "s9": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s9",
+    "key": "rises up a little higher over the phone"
+  },
+  "s10": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s10",
+    "key": "a deep pink blush spreads across both sides of its dome"
+  },
+  "s11": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s11",
+    "key": "its whole soft dome slowly sagging sideways like warm jelly"
+  },
+  "s12": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "9",
+    "dur": "3초",
+    "proj": "omni",
+    "start": "s12",
+    "key": "bounces its whole dome forward and presses gently down onto the phone screen"
+  },
+  "s13": {
+    "model": "Omni 1.2 Flash",
+    "n": 1,
+    "cost": "15",
+    "dur": "5초",
+    "proj": "omni",
+    "start": "s13",
+    "key": "shyly pulls the edge of the fluffy cream blanket up toward its helmet"
+  }
+}

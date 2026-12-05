@@ -1,0 +1,52 @@
+{
+ "tool": "tools/나레이션굽기.mjs",
+ "id": "r2",
+ "text": "…나도. 잘 자!",
+ "dur": 1.598,
+ "words": [
+  {
+   "text": "…나도.",
+   "start": 0.02,
+   "end": 0.402
+  },
+  {
+   "text": "잘",
+   "start": 0.964,
+   "end": 1.125
+  },
+  {
+   "text": "자!",
+   "start": 1.185,
+   "end": 1.598
+  }
+ ],
+ "source": {
+  "key": "3ef6a564e7114b7c4eb8057656eb7953",
+  "voice": {
+   "id": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "name": "우니"
+  },
+  "settings": {
+   "model": "ssfm-v30",
+   "lang": "ko",
+   "emotion": "smart",
+   "intensity": 1,
+   "tempo": 1,
+   "seed": 6112,
+   "lufs": -16,
+   "voiceId": "tc_69c1f8e4f8842d80fbe7fa4f",
+   "prev": "이불 속에서 문자를 받은 친구가 갑작스러운 사랑해에 쑥스러워 얼굴이 빨개지며, 작게 웃으며 답한다.",
+   "next": ""
+  },
+  "speed": 1,
+  "cut": null
+ },
+ "level": {
+  "requestLufs": -26,
+  "gainDb": 10,
+  "limit": 0.89,
+  "clippedSource": 0,
+  "clippedOut": 0,
+  "topPitchHz": 258
+ }
+}

@@ -1,6 +1,6 @@
 // LAB 말 글씨 본보기 — 온전한 말풍선(LAB_하루두편_설계_20261110/본보기_말풍선_20261126/말풍선.tsx를 복사).
 // 유호님 11-26 「아까처럼 말풍선이 조각나서 꺠져보이지만않으면 돼」 → 「이런 식으로 안짤리고 잘 나오는거는 이렇게 써줘도 좋을것같아」. 절차는 제작 절차 lab-lettering.
-// 몸과 꼬리를 한 획의 SVG 길로 그린다 — 꼬리가 몸에서 떨어지거나 글자 뒤에 묻히지 않는다. 화면(좌우 28px) 밖으로 나가면 안쪽으로 밀고, 꼬리는 말한 사람 쪽(꼬리x)에 남는다.
+// 몸과 꼬리를 한 획의 SVG 길로 그린다 — 꼬리가 몸에서 떨어지거나 글자 뒤에 묻히지 않는다. 화면 안전선(왼쪽 65 · 오른쪽 단추 자리 920 — 12-06) 밖으로 나가면 안쪽으로 밀고, 꼬리는 말한 사람 쪽(꼬리x)에 남는다.
 // M54 「빨리빨리」는 드세요(M82)의 판을 그대로 가져왔다. 12-04 판본 틀로 옮기며 글꼴 · 줄높이(나라 판본)만 더했다 — 안 적으면 옮기기 전과 같다. 이 편에서 더한 것: 한글 줄을 조각(koParts)으로 줄 수 있다 — 맞는 말 초록 #0A9A66 · 틀린 말 빨강 #D92D20(줄 그음), 머리 줄(head — 문자를 보낸 사람), 알약(pill).
 import React from 'react';
 import { Easing, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
@@ -59,14 +59,15 @@ export const 말풍선: React.FC<{ w: 말풍선말; 이어?: boolean }> = ({ w, 
     0,
     ...parts.map((l) => 폭(l.map((p) => p.t).join(''), 'SUIT', '800', 크)),
     ...뜻줄.map((t) => 폭(t, 잴, '700', 뜻)),
-    w.read ? 폭(w.read, 잴, '600', 읽) : 0,
+    w.read ? 폭(w.read, 잴, '700', 읽) : 0, // 12-06: 그리는 굵기(700)와 같게 — 600으로 재면 왼쪽 5~8px가 넘쳤다
     w.head ? 폭(w.head, 잴, '700', 머) : 0,
     w.pill ? 폭(w.pill.t, 잴, '800', 알) + 56 : 0,
   );
   const W = Math.ceil(글폭) + 72;
   const H = Math.ceil((w.head ? 머 * 높(1.3) : 0) + (w.pill ? 알 * 1.55 : 0) + parts.length * 크 * 1.12 + (w.read ? 읽 * 높(1.2) : 0) + 뜻줄.length * 뜻 * 높(1.18) + 34);
   const 꼬리 = 40;
-  const left = Math.min(Math.max(w.x - W / 2, 28), width - 28 - W);
+  // 12-06 원본 고칠 것: 화면 28px 대신 안전선 왼쪽 65 · 오른쪽 920(단추 자리)에 닿으면 안쪽으로 민다 — 몽골판 말풍선 x 230 · 260 · 790이 가장자리에 붙어 판본 뜻 줄이 단추 자리로 들어갔다
+  const left = Math.min(Math.max(w.x - W / 2, 65), Math.min(920, width - 28) - W);
   const top = w.y - 꼬리 - H;
   const R = 38;
   const tx = Math.min(Math.max(w.꼬리x - left, 12), W - 12); // 꼬리 끝
