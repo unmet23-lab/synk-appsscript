@@ -1,5 +1,8 @@
 # 글자굽기.py가 읽는 설정을 짓는다(2026-12-05).
 #   python 설정짓기.py <phone|pc> <나갈 폴더> <passes 쉼표> [샘플=160] [배율=1.6] [줄 바꿔치기 예: 류=뉴]
+#   CARD=<문장 카드.json>이면 그 카드의 줄(rows)과 소리 글자(groups의 칸)로 짓는다(학교 판, 문장카드.mjs가 만든다).
+#   소리 글자는 글자 번호로 받아 같은 글자가 두 번 나와도 그 자리만 바뀐다. 굽는 차례에 ambv@시간대(소리 글자로 바꾼 겉)와
+#   one:<칸 번호>(그 소리 글자만 켠 빛)를 넣는다
 # 카메라는 배경 사진(GPT 이미지로 구운 1024x1536, 1536x1024)의 지평선과 소실점을 재서 맞춘 값이다.
 import json, os, sys
 HERE = os.path.dirname(os.path.abspath(__file__)); ROOT = os.path.abspath(os.path.join(HERE, '../../../..'))
@@ -30,6 +33,12 @@ else:
              cam=dict(h=0.8, d=5.4, f=1195, plateH=1024, horizon=(0.588 * 960 + 32) / 1024, vpx=0.526),
              lights=[dict(loc=[-5.4, 0.6, 1.9], to=[-1, 0, 0.9], size=[1.2, 1.8]), dict(loc=[4.6, 0.4, 2.1], to=[-1, 0, 0.9], size=[1.4, 1.8]), dict(loc=[-2.5, -6.2, 5.2], to=[-1, 0, 0.9], size=[5, 3])])
 c.update(width=round(PW * scale / 2) * 2, height=round(PH * scale / 2) * 2, plate=[PW, PH])
+if os.environ.get('CARD'):
+    card = json.load(open(os.environ['CARD'], encoding='utf-8'))
+    c['rows'] = [dict(r) for r in card['rows'][name]]
+    c['variants'] = [dict(i=x['i'], to=x['to'], cell=x['cell'], g=g) for g, grp in enumerate(card['groups']) for x in grp['cells']]
+    flat = ''.join(r['text'].replace(' ', '') for r in c['rows'])
+    assert flat == ''.join(card['syl']), f'카드 줄({flat})이 음절({"".join(card["syl"])})과 다르다'
 if swap:
     for r in c['rows']: r['text'] = r['text'].replace(swap[0], swap[1])
 c.update(font=os.path.join(ROOT, 'docs/브랜드_폰트/SUIT/SUIT-ExtraBold.otf').replace('\\', '/'), spp=spp, mat=os.environ.get('MAT', 'soft'), times=TIMES, passes=passes, mesh=int(os.environ.get('MESH', '4600')), out=out.replace('\\', '/'))

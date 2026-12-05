@@ -1,0 +1,159 @@
+/* 오늘의 하루 입체판 — 시안 가 입체판(docs/디자인/WORLD_입체화면_20261205/원고.html)의 모습을 학교 판에 맞춰 옮겼다.
+   COLOUR 해 질 녘 파랑 바탕. 호박빛 = 내가 말해서 켠 글자와 내 음성 구, 산호빛 = 소리가 바뀌는 글자, 흰빛 = 서하 목소리
+   LAYOUT 판 없이 장면이 끝까지 간다. 휴대폰: 위 소리 · 내 길, 이번 주 · 제목 · 엄마 쪽지, 가운데 글자, 아래 자막 · 두 목소리 · 시작하기.
+          가로 화면: 글자는 왼쪽에 크게, 자막 · 두 목소리 · 시작하기는 오른쪽 아래 한 덩어리 */
+.desk.d3{padding:0;background:#0b1224;color:#fff;overflow:hidden;box-shadow:none}
+.desk.d3::before{display:none}
+#home .desk.d3 button:focus-visible{outline-color:#fff}
+.t3{position:absolute;inset:0;display:flex;flex-direction:column;overflow:hidden;user-select:none;-webkit-user-select:none;container:t3/size;
+ background:linear-gradient(#143567 0%,#3f64a0 30%,#cf8d78 43.5%,#1b2540 48%,#131a2b 100%)}
+/* 휴대폰에서 머리가 글자 윗줄에 닿으면 장면을 --t3-off만큼 내린다(today.mjs place). 내린 자리는 사진 맨 위 하늘빛으로 잇는다 */
+.t3{--t3-sky:#235a9c}
+.t3-plate,.t3-cv{position:absolute;left:0;top:var(--t3-off,0px);width:100%;height:calc(100% - var(--t3-off,0px));display:block}
+.t3-plate{object-fit:cover;object-position:50% 34%;transition:opacity .7s}
+.t3-cv{opacity:0;transition:opacity .7s;touch-action:pan-y}
+.t3.on .t3-cv{opacity:1}
+.t3.on .t3-plate{opacity:0}
+/* 글 뒤는 늘 어둡게: 판을 깔지 않고 위와 길 쪽만 조금 더 어둡힌다 */
+.t3-shade{position:absolute;inset:0;pointer-events:none;background:linear-gradient(rgba(8,14,32,.42),rgba(8,14,32,0) 150px),linear-gradient(var(--t3-sky) var(--t3-off,0px),rgba(35,90,156,0) calc(var(--t3-off,0px) * 1.8)),linear-gradient(rgba(4,7,16,0) 52%,rgba(4,7,16,.44) 74%,rgba(4,7,16,.74))}
+.t3-wait{position:absolute;inset:auto 0 46%;text-align:center;font-size:15px;font-weight:500;color:rgba(255,255,255,.84);transition:opacity .4s;text-shadow:0 1px 10px rgba(3,6,16,.6)}
+.t3.on .t3-wait{opacity:0}
+.t3-top,.t3-head,.t3-low{position:relative;z-index:2;pointer-events:none;padding:0 var(--g)}
+.t3-top button,.t3-head button,.t3-low button{pointer-events:auto}
+.t3 small{color:rgba(255,255,255,.72)}
+
+/* 위: 소리와 내 길 */
+.t3-top .d-top .snd{color:#fff}
+.t3-top .road{color:#fff;text-shadow:0 1px 10px rgba(3,6,16,.55)}
+.t3-top .road small{color:rgba(255,255,255,.72)}
+
+/* 머리: 이번 주, 제목, 엄마 쪽지(가로 화면). 휴대폰은 아래 「휴대폰」 절 */
+.t3-head{display:grid;grid-template-columns:minmax(0,1fr) auto;grid-template-areas:"cal cal" "tt mom" "en mom";column-gap:16px;align-items:start}
+.t3-head .cal{grid-area:cal;margin-top:2px;height:40px;border-radius:20px}
+.t3-head .tt{grid-area:tt}.t3-head .tt-en{grid-area:en}.t3-head .t3-note{grid-area:mom}
+.t3-head .cal>span{height:40px;flex-direction:row;gap:5px;align-items:baseline;justify-content:center;padding-top:11px}
+.t3-head .cal small{font-size:12px;color:rgba(255,255,255,.66)}
+.t3-head .cal b{font-size:15px;color:rgba(255,255,255,.84)}
+.t3-head .cal .now b,.t3-head .cal .now small{color:#fff}
+.t3-head .cal .now svg{width:40px;height:40px;margin:-20px 0 0 -20px}
+.t3-head .cal .now path{stroke:#ff9a7a;stroke-width:1.6}
+.t3:not(.glass) .t3-head .cal{background:rgba(10,16,32,.32);box-shadow:inset 0 0 0 1px rgba(255,255,255,.10)}
+.t3-head .tt{margin-top:14px;font-size:22px;line-height:1.26;color:#fff;text-shadow:0 2px 16px rgba(3,6,16,.55)}
+.t3-head .tt i{color:rgba(255,255,255,.74)}
+.t3-head .tt-en{margin-top:4px;color:rgba(255,255,255,.76);text-shadow:0 1px 10px rgba(3,6,16,.6)}
+/* 엄마 쪽지: 사진 쪽지 한 장. 가로 화면은 머리 오른쪽, 휴대폰은 두 목소리 앞(today.mjs seat) */
+.t3-note:empty{display:none}
+.t3-note .mom{margin-top:12px;width:104px;padding:5px 5px 0;transform:rotate(2deg);box-shadow:0 2px 3px rgba(0,0,0,.25),0 14px 24px -10px rgba(0,0,0,.6)}
+.t3-note .mom em{padding:6px 1px 7px;font-size:11.5px;line-height:1.25}
+.t3-note .mom small{color:var(--k3);font-size:11px}
+
+/* 아래: 자막 한 줄, 서하와 나, 오늘 할 일과 시작하기 */
+.t3-low{margin-top:auto;display:grid;gap:14px;padding-bottom:14px}
+.t3-dock{display:grid;gap:14px;opacity:0;transform:translateY(30px)}
+.t3-dock.in{opacity:1;transform:none}
+/* 자막 자리는 큰 줄 두 줄과 작은 줄 한 줄만큼 늘 비워 둔다. 글이 바뀌어도 글자 자리가 튀지 않고, 짧은 글은 아래에 붙는다 */
+.t3-line{--t3t:20px;--t3s:14px;display:grid;gap:4px;align-content:end;min-height:calc(var(--t3t) * 2.6 + 4px + var(--t3s) * 1.35);text-align:center;min-width:0;text-shadow:0 2px 18px rgba(3,6,16,.62),0 1px 3px rgba(3,6,16,.5)}
+.t3-t,.t3-s{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;text-wrap:balance;overflow-wrap:anywhere}
+.t3-t{font-size:calc(var(--t3t) * var(--k,1));line-height:1.3;font-weight:750;letter-spacing:-.03em}
+.t3-t[data-len=m]{--k:.88}.t3-t[data-len=l]{--k:.78}
+.t3-s{min-height:1.35em;font-size:var(--t3s);line-height:1.35;font-weight:500;letter-spacing:-.015em;color:rgba(255,255,255,.9)}
+.t3-voices{display:flex;align-items:flex-end;justify-content:center;gap:30px}
+.t3-voice{display:grid;justify-items:center;gap:8px;text-align:center}
+.t3-voice>b{display:flex;align-items:center;font-size:14px;line-height:1;font-weight:650;letter-spacing:-.01em;color:rgba(255,255,255,.9);white-space:nowrap;text-shadow:0 1px 10px rgba(3,6,16,.6);transition:opacity .25s}
+.t3-voice[aria-disabled=true]{cursor:default}
+.t3-ear[aria-disabled=true]>*{opacity:.5}
+.t3-voice:focus-visible{outline:2px solid #fff;outline-offset:4px;border-radius:18px}
+.t3-face{position:relative;display:block;width:56px;height:56px}
+.t3-face img{width:100%;height:100%;border-radius:50%;object-fit:cover;object-position:50% 22%;display:block;box-shadow:0 0 0 1.5px rgba(255,255,255,.5),0 12px 28px rgba(0,0,0,.38);transition:box-shadow .35s}
+.t3-ear[data-on] .t3-face img{box-shadow:0 0 0 1.5px rgba(255,255,255,.85),0 0 26px 5px rgba(255,255,255,.30),0 12px 28px rgba(0,0,0,.38)}
+.t3-face svg{position:absolute;right:-3px;bottom:-3px;width:22px;height:22px;padding:4px;border-radius:50%;background:#fff;color:#14161d;box-shadow:0 3px 10px rgba(0,0,0,.3);transition:opacity .2s}
+.t3-eq{display:flex;align-items:center;gap:2px;width:0;height:12px;overflow:hidden;opacity:0;transition:width .2s,margin .2s,opacity .2s}
+.t3-eq i{flex:none;width:2.5px;height:12px;border-radius:2px;background:currentColor;animation:t3eq .9s ease-in-out infinite}
+.t3-eq i:nth-child(2){animation-delay:-.3s}.t3-eq i:nth-child(3){animation-delay:-.6s}
+@keyframes t3eq{0%,100%{transform:scaleY(.35)}50%{transform:scaleY(1)}}
+.t3-ear[data-on] .t3-face svg{opacity:0}
+.t3-ear[data-on] .t3-eq{width:11.5px;margin-right:6px;opacity:1}
+/* 내 음성 구 — Orbloom(orbloom@0.1.0, MIT © 2026 Ricky Bharti). 아래 orb- 규칙은 패키지 orb.css를 옮긴 것(바탕 대체색만 우리 색) */
+.t3 .orb-motion{--orb-diameter:84px;--orb-shell-blur:8px;position:relative;display:block;width:var(--orb-diameter);height:var(--orb-diameter);contain:layout paint style;filter:drop-shadow(0 12px 32px rgba(255,150,60,.32))}
+.t3 .orb-motion[data-ambient-motion="true"]{animation:t3orb 7s ease-in-out infinite;will-change:transform}
+.t3 .orb-shell,.t3 .orb-clip,.t3 .orb-canvas,.t3 .orb-fallback,.t3 .orb-chrome{display:block;width:100%;height:100%}
+.t3 .orb-shell{position:relative;transition:transform .5s cubic-bezier(.2,.9,.25,1),filter .4s}
+.t3-go{transition:opacity .35s}
+.t3-go[data-dim]{opacity:.42}
+.t3-go[data-rest] .orb-shell{transform:scale(.88);filter:brightness(.86)}
+.t3-go[data-dim] .orb-shell{transform:scale(.74)}
+.t3-mic{position:absolute;z-index:3;left:50%;top:50%;width:36%;height:36%;transform:translate(-50%,-50%);color:#fff;filter:drop-shadow(0 1px 5px rgba(0,0,0,.7));opacity:.94;pointer-events:none;transition:opacity .3s,transform .3s}
+.t3-go[data-live] .t3-mic{opacity:0;transform:translate(-50%,-50%) scale(.6)}
+.t3 .orb-clip{position:absolute;inset:0;overflow:hidden;border-radius:50%;clip-path:circle(50% at 50% 50%);-webkit-clip-path:circle(50% at 50% 50%);mask-image:radial-gradient(closest-side,#000 calc(100% - .5px),transparent);-webkit-mask-image:radial-gradient(closest-side,#000 calc(100% - .5px),transparent)}
+.t3 .orb-canvas{position:relative;z-index:1;clip-path:circle(50% at 50% 50%);-webkit-clip-path:circle(50% at 50% 50%)}
+.t3 .orb-fallback{position:absolute;z-index:0;inset:0;opacity:0;background:radial-gradient(circle at 40% 36%,rgba(255,255,255,.75) 0 1px,transparent 5px),radial-gradient(ellipse at 60% 62%,rgba(255,122,61,.5),transparent 32%),radial-gradient(ellipse at 38% 40%,rgba(255,173,51,.6),transparent 36%),radial-gradient(circle,#1a0f08 0 70%,rgba(255,226,168,.5) 97%,transparent 100%)}
+.t3 .orb-chrome{position:absolute;z-index:2;inset:0;border-radius:50%;pointer-events:none;opacity:.35;box-shadow:inset 0 1px 1px rgba(255,255,255,.7),inset 0 -1px 1px rgba(255,255,255,.45),inset 0 0 0 1px rgba(255,255,255,.22),inset 0 0 var(--orb-shell-blur) rgba(255,255,255,.18)}
+.t3 .orb-no-webgl .orb-canvas{display:none}
+.t3 .orb-no-webgl .orb-fallback{opacity:1}
+@keyframes t3orb{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+
+/* 발: 오늘 할 일과 시작하기(학교의 것 그대로, 장면 위 유리) */
+.t3-foot{display:grid;gap:8px}
+.t3-foot .sum{color:rgba(255,255,255,.8);text-shadow:0 1px 8px rgba(3,6,16,.6);text-align:center}
+.t3-foot .sum b{color:#fff}
+.t3-foot .sum small{color:rgba(255,255,255,.7)}
+.t3-foot .go{margin:0;height:52px;border-radius:26px;color:#fff;background:rgba(14,20,36,.5);box-shadow:inset 0 0 0 1px rgba(255,255,255,.22);-webkit-backdrop-filter:blur(14px);backdrop-filter:blur(14px)}
+.t3.glass .t3-foot .go{background:rgba(255,255,255,.04);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16);-webkit-backdrop-filter:none;backdrop-filter:none}
+.t3-foot .go small{color:rgba(255,255,255,.7)}
+.t3[data-done] .t3-foot .go{box-shadow:inset 0 0 0 1px rgba(255,214,160,.55),0 0 22px rgba(255,160,60,.25)}
+
+/* 가로 화면: 자막, 두 목소리, 시작하기를 오른쪽 아래 한 덩어리로. 글자는 왼쪽에서 화면 높이를 다 쓴다 */
+.t3[data-kind=pc] .t3-head{grid-template-columns:minmax(0,480px) minmax(0,1fr) auto;grid-template-areas:"cal . mom" "tt . mom" "en . mom"}
+.t3[data-kind=pc] .t3-head .tt{font-size:28px}
+.t3[data-kind=pc] .t3-note .mom{width:150px;margin-top:4px}
+.t3[data-kind=pc] .t3-low{position:absolute;right:max(28px,var(--g));bottom:18px;width:clamp(300px,30cqw,392px);padding:0}
+.t3[data-kind=pc] .t3-line{text-align:left}
+.t3[data-kind=pc] .t3-voices{justify-content:flex-start;padding-left:2px}
+.t3[data-kind=pc] .t3-foot .sum{text-align:left}
+.t3[data-kind=pc] .t3-line{--t3t:23px;--t3s:15.5px}
+.t3[data-kind=pc] .t3-top{padding:0 28px}
+.t3[data-kind=pc] .t3-head{padding:0 28px}
+
+/* 휴대폰: 글자가 화면 가운데를 다 쓰도록 머리를 한 줄로 줄인다. 이번 주는 소리 단추 옆 오늘 칸 하나(누르면 이번 주 계획),
+   제목은 한 줄, 엄마 쪽지는 두 목소리 앞, 오늘 할 일과 시작하기는 한 줄 */
+.t3[data-kind=phone] .t3-head{position:relative;grid-template-columns:minmax(0,1fr);grid-template-areas:"tt"}
+.t3[data-kind=phone] .t3-head .tt{margin-top:4px;font-size:19px;line-height:1.3;text-wrap:balance}
+.t3[data-kind=phone] .t3-head .tt br{display:none}
+.t3[data-kind=phone] .t3-head .tt i::after{content:" "}
+.t3[data-kind=phone] .t3-head .tt-en{display:none}
+.t3[data-kind=phone] .t3-head .cal{position:absolute;left:calc(var(--g) + 34px);top:-44px;width:44px;height:44px;margin:0;display:block;border-radius:50%;background:none;box-shadow:none}
+.t3[data-kind=phone] .t3-head .cal::before{content:"";position:absolute;inset:3px;border-radius:50%;background:rgba(10,16,32,.36);box-shadow:inset 0 0 0 1px rgba(255,255,255,.16)}
+.t3[data-kind=phone] .t3-head .cal>span{display:none}
+.t3[data-kind=phone] .t3-head .cal>.now{position:absolute;inset:0;height:auto;padding:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px}
+.t3[data-kind=phone] .t3-head .cal .now small{font-size:10px;line-height:1;color:rgba(255,255,255,.8)}
+.t3[data-kind=phone] .t3-head .cal .now b{font-size:15px;line-height:1}
+.t3[data-kind=phone] .t3-head .cal .now svg{display:none}
+.t3[data-kind=phone] .t3-voices .t3-note{margin-right:-12px}
+.t3[data-kind=phone] .t3-note .mom{width:62px;margin:0 0 4px;padding:3px 3px 0;transform:rotate(-3deg)}
+.t3[data-kind=phone] .t3-note .mom em{padding:4px 1px 5px;font-size:10px;line-height:1.2}
+.t3[data-kind=phone] .t3-note .mom small{font-size:9px;line-height:1.2}
+.t3[data-kind=phone] .t3-foot{grid-template-columns:minmax(0,1fr) auto;align-items:center;column-gap:14px}
+.t3[data-kind=phone] .t3-foot .sum{text-align:left;font-size:13px;line-height:1.35}
+.t3[data-kind=phone] .t3-foot .sum small{font-size:12px}
+.t3[data-kind=phone] .t3-foot .go{padding:0 24px}
+.t3[data-kind=phone] .t3-foot .go:only-child{grid-column:1/-1}
+
+/* 좁은 화면, 낮은 화면: 덩어리를 줄여 글자 자리를 남긴다 */
+@container t3 (max-width:360px){.t3-line{--t3t:18px;--t3s:13px}.t3-voices{gap:24px}}
+/* 자막 자리: 키 큰 화면은 큰 줄 두 줄, 그보다 낮으면 한 줄만 비워 둔다(긴 말은 그때만 두 줄로 자란다) */
+@container t3 (max-height:720px){.t3-line{min-height:calc(var(--t3t) * 1.3 + 4px + var(--t3s) * 1.35)}}
+@container t3 (max-height:640px){
+ .t3-low{gap:10px;padding-bottom:10px}.t3-dock{gap:10px}.t3-line{--t3t:17px;--t3s:13px}.t3[data-kind=pc] .t3-line{--t3t:19px;--t3s:14px}.t3-voices{gap:22px}.t3-voice{gap:6px}.t3-voice>b{font-size:13px}
+ .t3 .orb-motion{--orb-diameter:64px}.t3-face{width:44px;height:44px}.t3-foot .go{height:46px}.t3-head .tt-en{display:none}.t3-note .mom em{font-size:10.5px}
+ /* 낮은 가로 화면(노트북 창 등): 제목과 엄마 쪽지를 줄여 글자 자리를 남긴다. 그래도 글자가 안 들면 today.mjs place가 종이 책상으로 내린다 */
+ .t3[data-kind=pc] .t3-head .tt{font-size:22px;margin-top:10px}.t3[data-kind=pc] .t3-note .mom{width:112px}
+ /* 낮은 휴대폰: 제목은 화면 낭독기에만 남긴다(오늘 할 일은 서하 자막과 아래 줄에 있다). 엄마 쪽지는 한국어 한 줄만 */
+ .t3[data-kind=phone] .t3-head .tt{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+ .t3[data-kind=phone] .t3-note .mom{width:54px}.t3[data-kind=phone] .t3-note .mom small{display:none}
+}
+/* 더 낮은 가로 화면(즐겨찾기 줄을 켠 노트북 등): 제목은 화면 낭독기에만 남기고(오늘 할 일은 자막과 아래 줄에 있다) 글자가 이번 주 줄 바로 아래부터 선다 */
+@container t3 (max-height:540px){
+ .t3[data-kind=pc] .t3-head .tt{position:absolute;width:1px;height:1px;margin:0;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
+}
+@media (prefers-reduced-motion:reduce){.t3 .orb-motion{animation:none!important}.t3-eq i{animation:none}}
+.calm .t3 .orb-motion{animation:none}

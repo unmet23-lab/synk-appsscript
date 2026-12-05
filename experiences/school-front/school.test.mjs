@@ -575,7 +575,10 @@ test('Fable P1③: TOPIK II 4급 목표가 아닌 학생(topik4:false)은 도서
  assert.ok(D.itemOfRoute({route:'writing',topik4:false})>=0,'4급 물건이 아닌 추천은 상관없다');
  const src=read('school-app.mjs');
  assert.match(src,/function isTodayItem\(roomId,it\)/,'「오늘」 물건인지 가린다');
- assert.match(src,/if\(!planTried&&isTodayItem\(roomId,it\)\)\{[\s\S]{0,200}host\.open\(\{kind:'plan',token:sel\.token\|\|sel\.id,selected:sel\}\);\s*if\(!mine\(\)\|\|trouble\(r\)\|\|!r\.unavailable\|\|r\.stale\)return;/,'「오늘」 물건은 앱의 오늘 추천을 먼저 열고, stale 아닌 unavailable일 때만 학교 종이로');
+ assert.match(src,/if\(!planTried&&isTodayItem\(roomId,it\)\)\{[\s\S]{0,200}openOver\(\{kind:'plan',token:sel\.token\|\|sel\.id,selected:sel\}\);\s*if\(!mine\(\)\|\|trouble\(r\)\|\|!r\.unavailable\|\|r\.stale\)return;/,'「오늘」 물건은 앱의 오늘 추천을 먼저 열고, stale 아닌 unavailable일 때만 학교 종이로');
+ // 앱이 학교 위에 제 화면을 여는 길은 열기 전에 오늘의 하루 입체판의 목소리와 마이크를 거둔다(Fable 12-05 F1)
+ assert.match(src,/async function openOver\(req\)\{try\{t3\?\.pause\(\);\}catch\{\}return host\.open\(req\);\}/);
+ for(const re of [/const road=async part=>\{place\.bump\(\);const mine=here\(\),r=await openOver\(\{kind:'road',part\}\)/,/const mine=here\(\),r=await openOver\(\{\.\.\.it\.route,room:roomId,item:key\}\)/,/async function startToday\(\)\{[\s\S]{0,120}openOver\(\{kind:'plan'/])assert.match(src,re);
  assert.ok(src.indexOf('if(!planTried&&isTodayItem(roomId,it))')<src.indexOf("if(it.panel&&OWN.has(it.panel)){openPaper(it.panel"),'학교 종이보다 먼저');
 });
 

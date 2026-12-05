@@ -133,6 +133,7 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - **다시 확인:** 이은 뒤 `node --test experiences/solo-backup-rust/engine/tests/engine-select.test.cjs`가 13/13이고, 같은 올리기가 멈추지 않고 올라갔다. `들기`가 이 연결도 만들게 고치면 이 절은 지운다.
 - 11-30 덧붙임(Claude): 스크래치패드에 만든 임시 작업본에서는 뿌리 `node_modules`도 없어 `tests/관련시험.test.js` 셋까지 깨졌다. 일꾼 서버에서 깨진 시험이 하나라도 있으면 이 PC가 고른 시험 전부를 통과해야 올라가므로, 이 PC 쪽 실패가 남아 있으면 계속 멈춘다. 뿌리와 엔진의 `node_modules`를 둘 다 junction으로 이으니 올라갔다(`1e541c920`).
 - 11-26 덧붙임(Claude): 데스크톱 앱의 세션 워크트리(D:)에서도 같았다. 관련 시험 `mass-hold` · `runonce`가 같은 까닭으로 깨져 같은 junction으로 잇고 올렸다(`7d9495ec0`). 올린 뒤에는 [junction 절](#junction이-든-워크트리를-통째로-지우면-공용-node_modules가-지워질-수-있다)대로 링크만 끊었다.
+- 12-05 덧붙임(Claude · WORLD 학교 입체판): 세션 워크트리에서 학교 화면을 올릴 때 이 PC 몫으로 돈 `experiences/genie/test/host-config.test.mjs`가 404로 깨졌다. 그 시험이 내주는 supabase 묶음이 `experiences/synk-account/node_modules`에 있는데 워크트리에는 그 폴더가 없었다. 같은 junction으로 이으니 통과했다. 같은 판에서 `experiences/study-cost-check/core.test.mjs` 둘은 `app.js`가 CRLF로 풀려 `\n`만 보는 정규식이 어긋났다. 내가 고치지 않은 파일이라 `git show HEAD:<파일> > <파일>`로 LF 바이트를 되돌리니 통과했고 `git status`에도 남지 않았다.
 
 ### 공용 `.git/config`에 `core.sparseCheckout=true`가 들어가면, sparse가 아닌 워크트리의 바로올리기가 「가볍게로 뺀 자리의 바뀐 파일을 꺼내지 못했다」로 멈춘다 (2026-11-25 Claude)
 - 증상: 11-25 10시 앱 회차 사본(D: 워크트리)에서 `바로올리기 --모두`가 「가볍게로 뺀 자리의 바뀐 파일 58개를 꺼내지 못했다 — fatal: unable to load existing sparse-checkout patterns」로 멈췄다. 같은 사본에서 07시대 올리기는 됐다.
@@ -176,6 +177,12 @@ ode_modules`로 끊고 공용 `node_modules`가 남았는지 본 뒤, 커밋이 
 - 원인: master `210d29ec6d`와 브랜치 바탕 `0089f4128b`가 같은 파일을 각자 새로 더해, git이 고른 공통 조상(`39bd3b9d44`)에는 그 파일이 없다. 그래서 git은 두 판을 서로 모르는 새 파일로 본다.
 - 고침: 두 판이 같은 원본에서 나왔으면(이번에는 master가 `0089` 판에 보안 패치를 더한 판) 그 원본을 바탕으로 경로마다 `git show <바탕>:<경로>` · `git show HEAD:<경로>` · `git show <브랜치>:<경로>`를 `.tmp`에 꺼내 `git merge-file -L master -L base -L branch <master 사본> <바탕> <브랜치>`를 돌린다. 이번에는 겹침이 파일 통째에서 파일마다 0~5곳으로 줄었다. 꺼낸 세 사본은 모두 LF라 줄끝 때문에 어긋나지 않는다. 한쪽이 로직을 새 파일로 옮겼으면(이번에는 라우터의 구독 복귀 판정이 `byok-fallback-routing-state.cjs`로) 옛 자리의 수정은 충돌 표시 없이 사라질 수 있으니, `git diff <바탕> HEAD -- <옛 파일>`로 master 쪽 수정을 따로 보고 새 파일에 옮겨 심는다.
 - 다시 확인: master에만 있던 시험 이름을 `git show HEAD:<시험>`과 `git show <바탕>:<시험>`의 차로 뽑아, 합친 판의 TAP 출력 `ok` 줄에 모두 있는지 본다(이번에는 24개).
+
+### `aux.webp`처럼 Windows 장치 이름으로 시작하는 파일은 git이 올리지 못한다 (2026-12-05 Claude · WORLD 학교 입체판)
+- 증상: 바로올리기가 `error: open("…/packs/pc/a-little-late/aux.webp"): No such file or directory` · `unable to index file`로 멈췄다. 파일은 `ls`로 보이고 브라우저와 하네스도 잘 읽었다.
+- 원인: `aux`, `con`, `nul`, `prn`, `com1`~`com9`, `lpt1`~`lpt9`는 Windows가 장치 이름으로 막아 두어 확장자가 붙어도 Windows의 git이 열지 못한다. bash의 `cp` · `mv`와 파이썬은 그 이름을 그대로 만들어서 커밋할 때에야 드러난다.
+- 고침: 같은 바이트로 이름만 바꿨다(`aux.webp` 48개 → `shade.webp`, 읽는 쪽 `scene.mjs` 한 줄, 만드는 쪽 `묶기.py`). 만드는 도구의 머리말에 장치 이름을 쓰지 말라고 적었다.
+- 다시 확인: `find <폴더> -iregex '.*/\(con\|prn\|aux\|nul\|com[0-9]\|lpt[0-9]\)\(\..*\)?$'`가 비어 있다. 학교 입체판은 `today.test.mjs`의 장치 이름 시험이 붙든다.
 
 ## 줄끝(CRLF·LF)
 

@@ -98,7 +98,7 @@ for(const type of ['click','keydown'])document.addEventListener(type,event=>{if(
 const campus=$('#campus'),room=$('#room'),people=$('#people'),home=$('#home'),paper=$('#paper');
 const isOn=l=>l.classList.contains('on');
 function topLayer(){return isOn(paper)?paper:isOn(home)?home:isOn(room)&&(room.classList.contains('over')||!isOn(people))?room:isOn(people)?people:campus;}
-function setTop(){const top=topLayer();for(const l of [campus,room,people,home,paper]){const me=l===top;l.inert=!me;if(me)l.removeAttribute('aria-hidden');else l.setAttribute('aria-hidden','true');}said?.flush();}
+function setTop(){const top=topLayer();for(const l of [campus,room,people,home,paper]){const me=l===top;l.inert=!me;if(me)l.removeAttribute('aria-hidden');else l.setAttribute('aria-hidden','true');}said?.flush();t3Top(top);}
 let toastT;function toast(text){const el=$('#toast');el.textContent=text;el.classList.add('on');clearTimeout(toastT);toastT=setTimeout(()=>el.classList.remove('on'),2600);}
 
 // ── 사람 말 ── 고르기는 school-people-lines가 한다. 화면에 1초 보인 줄만 말한 것으로 센다.
@@ -362,22 +362,25 @@ async function openItem(roomId,it,{planTried=false}={}){
  // 「오늘」 표시 물건은 앱의 오늘 추천을 먼저 연다. 여는 곳이 없을 때(unavailable)만 학교 종이 · 물건 길로 넘어가고, 사라진 추천(stale)이면 아무것도 대신 열지 않는다.
  if(!planTried&&isTodayItem(roomId,it)){
   const sel=S.plan.selected;place.bump();
-  const mine=here(),r=await host.open({kind:'plan',token:sel.token||sel.id,selected:sel});
+  const mine=here(),r=await openOver({kind:'plan',token:sel.token||sel.id,selected:sel});
   if(!mine()||trouble(r)||!r.unavailable||r.stale)return;
  }
  if(it.panel&&OWN.has(it.panel)){openPaper(it.panel,{section:it.route.section});return;}
  place.bump();
- const mine=here(),r=await host.open({...it.route,room:roomId,item:key});
+ const mine=here(),r=await openOver({...it.route,room:roomId,item:key});
  if(!mine())return;
  if(trouble(r))return;
  if(r.unavailable){if(it.panel)openPaper(it.panel);else openPaper('brief',{item:it,room:roomId});}
 }
 // 못 연 까닭을 한 줄로 알린다. 알렸으면 true. unavailable(여는 곳 없음)은 부른 쪽이 다른 길을 낸다.
 function trouble(r){if(r.phoneOnly){toast(ui(TXT.phone));return true;}if(r.error){toast(ui(TXT.fail));return true;}return false;}
+// 앱은 학교 위에 제 화면(서울행, 오늘 추천, 연습, 「준비 중」 안내 등)을 연다. 학교 틀은 그 밑에 그대로 살아 있으니, 열기 전에 오늘의 하루 입체판의 목소리와 마이크를 거둔다.
+// 그림은 앱 화면이 학교 틀을 덮는 동안 입체판이 스스로 쉬고, 걷히면 다시 돈다(today.mjs의 covered).
+async function openOver(req){try{t3?.pause();}catch{}return host.open(req);}
 async function startToday(){
  const sel=S.plan?.selected;if(!sel){openDoor();return;}
  place.bump();
- const mine=here(),r=await host.open({kind:'plan',token:sel.token||sel.id,selected:sel});
+ const mine=here(),r=await openOver({kind:'plan',token:sel.token||sel.id,selected:sel});
  // stale = 고른 추천이 그사이 계획에서 사라졌다 — 옛 추천의 자리 물건을 열지 않고 새로 읽은 오늘의 하루에 머문다.
  if(!mine()||trouble(r)||!r.unavailable||r.stale)return;
  const id=roomOfRoute(sel),i=itemOfRoute(sel,S.dream);
@@ -691,25 +694,57 @@ function closePeople(){if(!wall)return;place.bump();wall.destroy();wall=null;con
 
 // ══ 오늘의 하루 ══
 let doorBusy=false;
+// 오늘의 하루 입체판(today3d, 2026-12-05): 오늘의 문장이 구워져 있고 이 기기가 입체 장면을 그릴 수 있으면 종이 책상 대신 저녁 서울 거리에 그 문장을 세운다.
+// 모듈과 구운 문장 목록은 처음에 한 번 받는다. 못 받거나 장면을 못 세우면 종이 책상 그대로다.
+let t3=null,t3Off=false,T3=null,t3Small=[];
+// 글자가 다 들지 않을 만큼 낮은 책상(작은 휴대폰의 주소창 있는 브라우저 등)에서는 종이 책상으로 내리고 그 크기를 기억한다. 책상이 그보다 커지면(돌리기 등) 다시 세운다
+// 세로와 가로에서 따로 내려갈 수 있어 내린 크기를 모두 기억한다(돌릴 때마다 사진이 잠깐 비치지 않게)
+const t3Tight=()=>{const k=$('#desk');return !!k&&t3Small.some(z=>k.clientWidth<=z.w+24&&k.clientHeight<=z.h+24);};
+let t3Grow=0;addEventListener('resize',()=>{if(!t3Small.length||t3Grow)return;t3Grow=requestAnimationFrame(()=>{t3Grow=0;if(!t3&&isOn(home)&&topLayer()===home&&!t3Tight())renderHome();});});
+const t3Load=import('./today3d/today.mjs').then(async m=>({m,loaded:await m.loadToday()})).catch(()=>null);
+function t3Pack(d){try{if(t3Off||!T3?.loaded||!d?.line?.mark||!T3.m.canDraw3d()||t3Tight())return null;return T3.m.todayPack(T3.loaded,d.line.mark);}catch{return null;}}
+function t3Drop(){if(!t3)return;const c=t3;t3=null;try{c.destroy();}catch{}}
+// 층이 바뀔 때(setTop): 오늘의 하루가 다시 맨 위가 되면 입체판 그림을 깨운다. 덮일 때 목소리와 마이크는 입체판이 스스로 거둔다.
+// setTop은 이 줄보다 위에 있어 처음 그릴 때 t3를 아직 못 볼 수 있으니 try로 감싼다
+function t3Top(top){try{if(t3&&top===home&&isOn(home))t3.wake();}catch{}}
+// 입체판의 쉬는 자막: 서하가 하는 말(없으면 오늘 추천의 까닭). 작은 줄은 늘 큰 줄의 뜻이다(다른 언어 화면의 번역, 없으면 입체판의 안내).
+// 오늘 문장의 뜻은 큰 줄이 비어 「오늘의 문장이에요」가 설 때만 그 밑에 둔다. 서하 말 밑에 다른 문장의 뜻을 두면 그 말의 뜻으로 읽힌다.
+function t3Idle(sp,d){
+ const other=S.lang!=='ko',gloss=other?String(d?.line?.[S.lang]||''):'';
+ if(sp.status==='ready'&&sp.line?.text){const l=sp.line,tr_=other&&l.show!=='ko'?String(l.tr||''):'';return {big:String(l.text),small:tr_,smallLang:S.lang};}
+ const why=S.plan?.reasonUi,ko=String(why?.ko||sp.reason||'');
+ return ko?{big:ko,small:other?String(why?.[S.lang]||''):'',smallLang:S.lang}:{big:'',small:gloss,smallLang:S.lang};
+}
 function renderHome(){
  const d=S.day,sp=selectSchoolSpeech(speechArgs({surface:'home'})),sel=S.plan?.selected,selName=sel?(sel.title||String(sel.label||'').split(' · ')[0]):'',selUi=sel&&typeof sel.titleUi==='object'?sel.titleUi:{};
  const ord=d?.term?(ORD[d.term]?`개강 ${ORD[d.term]} 날,`:`개강 ${d.term}일째,`):'';
  const head={ko:sel?`오늘은 ${selName}`:'오늘은 가고 싶은 데부터',en:`${d?.term?`Day ${d.term} of term — `:''}${sel?`today, ${selUi.en||selName}`:'start wherever you like'}`,mn:`${d?.term?`Хичээлийн ${d.term} дахь өдөр — `:''}${sel?`өнөөдөр ${selUi.mn||selName}`:'хүссэн газраасаа эхэл'}`};
  const due=S.facts.dueCount,parts=[...S.week.filter(w=>w.today&&!(due>0&&w.panel==='review')).map(w=>w.name),...(due>0?[{ko:`다시 볼 말 ${KOCOUNT[due]||`${due}개`}`,en:`${due} word${due>1?'s':''} to review`,mn:`Давтах ${due} үг`}]:[])];
  home.setAttribute('aria-label',ui(TXT.today));
- put($('#desk'),`<div class="d-top"><button class="snd off" type="button"></button><button class="road" id="road" type="button"><b lang="ko">${esc(TXT.road.ko)}</b>${small(TXT.road)}</button></div>
-  <div class="d-in"><div class="d-a">${d?.week?.length?`<button class="cal" id="cal" type="button" aria-label="${esc(ui(TXT.week))}">${d.week.map(w=>`<span class="${w.today?'now':''}"><small>${esc(ui(WEEK[w.day]))}</small><b>${esc(w.date)}</b>${w.today?'<svg viewBox="0 0 46 46" aria-hidden="true"><path d="M24 3 C36 2 44 11 43 23 C42 35 33 43 22 43 C10 43 3 34 3 23 C3 11 12 3 27 3"/></svg>':''}</span>`).join('')}</button>`:''}
-  <h1 class="tt" lang="ko">${ord?`<i>${esc(ord)}</i><br>`:''}${esc(head.ko)}</h1>${tr(head)?`<p class="tt-en" lang="${S.lang}">${esc(tr(head))}</p>`:''}
+ const top=`<div class="d-top"><button class="snd off" type="button"></button><button class="road" id="road" type="button"><b lang="ko">${esc(TXT.road.ko)}</b>${small(TXT.road)}</button></div>`,cal=`${d?.week?.length?`<button class="cal" id="cal" type="button" aria-label="${esc(ui(TXT.week))}">${d.week.map(w=>`<span class="${w.today?'now':''}"><small>${esc(ui(WEEK[w.day]))}</small><b>${esc(w.date)}</b>${w.today?'<svg viewBox="0 0 46 46" aria-hidden="true"><path d="M24 3 C36 2 44 11 43 23 C42 35 33 43 22 43 C10 43 3 34 3 23 C3 11 12 3 27 3"/></svg>':''}</span>`).join('')}</button>`:''}`,title=`<h1 class="tt" lang="ko">${ord?`<i>${esc(ord)}</i><br>`:''}${esc(head.ko)}</h1>${tr(head)?`<p class="tt-en" lang="${S.lang}">${esc(tr(head))}</p>`:''}`,mom=`${d?.mom?`<button class="mom" id="mom" type="button"><img src="assets/v2/mom-note.webp" alt="${esc(ui(TXT.momAlt))}"><em lang="ko">${esc(TXT.mom.ko)}${small(TXT.mom)}</em></button>`:''}`,sum=`${parts.length?`<p class="sum"><b lang="ko">${parts.map(p=>esc(p.ko)).join(', ')}</b>${S.lang==='ko'?'':`<small lang="${S.lang}">${parts.map(p=>esc(p[S.lang]||p.ko)).join(', ')}</small>`}</p>`:''}`,goBtn=`<button class="go" type="button" id="go"><b lang="ko">${esc((sel?TXT.go:TXT.goSchool).ko)}</b> ${small(sel?TXT.go:TXT.goSchool)}</button>`;
+ // 오늘의 문장이 구워져 있으면 종이 책상 대신 입체판을 세운다(today3d). 위 · 머리 · 발은 같은 단추를 그 자리에 그린다.
+ const pack=t3Pack(d),desk=$('#desk');
+ if(pack){
+  if(!t3||t3.pack.id!==pack.id){t3Drop();desk.innerHTML='';desk.classList.add('d3');t3=T3.m.mountToday3d(desk,{pack,name:callName(),lang:S.lang,face:personView('seoha').face,effects:()=>!!S.settings.sound,reduced:calm,
+   visible:()=>isOn(home)&&topLayer()===home,onFail:(why,sz)=>{if(why==='small'&&sz)t3Small.push(sz);else t3Off=true;t3Drop();if(isOn(home))renderHome();}});}
+  put(t3.slot.top,top);put(t3.slot.head,cal+title);put(t3.slot.note,mom);put(t3.slot.foot,sum+goBtn);
+  t3.fill({lang:S.lang,name:callName(),face:personView('seoha').face,idle:t3Idle(sp,d)});
+ }else{
+  t3Drop();desk.classList.remove('d3');
+  put(desk,`${top}
+  <div class="d-in"><div class="d-a">${cal}
+  ${title}
   ${d?.line?`<div class="line"><p lang="ko">${esc(d.line.before)}<mark>${esc(d.line.mark)}<svg viewBox="0 0 100 8" preserveAspectRatio="none" aria-hidden="true"><path d="M1 5 C24 2 52 7 99 3" vector-effect="non-scaling-stroke"/></svg></mark>${esc(d.line.after)}</p>${small(d.line)}</div>`:''}</div>
-  <div class="d-b"><div class="notes">${sp.status==='ready'?`<div class="memo"><p class="who2" lang="ko"><img src="${personView('seoha').face}" alt="">${esc(callName().ko)}</p><div class="m-t">${lineHtml(sp.line)}</div></div>`:sp.reason?`<div class="memo"><p class="m-plain" lang="${S.plan?.reasonUi?.[S.lang]?S.lang:'ko'}">${esc(S.plan?.reasonUi?.[S.lang]||sp.reason)}</p></div>`:'<div class="memo"></div>'}${d?.mom?`<button class="mom" id="mom" type="button"><img src="assets/v2/mom-note.webp" alt="${esc(ui(TXT.momAlt))}"><em lang="ko">${esc(TXT.mom.ko)}${small(TXT.mom)}</em></button>`:''}</div>
-  ${parts.length?`<p class="sum"><b lang="ko">${parts.map(p=>esc(p.ko)).join(', ')}</b>${S.lang==='ko'?'':`<small lang="${S.lang}">${parts.map(p=>esc(p[S.lang]||p.ko)).join(', ')}</small>`}</p>`:''}
-  <button class="go" type="button" id="go"><b lang="ko">${esc((sel?TXT.go:TXT.goSchool).ko)}</b> ${small(sel?TXT.go:TXT.goSchool)}</button></div></div>`);
+  <div class="d-b"><div class="notes">${sp.status==='ready'?`<div class="memo"><p class="who2" lang="ko"><img src="${personView('seoha').face}" alt="">${esc(callName().ko)}</p><div class="m-t">${lineHtml(sp.line)}</div></div>`:sp.reason?`<div class="memo"><p class="m-plain" lang="${S.plan?.reasonUi?.[S.lang]?S.lang:'ko'}">${esc(S.plan?.reasonUi?.[S.lang]||sp.reason)}</p></div>`:'<div class="memo"></div>'}${mom}</div>
+  ${sum}
+  ${goBtn}</div></div>`);
+ }
  // 학생증 이름: 긴 이름은 글자를 줄여 카드 안에 다 넣고, 그래도 넘치면 말줄임표로 끝낸다.
  const nameLen=[...String(S.student.name||'')].length;
  put($('#idc'),`${S.student.face?`<img src="${esc(S.student.face)}" alt="" draggable="false">`:''}<strong lang="ko" class="${nameLen>5?'longer':nameLen>4?'long':''}">${esc(S.student.name)}</strong><u></u>`);
  put($('#dsay'),`<b lang="ko">${esc(TXT.toSchool.ko)}</b><small lang="ko">${esc(TXT.tap.ko)}${tr(TXT.tap)?`<i lang="${S.lang}">${esc(tr(TXT.tap))}</i>`:''}</small>`);$('#door').setAttribute('aria-label',`${both(TXT.toSchool)} — ${ui(TXT.tap)}`);
  const roadItem=roomOf('stage',S.dream).items.find(it=>it.route.kind==='road');
- const road=async part=>{place.bump();const mine=here(),r=await host.open({kind:'road',part});if(!mine()||trouble(r)||!r.unavailable)return;openPaper('brief',{item:part==='mom'?{name:TXT.mom,say:TXT.momAlt}:roadItem,room:'stage'});};
+ const road=async part=>{place.bump();const mine=here(),r=await openOver({kind:'road',part});if(!mine()||trouble(r)||!r.unavailable)return;openPaper('brief',{item:part==='mom'?{name:TXT.mom,say:TXT.momAlt}:roadItem,room:'stage'});};
  $('#go').addEventListener('click',startToday);$('#road').addEventListener('click',()=>road('road'));$('#cal')?.addEventListener('click',()=>openPaper('week'));$('#mom')?.addEventListener('click',()=>road('mom'));
  $('#desk').onclick=null;homeSpeech=sp;if(isOn(home)&&topLayer()===home)ack(sp,home);paintSound();
 }
@@ -721,7 +756,7 @@ function goHome(){
 }
 const tagX=()=>{const dr=$('#door').getBoundingClientRect(),rd=$('.led',home).getBoundingClientRect(),id=$('#idc');return rd.left-dr.left+14-id.offsetWidth*.86/2-(id.offsetLeft+id.offsetWidth/2);};
 async function openDoor(){
- if(doorBusy)return;doorBusy=true;place.bump();ackStop();const mine=epoch.token();
+ if(doorBusy)return;doorBusy=true;place.bump();ackStop();t3?.pause();const mine=epoch.token();
  const door=$('#door'),id=$('#idc'),sheet=$('.sheet',home),done=()=>{home.classList.remove('on');};
  if(calm){done();await playCampus();if(!mine())return;$('#crail .ri.on')?.focus({preventScroll:true});return;}
  $('#dsay').style.opacity=0;
@@ -768,7 +803,7 @@ function reload(){
 }
 /** 주인이 바뀐다: 앞사람의 예약된 일과 열린 화면을 모두 거둔다. */
 function leaveOwner(){
- epoch.bump();place.bump();intro.cancel();ackStop();ackStop=()=>{};cancelPress();clearDoors();clearTimeout(openRoom.t);cancelAnimationFrame(rRaf);
+ epoch.bump();place.bump();intro.cancel();ackStop();ackStop=()=>{};cancelPress();clearDoors();t3Drop();clearTimeout(openRoom.t);cancelAnimationFrame(rRaf);
  enterRoom.busy=leaveRoom.busy=false;aidedSeen=createAided();
  panel?.ctl?.destroy?.();panel=null;paper.classList.remove('on');$('#ppbody').innerHTML='';
  wall?.destroy();wall=null;people.classList.remove('on');people.innerHTML='';
@@ -794,8 +829,12 @@ async function boot(){
  host=await connectHost();
  if(!host){noHost();return;}
  adopt(await host.state());
- await Promise.race([Promise.all(['600 16px "SUIT Variable"','500 14px "Inter Tight"'].map((f,i)=>document.fonts.load(f,i?'Saesol':'오늘은 학교'))),wait(1500)]).catch(()=>{});
+ // 입체판 모듈과 구운 문장 목록도 글꼴과 같이 1.5초까지 기다린다. 늦게 오면 종이 책상으로 먼저 열고, 온 뒤에 오늘의 하루를 다시 그린다.
+ const t3Ready=t3Load.then(r=>{T3=r;return r;});
+ await Promise.race([Promise.all([...['600 16px "SUIT Variable"','500 14px "Inter Tight"'].map((f,i)=>document.fonts.load(f,i?'Saesol':'오늘은 학교')),t3Ready]),wait(1500)]).catch(()=>{});
+ const t3Early=!!T3;
  buildCampus();renderHome();wireHome();paintSound();
+ if(!t3Early)t3Ready.then(r=>{if(r&&isOn(home)&&topLayer()===home&&!doorBusy)renderHome();});
  $('#cgo').addEventListener('click',()=>enterRoom(PLACES[cFocus].id));$('#c-home').addEventListener('click',goHome);$('#c-people').addEventListener('click',()=>openPeople());$('#askbg').addEventListener('click',closeAsk);$('#c-me').addEventListener('click',()=>openPaper('settings'));
  addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(isOn(paper)){closePaper();return;}if(isOn(home))return;if(!$('#ask').hidden){closeAsk();return;}if(topLayer()===room){leaveRoom();return;}if(wall){if(wall.listOpen())wall.closeList();else closePeople();}});
  const view=q.get('view')||'home',num=q.get('i');

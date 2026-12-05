@@ -80,11 +80,23 @@ for row in reversed(cfg['rows']):
         o.data.transform(Matrix.Diagonal((k, k, k, 1)))
         w_ = ws[i] * k; o.location = (x + w_ / 2, 0, z); x += w_ + sg * k + (0.30 * size * k if i in after else 0)
         o.rotation_euler = (0, 0, math.radians(rng.uniform(-1.4, 1.4))); o['ch'] = next(c for j, c in enumerate(row['text'].replace(' ', '')) if j == i); o.data.update()
+        o['row'] = len(cfg['rows']) - 1 - len(letters); o['size'] = float(size); o['tall'] = float(tall); o['k'] = float(k)
     z += tall * k + GAP
     letters.append(line)
 letters = [o for line in reversed(letters) for o in line]   # 읽는 차례
-for o in letters: bpy.context.view_layer.update()
-print('글자', ''.join(o['ch'] for o in letters), '키', round(z, 3))
+# 소리 글자(12-05, 학교로 옮기며): 소리가 바뀌는 음절마다 바뀐 글자(정류장의 류 → 뉴)를 그 글자와 같은 줄 크기 · 키 · 배율로 지어
+# 제자리 글자의 한가운데, 같은 높이와 기울기에 세운다. 평소에는 숨기고 소리판(ambv · one:<칸>)에서만 제자리 글자 대신 보인다
+VAR = []
+for v in cfg.get('variants', []):
+    src = letters[v['i']]; o = glyph(v['to'], src['size'], f"V{v['to']}{v['cell']}")
+    mn, mx = bounds(o); kz = min(1.22, src['tall'] / (mx[2] - mn[2]))
+    o.data.transform(Matrix.Translation((-(mn[0] + mx[0]) / 2, 0, -mn[2]))); o.data.transform(Matrix.Diagonal((1, 1, kz, 1)))
+    o.data.transform(Matrix.Diagonal((src['k'], src['k'], src['k'], 1)))
+    o.location = src.location.copy(); o.rotation_euler = src.rotation_euler.copy(); o.data.update()
+    o['ch'] = v['to']; o['of'] = v['i']; o['g'] = v['g']; o['row'] = src['row']; o['size'] = src['size']; o['tall'] = src['tall']; o['k'] = src['k']
+    VAR.append(o)
+for o in letters + VAR: bpy.context.view_layer.update()
+print('글자', ''.join(o['ch'] for o in letters), '키', round(z, 3), '소리 글자', ''.join(o['ch'] for o in VAR))
 
 
 # ── 재질 ──
@@ -189,7 +201,7 @@ def fibers(o, name, mat, count, keys, length, radius, lift, stand, scale):
 
 GLOW = []      # 글자마다 켜는 손잡이
 parts = []     # 글자마다 화면에서 숨길 물체
-for i, o in enumerate(letters):
+for i, o in enumerate(letters + VAR):
     s = max(o.dimensions)
     if MAT == 'soft':
         m = soft_mat(f'soft{i}'); o.data.materials.append(m); GLOW.append([(m, 1.0)]); parts.append([o])
@@ -218,7 +230,11 @@ def snow_push(P, N, thick):
     Q = P - N * (0.012 * (1 - w_))[:, None]; Q[:, 2] += thick * w_ * snow_thick(P[:, 0], P[:, 1]); return Q
 
 
+SNOWY = any(p.endswith('@snow') or p == 'snoweach' for p in cfg['passes'])
+for o in VAR: o['thick'] = float(cfg.get('snowthick', 0.056) * (0.45 + 0.55 * min(1.0, o.dimensions.z / 0.7)))
 for i, o in enumerate(letters):
+    if not SNOWY:
+        o['thick'] = float(cfg.get('snowthick', 0.056) * (0.45 + 0.55 * min(1.0, o.dimensions.z / 0.7))); continue
     me = o.data.copy(); me.materials.clear(); me.materials.append(snow_mat); n = len(me.vertices)
     for p in me.polygons: p.material_index = 0          # 간판 글자는 재질이 둘이라, 눈 덮개는 모두 한 재질로 모은다
     P = np.empty(n * 3, np.float32); N = np.empty(n * 3, np.float32); me.vertices.foreach_get('co', P); me.vertices.foreach_get('normal', N); P = P.reshape(-1, 3); N = N.reshape(-1, 3)
@@ -358,7 +374,9 @@ if ENV:
     rmx = rt.nodes.new('ShaderNodeMix'); rmx.data_type = 'RGBA'; rt.links.new(_m(rt, 'GREATER_THAN', D0, 0.0), rmx.inputs[0])
     rt.links.new(ROADTEX[1].outputs['Color'], rmx.inputs[6]); rt.links.new(ROADTEX[0].outputs['Color'], rmx.inputs[7])
     ROADEM = rt.nodes.new('ShaderNodeEmission'); rt.links.new(rmx.outputs[2], ROADEM.inputs['Color']); rt.links.new(ROADEM.outputs[0], rt.nodes['Material Output'].inputs['Surface'])
-    for tm_ in ENV: LIGHTS_BY_TIME[tm_] = plate_light(tm_)
+    NEED = {p_.partition('@')[2] for p_ in cfg['passes'] if '@' in p_}
+    for tm_ in ENV:
+        if tm_ in NEED: LIGHTS_BY_TIME[tm_] = plate_light(tm_)
 
 
 def use_time(name):
@@ -407,6 +425,10 @@ r.image_settings.file_format = 'PNG'; r.image_settings.color_depth = '16'; r.use
 scene.view_settings.view_transform = 'Standard'; scene.view_settings.look = 'None'
 
 
+def res(big):
+    r.resolution_percentage = 100 if big else int(cfg.get('restScale', 100)); cy.samples = cfg['spp'] if big else int(cfg.get('sppRest', cfg['spp']))
+
+
 def shoot(name, exposure=0.0, alpha=False):
     scene.view_settings.exposure = exposure
     r.film_transparent = alpha; r.image_settings.color_mode = 'RGBA' if alpha else 'RGB'
@@ -419,7 +441,7 @@ def show_letters(v):
 
 
 LIT = cfg.get('lit', 2.0)
-ALL = range(len(letters))
+ALL = range(len(letters)); CELLS = range(len(letters) + len(VAR))
 snowm = bpy.data.materials.new('snowfloor'); snowm.use_nodes = True; sb_ = snowm.node_tree.nodes['Principled BSDF']
 sb_.inputs['Base Color'].default_value = (0.86, 0.88, 0.92, 1); sb_.inputs['Roughness'].default_value = 0.9
 whitem = bpy.data.materials.new('whitefloor'); whitem.use_nodes = True; wb_ = whitem.node_tree.nodes['Principled BSDF']; wb_.inputs['Base Color'].default_value = (0.5, 0.5, 0.5, 1); wb_.inputs['Roughness'].default_value = 1.0; wb_.inputs['Specular IOR Level'].default_value = 0.0
@@ -428,25 +450,43 @@ whitem = bpy.data.materials.new('whitefloor'); whitem.use_nodes = True; wb_ = wh
 def floor_mat(m): fl.data.materials[0] = m
 
 
+SWAP = False
+
+
+def vis():
+    swapped = {o['of'] for o in VAR} if SWAP else set()
+    for i, q in enumerate(parts):
+        for o in q: o.hide_render = (i in swapped) if i < len(letters) else not SWAP
+
+
+def use_swap(v):
+    global SWAP
+    SWAP = v; vis()
+
+
 def hide_letters(v):
     for q in parts:
         for o in q: o.hide_render = v
+    if not v: vis()
 
 
 def one(i, tag_l, tag_f):
-    [glow(k, LIT if k == i else 0) for k in ALL]
+    [glow(k, LIT if k == i else 0) for k in CELLS]
     fl.visible_camera = False; show_letters(True); shoot(f'{tag_l}{i:02d}', -2.0)
     fl.visible_camera = True; show_letters(False); shoot(f'{tag_f}{i:02d}', -2.0); glow(i, 0)
 
 
+vis()
 for ps in cfg['passes']:
     kind, _, tm = ps.partition('@')
-    [glow(i, 0) for i in ALL]; floor_mat(fm); snow_on(False)
-    if kind == 'amb':
+    [glow(i, 0) for i in CELLS]; floor_mat(fm); snow_on(False); res(kind in ('amb', 'ambv'))
+    if kind in ('amb', 'ambv'):
+        use_swap(kind == 'ambv')
         use_time(tm); snow_on(tm == 'snow'); floor_mat(roadm if tm in LIGHTS_BY_TIME else snowm if tm == 'snow' else fm)   # 사진 빛이면 길은 사진 속 길빛을 낸다
         for o in LIGHTS: o.visible_glossy = bool(cfg.get('glossyLamps'))      # 간판 글자는 가로등이 금속 옆면과 얼굴 막에 맺혀야 산다
-        fl.visible_camera = False; show_letters(True); shoot('amb_' + tm, 0.0, True)
+        fl.visible_camera = False; show_letters(True); shoot(kind + '_' + tm, 0.0, True)
         for o in LIGHTS: o.visible_glossy = False
+        use_swap(False)
     elif kind == 'refl' and tm in LIGHTS_BY_TIME:
         # 사진 빛(12-05): 하늘을 가리지 않고 그대로 굽는다. 길에 비친 하늘은 묶기.py가 비친 자리(cov)를 곱해 덜어 내고 글자만 남긴다.
         # 하늘을 빛길로 가리면 금속 옆면과 얼굴 막이 비추던 하늘까지 꺼져 길에 비친 글자가 실제보다 어둡게 나온다
@@ -484,18 +524,20 @@ for ps in cfg['passes']:
             [glow(k, LIT if k == i else 0) for k in ALL]
             fl.visible_camera = True; show_letters(False); shoot(f's{i:02d}', -2.0)
     elif kind.startswith('one:'):
-        use_time(None); one(int(kind[4:]), 'l', 'f')
+        c_ = int(kind[4:]); use_swap(c_ >= len(letters)); use_time(None); one(c_, 'l', 'f'); use_swap(False)
 from bpy_extras.object_utils import world_to_camera_view
 cells = []
-for o in letters:
+ALLOBJ = letters + VAR
+for o in ALLOBJ:
     mw = o.matrix_world; pts = [world_to_camera_view(scene, cobj, mw @ Vector(v)) for v in o.bound_box]
     xs = [p.x for p in pts]; ys = [1 - p.y for p in pts]
     front = [p for p, v in zip(pts, o.bound_box) if v[1] < 0]
     cells.append({'ch': o['ch'], 'box': [round(min(xs), 5), round(min(ys), 5), round(max(xs), 5), round(max(ys), 5)],
-                  'front': [round(min(p.x for p in front), 5), round(min(1 - p.y for p in front), 5), round(max(p.x for p in front), 5), round(max(1 - p.y for p in front), 5)]})
+                  'front': [round(min(p.x for p in front), 5), round(min(1 - p.y for p in front), 5), round(max(p.x for p in front), 5), round(max(1 - p.y for p in front), 5)],
+                  'row': int(o['row']), **({'of': int(o['of']), 'g': int(o['g'])} if 'of' in o else {})})
 if cfg.get('mesh'):      # 앱이 쓰는 가벼운 입체 모양(점마다 16바이트): 자리 int16 · 겉 방향과 재질 int8 · 눈 덮개용 고른 방향 int8, 잇는 차례 uint16
     allP, allN, allS, allM, allI, meta = [], [], [], [], [], []; vo = io_ = 0
-    for o, cell in zip(letters, cells):
+    for o, cell in zip(ALLOBJ, cells):
         d_ = o.modifiers.new('d', 'DECIMATE'); o.data.calc_loop_triangles(); d_.ratio = min(1.0, cfg['mesh'] / len(o.data.loop_triangles))
         ev = o.evaluated_get(bpy.context.evaluated_depsgraph_get()); me = bpy.data.meshes.new_from_object(ev); o.modifiers.clear(); me.calc_loop_triangles()
         nv = len(me.vertices); Pv = np.empty(nv * 3, np.float32); Sv = np.empty(nv * 3, np.float32); me.vertices.foreach_get('co', Pv); me.vertices.foreach_get('normal', Sv)
@@ -517,9 +559,12 @@ if cfg.get('mesh'):      # 앱이 쓰는 가벼운 입체 모양(점마다 16바
     P = np.concatenate(allP); N = np.concatenate(allN); S = np.concatenate(allS); MM = np.concatenate(allM); I = np.concatenate(allI); lo = P.min(0); hi = P.max(0)
     q = np.round((P - lo) / (hi - lo) * 65535 - 32768).astype('<i2'); nn = np.zeros((len(N), 4), np.int8); nn[:, :3] = np.round(N * 127); nn[:, 3] = MM
     ns = np.zeros((len(S), 4), np.int8); ns[:, :3] = np.round(S * 127)
+    ST_ = int(cfg.get('stride', 16))      # 16: 눈 덮개용 고른 방향까지 · 12: 저녁만 굽는 학교 판(눈이 없다)
     with open(os.path.join(OUT, 'letters.bin'), 'wb') as f:
-        f.write(np.concatenate([q, np.zeros((len(q), 1), '<i2')], 1).tobytes()); f.write(nn.tobytes()); f.write(ns.tobytes()); f.write(I.astype('<u2').tobytes())
-    meta = {'lo': [round(float(v), 5) for v in lo], 'hi': [round(float(v), 5) for v in hi], 'verts': int(len(P)), 'index': int(len(I)), 'stride': 16}
+        f.write(np.concatenate([q, np.zeros((len(q), 1), '<i2')], 1).tobytes()); f.write(nn.tobytes())
+        if ST_ == 16: f.write(ns.tobytes())
+        f.write(I.astype('<u2').tobytes())
+    meta = {'lo': [round(float(v), 5) for v in lo], 'hi': [round(float(v), 5) for v in hi], 'verts': int(len(P)), 'index': int(len(I)), 'stride': ST_}
     print('입체', len(P), '점', len(I) // 3, '면')
 else: meta = None
-json.dump({'width': W, 'height': H, 'plate': cfg.get('plate'), 'cam': c, 'mesh': meta, 'letters': cells}, open(os.path.join(OUT, 'letters.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+json.dump({'width': W, 'height': H, 'plate': cfg.get('plate'), 'cam': c, 'mesh': meta, 'n': len(letters), 'letters': cells}, open(os.path.join(OUT, 'letters.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
