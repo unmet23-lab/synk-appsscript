@@ -1,6 +1,6 @@
 {
   "version": 1,
-  "expectedCount": 277,
+  "expectedCount": 278,
   "sourceRuns": [
     41277757203,
     41284837729
@@ -2129,7 +2129,7 @@
     {
       "id": "S266",
       "file": "experiences/synk-world-app/qa/town-check-browser.test.mjs",
-      "name": "캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도 하던 자리에서 이어지고, 말한 대화가 계정 학습 기록에 남는다. 화면 언어는 앱 언어로 열고, 카페 안에서 고른 말이 다시 열어도 남으며, 앱 언어를 바꾸면 다시 앱 언어를 따른다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)",
+      "name": "캠퍼스 카페는 마을이 열린 학습자만 들어가고, 새로 고쳐도, 같은 계정의 다른 기기(브라우저 프로필)에서 열어도 하던 자리에서 이어지고, 다른 계정과 섞이지 않고, 말한 대화가 계정 학습 기록에 남는다. 화면 언어는 앱 언어로 열고, 카페 안에서 고른 말이 다시 열어도 남으며, 앱 언어를 바꾸면 다시 앱 언어를 따른다. 배우기가 준비 중인 공개본에서는 준비 중 안내만 띄운다(390·1440 캡처)",
       "group": "GPU 또는 실제 브라우저 실행 조건",
       "route": "local",
       "profile": "default"
@@ -2220,6 +2220,14 @@
       "name": "r6 GA4: a fill that succeeds before the first excluding backup is never counted as an older plain snapshot",
       "group": "솔리오 백업 비상 키트와 비밀 열쇠 금고의 Windows 경로 시험",
       "route": "windows",
+      "profile": "default"
+    },
+    {
+      "id": "S278",
+      "file": "experiences/synk-world-app/qa/town-check-browser.test.mjs",
+      "name": "계정 서버가 카페 칸을 아직 받지 않으면 카페는 지금처럼 이 기기에만 저장하고, 싱크타운 시트가 그렇게 알린다(390·1440 캡처)",
+      "group": "GPU 또는 실제 브라우저 실행 조건",
+      "route": "local",
       "profile": "default"
     }
   ]

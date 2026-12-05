@@ -92,7 +92,10 @@ function createAccountClient({ url, anonKey, product, appVersion = '0.2.0', getA
     return { ok: true, scope: data.scope, accountId: data.accountId, revision: data.revision, state: data.state,
       ...(Object.hasOwn(data, 'result') ? { result: data.result } : {}), ...(data.duplicate === true ? { duplicate: true } : {}),
       // The record keys the server accepts (4-7 GF1). The WORLD play host checks their form.
-      ...(Array.isArray(data.recordKeys) ? { recordKeys: data.recordKeys } : {}) };
+      ...(Array.isArray(data.recordKeys) ? { recordKeys: data.recordKeys } : {}),
+      // Records the server sends outside state so hosts that do not know their keys never see them (12-05 campus cafe).
+      // Only the WORLD bridge that owns such a key reads it and checks its form.
+      ...(data.extraRecords && typeof data.extraRecords === 'object' && !Array.isArray(data.extraRecords) ? { extraRecords: data.extraRecords } : {}) };
   };
   return Object.freeze({
     configured, product,

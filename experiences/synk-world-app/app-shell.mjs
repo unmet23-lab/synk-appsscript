@@ -13,7 +13,7 @@ import {createWritingPractice,writingRow,loadWritingBank,writingReady,writingCan
 import {createWorldReminders,createTrailTimes} from './world-reminder-device.mjs';
 import {createWorldPush} from './world-push.mjs';
 import {createTownWorldHost} from './world-town-client.mjs';
-import {openCampusCafe,cafeTimes,clearCafeTimes,followAppLang} from './world-campus-cafe.mjs';
+import {openCampusCafe,createCafeSync,cafeSaving,cafeTimes,clearCafeTimes,followAppLang} from './world-campus-cafe.mjs';
 import {createLifeSession,sheetResource} from './world-session.mjs';
 import {WARDROBE_ITEMS} from '../synk-world-home/wardrobe-catalog.mjs';
 import {createWorkbenchStorage,thumbnailKey,wardrobeThumbnailCache} from '../synk-world-home/wardrobe-workbench.mjs';
@@ -814,18 +814,34 @@ function townPlacement(){
 async function town(){if(operating){if(!client.snapshot)return signIn();try{let entry=await client.request('town/entry'),opened=false;townEntry=entry;
  // 학습 동기화를 켠 계정은 서버에 모인 첫 답으로 먼저 확인한다(답을 싣지 않는다). 동기화를 끈 계정은 시트에서 알린 뒤 시작 단추로 보낸다.
  if(!entry.allowed&&entry.reason==='learning-check'&&account.supportsTownCheck&&account.preferences()?.enabled===true){try{const checked=await client.request('town/check',{method:'POST',body:{bankHash:worldPosition?.topik?.hash||null,sound:townSound()}});townEntry=checked;opened=checked.allowed===true;if(opened)entry=checked;}catch{/* the sheet still offers the ready check */}}
- if(!entry.allowed){townLocked(townEntry);return;}const state=await client.request('town/state'),binding=state.binding,sharing=binding?.sharing;show('싱크타운',townSheet({chip:{tone:'ok',text:'내 차림 그대로'},lead:townLead(),blocks:`${opened?notice('READY','ok','마을이 열렸어요','싱크타운에서 첫 이야기가 기다려요.'):''}${notice('MY TOWN','ok','타운 기록은 SYNK ID에 저장돼요',`다른 기기에서 로그인해도 이어져요.${binding?.kind==='academy'?' 반에 보여 줄 활동은 아래에서 따로 골라요.':' 반에 들어가면 반에 공유할지 고를 수 있어요.'}${cafeSoon()?'':' 캠퍼스 카페 기록은 이 기기에만 저장돼요.'}`)}${binding?.classId?`<label class="world-notice" data-label="SHARING"><span><input type="checkbox" data-town-sharing data-revision="${Number(sharing?.revision)||0}" ${sharing?.enabled?'checked':''} ${sharing?.blockedByLearningSharing?'disabled':''}> 타운 활동을 반에 공유하기</span><span>${sharing?.blockedByLearningSharing?'학습 공유를 켠 뒤에 타운 공유를 고를 수 있어요.':'켠 뒤에 새로 한 타운 활동만 공유해요. 꺼도 내 기록은 남아요.'}</span></label>`:''}`,actions:townDoors()}),'world-town');}catch(error){home.toast(errorText(error));}return;}show('싱크타운',townSheet({chip:{tone:'info',text:'테스트 계정 미리보기'},lead:townLead(),blocks:notice('PREVIEW','info','차림 연결만 확인하는 미리보기예요','실제 타운의 TOPIK 1급+ 조건·이용권·입장 권한은 주지 않아요.'),actions:`${client.snapshot?townDoors():'<button class="felt-button" data-world="town-preview">테스트 계정 연결하기 <span aria-hidden="true">→</span></button>'}<button class="quiet-button" data-action="hangul">한글부터 배우기</button>`}),'world-town');}
+ if(!entry.allowed){townLocked(townEntry);return;}const state=await client.request('town/state'),binding=state.binding,sharing=binding?.sharing,cafeSaved=cafeSoon()?'none':cafeSaving({owner:client.snapshot?.accountId});show('싱크타운',townSheet({chip:{tone:'ok',text:'내 차림 그대로'},lead:townLead(),blocks:`${opened?notice('READY','ok','마을이 열렸어요','싱크타운에서 첫 이야기가 기다려요.'):''}${notice('MY TOWN','ok',cafeSaved==='account'?'타운과 캠퍼스 카페 기록은 SYNK ID에 저장돼요':'타운 기록은 SYNK ID에 저장돼요',`다른 기기에서 로그인해도 이어져요.${binding?.kind==='academy'?' 반에 보여 줄 활동은 아래에서 따로 골라요.':' 반에 들어가면 반에 공유할지 고를 수 있어요.'}${cafeSaved==='device'?' 캠퍼스 카페 기록은 아직 이 기기에만 저장돼요.':''}`)}${binding?.classId?`<label class="world-notice" data-label="SHARING"><span><input type="checkbox" data-town-sharing data-revision="${Number(sharing?.revision)||0}" ${sharing?.enabled?'checked':''} ${sharing?.blockedByLearningSharing?'disabled':''}> 타운 활동을 반에 공유하기</span><span>${sharing?.blockedByLearningSharing?'학습 공유를 켠 뒤에 타운 공유를 고를 수 있어요.':'켠 뒤에 새로 한 타운 활동만 공유해요. 꺼도 내 기록은 남아요.'}</span></label>`:''}`,actions:townDoors()}),'world-town');}catch(error){home.toast(errorText(error));}return;}show('싱크타운',townSheet({chip:{tone:'info',text:'테스트 계정 미리보기'},lead:townLead(),blocks:notice('PREVIEW','info','차림 연결만 확인하는 미리보기예요','실제 타운의 TOPIK 1급+ 조건·이용권·입장 권한은 주지 않아요.'),actions:`${client.snapshot?townDoors():'<button class="felt-button" data-world="town-preview">테스트 계정 연결하기 <span aria-hidden="true">→</span></button>'}<button class="quiet-button" data-action="hangul">한글부터 배우기</button>`}),'world-town');}
 // 싱크타운 호스트는 마을 시트의 자원이다 — 시트를 바꾸거나 닫으면(로그아웃으로 닫을 때도) 그 호스트와 창의 이름표를 함께 버린다.
 // 앞 시트(앞 호스트)는 show가 먼저 버리고, 틀은 시트를 연 뒤에 문서를 읽기 시작하므로 이름표는 시트를 연 바로 다음에 달아도 틀보다 먼저다.
 function townPreview(){if(!client.snapshot)return signIn();show(operating?'싱크타운':'싱크타운 · 미리보기',`<iframe class="game-frame" title="내 차림으로 걷는 싱크타운" src="${worldUrl('town/day.html')}?play=walk" allow="autoplay; fullscreen; screen-wake-lock" allowfullscreen></iframe>`,'game');
  if(operating){const host=createTownWorldHost(client,{placement:townPlacement()});window.SYNKWorldTownHost=host;attachSheet(()=>{host.dispose();if(window.SYNKWorldTownHost===host)delete window.SYNKWorldTownHost;});}}
 // 싱크타운의 첫 가게 캠퍼스 카페. 들어가는 조건은 싱크타운과 같다 — 이 계정으로 입장 조회를 지난 때만 열고, 아니면 조회부터 한다.
-function campusCafe(){
+// 카페는 이 기기에 저장하고, 다리(createCafeSync)가 그 기록을 SYNK ID 계정 기록과 맞춘다. 틀을 열기 전에 계정 기록을 5초까지 기다려, 다른 기기에서 이어
+// 논 기록이 있으면 카페가 그 판으로 시작한다. 늦으면 이 기기 기록으로 열고, 늦게 온 기록은 틀을 새로 열어 받는다(reopen). 운영은 계정이 감싼 통로,
+// 리허설은 같은 synk-play 서비스의 cafe-record 길로 간다.
+const CAFE_WAIT_MS=5000;
+async function campusCafe(){
  const owner=client.snapshot?.accountId;if(!owner)return signIn();
  if(operating&&!(townEntry?.allowed===true&&townEntry.accountId===owner))return town();
  void prepareLearningHost().catch(()=>{});
- show('캠퍼스 카페',`<iframe class="game-frame" title="캠퍼스 카페" src="${worldUrl('campus-cafe/index.html')}" allow="autoplay; fullscreen" allowfullscreen></iframe>`,'game');
- const cafe=openCampusCafe({owner,lang:currentLang,onLang,arrival:()=>life.progress?.arrival?.(),evidence:()=>life.education?.townEvidence?.(),coach:practiceCoach('campus-cafe',owner),measure:worldLearning.speaking?.measure});
+ const generation=client.generation;
+ const sync=createCafeSync({owner,
+  guard:()=>{if(client.snapshot?.accountId!==owner||client.generation!==generation)throw Object.assign(Error('로그인한 계정이 바뀌었어요.'),{code:'ACCOUNT_CHANGED'});},
+  prepare:operating?()=>account.prepareCafeRecord():async()=>({load:()=>client.request('cafe-record',{},generation),mutate:body=>client.request('cafe-record',{method:'POST',body},generation)}),
+  reopen:()=>{const frame=screen==='game'?worldPanel.querySelector('iframe.game-frame[data-cafe]'):null;if(!frame)return false;frame.replaceWith(frame.cloneNode(false));return true;},
+  notify:()=>home.toast('다른 기기에서 이어 한 카페 기록을 불러왔어요.')});
+ show('캠퍼스 카페',`<p class="panel-description" role="status">카페 기록을 불러오고 있어요.</p>`,'world-game-loading');
+ const ticket=gameLaunch;let handed=false,timer;attachSheet(()=>{if(!handed)sync.close();});
+ await Promise.race([sync.start(),new Promise(done=>{timer=setTimeout(done,CAFE_WAIT_MS);})]).finally(()=>clearTimeout(timer));
+ if(ticket!==gameLaunch||client.snapshot?.accountId!==owner||!worldPanel.open||home.isMaru&&home.openPanel()!=='world-game-loading'){sync.close();return;}
+ handed=true;
+ show('캠퍼스 카페',`<iframe class="game-frame" data-cafe title="캠퍼스 카페" src="${worldUrl('campus-cafe/index.html')}" allow="autoplay; fullscreen" allowfullscreen></iframe>`,'game');
+ sync.attach();
+ const cafe=openCampusCafe({owner,lang:currentLang,onLang,arrival:()=>life.progress?.arrival?.(),evidence:()=>life.education?.townEvidence?.(),coach:practiceCoach('campus-cafe',owner),measure:worldLearning.speaking?.measure,sync});
  attachSheet(()=>cafe.dispose());
 }
 // 「이번 주 과제」 자료(tools/build-topik4-homework.mjs가 만든 JSON). 공개본에서도 WORLD 경로 아래에 있다.

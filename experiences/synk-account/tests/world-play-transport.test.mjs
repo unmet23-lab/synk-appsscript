@@ -79,3 +79,15 @@ test('web and desktop play pass the record keys the server names and add none wh
   const loaded=await desktop.play.load(),written=await desktop.play.mutate({action:'progress',id:'id',changes:[]});
   assert.deepEqual(loaded.recordKeys,keys);assert.deepEqual(written.recordKeys,keys);assert.equal(loaded.access_token,undefined);
 });
+
+test('web and desktop play pass the records the server sends outside state, and add none when it sends none (12-05 campus cafe)',async()=>{
+  const extra={'synk.campusCafe.v1':'{"v":1,"state":{"day":2}}'};let reply={...envelope(),recordKeys:['synk.campusCafe.v1'],extraRecords:extra};
+  const web=createAccountClient({...config,fetch:async()=>response(reply)});
+  assert.deepEqual((await web.play.load()).extraRecords,extra);
+  assert.deepEqual((await web.play.mutate({action:'progress',id:'00000000-0000-4000-8000-000000000003',changes:[]})).extraRecords,extra);
+  reply=envelope();assert.equal(Object.hasOwn(await web.play.load(),'extraRecords'),false,'an older server: no field');
+  for(const bad of [null,['synk.campusCafe.v1'],'synk.campusCafe.v1']){reply={...envelope(),extraRecords:bad};assert.equal(Object.hasOwn(await web.play.load(),'extraRecords'),false,'not an object: no field');}
+  const {redactAccountResponse}=createRequire(import.meta.url)('../../../desktop/src/account-requests.cjs');
+  const desktop=createDesktopAccountClient({product:'world',guard(){},bridge:{accountRequest:async(operation,params)=>redactAccountResponse({...envelope(),extraRecords:extra,access_token:'synthetic-redaction'},operation,params)}});
+  const loaded=await desktop.play.load();assert.deepEqual(loaded.extraRecords,extra);assert.equal(loaded.access_token,undefined);
+});

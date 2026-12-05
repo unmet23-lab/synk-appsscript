@@ -12,7 +12,8 @@
 //                                                  // 측정 손님이 올 수 있는 날이면 칩을 하루 비운다(기획 4-4)
 //   onLearningEvent?(event)                        // 학습 기록 줄(도움, 답, 넘어감, 말하기, 쓰기)
 //   ready?(api)                                    // api = { abandonArrival(), setLang(lang), state() }. setLang은 바깥 앱이
-//                                                  // 언어를 바꿀 때 부르고, 카페는 그것을 pickLang으로 되돌려 알리지 않는다
+//                                                  // 언어를 바꿀 때 부르고, 카페는 그것을 pickLang으로 되돌려 알리지 않는다.
+//                                                  // 저장을 읽고 고친 뒤, 무엇이든 저장하기 전에 부른다(WORLD 앱이 계정에서 받은 판을 들였는지 본다, README)
 // }
 import { browserBackend, memoryBackend } from '../core/cafe-store.mjs';
 import { LANGS } from './cafe-i18n.mjs';

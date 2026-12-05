@@ -358,6 +358,7 @@ async function boot() {
   root.addEventListener('pointerdown', wake, { capture: true });
   root.addEventListener('keydown', wake, { capture: true });
 
+  // 바깥 앱은 여기서 읽은 판을 본다(계정에서 받은 판을 들였는지). 그래서 처음 저장(아래 save)보다 먼저 부른다.
   host.ready({
     abandonArrival: () => dispatch({ type: 'abandonArrival' }),
     setLang: (l) => setLang(l, 'host'),

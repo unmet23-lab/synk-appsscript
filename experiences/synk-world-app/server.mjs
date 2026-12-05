@@ -62,7 +62,7 @@ const server=http.createServer(async(req,res)=>{
    const tab=req.headers['x-synk-rehearsal-tab'];if(tab!==undefined&&(typeof tab!=='string'||!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(tab)))return json(res,400,{ok:false,error:{code:'REHEARSAL_TAB_INVALID'}});
    if(!['GET','POST','PUT'].includes(req.method))return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});
    if(req.method!=='GET'&&!req.headers['content-type']?.startsWith('application/json'))return json(res,415,{ok:false,error:{code:'JSON_REQUIRED'}});
-   const raw=req.method==='GET'?undefined:await body(req,url.pathname==='/api/world/life-progress'?600000:url.pathname==='/api/world/speaking'?2000000:['/api/world/rehearsal/trail','/api/world/rehearsal/trail-legacy'].includes(url.pathname)?262144:16384);const headers=new Headers(req.headers);
+   const raw=req.method==='GET'?undefined:await body(req,url.pathname==='/api/world/life-progress'?600000:url.pathname==='/api/world/cafe-record'?1200000:url.pathname==='/api/world/speaking'?2000000:['/api/world/rehearsal/trail','/api/world/rehearsal/trail-legacy'].includes(url.pathname)?262144:16384);const headers=new Headers(req.headers);
    const suffix=url.pathname.slice('/api/world/'.length);
    const request=new Request(`http://local/synk-world-v1/${suffix}${url.search}`,{method:req.method,headers,...(raw?{body:raw}:{})});
    if(suffix==='rehearsal/status'&&req.method==='GET'){let authenticated=false;try{identity(request);authenticated=true;}catch{}return json(res,200,{ok:true,authenticated,rehearsal:true,...(authenticated?{accessToken:requestToken(request)}:{})});}
@@ -85,6 +85,13 @@ const server=http.createServer(async(req,res)=>{
    if(suffix==='life-progress'){
     if(!['GET','POST'].includes(req.method))return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});
     if(req.method==='POST'){let command;try{command=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{ok:false,error:{code:'INVALID_JSON'}});}if(command.action!=='progress'||!Array.isArray(command.changes)||command.changes.some(change=>change.key!=='synk.life-korean.progress.v1'))return json(res,400,{ok:false,error:{code:'INVALID_PLAY_REQUEST'}});}
+    const reply=await lifeService(new Request('http://local/synk-play',{method:req.method,headers,...(raw?{body:raw}:{})}));res.writeHead(reply.status,Object.fromEntries([...reply.headers].filter(([name])=>!name.startsWith('access-control'))));res.end(await reply.text());return;
+   }
+   // 캠퍼스 카페 기록(12-05): 운영의 계정 통로(account.prepareCafeRecord)와 같은 synk-play 서비스로, 카페 열쇠 하나만 오간다(world-campus-cafe.mjs createCafeSync).
+   if(suffix==='cafe-record'){
+    if(!['GET','POST'].includes(req.method))return json(res,405,{ok:false,error:{code:'METHOD_NOT_ALLOWED'}});
+    if(!lifeService)return json(res,503,{ok:false,error:{code:'PLAY_UNAVAILABLE'}});
+    if(req.method==='POST'){let command;try{command=JSON.parse(raw.toString('utf8'));}catch{return json(res,400,{ok:false,error:{code:'INVALID_JSON'}});}if(command.action!=='progress'||!Array.isArray(command.changes)||command.changes.some(change=>change.key!=='synk.campusCafe.v1'))return json(res,400,{ok:false,error:{code:'INVALID_PLAY_REQUEST'}});}
     const reply=await lifeService(new Request('http://local/synk-play',{method:req.method,headers,...(raw?{body:raw}:{})}));res.writeHead(reply.status,Object.fromEntries([...reply.headers].filter(([name])=>!name.startsWith('access-control'))));res.end(await reply.text());return;
    }
    // 말하기 연습 시범(10-21): 리허설에서만. 기본은 꺼짐이고, 실제 모델은 SYNK_WORLD_SPEAKING_DEV=1일 때만 부른다(speaking-dev-host.mjs).
