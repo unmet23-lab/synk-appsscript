@@ -33,6 +33,10 @@
 #     걸린 항목은 그 시각이 든 컷의 숫자 「최종본」 줄에 붙고, 판목록 「도구」에 요약이, 출력 폴더 최종본검사.json에 원래 결과가 남는다.
 #     흐름 · 굳음 · 첫머리굳음 항목이 걸린 컷은 「살펴볼움직임」에 넣는다. 흐름 항목이 걸린 컷에는 흐름_<컷>.jpg(시간띠 — 띠 셋의 가운데 가로 줄을 1/24초마다 아래로 쌓음.
 #     세로로 곧은 줄은 멈춤, 기운 줄은 움직임)를 그 컷 그림에 더한다. 최종본검사를 못 돌리면 「못함」에 남는다.
+#   마감의 귀(tools/마감귀.js — 말 줄마다 빠르기 · 잘림 · 묻힘 · 먹먹함 · 원고 닮음을 재고 모델의 귀가 듣는다, 12-05 오리진 장 261205-전체-video-gate-hear-and-compare 2부)는
+#     설정(docs/마케팅/제작양식/영상양식/관문귀견줌.json · 환경 변수 SYNK_관문귀견줌으로 바꿈)의 「마감관문에서돌림」이 참일 때만 최종본검사와 함께 띄워 출력 폴더에
+#     귀.json을 받는다(마감귀가 제 기한 「기한초」를 넘기면 들은 것까지만 낸다). 판목록 「도구」에는 끝 코드와 줄 수만 싣는다 — 이 줄은 검수자 지시문과 결과.json에
+#     실리므로 들린 말 · 원고 글을 싣지 않는다. 못 띄우거나 귀.json을 못 받으면 「못함」에 남긴다. 거짓이거나 설정 파일이 없으면 판은 그 전과 글자까지 같다.
 #
 # 숫자 문턱(거르기용): 첫 장 dHash 거리 5 이하면 같은 시작 그림 의심(「이어찍기」 이웃은 뺌) · 같은 시간대 이웃 평균보다 밝기 30 · 붉푸 비 0.3 넘게
 #   다르면 튐(같은 장면 이웃끼리) · 사람 컷인데 얼굴 0 · 사람 없는 컷인데 얼굴 · 한 사람 컷에 얼굴 여럿 · 사람 움직임(컷 가운데 2.5초) 0.12 아래는 「살펴볼움직임」 —
@@ -86,6 +90,9 @@ def 컷표읽기():
 흐름항목 = {"흐름갈림", "멈췄다감", "제자리바퀴"}
 확인항목 = 흐름항목 | {"조용구간", "첫머리굳음", "말넘김"}   # 판목록 요약의 「확인」
 최종본시간 = 3600   # 3분 2000×550 편에서 흐름만 1~2분, 굳음(사람움직임 · rembg)까지 몇 분 — 관문 판의 다른 일과 함께 돈다
+마감귀도구 = 뿌리 / "tools" / "마감귀.js"
+귀설정기본 = 뿌리 / "docs" / "마케팅" / "제작양식" / "영상양식" / "관문귀견줌.json"
+귀여유초 = 300   # 마감귀는 제 기한(설정 「기한초」, 첫 값 15분)을 넘기면 들은 것까지만 내고 끝난다 — 그때 듣던 한 판(agy 한 번 최대 3분)과 쓰기를 기다린다
 YUNET = Path.home() / ".rembg" / "models" / "yunet" / "face_detection_yunet_2023mar.onnx"
 글꼴후보 = [Path("C:/Windows/Fonts/malgunbd.ttf"), Path("C:/Windows/Fonts/malgun.ttf"), Path("/usr/share/fonts/truetype/nanum/NanumGothicBold.ttf")]
 긴변, 화소 = 1568, 1_150_000
@@ -535,6 +542,59 @@ def 최종본받기(일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목�
                 "결과": str(결과파일.resolve())})
 
 
+def 귀설정읽기():
+    """관문귀견줌.json → (켬, 기한초, 경로, 못함 글|None). 파일이 없거나 「마감관문에서돌림」이 참이 아니면 켜지 않고 아무것도 남기지 않는다(판이 그 전과 글자까지 같다)."""
+    경로 = Path(os.environ.get("SYNK_관문귀견줌") or 귀설정기본)
+    try:
+        j = json.loads(경로.read_text(encoding="utf-8-sig"))
+    except FileNotFoundError:
+        return False, 0, 경로, None
+    except (OSError, ValueError) as e:
+        return False, 0, 경로, f"마감귀 설정을 못 읽어 귀를 띄우지 않음: {type(e).__name__}"
+    if not isinstance(j, dict) or j.get("마감관문에서돌림") is not True:
+        return False, 0, 경로, None
+    기한 = j.get("기한초")
+    기한 = float(기한) if isinstance(기한, (int, float)) and not isinstance(기한, bool) and 기한 > 0 else 900.0
+    return True, 기한, 경로, None
+
+
+def 귀띄우기(편, 최종, 출력, 설정, 기한, 못함, 컷표=None):
+    """마감귀를 최종본검사와 나란히 띄운다 → (일, 끝 시각) | None. 앞에 남은 귀.json은 지운다 — 이번 회차가 못 쓰면 옛 귀를 받지 않게.
+    컷표를 주면 귀도 그 표를 읽는다(이름이 컷표.json이 아닌 표로 관문을 돌려도 판과 귀가 같은 표를 본다)."""
+    (출력 / "귀.json").unlink(missing_ok=True)
+    try:
+        with open(출력 / "마감귀.오류.txt", "w", encoding="utf-8") as 오류:
+            일 = subprocess.Popen(["node", str(마감귀도구), str(편), "--영상", str(최종), "--출력", str(출력), "--설정", str(설정)]
+                                 + (["--컷표", str(컷표)] if 컷표 is not None else []),
+                                 stdout=subprocess.DEVNULL, stderr=오류)
+    except OSError as e:
+        못함.append(f"마감귀를 못 띄움: {type(e).__name__}")
+        return None
+    return 일, time.monotonic() + 기한 + 귀여유초
+
+
+def 귀받기(일, 끝시각, 출력, 도구, 못함):
+    """함께 돌린 마감귀의 귀.json에서 끝 코드와 줄 수만 「도구」 줄에 싣는다. 들린 말 · 원고 글 · 모델이 적은 까닭은 귀.json(판/, 올라가지 않음)에만 남는다."""
+    try:
+        코드 = 일.wait(timeout=max(0.0, 끝시각 - time.monotonic()))
+    except subprocess.TimeoutExpired:
+        일.kill()
+        일.wait()
+        못함.append("마감귀가 제 기한과 여유를 넘겨 멈춤 — 귀.json을 못 받음")
+        도구.append({"이름": "마감귀", "끝코드": None, "요약": "시간 넘김 — 못 받음"})
+        return
+    try:
+        수 = json.loads((출력 / "귀.json").read_text(encoding="utf-8"))["수"]
+        셈 = {k: int(수.get(k) or 0) for k in ("줄", "걸림", "다시재지못함", "확인", "다시듣지못함", "참고", "못맞춤", "못들음")}
+    except (OSError, ValueError, KeyError, TypeError, AttributeError):
+        못함.append(f"마감귀 결과(귀.json)를 못 받음(끝 코드 {코드}) — 출력 폴더 마감귀.오류.txt를 본다")
+        도구.append({"이름": "마감귀", "끝코드": 코드, "요약": "결과 없음"})
+        return
+    도구.append({"이름": "마감귀", "끝코드": 코드,
+               "요약": f"줄 {셈['줄']} · 걸림 {셈['걸림'] + 셈['다시재지못함']} · 확인 {셈['확인'] + 셈['다시듣지못함']} · 참고 {셈['참고']}"
+                      f" · 못 맞춤 {셈['못맞춤']} · 못 들음 {셈['못들음']}"})
+
+
 def main(argv):
     with tempfile.TemporaryDirectory(prefix="synk-cut-gate-") as 사본폴더:
         return 판만들기(argv, Path(사본폴더))
@@ -614,6 +674,13 @@ def 판만들기(argv, 사본폴더):
                                         stdout=나감, stderr=오류)
         except OSError as e:
             못함.append(f"최종본검사를 못 띄움: {e}")
+    귀일 = None
+    if o.관문 == "마감":   # 마감의 귀 — 설정의 「마감관문에서돌림」이 참일 때만 띄운다(거짓이면 아무것도 쓰지 않는다)
+        귀켬, 귀기한, 귀설정, 귀탈 = 귀설정읽기()
+        if 귀탈:
+            못함.append(귀탈)
+        if 귀켬:
+            귀일 = 귀띄우기(편, 최종, 출력, 귀설정, 귀기한, 못함, 컷표=컷표)
     줄 = {c: 읽은.토막(c)[0] for c in 읽은.컷들}   # 컷의 장면 · 시각은 첫 토막에서
     순서 = [str(x.get("cut")) for x in detail]
     토막줄 = {c: [(i, d) for i, d in enumerate(detail) if str(d.get("cut")) == c] for c in 읽은.컷들}
@@ -759,6 +826,8 @@ def 판만들기(argv, 사본폴더):
                 print(f"최종 영상을 못 읽음: {최종}", file=sys.stderr)
                 if 최종본일 is not None:
                     최종본일.kill()
+                if 귀일 is not None:
+                    귀일[0].kill()
                 return 1
             크기 = 뽑을크기(w, h)
             비 = 크기[0] / 크기[1]
@@ -960,6 +1029,8 @@ def 판만들기(argv, 사본폴더):
         도구.append({"이름": "사람움직임", "끝코드": 0, "요약": f"사람 컷 {len(사람컷)} · 살펴볼 {len(살펴볼)}(0.12 아래 · 굳음 · 극접사 · 못 잼)"})
         if 최종본일 is not None:
             최종본받기(최종본일, 출력, 최종, 표, 순서, 숫자, 살펴볼, 컷목록, 편항목, 도구, 못함)
+        if 귀일 is not None:
+            귀받기(*귀일, 출력, 도구, 못함)
 
     # ── 쓰기 ──
     if o.관문 == "굽기전" and 검수폴더 is not None:   # 관문결과검사(내기 도구)가 이 파일만 읽어 낼 1_시작과 견준다 — 결과.json과 함께 올라간다(.gitignore는 판/만 뺀다)

@@ -1,0 +1,1170 @@
+'use strict';
+// 마감의 귀(tools/마감귀.js, 12-05) — 장 docs/오리진/판/261205-전체-video-gate-hear-and-compare.md 「시험 계획」의 마감귀 줄을 갈래마다 하나 이상 시험한다.
+// 듣는 쪽(agy) · 받아쓰기 · 정렬기 · 본보기 창고는 모두 넣어 주는 가짜이고, 소리는 지어낸 파형(220Hz와 3kHz 화음)이다.
+// 실제 원고 · 장면 · 본보기 창고 · 귀 캐시는 쓰지 않는다 — 캐시 · 출력 · agy 설정은 모두 임시 폴더다.
+// 소리 파일을 실제로 풀고 자르고 망가뜨리는 길은 ffmpeg가 있을 때만 돈다(CI에는 있다).
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const 귀 = require('../tools/마감귀.js');
+
+const 뿌리 = path.join(__dirname, '..');
+const 기본설정글 = fs.readFileSync(귀.기본설정, 'utf8');
+const ffmpeg필요 = { skip: 귀.ffmpeg있나() ? false : 'ffmpeg가 없다' };
+const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+const 정리글 = (s) => String(s || '').replace(/[^가-힣A-Za-z0-9]/g, '').toLowerCase();
+const 줄이름 = (컷, 글, n = 1) => `귀-${컷 || '컷없음'}-${sha(정리글(글)).slice(0, 6)}-${n}`;
+const 기본계정 = Object.freeze({ 이름: '기본', 집: null });
+const 가까움 = (실제, 기대, 틈, 글) => assert.ok(Math.abs(실제 - 기대) <= 틈, `${글 || ''} ${실제} ≈ ${기대} ± ${틈}`);
+
+// 이 파일 동안 귀 캐시 · agy 설정 · 계정 기억을 임시 자리로 돌린다(이 PC의 실제 캐시와 설정을 읽거나 고치지 않는다)
+const 바깥 = fs.mkdtempSync(path.join(os.tmpdir(), '마감귀-환경-'));
+const 환경이름 = ['SYNK_마감귀캐시', 'SYNK_AGY_SETTINGS', 'SYNK_AGY_ACCOUNTS_CACHE', 'SYNK_AGY_BIN', 'SYNK_AGY_ACCOUNT', 'SYNK_AGY_ACCOUNTS_DIR', 'SYNK_AGY_SINGLE_ACCOUNT'];
+const 옛환경 = Object.fromEntries(환경이름.map((k) => [k, process.env[k]]));
+const agy설정 = path.join(바깥, 'agy-settings.json');
+test.before(() => {
+  process.env.SYNK_마감귀캐시 = path.join(바깥, '캐시-기본');
+  fs.writeFileSync(agy설정, '{}');
+  process.env.SYNK_AGY_SETTINGS = agy설정;
+  process.env.SYNK_AGY_ACCOUNTS_CACHE = path.join(바깥, 'accounts.json');
+  for (const k of ['SYNK_AGY_BIN', 'SYNK_AGY_ACCOUNT', 'SYNK_AGY_ACCOUNTS_DIR', 'SYNK_AGY_SINGLE_ACCOUNT']) delete process.env[k];
+});
+test.after(() => {
+  for (const [k, v] of Object.entries(옛환경)) { if (v === undefined) delete process.env[k]; else process.env[k] = v; }
+  fs.rmSync(바깥, { recursive: true, force: true });
+});
+test.beforeEach(() => fs.writeFileSync(agy설정, '{}'));
+
+function 임시(t, 머리 = '마감귀-') {
+  const d = fs.mkdtempSync(path.join(os.tmpdir(), 머리));
+  t.after(() => fs.rmSync(d, { recursive: true, force: true }));
+  return d;
+}
+
+// 기본 설정(관문귀견줌.json)을 고쳐 임시 파일로 쓴다
+function 설정짓기(t, 고침 = () => {}) {
+  const s = JSON.parse(기본설정글);
+  고침(s);
+  const f = path.join(임시(t, '마감귀-설정-'), '설정.json');
+  fs.writeFileSync(f, JSON.stringify(s));
+  return f;
+}
+const 귀켬 = (s, 갈래 = ['억양', '또렷함']) => { for (const g of 갈래) s.모델의귀.갈래[g].세기 = '확인'; };
+const 빠르기걸림 = (s, 위 = 3, 세기 = '걸림') => { s.기계값.빠르기.문턱 = { 아래: null, 위 }; s.기계값.빠르기.세기 = 세기; };
+
+/* 지어낸 소리 — 말 구간마다 220Hz + 3kHz 화음(4Hz로 오르내림), 그 밖은 아주 작은 바탕 소리(바탕을 키우면 곡이 큰 자리, 높은띠 0이면 먹먹한 목소리) */
+function 파형(율, 길이초, 말들, { 바탕 = 0.002, 높은띠 = 1, 말크기 = 0.3 } = {}) {
+  const n = Math.round(율 * 길이초);
+  const x = new Float32Array(n);
+  let s = 12345;
+  const 난 = () => { s = (s * 1103515245 + 12345) & 0x7fffffff; return s / 0x7fffffff - 0.5; };
+  for (let i = 0; i < n; i += 1) x[i] = 바탕 * 난() * 2;
+  for (const [a, e] of 말들) {
+    for (let i = Math.round(a * 율); i < Math.min(n, Math.round(e * 율)); i += 1) {
+      const tt = i / 율;
+      const 봉 = 0.6 + 0.4 * Math.sin(2 * Math.PI * 4 * tt);
+      x[i] += 말크기 * 봉 * (0.6 * Math.sin(2 * Math.PI * 220 * tt) + 0.4 * 높은띠 * Math.sin(2 * Math.PI * 3000 * tt));
+    }
+  }
+  return x;
+}
+const 낱말짓기 = (글, a, e) => {
+  const w = String(글).split(/\s+/).filter(Boolean);
+  return w.map((x, i) => [x, +(a + ((e - a) * i) / w.length).toFixed(3), +(a + ((e - a) * (i + 1)) / w.length).toFixed(3)]);
+};
+
+/* 지어낸 편 하나. 줄들: [{ 컷, 글, 시작, 끝, 들림?(false면 받아쓰기에 없음), 들은글?(받아쓰기가 다르게 적음) }] — 소리에는 모든 줄의 말이 있다.
+ * deps: 풀기(최종본이면 지어낸 파형, 다른 wav는 그 길이의 말소리) · 받아쓰기(줄마다 한 토막, 낱말은 구간에 고르게) ·
+ * 정렬기(조각 wav의 길이를 쌓아 조각마다 그 안의 줄 낱말을 조각 기준 시각으로, 정렬고침(줄) → [시작, 끝]으로 바꿀 수 있다) */
+function 편짓기(t, { 줄들, 길이초 = 10, 컷표 = null, 바탕 = 0.002, 정렬고침 = null, 정렬없음 = false, 정렬던짐 = false, 받아쓰기토막 = null } = {}) {
+  const 편 = path.join(임시(t, '마감귀-편-'), '시험편');
+  fs.mkdirSync(편, { recursive: true });
+  if (컷표) fs.writeFileSync(path.join(편, '컷표.json'), JSON.stringify(컷표));
+  const 영상 = path.join(편, '최종.mp4');
+  fs.writeFileSync(영상, `가짜 최종본 ${crypto.randomUUID()}`);
+  const 말들 = 줄들.map((z) => [z.시작, z.끝]);
+  const 기록 = { 풀기: [], 받아쓰기: [], 정렬기: [] };
+  const 풀기 = (파일, 율) => {
+    기록.풀기.push([path.basename(파일), 율]);
+    if (path.resolve(파일) === path.resolve(영상)) return 파형(율, 길이초, 말들, { 바탕 });
+    const L = 귀.wav길이(파일);
+    return L == null ? new Float32Array(0) : 파형(율, L, [[0, L]]);
+  };
+  const 토막 = 받아쓰기토막 || 줄들.filter((z) => z.들림 !== false).map((z) => {
+    const 글 = z.들은글 ?? z.글;
+    return { 글, 시작: z.시작, 끝: z.끝, 낱말: 낱말짓기(글, z.시작, z.끝) };
+  });
+  const 받아쓰기 = async (arg) => { 기록.받아쓰기.push(arg); return { 토막 }; };
+  const 정렬기 = async ({ 조각 }) => {
+    기록.정렬기.push(조각.map((c) => ({ 글: c.글, 언어: c.언어, 길이: 귀.wav길이(c.소리) })));
+    if (정렬던짐) throw new Error('정렬기 모델을 못 읽었다');
+    if (정렬없음) return { 정렬: null, 정렬까닭: '정렬기가 안 깔렸다' };
+    let 앞 = 0;
+    return {
+      정렬모델: '가짜 정렬기',
+      정렬: 조각.map((c) => {
+        const L = 귀.wav길이(c.소리);
+        const 낱말 = [];
+        for (const z of 줄들) {
+          if (z.시작 >= 앞 - 1e-3 && z.시작 < 앞 + L && c.글.includes(z.글)) {
+            const [a, e] = 정렬고침 ? 정렬고침(z) : [z.시작, z.끝];
+            낱말.push(...낱말짓기(z.글, a - 앞, e - 앞));
+          }
+        }
+        앞 += L;
+        return 낱말;
+      }),
+    };
+  };
+  return { 편, 영상, 기록, deps: { 풀기, 받아쓰기, 정렬기 } };
+}
+
+/* 지어낸 본보기 창고(관문본보기.js의 고르기 · 편표식 약속 그대로) — 좋음 둘(1초) · 나쁨 하나(0.7초, 크기로 가린다) */
+function 본보기짓기(t, { ok = true, 묶음지문 = '묶음-가' } = {}) {
+  const d = 임시(t, '마감귀-본보기-');
+  const 파일 = (n, L) => { const f = path.join(d, `${n}.wav`); 귀.wav쓰기(f, 파형(16000, L, [[0.1, L - 0.1]]), 16000); return f; };
+  const 좋음 = [{ 번호: 'g1', 파일: 파일('g1', 1), 지문: 'g1지문' }, { 번호: 'g2', 파일: 파일('g2', 1), 지문: 'g2지문' }];
+  const 나쁨 = [{ 번호: 'b1', 파일: 파일('b1', 0.7), 지문: 'b1지문', 흠갈래: '먹먹함', 만든것: true }];
+  const 받은 = [];
+  return {
+    받은, 나쁨크기: fs.statSync(나쁨[0].파일).size,
+    고르기: (opts) => { 받은.push(opts); return ok ? { ok: true, 좋음, 나쁨, 묶음지문, 공통씀: false } : { ok: false, 까닭: '말소리 칸에 본보기가 모자란다' }; },
+    편표식: (p) => sha(path.basename(String(p))).slice(0, 12),
+  };
+}
+
+/* 한판듣기와 같은 꼴의 가짜 듣기 — items를 salt로 섞어 clip_N 이름을 붙이고 파일마다 답한다. 대상의 들린말은 그 줄의 글(글들에서 지문으로 찾는다).
+ * 답하기(fileMap 칸, 부름) → 바꿀 칸(null이면 그 파일을 답에서 뺀다). 본보기는 기본으로 좋음 통과 · 나쁨 불합격. 오류를 주면 { error }. */
+function 듣기짓기(글들 = [], { 답하기 = () => ({}), 오류 = null, 덧답 = null, 뒤 = null } = {}) {
+  const 지문표 = new Map(글들.map((g) => [sha(정리글(g)).slice(0, 6), g]));
+  const 받은 = [];
+  const fn = async ({ items, salt, 지시문짓기, 답틀 }) => {
+    const 차례 = [...items].sort((a, b) => (sha(`${salt}\n${a.id}`) < sha(`${salt}\n${b.id}`) ? -1 : 1));
+    const fileMap = {};
+    차례.forEach((x, i) => { fileMap[`clip_${i + 1}.wav`] = { id: x.id, rel: x.rel, ...(x.ref ? { ref: true, expect: x.expect } : {}) }; });
+    const 부름 = { items, salt, fileMap, 지시: 지시문짓기({ names: Object.keys(fileMap), 기준섞임: items.some((x) => x.ref) }), 답틀, 번째: 받은.length + 1 };
+    받은.push(부름);
+    if (뒤) 뒤(부름);
+    if (오류) return { error: 오류 };
+    const 결과 = [];
+    for (const [파일, x] of Object.entries(fileMap)) {
+      const 글 = x.ref ? '본보기 말' : 지문표.get(String(x.id).split('-')[2]) || '';
+      const 기본 = { 파일, 들린말: 글, 말투: /[?？]\s*$/.test(글) ? '물음' : '평서', 기분: '차분', 자연스러움: '자연스러움', 어색한자리: '', 또렷함: '또렷함', 판정: x.ref && x.expect === 'broken' ? '불합격' : '통과', 까닭: '모델이 적은 까닭 글' };
+      const 고침 = 답하기(x, 부름);
+      if (고침 === null) continue;
+      결과.push({ ...기본, ...고침 });
+    }
+    if (덧답) 결과.push(...덧답(부름));
+    return { 결과, fileMap };
+  };
+  return { fn, 받은, 대상들: () => 받은.map((b) => b.items.filter((x) => !x.ref).map((x) => x.id)) };
+}
+
+/* 재기 한 번. 듣기 · 본보기를 주지 않으면 부르면 던지는 가짜를 넣는다 — 시험이 실제 agy나 실제 창고(관문본보기.js)에 닿지 않게 */
+async function 재어(t, 짓은, { 설정 = null, 듣기 = null, 본보기 = null, 출력 = null, 캐시, 귀없이 = false, 줄파일 = null, 자막 = null, 덧deps = {} } = {}) {
+  const 막은듣기 = async () => { throw new Error('시험이 듣기를 넣지 않았다'); };
+  const 막은본보기 = { 고르기: () => ({ ok: false, 까닭: '시험이 본보기를 넣지 않았다' }), 편표식: () => '시험편표식0000' };
+  return 귀.재기({
+    편: 짓은.편, 영상: 짓은.영상, 출력, 설정파일: 설정, 귀없이, 자막, 줄파일, 캐시: 캐시 === undefined ? 임시(t, '마감귀-캐시-') : 캐시,
+    deps: { ...짓은.deps, 본보기: 본보기 || 막은본보기, ...(덧deps.runAgy ? {} : { 듣기: 듣기 ? 듣기.fn || 듣기 : 막은듣기 }), ...덧deps },
+  });
+}
+const 줄찾기 = (r, 이름) => r.귀.줄.find((z) => z.이름 === 이름);
+
+// 시험 편의 기본 줄 넷(지어낸 대사)과 컷 둘(0~5초 · 5~10초)
+const 줄넷 = Object.freeze([
+  { 컷: 'C1', 글: '오늘 저녁 뭐 먹을까', 시작: 1.0, 끝: 2.6 },
+  { 컷: 'C1', 글: '김치찌개 어때요', 시작: 3.0, 끝: 4.2 },
+  { 컷: 'C2', 글: '좋아 바로 가자', 시작: 6.0, 끝: 7.2 },
+  { 컷: 'C2', 글: '내일은 비가 온대요', 시작: 8.0, 끝: 9.4 },
+]);
+const 글넷 = 줄넷.map((z) => z.글);
+const 이름넷 = 줄넷.map((z) => 줄이름(z.컷, z.글));
+const 컷둘 = [{ cut: 'C1', t: 0, dur: 5 }, { cut: 'C2', t: 5, dur: 5 }];
+const 원고표 = (줄들, detail = 컷둘, 덧 = {}) => ({ detail, 소리: { 원고: 줄들.map((z) => [z.컷, z.시작, z.글]), ...덧 } });
+
+// 앞 회차의 귀결과.json을 편의 검수 폴더에 둔다
+function 앞회차쓰기(편, 줄, 폴더 = '마감_20261201-0900') {
+  const d = path.join(편, '검수', 폴더);
+  fs.mkdirSync(d, { recursive: true });
+  fs.writeFileSync(path.join(d, '귀결과.json'), JSON.stringify({ 판: 1, 최종: { 이름: '최종.mp4' }, 줄 }));
+}
+const 지금판 = (편) => path.join(편, '검수', '마감_20261205-1200', '판');
+
+/* ───────── 설정 · 세기 ───────── */
+
+test('설정 첫 값 — 기계 값은 모두 보이기만(문턱 빔 · 잰 편 0 · 「재기 전」), 모델의 귀 갈래는 끔, 마감관문에서돌림 거짓, 견줌 두 칸은 끔(「짓기 전」), 고칠 곳 · 고칠 법이 있다', () => {
+  const s = 귀.설정읽기();
+  assert.equal(s.마감관문에서돌림, false);
+  for (const [k, x] of Object.entries(s.기계값)) {
+    assert.equal(x.세기, '보이기만', k);
+    assert.deepEqual(x.문턱, { 아래: null, 위: null }, k);
+    assert.equal(x.잰편수, 0, k);
+    assert.equal(x.까닭, '재기 전', k);
+    assert.ok(x.고칠곳 && x.고칠법, k);
+  }
+  assert.deepEqual(Object.keys(s.기계값).sort(), ['대역', '닮음', '말끝잘림', '빠르기', '첫머리잘림', '크기차', '편빠르기'].sort());
+  for (const [k, x] of Object.entries(s.모델의귀.갈래)) { assert.equal(x.세기, '끔', k); assert.ok(x.고칠법, k); }
+  assert.deepEqual(Object.keys(s.모델의귀.갈래).sort(), ['또렷함', '억양']);
+  assert.ok(Array.isArray(s.섞기전목소리.통파일) && Array.isArray(s.섞기전목소리.줄파일));
+  for (const k of ['감정자리', '겉의결']) { assert.equal(s.견줌[k].상태, '끔'); assert.equal(s.견줌[k].까닭, '짓기 전'); }
+  assert.match(s.기계값.빠르기.고칠법, /새로 읽힌다/);
+  assert.match(s.기계값.크기차.고칠법, /섞음/);
+});
+
+test('세기 — 기계 값 항목마다 문턱 아래 · 위 밖이면 그 세기(걸림 · 확인)로 걸고 안이면 걸지 않으며, 보이기만은 숫자만 · 끔은 보이지도 않고, 문턱 없는 걸림은 보이기만으로 읽고 알린다', (t) => {
+  const 설정 = JSON.parse(기본설정글);
+  const 문턱 = { 빠르기: { 아래: 3, 위: 7 }, 첫머리잘림: { 위: 0.5 }, 말끝잘림: { 위: 0.5 }, 크기차: { 아래: 6 }, 대역: { 아래: -12 }, 닮음: { 아래: 0.8 }, 편빠르기: { 아래: 3.5, 위: 6.5 } };
+  const 안 = { 빠르기: 5, 첫머리잘림: 0, 말끝잘림: 0, 크기차: 15, 대역: -3, 닮음: 0.95, 편빠르기: 5 };
+  const 밖 = { 빠르기: [8.2, '위'], 첫머리잘림: [1, '위'], 말끝잘림: [1, '위'], 크기차: [2, '아래'], 대역: [-18, '아래'], 닮음: [0.5, '아래'], 편빠르기: [3, '아래'] };
+  for (const 세기 of ['걸림', '확인']) {
+    for (const [k, x] of Object.entries(문턱)) { 설정.기계값[k].세기 = 세기; 설정.기계값[k].문턱 = { 아래: null, 위: null, ...x }; }
+    for (const k of Object.keys(문턱)) {
+      const 안매김 = 귀.세기매기기({ [k]: 안[k] }, 설정);
+      assert.deepEqual(안매김.걸린, [], `${k} ${세기} 문턱 안`);
+      assert.deepEqual(안매김.보인[k], { 값: 안[k], 세기 });
+      const m = 귀.세기매기기({ [k]: 밖[k][0] }, 설정);
+      assert.equal(m.걸린.length, 1, `${k} ${세기} 문턱 밖`);
+      assert.deepEqual([m.걸린[0].항목, m.걸린[0].값, m.걸린[0].세기, m.걸린[0].쪽], [k, 밖[k][0], 세기, 밖[k][1]]);
+      assert.equal(m.걸린[0].고칠법, 설정.기계값[k].고칠법);
+      assert.equal(m.걸린[0].고칠곳, 설정.기계값[k].고칠곳);
+    }
+  }
+  assert.equal(귀.세기매기기({ 빠르기: 2.5 }, 설정).걸린[0].쪽, '아래', '빠르기는 느린 쪽도 건다');
+  assert.deepEqual(귀.세기매기기({ 빠르기: null }, 설정).걸린, [], '재지 못한 값은 걸지 않는다');
+  // 편이 보이기만으로 내려가면 문턱 밖이어도 숫자만
+  const 내림 = 귀.세기매기기({ 빠르기: 8.2 }, 설정, { 보이기만: true });
+  assert.deepEqual([내림.걸린, 내림.보인.빠르기], [[], { 값: 8.2, 세기: '보이기만' }]);
+  설정.기계값.빠르기.세기 = '보이기만';
+  assert.deepEqual(귀.세기매기기({ 빠르기: 8.2 }, 설정).걸린, []);
+  assert.deepEqual(귀.세기매기기({ 빠르기: 8.2 }, 설정).보인.빠르기, { 값: 8.2, 세기: '보이기만' });
+  설정.기계값.빠르기.세기 = '끔';
+  assert.deepEqual(귀.세기매기기({ 빠르기: 8.2 }, 설정), { 걸린: [], 보인: {}, 알림: [] });
+  설정.기계값.빠르기 = { ...설정.기계값.빠르기, 세기: '걸림', 문턱: { 아래: null, 위: null } };
+  const 빈문턱 = 귀.세기매기기({ 빠르기: 99 }, 설정);
+  assert.deepEqual(빈문턱.걸린, []);
+  assert.equal(빈문턱.보인.빠르기.세기, '보이기만');
+  assert.match(빈문턱.알림[0], /빠르기: 문턱 없이 세기만 「걸림」이라 보이기만으로 읽었다/);
+  // 설정 꼴이 틀리면 읽지 않는다
+  const 틀린 = path.join(임시(t), '틀린.json');
+  fs.writeFileSync(틀린, JSON.stringify({ ...JSON.parse(기본설정글), 기계값: { 빠르기: { 세기: '세게' } } }));
+  assert.throws(() => 귀.설정읽기(틀린), /세기는 걸림 · 확인 · 보이기만 · 끔/);
+});
+
+test('기계 값 — 빠르기는 음절/초, 곡이 크면 크기차가 작고, 2~5kHz가 빠지면 대역이 작고, 경계에 붙어 말이 큰 채 시작하거나 첫 낱말이 받아쓰기에 없으면 첫머리 잘림, 닮음은 원고와 받아 적은 글', () => {
+  const 율 = 16000;
+  const 줄들 = [{ 이름: 'a', 글: '오늘 저녁 뭐 먹을까', 시작: 1, 끝: 2.6 }, { 이름: 'b', 글: '김치찌개 어때요', 시작: 3.5, 끝: 5 }];
+  const 낱말들 = [['오늘', 1, 1.4], ['저녁', 1.4, 1.8], ['뭐', 1.8, 2.1], ['먹을까', 2.1, 2.6], ['김치찌개', 3.5, 4.3], ['어때요', 4.3, 5]];
+  const 말 = [[1, 2.6], [3.5, 5]];
+  const 맑은 = 귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, 줄들, { 낱말들 });
+  assert.equal(맑은[0].이름, 'a');
+  assert.equal(맑은[0].값.빠르기, 5, '8음절 / 1.6초');
+  assert.equal(맑은[1].값.빠르기, 4.67, '7음절 / 1.5초');
+  assert.deepEqual([맑은[0].값.첫머리잘림, 맑은[0].값.말끝잘림, 맑은[1].값.첫머리잘림], [0, 0, 0]);
+  assert.equal(맑은[0].값.닮음, 1);
+  assert.equal(맑은[0].들은글, '오늘저녁뭐먹을까');
+  assert.ok(맑은[0].값.크기차 > 30, `조용한 바탕 위 말 ${맑은[0].값.크기차}`);
+  가까움(맑은[0].값.대역, -3.5, 1.5, '220Hz 0.6 · 3kHz 0.4 화음');
+  // 곡이 크면 크기차가 작다
+  const 시끄러운 = 귀.기계값재기({ 표본: 파형(율, 6, 말, { 바탕: 0.25 }), 율 }, 줄들, { 낱말들 });
+  assert.ok(시끄러운[0].값.크기차 < 10 && 시끄러운[0].값.크기차 < 맑은[0].값.크기차 - 20, `곡에 묻힌 말 ${시끄러운[0].값.크기차}`);
+  // 먹먹하면 대역이 작다
+  const 먹먹 = 귀.기계값재기({ 표본: 파형(율, 6, 말, { 높은띠: 0 }), 율 }, 줄들, { 낱말들 });
+  assert.ok(먹먹[0].값.대역 < 맑은[0].값.대역 - 20, `먹먹한 말 ${먹먹[0].값.대역}`);
+  // 잘림 — 컷 경계(3.5초)에 붙어 말이 큰 채 시작하면 첫머리, 첫 낱말이 받아쓰기에 없으면 첫머리, 끝 낱말이 없으면 말끝
+  const 경계 = 귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, 줄들, { 낱말들, 경계들: [3.5] });
+  assert.equal(경계[1].값.첫머리잘림, 1);
+  assert.deepEqual(경계[1].잘림근거, ['첫머리: 시작이 소리 토막 경계에 붙어 있다']);
+  assert.equal(경계[0].값.첫머리잘림, 0, '경계에서 먼 줄은 그대로');
+  const 빠짐 = 귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, [{ ...줄들[0], 첫낱말빠짐: true, 끝낱말빠짐: true }], { 낱말들 });
+  assert.deepEqual([빠짐[0].값.첫머리잘림, 빠짐[0].값.말끝잘림], [1, 1]);
+  assert.deepEqual(빠짐[0].잘림근거, ['첫머리: 첫 낱말이 받아쓰기에 없다', '말끝: 끝 낱말이 받아쓰기에 없다']);
+  // 원고가 없는 편(받아 적은 글로 얻은 줄)은 닮음과 낱말 빠짐을 재지 않는다
+  const 원고없음 = 귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, [{ ...줄들[0], 첫낱말빠짐: true }], { 낱말들, 원고있음: false });
+  assert.deepEqual([원고없음[0].값.닮음, 원고없음[0].값.첫머리잘림], [null, 0]);
+  // 원고와 다르게 들리면 닮음이 작다 · 받아쓰기가 없으면 닮음은 null · 숫자는 한자어 · 고유어 읽기로도 견준다
+  const 다른 = 귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, [줄들[0]], { 낱말들: [['오늘', 1, 1.4], ['저녁은', 1.4, 1.9], ['안', 1.9, 2.1], ['먹어', 2.1, 2.6]] });
+  assert.ok(다른[0].값.닮음 < 0.8, String(다른[0].값.닮음));
+  assert.equal(귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, [줄들[0]])[0].값.닮음, null);
+  assert.equal(귀.닮음셈('10시에 만나', '열시에 만나'), 1, '고유어 읽기');
+  assert.equal(귀.닮음셈('2층으로 가요', '이층으로 가요'), 1, '한자어 읽기');
+  // 구간이 없는 줄은 값이 모두 null
+  assert.deepEqual(Object.values(귀.기계값재기({ 표본: 파형(율, 6, 말), 율 }, [{ 이름: 'x', 글: '가나', 시작: null, 끝: null }])[0].값), [null, null, null, null, null, null]);
+});
+
+/* ───────── 줄 얻기 ───────── */
+
+test('줄 얻기 — 컷표 원고 → 소리.줄파일 → 「소리」 칸 따옴표 대사 → 받아쓰기 차례로 처음 있는 길을 쓰고, 못 읽은 줄파일은 알리고 다음 길로 간다', (t) => {
+  const 편 = 임시(t);
+  fs.mkdirSync(path.join(편, 'vo'));
+  fs.writeFileSync(path.join(편, 'vo', '줄.txt'), '# 주석 줄\n첫째 줄 대사\n\n둘째 줄 대사\n');
+  const 표 = {
+    detail: [{ cut: 'C1', t: 0, dur: 5, 소리: '몽글이 「오늘 뭐 해?」라고 묻고 「흠」 하고 웃는다' }, { cut: 'C2', t: 5, dur: 5, 소리: '바람 소리만' }],
+    소리: { 원고: [['C1', 1.0, '원고 첫 줄'], { 컷: 'C2', 글: '원고 둘째 줄' }, ['C2', '  ']], 줄파일: 'vo/줄.txt' },
+  };
+  let r = 귀.줄얻기({ 표, 편 });
+  assert.equal(r.길, '원고');
+  assert.deepEqual(r.줄.map((z) => [z.컷, z.글]), [['C1', '원고 첫 줄'], ['C2', '원고 둘째 줄']], '[컷, 초…, 글]과 {컷, 글} 둘 다, 빈 글은 뺀다');
+  delete 표.소리.원고;
+  r = 귀.줄얻기({ 표, 편 });
+  assert.equal(r.길, '줄파일');
+  assert.deepEqual(r.줄.map((z) => [z.컷, z.글]), [[null, '첫째 줄 대사'], [null, '둘째 줄 대사']]);
+  표.소리.줄파일 = 'vo/없는.txt';
+  r = 귀.줄얻기({ 표, 편 });
+  assert.equal(r.길, '따옴표');
+  assert.match(r.알림.join(' '), /소리\.줄파일을 못 읽었다/);
+  assert.deepEqual(r.줄.map((z) => [z.컷, z.글]), [['C1', '오늘 뭐 해?']], '「흠」 같은 감탄은 대사가 아니다');
+  delete 표.소리.줄파일;
+  표.detail[0].소리 = '바람 소리만';
+  r = 귀.줄얻기({ 표, 편 });
+  assert.deepEqual([r.길, r.줄], ['받아쓰기', []]);
+  assert.equal(귀.줄얻기({}).길, '받아쓰기', '컷표가 없어도 받아쓰기 길');
+  // 줄파일의 꼴 — .json(글 목록 · {글, 컷}) · .srt
+  const j = path.join(편, '줄.json');
+  fs.writeFileSync(j, JSON.stringify([{ 글: '가 나', 컷: 'C1' }, '다 라', { text: '마 바' }, '']));
+  assert.deepEqual(귀.줄파일읽기(j).map((z) => [z.컷, z.글]), [['C1', '가 나'], [null, '다 라'], [null, '마 바']]);
+  const srt = path.join(편, '자막.srt');
+  fs.writeFileSync(srt, '1\n00:00:01,000 --> 00:00:02,500\n<i>첫 자막</i>\n\n2\n00:00:03,000 --> 00:00:04,000\n둘째\n자막\n');
+  assert.deepEqual(귀.줄파일읽기(srt), [{ 글: '첫 자막', 컷: null, 힌트: [1, 2.5] }, { 글: '둘째 자막', 컷: null, 힌트: [3, 4] }]);
+});
+
+test('인자 줄 — --자막 · --줄로 준 줄이 컷표 원고보다 먼저이고(컷표는 고치지 않는다), 둘을 함께 주면 사용법 오류(3)', async (t) => {
+  const 편 = 임시(t);
+  const 줄 = path.join(편, '줄.txt');
+  fs.writeFileSync(줄, '인자로 준 줄\n');
+  const srt = path.join(편, '자막.srt');
+  fs.writeFileSync(srt, '1\n00:00:01,000 --> 00:00:02,000\n자막 줄\n');
+  const 표 = 원고표(줄넷);
+  assert.equal(귀.줄얻기({ 표, 편, 자막: srt }).길, '인자 --자막');
+  assert.deepEqual(귀.줄얻기({ 표, 편, 줄파일: 줄 }).줄.map((z) => z.글), ['인자로 준 줄']);
+  // 재기에서도 — 컷표 원고가 있는 편을 --줄로 잰다
+  const 짓은 = 편짓기(t, { 줄들: 줄넷.slice(0, 2), 컷표: 원고표([{ 컷: 'C1', 글: '컷표 원고만의 줄', 시작: 1 }]) });
+  const 줄파일 = path.join(임시(t), '줄.txt');
+  fs.writeFileSync(줄파일, 글넷.slice(0, 2).join('\n'));
+  const 컷표전 = fs.readFileSync(path.join(짓은.편, '컷표.json'), 'utf8');
+  const r = await 재어(t, 짓은, { 줄파일 });
+  assert.equal(r.귀.줄얻은길, '인자 --줄');
+  assert.deepEqual(r.귀.줄.map((z) => z.글), 글넷.slice(0, 2));
+  assert.equal(fs.readFileSync(path.join(짓은.편, '컷표.json'), 'utf8'), 컷표전);
+  // 명령 — --자막과 --줄을 함께 주면 3
+  const 옛 = console.error; console.error = () => {};
+  try {
+    assert.equal(await 귀.main([짓은.편, '--영상', 짓은.영상, '--자막', srt, '--줄', 줄]), 3);
+    assert.equal(await 귀.main([짓은.편]), 3, '--영상이 없다');
+    assert.equal(await 귀.main([path.join(짓은.편, '없는 편'), '--영상', 짓은.영상]), 3);
+    assert.equal(await 귀.main([]), 3);
+  } finally { console.error = 옛; }
+});
+
+test('받아쓰기 길 — 원고가 없으면 받아쓰기 토막을 줄로 재고 닮음 · 정렬기를 쓰지 않으며 「원고가 없어…」를 적고, 받아쓰기도 말을 못 찾으면 「말 없음」, 소리 줄기가 없어도 「말 없음」', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷 });
+  const r = await 재어(t, 짓은);
+  assert.equal(r.귀.줄얻은길, '받아쓰기');
+  assert.ok(r.귀.상태까닭.includes(귀.원고없음글));
+  assert.equal(r.귀.상태, '잼');
+  assert.deepEqual(r.귀.줄.map((z) => z.글), 글넷);
+  assert.ok(r.귀.줄.every((z) => z.값.닮음 === null && z.값.빠르기 > 0 && z.컷 === null && /^귀-컷없음-/.test(z.이름)));
+  assert.equal(r.귀.정렬.길, '받아쓰기 토막');
+  assert.equal(짓은.기록.정렬기.length, 0);
+  assert.equal(짓은.기록.받아쓰기[0].언어, null, '원고가 없으면 언어를 정하지 않는다');
+  assert.equal(r.끝코드, 0);
+  const 결과 = 귀.귀결과만들기(r.귀);
+  assert.match(귀.보고고치기('# 보고\n', 결과), new RegExp(귀.원고없음글));
+  // 받아쓰기도 말을 못 찾으면
+  const 빈 = 편짓기(t, { 줄들: 줄넷, 받아쓰기토막: [{ 글: '음', 시작: 1, 끝: 1.2, 낱말: [['음', 1, 1.2]] }] });
+  const r2 = await 재어(t, 빈);
+  assert.deepEqual([r2.귀.상태, r2.귀.모델의귀.상태, r2.귀.줄.length, r2.끝코드], ['말 없음', '들을 줄 없음', 0, 0]);
+  // 소리 줄기가 없는 최종본
+  const 무음 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  무음.deps.풀기 = () => new Float32Array(0);
+  const r3 = await 재어(t, 무음);
+  assert.deepEqual([r3.귀.상태, r3.귀.상태까닭, r3.끝코드], ['말 없음', ['최종본에 소리 줄기가 없다'], 0]);
+  assert.equal(무음.기록.받아쓰기.length, 0);
+});
+
+/* ───────── 구간 ───────── */
+
+test('구간 — 정렬기가 있으면 정렬기 시각(받아쓰기와 0.5초 안)을 쓰고, 정렬기가 없거나 실패하면 받아쓰기 낱말 시각으로 맞추고 그렇게 적는다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬고침: (z) => [z.시작 + 0.1, z.끝 + 0.1] });
+  const r = await 재어(t, 짓은);
+  assert.equal(r.귀.줄얻은길, '원고');
+  assert.deepEqual(r.귀.정렬, { 길: '정렬기', 모델: '가짜 정렬기', 조각수: 1 });
+  assert.deepEqual(짓은.기록.정렬기[0].map((c) => [c.글, c.언어]), [[글넷.join(' '), 'ko']]);
+  for (const [i, z] of 줄넷.entries()) {
+    const 줄 = r.귀.줄[i];
+    assert.equal(줄.구간길, '정렬기');
+    가까움(줄.시작, z.시작 + 0.1, 0.002, `${줄.이름} 시작은 정렬기 시각`);
+    가까움(줄.끝, z.끝 + 0.1, 0.002);
+    assert.deepEqual(줄.받아쓰기시각, [z.시작, z.끝]);
+    assert.equal(줄.판정, '통과');
+  }
+  // 정렬기가 안 깔렸으면
+  const 없음 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬없음: true });
+  const r2 = await 재어(t, 없음);
+  assert.equal(r2.귀.정렬.길, '받아쓰기 낱말 시각');
+  assert.ok(r2.귀.경고.some((s) => /정렬기 없이 받아쓰기 낱말 시각으로 맞췄다\(정렬기가 안 깔렸다\)/.test(s)));
+  for (const [i, z] of 줄넷.entries()) {
+    assert.equal(r2.귀.줄[i].구간길, '받아쓰기');
+    assert.deepEqual([r2.귀.줄[i].시작, r2.귀.줄[i].끝], [z.시작, z.끝]);
+  }
+  // 정렬기가 던지면
+  const 던짐 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬던짐: true });
+  const r3 = await 재어(t, 던짐);
+  assert.equal(r3.귀.정렬.길, '받아쓰기 낱말 시각');
+  assert.ok(r3.귀.경고.some((s) => /정렬기를 못 돌려/.test(s)));
+  assert.ok(r3.귀.줄.every((z) => z.시작 !== null));
+});
+
+test('구간 못 맞춤 — 정렬기와 받아쓰기 시각이 0.5초 넘게 벌어진 줄, 받아쓰기나 정렬기가 줄을 찾지 못한 줄은 「구간 못 맞춤」이고 재지도 듣지도 않는다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷), 정렬고침: (z) => (z === 줄넷[1] ? [z.시작 + 0.8, z.끝 + 0.8] : [z.시작, z.끝]) });
+  const 듣기 = 듣기짓기(글넷);
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기, 본보기: 본보기짓기(t) });
+  const 벌어진 = r.귀.줄[1];
+  assert.equal(벌어진.판정, '구간 못 맞춤');
+  assert.equal(벌어진.못맞춤까닭, '정렬기와 받아쓰기 시각이 0.80초 벌어졌다');
+  assert.deepEqual([벌어진.시작, 벌어진.끝, 벌어진.값], [null, null, null]);
+  assert.ok(!듣기.대상들().flat().includes(벌어진.이름), '못 맞춘 줄은 듣지 않는다');
+  assert.equal(r.귀.수.못맞춤, 1);
+  assert.equal(r.귀.상태, '잼', '넷 가운데 하나는 절반을 넘지 않는다');
+  // 정렬 · 받아쓰기가 줄을 못 찾은 경우(구간맞추기)
+  const 줄들 = [{ 글: '가나다 라마바' }, { 글: '사아자 차카' }];
+  const 받 = [['가나다', 0, 0.5], ['라마바', 0.5, 1]];
+  const 정 = [['가나다', 0, 0.5], ['라마바', 0.5, 1], ['사아자', 2, 2.5], ['차카', 2.5, 3]];
+  assert.deepEqual(귀.구간맞추기({ 줄들, 받아쓴낱말: 받, 정렬낱말: 정 }).map((g) => g.못맞춤), [null, '받아쓰기가 그 줄을 찾지 못했다']);
+  assert.deepEqual(귀.구간맞추기({ 줄들, 받아쓴낱말: [...받, ['사아자', 2, 2.5], ['차카', 2.5, 3]], 정렬낱말: 정.slice(0, 2) }).map((g) => g.못맞춤), [null, '정렬기가 줄을 맞추지 못했다']);
+  // 첫 · 끝 낱말 빠짐은 받아쓰기로 센다
+  const 빠짐 = 귀.구간맞추기({ 줄들: [{ 글: '오늘 저녁 뭐 먹을까' }], 받아쓴낱말: [['저녁', 1, 1.4], ['뭐', 1.4, 1.7], ['먹을까', 1.7, 2.2]] });
+  assert.deepEqual([빠짐[0].첫낱말빠짐, 빠짐[0].끝낱말빠짐, 빠짐[0].시작], [true, false, 1]);
+});
+
+test('5분 넘는 소리 — 가장 조용한 자리(받아쓰기 줄 구간 밖 먼저)에서 정렬기 한 번 길이(설정 정렬한번초) 안쪽 토막으로 나누고, 토막 시각을 더해 줄 시각을 맞춘다', async (t) => {
+  // 나눌자리 — 310초 · 620초 소리
+  const 띠 = (초, 조용) => { const a = new Float64Array(초 * 100).fill(-30); for (const [k, v] of 조용) a[k] = v; return a; };
+  assert.deepEqual(귀.나눌자리(띠(310, [[29500, -80], [27000, -70]]), 310, { 한번초: 300, 찾을초: 20, 피할: [[294, 296]] }), [[0, 270], [270, 310]], '더 조용해도 말 구간 안(295초)은 피한다');
+  assert.deepEqual(귀.나눌자리(띠(310, [[29500, -80]]), 310, { 한번초: 300, 찾을초: 20 }), [[0, 295], [295, 310]]);
+  const 셋 = 귀.나눌자리(띠(620, []), 620, { 한번초: 300, 찾을초: 20 });
+  assert.equal(셋.length, 3);
+  assert.ok(셋.every(([a, z]) => z - a <= 300 && z > a));
+  assert.equal(셋[2][1], 620);
+  assert.deepEqual(귀.나눌자리(띠(200, []), 200), [[0, 200]], '5분 안이면 나누지 않는다');
+  // 재기 — 정렬한번초를 4초로 줄여 10초 소리를 나눠 맞춘다
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => { s.구간.정렬한번초 = 4; s.구간.나눌자리찾기초 = 2; }) });
+  const 조각 = 짓은.기록.정렬기[0];
+  assert.ok(조각.length >= 3, `조각 ${조각.length}`);
+  assert.ok(조각.every((c) => c.길이 <= 4 + 1e-6), JSON.stringify(조각));
+  assert.deepEqual(조각.map((c) => c.글).join(' ').split(' ').filter(Boolean), 글넷.join(' ').split(' '), '모든 줄이 한 토막에만 든다');
+  assert.equal(r.귀.정렬.조각수, 조각.length);
+  for (const [i, z] of 줄넷.entries()) {
+    가까움(r.귀.줄[i].시작, z.시작, 0.002, '토막 시각을 더한 줄 시작');
+    가까움(r.귀.줄[i].끝, z.끝, 0.002);
+  }
+});
+
+test('보이기만 — 구간을 못 맞춘 줄이 절반을 넘으면 그 편의 귀는 문턱 밖이어도 숫자만 보이고 모델의 귀도 듣지 않으며 끝 코드 2', async (t) => {
+  const 줄들 = 줄넷.slice(0, 3).map((z, i) => (i ? { ...z, 들림: false } : z));
+  const 짓은 = 편짓기(t, { 줄들, 컷표: 원고표(줄들) });
+  const 듣기 = 듣기짓기(글넷);
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => { 빠르기걸림(s, 1); 귀켬(s); }), 듣기, 본보기: 본보기짓기(t) });
+  assert.equal(r.귀.상태, '보이기만');
+  assert.match(r.귀.상태까닭.join(' '), /2\/3로 절반을 넘어/);
+  assert.equal(r.귀.줄[0].판정, '통과');
+  assert.deepEqual(r.귀.줄[0].걸린항목, []);
+  assert.equal(r.귀.줄[0].보인.빠르기.세기, '보이기만');
+  assert.equal(r.귀.모델의귀.상태, '보이기만');
+  assert.equal(듣기.받은.length, 0);
+  assert.equal(r.끝코드, 2);
+  assert.match(귀.보고고치기('# 보고\n', 귀.귀결과만들기(r.귀)), /구간을 못 맞춘 줄이 절반을 넘어 귀는 숫자만 보였다/);
+});
+
+test('붙이기 — 줄 앞뒤로 0.15초까지 붙이되 이웃 줄과의 틈의 절반을 넘지 않고, 소리 처음 · 끝 밖으로 나가지 않으며 못 맞춘 줄은 붙이지 않는다', async (t) => {
+  assert.deepEqual(귀.붙이기([{ 시작: 1, 끝: 2 }, { 시작: 2.1, 끝: 3 }, { 시작: null, 끝: null }, { 시작: 5, 끝: 5.9 }], 6), [[0.85, 2.05], [2.05, 3.15], null, [4.85, 6]]);
+  assert.deepEqual(귀.붙이기([{ 시작: 0.05, 끝: 1 }], 10), [[0, 1.15]]);
+  assert.deepEqual(귀.붙이기([{ 시작: 1, 끝: 2 }, { 시작: 2, 끝: 3 }], 10), [[0.85, 2], [2, 3.15]], '맞닿은 줄은 붙이지 않는다');
+  assert.deepEqual(귀.붙이기([{ 시작: 1, 끝: 2 }, { 시작: 2.1, 끝: 3 }], 10, 0.02), [[0.98, 2.02], [2.08, 3.02]], '설정의 앞뒤붙임초를 따른다');
+  // 재기는 붙인 구간을 귀.json에 남긴다
+  const 가까운 = [{ 컷: 'C1', 글: '오늘 저녁 뭐 먹을까', 시작: 1, 끝: 2.6 }, { 컷: 'C1', 글: '김치찌개 어때요', 시작: 2.7, 끝: 3.9 }];
+  const r = await 재어(t, 편짓기(t, { 줄들: 가까운, 컷표: 원고표(가까운) }));
+  assert.deepEqual(r.귀.줄.map((z) => z.붙인), [[0.85, 2.65], [2.65, 4.05]]);
+});
+
+/* ───────── 모델의 귀 ───────── */
+
+test('본보기 대조 — 좋은 본보기를 불합격 · 나쁜 본보기를 통과로 들은 회차는 버리고 순서를 바꿔(retry-1) 한 번 더 듣고, 또 어긋나면 「못 믿음」, 나쁜 본보기의 「확인」은 받는다', async (t) => {
+  const 본보기 = 본보기짓기(t).고르기({});
+  const 대상 = [{ 이름: 줄이름('C1', '가나다'), 파일: path.join(os.tmpdir(), '없어도 되는.wav') }];
+  const 첫만틀림 = 듣기짓기(['가나다'], { 답하기: (x, 부름) => (x.id === '본보기g1' && 부름.번째 === 1 ? { 판정: '불합격' } : {}) });
+  const r1 = await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 첫만틀림.fn });
+  assert.deepEqual([r1.ok, r1.믿음, r1.회차, r1.호출], [true, true, 2, 2]);
+  assert.deepEqual(첫만틀림.받은.map((b) => b.salt), ['', 'retry-1']);
+  assert.deepEqual(r1.버린회차, ['본보기 어긋남: 좋은 본보기 본보기g1를 불합격으로 들음']);
+  assert.equal(r1.답[대상[0].이름].들린말, '가나다');
+  assert.deepEqual(첫만틀림.받은[0].items.map((x) => [x.id, !!x.ref, x.expect || null]), [[대상[0].이름, false, null], ['본보기g1', true, 'ok'], ['본보기g2', true, 'ok'], ['본보기b1', true, 'broken']]);
+  // 두 번 다 어긋나면 못 믿음
+  const 늘틀림 = 듣기짓기(['가나다'], { 답하기: (x) => (x.id === '본보기b1' ? { 판정: '통과' } : {}) });
+  const r2 = await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 늘틀림.fn, salt: 'confirm-x' });
+  assert.deepEqual([r2.ok, r2.믿음, r2.호출], [true, false, 2]);
+  assert.match(r2.까닭, /나쁜 본보기 본보기b1를 통과로 들음/);
+  assert.deepEqual(늘틀림.받은.map((b) => b.salt), ['confirm-x', 'confirm-x-retry-1']);
+  // 나쁜 본보기를 「확인」으로 들은 것은 받는다(통과만 틀림)
+  const 확인 = 듣기짓기(['가나다'], { 답하기: (x) => (x.id === '본보기b1' ? { 판정: '확인' } : {}) });
+  assert.deepEqual(await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 확인.fn }).then((r) => [r.믿음, r.호출]), [true, 1]);
+  // 본보기 판정이 답에서 빠져도 그 회차를 믿지 않는다
+  const 빠짐 = 듣기짓기(['가나다'], { 답하기: (x) => (x.id === '본보기g2' ? null : {}) });
+  const r4 = await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 빠짐.fn });
+  assert.deepEqual([r4.믿음, r4.호출], [false, 2]);
+  assert.match(r4.까닭, /본보기g2 판정 빠짐/);
+  // 재기 — 못 믿음이면 편은 「귀 못 믿음」, 기계 값은 그대로, 끝 코드 2
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 재기틀림 = 듣기짓기(글넷, { 답하기: (x) => (x.id === '본보기b1' ? { 판정: '통과' } : {}) });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기: 재기틀림, 본보기: 본보기짓기(t) });
+  assert.deepEqual([r.귀.상태, r.귀.모델의귀.상태, r.끝코드], ['귀 못 믿음', '못 믿음', 2]);
+  assert.equal(재기틀림.받은.length, 2, '첫 묶음에서 두 번 어긋나면 멈춘다');
+  assert.ok(r.귀.줄.every((z) => z.판정 === '못 들음' && z.값.빠르기 > 0));
+  assert.equal(귀.귀결과만들기(r.귀).모델의귀.갈래, '못 믿음');
+});
+
+test('답 오염 — 요청하지 않은 파일(clip_99)이나 같은 파일의 두 판정이 온 회차는 버리고 순서를 바꿔 한 번 더 듣고, 또 그러면 그 묶음은 못 들음', async (t) => {
+  const fileMap = { 'clip_1.wav': { id: '줄1' }, 'clip_2.wav': { id: '본보기g1', ref: true, expect: 'ok' } };
+  const 한칸 = (파일) => ({ 파일, 들린말: '가', 말투: '평서', 기분: '', 자연스러움: '자연스러움', 어색한자리: '', 또렷함: '또렷함', 판정: '통과', 까닭: '' });
+  assert.match(귀.귀답읽기([한칸('clip_1.wav'), 한칸('clip_99.wav')], fileMap).error, /요청하지 않은 파일 판정이 왔다: clip_99\.wav/);
+  assert.match(귀.귀답읽기([한칸('clip_1.wav'), 한칸('clip_1')], fileMap).error, /같은 파일 판정이 두 번 왔다: clip_1\.wav/);
+  assert.match(귀.귀답읽기([], fileMap).error, /비었다/);
+  const 읽음 = 귀.귀답읽기([한칸('clip_1'), { ...한칸('clip_2.wav'), 판정: '이상한 값', 말투: '노래' }], fileMap);
+  assert.deepEqual(읽음.기준, [{ id: '본보기g1', expect: 'ok', 판정: '확인' }], '모르는 판정은 확인으로');
+  assert.equal(읽음.대상.줄1.들린말, '가');
+  const 본보기 = 본보기짓기(t).고르기({});
+  const 대상 = [{ 이름: 줄이름('C1', '가나다'), 파일: 'x.wav' }];
+  const 오염 = 듣기짓기(['가나다'], { 덧답: () => [한칸('clip_99.wav')] });
+  const r = await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 오염.fn });
+  assert.deepEqual([r.ok, r.호출], [false, 2]);
+  assert.match(r.까닭, /답 꼴이 계속 틀렸다\(요청하지 않은 파일 판정이 왔다: clip_99\.wav\)/);
+  const 두번 = 듣기짓기(['가나다'], { 덧답: (부름) => [한칸(Object.keys(부름.fileMap)[0])] });
+  assert.match((await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 두번.fn })).까닭, /같은 파일 판정이 두 번 왔다/);
+  // 한 번만 오염이면 다시 들은 답을 쓴다
+  const 한번 = 듣기짓기(['가나다'], { 덧답: (부름) => (부름.번째 === 1 ? [한칸('clip_99.wav')] : []) });
+  assert.deepEqual(await 귀.귀한묶음듣기({ 대상, 본보기, 듣기: 한번.fn }).then((x) => [x.ok, x.믿음, x.호출]), [true, true, 2]);
+  // 재기 — 그 묶음은 못 들음, 편은 「모델의 귀 못 들음」
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 재기오염 = 듣기짓기(글넷, { 덧답: () => [한칸('clip_99.wav')] });
+  const rr = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기: 재기오염, 본보기: 본보기짓기(t) });
+  assert.deepEqual([rr.귀.모델의귀.상태, rr.귀.상태, rr.끝코드], ['못 들음', '모델의 귀 못 들음', 2]);
+  assert.equal(귀.귀결과만들기(rr.귀).모델의귀.갈래, '답 꼴');
+});
+
+test('들린 말 그라운딩 — 모델이 받아 적은 말이 로컬 받아쓰기와 어긋난 줄은 그 답을 버리고(판정에 쓰지 않음) 못 들음으로 둔다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 듣기 = 듣기짓기(글넷, { 답하기: (x) => (x.id === 이름넷[2] ? { 들린말: '전혀 다른 문장을 들었다고 한다', 자연스러움: '어색함' } : {}) });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기, 본보기: 본보기짓기(t) });
+  const 버린 = 줄찾기(r, 이름넷[2]);
+  assert.deepEqual(버린.모델, { 결과: '버림', 까닭: '들린 말이 로컬 받아쓰기와 어긋나 답을 버렸다' });
+  assert.equal(버린.판정, '못 들음');
+  assert.ok(!듣기.받은.some((b) => b.salt === `confirm-${이름넷[2]}`), '버린 답으로 확인 청취를 하지 않는다');
+  assert.equal(줄찾기(r, 이름넷[0]).판정, '통과');
+  assert.equal(r.귀.모델의귀.상태, '들음');
+  assert.equal(r.귀.모델의귀.들은줄수, 3);
+});
+
+test('확인 청취 — 걸린 줄은 그 줄과 본보기만 순서를 바꿔 한 번 더 듣고, 두 번 다 같은 갈래면 확인 · 갈리면 참고 · 다시 못 들으면 참고(다시못들음)', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const [A, B, C, D] = 이름넷;
+  const 듣기 = 듣기짓기(글넷, {
+    답하기: (x, 부름) => {
+      const 확인청취 = 부름.salt.startsWith('confirm-');
+      if (x.id === A) return { 자연스러움: '어색함', 어색한자리: '끝이 올라간다' };
+      if (x.id === B) return 확인청취 ? {} : { 자연스러움: '어색함' };
+      if (x.id === C) return 확인청취 ? null : { 자연스러움: '어색함' };
+      return {};
+    },
+  });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기, 본보기: 본보기짓기(t) });
+  assert.deepEqual(듣기.받은.map((b) => b.salt), ['', `confirm-${A}`, `confirm-${B}`, '', `confirm-${C}`]);
+  assert.deepEqual(듣기.대상들(), [[A, D, B], [A], [B], [C], [C]], '긴 줄부터 셋씩 묶고, 확인 청취는 그 줄 하나 + 본보기 셋');
+  assert.equal(듣기.받은[1].items.filter((x) => x.ref).length, 3);
+  const a = 줄찾기(r, A);
+  assert.deepEqual([a.판정, a.출처, a.갈래, a.모델.결과, a.모델.들은횟수], ['확인', ['모델'], ['억양'], '확인', 2]);
+  assert.deepEqual([줄찾기(r, B).판정, 줄찾기(r, B).모델.결과, 줄찾기(r, B).모델.들은횟수], ['참고', '참고', 2]);
+  assert.deepEqual([줄찾기(r, C).판정, 줄찾기(r, C).모델.다시못들음], ['참고', true]);
+  assert.equal(줄찾기(r, D).판정, '통과');
+  assert.deepEqual([r.귀.모델의귀.상태, r.귀.모델의귀.agy호출, r.끝코드], ['들음', 5, 0], '모델의 귀는 확인까지만 — 막지 않는다');
+  const 결과 = 귀.귀결과만들기(r.귀);
+  assert.deepEqual(결과.먼저들어보실자리.map((z) => z.이름), [A]);
+  assert.deepEqual(결과.줄.map((z) => z.이름), [A], '참고는 귀결과 줄에 싣지 않는다');
+  // 모델의 귀 설정에 걸림을 적어도 확인까지만 낸다
+  const r2 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정: 설정짓기(t, (s) => { s.모델의귀.갈래.억양.세기 = '걸림'; }), 듣기: 듣기짓기(글넷, { 답하기: (x) => (x.id === A ? { 자연스러움: '어색함' } : {}) }), 본보기: 본보기짓기(t) });
+  assert.equal(줄찾기(r2, A).판정, '확인');
+  assert.equal(r2.끝코드, 0);
+  assert.ok(r2.귀.경고.some((s) => /모델의 귀는 확인까지만 낸다/.test(s)));
+});
+
+test('문장부호와 말투 — 원고가 물음표로 끝나는데 물음으로 안 들리거나, 물음표가 없는데 물음으로 들리면 말투로 걸고, 원고가 없는 편은 대지 않는다', async (t) => {
+  const 켠 = new Set(['억양']);
+  const 답 = (x) => ({ 말투: '평서', 자연스러움: '자연스러움', 또렷함: '또렷함', 판정: '통과', ...x });
+  assert.deepEqual([...귀.답갈래(답(), { 원고글: '밥 먹었어?', 켠 })], ['말투']);
+  assert.deepEqual([...귀.답갈래(답(), { 원고글: '밥 먹었어？」', 켠 })], ['말투'], '전각 물음표 · 닫는 괄호 뒤');
+  assert.deepEqual([...귀.답갈래(답({ 말투: '물음' }), { 원고글: '밥 먹었어?', 켠 })], []);
+  assert.deepEqual([...귀.답갈래(답({ 말투: '물음' }), { 원고글: '밥 먹었어.', 켠 })], ['말투']);
+  assert.deepEqual([...귀.답갈래(답({ 말투: '물음' }), { 원고글: null, 켠 })], [], '원고가 없으면 대지 않는다');
+  assert.deepEqual([...귀.답갈래(답({ 말투: '물음' }), { 원고글: '밥 먹었어.', 켠: new Set(['또렷함']) })], [], '억양 갈래가 꺼져 있으면 대지 않는다');
+  assert.deepEqual([...귀.답갈래(답({ 또렷함: '곡이나 바탕에 묻힘' }), { 켠: new Set(['또렷함']) })], ['묻힘']);
+  assert.deepEqual([...귀.답갈래(답({ 판정: '불합격' }), { 켠 })], ['억양'], '갈래 없이 불합격이면 억양');
+  // 재기 — 물음표 원고를 평서로 들으면 확인(말투)
+  const 줄들 = [{ 컷: 'C1', 글: '내일 시간 있어?', 시작: 1, 끝: 2.2 }, ...줄넷.slice(2)];
+  const 듣기 = 듣기짓기(줄들.map((z) => z.글), { 답하기: (x) => (x.id === 줄이름('C1', '내일 시간 있어?') ? { 말투: '평서' } : {}) });
+  const r = await 재어(t, 편짓기(t, { 줄들, 컷표: 원고표(줄들) }), { 설정: 설정짓기(t, (s) => 귀켬(s, ['억양'])), 듣기, 본보기: 본보기짓기(t) });
+  assert.deepEqual([줄찾기(r, 줄이름('C1', '내일 시간 있어?')).판정, 줄찾기(r, 줄이름('C1', '내일 시간 있어?')).갈래], ['확인', ['말투']]);
+  // 원고 없는 편 — 물음으로 들어도 말투로 걸지 않는다
+  const 받편 = 편짓기(t, { 줄들: 줄넷 });
+  const 받듣기 = 듣기짓기(글넷, { 답하기: (x) => (x.ref ? {} : { 말투: '물음' }) });
+  const r2 = await 재어(t, 받편, { 설정: 설정짓기(t, (s) => 귀켬(s, ['억양'])), 듣기: 받듣기, 본보기: 본보기짓기(t) });
+  assert.ok(r2.귀.줄.every((z) => z.판정 === '통과'), JSON.stringify(r2.귀.줄.map((z) => z.판정)));
+});
+
+test('열두 줄 상한과 고르는 차례 — 앞 회차의 모델 확인 줄이 먼저, 그다음 문턱에 가까운 줄, 그다음 긴 줄이고, 상한 밖 줄은 못 들음', async (t) => {
+  const 첫글자 = [...'가나다라마바사아자차카타파하'];
+  const 열넷 = 첫글자.map((c, k) => ({ 컷: 'C1', 글: k === 5 ? '바나다라마 바사아자' : `${c}나다 라마`, 시작: 1 + 2 * k, 끝: (k === 7 ? 2.6 : 2.2) + 2 * k }));
+  const 이름들 = 열넷.map((z) => 줄이름('C1', z.글));
+  const 컷표 = 원고표(열넷, [{ cut: 'C1', t: 0, dur: 30 }]);
+  // 빠르기 문턱(보이기만 — 걸지는 않고 가까움만 센다) 위 8: 5번(7.5음절/초)이 가장 가깝고, 7번(긴 줄, 3.1음절/초)이 가장 멀다
+  const 짓은 = 편짓기(t, { 줄들: 열넷, 컷표, 길이초: 30 });
+  앞회차쓰기(짓은.편, [{ 이름: 이름들[13], 컷: 'C1', 초: [27, 28.2], 판정: '확인', 출처: ['모델'], 갈래: ['억양'] }]);
+  const 듣기 = 듣기짓기(열넷.map((z) => z.글));
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => { 귀켬(s); s.기계값.빠르기.문턱 = { 아래: null, 위: 8 }; }), 듣기, 본보기: 본보기짓기(t), 출력: 지금판(짓은.편) });
+  const 차례 = [13, 5, 0, 1, 2, 3, 4, 6, 8, 9, 10, 11];
+  assert.deepEqual(듣기.대상들(), [차례.slice(0, 3), 차례.slice(3, 6), 차례.slice(6, 9), 차례.slice(9, 12)].map((묶) => 묶.map((k) => 이름들[k])));
+  assert.deepEqual([r.귀.모델의귀.들은줄수, r.귀.모델의귀.안들은줄수], [12, 2]);
+  assert.deepEqual([줄찾기(r, 이름들[7]).판정, 줄찾기(r, 이름들[12]).판정], ['못 들음', '못 들음']);
+  assert.equal(줄찾기(r, 이름들[13]).판정, '통과', '앞 회차 확인이 다시 들어 풀렸다');
+  assert.equal(r.귀.수.못들음, 2);
+  // 문턱이 없으면(가까움이 모두 같으면) 앞 회차 확인 다음은 긴 줄
+  const 짓은2 = 편짓기(t, { 줄들: 열넷, 컷표, 길이초: 30 });
+  앞회차쓰기(짓은2.편, [{ 이름: 이름들[13], 컷: 'C1', 초: [27, 28.2], 판정: '확인', 출처: ['모델'], 갈래: ['억양'] }]);
+  const 듣기2 = 듣기짓기(열넷.map((z) => z.글));
+  const r2 = await 재어(t, 짓은2, { 설정: 설정짓기(t, (s) => { 귀켬(s); s.모델의귀.상한 = 4; }), 듣기: 듣기2, 본보기: 본보기짓기(t) });
+  assert.deepEqual(듣기2.대상들().flat(), [13, 7, 0, 1].map((k) => 이름들[k]), '설정 상한 4');
+  assert.equal(r2.귀.모델의귀.안들은줄수, 10);
+});
+
+test('소리.귀판단 — 일부러 그렇게 둔 줄은 걸림을 확인으로 한 단계만 내리고 「일부러」와 까닭을 남겨 먼저 들어 보실 자리 목록에 싣는다', async (t) => {
+  const [A, B] = 이름넷;
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷, 컷둘, { 귀판단: { [A]: '놀란 장면이라 일부러 빠르게 읽혔다', [이름넷[3]]: '   ' } }) });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => 빠르기걸림(s, 3)) });
+  const a = 줄찾기(r, A);
+  assert.deepEqual([a.판정, a.일부러, a.출처], ['확인', '놀란 장면이라 일부러 빠르게 읽혔다', ['기계']]);
+  assert.deepEqual(a.걸린항목.map((x) => [x.항목, x.세기]), [['빠르기', '걸림']], '건 항목은 그대로 남긴다');
+  assert.equal(줄찾기(r, B).판정, '걸림');
+  assert.equal(줄찾기(r, 이름넷[3]).판정, '걸림', '빈 까닭은 귀판단이 아니다');
+  assert.equal(r.귀.수.일부러, 1);
+  assert.equal(r.끝코드, 1, '다른 걸림이 남아 있다');
+  const 결과 = 귀.귀결과만들기(r.귀);
+  const 먼저 = 결과.먼저들어보실자리.find((z) => z.이름 === A);
+  assert.deepEqual([먼저.판정, 먼저.일부러], ['확인', '놀란 장면이라 일부러 빠르게 읽혔다']);
+  assert.match(귀.보고고치기('# 보고\n', 결과), /\(일부러: 놀란 장면이라 일부러 빠르게 읽혔다\)/);
+  // 귀판단만 남은 편은 걸림이 없다(끝 코드 0)
+  const 하나 = [줄넷[0]];
+  const r2 = await 재어(t, 편짓기(t, { 줄들: 하나, 컷표: 원고표(하나, 컷둘, { 귀판단: { [A]: '일부러' } }) }), { 설정: 설정짓기(t, (s) => 빠르기걸림(s, 3)) });
+  assert.deepEqual([r2.귀.줄[0].판정, r2.끝코드], ['확인', 0]);
+});
+
+test('캐시 — 자른 줄의 지문 · 본보기 묶음지문 · 모델이 같으면 다시 듣지 않고(받아쓰기도 캐시), 본보기 묶음이 바뀌면 다시 듣는다', async (t) => {
+  const 캐시 = 임시(t, '마감귀-캐시-');
+  const 설정 = 설정짓기(t, 귀켬);
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const A = 이름넷[0];
+  const 답하기 = (x) => (x.id === A ? { 자연스러움: '어색함' } : {});
+  const 첫듣기 = 듣기짓기(글넷, { 답하기 });
+  const r1 = await 재어(t, 짓은, { 설정, 듣기: 첫듣기, 본보기: 본보기짓기(t), 캐시 });
+  assert.equal(첫듣기.받은.length, 3, '묶음 둘 + A 확인 청취');
+  const 둘째듣기 = 듣기짓기(글넷, { 답하기 });
+  const r2 = await 재어(t, 짓은, { 설정, 듣기: 둘째듣기, 본보기: 본보기짓기(t), 캐시 });
+  assert.equal(둘째듣기.받은.length, 0, '같은 지문은 다시 듣지 않는다');
+  assert.equal(짓은.기록.받아쓰기.length, 1, '받아쓰기도 캐시');
+  assert.equal(r2.귀.받아쓰기.길, '캐시');
+  assert.ok(r2.귀.줄.every((z) => z.모델.캐시 === true));
+  assert.deepEqual(r2.귀.줄.map((z) => z.판정), r1.귀.줄.map((z) => z.판정));
+  assert.equal(줄찾기(r2, A).판정, '확인');
+  assert.equal(r2.귀.모델의귀.agy호출, 0);
+  assert.ok(fs.readdirSync(캐시).every((n) => /^귀-[0-9a-f]{64}\.json$/.test(n)));
+  // 본보기 묶음이 바뀌면 다시 듣는다
+  const 셋째듣기 = 듣기짓기(글넷, { 답하기 });
+  await 재어(t, 짓은, { 설정, 듣기: 셋째듣기, 본보기: 본보기짓기(t, { 묶음지문: '묶음-나' }), 캐시 });
+  assert.equal(셋째듣기.받은.length, 3);
+  assert.equal(귀.캐시열쇠('소리', '묶음', '모델'), sha('소리\n묶음\n모델'));
+  // 캐시 자리 — 인자 > 환경 변수 > %LOCALAPPDATA%\synk\마감귀캐시
+  assert.equal(귀.캐시자리('C:/주어진'), 'C:/주어진');
+  assert.equal(귀.캐시자리(), process.env.SYNK_마감귀캐시);
+});
+
+test('줄 이름 — 귀-<컷>-<글 지문 6자>-<같은 컷 · 같은 글의 몇 번째>, 같은 말이 한 컷에 두 번 나오면 1 · 2, 다른 컷은 1부터, 컷이 없으면 컷없음', async (t) => {
+  const 줄들 = 귀.이름짓기([{ 컷: 'C1', 글: '좋아!' }, { 컷: 'C1', 글: '좋아' }, { 컷: 'C2', 글: '좋아' }, { 컷: null, 글: '좋아' }, { 컷: 'C1', 글: '싫어' }]);
+  assert.deepEqual(줄들.map((z) => z.이름), [줄이름('C1', '좋아', 1), 줄이름('C1', '좋아', 2), 줄이름('C2', '좋아', 1), 줄이름(null, '좋아', 1), 줄이름('C1', '싫어', 1)]);
+  assert.match(줄들[0].이름, /^귀-C1-[0-9a-f]{6}-1$/);
+  // 재기 — 한 컷에서 같은 말 두 번
+  const 두번 = [{ 컷: 'C1', 글: '좋아 바로 가자', 시작: 1, 끝: 2.2 }, { 컷: 'C1', 글: '좋아 바로 가자', 시작: 3, 끝: 4.2 }, { 컷: 'C2', 글: '좋아 바로 가자', 시작: 6, 끝: 7.2 }];
+  const r = await 재어(t, 편짓기(t, { 줄들: 두번, 컷표: 원고표(두번) }));
+  assert.deepEqual(r.귀.줄.map((z) => z.이름), [줄이름('C1', '좋아 바로 가자', 1), 줄이름('C1', '좋아 바로 가자', 2), 줄이름('C2', '좋아 바로 가자', 1)]);
+  assert.deepEqual(r.귀.줄.map((z) => z.시작), [1, 3, 6]);
+});
+
+test('섞기 전 목소리 — 억양 · 말투로만 걸린 줄을 다시 들을 때만, 줄 파일은 컷 이름이 들고 길이가 0.1초 안으로 맞는 하나일 때, 통 파일은 최종본 길이와 맞을 때만 쓴다', async (t) => {
+  const [A, B, C] = 이름넷;
+  const 무늬 = (s, 통 = []) => { 귀켬(s); s.섞기전목소리.줄파일 = ['vo/*.wav']; s.섞기전목소리.통파일 = 통; };
+  const 짓기 = (통길이 = null) => {
+    const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+    fs.mkdirSync(path.join(짓은.편, 'vo'));
+    const 쓰기 = (n, L) => 귀.wav쓰기(path.join(짓은.편, 'vo', n), new Float32Array(Math.round(L * 16000)), 16000);
+    쓰기('C1_첫줄.wav', 1.6); // A(1.6초)와 맞음
+    쓰기('C1_둘째.wav', 1.2); // B(1.2초)와 맞지만 B는 또렷함으로 걸린다
+    쓰기('C2_셋째.wav', 2.0); // C(1.2초)와 안 맞음
+    if (통길이) { fs.mkdirSync(path.join(짓은.편, '통')); 귀.wav쓰기(path.join(짓은.편, '통', '목소리.wav'), new Float32Array(Math.round(통길이 * 16000)), 16000); }
+    return 짓은;
+  };
+  const 답하기 = (x) => (x.id === A || x.id === C ? { 자연스러움: '어색함' } : x.id === B ? { 또렷함: '먹먹함', 자연스러움: '어색함' } : {});
+  const 확인파일 = (듣기, 이름) => { const b = 듣기.받은.find((x) => x.salt === `confirm-${이름}`); return b.items.find((x) => x.id === 이름).path; };
+  const 듣기 = 듣기짓기(글넷, { 답하기 });
+  const 짓은 = 짓기();
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => 무늬(s)), 듣기, 본보기: 본보기짓기(t) });
+  assert.equal(확인파일(듣기, A), path.join(짓은.편, 'vo', 'C1_첫줄.wav'));
+  assert.equal(줄찾기(r, A).모델.들은소리, '섞기 전');
+  assert.equal(path.basename(확인파일(듣기, B)), `${B}.wav`, '또렷함으로도 걸린 줄은 최종본에서 자른 소리로');
+  assert.equal(path.basename(확인파일(듣기, C)), `${C}.wav`, '길이가 안 맞는 줄 파일은 쓰지 않는다');
+  assert.equal(줄찾기(r, C).모델.들은소리, '최종본');
+  assert.deepEqual([줄찾기(r, A).판정, 줄찾기(r, B).판정, 줄찾기(r, C).판정], ['확인', '확인', '확인']);
+  // 통 파일 — 최종본(10초)과 길이가 맞으면 같은 구간을 잘라 쓴다
+  const 듣기2 = 듣기짓기(글넷, { 답하기 });
+  await 재어(t, 짓기(10), { 설정: 설정짓기(t, (s) => 무늬(s, ['통/*.wav'])), 듣기: 듣기2, 본보기: 본보기짓기(t) });
+  assert.equal(path.basename(확인파일(듣기2, A)), `${A}__섞기전.wav`);
+  assert.equal(path.basename(확인파일(듣기2, C)), `${C}__섞기전.wav`);
+  // 통 파일 길이가 0.1초 넘게 다르면 쓰지 않고 줄 파일로
+  const 듣기3 = 듣기짓기(글넷, { 답하기 });
+  const 짓은3 = 짓기(10.5);
+  await 재어(t, 짓은3, { 설정: 설정짓기(t, (s) => 무늬(s, ['통/*.wav'])), 듣기: 듣기3, 본보기: 본보기짓기(t) });
+  assert.equal(확인파일(듣기3, A), path.join(짓은3.편, 'vo', 'C1_첫줄.wav'));
+  assert.equal(path.basename(확인파일(듣기3, C)), `${C}.wav`);
+  // 무늬가 비면(첫 값) 찾지 않는다
+  assert.deepEqual(귀.글롭찾기(짓은.편, []), []);
+  assert.deepEqual(귀.글롭찾기(짓은.편, ['**/*.wav']).map((f) => path.relative(짓은.편, f).replace(/\\/g, '/')), ['vo/C1_둘째.wav', 'vo/C1_첫줄.wav', 'vo/C2_셋째.wav']);
+});
+
+test('구독 통로 — 청취준비(구독 설정 확인)가 막으면 한판듣기 · agy를 부르지 않고 「못 들음(구독 설정 막힘)」, 열리면 마감귀 지시문 · 답 틀로 빈 방에서 clip_N만 들려준다', async (t) => {
+  const 하나 = [줄넷[0]];
+  const 설정 = 설정짓기(t, 귀켬);
+  const 본보기 = 본보기짓기(t);
+  const 받은 = [];
+  const runAgy = async (arg) => {
+    const names = fs.readdirSync(arg.cwd).filter((n) => n !== 'schema.json').sort();
+    const 크기 = Object.fromEntries(names.map((n) => [n, fs.statSync(path.join(arg.cwd, n)).size]));
+    const sf = arg.args[arg.args.indexOf('--json-schema') + 1];
+    받은.push({ names, 크기, 지시: JSON.parse(arg.input).message.content, 스키마: JSON.parse(fs.readFileSync(sf, 'utf8')), args: arg.args, cwd: arg.cwd, env: arg.env });
+    const 결과 = names.map((n) => ({ 파일: n, 들린말: 하나[0].글, 말투: '평서', 기분: '차분', 자연스러움: '자연스러움', 어색한자리: '', 또렷함: '또렷함', 판정: 크기[n] === 본보기.나쁨크기 ? '불합격' : '통과', 까닭: '좋다' }));
+    return { init: { model: 'gemini-4-neon-medium' }, result: { status: 'SUCCESS', structured_output: { 결과 } }, 닫기: async () => false };
+  };
+  fs.writeFileSync(agy설정, JSON.stringify({ useG1Credits: true }));
+  const 막힘 = await 재어(t, 편짓기(t, { 줄들: 하나, 컷표: 원고표(하나) }), { 설정, 본보기, 덧deps: { runAgy, 계정: 기본계정 } });
+  assert.equal(받은.length, 0, 'agy를 부르지 않는다');
+  assert.equal(막힘.귀.모델의귀.상태, '못 들음');
+  assert.match(막힘.귀.모델의귀.까닭, /G1 Credits/);
+  assert.equal(귀.귀결과만들기(막힘.귀).모델의귀.갈래, '구독 설정 막힘');
+  assert.equal(막힘.끝코드, 2);
+  assert.ok(막힘.귀.줄[0].값.빠르기 > 0, '기계 값은 나온다');
+  // 열리면
+  fs.writeFileSync(agy설정, '{}');
+  const 짓은 = 편짓기(t, { 줄들: 하나, 컷표: 원고표(하나) });
+  const r = await 재어(t, 짓은, { 설정, 본보기, 덧deps: { runAgy, 계정: 기본계정 } });
+  assert.equal(r.귀.모델의귀.상태, '들음');
+  assert.equal(r.귀.줄[0].판정, '통과');
+  assert.equal(받은.length, 1);
+  assert.deepEqual(받은[0].names, ['clip_1.wav', 'clip_2.wav', 'clip_3.wav', 'clip_4.wav'], '대상 하나 + 본보기 셋, 이름은 가린다');
+  assert.equal(받은[0].지시, 귀.귀지시문({ names: 받은[0].names, 기준섞임: true }));
+  assert.deepEqual(받은[0].스키마, JSON.parse(JSON.stringify(귀.귀답틀)));
+  assert.doesNotMatch(받은[0].지시, /오늘 저녁|시험편|C1|귀-|본보기|g1|b1/, '원고 · 편 이름 · 줄 이름 · 본보기 표시를 싣지 않는다');
+  assert.equal(받은[0].args[받은[0].args.indexOf('--model') + 1], 'gemini-4-neon-medium');
+  assert.ok(받은[0].args.includes('--sandbox'));
+  assert.equal(fs.existsSync(받은[0].cwd), false, '방을 지운다');
+  assert.equal(r.귀.모델의귀.agy호출, 1);
+  assert.deepEqual(본보기.받은.at(-1), { 칸: '말소리', 단계: '최종본에서 자른 소리', 편표식: 본보기.편표식(짓은.편), 소금: 본보기.편표식(짓은.편), 좋음: 2, 나쁨: 1 });
+});
+
+test('agy 없음 · 기한 넘김 · 본보기 없음 — 기계 값은 나오고, 편은 「모델의 귀 못 들음」 · 끝 코드 2, 줄은 못 들음, 맨 위에 모델의 귀가 듣지 못했다고 적는다', async (t) => {
+  const 설정 = 설정짓기(t, (s) => { 귀켬(s); 빠르기걸림(s, 100, '확인'); });
+  const 없음 = 듣기짓기(글넷, { 오류: 'agy 실행 실패: spawn agy ENOENT' });
+  const r = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 듣기: 없음, 본보기: 본보기짓기(t) });
+  assert.equal(없음.받은.length, 1, '부르기 실패는 다시 부르지 않는다');
+  assert.deepEqual([r.귀.상태, r.귀.모델의귀.상태, r.끝코드], ['모델의 귀 못 들음', '못 들음', 2]);
+  assert.ok(r.귀.줄.every((z) => z.판정 === '못 들음' && z.값.빠르기 > 0 && z.값.크기차 !== null));
+  const 결과 = 귀.귀결과만들기(r.귀);
+  assert.equal(결과.모델의귀.갈래, 'agy 없음');
+  const 보고 = 귀.보고고치기('# 마감 보고\n\n본문\n', 결과);
+  assert.match(보고.split('\n')[1], new RegExp(`^귀 — ${귀.못들음글}\\. 먼저 들어 보실 자리 없음 ${귀.맨위표식.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`));
+  // 기계 걸림이 있으면 못 들어도 끝 코드 1
+  const 걸림 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정: 설정짓기(t, (s) => { 귀켬(s); 빠르기걸림(s, 3); }), 듣기: 듣기짓기(글넷, { 오류: 'quota exhausted' }), 본보기: 본보기짓기(t) });
+  assert.deepEqual([걸림.끝코드, 걸림.귀.줄[0].판정], [1, '걸림']);
+  assert.equal(귀.귀결과만들기(걸림.귀).모델의귀.갈래, '몫 · 로그인');
+  // 기한 — 첫 묶음을 듣는 동안 기한이 지나면 둘째 묶음부터 못 들음
+  let 시계 = 1_000;
+  const 늦은 = 듣기짓기(글넷, { 뒤: () => { 시계 += 10_000_000; } });
+  const r2 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 듣기: 늦은, 본보기: 본보기짓기(t), 덧deps: { 지금: () => 시계 } });
+  assert.equal(늦은.받은.length, 1);
+  assert.deepEqual([r2.귀.모델의귀.상태, r2.귀.상태, r2.끝코드], ['기한 넘김', '모델의 귀 못 들음', 2]);
+  assert.match(r2.귀.모델의귀.까닭, /기한 900초를 넘겼다/);
+  assert.deepEqual(r2.귀.줄.map((z) => z.판정), ['통과', '통과', '못 들음', '통과'], '들은 첫 묶음(긴 줄 셋)은 그대로 쓰고 셋째 줄만 못 들음');
+  // 본보기 없음 — 창고가 모자라면 듣지 않는다
+  const 안부름 = 듣기짓기(글넷);
+  const r3 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 듣기: 안부름, 본보기: 본보기짓기(t, { ok: false }) });
+  assert.deepEqual([r3.귀.모델의귀.상태, r3.귀.모델의귀.까닭, r3.끝코드, 안부름.받은.length], ['본보기 없음', '말소리 칸에 본보기가 모자란다', 2, 0]);
+  const r4 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 듣기: 안부름, 본보기: { 편표식: () => 'x' } });
+  assert.match(r4.귀.모델의귀.까닭, /본보기 창고 도구가 없다/);
+  // --귀없이 · 설정 끔은 막힌 것이 아니다(끝 코드 0, 편 상태 잼) — 맨 위에는 듣지 않았다고 적는다
+  const r5 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 듣기: 안부름, 본보기: 본보기짓기(t), 귀없이: true });
+  assert.deepEqual([r5.귀.모델의귀.상태, r5.귀.상태, r5.끝코드, 안부름.받은.length], ['귀없이', '잼', 0, 0]);
+  const r6 = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }));
+  assert.deepEqual([r6.귀.모델의귀.상태, r6.귀.상태, r6.끝코드], ['끔', '잼', 0]);
+  assert.ok(r6.귀.줄.every((z) => z.판정 === '통과'), '끈 귀는 줄을 못 들음으로 두지 않는다');
+  assert.match(귀.보고고치기('# 보고\n', 귀.귀결과만들기(r6.귀)), new RegExp(귀.못들음글));
+});
+
+/* ───────── 싣기 · 다시 회차 ───────── */
+
+test('싣기 — 판/귀.json으로 귀결과.json을 쓰고 보고.md에 제 절과 맨 위 한 줄만 쓰며, 결과.json은 한 글자도 바꾸지 않고, 귀결과에는 들린 말 · 원고 글 · 모델 까닭 · 경로가 없다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 검수 = path.dirname(지금판(짓은.편));
+  fs.mkdirSync(검수, { recursive: true });
+  const 결과글 = '{"판": 3,\r\n  "컷": [ {"컷":"C1","판정":"그대로"} ],   "요약": "손대지 않을 글"}';
+  fs.writeFileSync(path.join(검수, '결과.json'), 결과글);
+  fs.writeFileSync(path.join(검수, '보고.md'), '# 마감 관문 보고\n\n## 컷별\n\n- C1 그대로\n');
+  const A = 이름넷[0];
+  const 듣기 = 듣기짓기(글넷, { 답하기: (x) => (x.id === A ? { 자연스러움: '어색함', 어색한자리: '끝' } : {}) });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, (s) => { 귀켬(s); 빠르기걸림(s, 4.8); }), 듣기, 본보기: 본보기짓기(t), 출력: 지금판(짓은.편) });
+  assert.ok(fs.existsSync(path.join(지금판(짓은.편), '귀.json')));
+  assert.equal(귀.싣기(path.join(검수, '판')).끝코드, 0, '판 폴더를 줘도 된다');
+  const 첫보고 = fs.readFileSync(path.join(검수, '보고.md'), 'utf8');
+  const s = 귀.싣기(검수);
+  assert.equal(s.끝코드, 0);
+  assert.equal(fs.readFileSync(path.join(검수, '결과.json'), 'utf8'), 결과글, '결과.json은 그대로');
+  assert.equal(fs.readFileSync(path.join(검수, '보고.md'), 'utf8'), 첫보고, '여러 번 돌려도 한 벌');
+  const 귀결과글 = fs.readFileSync(path.join(검수, '귀결과.json'), 'utf8');
+  const 귀결과 = JSON.parse(귀결과글);
+  for (const 글 of 글넷) { assert.ok(!귀결과글.includes(글), `원고 · 들린 글 「${글}」을 싣지 않는다`); assert.ok(!귀결과글.includes(정리글(글))); }
+  assert.ok(!귀결과글.includes('모델이 적은 까닭 글') && !귀결과글.includes('끝이 올라간다'));
+  assert.ok(!귀결과글.includes(os.tmpdir()) && !귀결과글.includes(짓은.편) && !/[A-Za-z]:[\\/]/.test(귀결과글), '경로를 싣지 않는다');
+  assert.deepEqual(Object.keys(귀결과).sort(), ['도구', '먼저들어보실자리', '모델의귀', '받아쓰기', '상태', '수', '정렬', '줄', '줄얻은길', '최종', '판'].sort());
+  assert.deepEqual(귀결과.최종, { 이름: '최종.mp4', 지문: r.귀.최종.지문 });
+  assert.equal(귀결과.줄.find((z) => z.이름 === A).판정, '걸림', '빠르기 5 > 4.8 걸림이 모델 확인보다 세다');
+  assert.deepEqual(귀결과.줄.find((z) => z.이름 === A).출처, ['기계', '모델']);
+  assert.match(첫보고, /^# 마감 관문 보고\n귀 — /);
+  assert.match(첫보고, /## 컷별\n\n- C1 그대로\n/);
+  assert.equal(첫보고.split(귀.절시작).length, 2);
+  // 귀.json이 없으면 3
+  const 빈 = 임시(t);
+  assert.equal(귀.싣기(빈).끝코드, 3);
+  assert.equal(fs.existsSync(path.join(빈, '귀결과.json')), false);
+  // 보고.md가 없으면 귀결과만 쓴다
+  fs.rmSync(path.join(검수, '보고.md'));
+  assert.equal(귀.싣기(검수).보고씀, false);
+  assert.equal(fs.existsSync(path.join(검수, '보고.md')), false);
+});
+
+test('보고.md — 제 절(표식 사이)과 맨 위 한 줄만 다시 쓰고 다른 글은 그대로, 여러 번 돌려도 한 벌', () => {
+  const 원래 = '# 마감 관문 보고\n\n## 컷별\n\n| 컷 | 판정 |\n|---|---|\n| C1 | 그대로 |\n\n## 맺음\n\n끝.\n';
+  const 결과 = { 상태: '잼', 줄얻은길: '원고', 모델의귀: { 상태: '들음', 갈래: '들음', agy호출: 2, 들은줄: 4, 안들은줄: 0 }, 수: { 줄: 4, 걸림: 1, 다시재지못함: 0, 확인: 1, 다시듣지못함: 0, 참고: 0, 못맞춤: 0, 못들음: 0, 먼저들어보실자리: 1 },
+    줄: [{ 이름: '귀-C1-abcdef-1', 컷: 'C1', 초: [1, 2.6], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 값: { 빠르기: 6.2 }, 세기: { 빠르기: '걸림' }, 고칠곳: ['그 줄의 목소리'], 고칠법: ['새로 읽힌다'] },
+      { 이름: '귀-C2-123456-1', 컷: 'C2', 초: [6, 7.2], 판정: '확인', 출처: ['모델'], 갈래: ['억양'], 값: {}, 세기: {}, 고칠곳: [], 고칠법: [] }],
+    먼저들어보실자리: [{ 이름: '귀-C2-123456-1', 컷: 'C2', 초: [6, 7.2], 갈래: ['억양'], 판정: '확인' }] };
+  const 한번 = 귀.보고고치기(원래, 결과);
+  assert.equal(귀.보고고치기(한번, 결과), 한번);
+  const 걷기 = (글) => { const 줄 = 글.split('\n').filter((l) => !l.includes(귀.맨위표식)).join('\n'); return `${줄.slice(0, 줄.indexOf(`\n\n${귀.절시작}`))}\n`; };
+  assert.equal(걷기(한번), 원래, '표식 밖의 글은 그대로');
+  assert.match(한번.split('\n')[1], /^귀 — 먼저 들어 보실 자리 1곳: 6\.0초 C2 억양 <!-- 마감귀 맨위 -->$/);
+  assert.match(한번, /\| 귀-C1-abcdef-1 \| C1 \| 1\.0초 \| 걸림 \| 빠르기 \| 빠르기 6\.2 \| 그 줄의 목소리 \| 새로 읽힌다 \|/);
+  // 수가 바뀌면 옛 절을 갈아 끼운다
+  const 바뀐 = 귀.보고고치기(한번, { ...결과, 줄: [], 먼저들어보실자리: [], 수: { ...결과.수, 걸림: 0, 확인: 0, 먼저들어보실자리: 0 } });
+  assert.equal(바뀐.split(귀.절시작).length, 2);
+  assert.equal(바뀐.split(귀.맨위표식).length, 2);
+  assert.match(바뀐, /걸리거나 확인인 줄이 없다/);
+  assert.equal(걷기(바뀐), 원래);
+  // 제목이 없는 보고는 맨 위에 한 줄과 빈 줄
+  const 제목없음 = 귀.보고고치기('그냥 글\n', 결과);
+  assert.match(제목없음, /^귀 — .*\n\n그냥 글\n\n<!-- 마감귀 절 시작 -->/);
+  assert.equal(귀.보고고치기(제목없음, 결과), 제목없음);
+});
+
+test('다시 회차 — 앞 회차 모델 확인 줄은 먼저 다시 듣고, 다시 듣지 못하면 「확인(다시 듣지 못함)」으로 남고, 다시 들어 풀리면 빠지며, 다시 걸리면 확인 청취 없이 확인, 이름이 바뀐 줄은 아무도 다시 듣지 못한 컷에서만 잇는다', async (t) => {
+  const 컷셋 = [{ cut: 'C1', t: 0, dur: 4.5 }, { cut: 'C2', t: 4.5, dur: 3 }, { cut: 'C3', t: 7.5, dur: 4.5 }];
+  const 줄들 = [
+    { 컷: 'C1', 글: '오늘 저녁 뭐 먹을까', 시작: 0.8, 끝: 2.2 },
+    { 컷: 'C1', 글: '김치찌개 어때요', 시작: 2.8, 끝: 4.0, 들림: false },
+    { 컷: 'C2', 글: '좋아 바로 가자', 시작: 5.0, 끝: 6.2 },
+    { 컷: 'C3', 글: '내일은 비가 온대요', 시작: 8.0, 끝: 9.4, 들림: false },
+  ];
+  const [A, B, E, F] = 줄들.map((z) => 줄이름(z.컷, z.글));
+  const 옛C3 = 줄이름('C3', '예전 셋째 컷 대사');
+  const 옛C2 = 줄이름('C2', '예전 둘째 컷 대사');
+  const 앞 = [
+    { 이름: A, 컷: 'C1', 초: [0.8, 2.2], 판정: '확인', 출처: ['모델'], 갈래: ['억양'] },
+    { 이름: B, 컷: 'C1', 초: [2.8, 4.0], 판정: '확인', 출처: ['모델'], 갈래: ['억양'] },
+    { 이름: 옛C3, 컷: 'C3', 초: [8, 9.2], 판정: '확인', 출처: ['모델'], 갈래: ['말투'] },
+    { 이름: 옛C2, 컷: 'C2', 초: [5, 6], 판정: '확인', 출처: ['모델'], 갈래: ['억양'] },
+    { 이름: E, 컷: 'C2', 초: [5, 6.2], 판정: '확인', 출처: ['기계'], 갈래: ['빠르기'] },
+  ];
+  const 짓은 = 편짓기(t, { 줄들, 컷표: 원고표(줄들, 컷셋), 길이초: 12 });
+  앞회차쓰기(짓은.편, 앞);
+  const 듣기 = 듣기짓기(줄들.map((z) => z.글));
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기, 본보기: 본보기짓기(t), 출력: 지금판(짓은.편) });
+  assert.deepEqual(듣기.대상들()[0], [A, E], '앞 회차 확인 줄이 먼저');
+  assert.equal(줄찾기(r, A).판정, '통과', '다시 들어 풀린 줄');
+  assert.deepEqual([줄찾기(r, B).판정, 줄찾기(r, B).출처, 줄찾기(r, B).갈래], ['확인(다시 듣지 못함)', ['모델'], ['억양']]);
+  assert.equal(줄찾기(r, F).판정, '구간 못 맞춤');
+  const 이은 = r.귀.줄.filter((z) => z.이어옴);
+  assert.deepEqual(이은.map((z) => [z.이름, z.컷, z.판정, z.갈래]), [[옛C3, 'C3', '확인(다시 듣지 못함)', ['말투']]], 'C2는 E를 다시 들어 옛 이름을 잇지 않는다');
+  assert.equal(r.귀.수.다시듣지못함, 2);
+  assert.equal(r.귀.수.줄, 4, '이어온 줄은 줄 수에 넣지 않는다');
+  assert.equal(r.끝코드, 0);
+  const 결과 = 귀.귀결과만들기(r.귀);
+  assert.deepEqual(결과.줄.map((z) => z.이름).sort(), [B, 옛C3].sort(), '풀린 줄은 빠진다');
+  assert.deepEqual(결과.먼저들어보실자리.map((z) => z.판정), ['확인(다시 듣지 못함)', '확인(다시 듣지 못함)']);
+  // 다시 걸리면 — 앞 회차가 첫 들음이라 확인 청취 없이 확인
+  const 짓은2 = 편짓기(t, { 줄들, 컷표: 원고표(줄들, 컷셋), 길이초: 12 });
+  앞회차쓰기(짓은2.편, 앞);
+  const 듣기2 = 듣기짓기(줄들.map((z) => z.글), { 답하기: (x) => (x.id === A ? { 자연스러움: '어색함' } : {}) });
+  const r2 = await 재어(t, 짓은2, { 설정: 설정짓기(t, 귀켬), 듣기: 듣기2, 본보기: 본보기짓기(t), 출력: 지금판(짓은2.편) });
+  assert.deepEqual(듣기2.받은.map((b) => b.salt), [''], '확인 청취를 하지 않는다');
+  assert.deepEqual([줄찾기(r2, A).판정, 줄찾기(r2, A).모델.앞회차와함께, 줄찾기(r2, A).모델.들은횟수], ['확인', true, 1]);
+  assert.equal(r2.귀.줄.find((z) => z.이름 === A).모델.결과, '확인');
+  // 지금 쓰는 검수 폴더와 그 뒤 폴더의 귀결과는 앞 회차가 아니다
+  앞회차쓰기(짓은2.편, [{ 이름: E, 컷: 'C2', 판정: '확인', 출처: ['모델'], 갈래: ['억양'] }], '마감_20261206-0000');
+  assert.equal(귀.앞귀결과찾기(짓은2.편, path.dirname(지금판(짓은2.편))).폴더, '마감_20261201-0900');
+  assert.equal(귀.앞귀결과찾기(짓은2.편).폴더, '마감_20261206-0000');
+});
+
+test('다시 재지 못한 걸림 — 앞 회차에 걸림이던 줄이 이번에 구간을 못 맞추면 「걸림(다시 재지 못함)」으로 남아 끝 코드 1이고(이름이 바뀌었으면 그 컷의 못 맞춘 줄로), 앞 회차의 고칠 법을 잇는다', async (t) => {
+  const 컷셋 = [{ cut: 'C1', t: 0, dur: 4.5 }, { cut: 'C2', t: 4.5, dur: 3 }, { cut: 'C3', t: 7.5, dur: 4.5 }];
+  const 줄들 = [
+    { 컷: 'C1', 글: '오늘 저녁 뭐 먹을까', 시작: 0.8, 끝: 2.2 },
+    { 컷: 'C1', 글: '김치찌개 어때요', 시작: 2.8, 끝: 4.0, 들림: false },
+    { 컷: 'C2', 글: '좋아 바로 가자', 시작: 5.0, 끝: 6.2 },
+    { 컷: 'C3', 글: '내일은 비가 온대요', 시작: 8.0, 끝: 9.4, 들림: false },
+  ];
+  const [A, B, , F] = 줄들.map((z) => 줄이름(z.컷, z.글));
+  const 옛C3 = 줄이름('C3', '고치기 전 셋째 컷 대사');
+  const 짓은 = 편짓기(t, { 줄들, 컷표: 원고표(줄들, 컷셋), 길이초: 12 });
+  앞회차쓰기(짓은.편, [
+    { 이름: B, 컷: 'C1', 초: [2.8, 4], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'], 고칠곳: ['그 줄의 목소리'], 고칠법: ['앞 회차의 고칠 법'] },
+    { 이름: 옛C3, 컷: 'C3', 초: [8, 9.2], 판정: '걸림', 출처: ['기계'], 갈래: ['묻힘'], 고칠곳: ['섞음'], 고칠법: ['곡을 낮춘다'] },
+    { 이름: A, 컷: 'C1', 초: [0.8, 2.2], 판정: '걸림', 출처: ['기계'], 갈래: ['빠르기'] },
+  ]);
+  const r = await 재어(t, 짓은, { 출력: 지금판(짓은.편) });
+  assert.deepEqual([줄찾기(r, B).판정, 줄찾기(r, B).출처, 줄찾기(r, B).갈래], ['걸림(다시 재지 못함)', ['기계'], ['빠르기']]);
+  assert.deepEqual([줄찾기(r, F).판정, 줄찾기(r, F).이어온이름, 줄찾기(r, F).갈래], ['걸림(다시 재지 못함)', 옛C3, ['묻힘']]);
+  assert.equal(줄찾기(r, A).판정, '통과', '다시 재어 문턱 안이면 풀린다(설정 첫 값은 보이기만)');
+  assert.equal(r.귀.수.다시재지못함, 2);
+  assert.equal(r.끝코드, 1);
+  const 결과 = 귀.귀결과만들기(r.귀);
+  const b = 결과.줄.find((z) => z.이름 === B);
+  assert.deepEqual([b.고칠곳, b.고칠법, b.초], [['그 줄의 목소리'], ['앞 회차의 고칠 법'], [null, null]]);
+  assert.deepEqual(결과.줄.find((z) => z.이름 === F).고칠법, ['곡을 낮춘다']);
+  assert.ok(!결과.먼저들어보실자리.some((z) => z.이름 === B), '걸림은 먼저 들어 보실 자리가 아니라 고칠 표에');
+});
+
+test('컷 붙이기 — 컷 이름이 없는 줄(--줄 · 받아쓰기)은 구간의 가운데가 든 컷에 붙고, 컷표가 없으면 컷 없이 낸다', async (t) => {
+  const 컷셋 = [{ cut: 'C1', t: 0, dur: 4 }, { cut: 'C2', t: 4, dur: 4 }, { cut: 'C3', t: 8, dur: 4 }];
+  const 줄들 = [
+    { 글: '오늘 저녁 뭐 먹을까', 시작: 2.8, 끝: 4.6 },
+    { 글: '김치찌개 어때요', 시작: 7.4, 끝: 9.0 },
+    { 글: '좋아 바로 가자', 시작: 9.6, 끝: 10.8 },
+  ];
+  const 줄파일 = path.join(임시(t), '줄.txt');
+  fs.writeFileSync(줄파일, 줄들.map((z) => z.글).join('\n'));
+  const r = await 재어(t, 편짓기(t, { 줄들, 컷표: { detail: 컷셋 }, 길이초: 12 }), { 줄파일 });
+  assert.deepEqual(r.귀.줄.map((z) => z.컷), ['C1', 'C3', 'C3'], '2.8~4.6초는 가운데 3.7초라 C1, 7.4~9.0초는 가운데 8.2초라 C3');
+  assert.deepEqual(r.귀.줄.map((z) => z.이름), [줄이름('C1', 줄들[0].글), 줄이름('C3', 줄들[1].글), 줄이름('C3', 줄들[2].글)]);
+  // seq의 시작 초로도 컷 구간을 안다(영상관문판.py 컷시간과 같은 셈)
+  assert.deepEqual(귀.컷구간들({ seq: [['C1', 0], ['C2', 4]], detail: [{ cut: 'C1' }, { cut: 'C2' }], end: 9 }), [{ 컷: 'C1', 시작: 0, 끝: 4 }, { 컷: 'C2', 시작: 4, 끝: 9 }]);
+  // 컷표가 없으면
+  const r2 = await 재어(t, 편짓기(t, { 줄들, 길이초: 12 }), { 줄파일 });
+  assert.deepEqual([r2.귀.컷표, r2.귀.줄.map((z) => z.컷)], [false, [null, null, null]]);
+  assert.ok(r2.귀.줄.every((z) => /^귀-컷없음-/.test(z.이름)));
+});
+
+test('고칠 법 — 걸림 줄에는 설정 파일의 고칠 곳 · 고칠 법이 붙고(확인 줄에는 붙지 않는다), 편 하나의 빠르기(귀-편-빠르기)도 같은 길로 건다', async (t) => {
+  // 빠르기(음절/초): 오늘 저녁 뭐 먹을까 5.0 · 김치찌개 어때요 5.83 · 좋아 바로 가자 5.0 · 내일은 비가 온대요 5.71 → 가운데 5.36
+  const 설정 = 설정짓기(t, (s) => {
+    빠르기걸림(s, 5.5);
+    s.기계값.빠르기.고칠곳 = '시험 고칠 곳';
+    s.기계값.빠르기.고칠법 = '시험 고칠 법 — 그 줄을 새로 읽힌다';
+    s.기계값.대역 = { ...s.기계값.대역, 세기: '확인', 문턱: { 아래: 0, 위: null } };
+    s.기계값.편빠르기 = { ...s.기계값.편빠르기, 세기: '걸림', 문턱: { 아래: 5.5, 위: null }, 고칠법: '시험 편 고칠 법' };
+  });
+  const r = await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정 });
+  assert.deepEqual(r.귀.줄.map((z) => z.판정), ['확인', '걸림', '확인', '걸림']);
+  assert.equal(r.끝코드, 1);
+  const 결과 = 귀.귀결과만들기(r.귀);
+  const b = 결과.줄.find((z) => z.이름 === 이름넷[1]);
+  assert.equal(b.값.빠르기, 5.83);
+  assert.deepEqual(b.세기, { 빠르기: '걸림', 대역: '확인' });
+  assert.deepEqual(b.고칠곳, ['시험 고칠 곳', JSON.parse(기본설정글).기계값.대역.고칠곳]);
+  assert.deepEqual(b.고칠법, ['시험 고칠 법 — 그 줄을 새로 읽힌다', JSON.parse(기본설정글).기계값.대역.고칠법], '걸림 줄에는 걸린 항목들의 고칠 법');
+  const a = 결과.줄.find((z) => z.이름 === 이름넷[0]);
+  assert.deepEqual([a.판정, a.고칠곳, a.고칠법], ['확인', [], []], '확인만 걸린 줄에는 고칠 법을 붙이지 않는다(먼저 들어 보실 자리로)');
+  assert.ok(결과.먼저들어보실자리.some((z) => z.이름 === 이름넷[0]));
+  // 편 하나의 빠르기
+  assert.deepEqual([r.귀.편.이름, r.귀.편.판정, r.귀.편.갈래], [귀.편줄이름, '걸림', ['편 빠르기']]);
+  가까움(r.귀.편.값.편빠르기, 5.355, 0.006, '줄 빠르기의 가운데값');
+  const 편줄 = 결과.줄.find((z) => z.이름 === 귀.편줄이름);
+  assert.deepEqual([편줄.컷, 편줄.고칠법], [null, ['시험 편 고칠 법']]);
+  assert.equal(r.귀.수.걸림, 3);
+});
+
+test('최종본검사 낱말 파일 — <영상>.words.json · final-asr.json의 원본 지문이 최종본과 맞을 때만 받아쓰기 대신 쓰고, 다르면 로컬 받아쓰기를 돌린다', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  const 지문 = sha(fs.readFileSync(짓은.영상));
+  const 낱말 = 줄넷.flatMap((z) => 낱말짓기(z.글, z.시작, z.끝)).map(([w, s, e]) => ({ word: w, start: s, end: e }));
+  const 낱말파일 = path.join(짓은.편, '최종.words.json');
+  fs.writeFileSync(낱말파일, JSON.stringify({ source_sha256: '다른 지문', words: 낱말 }));
+  const r1 = await 재어(t, 짓은);
+  assert.equal(r1.귀.받아쓰기.길, '로컬 받아쓰기');
+  assert.equal(짓은.기록.받아쓰기.length, 1);
+  assert.deepEqual(Object.keys(짓은.기록.받아쓰기[0]).sort(), ['모델', '소리', '시간Ms', '언어']);
+  assert.deepEqual([짓은.기록.받아쓰기[0].모델, 짓은.기록.받아쓰기[0].언어], ['large-v3-turbo', 'ko']);
+  fs.writeFileSync(낱말파일, JSON.stringify({ source_sha256: 지문, words: 낱말 }));
+  const r2 = await 재어(t, 짓은);
+  assert.equal(r2.귀.받아쓰기.길, '최종본검사 낱말 파일');
+  assert.equal(짓은.기록.받아쓰기.length, 1, '받아쓰기를 다시 부르지 않는다');
+  assert.ok(r2.귀.줄.every((z) => z.구간길 === '정렬기' && z.값.닮음 === 1));
+  fs.rmSync(낱말파일);
+  fs.writeFileSync(path.join(짓은.편, 'final-asr.json'), JSON.stringify({ 옛판: { source_sha256: '옛 지문', words: [] }, 지금판: { source_sha256: 지문, segments: [{ text: '모두', words: 낱말 }] } }));
+  const 찾음 = 귀.낱말파일찾기(짓은.영상, 지문);
+  assert.equal(찾음.파일, 'final-asr.json');
+  assert.equal(찾음.낱말.length, 낱말.length);
+  assert.equal(귀.낱말파일찾기(짓은.영상, '또 다른 지문'), null);
+});
+
+test('명령 — 싣기는 검수 폴더를 받아 귀결과.json을 쓰고, 판/귀.json이 없으면 3', async (t) => {
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  await 재어(t, 짓은, { 출력: 지금판(짓은.편) });
+  const 검수 = path.dirname(지금판(짓은.편));
+  const r = spawnSync(process.execPath, [path.join(뿌리, 'tools', '마감귀.js'), '싣기', 검수], { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(r.status, 0, r.stderr);
+  assert.match(r.stdout, /귀결과\.json을 썼다 — 상태 잼 · 걸림 0 · 먼저 들어 보실 자리 0 · 보고\.md가 없어 귀 절은 쓰지 않았다/);
+  assert.ok(fs.existsSync(path.join(검수, '귀결과.json')));
+  const 없음 = spawnSync(process.execPath, [path.join(뿌리, 'tools', '마감귀.js'), '싣기', 임시(t)], { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(없음.status, 3);
+  assert.match(없음.stderr, /판\/귀\.json이 없다/);
+});
+
+test('컷표와 컨셉 — --컷표로 준 표가 <편>/컷표.json보다 먼저이고(못 읽으면 다른 표로 재지 않고 멈춘다), 편의 컨셉을 본보기 고르기에 넘긴다(컨셉이 없으면 넘기지 않는다)', async (t) => {
+  // 편 폴더의 컷표.json에는 원고가 없고, 따로 준 표에만 원고와 컨셉이 있다
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: { detail: 컷둘 } });
+  const 다른표 = path.join(임시(t, '마감귀-표-'), '컷표_고친판.json');
+  fs.writeFileSync(다른표, JSON.stringify({ ...원고표(줄넷), 컨셉: ' 코믹 ' }));
+  const 설정 = 설정짓기(t, 귀켬);
+  const 본보기 = 본보기짓기(t);
+  const 듣기 = 듣기짓기(글넷);
+  const 재 = (컷표파일) => 귀.재기({ 편: 짓은.편, 영상: 짓은.영상, 설정파일: 설정, 컷표파일, 캐시: 임시(t, '마감귀-캐시-'), deps: { ...짓은.deps, 본보기, 듣기: 듣기.fn } });
+  const r = await 재(다른표);
+  assert.equal(r.귀.줄얻은길, '원고', '준 표의 원고로 줄을 얻는다');
+  assert.equal(r.귀.줄.length, 4);
+  assert.equal(r.귀.모델의귀.상태, '들음');
+  assert.equal(본보기.받은.at(-1).컨셉, '코믹', '편의 컨셉을 다듬어 넘긴다');
+  // 준 표를 못 읽으면 <편>/컷표.json으로 내려가지 않는다
+  const 없는표 = path.join(임시(t, '마감귀-표-'), '없는표.json');
+  await assert.rejects(재(없는표), /--컷표로 준 컷표를 못 읽었다: 없는표\.json/);
+  // 컨셉이 없는 표는 컨셉을 넘기지 않는다(창고가 「공통」으로 표시한 것만 고른다)
+  await 재어(t, 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) }), { 설정, 본보기, 듣기 });
+  assert.ok(!('컨셉' in 본보기.받은.at(-1)));
+  // 명령 — 못 읽는 표는 끝 코드 3
+  const 명령 = spawnSync(process.execPath, [path.join(뿌리, 'tools', '마감귀.js'), 짓은.편, '--영상', 짓은.영상, '--귀없이', '--컷표', 없는표], { encoding: 'utf8', timeout: 60_000 });
+  assert.equal(명령.status, 3);
+  assert.match(명령.stderr, /--컷표로 준 컷표를 못 읽었다/);
+});
+
+/* ───────── 소리 파일(ffmpeg) ───────── */
+
+// 한 주파수의 세기(Goertzel)
+function 주파수세기(x, 율, f) {
+  const c = 2 * Math.cos((2 * Math.PI * f) / 율);
+  let s1 = 0; let s2 = 0;
+  for (let i = 0; i < x.length; i += 1) { const s0 = x[i] + c * s1 - s2; s2 = s1; s1 = s0; }
+  return (s1 * s1 + s2 * s2 - c * s1 * s2) / x.length;
+}
+const 제곱평균 = (x) => x.reduce((s, v) => s + v * v, 0) / x.length;
+const 마감귀명령 = (...args) => spawnSync(process.execPath, [path.join(뿌리, 'tools', '마감귀.js'), ...args], { encoding: 'utf8', timeout: 180_000 });
+
+test('망가뜨리기 — 2~5kHz 4 · 8 · 12dB 낮춤, 10 · 20% 빠르게, 10% 느리게(음높이 지킴), 첫 0.1 · 0.2초 자름, 곡 3 · 6dB 키워 섞음을 만들고 목록.json에 단계와 흠갈래를 적는다', ffmpeg필요, (t) => {
+  const d = 임시(t);
+  const 줄 = path.join(d, '줄.wav');
+  귀.wav쓰기(줄, 파형(48000, 2, [[0, 2]]), 48000);
+  const 곡 = path.join(d, '곡.wav');
+  귀.wav쓰기(곡, new Float32Array(96000).map((_, i) => 0.1 * Math.sin((2 * Math.PI * 500 * i) / 48000)), 48000);
+  const 출력 = path.join(d, '망가');
+  const r = 마감귀명령('망가뜨리기', 줄, '--출력', 출력, '--곡', 곡);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(r.stdout, /망가뜨린 줄 10개와 목록\.json을 썼다/);
+  const 목록글 = fs.readFileSync(path.join(출력, '목록.json'), 'utf8');
+  const 목록 = JSON.parse(목록글);
+  assert.deepEqual(목록.만든것.map((x) => [x.파일, x.흠갈래]), [
+    ['줄__대역-4dB.wav', '먹먹함'], ['줄__대역-8dB.wav', '먹먹함'], ['줄__대역-12dB.wav', '먹먹함'],
+    ['줄__빠르게10.wav', '빠르기'], ['줄__빠르게20.wav', '빠르기'], ['줄__느리게10.wav', '빠르기'],
+    ['줄__앞자름0.1.wav', '잘림'], ['줄__앞자름0.2.wav', '잘림'], ['줄__곡+3dB.wav', '묻힘'], ['줄__곡+6dB.wav', '묻힘']]);
+  assert.ok(목록.만든것.every((x) => x.단계));
+  assert.deepEqual(목록.못만든것, []);
+  assert.deepEqual([목록.원본, 목록.곡, 목록.원본지문], ['줄.wav', '곡.wav', sha(fs.readFileSync(줄))]);
+  assert.ok(!목록글.includes(d), '목록에 실제 경로를 적지 않는다');
+  const 길이 = (n) => 귀.wav길이(path.join(출력, n));
+  가까움(길이('줄__빠르게10.wav'), 2 / 1.1, 0.03, '10% 빠르게');
+  가까움(길이('줄__빠르게20.wav'), 2 / 1.2, 0.03, '20% 빠르게');
+  가까움(길이('줄__느리게10.wav'), 2 / 0.9, 0.03, '10% 느리게');
+  가까움(길이('줄__앞자름0.1.wav'), 1.9, 0.01);
+  가까움(길이('줄__앞자름0.2.wav'), 1.8, 0.01);
+  가까움(길이('줄__곡+6dB.wav'), 2, 0.01, '섞어도 줄 길이');
+  const 풀어 = (f) => 귀.소리풀기(f, 16000);
+  const 대역 = (x) => 귀.대역재기(x, 16000, 0, x.length);
+  const 원 = 대역(풀어(줄));
+  for (const g of [4, 8, 12]) 가까움(원 - 대역(풀어(path.join(출력, `줄__대역-${g}dB.wav`))), g, 1.5, `2~5kHz ${g}dB 낮춤`);
+  // 느리게는 음높이를 지킨다 — 3kHz가 그대로이고 2.7kHz(음높이가 10% 내려간 자리)로 옮겨 가지 않는다
+  const 느린 = 귀.소리풀기(path.join(출력, '줄__느리게10.wav'), 48000);
+  assert.ok(주파수세기(느린, 48000, 3000) > 20 * 주파수세기(느린, 48000, 2700));
+  // 곡을 키울수록 섞인 소리가 크다
+  const [원크기, 셋, 여섯] = [풀어(줄), 풀어(path.join(출력, '줄__곡+3dB.wav')), 풀어(path.join(출력, '줄__곡+6dB.wav'))].map(제곱평균);
+  assert.ok(원크기 < 셋 && 셋 < 여섯, `${원크기} ${셋} ${여섯}`);
+  // 곡이 없으면 여덟 · 사용법 오류는 3
+  assert.equal(귀.망가뜨리기(줄, path.join(d, '곡없이')).목록.만든것.length, 8);
+  assert.equal(마감귀명령('망가뜨리기', 줄).status, 3);
+});
+
+test('소리 길 — 실제 ffmpeg로 최종본(mp4)의 소리를 풀어 재고, 줄마다 앞뒤를 붙인 구간을 48kHz로 잘라 들려주며, 소리 줄기가 없는 영상은 「말 없음」', ffmpeg필요, async (t) => {
+  const ff = (args) => { const r = spawnSync(process.env.SYNK_FFMPEG_EXE || 'ffmpeg', ['-v', 'error', '-nostdin', '-y', ...args], { encoding: 'utf8' }); assert.equal(r.status, 0, r.stderr); };
+  const wav = path.join(임시(t), '말.wav');
+  귀.wav쓰기(wav, 파형(48000, 10, 줄넷.map((z) => [z.시작, z.끝])), 48000);
+  const 짓은 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=10:d=10', '-i', wav, '-shortest', '-c:v', 'mpeg4', '-c:a', 'aac', '-b:a', '192k', 짓은.영상]);
+  delete 짓은.deps.풀기; // 실제 ffmpeg로 푼다
+  const 잘린 = new Map();
+  const 듣기 = 듣기짓기(글넷, { 뒤: (부름) => { for (const x of 부름.items.filter((y) => !y.ref)) { const b = fs.readFileSync(x.path); 잘린.set(x.id, { 율: b.readUInt32LE(24), 길이: 귀.wav길이(x.path) }); } } });
+  const r = await 재어(t, 짓은, { 설정: 설정짓기(t, 귀켬), 듣기, 본보기: 본보기짓기(t) });
+  assert.equal(r.귀.모델의귀.상태, '들음');
+  for (const 줄 of r.귀.줄) {
+    assert.equal(줄.판정, '통과', 줄.이름);
+    assert.ok(줄.값.빠르기 > 4 && 줄.값.빠르기 < 6, `${줄.이름} 빠르기 ${줄.값.빠르기}`);
+    assert.ok(줄.값.크기차 > 20, `${줄.이름} 크기차 ${줄.값.크기차}`);
+    가까움(줄.값.대역, -3.5, 2.5, `${줄.이름} 대역`);
+    assert.deepEqual([줄.값.첫머리잘림, 줄.값.말끝잘림, 줄.값.닮음], [0, 0, 1]);
+    assert.equal(잘린.get(줄.이름).율, 48000, '모델에게는 48kHz로 잘라 들려준다');
+    가까움(잘린.get(줄.이름).길이, 줄.붙인[1] - 줄.붙인[0], 0.002, '붙인 구간 그대로');
+  }
+  // 파일 경로로 바로 재는 함수
+  const 바로 = 귀.기계값재기(짓은.영상, 줄넷.map((z, i) => ({ 이름: `줄${i}`, 글: z.글, 시작: z.시작, 끝: z.끝 })));
+  assert.deepEqual(바로.map((x) => x.이름), ['줄0', '줄1', '줄2', '줄3']);
+  assert.equal(바로[0].값.빠르기, 5);
+  assert.ok(바로.every((x) => x.값.크기차 > 20), JSON.stringify(바로.map((x) => x.값.크기차)));
+  // 소리 줄기가 없는 영상
+  const 무음 = 편짓기(t, { 줄들: 줄넷, 컷표: 원고표(줄넷) });
+  ff(['-f', 'lavfi', '-i', 'color=c=black:s=64x64:r=10:d=2', '-c:v', 'mpeg4', 무음.영상]);
+  delete 무음.deps.풀기;
+  assert.equal(귀.소리풀기(무음.영상).length, 0);
+  const r2 = await 재어(t, 무음);
+  assert.deepEqual([r2.귀.상태, r2.끝코드], ['말 없음', 0]);
+});

@@ -1541,3 +1541,89 @@ test('단독 진단 — 편 폴더는 vo를(없으면 게시/**/video.mp4를), �
   fs.writeFileSync(txt, 'x');
   assert.equal(await 관문.main([txt], { listen: 하나.fn }), 2);
 });
+
+/* ── 12-05 마감귀와 함께 쓰는 청취준비 · 한판듣기 — 매일 판 관문의 지시문 · 답 틀 · 호출 순서는 바꾸지 않는다 ── */
+// 고치기 전(ce1e44b419) 지시문 두 갈래와 RESPONSE_SCHEMA를 글자 그대로 박아 둔다. 바뀌면 매일 판 게시를 막는 관문의 판정이 달라진다.
+const 옛지시문_기준섞임 = "[블라인드 음성 품질 검수] 현재 작업 폴더의 오디오 파일(clip_1.wav, clip_2.wav, clip_3.wav)을 read_file 도구로 모두 직접 열어 귀로 듣고, 각 파일의 음질과 속도를 편견 없이 평가해라. 다른 도구(명령 실행, 검색 등)는 절대 쓰지 마라.\n파일이 서로 뒤바뀌지 않도록, 반드시 각 파일에서 실제로 들린 대사나 소리를 「들린말」에 먼저 정확히 받아 적은 뒤 그 파일의 속도와 음질을 판정하라.\n이 파일들은 한국어 교육용 쇼츠의 캐릭터 대사와 감정 연기 클립이다. 이 중에는 정상 목소리와 함께 비정상적으로 늘리거나 기계음으로 망가진 불량 파일이 1개일 수도, 여러 개일 수도 있다.\n짧은 감탄사·웃음소리·한숨·울먹임·당황한 신음 같은 감정 연기와, 학습용으로 0.8~0.95배 정도 또박또박 천천히 읽은 목소리는 정상이다(\"통과\").\n진짜 \"불합격\"은 오직 다음 두 경우다. ① ffmpeg·타임스트레칭으로 0.5~0.65배처럼 심하게 축 늘어지고 물먹은 듯 울리거나 부르르 떨리는 위상 왜곡·기계음, ② 파일 손상·심한 지지직 노이즈·금속성 로봇 왜곡 같은 명백한 기술적 음질 파손. 가장 심한 1개만 고르지 말고, 이 기준에 해당하는 파일은 빠짐없이 모두 \"불합격\"으로 판정하라.\n각 파일마다 독립적으로 판정하라:\n- 들린말: 그 파일에서 실제로 들린 대사나 소리를 그대로 받아 적는다.\n- 속도: 자연스러운 대화·학습 속도는 \"정상\", 조금 천천히 또박또박 읽었지만 자연스러우면 \"약간느림\", 0.5~0.65배처럼 축 늘어져 부자연스러우면 \"과도하게느림\".\n- 음질: 깨끗하면 \"깨끗함\", 약간 어색하면 \"약간어색함\", 물먹은 듯 울리거나 부르르 떨리는 위상 왜곡·기계음·찢어짐·잡음이 뚜렷하면 \"기계음왜곡또는깨짐\".\n- 판정: 속도=\"과도하게느림\"이거나 음질=\"기계음왜곡또는깨짐\"이면 \"불합격\", 경미한 의심은 \"확인\", 자연스럽고 깨끗하면 \"통과\".\n결과에는 파일마다 한 칸씩 넣고, 「파일」에는 위 파일 이름을 그대로 적고, 「이유」는 한국어 한 문장으로 쓴다.";
+const 옛지시문_대본참고 = "[블라인드 음성 품질 검수] 현재 작업 폴더의 오디오 파일(clip_1.wav)을 read_file 도구로 모두 직접 열어 귀로 듣고, 각 파일의 음질과 속도를 편견 없이 평가해라. 다른 도구(명령 실행, 검색 등)는 절대 쓰지 마라.\n파일이 서로 뒤바뀌지 않도록, 반드시 각 파일에서 실제로 들린 대사나 소리를 「들린말」에 먼저 정확히 받아 적은 뒤 그 파일의 속도와 음질을 판정하라.\n이 파일들은 한국어 교육용 쇼츠의 캐릭터 대사와 감정 연기 클립이다. 비정상적으로 늘리거나 기계음으로 망가진 불량 파일이 섞여 있을 수도 있고, 모두 정상일 수도 있다.\n짧은 감탄사·웃음소리·한숨·울먹임·당황한 신음 같은 감정 연기와, 학습용으로 0.8~0.95배 정도 또박또박 천천히 읽은 목소리는 정상이다(\"통과\").\n진짜 \"불합격\"은 오직 다음 두 경우다. ① ffmpeg·타임스트레칭으로 0.5~0.65배처럼 심하게 축 늘어지고 물먹은 듯 울리거나 부르르 떨리는 위상 왜곡·기계음, ② 파일 손상·심한 지지직 노이즈·금속성 로봇 왜곡 같은 명백한 기술적 음질 파손. 가장 심한 1개만 고르지 말고, 이 기준에 해당하는 파일은 빠짐없이 모두 \"불합격\"으로 판정하라.\n각 파일마다 독립적으로 판정하라:\n- 들린말: 그 파일에서 실제로 들린 대사나 소리를 그대로 받아 적는다.\n- 속도: 자연스러운 대화·학습 속도는 \"정상\", 조금 천천히 또박또박 읽었지만 자연스러우면 \"약간느림\", 0.5~0.65배처럼 축 늘어져 부자연스러우면 \"과도하게느림\".\n- 음질: 깨끗하면 \"깨끗함\", 약간 어색하면 \"약간어색함\", 물먹은 듯 울리거나 부르르 떨리는 위상 왜곡·기계음·찢어짐·잡음이 뚜렷하면 \"기계음왜곡또는깨짐\".\n- 판정: 속도=\"과도하게느림\"이거나 음질=\"기계음왜곡또는깨짐\"이면 \"불합격\", 경미한 의심은 \"확인\", 자연스럽고 깨끗하면 \"통과\".\n결과에는 파일마다 한 칸씩 넣고, 「파일」에는 위 파일 이름을 그대로 적고, 「이유」는 한국어 한 문장으로 쓴다.\n\n[대본 참고 — 화면 글 · 나레이션 원고라 실제 소리와 다를 수 있다]\n첫 줄 둘째 줄";
+const 옛답틀 = "{\"type\":\"object\",\"properties\":{\"결과\":{\"type\":\"array\",\"items\":{\"type\":\"object\",\"properties\":{\"파일\":{\"type\":\"string\"},\"들린말\":{\"type\":\"string\"},\"속도\":{\"type\":\"string\",\"enum\":[\"정상\",\"약간느림\",\"과도하게느림\"]},\"음질\":{\"type\":\"string\",\"enum\":[\"깨끗함\",\"약간어색함\",\"기계음왜곡또는깨짐\"]},\"자연스러움_10점\":{\"type\":\"number\"},\"판정\":{\"type\":\"string\",\"enum\":[\"통과\",\"확인\",\"불합격\"]},\"이유\":{\"type\":\"string\"}},\"required\":[\"파일\",\"들린말\",\"속도\",\"음질\",\"자연스러움_10점\",\"판정\",\"이유\"]}}},\"required\":[\"결과\"]}";
+
+test('청취준비 · 한판듣기 — 매일 판 지시문 두 갈래와 답 틀이 고치기 전과 글자까지 같고, 기본값으로 부르면 그 글과 틀이 agy에 그대로 간다', async (t) => {
+  assert.equal(관문.지시문({ names: 클립들(3), scriptText: '', 기준섞임: true }), 옛지시문_기준섞임);
+  assert.equal(관문.지시문({ names: ['clip_1.wav'], scriptText: '  첫 줄\n 둘째   줄 ', 기준섞임: false }), 옛지시문_대본참고);
+  assert.equal(JSON.stringify(관문.RESPONSE_SCHEMA), 옛답틀);
+  // 한판듣기를 바로 부르면(지시문짓기 · 답틀 생략) 매일 판의 글과 틀이 간다 — 대상 하나 + 기준 둘이면 clip_1 … clip_3
+  const 준비 = 관문.청취준비({ 계정: 기본계정 });
+  assert.equal(준비.selectedModel, 'gemini-4-neon-medium');
+  const 기준 = 기준만들기(t);
+  const 대상 = path.join(path.dirname(기준[0]), '대상.wav');
+  fs.writeFileSync(대상, '정상 대상');
+  const 실행 = 가짜실행();
+  const r = await 관문.한판듣기({ ...준비, model: 관문.기본모델, thinking: 'medium', timeoutMs: 120_000, runAgy: 실행.fn,
+    items: [{ id: 'm1', path: 대상 }, { id: 'ref_ok_female', path: 기준[0], ref: true, expect: 'ok' }, { id: 'ref_broken_slowdown', path: 기준[2], ref: true, expect: 'broken' }] });
+  assert.equal(r.error, undefined, r.error);
+  assert.equal(실행.받은[0].지시, 옛지시문_기준섞임);
+  assert.equal(JSON.stringify(실행.받은[0].스키마), 옛답틀);
+  assert.deepEqual(Object.keys(r.fileMap).sort(), 클립들(3));
+  // defaultListen의 대본 참고 판(기준 없이 목소리 하나)도 고치기 전 글 그대로
+  const 편 = 편만들기(t, { vo: { m1: '정상 목소리' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  const 홀로 = 가짜실행();
+  const 판 = await 관문.defaultListen({ target, scriptText: '  첫 줄\n 둘째   줄 ', runAgy: 홀로.fn, 계정: 기본계정, refFiles: [] });
+  assert.equal(판.판정, '통과');
+  assert.equal(홀로.받은[0].지시, 옛지시문_대본참고);
+  assert.equal(JSON.stringify(홀로.받은[0].스키마), 옛답틀);
+});
+
+test('청취준비 — defaultListen은 준비 함수를 거쳐 고치기 전과 같은 순서(계정 고르기 → 설정 파일 → 구독 설정 확인 → 구독 모델 → agy)로 부르고, 막히면 agy를 부르지 않는다', async (t) => {
+  const 구독 = require('../tools/lib/제미나이구독호출.js');
+  const 차례 = [];
+  const 옛 = {};
+  for (const 이름 of ['계정고르기', '설정파일', '구독설정확인', '구독모델']) {
+    옛[이름] = 구독[이름];
+    구독[이름] = (...a) => { 차례.push(이름); return 옛[이름](...a); };
+  }
+  t.after(() => { for (const [k, v] of Object.entries(옛)) 구독[k] = v; });
+  assert.match(관문.defaultListen.toString(), /청취준비\(/, 'defaultListen이 준비 함수를 부른다');
+  assert.doesNotMatch(관문.defaultListen.toString(), /구독설정확인\(|구독모델\(|계정고르기\(/, '준비를 따로 되풀이하지 않는다');
+  const 편 = 편만들기(t, { vo: { m1: '정상 목소리' } });
+  const [target] = 관문.collectAudioTargets(편.bundle, [편.video]);
+  const 실행 = 가짜실행();
+  const 기록실행 = { fn: async (arg) => { 차례.push('agy'); return 실행.fn(arg); } };
+  const r = await 관문.defaultListen({ target, runAgy: 기록실행.fn, 고르기: () => 기본계정, refFiles: [] });
+  assert.equal(r.판정, '통과');
+  assert.deepEqual(차례, ['계정고르기', '설정파일', '구독설정확인', '구독모델', 'agy'], '고치기 전 defaultListen 첫머리의 순서');
+  // 준비 함수를 바로 불러도 같은 순서 — 마감귀가 같은 길을 쓴다
+  차례.length = 0;
+  const 준비 = 관문.청취준비({ 고르기: () => 기본계정 });
+  assert.deepEqual(차례, ['계정고르기', '설정파일', '구독설정확인', '구독모델']);
+  assert.equal(준비.고른, 기본계정);
+  assert.equal(준비.구독, 구독);
+  // 계정을 주면 고르지 않는다
+  차례.length = 0;
+  관문.청취준비({ 계정: 기본계정 });
+  assert.deepEqual(차례, ['설정파일', '구독설정확인', '구독모델']);
+  // G1 크레딧이 켜져 있으면 준비가 던지고, defaultListen은 agy를 부르지 않는다
+  fs.writeFileSync(설정파일, JSON.stringify({ useG1Credits: true }));
+  assert.throws(() => 관문.청취준비({ 계정: 기본계정 }), /G1 Credits/);
+  차례.length = 0;
+  assert.match((await 관문.defaultListen({ target, runAgy: 기록실행.fn, 계정: 기본계정, refFiles: [] })).error, /G1 Credits/);
+  assert.equal(차례.includes('agy'), false);
+  assert.equal(차례.includes('구독모델'), false, '설정 확인에서 멈춘다');
+});
+
+test('한판듣기 — 지시문짓기와 답틀을 주면 그 글과 틀로 부르고(맨 위 칸 「결과」를 돌려준다), 블라인드 이름 · 방 지우기는 그대로다', async (t) => {
+  const 기준 = 기준만들기(t);
+  const 받은짓기 = [];
+  const 틀 = { type: 'object', properties: { 결과: { type: 'array', items: { type: 'object', properties: { 파일: { type: 'string' }, 말투: { type: 'string', enum: ['평서', '물음'] } }, required: ['파일', '말투'] } } }, required: ['결과'] };
+  const 실행 = 가짜실행({ 답: (names) => ({ 결과: names.map((n) => ({ 파일: n, 말투: '평서' })) }) });
+  const r = await 관문.한판듣기({ ...관문.청취준비({ 계정: 기본계정 }), model: 관문.기본모델, thinking: 'medium', timeoutMs: 60_000, runAgy: 실행.fn,
+    items: [{ id: 'a', path: 기준[0] }, { id: 'b', path: 기준[1], ref: true, expect: 'ok' }], salt: '시험',
+    지시문짓기: (arg) => { 받은짓기.push(arg); return `다른 지시 ${arg.names.join(',')}`; }, 답틀: 틀 });
+  assert.deepEqual(받은짓기, [{ names: 클립들(2), scriptText: undefined, 기준섞임: true }]);
+  assert.equal(실행.받은[0].지시, '다른 지시 clip_1.wav,clip_2.wav');
+  assert.deepEqual(실행.받은[0].스키마, 틀);
+  assert.deepEqual(r.결과, [{ 파일: 'clip_1.wav', 말투: '평서' }, { 파일: 'clip_2.wav', 말투: '평서' }]);
+  assert.equal(r.fileMap['clip_1.wav'].id === 'b' ? r.fileMap['clip_1.wav'].ref : r.fileMap['clip_2.wav'].ref, true);
+  assert.equal(fs.existsSync(실행.받은[0].cwd), false, '방을 지운다');
+});

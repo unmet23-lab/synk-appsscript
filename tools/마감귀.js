@@ -1,0 +1,1535 @@
+#!/usr/bin/env node
+'use strict';
+// 마감의 귀(2026-12-05, 오리진 장 261205-전체-video-gate-hear-and-compare 2부) — 광고 · 공모전 · 포트폴리오 영상의 최종본에서 말 줄마다
+// 이 PC의 도구로 빠르기 · 앞뒤 잘림 · 곡에 묻힘 · 먹먹함 · 원고와의 닮음을 재고, 억양처럼 재지지 않는 것만 구독 통로의 모델(agy 네온)이 듣는다.
+// 관문 검수자들은 소리를 못 듣는다(.claude/workflows/video-gate.js 「머리」). 유호님이 관문을 지난 영상에서 말소리 흠을 처음 듣고 가려내시던 일을 줄인다.
+// 받아 적기와 말 시각은 로컬 받아쓰기(tools/자막맞추기.py가 쓰는 faster-whisper)와 대본 정렬기(tools/대본정렬.py), 크기 · 대역은 기계,
+// 모델의 귀는 보조(「확인」까지만), 마지막에 고르는 귀는 유호님이다(제작 규칙 「소리를 판단하는 귀」 11-15).
+//
+// 명령
+//   node tools/마감귀.js <편 폴더> --영상 <최종.mp4> [--출력 <폴더>] [--설정 <파일>] [--귀없이] [--자막 <파일.srt> | --줄 <파일>] [--컷표 <컷표.json>] [--캐시 <폴더>] [--기한 <초>] [--json]
+//       줄을 얻어(아래 네 길) 구간을 맞추고 기계 값을 재고, 설정에서 켠 모델의 귀 갈래가 있으면 듣는다. --출력을 주면 그 폴더에 귀.json을 쓴다
+//       (주지 않으면 화면과 캐시에만 남는다 — 제작 세션이 편집본으로 돌리는 길). --귀없이는 기계 값만 잰다. --자막 · --줄은 컷표를 고치지 않고
+//       옛 편을 재어 볼 때만 쓴다(컷표가 없으면 컷 없이 낸다). --컷표는 <편>/컷표.json이 아닌 표로 관문을 돌릴 때 판 도구가 제가 읽은 표를 넘기는 길이다
+//       (준 파일을 못 읽으면 3). 캐시 자리는 --캐시, 환경 변수 SYNK_마감귀캐시, 기본 %LOCALAPPDATA%\synk\마감귀캐시\ 차례다.
+//       끝 코드: 0 걸림 없음(모델의 귀가 들었거나 설정 · --귀없이로 꺼짐, 말 없음 포함) · 1 걸림 있음 · 2 일부 못 함(모델의 귀를 켰는데 못 들음 ·
+//       귀 못 믿음 · 기한 넘김 · 본보기 없음, 또는 못 맞춘 줄이 절반을 넘어 보이기만) · 3 사용법 · 입력 오류(귀.json 없음).
+//   node tools/마감귀.js 싣기 <검수 폴더>
+//       워크플로가 끝난 검수 폴더(<편>/검수/마감_<시각>, 판/ 폴더를 줘도 된다)의 판/귀.json으로 귀결과.json을 쓰고 보고.md에 「귀」 절과
+//       맨 위 「먼저 들어 보실 자리」 한 줄만 표식 사이에 쓴다(여러 번 돌려도 한 벌). 결과.json은 읽지도 고치지도 않는다.
+//   node tools/마감귀.js 망가뜨리기 <줄.wav> --출력 <폴더> [--곡 <같은 길이의 곡.wav>]
+//       재는 데 쓸 망가뜨린 줄을 만든다 — 2~5kHz를 4 · 8 · 12dB 낮춤, 10 · 20% 빠르게, 10% 느리게(음높이를 지키는 감속), 첫 0.1 · 0.2초 자름,
+//       곡이 있으면 곡을 3 · 6dB 키워 섞음. 만든 파일마다 단계와 흠갈래를 적은 목록.json을 같이 쓴다.
+//
+// 줄을 얻는 네 길(처음 있는 것을 쓰고 귀.json 「줄얻은길」에 적는다): 인자(--자막 · --줄)가 있으면 그것 → ① 컷표 소리.원고([컷, 초…, 글] 또는 {컷, 글})
+//   → ② 컷표 소리.줄파일(편 폴더 기준 .srt · .txt(한 줄에 대사 하나) · .json(글 목록이나 {글, 컷?} 목록)) → ③ 컷 「소리」 칸의 따옴표 대사(그 컷의 줄)
+//   → ④ 로컬 받아쓰기의 토막(원고가 없어 글 닮음과 문장부호 대조를 하지 않고 보고 맨 위에 그렇게 적는다) → 받아쓰기도 말을 못 찾으면 「말 없음」.
+//   컷 이름이 없는 줄은 구간의 가운데가 든 컷(컷표 detail의 t · dur)에 붙는다.
+// 줄 이름: 귀-<컷>-<줄 글 지문 6자>-<그 컷에서 같은 글의 몇 번째>(컷이 없으면 「컷없음」). 편 하나의 값은 귀-편-빠르기.
+// 구간: 대본 정렬기 시각을 쓰고 받아쓰기 시각과 두 쪽 모두 맞은 글자에서 0.5초 넘게 벌어지거나 줄을 못 찾으면 「구간 못 맞춤」(재지도 듣지도 않는다).
+//   정렬기가 없으면 받아쓰기 낱말 시각으로 맞추고 그렇게 적는다. 5분이 넘는 소리는 가장 조용한 자리에서 5분 안쪽 토막으로 나눠 맞춘다.
+//   최종본검사의 받아쓰기 낱말 파일(<영상>.words.json · final-asr.json)은 원본 지문(source_sha256)이 최종본과 맞을 때만 같이 쓴다.
+//   줄에는 앞뒤로 0.15초까지, 이웃 줄과의 틈의 절반을 넘지 않게 붙인다. 못 맞춘 줄이 절반을 넘으면 그 편의 귀는 「보이기만」이다.
+// 문턱 · 세기 · 고칠 곳 · 고칠 법은 docs/마케팅/제작양식/영상양식/관문귀견줌.json에서만 읽는다(코드에 박지 않는다).
+// 모델의 귀: tools/lib/오디오청취관문.js의 청취준비(계정 · 구독 설정 확인)를 지난 뒤에만 한판듣기를 부른다(빈 임시방 · clip_N 이름 가림).
+//   본보기는 tools/관문본보기.js의 고르기(칸 말소리 · 단계 최종본에서 자른 소리 · 좋음 둘 · 나쁨 하나)로 받는다. 본보기를 틀리게 가린 회차는 버리고
+//   순서를 바꿔 한 번 더 듣고, 또 어긋나면 「귀 못 믿음」이다. 걸린 줄은 그 줄과 본보기만 다시 들어 두 번 다 같은 갈래로 걸릴 때만 「확인」, 갈리면 「참고」.
+//   캐시 열쇠는 자른 줄을 16kHz 모노로 푼 것의 지문 + 본보기 묶음지문 + 모델이다.
+//
+// 내보내는 함수(시험 · 오리진 세션의 재기용)
+//   기계값재기(소리, 줄들, { 낱말들, 경계들, 원고있음 }) → 줄마다 { 이름, 값: { 빠르기, 첫머리잘림, 말끝잘림, 크기차, 대역, 닮음 }, 들은글, 잘림근거 }
+//       소리는 파일 경로나 { 표본: Float32Array(16kHz 모노), 율 }, 줄들은 [{ 이름, 글, 시작, 끝 }](초). 낱말들은 받아쓰기 [[낱말, 시작, 끝]](닮음 · 잘림에 쓴다).
+//   귀한묶음듣기({ 대상: [{ 이름, 파일 }], 본보기: { 좋음, 나쁨 }, 듣기, salt, 다시 }) → { ok, 믿음, 답: { 이름: 답 }, 호출, 버린회차 } | { ok: false, 까닭 }
+//       듣기({ items, salt, 지시문짓기, 답틀 })는 오디오청취관문.한판듣기와 같은 꼴의 답({ 결과, fileMap } | { error })을 낸다(구독듣기만들기가 만든다).
+//   세기매기기(값들, 설정, { 보이기만 }) → { 걸린: [{ 항목, 값, 세기, 문턱, 쪽, 고칠곳, 고칠법 }], 보인: { 항목: { 값, 세기 } }, 알림 }
+//   그 밖에 설정읽기 · 줄얻기 · 구간맞추기 · 나눌자리 · 이름짓기 · 닮음셈 · 재기 · 싣기 · 망가뜨리기 · 귀결과만들기.
+// 시험: node --test tests/마감귀.test.js(듣기 · 받아쓰기 · 정렬기 · 본보기 창고는 넣어 주는 가짜, 소리 길은 지어낸 짧은 파형과 ffmpeg).
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
+const crypto = require('node:crypto');
+const { spawnSync } = require('node:child_process');
+const 관문 = require('./lib/오디오청취관문.js');
+
+const 뿌리 = path.join(__dirname, '..');
+const 기본설정 = path.join(뿌리, 'docs', '마케팅', '제작양식', '영상양식', '관문귀견줌.json');
+const 세기들 = Object.freeze(['걸림', '확인', '보이기만', '끔']);
+const 기계항목 = Object.freeze(['빠르기', '첫머리잘림', '말끝잘림', '크기차', '대역', '닮음']);
+const 항목갈래 = Object.freeze({ 빠르기: '빠르기', 첫머리잘림: '잘림', 말끝잘림: '잘림', 크기차: '묻힘', 대역: '먹먹함', 닮음: '글 닮음', 편빠르기: '편 빠르기' });
+const 귀갈래묶음 = Object.freeze({ 억양: Object.freeze(['억양', '말투']), 또렷함: Object.freeze(['먹먹함', '묻힘', '깨짐']) });
+const 말투들 = Object.freeze(['평서', '물음', '시킴', '감탄', '부름']);
+const 또렷함들 = Object.freeze(['또렷함', '먹먹함', '곡이나 바탕에 묻힘', '기계음이나 깨짐']);
+const 또렷함갈래 = Object.freeze({ 먹먹함: '먹먹함', '곡이나 바탕에 묻힘': '묻힘', '기계음이나 깨짐': '깨짐' });
+const 귀판정들 = Object.freeze(['통과', '확인', '불합격']);
+const 재는율 = 16000;
+const 듣는율 = 48000;
+const 편줄이름 = '귀-편-빠르기';
+const 절시작 = '<!-- 마감귀 절 시작 -->';
+const 절끝 = '<!-- 마감귀 절 끝 -->';
+const 맨위표식 = '<!-- 마감귀 맨위 -->';
+const 못들음글 = '모델의 귀는 듣지 못했다. 억양은 유호님이 처음 들으신다';
+const 원고없음글 = '원고가 없어 받아 적은 글로 줄을 쟀다';
+const FFMPEG = () => process.env.SYNK_FFMPEG_EXE || 'ffmpeg';
+const 파이썬 = () => process.env.SYNK_PYTHON || 'python';
+
+const sha = (x) => crypto.createHash('sha256').update(x).digest('hex');
+const 반올림 = (v, n) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** n) / 10 ** n);
+const 가운데값 = (xs) => {
+  const s = xs.filter((v) => Number.isFinite(v)).sort((a, b) => a - b);
+  if (!s.length) return null;
+  return s.length % 2 ? s[(s.length - 1) / 2] : (s[s.length / 2 - 1] + s[s.length / 2]) / 2;
+};
+
+/* ───────── 설정 ───────── */
+
+// 설정 파일 → 객체. 꼴이 틀리면 던진다(관문이 멈추지 않게 판 도구는 「못함」으로 받는다)
+function 설정읽기(파일 = 기본설정) {
+  const j = JSON.parse(fs.readFileSync(파일, 'utf8').replace(/^﻿/, ''));
+  if (!j || typeof j !== 'object' || !j.기계값 || typeof j.기계값 !== 'object') throw new Error(`설정에 기계값이 없다: ${파일}`);
+  for (const [이름, x] of Object.entries(j.기계값)) {
+    if (!x || !세기들.includes(x.세기)) throw new Error(`설정 기계값.${이름}의 세기는 ${세기들.join(' · ')} 가운데 하나다`);
+  }
+  const 귀 = j.모델의귀 || {};
+  for (const [이름, x] of Object.entries(귀.갈래 || {})) {
+    if (!x || !세기들.includes(x.세기)) throw new Error(`설정 모델의귀.갈래.${이름}의 세기는 ${세기들.join(' · ')} 가운데 하나다`);
+  }
+  return j;
+}
+
+const 문턱쪽 = (문턱) => ({
+  아래: 문턱 && Number.isFinite(Number(문턱.아래)) && 문턱.아래 !== null && 문턱.아래 !== '' ? Number(문턱.아래) : null,
+  위: 문턱 && Number.isFinite(Number(문턱.위)) && 문턱.위 !== null && 문턱.위 !== '' ? Number(문턱.위) : null,
+});
+
+/* 값들({ 항목: 값 }) → 설정의 세기를 매긴다. 끔인 항목은 보이지도 않는다. 보이기만(편의 귀가 내려갔을 때)이면 숫자만 보인다.
+ * 문턱이 비었는데 세기가 걸림 · 확인이면 보이기만으로 읽고 알린다. 값이 문턱의 아래보다 작거나 위보다 크면 그 세기로 건다. */
+function 세기매기기(값들, 설정, { 보이기만 = false } = {}) {
+  const 걸린 = [];
+  const 보인 = {};
+  const 알림 = [];
+  for (const [항목, 값] of Object.entries(값들 || {})) {
+    const x = 설정.기계값 && 설정.기계값[항목];
+    if (!x || x.세기 === '끔') continue;
+    const 쪽 = 문턱쪽(x.문턱);
+    let 세기 = x.세기;
+    if ((세기 === '걸림' || 세기 === '확인') && 쪽.아래 === null && 쪽.위 === null) {
+      알림.push(`${항목}: 문턱 없이 세기만 「${세기}」이라 보이기만으로 읽었다`);
+      세기 = '보이기만';
+    }
+    if (보이기만) 세기 = '보이기만';
+    보인[항목] = { 값, 세기 };
+    if (세기 === '보이기만' || 값 == null || !Number.isFinite(값)) continue;
+    const 밖 = 쪽.아래 !== null && 값 < 쪽.아래 ? '아래' : 쪽.위 !== null && 값 > 쪽.위 ? '위' : null;
+    if (밖) 걸린.push({ 항목, 값, 세기, 문턱: { ...쪽 }, 쪽: 밖, 고칠곳: x.고칠곳 || '', 고칠법: x.고칠법 || '' });
+  }
+  return { 걸린, 보인, 알림 };
+}
+
+// 줄의 값이 문턱에 얼마나 가까운가(문턱 밖이면 0, 문턱이 없으면 Infinity) — 모델이 들을 줄을 고르는 차례에 쓴다
+function 문턱거리(값들, 설정) {
+  let 가장 = Infinity;
+  for (const [항목, 값] of Object.entries(값들 || {})) {
+    const x = 설정.기계값 && 설정.기계값[항목];
+    if (!x || x.세기 === '끔' || 값 == null || !Number.isFinite(값)) continue;
+    const 쪽 = 문턱쪽(x.문턱);
+    for (const b of [쪽.아래, 쪽.위]) {
+      if (b === null) continue;
+      const 밖 = (b === 쪽.아래 && 값 < b) || (b === 쪽.위 && 값 > b);
+      가장 = Math.min(가장, 밖 ? 0 : Math.abs(값 - b) / Math.max(Math.abs(b), 1e-9));
+    }
+  }
+  return 가장;
+}
+
+/* ───────── 글 ───────── */
+
+const 정리글 = (s) => String(s || '').replace(/[^가-힣A-Za-z0-9]/g, '').toLowerCase();
+const 수자리 = '영일이삼사오육칠팔구';
+const 고유하나 = ['', '하나', '둘', '셋', '넷', '다섯', '여섯', '일곱', '여덟', '아홉'];
+const 고유열 = ['', '열', '스물', '서른', '마흔', '쉰', '예순', '일흔', '여든', '아흔'];
+function 한자어수(n) {
+  if (n === 0) return '영';
+  const out = [];
+  for (const [단위, 크기] of [['조', 10 ** 12], ['억', 10 ** 8], ['만', 10 ** 4], ['', 1]]) {
+    let 몫 = Math.floor(n / 크기);
+    n %= 크기;
+    if (!몫) continue;
+    let s = '';
+    for (const [u, d] of [['천', 1000], ['백', 100], ['십', 10], ['', 1]]) {
+      const q = Math.floor(몫 / d);
+      몫 %= d;
+      if (q) s += (q === 1 && u ? '' : 수자리[q]) + u;
+    }
+    if (단위 === '만' && s === '일') s = '';
+    out.push(s + 단위);
+  }
+  return out.join('');
+}
+const 고유어수 = (n) => (n >= 1 && n <= 99 ? 고유열[Math.floor(n / 10)] + 고유하나[n % 10] : 한자어수(n));
+// 자막맞추기.py readings — 그대로, 숫자를 한자어로, 숫자를 고유어로(소문자 · 문장부호 뺌)
+function 읽기들(s) {
+  const out = new Set([정리글(s)]);
+  for (const f of [한자어수, 고유어수]) out.add(정리글(String(s || '').replace(/,/g, '').replace(/\d+/g, (m) => f(Number(m)))));
+  return out;
+}
+
+/* difflib.SequenceMatcher(None, a, b, autojunk=False)의 get_matching_blocks를 그대로 옮겼다 — 자막맞추기.py의 대조 · 정렬과 같은 셈이 나오게.
+ * a · b는 글자 배열 → [[i, j, n], …](차례대로, 이웃 덩이는 합침) */
+function 맞는덩이들(a, b) {
+  const b2j = new Map();
+  b.forEach((ch, j) => { if (!b2j.has(ch)) b2j.set(ch, []); b2j.get(ch).push(j); });
+  const 가장긴 = (alo, ahi, blo, bhi) => {
+    let besti = alo; let bestj = blo; let bestsize = 0;
+    let j2len = new Map();
+    for (let i = alo; i < ahi; i += 1) {
+      const 새 = new Map();
+      for (const j of b2j.get(a[i]) || []) {
+        if (j < blo) continue;
+        if (j >= bhi) break;
+        const k = (j2len.get(j - 1) || 0) + 1;
+        새.set(j, k);
+        if (k > bestsize) { besti = i - k + 1; bestj = j - k + 1; bestsize = k; }
+      }
+      j2len = 새;
+    }
+    return [besti, bestj, bestsize];
+  };
+  const 줄 = [[0, a.length, 0, b.length]];
+  const 덩이 = [];
+  while (줄.length) {
+    const [alo, ahi, blo, bhi] = 줄.pop();
+    const [i, j, k] = 가장긴(alo, ahi, blo, bhi);
+    if (!k) continue;
+    덩이.push([i, j, k]);
+    if (alo < i && blo < j) 줄.push([alo, i, blo, j]);
+    if (i + k < ahi && j + k < bhi) 줄.push([i + k, ahi, j + k, bhi]);
+  }
+  덩이.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
+  const 합친 = [];
+  for (const [i, j, k] of 덩이) {
+    const 앞 = 합친[합친.length - 1];
+    if (앞 && 앞[0] + 앞[2] === i && 앞[1] + 앞[2] === j) 앞[2] += k;
+    else 합친.push([i, j, k]);
+  }
+  return 합친;
+}
+const 맞음비 = (a, b) => {
+  const A = [...a]; const B = [...b];
+  if (!A.length && !B.length) return 1;
+  return (2 * 맞는덩이들(A, B).reduce((s, x) => s + x[2], 0)) / (A.length + B.length);
+};
+// 자막맞추기.py similarity — 원고 글과 들린 글의 닮음(0~1, 셋째 자리)
+function 닮음셈(원고, 들린) {
+  let 가장 = 0;
+  for (const a of 읽기들(원고)) {
+    for (const b of 읽기들(들린)) {
+      if (!a && !b) return 1;
+      가장 = Math.max(가장, 맞음비(a, b));
+    }
+  }
+  return Math.round(가장 * 1000) / 1000;
+}
+// 자막맞추기.py heard_in — 낱말 가운데가 [a - pad, z + pad]에 드는 받아쓰기 낱말을 잇는다
+const 들은글 = (낱말들, a, z, pad = 0.25) => (낱말들 || []).filter(([, s, e]) => a - pad <= (s + e) / 2 && (s + e) / 2 <= z + pad).map(([w]) => w).join('').trim();
+
+// 음절 수 — 한글은 글자마다 하나, 숫자는 한자어 읽기의 글자 수, 로마자 낱말은 모음 덩어리 수(적어도 하나)
+function 음절수(글) {
+  const s = String(글 || '').replace(/\d+/g, (m) => 한자어수(Number(m)));
+  const 한 = (s.match(/[가-힣]/g) || []).length;
+  const 영 = (s.match(/[A-Za-z]+/g) || []).reduce((n, w) => n + Math.max(1, (w.toLowerCase().match(/[aeiouy]+/g) || []).length), 0);
+  return 한 + 영;
+}
+const 글지문 = (글) => sha(정리글(글)).slice(0, 6);
+
+/* ───────── 소리 ───────── */
+
+function ffmpeg있나() {
+  try { return spawnSync(FFMPEG(), ['-version'], { stdio: 'ignore' }).status === 0; } catch { return false; }
+}
+
+// 소리 파일 → 모노 Float32Array(율). 소리 줄기가 없으면 빈 배열
+function 소리풀기(파일, 율 = 재는율) {
+  const r = spawnSync(FFMPEG(), ['-v', 'error', '-nostdin', '-i', 파일, '-vn', '-ac', '1', '-ar', String(율), '-f', 's16le', '-'], { maxBuffer: 1 << 31 >>> 0, stdio: ['ignore', 'pipe', 'pipe'] });
+  if (r.error) throw new Error(`ffmpeg를 못 띄웠다: ${r.error.message}`);
+  const 오류 = String(r.stderr || '');
+  if (r.status !== 0) {
+    if (/does not contain any stream|matches no streams|Output file is empty/i.test(오류)) return new Float32Array(0);
+    throw new Error(`소리를 못 풀었다: ${오류.slice(-300)}`);
+  }
+  const b = r.stdout;
+  const n = Math.floor(b.length / 2);
+  const out = new Float32Array(n);
+  for (let i = 0; i < n; i += 1) out[i] = b.readInt16LE(i * 2) / 32768;
+  return out;
+}
+
+// 모노 PCM16 wav 쓰기
+function wav쓰기(파일, 표본, 율) {
+  const n = 표본.length;
+  const b = Buffer.alloc(44 + n * 2);
+  b.write('RIFF', 0); b.writeUInt32LE(36 + n * 2, 4); b.write('WAVE', 8); b.write('fmt ', 12);
+  b.writeUInt32LE(16, 16); b.writeUInt16LE(1, 20); b.writeUInt16LE(1, 22); b.writeUInt32LE(율, 24); b.writeUInt32LE(율 * 2, 28);
+  b.writeUInt16LE(2, 32); b.writeUInt16LE(16, 34); b.write('data', 36); b.writeUInt32LE(n * 2, 40);
+  for (let i = 0; i < n; i += 1) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(표본[i] * 32767))), 44 + i * 2);
+  fs.writeFileSync(파일, b);
+}
+const pcm16 = (표본) => {
+  const b = Buffer.alloc(표본.length * 2);
+  for (let i = 0; i < 표본.length; i += 1) b.writeInt16LE(Math.max(-32768, Math.min(32767, Math.round(표본[i] * 32767))), i * 2);
+  return b;
+};
+
+// wav 머리에서 길이(초)를 읽는다 — wav가 아니거나 못 읽으면 null
+function wav길이(파일) {
+  try {
+    const b = fs.readFileSync(파일);
+    if (b.toString('ascii', 0, 4) !== 'RIFF' || b.toString('ascii', 8, 12) !== 'WAVE') return null;
+    let p = 12; let 초당 = null;
+    while (p + 8 <= b.length) {
+      const id = b.toString('ascii', p, p + 4);
+      const 크기 = b.readUInt32LE(p + 4);
+      if (id === 'fmt ') 초당 = b.readUInt32LE(p + 16);
+      if (id === 'data') return 초당 ? 크기 / 초당 : null;
+      p += 8 + 크기 + (크기 % 2);
+    }
+  } catch { /* 아래 */ }
+  return null;
+}
+
+const 데시벨 = (제곱평균) => 10 * Math.log10(제곱평균 + 1e-10);
+function 제곱평균(x, a, z) {
+  let s = 0; let n = 0;
+  for (let i = Math.max(0, a); i < Math.min(x.length, z); i += 1) { s += x[i] * x[i]; n += 1; }
+  return n ? s / n : null;
+}
+// 10ms 창 세기(dB) 배열
+function 세기띠(x, 율) {
+  const 창 = Math.round(율 * 0.01);
+  const n = Math.floor(x.length / 창);
+  const out = new Float64Array(n);
+  for (let k = 0; k < n; k += 1) out[k] = 데시벨(제곱평균(x, k * 창, (k + 1) * 창));
+  return out;
+}
+
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i += 1) {
+    let bit = n >> 1;
+    for (; j & bit; bit >>= 1) j ^= bit;
+    j ^= bit;
+    if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; }
+  }
+  for (let len = 2; len <= n; len <<= 1) {
+    const 각 = (-2 * Math.PI) / len; const wr = Math.cos(각); const wi = Math.sin(각); const h = len >> 1;
+    for (let i = 0; i < n; i += len) {
+      let cr = 1; let ci = 0;
+      for (let k = 0; k < h; k += 1) {
+        const ar = re[i + k + h] * cr - im[i + k + h] * ci; const ai = re[i + k + h] * ci + im[i + k + h] * cr;
+        re[i + k + h] = re[i + k] - ar; im[i + k + h] = im[i + k] - ai; re[i + k] += ar; im[i + k] += ai;
+        const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t;
+      }
+    }
+  }
+}
+// 구간의 2~5kHz 세기 - 150~400Hz 세기(dB). 1024점 한 창 · 반 겹침 · 한 창, 띠의 힘을 모두 더한다
+function 대역재기(x, 율, a, z) {
+  const N = 1024; const hop = 512;
+  const 창 = new Float64Array(N).map((_, i) => 0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
+  const 칸 = 율 / N;
+  let 높 = 0; let 낮 = 0; let 돈 = 0;
+  for (let s = Math.max(0, a); s + N <= Math.min(x.length, z) || (돈 === 0 && s < Math.min(x.length, z)); s += hop) {
+    const re = new Float64Array(N); const im = new Float64Array(N);
+    for (let i = 0; i < N; i += 1) re[i] = (s + i < Math.min(x.length, z) ? x[s + i] : 0) * 창[i];
+    fft(re, im);
+    for (let k = 1; k < N / 2; k += 1) {
+      const f = k * 칸; const p = re[k] * re[k] + im[k] * im[k];
+      if (f >= 2000 && f <= 5000) 높 += p;
+      else if (f >= 150 && f <= 400) 낮 += p;
+    }
+    돈 += 1;
+    if (s + N > Math.min(x.length, z)) break;
+  }
+  if (!돈 || 낮 <= 1e-12) return null;
+  return 10 * Math.log10((높 + 1e-12) / 낮);
+}
+
+/* ───────── 컷표와 줄 ───────── */
+
+// 컷표 detail의 컷 구간(영상관문판.py 컷시간과 같은 셈) → [{ 컷, 시작, 끝 }]
+function 컷구간들(표) {
+  if (!표 || !Array.isArray(표.detail)) return [];
+  const d = 표.detail;
+  const 시작표 = {};
+  for (const r of Array.isArray(표.seq) ? 표.seq : []) if (Array.isArray(r) && r.length > 1 && Number.isFinite(Number(r[1]))) 시작표[String(r[0])] = Number(r[1]);
+  const t값 = (x) => (x && Number.isFinite(Number(x.t)) ? Number(x.t) : 시작표[String(x && x.cut)] ?? null);
+  const out = [];
+  d.forEach((x, i) => {
+    const t = t값(x);
+    let dur = x && Number.isFinite(Number(x.dur)) ? Number(x.dur) : null;
+    if (dur === null && t !== null) {
+      const 다음 = i + 1 < d.length ? t값(d[i + 1]) : (Number(표.end) || null);
+      dur = 다음 !== null ? 다음 - t : null;
+    }
+    if (t !== null && dur) out.push({ 컷: String(x.cut), 시작: t, 끝: t + dur });
+  });
+  return out;
+}
+const 든컷 = (구간들, 가운데) => (구간들.find((c) => c.시작 <= 가운데 && 가운데 < c.끝) || {}).컷 || null;
+
+// 컷연속성검사.py _따옴표 · _대신말 · _말인가와 같은 셈
+const 따옴표 = /[「『“"]([^」』”"\n]{1,80})[」』”"]/g;
+const 대신말 = /(?:as (?:if|though) (?:to say|saying)|like saying)\W{0,3}$/i;
+const 감탄음절 = new Set('허흠음아어오응헉휴하호히후에으엇앗쯧쳇흥핫헤읏윽악와엉잉');
+function 말인가(s) {
+  const 글자 = String(s).replace(/[^가-힣A-Za-zÀ-ỹ]/g, '');
+  if ([...글자].length < 2) return false;
+  return !(/^[가-힣]+$/.test(글자) && [...글자].every((c) => 감탄음절.has(c)));
+}
+function 따옴말들(글) {
+  const s = String(글 || '');
+  const out = [];
+  for (const m of s.matchAll(따옴표)) {
+    if (대신말.test(s.slice(Math.max(0, m.index - 24), m.index))) continue;
+    if (말인가(m[1])) out.push(m[1].trim());
+  }
+  return out;
+}
+
+function srt읽기(글) {
+  const out = [];
+  for (const 덩이 of String(글).replace(/^﻿/, '').replace(/\r/g, '').split(/\n\s*\n/)) {
+    const 줄 = 덩이.split('\n').map((x) => x.trim()).filter(Boolean);
+    const i = 줄.findIndex((x) => /-->/.test(x));
+    if (i < 0) continue;
+    const 초 = (t) => { const m = /(\d+):(\d+):(\d+)[,.](\d+)/.exec(t); return m ? Number(m[1]) * 3600 + Number(m[2]) * 60 + Number(m[3]) + Number(`0.${m[4]}`) : null; };
+    const [a, z] = 줄[i].split('-->').map(초);
+    const 글줄 = 줄.slice(i + 1).join(' ').replace(/<[^>]+>/g, '').trim();
+    if (글줄) out.push({ 글: 글줄, 컷: null, 힌트: a !== null && z !== null ? [a, z] : null });
+  }
+  return out;
+}
+// 줄 파일(.srt · .json · 그 밖은 한 줄에 대사 하나) → [{ 글, 컷, 힌트 }]
+function 줄파일읽기(파일) {
+  const 글 = fs.readFileSync(파일, 'utf8');
+  if (/\.srt$/i.test(파일)) return srt읽기(글);
+  if (/\.json$/i.test(파일)) {
+    const j = JSON.parse(글.replace(/^﻿/, ''));
+    const 목록 = Array.isArray(j) ? j : Array.isArray(j && j.lines) ? j.lines : Array.isArray(j && j.줄) ? j.줄 : [];
+    return 목록.map((x) => (typeof x === 'string' ? { 글: x, 컷: null, 힌트: null }
+      : x && typeof x === 'object' ? { 글: String(x.글 ?? x.text ?? ''), 컷: x.컷 || x.cut ? String(x.컷 || x.cut) : null, 힌트: null } : null))
+      .filter((x) => x && x.글.trim());
+  }
+  return 글.replace(/^﻿/, '').split(/\r?\n/).map((x) => x.trim()).filter((x) => x && !x.startsWith('#')).map((x) => ({ 글: x, 컷: null, 힌트: null }));
+}
+
+/* 줄을 얻는다 → { 길, 줄: [{ 글, 컷, 힌트 }], 알림 }. 길이 「받아쓰기」면 줄은 비어 있고 받아쓰기 토막으로 채운다. */
+function 줄얻기({ 표 = null, 편 = null, 자막 = null, 줄파일 = null } = {}) {
+  const 알림 = [];
+  if (자막) return { 길: '인자 --자막', 줄: srt읽기(fs.readFileSync(자막, 'utf8')), 알림 };
+  if (줄파일) return { 길: '인자 --줄', 줄: 줄파일읽기(줄파일), 알림 };
+  const 소리 = 표 && 표.소리 && typeof 표.소리 === 'object' ? 표.소리 : {};
+  const 원고 = (Array.isArray(소리.원고) ? 소리.원고 : []).map((x) => {
+    if (Array.isArray(x) && x.length >= 2 && typeof x[0] === 'string' && typeof x[x.length - 1] === 'string') return { 글: x[x.length - 1], 컷: x[0], 힌트: null };
+    if (x && typeof x === 'object' && !Array.isArray(x) && typeof x.글 === 'string') return { 글: x.글, 컷: typeof x.컷 === 'string' ? x.컷 : null, 힌트: null };
+    return null;
+  }).filter((x) => x && x.글.trim());
+  if (원고.length) return { 길: '원고', 줄: 원고, 알림 };
+  if (typeof 소리.줄파일 === 'string' && 소리.줄파일.trim()) {
+    const f = path.resolve(편 || '.', 소리.줄파일);
+    try {
+      const 줄 = 줄파일읽기(f);
+      if (줄.length) return { 길: '줄파일', 줄, 알림 };
+      알림.push('소리.줄파일에 줄이 없다');
+    } catch (e) { 알림.push(`소리.줄파일을 못 읽었다(${e.code || e.message})`); }
+  }
+  const 따옴 = [];
+  for (const d of (표 && Array.isArray(표.detail) ? 표.detail : [])) {
+    for (const 말 of 따옴말들(d && d.소리)) 따옴.push({ 글: 말, 컷: d.cut ? String(d.cut) : null, 힌트: null });
+  }
+  if (따옴.length) return { 길: '따옴표', 줄: 따옴, 알림 };
+  return { 길: '받아쓰기', 줄: [], 알림 };
+}
+
+// 줄들에 이름을 붙인다(차례대로, 같은 컷 · 같은 글이면 몇 번째를 센다)
+function 이름짓기(줄들) {
+  const 셈 = new Map();
+  for (const z of 줄들) {
+    const 컷 = z.컷 || '컷없음';
+    const 지 = 글지문(z.글);
+    const k = `${컷}\0${지}`;
+    const n = (셈.get(k) || 0) + 1;
+    셈.set(k, n);
+    z.이름 = `귀-${컷}-${지}-${n}`;
+  }
+  return 줄들;
+}
+
+/* ───────── 구간 ───────── */
+
+// 낱말 [[글, 시작, 끝]] → 글자 줄(정리한 글자마다 고르게 나눈 시각)
+function 글자시각(낱말들) {
+  const R = []; const t0 = []; const t1 = [];
+  for (const [w, s, e] of 낱말들 || []) {
+    const cs = [...정리글(w)];
+    cs.forEach((ch, i) => { R.push(ch); t0.push(s + ((e - s) * i) / cs.length); t1.push(s + ((e - s) * (i + 1)) / cs.length); });
+  }
+  return { R, t0, t1 };
+}
+function 원고글자(줄들) {
+  const S = []; const 임자 = [];
+  줄들.forEach((z, zi) => String(z.글).split(/\s+/).filter(Boolean).forEach((tk, ti) => { for (const ch of 정리글(tk)) { S.push(ch); 임자.push([zi, ti]); } }));
+  return { S, 임자 };
+}
+function 짝짓기(S, R) {
+  const 짝 = new Array(S.length).fill(null);
+  for (const [i, j, n] of 맞는덩이들(S, R)) for (let k = 0; k < n; k += 1) 짝[i + k] = j + k;
+  return 짝;
+}
+
+/* 줄마다 구간을 맞춘다 → [{ 시작, 끝, 길, 못맞춤, 받아쓰기: [a, z] | null, 첫낱말빠짐, 끝낱말빠짐, 음절 }].
+ * 정렬낱말이 있으면 정렬기 시각을 쓰고, 두 쪽이 모두 맞춘 첫 글자 · 끝 글자에서 받아쓰기 시각과 두시각차이초 넘게 벌어지면 못 맞춤.
+ * 정렬낱말이 null이면 받아쓰기 시각만 쓴다. 줄 글자 가운데 맞은 몫이 받아쓰기최소맞음보다 작으면 그쪽이 줄을 찾지 못한 것이다. */
+function 구간맞추기({ 줄들, 받아쓴낱말, 정렬낱말 = null, 설정구간 = {} }) {
+  const 최소 = Number(설정구간.받아쓰기최소맞음 ?? 0.5);
+  const 벌어짐 = Number(설정구간.두시각차이초 ?? 0.5);
+  const { S, 임자 } = 원고글자(줄들);
+  const 받 = 글자시각(받아쓴낱말 || []);
+  const 받짝 = 짝짓기(S, 받.R);
+  const 정 = 정렬낱말 ? 글자시각(정렬낱말) : null;
+  const 정짝 = 정 ? 짝짓기(S, 정.R) : null;
+  return 줄들.map((z, zi) => {
+    const idx = []; for (let i = 0; i < S.length; i += 1) if (임자[i][0] === zi) idx.push(i);
+    const 토큰수 = String(z.글).split(/\s+/).filter(Boolean).length;
+    const 기본 = { 시작: null, 끝: null, 길: 정 ? '정렬기' : '받아쓰기', 못맞춤: null, 받아쓰기: null, 첫낱말빠짐: false, 끝낱말빠짐: false, 음절: 음절수(z.글) };
+    if (!idx.length) return { ...기본, 못맞춤: '견줄 글자가 없다' };
+    const 받맞 = idx.filter((i) => 받짝[i] !== null);
+    const 받찾음 = 받맞.length / idx.length >= 최소;
+    const 받구간 = 받맞.length ? [받.t0[받짝[받맞[0]]], 받.t1[받짝[받맞[받맞.length - 1]]]] : null;
+    const 토큰맞음 = (ti) => idx.some((i) => 임자[i][1] === ti && 받짝[i] !== null);
+    const 첫빠짐 = 토큰수 >= 2 && 받찾음 && !토큰맞음(0);
+    const 끝빠짐 = 토큰수 >= 2 && 받찾음 && !토큰맞음(토큰수 - 1);
+    const 덧 = { 받아쓰기: 받구간 && [반올림(받구간[0], 3), 반올림(받구간[1], 3)], 첫낱말빠짐: 첫빠짐, 끝낱말빠짐: 끝빠짐 };
+    if (정) {
+      const 정맞 = idx.filter((i) => 정짝[i] !== null);
+      if (정맞.length / idx.length < 최소) return { ...기본, ...덧, 못맞춤: '정렬기가 줄을 맞추지 못했다' };
+      if (!받찾음) return { ...기본, ...덧, 못맞춤: '받아쓰기가 그 줄을 찾지 못했다' };
+      const 둘 = idx.filter((i) => 정짝[i] !== null && 받짝[i] !== null);
+      if (!둘.length) return { ...기본, ...덧, 못맞춤: '정렬기와 받아쓰기가 함께 맞춘 글자가 없다' };
+      const d = Math.max(Math.abs(정.t0[정짝[둘[0]]] - 받.t0[받짝[둘[0]]]), Math.abs(정.t1[정짝[둘[둘.length - 1]]] - 받.t1[받짝[둘[둘.length - 1]]]));
+      if (d > 벌어짐) return { ...기본, ...덧, 못맞춤: `정렬기와 받아쓰기 시각이 ${d.toFixed(2)}초 벌어졌다` };
+      const a = 정.t0[정짝[정맞[0]]]; const e = 정.t1[정짝[정맞[정맞.length - 1]]];
+      if (!(e - a > 0.05)) return { ...기본, ...덧, 못맞춤: '구간이 너무 짧다' };
+      return { ...기본, ...덧, 시작: 반올림(a, 3), 끝: 반올림(e, 3) };
+    }
+    if (!받찾음) return { ...기본, ...덧, 못맞춤: '받아쓰기가 그 줄을 찾지 못했다' };
+    const [a, e] = 받구간;
+    if (!(e - a > 0.05)) return { ...기본, ...덧, 못맞춤: '구간이 너무 짧다' };
+    // 받아쓰기 시각은 맞은 글자의 처음부터 끝까지라 그 사이 글자의 음절만 센다
+    const 몫 = (idx.indexOf(받맞[받맞.length - 1]) - idx.indexOf(받맞[0]) + 1) / idx.length;
+    return { ...기본, ...덧, 시작: 반올림(a, 3), 끝: 반올림(e, 3), 음절: 음절수(z.글) * 몫 };
+  });
+}
+
+// 줄 구간에 앞뒤로 붙일 길이 — 0.15초까지, 이웃 줄과의 틈의 절반까지, 소리 밖으로는 나가지 않는다
+function 붙이기(구간들, 길이초, 붙임 = 0.15) {
+  const 차례 = 구간들.map((g, i) => ({ g, i })).filter((x) => x.g.시작 !== null).sort((a, b) => a.g.시작 - b.g.시작);
+  const out = 구간들.map(() => null);
+  차례.forEach(({ g, i }, k) => {
+    const 앞 = k > 0 ? 차례[k - 1].g.끝 : null;
+    const 뒤 = k + 1 < 차례.length ? 차례[k + 1].g.시작 : null;
+    const 앞붙임 = Math.min(붙임, 앞 === null ? g.시작 : Math.max(0, (g.시작 - 앞) / 2), g.시작);
+    const 뒤붙임 = Math.min(붙임, 뒤 === null ? Math.max(0, 길이초 - g.끝) : Math.max(0, (뒤 - g.끝) / 2));
+    out[i] = [반올림(g.시작 - 앞붙임, 3), 반올림(Math.min(길이초, g.끝 + 뒤붙임), 3)];
+  });
+  return out;
+}
+
+/* 정렬기에 넣을 토막을 나눈다(한 번에 한번초까지) — 경계마다 끝 쪽 찾을초×2 안에서 가장 조용한 10ms 창(피할 구간 밖을 먼저)을 고른다.
+ * 세기: 10ms 창 dB 배열, 피할: [[a, z]] 받아쓰기 줄 구간 → [[시작, 끝]] */
+function 나눌자리(세기, 길이초, { 한번초 = 300, 찾을초 = 20, 피할 = [] } = {}) {
+  const 토막 = [];
+  let 앞 = 0;
+  while (길이초 - 앞 > 한번초) {
+    const 끝쪽 = 앞 + 한번초 - 0.05;
+    const 처음 = Math.max(앞 + 1, 끝쪽 - 찾을초 * 2);
+    let 고른 = null; let 고른값 = Infinity; let 고른피함 = true;
+    for (let k = Math.ceil(처음 * 100); k <= Math.floor(끝쪽 * 100) && k < 세기.length; k += 1) {
+      const t = k / 100;
+      const 피함 = 피할.some(([a, z]) => a <= t && t <= z);
+      if ((고른피함 && !피함) || (피함 === 고른피함 && 세기[k] < 고른값)) { 고른 = t; 고른값 = 세기[k]; 고른피함 = 피함; }
+    }
+    if (고른 === null) 고른 = 끝쪽;
+    토막.push([앞, 고른]);
+    앞 = 고른;
+  }
+  토막.push([앞, 길이초]);
+  return 토막;
+}
+
+/* ───────── 기계 값 ───────── */
+
+/* 소리 하나와 줄 목록 → 줄마다 기계 값. 소리는 파일 경로나 { 표본, 율 }. 줄: { 이름, 글, 시작, 끝, 음절?, 첫낱말빠짐?, 끝낱말빠짐? }(초, 붙이기 전).
+ * 경계들은 소리 토막의 경계(컷 경계 초) — 파일 처음과 끝은 늘 든다. 낱말들은 받아쓰기 [[낱말, 시작, 끝]](없으면 닮음 null).
+ * 원고있음이 거짓이면(받아 적은 글로 얻은 줄) 닮음과 첫 · 끝 낱말 빠짐을 재지 않는다. */
+function 기계값재기(소리, 줄들, { 낱말들 = null, 경계들 = [], 원고있음 = true } = {}) {
+  const { 표본: x, 율 } = typeof 소리 === 'string' ? { 표본: 소리풀기(소리, 재는율), 율: 재는율 } : 소리;
+  const 길이초 = x.length / 율;
+  const 띠 = 세기띠(x, 율);
+  const 칸 = (t) => Math.max(0, Math.min(띠.length - 1, Math.floor(t * 100)));
+  const 모든경계 = [0, 길이초, ...경계들.filter((b) => Number.isFinite(b))];
+  const 구간들 = 줄들.filter((z) => z.시작 != null && z.끝 != null).map((z) => [z.시작 - 0.1, z.끝 + 0.1]);
+  const 말밖 = (t) => !구간들.some(([a, z]) => a <= t && t <= z);
+  return 줄들.map((z) => {
+    const a = z.시작; const e = z.끝;
+    const 표 = { 이름: z.이름, 값: Object.fromEntries(기계항목.map((k) => [k, null])), 들은글: null, 잘림근거: [] };
+    if (a == null || e == null || !(e > a) || !띠.length) return 표;
+    const 줄띠 = Array.from(띠.slice(칸(a), Math.max(칸(a) + 1, 칸(e))));
+    const 가운데세기 = 가운데값(줄띠);
+    표.값.빠르기 = 반올림((z.음절 ?? 음절수(z.글)) / (e - a), 2);
+    // 잘림: 첫 · 끝 낱말이 받아쓰기에 빠졌거나, 줄의 시작 · 끝이 소리 토막 경계에 붙었는데 그 자리 30ms가 이미 말의 세기(가운데값 - 12dB 위)다
+    const 처음세기 = Math.max(...Array.from(띠.slice(칸(a), 칸(a) + 3)));
+    const 끝세기 = Math.max(...Array.from(띠.slice(Math.max(0, 칸(e) - 3), Math.max(1, 칸(e)))));
+    const 경계붙음 = (t) => 모든경계.some((b) => Math.abs(t - b) <= 0.06);
+    const 첫 = []; const 끝 = [];
+    if (원고있음 && z.첫낱말빠짐) 첫.push('첫 낱말이 받아쓰기에 없다');
+    if (경계붙음(a) && 처음세기 >= 가운데세기 - 12) 첫.push('시작이 소리 토막 경계에 붙어 있다');
+    if (원고있음 && z.끝낱말빠짐) 끝.push('끝 낱말이 받아쓰기에 없다');
+    if (경계붙음(e) && 끝세기 >= 가운데세기 - 12) 끝.push('끝이 소리 토막 경계에 붙어 있다');
+    표.값.첫머리잘림 = 첫.length ? 1 : 0;
+    표.값.말끝잘림 = 끝.length ? 1 : 0;
+    표.잘림근거 = [...첫.map((s) => `첫머리: ${s}`), ...끝.map((s) => `말끝: ${s}`)];
+    // 말과 곡의 크기 차: 줄 구간 - 앞뒤 말 없는 자리(1.5초 안, 모자라면 4초 안, 0.2초 이상)
+    const 줄세기 = 데시벨(제곱평균(x, Math.round(a * 율), Math.round(e * 율)));
+    let 바탕 = null;
+    for (const 범위 of [1.5, 4]) {
+      let s = 0; let n = 0;
+      for (const [p, q] of [[a - 범위, a], [e, e + 범위]]) {
+        for (let k = 칸(Math.max(0, p)); k < 칸(Math.min(길이초, q)); k += 1) {
+          if (!말밖(k / 100 + 0.005)) continue;
+          const v = 제곱평균(x, Math.round(k * 0.01 * 율), Math.round((k + 1) * 0.01 * 율));
+          if (v !== null) { s += v; n += 1; }
+        }
+      }
+      if (n >= 20) { 바탕 = 데시벨(s / n); break; }
+    }
+    표.값.크기차 = 바탕 === null ? null : 반올림(줄세기 - 바탕, 1);
+    표.값.대역 = 반올림(대역재기(x, 율, Math.round(a * 율), Math.round(e * 율)), 1);
+    if (낱말들) {
+      표.들은글 = 들은글(낱말들, a, e);
+      if (원고있음) 표.값.닮음 = 닮음셈(z.글, 표.들은글);
+    }
+    return 표;
+  });
+}
+
+/* ───────── 받아쓰기 · 정렬기(파이썬) ───────── */
+
+const 파이썬일 = String.raw`
+import json, os, sys
+일 = json.load(open(sys.argv[1], encoding="utf-8"))
+sys.path.insert(0, 일["도구"])
+나감 = {}
+if 일.get("받아쓰기"):
+    os.environ.setdefault("HF_HUB_OFFLINE", "1")
+    import 자막맞추기 as z
+    q = 일["받아쓰기"]
+    segs, info = z.whisper(q["모델"]).transcribe(q["소리"], language=q.get("언어") or None, beam_size=5, vad_filter=False, word_timestamps=True, condition_on_previous_text=False)
+    나감["토막"] = [{"글": s.text.strip(), "시작": round(float(s.start), 3), "끝": round(float(s.end), 3),
+                    "낱말": [[w.word, round(float(w.start), 3), round(float(w.end), 3)] for w in (s.words or [])]} for s in segs]
+    나감["언어"] = getattr(info, "language", None)
+if 일.get("정렬") is not None:
+    import 대본정렬
+    if not 대본정렬.깔렸나():
+        나감["정렬"] = None
+        나감["정렬까닭"] = "정렬기가 안 깔렸다"
+    else:
+        r = 대본정렬.맞추기(일["정렬"])
+        나감["정렬"] = [[[x["글"], x["시작"], x["끝"]] for x in q["낱말"]] for q in r]
+        나감["정렬모델"] = r[0].get("모델") if r else None
+with open(일["출력"], "w", encoding="utf-8") as f:
+    json.dump(나감, f, ensure_ascii=False)
+`;
+function 파이썬부르기(일, 시간Ms) {
+  const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-마감귀-py-'));
+  try {
+    const 일파일 = path.join(방, '일.json');
+    const 출력 = path.join(방, '나감.json');
+    fs.writeFileSync(일파일, JSON.stringify({ ...일, 도구: __dirname, 출력 }), 'utf8');
+    const r = spawnSync(파이썬(), ['-I', '-X', 'utf8', '-', 일파일], { input: 파이썬일, encoding: 'utf8', timeout: Math.max(1000, 시간Ms), maxBuffer: 1 << 26 });
+    if (r.error) throw new Error(r.error.code === 'ETIMEDOUT' ? '기한 안에 끝나지 않았다' : `파이썬을 못 띄웠다: ${r.error.message}`);
+    if (r.status !== 0 || !fs.existsSync(출력)) throw new Error(String(r.stderr || r.stdout || '').trim().split('\n').slice(-3).join(' ').slice(-300) || `끝 코드 ${r.status}`);
+    return JSON.parse(fs.readFileSync(출력, 'utf8'));
+  } finally { fs.rmSync(방, { recursive: true, force: true }); }
+}
+const 기본받아쓰기 = async ({ 소리, 모델, 언어, 시간Ms }) => 파이썬부르기({ 받아쓰기: { 소리, 모델, 언어 } }, 시간Ms);
+const 기본정렬기 = async ({ 조각, 시간Ms }) => 파이썬부르기({ 정렬: 조각 }, 시간Ms);
+
+// 최종본검사가 쓰는 받아쓰기 낱말 파일 — 원본 지문(source_sha256)이 최종본과 맞는 항목만 → { 낱말, 토막 } | null
+function 낱말파일찾기(영상, 영상지문) {
+  const v = path.resolve(영상);
+  const 후보 = [v.replace(/\.[^.\\/]+$/, '') + '.words.json', `${v}.words.json`, path.join(path.dirname(v), 'final-asr.json')];
+  if (path.basename(path.dirname(v)) === 'out') 후보.push(path.join(path.dirname(path.dirname(v)), 'final-asr.json'));
+  const 낱말뽑기 = (e) => {
+    const 꼴 = (w) => [String(w.word ?? w.w ?? w.text ?? ''), Number(w.start ?? w.s), Number(w.end ?? w.e)];
+    const 토막 = Array.isArray(e.segments) ? e.segments.map((s) => ({ 글: String(s.text || '').trim(), 낱말: (s.words || []).map(꼴).filter((x) => Number.isFinite(x[1]) && Number.isFinite(x[2])) })) : null;
+    const 낱말 = Array.isArray(e.words) ? e.words.map(꼴).filter((x) => Number.isFinite(x[1]) && Number.isFinite(x[2])) : (토막 || []).flatMap((s) => s.낱말);
+    return 낱말.length ? { 낱말, 토막 } : null;
+  };
+  for (const f of [...new Set(후보)]) {
+    let j;
+    try { j = JSON.parse(fs.readFileSync(f, 'utf8').replace(/^﻿/, '')); } catch { continue; }
+    const 항목들 = Array.isArray(j) ? j : j && typeof j === 'object' ? [j, ...Object.values(j).filter((x) => x && typeof x === 'object')] : [];
+    for (const e of 항목들.flatMap((x) => (Array.isArray(x) ? x : [x]))) {
+      if (e && typeof e === 'object' && e.source_sha256 === 영상지문) {
+        const r = 낱말뽑기(e);
+        if (r) return { ...r, 파일: path.basename(f) };
+      }
+    }
+  }
+  return null;
+}
+
+// 받아쓰기 토막을 낱말 틈으로 묶는다(토막이 없는 낱말 파일용)
+function 낱말로토막(낱말) {
+  const out = [];
+  for (const w of 낱말) {
+    const 앞 = out[out.length - 1];
+    if (앞 && w[1] - 앞.끝 < 0.6) { 앞.낱말.push(w); 앞.끝 = w[2]; } else out.push({ 낱말: [w], 시작: w[1], 끝: w[2] });
+  }
+  return out.map((s) => ({ ...s, 글: s.낱말.map((w) => w[0]).join('').trim() }));
+}
+
+const 언어고르기 = (줄들) => {
+  const 글 = 줄들.map((z) => z.글).join(' ');
+  const 한 = (글.match(/[가-힣]/g) || []).length; const 영 = (글.match(/[A-Za-z]/g) || []).length;
+  return !글.trim() ? null : 한 >= 영 ? 'ko' : 'en';
+};
+
+/* ───────── 모델의 귀 ───────── */
+
+const 귀답틀 = Object.freeze({
+  type: 'object',
+  properties: {
+    결과: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          파일: { type: 'string' },
+          들린말: { type: 'string' },
+          말투: { type: 'string', enum: [...말투들] },
+          기분: { type: 'string' },
+          자연스러움: { type: 'string', enum: ['자연스러움', '어색함'] },
+          어색한자리: { type: 'string' },
+          또렷함: { type: 'string', enum: [...또렷함들] },
+          판정: { type: 'string', enum: [...귀판정들] },
+          까닭: { type: 'string' },
+        },
+        required: ['파일', '들린말', '말투', '기분', '자연스러움', '어색한자리', '또렷함', '판정', '까닭'],
+      },
+    },
+  },
+  required: ['결과'],
+});
+
+// 마감귀의 듣기 지시문 — 원고 · 컷표 · 편 이름은 싣지 않는다(scriptText는 받지 않는다)
+function 귀지시문({ names = [], 기준섞임 = true } = {}) {
+  return [
+    `[블라인드 말소리 검수] 현재 작업 폴더의 오디오 파일(${names.join(', ')})을 read_file 도구로 모두 직접 열어 귀로 듣고, 파일마다 따로 판정해라. 다른 도구(명령 실행, 검색 등)는 절대 쓰지 마라.`,
+    '이 파일들은 영상의 최종 소리에서 대사 한 줄씩을 잘라 낸 클립이다. 배경 음악이나 효과음이 함께 들릴 수 있고, 그것만으로는 흠이 아니다.',
+    기준섞임
+      ? '이 중에는 멀쩡한 줄과 함께 일부러 망가뜨린 줄(먹먹하게 깎음, 빠르거나 느리게 늘임, 첫소리를 자름, 음악에 묻힘)이 하나 이상 섞여 있다.'
+      : '망가진 줄이 섞여 있을 수도 있고, 모두 멀쩡할 수도 있다.',
+    '파일이 서로 뒤바뀌지 않도록, 반드시 각 파일에서 실제로 들린 말을 「들린말」에 먼저 정확히 받아 적은 뒤 판정하라.',
+    '- 말투: 그 줄이 어떤 말로 들리는지 "평서", "물음", "시킴", "감탄", "부름" 가운데 하나.',
+    '- 기분: 목소리에서 들리는 기분을 한 낱말로.',
+    '- 자연스러움: 사람이 그 자리에서 하는 말처럼 들리면 "자연스러움", 억양이 어색하거나 기계가 읽은 듯하면 "어색함". 어색하면 「어색한자리」에 어디가 어색한지 짧게 적고, 자연스러우면 빈 글.',
+    '- 또렷함: 말이 또렷하면 "또렷함", 막힌 듯 먹먹하면 "먹먹함", 음악이나 바탕 소리에 말이 묻히면 "곡이나 바탕에 묻힘", 기계음 · 떨림 · 깨짐이 들리면 "기계음이나 깨짐".',
+    '- 판정: 멀쩡하면 "통과", 가벼운 의심은 "확인", 사람이 듣자마자 이상하다고 느낄 흠(심한 어색함, 먹먹함, 묻힘, 깨짐, 너무 빠르거나 축 늘어짐, 첫소리나 말끝이 잘림)은 "불합격".',
+    '결과에는 파일마다 한 칸씩 넣고, 「파일」에는 위 파일 이름을 그대로 적고, 「까닭」은 한국어 한 문장으로 쓴다.',
+  ].join('\n');
+}
+
+/* 답 한 판 → { 대상: { 이름: 답 }, 기준: [{ id, expect, 판정, 빠짐 }] } | { error }.
+ * 요청하지 않은 파일의 판정이나 같은 파일의 두 판정이 오면 그 회차를 버린다. 답에서 빠진 대상은 대상 칸에 없다(듣지 못한 것). */
+function 귀답읽기(결과, fileMap = {}) {
+  const list = (Array.isArray(결과) ? 결과 : []).filter((x) => x && typeof x === 'object');
+  if (!list.length) return { error: '답이 비었다' };
+  const 이름들 = Object.keys(fileMap);
+  const 줄기 = (n) => n.replace(/\.[^.]+$/, '');
+  const 찾기 = (이름) => {
+    const s = String(이름 || '').trim(); const b = path.basename(s.replace(/\\/g, '/'));
+    if (fileMap[s]) return s;
+    if (fileMap[b]) return b;
+    return 이름들.find((n) => 줄기(n) === 줄기(b)) || null;
+  };
+  const 들은 = new Set(); const 대상 = {}; const 기준 = [];
+  for (const x of list) {
+    const 이름 = 찾기(x.파일);
+    if (!이름) return { error: `요청하지 않은 파일 판정이 왔다: ${String(x.파일 ?? '').slice(0, 60)}` };
+    if (들은.has(이름)) return { error: `같은 파일 판정이 두 번 왔다: ${이름}` };
+    들은.add(이름);
+    const 답 = {
+      들린말: String(x.들린말 || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+      말투: 말투들.includes(x.말투) ? x.말투 : '',
+      기분: String(x.기분 || '').trim().slice(0, 20),
+      자연스러움: x.자연스러움 === '어색함' ? '어색함' : x.자연스러움 === '자연스러움' ? '자연스러움' : '',
+      어색한자리: String(x.어색한자리 || '').trim().slice(0, 80),
+      또렷함: 또렷함들.includes(x.또렷함) ? x.또렷함 : '',
+      판정: 귀판정들.includes(x.판정) ? x.판정 : '확인',
+      까닭: String(x.까닭 || '').replace(/\s+/g, ' ').trim().slice(0, 200),
+    };
+    const 원래 = fileMap[이름];
+    if (원래.ref) 기준.push({ id: 원래.id, expect: 원래.expect, 판정: 답.판정 });
+    else 대상[원래.id] = 답;
+  }
+  for (const n of 이름들) if (!들은.has(n) && fileMap[n].ref) 기준.push({ id: fileMap[n].id, expect: fileMap[n].expect, 판정: null, 빠짐: true });
+  return { 대상, 기준 };
+}
+// 본보기 대조 — 좋은 본보기가 불합격 · 나쁜 본보기가 통과 · 본보기 판정 빠짐이면 그 회차를 믿지 않는다
+function 본보기검증(기준) {
+  const 탈 = [];
+  for (const x of 기준) {
+    if (x.빠짐) 탈.push(`${x.id} 판정 빠짐`);
+    else if (x.expect === 'broken' && x.판정 === '통과') 탈.push(`나쁜 본보기 ${x.id}를 통과로 들음`);
+    else if (x.expect !== 'broken' && x.판정 === '불합격') 탈.push(`좋은 본보기 ${x.id}를 불합격으로 들음`);
+  }
+  return 탈.length ? 탈.join(' · ') : null;
+}
+
+/* 잘라 둔 소리 파일들과 본보기로 모델의 귀 한 묶음을 듣는다. 회차를 믿을 수 없으면(본보기 어긋남 · 답 꼴) 순서를 바꿔 다시만큼 더 듣는다.
+ * → { ok: true, 믿음: true, 답, 회차, 호출, 버린회차 } | { ok: true, 믿음: false, 까닭, 호출, 버린회차 } | { ok: false, 까닭, 호출 }(부르기 실패 — 다시 부르지 않는다) */
+async function 귀한묶음듣기({ 대상, 본보기 = {}, 듣기, salt = '', 다시 = 1 }) {
+  const 확장 = (f) => (path.extname(f) || '.wav').toLowerCase();
+  const items = [
+    ...대상.map((x) => ({ id: x.이름, path: x.파일, rel: `${x.이름}${확장(x.파일)}` })),
+    ...(본보기.좋음 || []).map((b) => ({ id: `본보기${b.번호}`, path: b.파일, rel: `본보기${b.번호}${확장(b.파일)}`, ref: true, expect: 'ok' })),
+    ...(본보기.나쁨 || []).map((b) => ({ id: `본보기${b.번호}`, path: b.파일, rel: `본보기${b.번호}${확장(b.파일)}`, ref: true, expect: 'broken' })),
+  ];
+  const 버린회차 = [];
+  let 호출 = 0; let 마지막 = null;
+  for (let 시도 = 0; 시도 <= 다시; 시도 += 1) {
+    const s = 시도 ? `${salt ? `${salt}-` : ''}retry-${시도}` : salt;
+    let r;
+    try { r = await 듣기({ items, salt: s, 지시문짓기: 귀지시문, 답틀: 귀답틀 }); } catch (e) { r = { error: String((e && e.message) || e) }; }
+    호출 += 1;
+    if (!r || r.error) return { ok: false, 까닭: String((r && r.error) || '답이 없다').slice(0, 300), 호출 };
+    const p = 귀답읽기(r.결과, r.fileMap);
+    if (p.error) { 마지막 = { 꼴: '답 꼴', 까닭: p.error }; 버린회차.push(`답 꼴: ${p.error}`); continue; }
+    const 탈 = 본보기검증(p.기준);
+    if (탈) { 마지막 = { 꼴: '못 믿음', 까닭: 탈 }; 버린회차.push(`본보기 어긋남: ${탈}`); continue; }
+    return { ok: true, 믿음: true, 답: p.대상, 회차: 시도 + 1, 호출, 버린회차 };
+  }
+  if (마지막 && 마지막.꼴 === '답 꼴') return { ok: false, 까닭: `답 꼴이 계속 틀렸다(${마지막.까닭})`.slice(0, 300), 호출, 버린회차 };
+  return { ok: true, 믿음: false, 까닭: (마지막 && 마지막.까닭) || '', 호출, 버린회차 };
+}
+
+// 구독 통로 듣기 — 청취준비(계정 · 구독 설정 확인)를 지난 뒤에만 한판듣기를 부른다. 준비가 막히면 던진다(부른 쪽이 못 들음으로 받는다)
+function 구독듣기만들기({ runAgy = null, 계정 = null, 고르기 = null, model = 'gemini-4-neon', thinking = 'medium', timeoutMs = 150_000 } = {}) {
+  let 준비 = null;
+  return async ({ items, salt, 지시문짓기, 답틀 }) => {
+    if (!준비) 준비 = 관문.청취준비({ 계정, 고르기, model, thinking });
+    return 관문.한판듣기({ ...준비, model, thinking, timeoutMs, runAgy, items, scriptText: '', salt, 지시문짓기, 답틀 });
+  };
+}
+
+// 한 판 답 → 걸린 갈래(켠 갈래 묶음 안에서). 원고글이 있으면 물음표와 말투를 댄다(물음표 줄이 물음으로 안 들림 · 물음표 없는 줄이 물음으로 들림)
+function 답갈래(답, { 원고글 = null, 켠 = new Set() } = {}) {
+  const out = new Set();
+  if (켠.has('억양')) {
+    if (답.자연스러움 === '어색함') out.add('억양');
+    if (원고글 !== null && 답.말투) {
+      const 물음표 = /[?？]\s*["'”’」』)]*\s*$/.test(String(원고글));
+      if ((물음표 && 답.말투 !== '물음') || (!물음표 && 답.말투 === '물음')) out.add('말투');
+    }
+  }
+  if (켠.has('또렷함') && 또렷함갈래[답.또렷함]) out.add(또렷함갈래[답.또렷함]);
+  if (답.판정 === '불합격' && !out.size && 켠.has('억양')) out.add('억양');
+  return out;
+}
+
+/* ───────── 캐시 · 앞 회차 ───────── */
+
+const 캐시자리 = (주어진) => 주어진 || process.env.SYNK_마감귀캐시 || path.join(process.env.LOCALAPPDATA || path.join(os.homedir(), '.local', 'share'), 'synk', '마감귀캐시');
+const 캐시열쇠 = (소리지문, 묶음지문, 모델) => sha(`${소리지문}\n${묶음지문}\n${모델}`);
+function 캐시읽기(자리, 열쇠) {
+  try { return JSON.parse(fs.readFileSync(path.join(자리, `귀-${열쇠}.json`), 'utf8')); } catch { return null; }
+}
+function 캐시쓰기(자리, 열쇠, 값) {
+  try { fs.mkdirSync(자리, { recursive: true }); fs.writeFileSync(path.join(자리, `귀-${열쇠}.json`), JSON.stringify(값), 'utf8'); } catch { /* 캐시를 못 써도 판정은 그대로다 */ }
+}
+
+// 편의 검수 폴더에서 가장 최근 귀결과.json(지금 쓰는 검수 폴더와 그 뒤 폴더는 뺀다) → 객체 | null
+function 앞귀결과찾기(편, 지금검수폴더 = null) {
+  const 검수 = path.join(편, '검수');
+  let 이름들;
+  try { 이름들 = fs.readdirSync(검수).filter((n) => /^마감_/.test(n)).sort(); } catch { return null; }
+  const 지금 = 지금검수폴더 && path.resolve(path.dirname(지금검수폴더)) === path.resolve(검수) ? path.basename(지금검수폴더) : null;
+  for (const n of 이름들.reverse()) {
+    if (지금 && n >= 지금) continue;
+    try { return { 폴더: n, ...JSON.parse(fs.readFileSync(path.join(검수, n, '귀결과.json'), 'utf8')) }; } catch { /* 다음 */ }
+  }
+  return null;
+}
+
+/* ───────── 섞기 전 목소리 ───────── */
+
+function 글롭정규식(무늬) {
+  let s = '';
+  const p = String(무늬).replace(/\\/g, '/');
+  for (let i = 0; i < p.length; i += 1) {
+    if (p.startsWith('**/', i)) { s += '(?:.*/)?'; i += 2; } else if (p.startsWith('**', i)) { s += '.*'; i += 1; } else if (p[i] === '*') s += '[^/]*';
+    else if (p[i] === '?') s += '[^/]';
+    else s += p[i].replace(/[.+^${}()|[\]\\]/g, '\\$&');
+  }
+  return new RegExp(`^${s}$`, 'i');
+}
+function 글롭찾기(편, 무늬들) {
+  if (!무늬들 || !무늬들.length) return [];
+  const 식들 = 무늬들.map(글롭정규식);
+  const out = [];
+  const 걷기 = (d, rel, 깊이) => {
+    if (깊이 > 6) return;
+    let 들 = [];
+    try { 들 = fs.readdirSync(d, { withFileTypes: true }); } catch { return; }
+    for (const e of 들) {
+      if (['검수', '.git', 'node_modules'].includes(e.name)) continue;
+      const r = rel ? `${rel}/${e.name}` : e.name;
+      if (e.isDirectory()) 걷기(path.join(d, e.name), r, 깊이 + 1);
+      else if (식들.some((x) => x.test(r))) out.push(path.join(d, e.name));
+    }
+  };
+  걷기(편, '', 0);
+  return out.sort();
+}
+const 소리길이 = (f, 풀기) => wav길이(f) ?? (() => { try { return 풀기(f, 재는율).length / 재는율; } catch { return null; } })();
+
+/* ───────── 재기 ───────── */
+
+const 판정차례 = ['걸림', '걸림(다시 재지 못함)', '확인', '확인(다시 듣지 못함)', '참고', '구간 못 맞춤', '못 들음', '통과'];
+// 앞 회차 귀결과의 걸림 줄에 붙었던 고칠 곳 · 고칠 법(다시 재지 못한 줄은 이번에 잰 항목이 없어 앞 회차 것을 잇는다)
+const 고칠잇기 = (y) => ({ 고칠곳: (Array.isArray(y.고칠곳) ? y.고칠곳 : []).map(String), 고칠법: (Array.isArray(y.고칠법) ? y.고칠법 : []).map(String) });
+const 더센 = (a, b) => (판정차례.indexOf(a) <= 판정차례.indexOf(b) ? a : b);
+
+/* 한 편을 잰다 → { 귀(귀.json 객체), 끝코드 }. deps로 받아쓰기 · 정렬기 · 듣기(또는 runAgy · 계정) · 본보기 · 풀기 · 지금을 바꿔 끼운다. */
+async function 재기({ 편, 영상, 출력 = null, 설정파일 = null, 귀없이 = false, 자막 = null, 줄파일 = null, 컷표파일 = null, 캐시 = null, 기한초 = null, deps = {} }) {
+  const 지금 = typeof deps.지금 === 'function' ? deps.지금 : Date.now;
+  const 시작 = 지금();
+  const 설정 = 설정읽기(설정파일 || 기본설정);
+  const 기한Ms = Number(기한초 ?? 설정.기한초 ?? 900) * 1000;
+  const 남은Ms = () => 기한Ms - (지금() - 시작);
+  const 풀기 = typeof deps.풀기 === 'function' ? deps.풀기 : 소리풀기;
+  const 구간설정 = 설정.구간 || {};
+  const 귀설정 = 설정.모델의귀 || {};
+  const 모델이름 = `${귀설정.모델 || 관문.기본모델()}-${귀설정.생각 || 'medium'}`;
+  const 경고 = [];
+  편 = path.resolve(편);
+  // 컷표는 --컷표로 준 파일(판 도구가 읽은 바로 그 표)이 먼저다. 준 파일을 못 읽으면 다른 표로 재지 않고 멈춘다. 안 주면 <편>/컷표.json이고 없어도 된다
+  let 표 = null;
+  if (컷표파일) {
+    try { 표 = JSON.parse(fs.readFileSync(컷표파일, 'utf8').replace(/^﻿/, '')); } catch (e) { throw new Error(`--컷표로 준 컷표를 못 읽었다: ${path.basename(String(컷표파일))}(${e.code || e.name})`); }
+  } else {
+    try { 표 = JSON.parse(fs.readFileSync(path.join(편, '컷표.json'), 'utf8').replace(/^﻿/, '')); } catch { 표 = null; }
+  }
+  const 컷구간 = 컷구간들(표);
+  const 영상지문 = 관문.sha256(영상);
+  const 귀 = {
+    판: 1, 도구: 'tools/마감귀.js', 상태: '잼', 상태까닭: [], 줄얻은길: null,
+    최종: { 이름: path.basename(영상), 지문: 영상지문 }, 컷표: !!표,
+    받아쓰기: null, 정렬: null, 줄: [], 편: null,
+    모델의귀: { 상태: null, 까닭: '', 모델: 모델이름, 본보기: [], 묶음지문: null, agy호출: 0, 안들은줄수: 0, 들은줄수: 0 },
+    쓴문턱: Object.fromEntries(Object.entries(설정.기계값).map(([k, x]) => [k, { 문턱: 문턱쪽(x.문턱), 세기: x.세기 }])),
+    수: null, 경고, 걸린초: null,
+  };
+  const 끝내기 = () => {
+    귀.걸린초 = 반올림((지금() - 시작) / 1000, 1);
+    귀.수 = 줄셈(귀);
+    if (출력) { fs.mkdirSync(출력, { recursive: true }); fs.writeFileSync(path.join(출력, '귀.json'), JSON.stringify(귀, null, 1), 'utf8'); }
+    const 걸림 = 귀.수.걸림 + 귀.수.다시재지못함;
+    const 귀문제 = ['못 들음', '못 믿음', '기한 넘김', '본보기 없음'].includes(귀.모델의귀.상태);
+    return { 귀, 끝코드: 걸림 ? 1 : (귀문제 || 귀.상태 === '보이기만') ? 2 : 0 };
+  };
+
+  // 1. 소리
+  const x16 = 풀기(영상, 재는율);
+  const 길이초 = x16.length / 재는율;
+  if (!x16.length) { 귀.상태 = '말 없음'; 귀.상태까닭.push('최종본에 소리 줄기가 없다'); 귀.모델의귀.상태 = '들을 줄 없음'; return 끝내기(); }
+
+  // 2. 줄
+  const 얻음 = 줄얻기({ 표, 편, 자막, 줄파일 });
+  경고.push(...얻음.알림);
+  귀.줄얻은길 = 얻음.길;
+  const 원고있음 = 얻음.길 !== '받아쓰기';
+  const 언어 = 원고있음 ? 언어고르기(얻음.줄) : null;
+
+  // 3. 받아쓰기(낱말 파일 → 캐시 → 로컬 받아쓰기)
+  const 받모델 = (설정.받아쓰기 && 설정.받아쓰기.모델) || 'large-v3-turbo';
+  const 소리지문 = sha(pcm16(x16));
+  const 캐시폴더 = 캐시자리(캐시);
+  let 받 = null;
+  const 낱말파일 = 낱말파일찾기(영상, 영상지문);
+  if (낱말파일) {
+    받 = { 낱말: 낱말파일.낱말, 토막: 낱말파일.토막 || 낱말로토막(낱말파일.낱말) };
+    귀.받아쓰기 = { 길: '최종본검사 낱말 파일', 모델: null };
+  } else {
+    const 열쇠 = sha(`받아쓰기\n${소리지문}\n${받모델}\n${언어 || ''}`);
+    const 남긴 = 캐시읽기(캐시폴더, 열쇠);
+    if (남긴 && Array.isArray(남긴.토막)) { 받 = { 토막: 남긴.토막, 낱말: 남긴.토막.flatMap((s) => s.낱말 || []) }; 귀.받아쓰기 = { 길: '캐시', 모델: 받모델 }; } else {
+      const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-마감귀-'));
+      try {
+        const wav = path.join(방, 'final16k.wav');
+        wav쓰기(wav, x16, 재는율);
+        const r = await (deps.받아쓰기 || 기본받아쓰기)({ 소리: wav, 모델: 받모델, 언어, 시간Ms: 남은Ms() });
+        받 = { 토막: r.토막 || [], 낱말: (r.토막 || []).flatMap((s) => s.낱말 || []) };
+        귀.받아쓰기 = { 길: '로컬 받아쓰기', 모델: 받모델 };
+        캐시쓰기(캐시폴더, 열쇠, { 판: 1, 토막: 받.토막 });
+      } catch (e) {
+        귀.받아쓰기 = { 길: '못 함', 모델: 받모델, 까닭: String(e.message || e).slice(0, 200) };
+        경고.push(`받아쓰기를 못 했다: ${String(e.message || e).slice(0, 200)}`);
+      } finally { fs.rmSync(방, { recursive: true, force: true }); }
+    }
+  }
+
+  // 4. 줄 구간
+  let 줄들;
+  if (!원고있음) {
+    const 토막 = ((받 && 받.토막) || []).filter((s) => 말인가(s.글) || 정리글(s.글).length >= 2);
+    if (!토막.length) {
+      귀.상태 = '말 없음';
+      귀.상태까닭.push(받 ? '원고가 없고 받아쓰기도 말을 찾지 못했다' : '원고가 없고 받아쓰기를 못 했다');
+      귀.모델의귀.상태 = '들을 줄 없음';
+      return 끝내기();
+    }
+    귀.상태까닭.push(원고없음글);
+    줄들 = 토막.map((s) => {
+      const w = s.낱말 && s.낱말.length ? s.낱말 : null;
+      const a = w ? w[0][1] : s.시작; const e = w ? w[w.length - 1][2] : s.끝;
+      return { 글: s.글, 컷: null, 시작: 반올림(a, 3), 끝: 반올림(e, 3), 구간길: '받아쓰기', 못맞춤: null, 음절: 음절수(s.글) };
+    });
+    귀.정렬 = { 길: '받아쓰기 토막', 조각수: 0 };
+  } else {
+    줄들 = 얻음.줄.map((z) => ({ ...z }));
+    if (!받) {
+      for (const z of 줄들) Object.assign(z, { 시작: null, 끝: null, 구간길: null, 못맞춤: '받아쓰기를 못 해 구간을 대지 못했다' });
+      귀.정렬 = { 길: '못 함', 조각수: 0 };
+    } else {
+      // 정렬기 — 5분이 넘으면 조용한 자리에서 나눈다(줄은 받아쓰기 구간의 가운데가 든 토막에)
+      const 미리 = 구간맞추기({ 줄들, 받아쓴낱말: 받.낱말, 설정구간: 구간설정 });
+      const 한번초 = Number(구간설정.정렬한번초 ?? 300);
+      const 토막 = 나눌자리(세기띠(x16, 재는율), 길이초, { 한번초, 찾을초: Number(구간설정.나눌자리찾기초 ?? 20), 피할: 미리.filter((g) => g.시작 !== null).map((g) => [g.시작, g.끝]) });
+      let 앞토막 = 0;
+      const 줄토막 = 미리.map((g, i) => {
+        const 가운데 = g.시작 !== null ? (g.시작 + g.끝) / 2 : 줄들[i].힌트 ? (줄들[i].힌트[0] + 줄들[i].힌트[1]) / 2 : null;
+        if (가운데 !== null) 앞토막 = Math.max(0, 토막.findIndex(([a, z]) => a <= 가운데 && 가운데 < z));
+        return 앞토막;
+      });
+      let 정렬낱말 = null;
+      const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-마감귀-'));
+      try {
+        const 조각 = []; const 조각자리 = [];
+        토막.forEach(([a, z], k) => {
+          const 글 = 줄들.filter((_, i) => 줄토막[i] === k).map((zz) => zz.글).join(' ').trim();
+          if (!글) return;
+          const f = path.join(방, `조각${k + 1}.wav`);
+          wav쓰기(f, x16.subarray(Math.round(a * 재는율), Math.round(z * 재는율)), 재는율);
+          조각.push({ 소리: f, 글, 언어: 언어 || 'ko' }); 조각자리.push(a);
+        });
+        const r = 조각.length ? await (deps.정렬기 || 기본정렬기)({ 조각, 시간Ms: 남은Ms() }) : { 정렬: null, 정렬까닭: '맞출 글이 없다' };
+        if (Array.isArray(r.정렬)) {
+          정렬낱말 = r.정렬.flatMap((낱말, k) => (낱말 || []).map(([w, s, e]) => [w, s + 조각자리[k], e + 조각자리[k]]));
+          귀.정렬 = { 길: '정렬기', 모델: r.정렬모델 || null, 조각수: 조각.length };
+        } else {
+          귀.정렬 = { 길: '받아쓰기 낱말 시각', 까닭: r.정렬까닭 || '정렬기가 없다', 조각수: 0 };
+          경고.push(`정렬기 없이 받아쓰기 낱말 시각으로 맞췄다(${r.정렬까닭 || '정렬기가 없다'})`);
+        }
+      } catch (e) {
+        귀.정렬 = { 길: '받아쓰기 낱말 시각', 까닭: String(e.message || e).slice(0, 200), 조각수: 0 };
+        경고.push(`정렬기를 못 돌려 받아쓰기 낱말 시각으로 맞췄다(${String(e.message || e).slice(0, 160)})`);
+      } finally { fs.rmSync(방, { recursive: true, force: true }); }
+      const 맞춤 = 구간맞추기({ 줄들, 받아쓴낱말: 받.낱말, 정렬낱말, 설정구간: 구간설정 });
+      줄들.forEach((z, i) => Object.assign(z, { 시작: 맞춤[i].시작, 끝: 맞춤[i].끝, 구간길: 맞춤[i].시작 !== null ? 맞춤[i].길 : null, 못맞춤: 맞춤[i].못맞춤,
+        받아쓰기시각: 맞춤[i].받아쓰기, 첫낱말빠짐: 맞춤[i].첫낱말빠짐, 끝낱말빠짐: 맞춤[i].끝낱말빠짐, 음절: 맞춤[i].음절 }));
+    }
+  }
+  for (const z of 줄들) if (!z.컷 && z.시작 !== null) z.컷 = 든컷(컷구간, (z.시작 + z.끝) / 2);
+  이름짓기(줄들);
+  const 붙인 = 붙이기(줄들.map((z) => ({ 시작: z.시작, 끝: z.끝 })), 길이초, Number(구간설정.앞뒤붙임초 ?? 0.15));
+  줄들.forEach((z, i) => { z.붙인 = 붙인[i]; });
+
+  // 5. 기계 값과 세기
+  const 잰줄 = 줄들.filter((z) => z.시작 !== null);
+  const 경계들 = 컷구간.flatMap((c) => [c.시작, c.끝]);
+  const 값표 = new Map(기계값재기({ 표본: x16, 율: 재는율 }, 잰줄, { 낱말들: 받 ? 받.낱말 : null, 경계들, 원고있음 }).map((v) => [v.이름, v]));
+  const 못맞춤수 = 줄들.length - 잰줄.length;
+  const 보이기만 = 못맞춤수 * 2 > 줄들.length;
+  if (보이기만) { 귀.상태 = '보이기만'; 귀.상태까닭.push(`구간을 못 맞춘 줄이 ${못맞춤수}/${줄들.length}로 절반을 넘어 숫자만 보인다`); }
+  const 알림모음 = new Set();
+  for (const z of 줄들) {
+    const v = 값표.get(z.이름);
+    z.값 = v ? v.값 : null;
+    z.들은글 = v ? v.들은글 : null;
+    z.잘림근거 = v ? v.잘림근거 : [];
+    const 매김 = v ? 세기매기기(v.값, 설정, { 보이기만 }) : { 걸린: [], 보인: {}, 알림: [] };
+    매김.알림.forEach((s) => 알림모음.add(s));
+    z.걸린항목 = 매김.걸린;
+    z.보인 = 매김.보인;
+  }
+  const 편값 = 가운데값(잰줄.map((z) => z.값 && z.값.빠르기));
+  const 편매김 = 설정.기계값.편빠르기 ? (() => {
+    const x = 설정.기계값.편빠르기;
+    const m = 세기매기기({ 편빠르기: 편값 == null ? null : 반올림(편값, 2) }, { 기계값: { 편빠르기: x } }, { 보이기만 });
+    m.알림.forEach((s) => 알림모음.add(s));
+    return m;
+  })() : null;
+  경고.push(...알림모음);
+
+  // 6. 앞 회차
+  const 지금검수 = 출력 && path.basename(path.resolve(출력)) === '판' ? path.dirname(path.resolve(출력)) : 출력 ? path.resolve(출력) : null;
+  const 앞 = 앞귀결과찾기(편, 지금검수);
+  const 앞줄 = 앞 && Array.isArray(앞.줄) ? 앞.줄 : [];
+  if (앞 && 앞.최종 && 앞.최종.이름 && 앞.최종.이름 !== 귀.최종.이름) 경고.push(`앞 회차 귀결과(${앞.폴더})는 다른 최종본(${앞.최종.이름})으로 쟀다 — 두 최종본의 줄이 섞이지 않았는지 본다`);
+  const 지금이름 = new Set(줄들.map((z) => z.이름));
+  const 앞걸림 = 앞줄.filter((z) => /^걸림/.test(z.판정));
+  const 앞귀확인 = 앞줄.filter((z) => /^확인/.test(z.판정) && Array.isArray(z.출처) && z.출처.includes('모델'));
+  const 앞확인이름 = new Set(앞귀확인.filter((z) => 지금이름.has(z.이름)).map((z) => z.이름));
+  const 앞확인사라진컷 = new Map();
+  for (const z of 앞귀확인) if (!지금이름.has(z.이름) && z.컷) 앞확인사라진컷.set(z.컷, z);
+
+  // 7. 모델의 귀
+  const 켠 = new Set(Object.entries(귀설정.갈래 || {}).filter(([, x]) => x.세기 !== '끔').map(([k]) => k));
+  for (const k of 켠) if ((귀설정.갈래[k] || {}).세기 === '걸림') 알림모음.add(`모델의귀.${k}: 모델의 귀는 확인까지만 낸다 — 걸림을 확인으로 읽었다`);
+  const 귀상태 = (상태, 까닭 = '') => { 귀.모델의귀.상태 = 상태; 귀.모델의귀.까닭 = 까닭; };
+  const 들음 = new Map(); // 이름 → { 결과: 통과|확인|참고, 갈래, 답들, 들은소리, 들은횟수, 캐시, 다시못들음 }
+  const 버림 = new Map(); // 이름 → 까닭(들린 말이 받아쓰기와 어긋남)
+  let 들을차례 = [];
+  if (귀없이) 귀상태('귀없이', '--귀없이');
+  else if (!켠.size) 귀상태('끔', '설정에서 모델의 귀 갈래가 모두 끔');
+  else if (보이기만) 귀상태('보이기만', '못 맞춘 줄이 절반을 넘었다');
+  else if (!잰줄.length) 귀상태('들을 줄 없음', '구간을 맞춘 줄이 없다');
+  else {
+    const 상한 = Math.max(1, Number(귀설정.상한 ?? 12));
+    const 앞먼저 = (z) => (앞확인이름.has(z.이름) || 앞확인사라진컷.has(z.컷) ? 0 : 1);
+    // 길이는 1ms로 맞춰 견준다(뺄셈의 부동소수 찌꺼기가 같은 길이의 차례를 뒤집지 않게). 거리가 둘 다 Infinity면 같은 것으로 본다
+    const 차례 = 잰줄.map((z, i) => ({ z, i, 먼저: 앞먼저(z), 거리: 문턱거리(z.값, 설정), 길이: Math.round((z.끝 - z.시작) * 1000) }))
+      .sort((a, b) => a.먼저 - b.먼저 || (a.거리 === b.거리 ? 0 : a.거리 - b.거리) || b.길이 - a.길이 || a.i - b.i);
+    들을차례 = 차례.slice(0, 상한).map((x) => x.z);
+    귀.모델의귀.안들은줄수 = 차례.length - 들을차례.length;
+    // 본보기
+    let 창고 = deps.본보기 || null;
+    if (!창고) { try { 창고 = require('./관문본보기.js'); } catch { 창고 = null; } }
+    const 편표식 = 창고 && typeof 창고.편표식 === 'function' ? 창고.편표식(편) : sha(path.basename(편)).slice(0, 12);
+    let 고름 = null;
+    try {
+      const 나쁜갈래 = Array.isArray(귀설정.나쁜본보기갈래) && 귀설정.나쁜본보기갈래.length ? 귀설정.나쁜본보기갈래 : null;
+      // 편의 컨셉을 넘긴다 — 창고는 같은 컨셉의 본보기를 먼저, 없으면 「공통」으로 표시한 것을 쓴다(컷표가 없거나 컨셉이 비면 공통만)
+      const 컨셉 = 표 && typeof 표.컨셉 === 'string' && 표.컨셉.trim() ? 표.컨셉.trim() : null;
+      고름 = 창고 && typeof 창고.고르기 === 'function'
+        ? 창고.고르기({ 칸: '말소리', 단계: '최종본에서 자른 소리', ...(컨셉 ? { 컨셉 } : {}), 편표식, 소금: 편표식, 좋음: 2, 나쁨: 1, ...(나쁜갈래 ? { 나쁨조건: { 흠갈래: 나쁜갈래 } } : {}) })
+        : { ok: false, 까닭: '본보기 창고 도구가 없다(tools/관문본보기.js)' };
+    } catch (e) { 고름 = { ok: false, 까닭: String(e.message || e).slice(0, 200) }; }
+    if (!고름 || !고름.ok) {
+      귀상태('본보기 없음', (고름 && 고름.까닭) || '본보기를 못 받았다');
+    } else {
+      귀.모델의귀.본보기 = [...고름.좋음, ...고름.나쁨].map((b) => b.번호);
+      귀.모델의귀.묶음지문 = 고름.묶음지문;
+      const 방 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-마감귀-귀-'));
+      try {
+        let x48 = null;
+        try { x48 = 풀기(영상, 듣는율); } catch (e) { 경고.push(`들을 소리를 못 풀어 재는 소리(16kHz)로 들려준다: ${String(e.message || e).slice(0, 120)}`); }
+        const 자르기 = (z) => {
+          const [a, e] = z.붙인;
+          const 파일 = path.join(방, `${z.이름}.wav`);
+          if (x48 && x48.length) wav쓰기(파일, x48.subarray(Math.round(a * 듣는율), Math.round(e * 듣는율)), 듣는율);
+          else wav쓰기(파일, x16.subarray(Math.round(a * 재는율), Math.round(e * 재는율)), 재는율);
+          return { 파일, 지문: sha(pcm16(x16.subarray(Math.round(a * 재는율), Math.round(e * 재는율)))) };
+        };
+        const 잘린 = new Map(들을차례.map((z) => [z.이름, 자르기(z)]));
+        // 섞기 전 목소리(억양 · 말투로만 걸린 줄을 다시 들을 때)
+        const 섞기전 = 설정.섞기전목소리 || {};
+        const 통후보 = 글롭찾기(편, 섞기전.통파일 || []);
+        let 통 = null;
+        for (const f of 통후보) {
+          const L = 소리길이(f, 풀기);
+          if (L !== null && Math.abs(L - 길이초) <= 0.1) { try { 통 = { 파일: f, x: 풀기(f, 듣는율) }; } catch { 통 = null; } break; }
+        }
+        const 줄후보 = 글롭찾기(편, 섞기전.줄파일 || []).map((f) => ({ 파일: f, 길이: 소리길이(f, 풀기) }));
+        const 섞기전찾기 = (z) => {
+          if (통) {
+            const [a, e] = z.붙인; const 파일 = path.join(방, `${z.이름}__섞기전.wav`);
+            wav쓰기(파일, 통.x.subarray(Math.round(a * 듣는율), Math.round(e * 듣는율)), 듣는율);
+            return 파일;
+          }
+          if (!z.컷) return null;
+          const 컷식 = new RegExp(`(^|[^A-Za-z0-9])${z.컷.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}([^A-Za-z0-9]|$)`, 'i');
+          const 맞는 = 줄후보.filter((c) => 컷식.test(path.basename(c.파일)) && c.길이 !== null && Math.abs(c.길이 - (z.끝 - z.시작)) <= 0.1);
+          return 맞는.length === 1 ? 맞는[0].파일 : null;
+        };
+        const 듣기 = deps.듣기 || 구독듣기만들기({ runAgy: deps.runAgy || null, 계정: deps.계정 || null, 고르기: deps.고르기 || null, model: 귀설정.모델 || 관문.기본모델(), thinking: 귀설정.생각 || 'medium', timeoutMs: 150_000 });
+        const 다시 = Math.max(0, Number(귀설정.다시듣기 ?? 1));
+        const 닮음최소 = Number(귀설정.들린말닮음최소 ?? 0.5);
+        const 묶음 = Math.max(1, Number(귀설정.묶음 ?? 3));
+        const 원고글 = (z) => (원고있음 ? z.글 : null);
+        const 기준받아쓰기 = (z) => z.들은글 || '';
+        let 멈춤 = null;
+        const 한번듣기 = async (대상, salt) => {
+          if (남은Ms() <= 0) { 멈춤 = { 상태: '기한 넘김', 까닭: `기한 ${Math.round(기한Ms / 1000)}초를 넘겼다` }; return null; }
+          let r;
+          try { r = await 귀한묶음듣기({ 대상, 본보기: 고름, 듣기, salt, 다시 }); } catch (e) { r = { ok: false, 까닭: String(e.message || e), 호출: 0 }; }
+          귀.모델의귀.agy호출 += r.호출 || 0;
+          if (!r.ok) { 멈춤 = { 상태: '못 들음', 까닭: r.까닭 }; return null; }
+          if (!r.믿음) { 멈춤 = { 상태: '못 믿음', 까닭: r.까닭 }; return null; }
+          return r;
+        };
+        // 캐시
+        const 남은 = [];
+        for (const z of 들을차례) {
+          const 열쇠 = 캐시열쇠(잘린.get(z.이름).지문, 고름.묶음지문, 모델이름);
+          const c = 캐시읽기(캐시폴더, 열쇠);
+          if (c && ['통과', '확인', '참고'].includes(c.결과)) 들음.set(z.이름, { ...c, 캐시: true });
+          else 남은.push(z);
+        }
+        for (let i = 0; i < 남은.length && !멈춤; i += 묶음) {
+          const 이번 = 남은.slice(i, i + 묶음);
+          const r = await 한번듣기(이번.map((z) => ({ 이름: z.이름, 파일: 잘린.get(z.이름).파일 })), '');
+          if (!r) break;
+          for (const z of 이번) {
+            const 답 = r.답[z.이름];
+            if (!답) continue; // 답에서 빠짐 — 못 들음
+            if (닮음셈(기준받아쓰기(z), 답.들린말) < 닮음최소) { 버림.set(z.이름, '들린 말이 로컬 받아쓰기와 어긋나 답을 버렸다'); continue; }
+            const 갈래 = 답갈래(답, { 원고글: 원고글(z), 켠 });
+            const 기록 = { 결과: '통과', 갈래: [], 답들: [답], 들은소리: '최종본', 들은횟수: 1, 캐시: false };
+            if (갈래.size && 앞확인이름.has(z.이름)) {
+              // 앞 회차에 확인으로 남은 줄을 다시 들어 또 걸렸다 — 앞 회차가 첫 들음이라 확인 그대로다(장 「귀의 줄을 다시 회차에서 잇는 법」)
+              Object.assign(기록, { 결과: '확인', 갈래: [...갈래], 앞회차와함께: true });
+            } else if (갈래.size) {
+              // 확인 청취 — 그 줄 하나와 본보기만 순서를 바꿔 다시 듣는다(억양 · 말투로만 걸렸으면 섞기 전 목소리가 맞을 때 그것으로)
+              const 억양만 = [...갈래].every((g) => 귀갈래묶음.억양.includes(g));
+              const 섞기전파일 = 억양만 ? 섞기전찾기(z) : null;
+              const c = 멈춤 ? null : await 한번듣기([{ 이름: z.이름, 파일: 섞기전파일 || 잘린.get(z.이름).파일 }], `confirm-${z.이름}`);
+              const 답2 = c && c.답[z.이름];
+              if (!c || !답2 || 닮음셈(기준받아쓰기(z), 답2.들린말) < 닮음최소) {
+                Object.assign(기록, { 결과: '참고', 갈래: [...갈래], 다시못들음: true });
+                if (c) 멈춤 = null; // 이 줄만 다시 못 들은 것(답 빠짐 · 들린 말 어긋남)
+              } else {
+                const 갈래2 = 답갈래(답2, { 원고글: 원고글(z), 켠 });
+                const 같은 = [...갈래].filter((g) => 갈래2.has(g));
+                Object.assign(기록, { 결과: 같은.length ? '확인' : '참고', 갈래: 같은.length ? 같은 : [...new Set([...갈래, ...갈래2])], 답들: [답, 답2], 들은횟수: 2, 들은소리: 섞기전파일 ? '섞기 전' : '최종본' });
+              }
+            }
+            들음.set(z.이름, 기록);
+            if (!기록.다시못들음) 캐시쓰기(캐시폴더, 캐시열쇠(잘린.get(z.이름).지문, 고름.묶음지문, 모델이름), { 판: 1, 결과: 기록.결과, 갈래: 기록.갈래, 답들: 기록.답들, 들은소리: 기록.들은소리, 들은횟수: 기록.들은횟수 });
+          }
+        }
+        if (멈춤) 귀상태(멈춤.상태, String(멈춤.까닭 || '').slice(0, 300));
+        else 귀상태('들음', '');
+      } finally { fs.rmSync(방, { recursive: true, force: true }); }
+    }
+  }
+  귀.모델의귀.들은줄수 = 들음.size;
+  경고.push(...[...알림모음].filter((s) => !경고.includes(s)));
+
+  // 8. 줄 판정
+  const 귀켜짐 = ['들음', '못 들음', '못 믿음', '기한 넘김', '본보기 없음'].includes(귀.모델의귀.상태);
+  const 판정모음 = [];
+  for (const z of 줄들) {
+    const 앞걸린 = 앞걸림.find((y) => y.이름 === z.이름);
+    const 앞확인 = 앞확인이름.has(z.이름);
+    const 항목세기 = (z.걸린항목 || []).map((x) => x.세기);
+    let 판정 = '통과';
+    const 출처 = [];
+    let 갈래 = [];
+    if (z.시작 === null) {
+      판정 = 앞걸린 ? '걸림(다시 재지 못함)' : 앞확인 ? '확인(다시 듣지 못함)' : '구간 못 맞춤';
+    } else {
+      if (항목세기.includes('걸림')) { 판정 = '걸림'; 출처.push('기계'); } else if (항목세기.includes('확인')) { 판정 = '확인'; 출처.push('기계'); }
+      갈래 = [...new Set((z.걸린항목 || []).map((x) => 항목갈래[x.항목]))];
+      const d = 들음.get(z.이름);
+      if (d) {
+        if (d.결과 === '확인') { 판정 = 더센(판정, '확인'); 출처.push('모델'); 갈래 = [...new Set([...갈래, ...d.갈래])]; } else if (d.결과 === '참고') { 판정 = 더센(판정, '참고'); }
+      } else if (앞확인) {
+        판정 = 더센(판정, '확인(다시 듣지 못함)'); 출처.push('모델');
+        갈래 = [...new Set([...갈래, ...((앞귀확인.find((y) => y.이름 === z.이름) || {}).갈래 || [])])];
+      } else if (귀켜짐) {
+        판정 = 더센(판정, '못 들음');
+      }
+    }
+    let 이어온고칠 = null;
+    if (앞걸린 && z.시작 === null) { 출처.push('기계'); 갈래 = 앞걸린.갈래 || []; 이어온고칠 = 고칠잇기(앞걸린); }
+    if (/^확인\(다시/.test(판정) && !출처.includes('모델')) { 출처.push('모델'); 갈래 = ((앞귀확인.find((y) => y.이름 === z.이름) || {}).갈래) || 갈래; }
+    판정모음.push({ z, 판정, 출처, 갈래, 이어온고칠 });
+  }
+  // 원고가 바뀌어 이름이 사라진 앞 회차 줄 — 걸림은 그 컷에 못 맞춘 줄이 있으면 그 줄로, 모델의 확인은 그 컷을 아무도 다시 듣지 못했으면 이어 남긴다
+  const 이어온 = [];
+  for (const y of 앞걸림.filter((y) => !지금이름.has(y.이름) && y.컷)) {
+    const 못 = 판정모음.find((p) => p.z.컷 === y.컷 && p.z.시작 === null && p.판정 === '구간 못 맞춤');
+    if (못) { 못.판정 = '걸림(다시 재지 못함)'; 못.출처.push('기계'); 못.갈래 = y.갈래 || []; 못.이어온이름 = y.이름; 못.이어온고칠 = 고칠잇기(y); }
+  }
+  for (const [컷, y] of 앞확인사라진컷) {
+    if (!판정모음.some((p) => p.z.컷 === 컷 && 들음.has(p.z.이름))) 이어온.push({ 이름: y.이름, 컷, 시작: (y.초 || [])[0] ?? null, 끝: (y.초 || [])[1] ?? null, 판정: '확인(다시 듣지 못함)', 출처: ['모델'], 갈래: y.갈래 || [], 이어옴: '앞 회차의 모델 확인(줄 이름이 바뀜)' });
+  }
+  // 소리.귀판단 — 걸림은 확인으로 한 단계만, 확인은 그대로, 어느 쪽이든 「일부러」로 남는다
+  const 귀판단 = 표 && 표.소리 && 표.소리.귀판단 && typeof 표.소리.귀판단 === 'object' ? 표.소리.귀판단 : {};
+  const 일부러 = (이름, 판정) => {
+    const 까닭 = typeof 귀판단[이름] === 'string' && 귀판단[이름].trim() ? 귀판단[이름].trim().slice(0, 200) : null;
+    if (!까닭) return { 판정, 일부러: null };
+    return { 판정: 판정 === '걸림' ? '확인' : 판정, 일부러: 까닭 };
+  };
+  귀.줄 = [
+    ...판정모음.map(({ z, 판정, 출처, 갈래, 이어온이름, 이어온고칠 }) => {
+      const 매김 = 일부러(z.이름, 판정);
+      const d = 들음.get(z.이름);
+      return {
+        이름: z.이름, 컷: z.컷 || null, 글: z.글, 들은글: z.들은글, 시작: z.시작, 끝: z.끝, 붙인: z.붙인, 구간길: z.구간길,
+        ...(z.못맞춤 ? { 못맞춤까닭: z.못맞춤 } : {}), 받아쓰기시각: z.받아쓰기시각 || null,
+        값: z.값, 잘림근거: z.잘림근거, 보인: z.보인 || {}, 걸린항목: z.걸린항목 || [],
+        모델: d ? { 결과: d.결과, 갈래: d.갈래, 답들: d.답들, 들은소리: d.들은소리, 들은횟수: d.들은횟수, 캐시: !!d.캐시, ...(d.다시못들음 ? { 다시못들음: true } : {}), ...(d.앞회차와함께 ? { 앞회차와함께: true } : {}) }
+          : 버림.has(z.이름) ? { 결과: '버림', 까닭: 버림.get(z.이름) } : null,
+        판정: 매김.판정, 출처: [...new Set(출처)], 갈래, ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}), ...(이어온이름 ? { 이어온이름 } : {}),
+        ...(이어온고칠 ? { 이어온고칠 } : {}),
+      };
+    }),
+    ...이어온.map((y) => ({ ...y, ...(일부러(y.이름, y.판정).일부러 ? { 일부러: 일부러(y.이름, y.판정).일부러 } : {}) })),
+  ];
+  // 편 하나의 값
+  if (편매김) {
+    const 걸린 = 편매김.걸린;
+    const 판정 = 걸린.some((x) => x.세기 === '걸림') ? '걸림' : 걸린.some((x) => x.세기 === '확인') ? '확인' : '통과';
+    const 매김 = 일부러(편줄이름, 판정);
+    귀.편 = { 이름: 편줄이름, 컷: null, 값: { 편빠르기: 편값 == null ? null : 반올림(편값, 2) }, 보인: 편매김.보인, 걸린항목: 걸린, 판정: 매김.판정, 출처: 걸린.length ? ['기계'] : [], 갈래: 걸린.length ? ['편 빠르기'] : [], ...(매김.일부러 ? { 일부러: 매김.일부러 } : {}) };
+  }
+  // 편의 상태는 켠 귀가 막혔을 때만 내린다(설정 끔 · --귀없이는 「잼」 그대로 — 맨 위 글은 그래도 모델의 귀가 듣지 않았다고 적는다)
+  if (귀.상태 === '잼' && 귀.모델의귀.상태 === '못 믿음') 귀.상태 = '귀 못 믿음';
+  else if (귀.상태 === '잼' && ['못 들음', '기한 넘김', '본보기 없음'].includes(귀.모델의귀.상태)) 귀.상태 = '모델의 귀 못 들음';
+  return 끝내기();
+}
+
+function 줄셈(귀) {
+  const 모두 = [...(귀.줄 || []), ...(귀.편 ? [귀.편] : [])];
+  const 셈 = (f) => 모두.filter(f).length;
+  return {
+    줄: (귀.줄 || []).filter((z) => !z.이어옴).length,
+    걸림: 셈((z) => z.판정 === '걸림'),
+    다시재지못함: 셈((z) => z.판정 === '걸림(다시 재지 못함)'),
+    확인: 셈((z) => z.판정 === '확인'),
+    다시듣지못함: 셈((z) => z.판정 === '확인(다시 듣지 못함)'),
+    참고: 셈((z) => z.판정 === '참고'),
+    못맞춤: 셈((z) => z.판정 === '구간 못 맞춤' || (z.시작 === null && !z.이어옴 && z.이름 !== 편줄이름)),
+    못들음: 셈((z) => z.판정 === '못 들음'),
+    통과: 셈((z) => z.판정 === '통과'),
+    일부러: 셈((z) => !!z.일부러),
+  };
+}
+
+/* ───────── 싣기 ───────── */
+
+const 귀상태갈래 = (상태, 까닭) => {
+  if (상태 === '못 들음') {
+    if (/ENOENT|not found|찾을 수 없|못 띄/i.test(까닭)) return 'agy 없음';
+    if (/G1|크레딧|API 키|구독 설정|useG1|apiKey|provider/i.test(까닭)) return '구독 설정 막힘';
+    if (/몫|quota|limit|한도|429|로그인|login|auth/i.test(까닭)) return '몫 · 로그인';
+    if (/답 꼴|JSON/i.test(까닭)) return '답 꼴';
+    return '부르기 실패';
+  }
+  return 상태 || '';
+};
+
+/* 귀.json → 귀결과.json(올라가는 파일). 들린 말 · 원고 글 · 모델이 적은 까닭 · 경로는 싣지 않는다. */
+function 귀결과만들기(귀) {
+  const 수 = 귀.수 || 줄셈(귀);
+  const 모두 = [...(귀.줄 || []), ...(귀.편 ? [귀.편] : [])];
+  const 걸리거나확인 = 모두.filter((z) => /^걸림|^확인/.test(z.판정));
+  const 줄 = 걸리거나확인.map((z) => {
+    const 항목들 = z.걸린항목 || [];
+    const 걸린쪽 = 항목들.filter((x) => x.세기 === '걸림' || /^걸림/.test(z.판정));
+    const 이은 = z.이어온고칠 || { 고칠곳: [], 고칠법: [] };
+    return {
+      이름: z.이름, 컷: z.컷 || null, 초: [z.시작 ?? null, z.끝 ?? null], 판정: z.판정, 출처: z.출처 || [], 갈래: z.갈래 || [],
+      값: Object.fromEntries(항목들.map((x) => [x.항목, x.값])),
+      세기: Object.fromEntries(항목들.map((x) => [x.항목, x.세기])),
+      고칠곳: [...new Set([...걸린쪽.map((x) => x.고칠곳), ...이은.고칠곳].filter(Boolean))],
+      고칠법: [...new Set([...걸린쪽.map((x) => x.고칠법), ...이은.고칠법].filter(Boolean))],
+      ...(z.일부러 ? { 일부러: z.일부러 } : {}),
+    };
+  });
+  const 먼저 = 줄.filter((z) => /^확인/.test(z.판정) || z.일부러).map((z) => ({ 이름: z.이름, 컷: z.컷, 초: z.초, 갈래: z.갈래, 판정: z.판정, ...(z.일부러 ? { 일부러: z.일부러 } : {}) }));
+  const 귀상태 = 귀.모델의귀 || {};
+  return {
+    판: 1, 도구: 'tools/마감귀.js 싣기', 상태: 귀.상태, 줄얻은길: 귀.줄얻은길,
+    최종: { 이름: 귀.최종 && 귀.최종.이름, 지문: 귀.최종 && 귀.최종.지문 },
+    받아쓰기: 귀.받아쓰기 ? 귀.받아쓰기.길 : null, 정렬: 귀.정렬 ? 귀.정렬.길 : null,
+    모델의귀: { 상태: 귀상태.상태, 갈래: 귀상태갈래(귀상태.상태, 귀상태.까닭 || ''), 모델: 귀상태.모델, 본보기: 귀상태.본보기 || [], agy호출: 귀상태.agy호출 || 0, 들은줄: 귀상태.들은줄수 || 0, 안들은줄: 귀상태.안들은줄수 || 0 },
+    수: { ...수, 먼저들어보실자리: 먼저.length },
+    줄, 먼저들어보실자리: 먼저,
+  };
+}
+
+const 초글 = (초) => (초 && 초[0] != null ? `${Number(초[0]).toFixed(1)}초` : '초 모름');
+function 맨위글(결과) {
+  const 조각 = [];
+  if (결과.줄얻은길 === '받아쓰기') 조각.push(원고없음글);
+  if (결과.상태 === '보이기만') 조각.push('구간을 못 맞춘 줄이 절반을 넘어 귀는 숫자만 보였다');
+  if (결과.모델의귀 && 결과.모델의귀.상태 !== '들음' && 결과.상태 !== '말 없음') 조각.push(못들음글);
+  const 먼저 = 결과.먼저들어보실자리 || [];
+  조각.push(먼저.length
+    ? `먼저 들어 보실 자리 ${먼저.length}곳: ${먼저.map((z) => `${초글(z.초)} ${z.컷 || '컷 없음'} ${(z.갈래 || []).join(' · ') || z.판정}${z.일부러 ? `(일부러: ${z.일부러})` : ''}`).join(' / ')}`
+    : '먼저 들어 보실 자리 없음');
+  return `귀 — ${조각.join('. ')} ${맨위표식}`;
+}
+function 귀절(결과) {
+  const 수 = 결과.수;
+  const 머리 = [
+    `## 귀`, '',
+    `상태 ${결과.상태} · 줄 얻은 길 ${결과.줄얻은길 || '없음'} · 줄 ${수.줄} · 걸림 ${수.걸림} · 걸림(다시 재지 못함) ${수.다시재지못함} · 확인 ${수.확인} · 확인(다시 듣지 못함) ${수.다시듣지못함} · 참고 ${수.참고} · 구간 못 맞춤 ${수.못맞춤} · 못 들음 ${수.못들음}`,
+    `모델의 귀 ${결과.모델의귀.상태}${결과.모델의귀.갈래 && 결과.모델의귀.갈래 !== 결과.모델의귀.상태 ? `(${결과.모델의귀.갈래})` : ''} · agy ${결과.모델의귀.agy호출}번 · 들은 줄 ${결과.모델의귀.들은줄} · 안 들은 줄 ${결과.모델의귀.안들은줄}`,
+    '',
+  ];
+  const 표 = 결과.줄.length
+    ? ['| 줄 | 컷 | 초 | 판정 | 갈래 | 값 | 고칠 곳 | 고칠 법 |', '|---|---|---|---|---|---|---|---|',
+      ...결과.줄.map((z) => `| ${z.이름} | ${z.컷 || ''} | ${초글(z.초)} | ${z.판정}${z.일부러 ? `(일부러: ${z.일부러})` : ''} | ${(z.갈래 || []).join(' · ')} | ${Object.entries(z.값).map(([k, v]) => `${k} ${v}`).join(' · ')} | ${z.고칠곳.join(' · ')} | ${z.고칠법.join(' · ')} |`.replace(/\n/g, ' '))]
+    : ['걸리거나 확인인 줄이 없다.'];
+  return [절시작, ...머리, ...표, 절끝].join('\n');
+}
+// 보고.md에 제 절과 맨 위 한 줄만 쓴다(여러 번 돌려도 한 벌) → 새 글
+function 보고고치기(글, 결과) {
+  let 줄들 = String(글).split('\n');
+  const 표식줄 = 줄들.findIndex((l) => l.includes(맨위표식));
+  if (표식줄 >= 0) 줄들.splice(표식줄, 표식줄 === 0 && /^\r?$/.test(줄들[1] ?? 'x') ? 2 : 1);
+  let 본 = 줄들.join('\n');
+  const a = 본.indexOf(절시작); const b = 본.indexOf(절끝);
+  if (a >= 0 && b > a) 본 = `${본.slice(0, a).replace(/[\r\n]+$/, '')}\n${본.slice(b + 절끝.length).replace(/^[\r\n]+/, '\n')}`;
+  본 = 본.replace(/[\r\n]+$/, '');
+  줄들 = 본.split('\n');
+  const 제목 = 줄들.findIndex((l) => /^#\s/.test(l));
+  if (제목 >= 0) 줄들.splice(제목 + 1, 0, 맨위글(결과)); else 줄들.unshift(맨위글(결과), '');
+  return `${줄들.join('\n')}\n\n${귀절(결과)}\n`;
+}
+
+function 싣기(폴더) {
+  const 검수폴더 = path.basename(path.resolve(폴더)) === '판' ? path.dirname(path.resolve(폴더)) : path.resolve(폴더);
+  const 귀파일 = path.join(검수폴더, '판', '귀.json');
+  let 귀;
+  try { 귀 = JSON.parse(fs.readFileSync(귀파일, 'utf8')); } catch { return { 끝코드: 3, 까닭: '판/귀.json이 없다 — 마감 관문 판(영상관문판.py --관문 마감)이 마감귀를 돌렸는지 본다' }; }
+  const 결과 = 귀결과만들기(귀);
+  fs.writeFileSync(path.join(검수폴더, '귀결과.json'), `${JSON.stringify(결과, null, 1)}\n`, 'utf8');
+  const 보고 = path.join(검수폴더, '보고.md');
+  let 보고씀 = false;
+  if (fs.existsSync(보고)) { fs.writeFileSync(보고, 보고고치기(fs.readFileSync(보고, 'utf8'), 결과), 'utf8'); 보고씀 = true; }
+  return { 끝코드: 0, 결과, 보고씀 };
+}
+
+/* ───────── 망가뜨리기 ───────── */
+
+const 망가단계 = Object.freeze([
+  { 이름: '대역-4dB', 단계: '2~5kHz 4dB 낮춤', 흠갈래: '먹먹함', af: '4' },
+  { 이름: '대역-8dB', 단계: '2~5kHz 8dB 낮춤', 흠갈래: '먹먹함', af: '8' },
+  { 이름: '대역-12dB', 단계: '2~5kHz 12dB 낮춤', 흠갈래: '먹먹함', af: '12' },
+  { 이름: '빠르게10', 단계: '10% 빠르게', 흠갈래: '빠르기', 빠르기: 1.1 },
+  { 이름: '빠르게20', 단계: '20% 빠르게', 흠갈래: '빠르기', 빠르기: 1.2 },
+  { 이름: '느리게10', 단계: '10% 느리게(음높이를 지키는 감속)', 흠갈래: '빠르기', 빠르기: 0.9 },
+  { 이름: '앞자름0.1', 단계: '첫 0.1초 자름', 흠갈래: '잘림', 자름: 0.1 },
+  { 이름: '앞자름0.2', 단계: '첫 0.2초 자름', 흠갈래: '잘림', 자름: 0.2 },
+]);
+function 망가뜨리기(줄wav, 출력, { 곡 = null } = {}) {
+  fs.mkdirSync(출력, { recursive: true });
+  const 앞 = path.basename(줄wav).replace(/\.[^.]+$/, '');
+  const 만든 = []; const 못 = [];
+  const 돌려 = (이름, args) => {
+    const 파일 = path.join(출력, `${앞}__${이름}.wav`);
+    const r = spawnSync(FFMPEG(), ['-v', 'error', '-nostdin', '-y', ...args, '-c:a', 'pcm_s16le', 파일], { encoding: 'utf8' });
+    if (r.status !== 0 || !fs.existsSync(파일)) { 못.push(`${이름}: ${String(r.stderr || (r.error && r.error.message) || '').slice(-200)}`); return null; }
+    return path.basename(파일);
+  };
+  for (const s of 망가단계) {
+    let af;
+    if (s.af) af = `firequalizer=gain_entry='entry(0,0);entry(1990,0);entry(2000,-${s.af});entry(5000,-${s.af});entry(5010,0);entry(24000,0)'`;
+    else if (s.빠르기) af = `atempo=${s.빠르기}`;
+    else af = `atrim=start=${s.자름},asetpts=PTS-STARTPTS`;
+    const f = 돌려(s.이름, ['-i', 줄wav, '-af', af]);
+    if (f) 만든.push({ 파일: f, 단계: s.단계, 흠갈래: s.흠갈래 });
+  }
+  if (곡) {
+    for (const db of [3, 6]) {
+      const f = 돌려(`곡+${db}dB`, ['-i', 줄wav, '-i', 곡, '-filter_complex', `[1:a]volume=${db}dB[m];[0:a][m]amix=inputs=2:duration=first:normalize=0[o]`, '-map', '[o]']);
+      if (f) 만든.push({ 파일: f, 단계: `곡을 ${db}dB 키워 섞음`, 흠갈래: '묻힘' });
+    }
+  }
+  const 목록 = { 판: 1, 도구: 'tools/마감귀.js 망가뜨리기', 원본: path.basename(줄wav), 원본지문: 관문.sha256(줄wav), ...(곡 ? { 곡: path.basename(곡), 곡지문: 관문.sha256(곡) } : {}), 만든것: 만든, 못만든것: 못 };
+  fs.writeFileSync(path.join(출력, '목록.json'), `${JSON.stringify(목록, null, 1)}\n`, 'utf8');
+  return { 끝코드: 못.length ? 1 : 0, 목록 };
+}
+
+/* ───────── 명령 ───────── */
+
+function 인자읽기(argv, 값있는) {
+  const 위치 = []; const 깃발 = {};
+  for (let i = 0; i < argv.length; i += 1) {
+    const a = argv[i];
+    if (a.startsWith('--')) {
+      const k = a.slice(2);
+      if (값있는.includes(k)) { 깃발[k] = argv[i + 1]; i += 1; } else 깃발[k] = true;
+    } else 위치.push(a);
+  }
+  return { 위치, 깃발 };
+}
+const 사용법 = [
+  '사용법:',
+  '  node tools/마감귀.js <편 폴더> --영상 <최종.mp4> [--출력 <폴더>] [--설정 <파일>] [--귀없이] [--자막 <파일.srt> | --줄 <파일>] [--컷표 <컷표.json>] [--캐시 <폴더>] [--기한 <초>] [--json]',
+  '  node tools/마감귀.js 싣기 <검수 폴더>',
+  '  node tools/마감귀.js 망가뜨리기 <줄.wav> --출력 <폴더> [--곡 <곡.wav>]',
+].join('\n');
+
+function 화면글(귀) {
+  const 수 = 귀.수;
+  const 줄 = [
+    `마감귀 — 상태 ${귀.상태} · 줄 얻은 길 ${귀.줄얻은길 || '없음'} · 줄 ${수.줄}(구간 못 맞춤 ${수.못맞춤}) · 걸림 ${수.걸림 + 수.다시재지못함} · 확인 ${수.확인 + 수.다시듣지못함} · 참고 ${수.참고} · 못 들음 ${수.못들음} · ${귀.걸린초}초`,
+    `받아쓰기 ${귀.받아쓰기 ? 귀.받아쓰기.길 : '-'} · 구간 ${귀.정렬 ? 귀.정렬.길 : '-'} · 모델의 귀 ${귀.모델의귀.상태}${귀.모델의귀.까닭 ? `(${귀.모델의귀.까닭})` : ''} · agy ${귀.모델의귀.agy호출}번`,
+  ];
+  if (귀.모델의귀.상태 !== '들음' && 귀.상태 !== '말 없음') 줄.push(못들음글);
+  if (귀.줄얻은길 === '받아쓰기') 줄.push(원고없음글);
+  for (const z of 귀.줄) {
+    const v = z.값 || {};
+    줄.push(`  ${z.이름} ${z.컷 || ''} ${z.시작 != null ? `${z.시작.toFixed(2)}~${z.끝.toFixed(2)}초` : '구간 없음'} · 빠르기 ${v.빠르기 ?? '-'} · 잘림 ${v.첫머리잘림 ?? '-'}/${v.말끝잘림 ?? '-'} · 크기차 ${v.크기차 ?? '-'} · 대역 ${v.대역 ?? '-'} · 닮음 ${v.닮음 ?? '-'} → ${z.판정}${z.갈래 && z.갈래.length ? `(${z.갈래.join(' · ')})` : ''}${z.일부러 ? ' 일부러' : ''}${z.못맞춤까닭 ? ` — ${z.못맞춤까닭}` : ''}`);
+  }
+  if (귀.편) 줄.push(`  ${귀.편.이름} · 가운데 빠르기 ${귀.편.값.편빠르기 ?? '-'} → ${귀.편.판정}`);
+  for (const w of 귀.경고) 줄.push(`  알림: ${w}`);
+  return 줄.join('\n');
+}
+
+async function main(argv = process.argv.slice(2)) {
+  if (process.stdout.setEncoding) { try { process.stdout.setEncoding('utf8'); } catch { /* 무시 */ } }
+  const 명령 = argv[0];
+  if (!명령 || 명령 === '--help' || 명령 === '-h') { console.log(사용법); return 명령 ? 0 : 3; }
+  if (명령 === '싣기') {
+    if (!argv[1]) { console.error(사용법); return 3; }
+    const r = 싣기(argv[1]);
+    if (r.끝코드) { console.error(r.까닭); return r.끝코드; }
+    console.log(`귀결과.json을 썼다 — 상태 ${r.결과.상태} · 걸림 ${r.결과.수.걸림 + r.결과.수.다시재지못함} · 먼저 들어 보실 자리 ${r.결과.수.먼저들어보실자리}${r.보고씀 ? ' · 보고.md 귀 절을 고쳤다' : ' · 보고.md가 없어 귀 절은 쓰지 않았다'}`);
+    return 0;
+  }
+  if (명령 === '망가뜨리기') {
+    const { 위치, 깃발 } = 인자읽기(argv.slice(1), ['출력', '곡']);
+    if (!위치[0] || !깃발.출력) { console.error(사용법); return 3; }
+    if (!ffmpeg있나()) { console.error('ffmpeg가 없다'); return 3; }
+    const r = 망가뜨리기(위치[0], 깃발.출력, { 곡: 깃발.곡 || null });
+    console.log(`망가뜨린 줄 ${r.목록.만든것.length}개와 목록.json을 썼다${r.목록.못만든것.length ? ` — 못 만든 것: ${r.목록.못만든것.join(' / ')}` : ''}`);
+    return r.끝코드;
+  }
+  const { 위치, 깃발 } = 인자읽기(argv, ['영상', '출력', '설정', '자막', '줄', '컷표', '캐시', '기한']);
+  if (!위치[0] || !깃발.영상 || (깃발.자막 && 깃발.줄)) { console.error(사용법); return 3; }
+  if (!fs.existsSync(위치[0]) || !fs.existsSync(깃발.영상)) { console.error(`편 폴더나 영상이 없다: ${!fs.existsSync(위치[0]) ? 위치[0] : 깃발.영상}`); return 3; }
+  let r;
+  try {
+    r = await 재기({ 편: 위치[0], 영상: 깃발.영상, 출력: 깃발.출력 || null, 설정파일: 깃발.설정 || null, 귀없이: !!깃발.귀없이, 자막: 깃발.자막 || null, 줄파일: 깃발.줄 || null, 컷표파일: 깃발.컷표 || null, 캐시: 깃발.캐시 || null, 기한초: 깃발.기한 ? Number(깃발.기한) : null });
+  } catch (e) { console.error(`마감귀를 못 돌렸다: ${String((e && e.message) || e).slice(0, 400)}`); return 3; }
+  console.log(깃발.json ? JSON.stringify(r.귀) : 화면글(r.귀));
+  return r.끝코드;
+}
+
+module.exports = {
+  기계값재기, 귀한묶음듣기, 세기매기기, 설정읽기, 문턱거리, 줄얻기, 줄파일읽기, srt읽기, 따옴말들, 이름짓기, 구간맞추기, 붙이기, 나눌자리, 컷구간들, 든컷,
+  닮음셈, 맞는덩이들, 음절수, 들은글, 한자어수, 고유어수, 귀지시문, 귀답틀, 귀답읽기, 본보기검증, 답갈래, 구독듣기만들기, 캐시열쇠, 캐시자리, 앞귀결과찾기,
+  낱말파일찾기, 글롭찾기, wav쓰기, wav길이, 소리풀기, 세기띠, 대역재기, ffmpeg있나, 재기, 싣기, 귀결과만들기, 보고고치기, 망가뜨리기, 망가단계, main,
+  기본설정, 절시작, 절끝, 맨위표식, 못들음글, 원고없음글, 편줄이름,
+};
+
+if (require.main === module) main().then((c) => { process.exitCode = c; }, (e) => { console.error(e); process.exitCode = 3; });

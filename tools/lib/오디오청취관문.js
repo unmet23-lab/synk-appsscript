@@ -429,10 +429,24 @@ function 답읽기(text) {
   return null;
 }
 
+/* 구독 통로 준비(12-05 — tools/마감귀.js와 함께 쓰려고 defaultListen 첫머리를 그대로 옮겼다) — 계정을 고르고(계정을 주면 그대로),
+ * 구독 설정을 확인하고(G1 크레딧 · API 키 제공자 거절), 구독 모델 이름을 고른다 → { 구독, agy계정, 고른, selectedModel }.
+ * 막히면 던진다(defaultListen은 { error }로 바꾼다). 한판듣기는 이 함수를 지난 뒤에만 부른다. */
+function 청취준비({ 계정 = null, 고르기 = null, model = 모델, thinking = 사고 } = {}) {
+  const 구독 = require('./제미나이구독호출.js');
+  const agy계정 = require('./agy계정.js');
+  const 고른 = 계정 || 구독.계정고르기(typeof 고르기 === 'function' ? 고르기 : undefined);
+  구독.구독설정확인(고른.집 ? agy계정.설정파일(고른) : 구독.설정파일());
+  const selectedModel = 구독.구독모델(model, thinking);
+  return { 구독, agy계정, 고른, selectedModel };
+}
+
 /* agy 한 번 — 빈 임시방에 items(편 대상 + 기준)를 블라인드 순서(salt)로 clip_1 … clip_N(확장자만 원래대로)으로 복사해 들려준다
  * → { 결과(답의 파일별 판정 배열), fileMap, modelVersion } | { error }. 던지지 않고 방은 늘 지운다.
- * 대상의 matchedRefs(바이트가 같아 따로 넣지 않은 기준 { id, rel, expect })는 fileMap 칸에 그대로 옮겨 파일별판정이 기준 대조에 쓰게 한다. */
-async function 한판듣기({ 구독, agy계정, 고른, selectedModel, model, thinking, timeoutMs, runAgy, items, scriptText, salt = '' }) {
+ * 대상의 matchedRefs(바이트가 같아 따로 넣지 않은 기준 { id, rel, expect })는 fileMap 칸에 그대로 옮겨 파일별판정이 기준 대조에 쓰게 한다.
+ * 지시문짓기({ names, scriptText, 기준섞임 }) → 글과 답틀(JSON 스키마)은 선택 인자다(12-05 마감귀). 기본값은 매일 판 관문의 지시문과 RESPONSE_SCHEMA이고,
+ * 다른 답 틀도 맨 위 칸 이름은 「결과」여야 한다(이 함수가 j.결과만 돌려준다). */
+async function 한판듣기({ 구독, agy계정, 고른, selectedModel, model, thinking, timeoutMs, runAgy, items, scriptText, salt = '', 지시문짓기 = 지시문, 답틀 = RESPONSE_SCHEMA }) {
   let 방 = null;
   let 받음 = null;
   try {
@@ -450,7 +464,7 @@ async function 한판듣기({ 구독, agy계정, 고른, selectedModel, model, t
       };
     });
     const sf = path.join(방, 'schema.json');
-    fs.writeFileSync(sf, JSON.stringify(RESPONSE_SCHEMA), 'utf8');
+    fs.writeFileSync(sf, JSON.stringify(답틀), 'utf8');
     const args = [
       '--input-format', 'stream-json', '--output-format', 'stream-json',
       '--model', selectedModel,
@@ -464,7 +478,7 @@ async function 한판듣기({ 구독, agy계정, 고른, selectedModel, model, t
       agy계정.기억지우기(고른);
       return { error: `agy 계정 폴더 ${고른.이름}의 로그인이 확인한 뒤 바뀌었다 — 보내지 않았다` };
     }
-    const input = JSON.stringify({ event: 'user', message: { content: 지시문({ names: Object.keys(fileMap), scriptText, 기준섞임: items.some((x) => x.ref || 겹친(x).length) }) } }) + '\n';
+    const input = JSON.stringify({ event: 'user', message: { content: 지시문짓기({ names: Object.keys(fileMap), scriptText, 기준섞임: items.some((x) => x.ref || 겹친(x).length) }) } }) + '\n';
     const 부르기 = typeof runAgy === 'function' ? runAgy : 구독.agy받기;
     try {
       받음 = await 부르기({ args, cwd: 방, input, env: { ...구독.비밀환경걷기(), AGY_CLI_DISABLE_AUTO_UPDATE: 'true', ...agy계정.환경(고른) }, 제한Ms: timeoutMs + 30_000 });
@@ -521,11 +535,9 @@ async function defaultListen({ target = null, videoPath = null, scriptText = '',
   let 구독;
   let 추출방 = null;
   try {
-    구독 = require('./제미나이구독호출.js');
-    const agy계정 = require('./agy계정.js');
-    const 고른 = 계정 || 구독.계정고르기(typeof 고르기 === 'function' ? 고르기 : undefined);
-    구독.구독설정확인(고른.집 ? agy계정.설정파일(고른) : 구독.설정파일());
-    const selectedModel = 구독.구독모델(model, thinking);
+    const 준비 = 청취준비({ 계정, 고르기, model, thinking });
+    구독 = 준비.구독;
+    const { agy계정, 고른, selectedModel } = 준비;
     const refs = 기준준비(refFiles);
     let 대상들;
     if (t.mode === 'vo') {
@@ -888,7 +900,7 @@ async function main(argv, { listen = defaultListen } = {}) {
 
 module.exports = {
   audioAuditFindings, findingFromAudit, defaultListen, collectAudioTargets, summarizeClipResults, extractAudioWav, 지시문, sha256, 목소리지문, main,
-  defaultRefFiles, 기준준비, 기준지문, 기준검증, 블라인드순서,
+  defaultRefFiles, 기준준비, 기준지문, 기준검증, 블라인드순서, 청취준비, 한판듣기,
   FIX_FROM, BRANDS, SCHEMA_VERSION, BATCH_SIZE, REF_NAMES, REF_SPECS, CACHE_NAME, VO_KEY, RESPONSE_SCHEMA, 기본모델,
 };
 

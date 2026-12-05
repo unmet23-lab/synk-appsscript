@@ -6,6 +6,8 @@
 //   그리고 스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gitignore가 서로를 가리키는지 본다.
 //   판 도구(tools/영상관문판.py)의 마감 판은 ffmpeg가 있어야 돌아 여기서는 돌리지 않는다 — PC에서 실제 편으로 확인한다(11-12 yuhobuilds 55초).
 //   굽기 전 판은 numpy · Pillow만 있으면 돌아, 끝 그림(11-30)의 판목록 모양은 작은 편을 지어 실제로 돌려 본다(없으면 건너뜀).
+//   마감의 귀(12-05 오리진 장 261205-전체-video-gate-hear-and-compare 2부)를 붙인 자리만은 ffmpeg가 있으면 소리 없는 작은 편으로 마감 판을 지어
+//   고치기 전 판 도구(git blob)와 견준다 — 설정의 「마감관문에서돌림」이 거짓이면 글자까지 같고, 참이면 「도구」에 마감귀의 끝 코드와 수만 더한다.
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const fs = require('node:fs');
@@ -602,4 +604,192 @@ test('스킬 두 장 · 판 도구 · synk-video 한 장 · 운영 원칙 · .gi
   const 원칙 = 읽기('docs/AI_운영원칙.md');
   for (const 낱말 of ['/굽기전검수', '/마감작업']) assert.ok(원칙.includes(낱말), `운영 원칙에 ${낱말}이 없다`);
   assert.match(읽기('.gitignore'), /검수\/\*\/판\//, '판 그림(다시 만들 수 있는 것)을 무시하는 줄이 없다');
+});
+
+// ── 마감의 귀(12-05) — 판 도구는 설정의 「마감관문에서돌림」이 참일 때만 마감귀를 최종본검사와 나란히 띄운다 ──
+const ffmpeg있음 = spawnSync('ffmpeg', ['-version'], { encoding: 'utf8' }).status === 0;
+// tools/영상관문판.py를 마감귀에 잇기 직전의 blob(커밋 ce1e44b419). 뒤의 장이 판 도구의 출력을 일부러 바꾸면 그 장이 제 고치기 전 blob으로 바꿔 단다.
+const 고치기전판도구 = 'aecf13498b55efb0e4225067611be086598c6178';
+const 옛판실행 = String.raw`
+import sys
+소스, 진짜 = sys.argv[1], sys.argv[2]
+sys.argv = [진짜] + sys.argv[3:]
+exec(compile(open(소스, encoding="utf-8").read(), 진짜, "exec"), {"__name__": "__main__", "__file__": 진짜})
+`;
+
+function 귀설정쓰기(폴더, 켬) {
+  const j = JSON.parse(읽기('docs/마케팅/제작양식/영상양식/관문귀견줌.json'));
+  j.마감관문에서돌림 = 켬;
+  const p = path.join(폴더, `관문귀견줌_${켬 ? '참' : '거짓'}.json`);
+  fs.writeFileSync(p, JSON.stringify(j, null, 1));
+  return p;
+}
+
+function 판파일(출력) {
+  const 모음 = {};
+  const 걷기 = (d, 앞) => {
+    for (const n of fs.readdirSync(d).sort()) {
+      const p = path.join(d, n);
+      const r = 앞 ? `${앞}/${n}` : n;
+      if (fs.statSync(p).isDirectory()) 걷기(p, r);
+      else if (!n.endsWith('.오류.txt')) 모음[r] = fs.readFileSync(p);   // 오류 글은 ffmpeg 끊긴 관 알림이 돌 때마다 다르다
+    }
+  };
+  걷기(출력, '');
+  return 모음;
+}
+
+test('마감의 귀 — 설정이 거짓이면 마감 판은 고치기 전 판 도구와 글자까지 같고, 참이면 「도구」에 마감귀의 끝 코드와 수만 더한다', { skip: !(그림라이브러리 && ffmpeg있음) && 'numpy · Pillow · ffmpeg 없음', timeout: 1800000 }, async (t) => {
+  const 편 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-ear-'));
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-ear-set-'));
+  const 영상 = path.join(편, '최종.mp4');
+  const 지음 = spawnSync('ffmpeg', ['-v', 'error', '-y', '-f', 'lavfi', '-i', 'color=c=0xC83232:s=180x320:r=24:d=2', '-f', 'lavfi', '-i', 'color=c=0x3232C8:s=180x320:r=24:d=2',
+    '-filter_complex', '[0][1]concat=n=2:v=1:a=0', '-pix_fmt', 'yuv420p', 영상], { encoding: 'utf8' });
+  assert.equal(지음.status, 0, 지음.stderr);
+  const 표 = { 편: { 비율: '9:16' }, 장면: { 방: { 시간대: '낮' } }, 인물: {}, detail: [{ cut: 'C1', t: 0, dur: 2, 장면: '방', 인물: [] }, { cut: 'C2', t: 2, dur: 2, 장면: '방', 인물: [] }], end: 4 };
+  const 컷표 = path.join(편, '컷표.json');
+  fs.writeFileSync(컷표, JSON.stringify(표));
+  const 출력 = path.join(편, '검수', '판_마감');
+  const 도구파일 = path.join(뿌리, 'tools', '영상관문판.py');
+  const 인자 = [컷표, '--관문', '마감', '--최종', 영상, '--출력', 출력];
+  const 환경 = {
+    ...process.env, SYNK_검사이력: '끔', SYNK_최종본캐시: '끔', SYNK_말시각: '끔',
+    SYNK_마감귀캐시: path.join(임시, '귀캐시'), SYNK_AGY_BIN: path.join(임시, '없는-agy.exe'),   // 실제 귀 캐시 · agy에 닿지 않는다
+  };
+  const 돌림 = (명령, 덧 = {}) => {
+    fs.rmSync(출력, { recursive: true, force: true });
+    const r = spawnSync('python', 명령, { encoding: 'utf8', env: { ...환경, ...덧 }, maxBuffer: 1 << 26, timeout: 900000 });
+    assert.ok(fs.existsSync(path.join(출력, '판목록.json')), `판목록을 못 냈다: ${String(r.stderr).slice(-1500)}`);
+    return { 코드: r.status, 화면: String(r.stdout).replace(/^\d+초 · /m, '<초> · '), 파일: 판파일(출력) };
+  };
+  const 거짓 = 귀설정쓰기(임시, false);
+  const 새것 = 돌림(['-I', '-X', 'utf8', 도구파일, ...인자], { SYNK_관문귀견줌: 거짓 });
+  assert.ok(!('귀.json' in 새것.파일) && !fs.existsSync(path.join(출력, '마감귀.오류.txt')), '거짓이면 마감귀를 띄우지 않는다');
+  assert.ok(!JSON.parse(새것.파일['판목록.json']).도구.some(d => d.이름 === '마감귀'));
+
+  const 옛소스 = spawnSync('git', ['--no-optional-locks', '-C', 뿌리, 'cat-file', 'blob', 고치기전판도구], { encoding: 'utf8', maxBuffer: 1 << 26 });
+  if (옛소스.status === 0 && 옛소스.stdout) {
+    const 옛파일 = path.join(임시, '영상관문판_고치기전.py');
+    fs.writeFileSync(옛파일, 옛소스.stdout);
+    const 옛것 = 돌림(['-I', '-X', 'utf8', '-c', 옛판실행, 옛파일, 도구파일, ...인자], { SYNK_관문귀견줌: 거짓 });
+    assert.equal(새것.코드, 옛것.코드, '끝 코드');
+    assert.equal(새것.화면, 옛것.화면, '화면 글(걸린 초만 뺌)');
+    assert.deepEqual(Object.keys(새것.파일), Object.keys(옛것.파일), '판 파일 목록');
+    for (const [이름, 내용] of Object.entries(옛것.파일)) assert.ok(내용.equals(새것.파일[이름]), `${이름}이 고치기 전과 다르다`);
+  } else {
+    t.diagnostic(`고치기 전 판 도구(blob ${고치기전판도구.slice(0, 10)})를 git에서 못 읽어 견주지 못했다 — 얕은 사본`);
+  }
+
+  const 참 = 귀설정쓰기(임시, true);
+  const 켬 = 돌림(['-I', '-X', 'utf8', 도구파일, ...인자], { SYNK_관문귀견줌: 참 });
+  assert.equal(켬.코드, 새것.코드);
+  const 귀 = JSON.parse(켬.파일['귀.json']);
+  assert.equal(귀.상태, '말 없음', '소리 줄기가 없는 편');
+  const 판켬 = JSON.parse(켬.파일['판목록.json']);
+  const 판끔 = JSON.parse(새것.파일['판목록.json']);
+  assert.deepEqual(판켬.도구.at(-1), { 이름: '마감귀', 끝코드: 0, 요약: '줄 0 · 걸림 0 · 확인 0 · 참고 0 · 못 맞춤 0 · 못 들음 0' }, '끝 코드와 수만 — 글 · 경로 없음');
+  판켬.도구.pop();
+  assert.deepEqual(판켬, 판끔, '마감귀 줄 말고는 판목록이 같다');
+  assert.deepEqual(Object.keys(켬.파일).filter(n => n !== '귀.json'), Object.keys(새것.파일));
+  assert.ok(켬.파일['숫자.json'].equals(새것.파일['숫자.json']));
+  assert.match(켬.화면, /마감귀 줄 0 · 걸림 0 · 확인 0 · 참고 0 · 못 맞춤 0 · 못 들음 0/);
+  fs.rmSync(편, { recursive: true, force: true });
+  fs.rmSync(임시, { recursive: true, force: true });
+});
+
+test('마감의 귀 — 설정 읽기 · 기한 넘김 · 결과 없음 · 옛 귀.json은 「못함」에 경로 없이 남고, 「도구」 줄에는 귀.json의 수만 싣는다', { skip: !그림라이브러리 && 'numpy · Pillow 없음', timeout: 600000 }, () => {
+  const 임시 = fs.mkdtempSync(path.join(os.tmpdir(), 'synk-gate-ear-fn-'));
+  const 참 = 귀설정쓰기(임시, true);
+  const r = spawnSync('python', ['-I', '-X', 'utf8', '-c', String.raw`
+import sys, json, os, subprocess, importlib.util, pathlib
+경로, 임시, 설정참 = sys.argv[1], pathlib.Path(sys.argv[2]), sys.argv[3]
+spec = importlib.util.spec_from_file_location("관문판", 경로)
+m = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+나감 = {}
+def 설정(이름, 글):
+    p = 임시 / 이름
+    if 글 is not None:
+        p.write_text(글, encoding="utf-8")
+    os.environ["SYNK_관문귀견줌"] = str(p)
+    켬, 기한, 곳, 탈 = m.귀설정읽기()
+    return [켬, 기한, 곳 == p, 탈]
+나감["없음"] = 설정("없음.json", None)
+나감["깨짐"] = 설정("깨짐.json", "{")
+나감["거짓"] = 설정("거짓.json", json.dumps({"마감관문에서돌림": False, "기한초": 60}))
+나감["글참"] = 설정("글참.json", json.dumps({"마감관문에서돌림": "true"}))
+나감["참"] = 설정("참.json", json.dumps({"마감관문에서돌림": True, "기한초": 60}))
+나감["기한틀림"] = 설정("기한틀림.json", json.dumps({"마감관문에서돌림": True, "기한초": "x"}))
+class 가짜:
+    def __init__(s, 코드=None, 넘김=False):
+        s.코드, s.넘김, s.죽임 = 코드, 넘김, 0
+    def wait(s, timeout=None):
+        if s.넘김 and not s.죽임:
+            raise subprocess.TimeoutExpired("node", timeout)
+        return s.코드
+    def kill(s):
+        s.죽임 += 1
+출력 = 임시 / "판"
+출력.mkdir()
+def 받기(일, 끝시각=1e18):
+    도구, 못함 = [], []
+    m.귀받기(일, 끝시각, 출력, 도구, 못함)
+    return {"도구": 도구, "못함": 못함}
+g = 가짜(넘김=True)
+나감["넘김"] = {**받기(g, 0), "죽임": g.죽임}
+나감["결과없음"] = 받기(가짜(3))
+(출력 / "귀.json").write_text(json.dumps({"상태": "잼", "줄": [{"이름": "귀-C1-abcdef-1", "들은글": "제출 전 원고 한 줄", "모델의답": {"까닭": "모델이 적은 까닭 글"}}],
+    "수": {"줄": 4, "걸림": 1, "다시재지못함": 1, "확인": 1, "다시듣지못함": 0, "참고": 2, "못맞춤": 1, "못들음": 0, "통과": 0, "일부러": 0}}, ensure_ascii=False), encoding="utf-8")
+나감["받음"] = 받기(가짜(1))
+# 진짜 마감귀를 띄운다 — ffmpeg를 못 찾아 끝 코드 3으로 끝나면, 앞 회차의 귀.json을 받지 않는다
+os.environ["SYNK_관문귀견줌"] = 설정참
+os.environ["SYNK_FFMPEG_EXE"] = str(임시 / "없는-ffmpeg.exe")
+편 = 임시 / "편"
+편.mkdir()
+(편 / "최종.mp4").write_bytes(b"")
+(출력 / "귀.json").write_text('{"수": {"줄": 9}}', encoding="utf-8")
+못함 = []
+일 = m.귀띄우기(편, 편 / "최종.mp4", 출력, pathlib.Path(설정참), 60.0, 못함)
+나감["옛귀지움"] = not (출력 / "귀.json").exists()
+나감["띄움"] = {**받기(*일), "띄움못함": 못함, "오류": (출력 / "마감귀.오류.txt").read_text(encoding="utf-8")}
+# 판 도구가 읽은 컷표를 귀에도 넘긴다 — 이름이 컷표.json이 아닌 표로 돌려도 귀가 같은 표를 읽는다(못 읽는 표면 귀는 3으로 끝난다)
+나감["컷표없이"] = [str(a) for a in 일[0].args]
+일2 = m.귀띄우기(편, 편 / "최종.mp4", 출력, pathlib.Path(설정참), 60.0, 못함, 컷표=편 / "컷표_다른이름.json")
+나감["컷표인자"] = [str(a) for a in 일2[0].args][-2:]
+나감["컷표코드"] = 일2[0].wait(timeout=120)
+나감["컷표오류"] = (출력 / "마감귀.오류.txt").read_text(encoding="utf-8")
+나감["컷표경로"] = str(편 / "컷표_다른이름.json")
+print(json.dumps(나감, ensure_ascii=False))
+`, path.join(뿌리, 'tools', '영상관문판.py'), 임시, 참], {
+    encoding: 'utf8', maxBuffer: 1 << 26, timeout: 600000,
+    env: { ...process.env, SYNK_마감귀캐시: path.join(임시, '귀캐시'), SYNK_AGY_BIN: path.join(임시, '없는-agy.exe') },
+  });
+  assert.equal(r.status, 0, r.stderr);
+  const 나감 = JSON.parse(r.stdout.trim().split('\n').at(-1));
+  assert.deepEqual(나감.없음, [false, 0, true, null], '설정 파일이 없으면 끈 채로 아무것도 남기지 않는다');
+  assert.equal(나감.깨짐[0], false);
+  assert.match(나감.깨짐[3], /^마감귀 설정을 못 읽어 귀를 띄우지 않음/);
+  assert.deepEqual(나감.거짓, [false, 0, true, null]);
+  assert.deepEqual(나감.글참, [false, 0, true, null], '참(true)만 켠다 — 글 "true"는 켜지 않는다');
+  assert.deepEqual(나감.참, [true, 60, true, null]);
+  assert.deepEqual(나감.기한틀림, [true, 900, true, null], '기한이 수가 아니면 15분');
+  assert.equal(나감.넘김.죽임, 1);
+  assert.deepEqual(나감.넘김.도구, [{ 이름: '마감귀', 끝코드: null, 요약: '시간 넘김 — 못 받음' }]);
+  assert.match(나감.넘김.못함.join('\n'), /기한과 여유를 넘겨 멈춤/);
+  assert.deepEqual(나감.결과없음.도구, [{ 이름: '마감귀', 끝코드: 3, 요약: '결과 없음' }]);
+  assert.match(나감.결과없음.못함.join('\n'), /끝 코드 3/);
+  assert.deepEqual(나감.받음, { 도구: [{ 이름: '마감귀', 끝코드: 1, 요약: '줄 4 · 걸림 2 · 확인 1 · 참고 2 · 못 맞춤 1 · 못 들음 0' }], 못함: [] });
+  assert.ok(나감.옛귀지움, '띄우기 전에 앞 회차의 귀.json을 지운다');
+  assert.deepEqual(나감.띄움.도구, [{ 이름: '마감귀', 끝코드: 3, 요약: '결과 없음' }], '옛 귀.json의 「줄 9」를 받지 않는다');
+  assert.deepEqual(나감.띄움.띄움못함, []);
+  assert.match(나감.띄움.오류, /ffmpeg/);
+  assert.ok(!나감.컷표없이.includes('--컷표'), '컷표를 주지 않으면 인자를 더하지 않는다');
+  assert.deepEqual(나감.컷표인자, ['--컷표', 나감.컷표경로], '판 도구가 읽은 컷표를 귀에 넘긴다');
+  assert.equal(나감.컷표코드, 3, '넘겨받은 컷표를 못 읽으면 다른 표로 재지 않고 3으로 끝난다');
+  assert.match(나감.컷표오류, /--컷표로 준 컷표를 못 읽었다: 컷표_다른이름\.json/);
+  delete 나감.컷표없이; delete 나감.컷표인자; delete 나감.컷표경로;   // 아래 경로 검사는 「도구」 · 「못함」 글만 본다
+  const 글 = JSON.stringify(나감);
+  for (const 낱말 of ['제출 전 원고', '모델이 적은 까닭']) assert.ok(!글.includes(낱말), `「도구」 · 「못함」에 ${낱말}이 실렸다`);
+  for (const x of [나감.넘김, 나감.결과없음, 나감.띄움]) for (const m of x.못함) assert.ok(!/[A-Za-z]:[\\/]|\/tmp\//.test(m) && !m.includes(임시), `「못함」에 경로가 실렸다: ${m}`);
+  fs.rmSync(임시, { recursive: true, force: true });
 });
